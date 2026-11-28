@@ -69,6 +69,7 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
       />
       <View style={{ gap: 20, display: tab === 'how' ? 'flex' : 'none' }}>
         {/* 오늘 구성(운동 진행에서 옴) — 그 판에 배정 · 교체된 그대로. 기본 수행량은 라이브러리 값이라 출처를 따로 적는다 */}
+        {entry.builder || entry.routine || entry.today ? (
         <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 6 }]}>
           {entry.builder ? (
             <>
@@ -94,13 +95,9 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
               <Text style={[s.bodyBold, { color: c.ink }]}>{entry.today}</Text>
               <Text style={[s.small, { color: c.muted }]}>라이브러리 기본 수행량 · {base ?? '정해 둔 값 없음'}</Text>
             </>
-          ) : (
-            <>
-              <Text style={[s.smallBold, { color: c.muted }]}>기본 수행량 · 라이브러리 기준</Text>
-              <Text style={[s.bodyBold, { color: c.ink }]}>{base ?? '정해 둔 기본 수행량이 없어요'}</Text>
-            </>
-          )}
+          ) : null}
         </View>
+        ) : null}
         <Description id={item.id} c={c} />
         <UsedAreas muscles={item.targetMuscles} c={c} />
         {/* 내 메모 — 운동마다 하나, 운동 진행 화면과 같은 상자 · 같은 값(~/library/sync) */}
@@ -146,6 +143,9 @@ function UsedAreas({ muscles, c }: { muscles: readonly string[]; c: Palette }) {
   );
 }
 
+/** 처음엔 접어 두는 설명 구역 — 누르면 펼친다(2026-11-28 김민) */
+const FOLDED = ['이렇게 하세요'];
+
 /** 설명 — 열 때 받는다. 받는 중 · 못 받음(다시 받기) · 적힌 설명 없음을 가른다. 운동이 바뀌면 앞 운동의 답은 버린다 */
 function Description({ id, c }: { id: string; c: Palette }) {
   const [got, setGot] = useState<{ id: string; tries: number; text: string | null; failed: boolean } | null>(null);
@@ -163,7 +163,6 @@ function Description({ id, c }: { id: string; c: Palette }) {
   const now = got?.id === id && got.tries === tries ? got : null;
   return (
     <View style={{ gap: 8 }}>
-      <Text style={[s.smallBold, { color: c.muted }]}>운동 설명</Text>
       {!now ? (
         <Text style={[s.small, { color: c.muted }]}>설명을 불러오는 중…</Text>
       ) : now.failed ? (
@@ -173,7 +172,7 @@ function Description({ id, c }: { id: string; c: Palette }) {
           </Text>
         </Press>
       ) : now.text ? (
-        <InstructionText text={now.text} c={c} />
+        <InstructionText text={now.text} c={c} folded={FOLDED} />
       ) : (
         <Text style={[s.small, { color: c.muted }]}>아직 적힌 설명이 없어요.</Text>
       )}
