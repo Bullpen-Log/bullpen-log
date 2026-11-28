@@ -8,8 +8,6 @@ import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowD
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { CardAction, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
-import { TIRED_BELOW, type PartRecovery } from '@/lib/report/recovery';
-import type { WeekSetRow } from '@/lib/report/week-sets';
 import { ThrowNoteCard } from '~/mechanics/parts';
 import type { TrainingPart } from '@/lib/training-part';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -34,7 +32,7 @@ import { RecoveryNotice } from '~/workout/recovery-notice';
  * 그날 일정의 실제 값만(state · plan 칸, 옛 서버면 action · tone 으로 짐작). [시작]은 운동 화면(/workout)을 바로 밀고, 암케어 · 메카닉 따라 하기 ·
  * 각 앱의 전체 화면도 앱 화면이다. 지난날 트레이닝 기록은 기록 탭(날짜별)에서 본다 — 예전 날짜 띠 · 이번 주 한 줄은 걷었다.
  */
-type Loaded = { today: string; cards: TrainingCard[]; programs?: ProgramShelf | null; recovery?: PartRecovery[]; weekSets?: WeekSetRow[] };
+type Loaded = { today: string; cards: TrainingCard[]; programs?: ProgramShelf | null };
 let cached: Loaded | null = null;
 export const resetTrainingCache = () => {
   cached = null;
@@ -208,10 +206,6 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {fresh && mechanics?.throwNote ? <ThrowNoteCard note={mechanics.throwNote} c={c} /> : null}
 
       {data?.programs ? <ProgramCards shelf={data.programs} today={day} /> : null}
-
-      {data?.weekSets?.some((r) => r.done > 0) ? <WeekSetsCard rows={data.weekSets} /> : null}
-
-      {data?.recovery?.length ? <RecoveryCard rows={data.recovery} /> : null}
 
       {/* 영상 라이브러리 — 운동 영상 · 투구 드릴(2026-10-29 상단 메뉴 개편으로 더보기에서 옮겨 왔다 — 드릴은 트레이닝 소속) */}
       <View style={[styles.library, { backgroundColor: c.card, boxShadow: c.float }]}>
@@ -387,68 +381,7 @@ function DumbbellArt({ done }: { done: boolean }) {
   );
 }
 
-/**
- * 주간 세트 목표(2026-11-23, lib/report/week-sets.ts) — 이번 주(월요일부터) 동작 묶음마다 한 세트 / 목표. 이번 주에 하나도 안 했으면
- * 카드가 없다. 목표를 채운 묶음은 체크 색.
- */
-function WeekSetsCard({ rows }: { rows: WeekSetRow[] }) {
-  const c = usePalette();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`이번 주 세트. ${rows.map((r) => `${r.label} ${r.done}세트, 목표 ${r.target}세트`).join(', ')}`}
-      style={[styles.recovery, { backgroundColor: c.card, boxShadow: c.float }]}
-    >
-      <Text style={[TYPE.section, { color: c.ink }]}>이번 주 세트</Text>
-      {rows.map((r) => (
-        <View key={r.key} style={styles.recoveryRow}>
-          <Text numberOfLines={1} style={{ width: 96, color: c.ink, fontSize: 15 }}>
-            {r.label}
-          </Text>
-          <View style={[styles.recoveryTrack, { backgroundColor: c.line }]}>
-            <View style={{ width: `${Math.min(100, Math.round((r.done / r.target) * 100))}%`, height: 8, borderRadius: 4, backgroundColor: c.action }} />
-          </View>
-          <Text style={{ width: 60, textAlign: 'right', color: r.done >= r.target ? c.ink : c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>
-            {r.done} / {r.target}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * 부위별 회복도(2026-11-23, lib/report/recovery.ts) — 최근 운동으로 어림한 부위마다의 회복 %. 덜 회복된 부위부터 여섯까지,
- * 50% 밑은 주의색. 다 회복된 날은 카드가 없다. 일정 만들기가 같은 값으로 덜 회복된 부위의 무거운 운동을 뒤로 민다.
- */
-function RecoveryCard({ rows }: { rows: PartRecovery[] }) {
-  const c = usePalette();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`부위별 회복. ${rows.map((r) => `${r.part} ${r.pct}퍼센트`).join(', ')}`}
-      style={[styles.recovery, { backgroundColor: c.card, boxShadow: c.float }]}
-    >
-      <Text style={[TYPE.section, { color: c.ink }]}>부위별 회복</Text>
-      {rows.map((r) => (
-        <View key={r.part} style={styles.recoveryRow}>
-          <Text numberOfLines={1} style={{ width: 96, color: c.ink, fontSize: 15 }}>
-            {r.part}
-          </Text>
-          <View style={[styles.recoveryTrack, { backgroundColor: c.line }]}>
-            <View style={{ width: `${Math.max(4, r.pct)}%`, height: 8, borderRadius: 4, backgroundColor: r.pct < TIRED_BELOW ? c.warn : c.action }} />
-          </View>
-          <Text style={{ width: 44, textAlign: 'right', color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{r.pct}%</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  recovery: { borderRadius: RADIUS.card, padding: 16, gap: 10 },
-  recoveryRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 },
-  recoveryTrack: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   skel: { borderRadius: 24 },
   hero: { borderRadius: 26, padding: SPACE.pad, gap: 16 },
