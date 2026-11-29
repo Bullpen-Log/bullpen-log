@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Calendar scrolling and holiday colors
+
+- Home and Records now use a continuous native date list. Dragging moves the rail without changing the date of the records below it. Tapping a day selects it, and Today repositions the list.
+- Saturdays use blue and Sundays and South Korean public holidays use red. The year-specific holiday data follows KASA/KASI and announced temporary holidays through 2027, with the preliminary KASI 2028 calendar. The Records month grid uses the same date colors.
+- Native types/lint, Records 83, Home 70, pitch entry 93 and calendar interaction/color fixtures passed. Device gesture and VoiceOver remain to be checked. No external API, database, or native dependency change.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records uses Home pitch and dates
 
 - Home and Records share the native pitch entry and week calendar. Records opens add/edit directly with the selected date and returns to the same date/category after saving. It preserves measurement prefill, existing rest conversion and beta permissions.

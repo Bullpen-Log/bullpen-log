@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RecordItem } from '@/lib/records/day-records';
+import { calendarDayTone, koreanHolidayOf } from '@/lib/korean-holidays';
 import { APP_RECORDS_LEVEL, APP_TABS, APP_TABS_V15, RECORDS_HREF } from '@/lib/nav';
 import {
   categoryOfRecordId,
@@ -190,6 +191,21 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   ok(detailOf(pitch, 'mph').facts.some((fact) => fact.value.includes('mph')), '투구 구속은 설정 단위로 표시');
   eq(detailOf({ ...day, kind: 'training', id: 'training:1', title: '운동', minutes: 42, count: 5, active: false }).facts,
     [{ label: '완료 종목', value: '5개' }], '운동 요약에 없던 완료 종목을 표시');
+}
+
+{
+  eq(calendarDayTone('2026-12-04'), 'normal', '평일은 기본색');
+  eq(calendarDayTone('2026-12-05'), 'blue', '토요일은 파란색');
+  eq(calendarDayTone('2026-12-06'), 'red', '일요일은 빨간색');
+  eq(calendarDayTone('2026-08-15'), 'red', '토요일이어도 공휴일이 우선');
+  eq(koreanHolidayOf('2025-01-27'), '임시공휴일', '발표 이후 추가 지정된 공휴일');
+  eq(koreanHolidayOf('2025-07-17'), undefined, '2025년 제헌절은 공휴일이 아님');
+  eq(koreanHolidayOf('2026-07-17'), '제헌절', '2026년부터 제헌절을 공휴일로');
+  eq(koreanHolidayOf('2026-05-01'), '노동절', '2026년부터 노동절을 공휴일로');
+  eq(koreanHolidayOf('2026-09-26'), '추석 연휴', '추석 연휴 토요일 포함');
+  eq(koreanHolidayOf('2027-02-09'), '설 대체공휴일', '다음 해 설 대체공휴일');
+  eq(koreanHolidayOf('2027-07-19'), '제헌절 대체공휴일', '2027년 제헌절 대체공휴일');
+  eq(koreanHolidayOf('2027-12-27'), '성탄절 대체공휴일', '2027년 성탄절 대체공휴일');
 }
 
 console.log(`native-records-intent: ${n}개 통과`);

@@ -63,6 +63,7 @@ export function RecordsTab({
   const s = useRecords(today);
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
+  const [railReset, setRailReset] = useState(0);
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   const [filter, setFilter] = useState<RecordFilter>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -152,6 +153,7 @@ export function RecordsTab({
   useRecordsIntent((i, { fromSave }) => {
     setFocus(i.recordId ? { id: i.recordId } : null);
     if (fromSave) return;
+    setRailReset((n) => n + 1);
     setExpandedRecord(null);
     setExpanded(false);
     if (searchOpen) Keyboard.dismiss();
@@ -312,7 +314,7 @@ export function RecordsTab({
                 <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
                   <Icon name="chevron-left" size={18} color={c.link} />
                 </Press>
-                <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => pick(today)} style={styles.todayBtn}>
+                <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => { pick(today); setRailReset((n) => n + 1); }} style={styles.todayBtn}>
                   <Text style={{ color: c.link, fontSize: 14, fontWeight: '600' }}>오늘</Text>
                 </Press>
                 <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
@@ -324,7 +326,7 @@ export function RecordsTab({
               <View>
                 <View style={styles.week}>
                   {['월', '화', '수', '목', '금', '토', '일'].map((label) => (
-                    <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: c.muted }]}>{label}</Text>
+                    <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: label === '토' ? c.link : label === '일' ? c.danger : c.muted }]}>{label}</Text>
                   ))}
                 </View>
                 {monthWeeks(month).map((week, index) => (
@@ -332,7 +334,7 @@ export function RecordsTab({
                 ))}
               </View>
             ) : (
-              <WeekDateRail date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} />
+              <WeekDateRail resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} />
             )}
 
             {/* 묶음 넷 — 찾는 동안에도 같이 돈다, 고른 날은 그대로 남는다 */}
