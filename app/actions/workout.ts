@@ -1086,6 +1086,51 @@ export async function swapChoices(input: {
 }
 
 /**
+ * 운동 시작 전 트레이닝 화면의 [교체] 창(2026-11-29 김민) — 운동 중 창(swapChoices)과 같은 후보를 오늘 일정 기준으로.
+ * 고르면 plan-edit.swapInTodayPlan 이 일정의 그 자리를 바꾼다.
+ */
+export async function planSwapChoices(input: {
+  exerciseId: string;
+  withLibrary: boolean;
+}): Promise<SwapChoices | { error: string }> {
+  allowFeature('training');
+  const user = await requireUser();
+  const now = appNow();
+  const [core, favorites, recentIds] = await Promise.all([
+    loadTodayCore(user, now),
+    favoriteExerciseIds(user.id),
+    recentExerciseIds(user.id, now),
+  ]);
+  const saved = core.savedPlan;
+  const target = core.library.find((ex) => ex.id === input.exerciseId);
+  if (!saved || !target || !saved.picks.some((p) => p.exerciseId === target.id)) return { error: '오늘 목록에 없는 운동이에요.' };
+  const safety = selectCandidates({ facts: core.facts, plan: core.plan, library: core.library });
+  const safeIds = new Set(safety.candidates.map((ex) => ex.id));
+  const similar = safety.halted
+    ? []
+    : similarExercises(
+        {
+          id: target.id,
+          category: target.category,
+          bodyParts: target.bodyParts,
+          equipment: target.equipment,
+          intensity: target.intensity,
+          movementPattern: target.movementPattern,
+        },
+        core.picked.candidates,
+        new Set(saved.picks.map((p) => p.exerciseId))
+      );
+  return {
+    halted: safety.halted ? (safety.haltReason ?? HALTED_MESSAGE) : null,
+    similar: similar.map((s) => ({ id: s.exercise.id, reason: s.reason })),
+    blockedIds: core.library.filter((ex) => !safeIds.has(ex.id)).map((ex) => ex.id),
+    favoriteIds: [...favorites],
+    recentIds,
+    library: input.withLibrary ? core.library.map((ex) => toSwapPick(planPrescription(ex, saved))) : null,
+  };
+}
+
+/**
  * 운동 중에 운동을 바꾸거나 더한다.
  *
  * 세트를 남긴 운동은 바꾸지 않고 바로 뒤에 더한다(lib/workout/swap.ts 의

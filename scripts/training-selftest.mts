@@ -22917,6 +22917,8 @@ console.log(
         'app/actions/workout.ts',
         [
           [/planPrescription\(ex, rxBasis\)/g, 1],
+          /* 운동 시작 전 교체 목록(planSwapChoices, 2026-11-29) — 저장한 일정 통째로 */
+          [/planPrescription\(ex, saved\)/g, 1],
           [
             /planPrescription\(\s*to,\s*sessionRxBasis\(plan, core\.savedPlan\?\.goal\)\s*\)/g,
             1,

@@ -15,7 +15,7 @@ import { ExerciseMedia } from '~/armcare/parts';
 import { act, offlineAs } from '~/mechanics/parts';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { withAlpha, type Palette } from '~/lib/ui';
-import { EffortGuide, Sheet } from '~/workout/sheets';
+import { EffortGuide, Sheet, SwapSheet } from '~/workout/sheets';
 import { trainingEffortLevel } from '@/lib/training-effort';
 import { SwipeRow } from '~/shell/swipe-row';
 import { AddSheet, PlanForm } from './forms';
@@ -323,6 +323,8 @@ export function PlanBody({
 }) {
   const [remake, setRemake] = useState(false);
   const [adding, setAdding] = useState(false);
+  /* 운동 시작 전 교체(2026-11-29) — 고른 줄 */
+  const [swapping, setSwapping] = useState<TodayRow | null>(null);
   const [local, setLocal] = useState<Local>(EMPTY);
   /* 새로 받은 목록이면 화면에서만 바꾼 것을 걷는다 — 서버 값이 이긴다(웹 seen 과 같다) */
   const [seen, setSeen] = useState(plan.groups);
@@ -405,7 +407,7 @@ export function PlanBody({
             {g.label}
           </Text>
           {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} />
+            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} />
           ))}
         </View>
       ))}
@@ -418,6 +420,22 @@ export function PlanBody({
         <Icon name="plus" size={15} color={c.link} />
         <Text style={[s.bodyBold, { color: c.link }]}>운동 추가</Text>
       </Pressable>
+      {swapping ? (
+        <SwapSheet
+          open
+          current={{ id: swapping.id, title: swapping.title }}
+          mode="replace"
+          inPlanIds={all.map((r) => r.id)}
+          onClose={() => setSwapping(null)}
+          plan={{
+            onSwapped: () => {
+              setSwapping(null);
+              void a.reload();
+            },
+          }}
+          c={c}
+        />
+      ) : null}
     </View>
   );
 
@@ -501,6 +519,7 @@ function ExerciseRow({
   onToggle,
   onStar,
   onRemove,
+  onSwap,
 }: {
   r: TodayRow;
   unit: WeightUnit;
@@ -508,6 +527,8 @@ function ExerciseRow({
   onToggle: () => void;
   onStar: () => void;
   onRemove: () => void;
+  /** 운동 시작 전 교체 — 완료한 운동은 없음 */
+  onSwap?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const last = r.last ? formatAmount(r.last, unit) : null;
@@ -553,7 +574,7 @@ function ExerciseRow({
               {r.thumbUrl ? <Thumb uri={r.thumbUrl} style={[st.thumb, { backgroundColor: c.line }]} /> : null}
             </Press>
           </View>
-          {last || hasVideo ? (
+          {last || hasVideo || onSwap ? (
             <View style={[s.between, s.divider, { borderTopColor: c.line, minHeight: 40 }]}>
               <Text numberOfLines={1} style={[s.tiny, { flex: 1, color: c.muted }]}>
                 {last && r.last ? (
@@ -562,6 +583,11 @@ function ExerciseRow({
                   </>
                 ) : null}
               </Text>
+              {onSwap ? (
+                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 교체`} onPress={onSwap} style={st.lineBtn}>
+                  <Text style={[s.smallBold, { color: c.link }]}>교체</Text>
+                </Press>
+              ) : null}
               {hasVideo ? (
                 <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={st.lineBtn}>
                   <Text style={[s.smallBold, { color: c.link }]}>{open ? '접기' : '영상'}</Text>
