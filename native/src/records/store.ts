@@ -61,16 +61,17 @@ export function reloadRecords(today: string): Promise<void> {
 }
 
 /** 창보다 옛 달(YYYY-MM) — 고를 때 한 번 받는다 */
-const olderLoading = new Set<string>();
-export function loadOlderMonth(month: string) {
+const olderLoading = new Map<string, Promise<void>>();
+export function loadOlderMonth(month: string, refresh = false) {
   /* 창에 다 들어오는 달은 안 받는다 — 창에 반만 걸친 달은 통째로 받는다(겹치는 줄은 화면이 id 로 한 번만) */
-  if (!state.from || `${month}-01` >= state.from || state.older[month] || olderLoading.has(month)) return;
+  if (!state.from || `${month}-01` >= state.from || (!refresh && state.older[month])) return;
+  const existing = olderLoading.get(month);
+  if (existing) return existing;
   const e = cacheEpoch();
   const version = recordsWriteVersion;
-  olderLoading.add(month);
   const [y, m] = month.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  void fetchRange(`${month}-01`, `${month}-${String(last).padStart(2, '0')}`)
+  const request = fetchRange(`${month}-01`, `${month}-${String(last).padStart(2, '0')}`)
     .then((items) => {
       if (e === cacheEpoch() && version === recordsWriteVersion) set({ older: { ...state.older, [month]: items } });
     })
@@ -78,8 +79,10 @@ export function loadOlderMonth(month: string) {
       if (e === cacheEpoch() && version === recordsWriteVersion) set({ error: messageOf(err) });
     })
     .finally(() => {
-      if (e === cacheEpoch()) olderLoading.delete(month);
+      if (olderLoading.get(month) === request) olderLoading.delete(month);
     });
+  olderLoading.set(month, request);
+  return request;
 }
 
 /** Use the server-confirmed pitch immediately, including in already loaded archive months. */

@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records uses Home pitch and dates
+
+- Home and Records share the native pitch entry and week calendar. Records opens add/edit directly with the selected date and returns to the same date/category after saving. It preserves measurement prefill, existing rest conversion and beta permissions.
+- Records reveals search in the title row while the app header remains visible. A short list stays still, content that exceeds the viewport can scroll, and a downward pull refreshes the list and any selected archive month.
+- Native types/lint, Records, Home, permissions and pitch-entry checks plus a JSX fixture for search, short/overflow scrolling, measured/rest/exact edit and return paths passed. No database or native dependency changes. The iPhone keyboard, animations and VoiceOver still require device verification.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records tab readability and details
 
 - A selected record expands inside Records. Check-in shows saved sleep and notes in place. Pitch editing and the existing pitch, workout, arm care and drill detail screens are explicit actions. Dates, filters and scroll context stay in Records. Calendar remains available from its existing schedule entry.

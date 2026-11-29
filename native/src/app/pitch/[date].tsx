@@ -24,21 +24,25 @@ import { DayLogCard } from '~/pitch/day-log-card';
 import { measuredFrom, linkStatus, retryableLink, type EntrySource } from '~/pitch/entry-model';
 import { dismissLinkNote, retryLink, useLinkNote } from '~/pitch/entry-save';
 import { QuickStepEntry } from '~/pitch/quick-step';
+import { applySavedPitchRecord } from '~/records/store';
+import { openRecordsAt } from '~/shell/tab-intent';
+import { recordsIntent } from '~/records/intent';
 
 /**
  * 그날 화면(앱) — 그날 합계 · 기록 카드 · 구속 측정 · 새 기록. 입력 · 고치기는 이 화면 위에 퀵스텝을 덮어 연다(창을 겹쳐 열지 않는다 —
  * 닫으면 읽던 자리 그대로). 기록이 없는 날은 바로 입력부터(측정만 남은 날은 그 측정으로). 2026-10-29 퀵스텝 확정안.
  */
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-type Open = { source: EntrySource; convertRest?: boolean; fromHome?: boolean };
+type Open = { source: EntrySource; convertRest?: boolean; direct?: boolean };
 
 export default function PitchDayScreen() {
   const c = usePalette();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
-  const { date, fromHome } = useLocalSearchParams<{ date: string; fromHome?: string }>();
-  const directEntry = fromHome === '1';
-  const { logs, error } = useMonth(monthOf(date));
+  const { date, fromHome, fromRecords, id, cat } = useLocalSearchParams<{ date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string }>();
+  const recordsEntry = fromRecords === '1';
+  const directEntry = fromHome === '1' || recordsEntry;
+  const { logs, loading, error } = useMonth(monthOf(date));
   const day = (logs ?? []).filter((l) => dateKeyOf(l.date) === date);
   const at = new Date(`${date}T00:00:00.000Z`);
   /* 오늘은 서버 것(시험 계정은 시뮬레이션 날짜) — 앱 껍데기가 받아 둔 답이라 다시 안 묻는다. 오기 전에는 폰의 날짜 */
@@ -75,10 +79,19 @@ export default function PitchDayScreen() {
    * (먼저 빈 입력을 열었다가 측정이 오면 적던 것을 갈아엎게 된다). 그린 값에서 정하는 상태라 그리는 중에 한 번 바꾼다(React 의 파생 상태 꼴).
    */
   const [autoDone, setAutoDone] = useState(false);
-  if (!autoDone && !open && settled && !future && serverToday != null && logs != null && day.length === 0 && (velocity.data || velocity.failed)) {
+  const editLog = recordsEntry && id ? day.find((log) => log.id === id) : undefined;
+  const editRequested = recordsEntry && !!id;
+  const entryReady = editRequested ? !!editLog : (recordsEntry || day.length === 0) && !!(velocity.data || velocity.failed);
+  if (!autoDone && !open && settled && !future && serverToday != null && logs != null && (!recordsEntry || !loading) && entryReady) {
     const pf = velocity.data?.prefill;
     setAutoDone(true);
-    setOpen({ source: pf ? { kind: 'measured', m: measuredFrom(pf, velocity.data!.sessions) } : { kind: 'new' }, fromHome: directEntry });
+    const converting = recordsEntry && !id && !!restLog && !throwing.length;
+    const editing = editLog ?? (converting ? restLog : null);
+    setOpen({
+      source: editing ? { kind: 'edit', log: editing } : pf ? { kind: 'measured', m: measuredFrom(pf, velocity.data!.sessions) } : { kind: 'new' },
+      convertRest: converting,
+      direct: directEntry,
+    });
   }
 
   const link = useLinkNote(date);
@@ -128,7 +141,8 @@ export default function PitchDayScreen() {
   };
 
   const closeEntry = () => {
-    if (open?.fromHome) leaveTo('/today');
+    if (recordsEntry) router.back();
+    else if (open?.direct) leaveTo('/today');
     else setOpen(null);
   };
   const entry = open ? (
@@ -139,17 +153,21 @@ export default function PitchDayScreen() {
       convertRest={open.convertRest}
       onDone={(result) => {
         toast(result.created ? '기록했어요' : '고쳤어요');
+        if (recordsEntry) applySavedPitchRecord(result.log);
         closeEntry();
+        if (recordsEntry && cat != null) {
+          openRecordsAt(recordsIntent({ date, category: cat, recordId: `pitch:${result.log.id}` }), { fromSave: true });
+        }
       }}
       onCancel={closeEntry}
     />
   ) : null;
-  if (open?.fromHome) return entry;
+  if (open?.direct) return entry;
 
   // 홈의 기록 바로가기는 기존 기록과 구속 측정이 확인될 때까지 날짜 요약을 열지 않는다.
   const preparingEntry = directEntry && !open && !autoDone && (serverToday == null || !future)
-    && (logs == null ? !error : day.length === 0);
-  if (preparingEntry) {
+    && (logs == null ? !error : recordsEntry ? loading || !editRequested || !!editLog : day.length === 0);
+  if (preparingEntry || recordsEntry) {
     return (
       <View style={{ flex: 1, backgroundColor: c.page }}>
         <View style={[styles.grabber, { backgroundColor: c.lineStrong }]} />
@@ -157,12 +175,18 @@ export default function PitchDayScreen() {
           <View style={styles.side} />
           <Text accessibilityRole="header" style={[styles.barTitle, { color: c.ink }]}>투구 기록</Text>
           <View style={[styles.side, { alignItems: 'flex-end' }]}>
-            <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => leaveTo('/today')} hitSlop={6} style={[styles.close, { backgroundColor: c.chip }]}>
+            <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => recordsEntry ? router.back() : leaveTo('/today')} hitSlop={6} style={[styles.close, { backgroundColor: c.chip }]}>
               <Icon name="x" size={18} color={c.muted} />
             </Press>
           </View>
         </View>
-        <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color={c.muted} style={styles.entryLoading} />
+        {preparingEntry ? (
+          <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color={c.muted} style={styles.entryLoading} />
+        ) : (
+          <Text style={[styles.well, { color: c.muted, textAlign: 'center' }]}>
+            {error || (future ? '앞으로 올 날짜에는 기록할 수 없어요.' : '이 기록을 찾지 못했어요.')}
+          </Text>
+        )}
       </View>
     );
   }

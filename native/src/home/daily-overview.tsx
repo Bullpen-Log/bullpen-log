@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   Extrapolation,
   interpolate,
-  runOnJS,
   useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
@@ -21,8 +19,6 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { shiftDateKey, weekStartKey } from '@/lib/pitch-stats';
-import type { BoardDay } from '@/lib/report/home-board';
 import { isRestSession } from '@/lib/session-type';
 import { cacheEpoch } from '~/lib/store';
 import { type Palette, usePalette, withAlpha } from '~/lib/ui';
@@ -32,7 +28,8 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { loadDay, type AppHome, type DayDetail } from './api';
 import { useHomeSwipe } from './camera-swipe';
-import { korDate, pitchCard, weekdayKo, workoutCard } from './plan-model';
+import { pitchCard, workoutCard } from './plan-model';
+import { WeekDateRail } from '~/shell/week-date-rail';
 
 const PITCH_ART = require('../../assets/home-actions/pitch-night.webp');
 const TRAINING_ART = require('../../assets/home-actions/training-night.webp');
@@ -73,6 +70,7 @@ export function DailyOverview({
   onRecords,
 }: Props) {
   const c = usePalette();
+  const cameraPan = useHomeSwipe();
   const { fontScale } = useWindowDimensions();
   const [history, setHistory] = useState<History | null>(null);
   const old = selected < today;
@@ -195,10 +193,11 @@ export function DailyOverview({
 
   return (
     <View>
-      <DateRail
+      <WeekDateRail
         date={selected}
         today={today}
-        week={home.board?.week}
+        markedDays={new Set(home.board?.week.filter((day) => day.checkin || day.pitch || day.workout).map((day) => day.date))}
+        competingPan={cameraPan}
         onSelect={onSelect}
         c={c}
       />
@@ -289,86 +288,6 @@ export function DailyOverview({
         ))}
       </View>
     </View>
-  );
-}
-
-function DateRail({
-  date,
-  today,
-  week,
-  onSelect,
-  c,
-}: {
-  date: string;
-  today: string;
-  week?: BoardDay[];
-  onSelect: (key: string) => void;
-  c: Palette;
-}) {
-  const cameraPan = useHomeSwipe();
-  const begin = weekStartKey(date);
-  const days = Array.from({ length: 7 }, (_, index) => shiftDateKey(begin, index));
-  const swipe = (direction: number) => onSelect(shiftDateKey(date, direction));
-  const gesture = Gesture.Pan()
-    .activeOffsetX([-14, 14])
-    .failOffsetY([-12, 12])
-    .onEnd((event) => {
-      if (Math.abs(event.translationX) >= 35 || Math.abs(event.velocityX) >= 365) {
-        runOnJS(swipe)(event.translationX < 0 ? 1 : -1);
-      }
-    });
-  if (cameraPan) gesture.blocksExternalGesture(cameraPan);
-
-  return (
-    <GestureDetector gesture={gesture}>
-      <View
-        accessibilityActions={[
-          { name: 'decrement', label: '이전 날짜' },
-          { name: 'increment', label: '다음 날짜' },
-        ]}
-        onAccessibilityAction={(e) =>
-          swipe(e.nativeEvent.actionName === 'increment' ? 1 : -1)
-        }
-        style={styles.dates}
-      >
-        {days.map((key) => {
-          const active = key === date;
-          const entry = week?.find((item) => item.date === key);
-          const marked = entry && (entry.checkin || entry.pitch || entry.workout);
-          const color = active ? '#102c40' : c.ink;
-          return (
-            <Press
-              key={key}
-              select
-              selected={active}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`${korDate(key)} ${weekdayKo(key)}요일${key === today ? ', 오늘' : ''}`}
-              onPress={() => onSelect(key)}
-              style={[styles.day, active && { backgroundColor: '#a5e1f7' }]}
-            >
-              <Text style={[styles.weekday, { color: active ? color : c.muted }]}>
-                {weekdayKo(key)}
-              </Text>
-              <Text
-                style={[
-                  styles.date,
-                  { color, opacity: !active && key > today ? 0.68 : 1 },
-                ]}
-              >
-                {Number(key.slice(8))}
-              </Text>
-              <View
-                style={[
-                  styles.dot,
-                  { backgroundColor: marked && !active ? c.sky : 'transparent' },
-                ]}
-              />
-            </Press>
-          );
-        })}
-      </View>
-    </GestureDetector>
   );
 }
 
@@ -494,20 +413,6 @@ function CompletionMark({
 }
 
 const styles = StyleSheet.create({
-  dates: { flexDirection: 'row', gap: 3, marginHorizontal: -7, paddingVertical: 10 },
-  day: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 56,
-    paddingVertical: 6,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  weekday: { fontSize: 11, fontWeight: '500' },
-  date: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  dot: { width: 4, height: 4, borderRadius: 2 },
   progress: {
     marginHorizontal: 11,
     paddingHorizontal: 8,

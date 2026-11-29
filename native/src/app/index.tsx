@@ -1003,7 +1003,7 @@ export default function SiteScreen() {
    * 누르면 안내만(shell/release.ts pushOpen · canOpen). 잠긴 탭의 판은 아예 붙이지 않는다(그 판의 서버 부름 · 대기열도 안 돈다)
    */
   const coachEnabled = !!coachOwner && open(COACH_PATH);
-  const fixedHeader = coachEnabled && !typing && (showHome || showRecords || showPitch || showTraining || showNutrition);
+  const fixedHeader = coachEnabled && (showRecords || (!typing && (showHome || showPitch || showTraining || showNutrition)));
   const homeSlot = today && seenHome ? <HomeTab fixedHeader={coachEnabled} key="home" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} /> : null;
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
   const pitchSlot =
