@@ -8,6 +8,7 @@ import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn, Seg, TextBtn } from '~/compare/ui/workspace-parts';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { usePathThumbs } from '~/pitch/store';
+import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGalleryUi } from '~/videos/filters';
@@ -125,15 +126,23 @@ export function ComparePicker({
   const xview = extra ? pageSlice(extra.items, Math.max(1, Math.floor(((grid?.h ?? 300) + 6) / (52 * Math.min(fs, 1.4) + 6))), page) : null;
   const cur = tab === 'mine' ? view : (xview ?? view);
   const thumbs = usePathThumbs(tab === 'mine' ? view.items.map((r) => r.item.path).filter((p) => !phoneMissing.has(p)) : []);
+  const importing = actions.some((action) => action.busy);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }}>
       <View style={st.bar}>
         <IconBtn icon="back" label="취소, 비교로 돌아가기" onPress={onCancel} />
-        <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[st.title, { color: c.ink }]}>
+        <Text accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[st.title, { color: c.ink }]}>
           {title}
         </Text>
-        <IconBtn icon="plus" label="영상 가져오기" busy={actions.some(a => a.busy)} disabled={actions.some(a => a.busy)} onPress={() => openMenu('영상 가져오기', actions.map(a => ({ label: a.label, run: a.onPress })))} />
+        <ActionButton
+          label="영상 가져오기"
+          icon="image-plus"
+          tone="secondary"
+          style={st.importButton}
+          busy={importing}
+          onPress={() => openMenu('영상 가져오기', actions.map(({ label, onPress }) => ({ label, run: onPress })))}
+        />
       </View>
       {head ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, paddingHorizontal: 12 }]}>
@@ -213,9 +222,6 @@ export function ComparePicker({
                 {error}
               </Text>
               <TextBtn label="다시 시도" onPress={() => void refreshMyVideos()} />
-              <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                오른쪽 위 +를 눌러 사진이나 파일에서 영상을 가져올 수 있어요.
-              </Text>
             </View>
           ) : !rows.length ? (
             <View style={st.center}>
@@ -223,9 +229,6 @@ export function ComparePicker({
                 {items?.length ? '조건에 맞는 영상이 없어요' : '앱 안 영상이 아직 없어요'}
               </Text>
               {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: { ...filter, text: '', favoriteOnly: false, period: { kind: 'all' }, sport: null, types: [], linked: 'any' } }))} /> : null}
-              <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                오른쪽 위 +를 눌러 영상을 가져오거나 촬영하세요.
-              </Text>
             </View>
           ) : grid ? (
             <View style={[st.tiles, { gap: GAP }]}>
@@ -290,8 +293,9 @@ export function ComparePicker({
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 2 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 2, paddingRight: 10, paddingVertical: 4 },
   title: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  importButton: { minHeight: 54, minWidth: 136, maxWidth: '57%', paddingHorizontal: 14 },
   body: { flex: 1, paddingHorizontal: 10, gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
   search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 40, borderRadius: 12, paddingLeft: 10, gap: 4 },
