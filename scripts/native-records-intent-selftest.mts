@@ -23,7 +23,7 @@ import {
   recordsIntentOfHref,
   resolveRecentDate,
 } from '~/records/intent';
-import { detailOf, monthWeeks, rowOf } from '~/records/model';
+import { detailOf, monthWeeks, recordsStats, rowOf } from '~/records/model';
 import { clearTabIntents, openRecordsAt, openTabAt, subscribeRecordsIntent } from '~/shell/tab-intent';
 
 let n = 0;
@@ -206,6 +206,37 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(koreanHolidayOf('2027-02-09'), '설 대체공휴일', '다음 해 설 대체공휴일');
   eq(koreanHolidayOf('2027-07-19'), '제헌절 대체공휴일', '2027년 제헌절 대체공휴일');
   eq(koreanHolidayOf('2027-12-27'), '성탄절 대체공휴일', '2027년 성탄절 대체공휴일');
+}
+
+{
+  const today = '2026-11-30';
+  const pitch = { kind: 'pitch', id: 'pitch:a', date: today, at: null, title: '불펜', pitches: 35, rested: false, maxKmh: null, videos: 0, memo: null } as const;
+  const checkin = { kind: 'checkin', id: 'checkin:a', date: today, at: null, condition: 8, sleepQuality: null, note: null } as const;
+  const rows: RecordItem[] = [
+    pitch,
+    { ...pitch, id: 'pitch:b', pitches: 20 },
+    { ...pitch, id: 'pitch:rest', date: '2026-11-28', title: '휴식', pitches: 0, rested: true },
+    { ...pitch, id: 'pitch:previous', date: '2026-11-24', pitches: 40 },
+    { ...pitch, id: 'pitch:older', date: '2026-11-23', pitches: 25 },
+    { ...pitch, id: 'pitch:future', date: '2026-12-01', pitches: 50 },
+    checkin,
+    { ...checkin, id: 'checkin:b', date: '2026-11-26', condition: 5 },
+    { kind: 'training', id: 'training:a', date: today, at: null, title: '운동', count: 4, minutes: 30, active: false },
+    { kind: 'training', id: 'training:b', date: '2026-11-25', at: null, title: '운동', count: 1, minutes: null, active: true },
+    { kind: 'armcare', id: 'armcare:a', date: today, at: null, count: 3 },
+    { kind: 'drill', id: 'drill:a', date: today, at: null, count: 2 },
+  ];
+  const week = recordsStats(rows, today, '7', 'all');
+  eq(week.from, '2026-11-24', '오늘을 포함한 최근 7일의 첫날');
+  eq(week.days.map((day) => day.date), [today, '2026-11-28', '2026-11-26', '2026-11-25', '2026-11-24'], '빈 날, 미래, 범위 이전을 빼고 날짜별 최신순');
+  eq(week.days[0], { date: today, count: 6, labels: ['투구', '트레이닝', '암케어', '메커니즘', '체크인'] }, '한 날의 종류는 중복 없이, 기록 수는 각각 집계');
+  eq([week.pitches, week.pitchSessions, week.restDays], [95, 3, 1], '같은 날 투구 세션의 개수와 공 수는 합산하고 휴식은 따로 집계');
+  eq([week.trainingDays, week.workoutMinutes, week.armcareDays, week.drillDays], [2, 30, 1, 1], '트레이닝은 날짜별 한 번, 알려진 운동 시간만 합산');
+  eq([week.checkins, week.averageCondition], [2, 6.5], '체크인 평균에 기록 없는 날을 넣지 않음');
+  eq(recordsStats(rows, today, '30', 'pitch').pitches, 120, '긴 기간은 이전 기록을 포함');
+  eq(recordsStats(rows, today, '7', 'pitch').days.map((day) => day.labels), [['투구'], ['휴식'], ['투구']], '필터가 집계와 기록 날짜 목록에 함께 적용');
+  eq(recordsStats(rows.filter((r) => r.kind === 'training' && r.active), today, '7', 'training').workoutMinutes, null, '미기록 운동 시간을 0분으로 바꾸지 않음');
+  eq(recordsStats([], today, '90', 'condition').days, [], '빈 통계에서 날짜를 합성하지 않음');
 }
 
 console.log(`native-records-intent: ${n}개 통과`);

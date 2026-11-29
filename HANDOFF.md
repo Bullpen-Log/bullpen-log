@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and stats
+
+- Records opens on Calendar. Stats uses the existing record data to show 7-, 30-, or 90-day totals by category and a latest-first list of days with records. A date opens the existing Calendar and record details directly. Training time uses saved durations and the condition average uses actual check-ins.
+- Released alongside the continuous Home/Records date rail and Korean weekend/holiday colors. Stats introduces no server, schema, or native dependency change.
+- Records 93, Home 70, access 765, and pitch-entry 93 passed, along with native types and scoped lint. An isolated JSX fixture checked default and re-entry Calendar, period changes, date navigation, deep links and empty/error states. Device gestures and VoiceOver have not been checked.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Calendar scrolling and holiday colors
 
 - Home and Records now use a continuous native date list. Dragging moves the rail without changing the date of the records below it. Tapping a day selects it, and Today repositions the list.

@@ -168,3 +168,54 @@ export function timeText(at: string | null): string | null {
   const d = new Date(at);
   return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+export type RecordsPeriod = '7' | '30' | '90';
+
+type RecordedKind = RecordItem['kind'] | 'rest';
+
+const RECORDED_KINDS: readonly RecordedKind[] = ['pitch', 'rest', 'training', 'armcare', 'drill', 'checkin'];
+const RECORDED_LABELS: Record<RecordedKind, string> = { ...KIND_LABEL, rest: '휴식', checkin: '체크인' };
+
+/** Statistics use the same saved rows as the calendar, grouped by civil date. */
+export function recordsStats(items: readonly RecordItem[], today: string, period: RecordsPeriod, filter: RecordFilter) {
+  const from = shiftDateKey(today, 1 - Number(period));
+  const grouped = new Map<string, { kinds: Set<RecordedKind>; count: number }>();
+  let pitches = 0;
+  let pitchSessions = 0;
+  let workoutMinutes: number | null = null;
+  let checkins = 0;
+  let conditionTotal = 0;
+
+  for (const item of items) {
+    if (item.date < from || item.date > today || !passes(item, filter)) continue;
+    const day = grouped.get(item.date) ?? { kinds: new Set<RecordedKind>(), count: 0 };
+    day.kinds.add(item.kind === 'pitch' && item.rested ? 'rest' : item.kind);
+    day.count++;
+    grouped.set(item.date, day);
+
+    if (item.kind === 'pitch' && !item.rested) {
+      pitches += item.pitches;
+      pitchSessions++;
+    } else if (item.kind === 'training' && !item.active && item.minutes != null) {
+      workoutMinutes = (workoutMinutes ?? 0) + item.minutes;
+    } else if (item.kind === 'checkin') {
+      conditionTotal += item.condition;
+      checkins++;
+    }
+  }
+
+  let trainingDays = 0;
+  let restDays = 0;
+  let armcareDays = 0;
+  let drillDays = 0;
+  const days = [...grouped].sort(([a], [b]) => b.localeCompare(a)).map(([date, { kinds, count }]) => {
+    if (kinds.has('training') || kinds.has('armcare') || kinds.has('drill')) trainingDays++;
+    if (kinds.has('rest') && !kinds.has('pitch')) restDays++;
+    if (kinds.has('armcare')) armcareDays++;
+    if (kinds.has('drill')) drillDays++;
+    const labels = RECORDED_KINDS.filter((kind) => kinds.has(kind)).map((kind) => RECORDED_LABELS[kind]);
+    return { date, count, labels };
+  });
+
+  return { from, days, pitches, pitchSessions, trainingDays, restDays, armcareDays, drillDays, workoutMinutes, checkins, averageCondition: checkins ? conditionTotal / checkins : null };
+}
