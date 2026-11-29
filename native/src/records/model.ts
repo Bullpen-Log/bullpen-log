@@ -134,17 +134,17 @@ export function weekOf(date: string): string[] {
 }
 
 /** 'YYYY-MM' 의 달 칸 — 월요일부터, 앞 빈칸은 null */
-export function monthCells(month: string): (string | null)[] {
+export function monthCells(month: string, startsOn: 0 | 1 = 1): (string | null)[] {
   const [y, m] = month.split('-').map(Number);
   const first = new Date(Date.UTC(y, m - 1, 1));
-  const lead = (first.getUTCDay() + 6) % 7;
+  const lead = (first.getUTCDay() + 7 - startsOn) % 7;
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return [...Array<null>(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
 }
 
-/** Seven actual columns per row; percentage wrapping can drop Sunday on iOS. */
+/** Records month grid: seven explicit columns, from Sunday to Saturday. */
 export function monthWeeks(month: string): (string | null)[][] {
-  const cells = monthCells(month);
+  const cells = monthCells(month, 0);
   return Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) =>
     Array.from({ length: 7 }, (_, day) => cells[week * 7 + day] ?? null)
   );

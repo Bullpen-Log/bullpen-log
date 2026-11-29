@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View, type FlatList } from 'react-native';
 import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  Easing, cancelAnimation, runOnUI, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler,
+  useReducedMotion, useSharedValue, withTiming,
+} from 'react-native-reanimated';
 import { calendarDayTone, koreanHolidayOf } from '@/lib/korean-holidays';
 import { shiftDateKey, weekStartKey } from '@/lib/pitch-stats';
 import { withAlpha, type Palette } from '~/lib/ui';
@@ -16,10 +19,10 @@ const DAY_MS = 86_400_000;
 const GAP = 3;
 const VISIBLE_DAYS = 7;
 const SIDE_DAYS = Math.floor(VISIBLE_DAYS / 2);
+const SCROLL_EASING = Easing.out(Easing.cubic);
 const dayIndex = (start: string, day: string) => (Date.parse(day) - Date.parse(start)) / DAY_MS;
-const centeredStartIndex = (start: string, day: string) => dayIndex(start, day) - SIDE_DAYS;
-const canCenter = (start: string, day: string) => {
-  const index = centeredStartIndex(start, day);
+const fitsRail = (start: string, firstDay: string) => {
+  const index = dayIndex(start, firstDay);
   return index >= 0 && index + VISIBLE_DAYS <= INDICES.length;
 };
 
@@ -29,6 +32,7 @@ export function WeekDateRail({
   markedDays,
   competingPan,
   resetKey,
+  weekJump,
   onSelect,
   c,
 }: {
@@ -37,29 +41,83 @@ export function WeekDateRail({
   markedDays?: ReadonlySet<string>;
   competingPan?: GestureType | null;
   resetKey?: number;
+  weekJump?: { date: string } | null;
   onSelect: (key: string) => void;
   c: Palette;
 }) {
   const [width, setWidth] = useState(0);
-  const rail = useRef<FlatList<number>>(null);
+  const rail = useAnimatedRef<FlatList<number>>();
+  const mountedRange = useRef<string | null>(null);
+  const currentOffset = useSharedValue(0);
+  const travel = useSharedValue(0);
+  const moving = useSharedValue(false);
   const tappedDate = useRef<string | null>(null);
   const reduceMotion = useReducedMotion();
+  const alignedWeek = weekJump?.date === date;
+  const firstDay = alignedWeek ? weekStartKey(date, 0) : shiftDateKey(date, -SIDE_DAYS);
+  const nearby = shiftDateKey(weekStartKey(today), -DAYS_BEFORE);
+  const fallbackStart = shiftDateKey(date, -DAYS_BEFORE);
   const [start, setStart] = useState(() => {
-    const nearby = shiftDateKey(weekStartKey(today), -DAYS_BEFORE);
-    return canCenter(nearby, date) ? nearby : shiftDateKey(date, -DAYS_BEFORE);
+    return fitsRail(nearby, firstDay) ? nearby : fallbackStart;
   });
-  const centerFits = canCenter(start, date);
-  if (!centerFits) setStart(shiftDateKey(date, -DAYS_BEFORE));
-  const centeredIndex = centerFits ? centeredStartIndex(start, date) : DAYS_BEFORE - SIDE_DAYS;
+  const rangeFits = fitsRail(start, firstDay);
+  if (!rangeFits) setStart(fallbackStart);
+  const targetIndex = dayIndex(rangeFits ? start : fallbackStart, firstDay);
   const stride = (width + GAP) / VISIBLE_DAYS;
   const gesture = Gesture.Native();
   if (competingPan) gesture.blocksExternalGesture(competingPan);
 
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: ({ contentOffset }) => currentOffset.set(contentOffset.x),
+    onBeginDrag: ({ contentOffset }) => {
+      cancelAnimation(travel);
+      moving.set(false);
+      currentOffset.set(contentOffset.x);
+    },
+  });
+  useAnimatedReaction(
+    () => moving.get() ? travel.get() : null,
+    (offset) => { if (offset != null) scrollTo(rail, offset, 0, false); }
+  );
+
+  const moveRail = useCallback((index: number, animate: boolean) => {
+    runOnUI((target: number, maxTravel: number, animated: boolean) => {
+      'worklet';
+      const from = moving.get() ? travel.get() : currentOffset.get();
+      cancelAnimation(travel);
+      if (!animated || Math.abs(target - from) < 1) {
+        moving.set(false);
+        currentOffset.set(target);
+        scrollTo(rail, target, 0, false);
+        return;
+      }
+      // Long jumps use only the last screen of motion, so Today is quick
+      // even after scrolling several months away.
+      const nearby = Math.max(target - maxTravel, Math.min(target + maxTravel, from));
+      travel.set(nearby);
+      moving.set(true);
+      travel.set(withTiming(target, { duration: 165, easing: SCROLL_EASING }, (finished) => {
+        if (!finished) return;
+        scrollTo(rail, target, 0, false);
+        currentOffset.set(target);
+        moving.set(false);
+      }));
+    })(index * stride, width, animate && !reduceMotion);
+  }, [currentOffset, moving, rail, reduceMotion, stride, travel, width]);
+
   useEffect(() => {
     const tapped = tappedDate.current === date;
     tappedDate.current = null;
-    if (width > 0) rail.current?.scrollToIndex({ index: centeredIndex, animated: tapped && !reduceMotion });
-  }, [date, resetKey, centeredIndex, reduceMotion, start, width]);
+    if (width <= 0) return;
+    if (mountedRange.current !== start) {
+      mountedRange.current = start;
+      cancelAnimation(travel);
+      moving.set(false);
+      currentOffset.set(targetIndex * stride);
+      return;
+    }
+    moveRail(targetIndex, tapped || alignedWeek);
+  }, [alignedWeek, currentOffset, date, moveRail, moving, resetKey, start, stride, targetIndex, travel, weekJump, width]);
 
   return (
     <View
@@ -73,7 +131,7 @@ export function WeekDateRail({
     >
       {width > 0 ? (
         <GestureDetector gesture={gesture}>
-          <FlatList
+          <Animated.FlatList
             key={start}
             ref={rail}
             horizontal
@@ -82,8 +140,10 @@ export function WeekDateRail({
             style={styles.list}
             showsHorizontalScrollIndicator={false}
             data={INDICES}
-            initialScrollIndex={centeredIndex}
+            initialScrollIndex={targetIndex}
             initialNumToRender={12}
+            onScroll={onScroll}
+            scrollEventThrottle={16}
             getItemLayout={(_, index) => ({ length: stride, offset: stride * index, index })}
             keyExtractor={String}
             renderItem={({ item, index }) => {
@@ -91,11 +151,8 @@ export function WeekDateRail({
               return (
                 <View style={{ width: stride, paddingRight: index === INDICES.length - 1 ? 0 : GAP }}>
                   <DateCell day={day} date={date} today={today} marked={markedDays?.has(day)} c={c} onSelect={(key) => {
-                    if (key === date) {
-                      rail.current?.scrollToIndex({ index: centeredIndex, animated: !reduceMotion });
-                    } else {
-                      tappedDate.current = key;
-                    }
+                    if (key === date && !alignedWeek) moveRail(targetIndex, true);
+                    else tappedDate.current = key;
                     onSelect(key);
                   }} />
                 </View>

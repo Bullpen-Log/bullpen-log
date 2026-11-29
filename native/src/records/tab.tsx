@@ -2,7 +2,7 @@ import { type Href } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
@@ -34,6 +34,12 @@ export const resetRecordsCache = () => resetRecordsStore();
 type Waiting = Pick<RecordsIntent, 'category' | 'recordId' | 'recent'>;
 type RecordsView = 'calendar' | 'stats';
 type RefreshKind = 'scroll' | 'pull' | 'retry';
+type CalendarJump = { date: string; direction: -1 | 0 | 1; id: number };
+const calendarLayout = LinearTransition.duration(185).easing(Easing.out(Easing.cubic));
+const monthIn = FadeInDown.duration(170).withInitialValues({ opacity: 0.4, transform: [{ translateY: -7 }] });
+const monthFromLeft = FadeInLeft.duration(155).withInitialValues({ opacity: 0.55, transform: [{ translateX: -20 }] });
+const monthFromRight = FadeInRight.duration(155).withInitialValues({ opacity: 0.55, transform: [{ translateX: 20 }] });
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 /**
  * 기록 탭(앱 화면, PITCH-RECORDS-MINIMAL01 R2 — 2026-11-25 사용자 확정) — 투구 · 트레이닝(운동 · 암케어 · 메커니즘) · 컨디션 기록을 한곳에서 본다.
@@ -71,6 +77,8 @@ export function RecordsTab({
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
   const [railReset, setRailReset] = useState(0);
+  const [calendarJump, setCalendarJump] = useState<CalendarJump | null>(() => ({ date: today, direction: 0, id: 0 }));
+  const nextCalendarJump = useRef(0);
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   const [filter, setFilter] = useState<RecordFilter>('all');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -88,6 +96,11 @@ export function RecordsTab({
   const reduceMotion = useReducedMotion();
   const searchExpansion = useSharedValue(0);
   const viewOpacity = useSharedValue(1);
+  const layout = reduceMotion ? undefined : calendarLayout;
+  const monthTransition = reduceMotion ? undefined
+    : calendarJump?.direction === -1 ? monthFromLeft
+    : calendarJump?.direction === 1 ? monthFromRight
+    : monthIn;
   const viewAnimation = useAnimatedStyle(() => ({ opacity: viewOpacity.get() }));
   const searchAnimation = useAnimatedStyle(() => ({
     width: `${searchExpansion.get() * 100}%`,
@@ -173,6 +186,7 @@ export function RecordsTab({
     if (fromSave) return;
     setView('calendar');
     setRailReset((n) => n + 1);
+    setCalendarJump(null);
     setExpandedRecord(null);
     setExpanded(false);
     if (searchOpen) Keyboard.dismiss();
@@ -226,12 +240,17 @@ export function RecordsTab({
 
   const pick = (d: string, closeMonth = true) => {
     if (closeMonth) setExpanded(false);
+    setCalendarJump(null);
     setExpandedRecord(null);
     setWaiting(null);
     setSelected(d);
     setFocus(null);
   };
-  const step = (dir: -1 | 1) => pick(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), false);
+  const jumpTo = (date: string, direction: CalendarJump['direction']) => {
+    pick(date, false);
+    setCalendarJump({ date, direction, id: ++nextCalendarJump.current });
+  };
+  const step = (dir: -1 | 1) => jumpTo(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), dir);
 
   /* '+ 투구 기록' — 한 날만 보일 때(찾는 중이 아님) · 전체 · 투구 묶음 · 오늘까지 · 투구 기록을 열 수 있을 때(출시 정책 · 첫 설정) */
   const canAddPitch = !searching && !loading && (filter === 'all' || filter === 'pitch') && day <= today && !pitchSetup && canOpen('/pitch/edit', release);
@@ -349,7 +368,12 @@ export function RecordsTab({
                     accessibilityRole="button"
                     accessibilityState={{ expanded }}
                     accessibilityLabel={`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월, ${expanded ? '달 접기' : '달 전체 보기'}`}
-                    onPress={() => setExpanded((x) => !x)}
+                    onPress={() => {
+                      if (!expanded && calendarJump && calendarJump.direction !== 0) {
+                        setCalendarJump({ ...calendarJump, direction: 0 });
+                      }
+                      setExpanded(!expanded);
+                    }}
                     style={styles.monthBtn}
                   >
                     <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
@@ -359,7 +383,7 @@ export function RecordsTab({
                     <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
                       <Icon name="chevron-left" size={18} color={c.link} />
                     </Press>
-                    <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => { pick(today); setRailReset((n) => n + 1); }} style={styles.todayBtn}>
+                    <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
                       <Text style={{ color: c.link, fontSize: 14, fontWeight: '600' }}>오늘</Text>
                     </Press>
                     <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
@@ -367,26 +391,28 @@ export function RecordsTab({
                     </Press>
                   </View>
                 </View>
-                {expanded ? (
-                  <View>
-                    <View style={styles.week}>
-                      {['월', '화', '수', '목', '금', '토', '일'].map((label) => (
-                        <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: label === '토' ? c.link : label === '일' ? c.danger : c.muted }]}>{label}</Text>
+                <Animated.View collapsable={false} layout={layout} style={expanded ? styles.calendarWindow : undefined}>
+                  {expanded ? (
+                    <Animated.View key={`${month}:${calendarJump?.id ?? 'grid'}`} entering={monthTransition}>
+                      <View style={styles.week}>
+                        {WEEKDAYS.map((label) => (
+                          <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: label === '토' ? c.link : label === '일' ? c.danger : c.muted }]}>{label}</Text>
+                        ))}
+                      </View>
+                      {monthWeeks(month).map((week, index) => (
+                        <WeekDateCells key={index} days={week} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} weekdays={false} />
                       ))}
-                    </View>
-                    {monthWeeks(month).map((week, index) => (
-                      <WeekDateCells key={index} days={week} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} weekdays={false} />
-                    ))}
-                  </View>
-                ) : (
-                  <WeekDateRail resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} />
-                )}
+                    </Animated.View>
+                  ) : (
+                    <WeekDateRail weekJump={calendarJump} resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} />
+                  )}
+                </Animated.View>
 
               </>
             ) : null}
 
             {/* 묶음 넷 — 찾는 동안에도 같이 돈다, 고른 날은 그대로 남는다 */}
-            <View accessibilityRole="tablist" style={styles.filters}>
+            <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
               {FILTERS.map((f) => {
                 const on = filter === f.value;
                 return (
@@ -406,7 +432,7 @@ export function RecordsTab({
                   </Press>
                 );
               })}
-            </View>
+            </Animated.View>
 
             {view === 'stats' ? (
               s.items != null ? (
@@ -433,7 +459,7 @@ export function RecordsTab({
             ) : (
               <>
                 {/* 고른 날(찾는 중이면 '찾은 기록') · 그날 투구 남기기 */}
-                <View style={styles.dayTitle}>
+                <Animated.View layout={layout} style={styles.dayTitle}>
                   <View style={styles.heading}>
                     <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.date, { color: c.ink }]}>
                       {searching ? '찾은 기록' : `${korDay(day)} ${weekdayKo(day)}`}
@@ -451,9 +477,10 @@ export function RecordsTab({
                       <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>투구 기록</Text>
                     </Press>
                   ) : null}
-                </View>
+                </Animated.View>
 
-                <View
+                <Animated.View
+                  layout={layout}
                   onLayout={(e) => {
                     listY.current = e.nativeEvent.layout.y;
                     tryScroll();
@@ -500,7 +527,7 @@ export function RecordsTab({
                       </Fragment>
                     ))
                   )}
-                </View>
+                </Animated.View>
               </>
             )}
             {s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
@@ -549,6 +576,7 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', alignItems: 'center' },
   navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   todayBtn: { minHeight: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  calendarWindow: { overflow: 'hidden' },
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, paddingVertical: 6 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },

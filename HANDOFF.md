@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar transitions
+
+- Records opens on a Sunday–Saturday week. Today and the arrows align the week on Sunday, and the expanded month uses the same column order. Today keeps the month open when it is already expanded. Tapping a date in the horizontal rail still centers that date.
+- The month expands and collapses over 185 ms. Week navigation takes 165 ms and month navigation takes 155 ms. Manual scrolling can interrupt the rail animation. The app respects Reduce Motion.
+- Native types and scoped lint passed, along with Records 96, Home 70, access 765, and pitch entry 93. An isolated JSX check covered week and month navigation, Today, date centering, and Reduce Motion. Device rendering, gestures, and VoiceOver remain unverified.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and refresh gestures
 
 - Recorded dates use a tinted cell and a check mark, including the selected date. Tapping a date in the shared horizontal rail animates it to the center. Records Calendar/Stats switches with one compact header button and a short fade.

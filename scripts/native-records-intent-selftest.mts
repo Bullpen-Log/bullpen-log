@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RecordItem } from '@/lib/records/day-records';
 import { calendarDayTone, koreanHolidayOf } from '@/lib/korean-holidays';
+import { weekStartKey } from '@/lib/pitch-stats';
 import { APP_RECORDS_LEVEL, APP_TABS, APP_TABS_V15, RECORDS_HREF } from '@/lib/nav';
 import {
   categoryOfRecordId,
@@ -176,9 +177,12 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 {
   const november = monthWeeks('2026-11');
   ok(november.every((week) => week.length === 7), '월간 기록은 모든 행이 7칸');
-  eq(november[0], [null, null, null, null, null, null, '2026-11-01'], '11월 1일은 일요일 열');
-  eq(november[4][2], '2026-11-25', '11월 25일은 수요일 열');
-  eq(november[5], ['2026-11-30', null, null, null, null, null, null], '마지막 행도 7칸');
+  eq(november[0], ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07'], '일요일 11월 1일이 첫 열');
+  eq(november[3][3], '2026-11-25', '11월 25일은 수요일 열');
+  eq(november[4], ['2026-11-29', '2026-11-30', null, null, null, null, null], '마지막 행도 일요일부터 7칸');
+  eq(weekStartKey('2026-12-01', 0), '2026-11-29', '달이 바뀌어도 주 시작은 일요일');
+  eq(weekStartKey('2026-12-05', 0), '2026-11-29', '토요일은 주 마지막 칸');
+  eq(weekStartKey('2026-12-01'), '2026-11-30', '기존 주간 집계는 월요일 유지');
   eq(monthWeeks('2028-02').flat().filter(Boolean).length, 29, '윤년 날짜 보존');
 
   const day = { date: '2026-11-25', at: null };
