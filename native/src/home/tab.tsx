@@ -311,10 +311,10 @@ export function HomeTab({
     }, {
       key: 'compare', label: '영상 비교', title: '같은 순간을\n나란히 비교',
       detail: savedComparison ? '저장한 비교가 있어요' : undefined,
-      action: savedComparison ? '이어서 보기' : '영상 고르기',
+      action: '비교 세션',
       onPress: () => pushOpen({
         pathname: '/pitch/compare' as Href as never,
-        params: savedComparison ? { doc: savedComparison.id, src: 'home' } : { new: '1', src: 'home' },
+        params: { new: '1', src: 'home' },
       }),
     }, {
       key: 'mechanics', label: '메커니즘', title: '투구 동작\n단계별 훈련',

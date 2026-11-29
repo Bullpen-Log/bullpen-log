@@ -1,12 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { Asset, AssetUriVersion } from 'expo-media-library';
 import { isPhoneVideoPath, phoneAssetId, phoneVideoPath } from '@/lib/phone-video-path';
 import { LocalVideo } from '../../modules/local-video';
 import { compareFs } from '~/compare/fs';
 import { createStorage, type CompareStorage } from '~/compare/storage';
 import { createDraftStore, type DraftStore } from '~/compare/note-drafts';
 import type { NewSource, RecentEntry } from '~/compare/doc';
+import type { RecentPhoto } from '~/compare/recent-photos';
 import { normalizeFacts } from '~/compare/timing';
 import { PICK_ORIGINAL, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pitch/attach';
 
@@ -109,8 +111,7 @@ export async function deleteComparison(id: string): Promise<boolean> {
 }
 
 /** 가져왔다가 비교에 안 넣은 앱 안 복사본 정리 — 어느 문서도 · 열린 화면도 안 쓰는 것만 */
-export async function discardImported(paths: string[]): Promise<void> {
-  const s = storage;
+export async function discardImported(paths: string[], s = storage): Promise<void> {
   const mine = paths.filter((p) => isPhoneVideoPath(p));
   if (!s || !mine.length) return;
   await s.releaseAssets(mine, { deleteAssets: removePhoneCopies, keep: heldPaths }).catch(() => undefined);
@@ -125,6 +126,7 @@ const localDateKey = (ms: number) => {
 export type ImportKind = 'photos' | 'camera' | 'files';
 export type ImportFail = 'owner' | 'permission' | 'save' | 'unsupported';
 export type ImportResult = { sources: NewSource[]; error: ImportFail | null };
+type PickedVideo = { uri: string; fileName?: string | null; duration?: number | null; width?: number; height?: number };
 
 /** 파일 앱 고르기가 이 앱(설치된 expo-file-system)에 있는가 — 없으면 단추를 안 보인다 */
 export const filesPickSupported = () => typeof (File as unknown as { pickFileAsync?: unknown }).pickFileAsync === 'function';
@@ -140,7 +142,7 @@ export async function importForCompare(kind: ImportKind, multi: boolean, holdKey
   const owner = state.owner;
   if (!owner) return { sources: [], error: 'owner' };
   const max = multi ? 2 : 1;
-  let picked: { uri: string; duration?: number | null; width?: number; height?: number }[] = [];
+  let picked: PickedVideo[] = [];
   try {
     if (kind === 'camera') {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -157,36 +159,54 @@ export async function importForCompare(kind: ImportKind, multi: boolean, holdKey
       if (!filesPickSupported()) return { sources: [], error: 'unsupported' };
       const res = multi ? await File.pickFileAsync({ mimeTypes: ['video/*'], multipleFiles: true }) : await File.pickFileAsync({ mimeTypes: ['video/*'] });
       if (res.canceled || !res.result) return { sources: [], error: null };
-      picked = (Array.isArray(res.result) ? res.result : [res.result]).map((f) => ({ uri: f.uri }));
+      picked = (Array.isArray(res.result) ? res.result : [res.result]).map((f) => ({ uri: f.uri, fileName: f.name }));
     }
   } catch {
     return { sources: [], error: kind === 'files' ? 'unsupported' : 'save' };
   }
+  return copyForCompare(owner, kind, picked.slice(0, max), holdKey);
+}
+
+export function importRecentForCompare(picked: readonly RecentPhoto[], holdKey: string): Promise<ImportResult> {
+  const owner = state.owner;
+  if (!owner) return Promise.resolve({ sources: [], error: 'owner' });
+  return copyForCompare(owner, 'photos', picked, holdKey);
+}
+
+async function copyForCompare(owner: string, kind: ImportKind, picked: readonly (PickedVideo | RecentPhoto)[], holdKey: string): Promise<ImportResult> {
   const out: NewSource[] = [];
   let error: ImportFail | null = null;
-  for (const asset of picked.slice(0, max)) {
+  for (const asset of picked) {
+    const recent = 'creationTime' in asset ? asset : null;
+    if (state.owner !== owner) {
+      if (!recent) dropPickerTemp(asset.uri);
+      continue;
+    }
     let path: string | null = null;
+    let uri: string | null = null;
     try {
-      const head = await readVideoFacts(asset.uri).catch(() => null);
-      const id = await saveToPhone(asset.uri);
+      uri = recent ? await new Asset(recent.uri).getUri({ version: AssetUriVersion.ORIGINAL }) : asset.uri;
+      const head = await readVideoFacts(uri).catch(() => null);
+      const id = await saveToPhone(uri);
       path = phoneVideoPath(owner, id);
       if (!path) throw new Error('path');
       /* 넣는 순간부터 붙든다 — 화면이 넘기기 전에 다른 비교 지우기가 이 복사본을 지우지 않게 */
       holdPaths(holdKey, [...(holds.get(holdKey) ?? []), path]);
-      const ms = head?.startMs ?? null;
+      const ms = head?.startMs ?? recent?.creationTime ?? null;
+      const durationSec = asset.duration ? (recent ? asset.duration : asset.duration / 1000) : null;
       out.push({
         path,
         origin: kind === 'files' ? 'photos' : kind,
         owned: true,
-        label: kind === 'files' ? '파일에서 가져옴' : null,
-        date: ms ? localDateKey(ms) : null,
-        facts: normalizeFacts({ durationSec: head?.durationSec ?? (asset.duration ? asset.duration / 1000 : null), width: asset.width ?? null, height: asset.height ?? null }),
+        label: ('filename' in asset ? asset.filename : asset.fileName) || (kind === 'files' ? '파일에서 가져옴' : null),
+        date: ms && Number.isFinite(ms) ? localDateKey(ms) : null,
+        facts: normalizeFacts({ durationSec: head?.durationSec ?? durationSec, width: asset.width ?? null, height: asset.height ?? null }),
       });
     } catch {
       error = 'save';
       if (path) void removePhoneCopies([path]).catch(() => undefined);
     } finally {
-      dropPickerTemp(asset.uri);
+      if (uri) dropPickerTemp(uri);
     }
   }
   /* 고르는 사이 계정이 바뀌었다 — 가져온 것을 지우고 버린다 */

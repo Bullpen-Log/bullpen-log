@@ -161,14 +161,11 @@ export function Workbench({
   start,
   onExit,
   exitIsBack,
-  importHold,
 }: {
   initial: ComparisonDocument;
   start: 'pick' | 'align' | 'compare';
   onExit: () => void;
   exitIsBack: boolean;
-  /** 처음 고르기에서 가져온 복사본을 붙들던 열쇠 — 이 화면이 제 문서로 붙든 뒤 놓는다 */
-  importHold?: string;
 }) {
   const c = useComparePalette();
   const openMenu = useChoiceMenu();
@@ -218,6 +215,7 @@ export function Workbench({
   const holdKey = `wb:${initial.id}`;
   useEffect(() => {
     saver.base(initial.revision);
+    if (initial.revision === 0 && initial.active.b && initial.ownerId && compareOwner() === initial.ownerId) saver.schedule(initial);
     /*
      * 떠날 때 남은 것을 바로 쓴다(멈추지는 않는다 — 개발 모드의 두 번 붙이기에서도 저장이 이어지게).
      * 다 쓴 뒤 이 화면이 붙들던 경로를 놓는다. 한 번도 저장되지 않은 문서(로그인 확인 전에 닫음 · 저장 실패)의 가져온 복사본은 정리한다.
@@ -227,12 +225,11 @@ export function Workbench({
         releaseHold(holdKey);
         if (!everSaved.current) void discardImported(ownedPathsOf(docRef.current));
       });
-  }, [saver, initial.revision, holdKey]);
+  }, [saver, initial, holdKey]);
   /* 이 화면의 문서가 쓰는 영상 경로를 붙든다 — 아직 파일에 안 적힌 고침이어도 다른 비교를 지울 때 지워지지 않게(F01) */
   const pathKey = doc.sources.map((x) => x.path).join('|');
   const holdNow = useEffectEvent(() => {
     holdPaths(holdKey, docRef.current.sources.map((x) => x.path));
-    if (importHold) releaseHold(importHold);
   });
   useEffect(() => holdNow(), [pathKey]);
   /* 로그인한 사람을 늦게 알았으면 주인으로 — 다른 사람으로 바뀌면 저장을 멈춘다 */

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { activePair, createDocument, duplicate, parseDocument, updatePair, type ComparisonDocument, type NewSource } from '~/compare/doc';
 import { createAutosaver, createStorage, type FsAdapter, type Timer } from '~/compare/storage';
+import { toggleVideoSlot, type VideoSlots } from '~/compare/session-draft';
 
 const fails: string[] = [];
 let passed = 0;
@@ -101,6 +102,32 @@ const strip = (d: ComparisonDocument) => JSON.parse(JSON.stringify(d)) as Compar
 let lockN = 0;
 const fresh = (fs: FsAdapter) => createStorage(fs, OWNER, { lockKey: `t${lockN++}` });
 
+await check('새 비교 세션 · A/B 두 자리만 고르고 빈 자리만 교체', () => {
+  const a = { key: 'record' };
+  const b = { key: 'recent-photo' };
+  const c = { key: 'another-photo' };
+  const empty: VideoSlots<typeof a> = [null, null];
+  const first = toggleVideoSlot(empty, a);
+  const full = toggleVideoSlot(first, b);
+  eq(full, [a, b]);
+  eq(toggleVideoSlot(full, c), [a, b]);
+  const removed = toggleVideoSlot(full, a);
+  eq(removed, [null, b]);
+  eq(toggleVideoSlot(removed, c), [c, b]);
+});
+
+await check('새 비교 세션 · 인덱스 재생성 후 전체 목록이 최신순', async () => {
+  const m = memFs();
+  const st = fresh(m.fs);
+  for (let i = 0; i < 37; i++) {
+    const at = new Date(Date.parse(NOW) + i * 60_000).toISOString();
+    m.files.set(`pair-${i}.json`, JSON.stringify(mk(`pair-${i}`, false, [P1, P2], at)));
+  }
+  const entries = await st.recent(Infinity);
+  eq(entries.map(x => x.id), Array.from({ length: 37 }, (_, i) => `pair-${36 - i}`));
+  eq((await st.recent()).length, 30);
+});
+
 await check('F01 병렬 저장 둘 — 둘 다 최근 목록에', async () => {
   const m = memFs();
   m.files.set('index.json', JSON.stringify({ v: 1, owner: OWNER, entries: [] }));
@@ -149,6 +176,9 @@ await check('F01 문서 520개 — 목록 500개 밖의 오래된 문서가 쓰�
   await st.save(mk('owner1', true, [P1]));
   const idx = JSON.parse(m.files.get('index.json')!) as { entries: { id: string }[] };
   ok(!idx.entries.some((e) => e.id === 'zold'), '오래된 문서는 목록 밖');
+  const sessions = await st.recent(Infinity);
+  eq(sessions.length, 521, '세션 목록은 인덱스 밖의 비교도 읽음');
+  eq(sessions.at(-1)?.id, 'zold', '오래된 세션은 맨 뒤');
   const deleted: string[] = [];
   await st.remove('owner1', { deleteAssets: async (p) => void deleted.push(...p) });
   eq(deleted, []);

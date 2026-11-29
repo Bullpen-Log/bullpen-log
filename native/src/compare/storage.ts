@@ -45,6 +45,7 @@ const prevName = (id: string) => `${id}.prev`;
 const tmpName = (id: string) => `${id}.tmp`;
 const ID_OK = /^[A-Za-z0-9_-]{1,64}$/;
 const DOC_FILE = /^([A-Za-z0-9_-]{1,64})\.(json|prev|tmp)$/;
+const newestFirst = (a: RecentEntry, b: RecentEntry) => b.updatedAt.localeCompare(a.updatedAt);
 
 type Parsed = { kind: 'none' } | { kind: 'io' } | { kind: 'corrupt'; text: string } | { kind: 'newer' | 'owner' } | { kind: 'ok'; doc: ComparisonDocument; text: string };
 
@@ -100,7 +101,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
   }
 
   async function writeIndex(entries: RecentEntry[]) {
-    const sorted = [...entries].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).slice(0, INDEX_CAP);
+    const sorted = [...entries].sort(newestFirst).slice(0, INDEX_CAP);
     await fs.write(INDEX, JSON.stringify({ v: 1, owner: ownerId, entries: sorted }));
   }
 
@@ -150,7 +151,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
       if (m && m[2] === 'tmp' && alive.has(m[1])) await fs.remove(n).catch(() => undefined);
     }
     await writeIndex(entries).catch(() => undefined);
-    return entries;
+    return entries.sort(newestFirst);
   }
 
   /** 목록이 깨졌거나 · 폴더의 문서와 어긋나면(옛 판의 엇갈린 쓰기 · 끊김) 문서들에서 다시 만든다 */
@@ -205,7 +206,18 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
   }
 
   function recent(limit = RECENT_LIMIT): Promise<RecentEntry[]> {
-    return exclusive(async () => (await freshIndex()).slice(0, limit));
+    return exclusive(async () => {
+      const entries = await freshIndex();
+      if (limit <= INDEX_CAP || entries.length !== INDEX_CAP) return entries.slice(0, limit);
+      const cached = new Set(entries.map(e => e.id));
+      const all = [...entries];
+      for (const id of (await docIds())?.ids ?? []) {
+        if (cached.has(id)) continue;
+        const result = await loadInner(id);
+        if (result.ok) all.push(recentOf(result.doc));
+      }
+      return all.sort(newestFirst).slice(0, limit);
+    });
   }
 
   function rebuildIndex(): Promise<RecentEntry[]> {

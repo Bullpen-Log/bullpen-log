@@ -48,7 +48,7 @@ export function StarButton({ on, onPress, light }: { on: boolean; onPress: () =>
 }
 
 /** 칸 상태 — 보내는 중(동기화 대기) · 저장 실패(서버가 거절 · 여러 번 못 받음 — 칸은 남김) · 이 폰에 없음 · 즐겨찾기 해제됨(즐겨찾기 보기에서 조건을 바꿀 때까지 남긴 칸) · 고르기에서 못 고름 */
-export type CellState = { pending: boolean; failed?: boolean; missing: boolean; unstarred?: boolean; blocked?: string | null; selected?: boolean };
+export type CellState = { pending: boolean; failed?: boolean; missing: boolean; unstarred?: boolean; blocked?: string | null; selected?: boolean; selectionSlot?: 'A' | 'B' };
 
 /**
  * 칸의 두 줄 — 첫 줄은 영상 메모(최대 두 줄, 검색이면 걸린 글 조각), 메모가 없으면 실제 정보(기록 종류 · 공 수, 없으면 '투구 영상').
@@ -87,8 +87,10 @@ export const GridTile = memo(function GridTile({
   thumbH,
   thumb,
   cell,
+  disabled = false,
   showWhere,
   showDate = false,
+  thumbnailOnly = false,
   onOpen,
   onStar,
 }: {
@@ -97,8 +99,10 @@ export const GridTile = memo(function GridTile({
   thumbH: number;
   thumb: Thumb | undefined;
   cell: CellState;
+  disabled?: boolean;
   showWhere: boolean;
   showDate?: boolean;
+  thumbnailOnly?: boolean;
   onOpen: (v: MyVideoItem) => void;
   onStar?: (v: MyVideoItem) => void;
 }) {
@@ -112,9 +116,10 @@ export const GridTile = memo(function GridTile({
       <Press
         card
         accessibilityRole="button"
-        accessibilityLabel={[videoDateText(v.date), title, ...meta, dur ? `길이 ${dur}` : null, cell.selected ? '비교 영상 B로 고름' : null].filter(Boolean).join(', ')}
-        accessibilityState={{ disabled: off, selected: cell.selected }}
+        accessibilityLabel={[videoDateText(v.date), title, ...meta, dur ? `길이 ${dur}` : null, cell.selected ? `비교 영상 ${cell.selectionSlot ?? 'B'}로 고름` : null].filter(Boolean).join(', ')}
+        accessibilityState={{ disabled: off || disabled, selected: cell.selected }}
         accessibilityHint={off ? (cell.blocked ?? undefined) : undefined}
+        disabled={disabled}
         onPress={() => onOpen(v)}
         style={[
           styles.tile,
@@ -141,18 +146,18 @@ export const GridTile = memo(function GridTile({
           ) : null}
           {cell.selected ? (
             <View style={[styles.pickBadge, { backgroundColor: c.action }]} pointerEvents="none">
-              <Text style={styles.pickBadgeText}>B</Text>
+              <Text style={styles.pickBadgeText}>{cell.selectionSlot ?? 'B'}</Text>
             </View>
           ) : null}
         </View>
-        <View style={styles.tileText}>
+        {!thumbnailOnly && <View style={styles.tileText}>
           <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[styles.title, { color: captionOnly ? withAlpha(c.ink, 0.85) : c.ink }]}>
             {title}
           </Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[styles.meta, { color: cell.unstarred || off ? c.warn : c.muted }]}>
             {meta.join(' · ') || ' '}
           </Text>
-        </View>
+        </View>}
       </Press>
       {onStar && !cell.pending ? (
         <View style={styles.starAt}>

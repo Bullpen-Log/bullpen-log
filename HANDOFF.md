@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Video comparison sessions
+
+- Home and Pitch open the session list. It shows the latest saved comparisons first and searches by title or the two active videos. A saved session opens directly with its videos and the saved comparison settings.
+- New sessions use fixed A and B slots and require two videos. The Photos tab shows up to 24 recently added videos after permission is granted. The app copies only the selected videos when creating a session from this tab. The system Photos picker, camera, and files remain available.
+- The comparison and imported copies are local to the signed-in account on the device. No database, native dependencies, or permissions configuration changed. Actual Photos permissions, iCloud video import, and VoiceOver remain to be verified on an iPhone.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar transitions
 
 - Records opens on a Sunday–Saturday week. Today and the arrows align the week on Sunday, and the expanded month uses the same column order. Today keeps the month open when it is already expanded. Tapping a date in the horizontal rail still centers that date.
