@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records tab readability and details
+
+- A selected record expands inside Records. Check-in shows saved sleep and notes in place. Pitch editing and the existing pitch, workout, arm care and drill detail screens are explicit actions. Dates, filters and scroll context stay in Records. Calendar remains available from its existing schedule entry.
+- The list separates type and time, title and value. A narrow width or large text stacks the value below the title. Each week in the expanded month has seven fixed columns. Selecting a date closes the expanded month.
+- Records and responsive interaction fixtures verify in-place expansion, the action destinations and the existing restricted-beta checks. No database or native dependency changes. iPhone rendering and VoiceOver require device verification.
+
 ## 맥 미니 전체 총괄 · 김민에게 — 2026-11-27 · 홈 UX — 하이라이트 7개
 
 - 홈 하이라이트를 3D 투구분석, 영상 비교, 메커니즘, 암케어, 투구 부하 지수, 프로그램, AI 코치 순서로 배치했다. 메커니즘은 세이지, 하단 투구·운동은 어두운 네이비 그래픽을 썼다. 사용자별 저장·진행 상태는 기존 앱 데이터에서 읽고 기능 진입에는 기존 출시 권한을 적용한다.

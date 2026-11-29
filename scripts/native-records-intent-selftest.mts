@@ -22,7 +22,7 @@ import {
   recordsIntentOfHref,
   resolveRecentDate,
 } from '~/records/intent';
-import { rowOf } from '~/records/model';
+import { detailOf, monthWeeks, rowOf } from '~/records/model';
 import { clearTabIntents, openRecordsAt, openTabAt, subscribeRecordsIntent } from '~/shell/tab-intent';
 
 let n = 0;
@@ -170,6 +170,26 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   openRecordsAt(completed);
   unsubscribe();
   eq(deliveries, [{ intent: completed, fromSave: true }, { intent: completed, fromSave: undefined }], '저장 뒤 같은 날짜·묶음을 보존하는 요청과 일반 이동을 구분');
+}
+
+{
+  const november = monthWeeks('2026-11');
+  ok(november.every((week) => week.length === 7), '월간 기록은 모든 행이 7칸');
+  eq(november[0], [null, null, null, null, null, null, '2026-11-01'], '11월 1일은 일요일 열');
+  eq(november[4][2], '2026-11-25', '11월 25일은 수요일 열');
+  eq(november[5], ['2026-11-30', null, null, null, null, null, null], '마지막 행도 7칸');
+  eq(monthWeeks('2028-02').flat().filter(Boolean).length, 29, '윤년 날짜 보존');
+
+  const day = { date: '2026-11-25', at: null };
+  const checkin = { ...day, kind: 'checkin', id: 'checkin:1', condition: 7, sleepQuality: 4, note: '평소보다 일찍 잠' } as const;
+  eq(detailOf(checkin).note, '평소보다 일찍 잠', '체크인 메모를 펼친 행 안에 노출');
+  ok(detailOf(checkin).facts.some((fact) => fact.label === '수면'), '체크인 수면 정보');
+  eq(detailOf({ ...checkin, sleepQuality: null, note: null }), { facts: [], note: null, empty: '추가 기록 없음' }, '없는 수면이나 메모를 채우지 않음');
+  const pitch = { ...day, kind: 'pitch', id: 'pitch:1', title: '불펜', pitches: 35, rested: false, maxKmh: 120, videos: 1, memo: null } as const;
+  eq(detailOf(pitch).facts, [{ label: '영상', value: '1개' }], '제한 계정에서는 최고 구속을 노출하지 않음');
+  ok(detailOf(pitch, 'mph').facts.some((fact) => fact.value.includes('mph')), '투구 구속은 설정 단위로 표시');
+  eq(detailOf({ ...day, kind: 'training', id: 'training:1', title: '운동', minutes: 42, count: 5, active: false }).facts,
+    [{ label: '완료 종목', value: '5개' }], '운동 요약에 없던 완료 종목을 표시');
 }
 
 console.log(`native-records-intent: ${n}개 통과`);

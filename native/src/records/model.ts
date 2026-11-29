@@ -1,6 +1,7 @@
 import type { RecordItem } from '@/lib/records/day-records';
 import { sleepQualityWord } from '@/lib/checkin';
 import { shiftDateKey, weekStartKey } from '@/lib/pitch-stats';
+import { formatSpeed, type SpeedUnit } from '@/lib/units';
 
 /**
  * 기록 탭의 순수 규칙(자체 시험 native-home:test) — 거르기 · 찾기 · 시간순 · 달 칸.
@@ -56,6 +57,27 @@ export function rowOf(r: RecordItem): RecordRow {
   if (r.kind === 'armcare') return { label, title: '암케어', metric: r.count > 0 ? `${r.count}동작` : null };
   if (r.kind === 'drill') return { label, title: '메커니즘', metric: r.count > 0 ? `드릴 ${r.count}개` : null };
   return { label, title: '체크인', metric: `${r.condition}/10` };
+}
+
+type RecordDetail = { facts: { label: string; value: string }[]; note: string | null; empty: string | null };
+
+/** The record row stays visible above these additional fields. */
+export function detailOf(r: RecordItem, speed: SpeedUnit | null = null): RecordDetail {
+  const facts: RecordDetail['facts'] = [];
+  let note: string | null = null;
+  if (r.kind === 'pitch') {
+    const maxSpeed = speed && !r.rested ? formatSpeed(r.maxKmh, speed) : null;
+    if (maxSpeed) facts.push({ label: '최고 구속', value: maxSpeed });
+    if (r.videos > 0) facts.push({ label: '영상', value: `${r.videos}개` });
+    note = r.memo;
+  } else if (r.kind === 'checkin') {
+    const sleep = sleepQualityWord(r.sleepQuality);
+    if (sleep) facts.push({ label: '수면', value: sleep });
+    note = r.note;
+  } else if (r.kind === 'training' && r.count > 0 && (r.minutes != null || r.active)) {
+    facts.push({ label: '완료 종목', value: `${r.count}개` });
+  }
+  return { facts, note, empty: facts.length || note ? null : '추가 기록 없음' };
 }
 
 /** 간단 카드의 밑 한 줄 */
@@ -118,6 +140,14 @@ export function monthCells(month: string): (string | null)[] {
   const lead = (first.getUTCDay() + 6) % 7;
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return [...Array<null>(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)];
+}
+
+/** Seven actual columns per row; percentage wrapping can drop Sunday on iOS. */
+export function monthWeeks(month: string): (string | null)[][] {
+  const cells = monthCells(month);
+  return Array.from({ length: Math.ceil(cells.length / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => cells[week * 7 + day] ?? null)
+  );
 }
 
 export function shiftMonth(month: string, n: number): string {

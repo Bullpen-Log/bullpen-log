@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { READABLE_WIDE } from '~/lib/layout';
+import { usePrefs } from '~/lib/prefs';
 import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { PageHead } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
@@ -15,9 +16,10 @@ import { useFocusRefresh, useOnTabActive, useRetapTop } from '~/shell/tab-pager'
 import { useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, dayRecords, kindsOn, korDay, monthCells, rowOf, sameDayIn, searchRecords, shiftMonth, timeText, weekOf, type RecordFilter } from './model';
+import { FILTERS, CATEGORY_LABEL, dayRecords, kindsOn, korDay, monthWeeks, sameDayIn, searchRecords, shiftMonth, weekOf, type RecordFilter } from './model';
 import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
 import { loadOlderMonth, reloadRecords, resetRecordsStore, useRecords } from './store';
+import { TimelineRow } from './row';
 
 export { RECORDS_PATH };
 
@@ -29,9 +31,8 @@ type Waiting = Pick<RecordsIntent, 'category' | 'recordId' | 'recent'>;
 /**
  * 기록 탭(앱 화면, PITCH-RECORDS-MINIMAL01 R2 — 2026-11-25 사용자 확정) — 투구 · 트레이닝(운동 · 암케어 · 메커니즘) · 컨디션 기록을 한곳에서 본다.
  *   '기록' · 찾기 → 달 · 이전 · 오늘 · 다음 → 이번 주(달을 누르면 달 전체) → 전체 · 투구 · 트레이닝 · 컨디션 → 고른 날 · '+ 투구 기록' → 시간순 줄.
- * 줄은 작은 묶음 이름 · 제목 · 실제 값 하나('불펜 · 35구', '근력 · 42분') · 시각(있을 때만). 해석 · 변화는 AI 코치 몫이라 여기 두지 않는다.
- * 다른 탭에서 연 날짜 · 묶음 · 기록 하나는 shell/tab-intent.ts 의 기록 탭 부탁으로 받는다(붙어 있으면 바로, 아니면 붙을 때).
- * 기록을 누르면 그 기록의 화면 — 투구는 고치기 창(한 장), 휴식은 그날 투구 화면, 운동 · 암케어 · 드릴은 그날 운동 기록, 체크인은 그날 자세히.
+ * 날짜와 기록 열람은 여기서 끝난다. 행을 펼치면 보조 기록이 보이고, 수정과 운동 상세는 해당 단추가 연다.
+ * 다른 탭에서 연 날짜와 묶음, 기록 하나는 shell/tab-intent.ts 의 기록 탭 부탁으로 받는다.
  * 자료는 이미 남은 기록을 읽기만 한다(app.loadAppRecords). 위에 쌓인 화면에서 돌아오면 날짜 · 묶음 · 자리를 그대로 두고 새로 받는다.
  */
 export function RecordsTab({
@@ -54,11 +55,13 @@ export function RecordsTab({
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const stackMonth = width < 360 || fontScale >= 1.3;
+  const stackContent = width < 360 || fontScale >= 1.3;
+  const { speed } = usePrefs();
   const release = useRelease();
   const s = useRecords(today);
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
+  const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   const [filter, setFilter] = useState<RecordFilter>('all');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -111,6 +114,7 @@ export function RecordsTab({
   useRecordsIntent((i, { fromSave }) => {
     setFocus(i.recordId ? { id: i.recordId } : null);
     if (fromSave) return;
+    setExpandedRecord(null);
     setExpanded(false);
     setSearchOpen(false);
     setQuery('');
@@ -160,12 +164,14 @@ export function RecordsTab({
     return () => clearTimeout(t);
   }, [flash]);
 
-  const pick = (d: string) => {
+  const pick = (d: string, closeMonth = true) => {
+    if (closeMonth) setExpanded(false);
+    setExpandedRecord(null);
     setWaiting(null);
     setSelected(d);
     setFocus(null);
   };
-  const step = (dir: -1 | 1) => pick(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7));
+  const step = (dir: -1 | 1) => pick(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), false);
 
   /* '+ 투구 기록' — 한 날만 보일 때(찾는 중이 아님) · 전체 · 투구 묶음 · 오늘까지 · 투구 기록을 열 수 있을 때(출시 정책 · 첫 설정) */
   const canAddPitch = !searching && !loading && (filter === 'all' || filter === 'pitch') && day <= today && !pitchSetup && canOpen('/pitch/edit', release);
@@ -173,15 +179,25 @@ export function RecordsTab({
     const q = [`date=${date}`, id ? `id=${encodeURIComponent(id)}` : null, 'compact=1', searching ? null : `cat=${filter}`].filter(Boolean).join('&');
     return `/pitch/edit?${q}`;
   };
-  const openRow = (r: RecordItem) => {
+  const actionsFor = (r: RecordItem) => {
+    const actions: { label: string; onPress: () => void }[] = [];
+    if (r.kind === 'checkin') return actions;
     if (r.kind === 'pitch') {
       const id = pitchLogIdOf(r.id);
-      return pushOpen((r.rested || !id ? `/pitch/${r.date}` : editHref(r.date, id)) as Href);
+      if (id && !r.rested && canOpen('/pitch/edit', release)) {
+        actions.push({ label: '수정', onPress: () => pushOpen(editHref(r.date, id) as Href) });
+      }
+      const href = `/pitch/${r.date}` as const;
+      if (canOpen(href, release)) actions.push({ label: '그날 투구 상세', onPress: () => pushOpen(href) });
+      return actions;
     }
-    if (r.kind === 'checkin') return pushOpen(`/calendar?date=${r.date}&from=records` as Href);
-    pushOpen(`/training/day/${r.date}?kind=${r.kind}` as Href);
+    const href = `/training/day/${r.date}?kind=${r.kind}` as const;
+    if (canOpen(href, release)) {
+      const label = r.kind === 'training' ? '운동 상세' : r.kind === 'armcare' ? '암케어 상세' : '드릴 상세';
+      actions.push({ label, onPress: () => pushOpen(href) });
+    }
+    return actions;
   };
-  const dayHasPitch = !searching && list.some((r) => r.kind === 'pitch');
 
   return (
     <ScrollView
@@ -198,6 +214,7 @@ export function RecordsTab({
           accessibilityState={{ expanded: searchOpen }}
           onPress={() => {
             if (searchOpen) setQuery('');
+            setExpandedRecord(null);
             setSearchOpen((o) => !o);
           }}
           style={[styles.iconBtn, searchOpen && { backgroundColor: withAlpha(c.link, 0.14) }]}
@@ -213,7 +230,10 @@ export function RecordsTab({
           <TextInput
             autoFocus
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(value) => {
+              setQuery(value);
+              setExpandedRecord(null);
+            }}
             placeholder="날짜 · 종류 · 메모로 찾기"
             placeholderTextColor={c.muted}
             accessibilityLabel="기록 찾기 글"
@@ -221,7 +241,7 @@ export function RecordsTab({
             style={[styles.searchInput, { color: c.ink }]}
           />
           {query ? (
-            <Press accessibilityRole="button" accessibilityLabel="찾는 글 지우기" onPress={() => setQuery('')} style={styles.clear}>
+            <Press accessibilityRole="button" accessibilityLabel="찾는 글 지우기" onPress={() => { setQuery(''); setExpandedRecord(null); }} style={styles.clear}>
               <Icon name="x" size={16} color={c.muted} />
             </Press>
           ) : null}
@@ -229,7 +249,7 @@ export function RecordsTab({
       ) : null}
 
       {/* 달 · 이전 · 오늘 · 다음 — 달을 누르면 달 전체를 펴고 접는다(편 동안 이전 · 다음은 달 단위) */}
-      <View style={[styles.monthRow, stackMonth && styles.monthStack]}>
+      <View style={[styles.monthRow, stackContent && styles.monthStack]}>
         <Press
           accessibilityRole="button"
           accessibilityState={{ expanded }}
@@ -237,7 +257,7 @@ export function RecordsTab({
           onPress={() => setExpanded((x) => !x)}
           style={styles.monthBtn}
         >
-          <Text style={[TYPE.card, { color: c.ink, fontSize: 18 }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
+          <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
         </Press>
         <View style={styles.tools}>
@@ -260,15 +280,19 @@ export function RecordsTab({
         ]}
       >
         {expanded ? (
-          <View style={styles.grid}>
-            {['월', '화', '수', '목', '금', '토', '일'].map((w) => (
-              <Text key={w} style={[styles.weekHead, { color: c.muted }]}>
-                {w}
-              </Text>
+          <View>
+            <View style={styles.week}>
+              {['월', '화', '수', '목', '금', '토', '일'].map((w) => (
+                <Text key={w} maxFontSizeMultiplier={1.5} style={[styles.weekHead, { color: c.muted }]}>{w}</Text>
+              ))}
+            </View>
+            {monthWeeks(month).map((week, index) => (
+              <View key={index} style={styles.week}>
+                {week.map((d, col) =>
+                  d ? <DayButton key={d} date={d} small today={today} selected={day === d} marks={kindsOn(items, d)} onPress={() => pick(d)} c={c} /> : <View key={col} style={styles.cell} />
+                )}
+              </View>
             ))}
-            {monthCells(month).map((d, i) =>
-              d ? <DayButton key={d} date={d} small today={today} selected={day === d} marks={kindsOn(items, d)} onPress={() => pick(d)} c={c} /> : <View key={`b${i}`} style={styles.cell} />
-            )}
           </View>
         ) : (
           <View style={[styles.week, width < 328 && { gap: 0 }]}>
@@ -291,11 +315,12 @@ export function RecordsTab({
               onPress={() => {
                 commit();
                 setFilter(f.value);
+                setExpandedRecord(null);
                 setFocus(null);
               }}
-              style={[styles.chip, { backgroundColor: on ? c.ink : 'transparent' }]}
+              style={[styles.chip, { backgroundColor: on ? c.skyTint : 'transparent', borderColor: on ? withAlpha(c.link, 0.45) : 'transparent' }]}
             >
-              <Text style={{ color: on ? c.page : c.muted, fontSize: 15, fontWeight: on ? '700' : '500' }}>{f.label}</Text>
+              <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
             </Press>
           );
         })}
@@ -303,9 +328,12 @@ export function RecordsTab({
 
       {/* 고른 날(찾는 중이면 '찾은 기록') · 그날 투구 남기기 */}
       <View style={styles.dayTitle}>
-        <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink, flexShrink: 1 }]}>
-          {searching ? '찾은 기록' : `${korDay(day)} · ${weekdayKo(day)}`}
-        </Text>
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.date, { color: c.ink }]}>
+            {searching ? '찾은 기록' : `${korDay(day)} ${weekdayKo(day)}`}
+          </Text>
+          {!loading && list.length > 0 ? <Text style={[styles.count, { color: c.muted }]}>{list.length}개</Text> : null}
+        </View>
         {canAddPitch ? (
           <Press
             accessibilityRole="button"
@@ -348,11 +376,15 @@ export function RecordsTab({
               {searching && (i === 0 || list[i - 1].date !== r.date) ? (
                 <Text style={[styles.searchDate, { color: c.muted }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{`${korDay(r.date)} · ${weekdayKo(r.date)}`}</Text>
               ) : null}
-              <Row
-                r={r}
+              <TimelineRow
+                record={r}
                 first={i === 0 || (searching && list[i - 1].date !== r.date)}
-                lit={flash === r.id}
-                onPress={() => openRow(r)}
+                highlighted={flash === r.id}
+                expanded={expandedRecord === r.id}
+                stackValue={stackContent}
+                actions={expandedRecord === r.id ? actionsFor(r) : []}
+                speed={r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null}
+                onToggle={() => setExpandedRecord((current) => current === r.id ? null : r.id)}
                 onLayout={(y) => {
                   rowY.current.set(r.id, y);
                   if (focus?.id === r.id) tryScroll();
@@ -365,21 +397,6 @@ export function RecordsTab({
       </View>
       {s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
 
-      {/* 그날의 자세한 칸 — 낮은 강조(투구 영상 · 비교는 그날 투구 화면, 일정은 그날 자세히) */}
-      {!searching && !loading && !firstUse ? (
-        <View style={styles.links}>
-          {dayHasPitch ? (
-            <Press accessibilityRole="link" accessibilityLabel={`${korDay(day)} 투구 자세히 · 영상`} onPress={() => pushOpen(`/pitch/${day}` as Href)} style={styles.more}>
-              <Text style={{ color: c.muted, fontSize: 13 }}>투구 자세히</Text>
-              <Icon name="chevron-right" size={14} color={c.muted} />
-            </Press>
-          ) : null}
-          <Press accessibilityRole="link" accessibilityLabel={`${korDay(day)} 그날 자세히 · 일정`} onPress={() => pushOpen(`/calendar?date=${day}` as Href)} style={styles.more}>
-            <Text style={{ color: c.muted, fontSize: 13 }}>그날 자세히 · 일정</Text>
-            <Icon name="chevron-right" size={14} color={c.muted} />
-          </Press>
-        </View>
-      ) : null}
     </ScrollView>
   );
 }
@@ -394,41 +411,13 @@ function DayButton({ date, today, selected, marks, small = false, onPress, c }: 
       onPress={onPress}
       style={[small ? styles.cell : styles.day, selected && { backgroundColor: c.action }, !selected && isToday && { borderWidth: 1.5, borderColor: withAlpha(c.link, 0.5) }]}
     >
-      {small ? null : <Text style={{ color: selected ? withAlpha(c.onAction, 0.85) : c.muted, fontSize: 12 }}>{weekdayKo(date)}</Text>}
-      <Text style={[TYPE.num, { color: selected ? c.onAction : c.ink, fontSize: small ? 15 : 18 }]}>{Number(date.slice(8, 10))}</Text>
+      {small ? null : <Text maxFontSizeMultiplier={1.5} style={{ color: selected ? withAlpha(c.onAction, 0.85) : c.muted, fontSize: 12 }}>{weekdayKo(date)}</Text>}
+      <Text maxFontSizeMultiplier={1.45} style={[TYPE.num, { color: selected ? c.onAction : c.ink, fontSize: small ? 16 : 18 }]}>{Number(date.slice(8, 10))}</Text>
       <View style={styles.marks}>
         {Array.from({ length: Math.min(3, marks) }, (_, i) => (
           <View key={i} style={[styles.mark, { backgroundColor: selected ? c.onAction : c.link }]} />
         ))}
       </View>
-    </Press>
-  );
-}
-
-/** 한 줄 — 작은 묶음 이름, '제목 · 값'(값은 크게), 오른쪽에 실제 시각(있을 때만) */
-function Row({ r, first, lit, onPress, onLayout, c }: { r: RecordItem; first: boolean; lit: boolean; onPress: () => void; onLayout: (y: number) => void; c: Palette }) {
-  const row = rowOf(r);
-  const time = timeText(r.at);
-  const spoken = [row.label, row.title, row.metric, time ? `${time} 기록` : null].filter(Boolean).join(', ');
-  return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={spoken}
-      accessibilityHint={r.kind === 'pitch' && !r.rested ? '누르면 고칠 수 있어요' : undefined}
-      onLayout={(e) => onLayout(e.nativeEvent.layout.y)}
-      onPress={onPress}
-      style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, lit && { backgroundColor: withAlpha(c.link, 0.1) }]}
-    >
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{row.label}</Text>
-        <Text style={[TYPE.card, { color: c.ink, fontSize: 18 }]}>
-          {row.title}
-          {row.metric ? <Text style={{ color: c.muted, fontWeight: '400' }}> · </Text> : null}
-          {row.metric ? <Text style={[TYPE.num, { color: c.ink, fontSize: 20 }]}>{row.metric}</Text> : null}
-        </Text>
-      </View>
-      {time ? <Text style={{ color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{time}</Text> : null}
-      <Icon name="chevron-right" size={15} color={c.lineStrong} />
     </Press>
   );
 }
@@ -456,6 +445,7 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 16, minHeight: 44 },
   clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthLabel: { fontSize: 18 },
   monthStack: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   monthBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
   tools: { flexDirection: 'row', alignItems: 'center' },
@@ -464,21 +454,20 @@ const styles = StyleSheet.create({
   calendar: { borderRadius: 20, padding: 6 },
   week: { flexDirection: 'row', gap: 2 },
   day: { flex: 1, minWidth: 0, minHeight: 66, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  weekHead: { width: `${100 / 7}%`, textAlign: 'center', fontSize: 12, paddingVertical: 6 },
-  cell: { width: `${100 / 7}%`, minHeight: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, paddingVertical: 6 },
+  cell: { flex: 1, minWidth: 0, minHeight: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 2 },
   marks: { flexDirection: 'row', gap: 2, height: 4 },
   mark: { width: 4, height: 4, borderRadius: 2 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  chip: { minWidth: 44, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
+  date: { fontSize: 20 },
+  count: { fontSize: 14, fontVariant: ['tabular-nums'] },
   add: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
   list: { borderRadius: 20, overflow: 'hidden' },
-  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   searchDate: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 2 },
   state: { minHeight: 80, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 18 },
   retry: { marginTop: 4, minHeight: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   loading: { paddingVertical: 18 },
-  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 },
-  more: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
