@@ -2,11 +2,11 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FS_MAX, fsOf, packPages, textBlockH } from '~/compare/fit';
-import { TYPE, usePalette } from '~/lib/ui';
-import { Icon } from '~/shell/icon';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
-type Choice = { label: string; run: () => void; destructive?: boolean; selected?: boolean };
+type Choice = { label: string; run: () => void; destructive?: boolean; selected?: boolean; icon?: IconName };
 type Menu = { title: string; choices: readonly Choice[] };
 type OpenMenu = (title: string, choices: readonly Choice[]) => void;
 const MenuContext = createContext<OpenMenu | null>(null);
@@ -56,26 +56,46 @@ function ChoiceList({ menu, close }: { menu: Menu; close: (action?: () => void) 
   const { width, height, fontScale } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const fs = fsOf(fontScale);
-  const cardW = Math.min(520, width - inset.left - inset.right - 16);
-  const safeH = height - inset.top - inset.bottom - 16;
-  const bodyH = Math.max(44, Math.min(safeH, Math.max(232, safeH * 0.65)) - 112);
-  const heights = menu.choices.map(({ label }) => Math.max(44, textBlockH(label, cardW - 64, 15, 21, fs) + 12));
-  const pages = packPages(heights.map(h => ({ h })), bodyH, 0).pages;
+  const hasIcons = menu.choices.some(choice => choice.icon);
+  const edge = hasIcons ? SPACE.side : 8;
+  const cardW = Math.min(520, width - inset.left - inset.right - edge * 2);
+  const safeH = height - inset.top - inset.bottom - edge * 2;
+  const gap = hasIcons ? 12 : 0;
+  const headerH = hasIcons ? Math.max(44, Math.ceil(24 * fs)) : 44;
+  const heights = menu.choices.map(({ label }) => hasIcons
+    ? Math.max(64, textBlockH(label, cardW - 144, TYPE.button.fontSize, TYPE.button.lineHeight, fs) + 20)
+    : Math.max(44, textBlockH(label, cardW - 64, 15, 21, fs) + 12));
+  const blocks = heights.map(h => ({ h }));
+  const available = safeH - headerH - 24 - gap;
+  const fitsOnOnePage = heights.reduce((sum, h) => sum + h, 0) + gap * (heights.length - 1) <= available;
+  const bodyH = hasIcons
+    ? Math.max(44, available - (fitsOnOnePage ? 0 : 44 + gap))
+    : Math.max(44, Math.min(safeH, Math.max(232, safeH * 0.65)) - 112);
+  const pages = packPages(blocks, bodyH, gap).pages;
   const current = Math.min(page, pages.length - 1);
   return (
-    <View style={[styles.backdrop, { paddingTop: inset.top + 8, paddingBottom: inset.bottom + 8, paddingLeft: inset.left + 8, paddingRight: inset.right + 8 }]}>
+    <View style={[styles.backdrop, { paddingTop: inset.top + edge, paddingBottom: inset.bottom + edge, paddingLeft: inset.left + edge, paddingRight: inset.right + edge }]}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => close()} />
-      <View accessibilityViewIsModal onAccessibilityEscape={() => close()} style={[styles.card, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
-        <View style={styles.row}>
-          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[TYPE.card, styles.flex, { color: c.ink }]}>{menu.title}</Text>
+      <View accessibilityViewIsModal onAccessibilityEscape={() => close()} style={[styles.card, hasIcons && styles.sourceSheet, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
+        <View style={[styles.row, { minHeight: headerH }]}>
+          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.section : TYPE.card, styles.flex, { color: c.ink }]}>{menu.title}</Text>
           <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => close()} style={styles.icon}><Icon name="x" size={20} color={c.muted} /></Press>
         </View>
         {pages[current].map(i => {
           const choice = menu.choices[i];
           return (
-            <Press key={choice.label} accessibilityRole="button" accessibilityState={{ selected: choice.selected }} onPress={() => close(choice.run)} style={[styles.choice, { minHeight: heights[i], borderTopColor: c.line }]}>
-              <Text maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, styles.flex, { color: choice.destructive ? c.danger : c.ink }]}>{choice.label}</Text>
-              {choice.selected && <Icon name="check" size={18} color={c.link} />}
+            <Press key={choice.label} accessibilityRole="button" accessibilityLabel={choice.label} accessibilityState={{ selected: choice.selected }} onPress={() => close(choice.run)} style={[
+              styles.choice,
+              hasIcons ? [styles.sourceChoice, { backgroundColor: c.chip, borderColor: c.line }] : { borderTopColor: c.line },
+              { minHeight: heights[i] },
+            ]}>
+              {choice.icon && (
+                <View style={[styles.badge, { backgroundColor: c.skyTint }]}>
+                  <Icon name={choice.icon} size={22} color={c.link} />
+                </View>
+              )}
+              <Text maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.button : TYPE.buttonCompact, styles.flex, { color: choice.destructive ? c.danger : c.ink }]}>{choice.label}</Text>
+              {choice.selected ? <Icon name="check" size={18} color={c.link} /> : hasIcons ? <Icon name="chevron-right" size={18} color={c.muted} /> : null}
             </Press>
           );
         })}
@@ -94,8 +114,11 @@ function ChoiceList({ menu, close }: { menu: Menu; close: (action?: () => void) 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
   card: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
+  sourceSheet: { borderRadius: RADIUS.sheet, paddingHorizontal: SPACE.side, paddingVertical: 12, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   choice: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 5, borderTopWidth: StyleSheet.hairlineWidth },
+  sourceChoice: { gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth },
+  badge: { width: 40, height: 40, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },
 });

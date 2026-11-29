@@ -6,9 +6,8 @@ import { isPhoneVideoPath, phoneAssetId } from '@/lib/phone-video-path';
 import { pageSlice, pageText } from '~/compare/workspace-layout';
 import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn, Seg, TextBtn } from '~/compare/ui/workspace-parts';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { usePathThumbs } from '~/pitch/store';
-import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGalleryUi } from '~/videos/filters';
@@ -63,8 +62,9 @@ export function ComparePicker({
   const c = usePalette();
   const openMenu = useChoiceMenu();
   const inset = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const fs = Math.min(Math.max(fontScale, 1), MAX_FONT);
+  const compact = height < 440;
   const { items, error, loading } = useMyVideos();
   const [ui, setUi] = useGalleryUi('pick');
   const { filter, order } = ui;
@@ -105,7 +105,7 @@ export function ComparePicker({
 
   /* 칸 크기 — 받은 자리로. 장면 칸 4:5, 글 두 줄 */
   const [grid, setGrid] = useState<{ w: number; h: number } | null>(null);
-  const GAP = 8;
+  const GAP = 12;
   const cols = grid ? Math.max(2, Math.min(6, Math.floor((grid.w + GAP) / (112 * Math.min(fs, 1.5) + GAP)))) : 3;
   const tileW = grid ? Math.floor((grid.w - GAP * (cols - 1)) / cols) : 100;
   const textH = tileTextHeight(fs);
@@ -130,26 +130,25 @@ export function ComparePicker({
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }}>
-      <View style={st.bar}>
+      <View style={[st.bar, { marginBottom: compact ? 6 : 12 }]}>
         <IconBtn icon="back" label="취소, 비교로 돌아가기" onPress={onCancel} />
-        <Text accessibilityRole="header" numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[st.title, { color: c.ink }]}>
+        <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.card, st.title, { color: c.ink }]}>
           {title}
         </Text>
-        <ActionButton
+        <IconBtn
           label="영상 가져오기"
-          icon="image-plus"
-          tone="secondary"
-          style={st.importButton}
+          icon="plus"
           busy={importing}
-          onPress={() => openMenu('영상 가져오기', actions.map(({ label, onPress }) => ({ label, run: onPress })))}
+          disabled={importing}
+          onPress={() => openMenu('영상 가져오기', actions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })))}
         />
       </View>
       {head ? (
-        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, paddingHorizontal: 12 }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, st.summary, { color: c.muted }]}>
           {head}
         </Text>
       ) : null}
-      <View style={st.body}>
+      <View style={[st.body, { gap: compact ? 8 : 12 }]}>
         {extra && extra.items.length > 0 ? (
           <View style={st.row}>
             <Seg
@@ -166,7 +165,7 @@ export function ComparePicker({
         ) : null}
         {tab === 'mine' ? (
           <View style={st.row}>
-            <View style={[st.search, { backgroundColor: withAlpha(c.ink, 0.07) }]}>
+            <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
               <Icon name="search" size={16} color={c.muted} />
               <TextInput
                 value={text}
@@ -270,7 +269,7 @@ export function ComparePicker({
             {foot}
           </Text>
         </View>
-        <View style={[st.row, { paddingBottom: inset.bottom + 4 }]}>
+        <View style={[st.row, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
         </View>
       </View>
@@ -293,13 +292,13 @@ export function ComparePicker({
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 2, paddingRight: 10, paddingVertical: 4 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  importButton: { minHeight: 54, minWidth: 136, maxWidth: '57%', paddingHorizontal: 14 },
-  body: { flex: 1, paddingHorizontal: 10, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 40, borderRadius: 12, paddingLeft: 10, gap: 4 },
-  input: { flex: 1, fontSize: 16, minHeight: 40, paddingVertical: 0 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.side },
+  title: { flex: 1, textAlign: 'center' },
+  summary: { marginHorizontal: SPACE.side, marginBottom: 8 },
+  body: { flex: 1, paddingHorizontal: SPACE.side },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, gap: 6 },
+  input: { flex: 1, fontSize: 16, minHeight: 44, paddingVertical: 0 },
   grid: { flex: 1, minHeight: 0, overflow: 'hidden' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
