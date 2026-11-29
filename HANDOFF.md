@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and refresh gestures
+
+- Recorded dates use a tinted cell and a check mark, including the selected date. Tapping a date in the shared horizontal rail animates it to the center. Records Calendar/Stats switches with one compact header button and a short fade.
+- Pulling a short Records list moves the content with the finger and holds it while refreshing. The native refresh control still handles the long list. Both keep the selected date and filter.
+- Native types/lint, Records 93, Home 70, access 765 and pitch entry 93 passed. Isolated JSX checks covered centered selection, cancellation and single refresh, follow-through, and both directions of the view switch. Real iPhone gesture/VoiceOver verification remains. No database or native dependency change.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and stats
 
 - Records opens on Calendar. Stats uses the existing record data to show 7-, 30-, or 90-day totals by category and a latest-first list of days with records. A date opens the existing Calendar and record details directly. Training time uses saved durations and the condition average uses actual check-ins.

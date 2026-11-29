@@ -1,15 +1,15 @@
 import { type Href } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated, { Easing, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
-import { Segmented } from '~/shell/heading';
+import { fadeIn } from '~/shell/motion';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
@@ -24,6 +24,7 @@ import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type Recor
 import { loadOlderMonth, reloadRecords, resetRecordsStore, useRecords } from './store';
 import { TimelineRow } from './row';
 import { RecordsStats } from './stats';
+import { useRecordsPull } from './pull-refresh';
 
 export { RECORDS_PATH };
 
@@ -32,10 +33,7 @@ export const resetRecordsCache = () => resetRecordsStore();
 /** 날짜를 안 준 부탁(최근 · 기록 하나)이 목록을 기다리는 동안 — 목록이 오면 그날로 */
 type Waiting = Pick<RecordsIntent, 'category' | 'recordId' | 'recent'>;
 type RecordsView = 'calendar' | 'stats';
-const VIEWS = [
-  { value: 'calendar', label: '캘린더' },
-  { value: 'stats', label: '통계' },
-] as const;
+type RefreshKind = 'scroll' | 'pull' | 'retry';
 
 /**
  * 기록 탭(앱 화면, PITCH-RECORDS-MINIMAL01 R2 — 2026-11-25 사용자 확정) — 투구 · 트레이닝(운동 · 암케어 · 메커니즘) · 컨디션 기록을 한곳에서 본다.
@@ -79,7 +77,7 @@ export function RecordsTab({
   const [query, setQuery] = useState('');
   const [viewportHeight, setViewportHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState<RefreshKind | null>(null);
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const active = useTabActive();
   const [wasActive, setWasActive] = useState(active);
@@ -89,6 +87,8 @@ export function RecordsTab({
   }
   const reduceMotion = useReducedMotion();
   const searchExpansion = useSharedValue(0);
+  const viewOpacity = useSharedValue(1);
+  const viewAnimation = useAnimatedStyle(() => ({ opacity: viewOpacity.get() }));
   const searchAnimation = useAnimatedStyle(() => ({
     width: `${searchExpansion.get() * 100}%`,
     opacity: searchExpansion.get(),
@@ -137,35 +137,36 @@ export function RecordsTab({
   const month = day.slice(0, 7);
   const markedDays = useMemo(() => new Set(items.map((r) => r.date)), [items]);
   const overflow = viewportHeight > 0 && contentHeight > viewportHeight + 2;
-  const refresh = async () => {
+  const scrolls = refreshing === 'scroll' || (overflow && refreshing !== 'pull');
+  const refresh = async (kind: RefreshKind = 'retry') => {
     if (refreshing) return;
-    setRefreshing(true);
+    setRefreshing(kind);
     try {
       await reloadRecords(today);
       if (view === 'calendar') await loadOlderMonth(month, true);
     } finally {
-      setRefreshing(false);
+      setRefreshing(null);
     }
   };
-  // A short list has no scroll range, but downward pulls still refresh it.
-  const shortPull = Gesture.Pan()
-    .enabled(!overflow)
-    .activeOffsetY(12)
-    .failOffsetX([-16, 16])
-    .onEnd(({ translationY }) => {
-      if (translationY >= 52) runOnJS(refresh)();
-    });
+  const pull = useRecordsPull(!scrolls && refreshing == null, () => refresh('pull'));
 
   /* 옛 달을 고르면 그 달만 더 받는다 */
   useEffect(() => { void loadOlderMonth(month); }, [month, s.from]);
   /* 다른 탭 · 위에 쌓인 화면(투구 기록 · 운동 · 체크인)에서 돌아오면 새로 받는다 — 날짜 · 묶음 · 자리는 그대로 */
   useOnTabActive(() => void reloadRecords(today));
   useFocusRefresh(() => void reloadRecords(today));
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useAnimatedRef<Animated.ScrollView>();
   useRetapTop(() => scroll.current?.scrollTo({ y: 0, animated: true }));
+  const previousView = useRef(view);
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [view]);
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (!reduceMotion) {
+      viewOpacity.set(0.58);
+      viewOpacity.set(withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }));
+    }
+  }, [reduceMotion, scroll, view, viewOpacity]);
 
   useRecordsIntent((i, { fromSave }) => {
     setFocus(i.recordId ? { id: i.recordId } : null);
@@ -212,7 +213,7 @@ export function RecordsTab({
     scrolledFor.current = focus;
     scroll.current?.scrollTo({ y: Math.max(0, listY.current + y - 120), animated: true });
     setFlash(focus.id);
-  }, [visibleFocus]);
+  }, [scroll, visibleFocus]);
   useEffect(() => {
     const frame = requestAnimationFrame(tryScroll);
     return () => cancelAnimationFrame(frame);
@@ -258,6 +259,9 @@ export function RecordsTab({
     return actions;
   };
 
+  const showingCalendar = view === 'calendar';
+  const nextViewLabel = showingCalendar ? '통계' : '캘린더';
+
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 12 }}>
       <View style={[styles.header, READABLE_WIDE]}>
@@ -298,38 +302,42 @@ export function RecordsTab({
         >
           <Icon name={searchOpen ? 'x' : 'search'} size={20} color={searchOpen ? c.link : c.ink} />
         </Press>
-        {!sharedHeader && <MenuButton />}
-      </View>
-      <View style={[styles.viewControl, READABLE_WIDE]}>
-        <Segmented
-          options={VIEWS}
-          value={view}
-          label="기록 보기 방식"
-          onChange={(next) => {
-            if (next === 'stats' && searchOpen) {
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={`${nextViewLabel} 보기`}
+          onPress={() => {
+            if (searchOpen) {
               Keyboard.dismiss();
               setSearchOpen(false);
               setQuery('');
             }
-            setView(next);
+            setView(showingCalendar ? 'stats' : 'calendar');
           }}
-          size="md"
-        />
+          style={styles.viewButton}
+        >
+          <Animated.View key={view} entering={reduceMotion ? undefined : fadeIn} style={[styles.viewPill, { backgroundColor: c.chip }]}>
+            <Icon name={showingCalendar ? 'chart-no-axes-column' : 'calendar-days'} size={16} color={c.link} />
+            {!searchOpen ? <Text maxFontSizeMultiplier={1.45} style={[styles.viewLabel, { color: c.ink }]}>{nextViewLabel}</Text> : null}
+          </Animated.View>
+        </Press>
+        {!sharedHeader && <MenuButton />}
       </View>
-      <GestureDetector gesture={shortPull}>
+      <GestureDetector gesture={pull.gesture}>
         <View style={styles.scrollBody} collapsable={false}>
-          {!overflow && refreshing ? <ActivityIndicator color={c.link} pointerEvents="none" style={styles.refreshIndicator} accessibilityLabel="새로고침 중" /> : null}
-          <ScrollView
+          <Animated.View pointerEvents="none" accessibilityElementsHidden={refreshing !== 'pull'} style={[styles.refreshIndicator, pull.indicator]}>
+            {refreshing === 'pull' ? <ActivityIndicator color={c.link} accessibilityLabel="새로고침 중" /> : <Icon name="arrow-down" size={19} color={c.link} />}
+          </Animated.View>
+          <Animated.ScrollView
             ref={scroll}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
-            scrollEnabled={overflow}
-            alwaysBounceVertical={overflow}
-            bounces={overflow}
+            scrollEnabled={scrolls}
+            alwaysBounceVertical={scrolls}
+            bounces={scrolls}
             onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
             onContentSizeChange={(_, height) => setContentHeight(height)}
-            refreshControl={overflow ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.link} /> : undefined}
-            style={styles.scrollBody}
+            refreshControl={scrolls ? <RefreshControl refreshing={refreshing === 'scroll'} onRefresh={() => void refresh('scroll')} tintColor={c.link} /> : undefined}
+            style={[styles.scrollBody, pull.body, viewAnimation]}
             contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }, READABLE_WIDE]}
           >
             {standalone ? null : <PitchSeg value={RECORDS_PATH} onTab={onTab} />}
@@ -497,7 +505,7 @@ export function RecordsTab({
             )}
             {s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
 
-          </ScrollView>
+          </Animated.ScrollView>
         </View>
       </GestureDetector>
     </View>
@@ -524,14 +532,16 @@ function RecordsLoading({ color }: { color: string }) {
 const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
-  viewControl: { paddingHorizontal: SPACE.side, paddingTop: 4, paddingBottom: 8 },
+  viewButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  viewPill: { minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 9, borderRadius: 15, gap: 5 },
+  viewLabel: { fontWeight: '700', fontSize: 13 },
   headerTitle: { flexShrink: 0 },
   searchSlot: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
   search: { overflow: 'hidden', height: 40, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'center' },
   searchInput: { fontSize: 16, minHeight: 38, paddingHorizontal: 10 },
   scrollBody: { flex: 1 },
   content: { paddingHorizontal: SPACE.side, gap: 12 },
-  refreshIndicator: { position: 'absolute', top: 3, alignSelf: 'center', zIndex: 1 },
+  refreshIndicator: { position: 'absolute', top: 11, alignSelf: 'center', zIndex: 1 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthLabel: { fontSize: 18 },
   monthStack: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
