@@ -24,7 +24,7 @@ const IDENTITY_V = { zoom: 1, panX: 0, panY: 0, mirror: false, crop: null };
 import * as imPresentation from '~/compare/immersive/presentation';
 import * as imVisibility from '~/compare/immersive/visibility';
 import * as imPalette from '~/compare/immersive/palette';
-import { RADIUS, SPACE, TYPE } from '~/lib/design-tokens';
+import { CONTROL, RADIUS, SPACE, TYPE } from '~/lib/design-tokens';
 /* 고르기 규칙은 없을 수도 있다(고치기 전 판에서 돌릴 때) — 없으면 그 시험만 실패로 */
 const sourcePick: Record<string, unknown> = await import('~/compare/source-pick').catch(() => ({}));
 
@@ -289,7 +289,7 @@ const base = (react: unknown) => ({
   '~/compare/immersive/presentation': imPresentation,
   '~/compare/immersive/visibility': imVisibility,
   '~/compare/immersive/palette': imPalette,
-  '~/lib/ui': { TYPE, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+  '~/lib/ui': { TYPE, CONTROL, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
   '~/compare/ui/overlay-adjust': { OverlayAdjust: 'OverlayAdjust' },
   '~/compare/ui/choice-menu': { useChoiceMenu: () => (_title: string, choices: { label: string; run: () => void }[]) => {
     const choice = choices.find(x => x.label === sheetPick.label);
@@ -824,24 +824,33 @@ async function runWorkbench(check: Check) {
     touch('onResponderMove', [[80, 60]]);
     near(value.dx, -0.1, '접점 변경 시 점프 없음');
   });
-  const openChoiceMenu = (title: string, choices: { label: string; run: () => void; icon?: string }[]) => {
+  const openChoiceMenu = (title: string, choices: { label: string; run: () => void; icon?: string }[], placement?: 'top', reduceMotion = false) => {
     const host = hookRuntime();
     const list = hookRuntime();
     let active = host;
     const react = { createContext: () => ({ Provider: 'Provider' }), useState: (v: unknown) => active.api.useState(v), useRef: (v: unknown) => active.api.useRef(v) };
-    const { ChoiceMenuHost } = compile('native/src/compare/ui/choice-menu.tsx', base(react)) as { ChoiceMenuHost: (props: unknown) => El };
+    const { ChoiceMenuHost } = compile('native/src/compare/ui/choice-menu.tsx', {
+      ...base(react),
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useReducedMotion: () => reduceMotion,
+        Easing: { out: (curve: unknown) => curve },
+        FadeInUp: { duration: (duration: number) => ({ easing: () => ({ withInitialValues: (initial: unknown) => ({ duration, initial }) }) }) },
+      },
+    }) as { ChoiceMenuHost: (props: unknown) => El };
     const renderHost = () => host.render(() => ChoiceMenuHost({ children: null }));
-    (renderHost().props.value as (title: string, actions: unknown[]) => void)(title, choices);
+    (renderHost().props.value as (title: string, actions: unknown[], placement?: 'top') => void)(title, choices, placement);
     const modal = findAll(renderHost(), n => n.type === 'Modal')[0];
     const child = modal.props.children as El;
     active = list;
     return {
       render: () => list.render(() => (child.type as (p: unknown) => Tree)(child.props)),
       dismiss: modal.props.onDismiss as () => void,
+      modalAnimation: modal.props.animationType,
       unmount: () => { list.unmount(); host.unmount(); },
     };
   };
-  await check('영상 가져오기는 작은 폰의 큰 글자에서도 세 가지 아이콘 버튼을 한 쪽에 보여 준다', () => {
+  await check('영상 가져오기는 작은 폰의 큰 글자에서도 상단에 아이콘 버튼 셋이 내려오며 열린다', () => {
     setScreen({ w: 320, h: 568, top: 20, bottom: 0, fs: 2 });
     let picked = '';
     const choices = [
@@ -849,9 +858,13 @@ async function runWorkbench(check: Check) {
       { label: '바로 촬영', icon: 'video', run: () => { picked = 'camera'; } },
       { label: '파일에서', icon: 'folder', run: () => { picked = 'files'; } },
     ];
-    const menu = openChoiceMenu('영상 가져오기', choices);
+    const menu = openChoiceMenu('영상 가져오기', choices, 'top');
     const tree = menu.render();
     const sheet = findAll(tree, n => !!n.props.accessibilityViewIsModal)[0];
+    const overlay = flat((tree as El).props.style);
+    const entering = sheet.props.entering as { duration: number; initial: { opacity: number; transform: { translateY: number }[] } };
+    assert(overlay.justifyContent === 'flex-start' && overlay.paddingTop === 20 + CONTROL.icon + 8, '상단 단추 아래');
+    assert(entering?.duration === 180 && entering.initial.opacity === 0 && entering.initial.transform[0].translateY < 0, '위에서 내려오는 모션');
     const buttons = choices.map(choice => {
       const button = findAll(tree, n => n.props.accessibilityLabel === choice.label)[0];
       assert(button && Number(flat(button.props.style).minHeight) >= 64, `넓은 버튼 ${choice.label}`);
@@ -864,6 +877,10 @@ async function runWorkbench(check: Check) {
     menu.dismiss();
     assert(String(picked) === 'files', '파일 선택 연결');
     menu.unmount();
+    const still = openChoiceMenu('영상 가져오기', choices, 'top', true);
+    const stillSheet = findAll(still.render(), n => !!n.props.accessibilityViewIsModal)[0];
+    assert(!stillSheet.props.entering && still.modalAnimation === 'none', '동작 줄이기 설정');
+    still.unmount();
     setScreen(DEV.p14);
   });
   await check('작은 가로 화면의 큰 글자 메뉴는 모든 쪽을 넘길 수 있고 선택은 iOS 창이 닫힌 뒤 한 번 실행된다', () => {
@@ -874,6 +891,7 @@ async function runWorkbench(check: Check) {
     const seen = new Set<string>();
     for (let i = 0; i < choices.length; i++) {
       const tree = menu.render();
+      assert(flat((tree as El).props.style).justifyContent === 'flex-end', '일반 도구 메뉴는 아래에서 열림');
       const next = findAll(tree, n => n.props.accessibilityLabel === '다음 쪽')[0];
       const actions = findAll(tree, n => n.type === 'Press' && typeof n.props.accessibilityState === 'object');
       for (const a of actions) seen.add(texts(a.props.children as Tree).find(t => t.startsWith('긴 이름'))!);

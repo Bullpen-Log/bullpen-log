@@ -140,7 +140,7 @@ export function ComparePicker({
           icon="plus"
           busy={importing}
           disabled={importing}
-          onPress={() => openMenu('영상 가져오기', actions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })))}
+          onPress={() => openMenu('영상 가져오기', actions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })), 'top')}
         />
       </View>
       {head ? (

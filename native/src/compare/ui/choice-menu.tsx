@@ -1,15 +1,20 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FS_MAX, fsOf, packPages, textBlockH } from '~/compare/fit';
-import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
 type Choice = { label: string; run: () => void; destructive?: boolean; selected?: boolean; icon?: IconName };
-type Menu = { title: string; choices: readonly Choice[] };
-type OpenMenu = (title: string, choices: readonly Choice[]) => void;
+type Placement = 'top' | 'bottom';
+type Menu = { title: string; choices: readonly Choice[]; placement: Placement };
+type OpenMenu = (title: string, choices: readonly Choice[], placement?: Placement) => void;
 const MenuContext = createContext<OpenMenu | null>(null);
+const enterFromTop = FadeInUp.duration(180)
+  .easing(Easing.out(Easing.cubic))
+  .withInitialValues({ opacity: 0, transform: [{ translateY: -12 }] });
 
 export function useChoiceMenu(): OpenMenu {
   const open = useContext(MenuContext);
@@ -20,6 +25,7 @@ export function useChoiceMenu(): OpenMenu {
 export function ChoiceMenuHost({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [visible, setVisible] = useState(false);
+  const reduceMotion = useReducedMotion();
   const pending = useRef<(() => void) | undefined>(undefined);
   const finish = () => {
     const action = pending.current;
@@ -34,32 +40,35 @@ export function ChoiceMenuHost({ children }: { children: ReactNode }) {
     if (Platform.OS !== 'ios') finish();
   };
   return (
-    <MenuContext.Provider value={(title, choices) => {
+    <MenuContext.Provider value={(title, choices, placement = 'bottom') => {
       if (choices.length) {
-        setMenu({ title, choices });
+        setMenu({ title, choices, placement });
         setVisible(true);
       }
     }}>
       {children}
       {menu && (
-        <Modal visible={visible} transparent animationType="fade" supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={() => close()} onDismiss={finish}>
-          <ChoiceList menu={menu} close={close} />
+        <Modal visible={visible} transparent animationType={menu.placement === 'top' && reduceMotion ? 'none' : 'fade'} supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={() => close()} onDismiss={finish}>
+          <ChoiceList menu={menu} close={close} reduceMotion={reduceMotion} />
         </Modal>
       )}
     </MenuContext.Provider>
   );
 }
 
-function ChoiceList({ menu, close }: { menu: Menu; close: (action?: () => void) => void }) {
+function ChoiceList({ menu, close, reduceMotion }: { menu: Menu; close: (action?: () => void) => void; reduceMotion: boolean }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const fs = fsOf(fontScale);
+  const top = menu.placement === 'top';
   const hasIcons = menu.choices.some(choice => choice.icon);
   const edge = hasIcons ? SPACE.side : 8;
+  const paddingTop = inset.top + (top ? CONTROL.icon + 8 : edge);
+  const paddingBottom = inset.bottom + edge;
   const cardW = Math.min(520, width - inset.left - inset.right - edge * 2);
-  const safeH = height - inset.top - inset.bottom - edge * 2;
+  const safeH = height - paddingTop - paddingBottom;
   const gap = hasIcons ? 12 : 0;
   const headerH = hasIcons ? Math.max(44, Math.ceil(24 * fs)) : 44;
   const heights = menu.choices.map(({ label }) => hasIcons
@@ -74,9 +83,9 @@ function ChoiceList({ menu, close }: { menu: Menu; close: (action?: () => void) 
   const pages = packPages(blocks, bodyH, gap).pages;
   const current = Math.min(page, pages.length - 1);
   return (
-    <View style={[styles.backdrop, { paddingTop: inset.top + edge, paddingBottom: inset.bottom + edge, paddingLeft: inset.left + edge, paddingRight: inset.right + edge }]}>
+    <View style={[styles.backdrop, top && styles.topBackdrop, { paddingTop, paddingBottom, paddingLeft: inset.left + edge, paddingRight: inset.right + edge }]}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => close()} />
-      <View accessibilityViewIsModal onAccessibilityEscape={() => close()} style={[styles.card, hasIcons && styles.sourceSheet, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
+      <Animated.View entering={top && !reduceMotion ? enterFromTop : undefined} accessibilityViewIsModal onAccessibilityEscape={() => close()} style={[styles.card, hasIcons && styles.sourceSheet, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
         <View style={[styles.row, { minHeight: headerH }]}>
           <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.section : TYPE.card, styles.flex, { color: c.ink }]}>{menu.title}</Text>
           <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => close()} style={styles.icon}><Icon name="x" size={20} color={c.muted} /></Press>
@@ -106,13 +115,14 @@ function ChoiceList({ menu, close }: { menu: Menu; close: (action?: () => void) 
             <Press accessibilityRole="button" accessibilityLabel="다음 쪽" disabled={current === pages.length - 1} onPress={() => setPage(current + 1)} style={styles.icon}><Icon name="chevron-right" size={20} color={current === pages.length - 1 ? c.lineStrong : c.link} /></Press>
           </View>
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
+  topBackdrop: { justifyContent: 'flex-start', alignItems: 'flex-end' },
   card: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
   sourceSheet: { borderRadius: RADIUS.sheet, paddingHorizontal: SPACE.side, paddingVertical: 12, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
