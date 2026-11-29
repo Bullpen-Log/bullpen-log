@@ -47,6 +47,7 @@ export function ComparePicker({
   busy = false,
   foot,
   confirm,
+  cancelLabel = '취소, 비교로 돌아가기',
   onCancel,
 }: {
   title: string;
@@ -69,6 +70,7 @@ export function ComparePicker({
   busy?: boolean;
   foot: string;
   confirm: { label: string; enabled: boolean; onPress: () => void };
+  cancelLabel?: string;
   onCancel: () => void;
 }) {
   const c = usePalette();
@@ -154,7 +156,7 @@ export function ComparePicker({
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }}>
       <View style={[st.bar, { marginBottom: compact ? 6 : 12 }]}>
-        <IconBtn icon="back" label="취소, 비교로 돌아가기" onPress={onCancel} />
+        <IconBtn icon="back" label={cancelLabel} disabled={blocked} onPress={onCancel} />
         <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.card, st.title, { color: c.ink }]}>
           {title}
         </Text>

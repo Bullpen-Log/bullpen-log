@@ -1,3 +1,4 @@
+import { Stack } from 'expo-router';
 import { useDeferredValue, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +65,7 @@ export function CompareSessions({ onNew, onOpen, onBack }: { onNew: () => void; 
 
   return (
     <View style={[st.screen, { backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }]}>
+      <Stack.Screen options={{ gestureEnabled: true }} />
       <View style={[READABLE, st.content]}>
         <View style={st.header}>
           <IconBtn icon="back" label="뒤로" onPress={onBack} />

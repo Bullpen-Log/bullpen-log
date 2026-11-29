@@ -141,6 +141,7 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
         ]}
         foot={full ? 'A 또는 B를 비우면 다른 영상을 고를 수 있어요.' : '비교할 영상 두 개를 골라 주세요.'}
         confirm={{ label: busy === 'create' ? '세션 만드는 중…' : '비교 세션 만들기', enabled: full && !busy, onPress: create }}
+        cancelLabel="취소, 세션 목록으로 돌아가기"
         onCancel={() => { if (!task.current) onBack(); }}
       />
     </>
