@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react';
-import { ActionSheetIOS, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { MORE_KEY, planBarAdaptive, type BarItem } from '~/compare/fit';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn } from '~/compare/ui/workspace-parts';
 
 /**
@@ -17,6 +18,7 @@ export type ToolItem = BarItem & {
 };
 
 export function ToolBar({ items, width, maxRows, label, preferCompact }: { items: readonly ToolItem[]; width: number; maxRows: number; label: string; preferCompact?: boolean }) {
+  const openMenu = useChoiceMenu();
   const [box, setBox] = useState<number | null>(null);
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const plan = planBarAdaptive(
@@ -25,11 +27,7 @@ export function ToolBar({ items, width, maxRows, label, preferCompact }: { items
   );
   const byKey = new Map(items.map((it) => [it.key, it]));
   const overflow = plan.overflow.map((k) => byKey.get(k)).filter((x): x is ToolItem => !!x?.more && !x.more.disabled);
-  const openMore = () => {
-    const opts = [...overflow.map((x) => x.more!.label), '취소'];
-    const destructive = overflow.findIndex((x) => x.more!.destructive);
-    ActionSheetIOS.showActionSheetWithOptions({ options: opts, cancelButtonIndex: opts.length - 1, destructiveButtonIndex: destructive >= 0 ? destructive : undefined, title: label }, (i) => overflow[i]?.more!.run());
-  };
+  const openMore = () => openMenu(label, overflow.map(item => item.more!));
   const compact = new Set(plan.compact);
   return (
     <View

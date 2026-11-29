@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { filterChips, filterVideos, sortRows, type MyVideoItem } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId } from '@/lib/phone-video-path';
 import { pageSlice, pageText } from '~/compare/workspace-layout';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn, Seg, TextBtn } from '~/compare/ui/workspace-parts';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { usePathThumbs } from '~/pitch/store';
@@ -59,6 +60,7 @@ export function ComparePicker({
   onCancel: () => void;
 }) {
   const c = usePalette();
+  const openMenu = useChoiceMenu();
   const inset = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const fs = Math.min(Math.max(fontScale, 1), MAX_FONT);
@@ -131,7 +133,7 @@ export function ComparePicker({
         <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[st.title, { color: c.ink }]}>
           {title}
         </Text>
-        <View style={{ width: 44 }} />
+        <IconBtn icon="plus" label="영상 가져오기" busy={actions.some(a => a.busy)} disabled={actions.some(a => a.busy)} onPress={() => openMenu('영상 가져오기', actions.map(a => ({ label: a.label, run: a.onPress })))} />
       </View>
       {head ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, paddingHorizontal: 12 }]}>
@@ -139,9 +141,8 @@ export function ComparePicker({
         </Text>
       ) : null}
       <View style={st.body}>
-        {/* 가져오기(시스템 화면) · 이 비교 칸 */}
-        <View style={st.row}>
-          {extra && extra.items.length ? (
+        {extra && extra.items.length > 0 ? (
+          <View style={st.row}>
             <Seg
               label="고를 곳"
               value={tab}
@@ -152,12 +153,8 @@ export function ComparePicker({
                 { value: extra.key, label: extra.label },
               ]}
             />
-          ) : null}
-          <View style={{ flex: 1 }} />
-          {actions.map((a) => (
-            <IconBtn key={a.label} icon={a.icon} label={a.label} busy={a.busy} onPress={a.onPress} />
-          ))}
-        </View>
+          </View>
+        ) : null}
         {tab === 'mine' ? (
           <View style={st.row}>
             <View style={[st.search, { backgroundColor: withAlpha(c.ink, 0.07) }]}>
@@ -217,7 +214,7 @@ export function ComparePicker({
               </Text>
               <TextBtn label="다시 시도" onPress={() => void refreshMyVideos()} />
               <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                위 단추로 사진 앱 · 촬영 · 파일에서 바로 가져올 수도 있어요.
+                오른쪽 위 +를 눌러 사진이나 파일에서 영상을 가져올 수 있어요.
               </Text>
             </View>
           ) : !rows.length ? (
@@ -227,7 +224,7 @@ export function ComparePicker({
               </Text>
               {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: { ...filter, text: '', favoriteOnly: false, period: { kind: 'all' }, sport: null, types: [], linked: 'any' } }))} /> : null}
               <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                위 단추로 사진 앱 · 촬영 · 파일에서 가져와 비교해요.
+                오른쪽 위 +를 눌러 영상을 가져오거나 촬영하세요.
               </Text>
             </View>
           ) : grid ? (
@@ -271,7 +268,6 @@ export function ComparePicker({
           </Text>
         </View>
         <View style={[st.row, { paddingBottom: inset.bottom + 4 }]}>
-          <TextBtn label="취소" onPress={onCancel} />
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
         </View>
       </View>

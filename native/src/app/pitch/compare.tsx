@@ -2,9 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createDocument, type ComparisonDocument, type NewSource } from '~/compare/doc';
+import { createDocument, startPairAtBeginning, type ComparisonDocument, type NewSource } from '~/compare/doc';
 import { compareStorage, discardImported, filesPickSupported, IMPORT_FAIL_TEXT, importForCompare, releaseHold, useCompareStore, type ImportKind } from '~/compare/store';
 import { todayVsPast } from '~/compare/sources';
+import { ChoiceMenuHost } from '~/compare/ui/choice-menu';
 import { ComparePicker } from '~/compare/ui/compare-picker';
 import { sourceFromItem, Workbench } from '~/compare/ui/workbench';
 import { pageSlice, pageText, perPage } from '~/compare/workspace-layout';
@@ -22,14 +23,22 @@ import { todayKey } from '~/videos/text';
  * 투구 영상 비교 · 분석(2026-11-02 — 설계 docs/designs/sinker-pitch-video-workbench-plan.md, 계약 R01~R42).
  *
  * 들어오는 길:
- * - 투구 탭 '영상 비교'(?new=1) — 영상 하나 또는 둘을 고른다(내 영상 · 투구 기록 영상 · 사진 앱 · 바로 촬영). 하나면 바로 보고, 둘이면 기준 맞추기.
+ * - 투구 탭 '영상 비교'(?new=1) — 영상 하나 또는 둘을 고른다(내 영상 · 투구 기록 영상 · 사진 앱 · 바로 촬영). 둘이면 시작점부터 분할로 비교한다.
  * - 최근 비교(?doc=) — 저장한 그대로(멈춘 채, 기준 · 속도 · 그림 · 자리).
  * - 내 영상 상세(?a=&src=my-videos) — B 고르기부터. 뒤로는 상세로.
- * - 투구 기록 2분할(?a=&b=) — 기준 맞추기부터. 뒤로는 그 목록으로.
- * - 인자 없음(메카닉 화면) — 기록 영상 둘을 고르는 목록 → 기준 맞추기.
+ * - 투구 기록 2분할(?a=&b=) — 시작점부터 비교. 뒤로는 그 목록으로.
+ * - 인자 없음(메카닉 화면) — 기록 영상 둘을 고르는 목록 → 바로 비교.
  * 모든 길이 같은 비교 엔진(compare/ui/workbench.tsx)을 쓴다. 이 화면 주소는 /pitch/* 라 출시 전 베타 정책이 정한 대로 열리고 잠긴다.
  */
 export default function PitchCompareScreen() {
+  return <ChoiceMenuHost><CompareRoute /></ChoiceMenuHost>;
+}
+
+function newComparison(owner: string, sources: NewSource[]) {
+  return startPairAtBeginning(createDocument(owner, sources, new Date().toISOString()));
+}
+
+function CompareRoute() {
   const params = useLocalSearchParams<{ a?: string; al?: string; b?: string; bl?: string; src?: string; doc?: string; new?: string }>();
   const { owner } = useCompareStore();
   const { items } = useMyVideos();
@@ -40,17 +49,17 @@ export default function PitchCompareScreen() {
     const it = (p: string) => items?.find((v) => v.path === p) ?? null;
     const srcs: NewSource[] = [sourceFromItem(it(params.a), params.a, params.al ?? null)];
     if (params.b) srcs.push(sourceFromItem(it(params.b), params.b, params.bl ?? null));
-    return createDocument(owner ?? '', srcs, new Date().toISOString());
+    return newComparison(owner ?? '', srcs);
   });
 
   if (params.doc) return <DocLoader id={params.doc} />;
   if (made) return <Workbench key={made.doc.id} initial={made.doc} start={made.stage} onExit={made.onExit} exitIsBack={made.exitIsBack} importHold={made.importHold} />;
-  if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'align' : 'pick'} onExit={() => router.back()} exitIsBack />;
+  if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
   if (params.new)
     return (
       <StartPicker
         holdKey={START_HOLD}
-        onPick={(srcs) => setMade({ doc: createDocument(owner ?? '', srcs, new Date().toISOString()), stage: 'align', exitIsBack: true, onExit: () => router.back(), importHold: START_HOLD })}
+        onPick={(srcs) => setMade({ doc: newComparison(owner ?? '', srcs), stage: 'compare', exitIsBack: true, onExit: () => router.back(), importHold: START_HOLD })}
         onBack={() => router.back()}
       />
     );
@@ -58,8 +67,8 @@ export default function PitchCompareScreen() {
     <LogPicker
       onPick={(a, b) =>
         setMade({
-          doc: createDocument(owner ?? '', [sourceFromItem(null, a.path, a.label), sourceFromItem(null, b.path, b.label)].map((s) => ({ ...s, origin: 'log' as const })), new Date().toISOString()),
-          stage: 'align',
+          doc: newComparison(owner ?? '', [sourceFromItem(null, a.path, a.label), sourceFromItem(null, b.path, b.label)].map((s) => ({ ...s, origin: 'log' as const }))),
+          stage: 'compare',
           exitIsBack: false,
           onExit: () => setMade(null),
         })
@@ -186,7 +195,7 @@ function StartPicker({ onPick, onBack, holdKey }: { onPick: (s: NewSource[]) => 
 }
 
 /**
- * 인자 없이 들어왔을 때(메카닉 화면의 '2분할 비교') — 예전처럼 투구 기록 영상 둘을 고른다. 고르면 장면 맞추기부터.
+ * 인자 없이 들어왔을 때(메카닉 화면의 '2분할 비교') — 예전처럼 투구 기록 영상 둘을 고른다. 고르면 시작점부터 비교.
  */
 type LogPick = { key: string; path: string; label: string };
 function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
@@ -276,7 +285,7 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
           onPress={() => picked.length === 2 && onPick(picked[0], picked[1])}
           style={[st.primary, { backgroundColor: c.action }, picked.length < 2 && { opacity: 0.4 }]}
         >
-          <Text style={[TYPE.button, { color: c.onAction }]}>{picked.length < 2 ? `${picked.length}/2 골랐어요` : '기준 장면 맞추기'}</Text>
+          <Text style={[TYPE.button, { color: c.onAction }]}>{picked.length < 2 ? `${picked.length}/2 골랐어요` : '두 영상 비교'}</Text>
         </Press>
       </View>
     </View>

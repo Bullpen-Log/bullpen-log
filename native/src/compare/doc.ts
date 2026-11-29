@@ -185,6 +185,14 @@ export function setPresent(d: ComparisonDocument, next: Presentation): Compariso
   return updatePair(d, { present: next, overlay: { ...p.overlay, ...legacyOverlayOf(next) } });
 }
 
+/** A newly selected pair opens paused at the start of both clips, with the whole frame visible. */
+export function startPairAtBeginning(d: ComparisonDocument): ComparisonDocument {
+  const p = activePair(d);
+  if (!p) return d;
+  const view = { ...presentOf(p), display: 'full' as const, autoOverlayDone: true };
+  return setPresent(updatePair(d, { semantic: 'start' }), view);
+}
+
 export function defaultTitle(sources: readonly SourceRef[]): string {
   const d = sources.map((s) => s.date).filter((x): x is string => !!x);
   if (d.length >= 2) return `${shortDate(d[0])} vs ${shortDate(d[1])}`;

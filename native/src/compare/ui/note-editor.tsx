@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, ActionSheetIOS, Alert, Keyboard, StyleSheet, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Alert, Keyboard, StyleSheet, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from 'react-native';
 import { MAX_NOTE } from '~/compare/doc';
 import { editPage, FS_MAX, fsOf, LINE, pageEndCaret, pageOfCaret, pageOverflows, paginateNote, probablyComposing, textBtnW, textW, type EditorPlan } from '~/compare/fit';
 import { pageText } from '~/compare/workspace-layout';
 import { ToolBar, type ToolItem } from '~/compare/ui/tool-bar';
 import { IconBtn, Pager, TextBtn } from '~/compare/ui/workspace-parts';
 import { TYPE } from '~/lib/ui';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { useComparePalette } from '~/compare/ui/compare-palette';
 
 /**
@@ -38,6 +39,7 @@ export function NoteEditor({
   onClose: () => void;
   onDiscard: () => void;
 }) {
+  const openMenu = useChoiceMenu();
   const c = useComparePalette();
   const fs = fsOf(useWindowDimensions().fontScale);
   /* 칸이 실제로 넘쳤다고 재면 줄인다(어림이 너그러웠을 때) */
@@ -171,10 +173,7 @@ export function NoteEditor({
       ...(pages.length > 1 && k < pages.length - 1 ? [{ label: '다음 쪽', run: () => goPage(k + 1) }] : []),
       { label: '쓰던 메모 버리기', run: discard, destructive: true },
     ];
-    const openMore = () => {
-      const opts = [...moreActs.map((x) => x.label), '취소'];
-      ActionSheetIOS.showActionSheetWithOptions({ title: `${title} · ${pageText({ page: k, pages: pages.length })} · ${countText}`, options: opts, cancelButtonIndex: opts.length - 1, destructiveButtonIndex: moreActs.length - 1 }, (i) => moreActs[i]?.run());
-    };
+    const openMore = () => openMenu(`${title} · ${pageText({ page: k, pages: pages.length })} · ${countText}`, moreActs);
     return (
       <View style={[st.head, { height: plan.height, alignItems: 'flex-start' }]}>
         {close}

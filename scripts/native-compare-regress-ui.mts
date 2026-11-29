@@ -289,6 +289,12 @@ const base = (react: unknown) => ({
   '~/compare/immersive/visibility': imVisibility,
   '~/compare/immersive/palette': imPalette,
   '~/lib/ui': { TYPE: {}, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+  '~/compare/ui/overlay-adjust': { OverlayAdjust: 'OverlayAdjust' },
+  '~/compare/ui/choice-menu': { useChoiceMenu: () => (_title: string, choices: { label: string; run: () => void }[]) => {
+    const choice = choices.find(x => x.label === sheetPick.label);
+    sheetPick.label = null;
+    choice?.run();
+  } },
   '~/compare/ui/compare-palette': { useComparePalette: () => new Proxy({}, { get: () => '#123456' }) },
   '~/shell/icon': { Icon: 'Icon' },
   '~/shell/press': { Press: 'Press' },
@@ -769,6 +775,87 @@ const texts = (x: Tree, out: string[] = []): string[] => {
 type InspRowT = { key: string; h: number; node?: unknown; items?: { key: string; w: number; node: unknown }[]; text?: { s: string }; head?: boolean };
 const rowTexts = (r: InspRowT) => [...texts(r.node as Tree), ...(r.text ? [r.text.s] : []), ...(r.items ?? []).flatMap((it) => texts(it.node as Tree))];
 async function runWorkbench(check: Check) {
+  await check('새 비교는 시작점에서 전체 프레임으로 열리고 한 번 눌러 같은 두 재생기를 겹친다', async () => {
+    const initial = doc.startPairAtBeginning(doc.createDocument('u1', [
+      { path: 'a', origin: 'log', owned: false, label: null, date: null },
+      { path: 'b', origin: 'log', owned: false, label: null, date: null },
+    ], new Date().toISOString()));
+    const h = workbenchHarness({ initial, start: 'compare' });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    h.stage(320, 300);
+    const mode = () => h.find(n => n.props.label === '비교 보기 방식')[0].props;
+    assert(mode().value === 'split' && h.panes().every(p => p.props.display === 'full'), '처음은 두 영상 전체');
+    assert(doc.activePair(initial)?.semantic === 'start' && !h.players.a?.playing && !h.players.b?.playing, '시작점에서 멈춰 있음');
+    (mode().onChange as (v: string) => void)('overlay');
+    h.render();
+    const slider = h.find(n => n.type === 'Scrubber' && n.props.label === '위 영상 진하기')[0];
+    (slider.props.onSeek as (n: number) => void)(0.8);
+    h.render();
+    const layer = (side: string) => h.panes().find(n => n.props.side === side)!.props.layer as { opacity: number; role: string };
+    assert(layer('b').opacity === 0.8 && layer('a').opacity === 1, 'B 진하기만 바뀜');
+    h.press('위 영상 A와 B 바꾸기');
+    assert(layer('a').role === 'top' && layer('a').opacity === 0.8, '위 영상 교체');
+    h.press('B 위치');
+    const adjust = h.find(n => n.type === 'OverlayAdjust')[0];
+    (adjust.props.onChange as (v: geometry.Registration) => void)({ dx: 0.2, dy: -0.1, scale: 1.5 });
+    h.render();
+    h.press('완료');
+    (mode().onChange as (v: string) => void)('split');
+    h.render();
+    const pair = doc.activePair(h.schedules.at(-1)!)!;
+    assert(!h.panes().some(n => n.props.layer) && pair.overlay.reg.scale === 1.5 && pair.overlay.reg.dx === 0.2 && pair.semantic === 'start', '분할 복귀 후 위치와 기준 보존');
+    h.unmount();
+  });
+  await check('B 영상 끌기와 두 손가락 확대는 반전된 A 좌표계와 접점 변경을 처리한다', () => {
+    const rt = hookRuntime();
+    const { OverlayAdjust } = compile('native/src/compare/ui/overlay-adjust.tsx', base(rt.api)) as { OverlayAdjust: (props: unknown) => El };
+    let value: geometry.Registration = { ...geometry.IDENTITY_REG };
+    const view = rt.render(() => OverlayAdjust({ base: { x: 0, y: 0, w: 200, h: 100, mirror: true }, value, onChange: (v: geometry.Registration) => { value = v; } }));
+    const touch = (name: string, pts: number[][]) => (view.props[name] as (e: unknown) => void)({ nativeEvent: { touches: pts.map(([locationX, locationY]) => ({ locationX, locationY })) } });
+    touch('onResponderGrant', [[100, 50]]);
+    touch('onResponderMove', [[120, 60]]);
+    near(value.dx, -0.1, '반전된 가로 이동'); near(value.dy, 0.1, '세로 이동');
+    touch('onResponderMove', [[100, 60], [140, 60]]);
+    touch('onResponderMove', [[80, 60], [160, 60]]);
+    near(value.scale, 2, '핀치 두 배'); near(value.dx, -0.1, '중심점 보존');
+    touch('onResponderMove', [[80, 60]]);
+    near(value.dx, -0.1, '접점 변경 시 점프 없음');
+  });
+  await check('작은 가로 화면의 큰 글자 메뉴는 모든 쪽을 넘길 수 있고 선택은 iOS 창이 닫힌 뒤 한 번 실행된다', () => {
+    setScreen({ w: 568, h: 320, top: 0, bottom: 0, fs: 2 });
+    const host = hookRuntime();
+    const list = hookRuntime();
+    let active = host;
+    const react = { createContext: () => ({ Provider: 'Provider' }), useState: (v: unknown) => active.api.useState(v), useRef: (v: unknown) => active.api.useRef(v) };
+    const { ChoiceMenuHost } = compile('native/src/compare/ui/choice-menu.tsx', base(react)) as { ChoiceMenuHost: (props: unknown) => El };
+    const renderHost = () => host.render(() => ChoiceMenuHost({ children: null }));
+    let picked = 0;
+    const choices = Array.from({ length: 14 }, (_, i) => ({ label: `긴 이름의 비교 도구 ${i + 1}`, run: () => { picked++; } }));
+    (renderHost().props.value as (title: string, actions: unknown[]) => void)('비교 옵션', choices);
+    const modal = findAll(renderHost(), n => n.type === 'Modal')[0];
+    const child = modal.props.children as El;
+    active = list;
+    const seen = new Set<string>();
+    for (let i = 0; i < choices.length; i++) {
+      const tree = list.render(() => (child.type as (p: unknown) => Tree)(child.props));
+      const next = findAll(tree, n => n.props.accessibilityLabel === '다음 쪽')[0];
+      const actions = findAll(tree, n => n.type === 'Press' && typeof n.props.accessibilityState === 'object');
+      for (const a of actions) seen.add(texts(a.props.children as Tree).find(t => t.startsWith('긴 이름'))!);
+      if (!next || next.props.disabled) {
+        (actions[0].props.onPress as () => void)();
+        break;
+      }
+      (next.props.onPress as () => void)();
+    }
+    assert(seen.size === choices.length && picked === 0, '모든 선택과 dismiss 대기');
+    (modal.props.onDismiss as () => void)();
+    assert(Number(picked) === 1, '선택 한 번 실행');
+    list.unmount();
+    host.unmount();
+    setScreen(DEV.p14);
+  });
   await check('UI01 한 화면 — 굴리는 판이 없고, 그리기를 켜도 · 그리는 동안에도 없음(뒤로 쓸기만 막음)', async () => {
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
     h.ready('a');

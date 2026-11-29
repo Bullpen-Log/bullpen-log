@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import type { VideoPlayer, VideoThumbnail } from 'expo-video';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ctlH as fitCtlH, expandRows, FS_MAX, fsOf, headH, inspChrome, packPages, segBlockH, segItemW, segMode, textBtnW, type InspItem, type InspRow } from '~/compare/fit';
 import { pageText } from '~/compare/workspace-layout';
 import { TYPE, withAlpha } from '~/lib/ui';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { useComparePalette } from '~/compare/ui/compare-palette';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -82,13 +83,13 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
 export function Seg<T extends string | number>({ options, value, onChange, label, compact, maxW, maxH }: { options: readonly { value: T; label: string; a11y?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; compact?: boolean; maxW?: number; maxH?: number }) {
   const c = useComparePalette();
   const fs = fsOf(useWindowDimensions().fontScale);
+  const openMenu = useChoiceMenu();
   const mode = maxW != null ? segMode(options.map((o) => o.label), maxW, fs, maxH).mode : 'row';
   if (mode === 'pick') {
     const cur = options.find((o) => o.value === value);
     const open = () => {
       const can = options.filter((o) => !o.disabled);
-      const labels = [...can.map((o) => (o.value === value ? `${o.label} ✓` : o.label)), '취소'];
-      ActionSheetIOS.showActionSheetWithOptions({ title: label, options: labels, cancelButtonIndex: labels.length - 1 }, (i) => can[i] && onChange(can[i].value));
+      openMenu(label, can.map(o => ({ label: o.a11y ?? o.label, selected: o.value === value, run: () => onChange(o.value) })));
     };
     return <TextBtn icon="chevron-down" label={cur?.label ?? label} a11y={`${label}, 지금 ${cur?.a11y ?? cur?.label ?? '없음'}, 바꾸기`} onPress={open} />;
   }
