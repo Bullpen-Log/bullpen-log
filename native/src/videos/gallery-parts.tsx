@@ -359,7 +359,7 @@ export function FilterSheet({
       fixed={paged}
       onCancel={onClose}
       right={
-        <Pressable accessibilityRole="button" onPress={() => { setF({ ...EMPTY_VIDEO_FILTER, text: f.text, favoriteOnly: f.favoriteOnly }); setO('new'); }} hitSlop={8}>
+        <Pressable accessibilityRole="button" onPress={() => { setF({ ...EMPTY_VIDEO_FILTER, text: f.text, favoriteOnly: !paged && f.favoriteOnly }); setO('new'); }} hitSlop={8}>
           <Text style={[TYPE.body, { color: c.link }]}>초기화</Text>
         </Pressable>
       }
@@ -372,8 +372,13 @@ export function FilterSheet({
       {(paged ? [sections[pg]] : sections).map((k) => (
         <View key={k} style={{ gap: 18 }}>
           {k === 'sport' ? (
-            <Section title="종목">
+            <Section title={paged ? '종목 · 즐겨찾기' : '종목'}>
               <Segmented options={SPORTS} value={f.sport ?? 'all'} onChange={(v) => setF({ ...f, sport: v === 'all' ? null : v })} label="종목" />
+              {paged ? (
+                <View style={styles.chipWrap}>
+                  <Chip on={f.favoriteOnly} label="즐겨찾기만 보기" onPress={() => setF({ ...f, favoriteOnly: !f.favoriteOnly })} />
+                </View>
+              ) : null}
             </Section>
           ) : k === 'period' ? (
             <Section title="기간">

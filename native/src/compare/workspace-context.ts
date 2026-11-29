@@ -42,9 +42,6 @@ export function backStep(ui: WorkspaceUi): WorkspaceUi | null {
   return null;
 }
 
-/** 그리기 도구 — 빠른 넷과 전체(쪽으로). 마지막에 쓴 도구로 바로 들어간다 */
-export const QUICK_DRAW = ['line', 'angle', 'free', 'point'] as const;
-
 /** 재생 대상 — 함께(두 영상) · A · B 만 따로. 맞추기 단계는 A · B 만 */
 export type PlayTarget = 'both' | 'a' | 'b';
 export const TARGET_LABEL: Record<PlayTarget, string> = { both: '함께', a: 'A', b: 'B' };

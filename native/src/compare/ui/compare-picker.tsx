@@ -1,12 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { filterChips, filterVideos, sortRows, type MyVideoItem } from '@/lib/my-videos';
+import { EMPTY_VIDEO_FILTER, filterChips, filterVideos, sortRows, type MyVideoItem } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId } from '@/lib/phone-video-path';
-import { pageSlice, pageText } from '~/compare/workspace-layout';
+import { pageSlice } from '~/compare/workspace-layout';
 import { useChoiceMenu } from '~/compare/ui/choice-menu';
-import { IconBtn, Seg, TextBtn } from '~/compare/ui/workspace-parts';
-import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { IconBtn, Pager, Seg, TextBtn } from '~/compare/ui/workspace-parts';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { usePathThumbs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -101,7 +101,7 @@ export function ComparePicker({
   const blockedOf = (path: string) => (pendingPaths.has(path) ? '보내는 중 · 못 고름' : phoneMissing.has(path) || missing?.has(path) ? '이 기기에 없음 · 못 고름' : null);
 
   const rows = useMemo(() => sortRows(filterVideos(items ?? [], filter, today), order).filter((r) => r.item.path !== exclude), [items, filter, today, order, exclude]);
-  const chips = filterChips(filter, today).filter((x) => x.key !== 'text' && x.key !== 'favorite');
+  const chips = filterChips(filter, today).filter((x) => x.key !== 'text');
 
   /* 칸 크기 — 받은 자리로. 장면 칸 4:5, 글 두 줄 */
   const [grid, setGrid] = useState<{ w: number; h: number } | null>(null);
@@ -178,8 +178,7 @@ export function ComparePicker({
               />
               {text ? <IconBtn icon="x" label="찾는 글 지우기" onPress={() => setText('')} size={16} /> : null}
             </View>
-            <TextBtn label={chips.length ? `필터 ${chips.length}` : '필터'} on={chips.length > 0} onPress={() => setShowFilter(true)} a11y={chips.length ? `필터 ${chips.length}개 켜짐, 바꾸기` : '필터'} />
-            <TextBtn label="★" on={filter.favoriteOnly} a11y={filter.favoriteOnly ? '즐겨찾기만 보는 중, 누르면 전체' : '즐겨찾기만 보기'} onPress={() => setUi({ filter: { ...filter, favoriteOnly: !filter.favoriteOnly } })} />
+            <TextBtn label={chips.length ? `필터 ${chips.length}` : '필터'} icon="settings2" on={chips.length > 0} onPress={() => setShowFilter(true)} a11y={chips.length ? `필터 ${chips.length}개 켜짐, 바꾸기` : '필터'} />
           </View>
         ) : null}
 
@@ -227,7 +226,7 @@ export function ComparePicker({
               <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>
                 {items?.length ? '조건에 맞는 영상이 없어요' : '앱 안 영상이 아직 없어요'}
               </Text>
-              {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: { ...filter, text: '', favoriteOnly: false, period: { kind: 'all' }, sport: null, types: [], linked: 'any' } }))} /> : null}
+              {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: EMPTY_VIDEO_FILTER }))} /> : null}
             </View>
           ) : grid ? (
             <View style={[st.tiles, { gap: GAP }]}>
@@ -258,14 +257,9 @@ export function ComparePicker({
           ) : null}
         </View>
 
-        <View style={st.row}>
-          <IconBtn icon="chevron-left" label="이전 쪽" disabled={cur.page <= 0} onPress={() => setPage(cur.page - 1)} />
-          <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, fontVariant: ['tabular-nums'] }]} accessibilityLabel={`${cur.pages}쪽 중 ${cur.page + 1}쪽`}>
-            {pageText(cur)}
-            {tab === 'mine' ? ` · ${rows.length}개` : ''}
-          </Text>
-          <IconBtn icon="chevron-right" label="다음 쪽" disabled={cur.page >= cur.pages - 1} onPress={() => setPage(cur.page + 1)} />
-          <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.ink, flex: 1, textAlign: 'right' }]} accessibilityLiveRegion="polite">
+        <View style={st.footer}>
+          {cur.pages > 1 && <Pager label="영상 목록" page={cur.page} pages={cur.pages} onPage={setPage} />}
+          <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, flex: 1, textAlign: cur.pages > 1 ? 'right' : 'center' }]} accessibilityLiveRegion="polite">
             {foot}
           </Text>
         </View>
@@ -297,8 +291,9 @@ const st = StyleSheet.create({
   summary: { marginHorizontal: SPACE.side, marginBottom: 8 },
   body: { flex: 1, paddingHorizontal: SPACE.side },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, gap: 6 },
-  input: { flex: 1, fontSize: 16, minHeight: 44, paddingVertical: 0 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: CONTROL.compact, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, gap: 6 },
+  input: { flex: 1, fontSize: 16, minHeight: CONTROL.compact, paddingVertical: 0 },
   grid: { flex: 1, minHeight: 0, overflow: 'hidden' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },

@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ctlH as fitCtlH, expandRows, FS_MAX, fsOf, headH, inspChrome, packPages, segBlockH, segItemW, segMode, textBtnW, type InspItem, type InspRow } from '~/compare/fit';
 import { pageText } from '~/compare/workspace-layout';
-import { TYPE, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, TYPE } from '~/lib/ui';
 import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { useComparePalette } from '~/compare/ui/compare-palette';
 import { Icon, type IconName } from '~/shell/icon';
@@ -56,7 +56,7 @@ export function IconBtn({ icon, label, onPress, disabled, on, size = 22, busy, c
 
 export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, grow, icon }: { label: string; onPress: () => void; disabled?: boolean; on?: boolean; primary?: boolean; a11y?: string; hint?: string; grow?: boolean; icon?: IconName }) {
   const c = useComparePalette();
-  const fill = primary || on;
+  const ink = primary ? c.onAction : c.link;
   return (
     <Press
       accessibilityRole="button"
@@ -65,11 +65,11 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
       accessibilityState={{ disabled: !!disabled, selected: !!on }}
       disabled={disabled}
       onPress={onPress}
-      style={[st.text, { backgroundColor: fill ? c.action : withAlpha(c.ink, 0.07) }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
+      style={[st.text, { backgroundColor: primary ? c.action : on ? c.skyTint : c.chip }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
     >
-      {icon ? <Icon name={icon} size={18} color={fill ? c.onAction : c.link} /> : null}
+      {icon ? <Icon name={icon} size={18} color={ink} /> : null}
       {/* 자리가 좁으면 두 줄로 감긴다(자르지 않는다) — 줄 계획(fit.ts)은 한 줄 폭으로 놓고, 잰 높이로 다시 나눈다 */}
-      <Text numberOfLines={2} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: fill ? c.onAction : c.link, textAlign: 'center', flexShrink: 1 }]}>
+      <Text numberOfLines={2} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: ink, textAlign: 'center', flexShrink: 1 }]}>
         {label}
       </Text>
     </Press>
@@ -95,7 +95,7 @@ export function Seg<T extends string | number>({ options, value, onChange, label
   }
   const wrap = mode === 'wrap';
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: withAlpha(c.ink, 0.07) }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: c.chip }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -105,6 +105,7 @@ export function Seg<T extends string | number>({ options, value, onChange, label
             accessibilityLabel={o.a11y ?? o.label}
             accessibilityState={{ selected: on, disabled: !!o.disabled }}
             disabled={o.disabled}
+            hitSlop={{ top: 2, bottom: 2 }}
             onPress={() => onChange(o.value)}
             style={[st.segItem, compact && { paddingHorizontal: 6, minWidth: 44 }, wrap && { flexShrink: 0, minWidth: segItemW(o.label, fs) }, on && { backgroundColor: c.card }, o.disabled && { opacity: 0.35 }]}
           >
@@ -273,12 +274,12 @@ export function ShotPair({ pa, pb, ta, tb, label, size, row }: { pa: VideoPlayer
 }
 
 const st = StyleSheet.create({
-  icon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  text: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
-  seg: { flexDirection: 'row', borderRadius: 12, padding: 2, gap: 2 },
-  segItem: { minHeight: 40, minWidth: 44, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
+  icon: { width: CONTROL.icon, height: CONTROL.icon, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
+  text: { minHeight: CONTROL.compact, minWidth: CONTROL.icon, paddingHorizontal: 12, paddingVertical: 4, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
+  seg: { flexDirection: 'row', borderRadius: RADIUS.pill, padding: 2, gap: 2 },
+  segItem: { minHeight: CONTROL.compact - 4, minWidth: CONTROL.icon, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
   pager: { flexDirection: 'row', alignItems: 'center' },
-  insp: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingBottom: 10, overflow: 'hidden' },
+  insp: { borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingBottom: 10, overflow: 'hidden' },
   inspHead: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   inspBody: { gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },

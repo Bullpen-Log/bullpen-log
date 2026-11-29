@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import * as myVideos from '@/lib/my-videos';
 import * as doc from '~/compare/doc';
 import * as timing from '~/compare/timing';
 import * as machine from '~/compare/transport';
@@ -693,7 +694,7 @@ function workbenchHarness(o: WbOpts) {
       },
     },
     '~/lib/layout': { READABLE: {} },
-    '~/lib/ui': { TYPE: {}, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+    '~/lib/ui': { TYPE, CONTROL, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
     '~/compare/ui/compare-palette': { useComparePalette: () => new Proxy({}, { get: () => '#123456' }) },
     '~/shell/icon': { Icon: 'Icon' },
     '~/shell/press': { Press: 'Press' },
@@ -775,7 +776,51 @@ const texts = (x: Tree, out: string[] = []): string[] => {
 /** 작은 창 한 줄의 글(덩어리 · 단추 · 긴 글 모두) */
 type InspRowT = { key: string; h: number; node?: unknown; items?: { key: string; w: number; node: unknown }[]; text?: { s: string }; head?: boolean };
 const rowTexts = (r: InspRowT) => [...texts(r.node as Tree), ...(r.text ? [r.text.s] : []), ...(r.items ?? []).flatMap((it) => texts(it.node as Tree))];
+function runPickerControls(check: Check) {
+  return check('영상 선택은 즐겨찾기를 필터에서 바꾸고 한 쪽일 때 쪽 버튼을 보이지 않는다', () => {
+    const rt = hookRuntime();
+    const react = { ...rt.api, useDeferredValue: (v: unknown) => v, memo: (component: unknown) => component };
+    const mocks = { ...base(react), '@/lib/my-videos': myVideos, '~/pitch/store': { usePathThumbs: () => ({}) } };
+    const { ComparePicker } = compile('native/src/compare/ui/compare-picker.tsx', {
+      ...mocks,
+      '@/lib/phone-video-path': {},
+      '~/compare/workspace-layout': wsLayout,
+      '~/compare/ui/workspace-parts': partsModule(react),
+      '~/videos/filters': { useGalleryUi: () => [{ filter: { ...myVideos.EMPTY_VIDEO_FILTER, favoriteOnly: true }, order: 'new' }, () => {}] },
+      '~/videos/gallery-parts': { FilterSheet: 'FilterSheet', MAX_FONT: 2, tileTextHeight: () => 56 },
+      '~/videos/outbox': { videoOutbox: { subscribe() {}, snapshot: () => [] } },
+      '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+      '~/videos/text': { todayKey: () => '2026-11-30' },
+      '../../../modules/local-video': {},
+    }) as { ComparePicker: (props: unknown) => Tree };
+    const picker = rt.render(() => ComparePicker({ title: '비교할 영상', actions: [], picked: [], confirm: { label: '두 영상 비교' } }));
+    assert(!findAll(picker, n => n.type === 'Pager' || n.props.label === '★').length, '한 쪽 목록에 쪽 버튼과 별 바로가기 없음');
+    assert(findAll(picker, n => n.type === 'TextBtn' && n.props.label === '필터 1').length === 1, '즐겨찾기는 필터 배지에 포함');
+    rt.unmount();
+
+    const filter = hookRuntime();
+    const { FilterSheet } = compile('native/src/videos/gallery-parts.tsx', {
+      ...mocks,
+      react: { ...filter.api, memo: react.memo },
+      '@/lib/pitch-find': {},
+      'expo-image': { Image: 'Image' },
+      '~/shell/heading': { Segmented: 'Segmented' },
+      '~/shell/mini-calendar': {},
+      './text': {},
+    }) as { FilterSheet: (props: unknown) => Tree };
+    let applied = myVideos.EMPTY_VIDEO_FILTER;
+    const render = () => filter.render(() => FilterSheet({ items: [], filter: myVideos.EMPTY_VIDEO_FILTER, order: 'new', today: '2026-11-30', paged: true, onApply: (value: typeof applied) => { applied = value; } }));
+    const toggle = findAll(render(), n => n.props.label === '즐겨찾기만 보기')[0];
+    assert(toggle, '필터에 즐겨찾기 조건 표시');
+    (toggle.props.onPress as () => void)();
+    const apply = (render() as El).props.footer as El;
+    (apply.props.onPress as () => void)();
+    assert(applied.favoriteOnly, '즐겨찾기 조건 적용');
+    filter.unmount();
+  });
+}
 async function runWorkbench(check: Check) {
+  await runPickerControls(check);
   await check('새 비교는 시작점에서 전체 프레임으로 열리고 한 번 눌러 같은 두 재생기를 겹친다', async () => {
     const initial = doc.startPairAtBeginning(doc.createDocument('u1', [
       { path: 'a', origin: 'log', owned: false, label: null, date: null },
@@ -954,7 +999,7 @@ async function runWorkbench(check: Check) {
     await h.settle();
     const zoomed = h.panes().find((x) => x.props.side === 'a')!.props.view as { zoom: number };
     assert(zoomed.zoom === 3, 'A 확대');
-    sheetPick.label = 'A · B 바꾸기';
+    sheetPick.label = 'A · B 영상 자리 바꾸기';
     const more = h.find((n) => n.props.accessibilityLabel === '더보기')[0];
     (more.props.onPress as () => void)();
     await h.settle();
@@ -1238,7 +1283,9 @@ async function runSingleScreen(check: Check) {
     const a = rectOf(h, 'a')!;
     const b = rectOf(h, 'b')!;
     assert(b.y >= a.y + a.h, '위아래로 놓임');
-    (seg('영상 배치').props.onChange as (v: string) => void)('overlay');
+    assert(!(seg('영상 배치').props.options as { value: string }[]).some(o => o.value === 'overlay'), '겹침은 상단에서만 전환');
+    const viewMode = () => h.find(n => n.type === 'Seg' && n.props.label === '비교 보기 방식')[0];
+    (viewMode().props.onChange as (v: string) => void)('overlay');
     h.render();
     assert(keysOf(h) === k0, '겹쳐 보기에서도 같은 칸');
     /* IM05 — 예전 '겹친 판 하나(OverlayBox)'를 걷고, 같은 두 칸(같은 재생기)을 같은 자리에 겹친다 */
@@ -1247,7 +1294,13 @@ async function runSingleScreen(check: Check) {
     assert(ra != null && rb != null && JSON.stringify(ra) === JSON.stringify(rb), '겹쳐 보기 — 두 칸이 같은 자리(재생기 그대로)');
     assert(h.find((n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'OverlayBox').length === 0, '따로 그리는 겹친 판 없음');
     assert((h.panes().find((x) => x.props.side === 'b')!.props.layer as { role: string }).role === 'top', '위 겹은 B');
-    (seg('영상 배치').props.onChange as (v: string) => void)('auto');
+    h.press('맞추기 · 반복 · 배치');
+    assert(!seg('영상 배치') && !inRows(h, n => /진하기|위 영상을 .*바꾸기/.test(String(n.props.label ?? n.props.a11y ?? ''))).length, '겹침에서는 중복 배치·진하기·위 영상 조작 없음');
+    assert(inRows(h, n => n.props.label === '반반 나누기').length === 1, '반반 비교는 계속 쓸 수 있음');
+    (viewMode().props.onChange as (v: string) => void)('split');
+    h.render();
+    h.press('맞추기 · 반복 · 배치');
+    assert(seg('영상 배치').props.value === 'stack', '겹침에서 돌아와도 분할 배치 유지');
     h.render();
     (seg('크게 볼 영상').props.onChange as (v: string) => void)('focusB');
     h.render();
@@ -1266,7 +1319,11 @@ async function runSingleScreen(check: Check) {
     const seeks0 = h.schedules.length;
     const tl = () => h.find((n) => n.type === 'Timeline').length;
     assert(tl() === 1, '처음엔 도구가 보임');
-    h.press('도구 숨기기');
+    const hideTools = () => {
+      sheetPick.label = '도구 숨기기';
+      h.press('더보기');
+    };
+    hideTools();
     assert(tl() === 0, '숨기면 타임라인 걷힘');
     assert(h.find((n) => n.props.accessibilityLabel === '더보기').length === 0, '머리 줄 걷힘');
     assert(h.find((n) => n.props.accessibilityLabel === '도구 보이기').length === 1, '도구 보이기 하나');
@@ -1280,10 +1337,10 @@ async function runSingleScreen(check: Check) {
     }
     h.press('도구 보이기');
     assert(tl() === 1, '도구 보이기로 돌아옴');
-    h.press('도구 숨기기');
+    hideTools();
     h.back();
     assert(tl() === 1, '뒤로는 먼저 도구만 되살림(나가지 않음)');
-    h.press('도구 숨기기');
+    hideTools();
     (h.panes().find((x) => x.props.side === 'a')!.props.onFocus as () => void)();
     h.render();
     assert(tl() === 1, '영상을 누르면 돌아옴');
@@ -1378,15 +1435,32 @@ async function runSingleScreen(check: Check) {
     const last = h.schedules.at(-1);
     assert(!last || JSON.stringify(doc.activePair(last)?.anchors) === '{"a":2,"b":3}', '기준 그대로');
   });
-  await check('UI06 그리기 — 빠른 도구 넷 · 되돌리기 · 완료가 한 줄에, 완료하면 보기', async () => {
+  await check('UI06 모든 그리기 도구는 한 곳에서 고르고 되돌리기와 완료는 바로 누른다', async () => {
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
     h.ready('a');
     h.ready('b');
     await h.settle();
     h.press('그리기');
-    for (const l of ['선', '각도', '자유선', '점', '되돌리기', '그리기 끝내기']) assert(h.find((n) => n.props.label === l || n.props.a11y === l || n.props.accessibilityLabel === l).length >= 1, `없음: ${l}`);
+    const toolbar = h.find(n => n.type === 'ToolBar' && n.props.label === '그리기 도구 줄')[0] as unknown as BarEl;
+    assert(!toolbar.props.items.some(item => item.key.startsWith('q:')), '그리기 도구 중복 없음');
+    for (const l of ['되돌리기', '그리기 끝내기']) assert(h.find((n) => n.props.label === l || n.props.a11y === l).length >= 1, `없음: ${l}`);
     h.press('그리기 끝내기');
     assert(h.find((n) => n.props.accessibilityLabel === '뒤로').length === 1, '보기로');
+  });
+  await check('비교 도구는 네 개로 유지되고 영상 관리를 통해 교체할 수 있다', async () => {
+    const h = workbenchHarness({ initial: { ...splitDoc(0), revision: 2 } });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    const dock = h.find(n => n.props.accessibilityRole === 'toolbar' && n.props.accessibilityLabel === '도구')[0];
+    const buttons = findAll(dock.props.children as Tree, n => n.props.accessibilityRole === 'button');
+    assert(buttons.length === 4 && buttons.every(n => Number(flat(n.props.style).minHeight) === CONTROL.height), '일관된 높이의 네 가지 주요 도구');
+    sheetPick.label = 'A 영상 관리';
+    h.press('더보기');
+    assert(inRows(h, n => n.props.label === 'A 영상 바꾸기').length === 1, '영상 정보에서 교체하는 한 가지 경로');
+    h.press('A 영상 바꾸기');
+    assert(h.find(n => n.type === 'SourcePicker' && n.props.slot === 'a').length === 1, 'A 선택 창 연결');
+    h.unmount();
   });
 }
 
@@ -1634,7 +1708,10 @@ async function runRemediation(check: Check) {
         h.render();
       },
     },
-    { name: '장면 모음', go: (h) => h.press('장면 모음') },
+    { name: '장면 모음', go: (h) => {
+      sheetPick.label = '장면 모음';
+      h.press('더보기');
+    } },
     {
       name: '긴 메모',
       go: (h) => {
@@ -1647,7 +1724,7 @@ async function runRemediation(check: Check) {
     {
       name: 'A 영상 정보',
       go: (h) => {
-        sheetPick.label = 'A 영상 정보';
+        sheetPick.label = 'A 영상 관리';
         h.press('더보기');
       },
     },
