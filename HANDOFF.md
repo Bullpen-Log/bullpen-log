@@ -1,3 +1,8 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar readability
+
+- The month controls and date grid now share a bordered Sinker card. Records uses larger, heavier numbers and weekday labels, with Saturday blue and Sundays and holidays red. Today uses an outline, the selected date has a blue fill, and saved dates keep a check mark with a short key under the calendar.
+- The card follows the existing expand/collapse animation. Home keeps its compact rail appearance. Palette and calendar contrast checks passed for all six theme variants, with 5.07:1 minimum calendar text contrast. Native types, scoped lint, Records 113, Home 70, and isolated rendered-cell checks passed. Real iPhone and VoiceOver remain unverified.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records period and workout sets
 
 - Records opens on Calendar. Stats offers 7, 30, and 90 days or an inclusive start and end date. It shows individual records, searches performed exercise names and workout notes, and opens saved set weights and reps in place through the existing historical detail reader. It uses the Sinker palette and card controls.

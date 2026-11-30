@@ -4,6 +4,7 @@
  * 채움색 sky · action 은 글자로 쓰지 않으니(글자는 link) 견주지 않는다 — 대신 흰 글자를 얹은 대비만 본다.
  */
 import assert from 'node:assert/strict';
+import { calendarCellColors, calendarLabelColor } from '~/shell/calendar-colors';
 import { PALETTES, PALETTES_HIGH_CONTRAST, type Palette } from '~/lib/design-tokens';
 
 const lum = (hex: string) =>
@@ -37,4 +38,39 @@ for (const theme of Object.keys(PALETTES) as (keyof typeof PALETTES)[]) {
     n++;
   }
 }
-console.log(`앱 색 글자 대비 ${n}개 통과`);
+let calendarMinimum = Infinity;
+const calendarTones = ['normal', 'blue', 'red'] as const;
+for (const [Mode, palettes] of [['default', PALETTES], ['high contrast', PALETTES_HIGH_CONTRAST]] as const) {
+  for (const [theme, palette] of Object.entries(palettes)) {
+    const verify = (name: string, color: string, background: string, minimum = 4.5) => {
+      const value = ratio(color, background);
+      assert.ok(value >= minimum, `${Mode} ${theme}: calendar ${name} ${value.toFixed(2)} < ${minimum}`);
+      if (minimum === 4.5) calendarMinimum = Math.min(calendarMinimum, value);
+      n++;
+    };
+    verify('today button', palette.link, palette.skyTint);
+    for (const tone of calendarTones) {
+      verify('column label', calendarLabelColor(palette, tone), palette.card);
+      for (const selected of [false, true]) {
+        for (const marked of [false, true]) {
+          for (const today of [false, true]) {
+            for (const future of today ? [false] : [false, true]) {
+              const cell = calendarCellColors(palette, tone, { selected, marked, today, future });
+              verify('date number', cell.number, cell.background);
+              verify('weekday', cell.weekday, cell.background);
+              if (marked) verify('record check', cell.marker, cell.background, 3);
+              if (today) verify('today outline', cell.outline, cell.background, 3);
+            }
+          }
+        }
+      }
+    }
+    const plain = calendarCellColors(palette, 'normal', { selected: false, marked: false, today: false, future: false });
+    const today = calendarCellColors(palette, 'normal', { selected: false, marked: false, today: true, future: false });
+    const selected = calendarCellColors(palette, 'normal', { selected: true, marked: false, today: false, future: false });
+    assert.equal(today.background, plain.background, '오늘은 테두리로 구분');
+    assert.notEqual(today.outline, plain.outline, '오늘 테두리');
+    assert.notEqual(selected.background, plain.background, '선택 날짜는 채움으로 구분');
+  }
+}
+console.log(`앱 색·캘린더 대비 ${n}개 통과 · 캘린더 글자 최저 ${calendarMinimum.toFixed(2)}:1`);

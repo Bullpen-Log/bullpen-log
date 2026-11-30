@@ -11,6 +11,7 @@ import { withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { korDate, weekdayKo } from '~/home/plan-model';
+import { calendarCellColors } from './calendar-colors';
 
 const DAYS_BEFORE = 4 * 52 * 7;
 const DAYS_AFTER = 2 * 52 * 7;
@@ -33,6 +34,7 @@ export function WeekDateRail({
   competingPan,
   resetKey,
   weekJump,
+  inCard = false,
   onSelect,
   c,
 }: {
@@ -42,6 +44,7 @@ export function WeekDateRail({
   competingPan?: GestureType | null;
   resetKey?: number;
   weekJump?: { date: string } | null;
+  inCard?: boolean;
   onSelect: (key: string) => void;
   c: Palette;
 }) {
@@ -127,7 +130,7 @@ export function WeekDateRail({
       ]}
       onAccessibilityAction={(event) => onSelect(shiftDateKey(date, event.nativeEvent.actionName === 'increment' ? 1 : -1))}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      style={styles.rail}
+      style={[styles.rail, inCard && styles.cardRail]}
     >
       {width > 0 ? (
         <GestureDetector gesture={gesture}>
@@ -150,7 +153,7 @@ export function WeekDateRail({
               const day = shiftDateKey(start, item);
               return (
                 <View style={{ width: stride, paddingRight: index === INDICES.length - 1 ? 0 : GAP }}>
-                  <DateCell day={day} date={date} today={today} marked={markedDays?.has(day)} c={c} onSelect={(key) => {
+                  <DateCell day={day} date={date} today={today} marked={markedDays?.has(day)} c={c} inCard={inCard} onSelect={(key) => {
                     if (key === date && !alignedWeek) moveRail(targetIndex, true);
                     else tappedDate.current = key;
                     onSelect(key);
@@ -165,7 +168,7 @@ export function WeekDateRail({
   );
 }
 
-export function WeekDateCells({ days, date, today, markedDays, onSelect, c, weekdays = true }: {
+export function WeekDateCells({ days, date, today, markedDays, onSelect, c, weekdays = true, inCard = false }: {
   days: readonly (string | null)[];
   date: string;
   today: string;
@@ -173,19 +176,20 @@ export function WeekDateCells({ days, date, today, markedDays, onSelect, c, week
   onSelect: (day: string) => void;
   c: Palette;
   weekdays?: boolean;
+  inCard?: boolean;
 }) {
   return (
     <View style={styles.dates}>
       {days.map((day, index) => (
         day
-          ? <DateCell key={day} day={day} date={date} today={today} marked={markedDays?.has(day)} onSelect={onSelect} c={c} weekdays={weekdays} />
-          : <View key={index} style={styles.day} />
+          ? <DateCell key={day} day={day} date={date} today={today} marked={markedDays?.has(day)} onSelect={onSelect} c={c} weekdays={weekdays} inCard={inCard} />
+          : <View key={index} style={[styles.day, inCard && styles.gridDay]} />
       ))}
     </View>
   );
 }
 
-function DateCell({ day, date, today, marked, onSelect, c, weekdays = true }: {
+function DateCell({ day, date, today, marked, onSelect, c, weekdays = true, inCard = false }: {
   day: string;
   date: string;
   today: string;
@@ -193,13 +197,18 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true }: {
   onSelect: (day: string) => void;
   c: Palette;
   weekdays?: boolean;
+  inCard?: boolean;
 }) {
   const active = day === date;
+  const isToday = day === today;
   const tone = calendarDayTone(day);
   const holiday = koreanHolidayOf(day);
   const color = tone === 'red' ? (active ? '#8c233b' : c.danger)
     : tone === 'blue' ? (active ? '#104a9b' : c.link)
     : active ? '#102c40' : c.ink;
+  const appearance = inCard ? calendarCellColors(c, tone, {
+    selected: active, today: isToday, marked: !!marked, future: day > today,
+  }) : null;
   const spoken = [`${korDate(day)} ${weekdayKo(day)}요일`, holiday, day === today ? '오늘' : null, marked ? '기록 있음' : null].filter(Boolean).join(', ');
   return (
     <Press
@@ -211,16 +220,31 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true }: {
       onPress={() => onSelect(day)}
       style={[
         styles.day,
-        marked && { backgroundColor: c.skyTint, borderColor: withAlpha(c.link, 0.55) },
-        active && { backgroundColor: '#a5e1f7', borderColor: '#a5e1f7' },
+        appearance ? [
+          weekdays ? styles.cardDay : styles.gridDay,
+          { backgroundColor: appearance.background, borderColor: appearance.outline },
+        ] : [
+          marked && { backgroundColor: c.skyTint, borderColor: withAlpha(c.link, 0.55) },
+          active && { backgroundColor: '#a5e1f7', borderColor: '#a5e1f7' },
+        ],
       ]}
     >
-      {weekdays ? <Text maxFontSizeMultiplier={1.45} style={[styles.weekday, { color: active ? '#102c40' : c.muted }]}>{weekdayKo(day)}</Text> : null}
-      <Text maxFontSizeMultiplier={1.45} style={[styles.date, { color, opacity: tone === 'normal' && !active && day > today ? 0.68 : 1 }]}>
+      {weekdays ? (
+        <Text maxFontSizeMultiplier={1.45} style={[styles.weekday, inCard && styles.cardWeekday, { color: appearance?.weekday ?? (active ? '#102c40' : c.muted) }]}>
+          {weekdayKo(day)}
+        </Text>
+      ) : null}
+      <Text
+        maxFontSizeMultiplier={inCard ? 1.3 : 1.45}
+        style={[styles.date, inCard && styles.cardNumber, {
+          color: appearance?.number ?? color,
+          opacity: !inCard && tone === 'normal' && !active && day > today ? 0.68 : 1,
+        }]}
+      >
         {Number(day.slice(8))}
       </Text>
       <View style={styles.mark} accessible={false}>
-        {marked ? <Icon name="check" size={13} strokeWidth={3} color={active ? '#104a9b' : c.link} /> : null}
+        {marked ? <Icon name="check" size={13} strokeWidth={3} color={appearance?.marker ?? (active ? '#104a9b' : c.link)} /> : null}
       </View>
     </Press>
   );
@@ -228,6 +252,7 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true }: {
 
 const styles = StyleSheet.create({
   rail: { marginHorizontal: -7, paddingVertical: 10, minHeight: 76 },
+  cardRail: { marginHorizontal: 0, paddingVertical: 0, minHeight: 68 },
   list: { flexGrow: 0 },
   dates: { flexDirection: 'row', gap: GAP },
   day: {
@@ -242,7 +267,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
+  cardDay: { minHeight: 68, borderWidth: 1.5, gap: 1 },
+  gridDay: { minHeight: 46, paddingVertical: 3, borderWidth: 1.5, gap: 1 },
   weekday: { fontSize: 11, fontWeight: '500' },
+  cardWeekday: { fontSize: 13, fontWeight: '600' },
+  cardNumber: { fontSize: 20, fontWeight: '800' },
   date: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mark: { width: 14, height: 13, alignItems: 'center', justifyContent: 'center' },
 });

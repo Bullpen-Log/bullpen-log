@@ -11,6 +11,7 @@ import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { fadeIn } from '~/shell/motion';
+import { calendarLabelColor } from '~/shell/calendar-colors';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
@@ -386,9 +387,9 @@ export function RecordsTab({
           >
             {standalone ? null : <PitchSeg value={RECORDS_PATH} onTab={onTab} />}
             {view === 'calendar' ? (
-              <>
+              <Animated.View layout={layout} style={[styles.calendarCard, { backgroundColor: c.card, borderColor: c.lineStrong }]}>
                 {/* 달 · 이전 · 오늘 · 다음 — 달을 누르면 달 전체를 펴고 접는다(편 동안 이전 · 다음은 달 단위) */}
-                <View style={[styles.monthRow, stackContent && styles.monthStack]}>
+                <View style={[styles.monthRow, { borderBottomColor: c.line }, stackContent && styles.monthStack]}>
                   <Press
                     accessibilityRole="button"
                     accessibilityState={{ expanded }}
@@ -401,15 +402,16 @@ export function RecordsTab({
                     }}
                     style={styles.monthBtn}
                   >
+                    <Icon name="calendar-days" size={19} color={c.link} />
                     <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
-                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
+                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
                   </Press>
                   <View style={styles.tools}>
                     <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
                       <Icon name="chevron-left" size={18} color={c.link} />
                     </Press>
                     <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
-                      <Text style={{ color: c.link, fontSize: 14, fontWeight: '600' }}>오늘</Text>
+                      <Text style={[styles.todayLabel, { color: c.link, backgroundColor: c.skyTint }]}>오늘</Text>
                     </Press>
                     <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
                       <Icon name="chevron-right" size={18} color={c.link} />
@@ -421,19 +423,28 @@ export function RecordsTab({
                     <Animated.View key={`${month}:${calendarJump?.id ?? 'grid'}`} entering={monthTransition}>
                       <View style={styles.week}>
                         {WEEKDAYS.map((label) => (
-                          <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: label === '토' ? c.link : label === '일' ? c.danger : c.muted }]}>{label}</Text>
+                          <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: calendarLabelColor(c, label === '토' ? 'blue' : label === '일' ? 'red' : 'normal') }]}>{label}</Text>
                         ))}
                       </View>
                       {monthWeeks(month).map((week, index) => (
-                        <WeekDateCells key={index} days={week} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} weekdays={false} />
+                        <WeekDateCells key={index} days={week} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} weekdays={false} inCard />
                       ))}
                     </Animated.View>
                   ) : (
-                    <WeekDateRail weekJump={calendarJump} resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} />
+                    <WeekDateRail weekJump={calendarJump} resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} inCard />
                   )}
                 </Animated.View>
-
-              </>
+                <Animated.View layout={layout} style={styles.calendarLegend}>
+                  <View style={styles.calendarKey}>
+                    <View accessible={false} style={[styles.todayKey, { borderColor: c.link }]} />
+                    <Text style={[TYPE.sub, { color: c.muted }]}>오늘</Text>
+                  </View>
+                  <View style={styles.calendarKey}>
+                    <Icon name="check" size={13} strokeWidth={3} color={c.skyStrong} />
+                    <Text style={[TYPE.sub, { color: c.muted }]}>기록 있음</Text>
+                  </View>
+                </Animated.View>
+              </Animated.View>
             ) : null}
 
             {/* 묶음 넷 — 찾는 동안에도 같이 돈다, 고른 날은 그대로 남는다 */}
@@ -610,16 +621,21 @@ const styles = StyleSheet.create({
   scrollBody: { flex: 1 },
   content: { paddingHorizontal: SPACE.side, gap: 12 },
   refreshIndicator: { position: 'absolute', top: 11, alignSelf: 'center', zIndex: 1 },
-  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  monthLabel: { fontSize: 18 },
-  monthStack: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
-  monthBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 8 },
-  tools: { flexDirection: 'row', alignItems: 'center' },
+  calendarCard: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 8, gap: 6 },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
+  monthLabel: { fontSize: 19, fontWeight: '800', flexShrink: 1 },
+  monthStack: { flexDirection: 'column', alignItems: 'stretch' },
+  monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingStart: 2 },
+  tools: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end' },
   navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  todayBtn: { minHeight: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+  todayBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  todayLabel: { fontSize: 14, fontWeight: '700', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8 },
   calendarWindow: { overflow: 'hidden' },
   week: { flexDirection: 'row', gap: 3 },
-  weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, paddingVertical: 6 },
+  weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
+  calendarLegend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', columnGap: 12, rowGap: 2, paddingEnd: 4 },
+  calendarKey: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  todayKey: { width: 11, height: 11, borderRadius: 3, borderWidth: 1.5 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   related: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   relatedLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 3 },
