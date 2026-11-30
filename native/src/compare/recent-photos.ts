@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import {
-  addListener, getAssetsAsync, getPermissionsAsync, presentPermissionsPickerAsync, requestPermissionsAsync, type Asset,
+  addListener, getAlbumsAsync, getAssetsAsync, getPermissionsAsync, presentPermissionsPickerAsync, requestPermissionsAsync, type Album, type Asset,
 } from 'expo-media-library/legacy';
 
 export type RecentPhoto = Pick<Asset, 'id' | 'uri' | 'filename' | 'creationTime' | 'duration' | 'width' | 'height'>;
+// PhotoKit also returns the containing folder's localized name on iOS.
+export type PhotoCollection = Pick<Album, 'id' | 'title' | 'type'> & { folderName?: string };
+type Collections = { status: 'idle' | 'loading' | 'ready' | 'error'; items: PhotoCollection[] };
+const EMPTY_COLLECTIONS: Collections = { status: 'idle', items: [] };
 type Photos =
   | { status: 'loading' | 'error' }
   | { status: 'permission'; canAsk: boolean }
@@ -12,14 +16,52 @@ type Photos =
 
 export const recentPhotosSupported = Platform.OS === 'ios';
 
-export function createPhotoLibrary(publish: (photos: Photos) => void) {
+export function createPhotoLibrary(publish: (photos: Photos) => void, publishCollections?: (value: Collections) => void) {
   let generation = 0;
   let state: Photos = { status: 'loading' };
   let before: number | undefined;
   let prompting = false;
+  let collection: PhotoCollection | null = null;
+  let collections = EMPTY_COLLECTIONS;
+  let albumGeneration = 0;
+  let albumRequest: Promise<PhotoCollection[] | null> | null = null;
+  let fullAccess = false;
+  const showCollections = (next: Collections) => { collections = next; publishCollections?.(next); };
+  function clearCollections() {
+    ++albumGeneration;
+    albumRequest = null;
+    if (collection) before = undefined;
+    collection = null;
+    if (collections !== EMPTY_COLLECTIONS) showCollections(EMPTY_COLLECTIONS);
+  }
+
+  function readCollections() {
+    if (albumRequest) return albumRequest;
+    const token = ++albumGeneration;
+    showCollections({ status: 'loading', items: collections.items });
+    albumRequest = getAlbumsAsync({ includeSmartAlbums: true }).then(albums => {
+      if (token !== albumGeneration) return null;
+      const byId = new Map<string, PhotoCollection>();
+      for (const album of albums as PhotoCollection[]) {
+        if (!album?.id || byId.has(album.id)) continue;
+        byId.set(album.id, { id: album.id, title: album.title?.trim() || '이름 없는 앨범', type: album.type, folderName: album.folderName || undefined });
+      }
+      const items = [...byId.values()];
+      if (collection && byId.has(collection.id)) collection = byId.get(collection.id)!;
+      showCollections({ status: 'ready', items });
+      return items;
+    }).catch(() => {
+      if (token === albumGeneration) showCollections({ status: 'error', items: [] });
+      return null;
+    }).finally(() => {
+      if (token === albumGeneration) albumRequest = null;
+    });
+    return albumRequest;
+  }
+
   const update = (next: Photos) => { state = next; publish(next); };
   const page = (after?: string) => getAssetsAsync({
-    mediaType: 'video', sortBy: [['creationTime', false]], first: 48, after, createdBefore: before,
+    mediaType: 'video', sortBy: [['creationTime', false]], first: 48, after, createdBefore: before, album: collection?.id,
   });
   async function refresh(ask = false, resetPosition = false) {
     if (prompting) return;
@@ -31,7 +73,18 @@ export function createPhotoLibrary(publish: (photos: Photos) => void) {
       const access = await (ask ? requestPermissionsAsync : getPermissionsAsync)(false, ['video']);
       if (token !== generation) return;
       const limited = access.accessPrivileges === 'limited';
+      fullAccess = access.granted && !limited;
+      if (!fullAccess) clearCollections();
       if (!access.granted && !limited) return update({ status: 'permission', canAsk: access.canAskAgain });
+      if (fullAccess && !resetPosition && collections.status !== 'idle') {
+        const current = await readCollections();
+        if (token !== generation) return;
+        if (collection && !current) return update({ status: 'error' });
+        if (collection && current) {
+          collection = current.find(item => item.id === collection?.id) ?? null;
+          if (!collection) before = undefined;
+        }
+      }
       const next = await page();
       if (token !== generation) return;
       update({ status: 'ready', assets: next.assets, limited, refreshing: false, before, cursor: next.endCursor,
@@ -76,17 +129,35 @@ export function createPhotoLibrary(publish: (photos: Photos) => void) {
 
   return {
     refresh, loadMore, manageAccess,
+    get collections() { return collections; },
+    get collection() { return collection; },
+    async loadCollections() {
+      if (!fullAccess || state.status !== 'ready') return;
+      const items = await readCollections();
+      if (items && collection && !items.some(item => item.id === collection?.id)) {
+        collection = null;
+        before = undefined;
+        await refresh(false, true);
+      }
+    },
+    selectCollection(next: PhotoCollection | null) {
+      if (prompting || (next && (!fullAccess || !collections.items.some(item => item.id === next.id)))) return;
+      collection = next;
+      before = undefined;
+      return refresh(false, true);
+    },
     jumpTo(date: Date | null) {
       before = date ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime() : undefined;
       return refresh(false, true);
     },
-    cancel() { ++generation; prompting = false; },
+    cancel() { ++generation; ++albumGeneration; albumRequest = null; prompting = false; fullAccess = false; },
   };
 }
 
 export function useRecentPhotos(active: boolean) {
   const [photos, setPhotos] = useState<Photos>({ status: 'loading' });
-  const model = useMemo(() => createPhotoLibrary(setPhotos), []);
+  const [collections, setCollections] = useState<Collections>(EMPTY_COLLECTIONS);
+  const model = useMemo(() => createPhotoLibrary(setPhotos, setCollections), []);
   useEffect(() => {
     if (!active || !recentPhotosSupported) return;
     void model.refresh();
@@ -94,5 +165,5 @@ export function useRecentPhotos(active: boolean) {
     const library = addListener(() => { void model.refresh(); });
     return () => { model.cancel(); app.remove(); library.remove(); };
   }, [active, model]);
-  return { photos, ...model };
+  return { ...model, photos, collections };
 }

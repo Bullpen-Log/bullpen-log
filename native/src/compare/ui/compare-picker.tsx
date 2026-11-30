@@ -157,27 +157,34 @@ export function ComparePicker({
   const thumbs = usePathThumbs(tilePaths.filter(path => !phoneMissing.has(path)));
   const importing = actions.some((action) => action.busy);
   const blocked = importing || busy;
+  const fileAction = actions.find(action => action.icon === 'folder');
+  const photosTab = tab === 'photos' && !!recentPhotos;
+  const headerActions = photosTab
+    ? actions.filter(action => action !== fileAction && !(action.icon === 'image-plus' && action.label === '사진 앱에서'))
+    : actions;
+  const controls = { paddingLeft: inset.left + SPACE.side, paddingRight: inset.right + SPACE.side };
+  const margins = { marginLeft: controls.paddingLeft, marginRight: controls.paddingRight };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }}>
-      <View style={[st.bar, { marginBottom: compact ? 6 : 12 }]}>
+    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top }}>
+      <View style={[st.bar, controls, { marginBottom: compact ? 6 : 12 }]}>
         <IconBtn icon="back" label={cancelLabel} disabled={blocked} onPress={onCancel} />
         <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.card, st.title, { color: c.ink }]}>
           {title}
         </Text>
-        {actions.length ? (
+        {headerActions.length ? (
           <IconBtn label="영상 가져오기" icon="plus" busy={importing} disabled={blocked}
-            onPress={() => openMenu('영상 가져오기', actions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })), 'top')} />
+            onPress={() => openMenu('영상 가져오기', headerActions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })), 'top')} />
         ) : <View style={{ width: CONTROL.icon }} />}
       </View>
       {head ? (
-        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, st.summary, { color: c.muted }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, st.summary, margins, { color: c.muted }]}>
           {head}
         </Text>
       ) : null}
       <View style={[st.body, { gap: compact ? 8 : 12 }]}>
         {selection && (
-          <View style={st.selection}>
+          <View style={[st.selection, controls]}>
             {selection.map((item, i) => {
               const slot = i === 0 ? 'A' : 'B';
               return (
@@ -191,13 +198,13 @@ export function ComparePicker({
           </View>
         )}
         {sourceTabs.length > 1 && (
-          <View style={st.row}>
+          <View style={[st.row, controls]}>
             <Seg label="고를 곳" value={tab} onChange={setTab} compact options={sourceTabs}
               maxW={width - inset.left - inset.right - SPACE.side * 2} maxH={48} />
           </View>
         )}
         {tab === 'mine' ? (
-          <View style={st.row}>
+          <View style={[st.row, controls]}>
             <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
               <Icon name="search" size={16} color={c.muted} />
               <TextInput
@@ -215,10 +222,10 @@ export function ComparePicker({
           </View>
         ) : null}
 
-        <View style={st.grid} onLayout={(e) => setGrid({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
+        <View style={[st.grid, !photosTab && margins]} onLayout={(e) => setGrid({ w: e.nativeEvent.layout.width, h: Math.round(e.nativeEvent.layout.height) })}>
           {tab === 'photos' && recentPhotos ? (
             <PhotoLibraryGrid library={photoLibrary} width={grid?.w ?? 0} full={full} busy={blocked}
-              max={max} picked={picked} onPick={recentPhotos.onPick} onBrowse={recentPhotos.onBrowse} />
+              max={max} picked={picked} onPick={recentPhotos.onPick} onBrowse={recentPhotos.onBrowse} onFiles={fileAction?.onPress} />
           ) : tab !== 'mine' && xview ? (
             <View style={{ gap: 6 }}>
               {xview.items.map((it) => {
@@ -300,13 +307,13 @@ export function ComparePicker({
           ) : null}
         </View>
 
-        <View style={st.footer}>
+        <View style={[st.footer, controls]}>
           {cur && cur.pages > 1 && <Pager label="영상 목록" page={cur.page} pages={cur.pages} onPage={setPage} />}
           <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, flex: 1, textAlign: cur && cur.pages > 1 ? 'right' : 'center' }]} accessibilityLiveRegion="polite">
             {foot}
           </Text>
         </View>
-        <View style={[st.row, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
+        <View style={[st.row, controls, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
         </View>
       </View>
@@ -329,10 +336,10 @@ export function ComparePicker({
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACE.side },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { flex: 1, textAlign: 'center' },
-  summary: { marginHorizontal: SPACE.side, marginBottom: 8 },
-  body: { flex: 1, paddingHorizontal: SPACE.side },
+  summary: { marginBottom: 8 },
+  body: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   selection: { flexDirection: 'row', gap: CONTROL.gap },
   slot: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: CONTROL.compact, paddingLeft: 12, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth },
