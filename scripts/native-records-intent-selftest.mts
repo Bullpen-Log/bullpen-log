@@ -275,4 +275,11 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(recordsIntentOfHref('/records?date=2026-11-30&cat=training&id=training%3Aabc&view=stats')?.view, undefined, '특정 운동 링크는 날짜와 개별 기록 우선');
 }
 
+{
+  const tab = readFileSync(path.join(root, 'native/src/records/tab.tsx'), 'utf8');
+  const pitchDay = readFileSync(path.join(root, 'native/src/app/pitch/[date].tsx'), 'utf8');
+  ok(tab.includes('?measurement='), '구속 측정 상세 주소는 해당 세션을 넘김');
+  ok(pitchDay.includes('entryReady = !measurement') && pitchDay.includes('focusSessionId={measurement}'), '측정 상세는 입력을 자동으로 띄우지 않고 측정 세션을 펼침');
+}
+
 console.log(`native-records-intent: ${n}개 통과`);

@@ -77,11 +77,13 @@ export function VelocityDay({
   date,
   logCount,
   refreshKey = '',
+  focusSessionId,
   onRecord,
 }: {
   date: string;
   logCount: number;
   refreshKey?: string;
+  focusSessionId?: string;
   onRecord?: (m: MeasuredSource) => void;
 }) {
   const c = usePalette();
@@ -91,10 +93,12 @@ export function VelocityDay({
   const data = useVelocityDay(date, `${logCount}:${refreshKey}:${rev}`);
   const [viewing, setViewing] = useState<VelocityPitchView | null>(null);
   const [editing, setEditing] = useState<VelocityPitchView | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(focusSessionId));
   const recordCoach = useRecordCoach(open);
   if (!data || data.sessions.length === 0) return null;
-  const allPitches = data.sessions.flatMap((s) => s.pitches);
+  const focused = data.sessions.find((session) => session.id === focusSessionId);
+  const sessions = focused ? [focused, ...data.sessions.filter((session) => session !== focused)] : data.sessions;
+  const allPitches = sessions.flatMap((s) => s.pitches);
   const all = summarize(allPitches);
   const totalPitches = allPitches.length;
   const pf = data.prefill;
@@ -148,7 +152,7 @@ export function VelocityDay({
           {hasClips ? '공을 누르면 잰 직후처럼 영상으로 봐요. 연필로 고쳐요' : '줄을 누르면 구종 · 코스 · 결과를 고쳐요'}
         </Text>
       ) : null}
-      {open ? data.sessions.map((s) => {
+      {open ? sessions.map((s) => {
         const sum = summarize(s.pitches);
         const at = new Date(s.createdAt);
         const cal = calibrationText({ scale: s.calScale, offset: s.calOffset, n: s.calPairs });

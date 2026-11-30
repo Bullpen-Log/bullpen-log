@@ -39,7 +39,9 @@ export default function PitchDayScreen() {
   const c = usePalette();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
-  const { date, fromHome, fromRecords, id, cat } = useLocalSearchParams<{ date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string }>();
+  const { date, fromHome, fromRecords, id, cat, measurement } = useLocalSearchParams<{
+    date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
+  }>();
   const recordsEntry = fromRecords === '1';
   const directEntry = fromHome === '1' || recordsEntry;
   const { logs, loading, error } = useMonth(monthOf(date));
@@ -81,7 +83,7 @@ export default function PitchDayScreen() {
   const [autoDone, setAutoDone] = useState(false);
   const editLog = recordsEntry && id ? day.find((log) => log.id === id) : undefined;
   const editRequested = recordsEntry && !!id;
-  const entryReady = editRequested ? !!editLog : (recordsEntry || day.length === 0) && !!(velocity.data || velocity.failed);
+  const entryReady = !measurement && (editRequested ? !!editLog : (recordsEntry || day.length === 0) && !!(velocity.data || velocity.failed));
   if (!autoDone && !open && settled && !future && serverToday != null && logs != null && (!recordsEntry || !loading) && entryReady) {
     const pf = velocity.data?.prefill;
     setAutoDone(true);
@@ -289,7 +291,7 @@ export default function PitchDayScreen() {
               right={
                 <>
                   {/* 구속 측정은 기록 카드 밑에 접힌 한 줄로(2026-10-21 김민: 세션 · 공 목록이 기록보다 위에 길게 나왔다) */}
-                  <VelocityDay date={date} logCount={day.length} refreshKey={dayKey} onRecord={(m) => setOpen({ source: { kind: 'measured', m } })} />
+                  <VelocityDay date={date} focusSessionId={measurement} logCount={day.length} refreshKey={dayKey} onRecord={(m) => setOpen({ source: { kind: 'measured', m } })} />
                   {future || !logs ? null : (
                     <Press accessibilityRole="button" onPress={openAdd} style={[styles.add, { backgroundColor: c.skyTint }]}>
                       <Icon name={restLog && !throwing.length ? 'pencil' : 'plus'} size={16} color={c.link} />

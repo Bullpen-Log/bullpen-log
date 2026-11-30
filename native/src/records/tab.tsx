@@ -282,8 +282,10 @@ export function RecordsTab({
       if (id && !r.rested && !r.measurement && canOpen('/pitch/edit', release)) {
         actions.push({ label: '수정', onPress: () => pushOpen(pitchEntryHref(r.date, id) as Href) });
       }
-      const href = `/pitch/${r.date}` as const;
-      if (canOpen(href, release)) actions.push({ label: r.measurement ? '측정 상세' : '그날 투구 상세', onPress: () => pushOpen(href) });
+      const href = r.measurement
+        ? `/pitch/${r.date}?measurement=${encodeURIComponent(r.id.slice('pitch:measure-'.length))}`
+        : `/pitch/${r.date}`;
+      if (canOpen(href, release)) actions.push({ label: r.measurement ? '측정 상세' : '그날 투구 상세', onPress: () => pushOpen(href as Href) });
       return actions;
     }
     const href = `/training/day/${r.date}?kind=${r.kind}` as const;
