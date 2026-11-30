@@ -112,6 +112,17 @@ export function dayRecords(items: readonly RecordItem[], date: string, filter: R
   return items.filter((r) => r.date === date && passes(r, filter)).sort(byTimeDesc);
 }
 
+/** 이웃한 같은 날 기록을 한 묶음으로 — 받은 차례와 모든 기록을 그대로 둔다(통계 목록의 날짜 머리) */
+export function groupByDate<T extends { date: string }>(rows: readonly T[]): { date: string; rows: T[] }[] {
+  const groups: { date: string; rows: T[] }[] = [];
+  for (const r of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === r.date) last.rows.push(r);
+    else groups.push({ date: r.date, rows: [r] });
+  }
+  return groups;
+}
+
 export const korDay = (key: string) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일`;
 
 export function searchRecords(items: readonly RecordItem[], query: string, filter: RecordFilter): RecordItem[] {

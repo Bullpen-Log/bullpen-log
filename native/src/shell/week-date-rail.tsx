@@ -222,7 +222,7 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true, inCa
         styles.day,
         appearance ? [
           weekdays ? styles.cardDay : styles.gridDay,
-          { backgroundColor: appearance.background, borderColor: appearance.outline },
+          { backgroundColor: appearance.background },
         ] : [
           marked && { backgroundColor: c.skyTint, borderColor: withAlpha(c.link, 0.55) },
           active && { backgroundColor: '#a5e1f7', borderColor: '#a5e1f7' },
@@ -243,9 +243,16 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true, inCa
       >
         {Number(day.slice(8))}
       </Text>
+      {appearance ? (
+        <View style={styles.cardMarks} accessible={false}>
+          <View style={[styles.todayBar, { backgroundColor: appearance.todayMark }]} />
+          <View style={[styles.dot, { backgroundColor: appearance.marker }]} />
+        </View>
+      ) : (
       <View style={styles.mark} accessible={false}>
-        {marked ? <Icon name="check" size={13} strokeWidth={3} color={appearance?.marker ?? (active ? '#104a9b' : c.link)} /> : null}
+        {marked ? <Icon name="check" size={13} strokeWidth={3} color={active ? '#104a9b' : c.link} /> : null}
       </View>
+      )}
     </Press>
   );
 }
@@ -267,11 +274,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  cardDay: { minHeight: 68, borderWidth: 1.5, gap: 1 },
-  gridDay: { minHeight: 46, paddingVertical: 3, borderWidth: 1.5, gap: 1 },
+  /* 기록 탭(inCard) — 테두리 없이 고른 날만 채우고, 숫자 밑에 오늘 밑줄 · 기록 점 */
+  cardDay: { minHeight: 64, borderWidth: 0, gap: 1 },
+  gridDay: { minHeight: 46, paddingVertical: 3, borderWidth: 0, gap: 1 },
+  cardMarks: { alignItems: 'center', gap: 3, height: 9 },
+  todayBar: { width: 14, height: 2, borderRadius: 1 },
+  dot: { width: 4, height: 4, borderRadius: 2 },
   weekday: { fontSize: 11, fontWeight: '500' },
   cardWeekday: { fontSize: 13, fontWeight: '600' },
-  cardNumber: { fontSize: 20, fontWeight: '800' },
+  cardNumber: { fontSize: 19, fontWeight: '700' },
   date: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
   mark: { width: 14, height: 13, alignItems: 'center', justifyContent: 'center' },
 });

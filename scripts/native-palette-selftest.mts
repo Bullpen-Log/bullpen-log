@@ -59,7 +59,7 @@ for (const [Mode, palettes] of [['default', PALETTES], ['high contrast', PALETTE
               verify('date number', cell.number, cell.background);
               verify('weekday', cell.weekday, cell.background);
               if (marked) verify('record check', cell.marker, cell.background, 3);
-              if (today) verify('today outline', cell.outline, cell.background, 3);
+              if (today) verify('today mark', cell.todayMark, cell.background, 3);
             }
           }
         }
@@ -68,8 +68,12 @@ for (const [Mode, palettes] of [['default', PALETTES], ['high contrast', PALETTE
     const plain = calendarCellColors(palette, 'normal', { selected: false, marked: false, today: false, future: false });
     const today = calendarCellColors(palette, 'normal', { selected: false, marked: false, today: true, future: false });
     const selected = calendarCellColors(palette, 'normal', { selected: true, marked: false, today: false, future: false });
-    assert.equal(today.background, plain.background, '오늘은 테두리로 구분');
-    assert.notEqual(today.outline, plain.outline, '오늘 테두리');
+    const marked = calendarCellColors(palette, 'normal', { selected: false, marked: true, today: false, future: false });
+    assert.equal(today.background, plain.background, '오늘은 밑줄로 구분');
+    assert.equal(plain.todayMark, 'transparent', '오늘이 아니면 밑줄 없음');
+    assert.notEqual(today.todayMark, 'transparent', '오늘 밑줄');
+    assert.equal(marked.background, plain.background, '기록 있는 날은 점만, 칠하지 않음');
+    assert.equal(plain.background, palette.page, '달력은 화면 바탕 위에');
     assert.notEqual(selected.background, plain.background, '선택 날짜는 채움으로 구분');
   }
 }
