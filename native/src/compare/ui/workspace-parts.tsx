@@ -54,9 +54,9 @@ export function IconBtn({ icon, label, onPress, disabled, on, size = 22, busy, c
   );
 }
 
-export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, grow, icon }: { label: string; onPress: () => void; disabled?: boolean; on?: boolean; primary?: boolean; a11y?: string; hint?: string; grow?: boolean; icon?: IconName }) {
+export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, grow, icon, overVideo }: { overVideo?: boolean; label: string; onPress: () => void; disabled?: boolean; on?: boolean; primary?: boolean; a11y?: string; hint?: string; grow?: boolean; icon?: IconName }) {
   const c = useComparePalette();
-  const ink = primary ? c.onAction : c.link;
+  const ink = overVideo ? '#EAF5FC' : primary ? c.onAction : c.link;
   return (
     <Press
       accessibilityRole="button"
@@ -65,7 +65,7 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
       accessibilityState={{ disabled: !!disabled, selected: !!on }}
       disabled={disabled}
       onPress={onPress}
-      style={[st.text, { backgroundColor: primary ? c.action : on ? c.skyTint : c.chip }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
+      style={[st.text, { backgroundColor: overVideo ? 'rgba(168,205,230,0.17)' : primary ? c.action : on ? c.skyTint : c.chip }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
     >
       {icon ? <Icon name={icon} size={18} color={ink} /> : null}
       {/* 자리가 좁으면 두 줄로 감긴다(자르지 않는다) — 줄 계획(fit.ts)은 한 줄 폭으로 놓고, 잰 높이로 다시 나눈다 */}
@@ -80,7 +80,7 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
  * 고르기(라디오 묶음) — 고른 칸이 늘 보인다. 폭(maxW)에 안 들어가면 두 줄까지 감기고(글자를 줄이거나 자르지 않는다),
  * 그보다 길거나 쪽 높이(maxH)를 넘으면 '지금 값' 단추가 되어 누르면 동작 시트에서 고른다(compare/fit.ts segMode).
  */
-export function Seg<T extends string | number>({ options, value, onChange, label, compact, maxW, maxH }: { options: readonly { value: T; label: string; a11y?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; compact?: boolean; maxW?: number; maxH?: number }) {
+export function Seg<T extends string | number>({ options, value, onChange, label, compact, maxW, maxH, overVideo }: { overVideo?: boolean; options: readonly { value: T; label: string; a11y?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; compact?: boolean; maxW?: number; maxH?: number }) {
   const c = useComparePalette();
   const fs = fsOf(useWindowDimensions().fontScale);
   const openMenu = useChoiceMenu();
@@ -95,7 +95,7 @@ export function Seg<T extends string | number>({ options, value, onChange, label
   }
   const wrap = mode === 'wrap';
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: c.chip }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: overVideo ? 'transparent' : c.chip }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -107,9 +107,9 @@ export function Seg<T extends string | number>({ options, value, onChange, label
             disabled={o.disabled}
             hitSlop={{ top: 2, bottom: 2 }}
             onPress={() => onChange(o.value)}
-            style={[st.segItem, compact && { paddingHorizontal: 6, minWidth: 44 }, wrap && { flexShrink: 0, minWidth: segItemW(o.label, fs) }, on && { backgroundColor: c.card }, o.disabled && { opacity: 0.35 }]}
+            style={[st.segItem, compact && { paddingHorizontal: 6, minWidth: 44 }, wrap && { flexShrink: 0, minWidth: segItemW(o.label, fs) }, on && { backgroundColor: overVideo ? 'rgba(168,205,230,0.23)' : c.card }, o.disabled && { opacity: 0.35 }]}
           >
-            <Text numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: on ? c.ink : c.muted }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: overVideo ? (on ? '#B1EBFF' : '#EEF6FC') : (on ? c.ink : c.muted) }]}>
               {o.label}
             </Text>
           </Press>

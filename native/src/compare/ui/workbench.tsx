@@ -59,7 +59,6 @@ import { atomicNeed, FS_MAX, fsOf, iconW, inspChrome, inspectorBudget, keyboardO
 import {
   buildNormalized,
   clock,
-  COMPARE_RATES,
   anchorAtFrame,
   durationText,
   EMPTY_FACTS,
@@ -84,6 +83,8 @@ import { Pane, type PaneBadge, type PaneDraw, type SideInfo, type SideKey } from
 import { DRAW_HINT, DRAW_TOOLS, exportPlanFor, PITCH_TYPES, SPAN_LABEL, TextSheet, type SpanChoice } from '~/compare/ui/panels';
 import { SourcePicker } from '~/compare/ui/source-picker';
 import { useSidePlayback } from '~/compare/ui/side-playback';
+import { SpeedRail } from '~/compare/ui/speed-rail';
+import { useVideoGlass, VideoGlass } from '~/compare/ui/video-glass';
 import { ToolBar, type ToolItem } from '~/compare/ui/tool-bar';
 import { TrimControl } from '~/compare/ui/trim-control';
 import { Timeline, type TimelineMarker } from '~/compare/ui/timeline';
@@ -257,6 +258,11 @@ export function Workbench({
   const marks = alignment?.anchors ?? pair?.anchors ?? { a: null, b: null };
   const semantic: AnchorSemantic = alignment?.semantic ?? pair?.semantic ?? 'footContact';
   const rate = doc.transport.rate;
+  const glass = useVideoGlass();
+  const transportRef = useRef<ComponentRef<typeof View>>(null);
+  const speedTrigger = useRef<ComponentRef<typeof Pressable>>(null);
+  const [transportH, setTransportH] = useState(44);
+  const [speedBox, setSpeedBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
 
   /* ---- 단계 ---- */
   const [nav, setNav] = useState<CompareNav>(() => (start === 'compare' ? navCompare(navStart(true)) : navStart(start !== 'pick')));
@@ -549,7 +555,14 @@ export function Workbench({
     setNav(navCompare(nav));
   };
   /* 뒤로 — 메모 쓰기(쓴 글은 남김) → 작은 창 → 도구 → 단계 → 나가기 */
+  const closeSpeed = () => {
+    setSpeedBox(null);
+    requestAnimationFrame(() => {
+      if (speedTrigger.current) AccessibilityInfo.sendAccessibilityEvent?.(speedTrigger.current, 'focus');
+    });
+  };
   const back = () => {
+    if (speedBox) return closeSpeed();
     /* 도구를 숨겼으면 뒤로는 먼저 도구만 되살린다(IM06) — 다음 뒤로부터 예전 차례 */
     if (chrome.hidden && !noteEdit) return void chromeDo({ type: 'back' });
     if (noteEdit) return closeNoteEditor(true);
@@ -871,8 +884,8 @@ export function Workbench({
       });
     const settings: Choice[] = [
       ...(!single && !aligning ? [{ label: '화면 배치', description: '두 영상의 배치, 크기, 좌우 반전', icon: 'layers' as const, run: () => toggle('compareSet') }] : []),
-      { label: '재생과 싱크', description: '재생 속도, 소리와 기준 장면', icon: 'gauge', children: [
-        { label: '재생 속도와 소리', run: () => toggle('playback') },
+      { label: '재생과 싱크', description: '소리, 재생 시각과 기준 장면', icon: 'gauge', children: [
+        { label: '소리와 시각', run: () => toggle('playback') },
         ...(!single && !aligning ? [
           { label: '기준 장면을 하나씩 지정', run: realign },
           { label: '싱크와 구간 반복', run: () => toggle('syncSet') },
@@ -1263,7 +1276,10 @@ export function Workbench({
   };
   const chromeText = chromeA11y(chrome);
   const toolsHidden = chrome.hidden && !noteEdit && !ui.inspector;
-  const playerInset = !noteEdit && !toolsHidden ? PLAYER_HEIGHT + PLAYER_INSET : 0;
+  const dockBottom = PLAYER_INSET + (landscape ? inset.bottom : 0);
+  // On short portrait screens an inspector needs the transport's former footer space at large text sizes.
+  const footerTransport = !!ui.inspector && !landscape && rootSize.h <= 600 && fsC > 1.35;
+  const playerInset = !noteEdit && !toolsHidden ? PLAYER_HEIGHT + dockBottom + (footerTransport ? 0 : transportH + 4) : 0;
   function playerClearance(side: SideKey) {
     const rect = plan?.slots[side];
     return rect && stageSize ? Math.max(0, playerInset - (stageSize.h - rect.y - rect.h)) : 0;
@@ -1474,10 +1490,7 @@ export function Workbench({
         return { title: '화면 배치', rows };
       }
       case 'playback': {
-        const rows: IRow[] = [headRow('h', '재생 속도', fs)];
-        const rateLabels = COMPARE_RATES.map((r) => rateLabel(r));
-        rows.push(segOf('rate', rateLabels, <Seg label="재생 속도" value={rate} compact maxW={inspW} maxH={bodyCap} onChange={(r) => edit({ ...docRef.current, transport: { ...docRef.current.transport, rate: r } })} options={COMPARE_RATES.map((r) => ({ value: r, label: rateLabel(r) }))} />));
-        rows.push(headRow('ha', '소리', fs));
+        const rows: IRow[] = [headRow('ha', '소리', fs)];
         const audioOpts = [{ value: 'none' as const, label: '없음' }, { value: 'a' as const, label: 'A 소리' }, ...(bSrc ? [{ value: 'b' as const, label: 'B 소리' }] : [])];
         rows.push(segOf('audio', audioOpts.map((o) => o.label), <Seg label="들을 소리" maxW={inspW} maxH={bodyCap} value={doc.transport.audio} onChange={(a) => edit({ ...docRef.current, transport: { ...docRef.current.transport, audio: a } })} options={audioOpts} />));
         rows.push(
@@ -1485,7 +1498,7 @@ export function Workbench({
             btn('time', '시각 넣기', <TextBtn label="시각 넣기" a11y="정확한 시각을 숫자로 넣기" onPress={() => (setUi((u) => closeInspector(u)), setSheet({ kind: 'time' }))} />),
           ])
         );
-        return { title: '재생', rows };
+        return { title: '소리와 시각', rows };
       }
       case 'target': {
         const opts = allowed.map((t) => ({ value: t, label: TARGET_LABEL[t], a11y: t === 'both' ? '함께, 두 영상' : `${TARGET_LABEL[t]} 만 따로` }));
@@ -1959,10 +1972,17 @@ export function Workbench({
           essential: true,
           w: segW(allowed.map((t) => TARGET_LABEL[t]), fs),
           compactW: textBtnW(TARGET_LABEL[tgt], fs),
-          node: <Seg label="재생 대상" value={tgt} onChange={chooseTarget} compact options={allowed.map((t) => ({ value: t, label: TARGET_LABEL[t], a11y: t === 'both' ? '함께, 두 영상' : `${TARGET_LABEL[t]} 만 따로` }))} />,
-          compactNode: <TextBtn label={TARGET_LABEL[tgt]} on={tgt !== 'both' || ui.inspector === 'target'} a11y={`재생 대상 ${TARGET_LABEL[tgt]}, 바꾸기`} onPress={() => toggle('target')} />,
+          node: <Seg overVideo label="재생 대상" value={tgt} onChange={chooseTarget} compact options={allowed.map((t) => ({ value: t, label: TARGET_LABEL[t], a11y: t === 'both' ? '함께, 두 영상' : `${TARGET_LABEL[t]} 만 따로` }))} />,
+          compactNode: <TextBtn overVideo label={TARGET_LABEL[tgt]} on={tgt !== 'both' || ui.inspector === 'target'} a11y={`재생 대상 ${TARGET_LABEL[tgt]}, 바꾸기`} onPress={() => toggle('target')} />,
         }
       : null;
+  const openSpeed = () => {
+    const root = rootRef.current;
+    if (!root) return;
+    transportRef.current?.measureLayout(root, (x, y, w, h) => {
+      if (w > 0 && h > 0) setSpeedBox({ x, y, w, h });
+    });
+  };
   const transportNode = (
     <ToolBar
       label="재생 줄"
@@ -1972,11 +1992,23 @@ export function Workbench({
       spread
       items={barItems([
         targetItem,
-        { key: 'prev', essential: true, w: iconW, node: <IconBtn icon="chevron-left" label={sideT ? `${sideT.toUpperCase()} 이전 장면` : single ? '이전 장면' : '두 영상 이전 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(-1)} /> },
-        { key: 'next', essential: true, w: iconW, node: <IconBtn icon="chevron-right" label={sideT ? `${sideT.toUpperCase()} 다음 장면` : single ? '다음 장면' : '두 영상 다음 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(1)} /> },
-        { key: 'rate', essential: true, w: textBtnW(rateLabel(rate), fs), node: <TextBtn label={rateLabel(rate)} on={ui.inspector === 'playback'} a11y={`재생 속도 ${rateLabel(rate)}, 속도 · 소리 · 시각 넣기`} onPress={() => toggle('playback')} /> },
+        { key: 'prev', essential: true, w: iconW, node: <IconBtn icon="chevron-left" color="#EEF6FC" label={sideT ? `${sideT.toUpperCase()} 이전 장면` : single ? '이전 장면' : '두 영상 이전 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(-1)} /> },
+        { key: 'next', essential: true, w: iconW, node: <IconBtn icon="chevron-right" color="#EEF6FC" label={sideT ? `${sideT.toUpperCase()} 다음 장면` : single ? '다음 장면' : '두 영상 다음 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(1)} /> },
+        { key: 'rate', essential: true, push: true, w: textBtnW(rateLabel(rate), fs), node: (
+          <Pressable ref={speedTrigger} testID="compare-speed-trigger" accessibilityRole="button" accessibilityLabel={`재생 속도 ${rateLabel(rate)}`}
+            accessibilityHint="눌러 배속을 고릅니다" accessibilityState={{ expanded: !!speedBox }} onPress={openSpeed} style={({ pressed }) => [st.rate, pressed && st.pressedRate]}>
+            <Text maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, st.rateText]}>{rateLabel(rate)}</Text>
+          </Pressable>
+        ) },
       ])}
     />
+  );
+  const transportCard = (
+    <View ref={transportRef} collapsable={false} testID="compare-transport" style={[st.transportCard, !!speedBox && st.covered]}
+      onLayout={e => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== transportH) setTransportH(h); }}>
+      <VideoGlass mode={glass} />
+      {transportNode}
+    </View>
   );
   const timelineNode = (
     <Timeline
@@ -2052,7 +2084,7 @@ export function Workbench({
       onLayout={(e) => {
         const w = Math.round(e.nativeEvent.layout.width);
         const h = Math.round(e.nativeEvent.layout.height);
-        if (w !== rootSize.w || h !== rootSize.h) setRootSize({ w, h });
+        if (w !== rootSize.w || h !== rootSize.h) { setSpeedBox(null); setRootSize({ w, h }); }
         /* 자판 윗변과 견줄 화면 아래 끝(창 좌표) */
         rootRef.current?.measureInWindow?.((_x: number, y: number) => Number.isFinite(y) && Math.round(y) !== rootY && setRootY(Math.round(y)));
       }}
@@ -2135,8 +2167,12 @@ export function Workbench({
               </Text>
             ) : null}
             {!editing && !toolsHidden && (
-              <View testID="compare-floating-playback" style={[st.playerCard, { backgroundColor: 'rgba(18,35,51,0.88)', borderColor: 'rgba(190,218,240,0.25)' }]}>
-                {timelineNode}
+              <View pointerEvents="box-none" style={[st.videoDock, { bottom: dockBottom }]}>
+                <View testID="compare-floating-playback" style={st.playerCard}>
+                  <VideoGlass mode={glass} />
+                  {timelineNode}
+                </View>
+                {!footerTransport && transportCard}
               </View>
             )}
             {inspNode && !inspSide ? (
@@ -2166,12 +2202,12 @@ export function Workbench({
                 }}
               />
             </View>
-          ) : toolsHidden ? null : (
-            <View style={[st.controls, { backgroundColor: c.card, paddingBottom: landscape ? inset.bottom + 2 : 0 }]}>
-              {!landscape && overlayControls}
-              {transportNode}
+          ) : !toolsHidden && !landscape && (overlayControls || footerTransport) ? (
+            <View style={[st.controls, { backgroundColor: c.card }]}>
+              {overlayControls}
+              {footerTransport && transportCard}
             </View>
-          )}
+          ) : null}
           {!landscape && !editing && !toolsHidden ? <View style={[st.controls, { backgroundColor: c.page, paddingBottom: inset.bottom + PLAYER_INSET, paddingTop: PLAYER_INSET }]}>{ctxNode}</View> : null}
         </View>
         {landscape && !editing && !toolsHidden ? (
@@ -2188,6 +2224,21 @@ export function Workbench({
           </View>
         ) : null}
       </View>
+
+      {speedBox && (
+        <View style={st.speedLayer} accessibilityViewIsModal onAccessibilityEscape={closeSpeed}>
+          <Pressable testID="compare-speed-dismiss" accessibilityRole="button" accessibilityLabel="배속 선택 닫기"
+            style={StyleSheet.absoluteFill} onPress={closeSpeed} />
+          <View pointerEvents="box-none" style={{ position: 'absolute', right: rootSize.w - speedBox.x - speedBox.w,
+            bottom: rootSize.h - speedBox.y - speedBox.h, width: Math.min(430, speedBox.w) }}>
+            <SpeedRail value={rate} width={Math.min(430, speedBox.w)} glass={glass} onDismiss={closeSpeed}
+              onChange={next => {
+                const current = docRef.current;
+                if (current.transport.rate !== next) edit({ ...current, transport: { ...current.transport, rate: next } });
+              }} />
+          </View>
+        </View>
+      )}
 
       {/* 도구를 숨긴 동안 늘 닿는 '도구 보이기'(44pt, 안전 영역 안 오른쪽 위) — 뒤로 · 영상 누르기로도 돌아온다 */}
       {toolsHidden ? (
@@ -2348,7 +2399,14 @@ const st = StyleSheet.create({
   overlayButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: CONTROL.gap },
   saveFail: { minHeight: CONTROL.compact, marginHorizontal: SPACE.side, borderRadius: RADIUS.control, paddingHorizontal: 10, justifyContent: 'center' },
   stage: { flex: 1, minHeight: 0, backgroundColor: COMPARE_BLACK.stage },
-  playerCard: { position: 'absolute', zIndex: 4, left: SPACE.side, right: SPACE.side, bottom: PLAYER_INSET, minHeight: PLAYER_HEIGHT, justifyContent: 'center', paddingHorizontal: 6, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth },
+  videoDock: { position: 'absolute', zIndex: 4, left: SPACE.side, right: SPACE.side, gap: 4 },
+  playerCard: { minHeight: PLAYER_HEIGHT, justifyContent: 'center', paddingHorizontal: 6 },
+  transportCard: { paddingHorizontal: 6 },
+  covered: { opacity: 0 },
+  rate: { alignItems: 'center', justifyContent: 'center', minWidth: 48, minHeight: 44, paddingHorizontal: 10 },
+  pressedRate: { opacity: 0.6 },
+  rateText: { color: '#B1EBFF', fontVariant: ['tabular-nums'] },
+  speedLayer: { ...StyleSheet.absoluteFill, zIndex: 20 },
   inspWrap: { position: 'absolute', zIndex: 4, left: 6, right: 6, bottom: 6, alignItems: 'center' },
   status: { position: 'absolute', zIndex: 3, left: 8, right: 8, top: 6, fontSize: 13, lineHeight: 18, padding: 6, borderRadius: 8, overflow: 'hidden', textAlign: 'center' },
   controls: { paddingHorizontal: SPACE.side, gap: CONTROL.gap, paddingTop: 4 },
