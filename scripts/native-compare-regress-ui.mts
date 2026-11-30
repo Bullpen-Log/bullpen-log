@@ -340,6 +340,10 @@ const base = (react: unknown) => ({
   '~/compare/immersive/palette': imPalette,
   '~/lib/ui': { TYPE, CONTROL, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
   '~/compare/ui/overlay-adjust': { OverlayAdjust: 'OverlayAdjust' },
+  '~/compare/ui/photo-library-grid': { PhotoLibraryGrid: 'PhotoLibraryGrid' },
+  '~/compare/ui/session-trim': { SessionTrim: 'SessionTrim' },
+  '~/compare/ui/speed-rail': { SpeedRail: 'SpeedRail' },
+  '~/compare/ui/video-glass': { VideoGlass: 'VideoGlass', useVideoGlass: () => 'native' },
   '~/compare/ui/trim-control': { TrimControl: 'TrimControl' },
   '~/compare/ui/choice-menu': { useChoiceMenu: () => (_title: string, choices: { label: string; run?: () => void; children?: { label: string; run: () => void }[] }[]) => {
     const all = choices.flatMap<{ label: string; run?: () => void }>(x => x.children ?? [x]);
@@ -922,22 +926,22 @@ async function runPickerControls(check: Check) {
     }));
     const grid = findAll(render(), n => n.type === 'View' && typeof n.props.onLayout === 'function')[0];
     (grid.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 288, height: 210 } } });
-    const choices = () => findAll(render(), n => n.props.accessibilityRole === 'checkbox');
-    assert(loaded && choices().length === 2, '작은 화면에 최근 동영상 썸네일 두 개');
-    (choices()[0].props.onPress as () => void)();
-    (choices()[1].props.onPress as () => void)();
-    const pager = findAll(render(), n => n.type === 'Pager')[0];
-    (pager.props.onPage as (page: number) => void)(1);
-    assert(choices().every(n => n.props.disabled), '다음 쪽에서도 이미 고른 A·B가 보호됨');
+    const library = () => findAll(render(), n => n.type === 'PhotoLibraryGrid')[0].props;
+    const choose = (i: number) => (library().onPick as (p: (typeof assets)[number]) => void)(assets[i]);
+    assert(loaded && library().width === 288, '작은 화면에 기기 영상 목록을 바로 엶');
+    choose(0);
+    choose(1);
+    assert(library().full && findAll(render(), n => n.type === 'Pager').length === 0, '연속 스크롤 목록에서 A·B 선택 완료');
+    choose(2);
+    assert(picked[0]?.id === '0' && picked[1]?.id === '1', '추가 선택으로 A·B가 바뀌지 않음');
     const clearA = findAll(render(), n => n.props.label === 'A 영상 선택 해제')[0];
     (clearA.props.onPress as () => void)();
-    (choices()[0].props.onPress as () => void)();
+    choose(2);
     assert(picked[0]?.id === '2' && picked[1]?.id === '1', 'B를 유지하고 A만 교체');
     rt.unmount();
   });
 
   await check('최근 사진은 확정할 때만 가져오고 세션 저장이 끝난 다음 두 영상을 연다', async () => {
-    const rt = hookRuntime();
     const savedDocs = new Map<string, string>();
     const disk = storage.createStorage({
       read: async key => savedDocs.get(key) ?? null,
@@ -951,75 +955,100 @@ async function runPickerControls(check: Check) {
     const rawPicks: boolean[] = [];
     let opened: doc.ComparisonDocument | null = null;
     const reference = { ...pairDoc(0).sources[0], label: '불펜 기준', events: { release: 2.25 } };
-    const { CompareSessionPicker } = compile('native/src/compare/ui/session-picker.tsx', {
-      ...base(rt.api),
-      '~/compare/session-draft': sessionDraft,
-      '~/compare/sources': { todayVsPast: () => null },
-      '~/compare/store': {
-        useCompareStore: () => ({ references: [reference] }), compareStorage: () => disk, discardImported: async () => {}, filesPickSupported: () => true,
-        holdPaths() {}, releaseHold() {}, refreshRecent() {},
-        importForCompare: async (_kind: string, multi: boolean) => {
-          rawPicks.push(multi);
-          return { error: null, sources: [{ path: 'u1/raw-video', origin: 'photos', label: '원본', owned: true, date: null }] };
-        },
-        importRecentForCompare: async (photos: typeof assets) => photos.some(p => p.uri === unavailable)
-          ? { error: 'original', sources: [], failedPhotoUris: [unavailable] }
-          : ({
-          error: null,
-          sources: photos.map(p => {
-            imported.push(p.id);
-            return { path: `u1/local-${p.id}`, origin: 'photos', label: p.filename, owned: true, date: null };
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const mount = () => {
+      const rt = hookRuntime();
+      const { CompareSessionPicker } = compile('native/src/compare/ui/session-picker.tsx', {
+        ...base(rt.api),
+        '~/compare/session-draft': sessionDraft,
+        '~/compare/sources': { todayVsPast: () => null },
+        '~/compare/store': {
+          useCompareStore: () => ({ references: [reference] }), compareStorage: () => disk, discardImported: async () => {}, filesPickSupported: () => true,
+          holdPaths() {}, releaseHold() {}, refreshRecent() {},
+          importForCompare: async (_kind: string, multi: boolean) => {
+            rawPicks.push(multi);
+            return { error: null, sources: [{ path: 'u1/raw-video', origin: 'photos', label: '원본', owned: true, date: null }] };
+          },
+          importRecentForCompare: async (photos: typeof assets) => photos.some(p => p.uri === unavailable)
+            ? { error: 'original', sources: [], failedPhotoUris: [unavailable] }
+            : ({
+            error: null,
+            sources: photos.map(p => {
+              imported.push(p.id);
+              return { path: `u1/local-${p.id}`, origin: 'photos', label: p.filename, owned: true, date: null };
+            }),
           }),
-        }),
-      },
-      '~/compare/ui/compare-picker': { ComparePicker: 'ComparePicker' },
-      '~/compare/ui/workbench': {},
-      '~/shell/toast': { toast() {} },
-      '~/videos/filters': { startPickUi() {} },
-      '~/videos/store': { useMyVideos: () => ({ items: [] }) },
-      '~/videos/text': { todayKey: () => '2026-11-30' },
-    }) as { CompareSessionPicker: (props: unknown) => Tree };
-    const render = () => findAll(rt.render(() => CompareSessionPicker({
-      owner: 'u1', onBack() {}, onCreated: (d: doc.ComparisonDocument) => { opened = d; },
-    })), n => n.type === 'ComparePicker')[0].props;
-    const choose = (id: number) => (render().recentPhotos as { onPick: (p: (typeof assets)[number]) => void }).onPick(assets[id]);
-    choose(0);
-    choose(1);
-    (render().onRemove as (i: number) => void)(0);
-    choose(2);
+        },
+        '~/compare/ui/compare-picker': { ComparePicker: 'ComparePicker' },
+        '~/compare/ui/workbench': {},
+        '~/shell/toast': { toast() {} },
+        '~/videos/filters': { startPickUi() {} },
+        '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+        '~/videos/text': { todayKey: () => '2026-11-30' },
+      }) as { CompareSessionPicker: (props: unknown) => Tree };
+      const tree = () => rt.render(() => CompareSessionPicker({
+        owner: 'u1', onBack() {}, onCreated: (d: doc.ComparisonDocument) => { opened = d; },
+      }));
+      const render = () => findAll(tree(), n => n.type === 'ComparePicker')[0].props;
+      const trim = () => findAll(tree(), n => n.type === 'SessionTrim')[0]?.props;
+      const choose = (id: number) => (render().recentPhotos as { onPick: (p: (typeof assets)[number]) => void }).onPick(assets[id]);
+      const next = () => (render().confirm as { onPress: () => void }).onPress();
+      const save = () => {
+        const review = trim();
+        assert(review, '저장 전 구간 확인 화면');
+        (review.onCreate as (d: doc.ComparisonDocument) => void)(review.initial as doc.ComparisonDocument);
+      };
+      const pickReference = () => (render().extra as { items: { onPress: () => void }[] }).items[0].onPress();
+      return { render, trim, choose, next, save, pickReference, unmount: rt.unmount };
+    };
+    let picker = mount();
+    picker.choose(0);
+    picker.choose(1);
+    (picker.render().onRemove as (i: number) => void)(0);
+    picker.choose(2);
     assert(imported.length === 0, '고르는 동안 파일 복사 없음');
-    const confirm = render().confirm as { enabled: boolean; onPress: () => void };
-    assert(confirm.enabled, '두 개를 골라야 만들 수 있음');
-    confirm.onPress();
-    confirm.onPress();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    assert((picker.render().confirm as { enabled: boolean }).enabled, '두 개를 골라야 구간 확인 가능');
+    picker.next();
+    picker.next();
+    await settle();
+    assert(picker.trim() && !opened && (await disk.recent(Infinity)).length === 0, '구간 확인만으로 세션이 저장되지 않음');
+    picker.save();
+    await settle();
     const entry = (await disk.recent(Infinity))[0];
     const loaded = await disk.load(entry.id);
     assert(imported.join(',') === '2,1' && opened && loaded.ok &&
       loaded.doc.revision === 1 && doc.activePair(loaded.doc)?.semantic === 'start' &&
       entry.labels.join(',') === 'IMG_2.MOV,IMG_1.MOV', '선택한 A·B만 한 번 저장하고 시작점 복원');
-    (render().onRemove as (i: number) => void)(0);
-    (render().extra as { items: { onPress: () => void }[] }).items[0].onPress();
-    (render().confirm as { onPress: () => void }).onPress();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    picker.unmount();
+    picker = mount();
+    picker.pickReference();
+    picker.choose(1);
+    picker.next();
+    await settle();
+    picker.save();
+    await settle();
     const reused = opened as doc.ComparisonDocument | null;
     assert(reused?.sources[0].path === reference.path && reused.sources[0].events.release === 2.25 &&
       reused.sources[1].path === 'u1/local-1' && imported.join(',') === '2,1,1', '기준 A와 표시를 재사용하고 고른 B만 사진 앱에서 복사');
     unavailable = assets[1].uri;
-    (render().onRemove as (i: number) => void)(1);
-    choose(1);
-    (render().confirm as { onPress: () => void }).onPress();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    const retry = render().actions as { label: string; onPress: () => void }[];
+    picker.unmount();
+    picker = mount();
+    picker.pickReference();
+    picker.choose(1);
+    picker.next();
+    await settle();
+    const retry = picker.render().actions as { label: string; onPress: () => void }[];
     assert(retry.length === 1 && retry[0].label === 'B 원본 다시 선택', '원본에 접근할 수 없는 B만 다시 선택');
     retry[0].onPress();
-    await new Promise(resolve => setTimeout(resolve, 0));
-    (render().confirm as { onPress: () => void }).onPress();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await settle();
+    picker.next();
+    await settle();
+    picker.save();
+    await settle();
     const recovered = opened as doc.ComparisonDocument | null;
     assert(rawPicks.length === 1 && !rawPicks[0] && recovered?.sources[0].path === reference.path &&
       recovered.sources[1].path === 'u1/raw-video', 'A를 유지하면서 B의 사진 원본으로 세션 생성');
-    rt.unmount();
+    picker.unmount();
 
     const route = hookRuntime();
     const loader = hookRuntime();
@@ -2118,7 +2147,7 @@ async function runRemediation(check: Check) {
         h.press('비교 설정');
       },
     },
-    { name: '재생', go: (h) => h.press(h.find((n) => /^재생 속도/.test(String(n.props.a11y ?? '')))[0]?.props.a11y as string) },
+    { name: '소리와 시각', go: h => selectOption(h, '소리와 시각') },
   ];
   for (const [dn, d] of Object.entries(DEV) as [string, Dev][])
     for (const fs of [1, 2])
@@ -2562,4 +2591,4 @@ async function runRemediation(check: Check) {
   });
 }
 
-export { hookRuntime, compile, base, findAll };
+export { hookRuntime, compile, base, findAll, workbenchHarness, transportHarness, pairDoc };

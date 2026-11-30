@@ -1,3 +1,10 @@
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-30 · 영상 비교 배속과 새 세션
+
+- 비교 화면에서 배속을 누르면 선택기가 왼쪽으로 펼쳐진다. 좌우로 스크롤하거나 원하는 배속을 눌러 재생 중에도 바꿀 수 있다. 지원하는 iOS에서는 재생바와 영상 위 재생 버튼에 시스템 Liquid Glass를 사용하고, 투명도 줄이기 설정을 따른다.
+- 새 세션의 사진 앱 탭은 접근을 허용한 동영상을 촬영일순으로 계속 불러온다. 표시된 연월을 누르면 이전 날짜로 이동하고, 썸네일을 길게 누르면 선택을 유지한 채 영상을 재생한다.
+- A와 B를 고르고 ‘다음 · 구간 선택’을 누르면 원본에서 각 구간을 미리 재생하고 다듬을 수 있다. ‘비교 시작’을 눌러야 세션이 저장된다. 자르기 범위는 세션에 저장하므로 사진 앱 원본에는 쓰지 않는다.
+- iPhone 17 시뮬레이터에서 배속 스크롤, 날짜 이동, 길게 눌러 재생, A·B 구간 편집과 선택 화면 왕복, 가로·세로 전환, 두 영상 겹치기와 싱크를 확인했다. 실물 기기의 진동·VoiceOver와 iCloud 전용 영상의 다운로드는 미검증이다. 앱 업데이트로 적용되며 DB 변경이나 새 패키지 설치는 필요 없다.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison originals, framing and cuts
 
 - Comparison opens the original local or stored video. Recent Photos resolves the original asset. If Photos can only supply a rendered slow-motion version, the picker offers to replace that slot using the original video resource. The player waits for the original to load. For older imports with a PhotoKit suffix in the filename, it reads a byte-for-byte playback copy from the app cache while preserving the session and its stored original.
