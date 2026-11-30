@@ -7,7 +7,8 @@ import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
-type Choice = { label: string; run: () => void; destructive?: boolean; selected?: boolean; icon?: IconName };
+type ChoiceDetails = { label: string; description?: string; destructive?: boolean; selected?: boolean; icon?: IconName };
+export type Choice = ChoiceDetails & ({ run: () => void; children?: never } | { children: readonly Choice[]; run?: never });
 type Placement = 'top' | 'bottom';
 type Menu = { title: string; choices: readonly Choice[]; placement: Placement };
 type OpenMenu = (title: string, choices: readonly Choice[], placement?: Placement) => void;
@@ -60,19 +61,24 @@ function ChoiceList({ menu, close, reduceMotion }: { menu: Menu; close: (action?
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
+  const [group, setGroup] = useState<Choice | null>(null);
   const [page, setPage] = useState(0);
+  const choices = group?.children ?? menu.choices;
+  const title = group?.label ?? menu.title;
+  const previous = () => { setGroup(null); setPage(0); };
   const fs = fsOf(fontScale);
   const top = menu.placement === 'top';
-  const hasIcons = menu.choices.some(choice => choice.icon);
+  const hasIcons = choices.some(choice => choice.icon);
   const edge = hasIcons ? SPACE.side : 8;
-  const paddingTop = inset.top + (top ? CONTROL.icon + 8 : edge);
+  // In short landscape windows, use the space beside the trigger for readable settings.
+  const paddingTop = inset.top + (top && height >= 400 ? CONTROL.icon + 8 : edge);
   const paddingBottom = inset.bottom + edge;
   const cardW = Math.min(520, width - inset.left - inset.right - edge * 2);
   const safeH = height - paddingTop - paddingBottom;
   const gap = hasIcons ? 12 : 0;
   const headerH = hasIcons ? Math.max(44, Math.ceil(24 * fs)) : 44;
-  const heights = menu.choices.map(({ label }) => hasIcons
-    ? Math.max(64, textBlockH(label, cardW - 144, TYPE.button.fontSize, TYPE.button.lineHeight, fs) + 20)
+  const heights = choices.map(({ label, description }) => hasIcons
+    ? Math.max(64, textBlockH(label, cardW - 144, TYPE.button.fontSize, TYPE.button.lineHeight, fs) + (description ? 4 + textBlockH(description, cardW - 144, TYPE.sub.fontSize, TYPE.sub.lineHeight, fs) : 0) + 20)
     : Math.max(44, textBlockH(label, cardW - 64, 15, 21, fs) + 12));
   const blocks = heights.map(h => ({ h }));
   const available = safeH - headerH - 24 - gap;
@@ -85,15 +91,16 @@ function ChoiceList({ menu, close, reduceMotion }: { menu: Menu; close: (action?
   return (
     <View style={[styles.backdrop, top && styles.topBackdrop, { paddingTop, paddingBottom, paddingLeft: inset.left + edge, paddingRight: inset.right + edge }]}>
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => close()} />
-      <Animated.View entering={top && !reduceMotion ? enterFromTop : undefined} accessibilityViewIsModal onAccessibilityEscape={() => close()} style={[styles.card, hasIcons && styles.sourceSheet, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
+      <Animated.View entering={top && !reduceMotion ? enterFromTop : undefined} accessibilityViewIsModal onAccessibilityEscape={group ? previous : () => close()} style={[styles.card, hasIcons && styles.sourceSheet, { width: cardW, backgroundColor: c.card, borderColor: c.line }]}>
         <View style={[styles.row, { minHeight: headerH }]}>
-          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.section : TYPE.card, styles.flex, { color: c.ink }]}>{menu.title}</Text>
+          {group && <Press accessibilityRole="button" accessibilityLabel="설정 목록으로" onPress={previous} style={styles.icon}><Icon name="chevron-left" size={20} color={c.link} /></Press>}
+          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.section : TYPE.card, styles.flex, { color: c.ink }]}>{title}</Text>
           <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => close()} style={styles.icon}><Icon name="x" size={20} color={c.muted} /></Press>
         </View>
         {pages[current].map(i => {
-          const choice = menu.choices[i];
+          const choice = choices[i];
           return (
-            <Press key={choice.label} accessibilityRole="button" accessibilityLabel={choice.label} accessibilityState={{ selected: choice.selected }} onPress={() => close(choice.run)} style={[
+            <Press key={choice.label} accessibilityRole="button" accessibilityLabel={choice.label} accessibilityHint={choice.description} accessibilityState={{ selected: choice.selected }} onPress={() => { if (choice.children) { setGroup(choice); setPage(0); } else close(choice.run); }} style={[
               styles.choice,
               hasIcons ? [styles.sourceChoice, { backgroundColor: c.chip, borderColor: c.line }] : { borderTopColor: c.line },
               { minHeight: heights[i] },
@@ -103,7 +110,10 @@ function ChoiceList({ menu, close, reduceMotion }: { menu: Menu; close: (action?
                   <Icon name={choice.icon} size={22} color={c.link} />
                 </View>
               )}
-              <Text maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.button : TYPE.buttonCompact, styles.flex, { color: choice.destructive ? c.danger : c.ink }]}>{choice.label}</Text>
+              <View style={styles.flex}>
+                <Text maxFontSizeMultiplier={FS_MAX} style={[hasIcons ? TYPE.button : TYPE.buttonCompact, { color: choice.destructive ? c.danger : c.ink }]}>{choice.label}</Text>
+                {choice.description && <Text maxFontSizeMultiplier={FS_MAX} style={[TYPE.sub, { marginTop: 3, color: c.muted }]}>{choice.description}</Text>}
+              </View>
               {choice.selected ? <Icon name="check" size={18} color={c.link} /> : hasIcons ? <Icon name="chevron-right" size={18} color={c.muted} /> : null}
             </Press>
           );

@@ -447,6 +447,92 @@ const roundtrip = (d: doc.ComparisonDocument) => {
   return (r as { ok: true; doc: doc.ComparisonDocument }).doc;
 };
 
+check('겹친 두 구도는 편집과 순서 변경에 독립이며 이전 반전 맞춤을 같은 위치에 그린다', () => {
+  const view = { ...geo.IDENTITY_VIEW, zoom: 1.8, panX: 0.25, mirror: true };
+  const reg = { dx: 0.12, dy: -0.09, scale: 1.35 };
+  const d = doc.updatePair(newDoc(), {
+    views: { a: view, b: { ...view, mirror: false }, linked: false },
+    overlay: { on: true, opacity: 0.4, wipe: null, reg },
+  });
+  const p = doc.activePair(roundtrip(d))!;
+  const left = geo.nudgeReg(reg, 'left', p.overlay.regMirror);
+  assert(left.dx > reg.dx, '반전 좌표에서도 왼쪽 단추는 화면 왼쪽');
+  const remapped = { ...view, zoom: 2.5, panX: -0.5, mirror: false };
+  for (const [w, h] of [[390, 680], [800, 300]]) {
+    const slot = { w, h };
+    for (const mode of ['fill', 'full'] as const) {
+      const a = { aspect: 9 / 16, view: p.views.a };
+      const b = { aspect: 16 / 9, view: p.views.b };
+      const maps = im.overlayLayerMaps(slot, a, b, p.overlay, mode);
+      const old = im.overlayTopMap(slot, a, { aspect: b.aspect, mirror: b.view.mirror }, reg, mode);
+      for (const k of ['x', 'y', 'w', 'h'] as const) near(maps.b[k], old[k], '예전 좌표 ' + k);
+      const changedA = im.overlayLayerMaps(slot, { ...a, view: remapped }, b, p.overlay, mode);
+      const changedB = im.overlayLayerMaps(slot, a, { ...b, view: remapped }, p.overlay, mode);
+      assert(JSON.stringify(maps.b) === JSON.stringify(changedA.b), 'A만 바꿀 때 B 고정');
+      assert(JSON.stringify(maps.a) === JSON.stringify(changedB.a), 'B만 바꿀 때 A 고정');
+      assert(changedA.a.w !== maps.a.w && changedB.b.w !== maps.b.w, '선택한 영상은 확대됨');
+      const bare = im.overlayLayerMaps(slot, a, { ...b, view: remapped }, { ...p.overlay, reg: geo.IDENTITY_REG }, mode);
+      const ownB = im.layerMap(slot, b.aspect, remapped, mode);
+      near(bare.b.x, ownB.x, 'B 자체 가로 위치'); near(bare.b.y, ownB.y, 'B 자체 세로 위치');
+    }
+  }
+});
+
+check('트림 손잡이는 기준 장면과 최소 길이를 보존하고 전체 길이를 복구할 수 있다', () => {
+  const range = { start: 1.4, end: 2 };
+  near(timing.trimEdgeTime(range, 'start', 3, 10, 1.6), 1.6, '시작은 기준까지');
+  near(timing.trimEdgeTime(range, 'end', 0, 10, 1.6), 1.6, '끝은 기준까지');
+  near(timing.trimEdgeTime(range, 'start', 3, 10, null), 1.9, '최소 길이');
+  near(timing.trimEdgeTime(range, 'end', 20, 10, null), 10, '원본 끝');
+  const d = doc.setTrim(newDoc(), 'a', 'start', 1.1, 10)!;
+  assert(!!doc.setTrim(d, 'a', 'end', 1.2, 10), '소수점 오차가 있는 최소 0.1초도 저장');
+});
+
+check('동작 길이 맞춤의 B 트림을 A 재생 축에 환산한다', () => {
+  const map = { a: [1, 3, 4], b: [1, 5, 8] };
+  const r = timing.normalizedRange(map, 3, { start: 1, end: 9 }, { start: 2, end: 6 });
+  near(r!.min, -1.5, 'B 2초는 A 1.5초');
+  near(r!.max, 1 / 3, 'B 6초는 A 3.333초');
+  assert(timing.normalizedRange(map, 3, { start: 1, end: 1.4 }, { start: 2, end: 9 }) === null, '겹치지 않는 트림');
+});
+
+check('기준을 제외한 다듬기에서도 두 영상의 같은 시각·반복·저장 자리를 유지한다', () => {
+  const d = doc.updatePair(newDoc(), { anchors: { a: 2, b: 4 }, semantic: 'release', rel: 2.5, loop: { start: 1, end: 3 } });
+  const durations = { a: 10, b: 10 };
+  const result = doc.editPairTrim(d, 'a', 'start', 4, durations)!;
+  const pair = doc.activePair(result.doc)!;
+  assert(!result.syncReset && pair.semantic === 'manual' && pair.anchors.a === 4 && pair.anchors.b === 6, '같은 오프셋으로 기준 이동');
+  near(pair.rel, 0.5, '같은 재생 자리'); near(pair.loop!.start, 0, '남은 반복 처음'); near(pair.loop!.end, 1, '남은 반복 끝');
+  const disjoint = doc.editPairTrim(result.doc, 'b', 'end', 3, durations)!;
+  const reset = doc.activePair(disjoint.doc)!;
+  assert(disjoint.syncReset && reset.semantic === 'start' && reset.mode === 'offset' && !reset.loop && reset.rel === 0, '공통 구간이 없으면 양쪽 다듬은 처음으로');
+  assert(reset.anchors.a === 4 && reset.anchors.b === 0 && reset.trims.b?.end === 3, '새 기준과 A·B 원본 구간');
+  assert(disjoint.doc.sources === d.sources, '원본 정보 보존');
+  const restored = doc.activePair(roundtrip(disjoint.doc))!;
+  assert(JSON.stringify(reset.trims) === JSON.stringify(restored.trims), '다시 열어도 A·B 다듬기 유지');
+  const cleared = doc.editPairTrim(disjoint.doc, 'a', 'reset', 0, durations)!;
+  assert(!doc.activePair(cleared.doc)!.trims.a && doc.activePair(cleared.doc)!.trims.b?.end === 3, 'A만 원본 구간으로 복구');
+});
+
+check('시작점 기준 세션은 A와 B를 따로 잘라도 두 시작점이 함께 재생된다', () => {
+  const lengths = { a: 12, b: 15 };
+  const a = doc.editPairTrim(doc.startPairAtBeginning(newDoc()), 'a', 'start', 4, lengths)!;
+  const b = doc.editPairTrim(a.doc, 'b', 'start', 8, lengths)!;
+  const p = doc.activePair(b.doc)!;
+  assert(p.semantic === 'start' && p.anchors.a === 4 && p.anchors.b === 8 && p.rel === 0, '잘라 둔 시작점 A 4초, B 8초');
+});
+
+check('동작 길이 맞춤 다듬기는 늘인 B의 시각과 짝이 맞는 A 기준 및 반복을 보존한다', () => {
+  let d = doc.updatePair(newDoc(), { anchors: { a: 3, b: 5 }, semantic: 'footContact', mode: 'normalized', rel: 0.8, loop: { start: 0, end: 0.9 } });
+  d = doc.updateSource(d, 'sa', { events: { kneePeak: 1, footContact: 3, release: 4 } });
+  d = doc.updateSource(d, 'sb', { events: { kneePeak: 1, footContact: 5, release: 8 } });
+  const result = doc.editPairTrim(d, 'b', 'start', 6, { a: 10, b: 10 })!;
+  const p = doc.activePair(result.doc)!;
+  assert(!result.syncReset && p.mode === 'normalized' && p.semantic === 'manual', '기존 동작 길이 축 유지');
+  near(p.anchors.a!, 3 + 1 / 3, 'B의 선택에 대응하는 A 시각'); near(p.anchors.b!, 6, 'B 시작 장면');
+  near(p.rel, 0.8 - 1 / 3, '이전 A 절대 시각'); near(p.loop!.start, 0, '잘린 반복'); near(p.loop!.end, 0.9 - 1 / 3, '이전 반복 끝 시각');
+});
+
 check('IM09 새 짝은 몰입 보기 칸을 갖고 · 저장 → 읽기 왕복 · 진하기 0 · 100% 끝점은 present 에만', () => {
   let d = newDoc();
   const p0 = doc.presentOf(doc.activePair(d)!);

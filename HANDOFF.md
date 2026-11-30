@@ -1,3 +1,10 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison originals, framing and cuts
+
+- Comparison opens the original local or stored video. Recent Photos resolves the original asset. If Photos can only supply a rendered slow-motion version, the picker offers to replace that slot using the original video resource. The player waits for the original to load. For older imports with a PhotoKit suffix in the filename, it reads a byte-for-byte playback copy from the app cache while preserving the session and its stored original.
+- The comparison list, picker and player support portrait and both landscape directions. A and B keep their own framing through split and overlay. Back uses the header button inside the workbench. The landscape tool rail and grouped settings use the existing Home styles.
+- Tap 싱크 맞추기 to pair the two visible frames. 영상 자르기 selects the part of A or B to use in this session and keeps the source file intact. The playback bar expands when dragged. On iOS the system context preview handles the long-press animation and haptic while displaying the current frame.
+- On an iPhone 17 simulator, two Recent Photos files matched their originals and played, and a previously broken saved session reopened with both videos. Checks covered portrait and both landscape directions, independent A/B movement, scrubbing, trim handles, frame-boundary sync, and the native preview. Physical hardware haptics, VoiceOver and iCloud retrieval remain unverified. No database migration or native dependency update is required.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar readability
 
 - The month controls and date grid now share a bordered Sinker card. Records uses larger, heavier numbers and weekday labels, with Saturday blue and Sundays and holidays red. Today uses an outline, the selected date has a blue fill, and saved dates keep a check mark with a short key under the calendar.

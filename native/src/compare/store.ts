@@ -1,5 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Asset, AssetUriVersion } from 'expo-media-library';
 import { isPhoneVideoPath, phoneAssetId, phoneVideoPath } from '@/lib/phone-video-path';
@@ -142,9 +144,41 @@ const localDateKey = (ms: number) => {
 };
 
 export type ImportKind = 'photos' | 'camera' | 'files';
-export type ImportFail = 'owner' | 'permission' | 'save' | 'unsupported';
-export type ImportResult = { sources: NewSource[]; error: ImportFail | null };
-type PickedVideo = { uri: string; fileName?: string | null; duration?: number | null; width?: number; height?: number };
+export type ImportFail = 'owner' | 'permission' | 'original' | 'save' | 'unsupported';
+export type ImportResult = { sources: NewSource[]; error: ImportFail | null; failedPhotoUris?: string[] };
+type PickedVideo = { uri: string; assetId?: string | null; fileName?: string | null; duration?: number | null; width?: number; height?: number };
+
+// The iOS picker streams the Photos .video resource, including the original slow-motion capture.
+type OriginalPicker = { pick(): Promise<{ uri: string; name: string } | null> };
+function deleteTemporaryOriginal(uri: string) {
+  try { new File(uri).delete(); } catch { /* the system can purge the temporary copy first */ }
+}
+
+const comparePickerOptions: ImagePicker.ImagePickerOptions = {
+  ...PICK_ORIGINAL,
+  allowsEditing: false,
+  videoExportPreset: ImagePicker.VideoExportPreset.Passthrough,
+  shouldDownloadFromNetwork: true,
+};
+
+async function originalPhotoUri(photoUri: string | null): Promise<string> {
+  if (!photoUri) throw new Error('original');
+  const original = await new Asset(photoUri).getUri({ version: AssetUriVersion.ORIGINAL });
+  // PhotoKit may append a URL fragment. Keep it out of the movie's staging filename.
+  const uri = original.split(/[?#]/, 1)[0];
+  // SDK 58 exports an AVComposition to this temporary movie even on an ORIGINAL request.
+  // Refuse the re-encoded render. The system picker can read its PhotoKit resource directly.
+  if (uri.startsWith('file://') && uri.includes('/tmp/MediaLibraryUriExtractorDirectory/slowMoVideo-')) {
+    const appRoot = Paths.document.uri.replace(/\/Documents\/?$/, '').replace('file:///private/var/', 'file:///var/');
+    const tempPrefix = appRoot + '/tmp/MediaLibraryUriExtractorDirectory/slowMoVideo-';
+    const path = uri.replace('file:///private/var/', 'file:///var/');
+    if (path.startsWith(tempPrefix) && /^[\da-f-]{36}\.mov$/i.test(path.slice(tempPrefix.length))) deleteTemporaryOriginal(uri);
+    throw new Error('rendered');
+  }
+  if (!uri.startsWith('file://')) throw new Error('original');
+  if (!(new File(uri).size > 0)) throw new Error('original');
+  return uri;
+}
 
 /** 파일 앱 고르기가 이 앱(설치된 expo-file-system)에 있는가 — 없으면 단추를 안 보인다 */
 export const filesPickSupported = () => typeof (File as unknown as { pickFileAsync?: unknown }).pickFileAsync === 'function';
@@ -166,11 +200,22 @@ export async function importForCompare(kind: ImportKind, multi: boolean, holdKey
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return { sources: [], error: 'permission' };
       /* 시스템 카메라 — 렌즈(초광각 포함) · 확대 · 방향은 시스템 화면에서 고른다. 장면 수(fps)는 아이폰 설정 > 카메라 를 따른다 */
-      const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['videos'], quality: 1, videoQuality: ImagePicker.UIImagePickerControllerQualityType.High });
+      const res = await ImagePicker.launchCameraAsync({ ...comparePickerOptions, videoQuality: ImagePicker.UIImagePickerControllerQualityType.High });
       if (res.canceled || !res.assets?.length) return { sources: [], error: null };
       picked = res.assets;
     } else if (kind === 'photos') {
-      const res = await ImagePicker.launchImageLibraryAsync({ ...PICK_ORIGINAL, allowsMultipleSelection: multi, selectionLimit: max });
+      const rawPicker = !multi && Platform.OS === 'ios' ? requireOptionalNativeModule<OriginalPicker>('IntakeOriginal') : null;
+      if (rawPicker) {
+        const selected = await rawPicker.pick();
+        if (!selected) return { sources: [], error: null };
+        try {
+          if (!(new File(selected.uri).size > 0)) return { sources: [], error: 'original' };
+          return await copyForCompare(owner, kind, [{ uri: selected.uri, fileName: selected.name }], holdKey, true);
+        } finally {
+          deleteTemporaryOriginal(selected.uri);
+        }
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({ ...comparePickerOptions, allowsMultipleSelection: multi, selectionLimit: max });
       if (res.canceled || !res.assets?.length) return { sources: [], error: null };
       picked = res.assets;
     } else {
@@ -180,7 +225,7 @@ export async function importForCompare(kind: ImportKind, multi: boolean, holdKey
       picked = (Array.isArray(res.result) ? res.result : [res.result]).map((f) => ({ uri: f.uri, fileName: f.name }));
     }
   } catch {
-    return { sources: [], error: kind === 'files' ? 'unsupported' : 'save' };
+    return { sources: [], error: kind === 'photos' ? 'original' : 'save' };
   }
   return copyForCompare(owner, kind, picked.slice(0, max), holdKey);
 }
@@ -191,19 +236,30 @@ export function importRecentForCompare(picked: readonly RecentPhoto[], holdKey: 
   return copyForCompare(owner, 'photos', picked, holdKey);
 }
 
-async function copyForCompare(owner: string, kind: ImportKind, picked: readonly (PickedVideo | RecentPhoto)[], holdKey: string): Promise<ImportResult> {
+async function copyForCompare(owner: string, kind: ImportKind, picked: readonly (PickedVideo | RecentPhoto)[], holdKey: string, rawResource = false): Promise<ImportResult> {
   const out: NewSource[] = [];
   let error: ImportFail | null = null;
+  const failedPhotoUris: string[] = [];
   for (const asset of picked) {
     const recent = 'creationTime' in asset ? asset : null;
     if (state.owner !== owner) {
-      if (!recent) dropPickerTemp(asset.uri);
+      if (!recent && !rawResource) dropPickerTemp(asset.uri);
       continue;
     }
     let path: string | null = null;
-    let uri: string | null = null;
     try {
-      uri = recent ? await new Asset(recent.uri).getUri({ version: AssetUriVersion.ORIGINAL }) : asset.uri;
+      let uri = asset.uri;
+      // The Android picker already copies the selected video byte for byte.
+      if (kind === 'photos' && Platform.OS === 'ios' && !rawResource) {
+        const photoUri = recent?.uri ?? ('assetId' in asset && asset.assetId ? `ph://${asset.assetId}` : null);
+        try {
+          uri = await originalPhotoUri(photoUri);
+        } catch {
+          error = 'original';
+          if (recent) failedPhotoUris.push(recent.uri);
+          continue;
+        }
+      }
       const head = await readVideoFacts(uri).catch(() => null);
       const id = await saveToPhone(uri);
       path = phoneVideoPath(owner, id);
@@ -211,20 +267,22 @@ async function copyForCompare(owner: string, kind: ImportKind, picked: readonly 
       /* 넣는 순간부터 붙든다 — 화면이 넘기기 전에 다른 비교 지우기가 이 복사본을 지우지 않게 */
       holdPaths(holdKey, [...(holds.get(holdKey) ?? []), path]);
       const ms = head?.startMs ?? recent?.creationTime ?? null;
-      const durationSec = asset.duration ? (recent ? asset.duration : asset.duration / 1000) : null;
+      // Photos dimensions and duration describe the edited presentation. The player measures the original.
+      const reported = kind !== 'photos' ? asset : null;
+      const durationSec = reported?.duration ? reported.duration / 1000 : null;
       out.push({
         path,
         origin: kind === 'files' ? 'photos' : kind,
         owned: true,
         label: ('filename' in asset ? asset.filename : asset.fileName) || (kind === 'files' ? '파일에서 가져옴' : null),
         date: ms && Number.isFinite(ms) ? localDateKey(ms) : null,
-        facts: normalizeFacts({ durationSec: head?.durationSec ?? durationSec, width: asset.width ?? null, height: asset.height ?? null }),
+        facts: normalizeFacts({ durationSec: head?.durationSec ?? durationSec, width: reported?.width ?? null, height: reported?.height ?? null }),
       });
     } catch {
       error = 'save';
       if (path) void removePhoneCopies([path]).catch(() => undefined);
     } finally {
-      if (uri) dropPickerTemp(uri);
+      if (!recent && !rawResource) dropPickerTemp(asset.uri);
     }
   }
   /* 고르는 사이 계정이 바뀌었다 — 가져온 것을 지우고 버린다 */
@@ -233,12 +291,13 @@ async function copyForCompare(owner: string, kind: ImportKind, picked: readonly 
     await removePhoneCopies(out.map((s) => s.path)).catch(() => undefined);
     return { sources: [], error: 'owner' };
   }
-  return { sources: out, error };
+  return failedPhotoUris.length ? { sources: out, error, failedPhotoUris } : { sources: out, error };
 }
 
 export const IMPORT_FAIL_TEXT: Record<ImportFail, string> = {
   permission: '권한이 없어요. 설정 › 싱커에서 카메라 · 사진 접근을 켜 주세요.',
   owner: '로그인이 바뀌어 가져온 영상을 버렸어요. 다시 해 주세요.',
+  original: '사진 원본을 읽지 못했어요. 사진 접근 권한과 iCloud 연결을 확인한 뒤 사진 앱 또는 파일에서 원본을 다시 골라 주세요.',
   save: '영상을 다 가져오지 못했어요. 저장 공간을 확인하고 다시 해 주세요.',
   unsupported: '이 앱에서는 파일 앱 고르기를 쓸 수 없어요. 사진 앱에서 골라 주세요.',
 };

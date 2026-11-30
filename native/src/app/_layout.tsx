@@ -75,10 +75,9 @@ export default function RootLayout() {
   useReleaseGuard(path);
   const theme = useTheme();
   useEffect(() => {
-    // Only 선구안 훈련 uses landscape; all other screens retain portrait.
-    void ScreenOrientation.lockAsync(path === '/pitch-reading'
-      ? ScreenOrientation.OrientationLock.LANDSCAPE
-      : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
+    const { DEFAULT, LANDSCAPE, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
+    const lock = path === '/pitch/compare' ? DEFAULT : path === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
+    void ScreenOrientation.lockAsync(lock).catch(() => undefined);
   }, [path]);
   useAppUpdateOnReturn();
   useEffect(() => {
@@ -128,6 +127,7 @@ export default function RootLayout() {
         {/* 커뮤니티 — 토스 '증권'처럼 옅어지며 들어오고 하단바가 커뮤니티 것으로 바뀐다(community/index.tsx · tab-bar.tsx enter) */}
         <Stack.Screen name="community/index" options={{ animation: 'none' }} />
         <Stack.Screen name="pitch/[date]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="pitch/compare" options={{ orientation: 'default' }} />
         <Stack.Screen name="pitch/edit" options={{ presentation: 'modal' }} />
         {/* 지난 영상 가져오기 — 내용만큼만 올라오는 아래 시트(2026-10-20 김민: 큰 창에 영상 고르기 단추 하나만 떠 있었다). 묶음이 늘면 같이 자란다 */}
         <Stack.Screen

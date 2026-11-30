@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { measureText, simplifyFree, type Annotation, type Geometry, type ToolKind } from '~/compare/annotations';
 import { handlesOf, translate, withHandle } from '~/compare/shape-edit';
@@ -24,6 +24,7 @@ export function AnnotationLayer({
   map: mapIn,
   items,
   drawing,
+  previewGesture,
   tool,
   color,
   width,
@@ -46,6 +47,7 @@ export function AnnotationLayer({
   /** 지금 보이는 그림(이 칸 · 이 시각) */
   items: Annotation[];
   drawing: boolean;
+  previewGesture?: ReturnType<typeof Gesture.LongPress>;
   tool: DrawTool;
   color: string;
   width: number;
@@ -195,7 +197,7 @@ export function AnnotationLayer({
   });
 
   return (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={previewGesture ? Gesture.Race(gesture, previewGesture) : gesture}>
       <View
         style={StyleSheet.absoluteFill}
         collapsable={false}

@@ -164,11 +164,29 @@ export function overlayTopMap(
 ): LayerMap {
   const A = layerMap(slot, base.aspect, base.view, mode, align);
   const B = layerMap(slot, top.aspect, { ...base.view, mirror: top.mirror }, mode, align);
+  return applyRegistration(A, B, reg);
+}
+
+function applyRegistration(A: LayerMap, B: LayerMap, reg: Registration): LayerMap {
   const s = reg.scale > 0 && Number.isFinite(reg.scale) ? reg.scale : 1;
   const acx = A.x + A.w / 2;
   const acy = A.y + A.h / 2;
   const sign = A.mirror ? -1 : 1;
-  return { x: acx + (B.x - acx) * s + sign * reg.dx * A.w, y: acy + (B.y - acy) * s + reg.dy * A.h, w: B.w * s, h: B.h * s, mirror: top.mirror };
+  return { x: acx + (B.x - acx) * s + sign * reg.dx * A.w, y: acy + (B.y - acy) * s + reg.dy * A.h, w: B.w * s, h: B.h * s, mirror: B.mirror };
+}
+
+type LayerSource = { aspect: number | null | undefined; view: ViewTransform };
+
+/** Registration lives in A's original aspect and saved mirror direction. Carry
+ * that reference through B's own framing so A's gestures cannot move B. */
+export function overlayLayerMaps(
+  slot: Size, a: LayerSource, b: LayerSource,
+  overlay: { reg: Registration; regMirror?: boolean }, mode: DisplayMode,
+) {
+  const mapA = layerMap(slot, a.aspect, a.view, mode);
+  const mapB = layerMap(slot, b.aspect, b.view, mode);
+  const registrationBase = layerMap(slot, a.aspect, { ...b.view, mirror: overlay.regMirror ?? false }, mode);
+  return { a: mapA, b: applyRegistration(registrationBase, mapB, overlay.reg), registrationBase };
 }
 
 /* ---- 칸 나누기 ---- */

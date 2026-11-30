@@ -8,6 +8,7 @@ export type Inspector =
   | 'playback'
   | 'loop'
   | 'compareSet'
+  | 'syncSet'
   | 'drawTools'
   /** 선 색 · 굵기를 한 창에(SS01 — 좁은 도구 줄은 '모양' 단추 하나) */
   | 'style'
