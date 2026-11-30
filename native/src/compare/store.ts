@@ -7,7 +7,7 @@ import { LocalVideo } from '../../modules/local-video';
 import { compareFs } from '~/compare/fs';
 import { createStorage, type CompareStorage } from '~/compare/storage';
 import { createDraftStore, type DraftStore } from '~/compare/note-drafts';
-import type { NewSource, RecentEntry } from '~/compare/doc';
+import type { NewSource, RecentEntry, SourceRef } from '~/compare/doc';
 import type { RecentPhoto } from '~/compare/recent-photos';
 import { normalizeFacts } from '~/compare/timing';
 import { PICK_ORIGINAL, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pitch/attach';
@@ -17,8 +17,8 @@ import { PICK_ORIGINAL, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pi
  * (문서는 그 사람 폴더에 남아 같은 사람이 다시 로그인하면 이어서 본다 — 다른 계정은 폴더가 달라 못 본다).
  * 최근 비교 목록은 여기서 한 번 읽어 투구 탭 · 비교 화면이 같이 쓴다.
  */
-type State = { owner: string | null; recent: RecentEntry[] | null; version: number };
-let state: State = { owner: null, recent: null, version: 0 };
+type State = { owner: string | null; recent: RecentEntry[] | null; references: SourceRef[]; version: number };
+let state: State = { owner: null, recent: null, references: [], version: 0 };
 let storage: CompareStorage | null = null;
 /* 메모 초안 — 계정마다 그 폴더에(SS04). 로그아웃 · 다른 계정이면 놓는다 */
 let drafts: DraftStore | null = null;
@@ -35,7 +35,8 @@ export function setCompareOwner(userId: string) {
   storage = createStorage(compareFs(userId), userId);
   void drafts?.flush();
   drafts = createDraftStore(compareFs(userId), userId);
-  set({ owner: userId, recent: null });
+  set({ owner: userId, recent: null, references: [] });
+  void refreshReferences(storage).catch(() => undefined);
   void refreshRecent();
 }
 
@@ -45,7 +46,7 @@ export function resetCompareDocs() {
   void drafts?.flush();
   drafts = null;
   holds.clear();
-  set({ owner: null, recent: null });
+  set({ owner: null, recent: null, references: [] });
 }
 
 export const compareOwner = () => state.owner;
@@ -95,6 +96,23 @@ const removePhoneCopies = async (paths: string[]) => {
   const ids = paths.filter((p) => isPhoneVideoPath(p)).map(phoneAssetId);
   if (ids.length) await LocalVideo.remove({ ids });
 };
+
+async function refreshReferences(s: CompareStorage) {
+  const references = await s.references();
+  if (storage === s) set({ references });
+}
+
+export async function saveReference(owner: string, source: SourceRef, saved: boolean) {
+  const s = storage;
+  if (!s || state.owner !== owner) return false;
+  try {
+    if (!await s.setReference(source, saved, { deleteAssets: removePhoneCopies, keep: heldPaths })) return false;
+    await refreshReferences(s);
+    return s === storage;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 비교 지우기 — 문서를 지우고, 이 비교만 쓰던 앱 안 복사본(사진 앱에서 가져온 · 찍은 영상)도 폰에서 지운다.

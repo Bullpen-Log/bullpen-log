@@ -102,6 +102,33 @@ const strip = (d: ComparisonDocument) => JSON.parse(JSON.stringify(d)) as Compar
 let lockN = 0;
 const fresh = (fs: FsAdapter) => createStorage(fs, OWNER, { lockKey: `t${lockN++}` });
 
+await check('기준 영상은 세션과 독립되어 재실행 후에도 남고 마지막 참조를 해제할 때만 복사본을 정리한다', async () => {
+  const { fs, files } = memFs();
+  const st = fresh(fs);
+  const original = mk('original');
+  const a = { ...original.sources[0], events: { release: 2.25 } };
+  ok((await st.save(original)).ok);
+  const pinned = await Promise.all([st.setReference(a, true), st.setReference(a, true)]);
+  eq(pinned, [true, true]);
+  files.delete('index.json');
+  eq((await st.recent(Infinity)).map(d => d.id), ['original']);
+  const removed: string[] = [];
+  const opt = { deleteAssets: async (paths: string[]) => { removed.push(...paths); } };
+  await st.remove(original.id, opt);
+  eq(removed, [P2]);
+  const reopened = fresh(fs);
+  const refs = await reopened.references();
+  eq(refs.map(r => [r.path, r.events.release]), [[P1, 2.25]]);
+  eq(await reopened.recent(), []);
+  const next = createDocument(OWNER, [refs[0], src('today', false)], NOW);
+  ok((await reopened.save(next)).ok);
+  ok(await reopened.setReference(refs[0], false, opt));
+  eq(await reopened.references(), []);
+  eq(removed, [P2]);
+  await reopened.remove(next.id, opt);
+  eq(removed, [P2, P1]);
+});
+
 await check('새 비교 세션 · A/B 두 자리만 고르고 빈 자리만 교체', () => {
   const a = { key: 'record' };
   const b = { key: 'recent-photo' };

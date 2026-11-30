@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as myVideos from '@/lib/my-videos';
+import * as phoneVideoPath from '@/lib/phone-video-path';
 import * as doc from '~/compare/doc';
 import * as timing from '~/compare/timing';
 import * as machine from '~/compare/transport';
@@ -209,6 +210,7 @@ const hwBack: { f: (() => boolean) | null } = { f: null };
 const rn = {
   StyleSheet: { create: <T,>(s: T) => s, absoluteFill: {}, hairlineWidth: 1 },
   AppState: {
+    currentState: 'active',
     addEventListener: (_: string, f: (s: string) => void) => {
       appState.listeners.push(f);
       return { remove: () => void (appState.listeners = appState.listeners.filter((x) => x !== f)) };
@@ -636,15 +638,26 @@ function findAll(x: Tree, pred: (n: { type: unknown; props: Record<string, unkno
 }
 
 type WbOpts = { initial: doc.ComparisonDocument; start?: 'pick' | 'align' | 'compare'; confirm?: (rel: number) => Promise<boolean>; drift?: number[]; drafts?: noteDrafts.DraftStore | null };
+function selectOption(h: { press(label: string): void }, label: string) {
+  sheetPick.label = label;
+  h.press('더보기');
+}
+
 function workbenchHarness(o: WbOpts) {
   rafToTimers();
   const h = hookRuntime();
   const schedules: doc.ComparisonDocument[] = [];
   const seeks: number[] = [];
   const confirms: number[] = [];
+  const plays: number[] = [];
+  const pinned: doc.SourceRef[] = [];
   const store = {
-    useCompareStore: () => ({ owner: 'u1', recent: [], version: 0 }),
+    useCompareStore: () => ({ owner: 'u1', recent: [], references: [], version: 0 }),
     compareOwner: () => 'u1',
+    saveReference: async (owner: string, source: doc.SourceRef, saved: boolean) => {
+      if (saved && owner === 'u1') pinned.push(source);
+      return true;
+    },
     compareStorage: () => null,
     refreshRecent() {},
     deleteComparison: async () => true,
@@ -679,7 +692,7 @@ function workbenchHarness(o: WbOpts) {
           state: { phase: 'idle' },
           driftMs: o.drift ?? [],
           relNow: () => 0,
-          play() {},
+          play() { plays.push(seeks.length); },
           pause() {},
           seekRel(r: number) {
             seeks.push(r);
@@ -732,6 +745,8 @@ function workbenchHarness(o: WbOpts) {
     schedules,
     seeks,
     confirms,
+    plays,
+    pinned,
     clock: () => lastClock,
     find: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => findAll(tree, pred),
     /** 무대(영상 자리)가 이 크기로 놓였다고 알린다(onLayout) */
@@ -785,7 +800,7 @@ async function runPickerControls(check: Check) {
     const { ComparePicker } = compile('native/src/compare/ui/compare-picker.tsx', {
       ...mocks,
       'expo-image': { Image: 'Image' },
-      '@/lib/phone-video-path': {},
+      '@/lib/phone-video-path': phoneVideoPath,
       '@/lib/pitch-stats': {},
       '~/compare/recent-photos': { recentPhotosSupported: false, useRecentPhotos: () => ({ photos: { status: 'loading' } }) },
       '~/compare/workspace-layout': wsLayout,
@@ -834,7 +849,7 @@ async function runPickerControls(check: Check) {
       ...base(react),
       'expo-image': { Image: 'Image' },
       '@/lib/my-videos': myVideos,
-      '@/lib/phone-video-path': {},
+      '@/lib/phone-video-path': phoneVideoPath,
       '@/lib/pitch-stats': {},
       '~/compare/recent-photos': { recentPhotosSupported: true, useRecentPhotos: (active: boolean) => {
         loaded = active;
@@ -886,12 +901,13 @@ async function runPickerControls(check: Check) {
     }, 'u1', { lockKey: 'session-ui' });
     const imported: string[] = [];
     let opened: doc.ComparisonDocument | null = null;
+    const reference = { ...pairDoc(0).sources[0], label: '불펜 기준', events: { release: 2.25 } };
     const { CompareSessionPicker } = compile('native/src/compare/ui/session-picker.tsx', {
       ...base(rt.api),
       '~/compare/session-draft': sessionDraft,
       '~/compare/sources': { todayVsPast: () => null },
       '~/compare/store': {
-        compareStorage: () => disk, discardImported: async () => {}, filesPickSupported: () => true,
+        useCompareStore: () => ({ references: [reference] }), compareStorage: () => disk, discardImported: async () => {}, filesPickSupported: () => true,
         holdPaths() {}, releaseHold() {}, refreshRecent() {},
         importRecentForCompare: async (photos: typeof assets) => ({
           error: null,
@@ -927,6 +943,13 @@ async function runPickerControls(check: Check) {
     assert(imported.join(',') === '2,1' && opened && loaded.ok &&
       loaded.doc.revision === 1 && doc.activePair(loaded.doc)?.semantic === 'start' &&
       entry.labels.join(',') === 'IMG_2.MOV,IMG_1.MOV', '선택한 A·B만 한 번 저장하고 시작점 복원');
+    (render().onRemove as (i: number) => void)(0);
+    (render().extra as { items: { onPress: () => void }[] }).items[0].onPress();
+    (render().confirm as { onPress: () => void }).onPress();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const reused = opened as doc.ComparisonDocument | null;
+    assert(reused?.sources[0].path === reference.path && reused.sources[0].events.release === 2.25 &&
+      reused.sources[1].path === 'u1/local-1' && imported.join(',') === '2,1,1', '기준 A와 표시를 재사용하고 고른 B만 사진 앱에서 복사');
     rt.unmount();
 
     const route = hookRuntime();
@@ -1164,7 +1187,7 @@ async function runWorkbench(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '비교 세부 설정');
     await h.settle();
     const insp = h.find((n) => n.type === 'Inspector')[0];
     assert(insp, '맞추기 작은 창');
@@ -1426,7 +1449,7 @@ async function runSingleScreen(check: Check) {
     await h.settle();
     h.stage(382, 560);
     const k0 = keysOf(h);
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '비교 세부 설정');
     const seg = (label: string) => inRows(h, (n) => n.type === 'Seg' && n.props.label === label)[0];
     (seg('영상 배치').props.onChange as (v: string) => void)('stack');
     h.render();
@@ -1445,12 +1468,12 @@ async function runSingleScreen(check: Check) {
     assert(ra != null && rb != null && JSON.stringify(ra) === JSON.stringify(rb), '겹쳐 보기 — 두 칸이 같은 자리(재생기 그대로)');
     assert(h.find((n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'OverlayBox').length === 0, '따로 그리는 겹친 판 없음');
     assert((h.panes().find((x) => x.props.side === 'b')!.props.layer as { role: string }).role === 'top', '위 겹은 B');
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '비교 세부 설정');
     assert(!seg('영상 배치') && !inRows(h, n => /진하기|위 영상을 .*바꾸기/.test(String(n.props.label ?? n.props.a11y ?? ''))).length, '겹침에서는 중복 배치·진하기·위 영상 조작 없음');
     assert(inRows(h, n => n.props.label === '반반 나누기').length === 1, '반반 비교는 계속 쓸 수 있음');
     (viewMode().props.onChange as (v: string) => void)('split');
     h.render();
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '비교 세부 설정');
     assert(seg('영상 배치').props.value === 'stack', '겹침에서 돌아와도 분할 배치 유지');
     h.render();
     (seg('크게 볼 영상').props.onChange as (v: string) => void)('focusB');
@@ -1507,7 +1530,8 @@ async function runSingleScreen(check: Check) {
     const play = () => h.find((n) => n.props.accessibilityLabel === '함께 재생' || n.props.accessibilityLabel === '함께 멈춤').length;
     assert(tl() === 1 && play() === 1, '보기');
     for (const tool of ['그리기', '장면', '메모']) {
-      h.press(tool);
+      if (tool === '장면') selectOption(h, '투구 장면 표시');
+      else h.press(tool);
       assert(tl() === 1, `${tool} — 타임라인`);
       assert(h.find((n) => n.type === 'Seg' && n.props.label === '재생 대상').length === 1, `${tool} — 함께 · A · B`);
       h.press('도구 끝내기');
@@ -1531,10 +1555,7 @@ async function runSingleScreen(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('맞추기 · 반복 · 배치');
-    const again = inRows(h, (n) => n.props.label === '장면 다시 맞추기')[0];
-    (again.props.onPress as () => void)();
-    h.render();
+    h.press('장면 맞추기');
     assert(h.find((n) => n.type === 'Timeline').length === 1, '맞추기에도 같은 타임라인');
     const tgt = h.find((n) => n.type === 'Seg' && n.props.label === '재생 대상')[0];
     assert(tgt && JSON.stringify((tgt.props.options as { value: string }[]).map((o) => o.value)) === '["a","b"]', '맞추기는 A · B 만');
@@ -1547,6 +1568,35 @@ async function runSingleScreen(check: Check) {
     const last = h.schedules.at(-1)!;
     assert(JSON.stringify(doc.activePair(last)?.anchors) === '{"a":2,"b":3}' && doc.activePair(last)?.rel === 1.25, '기준 · 자리 그대로');
   });
+  await check('기준 영상의 릴리스를 재사용해 B를 지정하고, 같은 화면에서 반복과 겹침을 바꾼다', async () => {
+    const initial = doc.startPairAtBeginning(doc.updateSource(pairDoc(0), 'sa', { events: { release: 2.25 } }));
+    const h = workbenchHarness({ initial: { ...initial, revision: 2 } });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    h.press('장면 맞추기');
+    assert(h.find(n => n.props.label === 'B 릴리스 지정').length === 1, '저장된 A 릴리스 다음 B를 바로 지정');
+    h.players.b!.currentTime = 4;
+    h.press('B 릴리스 지정');
+    assert(h.schedules.every(d => doc.activePair(d)?.semantic === 'start'), '적용하기 전에는 원래 기준 유지');
+    h.press('맞춘 장면으로 비교 보기, 멈춘 채 열어요');
+    await h.settle();
+    assert(JSON.stringify(doc.activePair(h.schedules.at(-1)!)?.anchors) === '{"a":2.25,"b":4}', 'A와 B 기준 확정');
+    selectOption(h, 'A를 기준 영상으로 저장');
+    assert(h.pinned.length === 1 && h.pinned[0].path === initial.sources[0].path && h.pinned[0].events.release === 2.25, '적용한 A 릴리스를 기준 영상과 함께 저장');
+    h.press('구간 반복 켜기');
+    const timeline = () => h.find(n => n.type === 'Timeline')[0].props;
+    assert(timeline().loopEdit && h.plays.length === 1, '한 번 눌러 손잡이와 반복 재생 시작');
+    (timeline().onHandle as (edge: string, t: number) => void)('end', 0.4);
+    h.render();
+    const view = h.find(n => n.props.label === '비교 보기 방식')[0];
+    (view.props.onChange as (mode: string) => void)('overlay');
+    h.render();
+    assert(doc.activePair(h.schedules.at(-1)!)?.loop?.end === 0.4 && h.plays.length === 1, '겹쳐 보기로 바꿔도 반복 범위 유지');
+    h.press('구간 반복 끄기');
+    assert(timeline().loop === null, '같은 자리에서 반복 해제');
+    h.unmount();
+  });
   await check('UI07 뒤로는 작은 창 → 도구 → 나가기 차례 · 작은 창은 하나만', async () => {
     let exited = 0;
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
@@ -1554,7 +1604,7 @@ async function runSingleScreen(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('장면');
+    selectOption(h, '투구 장면 표시');
     h.press('장면 결과, 구간 시간 · 2D 참고 측정');
     assert(inspector(h)?.props.title === '장면 결과', '결과 창');
     h.press(`A 착지, 안 짚음, 다른 장면 고르기`.replace('A 착지', 'A 앞발 착지'));
@@ -1849,11 +1899,11 @@ async function runRemediation(check: Check) {
     return { ...d, revision: 2 };
   };
   const inspCases: { name: string; go: (h: ReturnType<typeof workbenchHarness>) => void }[] = [
-    { name: '맞추기 · 보기(겹쳐 보기 자리 맞춤 여덟)', go: (h) => h.press('맞추기 · 반복 · 배치') },
+    { name: '맞추기 · 보기(겹쳐 보기 자리 맞춤 여덟)', go: (h) => selectOption(h, '비교 세부 설정') },
     {
       name: '투구 장면 여섯 고르기',
       go: (h) => {
-        h.press('장면');
+        selectOption(h, '투구 장면 표시');
         const chip = h.find((n) => typeof n.props.onPress === 'function' && /다른 장면 고르기$/.test(String(n.props.a11y ?? n.props.accessibilityLabel ?? '')))[0];
         (chip.props.onPress as () => void)();
         h.render();
@@ -1901,7 +1951,7 @@ async function runRemediation(check: Check) {
   await check('SS02 증거 재현 — 겹쳐 보기 여덟 동작이 본문 96 의 한 덩어리(144)로 남지 않음', async () => {
     const h = await open(DEV.p14, 1, richDoc());
     h.stage(264, 172);
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '비교 세부 설정');
     await h.settle();
     checkInspector(insp(h)!, '겹쳐 보기');
   });
@@ -2278,7 +2328,8 @@ async function runRemediation(check: Check) {
     };
     capped('보기');
     for (const t of ['그리기', '장면', '메모']) {
-      h.press(t);
+      if (t === '장면') selectOption(h, '투구 장면 표시');
+      else h.press(t);
       capped(t);
       h.press('도구 끝내기');
     }
@@ -2309,9 +2360,9 @@ async function runRemediation(check: Check) {
     h.press('A 착지 지정');
     assert(h.find((n) => n.props.label === 'B 착지 지정').length === 1, 'A 다음 B');
     h.press('B 착지 지정');
-    const go = h.find((n) => n.type === 'TextBtn' && n.props.label === '비교 보기')[0];
+    const go = h.find((n) => n.type === 'TextBtn' && n.props.label === '기준 적용')[0];
     assert(!!go && !!go.props.primary, '비교 보기(주 단추)');
-    assert(!h.find((n) => n.type === 'TextBtn' && !!n.props.primary && n.props.label !== '비교 보기').length, '주 단추는 하나');
+    assert(!h.find((n) => n.type === 'TextBtn' && !!n.props.primary && n.props.label !== '기준 적용').length, '주 단추는 하나');
     (go.props.onPress as () => void)();
     await h.settle();
     assert(!h.players.a!.playing && !h.players.b!.playing, '멈춘 채');

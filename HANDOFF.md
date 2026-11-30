@@ -1,3 +1,9 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison tools and reference videos
+
+- The comparison toolbar opens A/B scene alignment directly and starts a two-second loop around the current position, clipped to the common playback range. The timeline handles adjust its ends. Split and overlay use the same players and keep the alignment and loop. Event tagging and advanced comparison settings remain in More.
+- More can save the current A as a reference for this account on this device. New sessions open the reference list when populated. Selecting a reference fills A and returns to recent Photos on iOS for B. A saved foot-contact or release marker can be reused. Deleting the original session keeps a pinned video available.
+- Native types and scoped lint passed. Comparison checks passed 1,389/1,389, Home 70, My Videos 117 + 69. Real iPhone gestures, Photos permission prompts, iCloud video retrieval and VoiceOver remain unverified.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Video comparison sessions
 
 - Home and Pitch open the session list. It shows the latest saved comparisons first and searches by title or the two active videos. A saved session opens directly with its videos and the saved comparison settings.

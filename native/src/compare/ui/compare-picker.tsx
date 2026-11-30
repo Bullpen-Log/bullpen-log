@@ -10,8 +10,8 @@ import type { VideoSlots } from '~/compare/session-draft';
 import { pageSlice } from '~/compare/workspace-layout';
 import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn, Pager, Seg, TextBtn } from '~/compare/ui/workspace-parts';
-import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
-import { usePathThumbs } from '~/pitch/store';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { thumbSource, usePathThumbs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGalleryUi } from '~/videos/filters';
@@ -28,7 +28,7 @@ import { LocalVideo } from '../../../modules/local-video';
  * - 사진 앱 · 파일 · 카메라는 시스템 화면이다(그 안의 굴림은 앱이 정하지 않는다). 고르면 바로 그 영상으로(onImport 쪽이 처리).
  * - 일반 내 영상 목록(VideoGallery)은 바뀌지 않는다.
  */
-export type PickerTab = { key: string; label: string; items: { key: string; label: string; sub?: string | null; on: boolean; disabled?: boolean; onPress: () => void }[] };
+export type PickerTab = { key: string; label: string; returnToVideos?: boolean; items: { key: string; label: string; sub?: string | null; on: boolean; disabled?: boolean; onPress: () => void }[] };
 
 export function ComparePicker({
   title,
@@ -88,7 +88,9 @@ export function ComparePicker({
     if (q === text && q !== filter.text) setUi({ filter: { ...filter, text: q } });
   }, [q, text, filter, setUi]);
   const photosEnabled = recentPhotosSupported && recentPhotos != null;
-  const [tab, setTab] = useState<string>(startTab ?? (selection && photosEnabled ? 'photos' : 'mine'));
+  const [chosenTab, setTab] = useState<string>(startTab ?? (selection && photosEnabled ? 'photos' : 'mine'));
+  const tab = chosenTab === 'mine' || chosenTab === 'photos' || (chosenTab === extra?.key && extra.items.length)
+    ? chosenTab : photosEnabled ? 'photos' : 'mine';
   const { photos, requestAccess } = useRecentPhotos(photosEnabled && tab === 'photos');
   const full = !!selection?.every(Boolean);
   const sourceTabs = [
@@ -103,7 +105,9 @@ export function ComparePicker({
   const pendingPaths = useMemo(() => new Set(pending.map((v) => v.path)), [pending]);
   /* 이 폰에 없는 영상(다른 폰 · 앱을 다시 깖) — 숨기지 않고 못 고름 표시 */
   const [phoneMissing, setPhoneMissing] = useState<ReadonlySet<string>>(new Set());
-  const phoneKey = (items ?? []).filter((v) => isPhoneVideoPath(v.path)).map((v) => v.path).join('|');
+  const libraryPaths = (items ?? []).map(item => item.path);
+  const referencePaths = extra?.returnToVideos ? extra.items.map(item => item.key) : [];
+  const phoneKey = [...new Set([...libraryPaths, ...referencePaths].filter(isPhoneVideoPath))].join('|');
   useEffect(() => {
     if (!phoneKey) return;
     let alive = true;
@@ -149,7 +153,9 @@ export function ComparePicker({
   const xview = extra ? pageSlice(extra.items, Math.max(1, Math.floor(((grid?.h ?? 300) + 6) / (52 * Math.min(fs, 1.4) + 6))), page) : null;
   const photoView = pageSlice(photos.status === 'ready' ? photos.assets : [], per, page);
   const cur = tab === 'photos' ? photoView : tab === 'mine' ? view : (xview ?? view);
-  const thumbs = usePathThumbs(tab === 'mine' ? view.items.map((r) => r.item.path).filter((p) => !phoneMissing.has(p)) : []);
+  const tilePaths = tab === 'mine' ? view.items.map(r => r.item.path)
+    : tab === extra?.key && extra?.returnToVideos ? (xview?.items ?? []).map(item => item.key) : [];
+  const thumbs = usePathThumbs(tilePaths.filter(path => !phoneMissing.has(path)));
   const importing = actions.some((action) => action.busy);
   const blocked = importing || busy;
 
@@ -258,27 +264,37 @@ export function ComparePicker({
             )
           ) : tab !== 'mine' && xview ? (
             <View style={{ gap: 6 }}>
-              {xview.items.map((it) => (
-                <Press
-                  key={it.key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: it.on, disabled: blocked || !!it.disabled }}
-                  accessibilityLabel={`${it.label}${it.sub ? `, ${it.sub}` : ''}`}
-                  disabled={blocked || it.disabled}
-                  onPress={it.onPress}
-                  style={[st.item, { backgroundColor: it.on ? withAlpha(c.action, 0.14) : c.card }, it.disabled && { opacity: 0.45 }]}
-                >
-                  <Icon name={it.on ? 'check' : 'film'} size={18} color={it.on ? c.link : c.muted} />
-                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, flex: 1 }]}>
-                    {it.label}
-                  </Text>
-                  {it.sub ? (
-                    <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted }]}>
-                      {it.sub}
+              {xview.items.map((it) => {
+                const unavailable = extra?.returnToVideos ? blockedOf(it.key) : null;
+                const disabled = blocked || it.disabled || !!unavailable;
+                const sub = unavailable ?? it.sub;
+                return (
+                  <Press
+                    key={it.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: it.on, disabled: !!disabled }}
+                    accessibilityLabel={`${it.label}${sub ? `, ${sub}` : ''}`}
+                    disabled={disabled}
+                    onPress={() => {
+                      it.onPress();
+                      if (extra?.returnToVideos) setTab(photosEnabled ? 'photos' : 'mine');
+                    }}
+                    style={[st.item, { backgroundColor: it.on ? c.skyTint : c.card }, disabled && { opacity: 0.45 }]}
+                  >
+                    {extra?.returnToVideos && thumbs[it.key]
+                      ? <Image source={thumbSource(thumbs[it.key])} recyclingKey={it.key} contentFit="cover" style={st.referenceThumb} />
+                      : <Icon name={it.on ? 'check' : extra?.returnToVideos ? 'bookmark' : 'film'} size={18} color={it.on ? c.link : c.muted} />}
+                    <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, flex: 1 }]}>
+                      {it.label}
                     </Text>
-                  ) : null}
-                </Press>
-              ))}
+                    {sub ? (
+                      <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted }]}>
+                        {sub}
+                      </Text>
+                    ) : null}
+                  </Press>
+                );
+              })}
             </View>
           ) : !items && loading ? (
             <View style={st.center}>
@@ -373,7 +389,8 @@ const st = StyleSheet.create({
   grid: { flex: 1, minHeight: 0, overflow: 'hidden' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderRadius: 14, paddingHorizontal: 14 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap, minHeight: 52, borderRadius: RADIUS.inset, paddingHorizontal: 12 },
+  referenceThumb: { width: 42, height: 36, borderRadius: 8 },
   order: { position: 'absolute', left: 6, top: 6, width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   orderText: { fontSize: 13, fontWeight: '800' },
 });

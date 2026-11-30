@@ -56,7 +56,7 @@ import { CHROME_SHOWN, chromeA11y, chromeReduce, chromeTransitionMs, type Chrome
 import { anchorFromEvents, compareInterval, DEFAULT_INTERVALS, EVENT_LABEL, EVENT_SHORT, intervalOf, normalizedAnchors, orderIssues, PITCH_EVENTS, sharedEvents, timeOf, type PitchEvent } from '~/compare/pitch-events';
 import { createAutosaver, SAVE_LABEL, type SaveState } from '~/compare/storage';
 import { applyPick, beginPick, type PickChoice, type PickSlot } from '~/compare/source-pick';
-import { compareDrafts, compareOwner, compareStorage, deleteComparison, discardImported, holdPaths, refreshRecent, releaseHold, useCompareStore } from '~/compare/store';
+import { compareDrafts, compareOwner, compareStorage, deleteComparison, discardImported, holdPaths, refreshRecent, releaseHold, saveReference, useCompareStore } from '~/compare/store';
 import { draftKey } from '~/compare/note-drafts';
 import { atomicNeed, FS_MAX, fsOf, iconW, inspChrome, inspectorBudget, keyboardOverlap, planEditor, segW, shotLayout, textBtnW, textW } from '~/compare/fit';
 import {
@@ -173,7 +173,7 @@ export function Workbench({
   const inset = useSafeAreaInsets();
   const { width: winW, height: winH, fontScale } = useWindowDimensions();
   const { items } = useMyVideos();
-  const { owner } = useCompareStore();
+  const { owner, references } = useCompareStore();
   const itemOf = useCallback((p: string | null) => (p ? (items?.find((v) => v.path === p) ?? null) : null), [items]);
 
   /* ---- 문서 · 자동 저장 ---- */
@@ -257,8 +257,9 @@ export function Workbench({
   const pair = activePair(doc);
   const aPath = aSrc?.path ?? '';
   const bPath = bSrc?.path ?? null;
-  const marks = pair?.anchors ?? { a: null, b: null };
-  const semantic: AnchorSemantic = pair?.semantic ?? 'footContact';
+  const [alignment, setAlignment] = useState<Pick<PairState, 'anchors' | 'semantic'> | null>(null);
+  const marks = alignment?.anchors ?? pair?.anchors ?? { a: null, b: null };
+  const semantic: AnchorSemantic = alignment?.semantic ?? pair?.semantic ?? 'footContact';
   const rate = doc.transport.rate;
 
   /* ---- 단계 ---- */
@@ -400,6 +401,7 @@ export function Workbench({
     setExpand(null);
   };
   const restoreSnap = (s: NonNullable<typeof snap>) => {
+    setAlignment(null);
     let d = setActive(docRef.current, s.a, s.b);
     d = updatePair(d, { anchors: s.marks, semantic: s.semantic, rel: s.rel, loop: s.loop, views: s.views });
     edit(d);
@@ -433,6 +435,7 @@ export function Workbench({
     const relinkedPath = pickTarget.relink ? (sourceOf(docRef.current, pickTarget.relink)?.path ?? null) : null;
     const newPair = !pickTarget.relink && r.doc.active.b && !pairOf(docRef.current, r.doc.active.a, r.doc.active.b);
     const next = newPair ? startPairAtBeginning(r.doc) : r.doc;
+    setAlignment(null);
     edit(next);
     /* 넘긴 복사본은 이제 이 화면의 문서가 붙든다 */
     holdPaths(holdKey, r.doc.sources.map((x) => x.path));
@@ -454,11 +457,21 @@ export function Workbench({
   const realign = () => {
     const s = snapNow();
     stopAll();
+    setUi(INITIAL_UI);
+    setAdjustPair(null);
     setSnap(s);
-    if (marks.a != null) playerCall.seek(pa, marks.a);
-    if (marks.b != null) playerCall.seek(pb, marks.b);
-    setTimes({ a: marks.a ?? times.a, b: marks.b ?? times.b });
-    setFocus('a');
+    const sem = semantic === 'start'
+      ? (aSrc && timeOf(aSrc.events, 'footContact') == null && timeOf(aSrc.events, 'release') != null ? 'release' : 'footContact')
+      : semantic;
+    const anchors = semantic === 'start' ? {
+      a: aSrc ? anchorFromEvents(aSrc.events, sem) : null,
+      b: bSrc ? anchorFromEvents(bSrc.events, sem) : null,
+    } : { ...marks };
+    setAlignment({ anchors, semantic: sem });
+    if (anchors.a != null) playerCall.seek(pa, anchors.a);
+    if (anchors.b != null) playerCall.seek(pb, anchors.b);
+    setTimes({ a: anchors.a ?? times.a, b: anchors.b ?? times.b });
+    setFocus(anchors.a != null && anchors.b == null ? 'b' : 'a');
     setNav(navRealign(nav));
   };
   /* 기준이 바뀌면 상대 시각의 뜻이 바뀐다 — 반복 구간은 풀고(조용히 다른 장면을 되풀이하지 않게) 자리는 기준 장면으로 */
@@ -468,14 +481,24 @@ export function Workbench({
     edit(d);
   };
   const setMarks = (m: { a: number | null; b: number | null }, sem: AnchorSemantic = semantic === 'start' ? 'footContact' : semantic) => {
+    if (stage === 'align') {
+      setAlignment({ anchors: m, semantic: sem });
+      return;
+    }
     const p = activePair(docRef.current);
     const moved = !p || p.anchors.a !== m.a || p.anchors.b !== m.b;
     edit(updatePair(docRef.current, moved ? { anchors: m, semantic: sem, loop: null, rel: 0 } : { anchors: m, semantic: sem }));
   };
   const startCompare = () => {
     if (!bothMarked(marks) || !readyA || !readyB || errA || errB) return;
+    if (!offsetRange(marks.a, marks.b, ra, rb)) return toast('두 영상이 함께 재생될 수 있도록 다듬은 구간 안에서 기준을 골라 주세요.', 'info');
+    stopAll();
     /* 기준을 안 바꾸고 돌아오면 보던 자리로, 바꿨으면 기준 장면으로 */
-    const resume = snap && snap.marks.a === marks.a && snap.marks.b === marks.b ? snap.rel : 0;
+    const same = snap && snap.semantic === semantic && snap.marks.a === marks.a && snap.marks.b === marks.b;
+    const resume = same ? snap.rel : 0;
+    edit(updatePair(docRef.current, { semantic, anchors: marks, rel: resume, loop: same ? snap.loop : null }));
+    setAlignment(null);
+    setTarget('both');
     setSnap(null);
     playerCall.seek(pa, marks.a + resume);
     playerCall.seek(pb, marks.b + resume);
@@ -486,6 +509,8 @@ export function Workbench({
   /* 기준 없이 처음끼리 먼저 보기 — '시작점 기준'으로 분명히 적는다(같은 동작으로 맞춘 것이 아님) */
   const startFromBeginning = () => {
     if (!readyA || !readyB) return;
+    setAlignment(null);
+    setTarget('both');
     edit(updatePair(docRef.current, { semantic: 'start', loop: null, rel: 0 }));
     setSnap(null);
     setRestore((r) => ({ ...r, target: 0, phase: 'waiting', nonce: r.nonce + 1 }));
@@ -539,6 +564,7 @@ export function Workbench({
   const markSide = () => {
     const p = playerOf(focus);
     if (!p || !infoOf(focus)?.ready) return;
+    stopSide();
     const t = playerCall.time(p);
     const next = { ...marks, [focus]: t };
     setMarks(next);
@@ -546,18 +572,18 @@ export function Workbench({
     void Haptics.selectionAsync();
     AccessibilityInfo.announceForAccessibility(bothMarked(next) ? '두 영상의 기준 장면을 지정했어요.' : `${focus.toUpperCase()} 기준 장면을 지정했어요.`);
     const other: SideKey = focus === 'a' ? 'b' : 'a';
-    if (next[other] == null && !infoOf(other)?.error) setFocus(other);
+    if ((focus === 'a' || next[other] == null) && !infoOf(other)?.error) setFocus(other);
   };
   /* 기준 뜻(앞발 착지 · 릴리스) — 두 영상에 그 장면 표시가 있으면 그것으로 바로(짚은 것을 다시 짚지 않게). 짐작은 하지 않는다 */
   const chooseSemantic = (sem: AnchorSemantic) => {
+    if (sem === semantic) return;
+    stopSide();
     const ea = aSrc ? anchorFromEvents(aSrc.events, sem) : null;
     const eb = bSrc ? anchorFromEvents(bSrc.events, sem) : null;
-    if (ea != null && eb != null) {
-      setMarks({ a: ea, b: eb }, sem);
-      seekSide('a', ea);
-      seekSide('b', eb);
-      toast(`표시해 둔 ${ANCHOR_LABEL[sem]} 장면으로 맞췄어요.`, 'info');
-    } else edit(updatePair(docRef.current, { semantic: sem }));
+    setMarks({ a: ea, b: eb }, sem);
+    if (ea != null) seekSide('a', ea);
+    if (eb != null) seekSide('b', eb);
+    setFocus(ea != null && eb == null ? 'b' : 'a');
   };
 
   /* ---- 함께 보기 조작 ---- */
@@ -738,7 +764,22 @@ export function Workbench({
 
   /* ---- 더보기 ---- */
   const more = () => {
+    const pinned = aSrc && references.some(source => source.path === aSrc.path);
     const actions: { label: string; run: () => void; destructive?: boolean }[] = [
+      ...(aSrc && !aligning && doc.ownerId ? [{
+        label: pinned ? 'A 기준 영상 저장 해제' : 'A를 기준 영상으로 저장',
+        run: async () => {
+          const source = { ...aSrc, label: aSrc.label || labelOf('a') };
+          if ((semantic === 'footContact' || semantic === 'release') && marks.a != null)
+            source.events = { ...source.events, [semantic]: marks.a };
+          const ok = await saveReference(doc.ownerId, source, !pinned);
+          if (compareOwner() === doc.ownerId) toast(ok ? pinned ? '기준 영상에서 해제했어요.' : '새 비교의 기준 영상 탭에서 고를 수 있어요.' : '기준 영상을 저장하지 못했어요.', ok ? 'success' : 'error');
+        },
+      }] : []),
+      ...(!single && !aligning ? [
+        { label: '비교 세부 설정', run: () => toggle('compareSet') },
+        { label: '투구 장면 표시', run: () => enterContext('events') },
+      ] : []),
       { label: 'A 영상 관리', run: () => openInfo('a') },
       ...(bSrc ? [{ label: 'B 영상 관리', run: () => openInfo('b') }] : []),
       { label: '장면 모음', run: () => toggle('storyboard') },
@@ -955,6 +996,7 @@ export function Workbench({
     onFocus: () => {
       /* 도구를 숨긴 동안 영상을 일부러 누르면 도구를 되살린다(재생 · 고른 칸은 그대로) */
       if (chrome.hidden) return void chromeDo({ type: 'tapVideo', gesture: { pointers: 1, dx: 0, dy: 0, ms: 0, drawing: false, scrubbing: false } });
+      if (aligning && focus !== s) stopSide();
       setFocus(s);
       setEventSide(s);
       setDrawSide(s);
@@ -980,8 +1022,37 @@ export function Workbench({
     if (!single && !startBased && marks[s] != null) out.push({ key: `${s}:anchor`, t: (marks[s] as number) - off, label: `${s.toUpperCase()} 기준`, kind: 'anchor' });
     return out;
   };
-  const [loopEdit, setLoopEdit] = useState(false);
+  const [loopEdit, setLoopEdit] = useState(!!activePair(initial)?.loop);
   const [handle, setHandle] = useState<'start' | 'end' | null>(null);
+  const playLoop = useRef<string | null>(null);
+  const beginLoop = useEffectEvent(() => {
+    if (playLoop.current === null) return;
+    const requested = playLoop.current;
+    playLoop.current = null;
+    if (requested === pairKey && loop && canSync && screenFocused && AppState.currentState === 'active') transport.play();
+  });
+  useEffect(() => beginLoop(), [loop?.min, loop?.max, pairKey]);
+  const toggleQuickLoop = () => {
+    if (!canSync || !range) return;
+    if (loop) {
+      playLoop.current = null;
+      edit(updatePair(docRef.current, { loop: null }));
+      setLoopEdit(false);
+      setHandle(null);
+      return;
+    }
+    const center = sideT ? relFrom(sideT) ?? rel : rel;
+    const length = Math.min(2, range.max - range.min);
+    const start = Math.max(range.min, Math.min(center - length / 2, range.max - length));
+    const span = fitLoop({ start, end: start + length }, range);
+    if (!span) return toast('두 영상이 겹치는 시간이 너무 짧아 반복할 수 없어요.', 'info');
+    takeControl();
+    if (sideT) chooseTarget('both');
+    if (phase !== 'playing' || sideT) playLoop.current = pairKey;
+    edit(updatePair(docRef.current, { loop: span }));
+    setLoopEdit(true);
+    setHandle('start');
+  };
   const setLoopEdge = (edge: 'start' | 'end', t: number) => {
     if (!range) return;
     const cur = loopSpan ?? { start: range.min, end: range.max };
@@ -1230,7 +1301,6 @@ export function Workbench({
         rows.push(
           flowRow('base', [
             btn('home', '맞춘 장면으로', <TextBtn label="맞춘 장면으로" disabled={!canSync} onPress={() => userSeek(0)} />),
-            btn('again', '장면 다시 맞추기', <TextBtn label="장면 다시 맞추기" onPress={() => (setUi(INITIAL_UI), realign())} />),
           ])
         );
         const modeLabels = ['실제 시간', '동작 길이 맞춤'];
@@ -1650,9 +1720,9 @@ export function Workbench({
             key: 'go',
             essential: true,
             push: true,
-            w: textBtnW('비교 보기', fs),
+            w: textBtnW('기준 적용', fs),
             compactW: iconW,
-            node: <TextBtn label="비교 보기" a11y="맞춘 장면으로 비교 보기, 멈춘 채 열어요" primary={canStart} disabled={!canStart} onPress={startCompare} />,
+            node: <TextBtn label="기준 적용" a11y="맞춘 장면으로 비교 보기, 멈춘 채 열어요" primary={canStart} disabled={!canStart} onPress={startCompare} />,
             compactNode: <IconBtn icon="arrow-right" label="맞춘 장면으로 비교 보기, 멈춘 채 열어요" on={canStart} disabled={!canStart} onPress={startCompare} />,
           },
         ])}
@@ -1755,7 +1825,7 @@ export function Workbench({
       />
     );
   }
-  const dock: { key: string; icon: IconName; label: string; a11y?: string; on: boolean; run: () => void }[] = single
+  const dock: { key: string; icon: IconName; label: string; a11y?: string; on: boolean; disabled?: boolean; run: () => void }[] = single
     ? [
         { key: 'draw', icon: 'pencil', label: '그리기', on: false, run: () => enterContext('draw') },
         { key: 'events', icon: 'flag', label: '장면', on: false, run: () => enterContext('events') },
@@ -1763,9 +1833,9 @@ export function Workbench({
         { key: 'add', icon: 'plus', label: '비교 영상', a11y: '비교 영상 추가', on: false, run: () => openPick('b') },
       ]
     : [
-        { key: 'align', icon: 'target', label: '맞추기', a11y: '맞추기 · 반복 · 배치', on: ui.inspector === 'compareSet', run: () => toggle('compareSet') },
+        { key: 'align', icon: 'target', label: '장면 맞추기', on: false, run: realign },
+        { key: 'loop', icon: 'refresh-cw', label: loop ? '반복 켜짐' : '구간 반복', a11y: loop ? '구간 반복 끄기' : '구간 반복 켜기', on: !!loop, disabled: !canSync, run: toggleQuickLoop },
         { key: 'draw', icon: 'pencil', label: '그리기', on: false, run: () => enterContext('draw') },
-        { key: 'events', icon: 'flag', label: '장면', on: false, run: () => enterContext('events') },
         { key: 'notes', icon: 'sticky-note', label: '메모', on: false, run: () => enterContext('notes') },
       ];
   /* 도구 칸 이름 — 칸 폭에 들어가면 보이고, 큰 글씨로 안 들어가면 그림만(이름은 VoiceOver 가 읽는다 — 글자를 줄이지 않는다) */
@@ -1779,9 +1849,10 @@ export function Workbench({
             key={d.key}
             accessibilityRole="button"
             accessibilityLabel={d.a11y ?? d.label}
-            accessibilityState={{ selected: d.on }}
+            accessibilityState={{ selected: d.on, disabled: !!d.disabled }}
+            disabled={d.disabled}
             onPress={d.run}
-            style={[st.dockItem, landscape && { flex: 0, width: dockItemW }, { backgroundColor: d.on ? c.skyTint : c.chip }]}
+            style={[st.dockItem, landscape && { flex: 0, width: dockItemW }, { backgroundColor: d.on ? c.skyTint : c.chip, opacity: d.disabled ? 0.45 : 1 }]}
           >
             <Icon name={d.icon} size={20} color={d.on ? c.link : c.ink} />
             {named ? (
