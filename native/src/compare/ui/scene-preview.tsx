@@ -21,9 +21,9 @@ const moduleName = 'ExpoRouterNativeLinkPreview';
 export const hasSystemScenePreview = Platform.OS === 'ios' && !Platform.isTV &&
   (globalThis as typeof globalThis & { RN$Bridgeless?: boolean }).RN$Bridgeless === true &&
   !!requireOptionalNativeModule(moduleName);
-const NativeLinkPreview = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewProps>(moduleName, 'NativeLinkPreviewView') : null;
-const NativeLinkPreviewContent = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewContentProps>(moduleName, 'NativeLinkPreviewContentView') : null;
-const NativeLinkPreviewAction = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewActionProps>(moduleName, 'LinkPreviewNativeActionView') : null;
+export const NativeLinkPreview = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewProps>(moduleName, 'NativeLinkPreviewView') : null;
+export const NativeLinkPreviewContent = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewContentProps>(moduleName, 'NativeLinkPreviewContentView') : null;
+export const NativeLinkPreviewAction = hasSystemScenePreview ? requireNativeView<NativeLinkPreviewActionProps>(moduleName, 'LinkPreviewNativeActionView') : null;
 
 function useSceneFrame(player: VideoPlayer, time: number) {
   const [frame, setFrame] = useState<VideoThumbnail | null>(null);

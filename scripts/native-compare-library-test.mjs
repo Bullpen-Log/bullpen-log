@@ -92,6 +92,9 @@ function uiRuntime() {
       return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
     },
     useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useDeferredValue: value => value,
+    useRef: initial => { const i = slot++; return state[i] ??= { current: initial }; },
     useEffect(fn, deps) {
       const i = slot++;
       if (effects[i]?.every((d, k) => d === deps[k])) return;
@@ -103,13 +106,14 @@ function uiRuntime() {
   const jsx = (type, props) => ({ type, props });
   const mocks = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { View: 'View', FlatList: 'FlatList', Modal: 'Modal', Pressable: 'Pressable', Text: 'Text',
+    'react-native': { View: 'View', FlatList: 'FlatList', SectionList: 'SectionList', TextInput: 'TextInput', Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text',
       ActivityIndicator: 'ActivityIndicator', StyleSheet: { create: v => v, absoluteFill: {} } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     '@expo/ui/swift-ui/modifiers': { datePickerStyle: () => ({}) },
-    '~/lib/ui': { usePalette: () => ({}), TYPE: {} }, '~/videos/text': { durationText: () => '0:03' },
+    '~/lib/ui': { usePalette: () => ({}), TYPE: {}, SPACE: { side: 16 } }, '~/videos/text': { durationText: () => '0:03' },
     '~/compare/ui/workspace-parts': { TextBtn: 'TextBtn', IconBtn: 'IconBtn' },
-    '~/compare/ui/photo-movie-preview': { PhotoMoviePreview: 'PhotoMoviePreview' },
+    '~/compare/ui/photo-preview-tile': { PhotoPreviewTile: 'PhotoPreviewTile' },
+    '~/compare/ui/photo-collection-menu': { PhotoCollectionMenu: 'PhotoCollectionMenu' },
   };
   return { mocks, render(fn) { slot = 0; return fn(); }, unmount() { cleanup.forEach(stop => stop?.()); } };
 }
@@ -121,55 +125,66 @@ function find(node, match) {
   return children.map(child => find(child, match)).find(Boolean) ?? null;
 }
 
-test('real grid cells keep selection separate from playable preview, including when both slots are full', () => {
+test('grid fills each row at fractional widths on rotation and keeps partial rows the same size', () => {
   const rt = uiRuntime();
   const { PhotoLibraryGrid } = compile('ui/photo-library-grid.tsx', rt.mocks);
   const movie = asset(6);
-  const selected = [];
-  const props = { width: 320, max: 2, full: true, picked: ['ph://1','ph://2'], busy: false,
-    onPick: item => selected.push(item), library: { photos: { status: 'ready', assets: [movie], more: 'end' } } };
-  const render = () => rt.render(() => PhotoLibraryGrid(props));
-  const cell = () => find(render(), n => n.type === 'FlatList').props.renderItem({ item: movie });
-  assert.equal(cell().type, 'Pressable');
-  cell().props.onPress();
-  assert.deepEqual(selected, []);
-  cell().props.onLongPress();
-  const preview = find(render(), n => n.type === 'PhotoMoviePreview');
-  assert.deepEqual(preview.props.photo, movie);
-  assert.deepEqual(selected, []);
-  preview.props.onClose();
-  assert.equal(find(render(), n => n.type === 'PhotoMoviePreview'), null);
+  const picks = [];
+  const props = { width: 321.5, max: 2, full: true, picked: ['ph://1','ph://2'], busy: false,
+    onPick: item => picks.push(item), library: { photos: { status: 'ready', assets: [movie], more: 'end' } } };
+  for (const width of [321.5, 873.75, 402]) {
+    props.width = width;
+    const tree = rt.render(() => PhotoLibraryGrid(props));
+    const list = find(tree, n => n.type === 'FlatList');
+    const tile = index => list.props.renderItem({item:movie, index});
+    const first = tile(0);
+    assert.equal(first.type,'PhotoPreviewTile');
+    assert.equal(first.props.width, tile(list.props.numColumns).props.width);
+    assert.ok(Math.abs(first.props.width * list.props.numColumns + 2 * (list.props.numColumns - 1) - width) < 0.00001);
+    first.props.onSelect();
+    assert.deepEqual(picks,[]);
+  }
   props.full = false;
-  cell().props.onPress();
-  assert.deepEqual(selected, [movie]);
+  const list = find(rt.render(() => PhotoLibraryGrid(props)), n => n.type === 'FlatList');
+  list.props.renderItem({item:movie, index:0}).props.onSelect();
+  assert.deepEqual(picks,[movie]);
 });
 
-test('preview resolves only the held Photos asset, plays it with system controls and leaves its file intact', async () => {
+test('album menu and scoped empty result stay available without changing the selected videos', () => {
+  const rt = uiRuntime(), current = {id:'alpha', title:'연습'};
+  let loads = 0;
+  const props = { width:390, max:2, full:false, picked: ['ph://6', null], busy:false, onPick:()=>assert.fail('changed slots'),
+    library:{ photos:{status:'ready',assets:[],before:new Date(2022,0,2).getTime(),more:'end'}, collection:current,
+      collections:{status:'ready',items:[current]},loadCollections(){loads++;} }};
+  const { PhotoLibraryGrid } = compile('ui/photo-library-grid.tsx',rt.mocks);
+  const render = () => rt.render(() => PhotoLibraryGrid(props));
+  const control = find(render(), n => n.props?.accessibilityLabel === '앨범 및 분류' || n.props?.a11y === '앨범 및 분류');
+  assert.ok(control);
+  control.props.onPress();
+  assert.equal(loads,1);
+  assert.ok(find(render(),n=>n.type==='PhotoCollectionMenu'));
+  const list = find(render(), n=>n.type==='FlatList');
+  const words = JSON.stringify(list.props.ListEmptyComponent);
+  assert.match(words,/연습/);
+  assert.match(words,/2022/);
+  assert.deepEqual(props.picked,['ph://6',null]);
+});
+
+test('album search includes folders, keeps native IDs, and separates user albums and smart categories', () => {
   const rt = uiRuntime();
-  const reads = [], deleted = [], played = [];
-  const uri = 'file:///Photos/DCIM/6.MOV#ticket';
-  const { PhotoMoviePreview } = compile('ui/photo-movie-preview.tsx', { ...rt.mocks,
-    'expo-media-library': { AssetUriVersion: { CURRENT: 'current' }, Asset: class {
-      constructor(id) { this.id = id; } async getUri(opts) { reads.push([this.id,opts.version]); return uri; }
-    } },
-    'expo-file-system': { Paths: {document: {uri:'file:///app/Documents/'}}, File: class { delete() { deleted.push(true); } } },
-    expo: { useEvent: () => ({ status: 'readyToPlay' }) },
-    'expo-video': { useVideoPlayer(source, setup) {
-      const player = { play: () => played.push(source) }; setup(player); return player;
-    }, VideoView:'VideoView' },
-  });
-  const render = () => rt.render(() => PhotoMoviePreview({photo:asset(6), onClose() {}}));
-  render(); await Promise.resolve();
-  const clip = find(render(), n => n.type?.name === 'PreviewPlayer');
-  assert.equal(clip.props.uri, uri);
-  const video = find(clip.type(clip.props), n => n.type === 'VideoView');
-  assert.ok(video.props.nativeControls);
-  assert.deepEqual(reads,[['ph://6','current']]);
-  assert.deepEqual(played,[uri]);
-  rt.unmount();
-  assert.deepEqual(deleted,[]);
+  const { photoCollectionSections } = compile('ui/photo-collection-menu.tsx',rt.mocks);
+  const items=[
+    {id:'one',title:'연습',type:'album',folderName:'팀 / 가을'},
+    {id:'two',title:'연습',type:'album',folderName:'팀 / 겨울'},
+    {id:'shared-as-album',title:'공유받은 투구',type:'album'},
+    {id:'favorite',title:'즐겨찾는 항목',type:'smartAlbum'},
+  ];
+  const sections=photoCollectionSections(items,'');
+  assert.deepEqual(new Set(sections.flatMap(section=>section.data.map(item=>item.id))),new Set(items.map(item=>item.id)));
+  assert.equal(sections.find(s=>s.data.some(a=>a.id==='favorite')).data.length,1);
+  assert.deepEqual(photoCollectionSections(items,'겨울').flatMap(s=>s.data.map(a=>a.id)),['two']);
+  assert.equal(photoCollectionSections(items,'연습').flatMap(s=>s.data).length,2);
 });
-
 test('foreground refresh keeps an open preview mounted while rechecking access', async () => {
   let finish;
   let count = 0;
@@ -182,4 +197,27 @@ test('foreground refresh keeps an open preview mounted while rechecking access',
   finish({granted:false,canAskAgain:false});
   await pending;
   assert.equal(state().status, 'permission');
+});
+
+test('limited Photos offers the two system pickers, and UIKit dismisses the album menu before opening one', () => {
+  for (const label of ['시스템 사진 앱에서 선택','파일에서 선택']) {
+    const rt = uiRuntime(), events = [];
+    const { PhotoCollectionMenu } = compile('ui/photo-collection-menu.tsx', rt.mocks);
+    const props = { full: false, busy: false, onClose: () => events.push('closed'),
+      onBrowse: () => events.push('photos'), onFiles: () => events.push('files'),
+      library: { photos:{status:'ready',limited:true}, collection:null,
+        collections:{status:'ready',items:[{id:'hidden',title:'권한 밖 앨범',type:'album'}]} } };
+    const render = () => rt.render(() => PhotoCollectionMenu(props));
+    const original = render();
+    const list = find(original, n=>n.type==='SectionList');
+    assert.equal(list.props.sections.length,0);
+    assert.ok(find(list.props.ListHeaderComponent,n=>n.props?.label==='사진 접근 관리'));
+    assert.equal(find(original,n=>n.type==='TextInput'), null);
+    find(list.props.ListHeaderComponent,n=>n.props?.accessibilityLabel===label).props.onPress();
+    assert.deepEqual(events,[]);
+    const modal = render();
+    assert.equal(modal.props.visible, false);
+    modal.props.onDismiss();
+    assert.deepEqual(events,['closed',label==='파일에서 선택'?'files':'photos']);
+  }
 });
