@@ -145,6 +145,11 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
     >
       <PageHead title="트레이닝">
         {!sharedHeader && <MenuButton />}
+        <Press accessibilityRole="button" accessibilityLabel="지난 트레이닝 기록"
+          onPress={() => onWeb(recordsHref({ category: 'training', view: 'stats' }))}
+          style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: c.chip, borderRadius: 13 }}>
+          <Text style={[TYPE.buttonCompact, { color: c.link }]}>기록</Text>
+        </Press>
       </PageHead>
 
       <View style={styles.sectionHead}>

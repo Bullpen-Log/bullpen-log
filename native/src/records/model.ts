@@ -67,6 +67,7 @@ export function detailOf(r: RecordItem, speed: SpeedUnit | null = null): RecordD
   let note: string | null = null;
   if (r.kind === 'pitch') {
     const maxSpeed = speed && !r.rested ? formatSpeed(r.maxKmh, speed) : null;
+    if (r.effortPct != null && !r.rested) facts.push({ label: '체감 강도', value: `${r.effortPct}%` });
     if (maxSpeed) facts.push({ label: '최고 구속', value: maxSpeed });
     if (r.videos > 0) facts.push({ label: '영상', value: `${r.videos}개` });
     note = r.memo;
@@ -74,8 +75,11 @@ export function detailOf(r: RecordItem, speed: SpeedUnit | null = null): RecordD
     const sleep = sleepQualityWord(r.sleepQuality);
     if (sleep) facts.push({ label: '수면', value: sleep });
     note = r.note;
-  } else if (r.kind === 'training' && r.count > 0 && (r.minutes != null || r.active)) {
-    facts.push({ label: '완료 종목', value: `${r.count}개` });
+  } else if (r.kind === 'training') {
+    if (r.intensity != null) facts.push({ label: '강도', value: `${r.intensity}/10` });
+    if (r.status === 'partial') facts.push({ label: '상태', value: '자동 종료' });
+    if (r.count > 0 && (r.minutes != null || r.active)) facts.push({ label: '완료 종목', value: `${r.count}개` });
+    note = r.note ?? null;
   }
   return { facts, note, empty: facts.length || note ? null : '추가 기록 없음' };
 }
@@ -116,8 +120,11 @@ export function searchRecords(items: readonly RecordItem[], query: string, filte
   return items
     .filter((r) => passes(r, filter))
     .filter((r) => {
-      const memo = r.kind === 'pitch' ? r.memo : r.kind === 'checkin' ? r.note : null;
-      return `${KIND_LABEL[r.kind]} ${titleOf(r)} ${memo ?? ''} ${r.date} ${korDay(r.date)}`.toLowerCase().includes(q);
+      const memo = r.kind === 'pitch' ? r.memo : 'note' in r ? r.note : null;
+      const names = 'exerciseNames' in r ? r.exerciseNames?.join(' ') : null;
+      const program = r.kind === 'training' ? r.programLabel : null;
+      return [KIND_LABEL[r.kind], titleOf(r), memo, names, program, r.date, korDay(r.date)]
+        .join(' ').toLowerCase().includes(q);
     })
     .sort(byTimeDesc);
 }
@@ -169,35 +176,75 @@ export function timeText(at: string | null): string | null {
   return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export type RecordsPeriod = '7' | '30' | '90';
+export type RecordsPreset = '7' | '30' | '90';
+export type RecordsRange = { from: string; to: string };
+export type RecordsPeriod = RecordsPreset | RecordsRange;
 
-type RecordedKind = RecordItem['kind'] | 'rest';
+export function recordsRange(period: RecordsPeriod, today: string): RecordsRange {
+  return typeof period === 'string' ? { from: shiftDateKey(today, 1 - Number(period)), to: today } : period;
+}
 
-const RECORDED_KINDS: readonly RecordedKind[] = ['pitch', 'rest', 'training', 'armcare', 'drill', 'checkin'];
-const RECORDED_LABELS: Record<RecordedKind, string> = { ...KIND_LABEL, rest: '휴식', checkin: '체크인' };
+/** Each server request covers at most 400 inclusive days. No days are shared between requests. */
+export function recordsRangeChunks({ from, to }: RecordsRange): RecordsRange[] {
+  const chunks: RecordsRange[] = [];
+  for (let first = from; first <= to;) {
+    const edge = shiftDateKey(first, 399);
+    const last = edge < to ? edge : to;
+    chunks.push({ from: first, to: last });
+    if (last === to) break;
+    first = shiftDateKey(last, 1);
+  }
+  return chunks;
+}
+
+export type TrainingFilter = 'all' | 'training' | 'armcare' | 'drill';
+
+export function performedWorkout(item: Extract<RecordItem, { kind: 'training' }>) {
+  return item.count > 0 || (item.setCount ?? 0) > 0 || (item.seconds ?? 0) > 0 || (item.minutes ?? 0) > 0;
+}
+
+export function statsRecords(items: readonly RecordItem[], range: RecordsRange, filter: RecordFilter, training: TrainingFilter) {
+  return items.filter((r) =>
+    r.date >= range.from && r.date <= range.to && passes(r, filter)
+    && (filter !== 'training' || training === 'all' || r.kind === training)
+    && !(r.kind === 'training' && r.active && !performedWorkout(r) && r.intensity == null && !r.note)
+  ).sort(byTimeDesc);
+}
+
+type RecordedKind = RecordItem['kind'] | 'rest' | 'measurement';
+
+const RECORDED_KINDS: readonly RecordedKind[] = ['pitch', 'measurement', 'rest', 'training', 'armcare', 'drill', 'checkin'];
+const RECORDED_LABELS: Record<RecordedKind, string> = { ...KIND_LABEL, rest: '휴식', measurement: '구속 측정', checkin: '체크인' };
 
 /** Statistics use the same saved rows as the calendar, grouped by civil date. */
 export function recordsStats(items: readonly RecordItem[], today: string, period: RecordsPeriod, filter: RecordFilter) {
-  const from = shiftDateKey(today, 1 - Number(period));
+  const { from, to } = recordsRange(period, today);
   const grouped = new Map<string, { kinds: Set<RecordedKind>; count: number }>();
   let pitches = 0;
   let pitchSessions = 0;
-  let workoutMinutes: number | null = null;
+  let measurementSessions = 0;
+  let workoutSeconds: number | null = null;
+  let workoutSessions = 0;
   let checkins = 0;
   let conditionTotal = 0;
 
   for (const item of items) {
-    if (item.date < from || item.date > today || !passes(item, filter)) continue;
+    if (item.date < from || item.date > to || !passes(item, filter)) continue;
+    if (item.kind === 'training' && item.active && !performedWorkout(item) && item.intensity == null && !item.note) continue;
     const day = grouped.get(item.date) ?? { kinds: new Set<RecordedKind>(), count: 0 };
-    day.kinds.add(item.kind === 'pitch' && item.rested ? 'rest' : item.kind);
+    day.kinds.add(item.kind === 'pitch' && item.rested ? 'rest' : item.kind === 'pitch' && item.measurement ? 'measurement' : item.kind);
     day.count++;
     grouped.set(item.date, day);
 
-    if (item.kind === 'pitch' && !item.rested) {
+    if (item.kind === 'pitch' && !item.rested && !item.measurement) {
       pitches += item.pitches;
       pitchSessions++;
-    } else if (item.kind === 'training' && !item.active && item.minutes != null) {
-      workoutMinutes = (workoutMinutes ?? 0) + item.minutes;
+    } else if (item.kind === 'pitch' && item.measurement) {
+      measurementSessions++;
+    } else if (item.kind === 'training' && !item.active && performedWorkout(item)) {
+      workoutSessions++;
+      const seconds = item.seconds ?? (item.minutes != null ? item.minutes * 60 : null);
+      if (seconds != null) workoutSeconds = (workoutSeconds ?? 0) + seconds;
     } else if (item.kind === 'checkin') {
       conditionTotal += item.condition;
       checkins++;
@@ -217,5 +264,6 @@ export function recordsStats(items: readonly RecordItem[], today: string, period
     return { date, count, labels };
   });
 
-  return { from, days, pitches, pitchSessions, trainingDays, restDays, armcareDays, drillDays, workoutMinutes, checkins, averageCondition: checkins ? conditionTotal / checkins : null };
+  const workoutMinutes = workoutSeconds == null ? null : Math.round(workoutSeconds / 60);
+  return { from, days, pitches, pitchSessions, measurementSessions, trainingDays, restDays, armcareDays, drillDays, workoutMinutes, workoutSessions, checkins, averageCondition: checkins ? conditionTotal / checkins : null };
 }

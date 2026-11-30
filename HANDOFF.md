@@ -1,3 +1,10 @@
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records period and workout sets
+
+- Records opens on Calendar. Stats offers 7, 30, and 90 days or an inclusive start and end date. It shows individual records, searches performed exercise names and workout notes, and opens saved set weights and reps in place through the existing historical detail reader. It uses the Sinker palette and card controls.
+- Fixed note-only records, automatic workout endings, hidden arm-care exercises, and weeks beyond the recent data window. An archive month is fetched even after a single old pitch is saved there. Unlinked velocity sessions appear for permitted accounts and are excluded from pitch totals. Hitting and nutrition link to their existing screens. Rehabilitation remains governed by the existing availability flag.
+- Workout completion and My Videos link to an exact record. Pitch and Training history open the corresponding Stats filter. Calendar paths and save/edit permissions are preserved. Backward-compatible read additions only. No migration or native dependency change.
+- Verified local app/server types, scoped lint, native API shapes, Records 111, Home 70, pitch entry 93, release access 765, program workout 233, isolated Prisma/PGlite data, and isolated picker/list/set/archive interactions. Physical iPhone rendering and VoiceOver remain unverified.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison tools and reference videos
 
 - The comparison toolbar opens A/B scene alignment directly and starts a two-second loop around the current position, clipped to the common playback range. The timeline handles adjust its ends. Split and overlay use the same players and keep the alignment and loop. Event tagging and advanced comparison settings remain in More.

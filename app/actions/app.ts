@@ -38,6 +38,7 @@ import { loadTodayCoreCached } from '@/lib/report/today-data';
 import { armStatusOf, type ArmStatus } from '@/lib/report/arm-status';
 import { pitchNutritionLine, type NutritionLine } from '@/lib/nutrition/nudge';
 import type { FeedItem } from '@/lib/report/feed-items';
+import { validRecordDate } from '@/lib/workout/record-model';
 import { RECORDS_MAX_DAYS, loadRecordsRange, type RecordItem } from '@/lib/records/day-records';
 import {
   armcareCardData,
@@ -367,15 +368,15 @@ export async function loadAppTraining(): Promise<
  * 앱 기록 탭(2026-10-29) — 날짜별 시간순 기록(투구 · 트레이닝 · 암케어 · 메커니즘 드릴 · 체크인, lib/records/day-records.ts). 이미 남은 기록을
  * 읽기만 한다. from · to 는 날짜 키(그 사이 최대 400일) — 화면은 달마다, 찾기는 최근 1년을 부른다.
  */
-export async function loadAppRecords(from: unknown, to: unknown): Promise<{ ok: true; items: RecordItem[] } | { ok: false; error: string }> {
+export async function loadAppRecords(from: unknown, to: unknown, withMeasurements?: unknown): Promise<{ ok: true; items: RecordItem[] } | { ok: false; error: string }> {
   allowFeature('records');
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: '로그인이 필요해요.' };
-  const key = /^\d{4}-\d{2}-\d{2}$/;
-  if (typeof from !== 'string' || typeof to !== 'string' || !key.test(from) || !key.test(to)) return { ok: false, error: '날짜가 잘못됐어요.' };
-  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+  if (!validRecordDate(from) || !validRecordDate(to)) return { ok: false, error: '날짜가 잘못됐어요.' };
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (!(days >= 0 && days <= RECORDS_MAX_DAYS)) return { ok: false, error: '날짜가 잘못됐어요.' };
-  return { ok: true, items: await loadRecordsRange(user.id, from, to) };
+  const measurements = withMeasurements === true && releaseAccessFor(user).allowed.includes('velocity');
+  return { ok: true, items: await loadRecordsRange(user.id, from, to, measurements) };
 }
 
 /**

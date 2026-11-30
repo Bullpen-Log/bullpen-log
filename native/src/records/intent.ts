@@ -15,7 +15,7 @@ export const RECORDS_PATH = '/records';
 export type RecordsCategory = 'all' | 'pitch' | 'training' | 'condition';
 export const RECORDS_CATEGORIES: readonly RecordsCategory[] = ['all', 'pitch', 'training', 'condition'];
 
-export type RecordsIntent = { date: string | null; category: RecordsCategory; recordId: string | null; recent: boolean };
+export type RecordsIntent = { date: string | null; category: RecordsCategory; recordId: string | null; recent: boolean; view?: 'stats' };
 
 const KIND_CATEGORY: Record<RecordItem['kind'], Exclude<RecordsCategory, 'all'>> = {
   pitch: 'pitch',
@@ -41,23 +41,25 @@ export function categoryOfRecordId(id: string): Exclude<RecordsCategory, 'all'> 
 }
 
 /** 받은 값을 거른 부탁 — 모르는 값은 버리고(오늘 · 전체로) 화면이 죽지 않게 */
-export function recordsIntent(raw: { date?: unknown; category?: unknown; recordId?: unknown; recent?: unknown } = {}): RecordsIntent {
+export function recordsIntent(raw: { date?: unknown; category?: unknown; recordId?: unknown; recent?: unknown; view?: unknown } = {}): RecordsIntent {
   const date = isDateKey(raw.date) ? raw.date : null;
   const category = RECORDS_CATEGORIES.includes(raw.category as RecordsCategory) ? (raw.category as RecordsCategory) : 'all';
   let recordId = typeof raw.recordId === 'string' && RECORD_ID.test(raw.recordId) ? raw.recordId : null;
   /* 투구 묶음으로 열면서 트레이닝 기록을 가리키면 그 기록은 버린다(묶음을 몰래 바꾸지 않는다) */
   if (recordId && category !== 'all' && categoryOfRecordId(recordId) !== category) recordId = null;
-  return { date, category, recordId, recent: raw.recent === true && date == null };
+  const stats = raw.view === 'stats' && !date && !recordId;
+  return { date, category, recordId, recent: !stats && raw.recent === true && date == null, ...(stats ? { view: 'stats' } : {}) };
 }
 
 /** 부탁 → 주소(같은 부탁은 같은 주소) */
-export function recordsHref(raw: { date?: string | null; category?: RecordsCategory; recordId?: string | null; recent?: boolean } = {}): string {
+export function recordsHref(raw: { date?: string | null; category?: RecordsCategory; recordId?: string | null; recent?: boolean; view?: 'stats' } = {}): string {
   const i = recordsIntent(raw);
   const q: string[] = [];
   if (i.date) q.push(`date=${i.date}`);
   if (i.category !== 'all') q.push(`cat=${i.category}`);
   if (i.recordId) q.push(`id=${encodeURIComponent(i.recordId)}`);
   if (i.recent) q.push('recent=1');
+  if (i.view) q.push('view=stats');
   return q.length ? `${RECORDS_PATH}?${q.join('&')}` : RECORDS_PATH;
 }
 
@@ -79,7 +81,7 @@ export function recordsIntentOfHref(href: string): RecordsIntent | null {
     } catch {
       id = null;
     }
-    return recordsIntent({ date: sp.get('date'), category: sp.get('cat'), recordId: id, recent: sp.get('recent') === '1' });
+    return recordsIntent({ date: sp.get('date'), category: sp.get('cat'), recordId: id, recent: sp.get('recent') === '1', view: sp.get('view') });
   }
   /* 옛 투구 기록 달력(?view=log) — 날짜를 주면 그날, 아니면 최근 투구 */
   if (path === '/videos' && sp.get('view') === 'log') {

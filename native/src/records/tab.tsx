@@ -6,6 +6,7 @@ import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
+import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
@@ -19,9 +20,9 @@ import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/sh
 import { useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, dayRecords, korDay, monthWeeks, sameDayIn, searchRecords, shiftMonth, type RecordFilter, type RecordsPeriod } from './model';
+import { FILTERS, CATEGORY_LABEL, dayRecords, korDay, monthWeeks, recordsRange, sameDayIn, searchRecords, shiftMonth, type RecordFilter, type RecordsPeriod } from './model';
 import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
-import { loadOlderMonth, reloadRecords, resetRecordsStore, useRecords } from './store';
+import { loadOlderMonth, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
 import { TimelineRow } from './row';
 import { RecordsStats } from './stats';
 import { useRecordsPull } from './pull-refresh';
@@ -71,9 +72,11 @@ export function RecordsTab({
   const stackContent = width < 360 || fontScale >= 1.3;
   const { speed } = usePrefs();
   const release = useRelease();
+  const measurementsAllowed = canOpen('/velocity', release);
   const s = useRecords(today);
   const [view, setView] = useState<RecordsView>('calendar');
   const [period, setPeriod] = useState<RecordsPeriod>('30');
+  const [readRevision, setReadRevision] = useState(0);
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
   const [railReset, setRailReset] = useState(0);
@@ -86,6 +89,7 @@ export function RecordsTab({
   const [viewportHeight, setViewportHeight] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
   const [refreshing, setRefreshing] = useState<RefreshKind | null>(null);
+  const stats = useRecordsStatsItems(recordsRange(period, today), s, view === 'stats', readRevision);
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const active = useTabActive();
   const [wasActive, setWasActive] = useState(active);
@@ -126,9 +130,11 @@ export function RecordsTab({
 
   const items = useMemo(() => {
     const byId = new Map<string, RecordItem>();
-    for (const r of [...Object.values(s.older).flat(), ...(s.items ?? [])]) byId.set(r.id, r);
-    return [...byId.values()];
-  }, [s.items, s.older]);
+    for (const r of [...Object.values(s.older).flat(), ...(s.items ?? []), ...s.pending]) byId.set(r.id, r);
+    return [...byId.values()].filter((r) => measurementsAllowed || r.kind !== 'pitch' || !r.measurement);
+  }, [measurementsAllowed, s.items, s.older, s.pending]);
+  const statsItems = useMemo(() => measurementsAllowed ? stats.items
+    : stats.items?.filter((r) => r.kind !== 'pitch' || !r.measurement) ?? null, [measurementsAllowed, stats.items]);
 
   /* 날짜를 안 준 부탁의 날 — 목록이 있어야 안다. 없으면(아직 받는 중) 기다린다 */
   const dayFor = (w: Waiting, list: readonly RecordItem[] | null): string | null => {
@@ -157,6 +163,7 @@ export function RecordsTab({
     try {
       await reloadRecords(today);
       if (view === 'calendar') await loadOlderMonth(month, true);
+      setReadRevision((n) => n + 1);
     } finally {
       setRefreshing(null);
     }
@@ -167,7 +174,11 @@ export function RecordsTab({
   useEffect(() => { void loadOlderMonth(month); }, [month, s.from]);
   /* 다른 탭 · 위에 쌓인 화면(투구 기록 · 운동 · 체크인)에서 돌아오면 새로 받는다 — 날짜 · 묶음 · 자리는 그대로 */
   useOnTabActive(() => void reloadRecords(today));
-  useFocusRefresh(() => void reloadRecords(today));
+  useFocusRefresh(() => {
+    void reloadRecords(today);
+    if (view === 'calendar') void loadOlderMonth(month, true);
+    setReadRevision((n) => n + 1);
+  });
   const scroll = useAnimatedRef<Animated.ScrollView>();
   useRetapTop(() => scroll.current?.scrollTo({ y: 0, animated: true }));
   const previousView = useRef(view);
@@ -184,15 +195,20 @@ export function RecordsTab({
   useRecordsIntent((i, { fromSave }) => {
     setFocus(i.recordId ? { id: i.recordId } : null);
     if (fromSave) return;
-    setView('calendar');
+    setView(i.view === 'stats' ? 'stats' : 'calendar');
     setRailReset((n) => n + 1);
     setCalendarJump(null);
-    setExpandedRecord(null);
+    setExpandedRecord(i.recordId);
     setExpanded(false);
     if (searchOpen) Keyboard.dismiss();
     setSearchOpen(false);
     setQuery('');
     setFilter(i.category);
+    if (i.view === 'stats') {
+      setWaiting(null);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
     if (i.date) {
       setWaiting(null);
       setSelected(i.date);
@@ -263,11 +279,11 @@ export function RecordsTab({
     if (r.kind === 'checkin') return actions;
     if (r.kind === 'pitch') {
       const id = pitchLogIdOf(r.id);
-      if (id && !r.rested && canOpen('/pitch/edit', release)) {
+      if (id && !r.rested && !r.measurement && canOpen('/pitch/edit', release)) {
         actions.push({ label: '수정', onPress: () => pushOpen(pitchEntryHref(r.date, id) as Href) });
       }
       const href = `/pitch/${r.date}` as const;
-      if (canOpen(href, release)) actions.push({ label: '그날 투구 상세', onPress: () => pushOpen(href) });
+      if (canOpen(href, release)) actions.push({ label: r.measurement ? '측정 상세' : '그날 투구 상세', onPress: () => pushOpen(href) });
       return actions;
     }
     const href = `/training/day/${r.date}?kind=${r.kind}` as const;
@@ -278,7 +294,15 @@ export function RecordsTab({
     return actions;
   };
 
+  const workoutVisible = (r: RecordItem) => (r.kind === 'training' || r.kind === 'armcare' || r.kind === 'drill')
+    && canOpen(`/training/day/${r.date}?kind=${r.kind}`, release);
   const showingCalendar = view === 'calendar';
+  const periodEnd = recordsRange(period, today).to;
+  const related = showingCalendar ? [] : [
+    { title: '타격 기록', href: '/hitting' },
+    { title: '영양 기록', href: `/nutrition?date=${periodEnd}` },
+    ...(REHAB_ENABLED ? [{ title: '재활 기록', href: '/rehab' }] : []),
+  ].filter(({ href }) => canOpen(href, release));
   const nextViewLabel = showingCalendar ? '통계' : '캘린더';
 
   return (
@@ -313,7 +337,6 @@ export function RecordsTab({
               Keyboard.dismiss();
               setQuery('');
             }
-            setView('calendar');
             setExpandedRecord(null);
             setSearchOpen(!searchOpen);
           }}
@@ -435,27 +458,29 @@ export function RecordsTab({
             </Animated.View>
 
             {view === 'stats' ? (
-              s.items != null ? (
-                <RecordsStats
-                  items={s.items}
-                  today={today}
-                  period={period}
-                  filter={filter}
-                  onPeriod={setPeriod}
-                  onDay={(date) => {
-                    pick(date);
-                    setView('calendar');
-                  }}
-                  c={c}
-                />
-              ) : s.error ? (
-                <View style={[styles.state, { backgroundColor: c.card }]}>
-                  <Text style={[TYPE.body, { color: c.ink }]}>{s.error}</Text>
-                  <Press accessibilityRole="button" onPress={() => void refresh()} style={[styles.retry, { backgroundColor: c.action }]}>
-                    <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
-                  </Press>
-                </View>
-              ) : <RecordsLoading color={c.muted} />
+              <RecordsStats
+                items={statsItems}
+                error={stats.error}
+                today={today}
+                period={period}
+                filter={filter}
+                query={query}
+                onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }}
+                onRetry={() => void refresh()}
+                renderRow={(r, first) => (
+                  <TimelineRow
+                    key={r.id} record={r} first={first} highlighted={false} showDate stackValue={stackContent}
+                    expanded={expandedRecord === r.id}
+                    actions={expandedRecord === r.id ? actionsFor(r) : []}
+                    showWorkout={workoutVisible(r)}
+                    revision={readRevision}
+                    speed={r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null}
+                    onToggle={() => setExpandedRecord((current) => current === r.id ? null : r.id)}
+                    c={c}
+                  />
+                )}
+                c={c}
+              />
             ) : (
               <>
                 {/* 고른 날(찾는 중이면 '찾은 기록') · 그날 투구 남기기 */}
@@ -516,6 +541,8 @@ export function RecordsTab({
                           expanded={expandedRecord === r.id}
                           stackValue={stackContent}
                           actions={expandedRecord === r.id ? actionsFor(r) : []}
+                          showWorkout={workoutVisible(r)}
+                          revision={readRevision}
                           speed={r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null}
                           onToggle={() => setExpandedRecord((current) => current === r.id ? null : r.id)}
                           onLayout={(y) => {
@@ -530,7 +557,19 @@ export function RecordsTab({
                 </Animated.View>
               </>
             )}
-            {s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
+            {related.length > 0 && !searching ? (
+              <View style={styles.related}>
+                {related.map(({ title, href }) => (
+                  <Press key={href} accessibilityRole="button" onPress={() => onTab(href)}
+                    style={[styles.relatedLink, { backgroundColor: c.card }]}
+                  >
+                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>{title}</Text>
+                    <Icon name="chevron-right" size={15} color={c.link} />
+                  </Press>
+                ))}
+              </View>
+            ) : null}
+            {(view === 'calendar' || stats.items) && s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
 
           </Animated.ScrollView>
         </View>
@@ -580,6 +619,8 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 13, paddingVertical: 6 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  related: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  relatedLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 3 },
   chip: { minWidth: 44, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },

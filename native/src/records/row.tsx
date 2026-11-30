@@ -4,7 +4,8 @@ import type { SpeedUnit } from '@/lib/units';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { TYPE, withAlpha, type Palette } from '~/lib/ui';
-import { detailOf, rowOf, timeText } from './model';
+import { detailOf, korDay, rowOf, timeText } from './model';
+import { WorkoutPreview } from './workout-preview';
 
 type RecordAction = { label: string; onPress: () => void };
 
@@ -28,6 +29,9 @@ export function TimelineRow({
   highlighted,
   expanded,
   stackValue,
+  showDate = false,
+  showWorkout = false,
+  revision = 0,
   actions,
   speed,
   onToggle,
@@ -39,21 +43,28 @@ export function TimelineRow({
   highlighted: boolean;
   expanded: boolean;
   stackValue: boolean;
+  showDate?: boolean;
+  showWorkout?: boolean;
+  revision?: number;
   actions: RecordAction[];
   speed: SpeedUnit | null;
   onToggle: () => void;
-  onLayout: (y: number) => void;
+  onLayout?: (y: number) => void;
   c: Palette;
 }) {
   const row = rowOf(record);
-  const time = timeText(record.at);
-  const label = [row.label, row.title, row.metric, time].filter(Boolean).join(', ');
+  const time = showDate ? korDay(record.date) : timeText(record.at);
+  const names = 'exerciseNames' in record ? record.exerciseNames ?? [] : [];
+  const sub = [record.kind === 'training' ? record.programLabel : null,
+    names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}` : '') : null,
+  ].filter(Boolean).join(' · ');
+  const label = [row.label, row.title, sub, row.metric, time].filter(Boolean).join(', ');
   const accent = recordColor(record.kind, c);
   // A single, independent value never divides up the title or its unit.
   const value = row.metric?.replace(/ /g, '\u00a0');
   return (
     <View
-      onLayout={(event) => onLayout(event.nativeEvent.layout.y)}
+      onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
       style={[!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, highlighted && { backgroundColor: withAlpha(c.link, 0.12) }]}
     >
       <Press
@@ -74,6 +85,7 @@ export function TimelineRow({
               {time ? <Text style={[styles.time, { color: c.muted }]}>{time}</Text> : null}
             </View>
             <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{row.title}</Text>
+            {sub ? <Text lineBreakStrategyIOS="hangul-word" numberOfLines={2} style={[TYPE.sub, { color: c.muted }]}>{sub}</Text> : null}
           </View>
           {value ? (
             <Text style={[record.kind === 'training' && record.active ? styles.status : styles.value, { color: c.ink }]}>
@@ -83,12 +95,12 @@ export function TimelineRow({
         </View>
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={c.muted} />
       </Press>
-      {expanded ? <InlineRecordDetail record={record} actions={actions} speed={speed} c={c} /> : null}
+      {expanded ? <InlineRecordDetail record={record} actions={actions} speed={speed} showWorkout={showWorkout} revision={revision} c={c} /> : null}
     </View>
   );
 }
 
-function InlineRecordDetail({ record, actions, speed, c }: { record: RecordItem; actions: RecordAction[]; speed: SpeedUnit | null; c: Palette }) {
+function InlineRecordDetail({ record, actions, speed, showWorkout, revision, c }: { record: RecordItem; actions: RecordAction[]; speed: SpeedUnit | null; showWorkout: boolean; revision: number; c: Palette }) {
   const { facts, note, empty } = detailOf(record, speed);
   return (
     <View style={[styles.detail, { backgroundColor: c.page, borderColor: c.line }]}>
@@ -104,7 +116,10 @@ function InlineRecordDetail({ record, actions, speed, c }: { record: RecordItem;
           <Text lineBreakStrategyIOS="hangul-word" style={[styles.noteText, { color: c.ink }]}>{note}</Text>
         </View>
       ) : null}
-      {empty && !actions.length ? <Text style={[styles.detailLabel, { color: c.muted }]}>{empty}</Text> : null}
+      {showWorkout && (record.kind === 'training' || record.kind === 'armcare' || record.kind === 'drill') ? (
+        <WorkoutPreview key={record.id} date={record.date} kind={record.kind} revision={revision} c={c} />
+      ) : null}
+      {empty && !actions.length && !showWorkout ? <Text style={[styles.detailLabel, { color: c.muted }]}>{empty}</Text> : null}
       {actions.length ? (
         <View style={styles.actions}>
           {actions.map(({ label, onPress }) => (

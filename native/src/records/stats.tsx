@@ -1,116 +1,137 @@
-import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { RecordItem } from '@/lib/records/day-records';
-import { weekdayKo } from '~/home/plan-model';
 import { TYPE, type Palette } from '~/lib/ui';
-import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { korDay, recordsStats, type RecordFilter, type RecordsPeriod } from './model';
+import { RecordsRangeSheet } from './range-sheet';
+import { korDay, recordsRange, recordsStats, searchRecords, statsRecords, type RecordFilter, type RecordsPeriod, type RecordsPreset, type TrainingFilter } from './model';
 
-const PERIODS = [
-  { value: '7', label: '7일' },
-  { value: '30', label: '30일' },
-  { value: '90', label: '90일' },
-] as const;
-
-type Metric = { label: string; value: number | null; unit: string };
+const PRESETS: readonly RecordsPreset[] = ['7', '30', '90'];
+const TRAINING: { key: TrainingFilter; title: string }[] = [
+  { key: 'all', title: '모두' },
+  { key: 'training', title: '운동' },
+  { key: 'armcare', title: '암케어' },
+  { key: 'drill', title: '드릴' },
+];
+const PAGE_SIZE = 30;
+const duration = (minutes: number) =>
+  [minutes >= 60 ? `${Math.floor(minutes / 60)}시간` : '', minutes % 60 ? `${minutes % 60}분` : ''].filter(Boolean).join(' ');
 
 export function RecordsStats({
-  items,
-  today,
-  period,
-  filter,
-  onPeriod,
-  onDay,
-  c,
+  items, error, today, period, filter, query, onPeriod, onRetry, renderRow, c,
 }: {
-  items: readonly RecordItem[];
+  items: readonly RecordItem[] | null;
+  error: string | null;
   today: string;
   period: RecordsPeriod;
   filter: RecordFilter;
+  query: string;
   onPeriod: (value: RecordsPeriod) => void;
-  onDay: (date: string) => void;
+  onRetry: () => void;
+  renderRow: (row: RecordItem, first: boolean) => ReactNode;
   c: Palette;
 }) {
-  const s = useMemo(() => recordsStats(items, today, period, filter), [items, today, period, filter]);
-  const pitch: Metric = { label: '총 투구수', value: s.pitches, unit: '구' };
-  const checkins: Metric = { label: '체크인', value: s.checkins, unit: '회' };
-  const metrics: Metric[] = [{ label: '기록한 날', value: s.days.length, unit: '일' }];
-  if (filter === 'pitch') {
-    metrics.push(pitch, { label: '투구 세션', value: s.pitchSessions, unit: '회' }, { label: '휴식일', value: s.restDays, unit: '일' });
-  } else if (filter === 'training') {
-    metrics.push(
-      { label: '운동 시간', value: s.workoutMinutes, unit: '분' },
-      { label: '암케어 일수', value: s.armcareDays, unit: '일' },
-      { label: '드릴 일수', value: s.drillDays, unit: '일' },
-    );
-  } else if (filter === 'condition') {
-    metrics.push({ label: '평균 컨디션', value: s.averageCondition, unit: '/10' });
-  } else {
-    metrics.push(pitch, { label: '트레이닝 기록일', value: s.trainingDays, unit: '일' }, checkins);
-  }
+  const [picking, setPicking] = useState(false);
+  const [training, setTraining] = useState<TrainingFilter>('all');
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const range = recordsRange(period, today);
+  const { from, to } = range;
+  const displayYear = from.slice(0, 4) !== today.slice(0, 4) || to.slice(0, 4) !== today.slice(0, 4);
+  const displayDate = (date: string) => displayYear ? `${date.slice(0, 4)}년 ${korDay(date)}` : korDay(date);
+  const summary = useMemo(() => {
+    if (!items) return null;
+    const filtered = statsRecords(items, { from, to }, filter, training);
+    const counts = recordsStats(filtered, today, { from, to }, filter);
+    const matched = query.trim() ? searchRecords(filtered, query, filter) : filtered;
+    return { counts, matched };
+  }, [items, from, to, filter, training, query, today]);
+  const changePeriod = (value: RecordsPeriod) => {
+    setLimit(PAGE_SIZE);
+    onPeriod(value);
+  };
+  const s = summary?.counts;
+  const overview = !s || !summary ? null
+    : query.trim() ? `검색 결과 ${summary.matched.length}개`
+    : filter === 'pitch' ? `투구 ${s.pitchSessions}회 · ${s.pitches.toLocaleString('ko-KR')}구${s.restDays ? ` · 휴식 ${s.restDays}일` : ''}${s.measurementSessions ? ` · 측정 ${s.measurementSessions}회` : ''}`
+    : filter === 'condition' ? `체크인 ${s.checkins}회${s.averageCondition == null ? '' : ` · 평균 ${s.averageCondition.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}/10`}`
+    : filter === 'training' ? [
+      training === 'all' || training === 'training' ? `운동 ${s.workoutSessions}회` : null,
+      s.workoutMinutes != null && s.workoutMinutes > 0 ? duration(s.workoutMinutes) : null,
+      training === 'armcare' || (training === 'all' && s.armcareDays > 0) ? `암케어 ${s.armcareDays}일` : null,
+      training === 'drill' || (training === 'all' && s.drillDays > 0) ? `드릴 ${s.drillDays}일` : null,
+    ].filter(Boolean).join(' · ')
+    : `기록 ${summary.matched.length}개`;
 
   return (
     <>
       <View style={styles.period}>
-        <Segmented options={PERIODS} value={period} onChange={onPeriod} label="최근 기록 집계 기간" size="md" />
-        <Text style={[styles.range, { color: c.muted }]}>{korDay(s.from)}–{korDay(today)}</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="기록 집계 기간" style={styles.options}>
+          {PRESETS.map((value) => (
+            <Press key={value} select selected={period === value} accessibilityRole="radio" accessibilityState={{ checked: period === value }}
+              onPress={() => changePeriod(value)} style={[styles.chip, { backgroundColor: period === value ? c.action : c.card }]}>
+              <Text style={[TYPE.buttonCompact, { color: period === value ? c.onAction : c.ink }]}>{value}일</Text>
+            </Press>
+          ))}
+          <Press accessibilityRole="button" accessibilityLabel="기간 직접 선택" accessibilityState={{ expanded: picking }}
+            onPress={() => setPicking(true)} style={[styles.chip, { backgroundColor: typeof period === 'string' ? c.card : c.action }]}>
+            <Icon name="calendar-days" size={15} color={typeof period === 'string' ? c.link : c.onAction} />
+            <Text style={[TYPE.buttonCompact, { color: typeof period === 'string' ? c.ink : c.onAction }]}>기간</Text>
+          </Press>
+        </View>
+        <Text accessibilityLiveRegion="polite" style={[TYPE.sub, styles.range, { color: c.muted }]}>
+          {from === to ? displayDate(from) : `${displayDate(from)} – ${displayDate(to)}`}
+        </Text>
       </View>
-      {s.days.length > 0 ? (
+
+      {filter === 'training' ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel="트레이닝 종류" style={styles.options}>
+          {TRAINING.map(({ key, title }) => (
+            <Press key={key} select selected={training === key} accessibilityRole="radio" accessibilityState={{ checked: training === key }}
+              onPress={() => { setTraining(key); setLimit(PAGE_SIZE); }}
+              style={[styles.smallChip, { backgroundColor: training === key ? c.skyTint : c.card }]}>
+              <Text style={[TYPE.buttonCompact, { color: training === key ? c.link : c.muted }]}>{title}</Text>
+            </Press>
+          ))}
+        </View>
+      ) : null}
+
+      {error ? (
+        <Press accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} style={[styles.state, { backgroundColor: c.card }]}>
+          <Text style={[TYPE.body, { color: c.ink }]}>{error}</Text>
+          <Text style={[TYPE.buttonCompact, { color: c.link }]}>다시 불러오기</Text>
+        </Press>
+      ) : !summary ? (
+        <ActivityIndicator accessibilityLabel="기간 기록 불러오는 중" color={c.link} style={styles.state} />
+      ) : summary.matched.length ? (
         <>
-          <View style={styles.metrics}>
-            {metrics.map((metric) => (
-              <View key={metric.label} style={[styles.metric, { backgroundColor: c.card }]}>
-                <Text style={[styles.metricLabel, { color: c.muted }]}>{metric.label}</Text>
-                <Text style={[styles.value, { color: c.ink }]}>
-                  {metric.value == null ? '—' : metric.value.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}
-                  {metric.value != null ? <Text style={[styles.unit, { color: c.muted }]}>{metric.unit}</Text> : null}
-                </Text>
-              </View>
-            ))}
+          <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>{overview}</Text>
+          <View style={[styles.list, { backgroundColor: c.card, boxShadow: c.float }]}>
+            {summary.matched.slice(0, limit).map((row, index) => renderRow(row, index === 0))}
           </View>
-          <Text accessibilityRole="header" style={[TYPE.section, styles.daysTitle, { color: c.ink }]}>기록한 날</Text>
-          <View style={[styles.list, { backgroundColor: c.card }]}>
-            {s.days.map(({ date, count, labels }, index) => (
-              <Press
-                key={date}
-                accessibilityRole="button"
-                accessibilityLabel={`${korDay(date)} ${weekdayKo(date)}요일, ${labels.join(', ')}, 기록 ${count}개`}
-                accessibilityHint="캘린더에서 그날의 기록 보기"
-                onPress={() => onDay(date)}
-                style={[styles.day, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
-              >
-                <View style={styles.dayMain}>
-                  <Text style={[styles.dayLabel, { color: c.ink }]}>{korDay(date)} {weekdayKo(date)}</Text>
-                  <Text style={[styles.dayTypes, { color: c.muted }]}>{labels.join(' · ')}</Text>
-                </View>
-                <Text style={[styles.dayTypes, { color: c.muted }]}>{count}개</Text>
-                <Icon name="chevron-right" color={c.muted} size={16} />
-              </Press>
-            ))}
-          </View>
+          {summary.matched.length > limit ? (
+            <Press accessibilityRole="button" style={[styles.state, { backgroundColor: c.card }]} onPress={() => setLimit((n) => n + PAGE_SIZE)}>
+              <Text style={[TYPE.buttonCompact, { color: c.link }]}>기록 더 보기</Text>
+            </Press>
+          ) : null}
         </>
       ) : (
-        <Text style={[styles.empty, { color: c.muted, backgroundColor: c.card }]}>이 기간에 기록이 없어요</Text>
+        <Text style={[TYPE.body, styles.state, { color: c.muted, backgroundColor: c.card }]}>
+          {query.trim() ? '검색 결과 없음' : '이 기간에 기록 없음'}
+        </Text>
       )}
+      {picking ? <RecordsRangeSheet initial={range} today={today} c={c} onClose={() => setPicking(false)}
+        onApply={(value) => { setPicking(false); changePeriod(value); }} /> : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   period: { gap: 7 },
-  range: { fontSize: 13, textAlign: 'center' },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  metric: { flexGrow: 1, flexBasis: '45%', minHeight: 82, borderRadius: 16, padding: 13, gap: 4, justifyContent: 'center' },
-  metricLabel: { fontSize: 13, fontWeight: '600' },
-  value: { fontSize: 24, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  unit: { fontSize: 14, fontWeight: '600' },
-  daysTitle: { marginTop: 4 },
-  list: { borderRadius: 16, overflow: 'hidden' },
-  day: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
-  dayMain: { flex: 1, minWidth: 0, gap: 3 },
-  dayLabel: { fontSize: 16, fontWeight: '700' },
-  dayTypes: { fontSize: 13 },
-  empty: { padding: 22, borderRadius: 16, textAlign: 'center', fontSize: 15 },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { flexGrow: 1, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5, borderRadius: 14 },
+  smallChip: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  range: { textAlign: 'center' },
+  list: { borderRadius: 19, overflow: 'hidden' },
+  state: { padding: 16, borderRadius: 16, textAlign: 'center', alignItems: 'center', gap: 6 },
 });

@@ -24,7 +24,7 @@ import {
   recordsIntentOfHref,
   resolveRecentDate,
 } from '~/records/intent';
-import { detailOf, monthWeeks, recordsStats, rowOf } from '~/records/model';
+import { detailOf, monthWeeks, recordsRange, recordsRangeChunks, recordsStats, rowOf, searchRecords, statsRecords } from '~/records/model';
 import { clearTabIntents, openRecordsAt, openTabAt, subscribeRecordsIntent } from '~/shell/tab-intent';
 
 let n = 0;
@@ -241,6 +241,38 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(recordsStats(rows, today, '7', 'pitch').days.map((day) => day.labels), [['투구'], ['휴식'], ['투구']], '필터가 집계와 기록 날짜 목록에 함께 적용');
   eq(recordsStats(rows.filter((r) => r.kind === 'training' && r.active), today, '7', 'training').workoutMinutes, null, '미기록 운동 시간을 0분으로 바꾸지 않음');
   eq(recordsStats([], today, '90', 'condition').days, [], '빈 통계에서 날짜를 합성하지 않음');
+}
+
+{
+  const today = '2026-11-30';
+  const chosen = { from: '2024-02-29', to: '2026-03-02' };
+  eq(recordsRange(chosen, today), chosen, '직접 고른 시작과 끝을 오늘로 덮지 않음');
+  const chunks = recordsRangeChunks(chosen);
+  eq(chunks[0].from, chosen.from, '오래된 기간의 시작, 윤일 포함');
+  eq(chunks.at(-1)?.to, chosen.to, '오래된 기간의 종료 포함');
+  eq(chunks.map(({ from, to }) => (Date.parse(to) - Date.parse(from)) / 86400000 + 1), [400, 333], '한 번에 400일씩 손실 없이 읽음');
+  eq(chunks[1].from, new Date(Date.parse(chunks[0].to) + 86400000).toISOString().slice(0, 10), '기간 요청 경계에서 중복과 누락 없음');
+  eq(recordsRangeChunks({ from: today, to: today }), [{ from: today, to: today }], '하루만 선택 가능');
+
+  const row = { kind: 'training', id: 'training:old', date: '2024-02-29', at: null, title: '하체', count: 1, minutes: 20, active: false, status: 'partial', setCount: 3, exerciseNames: ['바벨 스쿼트'] } as const;
+  const memo: RecordItem = { ...row, id: 'training:memo', date: '2025-01-02', title: '운동 메모', minutes: null, count: 0, setCount: undefined, exerciseNames: [], status: 'note', intensity: 8, note: '허벅지 피로' };
+  const rows: RecordItem[] = [
+    { ...row, exerciseNames: [...row.exerciseNames] },
+    memo,
+    { ...row, exerciseNames: [], id: 'training:empty', date: chosen.to, status: 'active', active: true, minutes: null, count: 0, setCount: undefined },
+    { kind: 'drill', id: 'drill:1', date: '2025-01-01', at: null, count: 1, exerciseNames: ['힙 리드'] },
+    { kind: 'pitch', measurement: true, id: 'pitch:measure-old', title: '구속 측정', date: '2025-01-01', at: null, pitches: 6, rested: false, maxKmh: 120, videos: 0, memo: null },
+  ];
+  eq(statsRecords(rows, chosen, 'training', 'training').map((r) => r.id), ['training:memo', 'training:old'], '시작만 한 운동은 통계에서 빼고 운동 메모는 보존');
+  eq(statsRecords(rows, chosen, 'training', 'drill').map((r) => r.id), ['drill:1'], '트레이닝 안에서 드릴만 조회');
+  eq(searchRecords(rows, '스쿼트', 'training')[0]?.id, row.id, '세션 제목과 다른 실제 운동 이름 검색');
+  eq(searchRecords(rows, '리드', 'training')[0]?.id, 'drill:1', '드릴 이름 검색');
+  eq(searchRecords(rows, '허벅지', 'training')[0]?.id, memo.id, '운동 메모 검색');
+  const counts = recordsStats(rows, today, chosen, 'all');
+  eq([counts.workoutSessions, counts.workoutMinutes, counts.pitches, counts.measurementSessions], [1, 20, 0, 1], '자동 종료의 시간은 포함하고 구속만 잰 공은 투구 통계에서 따로 셈');
+  eq(recordsHref({ category: 'training', view: 'stats' }), '/records?cat=training&view=stats', '지난 운동 열기 주소');
+  eq(recordsIntentOfHref('/records?cat=training&view=stats')?.view, 'stats', '지난 운동은 캘린더 대신 기간 목록으로');
+  eq(recordsIntentOfHref('/records?date=2026-11-30&cat=training&id=training%3Aabc&view=stats')?.view, undefined, '특정 운동 링크는 날짜와 개별 기록 우선');
 }
 
 console.log(`native-records-intent: ${n}개 통과`);

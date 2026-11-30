@@ -1,6 +1,6 @@
 import { VideoAnalysisLinks } from '~/videos/analysis-links';
 import { VideoBackupCard } from '~/videos/backup-card';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { formatSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FEEL_NOTE_MAX, cleanFeelNote, type MyVideoItem, type MyVideoLog } from '@/lib/my-videos';
 import { READABLE } from '~/lib/layout';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { recordsHref } from '~/records/intent';
+import { leaveTo } from '~/shell/web-nav';
 import { useFeatured } from '~/pitch/store';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -448,7 +450,7 @@ function LogRow({ log }: { log: MyVideoLog }) {
         accessibilityRole={pitch ? 'link' : 'text'}
         accessibilityHint={pitch ? '그날 투구 기록을 열어요' : undefined}
         disabled={!pitch}
-        onPress={() => router.push(`/pitch/${log.date}` as Href)}
+        onPress={() => leaveTo(recordsHref({ date: log.date, category: 'pitch', recordId: `pitch:${log.id}` }))}
         style={styles.logRow}
       >
         <View style={[styles.logIcon, { backgroundColor: withAlpha(c.action, 0.12) }]}>

@@ -280,7 +280,7 @@ export function PitchTab({
               logs={[...(home.logs ?? []), ...(all.logs ?? [])]}
               loading={home.logs === null || (needHomeHistory && all.logs === null)}
               error={home.error || (needHomeHistory ? all.error : null)}
-              onAll={() => onWeb(recordsHref({ category: 'pitch', recent: true }))}
+              onAll={() => onWeb(recordsHref({ category: 'pitch', view: 'stats' }))}
               onOpen={(l) => onWeb(recordsHref({ date: l.date.slice(0, 10), category: 'pitch', recordId: `pitch:${l.id}` }))}
               onRetry={() => void home.reload()}
             />

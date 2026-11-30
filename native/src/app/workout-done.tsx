@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ME } from '@/lib/org/space-nav';
 import { formatSeconds } from '@/lib/exercise-meta';
 import { formatWeight, round1, type WeightUnit } from '@/lib/units';
 import { totalVolumeKg, volumeIn } from '@/lib/workout/summarize';
@@ -21,7 +22,8 @@ import { Sheet } from '~/workout/sheets';
 import { usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { leaveTo } from '~/shell/web-nav';
-import { consumeOrgReturn } from '~/org/space-store';
+import { recordsHref } from '~/records/intent';
+import { consumeOrgReturn, useSpace } from '~/org/space-store';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
@@ -45,6 +47,7 @@ const stamped = new Set<string>();
 
 export default function WorkoutDoneScreen() {
   const c = usePalette();
+  const space = useSpace();
   const inset = useSafeAreaInsets();
   const unit = useWeightUnit();
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
@@ -312,6 +315,15 @@ export default function WorkoutDoneScreen() {
       </ScrollView>
 
       <View style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), borderTopColor: c.line, backgroundColor: c.page }, READABLE]}>
+        {space.key === ME || space.hasSinker ? (
+          <Press
+            accessibilityRole="button" accessibilityLabel="저장한 운동 기록 보기"
+            onPress={() => leaveTo(recordsHref({ date: data.date, category: 'training', recordId: `training:${data.sessionId}` }))}
+            style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Text style={[st.bodyBold, { color: c.link }]}>기록 보기</Text>
+          </Press>
+        ) : null}
         <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [st.done, { backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}>
           <Text style={{ color: c.onAction, fontSize: 18, fontWeight: '700' }}>완료</Text>
         </Pressable>
