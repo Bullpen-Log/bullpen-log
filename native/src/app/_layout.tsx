@@ -1,12 +1,12 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { router, Stack, usePathname } from 'expo-router';
-import { noteTransition } from '~/shell/transition';
+import { noteTransition, whenStill } from '~/shell/transition';
 import { Toaster } from '~/shell/toast';
 import { Intro, hideSplashUnlessIntro } from '~/shell/intro';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { Appearance } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Appearance, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { FullWindowOverlay } from 'react-native-screens';
 import { WIKI_BASE } from '@/lib/wiki/categories';
@@ -74,10 +74,16 @@ export default function RootLayout() {
   // Public invitation screen uses its own name/PIN gate, never the service account.
   useReleaseGuard(path);
   const theme = useTheme();
+  const previousPath = useRef(path);
   useEffect(() => {
     const { DEFAULT, LANDSCAPE, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
     const lock = path === '/pitch/compare' ? DEFAULT : path === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
-    void ScreenOrientation.lockAsync(lock).catch(() => undefined);
+    const leavingCompare = previousPath.current === '/pitch/compare' && path !== '/pitch/compare';
+    previousPath.current = path;
+    const apply = () => { void ScreenOrientation.lockAsync(lock).catch(() => undefined); };
+    // Rotating the window during an iOS stack transition can strand its outgoing snapshot.
+    if (Platform.OS === 'ios' && leavingCompare) return whenStill(apply);
+    apply();
   }, [path]);
   useAppUpdateOnReturn();
   useEffect(() => {

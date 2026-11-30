@@ -173,24 +173,48 @@ test('Android retains the system picker byte copy without requiring an iOS asset
   assert.deepEqual(copies, [pickerUri]);
 });
 
-test('root lock follows compare, adjacent portrait routes, and pitch reading', () => {
+test('iOS restores the destination orientation after leaving comparison and cancels a superseded lock', () => {
   let path = '/pitch/compare';
   const applied = [];
+  const quiet = new Set();
+  const effects = [];
+  let hook = 0;
+  let previousPath;
   const jsx = (type, props) => ({ type, props });
   const mocks = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    react: { useEffect: fn => fn() },
-    'react-native': { Appearance: { setColorScheme() {} } },
+    react: {
+      useRef: initial => (previousPath ??= { current: initial }),
+      useEffect(fn, deps) {
+        const index = hook++;
+        const prior = effects[index];
+        if (prior && deps.every((value, i) => value === prior.deps[i])) return;
+        prior?.cleanup?.();
+        effects[index] = { deps, cleanup: fn() };
+      },
+    },
+    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} } },
     'expo-router': { router: { push() {} }, Stack: { Screen: 'screen' }, usePathname: () => path },
     'expo-splash-screen': { preventAutoHideAsync() {} },
     'expo-screen-orientation': { OrientationLock: { DEFAULT: 0, LANDSCAPE: 5, PORTRAIT_UP: 3 },
       lockAsync: async orientation => { applied.push(orientation); } },
     '~/shell/release': { useRelease() {}, useReleaseDecided: () => false },
+    '~/shell/transition': { whenStill(fn) { quiet.add(fn); return () => quiet.delete(fn); } },
     '~/lib/ui': { useTheme: () => 'light' }, '~/shell/app-update': { useAppUpdateOnReturn() {} },
     '~/lib/prefs': { usePrefs: () => ({ theme: 'system' }), prefsReady: Promise.resolve(), currentPrefs: () => ({ theme: 'system' }) },
     '../../modules/bullpen-native': { BullpenNative: {} }, '~/shell/intro': { hideSplashUnlessIntro() {} },
   };
   const render = appModule('app/_layout.tsx', mocks).default;
-  for (path of ['/pitch/compare', '/pitch-reading', '/pitch/compare', '/my-videos/view']) render();
-  assert.deepEqual(applied, [0, 5, 0, 3]);
+  const visit = next => { hook = 0; path = next; render(); };
+  visit('/pitch/compare');
+  visit('/pitch-reading');
+  assert.deepEqual(applied, [0]);
+  assert.equal(quiet.size, 1);
+  visit('/pitch/compare');
+  assert.equal(quiet.size, 0);
+  visit('/my-videos/view');
+  assert.deepEqual(applied, [0, 0]);
+  for (const apply of quiet) apply();
+  visit('/pitch-reading');
+  assert.deepEqual(applied, [0, 0, 3, 5]);
 });
