@@ -123,6 +123,22 @@ export async function makeArmcareRoutine(
   return { ok: true };
 }
 
+/**
+ * 오늘 만든 맞춤 루틴을 취소한다(2026-12-01 김민) — 만들기 전으로 돌아가 길이 · 종류를 다시 골라 만든다.
+ * 하나라도 체크했으면 취소하지 않는다: 그 체크는 '오늘 루틴에서 한 것'으로 잡혀(트레이닝 목록에서 빼는 체크 · 이번 주 강화) 루틴만 지우면
+ * 어긋난다. 그때는 다시 만들기(체크한 운동은 남는다).
+ */
+export async function cancelArmcareRoutine(): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  const today = await loadArmcareToday(user, appNow());
+  if (today.routine?.items.some((it) => today.doneToday.has(it.exerciseId))) {
+    return { error: '이미 수행한 운동이 있어 취소할 수 없어요. 다시 만들기를 써 주세요.' };
+  }
+  await prisma.dailyArmcare.deleteMany({ where: { userId: user.id, date: today.midnight } });
+  revalidatePath('/training');
+  return { ok: true };
+}
+
 async function saveRoutine(userId: string, date: Date, routine: ArmcareRoutine) {
   const plan = routine as unknown as Prisma.InputJsonValue;
   await prisma.dailyArmcare.upsert({

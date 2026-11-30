@@ -2,7 +2,7 @@ import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Alert, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { toDateKey } from '@/lib/pitch-stats';
 import { GuideTab, GuideSkeleton } from '~/armcare/guide';
 import type { AppArmcareGuideTab, AppArmcareItem, AppArmcareTodayTab } from '@/lib/armcare/today-load';
@@ -228,6 +228,25 @@ function TodayCard({
     else await reload();
     setMaking(false);
   };
+  /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
+  const cancel = () => {
+    if (making || !ready) return;
+    Alert.alert('오늘 루틴을 취소할까요?', undefined, [
+      { text: '그대로 두기', style: 'cancel' },
+      {
+        text: '루틴 취소',
+        style: 'destructive',
+        onPress: async () => {
+          setMaking(true);
+          setError(null);
+          const res = await act<{ ok: true }>('armcare.cancelArmcareRoutine');
+          if ('error' in res) setError(offlineAs(res.error, '루틴을 취소하지 못했어요.'));
+          else await reload();
+          setMaking(false);
+        },
+      },
+    ]);
+  };
 
   const shell = (body: ReactNode, tone: 'hero' | 'warn' = 'hero') => (
     <View style={[st.today, tone === 'hero' ? { backgroundColor: HERO_BG } : { backgroundColor: c.warnBg }]}>
@@ -417,6 +436,19 @@ function TodayCard({
               ? main(showList ? '구성을 확인하고 있어요' : '바뀐 구성 확인', () => setShowList(true), showList)
               : main(done > 0 ? '이어하기' : '시작하기', start, !ready, 'play.fill')}
           {changed ? <Text style={[s.small, { color: HERO_SUB }]}>이미 수행한 {done}개 운동은 그대로 남아요. 바뀐 구성은 다시 만든 뒤 적용돼요.</Text> : null}
+          {!allDone && ready ? (
+            <View style={st.choices}>
+              <Press onPress={() => void make()} disabled={making} accessibilityRole="button" style={[st.choiceChip, { flexDirection: 'row', alignItems: 'center', gap: 6, opacity: making ? 0.55 : 1 }]}>
+                <SymbolView name="arrow.clockwise" size={12} tintColor="#fff" />
+                <Text style={[s.smallBold, { color: '#fff' }]}>{making ? '만드는 중…' : '다시 만들기'}</Text>
+              </Press>
+              {done === 0 ? (
+                <Press onPress={cancel} disabled={making} accessibilityRole="button" style={[st.choiceChip, { opacity: making ? 0.55 : 1 }]}>
+                  <Text style={[s.smallBold, { color: '#fff' }]}>루틴 취소</Text>
+                </Press>
+              ) : null}
+            </View>
+          ) : null}
           {!allDone && !changed ? lengthRow : null}
           {!allDone && !changed ? choiceRow : null}
           {errorLine}
@@ -429,7 +461,6 @@ function TodayCard({
         ready={ready}
         open={showList}
         onOpen={setShowList}
-        allDone={allDone}
         changed={changed}
         making={making}
         onMake={() => void make()}
@@ -452,7 +483,6 @@ function Composition({
   ready,
   open,
   onOpen,
-  allDone,
   changed,
   making,
   onMake,
@@ -466,7 +496,6 @@ function Composition({
   ready: boolean;
   open: boolean;
   onOpen: (v: boolean) => void;
-  allDone: boolean;
   changed: boolean;
   making: boolean;
   onMake: () => void;
@@ -504,18 +533,7 @@ function Composition({
               <Press onPress={onStart} disabled={!ready} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.chip, opacity: ready ? 1 : 0.6 }]}>
                 <Text style={[s.smallBold, { color: c.ink }]}>이대로 시작하기</Text>
               </Press>
-            ) : (
-              <Press
-                onPress={onMake}
-                disabled={making || !ready || allDone}
-                accessibilityRole="button"
-                accessibilityHint={allDone ? '오늘 루틴을 모두 수행해 다시 만들지 않아요' : undefined}
-                style={[s.smallPill, { backgroundColor: c.chip, opacity: making || !ready || allDone ? 0.5 : 1 }]}
-              >
-                <SymbolView name="arrow.clockwise" size={12} tintColor={c.ink} />
-                <Text style={[s.smallBold, { color: c.ink }]}>{making ? '만드는 중…' : '다시 만들기'}</Text>
-              </Press>
-            )}
+            ) : null}
           </View>
           {changed ? <Text style={[s.small, { color: c.muted }]}>이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요. 다시 만들어도 체크한 운동은 남아요.</Text> : null}
         </View>

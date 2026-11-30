@@ -121,6 +121,7 @@
  "app.setMyCountry": "(country: unknown) => Promise<{ error: string; ok: false } | { ok: true }>",
  "armcare.addToMyArmcareRoutine": "(routineId: string, exerciseId: string) => Promise<{ added: boolean; ok: true; routine: { exerciseIds: string[]; id: string; name: string } } | { code: \"conflict\" | \"exercise\" | \"full\" | \"invalid\" | \"missing\"; error: string }>",
  "armcare.armcareSwapOptions": "(input: { dateKey: string; fromId: string; planIds: string[] }) => Promise<{ error: string } | { picks: { area: string; equipment: string; id: string; prescription: null | string; title: string }[]; similar: { id: string; reason: string }[] }>",
+ "armcare.cancelArmcareRoutine": "() => Promise<{ error: string } | { ok: true }>",
  "armcare.createMyArmcareRoutine": "(input: { items: { exerciseId: string; sets: number }[]; key: string; name: string }) => Promise<{ code: \"conflict\" | \"invalid\" | \"limit\" | \"notFound\" | \"unavailable\"; error: string } | { id: string; items: { exerciseId: string; sets: number }[]; name: string; ok: true }>",
  "armcare.deleteMyArmcareRoutine": "(id: string) => Promise<{ error: string } | { ok: true }>",
  "armcare.loadMyArmcareTargets": "() => Promise<{ exerciseIds: string[]; id: string; name: string }[]>",

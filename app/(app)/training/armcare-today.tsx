@@ -4,7 +4,8 @@ import { useState, useTransition } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import { Check, ChevronRight, Play, RefreshCw } from '@/components/icon';
 import { setExerciseDone } from '@/app/actions/exercise-log';
-import { makeArmcareRoutine } from '@/app/actions/armcare';
+import { cancelArmcareRoutine, makeArmcareRoutine } from '@/app/actions/armcare';
+import { ConfirmDialog } from '@/components/confirm-delete';
 import { CHECK_CONNECTION } from '@/lib/offline';
 import { ExerciseBadges } from '@/components/meta-badges';
 import { findArmcareArea, type ArmcareAreaKey } from '@/lib/armcare/anatomy';
@@ -76,6 +77,22 @@ export function ArmcareToday({
 }) {
   const [making, startMaking] = useTransition();
   const [error, setError] = useState<string>();
+  /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 체크했으면 서버가 막는다(그때는 다시 만들기) */
+  const [asking, setAsking] = useState(false);
+  const cancel = () => {
+    setError(undefined);
+    startMaking(async () => {
+      try {
+        const res = await cancelArmcareRoutine();
+        if ('error' in res) setError(res.error);
+        setAsking(false);
+      } catch (err) {
+        unstable_rethrow(err);
+        setAsking(false);
+        setError(`루틴을 취소하지 못했어요. ${CHECK_CONNECTION}`);
+      }
+    });
+  };
 
   /*
    * 통증 루틴 날 — 팔 통증 안내를 연다(참고 부상 · 위험 신호 · 오늘 할 일). [통증 루틴 하기]는
@@ -283,6 +300,16 @@ export function ArmcareToday({
             <RefreshCw aria-hidden className="h-3.5 w-3.5" />
             {making ? '만드는 중…' : '다시 만들기'}
           </button>
+          {!routine.items.some((it) => it.done) && (
+            <button
+              type="button"
+              onClick={() => setAsking(true)}
+              disabled={making}
+              className="inline-flex min-h-10 items-center rounded-lg border border-line-strong px-3 text-xs font-semibold text-ink transition-colors hover:border-sky hover:text-sky disabled:opacity-60"
+            >
+              루틴 취소
+            </button>
+          )}
           {error && <p className="text-xs text-danger">{error}</p>}
         </div>
         {!routine.items.every((it) => it.done) && lengthRow}
@@ -290,6 +317,16 @@ export function ArmcareToday({
       </section>
 
       <Checklist items={routine.items} dateKey={dateKey} />
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        onConfirm={cancel}
+        title="오늘 루틴을 취소할까요?"
+        detail="만들기 전으로 돌아가요."
+        confirmLabel="루틴 취소"
+        pending={making}
+        pendingLabel="취소하는 중…"
+      />
     </div>
   );
 }
