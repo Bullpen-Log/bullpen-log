@@ -1,17 +1,19 @@
 import { useEventListener } from 'expo';
-import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoPlayerStatus } from 'expo-video';
-import { useEffect, useEffectEvent, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import type { Annotation, Geometry } from '~/compare/annotations';
-import type { Calibration, Pane as PaneGeom, Pt, Px, ViewTransform } from '~/compare/geometry';
+import type { Calibration, Pt, ViewTransform } from '~/compare/geometry';
 import { FS_MAX } from '~/compare/fit';
+import { compareLocalUri } from '~/compare/playback-source';
 import { clock } from '~/compare/timing';
 import { isCropped, isFramed, layerMap, shownFraction, type DisplayMode, type LayerMap } from '~/compare/immersive/geometry';
+import { hasSystemScenePreview, ScenePreview, SystemScenePreview, type HeldScene } from '~/compare/ui/scene-preview';
 import { AnnotationLayer, type DrawTool } from '~/compare/ui/annotation-layer';
 import { TYPE } from '~/lib/ui';
 import { useComparePalette } from '~/compare/ui/compare-palette';
-import { thumbSource, usePathThumbs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useScreenSettled } from '~/shell/transition';
@@ -68,8 +70,10 @@ export type PaneLayer = {
   opacity: number;
   /** 반반 비교 — 이 겹은 칸 폭의 이 몫(0~1)부터 오른쪽만 보인다 */
   clipLeft: number | null;
-  /** 위 겹은 손가락을 받지 않는다(밑 겹이 확대 · 고르기를 받는다) — 오류 단추만 */
+  /** 겹치는 순서. 어느 영상이 손가락 동작을 받을지는 interactive로 따로 정한다. */
   role: 'base' | 'top';
+  /** Touch ownership follows the playback target even when the other layer is on top. */
+  interactive?: boolean;
 };
 
 /**
@@ -95,7 +99,7 @@ export function Pane({
   onFocus,
   onInfo,
   onReplace,
-  onExpand,
+  onPreviewStart,
   onExit,
   display,
   layer,
@@ -118,7 +122,7 @@ export function Pane({
   onFocus: () => void;
   onInfo: (s: SideInfo | null) => void;
   onReplace?: () => void;
-  onExpand: () => void;
+  onPreviewStart?: () => void;
   onExit: () => void;
   /** 칸 안 영상 표시(채움 · 전체). 없으면 예전 contain 가운데 */
   display?: DisplayMode;
@@ -133,7 +137,7 @@ export function Pane({
   const L = side.toUpperCase();
   const settled = useScreenSettled();
   const [attempt, setAttempt] = useState(0);
-  const src = useVideoSource(settled ? path : null, attempt);
+  const src = useVideoSource(settled ? path : null, attempt, compareLocalUri);
   const [rate0] = useState(rate);
   const player = useVideoPlayer(src.uri, (p) => playerCall.setup(p, rate0));
   const [status, setStatus] = useState<VideoPlayerStatus>('idle');
@@ -173,11 +177,15 @@ export function Pane({
   useEffect(() => {
     if (ready) toTime();
   }, [ready]);
-  /* 돋보기(UI06) — 그리는 손가락 위에 같은 재생기를 크게 한 번 더(같은 재생기를 여러 화면에 붙일 수 있다 — expo-video) */
-  const [touchAt, setTouchAt] = useState<Px | null>(null);
+  const [scene, setScene] = useState<HeldScene | null>(null);
+  const paneButton = useRef<ComponentRef<typeof View>>(null);
+  const closePreview = useCallback(() => {
+    setScene(null);
+    requestAnimationFrame(() => {
+      if (paneButton.current) AccessibilityInfo.sendAccessibilityEvent?.(paneButton.current, 'focus');
+    });
+  }, []);
 
-  const thumbs = usePathThumbs([path]);
-  const thumb = thumbs[path];
   const errText = !error
     ? null
     : error.kind === 'missing'
@@ -195,16 +203,19 @@ export function Pane({
         : { label: '돌아가기', run: onExit }
       : { label: '다시 시도', run: () => setAttempt((n) => n + 1) };
 
+  const top = layer?.role === 'top';
+  const interactive = layer?.interactive ?? !top;
+  const canPreview = !!rect && rect.w >= 1 && rect.h >= 1 && !!onPreviewStart && ready && interactive && !draw?.drawing && !aligning;
+  if (scene && !canPreview) setScene(null);
   if (!rect || rect.w < 1 || rect.h < 1) return null;
   const box = { w: rect.w, h: rect.h };
   const pane = { w: box.w, h: box.h, aspect: aspect ?? box.w / Math.max(1, box.h) };
   const mode: DisplayMode = display ?? 'full';
   const align = display ? 'top' : 'center';
-  /* 원본 ↔ 칸 화면의 하나뿐인 변환 — 영상 · 썸네일 · 그림 · 돋보기가 같은 사각형을 쓴다(IM05) */
+  /* 원본 ↔ 칸 화면의 하나뿐인 변환 — 영상과 그림이 같은 사각형을 쓴다(IM05) */
   const map = layer?.map ?? layerMap(box, aspect, view, mode, align);
   const framed = isFramed(view);
   const cropped = display === 'fill' && isCropped(shownFraction(box, aspect, 'fill', view.crop));
-  const top = layer?.role === 'top';
   const scale = layer?.scale ?? view.zoom;
   const mediaW = map.w / scale;
   const mediaH = map.h / scale;
@@ -220,32 +231,63 @@ export function Pane({
   };
   const tiny = box.w < 120 || box.h < 120;
   const clip = layer?.clipLeft ?? null;
-  return (
-    <View style={{ position: 'absolute', left: rect.x, top: rect.y, width: box.w, height: box.h, zIndex: top ? 2 : 1 }} pointerEvents={top && !error ? 'none' : 'box-none'}>
+  const openPreview = (origin: HeldScene['origin']) => {
+    if (!canPreview || scene) return;
+    const current = playerCall.time(player);
+    onPreviewStart?.();
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setScene({ time: Math.max(0, Math.min(current, meta.duration ?? current)), origin });
+  };
+  const systemHold = hasSystemScenePreview && canPreview;
+  const customHold = canPreview && !systemHold;
+  const hold = Gesture.LongPress().runOnJS(true).enabled(customHold && !scene)
+    .numberOfPointers(1).minDuration(380).maxDistance(9)
+    .onTouchesDown((event, manager) => { if (event.numberOfTouches > 1) manager.fail(); })
+    .onStart(e => {
+      const x1 = Math.max(0, map.x), x2 = Math.min(box.w, map.x + map.w);
+      const y1 = Math.max(0, map.y), y2 = Math.min(box.h, map.y + map.h);
+      openPreview({ cx: e.absoluteX - e.x + (x1 + x2) / 2, cy: e.absoluteY - e.y + (y1 + y2) / 2,
+        w: Math.max(1, x2 - x1), h: Math.max(1, y2 - y1) });
+    });
+  const pixels = (
+    <View
+      style={[clip != null ? { position: 'absolute', top: 0, bottom: 0, left: box.w * clip, right: 0, overflow: 'hidden' } : StyleSheet.absoluteFill, { opacity: layer ? layer.opacity : 1 }]}
+      pointerEvents="none"
+    >
+      <View style={{ position: 'absolute', top: 0, left: clip != null ? -box.w * clip : 0, width: box.w, height: box.h }}>
+        <View style={media}>
+          {/* 사각형이 이미 원본 비율이라 contain 이 꽉 찬다 — 비율을 아직 모를 때도 찌그러지지 않게 contain */}
+          {ready ? <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} pointerEvents="none" /> : null}
+        </View>
+      </View>
+    </View>
+  );
+  const controls = (
       <Pressable
+        ref={paneButton}
+        collapsable={false}
+        accessibilityHint={canPreview ? '길게 누르면 현재 장면을 크게 봐요.' : undefined}
+        accessibilityActions={[
+          ...(canPreview ? [{ name: 'preview', label: '현재 장면 크게 보기' }] : []),
+          ...(framed && interactive ? [{ name: 'resetView', label: '확대와 이동 되돌리기' }] : []),
+        ]}
+        onAccessibilityAction={e => {
+          if (e.nativeEvent.actionName === 'preview') openPreview(null);
+          if (e.nativeEvent.actionName === 'resetView') onView({ ...view, zoom: 1, panX: 0, panY: 0 });
+        }}
         accessibilityRole="button"
         accessibilityLabel={`${L} 영상, ${badge.title}${badge.anchor ? `, ${badge.anchor}` : ''}${view.mirror ? ', 좌우 반전' : ''}${aligning ? ', 이 영상 고르기' : ''}${error ? `, ${errText}` : ready ? '' : ', 불러오는 중'}`}
         accessibilityState={{ selected: focused }}
-        accessibilityElementsHidden={top && !error}
-        importantForAccessibility={top && !error ? 'no-hide-descendants' : 'auto'}
-        disabled={!!draw?.drawing || (top && !error)}
+        accessibilityElementsHidden={!interactive && !error}
+        importantForAccessibility={!interactive && !error ? 'no-hide-descendants' : 'auto'}
+        disabled={!!draw?.drawing || (!interactive && !error)}
         onPress={onFocus}
-        style={[st.media, { width: box.w, height: box.h, backgroundColor: top ? 'transparent' : '#000' }]}
+        style={StyleSheet.absoluteFill}
       >
-        {/* 영상 그림만 진하기 · 반반을 받는다 — 표시 글자 · 단추는 그대로(IM04) */}
-        <View
-          style={[clip != null ? { position: 'absolute', top: 0, bottom: 0, left: box.w * clip, right: 0, overflow: 'hidden' } : StyleSheet.absoluteFill, { opacity: layer ? layer.opacity : 1 }]}
-          pointerEvents="none"
-        >
-          <View style={{ position: 'absolute', top: 0, left: clip != null ? -box.w * clip : 0, width: box.w, height: box.h }}>
-            <View style={media}>
-              {thumb && !ready && !error ? <Image source={thumbSource(thumb)} style={StyleSheet.absoluteFill} contentFit="contain" /> : null}
-              {/* 사각형이 이미 원본 비율이라 contain 이 꽉 찬다 — 비율을 아직 모를 때도 찌그러지지 않게 contain */}
-              {ready ? <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} pointerEvents="none" /> : null}
-            </View>
-          </View>
-        </View>
         {clip != null && top ? <View pointerEvents="none" style={[st.wipe, { left: box.w * clip - 1 }]} /> : null}
+        {customHold && !draw && (
+          <GestureDetector gesture={hold}><View collapsable={false} style={StyleSheet.absoluteFill} /></GestureDetector>
+        )}
         {ready && draw ? (
           <AnnotationLayer
             pane={pane}
@@ -254,6 +296,7 @@ export function Pane({
             map={layer?.map ?? null}
             items={draw.items}
             drawing={draw.drawing}
+            previewGesture={customHold ? hold : undefined}
             tool={draw.tool}
             color={draw.color}
             width={draw.width}
@@ -265,7 +308,6 @@ export function Pane({
             onView={onView}
             onNeedText={draw.onNeedText}
             onStroke={draw.onStroke}
-            onTouch={setTouchAt}
           />
         ) : null}
         {error ? (
@@ -306,58 +348,34 @@ export function Pane({
             </Text>
           ) : null}
         </View>
-        {ready && !top ? (
-          <>
-            {!tiny ? (
-              <Text style={[st.timeChip, { bottom: overlayBottom + 6 }]} maxFontSizeMultiplier={1.2} accessibilityElementsHidden importantForAccessibility="no">
-                {clock(time)}
-              </Text>
-            ) : null}
-            {framed ? (
-              <Press accessibilityRole="button" accessibilityLabel={`${L} 확대 · 이동 되돌리기`} onPress={() => onView({ ...view, zoom: 1, panX: 0, panY: 0 })} style={[st.fit, { bottom: overlayBottom }]}>
-                <Text maxFontSizeMultiplier={1.2} style={st.fitText}>
-                  {view.zoom > 1.001 ? `${view.zoom.toFixed(1)}× 맞춤` : '맞춤'}
-                </Text>
-              </Press>
-            ) : null}
-            {!draw?.drawing ? (
-              <Press accessibilityRole="button" accessibilityLabel={`${L} 영상 크게 보기`} onPress={onExpand} style={[st.expand, { bottom: overlayBottom }]}>
-                <Icon name="focus" size={18} color="#fff" />
-              </Press>
-            ) : null}
-          </>
+        {aligning && ready && !top && !tiny ? (
+          <Text style={[st.timeChip, { bottom: overlayBottom + 6 }]} maxFontSizeMultiplier={1.2} accessibilityElementsHidden importantForAccessibility="no">
+            {clock(time)}
+          </Text>
         ) : null}
       </Pressable>
-      {touchAt && ready && draw?.drawing ? <Loupe player={player} pane={pane} map={map} at={touchAt} color={draw.color} /> : null}
-    </View>
   );
-}
-
-const LOUPE = 104;
-const LOUPE_ZOOM = 2.5;
-/** 손가락에 가린 자리를 크게 — 손가락 위(모자라면 아래)에 동그랗게, 칸의 영상 사각형(LayerMap)을 그대로 키워서. 가운데 십자가 짚는 자리 */
-function Loupe({ player, pane, map, at, color }: { player: VideoPlayer; pane: PaneGeom; map: LayerMap; at: Px; color: string }) {
-  const R = LOUPE / 2;
-  const Z = LOUPE_ZOOM;
-  const above = at.y - R - 56 >= -R;
-  const top = above ? at.y - LOUPE - 44 : at.y + 44;
-  const left = Math.min(Math.max(at.x - R, -R / 2), pane.w - LOUPE + R / 2);
   return (
-    <View pointerEvents="none" style={[st.loupe, { left, top, borderColor: color }]} accessibilityElementsHidden importantForAccessibility="no">
-      <View style={{ position: 'absolute', left: R - at.x * Z, top: R - at.y * Z, width: pane.w * Z, height: pane.h * Z }}>
-        <View style={{ position: 'absolute', left: map.x * Z, top: map.y * Z, width: map.w * Z, height: map.h * Z, transform: [{ scaleX: map.mirror ? -1 : 1 }] }}>
-          <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} pointerEvents="none" />
-        </View>
-      </View>
-      <View style={[st.cross, { left: R - 0.75, top: R - 10, width: 1.5, height: 20, backgroundColor: color }]} />
-      <View style={[st.cross, { left: R - 10, top: R - 0.75, width: 20, height: 1.5, backgroundColor: color }]} />
+    <View style={[st.media, { left: rect.x, top: rect.y, width: box.w, height: box.h, zIndex: top ? 2 : 1,
+      backgroundColor: top ? 'transparent' : '#000' }]} pointerEvents={!interactive && !error ? 'none' : 'box-none'}>
+      {hasSystemScenePreview ? (
+        <SystemScenePreview player={player} aspect={pane.aspect} mirror={map.mirror} label={L + ' 영상'} onStart={systemHold ? onPreviewStart : undefined}>
+          <View collapsable={false} style={StyleSheet.absoluteFill} pointerEvents={systemHold ? 'auto' : 'none'}>
+            {pixels}
+            {systemHold ? controls : null}
+          </View>
+        </SystemScenePreview>
+      ) : pixels}
+      {!systemHold && controls}
+      {scene && canPreview && <ScenePreview scene={scene} player={player} aspect={pane.aspect} mirror={map.mirror}
+        label={L + ' 영상'} onClose={closePreview} />}
     </View>
   );
 }
 
 const st = StyleSheet.create({
   /* 칸은 모서리 · 테두리 없이 검은 바탕 끝까지(IM02) — 고른 칸은 안쪽 가는 테두리로만 */
-  media: { backgroundColor: '#000', overflow: 'hidden' },
+  media: { position: 'absolute', overflow: 'hidden' },
   focusRing: { borderWidth: 2 },
   wipe: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#fff' },
   topRowEnd: { justifyContent: 'flex-end' },
@@ -379,9 +397,4 @@ const st = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: 'rgba(16,40,59,0.72)',
   },
-  fit: { position: 'absolute', alignSelf: 'center', bottom: 0, minHeight: 44, minWidth: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
-  fitText: { color: '#fff', fontSize: 12, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, overflow: 'hidden', backgroundColor: 'rgba(16,40,59,0.72)' },
-  expand: { position: 'absolute', right: 0, bottom: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  loupe: { position: 'absolute', width: LOUPE, height: LOUPE, borderRadius: LOUPE / 2, overflow: 'hidden', borderWidth: 2, backgroundColor: '#000' },
-  cross: { position: 'absolute' },
 });

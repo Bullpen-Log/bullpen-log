@@ -17,14 +17,16 @@ import { LocalVideo } from '../../modules/local-video';
  * 서버가 그 경로를 모르면 gone). attempt 를 올리면 새로 받는다(서명 주소 만료 · 일시 오류).
  */
 export type SourceError = { kind: 'missing' | 'server' | 'gone'; message: string };
-export function useVideoSource(path: string | null, attempt = 0): { uri: string | null; error: SourceError | null; loading: boolean } {
+export function useVideoSource(path: string | null, attempt = 0, localUri?: (uri: string) => string | Promise<string>): { uri: string | null; error: SourceError | null; loading: boolean } {
   const [state, setState] = useState<{ key: string | null; uri: string | null; error: SourceError | null }>({ key: null, uri: null, error: null });
   const key = path ? `${path}#${attempt}` : null;
   useEffect(() => {
     if (!path || !key) return;
     let alive = true;
     const phone = isPhoneVideoPath(path);
-    const job = phone ? LocalVideo.fileUrl({ id: phoneAssetId(path) }).then((r) => r.url) : serverVideoUrls([path]).then((m) => m[path] ?? Promise.reject(new Error('gone')));
+    const job = phone
+      ? LocalVideo.fileUrl({ id: phoneAssetId(path) }).then(({ url }) => localUri ? localUri(url) : url)
+      : serverVideoUrls([path]).then((m) => m[path] ?? Promise.reject(new Error('gone')));
     job.then(
       (u) => alive && setState({ key, uri: u, error: null }),
       (e: unknown) =>
@@ -42,7 +44,7 @@ export function useVideoSource(path: string | null, attempt = 0): { uri: string 
     return () => {
       alive = false;
     };
-  }, [path, key]);
+  }, [path, key, localUri]);
   return state.key === key ? { uri: state.uri, error: state.error, loading: false } : { uri: null, error: null, loading: !!key };
 }
 

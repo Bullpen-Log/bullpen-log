@@ -10,8 +10,8 @@ import { normalizeAnnotation, type Annotation, type ViewKey, VIEW_LABEL } from '
 import { IDENTITY_REG, IDENTITY_VIEW, normalizeReg, normalizeView, type Calibration, type Registration, type ViewTransform } from '~/compare/geometry';
 import type { DisplayMode } from '~/compare/immersive/geometry';
 import { legacyOverlayOf, newPresentation, parsePresentation, type Presentation } from '~/compare/immersive/presentation';
-import { normalizeMarks, type EventMarks } from '~/compare/pitch-events';
-import { DEFAULT_RATE, isCompareRate, normalizeFacts, type MediaFacts, type Range, type CompareRate } from '~/compare/timing';
+import { normalizeMarks, normalizedAnchors, type EventMarks } from '~/compare/pitch-events';
+import { DEFAULT_RATE, MIN_TRIM_SEC, buildNormalized, isCompareRate, normalizeFacts, normalizedOfA, normalizedRange, normalizedTimes, trimmedRange, validAnchor, type MediaFacts, type Range, type CompareRate } from '~/compare/timing';
 
 export const SCHEMA_VERSION = 1;
 export const MAX_SOURCES = 12;
@@ -63,7 +63,7 @@ export type PairState = {
   /** 반복 구간 — 기준 장면에서 잰 상대 시각(음수 가능: 기준 앞). 다듬기와 다른 뜻이라 따로 검사한다(F05) */
   loop: RelSpan | null;
   views: { a: ViewTransform; b: ViewTransform; linked: boolean };
-  overlay: { on: boolean; opacity: number; wipe: number | null; reg: Registration };
+  overlay: { on: boolean; opacity: number; wipe: number | null; reg: Registration; regMirror?: boolean };
   /**
    * 몰입 비교 보기(IM04 · IM09, 2026-11-03 — 선택 칸): 분할/겹침 · 채움/전체 · 위 영상 · 진하기 0~1 · 반반.
    * 없으면(예전 문서) overlay 칸에서 옮겨 읽는다(presentOf). 쓸 때는 overlay 칸도 같이 맞춰 옛 앱이 같은 보기를 연다(setPresent).
@@ -167,7 +167,7 @@ export function newPair(a: string, b: string): PairState {
     trims: { a: null, b: null },
     loop: null,
     views: { a: { ...IDENTITY_VIEW }, b: { ...IDENTITY_VIEW }, linked: false },
-    overlay: { on: false, opacity: 0.5, wipe: null, reg: { ...IDENTITY_REG } },
+    overlay: { on: false, opacity: 0.5, wipe: null, reg: { ...IDENTITY_REG }, regMirror: false },
     present: newPresentation(),
     mode: 'offset',
     rel: 0,
@@ -282,11 +282,11 @@ export function updatePair(d: ComparisonDocument, patch: Partial<Omit<PairState,
  */
 export function setTrim(d: ComparisonDocument, side: 'a' | 'b', edge: 'start' | 'end', t: number, duration: number | null): ComparisonDocument | null {
   const p = d.active.b ? pairOf(d, d.active.a, d.active.b) : null;
-  if (!p || !Number.isFinite(t) || duration == null || !(duration > 0)) return null;
-  const cur = p.trims[side] ?? { start: 0, end: duration };
+  if (!p || !Number.isFinite(t) || duration == null || !Number.isFinite(duration) || !(duration > 0)) return null;
+  const cur = trimmedRange(duration, p.trims[side]) ?? { start: 0, end: duration };
   const x = Math.min(duration, Math.max(0, t));
   const next = edge === 'start' ? { start: x, end: cur.end } : { start: cur.start, end: x };
-  if (next.end - next.start < 0.1) return null;
+  if (next.end - next.start + 1e-9 < MIN_TRIM_SEC) return null;
   const anchor = p.anchors[side];
   if (p.semantic !== 'start' && anchor != null && (anchor < next.start || anchor > next.end)) return null;
   const full = next.start <= 0.0005 && next.end >= duration - 0.0005;
@@ -296,6 +296,73 @@ export const clearTrim = (d: ComparisonDocument, side: 'a' | 'b'): ComparisonDoc
   const p = d.active.b ? pairOf(d, d.active.a, d.active.b) : null;
   return p ? updatePair(d, { trims: { ...p.trims, [side]: null } }) : d;
 };
+
+/** Keep the same source frames in sync after moving either trim handle. A
+ * disjoint selection starts a new comparison clock at the two retained starts. */
+export function editPairTrim(
+  d: ComparisonDocument, side: 'a' | 'b', edge: 'start' | 'end' | 'reset',
+  time: number, durations: { a: number | null; b: number | null },
+): { doc: ComparisonDocument; syncReset: boolean } | null {
+  const pair = activePair(d);
+  if (!pair) return null;
+  const { trims } = pair;
+  const sourceRange = (s: 'a' | 'b') => trimmedRange(durations[s], trims[s]) ?? trims[s] ?? { start: 0, end: Infinity };
+  const original = { a: sourceRange('a'), b: sourceRange('b') };
+  const duration = durations[side];
+  let trim: Range | null = null;
+  if (edge !== 'reset') {
+    if (duration == null || !Number.isFinite(duration) || duration <= 0 || !Number.isFinite(time)) return null;
+    const next = { ...original[side], [edge]: Math.max(0, Math.min(duration, time)) };
+    if (next.end - next.start + 1e-9 < MIN_TRIM_SEC) return null;
+    if (next.start > 0.0005 || next.end < duration - 0.0005) trim = next;
+  }
+  const retained = { ...original, [side]: trim ?? { start: 0, end: duration ?? Infinity } };
+  const nextTrims = { ...trims, [side]: trim };
+  const { a: ra, b: rb } = retained;
+  if (pair.semantic === 'start') {
+    const length = Math.min(ra.end - ra.start, rb.end - rb.start);
+    const startChanged = original[side].start !== retained[side].start;
+    return {
+      doc: updatePair(d, { trims: nextTrims, anchors: { a: ra.start, b: rb.start },
+        rel: startChanged ? 0 : Math.min(length, pair.rel),
+        loop: startChanged ? null : fitLoop(pair.loop, { min: 0, max: length }) }),
+      syncReset: false,
+    };
+  }
+  const { a: ma, b: mb } = pair.anchors;
+  if (ma == null || mb == null) {
+    // A partially marked alignment has no common clock yet.
+    const anchors = { a: validAnchor(ma, ra) ? ma : null, b: validAnchor(mb, rb) ? mb : null };
+    return { doc: updatePair(d, { trims: nextTrims, anchors }), syncReset: false };
+  }
+  const a = sourceOf(d, pair.a);
+  const b = sourceOf(d, pair.b);
+  const events = pair.mode === 'normalized' && a && b ? normalizedAnchors(a.events, b.events) : null;
+  const built = events && buildNormalized(events.a, events.b);
+  const map = built?.ok ? built.map : null;
+  const common = map ? normalizedRange(map, ma, ra, rb) : {
+    min: Math.max(ra.start - ma, rb.start - mb), max: Math.min(ra.end - ma, rb.end - mb),
+  };
+  if (!common || !(common.max > common.min)) {
+    const anchors = { a: ra.start, b: rb.start };
+    return { doc: updatePair(d, { trims: nextTrims, semantic: 'start', anchors, mode: 'offset', rel: 0, loop: null }), syncReset: true };
+  }
+  const bounded = (r: number) => Math.max(common.min, Math.min(common.max, r));
+  const shift = validAnchor(ma, ra) && validAnchor(mb, rb) ? 0 : bounded(0);
+  const ta = Math.max(ra.start, Math.min(ra.end, ma + shift));
+  const tb = map && (shift !== 0 || !validAnchor(mb, rb)) ? normalizedTimes(map, normalizedOfA(map, ta)).b : mb + shift;
+  const anchors = { a: ta, b: Math.max(rb.start, Math.min(rb.end, tb)) };
+  const sameOrigins = anchors.a === ma && anchors.b === mb;
+  const loop = fitLoop(pair.loop, common);
+  return {
+    doc: updatePair(d, {
+      trims: nextTrims, anchors, semantic: sameOrigins ? pair.semantic : 'manual',
+      rel: bounded(pair.rel) - shift,
+      loop: loop && { start: loop.start - shift, end: loop.end - shift },
+    }),
+    syncReset: false,
+  };
+}
 
 export function updateSource(d: ComparisonDocument, id: string, patch: Partial<Omit<SourceRef, 'id' | 'path' | 'owned' | 'origin' | 'addedAt'>>): ComparisonDocument {
   return { ...d, sources: d.sources.map((s) => (s.id === id ? { ...s, ...patch } : s)) };
@@ -463,6 +530,8 @@ function parsePair(raw: unknown, ids: ReadonlySet<string>): PairState | null {
       opacity: opacity != null ? Math.min(0.9, Math.max(0.1, opacity)) : 0.5,
       wipe: wipe != null ? Math.min(1, Math.max(0, wipe)) : null,
       reg: normalizeReg(ov.reg),
+      // Older registrations used A's mirror direction when translating B.
+      regMirror: typeof ov.regMirror === 'boolean' ? ov.regMirror : normalizeView(vw.a).mirror,
     },
     present: parsePresentation(p.present, {
       on: ov.on === true,

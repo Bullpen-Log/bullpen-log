@@ -19,6 +19,8 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
   const { references } = useCompareStore();
   const [slots, setSlots] = useState<VideoSlots<Selection>>([null, null]);
   const [busy, setBusy] = useState<ImportKind | 'create' | null>(null);
+  const [pickOneOriginal, setPickOneOriginal] = useState(false);
+  const [retryPhotos, setRetryPhotos] = useState<readonly string[]>([]);
   const [holdKey] = useState(() => makeId('compare-pick'));
   const [storage] = useState(compareStorage);
   const alive = useRef(true);
@@ -80,12 +82,23 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
   const toggle = (item: Selection) => {
     if (!task.current) replace(toggleVideoSlot(slots, item));
   };
-  const imp = (kind: ImportKind) => run(kind, async () => {
-    const result = await importForCompare(kind, !a && !b, holdKey);
+  const imp = (kind: ImportKind, retrySlot?: 0 | 1) => run(kind, async () => {
+    const multi = !a && !b && retrySlot == null && !(kind === 'photos' && pickOneOriginal);
+    const result = await importForCompare(kind, multi, holdKey);
     result.sources.forEach(s => owned.current.add(s.path));
     if (!alive.current || compareStorage() !== storage) return;
-    if (result.error) toast(IMPORT_FAIL_TEXT[result.error], result.sources.length ? 'info' : 'error');
+    if (result.error === 'original' && multi) {
+      setPickOneOriginal(true);
+      toast('사진 앱에서 원본을 한 개씩 다시 선택해 주세요.', 'info');
+    } else if (result.error) toast(IMPORT_FAIL_TEXT[result.error], result.sources.length ? 'info' : 'error');
     if (!result.sources.length) return;
+    if (retrySlot != null) {
+      const selected = listSelection(result.sources[0]);
+      const replaced = slots[retrySlot]?.key;
+      replace(retrySlot === 0 ? [selected, b] : [a, selected]);
+      setRetryPhotos(old => old.filter(key => key !== replaced));
+      return;
+    }
     const next = result.sources.reduce<VideoSlots<Selection>>((acc, source) =>
       toggleVideoSlot(acc, { ...listSelection(source), label: source.label ?? '가져온 영상' }), slots);
     replace(next);
@@ -102,7 +115,11 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
         if (!alive.current || compareStorage() !== storage) return;
         if (result.error || result.sources.length !== picked.length) {
           drop(result.sources.map(source => source.path));
-          toast('최근 영상을 가져오지 못했어요. 다시 시도하거나 사진 앱에서 골라 주세요.', 'error');
+          if (result.error === 'original') {
+            setPickOneOriginal(true);
+            setRetryPhotos(result.failedPhotoUris ?? picked.map(photo => photo.uri));
+            toast('영상 가져오기에서 표시된 원본을 다시 선택해 주세요.', 'info');
+          } else toast(IMPORT_FAIL_TEXT[result.error ?? 'save'], 'error');
           return;
         }
         let i = 0;
@@ -153,7 +170,8 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
           onBrowse: () => imp('photos'),
         }}
         busy={!!busy}
-        actions={full ? [] : [
+        actions={full ? ([0, 1] as const).flatMap(i =>
+          retryPhotos.includes(slots[i]?.key ?? '') ? [{ label: `${i === 0 ? 'A' : 'B'} 원본 다시 선택`, icon: 'image-plus' as const, onPress: () => imp('photos', i) }] : []) : [
           { label: '사진 앱에서', icon: 'image-plus', onPress: () => imp('photos') },
           { label: '바로 촬영', icon: 'video', onPress: () => imp('camera') },
           ...(filesPickSupported() ? [{ label: '파일에서', icon: 'folder' as const, onPress: () => imp('files') }] : []),

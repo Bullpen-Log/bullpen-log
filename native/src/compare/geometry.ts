@@ -215,10 +215,11 @@ export function normalizeReg(raw: unknown): Registration {
   };
 }
 /** 겹쳐 보기 맞춤을 손으로 조금씩(R11) — 이동은 칸의 2%, 크기는 3%씩. 범위는 normalizeReg 와 같다 */
-export function nudgeReg(r: Registration, move: 'up' | 'down' | 'left' | 'right' | 'bigger' | 'smaller'): Registration {
+export function nudgeReg(r: Registration, move: 'up' | 'down' | 'left' | 'right' | 'bigger' | 'smaller', mirror = false): Registration {
   const step = 0.02;
+  const right = mirror ? -step : step;
   const next = {
-    dx: r.dx + (move === 'left' ? -step : move === 'right' ? step : 0),
+    dx: r.dx + (move === 'left' ? -right : move === 'right' ? right : 0),
     dy: r.dy + (move === 'up' ? -step : move === 'down' ? step : 0),
     scale: r.scale * (move === 'bigger' ? 1.03 : move === 'smaller' ? 1 / 1.03 : 1),
   };
