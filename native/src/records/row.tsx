@@ -4,24 +4,10 @@ import type { SpeedUnit } from '@/lib/units';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { TYPE, withAlpha, type Palette } from '~/lib/ui';
-import { detailOf, korDay, rowOf, timeText } from './model';
+import { detailOf, rowOf, timeText } from './model';
 import { WorkoutPreview } from './workout-preview';
 
 type RecordAction = { label: string; onPress: () => void };
-
-const KIND_ICON = {
-  pitch: 'baseball',
-  training: 'dumbbell',
-  armcare: 'leaf',
-  drill: 'target',
-  checkin: 'heart-pulse',
-} as const;
-
-function recordColor(kind: RecordItem['kind'], c: Palette) {
-  if (kind === 'pitch') return c.link;
-  if (kind === 'checkin') return c.ink;
-  return c.ok;
-}
 
 export function TimelineRow({
   record,
@@ -29,7 +15,7 @@ export function TimelineRow({
   highlighted,
   expanded,
   stackValue,
-  showDate = false,
+  flat = false,
   showWorkout = false,
   revision = 0,
   actions,
@@ -43,7 +29,8 @@ export function TimelineRow({
   highlighted: boolean;
   expanded: boolean;
   stackValue: boolean;
-  showDate?: boolean;
+  /** 통계 목록 — 카드 없이 화면 바탕 위(가로 여백 없음) */
+  flat?: boolean;
   showWorkout?: boolean;
   revision?: number;
   actions: RecordAction[];
@@ -53,13 +40,12 @@ export function TimelineRow({
   c: Palette;
 }) {
   const row = rowOf(record);
-  const time = showDate ? korDay(record.date) : timeText(record.at);
+  const time = timeText(record.at);
   const names = 'exerciseNames' in record ? record.exerciseNames ?? [] : [];
   const sub = [record.kind === 'training' ? record.programLabel : null,
     names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}` : '') : null,
   ].filter(Boolean).join(' · ');
   const label = [row.label, row.title, sub, row.metric, time].filter(Boolean).join(', ');
-  const accent = recordColor(record.kind, c);
   // A single, independent value never divides up the title or its unit.
   const value = row.metric?.replace(/ /g, '\u00a0');
   return (
@@ -73,37 +59,32 @@ export function TimelineRow({
         accessibilityState={{ expanded }}
         accessibilityHint={expanded ? '상세 기록 접기' : '상세 기록 펼치기'}
         onPress={onToggle}
-        style={styles.row}
+        style={[styles.row, flat && styles.flatRow]}
       >
-        <View style={[styles.badge, { backgroundColor: withAlpha(accent, 0.13) }]}>
-          <Icon name={record.kind === 'pitch' && record.rested ? 'moon' : KIND_ICON[record.kind]} size={20} color={accent} />
-        </View>
-        <View style={[styles.main, stackValue && styles.stacked]}>
-          <View style={styles.identity}>
-            <View style={styles.meta}>
-              <Text style={[styles.category, { color: accent }]}>{row.label}</Text>
-              {time ? <Text style={[styles.time, { color: c.muted }]}>{time}</Text> : null}
-            </View>
+        <View style={styles.main}>
+          {/* 제목과 값이 먼저, 운동 이름은 그 밑 한 줄, 종류 · 시각은 작게 */}
+          <View style={[styles.head, stackValue && styles.stacked]}>
             <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{row.title}</Text>
-            {sub ? <Text lineBreakStrategyIOS="hangul-word" numberOfLines={2} style={[TYPE.sub, { color: c.muted }]}>{sub}</Text> : null}
+            {value ? (
+              <Text style={[record.kind === 'training' && record.active ? styles.status : styles.value, { color: c.ink }]}>
+                {value}
+              </Text>
+            ) : null}
           </View>
-          {value ? (
-            <Text style={[record.kind === 'training' && record.active ? styles.status : styles.value, { color: c.ink }]}>
-              {value}
-            </Text>
-          ) : null}
+          {sub ? <Text lineBreakStrategyIOS="hangul-word" numberOfLines={2} style={[TYPE.sub, { color: c.ink }]}>{sub}</Text> : null}
+          <Text style={[styles.meta, { color: c.muted }]}>{[row.label, time].filter(Boolean).join(' · ')}</Text>
         </View>
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={c.muted} />
       </Press>
-      {expanded ? <InlineRecordDetail record={record} actions={actions} speed={speed} showWorkout={showWorkout} revision={revision} c={c} /> : null}
+      {expanded ? <InlineRecordDetail record={record} actions={actions} speed={speed} showWorkout={showWorkout} revision={revision} flat={flat} c={c} /> : null}
     </View>
   );
 }
 
-function InlineRecordDetail({ record, actions, speed, showWorkout, revision, c }: { record: RecordItem; actions: RecordAction[]; speed: SpeedUnit | null; showWorkout: boolean; revision: number; c: Palette }) {
+function InlineRecordDetail({ record, actions, speed, showWorkout, revision, flat, c }: { record: RecordItem; actions: RecordAction[]; speed: SpeedUnit | null; showWorkout: boolean; revision: number; flat: boolean; c: Palette }) {
   const { facts, note, empty } = detailOf(record, speed);
   return (
-    <View style={[styles.detail, { backgroundColor: c.page, borderColor: c.line }]}>
+    <View style={[styles.detail, flat && styles.flatDetail, { backgroundColor: flat ? c.card : c.page, borderColor: c.line }]}>
       {facts.map(({ label, value }) => (
         <View style={styles.fact} key={label}>
           <Text style={[styles.detailLabel, { color: c.muted }]}>{label}</Text>
@@ -135,17 +116,16 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, c }
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 13 },
-  badge: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  main: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 3 },
-  identity: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 3 },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 0 },
-  category: { fontSize: 13, fontWeight: '700' },
-  time: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  title: { fontSize: 17, lineHeight: 23 },
+  row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
+  flatRow: { paddingHorizontal: 2 },
+  main: { flex: 1, minWidth: 0, gap: 3 },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
+  meta: { fontSize: 13, fontVariant: ['tabular-nums'] },
+  title: { fontSize: 17, lineHeight: 23, flexShrink: 1 },
   status: { fontSize: 14, fontWeight: '600' },
-  value: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  value: { fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 0 },
+  flatDetail: { marginHorizontal: 0 },
   detail: { gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, marginHorizontal: 14, marginBottom: 13 },
   fact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 2 },
   detailLabel: { fontSize: 14, fontWeight: '600' },

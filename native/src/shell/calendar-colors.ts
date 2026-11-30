@@ -25,10 +25,11 @@ export function calendarCellColors(c: Palette, tone: DayTone, state: {
     : tone === 'normal' && !future ? c.ink : calendarLabelColor(c, tone);
 
   return {
-    background: selected ? SELECTED.background : marked ? c.skyTint : c.card,
+    /* 고른 날만 채운다 — 기록 있는 날은 작은 점, 오늘은 숫자 밑 짧은 밑줄(기록 탭만 쓴다) */
+    background: selected ? SELECTED.background : c.page,
     number,
     weekday: selected || tone !== 'normal' ? number : c.muted,
-    marker: selected ? SELECTED.blue : c.skyStrong,
-    outline: selected && today ? SELECTED.blue : selected || today ? c.link : 'transparent',
+    marker: marked ? (selected ? SELECTED.blue : c.skyStrong) : 'transparent',
+    todayMark: today ? (selected ? SELECTED.blue : c.link) : 'transparent',
   };
 }

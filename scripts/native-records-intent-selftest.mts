@@ -24,7 +24,7 @@ import {
   recordsIntentOfHref,
   resolveRecentDate,
 } from '~/records/intent';
-import { detailOf, monthWeeks, recordsRange, recordsRangeChunks, recordsStats, rowOf, searchRecords, statsRecords } from '~/records/model';
+import { detailOf, groupByDate, monthWeeks, recordsRange, recordsRangeChunks, recordsStats, rowOf, searchRecords, statsRecords } from '~/records/model';
 import { clearTabIntents, openRecordsAt, openTabAt, subscribeRecordsIntent } from '~/shell/tab-intent';
 
 let n = 0;
@@ -270,6 +270,12 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(searchRecords(rows, '허벅지', 'training')[0]?.id, memo.id, '운동 메모 검색');
   const counts = recordsStats(rows, today, chosen, 'all');
   eq([counts.workoutSessions, counts.workoutMinutes, counts.pitches, counts.measurementSessions], [1, 20, 0, 1], '자동 종료의 시간은 포함하고 구속만 잰 공은 투구 통계에서 따로 셈');
+  const grouped = groupByDate([
+    { ...row, id: 'training:a', date: '2026-01-02' }, { ...row, id: 'training:b', date: '2026-01-02' },
+    { ...row, id: 'training:c', date: '2025-12-31' }, { ...row, id: 'training:d', date: '2026-01-02' },
+  ]);
+  eq(grouped.map((g) => [g.date, g.rows.map((r) => r.id)]), [['2026-01-02', ['training:a', 'training:b']], ['2025-12-31', ['training:c']], ['2026-01-02', ['training:d']]], '날짜 묶음은 순서와 모든 기록을 그대로');
+  eq(groupByDate([]), [], '빈 목록');
   eq(recordsHref({ category: 'training', view: 'stats' }), '/records?cat=training&view=stats', '지난 운동 열기 주소');
   eq(recordsIntentOfHref('/records?cat=training&view=stats')?.view, 'stats', '지난 운동은 캘린더 대신 기간 목록으로');
   eq(recordsIntentOfHref('/records?date=2026-11-30&cat=training&id=training%3Aabc&view=stats')?.view, undefined, '특정 운동 링크는 날짜와 개별 기록 우선');
