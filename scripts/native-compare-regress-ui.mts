@@ -139,6 +139,51 @@ function compile(file: string, mocks: Record<string, unknown>) {
   return m.exports;
 }
 
+function transformMocks(react: unknown) {
+  const gestures = {
+    GestureDetector: 'GestureDetector',
+    Gesture: {
+      Manual: () => {
+        const handlers: Record<string, unknown> = {};
+        const builder = new Proxy(handlers, {
+          get: (_target, name: string) => (callback: unknown) => {
+            handlers[name] = callback;
+            return builder;
+          },
+        });
+        return builder;
+      },
+    },
+  };
+  return {
+    ...base(react),
+    'react-native-gesture-handler': gestures,
+    '~/compare/transform-touch': compile('native/src/compare/transform-touch.ts', {
+      react, 'react-native-gesture-handler': gestures,
+    }),
+  };
+}
+
+function transformInput(tree: Tree) {
+  const detector = findAll(tree, node => node.type === 'GestureDetector')[0];
+  const gesture = detector.props.gesture as Record<string, (event: unknown, manager: unknown) => void>;
+  const transitions: string[] = [];
+  const manager = {
+    activate: () => transitions.push('activate'),
+    end: () => transitions.push('end'),
+    fail: () => transitions.push('fail'),
+  };
+  return {
+    transitions,
+    send(name: string, points: number[][], changed: number[][] = []) {
+      const touches = (values: number[][]) => values.map(([id, x, y]) => ({ id, x, y }));
+      // Builder calls store their callbacks on the proxy target.
+      const handler = Object.getOwnPropertyDescriptor(gesture, name)?.value as (event: unknown, manager: unknown) => void;
+      handler({ allTouches: touches(points), changedTouches: touches(changed) }, manager);
+    },
+  };
+}
+
 /* ---- 가짜 재생기 ---- */
 type Player = {
   status: string;
@@ -1030,18 +1075,20 @@ async function runWorkbench(check: Check) {
   });
   await check('B 영상 끌기와 두 손가락 확대는 반전된 A 좌표계와 접점 변경을 처리한다', () => {
     const rt = hookRuntime();
-    const { OverlayAdjust } = compile('native/src/compare/ui/overlay-adjust.tsx', base(rt.api)) as { OverlayAdjust: (props: unknown) => El };
+    const { OverlayAdjust } = compile('native/src/compare/ui/overlay-adjust.tsx', transformMocks(rt.api)) as { OverlayAdjust: (props: unknown) => El };
     let value: geometry.Registration = { ...geometry.IDENTITY_REG };
     const view = rt.render(() => OverlayAdjust({ base: { x: 0, y: 0, w: 200, h: 100, mirror: true }, value, onChange: (v: geometry.Registration) => { value = v; } }));
-    const touch = (name: string, pts: number[][]) => (view.props[name] as (e: unknown) => void)({ nativeEvent: { touches: pts.map(([locationX, locationY]) => ({ locationX, locationY })) } });
-    touch('onResponderGrant', [[100, 50]]);
-    touch('onResponderMove', [[120, 60]]);
+    const input = transformInput(view);
+    input.send('onTouchesDown', [[0, 100, 50]]);
+    input.send('onTouchesMove', [[0, 120, 60]]);
     near(value.dx, -0.1, '반전된 가로 이동'); near(value.dy, 0.1, '세로 이동');
-    touch('onResponderMove', [[100, 60], [140, 60]]);
-    touch('onResponderMove', [[80, 60], [160, 60]]);
+    input.send('onTouchesDown', [[0, 100, 60], [1, 140, 60]]);
+    input.send('onTouchesMove', [[1, 160, 60], [0, 80, 60]]);
     near(value.scale, 2, '핀치 두 배'); near(value.dx, -0.1, '중심점 보존');
-    touch('onResponderMove', [[80, 60]]);
+    input.send('onTouchesUp', [[0, 80, 60], [1, 160, 60]], [[1, 160, 60]]);
     near(value.dx, -0.1, '접점 변경 시 점프 없음');
+    input.send('onTouchesMove', [[0, 90, 60]]);
+    near(value.dx, -0.15, '남은 손가락으로 바로 이동');
   });
   const openChoiceMenu = (title: string, choices: { label: string; run: () => void; icon?: string }[], placement?: 'top', reduceMotion = false) => {
     const host = hookRuntime();
@@ -1667,12 +1714,10 @@ async function runSingleScreen(check: Check) {
 
 /* ---- 그림 끌기 한 번 = 고침 한 번(UI06) — 실제 annotation-layer.tsx ---- */
 async function runDrawTransaction(check: Check) {
-  const chain: unknown = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : () => chain), apply: () => chain });
   const layerHarness = (props: Record<string, unknown>) => {
     const h = hookRuntime();
     const m = {
-      ...base(h.api),
-      'react-native-gesture-handler': { Gesture: chain, GestureDetector: 'GestureDetector' },
+      ...transformMocks(h.api),
       'react-native-svg': loose(),
       '~/compare/shape-edit': shapeEdit,
     };
@@ -1684,6 +1729,27 @@ async function runDrawTransaction(check: Check) {
     return { render, surface, tree: () => tree };
   };
   const pane = { w: 300, h: 400, aspect: 0.75 };
+  await check('분할 영상에서 이동하며 핀치해도 한 변환으로 적용하고 손을 바꿔도 이어진다', () => {
+    const views: geometry.ViewTransform[] = [];
+    const view = { ...geometry.IDENTITY_VIEW, zoom: 1.5 };
+    const layer = layerHarness({ pane, view, display: 'full', drawing: false, items: [], onView: (next: geometry.ViewTransform) => views.push(next) });
+    const input = transformInput(layer.tree());
+    input.send('onTouchesDown', [[0, 120, 200]]);
+    input.send('onTouchesDown', [[0, 120, 200], [1, 180, 200]]);
+    input.send('onTouchesMove', [[1, 210, 210], [0, 130, 210]]);
+    assert(views.length === 1, '한 이동에서 확대와 이동을 한 번만 갱신');
+    near(views[0].zoom, 2, '크기 유지');
+    near(views[0].panX, 20 / pane.w, '손가락 중심 가로 이동');
+    near(views[0].panY, 10 / pane.h, '손가락 중심 세로 이동');
+    input.send('onTouchesUp', [[0, 130, 210], [1, 210, 210]], [[1, 210, 210]]);
+    input.send('onTouchesMove', [[0, 140, 210]]);
+    near(views[1].zoom, 2, '한 손가락으로 바뀔 때 확대 유지');
+    near(views[1].panX, 30 / pane.w, '남은 손가락의 움직임만 반영');
+    input.send('onTouchesDown', [[0, 140, 210], [2, 240, 210]]);
+    input.send('onTouchesMove', [[2, 240, 210], [0, 140, 210]]);
+    near(views.at(-1)!.zoom, 2, '새 접점과 손가락 순서가 크기를 바꾸지 않음');
+    assert(input.transitions.join(',') === 'activate', '손을 번갈아 떼도 같은 조작');
+  });
   const line = { id: 'g1', sourceId: 'sa', span: { kind: 'always' }, geom: { kind: 'line', a: { u: 0.2, v: 0.2 }, b: { u: 0.8, v: 0.8 } }, color: '#fff', width: 3, metric: null, createdAt: '' };
   const ev = (x: number, y: number) => ({ nativeEvent: { locationX: x, locationY: y } });
   await check('UI06 고른 그림 끌기 — 끄는 동안 문서에 안 쓰고 손을 뗄 때 한 번(되돌리기 한 번)', async () => {
@@ -1769,7 +1835,7 @@ function checkBar(bar: BarEl, W: number, must: string[] = []) {
     if (real != null) assert(it.w + 0.5 >= real, `${bar.props.label}: '${it.key}' 폭을 ${it.w} 로 적었지만 실제 ${real}`);
     widths[it.key] = it.w;
   }
-  const plan = fit.planBarAdaptive(items, { width: W, maxRows, preferCompact });
+  const plan = fit.planBarAdaptive(items, { width: W, maxRows, preferCompact, gap: CONTROL.gap });
   for (const k of plan.compact) widths[k] = items.find((x) => x.key === k)!.compactW!;
   assert(fit.barFits(plan, widths), `${bar.props.label}: 폭 ${W} 안에 안 들어감 ${JSON.stringify(plan.lines)}`);
   for (const it of items) if (it.essential) assert(!plan.hidden.includes(it.key), `${bar.props.label}: 꼭 있어야 할 '${it.key}' 가 빠짐`);
@@ -1794,7 +1860,7 @@ const isLand = (d: Dev) => d.w > d.h && d.h < 520;
 /** 아래 도구 줄이 받는 폭(세로) · 오른쪽 칸 폭(가로 폰) */
 const barW = (d: Dev) => {
   const rootW = d.w - (d.left ?? 0) - (d.right ?? 0);
-  return isLand(d) ? sideWOf(rootW) - 12 : rootW - 16;
+  return isLand(d) ? sideWOf(rootW) - 12 : rootW - SPACE.side * 2;
 };
 /** 무대 높이 어림(화면 · 머리 · 줄들) — 시험의 무대 크기로 쓴다 */
 const stageOf = (d: Dev, fs: number) => {
@@ -2315,7 +2381,9 @@ async function runRemediation(check: Check) {
         const h = await open(d, fs);
         const bar = h.find((n) => n.type === 'ToolBar' && n.props.label === '재생 줄')[0] as unknown as BarEl | undefined;
         assert(bar, '재생 줄');
-        checkBar(bar!, d.w - (d.left ?? 0) - (d.right ?? 0) - 16, ['target', 'prev', 'play', 'next', 'rate']);
+        checkBar(bar!, d.w - (d.left ?? 0) - (d.right ?? 0) - SPACE.side * 2, ['target', 'prev', 'next', 'rate']);
+        const floating = h.find(n => n.props.testID === 'compare-floating-playback')[0];
+        assert(floating && findAll(floating, n => n.type === 'Timeline' && !!n.props.leading).length === 1, '영상 위에 재생과 타임라인이 한 곳에 있음');
       }
   });
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type AccessibilityActionEvent, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import type { ReactNode } from 'react';
 import { clusterMarkers, fracOf, handleAt, nearestMarker, timeAt } from '~/compare/workspace-layout';
 import { withAlpha } from '~/lib/ui';
 import { useComparePalette } from '~/compare/ui/compare-palette';
@@ -35,6 +36,7 @@ export function Timeline({
   onCluster,
   onHandle,
   onHandleSelect,
+  leading,
 }: {
   value: number;
   min: number;
@@ -56,6 +58,7 @@ export function Timeline({
   onCluster: (ms: TimelineMarker[]) => void;
   onHandle?: (edge: 'start' | 'end', t: number) => void;
   onHandleSelect?: (edge: 'start' | 'end') => void;
+  leading?: ReactNode;
 }) {
   const c = useComparePalette();
   const [w, setW] = useState(0);
@@ -122,6 +125,7 @@ export function Timeline({
   const rx = loop ? fracOf(loop.max, min, max) * w : 0;
   return (
     <View style={st.row}>
+      {leading}
       <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[st.edge, { color: c.muted }]} importantForAccessibility="no" accessibilityElementsHidden>
         {leftText}
       </Text>
@@ -197,8 +201,8 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   edge: { fontSize: 11, fontVariant: ['tabular-nums'], minWidth: 34 },
   hit: { flex: 1, height: 44, justifyContent: 'center' },
-  track: { height: 4, borderRadius: 2, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: 2 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
   loop: { position: 'absolute', top: 15, height: 14, borderRadius: 3, borderWidth: 1 },
   tick: { position: 'absolute', top: 6, width: 3, borderRadius: 1.5 },
   handle: { position: 'absolute', top: 13, width: 14, height: 18, borderRadius: 4, borderWidth: 2 },

@@ -150,6 +150,8 @@ export function sourceFromItem(v: MyVideoItem | null, path: string, label?: stri
 }
 
 const nowIso = () => new Date().toISOString();
+const PLAYER_INSET = 8;
+const PLAYER_HEIGHT = CONTROL.height;
 const intersect = (x: RelRange, y: RelRange): RelRange | null => {
   const min = Math.max(x.min, y.min);
   const max = Math.min(x.max, y.max);
@@ -609,17 +611,18 @@ export function Workbench({
   const views = pair?.views ?? { a: IDENTITY_VIEW, b: IDENTITY_VIEW, linked: false };
   const [singleView, setSingleView] = useState<ViewTransform>(IDENTITY_VIEW);
   const viewOf = (s: SideKey): ViewTransform => (single ? singleView : s === 'a' ? views.a : views.b);
-  /* 확대는 손가락을 따라 장면마다 바뀐다 — 화면 상태로 바로, 문서엔 조금 뒤에 */
-  /* 손가락을 따라가는 값은 그 짝에만(F08 — 짝 · A·B 를 바꾸면 옛 짝의 확대가 새 짝을 덮지 않게) */
-  const [liveViews, setLiveViews] = useState<{ key: string; a: ViewTransform; b: ViewTransform } | null>(null);
   const setView = (s: SideKey, v: ViewTransform) => {
     if (single) return setSingleView(v);
-    const base = liveViews && liveViews.key === pairKey ? liveViews : views;
-    const both = views.linked ? { a: { ...v, mirror: base.a.mirror }, b: { ...v, mirror: base.b.mirror } } : { a: s === 'a' ? v : base.a, b: s === 'b' ? v : base.b };
-    setLiveViews({ key: pairKey, ...both });
-    edit(updatePair(docRef.current, { views: { ...both, linked: views.linked } }));
+    const current = docRef.current;
+    if (pairKeyOf(current) !== pairKey) return;
+    const base = activePair(current)?.views ?? views;
+    const prev = base[s];
+    if (v.zoom === prev.zoom && v.panX === prev.panX && v.panY === prev.panY && v.mirror === prev.mirror && v.crop === prev.crop) return;
+    const next = base.linked
+      ? { a: { ...v, mirror: s === 'a' ? v.mirror : base.a.mirror }, b: { ...v, mirror: s === 'b' ? v.mirror : base.b.mirror } }
+      : { ...base, [s]: v };
+    edit(updatePair(current, { views: { ...next, linked: base.linked } }));
   };
-  const shownView = (s: SideKey) => (liveViews && liveViews.key === pairKey ? liveViews[s] : viewOf(s));
   const overlay = pair?.overlay ?? { on: false, opacity: 0.5, wipe: null, reg: { dx: 0, dy: 0, scale: 1 } };
   /*
    * 몰입 보기(IM03 · IM04 · IM09) — 분할/겹침 · 채움/전체 · 위 영상 · 진하기 · 반반. 짝이면 문서의 present(예전 문서는 overlay 칸에서 옮겨 읽음),
@@ -822,7 +825,7 @@ export function Workbench({
     if (single || aligning) {
       actions.push(
         { label: display === 'fill' ? '영상 전체 보기' : '화면에 채워 보기', run: () => chooseDisplay(display === 'fill' ? 'full' : 'fill') },
-        { label: `${single ? '' : `${focus.toUpperCase()} `}좌우 반전 ${viewOf(focus).mirror ? '끄기' : '켜기'}`, run: () => setView(focus, { ...shownView(focus), mirror: !viewOf(focus).mirror }) },
+        { label: `${single ? '' : `${focus.toUpperCase()} `}좌우 반전 ${viewOf(focus).mirror ? '끄기' : '켜기'}`, run: () => setView(focus, { ...viewOf(focus), mirror: !viewOf(focus).mirror }) },
       );
     }
     if (doc.revision > 0 || save === 'saved')
@@ -876,14 +879,14 @@ export function Workbench({
   const overlayMaps =
     stageView === 'overlay' && slotA && present
       ? {
-          a: layerMap(slotA, aspA, shownView('a'), display),
-          b: overlayTopMap(slotA, { aspect: aspA, view: shownView('a') }, { aspect: aspB, mirror: shownView('b').mirror }, overlay.reg, display),
+          a: layerMap(slotA, aspA, viewOf('a'), display),
+          b: overlayTopMap(slotA, { aspect: aspA, view: viewOf('a') }, { aspect: aspB, mirror: viewOf('b').mirror }, overlay.reg, display),
         }
       : null;
   const opac = present ? layerOpacity(present) : { a: 1, b: 1 };
   const layerOf = (s: SideKey) =>
     overlayMaps && present
-      ? { map: overlayMaps[s], opacity: opac[s], clipLeft: present.top === s ? present.wipe : null, role: present.top === s ? ('top' as const) : ('base' as const) }
+      ? { map: overlayMaps[s], scale: viewOf('a').zoom * (s === 'b' ? overlay.reg.scale : 1), opacity: opac[s], clipLeft: present.top === s ? present.wipe : null, role: present.top === s ? ('top' as const) : ('base' as const) }
       : null;
 
   const labelOf = (s: SideKey) => {
@@ -987,12 +990,13 @@ export function Workbench({
     aligning,
     focused: (aligning || ui.context !== 'view' || !!sideT) && !single && focus === s,
     muted: doc.transport.audio !== s,
-    view: shownView(s),
-    onView: (v: ViewTransform) => setView(s, v),
+    view: overlayMaps && s === 'b' ? { ...viewOf('a'), mirror: viewOf('b').mirror } : viewOf(s),
+    onView: (v: ViewTransform) => overlayMaps && s === 'b' ? setView('a', { ...v, mirror: viewOf('a').mirror }) : setView(s, v),
     draw: paneDraw(s),
     display,
     layer: layerOf(s),
     overlayTop: headerH,
+    overlayBottom: playerClearance(s),
     onFocus: () => {
       /* 도구를 숨긴 동안 영상을 일부러 누르면 도구를 되살린다(재생 · 고른 칸은 그대로) */
       if (chrome.hidden) return void chromeDo({ type: 'tapVideo', gesture: { pointers: 1, dx: 0, dy: 0, ms: 0, drawing: false, scrubbing: false } });
@@ -1221,6 +1225,11 @@ export function Workbench({
   };
   const chromeText = chromeA11y(chrome);
   const toolsHidden = chrome.hidden && !noteEdit && !ui.inspector;
+  const playerInset = !noteEdit && !toolsHidden ? PLAYER_HEIGHT + PLAYER_INSET : 0;
+  function playerClearance(side: SideKey) {
+    const rect = plan?.slots[side];
+    return rect && stageSize ? Math.max(0, playerInset - (stageSize.h - rect.y - rect.h)) : 0;
+  }
   /* 영상 위에 뜨는 머리(IM02) — 영상 바탕은 화면 맨 위부터, 조작은 안전 영역 안. 칸 위 표시는 이 높이 밑으로 */
   const headerH = toolsHidden ? inset.top : 0;
   /* 앱이 앞으로 돌아오면 — 뒤로 가느라 끊긴 복원은 다시(멈춘 채 같은 자리로). 저절로 재생하지 않는다 */
@@ -1284,7 +1293,7 @@ export function Workbench({
   const inspSide = landscape;
   const inspOuterW = Math.max(160, inspSide ? sideW - 12 : (stageSize?.w ?? rootSize.w) - 12);
   const inspW = Math.max(120, inspOuterW - 20);
-  const stageH = stageSize?.h ?? 300;
+  const stageH = Math.max(0, (stageSize?.h ?? 300) - playerInset);
   const sideAvail = Math.max(120, (sideH ?? rootSize.h - inset.top - 44) - inset.bottom - 8);
   /* 영상 가림 한도 안에서 이 창이 받을 수 있는 가장 큰 본문(장면 모음 그림 크기를 고를 때) */
   const bodyCap = inspSide ? sideAvail - inspChrome(fs).head - inspChrome(fs).pad : inspectorBudget({ stageH, fs, needBody: 1e6 }).bodyH;
@@ -1405,8 +1414,8 @@ export function Workbench({
         rows.push(
           flowRow('view', [
             btn('vl', '확대 같이', <TextBtn label="확대 같이" on={views.linked} onPress={() => edit(updatePair(docRef.current, { views: { ...views, linked: !views.linked } }))} a11y={views.linked ? '두 영상 확대 같이 하는 중, 누르면 따로' : '두 영상 확대 같이 하기'} />),
-            btn('va', 'A 반전', <TextBtn label="A 반전" on={viewOf('a').mirror} onPress={() => setView('a', { ...shownView('a'), mirror: !shownView('a').mirror })} a11y={`A 좌우 반전 ${viewOf('a').mirror ? '끄기' : '켜기'}`} />),
-            btn('vb', 'B 반전', <TextBtn label="B 반전" on={viewOf('b').mirror} onPress={() => setView('b', { ...shownView('b'), mirror: !shownView('b').mirror })} a11y={`B 좌우 반전 ${viewOf('b').mirror ? '끄기' : '켜기'}`} />),
+            btn('va', 'A 반전', <TextBtn label="A 반전" on={viewOf('a').mirror} onPress={() => setView('a', { ...viewOf('a'), mirror: !viewOf('a').mirror })} a11y={`A 좌우 반전 ${viewOf('a').mirror ? '끄기' : '켜기'}`} />),
+            btn('vb', 'B 반전', <TextBtn label="B 반전" on={viewOf('b').mirror} onPress={() => setView('b', { ...viewOf('b'), mirror: !viewOf('b').mirror })} a11y={`B 좌우 반전 ${viewOf('b').mirror ? '끄기' : '켜기'}`} />),
           ])
         );
         if (overlayOn && present) {
@@ -1662,8 +1671,8 @@ export function Workbench({
 
   /* ---- 그리기 · 장면 · 메모 · 맞추기 줄(도구 줄 자리를 바꾼다 — 잰 폭에 맞춰 ToolBar 가 놓는다, SS01) ---- */
   const curTool = DRAW_TOOLS.find((t) => t.kind === drawTool) ?? DRAW_TOOLS[0];
-  /* 도구 줄 폭 — 세로는 아래 줄(안쪽 여백 8 · 8), 가로 폰은 오른쪽 칸(여백 6 · 6). 줄 수 — 세로 2(영상 자리를 지킨다) · 오른쪽 칸 6 */
-  const barWidth = landscape ? sideW - 12 : contentW - 16;
+  /* 세로는 홈과 같은 양옆 여백, 가로는 좁은 오른쪽 도구 칸의 실제 폭으로 줄을 나눈다. */
+  const barWidth = landscape ? sideW - 12 : contentW - SPACE.side * 2;
   const barRows = landscape ? 6 : 2;
   const sideItem = (cur: SideKey, set: (s: SideKey) => void, what: string): ToolItem | null =>
     single
@@ -1839,9 +1848,10 @@ export function Workbench({
         { key: 'notes', icon: 'sticky-note', label: '메모', on: false, run: () => enterContext('notes') },
       ];
   /* 도구 칸 이름 — 칸 폭에 들어가면 보이고, 큰 글씨로 안 들어가면 그림만(이름은 VoiceOver 가 읽는다 — 글자를 줄이지 않는다) */
-  const dockItemW = landscape ? Math.floor((barWidth - CONTROL.gap) / 2) : (barWidth - CONTROL.gap * (dock.length - 1)) / dock.length;
+  const dockGap = barWidth >= 340 ? 12 : CONTROL.gap;
+  const dockItemW = landscape ? Math.floor((barWidth - dockGap) / 2) : (barWidth - dockGap * (dock.length - 1)) / dock.length;
   const dockNode = (
-    <View style={landscape ? st.dockCol : st.dock} accessibilityRole="toolbar" accessibilityLabel="도구">
+    <View style={[landscape ? st.dockCol : st.dock, { gap: dockGap }]} accessibilityRole="toolbar" accessibilityLabel="도구">
       {dock.map((d) => {
         const named = textW(d.label, 11, fs) + 6 <= dockItemW;
         return (
@@ -1881,8 +1891,20 @@ export function Workbench({
   const editPad = (overlap > 0 ? overlap : inset.bottom) + 4;
   const editPlan = planEditor({ avail: Math.max(0, rootSize.h - inset.top - editPad), fs });
 
-  /* ---- 재생 줄 — 함께 · A · B / 이전 · 재생 · 다음 / 속도. 좁으면 대상은 지금 대상 이름 단추(누르면 고르는 창) ---- */
-  const transportW = (landscape ? contentW - sideW : contentW) - 16;
+  /* 타임라인에는 재생, 아래 줄에는 재생 대상 · 앞뒤 프레임 · 배속. */
+  const transportW = (landscape ? contentW - sideW : contentW) - SPACE.side * 2;
+  const playNode = (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={playText}
+      accessibilityState={{ disabled: !playOk, busy: !sideT && isBusy(phase) }}
+      disabled={!playOk}
+      onPress={playPress}
+      style={[st.play, { backgroundColor: c.action }, !playOk && { opacity: 0.35 }]}
+    >
+      {!sideT && isBusy(phase) ? <ActivityIndicator color={c.onAction} /> : <Icon name={playing ? 'pause' : 'play'} size={20} color={c.onAction} />}
+    </Press>
+  );
   const targetItem: ToolItem | null =
     allowed.length > 1
       ? {
@@ -1900,33 +1922,18 @@ export function Workbench({
       width={transportW}
       maxRows={2}
       preferCompact
+      spread
       items={barItems([
         targetItem,
         { key: 'prev', essential: true, w: iconW, node: <IconBtn icon="chevron-left" label={sideT ? `${sideT.toUpperCase()} 이전 장면` : single ? '이전 장면' : '두 영상 이전 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(-1)} /> },
-        {
-          key: 'play',
-          essential: true,
-          w: 56,
-          node: (
-            <Press
-              accessibilityRole="button"
-              accessibilityLabel={playText}
-              accessibilityState={{ disabled: !playOk, busy: !sideT && isBusy(phase) }}
-              disabled={!playOk}
-              onPress={playPress}
-              style={[st.play, { backgroundColor: c.action }, !playOk && { opacity: 0.35 }]}
-            >
-              {!sideT && isBusy(phase) ? <ActivityIndicator color={c.onAction} /> : <Icon name={playing ? 'pause' : 'play'} size={22} color={c.onAction} />}
-            </Press>
-          ),
-        },
         { key: 'next', essential: true, w: iconW, node: <IconBtn icon="chevron-right" label={sideT ? `${sideT.toUpperCase()} 다음 장면` : single ? '다음 장면' : '두 영상 다음 장면'} disabled={sideT ? !sideReady : !canSync} onPress={() => stepPress(1)} /> },
-        { key: 'rate', essential: true, push: true, w: textBtnW(rateLabel(rate), fs), node: <TextBtn label={rateLabel(rate)} on={ui.inspector === 'playback'} a11y={`재생 속도 ${rateLabel(rate)}, 속도 · 소리 · 시각 넣기`} onPress={() => toggle('playback')} /> },
+        { key: 'rate', essential: true, w: textBtnW(rateLabel(rate), fs), node: <TextBtn label={rateLabel(rate)} on={ui.inspector === 'playback'} a11y={`재생 속도 ${rateLabel(rate)}, 속도 · 소리 · 시각 넣기`} onPress={() => toggle('playback')} /> },
       ])}
     />
   );
   const timelineNode = (
     <Timeline
+      leading={playNode}
       value={tl.value}
       min={tl.min}
       max={tl.max}
@@ -2078,8 +2085,13 @@ export function Workbench({
                 그리는 동안은 나눠 보여요 · 그리기를 끝내면 겹침으로 돌아가요
               </Text>
             ) : null}
+            {!editing && !toolsHidden && (
+              <View testID="compare-floating-playback" style={[st.playerCard, { backgroundColor: withAlpha(c.card, 0.94), borderColor: c.lineStrong }]}>
+                {timelineNode}
+              </View>
+            )}
             {inspNode && !inspSide ? (
-              <View testID="compare-inspector-stage" style={st.inspWrap}>
+              <View testID="compare-inspector-stage" style={[st.inspWrap, { bottom: playerInset + 6 }]}>
                 {inspNode}
               </View>
             ) : null}
@@ -2108,11 +2120,10 @@ export function Workbench({
           ) : toolsHidden ? null : (
             <View style={[st.controls, { backgroundColor: c.card, paddingBottom: landscape ? inset.bottom + 2 : 0 }]}>
               {!landscape && overlayControls}
-              {timelineNode}
               {transportNode}
             </View>
           )}
-          {!landscape && !editing && !toolsHidden ? <View style={[st.controls, { backgroundColor: c.card, paddingBottom: inset.bottom + 4, paddingTop: 2 }]}>{ctxNode}</View> : null}
+          {!landscape && !editing && !toolsHidden ? <View style={[st.controls, { backgroundColor: c.page, paddingBottom: inset.bottom + PLAYER_INSET, paddingTop: PLAYER_INSET }]}>{ctxNode}</View> : null}
         </View>
         {landscape && !editing && !toolsHidden ? (
           <View
@@ -2334,20 +2345,21 @@ const st = StyleSheet.create({
   barTitle: { textAlign: 'center' },
   modeSwitch: { flex: 1, alignItems: 'center' },
   saveStatus: { width: 20, alignItems: 'center' },
-  overlayStrip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  overlayStrip: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },
   overlaySide: { flexDirection: 'column', alignItems: 'stretch' },
   opacityRow: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, minHeight: 44 },
-  overlayButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  overlayButtons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: CONTROL.gap },
   saveFail: { minHeight: CONTROL.compact, marginHorizontal: SPACE.side, borderRadius: RADIUS.control, paddingHorizontal: 10, justifyContent: 'center' },
   stage: { flex: 1, minHeight: 0, backgroundColor: COMPARE_BLACK.stage },
+  playerCard: { position: 'absolute', zIndex: 4, left: SPACE.side, right: SPACE.side, bottom: PLAYER_INSET, minHeight: PLAYER_HEIGHT, justifyContent: 'center', paddingHorizontal: 6, borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth },
   inspWrap: { position: 'absolute', zIndex: 4, left: 6, right: 6, bottom: 6, alignItems: 'center' },
   status: { position: 'absolute', zIndex: 3, left: 8, right: 8, top: 6, fontSize: 13, lineHeight: 18, padding: 6, borderRadius: 8, overflow: 'hidden', textAlign: 'center' },
-  controls: { paddingHorizontal: 8, gap: 2 },
+  controls: { paddingHorizontal: SPACE.side, gap: CONTROL.gap, paddingTop: 4 },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
-  play: { width: 56, height: CONTROL.compact, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  play: { width: CONTROL.icon, height: CONTROL.compact, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   dock: { flexDirection: 'row', alignItems: 'stretch', gap: CONTROL.gap, minHeight: CONTROL.height },
   dockCol: { flexDirection: 'row', flexWrap: 'wrap', gap: CONTROL.gap, alignContent: 'flex-end' },
-  dockItem: { flex: 1, minHeight: CONTROL.height, minWidth: CONTROL.icon, borderRadius: RADIUS.inset, alignItems: 'center', justifyContent: 'center', gap: 1, paddingHorizontal: 2 },
+  dockItem: { flex: 1, minHeight: CONTROL.height, minWidth: CONTROL.icon, borderRadius: RADIUS.inset, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 2 },
   dockText: { fontSize: 11, fontWeight: '600' },
   ctxRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
   sideCol: { paddingHorizontal: 6, paddingTop: 4, justifyContent: 'flex-end' },

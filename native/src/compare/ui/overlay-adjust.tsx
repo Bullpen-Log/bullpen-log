@@ -1,36 +1,35 @@
-import { useRef } from 'react';
-import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import { normalizeReg, type Registration } from '~/compare/geometry';
 import type { LayerMap } from '~/compare/immersive/geometry';
+import { useTransformGesture } from '~/compare/transform-touch';
 
 /** Move B relative to A. Positions are normalized to the displayed A frame so the
  * same adjustment survives rotation, mirroring, and a different screen size. */
 export function OverlayAdjust({ base, value, onChange }: { base: LayerMap; value: Registration; onChange: (r: Registration) => void }) {
-  const previous = useRef<{ x: number; y: number; distance: number; count: number } | null>(null);
-  const latest = useRef(value);
-  const move = (event: GestureResponderEvent) => {
-    const [one, two] = event.nativeEvent.touches;
-    if (!one || base.w <= 0 || base.h <= 0) return;
-    const next = two
-      ? { x: (one.locationX + two.locationX) / 2, y: (one.locationY + two.locationY) / 2, distance: Math.hypot(two.locationX - one.locationX, two.locationY - one.locationY), count: 2 }
-      : { x: one.locationX, y: one.locationY, distance: 0, count: 1 };
-    const prev = previous.current;
-    previous.current = next;
-    if (!prev || prev.count !== next.count) return;
-    const current = latest.current;
-    const scale = normalizeReg({ ...current, scale: current.scale * (next.distance > 0 && prev.distance > 0 ? next.distance / prev.distance : 1) }).scale;
-    const ratio = scale / current.scale;
-    const unitX = base.mirror ? -base.w : base.w;
-    const centerX = base.x + base.w / 2 + current.dx * unitX;
-    const centerY = base.y + base.h / 2 + current.dy * base.h;
-    latest.current = normalizeReg({
-      dx: current.dx + (next.x - prev.x + (ratio - 1) * (centerX - prev.x)) / unitX,
-      dy: current.dy + (next.y - prev.y + (ratio - 1) * (centerY - prev.y)) / base.h,
-      scale,
-    });
-    onChange(latest.current);
-  };
-  return <View accessible={false} style={[StyleSheet.absoluteFill, { zIndex: 3 }]} onStartShouldSetResponder={() => true}
-    onResponderGrant={event => { latest.current = value; previous.current = null; move(event); }}
-    onResponderMove={move} onResponderRelease={() => { previous.current = null; }} onResponderTerminate={() => { previous.current = null; }} />;
+  const gesture = useTransformGesture({
+    value,
+    allowDrag: true,
+    layoutKey: `${base.x}:${base.y}:${base.w}:${base.h}:${base.mirror}`,
+    onChange,
+    transform: (current, motion) => {
+      if (base.w <= 0 || base.h <= 0) return current;
+      const { from, to } = motion;
+      const scale = normalizeReg({ ...current, scale: current.scale * motion.scale }).scale;
+      const ratio = scale / current.scale;
+      const unitX = base.mirror ? -base.w : base.w;
+      const centerX = base.x + base.w / 2 + current.dx * unitX;
+      const centerY = base.y + base.h / 2 + current.dy * base.h;
+      return normalizeReg({
+        dx: current.dx + (to.x - from.x + (ratio - 1) * (centerX - from.x)) / unitX,
+        dy: current.dy + (to.y - from.y + (ratio - 1) * (centerY - from.y)) / base.h,
+        scale,
+      });
+    },
+  });
+  return (
+    <GestureDetector gesture={gesture}>
+      <View accessible={false} collapsable={false} style={[StyleSheet.absoluteFill, { zIndex: 3 }]} />
+    </GestureDetector>
+  );
 }

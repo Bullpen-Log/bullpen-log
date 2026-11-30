@@ -61,6 +61,7 @@ export type PaneBadge = { anchor: string | null; marked: boolean; title: string 
 
 /** 겹쳐 보기의 한 겹(IM04 · IM05) — 두 칸이 같은 자리에 겹친다. 자리는 위(workbench)가 overlayTopMap 으로 셈한 LayerMap 하나 */
 export type PaneLayer = {
+  scale?: number;
   /** 원본 전체가 칸 안에 그려지는 사각형(칸 좌표) — null 이면 이 칸이 스스로 셈한다 */
   map: LayerMap | null;
   /** 영상 그림의 진하기 0~1 — 조작 · 표시 글자는 흐리게 하지 않는다 */
@@ -99,6 +100,7 @@ export function Pane({
   display,
   layer,
   overlayTop = 0,
+  overlayBottom = 0,
 }: {
   side: SideKey;
   path: string;
@@ -124,6 +126,8 @@ export function Pane({
   layer?: PaneLayer | null;
   /** 무대 위 끝에서 이 높이까지는 위의 머리 줄이 영상 위에 떠 있다 — 칸 위 표시를 그 밑으로(무대 좌표) */
   overlayTop?: number;
+  /** The floating playback bar covers this far into the bottom edge. */
+  overlayBottom?: number;
 }) {
   const c = useComparePalette();
   const L = side.toUpperCase();
@@ -201,7 +205,19 @@ export function Pane({
   const framed = isFramed(view);
   const cropped = display === 'fill' && isCropped(shownFraction(box, aspect, 'fill', view.crop));
   const top = layer?.role === 'top';
-  const media = { position: 'absolute' as const, left: map.x, top: map.y, width: map.w, height: map.h, transform: [{ scaleX: map.mirror ? -1 : 1 }] };
+  const scale = layer?.scale ?? view.zoom;
+  const mediaW = map.w / scale;
+  const mediaH = map.h / scale;
+  // Keep the native player at its original layout size as the fingers move.
+  const media = {
+    position: 'absolute' as const, left: 0, top: 0, width: mediaW, height: mediaH,
+    transform: [
+      { translateX: map.x + (map.w - mediaW) / 2 },
+      { translateY: map.y + (map.h - mediaH) / 2 },
+      { scaleX: map.mirror ? -scale : scale },
+      { scaleY: scale },
+    ],
+  };
   const tiny = box.w < 120 || box.h < 120;
   const clip = layer?.clipLeft ?? null;
   return (
@@ -293,19 +309,19 @@ export function Pane({
         {ready && !top ? (
           <>
             {!tiny ? (
-              <Text style={st.timeChip} maxFontSizeMultiplier={1.2} accessibilityElementsHidden importantForAccessibility="no">
+              <Text style={[st.timeChip, { bottom: overlayBottom + 6 }]} maxFontSizeMultiplier={1.2} accessibilityElementsHidden importantForAccessibility="no">
                 {clock(time)}
               </Text>
             ) : null}
             {framed ? (
-              <Press accessibilityRole="button" accessibilityLabel={`${L} 확대 · 이동 되돌리기`} onPress={() => onView({ ...view, zoom: 1, panX: 0, panY: 0 })} style={st.fit}>
+              <Press accessibilityRole="button" accessibilityLabel={`${L} 확대 · 이동 되돌리기`} onPress={() => onView({ ...view, zoom: 1, panX: 0, panY: 0 })} style={[st.fit, { bottom: overlayBottom }]}>
                 <Text maxFontSizeMultiplier={1.2} style={st.fitText}>
                   {view.zoom > 1.001 ? `${view.zoom.toFixed(1)}× 맞춤` : '맞춤'}
                 </Text>
               </Press>
             ) : null}
             {!draw?.drawing ? (
-              <Press accessibilityRole="button" accessibilityLabel={`${L} 영상 크게 보기`} onPress={onExpand} style={st.expand}>
+              <Press accessibilityRole="button" accessibilityLabel={`${L} 영상 크게 보기`} onPress={onExpand} style={[st.expand, { bottom: overlayBottom }]}>
                 <Icon name="focus" size={18} color="#fff" />
               </Press>
             ) : null}

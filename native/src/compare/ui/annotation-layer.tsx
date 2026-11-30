@@ -1,16 +1,17 @@
 import { useRef, useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { measureText, simplifyFree, type Annotation, type Geometry, type ToolKind } from '~/compare/annotations';
 import { handlesOf, translate, withHandle } from '~/compare/shape-edit';
-import { clampPt, inside, panBy, toScreen, toSource, zoomAt, type Calibration, type Pane, type Pt, type Px, type ViewTransform } from '~/compare/geometry';
-import { layerMap, mapToScreen, mapToSource, panByFor, zoomAtFor, type DisplayMode, type LayerMap } from '~/compare/immersive/geometry';
+import { clampPt, inside, toScreen, toSource, zoomAt, type Calibration, type Pane, type Pt, type Px, type ViewTransform } from '~/compare/geometry';
+import { layerMap, mapToScreen, mapToSource, zoomAtFor, type DisplayMode, type LayerMap } from '~/compare/immersive/geometry';
+import { useTransformGesture } from '~/compare/transform-touch';
 
 /**
  * 비교 칸 위 그림 판(R12 · R13) — 그림은 원본 영상 좌표로 받고(geometry.toSource), 화면에는 칸의 보기 변환(확대 · 이동 · 반전)을 거쳐 그린다.
- * 손가락: 그리는 중이면 한 손가락 = 그리기(끌기 도구) · 짚기(누르기 도구), 두 손가락 = 확대 · 이동. 그리지 않을 땐 두 손가락 확대 · 이동만
- * (한 손가락은 밑의 칸 고르기 · 굴리기로 간다). 고르기 도구는 가까운 그림을 골라 끌어 옮긴다.
+ * 두 손가락은 영상 크기와 위치를 함께 바꾼다. 그리지 않을 때는 확대된 영상을 한 손가락으로도 옮긴다.
+ * 그리는 중 한 손가락은 그림을 그리거나 가까운 그림을 고쳐 옮긴다.
  */
 export type DrawTool = ToolKind | 'select';
 const SHADE = 'rgba(8,8,10,0.55)';
@@ -67,7 +68,6 @@ export function AnnotationLayer({
   /* 고른 그림 끌기는 한 번에 하나의 고침(UI06) — 끄는 동안은 이 판에서만 그리고(live), 손을 뗄 때 한 번만 문서에 쓴다(되돌리기 한 번 = 끌기 한 번) */
   const touch = useRef<{ x0: number; y0: number; t0: number; moved: boolean; start: Pt; free: Pt[]; grab: { id: string; from: Pt; geom: Geometry; handle: number | null } | null; draft: Geometry | null; live: Geometry | null } | null>(null);
   const [live, setLive] = useState<{ id: string; geom: Geometry } | null>(null);
-  const [pinchBase, setPinchBase] = useState<ViewTransform | null>(null);
   const toolKey = `${tool}:${drawing}`;
   const [ptsFor, setPtsFor] = useState(toolKey);
   if (ptsFor !== toolKey) {
@@ -183,31 +183,24 @@ export function AnnotationLayer({
     onTouch?.(null);
   };
 
-  const pinch = Gesture.Pinch()
-    .runOnJS(true)
-    .onBegin(() => setPinchBase(view))
-    .onUpdate((e) => {
-      const base = pinchBase ?? view;
-      onView(display ? zoomAtFor(base, pane, pane.aspect, display, { x: e.focalX, y: e.focalY }, base.zoom * e.scale) : zoomAt(base, pane, { x: e.focalX, y: e.focalY }, base.zoom * e.scale));
-    })
-    .onFinalize(() => setPinchBase(null));
-  const twoPan = Gesture.Pan()
-    .runOnJS(true)
-    .minPointers(2)
-    .onUpdate((e) => {
-      const base = pinchBase ?? view;
-      if (view.zoom <= 1) return;
-      onView(display ? panByFor(base, pane, pane.aspect, display, e.translationX, e.translationY) : panBy(base, pane, e.translationX, e.translationY));
-    });
-  const gesture = Gesture.Simultaneous(pinch, twoPan);
+  const gesture = useTransformGesture({
+    value: view,
+    allowDrag: !drawing && view.zoom > 1,
+    layoutKey: `${pane.w}:${pane.h}:${pane.aspect}:${display}`,
+    onChange: onView,
+    onStart: () => { if (touch.current) cancel(); },
+    transform: (base, { from, to, scale }) => display
+      ? zoomAtFor(base, pane, pane.aspect, display, from, base.zoom * scale, to)
+      : zoomAt(base, pane, from, base.zoom * scale, to),
+  });
 
   return (
     <GestureDetector gesture={gesture}>
       <View
         style={StyleSheet.absoluteFill}
         collapsable={false}
-        onStartShouldSetResponder={() => drawing}
-        onMoveShouldSetResponder={() => drawing}
+        onStartShouldSetResponder={event => drawing && event.nativeEvent.touches.length === 1}
+        onMoveShouldSetResponder={event => drawing && event.nativeEvent.touches.length === 1}
         onResponderTerminationRequest={() => true}
         onResponderGrant={down}
         onResponderMove={move}

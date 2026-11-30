@@ -97,15 +97,15 @@ export const inside = (p: Pt) => p.u >= 0 && p.u <= 1 && p.v >= 0 && p.v <= 1;
 export const clampPt = (p: Pt): Pt => ({ u: Math.min(1, Math.max(0, p.u)), v: Math.min(1, Math.max(0, p.v)) });
 
 /** 확대 — 두 손가락 가운데(focal)가 그 자리에 머물게. 1 배로 돌아오면 이동도 0 */
-export function zoomAt(view: ViewTransform, pane: Pane, focal: Px, nextZoom: number): ViewTransform {
+export function zoomAt(view: ViewTransform, pane: Pane, focal: Px, nextZoom: number, nextFocal = focal): ViewTransform {
   const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fin(nextZoom, view.zoom)));
   if (z === 1) return { ...view, zoom: 1, panX: 0, panY: 0 };
   const cx = pane.w / 2;
   const cy = pane.h / 2;
   const k = z / view.zoom;
   /* focal 의 확대 전 위치를 고정: f = c + (p − c)·z + pan → pan' = f − c − (f − c − pan)·k */
-  const panX = focal.x - cx - (focal.x - cx - view.panX * pane.w) * k;
-  const panY = focal.y - cy - (focal.y - cy - view.panY * pane.h) * k;
+  const panX = nextFocal.x - cx - (focal.x - cx - view.panX * pane.w) * k;
+  const panY = nextFocal.y - cy - (focal.y - cy - view.panY * pane.h) * k;
   return clampPan({ ...view, zoom: z, panX: pane.w > 0 ? panX / pane.w : 0, panY: pane.h > 0 ? panY / pane.h : 0 }, pane);
 }
 

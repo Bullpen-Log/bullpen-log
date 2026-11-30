@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { MORE_KEY, planBarAdaptive, type BarItem } from '~/compare/fit';
 import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { IconBtn } from '~/compare/ui/workspace-parts';
+import { CONTROL } from '~/lib/ui';
 
 /**
  * 도구 줄(SS01) — 잰 폭에 맞춰 단추를 줄에 놓는다(compare/fit.ts planBar). 꼭 있어야 할 단추(지금 도구 · 되돌리기 · 완료 등)는 늘 같은 자리에 보이고,
@@ -17,13 +18,13 @@ export type ToolItem = BarItem & {
   more?: { label: string; run: () => void; destructive?: boolean; disabled?: boolean };
 };
 
-export function ToolBar({ items, width, maxRows, label, preferCompact }: { items: readonly ToolItem[]; width: number; maxRows: number; label: string; preferCompact?: boolean }) {
+export function ToolBar({ items, width, maxRows, label, preferCompact, spread }: { items: readonly ToolItem[]; width: number; maxRows: number; label: string; preferCompact?: boolean; spread?: boolean }) {
   const openMenu = useChoiceMenu();
   const [box, setBox] = useState<number | null>(null);
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const plan = planBarAdaptive(
     items.map((it) => ({ ...it, w: measured[it.key] ?? it.w })),
-    { width: box ?? width, maxRows, preferCompact }
+    { width: box ?? width, maxRows, preferCompact, gap: CONTROL.gap }
   );
   const byKey = new Map(items.map((it) => [it.key, it]));
   const overflow = plan.overflow.map((k) => byKey.get(k)).filter((x): x is ToolItem => !!x?.more && !x.more.disabled);
@@ -40,7 +41,7 @@ export function ToolBar({ items, width, maxRows, label, preferCompact }: { items
       }}
     >
       {plan.lines.map((line, li) => (
-        <View key={li} style={st.line}>
+        <View key={li} style={[st.line, spread && st.spread]}>
           {line.map((k) => {
             if (k === MORE_KEY)
               return overflow.length ? (
@@ -71,7 +72,8 @@ export function ToolBar({ items, width, maxRows, label, preferCompact }: { items
 }
 
 const st = StyleSheet.create({
-  wrap: { gap: 4 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
+  wrap: { gap: CONTROL.gap },
+  line: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap, minHeight: CONTROL.compact },
+  spread: { justifyContent: 'space-between' },
   push: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },
 });

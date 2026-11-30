@@ -3,6 +3,12 @@
 - The month controls and date grid now share a bordered Sinker card. Records uses larger, heavier numbers and weekday labels, with Saturday blue and Sundays and holidays red. Today uses an outline, the selected date has a blue fill, and saved dates keep a check mark with a short key under the calendar.
 - The card follows the existing expand/collapse animation. Home keeps its compact rail appearance. Palette and calendar contrast checks passed for all six theme variants, with 5.07:1 minimum calendar text contrast. Native types, scoped lint, Records 113, Home 70, and isolated rendered-cell checks passed. Real iPhone and VoiceOver remain unverified.
 
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison gestures and playback layout
+
+- In split and overlay views, one gesture combines scale and translation and rebases when fingers change. An enlarged video can also be moved with one finger. The player keeps a stable layout size during transforms, and annotations still use the video coordinates.
+- A floating Sinker playback card sits inside the bottom of the video stage with play/pause and the shared timeline. Frame stepping, playback target, and rate stay in their own row. Controls use the Home side margins, and the main action row fits small and large iPhones with 8 or 12 pt gaps.
+- Native TypeScript, scoped lint, 1,390 comparison checks, and 70 Home checks passed. Manual iPhone touch, orientation and VoiceOver still need device confirmation.
+
 ## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records period and workout sets
 
 - Records opens on Calendar. Stats offers 7, 30, and 90 days or an inclusive start and end date. It shows individual records, searches performed exercise names and workout notes, and opens saved set weights and reps in place through the existing historical detail reader. It uses the Sinker palette and card controls.
