@@ -176,7 +176,11 @@ export default function NoticeScreen() {
         paddingBottom: Math.max(12, inset.bottom),
       }}
     >
+      {/* 납작하게 접지 않는다(2026-11-30 P1) — 접히면 목록(ScrollView)이 시트 안쪽 틀의 바로 밑 자식이 되고, react-native-screens 의 formSheet 가
+       * 그 목록을 찾아 자리를 시트 맨 위(0,0)로 덮어쓴다(RNSScreen correctScrollViewFrame). 그러면 '안 읽음 · 모두 읽음' 줄이 머리 '알림 · 새로고침 · X' 위로
+       * 겹쳐 누름을 가로챘다 — X 를 누르면 '모두 읽음'이 눌려 안 읽음 3 → 0. 이 틀이 남으면 목록은 머리 밑 제자리(flex)에 놓인다 */}
       <View
+        collapsable={false}
         accessibilityElementsHidden={!!sheet}
         importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
         style={{ flex: 1 }}

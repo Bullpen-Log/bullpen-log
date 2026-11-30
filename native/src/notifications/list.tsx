@@ -60,6 +60,8 @@ export function InboxList({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
+              /* 줄바꿈 줄도 가운데 — '모두 읽음'이 사라지면 글만 남은 줄이 44 칸 맨 위로 붙어 '안 읽음'이 11pt 뛰었다 */
+              alignContent: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 8,

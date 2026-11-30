@@ -55,7 +55,7 @@ export function InboxLink({
       style={{
         minHeight: 44,
         justifyContent: 'center',
-        alignSelf: 'flex-start',
+        /* 놓을 자리는 부모가 정한다 — 늘 왼쪽(flex-start)이면 가운데 정렬 창('이 내용을 열 수 없어요' · 불러오기 실패)에서 이 단추만 왼쪽에 붙었다 */
         paddingHorizontal: 2,
         opacity: disabled ? 0.45 : 1,
       }}
