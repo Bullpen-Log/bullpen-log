@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
@@ -19,7 +20,7 @@ import { outboxOwner } from '~/workout/outbox';
 import { IntensitySlider } from '~/workout/intensity-slider';
 import { DiscomfortAsk } from '~/coach/discomfort';
 import { Sheet } from '~/workout/sheets';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { leaveTo } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
@@ -125,9 +126,7 @@ export default function WorkoutDoneScreen() {
               <Text style={[st.body, { color: c.muted, textAlign: 'center' }]}>
                 운동을 마친 기록은 그대로예요. 요약만 다시 불러와요.
               </Text>
-              <Press accessibilityRole="button" onPress={() => (setFailed(false), setTries((n) => n + 1))} style={[st.pill, { backgroundColor: c.action }]}>
-                <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>요약 다시 불러오기</Text>
-              </Press>
+              <ActionButton compact label="요약 다시 불러오기" onPress={() => (setFailed(false), setTries((n) => n + 1))} />
               <Press accessibilityRole="button" onPress={close} style={st.pill}>
                 <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>트레이닝으로</Text>
               </Press>
@@ -151,9 +150,9 @@ export default function WorkoutDoneScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       {header}
-      <ScrollView contentContainerStyle={[{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24, gap: 14 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingTop: 4, paddingBottom: 24, gap: SPACE.gap }, READABLE]}>
         {/* 완료 카드 — 숫자는 처음부터, 스탬프만 짧게 */}
-        <View style={[st.card, { backgroundColor: withAlpha(c.action, 0.08) }]}>
+        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text style={[st.small, { color: c.link, fontWeight: '700' }]}>{data.themeLabel}</Text>
@@ -324,9 +323,7 @@ export default function WorkoutDoneScreen() {
             <Text style={[st.bodyBold, { color: c.link }]}>기록 보기</Text>
           </Press>
         ) : null}
-        <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [st.done, { backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}>
-          <Text style={{ color: c.onAction, fontSize: 18, fontWeight: '700' }}>완료</Text>
-        </Pressable>
+        <ActionButton label="완료" onPress={close} />
       </View>
 
       <Sheet fit open={detail != null} onClose={() => setDetail(null)} title={detail?.title ?? ''} description={detail ? metaLine(detail) : undefined} c={c}>
@@ -513,16 +510,7 @@ function Effort({
         <View style={{ gap: 10 }}>
           <IntensitySlider value={draft} onChange={change} disabled={busy} />
           {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
-          <Press
-            accessibilityRole="button"
-            accessibilityState={{ disabled: draft == null || busy, busy }}
-            disabled={draft == null || busy}
-            onPress={() => void save()}
-            style={[st.saveBtn, { backgroundColor: draft == null ? c.chip : c.action }]}
-          >
-            {busy ? <ActivityIndicator color={c.onAction} /> : null}
-            <Text style={{ color: draft == null ? c.muted : c.onAction, fontSize: 16, fontWeight: '700' }}>{busy ? '저장 중' : '저장'}</Text>
-          </Press>
+          <ActionButton label={busy ? '저장 중' : '저장'} onPress={() => void save()} disabled={draft == null || busy} busy={busy} />
         </View>
       ) : null}
     </View>
@@ -567,28 +555,26 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6 },
   barBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   barTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700' },
-  card: { borderRadius: 22, padding: 18, gap: 14 },
-  hero: { fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  card: SURFACE.card,
+  hero: TYPE.hero,
   stats: { flexDirection: 'row', gap: 12 },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stamp: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  box: { borderRadius: 18, padding: 14, gap: 8 },
+  box: SURFACE.card,
   fold: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
   effortRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: 52 },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  saveBtn: { minHeight: 50, borderRadius: 25, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   nudge: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   foot: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, width: '100%', alignSelf: 'center' },
-  done: { height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth },
   cellNo: { width: 48 },
   cell: { flex: 1, fontVariant: ['tabular-nums'] },
-  section: { fontSize: 20, fontWeight: '700' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  section: TYPE.section,
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
 });

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { createUploadTask, FileSystemUploadType } from 'expo-file-system/legacy';
@@ -10,7 +11,7 @@ import { PITCH_TYPES } from '@/lib/velocity-meta';
 import { Bar, BarButton, Chip, s } from '~/community/parts';
 import { PICK_ORIGINAL } from '~/pitch/attach';
 import { rpc } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 
@@ -192,7 +193,7 @@ export default function VelocityUploadScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="구속 측정" title="영상 올리기" right={done ? <BarButton label="완료" onPress={() => router.back()} c={c} /> : undefined} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
         <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 }}>
           투구 영상을 고르고 스피드건 값을 적어 올려요. 카메라 값은 PC 에서 &apos;다시 재기&apos;로 채워요.
         </Text>
@@ -214,15 +215,23 @@ export default function VelocityUploadScreen() {
           />
         ))}
         {!busy ? (
-          <Press accessibilityRole="button" onPress={() => void pick()} style={[s.pill, { minHeight: 52, backgroundColor: c.card }]}>
-            <Text style={{ color: c.link, fontSize: 17, fontWeight: '600' }}>{items.length ? '영상 더 고르기' : '영상 고르기'}</Text>
-          </Press>
+          <ActionButton
+            label={items.length ? '영상 더 고르기' : '영상 고르기'}
+            onPress={() => void pick()}
+            tone="secondary"
+            compact
+            style={{ minHeight: 52 }}
+          />
         ) : null}
         {error ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{error}</Text> : null}
         {pending > 0 ? (
-          <Press accessibilityRole="button" disabled={busy} onPress={() => void submit()} style={[s.pill, { minHeight: 52, backgroundColor: c.sky, opacity: busy ? 0.6 : 1 }]}>
-            <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{busy ? '올리는 중…' : `${pending}개 올리기`}</Text>
-          </Press>
+          <ActionButton
+            label={busy ? '올리는 중…' : `${pending}개 올리기`}
+            onPress={() => void submit()}
+            compact
+            busy={busy}
+            style={{ minHeight: 52 }}
+          />
         ) : done ? (
           <Text style={{ color: c.ok, fontSize: 15, fontWeight: '600', textAlign: 'center' }}>다 올렸어요.</Text>
         ) : null}
@@ -236,7 +245,7 @@ function ItemCard({ it, disabled, onGun, onType, onRemove, c }: { it: Item; disa
   const status =
     it.state === 'saving' ? '저장하는 중…' : it.state === 'uploading' ? `영상 올리는 중 ${it.percent ?? 0}%` : it.state === 'done' ? '올렸어요' : null;
   return (
-    <View style={{ borderRadius: 14, padding: 12, gap: 8, backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ ...SURFACE.inset, backgroundColor: c.card, boxShadow: c.float }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Text style={[s.meta, { flex: 1, color: c.muted }]} numberOfLines={1}>
           {it.asset.fileName ?? '영상'} · {mb(it.asset.fileSize ?? 0)}

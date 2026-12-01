@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFav } from './favorites';
-import type { Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 
@@ -15,7 +15,7 @@ export function FavButton({ onPress, c }: { onPress: () => void; c: Palette }) {
       style={({ pressed }) => [st.pill, { backgroundColor: c.chip }, pressed && { opacity: 0.6 }]}
     >
       <Icon name="star" size={17} color="#ff9500" filled />
-      <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>즐겨찾기</Text>
+      <Text style={[TYPE.buttonCompact, { color: c.link }]}>즐겨찾기</Text>
     </Pressable>
   );
 }
@@ -44,5 +44,5 @@ export function Star({ kind, id, initial, title, c }: { kind: 'exercise' | 'dril
 const st = StyleSheet.create({
   star: { width: 36, height: 44, marginTop: -10, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 11, lineHeight: 16, maxWidth: 120, textAlign: 'right' },
-  pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pill: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side, flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },
 });

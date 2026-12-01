@@ -7,7 +7,7 @@ import { EXCEPTION_LABEL, LINES_MAX, NOTE_MAX, type ExceptionKind } from '@/lib/
 import { EFFORT_CHIPS, effortScaleText } from '@/lib/pitch-effort';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Segmented } from '~/shell/heading';
 import { toast } from '~/shell/toast';
 import { Box, ChoiceChips, DangerLink, Field } from '~/org/forms';
@@ -116,7 +116,7 @@ export default function ExceptionScreen() {
       {!draft || !lib.data || !member ? (
         <LoadState error={detail.error ?? lib.error ?? (d && !member ? '명단에 없는 선수예요.' : null)} onRetry={() => void Promise.all([detail.reload(), lib.reload()])} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>다르게 한 활동만 바꿔요. 저장해도 바로 기록되지 않고 &lsquo;이대로 확인&rsquo; 때 들어가요.</Text>
           {mine.map((pl, i) => {
             const x = draft.plans[pl.id];

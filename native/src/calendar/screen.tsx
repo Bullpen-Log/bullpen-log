@@ -21,7 +21,7 @@ import { formatSpeed } from '@/lib/units';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { homeSnapshot } from '~/home/tab';
 import { syncCalendarAlarm, useEventAlarmIssues } from '~/home/events';
 import { dayRecords } from '~/records/model';
@@ -594,7 +594,7 @@ const s = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 7,
   },
-  panel: { borderRadius: 26, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 6 },
+  panel: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingTop: SPACE.gap, paddingBottom: 6 },
   sectionHeading: {
     minHeight: 26,
     flexDirection: 'row',

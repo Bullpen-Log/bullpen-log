@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { linkStateText } from '~/org/link-queue';
 import { linkQueue, pendingSetsOf, useLinkPersistFailed, useLinks } from '~/org/space-store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { CONTROL, TYPE, usePalette } from '~/lib/ui';
 import { Card } from '~/org/parts';
 
 /**
@@ -27,20 +27,20 @@ export function LinkStatus({ memberId, eventId }: { memberId: string; eventId?: 
             {canRetry || l.state === 'rejected' ? (
               <View style={{ flexDirection: 'row', gap: 16 }}>
                 {canRetry ? (
-                  <Pressable accessibilityRole="button" onPress={() => void linkQueue.retry(l.key)} style={{ minHeight: 40, justifyContent: 'center' }}>
-                    <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>다시 보내기</Text>
+                  <Pressable accessibilityRole="button" onPress={() => void linkQueue.retry(l.key)} style={{ minHeight: CONTROL.compact, justifyContent: 'center' }}>
+                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>다시 보내기</Text>
                   </Pressable>
                 ) : null}
                 {l.state === 'rejected' ? (
-                  <Pressable accessibilityRole="button" onPress={() => void linkQueue.dismiss(l.key)} style={{ minHeight: 40, justifyContent: 'center' }}>
+                  <Pressable accessibilityRole="button" onPress={() => void linkQueue.dismiss(l.key)} style={{ minHeight: CONTROL.compact, justifyContent: 'center' }}>
                     <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>지우기(개인 운동은 그대로)</Text>
                   </Pressable>
                 ) : null}
               </View>
             ) : null}
             {failed ? (
-              <Pressable accessibilityRole="button" onPress={() => void linkQueue.retryPersist()} style={{ minHeight: 40, justifyContent: 'center' }}>
-                <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>기기에 다시 저장하기</Text>
+              <Pressable accessibilityRole="button" onPress={() => void linkQueue.retryPersist()} style={{ minHeight: CONTROL.compact, justifyContent: 'center' }}>
+                <Text style={[TYPE.buttonCompact, { color: c.link }]}>기기에 다시 저장하기</Text>
               </Pressable>
             ) : null}
           </View>

@@ -16,7 +16,7 @@ import {
 } from '@/lib/coach/answers';
 import type { Weekday } from '@/lib/coach/week';
 import { rpc } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { ChoiceChips, StepFrame, SummaryRows } from '~/setup/frame';
 import { toast } from '~/shell/toast';
 import { ActionButton } from '~/shell/action-button';
@@ -246,11 +246,12 @@ export default function CoachStartScreen() {
 }
 
 function Points() {
+  const c = usePalette();
   return (
-    <View style={[st.introPanel, { backgroundColor: '#132c50' }]}>
-      <Text style={st.introKicker}>PERSONAL COACH</Text>
-      <Text style={st.introTitle}>내 기록을 아는 투수 코치</Text>
-      <Text style={st.introDesc}>훈련 목표와 일정에 맞춰 오늘 할 일을 안내해요.</Text>
+    <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <Text style={[TYPE.sub, { color: c.link }]}>PERSONAL COACH</Text>
+      <Text style={[TYPE.hero, { color: c.ink }]}>내 기록을 아는 투수 코치</Text>
+      <Text style={[TYPE.body, { color: c.muted }]}>훈련 목표와 일정에 맞춰 오늘 할 일을 안내해요.</Text>
     </View>
   );
 }
@@ -284,9 +285,9 @@ function MultiChips<T extends string | number>({
                 void Haptics.selectionAsync();
                 onChange(on ? value.filter((x) => x !== o.value) : [...value, o.value].sort((x, y) => (x < y ? -1 : 1)));
               }}
-              style={[st.chip, { backgroundColor: on ? c.sky : c.card, borderColor: on ? c.sky : c.line }]}
+              style={[st.chip, { backgroundColor: on ? c.action : c.card, borderColor: on ? c.sky : c.line }]}
             >
-              <Text style={{ color: on ? '#fff' : c.ink, fontSize: 17, fontWeight: '600' }}>{o.label}</Text>
+              <Text style={{ color: on ? c.onAction : c.ink, fontSize: 17, fontWeight: '600' }}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -302,9 +303,5 @@ function DayChips(p: { legend?: string; value: readonly Weekday[]; onChange: (v:
 
 const st = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  introPanel: { borderRadius: 21, padding: 20, gap: 10 },
-  introKicker: { color: '#c8e5ff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  introTitle: { color: '#ffffff', fontSize: 24, fontWeight: '800', letterSpacing: -0.6, lineHeight: 31 },
-  introDesc: { color: '#dce9fb', fontSize: 15, lineHeight: 22, marginBottom: 5 },
-  chip: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 16, borderRadius: RADIUS.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
 });

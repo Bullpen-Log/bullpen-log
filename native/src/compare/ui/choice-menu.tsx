@@ -133,7 +133,7 @@ function ChoiceList({ menu, close, reduceMotion }: { menu: Menu; close: (action?
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
   topBackdrop: { justifyContent: 'flex-start', alignItems: 'flex-end' },
-  card: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
+  card: { borderRadius: RADIUS.card, paddingHorizontal: 12, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
   sourceSheet: { borderRadius: RADIUS.sheet, paddingHorizontal: SPACE.side, paddingVertical: 12, gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

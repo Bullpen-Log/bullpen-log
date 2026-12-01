@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, usePathThumbs, type Thumb } from '~/pitch/store';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -193,7 +193,7 @@ export function FooterActions({
             styles.primary,
             {
               backgroundColor: primary.disabled
-                ? withAlpha(c.ink, 0.1)
+                ? c.chip
                 : primary.danger
                   ? c.danger
                   : c.action,
@@ -366,15 +366,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  primary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: 52,
-    borderRadius: 26,
-    paddingHorizontal: 20,
-  },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: CONTROL.gap, minHeight: CONTROL.height, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.pad, paddingVertical: 10 },
   secondary: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -386,8 +378,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 12,
-    borderRadius: 18,
+    padding: SPACE.side,
+    borderRadius: RADIUS.card,
   },
   thumb: {
     width: 56,

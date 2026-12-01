@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppAdminSupport } from '@/app/actions/app-admin';
 import { Badge, Bar, BarButton, Chip, InquiryMeta, LoadState, Row, s, useLoad, useTitleCollapse } from '~/community/parts';
 import { PageHead } from '~/shell/heading';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -28,7 +28,7 @@ export default function AdminSupportScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="소통 관리" />
@@ -75,7 +75,7 @@ export default function AdminSupportScreen() {
                 {data.notices.map((n, i) => (
                   <Row key={n.id} onPress={() => router.push(`/support/notices/${n.id}` as Href)} last={i === data.notices.length - 1} c={c}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      {n.pinned ? <SymbolView name="pin.fill" size={13} tintColor={c.sky} /> : null}
+                      {n.pinned ? <SymbolView name="pin.fill" size={13} tintColor={c.link} /> : null}
                       <Text style={{ flex: 1, color: c.ink, fontSize: 17, fontWeight: '600' }} numberOfLines={1}>
                         {n.title}
                       </Text>

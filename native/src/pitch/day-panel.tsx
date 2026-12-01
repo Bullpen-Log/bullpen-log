@@ -6,7 +6,7 @@ import { effortText } from '@/lib/pitch-effort';
 import { isRestSession } from '@/lib/session-type';
 import { formatSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
-import { usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -67,7 +67,7 @@ export function PitchDayPanel({ date, logs, full = false }: { date: string; logs
       >
         <View style={styles.head}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>{spokenDate(date)}</Text>
+            <Text style={{ ...TYPE.card, color: c.ink }}>{spokenDate(date)}</Text>
             <Text style={{ color: c.muted, fontSize: 15 }}>{summary}</Text>
           </View>
           <Text style={{ color: c.skyStrong, fontSize: 15, fontWeight: '600' }}>자세히</Text>
@@ -108,9 +108,9 @@ export function PitchDayPanel({ date, logs, full = false }: { date: string; logs
 const styles = StyleSheet.create({
   empty: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 28, alignItems: 'center', gap: 8 },
   addLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 12, borderRadius: 12 },
-  panel: { borderRadius: 20, overflow: 'hidden' },
+  panel: { borderRadius: RADIUS.card, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 20, paddingVertical: 14 },
-  row: { paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  row: { paddingHorizontal: SPACE.pad, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   typeChip: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden' },
 });

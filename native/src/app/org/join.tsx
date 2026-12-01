@@ -6,7 +6,7 @@ import type { joinOrgApp } from '@/app/actions/app-org';
 import { consentDefaults, normalizeInviteCode } from '@/lib/org/rules';
 import { Bar, call, useBusy } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { ConsentList, GroupTitle, Primary } from '~/org/parts';
 import { spaceKeyOf } from '@/lib/org/space-nav';
@@ -51,7 +51,7 @@ export default function JoinOrgScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title="초대 코드" c={c} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
         <View style={{ gap: 6 }}>
           <GroupTitle title="코치에게 받은 코드 여섯 글자" c={c} />
           <TextInput

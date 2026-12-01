@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
@@ -7,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppCommunityReports } from '@/app/actions/app-admin';
 import { Badge, Bar, call, Chip, LoadState, s, useLoad, useTitleCollapse } from '~/community/parts';
 import { PageHead } from '~/shell/heading';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -30,7 +31,7 @@ export default function AdminCommunityScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="커뮤니티 신고" />
@@ -68,7 +69,7 @@ function ReportCard({ r, reload, c }: { r: Report; reload: () => void; c: Palett
   };
   const gone = r.kind == null;
   return (
-    <View style={{ borderRadius: 14, padding: 14, gap: 10, backgroundColor: c.card, boxShadow: c.float, opacity: r.resolvedAt ? 0.7 : 1 }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float, opacity: r.resolvedAt ? 0.7 : 1 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
         <Badge text={gone ? '지워짐' : r.kind === 'comment' ? '댓글' : '글'} color={r.kind === 'post' ? c.link : undefined} c={c} />
         <Badge text={r.reason} color={c.danger} c={c} />
@@ -108,14 +109,7 @@ function ReportCard({ r, reload, c }: { r: Report; reload: () => void; c: Palett
           </Pressable>
         ) : null}
         {!r.resolvedAt ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={() => void run('app-admin.resolveAppReport', r.id)}
-            style={[s.pill, { minHeight: 40, paddingHorizontal: 16, backgroundColor: c.action }]}
-          >
-            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>처리 완료</Text>
-          </Pressable>
+          <ActionButton label="처리 완료" onPress={() => void run('app-admin.resolveAppReport', r.id)} compact disabled={busy} />
         ) : null}
       </View>
     </View>

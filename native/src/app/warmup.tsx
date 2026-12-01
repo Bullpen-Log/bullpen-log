@@ -1,8 +1,9 @@
+import { ActionButton } from '~/shell/action-button';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WarmupCard, WarmupItem } from '@/app/(session)/workout/warmup/warmup-client';
@@ -10,7 +11,7 @@ import { BullpenNative } from '../../modules/bullpen-native';
 import { ExerciseMedia } from '~/armcare/parts';
 import { Bar } from '~/community/parts';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, withAlpha, TYPE, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, SURFACE, usePalette, withAlpha, TYPE, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { outboxOwner } from '~/workout/outbox';
 import { Sheet } from '~/workout/sheets';
@@ -193,7 +194,7 @@ export default function WarmupScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="트레이닝" title="워밍업" c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: 24 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
         {total > 0 ? (
           <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]} accessible accessibilityLabel={`워밍업 ${total}개 중 ${count}개 완료${next ? `, 다음 ${next.ex.title}` : ''}`}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -216,7 +217,7 @@ export default function WarmupScreen() {
             </Text>
           </View>
         ) : (
-          <View style={[st.card, { backgroundColor: c.card }]}>
+          <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Text style={[st.bodyBold, { color: c.ink }]}>오늘 준비된 워밍업 루틴이 없어요</Text>
             <Text style={[st.small, { color: c.muted }]}>가볍게 몸을 데운 뒤 본운동을 시작해요.</Text>
           </View>
@@ -264,16 +265,7 @@ export default function WarmupScreen() {
             </Press>
           </View>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: locked, busy: phase === 'send' }}
-          onPress={() => void finish(false)}
-          disabled={locked}
-          style={({ pressed }) => [st.main, { backgroundColor: c.action, opacity: locked ? 0.6 : pressed ? 0.85 : 1 }]}
-        >
-          {phase === 'send' ? <ActivityIndicator color={c.onAction} /> : null}
-          <Text style={{ color: c.onAction, fontSize: 18, fontWeight: '700' }}>{phase === 'send' ? '본운동으로 가는 중' : '본운동 시작'}</Text>
-        </Pressable>
+        <ActionButton label={phase === 'send' ? '본운동으로 가는 중' : '본운동 시작'} onPress={() => void finish(false)} disabled={locked} busy={phase === 'send'} />
         <Press accessibilityRole="button" onPress={() => void finish(true)} disabled={locked} style={[st.textBtn, { alignSelf: 'center' }]}>
           <Text style={{ color: c.muted, fontSize: 15 }}>워밍업 건너뛰기</Text>
         </Press>
@@ -365,11 +357,11 @@ function Row({
 }
 
 const st = StyleSheet.create({
-  card: { borderRadius: 18, padding: 16, gap: 10 },
+  card: SURFACE.card,
   big: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
   progress: { flexDirection: 'row', gap: 4, height: 6 },
   seg: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  group: { borderRadius: 18, overflow: 'hidden' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 60 },
   checkHit: { width: 56, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
@@ -377,11 +369,10 @@ const st = StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingRight: 12, minHeight: 56 },
   media: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, gap: 6, width: '100%', alignSelf: 'center' },
-  main: { height: 60, borderRadius: 30, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   mark: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   note: { fontSize: 13, lineHeight: 18, borderRadius: 10, padding: 10, overflow: 'hidden' },
   textBtn: { minHeight: 44, justifyContent: 'center' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
 });

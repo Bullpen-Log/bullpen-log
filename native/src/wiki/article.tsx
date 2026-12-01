@@ -16,7 +16,7 @@ import {
   type WikiSection,
 } from '@/lib/wiki';
 import { useWiki } from '@/lib/wiki/context';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SURFACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { BallArc, CategoryBadge, Disclosure } from './parts';
 import { WikiText } from './prose';
@@ -154,7 +154,7 @@ export function ArticleBody({ article, onOpen, c }: { article: WikiArticle; onOp
   const [lead, ...morePhotos] = assets;
   const also = seeAlsoIds(article).map((id) => wikiById(id)).filter((a) => a !== undefined);
   const sourceIds = articleSourceIds(article);
-  const card = { borderRadius: 16, padding: 16, backgroundColor: c.card, gap: 6 } as const;
+  const card = { ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float } as const;
   return (
     <View style={{ gap: 24 }}>
       <View style={{ gap: 12 }}>
@@ -162,7 +162,7 @@ export function ArticleBody({ article, onOpen, c }: { article: WikiArticle; onOp
         <Text style={[TYPE.reading, { color: c.ink, fontSize: 19, lineHeight: 28 }]}>{article.summary}</Text>
       </View>
 
-      <View style={{ borderRadius: 16, backgroundColor: c.card, overflow: 'hidden' }}>
+      <View style={{ borderRadius: RADIUS.card, backgroundColor: c.card, boxShadow: c.float, overflow: 'hidden' }}>
         <View style={{ padding: 16, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <BallArc c={c} />

@@ -6,7 +6,7 @@ import type { loadOrgNotices } from '@/app/actions/app-org';
 import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@/lib/org/rules';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Box, DangerLink, Field, formCall } from '~/org/forms';
 import { Card, Primary } from '~/org/parts';
@@ -69,7 +69,7 @@ export default function OrgNoticeScreen() {
       {!data || !draft ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Field label="제목" c={c}>
             <Box value={draft.title} onChangeText={(title) => set({ title })} placeholder="이번 주 훈련 일정 안내" maxLength={NOTICE_TITLE_MAX} c={c} />
           </Field>

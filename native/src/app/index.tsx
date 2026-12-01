@@ -2,7 +2,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area
 import { CoachHeader } from '~/coach/fixed-header';
 import { resetRoutineTargets } from '~/armcare/routine-target-store';
 import * as Linking from 'expo-linking';
-import { type Href, router } from 'expo-router';
+import { type Href, router, Stack } from 'expo-router';
 import { hideSplashUnlessIntro } from '~/shell/intro';
 import {
   useCallback,
@@ -58,7 +58,7 @@ import { resetFavorites } from '~/training/favorites';
 import { setMenu, setMenuTabs, useMenu, type MenuGroup } from '~/shell/menu-store';
 import { adoptWebValues, cacheClear, loadJson, saveJson } from '~/lib/store';
 import { onPrefsChange, PREF_KEYS, reloadPrefs } from '~/lib/prefs';
-import { usePalette, useTheme } from '~/lib/ui';
+import { PALETTES, TYPE, usePalette } from '~/lib/ui';
 import { dropDraftNotOf } from '~/velocity/draft';
 import { markWrite, rpc, RpcError } from '~/lib/rpc';
 import { toDateKey } from '@/lib/pitch-stats';
@@ -74,7 +74,7 @@ import { ME, ORG_LOST, orgRecordHref, parseOrgOpen, targetTab, type SpaceSide, t
 import { OrgSpaceView, orgTabsOf } from '~/org/space';
 import { confirmLeaveDrafts, orgLost, refreshSpaces, resetSpace, setSpace, setSpaceTab, spaceNow, spaceOf, spaceOwner, useSpace } from '~/org/space-store';
 import { toast } from '~/shell/toast';
-import { Press } from '~/shell/press';
+import { ActionButton } from '~/shell/action-button';
 
 type WebViewHandle = { injectJavaScript(script: string): void };
 /* react-native-webview 14 의 타입은 ref 를 안 받지만 실제 부품은 forwardRef 다(velocity/engine.tsx 와 같다) */
@@ -359,9 +359,9 @@ export default function SiteScreen() {
   const [failed, setFailed] = useState(false);
   /* 사이트 첫 불러오기가 끝났나(onLoadEnd · onError) — 그 전엔 빈 웹뷰 대신 앱 바탕 + 돌개(아래 첫 불러오기 판) */
   const [webLoaded, setWebLoaded] = useState(false);
-  const page = usePalette().page;
+  const c = usePalette();
+  const page = c.page;
   const insets = useSafeAreaInsets();
-  const dark = useTheme() !== 'light';
   const web = useRef<WebViewHandle>(null);
   /** 사이트 테마의 바탕색 — 오래 뒤에 있다 돌아와 다시 그리는 동안 흰 화면이 번쩍이지 않게(옛 앱의 bullpenTheme 과 같은 일) */
   const [pageColor, setPageColor] = useState<string | null>(null);
@@ -1032,6 +1032,7 @@ export default function SiteScreen() {
 
   return (
     <View style={{ flex: 1 }}>
+      <Stack.Screen options={{ statusBarStyle: showHome && !inOrg ? 'auto' : page === PALETTES.light.page ? 'dark' : 'light' }} />
       <RefWebView
         key={load}
         ref={web}
@@ -1051,8 +1052,7 @@ export default function SiteScreen() {
         pullToRefreshEnabled={false}
         style={[
           styles.web,
-          dark && styles.offlineDark,
-          pageColor ? { backgroundColor: pageColor } : null,
+          { backgroundColor: pageColor ?? page },
         ]}
         onShouldStartLoadWithRequest={onShouldStart}
         onNavigationStateChange={onNav}
@@ -1073,39 +1073,34 @@ export default function SiteScreen() {
       */}
       {!webLoaded && !failed ? (
         <View style={[StyleSheet.absoluteFill, styles.loading, { backgroundColor: page }]}>
-          <ActivityIndicator />
+          <ActivityIndicator color={c.link} />
         </View>
       ) : null}
       {/* 웹 자리에만 알림 — 예전엔 껍데기 전체를 이 화면으로 바꿔 탭 막대 · 앱 탭까지 못 썼다(2026-10-21) */}
       {failed ? (
-        <View style={[StyleSheet.absoluteFill, styles.offline, dark && styles.offlineDark, { paddingBottom: 24 + TAB_BAR_HEIGHT }]}>
-          <Text style={[styles.title, dark && styles.textDark]}>인터넷에 연결할 수 없어요</Text>
-          <Text style={[styles.body, dark && styles.mutedDark]}>연결되면 다시 불러와 주세요.</Text>
-          <Press
-            accessibilityRole="button"
-            style={styles.button}
+        <View style={[StyleSheet.absoluteFill, styles.offline, { backgroundColor: page, paddingBottom: 24 + TAB_BAR_HEIGHT }]}>
+          <Text style={[TYPE.section, { color: c.ink }]}>인터넷에 연결할 수 없어요</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>연결되면 다시 불러와 주세요.</Text>
+          <ActionButton
+            label="다시 불러오기"
             onPress={() => {
               setFailed(false);
               resetWebState();
               setLoad((n) => n + 1);
             }}
-          >
-            <Text style={styles.buttonText}>다시 불러오기</Text>
-          </Press>
+          />
         </View>
       ) : null}
       {/* 오늘을 아직 모름 — 웹 홈 · 투구 판은 새 앱에서 비어 있어 그 자리를 앱이 채운다(받는 중 · 못 받음) */}
       {barOn && !today && !webFront && !isCheckinPath(path) ? (
-        <View style={[StyleSheet.absoluteFill, styles.offline, dark && styles.offlineDark, { paddingBottom: 24 + TAB_BAR_HEIGHT }]}>
+        <View style={[StyleSheet.absoluteFill, styles.offline, { backgroundColor: page, paddingBottom: 24 + TAB_BAR_HEIGHT }]}>
           {meError ? (
             <>
-              <Text style={[styles.body, dark && styles.mutedDark]}>{meError}</Text>
-              <Press accessibilityRole="button" style={styles.button} onPress={() => setMeTry((n) => n + 1)}>
-                <Text style={styles.buttonText}>다시 불러오기</Text>
-              </Press>
+              <Text style={[TYPE.body, { color: c.muted }]}>{meError}</Text>
+              <ActionButton label="다시 불러오기" onPress={() => setMeTry((n) => n + 1)} />
             </>
           ) : (
-            <ActivityIndicator />
+            <ActivityIndicator color={c.link} />
           )}
         </View>
       ) : null}
@@ -1164,7 +1159,7 @@ export default function SiteScreen() {
 }
 
 const styles = StyleSheet.create({
-  web: { flex: 1, backgroundColor: '#f4f7fb' },
+  web: { flex: 1 },
   loading: { alignItems: 'center', justifyContent: 'center' },
   offline: {
     flex: 1,
@@ -1172,20 +1167,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 12,
     padding: 24,
-    backgroundColor: '#f4f7fb',
   },
-  offlineDark: { backgroundColor: '#000000' },
-  title: { fontSize: 20, fontWeight: '700', color: '#1d1d1f' },
-  body: { fontSize: 15, color: '#6e6e73' },
-  textDark: { color: '#f5f5f7' },
-  mutedDark: { color: '#98989d' },
-  button: {
-    marginTop: 8,
-    height: 48,
-    paddingHorizontal: 24,
-    borderRadius: 24,
-    backgroundColor: '#0a84d6',
-    justifyContent: 'center',
-  },
-  buttonText: { fontSize: 17, fontWeight: '600', color: '#ffffff' },
+
 });

@@ -4,7 +4,7 @@ import { Text, TextInput, View } from 'react-native';
 import { readLabPractice, type LabJourney, type LabPractice } from '@/lib/lab-journey';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch, tryLoadJson, trySaveJson } from '~/lib/store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { loadMe } from '~/pitch/api';
 import { Press } from '~/shell/press';
 import { DateNavButton } from '~/shell/mini-calendar';
@@ -155,7 +155,7 @@ export function LabPracticeCard({
       </View>
     ));
   return (
-    <View style={{ backgroundColor: c.card, padding: 16, borderRadius: 18, gap: 12 }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <Text style={[TYPE.card, { color: c.ink }]}>연습과 다시 촬영</Text>
       <Text style={[TYPE.sub, { color: c.muted }]}>
         이 분석을 보고 무엇을 연습했는지 남겨요. 운동 완료·투구수·훈련 계획은 바뀌지

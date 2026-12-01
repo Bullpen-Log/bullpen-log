@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as ImagePicker from 'expo-image-picker';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -13,13 +14,12 @@ import {
   splitOut,
 } from '@/lib/pitch-import';
 import { toDateKey } from '@/lib/pitch-stats';
-import { usePalette } from '~/lib/ui';
+import { SURFACE, usePalette } from '~/lib/ui';
 import { LocalVideo } from '../../../modules/local-video';
 import { isPhoneVideoPath, loadMe, phoneAssetId } from '~/pitch/api';
 import { PICK_ORIGINAL, attach, attachErrorText, dropPickerTemp, readVideoFacts, useImported } from '~/pitch/attach';
 import { Icon } from '~/shell/icon';
 import { DateNavButton } from '~/shell/mini-calendar';
-import { Press } from '~/shell/press';
 
 /**
  * 지난 영상 가져오기(앱) — 웹 app/(app)/videos/import-sheet.tsx 와 같은 규칙(lib/pitch-import.ts): 사진 앱에서 영상 여러 개를 고르면
@@ -151,9 +151,7 @@ export default function PitchImportScreen() {
             <Text style={{ color: c.muted, fontSize: 15, lineHeight: 22 }}>
               사진 앱의 투구 영상을 찍은 날짜로 묶어 기록으로 남겨요. 한 번에 {PICK_LIMIT}개까지 고르고, 같은 날 영상은 2개씩 한 기록이 돼요.
             </Text>
-            <Press accessibilityRole="button" onPress={pick} disabled={!!busy} style={[styles.primary, { backgroundColor: c.action }, busy && { opacity: 0.4 }]}>
-              <Text style={styles.primaryText}>영상 고르기</Text>
-            </Press>
+            <ActionButton label="영상 고르기" onPress={pick} disabled={!!busy} />
           </View>
         ) : (
           <>
@@ -210,21 +208,12 @@ export default function PitchImportScreen() {
                   {saved ? (
                     <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>기록으로 남겼어요</Text>
                   ) : (
-                    <Press
-                      accessibilityRole="button"
-                      onPress={() => open(g)}
-                      disabled={!!busy || !g.date}
-                      style={[styles.primary, { backgroundColor: c.action }, (!g.date || busy) && { opacity: 0.4 }]}
-                    >
-                      <Text style={styles.primaryText}>기록 남기기</Text>
-                    </Press>
+                    <ActionButton label="기록 남기기" onPress={() => open(g)} disabled={!!busy || !g.date} />
                   )}
                 </View>
               );
             })}
-            <Press accessibilityRole="button" onPress={pick} disabled={!!busy} style={[styles.ghost, { backgroundColor: c.chip }]}>
-              <Text style={[styles.ghostText, { color: c.ink }]}>다른 영상 고르기</Text>
-            </Press>
+            <ActionButton label="다른 영상 고르기" tone="secondary" onPress={pick} disabled={!!busy} />
           </>
         )}
     </ScrollView>
@@ -234,13 +223,9 @@ export default function PitchImportScreen() {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', margin: 6, marginRight: -6 },
-  card: { borderRadius: 16, padding: 14, gap: 10 },
+  card: SURFACE.card,
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, borderTopWidth: StyleSheet.hairlineWidth },
   split: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
-  primary: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
-  ghost: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  ghostText: { fontSize: 17, fontWeight: '600' },
   busy: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

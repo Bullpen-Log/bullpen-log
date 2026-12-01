@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { type Href } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -9,10 +10,11 @@ import { shiftDateKey } from '@/lib/pitch-stats';
 import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
-import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { fadeIn } from '~/shell/motion';
 import { calendarLabelColor } from '~/shell/calendar-colors';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
@@ -513,16 +515,16 @@ export function RecordsTab({
                     listY.current = e.nativeEvent.layout.y;
                     tryScroll();
                   }}
-                  style={[styles.list, { backgroundColor: c.card }]}
+                  style={[styles.list, { backgroundColor: c.card, boxShadow: c.float }]}
                 >
+                  {/* 가리킨 행이 잠시 강조되는 동안에는 바탕의 빛과 겹치지 않게 한다. */}
+                  {flash ? null : <HomeCardLight c={c} radius={RADIUS.card} />}
                   {loading ? (
                     s.items == null && s.error ? (
                       <View style={styles.state}>
                         <Icon name="circle-alert" size={20} color={c.danger} />
                         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{s.error}</Text>
-                        <Press accessibilityRole="button" onPress={() => void refresh()} style={[styles.retry, { backgroundColor: c.action }]}>
-                          <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
-                        </Press>
+                        <ActionButton compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
                       </View>
                     ) : (
                       <RecordsLoading color={c.muted} />
@@ -564,7 +566,7 @@ export function RecordsTab({
               <View style={styles.related}>
                 {related.map(({ title, href }) => (
                   <Press key={href} accessibilityRole="button" onPress={() => onTab(href)}
-                    style={[styles.relatedLink, { backgroundColor: c.card }]}
+                    style={[styles.relatedLink, { backgroundColor: c.card, boxShadow: c.float }]}
                   >
                     <Text style={[TYPE.buttonCompact, { color: c.link }]}>{title}</Text>
                     <Icon name="chevron-right" size={15} color={c.link} />
@@ -603,13 +605,13 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
   viewButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   viewPill: { minHeight: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  viewLabel: { fontWeight: '600', fontSize: 15 },
+  viewLabel: TYPE.buttonCompact,
   headerTitle: { flexShrink: 0 },
   searchSlot: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
   search: { overflow: 'hidden', height: 40, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'center' },
   searchInput: { fontSize: 16, minHeight: 38, paddingHorizontal: 10 },
   scrollBody: { flex: 1 },
-  content: { paddingHorizontal: SPACE.side, gap: 12 },
+  content: { paddingHorizontal: SPACE.side, gap: SPACE.gap },
   refreshIndicator: { position: 'absolute', top: 11, alignSelf: 'center', zIndex: 1 },
   calendar: { gap: 4 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -632,9 +634,8 @@ const styles = StyleSheet.create({
   date: { fontSize: 20 },
   count: { fontSize: 14, fontVariant: ['tabular-nums'] },
   add: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  list: { borderRadius: 20, overflow: 'hidden' },
+  list: { position: 'relative', borderRadius: RADIUS.card, overflow: 'hidden' },
   searchDate: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 2 },
   state: { minHeight: 80, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 18 },
-  retry: { marginTop: 4, minHeight: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   loading: { paddingVertical: 18 },
 });

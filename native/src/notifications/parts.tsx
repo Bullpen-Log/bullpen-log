@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SPACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 export const INBOX_WIDTH = {
@@ -53,14 +53,14 @@ export function InboxLink({
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
+        minHeight: CONTROL.compact,
         justifyContent: 'center',
         /* 놓을 자리는 부모가 정한다 — 늘 왼쪽(flex-start)이면 가운데 정렬 창('이 내용을 열 수 없어요' · 불러오기 실패)에서 이 단추만 왼쪽에 붙었다 */
         paddingHorizontal: 2,
         opacity: disabled ? 0.45 : 1,
       }}
     >
-      <Text style={{ fontSize: 13, color: c.link, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ ...TYPE.buttonCompact, color: c.link }}>{label}</Text>
     </Press>
   );
 }
@@ -86,8 +86,8 @@ export function InboxNotice({
       style={{
         flexDirection: 'row',
         gap: 9,
-        padding: 14,
-        borderRadius: 18,
+        padding: SPACE.gap,
+        borderRadius: RADIUS.inset,
         backgroundColor: info ? c.skyTint : c.warnBg,
         marginBottom: 12,
       }}
@@ -101,7 +101,7 @@ export function InboxNotice({
             disabled={busy}
             onPress={onPress}
             style={{
-              minHeight: 44,
+              minHeight: CONTROL.compact,
               justifyContent: 'center',
               alignSelf: 'flex-start',
               opacity: busy ? 0.5 : 1,
@@ -158,9 +158,9 @@ export function InboxSheet({
             maxWidth: 540,
             maxHeight: '90%',
             backgroundColor: c.card,
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            padding: 20,
+            borderTopLeftRadius: RADIUS.sheet,
+            borderTopRightRadius: RADIUS.sheet,
+            padding: SPACE.pad,
             paddingBottom: Math.max(20, inset.bottom),
             gap: 12,
           }}
@@ -178,7 +178,7 @@ export function InboxSheet({
               onPress={onClose}
               style={{
                 width: 44,
-                minHeight: 44,
+                minHeight: CONTROL.compact,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: c.page,

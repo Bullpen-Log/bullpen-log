@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { CoachAccessActions } from './access-actions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +11,7 @@ import type { DaySlot } from '@/lib/coach/week';
 import { loadMe, resetMe } from '~/pitch/api';
 import { READABLE_WIDE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
-import { SPACE, SURFACE, TYPE, usePalette, useTheme, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { PageHead, SectionHead } from '~/shell/heading';
 import { Icon, type IconName } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
@@ -132,9 +133,7 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
           <Text style={[st.kicker, { color: c.link }]}>PERSONAL COACH</Text>
           <Text style={[TYPE.hero, { color: c.ink }]}>코치를 시작해 볼까요?</Text>
           <Text style={[TYPE.body, { color: c.muted }]}>목표와 등판 일정, 운동할 수 있는 시간을 알려 주세요.</Text>
-          <Press accessibilityRole="button" onPress={() => router.push('/coach-start' as Href)} style={[st.start, { backgroundColor: c.action }]}>
-            <Text style={[TYPE.button, { color: c.onAction }]}>코치 시작하기</Text>
-          </Press>
+          <ActionButton label="코치 시작하기" onPress={() => router.push('/coach-start' as Href)} style={{ minHeight: 52 }} />
         </View>
       ) : null}
       {access === 'paid' && data && week ? (
@@ -216,7 +215,6 @@ function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek
 /** 오늘 계획(크게) — 무엇을 · 왜 · [시작]. 운동 날인데 체크인 전이면 체크인부터(오늘 상태를 알아야 맞춘다), 시작 단추는 밑에 그대로 */
 function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: SlotState; checkedIn: boolean; onDone: () => void }) {
   const c = usePalette();
-  const theme = useTheme();
   const [busy, setBusy] = useState(false);
   /* 하루의 주인(U38) — 사용자가 가져간 오늘을 코치에게 돌려준다 */
   const takeBack = async () => {
@@ -242,14 +240,14 @@ function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: S
       : null;
   const more = needCheckin ? starts : starts.slice(1);
   return <>
-    <View style={[st.focus, { backgroundColor: theme === 'light' ? '#132c50' : '#18365e' }]}>
-      <Text style={st.focusKicker}>TODAY&apos;S FOCUS</Text>
-      <Text style={[TYPE.hero, { color: '#ffffff' }]}>{slotLine(slot)}</Text>
-      <Text style={st.focusCopy}>{why.length ? why.join(' · ') : '오늘 일정과 기록에 맞춘 계획이에요.'}</Text>
-      {state === 'done' ? <Text style={st.focusDone}>✓ 오늘 한 것이 있어요</Text> : null}
-      {slot.owner === 'user' ? <Text style={st.focusCopy}>오늘은 직접 만든 운동으로 해요.</Text> : null}
-      {needCheckin ? <Text style={st.focusCopy}>체크인하면 오늘 몸 상태에 맞춰 운동을 만들어요.</Text> : null}
-      {main ? <Press accessibilityRole="button" onPress={main.onPress} style={st.focusButton}><Text style={[TYPE.button, { color: '#17345a' }]}>{main.label} →</Text></Press> : null}
+    <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <Text style={[st.kicker, { color: c.link }]}>TODAY&apos;S FOCUS</Text>
+      <Text style={[TYPE.hero, { color: c.ink }]}>{slotLine(slot)}</Text>
+      <Text style={[TYPE.body, { color: c.muted }]}>{why.length ? why.join(' · ') : '오늘 일정과 기록에 맞춘 계획이에요.'}</Text>
+      {state === 'done' ? <Text style={[TYPE.buttonCompact, { color: c.ok }]}>✓ 오늘 한 것이 있어요</Text> : null}
+      {slot.owner === 'user' ? <Text style={[TYPE.body, { color: c.muted }]}>오늘은 직접 만든 운동으로 해요.</Text> : null}
+      {needCheckin ? <Text style={[TYPE.body, { color: c.muted }]}>체크인하면 오늘 몸 상태에 맞춰 운동을 만들어요.</Text> : null}
+      {main ? <ActionButton label={main.label} onPress={main.onPress} /> : null}
     </View>
     {more.length || slot.owner === 'user' ? <View style={st.extraActions}>
       {more.map((x) => <Press key={x.kind} accessibilityRole="link" onPress={() => pushOpen(x.path as Href)} style={st.link}><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{x.label} →</Text></Press>)}
@@ -264,24 +262,18 @@ function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: S
 
 const st = StyleSheet.create({
   introIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  group: { borderRadius: 20, overflow: 'hidden' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
-  start: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   link: { minHeight: 44, justifyContent: 'center' },
   loading: { marginTop: 70 },
   setting: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1, marginBottom: 5 },
-  startCard: { borderRadius: 20, padding: 20, gap: 14 },
+  startCard: SURFACE.card,
   error: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 8 },
   retry: { minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, marginTop: 4 },
   navRow: { minHeight: 54, borderRadius: 16, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  focus: { borderRadius: 22, padding: 20, gap: 11 },
-  focusKicker: { color: '#d5e6ff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  focusCopy: { color: '#dce9fb', fontSize: 14, lineHeight: 20 },
-  focusDone: { color: '#c7f7df', fontSize: 14, fontWeight: '600' },
-  focusButton: { minHeight: 50, borderRadius: 14, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', marginTop: 4, paddingHorizontal: 12 },
   extraActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  reasonCard: { borderRadius: 17, paddingHorizontal: 15, paddingTop: 15 },
+  reasonCard: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingTop: SPACE.pad },
   reasonRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 11, paddingBottom: 13 },
   reviewAck: { minHeight: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginTop: 5 },
 });

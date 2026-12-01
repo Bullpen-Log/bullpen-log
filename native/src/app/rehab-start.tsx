@@ -29,7 +29,7 @@ import {
 import { ARM_PAIN_LEVELS } from '@/lib/checkin';
 import { toDateKey } from '@/lib/pitch-stats';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { ChoiceChips, StepFrame } from '~/setup/frame';
 import { leaveTo } from '~/shell/web-nav';
 import { Press } from '~/shell/press';
@@ -206,9 +206,9 @@ function RehabStartScreen() {
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
                   onPress={() => toggleActivity(label)}
-                  style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, justifyContent: 'center', backgroundColor: on ? c.sky : c.card, borderColor: on ? c.sky : c.line }}
+                  style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, justifyContent: 'center', backgroundColor: on ? c.action : c.card, borderColor: on ? c.action : c.line }}
                 >
-                  <Text style={{ color: on ? '#fff' : c.ink, fontSize: 17, fontWeight: '600' }}>{label}</Text>
+                  <Text style={{ color: on ? c.onAction : c.ink, fontSize: 17, fontWeight: '600' }}>{label}</Text>
                 </Press>
               );
             })}
@@ -298,7 +298,7 @@ function Summary({
           {stage}단계 {REHAB_STAGES[stage].name} · 내 활동 {activities.join(' · ')}
         </Text>
       </View>
-      <View style={{ borderRadius: 12, padding: 12, backgroundColor: c.card, boxShadow: c.float }}>
+      <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
         <Text style={[body, { color: c.ink }]}>
           {throwing.throwing === 'light'
             ? '가벼운 캐치볼은 이어 가도 돼요(18m 안 · 25개 · 통증 2 이하). 투구 계획은 재활을 마칠 때까지 쉬어요.'

@@ -3,7 +3,7 @@ import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-playe
 import { ARMCARE_SWAP_TABS, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import { useArmcareSwap } from '@/lib/armcare/use-swap';
 import { rpc } from '~/lib/rpc';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Segmented } from '~/shell/heading';
 import { Sheet } from '~/workout/sheets';
@@ -51,7 +51,7 @@ export function ArmcareSwapSheet({ request, title, onDone, onClose, c }: {
         </Text>
       ) : null}
       {swap.rows.map((pick) => (
-        <View key={pick.id} style={[st.row, { backgroundColor: c.card }]}>
+        <View key={pick.id} style={[st.row, { backgroundColor: c.card, boxShadow: c.float }]}>
           <View style={st.name}>
             <Text style={[TYPE.card, { color: c.ink }]}>{pick.title}</Text>
             <Text style={[TYPE.sub, { color: c.muted }]}>{pick.detail}</Text>
@@ -76,7 +76,7 @@ const st = StyleSheet.create({
   search: { minHeight: 48, borderRadius: 14, paddingHorizontal: 14, fontSize: 16 },
   message: { gap: 4 },
   retry: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  row: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12 },
+  row: { ...SURFACE.inset, minHeight: 62, flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.card },
   name: { flex: 1, gap: 2 },
   pick: { minHeight: 44, justifyContent: 'center', borderRadius: 22, paddingHorizontal: 12 },
 });

@@ -11,8 +11,9 @@ import type { FeedCard } from '@/lib/sinker-dugout-feed';
 import { useCountry } from '~/lib/country-store';
 import { READABLE } from '~/lib/layout';
 import { rpc, RpcError } from '~/lib/rpc';
-import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
-import { PageHead, Segmented } from '~/shell/heading';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { PageHead, SectionHead, Segmented } from '~/shell/heading';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon, type IconName } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { Pulse } from '~/shell/motion';
@@ -107,7 +108,8 @@ export function DugoutTab({ bottom, onWeb }: { bottom: number; onWeb: (href: str
               }}
               style={[st.activity, { backgroundColor: c.card, boxShadow: c.float }]}
             >
-              <View style={[st.activityMark, { backgroundColor: withAlpha(c.link, 0.12) }]}>
+              <HomeCardLight c={c} />
+              <View style={[st.activityMark, { backgroundColor: c.skyTint }]}>
                 <Icon name={home.activity.meetupId ? 'ticket' : 'messages-square'} size={20} color={c.link} />
               </View>
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -160,7 +162,7 @@ export function DugoutTab({ bottom, onWeb }: { bottom: number; onWeb: (href: str
 
           {korea ? (
             <View style={{ gap: 10 }}>
-              <SectionTitle c={c} title="연습장" action="전체 보기" onAction={() => setSeg('venues')} />
+              <SectionHead title="연습장" action="전체 보기" onAction={() => setSeg('venues')} />
               {!home ? (
                 homeError ? <Retry c={c} text="연습장을 불러오지 못했어요." onRetry={loadHome} /> : <Pulse style={[st.skel, { height: 84, backgroundColor: c.line }]} />
               ) : home.venue === null ? (
@@ -205,29 +207,13 @@ function pickRegion() {
   );
 }
 
-function SectionTitle({ c, title, action, onAction }: { c: Palette; title: string; action?: string; onAction?: () => void }) {
-  return (
-    <View style={st.sectionHead}>
-      <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink, flex: 1 }]}>
-        {title}
-      </Text>
-      {action && onAction ? (
-        <Press accessibilityRole="button" accessibilityLabel={`${title} ${action}`} onPress={onAction} style={st.more}>
-          <Text style={{ color: c.link, fontSize: 14 }}>{action}</Text>
-          <Icon name="chevron-right" size={14} color={c.link} />
-        </Press>
-      ) : null}
-    </View>
-  );
-}
-
 function Empty({ c, icon, text, action, onAction }: { c: Palette; icon: IconName; text: string; action?: string; onAction?: () => void }) {
   return (
     <View style={[st.empty, { backgroundColor: c.card }]}>
       <Icon name={icon} size={22} color={c.muted} />
       <Text style={{ color: c.ink, fontSize: 15, textAlign: 'center' }}>{text}</Text>
       {action && onAction ? (
-        <Press accessibilityRole="button" onPress={onAction} style={[st.emptyBtn, { backgroundColor: withAlpha(c.link, 0.12) }]}>
+        <Press accessibilityRole="button" onPress={onAction} style={[st.emptyBtn, { backgroundColor: c.skyTint }]}>
           <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>{action}</Text>
         </Press>
       ) : null}
@@ -266,7 +252,7 @@ function CommunityPreview({
   const list = data ? data[sort] : null;
   return (
     <View style={{ gap: 10 }}>
-      <SectionTitle c={c} title="커뮤니티" action="전체 보기" onAction={onAll} />
+      <SectionHead title="커뮤니티" action="전체 보기" onAction={onAll} />
       <View style={st.chips}>
         {(
           [
@@ -281,7 +267,7 @@ function CommunityPreview({
             accessibilityRole="tab"
             accessibilityState={{ selected: sort === k }}
             onPress={() => setSort(k)}
-            style={[st.chip, sort === k && { backgroundColor: withAlpha(c.link, 0.12) }]}
+            style={[st.chip, sort === k && { backgroundColor: c.skyTint }]}
           >
             <Text style={{ color: sort === k ? c.link : c.muted, fontSize: 14, fontWeight: sort === k ? '600' : '400' }}>{label}</Text>
           </Press>
@@ -295,7 +281,7 @@ function CommunityPreview({
       ) : list.length === 0 ? (
         <Empty c={c} icon="pencil" text="아직 올라온 글이 없어요" action="글쓰기" onAction={() => onWeb('/community/new')} />
       ) : (
-        <View style={[st.list, { backgroundColor: c.card }]}>
+        <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
           {list.map((p, i) => (
             <PostRow key={`${p.id}:${p.saved}`} c={c} p={p} first={i === 0} onOpen={() => onWeb(`/community/${p.id}`)} />
           ))}
@@ -379,7 +365,7 @@ function CommunityAll({ c, onWeb }: { c: Palette; onWeb: (href: string) => void 
               setSort(k);
               setPages(1);
             }}
-            style={[st.chip, sort === k && { backgroundColor: withAlpha(c.link, 0.12) }]}
+            style={[st.chip, sort === k && { backgroundColor: c.skyTint }]}
           >
             <Text style={{ color: sort === k ? c.link : c.muted, fontSize: 14, fontWeight: sort === k ? '600' : '400' }}>{label}</Text>
           </Press>
@@ -396,7 +382,7 @@ function CommunityAll({ c, onWeb }: { c: Palette; onWeb: (href: string) => void 
       ) : data.posts.length === 0 ? (
         <Empty c={c} icon="pencil" text="아직 올라온 글이 없어요" action="글쓰기" onAction={() => onWeb('/community/new')} />
       ) : (
-        <View style={[st.list, { backgroundColor: c.card }]}>
+        <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
           {data.posts.map((p, i) => (
             <Press
               key={p.id}
@@ -432,8 +418,8 @@ function CommunityAll({ c, onWeb }: { c: Palette; onWeb: (href: string) => void 
 
 function VenueRow({ c, v, onPress }: { c: Palette; v: { name: string; kindLabel: string; region: string | null; price: string; unit: string; booking: string }; onPress: () => void }) {
   return (
-    <Press card accessibilityRole="button" accessibilityLabel={`${v.name}, ${[v.region, v.kindLabel].filter(Boolean).join(' · ')}, ${v.price} ${v.unit}, ${v.booking}`} onPress={onPress} style={[st.venue, { backgroundColor: c.card }]}>
-      <View style={[st.venueMark, { backgroundColor: withAlpha(c.link, 0.12) }]}>
+    <Press card accessibilityRole="button" accessibilityLabel={`${v.name}, ${[v.region, v.kindLabel].filter(Boolean).join(' · ')}, ${v.price} ${v.unit}, ${v.booking}`} onPress={onPress} style={[st.venue, { backgroundColor: c.card, boxShadow: c.float }]}>
+      <View style={[st.venueMark, { backgroundColor: c.skyTint }]}>
         <Icon name="venue" size={26} color={c.link} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
@@ -487,13 +473,13 @@ const st = StyleSheet.create({
   empty: { alignItems: 'center', gap: 10, paddingVertical: 28, paddingHorizontal: 20, borderRadius: 20 },
   emptyBtn: { minHeight: 44, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   retry: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  chips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  write: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  write: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill },
   list: { borderRadius: 20, paddingHorizontal: 16 },
   postRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   save: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   venue: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 84, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 20 },
   venueMark: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  moreBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: 16 },
+  moreBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: CONTROL.gap, minHeight: CONTROL.height, borderRadius: RADIUS.pill },
 });

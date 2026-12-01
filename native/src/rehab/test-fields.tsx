@@ -3,7 +3,7 @@ import { Text, TextInput, View } from 'react-native';
 import { CKCUEST_METHOD, type StageTest } from '@/lib/armcare/rehab';
 import { YES_NO, num, type StageTestDraft } from '@/lib/armcare/rehab-test-draft';
 import type { ThrowingDraft } from '@/lib/armcare/rehab-throwing-draft';
-import type { Palette } from '~/lib/ui';
+import { SURFACE, type Palette } from '~/lib/ui';
 import { ChoiceChips } from '~/setup/frame';
 
 /** 0~10 칩 — 통증 · 활동 · 자신감 */
@@ -89,7 +89,7 @@ function NumberBox({ label, value, onChange, decimal, c }: { label: string; valu
 /** 판정 한 칸 — 통과면 체크, 아니면 못 넘은 까닭을 한 줄씩 */
 export function JudgedBox({ pass, fails, c }: { pass: boolean; fails: string[]; c: Palette }) {
   return (
-    <View style={{ borderRadius: 12, padding: 12, gap: 4, backgroundColor: pass ? c.sky + '1a' : c.card }}>
+    <View style={{ ...SURFACE.inset, backgroundColor: pass ? c.skyTint : c.card }}>
       {pass ? (
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Icon name="check" size={14} color={c.link} />

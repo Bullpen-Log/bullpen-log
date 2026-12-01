@@ -119,7 +119,7 @@ export function Card({ className, children, ...props }: ComponentProps<'div'>) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-line bg-surface p-(--block-pad) shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]',
+        'sinker-card rounded-2xl border border-line bg-surface p-(--block-pad) shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset]',
         className
       )}
       {...props}
@@ -165,6 +165,8 @@ export function Button({
 }: ComponentProps<'button'> & { variant?: ButtonVariant; size?: ButtonSize }) {
   return (
     <button
+      data-sinker-action={variant}
+      data-action-size={size}
       className={cn(buttonBase, buttonSizes[size], buttonStyles[variant], className)}
       {...props}
     />
@@ -179,6 +181,8 @@ export function ButtonLink({
 }: ComponentProps<typeof Link> & { variant?: ButtonVariant; size?: ButtonSize }) {
   return (
     <Link
+      data-sinker-action={variant}
+      data-action-size={size}
       className={cn(buttonBase, buttonSizes[size], buttonStyles[variant], className)}
       {...props}
     />
@@ -190,7 +194,7 @@ export function ButtonLink({
  * (2026-10-01 '애플처럼').
  */
 const fieldStyles =
-  'w-full rounded-xl border border-transparent bg-ink/5 px-4 py-3 text-sm text-ink placeholder:text-muted/60 transition-colors focus:border-sky focus:bg-surface focus:outline-none desk:border-line desk:bg-surface-2';
+  'sinker-field w-full rounded-xl border border-transparent bg-ink/5 px-4 py-3 text-sm text-ink placeholder:text-muted/60 transition-colors focus:border-sky focus:bg-surface focus:outline-none desk:border-line desk:bg-surface-2';
 
 export function Field({
   label,

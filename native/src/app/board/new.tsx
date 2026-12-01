@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, ScrollView, Text, TextInput } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bar, BarButton, call, s, useBusy } from '~/community/parts';
 import { useDraftGuard } from '~/community/draft-guard';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -37,7 +37,7 @@ export default function NewArticleScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="자료실" title="자료 등록" right={<BarButton label="올리기" onPress={submit} disabled={send.busy} c={c} />} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
         {/* 웹 board/new 폼과 같은 차례 · 이름 · 도움말 · 예시 글 — 제목 → 태그 → 자료 링크 → 내용 */}
         <Text style={[s.label, { color: c.muted }]}>제목</Text>
         <TextInput

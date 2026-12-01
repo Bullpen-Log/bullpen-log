@@ -7,7 +7,7 @@ import { AccountFeedback } from '~/account/parts';
 import { logoutNow } from '~/account/session';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 
 /** 계정 설정의 시작 화면. 서버 동작은 기존 앱 세션 경로에서 처리한다. */
@@ -94,11 +94,11 @@ function AccountRow({ symbol, label, detail, onPress, disabled = false, neutral 
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 18, gap: 24 },
+  body: { paddingHorizontal: SPACE.side, paddingTop: 18, gap: 24 },
   intro: { gap: 3, paddingHorizontal: 3 },
   section: { gap: 9 },
   sectionTitle: { paddingHorizontal: 3, fontWeight: '600' },
-  card: { borderRadius: RADIUS.inset, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { minHeight: 72, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, minWidth: 0, gap: 2 },

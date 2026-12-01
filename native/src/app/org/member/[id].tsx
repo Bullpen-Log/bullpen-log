@@ -12,7 +12,7 @@ import { Bar, call, LoadState, useLoad } from '~/community/parts';
 import { toast } from '~/shell/toast';
 import { DangerLink, formCall } from '~/org/forms';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Card, Empty, GroupTitle, dayLabel, scopeText } from '~/org/parts';
 import { ARM_WORD } from '@/lib/org/rules';
 
@@ -34,7 +34,7 @@ export default function MemberCardScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title={data?.member.nickname ?? ''} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
         <MemberDetail org={org ?? ''} id={id ?? ''} onRemoved={() => router.back()} c={c} />
       </ScrollView>
     </View>

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { Fragment, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { type Href, router } from 'expo-router';
@@ -18,7 +19,7 @@ import {
 import { Badge, Bar, Chip, LoadState, s, useLoad } from '~/community/parts';
 import { GuideLink, NumberInput, SampleGroup, SampleRow, SubjectChips } from '~/lab/parts';
 import { useLabUpload, type LabSlowmo } from '~/lab/use-lab-upload';
-import { usePalette, type Palette } from '~/lib/ui';
+import { TYPE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -154,9 +155,9 @@ function UploadCard({ heightCm, defaultHand, onDone, c }: { heightCm: number | n
   };
 
   return (
-    <View style={{ borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <View style={{ gap: 2 }}>
-        <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>영상 올리기</Text>
+        <Text style={{ ...TYPE.card, color: c.ink }}>영상 올리기</Text>
         <Text style={[s.meta, { color: c.muted }]}>두 폰으로 같은 공을 동시에 찍은 원본만 올릴 수 있어요. 영상 하나에 {LAB_MAX_VIDEO_MB}MB까지예요.</Text>
       </View>
       <Pressable
@@ -258,14 +259,7 @@ function UploadCard({ heightCm, defaultHand, onDone, c }: { heightCm: number | n
       {pairBlock ? <GuideLink label="두 폰으로 동시에 찍는 법 보기 ›" section="shoot" hand={hand} c={c} /> : null}
       {error && blocked ? <GuideLink label="어떻게 찍으면 되는지 촬영 안내 보기 ›" section="checklist" hand={hand} c={c} /> : null}
 
-      <Pressable
-        accessibilityRole="button"
-        disabled={!ready}
-        onPress={() => void upload()}
-        style={[s.primary, { marginTop: 0, backgroundColor: c.action, opacity: ready || busy ? 1 : 0.4 }]}
-      >
-        <Text style={s.primaryText}>{progress ? `${progress.view === 'side' ? '옆' : '뒤'} 영상 올리는 중 ${progress.percent}%` : '짝으로 올리기'}</Text>
-      </Pressable>
+      <ActionButton label={progress ? `${progress.view === 'side' ? '옆' : '뒤'} 영상 올리는 중 ${progress.percent}%` : '짝으로 올리기'} disabled={!ready} busy={busy} onPress={() => void upload()} />
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
@@ -14,7 +15,7 @@ import { sendCheck } from '~/armcare/send';
 import { Week } from '~/armcare/done';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { act, leave, offlineAs } from '~/mechanics/parts';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, type Palette } from '~/lib/ui';
 import { s } from './screen';
 import { fromApp } from '~/shell/web-nav';
 import { Star } from './fav-button';
@@ -81,8 +82,8 @@ export function ExerciseRow({
             accessibilityLabel={ex.title}
             style={st.checkHit}
           >
-            <View style={[st.check, check.done ? { backgroundColor: c.sky, borderColor: c.sky } : { borderColor: c.line }]}>
-              {check.done ? <SymbolView name="checkmark" size={13} weight="bold" tintColor="#fff" /> : null}
+            <View style={[st.check, check.done ? { backgroundColor: c.action, borderColor: c.action } : { borderColor: c.line }]}>
+              {check.done ? <SymbolView name="checkmark" size={13} weight="bold" tintColor={c.onAction} /> : null}
             </View>
           </Press>
         ) : null}
@@ -218,7 +219,7 @@ export function Checklist({
             {doneCount}
             <Text style={{ color: c.muted }}>/{items.length}</Text> 완료
           </Text>
-          {allDone ? <Text style={[s.smallBold, s.tag, { color: '#fff', backgroundColor: c.sky }]}>✓ {doneLabel}</Text> : null}
+          {allDone ? <Text style={[s.smallBold, s.tag, { color: c.onAction, backgroundColor: c.action }]}>✓ {doneLabel}</Text> : null}
         </View>
         <View style={[st.bar, { backgroundColor: c.chip }]}>
           <View style={[st.barFill, { backgroundColor: c.sky, width: `${items.length ? (doneCount / items.length) * 100 : 0}%` }]} />
@@ -282,7 +283,7 @@ export function RoutineCard({ routine: r, dateKey, fresh, open, onToggle, onChan
               s.smallBold,
               s.tag,
               all > 0 && done === all
-                ? { color: '#fff', backgroundColor: c.sky }
+                ? { color: c.onAction, backgroundColor: c.action }
                 : done > 0
                   ? { color: c.link, backgroundColor: c.sky + '1a' }
                   : { color: c.muted, backgroundColor: c.chip },
@@ -294,8 +295,8 @@ export function RoutineCard({ routine: r, dateKey, fresh, open, onToggle, onChan
         </Press>
         {all > 0 ? (
           <Press onPress={() => openPlay(r.id, `d=${dateKey}`)} accessibilityRole="button" accessibilityLabel={`${r.name} 따라하기`} style={st.circleHit}>
-            <View style={[st.circle, { backgroundColor: c.sky }]}>
-              <SymbolView name="play.fill" size={15} tintColor="#fff" />
+            <View style={[st.circle, { backgroundColor: c.action }]}>
+              <SymbolView name="play.fill" size={15} tintColor={c.onAction} />
             </View>
           </Press>
         ) : null}
@@ -364,10 +365,7 @@ export function RehabCard({ rehab, dateKey, c }: { rehab: AppRehabSummary; dateK
             오늘 <Text style={[s.bodyBold, { color: c.ink }]}>{rehab.count}</Text>개 · 약{' '}
             <Text style={[s.bodyBold, { color: c.ink }]}>{rehab.estimatedMinutes}</Text>분{rehab.done > 0 ? ` · ${rehab.done}개 함` : ''}
           </Text>
-          <Press onPress={() => openPlay('rehab', `d=${dateKey}`)} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.sky }]}>
-            <SymbolView name="play.fill" size={12} tintColor="#fff" />
-            <Text style={[s.bodyBold, { color: '#fff' }]}>시작</Text>
-          </Press>
+          <ActionButton compact icon="play" label="시작" onPress={() => openPlay('rehab', `d=${dateKey}`)} />
         </View>
       ) : null}
       <Text style={[s.small, { color: c.muted }]}>{rehab.progress}</Text>
@@ -377,7 +375,7 @@ export function RehabCard({ rehab, dateKey, c }: { rehab: AppRehabSummary; dateK
         style={[st.disclose, { borderTopColor: c.line, paddingHorizontal: 0 }]}
       >
         <Text style={[s.smallBold, { color: c.link, flex: 1 }]}>{rehab.detail ? '자세히' : '자세히 · 단계 시험 · 매주 확인은 웹에서'}</Text>
-        <SymbolView name={rehab.detail ? 'chevron.right' : 'arrow.up.right'} size={12} tintColor={c.sky} />
+        <SymbolView name={rehab.detail ? 'chevron.right' : 'arrow.up.right'} size={12} tintColor={c.link} />
       </Press>
     </View>
   );
@@ -418,7 +416,7 @@ const st = StyleSheet.create({
   disclose: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 4 },
-  routine: { borderRadius: 18, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 4, gap: 4 },
+  routine: { borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: SPACE.side, paddingVertical: 4, gap: 4 },
   routineHead: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10 },
   circleHit: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

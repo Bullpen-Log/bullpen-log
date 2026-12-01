@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { programChoiceList } from '@/lib/program/program';
 import { READABLE } from '~/lib/layout';
-import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { FlowBar } from '~/videos/flow-parts';
 import { Cover, weeksText } from './program-cards';
@@ -40,6 +40,6 @@ export function ProgramBrowser() {
 }
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.gap },
-  card: { borderRadius: 24, overflow: 'hidden' },
-  copy: { padding: 18, gap: 6 },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  copy: { padding: SPACE.pad, gap: CONTROL.gap },
 });

@@ -1,12 +1,13 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { type Href, router } from 'expo-router';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 import { describeSet, heldReasonOf } from '@/lib/workout/load/describe';
 import type { RecordingContract } from '@/lib/workout/load/contract';
 import { summarizeSets } from '@/lib/workout/summarize';
 import type { RunExercise } from '@/lib/workout/run-exercises';
-import type { Palette } from '~/lib/ui';
+import { SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { IntensitySlider } from './intensity-slider';
@@ -127,18 +128,12 @@ export function FinishSheet({
           </Press>
         </View>
       ) : null}
-      <Pressable
+      <ActionButton
+        label={phase === 'busy' ? '마치는 중' : '운동 마치기'}
         onPress={() => canFinish && onFinish(intensity)}
         disabled={!canFinish}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canFinish, busy: phase === 'busy' }}
-        style={({ pressed }) => [st.big, { backgroundColor: canFinish || phase === 'busy' ? c.action : c.chip, opacity: pressed ? 0.85 : 1 }]}
-      >
-        {phase === 'busy' ? <ActivityIndicator color={c.onAction} /> : null}
-        <Text style={[st.bigText, { color: canFinish || phase === 'busy' ? c.onAction : c.muted }]}>
-          {phase === 'busy' ? '마치는 중' : '운동 마치기'}
-        </Text>
-      </Pressable>
+        busy={phase === 'busy'}
+      />
       <Press onPress={onClose} disabled={phase === 'busy' || phase === 'checking'} accessibilityRole="button" style={st.textBtn}>
         <Text style={[st.bodyBold, { color: c.link }]}>운동으로 돌아가기</Text>
       </Press>
@@ -378,23 +373,21 @@ function Stat({ label, value, unit, c }: { label: string; value: string; unit: s
 }
 
 const st = StyleSheet.create({
-  card: { borderRadius: 18, padding: 16, gap: 10 },
+  card: SURFACE.card,
   stats: { flexDirection: 'row', gap: 8 },
   stat: { fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] },
   box: { borderRadius: 14, padding: 14, gap: 6 },
   fold: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   exRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 2 },
-  section: { fontSize: 17, fontWeight: '700' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  section: TYPE.card,
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
   tiny: { fontSize: 12 },
   note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, overflow: 'hidden' },
   input: { minHeight: 88, borderRadius: 12, padding: 12, fontSize: 16, textAlignVertical: 'top' },
   rirRow: { flexDirection: 'row', gap: 6 },
   rirKey: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  big: { minHeight: 56, borderRadius: 28, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  bigText: { fontSize: 18, fontWeight: '700' },
   textBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { drillPurposeViews } from '@/lib/mechanics/drills';
 import { focusPriority } from '@/lib/mechanics/focus-priority';
 import { FocusReview } from '~/mechanics/focus-review';
@@ -25,7 +26,7 @@ import type { MechanicsDrillView } from '@/lib/mechanics/drills';
 import type { ElementReportView, MechanicsProgramView } from '@/lib/mechanics/load';
 import { ExerciseMedia } from '~/armcare/parts';
 import { act, Description, FilmVerdictButtons, leave } from '~/mechanics/parts';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, type Palette } from '~/lib/ui';
 import { Fold, s } from './screen';
 import { Star } from './fav-button';
 import { Sheet } from '~/workout/sheets';
@@ -66,7 +67,6 @@ function Btn({
   onPress,
   disabled,
   primary = true,
-  c,
 }: {
   label: string;
   onPress: () => void;
@@ -75,14 +75,7 @@ function Btn({
   c: Palette;
 }) {
   return (
-    <Press
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={[s.pill, { backgroundColor: primary ? c.sky : c.chip, opacity: disabled ? 0.6 : 1 }]}
-    >
-      <Text style={[s.bodyBold, { color: primary ? '#fff' : c.ink }]}>{label}</Text>
-    </Press>
+    <ActionButton tone={primary ? 'primary' : 'secondary'} label={label} onPress={onPress} disabled={disabled} />
   );
 }
 
@@ -128,7 +121,7 @@ function Num({ n, done, c }: { n: number; done?: boolean; c: Palette }) {
   return (
     <View style={[st.num, { backgroundColor: done ? c.sky : c.sky + '1a' }]}>
       {done ? (
-        <SymbolView name="checkmark" size={11} weight="bold" tintColor="#fff" />
+        <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onAction} />
       ) : (
         <Text style={[s.smallBold, { color: c.link }]}>{n}</Text>
       )}
@@ -156,7 +149,7 @@ export function LevelPicker({ current, index, reload, c }: { current: LevelKey |
         return (
           <View
             key={lv.key}
-            style={[s.card, { backgroundColor: c.card, boxShadow: c.float, borderWidth: 1, borderColor: on ? c.sky : c.line }]}
+            style={[s.card, { backgroundColor: c.card, boxShadow: c.float, borderWidth: 1, borderColor: on ? c.action : c.line }]}
           >
             <View style={[s.row, { alignItems: 'flex-start' }]}>
               <View style={[st.bigNum, { backgroundColor: c.sky + '1a' }]}>
@@ -203,7 +196,7 @@ function RxChips({ rx, c }: { rx: FocusOffer['rx']; c: Palette }) {
       {rx.map((r) => (
         <Text
           key={r.element}
-          style={[s.smallBold, s.tag, { color: r.level === 'improve' ? '#fff' : c.sky, backgroundColor: r.level === 'improve' ? c.sky : c.sky + '1a' }]}
+          style={[s.smallBold, s.tag, { color: r.level === 'improve' ? c.onAction : c.link, backgroundColor: r.level === 'improve' ? c.action : c.skyTint }]}
         >
           {focusPointLabel(r.element)} {RX_LEVEL_TEXT[r.level]}
         </Text>
@@ -407,12 +400,12 @@ export function FocusStartSheet({
                           gap: 2,
                           paddingVertical: 8,
                           borderWidth: 1,
-                          borderColor: on ? c.sky : c.line,
-                          backgroundColor: on ? c.sky + '14' : c.card,
+                          borderColor: on ? c.action : c.line,
+                          backgroundColor: on ? c.skyTint : c.card,
                         },
                       ]}
                     >
-                      <Text style={[s.bodyBold, { color: on ? c.sky : c.ink }]}>{lv.name}</Text>
+                      <Text style={[s.bodyBold, { color: on ? c.link : c.ink }]}>{lv.name}</Text>
                       <Text style={[s.tiny, { color: c.muted }]}>{lv.line}</Text>
                     </Press>
                   );
@@ -521,7 +514,7 @@ function FilmHistory({ films, c }: { films: FilmNote[]; c: Palette }) {
         <View key={f.session} style={s.between}>
           <Text style={[s.body, { color: c.ink }]}>
             세션 {f.session}번 ·{' '}
-            <Text style={{ fontWeight: '700', color: f.verdict === 'better' ? c.sky : c.ink }}>{label(f.verdict)}</Text>
+            <Text style={{ fontWeight: '700', color: f.verdict === 'better' ? c.link : c.ink }}>{label(f.verdict)}</Text>
             {'\n'}
             <Text style={[s.tiny, { color: c.muted }]}>
               {f.comparable ? '촬영 조건 같음' : '촬영 조건 미확인'} · {f.transferred ? '실제 투구 확인' : '실제 투구 미확인'} ·{' '}
@@ -574,15 +567,15 @@ export function ElementChain({
             accessibilityRole="button"
             accessibilityLabel={r ? `${focusPointLabel(el.name)}, 내 리포트 ${RX_REPORT_TEXT[r.level]}` : undefined}
             accessibilityState={{ selected: on }}
-            style={[st.chainItem, { backgroundColor: on ? c.sky : c.card }]}
+            style={[st.chainItem, { backgroundColor: on ? c.action : c.card }]}
           >
-            <View style={[st.num, { backgroundColor: on ? 'rgba(255,255,255,0.25)' : c.sky + '1a' }]}>
-              <Text style={[s.smallBold, { color: on ? '#fff' : c.sky }]}>{el.order}</Text>
+            <View style={[st.num, { backgroundColor: on ? c.action : c.skyTint }]}>
+              <Text style={[s.smallBold, { color: on ? c.onAction : c.link }]}>{el.order}</Text>
             </View>
-            <Text style={[s.bodyBold, { color: on ? '#fff' : c.ink, flexShrink: 1 }]}>{focusPointLabel(el.name)}</Text>
+            <Text style={[s.bodyBold, { color: on ? c.onAction : c.ink, flexShrink: 1 }]}>{focusPointLabel(el.name)}</Text>
             {r ? (
               <View
-                style={[st.dot, { marginLeft: 'auto', backgroundColor: on ? '#fff' : c.warn, opacity: r.level === 'improve' ? 1 : 0.45 }]}
+                style={[st.dot, { marginLeft: 'auto', backgroundColor: on ? c.onAction : c.warn, opacity: r.level === 'improve' ? 1 : 0.45 }]}
               />
             ) : null}
           </Press>
@@ -809,9 +802,9 @@ export function DrillRow({
                   onPress={() => setPick(i)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: i === pick }}
-                  style={[s.chip, { backgroundColor: i === pick ? c.sky : c.chip }]}
+                  style={[s.chip, { backgroundColor: i === pick ? c.action : c.chip }]}
                 >
-                  <Text style={[s.smallBold, { color: i === pick ? '#fff' : c.muted }]}>{v.tool}</Text>
+                  <Text style={[s.smallBold, { color: i === pick ? c.onAction : c.muted }]}>{v.tool}</Text>
                 </Press>
               ))}
             </View>
@@ -841,7 +834,7 @@ const st = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chainItem: { width: '48%', flexGrow: 1, minHeight: 48, borderRadius: 16, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  card: { borderRadius: 18, borderWidth: 1, paddingHorizontal: 14 },
+  card: { borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: SPACE.side },
   cardHead: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
   drillRow: { borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
   thumb: { width: 72, height: 52, borderRadius: 8, backgroundColor: '#000' },

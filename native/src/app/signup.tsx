@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, Stack } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -24,7 +25,7 @@ import { fromWeight, round1 } from '@/lib/units';
 import { accountForm } from '~/account/session';
 import { rpc, RpcError } from '~/lib/rpc';
 import { SITE_URL } from '~/lib/site';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useKeyboardUp } from '~/lib/use-keyboard-up';
 import { Icon, type IconName } from '~/shell/icon';
 import { useWeightUnit } from '~/lib/weight-unit';
@@ -188,7 +189,7 @@ export default function SignupScreen() {
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
-        contentContainerStyle={[{ padding: 20, gap: 20, paddingBottom: 24 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 24 }, READABLE]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
@@ -217,13 +218,13 @@ export default function SignupScreen() {
                   ]}
                 >
                   <View style={[st.kindIcon, { backgroundColor: c.skyTint }]}>
-                    <Icon name={KIND_ICON[o.value]} size={22} color={c.sky} />
+                    <Icon name={KIND_ICON[o.value]} size={22} color={c.link} />
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={[TYPE.card, { color: c.ink }]}>{o.label}</Text>
                     <Text style={[TYPE.sub, { color: c.muted }]}>{o.hint}</Text>
                   </View>
-                  <Icon name={on ? 'check' : 'chevron-right'} size={20} color={on ? c.sky : c.muted} />
+                  <Icon name={on ? 'check' : 'chevron-right'} size={20} color={on ? c.link : c.muted} />
                 </Pressable>
               );
             })}
@@ -326,8 +327,8 @@ export default function SignupScreen() {
               {SEX_OPTIONS.map((o) => {
                 const on = a.sex === o.value;
                 return (
-                  <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => set({ sex: o.value })} style={[st.chip, { backgroundColor: on ? c.sky : c.card }, bad('sex') && !on && { borderColor: c.danger, borderWidth: 1 }]}>
-                    <Text style={{ color: on ? '#fff' : c.ink, fontSize: 17, fontWeight: '600' }}>{o.name}</Text>
+                  <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => set({ sex: o.value })} style={[st.chip, { backgroundColor: on ? c.action : c.card }, bad('sex') && !on && { borderColor: c.danger, borderWidth: 1 }]}>
+                    <Text style={{ color: on ? c.onAction : c.ink, fontSize: 17, fontWeight: '600' }}>{o.name}</Text>
                   </Pressable>
                 );
               })}
@@ -370,7 +371,7 @@ export default function SignupScreen() {
             <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
               <View style={[st.row, { alignItems: 'flex-start', paddingVertical: 12 }]}>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: c.sky, fontSize: 13, fontWeight: '700' }}>선택</Text>
+                  <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>선택</Text>
                   <Text style={{ color: c.ink, fontSize: 17 }}>{analysisDoc.title}</Text>
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: analysisOpen }} onPress={() => setAnalysisOpen((v) => !v)} hitSlop={8}>
                     <Text style={{ color: c.link, fontSize: 15 }}>{analysisOpen ? '내용 접기' : '내용 보기 ›'}</Text>
@@ -417,11 +418,12 @@ export default function SignupScreen() {
 
       {/* 다음 · 가입 단추는 바닥에 붙인다(자판이 오르면 자판 위로) — 칸 수에 따라 화면 가운데를 떠다니지 않게 */}
       <View style={[st.footer, READABLE, { paddingBottom: keyboardUp ? 12 : inset.bottom + 12 }]}>
-        <Pressable accessibilityRole="button" onPress={() => void next()} disabled={busy} style={({ pressed }) => [st.primary, { backgroundColor: c.action, opacity: busy ? 0.6 : pressed ? 0.85 : 1 }]}>
-          <Text style={[TYPE.button, { color: '#fff' }]}>
-            {busy ? (step === 'terms' ? '만드는 중…' : '확인 중…') : step === 'terms' ? '가입하고 시작하기' : step === 'kind' ? '계속' : '다음'}
-          </Text>
-        </Pressable>
+        <ActionButton
+          label={busy ? (step === 'terms' ? '만드는 중…' : '확인 중…') : step === 'terms' ? '가입하고 시작하기' : step === 'kind' ? '계속' : '다음'}
+          onPress={() => void next()}
+          busy={busy}
+          style={{ minHeight: 52 }}
+        />
       </View>
     </KeyboardAvoidingView>
   );
@@ -524,15 +526,14 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, minHeight: 44 },
   backRow: { flexDirection: 'row', alignItems: 'center', minWidth: 80, marginLeft: -6 },
   track: { height: 4, marginHorizontal: 20, borderRadius: 2, overflow: 'hidden' },
-  group: { borderRadius: 14, overflow: 'hidden' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   inline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 16 },
   accountRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth * 2 },
   accountInput: { flex: 1, fontSize: 17, paddingHorizontal: 14, minHeight: 52 },
   passwordToggle: { minHeight: 44, minWidth: 62, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, minHeight: 56 },
   chip: { flex: 1, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  primary: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  kind: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 16, borderWidth: 2 },
+  kind: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingVertical: SPACE.gap, borderWidth: 2 },
   kindIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   fieldInput: { flex: 1, fontSize: 17, paddingVertical: 14 },
   link: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },

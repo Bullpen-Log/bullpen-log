@@ -15,7 +15,7 @@ export const STATE_LABEL: Record<ItemState, string> = {
 
 /** 상태 알약의 글자 · 바탕 */
 export function statePill(state: ItemState, c: Palette): { color: string; bg: string; border?: string } {
-  if (state === 'done') return { color: '#fff', bg: c.sky };
+  if (state === 'done') return { color: c.onAction, bg: c.action };
   if (state === 'redo') return { color: c.warn, bg: c.warnBg };
   if (state === 'later') return { color: c.muted, bg: c.chip };
   return { color: c.muted, bg: 'transparent', border: c.line };

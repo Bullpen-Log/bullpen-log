@@ -1,9 +1,10 @@
+import { ActionButton } from '~/shell/action-button';
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Modal, ScrollView, type ScrollViewInstance, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WIKI_TEXT, wikiStack } from '@/lib/wiki';
 import { useWiki } from '@/lib/wiki/context';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { ArticleBody, ArticleChips, KeyPoints } from './article';
@@ -57,7 +58,6 @@ export function WikiReaderProvider({ children }: { children: ReactNode }) {
   const { wikiById } = useWiki();
   const article = top ? wikiById(top.id) : undefined;
   const prev = stack.length > 1 ? wikiById(stack[stack.length - 2].id) : undefined;
-  const pill = { minHeight: 48, paddingHorizontal: 22, borderRadius: 24, alignItems: 'center', justifyContent: 'center' } as const;
 
   return (
     <ReaderContext.Provider value={reader}>
@@ -75,7 +75,7 @@ export function WikiReaderProvider({ children }: { children: ReactNode }) {
           </View>
           {/* 창 안 낱말은 같은 창에 쌓는다(창 위에 창을 겹치지 않음) */}
           <WikiOpenProvider open={go}>
-            <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, paddingBottom: inset.bottom + 40, gap: 20 }}>
+            <ScrollView ref={scroll} contentContainerStyle={{ padding: SPACE.side, paddingBottom: inset.bottom + 40, gap: 20 }}>
               {prev ? (
                 <Press
                   accessibilityRole="button"
@@ -97,20 +97,14 @@ export function WikiReaderProvider({ children }: { children: ReactNode }) {
                   <Text style={[TYPE.reading, { color: c.ink, fontSize: 19, lineHeight: 28 }]}>{article.summary}</Text>
                   <KeyPoints article={article} c={c} />
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    <Press accessibilityRole="button" onPress={expand} style={[pill, { backgroundColor: c.action }]}>
-                      <Text style={[TYPE.button, { color: '#fff' }]}>{WIKI_TEXT.readMore}</Text>
-                    </Press>
-                    <Press accessibilityRole="button" onPress={close} style={[pill, { borderWidth: 1, borderColor: c.line }]}>
-                      <Text style={[TYPE.button, { color: c.ink }]}>{WIKI_TEXT.close}</Text>
-                    </Press>
+                    <ActionButton label={WIKI_TEXT.readMore} onPress={expand} />
+                    <ActionButton label={WIKI_TEXT.close} onPress={close} tone="secondary" />
                   </View>
                 </View>
               ) : (
                 <View style={{ gap: 24 }}>
                   <ArticleBody article={article} onOpen={go} c={c} />
-                  <Press accessibilityRole="button" onPress={close} style={[pill, { alignSelf: 'flex-start', borderWidth: 1, borderColor: c.line }]}>
-                    <Text style={[TYPE.button, { color: c.ink }]}>{WIKI_TEXT.closeBack}</Text>
-                  </Press>
+                  <ActionButton label={WIKI_TEXT.closeBack} onPress={close} tone="secondary" style={{ alignSelf: 'flex-start' }} />
                 </View>
               )}
             </ScrollView>

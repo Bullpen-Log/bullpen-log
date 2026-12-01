@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
@@ -23,7 +24,7 @@ import type { TodayProgramStart } from '@/lib/report/training-today-data';
 import { act } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
-import { BigButton, Chip, LinkRow, s, type TodayActions } from './parts';
+import { Chip, LinkRow, s, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 
 /**
@@ -84,7 +85,7 @@ export function ProgramStartView({ ps, c, a, initialId }: { ps: TodayProgramStar
       <Press
         accessibilityRole="button"
         onPress={() => setOpening({ with: basicsChoice })}
-        style={[st.entry, { backgroundColor: `${c.sky}14`, borderColor: `${c.sky}66`, borderWidth: 1 }]}
+        style={[st.entry, { backgroundColor: c.card, boxShadow: c.float, borderColor: c.line, borderWidth: 1 }]}
       >
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={s.row}>
@@ -118,7 +119,7 @@ export function ProgramStartView({ ps, c, a, initialId }: { ps: TodayProgramStar
 function Badge({ c }: { c: Palette }) {
   return (
     <View style={[st.badge, { backgroundColor: c.action }]}>
-      <Text style={[s.tiny, { color: '#fff', fontWeight: '700' }]}>추천</Text>
+      <Text style={[s.tiny, { color: c.onAction, fontWeight: '700' }]}>추천</Text>
     </View>
   );
 }
@@ -271,16 +272,9 @@ function StartSheet({
       footer={
         step !== 'list' && step !== 'intro' ? (
           <View style={[s.row, { gap: 8 }]}>
-            <Press
-              accessibilityRole="button"
-              onPress={() => (changing ? setChanging(null) : back())}
-              style={[s.big, { flex: 1, backgroundColor: c.chip }]}
-            >
-              <Text style={[s.bigText, { color: c.ink }]}>뒤로</Text>
-            </Press>
+            <ActionButton tone="secondary" label="뒤로" onPress={() => (changing ? setChanging(null) : back())} style={{ flex: 1 }} />
             <View style={{ flex: 2 }}>
-              <BigButton
-                c={c}
+              <ActionButton
                 busy={pending && step === 'summary'}
                 disabled={!canNext || pending}
                 label={step === 'summary' ? (pending ? '시작하는 중…' : '시작') : '다음'}
@@ -306,7 +300,7 @@ function StartSheet({
               key={p.id}
               accessibilityRole="button"
               onPress={() => pick(p)}
-              style={[st.entry, { backgroundColor: `${c.sky}14`, borderColor: `${c.sky}66`, borderWidth: 1 }]}
+              style={[st.entry, { backgroundColor: c.card, boxShadow: c.float, borderColor: c.line, borderWidth: 1 }]}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <View style={s.row}>
@@ -407,7 +401,7 @@ function StartSheet({
           ) : (
             <Text style={[s.tiny, { color: c.muted }]}>맨몸으로 할 수 있어요. 밴드 · 덤벨 · 메디신볼이 있으면 더 골라서 해요.</Text>
           )}
-          {choiceBlocked ? <Blocked b={choiceBlocked} c={c} /> : <BigButton c={c} label="이걸로 할래요" onPress={next} />}
+          {choiceBlocked ? <Blocked b={choiceBlocked} c={c} /> : <ActionButton label="이걸로 할래요" onPress={next} />}
           <LinkRow c={c} label="다른 프로그램 보기" onPress={() => go('list')} />
         </>
       ) : null}

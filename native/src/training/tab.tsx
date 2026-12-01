@@ -1,4 +1,5 @@
 import { ActionButton } from '~/shell/action-button';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +13,7 @@ import { ThrowNoteCard } from '~/mechanics/parts';
 import type { TrainingPart } from '@/lib/training-part';
 import { rpc, RpcError } from '~/lib/rpc';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
-import { RADIUS, SPACE, TYPE, usePalette, useTheme, withAlpha } from '~/lib/ui';
+import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { fromApp, openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
 import { READABLE } from '~/lib/layout';
@@ -141,7 +142,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
     <ScrollView
       ref={topRef}
       style={{ flex: 1, backgroundColor: c.page }}
-      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: 14 }, READABLE]}
+      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap }, READABLE]}
     >
       <PageHead title="트레이닝">
         {!sharedHeader && <MenuButton />}
@@ -162,13 +163,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {error && !data ? (
         <View style={{ gap: 12, alignItems: 'flex-start' }}>
           <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text>
-          <Press
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.action }}
-          >
-            <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
-          </Press>
+          <ActionButton compact label="다시 불러오기" onPress={() => void load()} />
         </View>
       ) : null}
       {error && data ? <Text style={{ color: c.muted, fontSize: 13 }}>새로 받지 못했어요. 마지막으로 받은 내용이에요.</Text> : null}
@@ -244,7 +239,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
 }
 
 /**
- * 오늘 트레이닝 — 남색 카드 하나에 상태 · 이름 · 실제 값 한 줄 · 주 단추 하나.
+ * 오늘 트레이닝 — 오늘 카드 하나에 상태 · 이름 · 실제 값 한 줄 · 주 단추 하나.
  * 일정 없음 '오늘 운동 만들기' · 예정 '운동 시작' · 운동 중 '이어서 하기' · 마침 '운동 기록 보기' · 쉬는 날 '일정 보기'(운동을 다그치지 않는다).
  */
 function TodayHero({
@@ -262,7 +257,6 @@ function TodayHero({
   onRecord: () => void;
 }) {
   const c = usePalette();
-  const dark = useTheme() !== 'light';
   const { width, fontScale } = useWindowDimensions();
   const stackHero = width < 360 || fontScale >= 1.3;
   const state = stateOf(card);
@@ -285,24 +279,24 @@ function TodayHero({
           : state === 'none'
             ? { label: '오늘 운동 만들기', icon: 'plus', go: onOpen }
             : { label: '일정 보기', icon: 'chevron-right', go: onOpen };
-  const ink = '#f4fbff';
-  const soft = '#b5d5eb';
+
   return (
-    <View style={[styles.hero, { backgroundColor: dark ? '#0d2940' : '#153f60', boxShadow: c.floatHero }]}>
+    <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <HomeCardLight c={c} radius={RADIUS.card} />
       <Press accessibilityRole="button" accessibilityLabel={`오늘 트레이닝, ${STATE_LABEL[state]}, ${title}. ${sub}`} onPress={onOpen} style={[styles.heroBody, stackHero && styles.heroBodyStack]}>
         <View style={stackHero ? styles.heroCopyStack : styles.heroCopy}>
-          <Text style={{ color: soft, fontSize: 12 }}>{STATE_LABEL[state]}</Text>
-          <Text style={[TYPE.hero, { color: ink }]}>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{STATE_LABEL[state]}</Text>
+          <Text style={[TYPE.hero, { color: c.ink }]}>
             {title}
           </Text>
-          <Text style={{ color: card.tone === 'warn' ? '#ffd8a8' : soft, fontSize: 13, lineHeight: 19 }}>
+          <Text style={[TYPE.sub, { color: c.muted }, card.tone === 'warn' && [styles.warning, { color: c.warn, backgroundColor: c.warnBg }]]}>
             {card.tone === 'done' ? '✓ ' : ''}
             {sub}
           </Text>
         </View>
         <DumbbellArt done={state === 'done'} />
       </Press>
-      <ActionButton label={button.label} icon={button.icon} onPress={button.go} style={{ borderRadius: 16 }} />
+      <ActionButton label={button.label} icon={button.icon} onPress={button.go} />
     </View>
   );
 }
@@ -330,6 +324,7 @@ function MiniCard({
   const tone = card.tone === 'warn' ? c.warn : card.tone === 'done' ? c.ok : c.ink;
   return (
     <Press
+      card
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${card.status}. ${label}`}
       accessibilityActions={[{ name: 'longpress', label: `${title} 전체 보기` }]}
@@ -338,13 +333,14 @@ function MiniCard({
       onLongPress={onOpen}
       style={[stacked ? styles.miniStack : styles.mini, { backgroundColor: c.card, boxShadow: c.float }]}
     >
+      <HomeCardLight c={c} radius={RADIUS.card} />
       <View style={styles.miniHead}>
         <Text style={[TYPE.card, { color: c.ink, flex: 1 }]}>{title}</Text>
         <View style={[styles.miniIcon, { backgroundColor: withAlpha(c.link, 0.12) }]}>
           <Icon name={glyph} size={17} color={c.link} />
         </View>
       </View>
-      <Text style={{ color: tone, fontSize: 15, fontWeight: '600', lineHeight: 21 }}>
+      <Text style={[TYPE.buttonCompact, { color: tone }, card.tone === 'warn' && [styles.warning, { backgroundColor: c.warnBg }]]}>
         {card.tone === 'done' ? '✓ ' : ''}
         {card.status}
       </Text>
@@ -360,6 +356,7 @@ function MiniCard({
 
 /** 오늘 운동 카드의 그림 — 덤벨(소프트 솔리드) · 오른쪽 아래 작은 +(마친 날은 ✓) */
 function DumbbellArt({ done }: { done: boolean }) {
+  const c = usePalette();
   return (
     <View style={{ width: 104, height: 92 }} accessible={false}>
       <Svg width={104} height={92} viewBox="0 0 104 92">
@@ -379,8 +376,8 @@ function DumbbellArt({ done }: { done: boolean }) {
         <Rect x="66" y="10" width="22" height="40" rx="10" fill="url(#db-plate)" transform="rotate(-32 77 30)" />
         <Rect x="62" y="20" width="16" height="32" rx="8" fill="url(#db-plate)" opacity={0.9} transform="rotate(-32 70 36)" />
       </Svg>
-      <View style={styles.badge}>
-        <Icon name={done ? 'check' : 'plus'} size={14} color="#eaf5ff" strokeWidth={2.6} />
+      <View style={[styles.badge, { backgroundColor: c.skyTint }]}>
+        <Icon name={done ? 'check' : 'plus'} size={14} color={c.link} strokeWidth={2.6} />
       </View>
     </View>
   );
@@ -389,16 +386,17 @@ function DumbbellArt({ done }: { done: boolean }) {
 const styles = StyleSheet.create({
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   skel: { borderRadius: 24 },
-  hero: { borderRadius: 26, padding: SPACE.pad, gap: 16 },
+  hero: { ...SURFACE.card, gap: SPACE.gap },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 120 },
   heroBodyStack: { flexDirection: 'column', alignItems: 'stretch' },
   heroCopy: { flex: 1, minWidth: 0, gap: 6 },
   heroCopyStack: { gap: 6 },
   pairStack: { flexDirection: 'column' },
-  badge: { position: 'absolute', right: 2, bottom: 2, width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', right: 2, bottom: 2, width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
   miniStack: { minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
   mini: { flex: 1, minWidth: 0, minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
+  warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   miniHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   miniIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   miniFoot: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 'auto', minHeight: 24 },

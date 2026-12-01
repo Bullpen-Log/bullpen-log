@@ -4,7 +4,7 @@ import { readEffort } from '@/lib/pitch-effort';
 import { isRatedSession } from '@/lib/pitch-satisfaction';
 import { isRestSession } from '@/lib/session-type';
 import { formatSpeed, type SpeedUnit } from '@/lib/units';
-import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { VideoNoteLine } from '~/videos/note-line';
@@ -182,7 +182,7 @@ function Fact({ c, label, value }: { c: Palette; label: string; value: string })
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 22, padding: 18, gap: 14 },
+  card: SURFACE.card,
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   badge: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   more: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: -8, marginVertical: -8 },

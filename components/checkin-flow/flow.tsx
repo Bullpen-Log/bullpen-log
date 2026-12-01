@@ -405,6 +405,7 @@ export function CheckinFlow({
             </div>
             <button
               type="button"
+              data-sinker-action="secondary"
               onClick={skipToday}
               disabled={pending}
               className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-xs font-semibold text-muted transition-colors hover:text-ink disabled:opacity-50"
@@ -459,6 +460,7 @@ export function CheckinFlow({
             <div className="mb-2 flex justify-center">
               <button
                 type="button"
+                data-sinker-action="secondary"
                 onClick={skipPain}
                 disabled={pending}
                 className="min-h-10 rounded-full px-3 text-sm font-medium text-muted underline-offset-2 transition-colors hover:text-ink hover:underline"
@@ -476,18 +478,20 @@ export function CheckinFlow({
             {view.cur !== 'condition' && (
               <button
                 type="button"
+                data-sinker-action="secondary"
                 onClick={back}
                 disabled={pending}
-                className="flex h-14 min-w-28 items-center justify-center rounded-2xl bg-ink/6 px-5 text-base font-semibold text-ink transition-colors hover:bg-ink/10 disabled:opacity-50"
+                className="flex in-[html:not([data-theme-locked=navy])]:h-14 min-w-28 items-center justify-center rounded-2xl bg-ink/6 px-5 text-base font-semibold text-ink transition-colors hover:bg-ink/10 disabled:opacity-50"
               >
                 이전
               </button>
             )}
             <button
               type="button"
+              data-sinker-action="primary"
               onClick={next}
               disabled={pending || missing != null}
-              className="flex h-14 flex-1 items-center justify-center rounded-2xl bg-sky text-lg font-bold text-white transition-colors hover:bg-sky-strong disabled:opacity-60"
+              className="flex in-[html:not([data-theme-locked=navy])]:h-14 flex-1 items-center justify-center rounded-2xl bg-sky text-lg font-bold text-white transition-colors hover:bg-sky-strong disabled:opacity-60"
             >
               {view.cur === 'memo'
                 ? pending
@@ -620,6 +624,7 @@ function Done({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              data-sinker-action="secondary"
               onClick={onArmcare}
               className="inline-flex min-h-11 items-center justify-center rounded-full bg-sky px-5 text-sm font-semibold text-white hover:bg-sky-strong"
             >
@@ -634,6 +639,7 @@ function Done({
       )}
       <button
         type="button"
+        data-sinker-action="primary"
         onClick={onHome}
         className="mt-7 flex min-h-14 w-full max-w-sm items-center justify-center rounded-2xl bg-sky px-5 text-base font-bold text-white transition-colors hover:bg-sky-strong"
       >

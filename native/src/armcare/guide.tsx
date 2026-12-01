@@ -4,7 +4,7 @@ import { router, type Href } from 'expo-router';
 import { ARMCARE_AREAS, type ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
 import type { AppArmcareGuideTab } from '@/lib/armcare/today-load';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { Fold, s } from '~/training/screen';
@@ -40,7 +40,7 @@ export function GuideTab({ data, reload, c }: { data: AppArmcareGuideTab; reload
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         {ARMCARE_AREAS.filter((a) => a.joint === joint).map((a) => {
           const n = inArea(list, a.key).length;
-          return <Press key={a.key} onPress={() => show(a.key)} accessibilityRole="button" accessibilityLabel={`${a.label}, 운동 ${n}개${recent === a.key ? ', 최근 본 부위' : ''}`} style={{ width: '47%', flexGrow: 1, minHeight: 112, padding: 14, borderRadius: 24, backgroundColor: c.card, boxShadow: c.float, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          return <Press key={a.key} onPress={() => show(a.key)} accessibilityRole="button" accessibilityLabel={`${a.label}, 운동 ${n}개${recent === a.key ? ', 최근 본 부위' : ''}`} style={{ width: '47%', flexGrow: 1, minHeight: 112, padding: 14, borderRadius: RADIUS.card, backgroundColor: c.card, boxShadow: c.float, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <AreaArt area={a.key} size={64} radius={14} /><View style={{ flex: 1, gap: 5 }}><Text style={[s.bodyBold, { color: c.ink }]}>{AREA_SHORT[a.key]}</Text><Text style={[s.small, { color: c.muted }]}>운동 {n}개</Text>{recent === a.key ? <Text style={[s.tiny, { color: c.link }]}>최근 본 부위</Text> : null}</View>
           </Press>;
         })}
@@ -60,5 +60,5 @@ export function GuideTab({ data, reload, c }: { data: AppArmcareGuideTab; reload
 }
 
 export function GuideSkeleton({ c }: { c: Palette }) {
-  return <View accessibilityLabel="부위별 운동을 불러오는 중" style={{ gap: 16 }}><Text style={[s.small, { color: c.muted }]}>운동을 불러오는 중…</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{ARMCARE_AREAS.map((a) => <View key={a.key} style={{ width: '47%', flexGrow: 1, minHeight: 112, padding: 18, borderRadius: 24, backgroundColor: c.card, justifyContent: 'center', gap: 12 }}><View style={{ height: 16, width: '55%', borderRadius: 8, backgroundColor: c.chip }}/><View style={{ height: 12, width: '35%', borderRadius: 6, backgroundColor: c.chip }}/></View>)}</View></View>;
+  return <View accessibilityLabel="부위별 운동을 불러오는 중" style={{ gap: 16 }}><Text style={[s.small, { color: c.muted }]}>운동을 불러오는 중…</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{ARMCARE_AREAS.map((a) => <View key={a.key} style={{ width: '47%', flexGrow: 1, minHeight: 112, padding: 14, borderRadius: RADIUS.card, backgroundColor: c.card, justifyContent: 'center', gap: 12 }}><View style={{ height: 16, width: '55%', borderRadius: 8, backgroundColor: c.chip }}/><View style={{ height: 12, width: '35%', borderRadius: 6, backgroundColor: c.chip }}/></View>)}</View></View>;
 }

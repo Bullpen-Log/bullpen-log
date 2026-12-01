@@ -423,7 +423,7 @@ export function ScheduleTab({ space, c }: { space: MySpace; c: Palette }) {
     <View style={{ gap: 12 }}>
       <View style={styles.weekNav}>
         <Pressable accessibilityRole="button" accessibilityLabel="지난 주" onPress={() => move(-7)} hitSlop={8} style={styles.weekBtn}>
-          <Icon name="chevron-left" size={22} color={c.sky} />
+          <Icon name="chevron-left" size={22} color={c.link} />
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -439,7 +439,7 @@ export function ScheduleTab({ space, c }: { space: MySpace; c: Palette }) {
           {from !== thisWeek ? <Text style={[TYPE.sub, { color: c.link }]}>이번 주로</Text> : null}
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="다음 주" onPress={() => move(7)} hitSlop={8} style={styles.weekBtn}>
-          <Icon name="chevron-right" size={22} color={c.sky} />
+          <Icon name="chevron-right" size={22} color={c.link} />
         </Pressable>
       </View>
       {/* 한 주 띠 — 고른 날은 파란 원, 오늘은 파란 글자, 일정 있는 날은 밑에 점 */}
@@ -458,8 +458,8 @@ export function ScheduleTab({ space, c }: { space: MySpace; c: Palette }) {
               style={styles.stripDay}
             >
               <Text style={[TYPE.sub, { color: c.muted, fontSize: 12 }]}>{WEEKDAY[new Date(`${d}T00:00:00Z`).getUTCDay()]}</Text>
-              <View style={[styles.stripNum, on && { backgroundColor: c.sky }]}>
-                <Text style={[TYPE.numInline, { color: on ? '#fff' : today ? c.sky : c.ink, fontWeight: on || today ? '700' : '500' }]}>{Number(d.slice(8))}</Text>
+              <View style={[styles.stripNum, on && { backgroundColor: c.action }]}>
+                <Text style={[TYPE.numInline, { color: on ? c.onAction : today ? c.sky : c.ink, fontWeight: on || today ? '700' : '500' }]}>{Number(d.slice(8))}</Text>
               </View>
               <View style={[styles.dot, { width: 5, height: 5, backgroundColor: has ? c.sky : 'transparent' }]} />
             </Pressable>

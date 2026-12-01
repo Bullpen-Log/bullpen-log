@@ -110,7 +110,7 @@ export default function RootLayout() {
       <StatusBar style={theme === 'light' ? 'dark' : 'light'} />
       {/* 화면 넘김 알림 — 무거운 일(돌아온 탭 새로 받기 · 그날 창 영상)을 움직임이 끝난 뒤에 하게 적어 둔다(shell/transition.ts) */}
       <SessionGate publicInvitation={path === '/intake'}><Stack
-        screenOptions={{ headerShown: false }}
+        screenOptions={{ headerShown: false, statusBarStyle: theme === 'light' ? 'dark' : 'light' }}
         screenListeners={{
           transitionStart: (e) => e.target && noteTransition(e.target, 'start', e.data.closing),
           transitionEnd: (e) => e.target && noteTransition(e.target, 'end', e.data.closing),
@@ -134,7 +134,7 @@ export default function RootLayout() {
         <Stack.Screen name="community/index" options={{ animation: 'none' }} />
         <Stack.Screen name="pitch/[date]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="pitch/compare" options={{ orientation: 'default' }} />
-        <Stack.Screen name="pitch/edit" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="pitch/edit" options={{ presentation: 'modal', statusBarStyle: 'auto' }} />
         {/* 지난 영상 가져오기 — 내용만큼만 올라오는 아래 시트(2026-10-20 김민: 큰 창에 영상 고르기 단추 하나만 떠 있었다). 묶음이 늘면 같이 자란다 */}
         <Stack.Screen
           name="pitch/import"

@@ -9,7 +9,7 @@ import { REPLY_BODY_MAX, inquiryCategoryLabel } from '@/lib/support';
 import type { loadAppInquiry } from '@/app/actions/support';
 import { Badge, Bar, call, LoadState, s, StatusBadge, useBusy, useLoad } from '~/community/parts';
 import { useDraftGuard } from '~/community/draft-guard';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
@@ -71,7 +71,7 @@ export default function InquiryScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back={q.staff ? '뒤로' : '1:1 문의'} c={c} />
-      <ScrollView ref={scroll} contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled">
         {/* 물음 */}
         <View style={[s.group, { backgroundColor: c.card, boxShadow: c.float, padding: 16, gap: 10 }]}>
           <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -163,7 +163,7 @@ export default function InquiryScreen() {
               disabled={send.busy || !reply.trim()}
               style={[styles.send, { backgroundColor: c.action, opacity: send.busy || !reply.trim() ? 0.4 : 1 }]}
             >
-              <SymbolView name="paperplane.fill" size={18} tintColor="#fff" />
+              <SymbolView name="paperplane.fill" size={18} tintColor={c.onAction} />
             </Press>
           </View>
         </View>

@@ -11,7 +11,7 @@ import { CC_BY_SA_URL, CONTACT, MEDICAL_NOTICE, MODEL_CREDIT_CHANGES, MODEL_CRED
 import { Bar } from '~/community/parts';
 import { setPref, usePrefs, type Prefs } from '~/lib/prefs';
 import { SITE_URL } from '~/lib/site';
-import { CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { loadBundleInfo } from '~/shell/app-update';
 import { useRelease, useReleaseDecided } from '~/shell/release';
@@ -57,7 +57,7 @@ export default function SettingsScreen() {
       <Bar modal back="뒤로" title="설정" c={c} />
       <ScrollView contentContainerStyle={[st.body, { paddingBottom: inset.bottom + 32 }, READABLE]}>
         <Section title="표시 단위" c={c}>
-          <View style={[st.group, { backgroundColor: c.card }]}>
+          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             <UnitRow label="길이" hint="키 · 윙스팬" options={LENGTH_UNITS} value={prefs.length} onChange={(v) => pick('length', v)} c={c} />
             <UnitRow label="무게" hint="몸무게 · 운동 무게" options={WEIGHT_UNITS} value={prefs.weight} onChange={(v) => pick('weight', v)} c={c} />
             <UnitRow label="구속" hint="기록 · 목표 구속" options={SPEED_UNITS} value={prefs.speed} onChange={(v) => pick('speed', v)} c={c} last />
@@ -66,7 +66,7 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="서비스 정보" c={c}>
-          <View style={[st.group, { backgroundColor: c.card }]}>
+          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Row label="이용약관" onPress={() => open('/terms')} c={c} />
             <Row label="개인정보 처리방침" onPress={() => open('/privacy')} c={c} />
             <Row label="3D 분석 국외 이전 동의" onPress={() => router.push('/lab/consent' as Href)} c={c} />
@@ -76,7 +76,7 @@ export default function SettingsScreen() {
         </Section>
 
         <Section title="앱 정보" c={c}>
-          <View style={[st.group, { backgroundColor: c.card }]}>
+          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Row label="버전 · 이용 상태" detail={version} onPress={() => setSheet('app')} c={c} last />
           </View>
         </Section>
@@ -187,9 +187,9 @@ function Fact({ label, value, c }: { label: string; value: string; c: Palette })
 }
 
 const st = StyleSheet.create({
-  body: { padding: 16, gap: 24 },
+  body: { padding: SPACE.side, gap: SPACE.section },
   section: { gap: 10 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', paddingHorizontal: 3 },
+  sectionTitle: { ...TYPE.section, paddingHorizontal: 3 },
   note: { ...TYPE.sub, lineHeight: 18, paddingHorizontal: 3 },
   medical: { ...TYPE.sub, lineHeight: 18, paddingHorizontal: 3 },
   group: { borderRadius: RADIUS.card, overflow: 'hidden' },
@@ -202,7 +202,7 @@ const st = StyleSheet.create({
   segmentItem: { flex: 1, minHeight: CONTROL.compact, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 52, paddingVertical: 9 },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,15,29,0.36)' },
-  sheet: { maxHeight: '84%', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 18, paddingTop: 18, gap: 12 },
+  sheet: { maxHeight: '84%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingHorizontal: 18, paddingTop: 18, gap: 12 },
   sheetTitle: { fontSize: 18, fontWeight: '700' },
   sheetText: { fontSize: 14, lineHeight: 20 },
   fact: { padding: 12, borderRadius: 12, gap: 3 },

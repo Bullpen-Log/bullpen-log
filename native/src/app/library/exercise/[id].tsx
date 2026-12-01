@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { rpc } from '~/lib/rpc';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { Bar } from '~/community/parts';
 import { ExerciseDetail, type DetailEntry } from '~/library/detail';
 import { EXERCISE_LIST, recall, type Exercise } from '~/library/parts';
@@ -127,7 +127,7 @@ function PrefRow({ item, c }: { item: Exercise; c: Palette }) {
     }
   };
   return (
-    <View style={[s.box, { backgroundColor: c.card, gap: 10 }]}>
+    <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Text style={[s.smallBold, { color: c.ink }]}>오늘 일정에 추천</Text>
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
         {PREFS.map((p) => {
@@ -174,7 +174,7 @@ function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; ba
           </Press>
         }
       />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, paddingBottom: inset.bottom + 40, gap: 12 }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
         {/* 별 저장 실패 — 확인된 실패는 원래 값으로 되돌렸고, 답을 못 받은 것은 따로 알린다. [다시 시도]는 같은 바람(뒤집기 아님) */}
         {star.error ? (
           <View accessibilityLiveRegion="polite" style={[s.box, { backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>

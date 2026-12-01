@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachChat } from '@/app/actions/coach-chat';
 import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
@@ -105,8 +105,8 @@ export default function CoachSettingsScreen() {
 }
 
 const st = StyleSheet.create({
-  content: { padding: 16, gap: 20 },
-  group: { borderRadius: 18, overflow: 'hidden' },
+  content: { padding: SPACE.side, gap: SPACE.section },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { minHeight: 57, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', gap: 8 },
   option: { flex: 1, minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, alignItems: 'center', justifyContent: 'center', padding: 7 },

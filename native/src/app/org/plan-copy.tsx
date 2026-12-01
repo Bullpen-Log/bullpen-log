@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadPlanSources } from '@/app/actions/app-team';
 import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { dayWithWeekday } from '~/org/forms';
 import { Card, Empty, st } from '~/org/parts';
@@ -47,7 +47,7 @@ export default function PlanCopyScreen() {
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Card c={c} style={{ paddingVertical: data.ok && data.sources.length ? 0 : 16 }}>
             {!data.ok || data.sources.length === 0 ? (
               <Empty text="메뉴가 있는 지난 일정이 없어요." c={c} />

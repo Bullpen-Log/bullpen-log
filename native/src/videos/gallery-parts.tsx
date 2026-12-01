@@ -16,7 +16,7 @@ import {
   type VideoOrder,
   type VideoSport,
 } from '@/lib/my-videos';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, type Thumb } from '~/pitch/store';
 import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
@@ -268,7 +268,7 @@ function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () 
       onPress={onPress}
       style={[styles.chip, { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) }]}
     >
-      <Text maxFontSizeMultiplier={1.6} style={[styles.chipText, { color: on ? '#fff' : withAlpha(c.ink, 0.85) }]}>
+      <Text maxFontSizeMultiplier={1.6} style={[styles.chipText, { color: on ? c.onAction : withAlpha(c.ink, 0.85) }]}>
         {label}
       </Text>
     </Press>
@@ -370,7 +370,7 @@ export function FilterSheet({
       }
       footer={
         <Press accessibilityRole="button" onPress={() => onApply(f, o)} style={[styles.apply, { backgroundColor: c.action }]}>
-          <Text style={[TYPE.button, { color: '#fff' }]}>영상 {count}개 보기</Text>
+          <Text style={[TYPE.button, { color: c.onAction }]}>영상 {count}개 보기</Text>
         </Press>
       }
     >
@@ -491,7 +491,7 @@ export function MonthSheet({
             {blocked.ym ? `${Number(blocked.ym.slice(5))}월` : '날짜 모름'} 영상 {blocked.total}개는 지금 조건에 맞지 않아요.
           </Text>
           <Press accessibilityRole="button" onPress={() => onJump(blocked.ym, true)} style={[styles.apply, { backgroundColor: c.action }]}>
-            <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>조건 지우고 이동</Text>
+            <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>조건 지우고 이동</Text>
           </Press>
         </View>
       ) : null}
@@ -527,7 +527,7 @@ const styles = StyleSheet.create({
   pickBadgeText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   title: { fontSize: 15, lineHeight: TITLE_LH, fontWeight: '700', letterSpacing: -0.3 },
   meta: { fontSize: 13, lineHeight: META_LH },
-  card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18 },
+  card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: RADIUS.card },
   listThumb: { width: 84, height: 112, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   listStar: { position: 'absolute', right: 4, top: 4 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, paddingHorizontal: 12, borderRadius: 18 },
@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   sheetBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, minHeight: 52 },
   sheetFoot: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
-  apply: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, paddingHorizontal: 16 },
+  apply: { minHeight: CONTROL.height, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 12 },
   blocked: { gap: 10, padding: 12, borderRadius: 12 },
 });

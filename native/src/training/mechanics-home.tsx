@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { focusPointLabel } from '@/lib/exercise-meta';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
@@ -15,7 +16,7 @@ import { ExerciseMedia } from '~/armcare/parts';
 import { MechanicsEquipment } from '~/mechanics/focus-progress';
 import { FocusHistory } from '~/mechanics/focus-review';
 import { act, Description } from '~/mechanics/parts';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { fromApp, leaveTo } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
 import { Press } from '~/shell/press';
@@ -79,10 +80,7 @@ function TodayCard({ m, c }: { m: CardModel; c: Palette }) {
       {m.body}
       {m.meta ? <Text style={[st.metaText, { color: c.ink }]}>{m.meta}</Text> : null}
       {m.primary ? (
-        <Press onPress={tap(m.primary.onPress)} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action }]}>
-          <Text style={[st.primaryText, { color: c.onAction }]}>{m.primary.label}</Text>
-          <SymbolView name="play.fill" size={13} tintColor={c.onAction} />
-        </Press>
+        <ActionButton icon="play" label={m.primary.label} onPress={tap(m.primary.onPress)} />
       ) : null}
       {m.secondary ? (
         <Press onPress={tap(m.secondary.onPress)} accessibilityRole="button" style={st.textBtn}>
@@ -294,7 +292,7 @@ export function MechanicsTraining({
                   style={[st.drill, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
                 >
                   <View style={[st.num, { backgroundColor: saved ? c.sky : c.skyTint }]}>
-                    {saved ? <SymbolView name="checkmark" size={11} weight="bold" tintColor="#fff" /> : <Text style={[st.smallBold, { color: c.link }]}>{i + 1}</Text>}
+                    {saved ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onAction} /> : <Text style={[st.smallBold, { color: c.link }]}>{i + 1}</Text>}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={[st.drillTitle, { color: c.ink }]}>{d.title}</Text>
@@ -348,7 +346,7 @@ export function MechanicsTraining({
                 {SKILL_STAGES.map((sg) => {
                   const on = sg === e.stage;
                   return (
-                    <View key={sg} style={[st.stage, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.sky : 'transparent' }]}>
+                    <View key={sg} style={[st.stage, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.action : 'transparent' }]}>
                       <Text style={[st.smallBold, { color: on ? c.link : c.muted }]}>{sg}</Text>
                     </View>
                   );
@@ -492,14 +490,12 @@ function RespondSheet({
             onPress={() => setPick(x.v)}
             accessibilityRole="radio"
             accessibilityState={{ checked: pick === x.v }}
-            style={[st.option, { borderColor: pick === x.v ? c.sky : c.line, backgroundColor: pick === x.v ? c.skyTint : c.card }]}
+            style={[st.option, { borderColor: pick === x.v ? c.action : c.line, backgroundColor: pick === x.v ? c.skyTint : c.card }]}
           >
             <Text style={[st.bodyBold, { color: pick === x.v ? c.link : c.ink }]}>{x.label}</Text>
           </Press>
         ))}
-        <Press onPress={() => void save()} disabled={!pick || pending} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action, opacity: !pick || pending ? 0.5 : 1 }]}>
-          <Text style={[st.primaryText, { color: c.onAction }]}>{pending ? '저장하는 중…' : '반응 저장'}</Text>
-        </Press>
+        <ActionButton label={pending ? '저장하는 중…' : '반응 저장'} onPress={() => void save()} disabled={!pick || pending} />
         <Text style={[st.small, { color: c.muted }]}>저장해도 다음 단계로 자동 전환되지 않아요.</Text>
         {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
       </View>
@@ -554,11 +550,11 @@ function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () =>
       description="학습 난이도를 골라요. 오늘 던지는 양 · 세기는 투구 계획을 따라요."
       c={c}
       footer={
-        <Press onPress={() => void start()} disabled={!pick || pending} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action, opacity: !pick || pending ? 0.5 : 1 }]}>
-          <Text style={[st.primaryText, { color: c.onAction }]}>
-            {pending ? '시작하는 중…' : chosen ? `${chosen.name}${josa(chosen.name, '으로/로')} 시작하기` : '난이도를 골라 주세요'}
-          </Text>
-        </Press>
+        <ActionButton
+          label={pending ? '시작하는 중…' : chosen ? `${chosen.name}${josa(chosen.name, '으로/로')} 시작하기` : '난이도를 골라 주세요'}
+          onPress={() => void start()}
+          disabled={!pick || pending}
+        />
       }
     >
       <View style={{ gap: 8 }} accessibilityRole="radiogroup">
@@ -570,7 +566,7 @@ function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () =>
               onPress={() => setPick(lv.key)}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
-              style={[st.option, { borderColor: on ? c.sky : c.line, backgroundColor: on ? c.skyTint : c.card, gap: 4 }]}
+              style={[st.option, { borderColor: on ? c.action : c.line, backgroundColor: on ? c.skyTint : c.card, gap: 4 }]}
             >
               <Text style={[st.bodyBold, { color: on ? c.link : c.ink }]}>{lv.name}</Text>
               <Text style={[st.small, { color: c.muted }]}>{lv.line}</Text>
@@ -666,25 +662,23 @@ export function GearSheet({ program, reload, onClose, c }: { program: MechanicsP
 }
 
 const st = StyleSheet.create({
-  today: { borderRadius: 26, padding: 20, gap: 14 },
+  today: SURFACE.card,
   todayTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   eyebrow: { fontSize: 13, fontWeight: '700' },
-  todayTitle: { fontSize: 26, fontWeight: '800', lineHeight: 32 },
+  todayTitle: TYPE.hero,
   metaText: { fontSize: 15, fontWeight: '700', lineHeight: 21 },
   link: { width: 84, height: 70, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 2 },
-  primary: { minHeight: 52, borderRadius: 18, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  primaryText: { fontSize: 17, fontWeight: '700' },
   textBtn: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 4 },
   gear: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  section: { fontSize: 20, fontWeight: '800' },
-  list: { borderRadius: 22, paddingHorizontal: 14 },
+  section: TYPE.section,
+  list: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   drill: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   drillTitle: { fontSize: 17, fontWeight: '700', lineHeight: 23 },
   num: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   foldBox: { borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', padding: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
-  card: { borderRadius: 22, padding: 16, gap: 10 },
+  card: SURFACE.card,
   segments: { flexDirection: 'row', gap: 3 },
   segment: { flex: 1, height: 6, borderRadius: 3 },
   stages: { flexDirection: 'row', gap: 6 },
@@ -693,8 +687,8 @@ const st = StyleSheet.create({
   goal: { borderRadius: 16, padding: 14, gap: 4 },
   option: { minHeight: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center' },
   menuRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  small: { fontSize: 13, lineHeight: 19 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600', lineHeight: 19 },
-  body: { fontSize: 15, lineHeight: 22 },
-  bodyBold: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
 });

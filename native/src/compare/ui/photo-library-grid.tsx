@@ -26,7 +26,7 @@ function DateJump({ initial, onJump, onClose }: { initial: number; onJump: (date
   return <Modal transparent animationType="fade" supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={onClose}>
     <View style={[st.scrim, { paddingTop: inset.top, paddingBottom: inset.bottom }]}>
       <Pressable accessibilityElementsHidden importantForAccessibility="no" onPress={onClose} style={StyleSheet.absoluteFill} />
-      <View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[st.dateCard, { backgroundColor: c.card }]}>
+      <View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[st.dateCard, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
         <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>날짜로 이동</Text>
         <Host style={st.wheel} seedColor={c.action}>
           <DatePicker title="영상 날짜" selection={date} displayedComponents={['date']} modifiers={WHEEL} onDateChange={setDate} />

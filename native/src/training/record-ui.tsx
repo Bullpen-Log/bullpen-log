@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { type Href, router } from 'expo-router';
@@ -9,7 +10,7 @@ import Animated, {
 import { formatAmount, formatSeconds } from '@/lib/exercise-meta';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 import type { RecordExercise } from '@/lib/workout/record-model';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -60,7 +61,6 @@ export function RecordLink({
 export function RecordButton({
   label,
   onPress,
-  c,
   disabled = false,
 }: {
   label: string;
@@ -69,18 +69,7 @@ export function RecordButton({
   disabled?: boolean;
 }) {
   return (
-    <Press
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={[rs.button, { backgroundColor: disabled ? c.chip : c.action }]}
-    >
-      <Text
-        style={[rs.body, { color: disabled ? c.muted : c.onAction, fontWeight: '700' }]}
-      >
-        {label}
-      </Text>
-    </Press>
+    <ActionButton label={label} onPress={onPress} disabled={disabled} />
   );
 }
 export function ExerciseRecordCard({
@@ -264,11 +253,11 @@ export function ExerciseRecordCard({
 }
 
 export const rs = StyleSheet.create({
-  body: { fontSize: 16, lineHeight: 23, letterSpacing: -0.4 },
-  small: { fontSize: 13, lineHeight: 20, letterSpacing: -0.25 },
+  body: TYPE.body,
+  small: TYPE.sub,
   tiny: { fontSize: 12, lineHeight: 18 },
-  title: { fontSize: 30, lineHeight: 38, fontWeight: '800', letterSpacing: -1.2 },
-  section: { fontSize: 19, lineHeight: 26, fontWeight: '700', letterSpacing: -0.5 },
+  title: TYPE.hero,
+  section: TYPE.section,
   sectionHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -278,8 +267,8 @@ export const rs = StyleSheet.create({
     marginBottom: 12,
     paddingHorizontal: 3,
   },
-  card: { borderRadius: 23, padding: 18 },
-  hero: { borderRadius: 27, padding: 22 },
+  card: { borderRadius: RADIUS.card, padding: SPACE.pad },
+  hero: { borderRadius: RADIUS.card, padding: SPACE.pad },
   heroTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -346,13 +335,7 @@ export const rs = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 3,
   },
-  button: {
-    minHeight: 54,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 14,
-  },
+
   notice: { padding: 14, borderRadius: 17, gap: 3 },
   split: {
     flexDirection: 'row',

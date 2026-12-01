@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -5,7 +6,7 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
 import { READABLE } from '~/lib/layout';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -27,10 +28,6 @@ const LABEL: Record<SaveState, string> = {
   refused: '저장 안 됨',
   unknown: '확인 필요',
 };
-
-/* 완료 카드 — 라이트 · 다크 · 네이비 모두 같은 남색 판(흰 글자 대비 12:1 넘음) */
-const HERO_BG = '#16314f';
-const HERO_SUB = '#c9d7e8';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const dayText = (key: string) => {
@@ -125,9 +122,7 @@ export function ArmcareDone({
         <View style={[st.fill, st.center, { paddingHorizontal: 24, gap: 12 }]}>
           <Text style={[TYPE.section, { color: c.ink, textAlign: 'center' }]}>오늘은 여기까지</Text>
           <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>완료 표시한 운동이 없어요.</Text>
-          <Press onPress={onClose} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action, alignSelf: 'stretch' }]}>
-            <Text style={[TYPE.button, { color: c.onAction }]}>암케어로 돌아가기</Text>
-          </Press>
+          <ActionButton label="암케어로 돌아가기" onPress={onClose} style={{ alignSelf: 'stretch' }} />
         </View>
       </View>
     );
@@ -140,21 +135,21 @@ export function ArmcareDone({
         <View
           accessible
           accessibilityLabel={`${title}, ${already ? '오늘 루틴' : all ? '오늘 루틴 끝' : '오늘은 여기까지'}, ${dayText(dateKey)}, ${items.length}개 운동 중 ${count}개 수행`}
-          style={[st.hero, { backgroundColor: HERO_BG }]}
+          style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}
         >
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[TYPE.buttonCompact, { color: HERO_SUB }]} numberOfLines={2}>
+            <Text style={[TYPE.buttonCompact, { color: c.muted }]} numberOfLines={2}>
               {title}
             </Text>
-            <Text style={[TYPE.hero, { color: '#fff' }]}>{already ? '오늘 루틴' : all ? '오늘 루틴 끝' : '오늘은 여기까지'}</Text>
-            <Text style={[TYPE.sub, { color: HERO_SUB }]}>{dayText(dateKey)}</Text>
+            <Text style={[TYPE.hero, { color: c.ink }]}>{already ? '오늘 루틴' : all ? '오늘 루틴 끝' : '오늘은 여기까지'}</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>{dayText(dateKey)}</Text>
             <View style={st.countRow}>
-              <Text style={st.bigNum}>{count}</Text>
-              <Text style={[TYPE.buttonCompact, { color: HERO_SUB }]}>/ {items.length}개 운동</Text>
+              <Text style={[st.bigNum, { color: c.ink }]}>{count}</Text>
+              <Text style={[TYPE.buttonCompact, { color: c.muted }]}>/ {items.length}개 운동</Text>
             </View>
-            <Text style={[TYPE.sub, { color: HERO_SUB }]}>수행한 운동</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>수행한 운동</Text>
             {before > 0 && now > 0 ? (
-              <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>
+              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>
                 앞서 {before}개 · 이번에 {now}개 수행
               </Text>
             ) : null}
@@ -249,9 +244,7 @@ export function ArmcareDone({
                   </Text>
                 ))}
                 {onResume ? (
-                  <Press onPress={onResume} accessibilityRole="button" style={[st.secondary, { backgroundColor: c.chip }]}>
-                    <Text style={[TYPE.buttonCompact, { color: c.ink }]}>남은 운동 이어하기</Text>
-                  </Press>
+                  <ActionButton compact tone="secondary" label="남은 운동 이어하기" onPress={onResume} />
                 ) : null}
               </View>
             ) : null}
@@ -260,16 +253,14 @@ export function ArmcareDone({
 
         {days ? <Week days={days} c={c} /> : null}
 
-        <Press onPress={onClose} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action }]}>
-          <Text style={[TYPE.button, { color: c.onAction }]}>완료</Text>
-        </Press>
+        <ActionButton label="완료" onPress={onClose} />
       </ScrollView>
     </View>
   );
 }
 
 /**
- * 완료 도장 — 둥근 남색 판 위 밝은 파랑 도장. animate 면 한 번 눌렀다 놓는 모양(0.44초), 아니면 처음부터 놓인 모양.
+ * 완료 도장 — 완료 카드 위 밝은 파랑 도장. animate 면 한 번 눌렀다 놓는 모양(0.44초), 아니면 처음부터 놓인 모양.
  * 숫자 · 단추는 이 효과를 기다리지 않는다(그 자리에서 바로 보인다).
  */
 function Stamp({ animate, onAnimated }: { animate: boolean; onAnimated: () => void }) {
@@ -365,9 +356,9 @@ const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
-  hero: { borderRadius: 24, padding: 20, flexDirection: 'row', gap: 12 },
+  hero: { ...SURFACE.card, flexDirection: 'row' },
   countRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingTop: 12 },
-  bigNum: { color: '#fff', fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'], lineHeight: 62 },
+  bigNum: { ...TYPE.num, fontSize: 56, fontWeight: '800', fontVariant: ['tabular-nums'], lineHeight: 62 },
   stamp: {
     width: 68,
     height: 68,
@@ -382,12 +373,10 @@ const st = StyleSheet.create({
   notice: { borderRadius: 18, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4, gap: 4 },
   noticeBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   savedRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingHorizontal: 16, minHeight: 48 },
-  card: { borderRadius: 20, paddingHorizontal: 16 },
+  card: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   fold: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
   listRow: { borderTopWidth: StyleSheet.hairlineWidth },
   rowHead: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  secondary: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  primary: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, marginTop: 4 },
   weekHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   weekRow: { flexDirection: 'row', gap: 4 },
   dot: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

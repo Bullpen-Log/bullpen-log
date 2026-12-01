@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadOrgMember } from '@/app/actions/app-org';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Box, Field, formCall } from '~/org/forms';
 import { Primary } from '~/org/parts';
@@ -60,7 +60,7 @@ function MemberForm({ org, id, initial }: { org: string; id?: string; initial: D
     });
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
       {!editing ? (
         <Text style={[TYPE.body, { color: c.muted }]}>
           아직 싱커에 가입하지 않은 사람의 자리예요. 일지를 먼저 남기고, 회원 카드에서 그 자리 초대 코드를 보내면 가입하면서 이어받아요.

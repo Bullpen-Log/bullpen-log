@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -5,7 +6,7 @@ import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppPatchNote } from '@/app/actions/app-admin';
 import { Bar, call, LoadState, s, useBusy, useLoad } from '~/community/parts';
-import { usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 
@@ -54,7 +55,7 @@ function Body({ note, c }: { note: Note; c: Palette }) {
       return null;
     });
   return (
-    <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
       <View style={{ gap: 4 }}>
         <Text style={[s.meta, { color: c.link, fontWeight: '600' }]}>{note.author}</Text>
         <Text style={{ color: c.ink, fontSize: 24, fontWeight: '700' }}>{note.day}</Text>
@@ -62,13 +63,13 @@ function Body({ note, c }: { note: Note; c: Palette }) {
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {stats.map((st) => (
-          <View key={st.label} style={{ flex: 1, borderRadius: 12, padding: 10, gap: 2, backgroundColor: c.card, boxShadow: c.float }}>
+          <View key={st.label} style={{ flex: 1, borderRadius: RADIUS.inset, padding: 10, gap: 2, backgroundColor: c.card, boxShadow: c.float }}>
             <Text style={[s.meta, { color: c.muted }]}>{st.label}</Text>
             <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{st.value}</Text>
           </View>
         ))}
       </View>
-      <View style={{ borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.card, boxShadow: c.float }}>
+      <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
         <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>한 일</Text>
         {note.commits.length === 0 ? (
           <Text style={[s.meta, { color: c.muted }]}>커밋 기록이 없어요.</Text>
@@ -89,14 +90,13 @@ function Body({ note, c }: { note: Note; c: Palette }) {
           style={[s.area, { backgroundColor: c.card, boxShadow: c.float, color: c.ink, minHeight: 140 }]}
         />
         {save.error ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{save.error}</Text> : null}
-        <Press
-          accessibilityRole="button"
+        <ActionButton
+          label={save.busy ? '저장하는 중…' : memo === saved ? '저장됨' : '메모 저장'}
           onPress={submit}
-          disabled={save.busy || memo === saved}
-          style={[s.primary, { backgroundColor: c.action, opacity: save.busy || memo === saved ? 0.5 : 1 }]}
-        >
-          <Text style={s.primaryText}>{save.busy ? '저장하는 중…' : memo === saved ? '저장됨' : '메모 저장'}</Text>
-        </Press>
+          disabled={memo === saved}
+          busy={save.busy}
+          style={{ marginTop: 12 }}
+        />
       </View>
     </ScrollView>
   );

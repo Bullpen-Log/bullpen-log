@@ -10,7 +10,7 @@ import { calendarDateLabel } from '~/calendar/parts';
 import { homeSnapshot } from '~/home/tab';
 import { cacheEpoch } from '~/lib/store';
 import { SITE_URL } from '~/lib/site';
-import { usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { canOpen, useRelease } from '~/shell/release';
 import { Press } from '~/shell/press';
@@ -106,7 +106,7 @@ export default function NoticeScreen() {
     >
       <InboxTile name={icon} c={c} />
       <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+        <Text style={{ ...TYPE.card, color: c.ink }}>{title}</Text>
         <Text style={{ color: c.muted, fontSize: 13 }}>{sub}</Text>
       </View>
       <Icon name="chevron-right" color={c.muted} size={14} />
@@ -139,7 +139,7 @@ export default function NoticeScreen() {
               flexWrap: 'wrap',
             }}
           >
-            <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>
+            <Text style={{ ...TYPE.card, color: c.ink }}>
               오늘 할 일
             </Text>
             <Text
@@ -189,7 +189,7 @@ export default function NoticeScreen() {
           style={[
             INBOX_WIDTH,
             {
-              paddingHorizontal: 18,
+              paddingHorizontal: SPACE.side,
               paddingTop: 16,
               paddingBottom: 10,
               flexDirection: 'row',
@@ -203,9 +203,7 @@ export default function NoticeScreen() {
             style={{
               flex: 1,
               color: c.ink,
-              fontSize: 24,
-              fontWeight: '700',
-              letterSpacing: -0.7,
+              ...TYPE.hero,
             }}
           >
             알림
@@ -328,8 +326,7 @@ export default function NoticeScreen() {
                 accessibilityRole="header"
                 style={{
                   color: c.ink,
-                  fontSize: 20,
-                  fontWeight: '700',
+                  ...TYPE.section,
                   textAlign: 'center',
                 }}
               >

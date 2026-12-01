@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FIND_CUES, cycleCue, isFindActive, type FindQuery, type SatisfactionPick } from '@/lib/pitch-find';
 import { SATISFACTION_ENDS } from '@/lib/pitch-satisfaction';
-import { usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { DateNavButton } from '~/shell/mini-calendar';
 import { Press } from '~/shell/press';
@@ -40,7 +40,7 @@ export function FindBar({
         on ? (outline ? { borderWidth: 1, borderColor: c.sky } : { backgroundColor: c.action }) : { backgroundColor: withAlpha(c.ink, 0.06) },
       ]}
     >
-      <Text style={[styles.chipText, { color: on ? (outline ? c.skyStrong : '#fff') : withAlpha(c.ink, 0.8) }]}>{label}</Text>
+      <Text style={[styles.chipText, { color: on ? (outline ? c.link : c.onAction) : withAlpha(c.ink, 0.8) }]}>{label}</Text>
       {on && outline && key.startsWith('cue:') ? <Text style={[styles.chipSub, { color: c.skyStrong }]}>아쉬움</Text> : null}
     </Press>
   );
@@ -102,7 +102,7 @@ export function FindBar({
 
 const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  search: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, gap: 6 },
+  search: { flex: 1, minWidth: 0, minHeight: CONTROL.compact, borderRadius: RADIUS.inset, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 6, gap: 6 },
   input: { flex: 1, minHeight: 44, fontSize: 15 },
   clear: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   row: { gap: 6, alignItems: 'center', paddingVertical: 2 },

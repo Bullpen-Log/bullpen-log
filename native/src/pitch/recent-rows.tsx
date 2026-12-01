@@ -43,7 +43,7 @@ export function RecentPitches({
           최근 투구
         </Text>
         <Press accessibilityRole="button" accessibilityLabel="투구 기록 전체 보기" onPress={onAll} style={styles.more}>
-          <Text style={{ color: c.muted, fontSize: 13 }}>전체</Text>
+          <Text style={{ ...TYPE.buttonCompact, color: c.link }}>전체</Text>
           <Icon name="chevron-right" size={14} color={c.muted} />
         </Press>
       </View>
@@ -64,10 +64,10 @@ export function RecentPitches({
               style={[styles.row, { borderTopColor: c.line }]}
             >
               <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                <Text numberOfLines={1} style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>
+                <Text numberOfLines={1} style={{ ...TYPE.card, color: c.ink }}>
                   {rest ? '휴식' : l.sessionType}
                 </Text>
-                <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
+                <Text style={{ ...TYPE.sub, color: c.muted }}>
                   {sub}
                 </Text>
               </View>

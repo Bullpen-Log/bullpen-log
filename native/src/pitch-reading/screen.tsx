@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import {
   useEffect,
   useMemo,
@@ -34,7 +35,7 @@ import {
   PITCH_READING_DISPLAY_KEY,
   type PitchDisplay,
 } from '@/lib/pitch-reading';
-import { usePalette, useTheme } from '~/lib/ui';
+import { TYPE, usePalette, useTheme } from '~/lib/ui';
 import { APP_UA } from '~/lib/site';
 import { cacheEpoch, cacheGet, cacheSet, loadJson, saveJson } from '~/lib/store';
 import { BullpenNative } from '../../modules/bullpen-native';
@@ -194,9 +195,9 @@ export function PitchReadingScreen() {
       {width < height && ready && !failed && (
         <View style={[StyleSheet.absoluteFill, styles.cover, { backgroundColor: palette.page, padding: 32 }]}>
           <Text style={{ fontSize: 36, color: palette.link }}>↻</Text>
-          <Text style={[styles.title, { color: palette.ink, fontSize: 21 }]}>가로로 돌려 훈련해요</Text>
+          <Text style={[TYPE.section, { color: palette.ink }]}>가로로 돌려 훈련해요</Text>
           <Text style={[styles.message, { color: palette.muted, textAlign: 'center' }]}>넓은 화면으로 투수와 공을 확인해 주세요.</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.back()}><Text style={[styles.back, { color: palette.link }]}>타격으로 돌아가기</Text></Pressable>
+          <ActionButton tone="secondary" label="타격으로 돌아가기" onPress={() => router.back()} />
         </View>
       )}
       {(!ready || failed) && (
@@ -211,26 +212,18 @@ export function PitchReadingScreen() {
           {failed ? (
             <>
               <Text style={[styles.message, { color: palette.muted }]}>선구안 훈련을 불러오지 못했어요.</Text>
-              <Pressable
-                accessibilityRole="button"
+              <ActionButton label="다시 불러오기"
                 onPress={() => {
                   setFailed(false);
                   setReady(false);
                   setImmersive(false);
                   setSheetOpen(false);
                   setBoot((previous) =>
-                    previous
-                      ? { ...previous, history: latestHistory.current }
-                      : previous
+                    previous ? { ...previous, history: latestHistory.current } : previous
                   );
                   setReloadKey((key) => key + 1);
-                }}
-              >
-                <Text style={[styles.back, { color: palette.link }]}>다시 불러오기</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => router.back()}>
-                <Text style={[styles.back, { color: palette.link }]}>타격으로 돌아가기</Text>
-              </Pressable>
+                }} />
+              <ActionButton tone="secondary" label="타격으로 돌아가기" onPress={() => router.back()} />
             </>
           ) : (
             <>
@@ -262,5 +255,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 16,
   },
-  message: { fontSize: 15 },
+  message: TYPE.body,
 });

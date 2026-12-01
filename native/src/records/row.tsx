@@ -3,7 +3,7 @@ import type { RecordItem } from '@/lib/records/day-records';
 import type { SpeedUnit } from '@/lib/units';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { detailOf, rowOf, timeText } from './model';
 import { WorkoutPreview } from './workout-preview';
 
@@ -122,11 +122,11 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
   stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 2 },
   meta: { fontSize: 13, fontVariant: ['tabular-nums'] },
-  title: { fontSize: 17, lineHeight: 23, flexShrink: 1 },
+  title: { ...TYPE.card, lineHeight: 23, flexShrink: 1 },
   status: { fontSize: 14, fontWeight: '600' },
   value: { fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 0 },
   flatDetail: { marginHorizontal: 0 },
-  detail: { gap: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, marginHorizontal: 14, marginBottom: 13 },
+  detail: { ...SURFACE.inset, borderWidth: StyleSheet.hairlineWidth, marginHorizontal: SPACE.side, marginBottom: 12 },
   fact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 2 },
   detailLabel: { fontSize: 14, fontWeight: '600' },
   detailValue: { fontSize: 15, fontWeight: '700' },
@@ -134,5 +134,5 @@ const styles = StyleSheet.create({
   noteText: { fontSize: 16, lineHeight: 24 },
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12 },
-  actionText: { flexShrink: 1, fontSize: 14, fontWeight: '700' },
+  actionText: { ...TYPE.buttonCompact, flexShrink: 1 },
 });

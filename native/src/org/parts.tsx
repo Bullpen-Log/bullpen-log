@@ -1,8 +1,9 @@
+import { ActionButton } from '~/shell/action-button';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import type { ArmLine } from '@/app/actions/app-org';
 import { ARM_WORD, CONSENT_SCOPES, type Consent } from '@/lib/org/rules';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, type Palette } from '~/lib/ui';
 
 /**
  * 팀 · 레슨장 공간(앱 화면, native/src/app/org/*) 공용 — 1단계(docs/designs/sinker-team-lesson-contract.md 2-2).
@@ -31,17 +32,10 @@ export function Empty({ text, c }: { text: string; c: Palette }) {
   return <Text style={[TYPE.body, { color: c.muted, paddingVertical: 4 }]}>{text}</Text>;
 }
 
-/** 큰 파란 단추 */
-export function Primary({ label, onPress, disabled, c }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
+/** 조직 화면의 주 동작 */
+export function Primary({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [st.primary, { backgroundColor: c.sky, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}
-    >
-      <Text style={st.primaryText}>{label}</Text>
-    </Pressable>
+    <ActionButton label={label} onPress={onPress} disabled={disabled} />
   );
 }
 
@@ -78,11 +72,9 @@ export const dayLabel = (key: string) => {
 };
 
 export const st = StyleSheet.create({
-  card: { borderRadius: 14, padding: 16, gap: 8 },
-  groupTitle: { fontSize: 13, fontWeight: '600', paddingHorizontal: 4 },
-  primary: { height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  card: SURFACE.card,
+  groupTitle: { ...TYPE.sub, fontWeight: '600', paddingHorizontal: 4 },
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 10 },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, justifyContent: 'center' },
 });

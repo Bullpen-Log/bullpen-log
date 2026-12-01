@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { RehabPausedScreen } from '~/armcare/rehab-paused';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +13,7 @@ import { shiftDateKey } from '@/lib/pitch-stats';
 import type { AppArmcareGuideTab, AppArmcareTodayTab, AppRehabSummary, AppRehabThrowing } from '@/lib/armcare/today-load';
 import { Bar } from '~/community/parts';
 import { act } from '~/mechanics/parts';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Checklist, RehabLine, openPlay } from '~/training/armcare-parts';
 import { s, useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
@@ -33,7 +34,7 @@ function RehabScreen() {
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="암케어" title="재활 프로그램" c={c} />
       <ScrollView
-        contentContainerStyle={[{ padding: 16, gap: 18, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
         refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} />}
       >
         {rehab?.detail && data ? (
@@ -104,15 +105,18 @@ function Detail({ rehab, dateKey, fresh, reload, c }: { rehab: AppRehabSummary; 
     <>
       <View style={{ gap: 4 }}>
         <Text style={[s.smallBold, { color: c.muted }]}>재활 프로그램 · {rehab.day}일째</Text>
-        <Text style={{ color: c.ink, fontSize: 22, fontWeight: '700', lineHeight: 29 }}>{rehab.title}</Text>
+        <Text style={[TYPE.hero, { color: c.ink }]}>{rehab.title}</Text>
         <Text style={[s.small, { color: c.muted }]}>{rehab.progress}</Text>
       </View>
       {rehab.line ? <RehabLine line={rehab.line} bg={c.card} c={c} /> : null}
       {!rehab.rest || rehab.today ? (
-        <Press onPress={() => openPlay('rehab', `d=${dateKey}`)} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.sky, alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 18 }]}>
-          <SymbolView name={rehab.today ? 'arrow.counterclockwise' : 'play.fill'} size={13} tintColor="#fff" />
-          <Text style={[s.bodyBold, { color: '#fff' }]}>{rehab.today ? '다시 답하기' : `오늘 재활 시작 · 약 ${rehab.estimatedMinutes}분`}</Text>
-        </Press>
+        <ActionButton
+          compact
+          icon={rehab.today ? 'rotate-ccw' : 'play'}
+          label={rehab.today ? '다시 답하기' : `오늘 재활 시작 · 약 ${rehab.estimatedMinutes}분`}
+          onPress={() => openPlay('rehab', `d=${dateKey}`)}
+          style={{ alignSelf: 'flex-start' }}
+        />
       ) : null}
 
       <Part title="이 단계의 목표" c={c}>
@@ -188,7 +192,7 @@ function Detail({ rehab, dateKey, fresh, reload, c }: { rehab: AppRehabSummary; 
       <Text style={[s.small, { color: c.muted }]}>담당 의사 · 치료사의 지시가 먼저예요.</Text>
 
       {pick ? (
-        <View style={{ gap: 10, padding: 14, borderRadius: 14, backgroundColor: c.card, boxShadow: c.float }}>
+        <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
           {/* 웹 rehab-sheets 와 같은 제목 · 한 줄 */}
           <View style={{ gap: 2 }}>
             <Text style={[s.bodyBold, { color: c.ink }]}>{pick.kind === 'diagnosis' ? '진단 받았어요' : '단계 직접 바꾸기'}</Text>
@@ -206,7 +210,7 @@ function Detail({ rehab, dateKey, fresh, reload, c }: { rehab: AppRehabSummary; 
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
                 onPress={() => setPick({ ...pick, value: o.value })}
-                style={{ minHeight: 44, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderColor: on ? c.sky : c.line, backgroundColor: on ? c.sky + '14' : c.page }}
+                style={{ minHeight: 44, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center', borderWidth: 1, borderColor: on ? c.action : c.line, backgroundColor: on ? c.skyTint : c.page }}
               >
                 <Text style={[s.body, { color: c.ink, fontWeight: on ? '700' : '400' }]}>{o.label}</Text>
               </Press>
@@ -218,17 +222,13 @@ function Detail({ rehab, dateKey, fresh, reload, c }: { rehab: AppRehabSummary; 
               : '바꾸면 그 단계의 날짜와 세션을 새로 세요. 아프면 낮추고, 시험 없이 올리는 것은 권하지 않아요.'}
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Press onPress={() => setPick(null)} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.chip, minHeight: 44, paddingHorizontal: 18 }]}>
-              <Text style={[s.bodyBold, { color: c.ink }]}>취소</Text>
-            </Press>
-            <Press
+            <ActionButton tone="secondary" compact label="취소" onPress={() => setPick(null)} />
+            <ActionButton
+              compact
+              label={busy ? '저장하는 중…' : pick.kind === 'stage' && pick.value ? `${pick.value}단계로 바꾸기` : '바꾸기'}
               onPress={() => void submitPick()}
               disabled={!pick.value || busy}
-              accessibilityRole="button"
-              style={[s.smallPill, { backgroundColor: c.sky, minHeight: 44, paddingHorizontal: 18, opacity: !pick.value || busy ? 0.5 : 1 }]}
-            >
-              <Text style={[s.bodyBold, { color: '#fff' }]}>{busy ? '저장하는 중…' : pick.kind === 'stage' && pick.value ? `${pick.value}단계로 바꾸기` : '바꾸기'}</Text>
-            </Press>
+            />
           </View>
         </View>
       ) : (
@@ -284,9 +284,7 @@ function ThrowingProgram({ t, reload, c }: { t: AppRehabThrowing; reload: () => 
         ))}
       </View>
       {next ? (
-        <Press onPress={() => router.push('/rehab-throw-log' as Href)} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.sky, minHeight: 48, justifyContent: 'center' }]}>
-          <Text style={[s.bodyBold, { color: '#fff' }]}>오늘 던진 것 남기기</Text>
-        </Press>
+        <ActionButton compact label="오늘 던진 것 남기기" onPress={() => router.push('/rehab-throw-log' as Href)} />
       ) : null}
       {next && lastRecent ? (
         <Press onPress={() => void laterPain()} disabled={busy} accessibilityRole="button" style={{ minHeight: 40, alignItems: 'center', justifyContent: 'center' }}>
@@ -325,7 +323,7 @@ function ThrowingProgram({ t, reload, c }: { t: AppRehabThrowing; reload: () => 
 
 function Part({ title, children, c }: { title: string; children: React.ReactNode; c: Palette }) {
   return (
-    <View style={{ gap: 8, padding: 14, borderRadius: 14, backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <Text style={[s.smallBold, { color: c.link }]}>{title}</Text>
       {children}
     </View>
@@ -341,11 +339,9 @@ function Check({ ok, label, c }: { ok: boolean; label: string; c: Palette }) {
   );
 }
 
-function AppButton({ label, onPress, disabled, c }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
+function AppButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
   return (
-    <Press onPress={onPress} disabled={disabled} accessibilityRole="button" style={[s.smallPill, { backgroundColor: c.sky + '1a', alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, opacity: disabled ? 0.5 : 1 }]}>
-      <Text style={[s.bodyBold, { color: c.link }]}>{label}</Text>
-    </Press>
+    <ActionButton tone="secondary" compact label={label} onPress={onPress} disabled={disabled} style={{ alignSelf: 'flex-start' }} />
   );
 }
 

@@ -13,7 +13,7 @@ import type { SwapChoices, SwapPick } from '@/app/actions/workout';
 import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { VariantKey } from '@/lib/program/program';
 import { rpc } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, TYPE, type Palette } from '~/lib/ui';
 import type { ShownSet } from './outbox';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
@@ -454,9 +454,9 @@ export function SwapSheet({
           onPress={() => void pick(p.id)}
           disabled={off}
           accessibilityRole="button"
-          style={[st.pickBtn, { backgroundColor: already || halted ? c.chip : c.sky, opacity: off && !already ? 0.6 : 1 }]}
+          style={[st.pickBtn, { backgroundColor: already || halted ? c.chip : c.action, opacity: off && !already ? 0.6 : 1 }]}
         >
-          <Text style={[st.smallBold, { color: already || halted ? c.muted : '#fff' }]}>
+          <Text style={[st.smallBold, { color: already || halted ? c.muted : c.onAction }]}>
             {busyId === p.id ? '넣는 중…' : already ? '목록에 있음' : mode === 'replace' ? '바꾸기' : '더하기'}
           </Text>
         </Press>
@@ -565,22 +565,22 @@ export function SwapSheet({
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8, gap: 8 },
-  title: { fontSize: 22, fontWeight: '700' },
+  title: TYPE.section,
   desc: { fontSize: 15, marginTop: 4, lineHeight: 21 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -8, marginRight: -8 },
   scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 8 },
   footer: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   fitWrap: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.35)' },
-  fitCard: { maxHeight: '88%', borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  fitCard: { maxHeight: '88%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, overflow: 'hidden' },
   fitScroll: { flexGrow: 0, flexShrink: 1 },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 8 },
   error: { fontSize: 13, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
-  small: { fontSize: 13, lineHeight: 18 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
   tiny: { fontSize: 11, lineHeight: 16 },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
   center: { textAlign: 'center' },
   listRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingLeft: 8, paddingVertical: 4 },
   listMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },

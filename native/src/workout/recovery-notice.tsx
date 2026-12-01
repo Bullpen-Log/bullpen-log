@@ -2,7 +2,7 @@ import { type Href, router } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { recoverySummary } from '@/lib/workout/load/describe';
-import { usePalette } from '~/lib/ui';
+import { TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { outbox, outboxOwner } from './outbox';
@@ -45,6 +45,6 @@ export function RecoveryNotice() {
 
 const st = StyleSheet.create({
   row: { minHeight: 56, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  bold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  bold: TYPE.card,
+  small: TYPE.sub,
 });

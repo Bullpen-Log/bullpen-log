@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { usePalette } from '~/lib/ui';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ABS_DISCLOSURE, AVERAGE_HEIGHT_CM, HEIGHT_MAX_CM, HEIGHT_MIN_CM, RULES, type RuleSetId } from '@/lib/abs/rules';
 import { Segmented } from '~/velocity/camera-ui';
@@ -10,8 +11,11 @@ import { Press } from '~/shell/press';
  * 틀(제목 · 단계 · 완료 단추)은 GuideCard 가 그린다(velocity.tsx).
  */
 export function AbsSetupBody({ abs, tiltKnown }: { abs: AbsSession; tiltKnown: boolean }) {
+  const c = usePalette();
+  const st = useMemo(() => stylesFor(c), [c]);
   const { setup, setHeight, setRule, find, ends, manual, setManual, setEnds, detectNow, calib } = abs;
-  const [text, setText] = useState(setup.height === 'average' ? '' : String(setup.height));
+  const average = setup.height === 'average';
+  const [text, setText] = useState(average ? '' : String(setup.height));
   const parsed = Number(text);
   const valid = Number.isFinite(parsed) && parsed >= HEIGHT_MIN_CM && parsed <= HEIGHT_MAX_CM;
 
@@ -49,7 +53,7 @@ export function AbsSetupBody({ abs, tiltKnown }: { abs: AbsSession; tiltKnown: b
           onPress={() => setManual(!manual)}
           style={({ pressed }) => [st.btn, manual && st.btnOn, pressed && { opacity: 0.6 }]}
         >
-          <Text style={[st.btnText, manual && { color: '#fff' }]}>{manual ? '직접 맞추는 중' : '직접 맞추기'}</Text>
+          <Text style={[st.btnText, manual && { color: c.onAction }]}>{manual ? '직접 맞추는 중' : '직접 맞추기'}</Text>
         </Pressable>
       </View>
       {manual ? <Text style={st.hint}>화면의 파란 두 끝을 플레이트 앞변 양 끝으로 끌어요. 끝이 없으면 플레이트를 한 번 누르세요.</Text> : null}
@@ -60,8 +64,13 @@ export function AbsSetupBody({ abs, tiltKnown }: { abs: AbsSession; tiltKnown: b
     <View style={st.body}>
       <Text style={st.label}>타자 신장</Text>
       <View style={st.chips}>
-        <Chip on={setup.height === 'average'} label={`평균 ${AVERAGE_HEIGHT_CM}cm`} onPress={() => setHeight('average')} />
-        <View style={[st.chip, setup.height !== 'average' && st.chipOn, st.inputChip]}>
+        <Press
+          select selected={average} accessibilityRole="radio" accessibilityState={{ selected: average }}
+          onPress={() => setHeight('average')} style={[st.chip, average && st.chipOn]}
+        >
+          <Text style={[st.chipText, average && { color: c.onAction }]}>평균 {AVERAGE_HEIGHT_CM}cm</Text>
+        </Press>
+        <View style={[st.chip, !average && st.chipOn, st.inputChip]}>
           <TextInput
             value={text}
             onChangeText={(t) => {
@@ -71,12 +80,12 @@ export function AbsSetupBody({ abs, tiltKnown }: { abs: AbsSession; tiltKnown: b
               if (Number.isFinite(n) && n >= HEIGHT_MIN_CM && n <= HEIGHT_MAX_CM) setHeight(n);
             }}
             placeholder="직접"
-            placeholderTextColor="#8e8e93"
+            placeholderTextColor={average ? c.muted : c.onAction}
             keyboardType="number-pad"
-            style={[st.input, setup.height !== 'average' && { color: '#fff' }]}
+            style={[st.input, !average && { color: c.onAction }]}
             accessibilityLabel={`타자 신장 직접 입력 ${HEIGHT_MIN_CM}~${HEIGHT_MAX_CM}cm`}
           />
-          <Text style={[st.chipText, setup.height !== 'average' && { color: '#fff' }]}>cm</Text>
+          <Text style={[st.chipText, !average && { color: c.onAction }]}>cm</Text>
         </View>
       </View>
       {text && !valid ? (
@@ -97,30 +106,22 @@ export function AbsSetupBody({ abs, tiltKnown }: { abs: AbsSession; tiltKnown: b
   );
 }
 
-function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
-  return (
-    <Press select selected={on} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={onPress} style={[st.chip, on && st.chipOn]}>
-      <Text style={[st.chipText, on && { color: '#fff' }]}>{label}</Text>
-    </Press>
-  );
-}
-
-const st = StyleSheet.create({
+const stylesFor = (c: ReturnType<typeof usePalette>) => StyleSheet.create({
   body: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '600', color: '#6e6e73' },
+  label: { fontSize: 13, fontWeight: '600', color: c.muted },
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#e5e5ea', justifyContent: 'center' },
-  chipOn: { backgroundColor: '#0a84d6' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#1d1d1f' },
+  chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: c.chip, justifyContent: 'center' },
+  chipOn: { backgroundColor: c.action },
+  chipText: { fontSize: 15, fontWeight: '600', color: c.ink },
   inputChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 12 },
-  input: { width: 48, fontSize: 16, fontWeight: '600', color: '#1d1d1f', textAlign: 'center', paddingVertical: 0, fontVariant: ['tabular-nums'] },
-  warn: { color: '#b45309', fontSize: 13 },
-  status: { fontSize: 14, lineHeight: 20, color: '#3a3a3c' },
-  statusOk: { color: '#047857', fontWeight: '600' },
+  input: { width: 48, fontSize: 16, fontWeight: '600', color: c.ink, textAlign: 'center', paddingVertical: 0, fontVariant: ['tabular-nums'] },
+  warn: { color: c.warn, fontSize: 13 },
+  status: { fontSize: 14, lineHeight: 20, color: c.ink },
+  statusOk: { color: c.ok, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  btn: { flex: 1, minHeight: 40, borderRadius: 20, backgroundColor: '#e5e5ea', alignItems: 'center', justifyContent: 'center' },
-  btnOn: { backgroundColor: '#0a84d6' },
-  btnText: { fontSize: 15, fontWeight: '600', color: '#1d1d1f' },
-  hint: { fontSize: 13, lineHeight: 18, color: '#6e6e73' },
-  disclosure: { marginTop: 6, fontSize: 12, lineHeight: 16, color: '#8e8e93' },
+  btn: { flex: 1, minHeight: 40, borderRadius: 20, backgroundColor: c.chip, alignItems: 'center', justifyContent: 'center' },
+  btnOn: { backgroundColor: c.action },
+  btnText: { fontSize: 15, fontWeight: '600', color: c.ink },
+  hint: { fontSize: 13, lineHeight: 18, color: c.muted },
+  disclosure: { marginTop: 6, fontSize: 12, lineHeight: 16, color: c.muted },
 });

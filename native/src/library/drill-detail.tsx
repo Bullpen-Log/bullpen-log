@@ -3,7 +3,7 @@ import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { DRILL_STAGES, FOCUS_POINT_DESC, focusPointLabel } from '@/lib/exercise-meta';
 import { mechanicsElement } from '@/lib/mechanics/elements';
 import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -76,7 +76,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
 
       {/* 영상 — 이 드릴(id)마다 새 자리. 별 · 설명 · 시트가 바뀌어도 재생기는 그대로 */}
       {instagram ? (
-        <Press accessibilityRole="link" style={[s.card, { backgroundColor: c.card }]} onPress={() => {
+        <Press accessibilityRole="link" style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]} onPress={() => {
           void Linking.openURL(instagram).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
         }}>
           <Text style={[s.bodyBold, { color: c.link }]}>{instagramReferenceLabel(reference.segment)}</Text>
@@ -224,7 +224,7 @@ function InfoRow({ label, value, c }: { label: string; value: string; c: Palette
 }
 
 const st = StyleSheet.create({
-  name: { fontSize: 26, fontWeight: '700', lineHeight: 33 },
+  name: TYPE.hero,
   stage: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 12 },
   context: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
   along: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },

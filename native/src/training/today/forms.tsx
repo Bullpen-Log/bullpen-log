@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -10,7 +11,7 @@ import type { TodayMake, TodayPickItem } from '@/lib/report/training-today-data'
 import { act, leave } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
-import { BigButton, Chip, LinkRow, s, type TodayActions } from './parts';
+import { Chip, LinkRow, s, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 
 /**
@@ -54,8 +55,7 @@ export function PlanForm({
       <View style={[s.box, { backgroundColor: c.page, gap: 8 }]}>
         <Text style={[s.bodyBold, { color: c.ink }]}>오늘 체크인을 먼저 남겨 주세요</Text>
         <Text style={[s.small, { color: c.muted }]}>20초면 돼요. 남기면 바로 오늘 운동 일정을 만들 수 있어요.</Text>
-        <BigButton
-          c={c}
+        <ActionButton
           label="체크인하기 ›"
           onPress={() => {
             onLeave?.();
@@ -148,8 +148,7 @@ export function PlanForm({
       ) : null}
 
       {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-      <BigButton
-        c={c}
+      <ActionButton
         busy={busy}
         label={busy ? '운동 구성 중…' : generated ? '운동 다시 만들기' : '오늘 운동 만들기'}
         onPress={submit}
@@ -326,7 +325,7 @@ export function AddSheet({ inPlanIds, onClose, c, a }: {
             ].filter(Boolean);
             const meta = [...bodyGroups(ex.bodyParts), ex.intensity, ex.difficulty, equipmentSummary(ex), ...equipmentConditions(ex)].filter(Boolean).join(' · ');
             return (
-              <View key={ex.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line }]}>
+              <View key={ex.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={[s.bodyBold, { color: c.ink }]}>
                     {ex.favorite ? <Text style={{ color: '#ff9500' }}>★ </Text> : null}
@@ -347,9 +346,9 @@ export function AddSheet({ inPlanIds, onClose, c, a }: {
                   accessibilityLabel={already ? `${ex.title} 넣음` : `${ex.title} 넣기`}
                   disabled={already}
                   onPress={() => void add(ex.id)}
-                  style={[st.pickBtn, { backgroundColor: already ? c.chip : c.sky }]}
+                  style={[st.pickBtn, { backgroundColor: already ? c.chip : c.action }]}
                 >
-                  <Text style={[s.smallBold, { color: already ? c.muted : '#fff' }]}>{already ? '넣음' : '넣기'}</Text>
+                  <Text style={[s.smallBold, { color: already ? c.muted : c.onAction }]}>{already ? '넣음' : '넣기'}</Text>
                 </Press>
               </View>
             );

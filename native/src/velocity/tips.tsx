@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { ActionButton } from '~/shell/action-button';
+import { PALETTES, usePalette, RADIUS, SPACE, TYPE } from '~/lib/ui';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { Icon } from '~/shell/icon';
-import { CardButton } from './camera-ui';
 import type { CameraMode } from './mode';
 import { Press } from '~/shell/press';
 
@@ -170,6 +171,8 @@ export function TipsCard({
   action: { label: string; onPress: () => void };
   onSkipToday: () => void;
 }) {
+  const c = usePalette();
+  const st = useMemo(() => stylesFor(c), [c]);
   const at = Math.min(index, tips.length - 1);
   const tip = tips[at];
   /* 장이 바뀌면 접힌 채로 */
@@ -191,9 +194,9 @@ export function TipsCard({
             onPress={() => setDetailOf(detail ? null : tip.key)}
             style={st.more}
           >
-            <Icon name="info" size={16} color={SKY} />
+            <Icon name="info" size={16} color={c.link} />
             <Text style={st.moreText}>자세히</Text>
-            <Icon name={detail ? 'chevron-up' : 'chevron-down'} size={16} color={SKY} />
+            <Icon name={detail ? 'chevron-up' : 'chevron-down'} size={16} color={c.link} />
           </Press>
           {detail ? (
             <Animated.Text entering={FadeIn.duration(160)} style={st.long}>
@@ -215,33 +218,33 @@ export function TipsCard({
         </Press>
       </View>
       <View style={st.action}>
-        <CardButton label={action.label} onPress={action.onPress} />
+        <ActionButton label={action.label} onPress={action.onPress} style={{ flex: 1 }} />
       </View>
     </View>
   );
 }
 
-const st = StyleSheet.create({
+const stylesFor = (c: ReturnType<typeof usePalette>) => StyleSheet.create({
   card: {
-    backgroundColor: '#f2f2f7',
-    borderRadius: 28,
+    backgroundColor: c.card,
+    borderRadius: RADIUS.card,
     overflow: 'hidden',
-    boxShadow: '0 12px 32px -6px rgba(0,0,0,0.45), 0 30px 60px -20px rgba(0,0,0,0.5)',
+    boxShadow: c.floatHero,
   },
-  art: { height: 150, backgroundColor: 'rgba(232,243,252,0.6)', paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center' },
+  art: { height: 150, backgroundColor: PALETTES.light.skyTint, paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
-  count: { fontSize: 12, fontWeight: '600', color: '#6e6e73', fontVariant: ['tabular-nums'] },
-  title: { marginTop: 4, fontSize: 20, fontWeight: '700', color: '#1d1d1f' },
-  short: { marginTop: 6, fontSize: 15, lineHeight: 22, color: '#6e6e73' },
+  count: { fontSize: 12, fontWeight: '600', color: c.muted, fontVariant: ['tabular-nums'] },
+  title: { ...TYPE.section, marginTop: 4, color: c.ink },
+  short: { ...TYPE.body, marginTop: 6, color: c.muted },
   more: { marginTop: 4, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  moreText: { fontSize: 15, fontWeight: '600', color: SKY },
-  long: { marginTop: 4, borderRadius: 16, backgroundColor: '#e5e5ea', paddingHorizontal: 16, paddingVertical: 12, fontSize: 15, lineHeight: 22, color: '#1d1d1f', overflow: 'hidden' },
+  moreText: { ...TYPE.buttonCompact, color: c.link },
+  long: { ...TYPE.body, marginTop: 4, borderRadius: RADIUS.inset, backgroundColor: c.chip, paddingHorizontal: SPACE.side, paddingVertical: 12, color: c.ink, overflow: 'hidden' },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingBottom: 8 },
   dots: { flexDirection: 'row', alignItems: 'center' },
   dotHit: { height: 40, justifyContent: 'center', paddingHorizontal: 3 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#c7c7cc' },
-  dotOn: { width: 20, backgroundColor: SKY },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.lineStrong },
+  dotOn: { width: 20, backgroundColor: c.action },
   skip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
-  skipText: { fontSize: 15, color: '#6e6e73' },
+  skipText: { ...TYPE.buttonCompact, color: c.muted },
   action: { flexDirection: 'row', paddingHorizontal: 20, paddingBottom: 20 },
 });

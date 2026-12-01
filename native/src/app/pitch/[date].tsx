@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import Animated from 'react-native-reanimated';
@@ -238,14 +239,9 @@ export default function PitchDayScreen() {
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   {linkState === 'unknown' || (link.result && retryableLink(link.result)) ? (
-                    <Press accessibilityRole="button" onPress={() => void retryLink(date)} disabled={link.busy} style={[styles.pill, { backgroundColor: c.action }]}>
-                      {link.busy ? <ActivityIndicator size="small" color={c.onAction} /> : null}
-                      <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>연결 다시 시도</Text>
-                    </Press>
+                    <ActionButton compact label="연결 다시 시도" onPress={() => void retryLink(date)} busy={link.busy} />
                   ) : null}
-                  <Press accessibilityRole="button" onPress={() => dismissLinkNote(date)} style={[styles.pill, { backgroundColor: c.chip }]}>
-                    <Text style={[TYPE.buttonCompact, { color: c.ink }]}>닫기</Text>
-                  </Press>
+                  <ActionButton compact tone="secondary" label="닫기" onPress={() => dismissLinkNote(date)} />
                 </View>
               </View>
             ) : null}
@@ -315,13 +311,12 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, minHeight: 52 },
   side: { width: 52 },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', margin: 6 },
-  barTitle: { fontSize: 17, fontWeight: '600' },
+  barTitle: TYPE.card,
   entryLoading: { marginTop: 24 },
   total: { gap: 2, paddingHorizontal: 4, paddingTop: 4 },
   add: { minHeight: 48, borderRadius: 24, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   well: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 32, textAlign: 'center', fontSize: 15, lineHeight: 22, overflow: 'hidden' },
   linkNote: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 22 },
   armChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1 },
 });
 

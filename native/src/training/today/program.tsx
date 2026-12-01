@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
@@ -10,7 +11,7 @@ import { sessionTitle } from '@/lib/program/program';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
-import { BigButton, Card, LinkRow, s, type TodayActions } from './parts';
+import { Card, LinkRow, s, type TodayActions } from './parts';
 import { RepinSheet } from './program-start';
 import { Sheet } from '~/workout/sheets';
 import { Press } from '~/shell/press';
@@ -118,12 +119,12 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
       */}
       {going && !finishedToday && p.canStart ? (
         p.todayState === 'active' ? (
-          <BigButton c={c} icon="play.fill" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />
+          <ActionButton icon="play" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />
         ) : (
-          <BigButton c={c} label="오늘 운동 확인" onPress={() => router.push('/training/program-today' as Href)} />
+          <ActionButton label="오늘 운동 확인" onPress={() => router.push('/training/program-today' as Href)} />
         )
       ) : null}
-      {p.kind === 'needCheckin' ? <BigButton c={c} label="체크인 하기" onPress={a.checkin} /> : null}
+      {p.kind === 'needCheckin' ? <ActionButton label="체크인 하기" onPress={a.checkin} /> : null}
 
       {p.rows.length > 0 ? (
         <View style={preview ? { opacity: 0.55 } : null}>

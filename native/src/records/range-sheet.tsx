@@ -3,7 +3,7 @@ import { datePickerStyle } from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePrefs } from '~/lib/prefs';
-import { TYPE, type Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
 import { isDateKey } from './intent';
@@ -84,8 +84,8 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
 
 const styles = StyleSheet.create({
   fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  field: { flex: 1, minWidth: 124, minHeight: 60, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 10, gap: 3 },
+  field: { flex: 1, minWidth: 124, minHeight: 60, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, padding: 10, gap: 3 },
   picker: { width: '100%', height: 205 },
   input: { minHeight: 48, borderRadius: 14, paddingHorizontal: 14, marginTop: 12, fontSize: 16 },
-  apply: { alignItems: 'center', justifyContent: 'center', minHeight: 50, borderRadius: 16 },
+  apply: { alignItems: 'center', justifyContent: 'center', minHeight: CONTROL.height, borderRadius: RADIUS.pill },
 });

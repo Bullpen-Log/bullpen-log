@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -6,7 +7,7 @@ import { COMBO_NAME_MAX, comboMacros, defaultComboName, type ComboItem, type Mea
 import { FOOD_CATEGORIES, FOODS_BY_CATEGORY, type FoodCategory } from '@/lib/nutrition/foods';
 import { subcategoriesOf, subcategoryOf } from '@/lib/nutrition/food-subcategory';
 import { AMOUNT_MAX, AMOUNT_MIN, QUICK_AMOUNTS, SOURCE_LABEL, amountText, gramText, mealLabel, scaleMacros, stepAmount, type Food, type RankedFood } from '@/lib/nutrition/meta';
-import { withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SURFACE, SPACE, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { browseMfds, type BrowsePage } from './api';
@@ -116,9 +117,7 @@ export function SaveCombo({ label, items, onSave, c }: { label: string; items: C
             onSubmitEditing={() => void submit()}
             style={[st.nameInput, { backgroundColor: c.page, color: c.ink }]}
           />
-          <Press accessibilityRole="button" onPress={() => void submit()} disabled={pending || !name.trim()} style={[st.saveBtn, { backgroundColor: c.action }, (pending || !name.trim()) && { opacity: 0.5 }]}>
-            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{pending ? '저장 중' : '저장'}</Text>
-          </Press>
+          <ActionButton label={pending ? '저장 중' : '저장'} onPress={() => void submit()} compact disabled={!name.trim()} busy={pending} />
         </Animated.View>
       ) : null}
     </View>
@@ -170,10 +169,10 @@ export function BrowseAll({
         small ? st.subChip : st.catChip,
         small
           ? { borderColor: on ? c.sky : c.line, backgroundColor: on ? c.skyTint : 'transparent' }
-          : { backgroundColor: on ? c.sky : withAlpha(c.ink, 0.06) },
+          : { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) },
       ]}
     >
-      <Text style={{ color: small ? (on ? c.skyStrong : c.muted) : on ? '#fff' : c.ink, fontSize: small ? 12 : 13, fontWeight: on ? '700' : '500' }}>
+      <Text style={{ color: small ? (on ? c.skyStrong : c.muted) : on ? c.onAction : c.ink, fontSize: small ? 12 : 13, fontWeight: on ? '700' : '500' }}>
         {label}
         {count != null ? <Text style={{ opacity: 0.6, fontVariant: ['tabular-nums'] }}> {count.toLocaleString('ko-KR')}</Text> : null}
       </Text>
@@ -282,21 +281,20 @@ function MfdsBrowse({ category, sub, row, c }: { category: FoodCategory | 'all';
 }
 
 const st = StyleSheet.create({
-  wide: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 56, borderRadius: 14, paddingLeft: 14, paddingRight: 4, paddingVertical: 8 },
+  wide: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: RADIUS.inset, paddingHorizontal: SPACE.gap, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 56, borderRadius: RADIUS.inset, paddingLeft: SPACE.gap, paddingRight: 4, paddingVertical: 8 },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   del: { minHeight: 36, borderRadius: 10, paddingHorizontal: 10, justifyContent: 'center' },
   saveBox: { borderRadius: 14, borderWidth: 1, borderStyle: 'dashed' },
   saveHead: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14 },
   nameInput: { flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 15 },
-  saveBtn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   catChip: { minHeight: 36, borderRadius: 18, paddingHorizontal: 12, justifyContent: 'center' },
   subChip: { minHeight: 36, borderRadius: 18, paddingHorizontal: 12, justifyContent: 'center', borderWidth: 1 },
   section: { fontSize: 13, fontWeight: '600', paddingTop: 8 },
   empty: { fontSize: 15, padding: 12, textAlign: 'center', lineHeight: 21 },
   more: { minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  pick: { borderRadius: 20, padding: 16, gap: 12 },
+  pick: SURFACE.card,
   fav: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, borderRadius: 10, paddingHorizontal: 10 },
   stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14 },
   stepBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -433,9 +431,12 @@ export function PickPanel({
         <Press accessibilityRole="button" onPress={onCancel} style={[st.half, { backgroundColor: c.chip }]}>
           <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>다른 음식</Text>
         </Press>
-        <Press accessibilityRole="button" onPress={onSave} disabled={saving} style={[st.half, { backgroundColor: c.action }, saving && { opacity: 0.5 }]}>
-          <Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>{saving ? (replacing ? '바꾸는 중' : '담는 중') : replacing ? '바꾸기' : '담기'}</Text>
-        </Press>
+        <ActionButton
+          label={saving ? (replacing ? '바꾸는 중' : '담는 중') : replacing ? '바꾸기' : '담기'}
+          onPress={onSave}
+          busy={saving}
+          style={{ flex: 1 }}
+        />
       </View>
     </View>
   );

@@ -20,7 +20,7 @@ function SessionCard({ entry, onOpen }: { entry: RecentEntry; onOpen: () => void
     : null;
   return (
     <Press accessibilityRole="button" accessibilityLabel={[entry.title, ...labels.map((label, i) => `${i === 0 ? 'A' : 'B'} ${label}`), date].filter(Boolean).join(', ')}
-      accessibilityHint="저장한 비교를 열어요" onPress={onOpen} style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+      accessibilityHint="저장한 비교를 열어요" onPress={onOpen} style={[st.card, { backgroundColor: c.card, boxShadow: c.float, borderColor: c.line }]}>
       <View style={[st.icon, { backgroundColor: c.chip }]}>
         <Icon name="film" color={c.ink} size={20} />
       </View>
@@ -109,8 +109,8 @@ const st = StyleSheet.create({
   title: { flex: 1, textAlign: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap, paddingHorizontal: 12, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth },
   input: { flex: 1, minHeight: CONTROL.compact, paddingVertical: 6, fontSize: 16 },
-  list: { gap: 12 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth },
+  list: { gap: SPACE.gap },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: SPACE.pad, borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth },
   icon: { width: CONTROL.icon, height: CONTROL.icon, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
   details: { flex: 1, gap: 4 },
   source: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },

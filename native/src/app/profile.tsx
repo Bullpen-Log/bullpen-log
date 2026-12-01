@@ -14,7 +14,7 @@ import { usePrefs } from '~/lib/prefs';
 import { Bar, LoadState, useLoad } from '~/community/parts';
 import { rpc, RpcError, syncSession } from '~/lib/rpc';
 import { SITE_URL } from '~/lib/site';
-import { usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { useKeyboardPad, useKeyboardUp } from '~/lib/use-keyboard-up';
 import { setMenuNickname } from '~/shell/menu-store';
@@ -151,7 +151,7 @@ function Body({ p, reload, c }: { p: AppProfile; reload: () => void; c: Palette 
       <Bar modal back={editing ? '내 정보' : '뒤로'} title={editing ? '정보 수정' : '내 정보'} onBack={back} c={c} />
       {editing ? (
         <>
-          <ScrollView contentContainerStyle={[{ padding: 16, gap: 22, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
             <View style={{ gap: 6 }}>
               <Text accessibilityRole="header" style={{ color: c.ink, fontSize: 26, fontWeight: '800' }}>정보 수정</Text>
               <Text style={{ color: c.muted, fontSize: 14 }}>변경한 내용은 저장을 눌러야 적용돼요.</Text>
@@ -204,7 +204,7 @@ function Body({ p, reload, c }: { p: AppProfile; reload: () => void; c: Palette 
           </View>
         </>
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 22, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Avatar nickname={saved.nickname} email={saved.email} url={saved.avatarUrl} reload={reload} c={c} />
           <Group title="기본 정보" c={c}>
             <DisplayRow label="닉네임" value={saved.nickname} c={c} />
@@ -341,7 +341,7 @@ function Group({ title, footer, children, c }: { title: string; footer?: string;
   return (
     <View style={{ gap: 6 }}>
       <Text style={{ color: c.muted, fontSize: 13, fontWeight: '400', paddingHorizontal: 16 }}>{title}</Text>
-      <View style={{ backgroundColor: c.card, borderRadius: 20, overflow: 'hidden' }}>{children}</View>
+      <View style={{ backgroundColor: c.card, borderRadius: RADIUS.card, boxShadow: c.float, overflow: 'hidden' }}>{children}</View>
       {footer ? <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, paddingHorizontal: 16 }}>{footer}</Text> : null}
     </View>
   );
@@ -358,13 +358,13 @@ function EditField({ label, children, c, style }: { label: string; children: Rea
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 50 },
-  editSection: { fontSize: 16, fontWeight: '800', paddingHorizontal: 4 },
+  editSection: { ...TYPE.section, paddingHorizontal: 4 },
   editField: { gap: 6, paddingHorizontal: 14, paddingVertical: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
   editInput: { fontSize: 17, paddingVertical: 4 },
   editNote: { fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
   num: { fontSize: 17, paddingVertical: 6 },
   seg: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, justifyContent: 'center' },
-  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 4, paddingVertical: 8 },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACE.gap, paddingHorizontal: 4, paddingVertical: 8 },
   accountRow: { minHeight: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { width: '100%', paddingHorizontal: 16, paddingTop: 12 },
   avatar: { width: 72, height: 72, borderRadius: 36, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

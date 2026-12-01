@@ -1,7 +1,7 @@
 import { type Href } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useCompareStore } from '~/compare/store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
@@ -43,5 +43,5 @@ export function RecentComparisons() {
 
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: RADIUS.card, paddingHorizontal: SPACE.side, paddingVertical: 8 },
 });

@@ -6,7 +6,7 @@ import { WIKI_NAME } from '@/lib/wiki/categories';
 import { WikiDataProvider, useWiki } from '@/lib/wiki/context';
 import { Bar } from '~/community/parts';
 import { TYPE, usePalette } from '~/lib/ui';
-import { Press } from '~/shell/press';
+import { ActionButton } from '~/shell/action-button';
 import { noticeLocked } from '~/shell/release';
 import { WikiHome } from '~/wiki/home';
 import { WikiReaderProvider, useWikiReader } from '~/wiki/reader';
@@ -42,9 +42,7 @@ export default function WikiScreen() {
               read?.status === 'unavailable' ? '싱커위키를 불러오지 못했어요.' : '싱커위키를 불러오는 중이에요.'}
           </Text>
           {read?.status === 'unavailable' && (
-            <Press accessibilityRole="button" onPress={() => setAttempt((n) => n + 1)} style={{ minHeight: 44 }}>
-              <Text style={[TYPE.body, { color: c.link }]}>다시 시도</Text>
-            </Press>
+            <ActionButton compact tone="secondary" label="다시 시도" onPress={() => setAttempt((n) => n + 1)} />
           )}
         </View>
       )}

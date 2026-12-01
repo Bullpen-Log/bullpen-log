@@ -1,15 +1,16 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppAnalysisConsent } from '@/app/actions/analysis-consent';
 import type { AnalysisConsentDoc } from '@/lib/analysis-consent';
 import { Bar, call, LoadState, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SITE_URL } from '~/lib/site';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, CONTROL, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { PitcherMark } from '~/pitch/dock-art';
 import { Icon } from '~/shell/icon';
 import { toast } from '~/shell/toast';
@@ -128,8 +129,8 @@ function FirstUse({ d, c }: { d: AppAnalysisConsent; c: Palette }) {
             onPress={() => setChecked((v) => !v)}
             style={[s.card, { backgroundColor: c.card, boxShadow: c.float, flexDirection: 'row', gap: 12, alignItems: 'center' }]}
           >
-            <View style={[s.box, { borderColor: checked ? c.sky : c.lineStrong, backgroundColor: checked ? c.sky : 'transparent' }]}>
-              {checked ? <Icon name="check" size={12} color="#fff" /> : null}
+            <View style={[s.box, { borderColor: checked ? c.action : c.lineStrong, backgroundColor: checked ? c.action : 'transparent' }]}>
+              {checked ? <Icon name="check" size={12} color={c.onAction} /> : null}
             </View>
             <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{d.doc.title.replace(/ 동의$/, '')}에 동의해요.</Text>
           </Pressable>
@@ -142,15 +143,7 @@ function FirstUse({ d, c }: { d: AppAnalysisConsent; c: Palette }) {
             {err}
           </Text>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canAgree }}
-          disabled={!canAgree}
-          onPress={() => void agree()}
-          style={({ pressed }) => [s.cta, { backgroundColor: canAgree ? c.action : c.chip, opacity: pressed ? 0.85 : 1 }]}
-        >
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={[TYPE.button, { color: canAgree ? '#fff' : c.muted }]}>동의하고 계속</Text>}
-        </Pressable>
+        <ActionButton label="동의하고 계속" disabled={!canAgree} busy={busy} onPress={() => void agree()} />
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={s.later}>
           <Text style={[TYPE.buttonCompact, { color: c.link }]}>나중에</Text>
         </Pressable>
@@ -162,7 +155,7 @@ function FirstUse({ d, c }: { d: AppAnalysisConsent; c: Palette }) {
 function Line({ icon, title, sub, c, border }: { icon: 'focus' | 'circle-check'; title: string; sub: string; c: Palette; border?: boolean }) {
   return (
     <View style={[s.line, border && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-      <Icon name={icon} size={18} color={c.sky} />
+      <Icon name={icon} size={18} color={c.link} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{title}</Text>
         <Text style={[TYPE.sub, { color: c.muted }]}>{sub}</Text>
@@ -208,7 +201,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 6 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={[s.icon, { backgroundColor: st.valid ? c.skyTint : c.chip }]}>
-            <Icon name="shield" size={18} color={st.valid ? c.sky : c.muted} />
+            <Icon name="shield" size={18} color={st.valid ? c.link : c.muted} />
           </View>
           <Text style={[TYPE.card, { color: c.ink, flex: 1 }]}>
             {!d.ready ? '요청할 때마다 확인' : st.valid ? '동의 완료' : st.outdated ? '다시 동의가 필요해요' : '동의하지 않음'}
@@ -227,9 +220,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
           <Text style={[TYPE.sub, { color: c.muted }]}>관리자가 다른 선수의 투구를 분석할 때는 요청마다 그 선수(미성년이면 보호자)의 동의를 확인해요.</Text>
         ) : null}
         {d.ready && !st.valid && !d.blocked ? (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void give()} style={[s.cta, { backgroundColor: c.action, marginTop: 8, opacity: busy ? 0.5 : 1 }]}>
-            <Text style={[TYPE.button, { color: '#fff' }]}>동의하기</Text>
-          </Pressable>
+          <ActionButton label="동의하기" disabled={busy} onPress={() => void give()} style={{ marginTop: CONTROL.gap }} />
         ) : null}
         {d.blocked ? <Text style={[TYPE.sub, { color: c.warn }]}>{d.blocked}</Text> : null}
         {st.valid ? (
@@ -260,7 +251,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
                   <Text style={[TYPE.body, { color: c.ink }]}>
                     {when(h.agreedAt)} · {h.sourceText || '동의'}
                   </Text>
-                  <Text style={[TYPE.sub, { color: h.current ? c.sky : c.muted }]}>
+                  <Text style={[TYPE.sub, { color: h.current ? c.link : c.muted }]}>
                     {h.revokedAt ? `${when(h.revokedAt)} 철회` : h.outdated ? '옛 내용에 동의' : h.current ? '지금 유효' : ''}
                   </Text>
                 </View>
@@ -287,7 +278,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 20, padding: 16 },
+  card: SURFACE.card,
   mark: { width: 112, height: 112, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   markBadge: { position: 'absolute', right: -6, bottom: -6, width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   line: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 12 },

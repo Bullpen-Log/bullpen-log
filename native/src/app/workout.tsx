@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { LoadingExit } from '~/shell/loading-exit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -38,7 +39,7 @@ import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { RunPayload } from '@/lib/workout/run-load';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { bindLinkSession, consumeOrgReturn } from '~/org/space-store';
 import { REST_DAY } from '~/training/rest-day';
@@ -172,16 +173,13 @@ export default function WorkoutScreen() {
           <Text style={[s.small, { color: c.muted, textAlign: 'center' }]}>
             남긴 세트는 지워지지 않았어요. 신호가 없을 때 남긴 세트도 폰에 있다가 저절로 보내져요.
           </Text>
-          <Press
+          <ActionButton
+            label="다시 불러오기"
             onPress={() => {
               setFailed(null);
               setTries((n) => n + 1);
             }}
-            accessibilityRole="button"
-            style={[s.pill, { backgroundColor: c.action }]}
-          >
-            <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-          </Press>
+          />
           <Press onPress={() => router.back()} accessibilityRole="button" style={s.pill}>
             <Text style={[s.bodyBold, { color: c.muted }]}>닫기</Text>
           </Press>
@@ -1143,7 +1141,7 @@ function Run({
           <Press onPress={() => openSheet('list')} accessibilityRole="button" accessibilityLabel="오늘 운동 목록 열기" style={s.progress}>
             <View style={[s.listPill, { backgroundColor: c.action + '1f', flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
               {/* 웹 ListOrdered 그림 */}
-              <SymbolView name="list.number" size={13} tintColor={c.sky} />
+              <SymbolView name="list.number" size={13} tintColor={c.link} />
               <Text style={[s.smallBold, { color: c.link }]}>
                 목록 {at + 1}/{list.length}
               </Text>
@@ -1418,8 +1416,8 @@ function Run({
                         accessibilityHint={fixingThis ? '고치는 중. 다시 누르면 그만둬요' : '눌러서 고치기'}
                         style={s.setMain}
                       >
-                        <View style={[s.setNo, { backgroundColor: fixingThis ? c.sky : c.chip }]}>
-                          <Text style={[s.tinyBold, { color: fixingThis ? '#fff' : c.muted }]}>{i + 1}</Text>
+                        <View style={[s.setNo, { backgroundColor: fixingThis ? c.action : c.chip }]}>
+                          <Text style={[s.tinyBold, { color: fixingThis ? c.onAction : c.muted }]}>{i + 1}</Text>
                         </View>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
@@ -1435,7 +1433,7 @@ function Run({
                             <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
                           ) : null}
                         </View>
-                        {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: '#fff' }]}>새 최고</Text> : null}
+                        {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
                         {x.rir != null ? (
                           <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text>
                         ) : null}
@@ -1627,7 +1625,7 @@ function Run({
                   accessibilityRole="button"
                   style={({ pressed }) => [s.big, { height: pad && short ? 64 : 72, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
                 >
-                  <Text numberOfLines={1} style={[s.bigText, { paddingHorizontal: 16 }]}>
+                  <Text numberOfLines={1} style={[TYPE.button, { color: c.onAction, paddingHorizontal: SPACE.side }]}>
                     {editIndex >= 0
                       ? `✎ ${editIndex + 1}세트 고치기`
                       : allDone
@@ -1840,14 +1838,14 @@ const s = StyleSheet.create({
   banner: { paddingHorizontal: 16, paddingVertical: 8 },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 2 },
-  title: { flex: 1, fontSize: 26, fontWeight: '700', lineHeight: 32, paddingTop: 4 },
+  title: { ...TYPE.section, flex: 1, paddingTop: 4 },
   chipBtn: { marginTop: 4, minHeight: 40, borderRadius: 20, paddingHorizontal: 12, justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   textBtn: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   formRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   formBtn: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  formBox: { marginTop: 8, borderRadius: 16, padding: 12, gap: 12 },
+  formBox: { ...SURFACE.inset, marginTop: 8 },
   empty: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, overflow: 'hidden' },
   setList: { borderRadius: 16, overflow: 'hidden' },
   setRow: { flexDirection: 'row', alignItems: 'center' },
@@ -1870,7 +1868,6 @@ const s = StyleSheet.create({
   editing: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   fillBtn: { alignSelf: 'center', minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
   big: { borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  bigText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   navRow: { flexDirection: 'row', gap: 8 },
   nav: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },

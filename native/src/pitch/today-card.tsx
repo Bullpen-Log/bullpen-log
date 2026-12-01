@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -175,7 +175,7 @@ export function PitchTodayCard({
     icon: (current?.logged || resting) && !pending ? ('chevron-right' as const) : ('plus' as const),
   };
   return (
-    <Animated.View layout={LinearTransition.duration(260)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+    <Animated.View layout={LinearTransition.duration(260)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <View style={{ gap: 5 }}>
         <Text style={{ color: c.muted, fontSize: 12 }}>오늘 투구</Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, flexWrap: 'wrap' }}>
@@ -188,15 +188,14 @@ export function PitchTodayCard({
         label={button.label}
         icon={button.icon}
         onPress={() => ((current?.logged || resting) && !pending && onRecords ? onRecords() : pushOpen(go as Href))}
-        style={{ borderRadius: 16 }}
       />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 25, padding: 18, gap: 17 },
+  card: SURFACE.card,
   chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  panel: { borderRadius: 18, padding: 16, gap: 6 },
+  panel: SURFACE.inset,
 });

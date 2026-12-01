@@ -8,7 +8,7 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
 import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
@@ -153,7 +153,7 @@ export default function CoachChatScreen() {
       {chat && !chat.consented ? <ConsentView chat={chat} onAgree={() => void agree()} c={c} /> : null}
       {chat && chat.consented ? (
         <>
-          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} onLayout={e => { viewport.current.height = e.nativeEvent.layout.height; }}
+          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: SPACE.side, gap: 12 }} onLayout={e => { viewport.current.height = e.nativeEvent.layout.height; }}
             scrollEventThrottle={32} onScroll={e => { viewport.current.y = e.nativeEvent.contentOffset.y; }}
             onContentSizeChange={() => {
               if (positioned.current) return;
@@ -235,7 +235,7 @@ function ConsentView({ chat, onAgree, c }: { chat: Chat; onAgree: () => void; c:
     ['동의하지 않으면', d.refusal],
   ];
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: SPACE.side, gap: 12 }}>
       <Text style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
       {rows.map(([k, v]) => (
         <View key={k} style={{ gap: 2 }}>
@@ -292,7 +292,7 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
   };
   const doneText = card.open?.kind === 'log' ? '그날 기록이 있어요' : '적용함';
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{card.open ? '코치 제안' : '제안 · 눌러야 바뀌어요'}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{card.title}</Text>
       {state !== 'done' && state !== 'cancelled'
@@ -349,7 +349,7 @@ function ActCard({ act, c }: { act: CoachAct; c: Palette }) {
     return <ActionButton label={`${OPEN_LABEL[act.screen]} 열기`} compact tone="secondary" onPress={() => openScreen(act.screen)} style={{ width: '86%' }} />;
   const when = `${Number(act.date.slice(5, 7))}월 ${Number(act.date.slice(8))}일(${dayOf(act.date)})`;
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>투구 기록 초안 · 저장은 직접</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{`${when} ${act.type}${act.count ? ` · ${act.count}구` : ''}`}</Text>
       {act.done ? (
@@ -388,7 +388,7 @@ function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: Goal
     toast(set ? '목표를 정했어요' : '목표를 지웠어요');
   };
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{set ? '목표 제안 · 눌러야 정해져요' : '제안 · 눌러야 지워져요'}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{label}</Text>
       {set ? <Text style={[TYPE.sub, { color: c.muted }]}>그날이 지나면 코치 탭에서 어땠는지 물어볼게요.</Text> : null}
@@ -429,7 +429,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
     toast('바꿨어요');
   };
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>제안 · 자동 적용 안 됨</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{adjustLabel(a)}</Text>
       {state === 'applied' ? <Text style={[TYPE.sub, { color: c.link }]}>적용함</Text> : null}
@@ -463,9 +463,9 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
 const st = StyleSheet.create({
   settingsButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   bubble: { maxWidth: '86%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  card: { width: '86%', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
+  card: { ...SURFACE.inset, width: '86%', borderWidth: StyleSheet.hairlineWidth },
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 10, gap: 6 },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
 });

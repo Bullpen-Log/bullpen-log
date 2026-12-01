@@ -8,7 +8,7 @@ import { ActivityIndicator, Alert, Animated, AppState, Pressable, StyleSheet, Te
 import { EXERCISE_NOTE_MAX, cleanExerciseNote } from '@/lib/exercise-meta';
 import { referenceWatchUrl } from '@/lib/reference-video';
 import { rpc } from '~/lib/rpc';
-import { PALETTES, type Palette } from '~/lib/ui';
+import { SURFACE, PALETTES, type Palette } from '~/lib/ui';
 import { CommandTracker, LiveSeek, nativeVideoStageHeight, videoPictureRect, videoTrackAspect, PlaybackIntent, beginScrub, clampTime, endScrub, onProviderPlaying, seekRange, settleExternalPause, stepTime, YT_ID, type InterruptReason, type PlayTicket, type ScrubSession } from '@/lib/exercise-video-state';
 import { call, loadMe } from '~/pitch/api';
 import { LocalVideo } from '../../modules/local-video';
@@ -180,7 +180,7 @@ export function RirQuestion({
             onPress={() => onAnswer(o.n)}
             accessibilityRole="button"
             accessibilityLabel={o.hint ? `${o.label}개, ${o.hint}` : `${o.label}개`}
-            style={({ pressed }) => [s.rirKey, { backgroundColor: pressed ? c.sky : c.chip }]}
+            style={({ pressed }) => [s.rirKey, { backgroundColor: pressed ? c.skyTint : c.chip }]}
           >
             <Text style={[s.rirNum, { color: c.ink }]}>{o.label}</Text>
             <Text style={[s.tiny, { color: c.muted }]}>{o.hint}</Text>
@@ -275,7 +275,7 @@ export function NoteBox({
             accessibilityRole="button"
             style={[s.noteBtn, { backgroundColor: c.action, opacity: saving ? 0.6 : 1 }]}
           >
-            <Text style={[s.smallBold, { color: '#fff' }]}>{saving ? '저장 중…' : '저장'}</Text>
+            <Text style={[s.smallBold, { color: c.onAction }]}>{saving ? '저장 중…' : '저장'}</Text>
           </Press>
         </View>
         {writing.error ? <Text style={[s.small, { color: c.danger }]}>{writing.error}</Text> : null}
@@ -782,7 +782,7 @@ const s = StyleSheet.create({
   rirNum: { fontSize: 20, fontWeight: '700' },
   skip: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   noteAdd: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
-  noteBox: { marginTop: 12, borderWidth: 1, borderRadius: 12, padding: 12, gap: 6 },
+  noteBox: { ...SURFACE.inset, marginTop: 12, borderWidth: 1 },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   noteBtn: { minHeight: 40, minWidth: 44, borderRadius: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   noteInput: { minHeight: 72, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 17, textAlignVertical: 'top' },

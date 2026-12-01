@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
@@ -19,7 +20,7 @@ import { EffortGuide, Sheet, SwapSheet } from '~/workout/sheets';
 import { trainingEffortLevel } from '@/lib/training-effort';
 import { SwipeRow } from '~/shell/swipe-row';
 import { AddSheet, PlanForm } from './forms';
-import { BigButton, Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
+import { Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 
@@ -57,8 +58,7 @@ export function NoticeBand({ notice, fields, c, a }: { notice: StateNotice; fiel
         </View>
       </View>
       {notice.canRemake ? (
-        <BigButton
-          c={c}
+        <ActionButton
           busy={busy}
           label={busy ? STATE_NOTICE_TEXT.remaking : STATE_NOTICE_TEXT.remake}
           onPress={() => {
@@ -146,7 +146,7 @@ export function DoneView({ done, intensity, canResume, c, a }: {
 export function OutingRow({ line, c, a }: { line: OutingLineText; c: Palette; a: TodayActions }) {
   return (
     <View style={[st.lineCard, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <SymbolView name="calendar.badge.clock" size={16} tintColor={c.sky} />
+      <SymbolView name="calendar.badge.clock" size={16} tintColor={c.link} />
       <View style={{ flex: 1 }}>
         <Text style={[s.bodyBold, { color: c.ink }]}>{line.main}</Text>
         {line.guess ? <Text style={[s.tiny, { color: c.muted }]}>{line.guess}</Text> : null}
@@ -221,7 +221,7 @@ export function PrefsCard({ prefs, today, c, a }: { prefs: NonNullable<TrainingT
     );
 
   return (
-    <View style={[st.prefsPanel, { backgroundColor: withAlpha(c.skyTint, 0.6), borderColor: withAlpha(c.sky, 0.25) }]}>
+    <View style={[st.prefsPanel, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[s.bodyBold, { color: c.ink }]}>오늘 하고 싶은 운동이 있나요?</Text>
@@ -259,7 +259,7 @@ export function PrefsCard({ prefs, today, c, a }: { prefs: NonNullable<TrainingT
           </>
         ) : null}
         {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-        <BigButton c={c} busy={busy} label={busy ? '저장 중…' : '선택 저장'} onPress={() => void save()} />
+        <ActionButton busy={busy} label={busy ? '저장 중…' : '선택 저장'} onPress={() => void save()} />
       </View>
     </View>
   );
@@ -543,7 +543,7 @@ function ExerciseRow({
       >
         {/* 불투명한 바탕 위에 옅은 하늘색 — 반투명 줄이면 밀 때 뒤의 단추가 비친다 */}
         <View style={{ backgroundColor: c.card, borderRadius: 16 }}>
-        <View style={[st.ex, { backgroundColor: r.done ? `${c.sky}14` : c.card, borderColor: r.done ? c.sky : c.card }]}>
+        <View style={[st.ex, { backgroundColor: r.done ? `${c.action}14` : c.card, borderColor: r.done ? c.action : c.card }]}>
           <View style={s.row}>
             <Press
               accessibilityRole="checkbox"
@@ -676,9 +676,9 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
               void Haptics.selectionAsync();
               setValue(n);
             }}
-            style={[st.level, { backgroundColor: value === n ? c.sky : c.chip }]}
+            style={[st.level, { backgroundColor: value === n ? c.action : c.chip }]}
           >
-            <Text style={[s.smallBold, s.num, { color: value === n ? '#fff' : c.ink }]}>{n}</Text>
+            <Text style={[s.smallBold, s.num, { color: value === n ? c.onAction : c.ink }]}>{n}</Text>
           </Press>
         ))}
       </View>
@@ -706,7 +706,7 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
         style={[st.input, { color: c.ink, backgroundColor: c.page, borderColor: c.line }]}
       />
       {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-      <BigButton c={c} busy={busy} label={busy ? '저장 중…' : saved ? '고쳐서 저장' : '오늘 운동 기록 저장'} onPress={() => void save()} />
+      <ActionButton busy={busy} label={busy ? '저장 중…' : saved ? '고쳐서 저장' : '오늘 운동 기록 저장'} onPress={() => void save()} />
       {saved ? <LinkRow c={c} label="취소" onPress={() => setEditing(false)} /> : null}
     </Card>
   );

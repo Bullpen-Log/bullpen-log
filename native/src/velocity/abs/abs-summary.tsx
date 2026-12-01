@@ -1,13 +1,17 @@
+import { usePalette, SURFACE, TYPE } from '~/lib/ui';
+import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { AbsAnalysis } from '@/lib/abs/analysis';
 import { tallyAbs } from './present';
 
 /**
- * 세션 저장 창의 ABS 칸(앱) — 스트라이크 비율 · 9칸 히트맵(통과 수) · 타격 · 판정 없음 · 존 밖 볼 · 경계 수 · 오차 띠 안내 한 줄. 밝은 시트 바탕 기준 색.
+ * 세션 저장 창의 ABS 칸(앱) — 스트라이크 비율 · 9칸 히트맵(통과 수) · 타격 · 판정 없음 · 존 밖 볼 · 경계 수 · 오차 띠 안내 한 줄.
  * 2026-10-29: 셈은 present.ts tallyAbs — 비율의 분모는 판정(S · B)이 난 공만(타격 · 판정 없음은 따로), 판정 0구면 0% 대신 '—',
  * 존 밖 볼은 볼이면서 칸이 없는 공만(걸친 스트라이크까지 세던 것). 세션의 모든 공을 받는다 — analysis.abs 가 없는 공은 판정 없음.
  */
 export function AbsSummary({ items }: { items: readonly (AbsAnalysis | null | undefined)[] }) {
+  const c = usePalette();
+  const st = useMemo(() => stylesFor(c), [c]);
   if (!items.length) return null;
   const t = tallyAbs(items);
   const max = Math.max(1, ...t.cells);
@@ -53,17 +57,17 @@ export function AbsSummary({ items }: { items: readonly (AbsAnalysis | null | un
 }
 
 const CELL = 32;
-const st = StyleSheet.create({
-  box: { borderRadius: 16, backgroundColor: '#fff', padding: 14, gap: 12 },
+const stylesFor = (c: ReturnType<typeof usePalette>) => StyleSheet.create({
+  box: { ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  title: { fontSize: 16, fontWeight: '700', color: '#1d1d1f' },
-  sub: { marginTop: 2, fontSize: 13, color: '#6e6e73' },
-  pct: { fontSize: 30, fontFamily: 'ui-rounded', fontWeight: '700', color: '#1d1d1f', fontVariant: ['tabular-nums'] },
-  pctUnit: { fontSize: 15, color: '#6e6e73' },
+  title: { ...TYPE.card, color: c.ink },
+  sub: { ...TYPE.sub, marginTop: 2, color: c.muted },
+  pct: { ...TYPE.num, fontSize: 30, color: c.ink },
+  pctUnit: { ...TYPE.unit, color: c.muted },
   body: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   grid: { width: CELL * 3 + 4 * 2 + 8, padding: 4, gap: 4, borderRadius: 12, backgroundColor: '#e5e5ea', flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: CELL, height: CELL, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   cellText: { color: '#fff', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  line: { fontSize: 14, color: '#6e6e73' },
-  note: { fontSize: 12, lineHeight: 16, color: '#8e8e93' },
+  line: { ...TYPE.body, color: c.muted },
+  note: { ...TYPE.sub, color: c.muted },
 });

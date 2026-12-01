@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
@@ -21,7 +22,7 @@ import {
   useLoad,
   useTitleCollapse,
 } from '~/community/parts';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, CONTROL, SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 
@@ -54,7 +55,7 @@ export default function SupportScreen() {
       <ScrollView
         {...scroll}
         contentContainerStyle={[
-          { padding: 16, gap: 20, paddingBottom: inset.bottom + 32 },
+          { padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 },
           READABLE,
         ]}
       >
@@ -63,9 +64,7 @@ export default function SupportScreen() {
             accessibilityRole="header"
             style={{
               color: c.ink,
-              fontSize: 25,
-              fontWeight: '800',
-              letterSpacing: -0.6,
+              ...TYPE.hero,
             }}
           >
             어떤 도움이 필요하세요?
@@ -134,19 +133,13 @@ export default function SupportScreen() {
             hitSlop={8}
             style={styles.allInquiries}
           >
-            <Text style={{ color: c.link, fontSize: 15, fontWeight: '700' }}>
+            <Text style={{ ...TYPE.buttonCompact, color: c.link }}>
               내 문의 모두 보기
             </Text>
             <SymbolView name="arrow.right" size={15} tintColor={c.link} />
           </Press>
         ) : data && !latest ? (
-          <Press
-            accessibilityRole="button"
-            onPress={newInquiry}
-            style={[s.primary, { backgroundColor: c.action, marginTop: 0 }]}
-          >
-            <Text style={s.primaryText}>찾는 답이 없나요? 문의하기</Text>
-          </Press>
+          <ActionButton label="찾는 답이 없나요? 문의하기" onPress={newInquiry} />
         ) : null}
 
         <View style={styles.mail}>
@@ -205,7 +198,7 @@ function RecentInquiry({ inquiry, c }: { inquiry: Inquiry; c: Palette }) {
           {INQUIRY_STATUS[inquiry.status].label}
         </Text>
       </View>
-      <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }} numberOfLines={2}>
+      <Text style={{ ...TYPE.card, color: c.ink }} numberOfLines={2}>
         {inquiry.title}
       </Text>
       <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>
@@ -356,7 +349,7 @@ const styles = StyleSheet.create({
     minHeight: 27,
     paddingHorizontal: 3,
   },
-  more: { minHeight: 35, justifyContent: 'center', paddingHorizontal: 5 },
+  more: { minHeight: CONTROL.compact, justifyContent: 'center', paddingHorizontal: 5 },
   loadNote: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -372,7 +365,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 6,
   },
-  recent: { borderRadius: 16, padding: 16, gap: 6 },
+  recent: SURFACE.card,
   recentTop: {
     flexDirection: 'row',
     alignItems: 'center',

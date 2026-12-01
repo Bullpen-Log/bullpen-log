@@ -389,7 +389,7 @@ function RecordBody({
           )}
         </Empty>
       ) : (
-        <View style={[rs.hero, { backgroundColor: c.sky + '1c' }]}>
+        <View style={[rs.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
           <View style={rs.heroTop}>
             <View style={{ flex: 1, gap: 5 }}>
               {r.programLabel ? (
@@ -397,7 +397,7 @@ function RecordBody({
               ) : null}
               <Text style={[rs.title, { color: c.ink }]}>{r.title}</Text>
             </View>
-            <View style={[rs.object, { backgroundColor: c.card, boxShadow: c.float }]}>
+            <View style={[rs.object, { backgroundColor: c.skyTint }]}>
               <Icon
                 name={
                   r.kind === 'drill'

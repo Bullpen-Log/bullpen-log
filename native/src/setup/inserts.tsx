@@ -1,3 +1,4 @@
+import { SURFACE } from '~/lib/ui';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Text, View } from 'react-native';
 import { pitchingBurn, trainingBurn } from '@/lib/nutrition/burn';
@@ -10,9 +11,9 @@ import type { Palette } from '~/lib/ui';
  */
 function InsertCard({ icon, headline, lines, c }: { icon: SFSymbol; headline: React.ReactNode; lines: string[]; c: Palette }) {
   return (
-    <View style={{ backgroundColor: c.card, borderRadius: 20, padding: 20, gap: 14 }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.floatHero }}>
       <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.action + '1a', alignItems: 'center', justifyContent: 'center' }}>
-        <SymbolView name={icon} size={22} tintColor={c.sky} />
+        <SymbolView name={icon} size={22} tintColor={c.link} />
       </View>
       <Text style={{ color: c.ink, fontSize: 22, fontWeight: '700', lineHeight: 29 }}>{headline}</Text>
       <View style={{ gap: 8 }}>

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +28,7 @@ import { nearestIndex } from '~/library/browse';
 import { drillView, saveDrillView } from '~/library/sync';
 import { useFav, useFavs } from '~/training/favorites';
 import { Thumb } from '~/lib/thumb';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useScreenData } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
 import { Segmented } from '~/shell/heading';
@@ -282,9 +283,7 @@ export default function DrillLibraryScreen() {
       <View style={st.empty}>
         <Text style={[st.emptyTitle, { color: c.ink }]}>드릴을 불러오지 못했어요</Text>
         <Text style={[st.small, { color: c.muted, textAlign: 'center' }]}>{state.failed === '불러오지 못했어요.' ? '연결을 확인한 뒤 다시 시도해 주세요.' : state.failed}</Text>
-        <Press onPress={() => void state.load()} accessibilityRole="button" style={[st.action, { backgroundColor: c.action }]}>
-          <Text style={[st.bold, { color: '#fff' }]}>다시 불러오기</Text>
-        </Press>
+        <ActionButton label="다시 불러오기" onPress={() => void state.load()} />
       </View>
     ) : (
       <LibrarySkeleton cols={cols} label="드릴 목록 불러오는 중" c={c} />
@@ -378,7 +377,7 @@ export default function DrillLibraryScreen() {
         windowSize={7}
         removeClippedSubviews
         refreshControl={data ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
       />
     </View>
   );
@@ -512,7 +511,7 @@ function PickSheet({ pick, chosen, onPick, onClose, c }: { pick: Pick | null; ch
 }
 
 const st = StyleSheet.create({
-  title: { fontSize: 32, fontWeight: '700', lineHeight: 40 },
+  title: TYPE.hero,
   mark: { width: 43, height: 43, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -528,13 +527,13 @@ const st = StyleSheet.create({
   small: { fontSize: 13, lineHeight: 18 },
   tiny: { fontSize: 12, lineHeight: 16 },
   gridRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  card: { borderRadius: 18, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   thumb: { width: '100%', aspectRatio: 16 / 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', right: 8, bottom: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 1 },
   badge: { position: 'absolute', left: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
-  cardText: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 5 },
-  name: { fontSize: 15, fontWeight: '600', lineHeight: 20 },
+  cardText: { padding: 12, gap: 4 },
+  name: TYPE.card,
   stage: { fontSize: 12, fontWeight: '700', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
   star: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   menuDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
@@ -542,6 +541,5 @@ const st = StyleSheet.create({
   retry: { flexDirection: 'row', flexWrap: 'wrap', minHeight: 44, alignItems: 'center', paddingHorizontal: 12 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 40, paddingHorizontal: 16 },
   emptyTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  action: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
   pickRow: { minHeight: 52, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

@@ -6,7 +6,7 @@ import { WEEKDAY_LABELS, slotLine } from '@/lib/coach/answers';
 import type { SlotState } from '@/lib/coach/status';
 import type { DaySlot } from '@/lib/coach/week';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -178,8 +178,8 @@ function ErrLine({ err, c }: { err: string | null; c: Palette }) {
 
 const st = StyleSheet.create({
   choiceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choiceCard: { width: '48%', minHeight: 82, borderWidth: StyleSheet.hairlineWidth, borderRadius: 15, padding: 13, justifyContent: 'space-between', alignItems: 'flex-start' },
+  choiceCard: { width: '48%', minHeight: 82, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.inset, padding: SPACE.gap, justifyContent: 'space-between', alignItems: 'flex-start' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   dayRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, borderRadius: 14 },
 });

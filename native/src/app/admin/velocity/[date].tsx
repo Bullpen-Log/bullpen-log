@@ -1,12 +1,13 @@
+import { ActionButton } from '~/shell/action-button';
 import { useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppVelocityDay } from '@/app/actions/app-admin';
 import { Bar, LoadState, s, useLoad } from '~/community/parts';
 import { UrlVideo } from '~/pitch/video';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { rpc } from '~/lib/rpc';
 import { toast } from '~/shell/toast';
 import { signed } from '~/velocity/signed';
@@ -39,7 +40,7 @@ export default function VelocityDayScreen() {
         <ScrollView
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[{ padding: 16, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <Text style={{ color: c.muted, fontSize: 15, paddingHorizontal: 4, marginBottom: 4, fontVariant: ['tabular-nums'] }}>
@@ -65,10 +66,10 @@ export default function VelocityDayScreen() {
 
 function PitchRow({ p, open, onToggle, onSaved, c }: { p: Day['rows'][number]; open: boolean; onToggle: () => void; onSaved: () => void; c: Palette }) {
   return (
-    <View style={{ borderRadius: 14, overflow: 'hidden', backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.card, boxShadow: c.float }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, opacity: pressed ? 0.6 : 1 }]}>
         <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: p.clipUrl ? c.chip : c.page }}>
-          <SymbolView name={p.clipUrl ? 'play.fill' : 'film'} size={15} tintColor={p.clipUrl ? c.sky : c.muted} />
+          <SymbolView name={p.clipUrl ? 'play.fill' : 'film'} size={15} tintColor={p.clipUrl ? c.link : c.muted} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
@@ -109,10 +110,10 @@ function AttemptRow({ t, open, onToggle, onSaved, c }: { t: Day['attempts'][numb
   const at = new Date(t.at);
   const hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}:${String(at.getSeconds()).padStart(2, '0')}`;
   return (
-    <View style={{ borderRadius: 14, overflow: 'hidden', backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ borderRadius: RADIUS.card, overflow: 'hidden', backgroundColor: c.card, boxShadow: c.float }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, opacity: pressed ? 0.6 : 1 }]}>
         <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.chip }}>
-          <SymbolView name="play.fill" size={15} tintColor={c.sky} />
+          <SymbolView name="play.fill" size={15} tintColor={c.link} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] }}>
@@ -183,19 +184,7 @@ function GunField({ action, id, gun, onSaved, c }: { action: 'velocity-admin.adm
           />
           <Text style={[TYPE.body, { color: c.muted }]}>km/h</Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !valid || !changed || busy }}
-          disabled={!valid || !changed || busy}
-          onPress={() => void save()}
-          style={({ pressed }) => [
-            { minHeight: 44, minWidth: 64, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.sky },
-            (!valid || !changed) && { opacity: 0.4 },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>저장</Text>}
-        </Pressable>
+        <ActionButton label="저장" onPress={() => void save()} compact disabled={!valid || !changed} busy={busy} style={{ minWidth: 64 }} />
       </View>
       {!valid ? <Text style={[TYPE.sub, { color: c.danger, paddingHorizontal: 4 }]}>숫자로 넣어 주세요.</Text> : null}
       {error ? <Text style={[TYPE.sub, { color: c.danger, paddingHorizontal: 4 }]}>{error}</Text> : null}

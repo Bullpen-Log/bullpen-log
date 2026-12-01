@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { Icon } from './icon';
 
 /**
@@ -58,11 +58,11 @@ export function Toaster() {
       accessibilityLiveRegion="polite"
       style={[styles.wrap, { top: inset.top + 8 }, style]}
     >
-      <Animated.View style={[styles.pill, { backgroundColor: withAlpha(c.ink, 0.92) }]}>
+      <Animated.View style={[styles.pill, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.floatHero }]}>
         {item.tone === 'info' ? null : (
-          <Icon name={item.tone === 'error' ? 'circle-alert' : 'check'} size={18} color={item.tone === 'error' ? c.danger : '#8cc8f0'} />
+          <Icon name={item.tone === 'error' ? 'circle-alert' : 'check'} size={18} color={item.tone === 'error' ? c.danger : c.ok} />
         )}
-        <Text style={[styles.text, { color: c.page }]}>{item.text}</Text>
+        <Text style={[styles.text, { color: c.ink }]}>{item.text}</Text>
       </Animated.View>
     </Animated.View>
   );
@@ -74,12 +74,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 44,
-    borderRadius: 22,
+    minHeight: CONTROL.compact,
+    borderRadius: RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 10,
     paddingLeft: 16,
     paddingRight: 20,
-    boxShadow: '0 10px 30px -10px rgba(0,0,0,0.45)',
   },
-  text: { flexShrink: 1, fontSize: 15, fontWeight: '600' },
+  text: { ...TYPE.buttonCompact, flexShrink: 1 },
 });

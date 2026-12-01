@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { calendarCellColors, calendarLabelColor } from '~/shell/calendar-colors';
-import { PALETTES, PALETTES_HIGH_CONTRAST, type Palette } from '~/lib/design-tokens';
+import { homeCardLightStrength, PALETTES, PALETTES_HIGH_CONTRAST, type Palette } from '~/lib/design-tokens';
 
 const lum = (hex: string) =>
   [0, 2, 4]
@@ -19,11 +19,20 @@ const ratio = (a: string, b: string) => {
 
 const TEXT = ['ink', 'muted', 'link', 'danger', 'ok'] as const;
 const SURFACES = ['page', 'card', 'chip'] as const;
+function litCard(p: Palette) {
+  const alpha = homeCardLightStrength(p);
+  const channels = [1, 3, 5].map(start => {
+    const channel = (hex: string) => parseInt(hex.slice(start, start + 2), 16);
+    return Math.round(channel(p.link) * alpha + channel(p.card) * (1 - alpha)).toString(16).padStart(2, '0');
+  });
+  return '#' + channels.join('');
+}
 const pairs = (p: Palette): [string, number][] => [
   ...TEXT.flatMap((t) => SURFACES.map((s) => [`${t}/${s}`, ratio(p[t], p[s])] as [string, number])),
   ['warn/warnBg', ratio(p.warn, p.warnBg)],
   ['skyStrong/skyTint', ratio(p.skyStrong, p.skyTint)],
   ['onAction/action', ratio(p.onAction, p.action)],
+  ...(['ink', 'muted', 'link'] as const).map((t): [string, number] => [`${t}/litCard`, ratio(p[t], litCard(p))]),
 ];
 
 let n = 0;

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
@@ -43,7 +44,6 @@ import {
 } from './event-model';
 import {
   eventDateLabel,
-  EventButton,
   EventFields,
   EventGroup,
   EventNotice,
@@ -502,7 +502,7 @@ export function CalendarEventFlow({
             >
               {waiting ? (
                 <>
-                  <EventButton
+                  <ActionButton
                     label={
                       operation.busy
                         ? '확인 중…'
@@ -512,15 +512,13 @@ export function CalendarEventFlow({
                     }
                     disabled={operation.busy}
                     onPress={() => void ops.verify()}
-                    c={c}
                   />
                   {operation.notApplied ? (
-                    <EventButton
+                    <ActionButton
                       label="같은 내용으로 다시 시도"
                       disabled={operation.busy}
-                      secondary
+                      tone="secondary"
                       onPress={() => void ops.retry()}
-                      c={c}
                     />
                   ) : null}
                   <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
@@ -528,7 +526,7 @@ export function CalendarEventFlow({
                   </Text>
                 </>
               ) : mode === 'edit' ? (
-                <EventButton
+                <ActionButton
                   label={
                     operation.busy ? '저장 중…' : base ? '변경사항 저장' : '일정 저장'
                   }
@@ -539,14 +537,12 @@ export function CalendarEventFlow({
                     (!!base && !draftChanged(draft, before))
                   }
                   onPress={save}
-                  c={c}
                 />
               ) : base?.owner === undefined && base ? (
-                <EventButton
+                <ActionButton
                   label="일정 수정"
                   disabled={blocked}
                   onPress={() => void load(base.id, true)}
-                  c={c}
                 />
               ) : null}
             </View>

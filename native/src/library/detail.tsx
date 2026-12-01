@@ -7,7 +7,7 @@ import { equipmentConditions, equipmentSummary } from '@/lib/equipment-requireme
 import { areasOf } from '@/lib/armcare/anatomy';
 import { router, type Href } from 'expo-router';
 import { rpc } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { ExerciseVideo, NoteBox } from '~/workout/parts';
 import { Thumb } from '~/lib/thumb';
@@ -206,7 +206,7 @@ export function DetailMedia({ item, c }: { item: MediaItem; c: Palette }) {
 }
 
 const st = StyleSheet.create({
-  name: { fontSize: 24, fontWeight: '700', lineHeight: 31 },
+  name: TYPE.hero,
   media: { width: '100%', borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   mediaNote: { alignItems: 'center', gap: 6, paddingHorizontal: 24 },
   noThumb: { position: 'absolute', bottom: 12 },

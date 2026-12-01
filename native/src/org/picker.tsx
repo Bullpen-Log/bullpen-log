@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { loadHomeworkLibrary } from '@/app/actions/app-lesson';
 import { HOMEWORK_ITEMS_MAX } from '@/lib/org/homework';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, TYPE, type Palette } from '~/lib/ui';
 import { Segmented } from '~/shell/heading';
 import { Field } from '~/org/forms';
 import { Card, Empty } from '~/org/parts';
@@ -144,5 +144,5 @@ export function Num({ value, onChange, unit, max, decimal, c }: { value: string;
 
 export const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 6 },
-  search: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
+  search: { minHeight: CONTROL.compact, borderRadius: RADIUS.control, paddingHorizontal: 14, fontSize: 17 },
 });

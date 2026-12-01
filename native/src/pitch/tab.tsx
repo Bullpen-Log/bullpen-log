@@ -3,8 +3,10 @@ import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PRESSED, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, PRESSED, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
 import { PageHead, Segmented } from '~/shell/heading';
 import { PitchSeg } from '~/pitch/seg';
 import { recordsHref } from '~/records/intent';
@@ -317,30 +319,34 @@ function ToolDock({ canAbs }: { canAbs: boolean }) {
   return (
     <View style={styles.dock}>
       <View style={row}>
-        <Pressable
+        <Press
+          card
           accessibilityRole="button"
           accessibilityLabel="3D 동작 분석"
           onPress={() => pushOpen('/lab' as Href)}
-          style={({ pressed }) => [styles.tool, styles.top, { backgroundColor: c.skyTint, boxShadow: c.float }, pressed && PRESSED]}
+          style={[styles.tool, styles.top, { backgroundColor: c.card, boxShadow: c.floatHero }]}
         >
+          <HomeCardLight c={c} radius={RADIUS.card} />
           <PitcherMark size={art} />
           <Text lineBreakStrategyIOS="hangul-word" style={[styles.toolBig, { color: c.ink }]}>
             3D 동작 분석
           </Text>
-        </Pressable>
+        </Press>
         {compareOpen ? (
-          <Pressable
+          <Press
+            card
             accessibilityRole="button"
             accessibilityLabel="영상 비교"
             accessibilityHint="두 투구 영상을 같은 동작에 맞춰 함께 봐요"
             onPress={() => pushOpen({ pathname: '/pitch/compare' as Href as never, params: { new: '1', src: 'pitch' } })}
-            style={({ pressed }) => [styles.tool, styles.top, { backgroundColor: c.card, boxShadow: c.float }, pressed && PRESSED]}
+            style={[styles.tool, styles.top, { backgroundColor: c.card, boxShadow: c.float }]}
           >
+            <HomeCardLight c={c} radius={RADIUS.card} />
             <CompareMark size={Math.min(84, art * 0.72)} c={c} />
             <Text lineBreakStrategyIOS="hangul-word" style={[styles.toolBig, { color: c.ink }]}>
               영상 비교
             </Text>
-          </Pressable>
+          </Press>
         ) : (
           <LockedBlock icon="film" size={54} label="영상 비교" style={[styles.flex, { minHeight: 136 }]} />
         )}
@@ -392,8 +398,8 @@ const styles = StyleSheet.create({
   dockRow: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
   dockCol: { gap: 12 },
   flex: { flex: 1 },
-  tool: { flex: 1, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 14 },
-  top: { minHeight: 136 },
+  tool: { flex: 1, borderRadius: RADIUS.card, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 14 },
+  top: { position: 'relative', minHeight: 136 },
   bottom: { minHeight: 120 },
   toolBig: { fontSize: 20, fontWeight: '700', letterSpacing: -0.6, textAlign: 'center' },
   toolLabel: { fontSize: 15, fontWeight: '600', letterSpacing: -0.3, textAlign: 'center' },

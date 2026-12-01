@@ -8,6 +8,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+For Sinker app UI changes, follow [the Home and pitch-entry design rulebook](docs/designs/sinker-home-ui-rulebook.md). Keep both approved reference screens intact unless the user explicitly requests a change to them.
+
 ## GPT 발주·검수 / Claude 구현 — 전체 작업 체계 (2026-11-09 사용자 확정)
 
 - 모든 세션은 `docs/WORKFLOW.md`를 먼저 읽는다. GPT `싱커 · 전체 총괄`이 프로젝트 전체를 총괄하고, 파트 GPT는 분석·설계·발주·독립 검수, 대응 Claude는 구체적인 발주에 따른 코드 구현·검사·납품을 맡는다. Claude 메인은 GPT 총괄 아래에서 구현을 조율한다.

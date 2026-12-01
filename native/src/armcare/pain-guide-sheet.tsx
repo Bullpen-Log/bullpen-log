@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import { DISCLAIMER, RED_FLAGS, RED_FLAGS_LINE, guideFor, levelAdvice, type PainGuide } from '@/lib/armcare/pain-guide';
 import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
 import { Press } from '~/shell/press';
 
@@ -19,13 +19,13 @@ export type PainView = { spots: ArmcareAreaKey[]; level: number | null; age: num
  */
 export function PainGuideButton({ pain, c, tone }: { pain: PainView; c: Palette; tone: 'sky' | 'warn' }) {
   const [open, setOpen] = useState(false);
-  const color = tone === 'warn' ? c.warn : c.sky;
+  const color = tone === 'warn' ? c.warn : c.link;
   return (
     <>
       <Press
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        style={[st.chip, { backgroundColor: tone === 'warn' ? c.card : c.sky + '1a' }]}
+        style={[st.chip, { backgroundColor: tone === 'warn' ? c.card : c.skyTint }]}
       >
         <Text style={[st.chipText, { color }]}>통증 안내 보기 ›</Text>
       </Press>
@@ -151,10 +151,10 @@ function RedFlags({ c }: { c: Palette }) {
 const st = StyleSheet.create({
   chip: { alignSelf: 'flex-start', minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   chipText: { fontSize: 13, fontWeight: '600' },
-  title: { fontSize: 17, fontWeight: '700' },
+  title: TYPE.card,
   label: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 15, lineHeight: 22 },
-  small: { fontSize: 13, lineHeight: 19 },
+  body: TYPE.body,
+  small: TYPE.sub,
   list: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, overflow: 'hidden' },
   summary: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 },
   red: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 },

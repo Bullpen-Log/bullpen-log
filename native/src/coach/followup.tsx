@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Href } from 'expo-router';
 import type { answerCoachFollowup } from '@/app/actions/coach';
 import { FOLLOWUP_NEXT, FOLLOWUP_WHYS, type FollowupWhy } from '@/lib/coach/followup';
 import { rpc } from '~/lib/rpc';
-import { SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { toast } from '~/shell/toast';
@@ -50,9 +51,7 @@ export function FollowupCard({ ask, onDone }: { ask: FollowupData; onDone: () =>
           <Text style={[TYPE.body, { color: c.muted }]}>{next.action?.kind === 'adjust' ? '못 한 운동은 몰아서 하지 않아요. 오늘 할 수 있는 것부터 이어가요.' : next.text}</Text>
           <View style={st.actions}>
             {next.action && next.action.kind !== 'adjust' ? (
-              <Press accessibilityRole="button" onPress={go} style={[st.primary, { backgroundColor: c.action }]}>
-                <Text style={[TYPE.body, { color: c.onAction, fontWeight: '600' }]}>{next.action.label}</Text>
-              </Press>
+              <ActionButton label={next.action.label} onPress={go} compact />
             ) : null}
             <Press accessibilityRole="button" onPress={onDone} style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
               <Text style={[TYPE.body, { color: c.ink }]}>확인</Text>
@@ -81,8 +80,7 @@ export function FollowupCard({ ask, onDone }: { ask: FollowupData; onDone: () =>
 const st = StyleSheet.create({
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  primary: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   skip: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });

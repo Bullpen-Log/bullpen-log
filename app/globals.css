@@ -415,6 +415,37 @@
   --color-line-strong: #44556e;
 }
 
+/* Match the native Home controls when Sinker opens a web-backed screen. */
+:root[data-theme-locked='navy'] .sinker-card {
+  border-radius: 1.25rem;
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 10%), 0 3px 10px rgb(0 0 0 / 22%);
+}
+:root[data-theme-locked='navy'] [data-sinker-action] {
+  min-height: 3rem;
+  border-radius: 999px;
+  text-align: center;
+}
+:root[data-theme-locked='navy'] [data-sinker-action][data-action-size='sm'] {
+  min-height: 2.75rem;
+}
+:root[data-theme-locked='navy'] [data-sinker-action='primary'] {
+  background-color: #0070c9;
+  color: white;
+}
+:root[data-theme-locked='navy'] [data-sinker-action='secondary'] {
+  background-color: var(--color-surface-2);
+  color: var(--color-sky-strong);
+}
+:root[data-theme-locked='navy'] .sinker-field:focus-visible {
+  outline: 2px solid var(--color-sky-strong);
+  outline-offset: 2px;
+}
+:root[data-theme-locked='navy'] .sinker-field {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  background-color: var(--color-surface-2);
+}
+
 /*
  * 꼬리말(components/site-footer.tsx) — 블록 안에서 위는 화면 바탕, 절반쯤부터 블록 색. 블록 색은 카드 색(surface)이 기본이고,
  * 네이비만 한 단계 밝은 surface-2 — 네이비의 카드 색(#141d2b)은 바탕(#0b1220)과 9 단계 차이라 경계선 없는 그라데이션 끝에서는

@@ -67,7 +67,7 @@ export function StepRail({ at, c }: { at: 0 | 1 | 2; c: Palette }) {
         <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
           {i > 0 ? <View style={{ width: 14, height: 1, backgroundColor: c.line }} /> : null}
           {i < at ? (
-            <Icon name="check" size={14} color={c.sky} />
+            <Icon name="check" size={14} color={c.link} />
           ) : (
             <View
               style={{
@@ -79,10 +79,10 @@ export function StepRail({ at, c }: { at: 0 | 1 | 2; c: Palette }) {
                 backgroundColor: i === at ? c.action : c.chip,
               }}
             >
-              <Text style={{ color: i === at ? '#fff' : c.muted, fontSize: 12, fontWeight: '700' }}>{i + 1}</Text>
+              <Text style={{ color: i === at ? c.onAction : c.muted, fontSize: 12, fontWeight: '700' }}>{i + 1}</Text>
             </View>
           )}
-          <Text numberOfLines={1} style={{ color: i === at ? c.sky : c.muted, fontSize: 13, fontWeight: i === at ? '700' : '500', flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ color: i === at ? c.link : c.muted, fontSize: 13, fontWeight: i === at ? '700' : '500', flexShrink: 1 }}>
             {n}
           </Text>
         </View>

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { loadDiscomfortAsk } from '@/app/actions/coach';
 import { loadMe } from '~/pitch/api';
 import { rpc } from '~/lib/rpc';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
 
@@ -101,8 +101,8 @@ export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette 
 }
 
 const st = StyleSheet.create({
-  box: { borderRadius: 20, padding: 16, gap: 10 },
+  box: SURFACE.card,
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   skip: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

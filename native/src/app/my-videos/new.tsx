@@ -8,7 +8,7 @@ import { cleanFeelNote, FEEL_NOTE_MAX, type NewVideo, type VideoSport } from '@/
 import { isPhoneVideoPath, phoneAssetId, phoneVideoPath } from '@/lib/phone-video-path';
 import { toDateKey } from '@/lib/pitch-stats';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { discardServerVideo, loadMe } from '~/pitch/api';
 import { PICK_ORIGINAL, attach, attachErrorText, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pitch/attach';
 import { Segmented } from '~/shell/heading';
@@ -660,7 +660,7 @@ const styles = StyleSheet.create({
   wait: { paddingTop: 80, alignItems: 'center' },
   inlineError: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 12, borderRadius: 14 },
   fileRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  group: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 6 },
+  group: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingVertical: 6 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   unknownDate: { alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center' },
   note: { minHeight: 88, borderRadius: 14, padding: 12, fontSize: 16, lineHeight: 22, textAlignVertical: 'top' },

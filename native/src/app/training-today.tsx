@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,7 +13,7 @@ import { REST_DAY } from '~/training/rest-day';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
 import { usePalette } from '~/lib/ui';
 import { useWebNav, openCheckin } from '~/shell/web-nav';
-import { BigButton, s, type TodayActions } from '~/training/today/parts';
+import { s, type TodayActions } from '~/training/today/parts';
 import { DoneView, HaltedCard, MakeCard, NoticeBand, OutingRow, PlanBody } from '~/training/today/plan';
 import { ProgramCardView, ProgramDoneView } from '~/training/today/program';
 import { ProgramStartView } from '~/training/today/program-start';
@@ -20,7 +21,6 @@ import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/li
 import { Icon } from '~/shell/icon';
 import { PageHead } from '~/shell/heading';
 import { useRememberPart } from '~/training/remember';
-import { Press } from '~/shell/press';
 import { CoachNote } from '~/coach/note';
 
 /**
@@ -195,16 +195,13 @@ export default function TrainingTodayScreen() {
           {failed ? (
             <>
               <Text style={[s.body, { color: c.ink, textAlign: 'center' }]}>{failed}</Text>
-              <Press
+              <ActionButton
+                label="다시 불러오기"
                 onPress={() => {
                   setFailed(null);
                   void load();
                 }}
-                accessibilityRole="button"
-                style={[s.pill, { backgroundColor: c.action }]}
-              >
-                <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-              </Press>
+              />
             </>
           ) : (
             <ActivityIndicator />
@@ -272,9 +269,8 @@ export default function TrainingTodayScreen() {
         {data.done ? (
           <DoneView done={data.done} intensity={data.note.intensity} canResume={data.screen.canResume} c={c} a={actions} />
         ) : data.screen.canStart ? (
-          <BigButton
-            c={c}
-            icon="play.fill"
+          <ActionButton
+            icon="play"
             label={data.resume ? '운동 이어서 하기' : '운동 시작'}
             busy={starting}
             onPress={() => void start(false)}

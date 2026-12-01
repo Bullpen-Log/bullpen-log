@@ -1,9 +1,10 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { READABLE } from '~/lib/layout';
-import { type Palette, usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, type Palette, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -71,15 +72,12 @@ export function TrainingFrame({
         <Press accessibilityRole="button" accessibilityState={{ disabled: back.disabled }} disabled={back.disabled} onPress={back.onPress} style={st.back}>
           <Text style={[st.backText, { color: c.muted }]}>{back.label}</Text>
         </Press>
-        <Press
-          accessibilityRole="button"
-          accessibilityState={{ disabled: next.disabled }}
-          disabled={next.disabled}
+        <ActionButton
+          label={next.label}
           onPress={() => { void Haptics.selectionAsync(); next.onPress(); }}
-          style={[st.next, { backgroundColor: navy, opacity: next.disabled ? 0.42 : 1 }]}
-        >
-          <Text style={st.nextText}>{next.label}</Text>
-        </Press>
+          disabled={next.disabled}
+          style={{ flex: 1 }}
+        />
       </View>
     </View>
   );
@@ -115,10 +113,10 @@ const st = StyleSheet.create({
   progressLabel: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
   track: { height: 5, borderRadius: 3, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
-  content: { paddingHorizontal: 20, paddingTop: 27, paddingBottom: 28, gap: 20, flexGrow: 1 },
+  content: { paddingHorizontal: SPACE.side, paddingTop: SPACE.section, paddingBottom: 28, gap: SPACE.section, flexGrow: 1 },
   heading: { gap: 6 },
   eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },
-  title: { fontSize: 25, lineHeight: 32, fontWeight: '800', letterSpacing: -0.7, marginTop: 5 },
+  title: { ...TYPE.hero, marginTop: 5 },
   desc: { fontSize: 15, lineHeight: 22, marginTop: 1 },
   why: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 13, flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
   whyText: { flex: 1, fontSize: 13, lineHeight: 19 },
@@ -126,9 +124,7 @@ const st = StyleSheet.create({
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   back: { minWidth: 70, minHeight: 48, justifyContent: 'center' },
   backText: { fontSize: 16, fontWeight: '600' },
-  next: { flex: 1, minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
-  nextText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  option: { minHeight: 64, borderRadius: 15, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  option: { minHeight: 64, borderRadius: RADIUS.inset, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   optionCopy: { flex: 1, gap: 2 },
   optionLabel: { fontSize: 17, fontWeight: '700' },
   optionHint: { fontSize: 14, lineHeight: 19 },

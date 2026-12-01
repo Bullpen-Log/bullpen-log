@@ -6,7 +6,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppArticle } from '@/app/actions/board';
 import { Bar, BarButton, call, LoadState, s, useBusy, useLoad } from '~/community/parts';
-import { usePalette, TYPE } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette, TYPE } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -57,9 +57,9 @@ export default function ArticleScreen() {
       ) : !a ? (
         <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center', padding: 32 }}>없는 글이에요.</Text>
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 40 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 40 }, READABLE]}>
           {a.tags.length > 0 ? <Text style={{ color: c.link, fontSize: 15 }}>{a.tags.map((t) => `#${t}`).join(' ')}</Text> : null}
-          <Text selectable style={{ color: c.ink, fontSize: 24, fontWeight: '700', lineHeight: 31 }}>
+          <Text selectable style={{ ...TYPE.hero, color: c.ink }}>
             {a.title}
           </Text>
           <Text style={[s.meta, { color: c.muted }]}>
@@ -71,11 +71,11 @@ export default function ArticleScreen() {
               accessibilityRole="link"
               onPress={() => void WebBrowser.openBrowserAsync(a.attachmentUrl!)}
               style={({ pressed }) => [
-                { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderRadius: 14, paddingHorizontal: 16 },
-                { backgroundColor: pressed ? c.chip : c.card },
+                { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad },
+                { backgroundColor: pressed ? c.chip : c.card, boxShadow: c.float },
               ]}
             >
-              <SymbolView name="arrow.up.right.square" size={18} tintColor={c.sky} />
+              <SymbolView name="arrow.up.right.square" size={18} tintColor={c.link} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>원문 보기</Text>
                 <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>

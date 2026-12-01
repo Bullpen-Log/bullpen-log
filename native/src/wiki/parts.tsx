@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { WikiCategoryId } from '@/lib/wiki';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -53,7 +53,7 @@ export function CategoryBadge({ id, c, size = 40 }: { id: WikiCategoryId; c: Pal
 export function Disclosure({ title, c, children, compact = false }: { title: string; c: Palette; children: ReactNode; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
-    <View style={compact ? undefined : { borderRadius: 16, backgroundColor: c.card, overflow: 'hidden' }}>
+    <View style={compact ? undefined : { borderRadius: RADIUS.card, backgroundColor: c.card, boxShadow: c.float, overflow: 'hidden' }}>
       <Press
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}

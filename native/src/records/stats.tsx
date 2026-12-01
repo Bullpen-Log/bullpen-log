@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   rangeBtn: { minHeight: 44, borderRadius: 12, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 2, paddingHorizontal: 10 },
   range: { fontWeight: '600', flexShrink: 1 },
   summary: { gap: 2, paddingVertical: 4 },
-  primary: { fontSize: 30, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  primary: { ...TYPE.hero, ...TYPE.num },
   groupDate: { fontSize: 14, fontWeight: '600', marginTop: 6 },
   group: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   more: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { LabGalleryPicker } from '~/lab/gallery-picker';
 import { startPickUi } from '~/videos/filters';
 import * as Haptics from 'expo-haptics';
@@ -19,7 +20,7 @@ import { LabProgress, type LabAction, type LabPhase } from '~/lab/progress';
 import { useLabUpload, type LabPicked, type LabSlowmo } from '~/lab/use-lab-upload';
 import { READABLE } from '~/lib/layout';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
 
@@ -360,18 +361,10 @@ function Flow({ heightCm, defaultHand, isAdmin, c }: { heightCm: number | null; 
       </ScrollView>
       <View style={[{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: inset.bottom + 12, gap: 8 }, READABLE]}>
         {hint ? <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>{hint}</Text> : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canNext }}
+        <ActionButton icon="arrow-right"
+          label={step === 'pick' ? '촬영 정보 확인' : step === 'info' ? '최종 확인' : mode === 'need' ? '동의하고 분석 시작' : '분석 시작'}
           disabled={!canNext}
-          onPress={() => (step === 'pick' ? setStep('info') : step === 'info' ? setStep('review') : onStart())}
-          style={({ pressed }) => [st.cta, { backgroundColor: canNext ? c.action : c.chip, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={[TYPE.button, { color: canNext ? '#fff' : c.muted }]}>
-            {step === 'pick' ? '촬영 정보 확인' : step === 'info' ? '최종 확인' : mode === 'need' ? '동의하고 분석 시작' : '분석 시작'}
-          </Text>
-          <Icon name="arrow-right" size={18} color={canNext ? '#fff' : c.muted} />
-        </Pressable>
+          onPress={() => (step === 'pick' ? setStep('info') : step === 'info' ? setStep('review') : onStart())} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -419,7 +412,7 @@ function PickStep({ hand, setHand, up, c }: { hand: LabHand; setHand: (h: LabHan
         <Slot key={v} view={v} hand={hand} up={up} c={c} />
       ))}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-        <Text style={[TYPE.sub, { color: ready && !up.pairBlock ? c.sky : c.muted, flexShrink: 1 }]}>
+        <Text style={[TYPE.sub, { color: ready && !up.pairBlock ? c.link : c.muted, flexShrink: 1 }]}>
           {ready && !up.pairBlock ? '영상 2개 파일 확인 완료' : `영상 ${LAB_VIEWS.filter((v) => up.picked[v]).length} / 2개 준비`}
         </Text>
         <Pressable
@@ -476,8 +469,8 @@ function Slot({ view, hand, up, c }: { view: LabView; hand: LabHand; up: Up; c: 
           <Text style={[TYPE.sub, { color: c.muted }]}>확인 중</Text>
         ) : p ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Icon name="circle-check" size={14} color={c.sky} />
-            <Text style={[TYPE.sub, { color: c.sky }]}>확인 완료</Text>
+            <Icon name="circle-check" size={14} color={c.link} />
+            <Text style={[TYPE.sub, { color: c.link }]}>확인 완료</Text>
           </View>
         ) : err ? (
           <Text style={[TYPE.sub, { color: c.warn }]}>파일 문제</Text>
@@ -527,8 +520,8 @@ function Slot({ view, hand, up, c }: { view: LabView; hand: LabHand; up: Up; c: 
           onPress={() => void up.pick(view)}
           style={({ pressed }) => [st.empty, { borderColor: c.lineStrong, opacity: pressed ? 0.6 : 1 }]}
         >
-          {checking ? <ActivityIndicator color={c.muted} /> : <Icon name="plus" size={20} color={c.sky} />}
-          <Text style={[TYPE.buttonCompact, { color: checking ? c.muted : c.sky }]}>{checking ? '영상을 확인하고 있어요' : '앨범에서 고르기'}</Text>
+          {checking ? <ActivityIndicator color={c.muted} /> : <Icon name="plus" size={20} color={c.link} />}
+          <Text style={[TYPE.buttonCompact, { color: checking ? c.muted : c.link }]}>{checking ? '영상을 확인하고 있어요' : '앨범에서 고르기'}</Text>
           {checking ? (
             <Pressable accessibilityRole="button" onPress={() => up.remove(view)} hitSlop={8}>
               <Text style={[TYPE.sub, { color: c.muted }]}>취소</Text>
@@ -636,11 +629,11 @@ function InfoStep(p: {
               }}
               style={({ pressed }) => [
                 st.groundCard,
-                { backgroundColor: on ? c.skyTint : c.card, boxShadow: c.float, borderColor: on ? c.sky : 'transparent', opacity: pressed ? 0.8 : 1 },
+                { backgroundColor: on ? c.skyTint : c.card, boxShadow: c.float, borderColor: on ? c.action : 'transparent', opacity: pressed ? 0.8 : 1 },
               ]}
             >
               {g === 'mound' ? <MoundIcon width={86} /> : <FlatIcon width={86} />}
-              <Text style={[TYPE.card, { color: on ? c.sky : c.ink }]}>{g === 'mound' ? '마운드' : '평지'}</Text>
+              <Text style={[TYPE.card, { color: on ? c.link : c.ink }]}>{g === 'mound' ? '마운드' : '평지'}</Text>
             </Pressable>
           );
         })}
@@ -658,7 +651,7 @@ function InfoStep(p: {
         ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={`던지는 손 ${p.hand === 'L' ? '왼손' : '오른손'}, 바꾸기`} onPress={pickHand} style={st.infoRow}>
           <Text style={[TYPE.body, { color: c.ink, flex: 1, fontWeight: '600' }]}>던지는 손</Text>
-          <Text style={[TYPE.body, { color: c.sky }]}>{p.hand === 'L' ? '왼손' : '오른손'}</Text>
+          <Text style={[TYPE.body, { color: c.link }]}>{p.hand === 'L' ? '왼손' : '오른손'}</Text>
           <Icon name="chevron-right" size={16} color={c.muted} />
         </Pressable>
         <View style={[st.infoRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
@@ -671,7 +664,7 @@ function InfoStep(p: {
             placeholder="미입력"
             placeholderTextColor={c.muted}
             accessibilityLabel="키(센티미터, 선택)"
-            style={[TYPE.body, { color: c.sky, minWidth: 64, minHeight: 44, textAlign: 'right' }]}
+            style={[TYPE.body, { color: c.link, minWidth: 64, minHeight: 44, textAlign: 'right' }]}
           />
           <Text style={[TYPE.sub, { color: c.muted }]}>cm</Text>
         </View>
@@ -790,7 +783,7 @@ function ReviewStep(p: {
           style={({ pressed }) => [st.card, st.consentRow, { backgroundColor: c.card, boxShadow: c.float, opacity: pressed ? 0.7 : 1 }]}
         >
           <View style={[st.consentIcon, { backgroundColor: c.skyTint }]}>
-            <Icon name="shield" size={18} color={c.sky} />
+            <Icon name="shield" size={18} color={c.link} />
           </View>
           <Text style={[TYPE.body, { color: c.ink, fontWeight: '600', flex: 1 }]}>동의 완료</Text>
           <Text style={[TYPE.sub, { color: c.muted }]}>내역 보기</Text>
@@ -818,10 +811,10 @@ function ReviewStep(p: {
           <View
             style={[
               st.box,
-              { borderColor: p.attestNeed ? c.danger : p.attest ? c.sky : c.lineStrong, backgroundColor: p.attest ? c.sky : 'transparent' },
+              { borderColor: p.attestNeed ? c.danger : p.attest ? c.action : c.lineStrong, backgroundColor: p.attest ? c.action : 'transparent' },
             ]}
           >
-            {p.attest ? <Icon name="check" size={12} color="#fff" /> : null}
+            {p.attest ? <Icon name="check" size={12} color={c.onAction} /> : null}
           </View>
           <Text style={[TYPE.body, { flex: 1, color: p.attestNeed ? c.danger : c.ink }]}>{CONSENT_TEXT}</Text>
         </Pressable>
@@ -848,7 +841,6 @@ function SectionHead({ title, action, onAction, c }: { title: string; action: st
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 4 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  cta: { minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   slot: { borderRadius: 22, padding: 14, gap: 12, borderWidth: 1.5 },
   thumb: { width: 76, height: 76, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   playDot: { position: 'absolute', right: 6, bottom: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
@@ -856,7 +848,7 @@ const st = StyleSheet.create({
   smallLink: { minHeight: 32, justifyContent: 'center' },
   linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
   notice: { borderRadius: 14, padding: 12, gap: 4 },
-  card: { borderRadius: 20, padding: 14 },
+  card: SURFACE.card,
   miniThumb: { width: 36, height: 36, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   groundCard: { flex: 1, minHeight: 120, borderRadius: 22, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14 },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52 },

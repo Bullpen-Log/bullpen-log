@@ -8,7 +8,7 @@ import { accountForm } from '~/account/session';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
-import { RADIUS, TYPE, usePalette } from '~/lib/ui';
+import { SPACE, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 
 type FieldErrors = { password?: string; word?: string };
@@ -132,7 +132,7 @@ export default function DeleteAccountScreen() {
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 20, gap: 19 },
+  body: { paddingHorizontal: SPACE.side, paddingTop: SPACE.pad, gap: SPACE.gap },
   intro: { gap: 5 },
   warning: { paddingHorizontal: 15, paddingVertical: 15, borderRadius: RADIUS.control, gap: 7 },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(5, 12, 25, 0.5)' },

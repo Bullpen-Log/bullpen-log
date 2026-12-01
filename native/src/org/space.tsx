@@ -110,5 +110,5 @@ const st = StyleSheet.create({
   left: { position: 'absolute', left: 16, height: 56, justifyContent: 'center' },
   bell: { position: 'absolute', right: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   dot: { position: 'absolute', right: 10, top: 10, width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
-  pickText: { fontSize: 17, fontWeight: '700' },
+  pickText: TYPE.card,
 });

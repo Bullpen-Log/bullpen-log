@@ -10,7 +10,7 @@ import { REST_SESSION_TYPE, SESSION_TYPES } from '@/lib/session-type';
 import { formatSpeed } from '@/lib/units';
 import { VELOCITY_MEMO_MARK } from '@/lib/velocity-meta';
 import { usePrefs } from '~/lib/prefs';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn, rowIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -209,10 +209,10 @@ export function LogList({
                 selected={on}
                 accessibilityState={{ selected: on }}
                 onPress={() => setFilter(x.key)}
-                style={[styles.chip, { backgroundColor: on ? c.sky : withAlpha(c.ink, 0.06) }]}
+                style={[styles.chip, { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) }]}
               >
-                <Text style={[styles.chipText, { color: on ? '#fff' : withAlpha(c.ink, 0.8) }]}>{x.label}</Text>
-                <Text style={[TYPE.num, styles.chipCount, { color: on ? 'rgba(255,255,255,0.8)' : c.muted }]}>{x.count}</Text>
+                <Text style={[styles.chipText, { color: on ? c.onAction : withAlpha(c.ink, 0.8) }]}>{x.label}</Text>
+                <Text style={[TYPE.num, styles.chipCount, { color: on ? c.onAction : c.muted }]}>{x.count}</Text>
               </Press>
             );
           })}
@@ -368,9 +368,9 @@ export function ComparePickBar({ bottom }: { bottom: number }) {
             });
             setCompare({ selecting: false, picked: [null, null] });
           }}
-          style={[styles.compareBtn, { backgroundColor: ready ? c.sky : c.lineStrong }]}
+          style={[styles.compareBtn, { backgroundColor: ready ? c.action : c.chip }]}
         >
-          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}>{ready ? '비교하기' : '두 개를 고르세요'}</Text>
+          <Text style={{ ...TYPE.buttonCompact, color: ready ? c.onAction : c.muted }}>{ready ? '비교하기' : '두 개를 고르세요'}</Text>
         </Press>
       </Animated.View>
     </View>
@@ -501,18 +501,18 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '400' },
   chipCount: { fontSize: 13 },
   empty: { borderRadius: 20, paddingVertical: 32, paddingHorizontal: 16, textAlign: 'center', fontSize: 15, overflow: 'hidden' },
-  month: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  month: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   monthHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, minHeight: 48 },
   monthTitle: { fontSize: 15, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingHorizontal: 20, paddingVertical: 10 },
   slot: { position: 'absolute', left: 4, top: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   slotText: { color: '#fff', fontSize: 11, fontWeight: '800' },
   pickWrap: { position: 'absolute', left: 16, right: 16 },
-  pickBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12, boxShadow: '0 20px 40px -12px rgba(0,0,0,0.25)' },
+  pickBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12 },
   slotChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, maxWidth: 140 },
   compareBtn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
   thumb: { width: 96, aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   rowDate: { fontSize: 15, fontWeight: '600' },
   rowType: { fontSize: 13 },
-  rowSummary: { fontSize: 15, lineHeight: 22, marginTop: 4 },
+  rowSummary: { ...TYPE.body, marginTop: 4 },
 });

@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Text } from 'react-native';
 import { rpc } from '~/lib/rpc';
-import { usePalette } from '~/lib/ui';
+import { CONTROL, TYPE, usePalette } from '~/lib/ui';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { Press } from '~/shell/press';
 
@@ -23,7 +23,7 @@ export function RecordCoachLink({ kind, id, label, jobId }: { kind: 'velocity' |
   const c = usePalette();
   const title = { velocity: '이 구속 기록', report: '이 리포트', week: '이번 주 계획' }[kind] + ' 코치에게 묻기';
   return <Press accessibilityRole="button" onPress={() => pushOpen({ pathname: '/coach-chat', params: { kind, id, label, ...(jobId ? { jobId } : {}) } })}
-    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 }}>
-    <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>{title}</Text>
+    style={{ minHeight: CONTROL.compact, justifyContent: 'center', paddingHorizontal: 12 }}>
+    <Text style={{ ...TYPE.buttonCompact, color: c.link }}>{title}</Text>
   </Press>;
 }

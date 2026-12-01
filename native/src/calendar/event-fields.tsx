@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { datePickerStyle } from '@expo/ui/swift-ui/modifiers';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -14,7 +15,7 @@ import {
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { REMIND_OPTIONS, timeLabel } from '@/lib/calendar-event';
 import { toDateKey } from '@/lib/pitch-stats';
-import { useTheme, type Palette } from '~/lib/ui';
+import { SURFACE, useTheme, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { calendarDateLabel } from './parts';
@@ -33,54 +34,12 @@ export function EventGroup({ children, c }: { children: ReactNode; c: Palette })
     <View
       style={{
         backgroundColor: c.card,
-        borderRadius: 24,
-        padding: 18,
-        gap: 14,
+        ...SURFACE.card,
         boxShadow: c.float,
       }}
     >
       {children}
     </View>
-  );
-}
-export function EventButton({
-  label,
-  onPress,
-  disabled,
-  secondary,
-  c,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  secondary?: boolean;
-  c: Palette;
-}) {
-  return (
-    <Press
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        minHeight: 54,
-        borderRadius: 18,
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 12,
-        backgroundColor: secondary ? c.card : c.action,
-        opacity: disabled ? 0.4 : 1,
-      }}
-    >
-      <Text
-        style={{
-          color: secondary ? c.link : c.onAction,
-          fontSize: 16,
-          fontWeight: '600',
-        }}
-      >
-        {label}
-      </Text>
-    </Press>
   );
 }
 export function EventNotice({
@@ -470,11 +429,10 @@ export function EventPickerOverlay({
             }}
           />
         )}
-        <EventButton
+        <ActionButton
           label="선택 완료"
           disabled={kind !== 'reminder' && Platform.OS !== 'ios' && !validRaw}
           onPress={apply}
-          c={c}
         />
       </Animated.View>
     </View>

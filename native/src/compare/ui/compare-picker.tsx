@@ -205,7 +205,7 @@ export function ComparePicker({
         )}
         {tab === 'mine' ? (
           <View style={[st.row, controls]}>
-            <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
+            <View style={[st.search, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
               <Icon name="search" size={16} color={c.muted} />
               <TextInput
                 value={text}
@@ -243,7 +243,7 @@ export function ComparePicker({
                       it.onPress();
                       if (extra?.returnToVideos) setTab(photosEnabled ? 'photos' : 'mine');
                     }}
-                    style={[st.item, { backgroundColor: it.on ? c.skyTint : c.card }, disabled && { opacity: 0.45 }]}
+                    style={[st.item, { backgroundColor: it.on ? c.skyTint : c.card, boxShadow: c.float }, disabled && { opacity: 0.45 }]}
                   >
                     {extra?.returnToVideos && thumbs[it.key]
                       ? <Image source={thumbSource(thumbs[it.key])} recyclingKey={it.key} contentFit="cover" style={st.referenceThumb} />

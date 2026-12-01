@@ -9,7 +9,7 @@ import { SWING_GUIDE_CHECKS, swingForHand } from '@/lib/swing-lab-meta';
 import { Badge, s } from '~/community/parts';
 import { rpc } from '~/lib/rpc';
 import { loadJson, saveJson } from '~/lib/store';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 
 /**
@@ -47,7 +47,7 @@ export function SwingRow({ item, name, last, onRemoved, c }: { item: SwingListIt
         onPress={() => router.push(`/swing/${item.id}` as Href)}
         style={({ pressed }) => [{ flex: 1, gap: 3, opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }} numberOfLines={1}>
+        <Text style={{ ...TYPE.card, color: c.ink }} numberOfLines={1}>
           {name}
           {item.when ? <Text style={[s.meta, { color: c.muted, fontWeight: '400' }]}>{`  ${item.when}`}</Text> : null}
         </Text>
@@ -78,7 +78,7 @@ export function Points({ items, c }: { items: readonly string[]; c: Palette }) {
       {items.map((text) => (
         <View key={text} style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 8, backgroundColor: c.action }} />
-          <Text style={{ flex: 1, color: c.ink, fontSize: 15, lineHeight: 22 }}>{text}</Text>
+          <Text style={{ flex: 1, ...TYPE.body, color: c.ink }}>{text}</Text>
         </View>
       ))}
     </View>
@@ -116,8 +116,8 @@ export function SwingChecklist({ hand, c }: { hand: LabHand; c: Palette }) {
             }}
             style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}
           >
-            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? c.sky : c.line, backgroundColor: on ? c.sky : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {on ? <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text> : null}
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? c.action : c.line, backgroundColor: on ? c.action : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {on ? <Text style={{ color: c.onAction, fontSize: 13, fontWeight: '800' }}>✓</Text> : null}
             </View>
             <Text style={{ flex: 1, color: on ? c.muted : c.ink, fontSize: 15 }}>{swingForHand(x.title, hand)}</Text>
           </Pressable>
@@ -127,7 +127,7 @@ export function SwingChecklist({ hand, c }: { hand: LabHand; c: Palette }) {
         <Text style={[s.meta, { color: all ? c.ok : c.muted, fontWeight: '600' }]}>{all ? '다 됐어요. 찍어도 돼요' : `${count} / ${SWING_GUIDE_CHECKS.length}`}</Text>
         {count > 0 ? (
           <Pressable accessibilityRole="button" onPress={() => save(new Set())} hitSlop={8} style={{ minHeight: 32, justifyContent: 'center' }}>
-            <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>다시</Text>
+            <Text style={{ ...TYPE.buttonCompact, color: c.link }}>다시</Text>
           </Pressable>
         ) : null}
       </View>

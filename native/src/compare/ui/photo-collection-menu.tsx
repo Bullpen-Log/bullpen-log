@@ -64,10 +64,10 @@ export function PhotoCollectionMenu({ library, onClose, onSelect, onBrowse, onFi
       style={[st.flex, { paddingTop: inset.top, paddingBottom: inset.bottom,
         paddingLeft: inset.left + SPACE.side, paddingRight: inset.right + SPACE.side, backgroundColor: c.page }]}>
       <View style={st.heading}>
-        <Text accessibilityRole="header" style={[TYPE.card, st.flex, { color: c.ink }]}>앨범 및 분류</Text>
+        <Text accessibilityRole="header" style={[TYPE.section, st.flex, { color: c.ink }]}>앨범 및 분류</Text>
         <IconBtn label="앨범 및 분류 닫기" icon="x" onPress={() => close()} />
       </View>
-      {readable && <View style={[st.search, { borderColor: c.line, backgroundColor: c.card }]}>
+      {readable && <View style={[st.search, { borderColor: c.line, backgroundColor: c.card, boxShadow: c.float }]}>
         <Icon name="search" size={17} color={c.muted} />
         <TextInput accessibilityLabel="앨범 검색" placeholder="앨범 · 폴더 이름 검색" placeholderTextColor={c.muted}
           autoCorrect={false} returnKeyType="search" value={query} onChangeText={setQuery} style={[st.input, { color: c.ink }]} />

@@ -8,7 +8,7 @@ import {
 import { resultObservation, resultRating, resultValue } from '@/lib/pitch-3d/v2/report-readout';
 import { nextStepsOf, reportLead } from '@/lib/pitch-3d/v2/report-view';
 import { compareDeltaText, compareRangeText, prevDateText, PREV_CONFIRM, type PreviousComparison } from '@/lib/pitch-3d/v2/compare-view';
-import { TYPE, type Palette } from '~/lib/ui';
+import { SURFACE, RADIUS, TYPE, type Palette } from '~/lib/ui';
 import { type Href, router } from 'expo-router';
 import { canOpen, noticeLocked, pushOpen } from '~/shell/release';
 import { leaveTo } from '~/shell/web-nav';
@@ -266,8 +266,8 @@ export function CompareCard({ c, prev }: { c: Palette; prev: PreviousComparison 
 
 const s = StyleSheet.create({
   secLabel: { paddingHorizontal: 4 },
-  card: { borderRadius: 16, padding: 14 },
-  list: { borderRadius: 16, overflow: 'hidden' },
+  card: SURFACE.card,
+  list: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   phase: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 3, paddingBottom: 5 },
   phaseHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },

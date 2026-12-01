@@ -1,3 +1,4 @@
+import { usePalette, RADIUS, TYPE } from '~/lib/ui';
 import { useEffect, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -215,13 +216,14 @@ export function InfoPill({ children, tone }: { children: ReactNode; tone?: 'warn
 
 /** 두 칸 고르개 — 웹 Segmented(회색 바탕 위 흰 칸) */
 export function Segmented({ items, value, onChange }: { items: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  const c = usePalette();
   return (
-    <View style={st.seg}>
+    <View style={[st.seg, { backgroundColor: c.chip }]}>
       {items.map((it) => {
         const on = it.value === value;
         return (
-          <Press select selected={on} key={it.value} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(it.value)} style={[st.segItem, on && st.segOn]}>
-            <Text style={[st.segText, on && { fontWeight: '700' }]}>{it.label}</Text>
+          <Press select selected={on} key={it.value} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(it.value)} style={[st.segItem, on && { backgroundColor: c.card, boxShadow: c.float }]}>
+            <Text style={[TYPE.buttonCompact, { color: on ? c.ink : c.muted }]}>{it.label}</Text>
           </Press>
         );
       })}
@@ -230,10 +232,8 @@ export function Segmented({ items, value, onChange }: { items: { value: string; 
 }
 
 const st = StyleSheet.create({
-  seg: { flexDirection: 'row', padding: 3, borderRadius: 14, backgroundColor: '#e5e5ea' },
+  seg: { flexDirection: 'row', padding: 3, borderRadius: RADIUS.inset },
   segItem: { flex: 1, minHeight: 40, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segOn: { backgroundColor: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,0.15)' },
-  segText: { fontSize: 15, fontWeight: '500', color: '#1d1d1f' },
   chrome: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   pill: {
     height: 36,

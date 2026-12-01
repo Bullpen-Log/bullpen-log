@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import { LabPracticeCard } from '~/lab/practice-card';
 import * as Haptics from 'expo-haptics';
@@ -41,7 +42,7 @@ import { CompareCard, ResultCard, RxCard, STAGE_BG, TrainingAction } from '~/lab
 import { LabDrillSheet, type DrillSelection } from '~/lab/drill-sheet';
 import { canOpen, noticeLocked, releaseNow } from '~/shell/release';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
@@ -167,9 +168,7 @@ export default function LabScreen() {
           {failed ? (
             <>
               <Text style={[s.body, s.center, { color: c.ink }]}>{failed}</Text>
-              <Pressable onPress={reload} accessibilityRole="button" style={[s.pill, { backgroundColor: c.action }]}>
-                <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-              </Pressable>
+              <ActionButton compact label="다시 불러오기" onPress={reload} />
             </>
           ) : (
             <ActivityIndicator />
@@ -376,8 +375,8 @@ function AttestBox({ checked, onChange, c }: { checked: boolean; onChange: (v: b
       onPress={() => onChange(!checked)}
       style={[s.notice, { backgroundColor: c.card, borderColor: c.line, alignItems: 'flex-start' }]}
     >
-      <View style={{ width: 22, height: 22, borderRadius: 6, marginTop: 1, borderWidth: 2, borderColor: checked ? c.sky : c.lineStrong, backgroundColor: checked ? c.sky : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-        {checked ? <Icon name="check" size={12} color="#fff" /> : null}
+      <View style={{ width: 22, height: 22, borderRadius: 6, marginTop: 1, borderWidth: 2, borderColor: checked ? c.action : c.lineStrong, backgroundColor: checked ? c.action : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        {checked ? <Icon name="check" size={12} color={c.onAction} /> : null}
       </View>
       <Text style={[s.small, { flex: 1, color: c.ink, lineHeight: 20 }]}>{CONSENT_TEXT}</Text>
     </Pressable>
@@ -582,7 +581,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
         }}
         style={({ pressed }) => [s.compareBtn, { backgroundColor: c.card, boxShadow: c.float, opacity: pressed ? 0.75 : 1 }]}
       >
-        <Icon name="film" size={18} color={c.sky} />
+        <Icon name="film" size={18} color={c.link} />
         <Text style={[s.bodyBold, { color: c.ink }]}>{viewerFailed ? '원본으로 확인' : '원본과 비교'}</Text>
       </Pressable>
     ) : (
@@ -915,9 +914,9 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   headTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  body: { fontSize: 15 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.buttonCompact,
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
   numeric: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   pill: { minHeight: 44, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center' },
@@ -925,7 +924,7 @@ const s = StyleSheet.create({
   video: { width: '100%', aspectRatio: 4 / 5, maxHeight: 420, borderRadius: 14, backgroundColor: '#000', overflow: 'hidden' },
   stage: { borderRadius: 24, padding: 10, gap: 8, overflow: 'hidden' },
   compareBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, borderRadius: 16 },
-  compareBox: { borderRadius: 22, padding: 12, gap: 10 },
+  compareBox: SURFACE.card,
   list: { borderRadius: 14, overflow: 'hidden' },
   metric: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
   metricRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 6 },

@@ -10,7 +10,7 @@ import {
 } from '@/lib/wiki';
 import { useWiki } from '@/lib/wiki/context';
 import { READABLE } from '~/lib/layout';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { PhotoCredit } from './article';
@@ -39,11 +39,11 @@ export function WikiHome({ c, bottom }: { c: Palette; bottom: number }) {
   const open = (id: string) => reader?.openFull(id);
   const first = firstTerms.map((id) => wikiById(id)).filter((a) => a !== undefined);
   const gear = photoGear.map((id) => wikiById(id)).filter((a) => a !== undefined);
-  const card = { borderRadius: 16, backgroundColor: c.card } as const;
+  const card = { borderRadius: RADIUS.card, backgroundColor: c.card, boxShadow: c.float } as const;
   const half = { flexBasis: '47%', flexGrow: 1 } as const;
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[{ padding: 16, paddingBottom: bottom + 32, gap: 24 }, READABLE]}>
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: bottom + 32, gap: SPACE.section }, READABLE]}>
       <Text style={[TYPE.body, { color: c.muted }]}>{WIKI_SUBTITLE}</Text>
 
       <View style={{ gap: 12 }}>
@@ -74,7 +74,7 @@ export function WikiHome({ c, bottom }: { c: Palette; bottom: number }) {
                 select
                 selected={on}
                 onPress={() => setCategory(on ? null : k.id)}
-                style={[half, card, { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingHorizontal: 12, borderWidth: 1, borderColor: on ? c.ok : 'transparent', backgroundColor: on ? withAlpha(c.ok, 0.12) : c.card }]}
+                style={[half, card, { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingHorizontal: 12, borderWidth: 1, borderColor: on ? c.link : 'transparent', backgroundColor: on ? c.skyTint : c.card }]}
               >
                 <CategoryBadge id={k.id} c={c} size={36} />
                 <View style={{ flex: 1 }}>
@@ -95,7 +95,7 @@ export function WikiHome({ c, bottom }: { c: Palette; bottom: number }) {
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {first.map((a) => (
-                <Press key={a.id} card accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.reading.card}`} onPress={() => open(a.id)} style={[half, card, { padding: 16, gap: 6 }]}>
+                <Press key={a.id} card accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.reading.card}`} onPress={() => open(a.id)} style={[half, card, { padding: SPACE.gap, gap: 6 }]}>
                   <BallArc c={c} />
                   <Text style={[TYPE.card, { color: c.ink }]}>{a.title}</Text>
                   <Text style={[TYPE.body, { color: c.muted }]}>{a.reading.card}</Text>

@@ -18,7 +18,7 @@ import {
   type TrainingStepKey,
 } from '@/lib/training/setup-answers';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { leaveTo, openWebAfter } from '~/shell/web-nav';
 import { SummaryRows } from '~/setup/frame';
 import { TrainingFrame, TrainingOption } from '~/setup/training-frame';
@@ -198,12 +198,12 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
       {step === 'summary' ? (
         <View style={{ gap: 16 }}>
           <SummaryRows rows={trainingAnswerLines(a, { askHand })} c={c} />
-          <View style={{ backgroundColor: c.skyTint, borderRadius: 14, padding: 14, gap: 5 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="circle-check" size={16} color={c.link} /><Text style={{ color: c.ink, fontSize: 14, fontWeight: '700' }}>이 설정으로 시작해요</Text></View>
-            <Text style={{ color: c.ink, fontSize: 14, lineHeight: 20 }}>{hasSetup ? '경력은 운동 선택에, 횟수와 시간은 새 계획의 시작 기준에 반영돼요. 이미 만든 오늘 일정은 그대로예요.' : '경력은 운동 선택에, 횟수와 시간은 첫 계획의 시작 기준에 반영돼요.'}</Text>
+          <View style={{ ...SURFACE.inset, backgroundColor: c.skyTint }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="circle-check" size={16} color={c.link} /><Text style={[TYPE.card, { color: c.ink }]}>이 설정으로 시작해요</Text></View>
+            <Text style={[TYPE.body, { color: c.ink }]}>{hasSetup ? '경력은 운동 선택에, 횟수와 시간은 새 계획의 시작 기준에 반영돼요. 이미 만든 오늘 일정은 그대로예요.' : '경력은 운동 선택에, 횟수와 시간은 첫 계획의 시작 기준에 반영돼요.'}</Text>
           </View>
-          <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>{programNote(a, age, basicsDone)}</Text>
-          {!hasSetup ? <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19 }}>오늘 운동 일정은 체크인을 남긴 뒤 만들 수 있어요.</Text> : null}
+          <Text style={[TYPE.sub, { color: c.muted }]}>{programNote(a, age, basicsDone)}</Text>
+          {!hasSetup ? <Text style={[TYPE.sub, { color: c.muted }]}>오늘 운동 일정은 체크인을 남긴 뒤 만들 수 있어요.</Text> : null}
         </View>
       ) : null}
     </TrainingFrame>

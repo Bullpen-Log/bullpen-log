@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
@@ -13,7 +14,7 @@ import { PICK_ORIGINAL } from '~/pitch/attach';
 import { SwingRow } from '~/swing/parts';
 import { INTAKE_WEB_PATH } from '~/admin/intake-nav';
 import { useMenu } from '~/shell/menu-store';
-import { usePalette, type Palette } from '~/lib/ui';
+import { TYPE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -157,9 +158,9 @@ function UploadCard({ marker, heightCm, defaultHand, onDone, c }: { marker: bool
   };
 
   return (
-    <View style={{ borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.card, boxShadow: c.float }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <View style={{ gap: 2 }}>
-        <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{marker ? '마커 샘플 올리기' : '타자 샘플 올리기'}</Text>
+        <Text style={{ ...TYPE.card, color: c.ink }}>{marker ? '마커 샘플 올리기' : '타자 샘플 올리기'}</Text>
         <Text style={[s.meta, { color: c.muted }]}>
           {marker ? SWING_MARKER_NOTE : `두 폰으로 같은 스윙을 동시에 찍은 원본만 올릴 수 있어요. 영상 하나에 ${LAB_MAX_VIDEO_MB}MB까지예요.`}
         </Text>
@@ -252,14 +253,7 @@ function UploadCard({ marker, heightCm, defaultHand, onDone, c }: { marker: bool
       {extraError ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{extraError}</Text> : null}
       {pairBlock ? <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>{pairBlock}</Text> : null}
 
-      <Pressable
-        accessibilityRole="button"
-        disabled={!ready}
-        onPress={() => void upload()}
-        style={[s.primary, { marginTop: 0, backgroundColor: c.action, opacity: ready || busy ? 1 : 0.4 }]}
-      >
-        <Text style={s.primaryText}>{progress ? `${swingViewShort(progress.view)} 영상 올리는 중 ${progress.percent}%` : busy ? '올리는 중…' : '짝으로 올리기'}</Text>
-      </Pressable>
+      <ActionButton label={progress ? `${swingViewShort(progress.view)} 영상 올리는 중 ${progress.percent}%` : busy ? '올리는 중…' : '짝으로 올리기'} disabled={!ready} busy={busy} onPress={() => void upload()} />
     </View>
   );
 }

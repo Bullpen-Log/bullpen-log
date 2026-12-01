@@ -10,7 +10,7 @@ import { CompareSessions } from '~/compare/ui/session-list';
 import { CompareSessionPicker } from '~/compare/ui/session-picker';
 import { sourceFromItem, Workbench } from '~/compare/ui/workbench';
 import { pageSlice, pageText, perPage } from '~/compare/workspace-layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { dateKeyOf } from '~/pitch/api';
 import { useAllLogs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
@@ -195,7 +195,7 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
                     style={[st.logRow, { minHeight: rowH, backgroundColor: c.card, boxShadow: c.float }]}
                   >
                     <View style={[st.check, { borderColor: n >= 0 ? c.action : c.line, backgroundColor: n >= 0 ? c.action : 'transparent' }]}>
-                      {n >= 0 ? <Text style={st.checkText}>{n === 0 ? 'A' : 'B'}</Text> : null}
+                      {n >= 0 ? <Text style={[st.checkText, { color: c.onAction }]}>{n === 0 ? 'A' : 'B'}</Text> : null}
                     </View>
                     <Text numberOfLines={1} style={[TYPE.card, { flex: 1, color: c.ink }]}>
                       {v.label}
@@ -236,12 +236,12 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, minHeight: 56 },
   barButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   barMid: { position: 'absolute', left: 96, right: 96, bottom: 12, alignItems: 'center' },
-  barTitle: { fontSize: 19, fontWeight: '700', letterSpacing: -0.4 },
+  barTitle: TYPE.section,
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
-  primary: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
+  primary: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.side, paddingVertical: CONTROL.gap },
   foot: { paddingHorizontal: 16, paddingTop: 10, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
   pageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44 },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 14, paddingHorizontal: 14 },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  checkText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  checkText: { fontSize: 13, fontWeight: '700' },
 });
