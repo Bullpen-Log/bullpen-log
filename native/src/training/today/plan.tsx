@@ -2,11 +2,12 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { NO_WORKOUT_KIND, WORKOUT_KINDS } from '@/lib/checkin';
 import { findFocus, focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { formatAmount } from '@/lib/exercise-meta';
+import { withJosa } from '@/lib/korean';
 import { formatSummary, volumeIn } from '@/lib/workout/summarize';
 import type { OutingLineText } from '@/lib/outing-line';
 import type { WeightUnit } from '@/lib/units';
@@ -382,6 +383,12 @@ export function PlanBody({
     }
     await a.reload();
   };
+  /* 줄의 [삭제](2026-12-03) — 밀어서 빼기와 같은 동작, 보이는 단추라 한 번 묻는다 */
+  const confirmRemove = (r: TodayRow) =>
+    Alert.alert(`${withJosa(r.title, '을/를')} 목록에서 뺄까요?`, r.done ? '완료 체크도 함께 지워져요.' : undefined, [
+      { text: '그대로 두기', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => void remove(r) },
+    ]);
 
   const list = (
     <View style={{ gap: 12 }}>
@@ -407,7 +414,7 @@ export function PlanBody({
             {g.label}
           </Text>
           {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} />
+            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} onDelete={data.resume ? undefined : () => confirmRemove(r)} />
           ))}
         </View>
       ))}
@@ -520,6 +527,7 @@ function ExerciseRow({
   onStar,
   onRemove,
   onSwap,
+  onDelete,
 }: {
   r: TodayRow;
   unit: WeightUnit;
@@ -529,6 +537,8 @@ function ExerciseRow({
   onRemove: () => void;
   /** 운동 시작 전 교체 — 완료한 운동은 없음 */
   onSwap?: () => void;
+  /** 목록에서 빼기(보이는 단추) — 운동 진행 중에는 없음 */
+  onDelete?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const last = r.last ? formatAmount(r.last, unit) : null;
@@ -574,7 +584,7 @@ function ExerciseRow({
               {r.thumbUrl ? <Thumb uri={r.thumbUrl} style={[st.thumb, { backgroundColor: c.line }]} /> : null}
             </Press>
           </View>
-          {last || hasVideo || onSwap ? (
+          {last || hasVideo || onSwap || onDelete ? (
             <View style={[s.between, s.divider, { borderTopColor: c.line, minHeight: 40 }]}>
               <Text numberOfLines={1} style={[s.tiny, { flex: 1, color: c.muted }]}>
                 {last && r.last ? (
@@ -586,6 +596,11 @@ function ExerciseRow({
               {onSwap ? (
                 <Press accessibilityRole="button" accessibilityLabel={`${r.title} 교체`} onPress={onSwap} style={st.lineBtn}>
                   <Text style={[s.smallBold, { color: c.link }]}>교체</Text>
+                </Press>
+              ) : null}
+              {onDelete ? (
+                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 삭제`} onPress={onDelete} style={st.lineBtn}>
+                  <Text style={[s.smallBold, { color: c.danger }]}>삭제</Text>
                 </Press>
               ) : null}
               {hasVideo ? (
