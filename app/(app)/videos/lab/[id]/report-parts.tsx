@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button, ButtonLink } from '@/components/ui';
 import { labGuideHref } from '@/lib/pitch-lab-guide';
+import { focusLabel } from '@/lib/exercise-meta';
 import { compareDeltaText, compareRangeText, prevDateText, PREV_CONFIRM, type PreviousComparison } from '@/lib/pitch-3d/v2/compare-view';
 import {
   REPORT_STATUS_TEXT,
@@ -174,7 +175,7 @@ export function Summary({ report, onScene }: { report: PitchReport; onScene: (it
       {it ? (
         <div className={`space-y-2.5 ${judged > 0 ? 'border-t border-line pt-4' : ''}`}>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xl font-bold text-ink">{it.element}</span>
+            <span className="text-xl font-bold text-ink">{focusLabel(it.element)}</span>
             <StatusTag status={it.status} />
           </div>
           <p className="text-base leading-normal text-ink break-keep">{itemSay(it)}</p>
@@ -227,7 +228,7 @@ export function FlowCard({
               >
                 <Dot status={i.status} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold text-ink">{i.element}</span>
+                  <span className="block text-base font-semibold text-ink">{focusLabel(i.element)}</span>
                   <span className="block truncate text-footnote text-muted">{ELEMENT_PLAIN[i.element] ?? ''}</span>
                 </span>
                 <span className="shrink-0 text-right">
@@ -270,7 +271,7 @@ function RxBlock({ rx, drills }: { rx: ElementRx; drills: ElementRx['weeks'][num
   return (
     <div className="space-y-2.5 rounded-2xl bg-surface p-(--block-pad)">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-base font-semibold text-ink">{rx.element}</span>
+        <span className="text-base font-semibold text-ink">{focusLabel(rx.element)}</span>
         <span className={`inline-flex rounded-full px-2.5 py-0.5 text-footnote ${improve ? 'bg-warn-bg text-warn' : 'border border-warn text-warn'}`}>
           {improve ? '고칠 점' : '경계'}
         </span>
@@ -383,7 +384,7 @@ export function RxCard({
       {blocks.map((b) => (
         <RxBlock key={b.rx.element} rx={b.rx} drills={b.drills} />
       ))}
-      {report.later.length > 0 && <p className="px-1 text-footnote text-muted break-keep">다음 차례 · {report.later.join(' · ')}</p>}
+      {report.later.length > 0 && <p className="px-1 text-footnote text-muted break-keep">다음 차례 · {report.later.map(focusLabel).join(' · ')}</p>}
       {ctaOpen ? (
         <ButtonLink href={href} size="lg" className="w-full">
           {cta.label}
@@ -422,7 +423,7 @@ export function CompareCard({ prev }: { prev: PreviousComparison }) {
               {prev.rows.map((r) => (
                 <li key={r.key} className="flex items-baseline justify-between gap-3 py-2.5">
                   <span className="min-w-0">
-                    <span className="block text-sm text-ink">{r.element}</span>
+                    <span className="block text-sm text-ink">{focusLabel(r.element)}</span>
                     <span className="block text-caption text-muted break-keep">{r.label}</span>
                   </span>
                   <span className="shrink-0 text-right">

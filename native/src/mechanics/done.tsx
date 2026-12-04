@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { focusLabel } from '@/lib/exercise-meta';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, type DrillRecordSnapshot, type MechanicsFinishSummary } from '@/lib/mechanics/program';
 import { SKILL_STAGES } from '@/lib/mechanics/progression';
@@ -229,8 +230,8 @@ function ProgressCard({ summary, c }: { summary: MechanicsFinishSummary; c: Pale
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
         {p.elements.map((e) => (
           <View key={e.element} style={{ gap: 8 }}>
-            <Text style={[s.bodyBold, { color: c.ink }]}>{e.element} 학습 단계</Text>
-            <View style={s.stages} accessibilityLabel={`${e.element} 지금 ${e.stage} 단계`}>
+            <Text style={[s.bodyBold, { color: c.ink }]}>{focusLabel(e.element)} 학습 단계</Text>
+            <View style={s.stages} accessibilityLabel={`${focusLabel(e.element)} 지금 ${e.stage} 단계`}>
               {SKILL_STAGES.map((st) => {
                 const on = st === e.stage;
                 return (

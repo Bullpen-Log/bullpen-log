@@ -16,7 +16,7 @@
  * 처방은 3주 프로그램이 아니라 한 번 보는 '개선 드릴'(요소마다 기초 → 연결 → 통합 하나씩) — 새로 3주 처방을 시작하지 않는다(lib/mechanics/focus-load.ts).
  */
 import { REPORT_CRITERIA, RX_START_STAGE } from '@/lib/pitch-3d/v2/report-policy';
-import { DRILL_STAGE_NAMES, type FOCUS_POINTS } from '@/lib/exercise-meta';
+import { DRILL_STAGE_NAMES, focusLabel, type FOCUS_POINTS } from '@/lib/exercise-meta';
 import { drillPurposeViews, type MechanicsDrillView } from '@/lib/mechanics/drills';
 import { mechanicsElement } from '@/lib/mechanics/elements';
 import { doseOf, doseText } from '@/lib/mechanics/program';
@@ -901,10 +901,10 @@ export function buildReport(result: Pick<Pitch3dV2Ok, 'joints' | 't' | 'events' 
     const improve = primary.status === 'improve';
     headline = {
       tone: improve ? 'improve' : 'edge',
-      tag: `${primary.element} · ${improve ? '고칠 점' : '경계'}`,
+      tag: `${focusLabel(primary.element)} · ${improve ? '고칠 점' : '경계'}`,
       title: improve
         ? `${FAULT_TEXT[primary.fault]}\n여기부터 고쳐요.`
-        : `확인한 ${primary.element} 지표가 경계에 있어요.\n기초 동작부터 확인해요.`,
+        : `확인한 ${focusLabel(primary.element)} 지표가 경계에 있어요.\n기초 동작부터 확인해요.`,
       why: WHY_SHORT[primary.element],
       frame: primary.frame,
       moment: momentName(result, primary.frame),
@@ -925,7 +925,7 @@ export function buildReport(result: Pick<Pitch3dV2Ok, 'joints' | 't' | 'events' 
       tag: null,
       title:
         (evaluated.length === 1
-          ? `${evaluated[0].element} 지표는 ${evaluated[0].status === 'good' ? '좋아요' : '보통이에요'}.`
+          ? `${focusLabel(evaluated[0].element)} 지표는 ${evaluated[0].status === 'good' ? '좋아요' : '보통이에요'}.`
           : `평가한 ${coverage.evaluated}개 지표에 고칠 점이 없어요.`) + (rest ? `\n${rest}` : ''),
       why: '이 결과는 확인한 지표의 평가예요. 투구 동작 전체에 대한 결론은 아니에요.',
       frame: result.events.release,
@@ -1020,7 +1020,7 @@ export function jobReportSummary(job: { report?: unknown; shownJobId: string | n
 /** 목록 줄의 꼬리표 — 주 문제 '브레이크' · '드리프트 · 경계', 없으면 확인 범위 '수치 6/6 · 평가 1/6'(참고를 좋음 · 문제로 세지 않는다) */
 export function summaryChip(s: ReportSummary | null): { text: string; tone: 'improve' | 'edge' | 'good' | 'muted' } | null {
   if (!s) return null;
-  if (s.primary) return { text: `${s.primary.element}${s.primary.level === 'improve' ? '' : ' · 경계'}`, tone: s.primary.level };
+  if (s.primary) return { text: `${focusLabel(s.primary.element)}${s.primary.level === 'improve' ? '' : ' · 경계'}`, tone: s.primary.level };
   if (!s.coverage) return { text: s.judged ? '확인 범위 보기' : '판정 못 함', tone: 'muted' };
   const measured = measuredCount(s.coverage);
   if (measured === 0) return { text: '확인 어려움', tone: 'muted' };

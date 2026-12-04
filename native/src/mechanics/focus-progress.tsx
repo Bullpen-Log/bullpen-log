@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { DRILL_EQUIPMENT } from '@/lib/exercise-meta';
+import { DRILL_EQUIPMENT, focusLabel } from '@/lib/exercise-meta';
 import type { FocusView } from '@/lib/mechanics/program';
 import { SKILL_STAGES } from '@/lib/mechanics/progression';
 import type { Palette } from '~/lib/ui';
@@ -90,7 +90,7 @@ export function FocusProgress({ focus, reload, c }: { focus: FocusView; reload: 
       {skill.elements.map((e) => (
         <View key={e.fault} style={{ gap: 8, paddingVertical: 8 }}>
           <Text style={{ color: c.ink, fontWeight: '600' }}>
-            {e.element} · {e.stage}
+            {focusLabel(e.element)} · {e.stage}
             {e.finished ? ' 자가 확인 완료' : ' 연습 중'}
           </Text>
           <Text style={{ color: c.ink }}>동작 목표: {e.cue}</Text>

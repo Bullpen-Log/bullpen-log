@@ -30,7 +30,7 @@ assert.match(html, /투구 분석 리포트/);
 assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
 assert.doesNotMatch(html, /<img src=x/);
 assert.match(html, /data:image\/jpeg;base64,YWJj/);
-for (const name of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '스로잉']) assert.ok(html.includes(name), name);
+for (const name of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '탑 포지션']) assert.ok(html.includes(name), name);
 assert.match(html, /확인 어려움/);
 assert.match(html, /원본 영상은 포함되지 않습니다/);
 assert.doesNotMatch(reportExportHtml(report, '', '', 'data:image/jpeg;base64,abc" onerror="alert(1)'), /<figure>/);

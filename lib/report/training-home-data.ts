@@ -1,4 +1,5 @@
 import 'server-only';
+import { focusLabel } from '@/lib/exercise-meta';
 import { prisma } from '@/lib/prisma';
 import { loadTodayCoreCached, type UserForToday } from '@/lib/report/today-data';
 import { TRAINING_SCREEN_TEXT, trainingScreenOf } from '@/lib/report/training-screen';
@@ -250,8 +251,8 @@ export async function mechanicsCardData(userId: string): Promise<TrainingCard> {
         ? '오늘 세션을 마쳤어요'
         : rx
           ? rx.skill
-            ? `${rx.stage} 연습 · ${rx.rx[0].element} · 드릴 ${session.length}개`
-            : `처방 ${rx.done + 1}/${rx.total} · ${rx.rx[0].element} · 드릴 ${session.length}개`
+            ? `${rx.stage} 연습 · ${focusLabel(rx.rx[0].element)} · 드릴 ${session.length}개`
+            : `처방 ${rx.done + 1}/${rx.total} · ${focusLabel(rx.rx[0].element)} · 드릴 ${session.length}개`
           : `${level.name} ${program.index + 1}번 세션 · 드릴 ${session.length}개 · 15~20분`,
     {
       tone: program.finishedToday || completed ? 'done' : 'normal',

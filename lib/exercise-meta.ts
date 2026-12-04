@@ -456,8 +456,17 @@ export const FOCUS_POINT_DESC: Record<(typeof FOCUS_POINTS)[number], string> = {
   '상하체 분리': '골반이 먼저 돌고 상체는 늦게 따라온다',
   브레이크: '앞다리가 딛고 버텨 몸을 멈춘다',
   '몸통 회전': '멈춘 힘을 몸통이 돌려 팔로 넘긴다',
-  스로잉: '팔 동작 교정이나 던지는 속도 자체를 집중 훈련한다',
+  스로잉: '앞발이 닿을 때 팔이 다 올라와 있게 한다',
 };
+
+/**
+ * 화면에 보이는 요소 이름 — 저장 열쇠는 FOCUS_POINTS 그대로다(드릴 focusPoints · 메카닉 진행 기록이 이 글자로 묶여 있다).
+ * 2026-12-05 김민: 스로잉 판정은 앞발이 닿을 때 팔 자세라 화면에서는 '탑 포지션'.
+ */
+const FOCUS_LABEL: Partial<Record<(typeof FOCUS_POINTS)[number], string>> = { 스로잉: '탑 포지션' };
+export function focusLabel(name: string): string {
+  return FOCUS_LABEL[name as (typeof FOCUS_POINTS)[number]] ?? name;
+}
 
 /**
  * 드릴의 단계 — 쉬운 것부터(2026-10-04). 메카닉 프로그램이 이 차례로 올라간다.

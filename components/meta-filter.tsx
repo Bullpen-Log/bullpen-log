@@ -9,6 +9,8 @@ type FilterGroup = {
   key: string;
   label: string;
   options: readonly string[];
+  /** 칩에 보일 이름 — 값(키)은 그대로 두고 보이는 글만 바꿀 때 */
+  labelOf?: (option: string) => string;
 };
 
 export type FilterState = Record<string, string[]>;
@@ -75,7 +77,7 @@ export function MetaFilter({
                       : 'border-transparent bg-ink/6 text-ink/80 desk:border-line desk:bg-surface-2 desk:text-muted desk:hover:border-sky-soft desk:hover:text-ink'
                   }`}
                 >
-                  {group.key === 'equipment' ? equipmentName(option) : option}
+                  {group.labelOf ? group.labelOf(option) : group.key === 'equipment' ? equipmentName(option) : option}
                 </button>
               );
             })}

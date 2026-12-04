@@ -13,6 +13,7 @@ import {
   type ReportGauge,
   type ReportStatus,
 } from '@/lib/pitch-3d/v2/report';
+import { focusLabel } from '@/lib/exercise-meta';
 import { nextStepsOf, reportGrade, type ReportNextStep } from '@/lib/pitch-3d/v2/report-view';
 import { TYPE, type Palette } from '~/lib/ui';
 import { type Href, router } from 'expo-router';
@@ -178,7 +179,7 @@ export function ElementTiles({ c, report, onOpen }: { c: Palette; report: PitchR
           <Pressable
             key={it.element}
             accessibilityRole="button"
-            accessibilityLabel={`${it.element}, ${it.value ?? '측정값 없음'}, ${REPORT_STATUS_TEXT[it.status]}`}
+            accessibilityLabel={`${focusLabel(it.element)}, ${it.value ?? '측정값 없음'}, ${REPORT_STATUS_TEXT[it.status]}`}
             onPress={() => {
               void Haptics.selectionAsync();
               onOpen(it);
@@ -189,7 +190,7 @@ export function ElementTiles({ c, report, onOpen }: { c: Palette; report: PitchR
             ]}
           >
             <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
-              {it.element}
+              {focusLabel(it.element)}
             </Text>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[TYPE.num, { fontSize: 19, color: it.value != null ? c.ink : c.lineStrong }]}>
               {it.value ?? '–'}
@@ -222,7 +223,7 @@ function RxBlock({ c, rx, drills, find }: { c: Palette; rx: ElementRx; drills: R
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Text style={[TYPE.card, { color: c.ink }]}>{rx.element}</Text>
+        <Text style={[TYPE.card, { color: c.ink }]}>{focusLabel(rx.element)}</Text>
         <StatusTag c={c} status={rx.level === 'improve' ? 'improve' : 'edge'} />
       </View>
       <Text style={[TYPE.reading, { color: c.ink, fontWeight: '600' }]}>“{rx.cue}”</Text>
@@ -251,7 +252,7 @@ function RxBlock({ c, rx, drills, find }: { c: Palette; rx: ElementRx; drills: R
       ) : null}
       {find ? (
         <Pressable onPress={find} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
-          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>투구 드릴에서 ‘{rx.element}’ 드릴 더 찾기 ›</Text>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>투구 드릴에서 ‘{focusLabel(rx.element)}’ 드릴 더 찾기 ›</Text>
         </Pressable>
       ) : null}
     </View>
@@ -365,7 +366,7 @@ export function RxCard({
             style={({ pressed }) => [s.fold, { backgroundColor: c.card, boxShadow: c.float, opacity: pressed ? 0.7 : 1 }]}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[TYPE.card, { color: c.ink }]}>{rx.element}</Text>
+              <Text style={[TYPE.card, { color: c.ink }]}>{focusLabel(rx.element)}</Text>
               <Text style={[TYPE.sub, { color: c.muted }]}>드릴 {drillsOf(rx).length}개</Text>
             </View>
             <StatusTag c={c} status={rx.level === 'improve' ? 'improve' : 'edge'} />
@@ -373,7 +374,7 @@ export function RxCard({
           </Pressable>
         )
       )}
-      {report.later.length > 0 ? <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>다음 차례 · {report.later.join(' · ')}</Text> : null}
+      {report.later.length > 0 ? <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>다음 차례 · {report.later.map(focusLabel).join(' · ')}</Text> : null}
       <Pressable
         onPress={() => {
           void Haptics.selectionAsync();

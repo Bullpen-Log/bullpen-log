@@ -1,4 +1,5 @@
 import 'server-only';
+import { focusLabel } from '@/lib/exercise-meta';
 import { prisma } from '@/lib/prisma';
 import { loadVelocityHistory } from '@/lib/velocity-load';
 import { loadLabJob, loadLatestReport } from '@/lib/pitch-lab';
@@ -104,7 +105,7 @@ export function cardOption(card: CommunityCard): CardOption {
   return {
     ref,
     title: `3D 동작 분석 · ${dateText(card.date)}`,
-    detail: card.primary ? `먼저 볼 것: ${card.primary}` : '고칠 점 없음',
+    detail: card.primary ? `먼저 볼 것: ${focusLabel(card.primary)}` : '고칠 점 없음',
   };
 }
 

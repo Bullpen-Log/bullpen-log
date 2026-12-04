@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { focusLabel } from '@/lib/exercise-meta';
 import { josa } from '@/lib/korean';
 import {
   MECHANICS_FOLD_TEXT,
@@ -849,9 +850,9 @@ function DrillHead({ item, view, c }: { item: SessionDrillView; view: DrillChoic
   return (
     <View style={{ gap: 6 }}>
       <View style={s.tags}>
-        {item.rx ? <Text style={[s.tag, { color: c.onAction, backgroundColor: c.action }]}>처방 · {item.rx.element}</Text> : null}
+        {item.rx ? <Text style={[s.tag, { color: c.onAction, backgroundColor: c.action }]}>처방 · {focusLabel(item.rx.element)}</Text> : null}
         <Text style={[s.small, { color: c.muted }]}>
-          {item.element} · {item.stage}
+          {focusLabel(item.element)} · {item.stage}
         </Text>
         <Text style={[s.tag, item.required === false ? { color: c.muted, backgroundColor: c.chip } : { color: c.link, backgroundColor: c.skyTint }]}>
           {item.required === false ? '선택' : '필수'}

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WHY_SHORT, type ReportItem } from '@/lib/pitch-3d/v2/report';
 import { itemGood, itemSay, itemSub, sceneLabel, showsGauge } from '@/lib/pitch-3d/v2/report-view';
+import { focusLabel } from '@/lib/exercise-meta';
 import { mechanicsElement, sideText } from '@/lib/mechanics/elements';
 import { TYPE, type Palette } from '~/lib/ui';
 import { pushOpen } from '~/shell/release';
@@ -50,7 +51,7 @@ export function ElementSheet({
   const infoButton = it ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${it.element} 동작 설명`}
+      accessibilityLabel={`${focusLabel(it.element)} 동작 설명`}
       accessibilityState={{ selected: info }}
       hitSlop={8}
       onPress={() => {
@@ -66,7 +67,7 @@ export function ElementSheet({
     </Pressable>
   ) : null;
   return (
-    <Sheet fit open={item != null} onClose={close} title={it?.element ?? ''} titleAccessory={infoButton} c={c}>
+    <Sheet fit open={item != null} onClose={close} title={it ? focusLabel(it.element) : ''} titleAccessory={infoButton} c={c}>
       {it && info ? (
         <Info
           c={c}

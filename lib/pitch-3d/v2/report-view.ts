@@ -2,6 +2,7 @@
  * 리포트 화면(웹 app/(app)/videos/lab/[id]/report-parts.tsx · 앱 native/src/lab/report.tsx)이 같이 쓰는 고르기(순수, 2026-10-27 리포트 개편).
  * 판정 · 수치 · 글의 원본은 report.ts — 여기서는 맨 위 한 가지 · 판독 줄 · 처방이 없을 때 이어 갈 길만 고른다.
  */
+import { focusLabel } from '@/lib/exercise-meta';
 import { HARD_REASON, type ElementName, type PitchReport, type ReportItem } from '@/lib/pitch-3d/v2/report';
 
 /** 맨 위 한 가지 — 처방할 주 문제가 있으면 그 수치 · 장면, 없으면 확인 범위(고칠 점을 만들어 내지 않는다) */
@@ -42,7 +43,7 @@ export function nextStepsOf(r: PitchReport): ReportNextStep[] {
   if (ref)
     out.push({
       kind: 'elements',
-      label: `${ref.element} 요소 설명 보기`,
+      label: `${focusLabel(ref.element)} 요소 설명 보기`,
       note: '이 요소가 무엇을 보는지와 드릴 목록이에요. 이번 투구에 맞춘 처방은 아니에요.',
       elementKey: ref.key,
     });

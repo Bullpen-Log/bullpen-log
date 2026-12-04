@@ -109,7 +109,7 @@ assert.equal(brake.moment, '앞무릎이 가장 굽은');
 assert.equal(report.headline.frame, 13, '3D 첫 장면도 그 장면');
 /* 웹: 여섯 줄을 한 장에서 — 참고 · 확인 어려움을 모양 · 글로 가른다(색만이 아니라), 주 문제가 없으면 펴 둔 줄도 없다 */
 const webFlow = renderToStaticMarkup(React.createElement(web.FlowCard, { report: hardYouth, onPick() {} }));
-for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '스로잉']) assert.match(webFlow, new RegExp(`>${el}<`));
+for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '탑 포지션']) assert.match(webFlow, new RegExp(`>${el}<`));
 assert.match(webFlow, />참고</);
 assert.match(webFlow, />확인 어려움</);
 assert.match(webFlow, />앞발 닿을 때 손 올리기</, '둘째 줄은 요소가 보는 것(쉬운 말)');
@@ -205,7 +205,7 @@ assert.match(grade, new RegExp(`>${reportGrade(report).letter.replace('+', '\\+'
 assert.doesNotMatch(grade, /\d+점/, '점수는 안 보인다');
 assert.match(render(native.GradeCard, { report: withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note']) }), /촬영 안내 보기/);
 const tiles = render(native.ElementTiles, { report, onOpen() {} });
-for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '스로잉']) assert.match(tiles, new RegExp(`>${el}<`));
+for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '탑 포지션']) assert.match(tiles, new RegExp(`>${el}<`));
 assert.match(tiles, /30°/);
 assert.match(tiles, /고칠 점/);
 assert.match(render(native.ElementTiles, { report: hardReport, onOpen() {} }), /확인 어려움/);

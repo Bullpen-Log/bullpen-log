@@ -1,3 +1,4 @@
+import { focusLabel } from '@/lib/exercise-meta';
 import type { PitchReport } from '@/lib/pitch-3d/v2/report';
 import type { LabMeta } from '@/lib/pitch-lab-meta';
 
@@ -189,7 +190,7 @@ export function snapshotRows(report: PitchReport): AnalysisSnapshot['rows'] {
   return report.items.map((i) => ({
     key: i.key,
     element: i.element,
-    label: i.valueLabel ?? i.element,
+    label: i.valueLabel ?? focusLabel(i.element),
     value: i.gauge ? i.gauge.value * (['드리프트', '드롭'].includes(i.element) ? 100 : 1) : null,
     unit: ['드리프트', '드롭'].includes(i.element) ? '% 키' : '°',
     quality: i.measurement.quality,

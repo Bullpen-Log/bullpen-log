@@ -1,3 +1,4 @@
+import { focusLabel } from '@/lib/exercise-meta';
 import { noteTopicsLine } from '@/lib/coach/notes';
 import { cardsBlock } from '@/lib/coach/cards';
 import { knowBlock } from '@/lib/coach/know';
@@ -345,14 +346,14 @@ function recordLines(r: CoachAiRecords | undefined): string[] {
         ? '분석한 적 없음'
         : !lab.judged
           ? `${lab.date} | 판정한 요소 없음(영상 조건)`
-          : `${lab.date} | ${lab.issues.length ? lab.issues.map((i) => `${i.element}(${LEVEL_TEXT[i.level]})`).join(', ') : '고칠 점 · 경계 없음'}`;
+          : `${lab.date} | ${lab.issues.length ? lab.issues.map((i) => `${focusLabel(i.element)}(${LEVEL_TEXT[i.level]})`).join(', ') : '고칠 점 · 경계 없음'}`;
   const m = r?.mechFocus;
   const mechLine =
     m == null
       ? '모름'
       : m === 'none'
         ? '없음'
-        : `${m.element} | ${m.total == null ? `${m.done}회 함` : `${m.done}/${m.total}회`}${m.stage ? ` | 단계 ${m.stage}` : ''}${m.finished ? ' | 마침' : ''}`;
+        : `${focusLabel(m.element)} | ${m.total == null ? `${m.done}회 함` : `${m.done}/${m.total}회`}${m.stage ? ` | 단계 ${m.stage}` : ''}${m.finished ? ' | 마침' : ''}`;
   const velo = r?.velo;
   const a = r?.armcare;
   const f = r?.food;

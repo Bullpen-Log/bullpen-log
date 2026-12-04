@@ -1,3 +1,4 @@
+import { focusLabel } from '@/lib/exercise-meta';
 import { coverageText, measurementText, prescriptionMessage, REPORT_CRITERIA, REPORT_STATUS_TEXT, type PitchReport } from '@/lib/pitch-3d/v2/report';
 
 /** A portable, self-contained copy of what the viewer is allowed to see. No signed URLs or personal identifiers. */
@@ -9,10 +10,10 @@ export function reportExportHtml(report: PitchReport, title: string, when: strin
     const value = item.status !== 'unsure' && item.value ? `<div class="metric"><strong>${e(item.value)}</strong> ${e(item.valueLabel)}</div>` : '';
     const foot = item.status === 'good' || item.status === 'fair' ? '' : p(item.foot, 'muted');
     const quality = item.status === 'unsure' ? p(measurementText(item), 'muted') : '';
-    return `<section class="item"><div class="row"><span class="number">${String(index + 1).padStart(2, '0')}</span><h3>${e(item.element)}</h3><span class="status">${e(status)}</span></div>${p(item.obs ?? item.line, 'observation')}${value}${p(item.metricNote, 'muted')}${foot}${quality}</section>`;
+    return `<section class="item"><div class="row"><span class="number">${String(index + 1).padStart(2, '0')}</span><h3>${e(focusLabel(item.element))}</h3><span class="status">${e(status)}</span></div>${p(item.obs ?? item.line, 'observation')}${value}${p(item.metricNote, 'muted')}${foot}${quality}</section>`;
   }).join('');
   const rx = report.criteria === REPORT_CRITERIA && report.rx.length > 0
-    ? report.rx.map((item) => `<section class="item"><h3>${e(item.element)}</h3>${p(item.cue)}${item.weeks.map((stage) => `<p><b>${e(stage.stage)}</b> · ${stage.drills.map((drill) => `${e(drill.title)} (${e(drill.dose)})`).join(' · ')}</p>`).join('')}</section>`).join('')
+    ? report.rx.map((item) => `<section class="item"><h3>${e(focusLabel(item.element))}</h3>${p(item.cue)}${item.weeks.map((stage) => `<p><b>${e(stage.stage)}</b> · ${stage.drills.map((drill) => `${e(drill.title)} (${e(drill.dose)})`).join(' · ')}</p>`).join('')}</section>`).join('')
     : p(prescriptionMessage(report), 'muted');
   const image = scene && scene.length <= 2_000_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(scene) ? `<figure><img src="${scene}" alt="선택한 3D 장면"><figcaption>저장할 때 선택한 3D 장면</figcaption></figure>` : '';
   const meta = [title, when, report.ground === 'flat' ? '평지' : '마운드', report.hand === 'L' ? '왼손' : '오른손', '이번 한 구 기준'].filter(Boolean).map(e).join(' · ');

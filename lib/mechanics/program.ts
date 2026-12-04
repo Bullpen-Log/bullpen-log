@@ -26,7 +26,7 @@ import {
   armPainJointsToday,
   type ArmPainJoint,
 } from '@/lib/checkin';
-import { DRILL_STAGE_NAMES } from '@/lib/exercise-meta';
+import { DRILL_STAGE_NAMES, focusLabel } from '@/lib/exercise-meta';
 import { josa } from '@/lib/korean';
 import {
   MECHANICS_ELEMENTS,
@@ -217,7 +217,7 @@ export function labelOf(
   if (fv && !fv.finished) {
     if (fv.skill) {
       const el = fv.skill.elements.find((e) => !e.finished) ?? fv.skill.elements[0];
-      return { kind: 'linked', label: `3D 연계 · ${el?.element ?? fv.rx[0]?.element ?? ''} · ${el?.stage ?? fv.stage ?? '기초'}` };
+      return { kind: 'linked', label: `3D 연계 · ${focusLabel(el?.element ?? fv.rx[0]?.element ?? '')} · ${el?.stage ?? fv.stage ?? '기초'}` };
     }
     return { kind: 'focus', label: `3D 처방 · ${Math.min(fv.done + 1, fv.total)}/${fv.total}` };
   }
@@ -1145,7 +1145,7 @@ export function assessMechanicsSession({
           .find((w) => w.stage === el.stage)
           ?.drills.slice(0, r.slots)
           .map((d) => d.title) ?? [];
-      if (titles.length < r.slots) missing.push({ title: `${r.element} ${el.stage} 필수 드릴`, need: [], reason: 'recipe' });
+      if (titles.length < r.slots) missing.push({ title: `${focusLabel(r.element)} ${el.stage} 필수 드릴`, need: [], reason: 'recipe' });
       for (const title of titles) {
         const stageCandidates = drills.filter((d) => d.title === title && d.stage === el.stage);
         if (!stageCandidates.length) {
