@@ -375,7 +375,7 @@ export default function ProgramStartScreen() {
       primary = todayError ? { label: '오늘 운동 다시 불러오기', onPress: () => void registered() } : { label: '불러오는 중', busy: true, onPress: () => undefined };
       note = todayError ? '프로그램은 등록됐어요. 오늘 운동 정보만 다시 불러와요.' : null;
     } else if (card?.kind === 'needCheckin') {
-      primary = { label: '체크인하기', onPress: () => openCheckin(`/training/program/${choice.id}`) };
+      primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card && card.kind === 'go' && card.todayState !== 'finished') {
       primary = { label: '오늘 운동 확인', onPress: () => router.replace('/training/program-today' as Href) };

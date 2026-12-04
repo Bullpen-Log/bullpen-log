@@ -158,7 +158,7 @@ export default function TrainingTodayScreen() {
     reload: load,
     start: (program) => void start(program),
     starting,
-    checkin: () => openCheckin(fromHome ? '/today' : '/training?view=home'),
+    checkin: () => openCheckin(),
     generate,
     web: leave,
   };

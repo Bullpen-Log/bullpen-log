@@ -132,7 +132,7 @@ export default function ProgramTodayScreen() {
   let secondary: FooterAction | null = null;
   if (active) primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
   else if (going && p.canStart) primary = { label: '운동 시작', icon: 'play', onPress: start };
-  else if (p.kind === 'needCheckin') primary = { label: '체크인하기', onPress: () => openCheckin('/training/program-today') };
+  else if (p.kind === 'needCheckin') primary = { label: '체크인하기', onPress: () => openCheckin() };
   else primary = { label: '트레이닝으로', onPress: () => router.back() };
   if (p.kind === 'rest' && !finished) {
     secondary = {

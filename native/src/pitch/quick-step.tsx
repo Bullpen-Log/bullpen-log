@@ -1,10 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import type { BlurView as BlurViewType } from 'expo-blur';
-import { requireOptionalNativeModule } from 'expo-modules-core';
-import { AccessibilityInfo, Alert, BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -14,8 +12,9 @@ import { SESSION_TYPES, isRestSession } from '@/lib/session-type';
 import { formatSpeed, speedLabel, type SpeedUnit } from '@/lib/units';
 import { setPref, usePrefs } from '~/lib/prefs';
 import { cacheEpoch } from '~/lib/store';
-import { TYPE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
+import { EntryBackdrop, EntryBoxHead as BoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame } from '~/shell/entry-card';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { LocalVideo } from '../../modules/local-video';
@@ -76,7 +75,6 @@ import { monthOf, useMonth } from './store';
 export type EntryDone = { log: PitchLog; created: boolean };
 
 const TYPE_ICON: Record<string, IconName> = { 불펜: 'circle-dot', 라이브: 'people', 경기: 'flag', 캐치볼: 'arrow-left-right' };
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DRAFT_NOTE = '이 폰에도 남겨 뒀어요(영상은 빼고).';
 
 type Banner = { tone: 'error' | 'info'; text: string; action?: 'retry' | 'check' | 'close' | 'clearDraft' };
@@ -516,63 +514,31 @@ export function QuickStepEntry({
     set({ count });
   };
 
-  const at = new Date(`${date}T00:00:00.000Z`);
-  const dateText = `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 ${WEEKDAYS[at.getUTCDay()]}요일`;
+  const dateText = entryDateText(date);
 
-  /*
-   * 화면 가운데 뜨는 카드(2026-12-04 김민 확정 — 체크인과 같은 틀). 위 끝은 가장 큰 단계에 맞춰 한 자리에 두고 아래로만 늘린다(단계를
-   * 오갈 때 카드가 위아래로 뛰지 않게). 넘치면 박스 안만 굴린다. 자판이 카드를 가리면 날짜 · 단계 탭을 접고 위로 붙인다.
-   */
-  const [boxH, setBoxH] = useState(0);
-  const [cardW, setCardW] = useState(0);
-  /* 펼친(날짜 · 탭이 보이는) 카드 높이 — 자판이 가리는지 이것으로 본다(접은 높이로 다시 재면 붙였다 뗐다 한다) */
-  const [fullH, setFullH] = useState(0);
-  const kb = useKeyboardHeight();
-  const restTop = Math.max(inset.top + 12, (boxH - CARD_SPACE) / 2);
-  const kbTop = boxH - kb;
-  const pinned = kb > 0 && restTop + fullH > kbTop - 8;
-  const top = pinned ? inset.top + 8 : restTop;
-  const maxH = Math.max(0, (kb > 0 ? kbTop - 8 : boxH - Math.max(inset.bottom, 12)) - top);
-  const narrow = cardW > 0 && cardW < 380;
+  /* 화면 가운데 뜨는 카드(2026-12-04 김민 확정 — 체크인과 같은 틀, shell/entry-card.tsx) */
+  const { ready, pinned, narrow, top, maxH, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
   const title = oneSheet ? (editingId ? '투구 기록 수정' : '투구 기록') : editingId ? '기록 수정' : '투구 기록';
 
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setBoxH(e.nativeEvent.layout.height)}>
+    <View style={StyleSheet.absoluteFill} onLayout={onRootLayout}>
       {/* 적은 게 있거나 저장 중이면 끌어 닫기를 막는다 — 닫기는 X · 뒤 누르기로(버릴지 묻는다) */}
       <Stack.Screen options={{ gestureEnabled: !dirty && !busy }} />
       <EntryBackdrop onPress={cancel} />
-      {boxH > 0 ? (
+      {ready ? (
         <Animated.View
           entering={FadeIn.duration(180)}
           accessibilityViewIsModal
-          onLayout={(e) => {
-            setCardW(e.nativeEvent.layout.width);
-            if (!pinned) setFullH(e.nativeEvent.layout.height);
-          }}
-          style={[styles.sheet, { top, maxHeight: maxH, backgroundColor: c.page, boxShadow: c.floatHero }]}
+          onLayout={onCardLayout}
+          style={[entryCard.sheet, { top, maxHeight: maxH, backgroundColor: c.page, boxShadow: c.floatHero }]}
         >
-          <View style={styles.head}>
-            <View style={styles.x} />
-            <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
-              {title}
-            </Text>
-            <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={cancel} disabled={busy} style={styles.x}>
-              <View style={[styles.xDot, { backgroundColor: withAlpha(c.ink, 0.08) }]}>
-                <Icon name="x" size={17} color={busy ? c.lineStrong : c.muted} />
-              </View>
-            </Press>
-          </View>
+          <EntryCardHead c={c} title={title} onClose={cancel} disabled={busy} />
 
-          {!pinned ? (
-            <View accessible accessibilityLabel={`${dateText} 기록${editingId ? ', 날짜는 바꿀 수 없어요' : ''}`} style={[styles.datePill, { backgroundColor: c.card }]}>
-              <Icon name="calendar-days" size={16} color={c.link} />
-              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{dateText}</Text>
-            </View>
-          ) : null}
+          {!pinned ? <EntryDatePill c={c} text={dateText} label={`${dateText} 기록${editingId ? ', 날짜는 바꿀 수 없어요' : ''}`} /> : null}
 
           {!pinned && !rest && !oneSheet ? <StepTabs c={c} form={form} step={step} narrow={narrow} onGo={(s) => !busy && !pending.current && go(s)} /> : null}
 
-          <ScrollView keyboardShouldPersistTaps="handled" style={styles.scroll} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={entryCard.scroll} contentContainerStyle={{ gap: 10 }}>
             {banner ? (
               <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: banner.tone === 'error' ? c.dangerBg : c.skyTint, borderColor: banner.tone === 'error' ? c.dangerLine : 'transparent' }]}>
                 <Icon name={banner.tone === 'error' ? 'circle-alert' : 'info'} size={18} color={banner.tone === 'error' ? c.danger : c.link} />
@@ -598,7 +564,7 @@ export function QuickStepEntry({
               </View>
             ) : null}
 
-            <View pointerEvents={busy || pending.current ? 'none' : 'auto'} accessibilityElementsHidden={busy || !!pending.current} style={[styles.box, { backgroundColor: c.card }]}>
+            <View pointerEvents={busy || pending.current ? 'none' : 'auto'} accessibilityElementsHidden={busy || !!pending.current} style={[entryCard.box, { backgroundColor: c.card }]}>
               {rest ? (
                 <RestCard c={c} form={form} editing={!!editingId} hasVideos={videos.some(isReady)} onMemo={(memo) => set({ memo })} onBack={leaveRest} disabled={busy} />
               ) : oneSheet ? (
@@ -634,12 +600,9 @@ export function QuickStepEntry({
             </View>
           </ScrollView>
 
-          <View style={styles.foot}>
+          <View style={entryCard.foot}>
             {!rest && !oneSheet && step > 0 ? (
-              <Press accessibilityRole="button" onPress={() => go((step - 1) as Step)} disabled={busy || !!pending.current} style={[styles.prev, { backgroundColor: c.chip }]}>
-                <Icon name="chevron-left" size={18} color={busy ? c.muted : c.link} />
-                <Text style={[TYPE.buttonCompact, { color: busy ? c.muted : c.link }]}>이전</Text>
-              </Press>
+              <EntryPrev c={c} onPress={() => go((step - 1) as Step)} disabled={busy || !!pending.current} />
             ) : null}
             <ActionButton label={primaryLabel} icon={!ctaLabel && !rest && !oneSheet && step < 2 ? 'arrow-right' : undefined} onPress={onPrimary} disabled={busy} busy={phase !== 'idle'} style={{ flex: 1 }} />
           </View>
@@ -691,78 +654,16 @@ export function QuickStepEntry({
   );
 }
 
-/** 카드 위 끝 자리를 정하는 가장 큰 카드 높이 — 체크인 탭과 같은 값(두 탭이 같은 자리에 뜬다) */
-const CARD_SPACE = 640;
 /** 숫자 자 한 칸 · 강도 한 칸의 폭 */
 const TICK = 12;
 const CELL = 64;
 const TICKS = Array.from({ length: 501 }, (_, i) => i);
 
-/* 흐림 부품이 없는 옛 앱(화면 코드만 새로 받은 바이너리)에서도 열리게 — 있으면 흐림, 없으면 어둠만 조금 더 진하게(app/more.tsx 와 같은 길) */
-const BlurView: typeof BlurViewType | null = requireOptionalNativeModule('ExpoBlur')
-  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-    (require('expo-blur') as typeof import('expo-blur')).BlurView
-  : null;
-
-/** 카드 뒤 — 뒤 화면을 조금 흐리고 어둡게. 누르면 닫기(적은 게 있으면 묻는다) */
-export function EntryBackdrop({ onPress }: { onPress: () => void }) {
-  const light = useTheme() === 'light';
-  const dim = light ? `rgba(0,0,0,${BlurView ? 0.22 : 0.4})` : `rgba(4,9,18,${BlurView ? 0.38 : 0.6})`;
-  return (
-    <>
-      {BlurView ? <BlurView intensity={22} tint={light ? 'light' : 'dark'} style={StyleSheet.absoluteFill} /> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onPress} style={[StyleSheet.absoluteFill, { backgroundColor: dim }]} />
-    </>
-  );
-}
-
-/** 자판 높이(없으면 0) — 카드를 위로 붙일지 정한다 */
-function useKeyboardHeight(): number {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(e.endCoordinates.height));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setH(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return h;
-}
-
-/** 위 단계 표시 — 누르면 그 단계로(값은 그대로). 다 채운 단계는 고른 값(✓ 불펜 · ✓ 40구). 좁은 폰은 지금 단계만 이름 */
+/** 위 단계 표시 — 다 채운 단계는 고른 값(✓ 불펜 · ✓ 40구) */
 function StepTabs({ c, form, step, narrow, onGo }: { c: Palette; form: EntryForm; step: Step; narrow: boolean; onGo: (s: Step) => void }) {
   const valueOf = (s: Step): string | null =>
     s === 0 ? form.type || null : s === 1 ? (countError(form.count) == null ? `${Number(form.count)}구` : null) : form.effortPct != null ? `강도 ${effortScaleText(form.effortPct)}` : null;
-  return (
-    <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: withAlpha(c.ink, 0.05) }]}>
-      {STEPS.map((s) => {
-        const on = s.step === step;
-        const done = stepDone(form, s.step);
-        const value = done && !on ? valueOf(s.step) : null;
-        const showText = !narrow || on;
-        return (
-          <Press
-            key={s.step}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={`${s.step + 1}단계 ${s.label}${value ? `, ${value}` : done ? ', 입력함' : ''}`}
-            onPress={() => onGo(s.step)}
-            style={[styles.tab, narrow && !on ? styles.tabNarrow : null, on && { backgroundColor: c.page, borderColor: c.line, borderWidth: StyleSheet.hairlineWidth }]}
-          >
-            <View style={[styles.tabNum, { backgroundColor: on ? c.action : done ? c.skyTint : 'transparent' }]}>
-              {done && !on ? <Icon name="check" size={12} color={c.link} /> : <Text style={[TYPE.sub, { color: on ? c.onAction : c.muted, fontWeight: '700' }]}>{s.step + 1}</Text>}
-            </View>
-            {showText ? (
-              <Text numberOfLines={1} style={[TYPE.sub, { color: on ? c.ink : value ? c.ink : c.muted, fontWeight: on ? '600' : '500', flexShrink: 1 }]}>
-                {value ?? s.label}
-              </Text>
-            ) : null}
-          </Press>
-        );
-      })}
-    </View>
-  );
+  return <EntryTabs c={c} tabs={STEPS.map((s) => ({ label: s.label, done: stepDone(form, s.step), value: valueOf(s.step) }))} current={step} narrow={narrow} onGo={(i) => onGo(STEPS[i].step)} />;
 }
 
 function ProblemLine({ c, text }: { c: Palette; text: string | null }) {
@@ -771,18 +672,6 @@ function ProblemLine({ c, text }: { c: Palette; text: string | null }) {
     <Text accessibilityRole="alert" style={[TYPE.body, { color: c.danger }]}>
       {text}
     </Text>
-  );
-}
-
-/** 박스 제목 줄 — 왼쪽 제목, 오른쪽 작은 글 단추(44pt) */
-function BoxHead({ c, title, right }: { c: Palette; title: string; right?: ReactNode }) {
-  return (
-    <View style={styles.boxHead}>
-      <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 22, color: c.ink }]}>
-        {title}
-      </Text>
-      {right}
-    </View>
   );
 }
 
@@ -1364,7 +1253,7 @@ function RestCard({
 }) {
   return (
     <Animated.View entering={FadeIn.duration(200)} style={{ gap: 12 }}>
-      <View style={styles.boxHead}>
+      <View style={entryCard.boxHead}>
         <View style={styles.restHead}>
           <View style={[styles.restEmblem, { backgroundColor: c.skyTint }]}>
             <Icon name="moon" size={18} color={c.link} />
@@ -1392,19 +1281,8 @@ function RestCard({
 }
 
 const styles = StyleSheet.create({
-  sheet: { position: 'absolute', left: 12, right: 12, borderRadius: 30, paddingTop: 8, paddingHorizontal: 14, paddingBottom: 14 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
-  x: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  xDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  datePill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 7, minHeight: 34, paddingHorizontal: 14, borderRadius: 17, marginTop: 2, marginBottom: 10 },
-  tabs: { flexDirection: 'row', borderRadius: 20, padding: 4, gap: 4, marginBottom: 10 },
-  tab: { flex: 1, minHeight: 44, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
-  tabNarrow: { flex: 0, width: 52 },
-  tabNum: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  scroll: { flexGrow: 0, flexShrink: 1 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
   bannerBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  box: { borderRadius: 24, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 16, gap: 14, overflow: 'hidden' },
   boxHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   textBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingLeft: 10 },
@@ -1429,8 +1307,6 @@ const styles = StyleSheet.create({
   extrasWrap: { gap: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   extras: { flexDirection: 'row', gap: 8 },
   extra: { flex: 1, minHeight: 72, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 8 },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  prev: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 52, paddingHorizontal: 16, borderRadius: 16 },
   restHead: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   restEmblem: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   oneTypes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

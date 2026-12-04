@@ -23,8 +23,8 @@ SplashScreen.preventAutoHideAsync();
 /* 알림 · 딥링크(bullpenlog://profile)로 꺼진 앱을 열어도 밑에 웹 껍데기(index)를 깐다 — 뒤로 가면 탭으로 */
 export const unstable_settings = { anchor: 'index' };
 
-/** 투구 기록 입력 카드가 뜨는 창 — 뒤 화면이 비치게 투명하게, 옅어지며(pitch/quick-step.tsx 가 흐림 · 카드를 그린다) */
-const PITCH_ENTRY_CARD = { presentation: 'transparentModal', animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: 'transparent' } } as const;
+/** 화면 가운데 뜨는 입력 카드(투구 기록 · 체크인, shell/entry-card.tsx) — 뒤 화면 위에 투명하게 */
+const ENTRY_CARD = { presentation: 'transparentModal', animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: 'transparent' } } as const;
 /** 그날 화면을 홈 · 기록 탭의 바로 입력으로 열었나(app/pitch/[date].tsx 의 fromHome · fromRecords) */
 const isDirectPitchEntry = (p: unknown) => {
   const q = (p ?? {}) as { fromHome?: string; fromRecords?: string };
@@ -141,9 +141,10 @@ export default function RootLayout() {
         {/* 커뮤니티 — 토스 '증권'처럼 옅어지며 들어오고 하단바가 커뮤니티 것으로 바뀐다(community/index.tsx · tab-bar.tsx enter) */}
         <Stack.Screen name="community/index" options={{ animation: 'none' }} />
         {/* 투구 기록 입력 — 화면 가운데 뜨는 카드, 뒤는 흐리게(2026-12-04 김민). 홈 · 기록 탭에서 바로 여는 입력도 같은 틀, 그날 화면은 창 그대로 */}
-        <Stack.Screen name="pitch/[date]" options={({ route }) => (isDirectPitchEntry(route.params) ? PITCH_ENTRY_CARD : { presentation: 'modal' })} />
+        <Stack.Screen name="pitch/[date]" options={({ route }) => (isDirectPitchEntry(route.params) ? ENTRY_CARD : { presentation: 'modal' })} />
         <Stack.Screen name="pitch/compare" options={{ orientation: 'default' }} />
-        <Stack.Screen name="pitch/edit" options={PITCH_ENTRY_CARD} />
+        <Stack.Screen name="pitch/edit" options={ENTRY_CARD} />
+        <Stack.Screen name="checkin" options={ENTRY_CARD} />
         {/* 지난 영상 가져오기 — 내용만큼만 올라오는 아래 시트(2026-10-20 김민: 큰 창에 영상 고르기 단추 하나만 떠 있었다). 묶음이 늘면 같이 자란다 */}
         <Stack.Screen
           name="pitch/import"

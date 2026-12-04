@@ -280,7 +280,7 @@ function TodayCard({
       <>
         {title('오늘 상태부터')}
         {sub('체크인을 남기면 오늘 루틴을 정해요.')}
-        <ActionButton icon="chevron-right" label="체크인하기" onPress={() => openCheckin('/training?view=home')} />
+        <ActionButton icon="chevron-right" label="체크인하기" onPress={() => openCheckin()} />
       </>
     );
 
@@ -301,7 +301,7 @@ function TodayCard({
           )
         ) : null}
         <Text style={[s.small, { color: c.muted }]}>오늘 시작할 수 있는 루틴은 없어요.</Text>
-        <Press onPress={() => openCheckin('/training?view=home')} accessibilityRole="button" style={[s.textBtn, { paddingHorizontal: 0, alignSelf: 'flex-start' }]}>
+        <Press onPress={() => openCheckin()} accessibilityRole="button" style={[s.textBtn, { paddingHorizontal: 0, alignSelf: 'flex-start' }]}>
           <Text style={[s.smallBold, { color: c.link }]}>체크인 확인하기</Text>
         </Press>
       </>,

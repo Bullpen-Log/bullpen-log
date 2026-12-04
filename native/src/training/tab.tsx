@@ -109,7 +109,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
   };
   const act = (a: CardAction) => {
     if (a.kind === 'workout') return void startWorkout(a);
-    if (a.kind === 'checkin') return openCheckin('/training?view=home');
+    if (a.kind === 'checkin') return openCheckin();
     /* 암케어 따라 하기는 앱 화면 — 웹(/armcare/play/<id>)을 거치면 한 번 더 읽고 넘긴다 */
     const armcare = /^\/armcare\/play\/([\w-]+)(\?.*)?$/.exec(a.href);
     if (armcare) return router.push(fromApp(`/armcare/${armcare[1]}${armcare[2] ?? ''}`) as Href);

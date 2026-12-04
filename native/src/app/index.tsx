@@ -3,6 +3,7 @@ import { CoachHeader } from '~/coach/fixed-header';
 import { resetRoutineTargets } from '~/armcare/routine-target-store';
 import * as Linking from 'expo-linking';
 import { type Href, router, Stack } from 'expo-router';
+import { todayKey } from '~/videos/text';
 import { hideSplashUnlessIntro } from '~/shell/intro';
 import {
   useCallback,
@@ -241,6 +242,8 @@ setDestinationOf((href) => {
 const isLoginPath = (p: string) => p === '/login' || p.startsWith('/login/') || p === '/signup';
 /** 웹 체크인 흐름(app/(session)/checkin) — 탭 막대가 없는 화면 */
 const isCheckinPath = (p: string) => p === '/checkin' || p.startsWith('/checkin/');
+/** 껍데기에 보내는 '웹에 오늘 건너뛰기 적기'(checkin/card.tsx) */
+const CHECKIN_SKIP = '#checkin-skip=';
 /** 조직 쪽 주소 — 조직 공간에서 열어도 내 싱커로 옮기지 않는다 */
 const isOrgHref = (href: string) => /^\/(org|manage|join)(\/|\?|$)/.test(href);
 
@@ -783,6 +786,11 @@ export default function SiteScreen() {
   const navTo = useRef<(href: string) => void>(() => undefined);
   useEffect(() => {
     navTo.current = (href) => {
+      /* 체크인 카드를 안 저장하고 닫음 — 웹 관문이 오늘은 다시 묻지 않게(웹 components/checkin-skip.ts 와 같은 열쇠) */
+      if (href.startsWith(CHECKIN_SKIP)) {
+        web.current?.injectJavaScript(`try{localStorage.setItem('bullpen-checkin-skip',${JSON.stringify(href.slice(CHECKIN_SKIP.length))})}catch(e){}true;`);
+        return;
+      }
       /* 그 나라에 없는 곳(미국 · 일본의 타격 · 영양)으로 가는 이동은 홈으로 */
       if (!href.startsWith('#') && hiddenIn(countryNow(), href)) return goTab('/today');
       /* 기록 탭(알림 · 앱 화면이 끝난 뒤 · 옛 투구 기록 주소) — 조직 공간이면 내 싱커로 옮긴 뒤(기록은 내 싱커 것) */
@@ -934,6 +942,17 @@ export default function SiteScreen() {
     if (msg.t === 'path' && typeof msg.path === 'string') {
       const loc = { path: msg.path, search: typeof msg.search === 'string' ? msg.search : '' };
       webArrived(loc.path, loc.search);
+      /*
+       * 웹 관문(투구 · 타격에 들어갈 때)이 웹 체크인으로 보냈다 — 앱 카드(app/checkin.tsx)로 열고 웹은 가려던 곳으로 돌린다. 돌아간 웹의 관문이
+       * 또 보내지 않게 오늘 건너뛰기를 먼저 적는다(저장하면 카드가 #refresh 로 오늘 체크인을 알린다).
+       * ponytail: 카드가 떠 있는 동안 앱이 죽으면 그날은 관문이 다시 안 묻는다 — 웹도 건너뛰기를 누른 것과 같은 날이 된다.
+       */
+      if (isCheckinPath(loc.path)) {
+        navTo.current(`${CHECKIN_SKIP}${todayKey()}`);
+        navTo.current(new URLSearchParams(loc.search).get('next') || '/today');
+        router.push('/checkin' as Href);
+        return;
+      }
       /* 더 새 이동이 가는 중에 늦게 온 옛 이동의 답 — 화면 · 탭 불을 그쪽으로 돌리지 않는다 */
       if (route.arrive(loc) === 'stale' || recordsOwnPath.current) return;
       const href = loc.search ? `${loc.path}?${loc.search}` : loc.path;

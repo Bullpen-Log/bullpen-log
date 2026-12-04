@@ -20,7 +20,8 @@ import {
   validateCheckinDate,
   type CheckinPartKey,
 } from '@/lib/checkin';
-import { cleanBodySpots, parseBodySpots, partsFromSpots, spotOf } from '@/lib/body-spots';
+import { armSpotsFromSpots, cleanBodySpots, parseBodySpots, partsFromSpots, spotOf } from '@/lib/body-spots';
+import { loadCheckinFlowContext } from '@/lib/checkin-flow-load';
 import { withInput, type FormValues } from '@/lib/form-values';
 
 export type CheckinState =
@@ -170,15 +171,29 @@ async function trySaveCheckin(formData: FormData): Promise<CheckinState> {
 }
 
 /**
- * 아이폰 앱(native/src/app/checkin.tsx) 체크인 — 앱은 폼(FormData)을 못 보내 JSON 으로 받아, 웹 흐름(components/checkin-flow/flow.tsx)이
- * 보내는 것과 같은 폼 칸으로 옮겨 같은 저장(trySaveCheckin)을 탄다. 앱은 몸 그림 대신 다섯 부위를 고른다(몸 그림 근육은 비움).
+ * 아이폰 앱 체크인 카드(native/src/app/checkin.tsx)의 둘레 — 웹 흐름이 받는 것(lib/checkin-flow-load.ts)과 같다.
+ * 오늘 · 어제는 앱이 제 날짜로 recent 에서 찾는다(웹 흐름처럼 사용자 시간대의 오늘).
+ */
+export async function loadAppCheckin() {
+  allowFeature('checkin');
+  const user = await getCurrentUser();
+  if (!user) return { ok: false as const, error: '로그인이 필요해요.' };
+  return { ok: true as const, ctx: await loadCheckinFlowContext(user) };
+}
+
+/**
+ * 아이폰 앱 체크인 — 앱은 폼(FormData)을 못 보내 JSON 으로 받아, 웹 흐름(components/checkin-flow/flow.tsx)이
+ * 보내는 것과 같은 폼 칸으로 옮겨 같은 저장(trySaveCheckin)을 탄다.
+ * bodySpots 가 오면(2026-12-04 체크인 카드) 웹 흐름과 똑같이 그 자리에서 부위 칸 · 팔 통증 자리를 만든다.
+ * 안 오면 예전 앱(다섯 부위만 고름)의 길 — 몸 그림 근육은 앱이 그대로 둔 부위 것만 남긴다.
  */
 export async function saveAppCheckin(input: {
   date: unknown;
   condition: unknown;
   sleepQuality: unknown;
-  parts: unknown;
-  armSpots: unknown;
+  parts?: unknown;
+  armSpots?: unknown;
+  bodySpots?: unknown;
   armLevel: unknown;
   note: unknown;
 }): Promise<CheckinState> {
@@ -188,6 +203,16 @@ export async function saveAppCheckin(input: {
   fd.set('date', String(input?.date ?? ''));
   fd.set('condition', String(input?.condition ?? ''));
   if (input?.sleepQuality != null) fd.set('sleepQuality', String(input.sleepQuality));
+  if (input?.bodySpots != null) {
+    const spots = cleanBodySpots(input.bodySpots);
+    fd.set('bodySpots', JSON.stringify(spots));
+    for (const [k, v] of Object.entries(partsFromSpots(spots))) fd.set(k, v);
+    fd.set('armpain', '1');
+    for (const s of armSpotsFromSpots(spots)) fd.append('armPainSpots', s);
+    if (input.armLevel != null) fd.set('armPainLevel', String(input.armLevel));
+    fd.set('note', typeof input.note === 'string' ? input.note : '');
+    return trySaveCheckin(fd);
+  }
   const parts = (input?.parts ?? {}) as Record<string, unknown>;
   for (const p of CHECKIN_PARTS) if (typeof parts[p.key] === 'string') fd.set(p.key, parts[p.key] as string);
   fd.set('armpain', '1');

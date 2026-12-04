@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 
 /**
@@ -46,10 +46,10 @@ export function leaveTo(href: string) {
 }
 
 /**
- * 체크인 — 앱 어디서든 웹의 한 화면 흐름(app/(session)/checkin)을 연다. 앱을 켤 때의 관문도 그 흐름이라, 앱에 따로 그린 폼을 두면
- * 체크인 화면이 둘이었다(2026-10-18 김민: "웹과 많이 다르다" — 3D 몸 그림 · 쉬라는 카드도 웹에만 있었다). 끝나면 next(없으면 홈)로.
+ * 체크인 — 앱 어디서든 화면 가운데 뜨는 카드(app/checkin.tsx · checkin/card.tsx, 2026-12-04)를 지금 화면 위에 연다. 닫으면 그 화면 그대로
+ * (화면이 다시 보일 때 새로 받는다). 웹 관문이 웹 체크인(/checkin)으로 보내면 껍데기(index.tsx)가 가로채 같은 카드를 연다 — 체크인 화면은 하나.
  */
-export const openCheckin = (next?: string) => leaveTo(next ? `/checkin?next=${encodeURIComponent(next)}` : '/checkin');
+export const openCheckin = () => router.push('/checkin' as Href);
 
 /*
  * 웹이 새 주소를 그렸다는 알림(껍데기 index.tsx 가 웹의 'path' 알림을 받을 때 부른다) — leaveWhenShown 이 듣는다.
