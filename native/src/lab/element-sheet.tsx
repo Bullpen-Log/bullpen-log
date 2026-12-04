@@ -11,7 +11,7 @@ import { Gauge, StatusTag, toneOf } from './report';
 
 /**
  * 동작 타일을 누르면 뜨는 창 — 처음엔 이번 투구 결과(내 값 · 좋아요 기준 · 기준 띠 · 한 줄 · 장면 · 드릴)만.
- * 그 동작이 무엇인지 · 왜 중요한지 · 느낌 신호는 제목 옆 ⓘ 를 누를 때(2026-12-04 김민: "설명은 정보 아이콘 안으로").
+ * 그 동작이 무엇인지 · 왜 중요한지 · 느낌 신호는 제목 옆 'ⓘ 동작 설명' 알약을 누를 때(2026-12-04 김민: "설명은 정보 아이콘 안으로, 눈에 띄게").
  * 글은 모두 이미 있는 것: 판정 · 값은 리포트(report.ts), 설명 · 느낌 신호는 lib/mechanics/elements.ts.
  * 닫히는 동안에도 내용이 남게 마지막 동작을 붙들어 둔다(시트가 내려가는 0.2초 동안 빈 창이 보이지 않게).
  */
@@ -50,21 +50,32 @@ export function ElementSheet({
   const infoButton = it ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={info ? `${it.element} 결과로` : `${it.element} 설명`}
+      accessibilityLabel={`${it.element} 동작 설명`}
       accessibilityState={{ selected: info }}
-      hitSlop={10}
+      hitSlop={8}
       onPress={() => {
         void Haptics.selectionAsync();
         setInfoFor(info ? null : it.element);
       }}
-      style={[s.info, info ? { backgroundColor: c.link, borderColor: c.link } : { borderColor: c.muted }]}
+      style={({ pressed }) => [s.pill, { backgroundColor: info ? c.link : c.skyTint, opacity: pressed ? 0.7 : 1 }]}
     >
-      <Text style={[s.infoI, { color: info ? c.card : c.muted }]}>i</Text>
+      <View style={[s.info, { borderColor: info ? c.card : c.link }]}>
+        <Text style={[s.infoI, { color: info ? c.card : c.link }]}>i</Text>
+      </View>
+      <Text style={[TYPE.sub, { color: info ? c.card : c.link, fontWeight: '600' }]}>동작 설명</Text>
     </Pressable>
   ) : null;
   return (
     <Sheet fit open={item != null} onClose={close} title={it?.element ?? ''} titleAccessory={infoButton} c={c}>
-      {it && info ? <Info c={c} item={it} what={el ? sideText(el.what, side) : null} cues={el?.cues.map((q) => sideText(q, side)) ?? []} onBack={() => setInfoFor(null)} /> : null}
+      {it && info ? (
+        <Info
+          c={c}
+          what={el ? sideText(el.what, side) : null}
+          why={el ? sideText(el.why, side) : WHY_SHORT[it.element]}
+          cues={el?.cues.map((q) => sideText(q, side)) ?? []}
+          onBack={() => setInfoFor(null)}
+        />
+      ) : null}
       {it && !info ? (
         <Result
           c={c}
@@ -142,7 +153,7 @@ function Result({ c, item: it, hasRx, onScene, onDrill }: { c: Palette; item: Re
 }
 
 /** ⓘ 설명 — 어떤 동작인지 · 왜 중요한지 · 느낌 신호 */
-function Info({ c, item, what, cues, onBack }: { c: Palette; item: ReportItem; what: string | null; cues: string[]; onBack: () => void }) {
+function Info({ c, what, why, cues, onBack }: { c: Palette; what: string | null; why: string; cues: string[]; onBack: () => void }) {
   return (
     <View style={{ gap: 18 }}>
       {what ? (
@@ -153,7 +164,7 @@ function Info({ c, item, what, cues, onBack }: { c: Palette; item: ReportItem; w
       ) : null}
       <View style={s.block}>
         <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>왜 중요해요</Text>
-        <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{WHY_SHORT[item.element]}</Text>
+        <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{why}</Text>
       </View>
       {cues.length ? (
         <View style={s.block}>
@@ -180,8 +191,9 @@ function Info({ c, item, what, cues, onBack }: { c: Palette; item: ReportItem; w
 }
 
 const s = StyleSheet.create({
-  info: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  infoI: { fontSize: 13, lineHeight: 15, fontWeight: '800', fontStyle: 'italic' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingLeft: 8, paddingRight: 11, borderRadius: 15 },
+  info: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  infoI: { fontSize: 10, lineHeight: 12, fontWeight: '800', fontStyle: 'italic' },
   valueRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
   block: { gap: 6 },
   cue: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
