@@ -12,7 +12,7 @@ import type { PitchEntry, PitchLog, VelocityLink } from './api';
  * 2026-12-04 김민: 셋째 단계는 팔 피로가 아니라 오늘 던진 공 전체의 강도 — 이름 '강도', 숫자마다 말(lib/pitch-effort.ts PITCH_EFFORT_WORDS).
  *
  * 저장 칸은 그대로다(app/api/pitch-log). 강도 7 = effortPct 70 — 변환 · 옛 기록 호환은 lib/pitch-effort.ts 를 그대로 쓴다.
- * 서버 검사(1~500구 · 30~200km/h · 평균 ≤ 최고)도 그대로 두고, 여기서는 저장 전에 같은 규칙으로 먼저 알린다.
+ * 서버 검사(1~200구 · 30~200km/h · 평균 ≤ 최고)도 그대로 두고, 여기서는 저장 전에 같은 규칙으로 먼저 알린다.
  */
 
 /** 입력 단계 — 0 종류 · 1 투구 수 · 2 강도(마지막, 선택 기록이 붙는다) */
@@ -28,7 +28,7 @@ export const THROW_TYPES: readonly string[] = SESSION_TYPES.filter((t) => !isRes
 export const REST = SESSION_TYPES.find((t) => isRestSession(t.name))!.name;
 
 /** 서버와 같은 한도(app/api/pitch-log MAX_PITCH_COUNT · MIN/MAX_VELOCITY) */
-export const MAX_PITCH_COUNT = 500;
+export const MAX_PITCH_COUNT = 200;
 export const MIN_KMH = 30;
 export const MAX_KMH = 200;
 export const MAX_VIDEOS = 2;
@@ -79,7 +79,7 @@ export function speedValue(f: SpeedField): { kmh: number | null } | { error: 'fo
 }
 
 /* ------------------------------------------------------------------ *
- * 투구 수 — 글자 그대로 쥐고(빈칸 = 안 적음), 저장 때 정수 1~500 만 받는다.
+ * 투구 수 — 글자 그대로 쥐고(빈칸 = 안 적음), 저장 때 정수 1~200 만 받는다.
  * ------------------------------------------------------------------ */
 export function countError(text: string): string | null {
   const t = text.trim();
@@ -92,7 +92,7 @@ export function countError(text: string): string | null {
   return null;
 }
 
-/** −/＋ · +5/+10 — 빈칸은 0 에서 시작, 숫자가 아닌 글자가 있으면 바꾸지 않는다(고치게). 1 밑으로는 안 내린다. 500 을 넘기면 그대로 두고 오류로 알린다 */
+/** −/＋ · +5/+10 — 빈칸은 0 에서 시작, 숫자가 아닌 글자가 있으면 바꾸지 않는다(고치게). 1 밑으로는 안 내린다. 200 을 넘기면 그대로 두고 오류로 알린다 */
 export function bumpCount(text: string, delta: number): string {
   const t = text.trim();
   if (t !== '' && !/^\d+$/.test(t)) return text;

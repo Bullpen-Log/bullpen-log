@@ -17,7 +17,7 @@ import { readEffortInput } from '@/lib/pitch-effort';
  * 투구 공유를 안 켠 선수 · 가입 전 자리는 적지 않는다.
  */
 
-const MAX_PITCH_COUNT = 500;
+const MAX_PITCH_COUNT = 200;
 const MIN_VELOCITY = 30;
 const MAX_VELOCITY = 200;
 /** 같은 코치가 2분 안에 같은 선수 · 같은 날 · 같은 값으로 또 보내면 새 줄을 안 만든다(답을 못 받아 다시 누른 것) */

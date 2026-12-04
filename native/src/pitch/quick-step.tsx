@@ -14,7 +14,7 @@ import { setPref, usePrefs } from '~/lib/prefs';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
-import { EntryBackdrop, EntryBoxHead as BoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame } from '~/shell/entry-card';
+import { EntryBackdrop, EntryBoxHead as BoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { LocalVideo } from '../../modules/local-video';
@@ -518,6 +518,7 @@ export function QuickStepEntry({
 
   /* 화면 가운데 뜨는 카드(2026-12-04 김민 확정 — 체크인과 같은 틀, shell/entry-card.tsx) */
   const { ready, pinned, narrow, top, maxH, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
+  const skin = useEntrySheetSkin();
   const title = oneSheet ? (editingId ? '투구 기록 수정' : '투구 기록') : editingId ? '기록 수정' : '투구 기록';
 
   return (
@@ -530,7 +531,7 @@ export function QuickStepEntry({
           entering={FadeIn.duration(180)}
           accessibilityViewIsModal
           onLayout={onCardLayout}
-          style={[entryCard.sheet, { top, maxHeight: maxH, backgroundColor: c.page, boxShadow: c.floatHero }]}
+          style={[entryCard.sheet, skin, { top, maxHeight: maxH }]}
         >
           <EntryCardHead c={c} title={title} onClose={cancel} disabled={busy} />
 
@@ -657,7 +658,7 @@ export function QuickStepEntry({
 /** 숫자 자 한 칸 · 강도 한 칸의 폭 */
 const TICK = 12;
 const CELL = 64;
-const TICKS = Array.from({ length: 501 }, (_, i) => i);
+const TICKS = Array.from({ length: MAX_PITCH_COUNT + 1 }, (_, i) => i);
 
 /** 위 단계 표시 — 다 채운 단계는 고른 값(✓ 불펜 · ✓ 40구) */
 function StepTabs({ c, form, step, narrow, onGo }: { c: Palette; form: EntryForm; step: Step; narrow: boolean; onGo: (s: Step) => void }) {

@@ -10,7 +10,7 @@ import { toast } from '~/shell/toast';
 import { loadMe } from '~/pitch/api';
 import { measuredFrom, type EntrySource } from '~/pitch/entry-model';
 import { QuickStepEntry } from '~/pitch/quick-step';
-import { EntryBackdrop } from '~/shell/entry-card';
+import { EntryBackdrop, useEntrySheetSkin } from '~/shell/entry-card';
 import { monthOf, useMonth } from '~/pitch/store';
 import { recordsIntent } from '~/records/intent';
 import { applySavedPitchRecord } from '~/records/store';
@@ -166,6 +166,7 @@ function useVelocitySource(date: string, ids: string[]) {
 
 function Message({ text, loading, onRetry, onClose, closeLabel = '닫기' }: { text?: string; loading?: boolean; onRetry?: () => void; onClose: () => void; closeLabel?: string }) {
   const c = usePalette();
+  const skin = useEntrySheetSkin();
   /* 이 창은 투명한 카드 창(app/_layout.tsx) — 뒤를 흐리게 깔고 가운데 작은 카드로 */
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -173,7 +174,7 @@ function Message({ text, loading, onRetry, onClose, closeLabel = '닫기' }: { t
       {loading ? (
         <ActivityIndicator accessibilityLabel="불러오는 중이에요" color="#ffffff" style={StyleSheet.absoluteFill} />
       ) : (
-        <View accessibilityViewIsModal style={[styles.card, { backgroundColor: c.page }]}>
+        <View accessibilityViewIsModal style={[styles.card, skin]}>
           <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{text}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {onRetry ? (

@@ -99,15 +99,16 @@ for (const [t, why] of [
   const f: EntryForm = { ...initialForm(NEW, 'kmh'), type: '불펜', count: t, effortPct: 70 };
   eq(saveProblem(f, 'kmh', 'km/h')?.step, 1, `'${t}'은 저장 안 됨 — 공 수 단계로`);
 }
-eq(countError('500'), null, '500 은 됨');
+eq(countError('200'), null, '200 은 됨');
+ok(countError('201') != null, '201 은 막힘(2026-12-04 한도 200)');
 eq(countError('1'), null, '1 은 됨');
 eq(bumpCount('', 1), '1', '빈칸에서 + 는 1');
 eq(bumpCount('', 10), '10', '빈칸에서 +10');
 eq(bumpCount('1', -1), '1', '1 밑으로 안 내림');
 eq(bumpCount('', -1), '', '빈칸에서 − 는 그대로');
 eq(bumpCount('30abc', 5), '30abc', '틀린 글자는 버튼이 바꾸지 않음(고치게)');
-eq(bumpCount('495', 10), '505', '500 을 넘기면 그대로 두고(잘라 내지 않음)');
-ok(countError('505') != null, '…오류로 알린다');
+eq(bumpCount('195', 10), '205', '200 을 넘기면 그대로 두고(잘라 내지 않음)');
+ok(countError('205') != null, '…오류로 알린다');
 
 /* 9) 구속 — 선택 · 평균 > 최고 · 범위 · 단위 오가기 */
 {
@@ -256,7 +257,7 @@ ok(countError('505') != null, '…오류로 알린다');
   eq([f.type, f.count, f.effortPct], ['불펜', '40', null], '코치 초안: 종류 · 공 수 · 피로는 비움');
   eq(firstStep({ kind: 'new', type: '불펜', count: 40 }, f), 1, '코치 초안: 공 수 확인부터');
   const bad = initialForm({ kind: 'new', type: '휴식', count: 600 }, 'kmh');
-  eq([bad.type, bad.count], ['', ''], '코치 초안: 휴식 · 500구 넘음은 비움');
+  eq([bad.type, bad.count], ['', ''], '코치 초안: 휴식 · 200구 넘음은 비움');
   eq(firstStep(NEW, initialForm(NEW, 'kmh')), 0, '그냥 새 기록은 종류부터');
 }
 

@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
-import { TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { TYPE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -22,16 +22,38 @@ const BlurView: typeof BlurViewType | null = requireOptionalNativeModule('ExpoBl
     (require('expo-blur') as typeof import('expo-blur')).BlurView
   : null;
 
-/** 카드 뒤 — 뒤 화면을 조금 흐리고 어둡게. 누르면 닫기(적은 게 있으면 묻는다) */
+/**
+ * 카드 뒤 — 뒤 화면을 흐리고 어둡게. 누르면 닫기(적은 게 있으면 묻는다).
+ * 2026-12-04 김민: 카드 밑부분이 뒤 배경과 겹쳐 떠 있는 느낌이 없다 → 더 어둡게 + 카드에 테두리(useEntrySheetSkin).
+ */
 export function EntryBackdrop({ onPress }: { onPress: () => void }) {
   const light = useTheme() === 'light';
-  const dim = light ? `rgba(0,0,0,${BlurView ? 0.22 : 0.4})` : `rgba(4,9,18,${BlurView ? 0.38 : 0.6})`;
+  const dim = light ? `rgba(0,0,0,${BlurView ? 0.34 : 0.5})` : `rgba(2,5,12,${BlurView ? 0.62 : 0.78})`;
   return (
     <>
       {BlurView ? <BlurView intensity={22} tint={light ? 'light' : 'dark'} style={StyleSheet.absoluteFill} /> : null}
       <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onPress} style={[StyleSheet.absoluteFill, { backgroundColor: dim }]} />
     </>
   );
+}
+
+/** 카드 겉 — 바탕 · 뒤와 가르는 테두리 한 줄 · 그림자. 두 카드가 같이 쓴다 */
+export function useEntrySheetSkin() {
+  const c = usePalette();
+  const light = useTheme() === 'light';
+  return {
+    /* 어두운 테마는 바탕(page)과 박스(card) 사이로 한 단계 밝게 — 어두워진 뒤보다 떠 보이고 안 박스는 그대로 갈린다 */
+    backgroundColor: light ? c.page : mixHex(c.page, c.card, 0.45),
+    borderWidth: 1,
+    borderColor: withAlpha(c.ink, light ? 0.08 : 0.16),
+    boxShadow: light ? '0 24px 60px rgba(0,0,0,0.22)' : '0 30px 80px rgba(0,0,0,0.65)',
+  };
+}
+
+/** '#rrggbb' 둘을 t 만큼 섞는다 */
+function mixHex(a: string, b: string, t: number): string {
+  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** 자판 높이(없으면 0) */

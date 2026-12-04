@@ -14,7 +14,7 @@ import type { FormValues } from '@/lib/form-values';
 export type SinkerLogState =
   { error?: string; success?: string; values?: FormValues } | undefined;
 
-const MAX_PITCH_COUNT = 500;
+const MAX_PITCH_COUNT = 200;
 
 export async function updatePitchLog(
   _prev: SinkerLogState,

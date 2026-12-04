@@ -25,7 +25,7 @@ import { DayLogCard } from '~/pitch/day-log-card';
 import { measuredFrom, linkStatus, retryableLink, type EntrySource } from '~/pitch/entry-model';
 import { dismissLinkNote, retryLink, useLinkNote } from '~/pitch/entry-save';
 import { QuickStepEntry } from '~/pitch/quick-step';
-import { EntryBackdrop } from '~/shell/entry-card';
+import { EntryBackdrop, useEntrySheetSkin } from '~/shell/entry-card';
 import { applySavedPitchRecord } from '~/records/store';
 import { openRecordsAt } from '~/shell/tab-intent';
 import { recordsIntent } from '~/records/intent';
@@ -39,6 +39,7 @@ type Open = { source: EntrySource; convertRest?: boolean; direct?: boolean };
 
 export default function PitchDayScreen() {
   const c = usePalette();
+  const skin = useEntrySheetSkin();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
   const { date, fromHome, fromRecords, id, cat, measurement } = useLocalSearchParams<{
@@ -187,7 +188,7 @@ export default function PitchDayScreen() {
         {preparingEntry ? (
           <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color="#ffffff" style={StyleSheet.absoluteFill} />
         ) : (
-          <View accessibilityViewIsModal style={[styles.notice, { backgroundColor: c.page }]}>
+          <View accessibilityViewIsModal style={[styles.notice, skin]}>
             <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error || (future ? '앞으로 올 날짜에는 기록할 수 없어요.' : '이 기록을 찾지 못했어요.')}</Text>
             <Press accessibilityRole="button" onPress={close} style={[styles.noticeBtn, { backgroundColor: c.chip }]}>
               <Text style={[TYPE.buttonCompact, { color: c.ink }]}>닫기</Text>

@@ -844,7 +844,7 @@ console.log(
   check('예외 거르기 — 남의 활동 · 한 활동에 둘 · 줄 없는 줄임 막음', 'error' in (cleanException({ items: [{ planId: 'X', kind: 'absent' }] }, ['A'], known) ?? {}) && 'error' in (cleanException({ items: [{ planId: 'A', kind: 'absent' }, { planId: 'A', kind: 'absent' }] }, ['A'], known) ?? {}) && 'error' in (cleanException({ items: [{ planId: 'A', kind: 'reduced', items: [] }] }, ['A'], known) ?? {}));
   check('예외가 비면 조와 같음(null)', cleanException({ items: [] }, ['A'], known) === null && cleanException(null, ['A'], known) === null);
   check('값 거르기 — 투구를 받는 활동만 · 강도 필수 · 빈 투구 수는 지움', 'error' in cleanValues([{ planId: 'A', pitchCount: 20, effortPct: 80 }], ['B1']) && 'error' in cleanValues([{ planId: 'B1', pitchCount: 20 }], ['B1']) && (cleanValues([{ planId: 'B1', pitchCount: '' }], ['B1']) as unknown[]).length === 0);
-  check('값 거르기 — 투구 수 1~500 · 구속 30~200', 'error' in cleanValues([{ planId: 'B1', pitchCount: 501, effortPct: 80 }], ['B1']) && 'error' in cleanValues([{ planId: 'B1', pitchCount: 20, effortPct: 80, maxVelocity: 20 }], ['B1']));
+  check('값 거르기 — 투구 수 1~200 · 구속 30~200', 'error' in cleanValues([{ planId: 'B1', pitchCount: 201, effortPct: 80 }], ['B1']) && 'error' in cleanValues([{ planId: 'B1', pitchCount: 20, effortPct: 80, maxVelocity: 20 }], ['B1']));
   check('역할 거르기', isOutingRole('standby') && !isOutingRole('closer'));
   check('대기는 다음 등판 재료가 아님', PITCHING_ROLES.join() === 'starter,relief');
   check('엔진이 확정 등판 이름을 등판으로 읽음', isOutingTitle(OUTING_CALENDAR_TITLE));

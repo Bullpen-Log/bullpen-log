@@ -13,7 +13,7 @@ import type { CheckinFlowContext, CheckinPrefill } from '@/components/checkin-fl
 import { rpc } from '~/lib/rpc';
 import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
-import { EntryBackdrop, EntryBoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame } from '~/shell/entry-card';
+import { EntryBackdrop, EntryBoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { openWebAfter } from '~/shell/web-nav';
@@ -177,6 +177,7 @@ export function CheckinCard() {
   };
 
   const { ready, pinned, narrow, top, maxH, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
+  const skin = useEntrySheetSkin();
   const dateText = entryDateText(today);
   /* 채운 단계는 ✓ — 메모는 선택이라 저장 전엔 안 친다 */
   const tabs = steps.map((s, i) => ({ label: LABEL[s], done: s !== 'memo' && i !== idx && !missingOf(s) }));
@@ -190,7 +191,7 @@ export function CheckinCard() {
           entering={FadeIn.duration(180)}
           accessibilityViewIsModal
           onLayout={onCardLayout}
-          style={[entryCard.sheet, { top, maxHeight: maxH, backgroundColor: c.page, boxShadow: c.floatHero }]}
+          style={[entryCard.sheet, skin, { top, maxHeight: maxH }]}
         >
           {saved ? (
             <Done c={c} a={{ ...a, spots: painOn ? a.spots : {} }} today={today} days={ctx?.streakDays ?? []} edit={saved === 'edit'} armPain={painOn && painJoints.length > 0} onClose={() => leave()} onArmcare={() => leave('/training-armcare' as Href)} />

@@ -99,7 +99,7 @@ export function LogRow({ log }: { log: LogRowData }) {
                   name="pitchCount"
                   type="number"
                   min={1}
-                  max={500}
+                  max={200}
                   defaultValue={log.pitchCount}
                   className="min-h-9 w-20 rounded-lg border border-line bg-surface px-2 text-sm text-ink"
                 />
