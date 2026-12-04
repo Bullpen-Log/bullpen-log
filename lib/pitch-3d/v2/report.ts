@@ -381,7 +381,7 @@ export const WHY_SHORT: Record<ElementName, string> = {
 const FAULT_CUE: Record<FaultKey, string> = {
   'drift.stuck': '다리를 가장 높이 든 자리는 투구판보다 한 뼘 앞.',
   'drop.float': '골반은 닫은 채로 경사를 타고 내려간다.',
-  'drop.shallow': '기차가 출발하듯, 천천히 나가다가 점점 빨라진다.',
+  'drop.shallow': '골반은 닫은 채로 경사를 타고 내려간다.',
   'sep.openAtPlant': '앞어깨를 닫은 채 앞발을 딛는다.',
   'block.collapse': '앞다리는 벽, 밀려나지 않는다.',
   'block.soft': '골반이 돌며 앞무릎이 펴진다.',
