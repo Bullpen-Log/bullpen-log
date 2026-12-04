@@ -370,7 +370,7 @@ export const FAULT_TEXT: Record<FaultKey, string> = {
 /** 요소가 왜 중요한지 한 줄 */
 export const WHY_SHORT: Record<ElementName, string> = {
   드리프트: '몸이 홈 쪽으로 먼저 나가야 앞으로 가는 힘이 처음부터 생겨요.',
-  드롭: '뒷엉덩이에 앉으며 감아 둔 힘이 앞으로 가는 힘이 돼요.',
+  드롭: '골반을 감아 둔 채 낮게 내려가야 앞발이 닿을 때 골반이 힘 있게 돌아요.',
   '상하체 분리': '상체가 늦게 열려야 골반이 먼저 돌며 꼬임이 생겨요.',
   브레이크: '앞다리가 버텨야 몸이 멈추고 그 힘이 몸통으로 넘어가요.',
   '몸통 회전': '몸통이 앞으로 숙여지며 돌아야 팔에 힘이 실려요.',
@@ -380,7 +380,7 @@ export const WHY_SHORT: Record<ElementName, string> = {
 /** 처방 카드의 느낌 신호(lib/mechanics/elements.ts cues 에서 문제에 맞는 한 줄) */
 const FAULT_CUE: Record<FaultKey, string> = {
   'drift.stuck': '다리를 가장 높이 든 자리는 투구판보다 한 뼘 앞.',
-  'drop.float': '뒷엉덩이와 뒤꿈치에 앉으며 간다.',
+  'drop.float': '골반은 닫은 채로 경사를 타고 내려간다.',
   'drop.shallow': '투구판을 2루 쪽으로 끌어당긴다.',
   'sep.openAtPlant': '앞어깨를 닫은 채 앞발을 딛는다.',
   'block.collapse': '앞다리는 벽, 밀려나지 않는다.',
