@@ -188,19 +188,36 @@ export function effortBand(effortPct: number): 'strong' | 'mid' | 'light' {
 }
 
 /*
- * 강도 기준표의 글 — 웹 components/intensity-guide.tsx · 앱 native/src/app/pitch/edit.tsx 가 같이 읽는다. 2026-10-20 김민: 설명이
- * '얼마나 세게 던졌나'로 읽혀 틀렸다 → 오늘 던진 뒤 팔이 얼마나 지치고 부담이 갔는지를 묻는 글로. 칩 값 · 저장(%)은 그대로.
+ * 강도 기준표의 글 — 웹 components/intensity-guide.tsx · 앱 native/src/pitch/quick-step-sheets.tsx 가 같이 읽는다. 2026-12-04 김민: 강도는
+ * 팔 피로가 아니라 오늘 던진 공 전체의 강도 → 숫자마다 '얼마나 힘들었나' 한 줄(운동 강도 1~10 눈금을 따름). 칩 값 · 저장(%)은 그대로.
  */
-export const PITCH_EFFORT_ASK = '강도는 팔이 얼마나 지쳤는지로 골라요';
-export const PITCH_EFFORT_INTRO = '오늘 던진 공 전체로 팔이 얼마나 피로했는지, 부하가 얼마나 걸렸는지를 골라요.';
+export const PITCH_EFFORT_WORDS = [
+  '아주 가벼웠어요',
+  '가벼웠어요',
+  '보통이었어요',
+  '조금 힘들었어요',
+  '힘들었어요',
+  '꽤 힘들었어요',
+  '많이 힘들었어요',
+  '아주 힘들었어요',
+  '거의 한계였어요',
+  '한계까지 던졌어요',
+] as const;
+/** % → 그 숫자의 말. 예전 85% 같은 칸 밖 값은 반올림한 숫자의 말(8.5 → 9) */
+export function effortWord(effortPct: number): string {
+  const i = Math.min(10, Math.max(1, Math.round(effortPct / 10)));
+  return PITCH_EFFORT_WORDS[i - 1];
+}
+export const PITCH_EFFORT_ASK = '강도는 오늘 던진 공 전체가 얼마나 힘들었는지로 골라요';
+export const PITCH_EFFORT_INTRO = '팔이 지친 정도가 아니라 오늘 던진 공 전체가 얼마나 힘들었는지예요. 통증 점수와는 달라요.';
 export const PITCH_EFFORT_LEVELS = [
-  { range: '1 – 2', label: '거의 부담 없음', detail: '팔이 전혀 지치지 않았어요. 가까운 거리 캐치볼 정도예요.' },
-  { range: '3 – 4', label: '가벼운 피로', detail: '팔에 조금 힘이 들어갔지만 금방 풀려요. 롱토스 워밍업 정도예요.' },
-  { range: '5 – 6', label: '적당한 부하', detail: '팔이 적당히 지쳤어요. 불펜 초반이나 폼 점검 정도예요.' },
-  { range: '7 – 8', label: '꽤 지침', detail: '팔이 무겁고 피로가 남아요. 불펜 본 세션, 라이브 정도예요.' },
-  { range: '9 – 10', label: '다 씀', detail: '팔을 다 썼어요. 하루 이틀 쉬어야 할 만큼 부하가 컸어요. 경기 정도예요.' },
+  { range: '1 – 2', label: '아주 가벼웠어요 · 가벼웠어요', detail: '가까운 거리 캐치볼처럼 힘을 거의 안 썼어요.' },
+  { range: '3 – 4', label: '보통이었어요 · 조금 힘들었어요', detail: '롱토스 워밍업처럼 조금 힘이 들어갔어요.' },
+  { range: '5 – 6', label: '힘들었어요 · 꽤 힘들었어요', detail: '불펜 초반이나 폼 점검 정도예요.' },
+  { range: '7 – 8', label: '많이 힘들었어요 · 아주 힘들었어요', detail: '불펜 본 세션, 라이브 정도예요.' },
+  { range: '9 – 10', label: '거의 한계였어요 · 한계까지 던졌어요', detail: '경기처럼 다 쏟았어요. 하루 이틀 쉬어야 할 만큼이에요.' },
 ] as const;
 export const PITCH_EFFORT_WARN = {
   strong: '느낌보다 팔에 가는 부담은 커요.',
-  rest: '절반 힘으로 던져도 팔꿈치에는 최고의 75% 가 걸려요. 덜 지친 것 같아도 던진 만큼 적어 주세요.',
+  rest: '절반 힘으로 던져도 팔꿈치에는 최고의 75% 가 걸려요. 덜 힘들었던 것 같아도 던진 만큼 적어 주세요.',
 } as const;

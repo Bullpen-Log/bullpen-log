@@ -15,7 +15,7 @@ import { PitchVideo } from './video';
 
 /**
  * 그날 화면의 기록 한 장(2026-10-29 퀵스텝 확정안) — 가운데 큰 숫자는 늘 투구 수(구속이 있어도 바뀌지 않는다).
- * 팔의 피로 · 만족도 · 구속은 줄을 나눠 읽게, 메모 · 감각은 적은 것만. 휴식은 큰 0구 카드가 아니라 작은 한 줄.
+ * 강도 · 만족도 · 구속은 줄을 나눠 읽게, 메모 · 감각은 적은 것만. 휴식은 큰 0구 카드가 아니라 작은 한 줄.
  * 영상은 썸네일부터 — 누른 것 하나만 재생기를 연다(부르는 쪽이 하나만 쥔다).
  */
 export function DayLogCard({
@@ -100,7 +100,7 @@ export function DayLogCard({
       </View>
       {effort || (isRatedSession(log.sessionType) && log.satisfaction != null) ? (
         <View style={styles.facts}>
-          {effort ? <Fact c={c} label="팔의 피로" value={fatigueLabel(effort.pct)} /> : null}
+          {effort ? <Fact c={c} label="강도" value={fatigueLabel(effort.pct)} /> : null}
           {isRatedSession(log.sessionType) && log.satisfaction != null ? <Fact c={c} label="만족도" value={`${log.satisfaction}/5`} /> : null}
         </View>
       ) : null}

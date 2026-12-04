@@ -1,4 +1,4 @@
-import { readEffort, snapEffortPct, effortScaleText } from '@/lib/pitch-effort';
+import { readEffort, snapEffortPct, effortScaleText, effortWord } from '@/lib/pitch-effort';
 import { MAX_EFFORT_PCT, MIN_EFFORT_PCT } from '@/lib/pitch-stats';
 import { isRatedSession } from '@/lib/pitch-satisfaction';
 import { SESSION_TYPES, isRestSession } from '@/lib/session-type';
@@ -8,18 +8,19 @@ import type { PitchEntry, PitchLog, VelocityLink } from './api';
 
 /**
  * 투구 기록 '퀵 스텝' 입력의 규칙 — 순수(시험: scripts/native-pitch-entry-selftest.mts). 화면(pitch/quick-step.tsx)은 이 값을 들고 그리기만 한다.
- * 2026-10-29 김민 확정: 투구 종류 → 투구 수 → 팔의 피로, 마지막 단계에서 영상 · 느낀 점 · 구속은 고를 때만.
+ * 2026-10-29 김민 확정: 투구 종류 → 투구 수 → 강도, 마지막 단계에서 영상 · 느낀 점 · 구속은 고를 때만.
+ * 2026-12-04 김민: 셋째 단계는 팔 피로가 아니라 오늘 던진 공 전체의 강도 — 이름 '강도', 숫자마다 말(lib/pitch-effort.ts PITCH_EFFORT_WORDS).
  *
- * 저장 칸은 그대로다(app/api/pitch-log). 팔의 피로 7 = effortPct 70 — 변환 · 옛 기록 호환은 lib/pitch-effort.ts 를 그대로 쓴다.
+ * 저장 칸은 그대로다(app/api/pitch-log). 강도 7 = effortPct 70 — 변환 · 옛 기록 호환은 lib/pitch-effort.ts 를 그대로 쓴다.
  * 서버 검사(1~500구 · 30~200km/h · 평균 ≤ 최고)도 그대로 두고, 여기서는 저장 전에 같은 규칙으로 먼저 알린다.
  */
 
-/** 입력 단계 — 0 종류 · 1 투구 수 · 2 팔의 피로(마지막, 선택 기록이 붙는다) */
+/** 입력 단계 — 0 종류 · 1 투구 수 · 2 강도(마지막, 선택 기록이 붙는다) */
 export type Step = 0 | 1 | 2;
 export const STEPS: readonly { step: Step; label: string }[] = [
   { step: 0, label: '종류' },
   { step: 1, label: '투구 수' },
-  { step: 2, label: '팔의 피로' },
+  { step: 2, label: '강도' },
 ];
 
 /** 휴식이 아닌 고를 수 있는 투구 종류 — 저장 글자는 lib/session-type.ts 그대로 */
@@ -101,20 +102,11 @@ export function bumpCount(text: string, delta: number): string {
 }
 
 /* ------------------------------------------------------------------ *
- * 팔의 피로 — 화면 1~10, 저장 %(× 10). 옛 기록의 85% · 5% 같은 값은 칸에 없어도 그대로 보이고 지킨다.
+ * 강도 — 화면 1~10, 저장 %(× 10). 옛 기록의 85% · 5% 같은 값은 칸에 없어도 그대로 보이고 지킨다.
  * ------------------------------------------------------------------ */
 export const FATIGUE_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
-export const FATIGUE_QUESTION = '던진 뒤 팔이 얼마나 지쳤나요?';
-/** 기준 창의 다섯 범위 — lib/pitch-effort.ts PITCH_EFFORT_LEVELS 와 같은 뜻 */
-export function fatigueWord(scale: number): string {
-  const v = Math.round(scale);
-  if (v <= 2) return '거의 부담 없음';
-  if (v <= 4) return '가벼운 피로';
-  if (v <= 6) return '적당한 부하';
-  if (v <= 8) return '꽤 지침';
-  return '다 씀';
-}
-export const fatigueLabel = (pct: number) => `${effortScaleText(pct)}/10 · ${fatigueWord(pct / 10)}`;
+/** '7/10 · 많이 힘들었어요' — 숫자마다 말은 lib/pitch-effort.ts 한 곳 */
+export const fatigueLabel = (pct: number) => `${effortScaleText(pct)}/10 · ${effortWord(pct)}`;
 /** 고를 수 있는 값인가(5~100) — 측정 세션 · 드릴에서 온 % 를 그대로 쓸지 */
 export const validEffortPct = (pct: unknown): pct is number =>
   typeof pct === 'number' && Number.isFinite(pct) && pct >= MIN_EFFORT_PCT && pct <= MAX_EFFORT_PCT;
@@ -267,7 +259,7 @@ export function stepProblem(form: EntryForm, step: Step): Problem | null {
     const e = countError(form.count);
     if (e) return { step: 1, field: 'count', message: e };
   }
-  if (step === 2 && form.effortPct == null) return { step: 2, field: 'effort', message: '팔의 피로를 골라 주세요.' };
+  if (step === 2 && form.effortPct == null) return { step: 2, field: 'effort', message: '강도를 골라 주세요.' };
   return null;
 }
 
@@ -315,7 +307,7 @@ export function toggleCue(form: EntryForm, cue: string, side: 'good' | 'bad'): P
 export function restLoses(form: EntryForm): string[] {
   const out: string[] = [];
   if (form.count.trim()) out.push('투구 수');
-  if (form.effortPct != null) out.push('팔의 피로');
+  if (form.effortPct != null) out.push('강도');
   if (form.max.kmh != null || form.avg.kmh != null || form.max.typed || form.avg.typed) out.push('구속');
   if (form.satisfaction != null || form.good.length || form.bad.length) out.push('만족도 · 감각');
   return out;
@@ -361,12 +353,12 @@ export function buildEntry(
   return entry;
 }
 
-/** 저장 단추 위 한 줄 — '불펜 · 30구 · 팔의 피로 7/10' */
+/** 한 줄 요약 — '불펜 · 30구 · 강도 7/10' */
 export function summaryLine(form: EntryForm): string | null {
   if (!form.type || isRestSession(form.type)) return null;
   const parts = [form.type];
   if (countError(form.count) == null) parts.push(`${Number(form.count)}구`);
-  if (form.effortPct != null) parts.push(`팔의 피로 ${effortScaleText(form.effortPct)}/10`);
+  if (form.effortPct != null) parts.push(`강도 ${effortScaleText(form.effortPct)}/10`);
   return parts.join(' · ');
 }
 

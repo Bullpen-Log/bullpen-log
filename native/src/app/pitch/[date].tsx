@@ -24,7 +24,7 @@ import { leaveTo } from '~/shell/web-nav';
 import { DayLogCard } from '~/pitch/day-log-card';
 import { measuredFrom, linkStatus, retryableLink, type EntrySource } from '~/pitch/entry-model';
 import { dismissLinkNote, retryLink, useLinkNote } from '~/pitch/entry-save';
-import { QuickStepEntry } from '~/pitch/quick-step';
+import { EntryBackdrop, QuickStepEntry } from '~/pitch/quick-step';
 import { applySavedPitchRecord } from '~/records/store';
 import { openRecordsAt } from '~/shell/tab-intent';
 import { recordsIntent } from '~/records/intent';
@@ -96,6 +96,12 @@ export default function PitchDayScreen() {
       direct: directEntry,
     });
   }
+
+  /* 홈에서 연 날에 이미 기록이 있으면 그날 화면으로 — 이 창은 투명한 카드 창이라(app/_layout.tsx) 아래에서 올라오는 창으로 바꿔 연다 */
+  const toDayView = fromHome === '1' && !recordsEntry && logs != null && day.length > 0 && !open && !autoDone;
+  useEffect(() => {
+    if (toDayView) router.replace({ pathname: '/pitch/[date]', params: { date } } as never);
+  }, [toDayView, date]);
 
   const link = useLinkNote(date);
   const linkState = link ? linkStatus(link.result, link.sessionIds) : null;
@@ -170,25 +176,22 @@ export default function PitchDayScreen() {
   // 홈의 기록 바로가기는 기존 기록과 구속 측정이 확인될 때까지 날짜 요약을 열지 않는다.
   const preparingEntry = directEntry && !open && !autoDone && (serverToday == null || !future)
     && (logs == null ? !error : recordsEntry ? loading || !editRequested || !!editLog : day.length === 0);
+  /* 홈에서 연 날에 이미 기록이 있으면 바로 입력이 아니라 그날 화면 — 투명한 카드 창이 아니라 아래에서 올라오는 창으로 다시 연다 */
+  if (toDayView) return <View style={StyleSheet.absoluteFill}><EntryBackdrop onPress={() => router.back()} /></View>;
   if (preparingEntry || recordsEntry) {
+    const close = () => (recordsEntry ? router.back() : leaveTo('/today'));
     return (
-      <View style={{ flex: 1, backgroundColor: c.page }}>
-        <View style={[styles.grabber, { backgroundColor: c.lineStrong }]} />
-        <View style={styles.bar}>
-          <View style={styles.side} />
-          <Text accessibilityRole="header" style={[styles.barTitle, { color: c.ink }]}>투구 기록</Text>
-          <View style={[styles.side, { alignItems: 'flex-end' }]}>
-            <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => recordsEntry ? router.back() : leaveTo('/today')} hitSlop={6} style={[styles.close, { backgroundColor: c.chip }]}>
-              <Icon name="x" size={18} color={c.muted} />
+      <View style={StyleSheet.absoluteFill}>
+        <EntryBackdrop onPress={close} />
+        {preparingEntry ? (
+          <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color="#ffffff" style={StyleSheet.absoluteFill} />
+        ) : (
+          <View accessibilityViewIsModal style={[styles.notice, { backgroundColor: c.page }]}>
+            <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error || (future ? '앞으로 올 날짜에는 기록할 수 없어요.' : '이 기록을 찾지 못했어요.')}</Text>
+            <Press accessibilityRole="button" onPress={close} style={[styles.noticeBtn, { backgroundColor: c.chip }]}>
+              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>닫기</Text>
             </Press>
           </View>
-        </View>
-        {preparingEntry ? (
-          <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color={c.muted} style={styles.entryLoading} />
-        ) : (
-          <Text style={[styles.well, { color: c.muted, textAlign: 'center' }]}>
-            {error || (future ? '앞으로 올 날짜에는 기록할 수 없어요.' : '이 기록을 찾지 못했어요.')}
-          </Text>
         )}
       </View>
     );
@@ -313,6 +316,8 @@ const styles = StyleSheet.create({
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', margin: 6 },
   barTitle: TYPE.card,
   entryLoading: { marginTop: 24 },
+  notice: { position: 'absolute', left: 24, right: 24, top: '38%', borderRadius: 26, padding: 22, gap: 16, alignItems: 'center' },
+  noticeBtn: { minHeight: 44, minWidth: 96, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   total: { gap: 2, paddingHorizontal: 4, paddingTop: 4 },
   add: { minHeight: 48, borderRadius: 24, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   well: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 32, textAlign: 'center', fontSize: 15, lineHeight: 22, overflow: 'hidden' },

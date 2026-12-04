@@ -356,7 +356,7 @@ function ActCard({ act, c }: { act: CoachAct; c: Palette }) {
         <Text style={[TYPE.sub, { color: c.link }]}>그날 {act.type} 기록이 있어요</Text>
       ) : (
         <>
-          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? '팔의 피로를 고르고 저장해 주세요.' : '공 수 · 팔의 피로를 적고 저장해 주세요.'}</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? '강도를 고르고 저장해 주세요.' : '공 수 · 강도를 적고 저장해 주세요.'}</Text>
           <ActionButton
             label="기록 창에서 확인"
             compact

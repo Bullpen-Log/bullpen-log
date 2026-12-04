@@ -9,7 +9,7 @@ import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { loadMe } from '~/pitch/api';
 import { measuredFrom, type EntrySource } from '~/pitch/entry-model';
-import { QuickStepEntry } from '~/pitch/quick-step';
+import { EntryBackdrop, QuickStepEntry } from '~/pitch/quick-step';
 import { monthOf, useMonth } from '~/pitch/store';
 import { recordsIntent } from '~/records/intent';
 import { applySavedPitchRecord } from '~/records/store';
@@ -19,7 +19,7 @@ import { openRecordsAt } from '~/shell/tab-intent';
  * 투구 기록 남기기 · 고치기 창(앱) — 그날 화면 밖에서 여는 입구: 트레이닝의 '드릴로 던진 공'(drill · pct), 지난 영상 가져오기(videos · importKey),
  * 코치 대화의 투구 기록 초안 · 정한 목표 카드(type · count),
  * 기록 고치기(id), 옛 판의 구속 측정 링크(vsids). 입력은 그날 화면과 같은 퀵스텝(pitch/quick-step.tsx).
- * 기록 탭(PITCH-RECORDS-MINIMAL01 R2)은 compact=1 로 한 장(종류 · 투구수 · 팔 피로 · 저장)을 열고, 한 날을 보던 중이면 그 묶음(cat)을 함께 보낸다 —
+ * 기록 탭(PITCH-RECORDS-MINIMAL01 R2)은 compact=1 로 한 장(종류 · 투구수 · 강도 · 저장)을 열고, 한 날을 보던 중이면 그 묶음(cat)을 함께 보낸다 —
  * 저장하면 기록 탭이 같은 날 · 같은 묶음에서 저장한 줄을 가리킨다.
  * 저장하면 연 곳으로 돌아간다 — 가져오기는 그 목록으로 돌아가 다음 묶음을 이어 간다.
  */
@@ -165,12 +165,14 @@ function useVelocitySource(date: string, ids: string[]) {
 
 function Message({ text, loading, onRetry, onClose, closeLabel = '닫기' }: { text?: string; loading?: boolean; onRetry?: () => void; onClose: () => void; closeLabel?: string }) {
   const c = usePalette();
+  /* 이 창은 투명한 카드 창(app/_layout.tsx) — 뒤를 흐리게 깔고 가운데 작은 카드로 */
   return (
-    <View style={[styles.center, { backgroundColor: c.page }]}>
+    <View style={StyleSheet.absoluteFill}>
+      <EntryBackdrop onPress={onClose} />
       {loading ? (
-        <ActivityIndicator accessibilityLabel="불러오는 중이에요" />
+        <ActivityIndicator accessibilityLabel="불러오는 중이에요" color="#ffffff" style={StyleSheet.absoluteFill} />
       ) : (
-        <>
+        <View accessibilityViewIsModal style={[styles.card, { backgroundColor: c.page }]}>
           <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{text}</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {onRetry ? (
@@ -182,13 +184,13 @@ function Message({ text, loading, onRetry, onClose, closeLabel = '닫기' }: { t
               <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{closeLabel}</Text>
             </Press>
           </View>
-        </>
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
+  card: { position: 'absolute', left: 24, right: 24, top: '38%', borderRadius: 26, padding: 22, gap: 16, alignItems: 'center' },
   btn: { minHeight: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center' },
 });

@@ -3,7 +3,7 @@ import type * as ImagePicker from 'expo-image-picker';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PITCH_EFFORT_LEVELS, PITCH_EFFORT_WARN } from '@/lib/pitch-effort';
+import { PITCH_EFFORT_INTRO, PITCH_EFFORT_LEVELS, PITCH_EFFORT_WARN } from '@/lib/pitch-effort';
 import { PITCH_CUES, SATISFACTION_ENDS, SATISFACTION_OPTIONS } from '@/lib/pitch-satisfaction';
 import { formatSpeed, speedLabel, type SpeedUnit } from '@/lib/units';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
@@ -14,7 +14,7 @@ import { MAX_VIDEOS, speedText, type EntryForm, type MeasuredSource, type SpeedF
 import { thumbSource, usePathThumbs } from './store';
 
 /**
- * 퀵스텝 마지막 단계의 선택 기록 창 — 영상 · 느낀 점 · 구속, 그리고 측정 내역 · 팔의 피로 기준.
+ * 퀵스텝 마지막 단계의 선택 기록 창 — 영상 · 느낀 점 · 구속, 그리고 측정 내역 · 강도 기준.
  * 값은 모두 부르는 쪽(quick-step.tsx)이 쥔다 — 창을 닫았다 열어도 그대로고, 창을 닫는 것은 지우기가 아니다.
  */
 
@@ -350,12 +350,12 @@ export function SourceSheet({ m, unit }: { m: MeasuredSource; unit: SpeedUnit })
   );
 }
 
-/** 팔의 피로 기준 — 다섯 범위(lib/pitch-effort.ts 와 같은 뜻) */
+/** 강도 기준 — 다섯 범위(lib/pitch-effort.ts 와 같은 뜻) */
 export function FatigueGuide() {
   const c = usePalette();
   return (
     <>
-      <Text style={[TYPE.body, { color: c.ink }]}>얼마나 세게 던졌는지가 아니라, 던진 뒤 팔이 얼마나 지쳤는지로 골라요. 통증 점수와는 달라요.</Text>
+      <Text style={[TYPE.body, { color: c.ink }]}>{PITCH_EFFORT_INTRO}</Text>
       {PITCH_EFFORT_LEVELS.map((l) => (
         <View key={l.range} style={{ flexDirection: 'row', gap: 12 }}>
           <Text style={[TYPE.body, { width: 64, color: c.link, fontWeight: '700', fontVariant: ['tabular-nums'] }]}>{l.range}</Text>
