@@ -14,6 +14,7 @@ import {
   type ReportStatus,
 } from '@/lib/pitch-3d/v2/report';
 import { focusLabel } from '@/lib/exercise-meta';
+import { DrillSheet } from './drill-sheet';
 import { nextStepsOf, reportGrade, type ReportNextStep } from '@/lib/pitch-3d/v2/report-view';
 import { TYPE, type Palette } from '~/lib/ui';
 import { type Href, router } from 'expo-router';
@@ -148,7 +149,7 @@ export function GradeCard({ c, report }: { c: Palette; report: PitchReport }) {
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[TYPE.sub, { color: c.muted }]}>종합 등급</Text>
-          <Text style={[TYPE.card, { color: c.ink, lineHeight: 23 }]}>{g.line}</Text>
+          <Text style={[TYPE.section, { color: c.ink, lineHeight: 26 }]}>{g.line}</Text>
         </View>
       </View>
       {g.letter ? (
@@ -192,7 +193,7 @@ export function ElementTiles({ c, report, onOpen }: { c: Palette; report: PitchR
             <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
               {focusLabel(it.element)}
             </Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[TYPE.num, { fontSize: 19, color: it.value != null ? c.ink : c.lineStrong }]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[TYPE.num, { fontSize: 22, color: it.value != null ? c.ink : c.lineStrong }]}>
               {it.value ?? '–'}
             </Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -218,17 +219,38 @@ function drillsOf(rx: ElementRx): RxDrill[] {
   return all.filter((d, n) => all.findIndex((x) => x.title === d.title) === n);
 }
 
-/** 추천 훈련 한 요소(펼친 카드) — 느낌 신호 한 줄 · 드릴 · 이 요소로 드릴 찾기 · 지금 → 목표 */
-function RxBlock({ c, rx, drills, find }: { c: Palette; rx: ElementRx; drills: RxDrill[]; find: (() => void) | null }) {
+/** 추천 훈련 한 요소(펼친 카드) — 느낌 신호 한 줄 · 드릴(누르면 그 자리에 창) · 이 요소로 드릴 찾기 */
+function RxBlock({
+  c,
+  rx,
+  drills,
+  find,
+  onDrill,
+}: {
+  c: Palette;
+  rx: ElementRx;
+  drills: RxDrill[];
+  find: (() => void) | null;
+  onDrill: (d: RxDrill) => void;
+}) {
   return (
     <View style={{ gap: 12 }}>
       <View style={s.row}>
-        <Text style={[TYPE.card, { color: c.ink }]}>{focusLabel(rx.element)}</Text>
+        <Text style={[TYPE.section, { color: c.ink }]}>{focusLabel(rx.element)}</Text>
         <StatusTag c={c} status={rx.level === 'improve' ? 'improve' : 'edge'} />
       </View>
       <Text style={[TYPE.reading, { color: c.ink, fontWeight: '600' }]}>“{rx.cue}”</Text>
       {drills.map((d) => (
-        <View key={d.title} style={[s.drill, { borderTopColor: c.line }]}>
+        <Pressable
+          key={d.title}
+          accessibilityRole="button"
+          accessibilityLabel={`${d.title}, ${d.stage}, 드릴 보기`}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onDrill(d);
+          }}
+          style={({ pressed }) => [s.drill, { borderTopColor: c.line, opacity: pressed ? 0.7 : 1 }]}
+        >
           {d.thumbUrl ? (
             <Image source={{ uri: d.thumbUrl }} style={[s.thumb, { backgroundColor: c.chip }]} contentFit="cover" />
           ) : (
@@ -238,18 +260,9 @@ function RxBlock({ c, rx, drills, find }: { c: Palette; rx: ElementRx; drills: R
             <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{d.title}</Text>
             <Text style={[TYPE.sub, { color: c.muted }]}>{d.stage}</Text>
           </View>
-        </View>
+          <Text style={[s.chev, { color: c.muted }]}>›</Text>
+        </Pressable>
       ))}
-      {rx.target ? (
-        <View style={[s.target, { backgroundColor: c.chip }]}>
-          <Text style={[TYPE.sub, { color: c.muted, flex: 1 }]} numberOfLines={2}>
-            {rx.target.label}
-          </Text>
-          <Text style={[TYPE.num, { color: c.warn, fontSize: 17 }]}>{rx.target.now}</Text>
-          <Text style={{ color: c.lineStrong }}>→</Text>
-          <Text style={[TYPE.num, { color: c.ok, fontSize: 17 }]}>{rx.target.goal}</Text>
-        </View>
-      ) : null}
       {find ? (
         <Pressable onPress={find} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
           <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>투구 드릴에서 ‘{focusLabel(rx.element)}’ 드릴 더 찾기 ›</Text>
@@ -297,6 +310,7 @@ export function RxCard({
   openElement?: string | null;
 }) {
   const [open, setOpen] = useState(() => report.rx.find((r) => r.element === openElement)?.element ?? report.rx[0]?.element ?? null);
+  const [drill, setDrill] = useState<RxDrill | null>(null);
   if (report.criteria !== REPORT_CRITERIA || report.rx.length === 0) {
     const steps = report.criteria === REPORT_CRITERIA && report.coverage ? nextStepsOf(report) : [];
     const judged = report.items.some((i) => i.status === 'improve' || i.status === 'edge' || i.status === 'fair' || i.status === 'good');
@@ -348,6 +362,7 @@ export function RxCard({
               c={c}
               rx={rx}
               drills={drillsOf(rx).slice(0, 3)}
+              onDrill={setDrill}
               find={() => {
                 void Haptics.selectionAsync();
                 pushOpen({ pathname: '/library/mechanics', params: { from: 'analysis', result: resultId, el: rx.element } });
@@ -374,7 +389,6 @@ export function RxCard({
           </Pressable>
         )
       )}
-      {report.later.length > 0 ? <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>다음 차례 · {report.later.map(focusLabel).join(' · ')}</Text> : null}
       <Pressable
         onPress={() => {
           void Haptics.selectionAsync();
@@ -385,13 +399,13 @@ export function RxCard({
       >
         <Text style={s.ctaText}>{cta.label}</Text>
       </Pressable>
+      <DrillSheet c={c} drill={drill} onClose={() => setDrill(null)} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  secLabel: { paddingHorizontal: 4 },
   card: { borderRadius: 20, padding: 16 },
   chev: { fontSize: 20, width: 12, textAlign: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },
@@ -399,8 +413,8 @@ const s = StyleSheet.create({
   segs: { flexDirection: 'row', gap: 4 },
   seg: { flex: 1, height: 6, borderRadius: 3 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 10, gap: 2 },
-  cap: { fontSize: 12, fontWeight: '600' },
+  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 12, gap: 4 },
+  cap: { fontSize: 13, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
   fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10 },
@@ -408,7 +422,6 @@ const s = StyleSheet.create({
   marker: { position: 'absolute', top: 1, width: 18, height: 18, marginLeft: -9, borderRadius: 9, borderWidth: 3 },
   drill: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   thumb: { width: 56, height: 56, borderRadius: 12 },
-  target: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   cta: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });
