@@ -12,7 +12,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, {
-  Circle,
   Defs,
   LinearGradient,
   Path,
@@ -36,6 +35,10 @@ const TRAINING_ART = require('../../assets/home-actions/training-night.webp');
 /* 완료 체크 — 2026-12-05 김민: 체크가 작다 → 원 27 → 34, 체크 선 길고 굵게 */
 const CHECK_SIZE = 34;
 const CHECK_LENGTH = 20;
+const CHECK_PATH = 'M 9.6 17.2 L 14.4 22 L 23.4 12.4';
+/* 네온 체크 — 어두운 원 · 하늘색보다 밝은 체크 선 */
+const NEON_DISC = '#0d2238';
+const NEON_INK = '#c4ecff';
 /** 완료 움직임 한 번(원이 튀어 오르고 → 체크가 그려진다) — 진동 두 번이 이 시간에 맞춘다 */
 const CHECK_MS = 720;
 const POP_AT = 0.22;
@@ -394,27 +397,37 @@ function CompletionMark({
       strokeOpacity: draw > 0 ? 1 : 0,
     };
   });
+  /* 체크 뒤 번지는 빛 — 같은 길을 굵고 옅게 한 번 더(SVG 흐림 필터 대신) */
+  const glow = useAnimatedProps(() => {
+    const draw = interpolate(progress.get(), [0.3, DRAWN_AT], [0, 1], Extrapolation.CLAMP);
+    return {
+      strokeDashoffset: CHECK_LENGTH * (1 - draw) ** 3,
+      strokeOpacity: draw > 0 ? 0.32 : 0,
+    };
+  });
 
   return (
     <View pointerEvents="none" accessible={false} style={styles.checkMark}>
       <View style={[styles.checkTrack, { borderColor: withAlpha(c.muted, disabled ? 0.22 : 0.48) }]} />
       {done ? (
         <>
-          <Animated.View style={[styles.checkHalo, { borderColor: c.action }, halo]} />
-          <Animated.View style={[styles.checkFace, { boxShadow: `0 4px 12px -3px ${withAlpha(c.action, 0.6)}` }, face]}>
-            {/* 토스식 — 납작한 파란 원 위 흰 굵은 체크, 끝은 둥글게. 짧은 쪽이 조금 아래라 원 가운데 보다 살짝 낮게(눈으로 가운데) */}
-            <Svg width={CHECK_SIZE} height={CHECK_SIZE} viewBox="0 0 33 33">
-              <Circle cx={16.5} cy={16.5} r={16.5} fill={c.action} />
-              <AnimatedPath
-                d="M 9.6 17.2 L 14.4 22 L 23.4 12.4"
-                fill="none"
-                stroke={c.onAction}
-                strokeWidth={3.6}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray={[CHECK_LENGTH, CHECK_LENGTH]}
-                animatedProps={line}
-              />
+          <Animated.View style={[styles.checkHalo, { borderColor: c.link }, halo]} />
+          {/* 밤하늘 네온 — 어두운 원에 하늘색으로 빛나는 테두리와 체크. 짧은 쪽이 조금 아래라 원 가운데보다 살짝 낮게(눈으로 가운데) */}
+          <Animated.View
+            style={[
+              styles.checkFace,
+              {
+                backgroundColor: NEON_DISC,
+                borderWidth: 1.6,
+                borderColor: c.link,
+                boxShadow: `0 0 9px ${withAlpha(c.link, 0.7)}, inset 0 0 6px ${withAlpha(c.link, 0.35)}`,
+              },
+              face,
+            ]}
+          >
+            <Svg width={CHECK_SIZE} height={CHECK_SIZE} viewBox="0 0 33 33" style={styles.checkInk}>
+              <AnimatedPath d={CHECK_PATH} fill="none" stroke={c.link} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[CHECK_LENGTH, CHECK_LENGTH]} animatedProps={glow} />
+              <AnimatedPath d={CHECK_PATH} fill="none" stroke={NEON_INK} strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[CHECK_LENGTH, CHECK_LENGTH]} animatedProps={line} />
             </Svg>
           </Animated.View>
         </>
@@ -454,6 +467,8 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     borderRadius: CHECK_SIZE / 2,
   },
+  /* 테두리(1.6) 안쪽으로 밀린 만큼 되돌려 체크가 원 가운데에 */
+  checkInk: { position: 'absolute', left: -1.6, top: -1.6 },
   checkHalo: {
     ...StyleSheet.absoluteFill,
     margin: 2,
