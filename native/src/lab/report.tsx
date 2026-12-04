@@ -145,7 +145,7 @@ export function GradeCard({ c, report }: { c: Palette; report: PitchReport }) {
         accessibilityLabel={g.letter ? `종합 등급 ${g.letter}. ${g.line}` : `종합 등급 없음. ${g.line}`}
       >
         <View style={[s.ring, { borderColor: col }]}>
-          <Text style={[TYPE.num, { fontSize: g.letter && g.letter.length > 1 ? 27 : 32, color: g.letter ? col : c.muted }]}>{g.letter ?? '–'}</Text>
+          <Text style={[TYPE.num, { fontSize: g.letter && g.letter.length > 1 ? 30 : 36, color: g.letter ? col : c.muted }]}>{g.letter ?? '–'}</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[TYPE.sub, { color: c.muted }]}>종합 등급</Text>
@@ -257,7 +257,7 @@ function RxBlock({
             <View style={[s.thumb, { backgroundColor: c.chip }]} />
           )}
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{d.title}</Text>
+            <Text style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
             <Text style={[TYPE.sub, { color: c.muted }]}>{d.stage}</Text>
           </View>
           <Text style={[s.chev, { color: c.muted }]}>›</Text>
@@ -423,5 +423,5 @@ const s = StyleSheet.create({
   drill: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   thumb: { width: 56, height: 56, borderRadius: 12 },
   cta: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  ctaText: { ...TYPE.button, color: '#fff' },
 });

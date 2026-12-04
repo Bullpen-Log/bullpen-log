@@ -160,19 +160,19 @@ function Info({ c, what, why, cues, onBack }: { c: Palette; what: string | null;
       {what ? (
         <View style={s.block}>
           <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>어떤 동작인가요</Text>
-          <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{what}</Text>
+          <Text style={[TYPE.reading, { color: c.ink }]}>{what}</Text>
         </View>
       ) : null}
       <View style={s.block}>
         <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>왜 중요해요</Text>
-        <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{why}</Text>
+        <Text style={[TYPE.reading, { color: c.ink }]}>{why}</Text>
       </View>
       {cues.length ? (
         <View style={s.block}>
           <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>이렇게 느껴 보세요</Text>
           {cues.map((q) => (
             <View key={q} style={[s.cue, { backgroundColor: c.chip }]}>
-              <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>“{q}”</Text>
+              <Text style={[TYPE.card, { color: c.ink }]}>“{q}”</Text>
             </View>
           ))}
         </View>
