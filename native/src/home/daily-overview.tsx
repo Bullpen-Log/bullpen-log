@@ -16,7 +16,6 @@ import Svg, {
   Defs,
   LinearGradient,
   Path,
-  RadialGradient,
   Rect,
   Stop,
 } from 'react-native-svg';
@@ -34,11 +33,9 @@ import { WeekDateRail } from '~/shell/week-date-rail';
 
 const PITCH_ART = require('../../assets/home-actions/pitch-night.webp');
 const TRAINING_ART = require('../../assets/home-actions/training-night.webp');
-const CHECK_ACCENT = '#a6dff5';
-const CHECK_INK = '#132f43';
 /* 완료 체크 — 2026-12-05 김민: 체크가 작다 → 원 27 → 34, 체크 선 길고 굵게 */
 const CHECK_SIZE = 34;
-const CHECK_LENGTH = 22.3;
+const CHECK_LENGTH = 20;
 /** 완료 움직임 한 번(원이 튀어 오르고 → 체크가 그려진다) — 진동 두 번이 이 시간에 맞춘다 */
 const CHECK_MS = 720;
 const POP_AT = 0.22;
@@ -403,22 +400,16 @@ function CompletionMark({
       <View style={[styles.checkTrack, { borderColor: withAlpha(c.muted, disabled ? 0.22 : 0.48) }]} />
       {done ? (
         <>
-          <Animated.View style={[styles.checkHalo, halo]} />
-          <Animated.View style={[styles.checkFace, face]}>
+          <Animated.View style={[styles.checkHalo, { borderColor: c.action }, halo]} />
+          <Animated.View style={[styles.checkFace, { boxShadow: `0 4px 12px -3px ${withAlpha(c.action, 0.6)}` }, face]}>
+            {/* 토스식 — 납작한 파란 원 위 흰 굵은 체크, 끝은 둥글게. 짧은 쪽이 조금 아래라 원 가운데 보다 살짝 낮게(눈으로 가운데) */}
             <Svg width={CHECK_SIZE} height={CHECK_SIZE} viewBox="0 0 33 33">
-              <Defs>
-                <RadialGradient id="completion-light" cx="29%" cy="12%" rx="89%" ry="89%">
-                  <Stop offset="0" stopColor="#edfaff" />
-                  <Stop offset="0.47" stopColor="#b7e5ff" />
-                  <Stop offset="1" stopColor="#77a9d4" />
-                </RadialGradient>
-              </Defs>
-              <Circle cx={16.5} cy={16.5} r={15} fill="url(#completion-light)" stroke="#d4eeff" strokeOpacity={0.55} />
+              <Circle cx={16.5} cy={16.5} r={16.5} fill={c.action} />
               <AnimatedPath
-                d="M 8.8 17.2 L 14.2 22.4 L 24.4 11.8"
+                d="M 9.6 17.2 L 14.4 22 L 23.4 12.4"
                 fill="none"
-                stroke={CHECK_INK}
-                strokeWidth={3.1}
+                stroke={c.onAction}
+                strokeWidth={3.6}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeDasharray={[CHECK_LENGTH, CHECK_LENGTH]}
@@ -462,14 +453,12 @@ const styles = StyleSheet.create({
   checkFace: {
     ...StyleSheet.absoluteFill,
     borderRadius: CHECK_SIZE / 2,
-    boxShadow: '0 4px 10px -3px rgba(125, 211, 252, 0.50)',
   },
   checkHalo: {
     ...StyleSheet.absoluteFill,
     margin: 2,
     borderRadius: CHECK_SIZE / 2,
-    borderWidth: 1,
-    borderColor: CHECK_ACCENT,
+    borderWidth: 1.5,
   },
   completionTitle: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   completionCaption: { minHeight: 19, fontSize: 12, fontWeight: '500', marginTop: 5, textAlign: 'center' },
