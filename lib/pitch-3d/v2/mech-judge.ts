@@ -335,7 +335,7 @@ export function judgeMechanics(
         items.push({
           ...base,
           status: 'good',
-          line: '앞다리가 몸을 잘 멈춰요',
+          line: '앞다리가 몸을 단단히 멈춰요',
           detail,
         });
     }

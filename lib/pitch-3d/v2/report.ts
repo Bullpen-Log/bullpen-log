@@ -400,11 +400,11 @@ const LINES: Record<FaultKey | ElementName, Partial<Record<ReportStatus, string>
   },
   드롭: {
     good: '다리를 든 뒤 몸이 충분히 가라앉아요.',
-    fair: '다리를 든 뒤 몸이 가라앉아요. 조금 더 앉으면 좋아요.',
+    fair: '다리를 든 뒤 몸이 조금 가라앉아요.',
   },
   'drop.shallow': {
-    edge: '다리를 든 뒤 조금 덜 가라앉아요.',
-    improve: '다리를 든 뒤 많이 덜 가라앉아요.',
+    edge: '다리를 든 뒤 몸이 덜 가라앉는 편이에요.',
+    improve: '다리를 든 뒤 몸이 충분히 가라앉지 않아요.',
   },
   'drop.float': { edge: '다리를 든 뒤 몸이 거의 가라앉지 않아요.', improve: '다리를 든 뒤 몸이 가라앉지 않고 떠요.' },
   /* 단정하지 않는다 — 장면이 빠진 영상에서 엔진이 열린 어깨를 15° 닫힌 쪽으로 읽은 촬영이 있다(2026-11-02 마커 10-12). '고칠 점'만 확실할 때 낸다 */
@@ -414,7 +414,7 @@ const LINES: Record<FaultKey | ElementName, Partial<Record<ReportStatus, string>
     improve: '앞발이 닿을 때 상체가 많이 열려 있어요.',
   },
   브레이크: {
-    good: '착지 뒤 앞다리가 펴지며 몸을 잘 멈춰요.',
+    good: '착지 뒤 앞다리가 펴지며 몸을 단단히 멈춰요.',
     fair: '착지 뒤 앞다리가 조금 덜 버텨요.',
   },
   'block.collapse': {
@@ -422,11 +422,11 @@ const LINES: Record<FaultKey | ElementName, Partial<Record<ReportStatus, string>
     improve: '착지 뒤 앞무릎이 무너져요.',
   },
   'block.soft': {
-    edge: '착지 뒤 앞무릎이 잘 안 펴져요.',
+    edge: '착지 뒤 앞무릎이 덜 펴져요.',
     improve: '착지 뒤 앞무릎이 펴지지 않고 더 굽어요.',
   },
   '몸통 회전': {
-    good: '공을 놓을 때 몸통이 앞으로 잘 숙여져요.',
+    good: '공을 놓을 때 몸통이 앞으로 충분히 숙여져요.',
     fair: '공을 놓을 때 몸통이 조금 덜 숙여져요.',
   },
   'trunk.upright': {
