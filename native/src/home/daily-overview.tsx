@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -35,8 +36,13 @@ const PITCH_ART = require('../../assets/home-actions/pitch-night.webp');
 const TRAINING_ART = require('../../assets/home-actions/training-night.webp');
 const CHECK_ACCENT = '#a6dff5';
 const CHECK_INK = '#132f43';
-const CHECK_SIZE = 27;
-const CHECK_LENGTH = 19;
+/* 완료 체크 — 2026-12-05 김민: 체크가 작다 → 원 27 → 34, 체크 선 길고 굵게 */
+const CHECK_SIZE = 34;
+const CHECK_LENGTH = 22.3;
+/** 완료 움직임 한 번(원이 튀어 오르고 → 체크가 그려진다) — 진동 두 번이 이 시간에 맞춘다 */
+const CHECK_MS = 720;
+const POP_AT = 0.22;
+const DRAWN_AT = 0.62;
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 type Props = {
   home: AppHome;
@@ -348,32 +354,46 @@ function CompletionMark({
   useEffect(() => {
     const newlyDone = done && !previous.current;
     previous.current = done;
-    if (newlyDone && animate && !reduce) {
-      progress.set(0);
-      progress.set(withTiming(1, { duration: 500, easing: Easing.linear }));
-    } else {
+    if (!(newlyDone && animate)) {
       progress.set(done ? 1 : 0);
+      return;
     }
+    /* 토스 송금 완료처럼 — 원이 툭 튀어 오를 때 묵직하게 한 번, 체크가 다 그려질 때 '완료' 진동. 움직임 줄이기면 진동만 */
+    if (reduce) {
+      progress.set(1);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      return;
+    }
+    progress.set(0);
+    progress.set(withTiming(1, { duration: CHECK_MS, easing: Easing.linear }));
+    const pop = setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), CHECK_MS * POP_AT);
+    const drawn = setTimeout(() => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success), CHECK_MS * DRAWN_AT);
+    return () => {
+      clearTimeout(pop);
+      clearTimeout(drawn);
+    };
   }, [animate, done, reduce, progress]);
 
   const face = useAnimatedStyle(() => {
     const time = progress.get();
     return {
-      opacity: interpolate(time, [0, 0.36], [0, 1], Extrapolation.CLAMP),
-      transform: [{ scale: interpolate(time, [0, 0.36, 0.58, 0.82, 1], [0.75, 1.07, 1.015, 0.995, 1]) }],
+      opacity: interpolate(time, [0, 0.12], [0, 1], Extrapolation.CLAMP),
+      /* 작게 나왔다가 크게 튀고(1.16) 한 번 눌렸다(0.94) 자리 잡는다 */
+      transform: [{ scale: interpolate(time, [0, POP_AT, 0.38, 0.52, 0.66, 1], [0.2, 1.16, 0.94, 1.03, 1, 1], Extrapolation.CLAMP) }],
     };
   });
   const halo = useAnimatedStyle(() => {
     const time = progress.get();
     return {
-      opacity: interpolate(time, [0, 0.26, 0.53, 0.98], [0, 0, 0.62, 0], Extrapolation.CLAMP),
-      transform: [{ scale: interpolate(time, [0.26, 0.98], [0.9, 1.47], Extrapolation.CLAMP) }],
+      opacity: interpolate(time, [0, POP_AT, 0.36, 0.9], [0, 0, 0.7, 0], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(time, [POP_AT, 0.9], [0.95, 1.6], Extrapolation.CLAMP) }],
     };
   });
   const line = useAnimatedProps(() => {
-    const draw = interpolate(progress.get(), [0.25, 0.85], [0, 1], Extrapolation.CLAMP);
+    /* 튀어 오른 직후부터 빠르게 긋고 끝에서 천천히(ease-out) */
+    const draw = interpolate(progress.get(), [0.3, DRAWN_AT], [0, 1], Extrapolation.CLAMP);
     return {
-      strokeDashoffset: CHECK_LENGTH * (1 - draw) ** 1.65,
+      strokeDashoffset: CHECK_LENGTH * (1 - draw) ** 3,
       strokeOpacity: draw > 0 ? 1 : 0,
     };
   });
@@ -395,10 +415,10 @@ function CompletionMark({
               </Defs>
               <Circle cx={16.5} cy={16.5} r={15} fill="url(#completion-light)" stroke="#d4eeff" strokeOpacity={0.55} />
               <AnimatedPath
-                d="M 9.6 16.9 L 14 21.2 L 22.8 12.4"
+                d="M 8.8 17.2 L 14.2 22.4 L 24.4 11.8"
                 fill="none"
                 stroke={CHECK_INK}
-                strokeWidth={2.35}
+                strokeWidth={3.1}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 strokeDasharray={[CHECK_LENGTH, CHECK_LENGTH]}
