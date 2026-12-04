@@ -184,7 +184,7 @@ export function judgeMechanics(
         items.push({
           ...base,
           status: 'good',
-          line: '다리를 들 때 몸이 홈 쪽으로 잘 나가요',
+          line: '다리를 들 때 몸이 홈 쪽으로 충분히 이동해요',
           detail,
         });
     }

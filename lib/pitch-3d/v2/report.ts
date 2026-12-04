@@ -391,11 +391,11 @@ const FAULT_CUE: Record<FaultKey, string> = {
 
 const LINES: Record<FaultKey | ElementName, Partial<Record<ReportStatus, string>>> = {
   드리프트: {
-    good: '다리를 들 때 몸이 홈 쪽으로 잘 나가요.',
-    fair: '다리를 들 때 홈 쪽으로 조금 나가요.',
+    good: '다리를 들 때 몸이 홈 쪽으로 충분히 이동해요.',
+    fair: '다리를 들 때 몸이 홈 쪽으로 조금 이동해요.',
   },
   'drift.stuck': {
-    edge: '다리를 들 때 홈 쪽으로 덜 나가는 편이에요.',
+    edge: '다리를 들 때 몸이 홈 쪽으로 덜 이동하는 편이에요.',
     improve: '다리를 들 때 몸이 투구판 위에 머물러요.',
   },
   드롭: {
