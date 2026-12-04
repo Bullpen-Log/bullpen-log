@@ -385,7 +385,7 @@ const FAULT_CUE: Record<FaultKey, string> = {
   'sep.openAtPlant': '앞어깨를 닫은 채 앞발을 딛는다.',
   'block.collapse': '앞다리는 벽, 밀려나지 않는다.',
   'block.soft': '골반이 돌며 앞무릎이 펴진다.',
-  'trunk.upright': '뒷어깨를 목표 쪽으로 돌려 보낸다.',
+  'trunk.upright': '척추를 축으로 회전한다.',
   'arm.late': '앞발이 닿기 전에 손이 어깨 위로 올라온다.',
 };
 
