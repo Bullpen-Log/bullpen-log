@@ -1,4 +1,5 @@
 import { ActionButton } from '~/shell/action-button';
+import { InstructionText } from '~/shell/instruction-text';
 import * as Haptics from 'expo-haptics';
 import { CHECK_CONNECTION } from '@/lib/offline';
 import { SymbolView } from 'expo-symbols';
@@ -70,11 +71,7 @@ export function Description({ guideId, inline = false, c }: { guideId: string; i
           설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 받기</Text>
         </Text>
       </Press>
-    ) : got?.text ? (
-      <Text selectable style={[s.body, { color: c.ink }]}>
-        {got.text}
-      </Text>
-    ) : null;
+    ) : got?.text ? <InstructionText text={got.text} c={c} /> : null;
   return (
     <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Press
@@ -100,11 +97,7 @@ export function Description({ guideId, inline = false, c }: { guideId: string; i
                 설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 받기</Text>
               </Text>
             </Press>
-          ) : got ? (
-            <Text selectable style={[s.body, { color: c.ink }]}>
-              {got.text}
-            </Text>
-          ) : null}
+          ) : got?.text ? <InstructionText text={got.text} c={c} /> : null}
         </View>
       ) : null}
     </View>

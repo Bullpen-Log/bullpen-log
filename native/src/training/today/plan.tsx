@@ -14,6 +14,7 @@ import type { WeightUnit } from '@/lib/units';
 import { STATE_NOTICE_TEXT, moreText, type StateNotice } from '@/lib/report/state-notice';
 import type { TodayGroup, TodayMake, TodayPlan, TodayRow, TrainingToday } from '@/lib/report/training-today-data';
 import { ExerciseMedia } from '~/armcare/parts';
+import { InstructionText } from '~/shell/instruction-text';
 import { act, offlineAs } from '~/mechanics/parts';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { withAlpha, type Palette } from '~/lib/ui';
@@ -613,11 +614,7 @@ function ExerciseRow({
           {open ? (
             <View style={{ gap: 10, paddingBottom: 6 }}>
               <ExerciseMedia path={r.videoPath} referenceVideoId={r.referenceVideoId} thumbUrl={r.thumbUrl} aspectRatio={r.aspectRatio} />
-              {r.description ? (
-                <Text selectable style={[s.body, { color: c.ink }]}>
-                  {r.description}
-                </Text>
-              ) : null}
+              {r.description ? <InstructionText text={r.description} c={c} /> : null}
             </View>
           ) : null}
         </View>

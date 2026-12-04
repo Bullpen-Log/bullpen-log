@@ -1,4 +1,5 @@
 import { ActionButton } from '~/shell/action-button';
+import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -535,7 +536,6 @@ function DetailSheet({
       setPending(false);
     }
   }
-  const [how, setHow] = useState(true);
   const reference = shootReferenceOf(info);
   const [referenceOpen, setReferenceOpen] = useState(reference?.kind === 'youtube');
   const description = splitInstagramReference(info?.description ?? '').text;
@@ -653,19 +653,7 @@ function DetailSheet({
             {referenceOpen && <ShootReferencePlayer reference={reference} title={it.title} c={c} />}
           </View>
         )}
-        {description ? (
-          <View style={{ gap: 6 }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: how }} onPress={() => setHow((v) => !v)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>진행 방법</Text>
-              <Text style={{ color: c.muted, fontSize: 15 }}>{how ? '접기' : '펴기'}</Text>
-            </Pressable>
-            {how ? (
-              <Text selectable style={{ color: c.ink, fontSize: 15, lineHeight: 23 }}>
-                {description}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+        <InstructionText text={description} c={c} />
 
         <View style={{ gap: 6 }}>
           <Text style={[s.label, { color: c.muted }]}>{state === 'later' ? '미룸 사유' : '메모'}{state === 'todo' ? ' — 저장하면 다시 찍기로 표시돼요' : ''}</Text>

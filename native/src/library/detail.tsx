@@ -2,10 +2,8 @@ import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { bodyGroups, formatPrescription } from '@/lib/exercise-meta';
+import { formatPrescription } from '@/lib/exercise-meta';
 import { equipmentConditions, equipmentSummary } from '@/lib/equipment-requirements';
-import { areasOf } from '@/lib/armcare/anatomy';
-import { router, type Href } from 'expo-router';
 import { rpc } from '~/lib/rpc';
 import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
@@ -13,11 +11,10 @@ import { ExerciseVideo, NoteBox } from '~/workout/parts';
 import { Thumb } from '~/lib/thumb';
 import { Segmented } from '~/shell/heading';
 import { shortCategory } from './browse';
-import { AreaArt } from '~/armcare/area-art';
 import { HistoryPanel } from '~/training/history';
 import { s } from '~/training/screen';
 import { Press } from '~/shell/press';
-import { Tags, type Exercise } from './parts';
+import type { Exercise } from './parts';
 
 /**
  * 운동 상세에 어디서 왔나 — 운동 진행에서 왔으면 그 판 · 그때 배정된 구성(라이브러리 기본값으로 덮지 않는다).
@@ -33,7 +30,7 @@ export type DetailEntry = {
 
 /**
  * 운동 영상 상세 본문(2026-10-31 시안 02) — 이름 · 분류/장비 → 영상(누르기 전에는 미리보기만) → [운동 방법 | 내 기록].
- * 운동 방법: 기본 수행량(또는 오늘 구성) → 설명(열 때 받음) → 쓰는 부위(체크인과 같은 그림 카드, 누르면 그 부위 암케어) → 내 메모 → 운동 정보.
+ * 운동 방법: 배정된 수행량이 있으면 표시하고, 수행 방법과 내 메모를 이어서 보여 준다.
  * 내 기록은 탭을 처음 열 때 받는다. 영상은 탭 위에 있어 탭 · 별 · 메모가 바뀌어도 재생기가 그대로다.
  */
 export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: DetailEntry; c: Palette }) {
@@ -43,8 +40,6 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
   const [historyOpened, setHistoryOpened] = useState(false);
   const meta = [shortCategory(item.category), equipmentSummary(item)].filter(Boolean).join(' · ');
   const base = formatPrescription(item);
-  /* 부위는 큰 부위(어깨 · 팔꿈치 · 몸통 · 하체 · 전신)로 묶어 보인다 — 저장 값은 그대로(lib/exercise-meta bodyGroups) */
-  const extra = [...bodyGroups(item.bodyParts), item.intensity, ...(item.difficulty ? [item.difficulty] : []), equipmentSummary(item)].filter(Boolean);
   return (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 4 }}>
@@ -99,15 +94,8 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
         </View>
         ) : null}
         <Description id={item.id} c={c} />
-        <UsedAreas muscles={item.targetMuscles} c={c} />
         {/* 내 메모 — 운동마다 하나, 운동 진행 화면과 같은 상자 · 같은 값(~/library/sync) */}
         <NoteBox exerciseId={item.id} note={item.note} c={c} />
-        {extra.length > 0 ? (
-          <View style={{ gap: 8 }}>
-            <Text style={[s.smallBold, { color: c.muted }]}>운동 정보</Text>
-            <Tags items={extra} c={c} />
-          </View>
-        ) : null}
       </View>
       {historyOpened ? (
         <View style={{ display: tab === 'history' ? 'flex' : 'none' }}>
@@ -117,34 +105,6 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
     </View>
   );
 }
-
-/** 쓰는 부위 — 근육 이름 · 3D 대신 체크인과 같은 자리 그림 카드(2026-11-06 김민: 큰 부위로 단순화). 누르면 그 부위 암케어 화면 */
-function UsedAreas({ muscles, c }: { muscles: readonly string[]; c: Palette }) {
-  const areas = areasOf(muscles);
-  if (!areas.length) return null;
-  return (
-    <View style={{ gap: 8 }}>
-      <Text style={[s.smallBold, { color: c.muted }]}>쓰는 부위</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {areas.map((a) => (
-          <Press
-            key={a.key}
-            accessibilityRole="button"
-            accessibilityLabel={`${a.label}, 이 부위 암케어 보기`}
-            onPress={() => router.push(`/training/armcare-area?area=${a.key}` as Href)}
-            style={{ width: 96, gap: 6 }}
-          >
-            <AreaArt area={a.key} size={96} />
-            <Text style={[s.small, { color: c.ink, textAlign: 'center' }]}>{a.label}</Text>
-          </Press>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/** 처음엔 접어 두는 설명 구역 — 누르면 펼친다(2026-11-28 김민) */
-const FOLDED = ['이렇게 하세요'];
 
 /** 설명 — 열 때 받는다. 받는 중 · 못 받음(다시 받기) · 적힌 설명 없음을 가른다. 운동이 바뀌면 앞 운동의 답은 버린다 */
 function Description({ id, c }: { id: string; c: Palette }) {
@@ -172,7 +132,7 @@ function Description({ id, c }: { id: string; c: Palette }) {
           </Text>
         </Press>
       ) : now.text ? (
-        <InstructionText text={now.text} c={c} folded={FOLDED} />
+        <InstructionText key={id} text={now.text} c={c} folded />
       ) : (
         <Text style={[s.small, { color: c.muted }]}>아직 적힌 설명이 없어요.</Text>
       )}

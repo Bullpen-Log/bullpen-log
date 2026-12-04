@@ -179,17 +179,8 @@ export function HowTo({
             <View style={[s.method, { borderColor: c.sky + '40', backgroundColor: c.action + '0f' }]}>
               <Text accessibilityRole="header" style={[TYPE.card, { color: c.link }]}>{m.label} 방식</Text>
               <Text style={[TYPE.body, { color: c.ink }]}>{m.cue}</Text>
-              {[
-                ['하는 법', m.what],
-                ['왜', m.why],
-                ['무게', m.load],
-                ['멈출 때', m.stop],
-              ].map(([k, v]) => (
-                <View key={k} style={s.methodRow}>
-                  <Text style={[TYPE.buttonCompact, s.methodKey, { color: c.link }]}>{k}</Text>
-                  <Text style={[TYPE.reading, { color: c.ink }]}>{v}</Text>
-                </View>
-              ))}
+              <Text style={[TYPE.reading, { color: c.ink }]}>{m.what}</Text>
+              <Text style={[TYPE.reading, { color: c.ink }]}>{m.stop}</Text>
               {m.caution ? (
                 <Text style={[TYPE.body, s.warnBox, { color: c.warn, backgroundColor: c.warnBg }]}>{m.caution}</Text>
               ) : null}
@@ -332,8 +323,6 @@ const s = StyleSheet.create({
   howToHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
   textBtn: { minHeight: 40, justifyContent: 'center' },
   method: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-  methodRow: { gap: 4 },
-  methodKey: { alignSelf: 'flex-start' },
   warnBox: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
   stack: { alignItems: 'flex-start', gap: 6 },

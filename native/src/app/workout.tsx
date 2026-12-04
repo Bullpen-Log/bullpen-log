@@ -1338,7 +1338,7 @@ function Run({
                 accessibilityRole="link"
                 style={[s.textBtn, { alignSelf: 'flex-start', paddingHorizontal: 0 }]}
               >
-                <Text style={[s.smallBold, { color: c.link }]}>운동 상세 · 설명 · 근육 · 내 기록 ›</Text>
+                <Text style={[s.smallBold, { color: c.link }]}>운동 상세 ›</Text>
               </Press>
             </View>
           ) : null}

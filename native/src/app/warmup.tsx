@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WarmupCard, WarmupItem } from '@/app/(session)/workout/warmup/warmup-client';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { ExerciseMedia } from '~/armcare/parts';
+import { InstructionText } from '~/shell/instruction-text';
 import { Bar } from '~/community/parts';
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, RADIUS, SURFACE, usePalette, withAlpha, TYPE, type Palette } from '~/lib/ui';
@@ -286,7 +287,7 @@ export default function WarmupScreen() {
             ) : (
               <Text style={[st.small, { color: c.muted, backgroundColor: c.chip, borderRadius: 12, padding: 12, overflow: 'hidden' }]}>시범 영상은 준비 중이에요.</Text>
             )}
-            {detail.ex.description ? <Text style={[TYPE.reading, { color: c.ink }]}>{detail.ex.description}</Text> : null}
+            {detail.ex.description ? <InstructionText text={detail.ex.description} c={c} /> : null}
             <Press
               accessibilityRole="button"
               disabled={locked}

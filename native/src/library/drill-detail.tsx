@@ -138,14 +138,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         </Text>
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={[s.bodyBold, { color: c.ink }]}>
-          드릴 방법
-        </Text>
-        <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-          {reference.text.trim() ? <InstructionText text={reference.text} c={c} /> : <Text style={[s.small, { color: c.muted }]}>등록된 설명이 없어요.</Text>}
-        </View>
-      </View>
+      <InstructionText text={reference.text} c={c} />
 
       <View>
         <LinkRow label="드릴 정보" onPress={() => setOpen({ kind: 'info' })} c={c} />
