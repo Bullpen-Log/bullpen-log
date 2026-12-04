@@ -15,6 +15,7 @@ import {
 } from '@/lib/pitch-3d/v2/report';
 import { focusLabel } from '@/lib/exercise-meta';
 import { DrillSheet } from './drill-sheet';
+import Svg, { Path } from 'react-native-svg';
 import { nextStepsOf, reportGrade, type ReportNextStep } from '@/lib/pitch-3d/v2/report-view';
 import { TYPE, type Palette } from '~/lib/ui';
 import { type Href, router } from 'expo-router';
@@ -130,6 +131,37 @@ function segStyle(c: Palette, st: ReportStatus) {
   return { borderWidth: 1, borderColor: c.lineStrong };
 }
 
+/* 인증 마크(톱니 테두리) — 72 칸, 톱니 14개(바깥 35 · 안 32) */
+const SEAL_PATH = (() => {
+  let d = '';
+  for (let i = 0; i <= 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    const r = i % 2 ? 32 : 35;
+    d += `${i ? 'L' : 'M'}${(36 + r * Math.cos(a)).toFixed(2)} ${(36 + r * Math.sin(a)).toFixed(2)}`;
+  }
+  return `${d}Z`;
+})();
+
+/**
+ * 등급 도장 — 톱니 테두리 씰(옅게 칠 + 가는 테) 안에 등급 글자(2026-12-05 김민: 시안 6번 '인증 마크', 안쪽 고리 없이).
+ * B+ 의 '+' 는 글자의 55% 크기로 위로 올린다 — 같은 크기면 대문자 옆에서 낮고 무거워 보였다.
+ */
+function GradeSeal({ letter, color }: { letter: string | null; color: string }) {
+  const two = letter != null && letter.length > 1;
+  const fs = two ? 26 : 30;
+  return (
+    <View style={s.seal}>
+      <Svg width={72} height={72} viewBox="0 0 72 72" style={StyleSheet.absoluteFill}>
+        <Path d={SEAL_PATH} fill={color} fillOpacity={0.16} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+      </Svg>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+        <Text style={[TYPE.num, { fontSize: fs, lineHeight: fs * 1.15, fontWeight: '800', color }]}>{letter ? letter[0] : '–'}</Text>
+        {two ? <Text style={[TYPE.num, { fontSize: fs * 0.55, lineHeight: fs * 0.7, fontWeight: '800', color, marginTop: 1 }]}>{letter.slice(1)}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 /**
  * 맨 위 한 장 — 등급 고리 · 총평 한 줄 · 여섯 칸 띠. 점수는 보이지 않는다(2026-12-04 김민). 누르지 않는 카드 — 자세한 건 밑 타일.
  * 판정한 동작이 적으면 등급 없이 그 사실과 촬영 안내.
@@ -144,9 +176,7 @@ export function GradeCard({ c, report }: { c: Palette; report: PitchReport }) {
         accessible
         accessibilityLabel={g.letter ? `종합 등급 ${g.letter}. ${g.line}` : `종합 등급 없음. ${g.line}`}
       >
-        <View style={[s.ring, { borderColor: col }]}>
-          <Text style={[TYPE.num, { fontSize: g.letter && g.letter.length > 1 ? 30 : 36, color: g.letter ? col : c.muted }]}>{g.letter ?? '–'}</Text>
-        </View>
+        <GradeSeal letter={g.letter} color={g.letter ? col : c.muted} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[TYPE.sub, { color: c.muted }]}>종합 등급</Text>
           <Text style={[TYPE.section, { color: c.ink, lineHeight: 26 }]}>{g.line}</Text>
@@ -409,7 +439,7 @@ const s = StyleSheet.create({
   card: { borderRadius: 20, padding: 16 },
   chev: { fontSize: 20, width: 12, textAlign: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  ring: { width: 72, height: 72, borderRadius: 36, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  seal: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
   segs: { flexDirection: 'row', gap: 4 },
   seg: { flex: 1, height: 6, borderRadius: 3 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

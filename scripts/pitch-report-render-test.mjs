@@ -23,6 +23,7 @@ registerHooks({
     if (s === 'expo-router') return data('export const router={push(){}};');
     if (s === '~/shell/web-nav') return data('export const leaveTo=()=>{};');
     if (s === '~/lib/ui') return data('export const TYPE={};');
+    if (s === 'react-native-svg') return data('const N=()=>null; export default N; export const Path=N;');
     if (s === './drill-sheet') return data('export const DrillSheet=()=>null;');
     if (s === '~/shell/release') return data('export const canOpen=()=>true; export const noticeLocked=()=>{}; export const pushOpen=()=>{};');
     if (s === '@/components/ui')
