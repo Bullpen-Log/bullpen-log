@@ -11,7 +11,7 @@ import { emptyThrowingDraft, judgeThrowingDraft, throwingFilled, throwingInput }
 import type { AppArmcareGuideTab, AppArmcareTodayTab, AppRehabDetail } from '@/lib/armcare/today-load';
 import { act } from '~/mechanics/parts';
 import { JudgedBox, StageTestFields, ThrowingTestFields, ZERO_TEN } from '~/rehab/test-fields';
-import { usePalette } from '~/lib/ui';
+import { SURFACE, usePalette } from '~/lib/ui';
 import { ChoiceChips, StepFrame } from '~/setup/frame';
 import { useScreenData } from '~/training/screen';
 import { Press } from '~/shell/press';
@@ -103,7 +103,7 @@ function Flow({ d }: { d: AppRehabDetail }) {
     return (
       <StepFrame progress={1} counter="이번 주 확인" title="이번 주 확인을 남겼어요" problem={null} back={{ label: '', onPress: () => undefined, disabled: true }} next={{ label: '닫기', onPress: () => router.back() }} c={c}>
         {result.lines.map((line) => (
-          <View key={line} style={{ borderRadius: 12, padding: 12, backgroundColor: c.card, boxShadow: c.float }}>
+          <View key={line} style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
             <Text style={{ color: c.ink, fontSize: 15, lineHeight: 22 }}>{line}</Text>
           </View>
         ))}
@@ -160,7 +160,7 @@ function Flow({ d }: { d: AppRehabDetail }) {
       ) : (
         <View style={{ gap: 16 }}>
           {skipTest || (!test && !throwTest) ? (
-            <View style={{ borderRadius: 12, padding: 12, backgroundColor: c.card, boxShadow: c.float }}>
+            <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
               <Text style={{ color: c.ink, fontSize: 15 }}>오늘은 시험 없이 남겨요.</Text>
             </View>
           ) : throwTest ? (
@@ -170,7 +170,7 @@ function Flow({ d }: { d: AppRehabDetail }) {
             </>
           ) : !test ? null : (
             <>
-              <View style={{ borderRadius: 12, padding: 12, backgroundColor: c.card, boxShadow: c.float }}>
+              <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
                 <Text style={{ color: c.ink, fontSize: 15, lineHeight: 22 }}>{test.method}</Text>
               </View>
               <StageTestFields test={test} draft={draft} onChange={setDraft} firstEditable={false} c={c} />
@@ -179,7 +179,7 @@ function Flow({ d }: { d: AppRehabDetail }) {
           )}
           {test || throwTest ? (
             <Press onPress={() => setSkipTest((v) => !v)} accessibilityRole="button" hitSlop={8} style={{ flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44 }}>
-              <SymbolView name={skipTest ? 'pencil' : 'forward'} size={13} tintColor={c.sky} />
+              <SymbolView name={skipTest ? 'pencil' : 'forward'} size={13} tintColor={c.link} />
               <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>{skipTest ? '시험할게요' : '오늘은 시험 건너뛰기'}</Text>
             </Press>
           ) : null}

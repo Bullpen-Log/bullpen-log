@@ -11,7 +11,7 @@ import { ErrorLine } from '@/components/error-line';
 import { useWakeLock } from '@/components/use-wake-lock';
 import { OFFLINE_MESSAGE, orOffline } from '@/lib/action-offline';
 import { mechanicsElement } from '@/lib/mechanics/elements';
-import { focusLabel } from '@/lib/exercise-meta';
+import { focusPointLabel } from '@/lib/exercise-meta';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { FEELS, MECHANICS_FOLD_TEXT, filmPrompt, isArmLoaded, isThrowingDrill, levelAdvice, type DrillFeel } from '@/lib/mechanics/program';
 import type { PlayerVariant, SessionDrillView } from '@/lib/mechanics/load';
@@ -433,8 +433,8 @@ function DrillView({
       )}
       <div className="space-y-1.5">
         <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-          {item.rx && <span className="rounded-full bg-sky px-2.5 py-0.5 text-white">처방 · {focusLabel(item.rx.element)}</span>}
-          <span className="rounded-full bg-sky-tint px-2.5 py-0.5 text-sky-strong">{focusLabel(item.element)}</span>
+          {item.rx && <span className="rounded-full bg-sky px-2.5 py-0.5 text-white">처방 · {focusPointLabel(item.rx.element)}</span>}
+          <span className="rounded-full bg-sky-tint px-2.5 py-0.5 text-sky-strong">{focusPointLabel(item.element)}</span>
           <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-ink">{item.stage}</span>
           {view.variants.length < 2 && <span className="text-muted">{view.tool}</span>}
         </p>
@@ -513,7 +513,7 @@ function DrillView({
 
       {element && (
         <p className="text-xs leading-relaxed break-keep text-muted">
-          {focusLabel(item.element)} · {element.line}
+          {focusPointLabel(item.element)} · {element.line}
         </p>
       )}
     </div>

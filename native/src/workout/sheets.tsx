@@ -13,7 +13,7 @@ import type { SwapChoices, SwapPick } from '@/app/actions/workout';
 import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { VariantKey } from '@/lib/program/program';
 import { rpc } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, TYPE, type Palette } from '~/lib/ui';
 import type { ShownSet } from './outbox';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
@@ -310,6 +310,7 @@ export function SwapSheet({
   onDone,
   onClose,
   program,
+  plan,
   c,
 }: {
   open: boolean;
@@ -325,6 +326,8 @@ export function SwapSheet({
    * (program.programSwapChoices), 고르면 그날 바꿈만 저장한다(program.swapProgramToday — 고정 운동 · 다음 세션은 그대로). 원래 운동을 고르면 바꿈을 지운다.
    */
   program?: { variant: VariantKey; swappedFromId: string | null; onSwapped: () => void };
+  /** 운동 시작 전 트레이닝 화면의 교체(2026-11-29) — 후보는 plan-edit 기준, 고르면 오늘 일정의 그 자리를 바꾼다 */
+  plan?: { onSwapped: () => void };
   c: Palette;
 }) {
   const [choices, setChoices] = useState<SwapChoices | null>(null);
@@ -336,12 +339,15 @@ export function SwapSheet({
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const programVariant = program?.variant ?? null;
+  const forPlan = plan != null;
 
   /* 열 때만 묻는다 — 창은 닫힌 채로도 붙어 있다(닫히는 움직임), 열 때마다 새로 그려져 그때 한 번 */
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    (programVariant
+    (forPlan
+      ? rpc<SwapChoices | { error: string }>('workout.planSwapChoices', { exerciseId: current.id, withLibrary: libraryCache == null })
+      : programVariant
       ? rpc<SwapChoices | { error: string }>('program.programSwapChoices', {
           exerciseId: current.id,
           variant: programVariant,
@@ -367,11 +373,23 @@ export function SwapSheet({
     return () => {
       alive = false;
     };
-  }, [open, sessionId, current.id, programVariant]);
+  }, [open, sessionId, current.id, programVariant, forPlan]);
 
   const pick = async (id: string) => {
     setError(null);
     setBusyId(id);
+    if (plan) {
+      try {
+        const r = await rpc<{ ok: true } | { error: string }>('plan-edit.swapInTodayPlan', current.id, id);
+        if ('error' in r) setError(r.error);
+        else plan.onSwapped();
+      } catch {
+        setError('신호가 없어 바꾸지 못했어요. 지금 운동은 그대로예요.');
+      } finally {
+        setBusyId(null);
+      }
+      return;
+    }
     if (program) {
       try {
         const r = await rpc<{ ok: true } | { error: string }>('program.swapProgramToday', {
@@ -446,9 +464,9 @@ export function SwapSheet({
           onPress={() => void pick(p.id)}
           disabled={off}
           accessibilityRole="button"
-          style={[st.pickBtn, { backgroundColor: already || halted ? c.chip : c.sky, opacity: off && !already ? 0.6 : 1 }]}
+          style={[st.pickBtn, { backgroundColor: already || halted ? c.chip : c.action, opacity: off && !already ? 0.6 : 1 }]}
         >
-          <Text style={[st.smallBold, { color: already || halted ? c.muted : '#fff' }]}>
+          <Text style={[st.smallBold, { color: already || halted ? c.muted : c.onAction }]}>
             {busyId === p.id ? '넣는 중…' : already ? '목록에 있음' : mode === 'replace' ? '바꾸기' : '더하기'}
           </Text>
         </Press>
@@ -466,7 +484,9 @@ export function SwapSheet({
       onClose={onClose}
       title={program ? '오늘만 바꾸기' : mode === 'replace' ? '운동 교체' : '운동 추가'}
       description={
-        program
+        plan
+          ? `‘${current.title}’ 대신 할 운동을 고르세요.`
+          : program
           ? `‘${current.title}’ 대신 오늘 할 운동을 골라요. 고정 운동과 다음 세션은 그대로예요.`
           : mode === 'replace'
             ? `‘${current.title}’ 대신 할 운동을 고르세요.`
@@ -544,31 +564,33 @@ export function SwapSheet({
           ) : null}
         </>
       )}
-      <Text style={[st.tiny, st.center, { color: c.muted }]}>
-        {program ? '오늘 세션에만 바뀌어요. 늘 바꾸려면 프로그램의 고정 운동 바꾸기에서.' : '바꾼 운동은 오늘 운동에만 반영돼요. 트레이닝 화면의 일정은 그대로예요.'}
-      </Text>
+      {plan ? null : (
+        <Text style={[st.tiny, st.center, { color: c.muted }]}>
+          {program ? '오늘 세션에만 바뀌어요. 늘 바꾸려면 프로그램의 고정 운동 바꾸기에서.' : '바꾼 운동은 오늘 운동에만 반영돼요. 트레이닝 화면의 일정은 그대로예요.'}
+        </Text>
+      )}
     </Sheet>
   );
 }
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8, gap: 8 },
-  title: { fontSize: 22, fontWeight: '700' },
+  title: TYPE.section,
   desc: { fontSize: 15, marginTop: 4, lineHeight: 21 },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -8, marginRight: -8 },
   scroll: { paddingHorizontal: 20, paddingBottom: 24, gap: 8 },
   footer: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   fitWrap: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.35)' },
-  fitCard: { maxHeight: '88%', borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: 'hidden' },
+  fitCard: { maxHeight: '88%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, overflow: 'hidden' },
   fitScroll: { flexGrow: 0, flexShrink: 1 },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 8 },
   error: { fontSize: 13, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
-  small: { fontSize: 13, lineHeight: 18 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
   tiny: { fontSize: 11, lineHeight: 16 },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
   center: { textAlign: 'center' },
   listRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingLeft: 8, paddingVertical: 4 },
   listMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },

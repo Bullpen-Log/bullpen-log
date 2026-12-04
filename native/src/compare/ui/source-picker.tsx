@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MyVideoItem } from '@/lib/my-videos';
 import { sourceOf, type ComparisonDocument, type NewSource } from '~/compare/doc';
+import type { RecentPhoto } from '~/compare/recent-photos';
 import { candidatesFor, type PickChoice, type PickSlot } from '~/compare/source-pick';
-import { discardImported, filesPickSupported, importForCompare, IMPORT_FAIL_TEXT, releaseHold, type ImportKind } from '~/compare/store';
+import { compareStorage, discardImported, filesPickSupported, importForCompare, importRecentForCompare, IMPORT_FAIL_TEXT, releaseHold, type ImportKind } from '~/compare/store';
 import { ComparePicker, type PickerTab } from '~/compare/ui/compare-picker';
 import { toast } from '~/shell/toast';
 import type { PickAction } from '~/videos/gallery';
@@ -14,7 +15,7 @@ import type { PickAction } from '~/videos/gallery';
  * 고르는 동안 비교 문서는 바뀌지 않는다 — '취소'면 그대로 돌아간다(onCancel). 사진 앱 · 촬영 · 파일은 고르면 바로 그 영상으로(onPick).
  * 가져온 앱 안 복사본은 holdKey 로 붙들고, 화면이 문서에 넘기지 못하고 닫히면 정리한다.
  */
-type Sel = { kind: 'gallery'; path: string } | { kind: 'existing'; id: string } | { kind: 'same' } | null;
+type Sel = { kind: 'gallery'; path: string } | { kind: 'photo'; video: RecentPhoto } | { kind: 'existing'; id: string } | { kind: 'same' } | null;
 
 export function SourcePicker({
   doc,
@@ -41,7 +42,8 @@ export function SourcePicker({
   const fixed = sourceOf(doc, fixedId);
   const currentId = relink ?? (slot === 'a' ? doc.active.a : doc.active.b);
   const [sel, setSel] = useState<Sel>(() => (currentId && !relink ? { kind: 'existing', id: currentId } : null));
-  const [busy, setBusy] = useState<ImportKind | null>(null);
+  const [busy, setBusy] = useState<ImportKind | 'recent' | null>(null);
+  const importing = useRef(false);
   /* 닫힌 뒤 늦게 끝난 가져오기는 문서에 넣지 않고 정리한다 */
   const alive = useRef(true);
   useEffect(() => {
@@ -51,20 +53,27 @@ export function SourcePicker({
     };
   }, []);
 
-  const imp = async (kind: ImportKind) => {
-    if (busy) return;
-    setBusy(kind);
+  const imp = async (choice: ImportKind | RecentPhoto) => {
+    if (importing.current) return;
+    importing.current = true;
+    setBusy(typeof choice === 'string' ? choice : 'recent');
+    const storage = compareStorage();
     try {
-      const r = await importForCompare(kind, false, holdKey);
-      if (!alive.current) {
-        await discardImported(r.sources.map((s) => s.path));
+      const r = typeof choice === 'string'
+        ? await importForCompare(choice, false, holdKey)
+        : await importRecentForCompare([choice], holdKey);
+      if (!alive.current || storage !== compareStorage()) {
         releaseHold(holdKey);
+        await discardImported(r.sources.map((s) => s.path), storage);
         return;
       }
       if (r.error && !r.sources.length) toast(IMPORT_FAIL_TEXT[r.error], 'error');
       const got = r.sources[0];
       if (got) onPick({ kind: 'new', source: got });
+    } catch {
+      if (alive.current) toast(IMPORT_FAIL_TEXT.save, 'error');
     } finally {
+      importing.current = false;
       if (alive.current) setBusy(null);
     }
   };
@@ -76,7 +85,7 @@ export function SourcePicker({
 
   /* 이 비교에 이미 있는 영상(고정한 쪽은 빼고) */
   const inDoc = candidatesFor(doc, slot).filter((s) => !relink || s.id !== relink);
-  const selPath = sel?.kind === 'gallery' ? sel.path : null;
+  const selPath = sel?.kind === 'gallery' ? sel.path : sel?.kind === 'photo' ? sel.video.uri : null;
   const unchanged = sel?.kind === 'existing' && sel.id === currentId && !relink;
   const selText =
     sel == null
@@ -89,11 +98,14 @@ export function SourcePicker({
         ? `${slot.toUpperCase()} · 같은 영상을 한 칸 더(보기 · 그림은 따로)`
         : sel.kind === 'existing'
           ? `${slot.toUpperCase()} · ${labelOf(sel.id)}${unchanged ? ' · 지금 영상' : ''}`
-          : `${slot.toUpperCase()} · ${itemOf(sel.path) ? '내 영상' : '영상'} 골랐어요`;
+          : sel.kind === 'photo'
+            ? `${slot.toUpperCase()} · ${sel.video.filename || '사진 앱 영상'}`
+            : `${slot.toUpperCase()} · ${itemOf(sel.path) ? '내 영상' : '영상'} 골랐어요`;
   const confirm = () => {
     if (!sel || unchanged) return onCancel();
     if (sel.kind === 'existing') return onPick({ kind: 'existing', sourceId: sel.id });
     if (sel.kind === 'same') return onPick({ kind: 'same' });
+    if (sel.kind === 'photo') return void imp(sel.video);
     return onPick({ kind: 'new', source: { path: sel.path, origin: 'myVideos', owned: false, label: null, date: null } });
   };
   const withSame = slot === 'b' && !!fixed && !relink;
@@ -133,9 +145,14 @@ export function SourcePicker({
       onToggle={(v) => setSel((s) => (s?.kind === 'gallery' && s.path === v.path ? null : { kind: 'gallery', path: v.path }))}
       extra={extra}
       actions={actions}
+      recentPhotos={{
+        onPick: video => setSel(prev => prev?.kind === 'photo' && prev.video.id === video.id ? null : { kind: 'photo', video }),
+        onBrowse: () => void imp('photos'),
+      }}
+      busy={!!busy}
       foot={selText}
-      confirm={{ label: !sel || unchanged ? '비교로 돌아가기' : relink ? '이 영상으로 다시 잇기' : '기준 장면 맞추기', enabled: !!sel || (!!currentId && !relink), onPress: confirm }}
-      onCancel={onCancel}
+      confirm={{ label: busy === 'recent' ? '영상 가져오는 중…' : !sel || unchanged ? '비교로 돌아가기' : relink ? '이 영상으로 다시 잇기' : '이 영상으로 비교', enabled: !busy && (!!sel || (!!currentId && !relink)), onPress: confirm }}
+      onCancel={() => { if (!importing.current) onCancel(); }}
     />
   );
 }

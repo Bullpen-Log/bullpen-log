@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { formatWeight, round1, toWeight, type WeightUnit } from '@/lib/units';
@@ -145,9 +146,7 @@ export function TargetSheet({
               <Text style={[TYPE.buttonCompact, { color: c.ink }]}>그대로 두기</Text>
             </Press>
             {/* EX-LOAD01-R1 — 새 앱의 되돌리기는 장비 목표도 함께 지운다(loadV:1). 옛 앱의 null 은 장비 목표를 남긴다 */}
-            <Press onPress={() => void save({ loadV: 1, load: null })} disabled={busy} accessibilityRole="button" style={[st.btn, { backgroundColor: c.action, opacity: busy ? 0.6 : 1 }]}>
-              <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>되돌리기</Text>
-            </Press>
+            <ActionButton label="되돌리기" onPress={() => void save({ loadV: 1, load: null })} disabled={busy} />
           </View>
         </View>
       ) : (
@@ -158,15 +157,7 @@ export function TargetSheet({
               <Text style={[TYPE.buttonCompact, { color: c.ink }]}>추천으로</Text>
             </Press>
           ) : null}
-          <Press
-            onPress={() => void save(input)}
-            disabled={busy || !check.ok}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy || !check.ok }}
-            style={[st.btn, { flex: 1, backgroundColor: c.action, opacity: busy || !check.ok ? 0.5 : 1 }]}
-          >
-            <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>{busy ? '저장 중…' : '이 목표로 하기'}</Text>
-          </Press>
+          <ActionButton label={busy ? '저장 중…' : '이 목표로 하기'} onPress={() => void save(input)} disabled={busy || !check.ok} style={{ flex: 1 }} />
         </View>
       )}
     </View>

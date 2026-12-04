@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { router } from 'expo-router';
 import type { FocusView } from '@/lib/mechanics/program';
 import { baselineReady, reviewDate, REVIEW_CHOICES, rowUnitText, type ComparisonConditions, type ReviewChoice } from '@/lib/mechanics/comparison';
-import type { Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, SURFACE, TYPE, type Palette } from '../lib/design-tokens.ts';
 import { Press } from '~/shell/press';
 import { act } from '~/mechanics/parts';
 type Option = { reportId: string; jobId: string; requestedAt: string };
@@ -49,9 +49,9 @@ export function FocusReview({
       accessibilityState={{ selected, disabled: pending || disabled }}
       disabled={pending || disabled}
       onPress={job}
-      style={{ padding: 12, borderRadius: 12, backgroundColor: selected ? c.sky + '22' : c.chip, opacity: pending || disabled ? 0.5 : 1 }}
+      style={{ minHeight: CONTROL.compact, justifyContent: 'center', padding: 12, borderRadius: RADIUS.control, backgroundColor: selected ? c.action : c.chip, opacity: pending || disabled ? 0.5 : 1 }}
     >
-      <Text style={{ color: c.link }}>{label}</Text>
+      <Text style={[TYPE.buttonCompact, { color: selected ? c.onAction : c.link }]}>{label}</Text>
     </Press>
   );
   const text = (s: string, warn = false) => (
@@ -60,7 +60,7 @@ export function FocusReview({
     </Text>
   );
   return (
-    <View style={{ gap: 12, padding: 14, borderWidth: 1, borderColor: c.line, borderRadius: 16 }}>
+    <View style={{ ...SURFACE.inset, backgroundColor: c.page }}>
       <Text style={{ color: c.ink, fontWeight: '700' }}>처방 전후 측정 비교</Text>
       {text('수행·자가 평가와 측정 수치의 변화를 나눠 확인해요.')}
       {focus.reviewInvalid ? text('저장된 비교 정보를 확인하지 못해요. 기존 진행은 유지해요.', true) : null}

@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { ChoiceChips, DateStepper, Field } from '~/org/forms';
 import { Primary } from '~/org/parts';
@@ -50,7 +50,7 @@ export default function HomeworkScreen() {
       {!lib.data ? (
         <LoadState error={lib.error} onRetry={() => void lib.reload()} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <PickedList picks={picks} setPicks={setPicks} c={c} />
           <Field label="기한" c={c}>
             <ChoiceChips options={DUE} value={due.on ? 'set' : 'none'} onChange={(v) => setDue({ ...due, on: v === 'set' })} c={c} />

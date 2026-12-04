@@ -1,3 +1,5 @@
+import { ActionButton } from '~/shell/action-button';
+import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import * as Haptics from 'expo-haptics';
 import { pushOpen } from '~/shell/release';
 import { type Href } from 'expo-router';
@@ -76,11 +78,13 @@ export function VelocityDay({
   date,
   logCount,
   refreshKey = '',
+  focusSessionId,
   onRecord,
 }: {
   date: string;
   logCount: number;
   refreshKey?: string;
+  focusSessionId?: string;
   onRecord?: (m: MeasuredSource) => void;
 }) {
   const c = usePalette();
@@ -90,9 +94,12 @@ export function VelocityDay({
   const data = useVelocityDay(date, `${logCount}:${refreshKey}:${rev}`);
   const [viewing, setViewing] = useState<VelocityPitchView | null>(null);
   const [editing, setEditing] = useState<VelocityPitchView | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(focusSessionId));
+  const recordCoach = useRecordCoach(open);
   if (!data || data.sessions.length === 0) return null;
-  const allPitches = data.sessions.flatMap((s) => s.pitches);
+  const focused = data.sessions.find((session) => session.id === focusSessionId);
+  const sessions = focused ? [focused, ...data.sessions.filter((session) => session !== focused)] : data.sessions;
+  const allPitches = sessions.flatMap((s) => s.pitches);
   const all = summarize(allPitches);
   const totalPitches = allPitches.length;
   const pf = data.prefill;
@@ -146,7 +153,7 @@ export function VelocityDay({
           {hasClips ? '공을 누르면 잰 직후처럼 영상으로 봐요. 연필로 고쳐요' : '줄을 누르면 구종 · 코스 · 결과를 고쳐요'}
         </Text>
       ) : null}
-      {open ? data.sessions.map((s) => {
+      {open ? sessions.map((s) => {
         const sum = summarize(s.pitches);
         const at = new Date(s.createdAt);
         const cal = calibrationText({ scale: s.calScale, offset: s.calOffset, n: s.calPairs });
@@ -179,6 +186,7 @@ export function VelocityDay({
                 <Icon name="trash2" size={15} color={c.muted} />
               </Press>
             </View>
+            {recordCoach && sum && s.mode === 'pitch' ? <RecordCoachLink kind="velocity" id={s.id} label={date + ' ' + pad(at.getHours()) + ':' + pad(at.getMinutes()) + ' · 구속 측정'} /> : null}
             {s.pitches.map((p, i) => (
               <View key={p.id} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
                 <Press
@@ -217,8 +225,8 @@ export function VelocityDay({
         );
       }) : null}
       {pf ? (
-        <Press
-          accessibilityRole="button"
+        <ActionButton
+          label={`측정한 ${pf.pitchCount}구 기록 남기기`}
           onPress={() =>
             onRecord ? onRecord(measuredFrom(pf, data.sessions)) : pushOpen({
               pathname: '/pitch/edit' as Href as never,
@@ -226,10 +234,7 @@ export function VelocityDay({
               params: { date, vsids: JSON.stringify(pf.sessionIds) },
             })
           }
-          style={[styles.prefill, { backgroundColor: c.action }]}
-        >
-          <Text style={styles.prefillText}>측정한 {pf.pitchCount}구 기록 남기기</Text>
-        </Press>
+        />
       ) : null}
       {pf?.missed ? (
         <Text style={{ color: c.warn, fontSize: 13 }}>못 잰 공 {pf.missed}개는 빠졌어요. 실제로 던진 수가 다르면 기록에서 고쳐 주세요.</Text>
@@ -472,9 +477,7 @@ function EditSheet({ pitch, onClose, onSaved }: { pitch: VelocityPitchView; onCl
               style={[styles.input, { backgroundColor: withAlpha(c.ink, 0.05), color: c.ink }]}
             />
           </View>
-          <Press accessibilityRole="button" disabled={busy} onPress={() => void save()} style={[styles.prefill, { backgroundColor: c.action }, busy && { opacity: 0.5 }]}>
-            <Text style={styles.prefillText}>{busy ? '저장 중…' : '저장'}</Text>
-          </Press>
+          <ActionButton label={busy ? '저장 중…' : '저장'} busy={busy} onPress={() => void save()} />
           <Press accessibilityRole="button" onPress={remove} style={styles.removeBtn}>
             <Text style={{ color: c.danger, fontSize: 15, fontWeight: '600' }}>이 공 지우기</Text>
           </Press>
@@ -494,8 +497,6 @@ const styles = StyleSheet.create({
   playBtn: { width: 56, alignItems: 'center', justifyContent: 'center', paddingRight: 4 },
   playCircle: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   zone: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 2, borderRadius: 8, borderWidth: 2 },
-  prefill: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  prefillText: { color: '#fff', fontSize: 17, fontWeight: '700' },
   sheetBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6 },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

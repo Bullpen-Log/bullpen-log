@@ -6,7 +6,7 @@ import type { loadMyMembership, saveConsent } from '@/app/actions/app-org';
 import { consentDefaults, type Consent } from '@/lib/org/rules';
 import { Bar, call, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { ConsentList, GroupTitle, KIND_WORD, Primary } from '~/org/parts';
 
@@ -40,7 +40,7 @@ export default function ShareScreen() {
       {!data || !consent ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <View style={{ gap: 6 }}>
             <GroupTitle title={`${data.org.name} ${KIND_WORD[data.org.kind]} 코치에게 보여 줄 기록`} c={c} />
             <ConsentList value={consent} onChange={setConsent} c={c} />

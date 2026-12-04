@@ -31,6 +31,7 @@ export type WorkoutDone = {
   } | null;
   nutritionLine: NutritionLine | null;
   themeLabel: string;
+  date: string;
   dateLabel: string;
   minutes: number;
   setCount: number;
@@ -232,6 +233,7 @@ export async function loadWorkoutDone(user: SessionUser, id: unknown): Promise<{
     program,
     nutritionLine,
     themeLabel: plan?.themeLabel ?? '오늘의 운동',
+    date: toDateKey(session.date),
     dateLabel: new Intl.DateTimeFormat('ko-KR', {
       month: 'long',
       day: 'numeric',

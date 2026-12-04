@@ -1,3 +1,5 @@
+import { withAlpha, RADIUS, CONTROL, SPACE, TYPE } from '~/lib/ui';
+import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useFocusEffect, useNavigation, useRoute } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -226,7 +228,7 @@ export function useTitleCollapse() {
 export function BarButton({ label, onPress, disabled, c }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} hitSlop={10}>
-      <Text style={{ color: c.link, fontSize: 17, fontWeight: '700', opacity: disabled ? 0.4 : 1 }}>{label}</Text>
+      <Text style={{ ...TYPE.button, color: c.link, opacity: disabled ? 0.4 : 1 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -237,16 +239,14 @@ export function LoadState({ error, onRetry, c }: { error: string | null; onRetry
   return (
     <View style={{ padding: 24, gap: 16, alignItems: 'center' }}>
       <Text style={{ color: c.ink, fontSize: 15, textAlign: 'center' }}>{error}</Text>
-      <Pressable accessibilityRole="button" onPress={onRetry} style={[s.pill, { backgroundColor: c.action }]}>
-        <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
-      </Pressable>
+      <ActionButton label="다시 불러오기" onPress={onRetry} compact />
     </View>
   );
 }
 
 /** 글 구분마다 다른 색 — 웹 community-format.ts CATEGORY_BADGE 와 같은 뜻(질문 하늘 · 기록 주의 · 팁 초록, 자유는 회색) */
 export function categoryColor(category: string, c: Palette) {
-  return category === 'question' ? c.sky : category === 'meetup' ? c.warn : category === 'team' ? c.ok : undefined;
+  return category === 'question' ? c.link : category === 'meetup' ? c.warn : category === 'team' ? c.ok : undefined;
 }
 
 /** 작은 알약 — 구분 · 가림 · 상태 */
@@ -265,9 +265,9 @@ export function Chip({ label, on, onPress, color, c }: { label: string; on: bool
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[s.chip, { backgroundColor: on ? (color ?? c.sky) : c.chip }]}
+      style={[s.chip, { backgroundColor: on ? (color ? withAlpha(color, 0.14) : c.action) : c.chip, borderWidth: 1, borderColor: on && color ? color : 'transparent' }]}
     >
-      <Text style={{ color: on ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ ...TYPE.buttonCompact, color: on ? (color ?? c.onAction) : c.ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -368,22 +368,22 @@ export const s = StyleSheet.create({
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 0, marginLeft: -6 },
   /* 가운데 제목이 없으면 뒤로 글이 제 길이만큼(‘워밍업 루틴’ · 루틴 이름이 잘리지 않게) */
   backWide: { width: 'auto', maxWidth: '70%' },
-  barTitle: { textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600' },
-  pill: { minHeight: 44, paddingHorizontal: 24, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  barTitle: { ...TYPE.card, textAlign: 'center' },
+  pill: { minHeight: CONTROL.compact, paddingHorizontal: SPACE.pad, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   badge: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  group: { borderRadius: 14, overflow: 'hidden' },
-  groupTitle: { fontSize: 13, fontWeight: '600', paddingHorizontal: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, minHeight: 52 },
-  title: { fontSize: 17, fontWeight: '600' },
-  meta: { fontSize: 13 },
-  body: { fontSize: 17, lineHeight: 26 },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  groupTitle: { ...TYPE.sub, fontWeight: '600', paddingHorizontal: SPACE.side },
+  row: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap, paddingHorizontal: SPACE.pad, paddingVertical: 12, minHeight: 52 },
+  title: TYPE.card,
+  meta: TYPE.sub,
+  body: TYPE.reading,
   label: { fontSize: 13, fontWeight: '600', marginTop: 10 },
   input: { minHeight: 48, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
   area: { minHeight: 200, borderRadius: 12, paddingHorizontal: 14, paddingTop: 12, fontSize: 17, textAlignVertical: 'top' },
-  primary: { height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
+  primary: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  primaryText: { ...TYPE.button, color: '#fff' },
 });
 
 /** 입력 · 보내기 동안 쓰는 작은 상태 — busy 중에는 다시 안 보낸다 */

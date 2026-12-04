@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -8,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BASIC_FOODS, STARTER_FOOD_IDS, basicFood, rankFoods } from '@/lib/nutrition/foods';
 import { COMBO_TOP, comboFood, findCombo, itemsFromEntries, orderCombos, type MealComboView } from '@/lib/nutrition/combos';
 import { isMealKey, mealLabel, missingMacros, missingText, type Food, type MealKey } from '@/lib/nutrition/meta';
-import { usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette, withAlpha } from '~/lib/ui';
 import { addFoods, deleteCombo, deleteMyFood, favoriteFood, unfavoriteFood, markComboUsed, replaceEntry, replacePlan, saveCombo, saveMyFood, searchMfds, searchMfdsReps, useNutritionDay } from '~/nutrition/api';
 import { BrowseAll, ComboButton, ComboRow, PickPanel, SaveCombo } from '~/nutrition/add-parts';
 import { Segmented } from '~/shell/heading';
@@ -320,7 +321,7 @@ export default function NutritionAddScreen() {
         {quick === key ? (
           <ActivityIndicator />
         ) : replacing ? (
-          <SymbolView name="arrow.triangle.2.circlepath" size={18} tintColor={c.sky} />
+          <SymbolView name="arrow.triangle.2.circlepath" size={18} tintColor={c.link} />
         ) : (
           <Text style={{ color: c.link, fontSize: 24 }}>+</Text>
         )}
@@ -343,7 +344,7 @@ export default function NutritionAddScreen() {
       </View>
 
       {chosen ? (
-        <ScrollView contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
           {/* 바코드로 찾은 음식이면 어디서 찾았는지 한 줄(웹 barcode-panel 과 같은 글) */}
           {scanned && scanned.food === chosen && scanned.from !== 'new' ? (
             <Text style={{ color: c.muted, fontSize: 13, paddingHorizontal: 4, paddingBottom: 8 }}>
@@ -383,7 +384,7 @@ export default function NutritionAddScreen() {
             />
           </View>
           {error ? <Text style={{ color: c.danger, fontSize: 15, paddingHorizontal: 20, paddingBottom: 6 }}>{error}</Text> : null}
-          <ScrollView contentContainerStyle={[{ padding: 16, paddingTop: 0, gap: 6, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+          <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingTop: 0, gap: 6, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
             {q.trim() ? (
               <>
                 {local.map((f, i) => row(f, `l${i}`))}
@@ -538,9 +539,7 @@ export default function NutritionAddScreen() {
           <Text style={{ flex: 1, color: c.ink, fontSize: 15 }} numberOfLines={1}>
             {added.length === 1 ? `${added[0]} 담았어요` : `${added.length}번 담았어요 · ${added.at(-1)}`}
           </Text>
-          <Press accessibilityRole="button" onPress={() => router.back()} style={[styles.done, { backgroundColor: c.action }]}>
-            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>다 했어요</Text>
-          </Press>
+          <ActionButton label="다 했어요" onPress={() => router.back()} compact />
         </View>
       ) : null}
     </View>
@@ -553,11 +552,10 @@ const styles = StyleSheet.create({
   barTitle: { fontSize: 17, fontWeight: '600' },
   input: { minHeight: 44, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
   section: { fontSize: 13, fontWeight: '600', paddingTop: 10, paddingBottom: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderRadius: RADIUS.inset, paddingHorizontal: SPACE.gap, paddingVertical: 8 },
   plus: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   del: { minHeight: 36, borderRadius: 10, paddingHorizontal: 10, justifyContent: 'center' },
   delIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   customBtn: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   added: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  done: { minHeight: 40, borderRadius: 20, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
 });

@@ -62,7 +62,7 @@ export const WORK_REASON_LABEL: Record<string, string> = {
 
 export const NOTE_MAX = 80;
 export const LINES_MAX = 10;
-export const MAX_PITCH_COUNT = 500;
+export const MAX_PITCH_COUNT = 200;
 
 /**
  * 처방 한 줄 — 숙제 · 메뉴와 같은 모양 + 예외 줄에서만 무게. EX-LOAD01 R1-03 — 예외 줄(선수가 실제로 한 값)은 무게 기록 칸(OrgLoadFields — 밴드 ·

@@ -1,4 +1,5 @@
 import { ActionButton } from '~/shell/action-button';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
@@ -8,14 +9,13 @@ import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowD
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { CardAction, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
-import { TIRED_BELOW, type PartRecovery } from '@/lib/report/recovery';
-import type { WeekSetRow } from '@/lib/report/week-sets';
 import { ThrowNoteCard } from '~/mechanics/parts';
 import type { TrainingPart } from '@/lib/training-part';
 import { rpc, RpcError } from '~/lib/rpc';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
-import { RADIUS, SPACE, TYPE, usePalette, useTheme, withAlpha } from '~/lib/ui';
+import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { fromApp, openCheckin } from '~/shell/web-nav';
+import { recordsHref } from '~/records/intent';
 import { READABLE } from '~/lib/layout';
 import { useFocusRefresh, useOnTabActive, useRetapTop } from '~/shell/tab-pager';
 import { PageHead } from '~/shell/heading';
@@ -33,7 +33,7 @@ import { RecoveryNotice } from '~/workout/recovery-notice';
  * 그날 일정의 실제 값만(state · plan 칸, 옛 서버면 action · tone 으로 짐작). [시작]은 운동 화면(/workout)을 바로 밀고, 암케어 · 메카닉 따라 하기 ·
  * 각 앱의 전체 화면도 앱 화면이다. 지난날 트레이닝 기록은 기록 탭(날짜별)에서 본다 — 예전 날짜 띠 · 이번 주 한 줄은 걷었다.
  */
-type Loaded = { today: string; cards: TrainingCard[]; programs?: ProgramShelf | null; recovery?: PartRecovery[]; weekSets?: WeekSetRow[] };
+type Loaded = { today: string; cards: TrainingCard[]; programs?: ProgramShelf | null };
 let cached: Loaded | null = null;
 export const resetTrainingCache = () => {
   cached = null;
@@ -47,7 +47,7 @@ const stateOf = (card: TrainingCard): TodayState =>
 
 const STATE_LABEL: Record<TodayState, string> = { none: '일정 없음', planned: '운동 예정', active: '운동 중', done: '오늘 완료', rest: '쉬는 날' };
 
-export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: number; onWeb: (href: string) => void }) {
+export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sharedHeader?: boolean; today: string; bottom: number; onWeb: (href: string) => void }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
@@ -109,7 +109,7 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
   };
   const act = (a: CardAction) => {
     if (a.kind === 'workout') return void startWorkout(a);
-    if (a.kind === 'checkin') return openCheckin('/training?view=home');
+    if (a.kind === 'checkin') return openCheckin();
     /* 암케어 따라 하기는 앱 화면 — 웹(/armcare/play/<id>)을 거치면 한 번 더 읽고 넘긴다 */
     const armcare = /^\/armcare\/play\/([\w-]+)(\?.*)?$/.exec(a.href);
     if (armcare) return router.push(fromApp(`/armcare/${armcare[1]}${armcare[2] ?? ''}`) as Href);
@@ -142,10 +142,15 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
     <ScrollView
       ref={topRef}
       style={{ flex: 1, backgroundColor: c.page }}
-      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: 14 }, READABLE]}
+      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap }, READABLE]}
     >
       <PageHead title="트레이닝">
-        <MenuButton />
+        {!sharedHeader && <MenuButton />}
+        <Press accessibilityRole="button" accessibilityLabel="지난 트레이닝 기록"
+          onPress={() => onWeb(recordsHref({ category: 'training', view: 'stats' }))}
+          style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: c.chip, borderRadius: 13 }}>
+          <Text style={[TYPE.buttonCompact, { color: c.link }]}>기록</Text>
+        </Press>
       </PageHead>
 
       <View style={styles.sectionHead}>
@@ -158,13 +163,7 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
       {error && !data ? (
         <View style={{ gap: 12, alignItems: 'flex-start' }}>
           <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text>
-          <Press
-            accessibilityRole="button"
-            onPress={() => void load()}
-            style={{ minHeight: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.action }}
-          >
-            <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
-          </Press>
+          <ActionButton compact label="다시 불러오기" onPress={() => void load()} />
         </View>
       ) : null}
       {error && data ? <Text style={{ color: c.muted, fontSize: 13 }}>새로 받지 못했어요. 마지막으로 받은 내용이에요.</Text> : null}
@@ -172,7 +171,13 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
       <RecoveryNotice />
 
       {todayCard ? (
-        <TodayHero card={todayCard} today={day} onOpen={() => openPart('today')} onWorkout={startWorkout} />
+        <TodayHero
+          card={todayCard}
+          today={day}
+          onOpen={() => openPart('today')}
+          onWorkout={startWorkout}
+          onRecord={() => onWeb(recordsHref({ date: day, category: 'training' }))}
+        />
       ) : !error ? (
         <Pulse style={[styles.skel, { height: 236, backgroundColor: c.line }]} />
       ) : null}
@@ -201,10 +206,6 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
       {fresh && mechanics?.throwNote ? <ThrowNoteCard note={mechanics.throwNote} c={c} /> : null}
 
       {data?.programs ? <ProgramCards shelf={data.programs} today={day} /> : null}
-
-      {data?.weekSets?.some((r) => r.done > 0) ? <WeekSetsCard rows={data.weekSets} /> : null}
-
-      {data?.recovery?.length ? <RecoveryCard rows={data.recovery} /> : null}
 
       {/* 영상 라이브러리 — 운동 영상 · 투구 드릴(2026-10-29 상단 메뉴 개편으로 더보기에서 옮겨 왔다 — 드릴은 트레이닝 소속) */}
       <View style={[styles.library, { backgroundColor: c.card, boxShadow: c.float }]}>
@@ -238,7 +239,7 @@ export function TrainingTab({ today, bottom, onWeb }: { today: string; bottom: n
 }
 
 /**
- * 오늘 트레이닝 — 남색 카드 하나에 상태 · 이름 · 실제 값 한 줄 · 주 단추 하나.
+ * 오늘 트레이닝 — 오늘 카드 하나에 상태 · 이름 · 실제 값 한 줄 · 주 단추 하나.
  * 일정 없음 '오늘 운동 만들기' · 예정 '운동 시작' · 운동 중 '이어서 하기' · 마침 '운동 기록 보기' · 쉬는 날 '일정 보기'(운동을 다그치지 않는다).
  */
 function TodayHero({
@@ -246,14 +247,16 @@ function TodayHero({
   today,
   onOpen,
   onWorkout,
+  onRecord,
 }: {
   card: TrainingCard;
   today: string;
   onOpen: () => void;
   onWorkout: (a: Extract<CardAction, { kind: 'workout' }>) => void;
+  /** '운동 기록 보기'(마친 운동 읽기) — 기록 탭 그날 · 트레이닝으로(PITCH-RECORDS-MINIMAL01 R2) */
+  onRecord: () => void;
 }) {
   const c = usePalette();
-  const dark = useTheme() !== 'light';
   const { width, fontScale } = useWindowDimensions();
   const stackHero = width < 360 || fontScale >= 1.3;
   const state = stateOf(card);
@@ -268,7 +271,7 @@ function TodayHero({
   const workout = card.action?.kind === 'workout' ? card.action : null;
   const button: { label: string; icon: IconName; go: () => void } =
     state === 'done'
-      ? { label: '운동 기록 보기', icon: 'chevron-right', go: () => router.push(`/training/day/${today}` as Href) }
+      ? { label: '운동 기록 보기', icon: 'chevron-right', go: onRecord }
       : state === 'active' && workout
         ? { label: '이어서 하기', icon: 'play', go: () => onWorkout(workout) }
         : state === 'planned' && workout
@@ -276,24 +279,24 @@ function TodayHero({
           : state === 'none'
             ? { label: '오늘 운동 만들기', icon: 'plus', go: onOpen }
             : { label: '일정 보기', icon: 'chevron-right', go: onOpen };
-  const ink = '#f4fbff';
-  const soft = '#b5d5eb';
+
   return (
-    <View style={[styles.hero, { backgroundColor: dark ? '#0d2940' : '#153f60', boxShadow: c.floatHero }]}>
+    <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <HomeCardLight c={c} radius={RADIUS.card} />
       <Press accessibilityRole="button" accessibilityLabel={`오늘 트레이닝, ${STATE_LABEL[state]}, ${title}. ${sub}`} onPress={onOpen} style={[styles.heroBody, stackHero && styles.heroBodyStack]}>
         <View style={stackHero ? styles.heroCopyStack : styles.heroCopy}>
-          <Text style={{ color: soft, fontSize: 12 }}>{STATE_LABEL[state]}</Text>
-          <Text style={[TYPE.hero, { color: ink }]}>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{STATE_LABEL[state]}</Text>
+          <Text style={[TYPE.hero, { color: c.ink }]}>
             {title}
           </Text>
-          <Text style={{ color: card.tone === 'warn' ? '#ffd8a8' : soft, fontSize: 13, lineHeight: 19 }}>
+          <Text style={[TYPE.sub, { color: c.muted }, card.tone === 'warn' && [styles.warning, { color: c.warn, backgroundColor: c.warnBg }]]}>
             {card.tone === 'done' ? '✓ ' : ''}
             {sub}
           </Text>
         </View>
         <DumbbellArt done={state === 'done'} />
       </Press>
-      <ActionButton label={button.label} icon={button.icon} onPress={button.go} style={{ borderRadius: 16 }} />
+      <ActionButton label={button.label} icon={button.icon} onPress={button.go} />
     </View>
   );
 }
@@ -321,6 +324,7 @@ function MiniCard({
   const tone = card.tone === 'warn' ? c.warn : card.tone === 'done' ? c.ok : c.ink;
   return (
     <Press
+      card
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${card.status}. ${label}`}
       accessibilityActions={[{ name: 'longpress', label: `${title} 전체 보기` }]}
@@ -329,13 +333,14 @@ function MiniCard({
       onLongPress={onOpen}
       style={[stacked ? styles.miniStack : styles.mini, { backgroundColor: c.card, boxShadow: c.float }]}
     >
+      <HomeCardLight c={c} radius={RADIUS.card} />
       <View style={styles.miniHead}>
         <Text style={[TYPE.card, { color: c.ink, flex: 1 }]}>{title}</Text>
         <View style={[styles.miniIcon, { backgroundColor: withAlpha(c.link, 0.12) }]}>
           <Icon name={glyph} size={17} color={c.link} />
         </View>
       </View>
-      <Text style={{ color: tone, fontSize: 15, fontWeight: '600', lineHeight: 21 }}>
+      <Text style={[TYPE.buttonCompact, { color: tone }, card.tone === 'warn' && [styles.warning, { backgroundColor: c.warnBg }]]}>
         {card.tone === 'done' ? '✓ ' : ''}
         {card.status}
       </Text>
@@ -351,6 +356,7 @@ function MiniCard({
 
 /** 오늘 운동 카드의 그림 — 덤벨(소프트 솔리드) · 오른쪽 아래 작은 +(마친 날은 ✓) */
 function DumbbellArt({ done }: { done: boolean }) {
+  const c = usePalette();
   return (
     <View style={{ width: 104, height: 92 }} accessible={false}>
       <Svg width={104} height={92} viewBox="0 0 104 92">
@@ -370,87 +376,27 @@ function DumbbellArt({ done }: { done: boolean }) {
         <Rect x="66" y="10" width="22" height="40" rx="10" fill="url(#db-plate)" transform="rotate(-32 77 30)" />
         <Rect x="62" y="20" width="16" height="32" rx="8" fill="url(#db-plate)" opacity={0.9} transform="rotate(-32 70 36)" />
       </Svg>
-      <View style={styles.badge}>
-        <Icon name={done ? 'check' : 'plus'} size={14} color="#eaf5ff" strokeWidth={2.6} />
+      <View style={[styles.badge, { backgroundColor: c.skyTint }]}>
+        <Icon name={done ? 'check' : 'plus'} size={14} color={c.link} strokeWidth={2.6} />
       </View>
     </View>
   );
 }
 
-/**
- * 주간 세트 목표(2026-11-23, lib/report/week-sets.ts) — 이번 주(월요일부터) 동작 묶음마다 한 세트 / 목표. 이번 주에 하나도 안 했으면
- * 카드가 없다. 목표를 채운 묶음은 체크 색.
- */
-function WeekSetsCard({ rows }: { rows: WeekSetRow[] }) {
-  const c = usePalette();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`이번 주 세트. ${rows.map((r) => `${r.label} ${r.done}세트, 목표 ${r.target}세트`).join(', ')}`}
-      style={[styles.recovery, { backgroundColor: c.card, boxShadow: c.float }]}
-    >
-      <Text style={[TYPE.section, { color: c.ink }]}>이번 주 세트</Text>
-      {rows.map((r) => (
-        <View key={r.key} style={styles.recoveryRow}>
-          <Text numberOfLines={1} style={{ width: 96, color: c.ink, fontSize: 15 }}>
-            {r.label}
-          </Text>
-          <View style={[styles.recoveryTrack, { backgroundColor: c.line }]}>
-            <View style={{ width: `${Math.min(100, Math.round((r.done / r.target) * 100))}%`, height: 8, borderRadius: 4, backgroundColor: c.action }} />
-          </View>
-          <Text style={{ width: 60, textAlign: 'right', color: r.done >= r.target ? c.ink : c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>
-            {r.done} / {r.target}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/**
- * 부위별 회복도(2026-11-23, lib/report/recovery.ts) — 최근 운동으로 어림한 부위마다의 회복 %. 덜 회복된 부위부터 여섯까지,
- * 50% 밑은 주의색. 다 회복된 날은 카드가 없다. 일정 만들기가 같은 값으로 덜 회복된 부위의 무거운 운동을 뒤로 민다.
- */
-function RecoveryCard({ rows }: { rows: PartRecovery[] }) {
-  const c = usePalette();
-  return (
-    <View
-      accessible
-      accessibilityLabel={`부위별 회복. ${rows.map((r) => `${r.part} ${r.pct}퍼센트`).join(', ')}`}
-      style={[styles.recovery, { backgroundColor: c.card, boxShadow: c.float }]}
-    >
-      <Text style={[TYPE.section, { color: c.ink }]}>부위별 회복</Text>
-      {rows.map((r) => (
-        <View key={r.part} style={styles.recoveryRow}>
-          <Text numberOfLines={1} style={{ width: 96, color: c.ink, fontSize: 15 }}>
-            {r.part}
-          </Text>
-          <View style={[styles.recoveryTrack, { backgroundColor: c.line }]}>
-            <View style={{ width: `${Math.max(4, r.pct)}%`, height: 8, borderRadius: 4, backgroundColor: r.pct < TIRED_BELOW ? c.warn : c.action }} />
-          </View>
-          <Text style={{ width: 44, textAlign: 'right', color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{r.pct}%</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  recovery: { borderRadius: RADIUS.card, padding: 16, gap: 10 },
-  recoveryRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 },
-  recoveryTrack: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   skel: { borderRadius: 24 },
-  hero: { borderRadius: 26, padding: SPACE.pad, gap: 16 },
+  hero: { ...SURFACE.card, gap: SPACE.gap },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 120 },
   heroBodyStack: { flexDirection: 'column', alignItems: 'stretch' },
   heroCopy: { flex: 1, minWidth: 0, gap: 6 },
   heroCopyStack: { gap: 6 },
   pairStack: { flexDirection: 'column' },
-  badge: { position: 'absolute', right: 2, bottom: 2, width: 28, height: 28, borderRadius: 9, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', right: 2, bottom: 2, width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
   miniStack: { minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
   mini: { flex: 1, minWidth: 0, minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
+  warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   miniHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   miniIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   miniFoot: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 'auto', minHeight: 24 },

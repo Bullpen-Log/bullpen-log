@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Easing, FadeInDown } from 'react-native-reanimated';
 import { RECEIVERS, RUBBER_DIST_PRESETS, TARGET_DIST_MAX, TARGET_DIST_MIN, type Receiver } from '@/lib/velocity-setup';
-import { PALETTES, usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 
 /*
@@ -105,7 +105,6 @@ export function FlowPanel({
   title,
   body,
   tone,
-  light,
   compact,
   children,
 }: {
@@ -113,17 +112,14 @@ export function FlowPanel({
   title?: string;
   body?: string | null;
   tone?: 'danger' | 'warn';
-  /** 늘 밝은 판 — 안에 밝은 바탕용 옛 부품(ABS 설정)을 넣을 때 */
-  light?: boolean;
   /** 카메라 칸이 낮은 폰 — 가운데 표적을 덜 가리게 최소 높이를 없앤다 */
   compact?: boolean;
   children?: ReactNode;
 }) {
-  const theme = usePalette();
-  const p = light ? PALETTES.light : theme;
+  const p = usePalette();
   const color = tone === 'danger' ? p.danger : tone === 'warn' ? p.warn : p.ink;
   return (
-    <View style={[st.panel, { backgroundColor: p.card }, compact && { minHeight: 0 }]} accessibilityLiveRegion="polite">
+    <View style={[st.panel, { backgroundColor: p.card, boxShadow: p.float }, compact && { minHeight: 0 }]} accessibilityLiveRegion="polite">
       {eyebrow ? <Text style={[st.eyebrow, { color: p.link }]}>{eyebrow}</Text> : null}
       {title ? (
         <View style={st.titleRow}>
@@ -218,7 +214,7 @@ export function FlowButton({
       disabled={off}
       style={({ pressed }) => [
         st.btn,
-        primary ? [st.btnPrimary, { backgroundColor: off ? p.skyTint : p.action }] : [st.btnSecondary, { backgroundColor: p.skyTint }],
+        primary ? [st.btnPrimary, { backgroundColor: off ? p.chip : p.action }] : [st.btnSecondary, { backgroundColor: p.chip }],
         grow && { flex: 1 },
         pressed && { opacity: 0.75 },
       ]}
@@ -391,11 +387,11 @@ const st = StyleSheet.create({
   track: { width: 42, height: 9, borderRadius: 5, backgroundColor: 'rgba(203,221,235,0.5)', justifyContent: 'center', alignItems: 'center' },
   trackMid: { position: 'absolute', width: 2, height: 13, backgroundColor: '#fff' },
   trackDot: { width: 7, height: 7, borderRadius: 4 },
-  panel: { minHeight: 120, paddingHorizontal: 17, paddingVertical: 16, borderRadius: 22, boxShadow: '0 12px 28px rgba(7,26,41,0.4)' },
+  panel: { minHeight: 120, paddingHorizontal: SPACE.pad, paddingVertical: SPACE.gap, borderRadius: RADIUS.card },
   eyebrow: { fontSize: 12, fontWeight: '700', marginBottom: 5 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { flex: 1, fontSize: 20, lineHeight: 25, fontWeight: '700', letterSpacing: -0.6 },
-  body: { marginTop: 6, fontSize: 14, lineHeight: 20 },
+  title: { ...TYPE.section, flex: 1, lineHeight: 25 },
+  body: { ...TYPE.body, marginTop: 6 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   metaKey: { fontSize: 13 },
   metaVal: { fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
@@ -406,15 +402,15 @@ const st = StyleSheet.create({
   dock: { paddingTop: 10, paddingHorizontal: 16, gap: 8 },
   dockNote: { textAlign: 'center', minHeight: 17, fontSize: 13, lineHeight: 17 },
   actions: { flexDirection: 'row', gap: 8 },
-  btn: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13 },
+  btn: { minHeight: 52, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13 },
+  btnText: TYPE.buttonCompact,
   btnPrimary: { flex: 1 },
   btnSecondary: { minWidth: 109, flexShrink: 1 },
-  btnText: { fontSize: 16, fontWeight: '700' },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(9,23,37,0.59)' },
-  sheet: { maxHeight: '92%', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingHorizontal: 20 },
+  sheet: { maxHeight: '92%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingTop: 10, paddingHorizontal: 20 },
   handle: { width: 34, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 8 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  sheetTitle: { fontSize: 22, fontWeight: '700' },
+  sheetTitle: TYPE.section,
   helpRow: { flexDirection: 'row', gap: 12 },
   helpNo: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   helpNoText: { fontSize: 14, fontWeight: '700' },

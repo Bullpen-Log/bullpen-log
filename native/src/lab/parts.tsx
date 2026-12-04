@@ -8,7 +8,7 @@ import type { LabGuideSection } from '@/lib/pitch-lab-guide';
 import { LAB_OTHER_SUBJECT, LAB_SUBJECT_FOLDERS, type LabHand } from '@/lib/pitch-lab-meta';
 import { Badge, Chip, s } from '~/community/parts';
 import { rpc } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 
 /** 3D 동작 분석 앱 화면들(사용자 /lab · 새 분석 /lab/new · 관리자 /lab/samples)이 같이 쓰는 조각 */
@@ -17,7 +17,7 @@ const toneColor = (tone: 'sky' | 'muted' | 'warn', c: Palette) => (tone === 'sky
 export function GuideLink({ label, section, hand, c }: { label: string; section: LabGuideSection; hand: LabHand; c: Palette }) {
   return (
     <Pressable accessibilityRole="link" onPress={() => router.push(`/lab/guide?hand=${hand}&s=${section}` as Href)} hitSlop={6} style={{ minHeight: 32, justifyContent: 'center' }}>
-      <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ ...TYPE.buttonCompact, color: c.link }}>{label}</Text>
     </Pressable>
   );
 }
@@ -67,7 +67,7 @@ export function SampleRow({ item, name, last, onRemoved, c }: { item: AppLabList
         onPress={() => router.push(`/lab/${item.id}` as Href)}
         style={({ pressed }) => [{ flex: 1, gap: 3, opacity: pressed ? 0.6 : 1 }]}
       >
-        <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }} numberOfLines={1}>
+        <Text style={{ ...TYPE.card, color: c.ink }} numberOfLines={1}>
           {name}
           {item.when ? <Text style={[s.meta, { color: c.muted, fontWeight: '400' }]}>{`  ${item.when}`}</Text> : null}
         </Text>

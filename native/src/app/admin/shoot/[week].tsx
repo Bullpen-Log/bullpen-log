@@ -1,3 +1,5 @@
+import { ActionButton } from '~/shell/action-button';
+import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -19,7 +21,7 @@ import { Bar, Chip, LoadState, s, useLoad } from '~/community/parts';
 import { rpc } from '~/lib/rpc';
 import { leaveTo } from '~/shell/web-nav';
 import { STATE_LABEL, StackBar, StatePill, stampText, statePill } from '~/shoot/parts';
-import { usePalette, type Palette } from '~/lib/ui';
+import { CONTROL, SPACE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -164,7 +166,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
   return (
     <>
       <ScrollView
-        contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
       >
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -182,21 +184,22 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
         <View style={{ gap: 8 }}>
           {(crews.length ? crews : [undefined]).map((crew) => (
             <View key={crew ?? 'all'} style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable accessibilityRole="button" onPress={() => leaveTo(runHref(crew))} style={[s.pill, { flex: 1, minHeight: 52, paddingHorizontal: 8, backgroundColor: c.action }]}>
-                <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
-                  {crew ? `${crew}조 촬영 시작` : count.done > 0 ? '이어 찍기' : '촬영 시작'}
-                </Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => leaveTo(guideHref(crew))} style={[s.pill, { flex: 1, minHeight: 52, paddingHorizontal: 8, backgroundColor: c.chip }]}>
-                <Text style={{ color: c.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
-                  {crew ? `${crew}조 촬영지원` : '촬영지원'}
-                </Text>
-              </Pressable>
+              <ActionButton
+                label={crew ? `${crew}조 촬영 시작` : count.done > 0 ? '이어 찍기' : '촬영 시작'}
+                onPress={() => leaveTo(runHref(crew))}
+                style={{ flex: 1, paddingHorizontal: CONTROL.gap }}
+              />
+              <ActionButton
+                tone="secondary"
+                label={crew ? `${crew}조 촬영지원` : '촬영지원'}
+                onPress={() => leaveTo(guideHref(crew))}
+                style={{ flex: 1, paddingHorizontal: CONTROL.gap }}
+              />
             </View>
           ))}
         </View>
         {session && (
-          <View accessibilityLabel="당일 촬영 일정" style={{ borderRadius: 14, padding: 14, gap: 8, backgroundColor: c.card }}>
+          <View accessibilityLabel="당일 촬영 일정" style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
             {session.agenda.map(({ start, end, title }) => (
               <Text key={start} style={{ color: c.ink, fontSize: 14, lineHeight: 20 }}>
                 {clockText(startMinute + start)}–{clockText(startMinute + end)}  {title}
@@ -205,7 +208,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
           </View>
         )}
 
-        <View style={{ borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.card, boxShadow: c.float }}>
+        <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <Text style={{ color: c.muted, fontSize: 15 }}>
               <Text style={{ color: c.ink, fontSize: 24, fontWeight: '700' }}>{count.done}</Text> / {count.total} 찍음
@@ -227,7 +230,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
           )}
         </View>
 
-        <View style={{ borderRadius: 14, padding: 14, gap: 8, backgroundColor: c.card, boxShadow: c.float }}>
+        <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
           <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>챙길 기구</Text>
           <View style={s.chips}>
             {equipment.map((e) => (
@@ -374,7 +377,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
 
 function NowCard({ tag, it, fromWeek, plannedAt, onPress, strong = false, c }: { tag: string; it: PlanItem; fromWeek?: number; plannedAt?: number; onPress: () => void; strong?: boolean; c: Palette }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ borderRadius: 12, padding: 12, gap: 3, backgroundColor: pressed ? c.line : strong ? c.chip : c.page }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [{ ...SURFACE.inset, backgroundColor: pressed ? c.chip : strong ? c.skyTint : c.page }]}>
       <Text style={[s.meta, { color: strong ? c.link : c.muted, fontWeight: '600' }]}>
         {tag} · {it.no}
         {fromWeek ? ` · ${fromWeek}주차에서` : ''}{plannedAt !== undefined ? ` · 계획 ${clockText(plannedAt)}` : ''}
@@ -454,8 +457,8 @@ function ItemRow({
             </Text>
           </View>
           {mark ? (
-            <View style={{ borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: mark === '지금' ? c.sky : c.page }}>
-              <Text style={{ color: mark === '지금' ? '#fff' : c.link, fontSize: 13, fontWeight: '600' }}>{mark}</Text>
+            <View style={{ borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: mark === '지금' ? c.action : c.page }}>
+              <Text style={{ color: mark === '지금' ? c.onAction : c.link, fontSize: 13, fontWeight: '600' }}>{mark}</Text>
             </View>
           ) : state === 'redo' || state === 'later' ? (
             <StatePill state={state} c={c} />
@@ -533,7 +536,6 @@ function DetailSheet({
       setPending(false);
     }
   }
-  const [how, setHow] = useState(true);
   const reference = shootReferenceOf(info);
   const [referenceOpen, setReferenceOpen] = useState(reference?.kind === 'youtube');
   const description = splitInstagramReference(info?.description ?? '').text;
@@ -548,7 +550,7 @@ function DetailSheet({
   if (reason !== null) {
     return (
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={{ color: c.ink, fontSize: 22, fontWeight: '700' }}>미루기</Text>
           <Text style={{ color: c.muted, fontSize: 15 }}>{it.no} {it.title}</Text>
           <Text style={[s.label, { color: c.ink }]}>미룸 사유</Text>
@@ -568,15 +570,18 @@ function DetailSheet({
             <Pressable accessibilityRole="button" disabled={pending} onPress={() => { setReason(null); setFailed(false); }} style={[s.pill, { minHeight: 48, backgroundColor: c.chip }]}>
               <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>취소</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" disabled={pending || !reason.trim()} onPress={async () => {
-              const value = reason.trim();
-              if (value && await save('later', value)) {
-                setNote(value);
-                setReason(null);
-              }
-            }} style={[s.pill, { flex: 1, minHeight: 48, backgroundColor: c.action, opacity: pending || !reason.trim() ? 0.5 : 1 }]}>
-              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>{pending ? '저장 중…' : '사유 저장하고 미루기'}</Text>
-            </Pressable>
+            <ActionButton
+              label={pending ? '저장 중…' : '사유 저장하고 미루기'}
+              onPress={async () => {
+                const value = reason.trim();
+                if (value && await save('later', value)) {
+                  setNote(value);
+                  setReason(null);
+                }
+              }}
+              disabled={pending || !reason.trim()}
+              style={{ flex: 1 }}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -597,7 +602,7 @@ function DetailSheet({
           <Text style={{ color: c.link, fontSize: 17 }}>닫기</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={[{ padding: 16, paddingTop: 4, gap: 14, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingTop: 4, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
         <View accessibilityRole="radiogroup" style={s.chips}>
           {(['todo', 'done', 'redo', 'later'] as const).map((v) => (
             <Chip
@@ -624,14 +629,10 @@ function DetailSheet({
             {check.by ?? '누군가'} · {stampText(check.at)}
           </Text>
         ) : null}
-        <Pressable accessibilityRole="button" onPress={onRun} style={[s.pill, { backgroundColor: c.action }]}>
-          <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{state === 'done' || info?.uploaded ? '다시 찍기 · 촬영 모드에서' : '영상 찍기 · 촬영 모드에서'}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={onGuide} style={[s.pill, { minHeight: 48, backgroundColor: c.chip }]}>
-          <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>촬영지원에서 이 운동 보기</Text>
-        </Pressable>
+        <ActionButton label={state === 'done' || info?.uploaded ? '다시 찍기 · 촬영 모드에서' : '영상 찍기 · 촬영 모드에서'} onPress={onRun} />
+        <ActionButton tone="secondary" label="촬영지원에서 이 운동 보기" onPress={onGuide} />
 
-        <View style={{ borderRadius: 14, padding: 14, gap: 8, backgroundColor: c.card, boxShadow: c.float }}>
+        <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
           {facts.map(([k, v]) => (
             <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
               <Text style={{ color: c.muted, fontSize: 15, width: 56 }}>{k}</Text>
@@ -652,19 +653,7 @@ function DetailSheet({
             {referenceOpen && <ShootReferencePlayer reference={reference} title={it.title} c={c} />}
           </View>
         )}
-        {description ? (
-          <View style={{ gap: 6 }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: how }} onPress={() => setHow((v) => !v)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>진행 방법</Text>
-              <Text style={{ color: c.muted, fontSize: 15 }}>{how ? '접기' : '펴기'}</Text>
-            </Pressable>
-            {how ? (
-              <Text selectable style={{ color: c.ink, fontSize: 15, lineHeight: 23 }}>
-                {description}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
+        <InstructionText text={description} c={c} />
 
         <View style={{ gap: 6 }}>
           <Text style={[s.label, { color: c.muted }]}>{state === 'later' ? '미룸 사유' : '메모'}{state === 'todo' ? ' — 저장하면 다시 찍기로 표시돼요' : ''}</Text>

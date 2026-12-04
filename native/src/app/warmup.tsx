@@ -1,16 +1,18 @@
+import { ActionButton } from '~/shell/action-button';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WarmupCard, WarmupItem } from '@/app/(session)/workout/warmup/warmup-client';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { ExerciseMedia } from '~/armcare/parts';
+import { InstructionText } from '~/shell/instruction-text';
 import { Bar } from '~/community/parts';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, withAlpha, TYPE, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, SURFACE, usePalette, withAlpha, TYPE, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { outboxOwner } from '~/workout/outbox';
 import { Sheet } from '~/workout/sheets';
@@ -22,7 +24,7 @@ import { Icon } from '~/shell/icon';
  * 워밍업(2026-10-30 확정 시안 06) — [운동 시작]과 본운동 사이에 한 번 지난다. 재료는 웹과 같은 곳(app-workout.loadAppWarmup → lib/workout/warmup-load.ts —
  * 공통 루틴 다음에 그날 본운동 계열로 고른 루틴, 개수 · 순서 · 수행량 글 그대로).
  *
- * 차례: 진행 카드(완료 n/N · 다음 동작) → 공통 워밍업(처음엔 펼침) → 오늘 맞춤 루틴(처음엔 접힘) → [본운동 시작] · 워밍업 건너뛰기.
+ * 차례: 진행 카드(완료 n/N · 다음 동작) → 공통 워밍업(처음엔 펼침) → 운동별 루틴(처음엔 접힘) → [본운동 시작] · 워밍업 건너뛰기.
  *   - 체크와 설명 · 영상은 따로 누른다. 영상을 봐도 체크되지 않는다. 체크했다고 접히거나 다음으로 넘어가지 않는다.
  *   - 모두 체크하지 않아도 시작 · 건너뛰기를 할 수 있다(체크한 것만 보낸다). 나가기는 건너뛰기가 아니다.
  *   - 수행량('10초 · 제자리', '10m 오가기' …)은 글 그대로 — 타이머로 바꾸지 않는다.
@@ -193,12 +195,7 @@ export default function WarmupScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="트레이닝" title="워밍업" c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: 24 }, READABLE]}>
-        <View style={{ gap: 2 }}>
-          <Text style={[st.small, { color: c.muted }]}>{data.themeLabel}</Text>
-          <Text style={[st.title, { color: c.ink }]}>본운동 전에 몸을 풀어요</Text>
-        </View>
-
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
         {total > 0 ? (
           <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]} accessible accessibilityLabel={`워밍업 ${total}개 중 ${count}개 완료${next ? `, 다음 ${next.ex.title}` : ''}`}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -221,7 +218,7 @@ export default function WarmupScreen() {
             </Text>
           </View>
         ) : (
-          <View style={[st.card, { backgroundColor: c.card }]}>
+          <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Text style={[st.bodyBold, { color: c.ink }]}>오늘 준비된 워밍업 루틴이 없어요</Text>
             <Text style={[st.small, { color: c.muted }]}>가볍게 몸을 데운 뒤 본운동을 시작해요.</Text>
           </View>
@@ -233,12 +230,8 @@ export default function WarmupScreen() {
           return (
             <View key={card.id} style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
               <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => toggleCard(card)} style={st.groupHead}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[st.bodyBold, { color: c.ink }]}>{card.forToday ? '오늘 맞춤 루틴' : '공통 워밍업'}</Text>
-                  <Text style={[st.small, { color: c.muted }]} numberOfLines={1}>
-                    {card.name} · {k}/{card.items.length}
-                  </Text>
-                </View>
+                <Text style={[st.bodyBold, { color: c.ink, flex: 1 }]}>{card.name}</Text>
+                <Text style={[st.small, { color: c.muted }]}>{k}/{card.items.length}</Text>
                 <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
               </Press>
               {open ? (
@@ -273,20 +266,10 @@ export default function WarmupScreen() {
             </Press>
           </View>
         ) : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: locked, busy: phase === 'send' }}
-          onPress={() => void finish(false)}
-          disabled={locked}
-          style={({ pressed }) => [st.main, { backgroundColor: c.action, opacity: locked ? 0.6 : pressed ? 0.85 : 1 }]}
-        >
-          {phase === 'send' ? <ActivityIndicator color={c.onAction} /> : null}
-          <Text style={{ color: c.onAction, fontSize: 18, fontWeight: '700' }}>{phase === 'send' ? '본운동으로 가는 중' : '본운동 시작'}</Text>
-        </Pressable>
+        <ActionButton label={phase === 'send' ? '본운동으로 가는 중' : '본운동 시작'} onPress={() => void finish(false)} disabled={locked} busy={phase === 'send'} />
         <Press accessibilityRole="button" onPress={() => void finish(true)} disabled={locked} style={[st.textBtn, { alignSelf: 'center' }]}>
           <Text style={{ color: c.muted, fontSize: 15 }}>워밍업 건너뛰기</Text>
         </Press>
-        <Text style={[st.small, { color: c.muted, textAlign: 'center' }]}>운동 시간은 본운동부터 재요.</Text>
       </View>
 
       {/* 설명 · 영상 — 누를 때 하나만 띄우고, 닫으면 멈춘다(창이 내려가며 재생기가 빠진다). 영상이 없거나 안 되어도 완료 표시는 따로 */}
@@ -304,7 +287,7 @@ export default function WarmupScreen() {
             ) : (
               <Text style={[st.small, { color: c.muted, backgroundColor: c.chip, borderRadius: 12, padding: 12, overflow: 'hidden' }]}>시범 영상은 준비 중이에요.</Text>
             )}
-            {detail.ex.description ? <Text style={[TYPE.reading, { color: c.ink }]}>{detail.ex.description}</Text> : null}
+            {detail.ex.description ? <InstructionText text={detail.ex.description} c={c} /> : null}
             <Press
               accessibilityRole="button"
               disabled={locked}
@@ -375,12 +358,11 @@ function Row({
 }
 
 const st = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.4 },
-  card: { borderRadius: 18, padding: 16, gap: 10 },
+  card: SURFACE.card,
   big: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
   progress: { flexDirection: 'row', gap: 4, height: 6 },
   seg: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  group: { borderRadius: 18, overflow: 'hidden' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 60 },
   checkHit: { width: 56, minHeight: 56, alignItems: 'center', justifyContent: 'center' },
@@ -388,11 +370,10 @@ const st = StyleSheet.create({
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingRight: 12, minHeight: 56 },
   media: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, gap: 6, width: '100%', alignSelf: 'center' },
-  main: { height: 60, borderRadius: 30, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   mark: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   note: { fontSize: 13, lineHeight: 18, borderRadius: 10, padding: 10, overflow: 'hidden' },
   textBtn: { minHeight: 44, justifyContent: 'center' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
 });

@@ -8,7 +8,7 @@ import type { ExerciseHistory, HistoryDay, HistoryKind, HistorySet } from '@/lib
 import { BAND_ROLE_LABEL, MASS_MODES, type LoadMode } from '@/lib/workout/load/contract';
 import { bandText } from '@/lib/workout/load/band-catalog';
 import { act } from '~/mechanics/parts';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, type Palette } from '~/lib/ui';
 import { s } from '~/training/screen';
 import { Press } from '~/shell/press';
 
@@ -331,6 +331,6 @@ const st = StyleSheet.create({
   bars: { height: 64, flexDirection: 'row', alignItems: 'flex-end', borderBottomWidth: StyleSheet.hairlineWidth },
   barSlot: { flex: 1, height: '100%', justifyContent: 'flex-end', alignItems: 'center' },
   barFill: { width: '60%', maxWidth: 22, minWidth: 4, borderTopLeftRadius: 3, borderTopRightRadius: 3 },
-  list: { borderRadius: 12, overflow: 'hidden' },
+  list: { borderRadius: RADIUS.card, overflow: 'hidden' },
   listRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 2 },
 });

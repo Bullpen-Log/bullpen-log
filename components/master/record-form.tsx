@@ -132,7 +132,7 @@ export function RecordForm({
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    max={500}
+                    max={200}
                     placeholder="투구수"
                     aria-label={`${r.nickname} 투구수`}
                     className="w-24"

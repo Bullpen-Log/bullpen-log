@@ -1,6 +1,7 @@
+import { ActionButton } from '~/shell/action-button';
 import { VideoAnalysisLinks } from '~/videos/analysis-links';
 import { VideoBackupCard } from '~/videos/backup-card';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { formatSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
 import { useEffect, useRef, useState } from 'react';
@@ -8,7 +9,9 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Modal, Pressable, ScrollView,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FEEL_NOTE_MAX, cleanFeelNote, type MyVideoItem, type MyVideoLog } from '@/lib/my-videos';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { SURFACE, CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { recordsHref } from '~/records/intent';
+import { leaveTo } from '~/shell/web-nav';
 import { useFeatured } from '~/pitch/store';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -66,13 +69,9 @@ export default function MyVideoScreen() {
               {list.items ? '지웠거나, 다른 계정의 영상이거나, 아직 보내는 중일 수 있어요.' : (list.error ?? '')}
             </Text>
             {!list.items ? (
-              <Press accessibilityRole="button" onPress={() => void refreshMyVideos()} style={[styles.pill, { backgroundColor: c.action }]}>
-                <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>다시 받기</Text>
-              </Press>
+              <ActionButton compact label="다시 받기" onPress={() => void refreshMyVideos()} />
             ) : null}
-            <Press accessibilityRole="button" onPress={() => router.back()} style={[styles.pill, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>내 영상으로 돌아가기</Text>
-            </Press>
+            <ActionButton compact label="내 영상으로 돌아가기" tone="secondary" onPress={() => router.back()} />
           </>
         )}
       </View>
@@ -203,8 +202,8 @@ export default function MyVideoScreen() {
         ) : null}
         <DetailPlayer key={`${v.path}:${fileRevision}`} path={v.path} drawing={drawing} onDrawingDone={() => setDrawing(false)} onAvail={setAvail} />
         <View style={styles.actions}>
-          <ActionButton icon="squares" label="다른 영상과 비교" disabled={!fileOk} onPress={compare} />
-          <ActionButton
+          <VideoTool icon="squares" label="다른 영상과 비교" disabled={!fileOk} onPress={compare} />
+          <VideoTool
             icon="ruler"
             label="선 · 각도"
             on={drawing}
@@ -256,7 +255,7 @@ export default function MyVideoScreen() {
   );
 }
 
-function ActionButton({ icon, label, on, disabled, onPress }: { icon: IconName; label: string; on?: boolean; disabled?: boolean; onPress: () => void }) {
+function VideoTool({ icon, label, on, disabled, onPress }: { icon: IconName; label: string; on?: boolean; disabled?: boolean; onPress: () => void }) {
   const c = usePalette();
   return (
     <Press
@@ -268,8 +267,8 @@ function ActionButton({ icon, label, on, disabled, onPress }: { icon: IconName; 
       onPress={onPress}
       style={[styles.action, { backgroundColor: on ? c.action : c.card, boxShadow: c.float }, disabled && { opacity: 0.45 }]}
     >
-      <Icon name={icon} size={19} color={on ? '#fff' : c.link} />
-      <Text maxFontSizeMultiplier={1.6} numberOfLines={1} style={[TYPE.buttonCompact, { color: on ? '#fff' : c.ink }]}>
+      <Icon name={icon} size={19} color={on ? c.onAction : c.link} />
+      <Text maxFontSizeMultiplier={1.6} numberOfLines={1} style={[TYPE.buttonCompact, { color: on ? c.onAction : c.link }]}>
         {label}
       </Text>
     </Press>
@@ -374,9 +373,7 @@ function NoteSection({ v, deleted }: { v: MyVideoItem; deleted: { current: boole
             저장하지 않은 메모가 있어요 · {draft}
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Press accessibilityRole="button" onPress={() => start(draft)} style={[styles.pill, { backgroundColor: c.action }]}>
-              <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>이어서 쓰기</Text>
-            </Press>
+            <ActionButton compact label="이어서 쓰기" onPress={() => start(draft)} />
             <Press
               accessibilityRole="button"
               onPress={() => {
@@ -411,18 +408,8 @@ function NoteSection({ v, deleted }: { v: MyVideoItem; deleted: { current: boole
                   ? `저장하지 못했어요. ${state.error ?? ''} 글은 그대로 있어요.`
                   : `${n}/${FEEL_NOTE_MAX} · 줄바꿈 · 여러 칸 띄움은 저장할 때 한 칸으로 합쳐요.`}
             </Text>
-            <Press accessibilityRole="button" disabled={state.kind === 'saving'} onPress={cancel} style={[styles.pill, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>취소</Text>
-            </Press>
-            <Press
-              accessibilityRole="button"
-              accessibilityState={{ disabled: state.kind === 'saving' }}
-              disabled={state.kind === 'saving'}
-              onPress={() => void save()}
-              style={[styles.pill, { backgroundColor: c.action }, state.kind === 'saving' && { opacity: 0.6 }]}
-            >
-              {state.kind === 'saving' ? <ActivityIndicator color="#fff" /> : <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>{state.kind === 'failed' ? '다시 저장' : '완료'}</Text>}
-            </Press>
+            <ActionButton compact label="취소" tone="secondary" disabled={state.kind === 'saving'} onPress={cancel} />
+            <ActionButton compact label={state.kind === 'failed' ? '다시 저장' : '완료'} busy={state.kind === 'saving'} onPress={() => void save()} />
           </View>
         </View>
       ) : (
@@ -448,7 +435,7 @@ function LogRow({ log }: { log: MyVideoLog }) {
         accessibilityRole={pitch ? 'link' : 'text'}
         accessibilityHint={pitch ? '그날 투구 기록을 열어요' : undefined}
         disabled={!pitch}
-        onPress={() => router.push(`/pitch/${log.date}` as Href)}
+        onPress={() => leaveTo(recordsHref({ date: log.date, category: 'pitch', recordId: `pitch:${log.id}` }))}
         style={styles.logRow}
       >
         <View style={[styles.logIcon, { backgroundColor: withAlpha(c.action, 0.12) }]}>
@@ -537,9 +524,7 @@ function LinkSheet({ v, onClose }: { v: MyVideoItem; onClose: () => void }) {
             <View style={[styles.band, { backgroundColor: withAlpha(c.danger, 0.1) }]} accessibilityRole="alert">
               <Text style={[TYPE.body, { color: c.ink }]}>{error}</Text>
               {!logs ? (
-                <Press accessibilityRole="button" onPress={() => setAttempt((x) => x + 1)} style={[styles.pill, { backgroundColor: c.action, alignSelf: 'flex-start' }]}>
-                  <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>다시 받기</Text>
-                </Press>
+                <ActionButton compact label="다시 받기" onPress={() => setAttempt((x) => x + 1)} style={{ alignSelf: 'flex-start' }} />
               ) : null}
             </View>
           ) : null}
@@ -556,9 +541,7 @@ function LinkSheet({ v, onClose }: { v: MyVideoItem; onClose: () => void }) {
                   {videoDateText(l.date)} · {l.kind === 'pitch' ? '투구 기록' : '타격 기록'}
                 </Text>
               </View>
-              <Press accessibilityRole="button" disabled={busy} onPress={() => unlink(l)} style={[styles.pill, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-                <Text style={[TYPE.buttonCompact, { color: c.ink }]}>연결 해제</Text>
-              </Press>
+              <ActionButton compact label="연결 해제" tone="secondary" disabled={busy} onPress={() => unlink(l)} />
             </View>
           ))}
           <Text style={[TYPE.sub, { color: c.muted, fontWeight: '700', marginTop: 8 }]}>
@@ -603,13 +586,13 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, minHeight: 56 },
   barButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   barMid: { position: 'absolute', left: 96, right: 96, bottom: 6, alignItems: 'center' },
-  barTitle: { fontSize: 19, fontWeight: '700', letterSpacing: -0.4 },
+  barTitle: TYPE.section,
   barRight: { marginLeft: 'auto', flexDirection: 'row' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  action: { flexGrow: 1, flexBasis: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 52, borderRadius: 18, paddingHorizontal: 14 },
+  action: { flexGrow: 1, flexBasis: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: CONTROL.height, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side },
   sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   linkBtn: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
-  card: { gap: 6, padding: 16, borderRadius: 18 },
+  card: SURFACE.card,
   band: { gap: 10, padding: 12, borderRadius: 14 },
   input: { minHeight: 110, borderRadius: 16, padding: 14, fontSize: 17, lineHeight: 25, textAlignVertical: 'top' },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

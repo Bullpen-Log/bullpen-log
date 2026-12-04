@@ -6,7 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -149,7 +149,18 @@ export function ArmStatusPanel({ state }: { state: PitchTodayState }) {
 }
 
 /** 오늘 투구 — 흰 카드: 작은 이름 · 큰 값(기록 전 · N구 · 휴식 · 측정 N구) · 한 줄 · 주 단추 하나 */
-export function PitchTodayCard({ today, logs = null, state }: { today: string; logs?: PitchLog[] | null; state: PitchTodayState }) {
+export function PitchTodayCard({
+  today,
+  logs = null,
+  state,
+  onRecords,
+}: {
+  today: string;
+  logs?: PitchLog[] | null;
+  state: PitchTodayState;
+  /** '오늘 기록 보기'(남긴 투구 · 휴식 읽기) — 기록 탭 오늘 · 투구로(PITCH-RECORDS-MINIMAL01 R2). 남기기 · 측정 반영은 그날 투구 화면 그대로 */
+  onRecords?: () => void;
+}) {
   const c = usePalette();
   const { current, failed, go } = state;
   const pending = current?.unloggedVelocity ?? 0;
@@ -164,7 +175,7 @@ export function PitchTodayCard({ today, logs = null, state }: { today: string; l
     icon: (current?.logged || resting) && !pending ? ('chevron-right' as const) : ('plus' as const),
   };
   return (
-    <Animated.View layout={LinearTransition.duration(260)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+    <Animated.View layout={LinearTransition.duration(260)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <View style={{ gap: 5 }}>
         <Text style={{ color: c.muted, fontSize: 12 }}>오늘 투구</Text>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4, flexWrap: 'wrap' }}>
@@ -173,14 +184,18 @@ export function PitchTodayCard({ today, logs = null, state }: { today: string; l
         </View>
         {note ? <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>{note}</Text> : null}
       </View>
-      <ActionButton label={button.label} icon={button.icon} onPress={() => pushOpen(go as Href)} style={{ borderRadius: 16 }} />
+      <ActionButton
+        label={button.label}
+        icon={button.icon}
+        onPress={() => ((current?.logged || resting) && !pending && onRecords ? onRecords() : pushOpen(go as Href))}
+      />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 25, padding: 18, gap: 17 },
+  card: SURFACE.card,
   chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  panel: { borderRadius: 18, padding: 16, gap: 6 },
+  panel: SURFACE.inset,
 });

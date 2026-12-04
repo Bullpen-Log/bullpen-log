@@ -97,15 +97,15 @@ export const inside = (p: Pt) => p.u >= 0 && p.u <= 1 && p.v >= 0 && p.v <= 1;
 export const clampPt = (p: Pt): Pt => ({ u: Math.min(1, Math.max(0, p.u)), v: Math.min(1, Math.max(0, p.v)) });
 
 /** 확대 — 두 손가락 가운데(focal)가 그 자리에 머물게. 1 배로 돌아오면 이동도 0 */
-export function zoomAt(view: ViewTransform, pane: Pane, focal: Px, nextZoom: number): ViewTransform {
+export function zoomAt(view: ViewTransform, pane: Pane, focal: Px, nextZoom: number, nextFocal = focal): ViewTransform {
   const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, fin(nextZoom, view.zoom)));
   if (z === 1) return { ...view, zoom: 1, panX: 0, panY: 0 };
   const cx = pane.w / 2;
   const cy = pane.h / 2;
   const k = z / view.zoom;
   /* focal 의 확대 전 위치를 고정: f = c + (p − c)·z + pan → pan' = f − c − (f − c − pan)·k */
-  const panX = focal.x - cx - (focal.x - cx - view.panX * pane.w) * k;
-  const panY = focal.y - cy - (focal.y - cy - view.panY * pane.h) * k;
+  const panX = nextFocal.x - cx - (focal.x - cx - view.panX * pane.w) * k;
+  const panY = nextFocal.y - cy - (focal.y - cy - view.panY * pane.h) * k;
   return clampPan({ ...view, zoom: z, panX: pane.w > 0 ? panX / pane.w : 0, panY: pane.h > 0 ? panY / pane.h : 0 }, pane);
 }
 
@@ -215,10 +215,11 @@ export function normalizeReg(raw: unknown): Registration {
   };
 }
 /** 겹쳐 보기 맞춤을 손으로 조금씩(R11) — 이동은 칸의 2%, 크기는 3%씩. 범위는 normalizeReg 와 같다 */
-export function nudgeReg(r: Registration, move: 'up' | 'down' | 'left' | 'right' | 'bigger' | 'smaller'): Registration {
+export function nudgeReg(r: Registration, move: 'up' | 'down' | 'left' | 'right' | 'bigger' | 'smaller', mirror = false): Registration {
   const step = 0.02;
+  const right = mirror ? -step : step;
   const next = {
-    dx: r.dx + (move === 'left' ? -step : move === 'right' ? step : 0),
+    dx: r.dx + (move === 'left' ? -right : move === 'right' ? right : 0),
     dy: r.dy + (move === 'up' ? -step : move === 'down' ? step : 0),
     scale: r.scale * (move === 'bigger' ? 1.03 : move === 'smaller' ? 1 / 1.03 : 1),
   };

@@ -8,7 +8,7 @@ import type { loadAppAdmin } from '@/app/actions/app-admin';
 import { ROLE_LABEL, parseRole, type Role } from '@/lib/permissions';
 import { Badge, Bar, call, LoadState, Row, s, useLoad, useTitleCollapse } from '~/community/parts';
 import { PageHead } from '~/shell/heading';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Icon, type IconName } from '~/shell/icon';
 import { useEffect, useState } from 'react';
@@ -42,7 +42,7 @@ export default function AdminScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: 16, gap: 22, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="관리자" />
@@ -53,7 +53,7 @@ export default function AdminScreen() {
           ) : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {data.stats.map((st) => (
-              <View key={st.label} style={{ flexBasis: '47%', flexGrow: 1, borderRadius: 14, padding: 14, backgroundColor: c.card, boxShadow: c.float, gap: 4 }}>
+              <View key={st.label} style={{ flexBasis: '47%', flexGrow: 1, ...SURFACE.inset, backgroundColor: c.card, boxShadow: c.float, gap: 4 }}>
                 <Text style={[s.meta, { color: c.muted }]}>{st.label}</Text>
                 <Text style={{ color: c.ink, fontSize: 26, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
                   {st.value}
@@ -118,7 +118,7 @@ function MenuRow({ icon, label, detail, onPress, web, last, c }: { icon: IconNam
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: c.action }}>
           {/* 둥근 야구 아이콘(2026-10-22 — 받은 팩으로 통일, 예전 아이폰 기호) */}
-          <Icon name={icon} size={18} color="#fff" filled />
+          <Icon name={icon} size={18} color={c.onAction} filled />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.ink, fontSize: 17 }}>{label}</Text>

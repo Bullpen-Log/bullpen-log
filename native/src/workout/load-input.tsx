@@ -4,7 +4,7 @@ import { BAND_CATALOG_REVISION, BAND_SERIES, CUSTOM_TEXT_MAX, MAX_BANDS, bandTex
 import type { RecordingContract } from '@/lib/workout/load/contract';
 import { SETUP_TEXT_MAX, type BandRoleRecorded } from '@/lib/workout/load/recorded';
 import type { WeightUnit } from '@/lib/units';
-import type { Palette } from '~/lib/ui';
+import { SURFACE, type Palette } from '~/lib/ui';
 import { Segmented } from '~/shell/heading';
 import { Press } from '~/shell/press';
 import { activeContract, fixedRole, loadPlan, recallBands, recallRole, type LoadDraft } from '~/workout/load-model';
@@ -411,7 +411,7 @@ export function LoadExtras({
 }
 
 const st = StyleSheet.create({
-  card: { marginTop: 12, borderRadius: 16, padding: 12, gap: 10 },
+  card: { ...SURFACE.inset, marginTop: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
   levelChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },

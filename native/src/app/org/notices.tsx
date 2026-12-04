@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadOrgNotices } from '@/app/actions/app-org';
 import { Bar, BarButton, LoadState, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Card, Empty, dayLabel } from '~/org/parts';
 
 /** 조직 공지 목록(앱 화면, 1.5단계) — 고정 먼저, 새 것부터. 누르면 고치기, 오른쪽 위 '쓰기'. 선수는 제 공간 화면에서 본다. 3단계: 읽은 선수 수 */
@@ -22,7 +22,7 @@ export default function OrgNoticesScreen() {
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
           {data.notices.length === 0 ? (
             <Card c={c}>
               <Empty text="아직 올린 공지가 없어요. 오른쪽 위 '쓰기'로 올려요." c={c} />
@@ -31,7 +31,7 @@ export default function OrgNoticesScreen() {
             data.notices.map((n) => (
               <Pressable key={n.id} accessibilityRole="button" onPress={() => open(n.id)}>
                 <Card c={c}>
-                  <Text style={[TYPE.sub, { color: n.pinned ? c.sky : c.muted }]}>
+                  <Text style={[TYPE.sub, { color: n.pinned ? c.link : c.muted }]}>
                     {n.pinned ? '고정 · ' : ''}
                     {dayLabel(n.key)}
                     {n.author ? ` · ${n.author}` : ''}

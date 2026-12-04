@@ -1,6 +1,7 @@
+import { ActionButton } from '~/shell/action-button';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes';
@@ -157,9 +158,7 @@ export default function IntakeAdminScreen() {
                 <>
                   <Text style={[styles.title, { color: c.ink }]}>외부 영상 접수를 불러오지 못했어요.</Text>
                   <Text style={[styles.body, { color: c.muted }]}>연결을 확인하고 다시 불러와 주세요.</Text>
-                  <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => [styles.retry, { backgroundColor: c.action, opacity: pressed ? 0.7 : 1 }]}>
-                    <Text style={[styles.retryText, { color: c.onAction }]}>다시 불러오기</Text>
-                  </Pressable>
+                  <ActionButton label="다시 불러오기" onPress={retry} />
                 </>
               ) : (
                 <>
@@ -185,12 +184,4 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
   body: { fontSize: 15, textAlign: 'center' },
-  retry: {
-    minHeight: 44,
-    paddingHorizontal: 20,
-    borderRadius: 22,
-    justifyContent: 'center',
-    marginTop: 4,
-  },
-  retryText: { fontSize: 15, fontWeight: '600' },
 });

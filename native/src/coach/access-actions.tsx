@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -49,20 +50,7 @@ export function CoachAccessActions({ onGranted }: { onGranted?: () => void }) {
         현재는 관리자가 이용 권한을 승인한 계정에서 사용할 수 있어요. 문의를 보낸 뒤
         고객센터에서 답변을 확인해 주세요.
       </Text>
-      <Press
-        accessibilityRole="button"
-        onPress={() => router.push('/support/inquiries/new?topic=coach' as Href)}
-        style={{
-          minHeight: 44,
-          padding: 12,
-          borderRadius: 14,
-          backgroundColor: c.action,
-        }}
-      >
-        <Text style={[TYPE.button, { color: c.onAction, textAlign: 'center' }]}>
-          코치 이용 문의
-        </Text>
-      </Press>
+      <ActionButton label="코치 이용 문의" onPress={() => router.push('/support/inquiries/new?topic=coach' as Href)} />
       <Press
         accessibilityRole="button"
         disabled={busy}

@@ -67,7 +67,7 @@ function Top({ space, data }: { space: MySpace; data: Extract<Membership, { ok: 
                 onPress={() => open(n.id)}
                 style={({ pressed }) => [{ paddingVertical: 8, gap: 2 }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, pressed && { opacity: 0.6 }]}
               >
-                <Text style={[TYPE.sub, { color: n.pinned ? c.sky : c.muted }]}>
+                <Text style={[TYPE.sub, { color: n.pinned ? c.link : c.muted }]}>
                   {n.pinned ? '고정 · ' : ''}
                   {dayLabel(n.key)}
                 </Text>

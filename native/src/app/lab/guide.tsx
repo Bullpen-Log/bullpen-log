@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -26,7 +27,7 @@ import { forHand, type LabHand } from '@/lib/pitch-lab-meta';
 import { GuideShots } from '~/lab/guide-shots';
 import { Bar, s } from '~/community/parts';
 import { loadJson, saveJson } from '~/lib/store';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -145,26 +146,14 @@ export default function LabGuideScreen() {
         <Text style={[s.meta, { color: c.muted }]}>{idx >= 0 ? `${idx + 1} / ${FLOW.length}` : '도움말'}</Text>
       </View>
       <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[{ padding: 16, paddingTop: 10 }, READABLE]}>
-        <Animated.View key={page} entering={FadeIn.duration(180)} style={{ borderRadius: 16, padding: 16, gap: 14, backgroundColor: c.card, boxShadow: c.float }}>
-          <Text style={{ color: c.ink, fontSize: 22, fontWeight: '700' }}>{LAB_GUIDE_SECTION_NAME[page]}</Text>
+        <Animated.View key={page} entering={FadeIn.duration(180)} style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
+          <Text style={{ ...TYPE.section, color: c.ink }}>{LAB_GUIDE_SECTION_NAME[page]}</Text>
           {body(page)}
         </Animated.View>
       </ScrollView>
       <View style={[{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: inset.bottom + 12 }, READABLE]}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={back}
-          style={({ pressed }) => [s.primary, { marginTop: 0, flex: 1, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.line, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={[s.primaryText, { color: c.ink }]}>{idx === 0 ? '닫기' : '이전'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={forward}
-          style={({ pressed }) => [s.primary, { marginTop: 0, flex: 2, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={s.primaryText}>{last || page === 'fail' ? '영상 올리러 가기' : '확인했어요'}</Text>
-        </Pressable>
+        <ActionButton tone="secondary" label={idx === 0 ? '닫기' : '이전'} onPress={back} style={{ flex: 1 }} />
+        <ActionButton label={last || page === 'fail' ? '영상 올리러 가기' : '확인했어요'} onPress={forward} style={{ flex: 2 }} />
       </View>
     </View>
   );
@@ -215,8 +204,8 @@ function Checklist({ hand, c }: { hand: LabHand; c: Palette }) {
             }}
             style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}
           >
-            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? c.sky : c.line, backgroundColor: on ? c.sky : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {on ? <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800' }}>✓</Text> : null}
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: on ? c.action : c.line, backgroundColor: on ? c.action : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+              {on ? <Text style={{ color: c.onAction, fontSize: 13, fontWeight: '800' }}>✓</Text> : null}
             </View>
             <Text style={{ flex: 1, color: on ? c.muted : c.ink, fontSize: 15 }}>{forHand(x.title, hand)}</Text>
           </Pressable>

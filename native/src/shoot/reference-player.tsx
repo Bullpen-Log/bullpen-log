@@ -3,7 +3,7 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { ShootReference } from '@/lib/shoot/reference';
 import { ExerciseVideo } from '~/workout/parts';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 
 export function ShootReferencePlayer({ reference, title, c }: { reference: ShootReference; title: string; c: Palette }) {
   const { height } = useWindowDimensions();
@@ -36,7 +36,7 @@ export function ShootReferencePlayer({ reference, title, c }: { reference: Shoot
         />
       </View>
       <Pressable accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(reference.url)} style={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>재생이 안 되면 Instagram에서 열기 ↗</Text>
+        <Text style={[TYPE.buttonCompact, { color: c.link }]}>재생이 안 되면 Instagram에서 열기 ↗</Text>
       </Pressable>
     </View>
   );

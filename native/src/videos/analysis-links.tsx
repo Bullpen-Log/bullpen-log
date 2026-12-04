@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { loadMyVideoReports } from '@/app/actions/pitch-lab';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 
@@ -51,7 +52,7 @@ export function VideoAnalysisLinks({
   };
   if (!enabled) return null;
   return (
-    <View style={{ gap: 8, padding: 16, borderRadius: 18, backgroundColor: c.card }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <Text style={[TYPE.card, { color: c.ink }]}>이 영상의 3D 분석</Text>
       <Press
         accessibilityRole="button"
@@ -83,24 +84,10 @@ export function VideoAnalysisLinks({
         </Text>
       ) : null}
       {error ? <Text style={[TYPE.sub, { color: c.danger }]}>{error}</Text> : null}
-      <Press
-        accessibilityRole="button"
+      <ActionButton compact tone="secondary"
+        label={available ? '이 원본으로 새 분석 준비' : '원본을 복원하면 새 분석에 사용할 수 있어요'}
         disabled={!available}
-        onPress={() =>
-          router.push({ pathname: '/lab/new' as never, params: { sourcePath: path } })
-        }
-        style={{
-          minHeight: 44,
-          justifyContent: 'center',
-          opacity: available ? 1 : 0.5,
-        }}
-      >
-        <Text style={[TYPE.buttonCompact, { color: c.link }]}>
-          {available
-            ? '이 원본으로 새 분석 준비'
-            : '원본을 복원하면 새 분석에 사용할 수 있어요'}
-        </Text>
-      </Press>
+        onPress={() => router.push({ pathname: '/lab/new' as never, params: { sourcePath: path } })} />
     </View>
   );
 }

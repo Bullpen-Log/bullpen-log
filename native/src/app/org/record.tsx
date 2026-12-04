@@ -5,7 +5,7 @@ import type { loadCoachNote, loadMyNote, LessonNoteView } from '@/app/actions/ap
 import type { loadMyHomework } from '@/app/actions/app-lesson';
 import { Bar, LoadState, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { HomeworkList } from '~/org/homework';
 import { Card, Empty, dayLabel } from '~/org/parts';
 import { TalkToggle } from '~/org/thread';
@@ -24,7 +24,7 @@ export default function RecordScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title={p.kind === 'homework' ? '숙제' : '레슨일지'} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
         {p.kind === 'homework' ? <Homework p={p} c={c} /> : <Note p={p} c={c} />}
         {p.as === 'c' && p.member ? (
           <Pressable

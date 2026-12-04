@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TrainingSetupAnswers, TrainingStepKey } from '@/lib/training/setup-answers';
 import { Bar, LoadState, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { usePalette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -45,10 +45,10 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
         <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>내 운동 기준</Text>
         <Text style={[st.body, { color: c.muted }]}>운동을 고르고 새 일정을 만들 때 참고해요.</Text>
       </View>
-      <View style={[st.intro, { backgroundColor: '#132c50' }]}>
-        <Text style={st.introLabel}>트레이닝 설정</Text>
-        <Text style={st.introTitle}>다음 운동을 나에게 맞게</Text>
-        <Text style={st.introBody}>바꾼 설정은 새 운동 계획을 만들 때 반영돼요.</Text>
+      <View style={[st.intro, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+        <Text style={[TYPE.sub, { color: c.muted }]}>트레이닝 설정</Text>
+        <Text style={[TYPE.section, { color: c.ink }]}>다음 운동을 나에게 맞게</Text>
+        <Text style={[TYPE.body, { color: c.muted }]}>바꾼 설정은 새 운동 계획을 만들 때 반영돼요.</Text>
       </View>
       <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
         {[...ROWS, ...(askHand ? [HAND_ROW] : [])].map((row, i) => (
@@ -78,20 +78,17 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
 }
 
 const st = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 20, gap: 17 },
+  content: { paddingHorizontal: SPACE.side, paddingTop: SPACE.pad, gap: SPACE.gap },
   heading: { gap: 5 },
   kicker: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
-  title: { fontSize: 25, lineHeight: 32, fontWeight: '800', letterSpacing: -0.7 },
-  body: { fontSize: 15, lineHeight: 22 },
-  intro: { borderRadius: 18, paddingHorizontal: 18, paddingVertical: 17, gap: 6 },
-  introLabel: { color: '#b8cbe4', fontSize: 12, fontWeight: '700' },
-  introTitle: { color: '#fff', fontSize: 19, fontWeight: '800' },
-  introBody: { color: '#d8e4f2', fontSize: 13, lineHeight: 19 },
+  title: TYPE.hero,
+  body: TYPE.body,
+  intro: SURFACE.card,
   group: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 17, paddingHorizontal: 15, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 70, paddingVertical: 12 },
   rowCopy: { flex: 1, gap: 3 },
-  rowLabel: { fontSize: 15, fontWeight: '700' },
-  rowHint: { fontSize: 12, lineHeight: 17 },
+  rowLabel: TYPE.card,
+  rowHint: TYPE.sub,
   value: { fontSize: 14, fontWeight: '700', textAlign: 'right' },
   note: { borderRadius: 14, padding: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   noteText: { flex: 1, fontSize: 13, lineHeight: 19 },

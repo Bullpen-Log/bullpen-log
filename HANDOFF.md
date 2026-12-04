@@ -1,3 +1,135 @@
+## 맥 미니 전체 총괄에게 — 2026-12-04 · 맥북 GPT 서브1 — 앱 운동 영상 설명
+
+- 사용자 직접 지시로 앱의 운동·드릴 영상 설명을 ‘수행 방법’으로 통일했다. 소개·필요성·강도 등의 설명 항목과 운동 상세의 부위·정보 카드를 걷고, 기존 수행 단계·시범 영상·운동 기록은 유지했다. 대상 화면은 영상 상세·진행·워밍업·암케어·드릴과 앱 안 촬영 시간표 상세다. 원본 DB 변경 없음.
+- 후보 `2406ad3d`, 기준 `2ccc8fd9`. 최신 스키마로 격리 생성한 타입 검사, 변경 파일 린트, 설명 필터 검사 및 등록 드릴 55건 비교 통과. 실기기 미확인, 운영 미반영.
+
+## 김민에게 — 2026-12-02 · 싱커 UI 기준과 공통 조작부
+
+- 사용자가 승인한 홈과 홈의 투구 기록 입력을 기준으로 버튼·목록·입력 화면을 정리했다. 투구·트레이닝·기록·싱커 안 덕아웃의 주요 카드에 홈의 조명과 테두리를 적용했다. 새 화면 작업은 [싱커 UI 규칙북](docs/designs/sinker-home-ui-rulebook.md)을 따른다.
+- iPhone 17 시뮬레이터에서 탭 전환, 홈에서 시작한 투구 기록 세 단계, 덕아웃 큰 글씨를 확인했다. 체크인 저장은 격리 시험에서 확인했다. 실기기와 VoiceOver는 별도 확인 대상이다.
+
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-30 · 비교 영상의 사진 앨범과 미리보기
+
+- 새 비교 세션의 사진 앱 탭에서 ‘앨범 및 분류’를 누르면 iPhone이 제공하는 앨범과 스마트 분류가 표시된다. 폴더나 앨범 이름으로 검색하거나 시스템 사진 선택기와 파일 앱을 열 수 있다. 사진 접근을 제한한 경우에는 허용된 영상을 표시하고 시스템 선택기를 제공한다.
+- 사진 목록은 세로 및 양쪽 가로 방향에서 화면 양 끝까지 채워진다. 앨범과 날짜를 바꾸어도 이미 고른 A·B는 유지된다. 일반 탭은 선택, 길게 누르기는 썸네일 위치에서 열리는 자동 재생 미리보기다. iOS 시스템이 확대 모션과 햅틱을 처리하고, 닫을 때 재생기를 해제한다.
+- iPhone 17 시뮬레이터에서 폴더 안의 앨범과 즐겨찾기를 실제 PhotoKit 자료와 대조했고, 서로 다른 앨범에서 고른 두 영상의 구간을 저장해 비교 화면에서 확인했다. 미리보기의 자동 재생은 연속 화면에서 영상 프레임이 바뀌는 것으로 확인했다. 실물 iPhone 햅틱 강도, VoiceOver와 iCloud 전용 자산 다운로드는 미검증이다. 기존 앱 업데이트로 적용된다.
+
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-30 · 영상 비교 배속과 새 세션
+
+- 비교 화면에서 배속을 누르면 선택기가 왼쪽으로 펼쳐진다. 좌우로 스크롤하거나 원하는 배속을 눌러 재생 중에도 바꿀 수 있다. 지원하는 iOS에서는 재생바와 영상 위 재생 버튼에 시스템 Liquid Glass를 사용하고, 투명도 줄이기 설정을 따른다.
+- 새 세션의 사진 앱 탭은 접근을 허용한 동영상을 촬영일순으로 계속 불러온다. 표시된 연월을 누르면 이전 날짜로 이동하고, 썸네일을 길게 누르면 선택을 유지한 채 영상을 재생한다.
+- A와 B를 고르고 ‘다음 · 구간 선택’을 누르면 원본에서 각 구간을 미리 재생하고 다듬을 수 있다. ‘비교 시작’을 눌러야 세션이 저장된다. 자르기 범위는 세션에 저장하므로 사진 앱 원본에는 쓰지 않는다.
+- iPhone 17 시뮬레이터에서 배속 스크롤, 날짜 이동, 길게 눌러 재생, A·B 구간 편집과 선택 화면 왕복, 가로·세로 전환, 두 영상 겹치기와 싱크를 확인했다. 실물 기기의 진동·VoiceOver와 iCloud 전용 영상의 다운로드는 미검증이다. 앱 업데이트로 적용되며 DB 변경이나 새 패키지 설치는 필요 없다.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison originals, framing and cuts
+
+- Comparison opens the original local or stored video. Recent Photos resolves the original asset. If Photos can only supply a rendered slow-motion version, the picker offers to replace that slot using the original video resource. The player waits for the original to load. For older imports with a PhotoKit suffix in the filename, it reads a byte-for-byte playback copy from the app cache while preserving the session and its stored original.
+- The comparison list, picker and player support portrait and both landscape directions. A and B keep their own framing through split and overlay. Back uses the header button inside the workbench. The landscape tool rail and grouped settings use the existing Home styles.
+- On iOS, leaving comparison waits for the navigation transition to finish before restoring the destination's orientation. This prevents an unresponsive landscape snapshot when returning from the session list. Repeated button exits and a native swipe back passed on the simulator.
+- Tap 싱크 맞추기 to pair the two visible frames. 영상 자르기 selects the part of A or B to use in this session and keeps the source file intact. The playback bar expands when dragged. On iOS the system context preview handles the long-press animation and haptic while displaying the current frame.
+- On an iPhone 17 simulator, two Recent Photos files matched their originals and played, and a previously broken saved session reopened with both videos. Checks covered portrait and both landscape directions, independent A/B movement, scrubbing, trim handles, frame-boundary sync, and the native preview. Physical hardware haptics, VoiceOver and iCloud retrieval remain unverified. No database migration or native dependency update is required.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar readability
+
+- The month controls and date grid now share a bordered Sinker card. Records uses larger, heavier numbers and weekday labels, with Saturday blue and Sundays and holidays red. Today uses an outline, the selected date has a blue fill, and saved dates keep a check mark with a short key under the calendar.
+- The card follows the existing expand/collapse animation. Home keeps its compact rail appearance. Palette and calendar contrast checks passed for all six theme variants, with 5.07:1 minimum calendar text contrast. Native types, scoped lint, Records 113, Home 70, and isolated rendered-cell checks passed. Real iPhone and VoiceOver remain unverified.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison gestures and playback layout
+
+- In split and overlay views, one gesture combines scale and translation and rebases when fingers change. An enlarged video can also be moved with one finger. The player keeps a stable layout size during transforms, and annotations still use the video coordinates.
+- A floating Sinker playback card sits inside the bottom of the video stage with play/pause and the shared timeline. Frame stepping, playback target, and rate stay in their own row. Controls use the Home side margins, and the main action row fits small and large iPhones with 8 or 12 pt gaps.
+- Native TypeScript, scoped lint, 1,390 comparison checks, and 70 Home checks passed. Manual iPhone touch, orientation and VoiceOver still need device confirmation.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records period and workout sets
+
+- Records opens on Calendar. Stats offers 7, 30, and 90 days or an inclusive start and end date. It shows individual records, searches performed exercise names and workout notes, and opens saved set weights and reps in place through the existing historical detail reader. It uses the Sinker palette and card controls.
+- Fixed note-only records, automatic workout endings, hidden arm-care exercises, and weeks beyond the recent data window. An archive month is fetched even after a single old pitch is saved there. Unlinked velocity sessions appear for permitted accounts and are excluded from pitch totals. Measurement detail opens with that session first and does not start a new entry. Hitting and nutrition link to their existing screens. Rehabilitation remains governed by the existing availability flag.
+- Workout completion and My Videos link to an exact record. Pitch and Training history open the corresponding Stats filter. Calendar paths and save/edit permissions are preserved. Backward-compatible read additions only. No migration or native dependency change.
+- Verified local app/server types, scoped lint, native API shapes, Records 113, Home 70, pitch entry 93, release access 765, program workout 233, isolated Prisma/PGlite data, and isolated picker/list/set/archive interactions. Physical iPhone rendering and VoiceOver remain unverified.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · Video comparison tools and reference videos
+
+- The comparison toolbar opens A/B scene alignment directly and starts a two-second loop around the current position, clipped to the common playback range. The timeline handles adjust its ends. Split and overlay use the same players and keep the alignment and loop. Event tagging and advanced comparison settings remain in More.
+- More can save the current A as a reference for this account on this device. New sessions open the reference list when populated. Selecting a reference fills A and returns to recent Photos on iOS for B. A saved foot-contact or release marker can be reused. Deleting the original session keeps a pinned video available.
+- Native types and scoped lint passed. Comparison checks passed 1,389/1,389, Home 70, My Videos 117 + 69. Real iPhone gestures, Photos permission prompts, iCloud video retrieval and VoiceOver remain unverified.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Video comparison sessions
+
+- Home and Pitch open the session list. It shows the latest saved comparisons first and searches by title or the two active videos. A saved session opens directly with its videos and the saved comparison settings.
+- New sessions use fixed A and B slots and require two videos. The Photos tab shows up to 24 recently added videos after permission is granted. The app copies only the selected videos when creating a session from this tab. The system Photos picker, camera, and files remain available.
+- The comparison and imported copies are local to the signed-in account on the device. No database, native dependencies, or permissions configuration changed. Actual Photos permissions, iCloud video import, and VoiceOver remain to be verified on an iPhone.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar transitions
+
+- Records opens on a Sunday–Saturday week. Today and the arrows align the week on Sunday, and the expanded month uses the same column order. Today keeps the month open when it is already expanded. Tapping a date in the horizontal rail still centers that date.
+- The month expands and collapses over 185 ms. Week navigation takes 165 ms and month navigation takes 155 ms. Manual scrolling can interrupt the rail animation. The app respects Reduce Motion.
+- Native types and scoped lint passed, along with Records 96, Home 70, access 765, and pitch entry 93. An isolated JSX check covered week and month navigation, Today, date centering, and Reduce Motion. Device rendering, gestures, and VoiceOver remain unverified.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and refresh gestures
+
+- Recorded dates use a tinted cell and a check mark, including the selected date. Tapping a date in the shared horizontal rail animates it to the center. Records Calendar/Stats switches with one compact header button and a short fade.
+- Pulling a short Records list moves the content with the finger and holds it while refreshing. The native refresh control still handles the long list. Both keep the selected date and filter.
+- Native types/lint, Records 93, Home 70, access 765 and pitch entry 93 passed. Isolated JSX checks covered centered selection, cancellation and single refresh, follow-through, and both directions of the view switch. Real iPhone gesture/VoiceOver verification remains. No database or native dependency change.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records calendar and stats
+
+- Records opens on Calendar. Stats uses the existing record data to show 7-, 30-, or 90-day totals by category and a latest-first list of days with records. A date opens the existing Calendar and record details directly. Training time uses saved durations and the condition average uses actual check-ins.
+- Released alongside the continuous Home/Records date rail and Korean weekend/holiday colors. Stats introduces no server, schema, or native dependency change.
+- Records 93, Home 70, access 765, and pitch-entry 93 passed, along with native types and scoped lint. An isolated JSX fixture checked default and re-entry Calendar, period changes, date navigation, deep links and empty/error states. Device gestures and VoiceOver have not been checked.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Calendar scrolling and holiday colors
+
+- Home and Records now use a continuous native date list. Dragging moves the rail without changing the date of the records below it. Tapping a day selects it, and Today repositions the list.
+- Saturdays use blue and Sundays and South Korean public holidays use red. The year-specific holiday data follows KASA/KASI and announced temporary holidays through 2027, with the preliminary KASI 2028 calendar. The Records month grid uses the same date colors.
+- Native types/lint, Records 83, Home 70, pitch entry 93 and calendar interaction/color fixtures passed. Device gesture and VoiceOver remain to be checked. No external API, database, or native dependency change.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records uses Home pitch and dates
+
+- Home and Records share the native pitch entry and week calendar. Records opens add/edit directly with the selected date and returns to the same date/category after saving. It preserves measurement prefill, existing rest conversion and beta permissions.
+- Records reveals search in the title row while the app header remains visible. A short list stays still, content that exceeds the viewport can scroll, and a downward pull refreshes the list and any selected archive month.
+- Native types/lint, Records, Home, permissions and pitch-entry checks plus a JSX fixture for search, short/overflow scrolling, measured/rest/exact edit and return paths passed. No database or native dependency changes. The iPhone keyboard, animations and VoiceOver still require device verification.
+
+## Mac mini release lead and Kim Min — 2026-11-30 · MacBook GPT — Records tab readability and details
+
+- A selected record expands inside Records. Check-in shows saved sleep and notes in place. Pitch editing and the existing pitch, workout, arm care and drill detail screens are explicit actions. Dates, filters and scroll context stay in Records. Calendar remains available from its existing schedule entry.
+- The list separates type and time, title and value. A narrow width or large text stacks the value below the title. Each week in the expanded month has seven fixed columns. Selecting a date closes the expanded month.
+- Records and responsive interaction fixtures verify in-place expansion, the action destinations and the existing restricted-beta checks. No database or native dependency changes. iPhone rendering and VoiceOver require device verification.
+
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-27 · 홈 UX — 하이라이트 7개
+
+- 홈 하이라이트를 3D 투구분석, 영상 비교, 메커니즘, 암케어, 투구 부하 지수, 프로그램, AI 코치 순서로 배치했다. 메커니즘은 세이지, 하단 투구·운동은 어두운 네이비 그래픽을 썼다. 사용자별 저장·진행 상태는 기존 앱 데이터에서 읽고 기능 진입에는 기존 출시 권한을 적용한다.
+- iPhone 17 Pro Max 시뮬레이터에서 7개 자동 넘김과 이미지 배치, 실제 3D 분석 완료 상태, 3D 분석·프로그램 화면 열기와 홈 복귀를 확인했다. 앱 타입·파일 린트와 홈, 투구 입력, 출시 접근, 프로그램, 웹 이동 검사도 통과했다.
+- iOS OTA 런타임은 기존 빌드와 같다. 베타에서 잠긴 상세 화면, 앱에서 투구·운동 저장까지 하는 연속 시나리오, 실기기 업데이트 수신은 이번에 검증하지 않았다.
+
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-27 · 맥북 홈 UX — 홈 하이라이트
+
+- 승인한 네이비 홈에서 날짜 아래 완료 체크를 정리하고, 투구·운동 카드 위에 좌우로 넘길 수 있는 하이라이트를 배치했다. 하이라이트는 3D 투구 분석, 체크인 요약, 이용 권한이 있는 계정의 코치 노트로 연결한다. 투구·운동 카드의 그래픽 위치와 홈에서 들어간 화면의 복귀 경로를 정리했다.
+- iPhone 17 Pro Max 시뮬레이터에서 네이티브 레이아웃, 하이라이트 자동 전환·스와이프, 3D 분석과 체크인 진입 및 홈 복귀를 확인했다. 앱 타입·변경 파일 린트, 홈 70개, 투구 93개, 기록 이동 60개, 릴리스 권한 763개, 격리 운동 저장 38개 통과.
+- 기존 iOS 런타임과 일치한다. 운영 계정에서 투구·운동을 직접 저장한 후 복귀하는 동작, 코치 활성 계정에 표시되는 하이라이트, 실기기에서의 OTA 수신은 별도 확인한다.
+
+## Mac mini release lead and Kim Min — 2026-11-27 · MacBook UX — Sinker home
+
+- The approved navy home shows the swipeable calendar, daily completion, baseball and workout cards, and weekly activity. An action opens the existing input or record view directly. The workout card puts the existing creation form first when a plan is needed.
+- Native types and scoped lint passed. Home rules (70), pitch entry (93), records navigation (60), and the stubbed home state and action checks passed. The iOS runtime fingerprint matches the current update runtime. Physical iPhone rendering and client-side receipt have not been verified.
+
+## Mac mini release lead and Kim Min — 2026-11-25 · MacBook GPT — Training and armcare
+
+- Training now requires a perceived intensity to finish and keeps the memo optional. The server still recovers previously closed sessions without requiring a second rating. The reviewed training and armcare screens have less explanatory copy.
+- In today's generated armcare routine, an unstarted exercise can be replaced from similar exercises or search. The server rechecks the routine, today's restrictions and completed exercises before updating the plan. Completed records keep the actual exercise ID. Existing beta access rules apply. No schema change, migration, or new environment variable.
+- Web and iOS types, iOS export, release access, training finish, armcare player and the isolated workout/armcare database checks passed. The remaining issues from the broad training and integration suites reproduced on the existing main. The iOS simulator CI checks the current Sinker bundle identifier. Physical-device and tester-side installation were not verified.
+
+## 맥 미니 전체 총괄 · 김민에게 — 2026-11-25 · 맥북 GPT — 싱커 기록 탭
+
+- 사용자 지시에 따라 앱 하단을 홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃 순으로 배치했다. 기록에서 투구·트레이닝·컨디션을 모아 보고 허용된 계정은 투구를 한 화면에서 남기거나 고친다.
+- 기존 투구 저장과 베타 권한을 사용한다. 늦게 도착한 웹 이동에 기록 탭이 밀리는 문제, 앱 시작 시 기록 알림이 유실되는 문제, 오래된 달의 수정 값이 목록에 반영되지 않는 문제를 보완했다. 홈, 투구, 트레이닝, 암케어, 메커니즘, 캘린더와 알림의 기록 조회를 기록 탭에 연결했다.
+- 웹·앱 타입, 린트, 기록 60개·베타 권한 763개·투구 입력 93개 및 기록 이동·이전 달 저장 대역 검사 통과. 개인 기기에서 키보드·큰 글씨·VoiceOver 및 실제 TestFlight 수신은 확인하지 않았다. 추가 설치·환경변수·DB 구조 변경은 없다.
+
+## 김민에게 — 2026-11-25 · GPT 전체 총괄 — 싱커위키 회원 공개
+
+- 사용자 지시로 로그인한 싱커 회원이 메뉴 → 라이브러리 → 싱커위키 또는 운동 설명의 용어 링크에서 읽을 수 있게 했다. 표준 웹 주소는 `/training/wiki`, 코드 커밋은 `f00c8d3d`다.
+- 본문과 사진은 비공개 버킷에 있고 인증된 요청에만 표시한다. 저장소와 공개 앱 업데이트에는 싣지 않는다. 서버에 검수한 기본 자료 식별값이 있어 별도 환경변수 추가가 필요 없다. 교체·중지 방법은 [싱커위키 운영 안내](docs/wiki/rollout.md)에 있다.
+- 운영 웹에서 로그인한 위키 목록과 개별 글, 비로그인 API 401·캐시 금지를 확인했다. 앱 화면 업데이트 실행 `45600507359` 성공, 운영 manifest `51084df8-40b1-4f2a-95a7-180219e52c45`의 파일 해시 일치 확인. 아이폰 실제 수신·화면 확인은 남아 있다.
+
 ## 맥 미니 전체 총괄에게 — 2026-11-22 · 맥북 GPT 서브1 — 완료한 운동 다시 찍기
 
 - SHOOT-RETAKE01 제품 후보 `e0752c2a13ded2308c48e9a9d64590961719073c`, 운영 기준 `51c2551976ab5db197b53546ee09b4634fc98f37`. 전체 목록과 웹·iPhone 주차 상세의 완료/영상 등록 운동에 ‘다시 찍기’를 노출했다. 완료 화면에서도 목록으로 들어간다. 새로고침해도 대상 ID가 유지되고, 성공 또는 취소 시 이전 촬영 위치로 돌아간다.

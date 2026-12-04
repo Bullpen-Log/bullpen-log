@@ -1,6 +1,7 @@
+import { ActionButton } from '~/shell/action-button';
 import { router, useLocalSearchParams } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LAB_MAX_VIDEO_MB, type LabHand } from '@/lib/pitch-lab-meta';
 import {
@@ -11,9 +12,9 @@ import {
   swingGuideUploadPoints,
   type SwingGuideSection,
 } from '@/lib/swing-lab-meta';
-import { Bar, s } from '~/community/parts';
+import { Bar } from '~/community/parts';
 import { Points, SwingChecklist, SwingPlaceArt } from '~/swing/parts';
-import { usePalette } from '~/lib/ui';
+import { TYPE, SURFACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -26,8 +27,8 @@ export default function SwingGuideScreen() {
   const { hand: handParam } = useLocalSearchParams<{ hand?: string }>();
   const hand: LabHand = handParam === 'L' ? 'L' : 'R';
   const section = (id: SwingGuideSection, children: ReactNode) => (
-    <View key={id} style={{ borderRadius: 14, padding: 14, gap: 12, backgroundColor: c.card, boxShadow: c.float }}>
-      <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>{SWING_GUIDE_SECTION_NAME[id]}</Text>
+    <View key={id} style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
+      <Text style={{ ...TYPE.card, color: c.ink }}>{SWING_GUIDE_SECTION_NAME[id]}</Text>
       {children}
     </View>
   );
@@ -67,9 +68,7 @@ export default function SwingGuideScreen() {
           </>
         )}
         {section('upload', <Points items={swingGuideUploadPoints(LAB_MAX_VIDEO_MB)} c={c} />)}
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={[s.primary, { backgroundColor: c.action }]}>
-          <Text style={s.primaryText}>돌아가기</Text>
-        </Pressable>
+        <ActionButton label="돌아가기" onPress={() => router.back()} />
       </ScrollView>
     </View>
   );

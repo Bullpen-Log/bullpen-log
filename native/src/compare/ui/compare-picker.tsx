@@ -1,12 +1,17 @@
+import { Image } from 'expo-image';
 import { useDeferredValue, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { filterChips, filterVideos, sortRows, type MyVideoItem } from '@/lib/my-videos';
+import { EMPTY_VIDEO_FILTER, filterChips, filterVideos, sortRows, type MyVideoItem } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId } from '@/lib/phone-video-path';
-import { pageSlice, pageText } from '~/compare/workspace-layout';
-import { IconBtn, Seg, TextBtn } from '~/compare/ui/workspace-parts';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
-import { usePathThumbs } from '~/pitch/store';
+import { PhotoLibraryGrid } from '~/compare/ui/photo-library-grid';
+import { recentPhotosSupported, useRecentPhotos, type RecentPhoto } from '~/compare/recent-photos';
+import type { VideoSlots } from '~/compare/session-draft';
+import { pageSlice } from '~/compare/workspace-layout';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
+import { IconBtn, Pager, Seg, TextBtn } from '~/compare/ui/workspace-parts';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { thumbSource, usePathThumbs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGalleryUi } from '~/videos/filters';
@@ -18,12 +23,12 @@ import { todayKey } from '~/videos/text';
 import { LocalVideo } from '../../../modules/local-video';
 
 /**
- * 비교할 영상 고르기 — 비교 화면 전용 한 화면(UI09). 내 영상 목록과 같은 자료 · 찾기 · 필터(고르기 조건 'pick')를 쓰되, 굴리지 않고 쪽으로 넘긴다.
+ * 비교할 영상 고르기 — 비교 화면 전용 한 화면(UI09). 내 영상 목록과 같은 자료 · 찾기 · 필터(고르기 조건 'pick')를 쓰되, 내 영상·기준 영상은 쪽으로 넘긴다.
  * - 칸 수는 실제로 받은 자리 · 글자 크기로 정한다(한 쪽 = 열 × 줄). 고른 영상은 쪽 · 찾기 · 이 비교 칸을 오가도 남는다.
- * - 사진 앱 · 파일 · 카메라는 시스템 화면이다(그 안의 굴림은 앱이 정하지 않는다). 고르면 바로 그 영상으로(onImport 쪽이 처리).
+ * - 사진 앱 영상은 연속 목록에서 고르고, 길게 눌러 본다. 파일 · 카메라는 시스템 화면이다. 고르면 바로 그 영상으로(onImport 쪽이 처리).
  * - 일반 내 영상 목록(VideoGallery)은 바뀌지 않는다.
  */
-export type PickerTab = { key: string; label: string; items: { key: string; label: string; sub?: string | null; on: boolean; disabled?: boolean; onPress: () => void }[] };
+export type PickerTab = { key: string; label: string; returnToVideos?: boolean; items: { key: string; label: string; sub?: string | null; on: boolean; disabled?: boolean; onPress: () => void }[] };
 
 export function ComparePicker({
   title,
@@ -36,8 +41,13 @@ export function ComparePicker({
   extra,
   startTab,
   actions,
+  recentPhotos,
+  selection,
+  onRemove,
+  busy = false,
   foot,
   confirm,
+  cancelLabel = '취소, 비교로 돌아가기',
   onCancel,
 }: {
   title: string;
@@ -48,20 +58,27 @@ export function ComparePicker({
   missing?: ReadonlySet<string>;
   /** 고를 수 있는 수(B 고르기 1 · 처음 고르기 2) */
   max: 1 | 2;
-  picked: readonly string[];
+  picked: readonly (string | null)[];
   onToggle: (v: MyVideoItem) => void;
   /** 둘째 칸(이 비교의 영상) */
   extra?: PickerTab | null;
   startTab?: 'mine' | string;
   actions: PickAction[];
+  recentPhotos?: { onPick: (video: RecentPhoto) => void; onBrowse: () => void };
+  selection?: VideoSlots<{ label: string }>;
+  onRemove?: (index: number) => void;
+  busy?: boolean;
   foot: string;
   confirm: { label: string; enabled: boolean; onPress: () => void };
+  cancelLabel?: string;
   onCancel: () => void;
 }) {
   const c = usePalette();
+  const openMenu = useChoiceMenu();
   const inset = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height, width } = useWindowDimensions();
   const fs = Math.min(Math.max(fontScale, 1), MAX_FONT);
+  const compact = height < 440;
   const { items, error, loading } = useMyVideos();
   const [ui, setUi] = useGalleryUi('pick');
   const { filter, order } = ui;
@@ -70,7 +87,17 @@ export function ComparePicker({
   useEffect(() => {
     if (q === text && q !== filter.text) setUi({ filter: { ...filter, text: q } });
   }, [q, text, filter, setUi]);
-  const [tab, setTab] = useState<string>(startTab ?? 'mine');
+  const photosEnabled = recentPhotosSupported && recentPhotos != null;
+  const [chosenTab, setTab] = useState<string>(startTab ?? (selection && photosEnabled ? 'photos' : 'mine'));
+  const tab = chosenTab === 'mine' || chosenTab === 'photos' || (chosenTab === extra?.key && extra.items.length)
+    ? chosenTab : photosEnabled ? 'photos' : 'mine';
+  const photoLibrary = useRecentPhotos(photosEnabled && tab === 'photos');
+  const full = !!selection?.every(Boolean);
+  const sourceTabs = [
+    { value: 'mine', label: '내 영상' },
+    ...(photosEnabled ? [{ value: 'photos', label: '사진 앱' }] : []),
+    ...(extra?.items.length ? [{ value: extra.key, label: extra.label }] : []),
+  ];
   const [showFilter, setShowFilter] = useState(false);
   const today = todayKey();
 
@@ -78,7 +105,9 @@ export function ComparePicker({
   const pendingPaths = useMemo(() => new Set(pending.map((v) => v.path)), [pending]);
   /* 이 폰에 없는 영상(다른 폰 · 앱을 다시 깖) — 숨기지 않고 못 고름 표시 */
   const [phoneMissing, setPhoneMissing] = useState<ReadonlySet<string>>(new Set());
-  const phoneKey = (items ?? []).filter((v) => isPhoneVideoPath(v.path)).map((v) => v.path).join('|');
+  const libraryPaths = (items ?? []).map(item => item.path);
+  const referencePaths = extra?.returnToVideos ? extra.items.map(item => item.key) : [];
+  const phoneKey = [...new Set([...libraryPaths, ...referencePaths].filter(isPhoneVideoPath))].join('|');
   useEffect(() => {
     if (!phoneKey) return;
     let alive = true;
@@ -98,14 +127,15 @@ export function ComparePicker({
   const blockedOf = (path: string) => (pendingPaths.has(path) ? '보내는 중 · 못 고름' : phoneMissing.has(path) || missing?.has(path) ? '이 기기에 없음 · 못 고름' : null);
 
   const rows = useMemo(() => sortRows(filterVideos(items ?? [], filter, today), order).filter((r) => r.item.path !== exclude), [items, filter, today, order, exclude]);
-  const chips = filterChips(filter, today).filter((x) => x.key !== 'text' && x.key !== 'favorite');
+  const chips = filterChips(filter, today).filter((x) => x.key !== 'text');
 
   /* 칸 크기 — 받은 자리로. 장면 칸 4:5, 글 두 줄 */
   const [grid, setGrid] = useState<{ w: number; h: number } | null>(null);
-  const GAP = 8;
+  const GAP = 12;
   const cols = grid ? Math.max(2, Math.min(6, Math.floor((grid.w + GAP) / (112 * Math.min(fs, 1.5) + GAP)))) : 3;
   const tileW = grid ? Math.floor((grid.w - GAP * (cols - 1)) / cols) : 100;
-  const textH = tileTextHeight(fs);
+  const thumbnailOnly = !!grid && grid.h < tileTextHeight(fs) + 48;
+  const textH = thumbnailOnly ? 0 : tileTextHeight(fs);
   /* 한 줄 높이가 자리보다 크면 장면 칸을 줄인다(글은 줄이지 않는다) */
   const thumbFull = Math.round((tileW * 5) / 4);
   const rowsFit = grid ? Math.max(1, Math.floor((grid.h + GAP) / (thumbFull + textH + GAP))) : 1;
@@ -121,46 +151,61 @@ export function ComparePicker({
   }
   const view = pageSlice(rows, per, page);
   const xview = extra ? pageSlice(extra.items, Math.max(1, Math.floor(((grid?.h ?? 300) + 6) / (52 * Math.min(fs, 1.4) + 6))), page) : null;
-  const cur = tab === 'mine' ? view : (xview ?? view);
-  const thumbs = usePathThumbs(tab === 'mine' ? view.items.map((r) => r.item.path).filter((p) => !phoneMissing.has(p)) : []);
+  const cur = tab === 'mine' ? view : tab === 'photos' ? null : (xview ?? view);
+  const tilePaths = tab === 'mine' ? view.items.map(r => r.item.path)
+    : tab === extra?.key && extra?.returnToVideos ? (xview?.items ?? []).map(item => item.key) : [];
+  const thumbs = usePathThumbs(tilePaths.filter(path => !phoneMissing.has(path)));
+  const importing = actions.some((action) => action.busy);
+  const blocked = importing || busy;
+  const fileAction = actions.find(action => action.icon === 'folder');
+  const photosTab = tab === 'photos' && !!recentPhotos;
+  const headerActions = photosTab
+    ? actions.filter(action => action !== fileAction && !(action.icon === 'image-plus' && action.label === '사진 앱에서'))
+    : actions;
+  const controls = { paddingLeft: inset.left + SPACE.side, paddingRight: inset.right + SPACE.side };
+  const margins = { marginLeft: controls.paddingLeft, marginRight: controls.paddingRight };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top, paddingLeft: inset.left, paddingRight: inset.right }}>
-      <View style={st.bar}>
-        <IconBtn icon="back" label="취소, 비교로 돌아가기" onPress={onCancel} />
-        <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[st.title, { color: c.ink }]}>
+    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top }}>
+      <View style={[st.bar, controls, { marginBottom: compact ? 6 : 12 }]}>
+        <IconBtn icon="back" label={cancelLabel} disabled={blocked} onPress={onCancel} />
+        <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.card, st.title, { color: c.ink }]}>
           {title}
         </Text>
-        <View style={{ width: 44 }} />
+        {headerActions.length ? (
+          <IconBtn label="영상 가져오기" icon="plus" busy={importing} disabled={blocked}
+            onPress={() => openMenu('영상 가져오기', headerActions.map(({ label, icon, onPress }) => ({ label, icon, run: onPress })), 'top')} />
+        ) : <View style={{ width: CONTROL.icon }} />}
       </View>
       {head ? (
-        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, paddingHorizontal: 12 }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, st.summary, margins, { color: c.muted }]}>
           {head}
         </Text>
       ) : null}
-      <View style={st.body}>
-        {/* 가져오기(시스템 화면) · 이 비교 칸 */}
-        <View style={st.row}>
-          {extra && extra.items.length ? (
-            <Seg
-              label="고를 곳"
-              value={tab}
-              onChange={setTab}
-              compact
-              options={[
-                { value: 'mine', label: '내 영상' },
-                { value: extra.key, label: extra.label },
-              ]}
-            />
-          ) : null}
-          <View style={{ flex: 1 }} />
-          {actions.map((a) => (
-            <IconBtn key={a.label} icon={a.icon} label={a.label} busy={a.busy} onPress={a.onPress} />
-          ))}
-        </View>
+      <View style={[st.body, { gap: compact ? 8 : 12 }]}>
+        {selection && (
+          <View style={[st.selection, controls]}>
+            {selection.map((item, i) => {
+              const slot = i === 0 ? 'A' : 'B';
+              return (
+                <View key={slot} style={[st.slot, { backgroundColor: item ? c.skyTint : c.card, borderColor: item ? c.lineStrong : c.line }]}>
+                  <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.buttonCompact, { color: c.link }]}>{slot}</Text>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, st.slotLabel, { color: item ? c.ink : c.muted }]}>{item?.label ?? '영상 선택'}</Text>
+                  {item && <IconBtn icon="x" label={`${slot} 영상 선택 해제`} disabled={blocked} size={17} onPress={() => onRemove?.(i)} />}
+                </View>
+              );
+            })}
+          </View>
+        )}
+        {sourceTabs.length > 1 && (
+          <View style={[st.row, controls]}>
+            <Seg label="고를 곳" value={tab} onChange={setTab} compact options={sourceTabs}
+              maxW={width - inset.left - inset.right - SPACE.side * 2} maxH={48} />
+          </View>
+        )}
         {tab === 'mine' ? (
-          <View style={st.row}>
-            <View style={[st.search, { backgroundColor: withAlpha(c.ink, 0.07) }]}>
+          <View style={[st.row, controls]}>
+            <View style={[st.search, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
               <Icon name="search" size={16} color={c.muted} />
               <TextInput
                 value={text}
@@ -173,35 +218,47 @@ export function ComparePicker({
               />
               {text ? <IconBtn icon="x" label="찾는 글 지우기" onPress={() => setText('')} size={16} /> : null}
             </View>
-            <TextBtn label={chips.length ? `필터 ${chips.length}` : '필터'} on={chips.length > 0} onPress={() => setShowFilter(true)} a11y={chips.length ? `필터 ${chips.length}개 켜짐, 바꾸기` : '필터'} />
-            <TextBtn label="★" on={filter.favoriteOnly} a11y={filter.favoriteOnly ? '즐겨찾기만 보는 중, 누르면 전체' : '즐겨찾기만 보기'} onPress={() => setUi({ filter: { ...filter, favoriteOnly: !filter.favoriteOnly } })} />
+            <TextBtn label={chips.length ? `필터 ${chips.length}` : '필터'} icon="settings2" on={chips.length > 0} onPress={() => setShowFilter(true)} a11y={chips.length ? `필터 ${chips.length}개 켜짐, 바꾸기` : '필터'} />
           </View>
         ) : null}
 
-        <View style={st.grid} onLayout={(e) => setGrid({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
-          {tab !== 'mine' && xview ? (
+        <View style={[st.grid, !photosTab && margins]} onLayout={(e) => setGrid({ w: e.nativeEvent.layout.width, h: Math.round(e.nativeEvent.layout.height) })}>
+          {tab === 'photos' && recentPhotos ? (
+            <PhotoLibraryGrid library={photoLibrary} width={grid?.w ?? 0} full={full} busy={blocked}
+              max={max} picked={picked} onPick={recentPhotos.onPick} onBrowse={recentPhotos.onBrowse} onFiles={fileAction?.onPress} />
+          ) : tab !== 'mine' && xview ? (
             <View style={{ gap: 6 }}>
-              {xview.items.map((it) => (
-                <Press
-                  key={it.key}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: it.on, disabled: !!it.disabled }}
-                  accessibilityLabel={`${it.label}${it.sub ? `, ${it.sub}` : ''}`}
-                  disabled={it.disabled}
-                  onPress={it.onPress}
-                  style={[st.item, { backgroundColor: it.on ? withAlpha(c.action, 0.14) : c.card }, it.disabled && { opacity: 0.45 }]}
-                >
-                  <Icon name={it.on ? 'check' : 'film'} size={18} color={it.on ? c.link : c.muted} />
-                  <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, flex: 1 }]}>
-                    {it.label}
-                  </Text>
-                  {it.sub ? (
-                    <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted }]}>
-                      {it.sub}
+              {xview.items.map((it) => {
+                const unavailable = extra?.returnToVideos ? blockedOf(it.key) : null;
+                const disabled = blocked || it.disabled || !!unavailable;
+                const sub = unavailable ?? it.sub;
+                return (
+                  <Press
+                    key={it.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: it.on, disabled: !!disabled }}
+                    accessibilityLabel={`${it.label}${sub ? `, ${sub}` : ''}`}
+                    disabled={disabled}
+                    onPress={() => {
+                      it.onPress();
+                      if (extra?.returnToVideos) setTab(photosEnabled ? 'photos' : 'mine');
+                    }}
+                    style={[st.item, { backgroundColor: it.on ? c.skyTint : c.card, boxShadow: c.float }, disabled && { opacity: 0.45 }]}
+                  >
+                    {extra?.returnToVideos && thumbs[it.key]
+                      ? <Image source={thumbSource(thumbs[it.key])} recyclingKey={it.key} contentFit="cover" style={st.referenceThumb} />
+                      : <Icon name={it.on ? 'check' : extra?.returnToVideos ? 'bookmark' : 'film'} size={18} color={it.on ? c.link : c.muted} />}
+                    <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, flex: 1 }]}>
+                      {it.label}
                     </Text>
-                  ) : null}
-                </Press>
-              ))}
+                    {sub ? (
+                      <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted }]}>
+                        {sub}
+                      </Text>
+                    ) : null}
+                  </Press>
+                );
+              })}
             </View>
           ) : !items && loading ? (
             <View style={st.center}>
@@ -216,24 +273,18 @@ export function ComparePicker({
                 {error}
               </Text>
               <TextBtn label="다시 시도" onPress={() => void refreshMyVideos()} />
-              <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                위 단추로 사진 앱 · 촬영 · 파일에서 바로 가져올 수도 있어요.
-              </Text>
             </View>
           ) : !rows.length ? (
             <View style={st.center}>
               <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>
                 {items?.length ? '조건에 맞는 영상이 없어요' : '앱 안 영상이 아직 없어요'}
               </Text>
-              {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: { ...filter, text: '', favoriteOnly: false, period: { kind: 'all' }, sport: null, types: [], linked: 'any' } }))} /> : null}
-              <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                위 단추로 사진 앱 · 촬영 · 파일에서 가져와 비교해요.
-              </Text>
+              {items?.length ? <TextBtn label="조건 지우기" onPress={() => (setText(''), setUi({ filter: EMPTY_VIDEO_FILTER }))} /> : null}
             </View>
           ) : grid ? (
             <View style={[st.tiles, { gap: GAP }]}>
               {view.items.map((r) => {
-                const blocked = blockedOf(r.item.path);
+                const unavailable = blockedOf(r.item.path);
                 const order = picked.indexOf(r.item.path);
                 return (
                   <View key={r.item.path} style={{ width: tileW, height: thumbH + textH, overflow: 'hidden' }}>
@@ -242,16 +293,13 @@ export function ComparePicker({
                       width={tileW}
                       thumbH={thumbH}
                       thumb={thumbs[r.item.path]}
-                      cell={{ pending: pendingPaths.has(r.item.path), missing: phoneMissing.has(r.item.path), blocked, selected: order >= 0 }}
+                      cell={{ pending: pendingPaths.has(r.item.path), missing: phoneMissing.has(r.item.path), blocked: unavailable, selected: order >= 0, selectionSlot: max > 1 && order >= 0 ? (order === 0 ? 'A' : 'B') : undefined }}
                       showWhere={!!filter.text.trim()}
                       showDate
-                      onOpen={(v) => !blocked && onToggle(v)}
+                      thumbnailOnly={thumbnailOnly}
+                      disabled={blocked || (full && order < 0)}
+                      onOpen={(v) => !unavailable && onToggle(v)}
                     />
-                    {order >= 0 && max > 1 ? (
-                      <View pointerEvents="none" style={[st.order, { backgroundColor: order === 0 ? c.ink : c.action }]}>
-                        <Text style={[st.orderText, { color: order === 0 ? c.page : c.onAction }]}>{order === 0 ? 'A' : 'B'}</Text>
-                      </View>
-                    ) : null}
                   </View>
                 );
               })}
@@ -259,19 +307,13 @@ export function ComparePicker({
           ) : null}
         </View>
 
-        <View style={st.row}>
-          <IconBtn icon="chevron-left" label="이전 쪽" disabled={cur.page <= 0} onPress={() => setPage(cur.page - 1)} />
-          <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, fontVariant: ['tabular-nums'] }]} accessibilityLabel={`${cur.pages}쪽 중 ${cur.page + 1}쪽`}>
-            {pageText(cur)}
-            {tab === 'mine' ? ` · ${rows.length}개` : ''}
-          </Text>
-          <IconBtn icon="chevron-right" label="다음 쪽" disabled={cur.page >= cur.pages - 1} onPress={() => setPage(cur.page + 1)} />
-          <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.ink, flex: 1, textAlign: 'right' }]} accessibilityLiveRegion="polite">
+        <View style={[st.footer, controls]}>
+          {cur && cur.pages > 1 && <Pager label="영상 목록" page={cur.page} pages={cur.pages} onPage={setPage} />}
+          <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, flex: 1, textAlign: cur && cur.pages > 1 ? 'right' : 'center' }]} accessibilityLiveRegion="polite">
             {foot}
           </Text>
         </View>
-        <View style={[st.row, { paddingBottom: inset.bottom + 4 }]}>
-          <TextBtn label="취소" onPress={onCancel} />
+        <View style={[st.row, controls, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
         </View>
       </View>
@@ -294,16 +336,20 @@ export function ComparePicker({
 }
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 2 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  body: { flex: 1, paddingHorizontal: 10, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44 },
-  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 40, borderRadius: 12, paddingLeft: 10, gap: 4 },
-  input: { flex: 1, fontSize: 16, minHeight: 40, paddingVertical: 0 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  title: { flex: 1, textAlign: 'center' },
+  summary: { marginBottom: 8 },
+  body: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  selection: { flexDirection: 'row', gap: CONTROL.gap },
+  slot: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: CONTROL.compact, paddingLeft: 12, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth },
+  slotLabel: { flex: 1, paddingRight: 4 },
+  footer: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: CONTROL.compact, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, gap: 6 },
+  input: { flex: 1, fontSize: 16, minHeight: CONTROL.compact, paddingVertical: 0 },
   grid: { flex: 1, minHeight: 0, overflow: 'hidden' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 16 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderRadius: 14, paddingHorizontal: 14 },
-  order: { position: 'absolute', left: 6, top: 6, width: 24, height: 24, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  orderText: { fontSize: 13, fontWeight: '800' },
+  item: { flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap, minHeight: 52, borderRadius: RADIUS.inset, paddingHorizontal: 12 },
+  referenceThumb: { width: 42, height: 36, borderRadius: 8 },
 });

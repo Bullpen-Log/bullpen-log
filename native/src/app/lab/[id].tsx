@@ -1,3 +1,5 @@
+import { ActionButton } from '~/shell/action-button';
+import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
@@ -37,7 +39,7 @@ import { LabProgress, type LabAction, type LabPhase } from '~/lab/progress';
 import { ElementTiles, GradeCard, RxCard, STAGE_BG } from '~/lab/report';
 import { ElementSheet } from '~/lab/element-sheet';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
@@ -164,9 +166,7 @@ export default function LabScreen() {
           {failed ? (
             <>
               <Text style={[s.body, s.center, { color: c.ink }]}>{failed}</Text>
-              <Pressable onPress={reload} accessibilityRole="button" style={[s.pill, { backgroundColor: c.action }]}>
-                <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-              </Pressable>
+              <ActionButton compact label="다시 불러오기" onPress={reload} />
             </>
           ) : (
             <ActivityIndicator />
@@ -369,7 +369,7 @@ function AttestBox({ checked, onChange, c }: { checked: boolean; onChange: (v: b
       onPress={() => onChange(!checked)}
       style={[s.notice, { backgroundColor: c.card, borderColor: c.line, alignItems: 'flex-start' }]}
     >
-      <View style={{ width: 22, height: 22, borderRadius: 6, marginTop: 1, borderWidth: 2, borderColor: checked ? c.sky : c.lineStrong, backgroundColor: checked ? c.sky : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 22, height: 22, borderRadius: 6, marginTop: 1, borderWidth: 2, borderColor: checked ? c.action : c.lineStrong, backgroundColor: checked ? c.action : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
         {checked ? <Icon name="check" size={12} color="#fff" /> : null}
       </View>
       <Text style={[s.small, { flex: 1, color: c.ink, lineHeight: 20 }]}>{CONSENT_TEXT}</Text>
@@ -381,9 +381,9 @@ function AttestBox({ checked, onChange, c }: { checked: boolean; onChange: (v: b
 
 function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data: AppLabDetail; active: boolean; doneAgain: boolean; onReload: () => void }) {
   const inset = useSafeAreaInsets();
-  /* 3D 그림 칸(폭 × 1.25, 밑 조작부 따로)을 화면 높이의 36% 까지 — 등급 · 여섯 타일이 한두 번 굴림 안에 들게(2026-12-04 김민: "밑으로 길게 싫다") */
+  /* 3D 그림 칸(낮은 보기 — 폭 × 5/7, 밑 조작부 따로)을 화면 높이의 36% 까지, 폭은 480 까지 — 등급 · 여섯 타일이 한두 번 굴림 안에 들게(2026-12-04 김민: "밑으로 길게 싫다") */
   const { height: winH } = useWindowDimensions();
-  const stageMax = Math.max(220, (winH * 0.36) / 1.25);
+  const stageMax = Math.min(480, Math.max(220, winH * 0.36 * 1.4));
   const [tab, setTab] = useState<'result' | 'drill'>('result');
   const [sheet, setSheet] = useState<ReportItem | null>(null);
   const [drillFocus, setDrillFocus] = useState<string | null>(null);
@@ -393,6 +393,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
   const lab = useRef<Lab3DHandle>(null);
   const r = data.result!;
   const report = r.report;
+  const recordCoach = useRecordCoach(r.mine && !!data.shown);
   const [exporting, setExporting] = useState<'report' | 'video' | null>(null);
   const [exportProgress, setExportProgress] = useState(0);
   const exportBusy = useRef(false);
@@ -694,6 +695,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
                           jump(it.frame, false);
                         }}
                       />
+                      {recordCoach && data.shown ? <RecordCoachLink kind="report" id={data.id} jobId={data.shown} label={[data.when, data.title, '3D 리포트'].filter(Boolean).join(' · ')} /> : null}
                     </>
                   ) : (
                     <RxCard key={drillFocus ?? ''} c={c} report={report} mine={r.mine} focus={r.focus} resultId={data.id} openElement={drillFocus} />
@@ -817,15 +819,15 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   headTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  body: { fontSize: 15 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.buttonCompact,
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
   pill: { minHeight: 44, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center' },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   video: { width: '100%', aspectRatio: 4 / 5, maxHeight: 420, borderRadius: 14, backgroundColor: '#000', overflow: 'hidden' },
   stage: { borderRadius: 24, padding: 10, overflow: 'hidden' },
   srcChip: { position: 'absolute', top: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.14)' },
-  compareBox: { borderRadius: 22, padding: 12, gap: 10 },
+  compareBox: SURFACE.card,
 });
 

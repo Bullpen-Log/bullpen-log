@@ -158,14 +158,14 @@ for (const components of [web]) {
   assert.doesNotMatch(rx, /처방 시작|1단계|집중 · 2칸|보조 · 1칸/);
   assert.match(render(components.RxCard, { report, mine: true, focus: { done: 3, total: 9 } }), /처방 진행 중 3 \/ 9/, '진행 중인 옛 처방은 그대로');
   const hold = render(components.RxCard, { report: heldReport, mine: true, focus: null });
-  assert.match(hold, /고칠 점이 없어 따로 권할 드릴이 없어요/);
+  assert.match(hold, /이번 투구에 따로 추천할 드릴이 없어요/);
   assert.doesNotMatch(hold, /처방 시작|자동 처방/);
   /* 처방이 없으면 까닭에 맞는 길 — 참고 지표는 요소 설명(처방이 아님), 확인 못 한 구간은 촬영 안내 */
   const refHold = render(components.RxCard, { report: refReport, mine: true, focus: null });
-  assert.match(refHold, /요소 설명 보기/);
-  assert.match(refHold, /이번 투구에 맞춘 처방은 아니에요/);
-  assert.doesNotMatch(hold, /촬영 안내 보기|요소 설명 보기/);
-  assert.match(render(components.RxCard, { report: hardYouth, mine: true, focus: null }), /촬영 안내 보기/);
+  assert.match(refHold, /설명 보기/);
+  assert.match(refHold, /관련 드릴을 확인할 수 있어요/);
+  assert.doesNotMatch(hold, /촬영 방법 보기|설명 보기/);
+  assert.match(render(components.RxCard, { report: hardYouth, mine: true, focus: null }), /촬영 방법 보기/);
   const old = {
     ...report,
     criteria: '2026-10-21',
@@ -176,7 +176,7 @@ for (const components of [web]) {
       return copy;
     }),
   };
-  assert.match(render(components.RxCard, { report: old, mine: true, focus: null }), /기준을 업데이트/);
+  assert.match(render(components.RxCard, { report: old, mine: true, focus: null }), /이전 기준으로 본 결과예요/);
   /* 지난번 리포트와 견주기 — 숫자는 촬영 조건 확인 뒤에만, 못 견주면 까닭 한 줄 */
   const prev = { reportId: 'p1', requestedAt: '2026-10-20T03:00:00.000Z', compared: true, reason: null, note: '한 구씩 비교한 수치 변화예요.', rows: [{ key: 'drift', element: '드리프트', label: '니업 때 골반이 축발보다 앞', before: 8.2, after: 10.1, delta: 1.9, unit: '% 키' }] };
   const cmp = render(components.CompareCard, { prev });
@@ -205,7 +205,7 @@ const grade = render(native.GradeCard, { report });
 assert.match(grade, /종합 등급/);
 assert.match(grade, new RegExp(`>${reportGrade(report).letter.replace('+', '\\+')}<`));
 assert.doesNotMatch(grade, /\d+점/, '점수는 안 보인다');
-assert.match(render(native.GradeCard, { report: withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note']) }), /촬영 안내 보기/);
+assert.match(render(native.GradeCard, { report: withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note']) }), /촬영 방법 보기/);
 const tiles = render(native.ElementTiles, { report, onOpen() {} });
 for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '탑 포지션']) assert.match(tiles, new RegExp(`>${el}<`));
 assert.match(tiles, /30°/);
@@ -217,7 +217,7 @@ assert.match(nrx, /추천 훈련 보기/);
 assert.match(nrx, /“/, '느낌 신호 한 줄');
 assert.doesNotMatch(nrx, /처방 시작|1단계/);
 assert.match(render(native.RxCard, { report, mine: true, focus: { done: 3, total: 9 }, resultId: 'r1' }), /처방 진행 중 3 \/ 9/);
-assert.match(render(native.RxCard, { report: heldReport, mine: true, focus: null, resultId: 'r1' }), /고칠 점이 없어 따로 권할 드릴이 없어요/);
-assert.match(render(native.RxCard, { report: refReport, mine: true, focus: null, resultId: 'r1' }), /요소 설명 보기/);
-assert.match(render(native.RxCard, { report: hardYouth, mine: true, focus: null, resultId: 'r1' }), /촬영 안내 보기/);
+assert.match(render(native.RxCard, { report: heldReport, mine: true, focus: null, resultId: 'r1' }), /이번 투구에 따로 추천할 드릴이 없어요/);
+assert.match(render(native.RxCard, { report: refReport, mine: true, focus: null, resultId: 'r1' }), /설명 보기/);
+assert.match(render(native.RxCard, { report: hardYouth, mine: true, focus: null, resultId: 'r1' }), /촬영 방법 보기/);
 console.log('앱·웹 리포트 렌더 검사 통과: 앱 종합 등급 · 여섯 타일 · 웹 한눈 요약 · 동작 여섯 줄 · 참고·확인 어려움 구분 · 추천 훈련(새 3주 처방 없음 · 진행 중 처방 유지) · 이전 서버 응답 호환');

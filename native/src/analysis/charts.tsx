@@ -17,7 +17,7 @@ import {
   type Slot,
   type TrendCard,
 } from '@/lib/report/trends';
-import { type Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 
 /**
@@ -378,13 +378,13 @@ export function TrendCardView({
 const st = StyleSheet.create({
   trendBox: { borderRadius: 16, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 10 },
   trendHead: { minHeight: 20, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-  cell: { flex: 1, minWidth: 0, borderRadius: 24, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 },
+  cell: { flex: 1, minWidth: 0, borderRadius: RADIUS.card, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 },
   cellHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   changePill: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2 },
   valueLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 4, marginTop: 5, marginBottom: 5 },
   deltaLine: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 5 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  action: { minHeight: 44, justifyContent: 'center', paddingVertical: 7 },
+  action: { minHeight: CONTROL.compact, justifyContent: 'center', paddingVertical: 7 },
   value: { fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
   emptyChart: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tiny: { fontSize: 12, lineHeight: 18 },

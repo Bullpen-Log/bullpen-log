@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachChat } from '@/app/actions/coach-chat';
 import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
@@ -71,7 +71,7 @@ export default function CoachSettingsScreen() {
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><SheetHead c={c} title="코치 설정" /></View>
       <ScrollView contentContainerStyle={[st.content, { paddingBottom: inset.bottom + 32 }, READABLE]}>
-        <View><Text style={[TYPE.hero, { color: c.ink }]}>내 코치를 내 방식으로</Text><Text style={[TYPE.body, { color: c.muted, marginTop: 5 }]}>AI 대화 선택과 기록을 관리해요. 주간 계획과 일정 조정은 별개로 계속 사용할 수 있어요.</Text></View>
+        <View><Text style={[TYPE.hero, { color: c.ink }]}>내 코치를 내 방식으로</Text><Text style={[TYPE.body, { color: c.muted, marginTop: 5 }]}>AI 대화 선택과 기록을 관리해요.</Text></View>
         {!chat && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
         {error ? <View style={[st.notice, { backgroundColor: c.warnBg, borderColor: c.warnLine }]}><Text style={[TYPE.body, { color: c.ink }]}>{error}</Text><ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setError(null); load(); }} /></View> : null}
         {chat ? <>
@@ -105,8 +105,8 @@ export default function CoachSettingsScreen() {
 }
 
 const st = StyleSheet.create({
-  content: { padding: 16, gap: 20 },
-  group: { borderRadius: 18, overflow: 'hidden' },
+  content: { padding: SPACE.side, gap: SPACE.section },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { minHeight: 57, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   actions: { flexDirection: 'row', gap: 8 },
   option: { flex: 1, minHeight: 48, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, alignItems: 'center', justifyContent: 'center', padding: 7 },

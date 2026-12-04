@@ -14,7 +14,7 @@ import {
 } from '@/lib/nutrition/onboarding-answers';
 import { MAX_HEIGHT_CM, MAX_WEIGHT_KG, MIN_HEIGHT_CM, MIN_WEIGHT_KG, type Sex } from '@/lib/profile';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { usePrefs } from '~/lib/prefs';
 import { leaveTo, openWebAfter } from '~/shell/web-nav';
@@ -253,9 +253,9 @@ function Wizard({ today, name, age, sex, heightCm: savedHeight, weightKg: savedW
       {current.startsWith('n:') ? <NutritionStepPanel key={current} step={current.slice(2) as NutritionStepKey} ctx={ctx} onBuilt={onBuilt} /> : null}
       {current === 'summary' ? (
         <View style={{ gap: 16 }}>
-          <View style={{ borderWidth: 1, borderColor: c.sky + '4d', backgroundColor: c.action + '0d', borderRadius: 16, padding: 14, gap: 6 }}>
+          <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.floatHero }}>
             <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>{goalLabel ?? '목표'} · 운동 없는 날</Text>
-            <Text style={{ color: c.ink, fontSize: 30, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+            <Text style={{ ...TYPE.num, color: c.ink, fontSize: 30 }}>
               {kcalText(p.targets.base)}
               <Text style={[TYPE.unitLg, { color: c.muted }]}> kcal</Text>
             </Text>

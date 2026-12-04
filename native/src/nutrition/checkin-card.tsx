@@ -1,9 +1,10 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { APPETITE_LEVELS, MEAL_AMOUNTS, SKIPPABLE_MEALS, mealSummary } from '@/lib/checkin';
-import { usePalette, withAlpha } from '~/lib/ui';
+import { SURFACE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -75,7 +76,7 @@ function MealForm({ date, initial, onDone }: { date: string; initial: NutritionA
   );
 
   return (
-    <Animated.View entering={fadeIn} style={[styles.card, { backgroundColor: withAlpha(c.skyTint, 0.6), borderColor: withAlpha(c.sky, 0.25) }]}>
+    <Animated.View entering={fadeIn} style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>오늘 식욕 · 끼니는요?</Text>
@@ -106,21 +107,18 @@ function MealForm({ date, initial, onDone }: { date: string; initial: NutritionA
         </View>
       </View>
       {error ? <Text style={{ color: c.danger, fontSize: 13 }}>{error}</Text> : null}
-      <Press accessibilityRole="button" onPress={() => void save()} disabled={saving} style={[styles.primary, { backgroundColor: c.action }, saving && { opacity: 0.5 }]}>
-        <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{saving ? '저장 중…' : '저장'}</Text>
-      </Press>
+      <ActionButton label={saving ? '저장 중…' : '저장'} onPress={() => void save()} busy={saving} />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   pill: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, borderRadius: 20, paddingHorizontal: 14 },
-  card: { borderRadius: 20, borderWidth: 1, padding: 20, gap: 12 },
+  card: SURFACE.card,
   later: { minHeight: 40, marginVertical: -8, paddingHorizontal: 12, borderRadius: 20, justifyContent: 'center' },
   label: { fontSize: 13, fontWeight: '600' },
   /* 웹 chip-grid data-cols=3 — 같은 폭 세 칸 */
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
   gridCell: { width: '33.333%', paddingHorizontal: 4 },
   chip: { minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  primary: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });

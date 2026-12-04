@@ -2,6 +2,7 @@ import type { VideoPlayer } from 'expo-video';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useIsFocused } from 'expo-router';
+import type { Range } from '~/compare/timing';
 import { playerCall } from '~/videos/player-parts';
 
 export type Side = 'a' | 'b';
@@ -13,14 +14,14 @@ export type Side = 'a' | 'b';
  * - 끝까지 가면(playToEnd) 멈춘 것으로. 속도를 바꾸면 재생 중에도 바로.
  * - 자리는 0.1초마다 읽어 위(onTime)에 알린다. 위는 그 자리로 타임라인 · 기준 표시를 그린다.
  */
-export function useSidePlayback(opts: { pa: VideoPlayer | null; pb: VideoPlayer | null; rate: number; onTime: (side: Side, t: number) => void }) {
-  const { pa, pb, rate, onTime } = opts;
+export function useSidePlayback(opts: { pa: VideoPlayer | null; pb: VideoPlayer | null; rate: number; ranges?: Record<Side, Range | null>; onTime: (side: Side, t: number) => void }) {
+  const { pa, pb, rate, ranges, onTime } = opts;
   const [playing, setPlaying] = useState<Side | null>(null);
   const playingRef = useRef<Side | null>(null);
   const gen = useRef(0);
-  const live = useRef({ pa, pb, rate, onTime });
+  const live = useRef({ pa, pb, rate, ranges, onTime });
   useEffect(() => {
-    live.current = { pa, pb, rate, onTime };
+    live.current = { pa, pb, rate, ranges, onTime };
   });
   const playerOf = (s: Side) => (s === 'a' ? live.current.pa : live.current.pb);
   const set = (s: Side | null) => {
@@ -54,6 +55,12 @@ export function useSidePlayback(opts: { pa: VideoPlayer | null; pb: VideoPlayer 
     const p = playerOf(s);
     if (!p) return;
     gen.current++;
+    const range = live.current.ranges?.[s];
+    const t = playerCall.time(p);
+    if (range && (t < range.start || t >= range.end - 0.001)) {
+      playerCall.seek(p, range.start);
+      live.current.onTime(s, range.start);
+    }
     playerCall.rate(p, live.current.rate);
     playerCall.play(p);
     set(s);
@@ -68,7 +75,17 @@ export function useSidePlayback(opts: { pa: VideoPlayer | null; pb: VideoPlayer 
     const s = playing;
     const id = setInterval(() => {
       if (gen.current !== my) return;
-      live.current.onTime(s, playerCall.time(player));
+      const t = playerCall.time(player);
+      const range = live.current.ranges?.[s];
+      if (range && t >= range.end) {
+        gen.current++;
+        playerCall.pause(player);
+        playerCall.seek(player, range.end);
+        live.current.onTime(s, range.end);
+        set(null);
+        return;
+      }
+      live.current.onTime(s, t);
       let on = true;
       try {
         on = player.playing;

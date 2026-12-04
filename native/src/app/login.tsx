@@ -10,7 +10,7 @@ import { LoginHero } from '~/account/login-hero';
 import { accountForm, clearSession } from '~/account/session';
 import { loadJson, saveJson } from '~/lib/store';
 import { loadMe, resetMe } from '~/pitch/api';
-import { CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { leaveTo } from '~/shell/web-nav';
 
@@ -102,7 +102,7 @@ export default function LoginScreen() {
   const passwordRequired = showRequired && !password;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.card }}>
+    <View style={{ flex: 1, backgroundColor: c.page }}>
       <Stack.Screen options={{ gestureEnabled: false }} />
       <ScrollView
         contentContainerStyle={[
@@ -110,8 +110,8 @@ export default function LoginScreen() {
           {
             paddingTop: inset.top + (width >= 600 ? 32 : 6),
             paddingBottom: inset.bottom + 20,
-            paddingLeft: Math.max(12, inset.left),
-            paddingRight: Math.max(12, inset.right),
+            paddingLeft: Math.max(SPACE.side, inset.left),
+            paddingRight: Math.max(SPACE.side, inset.right),
           },
         ]}
         keyboardShouldPersistTaps="handled"
@@ -119,11 +119,11 @@ export default function LoginScreen() {
       >
         <LoginHero compact={compact} />
 
-        <View style={[st.form, { marginTop: compact ? 20 : 30 }]}>
+        <View style={[st.form, { marginTop: compact ? SPACE.gap : SPACE.section, backgroundColor: c.card, boxShadow: c.float }]}>
           <Text accessibilityRole="header" style={[TYPE.title, { color: c.ink }]}>로그인</Text>
           <View style={st.fields}>
             <View style={st.field}>
-              <View style={[st.inputRow, { backgroundColor: c.page, borderColor: emailRequired ? c.danger : focused === 'email' ? c.link : c.line }]}>
+              <View style={[st.inputRow, { backgroundColor: c.card, borderColor: emailRequired ? c.danger : focused === 'email' ? c.link : c.line }]}>
                 <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
                   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={c.muted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                     <Rect x="3" y="5" width="18" height="14" rx="3" />
@@ -151,7 +151,7 @@ export default function LoginScreen() {
               {emailRequired ? <LoginError message="이메일을 입력해 주세요." c={c} inline /> : null}
             </View>
             <View style={st.field}>
-              <View style={[st.inputRow, { backgroundColor: c.page, borderColor: passwordRequired ? c.danger : focused === 'password' ? c.link : c.line }]}>
+              <View style={[st.inputRow, { backgroundColor: c.card, borderColor: passwordRequired ? c.danger : focused === 'password' ? c.link : c.line }]}>
                 <Icon name="lock" size={20} color={c.muted} strokeWidth={1.8} />
                 <TextInput
                   ref={passwordRef}
@@ -225,8 +225,8 @@ function CheckLine({ label, value, onChange, c }: { label: string; value: boolea
       onPress={() => onChange(!value)}
       style={st.checkLine}
     >
-      <View style={[st.box, value ? { backgroundColor: c.action, borderColor: c.sky } : { borderColor: c.muted }]}>
-        {value ? <Icon name="check" size={13} color="#fff" strokeWidth={3} /> : null}
+      <View style={[st.box, value ? { backgroundColor: c.action, borderColor: c.action } : { borderColor: c.muted }]}>
+        {value ? <Icon name="check" size={13} color={c.onAction} strokeWidth={3} /> : null}
       </View>
       <Text style={[TYPE.body, { color: c.ink, flexShrink: 1 }]}>{label}</Text>
     </Pressable>
@@ -235,7 +235,7 @@ function CheckLine({ label, value, onChange, c }: { label: string; value: boolea
 
 const st = StyleSheet.create({
   content: { flexGrow: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  form: { marginHorizontal: 14 },
+  form: { ...SURFACE.card, gap: 0 },
   fields: { marginTop: 20, gap: 12 },
   field: { gap: 5 },
   inputRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, borderRadius: RADIUS.pill, borderWidth: 1.25 },

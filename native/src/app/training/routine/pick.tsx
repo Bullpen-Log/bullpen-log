@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import {
 } from '~/armcare/routine-draft';
 import { EmptyAction } from '~/library/parts';
 import { cacheEpoch } from '~/lib/store';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Thumb } from '~/lib/thumb';
 import { useScreenData } from '~/training/screen';
@@ -230,7 +231,7 @@ function Picker({ draftId, src, c }: { draftId: string; src: { version: number; 
         keyboardDismissMode="on-drag"
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        contentContainerStyle={[{ padding: 16, paddingTop: 4, gap: 10, paddingBottom: 24 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, paddingTop: 4, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}
         initialNumToRender={12}
         windowSize={7}
         renderItem={({ item: e }) => {
@@ -256,9 +257,7 @@ function Picker({ draftId, src, c }: { draftId: string; src: { version: number; 
         {slots === 0 ? (
           <>
             <Text style={[st.small, { color: c.muted }]}>이미 {src.ids.length}개를 담아 더 담을 자리가 없어요. 루틴 화면에서 정리해 주세요.</Text>
-            <Press onPress={() => router.back()} accessibilityRole="button" style={[st.applyBtn, { backgroundColor: c.action }]}>
-              <Text style={st.applyText}>편집 화면으로</Text>
-            </Press>
+            <ActionButton label="편집 화면으로" onPress={() => router.back()} />
           </>
         ) : (
           <>
@@ -282,15 +281,7 @@ function Picker({ draftId, src, c }: { draftId: string; src: { version: number; 
                   <Icon name="chevron-down" size={14} color={c.link} />
                 </View>
               </Press>
-              <Press
-                onPress={apply}
-                disabled={!canApply}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !canApply }}
-                style={[st.applyBtn, { flex: 1, backgroundColor: c.action, opacity: canApply ? 1 : 0.45 }]}
-              >
-                <Text style={st.applyText}>{pending.length > 0 ? `${pending.length}개 담기` : '담기'}</Text>
-              </Press>
+              <ActionButton label={pending.length > 0 ? `${pending.length}개 담기` : '담기'} onPress={apply} disabled={!canApply} style={{ flex: 1 }} />
             </View>
           </>
         )}
@@ -327,9 +318,7 @@ function Picker({ draftId, src, c }: { draftId: string; src: { version: number; 
         description={pending.length === 0 ? '아직 고른 운동이 없어요.' : `고른 차례대로 루틴 뒤에 담겨요.`}
         c={c}
         footer={
-          <Press onPress={() => setSheet(null)} accessibilityRole="button" style={[st.applyBtn, { backgroundColor: c.action }]}>
-            <Text style={st.applyText}>목록 계속 보기</Text>
-          </Press>
+          <ActionButton label="목록 계속 보기" onPress={() => setSheet(null)} />
         }
       >
         <View style={{ gap: 8 }}>
@@ -422,7 +411,7 @@ function PickRow({
           accessibilityHint={blocked ? '남은 자리를 모두 골랐어요' : undefined}
           style={[st.pick, { backgroundColor: on ? c.action : c.chip, opacity: blocked || disabled ? 0.35 : 1 }]}
         >
-          <Icon name={on ? 'check' : 'plus'} size={20} color={on ? '#fff' : c.link} />
+          <Icon name={on ? 'check' : 'plus'} size={20} color={on ? c.onAction : c.link} />
         </Press>
       )}
     </View>
@@ -477,11 +466,11 @@ function Banner({ text, action, onAction, c }: { text: string; action: string; o
 
 const st = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
-  title: { fontSize: 32, fontWeight: '700', lineHeight: 40 },
-  body: { fontSize: 15, lineHeight: 22 },
+  title: TYPE.hero,
+  body: TYPE.body,
   bold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 19 },
-  name: { fontSize: 17, fontWeight: '600', lineHeight: 23 },
+  small: TYPE.sub,
+  name: TYPE.card,
   no: { fontSize: 13, fontWeight: '700', width: 18, textAlign: 'center' },
   center: { paddingVertical: 32, paddingHorizontal: 16, gap: 12, alignItems: 'center' },
   textBtn: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
@@ -492,7 +481,7 @@ const st = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   chip: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingLeft: 12, paddingVertical: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 18, borderWidth: 1.5, padding: 10 },
+  row: { ...SURFACE.inset, flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.card, borderWidth: 1.5 },
   rowBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 },
   thumb: { width: 52, height: 52, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   inside: { fontSize: 15, fontWeight: '600', minWidth: 44, textAlign: 'center' },
@@ -500,8 +489,6 @@ const st = StyleSheet.create({
   footer: { gap: 6, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   basketBtn: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 4 },
-  applyBtn: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  applyText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   option: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   basketRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, paddingLeft: 12, paddingVertical: 4 },
 });

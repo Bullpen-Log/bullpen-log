@@ -13,8 +13,8 @@
     "암케어",
     "회복 및 보강"
   ],
-  "current_review_id": "EX-Y-P-PINSPLIT-6e4874d3",
-  "current_title": "핀 스플릿 스쿼트",
+  "current_review_id": "EX-Y-P-BANDDEAD-50298d2b",
+  "current_title": "밴드 저항 데드리프트",
   "completed_human_count": 21,
   "completed_definition": "Historical first-pass next approvals:21. Actual content changes now applied for #1–21; post-edit human verification remains0.",
   "last_human_decision": "스프린터 아이소 홀드 다음 지시",
@@ -525,9 +525,16 @@
       "status": "참고 영상만 있음",
       "evidence": "촬영 전 · 참고 영상",
       "previous_title": "스플릿 스탠스 발목 아이소메트릭 프레스"
+    },
+    {
+      "title": "바벨 드롭 캐치",
+      "category": "파워",
+      "status": "촬영 필요",
+      "evidence": "촬영 전 · 참고 영상만 있음",
+      "library_database_id": "94a61272-733d-4150-a439-3af0b35413c5"
     }
   ],
-  "filming_count": 17,
+  "filming_count": 18,
   "owned_videos": [
     12,
     15,
@@ -761,7 +768,7 @@
   "all_future_review_standards": "docs/reviews/handoff/exercise/yunho/MACBOOK-REVIEW-STANDARDS-2026-11-14.md: 사용자 확정, 기존 지시와 함께 매 영상 동일 적용. 현재 P022 유지.",
   "reporting_preference": "Show before and after of each change and distinguish previous sessions from current edits.",
   "pitching_direction_rule": "2026-11-14 사용자: 월볼처럼 직접 던지는 운동을 제외하면 대부분의 파워 운동은 양쪽 수행. 직접 던지기는 투구 방향 지침과 각 운동을 대조하고 예외를 일괄 규칙으로 과장하지 않는다. 랜드마인 회전 펀치는 양쪽 수행 확정.",
-  "latest_resume": "핀 스플릿 스쿼트: 제목 유지, 안전바 높이 안내 저장 확인. 해외 명칭 검토 결과와 수정사항 사용자 확인 대기. 다음 영상은 사용자 지시 후.",
+  "latest_resume": "밴드 저항 데드리프트: 설명을 4개 항목으로 수정·DB와 화면 확인, 높음·상급·3×5·휴식180 유지. 밴드 고정 실제 세부, 시작·끝과 대표 이미지, 사용자 기록 왕복 미확인. 사용자 확인 대기.",
   "macbook_handoff": {
     "at_utc": "2026-11-13T13:02:58.881444+00:00",
     "guide": "docs/reviews/handoff/exercise/yunho/MACBOOK-GUIDE.md",
@@ -1241,5 +1248,16 @@
       "device_receipt": "맥북 및 김민 기기 수신 미확인",
       "updated_at_utc": "2026-11-20T15:13:35.251238+00:00"
     }
-  }
+  },
+  "content_edit_method_rule": "2026-11-25 사용자: 운동 설명·수행 설정 등의 검수와 수정은 UI 클릭 대신 코드로 한다. 정확한 ID와 기존 값을 확인하고 변경 충돌 방지, 저장 후 DB 읽기 확인. 사용자가 보도록 영상은 플레이어로 표시한다. 기존 DB와 실제 서비스는 공유된다.",
+  "mandatory_common_review_rulebook": {
+    "path": "docs/reviews/handoff/mechanics/yunho/VIDEO-REVIEW-RULEBOOK.md",
+    "edition": "제1판 2026-11-25",
+    "verified_ref": "ce03755bb16c6d018dcaf0e78d09235334330ab5",
+    "status": "다음 영상부터 필수 적용. 현재 박스 스쿼트 사용자 확인 대기와 개별 결정을 유지. 사용자의 최신 지시가 구 지침에 우선.",
+    "scope": "네 소제목과 용어·문장 및 화면 정렬, 메디신볼 무게, 실제 영상 대조, 운동별 부하·처방·근거, 코드로 저장 및 읽기 확인과 화면 확인 구분, 사용자 요청 영상 즉시 편집, 자체 촬영 썸네일, 매 영상 판정표와 인계를 적용.",
+    "limits": "운영 준비 확인 없는 중앙 참고자료 등록은 하지 않음. 기존 영상 일괄 변경이나 자동 이동의 승인이 아님.",
+    "adopted_at_utc": "2026-11-25T10:29:30.460858+00:00"
+  },
+  "supplementary_training_rule": "보조 운동은 훈련하는 능력→적합한 구체적 후속 훈련→투구에 필요한 능력의 관계를 설명. 직접 전이나 성과 향상은 근거 범위에서만 주장. 공통 룰북 사용자 정정 참조."
 }

@@ -1,14 +1,15 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { router, Stack, usePathname } from 'expo-router';
-import { noteTransition } from '~/shell/transition';
+import { noteTransition, whenStill } from '~/shell/transition';
 import { Toaster } from '~/shell/toast';
 import { Intro, hideSplashUnlessIntro } from '~/shell/intro';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { Appearance } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Appearance, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { FullWindowOverlay } from 'react-native-screens';
+import { WIKI_BASE } from '@/lib/wiki/categories';
 import { currentPrefs, prefsReady, usePrefs } from '~/lib/prefs';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { useTheme } from '~/lib/ui';
@@ -21,6 +22,14 @@ SplashScreen.preventAutoHideAsync();
 
 /* 알림 · 딥링크(bullpenlog://profile)로 꺼진 앱을 열어도 밑에 웹 껍데기(index)를 깐다 — 뒤로 가면 탭으로 */
 export const unstable_settings = { anchor: 'index' };
+
+/** 화면 가운데 뜨는 입력 카드(투구 기록 · 체크인, shell/entry-card.tsx) — 뒤 화면 위에 투명하게 */
+const ENTRY_CARD = { presentation: 'transparentModal', animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: 'transparent' } } as const;
+/** 그날 화면을 홈 · 기록 탭의 바로 입력으로 열었나(app/pitch/[date].tsx 의 fromHome · fromRecords) */
+const isDirectPitchEntry = (p: unknown) => {
+  const q = (p ?? {}) as { fromHome?: string; fromRecords?: string };
+  return q.fromHome === '1' || q.fromRecords === '1';
+};
 
 /*
  * 같은 곳으로 0.7초 안에 두 번 미는 것은 한 번으로 — 단추를 두 번 누르면 같은 화면(구속 측정 카메라 · 체크인 · 글 · 분석)이 두 겹 쌓였다.
@@ -58,7 +67,8 @@ function useReleaseGuard(path: string) {
   const release = useRelease();
   const decided = useReleaseDecided();
   useEffect(() => {
-    if (!decided || path === '/' || path === '/intake' || canOpen(path, release)) return;
+    // Wiki checks the current session before it mounts anything, including on cold links.
+    if (!decided || path === '/' || path === '/intake' || path === WIKI_BASE || canOpen(path, release)) return;
     noticeLocked();
     if (router.canDismiss()) router.dismissAll();
     else router.replace('/');
@@ -72,11 +82,16 @@ export default function RootLayout() {
   // Public invitation screen uses its own name/PIN gate, never the service account.
   useReleaseGuard(path);
   const theme = useTheme();
+  const previousPath = useRef(path);
   useEffect(() => {
-    // Only 선구안 훈련 uses landscape; all other screens retain portrait.
-    void ScreenOrientation.lockAsync(path === '/pitch-reading'
-      ? ScreenOrientation.OrientationLock.LANDSCAPE
-      : ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
+    const { DEFAULT, LANDSCAPE, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
+    const lock = path === '/pitch/compare' ? DEFAULT : path === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
+    const leavingCompare = previousPath.current === '/pitch/compare' && path !== '/pitch/compare';
+    previousPath.current = path;
+    const apply = () => { void ScreenOrientation.lockAsync(lock).catch(() => undefined); };
+    // Rotating the window during an iOS stack transition can strand its outgoing snapshot.
+    if (Platform.OS === 'ios' && leavingCompare) return whenStill(apply);
+    apply();
   }, [path]);
   useAppUpdateOnReturn();
   useEffect(() => {
@@ -103,7 +118,7 @@ export default function RootLayout() {
       <StatusBar style={theme === 'light' ? 'dark' : 'light'} />
       {/* 화면 넘김 알림 — 무거운 일(돌아온 탭 새로 받기 · 그날 창 영상)을 움직임이 끝난 뒤에 하게 적어 둔다(shell/transition.ts) */}
       <SessionGate publicInvitation={path === '/intake'}><Stack
-        screenOptions={{ headerShown: false }}
+        screenOptions={{ headerShown: false, statusBarStyle: theme === 'light' ? 'dark' : 'light' }}
         screenListeners={{
           transitionStart: (e) => e.target && noteTransition(e.target, 'start', e.data.closing),
           transitionEnd: (e) => e.target && noteTransition(e.target, 'end', e.data.closing),
@@ -125,8 +140,11 @@ export default function RootLayout() {
         {/* 그날 화면 — 웹 휴대폰처럼 아래에서 올라오는 창(끌어내려 닫기) */}
         {/* 커뮤니티 — 토스 '증권'처럼 옅어지며 들어오고 하단바가 커뮤니티 것으로 바뀐다(community/index.tsx · tab-bar.tsx enter) */}
         <Stack.Screen name="community/index" options={{ animation: 'none' }} />
-        <Stack.Screen name="pitch/[date]" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="pitch/edit" options={{ presentation: 'modal' }} />
+        {/* 투구 기록 입력 — 화면 가운데 뜨는 카드, 뒤는 흐리게(2026-12-04 김민). 홈 · 기록 탭에서 바로 여는 입력도 같은 틀, 그날 화면은 창 그대로 */}
+        <Stack.Screen name="pitch/[date]" options={({ route }) => (isDirectPitchEntry(route.params) ? ENTRY_CARD : { presentation: 'modal' })} />
+        <Stack.Screen name="pitch/compare" options={{ orientation: 'default' }} />
+        <Stack.Screen name="pitch/edit" options={ENTRY_CARD} />
+        <Stack.Screen name="checkin" options={ENTRY_CARD} />
         {/* 지난 영상 가져오기 — 내용만큼만 올라오는 아래 시트(2026-10-20 김민: 큰 창에 영상 고르기 단추 하나만 떠 있었다). 묶음이 늘면 같이 자란다 */}
         <Stack.Screen
           name="pitch/import"

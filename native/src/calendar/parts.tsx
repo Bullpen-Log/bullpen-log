@@ -9,7 +9,7 @@ import { calendarRange } from '@/lib/calendar-month';
 import type { CalendarEventView } from '@/lib/calendar-event';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftMonth } from '~/records/model';
-import { type Palette, withAlpha } from '~/lib/ui';
+import { RADIUS, type Palette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
@@ -314,7 +314,7 @@ function MonthPicker({
 
 const s = StyleSheet.create({
   calendar: {
-    borderRadius: 27,
+    borderRadius: RADIUS.card,
     paddingHorizontal: 10,
     paddingTop: 11,
     paddingBottom: 12,

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -17,7 +18,7 @@ import { SNOOZE_KEY, isSnoozed, refreshNutritionDays } from '~/nutrition/api';
 import { WeekChart, WeightTrend } from '~/nutrition/stats/charts';
 import { GoalSheet, kgText, paceText } from '~/nutrition/stats/goal-sheet';
 import { cacheGet, cacheSet } from '~/lib/store';
-import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE } from '~/lib/layout';
 import { WeightForecast } from '~/shell/weight-forecast';
@@ -66,7 +67,7 @@ export default function NutritionStatsScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 24 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 24 }, READABLE]}
           refreshControl={
             <RefreshControl
               refreshing={pulling}
@@ -88,9 +89,7 @@ export default function NutritionStatsScreen() {
               <Text style={{ flex: 1, color: c.ink, fontSize: 15 }}>
                 {data.hasProfile ? '새 계획 화면으로 목표를 다시 정해 볼까요?' : '열 가지 질문으로 내 계획을 만들어요.'}
               </Text>
-              <Press accessibilityRole="button" onPress={() => router.push('/setup/nutrition' as Href)} style={[st.smallBtn, { backgroundColor: c.action }]}>
-                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>시작하기</Text>
-              </Press>
+              <ActionButton label="시작하기" onPress={() => router.push('/setup/nutrition' as Href)} compact />
             </View>
           ) : null}
 
@@ -249,9 +248,7 @@ function WeightCard({
           <Text style={{ color: c.muted, fontSize: 15 }}>{unit}</Text>
         </View>
         {changed ? (
-          <Press accessibilityRole="button" onPress={() => void saveWeightNow()} disabled={busy} style={[st.weightSave, { backgroundColor: c.action }, busy && { opacity: 0.5 }]}>
-            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>{busy ? '저장 중' : '저장'}</Text>
-          </Press>
+          <ActionButton label={busy ? '저장 중' : '저장'} onPress={() => void saveWeightNow()} compact busy={busy} />
         ) : null}
       </View>
 
@@ -272,14 +269,7 @@ function WeightCard({
               </View>
             ) : (
               <View style={{ gap: 6, paddingTop: 4 }}>
-                <Press
-                  accessibilityRole="button"
-                  onPress={() => void act()}
-                  disabled={busy}
-                  style={[st.primary, { backgroundColor: c.action }, busy && { opacity: 0.5 }]}
-                >
-                  <Text style={st.primaryText}>{busy ? '바꾸는 중' : STEP_LABEL[copy.action]}</Text>
-                </Press>
+                <ActionButton label={busy ? '바꾸는 중' : STEP_LABEL[copy.action]} onPress={() => void act()} busy={busy} />
                 {copy.action === 'maintain' && keepBase !== t.base ? (
                   <Text style={[st.small, st.center, { color: c.muted }]}>
                     하루 목표가 {kcalText(t.base)} → {kcalText(keepBase)}kcal로 바뀌어요
@@ -422,8 +412,7 @@ function PlanStat({ label, value, sub, strong, c }: { label: string; value: numb
 }
 
 const st = StyleSheet.create({
-  weightSave: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 20, padding: 16, gap: 10 },
+  card: SURFACE.card,
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   cardTitle: { fontSize: 17, fontWeight: '700' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, padding: 16 },
@@ -433,8 +422,6 @@ const st = StyleSheet.create({
   center: { textAlign: 'center' },
   link: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   smallBtn: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  primary: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   ghost: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   statRow: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, borderRadius: 14, padding: 10, gap: 4 },

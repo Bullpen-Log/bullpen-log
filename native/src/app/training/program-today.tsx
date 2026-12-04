@@ -9,7 +9,7 @@ import { formatWeight } from '@/lib/units';
 import { withJosa } from '@/lib/korean';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
@@ -132,7 +132,7 @@ export default function ProgramTodayScreen() {
   let secondary: FooterAction | null = null;
   if (active) primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
   else if (going && p.canStart) primary = { label: '운동 시작', icon: 'play', onPress: start };
-  else if (p.kind === 'needCheckin') primary = { label: '체크인하기', onPress: () => openCheckin('/training/program-today') };
+  else if (p.kind === 'needCheckin') primary = { label: '체크인하기', onPress: () => openCheckin() };
   else primary = { label: '트레이닝으로', onPress: () => router.back() };
   if (p.kind === 'rest' && !finished) {
     secondary = {
@@ -159,14 +159,14 @@ export default function ProgramTodayScreen() {
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title="오늘 운동" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: 24 }, READABLE]}>
-        <View style={[st.card, { backgroundColor: withAlpha(c.action, 0.08) }]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
+        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
           <Text style={[st.small, { color: c.link, fontWeight: '700' }]}>{p.name}</Text>
           <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>
             {sessionTitle(p.dayLabel)}
           </Text>
           <Text style={[st.small, { color: c.muted }]}>{todayLabel(data?.today)}</Text>
-          <View style={[st.status, { backgroundColor: c.card }]}>
+          <View style={[st.status, { backgroundColor: c.skyTint }]}>
             <Icon name={finished ? 'circle-check' : active ? 'play' : p.kind === 'go' && p.canStart ? 'target' : 'info'} size={16} color={c.link} />
             <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>{status}</Text>
           </View>
@@ -351,11 +351,11 @@ function SetTable({ row, unit, c }: { row: Row; unit: 'kg' | 'lb'; c: Palette })
 
 const st = StyleSheet.create({
   warmup: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
-  card: { borderRadius: 22, padding: 16, gap: 6 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
+  card: SURFACE.card,
+  title: TYPE.hero,
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, marginTop: 6 },
-  section: { fontSize: 18, fontWeight: '700' },
-  list: { borderRadius: 18, paddingHorizontal: 14 },
+  section: TYPE.section,
+  list: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, minHeight: 60 },
   num: { width: 18, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], paddingTop: 1 },
   tag: { fontSize: 11, fontWeight: '600', borderRadius: 8, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
@@ -363,7 +363,7 @@ const st = StyleSheet.create({
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
   action: { flex: 1, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   inline: { minHeight: 44, justifyContent: 'center' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
 });

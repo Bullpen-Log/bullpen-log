@@ -1,3 +1,5 @@
+import { RADIUS, CONTROL, SURFACE, SPACE } from '~/lib/ui';
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useState, type ReactNode } from 'react';
@@ -332,7 +334,7 @@ export function GoalSheet({
             <SymbolView name="xmark.circle.fill" size={28} tintColor={c.muted} />
           </Press>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: 24 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 24 }, READABLE]}>
           <Choices
             label="영양 목표 칸"
             options={[
@@ -588,14 +590,7 @@ export function GoalSheet({
           ) : null}
         </ScrollView>
         <View style={[st.footer, { paddingBottom: Math.max(16, inset.bottom), borderTopColor: c.line }]}>
-          <Press
-            accessibilityRole="button"
-            onPress={() => void save()}
-            disabled={pending}
-            style={[st.primary, { backgroundColor: c.action }, pending && { opacity: 0.5 }]}
-          >
-            <Text style={st.primaryText}>{pending ? '저장 중' : '저장'}</Text>
-          </Press>
+          <ActionButton label={pending ? '저장 중' : '저장'} onPress={() => void save()} busy={pending} />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -694,9 +689,9 @@ function Choices({
             void Haptics.selectionAsync();
             onChange(o.value);
           }}
-          style={[st.chip, { backgroundColor: on(o.value) ? c.sky : c.chip }]}
+          style={[st.chip, { backgroundColor: on(o.value) ? c.action : c.chip }]}
         >
-          <Text style={{ color: on(o.value) ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{o.label}</Text>
+          <Text style={{ color: on(o.value) ? c.onAction : c.ink, fontSize: 15, fontWeight: '600' }}>{o.label}</Text>
         </Press>
       ))}
     </View>
@@ -739,17 +734,15 @@ const st = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600' },
   small: { fontSize: 13, lineHeight: 18 },
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  card: { width: '100%', borderRadius: 14, borderWidth: 2, padding: 12, gap: 4, minHeight: 56 },
+  card: { width: '100%', borderRadius: RADIUS.inset, borderWidth: 2, padding: 12, gap: 4, minHeight: 56 },
   half: { width: '48.5%' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, justifyContent: 'center' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: { minHeight: 48, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
   switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52, borderRadius: 12, paddingHorizontal: 14 },
-  preview: { borderRadius: 16, padding: 16, gap: 10 },
+  preview: SURFACE.card,
   stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, columnGap: 12 },
   error: { fontSize: 15, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   footer: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  primary: { height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 });

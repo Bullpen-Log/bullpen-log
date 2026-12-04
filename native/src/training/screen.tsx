@@ -19,7 +19,7 @@ import { ScrollLockScope } from '~/shell/scroll-lock';
 import { rpc, RpcError } from '~/lib/rpc';
 import { afterMotion, whenStill } from '~/shell/transition';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
-import { usePalette, type Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { PageHead, Segmented } from '~/shell/heading';
@@ -296,30 +296,30 @@ export const s = StyleSheet.create({
   fill: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  headTitle: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  content: { paddingHorizontal: 16, paddingTop: 12, gap: 16 },
+  headTitle: { ...TYPE.card, flex: 1, textAlign: 'center' },
+  content: { paddingHorizontal: SPACE.side, paddingTop: 12, gap: SPACE.gap },
   segment: { flexDirection: 'row', borderRadius: 18, padding: 2 },
-  segItem: { flex: 1, minHeight: 36, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  segItem: { flex: 1, minHeight: CONTROL.compact, borderRadius: RADIUS.inset, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   webRow: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  section: { fontSize: 20, fontWeight: '700' },
-  card: { borderRadius: 20, padding: 16, gap: 12 },
+  section: TYPE.section,
+  card: SURFACE.card,
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   between: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  fold: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 22, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
-  smallPill: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
-  chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
+  fold: { minHeight: CONTROL.compact, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pill: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.pad, flexDirection: 'row', gap: CONTROL.gap, alignItems: 'center', justifyContent: 'center' },
+  smallPill: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, justifyContent: 'center' },
   tag: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3, overflow: 'hidden' },
   box: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, overflow: 'hidden' },
   textBtn: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },
-  title: { fontSize: 20, fontWeight: '700', lineHeight: 26 },
+  title: TYPE.section,
   tiny: { fontSize: 13, lineHeight: 19 },
-  small: { fontSize: 13, lineHeight: 20 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 16, lineHeight: 24 },
-  bodyBold: { fontSize: 17, fontWeight: '600', lineHeight: 24 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
   center: { textAlign: 'center' },
 });
 

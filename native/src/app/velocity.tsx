@@ -1,3 +1,4 @@
+import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -69,7 +70,7 @@ import { speedLabel, toSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 
 /**
  * 카메라 화면(네이티브) — 모드 둘(구속 측정 · ABS 판정, docs/designs/camera-modes.md)이 같은 카메라 · 같은 틀에서 돈다.
@@ -173,7 +174,8 @@ export default function VelocityScreen() {
   const [view, setView] = useState({ width: 0, height: 0 });
   /* 세션을 마쳤나(요약) · 저장했나(저장 끝 판) — 요약 · 저장 동안은 알아채기를 끈다 */
   const [ended, setEnded] = useState(false);
-  const [saved, setSaved] = useState<{ clipFailed: number } | null>(null);
+  const [saved, setSaved] = useState<{ clipFailed: number; sessionId?: string; label: string } | null>(null);
+  const recordCoach = useRecordCoach(!!saved?.sessionId);
   const [effortPct, setEffortPct] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -695,7 +697,7 @@ export default function VelocityScreen() {
       setSessionDate(null);
       for (const k of sentAttempts.keys()) attempts.current.delete(k);
       setLive(false);
-      setSaved({ clipFailed: res.clipFailed ?? 0 });
+      setSaved({ clipFailed: res.clipFailed ?? 0, sessionId: res.sessionId, label: (sessionDate ?? start.today) + ' · ' + sessionType + ' 구속 측정' });
     } catch (e) {
       setSaveError(e instanceof RpcError ? e.message : '저장하지 못했어요. 잰 공은 그대로 있으니 다시 눌러 주세요.');
     } finally {
@@ -950,7 +952,6 @@ export default function VelocityScreen() {
     panelKey = 'abs';
     panel = (
       <FlowPanel
-        light
         eyebrow="ABS 판정 준비"
         title={abs.manual ? '플레이트 직접 맞추기' : '홈플레이트 · 타자'}
         body={abs.manual ? null : '흰 홈플레이트가 존 밑에 보이게 두면 저절로 찾아요. 존 위 · 아래는 타자 신장으로 정해요.'}
@@ -968,7 +969,7 @@ export default function VelocityScreen() {
     );
   } else if (step === 'measure' && saved) {
     summary = (
-      <View style={[styles.sumCard, { backgroundColor: p.card, alignItems: 'center', paddingVertical: 30 }]}>
+      <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.floatHero, alignItems: 'center', paddingVertical: 30 }]}>
         <View style={[styles.savedMark, { backgroundColor: p.skyTint }]}>
           <Icon name="circle-check" size={28} color={p.ok} />
         </View>
@@ -978,6 +979,7 @@ export default function VelocityScreen() {
         <Text style={[styles.sumBody, { color: p.muted, textAlign: 'center' }]}>
           {saved.clipFailed ? `영상 ${saved.clipFailed}개는 붙이지 못했어요. 측정값은 저장됐어요.` : '투구 기록으로도 남겨 주세요.'}
         </Text>
+        {recordCoach && saved.sessionId ? <RecordCoachLink kind="velocity" id={saved.sessionId} label={saved.label} /> : null}
       </View>
     );
     note = '새 세션은 촬영 준비부터 다시 확인해요.';
@@ -998,7 +1000,7 @@ export default function VelocityScreen() {
     const notCounted = <Text style={[styles.sumSmall, { color: p.muted, marginTop: 10 }]}>반응이 없었던 투구는 이 횟수에 포함되지 않아요.</Text>;
     if (!n) {
       summary = (
-        <View style={[styles.sumCard, { backgroundColor: p.card, alignItems: 'stretch', paddingVertical: 26 }]}>
+        <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float, alignItems: 'stretch', paddingVertical: 26 }]}>
           <Text style={[styles.sumTitle, { color: p.ink, textAlign: 'center' }]} accessibilityRole="header">
             구속이 기록되지 않았어요
           </Text>
@@ -1014,7 +1016,7 @@ export default function VelocityScreen() {
     } else {
       summary = (
         <>
-          <View style={[styles.sumCard, { backgroundColor: p.card }]}>
+          <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float }]}>
             <Text style={[styles.sumTitle, { color: p.ink }]} accessibilityRole="header">
               {verb}을 마쳤어요
             </Text>
@@ -1069,7 +1071,7 @@ export default function VelocityScreen() {
             {missLine}
             {notCounted}
           </View>
-          <View style={[styles.sumCard, { backgroundColor: p.card }]}>
+          <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float }]}>
             <Text style={[styles.sumLabel, { color: p.muted, marginTop: 0 }]}>종류</Text>
             <Chips items={SESSION_TYPES.filter((t) => !isRestSession(t.name)).map((t) => t.name)} value={sessionType} onChange={setSessionType} />
             <Text style={[styles.sumLabel, { color: p.muted }]}>체감 강도</Text>
@@ -1490,9 +1492,9 @@ const styles = StyleSheet.create({
   resultCount: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   verdictWrap: { backgroundColor: '#14283d', borderRadius: 14, padding: 10, marginBottom: 8 },
   sumScroll: { padding: 13, gap: 12 },
-  sumCard: { borderRadius: 22, padding: 20 },
-  sumTitle: { fontSize: 20, lineHeight: 26, fontWeight: '700' },
-  sumBody: { fontSize: 14, lineHeight: 20, marginTop: 6 },
+  sumCard: { borderRadius: RADIUS.card, padding: SPACE.pad },
+  sumTitle: TYPE.section,
+  sumBody: { ...TYPE.body, marginTop: 6 },
   sumNumber: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 12, marginBottom: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   sumMax: { fontSize: 30, fontWeight: '800', fontVariant: ['tabular-nums'] },
   sumUnit: { fontSize: 14, fontWeight: '700' },

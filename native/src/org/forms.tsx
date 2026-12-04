@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { rpcForm, RpcError } from '~/lib/rpc';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 
 /**
@@ -67,7 +67,7 @@ export function DateStepper({ value, onChange, max, c }: { value: string; onChan
   return (
     <View style={[st.stepper, { backgroundColor: c.card }]}>
       <Pressable accessibilityRole="button" accessibilityLabel="하루 앞" onPress={() => onChange(shiftDateKey(value, -1))} hitSlop={8} style={st.stepBtn}>
-        <Icon name="chevron-left" size={22} color={c.sky} />
+        <Icon name="chevron-left" size={22} color={c.link} />
       </Pressable>
       <Text style={[TYPE.card, { color: c.ink, flex: 1, textAlign: 'center' }]}>{dayWithWeekday(value)}</Text>
       <Pressable
@@ -78,7 +78,7 @@ export function DateStepper({ value, onChange, max, c }: { value: string; onChan
         hitSlop={8}
         style={[st.stepBtn, atMax && { opacity: 0.3 }]}
       >
-        <Icon name="chevron-right" size={22} color={c.sky} />
+        <Icon name="chevron-right" size={22} color={c.link} />
       </Pressable>
     </View>
   );
@@ -106,9 +106,9 @@ export function ChoiceChips<V extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.value)}
-            style={[st.chip, { backgroundColor: on ? c.sky : c.card }]}
+            style={[st.chip, { backgroundColor: on ? c.action : c.card }]}
           >
-            <Text style={{ color: on ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{o.label}</Text>
+            <Text style={{ color: on ? c.onAction : c.ink, fontSize: 15, fontWeight: '600' }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -127,9 +127,9 @@ export function DangerLink({ label, onPress, disabled, c }: { label: string; onP
 
 export const st = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', paddingHorizontal: 4 },
-  box: { minHeight: 48, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
-  stepper: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: 12, paddingHorizontal: 6 },
+  box: { minHeight: CONTROL.height, borderRadius: RADIUS.control, paddingHorizontal: 14, fontSize: 17 },
+  stepper: { flexDirection: 'row', alignItems: 'center', minHeight: CONTROL.height, borderRadius: RADIUS.control, paddingHorizontal: 6 },
   stepBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, justifyContent: 'center' },
 });

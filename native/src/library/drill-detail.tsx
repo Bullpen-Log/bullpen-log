@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
-import { DRILL_STAGES, FOCUS_POINT_DESC, focusLabel } from '@/lib/exercise-meta';
+import { DRILL_STAGES, FOCUS_POINT_DESC, focusPointLabel } from '@/lib/exercise-meta';
 import { mechanicsElement } from '@/lib/mechanics/elements';
 import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -68,7 +68,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
                 </Text>
               ) : null
             ) : entry.el ? (
-              <Text style={[s.small, { color: c.ink }]}>연결된 요소 · {focusLabel(entry.el)}</Text>
+              <Text style={[s.small, { color: c.ink }]}>연결된 요소 · {focusPointLabel(entry.el)}</Text>
             ) : null}
           </View>
         </View>
@@ -76,7 +76,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
 
       {/* 영상 — 이 드릴(id)마다 새 자리. 별 · 설명 · 시트가 바뀌어도 재생기는 그대로 */}
       {instagram ? (
-        <Press accessibilityRole="link" style={[s.card, { backgroundColor: c.card }]} onPress={() => {
+        <Press accessibilityRole="link" style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]} onPress={() => {
           void Linking.openURL(instagram).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
         }}>
           <Text style={[s.bodyBold, { color: c.link }]}>{instagramReferenceLabel(reference.segment)}</Text>
@@ -87,7 +87,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
           {linkedAlong ? (
             <View style={[st.along, { backgroundColor: c.skyTint }]}>
-              <Text style={[s.smallBold, { color: c.link }]}>{focusLabel(linkedAlong)}</Text>
+              <Text style={[s.smallBold, { color: c.link }]}>{focusPointLabel(linkedAlong)}</Text>
               <Text style={[s.small, { color: c.link }]}>· 함께 쓰는 요소로 연결</Text>
             </View>
           ) : null}
@@ -97,8 +97,8 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[s.small, { color: c.muted }]}>훈련 목적 · 1순위</Text>
-              <Press onPress={() => setOpen({ kind: 'element', name: main })} accessibilityRole="button" accessibilityLabel={`주 요소 ${focusLabel(main)}, 설명 보기`} style={st.elName}>
-                <Text style={[st.elText, { color: c.link }]}>{focusLabel(main)}</Text>
+              <Press onPress={() => setOpen({ kind: 'element', name: main })} accessibilityRole="button" accessibilityLabel={`주 요소 ${focusPointLabel(main)}, 설명 보기`} style={st.elName}>
+                <Text style={[st.elText, { color: c.link }]}>{focusPointLabel(main)}</Text>
                 <Icon name="chevron-right" size={16} color={c.link} />
               </Press>
             </View>
@@ -109,8 +109,8 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
               <Text style={[s.small, { color: c.muted }]}>훈련 목적 · 우선순위</Text>
               <View style={[s.row, { gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end', flex: 1 }]}>
                 {more.map((x, index) => (
-                  <Press key={x} onPress={() => setOpen({ kind: 'element', name: x })} accessibilityRole="button" accessibilityLabel={`함께 쓰는 요소 ${focusLabel(x)}, 설명 보기`} style={st.elName}>
-                    <Text style={[s.smallBold, { color: c.link }]}>{index + 2}순위 · {focusLabel(x)}</Text>
+                  <Press key={x} onPress={() => setOpen({ kind: 'element', name: x })} accessibilityRole="button" accessibilityLabel={`함께 쓰는 요소 ${focusPointLabel(x)}, 설명 보기`} style={st.elName}>
+                    <Text style={[s.smallBold, { color: c.link }]}>{index + 2}순위 · {focusPointLabel(x)}</Text>
                     <Icon name="chevron-right" size={14} color={c.link} />
                   </Press>
                 ))}
@@ -138,21 +138,14 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         </Text>
       </View>
 
-      <View style={{ gap: 8 }}>
-        <Text accessibilityRole="header" style={[s.bodyBold, { color: c.ink }]}>
-          드릴 방법
-        </Text>
-        <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-          {reference.text.trim() ? <InstructionText text={reference.text} c={c} /> : <Text style={[s.small, { color: c.muted }]}>등록된 설명이 없어요.</Text>}
-        </View>
-      </View>
+      <InstructionText text={reference.text} c={c} />
 
       <View>
         <LinkRow label="드릴 정보" onPress={() => setOpen({ kind: 'info' })} c={c} />
         {onReturn ? <LinkRow label={entry.from === 'mechanics' ? '하던 훈련으로' : '분석 결과로'} onPress={onReturn} c={c} /> : null}
       </View>
 
-      <Sheet fit open={open?.kind === 'element'} onClose={() => setOpen(null)} title={open?.kind === 'element' ? focusLabel(open.name) : '투구 요소'} c={c}>
+      <Sheet fit open={open?.kind === 'element'} onClose={() => setOpen(null)} title={open?.kind === 'element' ? focusPointLabel(open.name) : '투구 요소'} c={c}>
         {open?.kind === 'element' ? <ElementInfo name={open.name} role={open.name === main ? '이 드릴의 주 요소예요.' : '이 드릴에서 함께 쓰는 요소예요.'} c={c} /> : null}
       </Sheet>
       <Sheet fit open={open?.kind === 'stage'} onClose={() => setOpen(null)} title="드릴 단계" description="드릴의 난이도 분류예요. 내 학습 단계 · 진도와는 따로예요." c={c}>
@@ -175,8 +168,8 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         <View style={{ gap: 2 }}>
           <InfoRow label="종류" value={item.category} c={c} />
           <InfoRow label="드릴 단계" value={item.stage ?? '등록 안 됨'} c={c} />
-          <InfoRow label="주 요소" value={main ? focusLabel(main) : '등록 안 됨'} c={c} />
-          <InfoRow label="함께 쓰는 요소" value={more.length > 0 ? more.map(focusLabel).join(' · ') : '없음'} c={c} />
+          <InfoRow label="주 요소" value={main ? focusPointLabel(main) : '등록 안 됨'} c={c} />
+          <InfoRow label="함께 쓰는 요소" value={more.length > 0 ? more.map((x) => focusPointLabel(x)).join(' · ') : '없음'} c={c} />
           <InfoRow label="준비물" value={item.equipment.length > 0 ? item.equipment.join(' · ') : '등록 안 됨'} c={c} />
           <InfoRow label="영상" value={source} c={c} />
         </View>
@@ -224,7 +217,7 @@ function InfoRow({ label, value, c }: { label: string; value: string; c: Palette
 }
 
 const st = StyleSheet.create({
-  name: { fontSize: 26, fontWeight: '700', lineHeight: 33 },
+  name: TYPE.hero,
   stage: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 12 },
   context: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
   along: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },

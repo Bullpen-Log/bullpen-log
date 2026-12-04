@@ -6,7 +6,7 @@ import type { leaveOrg, MySpace } from '@/app/actions/app-org';
 import { ME, spaceKeyOf, spaceLabel } from '@/lib/org/space-nav';
 import { Bar, BarButton, call } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Card, Empty, GroupTitle, KIND_WORD, Primary } from '~/org/parts';
 import { refreshSpaces, setSpace, spaceNow, useSpace } from '~/org/space-store';
@@ -41,7 +41,7 @@ export default function MembershipsScreen() {
         right={sp.hasSinker ? <BarButton label="코드 넣기" onPress={() => router.push('/org/join' as Href)} c={c} /> : undefined}
         c={c}
       />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
         {coach.length ? (
           <View style={{ gap: 6 }}>
             <GroupTitle title="관리하는 곳" c={c} />
@@ -140,7 +140,7 @@ function Joined({ s, onGo, c }: { s: MySpace; onGo: () => void; c: Palette }) {
 function Link({ label, onPress, danger = false, disabled = false, c }: { label: string; onPress: () => void; danger?: boolean; disabled?: boolean; c: Palette }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} hitSlop={6} style={{ minHeight: 40, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
-      <Text style={[TYPE.body, { color: danger ? c.danger : c.sky, fontWeight: '600' }]}>{label}</Text>
+      <Text style={[TYPE.body, { color: danger ? c.danger : c.link, fontWeight: '600' }]}>{label}</Text>
     </Pressable>
   );
 }

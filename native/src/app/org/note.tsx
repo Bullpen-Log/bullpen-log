@@ -10,7 +10,7 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { SESSION_TYPES, REST_SESSION_TYPE } from '@/lib/session-type';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Box, ChoiceChips, DateStepper, Field, formCall } from '~/org/forms';
 import { Card, Empty, Primary, st } from '~/org/parts';
@@ -47,7 +47,7 @@ function PickMember({ org, onPick }: { org: string; onPick: (id: string) => void
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Card c={c} style={{ paddingVertical: 4 }}>
             {data.members.length === 0 ? <Empty text="아직 회원이 없어요." c={c} /> : null}
             {data.members.map((m, i) => (
@@ -122,7 +122,7 @@ function NoteForm({ org, memberId, edit }: { org: string; memberId: string; edit
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title={edit ? '일지 고치기' : '일지 쓰기'} c={c} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
         <Field label="날짜" c={c}>
           <DateStepper value={date} onChange={setDate} max={today} c={c} />
         </Field>

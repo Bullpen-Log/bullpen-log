@@ -8,7 +8,7 @@ import { DISTANCE_PITCHES, MOUND_SETS, THROWING_STEPS, THROW_PAIN_OPTIONS, type 
 import { num } from '@/lib/armcare/rehab-test-draft';
 import type { AppArmcareGuideTab, AppArmcareTodayTab } from '@/lib/armcare/today-load';
 import { act } from '~/mechanics/parts';
-import { usePalette } from '~/lib/ui';
+import { TYPE, usePalette } from '~/lib/ui';
 import { ChoiceChips, StepFrame } from '~/setup/frame';
 import { useScreenData } from '~/training/screen';
 
@@ -67,7 +67,7 @@ function RehabThrowLogScreen() {
         <ChoiceChips legend="어디까지 던졌나요?" options={MOUND_SETS.map((m) => ({ value: String(m.pitches), label: m.label }))} value={String(mound)} onChange={(v) => setMound(Number(v))} c={c} />
       ) : (
         <View style={{ gap: 8 }}>
-          <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>몇 개 던졌나요?</Text>
+          <Text style={[TYPE.card, { color: c.ink }]}>몇 개 던졌나요?</Text>
           <TextInput
             value={pitches}
             onChangeText={(v) => setPitches(v.replace(/\D/g, ''))}
@@ -75,7 +75,7 @@ function RehabThrowLogScreen() {
             accessibilityLabel="공 수"
             style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, color: c.ink, paddingHorizontal: 14, fontSize: 17 }}
           />
-          <Text style={{ color: c.muted, fontSize: 13 }}>가볍게 몸 풀기 → 25개 → 쉬기 → 25개면 50개예요. 절반 힘으로.</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>가볍게 몸 풀기 → 25개 → 쉬기 → 25개면 50개예요. 절반 힘으로.</Text>
         </View>
       )}
       <ChoiceChips legend="던질 때 아팠나요?" options={THROW_PAIN_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} value={pain} onChange={(v) => setPain(v as ThrowPain)} c={c} />

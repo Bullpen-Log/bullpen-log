@@ -11,7 +11,7 @@ import { EFFORT_CHIPS, effortScaleText } from '@/lib/pitch-effort';
 import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { HiddenNote } from '~/org/coach';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { CONTROL, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Segmented } from '~/shell/heading';
 import { toast } from '~/shell/toast';
 import { ChoiceChips, dayWithWeekday, st as fst } from '~/org/forms';
@@ -71,7 +71,7 @@ export default function TeamEventScreen() {
       {!part ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Head {...part} />
           <Segmented label="단계" options={STAGES} value={stage} onChange={setStage} />
           {stage === 'plan' ? (
@@ -162,9 +162,9 @@ function Roster({ d, org, send, busy, c }: Part) {
                 accessibilityLabel={`${m.nickname} 명단에 더하기`}
                 onPress={() => void send(`${m.nickname}을(를) 더했어요`, 'app-team.setRosterMember', org, d.event.id, m.memberId, true)}
                 disabled={busy}
-                style={[st.chip, { backgroundColor: c.sky }]}
+                style={[st.chip, { backgroundColor: c.action }]}
               >
-                <Text style={{ color: '#fff', fontSize: 14, fontWeight: '600' }}>+ {m.nickname}</Text>
+                <Text style={{ color: c.onAction, fontSize: 14, fontWeight: '600' }}>+ {m.nickname}</Text>
               </Pressable>
             ))}
           </View>
@@ -456,8 +456,8 @@ function LinesText({ lines, c }: { lines: PlanView['lines']; c: Palette }) {
 
 function SmallLink({ label, onPress, disabled, c }: { label: string; onPress: () => void; disabled?: boolean; c: Palette }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} hitSlop={6} style={{ minHeight: 36, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} hitSlop={6} style={{ minHeight: CONTROL.compact, justifyContent: 'center', opacity: disabled ? 0.5 : 1 }}>
+      <Text style={[TYPE.buttonCompact, { color: c.link }]}>{label}</Text>
     </Pressable>
   );
 }

@@ -1,7 +1,7 @@
-import { type Href } from 'expo-router';
-import { pushOpen } from '~/shell/release';
+import { type Href, useIsFocused } from 'expo-router';
+import { canOpen, noticeLocked, pushOpen, useRelease } from '~/shell/release';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
@@ -11,7 +11,14 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Wordmark } from '~/shell/wordmark';
 import { fadeIn, Pulse } from '~/shell/motion';
 import { leaveTo, openCheckin } from '~/shell/web-nav';
-import { RpcError } from '~/lib/rpc';
+import { lastWriteAt, rpc, RpcError } from '~/lib/rpc';
+import { loadMe } from '~/pitch/api';
+import { whenStill } from '~/shell/transition';
+import type { loadCoachToday } from '@/app/actions/coach';
+import type { loadAppLabList } from '@/app/actions/pitch-lab';
+import type { loadAppArmcare, loadAppMechanics } from '@/app/actions/app-training-parts';
+import type { TrainingToday } from '@/lib/report/training-today-data';
+import { useCompareStore } from '~/compare/store';
 import { monthOf, reloadFeatured, reloadVelocityDays, useMonth } from '~/pitch/store';
 import { loadHome, type AppHome } from './api';
 import { layoutMove, resetDayCache } from './day-card';
@@ -20,28 +27,19 @@ import { Press } from '~/shell/press';
 import { AllDone } from './all-done';
 import { CameraSwipe } from './camera-swipe';
 import { useUnreadNotifications } from './notifications';
-import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/lib/layout';
+import { READABLE } from '~/lib/layout';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
 import { SpacePickButton } from '~/org/space-pick';
 import { MenuButton } from '~/shell/menu-button';
 import { useSpace } from '~/org/space-store';
-import { useBallRotation } from './ball/ball';
-import { HomeHero } from './hero';
-import { nextAction, todayCount, type NextAction } from './plan-model';
-import { WeekCard } from './week-card';
-import { openTabAt } from '~/shell/tab-intent';
-import { TodayPlan } from './today-plan';
-import { CoachHomeCard } from '~/coach/home-card';
+import { todayCount } from './plan-model';
+import { recordsHref, type RecordsCategory } from '~/records/intent';
+import { DailyOverview } from './daily-overview';
+import { HighlightCard, type HomeHighlight, type HomeHighlightKey } from './highlight-card';
 
 /**
- * 홈 탭(앱 화면) — 2026-10-27 승인 시안 '시안 1 볼 컨트롤 + 새 하단', 2026-10-29 확정 디자인으로 아래만 바꿨다:
- *   위 막대 → (통증 · 회복 안내) → 히어로(큰 날짜 · 입체 공 · 지금 할 일 하나) → 오늘 플랜 → 이번 주(요일 일곱 칸, week-card.tsx).
- * 오늘 플랜까지는 그대로 두고, 기록 보드(최근 투구 · 최고 구속 · 내 영상 · 구속 측정 · 분석)는 걷었다 — 상세 이력은 기록 탭, 측정 도구는 투구 탭.
- * (시안의 내 라커 — 공 꾸미기 · 스티커 · 공 잡기 — 는 2026-10-27 김민이 뺐다. 코드는 git 6f090f09 에.)
- * 예전 홈의 링 셋 · 요약 칸 · 달력은 이렇게 옮겼다: 링의 셈 → 위 막대의 '한 수 / 셀 수'와 히어로 · 오늘 플랜, 요약 칸의 투구 · 구속 · 부하 · 컨디션 →
- * 오늘 플랜 · 이번 주(app.loadAppHome 의 board), 달력 · 그날 칸 · 일정 → 기록 탭(날짜 · '이번 주 N일')과 그날 자세히(app/calendar.tsx).
- * 숫자는 서버 셈(app.loadAppHome) 그대로. 받아 둔 값을 먼저 그리고 뒤에서 새로 받는다(검토 D10). 새로 받다 실패하면 받아 둔 값 위에 한 줄로 알린다.
- * 완료 축하는 이번에 '안 다 함 → 다 함'을 직접 본 때만 — 앱을 켤 때 이미 다 해 둔 날은 조용히.
+ * 홈 — 날짜, 체크인·투구·운동 상태, 하이라이트, 투구·운동 카드 순서.
+ * 서버의 기록과 완료 상태를 표시하고 카드에서 기존 입력 화면을 연다.
  */
 let cached: AppHome | null = null;
 /** 홈이 마지막으로 받은 값 — 전체 기록 · 기록 달력 시트가 읽는다(없으면 null) */
@@ -55,13 +53,60 @@ export const resetHomeCache = () => {
 };
 
 type Seen = { all: boolean; epoch: number; day: string };
+type CoachSpotlight = { day: string; epoch: number; readAt: number; line: string | null };
+
+type ProgressKey = 'motion' | 'mechanics' | 'armcare' | 'program';
+type Progress = { detail: string; action: string; href?: string };
+type ProgressEntry = { epoch: number; day: string; requestedAt: number; progress: Progress | null };
+const PROGRESS_ROUTES: Record<ProgressKey, string> = {
+  motion: '/lab',
+  mechanics: '/training-mechanics',
+  armcare: '/training-armcare',
+  program: '/training/programs',
+};
+
+
+async function readHighlightProgress(key: ProgressKey, day: string): Promise<Progress | null> {
+  switch (key) {
+    case 'motion': {
+      const data = await rpc<Awaited<ReturnType<typeof loadAppLabList>>>('pitch-lab.loadAppLabList', 'mine');
+      if (!data.ok) return null;
+      const active = data.samples.find(sample => sample.phase === 'active');
+      const ready = data.samples.find(sample => sample.phase === 'done');
+      if (active) return { detail: '분석 진행 중', action: '진행 보기', href: '/lab/' + encodeURIComponent(active.id) };
+      if (ready) return { detail: '최근 분석 완료', action: '결과 보기', href: '/lab/' + encodeURIComponent(ready.id) };
+      return null;
+    }
+    case 'mechanics': {
+      const data = await rpc<Awaited<ReturnType<typeof loadAppMechanics>>>('app-training-parts.loadAppMechanics', 'program');
+      if (!data.ok || data.tab !== 'program' || data.today !== day || !data.program?.level) return null;
+      return { detail: String(data.program.index) + ' / ' + data.program.total + ' 세션 완료', action: '이어서 하기' };
+    }
+    case 'armcare': {
+      const data = await rpc<Awaited<ReturnType<typeof loadAppArmcare>>>('app-training-parts.loadAppArmcare', 'today');
+      if (!data.ok || data.tab !== 'today' || data.dateKey !== day || data.custom.kind !== 'routine') return null;
+      const items = data.custom.routine?.items;
+      if (!items?.length) return null;
+      const done = items.filter(item => item.done).length;
+      return { detail: String(done) + ' / ' + items.length + ' 완료', action: done === items.length ? '완료 루틴 보기' : '이어서 하기' };
+    }
+    case 'program': {
+      const data = await rpc<({ ok: true } & TrainingToday) | { ok: false }>('app-training.loadAppTrainingToday');
+      const program = data.ok ? data.programCard : null;
+      if (!program) return null;
+      return { detail: String(program.completed) + ' / ' + program.total + ' 세션 완료', action: '내 프로그램 보기', href: '/training/program-today' };
+    }
+  }
+}
 
 export function HomeTab({
+  fixedHeader = false,
   today,
   bottom,
   onTab,
 }: {
   today: string;
+  fixedHeader?: boolean;
   bottom: number;
   /** 웹 화면으로(체크인 · 분석 · 웹 홈) — 앱 화면을 걷는다 */
   onWeb: (href: string) => void;
@@ -70,12 +115,14 @@ export function HomeTab({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const side = width >= 400 ? 28 : width >= 360 ? 22 : 16;
   /* 받아 둔 홈은 오늘 것일 때만 먼저(자정을 넘겨 켜 둔 앱이 어제 것을 안 보이게) */
   const [home, setHome] = useState<AppHome | null>(() => (cached?.today === today ? cached : null));
   const [error, setError] = useState<string | null>(null);
-  /* 홈 보드가 투구 기록을 읽지는 않지만, 달 묶음을 데워 두면 기록 달력 · 그날 화면이 바로 뜬다(예전 홈 달력과 같은 조회) */
-  const { reload } = useMonth(monthOf(today));
-  const rotation = useBallRotation();
+  const [selection, setSelection] = useState({ today, date: today });
+  const selected = selection.today === today ? selection.date : today;
+  const { logs, reload } = useMonth(monthOf(selected));
   /* 축하를 틀 날 — 그날 직접 본 전이에만(다음 날로 넘어가면 저절로 꺼진다) */
   const [playDay, setPlayDay] = useState<string | null>(null);
   const seen = useRef<Seen | null>(null);
@@ -188,8 +235,6 @@ export function HomeTab({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   /* 지금 탭(홈)을 다시 누르면 맨 위로 */
   useRetapTop(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
-  /* 넓은 창(아이패드 가로)이면 두 칸 — 왼쪽 오늘(히어로 · 오늘 플랜), 오른쪽 이번 주 */
-  const cols = useColumns({ ratio: [1, 1], gap: SPACE.section });
 
   const openNotice = () =>
     pushOpen({
@@ -199,27 +244,114 @@ export function HomeTab({
   const pending = useUnreadNotifications();
   const { spaces } = useSpace();
 
+  const release = useRelease();
+  /* 기록 탭의 그날 · 전체로 — 껍데기가 주소를 기록 탭 부탁(shell/tab-intent)으로 바꿔 넘기고 기록 탭을 연다 */
+  const openRecords = (date: string, category?: RecordsCategory) => onTab(recordsHref({ date, category }));
   const go = (to: string) => pushOpen(to as Href);
-  const openPitch = () => (home?.pitchLocked ? go('/setup/pitch') : go(`/pitch/${today}`));
+  const [coachSpotlight, setCoachSpotlight] = useState<CoachSpotlight | null>(null);
+  const focused = useIsFocused();
+  const canShowCoach = canOpen('/coach', release);
+  const epoch = cacheEpoch();
+  useEffect(() => {
+    if (!canShowCoach || !tabActive || !focused) return;
+    if (coachSpotlight?.day === today && coachSpotlight.epoch === epoch
+      && Date.now() - coachSpotlight.readAt < 30_000 && lastWriteAt() <= coachSpotlight.readAt) return;
+    let active = true;
+    const stop = whenStill(() => {
+      const readAt = Date.now();
+      void loadMe()
+        .then((me) => me.coachPaid ? rpc<Awaited<ReturnType<typeof loadCoachToday>>>('coach.loadCoachToday') : null)
+        .then((result) => {
+          if (!active || epoch !== cacheEpoch()) return;
+          setCoachSpotlight({ day: today, epoch, readAt, line: result?.coach?.owner === 'coach' ? result.coach.line : null });
+        }, () => undefined);
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [canShowCoach, coachSpotlight, epoch, focused, tabActive, today]);
+
+  const { recent: comparisons } = useCompareStore();
+  const [highlightProgress, setHighlightProgress] = useState<Partial<Record<ProgressKey, ProgressEntry>>>({});
+  const requestedHighlights = useRef<Partial<Record<ProgressKey, Omit<ProgressEntry, 'progress'>>>>({});
+  const onHighlightVisible = useCallback((key: HomeHighlightKey) => {
+    if (key !== 'motion' && key !== 'mechanics' && key !== 'armcare' && key !== 'program') return;
+    if (!canOpen(PROGRESS_ROUTES[key], release)) return;
+    const previous = requestedHighlights.current[key];
+    const requestedAt = Date.now();
+    if (previous?.epoch === epoch && previous.day === today && requestedAt - previous.requestedAt < 60_000
+      && previous.requestedAt >= lastWriteAt()) return;
+    const request = { epoch, day: today, requestedAt };
+    requestedHighlights.current[key] = request;
+    void readHighlightProgress(key, today).then((progress) => {
+      if (epoch !== cacheEpoch() || requestedHighlights.current[key] !== request) return;
+      setHighlightProgress(current => ({ ...current, [key]: { ...request, progress } }));
+    }).catch(() => undefined);
+  }, [epoch, release, today]);
+  const progressFor = (key: ProgressKey) => {
+    const entry = highlightProgress[key];
+    return entry?.epoch === epoch && entry.day === today ? entry.progress : null;
+  };
+
+  const motion = progressFor('motion');
+  const mechanics = progressFor('mechanics');
+  const armcare = progressFor('armcare');
+  const program = progressFor('program');
+  const savedComparison = comparisons?.[0];
+  const load = home?.today === today ? home.board?.load : null;
+  const pitchHref = home?.pitchLocked ? '/setup/pitch' : '/pitch/' + today + '?fromHome=1';
+  const line = canShowCoach && coachSpotlight?.day === today && coachSpotlight.epoch === epoch ? coachSpotlight.line : null;
+  const enter = (route: string, destination: string) => canOpen(route, release) ? go(destination) : noticeLocked();
+  const highlights: HomeHighlight[] = [
+    {
+      key: 'motion', label: '3D 투구분석', title: '투구를\n구간별로 분석',
+      detail: motion?.detail, action: motion?.action ?? '분석 시작',
+      onPress: () => go(motion?.href ?? '/lab?fromHome=1'),
+    }, {
+      key: 'compare', label: '영상 비교', title: '같은 순간을\n나란히 비교',
+      detail: savedComparison ? '저장한 비교가 있어요' : undefined,
+      action: '비교 세션',
+      onPress: () => pushOpen({
+        pathname: '/pitch/compare' as Href as never,
+        params: { new: '1', src: 'home' },
+      }),
+    }, {
+      key: 'mechanics', label: '메커니즘', title: '투구 동작\n단계별 훈련',
+      detail: mechanics?.detail, action: mechanics?.action ?? '난이도 고르기',
+      onPress: () => enter('/training-mechanics', home?.trainingLocked ? '/setup/training' : '/training-mechanics'),
+    }, {
+      key: 'armcare', label: '암케어', title: '오늘의 맞춤\n암케어 루틴',
+      detail: armcare?.detail, action: armcare?.action ?? '루틴 보기',
+      onPress: () => enter('/training-armcare', home?.trainingLocked ? '/setup/training' : '/training-armcare'),
+    }, {
+      key: 'load', label: '투구 부하 지수', title: '첫 투구부터 기록해요', load,
+      action: load ? '투구 분석 보기' : '투구 기록하기',
+      onPress: () => enter('/analysis?view=pitch', load ? '/analysis?view=pitch' : pitchHref),
+    }, {
+      key: 'program', label: '프로그램', title: '기초 근력부터\n투수 파워까지',
+      detail: program?.detail, action: program?.action ?? '프로그램 고르기',
+      onPress: () => enter('/training/programs', home?.trainingLocked ? '/setup/training' : program?.href ?? '/training/programs'),
+    }, {
+      key: 'coach', label: 'AI 코치', title: line ? '오늘의\n훈련 포인트' : '내 기록을 아는\n투수 코치',
+      detail: line ?? undefined,
+      action: line ? 'AI 코치와 대화하기' : '코치 알아보기',
+      onPress: () => {
+        if (!canShowCoach) return noticeLocked();
+        if (line) return go('/coach-chat?fromHome=1');
+        onTab('/coach');
+      },
+    },
+  ];
+  const pitchShowsRecords = !!home?.pitchDone || !canOpen(pitchHref, release);
+  const openPitch = () => pitchShowsRecords ? openRecords(today, 'pitch') : go(pitchHref);
   const openWorkout = () => {
     if (home?.trainingLocked) return go('/setup/training');
     const w = home?.workout;
-    if (w && w.total > 0 && w.done >= w.total) return go(`/training/day/${today}`);
-    pushOpen({ pathname: '/training-today' as Href as never, params: { today } });
+    /* 다 마친 오늘 운동 읽기는 기록 탭 오늘 · 트레이닝으로(PITCH-RECORDS-MINIMAL01 R2) — 시작 · 이어서는 트레이닝 화면 그대로 */
+    if (w && w.total > 0 && w.done >= w.total) return openRecords(today, 'training');
+    pushOpen({ pathname: '/training-today' as Href as never, params: { today, fromHome: '1' } });
   };
-  /* 기록 탭의 그날로 — 탭 판이 늘 붙어 있어 주소 대신 부탁(shell/tab-intent)을 남기고 탭을 옮긴다 */
-  const openRecords = (date: string) => {
-    openTabAt('records', date);
-    onTab('/records');
-  };
-  const runAction = (a: NextAction) => {
-    if (a.key === 'painCheck' || a.key === 'checkin') return openCheckin();
-    if (a.key === 'pitchSetup' || a.key === 'pitch') return openPitch();
-    if (a.key === 'workout') return openWorkout();
-    openRecords(today);
-  };
-  const action = home ? nextAction(home) : null;
-  const count = home ? todayCount(home) : null;
 
   const warnings =
     home?.painWords || home?.recovering ? (
@@ -246,9 +378,9 @@ export function HomeTab({
           onScroll={onScroll}
           scrollEventThrottle={16}
           style={{ flex: 1 }}
-          contentContainerStyle={[{ paddingTop: inset.top + BAR_H + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side }, READABLE_WIDE]}
+          contentContainerStyle={{ paddingTop: inset.top + (fixedHeader ? 0 : BAR_H) + 12, paddingBottom: bottom + 24, paddingHorizontal: side }}
         >
-          <View onLayout={cols.onLayout}>
+          <View style={READABLE}>
             {error && home ? (
               <Animated.View entering={fadeIn} style={[styles.stale, { backgroundColor: c.card }]}>
                 <Text style={{ flex: 1, color: c.muted, fontSize: 13 }}>새로 받지 못했어요. 마지막으로 받은 기록이에요.</Text>
@@ -257,25 +389,25 @@ export function HomeTab({
                 </Press>
               </Animated.View>
             ) : null}
-            {home && action && count ? (
-              <View style={[columnRow(cols.two, SPACE.section), !cols.two && READABLE]}>
-                <View style={columnCell(cols.two, 1, 22)}>
-                  {warnings}
-                  <HomeHero today={today} action={action} onAction={() => runAction(action)} rotation={rotation} />
-                  <TodayPlan
-                    home={home}
-                    next={action.key}
-                    onPitch={openPitch}
-                    onWorkout={openWorkout}
-                    onCheckin={() => openCheckin()}
-                    onLoad={() => go('/analysis?view=pitch')}
-                  />
-                  <CoachHomeCard onOpen={() => onTab('/coach')} />
-                  {home.goodNote ? <GoodDayNote note={home.goodNote} /> : null}
-                </View>
-                <View style={columnCell(cols.two, 1, 22)}>
-                  <WeekCard board={home.board} today={today} onWeek={() => openRecords(today)} onDay={openRecords} />
-                </View>
+            {home ? (
+              <View>
+                <DailyOverview
+                  home={home}
+                  today={today}
+                  selected={selected}
+                  pitchMonth={logs}
+                  onSelect={date => setSelection({ today, date })}
+                  notices={warnings}
+                  highlight={<HighlightCard items={highlights} onVisible={onHighlightVisible} />}
+                  onCheckin={() => openCheckin()}
+                  onPitch={openPitch}
+                  pitchShowsRecords={pitchShowsRecords}
+                  onWorkout={openWorkout}
+                  onRecords={openRecords}
+                />
+                {home.goodNote ? (
+                  <View style={{ marginTop: 18 }}><GoodDayNote note={home.goodNote} /></View>
+                ) : null}
               </View>
             ) : error ? (
               <View style={[READABLE, { gap: 12, alignItems: 'flex-start' }]}>
@@ -285,20 +417,21 @@ export function HomeTab({
                 </Press>
               </View>
             ) : (
-              /* 처음 불러오는 동안 — 히어로 · 카드 둘의 뼈대가 숨 쉬듯(받아 둔 값이 있으면 이 판은 안 뜬다) */
+              /* 날짜, 완료 상태, 액션 카드 순으로 자리 표시 */
               <View style={[READABLE, { gap: 22 }]}>
-                <Pulse style={[styles.skel, { height: 386, borderRadius: 24, backgroundColor: c.line }]} />
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <Pulse style={[styles.skel, { flex: 1, height: 132, backgroundColor: c.line }]} />
-                  <Pulse style={[styles.skel, { flex: 1, height: 132, backgroundColor: c.line }]} />
+                <Pulse style={[styles.skel, { height: 76, backgroundColor: c.line }]} />
+                <Pulse style={[styles.skel, { height: 69, backgroundColor: c.line }]} />
+                <View style={{ flexDirection: 'row', gap: 18 }}>
+                  <Pulse style={[styles.skel, { flex: 1, aspectRatio: 178 / 190, backgroundColor: c.line }]} />
+                  <Pulse style={[styles.skel, { flex: 1, aspectRatio: 178 / 190, backgroundColor: c.line }]} />
                 </View>
               </View>
             )}
           </View>
         </Animated.ScrollView>
 
-        {/* 위 막대 — 홈은 로고가 가운데, 오른쪽은 내 영상 · 알림 종(오늘 셈 알약은 2026-10-28 김민이 뺐다). 시계 자리는 늘 막대 색으로 덮는다 */}
-        <Animated.View pointerEvents="none" style={[styles.tail, { top: inset.top + BAR_H }, tailStyle]}>
+        {/* 로고는 내용의 왼쪽 여백, 알림과 메뉴는 오른쪽 */}
+        {!fixedHeader && <><Animated.View pointerEvents="none" style={[styles.tail, { top: inset.top + BAR_H }, tailStyle]}>
           <Svg width="100%" height={16}>
             <Defs>
               <LinearGradient id="veil" x1="0" y1="0" x2="0" y2="1">
@@ -310,13 +443,13 @@ export function HomeTab({
           </Svg>
         </Animated.View>
         <View pointerEvents="none" style={[styles.clock, { height: inset.top, backgroundColor: c.page }]} />
-        <Animated.View style={[styles.bar, { top: inset.top, backgroundColor: c.page }, barStyle]}>
+        <Animated.View style={[styles.bar, { top: inset.top, paddingLeft: side, backgroundColor: c.page }, barStyle]}>
+          <Wordmark />
           {spaces.length ? (
             <View style={styles.pick}>
               <SpacePickButton label="내 싱커" compact c={c} />
             </View>
           ) : null}
-          <Wordmark />
           {/* 오른쪽은 알림 종 · 전체 메뉴(☰ — 하단 탭의 더보기를 옮겼다, 2026-10-29). 내 영상은 기록 탭 아래 칸으로 갔다 */}
           <Pressable
             accessibilityRole="button"
@@ -330,6 +463,7 @@ export function HomeTab({
           </Pressable>
           <MenuButton style={styles.menu} />
         </Animated.View>
+        </>}
         {/* 오늘 셀 것을 다 했을 때 — 홈이 직접 본 전이에서만, 누름을 막지 않는 작은 카드 */}
         <AllDone play={playDay === today} day={today} />
       </View>
@@ -370,10 +504,10 @@ const BAR_H = 56;
 const styles = StyleSheet.create({
   clock: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 3 },
   tail: { position: 'absolute', left: 0, right: 0, height: 16, zIndex: 1 },
-  bar: { position: 'absolute', left: 0, right: 0, height: BAR_H, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  bar: { position: 'absolute', left: 0, right: 0, height: BAR_H, flexDirection: 'row', alignItems: 'center', gap: 12, zIndex: 2 },
   menu: { position: 'absolute', right: 14 },
   bell: { position: 'absolute', right: 12, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  pick: { position: 'absolute', left: 12, minHeight: 44, justifyContent: 'center' },
+  pick: { flexShrink: 1, maxWidth: '39%', minHeight: 44, justifyContent: 'center' },
   dot: { position: 'absolute', right: 10, top: 10, width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
   card: { borderRadius: 20, padding: SPACE.pad, gap: 10 },
   retry: { minHeight: 44, paddingHorizontal: 20, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

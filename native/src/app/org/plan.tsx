@@ -8,7 +8,7 @@ import { PLAN_TITLE_MAX } from '@/lib/org/team';
 import { PLAN_SCOPE_LABEL, type PlanScope, type ValueMode } from '@/lib/org/team-session';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
 import { Box, ChoiceChips, DangerLink, Field, st as fst } from '~/org/forms';
@@ -100,7 +100,7 @@ export default function PlanScreen() {
       {!draft || !lib.data ? (
         <LoadState error={detail.error ?? lib.error ?? plan.error} onRetry={() => void Promise.all([detail.reload(), lib.reload(), plan.reload()])} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Field label="이름" c={c}>
             <Box value={draft.title} onChangeText={(title) => set({ title })} placeholder="전체 워밍업" maxLength={PLAN_TITLE_MAX} c={c} />
           </Field>
@@ -126,9 +126,9 @@ export default function PlanScreen() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on }}
                       onPress={() => (draft.scope === 'member' ? set({ memberIds: [m.memberId], replacesPlanId: null }) : toggleMember(m.memberId))}
-                      style={[fst.chip, { backgroundColor: on ? c.sky : c.card }]}
+                      style={[fst.chip, { backgroundColor: on ? c.action : c.card }]}
                     >
-                      <Text style={{ color: on ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{m.nickname}</Text>
+                      <Text style={{ color: on ? c.onAction : c.ink, fontSize: 15, fontWeight: '600' }}>{m.nickname}</Text>
                     </Pressable>
                   );
                 })}

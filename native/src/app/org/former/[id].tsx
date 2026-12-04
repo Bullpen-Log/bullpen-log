@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { ReceivedNotes } from '~/org/player';
 import { useSpace } from '~/org/space-store';
 
@@ -16,7 +16,7 @@ export default function FormerScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title={org?.name ?? '지난 소속'} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
         <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>나온 곳이라 받은 일지만 읽을 수 있어요.</Text>
         {id ? <ReceivedNotes memberId={id} readOnly /> : null}
       </ScrollView>

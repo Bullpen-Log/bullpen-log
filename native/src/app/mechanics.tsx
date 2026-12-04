@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { focusLabel } from '@/lib/exercise-meta';
+import { focusPointLabel } from '@/lib/exercise-meta';
 import { josa } from '@/lib/korean';
 import {
   MECHANICS_FOLD_TEXT,
@@ -25,7 +25,7 @@ import { ExerciseMedia } from '~/armcare/parts';
 import { Description, leave } from '~/mechanics/parts';
 import { Action, DoneLoading, MechanicsDone, type DoneReason } from '~/mechanics/done';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { useLiveActivity } from '~/shell/live-activity';
 import { Press } from '~/shell/press';
@@ -812,7 +812,7 @@ function Player({
                     }}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
-                    style={[s.setBtn, on ? { borderColor: c.sky, backgroundColor: c.skyTint } : { borderColor: c.line }]}
+                    style={[s.setBtn, on ? { borderColor: c.action, backgroundColor: c.skyTint } : { borderColor: c.line }]}
                   >
                     <Text style={[s.smallBold, { color: on ? c.link : c.muted }]}>
                       {on ? '✓ ' : ''}
@@ -850,9 +850,9 @@ function DrillHead({ item, view, c }: { item: SessionDrillView; view: DrillChoic
   return (
     <View style={{ gap: 6 }}>
       <View style={s.tags}>
-        {item.rx ? <Text style={[s.tag, { color: c.onAction, backgroundColor: c.action }]}>처방 · {focusLabel(item.rx.element)}</Text> : null}
+        {item.rx ? <Text style={[s.tag, { color: c.onAction, backgroundColor: c.action }]}>처방 · {focusPointLabel(item.rx.element)}</Text> : null}
         <Text style={[s.small, { color: c.muted }]}>
-          {focusLabel(item.element)} · {item.stage}
+          {focusPointLabel(item.element)} · {item.stage}
         </Text>
         <Text style={[s.tag, item.required === false ? { color: c.muted, backgroundColor: c.chip } : { color: c.link, backgroundColor: c.skyTint }]}>
           {item.required === false ? '선택' : '필수'}
@@ -904,7 +904,7 @@ function SavedMark({ play, c }: { play: boolean; c: Palette }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <Animated.View accessible accessibilityLabel="저장됨" style={[s.solid, { backgroundColor: c.sky, boxShadow: '0 8px 18px -8px rgba(0,112,201,0.6)' }, style]}>
-      <SymbolView name="checkmark" size={22} weight="bold" tintColor="#fff" />
+      <SymbolView name="checkmark" size={22} weight="bold" tintColor={c.onAction} />
     </Animated.View>
   );
 }
@@ -943,7 +943,7 @@ function ListSheet({
             style={[s.listRow, { backgroundColor: i === index ? c.skyTint : c.card }]}
           >
             <View style={[s.num, { backgroundColor: done[i] ? c.sky : c.chip }]}>
-              {done[i] ? <SymbolView name="checkmark" size={11} weight="bold" tintColor="#fff" /> : <Text style={[s.smallBold, { color: c.muted }]}>{i + 1}</Text>}
+              {done[i] ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onAction} /> : <Text style={[s.smallBold, { color: c.muted }]}>{i + 1}</Text>}
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[s.bodyBold, { color: c.ink }]}>{it.title}</Text>
@@ -1032,11 +1032,11 @@ const s = StyleSheet.create({
   headTitle: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   segments: { flexDirection: 'row', gap: 4, paddingHorizontal: 10 },
   segment: { flex: 1, height: 5, borderRadius: 3 },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
-  card: { borderRadius: 22, padding: 18 },
+  content: { paddingHorizontal: SPACE.side, paddingTop: 8, paddingBottom: SPACE.section },
+  card: SURFACE.card,
   solid: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bigTitle: { fontSize: 26, fontWeight: '800', lineHeight: 32 },
-  title: { fontSize: 26, fontWeight: '800', lineHeight: 32 },
+  title: TYPE.section,
   tags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   tag: { fontSize: 13, fontWeight: '700', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, overflow: 'hidden' },
   goal: { borderRadius: 18, padding: 16, gap: 4 },
@@ -1055,8 +1055,8 @@ const s = StyleSheet.create({
   num: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tool: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
-  small: { fontSize: 13, lineHeight: 19 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600', lineHeight: 19 },
-  body: { fontSize: 15, lineHeight: 22 },
-  bodyBold: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
 });

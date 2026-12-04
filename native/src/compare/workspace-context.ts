@@ -8,6 +8,7 @@ export type Inspector =
   | 'playback'
   | 'loop'
   | 'compareSet'
+  | 'syncSet'
   | 'drawTools'
   /** 선 색 · 굵기를 한 창에(SS01 — 좁은 도구 줄은 '모양' 단추 하나) */
   | 'style'
@@ -41,9 +42,6 @@ export function backStep(ui: WorkspaceUi): WorkspaceUi | null {
   if (ui.context !== 'view') return { context: 'view', inspector: null };
   return null;
 }
-
-/** 그리기 도구 — 빠른 넷과 전체(쪽으로). 마지막에 쓴 도구로 바로 들어간다 */
-export const QUICK_DRAW = ['line', 'angle', 'free', 'point'] as const;
 
 /** 재생 대상 — 함께(두 영상) · A · B 만 따로. 맞추기 단계는 A · B 만 */
 export type PlayTarget = 'both' | 'a' | 'b';

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
@@ -10,7 +11,7 @@ import type { RehabFeel, RehabLeftover, RehabResult } from '@/lib/armcare/rehab-
 import type { RehabCheckInitial } from '@/app/(session)/armcare/play/[id]/rehab-check';
 import { rpc, RpcError } from '~/lib/rpc';
 import { leaveTo } from '~/shell/web-nav';
-import type { Palette } from '~/lib/ui';
+import { SURFACE, type Palette } from '~/lib/ui';
 import { ExerciseVideo } from '~/workout/parts';
 import { Press } from '~/shell/press';
 import { InstructionText } from '~/shell/instruction-text';
@@ -69,22 +70,22 @@ export function ExerciseMedia({
       <>
         <View style={{ flex: 1, gap: 8 }}>
           {hasVideo ? (
-            <View style={s.stripPlay}>
-              <Icon name="play" size={16} color="#fff" />
+            <View style={[s.stripPlay, { backgroundColor: c.skyTint }]}>
+              <Icon name="play" size={16} color={c.link} />
             </View>
           ) : null}
-          <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>{hasVideo ? '시범 영상 보기' : '자세 그림'}</Text>
+          <Text style={[TYPE.buttonCompact, { color: hasVideo ? c.link : c.ink }]}>{hasVideo ? '시범 영상 보기' : '자세 그림'}</Text>
         </View>
         {thumbUrl ? (
-          <View style={s.stripThumb}>
+          <View style={[s.stripThumb, { backgroundColor: c.chip }]}>
             <Thumb uri={thumbUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
           </View>
         ) : null}
       </>
     );
-    if (!hasVideo) return <View style={[s.strip, { backgroundColor: '#16314f' }]}>{body}</View>;
+    if (!hasVideo) return <View style={[s.strip, { backgroundColor: c.card, boxShadow: c.float }]}>{body}</View>;
     return (
-      <Press onPress={() => setPlay(true)} accessibilityRole="button" accessibilityLabel="시범 영상 틀기" style={[s.strip, { backgroundColor: '#16314f' }]}>
+      <Press onPress={() => setPlay(true)} accessibilityRole="button" accessibilityLabel="시범 영상 틀기" style={[s.strip, { backgroundColor: c.card, boxShadow: c.float }]}>
         {body}
       </Press>
     );
@@ -178,17 +179,8 @@ export function HowTo({
             <View style={[s.method, { borderColor: c.sky + '40', backgroundColor: c.action + '0f' }]}>
               <Text accessibilityRole="header" style={[TYPE.card, { color: c.link }]}>{m.label} 방식</Text>
               <Text style={[TYPE.body, { color: c.ink }]}>{m.cue}</Text>
-              {[
-                ['하는 법', m.what],
-                ['왜', m.why],
-                ['무게', m.load],
-                ['멈출 때', m.stop],
-              ].map(([k, v]) => (
-                <View key={k} style={s.methodRow}>
-                  <Text style={[TYPE.buttonCompact, s.methodKey, { color: c.link }]}>{k}</Text>
-                  <Text style={[TYPE.reading, { color: c.ink }]}>{v}</Text>
-                </View>
-              ))}
+              <Text style={[TYPE.reading, { color: c.ink }]}>{m.what}</Text>
+              <Text style={[TYPE.reading, { color: c.ink }]}>{m.stop}</Text>
               {m.caution ? (
                 <Text style={[TYPE.body, s.warnBox, { color: c.warn, backgroundColor: c.warnBg }]}>{m.caution}</Text>
               ) : null}
@@ -209,7 +201,7 @@ function Chip({ label, on, onPress, c }: { label: string; on: boolean; onPress: 
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
-      style={[s.chip, { backgroundColor: on ? c.sky + '1a' : c.chip, borderColor: on ? c.sky : 'transparent' }]}
+      style={[s.chip, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.action : 'transparent' }]}
     >
       <Text style={[s.small, { color: on ? c.link : c.ink, fontWeight: on ? '700' : '400' }]}>{label}</Text>
     </Press>
@@ -312,14 +304,11 @@ export function RehabCheck({
         </View>
       </View>
       {error ? <Text style={[s.small, s.warnBox, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
-      <Press
+      <ActionButton
+        label={pending ? '남기는 중…' : !settled ? '체크를 남기는 중…' : '남기기'}
         onPress={() => void submit()}
         disabled={!ready || !settled || pending}
-        accessibilityRole="button"
-        style={[s.submit, { backgroundColor: c.action, opacity: !ready || !settled || pending ? 0.5 : 1 }]}
-      >
-        <Text style={s.submitText}>{pending ? '남기는 중…' : !settled ? '체크를 남기는 중…' : '남기기'}</Text>
-      </Press>
+      />
     </View>
   );
 }
@@ -327,26 +316,22 @@ export function RehabCheck({
 const s = StyleSheet.create({
   media: { width: '100%', maxHeight: 420, borderRadius: 16, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   strip: { minHeight: 112, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden' },
-  stripPlay: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
-  stripThumb: { width: 120, height: 88, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)', overflow: 'hidden' },
+  stripPlay: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  stripThumb: { width: 120, height: 88, borderRadius: 14, overflow: 'hidden' },
   playMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   howTo: { borderRadius: 12, paddingHorizontal: 14 },
   howToHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
   textBtn: { minHeight: 40, justifyContent: 'center' },
   method: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-  methodRow: { gap: 4 },
-  methodKey: { alignSelf: 'flex-start' },
   warnBox: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
   stack: { alignItems: 'flex-start', gap: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  rehab: { borderRadius: 16, padding: 16, gap: 16, alignSelf: 'stretch' },
-  rehabTitle: { fontSize: 17, fontWeight: '700' },
+  rehab: { ...SURFACE.card, alignSelf: 'stretch' },
+  rehabTitle: TYPE.section,
   result: { fontSize: 15, lineHeight: 22, fontWeight: '600', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, overflow: 'hidden', alignSelf: 'stretch' },
-  submit: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  submitText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  small: { fontSize: 13, lineHeight: 18 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 15, lineHeight: 22 },
-  bodyBold: { fontSize: 15, fontWeight: '600', lineHeight: 21 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
 });

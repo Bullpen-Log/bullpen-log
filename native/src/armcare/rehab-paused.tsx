@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { REHAB_PAUSED_TEXT } from '@/lib/armcare/rehab-regions';
 import type { AppArmcareTodayTab } from '@/lib/armcare/today-load';
 import { Bar } from '~/community/parts';
-import { usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
 import { Press } from '~/shell/press';
 import { useScreenData } from '~/training/screen';
@@ -40,11 +41,11 @@ export function RehabPausedScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="암케어" title="재활 안내" c={c} />
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-        <Text style={{ color: c.ink, fontSize: 18, fontWeight: '700' }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingVertical: SPACE.pad, gap: SPACE.gap }}>
+        <Text style={[TYPE.section, { color: c.ink }]}>
           자동 재활·투구 복귀 안내를 준비하고 있어요
         </Text>
-        <Text style={{ color: c.muted, fontSize: 15, lineHeight: 23 }}>
+        <Text style={[TYPE.reading, { color: c.muted }]}>
           {REHAB_PAUSED_TEXT}
         </Text>
         {state.data?.rehabPaused ? (
@@ -66,13 +67,7 @@ export function RehabPausedScreen() {
           </>
         ) : null}
         {error ? <Text style={{ color: c.danger }}>{error}</Text> : null}
-        <Press
-          onPress={() => router.replace('/training-armcare')}
-          accessibilityRole="button"
-          style={{ minHeight: 48, justifyContent: 'center' }}
-        >
-          <Text style={{ color: c.link, fontWeight: '600' }}>암케어로 돌아가기</Text>
-        </Press>
+        <ActionButton label="암케어로 돌아가기" onPress={() => router.replace('/training-armcare')} />
       </ScrollView>
     </View>
   );

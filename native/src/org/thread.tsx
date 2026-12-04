@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 import type { loadCoachThread } from '@/app/actions/app-lesson';
 import { COMMENT_KIND_LABEL, COMMENT_MAX } from '@/lib/org/comments';
 import { LoadState, call, useBusy, useLoad } from '~/community/parts';
-import { TYPE, type Palette } from '~/lib/ui';
+import { CONTROL, TYPE, type Palette } from '~/lib/ui';
 import { ChoiceChips } from '~/org/forms';
 import { dayLabel } from '~/org/parts';
 import { OrgVideo, playerTime, secText, seekPlayer, type VideoWho } from '~/org/video';
@@ -45,8 +45,8 @@ export function TalkToggle({
   const label = parts.length ? parts.join(' · ') : who.role === 'coach' ? '말 남기기' : '질문 · 정정 요청';
   return (
     <View style={{ gap: 6 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={6} style={{ minHeight: 32, justifyContent: 'center' }}>
-        <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={6} style={{ minHeight: CONTROL.compact, justifyContent: 'center' }}>
+        <Text style={[TYPE.buttonCompact, { color: c.link }]}>
           {open ? '접기' : label}
           {!open && talk.open ? <Text style={{ color: who.role === 'coach' ? c.danger : c.muted }}> · 답 기다림 {talk.open}</Text> : null}
         </Text>
@@ -153,7 +153,7 @@ function Thread({ kind, id, who, c }: { kind: 'note' | 'homework'; id: string; w
         accessibilityLabel="할 말"
       />
       {error ? <Text style={[TYPE.sub, { color: c.danger }]}>{error}</Text> : null}
-      <Pressable accessibilityRole="button" onPress={() => void send()} disabled={busy} style={{ alignSelf: 'flex-end', minHeight: 40, justifyContent: 'center' }}>
+      <Pressable accessibilityRole="button" onPress={() => void send()} disabled={busy} style={{ alignSelf: 'flex-end', minHeight: CONTROL.compact, justifyContent: 'center' }}>
         <Text style={[TYPE.body, { color: c.link, fontWeight: '700', opacity: busy ? 0.5 : 1 }]}>{busy ? '보내는 중…' : '보내기'}</Text>
       </Pressable>
     </View>

@@ -26,6 +26,7 @@ import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { Pulse } from '~/shell/motion';
 import { leave } from '~/mechanics/parts';
+import { recordsHref } from '~/records/intent';
 import { pushOpen } from '~/shell/release';
 import { HistoryPanel } from './history';
 import {
@@ -77,7 +78,8 @@ export function TrainingRecordScreen({
     scroll.current?.scrollTo({ y: 0, animated: false });
     router.setParams({ date: key });
   };
-  const back = () => (router.canGoBack() ? router.back() : leave('/records'));
+  /* 뒤로 갈 곳이 없으면(알림 · 링크로 바로 열림) 기록 탭 그날 · 트레이닝으로 */
+  const back = () => (router.canGoBack() ? router.back() : leave(recordsHref({ date, category: 'training' })));
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar
@@ -387,7 +389,7 @@ function RecordBody({
           )}
         </Empty>
       ) : (
-        <View style={[rs.hero, { backgroundColor: c.sky + '1c' }]}>
+        <View style={[rs.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
           <View style={rs.heroTop}>
             <View style={{ flex: 1, gap: 5 }}>
               {r.programLabel ? (
@@ -395,7 +397,7 @@ function RecordBody({
               ) : null}
               <Text style={[rs.title, { color: c.ink }]}>{r.title}</Text>
             </View>
-            <View style={[rs.object, { backgroundColor: c.card, boxShadow: c.float }]}>
+            <View style={[rs.object, { backgroundColor: c.skyTint }]}>
               <Icon
                 name={
                   r.kind === 'drill'

@@ -1,9 +1,10 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import type { LibraryExercise } from '@/lib/library-load';
 import type { GuideItem } from '@/app/(app)/library/mechanics/mechanics-client';
-import type { Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Sheet } from '~/workout/sheets';
 import { Press } from '~/shell/press';
@@ -131,9 +132,9 @@ export function ChipRow({ chips, c }: { chips: { key: string; label: string; on:
             void Haptics.selectionAsync();
             x.onPress();
           }}
-          style={[st.chip, { backgroundColor: x.on ? c.sky : c.chip }]}
+          style={[st.chip, { backgroundColor: x.on ? c.action : c.chip }]}
         >
-          <Text style={{ color: x.on ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{x.label}</Text>
+          <Text style={{ color: x.on ? c.onAction : c.ink, fontSize: 15, fontWeight: '600' }}>{x.label}</Text>
         </Press>
       ))}
     </ScrollView>
@@ -157,20 +158,19 @@ export function Tags({ items: list, c }: { items: string[]; c: Palette }) {
 const st = StyleSheet.create({
   action: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
   skel: { flex: 1, borderRadius: 18, overflow: 'hidden' },
-  foot: { height: 50, borderRadius: 25, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
-  opt: { minHeight: 40, borderRadius: 20, paddingHorizontal: 16, justifyContent: 'center' },
+  opt: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 64 },
-  first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 },
-  last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
+  first: { borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  last: { borderBottomLeftRadius: RADIUS.card, borderBottomRightRadius: RADIUS.card },
   thumb: { width: 56, height: 56, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, marginHorizontal: 16, minHeight: 40 },
-  chip: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, justifyContent: 'center' },
   tag: { fontSize: 13, fontWeight: '600', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
 });
 
 /* ----------------------------- 필터(웹 components/meta-filter.tsx) ----------------------------- */
 
-export type FilterGroup = { key: string; label: string; options: readonly string[]; labelOf?: (v: string) => string };
+export type FilterGroup = { key: string; label: string; options: readonly string[]; optionLabel?: (option: string) => string };
 export type FilterState = Record<string, string[]>;
 const filterCount = (f: FilterState) => Object.values(f).reduce((n, v) => n + v.length, 0);
 /** 조건 고르기 시트 — 묶음마다 칩, 아래 [모두 지우기][N개 보기] */
@@ -211,19 +211,17 @@ export function FilterSheet({
       c={c}
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Press
-            accessibilityRole="button"
+          <ActionButton
+            tone="secondary"
+            label="모두 지우기"
             disabled={n === 0}
             onPress={() => onChange(Object.fromEntries(groups.map((g) => [g.key, []])))}
-            style={[st.foot, { backgroundColor: c.chip }, n === 0 && { opacity: 0.4 }]}
-          >
-            <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600' }}>모두 지우기</Text>
-          </Press>
-          <Press accessibilityRole="button" onPress={onApply ?? onClose} style={[st.foot, { flex: 1, backgroundColor: c.action }]}>
-            <Text style={{ color: '#fff', fontSize: 17, fontWeight: '600' }}>
-              {onApply ? `${resultCount ?? 0}개 ${unit} 보기` : resultCount != null ? `${resultCount}개 보기` : '완료'}
-            </Text>
-          </Press>
+          />
+          <ActionButton
+            label={onApply ? `${resultCount ?? 0}개 ${unit} 보기` : resultCount != null ? `${resultCount}개 보기` : '완료'}
+            onPress={onApply ?? onClose}
+            style={{ flex: 1 }}
+          />
         </View>
       }
     >
@@ -239,9 +237,9 @@ export function FilterSheet({
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   onPress={() => toggle(g.key, v)}
-                  style={[st.opt, { backgroundColor: on ? c.sky : c.chip }]}
+                  style={[st.opt, { backgroundColor: on ? c.action : c.chip }]}
                 >
-                  <Text style={{ color: on ? '#fff' : c.ink, fontSize: 15, fontWeight: '600' }}>{g.key === 'equipment' ? equipmentName(v) : g.labelOf ? g.labelOf(v) : v}</Text>
+                  <Text style={{ color: on ? c.onAction : c.ink, fontSize: 15, fontWeight: '600' }}>{g.optionLabel?.(v) ?? (g.key === 'equipment' ? equipmentName(v) : v)}</Text>
                 </Press>
               );
             })}

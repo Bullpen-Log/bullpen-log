@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { Badge, Bar, categoryColor, Chip, LoadState, s, useLoad, useTitleCollaps
 import { BoardList } from '~/app/board';
 import { TabBar, useTabBarOcclusion, type ShellTab } from '~/shell/tab-bar';
 import { PageHead } from '~/shell/heading';
-import { usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 
@@ -88,7 +89,7 @@ function PostList({ sort, first }: { sort: PostSort; first: PostCategory | null 
       <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
         <PageHead title={title} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: SPACE.side }}>
         <Chip label="전체" on={category == null} onPress={() => pick({ category: null })} c={c} />
         {POST_CATEGORIES.map((k) => (
           <Chip key={k.key} label={k.label} on={category === k.key} onPress={() => pick({ category: k.key })} c={c} />
@@ -179,9 +180,7 @@ function PostList({ sort, first }: { sort: PostSort; first: PostCategory | null 
             <View style={{ padding: 24, gap: 12, alignItems: 'center' }}>
               <Text style={[s.title, { color: c.ink }]}>{category ? '이 게시판에는 아직 글이 없어요' : '아직 글이 없어요'}</Text>
               <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center' }}>훈련 이야기, 궁금한 것, 오늘의 기록. 무엇이든 첫 글을 남겨 보세요.</Text>
-              <Pressable accessibilityRole="button" onPress={() => router.push('/community/new' as Href)} style={[s.pill, { backgroundColor: c.action }]}>
-                <Text style={s.primaryText}>첫 글 쓰기</Text>
-              </Pressable>
+              <ActionButton label="첫 글 쓰기" onPress={() => router.push('/community/new' as Href)} compact />
             </View>
           }
           ListFooterComponent={
@@ -200,7 +199,7 @@ function PostList({ sort, first }: { sort: PostSort; first: PostCategory | null 
 
 const styles = StyleSheet.create({
   post: { marginHorizontal: 16, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
-  first: { borderTopLeftRadius: 14, borderTopRightRadius: 14 },
-  last: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
+  first: { borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  last: { borderBottomLeftRadius: RADIUS.card, borderBottomRightRadius: RADIUS.card },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

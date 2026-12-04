@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { ScheduleTab } from '~/org/coach';
 import { spaceOf } from '~/org/space-store';
 
@@ -16,7 +16,7 @@ export default function OrgScheduleScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="뒤로" title="예정 활동" c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>{space ? <ScheduleTab space={space} c={c} /> : null}</ScrollView>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>{space ? <ScheduleTab space={space} c={c} /> : null}</ScrollView>
     </View>
   );
 }

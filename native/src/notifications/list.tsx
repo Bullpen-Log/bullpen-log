@@ -1,3 +1,4 @@
+import { RADIUS, SURFACE, SPACE, TYPE } from '~/lib/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -42,7 +43,7 @@ export function InboxList({
       style={{ flex: 1 }}
       contentContainerStyle={[
         INBOX_WIDTH,
-        { paddingHorizontal: 18, paddingBottom: 28 },
+        { paddingHorizontal: SPACE.side, paddingBottom: 28 },
       ]}
       refreshControl={
         <RefreshControl
@@ -60,6 +61,8 @@ export function InboxList({
             style={{
               flexDirection: 'row',
               alignItems: 'center',
+              /* 줄바꿈 줄도 가운데 — '모두 읽음'이 사라지면 글만 남은 줄이 44 칸 맨 위로 붙어 '안 읽음'이 11pt 뛰었다 */
+              alignContent: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: 8,
@@ -146,7 +149,7 @@ export function InboxList({
           <View
             accessibilityLabel="알림 불러오는 중"
             accessibilityState={{ busy: true }}
-            style={{ borderRadius: 24, backgroundColor: c.card, padding: 16, gap: 20 }}
+            style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}
           >
             {[0, 1, 2].map((i) => (
               <View key={i} style={{ flexDirection: 'row', gap: 12 }}>
@@ -211,7 +214,7 @@ export function InboxList({
           accessibilityRole="header"
           style={{
             color: c.muted,
-            fontSize: 13,
+            ...TYPE.sub,
             fontWeight: '600',
             paddingTop: 20,
             paddingBottom: 10,
@@ -225,11 +228,11 @@ export function InboxList({
         <View
           style={{
             backgroundColor: c.card,
-            paddingHorizontal: 15,
-            borderTopLeftRadius: index === 0 ? 24 : 0,
-            borderTopRightRadius: index === 0 ? 24 : 0,
-            borderBottomLeftRadius: index === section.data.length - 1 ? 24 : 0,
-            borderBottomRightRadius: index === section.data.length - 1 ? 24 : 0,
+            paddingHorizontal: SPACE.pad,
+            borderTopLeftRadius: index === 0 ? RADIUS.card : 0,
+            borderTopRightRadius: index === 0 ? RADIUS.card : 0,
+            borderBottomLeftRadius: index === section.data.length - 1 ? RADIUS.card : 0,
+            borderBottomRightRadius: index === section.data.length - 1 ? RADIUS.card : 0,
           }}
         >
           <Press

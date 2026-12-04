@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HomeworkView } from '@/app/actions/app-lesson';
 import { HOMEWORK_STATUS_LABEL, doneLabel, needsCoachLook } from '@/lib/org/homework';
 import { call } from '~/community/parts';
-import { TYPE, type Palette } from '~/lib/ui';
+import { CONTROL, TYPE, type Palette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Card, Empty, dayLabel } from '~/org/parts';
 import { TalkToggle } from '~/org/thread';
@@ -107,8 +107,8 @@ function Actions({ h, who, onChanged, c }: { h: HomeworkView; who: Who; onChange
 
 function Link({ label, onPress, c }: { label: string; onPress: () => void; c: Palette }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={{ minHeight: 36, justifyContent: 'center' }}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={{ minHeight: CONTROL.compact, justifyContent: 'center' }}>
+      <Text style={[TYPE.buttonCompact, { color: c.link }]}>{label}</Text>
     </Pressable>
   );
 }

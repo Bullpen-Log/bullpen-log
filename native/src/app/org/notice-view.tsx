@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadMyMembership } from '@/app/actions/app-org';
 import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Card, Empty, dayLabel } from '~/org/parts';
 
 /**
@@ -30,7 +30,7 @@ export default function NoticeViewScreen() {
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
           {shown.length === 0 ? (
             <Card c={c}>
               <Empty text="공지를 찾을 수 없어요. 지워졌을 수 있어요." c={c} />
@@ -45,7 +45,7 @@ export default function NoticeViewScreen() {
                   style={({ pressed }) => pressed && { opacity: 0.7 }}
                 >
                   <Card c={c}>
-                    <Text style={[TYPE.sub, { color: n.pinned ? c.sky : c.muted }]}>
+                    <Text style={[TYPE.sub, { color: n.pinned ? c.link : c.muted }]}>
                       {n.pinned ? '고정 · ' : ''}
                       {dayLabel(n.key)}
                     </Text>
@@ -57,7 +57,7 @@ export default function NoticeViewScreen() {
                 </Pressable>
               ) : (
                 <Card key={n.id} c={c}>
-                  <Text style={[TYPE.sub, { color: n.pinned ? c.sky : c.muted }]}>
+                  <Text style={[TYPE.sub, { color: n.pinned ? c.link : c.muted }]}>
                     {n.pinned ? '고정 · ' : ''}
                     {dayLabel(n.key)}
                     {n.author ? ` · ${n.author}` : ''}

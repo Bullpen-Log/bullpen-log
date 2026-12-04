@@ -1,5 +1,5 @@
 import 'server-only';
-import { focusLabel } from '@/lib/exercise-meta';
+import { focusPointLabel } from '@/lib/exercise-meta';
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { effortPctOf, shiftDateKey, toDateKey } from '@/lib/pitch-stats';
@@ -157,7 +157,7 @@ const READERS: Record<string, Reader> = {
       text: [
         '근력 · 파워 프로그램(최근 4개):',
         ...(prog.length ? prog : ['- 없음']),
-        `메커니즘: ${mech ? `세션 ${mech.sessionsDone}번 · 마지막 ${mech.lastSessionOn ? keyOfDbDate(mech.lastSessionOn) : '없음'}${focus ? ` | 처방 ${focusLabel(focus.element)} · ${focus.total == null ? `${focus.done}회` : `${focus.done}/${focus.total}회`}${focus.stage ? ` · 단계 ${focus.stage}` : ''}${focus.finished ? ' · 마침' : ''}` : ' | 처방 없음'}` : '시작 안 함'}`,
+        `메커니즘: ${mech ? `세션 ${mech.sessionsDone}번 · 마지막 ${mech.lastSessionOn ? keyOfDbDate(mech.lastSessionOn) : '없음'}${focus ? ` | 처방 ${focusPointLabel(focus.element)} · ${focus.total == null ? `${focus.done}회` : `${focus.done}/${focus.total}회`}${focus.stage ? ` · 단계 ${focus.stage}` : ''}${focus.finished ? ' · 마침' : ''}` : ' | 처방 없음'}` : '시작 안 함'}`,
       ].join('\n'),
     };
   },
@@ -166,7 +166,7 @@ const READERS: Record<string, Reader> = {
     const list = (await loadReportSummaries(s.user.id)).slice(0, 10);
     if (!list.length) return { text: '3D 동작 분석을 한 적이 없어요.' };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
-      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${focusLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
+      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${focusPointLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(가까운 날부터 | 판정):`,
@@ -203,7 +203,7 @@ const READERS: Record<string, Reader> = {
     const desc = scrubNames(x.description.trim()).slice(0, INFO_MAX);
     const head =
       'focusPoints' in x
-        ? `${x.title} | 드릴 · ${x.category} | 요소 ${x.focusPoints.map(focusLabel).join(' · ') || '없음'} | 단계 ${x.stage ?? '모름'} | 장비 ${x.equipment.join(' · ') || '없음'}`
+        ? `${x.title} | 드릴 · ${x.category} | 요소 ${x.focusPoints.map(focusPointLabel).join(' · ') || '없음'} | 단계 ${x.stage ?? '모름'} | 장비 ${x.equipment.join(' · ') || '없음'}`
         : `${x.title} | ${x.category} | 강도 ${x.intensity} | 난이도 ${x.difficulty ?? '모름'} | 부위 ${x.bodyParts.join(' · ') || '없음'} | 장비 ${x.equipment.join(' · ') || '맨몸'} | 기본 처방 ${rxOf(x)}`;
     return { text: `${head}\n설명(앱 라이브러리 — 이 글 안에서만 답한다):\n${desc || '설명 없음'}` };
   },

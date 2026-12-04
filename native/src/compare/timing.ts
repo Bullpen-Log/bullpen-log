@@ -86,16 +86,31 @@ export function realSeconds(presentationSec: number, m: CaptureMapping): number 
 
 /** 다듬은 구간(없으면 영상 전체). 길이를 모르거나 구간이 비면 null */
 export function trimmedRange(duration: number | null, trim: Range | null | undefined): Range | null {
-  if (duration == null || !(duration > 0)) return null;
+  if (duration == null || !Number.isFinite(duration) || !(duration > 0)) return null;
   if (!trim) return { start: 0, end: duration };
   const start = Math.max(0, Math.min(duration, trim.start));
   const end = Math.max(0, Math.min(duration, trim.end));
   return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end } : null;
 }
 
+export const MIN_TRIM_SEC = 0.1;
+
+/** A trim handle may meet its synchronization anchor, but cannot cross it or the other handle. */
+export function trimEdgeTime(range: Range, edge: 'start' | 'end', t: number, duration: number, anchor: number | null): number {
+  const min = edge === 'start' ? 0 : Math.max(range.start + MIN_TRIM_SEC, anchor ?? 0);
+  const max = edge === 'end' ? duration : Math.min(range.end - MIN_TRIM_SEC, anchor ?? duration);
+  return Math.max(min, Math.min(max, t));
+}
+
 /** 기준 장면이 쓸 수 있는 값인가 — null 은 '안 짚음', 0 은 맞는 값. NaN · 범위 밖은 아니다 */
 export function validAnchor(t: number | null, r: Range | null): t is number {
   return t != null && Number.isFinite(t) && r != null && t >= r.start && t <= r.end;
+}
+
+/** A decoder can report the timestamp of the frame that straddles a trim boundary. */
+export function anchorAtFrame(t: number, range: Range, frameDuration: number): number | null {
+  if (!Number.isFinite(t) || t < range.start - frameDuration || t > range.end + frameDuration) return null;
+  return Math.max(range.start, Math.min(range.end, t));
 }
 
 /**
@@ -218,6 +233,18 @@ export function normalizedOfA(m: NormalizedMap, ta: number): number {
 /** B 의 재생 시각 → 정규화 축 u(B 를 따로 옮긴 뒤 함께로 돌아올 때 — SS06). 구간 밖은 끝으로 묶는다 */
 export function normalizedOfB(m: NormalizedMap, tb: number): number {
   return normalizedOfA({ a: m.b, b: m.a }, tb);
+}
+
+/** Shared playback limits expressed on A's clock, including a cut inside any B phase. */
+export function normalizedRange(m: NormalizedMap, ma: number, ra: Range | null, rb: Range | null): RelRange | null {
+  if (!ra || !rb) return null;
+  const last = m.a.length - 1;
+  const startB = Math.max(rb.start, m.b[0]);
+  const endB = Math.min(rb.end, m.b[last]);
+  if (!(endB > startB)) return null;
+  const min = Math.max(ra.start, normalizedTimes(m, normalizedOfB(m, startB)).a) - ma;
+  const max = Math.min(ra.end, normalizedTimes(m, normalizedOfB(m, endB)).a) - ma;
+  return max > min ? { min, max } : null;
 }
 
 /** 구간마다 B 재생 속도 ÷ A 재생 속도(B 를 A 에 맞추려면 B 를 이만큼 빠르게) — 화면의 '늘임 ×1.3' 알림 */

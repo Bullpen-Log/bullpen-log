@@ -5,6 +5,8 @@
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import * as myVideos from '@/lib/my-videos';
+import * as phoneVideoPath from '@/lib/phone-video-path';
 import * as doc from '~/compare/doc';
 import * as timing from '~/compare/timing';
 import * as machine from '~/compare/transport';
@@ -12,6 +14,7 @@ import * as annotations from '~/compare/annotations';
 import * as geometry from '~/compare/geometry';
 import * as events from '~/compare/pitch-events';
 import * as storage from '~/compare/storage';
+import * as sessionDraft from '~/compare/session-draft';
 import * as nav from '~/videos/compare-math';
 import * as wsLayout from '~/compare/workspace-layout';
 import * as wsContext from '~/compare/workspace-context';
@@ -24,6 +27,7 @@ const IDENTITY_V = { zoom: 1, panX: 0, panY: 0, mirror: false, crop: null };
 import * as imPresentation from '~/compare/immersive/presentation';
 import * as imVisibility from '~/compare/immersive/visibility';
 import * as imPalette from '~/compare/immersive/palette';
+import { CONTROL, RADIUS, SPACE, TYPE } from '~/lib/design-tokens';
 /* 고르기 규칙은 없을 수도 있다(고치기 전 판에서 돌릴 때) — 없으면 그 시험만 실패로 */
 const sourcePick: Record<string, unknown> = await import('~/compare/source-pick').catch(() => ({}));
 
@@ -135,6 +139,51 @@ function compile(file: string, mocks: Record<string, unknown>) {
   return m.exports;
 }
 
+function transformMocks(react: unknown) {
+  const gestures = {
+    GestureDetector: 'GestureDetector',
+    Gesture: {
+      Manual: () => {
+        const handlers: Record<string, unknown> = {};
+        const builder = new Proxy(handlers, {
+          get: (_target, name: string) => (callback: unknown) => {
+            handlers[name] = callback;
+            return builder;
+          },
+        });
+        return builder;
+      },
+    },
+  };
+  return {
+    ...base(react),
+    'react-native-gesture-handler': gestures,
+    '~/compare/transform-touch': compile('native/src/compare/transform-touch.ts', {
+      react, 'react-native-gesture-handler': gestures,
+    }),
+  };
+}
+
+function transformInput(tree: Tree) {
+  const detector = findAll(tree, node => node.type === 'GestureDetector')[0];
+  const gesture = detector.props.gesture as Record<string, (event: unknown, manager: unknown) => void>;
+  const transitions: string[] = [];
+  const manager = {
+    activate: () => transitions.push('activate'),
+    end: () => transitions.push('end'),
+    fail: () => transitions.push('fail'),
+  };
+  return {
+    transitions,
+    send(name: string, points: number[][], changed: number[][] = []) {
+      const touches = (values: number[][]) => values.map(([id, x, y]) => ({ id, x, y }));
+      // Builder calls store their callbacks on the proxy target.
+      const handler = Object.getOwnPropertyDescriptor(gesture, name)?.value as (event: unknown, manager: unknown) => void;
+      handler({ allTouches: touches(points), changedTouches: touches(changed) }, manager);
+    },
+  };
+}
+
 /* ---- 가짜 재생기 ---- */
 type Player = {
   status: string;
@@ -206,6 +255,7 @@ const hwBack: { f: (() => boolean) | null } = { f: null };
 const rn = {
   StyleSheet: { create: <T,>(s: T) => s, absoluteFill: {}, hairlineWidth: 1 },
   AppState: {
+    currentState: 'active',
     addEventListener: (_: string, f: (s: string) => void) => {
       appState.listeners.push(f);
       return { remove: () => void (appState.listeners = appState.listeners.filter((x) => x !== f)) };
@@ -270,7 +320,7 @@ const base = (react: unknown) => ({
   'expo-video': { VideoView: 'VideoView' },
   'expo-screen-orientation': loose(),
   'expo-status-bar': { StatusBar: 'StatusBar' },
-  'expo-haptics': loose(),
+  'expo-haptics': { selectionAsync: async () => undefined },
   'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
   '~/compare/doc': doc,
   '~/compare/timing': timing,
@@ -288,7 +338,19 @@ const base = (react: unknown) => ({
   '~/compare/immersive/presentation': imPresentation,
   '~/compare/immersive/visibility': imVisibility,
   '~/compare/immersive/palette': imPalette,
-  '~/lib/ui': { TYPE: {}, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+  '~/lib/ui': { TYPE, CONTROL, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+  '~/compare/ui/overlay-adjust': { OverlayAdjust: 'OverlayAdjust' },
+  '~/compare/ui/photo-library-grid': { PhotoLibraryGrid: 'PhotoLibraryGrid' },
+  '~/compare/ui/session-trim': { SessionTrim: 'SessionTrim' },
+  '~/compare/ui/speed-rail': { SpeedRail: 'SpeedRail' },
+  '~/compare/ui/video-glass': { VideoGlass: 'VideoGlass', useVideoGlass: () => 'native' },
+  '~/compare/ui/trim-control': { TrimControl: 'TrimControl' },
+  '~/compare/ui/choice-menu': { useChoiceMenu: () => (_title: string, choices: { label: string; run?: () => void; children?: { label: string; run: () => void }[] }[]) => {
+    const all = choices.flatMap<{ label: string; run?: () => void }>(x => x.children ?? [x]);
+    const choice = all.find(x => x.label === sheetPick.label);
+    sheetPick.label = null;
+    choice?.run?.();
+  } },
   '~/compare/ui/compare-palette': { useComparePalette: () => new Proxy({}, { get: () => '#123456' }) },
   '~/shell/icon': { Icon: 'Icon' },
   '~/shell/press': { Press: 'Press' },
@@ -627,15 +689,26 @@ function findAll(x: Tree, pred: (n: { type: unknown; props: Record<string, unkno
 }
 
 type WbOpts = { initial: doc.ComparisonDocument; start?: 'pick' | 'align' | 'compare'; confirm?: (rel: number) => Promise<boolean>; drift?: number[]; drafts?: noteDrafts.DraftStore | null };
+function selectOption(h: { press(label: string): void }, label: string) {
+  sheetPick.label = label;
+  h.press('비교 설정');
+}
+
 function workbenchHarness(o: WbOpts) {
   rafToTimers();
   const h = hookRuntime();
   const schedules: doc.ComparisonDocument[] = [];
   const seeks: number[] = [];
   const confirms: number[] = [];
+  const plays: number[] = [];
+  const pinned: doc.SourceRef[] = [];
   const store = {
-    useCompareStore: () => ({ owner: 'u1', recent: [], version: 0 }),
+    useCompareStore: () => ({ owner: 'u1', recent: [], references: [], version: 0 }),
     compareOwner: () => 'u1',
+    saveReference: async (owner: string, source: doc.SourceRef, saved: boolean) => {
+      if (saved && owner === 'u1') pinned.push(source);
+      return true;
+    },
     compareStorage: () => null,
     refreshRecent() {},
     deleteComparison: async () => true,
@@ -670,7 +743,7 @@ function workbenchHarness(o: WbOpts) {
           state: { phase: 'idle' },
           driftMs: o.drift ?? [],
           relNow: () => 0,
-          play() {},
+          play() { plays.push(seeks.length); },
           pause() {},
           seekRel(r: number) {
             seeks.push(r);
@@ -686,7 +759,7 @@ function workbenchHarness(o: WbOpts) {
       },
     },
     '~/lib/layout': { READABLE: {} },
-    '~/lib/ui': { TYPE: {}, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
+    '~/lib/ui': { TYPE, CONTROL, RADIUS, SPACE, usePalette: () => new Proxy({}, { get: () => '#123456' }), withAlpha: () => '' },
     '~/compare/ui/compare-palette': { useComparePalette: () => new Proxy({}, { get: () => '#123456' }) },
     '~/shell/icon': { Icon: 'Icon' },
     '~/shell/press': { Press: 'Press' },
@@ -723,6 +796,8 @@ function workbenchHarness(o: WbOpts) {
     schedules,
     seeks,
     confirms,
+    plays,
+    pinned,
     clock: () => lastClock,
     find: (pred: (n: { type: unknown; props: Record<string, unknown> }) => boolean) => findAll(tree, pred),
     /** 무대(영상 자리)가 이 크기로 놓였다고 알린다(onLayout) */
@@ -768,7 +843,412 @@ const texts = (x: Tree, out: string[] = []): string[] => {
 /** 작은 창 한 줄의 글(덩어리 · 단추 · 긴 글 모두) */
 type InspRowT = { key: string; h: number; node?: unknown; items?: { key: string; w: number; node: unknown }[]; text?: { s: string }; head?: boolean };
 const rowTexts = (r: InspRowT) => [...texts(r.node as Tree), ...(r.text ? [r.text.s] : []), ...(r.items ?? []).flatMap((it) => texts(it.node as Tree))];
+async function runPickerControls(check: Check) {
+  await check('영상 선택은 즐겨찾기를 필터에서 바꾸고 한 쪽일 때 쪽 버튼을 보이지 않는다', () => {
+    const rt = hookRuntime();
+    const react = { ...rt.api, useDeferredValue: (v: unknown) => v, memo: (component: unknown) => component };
+    const mocks = { ...base(react), '@/lib/my-videos': myVideos, '~/pitch/store': { usePathThumbs: () => ({}) } };
+    const { ComparePicker } = compile('native/src/compare/ui/compare-picker.tsx', {
+      ...mocks,
+      'expo-image': { Image: 'Image' },
+      '@/lib/phone-video-path': phoneVideoPath,
+      '@/lib/pitch-stats': {},
+      '~/compare/recent-photos': { recentPhotosSupported: false, useRecentPhotos: () => ({ photos: { status: 'loading' } }) },
+      '~/compare/workspace-layout': wsLayout,
+      '~/compare/ui/workspace-parts': partsModule(react),
+      '~/videos/filters': { useGalleryUi: () => [{ filter: { ...myVideos.EMPTY_VIDEO_FILTER, favoriteOnly: true }, order: 'new' }, () => {}] },
+      '~/videos/gallery-parts': { FilterSheet: 'FilterSheet', MAX_FONT: 2, tileTextHeight: () => 56 },
+      '~/videos/outbox': { videoOutbox: { subscribe() {}, snapshot: () => [] } },
+      '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+      '~/videos/text': { todayKey: () => '2026-11-30' },
+      '../../../modules/local-video': {},
+    }) as { ComparePicker: (props: unknown) => Tree };
+    const picker = rt.render(() => ComparePicker({ title: '비교할 영상', actions: [], picked: [], confirm: { label: '두 영상 비교' } }));
+    assert(!findAll(picker, n => n.type === 'Pager' || n.props.label === '★').length, '한 쪽 목록에 쪽 버튼과 별 바로가기 없음');
+    assert(findAll(picker, n => n.type === 'TextBtn' && n.props.label === '필터 1').length === 1, '즐겨찾기는 필터 배지에 포함');
+    rt.unmount();
+
+    const filter = hookRuntime();
+    const { FilterSheet } = compile('native/src/videos/gallery-parts.tsx', {
+      ...mocks,
+      react: { ...filter.api, memo: react.memo },
+      '@/lib/pitch-find': {},
+      'expo-image': { Image: 'Image' },
+      '~/shell/heading': { Segmented: 'Segmented' },
+      '~/shell/mini-calendar': {},
+      './text': {},
+    }) as { FilterSheet: (props: unknown) => Tree };
+    let applied = myVideos.EMPTY_VIDEO_FILTER;
+    const render = () => filter.render(() => FilterSheet({ items: [], filter: myVideos.EMPTY_VIDEO_FILTER, order: 'new', today: '2026-11-30', paged: true, onApply: (value: typeof applied) => { applied = value; } }));
+    const toggle = findAll(render(), n => n.props.label === '즐겨찾기만 보기')[0];
+    assert(toggle, '필터에 즐겨찾기 조건 표시');
+    (toggle.props.onPress as () => void)();
+    const apply = (render() as El).props.footer as El;
+    (apply.props.onPress as () => void)();
+    assert(applied.favoriteOnly, '즐겨찾기 조건 적용');
+    filter.unmount();
+  });
+
+  const assets = [0, 1, 2, 3, 4].map(i => ({ key: String(i), id: String(i), uri: `ph://${i}`, filename: `IMG_${i}.MOV`, duration: 8, creationTime: 0, width: 100, height: 100 }));
+  await check('새 세션에서 최근 사진 썸네일을 바로 표시하고 A·B를 고르면 세 번째 영상은 바뀌지 않는다', () => {
+    setScreen({ w: 320, h: 568, top: 20, bottom: 0, fs: 1 });
+    const rt = hookRuntime();
+    const react = { ...rt.api, useDeferredValue: (v: unknown) => v };
+    let picked: sessionDraft.VideoSlots<(typeof assets)[number]> = [null, null];
+    let loaded = false;
+    const { ComparePicker } = compile('native/src/compare/ui/compare-picker.tsx', {
+      ...base(react),
+      'expo-image': { Image: 'Image' },
+      '@/lib/my-videos': myVideos,
+      '@/lib/phone-video-path': phoneVideoPath,
+      '@/lib/pitch-stats': {},
+      '~/compare/recent-photos': { recentPhotosSupported: true, useRecentPhotos: (active: boolean) => {
+        loaded = active;
+        return { photos: { status: 'ready', assets } };
+      } },
+      '~/compare/workspace-layout': wsLayout,
+      '~/compare/ui/workspace-parts': partsModule(react),
+      '~/pitch/store': { usePathThumbs: () => ({}) },
+      '~/videos/filters': { useGalleryUi: () => [{ filter: myVideos.EMPTY_VIDEO_FILTER, order: 'new' }, () => {}] },
+      '~/videos/gallery-parts': { MAX_FONT: 2, tileTextHeight: () => 60 },
+      '~/videos/outbox': { videoOutbox: { subscribe() {}, snapshot: () => [] } },
+      '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+      '~/videos/text': { todayKey: () => '2026-11-30', durationText: () => '0:08' },
+      '../../../modules/local-video': {},
+    }) as { ComparePicker: (props: unknown) => Tree };
+    const render = () => rt.render(() => ComparePicker({
+      title: '새 비교 세션', max: 2, actions: [],
+      picked: picked.map(p => p?.uri ?? null),
+      selection: picked.map(p => p && { label: p.filename }),
+      onRemove: (i: number) => { picked = i === 0 ? [null, picked[1]] : [picked[0], null]; },
+      recentPhotos: { onPick: (p: (typeof assets)[number]) => { picked = sessionDraft.toggleVideoSlot(picked, p); } },
+      confirm: { label: '비교 세션 만들기' },
+    }));
+    const grid = findAll(render(), n => n.type === 'View' && typeof n.props.onLayout === 'function')[0];
+    (grid.props.onLayout as (event: unknown) => void)({ nativeEvent: { layout: { width: 288, height: 210 } } });
+    const library = () => findAll(render(), n => n.type === 'PhotoLibraryGrid')[0].props;
+    const choose = (i: number) => (library().onPick as (p: (typeof assets)[number]) => void)(assets[i]);
+    assert(loaded && library().width === 288, '작은 화면에 기기 영상 목록을 바로 엶');
+    choose(0);
+    choose(1);
+    assert(library().full && findAll(render(), n => n.type === 'Pager').length === 0, '연속 스크롤 목록에서 A·B 선택 완료');
+    choose(2);
+    assert(picked[0]?.id === '0' && picked[1]?.id === '1', '추가 선택으로 A·B가 바뀌지 않음');
+    const clearA = findAll(render(), n => n.props.label === 'A 영상 선택 해제')[0];
+    (clearA.props.onPress as () => void)();
+    choose(2);
+    assert(picked[0]?.id === '2' && picked[1]?.id === '1', 'B를 유지하고 A만 교체');
+    rt.unmount();
+  });
+
+  await check('최근 사진은 확정할 때만 가져오고 세션 저장이 끝난 다음 두 영상을 연다', async () => {
+    const savedDocs = new Map<string, string>();
+    const disk = storage.createStorage({
+      read: async key => savedDocs.get(key) ?? null,
+      write: async (key, value) => { savedDocs.set(key, value); },
+      move: async (from, to) => { savedDocs.set(to, savedDocs.get(from)!); savedDocs.delete(from); },
+      list: async () => [...savedDocs.keys()],
+      remove: async key => { savedDocs.delete(key); },
+    }, 'u1', { lockKey: 'session-ui' });
+    const imported: string[] = [];
+    let unavailable: string | null = null;
+    const rawPicks: boolean[] = [];
+    let opened: doc.ComparisonDocument | null = null;
+    const reference = { ...pairDoc(0).sources[0], label: '불펜 기준', events: { release: 2.25 } };
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    const mount = () => {
+      const rt = hookRuntime();
+      const { CompareSessionPicker } = compile('native/src/compare/ui/session-picker.tsx', {
+        ...base(rt.api),
+        '~/compare/session-draft': sessionDraft,
+        '~/compare/sources': { todayVsPast: () => null },
+        '~/compare/store': {
+          useCompareStore: () => ({ references: [reference] }), compareStorage: () => disk, discardImported: async () => {}, filesPickSupported: () => true,
+          holdPaths() {}, releaseHold() {}, refreshRecent() {},
+          importForCompare: async (_kind: string, multi: boolean) => {
+            rawPicks.push(multi);
+            return { error: null, sources: [{ path: 'u1/raw-video', origin: 'photos', label: '원본', owned: true, date: null }] };
+          },
+          importRecentForCompare: async (photos: typeof assets) => photos.some(p => p.uri === unavailable)
+            ? { error: 'original', sources: [], failedPhotoUris: [unavailable] }
+            : ({
+            error: null,
+            sources: photos.map(p => {
+              imported.push(p.id);
+              return { path: `u1/local-${p.id}`, origin: 'photos', label: p.filename, owned: true, date: null };
+            }),
+          }),
+        },
+        '~/compare/ui/compare-picker': { ComparePicker: 'ComparePicker' },
+        '~/compare/ui/workbench': {},
+        '~/shell/toast': { toast() {} },
+        '~/videos/filters': { startPickUi() {} },
+        '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+        '~/videos/text': { todayKey: () => '2026-11-30' },
+      }) as { CompareSessionPicker: (props: unknown) => Tree };
+      const tree = () => rt.render(() => CompareSessionPicker({
+        owner: 'u1', onBack() {}, onCreated: (d: doc.ComparisonDocument) => { opened = d; },
+      }));
+      const render = () => findAll(tree(), n => n.type === 'ComparePicker')[0].props;
+      const trim = () => findAll(tree(), n => n.type === 'SessionTrim')[0]?.props;
+      const choose = (id: number) => (render().recentPhotos as { onPick: (p: (typeof assets)[number]) => void }).onPick(assets[id]);
+      const next = () => (render().confirm as { onPress: () => void }).onPress();
+      const save = () => {
+        const review = trim();
+        assert(review, '저장 전 구간 확인 화면');
+        (review.onCreate as (d: doc.ComparisonDocument) => void)(review.initial as doc.ComparisonDocument);
+      };
+      const pickReference = () => (render().extra as { items: { onPress: () => void }[] }).items[0].onPress();
+      return { render, trim, choose, next, save, pickReference, unmount: rt.unmount };
+    };
+    let picker = mount();
+    picker.choose(0);
+    picker.choose(1);
+    (picker.render().onRemove as (i: number) => void)(0);
+    picker.choose(2);
+    assert(imported.length === 0, '고르는 동안 파일 복사 없음');
+    assert((picker.render().confirm as { enabled: boolean }).enabled, '두 개를 골라야 구간 확인 가능');
+    picker.next();
+    picker.next();
+    await settle();
+    assert(picker.trim() && !opened && (await disk.recent(Infinity)).length === 0, '구간 확인만으로 세션이 저장되지 않음');
+    picker.save();
+    await settle();
+    const entry = (await disk.recent(Infinity))[0];
+    const loaded = await disk.load(entry.id);
+    assert(imported.join(',') === '2,1' && opened && loaded.ok &&
+      loaded.doc.revision === 1 && doc.activePair(loaded.doc)?.semantic === 'start' &&
+      entry.labels.join(',') === 'IMG_2.MOV,IMG_1.MOV', '선택한 A·B만 한 번 저장하고 시작점 복원');
+    picker.unmount();
+    picker = mount();
+    picker.pickReference();
+    picker.choose(1);
+    picker.next();
+    await settle();
+    picker.save();
+    await settle();
+    const reused = opened as doc.ComparisonDocument | null;
+    assert(reused?.sources[0].path === reference.path && reused.sources[0].events.release === 2.25 &&
+      reused.sources[1].path === 'u1/local-1' && imported.join(',') === '2,1,1', '기준 A와 표시를 재사용하고 고른 B만 사진 앱에서 복사');
+    unavailable = assets[1].uri;
+    picker.unmount();
+    picker = mount();
+    picker.pickReference();
+    picker.choose(1);
+    picker.next();
+    await settle();
+    const retry = picker.render().actions as { label: string; onPress: () => void }[];
+    assert(retry.length === 1 && retry[0].label === 'B 원본 다시 선택', '원본에 접근할 수 없는 B만 다시 선택');
+    retry[0].onPress();
+    await settle();
+    picker.next();
+    await settle();
+    picker.save();
+    await settle();
+    const recovered = opened as doc.ComparisonDocument | null;
+    assert(rawPicks.length === 1 && !rawPicks[0] && recovered?.sources[0].path === reference.path &&
+      recovered.sources[1].path === 'u1/raw-video', 'A를 유지하면서 B의 사진 원본으로 세션 생성');
+    picker.unmount();
+
+    const route = hookRuntime();
+    const loader = hookRuntime();
+    let hooks = route.api;
+    const react = {
+      useState: (v: unknown) => hooks.useState(v),
+      useEffect: (fn: () => void, deps: unknown[]) => hooks.useEffect(fn, deps),
+    };
+    let params: { new?: string; doc?: string; src?: string } = { new: '1', src: 'home' };
+    const { default: PitchCompareScreen } = compile('native/src/app/pitch/compare.tsx', {
+      ...base(react),
+      'expo-router': { useLocalSearchParams: () => params, router: {
+        push: (target: { params: typeof params }) => { params = target.params; },
+      } },
+      '~/compare/session-draft': sessionDraft,
+      '~/compare/store': { compareStorage: () => disk, useCompareStore: () => ({ owner: 'u1' }) },
+      '~/compare/ui/choice-menu': { ChoiceMenuHost: 'ChoiceMenuHost' },
+      '~/compare/ui/session-picker': { CompareSessionPicker: 'CompareSessionPicker' },
+      '~/compare/ui/session-list': { CompareSessions: 'CompareSessions' },
+      '~/compare/ui/workbench': { Workbench: 'Workbench' },
+      '~/compare/workspace-layout': wsLayout,
+      '~/pitch/api': {},
+      '~/pitch/store': {},
+      '~/videos/store': { useMyVideos: () => ({ items: [] }) },
+    }) as { default: () => El };
+    const routeChild = PitchCompareScreen().props.children as El;
+    const renderRoute = () => route.render(() => (routeChild.type as (props: unknown) => El)(routeChild.props));
+    const hub = renderRoute();
+    assert(hub.type === 'CompareSessions', '홈 바로가기가 전체 세션을 엶');
+    (hub.props.onOpen as (id: string) => void)(entry.id);
+    const docLoader = renderRoute();
+    hooks = loader.api;
+    const renderLoader = () => loader.render(() => (docLoader.type as (props: unknown) => El)(docLoader.props));
+    renderLoader();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const workbench = renderLoader();
+    assert(workbench.type === 'Workbench' && workbench.props.start === 'compare' &&
+      (workbench.props.initial as doc.ComparisonDocument).active.b, '세션을 한 번 누르면 두 영상 비교로 바로 열림');
+    loader.unmount();
+    route.unmount();
+  });
+}
 async function runWorkbench(check: Check) {
+  await runPickerControls(check);
+  await check('새 비교는 시작점에서 전체 프레임으로 열리고 한 번 눌러 같은 두 재생기를 겹친다', async () => {
+    const initial = doc.startPairAtBeginning(doc.createDocument('u1', [
+      { path: 'a', origin: 'log', owned: false, label: null, date: null },
+      { path: 'b', origin: 'log', owned: false, label: null, date: null },
+    ], new Date().toISOString()));
+    const h = workbenchHarness({ initial, start: 'compare' });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    h.stage(320, 300);
+    const mode = () => h.find(n => n.props.label === '비교 보기 방식')[0].props;
+    assert(mode().value === 'split' && h.panes().every(p => p.props.display === 'full'), '처음은 두 영상 전체');
+    assert(doc.activePair(initial)?.semantic === 'start' && !h.players.a?.playing && !h.players.b?.playing, '시작점에서 멈춰 있음');
+    (mode().onChange as (v: string) => void)('overlay');
+    h.render();
+    const slider = h.find(n => n.type === 'Scrubber' && n.props.label === '위 영상 진하기')[0];
+    (slider.props.onSeek as (n: number) => void)(0.8);
+    h.render();
+    const layer = (side: string) => h.panes().find(n => n.props.side === side)!.props.layer as { opacity: number; role: string };
+    assert(layer('b').opacity === 0.8 && layer('a').opacity === 1, 'B 진하기만 바뀜');
+    h.press('위 영상 A와 B 바꾸기');
+    assert(layer('a').role === 'top' && layer('a').opacity === 0.8, '위 영상 교체');
+    h.press('B 위치');
+    const adjust = h.find(n => n.type === 'OverlayAdjust')[0];
+    (adjust.props.onChange as (v: geometry.Registration) => void)({ dx: 0.2, dy: -0.1, scale: 1.5 });
+    h.render();
+    h.press('완료');
+    (mode().onChange as (v: string) => void)('split');
+    h.render();
+    const pair = doc.activePair(h.schedules.at(-1)!)!;
+    assert(!h.panes().some(n => n.props.layer) && pair.overlay.reg.scale === 1.5 && pair.overlay.reg.dx === 0.2 && pair.semantic === 'start', '분할 복귀 후 위치와 기준 보존');
+    h.unmount();
+  });
+  await check('B 영상 끌기와 두 손가락 확대는 반전된 A 좌표계와 접점 변경을 처리한다', () => {
+    const rt = hookRuntime();
+    const { OverlayAdjust } = compile('native/src/compare/ui/overlay-adjust.tsx', transformMocks(rt.api)) as { OverlayAdjust: (props: unknown) => El };
+    let value: geometry.Registration = { ...geometry.IDENTITY_REG };
+    const view = rt.render(() => OverlayAdjust({ base: { x: 0, y: 0, w: 200, h: 100, mirror: true }, value, onChange: (v: geometry.Registration) => { value = v; } }));
+    const input = transformInput(view);
+    input.send('onTouchesDown', [[0, 100, 50]]);
+    input.send('onTouchesMove', [[0, 120, 60]]);
+    near(value.dx, -0.1, '반전된 가로 이동'); near(value.dy, 0.1, '세로 이동');
+    input.send('onTouchesDown', [[0, 100, 60], [1, 140, 60]]);
+    input.send('onTouchesMove', [[1, 160, 60], [0, 80, 60]]);
+    near(value.scale, 2, '핀치 두 배'); near(value.dx, -0.1, '중심점 보존');
+    input.send('onTouchesUp', [[0, 80, 60], [1, 160, 60]], [[1, 160, 60]]);
+    near(value.dx, -0.1, '접점 변경 시 점프 없음');
+    input.send('onTouchesMove', [[0, 90, 60]]);
+    near(value.dx, -0.15, '남은 손가락으로 바로 이동');
+  });
+  const openChoiceMenu = (title: string, choices: { label: string; run?: () => void; description?: string; icon?: string; children?: { label: string; run: () => void }[] }[], placement?: 'top', reduceMotion = false) => {
+    const host = hookRuntime();
+    const list = hookRuntime();
+    let active = host;
+    const react = { createContext: () => ({ Provider: 'Provider' }), useState: (v: unknown) => active.api.useState(v), useRef: (v: unknown) => active.api.useRef(v) };
+    const { ChoiceMenuHost } = compile('native/src/compare/ui/choice-menu.tsx', {
+      ...base(react),
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useReducedMotion: () => reduceMotion,
+        Easing: { out: (curve: unknown) => curve },
+        FadeInUp: { duration: (duration: number) => ({ easing: () => ({ withInitialValues: (initial: unknown) => ({ duration, initial }) }) }) },
+      },
+    }) as { ChoiceMenuHost: (props: unknown) => El };
+    const renderHost = () => host.render(() => ChoiceMenuHost({ children: null }));
+    (renderHost().props.value as (title: string, actions: unknown[], placement?: 'top') => void)(title, choices, placement);
+    const modal = findAll(renderHost(), n => n.type === 'Modal')[0];
+    const child = modal.props.children as El;
+    active = list;
+    return {
+      render: () => list.render(() => (child.type as (p: unknown) => Tree)(child.props)),
+      dismiss: modal.props.onDismiss as () => void,
+      modalAnimation: modal.props.animationType,
+      unmount: () => { list.unmount(); host.unmount(); },
+    };
+  };
+  await check('영상 가져오기는 작은 폰의 큰 글자에서도 상단에 아이콘 버튼 셋이 내려오며 열린다', () => {
+    setScreen({ w: 320, h: 568, top: 20, bottom: 0, fs: 2 });
+    let picked = '';
+    const choices = [
+      { label: '사진 앱에서', icon: 'image-plus', run: () => { picked = 'photos'; } },
+      { label: '바로 촬영', icon: 'video', run: () => { picked = 'camera'; } },
+      { label: '파일에서', icon: 'folder', run: () => { picked = 'files'; } },
+    ];
+    const menu = openChoiceMenu('영상 가져오기', choices, 'top');
+    const tree = menu.render();
+    const sheet = findAll(tree, n => !!n.props.accessibilityViewIsModal)[0];
+    const overlay = flat((tree as El).props.style);
+    const entering = sheet.props.entering as { duration: number; initial: { opacity: number; transform: { translateY: number }[] } };
+    assert(overlay.justifyContent === 'flex-start' && overlay.paddingTop === 20 + CONTROL.icon + 8, '상단 단추 아래');
+    assert(entering?.duration === 180 && entering.initial.opacity === 0 && entering.initial.transform[0].translateY < 0, '위에서 내려오는 모션');
+    const buttons = choices.map(choice => {
+      const button = findAll(tree, n => n.props.accessibilityLabel === choice.label)[0];
+      assert(button && Number(flat(button.props.style).minHeight) >= 64, `넓은 버튼 ${choice.label}`);
+      assert(findAll(button.props.children as Tree, n => n.type === 'Icon' && n.props.name === choice.icon).length === 1, `아이콘 ${choice.icon}`);
+      return button;
+    });
+    assert(Number(flat(sheet.props.style).gap) >= 12 && !findAll(tree, n => n.props.accessibilityLabel === '다음 쪽').length, '메뉴 간격과 한 쪽 배치');
+    (buttons[2].props.onPress as () => void)();
+    assert(!picked, '창이 닫힐 때까지 파일 앱 대기');
+    menu.dismiss();
+    assert(String(picked) === 'files', '파일 선택 연결');
+    menu.unmount();
+    const still = openChoiceMenu('영상 가져오기', choices, 'top', true);
+    const stillSheet = findAll(still.render(), n => !!n.props.accessibilityViewIsModal)[0];
+    assert(!stillSheet.props.entering && still.modalAnimation === 'none', '동작 줄이기 설정');
+    still.unmount();
+    setScreen(DEV.p14);
+  });
+  await check('가로 작은 화면에서 비교 설정의 설명과 다음 쪽을 보고 하위 설정에서 돌아온다', () => {
+    setScreen({ w: 568, h: 320, top: 0, bottom: 0, fs: 2 });
+    const menu = openChoiceMenu('비교 설정', [
+      { label: '재생과 싱크', description: '재생 속도, 소리와 기준 장면', icon: 'gauge', children: [{ label: '소리', run() {} }] },
+      { label: '영상과 세션', description: '영상 교체, 기준 영상 저장, 세션 관리', icon: 'film', run() {} },
+    ], 'top');
+    const root = menu.render() as El;
+    const sheet = findAll(root, n => !!n.props.accessibilityViewIsModal)[0];
+    const rows = findAll(root, n => n.type === 'Press' && n.props.accessibilityState !== undefined);
+    const style = flat(root.props.style);
+    const card = flat(sheet.props.style);
+    const pager = findAll(root, n => n.props.accessibilityLabel === '다음 쪽').length ? 44 : 0;
+    const minHeight = Number(style.paddingTop) + Number(style.paddingBottom) + 24 + 48 + pager +
+      rows.reduce((h, row) => h + Number(flat(row.props.style).minHeight), 0) + Number(card.gap) * (rows.length + (pager ? 1 : 0));
+    assert(minHeight <= 320, '긴 설명과 쪽 이동이 화면 안에 들어감');
+    (rows[0].props.onPress as () => void)();
+    assert(findAll(menu.render(), n => n.props.accessibilityLabel === '소리').length === 1, '같은 설정 창에서 하위 항목 열기');
+    const back = findAll(menu.render(), n => n.props.accessibilityLabel === '설정 목록으로')[0];
+    (back.props.onPress as () => void)();
+    assert(findAll(menu.render(), n => n.props.accessibilityLabel === '재생과 싱크').length === 1, '목록 복귀');
+    menu.unmount();
+    setScreen(DEV.p14);
+  });
+  await check('작은 가로 화면의 큰 글자 메뉴는 모든 쪽을 넘길 수 있고 선택은 iOS 창이 닫힌 뒤 한 번 실행된다', () => {
+    setScreen({ w: 568, h: 320, top: 0, bottom: 0, fs: 2 });
+    let picked = 0;
+    const choices = Array.from({ length: 14 }, (_, i) => ({ label: `긴 이름의 비교 도구 ${i + 1}`, run: () => { picked++; } }));
+    const menu = openChoiceMenu('비교 옵션', choices);
+    const seen = new Set<string>();
+    for (let i = 0; i < choices.length; i++) {
+      const tree = menu.render();
+      assert(flat((tree as El).props.style).justifyContent === 'flex-end', '일반 도구 메뉴는 아래에서 열림');
+      const next = findAll(tree, n => n.props.accessibilityLabel === '다음 쪽')[0];
+      const actions = findAll(tree, n => n.type === 'Press' && typeof n.props.accessibilityState === 'object');
+      for (const a of actions) seen.add(texts(a.props.children as Tree).find(t => t.startsWith('긴 이름'))!);
+      if (!next || next.props.disabled) {
+        (actions[0].props.onPress as () => void)();
+        break;
+      }
+      (next.props.onPress as () => void)();
+    }
+    assert(seen.size === choices.length && picked === 0, '모든 선택과 dismiss 대기');
+    menu.dismiss();
+    assert(Number(picked) === 1, '선택 한 번 실행');
+    menu.unmount();
+    setScreen(DEV.p14);
+  });
   await check('UI01 한 화면 — 굴리는 판이 없고, 그리기를 켜도 · 그리는 동안에도 없음(뒤로 쓸기만 막음)', async () => {
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
     h.ready('a');
@@ -816,8 +1296,8 @@ async function runWorkbench(check: Check) {
     await h.settle();
     const zoomed = h.panes().find((x) => x.props.side === 'a')!.props.view as { zoom: number };
     assert(zoomed.zoom === 3, 'A 확대');
-    sheetPick.label = 'A · B 바꾸기';
-    const more = h.find((n) => n.props.accessibilityLabel === '더보기')[0];
+    sheetPick.label = 'A · B 영상 자리 바꾸기';
+    const more = h.find((n) => n.props.accessibilityLabel === '비교 설정')[0];
     (more.props.onPress as () => void)();
     await h.settle();
     const newA = h.panes().find((x) => x.props.side === 'a')!.props.view as { zoom: number };
@@ -830,7 +1310,7 @@ async function runWorkbench(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '싱크와 구간 반복');
     await h.settle();
     const insp = h.find((n) => n.type === 'Inspector')[0];
     assert(insp, '맞추기 작은 창');
@@ -1092,7 +1572,7 @@ async function runSingleScreen(check: Check) {
     await h.settle();
     h.stage(382, 560);
     const k0 = keysOf(h);
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '화면 배치');
     const seg = (label: string) => inRows(h, (n) => n.type === 'Seg' && n.props.label === label)[0];
     (seg('영상 배치').props.onChange as (v: string) => void)('stack');
     h.render();
@@ -1100,7 +1580,9 @@ async function runSingleScreen(check: Check) {
     const a = rectOf(h, 'a')!;
     const b = rectOf(h, 'b')!;
     assert(b.y >= a.y + a.h, '위아래로 놓임');
-    (seg('영상 배치').props.onChange as (v: string) => void)('overlay');
+    assert(!(seg('영상 배치').props.options as { value: string }[]).some(o => o.value === 'overlay'), '겹침은 상단에서만 전환');
+    const viewMode = () => h.find(n => n.type === 'Seg' && n.props.label === '비교 보기 방식')[0];
+    (viewMode().props.onChange as (v: string) => void)('overlay');
     h.render();
     assert(keysOf(h) === k0, '겹쳐 보기에서도 같은 칸');
     /* IM05 — 예전 '겹친 판 하나(OverlayBox)'를 걷고, 같은 두 칸(같은 재생기)을 같은 자리에 겹친다 */
@@ -1109,7 +1591,13 @@ async function runSingleScreen(check: Check) {
     assert(ra != null && rb != null && JSON.stringify(ra) === JSON.stringify(rb), '겹쳐 보기 — 두 칸이 같은 자리(재생기 그대로)');
     assert(h.find((n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'OverlayBox').length === 0, '따로 그리는 겹친 판 없음');
     assert((h.panes().find((x) => x.props.side === 'b')!.props.layer as { role: string }).role === 'top', '위 겹은 B');
-    (seg('영상 배치').props.onChange as (v: string) => void)('auto');
+    selectOption(h, '화면 배치');
+    assert(!seg('영상 배치') && !inRows(h, n => /진하기|위 영상을 .*바꾸기/.test(String(n.props.label ?? n.props.a11y ?? ''))).length, '겹침에서는 중복 배치·진하기·위 영상 조작 없음');
+    assert(inRows(h, n => n.props.label === '반반 나누기').length === 1, '반반 비교는 계속 쓸 수 있음');
+    (viewMode().props.onChange as (v: string) => void)('split');
+    h.render();
+    selectOption(h, '화면 배치');
+    assert(seg('영상 배치').props.value === 'stack', '겹침에서 돌아와도 분할 배치 유지');
     h.render();
     (seg('크게 볼 영상').props.onChange as (v: string) => void)('focusB');
     h.render();
@@ -1128,9 +1616,13 @@ async function runSingleScreen(check: Check) {
     const seeks0 = h.schedules.length;
     const tl = () => h.find((n) => n.type === 'Timeline').length;
     assert(tl() === 1, '처음엔 도구가 보임');
-    h.press('도구 숨기기');
+    const hideTools = () => {
+      sheetPick.label = '도구 숨기기';
+      h.press('비교 설정');
+    };
+    hideTools();
     assert(tl() === 0, '숨기면 타임라인 걷힘');
-    assert(h.find((n) => n.props.accessibilityLabel === '더보기').length === 0, '머리 줄 걷힘');
+    assert(h.find((n) => n.props.accessibilityLabel === '비교 설정').length === 0, '머리 줄 걷힘');
     assert(h.find((n) => n.props.accessibilityLabel === '도구 보이기').length === 1, '도구 보이기 하나');
     assert(keysOf(h) === k0, '같은 칸(재생기)');
     h.stage(382, 760);
@@ -1142,10 +1634,10 @@ async function runSingleScreen(check: Check) {
     }
     h.press('도구 보이기');
     assert(tl() === 1, '도구 보이기로 돌아옴');
-    h.press('도구 숨기기');
+    hideTools();
     h.back();
     assert(tl() === 1, '뒤로는 먼저 도구만 되살림(나가지 않음)');
-    h.press('도구 숨기기');
+    hideTools();
     (h.panes().find((x) => x.props.side === 'a')!.props.onFocus as () => void)();
     h.render();
     assert(tl() === 1, '영상을 누르면 돌아옴');
@@ -1161,12 +1653,14 @@ async function runSingleScreen(check: Check) {
     const play = () => h.find((n) => n.props.accessibilityLabel === '함께 재생' || n.props.accessibilityLabel === '함께 멈춤').length;
     assert(tl() === 1 && play() === 1, '보기');
     for (const tool of ['그리기', '장면', '메모']) {
-      h.press(tool);
+      if (tool === '장면') selectOption(h, '투구 장면 표시');
+      else if (tool === '메모') selectOption(h, '메모');
+      else h.press(tool);
       assert(tl() === 1, `${tool} — 타임라인`);
       assert(h.find((n) => n.type === 'Seg' && n.props.label === '재생 대상').length === 1, `${tool} — 함께 · A · B`);
       h.press('도구 끝내기');
     }
-    h.press('메모');
+    selectOption(h, '메모');
     h.press(`A ${timing.clock(2)} 메모 쓰기`);
     assert(h.find((n) => n.type === 'NoteEditor').length === 1, '메모 쓰기 줄');
     assert(tl() === 0, '메모 쓰기 동안 타임라인 자리에 편집 줄');
@@ -1180,19 +1674,53 @@ async function runSingleScreen(check: Check) {
     h.press(`A ${timing.clock(2)} 메모 쓰기`);
     assert(h.find((n) => n.type === 'NoteEditor')[0].props.initial === '쓰던 글', '쓰던 글을 이어서');
   });
+  await check('비교 영상 위에서 가로로 끌어도 세션을 닫지 않는다', async () => {
+    const h = workbenchHarness({ initial: splitDoc(0) });
+    h.ready('a'); h.ready('b');
+    await h.settle();
+    const screen = h.find(n => n.type === 'Screen')[0];
+    assert((screen.props.options as { gestureEnabled: boolean }).gestureEnabled === false, '영상 드래그 중 네이티브 뒤로가기 비활성');
+    assert(h.find(n => n.props.accessibilityLabel === '뒤로').length === 1, '명시적 뒤로가기');
+    h.unmount();
+  });
+  await check('원터치 싱크가 화면에 멈춘 서로 다른 두 프레임을 즉시 새 기준으로 저장한다', async () => {
+    const h = workbenchHarness({ initial: splitDoc(0) });
+    h.ready('a'); h.ready('b');
+    await h.settle();
+    h.players.a!.currentTime = 3.25;
+    h.players.b!.currentTime = 5.5;
+    h.press('지금 두 장면 싱크 맞추기');
+    await h.settle();
+    const p = doc.activePair(h.schedules.at(-1)!)!;
+    assert(p.anchors.a === 3.25 && p.anchors.b === 5.5 && p.semantic === 'manual' && p.rel === 0, '서로 다른 현재 장면을 한 번에 연결');
+    assert(h.find(n => n.props.label === '비교 보기 방식').length === 1, '비교 화면 유지');
+    h.unmount();
+  });
+  await check('자른 첫 프레임의 플레이어 시각이 경계보다 조금 앞이어도 싱크를 맞춘다', async () => {
+    const start = 0.994736874;
+    const initial = doc.updatePair(splitDoc(0), { anchors: { a: start, b: 0 }, trims: { a: { start, end: 5 }, b: null } });
+    const h = workbenchHarness({ initial });
+    h.ready('a'); h.ready('b');
+    await h.settle();
+    h.players.a!.currentTime = 0.99;
+    h.players.b!.currentTime = 1.25;
+    h.press('지금 두 장면 싱크 맞추기');
+    await h.settle();
+    const pair = doc.activePair(h.schedules.at(-1)!);
+    assert(pair?.anchors.a === start && pair.anchors.b === 1.25, '원본 장면의 시간 오차를 자른 시작점으로 보정');
+    h.unmount();
+  });
   await check('UI05 맞추기 — 같은 타임라인 · 재생 줄로 A → B 지정, 취소하면 보던 비교 그대로', async () => {
     const h = workbenchHarness({ initial: { ...pairDoc(1.25), revision: 2 } });
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('맞추기 · 반복 · 배치');
-    const again = inRows(h, (n) => n.props.label === '장면 다시 맞추기')[0];
-    (again.props.onPress as () => void)();
-    h.render();
+    selectOption(h, '기준 장면을 하나씩 지정');
     assert(h.find((n) => n.type === 'Timeline').length === 1, '맞추기에도 같은 타임라인');
     const tgt = h.find((n) => n.type === 'Seg' && n.props.label === '재생 대상')[0];
     assert(tgt && JSON.stringify((tgt.props.options as { value: string }[]).map((o) => o.value)) === '["a","b"]', '맞추기는 A · B 만');
     assert(h.find((n) => n.props.label === 'A 착지 지정').length === 1, 'A 지정 단추');
+    assert(!h.find(n => typeof n.props.label === 'string' && n.props.label.includes('다듬기')).length, '재정렬 초안에서는 저장된 구간을 바꾸지 않음');
     (tgt.props.onChange as (v: string) => void)('b');
     h.render();
     assert(h.find((n) => n.props.label === 'B 착지 지정').length === 1, 'B 로 바꾸면 B 지정');
@@ -1201,6 +1729,73 @@ async function runSingleScreen(check: Check) {
     const last = h.schedules.at(-1)!;
     assert(JSON.stringify(doc.activePair(last)?.anchors) === '{"a":2,"b":3}' && doc.activePair(last)?.rel === 1.25, '기준 · 자리 그대로');
   });
+  await check('영상 자르기 첫 쪽에 대상과 양 끝 조절기가 함께 보이고, 편집 중에는 재생과 자동 반복을 시작할 수 없다', async () => {
+    setScreen({ w: 402, h: 874, top: 62, bottom: 34, fs: 1 });
+    const h = workbenchHarness({ initial: { ...pairDoc(3), revision: 2 } });
+    try {
+      h.ready('a'); h.ready('b');
+      await h.settle();
+      h.stage(402, 570);
+      h.press('영상 자르기');
+      const ip = insp(h)!;
+      const { plan, blocks } = checkInspector(ip, '트림 402×874');
+      const first = plan.pages[0].map(i => blocks[i].rowKey);
+      assert(first.includes('source') && first.includes('range'), 'A/B 선택과 손잡이가 첫 페이지');
+      const control = h.find(n => n.type === 'TrimControl')[0];
+      (control.props.onPreview as (time: number) => void)(1);
+      (control.props.onCommit as (edge: string, time: number) => void)('start', 1);
+      h.render();
+      const bar = h.find(n => n.type === 'Timeline')[0];
+      const play = bar.props.leading as El;
+      assert(play.props.disabled === true, '편집 중 재생 비활성');
+      (play.props.onPress as () => void)();
+      const repeat = h.find(n => n.props.accessibilityLabel === '구간 반복 켜기')[0];
+      assert(repeat.props.disabled === true, '편집 중 반복 자동 재생 비활성');
+      (repeat.props.onPress as () => void)();
+      await h.settle();
+      assert(h.plays.length === 0 && !h.players.a?.playing && !h.players.b?.playing, '선택한 장면에 멈춤');
+      h.back(); await h.settle();
+      assert(h.confirms.at(-1) === 3 && lastRel(h) === 3, '다듬기 전 공통 재생 자리로 돌아옴');
+      h.press('영상 자르기');
+      (h.find(n => n.type === 'TrimControl')[0].props.onPreview as (time: number) => void)(1);
+      h.render();
+      selectOption(h, '기준 장면을 하나씩 지정');
+      h.press('맞추기 취소, 전에 보던 비교로'); await h.settle();
+      assert(h.confirms.at(-1) === 3 && lastRel(h) === 3, '다듬기에서 재정렬로 바로 넘어가도 취소 시 공통 자리를 복원');
+    } finally {
+      h.unmount();
+      setScreen(DEV.p14);
+    }
+  });
+  await check('기준 영상의 릴리스를 재사용해 B를 지정하고, 같은 화면에서 반복과 겹침을 바꾼다', async () => {
+    const initial = doc.startPairAtBeginning(doc.updateSource(pairDoc(0), 'sa', { events: { release: 2.25 } }));
+    const h = workbenchHarness({ initial: { ...initial, revision: 2 } });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    selectOption(h, '기준 장면을 하나씩 지정');
+    assert(h.find(n => n.props.label === 'B 릴리스 지정').length === 1, '저장된 A 릴리스 다음 B를 바로 지정');
+    h.players.b!.currentTime = 4;
+    h.press('B 릴리스 지정');
+    assert(h.schedules.every(d => doc.activePair(d)?.semantic === 'start'), '적용하기 전에는 원래 기준 유지');
+    h.press('맞춘 장면으로 비교 보기, 멈춘 채 열어요');
+    await h.settle();
+    assert(JSON.stringify(doc.activePair(h.schedules.at(-1)!)?.anchors) === '{"a":2.25,"b":4}', 'A와 B 기준 확정');
+    selectOption(h, 'A를 기준 영상으로 저장');
+    assert(h.pinned.length === 1 && h.pinned[0].path === initial.sources[0].path && h.pinned[0].events.release === 2.25, '적용한 A 릴리스를 기준 영상과 함께 저장');
+    h.press('구간 반복 켜기');
+    const timeline = () => h.find(n => n.type === 'Timeline')[0].props;
+    assert(timeline().loopEdit && h.plays.length === 1, '한 번 눌러 손잡이와 반복 재생 시작');
+    (timeline().onHandle as (edge: string, t: number) => void)('end', 0.4);
+    h.render();
+    const view = h.find(n => n.props.label === '비교 보기 방식')[0];
+    (view.props.onChange as (mode: string) => void)('overlay');
+    h.render();
+    assert(doc.activePair(h.schedules.at(-1)!)?.loop?.end === 0.4 && h.plays.length === 1, '겹쳐 보기로 바꿔도 반복 범위 유지');
+    h.press('구간 반복 끄기');
+    assert(timeline().loop === null, '같은 자리에서 반복 해제');
+    h.unmount();
+  });
   await check('UI07 뒤로는 작은 창 → 도구 → 나가기 차례 · 작은 창은 하나만', async () => {
     let exited = 0;
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
@@ -1208,7 +1803,7 @@ async function runSingleScreen(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('장면');
+    selectOption(h, '투구 장면 표시');
     h.press('장면 결과, 구간 시간 · 2D 참고 측정');
     assert(inspector(h)?.props.title === '장면 결과', '결과 창');
     h.press(`A 착지, 안 짚음, 다른 장면 고르기`.replace('A 착지', 'A 앞발 착지'));
@@ -1240,26 +1835,41 @@ async function runSingleScreen(check: Check) {
     const last = h.schedules.at(-1);
     assert(!last || JSON.stringify(doc.activePair(last)?.anchors) === '{"a":2,"b":3}', '기준 그대로');
   });
-  await check('UI06 그리기 — 빠른 도구 넷 · 되돌리기 · 완료가 한 줄에, 완료하면 보기', async () => {
+  await check('UI06 모든 그리기 도구는 한 곳에서 고르고 되돌리기와 완료는 바로 누른다', async () => {
     const h = workbenchHarness({ initial: { ...pairDoc(0), revision: 2 } });
     h.ready('a');
     h.ready('b');
     await h.settle();
     h.press('그리기');
-    for (const l of ['선', '각도', '자유선', '점', '되돌리기', '그리기 끝내기']) assert(h.find((n) => n.props.label === l || n.props.a11y === l || n.props.accessibilityLabel === l).length >= 1, `없음: ${l}`);
+    const toolbar = h.find(n => n.type === 'ToolBar' && n.props.label === '그리기 도구 줄')[0] as unknown as BarEl;
+    assert(!toolbar.props.items.some(item => item.key.startsWith('q:')), '그리기 도구 중복 없음');
+    for (const l of ['되돌리기', '그리기 끝내기']) assert(h.find((n) => n.props.label === l || n.props.a11y === l).length >= 1, `없음: ${l}`);
     h.press('그리기 끝내기');
     assert(h.find((n) => n.props.accessibilityLabel === '뒤로').length === 1, '보기로');
+  });
+  await check('비교 도구는 네 개로 유지되고 영상 관리를 통해 교체할 수 있다', async () => {
+    const h = workbenchHarness({ initial: { ...splitDoc(0), revision: 2 } });
+    h.ready('a');
+    h.ready('b');
+    await h.settle();
+    const dock = h.find(n => n.props.accessibilityRole === 'toolbar' && n.props.accessibilityLabel === '도구')[0];
+    const buttons = findAll(dock.props.children as Tree, n => n.props.accessibilityRole === 'button');
+    assert(buttons.length === 4 && buttons.every(n => Number(flat(n.props.style).minHeight) === CONTROL.height), '일관된 높이의 네 가지 주요 도구');
+    sheetPick.label = 'A 영상 관리';
+    h.press('비교 설정');
+    assert(inRows(h, n => n.props.label === 'A 영상 바꾸기').length === 1, '영상 정보에서 교체하는 한 가지 경로');
+    h.press('A 영상 바꾸기');
+    assert(h.find(n => n.type === 'SourcePicker' && n.props.slot === 'a').length === 1, 'A 선택 창 연결');
+    h.unmount();
   });
 }
 
 /* ---- 그림 끌기 한 번 = 고침 한 번(UI06) — 실제 annotation-layer.tsx ---- */
 async function runDrawTransaction(check: Check) {
-  const chain: unknown = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : () => chain), apply: () => chain });
   const layerHarness = (props: Record<string, unknown>) => {
     const h = hookRuntime();
     const m = {
-      ...base(h.api),
-      'react-native-gesture-handler': { Gesture: chain, GestureDetector: 'GestureDetector' },
+      ...transformMocks(h.api),
       'react-native-svg': loose(),
       '~/compare/shape-edit': shapeEdit,
     };
@@ -1271,6 +1881,27 @@ async function runDrawTransaction(check: Check) {
     return { render, surface, tree: () => tree };
   };
   const pane = { w: 300, h: 400, aspect: 0.75 };
+  await check('분할 영상에서 이동하며 핀치해도 한 변환으로 적용하고 손을 바꿔도 이어진다', () => {
+    const views: geometry.ViewTransform[] = [];
+    const view = { ...geometry.IDENTITY_VIEW, zoom: 1.5 };
+    const layer = layerHarness({ pane, view, display: 'full', drawing: false, items: [], onView: (next: geometry.ViewTransform) => views.push(next) });
+    const input = transformInput(layer.tree());
+    input.send('onTouchesDown', [[0, 120, 200]]);
+    input.send('onTouchesDown', [[0, 120, 200], [1, 180, 200]]);
+    input.send('onTouchesMove', [[1, 210, 210], [0, 130, 210]]);
+    assert(views.length === 1, '한 이동에서 확대와 이동을 한 번만 갱신');
+    near(views[0].zoom, 2, '크기 유지');
+    near(views[0].panX, 20 / pane.w, '손가락 중심 가로 이동');
+    near(views[0].panY, 10 / pane.h, '손가락 중심 세로 이동');
+    input.send('onTouchesUp', [[0, 130, 210], [1, 210, 210]], [[1, 210, 210]]);
+    input.send('onTouchesMove', [[0, 140, 210]]);
+    near(views[1].zoom, 2, '한 손가락으로 바뀔 때 확대 유지');
+    near(views[1].panX, 30 / pane.w, '남은 손가락의 움직임만 반영');
+    input.send('onTouchesDown', [[0, 140, 210], [2, 240, 210]]);
+    input.send('onTouchesMove', [[2, 240, 210], [0, 140, 210]]);
+    near(views.at(-1)!.zoom, 2, '새 접점과 손가락 순서가 크기를 바꾸지 않음');
+    assert(input.transitions.join(',') === 'activate', '손을 번갈아 떼도 같은 조작');
+  });
   const line = { id: 'g1', sourceId: 'sa', span: { kind: 'always' }, geom: { kind: 'line', a: { u: 0.2, v: 0.2 }, b: { u: 0.8, v: 0.8 } }, color: '#fff', width: 3, metric: null, createdAt: '' };
   const ev = (x: number, y: number) => ({ nativeEvent: { locationX: x, locationY: y } });
   await check('UI06 고른 그림 끌기 — 끄는 동안 문서에 안 쓰고 손을 뗄 때 한 번(되돌리기 한 번)', async () => {
@@ -1356,7 +1987,7 @@ function checkBar(bar: BarEl, W: number, must: string[] = []) {
     if (real != null) assert(it.w + 0.5 >= real, `${bar.props.label}: '${it.key}' 폭을 ${it.w} 로 적었지만 실제 ${real}`);
     widths[it.key] = it.w;
   }
-  const plan = fit.planBarAdaptive(items, { width: W, maxRows, preferCompact });
+  const plan = fit.planBarAdaptive(items, { width: W, maxRows, preferCompact, gap: CONTROL.gap });
   for (const k of plan.compact) widths[k] = items.find((x) => x.key === k)!.compactW!;
   assert(fit.barFits(plan, widths), `${bar.props.label}: 폭 ${W} 안에 안 들어감 ${JSON.stringify(plan.lines)}`);
   for (const it of items) if (it.essential) assert(!plan.hidden.includes(it.key), `${bar.props.label}: 꼭 있어야 할 '${it.key}' 가 빠짐`);
@@ -1381,7 +2012,7 @@ const isLand = (d: Dev) => d.w > d.h && d.h < 520;
 /** 아래 도구 줄이 받는 폭(세로) · 오른쪽 칸 폭(가로 폰) */
 const barW = (d: Dev) => {
   const rootW = d.w - (d.left ?? 0) - (d.right ?? 0);
-  return isLand(d) ? sideWOf(rootW) - 12 : rootW - 16;
+  return isLand(d) ? sideWOf(rootW) - 12 : rootW - SPACE.side * 2;
 };
 /** 무대 높이 어림(화면 · 머리 · 줄들) — 시험의 무대 크기로 쓴다 */
 const stageOf = (d: Dev, fs: number) => {
@@ -1486,21 +2117,24 @@ async function runRemediation(check: Check) {
     return { ...d, revision: 2 };
   };
   const inspCases: { name: string; go: (h: ReturnType<typeof workbenchHarness>) => void }[] = [
-    { name: '맞추기 · 보기(겹쳐 보기 자리 맞춤 여덟)', go: (h) => h.press('맞추기 · 반복 · 배치') },
+    { name: '맞추기 · 보기(겹쳐 보기 자리 맞춤 여덟)', go: (h) => selectOption(h, '화면 배치') },
     {
       name: '투구 장면 여섯 고르기',
       go: (h) => {
-        h.press('장면');
+        selectOption(h, '투구 장면 표시');
         const chip = h.find((n) => typeof n.props.onPress === 'function' && /다른 장면 고르기$/.test(String(n.props.a11y ?? n.props.accessibilityLabel ?? '')))[0];
         (chip.props.onPress as () => void)();
         h.render();
       },
     },
-    { name: '장면 모음', go: (h) => h.press('장면 모음') },
+    { name: '장면 모음', go: (h) => {
+      sheetPick.label = '장면 모음';
+      h.press('비교 설정');
+    } },
     {
       name: '긴 메모',
       go: (h) => {
-        h.press('메모');
+        selectOption(h, '메모');
         const list = h.find((n) => typeof n.props.onPress === 'function' && /^메모 \d+개 보기$/.test(String(n.props.label ?? n.props.accessibilityLabel ?? '')))[0];
         (list.props.onPress as () => void)();
         h.render();
@@ -1509,11 +2143,11 @@ async function runRemediation(check: Check) {
     {
       name: 'A 영상 정보',
       go: (h) => {
-        sheetPick.label = 'A 영상 정보';
-        h.press('더보기');
+        sheetPick.label = 'A 영상 관리';
+        h.press('비교 설정');
       },
     },
-    { name: '재생', go: (h) => h.press(h.find((n) => /^재생 속도/.test(String(n.props.a11y ?? '')))[0]?.props.a11y as string) },
+    { name: '소리와 시각', go: h => selectOption(h, '소리와 시각') },
   ];
   for (const [dn, d] of Object.entries(DEV) as [string, Dev][])
     for (const fs of [1, 2])
@@ -1535,7 +2169,7 @@ async function runRemediation(check: Check) {
   await check('SS02 증거 재현 — 겹쳐 보기 여덟 동작이 본문 96 의 한 덩어리(144)로 남지 않음', async () => {
     const h = await open(DEV.p14, 1, richDoc());
     h.stage(264, 172);
-    h.press('맞추기 · 반복 · 배치');
+    selectOption(h, '화면 배치');
     await h.settle();
     checkInspector(insp(h)!, '겹쳐 보기');
   });
@@ -1564,7 +2198,7 @@ async function runRemediation(check: Check) {
   for (const c of kbCases)
     await check(`SS03 ${c.name} — 저장 · 닫기 · 쓰는 줄이 자판 위에 다 들어감`, async () => {
       const h = await open(c.d, c.fs);
-      h.press('메모');
+      selectOption(h, '메모');
       h.press(`A ${timing.clock(2)} 메모 쓰기`);
       emitKeyboard('keyboardWillShow', kbEvent(c.d, c.kb));
       emitKeyboard('keyboardWillChangeFrame', kbEvent(c.d, c.kb));
@@ -1758,7 +2392,7 @@ async function runRemediation(check: Check) {
     h.ready('a');
     h.ready('b');
     await h.settle();
-    h.press('메모');
+    selectOption(h, '메모');
     h.press(`A ${timing.clock(2)} 메모 쓰기`);
     const ed1 = h.find((n) => n.type === 'NoteEditor')[0];
     (ed1.props.onDraft as (t: string, c: number) => void)('쓰던 글', 4);
@@ -1772,7 +2406,7 @@ async function runRemediation(check: Check) {
     h2.ready('a');
     h2.ready('b');
     await h2.settle();
-    h2.press('메모');
+    selectOption(h2, '메모');
     h2.press(`A ${timing.clock(2)} 메모 쓰기`);
     const ed = h2.find((n) => n.type === 'NoteEditor')[0];
     assert(ed.props.initial === '쓰던 글', `다시 켠 뒤 초안: ${JSON.stringify(ed.props.initial)}`);
@@ -1899,7 +2533,9 @@ async function runRemediation(check: Check) {
         const h = await open(d, fs);
         const bar = h.find((n) => n.type === 'ToolBar' && n.props.label === '재생 줄')[0] as unknown as BarEl | undefined;
         assert(bar, '재생 줄');
-        checkBar(bar!, d.w - (d.left ?? 0) - (d.right ?? 0) - 16, ['target', 'prev', 'play', 'next', 'rate']);
+        checkBar(bar!, d.w - (d.left ?? 0) - (d.right ?? 0) - SPACE.side * 2, ['target', 'prev', 'next', 'rate']);
+        const floating = h.find(n => n.props.testID === 'compare-floating-playback')[0];
+        assert(floating && findAll(floating, n => n.type === 'Timeline' && !!n.props.leading).length === 1, '영상 위에 재생과 타임라인이 한 곳에 있음');
       }
   });
 
@@ -1912,7 +2548,9 @@ async function runRemediation(check: Check) {
     };
     capped('보기');
     for (const t of ['그리기', '장면', '메모']) {
-      h.press(t);
+      if (t === '장면') selectOption(h, '투구 장면 표시');
+      else if (t === '메모') selectOption(h, '메모');
+      else h.press(t);
       capped(t);
       h.press('도구 끝내기');
     }
@@ -1943,12 +2581,14 @@ async function runRemediation(check: Check) {
     h.press('A 착지 지정');
     assert(h.find((n) => n.props.label === 'B 착지 지정').length === 1, 'A 다음 B');
     h.press('B 착지 지정');
-    const go = h.find((n) => n.type === 'TextBtn' && n.props.label === '비교 보기')[0];
+    const go = h.find((n) => n.type === 'TextBtn' && n.props.label === '기준 적용')[0];
     assert(!!go && !!go.props.primary, '비교 보기(주 단추)');
-    assert(!h.find((n) => n.type === 'TextBtn' && !!n.props.primary && n.props.label !== '비교 보기').length, '주 단추는 하나');
+    assert(!h.find((n) => n.type === 'TextBtn' && !!n.props.primary && n.props.label !== '기준 적용').length, '주 단추는 하나');
     (go.props.onPress as () => void)();
     await h.settle();
     assert(!h.players.a!.playing && !h.players.b!.playing, '멈춘 채');
     assert(h.find((n) => n.type === 'Timeline')[0]?.props.label === '기준 장면부터 함께 재생할 위치', '함께 보기');
   });
 }
+
+export { hookRuntime, compile, base, findAll, workbenchHarness, transportHarness, pairDoc };

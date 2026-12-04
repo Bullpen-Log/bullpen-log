@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { answerCoachWeekAsk } from '@/app/actions/coach';
@@ -5,7 +6,7 @@ import { WEEKDAY_LABELS } from '@/lib/coach/answers';
 import { WEEK_PICKS, type WeekPick, type WeekPicks } from '@/lib/coach/week-ask';
 import type { Weekday } from '@/lib/coach/week';
 import { rpc } from '~/lib/rpc';
-import { SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 
@@ -94,9 +95,7 @@ export function WeekAskCard({ ask, onDone }: { ask: WeekAskData; onDone: () => v
             ))}
           </View>
           <View style={st.actions}>
-            <Press accessibilityRole="button" disabled={busy} onPress={() => void send(picks)} style={[st.primary, { backgroundColor: c.action }]}>
-              <Text style={[TYPE.body, { color: c.onAction, fontWeight: '600' }]}>이 일정으로 맞추기</Text>
-            </Press>
+            <ActionButton label="이 일정으로 맞추기" onPress={() => void send(picks)} compact disabled={busy} />
             <Press accessibilityRole="button" disabled={busy} onPress={() => setOpen(false)} style={st.text}>
               <Text style={[TYPE.body, { color: c.muted }]}>닫기</Text>
             </Press>
@@ -106,9 +105,7 @@ export function WeekAskCard({ ask, onDone }: { ask: WeekAskData; onDone: () => v
         <>
           <Text style={[TYPE.body, { color: c.muted }]}>선발인지 불펜 대기인지, 팀 훈련과 못 하는 날을 알려 주면 짐작하지 않고 그 일정대로 짜요.</Text>
           <View style={st.actions}>
-            <Press accessibilityRole="button" disabled={busy} onPress={() => setOpen(true)} style={[st.primary, { backgroundColor: c.action }]}>
-              <Text style={[TYPE.body, { color: c.onAction, fontWeight: '600' }]}>일정 알려 주기</Text>
-            </Press>
+            <ActionButton label="일정 알려 주기" onPress={() => setOpen(true)} compact disabled={busy} />
             {ask.same ? (
               <Press accessibilityRole="button" disabled={busy} onPress={() => void send(ask.picks)} style={[st.second, { borderColor: c.line }]}>
                 <Text style={[TYPE.body, { color: c.ink }]}>지난주와 같아요</Text>
@@ -128,9 +125,8 @@ const st = StyleSheet.create({
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   day: { gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { minHeight: 44, paddingHorizontal: 12, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 12, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  primary: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   second: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   text: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
   edit: { minHeight: 44, justifyContent: 'center' },

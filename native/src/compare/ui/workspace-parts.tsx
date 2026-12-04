@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import type { VideoPlayer, VideoThumbnail } from 'expo-video';
 import { type ReactNode, useEffect, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { ctlH as fitCtlH, expandRows, FS_MAX, fsOf, headH, inspChrome, packPages, segBlockH, segItemW, segMode, textBtnW, type InspItem, type InspRow } from '~/compare/fit';
 import { pageText } from '~/compare/workspace-layout';
-import { TYPE, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, TYPE } from '~/lib/ui';
+import { useChoiceMenu } from '~/compare/ui/choice-menu';
 import { useComparePalette } from '~/compare/ui/compare-palette';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -53,9 +54,9 @@ export function IconBtn({ icon, label, onPress, disabled, on, size = 22, busy, c
   );
 }
 
-export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, grow, icon }: { label: string; onPress: () => void; disabled?: boolean; on?: boolean; primary?: boolean; a11y?: string; hint?: string; grow?: boolean; icon?: IconName }) {
+export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, grow, icon, overVideo }: { overVideo?: boolean; label: string; onPress: () => void; disabled?: boolean; on?: boolean; primary?: boolean; a11y?: string; hint?: string; grow?: boolean; icon?: IconName }) {
   const c = useComparePalette();
-  const fill = primary || on;
+  const ink = overVideo ? '#EAF5FC' : primary ? c.onAction : c.link;
   return (
     <Press
       accessibilityRole="button"
@@ -64,11 +65,11 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
       accessibilityState={{ disabled: !!disabled, selected: !!on }}
       disabled={disabled}
       onPress={onPress}
-      style={[st.text, { backgroundColor: fill ? c.action : withAlpha(c.ink, 0.07) }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
+      style={[st.text, { backgroundColor: overVideo ? 'rgba(168,205,230,0.17)' : primary ? c.action : on ? c.skyTint : c.chip }, grow && { flexGrow: 1 }, disabled && { opacity: 0.35 }]}
     >
-      {icon ? <Icon name={icon} size={18} color={fill ? c.onAction : c.link} /> : null}
+      {icon ? <Icon name={icon} size={18} color={ink} /> : null}
       {/* 자리가 좁으면 두 줄로 감긴다(자르지 않는다) — 줄 계획(fit.ts)은 한 줄 폭으로 놓고, 잰 높이로 다시 나눈다 */}
-      <Text numberOfLines={2} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: fill ? c.onAction : c.link, textAlign: 'center', flexShrink: 1 }]}>
+      <Text numberOfLines={2} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: ink, textAlign: 'center', flexShrink: 1 }]}>
         {label}
       </Text>
     </Press>
@@ -79,22 +80,22 @@ export function TextBtn({ label, onPress, disabled, on, primary, a11y, hint, gro
  * 고르기(라디오 묶음) — 고른 칸이 늘 보인다. 폭(maxW)에 안 들어가면 두 줄까지 감기고(글자를 줄이거나 자르지 않는다),
  * 그보다 길거나 쪽 높이(maxH)를 넘으면 '지금 값' 단추가 되어 누르면 동작 시트에서 고른다(compare/fit.ts segMode).
  */
-export function Seg<T extends string | number>({ options, value, onChange, label, compact, maxW, maxH }: { options: readonly { value: T; label: string; a11y?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; compact?: boolean; maxW?: number; maxH?: number }) {
+export function Seg<T extends string | number>({ options, value, onChange, label, compact, maxW, maxH, overVideo }: { overVideo?: boolean; options: readonly { value: T; label: string; a11y?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; compact?: boolean; maxW?: number; maxH?: number }) {
   const c = useComparePalette();
   const fs = fsOf(useWindowDimensions().fontScale);
+  const openMenu = useChoiceMenu();
   const mode = maxW != null ? segMode(options.map((o) => o.label), maxW, fs, maxH).mode : 'row';
   if (mode === 'pick') {
     const cur = options.find((o) => o.value === value);
     const open = () => {
       const can = options.filter((o) => !o.disabled);
-      const labels = [...can.map((o) => (o.value === value ? `${o.label} ✓` : o.label)), '취소'];
-      ActionSheetIOS.showActionSheetWithOptions({ title: label, options: labels, cancelButtonIndex: labels.length - 1 }, (i) => can[i] && onChange(can[i].value));
+      openMenu(label, can.map(o => ({ label: o.a11y ?? o.label, selected: o.value === value, run: () => onChange(o.value) })));
     };
     return <TextBtn icon="chevron-down" label={cur?.label ?? label} a11y={`${label}, 지금 ${cur?.a11y ?? cur?.label ?? '없음'}, 바꾸기`} onPress={open} />;
   }
   const wrap = mode === 'wrap';
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: withAlpha(c.ink, 0.07) }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[st.seg, { backgroundColor: overVideo ? 'transparent' : c.chip }, wrap && { flexWrap: 'wrap', maxWidth: maxW }]}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -104,10 +105,11 @@ export function Seg<T extends string | number>({ options, value, onChange, label
             accessibilityLabel={o.a11y ?? o.label}
             accessibilityState={{ selected: on, disabled: !!o.disabled }}
             disabled={o.disabled}
+            hitSlop={{ top: 2, bottom: 2 }}
             onPress={() => onChange(o.value)}
-            style={[st.segItem, compact && { paddingHorizontal: 6, minWidth: 44 }, wrap && { flexShrink: 0, minWidth: segItemW(o.label, fs) }, on && { backgroundColor: c.card }, o.disabled && { opacity: 0.35 }]}
+            style={[st.segItem, compact && { paddingHorizontal: 6, minWidth: 44 }, wrap && { flexShrink: 0, minWidth: segItemW(o.label, fs) }, on && { backgroundColor: overVideo ? 'rgba(168,205,230,0.23)' : c.card }, o.disabled && { opacity: 0.35 }]}
           >
-            <Text numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: on ? c.ink : c.muted }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={FS_MAX} style={[TYPE.buttonCompact, { color: overVideo ? (on ? '#B1EBFF' : '#EEF6FC') : (on ? c.ink : c.muted) }]}>
               {o.label}
             </Text>
           </Press>
@@ -272,12 +274,12 @@ export function ShotPair({ pa, pb, ta, tb, label, size, row }: { pa: VideoPlayer
 }
 
 const st = StyleSheet.create({
-  icon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  text: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
-  seg: { flexDirection: 'row', borderRadius: 12, padding: 2, gap: 2 },
-  segItem: { minHeight: 40, minWidth: 44, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
+  icon: { width: CONTROL.icon, height: CONTROL.icon, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
+  text: { minHeight: CONTROL.compact, minWidth: CONTROL.icon, paddingHorizontal: 12, paddingVertical: 4, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 4 },
+  seg: { flexDirection: 'row', borderRadius: RADIUS.pill, padding: 2, gap: 2 },
+  segItem: { minHeight: CONTROL.compact - 4, minWidth: CONTROL.icon, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
   pager: { flexDirection: 'row', alignItems: 'center' },
-  insp: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingBottom: 10, overflow: 'hidden' },
+  insp: { borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingBottom: 10, overflow: 'hidden' },
   inspHead: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   inspBody: { gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },

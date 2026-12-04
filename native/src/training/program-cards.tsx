@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'rea
 import Svg, { Rect } from 'react-native-svg';
 import { GOAL_LABELS, programChoiceList, type ProgramChoice } from '@/lib/program/program';
 import type { ProgramShelf } from '@/lib/report/training-home-data';
-import { SPACE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, TYPE, SPACE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -186,14 +186,14 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginHorizontal: 2 },
   headText: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
   headBtn: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
-  card: { borderRadius: 24, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   cover: { width: '100%', minHeight: 164, aspectRatio: 960 / 492, paddingHorizontal: 16, paddingTop: 13, overflow: 'hidden' },
   coverTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' },
   art: { alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   badgeText: { fontSize: 11, fontWeight: '700' },
   body: { padding: 18, gap: 5 },
-  name: { fontSize: 20, fontWeight: '700', letterSpacing: -0.5 },
+  name: TYPE.section,
   foot: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   dots: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   pip: { height: 6, borderRadius: 3 },

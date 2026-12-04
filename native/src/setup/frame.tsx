@@ -1,8 +1,9 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -39,7 +40,7 @@ export function StepFrame({
         </View>
         <Text style={{ color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{counter}</Text>
       </View>
-      <ScrollView contentContainerStyle={[{ padding: 20, gap: 20, paddingBottom: 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 32 }, READABLE]} keyboardShouldPersistTaps="handled">
         <View style={{ gap: 8 }}>
           <Text accessibilityRole="header" style={{ color: c.ink, fontSize: 26, fontWeight: '700', lineHeight: 33 }}>
             {title}
@@ -57,17 +58,15 @@ export function StepFrame({
         <Pressable accessibilityRole="button" onPress={back.onPress} disabled={back.disabled} hitSlop={8} style={st.back}>
           <Text style={{ color: c.muted, fontSize: 17, fontWeight: '600', opacity: back.disabled ? 0.4 : 1 }}>{back.label}</Text>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
+        <ActionButton
+          label={next.label}
           onPress={() => {
             void Haptics.selectionAsync();
             next.onPress();
           }}
           disabled={next.disabled}
-          style={({ pressed }) => [st.next, { backgroundColor: c.action, opacity: next.disabled ? 0.5 : pressed ? 0.85 : 1 }]}
-        >
-          <Text style={{ color: '#fff', fontSize: 17, fontWeight: '700' }}>{next.label}</Text>
-        </Pressable>
+          style={{ minWidth: 120 }}
+        />
       </View>
     </KeyboardAvoidingView>
   );
@@ -108,10 +107,10 @@ export function ChoiceChips({
               }}
               style={[
                 st.chip,
-                { backgroundColor: on ? c.sky : c.card, borderColor: invalid && !on ? c.danger : on ? c.sky : c.line },
+                { backgroundColor: on ? c.action : c.card, borderColor: invalid && !on ? c.danger : on ? c.sky : c.line },
               ]}
             >
-              <Text style={{ color: on ? '#fff' : c.ink, fontSize: 17, fontWeight: '600' }}>{o.label}</Text>
+              <Text style={{ color: on ? c.onAction : c.ink, fontSize: 17, fontWeight: '600' }}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -154,8 +153,7 @@ const st = StyleSheet.create({
   fill: { height: '100%', borderRadius: 2 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   back: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
-  next: { minWidth: 120, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  chip: { minHeight: 44, minWidth: 52, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, minWidth: 52, borderRadius: RADIUS.pill, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 12 },
   big: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
 });

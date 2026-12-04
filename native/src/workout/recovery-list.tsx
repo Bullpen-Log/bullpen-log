@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AMOUNT_LIMITS } from '@/lib/exercise-meta';
@@ -9,7 +10,7 @@ import { LOAD_PROTOCOL } from '@/lib/workout/load/protocol';
 import { normalizeSetLoad } from '@/lib/workout/load/recorded';
 import type { LibraryExercise } from '@/lib/library-load';
 import { rpc } from '~/lib/rpc';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -220,10 +221,14 @@ export function RecoveryList() {
                 )}
                 {acts.readOnlyReason ? <Text style={[st.small, { color: c.muted }]}>{acts.readOnlyReason}</Text> : null}
                 <View style={st.actions}>
-                  <Press accessibilityRole="button" disabled={busy != null} onPress={() => (p.held ? retry(p) : void sendNow(p))} style={[st.pill, { backgroundColor: c.action }]}>
-                    {busy === k ? <ActivityIndicator color={c.onAction} /> : <Icon name="refresh-cw" size={16} color={c.onAction} />}
-                    <Text style={[st.smallBold, { color: c.onAction }]}>{busy === k ? '보내는 중' : p.held ? '다시 보내기' : '지금 보내기'}</Text>
-                  </Press>
+                  <ActionButton
+                    compact
+                    icon="refresh-cw"
+                    label={busy === k ? '보내는 중' : p.held ? '다시 보내기' : '지금 보내기'}
+                    onPress={() => (p.held ? retry(p) : void sendNow(p))}
+                    disabled={busy != null}
+                    busy={busy === k}
+                  />
                   {acts.correct && owner ? (
                     <Press accessibilityRole="button" disabled={busy != null} onPress={() => setEditing({ row: p, owner })} style={[st.pill, { backgroundColor: c.chip }]}>
                       <Icon name="pencil" size={16} color={c.ink} />
@@ -253,10 +258,13 @@ export function RecoveryList() {
             예전 앱이 계정 표시 없이 남긴 세트예요. 이 계정의 기록으로 보이지 않고 보내지도 않아요. 확인하기를 누르면 세트 내용은 보내지 않고 운동 번호만 서버에
             물어, 이 계정의 운동으로 확인된 것만 내 세트로 옮겨요.
           </Text>
-          <Press accessibilityRole="button" disabled={checking} onPress={() => void claim()} style={[st.pill, { backgroundColor: c.action, alignSelf: 'flex-start' }]}>
-            {checking ? <ActivityIndicator color={c.onAction} /> : null}
-            <Text style={[st.smallBold, { color: c.onAction }]}>{checking ? '확인하는 중' : '내 기록으로 확인하기'}</Text>
-          </Press>
+          <ActionButton
+            compact
+            label={checking ? '확인하는 중' : '내 기록으로 확인하기'}
+            onPress={() => void claim()}
+            busy={checking}
+            style={{ alignSelf: 'flex-start' }}
+          />
           <Press
             accessibilityRole="button"
             onPress={() => confirmDiscard(`계정을 모르는 세트 ${unknownRows.length}개를 버릴까요?`, () => unknownRows.forEach((p) => outbox.discardOwned(p, null, owner)))}
@@ -406,9 +414,7 @@ function RecoveryEditor({
       description="같은 세트 · 같은 시각으로 다시 담아 보내요"
       c={c}
       footer={
-        <Press accessibilityRole="button" onPress={save} style={[st.big, { backgroundColor: c.action }]}>
-          <Text style={[st.bigText, { color: c.onAction }]}>고쳐서 다시 담기</Text>
-        </Press>
+        <ActionButton label="고쳐서 다시 담기" onPress={save} />
       }
     >
       <View style={{ gap: 14 }}>
@@ -452,19 +458,17 @@ function RecoveryEditor({
 }
 
 const st = StyleSheet.create({
-  section: { fontSize: 17, fontWeight: '700' },
-  card: { borderRadius: 18, padding: 16, gap: 8 },
+  section: TYPE.section,
+  card: SURFACE.card,
   box: { borderRadius: 14, padding: 14, gap: 6 },
   reason: { flexDirection: 'row', gap: 8, borderRadius: 12, padding: 10 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
   note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, overflow: 'hidden' },
   input: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 16 },
-  big: { minHeight: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  bigText: { fontSize: 18, fontWeight: '700' },
 });

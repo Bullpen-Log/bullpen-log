@@ -1,5 +1,6 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
-import { type Href, router } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -10,7 +11,7 @@ import { Bar, BarButton, LoadState, useLoad } from '~/community/parts';
 import { SampleGroup, SampleRow } from '~/lab/parts';
 import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { PitcherMark } from '~/pitch/dock-art';
 import { Icon } from '~/shell/icon';
 import { toast } from '~/shell/toast';
@@ -26,6 +27,7 @@ type Loaded = Awaited<ReturnType<typeof loadAppLabList>>;
 const RECENT = 3;
 
 export default function LabHomeScreen() {
+  const { fromHome } = useLocalSearchParams<{ fromHome?: string }>();
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { data, error, reload } = useLoad<Loaded>('pitch-lab.loadAppLabList', 'mine');
@@ -33,7 +35,7 @@ export default function LabHomeScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar
-        back="투구"
+        back={fromHome === '1' ? '홈' : '투구'}
         title="3D 동작 분석"
         right={data?.isAdmin ? <BarButton label="샘플" onPress={() => router.push('/lab/samples' as Href)} c={c} /> : undefined}
         c={c}
@@ -76,12 +78,12 @@ function Hero({ hand, c }: { hand: LabHand; c: Palette }) {
         <View style={[s.link, { left: 70, top: 92, backgroundColor: c.skyTint }]} />
         <View style={[s.link, { right: 70, top: 118, backgroundColor: c.skyTint }]} />
         <Animated.View style={[s.viewCard, { left: 4, top: 30, backgroundColor: c.skyTint }, left]}>
-          <Icon name="video" size={16} color={c.sky} />
-          <Text style={[s.viewText, { color: c.sky }]}>옆 영상</Text>
+          <Icon name="video" size={16} color={c.link} />
+          <Text style={[s.viewText, { color: c.link }]}>옆 영상</Text>
         </Animated.View>
         <Animated.View style={[s.viewCard, { right: 4, top: 74, backgroundColor: c.skyTint }, right]}>
-          <Icon name="video" size={16} color={c.sky} />
-          <Text style={[s.viewText, { color: c.sky }]}>뒤 영상</Text>
+          <Icon name="video" size={16} color={c.link} />
+          <Text style={[s.viewText, { color: c.link }]}>뒤 영상</Text>
         </Animated.View>
         <View style={[s.figure, { backgroundColor: c.card, boxShadow: c.float }]}>
           <PitcherMark size={124} layer="body" />
@@ -99,17 +101,10 @@ function Hero({ hand, c }: { hand: LabHand; c: Palette }) {
         </View>
         <Text style={[TYPE.sub, { color: c.muted }]}>같은 투구 · 동시 촬영</Text>
       </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          void Haptics.selectionAsync();
-          router.push('/lab/new' as Href);
-        }}
-        style={({ pressed }) => [s.cta, { backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
-      >
-        <Icon name="plus" size={18} color="#fff" />
-        <Text style={[TYPE.button, { color: '#fff' }]}>새 분석</Text>
-      </Pressable>
+      <ActionButton label="새 분석" icon="plus" onPress={() => {
+        void Haptics.selectionAsync();
+        router.push('/lab/new' as Href);
+      }} />
       <Pressable
         accessibilityRole="link"
         accessibilityHint={`옆은 ${labSideBase(hand)} 쪽, 뒤는 2루 쪽에서 찍어요`}
@@ -117,7 +112,7 @@ function Hero({ hand, c }: { hand: LabHand; c: Palette }) {
         hitSlop={6}
         style={s.guide}
       >
-        <Text style={[TYPE.buttonCompact, { color: c.muted }]}>촬영 방법</Text>
+        <Text style={[TYPE.buttonCompact, { color: c.link }]}>촬영 방법</Text>
         <Icon name="chevron-right" size={14} color={c.muted} />
       </Pressable>
     </View>
@@ -265,7 +260,7 @@ function RecentRow({ item, last, onChanged, c }: { item: AppLabListItem; last: b
 }
 
 const s = StyleSheet.create({
-  hero: { borderRadius: 28, padding: 20, gap: 14 },
+  hero: SURFACE.card,
   art: { height: 176, alignItems: 'center', justifyContent: 'center' },
   figure: { width: 148, height: 148, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -273,12 +268,11 @@ const s = StyleSheet.create({
   viewText: { fontSize: 12, fontWeight: '700' },
   link: { position: 'absolute', width: 34, height: 2, borderRadius: 1 },
   chip: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  cta: { minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   guide: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12 },
   secHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   secLink: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
-  group: { borderRadius: 22, overflow: 'hidden' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 72, paddingLeft: 14, paddingRight: 4, paddingVertical: 10 },
   rowIcon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

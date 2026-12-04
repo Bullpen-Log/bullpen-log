@@ -10,11 +10,12 @@ import { calendarDateLabel } from '~/calendar/parts';
 import { homeSnapshot } from '~/home/tab';
 import { cacheEpoch } from '~/lib/store';
 import { SITE_URL } from '~/lib/site';
-import { usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
-import { canOpen } from '~/shell/release';
+import { canOpen, useRelease } from '~/shell/release';
 import { Press } from '~/shell/press';
 import { leaveTo, openCheckin } from '~/shell/web-nav';
+import { recordsHref } from '~/records/intent';
 import { InboxList } from './list';
 import { inboxIcon, inboxKind, safeInboxPath } from './model';
 import { INBOX_WIDTH, InboxLink, InboxNotice, InboxSheet, InboxTile } from './parts';
@@ -38,7 +39,10 @@ export default function NoticeScreen() {
   const checkinDone = current?.checkinDone ?? params.checkin === '1',
     pitchDone = current?.pitchDone ?? params.pitch === '1',
     locked = current?.pitchLocked ?? params.locked === '1';
-  const remaining = Number(!checkinDone) + Number(!pitchDone);
+  const release = useRelease();
+  const pitchHref = locked ? '/setup/pitch' : `/pitch/${date}`;
+  const pitchPending = !pitchDone && canOpen(pitchHref, release);
+  const remaining = Number(!checkinDone) + Number(pitchPending);
   const s = useInbox();
   const [sheet, setSheet] = useState<'tasks' | 'blocked' | InboxItem | null>(null);
   const [denied, setDenied] = useState(false);
@@ -102,7 +106,7 @@ export default function NoticeScreen() {
     >
       <InboxTile name={icon} c={c} />
       <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-        <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>{title}</Text>
+        <Text style={{ ...TYPE.card, color: c.ink }}>{title}</Text>
         <Text style={{ color: c.muted, fontSize: 13 }}>{sub}</Text>
       </View>
       <Icon name="chevron-right" color={c.muted} size={14} />
@@ -135,7 +139,7 @@ export default function NoticeScreen() {
               flexWrap: 'wrap',
             }}
           >
-            <Text style={{ color: c.ink, fontSize: 16, fontWeight: '600' }}>
+            <Text style={{ ...TYPE.card, color: c.ink }}>
               오늘 할 일
             </Text>
             <Text
@@ -155,7 +159,7 @@ export default function NoticeScreen() {
           <Text style={{ color: c.muted, fontSize: 13 }}>
             {[
               !checkinDone ? '체크인' : null,
-              !pitchDone ? (locked ? '투구 기록 설정' : '투구 기록') : null,
+              pitchPending ? (locked ? '투구 기록 설정' : '투구 기록') : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -172,7 +176,11 @@ export default function NoticeScreen() {
         paddingBottom: Math.max(12, inset.bottom),
       }}
     >
+      {/* 납작하게 접지 않는다(2026-11-30 P1) — 접히면 목록(ScrollView)이 시트 안쪽 틀의 바로 밑 자식이 되고, react-native-screens 의 formSheet 가
+       * 그 목록을 찾아 자리를 시트 맨 위(0,0)로 덮어쓴다(RNSScreen correctScrollViewFrame). 그러면 '안 읽음 · 모두 읽음' 줄이 머리 '알림 · 새로고침 · X' 위로
+       * 겹쳐 누름을 가로챘다 — X 를 누르면 '모두 읽음'이 눌려 안 읽음 3 → 0. 이 틀이 남으면 목록은 머리 밑 제자리(flex)에 놓인다 */}
       <View
+        collapsable={false}
         accessibilityElementsHidden={!!sheet}
         importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
         style={{ flex: 1 }}
@@ -181,7 +189,7 @@ export default function NoticeScreen() {
           style={[
             INBOX_WIDTH,
             {
-              paddingHorizontal: 18,
+              paddingHorizontal: SPACE.side,
               paddingTop: 16,
               paddingBottom: 10,
               flexDirection: 'row',
@@ -195,9 +203,7 @@ export default function NoticeScreen() {
             style={{
               flex: 1,
               color: c.ink,
-              fontSize: 24,
-              fontWeight: '700',
-              letterSpacing: -0.7,
+              ...TYPE.hero,
             }}
           >
             알림
@@ -274,12 +280,12 @@ export default function NoticeScreen() {
                     openCheckin();
                   })
                 : null}
-              {!pitchDone
+              {pitchPending
                 ? task(
                     locked ? '투구 기록 설정' : '투구 기록',
                     locked ? '기본 정보 확인' : '기록 · 휴식',
                     'circle-dot',
-                    () => go(locked ? '/setup/pitch' : `/pitch/${date}`)
+                    () => go(pitchHref)
                   )
                 : null}
               <View
@@ -295,7 +301,7 @@ export default function NoticeScreen() {
                     label="체크인 보기"
                     onPress={() => {
                       setSheet(null);
-                      openCheckin();
+                      leaveTo(recordsHref({ date, category: 'condition' }));
                     }}
                     c={c}
                   />
@@ -303,7 +309,11 @@ export default function NoticeScreen() {
                 {pitchDone ? (
                   <InboxLink
                     label="투구 기록 보기"
-                    onPress={() => go(`/pitch/${date}`)}
+                    onPress={() => {
+                      /* 남긴 투구 읽기 — 기록 탭 그날 · 투구로(PITCH-RECORDS-MINIMAL01 R2) */
+                      setSheet(null);
+                      leaveTo(recordsHref({ date, category: 'pitch' }));
+                    }}
                     c={c}
                   />
                 ) : null}
@@ -316,8 +326,7 @@ export default function NoticeScreen() {
                 accessibilityRole="header"
                 style={{
                   color: c.ink,
-                  fontSize: 20,
-                  fontWeight: '700',
+                  ...TYPE.section,
                   textAlign: 'center',
                 }}
               >

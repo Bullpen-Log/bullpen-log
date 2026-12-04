@@ -15,7 +15,9 @@ const hooks = {
   useRef: current => ({ current }), useEffect() {},
 };
 const native = { StyleSheet: { create: x => x }, useWindowDimensions: () => ({ width: 390, height: 844 }) };
-const ui = { useTheme: () => 'light', usePalette: () => ({}), TYPE: {}, withAlpha: () => '' };
+const design = {};
+vm.runInNewContext(transpile(source('lib/design-tokens.ts')), { exports: design });
+const ui = { ...design, useTheme: () => 'navy', usePalette: () => design.PALETTES.navy, withAlpha: () => '' };
 function renderModule(file, mocks, globals = {}) {
   const exports = {};
   const imports = { react: hooks, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '~/lib/ui': ui, ...mocks };
@@ -76,6 +78,7 @@ function openMenu() {
   const launcher = find(MenuButton({}), n => typeof n.type === 'function');
   const modal = launcher.type(launcher.props);
   return {
+    panel: find(modal, n => n.type === 'AnimatedView' && n.props.style?.some?.(s => s?.maxHeight)),
     tap: label => find(modal, n => n.props.accessibilityLabel === label).props.onPress(),
     dismiss() {
       animations.at(-1)(true);
@@ -84,6 +87,13 @@ function openMenu() {
     }, pushed,
   };
 }
+test('the launcher uses the same card surface and depth as the Home screen', () => {
+  const panel = openMenu().panel;
+  assert.ok(panel);
+  const style = Object.assign({}, ...panel.props.style);
+  assert.equal(style.backgroundColor, design.PALETTES.navy.card);
+  assert.equal(style.boxShadow, design.PALETTES.navy.floatHero);
+});
 test('a second tap during the menu exit cannot replace the selected destination', () => {
   const menu = openMenu();
   menu.tap('설정'); menu.tap('알림'); menu.dismiss();

@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { Bar, useLoad } from '~/community/parts';
 import { patchMeetup } from '~/dugout/home-store';
 import { READABLE } from '~/lib/layout';
 import { rpc, RpcError } from '~/lib/rpc';
-import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
@@ -89,9 +90,7 @@ export default function MeetupScreen() {
           error ? (
             <View style={{ gap: 12 }}>
               <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text>
-              <Press accessibilityRole="button" onPress={load} style={[st.button, { backgroundColor: c.action }]}>
-                <Text style={[TYPE.button, { color: c.onAction }]}>다시 불러오기</Text>
-              </Press>
+              <ActionButton label="다시 불러오기" onPress={load} />
             </View>
           ) : (
             <ActivityIndicator style={{ marginTop: 40 }} />
@@ -160,7 +159,7 @@ function Detail({
       <Text accessibilityRole="header" style={[TYPE.hero, { color: c.ink, fontSize: 26 }]}>
         {m.title}
       </Text>
-      <View style={[st.facts, { backgroundColor: c.card }]}>
+      <View style={[st.facts, { backgroundColor: c.card, boxShadow: c.float }]}>
         <Fact c={c} icon="calendar-days" label="일시" value={`${m.month}월 ${m.day}일 ${m.weekday} · ${m.time}`} />
         <Fact c={c} icon="map-pin" label="장소" value={[m.place, m.area].filter(Boolean).join(' · ') || '모임 글에서 확인'} />
         <Fact c={c} icon="people" label="인원" value={people} />
@@ -191,14 +190,9 @@ function Detail({
       </Press>
       {primary.off && m.joinBlock ? <Text style={{ color: c.muted, fontSize: 13, textAlign: 'center' }}>{m.joinBlock}</Text> : null}
       {m.roomOpen && (m.joined || m.mine) ? (
-        <Press accessibilityRole="button" onPress={onPost} style={[st.button, { backgroundColor: c.card }]}>
-          <Icon name="messages-square" size={18} color={c.link} />
-          <Text style={[TYPE.button, { color: c.link }]}>모임 글에서 대화하기</Text>
-        </Press>
+        <ActionButton label="모임 글에서 대화하기" icon="messages-square" onPress={onPost} tone="secondary" />
       ) : (
-        <Press accessibilityRole="button" onPress={onPost} style={[st.button, { backgroundColor: c.card }]}>
-          <Text style={[TYPE.button, { color: c.link }]}>모임 글 · 댓글 보기</Text>
-        </Press>
+        <ActionButton label="모임 글 · 댓글 보기" onPress={onPost} tone="secondary" />
       )}
       {m.joined ? (
         <Press accessibilityRole="button" disabled={busy != null} accessibilityState={{ busy: busy === 'leave' }} onPress={onCancel} style={st.quiet}>
@@ -309,19 +303,11 @@ function TicketView({
           <Text style={{ color: c.muted, fontSize: 13, marginTop: 'auto' }}>모이는 위치와 바뀐 내용은 모임 글에서 확인해 주세요.</Text>
         </Animated.View>
       </View>
-      <Press accessibilityRole="button" onPress={() => setBack(!back)} style={[st.button, { backgroundColor: withAlpha(c.link, 0.12) }]}>
-        <Icon name={back ? 'ticket' : 'rotate3d'} size={18} color={c.link} />
-        <Text style={[TYPE.button, { color: c.link }]}>{back ? '티켓 앞면 보기' : '준비물 보기'}</Text>
-      </Press>
+      <ActionButton label={back ? '티켓 앞면 보기' : '준비물 보기'} icon={back ? 'ticket' : 'rotate3d'} onPress={() => setBack(!back)} tone="secondary" />
       {m.roomOpen ? (
-        <Press accessibilityRole="button" onPress={onPost} style={[st.button, { backgroundColor: c.card }]}>
-          <Icon name="messages-square" size={18} color={c.link} />
-          <Text style={[TYPE.button, { color: c.link }]}>모임 글에서 대화하기</Text>
-        </Press>
+        <ActionButton label="모임 글에서 대화하기" icon="messages-square" onPress={onPost} tone="secondary" />
       ) : null}
-      <Press accessibilityRole="button" onPress={onDetail} style={[st.button, { backgroundColor: c.card }]}>
-        <Text style={[TYPE.button, { color: c.ink }]}>모임 정보 보기</Text>
-      </Press>
+      <ActionButton label="모임 정보 보기" onPress={onDetail} tone="secondary" />
       <Press accessibilityRole="button" disabled={busy != null} accessibilityState={{ busy: busy === 'leave' }} onPress={onCancel} style={st.quiet}>
         {busy === 'leave' ? <ActivityIndicator /> : <Text style={{ color: c.danger, fontSize: 15 }}>참가 취소</Text>}
       </Press>
@@ -331,7 +317,7 @@ function TicketView({
 
 const st = StyleSheet.create({
   label: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 30, paddingHorizontal: 12, borderRadius: 15 },
-  facts: { borderRadius: 20, paddingHorizontal: 16, paddingVertical: 6 },
+  facts: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingVertical: 6 },
   fact: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 11 },
   button: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
   quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

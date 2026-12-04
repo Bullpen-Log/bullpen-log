@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { DRILL_EQUIPMENT, focusLabel } from '@/lib/exercise-meta';
+import { DRILL_EQUIPMENT, focusPointLabel } from '@/lib/exercise-meta';
 import type { FocusView } from '@/lib/mechanics/program';
 import { SKILL_STAGES } from '@/lib/mechanics/progression';
-import type { Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, SURFACE, TYPE, type Palette } from '../lib/design-tokens.ts';
 import { Press } from '~/shell/press';
 import { act } from '~/mechanics/parts';
 
@@ -25,7 +25,7 @@ export function MechanicsEquipment({ equipment, reload, c }: { equipment: string
     setPending(false);
   };
   return (
-    <View style={{ gap: 10, padding: 14, borderWidth: 1, borderColor: c.line, borderRadius: 16 }}>
+    <View style={{ ...SURFACE.inset, backgroundColor: c.page }}>
       <Text style={{ color: c.ink, fontWeight: '600' }}>오늘 메카닉 장비</Text>
       <Text style={{ color: c.muted }}>맨몸·야구공 외에 실제 사용할 장비를 확인해 주세요.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -36,14 +36,15 @@ export function MechanicsEquipment({ equipment, reload, c }: { equipment: string
             accessibilityRole="checkbox"
             accessibilityState={{ checked: chosen.includes(e) }}
             onPress={() => setChosen((v) => (v.includes(e) ? v.filter((x) => x !== e) : [...v, e]))}
-            style={{ padding: 12, borderRadius: 12, backgroundColor: chosen.includes(e) ? c.sky + '22' : c.chip }}
+            style={{ minHeight: CONTROL.compact, padding: 12, borderRadius: RADIUS.control, backgroundColor: chosen.includes(e) ? c.action : c.chip }}
           >
-            <Text style={{ color: c.ink }}>{e}</Text>
+            <Text style={[TYPE.buttonCompact, { color: chosen.includes(e) ? c.onAction : c.ink }]}>{e}</Text>
           </Press>
         ))}
       </View>
-      <Press disabled={pending} accessibilityRole="button" onPress={() => void save()} style={{ padding: 12 }}>
-        <Text style={{ color: c.link, fontWeight: '600' }}>{pending ? '저장 중' : '사용 장비 저장'}</Text>
+      <Press disabled={pending} accessibilityRole="button" accessibilityState={{ disabled: pending, busy: pending }} onPress={() => void save()}
+        style={{ minHeight: CONTROL.height, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, backgroundColor: c.action, opacity: pending ? 0.55 : 1 }}>
+        <Text style={[TYPE.button, { color: c.onAction }]}>{pending ? '저장 중' : '사용 장비 저장'}</Text>
       </Press>
       {error ? <Text style={{ color: c.warn }}>{error}</Text> : null}
     </View>
@@ -64,12 +65,12 @@ export function FocusProgress({ focus, reload, c }: { focus: FocusView; reload: 
   const button = (label: string, action: string, input: unknown, disabled = false) => (
     <Press
       key={label}
-      disabled={pending || disabled}
       accessibilityRole="button"
+      disabled={pending || disabled}
       onPress={() => void run(action, input)}
-      style={{ padding: 12, borderRadius: 12, backgroundColor: c.chip, opacity: pending || disabled ? 0.5 : 1 }}
+      style={{ minHeight: CONTROL.compact, padding: 12, borderRadius: RADIUS.control, backgroundColor: c.chip, opacity: pending || disabled ? 0.55 : 1 }}
     >
-      <Text style={{ color: c.link, fontWeight: '600' }}>{label}</Text>
+      <Text style={[TYPE.buttonCompact, { color: c.link }]}>{label}</Text>
     </Press>
   );
   const skill = focus.skill;
@@ -90,7 +91,7 @@ export function FocusProgress({ focus, reload, c }: { focus: FocusView; reload: 
       {skill.elements.map((e) => (
         <View key={e.fault} style={{ gap: 8, paddingVertical: 8 }}>
           <Text style={{ color: c.ink, fontWeight: '600' }}>
-            {focusLabel(e.element)} · {e.stage}
+            {focusPointLabel(e.element)} · {e.stage}
             {e.finished ? ' 자가 확인 완료' : ' 연습 중'}
           </Text>
           <Text style={{ color: c.ink }}>동작 목표: {e.cue}</Text>

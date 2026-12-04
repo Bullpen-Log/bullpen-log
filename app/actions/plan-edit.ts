@@ -12,6 +12,8 @@ import { withSwaps } from '@/lib/report/plan-swaps';
 import { slotForTheme } from '@/lib/report/theme';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
 import { readRoutineItems } from '@/lib/armcare/my-routines';
+import { loadTodayCore } from '@/lib/report/today-data';
+import { selectCandidates } from '@/lib/report/prescription';
 
 /**
  * 오늘 일정에서 운동을 빼고 더한다.
@@ -174,5 +176,41 @@ export async function addToTodayPlan(exerciseId: string): Promise<Result> {
     ...plan,
     picks: [...plan.picks, { exerciseId, slot, manual: true }],
   });
+  return { ok: true };
+}
+
+/**
+ * 운동 시작 전에 오늘 일정의 운동 하나를 다른 운동으로 바꾼다(2026-11-29 김민 — 예전엔 운동을 시작해야 바꿀 수 있었다).
+ * 그 자리(구간)를 이어받고 직접 넣은 것으로 둔다. 바꾼 사실은 swaps 에 남긴다(운동 중 교체와 같은 kind 'replace').
+ * 이미 완료 체크한 운동은 바꾸지 않는다 — 한 기록이 목록에서 사라진다. 몸 상태에 맞지 않는 운동도 막지 않는다(운동 중 교체와 같다, 2026-10-19).
+ */
+export async function swapInTodayPlan(fromId: string, toId: string): Promise<Result> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  if (!user) return { error: '로그인이 필요해요.' };
+  const { date, plan } = await loadToday(user.id);
+  if (!plan) return { error: '오늘 만들어 둔 일정이 없어요.' };
+  const from = plan.picks.find((p) => p.exerciseId === fromId);
+  if (!from) return { error: '오늘 목록에 없는 운동이에요.' };
+  if (plan.picks.some((p) => p.exerciseId === toId)) return { error: '이미 오늘 목록에 있는 운동이에요.' };
+  const done = await prisma.userExerciseLog.findFirst({
+    where: { userId: user.id, date, exerciseId: fromId, completed: true },
+    select: { exerciseId: true },
+  });
+  if (done) return { error: '이미 완료한 운동은 바꿀 수 없어요. 체크를 풀고 바꿔 주세요.' };
+  const core = await loadTodayCore(user, appNow());
+  const to = core.library.find((ex) => ex.id === toId);
+  if (!to) return { error: '운동을 찾을 수 없어요.' };
+  if (selectCandidates({ facts: core.facts, plan: core.plan, library: [to] }).halted) {
+    return { error: '최근 통증 기록이 있는데 오늘 체크인이 없어 운동을 바꿀 수 없어요. 체크인을 먼저 남겨 주세요.' };
+  }
+  await savePlan(
+    user.id,
+    date,
+    withSwaps(
+      { ...plan, picks: plan.picks.map((p) => (p.exerciseId === fromId ? { exerciseId: toId, slot: from.slot, manual: true } : p)) },
+      [{ from: fromId, to: toId, kind: 'replace', where: 'plan', slot: from.slot, at: appNow().toISOString() }]
+    )
+  );
   return { ok: true };
 }

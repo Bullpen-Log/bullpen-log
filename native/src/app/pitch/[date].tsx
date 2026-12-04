@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import Animated from 'react-native-reanimated';
@@ -24,20 +25,29 @@ import { DayLogCard } from '~/pitch/day-log-card';
 import { measuredFrom, linkStatus, retryableLink, type EntrySource } from '~/pitch/entry-model';
 import { dismissLinkNote, retryLink, useLinkNote } from '~/pitch/entry-save';
 import { QuickStepEntry } from '~/pitch/quick-step';
+import { EntryBackdrop, useEntrySheetSkin } from '~/shell/entry-card';
+import { applySavedPitchRecord } from '~/records/store';
+import { openRecordsAt } from '~/shell/tab-intent';
+import { recordsIntent } from '~/records/intent';
 
 /**
  * 그날 화면(앱) — 그날 합계 · 기록 카드 · 구속 측정 · 새 기록. 입력 · 고치기는 이 화면 위에 퀵스텝을 덮어 연다(창을 겹쳐 열지 않는다 —
  * 닫으면 읽던 자리 그대로). 기록이 없는 날은 바로 입력부터(측정만 남은 날은 그 측정으로). 2026-10-29 퀵스텝 확정안.
  */
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-type Open = { source: EntrySource; convertRest?: boolean };
+type Open = { source: EntrySource; convertRest?: boolean; direct?: boolean };
 
 export default function PitchDayScreen() {
   const c = usePalette();
+  const skin = useEntrySheetSkin();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
-  const { date } = useLocalSearchParams<{ date: string }>();
-  const { logs, error } = useMonth(monthOf(date));
+  const { date, fromHome, fromRecords, id, cat, measurement } = useLocalSearchParams<{
+    date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
+  }>();
+  const recordsEntry = fromRecords === '1';
+  const directEntry = fromHome === '1' || recordsEntry;
+  const { logs, loading, error } = useMonth(monthOf(date));
   const day = (logs ?? []).filter((l) => dateKeyOf(l.date) === date);
   const at = new Date(`${date}T00:00:00.000Z`);
   /* 오늘은 서버 것(시험 계정은 시뮬레이션 날짜) — 앱 껍데기가 받아 둔 답이라 다시 안 묻는다. 오기 전에는 폰의 날짜 */
@@ -74,11 +84,26 @@ export default function PitchDayScreen() {
    * (먼저 빈 입력을 열었다가 측정이 오면 적던 것을 갈아엎게 된다). 그린 값에서 정하는 상태라 그리는 중에 한 번 바꾼다(React 의 파생 상태 꼴).
    */
   const [autoDone, setAutoDone] = useState(false);
-  if (!autoDone && !open && settled && !future && serverToday != null && logs != null && day.length === 0 && (velocity.data || velocity.failed)) {
+  const editLog = recordsEntry && id ? day.find((log) => log.id === id) : undefined;
+  const editRequested = recordsEntry && !!id;
+  const entryReady = !measurement && (editRequested ? !!editLog : (recordsEntry || day.length === 0) && !!(velocity.data || velocity.failed));
+  if (!autoDone && !open && settled && !future && serverToday != null && logs != null && (!recordsEntry || !loading) && entryReady) {
     const pf = velocity.data?.prefill;
     setAutoDone(true);
-    setOpen({ source: pf ? { kind: 'measured', m: measuredFrom(pf, velocity.data!.sessions) } : { kind: 'new' } });
+    const converting = recordsEntry && !id && !!restLog && !throwing.length;
+    const editing = editLog ?? (converting ? restLog : null);
+    setOpen({
+      source: editing ? { kind: 'edit', log: editing } : pf ? { kind: 'measured', m: measuredFrom(pf, velocity.data!.sessions) } : { kind: 'new' },
+      convertRest: converting,
+      direct: directEntry,
+    });
   }
+
+  /* 홈에서 연 날에 이미 기록이 있으면 그날 화면으로 — 이 창은 투명한 카드 창이라(app/_layout.tsx) 아래에서 올라오는 창으로 바꿔 연다 */
+  const toDayView = fromHome === '1' && !recordsEntry && logs != null && day.length > 0 && !open && !autoDone;
+  useEffect(() => {
+    if (toDayView) router.replace({ pathname: '/pitch/[date]', params: { date } } as never);
+  }, [toDayView, date]);
 
   const link = useLinkNote(date);
   const linkState = link ? linkStatus(link.result, link.sessionIds) : null;
@@ -126,6 +151,54 @@ export default function PitchDayScreen() {
     );
   };
 
+  const closeEntry = () => {
+    if (recordsEntry) router.back();
+    else if (open?.direct) leaveTo('/today');
+    else setOpen(null);
+  };
+  const entry = open ? (
+    <QuickStepEntry
+      key={open.source.kind === 'edit' ? open.source.log.id : open.source.kind}
+      date={date}
+      source={open.source}
+      convertRest={open.convertRest}
+      onDone={(result) => {
+        toast(result.created ? '기록했어요' : '고쳤어요');
+        if (recordsEntry) applySavedPitchRecord(result.log);
+        closeEntry();
+        if (recordsEntry && cat != null) {
+          openRecordsAt(recordsIntent({ date, category: cat, recordId: `pitch:${result.log.id}` }), { fromSave: true });
+        }
+      }}
+      onCancel={closeEntry}
+    />
+  ) : null;
+  if (open?.direct) return entry;
+
+  // 홈의 기록 바로가기는 기존 기록과 구속 측정이 확인될 때까지 날짜 요약을 열지 않는다.
+  const preparingEntry = directEntry && !open && !autoDone && (serverToday == null || !future)
+    && (logs == null ? !error : recordsEntry ? loading || !editRequested || !!editLog : day.length === 0);
+  /* 홈에서 연 날에 이미 기록이 있으면 바로 입력이 아니라 그날 화면 — 투명한 카드 창이 아니라 아래에서 올라오는 창으로 다시 연다 */
+  if (toDayView) return <View style={StyleSheet.absoluteFill}><EntryBackdrop onPress={() => router.back()} /></View>;
+  if (preparingEntry || recordsEntry) {
+    const close = () => (recordsEntry ? router.back() : leaveTo('/today'));
+    return (
+      <View style={StyleSheet.absoluteFill}>
+        <EntryBackdrop onPress={close} />
+        {preparingEntry ? (
+          <ActivityIndicator accessibilityLabel="투구 기록 준비 중" color="#ffffff" style={StyleSheet.absoluteFill} />
+        ) : (
+          <View accessibilityViewIsModal style={[styles.notice, skin]}>
+            <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error || (future ? '앞으로 올 날짜에는 기록할 수 없어요.' : '이 기록을 찾지 못했어요.')}</Text>
+            <Press accessibilityRole="button" onPress={close} style={[styles.noticeBtn, { backgroundColor: c.chip }]}>
+              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>닫기</Text>
+            </Press>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       {/* 입력을 덮어 열면 그날 화면은 손가락 · 읽기에서 빠진다(뒤로 새지 않게). 끌어 닫기는 입력이 정한다 */}
@@ -171,14 +244,9 @@ export default function PitchDayScreen() {
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   {linkState === 'unknown' || (link.result && retryableLink(link.result)) ? (
-                    <Press accessibilityRole="button" onPress={() => void retryLink(date)} disabled={link.busy} style={[styles.pill, { backgroundColor: c.action }]}>
-                      {link.busy ? <ActivityIndicator size="small" color={c.onAction} /> : null}
-                      <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>연결 다시 시도</Text>
-                    </Press>
+                    <ActionButton compact label="연결 다시 시도" onPress={() => void retryLink(date)} busy={link.busy} />
                   ) : null}
-                  <Press accessibilityRole="button" onPress={() => dismissLinkNote(date)} style={[styles.pill, { backgroundColor: c.chip }]}>
-                    <Text style={[TYPE.buttonCompact, { color: c.ink }]}>닫기</Text>
-                  </Press>
+                  <ActionButton compact tone="secondary" label="닫기" onPress={() => dismissLinkNote(date)} />
                 </View>
               </View>
             ) : null}
@@ -224,7 +292,7 @@ export default function PitchDayScreen() {
               right={
                 <>
                   {/* 구속 측정은 기록 카드 밑에 접힌 한 줄로(2026-10-21 김민: 세션 · 공 목록이 기록보다 위에 길게 나왔다) */}
-                  <VelocityDay date={date} logCount={day.length} refreshKey={dayKey} onRecord={(m) => setOpen({ source: { kind: 'measured', m } })} />
+                  <VelocityDay date={date} focusSessionId={measurement} logCount={day.length} refreshKey={dayKey} onRecord={(m) => setOpen({ source: { kind: 'measured', m } })} />
                   {future || !logs ? null : (
                     <Press accessibilityRole="button" onPress={openAdd} style={[styles.add, { backgroundColor: c.skyTint }]}>
                       <Icon name={restLog && !throwing.length ? 'pencil' : 'plus'} size={16} color={c.link} />
@@ -237,21 +305,7 @@ export default function PitchDayScreen() {
           </ScrollView>
         </ViewportProvider>
       </View>
-      {open ? (
-        <View style={StyleSheet.absoluteFill}>
-          <QuickStepEntry
-            key={open.source.kind === 'edit' ? open.source.log.id : open.source.kind}
-            date={date}
-            source={open.source}
-            convertRest={open.convertRest}
-            onDone={(r) => {
-              setOpen(null);
-              toast(r.created ? '기록했어요' : '고쳤어요');
-            }}
-            onCancel={() => setOpen(null)}
-          />
-        </View>
-      ) : null}
+      {entry ? <View style={StyleSheet.absoluteFill}>{entry}</View> : null}
     </View>
   );
 }
@@ -262,12 +316,14 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, minHeight: 52 },
   side: { width: 52 },
   close: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', margin: 6 },
-  barTitle: { fontSize: 17, fontWeight: '600' },
+  barTitle: TYPE.card,
+  entryLoading: { marginTop: 24 },
+  notice: { position: 'absolute', left: 24, right: 24, top: '38%', borderRadius: 26, padding: 22, gap: 16, alignItems: 'center' },
+  noticeBtn: { minHeight: 44, minWidth: 96, paddingHorizontal: 18, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   total: { gap: 2, paddingHorizontal: 4, paddingTop: 4 },
   add: { minHeight: 48, borderRadius: 24, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   well: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 32, textAlign: 'center', fontSize: 15, lineHeight: 22, overflow: 'hidden' },
   linkNote: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 22 },
   armChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1 },
 });
 

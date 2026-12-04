@@ -5,7 +5,7 @@ import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SwingDetail } from '@/app/actions/swing-lab';
 import { Bar, LoadState, s, useLoad } from '~/community/parts';
-import { usePalette } from '~/lib/ui';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePauseWhenHidden } from '~/pitch/video';
 import { useState } from 'react';
@@ -28,10 +28,10 @@ export default function SwingSampleScreen() {
         <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE_WIDE]}>
           {data.chips.length > 0 ? <Text style={[s.meta, { color: c.muted, paddingHorizontal: 4 }]}>{data.chips.join(' · ')}</Text> : null}
           {data.memo ? <Text style={{ color: c.ink, fontSize: 15, paddingHorizontal: 4 }}>{data.memo}</Text> : null}
-          <View style={{ borderRadius: 16, padding: 20, gap: 8, alignItems: 'center', backgroundColor: '#151722' }}>
-            <Icon name="batter" size={26} color="#8b93a7" />
-            <Text style={{ color: '#e8eef7', fontSize: 17, fontWeight: '600', textAlign: 'center' }}>3D 스윙 모델을 만드는 중이에요</Text>
-            <Text style={{ color: '#9aa3b8', fontSize: 15, textAlign: 'center' }}>영상은 그대로 두세요. 모델이 열리면 이 스윙으로 리포트를 받을 수 있어요.</Text>
+          <View style={{ ...SURFACE.card, alignItems: 'center', backgroundColor: c.card, boxShadow: c.float }}>
+            <Icon name="batter" size={26} color={c.muted} />
+            <Text style={{ ...TYPE.card, color: c.ink, textAlign: 'center' }}>3D 스윙 모델을 만드는 중이에요</Text>
+            <Text style={{ ...TYPE.body, color: c.muted, textAlign: 'center' }}>영상은 그대로 두세요. 모델이 열리면 이 스윙으로 리포트를 받을 수 있어요.</Text>
           </View>
           <ClipRow videos={data.videos} c={c} />
         </ScrollView>

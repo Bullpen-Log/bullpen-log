@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { ActionButton } from '~/shell/action-button';
+import { usePalette, RADIUS, SPACE, TYPE } from '~/lib/ui';
+import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AVERAGE_HEIGHT_CM, HEIGHT_MAX_CM, HEIGHT_MIN_CM } from '@/lib/abs/rules';
@@ -12,6 +14,8 @@ import { Press } from '~/shell/press';
  * 숫자 자판엔 완료 키가 없어 덮이면 끝낼 길이 없었다 — 이제 단추가 자판 바로 위에 있다.
  */
 export function BatterChip({ batter, height, onNext }: { batter: number; height: number | 'average'; onNext: (height: number | 'average') => void }) {
+  const c = usePalette();
+  const st = useMemo(() => stylesFor(c), [c]);
   const inset = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'average' | 'number'>(height === 'average' ? 'average' : 'number');
@@ -36,10 +40,10 @@ export function BatterChip({ batter, height, onNext }: { batter: number; height:
           <Text style={st.body}>타자 {batter + 1}의 신장을 넣어요. 존 위 · 아래가 신장에 따라 바뀌어요.</Text>
           <View style={st.row}>
             <Press select selected={mode === 'average'} accessibilityRole="radio" accessibilityState={{ selected: mode === 'average' }} onPress={() => setMode('average')} style={[st.opt, mode === 'average' && st.optOn]}>
-              <Text style={[st.optText, mode === 'average' && { color: '#fff' }]}>평균 신장 {AVERAGE_HEIGHT_CM}cm</Text>
+              <Text style={[st.optText, mode === 'average' && { color: c.onAction }]}>평균 신장 {AVERAGE_HEIGHT_CM}cm</Text>
             </Press>
             <Press select selected={mode === 'number'} accessibilityRole="radio" accessibilityState={{ selected: mode === 'number' }} onPress={() => setMode('number')} style={[st.opt, mode === 'number' && st.optOn]}>
-              <Text style={[st.optText, mode === 'number' && { color: '#fff' }]}>직접 입력</Text>
+              <Text style={[st.optText, mode === 'number' && { color: c.onAction }]}>직접 입력</Text>
             </Press>
           </View>
           {mode === 'number' ? (
@@ -48,7 +52,7 @@ export function BatterChip({ batter, height, onNext }: { batter: number; height:
                 value={text}
                 onChangeText={(t) => setText(t.replace(/[^\d]/g, '').slice(0, 3))}
                 placeholder="175"
-                placeholderTextColor="#8e8e93"
+                placeholderTextColor={c.muted}
                 keyboardType="number-pad"
                 autoFocus
                 style={st.input}
@@ -58,17 +62,10 @@ export function BatterChip({ batter, height, onNext }: { batter: number; height:
               </Text>
             </View>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={!valid}
-            onPress={() => {
+          <ActionButton label={`타자 ${batter + 1}로 넘어가기`} disabled={!valid} onPress={() => {
               onNext(mode === 'average' ? 'average' : parsed);
               setOpen(false);
-            }}
-            style={({ pressed }) => [st.next, (pressed || !valid) && { opacity: 0.5 }]}
-          >
-            <Text style={st.nextText}>타자 {batter + 1}로 넘어가기</Text>
-          </Pressable>
+            }} />
         </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -76,22 +73,20 @@ export function BatterChip({ batter, height, onNext }: { batter: number; height:
   );
 }
 
-const st = StyleSheet.create({
+const stylesFor = (c: ReturnType<typeof usePalette>) => StyleSheet.create({
   chip: { alignSelf: 'flex-start', height: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)' },
   chipText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   fill: { flex: 1 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { backgroundColor: '#f2f2f7', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 12 },
-  title: { fontSize: 22, fontWeight: '700', color: '#1d1d1f' },
-  body: { fontSize: 15, color: '#3a3a3c' },
+  sheet: { backgroundColor: c.card, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, padding: SPACE.pad, gap: 12 },
+  title: { ...TYPE.section, color: c.ink },
+  body: { ...TYPE.body, color: c.ink },
   /* 큰 글자에서 두 칩이 한 줄에 안 들어가면 다음 줄로 */
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  opt: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#e5e5ea', justifyContent: 'center' },
-  optOn: { backgroundColor: '#0a84d6' },
-  optText: { fontSize: 15, fontWeight: '600', color: '#1d1d1f' },
+  opt: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, backgroundColor: c.chip, justifyContent: 'center' },
+  optOn: { backgroundColor: c.action },
+  optText: { ...TYPE.buttonCompact, color: c.ink },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { height: 48, width: 112, borderRadius: 12, borderWidth: 1, borderColor: '#e5e5ea', backgroundColor: '#fff', textAlign: 'center', fontSize: 18, color: '#1d1d1f', fontVariant: ['tabular-nums'] },
-  unit: { fontSize: 14, color: '#6e6e73' },
-  next: { marginTop: 8, minHeight: 48, paddingHorizontal: 16, borderRadius: 16, backgroundColor: '#0a84d6', alignItems: 'center', justifyContent: 'center' },
-  nextText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  input: { height: 48, width: 112, borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: c.page, textAlign: 'center', fontSize: 18, color: c.ink, fontVariant: ['tabular-nums'] },
+  unit: { fontSize: 14, color: c.muted },
 });

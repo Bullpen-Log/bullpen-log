@@ -6,7 +6,7 @@ import type { loadEventDetail } from '@/app/actions/app-team';
 import { LINES_MAX } from '@/lib/org/team-session';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { DangerLink } from '~/org/forms';
 import { GroupTitle, Primary } from '~/org/parts';
@@ -49,7 +49,7 @@ export default function ActualScreen() {
       {!lines || !lib.data ? (
         <LoadState error={detail.error ?? lib.error ?? (detail.data && !plan ? '활동을 찾을 수 없어요.' : null)} onRetry={() => void Promise.all([detail.reload(), lib.reload()])} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>
             예외가 없는 선수 모두에게 이대로 들어가요. 무게는 선수마다 달라 여기서 안 적어요.
           </Text>

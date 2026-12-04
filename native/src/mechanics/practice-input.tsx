@@ -1,5 +1,5 @@
 import { Text, TextInput, View } from 'react-native';
-import type { Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '../lib/design-tokens.ts';
 import { Press } from '~/shell/press';
 
 import type { SkillAnswer } from '@/lib/mechanics/progression';
@@ -74,14 +74,14 @@ export function PracticeInput({
     if (!locked) onChange(patch);
   };
   const label = { color: c.muted, fontSize: 13, fontWeight: '600' as const };
-  const head = { color: c.ink, fontSize: 17, fontWeight: '700' as const };
+  const head = { ...TYPE.card, color: c.ink };
   const choice = (on: boolean) => ({
     flex: 1,
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: on ? c.sky : c.line,
-    backgroundColor: on ? c.sky + '1f' : c.card,
+    borderColor: on ? c.action : c.line,
+    backgroundColor: on ? c.skyTint : c.card,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     paddingHorizontal: 6,
@@ -237,13 +237,13 @@ export function PracticeInput({
               height: 22,
               borderRadius: 6,
               borderWidth: 1.5,
-              borderColor: value.alreadyLogged ? c.sky : c.muted,
-              backgroundColor: value.alreadyLogged ? c.sky : 'transparent',
+              borderColor: value.alreadyLogged ? c.action : c.muted,
+              backgroundColor: value.alreadyLogged ? c.action : 'transparent',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {value.alreadyLogged ? <Text style={{ color: '#fff', fontSize: 14, fontWeight: '700' }}>✓</Text> : null}
+            {value.alreadyLogged ? <Text style={{ color: c.onAction, fontSize: 14, fontWeight: '700' }}>✓</Text> : null}
           </View>
           <Text style={{ color: c.ink, fontSize: 15, flex: 1 }}>다른 투구 기록에 이미 포함했어요</Text>
         </Press>

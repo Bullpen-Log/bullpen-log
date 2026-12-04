@@ -5,7 +5,7 @@ import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppNotice } from '@/app/actions/support';
 import { Badge, Bar, call, LoadState, s, useLoad } from '~/community/parts';
-import { usePalette, TYPE } from '~/lib/ui';
+import { SPACE, usePalette, TYPE } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
@@ -47,9 +47,9 @@ export default function NoticeScreen() {
       ) : !notice ? (
         <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center', padding: 32 }}>공지를 찾지 못했어요. 지워진 공지예요.</Text>
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
           {notice.pinned ? <Badge text="고정" color={c.link} c={c} /> : null}
-          <Text selectable style={{ color: c.ink, fontSize: 24, fontWeight: '700' }}>
+          <Text selectable style={{ ...TYPE.hero, color: c.ink }}>
             {notice.title}
           </Text>
           <Text style={[s.meta, { color: c.muted }]}>{notice.at}</Text>

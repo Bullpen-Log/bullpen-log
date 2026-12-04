@@ -135,15 +135,15 @@ export function panByFor(view: ViewTransform, slot: Size, aspect: number | null 
   return clampPanFor({ ...view, panX: view.panX + (slot.w > 0 ? dxPx / slot.w : 0), panY: view.panY + (slot.h > 0 ? dyPx / slot.h : 0) }, slot, aspect, mode);
 }
 /** 짚은 자리(focal)를 그대로 두고 확대 — 확대 1 로 돌아가면 이동도 0(기본 구도) */
-export function zoomAtFor(view: ViewTransform, slot: Size, aspect: number | null | undefined, mode: DisplayMode, focal: Px, nextZoom: number): ViewTransform {
+export function zoomAtFor(view: ViewTransform, slot: Size, aspect: number | null | undefined, mode: DisplayMode, focal: Px, nextZoom: number, nextFocal = focal): ViewTransform {
   const nz = Number.isFinite(nextZoom) ? nextZoom : view.zoom;
   const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nz));
-  if (z === 1) return { ...view, zoom: 1, panX: 0, panY: 0 };
+  if (z === 1 && view.zoom !== 1) return { ...view, zoom: 1, panX: 0, panY: 0 };
   const cx = slot.w / 2;
   const cy = slot.h / 2;
   const k = z / (view.zoom || 1);
-  const panX = focal.x - cx - (focal.x - cx - view.panX * slot.w) * k;
-  const panY = focal.y - cy - (focal.y - cy - view.panY * slot.h) * k;
+  const panX = nextFocal.x - cx - (focal.x - cx - view.panX * slot.w) * k;
+  const panY = nextFocal.y - cy - (focal.y - cy - view.panY * slot.h) * k;
   return clampPanFor({ ...view, zoom: z, panX: slot.w > 0 ? panX / slot.w : 0, panY: slot.h > 0 ? panY / slot.h : 0 }, slot, aspect, mode);
 }
 /** 확대 · 이동이 기본 구도에서 벗어났는가 — '맞춤으로' 단추를 보일 때 */
@@ -164,11 +164,29 @@ export function overlayTopMap(
 ): LayerMap {
   const A = layerMap(slot, base.aspect, base.view, mode, align);
   const B = layerMap(slot, top.aspect, { ...base.view, mirror: top.mirror }, mode, align);
+  return applyRegistration(A, B, reg);
+}
+
+function applyRegistration(A: LayerMap, B: LayerMap, reg: Registration): LayerMap {
   const s = reg.scale > 0 && Number.isFinite(reg.scale) ? reg.scale : 1;
   const acx = A.x + A.w / 2;
   const acy = A.y + A.h / 2;
   const sign = A.mirror ? -1 : 1;
-  return { x: acx + (B.x - acx) * s + sign * reg.dx * A.w, y: acy + (B.y - acy) * s + reg.dy * A.h, w: B.w * s, h: B.h * s, mirror: top.mirror };
+  return { x: acx + (B.x - acx) * s + sign * reg.dx * A.w, y: acy + (B.y - acy) * s + reg.dy * A.h, w: B.w * s, h: B.h * s, mirror: B.mirror };
+}
+
+type LayerSource = { aspect: number | null | undefined; view: ViewTransform };
+
+/** Registration lives in A's original aspect and saved mirror direction. Carry
+ * that reference through B's own framing so A's gestures cannot move B. */
+export function overlayLayerMaps(
+  slot: Size, a: LayerSource, b: LayerSource,
+  overlay: { reg: Registration; regMirror?: boolean }, mode: DisplayMode,
+) {
+  const mapA = layerMap(slot, a.aspect, a.view, mode);
+  const mapB = layerMap(slot, b.aspect, b.view, mode);
+  const registrationBase = layerMap(slot, a.aspect, { ...b.view, mirror: overlay.regMirror ?? false }, mode);
+  return { a: mapA, b: applyRegistration(registrationBase, mapB, overlay.reg), registrationBase };
 }
 
 /* ---- 칸 나누기 ---- */

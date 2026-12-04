@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { type Href, router } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,7 @@ import { Bar, LoadState, Row, s, useLoad, useTitleCollapse } from '~/community/p
 import { PageHead } from '~/shell/heading';
 import { leaveTo } from '~/shell/web-nav';
 import { ShootGauge, StackBar, StatePill } from '~/shoot/parts';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, CONTROL, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -28,13 +29,13 @@ export default function ShootHomeScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="영상 촬영" />
           <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 }}>{data.description}</Text>
 
-          <View style={{ borderRadius: 14, padding: 16, gap: 16, backgroundColor: c.card, boxShadow: c.float }}>
+          <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.floatHero }}>
             <View style={{ alignItems: 'center' }}>
               <ShootGauge done={data.all.done} uploaded={data.uploaded} total={data.all.total} c={c} />
             </View>
@@ -46,7 +47,7 @@ export default function ShootHomeScreen() {
             </View>
             {data.nexts.length > 0 ? (
               data.nexts.map((n) => (
-                <View key={n.label} style={{ borderRadius: 14, padding: 14, gap: 8, backgroundColor: c.page }}>
+                <View key={n.label} style={{ ...SURFACE.inset, backgroundColor: c.page }}>
                   <Text style={[s.meta, { color: c.link, fontWeight: '600' }]}>
                     다음 {n.label} 촬영 · {n.weekLabel} {n.done}/{n.total}
                   </Text>
@@ -55,20 +56,17 @@ export default function ShootHomeScreen() {
                     {n.current.title}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Pressable
-                      accessibilityRole="button"
+                    <ActionButton
+                      label={n.done > 0 ? '이어 찍기' : '촬영 시작'}
                       onPress={() => leaveTo(shootRunHref(n.week))}
-                      style={[s.pill, { flex: 1, minHeight: 48, paddingHorizontal: 8, backgroundColor: c.action }]}
-                    >
-                      <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700', textAlign: 'center' }}>{n.done > 0 ? '이어 찍기' : '촬영 시작'}</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
+                      style={{ flex: 1, paddingHorizontal: CONTROL.gap }}
+                    />
+                    <ActionButton
+                      tone="secondary"
+                      label="촬영지원"
                       onPress={() => leaveTo(shootRunHref(n.week, null, null, 'guide'))}
-                      style={[s.pill, { flex: 1, minHeight: 48, paddingHorizontal: 8, backgroundColor: c.chip }]}
-                    >
-                      <Text style={{ color: c.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>촬영지원</Text>
-                    </Pressable>
+                      style={{ flex: 1, paddingHorizontal: CONTROL.gap }}
+                    />
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -92,7 +90,7 @@ export default function ShootHomeScreen() {
               key={w.week}
               accessibilityRole="button"
               onPress={() => router.push(`/admin/shoot/${w.week}` as Href)}
-              style={({ pressed }) => [{ borderRadius: 14, padding: 14, gap: 8, backgroundColor: pressed ? c.line : c.card }]}
+              style={({ pressed }) => [{ ...SURFACE.card, boxShadow: c.float, backgroundColor: pressed ? c.chip : c.card }]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>
@@ -163,8 +161,8 @@ function WeekState({ state, deferred, c }: { state: string; deferred: boolean; c
   const strong = state === '완료';
   const soft = state === '진행 중' || deferred;
   return (
-    <View style={{ borderRadius: 10, paddingHorizontal: 10, paddingVertical: 2, backgroundColor: strong ? c.sky : soft ? c.chip : c.page }}>
-      <Text style={{ color: strong ? '#fff' : soft ? c.link : c.muted, fontSize: 13, fontWeight: '600' }}>{state}</Text>
+    <View style={{ borderRadius: 10, paddingHorizontal: 10, paddingVertical: 2, backgroundColor: strong ? c.action : soft ? c.chip : c.page }}>
+      <Text style={{ color: strong ? c.onAction : soft ? c.link : c.muted, fontSize: 13, fontWeight: '600' }}>{state}</Text>
     </View>
   );
 }

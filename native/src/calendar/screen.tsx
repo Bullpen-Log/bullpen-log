@@ -1,4 +1,4 @@
-import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,11 +21,11 @@ import { formatSpeed } from '@/lib/units';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { homeSnapshot } from '~/home/tab';
 import { syncCalendarAlarm, useEventAlarmIssues } from '~/home/events';
 import { dayRecords } from '~/records/model';
-import { openTabAt } from '~/shell/tab-intent';
+import { categoryOfRecordId, recordsHref } from '~/records/intent';
 import { Icon, type IconName } from '~/shell/icon';
 import { leaveTo } from '~/shell/web-nav';
 import { Press } from '~/shell/press';
@@ -57,7 +57,7 @@ export default function CalendarScreen() {
   const reduce = useReducedMotion();
   const { fontScale } = useWindowDimensions();
   const { speed } = usePrefs();
-  const params = useLocalSearchParams<{ date?: string }>();
+  const params = useLocalSearchParams<{ date?: string; from?: string }>();
   const today = homeSnapshot()?.today ?? toDateKey(new Date());
   const requested = isCalendarDate(params.date) ? params.date : null;
   const [selected, setSelected] = useState(requested ?? today);
@@ -124,12 +124,8 @@ export default function CalendarScreen() {
     [selected]
   );
   const openRecord = (r: RecordItem) => {
-    if (r.kind === 'checkin') return setCheckin(r);
-    router.push(
-      (r.kind === 'pitch'
-        ? `/pitch/${r.date}`
-        : `/training/day/${r.date}?kind=${r.kind}`) as Href
-    );
+    if (r.kind === 'checkin' && params.from === 'records') return setCheckin(r);
+    leaveTo(recordsHref({ date: r.date, category: categoryOfRecordId(r.id) ?? 'all', recordId: r.id }));
   };
   const summary = (r: RecordItem) => {
     if (r.kind === 'pitch')
@@ -442,10 +438,7 @@ export default function CalendarScreen() {
         </Animated.View>
         <Press
           accessibilityRole="button"
-          onPress={() => {
-            openTabAt('records', selected);
-            leaveTo('/records');
-          }}
+          onPress={() => leaveTo(recordsHref({ date: selected }))}
           style={[s.more, { marginTop: 10 }]}
         >
           <Text style={{ color: c.link, fontSize: 13 }}>기록에서 보기</Text>
@@ -601,7 +594,7 @@ const s = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 7,
   },
-  panel: { borderRadius: 26, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 6 },
+  panel: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.pad, paddingTop: SPACE.gap, paddingBottom: 6 },
   sectionHeading: {
     minHeight: 26,
     flexDirection: 'row',

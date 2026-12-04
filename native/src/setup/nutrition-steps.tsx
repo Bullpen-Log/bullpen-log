@@ -19,7 +19,7 @@ import { dateText, neededRate } from '@/lib/nutrition/period';
 import { MAX_WEIGHT_KG, MIN_WEIGHT_KG } from '@/lib/profile';
 import { fromLength, fromWeight, round1, toLength, toWeight, type LengthUnit, type WeightUnit } from '@/lib/units';
 import { floorNote } from '@/lib/nutrition/targets';
-import { TYPE, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { ChoiceChips } from '~/setup/frame';
 import { WeightForecast } from '~/shell/weight-forecast';
 import { Icon } from '~/shell/icon';
@@ -393,7 +393,7 @@ function MacroPresetStep({ ctx }: { ctx: StepCtx }) {
         invalid={invalid('macroPreset')}
         c={c}
       />
-      <View style={{ backgroundColor: c.card, boxShadow: c.float, borderRadius: 16, padding: 14, gap: 8 }}>
+      <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
         <Text style={{ color: c.muted, fontSize: 13 }}>이렇게 나눠요 · 하루 {kcalText(t.base)}kcal(운동 없는 날)</Text>
         <MacroBar carbs={t.carbs} protein={t.protein} fat={t.fat} c={c} />
       </View>
@@ -446,9 +446,9 @@ function AvoidStep({ ctx }: { ctx: StepCtx }) {
                   void Haptics.selectionAsync();
                   set({ avoid: on ? a.avoid.filter((k) => k !== x.key) : [...a.avoid, x.key] });
                 }}
-                style={{ minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: on ? c.sky : c.line, backgroundColor: on ? c.sky : c.card, paddingHorizontal: 16, justifyContent: 'center' }}
+                style={{ minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: on ? c.sky : c.line, backgroundColor: on ? c.action : c.card, paddingHorizontal: 16, justifyContent: 'center' }}
               >
-                <Text style={{ color: on ? '#fff' : c.ink, fontSize: 17, fontWeight: '600' }}>{x.label}</Text>
+                <Text style={{ color: on ? c.onAction : c.ink, fontSize: 17, fontWeight: '600' }}>{x.label}</Text>
               </Pressable>
             );
           })}
@@ -489,7 +489,7 @@ function Building({ lines, onDone, c }: { lines: string[]; onDone: () => void; c
       {lines.slice(0, shown).map((l) => (
         <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: c.action, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="check" size={12} color="#fff" />
+            <Icon name="check" size={12} color={c.onAction} />
           </View>
           <Text style={{ color: c.ink, fontSize: 17, flex: 1 }}>{l}</Text>
         </View>
@@ -564,7 +564,7 @@ function PlanStep({ ctx }: { ctx: StepCtx }) {
       </View>
       {floorNote(t) ? <Text style={{ color: c.muted, fontSize: 13 }}>{floorNote(t)}</Text> : null}
       {open ? (
-        <View style={{ backgroundColor: c.card, boxShadow: c.float, borderRadius: 16, padding: 14, gap: 8 }}>
+        <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
           <Text style={{ color: c.muted, fontSize: 13, fontWeight: '400' }}>하루 목표(운동 전)</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, borderColor: invalid('kcalTarget') ? c.danger : c.line, paddingHorizontal: 12 }}>
@@ -611,7 +611,7 @@ function PlanStep({ ctx }: { ctx: StepCtx }) {
         </Text>
       </View>
       {p.etaWeeks !== null && a.targetWeightKg !== null ? (
-        <View style={{ backgroundColor: c.card, boxShadow: c.float, borderRadius: 14, padding: 12, gap: 4 }}>
+        <View style={{ ...SURFACE.inset, backgroundColor: c.card, boxShadow: c.float }}>
           {p.forecast.length > 1 ? <WeightForecast points={p.forecast} c={c} /> : null}
           <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>
             계획대로면 약 <Text style={{ color: c.ink, fontWeight: '600' }}>{p.etaWeeks}주</Text>, {dateText(periodDate(today, p.etaWeeks))}쯤 {kgText(a.targetWeightKg, unit)}
@@ -635,7 +635,7 @@ function MacroEditStep({ ctx }: { ctx: StepCtx }) {
   const t = p.targets;
   return (
     <View style={{ gap: 16 }}>
-      <View style={{ backgroundColor: c.card, boxShadow: c.float, borderRadius: 16, padding: 14, gap: 8 }}>
+      <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
         <Text style={{ color: c.muted, fontSize: 13 }}>
           하루 <Text style={{ color: c.ink, fontWeight: '700' }}>{kcalText(t.base)}kcal</Text>
           {t.manual ? ' · 직접 정함' : ''}

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@/lib/support';
 import { useDraftGuard } from '~/community/draft-guard';
 import { Bar, BarButton, LoadState, call, s, useBusy } from '~/community/parts';
-import { usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -71,7 +71,7 @@ export default function NoticeFormScreen() {
       ) : !ready ? (
         <ActivityIndicator style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
           <Text style={[s.label, { color: c.muted }]}>제목</Text>
           <TextInput
             value={title}
@@ -91,7 +91,7 @@ export default function NoticeFormScreen() {
             placeholderTextColor={c.muted}
             style={[s.area, { backgroundColor: c.card, boxShadow: c.float, color: c.ink, minHeight: 280 }]}
           />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: 14, borderRadius: 14, backgroundColor: c.card, boxShadow: c.float }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: SPACE.pad, borderRadius: RADIUS.card, backgroundColor: c.card, boxShadow: c.float }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: c.ink, fontSize: 17 }}>맨 위에 고정</Text>
               <Text style={[s.meta, { color: c.muted }]}>고정한 공지는 목록 맨 위에 늘 보여요.</Text>

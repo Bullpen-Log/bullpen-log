@@ -6,7 +6,7 @@ import type { SwingList } from '@/app/actions/swing-lab';
 import { SWING_REPORT_SOON, swingFrontBase } from '@/lib/swing-lab-meta';
 import { Bar, BarButton, LoadState, s, useLoad } from '~/community/parts';
 import { SwingRow } from '~/swing/parts';
-import { usePalette } from '~/lib/ui';
+import { TYPE, SURFACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -33,7 +33,7 @@ export default function SwingHomeScreen() {
           contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: inset.bottom + 32 }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
-          <View style={{ borderRadius: 20, padding: 20, gap: 14, backgroundColor: c.card, boxShadow: c.float }}>
+          <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.floatHero }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.skyTint }}>
                 <Icon name="batter" size={24} color={c.skyStrong} />
@@ -58,7 +58,7 @@ export default function SwingHomeScreen() {
               hitSlop={6}
               style={{ minHeight: 32, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>어떻게 찍나요 ›</Text>
+              <Text style={{ ...TYPE.buttonCompact, color: c.link }}>어떻게 찍나요 ›</Text>
             </Pressable>
           </View>
 

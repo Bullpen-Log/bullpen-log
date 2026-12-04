@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, LinearTransition, withDelay, withTiming } from 'react-native-reanimated';
 import { isRestSession } from '@/lib/session-type';
 import { STRONG_EFFORT_PCT, effortBand, readEffort } from '@/lib/pitch-effort';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -342,7 +342,7 @@ export function MonthGrid({
 const SEVENTH = '14.28%';
 const styles = StyleSheet.create({
   /* 웹 Card 안쪽 20 · 머리 → 16 → 요일 · 칸 → 8 → '표시 보기'(-mt-2) */
-  card: { borderRadius: 20, padding: 20, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, padding: SPACE.pad, overflow: 'hidden' },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 4 },
   unit: { fontSize: 20, fontWeight: '900', letterSpacing: 0 },
   arrow: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
@@ -409,7 +409,7 @@ function MonthJump({
     <>
       {/* 바깥 누르면 닫힘 — 카드 전체를 덮는 투명 판 */}
       <Press accessibilityLabel="달 고르기 닫기" onPress={onClose} style={[StyleSheet.absoluteFill, { zIndex: 19 }]} />
-      <Animated.View entering={fadeIn} style={[styles.jump, { backgroundColor: c.card, borderColor: c.line, boxShadow: '0 10px 30px -10px rgba(0,0,0,0.25)' }]}>
+      <Animated.View entering={fadeIn} style={[styles.jump, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.floatHero }]}>
         <Animated.View key={view} entering={fadeIn}>
           {view === 'month' ? (
             <>
@@ -453,7 +453,7 @@ function MonthJump({
                         onPress={() => onPick(key(pickYear, i + 1))}
                         style={[styles.jumpBtn, on && { backgroundColor: c.action }]}
                       >
-                        <Text style={{ fontSize: 15, fontWeight: '500', color: on ? '#fff' : future ? withAlpha(c.muted, 0.35) : c.ink }}>{label}</Text>
+                        <Text style={{ fontSize: 15, fontWeight: '500', color: on ? c.onAction : future ? withAlpha(c.muted, 0.35) : c.ink }}>{label}</Text>
                       </Press>
                     </View>
                   );
@@ -498,7 +498,7 @@ function MonthJump({
                         <Text
                           style={[
                             TYPE.num,
-                            { fontSize: 15, fontWeight: '500', color: on ? '#fff' : off ? withAlpha(c.muted, 0.35) : year === ty ? c.link : c.ink },
+                            { fontSize: 15, fontWeight: '500', color: on ? c.onAction : off ? withAlpha(c.muted, 0.35) : year === ty ? c.link : c.ink },
                           ]}
                         >
                           {year}

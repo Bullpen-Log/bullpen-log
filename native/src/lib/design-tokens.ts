@@ -110,6 +110,13 @@ export const PALETTES_HIGH_CONTRAST: typeof PALETTES = {
   navy: { ...NAVY, ...DARK_HC, muted: '#cbd5e1', line: '#55657d', lineStrong: '#7b8ba3' },
 };
 
+/** Keep the illuminated face quieter when the user requests stronger contrast. */
+export function homeCardLightStrength(palette: Palette) {
+  const base = palette.page === LIGHT.page ? LIGHT : palette.page === DARK.page ? DARK : NAVY;
+  if (palette.line !== base.line) return 0.06;
+  return base === DARK ? 0.10 : 0.13;
+}
+
 /**
  * 글자 — 사이트와 같은 느낌(app/globals.css). 큰 제목은 굵기 800 · 자간 −0.03em(.text-heading, 휴대폰 34px),
  * 숫자는 둥글고 고정폭(.text-numeric — 아이폰의 SF Pro Rounded). 화면마다 크기만 덧붙여 쓴다: [TYPE.num, { fontSize: 28 }].

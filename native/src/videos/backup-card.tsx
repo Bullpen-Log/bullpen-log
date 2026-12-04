@@ -1,9 +1,9 @@
+import { ActionButton } from '~/shell/action-button';
 import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import type { MyVideoItem } from '@/lib/my-videos';
 import { cacheEpoch } from '~/lib/store';
-import { TYPE, usePalette } from '~/lib/ui';
-import { Press } from '~/shell/press';
+import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { exportOriginal, restoreOriginal, videoBackupAvailable } from './backup';
 
 export function VideoBackupCard({
@@ -58,7 +58,7 @@ export function VideoBackupCard({
     }
   };
   return (
-    <View style={{ gap: 10, padding: 16, borderRadius: 18, backgroundColor: c.card }}>
+    <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}>
       <Text style={[TYPE.card, { color: c.ink }]}>원본 보관과 복원</Text>
       <Text style={[TYPE.sub, { color: c.muted }]}>
         {missing
@@ -66,21 +66,9 @@ export function VideoBackupCard({
           : '원본 영상과 메모 사본을 파일 앱의 폴더에 저장해요. 앱을 지워도 남도록 iCloud Drive나 외장 저장소 등 앱 밖의 폴더를 선택해 주세요. 공개 게시되지 않아요.'}
       </Text>
       {videoBackupAvailable() ? (
-        <Press
-          accessibilityRole="button"
-          disabled={busy}
-          accessibilityState={{ disabled: busy }}
-          onPress={() => void run()}
-          style={{ minHeight: 44, justifyContent: 'center' }}
-        >
-          <Text style={[TYPE.buttonCompact, { color: c.link }]}>
-            {busy
-              ? '처리 중…'
-              : missing
-                ? '보관 사본에서 원본 복원'
-                : '원본 보관 사본 만들기'}
-          </Text>
-        </Press>
+        <ActionButton compact tone="secondary"
+          label={busy ? '처리 중…' : missing ? '보관 사본에서 원본 복원' : '원본 보관 사본 만들기'}
+          busy={busy} onPress={() => void run()} />
       ) : (
         <Text style={[TYPE.sub, { color: c.muted }]}>
           원본 보관·복원 기능이 포함된 새 앱으로 업데이트해 주세요.

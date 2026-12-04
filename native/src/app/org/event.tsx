@@ -8,7 +8,7 @@ import { EVENT_STATUSES, EVENT_STATUS_LABEL, type EventStatus } from '@/lib/org/
 import { toDateKey } from '@/lib/pitch-stats';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Box, ChoiceChips, DangerLink, DateStepper, Field, formCall } from '~/org/forms';
 import { Primary } from '~/org/parts';
@@ -125,7 +125,7 @@ export default function OrgEventScreen() {
       {!data || !draft ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           {found ? (
             <Field label="지도 확인" hint="출석 · 수강권과 상관없어요" c={c}>
               <ChoiceChips

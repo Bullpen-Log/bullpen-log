@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,7 +9,7 @@ import { Bar } from '~/community/parts';
 import { EXERCISE_LIST, remember, type Exercise } from '~/library/parts';
 import { buildWarmup, commonRowsFor, countsOf, validKind, type WarmupRoutineModel } from '~/library/warmup-model';
 import { InfoSheet, LinkRow, PrepBanner, WarmupRowItem, backToPrep, entryParams, routineIcon, st as ws, warmupEntryOf, whenOf, type WarmupEntry } from '~/library/warmup-parts';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
@@ -84,9 +85,7 @@ export default function WarmupRoutineScreen() {
             <View style={{ gap: 12, alignItems: 'flex-start' }}>
               <Text style={[ws.body, { color: c.ink }]}>루틴을 불러오지 못했어요.</Text>
               <Text style={[ws.small, { color: c.muted }]}>{failed === '불러오지 못했어요.' ? '연결을 확인한 뒤 다시 시도해 주세요.' : failed}</Text>
-              <Press onPress={() => void state.load()} accessibilityRole="button" style={[st.action, { backgroundColor: c.action }]}>
-                <Text style={[ws.bold, { color: '#fff' }]}>다시 불러오기</Text>
-              </Press>
+              <ActionButton label="다시 불러오기" onPress={() => void state.load()} />
             </View>
           ) : (
             <View accessibilityLabel="루틴 불러오는 중" style={{ gap: 10 }}>
@@ -133,7 +132,7 @@ function Body({
   const unsure = cn.unsure + xn.unsure;
   const rowProps = { onRetry: reload, retrying: refreshing, c };
   return (
-    <ScrollView contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: inset.bottom + 40, gap: 14 }, READABLE]}>
+    <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
       <View style={st.head}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text selectable accessibilityRole="header" style={[st.title, { color: c.ink }]}>
@@ -256,8 +255,8 @@ function Preparing({ text, c }: { text: string; c: Palette }) {
 
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { fontSize: 28, fontWeight: '700', lineHeight: 35 },
-  section: { fontSize: 20, fontWeight: '700' },
+  title: TYPE.hero,
+  section: TYPE.section,
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   tile: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   smallTile: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
@@ -265,5 +264,4 @@ const st = StyleSheet.create({
   textBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
   summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 16, paddingHorizontal: 14, minHeight: 48, paddingVertical: 10 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12 },
-  action: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
 });

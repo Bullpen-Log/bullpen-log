@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Thumb } from '~/lib/thumb';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -135,14 +135,14 @@ export function WarmupRowItem({
 }
 
 export const st = StyleSheet.create({
-  body: { fontSize: 15, lineHeight: 22 },
-  bold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 19 },
+  body: TYPE.body,
+  bold: TYPE.card,
+  small: TYPE.sub,
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderRadius: RADIUS.card, paddingHorizontal: SPACE.side, paddingVertical: 12 },
   no: { width: 24, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+  name: TYPE.card,
   thumb: { width: 48, height: 48, borderRadius: 12, overflow: 'hidden' },
   retry: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
 });

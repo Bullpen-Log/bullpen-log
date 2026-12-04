@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Href } from 'expo-router';
 import type { answerCoachFollowup } from '@/app/actions/coach';
 import { FOLLOWUP_NEXT, FOLLOWUP_WHYS, type FollowupWhy } from '@/lib/coach/followup';
 import { rpc } from '~/lib/rpc';
-import { SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { toast } from '~/shell/toast';
@@ -15,9 +16,9 @@ type Next = (typeof FOLLOWUP_NEXT)[FollowupWhy];
 
 /**
  * 어제 이어보기(lib/coach/followup.ts) — 어제 계획한 과제를 덜 한 날, 코치 탭 맨 위에 한 번. 한 번 누르면 답이 어제 칸에 남고(서버 answerCoachFollowup),
- * 다음 걸음 한 줄과 이미 있는 길(이번 주 일정 고치기 · 체크인 · 오늘 운동 만들기)을 보인다. '넘어가기'도 답으로 남겨 다시 묻지 않는다.
+ * 다음 걸음 한 줄과 오늘 할 수 있는 일을 보인다. '넘어가기'도 답으로 남겨 다시 묻지 않는다.
  */
-export function FollowupCard({ ask, onAdjust, onDone }: { ask: FollowupData; onAdjust: () => void; onDone: () => void }) {
+export function FollowupCard({ ask, onDone }: { ask: FollowupData; onDone: () => void }) {
   const c = usePalette();
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<Next | null>(null);
@@ -38,8 +39,7 @@ export function FollowupCard({ ask, onAdjust, onDone }: { ask: FollowupData; onA
   const go = () => {
     const kind = next?.action?.kind;
     onDone();
-    if (kind === 'adjust') onAdjust();
-    else if (kind === 'checkin') openCheckin();
+    if (kind === 'checkin') openCheckin();
     else if (kind === 'training') pushOpen('/training-today' as Href);
   };
   return (
@@ -48,12 +48,10 @@ export function FollowupCard({ ask, onAdjust, onDone }: { ask: FollowupData; onA
       <Text style={[TYPE.card, { color: c.ink }]}>{ask.line}</Text>
       {next ? (
         <>
-          <Text style={[TYPE.body, { color: c.muted }]}>{next.text}</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>{next.action?.kind === 'adjust' ? '못 한 운동은 몰아서 하지 않아요. 오늘 할 수 있는 것부터 이어가요.' : next.text}</Text>
           <View style={st.actions}>
-            {next.action ? (
-              <Press accessibilityRole="button" onPress={go} style={[st.primary, { backgroundColor: c.action }]}>
-                <Text style={[TYPE.body, { color: c.onAction, fontWeight: '600' }]}>{next.action.label}</Text>
-              </Press>
+            {next.action && next.action.kind !== 'adjust' ? (
+              <ActionButton label={next.action.label} onPress={go} compact />
             ) : null}
             <Press accessibilityRole="button" onPress={onDone} style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
               <Text style={[TYPE.body, { color: c.ink }]}>확인</Text>
@@ -82,8 +80,7 @@ export function FollowupCard({ ask, onAdjust, onDone }: { ask: FollowupData; onA
 const st = StyleSheet.create({
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  primary: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   skip: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });

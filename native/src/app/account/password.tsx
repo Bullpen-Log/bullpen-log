@@ -9,7 +9,7 @@ import { AccountButton, AccountFeedback, AccountField, accountMessage } from '~/
 import { accountForm } from '~/account/session';
 import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { RADIUS, TYPE, usePalette } from '~/lib/ui';
+import { SPACE, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 
 type FieldErrors = { current?: string; next?: string; confirm?: string };
@@ -94,8 +94,8 @@ export default function PasswordScreen() {
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: 16, paddingTop: 20 },
-  form: { gap: 19 },
+  body: { paddingHorizontal: SPACE.side, paddingTop: SPACE.pad },
+  form: { gap: SPACE.gap },
   intro: { gap: 5, marginBottom: 2 },
   note: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: RADIUS.control },
   complete: { paddingTop: 68, alignItems: 'center', gap: 14 },

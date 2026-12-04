@@ -4,7 +4,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { answerCoachGoal, loadCoachGoal } from '@/app/actions/coach-chat';
 import { FEEL_TEXT, GOAL_RESULT_MAX, type GoalAnswer, type GoalCard, type GoalFeel } from '@/lib/coach/goal';
 import { rpc } from '~/lib/rpc';
-import { SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { toast } from '~/shell/toast';
@@ -125,7 +125,7 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
 const st = StyleSheet.create({
   kicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   small: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 14, paddingRight: 6 },
   input: { minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, fontSize: 16 },

@@ -1,5 +1,7 @@
+import { ActionButton } from '~/shell/action-button';
+import { usePalette, SPACE, TYPE } from '~/lib/ui';
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { useURL } from 'expo-linking';
 import { requireOptionalNativeModule, uuid } from 'expo-modules-core';
 import { WebView, type WebViewProps } from 'react-native-webview';
@@ -34,41 +36,32 @@ export default function IntakeScreen() {
   return <IntakeDocument key={token} token={token} />;
 }
 function Notice({ text, retry }: { text: string; retry?: () => void }) {
+  const c = usePalette();
   return (
     <SafeAreaView
       style={{
         flex: 1,
-        backgroundColor: '#080808',
+        backgroundColor: c.page,
         justifyContent: 'center',
-        padding: 24,
-        gap: 20,
+        padding: SPACE.section,
+        gap: SPACE.gap,
       }}
     >
-      <Text style={{ color: 'white', fontSize: 17, lineHeight: 27 }}>{text}</Text>
+      <Text style={[TYPE.reading, { color: c.ink }]}>{text}</Text>
       {retry && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={retry}
-          style={{
-            backgroundColor: '#078bcf',
-            minHeight: 52,
-            borderRadius: 14,
-            justifyContent: 'center',
-            alignItems: 'center',
-          }}
-        >
-          <Text style={{ color: 'white', fontSize: 17 }}>다시 연결</Text>
-        </Pressable>
+        <ActionButton label="다시 연결" onPress={retry} />
       )}
     </SafeAreaView>
   );
 }
 function IntakeDocument({ token }: { token: string }) {
+  const c = usePalette();
   const source = `${SITE_URL}/submit#${token}`;
   const web = useRef<Handle>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
+  const backgroundColor = loading ? c.page : '#080808';
   const bridge = useRef<OriginalBridge | null>(null);
   useEffect(() => {
     if (failed) return;
@@ -114,7 +107,7 @@ function IntakeDocument({ token }: { token: string }) {
       />
     );
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#080808' }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor }}>
       <RefWebView
         key={attempt}
         ref={web}
@@ -154,7 +147,7 @@ function IntakeDocument({ token }: { token: string }) {
           if (e.nativeEvent.statusCode >= 400) setFailed(true);
         }}
         onContentProcessDidTerminate={() => setFailed(true)}
-        style={{ flex: 1, backgroundColor: '#080808' }}
+        style={{ flex: 1, backgroundColor }}
       />
       {loading && (
         <View
@@ -164,10 +157,10 @@ function IntakeDocument({ token }: { token: string }) {
             inset: 0,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: '#080808',
+            backgroundColor,
           }}
         >
-          <ActivityIndicator color="#078bcf" accessibilityLabel="접수 화면을 여는 중" />
+          <ActivityIndicator color={c.link} accessibilityLabel="접수 화면을 여는 중" />
         </View>
       )}
     </SafeAreaView>

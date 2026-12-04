@@ -123,7 +123,7 @@ export default function ProgramDetailScreen() {
   } else if (isThis && card) {
     if (card.todayState === 'active') primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
     else if (card.kind === 'needCheckin') {
-      primary = { label: '체크인하기', onPress: () => openCheckin(`/training/program/${choice.id}`) };
+      primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card.kind === 'done') note = '프로그램을 다 마쳤어요.';
     else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training/program-today' as Href) };

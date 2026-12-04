@@ -1,7 +1,7 @@
 import { router, type Href, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { useMenu } from '~/shell/menu-store';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -156,8 +156,8 @@ function Choice({
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: 16, paddingTop: 24, gap: 10 },
-  group: { borderRadius: 18, overflow: 'hidden' },
+  sheet: { paddingHorizontal: SPACE.side, paddingTop: SPACE.section, gap: SPACE.gap },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 68 },
   choice: {
     flexDirection: 'row',

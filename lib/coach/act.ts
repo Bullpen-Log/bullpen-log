@@ -10,7 +10,7 @@ export type ActLogType = (typeof ACT_LOG_TYPES)[number];
 /** 초안 날짜는 오늘부터 이만큼 앞까지(앞날은 안 된다 — 기록 화면도 막는다) */
 export const ACT_LOG_DAYS_BACK = 6;
 /** 기록 화면의 투구 수 상한과 같다(native/src/pitch/entry-model.ts MAX_PITCH_COUNT) */
-export const ACT_MAX_COUNT = 500;
+export const ACT_MAX_COUNT = 200;
 
 /**
  * 구속 측정을 코치에 싣나 — 아직 미완성이라 끔(2026-11-20 김민: "우선 빼고 구속측정 기능이 완성되면 그때 넣자").

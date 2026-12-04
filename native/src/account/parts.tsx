@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { AccountState } from '@/app/actions/auth';
@@ -61,15 +62,16 @@ export function AccountField({
 
 export function AccountButton({ label, onPress, danger = false, disabled = false }: { label: string; onPress: () => void; danger?: boolean; disabled?: boolean }) {
   const c = usePalette();
+  if (!danger) return <ActionButton label={label} onPress={onPress} disabled={disabled} />;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [s.button, { backgroundColor: danger ? c.danger : c.action, opacity: disabled ? 0.5 : pressed ? 0.83 : 1 }]}
+      style={({ pressed }) => [s.button, { backgroundColor: c.danger, opacity: disabled ? 0.5 : pressed ? 0.83 : 1 }]}
     >
-      <Text style={[TYPE.button, { color: danger ? c.page : c.onAction, textAlign: 'center' }]}>{label}</Text>
+      <Text style={[TYPE.button, { color: c.page, textAlign: 'center' }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -86,5 +88,5 @@ const s = StyleSheet.create({
   inputWrap: { minHeight: CONTROL.height, flexDirection: 'row', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.control },
   input: { flex: 1, minWidth: 0, minHeight: CONTROL.height, paddingHorizontal: 14, fontSize: 17 },
   reveal: { minHeight: CONTROL.height, minWidth: 58, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  button: { minHeight: CONTROL.height, paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: CONTROL.height, paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

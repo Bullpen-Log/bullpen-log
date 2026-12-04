@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
@@ -33,7 +34,7 @@ import {
 } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId } from '@/lib/phone-video-path';
 import { CONTENT_MAX, WIDE_MAX } from '~/lib/layout';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { discardServerVideo, removePhoneOrphans } from '~/pitch/api';
 import { thumbSource, usePathThumbs, type Thumb } from '~/pitch/store';
 import { Icon, type IconName } from '~/shell/icon';
@@ -710,7 +711,7 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
             onPress={pick.next.onPress}
             style={[styles.primary, { backgroundColor: c.action }, !pickCanNext && { opacity: 0.4 }]}
           >
-            <Text maxFontSizeMultiplier={1.6} style={[TYPE.button, { color: '#fff' }]}>
+            <Text maxFontSizeMultiplier={1.6} style={[TYPE.button, { color: c.onAction }]}>
               {pick.next.label}
             </Text>
           </Press>
@@ -845,14 +846,7 @@ function EmptyState({
       {text ? <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>{text}</Text> : null}
       <View style={{ gap: 8, alignSelf: 'stretch', alignItems: 'center' }}>
         {actions.map((a) => (
-          <Press
-            key={a.label}
-            accessibilityRole="button"
-            onPress={a.onPress}
-            style={[styles.emptyBtn, { backgroundColor: a.primary ? c.action : withAlpha(c.ink, 0.06) }]}
-          >
-            <Text style={[TYPE.buttonCompact, { color: a.primary ? '#fff' : c.ink }]}>{a.label}</Text>
-          </Press>
+          <ActionButton key={a.label} compact tone={a.primary ? 'primary' : 'secondary'} label={a.label} onPress={a.onPress} style={{ minWidth: 200 }} />
         ))}
       </View>
     </View>
@@ -864,7 +858,7 @@ const styles = StyleSheet.create({
   startAction: { flexGrow: 1, flexBasis: 140, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: 14, paddingHorizontal: 14 },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 4, minHeight: 56 },
   barButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 19, fontWeight: '700', letterSpacing: -0.4 },
+  title: { ...TYPE.section, flex: 1, textAlign: 'center' },
   addButton: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 16 },
   controls: { width: '100%', alignSelf: 'center', paddingHorizontal: SIDE, gap: 10, paddingBottom: 6 },
@@ -885,11 +879,10 @@ const styles = StyleSheet.create({
   banner: { padding: 10, borderRadius: 12 },
   groupHead: { fontSize: 18, fontWeight: '800', letterSpacing: -0.4 },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 48, paddingHorizontal: 24 },
-  emptyBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 20, borderRadius: 22, minWidth: 200 },
   pickA: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18 },
   pickAThumb: { width: 52, height: 64, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   aBadge: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   aBadgeText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   pickFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  primary: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  primary: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.side },
 });

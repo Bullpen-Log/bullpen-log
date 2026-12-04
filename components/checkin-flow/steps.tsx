@@ -320,7 +320,7 @@ export function MemoStep({
         maxLength={CHECKIN_NOTE_MAX}
         rows={5}
         placeholder="예) 어제 롱토스 뒤 어깨 뒤가 당겼다"
-        className="h-36 w-full resize-none rounded-2xl border border-transparent bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/60 focus:border-sky focus:outline-none"
+        className="sinker-field in-[html:not([data-theme-locked=navy])]:h-36 w-full resize-none rounded-2xl border border-transparent bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/60 focus:border-sky focus:outline-none"
       />
       <p className="text-right text-caption tabular-nums text-muted">
         {value.length} / {CHECKIN_NOTE_MAX}

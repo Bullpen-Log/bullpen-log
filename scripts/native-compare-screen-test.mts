@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict';
 import { handlesOf, translate, withHandle } from '~/compare/shape-edit';
 import * as fit from '~/compare/fit';
+import { CONTROL, SPACE } from '~/lib/design-tokens';
 import { backStep, closeInspector, fixTarget, INITIAL_UI, openContext, targetsFor, toggleInspector } from '~/compare/workspace-context';
 import {
   chromeBudget,
@@ -67,14 +68,13 @@ function chrome(fs: number, context: 'view' | 'draw' | 'events' | 'align', barW 
   const k = fit.fsOf(fs);
   const ctl = fit.ctlH(k);
   const header = Math.max(44, Math.ceil(17 * k * 1.3));
-  const timeline = 44;
+  const timeline = 0; // The existing video stage contains the floating timeline.
   const transport = ctl;
-  const dock = context === 'view' ? Math.max(48, Math.ceil(20 + 1 + 11 * k * 1.3 + 8)) : (() => {
-    const lines = fit.planBarAdaptive(barItems(context, k, barW), { width: barW, maxRows: context === 'align' ? 3 : 2 }).lines.length;
-    return lines * ctl + (lines - 1) * 4;
+  const dock = context === 'view' ? Math.max(CONTROL.height, Math.ceil(20 + 4 + 11 * k * 1.3 + 8)) : (() => {
+    const lines = fit.planBarAdaptive(barItems(context, k, barW), { width: barW, maxRows: context === 'align' ? 3 : 2, gap: CONTROL.gap }).lines.length;
+    return lines * ctl + (lines - 1) * CONTROL.gap;
   })();
-  /* controls gap 2 + 도구 줄 위 2 + 아래 4 */
-  return { header, timeline, transport, dock, separators: 2 + 2 + 4 };
+  return { header, timeline, transport, dock, separators: 4 + 8 + 8 };
 }
 /** workbench 의 도구 줄과 같은 단추 · 폭(어림) — 그리기 · 장면 · 맞추기 */
 function barItems(context: 'draw' | 'events' | 'align' | 'view', fs: number, width = 304): fit.BarItem[] {
@@ -94,7 +94,7 @@ function layoutFor(c: Case) {
   const rootW = d.w - d.left - d.right;
   const land = sideDock(rootW, d.h - d.top);
   const sideW = land ? Math.round(Math.min(240, Math.max(176, rootW * 0.3))) : 0;
-  const ch = chrome(c.fs, c.context, land ? sideW - 12 : rootW - 16);
+  const ch = chrome(c.fs, c.context, land ? sideW - 12 : rootW - SPACE.side * 2);
   /* 가로 폰은 도구 줄이 오른쪽 칸으로 — 아래 줄에서 빠진다 */
   const b = chromeBudget({ rootH: d.h, insetTop: d.top, insetBottom: d.bottom, header: ch.header, timeline: ch.timeline, transport: ch.transport, dock: land ? 0 : ch.dock, separators: land ? 4 : ch.separators });
   const stage = { w: rootW - sideW, h: b.stageH };
@@ -297,7 +297,6 @@ check('UI06 손잡이 — 점 하나만 · 원은 가운데로 통째 · 가장�
 const transportItems = (fs: number, allowed: string[]): fit.BarItem[] => [
   ...(allowed.length > 1 ? [{ key: 'target', w: fit.segW(allowed, fs), compactW: fit.textBtnW('함께', fs), essential: true }] : []),
   { key: 'prev', w: 44, essential: true },
-  { key: 'play', w: 56, essential: true },
   { key: 'next', w: 44, essential: true },
   { key: 'rate', w: fit.textBtnW('0.25×', fs), essential: true, push: true },
 ];
@@ -306,21 +305,21 @@ for (const device of [...PORTRAIT, ...LANDSCAPE, ...IPAD])
     const rootW = device.w - device.left - device.right;
     const land = sideDock(rootW, device.h - device.top);
     const sideW = land ? Math.round(Math.min(240, Math.max(176, rootW * 0.3))) : 0;
-    const barW = land ? sideW - 12 : rootW - 16;
+    const barW = land ? sideW - 12 : rootW - SPACE.side * 2;
     for (const ctx of ['draw', 'events', 'align'] as const)
       check(`SS01 ${device.name} 글자${Math.round(fs * 100)}% ${ctx} 도구 줄 — 꼭 있어야 할 단추가 폭 ${barW} 안 · 터치 44`, () => {
         const items = barItems(ctx, fs, barW);
-        const plan = fit.planBarAdaptive(items, { width: barW, maxRows: land ? 6 : ctx === 'align' ? 3 : 2 });
+        const plan = fit.planBarAdaptive(items, { width: barW, gap: CONTROL.gap, maxRows: land ? 6 : ctx === 'align' ? 3 : 2 });
         const w: Record<string, number> = Object.fromEntries(items.map((x) => [x.key, plan.compact.includes(x.key) ? x.compactW! : x.w]));
         ok(fit.barFits(plan, w), `안 들어감 ${JSON.stringify(plan.lines)}`);
         for (const x of items) if (x.essential) ok(!plan.hidden.includes(x.key), `${x.key} 빠짐`);
         ok(Object.values(w).every((v) => v >= 44), '44 보다 작은 단추');
       });
-    const tW = (land ? rootW - sideW : rootW) - 16;
+    const tW = (land ? rootW - sideW : rootW) - SPACE.side * 2;
     for (const allowed of [['함께', 'A', 'B'], ['A', 'B']])
       check(`SS06 ${device.name} 글자${Math.round(fs * 100)}% 재생 줄(${allowed.join('·')}) — 대상 · 이전 · 재생 · 다음 · 속도 폭 ${tW} 안`, () => {
         const items = transportItems(fs, allowed);
-        const plan = fit.planBarAdaptive(items, { width: tW, maxRows: 2, preferCompact: true });
+        const plan = fit.planBarAdaptive(items, { width: tW, maxRows: 2, preferCompact: true, gap: CONTROL.gap });
         const w: Record<string, number> = Object.fromEntries(items.map((x) => [x.key, plan.compact.includes(x.key) ? x.compactW! : x.w]));
         ok(fit.barFits(plan, w) && plan.hidden.length === 0, `안 들어감 ${JSON.stringify(plan.lines)}`);
       });

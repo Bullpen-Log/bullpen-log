@@ -81,7 +81,7 @@ const build = (f: EntryForm, source: EntrySource = NEW, videoPaths: string[] = [
   eq([e.sessionType, e.pitchCount, e.effortPct, e.maxVelocity, e.avgVelocity], ['불펜', 30, 70, null, null], '저장값');
   ok(!('intensity' in e) && !('velocitySessionIds' in e) && !('baseVideoPaths' in e), '새 기록엔 옛 칸 · 측정 · 기준 영상 없음');
   eq([e.satisfaction, e.cuesGood, e.cuesBad], [null, [], []], '불펜은 만족도 칸을 보낸다(비었으면 비움)');
-  eq(fatigueLabel(70), '7/10 · 꽤 지침', '피로 글');
+  eq(fatigueLabel(70), '7/10 · 많이 힘들었어요', '강도 글');
 }
 
 /* 4) 잘못된 공 수 — 빈 값 · 0 · 음수 · 소수 · 문자 섞임 · 501 */
@@ -99,15 +99,16 @@ for (const [t, why] of [
   const f: EntryForm = { ...initialForm(NEW, 'kmh'), type: '불펜', count: t, effortPct: 70 };
   eq(saveProblem(f, 'kmh', 'km/h')?.step, 1, `'${t}'은 저장 안 됨 — 공 수 단계로`);
 }
-eq(countError('500'), null, '500 은 됨');
+eq(countError('200'), null, '200 은 됨');
+ok(countError('201') != null, '201 은 막힘(2026-12-04 한도 200)');
 eq(countError('1'), null, '1 은 됨');
 eq(bumpCount('', 1), '1', '빈칸에서 + 는 1');
 eq(bumpCount('', 10), '10', '빈칸에서 +10');
 eq(bumpCount('1', -1), '1', '1 밑으로 안 내림');
 eq(bumpCount('', -1), '', '빈칸에서 − 는 그대로');
 eq(bumpCount('30abc', 5), '30abc', '틀린 글자는 버튼이 바꾸지 않음(고치게)');
-eq(bumpCount('495', 10), '505', '500 을 넘기면 그대로 두고(잘라 내지 않음)');
-ok(countError('505') != null, '…오류로 알린다');
+eq(bumpCount('195', 10), '205', '200 을 넘기면 그대로 두고(잘라 내지 않음)');
+ok(countError('205') != null, '…오류로 알린다');
 
 /* 9) 구속 — 선택 · 평균 > 최고 · 범위 · 단위 오가기 */
 {
@@ -152,7 +153,7 @@ ok(countError('505') != null, '…오류로 알린다');
   eq(saveProblem(f, 'kmh', 'km/h'), null, '휴식은 공 수 · 피로 없이 저장');
   const e = build(f);
   eq([e.pitchCount, e.effortPct, e.maxVelocity, e.avgVelocity], [0, null, null, null], '휴식 저장값');
-  eq(restLoses({ ...initialForm(NEW, 'kmh'), type: '불펜', count: '30', effortPct: 70 }), ['투구 수', '팔의 피로'], '바꾸면 잃는 것을 알림');
+  eq(restLoses({ ...initialForm(NEW, 'kmh'), type: '불펜', count: '30', effortPct: 70 }), ['투구 수', '강도'], '바꾸면 잃는 것을 알림');
   eq(restLoses(initialForm(NEW, 'kmh')), [], '빈 폼은 묻지 않음');
   /* 영상이 붙은 기록을 휴식으로 바꿔도 영상은 그대로 보낸다(지우지 않음) */
   const withVideo = log({ videoPaths: ['u/a.mov'] });
@@ -169,7 +170,7 @@ ok(countError('505') != null, '…오류로 알린다');
   const l85 = log({ intensity: 9, effortPct: 85 });
   const f85 = initialForm({ kind: 'edit', log: l85 }, 'kmh');
   eq(f85.effortPct, 85, '85% 는 85 그대로(9 로 반올림 안 함)');
-  eq(fatigueLabel(85), '8.5/10 · 다 씀', '8.5 표시');
+  eq(fatigueLabel(85), '8.5/10 · 거의 한계였어요', '8.5 표시');
   eq(build({ ...f85, memo: '메모만' }, { kind: 'edit', log: l85 }).effortPct, 85, '메모만 고쳐도 85 유지');
   const l5 = log({ intensity: 1, effortPct: 5 });
   eq(build(initialForm({ kind: 'edit', log: l5 }, 'kmh'), { kind: 'edit', log: l5 }).effortPct, 5, '5%(0.5) 유지');
@@ -256,7 +257,7 @@ ok(countError('505') != null, '…오류로 알린다');
   eq([f.type, f.count, f.effortPct], ['불펜', '40', null], '코치 초안: 종류 · 공 수 · 피로는 비움');
   eq(firstStep({ kind: 'new', type: '불펜', count: 40 }, f), 1, '코치 초안: 공 수 확인부터');
   const bad = initialForm({ kind: 'new', type: '휴식', count: 600 }, 'kmh');
-  eq([bad.type, bad.count], ['', ''], '코치 초안: 휴식 · 500구 넘음은 비움');
+  eq([bad.type, bad.count], ['', ''], '코치 초안: 휴식 · 200구 넘음은 비움');
   eq(firstStep(NEW, initialForm(NEW, 'kmh')), 0, '그냥 새 기록은 종류부터');
 }
 

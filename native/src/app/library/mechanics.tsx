@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionSheetIOS, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MECHANICS_CATEGORY_NAMES } from '@/lib/categories';
-import { DRILL_EQUIPMENT, DRILL_STAGES, DRILL_STAGE_NAMES, FOCUS_POINTS, FOCUS_POINT_DESC, focusLabel } from '@/lib/exercise-meta';
+import { DRILL_EQUIPMENT, DRILL_STAGES, DRILL_STAGE_NAMES, FOCUS_POINTS, FOCUS_POINT_DESC, focusPointLabel } from '@/lib/exercise-meta';
 import { splitInstagramReference } from '@/lib/mechanics/reference-draft';
 import { Bar, leave } from '~/community/parts';
 import { useMenu } from '~/shell/menu-store';
@@ -27,7 +28,7 @@ import { nearestIndex } from '~/library/browse';
 import { drillView, saveDrillView } from '~/library/sync';
 import { useFav, useFavs } from '~/training/favorites';
 import { Thumb } from '~/lib/thumb';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useScreenData } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
 import { Segmented } from '~/shell/heading';
@@ -89,7 +90,7 @@ export default function DrillLibraryScreen() {
   /* 고를 칸 — 정해 둔 차례대로, 실제 있는 새 값도 숨기지 않는다 */
   const filterGroups = useMemo(
     () => [
-      { key: 'focusPoints', label: '투구 요소', options: FOCUS_POINTS, labelOf: focusLabel },
+      { key: 'focusPoints', label: '투구 요소', options: FOCUS_POINTS, optionLabel: (v: string) => focusPointLabel(v) },
       { key: 'stage', label: '드릴 단계', options: DRILL_STAGE_NAMES },
       { key: 'category', label: '종류', options: optionsOf(MECHANICS_CATEGORY_NAMES, drills.map((g) => g.category)) },
       { key: 'equipment', label: '장비', options: optionsOf(DRILL_EQUIPMENT, drills.flatMap((g) => g.equipment)) },
@@ -153,7 +154,7 @@ export default function DrillLibraryScreen() {
   const onlyFocus = oneFocus && nFilters === 1;
   const onlyStage = f.stage.length === 1 && nFilters === 1;
   const heading =
-    view.scope === 'fav' ? '즐겨찾기' : query || (nFilters > 0 && !onlyFocus && !onlyStage) ? '검색 결과' : onlyFocus ? `${focusLabel(oneFocus)} 드릴` : onlyStage ? `${f.stage[0]} 단계 드릴` : '전체 드릴';
+    view.scope === 'fav' ? '즐겨찾기' : query || (nFilters > 0 && !onlyFocus && !onlyStage) ? '검색 결과' : onlyFocus ? `${focusPointLabel(oneFocus)} 드릴` : onlyStage ? `${f.stage[0]} 단계 드릴` : '전체 드릴';
   /* 빠른 고르기가 보여 주는 값은 다시 칩으로 늘어놓지 않는다 — 둘 이상 고른 요소 · 단계와 종류 · 장비만 지울 수 있는 칩으로 */
   const tokens = [
     ...(f.focusPoints.length > 1 ? f.focusPoints.map((v) => ['focusPoints', v] as const) : []),
@@ -163,7 +164,7 @@ export default function DrillLibraryScreen() {
   ];
   const quick = (key: Pick, label: string) => {
     const chosen = f[key];
-    const value = chosen.length === 0 ? '전체' : chosen.length === 1 ? focusLabel(chosen[0]) : `${chosen.length}개`;
+    const value = chosen.length === 0 ? '전체' : chosen.length === 1 ? (key === 'focusPoints' ? focusPointLabel(chosen[0]) : chosen[0]) : `${chosen.length}개`;
     return (
       <Press
         onPress={() => setPick(key)}
@@ -195,7 +196,7 @@ export default function DrillLibraryScreen() {
           <Icon name="focus" size={18} color={c.link} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[st.bold, { color: c.link }]}>3D 분석 결과에서 이동</Text>
-            {entry.el ? <Text style={[st.small, { color: c.ink }]}>선택한 요소 · {focusLabel(entry.el)}</Text> : null}
+            {entry.el ? <Text style={[st.small, { color: c.ink }]}>선택한 요소 · {focusPointLabel(entry.el)}</Text> : null}
           </View>
         </View>
       ) : null}
@@ -230,7 +231,7 @@ export default function DrillLibraryScreen() {
       </View>
       {oneFocus ? (
         <View style={st.row}>
-          <Text style={[st.small, { color: c.muted, flex: 1 }]}>{FOCUS_POINT_DESC[oneFocus as keyof typeof FOCUS_POINT_DESC] ?? focusLabel(oneFocus)}</Text>
+          <Text style={[st.small, { color: c.muted, flex: 1 }]}>{FOCUS_POINT_DESC[oneFocus as keyof typeof FOCUS_POINT_DESC] ?? focusPointLabel(oneFocus)}</Text>
           <Press onPress={() => setFilters({ focusPoints: [] })} accessibilityRole="button" accessibilityLabel="투구 요소 해제" style={st.iconBtn}>
             <Icon name="x" size={16} color={c.link} />
           </Press>
@@ -243,10 +244,10 @@ export default function DrillLibraryScreen() {
               key={`${key}:${v}`}
               onPress={() => setFilters({ [key]: f[key].filter((x) => x !== v) })}
               accessibilityRole="button"
-              accessibilityLabel={`${key === 'focusPoints' ? focusLabel(v) : v} 필터 해제`}
+              accessibilityLabel={`${key === 'focusPoints' ? focusPointLabel(v) : v} 필터 해제`}
               style={[st.token, { backgroundColor: c.skyTint }]}
             >
-              <Text style={[st.bold, { color: c.link }]}>{key === 'category' ? shortDrillCategory(v) : key === 'focusPoints' ? focusLabel(v) : v}</Text>
+              <Text style={[st.bold, { color: c.link }]}>{key === 'category' ? shortDrillCategory(v) : key === 'focusPoints' ? focusPointLabel(v) : v}</Text>
               <Icon name="x" size={13} color={c.link} />
             </Press>
           ))}
@@ -282,9 +283,7 @@ export default function DrillLibraryScreen() {
       <View style={st.empty}>
         <Text style={[st.emptyTitle, { color: c.ink }]}>드릴을 불러오지 못했어요</Text>
         <Text style={[st.small, { color: c.muted, textAlign: 'center' }]}>{state.failed === '불러오지 못했어요.' ? '연결을 확인한 뒤 다시 시도해 주세요.' : state.failed}</Text>
-        <Press onPress={() => void state.load()} accessibilityRole="button" style={[st.action, { backgroundColor: c.action }]}>
-          <Text style={[st.bold, { color: '#fff' }]}>다시 불러오기</Text>
-        </Press>
+        <ActionButton label="다시 불러오기" onPress={() => void state.load()} />
       </View>
     ) : (
       <LibrarySkeleton cols={cols} label="드릴 목록 불러오는 중" c={c} />
@@ -378,7 +377,7 @@ export default function DrillLibraryScreen() {
         windowSize={7}
         removeClippedSubviews
         refreshControl={data ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
       />
     </View>
   );
@@ -393,7 +392,7 @@ function DrillCard({ g, focus, entry, wide, c }: { g: Drill; focus: readonly str
   const video = hasVideo(g);
   const main = g.focusPoints[0] ?? null;
   const along = secondaryMatch(g, focus);
-  const label = [g.title, g.stage ?? '단계 미등록', main ? `주 요소 ${focusLabel(main)}` : '요소 미등록', ...(along ? [`${focusLabel(along)} 함께 사용`] : []), ...g.equipment, ...(video ? [] : ['영상 준비 중'])].join(', ');
+  const label = [g.title, g.stage ?? '단계 미등록', main ? `주 요소 ${focusPointLabel(main)}` : '요소 미등록', ...(along ? [`${focusPointLabel(along)} 함께 사용`] : []), ...g.equipment, ...(video ? [] : ['영상 준비 중'])].join(', ');
   return (
     <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Pressable
@@ -430,14 +429,14 @@ function DrillCard({ g, focus, entry, wide, c }: { g: Drill; focus: readonly str
             ) : (
               <Text style={[st.tiny, { color: c.muted }]}>단계 미등록</Text>
             )}
-            <Text style={[st.tiny, { color: main ? c.link : c.muted, fontWeight: main ? '700' : '400' }]}>{main ? focusLabel(main) : '요소 미등록'}</Text>
+            <Text style={[st.tiny, { color: main ? c.link : c.muted, fontWeight: main ? '700' : '400' }]}>{main ? focusPointLabel(main) : '요소 미등록'}</Text>
           </View>
           {g.equipment.length > 0 ? (
             <Text numberOfLines={wide ? undefined : 1} style={[st.small, { color: c.muted }]}>
               {g.equipment.join(' · ')}
             </Text>
           ) : null}
-          {along ? <Text style={[st.small, { color: c.muted }]}>{focusLabel(along)} 함께 사용</Text> : null}
+          {along ? <Text style={[st.small, { color: c.muted }]}>{focusPointLabel(along)} 함께 사용</Text> : null}
         </View>
       </Pressable>
       <Press
@@ -505,14 +504,14 @@ function PickSheet({ pick, chosen, onPick, onClose, c }: { pick: Pick | null; ch
     >
       <View style={{ gap: 8 }}>
         {row(null, pick === 'stage' ? '전체 단계' : '전체 요소', null)}
-        {rows.map((x) => row(x.v, focusLabel(x.v), x.desc))}
+        {rows.map((x) => row(x.v, pick === 'stage' ? x.v : focusPointLabel(x.v), x.desc))}
       </View>
     </Sheet>
   );
 }
 
 const st = StyleSheet.create({
-  title: { fontSize: 32, fontWeight: '700', lineHeight: 40 },
+  title: TYPE.hero,
   mark: { width: 43, height: 43, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -528,13 +527,13 @@ const st = StyleSheet.create({
   small: { fontSize: 13, lineHeight: 18 },
   tiny: { fontSize: 12, lineHeight: 16 },
   gridRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  card: { borderRadius: 18, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   thumb: { width: '100%', aspectRatio: 16 / 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   play: { position: 'absolute', right: 8, bottom: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 1 },
   badge: { position: 'absolute', left: 8, bottom: 8, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
-  cardText: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 12, gap: 5 },
-  name: { fontSize: 15, fontWeight: '600', lineHeight: 20 },
+  cardText: { padding: 12, gap: 4 },
+  name: TYPE.card,
   stage: { fontSize: 12, fontWeight: '700', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden' },
   star: { position: 'absolute', top: 0, right: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   menuDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
@@ -542,6 +541,5 @@ const st = StyleSheet.create({
   retry: { flexDirection: 'row', flexWrap: 'wrap', minHeight: 44, alignItems: 'center', paddingHorizontal: 12 },
   empty: { alignItems: 'center', gap: 12, paddingTop: 40, paddingHorizontal: 16 },
   emptyTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  action: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
   pickRow: { minHeight: 52, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

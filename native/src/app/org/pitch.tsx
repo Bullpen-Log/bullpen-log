@@ -8,7 +8,7 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { REST_SESSION_TYPE, SESSION_TYPES } from '@/lib/session-type';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { ChoiceChips, DateStepper, Field, formCall } from '~/org/forms';
 import { Card, Empty, GroupTitle, Primary, dayLabel } from '~/org/parts';
@@ -77,7 +77,7 @@ export default function TeamPitchScreen() {
       {!members.data ? (
         <LoadState error={members.error} onRetry={() => void members.reload()} c={c} />
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}>
           <Field label="날짜" c={c}>
             <DateStepper value={date} onChange={setDate} max={today} c={c} />
           </Field>

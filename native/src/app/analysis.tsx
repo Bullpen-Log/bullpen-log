@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -32,7 +33,7 @@ import { usePrefs } from '~/lib/prefs';
 import { cacheEpoch, loadJson, saveJson } from '~/lib/store';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import Animated from 'react-native-reanimated';
 import { fadeIn, Pulse } from '~/shell/motion';
 import { READABLE } from '~/lib/layout';
@@ -192,9 +193,7 @@ function AnalysisBody({ view, initialDate }: { view: Kind; initialDate: string |
           {failed ? (
             <>
               <Text style={[s.body, s.center, { color: c.ink }]}>{failed}</Text>
-              <Press onPress={retry} accessibilityRole="button" style={[s.pill, { backgroundColor: c.action }]}>
-                <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-              </Press>
+              <ActionButton label="다시 불러오기" onPress={retry} />
             </>
           ) : null}
         </View>
@@ -334,7 +333,7 @@ function StatusChip({ tone, label, c }: { tone: 'good' | 'info' | 'warn' | 'bad'
 function LoadCard({ v, notices, onLog, c }: { v: LoadView; notices?: AnalysisOverview['notices']; onLog?: () => void; c: Palette }) {
   const zone = v.zone ? ACWR_ZONES[v.zone] : null;
   return (
-    <View style={[s.cardFlat, { backgroundColor: c.card }]}>
+    <View style={[s.cardFlat, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <View style={{ padding: 17, gap: 14 }}>
         <View style={s.between}>
           <Text style={[s.bodyBold, { color: c.ink }]}>{v.name} 부하 지수</Text>
@@ -380,9 +379,7 @@ function LoadCard({ v, notices, onLog, c }: { v: LoadView; notices?: AnalysisOve
             ) : null}
             <Text style={[s.small, { color: c.muted }]}>{v.emptyHint}</Text>
             {!v.hasRecords && onLog ? (
-              <Press onPress={onLog} accessibilityRole="button" style={[s.pill, { backgroundColor: c.action }]}>
-                <Text style={[s.bodyBold, { color: '#fff' }]}>투구 기록하기</Text>
-              </Press>
+              <ActionButton label="투구 기록하기" onPress={onLog} />
             ) : null}
           </View>
         )}
@@ -788,18 +785,18 @@ const s = StyleSheet.create({
   backBtn: { width: 104, flexDirection: 'row', justifyContent: 'flex-start', gap: 2, paddingLeft: 4 },
   backText: { fontSize: 17 },
   headTitle: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  content: { paddingHorizontal: 18, paddingTop: 12, gap: 16 },
+  content: { paddingHorizontal: SPACE.side, paddingTop: 12, gap: SPACE.gap },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: -4 },
   chip: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  section: { fontSize: 20, fontWeight: '700' },
-  card: { borderRadius: 26, padding: 17, gap: 12 },
+  section: TYPE.section,
+  card: SURFACE.card,
   bone: { borderRadius: 16 },
   boneGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   boneCell: { width: '47.5%', height: 128 },
   waitPill: { position: 'absolute', right: 12, top: 12, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  cardFlat: { borderRadius: 26, overflow: 'hidden' },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardFlat: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  cardTitle: TYPE.card,
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   between: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
@@ -823,12 +820,11 @@ const s = StyleSheet.create({
   countValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   segment: { flexDirection: 'row', borderRadius: 18, padding: 2 },
   segItem: { minHeight: 36, minWidth: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  pill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
   textBtn: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },
   tiny: { fontSize: 13, lineHeight: 19 },
-  small: { fontSize: 13, lineHeight: 18 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600', lineHeight: 21 },
+  body: TYPE.body,
+  bodyBold: TYPE.buttonCompact,
   center: { textAlign: 'center' },
 });

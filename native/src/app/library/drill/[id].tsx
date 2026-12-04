@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FOCUS_POINTS } from '@/lib/exercise-meta';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, usePalette, type Palette } from '~/lib/ui';
 import { Bar } from '~/community/parts';
 import { DrillDetail } from '~/library/drill-detail';
 import { entryOf, type DrillEntry } from '~/library/drill-browse';
@@ -102,7 +102,7 @@ function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntr
           </Press>
         }
       />
-      <ScrollView contentContainerStyle={[{ padding: 16, paddingBottom: inset.bottom + 40, gap: 12 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
         {/* 별 저장 실패 — 확인된 실패는 원래 값으로 되돌렸고, 답을 못 받은 것은 따로 알린다. [다시 시도]는 같은 바람(켜라 / 꺼라) */}
         {star.error ? (
           <View accessibilityLiveRegion="polite" style={[s.box, { backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>

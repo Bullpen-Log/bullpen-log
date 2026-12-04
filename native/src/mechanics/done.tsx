@@ -1,17 +1,18 @@
+import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { focusLabel } from '@/lib/exercise-meta';
+import { focusPointLabel } from '@/lib/exercise-meta';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, type DrillRecordSnapshot, type MechanicsFinishSummary } from '@/lib/mechanics/program';
 import { SKILL_STAGES } from '@/lib/mechanics/progression';
 import { FEEL_LABEL, SKILL_TEXT } from '~/mechanics/practice-input';
 import { FilmVerdictButtons, LevelOffer, ThrowNoteCard } from '~/mechanics/parts';
 import { READABLE, useBarSide } from '~/lib/layout';
-import type { Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
 
@@ -230,12 +231,12 @@ function ProgressCard({ summary, c }: { summary: MechanicsFinishSummary; c: Pale
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
         {p.elements.map((e) => (
           <View key={e.element} style={{ gap: 8 }}>
-            <Text style={[s.bodyBold, { color: c.ink }]}>{focusLabel(e.element)} 학습 단계</Text>
-            <View style={s.stages} accessibilityLabel={`${focusLabel(e.element)} 지금 ${e.stage} 단계`}>
+            <Text style={[s.bodyBold, { color: c.ink }]}>{focusPointLabel(e.element)} 학습 단계</Text>
+            <View style={s.stages} accessibilityLabel={`${focusPointLabel(e.element)} 지금 ${e.stage} 단계`}>
               {SKILL_STAGES.map((st) => {
                 const on = st === e.stage;
                 return (
-                  <View key={st} style={[s.stage, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.sky : 'transparent' }]}>
+                  <View key={st} style={[s.stage, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.action : 'transparent' }]}>
                     <Text style={[s.smallBold, { color: on ? c.link : c.muted }]}>{st}</Text>
                   </View>
                 );
@@ -334,7 +335,7 @@ function DoneMark({ id, play, completed, c }: { id: string; play: boolean; compl
         style,
       ]}
     >
-      <SymbolView name={completed ? 'checkmark' : 'tray.and.arrow.down'} size={26} weight="bold" tintColor={completed ? '#fff' : c.link} />
+      <SymbolView name={completed ? 'checkmark' : 'tray.and.arrow.down'} size={26} weight="bold" tintColor={completed ? c.onAction : c.link} />
     </Animated.View>
   );
 }
@@ -349,16 +350,9 @@ function Notice({ title, body, children, c }: { title: string; body: string; chi
   );
 }
 
-export function Action({ label, onPress, primary = true, disabled, c }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean; c: Palette }) {
+export function Action({ label, onPress, primary = true, disabled }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean; c: Palette }) {
   return (
-    <Press
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      style={[s.pill, { backgroundColor: primary ? c.action : c.chip, opacity: disabled ? 0.6 : 1 }]}
-    >
-      <Text style={[s.bodyBold, { color: primary ? c.onAction : c.ink }]}>{label}</Text>
-    </Press>
+    <ActionButton tone={primary ? 'primary' : 'secondary'} label={label} onPress={onPress} disabled={disabled} />
   );
 }
 
@@ -400,15 +394,15 @@ const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
   top: { alignItems: 'center', paddingBottom: 8 },
   topTitle: { fontSize: 17, fontWeight: '700' },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, gap: 14 },
-  hero: { borderRadius: 24, padding: 20, gap: 14 },
+  content: { paddingHorizontal: SPACE.side, paddingTop: 8, paddingBottom: SPACE.section, gap: SPACE.gap },
+  hero: SURFACE.card,
   heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   eyebrow: { fontSize: 13, fontWeight: '700' },
-  heroTitle: { fontSize: 28, fontWeight: '800', lineHeight: 34 },
+  heroTitle: TYPE.hero,
   big: { fontSize: 44, fontWeight: '800', fontVariant: ['tabular-nums'], lineHeight: 50 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
   mark: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 20, padding: 16, gap: 10 },
+  card: SURFACE.card,
   listHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 8 },
   rowDot: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
@@ -420,9 +414,8 @@ const s = StyleSheet.create({
   divider: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
   kv: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   bottom: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  pill: { minHeight: 52, borderRadius: 26, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
-  small: { fontSize: 13, lineHeight: 19 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600', lineHeight: 19 },
-  body: { fontSize: 15, lineHeight: 22 },
-  bodyBold: { fontSize: 16, fontWeight: '700', lineHeight: 22 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
 });

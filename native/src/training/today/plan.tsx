@@ -1,25 +1,28 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { NO_WORKOUT_KIND, WORKOUT_KINDS } from '@/lib/checkin';
 import { findFocus, focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { formatAmount } from '@/lib/exercise-meta';
+import { withJosa } from '@/lib/korean';
 import { formatSummary, volumeIn } from '@/lib/workout/summarize';
 import type { OutingLineText } from '@/lib/outing-line';
 import type { WeightUnit } from '@/lib/units';
 import { STATE_NOTICE_TEXT, moreText, type StateNotice } from '@/lib/report/state-notice';
 import type { TodayGroup, TodayMake, TodayPlan, TodayRow, TrainingToday } from '@/lib/report/training-today-data';
 import { ExerciseMedia } from '~/armcare/parts';
+import { InstructionText } from '~/shell/instruction-text';
 import { act, offlineAs } from '~/mechanics/parts';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { withAlpha, type Palette } from '~/lib/ui';
-import { EffortGuide, Sheet } from '~/workout/sheets';
+import { EffortGuide, Sheet, SwapSheet } from '~/workout/sheets';
 import { trainingEffortLevel } from '@/lib/training-effort';
 import { SwipeRow } from '~/shell/swipe-row';
 import { AddSheet, PlanForm } from './forms';
-import { BigButton, Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
+import { Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 
@@ -57,8 +60,7 @@ export function NoticeBand({ notice, fields, c, a }: { notice: StateNotice; fiel
         </View>
       </View>
       {notice.canRemake ? (
-        <BigButton
-          c={c}
+        <ActionButton
           busy={busy}
           label={busy ? STATE_NOTICE_TEXT.remaking : STATE_NOTICE_TEXT.remake}
           onPress={() => {
@@ -146,7 +148,7 @@ export function DoneView({ done, intensity, canResume, c, a }: {
 export function OutingRow({ line, c, a }: { line: OutingLineText; c: Palette; a: TodayActions }) {
   return (
     <View style={[st.lineCard, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <SymbolView name="calendar.badge.clock" size={16} tintColor={c.sky} />
+      <SymbolView name="calendar.badge.clock" size={16} tintColor={c.link} />
       <View style={{ flex: 1 }}>
         <Text style={[s.bodyBold, { color: c.ink }]}>{line.main}</Text>
         {line.guess ? <Text style={[s.tiny, { color: c.muted }]}>{line.guess}</Text> : null}
@@ -221,7 +223,7 @@ export function PrefsCard({ prefs, today, c, a }: { prefs: NonNullable<TrainingT
     );
 
   return (
-    <View style={[st.prefsPanel, { backgroundColor: withAlpha(c.skyTint, 0.6), borderColor: withAlpha(c.sky, 0.25) }]}>
+    <View style={[st.prefsPanel, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[s.bodyBold, { color: c.ink }]}>오늘 하고 싶은 운동이 있나요?</Text>
@@ -259,7 +261,7 @@ export function PrefsCard({ prefs, today, c, a }: { prefs: NonNullable<TrainingT
           </>
         ) : null}
         {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-        <BigButton c={c} busy={busy} label={busy ? '저장 중…' : '선택 저장'} onPress={() => void save()} />
+        <ActionButton busy={busy} label={busy ? '저장 중…' : '선택 저장'} onPress={() => void save()} />
       </View>
     </View>
   );
@@ -304,8 +306,8 @@ type Local = { done: Record<string, boolean>; gone: string[] };
 const EMPTY: Local = { done: {}, gone: [] };
 
 /**
- * 만든 날 — 일정 머리(목표 · 까닭) · 체크 목록 · 오늘 운동 메모(웹 training-page 의 일정 갈래). 체크 · 별 · 빼기는 화면을 먼저 바꾸고 서버에
- * 보낸다(웹 exercise-list 와 같은 길 — 실패하면 서버가 마지막으로 확인해 준 값으로 되돌림). 빼기 · 메모 뒤에는 화면을 다시 읽는다(시간 · 개수가 바뀐다).
+ * 만든 날 — 일정 제목 · 체크 목록 · 오늘 운동 메모(웹 training-page 의 일정 갈래). 체크 · 별 · 빼기는 화면을 먼저 바꾸고 서버에
+ * 보낸다(웹 exercise-list 와 같은 길 — 실패하면 서버가 마지막으로 확인해 준 값으로 되돌림). 빼기 · 메모 뒤에는 화면을 다시 읽는다.
  */
 export function PlanBody({
   plan,
@@ -323,6 +325,8 @@ export function PlanBody({
 }) {
   const [remake, setRemake] = useState(false);
   const [adding, setAdding] = useState(false);
+  /* 운동 시작 전 교체(2026-11-29) — 고른 줄 */
+  const [swapping, setSwapping] = useState<TodayRow | null>(null);
   const [local, setLocal] = useState<Local>(EMPTY);
   /* 새로 받은 목록이면 화면에서만 바꾼 것을 걷는다 — 서버 값이 이긴다(웹 seen 과 같다) */
   const [seen, setSeen] = useState(plan.groups);
@@ -380,6 +384,12 @@ export function PlanBody({
     }
     await a.reload();
   };
+  /* 줄의 [삭제](2026-12-03) — 밀어서 빼기와 같은 동작, 보이는 단추라 한 번 묻는다 */
+  const confirmRemove = (r: TodayRow) =>
+    Alert.alert(`${withJosa(r.title, '을/를')} 목록에서 뺄까요?`, r.done ? '완료 체크도 함께 지워져요.' : undefined, [
+      { text: '그대로 두기', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => void remove(r) },
+    ]);
 
   const list = (
     <View style={{ gap: 12 }}>
@@ -402,10 +412,10 @@ export function PlanBody({
       {groups.map((g) => (
         <View key={g.slot} style={{ gap: 8 }}>
           <Text style={[s.bodyBold, { color: c.ink, paddingHorizontal: 4 }]}>
-            {g.label} <Text style={[s.tiny, { color: c.muted }]}>{g.hint}</Text>
+            {g.label}
           </Text>
           {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} />
+            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} onDelete={data.resume ? undefined : () => confirmRemove(r)} />
           ))}
         </View>
       ))}
@@ -418,58 +428,60 @@ export function PlanBody({
         <Icon name="plus" size={15} color={c.link} />
         <Text style={[s.bodyBold, { color: c.link }]}>운동 추가</Text>
       </Pressable>
+      {swapping ? (
+        <SwapSheet
+          open
+          current={{ id: swapping.id, title: swapping.title }}
+          mode="replace"
+          inPlanIds={all.map((r) => r.id)}
+          onClose={() => setSwapping(null)}
+          plan={{
+            onSwapped: () => {
+              setSwapping(null);
+              void a.reload();
+            },
+          }}
+          c={c}
+        />
+      ) : null}
     </View>
   );
 
   return (
     <>
       <Card c={c}>
-        <View style={s.between}>
-          <Text style={[s.title, { color: c.ink, flex: 1 }]}>{plan.title}</Text>
-          <Text style={[s.small, { color: c.muted }]}>
-            <Text style={[s.bodyBold, s.num, { color: c.ink }]}>{all.length}</Text>종목 · 약{' '}
-            <Text style={[s.bodyBold, s.num, { color: c.ink }]}>{plan.minutes}</Text>분
-          </Text>
-        </View>
-        {plan.goal ? <Text style={[s.bodyBold, { color: c.ink }]}>목표 · {plan.goal}</Text> : null}
-        <Text style={[s.body, { color: c.muted }]}>{plan.reason}</Text>
-        {plan.reasons.length > 0 ? (
-          <View style={{ gap: 2 }}>
-            <Text style={[s.smallBold, { color: c.ink }]}>오늘 이렇게 짰어요</Text>
-            {plan.reasons.map((line) => (
-              <Text key={line} style={[s.small, { color: c.muted }]}>
-                · {line}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-        {plan.autoPain ? (
-          <View style={[s.box, { backgroundColor: c.page, gap: 6 }]}>
-            <Text style={[s.smallBold, { color: c.link }]}>
-              자동 맞춤 <Text style={{ color: c.muted, fontWeight: '400' }}>{plan.autoPain.summary}</Text>
-            </Text>
-            <Text style={[s.body, { color: c.ink }]}>{plan.autoPain.reason}</Text>
-            {plan.autoPain.caution ? <Text style={[s.body, { color: c.warn }]}>메모를 보고 조심한 곳: {plan.autoPain.caution}</Text> : null}
-            <Text style={[s.small, { color: c.warn }]}>메모에 통증 같은 말이 있어요.</Text>
-            <LinkRow c={c} label="통증이면 체크인 고치기" onPress={a.checkin} />
-          </View>
-        ) : null}
-        {plan.cut ? (
-          <Text style={[s.tiny, { color: c.warn }]}>
-            {plan.cut.label ?? '회복 데이라'} {plan.cut.requested}분 → {plan.cut.minutes}분
-          </Text>
-        ) : null}
-        {plan.droppedForSafety > 0 ? (
-          <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>
-            몸 상태가 바뀌어 무리인 운동 {plan.droppedForSafety}개를 뺐어요.
-          </Text>
-        ) : null}
-        <View style={[s.divider, { borderTopColor: c.line }]}>
-          <LinkRow c={c} label="조건 바꿔 다시 만들기" onPress={() => setRemake(true)} />
-        </View>
+        <Text style={[s.title, { color: c.ink }]}>{plan.title.replace(/^오늘은 /, '')}</Text>
       </Card>
+      {plan.autoPain || plan.cut || plan.droppedForSafety > 0 ? (
+        <Card c={c}>
+          {plan.autoPain ? (
+            <View style={[s.box, { backgroundColor: c.page, gap: 6 }]}>
+              <Text style={[s.smallBold, { color: c.link }]}>
+                자동 맞춤 <Text style={{ color: c.muted, fontWeight: '400' }}>{plan.autoPain.summary}</Text>
+              </Text>
+              <Text style={[s.body, { color: c.ink }]}>{plan.autoPain.reason}</Text>
+              {plan.autoPain.caution ? <Text style={[s.body, { color: c.warn }]}>메모를 보고 조심한 곳: {plan.autoPain.caution}</Text> : null}
+              <Text style={[s.small, { color: c.warn }]}>메모에 통증 같은 말이 있어요.</Text>
+              <LinkRow c={c} label="통증이면 체크인 고치기" onPress={a.checkin} />
+            </View>
+          ) : null}
+          {plan.cut ? (
+            <Text style={[s.tiny, { color: c.warn }]}>
+              {plan.cut.label ?? '회복 데이라'} {plan.cut.requested}분 → {plan.cut.minutes}분
+            </Text>
+          ) : null}
+          {plan.droppedForSafety > 0 ? (
+            <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>
+              몸 상태가 바뀌어 무리인 운동 {plan.droppedForSafety}개를 뺐어요.
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+      <View style={{ paddingHorizontal: 4 }}>
+        <LinkRow c={c} label="조건 바꿔 다시 만들기" onPress={() => setRemake(true)} />
+      </View>
 
-      {/* 조건 바꿔 다시 만들기 — 웹은 카드 안 접이, 앱은 시트. 웹처럼 '오늘 하고 싶은 운동' 카드가 폼 위에 선다 */}
+      {/* 조건 바꿔 다시 만들기 — 웹은 접이, 앱은 시트. 웹처럼 '오늘 하고 싶은 운동' 카드가 폼 위에 선다 */}
       {remake ? (
         <Sheet open onClose={() => setRemake(false)} title="조건 바꿔 다시 만들기" c={c}>
           <Card c={c}>
@@ -515,6 +527,8 @@ function ExerciseRow({
   onToggle,
   onStar,
   onRemove,
+  onSwap,
+  onDelete,
 }: {
   r: TodayRow;
   unit: WeightUnit;
@@ -522,6 +536,10 @@ function ExerciseRow({
   onToggle: () => void;
   onStar: () => void;
   onRemove: () => void;
+  /** 운동 시작 전 교체 — 완료한 운동은 없음 */
+  onSwap?: () => void;
+  /** 목록에서 빼기(보이는 단추) — 운동 진행 중에는 없음 */
+  onDelete?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const last = r.last ? formatAmount(r.last, unit) : null;
@@ -536,7 +554,7 @@ function ExerciseRow({
       >
         {/* 불투명한 바탕 위에 옅은 하늘색 — 반투명 줄이면 밀 때 뒤의 단추가 비친다 */}
         <View style={{ backgroundColor: c.card, borderRadius: 16 }}>
-        <View style={[st.ex, { backgroundColor: r.done ? `${c.sky}14` : c.card, borderColor: r.done ? c.sky : c.card }]}>
+        <View style={[st.ex, { backgroundColor: r.done ? `${c.action}14` : c.card, borderColor: r.done ? c.action : c.card }]}>
           <View style={s.row}>
             <Press
               accessibilityRole="checkbox"
@@ -567,7 +585,7 @@ function ExerciseRow({
               {r.thumbUrl ? <Thumb uri={r.thumbUrl} style={[st.thumb, { backgroundColor: c.line }]} /> : null}
             </Press>
           </View>
-          {last || hasVideo ? (
+          {last || hasVideo || onSwap || onDelete ? (
             <View style={[s.between, s.divider, { borderTopColor: c.line, minHeight: 40 }]}>
               <Text numberOfLines={1} style={[s.tiny, { flex: 1, color: c.muted }]}>
                 {last && r.last ? (
@@ -576,6 +594,16 @@ function ExerciseRow({
                   </>
                 ) : null}
               </Text>
+              {onSwap ? (
+                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 교체`} onPress={onSwap} style={st.lineBtn}>
+                  <Text style={[s.smallBold, { color: c.link }]}>교체</Text>
+                </Press>
+              ) : null}
+              {onDelete ? (
+                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 삭제`} onPress={onDelete} style={st.lineBtn}>
+                  <Text style={[s.smallBold, { color: c.danger }]}>삭제</Text>
+                </Press>
+              ) : null}
               {hasVideo ? (
                 <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={st.lineBtn}>
                   <Text style={[s.smallBold, { color: c.link }]}>{open ? '접기' : '영상'}</Text>
@@ -586,11 +614,7 @@ function ExerciseRow({
           {open ? (
             <View style={{ gap: 10, paddingBottom: 6 }}>
               <ExerciseMedia path={r.videoPath} referenceVideoId={r.referenceVideoId} thumbUrl={r.thumbUrl} aspectRatio={r.aspectRatio} />
-              {r.description ? (
-                <Text selectable style={[s.body, { color: c.ink }]}>
-                  {r.description}
-                </Text>
-              ) : null}
+              {r.description ? <InstructionText text={r.description} c={c} /> : null}
             </View>
           ) : null}
         </View>
@@ -617,12 +641,7 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!saved && !anyDone)
-    return (
-      <Text style={[s.body, s.box, { color: c.muted, backgroundColor: c.card }]}>
-        운동을 하나라도 마치면 여기에 오늘 운동이 어땠는지 남길 수 있어요.
-      </Text>
-    );
+  if (!saved && !anyDone) return null;
 
   if (saved && !editing)
     return (
@@ -669,9 +688,9 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
               void Haptics.selectionAsync();
               setValue(n);
             }}
-            style={[st.level, { backgroundColor: value === n ? c.sky : c.chip }]}
+            style={[st.level, { backgroundColor: value === n ? c.action : c.chip }]}
           >
-            <Text style={[s.smallBold, s.num, { color: value === n ? '#fff' : c.ink }]}>{n}</Text>
+            <Text style={[s.smallBold, s.num, { color: value === n ? c.onAction : c.ink }]}>{n}</Text>
           </Press>
         ))}
       </View>
@@ -699,7 +718,7 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
         style={[st.input, { color: c.ink, backgroundColor: c.page, borderColor: c.line }]}
       />
       {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-      <BigButton c={c} busy={busy} label={busy ? '저장 중…' : saved ? '고쳐서 저장' : '오늘 운동 기록 저장'} onPress={() => void save()} />
+      <ActionButton busy={busy} label={busy ? '저장 중…' : saved ? '고쳐서 저장' : '오늘 운동 기록 저장'} onPress={() => void save()} />
       {saved ? <LinkRow c={c} label="취소" onPress={() => setEditing(false)} /> : null}
     </Card>
   );

@@ -6,7 +6,7 @@ import type { loadAppPatchNotes } from '@/app/actions/app-admin';
 import { Bar, LoadState, Row, s, useLoad, useTitleCollapse } from '~/community/parts';
 import { PageHead } from '~/shell/heading';
 import { ChipRow, SearchField } from '~/library/parts';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -78,10 +78,10 @@ export default function PatchNotesScreen() {
       ) : (
         <ScrollView {...scroll}
           keyboardDismissMode="on-drag"
-          contentContainerStyle={[{ paddingVertical: 16, paddingBottom: inset.bottom + 32, gap: 12 }, READABLE]}
+          contentContainerStyle={[{ paddingVertical: SPACE.gap, paddingBottom: inset.bottom + 32, gap: SPACE.gap }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
-          <View style={{ paddingHorizontal: 16 }}>
+          <View style={{ paddingHorizontal: SPACE.side }}>
             <PageHead title="패치노트" />
           </View>
           <SearchField value={query} onChange={setQuery} placeholder="이름 · 날짜 · 한 일 · 고친 자리로 찾기" c={c} />
@@ -106,7 +106,7 @@ export default function PatchNotesScreen() {
             </Text>
           ) : (
             groups.map((g) => (
-              <View key={g.month ?? 'all'} style={{ gap: 8, paddingHorizontal: 16 }}>
+              <View key={g.month ?? 'all'} style={{ gap: 8, paddingHorizontal: SPACE.side }}>
                 {g.month ? (
                   <Text style={[s.meta, { color: c.muted, fontWeight: '600', paddingHorizontal: 4 }]}>
                     {monthLabel(g.month)} <Text style={{ fontWeight: '400', opacity: 0.6 }}>{g.list.length}장</Text>

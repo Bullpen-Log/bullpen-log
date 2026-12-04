@@ -60,7 +60,7 @@ export type Transport = {
   reason: 'tick' | 'seek' | 'toggle' | 'speed';
 };
 /** seek: 장면으로 · view: 시점 바꾸기(앱 결과 화면의 원본 옆 · 뒤 전환이 3D 도 그 시점으로, 2026-10-29) */
-export type Body3DHandle = { seek: (frame: number) => void; view: (v: ViewName) => void; snapshot: () => string | null; exportVideo: (onProgress?: (progress: number) => void) => Promise<Blob> };
+export type Body3DHandle = { seek: (frame: number) => void; pause: () => void; view: (v: ViewName) => void; snapshot: () => string | null; exportVideo: (onProgress?: (progress: number) => void) => Promise<Blob> };
 
 /** 재생 중 자세를 다시 짓는 가장 짧은 간격(ms) — 초당 60번쯤. 120Hz 화면에서도 두 장면에 한 번 */
 const POSE_MIN_MS = 15;
@@ -84,6 +84,11 @@ const SPEEDS: { value: Speed; label: string }[] = [
   { value: 0.25, label: '¼×' },
 ];
 const EVENT_LABELS = { kneeUp: '니업', footPlant: '착지', release: '릴리스' } as const;
+const MOMENTS = ['kneeUp', 'footPlant', 'release'] as const;
+// Keep the hit area at 44px. Only the painted chip is inset.
+const COMPACT_CONTROL =
+  'relative isolate grid min-h-11 min-w-11 place-items-center whitespace-nowrap rounded-full px-0.5 text-[13px] font-medium text-ink/80 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-sky active:opacity-75 before:pointer-events-none before:absolute before:inset-x-0.5 before:inset-y-1.5 before:-z-10 before:rounded-full';
+const COMPACT_SELECTED = 'font-semibold text-sky before:bg-sky/15';
 
 /* ───────────────────────────── three(한 번만) ───────────────────────────── */
 
@@ -116,9 +121,12 @@ export const Body3D = forwardRef<
     ai?: boolean;
     /** 리포트의 주 문제 장면 — 움직임 줄이기면 이 장면에 서 있는다(자동 재생 때는 멈추지 않는다, 없으면 릴리스) */
     stopFrame?: number | null;
+    compact?: boolean;
   }
->(function Body3D({ result, onTransport, ground = 'mound', heightCm, ai = false, stopFrame = null }, ref) {
+>(function Body3D({ result, onTransport, ground = 'mound', heightCm, ai = false, stopFrame = null, compact = false }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const initialSeek = useRef<number | null>(null);
+  const initialPause = useRef(false);
   const [status, setStatus] = useState<Status>(() =>
     typeof window !== 'undefined' && !hasWebGL() ? 'unavailable' : 'loading'
   );
@@ -380,9 +388,13 @@ export const Body3D = forwardRef<
       /* 재생 중 자세는 고르게 편 장면 시각으로 고른다(playbackTimes) — 시계 · 영상 맞춤 · 멈춘 장면은 result.t 그대로 */
       const tp = playbackTimes(result.t);
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let cur = reduced ? firstStop : 0;
+      const requestedFrame = initialSeek.current;
+      const requestedPause = initialPause.current;
+      initialSeek.current = null;
+      initialPause.current = false;
+      let cur = requestedFrame == null ? (reduced ? firstStop : 0) : Math.max(0, Math.min(n - 1, requestedFrame));
       let clock = result.t[cur];
-      let isPlaying = !reduced;
+      let isPlaying = !reduced && requestedFrame == null && !requestedPause;
       let spd: Speed = 0.25;
       let lastTick = 0;
       let exporting = false;
@@ -775,7 +787,14 @@ export const Body3D = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      seek: (k) => ctrl.current?.seek(k),
+      seek: (k) => {
+        if (ctrl.current) ctrl.current.seek(k);
+        else initialSeek.current = k;
+      },
+      pause: () => {
+        if (ctrl.current) ctrl.current.play(false);
+        else initialPause.current = true;
+      },
       view: (v) => {
         ctrl.current?.view(v, true);
       },
@@ -799,9 +818,8 @@ export const Body3D = forwardRef<
   };
 
   const lowSpan = result.lowConf.find(([a, b]) => frame >= a && frame <= b);
-  const eventAt = (Object.keys(EVENT_LABELS) as (keyof typeof EVENT_LABELS)[]).find(
-    (k) => shownEvents(result.events)[k] === frame
-  );
+  const events = shownEvents(result.events);
+  const eventAt = MOMENTS.find((k) => events[k] === frame);
   const analysisOn = status === 'ready';
   const label = `투구 3D 모션, ${playing ? '재생 중' : '멈춤'}${eventAt ? ` · ${EVENT_LABELS[eventAt]}` : ''}${
     analysisOn ? ' · 뼈와 각도 표시' : ''
@@ -809,14 +827,14 @@ export const Body3D = forwardRef<
   const sec = (result.t[frame] - result.t[0]).toFixed(3);
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? '@container space-y-1.5 bg-[#151722]' : 'space-y-3'}>
       <div
         ref={hostRef}
         role="group"
         tabIndex={0}
         aria-label={label}
         onKeyDown={onKey}
-        className="relative aspect-[4/5] max-h-[60vh] w-full overflow-hidden rounded-2xl bg-[#151722] outline-none focus-visible:ring-2 focus-visible:ring-sky"
+        className={`relative ${compact ? 'aspect-[7/5]' : 'aspect-[4/5]'} max-h-[60vh] w-full overflow-hidden rounded-2xl bg-[#151722] outline-none focus-visible:ring-2 focus-visible:ring-sky`}
       >
         {status !== 'ready' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[#c7cfdd]">
@@ -867,7 +885,7 @@ export const Body3D = forwardRef<
         ))}
       </ul>
 
-      <div className="flex items-center gap-3">
+      <div className={compact ? 'flex items-center gap-2' : 'flex items-center gap-3'}>
         <button
           type="button"
           onClick={toggle}
@@ -882,13 +900,19 @@ export const Body3D = forwardRef<
           )}
         </button>
         <Scrubber frame={frame} n={n} result={result} onSeek={seek} />
-        <span className="text-numeric w-16 shrink-0 text-right text-xs text-muted">
+        <span className={`text-numeric ${compact ? 'w-12' : 'w-16'} shrink-0 text-right text-xs text-muted`}>
           {sec}s
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5" role="radiogroup" aria-label="재생 속도">
+      <div className={compact ? 'flex flex-wrap items-center gap-x-1 gap-y-1 @min-[300px]:gap-x-2' : 'flex flex-wrap items-center gap-2'}>
+        <div
+          className={compact
+            ? 'relative isolate grid min-w-fit max-w-44 flex-[3] auto-cols-fr grid-flow-col before:pointer-events-none before:absolute before:inset-x-0 before:inset-y-1.5 before:-z-10 before:rounded-full before:bg-ink/8'
+            : 'flex gap-1.5'}
+          role="radiogroup"
+          aria-label="재생 속도"
+        >
           {SPEEDS.map((s) => (
             <button
               key={s.value}
@@ -896,33 +920,42 @@ export const Body3D = forwardRef<
               role="radio"
               aria-checked={speed === s.value}
               onClick={() => ctrl.current?.speed(s.value)}
-              className={speed === s.value ? `${CHIP_BASE} ${CHIP_ON}` : CHIP_BASE}
+              className={compact
+                ? `${COMPACT_CONTROL} ${speed === s.value ? COMPACT_SELECTED : ''}`
+                : speed === s.value ? `${CHIP_BASE} ${CHIP_ON}` : CHIP_BASE}
             >
               {s.label}
             </button>
           ))}
         </div>
-        <div className="ml-auto flex gap-1.5">
-          {(['kneeUp', 'footPlant', 'release'] as const)
-            .filter((k) => shownEvents(result.events)[k] != null)
-            .map((k) => (
+        <div
+          className={compact ? 'grid min-w-fit flex-[4] auto-cols-fr grid-flow-col' : 'ml-auto flex gap-1.5'}
+          role="group"
+          aria-label="장면 이동"
+        >
+          {MOMENTS.map((k) => {
+            const at = events[k];
+            if (at == null) return null;
+            return (
               <button
                 key={k}
                 type="button"
-                onClick={() => seek(shownEvents(result.events)[k]!)}
-                className={
-                  frame === shownEvents(result.events)[k] ? `${CHIP_BASE} ${CHIP_ON}` : CHIP_BASE
-                }
+                onClick={() => seek(at)}
+                className={compact
+                  ? `${COMPACT_CONTROL} ${frame === at ? COMPACT_SELECTED : 'before:bg-ink/6'}`
+                  : frame === at ? `${CHIP_BASE} ${CHIP_ON}` : CHIP_BASE}
               >
                 {EVENT_LABELS[k]}
               </button>
-            ))}
+            );
+          })}
         </div>
       </div>
 
       <Segmented
         label="시점"
         value={view}
+        itemClassName={compact ? 'aria-checked:text-[#151722]' : undefined}
         onChange={(v) => {
           ctrl.current?.view(v, true);
         }}
@@ -1024,7 +1057,7 @@ function Scrubber({
           style={{ width: dragU != null ? `${dragU * 100}%` : `${pct(frame)}%` }}
         />
       </div>
-      {(['kneeUp', 'footPlant', 'release'] as const).map((k) => {
+      {MOMENTS.map((k) => {
         const at = shownEvents(result.events)[k];
         if (at == null) return null;
         return (

@@ -1,15 +1,17 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BODY_PARTS, EXERCISE_EQUIPMENT, INTENSITY_LEVELS, bodyGroups, equipmentDisplayName } from '@/lib/exercise-meta';
 import { equipmentConditions, equipmentSearchTags, equipmentSummary } from '@/lib/equipment-requirements';
 import { matchesSearch, withJosa } from '@/lib/korean';
+import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
 import type { TodayMake, TodayPickItem } from '@/lib/report/training-today-data';
 import { act, leave } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
-import { BigButton, Chip, LinkRow, s, type TodayActions } from './parts';
+import { Chip, LinkRow, s, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 
 /**
@@ -43,6 +45,8 @@ export function PlanForm({
     const today = make.selected.filter((n) => make.equipment.includes(n));
     return make.selected.length > 0 ? today : [...make.equipment];
   });
+  /* 오늘 운동 시간 — null 이면 앱이 정한다(자동) */
+  const [minutes, setMinutes] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,8 +55,7 @@ export function PlanForm({
       <View style={[s.box, { backgroundColor: c.page, gap: 8 }]}>
         <Text style={[s.bodyBold, { color: c.ink }]}>오늘 체크인을 먼저 남겨 주세요</Text>
         <Text style={[s.small, { color: c.muted }]}>20초면 돼요. 남기면 바로 오늘 운동 일정을 만들 수 있어요.</Text>
-        <BigButton
-          c={c}
+        <ActionButton
           label="체크인하기 ›"
           onPress={() => {
             onLeave?.();
@@ -65,12 +68,16 @@ export function PlanForm({
   const clash = make.clash;
   const pick = () => void Haptics.selectionAsync();
 
-  const submit = () => {
-    if (busy) return;
+  const send = (keepWorkout: boolean) => {
     setBusy(true);
     setError(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const fields: [string, string][] = [['mode', 'auto'], ...on.map((n) => ['availableEquipment', n] as [string, string])];
+    const fields: [string, string][] = [
+      ['mode', 'auto'],
+      ...(minutes != null ? [['minutes', String(minutes)] as [string, string]] : []),
+      ...(keepWorkout ? [['keepWorkout', '1'] as [string, string]] : []),
+      ...on.map((n) => ['availableEquipment', n] as [string, string]),
+    ];
     void a.generate(fields).then((err) => {
       setBusy(false);
       setError(err);
@@ -78,9 +85,23 @@ export function PlanForm({
     });
   };
 
+  /* 웨이트 · 파워를 골랐는데 부하가 높은 날 — 컨디셔닝을 권하고, 그대로 가면 고른 운동으로 짠다(2026-11-26 김민) */
+  const submit = () => {
+    if (busy) return;
+    const w = make.loadWarn;
+    if (!w) return send(false);
+    Alert.alert(
+      '운동 부하가 높아요',
+      `운동 부하 지수${w.ratio != null ? ` ${w.ratio.toFixed(2)}` : ''}(${w.label}). 오늘은 컨디셔닝 어때요?`,
+      [
+        { text: '컨디셔닝', onPress: () => send(false) },
+        { text: `${w.kind} 그대로`, onPress: () => send(true) },
+      ]
+    );
+  };
+
   return (
     <View style={{ gap: 14 }}>
-      <Text style={[s.small, { color: c.muted }]}>목표 · 시간은 앱이 정해요.</Text>
       {clash ? (
         <View style={[s.box, { backgroundColor: c.warnBg, gap: 4 }]}>
           <Text style={[s.bodyBold, { color: c.warn }]}>
@@ -90,8 +111,25 @@ export function PlanForm({
         </View>
       ) : null}
 
+      <Field c={c} label="운동 시간">
+        <View style={s.chips}>
+          {[null, ...WORKOUT_MINUTES_CHOICES].map((m) => (
+            <Chip
+              key={m ?? 'auto'}
+              c={c}
+              label={m == null ? '자동' : `${m}분`}
+              on={minutes === m}
+              onPress={() => {
+                pick();
+                setMinutes(m);
+              }}
+            />
+          ))}
+        </View>
+      </Field>
+
       {make.equipment.length > 0 ? (
-        <Field c={c} label="오늘 쓸 수 있는 장비" hint="없는 것은 꺼 주세요. 다 끄면 맨몸 운동만 나와요.">
+        <Field c={c} label="오늘 쓸 수 있는 장비">
           <View style={s.chips}>
             {make.equipment.map((n) => (
               <Chip
@@ -110,8 +148,7 @@ export function PlanForm({
       ) : null}
 
       {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-      <BigButton
-        c={c}
+      <ActionButton
         busy={busy}
         label={busy ? '운동 구성 중…' : generated ? '운동 다시 만들기' : '오늘 운동 만들기'}
         onPress={submit}
@@ -288,7 +325,7 @@ export function AddSheet({ inPlanIds, onClose, c, a }: {
             ].filter(Boolean);
             const meta = [...bodyGroups(ex.bodyParts), ex.intensity, ex.difficulty, equipmentSummary(ex), ...equipmentConditions(ex)].filter(Boolean).join(' · ');
             return (
-              <View key={ex.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line }]}>
+              <View key={ex.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={[s.bodyBold, { color: c.ink }]}>
                     {ex.favorite ? <Text style={{ color: '#ff9500' }}>★ </Text> : null}
@@ -309,9 +346,9 @@ export function AddSheet({ inPlanIds, onClose, c, a }: {
                   accessibilityLabel={already ? `${ex.title} 넣음` : `${ex.title} 넣기`}
                   disabled={already}
                   onPress={() => void add(ex.id)}
-                  style={[st.pickBtn, { backgroundColor: already ? c.chip : c.sky }]}
+                  style={[st.pickBtn, { backgroundColor: already ? c.chip : c.action }]}
                 >
-                  <Text style={[s.smallBold, { color: already ? c.muted : '#fff' }]}>{already ? '넣음' : '넣기'}</Text>
+                  <Text style={[s.smallBold, { color: already ? c.muted : c.onAction }]}>{already ? '넣음' : '넣기'}</Text>
                 </Press>
               </View>
             );

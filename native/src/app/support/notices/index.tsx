@@ -3,7 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppNotices } from '@/app/actions/support';
 import { type Href, router } from 'expo-router';
 import { Bar, BarButton, LoadState, NoticeRows, s, useLoad } from '~/community/parts';
-import { usePalette } from '~/lib/ui';
+import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 
 /**
@@ -27,7 +27,7 @@ export default function NoticesScreen() {
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 32 }, READABLE]}>
           {data.notices.length === 0 ? (
             <View style={{ padding: 24, gap: 8, alignItems: 'center' }}>
               <Text style={[s.title, { color: c.ink }]}>아직 올라온 공지가 없어요</Text>

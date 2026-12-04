@@ -1,78 +1,80 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createDocument, type ComparisonDocument, type NewSource } from '~/compare/doc';
-import { compareStorage, discardImported, filesPickSupported, IMPORT_FAIL_TEXT, importForCompare, releaseHold, useCompareStore, type ImportKind } from '~/compare/store';
-import { todayVsPast } from '~/compare/sources';
-import { ComparePicker } from '~/compare/ui/compare-picker';
+import { activePair, createDocument, startPairAtBeginning, type ComparisonDocument, type NewSource } from '~/compare/doc';
+import { toggleVideoSlot, type VideoSlots } from '~/compare/session-draft';
+import { compareStorage, useCompareStore } from '~/compare/store';
+import { ChoiceMenuHost } from '~/compare/ui/choice-menu';
+import { CompareSessions } from '~/compare/ui/session-list';
+import { CompareSessionPicker } from '~/compare/ui/session-picker';
 import { sourceFromItem, Workbench } from '~/compare/ui/workbench';
 import { pageSlice, pageText, perPage } from '~/compare/workspace-layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { dateKeyOf } from '~/pitch/api';
 import { useAllLogs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { toast } from '~/shell/toast';
-import { startPickUi } from '~/videos/filters';
 import { useMyVideos } from '~/videos/store';
-import { todayKey } from '~/videos/text';
 
 /**
  * 투구 영상 비교 · 분석(2026-11-02 — 설계 docs/designs/sinker-pitch-video-workbench-plan.md, 계약 R01~R42).
  *
  * 들어오는 길:
- * - 투구 탭 '영상 비교'(?new=1) — 영상 하나 또는 둘을 고른다(내 영상 · 투구 기록 영상 · 사진 앱 · 바로 촬영). 하나면 바로 보고, 둘이면 기준 맞추기.
+ * - 홈 · 투구 탭 '영상 비교'(?new=1) — 저장한 세션을 열거나 영상 두 개를 골라 새 비교를 만든다.
  * - 최근 비교(?doc=) — 저장한 그대로(멈춘 채, 기준 · 속도 · 그림 · 자리).
  * - 내 영상 상세(?a=&src=my-videos) — B 고르기부터. 뒤로는 상세로.
- * - 투구 기록 2분할(?a=&b=) — 기준 맞추기부터. 뒤로는 그 목록으로.
- * - 인자 없음(메카닉 화면) — 기록 영상 둘을 고르는 목록 → 기준 맞추기.
+ * - 투구 기록 2분할(?a=&b=) — 시작점부터 비교. 뒤로는 그 목록으로.
+ * - 인자 없음(메카닉 화면) — 기록 영상 둘을 고르는 목록 → 바로 비교.
  * 모든 길이 같은 비교 엔진(compare/ui/workbench.tsx)을 쓴다. 이 화면 주소는 /pitch/* 라 출시 전 베타 정책이 정한 대로 열리고 잠긴다.
  */
 export default function PitchCompareScreen() {
-  const params = useLocalSearchParams<{ a?: string; al?: string; b?: string; bl?: string; src?: string; doc?: string; new?: string }>();
   const { owner } = useCompareStore();
+  return <ChoiceMenuHost><CompareRoute key={owner ?? ''} owner={owner} /></ChoiceMenuHost>;
+}
+
+function newComparison(owner: string, sources: NewSource[]) {
+  return startPairAtBeginning(createDocument(owner, sources, new Date().toISOString()));
+}
+
+function CompareRoute({ owner }: { owner: string | null }) {
+  const params = useLocalSearchParams<{ a?: string; al?: string; b?: string; bl?: string; src?: string; doc?: string; new?: string }>();
   const { items } = useMyVideos();
-  const [made, setMade] = useState<{ doc: ComparisonDocument; stage: 'pick' | 'align' | 'compare'; exitIsBack: boolean; onExit: () => void; importHold?: string } | null>(null);
+  const [made, setMade] = useState<ComparisonDocument | null>(null);
+  const [creating, setCreating] = useState(false);
   /* 주소로 영상이 정해져 온 길(내 영상 · 2분할) — 처음 그릴 때 한 번 문서를 만든다 */
   const [fromParams] = useState<ComparisonDocument | null>(() => {
     if (!params.a) return null;
     const it = (p: string) => items?.find((v) => v.path === p) ?? null;
     const srcs: NewSource[] = [sourceFromItem(it(params.a), params.a, params.al ?? null)];
     if (params.b) srcs.push(sourceFromItem(it(params.b), params.b, params.bl ?? null));
-    return createDocument(owner ?? '', srcs, new Date().toISOString());
+    return newComparison(owner ?? '', srcs);
   });
 
-  if (params.doc) return <DocLoader id={params.doc} />;
-  if (made) return <Workbench key={made.doc.id} initial={made.doc} start={made.stage} onExit={made.onExit} exitIsBack={made.exitIsBack} importHold={made.importHold} />;
-  if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'align' : 'pick'} onExit={() => router.back()} exitIsBack />;
-  if (params.new)
-    return (
-      <StartPicker
-        holdKey={START_HOLD}
-        onPick={(srcs) => setMade({ doc: createDocument(owner ?? '', srcs, new Date().toISOString()), stage: 'align', exitIsBack: true, onExit: () => router.back(), importHold: START_HOLD })}
-        onBack={() => router.back()}
-      />
-    );
+  if (params.doc) return <DocLoader key={params.doc} id={params.doc} owner={owner} />;
+  if (made) return <Workbench key={made.id} initial={made} start="compare" onExit={() => setMade(null)} exitIsBack={false} />;
+  if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
+  if (params.new) {
+    if (owner && creating) {
+      return <CompareSessionPicker owner={owner} onBack={() => setCreating(false)}
+        onCreated={doc => { setCreating(false); setMade(doc); }} />;
+    }
+    return <CompareSessions onNew={() => setCreating(true)} onBack={() => router.back()}
+      onOpen={id => router.push({ pathname: '/pitch/compare' as Href as never, params: { doc: id, src: params.src ?? 'pitch' } })} />;
+  }
   return (
     <LogPicker
-      onPick={(a, b) =>
-        setMade({
-          doc: createDocument(owner ?? '', [sourceFromItem(null, a.path, a.label), sourceFromItem(null, b.path, b.label)].map((s) => ({ ...s, origin: 'log' as const })), new Date().toISOString()),
-          stage: 'align',
-          exitIsBack: false,
-          onExit: () => setMade(null),
-        })
-      }
+      onPick={(a, b) => setMade(newComparison(owner ?? '', [a, b].map(video => ({
+        ...sourceFromItem(null, video.path, video.label), origin: 'log' as const,
+      }))))}
     />
   );
 }
 
 /** 저장한 비교 열기 — 다른 계정 · 새 판 · 깨진 문서는 고치지 않고 까닭을 보인다 */
-function DocLoader({ id }: { id: string }) {
+function DocLoader({ id, owner }: { id: string; owner: string | null }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  const { owner } = useCompareStore();
   const [r, setR] = useState<{ doc: ComparisonDocument } | { error: string } | null>(null);
   useEffect(() => {
     const st = compareStorage();
@@ -92,12 +94,18 @@ function DocLoader({ id }: { id: string }) {
                   ? '새 버전 앱에서 저장한 비교예요. 앱을 업데이트하면 열려요.'
                   : '비교 파일이 깨져 열지 못했어요.',
         });
+    }, () => {
+      if (alive) setR({ error: '비교를 열지 못했어요. 목록에서 다시 시도해 주세요.' });
     });
     return () => {
       alive = false;
     };
   }, [id, owner]);
-  if (r && 'doc' in r) return <Workbench initial={r.doc} start={r.doc.active.b ? (r.doc.pairs.some((p) => p.a === r.doc.active.a && p.b === r.doc.active.b && (p.semantic === 'start' || (p.anchors.a != null && p.anchors.b != null))) ? 'compare' : 'align') : 'align'} onExit={() => router.back()} exitIsBack />;
+  if (r && 'doc' in r) {
+    const pair = activePair(r.doc);
+    const ready = pair && (pair.semantic === 'start' || (pair.anchors.a != null && pair.anchors.b != null));
+    return <Workbench initial={r.doc} start={ready ? 'compare' : 'align'} onExit={() => router.back()} exitIsBack />;
+  }
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 4 }}>
       <View style={st.bar}>
@@ -121,79 +129,18 @@ function DocLoader({ id }: { id: string }) {
   );
 }
 
-const START_HOLD = 'compare-start';
-
 /**
- * 처음 고르기 — 내 영상(투구 기록 영상 포함)에서 하나 · 둘, 또는 사진 앱 · 바로 촬영 · 파일. 기록 · 업로드 없이 바로 비교.
- * 하나만 가져와도 바로 열어 한 영상으로 본다 — 그 화면의 '비교 영상 추가'가 같은 가져오기(사진 앱 · 촬영 · 파일)를 다시 준다(F07).
- */
-function StartPicker({ onPick, onBack, holdKey }: { onPick: (s: NewSource[]) => void; onBack: () => void; holdKey: string }) {
-  const { items } = useMyVideos();
-  const [picked, setPicked] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  /* 고르기 조건은 내 영상 목록의 조건으로 연다(B 고르기와 같은 규칙) */
-  useEffect(() => startPickUi(), []);
-  const itemOf = (p: string) => items?.find((v) => v.path === p) ?? null;
-  const pair = useMemo(() => (items ? todayVsPast(items, todayKey()) : null), [items]);
-  /* 닫힌 뒤 늦게 끝난 가져오기는 정리한다 */
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const imp = async (kind: ImportKind) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const r = await importForCompare(kind, kind !== 'camera' && picked.length === 0, holdKey);
-      if (!alive.current) {
-        releaseHold(holdKey);
-        await discardImported(r.sources.map((s) => s.path));
-        return;
-      }
-      if (r.error) toast(IMPORT_FAIL_TEXT[r.error], r.sources.length ? 'info' : 'error');
-      if (!r.sources.length) return;
-      /* 이미 고른 게 하나 있으면 그것이 A, 가져온 것이 B */
-      const fromList = picked.slice(0, 2 - r.sources.length).map((p) => sourceFromItem(itemOf(p), p));
-      onPick([...fromList, ...r.sources].slice(0, 2));
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  };
-  const actions = [
-    { label: '사진 앱에서', icon: 'image-plus' as const, onPress: () => void imp('photos'), busy },
-    { label: '바로 촬영', icon: 'video' as const, onPress: () => void imp('camera'), busy },
-    ...(filesPickSupported() ? [{ label: '파일에서', icon: 'folder' as const, onPress: () => void imp('files'), busy }] : []),
-    ...(pair && picked.length === 0
-      ? [{ label: '오늘 vs 지난 투구', icon: 'film' as const, onPress: () => onPick([sourceFromItem(pair.today, pair.today.path), sourceFromItem(pair.past, pair.past.path)]) }]
-      : []),
-  ];
-  /* 비교 전용 쪽 넘김 고르기(굴리지 않음 — 2026-11-02 한 화면). 내 영상 목록과 같은 자료 · 찾기 · 필터 */
-  return (
-    <ComparePicker
-      title="비교할 영상"
-      max={2}
-      picked={picked}
-      onToggle={(v) => setPicked((cur) => (cur.includes(v.path) ? cur.filter((x) => x !== v.path) : cur.length >= 2 ? [cur[1], v.path] : [...cur, v.path]))}
-      actions={actions}
-      foot={picked.length === 0 ? '영상 하나 또는 둘을 골라요.' : picked.length === 1 ? 'A 골랐어요 · 하나만 보거나 B 도 골라요' : 'A · B 골랐어요'}
-      confirm={{ label: picked.length >= 2 ? '두 영상 비교' : '이 영상 열기', enabled: picked.length > 0, onPress: () => picked.length && onPick(picked.map((p) => sourceFromItem(itemOf(p), p))) }}
-      onCancel={onBack}
-    />
-  );
-}
-
-/**
- * 인자 없이 들어왔을 때(메카닉 화면의 '2분할 비교') — 예전처럼 투구 기록 영상 둘을 고른다. 고르면 장면 맞추기부터.
+ * 인자 없이 들어왔을 때(메카닉 화면의 '2분할 비교') — 예전처럼 투구 기록 영상 둘을 고른다. 고르면 시작점부터 비교.
  */
 type LogPick = { key: string; path: string; label: string };
 function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const all = useAllLogs(true);
-  const [picked, setPicked] = useState<LogPick[]>([]);
+  const [picked, setPicked] = useState<VideoSlots<LogPick>>([null, null]);
+  const [a, b] = picked;
+  const full = !!a && !!b;
+  const count = Number(!!a) + Number(!!b);
   const videos = useMemo(
     () =>
       [...(all.logs ?? [])]
@@ -207,7 +154,7 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
         ),
     [all.logs]
   );
-  const toggle = (v: LogPick) => setPicked((p) => (p.some((x) => x.key === v.key) ? p.filter((x) => x.key !== v.key) : p.length >= 2 ? [p[1], v] : [...p, v]));
+  const toggle = (v: LogPick) => setPicked(p => toggleVideoSlot(p, v));
   /* 굴리지 않고 쪽으로(받은 높이에 들어가는 줄 수) — 고른 것은 쪽을 넘겨도 남는다 */
   const { fontScale } = useWindowDimensions();
   const rowH = Math.max(52, Math.ceil(24 * Math.min(fontScale, 1.6) + 20));
@@ -234,19 +181,21 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
           {all.logs && videos.length === 0 ? <Text style={[TYPE.body, { color: c.muted, paddingVertical: 24, textAlign: 'center' }]}>영상이 붙은 기록이 없어요.</Text> : null}
           {listH > 0
             ? view.items.map((v) => {
-                const n = picked.findIndex((x) => x.key === v.key);
+                const n = picked.findIndex((x) => x?.key === v.key);
+                const disabled = full && n < 0;
                 return (
                   <Press
                     select
                     selected={n >= 0}
                     key={v.key}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked: n >= 0 }}
+                    accessibilityState={{ checked: n >= 0, disabled }}
+                    disabled={disabled}
                     onPress={() => toggle(v)}
                     style={[st.logRow, { minHeight: rowH, backgroundColor: c.card, boxShadow: c.float }]}
                   >
                     <View style={[st.check, { borderColor: n >= 0 ? c.action : c.line, backgroundColor: n >= 0 ? c.action : 'transparent' }]}>
-                      {n >= 0 ? <Text style={st.checkText}>{n === 0 ? 'A' : 'B'}</Text> : null}
+                      {n >= 0 ? <Text style={[st.checkText, { color: c.onAction }]}>{n === 0 ? 'A' : 'B'}</Text> : null}
                     </View>
                     <Text numberOfLines={1} style={[TYPE.card, { flex: 1, color: c.ink }]}>
                       {v.label}
@@ -271,12 +220,12 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
       <View style={[st.foot, { paddingBottom: inset.bottom + 12, borderTopColor: c.line }]}>
         <Press
           accessibilityRole="button"
-          accessibilityState={{ disabled: picked.length < 2 }}
-          disabled={picked.length < 2}
-          onPress={() => picked.length === 2 && onPick(picked[0], picked[1])}
-          style={[st.primary, { backgroundColor: c.action }, picked.length < 2 && { opacity: 0.4 }]}
+          accessibilityState={{ disabled: !full }}
+          disabled={!full}
+          onPress={() => a && b && onPick(a, b)}
+          style={[st.primary, { backgroundColor: c.action }, !full && { opacity: 0.4 }]}
         >
-          <Text style={[TYPE.button, { color: c.onAction }]}>{picked.length < 2 ? `${picked.length}/2 골랐어요` : '기준 장면 맞추기'}</Text>
+          <Text style={[TYPE.button, { color: c.onAction }]}>{!full ? `${count}/2 골랐어요` : '비교 세션 만들기'}</Text>
         </Press>
       </View>
     </View>
@@ -287,12 +236,12 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6, minHeight: 56 },
   barButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   barMid: { position: 'absolute', left: 96, right: 96, bottom: 12, alignItems: 'center' },
-  barTitle: { fontSize: 19, fontWeight: '700', letterSpacing: -0.4 },
+  barTitle: TYPE.section,
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
-  primary: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8 },
+  primary: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.side, paddingVertical: CONTROL.gap },
   foot: { paddingHorizontal: 16, paddingTop: 10, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
   pageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44 },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 14, paddingHorizontal: 14 },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  checkText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  checkText: { fontSize: 13, fontWeight: '700' },
 });

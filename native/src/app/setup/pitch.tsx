@@ -6,7 +6,7 @@ import { BASELINE_MIX, MIX_COUNTS, THROWING_HANDS, mixDailyLoad } from '@/lib/ba
 import { effortScaleText, scaleToEffortPct } from '@/lib/pitch-effort';
 import { checkPitchStep, pitchStepOfField, toPitchFormFields, visiblePitchSteps, type PitchSetupAnswers, type PitchStepKey } from '@/lib/pitching/setup-answers';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette } from '~/lib/ui';
+import { TYPE, usePalette } from '~/lib/ui';
 import { leaveTo, openWebAfter } from '~/shell/web-nav';
 import { BigNumber, ChoiceChips, StepFrame, SummaryRows } from '~/setup/frame';
 import { PitchCapInsert } from '~/setup/inserts';
@@ -45,7 +45,7 @@ export default function PitchSetupScreen() {
           <>
             <Text style={{ color: c.ink, fontSize: 15 }}>신호가 약해 불러오지 못했어요.</Text>
             <Press accessibilityRole="button" onPress={() => (setFailed(false), setTries((n) => n + 1))} hitSlop={8}>
-              <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
+              <Text style={{ ...TYPE.buttonCompact, color: c.link }}>다시 불러오기</Text>
             </Press>
           </>
         ) : (

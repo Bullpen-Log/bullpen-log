@@ -1,10 +1,11 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { READABLE } from '~/lib/layout';
-import { TYPE, type Palette } from '~/lib/ui';
+import { SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { PitcherMark } from '~/pitch/dock-art';
 import { Icon, type IconName } from '~/shell/icon';
 
@@ -231,24 +232,10 @@ export function LabProgress({
       <View style={[{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: inset.bottom + 12, gap: 10 }, READABLE]}>
         {note ? <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>{note}</Text> : null}
         {primary ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={primary.busy}
-            onPress={primary.onPress}
-            style={({ pressed }) => [x.cta, { backgroundColor: c.action, opacity: primary.busy ? 0.5 : pressed ? 0.85 : 1 }]}
-          >
-            {primary.busy ? <ActivityIndicator color="#fff" /> : <Text style={[TYPE.button, { color: '#fff' }]}>{primary.label}</Text>}
-          </Pressable>
+          <ActionButton label={primary.label} busy={primary.busy} onPress={primary.onPress} />
         ) : null}
         {secondary ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={secondary.busy}
-            onPress={secondary.onPress}
-            style={({ pressed }) => [x.cta, { backgroundColor: c.card, opacity: secondary.busy ? 0.5 : pressed ? 0.7 : 1 }]}
-          >
-            <Text style={[TYPE.button, { color: c.ink }]}>{secondary.label}</Text>
-          </Pressable>
+          <ActionButton label={secondary.label} tone="secondary" disabled={secondary.busy} onPress={secondary.onPress} />
         ) : null}
       </View>
     </View>
@@ -303,10 +290,9 @@ const g = StyleSheet.create({
   sideText: { fontSize: 12, fontWeight: '700' },
 });
 const x = StyleSheet.create({
-  card: { borderRadius: 22, padding: 16, gap: 10 },
+  card: SURFACE.card,
   step: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   stepDot: { width: 28, height: 28, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
-  cta: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   sendChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
 });

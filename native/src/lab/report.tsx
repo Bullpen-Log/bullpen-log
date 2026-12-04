@@ -190,7 +190,7 @@ export function GradeCard({ c, report }: { c: Palette; report: PitchReport }) {
         </View>
       ) : (
         <Pressable onPress={() => router.push('/lab/guide?s=frame' as Href)} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
-          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>촬영 안내 보기 ›</Text>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>촬영 방법 보기 ›</Text>
         </Pressable>
       )}
     </View>
@@ -369,7 +369,7 @@ export function RxCard({
           <>
             {!steps.some((st) => st.kind === 'guide') ? (
               <Pressable onPress={() => router.push('/lab/guide?s=frame' as Href)} accessibilityRole="link" style={({ pressed }) => [s.step, { backgroundColor: c.page, opacity: pressed ? 0.7 : 1 }]}>
-                <Text style={[TYPE.buttonCompact, { color: c.ink, flex: 1 }]}>촬영 안내 보기</Text>
+                <Text style={[TYPE.buttonCompact, { color: c.ink, flex: 1 }]}>촬영 방법 보기</Text>
                 <Text style={[s.chev, { color: c.muted }]}>›</Text>
               </Pressable>
             ) : null}

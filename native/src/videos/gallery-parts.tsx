@@ -16,7 +16,7 @@ import {
   type VideoOrder,
   type VideoSport,
 } from '@/lib/my-videos';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, type Thumb } from '~/pitch/store';
 import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
@@ -48,7 +48,7 @@ export function StarButton({ on, onPress, light }: { on: boolean; onPress: () =>
 }
 
 /** 칸 상태 — 보내는 중(동기화 대기) · 저장 실패(서버가 거절 · 여러 번 못 받음 — 칸은 남김) · 이 폰에 없음 · 즐겨찾기 해제됨(즐겨찾기 보기에서 조건을 바꿀 때까지 남긴 칸) · 고르기에서 못 고름 */
-export type CellState = { pending: boolean; failed?: boolean; missing: boolean; unstarred?: boolean; blocked?: string | null; selected?: boolean };
+export type CellState = { pending: boolean; failed?: boolean; missing: boolean; unstarred?: boolean; blocked?: string | null; selected?: boolean; selectionSlot?: 'A' | 'B' };
 
 /**
  * 칸의 두 줄 — 첫 줄은 영상 메모(최대 두 줄, 검색이면 걸린 글 조각), 메모가 없으면 실제 정보(기록 종류 · 공 수, 없으면 '투구 영상').
@@ -87,8 +87,10 @@ export const GridTile = memo(function GridTile({
   thumbH,
   thumb,
   cell,
+  disabled = false,
   showWhere,
   showDate = false,
+  thumbnailOnly = false,
   onOpen,
   onStar,
 }: {
@@ -97,8 +99,10 @@ export const GridTile = memo(function GridTile({
   thumbH: number;
   thumb: Thumb | undefined;
   cell: CellState;
+  disabled?: boolean;
   showWhere: boolean;
   showDate?: boolean;
+  thumbnailOnly?: boolean;
   onOpen: (v: MyVideoItem) => void;
   onStar?: (v: MyVideoItem) => void;
 }) {
@@ -112,9 +116,10 @@ export const GridTile = memo(function GridTile({
       <Press
         card
         accessibilityRole="button"
-        accessibilityLabel={[videoDateText(v.date), title, ...meta, dur ? `길이 ${dur}` : null, cell.selected ? '비교 영상 B로 고름' : null].filter(Boolean).join(', ')}
-        accessibilityState={{ disabled: off, selected: cell.selected }}
+        accessibilityLabel={[videoDateText(v.date), title, ...meta, dur ? `길이 ${dur}` : null, cell.selected ? `비교 영상 ${cell.selectionSlot ?? 'B'}로 고름` : null].filter(Boolean).join(', ')}
+        accessibilityState={{ disabled: off || disabled, selected: cell.selected }}
         accessibilityHint={off ? (cell.blocked ?? undefined) : undefined}
+        disabled={disabled}
         onPress={() => onOpen(v)}
         style={[
           styles.tile,
@@ -141,18 +146,18 @@ export const GridTile = memo(function GridTile({
           ) : null}
           {cell.selected ? (
             <View style={[styles.pickBadge, { backgroundColor: c.action }]} pointerEvents="none">
-              <Text style={styles.pickBadgeText}>B</Text>
+              <Text style={styles.pickBadgeText}>{cell.selectionSlot ?? 'B'}</Text>
             </View>
           ) : null}
         </View>
-        <View style={styles.tileText}>
+        {!thumbnailOnly && <View style={styles.tileText}>
           <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[styles.title, { color: captionOnly ? withAlpha(c.ink, 0.85) : c.ink }]}>
             {title}
           </Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[styles.meta, { color: cell.unstarred || off ? c.warn : c.muted }]}>
             {meta.join(' · ') || ' '}
           </Text>
-        </View>
+        </View>}
       </Press>
       {onStar && !cell.pending ? (
         <View style={styles.starAt}>
@@ -263,7 +268,7 @@ function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () 
       onPress={onPress}
       style={[styles.chip, { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) }]}
     >
-      <Text maxFontSizeMultiplier={1.6} style={[styles.chipText, { color: on ? '#fff' : withAlpha(c.ink, 0.85) }]}>
+      <Text maxFontSizeMultiplier={1.6} style={[styles.chipText, { color: on ? c.onAction : withAlpha(c.ink, 0.85) }]}>
         {label}
       </Text>
     </Press>
@@ -359,21 +364,26 @@ export function FilterSheet({
       fixed={paged}
       onCancel={onClose}
       right={
-        <Pressable accessibilityRole="button" onPress={() => { setF({ ...EMPTY_VIDEO_FILTER, text: f.text, favoriteOnly: f.favoriteOnly }); setO('new'); }} hitSlop={8}>
+        <Pressable accessibilityRole="button" onPress={() => { setF({ ...EMPTY_VIDEO_FILTER, text: f.text, favoriteOnly: !paged && f.favoriteOnly }); setO('new'); }} hitSlop={8}>
           <Text style={[TYPE.body, { color: c.link }]}>초기화</Text>
         </Pressable>
       }
       footer={
         <Press accessibilityRole="button" onPress={() => onApply(f, o)} style={[styles.apply, { backgroundColor: c.action }]}>
-          <Text style={[TYPE.button, { color: '#fff' }]}>영상 {count}개 보기</Text>
+          <Text style={[TYPE.button, { color: c.onAction }]}>영상 {count}개 보기</Text>
         </Press>
       }
     >
       {(paged ? [sections[pg]] : sections).map((k) => (
         <View key={k} style={{ gap: 18 }}>
           {k === 'sport' ? (
-            <Section title="종목">
+            <Section title={paged ? '종목 · 즐겨찾기' : '종목'}>
               <Segmented options={SPORTS} value={f.sport ?? 'all'} onChange={(v) => setF({ ...f, sport: v === 'all' ? null : v })} label="종목" />
+              {paged ? (
+                <View style={styles.chipWrap}>
+                  <Chip on={f.favoriteOnly} label="즐겨찾기만 보기" onPress={() => setF({ ...f, favoriteOnly: !f.favoriteOnly })} />
+                </View>
+              ) : null}
             </Section>
           ) : k === 'period' ? (
             <Section title="기간">
@@ -481,7 +491,7 @@ export function MonthSheet({
             {blocked.ym ? `${Number(blocked.ym.slice(5))}월` : '날짜 모름'} 영상 {blocked.total}개는 지금 조건에 맞지 않아요.
           </Text>
           <Press accessibilityRole="button" onPress={() => onJump(blocked.ym, true)} style={[styles.apply, { backgroundColor: c.action }]}>
-            <Text style={[TYPE.buttonCompact, { color: '#fff' }]}>조건 지우고 이동</Text>
+            <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>조건 지우고 이동</Text>
           </Press>
         </View>
       ) : null}
@@ -517,7 +527,7 @@ const styles = StyleSheet.create({
   pickBadgeText: { color: '#fff', fontSize: 15, fontWeight: '800' },
   title: { fontSize: 15, lineHeight: TITLE_LH, fontWeight: '700', letterSpacing: -0.3 },
   meta: { fontSize: 13, lineHeight: META_LH },
-  card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 18 },
+  card: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: RADIUS.card },
   listThumb: { width: 84, height: 112, borderRadius: 12, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   listStar: { position: 'absolute', right: 4, top: 4 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, paddingHorizontal: 12, borderRadius: 18 },
@@ -526,7 +536,7 @@ const styles = StyleSheet.create({
   rangeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   sheetBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, minHeight: 52 },
   sheetFoot: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
-  apply: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 24, paddingHorizontal: 16 },
+  apply: { minHeight: CONTROL.height, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side },
   monthRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 12 },
   blocked: { gap: 10, padding: 12, borderRadius: 12 },
 });

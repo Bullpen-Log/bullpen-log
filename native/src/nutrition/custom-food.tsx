@@ -1,8 +1,8 @@
+import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
 import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { FOOD_NAME_MAX, KCAL_MAX, MACRO_MAX, type Food } from '@/lib/nutrition/meta';
-import { usePalette } from '~/lib/ui';
-import { Press } from '~/shell/press';
+import { SURFACE, usePalette } from '~/lib/ui';
 
 /**
  * 목록에 없으면 직접 입력 — 웹 음식 창 food-sheet.tsx CustomFood 와 같은 칸 · 같은 검사 · 같은 글: 음식 이름 · 먹은 양(선택) · 칼로리(필수) ·
@@ -93,18 +93,14 @@ export function CustomFood({
           {error}
         </Text>
       ) : null}
-      <Press accessibilityRole="button" onPress={submit} disabled={busy} style={[styles.primary, { backgroundColor: c.action }, busy && { opacity: 0.5 }]}>
-        <Text style={styles.primaryText}>{submitLabel}</Text>
-      </Press>
+      <ActionButton label={submitLabel} onPress={submit} busy={busy} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 16, padding: 14, gap: 10 },
+  box: SURFACE.card,
   row: { flexDirection: 'row', gap: 8 },
   input: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 17 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  primary: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 });

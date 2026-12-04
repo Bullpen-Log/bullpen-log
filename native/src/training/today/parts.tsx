@@ -1,7 +1,6 @@
-import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Palette } from '~/lib/ui';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { CONTROL, RADIUS, SPACE, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 
 /** 트레이닝 '운동' 화면(native/src/app/training-today.tsx)의 작은 조각 · 모양 — 웹 app/(app)/training/* 의 카드 모양을 앱 모양으로 */
@@ -28,41 +27,12 @@ export function Card({ c, children, tone }: { c: Palette; children: ReactNode; t
     <View
       style={[
         s.card,
-        { backgroundColor: tone === 'warn' ? c.warnBg : c.card },
+        { backgroundColor: tone === 'warn' ? c.warnBg : c.card, boxShadow: tone === 'sky' ? c.floatHero : c.float },
         tone === 'done' && { borderWidth: 1, borderColor: c.sky },
       ]}
     >
       {children}
     </View>
-  );
-}
-
-/** 큰 파란 단추(웹 Button size lg) — busy 면 돌개 + 글 */
-export function BigButton({
-  c,
-  label,
-  onPress,
-  busy = false,
-  icon,
-  disabled = false,
-}: {
-  c: Palette;
-  label: string;
-  onPress: () => void;
-  busy?: boolean;
-  icon?: SFSymbol;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={busy || disabled}
-      onPress={onPress}
-      style={({ pressed }) => [s.big, { backgroundColor: c.action }, (pressed || busy || disabled) && { opacity: 0.6 }]}
-    >
-      {busy ? <ActivityIndicator color="#fff" /> : icon ? <SymbolView name={icon} size={16} tintColor="#fff" /> : null}
-      <Text style={s.bigText}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -99,9 +69,9 @@ export function Chip({ c, label, on, onPress }: { c: Palette; label: string; on:
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[s.chip, { backgroundColor: on ? c.sky : c.chip }]}
+      style={[s.chip, { backgroundColor: on ? c.action : c.chip }]}
     >
-      <Text style={[s.bodyBold, { color: on ? '#fff' : c.ink }]}>{label}</Text>
+      <Text style={[s.bodyBold, { color: on ? c.onAction : c.ink }]}>{label}</Text>
     </Press>
   );
 }
@@ -111,24 +81,22 @@ export const s = StyleSheet.create({
   centerBox: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  headTitle: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  content: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
-  card: { borderRadius: 20, padding: 16, gap: 10 },
-  big: { minHeight: 52, borderRadius: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
-  bigText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  headTitle: { ...TYPE.card, flex: 1, textAlign: 'center' },
+  content: { paddingHorizontal: SPACE.side, paddingTop: 12, gap: SPACE.gap },
+  card: SURFACE.card,
   pill: { minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: 'center', justifyContent: 'center' },
   linkRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  title: { fontSize: 22, fontWeight: '700', lineHeight: 28 },
-  cardTitle: { fontSize: 17, fontWeight: '700', lineHeight: 23 },
+  title: TYPE.section,
+  cardTitle: TYPE.card,
   tiny: { fontSize: 13, lineHeight: 19 },
-  small: { fontSize: 13, lineHeight: 20 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  body: { fontSize: 16, lineHeight: 24 },
-  bodyBold: { fontSize: 17, fontWeight: '600', lineHeight: 24 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
   num: { fontVariant: ['tabular-nums'] },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   box: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { CONTROL, RADIUS, TYPE, usePalette } from '~/lib/ui';
+import { Press } from './press';
 import { Icon } from '~/shell/icon';
 
 /**
@@ -34,9 +35,9 @@ export function SectionHead({ title, action, onAction }: { title: string; action
         {title}
       </Text>
       {action && onAction ? (
-        <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} style={({ pressed }) => pressed && { opacity: 0.5 }}>
-          <Text style={[TYPE.body, { color: c.link }]}>{action}</Text>
-        </Pressable>
+        <Press accessibilityRole="button" accessibilityLabel={`${title} ${action}`} onPress={onAction} style={st.sectionAction}>
+          <Text style={[TYPE.buttonCompact, { color: c.link }]}>{action}</Text>
+        </Press>
       ) : null}
     </View>
   );
@@ -102,10 +103,10 @@ export function Segmented<V extends string>({
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
       style={[st.seg, { backgroundColor: c.chip }, flow && { alignSelf: 'flex-start' }]}
     >
-      {cell > 0 && found >= 0 ? (
+      {!flow && cell > 0 && found >= 0 ? (
         <Animated.View
           pointerEvents="none"
-          style={[st.thumb, { width: cell, backgroundColor: c.raised, boxShadow: '0 1px 3px rgba(0,0,0,0.12), 0 1px 1px rgba(0,0,0,0.04)' }, thumb]}
+          style={[st.thumb, { width: cell, backgroundColor: c.raised, boxShadow: c.float }, thumb]}
         />
       ) : null}
       {options.map((o) => {
@@ -120,9 +121,9 @@ export function Segmented<V extends string>({
               void Haptics.selectionAsync();
               onChange(o.value);
             }}
-            style={[st.segItem, flow && { flex: 0, minWidth: 52, paddingHorizontal: 10 }]}
+            style={[st.segItem, flow && { flex: 0, minWidth: 52, paddingHorizontal: 10 }, flow && on && { backgroundColor: c.raised, boxShadow: c.float }]}
           >
-            <Text style={{ color: on ? c.ink : c.muted, opacity: 1, fontSize: size === 'md' ? 15 : 13, fontWeight: on ? '600' : '500', fontVariant: ['tabular-nums'] }}>{o.label}</Text>
+            <Text style={{ color: on ? c.ink : c.muted, opacity: 1, textAlign: 'center', fontSize: size === 'md' ? 15 : 13, fontWeight: on ? '600' : '500', fontVariant: ['tabular-nums'] }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -137,6 +138,7 @@ const SEG_WIDTH = new Map<string, number>();
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   section: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, paddingHorizontal: 4 },
+  sectionAction: { minHeight: CONTROL.compact, minWidth: CONTROL.compact, alignItems: 'flex-end', justifyContent: 'center' },
   tools: { flexDirection: 'row', flexShrink: 1, flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   pill: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   seg: { flexDirection: 'row', padding: PAD, gap: GAP, borderRadius: 28 },

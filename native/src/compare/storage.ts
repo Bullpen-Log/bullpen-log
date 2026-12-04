@@ -19,7 +19,7 @@
  * 지우기 · 복사본 정리의 '아무도 안 쓰는 영상' 판정은 최근 목록이 아니라 **폴더의 모든 문서 파일**(본판 · 앞판 · 남은 tmp)을 읽어 한다.
  * 하나라도 못 읽으면 지우지 않는다(모르면 남긴다). 실제 파일 지우기는 그 판정과 같은 잠금 안에서 한다(사이에 다른 저장이 끼지 않게).
  */
-import { parseDocument, recentOf, referencedPaths, type ComparisonDocument, type RecentEntry } from '~/compare/doc';
+import { createDocument, makeId, parseDocument, recentOf, referencedPaths, type ComparisonDocument, type RecentEntry, type SourceRef } from '~/compare/doc';
 
 export type FsAdapter = {
   /** 없으면 null. 읽다 실패하면 던진다(없음과 다르다) */
@@ -34,17 +34,20 @@ export type FsAdapter = {
 export type SaveFail = 'conflict' | 'io' | 'owner' | 'newer' | 'corrupt' | 'deleted';
 export type SaveResult = { ok: true; doc: ComparisonDocument } | { ok: false; reason: SaveFail; current?: ComparisonDocument };
 export type LoadResult = { ok: true; doc: ComparisonDocument; recovered: boolean } | { ok: false; reason: 'missing' | 'corrupt' | 'owner' | 'newer' | 'io' };
+type AssetOptions = { deleteAssets?: (paths: string[]) => Promise<void>; keep?: () => ReadonlySet<string> };
 export type RemoveResult = { ok: boolean; deleted: string[]; kept: string[]; reason?: 'io' | 'assets' };
 
 const INDEX = 'index.json';
 export const RECENT_LIMIT = 30;
 const INDEX_CAP = 500;
+const REF_PREFIX = 'ref_';
 
 const jsonName = (id: string) => `${id}.json`;
 const prevName = (id: string) => `${id}.prev`;
 const tmpName = (id: string) => `${id}.tmp`;
 const ID_OK = /^[A-Za-z0-9_-]{1,64}$/;
 const DOC_FILE = /^([A-Za-z0-9_-]{1,64})\.(json|prev|tmp)$/;
+const newestFirst = (a: RecentEntry, b: RecentEntry) => b.updatedAt.localeCompare(a.updatedAt);
 
 type Parsed = { kind: 'none' } | { kind: 'io' } | { kind: 'corrupt'; text: string } | { kind: 'newer' | 'owner' } | { kind: 'ok'; doc: ComparisonDocument; text: string };
 
@@ -100,7 +103,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
   }
 
   async function writeIndex(entries: RecentEntry[]) {
-    const sorted = [...entries].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)).slice(0, INDEX_CAP);
+    const sorted = [...entries].sort(newestFirst).slice(0, INDEX_CAP);
     await fs.write(INDEX, JSON.stringify({ v: 1, owner: ownerId, entries: sorted }));
   }
 
@@ -110,7 +113,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
     try {
       const j = JSON.parse(text) as { v?: number; owner?: string; entries?: RecentEntry[] };
       if (j.v !== 1 || j.owner !== ownerId || !Array.isArray(j.entries)) return null;
-      return j.entries.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id) && typeof e.updatedAt === 'string');
+      return j.entries.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id) && !e.id.startsWith(REF_PREFIX) && typeof e.updatedAt === 'string');
     } catch {
       return null;
     }
@@ -127,7 +130,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
     const ids = new Set<string>();
     for (const n of names) {
       const m = n.match(DOC_FILE);
-      if (m && m[1] !== 'index' && m[2] !== 'tmp') ids.add(m[1]);
+      if (m && m[1] !== 'index' && !m[1].startsWith(REF_PREFIX) && m[2] !== 'tmp') ids.add(m[1]);
     }
     return { ids, names };
   }
@@ -150,7 +153,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
       if (m && m[2] === 'tmp' && alive.has(m[1])) await fs.remove(n).catch(() => undefined);
     }
     await writeIndex(entries).catch(() => undefined);
-    return entries;
+    return entries.sort(newestFirst);
   }
 
   /** 목록이 깨졌거나 · 폴더의 문서와 어긋나면(옛 판의 엇갈린 쓰기 · 끊김) 문서들에서 다시 만든다 */
@@ -205,7 +208,18 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
   }
 
   function recent(limit = RECENT_LIMIT): Promise<RecentEntry[]> {
-    return exclusive(async () => (await freshIndex()).slice(0, limit));
+    return exclusive(async () => {
+      const entries = await freshIndex();
+      if (limit <= INDEX_CAP || entries.length !== INDEX_CAP) return entries.slice(0, limit);
+      const cached = new Set(entries.map(e => e.id));
+      const all = [...entries];
+      for (const id of (await docIds())?.ids ?? []) {
+        if (cached.has(id)) continue;
+        const result = await loadInner(id);
+        if (result.ok) all.push(recentOf(result.doc));
+      }
+      return all.sort(newestFirst).slice(0, limit);
+    });
   }
 
   function rebuildIndex(): Promise<RecentEntry[]> {
@@ -214,38 +228,41 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
 
   /** 저장 — doc.revision 은 마지막으로 읽거나 쓴 판. 저장되면 revision + 1 의 문서를 돌려준다 */
   function save(doc: ComparisonDocument): Promise<SaveResult> {
-    return exclusive(async (): Promise<SaveResult> => {
-      if (doc.ownerId !== ownerId || !ID_OK.test(doc.id)) return { ok: false, reason: 'owner' };
-      const cur = await loadInner(doc.id);
-      if (cur.ok) {
-        if (cur.doc.revision !== doc.revision) return { ok: false, reason: 'conflict', current: cur.doc };
-      } else if (cur.reason === 'missing') {
-        /* 한 번이라도 저장한 판인데 파일이 없으면 지워진 것 — 늦게 온 저장으로 되살리지 않는다 */
-        if (doc.revision > 0) return { ok: false, reason: 'deleted' };
-      } else {
-        return { ok: false, reason: cur.reason };
-      }
-      const next: ComparisonDocument = { ...doc, revision: doc.revision + 1 };
-      const keepPrev = !cur.ok || cur.mainValid !== true; /* 정상 앞판(또는 아무 판도 없음) — 앞판을 건드리지 않는다 */
-      try {
-        await fs.write(tmpName(doc.id), JSON.stringify(next));
-        if (!keepPrev) await fs.move(jsonName(doc.id), prevName(doc.id));
-        await fs.move(tmpName(doc.id), jsonName(doc.id));
-        const check = await readParsed(fs, jsonName(doc.id), ownerId);
-        if (check.kind !== 'ok' || check.doc.revision !== next.revision || check.doc.id !== next.id) throw new Error('verify');
-      } catch {
-        await fs.remove(tmpName(doc.id)).catch(() => undefined);
-        return { ok: false, reason: 'io' };
-      }
-      await fs.remove(prevName(doc.id)).catch(() => undefined);
-      try {
-        const idx = await freshIndex();
-        await writeIndex([recentOf(next), ...idx.filter((x) => x.id !== next.id)]);
-      } catch {
-        /* 목록은 편의일 뿐 — 다음 읽기가 폴더와 견줘 다시 만든다 */
-      }
-      return { ok: true, doc: next };
-    });
+    return exclusive(() => saveInner(doc));
+  }
+
+  async function saveInner(doc: ComparisonDocument): Promise<SaveResult> {
+    if (doc.ownerId !== ownerId || !ID_OK.test(doc.id)) return { ok: false, reason: 'owner' };
+    const cur = await loadInner(doc.id);
+    if (cur.ok) {
+      if (cur.doc.revision !== doc.revision) return { ok: false, reason: 'conflict', current: cur.doc };
+    } else if (cur.reason === 'missing') {
+      /* 한 번이라도 저장한 판인데 파일이 없으면 지워진 것 — 늦게 온 저장으로 되살리지 않는다 */
+      if (doc.revision > 0) return { ok: false, reason: 'deleted' };
+    } else {
+      return { ok: false, reason: cur.reason };
+    }
+    const next: ComparisonDocument = { ...doc, revision: doc.revision + 1 };
+    const keepPrev = !cur.ok || cur.mainValid !== true; /* 정상 앞판(또는 아무 판도 없음) — 앞판을 건드리지 않는다 */
+    try {
+      await fs.write(tmpName(doc.id), JSON.stringify(next));
+      if (!keepPrev) await fs.move(jsonName(doc.id), prevName(doc.id));
+      await fs.move(tmpName(doc.id), jsonName(doc.id));
+      const check = await readParsed(fs, jsonName(doc.id), ownerId);
+      if (check.kind !== 'ok' || check.doc.revision !== next.revision || check.doc.id !== next.id) throw new Error('verify');
+    } catch {
+      await fs.remove(tmpName(doc.id)).catch(() => undefined);
+      return { ok: false, reason: 'io' };
+    }
+    await fs.remove(prevName(doc.id)).catch(() => undefined);
+    if (doc.id.startsWith(REF_PREFIX)) return { ok: true, doc: next };
+    try {
+      const idx = await freshIndex();
+      await writeIndex([recentOf(next), ...idx.filter((x) => x.id !== next.id)]);
+    } catch {
+      /* 목록은 편의일 뿐 — 다음 읽기가 폴더와 견줘 다시 만든다 */
+    }
+    return { ok: true, doc: next };
   }
 
   /**
@@ -253,31 +270,33 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
    * deleteAssets 로 지운다(같은 잠금 안에서). keep 은 열린 화면 · 가져오는 중인 영상처럼 아직 파일에 안 적힌 참조.
    * 사진 앱 원본 · 기록 영상은 owned 가 아니라 건드리지 않는다. 문서 파일을 못 지우면 ok:false(영상도 안 지움).
    */
-  function remove(id: string, opt: { deleteAssets?: (paths: string[]) => Promise<void>; keep?: () => ReadonlySet<string> } = {}): Promise<RemoveResult> {
-    return exclusive(async (): Promise<RemoveResult> => {
-      if (!ID_OK.test(id)) return { ok: false, deleted: [], kept: [], reason: 'io' };
-      const r = await loadInner(id);
-      if (!r.ok && r.reason === 'owner') return { ok: false, deleted: [], kept: [], reason: 'io' };
-      const owned = r.ok ? [...new Set(r.doc.sources.filter((s) => s.owned).map((s) => s.path))] : [];
-      for (const n of [jsonName(id), prevName(id), tmpName(id)]) {
-        try {
-          await fs.remove(n);
-          if ((await fs.read(n)) != null) throw new Error('still');
-        } catch {
-          return { ok: false, deleted: [], kept: owned, reason: 'io' };
-        }
-      }
-      try {
-        const idx = await freshIndex();
-        await writeIndex(idx.filter((x) => x.id !== id));
-      } catch {
-        /* 목록은 다음 읽기가 다시 맞춘다 */
-      }
-      return { ok: true, ...(await dropAssets(owned, id, opt)) };
-    });
+  function remove(id: string, opt: AssetOptions = {}): Promise<RemoveResult> {
+    return exclusive(() => removeInner(id, opt));
   }
 
-  async function dropAssets(paths: string[], except: string | undefined, opt: { deleteAssets?: (paths: string[]) => Promise<void>; keep?: () => ReadonlySet<string> }) {
+  async function removeInner(id: string, opt: AssetOptions = {}): Promise<RemoveResult> {
+    if (!ID_OK.test(id)) return { ok: false, deleted: [], kept: [], reason: 'io' };
+    const r = await loadInner(id);
+    if (!r.ok && r.reason === 'owner') return { ok: false, deleted: [], kept: [], reason: 'io' };
+    const owned = r.ok ? [...new Set(r.doc.sources.filter((s) => s.owned).map((s) => s.path))] : [];
+    for (const n of [jsonName(id), prevName(id), tmpName(id)]) {
+      try {
+        await fs.remove(n);
+        if ((await fs.read(n)) != null) throw new Error('still');
+      } catch {
+        return { ok: false, deleted: [], kept: owned, reason: 'io' };
+      }
+    }
+    try {
+      const idx = await freshIndex();
+      await writeIndex(idx.filter((x) => x.id !== id));
+    } catch {
+      /* 목록은 다음 읽기가 다시 맞춘다 */
+    }
+    return { ok: true, ...(await dropAssets(owned, id, opt)) };
+  }
+
+  async function dropAssets(paths: string[], except: string | undefined, opt: AssetOptions) {
     const free = await unreferenced(paths, except);
     if (!free) return { deleted: [], kept: paths, reason: 'assets' as const };
     const hold = opt.keep?.() ?? new Set<string>();
@@ -299,7 +318,36 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
     return exclusive(() => dropAssets(paths, undefined, opt));
   }
 
-  return { load, save, recent, remove, releaseAssets, rebuildIndex };
+  // Reference videos use the same recoverable files and asset lifetime as sessions.
+  // They have their own selector, so they do not appear in the session index.
+  async function referenceDocs() {
+    const ids = new Set<string>();
+    for (const name of await fs.list()) {
+      const match = name.match(DOC_FILE);
+      if (match && match[1].startsWith(REF_PREFIX) && match[2] !== 'tmp') ids.add(match[1]);
+    }
+    const docs: ComparisonDocument[] = [];
+    for (const id of ids) {
+      const result = await loadInner(id);
+      if (result.ok && result.doc.sources[0]) docs.push(result.doc);
+      else if (!result.ok && result.reason === 'io') throw new Error('reference read');
+    }
+    return docs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  function references() {
+    return exclusive(async () => (await referenceDocs()).map(d => d.sources[0]));
+  }
+  function setReference(source: SourceRef, saved: boolean, opt: AssetOptions = {}) {
+    return exclusive(async () => {
+      const existing = (await referenceDocs()).find(d => d.sources[0].path === source.path);
+      if (!saved) return existing ? (await removeInner(existing.id, opt)).ok : true;
+      const now = new Date().toISOString();
+      const doc = existing ?? createDocument(ownerId, [source], now, { doc: makeId(REF_PREFIX), sources: [source.id] });
+      const ref = { ...source, id: doc.active.a, owned: source.owned || doc.sources[0].owned };
+      return (await saveInner({ ...doc, updatedAt: now, sources: [ref] })).ok;
+    });
+  }
+  return { load, save, recent, remove, releaseAssets, rebuildIndex, references, setReference };
 }
 export type CompareStorage = ReturnType<typeof createStorage>;
 

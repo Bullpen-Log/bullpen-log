@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { LoadingExit } from '~/shell/loading-exit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -38,7 +39,7 @@ import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { RunPayload } from '@/lib/workout/run-load';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { bindLinkSession, consumeOrgReturn } from '~/org/space-store';
 import { REST_DAY } from '~/training/rest-day';
@@ -79,6 +80,7 @@ import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { WorkoutWikiDescription } from '~/wiki/workout-description';
 
 /**
  * 운동 진행(앱 화면) — 웹 app/(session)/workout/run/session-client.tsx 를 옮겼다. 사이트의 운동 화면이 앱(BullpenNative/2 부터)이면 이 화면을
@@ -171,16 +173,13 @@ export default function WorkoutScreen() {
           <Text style={[s.small, { color: c.muted, textAlign: 'center' }]}>
             남긴 세트는 지워지지 않았어요. 신호가 없을 때 남긴 세트도 폰에 있다가 저절로 보내져요.
           </Text>
-          <Press
+          <ActionButton
+            label="다시 불러오기"
             onPress={() => {
               setFailed(null);
               setTries((n) => n + 1);
             }}
-            accessibilityRole="button"
-            style={[s.pill, { backgroundColor: c.action }]}
-          >
-            <Text style={[s.bodyBold, { color: '#fff' }]}>다시 불러오기</Text>
-          </Press>
+          />
           <Press onPress={() => router.back()} accessibilityRole="button" style={s.pill}>
             <Text style={[s.bodyBold, { color: c.muted }]}>닫기</Text>
           </Press>
@@ -1008,7 +1007,7 @@ function Run({
     }
   };
 
-  const finish = async () => {
+  const finish = async (intensity: number) => {
     if (phase !== 'idle') return;
     /*
      * EX-LOAD01-R1 — 마치기 직전에 살아 있는 대기열을 다시 본다(이 계정 · 이 판). 보류를 포함해 못 보낸 세트가 남았으면 마치지 않는다 —
@@ -1029,7 +1028,7 @@ function Run({
     try {
       const res = await rpc<{ ok: true; receipt: FinishReceipt } | { error: string; state: 'active' | 'missing' | 'closed' }>('workout.finishSession', {
         sessionId,
-        intensity: finishDraft.intensity,
+        intensity,
         memo: finishDraft.memo.trim() || null,
       });
       if ('ok' in res) return finished(res.receipt);
@@ -1052,7 +1051,7 @@ function Run({
    * '이 세트 빼고 마치기'(시안 08 예외) — 가는 중인 보내기를 기다리고, 서버가 가진 세트와 같은 열쇠로 견준 뒤 서버에 이미 있는 세트는 대기열에서만
    * 걷고(보낸 것으로), 서버에 없는 것만 뺀다. 견줄 수 없으면(신호 없음) 아무것도 빼지 않는다.
    */
-  const excludeAndFinish = () => {
+  const excludeAndFinish = (intensity: number) => {
     /* EX-LOAD01-R1 — 보류한 세트(held)는 빼지 않는다: 숫자가 서버와 같아도 밴드 · 기구 같은 구조화 값의 저장은 증명되지 않고(가짜 확인),
        지우면 원래 값을 잃는다. 보류는 못 보낸 기록에 남아 사람이 하나씩 다시 보내거나 버린다(렌더 검토 D3) */
     const mineP = pending.filter((p) => !p.held);
@@ -1105,7 +1104,7 @@ function Run({
             }
             setSaved(server);
             setPhase('idle');
-            void finish();
+            void finish(intensity);
           })();
         },
       },
@@ -1142,7 +1141,7 @@ function Run({
           <Press onPress={() => openSheet('list')} accessibilityRole="button" accessibilityLabel="오늘 운동 목록 열기" style={s.progress}>
             <View style={[s.listPill, { backgroundColor: c.action + '1f', flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
               {/* 웹 ListOrdered 그림 */}
-              <SymbolView name="list.number" size={13} tintColor={c.sky} />
+              <SymbolView name="list.number" size={13} tintColor={c.link} />
               <Text style={[s.smallBold, { color: c.link }]}>
                 목록 {at + 1}/{list.length}
               </Text>
@@ -1216,7 +1215,6 @@ function Run({
         ) : null}
 
         <ScrollView ref={scrollRef} style={s.fill} contentContainerStyle={[s.content, READABLE]} keyboardShouldPersistTaps="handled">
-          <Text style={[s.smallBold, { color: c.muted }]}>{ex.category}</Text>
           <View style={s.titleRow}>
             <Text style={[s.title, { color: c.ink }]}>
               {ex.title}
@@ -1321,7 +1319,8 @@ function Run({
             <View style={[s.formBox, { backgroundColor: c.card, boxShadow: c.float }]}>
               {/* 운동마다 새 재생기 — 같은 자리라 앞 운동의 영상이 다음 운동에서도 돌지 않게. 웹 LibraryVideo 처럼 미리보기 그림 → 눌러 재생 */}
               <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
-              {ex.description ? <Text style={[TYPE.reading, { color: c.ink }]}>{ex.description}</Text> : null}
+              {/* 싱커위키 낱말(SINKER-WIKI01) — 설명 글자는 그대로, 아는 말만 눌러 뜻 창(같은 화면 위 Modal)을 연다. 이 판의 세트 값 · 시계 · 영상은 그대로 */}
+              {ex.description ? <WorkoutWikiDescription key={ex.id} text={ex.description} c={c} /> : null}
               {/* 운동 상세 — 위에 쌓여 이 판(입력 중인 세트 · 쉬는 시계 · 지금 운동)은 그대로. 오늘 배정된 구성을 같이 넘긴다 */}
               <Press
                 onPress={() =>
@@ -1339,7 +1338,7 @@ function Run({
                 accessibilityRole="link"
                 style={[s.textBtn, { alignSelf: 'flex-start', paddingHorizontal: 0 }]}
               >
-                <Text style={[s.smallBold, { color: c.link }]}>운동 상세 · 설명 · 근육 · 내 기록 ›</Text>
+                <Text style={[s.smallBold, { color: c.link }]}>운동 상세 ›</Text>
               </Press>
             </View>
           ) : null}
@@ -1417,8 +1416,8 @@ function Run({
                         accessibilityHint={fixingThis ? '고치는 중. 다시 누르면 그만둬요' : '눌러서 고치기'}
                         style={s.setMain}
                       >
-                        <View style={[s.setNo, { backgroundColor: fixingThis ? c.sky : c.chip }]}>
-                          <Text style={[s.tinyBold, { color: fixingThis ? '#fff' : c.muted }]}>{i + 1}</Text>
+                        <View style={[s.setNo, { backgroundColor: fixingThis ? c.action : c.chip }]}>
+                          <Text style={[s.tinyBold, { color: fixingThis ? c.onAction : c.muted }]}>{i + 1}</Text>
                         </View>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
@@ -1434,7 +1433,7 @@ function Run({
                             <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
                           ) : null}
                         </View>
-                        {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: '#fff' }]}>새 최고</Text> : null}
+                        {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
                         {x.rir != null ? (
                           <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text>
                         ) : null}
@@ -1626,7 +1625,7 @@ function Run({
                   accessibilityRole="button"
                   style={({ pressed }) => [s.big, { height: pad && short ? 64 : 72, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
                 >
-                  <Text numberOfLines={1} style={[s.bigText, { paddingHorizontal: 16 }]}>
+                  <Text numberOfLines={1} style={[TYPE.button, { color: c.onAction, paddingHorizontal: SPACE.side }]}>
                     {editIndex >= 0
                       ? `✎ ${editIndex + 1}세트 고치기`
                       : allDone
@@ -1740,7 +1739,7 @@ function Run({
         onRir={(id, no, n) => answerRirFor(id, no, n)}
         onRetrySend={() => void outbox.retryPersist().then(() => flush())}
         onExclude={excludeAndFinish}
-        onFinish={() => void finish()}
+        onFinish={(intensity) => void finish(intensity)}
         onCheck={() => void checkFinish()}
         onClose={() => {
           if (phase === 'busy' || phase === 'checking') return;
@@ -1839,14 +1838,14 @@ const s = StyleSheet.create({
   banner: { paddingHorizontal: 16, paddingVertical: 8 },
   content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 2 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 2 },
-  title: { flex: 1, fontSize: 26, fontWeight: '700', lineHeight: 32, paddingTop: 4 },
+  title: { ...TYPE.section, flex: 1, paddingTop: 4 },
   chipBtn: { marginTop: 4, minHeight: 40, borderRadius: 20, paddingHorizontal: 12, justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   textBtn: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   formRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
   formBtn: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  formBox: { marginTop: 8, borderRadius: 16, padding: 12, gap: 12 },
+  formBox: { ...SURFACE.inset, marginTop: 8 },
   empty: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, overflow: 'hidden' },
   setList: { borderRadius: 16, overflow: 'hidden' },
   setRow: { flexDirection: 'row', alignItems: 'center' },
@@ -1869,7 +1868,6 @@ const s = StyleSheet.create({
   editing: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   fillBtn: { alignSelf: 'center', minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
   big: { borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
-  bigText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   navRow: { flexDirection: 'row', gap: 8 },
   nav: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },

@@ -1,10 +1,10 @@
+import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActionSheetIOS,
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   ScrollView,
@@ -34,7 +34,7 @@ import { useDraftGuard, type DraftGuardText } from '~/community/draft-guard';
 import { act, leave } from '~/mechanics/parts';
 import { RpcError, rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
-import { usePalette, type Palette } from '~/lib/ui';
+import { SPACE, RADIUS, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Sheet } from '~/workout/sheets';
 import { toast } from '~/shell/toast';
@@ -85,9 +85,7 @@ export default function RoutineScreen() {
               <View style={st.center}>
                 <Text style={[st.body, { color: c.ink, textAlign: 'center' }]}>루틴 정보를 불러오지 못했어요.</Text>
                 <Text style={[st.small, { color: c.muted, textAlign: 'center' }]}>{load.error}</Text>
-                <Press onPress={() => void load.reload()} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action }]}>
-                  <Text style={st.primaryText}>다시 불러오기</Text>
-                </Press>
+                <ActionButton label="다시 불러오기" onPress={() => void load.reload()} style={{ alignSelf: 'stretch' }} />
               </View>
             ) : (
               <Skeleton isNew={isNew} c={c} />
@@ -381,9 +379,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
               내 루틴은 {MY_ROUTINE_MAX}개까지 둘 수 있어요. 안 쓰는 루틴을 지우거나 있는 루틴을 고쳐 주세요.
             </Text>
           </View>
-          <Press onPress={backToArmcare} accessibilityRole="button" style={[st.primary, { backgroundColor: c.action }]}>
-            <Text style={st.primaryText}>내 루틴으로</Text>
-          </Press>
+          <ActionButton label="내 루틴으로" onPress={backToArmcare} style={{ alignSelf: 'stretch' }} />
         </View>
       </>
     );
@@ -401,7 +397,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
           </Press>
         }
       />
-      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: 24 }, READABLE]}>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 24 }, READABLE]}>
         <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>
           {title}
         </Text>
@@ -544,8 +540,8 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
             accessibilityHint={atMax ? `한 루틴에 ${MY_ROUTINE_MAX_ITEMS}개까지 담을 수 있어요` : undefined}
             style={[st.addBtn, { backgroundColor: items.length === 0 ? c.action : c.skyTint, opacity: locked || atMax ? 0.45 : 1 }]}
           >
-            <Icon name="plus" size={18} color={items.length === 0 ? '#fff' : c.link} />
-            <Text style={[st.addText, { color: items.length === 0 ? '#fff' : c.link }]}>운동 추가</Text>
+            <Icon name="plus" size={18} color={items.length === 0 ? c.onAction : c.link} />
+            <Text style={[st.addText, { color: items.length === 0 ? c.onAction : c.link }]}>운동 추가</Text>
           </Press>
           {atMax ? (
             <Text style={[st.small, { color: c.muted, textAlign: 'center' }]}>
@@ -574,21 +570,9 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
             {blocker && !locked ? blocker : minutes != null ? `${items.length}개 · 약 ${minutes}분` : `${items.length}개`}
           </Text>
           {save.kind === 'uncertain' || save.kind === 'checking' ? (
-            <Press onPress={check} disabled={busy} accessibilityRole="button" style={[st.saveBtn, { backgroundColor: c.action, opacity: busy ? 0.6 : 1 }]}>
-              {busy ? <ActivityIndicator color="#fff" size="small" /> : null}
-              <Text style={st.primaryText}>{busy ? '확인하는 중' : '저장 결과 확인'}</Text>
-            </Press>
+            <ActionButton label={busy ? '확인하는 중' : '저장 결과 확인'} onPress={check} busy={busy} />
           ) : (
-            <Press
-              onPress={submit}
-              disabled={blocker != null || busy}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: blocker != null || busy, busy }}
-              style={[st.saveBtn, { backgroundColor: c.action, opacity: blocker != null || busy ? 0.45 : 1 }]}
-            >
-              {busy ? <ActivityIndicator color="#fff" size="small" /> : null}
-              <Text style={st.primaryText}>{busy ? '저장하는 중' : routineId ? '고친 것 저장' : '루틴 저장'}</Text>
-            </Press>
+            <ActionButton label={busy ? '저장하는 중' : routineId ? '고친 것 저장' : '루틴 저장'} onPress={submit} disabled={blocker != null || busy} busy={busy} />
           )}
         </View>
       </View>
@@ -662,18 +646,18 @@ function MoveBtn({
 }
 
 const st = StyleSheet.create({
-  title: { fontSize: 32, fontWeight: '700', lineHeight: 40 },
-  section: { fontSize: 20, fontWeight: '700' },
+  title: TYPE.hero,
+  section: TYPE.section,
   label: { fontSize: 15, fontWeight: '600' },
-  body: { fontSize: 15, lineHeight: 22 },
+  body: TYPE.body,
   bold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 19 },
-  name: { fontSize: 17, fontWeight: '600', lineHeight: 23 },
+  small: TYPE.sub,
+  name: TYPE.card,
   no: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   center: { padding: 32, gap: 12, alignItems: 'center' },
   input: { minHeight: 52, borderRadius: 14, paddingHorizontal: 16, fontSize: 17 },
-  card: { borderRadius: 18, padding: 12, gap: 8 },
+  card: { ...SURFACE.inset, borderRadius: RADIUS.card },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowBottom: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 42 },
   noBox: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
@@ -687,8 +671,5 @@ const st = StyleSheet.create({
   banner: { flexDirection: 'row', gap: 10, borderRadius: 14, padding: 14, alignItems: 'flex-start' },
   footer: { gap: 6, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   footRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  saveBtn: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  primary: { minHeight: 48, borderRadius: 14, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   pickRow: { minHeight: 52, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

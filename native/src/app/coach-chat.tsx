@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
-import { router, useFocusEffect, type Href } from 'expo-router';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { useCallback, useRef, useState, useEffect } from 'react';
+import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type { applyCoachCard, applyCoachGoal, loadCoachChat, sendCoachMessage } from '@/app/actions/coach-chat';
@@ -8,14 +8,14 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
 import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
 import { rpc } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, CONTROL, SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { Icon } from '~/shell/icon';
 import { pushOpen } from '~/shell/release';
-import { openCheckin } from '~/shell/web-nav';
+import { leaveTo, openCheckin } from '~/shell/web-nav';
 
 type Chat = Extract<Awaited<ReturnType<typeof loadCoachChat>>, { ok: true }>;
 type Msg = Chat['messages'][number];
@@ -47,6 +47,10 @@ function adjustLabel(a: CoachAdjust): string {
  */
 export default function CoachChatScreen() {
   const c = usePalette();
+  const source = useLocalSearchParams<{ kind?: string; id?: string; jobId?: string; label?: string; fromHome?: string }>();
+  const examples = source.kind === 'velocity' ? ['이 기록에서 최고와 평균 구속은 어떻게 봐야 해?']
+    : source.kind === 'report' ? ['이 리포트에서 먼저 신경 쓸 동작이 뭐야?']
+    : source.kind === 'week' ? ['이번 주에 가장 집중할 훈련이 뭐야?'] : EXAMPLES;
   const inset = useSafeAreaInsets();
   const [chat, setChat] = useState<Chat | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -71,6 +75,31 @@ export default function CoachChatScreen() {
   }, []);
   useFocusEffect(load);
 
+  const focused = useIsFocused();
+  const boxes = useRef(new Map<string, { y: number; height: number }>());
+  const viewport = useRef({ y: 0, height: 0 });
+  const inFlight = useRef(new Set<string>());
+  const positioned = useRef(false);
+  const checkVisible = useCallback(() => {
+    if (!focused || AppState.currentState !== 'active' || !chat?.consented) return;
+    const { y, height } = viewport.current;
+    if (!height) return;
+    const ids = (chat.unreadIds ?? []).filter(id => {
+      const box = boxes.current.get(id);
+      return box && !inFlight.current.has(id) && box.y < y + height && box.y + box.height > y;
+    }).slice(0, 100);
+    if (!ids.length) return;
+    ids.forEach(id => inFlight.current.add(id));
+    void rpc('coach-chat.readCoachMessages', ids).then(() => {
+      setChat(current => current ? { ...current, unreadIds: (current.unreadIds ?? []).filter(id => !ids.includes(id)) } : current);
+    }).catch(() => {}).finally(() => ids.forEach(id => inFlight.current.delete(id)));
+  }, [chat, focused]);
+  useEffect(() => {
+    if (!focused || !chat?.consented || !chat.unreadIds?.length) return;
+    const timer = setInterval(checkVisible, 450);
+    return () => clearInterval(timer);
+  }, [chat, focused, checkVisible]);
+
   const agree = async () => {
     if (!chat) return;
     const r = await rpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', chat.consent.version).catch(() => null);
@@ -88,7 +117,7 @@ export default function CoachChatScreen() {
     setChat({ ...chat, messages: [...chat.messages, mine] });
     setText('');
     try {
-      const r = await rpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', t);
+      const r = await rpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', t, ...(source.kind ? [{ kind: source.kind, id: source.id, jobId: source.jobId }] : []));
       if ('error' in r) {
         setNotice(r.error ?? '다시 보내 주세요.');
         setChat((cur) => (cur ? { ...cur, messages: cur.messages.filter((m) => m.id !== mine.id) } : cur));
@@ -114,21 +143,34 @@ export default function CoachChatScreen() {
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1 }}><SheetHead c={c} title="코치에게 말하기" /></View>
+          <View style={{ flex: 1 }}><SheetHead c={c} title="코치에게 말하기" onClose={source.fromHome === '1' ? () => leaveTo('/today') : undefined} /></View>
           <Press accessibilityRole="button" accessibilityLabel="코치 설정" onPress={() => router.push('/coach-settings')} style={st.settingsButton}><Icon name="settings" size={19} color={c.ink} /></Press>
         </View>
       </View>
+      {source.kind && source.label ? <Text style={{ paddingHorizontal: 16, paddingVertical: 6, color: c.link }} numberOfLines={2}>질문할 기록 · {source.label}</Text> : null}
       {failed ? <View style={{ padding: 16, gap: 10 }}><Text style={[TYPE.body, { color: c.danger }]}>{failed}</Text><ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setFailed(null); load(); }} /></View> : null}
       {!chat && !failed ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
       {chat && !chat.consented ? <ConsentView chat={chat} onAgree={() => void agree()} c={c} /> : null}
       {chat && chat.consented ? (
         <>
-          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}>
+          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: SPACE.side, gap: 12 }} onLayout={e => { viewport.current.height = e.nativeEvent.layout.height; }}
+            scrollEventThrottle={32} onScroll={e => { viewport.current.y = e.nativeEvent.contentOffset.y; }}
+            onContentSizeChange={() => {
+              if (positioned.current) return;
+              const first = chat.unreadIds?.[0];
+              if (!first) scroll.current?.scrollToEnd({ animated: false });
+              else {
+                const box = boxes.current.get(first);
+                if (!box) return;
+                scroll.current?.scrollTo({ y: Math.max(0, box.y - 12), animated: false });
+              }
+              positioned.current = true;
+            }}>
             {chat.messages.length === 0 ? (
               <View style={{ gap: 8 }}>
                 <Text style={[TYPE.body, { color: c.muted }]}>던진 것 · 이번 주 일정 · 해 보고 싶은 것을 말해 주세요. 바꿀 것 · 정할 목표 · 투구 기록 초안은 미리 보여 드리고, 저장은 직접 눌러요.</Text>
                 <View style={st.chips}>
-                  {EXAMPLES.map((e) => (
+                  {examples.map((e) => (
                     <Press
                       key={e}
                       accessibilityRole="button"
@@ -146,7 +188,14 @@ export default function CoachChatScreen() {
               </View>
             ) : null}
             {chat.messages.map((m) => (
-              <Bubble key={m.id} m={m} c={c} />
+              <View key={m.id} onLayout={e => {
+                const { y, height } = e.nativeEvent.layout;
+                boxes.current.set(m.id, { y, height });
+                if (!positioned.current && m.id === chat.unreadIds?.[0]) {
+                  positioned.current = true;
+                  scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: false });
+                }
+              }}><Bubble m={m} c={c} /></View>
             ))}
             {sending ? <Text style={[TYPE.sub, { color: c.muted }]}>코치가 쓰는 중…</Text> : null}
           </ScrollView>
@@ -158,7 +207,7 @@ export default function CoachChatScreen() {
                 ref={input}
                 value={text}
                 onChangeText={setText}
-                placeholder="코치에게 말하기"
+                placeholder={source.kind ? '이 기록에 대해 물어보세요' : '코치에게 말하기'}
                 placeholderTextColor={c.muted}
                 multiline
                 maxLength={500}
@@ -186,7 +235,7 @@ function ConsentView({ chat, onAgree, c }: { chat: Chat; onAgree: () => void; c:
     ['동의하지 않으면', d.refusal],
   ];
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+    <ScrollView contentContainerStyle={{ padding: SPACE.side, gap: 12 }}>
       <Text style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
       {rows.map(([k, v]) => (
         <View key={k} style={{ gap: 2 }}>
@@ -243,7 +292,7 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
   };
   const doneText = card.open?.kind === 'log' ? '그날 기록이 있어요' : '적용함';
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{card.open ? '코치 제안' : '제안 · 눌러야 바뀌어요'}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{card.title}</Text>
       {state !== 'done' && state !== 'cancelled'
@@ -300,14 +349,14 @@ function ActCard({ act, c }: { act: CoachAct; c: Palette }) {
     return <ActionButton label={`${OPEN_LABEL[act.screen]} 열기`} compact tone="secondary" onPress={() => openScreen(act.screen)} style={{ width: '86%' }} />;
   const when = `${Number(act.date.slice(5, 7))}월 ${Number(act.date.slice(8))}일(${dayOf(act.date)})`;
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>투구 기록 초안 · 저장은 직접</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{`${when} ${act.type}${act.count ? ` · ${act.count}구` : ''}`}</Text>
       {act.done ? (
         <Text style={[TYPE.sub, { color: c.link }]}>그날 {act.type} 기록이 있어요</Text>
       ) : (
         <>
-          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? '팔의 피로를 고르고 저장해 주세요.' : '공 수 · 팔의 피로를 적고 저장해 주세요.'}</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? '강도를 고르고 저장해 주세요.' : '공 수 · 강도를 적고 저장해 주세요.'}</Text>
           <ActionButton
             label="기록 창에서 확인"
             compact
@@ -339,7 +388,7 @@ function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: Goal
     toast(set ? '목표를 정했어요' : '목표를 지웠어요');
   };
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{set ? '목표 제안 · 눌러야 정해져요' : '제안 · 눌러야 지워져요'}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{label}</Text>
       {set ? <Text style={[TYPE.sub, { color: c.muted }]}>그날이 지나면 코치 탭에서 어땠는지 물어볼게요.</Text> : null}
@@ -380,7 +429,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
     toast('바꿨어요');
   };
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>제안 · 자동 적용 안 됨</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{adjustLabel(a)}</Text>
       {state === 'applied' ? <Text style={[TYPE.sub, { color: c.link }]}>적용함</Text> : null}
@@ -414,9 +463,9 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
 const st = StyleSheet.create({
   settingsButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   bubble: { maxWidth: '86%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  card: { width: '86%', borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 8 },
+  card: { ...SURFACE.inset, width: '86%', borderWidth: StyleSheet.hairlineWidth },
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 10, gap: 6 },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
 });

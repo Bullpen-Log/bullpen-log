@@ -2,18 +2,19 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Alert, BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeInLeft, FadeInRight, LinearTransition } from 'react-native-reanimated';
+import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { effortScaleText } from '@/lib/pitch-effort';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { effortScaleText, effortWord } from '@/lib/pitch-effort';
 import { isRatedSession } from '@/lib/pitch-satisfaction';
 import { SESSION_TYPES, isRestSession } from '@/lib/session-type';
 import { formatSpeed, speedLabel, type SpeedUnit } from '@/lib/units';
-import { READABLE } from '~/lib/layout';
 import { setPref, usePrefs } from '~/lib/prefs';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
+import { EntryBackdrop, EntryBoxHead as BoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { LocalVideo } from '../../modules/local-video';
@@ -21,15 +22,13 @@ import { discardServerVideo, isPhoneVideoPath, loadMe, phoneAssetId, phoneOrphan
 import { PICK_ORIGINAL, attach, attachErrorText, dropPickerTemp, markImported } from './attach';
 import {
   FATIGUE_LEVELS,
-  FATIGUE_QUESTION,
+  MAX_PITCH_COUNT,
   MAX_VIDEOS,
   REST,
   STEPS,
   THROW_TYPES,
-  bumpCount,
   buildEntry,
   countError,
-  fatigueLabel,
   firstStep,
   initialForm,
   isDirty,
@@ -39,7 +38,6 @@ import {
   speedText,
   stepDone,
   stepProblem,
-  summaryLine,
   switchSpeedUnit,
   toggleCue,
   typeSpeed,
@@ -77,7 +75,6 @@ import { monthOf, useMonth } from './store';
 export type EntryDone = { log: PitchLog; created: boolean };
 
 const TYPE_ICON: Record<string, IconName> = { 불펜: 'circle-dot', 라이브: 'people', 경기: 'flag', 캐치볼: 'arrow-left-right' };
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DRAFT_NOTE = '이 폰에도 남겨 뒀어요(영상은 빼고).';
 
 type Banner = { tone: 'error' | 'info'; text: string; action?: 'retry' | 'check' | 'close' | 'clearDraft' };
@@ -86,6 +83,7 @@ export function QuickStepEntry({
   date,
   source,
   convertRest = false,
+  compact = false,
   onDone,
   onCancel,
 }: {
@@ -93,6 +91,11 @@ export function QuickStepEntry({
   source: EntrySource;
   /** 쉬는 날 기록을 투구로 바꿀 때 — 종류부터 다시 고른다(같은 기록을 고친다) */
   convertRest?: boolean;
+  /**
+   * 한 장(기록 탭의 '+ 투구 기록' · 투구 줄 고치기, PITCH-RECORDS-MINIMAL01 R2) — 종류 · 투구수 · 팔 피로 · 저장을 한 화면에, 메모 · 영상 · 구속은 '자세히' 안에.
+   * 저장 · 확인 · 초안 · 캐시는 단계 화면과 같은 길(아래 save) 그대로. 새로 남기기 · 고치기만(측정 · 드릴 · 가져오기는 단계 화면)
+   */
+  compact?: boolean;
   onDone: (r: EntryDone) => void;
   onCancel: () => void;
 }) {
@@ -145,6 +148,8 @@ export function QuickStepEntry({
   const owner = useRef<string | null>(null);
 
   const rest = isRestSession(form.type);
+  const oneSheet = compact && (source.kind === 'new' || source.kind === 'edit') && !convertRest;
+  const [moreOpen, setMoreOpen] = useState(false);
   const busy = phase !== 'idle' || attaching != null;
   const dayLogs = (monthLogs ?? []).filter((l) => l.date.slice(0, 10) === date && l.id !== editingId);
   /* 휴식은 그날 다른 기록이 없을 때만 — 투구가 있는 날 휴식이 같이 쌓이지 않게, 쉬는 날이 두 줄 생기지 않게 */
@@ -220,7 +225,7 @@ export function QuickStepEntry({
     if (sheet) return closeSheet(), true;
     if (busy) return true;
     if (rest) return leaveRest(), true;
-    if (step > 0) return go((step - 1) as Step), true;
+    if (!oneSheet && step > 0) return go((step - 1) as Step), true;
     cancel();
     return true;
   };
@@ -398,7 +403,10 @@ export function QuickStepEntry({
     if (p) {
       setProblem(p);
       if (p.step !== 'extra') go(p.step);
-      else openSheet('speed', null);
+      else {
+        if (oneSheet) setMoreOpen(true);
+        openSheet('speed', null);
+      }
       announce(p.message);
       return;
     }
@@ -477,128 +485,132 @@ export function QuickStepEntry({
   const ctaLabel = phase === 'saving' ? '저장 중…' : phase === 'checking' ? '확인 중…' : banner?.action === 'check' ? '저장 확인' : banner?.action === 'retry' ? '다시 저장' : null;
   const onPrimary = () => {
     if (banner?.action === 'check') return void save('check');
-    if (rest || step === 2 || banner?.action === 'retry') return void save('save');
+    if (oneSheet || rest || step === 2 || banner?.action === 'retry') return void save('save');
     next();
   };
-  const primaryLabel = ctaLabel ?? (rest ? (editingId ? '수정 저장' : '휴식 기록 저장') : step < 2 ? '다음' : editingId ? '수정 저장' : '기록 저장');
+  const primaryLabel = ctaLabel ?? (rest ? (editingId ? '수정 저장' : '휴식 기록 저장') : oneSheet ? '저장' : step < 2 ? '다음' : editingId ? '수정 저장' : '기록 저장');
 
-  const at = new Date(`${date}T00:00:00.000Z`);
-  const dateText = `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 ${WEEKDAYS[at.getUTCDay()]}요일`;
-  const summary = step === 2 && !rest ? summaryLine(form) : null;
+  /*
+   * 투구 수 처음 자리 — 새 기록이면 이 달에 남긴 같은 종류의 마지막 공 수(숫자 자를 조금만 밀면 되게). 없으면 비워 둔다(지어내지 않는다).
+   * 손대지 않은 채 종류를 바꾸면 그 종류의 값으로 다시 맞춘다.
+   */
+  const countAuto = useRef(false);
+  const lastCountOf = (type: string): number | null => {
+    const same = (monthLogs ?? [])
+      .filter((l) => l.sessionType === type && l.id !== editingId && l.pitchCount > 0 && l.date.slice(0, 10) <= date)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return same[0]?.pitchCount ?? null;
+  };
+  const pickType = (type: string) => {
+    setProblem(null);
+    if (source.kind !== 'new' || (form.count.trim() !== '' && !countAuto.current)) return set({ type });
+    const auto = lastCountOf(type);
+    countAuto.current = auto != null;
+    set({ type, count: auto != null ? String(auto) : '' });
+  };
+  const typeCount = (count: string) => {
+    countAuto.current = false;
+    setProblem(null);
+    set({ count });
+  };
+
+  const dateText = entryDateText(date);
+
+  /* 화면 가운데 뜨는 카드(2026-12-04 김민 확정 — 체크인과 같은 틀, shell/entry-card.tsx) */
+  const { ready, pinned, narrow, top, maxH, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
+  const skin = useEntrySheetSkin();
+  const title = oneSheet ? (editingId ? '투구 기록 수정' : '투구 기록') : editingId ? '기록 수정' : '투구 기록';
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.page }}>
-      {/* 적은 게 있거나 저장 중이면 끌어 닫기를 막는다 — 닫기는 '취소'로(버릴지 묻는다) */}
+    <View style={StyleSheet.absoluteFill} onLayout={onRootLayout}>
+      {/* 적은 게 있거나 저장 중이면 끌어 닫기를 막는다 — 닫기는 X · 뒤 누르기로(버릴지 묻는다) */}
       <Stack.Screen options={{ gestureEnabled: !dirty && !busy }} />
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <View style={[styles.bar, { paddingTop: 12 }]}>
-          <Press accessibilityRole="button" accessibilityLabel="작성 취소" onPress={cancel} disabled={busy} hitSlop={8} style={styles.barSide}>
-            <Text style={[TYPE.body, { fontSize: 17, color: busy ? c.muted : c.link }]}>취소</Text>
-          </Press>
-          <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
-            {editingId ? '기록 수정' : '투구 기록'}
-          </Text>
-          <View style={styles.barSide} />
-        </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ paddingHorizontal: 16, paddingBottom: 24, gap: 14 }, READABLE]}>
-          <View style={styles.dateRow}>
-            <View accessible accessibilityLabel={`${dateText} 기록${editingId ? ', 날짜는 바꿀 수 없어요' : ''}`} style={[styles.datePill, { backgroundColor: c.card, boxShadow: c.float }]}>
-              <Icon name="calendar-days" size={16} color={c.link} />
-              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{dateText}</Text>
-            </View>
-          </View>
+      <EntryBackdrop onPress={cancel} />
+      {ready ? (
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          accessibilityViewIsModal
+          onLayout={onCardLayout}
+          style={[entryCard.sheet, skin, { top, maxHeight: maxH }]}
+        >
+          <EntryCardHead c={c} title={title} onClose={cancel} disabled={busy} />
 
-          {!rest ? <StepTabs c={c} form={form} step={step} onGo={(s) => !busy && !pending.current && go(s)} /> : null}
+          {!pinned ? <EntryDatePill c={c} text={dateText} label={`${dateText} 기록${editingId ? ', 날짜는 바꿀 수 없어요' : ''}`} /> : null}
 
-          {banner ? (
-            <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: banner.tone === 'error' ? c.dangerBg : c.skyTint, borderColor: banner.tone === 'error' ? c.dangerLine : 'transparent' }]}>
-              <Icon name={banner.tone === 'error' ? 'circle-alert' : 'info'} size={18} color={banner.tone === 'error' ? c.danger : c.link} />
-              <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{banner.text}</Text>
-              {banner.action === 'clearDraft' ? (
-                <Press
-                  accessibilityRole="button"
-                  onPress={() => {
-                    if (owner.current) { void clearEntryDraft(owner.current, date, editingId); if (!editingId) void clearPendingEntry(owner.current, date); }
-                    setForm(start);
-                    setStep(convertRest ? 0 : firstStep(source, start));
-                    setBanner(null);
-                  }}
-                  style={styles.bannerBtn}
-                >
-                  <Text style={[TYPE.buttonCompact, { color: c.link }]}>지우기</Text>
-                </Press>
-              ) : banner.action === 'close' ? (
-                <Press accessibilityRole="button" onPress={onCancel} style={styles.bannerBtn}>
-                  <Text style={[TYPE.buttonCompact, { color: c.link }]}>닫기</Text>
-                </Press>
-              ) : null}
-            </View>
-          ) : null}
+          {!pinned && !rest && !oneSheet ? <StepTabs c={c} form={form} step={step} narrow={narrow} onGo={(s) => !busy && !pending.current && go(s)} /> : null}
 
-          <View pointerEvents={busy || pending.current ? 'none' : 'auto'} accessibilityElementsHidden={busy || !!pending.current} style={{ gap: 14 }}>
-          {rest ? (
-            <RestCard c={c} form={form} editing={!!editingId} hasVideos={videos.some(isReady)} onMemo={(memo) => set({ memo })} onBack={leaveRest} disabled={busy} />
-          ) : (
-            <Animated.View layout={LinearTransition.duration(220)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-              <Animated.View key={step} entering={(back.current > 0 ? FadeInRight : FadeInLeft).duration(220).withInitialValues({ opacity: 0, transform: [{ translateX: 14 * back.current }] })} style={{ gap: 16 }}>
-                <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{step + 1} / 3</Text>
-                {step === 0 ? (
-                  <TypeStep c={c} value={form.type} onPick={(type) => (setProblem(null), set({ type }))} restAllowed={restAllowed} onRest={goRest} problem={problem?.field === 'type' ? problem.message : null} />
-                ) : step === 1 ? (
-                  <CountStep c={c} form={form} measured={measured} unit={unit} onCount={(count) => (setProblem(null), set({ count }))} problem={problem?.field === 'count' ? problem.message : null} onSource={(el) => openSheet('source', el)} />
-                ) : (
-                  <FatigueStep
+          <ScrollView keyboardShouldPersistTaps="handled" style={entryCard.scroll} contentContainerStyle={{ gap: 10 }}>
+            {banner ? (
+              <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: banner.tone === 'error' ? c.dangerBg : c.skyTint, borderColor: banner.tone === 'error' ? c.dangerLine : 'transparent' }]}>
+                <Icon name={banner.tone === 'error' ? 'circle-alert' : 'info'} size={18} color={banner.tone === 'error' ? c.danger : c.link} />
+                <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{banner.text}</Text>
+                {banner.action === 'clearDraft' ? (
+                  <Press
+                    accessibilityRole="button"
+                    onPress={() => {
+                      if (owner.current) { void clearEntryDraft(owner.current, date, editingId); if (!editingId) void clearPendingEntry(owner.current, date); }
+                      setForm(start);
+                      setStep(convertRest ? 0 : firstStep(source, start));
+                      setBanner(null);
+                    }}
+                    style={styles.bannerBtn}
+                  >
+                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>지우기</Text>
+                  </Press>
+                ) : banner.action === 'close' ? (
+                  <Press accessibilityRole="button" onPress={onCancel} style={styles.bannerBtn}>
+                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>닫기</Text>
+                  </Press>
+                ) : null}
+              </View>
+            ) : null}
+
+            <View pointerEvents={busy || pending.current ? 'none' : 'auto'} accessibilityElementsHidden={busy || !!pending.current} style={[entryCard.box, { backgroundColor: c.card }]}>
+              {rest ? (
+                <RestCard c={c} form={form} editing={!!editingId} hasVideos={videos.some(isReady)} onMemo={(memo) => set({ memo })} onBack={leaveRest} disabled={busy} />
+              ) : oneSheet ? (
+                <>
+                  <OneSheetForm
                     c={c}
                     form={form}
-                    onPick={(effortPct) => (setProblem(null), set({ effortPct }))}
-                    problem={problem?.field === 'effort' ? problem.message : null}
+                    restAllowed={restAllowed}
+                    onRest={goRest}
+                    onType={(type) => (setProblem(null), set({ type }))}
+                    onCount={(count) => (setProblem(null), set({ count }))}
+                    onFatigue={(effortPct) => (setProblem(null), set({ effortPct }))}
+                    problem={problem}
                     onGuide={(el) => openSheet('guide', el)}
                   />
-                )}
-              </Animated.View>
-            </Animated.View>
-          )}
-
-          {!rest && step === 2 ? (
-            <Extras
-              c={c}
-              form={form}
-              unit={unit}
-              videos={videos}
-              speedError={problem?.field === 'speed' ? problem.message : null}
-              onOpen={(k, el) => openSheet(k, el)}
-            />
-          ) : null}
-          </View>
-        </ScrollView>
-
-        <View style={[styles.footer, { paddingBottom: inset.bottom + 12, backgroundColor: c.page, borderTopColor: c.line }]}>
-          <View style={[{ gap: 8 }, READABLE]}>
-            {summary ? (
-              <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>
-                {summary}
-              </Text>
-            ) : null}
-            <View style={styles.footerRow}>
-              {!rest && step > 0 ? (
-                <Press accessibilityRole="button" onPress={() => go((step - 1) as Step)} disabled={busy || !!pending.current} style={styles.prev}>
-                  <Icon name="chevron-left" size={18} color={busy ? c.muted : c.link} />
-                  <Text style={[TYPE.buttonCompact, { color: busy ? c.muted : c.link }]}>이전</Text>
-                </Press>
-              ) : null}
-              <ActionButton
-                label={primaryLabel}
-                icon={!ctaLabel && !rest && step < 2 ? 'arrow-right' : undefined}
-                onPress={onPrimary}
-                disabled={busy}
-                busy={phase !== 'idle'}
-                style={{ flex: 1 }}
-              />
+                  <MoreToggle c={c} open={moreOpen} filled={extrasFilled(form, videos)} onToggle={() => setMoreOpen((o) => !o)} />
+                  {moreOpen ? <Extras c={c} form={form} unit={unit} videos={videos} speedError={problem?.field === 'speed' ? problem.message : null} onOpen={(k, el) => openSheet(k, el)} /> : null}
+                </>
+              ) : (
+                <Animated.View key={step} entering={(back.current > 0 ? FadeInRight : FadeInLeft).duration(200).withInitialValues({ opacity: 0, transform: [{ translateX: 12 * back.current }] })} style={{ gap: 14 }}>
+                  {step === 0 ? (
+                    <TypeStep c={c} value={form.type} onPick={pickType} restAllowed={restAllowed} onRest={goRest} problem={problem?.field === 'type' ? problem.message : null} />
+                  ) : step === 1 ? (
+                    <CountStep c={c} form={form} measured={measured} unit={unit} onCount={typeCount} problem={problem?.field === 'count' ? problem.message : null} onSource={(el) => openSheet('source', el)} />
+                  ) : (
+                    <>
+                      <FatigueStep c={c} form={form} onPick={(effortPct) => (setProblem(null), set({ effortPct }))} problem={problem?.field === 'effort' ? problem.message : null} onGuide={(el) => openSheet('guide', el)} />
+                      <Extras c={c} form={form} unit={unit} videos={videos} speedError={problem?.field === 'speed' ? problem.message : null} onOpen={(k, el) => openSheet(k, el)} />
+                    </>
+                  )}
+                </Animated.View>
+              )}
             </View>
-            {attaching ? <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>영상을 넣는 동안은 저장할 수 없어요.</Text> : null}
+          </ScrollView>
+
+          <View style={entryCard.foot}>
+            {!rest && !oneSheet && step > 0 ? (
+              <EntryPrev c={c} onPress={() => go((step - 1) as Step)} disabled={busy || !!pending.current} />
+            ) : null}
+            <ActionButton label={primaryLabel} icon={!ctaLabel && !rest && !oneSheet && step < 2 ? 'arrow-right' : undefined} onPress={onPrimary} disabled={busy} busy={phase !== 'idle'} style={{ flex: 1 }} />
           </View>
-        </View>
-      </KeyboardAvoidingView>
+          {attaching ? <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center', marginTop: 6 }]}>영상을 넣는 동안은 저장할 수 없어요.</Text> : null}
+        </Animated.View>
+      ) : null}
+
 
       <Sheet title="영상" open={sheet === 'video'} onClose={closeSheet}>
         <VideoSheet items={videos} attaching={attaching} error={videoError} rest={rest} onPick={(cam) => void pick(cam)} onRetry={(v) => void retryVideo(v)} onRemove={removeVideo} />
@@ -636,40 +648,23 @@ export function QuickStepEntry({
           <SourceSheet m={measured} unit={unit} />
         </Sheet>
       ) : null}
-      <Sheet title="팔의 피로 기준" open={sheet === 'guide'} onClose={closeSheet}>
+      <Sheet title="강도 기준" open={sheet === 'guide'} onClose={closeSheet}>
         <FatigueGuide />
       </Sheet>
     </View>
   );
 }
 
-/** 위 단계 표시 — 누르면 그 단계로(값은 그대로). 다 채운 단계는 체크 */
-function StepTabs({ c, form, step, onGo }: { c: Palette; form: EntryForm; step: Step; onGo: (s: Step) => void }) {
-  return (
-    <View accessibilityRole="tablist" style={[styles.tabs, { backgroundColor: withAlpha(c.ink, 0.05) }]}>
-      {STEPS.map((s) => {
-        const on = s.step === step;
-        const done = stepDone(form, s.step);
-        return (
-          <Press
-            key={s.step}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={`${s.step + 1}단계 ${s.label}${done ? ', 입력함' : ''}`}
-            onPress={() => onGo(s.step)}
-            style={[styles.tab, on && { backgroundColor: c.card, boxShadow: c.float }]}
-          >
-            <View style={[styles.tabNum, { backgroundColor: on ? c.action : done ? c.skyTint : 'transparent' }]}>
-              {done && !on ? <Icon name="check" size={12} color={c.link} /> : <Text style={[TYPE.sub, { color: on ? c.onAction : c.muted, fontWeight: '700' }]}>{s.step + 1}</Text>}
-            </View>
-            <Text numberOfLines={1} style={[TYPE.sub, { color: on ? c.ink : c.muted, fontWeight: on ? '600' : '400', flexShrink: 1 }]}>
-              {s.label}
-            </Text>
-          </Press>
-        );
-      })}
-    </View>
-  );
+/** 숫자 자 한 칸 · 강도 한 칸의 폭 */
+const TICK = 12;
+const CELL = 64;
+const TICKS = Array.from({ length: MAX_PITCH_COUNT + 1 }, (_, i) => i);
+
+/** 위 단계 표시 — 다 채운 단계는 고른 값(✓ 불펜 · ✓ 40구) */
+function StepTabs({ c, form, step, narrow, onGo }: { c: Palette; form: EntryForm; step: Step; narrow: boolean; onGo: (s: Step) => void }) {
+  const valueOf = (s: Step): string | null =>
+    s === 0 ? form.type || null : s === 1 ? (countError(form.count) == null ? `${Number(form.count)}구` : null) : form.effortPct != null ? `강도 ${effortScaleText(form.effortPct)}` : null;
+  return <EntryTabs c={c} tabs={STEPS.map((s) => ({ label: s.label, done: stepDone(form, s.step), value: valueOf(s.step) }))} current={step} narrow={narrow} onGo={(i) => onGo(STEPS[i].step)} />;
 }
 
 function ProblemLine({ c, text }: { c: Palette; text: string | null }) {
@@ -698,17 +693,18 @@ function TypeStep({
 }) {
   return (
     <>
-      <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={[TYPE.heading, styles.title, { color: c.ink }]}>
-          투구 종류
-        </Text>
-        {restAllowed ? (
-          <Press accessibilityRole="button" onPress={onRest} style={styles.restBtn}>
-            <Icon name="moon" size={16} color={c.muted} />
-            <Text style={[TYPE.sub, { color: c.muted }]}>던지지 않았어요</Text>
-          </Press>
-        ) : null}
-      </View>
+      <BoxHead
+        c={c}
+        title="투구 종류"
+        right={
+          restAllowed ? (
+            <Press accessibilityRole="button" onPress={onRest} style={styles.textBtn}>
+              <Icon name="moon" size={15} color={c.muted} />
+              <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>던지지 않았어요</Text>
+            </Press>
+          ) : null
+        }
+      />
       <View accessibilityRole="radiogroup" accessibilityLabel="투구 종류" style={styles.typeGrid}>
         {THROW_TYPES.map((t) => {
           const on = value === t;
@@ -724,14 +720,11 @@ function TypeStep({
               onPress={() => onPick(t)}
               style={[styles.typeTile, { backgroundColor: on ? c.skyTint : withAlpha(c.ink, 0.05), borderColor: on ? c.action : 'transparent' }]}
             >
-              <View style={styles.typeHead}>
-                <View style={[styles.typeIcon, { backgroundColor: c.card }]}>
-                  <Icon name={TYPE_ICON[t] ?? 'circle'} size={18} color={c.link} />
-                </View>
-                {on ? <Icon name="circle-check" size={20} color={c.link} /> : null}
+              <View style={[styles.typeIcon, { backgroundColor: c.page }]}>
+                <Icon name={TYPE_ICON[t] ?? 'circle'} size={18} color={c.link} />
               </View>
-              <Text style={[TYPE.body, { color: c.ink, fontWeight: on ? '700' : '600', fontSize: 17 }]}>{t}</Text>
-              {hint ? <Text style={[TYPE.sub, { color: c.muted }]}>{hint}</Text> : null}
+              <Text style={[TYPE.body, { flex: 1, color: c.ink, fontWeight: on ? '700' : '600', fontSize: 17 }]}>{t}</Text>
+              {on ? <Icon name="check" size={16} color={c.link} /> : null}
             </Press>
           );
         })}
@@ -739,6 +732,250 @@ function TypeStep({
       {!restAllowed ? <Text style={[TYPE.sub, { color: c.muted }]}>이날은 이미 남긴 기록이 있어 휴식으로 따로 남기지 않아요.</Text> : null}
       <ProblemLine c={c} text={problem} />
     </>
+  );
+}
+
+/** 공 수 칸 — 칸 어디를 눌러도 키패드, 적힌 숫자는 다 골라져 치면 바로 바뀐다. 적는 대로 숫자 자도 따라간다 */
+function CountField({ c, label, value, onChange, size = 44 }: { c: Palette; label: string; value: string; onChange: (s: string) => void; size?: number }) {
+  const [focus, setFocus] = useState(false);
+  const input = useRef<TextInput>(null);
+  return (
+    <View style={styles.countCenter}>
+      <Pressable
+        accessible={false}
+        onPress={() => input.current?.focus()}
+        style={[styles.countField, { backgroundColor: c.page, borderColor: focus ? c.sky : c.line, borderWidth: focus ? 2 : StyleSheet.hairlineWidth }]}
+      >
+        <TextInput
+          ref={input}
+          value={value}
+          onChangeText={onChange}
+          onFocus={() => setFocus(true)}
+          onBlur={() => setFocus(false)}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          maxLength={3}
+          selectTextOnFocus
+          contextMenuHidden
+          accessibilityLabel={label}
+          accessibilityHint="1구에서 500구 사이 정수"
+          placeholder="—"
+          placeholderTextColor={c.lineStrong}
+          style={[TYPE.num, { fontSize: size, minWidth: size * 1.4, textAlign: 'center', color: c.ink, paddingVertical: 2 }]}
+        />
+        <Text style={[TYPE.unitLg, { color: c.muted }]}>구</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 손으로 민 끝 — 미끄러짐이 있으면 그 끝, 없으면 손을 뗀 때(멈춘 채 떼면 iOS 는 미끄러짐 알림을 보내지 않는다) */
+function useSwipeEnd(onBegin: () => void, onEnd: (x: number) => void) {
+  const touching = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => clear, []);
+  const end = (x: number) => {
+    clear();
+    if (!touching.current) return;
+    touching.current = false;
+    onEnd(x);
+  };
+  return {
+    touching,
+    handlers: {
+      onScrollBeginDrag: () => {
+        clear();
+        touching.current = true;
+        onBegin();
+      },
+      onScrollEndDrag: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const x = e.nativeEvent.contentOffset.x;
+        timer.current = setTimeout(() => end(x), 150);
+      },
+      onMomentumScrollBegin: clear,
+      onMomentumScrollEnd: (e: NativeSyntheticEvent<NativeScrollEvent>) => end(e.nativeEvent.contentOffset.x),
+    },
+  };
+}
+
+/**
+ * 숫자 자 — 옆으로 밀어 한 번에 고른다(2026-12-04 김민: ± · +5 · +10 으로는 한 번에 적기 불편). 가운데 바늘이 고른 값,
+ * 칸마다 가볍게 떨린다. 손으로 민 것만 값으로 받는다(적은 값에 따라 자가 움직일 때는 다시 보내지 않는다).
+ */
+function CountRuler({ c, value, onChange, label }: { c: Palette; value: number | null; onChange: (n: number) => void; label: string }) {
+  const ref = useRef<ScrollViewInstance>(null);
+  const [w, setW] = useState(0);
+  const shown = useRef<number | null>(null);
+  const read = (x: number) => Math.min(MAX_PITCH_COUNT, Math.max(1, Math.round(x / TICK)));
+  const swipe = useSwipeEnd(
+    () => undefined,
+    /* 0 에 멈추면 1 로 — 공 수는 1구부터 */
+    (x) => (Math.round(x / TICK) < 1 ? ref.current?.scrollTo({ x: TICK, animated: true }) : undefined)
+  );
+  useEffect(() => {
+    if (!w || swipe.touching.current) return;
+    const v = value ?? 0;
+    if (shown.current === v) return;
+    shown.current = v;
+    ref.current?.scrollTo({ x: v * TICK, animated: false });
+  }, [value, w, swipe.touching]);
+  const onScroll = (x: number) => {
+    if (!swipe.touching.current) return;
+    const v = read(x);
+    if (v === shown.current) return;
+    shown.current = v;
+    void Haptics.selectionAsync();
+    onChange(v);
+  };
+  const step = (d: number) => onChange(Math.min(MAX_PITCH_COUNT, Math.max(1, (value ?? 0) + d)));
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${label} 자`}
+      accessibilityValue={{ text: value != null ? `${value}구` : '고르지 않음' }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+      style={styles.ruler}
+      onLayout={(e) => setW(e.nativeEvent.layout.width)}
+    >
+      {w ? (
+        <ScrollView
+          ref={ref}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={TICK}
+          decelerationRate="fast"
+          scrollEventThrottle={16}
+          contentContainerStyle={{ paddingHorizontal: w / 2 - TICK / 2 }}
+          {...swipe.handlers}
+          onScroll={(e) => onScroll(e.nativeEvent.contentOffset.x)}
+        >
+          {TICKS.map((i) => (
+            <View key={i} style={styles.tick}>
+              <View style={[styles.tickLine, i % 10 === 0 ? styles.tickMajor : i % 5 === 0 ? styles.tickMid : null, { backgroundColor: withAlpha(c.ink, i % 10 === 0 ? 0.6 : i % 5 === 0 ? 0.36 : 0.22) }]} />
+              {i % 10 === 0 ? <Text style={[TYPE.sub, styles.tickLabel, { color: c.muted }]}>{i}</Text> : null}
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+      <EdgeFade c={c} h={64} />
+      <View pointerEvents="none" style={[styles.needle, { backgroundColor: c.sky }]} />
+    </View>
+  );
+}
+
+/** 옆으로 미는 줄의 양 끝을 박스 색으로 흐리게 — 더 밀 수 있다는 표시 */
+function EdgeFade({ c, h }: { c: Palette; h: number }) {
+  return (
+    <>
+      {(['left', 'right'] as const).map((side) => (
+        <Svg key={side} pointerEvents="none" width={56} height={h} style={[styles.fade, side === 'left' ? { left: 0 } : { right: 0 }]}>
+          <Defs>
+            <LinearGradient id={`f-${side}`} x1={side === 'left' ? 0 : 1} y1={0} x2={side === 'left' ? 1 : 0} y2={0}>
+              <Stop offset={0} stopColor={c.card} stopOpacity={1} />
+              <Stop offset={1} stopColor={c.card} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={56} height={h} fill={`url(#f-${side})`} />
+        </Svg>
+      ))}
+    </>
+  );
+}
+
+/**
+ * 강도 1~10 — 한 줄을 옆으로 밀어 가운데가 고른 값(2026-12-04 김민). 옆 숫자를 눌러도 그 값. 밑에 그 숫자의 말.
+ * 옛 기록의 85% 같은 칸 밖 값은 고르기 전까지 그대로 지킨다(가운데에 두되 고른 표시는 없음).
+ */
+function EffortScroller({ c, pct, onPick, label }: { c: Palette; pct: number | null; onPick: (pct: number) => void; label: string }) {
+  const ref = useRef<ScrollViewInstance>(null);
+  const [w, setW] = useState(0);
+  const exact = pct != null && pct % 10 === 0 ? pct / 10 : null;
+  /* 고른 값의 자리 — 아직 안 골랐으면 가운데(5) */
+  const rest = pct != null ? Math.min(10, Math.max(1, Math.round(pct / 10))) : 5;
+  /* 손으로 미는 중의 가운데 숫자 — 그동안은 이 숫자가 고른 값으로 보이고, 손을 떼면 그 값으로 정한다 */
+  const [drag, setDrag] = useState<number | null>(null);
+  const read = (x: number) => Math.min(10, Math.max(1, Math.round(x / CELL) + 1));
+  const commit = (v: number) => {
+    void Haptics.selectionAsync();
+    if (v * 10 !== pct) onPick(v * 10);
+  };
+  const swipe = useSwipeEnd(
+    () => setDrag(rest),
+    (x) => {
+      setDrag(null);
+      commit(read(x));
+    }
+  );
+  /* 처음 자리 · 고른 값이 바뀌면(눌러서 · 초안을 다시 채움) 그 자리로 — 미는 중에는 건드리지 않는다 */
+  const placed = useRef(false);
+  useEffect(() => {
+    if (!w || swipe.touching.current) return;
+    ref.current?.scrollTo({ x: (rest - 1) * CELL, animated: placed.current });
+    placed.current = true;
+  }, [rest, w, swipe.touching]);
+  const center = drag ?? rest;
+  const chosen = drag ?? exact;
+  const word = chosen != null ? effortWord(chosen * 10) : pct != null ? `지금 ${effortScaleText(pct)} · ${effortWord(pct)}` : '골라 주세요';
+  return (
+    <View style={{ gap: 6 }}>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={label}
+        accessibilityValue={{ text: chosen != null ? `${chosen}, ${effortWord(chosen * 10)}` : '고르지 않음' }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => commit(Math.min(10, Math.max(1, (chosen ?? center) + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))}
+        style={styles.effortRow}
+        onLayout={(e) => setW(e.nativeEvent.layout.width)}
+      >
+        {w ? (
+          <ScrollView
+            ref={ref}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            snapToInterval={CELL}
+            decelerationRate="fast"
+            scrollEventThrottle={16}
+            contentContainerStyle={{ paddingHorizontal: w / 2 - CELL / 2, alignItems: 'center' }}
+            {...swipe.handlers}
+            onScroll={(e) => {
+              if (!swipe.touching.current) return;
+              const v = read(e.nativeEvent.contentOffset.x);
+              if (v !== drag) {
+                setDrag(v);
+                void Haptics.selectionAsync();
+              }
+            }}
+          >
+            {FATIGUE_LEVELS.map((v) => {
+              const on = v === chosen;
+              return (
+                <Pressable key={v} accessible={false} onPress={() => commit(v)} style={styles.effortCell}>
+                  <View
+                    style={[
+                      on ? styles.effortDotOn : styles.effortDot,
+                      { backgroundColor: on ? c.action : withAlpha(c.ink, 0.08), opacity: on ? 1 : Math.max(0.35, 1 - Math.abs(v - center) * 0.2) },
+                    ]}
+                  >
+                    <Text style={[TYPE.num, { fontSize: on ? 26 : 20, color: on ? c.onAction : c.ink }]}>{v}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+        <EdgeFade c={c} h={76} />
+      </View>
+      <Text accessibilityLiveRegion="polite" style={[TYPE.card, { textAlign: 'center', color: chosen != null ? c.link : c.muted, fontWeight: '700' }]}>
+        {word}
+      </Text>
+    </View>
   );
 }
 
@@ -764,12 +1001,7 @@ function CountStep({
   const sourceRef = useRef<ComponentRef<typeof Pressable>>(null);
   return (
     <>
-      <View style={styles.context}>
-        <Chip c={c} text={form.type} />
-      </View>
-      <Text accessibilityRole="header" style={[TYPE.heading, styles.title, { color: c.ink }]}>
-        {label}
-      </Text>
+      <BoxHead c={c} title={label} />
       {measured ? (
         <Pressable
           ref={sourceRef}
@@ -788,45 +1020,14 @@ function CountStep({
           <Icon name="chevron-right" size={16} color={c.muted} />
         </Pressable>
       ) : null}
-      <View style={styles.countRow}>
-        <Press accessibilityRole="button" accessibilityLabel={`${label} 1구 줄이기`} onPress={() => onCount(bumpCount(form.count, -1))} style={[styles.stepBtn, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-          <Icon name="minus" size={22} color={c.ink} />
-        </Press>
-        <View style={styles.countBox}>
-          <TextInput
-            value={form.count}
-            onChangeText={onCount}
-            keyboardType="number-pad"
-            inputMode="numeric"
-            maxLength={4}
-            accessibilityLabel={label}
-            accessibilityHint="1구에서 500구 사이 정수"
-            placeholder="—"
-            placeholderTextColor={c.lineStrong}
-            style={[TYPE.num, styles.countInput, { color: c.ink }]}
-          />
-          <Text style={[TYPE.body, { color: c.muted }]}>구</Text>
-        </View>
-        <Press accessibilityRole="button" accessibilityLabel={`${label} 1구 늘리기`} onPress={() => onCount(bumpCount(form.count, 1))} style={[styles.stepBtn, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-          <Icon name="plus" size={22} color={c.ink} />
-        </Press>
-      </View>
-      <View style={styles.quick}>
-        {[5, 10].map((d) => (
-          <Press key={d} accessibilityRole="button" accessibilityLabel={`${label} ${d}구 늘리기`} onPress={() => onCount(bumpCount(form.count, d))} style={[styles.quickBtn, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-            <Text style={[TYPE.buttonCompact, { color: c.ink }]}>+{d}</Text>
-          </Press>
-        ))}
-      </View>
-      {measured ? (
-        <Text style={[TYPE.sub, { color: c.muted }]}>
-          측정하지 않은 공(워밍업 등)도 던졌다면 더해 주세요. 구속은 측정한 공 그대로예요.
-          {measured.missed > 0 ? ` 공을 봤지만 못 잰 시도가 ${measured.missed}번 있었어요.` : ''}
+      <CountField c={c} label={label} value={form.count} onChange={onCount} />
+      <CountRuler c={c} label={label} value={n} onChange={(v) => onCount(String(v))} />
+      {measured && (measured.missed > 0 || (n != null && n < measured.measured)) ? (
+        <Text style={[TYPE.sub, { color: c.warn }]}>
+          {measured.missed > 0 ? `공을 봤지만 못 잰 시도가 ${measured.missed}번 있었어요.` : ''}
           {n != null && n < measured.measured ? ' 측정한 공보다 적어요. 맞는지 확인해 주세요.' : ''}
         </Text>
-      ) : (
-        <Text style={[TYPE.sub, { color: c.muted }]}>이번에 던진 공 수예요. 그날 합계는 기록을 모아 셈해요.</Text>
-      )}
+      ) : null}
       <ProblemLine c={c} text={problem} />
     </>
   );
@@ -845,61 +1046,28 @@ function FatigueStep({
   problem: string | null;
   onGuide: (el: ComponentRef<typeof Pressable> | null) => void;
 }) {
-  const pct = form.effortPct;
-  /* 옛 기록의 85% · 5% — 칸에 없지만 그대로 보이고, 고르지 않으면 지킨다 */
-  const offChip = pct != null && pct % 10 !== 0;
-  const guideRef = useRef<ComponentRef<typeof Pressable>>(null);
   return (
     <>
-      <View style={styles.context}>
-        <Chip c={c} text={form.type} />
-        {countError(form.count) == null ? <Chip c={c} text={`${Number(form.count)}구`} /> : null}
-      </View>
-      <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={[TYPE.heading, styles.title, { color: c.ink }]}>
-          팔의 피로
-        </Text>
-        <Pressable
-          ref={guideRef}
-          accessibilityRole="button"
-          onPress={() => onGuide(guideRef.current)}
-          hitSlop={6}
-          style={({ pressed }) => [styles.restBtn, pressed && { opacity: 0.6 }]}
-        >
-          <Icon name="info" size={16} color={c.link} />
-          <Text style={[TYPE.sub, { color: c.link }]}>기준</Text>
-        </Pressable>
-      </View>
-      <Text style={[TYPE.body, { color: c.muted }]}>{FATIGUE_QUESTION}</Text>
-      <Text accessibilityLiveRegion="polite" style={[TYPE.card, { color: pct == null ? c.muted : c.ink }]}>
-        {pct == null ? '골라 주세요' : fatigueLabel(pct)}
-      </Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="팔의 피로 1부터 10" style={styles.fatigueGrid}>
-        {FATIGUE_LEVELS.map((v) => {
-          const on = pct === v * 10;
-          return (
-            <Press
-              key={v}
-              select
-              selected={on}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`팔의 피로 ${v}점, ${fatigueLabel(v * 10).split(' · ')[1]}`}
-              onPress={() => onPick(v * 10)}
-              style={[styles.fatigueCell, { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) }]}
-            >
-              <Text style={[TYPE.num, { fontSize: 18, color: on ? c.onAction : c.ink }]}>{v}</Text>
-            </Press>
-          );
-        })}
-      </View>
-      <View style={[styles.titleRow, { marginTop: -6 }]}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>1 거의 부담 없음</Text>
-        <Text style={[TYPE.sub, { color: c.muted }]}>다 씀 10</Text>
-      </View>
-      {offChip ? <Text style={[TYPE.sub, { color: c.muted }]}>지금 {effortScaleText(pct!)} · 칸을 고르면 바뀌어요. 그대로 두면 지금 값을 지켜요.</Text> : null}
+      <BoxHead c={c} title="투구 강도" right={<GuideButton c={c} onGuide={onGuide} />} />
+      <EffortScroller c={c} pct={form.effortPct} onPick={onPick} label="투구 강도 1부터 10" />
       <ProblemLine c={c} text={problem} />
     </>
+  );
+}
+
+function GuideButton({ c, onGuide }: { c: Palette; onGuide: (el: ComponentRef<typeof Pressable> | null) => void }) {
+  const ref = useRef<ComponentRef<typeof Pressable>>(null);
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel="강도 기준 보기"
+      onPress={() => onGuide(ref.current)}
+      style={({ pressed }) => [styles.textBtn, pressed && { opacity: 0.6 }]}
+    >
+      <Icon name="info" size={15} color={c.link} />
+      <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>기준</Text>
+    </Pressable>
   );
 }
 
@@ -932,8 +1100,7 @@ function Extras({
     { k: 'speed', icon: 'gauge', label: '구속', value: speedError ? '확인 필요' : speed || '추가', warn: !!speedError },
   ];
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={[TYPE.sub, { color: c.muted }]}>선택 기록</Text>
+    <View style={[styles.extrasWrap, { borderTopColor: c.line }]}>
       <View style={styles.extras}>
         {items.map((it) => (
           <Pressable
@@ -942,11 +1109,11 @@ function Extras({
             accessibilityRole="button"
             accessibilityLabel={`${it.label}, ${it.value}`}
             onPress={() => onOpen(it.k, refs[it.k].current)}
-            style={({ pressed }) => [styles.extra, { backgroundColor: c.card, boxShadow: c.float }, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [styles.extra, { backgroundColor: c.page }, pressed && { opacity: 0.7 }]}
           >
-            <Icon name={it.icon} size={20} color={it.warn ? c.danger : c.link} />
-            <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{it.label}</Text>
-            <Text numberOfLines={2} style={[TYPE.sub, { color: it.warn ? c.danger : it.value === '추가' ? c.muted : c.link, textAlign: 'center' }]}>
+            <Icon name={it.icon} size={19} color={it.warn ? c.danger : c.link} />
+            <Text style={[TYPE.buttonCompact, { color: c.ink, fontSize: 14 }]}>{it.label}</Text>
+            <Text numberOfLines={2} style={[TYPE.sub, { fontSize: 12, lineHeight: 16, color: it.warn ? c.danger : it.value === '추가' ? c.muted : c.link, textAlign: 'center' }]}>
               {it.value}
             </Text>
           </Pressable>
@@ -958,6 +1125,113 @@ function Extras({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/** 선택 기록이 적혀 있는가 — '자세히'를 접어 둬도 적은 게 있다고 알린다 */
+function extrasFilled(form: EntryForm, videos: VideoItem[]): boolean {
+  return videos.length > 0 || form.memo.trim() !== '' || form.max.kmh != null || !!form.max.typed?.trim() || form.avg.kmh != null || !!form.avg.typed?.trim() || form.satisfaction != null || form.good.length + form.bad.length > 0;
+}
+
+/**
+ * 한 장 입력(compact) — 종류 · 투구수 · 강도를 한 박스에. 값은 단계 화면과 같은 폼 칸(form.type · count · effortPct) · 같은 검사(saveProblem).
+ * 처음 값은 비어 있다(지어내지 않는다). 옛 85% 같은 칸 밖 값은 그대로 보이고, 고르지 않으면 지킨다.
+ */
+function OneSheetForm({
+  c,
+  form,
+  restAllowed,
+  onRest,
+  onType,
+  onCount,
+  onFatigue,
+  problem,
+  onGuide,
+}: {
+  c: Palette;
+  form: EntryForm;
+  restAllowed: boolean;
+  onRest: () => void;
+  onType: (t: string) => void;
+  onCount: (s: string) => void;
+  onFatigue: (pct: number) => void;
+  problem: Problem | null;
+  onGuide: (el: ComponentRef<typeof Pressable> | null) => void;
+}) {
+  const n = countError(form.count) == null ? Number(form.count) : null;
+  return (
+    <View style={{ gap: 18 }}>
+      <View style={{ gap: 10 }}>
+        <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
+            종류
+          </Text>
+          {restAllowed ? (
+            <Press accessibilityRole="button" onPress={onRest} style={styles.textBtn}>
+              <Icon name="moon" size={15} color={c.muted} />
+              <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>휴식</Text>
+            </Press>
+          ) : null}
+        </View>
+        <View accessibilityRole="radiogroup" accessibilityLabel="종류" style={styles.oneTypes}>
+          {THROW_TYPES.map((t) => {
+            const on = form.type === t;
+            return (
+              <Press
+                key={t}
+                select
+                selected={on}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={t}
+                onPress={() => onType(t)}
+                style={[styles.oneType, { backgroundColor: on ? c.action : withAlpha(c.ink, 0.06) }]}
+              >
+                <Text style={[TYPE.body, { color: on ? c.onAction : c.ink, fontWeight: on ? '700' : '600' }]}>{t}</Text>
+              </Press>
+            );
+          })}
+        </View>
+        <ProblemLine c={c} text={problem?.field === 'type' ? problem.message : null} />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
+          투구 수
+        </Text>
+        <CountField c={c} label="투구 수" value={form.count} onChange={onCount} size={36} />
+        <CountRuler c={c} label="투구 수" value={n} onChange={(v) => onCount(String(v))} />
+        <ProblemLine c={c} text={problem?.field === 'count' ? problem.message : null} />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <View style={styles.titleRow}>
+          <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
+            강도
+          </Text>
+          <GuideButton c={c} onGuide={onGuide} />
+        </View>
+        <EffortScroller c={c} pct={form.effortPct} onPick={onFatigue} label="강도 1부터 10" />
+        <ProblemLine c={c} text={problem?.field === 'effort' ? problem.message : null} />
+      </View>
+    </View>
+  );
+}
+
+/** 한 장 입력의 '자세히' — 메모 · 영상 · 구속(선택). 접어 둬도 적은 게 있으면 알린다 */
+function MoreToggle({ c, open, filled, onToggle }: { c: Palette; open: boolean; filled: boolean; onToggle: () => void }) {
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={`자세히, 메모 · 영상 · 구속${filled ? ', 적은 것 있음' : ''}`}
+      onPress={onToggle}
+      style={styles.moreToggle}
+    >
+      <Text style={[TYPE.buttonCompact, { color: c.link }]}>자세히</Text>
+      <Text style={[TYPE.sub, { color: c.muted, flex: 1 }]}>{filled ? '메모 · 영상 · 구속 · 적은 것 있음' : '메모 · 영상 · 구속'}</Text>
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.link} />
+    </Press>
   );
 }
 
@@ -979,78 +1253,65 @@ function RestCard({
   disabled: boolean;
 }) {
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={[styles.card, { backgroundColor: c.card, boxShadow: c.floatHero, alignItems: 'stretch' }]}>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-        <View style={[styles.restEmblem, { backgroundColor: c.skyTint }]}>
-          <Icon name="moon" size={26} color={c.link} />
+    <Animated.View entering={FadeIn.duration(200)} style={{ gap: 12 }}>
+      <View style={entryCard.boxHead}>
+        <View style={styles.restHead}>
+          <View style={[styles.restEmblem, { backgroundColor: c.skyTint }]}>
+            <Icon name="moon" size={18} color={c.link} />
+          </View>
+          <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 22, color: c.ink }]}>
+            던지지 않았어요
+          </Text>
         </View>
-        <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 24, color: c.ink }]}>
-          던지지 않았어요
-        </Text>
-        <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>투구 수와 팔의 피로 없이 휴식으로 남겨요.</Text>
+        <Press accessibilityRole="button" onPress={onBack} disabled={disabled} style={styles.textBtn}>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{editing ? '투구로 바꾸기' : '던졌어요'}</Text>
+        </Press>
       </View>
-      <View style={{ gap: 6 }}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>메모 · 선택</Text>
-        <TextInput
-          value={form.memo}
-          onChangeText={onMemo}
-          multiline
-          accessibilityLabel="메모"
-          placeholder="예: 이동일"
-          placeholderTextColor={c.muted}
-          style={[styles.memo, { color: c.ink, backgroundColor: withAlpha(c.ink, 0.05) }]}
-        />
-      </View>
+      <TextInput
+        value={form.memo}
+        onChangeText={onMemo}
+        multiline
+        accessibilityLabel="메모"
+        placeholder="메모 · 예) 이동일"
+        placeholderTextColor={c.muted}
+        style={[styles.memo, { color: c.ink, backgroundColor: c.page }]}
+      />
       {hasVideos ? <Text style={[TYPE.sub, { color: c.muted }]}>붙어 있던 영상은 지우지 않고 그대로 남아요.</Text> : null}
-      <Press accessibilityRole="button" onPress={onBack} disabled={disabled} style={[styles.prev, { alignSelf: 'center' }]}>
-        <Text style={[TYPE.buttonCompact, { color: c.link }]}>{editing ? '투구 기록으로 바꾸기' : '던졌어요 · 투구 기록하기'}</Text>
-      </Press>
     </Animated.View>
   );
 }
 
-function Chip({ c, text }: { c: Palette; text: string }) {
-  return (
-    <View style={[styles.chip, { backgroundColor: withAlpha(c.ink, 0.06) }]}>
-      <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingBottom: 4 },
-  barSide: { minWidth: 56, minHeight: 44, justifyContent: 'center' },
-  dateRow: { alignItems: 'center' },
-  datePill: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 16, borderRadius: 20 },
-  tabs: { flexDirection: 'row', borderRadius: 22, padding: 4, gap: 4 },
-  tab: { flex: 1, minHeight: 44, borderRadius: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 6 },
-  tabNum: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
   bannerBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  card: { borderRadius: 26, padding: 20, gap: 16, overflow: 'hidden' },
-  title: { fontSize: 28 },
+  boxHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  restBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 4 },
-  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  typeTile: { flexGrow: 1, flexBasis: '45%', minWidth: 140, minHeight: 104, borderRadius: 20, borderWidth: 1.5, padding: 14, gap: 6 },
-  typeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  typeIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  context: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  textBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingLeft: 10 },
+  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  typeTile: { flexGrow: 1, flexBasis: '45%', minHeight: 64, borderRadius: 16, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 12, paddingRight: 14 },
+  typeIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   measured: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, padding: 12, minHeight: 44 },
-  countRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepBtn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  countBox: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4 },
-  countInput: { fontSize: 52, minWidth: 80, textAlign: 'center', paddingVertical: 4 },
-  quick: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
-  quickBtn: { minWidth: 72, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  fatigueGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  fatigueCell: { flexGrow: 1, flexBasis: '17%', minWidth: 52, minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  extras: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  extra: { flexGrow: 1, flexBasis: '30%', minWidth: 96, minHeight: 92, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 10 },
-  footer: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  prev: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 48, paddingHorizontal: 10 },
-  restEmblem: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  memo: { minHeight: 96, borderRadius: 12, paddingHorizontal: 14, paddingTop: 12, fontSize: 17, textAlignVertical: 'top' },
+  countCenter: { alignItems: 'center' },
+  countField: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, minWidth: 150, minHeight: 64, borderRadius: 18, paddingHorizontal: 18 },
+  ruler: { height: 64, marginHorizontal: -18, justifyContent: 'center' },
+  tick: { width: TICK, height: 64, alignItems: 'center' },
+  tickLine: { marginTop: 6, width: 2, height: 12, borderRadius: 1 },
+  tickMid: { height: 20 },
+  tickMajor: { height: 28 },
+  tickLabel: { position: 'absolute', top: 38, width: 40, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  needle: { position: 'absolute', left: '50%', top: 0, width: 4, height: 38, marginLeft: -2, borderRadius: 2 },
+  fade: { position: 'absolute', top: 0, bottom: 0 },
+  effortRow: { height: 76, marginHorizontal: -18, justifyContent: 'center' },
+  effortCell: { width: CELL, height: 76, alignItems: 'center', justifyContent: 'center' },
+  effortDot: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  effortDotOn: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
+  extrasWrap: { gap: 8, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  extras: { flexDirection: 'row', gap: 8 },
+  extra: { flex: 1, minHeight: 72, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 8 },
+  restHead: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  restEmblem: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  oneTypes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  oneType: { flexGrow: 1, flexBasis: '22%', minWidth: 64, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  moreToggle: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  memo: { minHeight: 88, borderRadius: 14, paddingHorizontal: 14, paddingTop: 12, fontSize: 17, textAlignVertical: 'top' },
 });

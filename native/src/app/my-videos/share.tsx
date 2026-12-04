@@ -18,7 +18,7 @@ import {
   type ShareDraft,
 } from '@/lib/video-share';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { SPACE, SURFACE, RADIUS, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { useCountry } from '~/lib/country-store';
 import { rpc } from '~/lib/rpc';
 import { discardServerVideo } from '~/pitch/api';
@@ -629,11 +629,11 @@ const styles = StyleSheet.create({
   input: { borderRadius: 14, padding: 12, fontSize: 16, lineHeight: 22 },
   body: { minHeight: 140, textAlignVertical: 'top' },
   noteBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 44 },
-  recordChoice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, borderRadius: 14 },
-  group: { borderRadius: 14, overflow: 'hidden' },
+  recordChoice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: SPACE.side, borderRadius: RADIUS.card },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   radio: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
-  post: { borderRadius: 18, padding: 16, gap: 10 },
+  post: SURFACE.card,
   tag: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
   record: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14 },
 });

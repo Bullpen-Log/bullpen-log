@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEALS, amountText, entryMacros, gapNames, macroGaps, mealLabel, missingMacros, missingText, stepAmount, type EntryEdit, type MealEntryView, type MealKey } from '@/lib/nutrition/meta';
 import { mealProtein } from '@/lib/nutrition/meal-protein';
 import { shiftDateKey } from '@/lib/pitch-stats';
-import { TYPE, usePalette, withAlpha } from '~/lib/ui';
+import { RADIUS, SURFACE, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import Animated from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { Icon } from '~/shell/icon';
@@ -95,9 +96,7 @@ export function NutritionTab({ today, bottom, onWebNutrition }: { today: string;
     return (
       <View style={[styles.center, { backgroundColor: c.page, paddingBottom: bottom }]}>
         <Text style={{ color: c.ink, fontSize: 17, textAlign: 'center' }}>{error}</Text>
-        <Press accessibilityRole="button" onPress={onWebNutrition} style={[styles.primary, { backgroundColor: c.action }]}>
-          <Text style={styles.primaryText}>영양 설정하기</Text>
-        </Press>
+        <ActionButton label="영양 설정하기" onPress={onWebNutrition} />
       </View>
     );
 
@@ -186,7 +185,7 @@ export function NutritionTab({ today, bottom, onWebNutrition }: { today: string;
     <ScrollView
       ref={topRef}
       style={{ flex: 1, backgroundColor: c.page }}
-      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: 16 }, READABLE_WIDE]}
+      contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side }, READABLE_WIDE]}
       keyboardShouldPersistTaps="handled"
     >
       {/*
@@ -708,14 +707,12 @@ function PlanCard({
             {stateLine}
             {envChips}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              <Press
-                accessibilityRole="button"
-                disabled={busy}
+              <ActionButton
+                label="이 조건으로 다시 짜기"
                 onPress={() => run(() => makePlan(date, place, hot, plan.context.variant))}
-                style={[styles.ghostBtn, { backgroundColor: c.action, opacity: busy ? 0.6 : 1 }]}
-              >
-                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>이 조건으로 다시 짜기</Text>
-              </Press>
+                busy={busy}
+                style={{ flex: 1 }}
+              />
               <Press accessibilityRole="button" onPress={openPrefs} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 }}>
                 <Text style={{ color: c.skyStrong, fontSize: 15, fontWeight: '400' }}>취향 바꾸기</Text>
               </Press>
@@ -759,14 +756,11 @@ function PlanCard({
         <Animated.View entering={fadeIn} style={{ gap: 12 }}>
           {stateLine}
           {envChips}
-          <Press
-            accessibilityRole="button"
-            disabled={busy}
+          <ActionButton
+            label={busy ? '짜는 중…' : '식단 짜기'}
             onPress={() => run(() => makePlan(date, place, hot, 0))}
-            style={[styles.primary, { backgroundColor: c.action }, busy && { opacity: 0.5 }]}
-          >
-            <Text style={styles.primaryText}>{busy ? '짜는 중…' : '식단 짜기'}</Text>
-          </Press>
+            busy={busy}
+          />
         </Animated.View>
       ) : null}
     </View>
@@ -934,7 +928,7 @@ const styles = StyleSheet.create({
   guide: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 6 },
   badge: { fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
   moreBtn: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
-  mealsCard: { borderRadius: 20, overflow: 'hidden' },
+  mealsCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
   mealRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 6 },
   mealLine: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
   addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 10, marginRight: -8, borderRadius: 12 },
@@ -948,7 +942,7 @@ const styles = StyleSheet.create({
   arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   arrowText: { fontSize: 28 },
   date: { fontSize: 17, fontWeight: '600', minWidth: 90, textAlign: 'center' },
-  card: { borderRadius: 20, padding: 20, gap: 12 },
+  card: SURFACE.card,
   big: { fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
   bigUnit: { fontSize: 17, fontWeight: '600' },
   barHead: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -968,11 +962,8 @@ const styles = StyleSheet.create({
   weightRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: { flex: 1, minHeight: 48, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
   save: { height: 48, borderRadius: 24, paddingHorizontal: 20, justifyContent: 'center' },
-  primary: { height: 48, borderRadius: 24, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' },
-  ghostBtn: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   placeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   placeChip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center' },
   hotRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   eat: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 });

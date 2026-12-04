@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ME, spaceKeyOf, spaceLabel } from '@/lib/org/space-nav';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { refreshSpaces, setSpace, useSpace } from '~/org/space-store';
 
@@ -27,7 +27,7 @@ export default function PickSpaceScreen() {
     router.push(href as Href);
   };
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 20, gap: 8, paddingBottom: inset.bottom + 16 }}>
+    <ScrollView contentContainerStyle={{ padding: SPACE.side, paddingTop: 20, gap: 8, paddingBottom: inset.bottom + 16 }}>
       <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink, paddingHorizontal: 4, paddingBottom: 4 }]}>
         공간
       </Text>
@@ -61,7 +61,7 @@ function Row({ label, on, onPress, c }: { label: string; on: boolean; onPress: (
       <Text style={[TYPE.body, { color: c.ink, flex: 1, fontWeight: on ? '700' : '500' }]} numberOfLines={1}>
         {label}
       </Text>
-      {on ? <Icon name="check" size={18} color={c.sky} /> : null}
+      {on ? <Icon name="check" size={18} color={c.link} /> : null}
     </Pressable>
   );
 }

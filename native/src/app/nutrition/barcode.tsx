@@ -1,3 +1,4 @@
+import { ActionButton } from '~/shell/action-button';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -7,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cleanBarcode } from '@/lib/nutrition/barcode';
 import type { Food } from '@/lib/nutrition/meta';
 import { rpc } from '~/lib/rpc';
-import { usePalette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette } from '~/lib/ui';
 import { lookupBarcode, toFoodInput } from '~/nutrition/api';
 import { putScanned } from '~/nutrition/scanned';
 import { READABLE } from '~/lib/layout';
@@ -21,7 +22,6 @@ import { Press } from '~/shell/press';
 type Phase = { kind: 'scan' } | { kind: 'looking'; code: string } | { kind: 'manual'; code: string; name: string } | { kind: 'error'; message: string };
 
 export default function BarcodeScreen() {
-  const c = usePalette();
   const inset = useSafeAreaInsets();
   const [perm, requestPerm] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'scan' });
@@ -73,13 +73,10 @@ export default function BarcodeScreen() {
           {!perm ? null : !perm.granted ? (
             <>
               <Text style={styles.note}>바코드를 읽으려면 카메라를 허락해 주세요.</Text>
-              <Press
-                accessibilityRole="button"
+              <ActionButton
+                label={perm.canAskAgain ? '카메라 허락하기' : '설정 열기'}
                 onPress={() => (perm.canAskAgain ? void requestPerm() : void Linking.openSettings())}
-                style={[styles.primary, { backgroundColor: c.action }]}
-              >
-                <Text style={styles.primaryText}>{perm.canAskAgain ? '카메라 허락하기' : '설정 열기'}</Text>
-              </Press>
+              />
             </>
           ) : (
             <Text style={styles.note}>포장의 바코드를 화면 가운데에 비춰 주세요.</Text>
@@ -93,9 +90,7 @@ export default function BarcodeScreen() {
               placeholderTextColor="rgba(255,255,255,0.5)"
               style={styles.typeInput}
             />
-            <Press accessibilityRole="button" disabled={!typed.trim()} onPress={() => void look(typed)} style={[styles.small, { backgroundColor: c.action }, !typed.trim() && { opacity: 0.4 }]}>
-              <Text style={styles.primaryText}>찾기</Text>
-            </Press>
+            <ActionButton label="찾기" onPress={() => void look(typed)} compact disabled={!typed.trim()} />
           </View>
         </View>
       ) : phase.kind === 'looking' ? (
@@ -106,9 +101,7 @@ export default function BarcodeScreen() {
       ) : phase.kind === 'error' ? (
         <View style={styles.center}>
           <Text style={styles.note}>{phase.message}</Text>
-          <Press accessibilityRole="button" onPress={() => setPhase({ kind: 'scan' })} style={[styles.primary, { backgroundColor: c.action }]}>
-            <Text style={styles.primaryText}>다시 읽기</Text>
-          </Press>
+          <ActionButton label="다시 읽기" onPress={() => setPhase({ kind: 'scan' })} />
         </View>
       ) : (
         <ManualFood code={phase.code} name={phase.name} onRescan={() => setPhase({ kind: 'scan' })} />
@@ -176,8 +169,8 @@ function ManualFood({ code, name: initialName, onRescan }: { code: string; name:
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: c.card, marginTop: 8, borderTopLeftRadius: 20, borderTopRightRadius: 20 }}
-      contentContainerStyle={[{ padding: 16, gap: 10, paddingBottom: inset.bottom + 24 }, READABLE]}
+      style={{ flex: 1, backgroundColor: c.card, marginTop: 8, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet }}
+      contentContainerStyle={[{ padding: SPACE.side, gap: 10, paddingBottom: inset.bottom + 24 }, READABLE]}
       keyboardShouldPersistTaps="handled"
     >
       <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>처음 보는 바코드예요</Text>
@@ -191,12 +184,8 @@ function ManualFood({ code, name: initialName, onRescan }: { code: string; name:
         <View style={{ flex: 1 }}>{field('지방(g)', fat, setFat)}</View>
       </View>
       {error ? <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text> : null}
-      <Press accessibilityRole="button" onPress={save} disabled={saving} style={[styles.primary, { backgroundColor: c.action }, saving && { opacity: 0.5 }]}>
-        <Text style={styles.primaryText}>{saving ? '저장하는 중' : '저장하고 담기'}</Text>
-      </Press>
-      <Press accessibilityRole="button" onPress={onRescan} style={[styles.primary, { backgroundColor: c.chip }]}>
-        <Text style={[styles.primaryText, { color: c.ink }]}>다시 읽기</Text>
-      </Press>
+      <ActionButton label={saving ? '저장하는 중' : '저장하고 담기'} onPress={save} busy={saving} />
+      <ActionButton label="다시 읽기" onPress={onRescan} tone="secondary" />
     </ScrollView>
   );
 }
@@ -208,10 +197,7 @@ const styles = StyleSheet.create({
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, gap: 12, backgroundColor: 'rgba(0,0,0,0.55)' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
   note: { color: '#fff', fontSize: 15, textAlign: 'center' },
-  primary: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '600' },
   typeRow: { flexDirection: 'row', gap: 8 },
   typeInput: { flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 14, fontSize: 17, color: '#fff', backgroundColor: 'rgba(255,255,255,0.14)' },
-  small: { minHeight: 44, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center' },
   input: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 17 },
 });

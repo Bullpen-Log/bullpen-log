@@ -10,7 +10,7 @@ import { COMMENT_BODY_MAX, REPORT_DETAIL_MAX, REPORT_REASONS, postCategoryLabel,
 import type { loadAppCommunityPost } from '@/app/actions/community';
 import { Badge, Bar, call, categoryColor, Chip, LoadState, s, useBusy, useLoad } from '~/community/parts';
 import { useDraftGuard } from '~/community/draft-guard';
-import { usePalette, type Palette, TYPE } from '~/lib/ui';
+import { SPACE, usePalette, type Palette, TYPE } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
@@ -115,7 +115,7 @@ export default function CommunityPostScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="덕아웃" c={c} />
-      <ScrollView ref={scroll} contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]} keyboardShouldPersistTaps="handled">
         <View style={{ gap: 12, opacity: post.hidden ? 0.7 : 1 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Badge text={postCategoryLabel(post.category)} color={categoryColor(post.category, c)} c={c} />
@@ -217,7 +217,7 @@ export default function CommunityPostScreen() {
               disabled={send.busy || !comment.trim()}
               style={[styles.send, { backgroundColor: c.action, opacity: send.busy || !comment.trim() ? 0.4 : 1 }]}
             >
-              <SymbolView name="paperplane.fill" size={18} tintColor="#fff" />
+              <SymbolView name="paperplane.fill" size={18} tintColor={c.onAction} />
             </Press>
           </View>
         </View>
@@ -265,7 +265,7 @@ function ReportSheet({ target, c, onClose, onDone }: { target: Target; c: Palett
             <Text style={{ color: c.danger, fontSize: 17, fontWeight: '700', opacity: send.busy ? 0.4 : 1 }}>보내기</Text>
           </Press>
         </View>
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 8, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 24 }, READABLE]} keyboardShouldPersistTaps="handled">
           <Text style={[s.label, { color: c.muted }]}>왜 신고하나요?</Text>
           <View accessibilityRole="radiogroup" style={s.chips}>
             {REPORT_REASONS.map((r) => (

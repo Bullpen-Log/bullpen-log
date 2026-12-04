@@ -19,7 +19,7 @@ import type { TrainingToday } from '@/lib/report/training-today-data';
 import { HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -375,7 +375,7 @@ export default function ProgramStartScreen() {
       primary = todayError ? { label: '오늘 운동 다시 불러오기', onPress: () => void registered() } : { label: '불러오는 중', busy: true, onPress: () => undefined };
       note = todayError ? '프로그램은 등록됐어요. 오늘 운동 정보만 다시 불러와요.' : null;
     } else if (card?.kind === 'needCheckin') {
-      primary = { label: '체크인하기', onPress: () => openCheckin(`/training/program/${choice.id}`) };
+      primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card && card.kind === 'go' && card.todayState !== 'finished') {
       primary = { label: '오늘 운동 확인', onPress: () => router.replace('/training/program-today' as Href) };
@@ -390,7 +390,7 @@ export default function ProgramStartScreen() {
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title={title} onBack={back} backDisabled={phase === 'checking'} />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: 24 }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
         {step !== 'result' ? (
           <View style={st.steps} accessibilityLabel={`${['prepare', 'compose', 'review'].indexOf(step) + 1} / 3단계`}>
             {(['prepare', 'compose', 'review'] as const).map((x, i) => (
@@ -807,19 +807,19 @@ function PickSheet({
 const st = StyleSheet.create({
   steps: { flexDirection: 'row', gap: 4 },
   stepDot: { flex: 1, height: 4, borderRadius: 2 },
-  title: { fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-  section: { fontSize: 18, fontWeight: '700' },
+  title: TYPE.hero,
+  section: TYPE.section,
   input: { minHeight: 50, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 17 },
   option: { minHeight: 52, borderRadius: 14, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   gear: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   box: { borderRadius: 16, padding: 14, gap: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  list: { borderRadius: 18, paddingHorizontal: 14 },
+  list: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56 },
   chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   inline: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
-  body: { fontSize: 15, lineHeight: 21 },
-  bodyBold: { fontSize: 15, fontWeight: '600' },
-  small: { fontSize: 13, lineHeight: 18 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
+  small: TYPE.sub,
 });

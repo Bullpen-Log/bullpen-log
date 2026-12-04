@@ -1,13 +1,15 @@
+import { ActionButton } from '~/shell/action-button';
+import { InstructionText } from '~/shell/instruction-text';
 import * as Haptics from 'expo-haptics';
 import { CHECK_CONNECTION } from '@/lib/offline';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { DRILL_THROW_TEXT, FILM_VERDICTS, type DrillThrowNote, type FilmNote, type FilmVerdict } from '@/lib/mechanics/program';
 import { rpc, RpcError } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { Press } from '~/shell/press';
 
@@ -69,11 +71,7 @@ export function Description({ guideId, inline = false, c }: { guideId: string; i
           설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 받기</Text>
         </Text>
       </Press>
-    ) : got?.text ? (
-      <Text selectable style={[s.body, { color: c.ink }]}>
-        {got.text}
-      </Text>
-    ) : null;
+    ) : got?.text ? <InstructionText text={got.text} c={c} /> : null;
   return (
     <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Press
@@ -99,11 +97,7 @@ export function Description({ guideId, inline = false, c }: { guideId: string; i
                 설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 받기</Text>
               </Text>
             </Press>
-          ) : got ? (
-            <Text selectable style={[s.body, { color: c.ink }]}>
-              {got.text}
-            </Text>
-          ) : null}
+          ) : got?.text ? <InstructionText text={got.text} c={c} /> : null}
         </View>
       ) : null}
     </View>
@@ -147,7 +141,7 @@ export function ThrowNoteCard({ note, c }: { note: DrillThrowNote; c: Palette })
           }}
           accessibilityRole="link" style={[s.chip, { backgroundColor: c.sky + '1a' }]}>
           <Text style={[s.smallBold, { color: c.link }]}>{DRILL_THROW_TEXT.record}</Text>
-          <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={c.sky} />
+          <SymbolView name="chevron.right" size={11} weight="semibold" tintColor={c.link} />
         </Press>
         {[DRILL_THROW_TEXT.done, DRILL_THROW_TEXT.skip].map((t) => (
           <Press key={t} onPress={() => void close()} disabled={pending} accessibilityRole="button" style={[s.textBtn, { opacity: pending ? 0.5 : 1 }]}>
@@ -168,11 +162,14 @@ export function FilmVerdictButtons({ session, current = null, c }: { session: nu
   const [response, setResponse] = useState<'clear' | 'pain' | 'unknown'>(current?.response ?? 'unknown');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
   const pick = async (verdict: FilmVerdict) => {
-    if (pending) return;
+    if (saving.current) return;
+    saving.current = true;
     setPending(true);
     setError(null);
     const res = await act<{ ok: true }>('mechanics.recordMechanicsFilm', verdict, { comparable, transferred, response });
+    saving.current = false;
     setPending(false);
     if ('error' in res) setError(res.error);
     else {
@@ -187,10 +184,37 @@ export function FilmVerdictButtons({ session, current = null, c }: { session: nu
       {[
         { label: '같은 조건에서 촬영했어요', on: comparable, toggle: () => setComparable(!comparable) },
         { label: '드릴 밖 실제 투구에서도 유지됐어요', on: transferred, toggle: () => setTransferred(!transferred) },
-      ].map((x) => <Press key={x.label} onPress={x.toggle} accessibilityRole="checkbox" accessibilityState={{ checked: x.on }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={[s.small, { color: c.ink }]}>{x.on ? '☑' : '☐'} {x.label}</Text></Press>)}
+      ].map((x) => (
+        <Press
+          key={x.label}
+          onPress={() => { if (!saving.current) x.toggle(); }}
+          disabled={pending}
+          accessibilityRole="checkbox"
+          accessibilityLabel={x.label}
+          accessibilityState={{ checked: x.on, disabled: pending }}
+          style={{ minHeight: 44, justifyContent: 'center', opacity: pending ? 0.6 : 1 }}
+        >
+          <Text style={[s.small, { color: c.ink }]}>{x.on ? '☑' : '☐'} {x.label}</Text>
+        </Press>
+      ))}
       <Text style={[s.smallBold, { color: c.muted }]}>연습 후·다음 날 팔 반응</Text>
-      <View style={s.grid}>
-        {([{ value: 'clear', label: '통증 없었어요' }, { value: 'pain', label: '통증 있었어요' }, { value: 'unknown', label: '아직 몰라요' }] as const).map((x) => <Press key={x.value} onPress={() => setResponse(x.value)} accessibilityRole="button" accessibilityState={{ selected: response === x.value }} style={[s.cell, { backgroundColor: response === x.value ? c.sky + '20' : c.chip }]}><Text style={[s.small, { color: c.ink }]}>{x.label}</Text></Press>)}
+      <View style={s.grid} accessibilityRole="radiogroup" accessibilityLabel="연습 후·다음 날 팔 반응">
+        {([{ value: 'clear', label: '통증 없었어요' }, { value: 'pain', label: '통증 있었어요' }, { value: 'unknown', label: '아직 몰라요' }] as const).map((x) => {
+          const on = response === x.value;
+          return (
+            <Press
+              key={x.value}
+              onPress={() => { if (!saving.current) setResponse(x.value); }}
+              disabled={pending}
+              accessibilityRole="radio"
+              accessibilityLabel={x.label}
+              accessibilityState={{ checked: on, disabled: pending }}
+              style={[s.cell, { backgroundColor: on ? c.action : c.chip, opacity: pending ? 0.6 : 1 }]}
+            >
+              <Text style={[s.small, { color: on ? c.onAction : c.ink }]}>{on ? '✓ ' : ''}{x.label}</Text>
+            </Press>
+          );
+        })}
       </View>
       <View accessibilityLabel="처음 영상과 견준 결과" style={s.grid}>
         {FILM_VERDICTS.map((v) => {
@@ -203,10 +227,10 @@ export function FilmVerdictButtons({ session, current = null, c }: { session: nu
               onPress={() => void pick(v.value)}
               disabled={pending}
               accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              style={[s.cell, { backgroundColor: on ? c.sky : c.chip, opacity: pending ? 0.6 : 1 }]}
+              accessibilityState={{ selected: on, disabled: pending }}
+              style={[s.cell, { backgroundColor: on ? c.action : c.chip, opacity: pending ? 0.6 : 1 }]}
             >
-              <Text style={[s.smallBold, s.center, { color: on ? '#fff' : c.ink }]}>
+              <Text style={[s.smallBold, s.center, { color: on ? c.onAction : c.ink }]}>
                 {on ? '✓ ' : ''}
                 {v.label}
               </Text>
@@ -277,14 +301,7 @@ export function LevelOffer({
           <Text style={[s.blockTitle, { color: c.ink }]}>{title}</Text>
           <Text style={[s.body, { color: c.ink }]}>{detail}</Text>
           <View style={s.grid}>
-            <Press
-              onPress={() => void start()}
-              disabled={pending}
-              accessibilityRole="button"
-              style={[s.cell, { backgroundColor: c.sky, opacity: pending ? 0.6 : 1 }]}
-            >
-              <Text style={[s.bodyBold, { color: '#fff' }]}>{pending ? '바꾸는 중…' : `${level.name} 시작`}</Text>
-            </Press>
+            <ActionButton label={pending ? '바꾸는 중…' : `${level.name} 시작`} onPress={() => void start()} disabled={pending} />
             <Press onPress={() => setState('keep')} disabled={pending} accessibilityRole="button" style={[s.cell, { backgroundColor: c.chip }]}>
               <Text style={[s.bodyBold, { color: c.ink }]}>{keepLabel}</Text>
             </Press>
@@ -297,7 +314,7 @@ export function LevelOffer({
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 12, paddingHorizontal: 14 },
+  card: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   head: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
   textBtn: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
   note: { borderRadius: 12, padding: 12, gap: 8, alignSelf: 'stretch' },
@@ -307,9 +324,9 @@ const s = StyleSheet.create({
   cell: { flex: 1, minHeight: 48, borderRadius: 12, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
   block: { borderRadius: 16, padding: 16, gap: 12, alignSelf: 'stretch' },
   blockTitle: { fontSize: 17, fontWeight: '700', lineHeight: 23 },
-  small: { fontSize: 13, lineHeight: 18 },
+  small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },
-  body: { fontSize: 16, lineHeight: 24 },
-  bodyBold: { fontSize: 17, fontWeight: '600', lineHeight: 24 },
+  body: TYPE.body,
+  bodyBold: TYPE.card,
   center: { textAlign: 'center' },
 });
