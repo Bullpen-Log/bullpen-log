@@ -426,7 +426,7 @@ function ElementDetail({ name, hand }: { name: string; hand: string | null }) {
       <Section title="스스로 확인하기">
         <p className={PROSE}>{t(el.check)}</p>
       </Section>
-      <Section title="느낌 신호">
+      <Section title="이렇게 느껴 보세요">
         <ul className="space-y-1.5">
           {el.cues.map((c) => (
             <li

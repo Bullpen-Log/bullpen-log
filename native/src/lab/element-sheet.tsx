@@ -168,7 +168,7 @@ function Info({ c, what, why, cues, onBack }: { c: Palette; what: string | null;
       </View>
       {cues.length ? (
         <View style={s.block}>
-          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>느낌 신호</Text>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>이렇게 느껴 보세요</Text>
           {cues.map((q) => (
             <View key={q} style={[s.cue, { backgroundColor: c.chip }]}>
               <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>“{q}”</Text>

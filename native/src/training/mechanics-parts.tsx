@@ -628,7 +628,7 @@ function ElementDetail({ el, hand, c }: { el: MechanicsElement; hand: string | n
       {part('잘될 때 모습', el.good)}
       {part('이런 증상이 있으면', el.faults)}
       {part('스스로 확인하기', el.check)}
-      <Text style={[s.bodyBold, { color: c.ink }]}>느낌 신호</Text>
+      <Text style={[s.bodyBold, { color: c.ink }]}>이렇게 느껴 보세요</Text>
       {el.cues.map((cue) => (
         <Text key={cue} style={[s.bodyBold, s.box, { color: c.link, backgroundColor: c.sky + '14' }]}>
           “{cue}”
