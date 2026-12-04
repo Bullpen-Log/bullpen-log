@@ -10,7 +10,8 @@ import { Sheet } from '~/workout/sheets';
 import { Gauge, StatusTag, toneOf } from './report';
 
 /**
- * 동작 타일을 누르면 뜨는 창 — 무엇을 보는지 · 내 값과 좋아요 기준 · 기준 띠 · 이번 투구 한 줄 · 왜 중요한지 · 느낌 신호 · 장면 · 드릴.
+ * 동작 타일을 누르면 뜨는 창 — 처음엔 이번 투구 결과(내 값 · 좋아요 기준 · 기준 띠 · 한 줄 · 장면 · 드릴)만.
+ * 그 동작이 무엇인지 · 왜 중요한지 · 느낌 신호는 제목 옆 ⓘ 를 누를 때(2026-12-04 김민: "설명은 정보 아이콘 안으로").
  * 글은 모두 이미 있는 것: 판정 · 값은 리포트(report.ts), 설명 · 느낌 신호는 lib/mechanics/elements.ts.
  * 닫히는 동안에도 내용이 남게 마지막 동작을 붙들어 둔다(시트가 내려가는 0.2초 동안 빈 창이 보이지 않게).
  */
@@ -37,86 +38,153 @@ export function ElementSheet({
   const [shown, setShown] = useState(item);
   if (item && item !== shown) setShown(item);
   const it = item ?? shown;
+  /* ⓘ 설명을 연 동작 — 다른 동작을 열거나 창을 닫으면 결과부터 */
+  const [infoFor, setInfoFor] = useState<string | null>(null);
+  const info = it != null && infoFor === it.element;
   const el = it ? mechanicsElement(it.element) : undefined;
-  const good = it ? itemGood(it) : null;
   const side = hand === 'L' ? '좌투' : '우투';
-  const cue = el?.cues[0] ? sideText(el.cues[0], side) : null;
+  const close = () => {
+    setInfoFor(null);
+    onClose();
+  };
+  const infoButton = it ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={info ? `${it.element} 결과로` : `${it.element} 설명`}
+      accessibilityState={{ selected: info }}
+      hitSlop={10}
+      onPress={() => {
+        void Haptics.selectionAsync();
+        setInfoFor(info ? null : it.element);
+      }}
+      style={[s.info, info ? { backgroundColor: c.link, borderColor: c.link } : { borderColor: c.muted }]}
+    >
+      <Text style={[s.infoI, { color: info ? c.card : c.muted }]}>i</Text>
+    </Pressable>
+  ) : null;
   return (
-    <Sheet fit open={item != null} onClose={onClose} title={it?.element ?? ''} description={el ? sideText(el.line, side) : undefined} c={c}>
-      {it ? (
-        <View style={{ gap: 16 }}>
-          <View style={s.valueRow}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <StatusTag c={c} status={it.status} />
-              <Text style={[TYPE.num, { fontSize: 36, color: it.value == null ? c.lineStrong : it.status === 'note' ? c.ink : toneOf(c, it.status) }]}>{it.value ?? '–'}</Text>
-              {it.valueLabel ? <Text style={[TYPE.sub, { color: c.muted }]}>{it.valueLabel}</Text> : null}
-            </View>
-            {good ? (
-              <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                <Text style={[TYPE.sub, { color: c.muted }]}>좋아요 기준</Text>
-                <Text style={[TYPE.num, { fontSize: 19, color: c.ok }]}>{good}</Text>
-              </View>
-            ) : null}
-          </View>
-          {showsGauge(it) ? <Gauge c={c} g={it.gauge!} /> : null}
-          <Text style={[TYPE.reading, { color: c.ink }]}>{itemSay(it)}</Text>
-          {it.status === 'unsure' ? <Text style={[TYPE.sub, { color: c.muted }]}>{itemSub(it)}</Text> : null}
-          {it.status === 'note' && it.foot ? <Text style={[TYPE.sub, { color: c.muted }]}>{it.foot}</Text> : null}
-          {it.status !== 'unsure' ? (
-            <View style={[s.why, { borderTopColor: c.line }]}>
-              <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>왜 중요해요</Text>
-              <Text style={[TYPE.body, { color: c.muted }]}>{WHY_SHORT[it.element]}</Text>
-            </View>
-          ) : null}
-          {cue ? (
-            <View style={[s.cue, { backgroundColor: c.chip }]}>
-              <Text style={[TYPE.sub, { color: c.muted }]}>느낌</Text>
-              <Text style={[TYPE.body, { color: c.ink, fontWeight: '600', flex: 1 }]}>{cue}</Text>
-            </View>
-          ) : null}
-          <View style={s.buttons}>
-            {it.frame != null ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={sceneLabel(it)}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  onScene(it);
-                  onClose();
-                }}
-                style={({ pressed }) => [s.btn, { backgroundColor: c.chip, opacity: pressed ? 0.7 : 1 }]}
-              >
-                <Text style={[TYPE.buttonCompact, { color: c.ink }]} numberOfLines={1}>
-                  ▶ 장면 보기
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void Haptics.selectionAsync();
-                if (hasRx) {
-                  onDrill(it.element);
-                  onClose();
-                } else pushOpen({ pathname: '/library/mechanics', params: { from: 'analysis', result: resultId, el: it.element } });
-              }}
-              style={({ pressed }) => [s.btn, { backgroundColor: hasRx ? c.action : c.chip, opacity: pressed ? 0.8 : 1 }]}
-            >
-              <Text style={[TYPE.buttonCompact, { color: hasRx ? c.onAction : c.link }]} numberOfLines={1}>
-                {hasRx ? '처방 드릴 보기' : '관련 드릴 찾기'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+    <Sheet fit open={item != null} onClose={close} title={it?.element ?? ''} titleAccessory={infoButton} c={c}>
+      {it && info ? <Info c={c} item={it} what={el ? sideText(el.what, side) : null} cues={el?.cues.map((q) => sideText(q, side)) ?? []} onBack={() => setInfoFor(null)} /> : null}
+      {it && !info ? (
+        <Result
+          c={c}
+          item={it}
+          hasRx={hasRx}
+          onScene={() => {
+            onScene(it);
+            close();
+          }}
+          onDrill={() => {
+            if (hasRx) {
+              onDrill(it.element);
+              close();
+            } else pushOpen({ pathname: '/library/mechanics', params: { from: 'analysis', result: resultId, el: it.element } });
+          }}
+        />
       ) : null}
     </Sheet>
   );
 }
 
+/** 이번 투구 결과 — 상태 · 내 값 · 좋아요 기준 · 기준 띠 · 한 줄 · 장면 · 드릴 */
+function Result({ c, item: it, hasRx, onScene, onDrill }: { c: Palette; item: ReportItem; hasRx: boolean; onScene: () => void; onDrill: () => void }) {
+  const good = itemGood(it);
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={s.valueRow}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <StatusTag c={c} status={it.status} />
+          <Text style={[TYPE.num, { fontSize: 36, color: it.value == null ? c.lineStrong : it.status === 'note' ? c.ink : toneOf(c, it.status) }]}>{it.value ?? '–'}</Text>
+          {it.valueLabel ? <Text style={[TYPE.sub, { color: c.muted }]}>{it.valueLabel}</Text> : null}
+        </View>
+        {good ? (
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <Text style={[TYPE.sub, { color: c.muted }]}>좋아요 기준</Text>
+            <Text style={[TYPE.num, { fontSize: 19, color: c.ok }]}>{good}</Text>
+          </View>
+        ) : null}
+      </View>
+      {showsGauge(it) ? <Gauge c={c} g={it.gauge!} /> : null}
+      <Text style={[TYPE.reading, { color: c.ink }]}>{itemSay(it)}</Text>
+      {it.status === 'unsure' ? <Text style={[TYPE.sub, { color: c.muted }]}>{itemSub(it)}</Text> : null}
+      {it.status === 'note' && it.foot ? <Text style={[TYPE.sub, { color: c.muted }]}>{it.foot}</Text> : null}
+      <View style={s.buttons}>
+        {it.frame != null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={sceneLabel(it)}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              onScene();
+            }}
+            style={({ pressed }) => [s.btn, { backgroundColor: c.chip, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={[TYPE.buttonCompact, { color: c.ink }]} numberOfLines={1}>
+              ▶ 장면 보기
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onDrill();
+          }}
+          style={({ pressed }) => [s.btn, { backgroundColor: hasRx ? c.action : c.chip, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Text style={[TYPE.buttonCompact, { color: hasRx ? c.onAction : c.link }]} numberOfLines={1}>
+            {hasRx ? '처방 드릴 보기' : '관련 드릴 찾기'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** ⓘ 설명 — 어떤 동작인지 · 왜 중요한지 · 느낌 신호 */
+function Info({ c, item, what, cues, onBack }: { c: Palette; item: ReportItem; what: string | null; cues: string[]; onBack: () => void }) {
+  return (
+    <View style={{ gap: 18 }}>
+      {what ? (
+        <View style={s.block}>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>어떤 동작인가요</Text>
+          <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{what}</Text>
+        </View>
+      ) : null}
+      <View style={s.block}>
+        <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>왜 중요해요</Text>
+        <Text style={[TYPE.body, { color: c.ink, lineHeight: 23 }]}>{WHY_SHORT[item.element]}</Text>
+      </View>
+      {cues.length ? (
+        <View style={s.block}>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>느낌 신호</Text>
+          {cues.map((q) => (
+            <View key={q} style={[s.cue, { backgroundColor: c.chip }]}>
+              <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>“{q}”</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          void Haptics.selectionAsync();
+          onBack();
+        }}
+        style={({ pressed }) => [s.btn, { backgroundColor: c.chip, opacity: pressed ? 0.7 : 1 }]}
+      >
+        <Text style={[TYPE.buttonCompact, { color: c.ink }]}>이번 투구 결과 보기</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  info: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  infoI: { fontSize: 13, lineHeight: 15, fontWeight: '800', fontStyle: 'italic' },
   valueRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  why: { gap: 4, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
-  cue: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  block: { gap: 6 },
+  cue: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
   buttons: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
 });

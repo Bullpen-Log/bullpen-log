@@ -30,6 +30,7 @@ export function Sheet({
   onClose,
   title,
   description,
+  titleAccessory,
   footer,
   children,
   c,
@@ -39,6 +40,8 @@ export function Sheet({
   onClose: () => void;
   title: string;
   description?: string;
+  /** 제목 바로 옆에 붙는 것(3D 리포트 동작 창의 ⓘ 설명 단추) */
+  titleAccessory?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
   c: Palette;
@@ -72,7 +75,14 @@ export function Sheet({
   const head = (
     <View style={st.head}>
       <View style={{ flex: 1 }}>
-        <Text style={[st.title, { color: c.ink }]}>{title}</Text>
+        {titleAccessory ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={[st.title, { color: c.ink, flexShrink: 1 }]}>{title}</Text>
+            {titleAccessory}
+          </View>
+        ) : (
+          <Text style={[st.title, { color: c.ink }]}>{title}</Text>
+        )}
         {description ? <Text style={[st.desc, { color: c.muted }]}>{description}</Text> : null}
       </View>
       <Press onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={st.close}>
