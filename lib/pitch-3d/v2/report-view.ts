@@ -85,3 +85,46 @@ export function itemGood(i: ReportItem): string | null {
   const at = i.foot?.lastIndexOf('좋아요는 ') ?? -1;
   return at >= 0 ? i.foot!.slice(at + 5) : null;
 }
+
+/* ───────────────────────────── 종합 등급(2026-12-04 김민: 결과 맨 위 카드) ───────────────────────────── */
+
+export type ReportGradeLetter = 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D';
+/** tone = 고리 · 글자 색(good 초록 · mid 파랑 · low 노랑). letter 가 null 이면 등급 없음(판정한 동작이 적다) */
+export type ReportGrade = { letter: ReportGradeLetter | null; tone: 'good' | 'mid' | 'low' | null; line: string };
+
+/** 등급에 넣는 상태의 점수 — 참고 · 확인 어려움은 빼고 평균. 점수는 화면에 안 보인다(등급만) */
+const GRADE_POINTS: Partial<Record<ReportItem['status'], number>> = { good: 100, fair: 75, edge: 50, improve: 25 };
+/** 판정한 동작이 이보다 적으면 등급을 매기지 않는다 */
+export const GRADE_MIN_ITEMS = 3;
+const GRADE_BANDS: [number, ReportGradeLetter][] = [
+  [90, 'A'],
+  [80, 'B+'],
+  [70, 'B'],
+  [60, 'C+'],
+  [50, 'C'],
+];
+const KO_COUNT = ['', '한', '두', '세', '네', '다섯', '여섯'];
+
+/**
+ * 여섯 동작 판정의 요약 등급 — 동작마다 같은 무게(구속과 견준 무게가 없어서). 고칠 점이 하나라도 있으면 평균이 90 을 못 넘어 A 가 안 나온다.
+ * 옛 판정 기준(criteria)의 결과에도 그 상태대로 매긴다(2026-12-04 김민). 총평 한 줄은 동작 이름을 쓰지 않는다 — 밑 타일이 말한다.
+ */
+export function reportGrade(r: PitchReport): ReportGrade {
+  const pts = r.items.map((i) => GRADE_POINTS[i.status]).filter((p): p is number => p != null);
+  if (pts.length < GRADE_MIN_ITEMS)
+    return { letter: null, tone: null, line: pts.length === 0 ? '판정한 동작이 없어요' : `판정한 동작이 ${KO_COUNT[pts.length]} 개뿐이에요` };
+  const avg = pts.reduce((a, b) => a + b, 0) / pts.length;
+  const letter = GRADE_BANDS.find(([min]) => avg >= min)?.[1] ?? 'D';
+  const t = reportTally(r);
+  const line =
+    t.bad > 0
+      ? `고칠 점이 ${KO_COUNT[t.bad]} 군데 있어요`
+      : t.fair === 0
+        ? pts.length === r.items.length
+          ? '여섯 동작이 고르게 좋아요'
+          : '잰 동작이 모두 좋아요'
+        : t.good >= t.fair
+          ? '좋은 동작이 많아요'
+          : '크게 틀린 곳은 없어요';
+  return { letter, tone: letter === 'A' ? 'good' : letter.startsWith('B') ? 'mid' : 'low', line };
+}

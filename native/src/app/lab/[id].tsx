@@ -1,16 +1,14 @@
-import { LabPracticeCard } from '~/lab/practice-card';
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import { File } from 'expo-file-system';
 import { ScrollLockScope } from '~/shell/scroll-lock';
-import { SymbolView } from 'expo-symbols';
 import { Icon } from '~/shell/icon';
 import { type Href, router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { useEventListener } from 'expo';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Alert,
@@ -24,7 +22,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
-import type { ReportItem } from '@/lib/pitch-3d/v2/report';
+import { REPORT_CRITERIA, type ReportItem } from '@/lib/pitch-3d/v2/report';
 import { reportExportHtml } from '@/lib/pitch-3d/v2/report-export';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppAnalysisConsent } from '@/app/actions/analysis-consent';
@@ -36,9 +34,10 @@ import { useLoad } from '~/community/parts';
 import { Lab3D, type Lab3DHandle, type LabTransport } from '~/lab/lab-3d';
 import { GuideLink } from '~/lab/parts';
 import { LabProgress, type LabAction, type LabPhase } from '~/lab/progress';
-import { CompareCard, ElementList, RxCard, STAGE_BG, Summary } from '~/lab/report';
+import { ElementTiles, GradeCard, RxCard, STAGE_BG } from '~/lab/report';
+import { ElementSheet } from '~/lab/element-sheet';
 import { rpc, RpcError } from '~/lib/rpc';
-import { TYPE, usePalette, type Palette } from '~/lib/ui';
+import { usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
@@ -51,8 +50,8 @@ import { READABLE_WIDE, TwoColumns } from '~/lib/layout';
  * 화면이 보이고 앱이 앞에 있는 동안 5초마다, 그리고 돌아올 때(화면 · 앱) 바로 checkPitch3dV2 를 부른다. 답은 지금 작업 번호와 견줘 다른 작업의 늦은 답을
  * 버린다. 묻기 실패는 분석 실패가 아니다(마지막 상태를 두고 '상태 다시 확인'). 끝나도 결과로 저절로 넘기지 않는다 — '결과 보기'를 누를 때.
  *
- * 결과가 있으면 차례: 머리(촬영 정보) → 한눈 요약(Summary) → 3D → 원본과 비교 → 동작 여섯 줄(ElementList) →
- * 추천 훈련 또는 다음 행동 → 지난번과 견주기 → 분석 상세. 3D 칸만 사이트 app/embed/lab/[id] 웹뷰(~/lab/lab-3d.tsx) — 판정 · 숫자는 서버 loadAppLabDetail.
+ * 결과가 있으면 차례(2026-12-04 김민 확정 시안 A): 머리(저장 · 공유 하나) → 촬영 정보 한 줄 → 3D(위 '원본' 칩) → [결과 | 드릴] —
+ * 결과 = 종합 등급 · 동작 여섯 타일(누르면 동작 창 ~/lab/element-sheet), 드릴 = 추천 훈련. 3D 칸만 사이트 app/embed/lab/[id] 웹뷰(~/lab/lab-3d.tsx) — 판정 · 숫자는 서버 loadAppLabDetail.
  *
  * 원본은 처음엔 하나도 만들지 않는다(재생기 · 받기 · 시계 맞추기 0). '원본과 비교'를 누르면 고른 쪽(옆 또는 뒤) 하나만 붙이고, 바꾸면 앞의 것을 떼고
  * 새 것을 붙인다(재생기는 컴포넌트와 함께 풀린다 — useVideoPlayer). 붙은 재생기는 3D 시계를 따라간다(lib/pitch-3d/v2/video-sync.ts followTick — 재생 중엔
@@ -197,7 +196,7 @@ export default function LabScreen() {
   return <ResultView c={c} data={data} active={active} doneAgain={live?.status === 'done' && live.id === jobId && data.shown !== jobId} onReload={reload} />;
 }
 
-function Header({ c, title }: { c: Palette; title: string }) {
+function Header({ c, title, right }: { c: Palette; title: string; right?: ReactNode }) {
   const inset = useSafeAreaInsets();
   return (
     <View style={[s.header, { paddingTop: inset.top + 4, backgroundColor: c.page, borderBottomColor: c.line }]}>
@@ -207,7 +206,7 @@ function Header({ c, title }: { c: Palette; title: string }) {
       <Text accessibilityRole="header" numberOfLines={1} style={[s.headTitle, { color: c.ink }]}>
         {title}
       </Text>
-      <View style={s.iconBtn} />
+      {right ?? <View style={s.iconBtn} />}
     </View>
   );
 }
@@ -382,9 +381,12 @@ function AttestBox({ checked, onChange, c }: { checked: boolean; onChange: (v: b
 
 function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data: AppLabDetail; active: boolean; doneAgain: boolean; onReload: () => void }) {
   const inset = useSafeAreaInsets();
-  /* 3D 칸(높이 = 폭 × 1.25 + 조작부)이 화면 높이의 절반을 넘지 않게 — 결론과 3D 가 같이 읽히게 */
+  /* 3D 그림 칸(폭 × 1.25, 밑 조작부 따로)을 화면 높이의 36% 까지 — 등급 · 여섯 타일이 한두 번 굴림 안에 들게(2026-12-04 김민: "밑으로 길게 싫다") */
   const { height: winH } = useWindowDimensions();
-  const stageMax = Math.max(260, Math.min((winH - inset.top - 56 - 132 - 40) / 1.25, (winH * 0.5) / 1.25));
+  const stageMax = Math.max(220, (winH * 0.36) / 1.25);
+  const [tab, setTab] = useState<'result' | 'drill'>('result');
+  const [sheet, setSheet] = useState<ReportItem | null>(null);
+  const [drillFocus, setDrillFocus] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const content = useRef<ComponentRef<typeof View>>(null);
   const stage = useRef<ComponentRef<typeof View>>(null);
@@ -438,11 +440,21 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
       setExporting(null);
     }
   };
-  const chooseVideoDestination = () => Alert.alert('3D 영상 저장·공유', '화면을 돌려 고른 각도와 재생 속도로 3D 영상을 만들어요. 원본 영상과 소리는 포함되지 않아요.', [
-    { text: '사진 앱에 저장', onPress: () => void exportVideo('photos') },
-    { text: '파일 저장·공유', onPress: () => void exportVideo('share') },
-    { text: '취소', style: 'cancel' },
-  ]);
+  /* 저장 · 공유는 오른쪽 위 하나로(2026-12-04 — 본문의 큰 단추 둘을 걷었다). 3D 영상은 지금 각도 · 빠르기 그대로, 3D 를 못 불러왔거나 다시 분석 중이면 뺀다 */
+  const shareMenu = () => {
+    if (exportBusy.current) return;
+    const video = !viewerFailed && !active;
+    Alert.alert('저장 · 공유', undefined, [
+      { text: '리포트 PDF', onPress: () => void exportReport() },
+      ...(video
+        ? [
+            { text: '3D 영상 · 사진 앱에 저장', onPress: () => void exportVideo('photos') },
+            { text: '3D 영상 · 파일로 공유', onPress: () => void exportVideo('share') },
+          ]
+        : []),
+      { text: '취소', style: 'cancel' as const },
+    ]);
+  };
 
   /* ── 원본 비교: 하나만 ── */
   const sources = data.videos.filter((v) => v.url);
@@ -550,20 +562,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
 
   /* 원본 보기 버튼 — 3D 가 있으면 '원본과 비교', 없으면 '원본으로 확인' */
   const compareBlock =
-    sources.length === 0 ? null : compare == null ? (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          void Haptics.selectionAsync();
-          if (viewerFailed) void ensureShifts();
-          openCompare('side');
-        }}
-        style={({ pressed }) => [s.compareBtn, { backgroundColor: c.card, boxShadow: c.float, opacity: pressed ? 0.75 : 1 }]}
-      >
-        <Icon name="film" size={18} color={c.sky} />
-        <Text style={[s.bodyBold, { color: c.ink }]}>{viewerFailed ? '원본으로 확인' : '원본과 비교'}</Text>
-      </Pressable>
-    ) : (
+    sources.length === 0 || compare == null ? null : (
       <View style={[s.compareBox, { backgroundColor: c.card, boxShadow: c.float }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ flex: 1 }}>
@@ -593,24 +592,33 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
       </View>
     );
 
-  /* 머리는 투구 이름(올린 때), 밑줄에 찍은 때 · 촬영 조건 · '이번 한 구 기준' */
-  const sub = [data.when, report.ground === 'flat' ? '평지' : '마운드', report.hand === 'L' ? '왼손' : '오른손'].filter(Boolean).join(' · ');
+  /* 머리 밑 한 줄 — 투구 이름(기본은 찍은 날짜) · 촬영 조건 */
+  const sub = [data.title, report.ground === 'flat' ? '평지' : '마운드', report.hand === 'L' ? '왼손' : '오른손'].filter(Boolean).join(' · ');
+  const share = (
+    <Pressable onPress={shareMenu} disabled={!!exporting} accessibilityRole="button" accessibilityLabel="저장 · 공유" style={s.iconBtn}>
+      {exporting ? <ActivityIndicator color={c.link} /> : <Icon name="share" size={20} color={c.link} />}
+    </Pressable>
+  );
   return (
     <View style={[s.fill, { backgroundColor: c.page }]}>
       {/* 왼쪽 끝에서 3D 를 돌리면 아이폰 '뒤로 쓸기'가 먼저 잡아 화면이 넘어갔다(2026-10-21 김민) — 이 화면은 쓸어 닫기를 끈다(‹ 단추로 나감) */}
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <Header c={c} title="분석 결과" />
+      <Header c={c} title="분석 결과" right={share} />
       <ScrollLockScope>
         {(scrollEnabled) => (
-          <ScrollView ref={scroll} innerViewRef={content} scrollEnabled={scrollEnabled} contentContainerStyle={[{ padding: 16, paddingBottom: inset.bottom + 32, gap: 20 }, READABLE_WIDE]}>
-            <View style={{ gap: 4 }}>
-              <Text style={[TYPE.section, { color: c.ink }]}>{data.title}</Text>
-              <Text style={[s.small, { color: c.muted }]}>{sub}</Text>
-              {r.handNote ? <Text style={[s.small, { color: c.muted }]}>{r.handNote}</Text> : null}
+          <ScrollView ref={scroll} innerViewRef={content} scrollEnabled={scrollEnabled} contentContainerStyle={[{ padding: 16, paddingTop: 10, paddingBottom: inset.bottom + 32, gap: 12 }, READABLE_WIDE]}>
+            <View style={{ gap: 2 }}>
+              <Text numberOfLines={1} style={[s.small, s.center, { color: c.muted }]}>
+                {sub}
+              </Text>
+              {r.handNote ? <Text style={[s.small, s.center, { color: c.muted }]}>{r.handNote}</Text> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!exporting }} disabled={!!exporting} onPress={() => void exportReport()} style={[s.exportButton, { backgroundColor: c.card, borderColor: c.line }]}>
-              <Text style={[s.bodyBold, { color: c.link }]}>{exporting === 'report' ? '리포트 만드는 중…' : '리포트 PDF 저장·공유'}</Text>
-            </Pressable>
+            {exporting ? (
+              <View style={[s.notice, { backgroundColor: c.card, borderColor: c.line }]} accessibilityLiveRegion="polite">
+                <ActivityIndicator />
+                <Text style={[s.small, { flex: 1, color: c.ink }]}>{exporting === 'report' ? '리포트를 만들고 있어요' : `3D 영상을 만들고 있어요 ${Math.round(exportProgress * 100)}%`}</Text>
+              </View>
+            ) : null}
             {doneAgain ? (
               <Pressable onPress={onReload} accessibilityRole="button" style={[s.notice, { backgroundColor: c.skyTint, borderColor: c.line }]}>
                 <Text style={[s.small, { flex: 1, color: c.ink }]}>다시 분석이 끝났어요. 지금 보이는 건 이전 결과예요.</Text>
@@ -624,10 +632,6 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
             <TwoColumns
               left={(boxW) => (
                 <View style={{ gap: 12 }}>
-                  <Summary c={c} report={report} onScene={onScene} />
-                  <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink, marginTop: 8, paddingHorizontal: 4 }]}>
-                    3D 동작
-                  </Text>
                   <View ref={stage} accessibilityLabel="3D 동작" style={[s.stage, { backgroundColor: STAGE_BG }]}>
                     <View style={{ width: Math.min(boxW - 20, stageMax), alignSelf: 'center' }}>
                       {/* 다시 분석이 끝나 새 결과로 바뀔 때만 새로 연다(key) — 원본을 여닫거나 요소를 골라도 그대로 */}
@@ -644,98 +648,75 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
                       />
                       {active && data.waiting ? <Reanalyzing /> : null}
                     </View>
+                    {/* 원본과 같이 보기 — 3D 를 못 불러왔으면 원본만(재생기 기본 조작) */}
+                    {sources.length > 0 && compare == null ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={viewerFailed ? '원본으로 확인' : '원본과 같이 보기'}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          if (viewerFailed) void ensureShifts();
+                          openCompare('side');
+                        }}
+                        hitSlop={6}
+                        style={({ pressed }) => [s.srcChip, { opacity: pressed ? 0.7 : 1 }]}
+                      >
+                        <Icon name="film" size={14} color="#e8eef7" />
+                        <Text style={[s.smallBold, { color: '#e8eef7' }]}>원본</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!exporting || viewerFailed || active }} disabled={!!exporting || viewerFailed || active} onPress={chooseVideoDestination} style={[s.exportButton, { backgroundColor: c.card, borderColor: c.line, opacity: viewerFailed || active ? 0.5 : 1 }]}>
-                    <Text style={[s.bodyBold, { color: c.link }]}>{exporting === 'video' ? `3D 영상 만드는 중 ${Math.round(exportProgress * 100)}%` : '현재 각도로 3D 영상 저장·공유'}</Text>
-                  </Pressable>
                   {compareBlock}
                 </View>
               )}
               right={
                 <>
-                  <ElementList c={c} report={report} onPick={(it) => jump(it.frame, false)} onScene={onScene} />
-                  <RxCard c={c} report={report} mine={r.mine} focus={r.focus} resultId={data.id} />
-                  {r.mine ? <LabPracticeCard key={data.id} id={data.id} suggestedGoal={report.rx[0]?.cue ?? ''} /> : null}
-                  {r.previous ? <CompareCard c={c} prev={r.previous} /> : null}
-                  <Details c={c} r={r} active={active} id={data.id} req={data.request} onJump={jump} onStarted={onReload} />
+                  <Segmented
+                    label="리포트 칸"
+                    value={tab}
+                    onChange={(v) => {
+                      void Haptics.selectionAsync();
+                      setTab(v);
+                    }}
+                    options={[
+                      { value: 'result', label: '결과' },
+                      { value: 'drill', label: '드릴' },
+                    ]}
+                  />
+                  {tab === 'result' ? (
+                    <>
+                      <GradeCard c={c} report={report} />
+                      <ElementTiles
+                        c={c}
+                        report={report}
+                        onOpen={(it) => {
+                          setSheet(it);
+                          jump(it.frame, false);
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <RxCard key={drillFocus ?? ''} c={c} report={report} mine={r.mine} focus={r.focus} resultId={data.id} openElement={drillFocus} />
+                  )}
                 </>
               }
             />
           </ScrollView>
         )}
       </ScrollLockScope>
-    </View>
-  );
-}
-
-/** 접힌 '분석 상세' — 측정값 · 오차 범위 · 엔진 · 다시 분석(첫 화면을 채우지 않게 맨 아래) */
-function Details({
-  c,
-  r,
-  active,
-  id,
-  req,
-  onJump,
-  onStarted,
-}: {
-  c: Palette;
-  r: NonNullable<AppLabDetail['result']>;
-  active: boolean;
-  id: string;
-  req: AppLabDetail['request'];
-  onJump: (frame: number | null) => void;
-  onStarted: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={[s.list, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Pressable
-        onPress={() => setOpen((v) => !v)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        style={({ pressed }) => [s.metric, pressed && { opacity: 0.6 }]}
-      >
-        <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>분석 상세</Text>
-        <Text style={[s.small, { color: c.muted }]}>{open ? '' : '측정값 · 범위 · 다시 분석'}</Text>
-        <SymbolView name={open ? 'chevron.up' : 'chevron.down'} size={14} tintColor={c.muted} />
-      </Pressable>
-      {open && (
-        <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
-          {r.stale && !active && <Text style={[s.small, { color: c.ink }]}>엔진이 나아졌어요. 다시 분석하면 새 엔진으로 볼 수 있어요.</Text>}
-          {active && <Text style={[s.small, { color: c.ink }]}>다시 분석 중이에요. 끝날 때까지 이전 결과를 보여 줘요.</Text>}
-          {!active ? <RequestPanel id={id} req={req} onStarted={onStarted} c={c} /> : null}
-          <Text style={[s.small, { color: c.muted }]}>누르면 그 장면으로 가요.</Text>
-          <View>
-            {r.rows.map((m, i) => (
-              <Pressable
-                key={m.key}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  onJump(m.frame);
-                }}
-                accessibilityRole="button"
-                style={({ pressed }) => [s.metricRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, pressed && { opacity: 0.6 }]}
-              >
-                <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                  <Text style={[s.body, { color: c.ink }]}>{m.label}</Text>
-                  {m.experimental && <Tag c={c} text="실험" />}
-                  {m.check && <Tag c={c} text="확인 필요" warn />}
-                </View>
-                <Text style={[s.numeric, { color: c.ink }]}>
-                  {m.value}
-                  {m.unit}
-                  <Text style={[s.small, { color: c.muted }]}>
-                    {' '}±{m.pm}
-                    {m.unit}
-                  </Text>
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {r.warnings && <Text style={[s.small, { color: c.warn }]}>두 영상 사이 각도 · 초점 · 장면 수 때문에 오차 범위를 넓힌 값이 있어요.</Text>}
-          <Text style={[s.small, { color: c.muted }]}>{r.engineLine}</Text>
-        </View>
-      )}
+      <ElementSheet
+        c={c}
+        item={sheet}
+        hand={report.hand}
+        hasRx={report.criteria === REPORT_CRITERIA && report.rx.some((x) => x.element === sheet?.element)}
+        resultId={data.id}
+        onClose={() => setSheet(null)}
+        onScene={onScene}
+        onDrill={(el) => {
+          setDrillFocus(el);
+          setTab('drill');
+        }}
+      />
     </View>
   );
 }
@@ -829,60 +810,6 @@ function Reanalyzing() {
   );
 }
 
-/**
- * 다시 분석 걸기(분석 상세 안) — 동의 방식은 새 분석과 같다(useConsentMode). 영상 탓 실패면 고칠 것 한 줄 · '다른 영상으로 올리기'.
- * 검사 · 같은 영상 다시 막기 · 하루 실패 상한 · 동의 확인은 서버 requestPitch3dV2 가 한다.
- */
-function RequestPanel({ id, req, onStarted, c }: { id: string; req: AppLabDetail['request']; onStarted: () => void; c: Palette }) {
-  const { mode } = useConsentMode();
-  const [attest, setAttest] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!req.enabled) return null;
-  const submit = () => {
-    if (mode === 'need') return router.push('/lab/consent?from=new' as Href);
-    if (mode === 'attest' && !attest) return setError('동의를 확인해 주세요.');
-    setError(null);
-    setBusy(true);
-    void rpc<{ job: unknown } | { error: string }>('pitch-lab.requestPitch3dV2', { id, consent: true })
-      .then(
-        (r) => {
-          if ('error' in r) return setError(r.error);
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          onStarted();
-        },
-        () => onStarted()
-      )
-      .then(() => setBusy(false));
-  };
-  return (
-    <View style={{ gap: 10 }}>
-      {req.fix ? <Text style={[s.small, { color: c.ink }]}>{req.fix}</Text> : null}
-      {mode === 'attest' ? <AttestBox checked={attest} onChange={setAttest} c={c} /> : null}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {req.videoFault ? (
-          <Pressable onPress={() => router.push('/lab/new' as Href)} accessibilityRole="button" style={[s.pill, { flex: 1, backgroundColor: c.page }]}>
-            <Text style={[s.bodyBold, { color: c.ink, textAlign: 'center' }]}>다른 영상으로 분석</Text>
-          </Pressable>
-        ) : (
-          <Pressable onPress={submit} disabled={busy || mode === 'loading'} accessibilityRole="button" style={[s.pill, { flex: 1, backgroundColor: c.page, opacity: busy ? 0.5 : 1 }]}>
-            <Text style={[s.bodyBold, { color: c.ink, textAlign: 'center' }]}>{busy ? '보내는 중' : mode === 'need' ? '동의하고 다시 분석' : '다시 분석'}</Text>
-          </Pressable>
-        )}
-      </View>
-      {error ? <Text style={[s.smallBold, { color: c.danger }]}>{error}</Text> : null}
-    </View>
-  );
-}
-
-function Tag({ c, text, warn = false }: { c: Palette; text: string; warn?: boolean }) {
-  return (
-    <View style={[s.tag, { backgroundColor: warn ? c.warnBg : c.chip }]}>
-      <Text style={[s.tagText, { color: warn ? c.warn : c.muted }]}>{text}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   fill: { flex: 1 },
   centerBox: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
@@ -894,18 +821,11 @@ const s = StyleSheet.create({
   bodyBold: { fontSize: 15, fontWeight: '600' },
   small: { fontSize: 13, lineHeight: 18 },
   smallBold: { fontSize: 13, fontWeight: '600' },
-  numeric: { fontSize: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
   pill: { minHeight: 44, paddingHorizontal: 20, borderRadius: 22, justifyContent: 'center' },
-  exportButton: { minHeight: 48, paddingHorizontal: 16, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   video: { width: '100%', aspectRatio: 4 / 5, maxHeight: 420, borderRadius: 14, backgroundColor: '#000', overflow: 'hidden' },
   stage: { borderRadius: 24, padding: 10, overflow: 'hidden' },
-  compareBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, borderRadius: 25 },
+  srcChip: { position: 'absolute', top: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.14)' },
   compareBox: { borderRadius: 22, padding: 12, gap: 10 },
-  list: { borderRadius: 14, overflow: 'hidden' },
-  metric: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
-  metricRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 6 },
-  tag: { borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
-  tagText: { fontSize: 13 },
 });
 

@@ -5,28 +5,24 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   REPORT_STATUS_TEXT,
   REPORT_CRITERIA,
-  WHY_SHORT,
   prescriptionMessage,
   rxAction,
   type ElementRx,
   type FocusProgress,
   type PitchReport,
   type ReportGauge,
-  type ReportItem,
   type ReportStatus,
 } from '@/lib/pitch-3d/v2/report';
-import { ELEMENT_PLAIN, itemGood, itemSay, nextStepsOf, reportLead, reportTally, sceneLabel, showsGauge, type ReportNextStep } from '@/lib/pitch-3d/v2/report-view';
-import { compareDeltaText, compareRangeText, prevDateText, PREV_CONFIRM, type PreviousComparison } from '@/lib/pitch-3d/v2/compare-view';
+import { nextStepsOf, reportGrade, type ReportNextStep } from '@/lib/pitch-3d/v2/report-view';
 import { TYPE, type Palette } from '~/lib/ui';
 import { type Href, router } from 'expo-router';
 import { leaveTo } from '~/shell/web-nav';
 import { canOpen, noticeLocked, pushOpen } from '~/shell/release';
 
 /**
- * 투구 진단 리포트 조각(앱) — 한눈 요약(좋아요 · 보통 · 고칠 점 수 + 먼저 고칠 것 하나) · 동작 여섯 줄(눌러 펴기) · 추천 훈련 · 지난번과 견주기.
- * 2026-11-16 김민: "문구가 AI 같고 조잡해 정보가 안 들어온다" → 한 칸에 말 하나 · 숫자 하나, 범위 · 제한 설명은 편 칸 안으로.
- * 고르기 · 쉬운 말은 lib/pitch-3d/v2/report-view.ts. 3D 무대 · 원본 영상은 app/lab/[id].tsx.
- * 색은 sky · warn · ok 셋, 상태는 색 · 모양 · 글 셋으로 가른다.
+ * 투구 진단 리포트 조각(앱) — 종합 등급 · 동작 여섯 타일 · 추천 훈련(2026-12-04 김민 확정 시안 A: [결과 | 드릴] 두 칸, 아래로 길게 굴리지 않게).
+ * 동작 하나의 자세한 정보는 타일을 누르면 뜨는 창(./element-sheet.tsx). 고르기 · 쉬운 말 · 등급 계산은 lib/pitch-3d/v2/report-view.ts.
+ * 3D 무대 · 원본 영상 · 칸 고르기는 app/lab/[id].tsx. 색은 sky · warn · ok 셋, 상태는 색 · 모양 · 글 셋으로 가른다.
  */
 
 /** 3D 무대 판 — embed 화면 바탕과 같다 */
@@ -34,31 +30,31 @@ export const STAGE_BG = '#151722';
 
 /* ───────────────────────────── 상태 표시 ───────────────────────────── */
 
+export const toneOf = (c: Palette, st: ReportStatus) => (st === 'improve' || st === 'edge' ? c.warn : st === 'good' ? c.ok : c.muted);
+
 function dotStyle(c: Palette, st: ReportStatus) {
   switch (st) {
     case 'improve':
       return { backgroundColor: c.warn };
     case 'edge':
-      return { borderWidth: 2.5, borderColor: c.warn, backgroundColor: c.card };
+      return { borderWidth: 2, borderColor: c.warn };
     case 'fair':
       return { backgroundColor: c.lineStrong };
     case 'good':
       return { backgroundColor: c.ok };
-    /* 참고 = 수치를 잰 지표(실선 고리 + 가운데 점), 확인 못 함 = 점선 빈 고리 — 색만으로 가르지 않는다 */
+    /* 참고 = 실선 고리, 확인 못 함 = 점선 고리 — 색만으로 가르지 않는다 */
     case 'note':
-      return { borderWidth: 2, borderColor: c.muted, backgroundColor: c.card };
+      return { borderWidth: 1.5, borderColor: c.muted };
     default:
-      return { borderWidth: 1.5, borderStyle: 'dashed' as const, borderColor: c.lineStrong, backgroundColor: c.card };
+      return { borderWidth: 1.5, borderStyle: 'dashed' as const, borderColor: c.lineStrong };
   }
 }
 
 function Dot({ c, status }: { c: Palette; status: ReportStatus }) {
-  return (
-    <View style={[s.dot, dotStyle(c, status)]}>{status === 'note' ? <View style={[s.dotCore, { backgroundColor: c.muted }]} /> : null}</View>
-  );
+  return <View style={[s.dot, dotStyle(c, status)]} />;
 }
 
-function StatusTag({ c, status }: { c: Palette; status: ReportStatus }) {
+export function StatusTag({ c, status }: { c: Palette; status: ReportStatus }) {
   const box =
     status === 'improve'
       ? { backgroundColor: c.warnBg }
@@ -71,16 +67,15 @@ function StatusTag({ c, status }: { c: Palette; status: ReportStatus }) {
             : status === 'note'
               ? { borderWidth: 1, borderColor: c.muted }
               : { borderWidth: 1, borderStyle: 'dashed' as const, borderColor: c.lineStrong };
-  const fg = status === 'improve' || status === 'edge' ? c.warn : status === 'good' ? c.ok : c.muted;
   return (
     <View style={[s.pill, box]}>
-      <Text style={[TYPE.sub, { color: fg }]}>{REPORT_STATUS_TEXT[status]}</Text>
+      <Text style={[TYPE.sub, { color: toneOf(c, status), fontWeight: '600' }]}>{REPORT_STATUS_TEXT[status]}</Text>
     </View>
   );
 }
 
 /** 기준 띠 — 고칠 점 · 경계 · 보통 · 좋아요 네 칸 + 내 값 점, 양 끝에 어느 쪽이 좋은지. 평가한 칸에만 그린다(report-view showsGauge) */
-function Gauge({ c, g }: { c: Palette; g: ReportGauge }) {
+export function Gauge({ c, g }: { c: Palette; g: ReportGauge }) {
   const x = (v: number) => Math.max(0, Math.min(100, ((v - g.lo) / (g.hi - g.lo)) * 100));
   const a = x(g.cut);
   const b = x(g.edgeEnd);
@@ -123,234 +118,141 @@ function Gauge({ c, g }: { c: Palette; g: ReportGauge }) {
   );
 }
 
-/** '착지 장면 보기' · '앞무릎이 가장 굽은 장면 보기' — 3D 와 원본 영상을 그 장면에 세우고 무대로 간다(app/lab/[id].tsx onScene) */
-function SceneButton({ c, item, onScene }: { c: Palette; item: ReportItem; onScene: (item: ReportItem) => void }) {
-  return (
-    <Pressable
-      onPress={() => {
-        void Haptics.selectionAsync();
-        onScene(item);
-      }}
-      accessibilityRole="button"
-      style={({ pressed }) => [s.scene, { backgroundColor: c.page, opacity: pressed ? 0.7 : 1 }]}
-    >
-      <Text style={[TYPE.sub, { color: c.ink }]} accessibilityElementsHidden importantForAccessibility="no">
-        ▶
-      </Text>
-      <Text style={[TYPE.buttonCompact, { color: c.ink, flexShrink: 1 }]}>{sceneLabel(item)}</Text>
-    </Pressable>
-  );
-}
+/* ───────────────────────────── 종합 등급 ───────────────────────────── */
 
-/* ───────────────────────────── 한눈 요약 ───────────────────────────── */
-
-const toneOf = (c: Palette, st: ReportStatus) => (st === 'improve' || st === 'edge' ? c.warn : st === 'good' ? c.ok : c.muted);
-
-function Stat({ c, n, label, color }: { c: Palette; n: number; label: string; color: string }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${label} ${n}개`}>
-      <Text style={[TYPE.num, { fontSize: 32, color: n > 0 ? color : c.lineStrong }]}>{n}</Text>
-      <Text style={[TYPE.sub, { color: c.muted }]}>{label}</Text>
-    </View>
-  );
-}
-
-/** 지금 값 → 좋아요 기준 */
-function NowGoal({ c, now, good }: { c: Palette; now: string; good: string | null }) {
-  return (
-    <View style={[s.measure, { backgroundColor: c.page }]}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>지금</Text>
-        <Text style={[TYPE.num, { fontSize: 24, color: c.ink }]}>{now}</Text>
-      </View>
-      {good ? (
-        <>
-          <Text style={{ color: c.lineStrong, fontSize: 18 }} accessibilityElementsHidden importantForAccessibility="no">
-            →
-          </Text>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[TYPE.sub, { color: c.muted }]}>좋아요 기준</Text>
-            <Text style={[TYPE.num, { fontSize: 24, color: c.ok }]}>{good}</Text>
-          </View>
-        </>
-      ) : null}
-    </View>
-  );
+/** 등급 띠 한 칸 — 밑 타일과 같은 차례 · 같은 색 */
+function segStyle(c: Palette, st: ReportStatus) {
+  if (st === 'improve' || st === 'edge') return { backgroundColor: c.warn };
+  if (st === 'good') return { backgroundColor: c.ok };
+  if (st === 'fair') return { backgroundColor: c.lineStrong };
+  return { borderWidth: 1, borderColor: c.lineStrong };
 }
 
 /**
- * 맨 위 한 장 — 숫자 셋(좋아요 · 보통 · 고칠 점)과 먼저 고칠 것 하나(말 한 줄 · 지금 → 좋아요 기준 · 장면). 고칠 점이 없으면 그 사실만.
- * 고칠 점을 만들어 내지 않는다(report-view reportLead). 평가한 동작이 하나도 없으면 까닭 한 줄.
+ * 맨 위 한 장 — 등급 고리 · 총평 한 줄 · 여섯 칸 띠. 점수는 보이지 않는다(2026-12-04 김민). 누르지 않는 카드 — 자세한 건 밑 타일.
+ * 판정한 동작이 적으면 등급 없이 그 사실과 촬영 안내.
  */
-export function Summary({ c, report, onScene }: { c: Palette; report: PitchReport; onScene: (item: ReportItem) => void }) {
-  const lead = reportLead(report);
-  const t = reportTally(report);
-  const judged = t.good + t.fair + t.bad;
-  const it = lead.kind === 'finding' ? lead.item : null;
+export function GradeCard({ c, report }: { c: Palette; report: PitchReport }) {
+  const g = reportGrade(report);
+  const col = g.tone === 'good' ? c.ok : g.tone === 'mid' ? c.link : g.tone === 'low' ? c.warn : c.lineStrong;
   return (
-    <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 16 }]}>
-      {judged > 0 ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Stat c={c} n={t.good} label="좋아요" color={c.ok} />
-          <Stat c={c} n={t.fair} label="보통" color={c.ink} />
-          <Stat c={c} n={t.bad} label="고칠 점" color={c.warn} />
-          {t.unseen > 0 ? <Stat c={c} n={t.unseen} label="확인 못 함" color={c.muted} /> : null}
+    <View style={[s.card, { backgroundColor: c.card, boxShadow: c.floatHero, gap: 14 }]}>
+      <View
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}
+        accessible
+        accessibilityLabel={g.letter ? `종합 등급 ${g.letter}. ${g.line}` : `종합 등급 없음. ${g.line}`}
+      >
+        <View style={[s.ring, { borderColor: col }]}>
+          <Text style={[TYPE.num, { fontSize: g.letter && g.letter.length > 1 ? 27 : 32, color: g.letter ? col : c.muted }]}>{g.letter ?? '–'}</Text>
         </View>
-      ) : null}
-      {it ? (
-        <View style={[{ gap: 10 }, judged > 0 && { paddingTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-          <View style={[s.row, { justifyContent: 'flex-start', flexWrap: 'wrap' }]}>
-            <Text style={[TYPE.section, { color: c.ink }]}>{it.element}</Text>
-            <StatusTag c={c} status={it.status} />
-          </View>
-          <Text style={[TYPE.reading, { color: c.ink }]}>{itemSay(it)}</Text>
-          {it.value != null ? <NowGoal c={c} now={it.value} good={itemGood(it)} /> : null}
-          {it.frame != null ? <SceneButton c={c} item={it} onScene={onScene} /> : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[TYPE.sub, { color: c.muted }]}>종합 등급</Text>
+          <Text style={[TYPE.card, { color: c.ink, lineHeight: 23 }]}>{g.line}</Text>
         </View>
-      ) : judged > 0 ? (
-        <Text style={[TYPE.card, { color: c.ink }]}>{t.bad === 0 ? '고칠 점이 없어요.' : lead.kind === 'scope' ? lead.title : ''}</Text>
+      </View>
+      {g.letter ? (
+        <View style={s.segs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {report.items.map((i) => (
+            <View key={i.element} style={[s.seg, segStyle(c, i.status)]} />
+          ))}
+        </View>
       ) : (
-        <View style={{ gap: 6 }}>
-          <Text style={[TYPE.card, { color: c.ink, lineHeight: 24 }]}>{lead.kind === 'scope' ? lead.title : ''}</Text>
-          {lead.kind === 'scope' && lead.note ? <Text style={[TYPE.body, { color: c.muted }]}>{lead.note}</Text> : null}
-        </View>
+        <Pressable onPress={() => router.push('/lab/guide?s=frame' as Href)} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>촬영 안내 보기 ›</Text>
+        </Pressable>
       )}
     </View>
   );
 }
 
-/* ───────────────────────────── 동작 여섯 가지 ───────────────────────────── */
+/* ───────────────────────────── 동작 여섯 타일 ───────────────────────────── */
 
-/**
- * 여섯 줄 — 이름 · 쉬운 말 · 내 숫자 · 상태가 한 줄에 다 보인다(누르지 않아도 여섯 개를 훑는다). 누르면 그 줄이 펴져 말 한 줄 · 기준 띠 ·
- * 좋아요 기준 · 왜 중요한지 · 장면 단추. 한 번에 하나만 편다. 처음엔 다 접혀 있다(먼저 고칠 것은 위 요약 장에 이미 있다).
- * 누르면 3D 를 그 장면에 세운다(onPick — 스크롤은 하지 않는다, 장면 단추가 무대로 간다). 값이 없으면 0 이 아니라 '–'.
- */
-export function ElementList({
-  c,
-  report,
-  onPick,
-  onScene,
-}: {
-  c: Palette;
-  report: PitchReport;
-  onPick: (item: ReportItem) => void;
-  onScene: (item: ReportItem) => void;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
+/** 3×2 타일 — 이름 · 내 숫자 · 상태. 누르면 그 동작의 정보 창(onOpen). 값이 없으면 0 이 아니라 '–' */
+export function ElementTiles({ c, report, onOpen }: { c: Palette; report: PitchReport; onOpen: (item: PitchReport['items'][number]) => void }) {
   if (report.items.length === 0) return null;
   return (
-    <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={[TYPE.card, s.secLabel, { color: c.ink }]}>
-        동작 여섯 가지
-      </Text>
-      <View style={[s.list, { backgroundColor: c.card, boxShadow: c.float }]}>
-        {report.items.map((it, n) => {
-          const on = it.element === open;
-          const tone = toneOf(c, it.status);
-          const good = itemGood(it);
-          return (
-            <View key={it.element} style={n > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: on }}
-                accessibilityLabel={`${it.element}, ${ELEMENT_PLAIN[it.element] ?? ''}, ${it.value ?? '측정값 없음'}, ${REPORT_STATUS_TEXT[it.status]}`}
-                onPress={() => {
-                  void Haptics.selectionAsync();
-                  setOpen(on ? null : it.element);
-                  if (!on) onPick(it);
-                }}
-                style={({ pressed }) => [s.item, pressed && { opacity: 0.6 }]}
-              >
-                <Dot c={c} status={it.status} />
-                <View style={{ flex: 1, gap: 1 }}>
-                  <Text style={[TYPE.card, { color: c.ink }]}>{it.element}</Text>
-                  <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
-                    {ELEMENT_PLAIN[it.element] ?? ''}
-                  </Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 1 }}>
-                  <Text style={[TYPE.num, { fontSize: 20, color: it.value != null ? c.ink : c.lineStrong }]}>{it.value ?? '–'}</Text>
-                  <Text style={[TYPE.sub, { color: tone, fontWeight: '600' }]}>{REPORT_STATUS_TEXT[it.status]}</Text>
-                </View>
-              </Pressable>
-              {on ? (
-                <View style={s.itemBody} accessibilityLiveRegion="polite">
-                  <Text style={[TYPE.body, { color: c.ink, fontSize: 16, lineHeight: 23 }]}>{itemSay(it)}</Text>
-                  {showsGauge(it) ? <Gauge c={c} g={it.gauge!} /> : null}
-                  {good && it.status !== 'good' ? (
-                    <Text style={[TYPE.body, { color: c.ink }]}>
-                      좋아요 기준 <Text style={[TYPE.numInline, { color: c.ok }]}>{good}</Text>
-                    </Text>
-                  ) : null}
-                  {it.status !== 'unsure' ? <Text style={[TYPE.sub, { color: c.muted }]}>{WHY_SHORT[it.element]}</Text> : null}
-                  {it.status === 'note' && it.foot ? <Text style={[TYPE.sub, { color: c.muted }]}>{it.foot}</Text> : null}
-                  {it.valueLabel || it.metricNote ? (
-                    <Text style={[TYPE.sub, { color: c.muted }]}>
-                      {[it.valueLabel ? `잰 것 · ${it.valueLabel}` : null, it.metricNote].filter(Boolean).join('\n')}
-                    </Text>
-                  ) : null}
-                  {it.frame != null ? <SceneButton c={c} item={it} onScene={onScene} /> : null}
-                </View>
-              ) : null}
+    <View style={s.tiles}>
+      {report.items.map((it) => {
+        const bad = it.status === 'improve' || it.status === 'edge';
+        return (
+          <Pressable
+            key={it.element}
+            accessibilityRole="button"
+            accessibilityLabel={`${it.element}, ${it.value ?? '측정값 없음'}, ${REPORT_STATUS_TEXT[it.status]}`}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              onOpen(it);
+            }}
+            style={({ pressed }) => [
+              s.tile,
+              { backgroundColor: bad ? c.warnBg : c.card, boxShadow: bad ? `0 0 0 1px ${c.warnLine}` : c.float, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
+              {it.element}
+            </Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[TYPE.num, { fontSize: 19, color: it.value != null ? c.ink : c.lineStrong }]}>
+              {it.value ?? '–'}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Dot c={c} status={it.status} />
+              <Text numberOfLines={1} style={[TYPE.sub, { color: toneOf(c, it.status), fontWeight: '600', flexShrink: 1 }]}>
+                {REPORT_STATUS_TEXT[it.status]}
+              </Text>
             </View>
-          );
-        })}
-      </View>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 /* ───────────────────────────── 처방 ───────────────────────────── */
 
-/** 추천 훈련 한 요소 — 목적(코칭 한 줄)과 대표 드릴(전체에서 많아야 2개) */
-function RxBlock({
-  c,
-  rx,
-  drills,
-  find,
-}: {
-  c: Palette;
-  rx: ElementRx;
-  drills: (ElementRx['weeks'][number]['drills'][number] & { stage: string })[];
-  /** 이 요소로 투구 드릴 찾기(2026-10-31) — 같은 결과로 돌아올 수 있게 결과 번호를 싣는다. 라이브러리가 잠겼으면 없음 */
-  find: (() => void) | null;
-}) {
-  const improve = rx.level === 'improve';
+type RxDrill = ElementRx['weeks'][number]['drills'][number] & { stage: string };
+
+/** 요소의 드릴 — 단계 차례(기초 → 연결 → 통합), 같은 이름은 한 번 */
+function drillsOf(rx: ElementRx): RxDrill[] {
+  const all = rx.weeks.flatMap((w) => w.drills.map((d) => ({ ...d, stage: w.stage })));
+  return all.filter((d, n) => all.findIndex((x) => x.title === d.title) === n);
+}
+
+/** 추천 훈련 한 요소(펼친 카드) — 느낌 신호 한 줄 · 드릴 · 이 요소로 드릴 찾기 · 지금 → 목표 */
+function RxBlock({ c, rx, drills, find }: { c: Palette; rx: ElementRx; drills: RxDrill[]; find: (() => void) | null }) {
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       <View style={s.row}>
         <Text style={[TYPE.card, { color: c.ink }]}>{rx.element}</Text>
-        <View style={[s.pill, improve ? { backgroundColor: c.warnBg } : { borderWidth: 1, borderColor: c.warn }]}>
-          <Text style={[TYPE.sub, { color: c.warn }]}>{improve ? '고칠 점' : '경계'}</Text>
-        </View>
+        <StatusTag c={c} status={rx.level === 'improve' ? 'improve' : 'edge'} />
       </View>
-      <Text style={[TYPE.reading, { color: c.ink, fontWeight: '600' }]}>{rx.cue}</Text>
+      <Text style={[TYPE.reading, { color: c.ink, fontWeight: '600' }]}>“{rx.cue}”</Text>
       {drills.map((d) => (
         <View key={d.title} style={[s.drill, { borderTopColor: c.line }]}>
           {d.thumbUrl ? (
-            <Image source={{ uri: d.thumbUrl }} style={[s.thumb, { backgroundColor: c.page }]} contentFit="cover" />
+            <Image source={{ uri: d.thumbUrl }} style={[s.thumb, { backgroundColor: c.chip }]} contentFit="cover" />
           ) : (
-            <View style={[s.thumb, { backgroundColor: c.page }]} />
+            <View style={[s.thumb, { backgroundColor: c.chip }]} />
           )}
-          <Text style={[TYPE.body, { color: c.ink, flex: 1 }]}>{d.title}</Text>
-        </View>
-      ))}
-      {find ? (
-        <Pressable onPress={find} accessibilityRole="link" style={({ pressed }) => [s.step, { backgroundColor: c.page, opacity: pressed ? 0.7 : 1 }]}>
-          <Text style={[TYPE.buttonCompact, { color: c.ink, flex: 1 }]}>투구 드릴에서 ‘{rx.element}’ 드릴 찾기</Text>
-          <Text style={[s.chev, { color: c.muted }]}>›</Text>
-        </Pressable>
-      ) : null}
-      {rx.target ? (
-        <View style={[s.target, { backgroundColor: c.page }]}>
-          <Text style={[TYPE.sub, { color: c.muted }]}>목표 · {rx.target.label}</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 }}>
-            <Text style={[TYPE.num, { color: c.ink, fontSize: 20 }]}>{rx.target.now}</Text>
-            <Text style={{ color: c.lineStrong }}>→</Text>
-            <Text style={[TYPE.num, { color: c.ok, fontSize: 20 }]}>{rx.target.goal}</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{d.title}</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>{d.stage}</Text>
           </View>
         </View>
+      ))}
+      {rx.target ? (
+        <View style={[s.target, { backgroundColor: c.chip }]}>
+          <Text style={[TYPE.sub, { color: c.muted, flex: 1 }]} numberOfLines={2}>
+            {rx.target.label}
+          </Text>
+          <Text style={[TYPE.num, { color: c.warn, fontSize: 17 }]}>{rx.target.now}</Text>
+          <Text style={{ color: c.lineStrong }}>→</Text>
+          <Text style={[TYPE.num, { color: c.ok, fontSize: 17 }]}>{rx.target.goal}</Text>
+        </View>
+      ) : null}
+      {find ? (
+        <Pressable onPress={find} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>투구 드릴에서 ‘{rx.element}’ 드릴 더 찾기 ›</Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -373,12 +275,17 @@ function goStep(st: ReportNextStep) {
   leaveTo(href);
 }
 
+/**
+ * 드릴 칸 — 먼저 고칠 요소는 펼친 카드, 다음 요소는 한 줄(누르면 그 요소를 편다). openElement 를 주면 그 요소부터 편다(동작 창의 '처방 드릴 보기').
+ * 출시 전 베타에도 훈련으로 가는 길은 그대로 보인다 — 잠겼으면 누를 때 안내만(2026-11-01 금윤호: "문이 잠긴 것처럼").
+ */
 export function RxCard({
   c,
   report,
   mine,
   focus,
   resultId,
+  openElement = null,
 }: {
   c: Palette;
   report: PitchReport;
@@ -386,20 +293,15 @@ export function RxCard({
   focus: FocusProgress;
   /** 이 결과 화면의 번호 — 투구 드릴에서 찾은 뒤 같은 결과로 돌아온다 */
   resultId: string;
+  openElement?: string | null;
 }) {
-  /*
-   * 출시 전 베타에도 훈련으로 가는 길(요소별 드릴 · 프로그램 · 드릴 찾기)은 그대로 보인다 — 잠겼으면 누를 때 안내만(2026-11-01 금윤호: "문이 잠긴 것처럼")
-   */
-  const trainingOpen = true;
-  const libraryOpen = true;
+  const [open, setOpen] = useState(() => report.rx.find((r) => r.element === openElement)?.element ?? report.rx[0]?.element ?? null);
   if (report.criteria !== REPORT_CRITERIA || report.rx.length === 0) {
-    const steps = (report.criteria === REPORT_CRITERIA && report.coverage ? nextStepsOf(report) : []).filter((st) => trainingOpen || st.kind === 'guide');
+    const steps = report.criteria === REPORT_CRITERIA && report.coverage ? nextStepsOf(report) : [];
+    const judged = report.items.some((i) => i.status === 'improve' || i.status === 'edge' || i.status === 'fair' || i.status === 'good');
     return (
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 10 }]}>
-        <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
-          추천 훈련
-        </Text>
-        <Text style={[TYPE.body, { color: c.muted }]}>{prescriptionMessage(report)}</Text>
+        <Text style={[TYPE.body, { color: c.ink }]}>{prescriptionMessage(report)}</Text>
         {steps.map((st) => (
           <Pressable
             key={st.kind}
@@ -417,15 +319,12 @@ export function RxCard({
             <Text style={[s.chev, { color: c.muted }]}>›</Text>
           </Pressable>
         ))}
-        {/* 판정 어려움(평가한 요소가 하나도 없음) — 측정 · 처방을 만들지 않고 다시 찍을 길만(촬영 안내는 위 steps 또는 여기) */}
-        {!report.items.some((i) => i.status === 'improve' || i.status === 'edge' || i.status === 'fair' || i.status === 'good') ? (
+        {/* 판정 어려움(평가한 요소가 하나도 없음) — 측정 · 처방을 만들지 않고 다시 찍을 길만 */}
+        {!judged ? (
           <>
             {!steps.some((st) => st.kind === 'guide') ? (
               <Pressable onPress={() => router.push('/lab/guide?s=frame' as Href)} accessibilityRole="link" style={({ pressed }) => [s.step, { backgroundColor: c.page, opacity: pressed ? 0.7 : 1 }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[TYPE.buttonCompact, { color: c.ink }]}>촬영 안내 보기</Text>
-                  <Text style={[TYPE.sub, { color: c.muted }]}>두 영상에 몸 전체가 잘 보이게 찍는 법이에요.</Text>
-                </View>
+                <Text style={[TYPE.buttonCompact, { color: c.ink, flex: 1 }]}>촬영 안내 보기</Text>
                 <Text style={[s.chev, { color: c.muted }]}>›</Text>
               </Pressable>
             ) : null}
@@ -439,109 +338,52 @@ export function RxCard({
   }
   const main = report.rx[0];
   const cta = rxAction(mine, focus);
-  const ctaOpen = trainingOpen || cta.kind === 'retake';
-  /* 대표 드릴은 처방 전체에서 많아야 2개 — 보고서가 고른 드릴만(시안의 예시 드릴 · 횟수는 쓰지 않는다) */
-  const blocks = report.rx.reduce<{ rx: ElementRx; drills: (ElementRx['weeks'][number]['drills'][number] & { stage: string })[] }[]>((acc, rx) => {
-    const used = acc.reduce((n, b) => n + b.drills.length, 0);
-    const all = rx.weeks.flatMap((w) => w.drills.map((d) => ({ ...d, stage: w.stage })));
-    const drills = all.filter((d, n) => all.findIndex((x) => x.title === d.title) === n).slice(0, Math.max(0, 2 - used));
-    return [...acc, { rx, drills }];
-  }, []);
   return (
-    <View style={{ gap: 12 }}>
-      <Text accessibilityRole="header" style={[TYPE.card, s.secLabel, { color: c.ink }]}>
-        추천 훈련
-      </Text>
-      {/* 요소마다 카드 한 장(2026-11-16 김민: "같은 칸 안에 있으니 하나 같다") */}
-      {blocks.map((b) => (
-        <View key={b.rx.element} style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <RxBlock
-            c={c}
-            rx={b.rx}
-            drills={b.drills}
-            find={
-              libraryOpen
-                ? () => {
-                    void Haptics.selectionAsync();
-                    pushOpen({ pathname: '/library/mechanics', params: { from: 'analysis', result: resultId, el: b.rx.element } });
-                  }
-                : null
-            }
-          />
-        </View>
-      ))}
-      {report.later.length > 0 ? <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>다음 차례 · {report.later.join(' · ')}</Text> : null}
-      {ctaOpen ? (
-        <Pressable
-          onPress={() => {
-            void Haptics.selectionAsync();
-            goRx(cta.kind, main.key);
-          }}
-          accessibilityRole="button"
-          style={({ pressed }) => [s.cta, { backgroundColor: c.action, opacity: pressed ? 0.85 : 1, marginTop: 4 }]}
-        >
-          <Text style={s.ctaText}>{cta.label}</Text>
-        </Pressable>
-      ) : (
-        <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>추천 훈련 화면은 준비 중이에요. 위 드릴을 참고해 연습해 보세요.</Text>
-      )}
-    </View>
-  );
-}
-
-/* ───────────────────────────── 지난번 리포트와 견주기 ───────────────────────────── */
-
-/** 바로 앞 내 리포트와 숫자 견주기 — 촬영 조건이 같다고 확인해야 펴진다(웹 CompareCard 와 같은 글) */
-export function CompareCard({ c, prev }: { c: Palette; prev: PreviousComparison }) {
-  const [same, setSame] = useState(false);
-  return (
-    <View style={{ gap: 8 }}>
-      <View style={[s.row, s.secLabel]}>
-        <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
-          지난번과 견주기
-        </Text>
-        <Text style={[TYPE.sub, { color: c.muted }]}>{prevDateText(prev.requestedAt)}</Text>
-      </View>
-      <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 12 }]}>
-        {!prev.compared ? (
-          <Text style={[TYPE.body, { color: c.muted }]}>{prev.reason ?? '양쪽에서 견줄 수 있는 지표가 없어요.'}</Text>
-        ) : !same ? (
-          <>
-            <Text style={[TYPE.body, { color: c.ink }]}>숫자는 촬영 조건이 같을 때만 견줄 수 있어요.</Text>
-            <Pressable
-              onPress={() => {
+    <View style={{ gap: 10 }}>
+      {report.rx.map((rx) =>
+        rx.element === open ? (
+          <View key={rx.element} style={[s.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+            <RxBlock
+              c={c}
+              rx={rx}
+              drills={drillsOf(rx).slice(0, 3)}
+              find={() => {
                 void Haptics.selectionAsync();
-                setSame(true);
+                pushOpen({ pathname: '/library/mechanics', params: { from: 'analysis', result: resultId, el: rx.element } });
               }}
-              accessibilityRole="button"
-              style={({ pressed }) => [s.cta, { backgroundColor: c.page, opacity: pressed ? 0.7 : 1, paddingHorizontal: 16 }]}
-            >
-              <Text style={[TYPE.body, { color: c.ink, fontWeight: '600', textAlign: 'center' }]}>{PREV_CONFIRM}</Text>
-            </Pressable>
-          </>
+            />
+          </View>
         ) : (
-          <>
-            {prev.rows.map((r) => (
-              <View key={r.key} style={[s.row, { alignItems: 'flex-start', paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[TYPE.body, { color: c.ink }]}>{r.element}</Text>
-                  <Text style={[TYPE.sub, { color: c.muted }]}>{r.label}</Text>
-                </View>
-                <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                  <Text style={[TYPE.body, { color: c.ink, fontVariant: ['tabular-nums'] }]}>
-                    {compareRangeText(r.element, r.unit, r.before, r.after)}
-                  </Text>
-                  <Text style={[TYPE.sub, { color: c.muted, fontVariant: ['tabular-nums'] }]}>{compareDeltaText(r.unit, r.delta)}</Text>
-                </View>
-              </View>
-            ))}
-            <Text style={[TYPE.sub, { color: c.muted }]}>{prev.note}</Text>
-          </>
-        )}
-        <Pressable onPress={() => router.push(`/lab/${prev.reportId}` as Href)} accessibilityRole="link" hitSlop={8}>
-          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>지난번 리포트 보기 ›</Text>
-        </Pressable>
-      </View>
+          <Pressable
+            key={rx.element}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: false }}
+            onPress={() => {
+              void Haptics.selectionAsync();
+              setOpen(rx.element);
+            }}
+            style={({ pressed }) => [s.fold, { backgroundColor: c.card, boxShadow: c.float, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[TYPE.card, { color: c.ink }]}>{rx.element}</Text>
+              <Text style={[TYPE.sub, { color: c.muted }]}>드릴 {drillsOf(rx).length}개</Text>
+            </View>
+            <StatusTag c={c} status={rx.level === 'improve' ? 'improve' : 'edge'} />
+            <Text style={[s.chev, { color: c.muted }]}>›</Text>
+          </Pressable>
+        )
+      )}
+      {report.later.length > 0 ? <Text style={[TYPE.sub, s.secLabel, { color: c.muted }]}>다음 차례 · {report.later.join(' · ')}</Text> : null}
+      <Pressable
+        onPress={() => {
+          void Haptics.selectionAsync();
+          goRx(cta.kind, main.key);
+        }}
+        accessibilityRole="button"
+        style={({ pressed }) => [s.cta, { backgroundColor: c.action, opacity: pressed ? 0.85 : 1, marginTop: 2 }]}
+      >
+        <Text style={s.ctaText}>{cta.label}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -549,23 +391,23 @@ export function CompareCard({ c, prev }: { c: Palette; prev: PreviousComparison 
 const s = StyleSheet.create({
   pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   secLabel: { paddingHorizontal: 4 },
-  card: { borderRadius: 20, padding: 18 },
-  list: { borderRadius: 20, overflow: 'hidden' },
+  card: { borderRadius: 20, padding: 16 },
   chev: { fontSize: 20, width: 12, textAlign: 'center' },
-  dot: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  dotCore: { width: 6, height: 6, borderRadius: 3 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingHorizontal: 18, paddingVertical: 12 },
-  itemBody: { paddingHorizontal: 18, paddingBottom: 18, paddingTop: 2, gap: 12 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  ring: { width: 72, height: 72, borderRadius: 36, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  segs: { flexDirection: 'row', gap: 4 },
+  seg: { flex: 1, height: 6, borderRadius: 3 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { flexBasis: '30%', flexGrow: 1, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 10, gap: 2 },
   cap: { fontSize: 12, fontWeight: '600' },
-  measure: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  scene: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', minHeight: 44, borderRadius: 22, paddingHorizontal: 16 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10 },
   track: { height: 8, borderRadius: 4, overflow: 'hidden' },
   marker: { position: 'absolute', top: 1, width: 18, height: 18, marginLeft: -9, borderRadius: 9, borderWidth: 3 },
-  drill: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  thumb: { width: 44, height: 44, borderRadius: 10 },
-  target: { gap: 4, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  drill: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  thumb: { width: 56, height: 56, borderRadius: 12 },
+  target: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   cta: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

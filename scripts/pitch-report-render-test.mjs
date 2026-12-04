@@ -117,8 +117,8 @@ assert.doesNotMatch(webFlow, /aria-expanded="true"/);
 assert.match(webFlow, /border-2 border-muted bg-surface[^"]*"[^>]*><span class="size-1.5 rounded-full bg-muted"/, '참고 = 실선 고리 + 가운데 점');
 assert.match(webFlow, /border-dashed border-line-strong bg-surface[^"]*"[^>]*><\/span>/, '확인 어려움 = 점선 빈 고리');
 /* 2026-11-16 개편(앱 · 웹 같은 구성 · 같은 글) — 한눈 요약(Summary) + 동작 여섯 줄(앱 ElementList · 웹 FlowCard, 처음엔 다 접힘) */
-const nativeParts = { ...native, FlowCard: (props) => native.ElementList({ ...props, onScene: props.onPick }) };
-for (const components of [nativeParts, web]) {
+/* 웹은 지금 판 그대로(한눈 요약 · 여섯 줄 · 견주기). 앱은 2026-12-04 시안 A 로 바뀌어 밑에서 따로 본다 */
+for (const components of [web]) {
   /* 접힌 여섯 줄 — 이름 · 쉬운 말 · 값 · 상태가 다 보인다. 확인 범위 · 측정 상태 같은 메타 글은 없다 */
   const flow = render(components.FlowCard, { report: { ...report, primary: '브레이크' }, onPick() {} });
   assert.match(flow, /동작 여섯 가지/);
@@ -186,4 +186,36 @@ for (const components of [nativeParts, web]) {
   assert.match(held, /분석 엔진 버전이 다르거나/);
   assert.doesNotMatch(held, /같은 자리 · 배율/);
 }
-console.log('앱·웹 리포트 렌더 검사 통과: 한눈 요약 · 동작 여섯 줄 · 참고·확인 어려움 구분 · 추천 훈련(새 3주 처방 없음 · 진행 중 처방 유지) · 이전 서버 응답 호환');
+/* 앱(2026-12-04 시안 A) — 종합 등급 · 여섯 타일 · 추천 훈련(먼저 고칠 요소만 펼침) */
+const { reportGrade } = await import('../lib/pitch-3d/v2/report-view.ts');
+const withStatus = (sts) => ({ ...report, items: report.items.map((i, n) => ({ ...i, status: sts[n] })) });
+const g = (sts) => reportGrade(withStatus(sts)).letter;
+assert.equal(g(['good', 'good', 'good', 'good', 'good', 'good']), 'A');
+assert.equal(g(['good', 'good', 'good', 'good', 'good', 'improve']), 'B+', '고칠 점이 있으면 A 가 안 나온다');
+assert.equal(g(['fair', 'fair', 'fair', 'fair', 'fair', 'fair']), 'B');
+assert.equal(g(['good', 'fair', 'good', 'improve', 'note', 'unsure']), 'B', '참고 · 확인 어려움은 빼고 평균');
+assert.equal(g(['improve', 'improve', 'improve', 'improve', 'improve', 'improve']), 'D');
+assert.equal(reportGrade(withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note'])).letter, null, '판정한 동작이 셋보다 적으면 등급 없음');
+assert.equal(reportGrade(withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note'])).line, '판정한 동작이 두 개뿐이에요');
+assert.equal(reportGrade(withStatus(['good', 'fair', 'good', 'improve', 'fair', 'good'])).line, '고칠 점이 한 군데 있어요');
+assert.equal(reportGrade(withStatus(['good', 'good', 'good', 'good', 'good', 'good'])).line, '여섯 동작이 고르게 좋아요');
+const grade = render(native.GradeCard, { report });
+assert.match(grade, /종합 등급/);
+assert.match(grade, new RegExp(`>${reportGrade(report).letter.replace('+', '\\+')}<`));
+assert.doesNotMatch(grade, /\d+점/, '점수는 안 보인다');
+assert.match(render(native.GradeCard, { report: withStatus(['good', 'improve', 'note', 'unsure', 'unsure', 'note']) }), /촬영 안내 보기/);
+const tiles = render(native.ElementTiles, { report, onOpen() {} });
+for (const el of ['드리프트', '드롭', '상하체 분리', '브레이크', '몸통 회전', '스로잉']) assert.match(tiles, new RegExp(`>${el}<`));
+assert.match(tiles, /30°/);
+assert.match(tiles, /고칠 점/);
+assert.match(render(native.ElementTiles, { report: hardReport, onOpen() {} }), /확인 어려움/);
+const nrx = render(native.RxCard, { report, mine: true, focus: null, resultId: 'r1' });
+assert.match(nrx, /레그 리프트 드리프트/);
+assert.match(nrx, /추천 훈련 보기/);
+assert.match(nrx, /“/, '느낌 신호 한 줄');
+assert.doesNotMatch(nrx, /처방 시작|1단계/);
+assert.match(render(native.RxCard, { report, mine: true, focus: { done: 3, total: 9 }, resultId: 'r1' }), /처방 진행 중 3 \/ 9/);
+assert.match(render(native.RxCard, { report: heldReport, mine: true, focus: null, resultId: 'r1' }), /고칠 점이 없어 따로 권할 드릴이 없어요/);
+assert.match(render(native.RxCard, { report: refReport, mine: true, focus: null, resultId: 'r1' }), /요소 설명 보기/);
+assert.match(render(native.RxCard, { report: hardYouth, mine: true, focus: null, resultId: 'r1' }), /촬영 안내 보기/);
+console.log('앱·웹 리포트 렌더 검사 통과: 앱 종합 등급 · 여섯 타일 · 웹 한눈 요약 · 동작 여섯 줄 · 참고·확인 어려움 구분 · 추천 훈련(새 3주 처방 없음 · 진행 중 처방 유지) · 이전 서버 응답 호환');
