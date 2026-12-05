@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Rect } from 'react-native-svg';
 import { GOAL_LABELS, programChoiceList, type ProgramChoice } from '@/lib/program/program';
 import type { ProgramShelf } from '@/lib/report/training-home-data';
 import { RADIUS, SPACE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
@@ -22,7 +22,9 @@ const BLEED = SPACE.side;
 /* 카드 높이 — 예전 표지 + 글 칸과 같은 크기(2026-12-05 김민: 크기는 그대로). 큰 글씨면 글만큼 늘어난다 */
 const CARD_H = 280;
 /* 사진 위 글자 — 밑을 어둡게 깐 위라 테마와 상관없이 밝은 색 */
-export const OVER = { ink: '#ffffff', meta: '#c9d6e6', sub: '#b9c7d9', warn: '#fcd34d' } as const;
+export const OVER = { ink: '#ffffff', meta: '#c9d6e6', warn: '#fcd34d' } as const;
+/** 사진 위 글 — 어둡게 깔지 않고(2026-12-05 김민) 글에만 그림자 */
+export const OVER_SHADOW = { textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } } as const;
 
 export const weeksText = (p: ProgramChoice) =>
   `${p.weeks.length}주 · 주 ${p.perWeek.length > 1 ? `${Math.min(...p.perWeek)}–${Math.max(...p.perWeek)}` : p.perWeek[0]}회`;
@@ -98,13 +100,15 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
                 <PhotoFace source={PROGRAM_COVERS[p.id]} />
                 <PhotoBadges p={p} c={c} active={shelf.activeId === id} />
                 <View style={styles.copy}>
-                  <Text style={{ color: OVER.meta, fontSize: 12, fontWeight: '600' }}>{weeksText(p)}</Text>
-                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, { color: OVER.ink }]}>
+                  <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 12, fontWeight: '600' }]}>{weeksText(p)}</Text>
+                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, OVER_SHADOW, { color: OVER.ink }]}>
                     {p.name}
                   </Text>
-                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={{ color: blocked ? OVER.warn : OVER.sub, fontSize: 13, lineHeight: 19 }}>
-                    {blocked ?? p.tagline ?? p.summary}
-                  </Text>
+                  {blocked ? (
+                    <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[OVER_SHADOW, { color: OVER.warn, fontSize: 13, lineHeight: 19 }]}>
+                      {blocked}
+                    </Text>
+                  ) : null}
                 </View>
               </Press>
             ))}
@@ -153,16 +157,6 @@ export function PhotoFace({ source }: { source: number }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
       <Image accessible={false} accessibilityIgnoresInvertColors source={source} contentFit="cover" style={StyleSheet.absoluteFill} />
-      <Svg style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none" accessible={false}>
-        <Defs>
-          <LinearGradient id="programScrim" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#060a12" stopOpacity={0} />
-            <Stop offset="0.45" stopColor="#060a12" stopOpacity={0.72} />
-            <Stop offset="1" stopColor="#060a12" stopOpacity={0.92} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#programScrim)" />
-      </Svg>
       <View style={styles.rim} />
     </View>
   );
@@ -227,7 +221,6 @@ const styles = StyleSheet.create({
   headText: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
   headBtn: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
   card: { minHeight: CARD_H, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
-  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '66%' },
   rim: {
     position: 'absolute',
     top: 0,

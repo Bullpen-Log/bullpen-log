@@ -24,7 +24,7 @@ import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { openCheckin } from '~/shell/web-nav';
-import { OVER, PhotoBadges, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
+import { OVER, OVER_SHADOW, PhotoBadges, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
 import { useTrainingToday } from '~/training/program/data';
 import { RepinSheet } from '~/training/today/program-start';
 import { FlowBar, FooterActions, type FooterAction } from '~/videos/flow-parts';
@@ -158,10 +158,10 @@ export default function ProgramDetailScreen() {
           <PhotoFace source={PROGRAM_COVERS[choice.id]} />
           <PhotoBadges p={choice} c={c} active={isThis} />
           <View style={st.heroCopy}>
-            <Text style={{ color: OVER.meta, fontSize: 12, fontWeight: '600' }}>
+            <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 12, fontWeight: '600' }]}>
               {outline.weeks}주 · 주 {perWeek}회 · {outline.totalDays}세션
             </Text>
-            <Text accessibilityRole="header" numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.heroName, { color: OVER.ink }]}>
+            <Text accessibilityRole="header" numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.heroName, OVER_SHADOW, { color: OVER.ink }]}>
               {choice.name}
             </Text>
           </View>

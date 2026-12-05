@@ -12,7 +12,7 @@ import { Card, s, type TodayActions } from './parts';
 import { RepinSheet } from './program-start';
 import { Press } from '~/shell/press';
 import { Icon, type IconName } from '~/shell/icon';
-import { OVER, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
+import { OVER, OVER_SHADOW, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
 import { toWeight } from '@/lib/units';
 import { useWeightUnit } from '~/lib/weight-unit';
 
@@ -277,8 +277,8 @@ const st = StyleSheet.create({
   liveText: { color: OVER.ink, fontSize: 12, fontWeight: '700' },
   more: { position: 'absolute', right: 12, top: 10, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15,23,42,0.55)' },
   name: { paddingHorizontal: 16, paddingBottom: 14, gap: 3 },
-  nameText: { color: OVER.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
-  meta: { color: OVER.meta, fontSize: 12, fontWeight: '600' },
+  nameText: { ...OVER_SHADOW, color: OVER.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  meta: { ...OVER_SHADOW, color: OVER.meta, fontSize: 12, fontWeight: '600' },
   body: { padding: 16, gap: 14 },
   sesRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
   session: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3, marginTop: 2 },
