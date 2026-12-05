@@ -148,6 +148,8 @@ export default function ProgramDetailScreen() {
   const recommended = RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
   const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
   const phases = def.phases ?? [];
+  /* '1~3주'처럼 긴 주차는 동그라미에 안 들어가 알약으로 넓힌다(모든 단계 같은 폭) */
+  const dotW = phases.some((ph) => ph.when.length > 2) ? 52 : 32;
 
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
@@ -172,12 +174,12 @@ export default function ProgramDetailScreen() {
           <Text style={[TYPE.reading, { color: c.ink }]}>{lead}</Text>
           {phases.length > 0 ? (
             <View style={st.steps}>
-              <View style={[st.stepLine, { backgroundColor: c.line }]} />
+              <View style={[st.stepLine, { left: dotW / 2 - 0.5, backgroundColor: c.line }]} />
               {phases.map((ph, i) => {
                 const last = i === phases.length - 1;
                 return (
                   <View key={ph.when} style={st.step} accessible accessibilityLabel={`${ph.when}, ${ph.title}. ${ph.text}`}>
-                    <View style={[st.dot, { backgroundColor: last ? c.action : c.chip }]}>
+                    <View style={[st.dot, { width: dotW, backgroundColor: last ? c.action : c.chip }]}>
                       <Text style={{ color: last ? c.onAction : c.link, fontSize: 12, fontWeight: '700' }}>{ph.when}</Text>
                     </View>
                     <View style={{ flex: 1, gap: 2, paddingTop: 5 }}>
@@ -323,9 +325,9 @@ const st = StyleSheet.create({
   heroCopy: { paddingHorizontal: 18, paddingBottom: 16, gap: 4 },
   heroName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
   steps: { gap: 14 },
-  stepLine: { position: 'absolute', left: 15.5, top: 16, bottom: 16, width: StyleSheet.hairlineWidth },
+  stepLine: { position: 'absolute', top: 16, bottom: 16, width: StyleSheet.hairlineWidth },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
-  dot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  dot: { height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
