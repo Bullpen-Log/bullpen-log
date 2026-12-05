@@ -21,7 +21,7 @@ export type ShellTab = { href: string; label: string; icon: string; locked?: boo
 
 export const DEFAULT_TABS: ShellTab[] = [
   /*
-   * 차례 홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃(2026-11-25 사용자 확정, 웹 lib/nav.ts APP_TABS_V15) — 기록이 제 탭이고 투구 바로 왼쪽.
+   * 차례 홈 · 코치 · 기록 · 투구 · 트레이닝(2026-11-25 사용자 확정, 웹 lib/nav.ts APP_TABS_V15 — 덕아웃은 2026-12-06 뺌) — 기록이 제 탭이고 투구 바로 왼쪽.
    * 사이트 탭이 오기 전 · 꺼진 망에서 켤 때 이 차례로 그린다. 옛 사이트(판 14 탭)를 받으면 기록은 투구 탭 고르개로 돌아간다(pitch/seg.tsx).
    * 더보기는 각 탭 위 오른쪽 메뉴(shell/menu-button.tsx)
    */
@@ -30,8 +30,11 @@ export const DEFAULT_TABS: ShellTab[] = [
   { href: '/records', label: '기록', icon: 'records' },
   { href: '/videos', label: '투구', icon: 'baseball' },
   { href: '/training?view=home', label: '트레이닝', icon: 'dumbbell' },
-  { href: '/?dugout=1', label: '덕아웃', icon: 'users' },
 ];
+
+/** 싱커 앱에는 덕아웃을 두지 않는다(2026-12-06 김민: "하단바에서도 빼고") — 사이트가 보내는 탭 · 메뉴에서 덕아웃 칸을 뺀다. 별도 덕아웃 앱은 그대로 */
+export const DUGOUT_TAB_HREF = '/?dugout=1';
+export const withoutDugout = <T extends { href: string }>(items: T[]): T[] => items.filter((i) => i.href !== DUGOUT_TAB_HREF);
 
 /**
  * 투구 · 타격을 누르면 갈아 끼우는 종목 바(웹 lib/nav.ts SPORT_BARS — ‹ 는 TabBar back 이 따로 그린다). 사이트가 잠금을 입혀 보내 주고({ t: 'tabs', sports }),
