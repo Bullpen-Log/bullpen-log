@@ -7,7 +7,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { calendarDayTone, koreanHolidayOf } from '@/lib/korean-holidays';
 import { shiftDateKey, weekStartKey } from '@/lib/pitch-stats';
-import { withAlpha, type Palette } from '~/lib/ui';
+import type { Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { korDate, weekdayKo } from '~/home/plan-model';
@@ -224,7 +224,7 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true, inCa
           weekdays ? styles.cardDay : styles.gridDay,
           { backgroundColor: appearance.background },
         ] : [
-          marked && { backgroundColor: c.skyTint, borderColor: withAlpha(c.link, 0.55) },
+          /* 홈 — 기록 있는 날은 칸 테두리 · 바탕 없이 체크만(2026-12-05 김민) */
           active && { backgroundColor: '#a5e1f7', borderColor: '#a5e1f7' },
         ],
       ]}
