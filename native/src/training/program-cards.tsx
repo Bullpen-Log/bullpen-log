@@ -3,10 +3,10 @@ import { Image } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { GOAL_LABELS, programChoiceList, type ProgramChoice } from '@/lib/program/program';
 import type { ProgramShelf } from '@/lib/report/training-home-data';
-import { RADIUS, TYPE, SPACE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 
@@ -19,6 +19,10 @@ import { Press } from '~/shell/press';
 const GAP = 12;
 /* 탭 화면의 옆 여백(SPACE.side) — 카드 줄만 화면 끝까지 */
 const BLEED = SPACE.side;
+/* 카드 높이 — 예전 표지 + 글 칸과 같은 크기(2026-12-05 김민: 크기는 그대로). 큰 글씨면 글만큼 늘어난다 */
+const CARD_H = 280;
+/* 사진 위 글자 — 밑을 어둡게 깐 위라 테마와 상관없이 밝은 색 */
+const OVER = { ink: '#ffffff', meta: '#c9d6e6', sub: '#b9c7d9', warn: '#fcd34d' } as const;
 
 export const weeksText = (p: ProgramChoice) =>
   `${p.weeks.length}주 · 주 ${p.perWeek.length > 1 ? `${Math.min(...p.perWeek)}–${Math.max(...p.perWeek)}` : p.perWeek[0]}회`;
@@ -91,21 +95,31 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
                 onPress={() => open(id)}
                 style={[styles.card, { width: cardW, backgroundColor: c.card, boxShadow: c.float }]}
               >
-                <Cover p={p} c={c} active={shelf.activeId === id} />
-                <View style={styles.body}>
-                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.name, { color: c.ink }]}>
+                <PhotoFace source={PROGRAM_COVERS[p.id]} />
+                <View style={styles.cardTop}>
+                  <View style={styles.glassBadge}>
+                    <Text style={[styles.badgeText, { color: OVER.ink }]}>{GOAL_LABELS[p.goal]}</Text>
+                  </View>
+                  {shelf.activeId === id ? (
+                    <View style={[styles.badge, { backgroundColor: c.action }]}>
+                      <Text style={[styles.badgeText, { color: c.onAction }]}>진행 중</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={styles.copy}>
+                  <Text style={{ color: OVER.meta, fontSize: 12, fontWeight: '600' }}>{weeksText(p)}</Text>
+                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, { color: OVER.ink }]}>
                     {p.name}
                   </Text>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>{weeksText(p)}</Text>
-                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={{ color: blocked ? c.muted : c.link, fontSize: 13 }}>
-                    {blocked ?? p.summary}
+                  <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={{ color: blocked ? OVER.warn : OVER.sub, fontSize: 13, lineHeight: 19 }}>
+                    {blocked ?? p.tagline ?? p.summary}
                   </Text>
                 </View>
               </Press>
             ))}
           </ScrollView>
         ) : (
-          <View style={{ height: 268 }} />
+          <View style={{ height: CARD_H }} />
         )}
       </View>
       <View style={styles.foot}>
@@ -142,6 +156,26 @@ const PROGRAM_COVERS = {
   triphasic: require('../../assets/program-covers/triphasic.webp'),
   'basics-4w': require('../../assets/program-covers/basics-4w.webp'),
 } satisfies Record<ProgramChoice['id'], number>;
+
+/** 카드 바탕 — 사진을 카드 전체에 깔고, 글이 놓이는 아래쪽만 어둡게 · 위 1pt 밝은 테 */
+function PhotoFace({ source }: { source: number }) {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
+      <Image accessible={false} accessibilityIgnoresInvertColors source={source} contentFit="cover" style={StyleSheet.absoluteFill} />
+      <Svg style={styles.scrim} width="100%" height="100%" preserveAspectRatio="none" accessible={false}>
+        <Defs>
+          <LinearGradient id="programScrim" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#060a12" stopOpacity={0} />
+            <Stop offset="0.45" stopColor="#060a12" stopOpacity={0.72} />
+            <Stop offset="1" stopColor="#060a12" stopOpacity={0.92} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#programScrim)" />
+      </Svg>
+      <View style={styles.rim} />
+    </View>
+  );
+}
 
 /** 프로그램 목록 · 상세 공통. 표지에는 그림만 넣고 목표와 진행 상태는 앱 글자로 읽는다. */
 export function Cover({ p, c, active }: { p: ProgramChoice; c: Palette; active: boolean }) {
@@ -185,14 +219,26 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginHorizontal: 2 },
   headText: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4 },
   headBtn: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3 },
-  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  card: { minHeight: CARD_H, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
+  scrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '66%' },
+  rim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: RADIUS.card,
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.15), inset 1px 0 0 rgba(255,255,255,0.06), inset 0 -1px 0 rgba(0,0,0,0.3)',
+  },
+  cardTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 14 },
+  glassBadge: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: 'rgba(11,18,32,0.62)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.14)' },
+  copy: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 40, gap: 4 },
+  photoName: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.6 },
   cover: { width: '100%', minHeight: 164, aspectRatio: 960 / 492, paddingHorizontal: 16, paddingTop: 13, overflow: 'hidden' },
   coverTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' },
   art: { alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 10, paddingHorizontal: 8, paddingVertical: 4 },
   badgeText: { fontSize: 11, fontWeight: '700' },
-  body: { padding: 18, gap: 5 },
-  name: TYPE.section,
   foot: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   dots: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   pip: { height: 6, borderRadius: 3 },

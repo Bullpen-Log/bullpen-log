@@ -282,6 +282,8 @@ export type ProgramDef = {
   origin: string;
   /** 카드 한 줄 — 무엇을 어떻게 하나 */
   summary: string;
+  /** 트레이닝 탭 카드의 사진 위 한 줄 — 누구에게 맞나. 없으면 summary(2026-12-05 김민: 하나씩 정한다) */
+  tagline?: string;
   /**
    * 고르기 목록의 두 줄 — 왜 하나(무엇이 좋아지나) · 이런 분께(2026-10-16 김민: "고를 때 이게 뭔지 알기 쉽지 않다 — 길게 말고 핵심만,
    * 뭘 왜 하는 건지"). 옛 프로그램(목록에서 숨김)은 없다.
@@ -439,6 +441,7 @@ const BASICS: ProgramDef = {
   name: '스트렝스 파운데이션',
   origin: '자세 1주 · 한 단계씩 바벨까지',
   summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 어려운 동작으로 바벨까지 가요',
+  tagline: '근력운동 입문자를 위한 기초 프로그램',
   how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 하고, 할 때마다 운동이 바뀌어요',
   why: '큰 운동을 쉬운 동작부터 바벨까지 차례로 배워요. 마지막에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요',
   fit: '웨이트가 처음인 분',
@@ -1193,6 +1196,7 @@ export type ProgramChoice = Pick<
   ProgramDef,
   'id' | 'goal' | 'name' | 'origin' | 'summary' | 'detail' | 'perWeek'
 > & {
+  tagline: string | null;
   why: string | null;
   fit: string | null;
   how: string | null;
@@ -1226,6 +1230,7 @@ export function programChoiceList(): ProgramChoice[] {
       name: def.name,
       origin: def.origin,
       summary: def.summary,
+      tagline: def.tagline ?? null,
       why: def.why ?? null,
       fit: def.fit ?? null,
       how: def.how ?? null,
