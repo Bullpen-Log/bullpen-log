@@ -43,7 +43,7 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
   const resting = p.kind === 'rest' || p.kind === 'painWait';
   const preview = !going || finishedToday;
 
-  const programName = p.basics ? '기본기 프로그램' : '근력 · 파워 프로그램';
+  const programName = p.basics ? '입문 프로그램' : '근력 · 파워 프로그램';
   const session = sessionTitle(p.dayLabel);
   /* 하는 날은 한 줄로 '근력 · 파워 프로그램 · 2번째 세션(B)' — 위 작은 글과 겹쳐 '오늘 해요 · 2번 세션 · B 날'로 읽히던 것(2026-10-20 김민) */
   const oneLine = going && !finishedToday;
@@ -360,7 +360,7 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
   return (
     <Card c={c}>
       <View style={{ gap: 4 }}>
-        <Text style={[s.smallBold, { color: c.muted }]}>{result.basics ? '기본기 프로그램' : '근력 · 파워 프로그램'}</Text>
+        <Text style={[s.smallBold, { color: c.muted }]}>{result.basics ? '입문 프로그램' : '근력 · 파워 프로그램'}</Text>
         <Text style={[s.title, { color: c.ink }]}>다 마쳤어요</Text>
         <Text style={[s.body, { color: c.muted }]}>
           {result.name} · 완료 {result.completed} · 건너뜀 {result.skipped} · {result.weeks}주 걸렸어요

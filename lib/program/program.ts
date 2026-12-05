@@ -271,7 +271,9 @@ export type ProgramDef = {
   id: ProgramId;
   goal: ProgramGoal;
   name: string;
-  /** 원작자 · 원래 이름 */
+  /**
+   * 짜임 한 줄(목록 · 소개에 보임). 원작 프로그램 이름 · 원작자는 넣지 않는다 — 상표라서(2026-12-05 김민 확인). 바탕은 각 프로그램 주석에.
+   */
   origin: string;
   /** 카드 한 줄 — 무엇을 어떻게 하나 */
   summary: string;
@@ -401,11 +403,11 @@ const BASICS: ProgramDef = {
   goal: 'base',
   audience: 'basics',
   required: BASICS_REQUIRED_EQUIPMENT,
-  name: '기본기 4주',
-  origin: 'Starting Strength · StrongLifts 5×5 · 마크 리피토 · 메흐디 하딤',
+  name: '스트렝스 파운데이션',
+  origin: '자세 1주 · 3세트 × 5회 무게 올리기',
   summary: '1주는 자세를 익히고, 2~4주는 3×5로 무게를 올려요',
   how: '1주는 무게 없이 여섯 동작이에요. 2주부터 A 날과 B 날을 번갈아 해요',
-  why: '웨이트를 처음 시작할 때 많이 하는 방식이에요. 큰 운동 몇 개를 반복해서 하체랑 몸통 힘부터 올려요',
+  why: '큰 운동 몇 개를 반복해서 하체랑 몸통 힘부터 올려요. 웨이트를 처음 시작할 때 맞아요',
   fit: '웨이트가 처음인 분',
   detail: [
     '1주는 스쿼트 · 밀기 · 힌지 · 당기기 · 한 다리 · 몸통 버티기를 무게 없이 쉬운 동작으로 익혀요. 세션마다 운동이 바뀌어요.',
@@ -472,16 +474,16 @@ const ANCHOR_531: readonly (readonly SetRx[])[] = [
 const W531: ProgramDef = {
   id: '531',
   goal: 'strength',
-  name: '5/3/1 근력',
-  origin: '5/3/1 Forever 리더 · 앵커 · 짐 웬들러',
-  summary: '3주 리더, 1주 가볍게, 3주 앵커로 7주를 가요',
-  how: '큰 운동 하나를 3세트 하고 같은 운동을 5×5 더 해요. 앵커 3주는 마지막 세트만 많이 해요',
+  name: '스트렝스 빌드업',
+  origin: '5회 · 3회 · 1회 주기 · 쌓기 3주 → 기록 3주',
+  summary: '쌓기 3주, 가볍게 1주, 기록 3주로 7주를 가요',
+  how: '큰 운동 하나를 3세트 하고 같은 운동을 5×5 더 해요. 기록 3주는 마지막 세트만 많이 해요',
   why: '무게를 천천히 올리는 대신 꾸준히 늘어요. 짧게 근력을 올리고 싶을 때 맞아요',
   fit: '웨이트를 해 봤고 7주 안에 근력을 올리고 싶은 분',
   detail: [
-    '1~3주 리더는 5회 3세트 뒤에 첫 세트 무게로 5세트 × 5회를 더 해요. 마지막 세트까지 + 없이 5회만 해요.',
-    '4주는 가볍게 하고, 5~7주 앵커는 원래 5/3/1(5회 · 3회 · 5·3·1회)이에요. 마지막 세트(+)는 할 수 있는 만큼 하되 2개 남기고 멈춰요.',
-    '%는 기준 무게(추정 최대의 90%)의 비율이에요. 앵커에 들어가면 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
+    '1~3주 쌓기는 5회 3세트 뒤에 첫 세트 무게로 5세트 × 5회를 더 해요. 마지막 세트까지 + 없이 5회만 해요.',
+    '4주는 가볍게 하고, 5~7주 기록은 주마다 5회 · 3회 · 5·3·1회예요. 마지막 세트(+)는 할 수 있는 만큼 하되 2개 남기고 멈춰요.',
+    '%는 기준 무게(추정 최대의 90%)의 비율이에요. 기록 주에 들어가면 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
     '보조는 그날 본운동에 맞춘 넷이에요. 당기기는 날마다 하고, 머리 위 밀기는 힌지 날 보조로 해요.',
   ],
   weeks: 7,
@@ -505,7 +507,7 @@ const W531: ProgramDef = {
     );
     /* 보충이 많은 리더는 보조 2세트, 앵커 3세트 */
     items.push(...accessoryMenu(lifts, leader ? 2 : 3, light));
-    return { label: leader ? '리더' : light ? null : '앵커', items };
+    return { label: leader ? '쌓기' : light ? null : '기록', items };
   },
 };
 
@@ -537,8 +539,8 @@ const JUGGERNAUT_WAVES: readonly (readonly (readonly SetRx[])[])[] = [
 const JUGGERNAUT: ProgramDef = {
   id: 'juggernaut-5s',
   goal: 'strength',
-  name: '저거넛 근력',
-  origin: 'Juggernaut Method 2.0 · 채드 웨슬리 스미스',
+  name: '스트렝스 웨이브',
+  origin: '8회 · 5회 · 3회 파도 · 파도마다 4주',
   summary: '8회 · 5회 · 3회 파도를 4주씩, 12주를 가요',
   how: '파도마다 쌓기 · 세게 · 기록 · 가볍게 순서예요. 횟수는 줄고 무게는 올라가요',
   why: '운동량이 많은 편이에요. 비시즌에 길게 몸을 만들면서 힘을 올리기 좋아요',
@@ -547,7 +549,7 @@ const JUGGERNAUT: ProgramDef = {
     '파도 하나는 4주예요. 1주는 세트를 쌓고, 2주는 무게를 올리고, 3주는 + 세트로 기록을 내고, 4주는 가볍게 해요.',
     '8회 파도, 5회 파도, 3회 파도 순서로 가요. 파도가 끝날 때마다 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
     '%는 기준 무게(추정 최대의 90%)의 비율이에요. + 세트는 2개 남기고 멈춰요.',
-    '원본은 10회 파도부터 16주예요. 많은 반복으로 다리가 지치면 투구와 겹쳐 10회 파도는 뺐어요.',
+    '10회 파도는 뺐어요. 많은 반복으로 다리가 지치면 투구와 겹쳐요.',
   ],
   weeks: 12,
   perWeek: [2, 3],
@@ -567,17 +569,17 @@ const JUGGERNAUT: ProgramDef = {
 const WS4SB: ProgramDef = {
   id: 'ws4sb',
   goal: 'power',
-  name: '웨스트사이드 파워',
-  origin: 'Westside for Skinny Bastards · 조 디프랑코',
+  name: '파워 스퍼트',
+  origin: '3~5회 최고 무게 · 점프 · 던지기',
   summary: '최고 기록 날과 점프 날로 4주 동안 힘과 탄력을 같이 길러요',
   how: '매번 점프나 던지기로 먼저 몸을 빠르게 써요. 무거운 날엔 3~5회 최고 무게까지 들어요',
   why: '무겁게 드는 힘과 빠르게 쓰는 힘을 같이 키워요. 시즌 전에 짧게 구속을 끌어올릴 때 맞아요',
   fit: '근력 바탕이 있고 폭발력을 짧게 키우고 싶은 분',
   detail: [
-    '웨스트사이드를 운동선수용으로 바꾼 프로그램이에요. 1회 최대 대신 3~5회 최대, 속도 스쿼트 대신 점프를 해요.',
+    '1회 최대 대신 3~5회 최대까지만 들고, 빠른 스쿼트 대신 점프를 해요.',
     '무거운 날은 점프 · 던지기 뒤에 준비 세트로 올라가 본 세트 하나를 1개 남기고 해요. 1~2주는 스쿼트, 3~4주는 힌지예요.',
     '점프 날은 점프 · 회전 던지기 · 앞으로 던지기가 중심이에요. 주 3번이면 상체를 여러 번 하는 날이 더해져요.',
-    '원본의 상체 최고 기록 날은 뺐어요. 머리 위 밀기는 보조로만 가볍게 해요.',
+    '상체로 최고 무게를 드는 날은 없어요. 머리 위 밀기는 보조로만 가볍게 해요.',
   ],
   weeks: 4,
   perWeek: [2, 3],
@@ -652,8 +654,8 @@ const TRIPHASIC_PHASES: readonly { tempo: Tempo; sets: number; reps: number; res
 const TRIPHASIC: ProgramDef = {
   id: 'triphasic',
   goal: 'power',
-  name: '트라이페이직 파워',
-  origin: 'Triphasic Training · 칼 디에츠',
+  name: '파워 블라스트',
+  origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩',
   summary: '내리기 · 버티기 · 빠르게 · 속도를 2주씩, 8주를 가요',
   how: '매번 메디신볼 던지기로 시작해요. 큰 운동은 단계마다 내리는 속도와 멈추는 법이 바뀌어요',
   why: '힘을 받아 내는 힘부터 빠르게 쓰는 힘까지 차례로 길러요. 착지할 때 앞다리로 버티는 힘에도 좋아요',
@@ -1259,7 +1261,7 @@ export function profileBlock(input: {
   if (input.age != null) {
     if (basics && input.age < BASICS_MIN_AGE) {
       return {
-        reason: `기본기 4주는 만 ${BASICS_MIN_AGE}세부터 해요.`,
+        reason: `스트렝스 파운데이션은 만 ${BASICS_MIN_AGE}세부터 해요.`,
         action: '오늘 운동 만들기의 가벼운 운동으로 몸을 익혀요.',
       };
     }
@@ -1268,7 +1270,7 @@ export function profileBlock(input: {
         reason: `이 프로그램은 만 ${PROGRAM_MIN_AGE}세부터 해요.`,
         action:
           input.age >= BASICS_MIN_AGE
-            ? '기본기 4주로 자세부터 익혀요.'
+            ? '스트렝스 파운데이션으로 자세부터 익혀요.'
             : '오늘 운동 만들기의 가벼운 운동으로 자세부터 익혀요.',
       };
     }
@@ -1276,7 +1278,7 @@ export function profileBlock(input: {
   if (!basics && input.trainingLevel === '입문' && !input.basicsDone) {
     return {
       reason: '웨이트를 6개월 넘게 한 사람에게 맞춘 프로그램이에요.',
-      action: '기본기 4주를 마치면 열려요. 건너뛴 날은 세지 않아요.',
+      action: '스트렝스 파운데이션을 마치면 열려요. 건너뛴 날은 세지 않아요.',
     };
   }
   return null;

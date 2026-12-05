@@ -210,7 +210,7 @@ export default async function SinkerDashboardPage() {
             <div className="space-y-2 text-sm">
               {training.programCard ? (
                 <p>
-                  <Badge>{training.programCard.basics ? '기본기' : '프로그램'}</Badge>{' '}
+                  <Badge>{training.programCard.basics ? '입문' : '프로그램'}</Badge>{' '}
                   <span className="font-semibold text-ink">
                     {training.programCard.name}
                   </span>

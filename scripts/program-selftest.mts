@@ -223,7 +223,7 @@ check(
 );
 check(
   '5/3/1 리더 3주는 90%까지(원본 95% × 5회는 투수 맞춤으로 낮춤)',
-  rxOf(p531, 7, 'squat').sets[2].pct === 0.9 && dayLabel(p531, 7) === '7번 세션 · 리더'
+  rxOf(p531, 7, 'squat').sets[2].pct === 0.9 && dayLabel(p531, 7) === '7번 세션 · 쌓기'
 );
 check(
   '5/3/1 4주만 가볍게(40 · 50 · 60, 보충 없음) · 7주',
@@ -244,7 +244,7 @@ check(
     eq(rxOf(p531, 19, 'squat').sets.slice(0, 3).map((x) => x.reps), [5, 3, 1]) &&
     rxOf(p531, 19, 'squat').reps === 1 &&
     rxOf(p531, 13, 'squat').tmCycle === 1 &&
-    dayLabel(p531, 13) === '13번 세션 · 앵커'
+    dayLabel(p531, 13) === '13번 세션 · 기록'
 );
 check(
   '5/3/1 주 3번 = 스쿼트 · 벤치 · 힌지, 주 2번 = 1일 스쿼트 · 벤치(벤치 보충 3세트), 2일 힌지',
@@ -537,7 +537,7 @@ check('다 맞으면 시작', checkEligibility(base).ok);
   const r10 = checkEligibility({ ...base, age: 10 });
   check('성인: 만 10세 → 막힘, 할 일은 오늘 운동 만들기(2026-10-20 직접 고르기를 뺌)', !r10.ok && r10.kind === 'blocked' && r10.action.includes('오늘 운동 만들기'));
   const rNov = checkEligibility({ ...base, trainingLevel: '입문' });
-  check('성인 입문 · 기본기 안 마침 → 막힘, 할 일은 기본기', !rNov.ok && rNov.kind === 'blocked' && rNov.action.includes('기본기'));
+  check('성인 입문 · 파운데이션 안 마침 → 막힘, 할 일은 스트렝스 파운데이션', !rNov.ok && rNov.kind === 'blocked' && rNov.action.includes('스트렝스 파운데이션'));
   check('성인 입문 · 기본기 마침 → 시작', checkEligibility({ ...base, trainingLevel: '입문', basicsDone: true }).ok);
   check('고르기 화면 막힘 = 시작 자격 막힘', eq(profileBlock({ age: 12, trainingLevel: '초급' }), { reason: r12a.ok ? '' : (r12a as { reason: string }).reason, action: r12a.ok ? '' : (r12a as { action: string }).action }));
   /* 보조 메뉴(2026-10-14) — 본운동은 고정, 보조는 그날 본운동에 맞춘 칸을 세션마다 후보 전체를 돌며 고른다 */
