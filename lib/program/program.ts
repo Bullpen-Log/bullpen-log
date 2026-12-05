@@ -168,10 +168,10 @@ export const REQUIRED_EQUIPMENT: readonly string[] = [
   '케이블',
 ];
 /**
- * 기본기 4주의 필수 장비 — 기본 근력 운동(스쿼트 · 힌지 · 밀기 · 당기기 · 한 다리)이 되게(2026-10-16 김민). 맨몸만이면 당기기 후보가 0,
- * 힌지가 1이었다. 밴드 · 덤벨이면 일곱 칸 모두 셋 넘게. 메디신볼은 못 던지는 곳이 많아 넣지 않는다(없으면 던지기 칸은 점프).
+ * 스트렝스 파운데이션의 필수 장비 — 세션표(FOUNDATION_SESSIONS)의 운동이 다 되는 보통 헬스장 장비(2026-12-05 김민: 시작할 때 알리고 중간에 바꾸지
+ * 않는다). 성인 프로그램 목록에서 철봉만 빠진다(인버티드 로우는 랙의 바벨로).
  */
-export const BASICS_REQUIRED_EQUIPMENT: readonly string[] = ['덤벨', '밴드'];
+export const BASICS_REQUIRED_EQUIPMENT: readonly string[] = ['바벨', '원판', '덤벨', '벤치', '케이블', '밴드'];
 
 /**
  * 있으면 좋은 장비(필수 아님) — 메디신볼이 있으면 메디신볼 · 회전 던지기 칸이 실제 던지기로, 박스가 있으면 점프가 다양해진다(2026-10-16,
@@ -260,6 +260,11 @@ type Item = {
   cycle?: number;
   /** 템포(트라이페이직) — 처방 줄에 붙는다 */
   tempo?: Tempo;
+  /**
+   * 정해 둔 운동(이름, 앞이 먼저) — 스케줄대로 가는 프로그램(파운데이션). 있으면 고정 · 돌리기 · 장비 규칙 대신 이 운동(load.ts pickedOf).
+   * 라이브러리에 없거나 성장기에 '매우 높음'이면 다음 이름, 다 없으면 변형 규칙으로.
+   */
+  pick?: readonly string[];
 };
 
 /** 템포 — ecc 천천히 내리기 · iso 밑에서 멈추기 · fast 빠르게 올리기(트라이페이직) */
@@ -320,7 +325,7 @@ const item = (
   mode: WeightMode,
   sets: readonly SetRx[],
   rest: number,
-  extra: { group?: boolean; top?: boolean; assist?: boolean; cycle?: number; tempo?: Tempo } = {}
+  extra: { group?: boolean; top?: boolean; assist?: boolean; cycle?: number; tempo?: Tempo; pick?: readonly string[] } = {}
 ): Item => ({ variant, mode, sets, rest, ...extra });
 
 /** 보조 메뉴 한 칸의 횟수 — 큰 동작은 8~10회, 팔 · 어깨 뒤쪽 · 전완은 12~15회 */
@@ -392,64 +397,80 @@ const mainLifts = (day: number, perWeek: PerWeek): readonly VariantKey[] =>
 /* ─────────────────────────────── 입문 ─────────────────────────────── */
 
 /**
- * 기본기 4주 — 입문 하나(2026-12-05 김민: "입문 1 · 근력 2 · 파워 2, 기본기는 짧게"). 예전 기본기(무게 없이 4주)와 5×5 기초 근력을 합쳤다.
- *   1주(세션 1~3)  자세 — 여섯 칸을 무게 없이 쉬운 동작으로, 세션마다 돌린다(load.ts · basicsPool)
- *   2~4주          Starting Strength 의 A/B — 3×5 직선 증량(다 채우면 다음 회차에 한 칸). 덤벨로도 된다(기본기 장비 규칙)
- * 투수 맞춤: 스쿼트는 A 날만(원본은 매번 — 투구와 겹쳐 다리가 쉬지 못한다), 로우는 매번(당기기 ≥ 밀기), 2개 남기고(원본은 끝까지),
- * 머리 위 밀기는 B 날 보조로만. 던지기는 넣지 않는다(2026-12-05 김민 — 던지기는 파워 프로그램에만). 만 13세부터, 성장기는 youthRx 로 3개 남기고.
+ * 스트렝스 파운데이션 — 입문 하나(2026-12-05 김민). 세션마다 할 운동을 정해 둔다(Item.pick) — 한 번 한 동작은 다음에 한 단계 어려운 응용으로
+ * 넘어가고(고블렛 → 덤벨 프론트 → 바벨 백 스쿼트, 덤벨 RDL → 바벨 RDL → 데드리프트), 당기기 · 한 다리 · 몸통은 세션마다 다른 운동이다
+ * ("같은 운동만 하면 지루하다"). 목표 동작(바벨 백 스쿼트 · 벤치 프레스 · 데드리프트)에 닿은 뒤에는 그 동작으로 무게를 쌓고 마지막에 기록.
+ *   1주(1~3)   자세 — 여섯 동작 2×8, 무게 추천 없이
+ *   2~4주      A 날(스쿼트 · 밀기 · 당기기 · 몸통) / B 날(힌지 · 한 다리 · 당기기 · 머리 위 밀기 · 몸통) 번갈아, 본운동 3×8 → 3×6 → 3×5
+ * 장비는 보통 헬스장에 다 있는 것만(바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드 — 랜드마인 · 트랩바 · 박스 · TRX 빼고, 같은 날 김민) — 시작할 때 막고,
+ * 시작한 뒤에는 장비로 운동을 바꾸지 않는다(스케줄대로). 박스 스쿼트는 벤치에 앉았다 일어난다.
+ * 바탕: Starting Strength · StrongLifts 5×5 의 A/B 번갈아 · 큰 운동 위주(상표라 화면엔 이름을 안 쓴다). 투수 맞춤: 스쿼트는 A 날만, 당기기는 매번,
+ * 끝까지 가지 않고 2개 남기고, 머리 위 밀기는 보조로만, 던지기 없음. 만 16세 전은 3개 남기고(youthRx), 강도 '매우 높음'(데드리프트)은
+ * 다음 후보(바벨 RDL)로(load.ts pickedOf).
  */
+type FoundationSlot = readonly [VariantKey, ...string[]];
+const FOUNDATION_SESSIONS: readonly (readonly FoundationSlot[])[] = [
+  /* 1주 · 자세 */
+  [['squat', '템포 맨몸 스쿼트'], ['push', '인클라인 푸시업'], ['hinge', '양발 글루트 브리지'], ['pull', '하프닐링 밴드 로우'], ['singleLeg', '레터럴 런지'], ['coreStab', '데드버그']],
+  [['squat', '고블렛 스쿼트'], ['push', '푸시업'], ['hinge', '밴드 스모 데드리프트'], ['pull', '하프닐링 밴드 풀다운'], ['singleLeg', '고블렛 리버스 런지'], ['antiRotation', '스탠딩 밴드 팔로프 프레스']],
+  [['squat', '덤벨 프론트 스쿼트'], ['push', '덤벨 플로어 프레스'], ['hinge', '덤벨 RDL'], ['pull', '덤벨 벤트오버 로우'], ['singleLeg', '덤벨 스플릿 스쿼트'], ['coreStab', '버드독']],
+  /* 2주 */
+  [['squat', '고블렛 스쿼트'], ['push', '덤벨 벤치 프레스'], ['pull', '체스트 서포티드 덤벨 로우'], ['antiRotation', '고관절 외전 사이드 플랭크']],
+  [['hinge', '덤벨 RDL'], ['singleLeg', '덤벨 리버스 런지'], ['pull', '시티드 케이블 로우'], ['ohp', '싱글암 덤벨 숄더 프레스'], ['coreStab', '베어 플랭크 숄더 탭']],
+  [['squat', '덤벨 프론트 스쿼트'], ['push', '인클라인 덤벨 프레스'], ['pull', '싱글암 케이블 풀다운'], ['antiRotation', '하프닐링 밴드 팔로프 프레스']],
+  /* 3주 */
+  [['hinge', '바벨 RDL'], ['singleLeg', '덤벨 워킹 런지'], ['pull', '싱글암 덤벨 로우'], ['ohp', '덤벨 숄더 프레스'], ['antiRotation', '밴드 사이드 플랭크']],
+  [['squat', '바벨 백 스쿼트'], ['push', '벤치 프레스'], ['pull', '인버티드 로우'], ['coreStab', '데드버그']],
+  [['hinge', '데드리프트', '바벨 RDL'], ['singleLeg', '덤벨 레터럴 런지'], ['pull', '스탠딩 로우 투 하이 케이블 로우'], ['ohp', '싱글암 덤벨 숄더 프레스'], ['antiRotation', '스탠딩 밴드 팔로프 프레스']],
+  /* 4주 */
+  [['squat', '박스 스쿼트'], ['push', '인클라인 벤치 프레스'], ['pull', '싱글암 케이블 로우'], ['coreStab', '버드독']],
+  [['hinge', '데드리프트', '바벨 RDL'], ['singleLeg', '불가리안 스플릿 스쿼트'], ['pull', '덤벨 풀오버'], ['ohp', '덤벨 숄더 프레스'], ['antiRotation', '고관절 외전 사이드 플랭크']],
+  [['squat', '바벨 백 스쿼트'], ['push', '벤치 프레스'], ['pull', '바벨 로우'], ['coreStab', '베어 플랭크 숄더 탭']],
+];
+/** 마지막 세트를 할 수 있는 만큼(2개 남기고) 하는 기록 — 데드리프트는 11번째, 스쿼트 · 벤치는 12번째 */
+const FOUNDATION_RECORD: Readonly<Record<number, readonly VariantKey[]>> = { 11: ['hinge'], 12: ['squat', 'push'] };
+const FOUNDATION_MAIN: readonly VariantKey[] = ['squat', 'push', 'hinge'];
+
 const BASICS: ProgramDef = {
   id: 'basics-4w',
   goal: 'base',
   audience: 'basics',
   required: BASICS_REQUIRED_EQUIPMENT,
   name: '스트렝스 파운데이션',
-  origin: '자세 1주 · 3세트 × 5회 무게 올리기',
-  summary: '1주는 자세를 익히고, 2~4주는 3×5로 무게를 올려요',
-  how: '1주는 무게 없이 여섯 동작이에요. 2주부터 A 날과 B 날을 번갈아 해요',
-  why: '큰 운동 몇 개를 반복해서 하체랑 몸통 힘부터 올려요. 웨이트를 처음 시작할 때 맞아요',
+  origin: '자세 1주 · 한 단계씩 바벨까지',
+  summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 어려운 동작으로 바벨까지 가요',
+  how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 하고, 할 때마다 운동이 바뀌어요',
+  why: '큰 운동을 쉬운 동작부터 바벨까지 차례로 배워요. 마지막에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요',
   fit: '웨이트가 처음인 분',
   detail: [
-    '1주는 스쿼트 · 밀기 · 힌지 · 당기기 · 한 다리 · 몸통 버티기를 무게 없이 쉬운 동작으로 익혀요. 세션마다 운동이 바뀌어요.',
-    '2~4주는 A 날(스쿼트 · 벤치 · 로우)과 B 날(데드리프트 · 한 다리 · 로우 · 머리 위 밀기)을 번갈아 해요. 투수에 맞춰 스쿼트는 A 날만, 로우는 매번 해요.',
-    '3세트 × 5회를 2개 남기고 다 채우면 다음에 무게를 올려요. 만 16세 전이면 3개 남겨요. 머리 위 밀기는 보조로 가볍게 해요.',
-    '12번 중 10번 넘게 하면 근력 · 파워 프로그램이 열려요.',
+    '1주는 스쿼트 · 밀기 · 힌지 · 당기기 · 한 다리 · 몸통을 2세트 × 8회로 가볍게 익혀요.',
+    '2~4주는 A 날(스쿼트 · 밀기 · 당기기)과 B 날(힌지 · 한 다리 · 당기기 · 머리 위 밀기)을 번갈아 해요. 고블렛 스쿼트에서 바벨 백 스쿼트, 덤벨 RDL에서 데드리프트까지 한 단계씩 올라가요.',
+    '본운동은 3세트 × 8회에서 6회, 5회로 줄고 무게는 올라가요. 모두 2개 남기고, 만 16세 전이면 3개 남겨요.',
+    '당기기 · 한 다리 · 몸통은 할 때마다 다른 운동이에요. 마지막 주에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드가 있어야 해요. 박스 스쿼트는 벤치에 앉았다 일어나요.',
   ],
   weeks: 4,
   perWeek: [3],
   lightWeeks: [],
   build: (day, week) => {
-    if (week === 1) {
-      const learn = (v: VariantKey) => item(v, 'none', reps(2, 8, 2), 60);
-      return {
-        label: '자세',
-        items: [
-          learn('squat'),
-          learn('push'),
-          learn('hinge'),
-          learn('pull'),
-          learn('singleLeg'),
-          item('antiRotation', 'none', reps(2, 8), 45),
-        ],
-      };
-    }
-    const lift = (v: VariantKey, count = 5) => item(v, 'linear', reps(3, count, 2), 120);
+    const slots = FOUNDATION_SESSIONS[day - 1] ?? FOUNDATION_SESSIONS[FOUNDATION_SESSIONS.length - 1];
+    const record = FOUNDATION_RECORD[day] ?? [];
+    const items = slots.map(([v, ...pick]): Item => {
+      const core = SLOT_OF[v] === 'core';
+      if (week === 1) return item(v, 'none', core ? reps(2, 8) : reps(2, 8, 2), core ? 45 : 60, { pick });
+      if (core) return item(v, 'none', reps(2, 10), 45, { pick });
+      if (FOUNDATION_MAIN.includes(v)) {
+        const n = [8, 6, 5][week - 2];
+        const sets = record.includes(v) ? [...reps(2, n, 2), { reps: n, reserve: 2, plus: true }] : reps(3, n, 2);
+        return item(v, 'reserve', sets, v === 'push' ? 120 : 150, { pick });
+      }
+      if (v === 'pull') return item(v, 'reserve', reps(3, 10, 2), 90, { pick });
+      if (v === 'ohp') return item(v, 'reserve', reps(2, ACC_REPS.ohp ?? 10, 2), 75, { pick, assist: true });
+      return item(v, 'reserve', reps(2, 8, 2), 75, { pick });
+    });
     /* 2주 첫 세션(4번)이 A 날 */
-    return day % 2 === 0
-      ? {
-          label: 'A 날',
-          items: [lift('squat'), lift('push'), lift('pull', 8), item('antiRotation', 'none', reps(2, 8), 45)],
-        }
-      : {
-          label: 'B 날',
-          items: [
-            lift('hinge'),
-            item('singleLeg', 'reserve', reps(2, 8, 2), 75),
-            lift('pull', 8),
-            item('ohp', 'reserve', reps(2, ACC_REPS.ohp ?? 10, 2), 75, { assist: true }),
-            item('antiRotation', 'none', reps(2, 8), 45),
-          ],
-        };
+    const label = week === 1 ? '자세' : day === 12 ? '기록' : day % 2 === 0 ? 'A 날' : 'B 날';
+    return { label, items };
   },
 };
 
@@ -783,6 +804,8 @@ export type ItemRx = {
   /** % 방식 — 기준 무게를 올린 사이클 수 */
   tmCycle: number;
   tempo: Tempo | null;
+  /** 정해 둔 운동 이름(Item.pick). 없으면 null */
+  pick: readonly string[] | null;
 };
 
 /** 본 세트 — % 가 가장 높은 세트 중 마지막(5/3/1 의 + 세트). % 가 없으면 마지막 세트 */
@@ -811,6 +834,7 @@ function toRx(x: Item, light: boolean): ItemRx {
     assist: x.assist === true,
     tmCycle: x.cycle ?? 0,
     tempo: x.tempo ?? null,
+    pick: x.pick && x.pick.length > 0 ? x.pick : null,
   };
 }
 
@@ -914,11 +938,25 @@ export function usedVariants(def: ProgramDef, perWeekOnly?: PerWeek): VariantKey
  *   main     — 프로그램 내내 같은 운동(무게 흐름 — 스쿼트 · 힌지 · 밀기 · 당기기 본운동). 고른 것이 고정된다.
  *   rotating — 같은 칸 후보를 그 칸이 나올 때마다 돌린다(ROTATING_VARIANTS · 기본기 전부). 고른 것은 '첫 운동'일 뿐이다(rotatedPick).
  *   assist   — 보조 칸. 장비 · 사람마다 세션에서 정한다(accessoryPick) — 고를 수 없다.
+ *   scheduled — 세션마다 정해 둔 운동(Item.pick, 파운데이션) — 고를 수 없다.
  * 한 프로그램 안에서 같은 칸이 날마다 성격이 다르면 고정(main) 쪽으로 본다(고른 것이 실제로 쓰이므로).
  */
-export type VariantKind = 'main' | 'rotating' | 'assist';
+export type VariantKind = 'main' | 'rotating' | 'assist' | 'scheduled';
 
 export function variantKindOf(def: ProgramDef, variant: VariantKey, perWeek?: PerWeek): VariantKind {
+  /* 세션마다 정해 둔 운동(Item.pick)만 나오는 칸 — 고를 것이 없다 */
+  let scheduled = true;
+  let seen = false;
+  for (const pw of perWeek ? [perWeek] : def.perWeek)
+    for (let day = 1; day <= def.weeks * pw; day++) {
+      const week = Math.ceil(day / pw);
+      for (const x of def.build(day, week, pw, def.lightWeeks.includes(week)).items)
+        if (x.variant === variant) {
+          seen = true;
+          if (!x.pick?.length) scheduled = false;
+        }
+    }
+  if (seen && scheduled) return 'scheduled';
   /* 보조 메뉴 칸은 고정하지 않는다(VARIANT_KEYS 밖 — pickPinned 가 안 본다) */
   if (ACCESSORY_KEYS.includes(variant)) return 'assist';
   let assist = false;
@@ -1014,21 +1052,23 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
 }
 
 /*
- * 이름표 — 'N번 세션'(2026-10-14 김민: 'N주차 · M일차' 대신 세션으로). 프로그램은 달력이 아니라 차례로 나아간다 — 마친 세션만큼 넘어가고,
- * 막는 날은 통증 · 경기 앞뒤뿐이라(decideToday) 몸 상태에 따라 날마다 이어 하거나 미뤄 4주 앞뒤로 맞출 수 있다. 주차는 이름표에서 빼고
- * 가벼운 주(lightWeeks) · 처방에만 쓴다(세션 차례로 셈 — weekOfDay).
+ * 이름표 — '2주차 · 1번째 세션 · A 날'(2026-12-05 김민: 주차를 보이고 그 주의 세션으로). 주차는 '주 N번 하면'의 안내다 — 프로그램은 달력이 아니라
+ * 차례로 나아간다(마친 세션만큼 넘어가고, 막는 날은 통증 · 경기 앞뒤 · 어제 했을 때뿐 — decideToday). 그래서 회복이 빠르면 당겨 하고(그래도
+ * 하기), 느리면 쉰 만큼 그 세션에서 이어 한다(무게는 쉰 기간만큼 낮춤 — next-weight.ts ④).
  */
 export function dayLabel(plan: ProgramPlan, day: number): string {
   const label = dayPlan(plan, day).label;
-  return `${day}번 세션${label ? ` · ${label}` : ''}`;
+  const week = weekOfDay(plan, day);
+  const nth = Math.min(plan.perWeek, Math.max(1, day - (week - 1) * plan.perWeek));
+  return `${week}주차 · ${nth}번째 세션${label ? ` · ${label}` : ''}`;
 }
 
 /**
- * 프로그램 카드 머리에 쓰는 세션 이름 — dayLabel 의 '2번 세션 · B 날'을 '2번째 세션(B)'로, '3번 세션 · 스쿼트 날'은 '3번째 세션 · 스쿼트 날'로
- * (2026-10-20 김민: "'오늘 해요-2번 세션-B날'이 부자연스럽다"). 다른 글(건너뛰기 확인 · 중재 까닭)은 dayLabel 그대로다.
+ * 프로그램 카드 머리에 쓰는 세션 이름 — dayLabel 의 '2주차 · 1번째 세션 · A 날'을 '2주차 · 1번째 세션(A)'로(2026-10-20 김민: "'오늘 해요-2번 세션-B날'이
+ * 부자연스럽다"). 다른 글(건너뛰기 확인 · 중재 까닭)은 dayLabel 그대로다.
  */
 export function sessionTitle(label: string): string {
-  return label.replace(/^(\d+)번 세션/, '$1번째 세션').replace(/ · ([A-Z]) 날$/, '($1)');
+  return label.replace(/ · ([A-Z]) 날$/, '($1)');
 }
 
 /** 세트만 바꾼 처방 — 본 세트 횟수 · 여유를 남은 세트로 다시 정한다(가볍게 · 운동 중 교체) */
@@ -1112,6 +1152,9 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
     return `준비 세트로 올려 ${rx.reps}회 1세트${side} · ${rx.reserve ?? 1}개 남기고`;
   }
   if (rx.mode === 'reserve') {
+    /* 기록 세트 — 마지막 세트만 할 수 있는 만큼(파운데이션 마지막 주) */
+    if (n > 1 && rx.sets[n - 1].plus)
+      return `${n - 1}세트 × ${rx.reps}회${side} → 마지막 세트는 ${rx.reserve ?? PLUS_RESERVE}개 남기고 할 수 있는 만큼`;
     const base = `${n}세트 × ${rx.reps}회${side}`;
     if (rx.reserve == null) return base;
     return rx.light
@@ -1921,6 +1964,23 @@ export function basicsPool<T extends PinnableExercise>(pool: readonly T[], week:
   }
   const mid = pool.filter((ex) => intensityLevel(ex.intensity) <= intensityLevel('중간'));
   return mid.length > 0 ? mid : [...pool];
+}
+
+/**
+ * 정해 둔 운동(Item.pick)에서 그날 할 것 — 이름 차례대로 라이브러리에 있는 첫 운동(성장기는 '매우 높음'을 건너뛴다). 장비는 보지 않는다 —
+ * 시작할 때 필수 장비로 막았고, 스케줄대로 간다(2026-12-05 김민). 없으면 null(변형 규칙으로).
+ */
+export function pickScheduled<T extends { title: string; intensity: string }>(
+  pick: readonly string[] | null | undefined,
+  library: readonly T[],
+  youth = false
+): T | null {
+  if (!pick?.length) return null;
+  for (const title of pick) {
+    const ex = library.find((e) => e.title === title);
+    if (ex && (!youth || intensityLevel(ex.intensity) < intensityLevel('매우 높음'))) return ex;
+  }
+  return null;
 }
 
 /** 이 세션 앞에서 그 칸이 나온 세션 수 — 돌리는 차례 */

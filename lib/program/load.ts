@@ -51,6 +51,7 @@ import {
   lighterRx,
   painSlotsOf,
   pickSubstitute,
+  pickScheduled,
   parseProgram,
   planSubtitle,
   prescriptionLine,
@@ -484,6 +485,9 @@ export async function buildProgramDay(
   };
   /* 보조 칸은 세션마다 다른 운동(program.ts ROTATING_VARIANTS) — 고정 운동을 첫째로 같은 칸 후보를 그 칸이 나온 차례대로 */
   const pinnedOf = (v: VariantKey, d = day): { ex: CachedExercise | null; repinned: boolean } => {
+    /* 세션마다 정해 둔 운동(파운데이션) — 고정 · 돌리기보다 먼저(program.ts pickScheduled) */
+    const picked = pickScheduled(dayPlan(plan, d).items.find((x) => x.variant === v)?.pick, core.library, youth);
+    if (picked) return { ex: picked, repinned: false };
     const got = anchorOf(v);
     if (!got.ex) return got;
     /* 성장기는 돌리는 후보에서도 매우 높음을 뺀다 — 고정 운동만 빼고 돌린 차례에는 들어오던 것 */
@@ -545,6 +549,12 @@ export async function buildProgramDay(
     const usedToday = new Set(mainIds);
     for (const x of dayItems) {
       if (!x.assist || accessoryOf.has(x.variant)) continue;
+      const picked = pickScheduled(x.pick, core.library, youth);
+      if (picked) {
+        accessoryOf.set(x.variant, picked);
+        usedToday.add(picked.id);
+        continue;
+      }
       const { ex, substituted } = accessoryWithFallback(
         x.variant,
         (v) => variantCandidates(v, core.library, owned, user.trainingLevel, audience, youth),

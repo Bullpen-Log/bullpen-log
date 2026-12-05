@@ -313,7 +313,7 @@ function changedFrom(prev: WeekRow, d: DayRow, it: ItemRow): boolean {
 
 /** 운동마다 붙는 작은 말 — 모든 줄에 같으면 카드 밑에 한 번만 */
 function notesOf(it: ItemRow): string[] {
-  return [splitLine(it.line)[1], it.kind === 'rotating' ? '세션마다 다른 운동' : null, it.optionalSlot ? '공이 있으면 해요' : null].filter((x): x is string => !!x);
+  return [splitLine(it.line)[1], it.kind === 'rotating' || it.kind === 'scheduled' ? '세션마다 다른 운동' : null, it.optionalSlot ? '공이 있으면 해요' : null].filter((x): x is string => !!x);
 }
 
 /** 한 세션 카드 — 이름 · 몇 번째 · 본운동(양) · 보조 운동 이름들 */

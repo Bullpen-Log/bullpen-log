@@ -78,20 +78,19 @@ for (const def of PROGRAMS) {
     check(`${def.id} 주${pw} — 첫 주 세션 수 = 주당 횟수`, o.sessions.length === pw);
     check(`${def.id} 주${pw} — 주차 칸 = 주 수, 칸마다 세션 = 주당 횟수`, o.weekRows.length === def.weeks && o.weekRows.every((w) => w.days.length === pw));
     const used = new Set(usedVariants(def, pw));
-    check(`${def.id} 주${pw} — 고를 수 있는 칸은 그 횟수에서 쓰는 칸뿐(보조 메뉴는 고르지 않음)`, o.sessions.every((s) => s.items.every((it) => it.kind === 'assist' || used.has(it.variant))));
-    check(`${def.id} 주${pw} — 보조 메뉴 칸은 늘 보조`, o.sessions.every((s) => s.items.every((it) => !ACCESSORY_KEYS.includes(it.variant) || it.kind === 'assist')));
+    check(`${def.id} 주${pw} — 고를 수 있는 칸은 그 횟수에서 쓰는 칸뿐(보조 메뉴 · 정해진 칸은 고르지 않음)`, o.sessions.every((s) => s.items.every((it) => it.kind === 'assist' || it.kind === 'scheduled' || used.has(it.variant))));
+    check(`${def.id} 주${pw} — 보조 메뉴 칸은 늘 보조(정해진 칸 빼고)`, o.sessions.every((s) => s.items.every((it) => !ACCESSORY_KEYS.includes(it.variant) || it.kind === 'assist' || it.kind === 'scheduled')));
     check(`${def.id} 주${pw} — 그 횟수 칸 ⊆ 모든 횟수 합집합`, [...used].every((v) => usedVariants(def).includes(v)));
     for (const s of o.sessions) for (const it of s.items) {
-      /* 기본기(2026-12-05) — 2~4주 무게를 올리는 칸(스쿼트 · 밀기 · 힌지 · 당기기)은 고정, 한 다리 · 몸통은 돌림, 머리 위 밀기는 보조 */
-      if (audienceOf(def) === 'basics')
-        check(`${def.id} 기본기 ${it.variant} — 무게 칸 고정 · 나머지 돌림`, it.kind === (['squat', 'push', 'hinge', 'pull'].includes(it.variant) ? 'main' : 'rotating'));
+      /* 파운데이션(2026-12-05) — 세션마다 정해 둔 운동이라 모든 칸이 'scheduled' */
+      if (audienceOf(def) === 'basics') check(`${def.id} 파운데이션 ${it.variant} — 정해진 칸`, it.kind === 'scheduled');
       else if (ROTATING_VARIANTS.includes(it.variant) && it.kind !== 'assist') check(`${def.id} ${it.variant} — 돌리는 칸`, it.kind === 'rotating');
     }
   }
   check(`${def.id} — 없는 주당 횟수는 null`, programOutline(def, (def.perWeek.includes(2) ? 4 : 2) as PerWeek) === null || def.perWeek.includes(2));
   for (const v of usedVariants(def)) {
     const k = variantKindOf(def, v);
-    check(`${def.id} ${v} — 칸 성격이 셋 중 하나`, k === 'main' || k === 'rotating' || k === 'assist');
+    check(`${def.id} ${v} — 칸 성격이 넷 중 하나`, k === 'main' || k === 'rotating' || k === 'assist' || k === 'scheduled');
   }
 }
 

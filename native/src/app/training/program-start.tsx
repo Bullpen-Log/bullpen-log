@@ -58,11 +58,13 @@ const KIND_TITLE: Record<VariantKind, string> = {
   main: '고정 주요 운동',
   rotating: '세션마다 바뀌는 운동',
   assist: '보조 운동',
+  scheduled: '세션마다 정해진 운동',
 };
 const KIND_NOTE: Record<VariantKind, string> = {
   main: '프로그램 내내 같은 운동으로 무게를 올려요.',
   rotating: '고른 운동으로 시작해 세션마다 같은 칸의 다른 운동으로 돌아가요.',
   assist: '가진 장비에 맞춰 세션마다 정해요. 따로 고르지 않아요.',
+  scheduled: '프로그램 순서대로 한 단계씩 바뀌어요. 따로 고르지 않아요.',
 };
 
 export default function ProgramStartScreen() {
@@ -497,7 +499,7 @@ export default function ProgramStartScreen() {
                 <Text style={[st.small, { color: c.muted }]}>장비와 경력에 맞춰 고르는 중이에요</Text>
               </View>
             ) : (
-              (['main', 'rotating', 'assist'] as const).map((kind) => {
+              (['main', 'rotating', 'scheduled', 'assist'] as const).map((kind) => {
                 const group = items.filter((x) => x.kind === kind);
                 if (group.length === 0) return null;
                 return (
@@ -507,7 +509,8 @@ export default function ProgramStartScreen() {
                     <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
                       {group.map((x, i) => {
                         const pin = draft.pins?.[x.variant];
-                        const shown = kind === 'assist' ? null : (pin?.title ?? x.title);
+                        const fixedBySchedule = kind === 'assist' || kind === 'scheduled';
+                        const shown = fixedBySchedule ? null : (pin?.title ?? x.title);
                         return (
                           <View key={x.variant} style={[st.item, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
                             <Press
@@ -523,10 +526,10 @@ export default function ProgramStartScreen() {
                                 {x.sessions.length > 0 ? ` · ${x.sessions.join(', ')}` : ''}
                               </Text>
                               <Text style={[st.bodyBold, { color: shown ? c.ink : c.muted }]}>
-                                {kind === 'assist' ? '세션마다 정해요' : (shown ?? '가진 장비로 할 운동이 없어요')}
+                                {fixedBySchedule ? '세션마다 정해요' : (shown ?? '가진 장비로 할 운동이 없어요')}
                               </Text>
                             </Press>
-                            {kind !== 'assist' ? (
+                            {!fixedBySchedule ? (
                               <Press accessibilityRole="button" accessibilityLabel={`${x.label} 바꾸기`} onPress={() => setSwap(x)} style={st.inline}>
                                 <Text style={[st.bodyBold, { color: c.link }]}>바꾸기</Text>
                               </Press>

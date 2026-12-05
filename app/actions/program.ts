@@ -156,7 +156,8 @@ export async function startProgram(input: {
     const titleOf = new Map(library.map((e) => [e.id, e.title]));
     const sent = input.pinned as Record<string, unknown>;
     const changed = usedVariants(def, perWeek)
-      .filter((v) => variantKindOf(def, v, perWeek) !== 'assist' && Object.prototype.hasOwnProperty.call(sent, v))
+      /* 보조 · 세션마다 정해진 칸은 고르지 않아 견주지 않는다 */
+      .filter((v) => !['assist', 'scheduled'].includes(variantKindOf(def, v, perWeek)) && Object.prototype.hasOwnProperty.call(sent, v))
       .filter((v) => (typeof sent[v] === 'string' ? sent[v] : null) !== (pinned[v] ?? null))
       .map((v) => ({
         variant: v,
