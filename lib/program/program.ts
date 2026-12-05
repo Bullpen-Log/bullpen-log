@@ -284,6 +284,10 @@ export type ProgramDef = {
   summary: string;
   /** 트레이닝 탭 카드의 사진 위 한 줄 — 누구에게 맞나. 없으면 summary(2026-12-05 김민: 하나씩 정한다) */
   tagline?: string;
+  /** 상세 화면 첫 문단 — 어떤 프로그램인지. 없으면 summary · how */
+  intro?: string;
+  /** 상세 화면의 흐름 — 주차 묶음마다 이름과 한 줄(2026-12-05 김민: 설명 먼저, 세션은 하나씩) */
+  phases?: readonly { when: string; title: string; text: string }[];
   /**
    * 고르기 목록의 두 줄 — 왜 하나(무엇이 좋아지나) · 이런 분께(2026-10-16 김민: "고를 때 이게 뭔지 알기 쉽지 않다 — 길게 말고 핵심만,
    * 뭘 왜 하는 건지"). 옛 프로그램(목록에서 숨김)은 없다.
@@ -442,6 +446,13 @@ const BASICS: ProgramDef = {
   origin: '자세 1주 · 한 단계씩 바벨까지',
   summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 어려운 동작으로 바벨까지 가요',
   tagline: '근력운동 입문자를 위한 기초 프로그램',
+  intro: '근력운동을 처음 시작하는 분을 위한 4주 프로그램이에요. 맨몸과 덤벨로 자세를 먼저 익히고, 한 단계씩 바벨까지 올라가요.',
+  phases: [
+    { when: '1주', title: '자세 익히기', text: '맨몸 · 밴드 · 덤벨로 여섯 동작을 가볍게 해요' },
+    { when: '2주', title: '덤벨로 무게 올리기', text: '고블렛 스쿼트 · 덤벨 벤치 · 덤벨 RDL로 무게를 들기 시작해요' },
+    { when: '3주', title: '바벨 시작', text: '바벨 스쿼트 · 벤치 프레스 · 데드리프트를 처음 해요' },
+    { when: '4주', title: '기록 남기기', text: '마지막 세트를 할 수 있는 만큼 해서 기록해요' },
+  ],
   how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 하고, 할 때마다 운동이 바뀌어요',
   why: '큰 운동을 쉬운 동작부터 바벨까지 차례로 배워요. 마지막에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요',
   fit: '웨이트가 처음인 분',
@@ -986,6 +997,8 @@ export function variantKindOf(def: ProgramDef, variant: VariantKey, perWeek?: Pe
 export type OutlineItem = {
   variant: VariantKey;
   label: string;
+  /** 세션마다 정해 둔 운동(Item.pick)의 첫 이름 — 미리보기용, 실제는 라이브러리 · 나이로 정한다(pickScheduled) */
+  title: string | null;
   line: string;
   kind: VariantKind;
   /** 메디신볼 던지기 칸 — 공이 있으면 선택 운동(isOptionalProgramExercise) */
@@ -1028,6 +1041,7 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
     dayPlan(plan, day).items.map((x) => ({
       variant: x.variant,
       label: variantLabel(x.variant, audience),
+      title: x.pick?.[0] ?? null,
       line: prescriptionLine(x),
       kind: kindOf(x.variant),
       optionalSlot: x.variant === 'medball' || x.variant === 'rotationalThrow',

@@ -22,7 +22,7 @@ const BLEED = SPACE.side;
 /* 카드 높이 — 예전 표지 + 글 칸과 같은 크기(2026-12-05 김민: 크기는 그대로). 큰 글씨면 글만큼 늘어난다 */
 const CARD_H = 280;
 /* 사진 위 글자 — 밑을 어둡게 깐 위라 테마와 상관없이 밝은 색 */
-const OVER = { ink: '#ffffff', meta: '#c9d6e6', sub: '#b9c7d9', warn: '#fcd34d' } as const;
+export const OVER = { ink: '#ffffff', meta: '#c9d6e6', sub: '#b9c7d9', warn: '#fcd34d' } as const;
 
 export const weeksText = (p: ProgramChoice) =>
   `${p.weeks.length}주 · 주 ${p.perWeek.length > 1 ? `${Math.min(...p.perWeek)}–${Math.max(...p.perWeek)}` : p.perWeek[0]}회`;
@@ -96,16 +96,7 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
                 style={[styles.card, { width: cardW, backgroundColor: c.card, boxShadow: c.float }]}
               >
                 <PhotoFace source={PROGRAM_COVERS[p.id]} />
-                <View style={styles.cardTop}>
-                  <View style={styles.glassBadge}>
-                    <Text style={[styles.badgeText, { color: OVER.ink }]}>{GOAL_LABELS[p.goal]}</Text>
-                  </View>
-                  {shelf.activeId === id ? (
-                    <View style={[styles.badge, { backgroundColor: c.action }]}>
-                      <Text style={[styles.badgeText, { color: c.onAction }]}>진행 중</Text>
-                    </View>
-                  ) : null}
-                </View>
+                <PhotoBadges p={p} c={c} active={shelf.activeId === id} />
                 <View style={styles.copy}>
                   <Text style={{ color: OVER.meta, fontSize: 12, fontWeight: '600' }}>{weeksText(p)}</Text>
                   <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, { color: OVER.ink }]}>
@@ -149,7 +140,7 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
   );
 }
 
-const PROGRAM_COVERS = {
+export const PROGRAM_COVERS = {
   '531': require('../../assets/program-covers/531.webp'),
   'juggernaut-5s': require('../../assets/program-covers/juggernaut-5s.webp'),
   ws4sb: require('../../assets/program-covers/ws4sb.webp'),
@@ -158,7 +149,7 @@ const PROGRAM_COVERS = {
 } satisfies Record<ProgramChoice['id'], number>;
 
 /** 카드 바탕 — 사진을 카드 전체에 깔고, 글이 놓이는 아래쪽만 어둡게 · 위 1pt 밝은 테 */
-function PhotoFace({ source }: { source: number }) {
+export function PhotoFace({ source }: { source: number }) {
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false}>
       <Image accessible={false} accessibilityIgnoresInvertColors source={source} contentFit="cover" style={StyleSheet.absoluteFill} />
@@ -173,6 +164,22 @@ function PhotoFace({ source }: { source: number }) {
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#programScrim)" />
       </Svg>
       <View style={styles.rim} />
+    </View>
+  );
+}
+
+/** 사진 위 왼쪽 위 — 목표 배지(반투명) · 진행 중 */
+export function PhotoBadges({ p, c, active }: { p: ProgramChoice; c: Palette; active: boolean }) {
+  return (
+    <View style={styles.cardTop}>
+      <View style={styles.glassBadge}>
+        <Text style={[styles.badgeText, { color: OVER.ink }]}>{GOAL_LABELS[p.goal]}</Text>
+      </View>
+      {active ? (
+        <View style={[styles.badge, { backgroundColor: c.action }]}>
+          <Text style={[styles.badgeText, { color: c.onAction }]}>진행 중</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
