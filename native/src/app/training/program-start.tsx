@@ -60,7 +60,7 @@ const KIND_TITLE: Record<VariantKind, string> = {
   assist: '보조 운동',
 };
 const KIND_NOTE: Record<VariantKind, string> = {
-  main: '4주 동안 같은 운동으로 무게를 올려요.',
+  main: '프로그램 내내 같은 운동으로 무게를 올려요.',
   rotating: '고른 운동으로 시작해 세션마다 같은 칸의 다른 운동으로 돌아가요.',
   assist: '가진 장비에 맞춰 세션마다 정해요. 따로 고르지 않아요.',
 };

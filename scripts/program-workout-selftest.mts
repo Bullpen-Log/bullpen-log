@@ -82,7 +82,9 @@ for (const def of PROGRAMS) {
     check(`${def.id} 주${pw} — 보조 메뉴 칸은 늘 보조`, o.sessions.every((s) => s.items.every((it) => !ACCESSORY_KEYS.includes(it.variant) || it.kind === 'assist')));
     check(`${def.id} 주${pw} — 그 횟수 칸 ⊆ 모든 횟수 합집합`, [...used].every((v) => usedVariants(def).includes(v)));
     for (const s of o.sessions) for (const it of s.items) {
-      if (audienceOf(def) === 'basics') check(`${def.id} 기본기 — 모든 칸이 세션마다`, it.kind === 'rotating');
+      /* 기본기(2026-12-05) — 2~4주 무게를 올리는 칸(스쿼트 · 밀기 · 힌지 · 당기기)은 고정, 한 다리 · 몸통은 돌림, 머리 위 밀기는 보조 */
+      if (audienceOf(def) === 'basics')
+        check(`${def.id} 기본기 ${it.variant} — 무게 칸 고정 · 나머지 돌림`, it.kind === (['squat', 'push', 'hinge', 'pull'].includes(it.variant) ? 'main' : 'rotating'));
       else if (ROTATING_VARIANTS.includes(it.variant) && it.kind !== 'assist') check(`${def.id} ${it.variant} — 돌리는 칸`, it.kind === 'rotating');
     }
   }

@@ -449,9 +449,9 @@ export type ProgramPickInput = {
 
 /** 우선순위 · 경력별 고르는 차례 — 목록에 있는(why 가 있는) 프로그램만, 자격(나이 · 경력 · 장비)은 고르기 화면과 같은 함수로 */
 const ORDER: Record<'velocity' | 'beginner' | 'default', readonly ProgramId[]> = {
-  velocity: ['pitcher-power', 'ws4sb', '531', 'stronglifts-5x5'],
-  beginner: ['stronglifts-5x5', '531'],
-  default: ['531', 'juggernaut-5s', 'ws4sb', 'stronglifts-5x5'],
+  velocity: ['ws4sb', 'triphasic', '531'],
+  beginner: ['531', 'juggernaut-5s'],
+  default: ['531', 'juggernaut-5s', 'ws4sb', 'triphasic'],
 };
 
 /**

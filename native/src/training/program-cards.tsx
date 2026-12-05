@@ -136,18 +136,17 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
 }
 
 const PROGRAM_COVERS = {
-  'stronglifts-5x5': require('../../assets/program-covers/stronglifts-5x5.webp'),
   '531': require('../../assets/program-covers/531.webp'),
   'juggernaut-5s': require('../../assets/program-covers/juggernaut-5s.webp'),
   ws4sb: require('../../assets/program-covers/ws4sb.webp'),
-  'pitcher-power': require('../../assets/program-covers/pitcher-power.webp'),
+  triphasic: require('../../assets/program-covers/triphasic.webp'),
   'basics-4w': require('../../assets/program-covers/basics-4w.webp'),
-} satisfies Record<Exclude<ProgramChoice['id'], 'offseason-strength-power'>, number>;
+} satisfies Record<ProgramChoice['id'], number>;
 
 /** 프로그램 목록 · 상세 공통. 표지에는 그림만 넣고 목표와 진행 상태는 앱 글자로 읽는다. */
 export function Cover({ p, c, active }: { p: ProgramChoice; c: Palette; active: boolean }) {
   const dark = useTheme() !== 'light';
-  const source = p.id === 'offseason-strength-power' ? undefined : PROGRAM_COVERS[p.id];
+  const source = PROGRAM_COVERS[p.id];
   return (
     <View style={[styles.cover, { backgroundColor: dark ? '#123049' : '#e3effb' }]}>
       {source ? (

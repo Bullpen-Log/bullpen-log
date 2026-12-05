@@ -49,8 +49,8 @@
  * 'HIGH' 4 밑이라 지금 규칙엔 안 걸린다)와 마친 날의 운동 끝 힘듦(늘 6 — 급증이 안 생겨 날 종류가 안 바뀐다). 둘 다 지금은 아무 규칙도
  * 안 바꾸니 ①~⑯ 은 meta · buildCalls 를 빼면 P4 끝 JSON 과 글자까지 같다(--compare 로 확인). 힘듦을 그날 테마로 만들지 않은 까닭은
  * 되먹임(일정 → 힘듦 → 급증 → 일정)이 생겨 바뀐 숫자가 규칙 탓인지 대본 탓인지 못 가르기 때문이다(검토 비판 3 의 29번).
- * ③ 추가 묶음(cohorts.extra, 분모 따로 — ①~⑯ 에 안 섞는다): 근력 프로그램 넷(lib/program 의 실제 키 '531' · 'stronglifts-5x5' ·
- * 'pitcher-power' · 'ws4sb:2' — 앱의 판정 길 lib/program/load.ts 를 순수 함수로 그대로 밟는다), 팔 피로가 며칠 이어지는 선수, 힘듦이
+ * ③ 추가 묶음(cohorts.extra, 분모 따로 — ①~⑯ 에 안 섞는다): 근력 프로그램 넷(lib/program 의 실제 키 '531' · 'juggernaut-5s' ·
+ * 'triphasic' · 'ws4sb:2' — 앱의 판정 길 lib/program/load.ts 를 순수 함수로 그대로 밟는다), 팔 피로가 며칠 이어지는 선수, 힘듦이
  * 치솟는 구원, 같은 운동을 늘 빼는 선수, 센 불펜 · 연전 · 비로 밀린 주말 선발. 무작위가 없어 추가 묶음도 돌릴 때마다 같다.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -1823,7 +1823,7 @@ const EXTRA_SPECS: Omit<Player, 'id'>[] = [
   },
   {
     name: '프로그램B',
-    purpose: "근력 프로그램 'stronglifts-5x5'(주 3) · 구원(사흘마다)",
+    purpose: "근력 프로그램 'juggernaut-5s'(주 3) · 구원(사흘마다)",
     age: 24,
     level: '중급',
     kit: 'gym',
@@ -1833,11 +1833,11 @@ const EXTRA_SPECS: Omit<Player, 'id'>[] = [
     checkin: 'simple-daily',
     condition: 'high',
     done: 'always',
-    program: 'stronglifts-5x5',
+    program: 'juggernaut-5s',
   },
   {
     name: '프로그램C',
-    purpose: "근력 프로그램 'pitcher-power'(주 3) · 비시즌",
+    purpose: "근력 프로그램 'triphasic'(주 3) · 비시즌",
     age: 28,
     level: '상급',
     kit: 'gym',
@@ -1847,7 +1847,7 @@ const EXTRA_SPECS: Omit<Player, 'id'>[] = [
     checkin: 'simple-daily',
     condition: 'high',
     done: 'always',
-    program: 'pitcher-power',
+    program: 'triphasic',
   },
   {
     name: '프로그램D',

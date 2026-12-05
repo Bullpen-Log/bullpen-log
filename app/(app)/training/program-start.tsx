@@ -137,7 +137,7 @@ export function ProgramStart({ props }: { props: ProgramStartProps }) {
           )}
         </span>
         <span className="block text-xs text-muted break-keep">
-          웨이트가 처음이면 · 무게 없이 자세부터 · 주{' '}
+          웨이트가 처음이면 · 주{' '}
           {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
         </span>
       </span>

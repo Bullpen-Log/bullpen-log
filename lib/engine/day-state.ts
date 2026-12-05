@@ -92,7 +92,7 @@ export { nextOutingWindow, todayOutingRole, type OutingWindow };
 
 /** 진행 중인 근력 프로그램(UserTrainingProgram 한 줄에서) — 부르는 쪽이 넘긴다 */
 export type ProgramCommitmentInput = {
-  /** programKey — '531' · 'stronglifts-5x5:2' … */
+  /** programKey — '531' · 'triphasic:2' … */
   key: string;
   /** 다음에 할 일차(1부터) */
   nextDay: number;

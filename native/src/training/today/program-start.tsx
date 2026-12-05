@@ -93,7 +93,7 @@ export function ProgramStartView({ ps, c, a, initialId }: { ps: TodayProgramStar
             {recommend ? <Badge c={c} /> : null}
           </View>
           <Text style={[s.tiny, { color: c.muted }]}>
-            웨이트가 처음이면 · 무게 없이 자세부터 · 주 {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
+            웨이트가 처음이면 · 주 {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
           </Text>
         </View>
         <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>

@@ -287,7 +287,8 @@ export async function programHistory(
 }
 
 /**
- * 운동마다 기준 무게(TM, % 방식) — 시작 전 6주 안의 기록(프로그램 아닌 운동 포함)으로 정해 4주 동안 그대로 둔다.
+ * 운동마다 기준 무게(TM, % 방식) — 시작 전 6주 안의 기록(프로그램 아닌 운동 포함)으로 정한다. 사이클(5/3/1 앵커 · 저거넛 파도)마다 올리는 몫은
+ * 처방의 tmCycle 로 next-weight.ts 가 더한다(tmStepKg).
  * 시작 전 기록이 없으면 프로그램을 시작한 뒤 첫 기록의 날로 정한다. 오늘(아직 하는 중) 기록은 넣지 않는다.
  */
 export async function trainingMaxes(
@@ -487,15 +488,16 @@ export async function buildProgramDay(
     if (!got.ex) return got;
     /* 성장기는 돌리는 후보에서도 매우 높음을 뺀다 — 고정 운동만 빼고 돌린 차례에는 들어오던 것 */
     const pool = variantCandidates(v, core.library, owned, user.trainingLevel, audience, youth);
-    /* 기본기는 일곱 칸 모두, 셋을 돌린다(program.ts BASICS_ROTATION) — 1~2주는 쉬운 동작에서, 3~4주는 기본 동작에서(basicsPool) */
+    /*
+     * 기본기(program.ts BASICS_ROTATION) — 1주 자세는 여섯 칸 모두 쉬운 동작을 돌린다. 2~4주 무게를 올리는 칸(linear)은 고정 운동 그대로,
+     * 나머지(한 다리 · 몸통)는 셋을 돌린다(basicsPool)
+     */
     if (audience === 'basics') {
       const week = weekOfDay(plan, d);
-      const list = basicsPool(pool, v, week);
-      /* 점검 세션(12번)의 스쿼트 · 밀기는 돌리지 않고 기본 동작 하나로 — 끝까지 하는 세트라 월 싯 같은 버티기가 걸리지 않게, 다음에도 견줄 수 있게 */
-      if ((v === 'squat' || v === 'push') && dayPlan(plan, d).label === '점검')
-        return { ex: list[0] ?? got.ex, repinned: got.repinned };
+      if (week > 1 && dayPlan(plan, d).items.some((x) => x.variant === v && x.mode === 'linear')) return got;
+      const list = basicsPool(pool, week);
       return {
-        ex: rotatedPick(week <= 2 || !list.some((e) => e.id === got.ex!.id) ? null : got.ex, list, variantTurn(plan, d, v), BASICS_ROTATION) ?? got.ex,
+        ex: rotatedPick(week <= 1 || !list.some((e) => e.id === got.ex!.id) ? null : got.ex, list, variantTurn(plan, d, v), BASICS_ROTATION) ?? got.ex,
         repinned: got.repinned,
       };
     }
