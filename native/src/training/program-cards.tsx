@@ -100,12 +100,12 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
                 <PhotoFace source={PROGRAM_COVERS[p.id]} />
                 <PhotoBadges p={p} c={c} active={shelf.activeId === id} />
                 <View style={styles.copy}>
-                  <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 12, fontWeight: '600' }]}>{weeksText(p)}</Text>
+                  <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 14, fontWeight: '600' }]}>{weeksText(p)}</Text>
                   <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, OVER_SHADOW, { color: OVER.ink }]}>
                     {p.name}
                   </Text>
                   {blocked ? (
-                    <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[OVER_SHADOW, { color: OVER.warn, fontSize: 13, lineHeight: 19 }]}>
+                    <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[OVER_SHADOW, { color: OVER.warn, fontSize: 15, lineHeight: 21 }]}>
                       {blocked}
                     </Text>
                   ) : null}
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 14 },
   glassBadge: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: 'rgba(11,18,32,0.62)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.14)' },
   copy: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 40, gap: 4 },
-  photoName: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.6 },
+  photoName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.6 },
   cover: { width: '100%', minHeight: 164, aspectRatio: 960 / 492, paddingHorizontal: 16, paddingTop: 13, overflow: 'hidden' },
   coverTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' },
   art: { alignItems: 'center', justifyContent: 'center' },
