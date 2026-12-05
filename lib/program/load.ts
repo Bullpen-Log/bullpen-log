@@ -57,6 +57,7 @@ import {
   prescriptionLine,
   programSignalsOf,
   readDaySwaps,
+  readKeepSwaps,
   readPinned,
   BASICS_ROTATION,
   basicsPool,
@@ -362,6 +363,10 @@ export type ProgramDayRow = {
   contrast: string | null;
   /** 오늘만 바꿨으면 원래 운동(program.swapProgramToday) */
   swappedFrom: { id: string; title: string } | null;
+  /** 앞으로 계속 바꿨으면 원래 운동(program.keepProgramSwap) */
+  keptFrom: { id: string; title: string } | null;
+  /** 바꾸기 전 이 칸에 나올 운동 id — '앞으로 계속 바꾸기'가 이 운동을 열쇠로 쓴다 */
+  originId: string | null;
 };
 
 export type ProgramDayView = {
@@ -463,6 +468,12 @@ export async function buildProgramDay(
 
   const day = Math.min(row.nextDay, plan.totalDays + 1);
   const pinned = readPinned(row.pinned);
+  /* 앞으로 계속 바꾼 운동(program.keepProgramSwap) — 원래 나올 운동 → 대신 할 운동. 대신 할 운동이 숨겨졌으면 원래대로 */
+  const keepSwaps = readKeepSwaps(row.pinned);
+  const keptOf = (ex: CachedExercise | null): CachedExercise | null => {
+    const id = ex ? keepSwaps[ex.id] : undefined;
+    return id ? (byId.get(id) ?? null) : null;
+  };
   /* 다 끝났으면 마지막 날 목록(그리지는 않는다) */
   const items = dayPlan(plan, day).items;
   /* 오늘 고른 장비가 있으면 그것으로 — 헬스장에서만 되는 운동은 가진 장비가 없을 때처럼 대체된다(lib/report/equipment.ts 와 같은 규칙) */
@@ -568,7 +579,10 @@ export async function buildProgramDay(
     return { accessoryOf, gearSubstituted };
   };
   const { accessoryOf, gearSubstituted } = accessoriesOn(day, items);
-  const exOf = (v: VariantKey) => (accessoryOf.has(v) ? (accessoryOf.get(v) ?? null) : pinnedFor(v).ex);
+  const exOf = (v: VariantKey) => {
+    const ex = accessoryOf.has(v) ? (accessoryOf.get(v) ?? null) : pinnedFor(v).ex;
+    return keptOf(ex) ?? ex;
+  };
   /*
    * 앞으로 할 세션의 운동 — 오늘 판과 같은 고르기(고정 · 돌리는 보조 · 보조 메뉴)로 미리 이름을 정한다(2026-10-15 김민: "남은 세션이
    * 글자로 쫙 써져 무슨 운동인지 모른다"). 그날 몸 상태로 빼거나 바꾸는 것은 그날 가서 정해지니 여기엔 없다.
@@ -578,9 +592,10 @@ export async function buildProgramDay(
         const acc = accessoriesOn(d, dayItems);
         return {
           day: d,
-          exercises: dayItems.map((x) =>
-            acc.accessoryOf.has(x.variant) ? (acc.accessoryOf.get(x.variant) ?? null) : pinnedOf(x.variant, d).ex
-          ),
+          exercises: dayItems.map((x) => {
+            const ex = acc.accessoryOf.has(x.variant) ? (acc.accessoryOf.get(x.variant) ?? null) : pinnedOf(x.variant, d).ex;
+            return keptOf(ex) ?? ex;
+          }),
         };
       });
 
@@ -720,15 +735,21 @@ export async function buildProgramDay(
     substituteFor: ProgramDayRow['substituteFor'];
     repinned: boolean;
     swappedFrom?: ProgramDayRow['swappedFrom'];
+    keptFrom?: ProgramDayRow['keptFrom'];
+    originId?: string | null;
   }[] = [];
   /* 오늘만 바꾼 운동(목록의 '바꾸기') — 본인이 고른 것이라 통증 대체는 하지 않는다(빼는 규칙은 그대로) */
   const daySwaps = readDaySwaps(row.pinned, todayKey);
   for (const rx of items) {
     const { slot, variant } = rx;
     const a = adjust[slot];
-    const planned = rx.assist
+    const origin = rx.assist
       ? { ex: accessoryOf.get(variant) ?? null, repinned: false }
       : pinnedFor(variant);
+    const kept = keptOf(origin.ex);
+    const planned = kept ? { ex: kept, repinned: origin.repinned } : origin;
+    const keptFrom = kept && origin.ex ? { id: origin.ex.id, title: origin.ex.title } : null;
+    const originId = origin.ex?.id ?? null;
     const swapId = daySwaps[variant];
     const swapped = swapId ? (core.library.find((e) => e.id === swapId) ?? null) : null;
     const pinnedEx = swapped ?? planned.ex;
@@ -764,6 +785,8 @@ export async function buildProgramDay(
         substituteFor: null,
         repinned,
         swappedFrom: planned.ex && planned.ex.id !== swapped.id ? { id: planned.ex.id, title: planned.ex.title } : null,
+        keptFrom,
+        originId,
       });
       continue;
     }
@@ -789,6 +812,8 @@ export async function buildProgramDay(
             : SUBSTITUTE_REASON.pain,
         },
         repinned: false,
+        keptFrom,
+        originId,
       });
       continue;
     }
@@ -800,6 +825,8 @@ export async function buildProgramDay(
           ? { title: variantLabel(variant, audience), reason: SUBSTITUTE_REASON.gear }
           : null,
       repinned,
+      keptFrom,
+      originId,
     });
   }
 
@@ -860,6 +887,8 @@ export async function buildProgramDay(
           : null,
       contrast: null,
       swappedFrom: c.swappedFrom ?? null,
+      keptFrom: c.keptFrom ?? null,
+      originId: c.originId ?? null,
     });
   }
 
@@ -967,6 +996,10 @@ export type ProgramCardProps = {
     variant: VariantKey;
     /** 오늘만 바꾼 줄이면 원래 운동 — 줄에 '바꿈' 표시 · 시트에 '원래대로' */
     swappedFrom: { id: string; title: string } | null;
+    /** 앞으로 계속 바꾼 줄이면 원래 운동 — 시트에 '원래 운동으로' */
+    keptFrom: { id: string; title: string } | null;
+    /** 바꾸기 전 이 칸에 나올 운동 — '앞으로 계속 바꾸기'의 열쇠 */
+    originId: string | null;
     /**
      * 세트마다의 목표(시안 05 세트 표) — 횟수 · '+'(할 수 있는 만큼) · 무게(% 방식이면 세트마다, 그 밖은 추천 하나를 같은 값으로 두지 않고 null).
      * 처방 글(line)을 다시 읽어 만들지 않는다 — 그날 처방(ItemRx)에서 바로 옮긴다.
@@ -1071,6 +1104,8 @@ export function programCardProps(
       thumbUrl: r.exercise.referenceVideoId ? referenceThumbUrl(r.exercise.referenceVideoId) : null,
       variant: r.variant,
       swappedFrom: r.swappedFrom,
+      keptFrom: r.keptFrom,
+      originId: r.originId,
       sets: r.rx.sets.slice(0, r.sets).map((x, i) => ({ reps: x.reps, plus: x.plus === true, kg: r.kgs?.[i] ?? null })),
       perSide: r.exercise.perSide === true,
       restSeconds: r.rx.restSeconds,

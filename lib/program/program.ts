@@ -1069,15 +1069,12 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
 }
 
 /*
- * 이름표 — '2주차 · 1번째 세션 · A 날'(2026-12-05 김민: 주차를 보이고 그 주의 세션으로). 주차는 '주 N번 하면'의 안내다 — 프로그램은 달력이 아니라
- * 차례로 나아간다(마친 세션만큼 넘어가고, 막는 날은 통증 · 경기 앞뒤 · 어제 했을 때뿐 — decideToday). 그래서 회복이 빠르면 당겨 하고(그래도
- * 하기), 느리면 쉰 만큼 그 세션에서 이어 한다(무게는 쉰 기간만큼 낮춤 — next-weight.ts ④).
+ * 이름표 — '5번 세션'(2026-12-05 김민: "1주차-1번세션-자세 이거 다 그냥 1번세션 이런식으로"). 프로그램은 달력이 아니라 차례로 나아간다(마친
+ * 세션만큼 넘어가고, 막는 날은 통증 · 경기 앞뒤 · 어제 했을 때뿐 — decideToday). 그래서 회복이 빠르면 당겨 하고(그래도 하기), 느리면 쉰 만큼 그
+ * 세션에서 이어 한다(무게는 쉰 기간만큼 낮춤 — next-weight.ts ④). 주차 · 날 이름(A 날 · 스쿼트 날 · 8회 파도)은 세부 화면(programOutline)에만.
  */
-export function dayLabel(plan: ProgramPlan, day: number): string {
-  const label = dayPlan(plan, day).label;
-  const week = weekOfDay(plan, day);
-  const nth = Math.min(plan.perWeek, Math.max(1, day - (week - 1) * plan.perWeek));
-  return `${week}주차 · ${nth}번째 세션${label ? ` · ${label}` : ''}`;
+export function dayLabel(_plan: ProgramPlan, day: number): string {
+  return `${day}번 세션`;
 }
 
 /**
@@ -1936,12 +1933,37 @@ export type Pinned = Partial<Record<VariantKey, string>>;
  */
 const DAY_SWAPS_KEY = '_today';
 
+/** 바꿀 수 있는 칸 — 고정하는 칸(VARIANT_KEYS)과 보조 메뉴 칸(ACCESSORY_KEYS). 파운데이션은 몸통 칸(coreStab)도 세션마다 정해 둔 운동이다 */
+export const SWAP_KEYS: readonly VariantKey[] = [...VARIANT_KEYS, ...ACCESSORY_KEYS];
+
 /** 그날(dateKey) 바꾼 운동 */
 export function readDaySwaps(value: unknown, dateKey: string): Pinned {
   const box = value && typeof value === 'object' ? (value as Record<string, unknown>)[DAY_SWAPS_KEY] : null;
   if (!box || typeof box !== 'object') return {};
   const { date, swaps } = box as { date?: unknown; swaps?: unknown };
-  return date === dateKey ? readPinned(swaps) : {};
+  if (date !== dateKey || !swaps || typeof swaps !== 'object') return {};
+  const out: Pinned = {};
+  for (const v of SWAP_KEYS) {
+    const id = (swaps as Record<string, unknown>)[v];
+    if (typeof id === 'string' && id) out[v] = id;
+  }
+  return out;
+}
+
+/*
+ * 앞으로 계속 바꾼 운동(2026-12-05 김민: "고정운동 원하면 바꿀수도 있게") — 원래 나올 운동 id → 대신 할 운동 id. 칸이 아니라 운동으로 묶어서
+ * 세션마다 운동이 정해진 프로그램(파운데이션)에서도 그 운동이 나오는 세션마다 바뀐다. 같은 Json 의 이 열쇠에 둔다.
+ */
+const KEEP_SWAPS_KEY = '_keep';
+
+export type KeepSwaps = Record<string, string>;
+
+export function readKeepSwaps(value: unknown): KeepSwaps {
+  const box = value && typeof value === 'object' ? (value as Record<string, unknown>)[KEEP_SWAPS_KEY] : null;
+  if (!box || typeof box !== 'object') return {};
+  const out: KeepSwaps = {};
+  for (const [from, to] of Object.entries(box as Record<string, unknown>)) if (typeof to === 'string' && to && to !== from) out[from] = to;
+  return out;
 }
 
 /**
@@ -1951,9 +1973,12 @@ export function readDaySwaps(value: unknown, dateKey: string): Pinned {
 export function pinnedJson(
   value: unknown,
   pinned: Pinned,
-  day?: { dateKey: string; swaps: Pinned }
+  day?: { dateKey: string; swaps: Pinned },
+  keep?: KeepSwaps
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...pinned };
+  const kept = keep ?? readKeepSwaps(value);
+  if (Object.keys(kept).length > 0) out[KEEP_SWAPS_KEY] = kept;
   const box = day
     ? Object.keys(day.swaps).length > 0
       ? { date: day.dateKey, swaps: day.swaps }

@@ -36,6 +36,7 @@ import {
   prescriptionLine,
   shortDose,
   isScheduledOnly,
+  readKeepSwaps,
   programOutline,
   programChoiceList,
   programSignalsOf,
@@ -245,7 +246,7 @@ check(
 );
 check(
   '5/3/1 리더 3주는 90%까지(원본 95% × 5회는 투수 맞춤으로 낮춤)',
-  rxOf(p531, 7, 'squat').sets[2].pct === 0.9 && dayLabel(p531, 7) === '3주차 · 1번째 세션 · 쌓기'
+  rxOf(p531, 7, 'squat').sets[2].pct === 0.9 && dayLabel(p531, 7) === '7번 세션'
 );
 check(
   '5/3/1 4주만 가볍게(40 · 50 · 60, 보충 없음) · 7주',
@@ -266,7 +267,7 @@ check(
     eq(rxOf(p531, 19, 'squat').sets.slice(0, 3).map((x) => x.reps), [5, 3, 1]) &&
     rxOf(p531, 19, 'squat').reps === 1 &&
     rxOf(p531, 13, 'squat').tmCycle === 1 &&
-    dayLabel(p531, 13) === '5주차 · 1번째 세션 · 기록'
+    dayLabel(p531, 13) === '13번 세션'
 );
 check(
   '5/3/1 주 3번 = 스쿼트 · 벤치 · 힌지, 주 2번 = 1일 스쿼트 · 벤치(벤치 보충 3세트), 2일 힌지',
@@ -290,7 +291,7 @@ check(
     !isLightWeek(jug, 3) &&
     eq([1, 13, 25].map((d) => rxOf(jug, d, 'squat').tmCycle), [0, 1, 2]) &&
     eq([7, 19, 31].map((d) => { const x = rxOf(jug, d, 'squat').sets; return [x[x.length - 1].pct, x[x.length - 1].plus]; }), [[0.8, true], [0.85, true], [0.9, true]]) &&
-    dayLabel(jug, 13) === '5주차 · 1번째 세션 · 5회 파도'
+    dayLabel(jug, 13) === '13번 세션'
 );
 check(
   'WS4SB — 4주, 1~2주 스쿼트 · 3~4주 힌지 최고까지 올리기, 주 3번만 상체 반복 날',
@@ -519,8 +520,8 @@ console.log('\n1-1) 스트렝스 파운데이션');
     eq(usedVariants(b.def), ['squat', 'hinge', 'push', 'pull', 'singleLeg', 'antiRotation'])
   );
   check(
-    '세션 이름 — 주차 · 그 주 몇 번째 · 날',
-    dayLabel(b, 2) === '1주차 · 2번째 세션 · 자세' && dayLabel(b, 5) === '2주차 · 2번째 세션 · B 날' && sessionTitle(dayLabel(b, 5)) === '2주차 · 2번째 세션(B)',
+    '세션 이름 — 몇 번째 세션만(2026-12-05 김민)',
+    dayLabel(b, 2) === '2번 세션' && dayLabel(b, 5) === '5번 세션' && sessionTitle(dayLabel(b, 5)) === '5번 세션',
     dayLabel(b, 5)
   );
   const c = programChoiceList().find((x) => x.id === 'basics-4w');
@@ -543,6 +544,16 @@ console.log('\n1-1) 스트렝스 파운데이션');
     '정해진 운동만 — 파운데이션은 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',
     isScheduledOnly(programDef('basics-4w')!, 3) && !isScheduledOnly(programDef('531')!, 3) && !isScheduledOnly(programDef('triphasic')!, 3)
   );
+  {
+    /* 앞으로 계속 바꾸기(_keep) — 다른 칸을 고쳐 써도 남고, 원래 운동 → 같은 운동은 버린다. 오늘만 바꾸기는 보조 칸(몸통)도 읽는다 */
+    const raw = pinnedJson(null, { squat: 'sq' }, { dateKey: '2026-12-05', swaps: { coreStab: 'db2' } }, { a: 'b', c: 'c' });
+    const again = pinnedJson(raw, { squat: 'sq2' });
+    check(
+      '계속 바꾸기 저장 — 고정 운동을 고쳐도 남음 · 같은 운동 열쇠는 버림 · 오늘 바꾼 몸통 칸 읽음',
+      eq(readKeepSwaps(again), { a: 'b' }) && readDaySwaps(again, '2026-12-05').coreStab === 'db2' && readDaySwaps(again, '2026-12-06').coreStab === undefined,
+      JSON.stringify(again)
+    );
+  }
   check('첫날 미리보기 — 1번째 세션에 정해 둔 운동 이름', programOutline(programDef('basics-4w')!, 3)?.sessions[0].items[0].title === '템포 맨몸 스쿼트');
 }
 

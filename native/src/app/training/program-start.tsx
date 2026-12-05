@@ -11,7 +11,6 @@ import {
   programChoiceList,
   programDef,
   programOutline,
-  sessionTitle,
   shortDose,
   type PerWeek,
   type ProgramBlock,
@@ -19,7 +18,6 @@ import {
   type VariantKind,
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
-import type { TrainingToday } from '@/lib/report/training-today-data';
 import { HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -27,7 +25,7 @@ import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { openCheckin } from '~/shell/web-nav';
+import { toast } from '~/shell/toast';
 import {
   clearStartDraft,
   conditionsKey,
@@ -54,7 +52,7 @@ import { Sheet } from '~/workout/sheets';
  *      등록된다. 답을 못 받으면 같은 번호로 결과부터 묻는다(서버가 처리 중인 등록을 기다린 뒤 답한다). 서버가 다시 고른 구성이 확인한 것과 다르면 등록하지 않고
  *      바뀐 칸을 보인다. 등록 뒤 오늘 상태는 따로 읽고, 못 읽어도 등록은 끝난 것으로 둔다.
  */
-type Step = 'prepare' | 'compose' | 'review' | 'result';
+type Step = 'prepare' | 'compose' | 'review';
 type ComposeItem = { variant: VariantKey; label: string; id: string | null; title: string | null; kind: VariantKind; sessions: string[] };
 type Change = { variant: VariantKey; label: string; from: string | null; to: string | null };
 type RegPhase = 'idle' | 'registering' | 'failed' | 'unknown' | 'checking' | 'unregistered' | 'conflict' | 'changed';
@@ -88,8 +86,6 @@ export default function ProgramStartScreen() {
   const [changes, setChanges] = useState<Change[]>([]);
   const [phase, setPhase] = useState<RegPhase>('idle');
   const [regError, setRegError] = useState<string | null>(null);
-  const [today, setToday] = useState<TrainingToday | null>(null);
-  const [todayError, setTodayError] = useState(false);
   const [otherId, setOtherId] = useState<string | null>(null);
   const [swap, setSwap] = useState<ComposeItem | null>(null);
   const [info, setInfo] = useState<ComposeItem | null>(null);
@@ -143,18 +139,18 @@ export default function ProgramStartScreen() {
       return next;
     });
 
-  const registered = async () => {
+  /*
+   * 등록되면 결과 화면 없이 트레이닝 화면으로 — 프로그램 카드가 오늘 상태(할 수 있음 · 체크인 · 쉼)대로 다음 행동을 보인다(2026-12-05 김민).
+   * 쌓인 상세 · 시작 화면은 걷어 뒤로가 트레이닝 탭으로 간다.
+   */
+  const registered = () => {
     if (!choice) return;
     clearStartDraft(choice.id);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setPhase('idle');
-    setStep('result');
-    const fresh = await reload();
-    if (!alive.current) return;
-    if (fresh) {
-      setToday(fresh);
-      setTodayError(false);
-    } else setTodayError(true);
+    toast('프로그램을 시작했어요');
+    void reload();
+    if (router.canDismiss()) router.dismissAll();
+    router.push('/training-today' as Href);
   };
 
   /* 결과를 모르는 등록 — 같은 요청 번호로 결과부터(다시 등록하지 않는다) */
@@ -256,6 +252,7 @@ export default function ProgramStartScreen() {
       if (!alive.current) return;
       if ('ok' in r) return registered();
       update({ pending: false });
+      setStep('review');
       if (r.code === 'changed') {
         setChanges(r.changed ?? []);
         setPhase('changed');
@@ -274,6 +271,7 @@ export default function ProgramStartScreen() {
       if (!alive.current) return;
       if (e instanceof RpcError && e.code === 'redirect') return router.back();
       /* 서버가 등록했는데 답만 못 받았을 수 있다 — 같은 번호로 결과부터 */
+      setStep('review');
       setPhase('unknown');
     }
   };
@@ -351,15 +349,16 @@ export default function ProgramStartScreen() {
               : null;
     note = blockedNote;
     primary = scheduledOnly
-      ? {
-          label: '프로그램 시작',
-          disabled: blockedNote != null,
-          onPress: () => {
-            update({ confirmed: true });
-            setStep('review');
-            void register();
-          },
-        }
+      ? phase === 'registering'
+        ? { label: '등록하고 있어요', busy: true, onPress: () => undefined }
+        : {
+            label: '프로그램 시작',
+            disabled: blockedNote != null,
+            onPress: () => {
+              update({ confirmed: true });
+              void register();
+            },
+          }
       : { label: '운동 구성 확인', onPress: goCompose, disabled: blockedNote != null };
   } else if (step === 'compose') {
     back = () => setStep('prepare');
@@ -387,31 +386,15 @@ export default function ProgramStartScreen() {
       note = '프로그램을 등록해요. 오늘 운동은 등록한 뒤 따로 시작해요.';
     }
     if (phase === 'failed' && !scheduledOnly) secondary = { label: '구성 다시 보기', onPress: goCompose };
-  } else {
-    /* 등록 뒤 — 오늘 상태에 맞는 다음 행동(운동 판은 여기서 안 연다) */
-    const card = today?.programCard ?? null;
-    back = () => router.back();
-    if (todayError || !today) {
-      primary = todayError ? { label: '오늘 운동 다시 불러오기', onPress: () => void registered() } : { label: '불러오는 중', busy: true, onPress: () => undefined };
-      note = todayError ? '프로그램은 등록됐어요. 오늘 운동 정보만 다시 불러와요.' : null;
-    } else if (card?.kind === 'needCheckin') {
-      primary = { label: '체크인하기', onPress: () => openCheckin() };
-      note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
-    } else if (card && card.kind === 'go' && card.todayState !== 'finished') {
-      primary = { label: '오늘 운동 확인', onPress: () => router.replace('/training/program-today' as Href) };
-    } else {
-      primary = { label: '프로그램 보기', onPress: () => router.replace(`/training/program/${choice.id}` as Href) };
-      note = card?.restText ?? (card?.kind === 'rest' ? '오늘은 쉬어요.' : null);
-    }
   }
 
-  const title = step === 'prepare' || (step === 'review' && scheduledOnly) ? '시작 준비' : step === 'compose' ? '운동 구성 확인' : step === 'review' ? '최종 확인' : '프로그램 시작';
+  const title = step === 'prepare' || (step === 'review' && scheduledOnly) ? '시작 준비' : step === 'compose' ? '운동 구성 확인' : '최종 확인';
 
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title={title} onBack={back} backDisabled={phase === 'checking'} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
-        {step !== 'result' && !scheduledOnly ? (
+        {!scheduledOnly ? (
           <View style={st.steps} accessibilityLabel={`${['prepare', 'compose', 'review'].indexOf(step) + 1} / 3단계`}>
             {(['prepare', 'compose', 'review'] as const).map((x, i) => (
               <View key={x} style={[st.stepDot, { backgroundColor: i <= ['prepare', 'compose', 'review'].indexOf(step) ? c.action : withAlpha(c.ink, 0.12) }]} />
@@ -719,22 +702,6 @@ export default function ProgramStartScreen() {
           </>
         ) : null}
 
-        {step === 'result' ? (
-          <Outcome icon="check" tone="good" title="프로그램을 시작했어요" text={`${choice.name} · 주 ${draft.perWeek}회 · ${totalDays}세션`}>
-            {today?.programCard ? (
-              <View style={[st.box, { backgroundColor: c.card }]}>
-                <Text style={[st.bodyBold, { color: c.ink }]}>{sessionTitle(today.programCard.dayLabel)}</Text>
-                <Text style={[st.small, { color: c.muted }]}>
-                  {today.programCard.kind === 'go'
-                    ? '오늘 할 수 있어요. 오늘 운동을 확인하고 시작해요.'
-                    : today.programCard.kind === 'needCheckin'
-                      ? '오늘 체크인이 있어야 정해요.'
-                      : (today.programCard.restText ?? '오늘은 쉬고 다음에 해요.')}
-                </Text>
-              </View>
-            ) : null}
-          </Outcome>
-        ) : null}
       </ScrollView>
       <FooterActions primary={primary} secondary={secondary} note={note} />
 
