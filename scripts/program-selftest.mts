@@ -34,6 +34,9 @@ import {
   pickCaution,
   pickPinned,
   prescriptionLine,
+  shortDose,
+  isScheduledOnly,
+  programOutline,
   programChoiceList,
   programSignalsOf,
   programKeyOf,
@@ -527,6 +530,20 @@ console.log('\n1-1) 스트렝스 파운데이션');
     d.items.reduce((m, x) => m + x.sets.length * (30 + x.restSeconds) / 60 + 0.5, 0);
   const longest = Math.max(...days.map(minutes));
   check('가장 긴 날도 45분 안', longest <= 45, `${Math.round(longest)}분`);
+  /* 상세 · 시작 준비의 짧은 양 — 꼬리말 빼고, 기록 세트는 합친 세트 수 */
+  check(
+    '짧은 양 — 3×8 · 기록 세트 3×5 · 기록 · % 단계는 줄마다',
+    shortDose('3세트 × 8회 · 2개 남기고').text === '3×8' &&
+      shortDose('2세트 × 5회 → 마지막 세트는 2개 남기고 할 수 있는 만큼').text === '3×5 · 기록' &&
+      shortDose('2세트 × 5회 → 마지막 세트는 2개 남기고 할 수 있는 만큼').record &&
+      shortDose('5회 65% → 5회 75% → 5회+ 85% · +는 2개 남기고').text === '5회 65%\n5회 75%\n5회+ 85%',
+    shortDose('3세트 × 8회 · 2개 남기고').text
+  );
+  check(
+    '정해진 운동만 — 파운데이션은 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',
+    isScheduledOnly(programDef('basics-4w')!, 3) && !isScheduledOnly(programDef('531')!, 3) && !isScheduledOnly(programDef('triphasic')!, 3)
+  );
+  check('첫날 미리보기 — 1번째 세션에 정해 둔 운동 이름', programOutline(programDef('basics-4w')!, 3)?.sessions[0].items[0].title === '템포 맨몸 스쿼트');
 }
 
 /* ── 2) 시작 자격 ─────────────────────────────── */

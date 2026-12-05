@@ -1203,6 +1203,25 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
   return `${parts.join(' → ')}${side}${plus}`;
 }
 
+/**
+ * 처방 한 줄 → 미리보기의 짧은 양(상세 · 시작 준비). 'N세트 × M회' 는 'N×M', 기록 세트(마지막을 할 수 있는 만큼)는 합친 세트 수 + 기록,
+ * % 단계는 줄마다. 남기기 같은 꼬리말은 뺀다(2026-12-05 김민).
+ */
+export function shortDose(line: string): { text: string; record: boolean } {
+  const rec = line.match(/^(\d+)세트 × (\d+)회 → 마지막 세트는/);
+  if (rec) return { text: `${Number(rec[1]) + 1}×${rec[2]} · 기록`, record: true };
+  const i = line.indexOf(' · ');
+  const dose = i < 0 ? line : line.slice(0, i);
+  const m = dose.match(/^(\d+)세트 × (\d+)(회|초)$/);
+  if (m) return { text: `${m[1]}×${m[2]}${m[3] === '초' ? '초' : ''}`, record: false };
+  return { text: dose.split(' → ').join('\n'), record: false };
+}
+
+/** 모든 칸이 세션마다 정해 둔 운동이라 고를 것이 없는 프로그램(스트렝스 파운데이션) — 시작 준비가 한 화면이다 */
+export function isScheduledOnly(def: ProgramDef, perWeek: PerWeek): boolean {
+  return usedVariants(def, perWeek).every((v) => variantKindOf(def, v, perWeek) === 'scheduled');
+}
+
 /* ─────────────────────────── 고르기 화면 ─────────────────────────── */
 
 /** 고르기 화면(program-start.tsx)에 넘기는 것 — 글과 숫자만 */

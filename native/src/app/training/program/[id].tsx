@@ -10,6 +10,7 @@ import {
   programDef,
   programOutline,
   sessionTitle,
+  shortDose,
   type PerWeek,
   type ProgramOutline,
 } from '@/lib/program/program';
@@ -256,7 +257,7 @@ export default function ProgramDetailScreen() {
           </ScrollView>
           <Animated.View key={`${perWeek}-${dayRow.day}`} entering={fadeIn} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             {dayRow.items.map((it, j) => {
-              const dose = doseOf(it.line);
+              const dose = shortDose(it.line);
               return (
                 <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
                   <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>
@@ -314,17 +315,6 @@ type DayRow = ProgramOutline['weekRows'][number]['days'][number];
 function chipLabel(d: DayRow): string {
   const plain = /^\d+번 세션$/.test(d.label) || d.label === '자세';
   return `${d.day}번째${plain ? '' : ` · ${d.label.replace(/ 날$/, '')}`}`;
-}
-
-/** 처방 한 줄 → 미리보기의 짧은 양. 'N세트 × M회' 는 'N×M', 기록 세트는 합친 세트 수 + 기록, % 단계는 줄마다(남기기 같은 꼬리말은 뺀다 — 2026-12-05 김민) */
-function doseOf(line: string): { text: string; record: boolean } {
-  const rec = line.match(/^(\d+)세트 × (\d+)회 → 마지막 세트는/);
-  if (rec) return { text: `${Number(rec[1]) + 1}×${rec[2]} · 기록`, record: true };
-  const i = line.indexOf(' · ');
-  const dose = i < 0 ? line : line.slice(0, i);
-  const m = dose.match(/^(\d+)세트 × (\d+)(회|초)$/);
-  if (m) return { text: `${m[1]}×${m[2]}${m[3] === '초' ? '초' : ''}`, record: false };
-  return { text: dose.split(' → ').join('\n'), record: false };
 }
 
 const st = StyleSheet.create({

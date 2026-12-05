@@ -3,12 +3,16 @@ import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
 import {
   RECOMMENDED_EQUIPMENT,
+  isScheduledOnly,
   profileBlock,
   programChoiceList,
   programDef,
+  programOutline,
   sessionTitle,
+  shortDose,
   type PerWeek,
   type ProgramBlock,
   type VariantKey,
@@ -35,6 +39,7 @@ import {
   type StartDraft,
 } from '~/training/program/data';
 import { ageOf, birthText } from '~/training/today/program-start';
+import { PROGRAM_COVERS } from '~/training/program-cards';
 import { FlowBar, FooterActions, Outcome, type FooterAction } from '~/videos/flow-parts';
 import { Sheet } from '~/workout/sheets';
 
@@ -320,6 +325,9 @@ export default function ProgramStartScreen() {
   const key = conditionsKey(draft);
   const composeFresh = draft.pins != null && draft.pinsFor === key;
   const totalDays = def.weeks * draft.perWeek;
+  /* 고를 운동이 없는 프로그램 — 시작 준비 한 화면에서 바로 등록한다(구성 확인 · 최종 확인 없음, 2026-12-05 김민) */
+  const scheduledOnly = isScheduledOnly(def, draft.perWeek);
+  const firstDay = scheduledOnly ? (programOutline(def, draft.perWeek)?.sessions[0]?.items ?? []) : [];
 
   const toggleGear = (e: string) =>
     update({ owned: draft.owned.includes(e) ? draft.owned.filter((x) => x !== e) : [...draft.owned, e], confirmed: false });
@@ -342,7 +350,17 @@ export default function ProgramStartScreen() {
               ? `${withJosa(missing.join(' · '), '이/가')} 있어야 시작할 수 있어요.`
               : null;
     note = blockedNote;
-    primary = { label: '운동 구성 확인', onPress: goCompose, disabled: blockedNote != null };
+    primary = scheduledOnly
+      ? {
+          label: '프로그램 시작',
+          disabled: blockedNote != null,
+          onPress: () => {
+            update({ confirmed: true });
+            setStep('review');
+            void register();
+          },
+        }
+      : { label: '운동 구성 확인', onPress: goCompose, disabled: blockedNote != null };
   } else if (step === 'compose') {
     back = () => setStep('prepare');
     primary = {
@@ -355,7 +373,7 @@ export default function ProgramStartScreen() {
       },
     };
   } else if (step === 'review') {
-    back = () => (phase === 'registering' ? router.back() : setStep('compose'));
+    back = () => (phase === 'registering' ? router.back() : setStep(scheduledOnly ? 'prepare' : 'compose'));
     if (phase === 'registering' || phase === 'checking') primary = { label: phase === 'checking' ? '결과 확인 중' : '등록 중', busy: true, onPress: () => undefined };
     else if (phase === 'unknown') primary = { label: '등록 결과 확인', onPress: () => void checkStatus() };
     else if (phase === 'conflict')
@@ -363,12 +381,12 @@ export default function ProgramStartScreen() {
         ? { label: '진행 중 프로그램 보기', onPress: () => router.replace(`/training/program/${otherId}` as Href) }
         : { label: '트레이닝으로', onPress: () => router.back() };
     else if (phase === 'changed') primary = { label: '바뀐 구성 확인', onPress: goCompose };
-    else if (!composeFresh || !draft.confirmed) primary = { label: '운동 구성 확인', onPress: goCompose };
+    else if (!scheduledOnly && (!composeFresh || !draft.confirmed)) primary = { label: '운동 구성 확인', onPress: goCompose };
     else {
       primary = { label: '프로그램 시작', onPress: () => void register() };
       note = '프로그램을 등록해요. 오늘 운동은 등록한 뒤 따로 시작해요.';
     }
-    if (phase === 'failed') secondary = { label: '구성 다시 보기', onPress: goCompose };
+    if (phase === 'failed' && !scheduledOnly) secondary = { label: '구성 다시 보기', onPress: goCompose };
   } else {
     /* 등록 뒤 — 오늘 상태에 맞는 다음 행동(운동 판은 여기서 안 연다) */
     const card = today?.programCard ?? null;
@@ -387,13 +405,13 @@ export default function ProgramStartScreen() {
     }
   }
 
-  const title = step === 'prepare' ? '시작 준비' : step === 'compose' ? '운동 구성 확인' : step === 'review' ? '최종 확인' : '프로그램 시작';
+  const title = step === 'prepare' || (step === 'review' && scheduledOnly) ? '시작 준비' : step === 'compose' ? '운동 구성 확인' : step === 'review' ? '최종 확인' : '프로그램 시작';
 
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title={title} onBack={back} backDisabled={phase === 'checking'} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
-        {step !== 'result' ? (
+        {step !== 'result' && !scheduledOnly ? (
           <View style={st.steps} accessibilityLabel={`${['prepare', 'compose', 'review'].indexOf(step) + 1} / 3단계`}>
             {(['prepare', 'compose', 'review'] as const).map((x, i) => (
               <View key={x} style={[st.stepDot, { backgroundColor: i <= ['prepare', 'compose', 'review'].indexOf(step) ? c.action : withAlpha(c.ink, 0.12) }]} />
@@ -401,7 +419,96 @@ export default function ProgramStartScreen() {
           </View>
         ) : null}
 
-        {step === 'prepare' ? (
+        {step === 'prepare' && scheduledOnly ? (
+          <View style={{ gap: 28 }}>
+            <View style={st.head}>
+              <Image accessible={false} source={PROGRAM_COVERS[choice.id]} contentFit="cover" style={[st.thumb, { backgroundColor: c.card }]} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text accessibilityRole="header" style={[st.headName, { color: c.ink }]}>
+                  {choice.name}
+                </Text>
+                <Text style={[st.small, { color: c.muted }]}>
+                  {def.weeks}주 · 주 {draft.perWeek}회 · {totalDays}세션
+                </Text>
+              </View>
+            </View>
+            {needBirth ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[st.section, { color: c.ink }]}>생년월일</Text>
+                <TextInput
+                  value={draft.birth}
+                  onChangeText={(t) => update({ birth: birthText(t), confirmed: false })}
+                  keyboardType="number-pad"
+                  placeholder="2008-03-14"
+                  placeholderTextColor={c.muted}
+                  accessibilityLabel="생년월일"
+                  style={[st.input, { backgroundColor: c.card, color: c.ink, borderColor: c.line }]}
+                />
+                {birthBlock ? <Blocked b={birthBlock} c={c} /> : null}
+              </View>
+            ) : null}
+            {needLevel ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[st.section, { color: c.ink }]}>웨이트 경력</Text>
+                {(ps?.levels ?? []).map((l) => (
+                  <Press
+                    key={l.name}
+                    select
+                    selected={draft.level === l.name}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: draft.level === l.name }}
+                    onPress={() => update({ level: l.name, confirmed: false })}
+                    style={[st.option, { backgroundColor: c.card, borderColor: draft.level === l.name ? c.action : 'transparent' }]}
+                  >
+                    <Text style={[st.bodyBold, { color: c.ink }]}>{l.name}</Text>
+                    <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
+                  </Press>
+                ))}
+                {levelBlock ? <Blocked b={levelBlock} c={c} /> : null}
+              </View>
+            ) : null}
+            <View style={{ gap: 12 }}>
+              <View style={{ gap: 4 }}>
+                <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
+                <Text style={[st.small, { color: c.muted }]}>모두 있어야 시작할 수 있어요</Text>
+              </View>
+              <View style={st.tiles}>
+                {required.map((e) => {
+                  const on = draft.owned.includes(e);
+                  return (
+                    <Press
+                      key={e}
+                      select
+                      selected={on}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      onPress={() => toggleGear(e)}
+                      style={[st.tile, on ? { backgroundColor: withAlpha(c.action, 0.22), borderColor: c.action } : { backgroundColor: c.card, borderColor: c.warn }]}
+                    >
+                      {on ? <Icon name="check" size={16} color={c.link} /> : null}
+                      <Text style={[st.tileText, { color: on ? c.ink : c.warn }]}>{e}</Text>
+                    </Press>
+                  );
+                })}
+              </View>
+            </View>
+            {firstDay.length > 0 ? (
+              <View style={{ gap: 12 }}>
+                <Text style={[st.section, { color: c.ink }]}>첫날은 이렇게 해요</Text>
+                <View style={[st.dayCard, { backgroundColor: c.card, boxShadow: c.float }]}>
+                  {firstDay.map((it, i) => (
+                    <View key={`${it.variant}-${i}`} style={[st.dayRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+                      <Text style={[st.body, { flex: 1, color: c.ink }]}>{it.title ?? it.label}</Text>
+                      <Text style={[st.body, TYPE.numInline, { color: c.muted }]}>{shortDose(it.line).text}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {step === 'prepare' && !scheduledOnly ? (
           <>
             <Text style={[st.title, { color: c.ink }]}>{choice.name}</Text>
             {needBirth ? (
@@ -566,7 +673,7 @@ export default function ProgramStartScreen() {
             ) : phase === 'failed' ? (
               <Outcome icon="circle-alert" tone="danger" title="등록하지 못했어요" text={regError ?? '다시 시도해 주세요.'} />
             ) : null}
-            {phase === 'idle' || phase === 'failed' || phase === 'unregistered' ? (
+            {!scheduledOnly && (phase === 'idle' || phase === 'failed' || phase === 'unregistered') ? (
               <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
                 <ReviewRow label="기간" value={`${def.weeks}주`} c={c} />
                 <View style={[st.item, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
@@ -613,7 +720,7 @@ export default function ProgramStartScreen() {
         ) : null}
 
         {step === 'result' ? (
-          <Outcome icon="check" tone="good" title="프로그램을 시작했어요" text={`${choice.name} · 주 ${draft.perWeek}회 · ${totalDays}세션. 완료한 세션은 운동을 마칠 때 세요.`}>
+          <Outcome icon="check" tone="good" title="프로그램을 시작했어요" text={`${choice.name} · 주 ${draft.perWeek}회 · ${totalDays}세션`}>
             {today?.programCard ? (
               <View style={[st.box, { backgroundColor: c.card }]}>
                 <Text style={[st.bodyBold, { color: c.ink }]}>{sessionTitle(today.programCard.dayLabel)}</Text>
@@ -825,4 +932,12 @@ const st = StyleSheet.create({
   body: TYPE.body,
   bodyBold: TYPE.card,
   small: TYPE.sub,
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  thumb: { width: 64, height: 64, borderRadius: 16 },
+  headName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { flexBasis: '30%', flexGrow: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
+  tileText: { fontSize: 15, fontWeight: '600' },
+  dayCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
 });
