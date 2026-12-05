@@ -137,7 +137,7 @@ export function ProgramStart({ props }: { props: ProgramStartProps }) {
           )}
         </span>
         <span className="block text-xs text-muted break-keep">
-          웨이트가 처음이면 · 무게 없이 자세부터 · 주{' '}
+          웨이트가 처음이면 · 주{' '}
           {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
         </span>
       </span>
@@ -590,7 +590,9 @@ function StartSheet({
             <p className="text-base font-semibold text-ink">
               {changing
                 ? '바꿀 운동을 골라요'
-                : `이 ${pins?.length ?? ''}가지로 해요`}
+                : basics
+                  ? '세션마다 정해진 운동으로 해요'
+                  : `이 ${pins?.length ?? ''}가지로 해요`}
             </p>
             {changing ? (
               choices == null ? (
@@ -621,6 +623,10 @@ function StartSheet({
                   ))}
                 </ul>
               )
+            ) : basics ? (
+              <p className="text-sm text-muted break-keep">
+                쉬운 동작부터 한 단계씩 바벨까지 올라가요. 따로 고르지 않아요.
+              </p>
             ) : pins == null ? (
               <p className="text-sm text-muted">{pending ? '고르는 중…' : ''}</p>
             ) : (
@@ -669,7 +675,7 @@ function StartSheet({
             </p>
             <p className="text-muted break-keep">
               {basics
-                ? '무게는 추천하지 않아요. 같은 자세가 끝까지 유지되는 가장 가벼운 것으로 해요. 2주차에 세트, 3주차에 횟수가 늘어요.'
+                ? '1주는 무게 없이 자세를 익혀요. 처음 하는 운동은 2개 남는 무게로 시작하고, 그 뒤부터 기록으로 추천해요.'
                 : choice.usesPct
                   ? `기준 무게는 시작 전 ${TM_LOOKBACK_DAYS / 7}주 기록으로 정해요. 기록이 없으면 첫날 ${PLUS_RESERVE}개 남는 무게로 정해요.`
                   : '기록이 없으면 처음엔 몇 개 남는 무게로 맞추고, 그 뒤부터 추천해요.'}

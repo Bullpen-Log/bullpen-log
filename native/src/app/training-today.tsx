@@ -19,7 +19,6 @@ import { ProgramCardView, ProgramDoneView } from '~/training/today/program';
 import { ProgramStartView } from '~/training/today/program-start';
 import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
-import { PageHead } from '~/shell/heading';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
 
@@ -163,18 +162,14 @@ export default function TrainingTodayScreen() {
     web: leave,
   };
 
-  /* 왼쪽 버튼은 이 화면을 연 탭으로 돌아간다. */
+  /* 왼쪽 버튼은 이 화면을 연 탭으로 돌아간다. 오른쪽은 트레이닝 설정(큰 제목 없이 — 2026-12-05 김민) */
   const header = (
     <View style={[st.bar, { paddingTop: inset.top + 4, backgroundColor: c.page }]}>
       <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={`${backTitle}으로 돌아가기`} style={({ pressed }) => [st.back, pressed && { opacity: 0.6 }]}>
         <Icon name="back" size={24} color={c.link} />
         <Text style={{ color: c.link, fontSize: 17 }}>{backTitle}</Text>
       </Pressable>
-    </View>
-  );
-  /* 큰 제목 '트레이닝' + 오른쪽 '설정' 알약(웹 training-page PageHeading · TrainingSettingsButton pill) */
-  const heading = (
-    <PageHead title="트레이닝">
+      <View style={{ flex: 1 }} />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="트레이닝 설정"
@@ -184,7 +179,7 @@ export default function TrainingTodayScreen() {
         <Icon name="settings2" size={16} color={c.link} />
         <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>설정</Text>
       </Pressable>
-    </PageHead>
+    </View>
   );
 
   if (!data) {
@@ -255,7 +250,6 @@ export default function TrainingTodayScreen() {
         <View onLayout={cols.onLayout}>
         <View style={[columnRow(wide, 20), !wide && READABLE]}>
         <View style={columnCell(wide, 1, GAP)}>
-        {heading}
         {failed ? <Text style={[s.small, { color: c.danger }]}>{failed}</Text> : null}
         {showMakeFirst && data.notice ? <NoticeBand notice={data.notice} fields={data.remakeFields} c={c} a={actions} /> : null}
         {showMakeFirst ? makeCard : null}
@@ -298,7 +292,7 @@ export default function TrainingTodayScreen() {
 
 
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, minHeight: 44 },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 16, minHeight: 44 },
   back: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
   strip: { flexDirection: 'row', gap: 6 },

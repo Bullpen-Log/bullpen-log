@@ -29,7 +29,7 @@ import type { FrozenExercise } from '@/lib/workout/session-plan';
  *   ⑤ 가벼운 주 ×0.9   ⑥ 오늘 조정 ×0.9(D19)   ⑦ 장비 단위로 반올림(U1.3)
  *   ⑧ 올림 멈춤(2판 P6-7) — holdProgress(영양 추세 깃발, lib/nutrition/fuel-check.ts)를 받으면 올림(raise · linearUp)만 W 그대로
  *      (held). 횟수 옮기기(transfer)는 오늘 처방 횟수로 옮긴 같은 힘의 무게라 멈추지 않는다(무게가 W 보다 커도 올린 것이 아니다).
- *      줄임 · 쉰 기간 · 가벼운 주 · 오늘 조정의 낮춤은 그대로. % 방식은 4주 동안 기준 무게가 그대로라 올림이 따로 없다.
+ *      줄임 · 쉰 기간 · 가벼운 주 · 오늘 조정의 낮춤은 그대로. % 방식은 기준 무게가 사이클마다 정해진 만큼만 오른다(tmStepKg) — 멈추지 않는다.
  *
  * 오늘 화면에 보이는 값과 운동 시작 때 얼리는 값(FrozenExercise.suggestedKg)이 같은 함수에서 나온다.
  * 무게는 kg 로 셈하고, lb 로 보는 사람의 화면 반올림은 화면이 한다(roundForDisplay).
@@ -288,7 +288,17 @@ export function suggestWeight(input: WeightInput): WeightSuggestion {
   return { kg: rounded, reason, notes };
 }
 
-/* ─────────────────────────── % 방식(5/3/1 · 저거넛 · 텍사스 · 프렌치 컨트라스트) ─────────────────────────── */
+/* ─────────────────────────── % 방식(5/3/1 · 저거넛) ─────────────────────────── */
+
+/**
+ * 사이클마다 기준 무게를 올리는 몫(kg) — 5/3/1 원본(사이클마다 상체 5lb · 하체 10lb ≈ 2.5 · 5kg). 저거넛도 파도마다 같게(원본은 기록 세트로
+ * 다시 셈 — ponytail: 고정 몫, 기록 세트의 횟수로 셈하려면 여기서 지난 파도 기록을 받으면 된다). 덤벨은 한 단위.
+ */
+export function tmStepKg(rx: Pick<ItemRx, 'slot'>, kind: WeightKind): number {
+  if (kind === 'none') return 0;
+  if (kind === 'barbell') return rx.slot === 'bigLower' ? 5 : 2.5;
+  return UNIT_KG[kind];
+}
 
 type SetRecord = { weightKg: number | null; reps: number | null; rir: number | null };
 
@@ -310,7 +320,7 @@ export function trainingMax(sets: readonly SetRecord[]): number | null {
 
 export type PctInput = {
   kind: WeightKind;
-  /** 기준 무게(kg) — 4주 동안 그대로. 아직 없으면 null(첫 회는 숫자 없이) */
+  /** 기준 무게(kg) — 사이클 올림까지 더한 값. 아직 없으면 null(첫 회는 숫자 없이) */
   tmKg: number | null;
   sets: readonly SetRx[];
   adjusted: boolean;
@@ -360,7 +370,7 @@ const TM_OUTLIER = 1.15;
 const TM_SIMILAR_REPS = 3;
 
 /**
- * 기준 무게를 정할 세트 — 시작 전 기록이 있으면 그것만, 없으면 시작한 뒤 첫날만(그 뒤 기록은 4주 동안 안 본다).
+ * 기준 무게를 정할 세트 — 시작 전 기록이 있으면 그것만, 없으면 시작한 뒤 첫날만(그 뒤 기록은 안 본다 — 사이클 올림은 tmStepKg).
  * 추정에 못 쓰는 세트(무게 없음 · 12회 넘음)는 먼저 뺀다. 날마다 최고 추정치를 내고 그중 가장 큰 값 — 단 비슷한
  * 횟수의 날이 사흘 이상이면 그 가운데값보다 15% 넘게 큰 날(잘못 적은 세트)은 뺀다. 횟수가 다른 가벼운 날은 견주지 않는다.
  */
@@ -466,7 +476,7 @@ export function weighItem(
   if (rx.mode === 'pct') {
     const r = pctWeights({
       kind,
-      tmKg: ctx.tmKg,
+      tmKg: ctx.tmKg == null ? null : ctx.tmKg + rx.tmCycle * tmStepKg(rx, kind),
       sets: rx.sets,
       adjusted: ctx.adjusted,
       gapDays: ctx.gapDays,
@@ -549,7 +559,7 @@ export function reasonText(s: WeightSuggestion): string {
       main = `${kgText(r.prevKg)}를 세 번 연속 다 못 채웠어요. 10% 낮췄어요.`;
       break;
     case 'pct':
-      main = `기준 무게 ${kgText(r.tmKg)}(추정 최대의 90%)에 그날 %를 곱했어요. 4주 동안 기준 무게는 그대로예요.`;
+      main = `기준 무게 ${kgText(r.tmKg)}(추정 최대의 90%)에 그날 %를 곱했어요. 기준 무게는 사이클이 바뀔 때만 올라가요.`;
       break;
   }
   const extra: string[] = [];

@@ -93,7 +93,7 @@ export function ProgramStartView({ ps, c, a, initialId }: { ps: TodayProgramStar
             {recommend ? <Badge c={c} /> : null}
           </View>
           <Text style={[s.tiny, { color: c.muted }]}>
-            웨이트가 처음이면 · 무게 없이 자세부터 · 주 {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
+            웨이트가 처음이면 · 주 {basicsChoice.perWeek[basicsChoice.perWeek.length - 1]}번 약 35분
           </Text>
         </View>
         <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>
@@ -509,7 +509,7 @@ function StartSheet({
           </Text>
           <Text style={[s.body, { color: c.muted }]}>
             {basics
-              ? '무게는 추천하지 않아요. 같은 자세가 끝까지 유지되는 가장 가벼운 것으로 해요. 2주차에 세트, 3주차에 횟수가 늘어요.'
+              ? '1주는 무게 없이 자세를 익혀요. 처음 하는 운동은 2개 남는 무게로 시작하고, 그 뒤부터 기록으로 추천해요.'
               : choice.usesPct
                 ? `기준 무게는 시작 전 ${TM_LOOKBACK_DAYS / 7}주 기록으로 정해요. 기록이 없으면 첫날 ${PLUS_RESERVE}개 남는 무게로 정해요.`
                 : '기록이 없으면 처음엔 몇 개 남는 무게로 맞추고, 그 뒤부터 추천해요.'}

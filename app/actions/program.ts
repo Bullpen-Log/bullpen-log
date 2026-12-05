@@ -33,6 +33,8 @@ import {
   programDef,
   programOutline,
   readDaySwaps,
+  readKeepSwaps,
+  SWAP_KEYS,
   readPinned,
   startProgramKey,
   usedVariants,
@@ -156,7 +158,8 @@ export async function startProgram(input: {
     const titleOf = new Map(library.map((e) => [e.id, e.title]));
     const sent = input.pinned as Record<string, unknown>;
     const changed = usedVariants(def, perWeek)
-      .filter((v) => variantKindOf(def, v, perWeek) !== 'assist' && Object.prototype.hasOwnProperty.call(sent, v))
+      /* 보조 · 세션마다 정해진 칸은 고르지 않아 견주지 않는다 */
+      .filter((v) => !['assist', 'scheduled'].includes(variantKindOf(def, v, perWeek)) && Object.prototype.hasOwnProperty.call(sent, v))
       .filter((v) => (typeof sent[v] === 'string' ? sent[v] : null) !== (pinned[v] ?? null))
       .map((v) => ({
         variant: v,
@@ -565,7 +568,7 @@ export async function programSwapChoices(input: {
 }): Promise<SwapChoices | { error: string }> {
   allowFeature('training');
   const user = await requireUser();
-  if (!VARIANT_KEYS.includes(input.variant)) return { error: '모르는 칸이에요.' };
+  if (!SWAP_KEYS.includes(input.variant)) return { error: '모르는 칸이에요.' };
   const row = await activeProgram(user.id);
   if (!row) return { error: '진행 중인 프로그램이 없어요.' };
   const now = appNow();
@@ -616,7 +619,7 @@ export async function swapProgramToday(input: {
 }): Promise<Result> {
   allowFeature('training');
   const user = await requireUser();
-  if (!VARIANT_KEYS.includes(input.variant)) return { error: '모르는 칸이에요.' };
+  if (!SWAP_KEYS.includes(input.variant)) return { error: '모르는 칸이에요.' };
   const row = await activeProgram(user.id);
   if (!row) return { error: '진행 중인 프로그램이 없어요.' };
   if (input.exerciseId != null && !(await visibleExercises()).some((ex) => ex.id === input.exerciseId))
@@ -628,6 +631,37 @@ export async function swapProgramToday(input: {
   await prisma.userTrainingProgram.update({
     where: { id: row.id },
     data: { pinned: pinnedJson(row.pinned, readPinned(row.pinned), { dateKey, swaps }) as Prisma.InputJsonValue },
+  });
+  revalidatePath('/training');
+  return { ok: true };
+}
+
+/**
+ * 앞으로 계속 바꾸기(2026-12-05 김민: "고정운동 원하면 바꿀수도 있게") — 원래 나올 운동(fromId, 카드 줄의 originId)이 나오는 세션마다
+ * 고른 운동으로. 원래 운동을 고르거나 null 이면 계속 바꾼 것을 지운다. 그 칸의 오늘만 바꾼 것은 지운다(고른 것이 바로 보이게).
+ */
+export async function keepProgramSwap(input: {
+  variant: VariantKey;
+  fromId: string;
+  exerciseId: string | null;
+}): Promise<Result> {
+  allowFeature('training');
+  const user = await requireUser();
+  if (!SWAP_KEYS.includes(input.variant)) return { error: '모르는 칸이에요.' };
+  const row = await activeProgram(user.id);
+  if (!row) return { error: '진행 중인 프로그램이 없어요.' };
+  const visible = await visibleExercises();
+  if (!visible.some((ex) => ex.id === input.fromId)) return { error: '운동을 찾을 수 없어요.' };
+  if (input.exerciseId != null && !visible.some((ex) => ex.id === input.exerciseId)) return { error: '운동을 찾을 수 없어요.' };
+  const keep = { ...readKeepSwaps(row.pinned) };
+  if (input.exerciseId && input.exerciseId !== input.fromId) keep[input.fromId] = input.exerciseId;
+  else delete keep[input.fromId];
+  const dateKey = toDateKey(appNow());
+  const swaps = { ...readDaySwaps(row.pinned, dateKey) };
+  delete swaps[input.variant];
+  await prisma.userTrainingProgram.update({
+    where: { id: row.id },
+    data: { pinned: pinnedJson(row.pinned, readPinned(row.pinned), { dateKey, swaps }, keep) as Prisma.InputJsonValue },
   });
   revalidatePath('/training');
   return { ok: true };

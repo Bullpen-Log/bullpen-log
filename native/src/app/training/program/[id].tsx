@@ -1,29 +1,30 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import {
   RECOMMENDED_EQUIPMENT,
   programChoiceList,
   programDef,
   programOutline,
   sessionTitle,
+  shortDose,
   type PerWeek,
   type ProgramOutline,
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
 import { act } from '~/mechanics/parts';
-import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Segmented, SectionHead } from '~/shell/heading';
 import { layoutMove } from '~/home/day-card';
 import { Icon } from '~/shell/icon';
-import { CountUp, fadeIn, rowIn } from '~/shell/motion';
+import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { openCheckin } from '~/shell/web-nav';
-import { Cover } from '~/training/program-cards';
+import { OVER, OVER_SHADOW, PhotoBadges, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
 import { useTrainingToday } from '~/training/program/data';
 import { RepinSheet } from '~/training/today/program-start';
 import { FlowBar, FooterActions, type FooterAction } from '~/videos/flow-parts';
@@ -51,7 +52,7 @@ export default function ProgramDetailScreen() {
   const otherActive = card != null && !isThis;
   const [perWeekPick, setPerWeekPick] = useState<PerWeek | null>(pwParam === '2' ? 2 : pwParam === '3' ? 3 : null);
   const [week, setWeek] = useState(0);
-  const [more, setMore] = useState(false);
+  const [sel, setSel] = useState(0);
   const [repin, setRepin] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,52 +144,51 @@ export default function ProgramDetailScreen() {
   }
 
   const wk = outline.weekRows[Math.min(week, outline.weekRows.length - 1)];
-  const prevWk = week > 0 ? outline.weekRows[week - 1] : null;
-  const changedAny = prevWk != null && wk.days.some((d) => d.items.some((it) => changedFrom(prevWk, d, it)));
+  const dayRow = wk.days[Math.min(sel, wk.days.length - 1)];
   const recommended = RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
-  const guide = [
-    choice.fit ? { key: 'fit', title: '이런 분께', body: choice.fit } : null,
-    choice.how ? { key: 'how', title: '진행 방식', body: choice.how } : null,
-    choice.why ? { key: 'why', title: '효과', body: choice.why } : null,
-    {
-      key: 'gear',
-      title: '필요한 장비',
-      body: choice.required.length > 0 ? choice.required.join(' · ') : '맨몸으로 할 수 있어요',
-      sub: choice.audience !== 'basics' && recommended.length > 0 ? `있으면 좋아요 · ${recommended.join(' · ')}` : null,
-    },
-  ].filter((x): x is { key: string; title: string; body: string; sub?: string | null } => x != null);
+  const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
+  const phases = def.phases ?? [];
 
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title="프로그램" onBack={() => router.back()} backLabel="뒤로 가기" />
-      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: 32 }, READABLE]}>
-        {/* 머리 — 카드에서 이어지는 커버 · 이름 · 숫자 셋 · 주당 횟수 */}
-        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-          <Cover p={choice} c={c} active={isThis} />
-          <View style={{ padding: SPACE.pad, gap: 16 }}>
-            <View style={{ gap: 6 }}>
-              <Text accessibilityRole="header" style={[TYPE.hero, { color: c.ink }]}>
-                {choice.name}
-              </Text>
-              <Text style={[TYPE.body, { color: c.muted }]}>{choice.summary}</Text>
-            </View>
-            <View style={[st.stats, { borderColor: c.line }]}>
-              <Stat value={outline.weeks} unit="주" label="기간" c={c} />
-              <Stat value={perWeek} unit="회" label="한 주에" c={c} line />
-              <Stat value={outline.totalDays} unit="세션" label="모두" c={c} line />
-            </View>
-            {perWeeks.length > 1 ? (
-              <Segmented
-                label="한 주에 몇 번"
-                options={perWeeks.map((n) => ({ value: String(n), label: `주 ${n}회` }))}
-                value={String(perWeek)}
-                onChange={(v) => {
-                  setPerWeekPick(v === '2' ? 2 : 3);
-                  setWeek(0);
-                }}
-              />
-            ) : null}
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 28, paddingBottom: 32 }, READABLE]}>
+        {/* 머리 — 트레이닝 탭 카드와 같은 사진 · 기간 · 이름 */}
+        <View style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+          <PhotoFace source={PROGRAM_COVERS[choice.id]} />
+          <PhotoBadges p={choice} c={c} active={isThis} />
+          <View style={st.heroCopy}>
+            <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 12, fontWeight: '600' }]}>
+              {outline.weeks}주 · 주 {perWeek}회 · {outline.totalDays}세션
+            </Text>
+            <Text accessibilityRole="header" numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.heroName, OVER_SHADOW, { color: OVER.ink }]}>
+              {choice.name}
+            </Text>
           </View>
+        </View>
+
+        {/* 설명 — 어떤 프로그램인지 · 주차 흐름 */}
+        <View style={{ gap: 20 }}>
+          <Text style={[TYPE.reading, { color: c.ink }]}>{lead}</Text>
+          {phases.length > 0 ? (
+            <View style={st.steps}>
+              <View style={[st.stepLine, { backgroundColor: c.line }]} />
+              {phases.map((ph, i) => {
+                const last = i === phases.length - 1;
+                return (
+                  <View key={ph.when} style={st.step} accessible accessibilityLabel={`${ph.when}, ${ph.title}. ${ph.text}`}>
+                    <View style={[st.dot, { backgroundColor: last ? c.action : c.chip }]}>
+                      <Text style={{ color: last ? c.onAction : c.link, fontSize: 12, fontWeight: '700' }}>{ph.when}</Text>
+                    </View>
+                    <View style={{ flex: 1, gap: 2, paddingTop: 5 }}>
+                      <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{ph.title}</Text>
+                      <Text style={[TYPE.sub, { color: c.muted }]}>{ph.text}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
         </View>
 
         {/* 진행 중이면 실제 진도 — 완료와 건너뜀을 따로 */}
@@ -212,56 +212,71 @@ export default function ProgramDetailScreen() {
           </View>
         ) : null}
 
-        {/* 주차별 일정 — 미리보기(진도는 바뀌지 않는다). 무게는 사람마다라 % · 횟수만 */}
+        {/* 세션 미리보기 — 주차 · 세션을 골라 하나씩(진도는 바뀌지 않는다). 무게는 사람마다라 세트 · 횟수만 */}
         <View style={{ gap: 12 }}>
-          <SectionHead title="주차별 일정" />
-          <Segmented label="주차" options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))} value={String(week)} onChange={(v) => setWeek(Number(v))} />
-          {wk.light || wk.note || changedAny ? (
-            <Animated.View key={`n-${perWeek}-${week}`} entering={fadeIn} style={{ gap: 2, paddingHorizontal: 4 }}>
-              {wk.light ? <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>가볍게 하는 주예요</Text> : null}
-              {wk.note ? <Text style={[TYPE.sub, { color: c.muted }]}>{wk.note}</Text> : null}
-              {changedAny ? <Text style={[TYPE.sub, { color: c.muted }]}>파란 글씨는 지난주와 달라진 곳이에요</Text> : null}
-            </Animated.View>
+          <SectionHead title="세션 미리보기" />
+          {perWeeks.length > 1 ? (
+            <Segmented
+              label="한 주에 몇 번"
+              options={perWeeks.map((n) => ({ value: String(n), label: `주 ${n}회` }))}
+              value={String(perWeek)}
+              onChange={(v) => {
+                setPerWeekPick(v === '2' ? 2 : 3);
+                setWeek(0);
+                setSel(0);
+              }}
+            />
           ) : null}
-          {wk.days.map((d, i) => (
-            <Animated.View key={`${perWeek}-${d.day}`} entering={rowIn(i)}>
-              <DayCard day={d} prev={prevWk} c={c} />
-            </Animated.View>
-          ))}
+          <Segmented
+            label="주차"
+            options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))}
+            value={String(week)}
+            onChange={(v) => {
+              setWeek(Number(v));
+              setSel(0);
+            }}
+          />
+          {wk.light || wk.note ? (
+            <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>{[wk.light ? '가볍게 하는 주예요' : null, wk.note].filter(Boolean).join(' · ')}</Text>
+          ) : null}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {wk.days.map((d, i) => {
+              const on = i === sel;
+              return (
+                <Press
+                  key={d.day}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setSel(i)}
+                  style={[st.chip, on ? { backgroundColor: c.ink } : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}
+                >
+                  <Text style={{ color: on ? c.page : c.muted, fontSize: 13, fontWeight: '600' }}>{chipLabel(d)}</Text>
+                </Press>
+              );
+            })}
+          </ScrollView>
+          <Animated.View key={`${perWeek}-${dayRow.day}`} entering={fadeIn} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+            {dayRow.items.map((it, j) => {
+              const dose = shortDose(it.line);
+              return (
+                <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+                  <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>
+                    {it.title ?? it.label}
+                    {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
+                  </Text>
+                  <Text style={[TYPE.body, TYPE.numInline, st.dose, { color: dose.record ? c.link : c.muted, fontWeight: dose.record ? '600' : '400' }]}>{dose.text}</Text>
+                </View>
+              );
+            })}
+          </Animated.View>
         </View>
 
-        {/* 안내 — 정의에 있는 것만, 한 번씩 */}
-        <View style={{ gap: 12 }}>
-          <SectionHead title="프로그램 안내" />
-          <Animated.View layout={layoutMove} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-            {guide.map((g, i) => (
-              <View key={g.key} style={[st.guideRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>{g.title}</Text>
-                <Text style={[TYPE.body, { color: c.ink }]}>{g.body}</Text>
-                {g.sub ? <Text style={[TYPE.sub, { color: c.muted }]}>{g.sub}</Text> : null}
-              </View>
-            ))}
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
-              <Press accessibilityRole="button" accessibilityState={{ expanded: more }} onPress={() => setMore(!more)} style={st.foldRow}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>자세한 규칙</Text>
-                  <Text style={[TYPE.sub, { color: c.muted }]}>{choice.origin}</Text>
-                </View>
-                <Turn open={more}>
-                  <Icon name="chevron-down" size={16} color={c.muted} />
-                </Turn>
-              </Press>
-              {more ? (
-                <View style={{ gap: 10, paddingHorizontal: SPACE.pad, paddingBottom: SPACE.pad }}>
-                  {choice.detail.map((t, i) => (
-                    <Animated.Text key={t} entering={rowIn(i)} style={[TYPE.body, { color: c.ink }]}>
-                      {t}
-                    </Animated.Text>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          </Animated.View>
+        <View style={[st.gear, { backgroundColor: c.card, boxShadow: c.float }]}>
+          <View style={st.gearLine}>
+            <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
+            <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{choice.required.length > 0 ? choice.required.join(' · ') : '맨몸으로 할 수 있어요'}</Text>
+          </View>
+          {choice.audience !== 'basics' && recommended.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>있으면 좋아요 · {recommended.join(' · ')}</Text> : null}
         </View>
 
         {/* 진행 중 — 고정 운동 바꾸기 · 그만두기(기존 확인 절차 그대로) */}
@@ -294,103 +309,28 @@ export default function ProgramDetailScreen() {
   );
 }
 
-type WeekRow = ProgramOutline['weekRows'][number];
-type DayRow = WeekRow['days'][number];
-type ItemRow = DayRow['items'][number];
+type DayRow = ProgramOutline['weekRows'][number]['days'][number];
 
-/** 처방 한 줄을 양(세트 · 횟수 · %)과 꼬리말(남기기 · 올리기 · 속도)로 가른다 — prescriptionLine 은 처음 ' · ' 앞이 양이다. % 단계(→)는 화면에서 한 줄씩 쌓는다 */
-function splitLine(line: string): [string, string | null] {
-  const i = line.indexOf(' · ');
-  return i < 0 ? [line, null] : [line.slice(0, i), line.slice(i + 3)];
-}
-
-/** 지난주 같은 세션(이름이 같은 날, 없으면 같은 차례)의 같은 운동과 양이 다르면 true */
-function changedFrom(prev: WeekRow, d: DayRow, it: ItemRow): boolean {
-  const pd = prev.days.find((x) => x.label === d.label);
-  const before = pd?.items.find((x) => x.label === it.label && x.assist === it.assist);
-  return before != null && splitLine(before.line)[0] !== splitLine(it.line)[0];
-}
-
-/** 운동마다 붙는 작은 말 — 모든 줄에 같으면 카드 밑에 한 번만 */
-function notesOf(it: ItemRow): string[] {
-  return [splitLine(it.line)[1], it.kind === 'rotating' ? '세션마다 다른 운동' : null, it.optionalSlot ? '공이 있으면 해요' : null].filter((x): x is string => !!x);
-}
-
-/** 한 세션 카드 — 이름 · 몇 번째 · 본운동(양) · 보조 운동 이름들 */
-function DayCard({ day, prev, c }: { day: DayRow; prev: WeekRow | null; c: Palette }) {
-  const main = day.items.filter((x) => !x.assist);
-  const assist = day.items.filter((x) => x.assist);
-  const notes = main.map(notesOf);
-  const common = main.length > 1 ? notes[0].filter((n) => notes.every((r) => r.includes(n))) : [];
-  /* 이름 없는 날은 'N번 세션'(그 주 안 차례)이라 프로그램 전체 차례로 바꿔 적는다 */
-  const named = !/^\d+번 세션$/.test(day.label);
-  return (
-    <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <View style={st.dayHead}>
-        <View style={st.dayTitle}>
-          <Text accessibilityRole="header" style={[TYPE.card, { flex: 1, color: c.ink }]}>
-            {named ? day.label : `${day.day}번째 세션`}
-          </Text>
-          {named ? <Text style={[TYPE.sub, { color: c.muted }]}>{day.day}번째 세션</Text> : null}
-        </View>
-        {common.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>{common.join(' · ')}</Text> : null}
-      </View>
-      {main.map((it, j) => {
-        const [dose] = splitLine(it.line);
-        const own = notes[j].filter((n) => !common.includes(n));
-        const changed = prev != null && changedFrom(prev, day, it);
-        return (
-          <View key={`${it.variant}-${j}`} style={[st.itemRow, { borderTopColor: c.line }]}>
-            <View style={st.itemLine}>
-              <Text style={[TYPE.body, { flexShrink: 0, color: c.ink, fontWeight: '600' }]}>{it.label}</Text>
-              <Text style={[TYPE.body, TYPE.numInline, st.dose, { color: changed ? c.link : c.ink, fontWeight: changed ? '600' : '400' }]}>{dose.split(' → ').join('\n')}</Text>
-            </View>
-            {own.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>{own.join(' · ')}</Text> : null}
-          </View>
-        );
-      })}
-      {assist.length > 0 ? (
-        <View style={[st.itemRow, { borderTopColor: c.line }]}>
-          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>보조 운동 · 세션마다 바뀌어요</Text>
-          <Text style={[TYPE.sub, { color: c.muted }]}>{assist.map((x) => x.label).join(' · ')}</Text>
-        </View>
-      ) : null}
-      <View style={{ height: 6 }} />
-    </View>
-  );
-}
-
-/** 펼침 화살표 — 펴면 반 바퀴 돈다(움직임 줄이기면 withTiming 이 기기 설정대로 바로) */
-function Turn({ open, children }: { open: boolean; children: ReactNode }) {
-  const a = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(open ? '180deg' : '0deg', { duration: 220 }) }] }), [open]);
-  return <Animated.View style={a}>{children}</Animated.View>;
-}
-
-/** 머리 카드의 숫자 하나 — 큰 둥근 숫자(처음 · 주당 횟수를 바꿀 때 올라간다) · 단위 · 이름 */
-function Stat({ value, unit, label, c, line }: { value: number; unit: string; label: string; c: Palette; line?: boolean }) {
-  return (
-    <View style={[st.stat, line && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: c.line }]} accessible accessibilityLabel={`${label} ${value}${unit}`}>
-      <Text style={{ color: c.ink }}>
-        <Text style={[TYPE.num, { fontSize: 24 }]}>
-          <CountUp value={value} />
-        </Text>
-        <Text style={[TYPE.unit, { color: c.muted }]}> {unit}</Text>
-      </Text>
-      <Text style={[TYPE.sub, { color: c.muted }]}>{label}</Text>
-    </View>
-  );
+/** 세션 고르기 칩 — '4번째 · A'. 이름 없는 날('N번 세션')과 1주 '자세'는 차례만 */
+function chipLabel(d: DayRow): string {
+  const plain = /^\d+번 세션$/.test(d.label) || d.label === '자세';
+  return `${d.day}번째${plain ? '' : ` · ${d.label.replace(/ 날$/, '')}`}`;
 }
 
 const st = StyleSheet.create({
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  stats: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12 },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  hero: { height: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
+  heroCopy: { paddingHorizontal: 18, paddingBottom: 16, gap: 4 },
+  heroName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
+  steps: { gap: 14 },
+  stepLine: { position: 'absolute', left: 15.5, top: 16, bottom: 16, width: StyleSheet.hairlineWidth },
+  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  dot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
-  dayHead: { gap: 2, paddingHorizontal: SPACE.pad, paddingTop: 16, paddingBottom: 10 },
-  dayTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  itemRow: { gap: 2, paddingHorizontal: SPACE.pad, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  itemLine: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  dose: { flexShrink: 1, textAlign: 'right' },
-  guideRow: { gap: 4, paddingHorizontal: SPACE.pad, paddingVertical: 14 },
+  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
+  dose: { flexShrink: 0, textAlign: 'right' },
+  gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
+  gearLine: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   foldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingHorizontal: SPACE.pad, paddingVertical: 12 },
 });

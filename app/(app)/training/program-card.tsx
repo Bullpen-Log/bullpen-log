@@ -70,7 +70,7 @@ export function ProgramCard({ props }: { props: ProgramCardProps }) {
   const preview = !going || finishedToday;
   const canSwap = going && !finishedToday;
 
-  const programName = p.basics ? '기본기 프로그램' : '근력 · 파워 프로그램';
+  const programName = p.basics ? '입문 프로그램' : '근력 · 파워 프로그램';
   const session = sessionTitle(p.dayLabel);
   /* 하는 날은 한 줄로 '근력 · 파워 프로그램 · 2번째 세션(B)' — 위 작은 글과 겹쳐 '오늘 해요 · 2번 세션 · B 날'로 읽히던 것(2026-10-20 김민) */
   const oneLine = going && !finishedToday;

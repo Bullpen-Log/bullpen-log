@@ -270,7 +270,7 @@ export async function mechanicsCardData(userId: string): Promise<TrainingCard> {
  * 트레이닝 탭의 프로그램 가로 카드(2026-10-29 앱 확정 디자인) — 이 사람에게 보일 프로그램과 지금 시작할 수 있는지. 셈은 트레이닝 오늘 화면의
  * 고르기 시트(lib/report/training-today-data.ts programStart · 앱 training/today/program-start.tsx)와 같다:
  * - 성인 프로그램은 늘 보이고, 나이 · 경력으로 막혔으면 그 까닭을 단다(시트도 막힘 글을 보인다).
- * - 기본기 4주는 웨이트 입문이거나 성인 프로그램이 막힌 사람에게만, 기본기 자체가 막히지 않았을 때.
+ * - 기본기 4주도 늘 보인다(2026-12-05 김민: 전체 5개인데 4개로 보였다). 막혔으면 그 까닭을 단다.
  * - 시작은 진행 중인 프로그램도 오늘 일정도 없을 때만(시트가 그때만 뜬다). 옛 8주(LEGACY)는 PROGRAMS 밖이라 새로 보이지 않는다.
  */
 export type ProgramShelf = {
@@ -287,9 +287,7 @@ export async function programShelfData(user: HomeUser, today: Date): Promise<Pro
   const known = { age: user.birthDate ? ageFromBirthDate(user.birthDate, today) : null, trainingLevel: user.trainingLevel, basicsDone };
   const adult = profileBlock({ audience: 'adult', ...known });
   const basics = profileBlock({ audience: 'basics', ...known });
-  const showBasics = basics == null && (asksBasics || adult != null);
-  const items = PROGRAMS.filter((p) => audienceOf(p) === 'adult' || showBasics)
-    .map((p) => ({ id: p.id, blocked: audienceOf(p) === 'adult' ? (adult?.reason ?? null) : null }))
+  const items = PROGRAMS.map((p) => ({ id: p.id, blocked: (audienceOf(p) === 'adult' ? adult : basics)?.reason ?? null }))
     /* 기본기를 권하는 사람에게는 기본기가 먼저(시트의 '추천'과 같다) */
     .sort((a, b) => Number(b.id === 'basics-4w' && adult != null) - Number(a.id === 'basics-4w' && adult != null));
   return {

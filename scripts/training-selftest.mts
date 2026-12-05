@@ -9123,6 +9123,7 @@ console.log(
        */
       /*
        * 2026-10-14 — 531 첫날(스쿼트 날)에 보조 밀기(덤벨 벤치)가 생겨, 팔 피로 '심함'이면 그 칸을 '팔 피로'로 대체한다(벤치 날과 같은 규칙).
+       * 2026-12-05 — 스쿼트 날 보조 밀기를 세로 당기기로 바꿔(당기기 ≥ 밀기) 첫날엔 대체할 밀기 칸이 없다 — 'go' 그대로.
        */
       person: { today: { armFatigue: SEVERE_ARM_FATIGUE } },
       expect: {
@@ -9130,7 +9131,7 @@ console.log(
         pitchPlan: 'throw',
         nutrition: 'none',
         armcare: 'recovery',
-        program: 'go+대체:팔 피로',
+        program: 'go',
         safety: 'none',
       },
     },
@@ -21468,7 +21469,6 @@ console.log(
     ...PROGRAMS.flatMap((def) =>
       def.perWeek.map((pw) => parseProgram(programKeyOf(def.id, pw)))
     ),
-    parseProgram('offseason-strength-power'),
   ].filter((p) => p != null);
   const dayMismatch: string[] = [];
   let programDays = 0;
@@ -21491,21 +21491,21 @@ console.log(
   }
   check(
     `P5 도우미 (다) patternsOfProgramDay — 프로그램 ${programPlans.length}판 ${programDays}일차 모두 그날 칸의 열쇠(VARIANT_MOVEMENT_KEY) 그대로 · 같은 입력 같은 답 · 키를 모르면 빈 집합`,
-    programPlans.length >= PROGRAMS.length + 1 &&
+    programPlans.length >= PROGRAMS.length &&
       dayMismatch.length === 0 &&
       patternsOfProgramDay(null, 1).size === 0,
     dayMismatch.slice(0, 5).join(' · ')
   );
-  const strong = parseProgram('stronglifts-5x5');
+  const strong = parseProgram('basics-4w');
   check(
-    /* 2026-10-15 — B 날은 스쿼트 대신 데드리프트 3세트 · 오버헤드 프레스 · 보조 가로 당기기(투수 맞춤) */
-    'P5 도우미 (다) 스트롱리프트 A 날 = 스쿼트 · 밀기 · 당기기, B 날 = 힌지 · 밀기 · 당기기(몸통 · 팔 보조는 열쇠 없음)',
+    /* 2026-12-05 — 기본기 2주부터 A 날(스쿼트 · 벤치 · 로우) · B 날(데드리프트 · 한 다리 · 로우 · 머리 위 밀기 보조) */
+    'P5 도우미 (다) 기본기 A 날 = 스쿼트 · 밀기 · 당기기, B 날 = 힌지 · 런지 · 당기기 · 밀기(몸통은 열쇠 없음)',
     strong != null &&
-      json([...patternsOfProgramDay(strong, 1)].sort()) ===
+      json([...patternsOfProgramDay(strong, 4)].sort()) ===
         json(['당기기', '밀기', '스쿼트']) &&
-      json([...patternsOfProgramDay(strong, 2)].sort()) === json(['당기기', '밀기', '힌지']),
+      json([...patternsOfProgramDay(strong, 5)].sort()) === json(['당기기', '런지', '밀기', '힌지']),
     strong
-      ? `${json([...patternsOfProgramDay(strong, 1)])} | ${json([...patternsOfProgramDay(strong, 2)])}`
+      ? `${json([...patternsOfProgramDay(strong, 4)])} | ${json([...patternsOfProgramDay(strong, 5)])}`
       : '키 없음'
   );
   /* 변형 규칙이 고르는 운동(장비 다 있음 · 경력 모름) — 기본값 열쇠가 그 운동의 열쇠와 맞는가 */
@@ -21539,20 +21539,15 @@ console.log(
     variantWrong.length === 0 && variantSeen.length >= 7,
     variantWrong.join(' · ') || variantSeen.join(' · ')
   );
-  /* 고정 운동을 넘기면 그 운동의 열쇠 — 기본기 메디신볼 칸을 맨몸 점프로 채운 날 · 회전 던지기를 코어로 채운 날 */
-  const basics = parseProgram('basics-4w');
-  const medballDay =
-    basics == null
-      ? null
-      : Array.from({ length: basics.totalDays }, (_, k) => k + 1).find((d) =>
-          programDayPlan(basics, d).items.some((x) => x.variant === 'medball')
-        );
+  /* 고정 운동을 넘기면 그 운동의 열쇠 — 트라이페이직 벤치 날의 메디신볼 칸을 맨몸 점프로 · 회전 던지기를 코어로 채운 날 */
+  const basics = parseProgram('triphasic');
+  const medballDay = basics == null ? null : 2;
   const jumpEx = ex({ category: '파워', movementPattern: '스쿼트' });
   const coreEx = ex({ category: '코어' });
   const pinnedKeys =
     basics && medballDay != null
       ? patternsOfProgramDay(basics, medballDay, (v) =>
-          v === 'medball' ? jumpEx : v === 'antiRotation' ? coreEx : undefined
+          v === 'medball' ? jumpEx : v === 'rotationalThrow' ? coreEx : undefined
         )
       : null;
   const defaultKeys =
@@ -26996,7 +26991,7 @@ console.log(
       { key: '531', nextDay: 2, totalDays: total531, lastDoneDate: day(1) },
       { key: '531', nextDay: 1, totalDays: total531, lastDoneDate: null },
       { key: '531', nextDay: total531 + 1, totalDays: total531, lastDoneDate: day(0) },
-      { key: 'stronglifts-5x5', nextDay: 4, totalDays: null, lastDoneDate: day(12) },
+      { key: '531:2', nextDay: 4, totalDays: null, lastDoneDate: day(12) },
     ];
     const same = inputs.every(
       (input) =>
@@ -28189,15 +28184,15 @@ console.log(
         )
           bad.push(`${key} 범위 밖`);
       }
-    const slTotal = parseProgram('stronglifts-5x5')!.totalDays;
+    const slTotal = parseProgram('531:2')!.totalDays;
     const slEvery = Array.from(
       { length: slTotal },
-      (_, i) => programDaySlotsOf('stronglifts-5x5', i + 1)?.heavyLower === true
+      (_, i) => programDaySlotsOf('531:2', i + 1)?.heavyLower === true
     ).every(Boolean);
     const press = programDaySlotsOf('531', 2);
     /* 531 밀기 날의 준비 메디신볼은 2026-10-16(84120a40) 뺐다 — 큰 하체도 팔 던지기도 없는 날 */
     check(
-      `P6-1 (가) 프로그램 일차 칸 — ${programs}개 프로그램 · ${days}일차가 dayPlan 과 같다(큰 하체 ${heavyDays} · 없음 ${lightDays} · 팔 던지기 든 날 ${armDays}), 스트롱리프트는 매일 큰 하체, 5/3/1 2일차(밀기)는 큰 하체 · 팔 던지기 없음`,
+      `P6-1 (가) 프로그램 일차 칸 — ${programs}개 프로그램 · ${days}일차가 dayPlan 과 같다(큰 하체 ${heavyDays} · 없음 ${lightDays} · 팔 던지기 든 날 ${armDays}), 5/3/1 주 2번은 매일 큰 하체, 5/3/1 2일차(벤치)는 큰 하체 · 팔 던지기 없음`,
       bad.length === 0 &&
         slEvery &&
         press?.heavyLower === false &&
@@ -28218,14 +28213,15 @@ console.log(
     );
     const throwEx = library.find((e) => isArmPlyo(e));
     const jumpEx = library.find((e) => e.category === '파워' && !isArmPlyo(e));
-    const asJump = programDaySlotsOf('basics-4w', 1, (v) =>
+    /* 웨스트사이드 무거운 날 — 팔 던지기 칸은 메디신볼 하나(2026-12-05 기본기에서 던지기를 뺐다) */
+    const asJump = programDaySlotsOf('ws4sb', 1, (v) =>
       v === 'medball' ? jumpEx : null
     );
-    const asThrow = programDaySlotsOf('basics-4w', 1, (v) =>
+    const asThrow = programDaySlotsOf('ws4sb', 1, (v) =>
       v === 'medball' ? throwEx : null
     );
     check(
-      'P6-1 (가) 고정 운동을 알면 팔 던지기는 isArmPlyo 로 — 메디신볼 칸을 점프로 채운 날(기본기)은 팔 던지기가 아니다',
+      'P6-1 (가) 고정 운동을 알면 팔 던지기는 isArmPlyo 로 — 메디신볼 칸을 점프로 채운 날은 팔 던지기가 아니다',
       throwEx != null &&
         jumpEx != null &&
         asJump?.armThrows.length === 0 &&
@@ -28316,7 +28312,7 @@ console.log(
       ],
       [
         '다 마침(done)',
-        programCommitment(commit('531', 13, ago(3)), { decision: 'done' }),
+        programCommitment(commit('531', 22, ago(3)), { decision: 'done' }),
         'none',
         'done',
         null,
@@ -28326,11 +28322,11 @@ console.log(
       ],
       [
         '마지막 일차를 어제 마침(판정 없음) → after · 어제 칸',
-        programCommitment(commit('531', 13, ago(1))),
+        programCommitment(commit('531', 22, ago(1))),
         'after',
         'spacing',
         null,
-        12,
+        21,
         null,
         false,
       ],
@@ -28430,7 +28426,7 @@ console.log(
       nextDay: number,
       last: string | null,
       decision?: 'go' | 'rest' | 'done'
-    ) => programCommitment(commit('stronglifts-5x5', nextDay, last), { decision });
+    ) => programCommitment(commit('531:2', nextDay, last), { decision });
     const w = (
       nextDay: number,
       last: string | null,
@@ -28449,7 +28445,7 @@ console.log(
       ['프로그램 없음 · 그제 하체 날', lb(arbKey(2), null), true, null, false],
       ['프로그램 없음 · 하체 기록 없음', lb(null, null), true, null, false],
       [
-        '어제 스트롱리프트(큰 하체) → 오늘 무거운 하체 쉼',
+        '어제 5/3/1 주 2번(큰 하체) → 오늘 무거운 하체 쉼',
         lb(arbKey(2), sl(5, Y)),
         false,
         'yesterdayProgram',
@@ -28478,7 +28474,7 @@ console.log(
       ],
       [
         '다 마친 프로그램 → 허용',
-        lb(null, sl(13, arbKey(3), 'done')),
+        lb(null, sl(15, arbKey(3), 'done')),
         true,
         null,
         false,
@@ -28755,7 +28751,7 @@ console.log(
   };
   const keysOf = (r: Arbitration) =>
     r.deferred.map((d) => d.key + (d.variant ? `:${d.variant}` : ''));
-  const sl3: ProgIn = { key: 'stronglifts-5x5', nextDay: 5, lastDoneDate: arbKey(3) };
+  const sl3: ProgIn = { key: '531:2', nextDay: 5, lastDoneDate: arbKey(3) };
   const scenarios: { name: string; r: Arbitration; ok: boolean; got: string }[] = [];
   const scene = (name: string, r: Arbitration, ok: boolean) =>
     scenarios.push({
@@ -28884,7 +28880,7 @@ console.log(
         ])
     );
     const d2 = arb(hardLog, {
-      prog: { key: 'stronglifts-5x5', nextDay: 6, lastDoneDate: T },
+      prog: { key: '531:2', nextDay: 6, lastDoneDate: T },
       programSession: { state: 'finished', day: 5 },
       typesToday: ['불펜'],
     }).r;
@@ -29073,7 +29069,7 @@ console.log(
   const progs: (ProgIn | null)[] = [
     null,
     sl3,
-    { key: 'stronglifts-5x5', nextDay: 5, lastDoneDate: Y },
+    { key: '531:2', nextDay: 5, lastDoneDate: Y },
     { key: '531', nextDay: 2, lastDoneDate: arbKey(3) },
   ];
   const decisions: (ArbiterInput['programDecision'] | null)[] = [
@@ -29461,7 +29457,6 @@ console.log(
     let keptNoThrow = 0;
     const keys = [
       ...PROGRAMS.flatMap((d) => d.perWeek.map((pw) => programKeyOf(d.id, pw))),
-      'offseason-strength-power',
     ];
     for (const key of keys) {
       const program = parseProgram(key)!;
@@ -29516,7 +29511,8 @@ console.log(
     }
     check(
       `P6-2 (가) 신호 = 중재 조각 — ${keys.length}개 프로그램 ${days}일차, 판정이 빼는 변형(deferVariants)이 중재의 programDeferVariants(고정 운동으로 가른 일차 칸)와 같다(뺀 날 ${deferredDays} · 메디신볼 칸이 던지지 않는 고정이라 남긴 날 ${keptNoThrow}), 팔 예산은 armBudget 그대로`,
-      bad.length === 0 && deferredDays > 0 && keptNoThrow > 0,
+      /* 메디신볼 칸을 던지지 않는 운동으로 채우던 기본기는 2026-12-05 던지기를 뺐다 — 남긴 날은 0 이어도 된다 */
+      bad.length === 0 && deferredDays > 0,
       bad.slice(0, 3).join(' · ')
     );
   }
@@ -29558,10 +29554,9 @@ console.log(
     const runs: Omit<Run, 'override' | 'lastLowerKey'>[] = [];
     for (const key of [
       '531',
-      'stronglifts-5x5',
-      'pitcher-power',
+      '531:2',
+      'triphasic',
       'basics-4w',
-      'offseason-strength-power',
     ]) {
       const program = parseProgram(key);
       if (!program) continue;
@@ -29709,14 +29704,14 @@ console.log(
     );
     const c = cardAndArbiter(
       { name: '보통 날', today: {} },
-      run({ key: 'stronglifts-5x5', lastLowerKey: Y })
+      run({ key: '531:2', lastLowerKey: Y })
     );
     const d = cardAndArbiter(
       { name: '보통 날', today: {} },
-      run({ key: 'stronglifts-5x5', lastLowerKey: Y, lastDoneDate: Y })
+      run({ key: '531:2', lastLowerKey: Y, lastDoneDate: Y })
     );
     check(
-      "P6-2 (다) C 어제 매일 일정이 하체 날 + 스트롱리프트(매일 스쿼트) — 카드는 큰 하체를 빼지 않고 가볍게 + 주의 '어제 하체'(중재와 같은 글), 어제가 프로그램 날이어도 간격 없이 하는 날(10-16 — 하체 신호는 없음)",
+      "P6-2 (다) C 어제 매일 일정이 하체 날 + 5/3/1 주 2번(매일 큰 하체) — 카드는 큰 하체를 빼지 않고 가볍게 + 주의 '어제 하체'(중재와 같은 글), 어제가 프로그램 날이어도 간격 없이 하는 날(10-16 — 하체 신호는 없음)",
       c.made.signals.heavyLowerYesterday &&
         c.decision.kind === 'go' &&
         c.decision.adjust.bigLower?.kind === 'lighter' &&
@@ -29996,7 +29991,6 @@ console.log(
         }).length;
   const keys = [
     ...PROGRAMS.flatMap((d) => d.perWeek.map((pw) => programKeyOf(d.id, pw))),
-    'offseason-strength-power',
   ];
   /** 남은 운동의 카테고리로 정하는 날 열쇠(daily-plan.ts programDayPlan 과 같은 규칙) */
   const keyOfCategories = (ids: string[]) => {
@@ -30454,7 +30448,7 @@ console.log(
     const HARD_PEN = '어제 불펜 40구 90%';
     const hardPen = { days: 0, recovery: 0, program: 0 };
     const runs: { key: string; nextDay: number; lastDoneDate: string | null }[] = [];
-    for (const key of ['531', 'stronglifts-5x5', 'pitcher-power', 'basics-4w']) {
+    for (const key of ['531', '531:2', 'triphasic', 'basics-4w']) {
       const program = parseProgram(key);
       if (!program) continue;
       for (const d of [1, 2, 3, Math.ceil(program.totalDays / 2)])
@@ -30805,7 +30799,7 @@ console.log(
       ['매일 일정', {}],
       [
         '프로그램 날 일정',
-        { program: { key: 'stronglifts-5x5', day: 3, label: '1주차 · 3일차' } },
+        { program: { key: '531:2', day: 3, label: '1주차 · 3일차' } },
       ],
     ] as const;
     const bad: string[] = [];
@@ -31604,7 +31598,7 @@ console.log(
       overrodeEffort: true as const,
     };
     const programPlan = {
-      program: { key: 'stronglifts-5x5', day: 3, label: '1주차 · 3일차' },
+      program: { key: '531:2', day: 3, label: '1주차 · 3일차' },
       requestedMinutes: 60,
       goal: null,
       equipment: eq,
@@ -32099,7 +32093,6 @@ console.log(
   const allKit = [...new Set(library.flatMap((e) => e.equipment))];
   const keys = [
     ...PROGRAMS.flatMap((d) => d.perWeek.map((pw) => programKeyOf(d.id, pw))),
-    'offseason-strength-power',
   ];
   const pinsCache = new Map<string, Partial<Record<VariantKey, string>>>();
   const pinsOf = (key: string) => {

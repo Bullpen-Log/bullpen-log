@@ -8,6 +8,7 @@ import { sessionTitle } from '@/lib/program/program';
 import { formatWeight } from '@/lib/units';
 import { withJosa } from '@/lib/korean';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
+import { Thumb } from '~/lib/thumb';
 import { act } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
@@ -39,7 +40,8 @@ export default function ProgramTodayScreen() {
   const unit = useWeightUnit();
   const { data, failed, reload } = useTrainingToday();
   const [detail, setDetail] = useState<Row | null>(null);
-  const [swap, setSwap] = useState<Row | null>(null);
+  /* 바꾸기 창 — keep 이면 앞으로 계속(program.keepProgramSwap), 아니면 오늘만 */
+  const [swap, setSwap] = useState<{ row: Row; keep: boolean } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /* [운동 시작]을 두 번 눌러 운동 화면이 둘 쌓이지 않게 — 화면으로 돌아오면 풀린다 */
@@ -64,10 +66,13 @@ export default function ProgramTodayScreen() {
     router.push({ pathname: '/workout' as never, params: { start: 'program' } });
   };
 
-  const restore = async (r: Row) => {
+  /** 바꾼 것을 되돌린다 — keep 이면 앞으로 계속 바꾼 것, 아니면 오늘만 바꾼 것 */
+  const restore = async (r: Row, keep: boolean) => {
     setPending(true);
     setError(null);
-    const res = await act<{ ok: true }>('program.swapProgramToday', { variant: r.variant, exerciseId: null });
+    const res = keep
+      ? await act<{ ok: true }>('program.keepProgramSwap', { variant: r.variant, fromId: r.keptFrom?.id ?? r.originId, exerciseId: null })
+      : await act<{ ok: true }>('program.swapProgramToday', { variant: r.variant, exerciseId: null });
     setPending(false);
     if ('error' in res) return setError(res.error);
     setDetail(null);
@@ -165,7 +170,6 @@ export default function ProgramTodayScreen() {
           <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>
             {sessionTitle(p.dayLabel)}
           </Text>
-          <Text style={[st.small, { color: c.muted }]}>{todayLabel(data?.today)}</Text>
           <View style={[st.status, { backgroundColor: c.skyTint }]}>
             <Icon name={finished ? 'circle-check' : active ? 'play' : p.kind === 'go' && p.canStart ? 'target' : 'info'} size={16} color={c.link} />
             <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>{status}</Text>
@@ -173,25 +177,6 @@ export default function ProgramTodayScreen() {
           {sub ? <Text style={[st.small, { color: c.muted }]}>{sub}</Text> : null}
           {going && p.caution ? <Text style={[st.small, { color: c.ink }]}>{p.caution}</Text> : null}
         </View>
-
-        {/*
-         * 워밍업 루틴 보기 — 시작 전에만. 루틴 화면은 읽기만 해서(세션 · 체크 · 계획을 건드리지 않음) 다녀와도 이 준비가 그대로다.
-         * 오늘 루틴 종류는 [운동 시작]이 쓰는 셈과 같은 값(서버 warmupKind) — 옛 서버 답에 없으면 '오늘 구성' 표시 없이 연다.
-         */}
-        {going && p.canStart && !active ? (
-          <Press
-            accessibilityRole="link"
-            onPress={() => router.push({ pathname: '/library/warmup', params: { from: 'prep', ...(p.warmupKind ? { today: p.warmupKind } : {}) } } as Href)}
-            style={[st.warmup, { backgroundColor: c.card, boxShadow: c.float }]}
-          >
-            <Icon name="flame" size={18} color={c.link} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[st.bodyBold, { color: c.ink }]}>워밍업 루틴 보기</Text>
-              <Text style={[st.small, { color: c.muted }]}>시작하면 공통 워밍업{p.warmupKind ? '과 오늘 운동에 맞는 루틴을' : '을'} 먼저 해요</Text>
-            </View>
-            <Icon name="chevron-right" size={16} color={c.muted} />
-          </Press>
-        ) : null}
 
         {p.rows.length > 0 ? (
           <View style={{ gap: 6 }}>
@@ -206,11 +191,19 @@ export default function ProgramTodayScreen() {
                   onPress={() => setDetail(r)}
                   style={[st.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
                 >
-                  <Text style={[st.num, { color: c.muted }]}>{i + 1}</Text>
+                  <View style={[st.thumb, { backgroundColor: c.chip }]}>
+                    {r.thumbUrl ? <Thumb uri={r.thumbUrl} style={StyleSheet.absoluteFill} /> : null}
+                    {r.videoPath || r.referenceVideoId ? (
+                      <View style={st.play}>
+                        <Icon name="play" size={11} color="#0b1220" fill="#0b1220" />
+                      </View>
+                    ) : null}
+                  </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
                       {r.optional ? <Text style={[st.tag, { color: c.muted, backgroundColor: c.chip }]}>선택</Text> : null}
                       {r.swappedFrom ? <Text style={[st.tag, { color: c.link, backgroundColor: withAlpha(c.action, 0.1) }]}>오늘만 바꿈</Text> : null}
+                      {!r.swappedFrom && r.keptFrom ? <Text style={[st.tag, { color: c.link, backgroundColor: withAlpha(c.action, 0.1) }]}>바꿈</Text> : null}
                       <Text numberOfLines={2} style={[st.bodyBold, { color: c.ink, flexShrink: 1 }]}>
                         {r.title}
                       </Text>
@@ -263,22 +256,42 @@ export default function ProgramTodayScreen() {
             {detail.warmup ? <Text style={[st.small, { color: c.muted }]}>준비: {detail.warmup}</Text> : null}
             <Text style={[st.small, { color: c.muted }]}>추천 무게는 시작점이에요. 실제 무게와 횟수는 운동 중에 직접 적어요.</Text>
             {!finished && !active ? (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Press
-                  accessibilityRole="button"
-                  disabled={pending}
-                  onPress={() => {
-                    const r = detail;
-                    setDetail(null);
-                    setSwap(r);
-                  }}
-                  style={[st.action, { backgroundColor: c.chip }]}
-                >
-                  <Text style={[st.bodyBold, { color: c.ink }]}>오늘만 바꾸기</Text>
-                </Press>
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Press
+                    accessibilityRole="button"
+                    disabled={pending}
+                    onPress={() => {
+                      const r = detail;
+                      setDetail(null);
+                      setSwap({ row: r, keep: false });
+                    }}
+                    style={[st.action, { backgroundColor: c.chip }]}
+                  >
+                    <Text style={[st.bodyBold, { color: c.ink }]}>오늘만 바꾸기</Text>
+                  </Press>
+                  {detail.originId ? (
+                    <Press
+                      accessibilityRole="button"
+                      disabled={pending}
+                      onPress={() => {
+                        const r = detail;
+                        setDetail(null);
+                        setSwap({ row: r, keep: true });
+                      }}
+                      style={[st.action, { backgroundColor: c.chip }]}
+                    >
+                      <Text style={[st.bodyBold, { color: c.ink }]}>앞으로 계속 바꾸기</Text>
+                    </Press>
+                  ) : null}
+                </View>
                 {detail.swappedFrom ? (
-                  <Press accessibilityRole="button" disabled={pending} onPress={() => void restore(detail)} style={[st.action, { backgroundColor: c.chip }]}>
-                    <Text style={[st.bodyBold, { color: c.ink }]}>원래대로</Text>
+                  <Press accessibilityRole="button" disabled={pending} onPress={() => void restore(detail, false)} style={st.inline}>
+                    <Text style={[st.bodyBold, { color: c.link, textAlign: 'center' }]}>오늘만 바꾼 것 되돌리기 · {detail.swappedFrom.title}</Text>
+                  </Press>
+                ) : detail.keptFrom ? (
+                  <Press accessibilityRole="button" disabled={pending} onPress={() => void restore(detail, true)} style={st.inline}>
+                    <Text style={[st.bodyBold, { color: c.link, textAlign: 'center' }]}>원래 운동으로 · {detail.keptFrom.title}</Text>
                   </Press>
                 ) : null}
               </View>
@@ -290,15 +303,17 @@ export default function ProgramTodayScreen() {
       {swap ? (
         <SwapSheet
           open
-          current={{ id: swap.id, title: swap.title }}
+          current={{ id: swap.row.id, title: swap.row.title }}
           mode="replace"
           inPlanIds={p.rows.map((r) => r.id)}
           program={{
-            variant: swap.variant,
-            swappedFromId: swap.swappedFrom?.id ?? null,
+            variant: swap.row.variant,
+            swappedFromId: swap.row.swappedFrom?.id ?? null,
+            keepFromId: swap.keep ? (swap.row.originId ?? undefined) : undefined,
             onSwapped: () => {
+              const keep = swap.keep;
               setSwap(null);
-              toast('오늘만 바꿨어요');
+              toast(keep ? '앞으로 이 운동으로 해요' : '오늘만 바꿨어요');
               void reload();
             },
           }}
@@ -308,12 +323,6 @@ export default function ProgramTodayScreen() {
       ) : null}
     </View>
   );
-}
-
-function todayLabel(key: string | undefined): string {
-  if (!key) return '';
-  const d = new Date(`${key}T00:00:00.000Z`);
-  return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }).format(d);
 }
 
 /**
@@ -350,14 +359,14 @@ function SetTable({ row, unit, c }: { row: Row; unit: 'kg' | 'lb'; c: Palette })
 }
 
 const st = StyleSheet.create({
-  warmup: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   card: SURFACE.card,
   title: TYPE.hero,
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, minHeight: 44, marginTop: 6 },
   section: TYPE.section,
   list: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 12, minHeight: 60 },
-  num: { width: 18, fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'], paddingTop: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 68 },
+  thumb: { width: 64, height: 48, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  play: { width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   tag: { fontSize: 11, fontWeight: '600', borderRadius: 8, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   box: { borderRadius: 14, padding: 12, gap: 6 },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },

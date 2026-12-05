@@ -325,7 +325,13 @@ export function SwapSheet({
    * 오늘 운동 준비(시안 05)의 '오늘만 바꾸기' — 같은 창 · 같은 후보(비슷한 · 즐겨찾기 · 최근 · 찾기 · 주의)를 프로그램 칸 기준으로 받고
    * (program.programSwapChoices), 고르면 그날 바꿈만 저장한다(program.swapProgramToday — 고정 운동 · 다음 세션은 그대로). 원래 운동을 고르면 바꿈을 지운다.
    */
-  program?: { variant: VariantKey; swappedFromId: string | null; onSwapped: () => void };
+  program?: {
+    variant: VariantKey;
+    swappedFromId: string | null;
+    onSwapped: () => void;
+    /** 앞으로 계속 바꾸기(program.keepProgramSwap) — 원래 나올 운동. 그 운동을 고르면 계속 바꾼 것을 지운다 */
+    keepFromId?: string;
+  };
   /** 운동 시작 전 트레이닝 화면의 교체(2026-11-29) — 후보는 plan-edit 기준, 고르면 오늘 일정의 그 자리를 바꾼다 */
   plan?: { onSwapped: () => void };
   c: Palette;
@@ -392,10 +398,16 @@ export function SwapSheet({
     }
     if (program) {
       try {
-        const r = await rpc<{ ok: true } | { error: string }>('program.swapProgramToday', {
-          variant: program.variant,
-          exerciseId: id === program.swappedFromId ? null : id,
-        });
+        const r = program.keepFromId
+          ? await rpc<{ ok: true } | { error: string }>('program.keepProgramSwap', {
+              variant: program.variant,
+              fromId: program.keepFromId,
+              exerciseId: id === program.keepFromId ? null : id,
+            })
+          : await rpc<{ ok: true } | { error: string }>('program.swapProgramToday', {
+              variant: program.variant,
+              exerciseId: id === program.swappedFromId ? null : id,
+            });
         if ('error' in r) setError(r.error);
         else program.onSwapped();
       } catch {
@@ -482,12 +494,14 @@ export function SwapSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title={program ? '오늘만 바꾸기' : mode === 'replace' ? '운동 교체' : '운동 추가'}
+      title={program ? (program.keepFromId ? '앞으로 계속 바꾸기' : '오늘만 바꾸기') : mode === 'replace' ? '운동 교체' : '운동 추가'}
       description={
         plan
           ? `‘${current.title}’ 대신 할 운동을 고르세요.`
           : program
-          ? `‘${current.title}’ 대신 오늘 할 운동을 골라요. 고정 운동과 다음 세션은 그대로예요.`
+          ? program.keepFromId
+            ? `‘${current.title}’ 대신 앞으로 할 운동을 골라요.`
+            : `‘${current.title}’ 대신 오늘 할 운동을 골라요.`
           : mode === 'replace'
             ? `‘${current.title}’ 대신 할 운동을 고르세요.`
             : `이미 세트를 남긴 운동이라 그대로 두고, 고른 운동을 ‘${current.title}’ 바로 다음에 더해요.`
@@ -566,7 +580,7 @@ export function SwapSheet({
       )}
       {plan ? null : (
         <Text style={[st.tiny, st.center, { color: c.muted }]}>
-          {program ? '오늘 세션에만 바뀌어요. 늘 바꾸려면 프로그램의 고정 운동 바꾸기에서.' : '바꾼 운동은 오늘 운동에만 반영돼요. 트레이닝 화면의 일정은 그대로예요.'}
+          {program ? (program.keepFromId ? '이 운동이 나오는 세션마다 바뀌어요.' : '오늘 세션에만 바뀌어요.') : '바꾼 운동은 오늘 운동에만 반영돼요. 트레이닝 화면의 일정은 그대로예요.'}
         </Text>
       )}
     </Sheet>

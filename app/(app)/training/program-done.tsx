@@ -11,7 +11,7 @@ export function ProgramDone({ result }: { result: ProgramResult }) {
     <Card className="space-y-3">
       <div className="space-y-1">
         <p className="text-xs font-semibold text-muted">
-          {result.basics ? '기본기 프로그램' : '근력 · 파워 프로그램'}
+          {result.basics ? '입문 프로그램' : '근력 · 파워 프로그램'}
         </p>
         <p className="text-heading text-xl text-ink">다 마쳤어요</p>
         <p className="text-sm text-muted break-keep">
