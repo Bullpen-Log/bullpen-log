@@ -30,3 +30,8 @@ export const COACH_AI_CONSENT = {
 export function coachAiConsentOf(records: readonly ConsentRecord[]): ConsentState {
   return consentStateOf(records, true, COACH_AI_CONSENT.version);
 }
+
+/** Identity of the current grant, even if a user later consents to the same version again. */
+export function coachAiGrantId(records: readonly ConsentRecord[]): string | null {
+  return records.find(record => record.version === COACH_AI_CONSENT.version && record.revokedAt == null)?.id ?? null;
+}

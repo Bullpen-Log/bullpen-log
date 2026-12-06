@@ -37,9 +37,12 @@ import { SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { ageFromBirthDate } from '@/lib/profile';
 import { outingLineOf, type OutingLineText } from '@/lib/outing-line';
 import {
+  PROGRAMS,
   PROGRAMS_ENABLED,
+  isScheduledOnly,
   profileBlock,
   programChoiceList,
+  programOutline,
   type ProgramBlock,
   type ProgramChoice,
 } from '@/lib/program/program';
@@ -55,6 +58,15 @@ import {
   type ProgramResult,
 } from '@/lib/program/load';
 import { loadTrainingStrip, type TrainingStripDay } from '@/lib/training-week';
+
+/** 정해 둔 운동만 하는 프로그램(파운데이션 · 빌드업)이 미리보기에 보여 주는 운동 이름 — 정의에서 한 번 셈한다 */
+const SCHEDULED_TITLES = new Set(
+  PROGRAMS.flatMap((def) =>
+    def.perWeek
+      .filter((pw) => isScheduledOnly(def, pw))
+      .flatMap((pw) => (programOutline(def, pw)?.weekRows ?? []).flatMap((w) => w.days.flatMap((d) => d.items.map((it) => it.title ?? ''))))
+  )
+);
 
 /**
  * 트레이닝 '운동' 앱 화면(오늘 운동)의 재료 — 아이폰 앱(app/actions/app-training.ts → native/src/app/training-today.tsx)이 읽는다.
@@ -169,6 +181,8 @@ export type TrainingToday = {
   programDone: ProgramResult | null;
   /** 근력 프로그램 고르기 입구 — 진행 중인 프로그램이 없고 오늘 일정을 아직 안 만든 날만(웹과 같은 조건), 아니면 null */
   programStart: TodayProgramStart | null;
+  /** 정해 둔 운동만 하는 프로그램의 운동 가운데 좌우 각각 하는 것 — 상세 미리보기 · 시작 준비가 '· 좌우 각각'을 붙인다(카드 목록과 같게) */
+  perSideTitles: string[];
   /** 상태 바뀜 띠 — 띄울 때만(kind 'remake') */
   notice: StateNotice | null;
   /** 띠의 '지금 상태로 다시 만들기'가 보낼 칸(웹 remakeFieldsOf 그대로) */
@@ -445,6 +459,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     programCard,
     programDone,
     programStart,
+    perSideTitles: core.library.filter((e) => e.perSide && SCHEDULED_TITLES.has(e.title)).map((e) => e.title),
     notice: screen.usesPlan && savedPlan && notice.kind === 'remake' ? notice : null,
     remakeFields:
       screen.usesPlan && savedPlan

@@ -6,15 +6,16 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
   RECOMMENDED_EQUIPMENT,
+  isScheduledOnly,
   programChoiceList,
   programDef,
   programOutline,
   sessionTitle,
-  shortDose,
   type PerWeek,
-  type ProgramOutline,
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
+import { rpc, RpcError } from '~/lib/rpc';
+import { toast } from '~/shell/toast';
 import { act } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
@@ -25,7 +26,7 @@ import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { openCheckin } from '~/shell/web-nav';
 import { OVER, OVER_SHADOW, PhotoBadges, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
-import { useTrainingToday } from '~/training/program/data';
+import { newRequestId, useTrainingToday } from '~/training/program/data';
 import { RepinSheet } from '~/training/today/program-start';
 import { FlowBar, FooterActions, type FooterAction } from '~/videos/flow-parts';
 
@@ -56,6 +57,9 @@ export default function ProgramDetailScreen() {
   const [repin, setRepin] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  /* 등록 요청 번호 — 다시 눌러도(응답 유실) 같은 번호라 둘이 생기지 않는다(서버 startProgram) */
+  const requestId = useRef<string | null>(null);
 
   /* 다른 화면(오늘 운동 · 체크인)에서 돌아오면 판정을 다시 읽는다 */
   const focused = useRef(false);
@@ -115,6 +119,33 @@ export default function ProgramDetailScreen() {
       },
     ]);
 
+  /* 정해 둔 운동만 하는 프로그램은 시작 준비 없이 여기서 바로 등록한다(2026-12-06 김민 — 경력 · 장비는 묻지 않는다) */
+  const startNow = async () => {
+    if (starting) return;
+    requestId.current ??= newRequestId();
+    setStarting(true);
+    setError(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const r = await rpc<{ ok: true } | { error: string; code?: string }>('program.startProgram', { programId: choice.id, perWeek, requestId: requestId.current });
+      if ('ok' in r) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        toast('프로그램을 시작했어요');
+        void reload();
+        if (router.canDismiss()) router.dismissAll();
+        router.push('/training-today' as Href);
+        return;
+      }
+      if (r.code === 'exists') await reload();
+      setError(r.error);
+    } catch (e) {
+      if (e instanceof RpcError && e.code === 'redirect' && e.to) router.push(e.to as Href);
+      else setError('신호가 약해요. 다시 눌러 주세요.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
   /* 아래 고정 단추 — 서버 판정 그대로 */
   let primary: FooterAction | null = null;
   let note: string | null = null;
@@ -127,7 +158,7 @@ export default function ProgramDetailScreen() {
       primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card.kind === 'done') note = '프로그램을 다 마쳤어요.';
-    else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training/program-today' as Href) };
+    else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
     if (card.todayState === 'finished') note = `오늘 운동을 마쳤어요.${card.nextLabel ? ` 다음: ${sessionTitle(card.nextLabel)}` : ''}`;
     else if (card.kind === 'rest' || card.kind === 'painWait') note = card.restText ?? '오늘은 쉬어요.';
   } else if (otherActive && card) {
@@ -139,15 +170,25 @@ export default function ProgramDetailScreen() {
     note = '오늘은 운동 일정을 이미 만들어서, 프로그램은 내일 시작할 수 있어요.';
   } else if (blocked) {
     note = `${blocked.reason} ${blocked.action}`;
+  } else if (isScheduledOnly(def, perWeek) && !ps.needBirth) {
+    primary = { label: '프로그램 시작', busy: starting, onPress: () => void startNow() };
+    note = error;
   } else {
+    /* 고를 운동이 있는 프로그램 · 생년월일이 없는 옛 계정은 시작 준비에서 */
     primary = { label: '시작 준비', onPress: () => router.push({ pathname: '/training/program-start' as never, params: { id: choice.id, perWeek: String(perWeek) } }) };
   }
 
   const wk = outline.weekRows[Math.min(week, outline.weekRows.length - 1)];
   const dayRow = wk.days[Math.min(sel, wk.days.length - 1)];
-  const recommended = RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
+  /* 정해 둔 운동만 하는 프로그램은 박스를 안 쓰고, 메디신볼은 던지기 칸(선택)이 있을 때만(스퍼트) */
+  const throws = outline.weekRows.some((w) => w.days.some((d) => d.items.some((it) => it.optionalSlot)));
+  const recommended = isScheduledOnly(def, perWeek) ? (throws ? ['메디신볼'] : []) : RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
   const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
+  /* 좌우 각각 하는 운동 — 카드 목록과 같게(서버가 정해 둔 운동 이름만 보낸다) */
+  const perSide = new Set(data?.perSideTitles ?? []);
   const phases = def.phases ?? [];
+  /* '1~3주'처럼 긴 주차는 동그라미에 안 들어가 알약으로 넓힌다(모든 단계 같은 폭) */
+  const dotW = phases.some((ph) => ph.when.length > 2) ? 52 : 32;
 
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
@@ -172,12 +213,12 @@ export default function ProgramDetailScreen() {
           <Text style={[TYPE.reading, { color: c.ink }]}>{lead}</Text>
           {phases.length > 0 ? (
             <View style={st.steps}>
-              <View style={[st.stepLine, { backgroundColor: c.line }]} />
+              <View style={[st.stepLine, { left: dotW / 2 - 0.5, backgroundColor: c.line }]} />
               {phases.map((ph, i) => {
                 const last = i === phases.length - 1;
                 return (
                   <View key={ph.when} style={st.step} accessible accessibilityLabel={`${ph.when}, ${ph.title}. ${ph.text}`}>
-                    <View style={[st.dot, { backgroundColor: last ? c.action : c.chip }]}>
+                    <View style={[st.dot, { width: dotW, backgroundColor: last ? c.action : c.chip }]}>
                       <Text style={{ color: last ? c.onAction : c.link, fontSize: 12, fontWeight: '700' }}>{ph.when}</Text>
                     </View>
                     <View style={{ flex: 1, gap: 2, paddingTop: 5 }}>
@@ -227,15 +268,45 @@ export default function ProgramDetailScreen() {
               }}
             />
           ) : null}
-          <Segmented
-            label="주차"
-            options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))}
-            value={String(week)}
-            onChange={(v) => {
-              setWeek(Number(v));
-              setSel(0);
-            }}
-          />
+          {outline.weekRows.length > 7 ? (
+            /* 주가 많으면(웨이브 12주) 한 줄에 몰지 않고 옆으로 민다 — 같은 고르개 모양, 칸 폭은 그대로(2026-12-06 김민) */
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityRole="radiogroup"
+              accessibilityLabel="주차"
+              style={[st.weekTrack, { backgroundColor: c.chip }]}
+              contentContainerStyle={st.weekRow}
+            >
+              {outline.weekRows.map((w, i) => {
+                const on = i === week;
+                return (
+                  <Press
+                    key={w.week}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => {
+                      setWeek(i);
+                      setSel(0);
+                    }}
+                    style={[st.weekCell, on && { backgroundColor: c.raised, boxShadow: c.float }]}
+                  >
+                    <Text style={{ color: on ? c.ink : c.muted, fontSize: 13, fontWeight: on ? '600' : '500', fontVariant: ['tabular-nums'] }}>{w.week}주</Text>
+                  </Press>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Segmented
+              label="주차"
+              options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))}
+              value={String(week)}
+              onChange={(v) => {
+                setWeek(Number(v));
+                setSel(0);
+              }}
+            />
+          )}
           {wk.light || wk.note ? (
             <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>{[wk.light ? '가볍게 하는 주예요' : null, wk.note].filter(Boolean).join(' · ')}</Text>
           ) : null}
@@ -250,32 +321,42 @@ export default function ProgramDetailScreen() {
                   onPress={() => setSel(i)}
                   style={[st.chip, on ? { backgroundColor: c.ink } : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}
                 >
-                  <Text style={{ color: on ? c.page : c.muted, fontSize: 13, fontWeight: '600' }}>{chipLabel(d)}</Text>
+                  <Text style={{ color: on ? c.page : c.muted, fontSize: 13, fontWeight: '600' }}>{d.day}번 세션</Text>
                 </Press>
               );
             })}
           </ScrollView>
           <Animated.View key={`${perWeek}-${dayRow.day}`} entering={fadeIn} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-            {dayRow.items.map((it, j) => {
-              const dose = shortDose(it.line);
-              return (
-                <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                  <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>
-                    {it.title ?? it.label}
-                    {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
-                  </Text>
-                  <Text style={[TYPE.body, TYPE.numInline, st.dose, { color: dose.record ? c.link : c.muted, fontWeight: dose.record ? '600' : '400' }]}>{dose.text}</Text>
-                </View>
-              );
-            })}
+            {dayRow.items.map((it, j) => (
+              <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+                <Text style={[TYPE.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
+                  {it.title ?? it.label}
+                  {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
+                </Text>
+                <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                  {it.dose}
+                  {it.title && perSide.has(it.title) ? ' · 좌우 각각' : ''}
+                </Text>
+              </View>
+            ))}
           </Animated.View>
         </View>
 
         <View style={[st.gear, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <View style={st.gearLine}>
-            <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
-            <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{choice.required.length > 0 ? choice.required.join(' · ') : '맨몸으로 할 수 있어요'}</Text>
-          </View>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
+          {choice.required.length > 0 ? (
+            <View style={st.gearWrap}>
+              {choice.required.map((e) => (
+                <View key={e} style={[st.gearChip, { backgroundColor: c.chip }]}>
+                  <Text numberOfLines={1} style={[TYPE.sub, { color: c.ink }]}>
+                    {e}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[TYPE.body, { color: c.ink }]}>맨몸으로 할 수 있어요</Text>
+          )}
           {choice.audience !== 'basics' && recommended.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>있으면 좋아요 · {recommended.join(' · ')}</Text> : null}
         </View>
 
@@ -309,28 +390,23 @@ export default function ProgramDetailScreen() {
   );
 }
 
-type DayRow = ProgramOutline['weekRows'][number]['days'][number];
-
-/** 세션 고르기 칩 — '4번째 · A'. 이름 없는 날('N번 세션')과 1주 '자세'는 차례만 */
-function chipLabel(d: DayRow): string {
-  const plain = /^\d+번 세션$/.test(d.label) || d.label === '자세';
-  return `${d.day}번째${plain ? '' : ` · ${d.label.replace(/ 날$/, '')}`}`;
-}
-
 const st = StyleSheet.create({
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   hero: { height: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
   heroCopy: { paddingHorizontal: 18, paddingBottom: 16, gap: 4 },
   heroName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
   steps: { gap: 14 },
-  stepLine: { position: 'absolute', left: 15.5, top: 16, bottom: 16, width: StyleSheet.hairlineWidth },
+  stepLine: { position: 'absolute', top: 16, bottom: 16, width: StyleSheet.hairlineWidth },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
-  dot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  dot: { height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
-  dose: { flexShrink: 0, textAlign: 'right' },
-  gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
-  gearLine: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  weekTrack: { flexGrow: 0, borderRadius: 28 },
+  weekRow: { padding: 4, gap: 4 },
+  weekCell: { minWidth: 56, minHeight: 44, paddingHorizontal: 12, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  row: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
+  gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  gearChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   foldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingHorizontal: SPACE.pad, paddingVertical: 12 },
 });

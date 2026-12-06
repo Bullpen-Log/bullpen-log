@@ -352,7 +352,8 @@ export function freezeProgramExercise(
       ...(opts.adjusted ? { adjusted: true } : {}),
     },
     suggestedKg: opts.suggestedKg,
-    ...(rx.mode === 'pct'
+    /* % 방식 · 최고 세트 뒤 백오프(세트마다 비율) — 무게를 아직 모르는 첫 회도 싣는다: 다음 무게의 기준이 본 세트가 되게(historyEntry) */
+    ...(rx.mode === 'pct' || rx.sets.some((s) => s.pct != null)
       ? {
           setTargets: rx.sets.map((s, i) => ({
             reps: s.reps,

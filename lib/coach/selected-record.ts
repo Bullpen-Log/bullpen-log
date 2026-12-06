@@ -1,3 +1,4 @@
+import { selectedReportText } from '@/lib/coach/report-context';
 import { prisma } from '@/lib/prisma';
 import { loadLabJob, loadLabMetaRaw, loadV2Result } from '@/lib/pitch-lab';
 import { isLabId, readLabMeta } from '@/lib/pitch-lab-meta';
@@ -20,17 +21,13 @@ export async function selectedRecord(user: { id: string; heightCm: number | null
     if (!job || job.shownJobId !== source.jobId || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
     const result = readPitch3dV2Result(await loadV2Result(userId, id, source.jobId));
     if (!result?.ok || result.jobId !== source.jobId) return null;
-    const setup = readLabMeta(meta, new Date().toISOString());
+    const setup = readLabMeta(meta, '');
     const report = buildReport(result, {
       heightCm: setup.heightCm ?? user.heightCm,
       ground: setup.ground ?? 'mound',
       youth: isYouth(user.birthDate, new Date()),
     });
-    const levels = { improve: '개선', edge: '경계', fair: '보통', good: '좋음' };
-    const findings = report.items.flatMap(item =>
-      item.status === 'note' || item.status === 'unsure' ? [] : [item.element + ' ' + levels[item.status]]
-    );
-    return '선택한 3D 리포트 · ' + (findings.join(', ') || '판정한 요소 없음') + '. 판정 밖의 요소는 추정하지 않는다.';
+    return selectedReportText(setup.createdAt, report.items);
   }
   if (kind !== 'velocity' || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return null;
   const session = await prisma.velocitySession.findFirst({

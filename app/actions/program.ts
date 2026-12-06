@@ -47,7 +47,7 @@ import {
   type Pinned,
   type VariantKey,
 } from '@/lib/program/program';
-import { activeProgram, buildProgramDay, hasFinishedBasics } from '@/lib/program/load';
+import { activeProgram, buildProgramDay } from '@/lib/program/load';
 import { favoriteExerciseIds } from '@/lib/favorites';
 import { recentExerciseIds } from '@/lib/report/exercise-recent';
 import { selectCandidates } from '@/lib/report/prescription';
@@ -119,17 +119,8 @@ export async function startProgram(input: {
       ? [ALWAYS_OWNED, ...pickMany(input.ownedEquipment, SELECTABLE_EQUIPMENT)]
       : user.ownedEquipment;
 
-  const eligible = checkEligibility({
-    audience,
-    age: birthDate ? ageFromBirthDate(birthDate, now) : null,
-    trainingLevel,
-    ownedEquipment,
-    /* 성인 입문만 본다 — 기본기를 마쳤으면 열린다 */
-    basicsDone:
-      audience === 'adult' && trainingLevel === '입문'
-        ? await hasFinishedBasics(user.id)
-        : false,
-  });
+  /* 막는 것은 나이뿐 — 경력 · 장비는 묻지도 막지도 않는다(2026-12-06 김민) */
+  const eligible = checkEligibility({ audience, age: birthDate ? ageFromBirthDate(birthDate, now) : null });
   if (!eligible.ok) {
     return { error: eligible.kind === 'ask' ? eligible.message : eligible.reason };
   }

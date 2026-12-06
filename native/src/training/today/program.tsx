@@ -1,7 +1,7 @@
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
-import { type Href, router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { type Href, router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import { withJosa } from '@/lib/korean';
 import type { ProgramCardProps, ProgramResult } from '@/lib/program/load';
@@ -15,10 +15,11 @@ import { Icon, type IconName } from '~/shell/icon';
 import { OVER, OVER_SHADOW, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
 import { toWeight } from '@/lib/units';
 import { useWeightUnit } from '~/lib/weight-unit';
+import { ProgramSessionList } from '~/training/program/session-list';
 
 /**
- * 진행 중인 프로그램 카드(2026-12-05 김민 확정 시안) — 사진 · 이름 → 오늘(다음) 세션 · 진행 → 오늘 상태 한 줄 → 단추 하나. 운동 목록은 오늘 운동
- * 화면(/training/program-today)에만 둔다(이 카드와 같은 목록이 연달아 나오던 것). 자주 안 쓰는 일(프로그램 보기 · 건너뛰기 · 체크인 고치기 ·
+ * 진행 중인 프로그램 카드(2026-12-05 김민 확정 시안, 2026-12-06 '오늘 운동' 화면을 합침) — 사진 · 이름 → 오늘(다음) 세션 · 진행 → 할 수 있는 날은
+ * 오늘 운동 목록(누르면 자세 영상 · 바꾸기) + [운동 시작], 그 밖의 날은 상태 한 줄 + 단추. 자주 안 쓰는 일(프로그램 보기 · 건너뛰기 · 체크인 고치기 ·
  * 고정 운동 바꾸기 · 그만두기)은 사진 위 ⋯ 메뉴. 고정 운동 바꾸기는 운동을 고르는 프로그램에만(파운데이션은 세션마다 운동이 정해져 있다).
  */
 export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; a: TodayActions }) {
@@ -26,6 +27,20 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [repin, setRepin] = useState(false);
+  /* [운동 시작]을 두 번 눌러 운동 화면이 둘 쌓이지 않게 — 이 화면으로 돌아오면 풀린다 */
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+    }, [])
+  );
+  const startWorkout = () => {
+    if (opening.current) return;
+    opening.current = true;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    /* 판을 여는 것은 운동 화면이 한다(?start=program) — 워밍업 · 쉬는 날 · 이미 열린 판은 서버 답대로 */
+    router.push({ pathname: '/workout' as never, params: { start: 'program' } });
+  };
 
   const def = p.programId ? programDef(p.programId) : null;
   const scheduled = def ? isScheduledOnly(def, p.perWeek as PerWeek) : false;
@@ -118,9 +133,8 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
     state = '운동 중이에요';
     button = <ActionButton icon="play" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />;
   } else if (going) {
-    state = p.canStart ? '오늘 할 수 있어요' : '오늘 할 수 있는 운동이 없어요';
-    detail = p.canStart && p.rows.length > 0 ? `운동 ${p.rows.length}개` : null;
-    button = <ActionButton label="오늘 운동 보기" onPress={() => router.push('/training/program-today' as Href)} />;
+    state = '오늘 할 수 있는 운동이 없어요';
+    if (p.canStart) button = <ActionButton icon="play" label="운동 시작" onPress={startWorkout} />;
   } else if (p.kind === 'needCheckin') {
     tone = 'warn';
     icon = 'circle-alert';
@@ -202,14 +216,18 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
           </View>
         </View>
 
-        <View style={[st.state, { backgroundColor: toneBg }]}>
-          <Icon name={icon} size={17} color={toneFg} />
-          <Text style={[s.bodyBold, { flex: 1, color: c.ink }]}>
-            {state}
-            {detail ? <Text style={{ color: c.muted, fontWeight: '400' }}> · {detail}</Text> : null}
-          </Text>
-        </View>
+        {/* 평소 날('오늘 할 수 있어요')은 단추가 말해 준다 — 상태 줄은 쉬는 날 · 체크인 같은 예외만(2026-12-06 김민) */}
+        {going && p.canStart && !finishedToday && !active ? null : (
+          <View style={[st.state, { backgroundColor: toneBg }]}>
+            <Icon name={icon} size={17} color={toneFg} />
+            <Text style={[s.bodyBold, { flex: 1, color: c.ink }]}>
+              {state}
+              {detail ? <Text style={{ color: c.muted, fontWeight: '400' }}> · {detail}</Text> : null}
+            </Text>
+          </View>
+        )}
         {going && !finishedToday && p.caution ? <Text style={[s.small, { color: c.ink }]}>{p.caution}</Text> : null}
+        {going && p.canStart && !finishedToday && !active && p.rows.length > 0 ? <ProgramSessionList p={p} c={c} reload={a.reload} editable /> : null}
         {button}
         {pending ? <Text style={[s.small, { color: c.muted }]}>{pending}</Text> : null}
         {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
@@ -271,7 +289,7 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
 const st = StyleSheet.create({
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  photo: { height: 168, justifyContent: 'flex-end' },
+  photo: { height: 216, justifyContent: 'flex-end' },
   live: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(15,23,42,0.55)' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ade80' },
   liveText: { color: OVER.ink, fontSize: 12, fontWeight: '700' },

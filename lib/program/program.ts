@@ -236,7 +236,7 @@ export type WeightMode = 'pct' | 'linear' | 'reserve' | 'none';
 
 export type SetRx = {
   reps: number;
-  /** pct 방식 — TM 비율(0.65 = 65%) */
+  /** pct 방식 — TM 비율(0.65 = 65%). reserve 방식의 최고 세트(top)에선 본 세트 무게의 비율(백오프 0.9 — weighItem 이 세트마다 무게를 낸다) */
   pct?: number;
   /** reserve 방식 — 목표 여유(몇 개 남기고) */
   reserve?: number | null;
@@ -346,57 +346,8 @@ const ACC_REPS: Partial<Record<VariantKey, number>> = {
   forearm: 15,
 };
 
-/**
- * 그날 보조 메뉴(2026-10-14 사용자와 정함) — 본운동에 맞춰 칸 넷. 웬들러 원칙대로 당기기는 날마다(밀기보다 많이), 그날 본운동과 같은
- * 근육은 피한다.
- *   스쿼트 날  가로 당기기 · 세로 당기기 · 햄스트링 · 몸통
- *   벤치 날    세로 당기기 · 어깨 뒤쪽 · 삼두 · 몸통
- *   힌지 날    가로 당기기 · 머리 위 밀기 · 한 다리 · 전완
- * 머리 위 밀기는 보조로만(2026-12-05 김민: "머리 위로 미는 건 메인으로는 안 됨") — 힌지 날에 둬서 주 2번이든 3번이든 한 주에 한 번은 나온다.
- * 스쿼트 날의 보조 밀기는 세로 당기기로 바꿨다 — 한 주에 밀기 둘(벤치 · 머리 위) · 당기기 넷(투수 어깨).
- * 몸통 칸은 하루 하나 — 회전 던지기를 한 날은 그것이 돌리는 몸통이라 몸통 안정만.
- */
-function accessoryMenu(
-  lifts: readonly VariantKey[],
-  sets: number,
-  light: boolean,
-  hasThrow = false
-): Item[] {
-  const first = lifts[0];
-  const keys: VariantKey[] =
-    first === 'push'
-      ? ['vpull', 'scap', 'triceps', 'antiRotation']
-      : first === 'hinge'
-        ? ['hpull', 'ohp', 'singleLeg', 'forearm']
-        : ['hpull', 'vpull', 'hamstring', 'antiRotation'];
-  return keys.flatMap((k) =>
-    k === 'antiRotation'
-      ? coreItems().slice(hasThrow ? 1 : 0)
-      : [
-          item(k, 'reserve', light ? reps(2, ACC_REPS[k] ?? 10, 4) : reps(sets, ACC_REPS[k] ?? 10, 2), 75, {
-            assist: true,
-          }),
-        ]
-  );
-}
-
-/* 투수 맞춤: 날마다 끝에 몸통 둘(원본의 보조 운동 자리) — 돌지 않게 버티기 + 몸통 안정, 각 2세트(2026-10-16 김민: 3세트 하나 → 2세트 둘) */
-const coreItems = (): Item[] => [
-  item('antiRotation', 'none', reps(2, 10), 60, { assist: true }),
-  item('coreStab', 'none', reps(2, 10), 60, { assist: true }),
-];
-
 /* 가벼운 주(TM %) — 5/3/1 · 저거넛 원본 */
 const DELOAD: readonly SetRx[] = [at(5, 0.4), at(5, 0.5), at(5, 0.6)];
-
-/*
- * 5/3/1 · 저거넛은 하루에 본 운동 하나(주 3번: 스쿼트 · 벤치 · 힌지). 주 2번은 1일 스쿼트 + 벤치, 2일 힌지 —
- * 투수 맞춤: 원본 2일 판(이틀 다 누르기)과 달리 벤치는 주 1번, 스쿼트 · 힌지와 같게.
- */
-const mainLifts = (day: number, perWeek: PerWeek): readonly VariantKey[] =>
-  perWeek === 3
-    ? [cycle(['squat', 'push', 'hinge'] as const, day)]
-    : cycle([['squat', 'push'], ['hinge']] as const, day);
 
 /* ─────────────────────────────── 입문 ─────────────────────────────── */
 
@@ -445,10 +396,10 @@ const BASICS: ProgramDef = {
   summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 어려운 동작으로 바벨까지 가요',
   intro: '근력운동을 처음 시작하는 분을 위한 4주 프로그램이에요. 맨몸과 덤벨로 자세를 먼저 익히고, 한 단계씩 바벨까지 올라가요.',
   phases: [
-    { when: '1주', title: '자세 익히기', text: '맨몸 · 밴드 · 덤벨로 여섯 동작을 가볍게 해요' },
-    { when: '2주', title: '덤벨로 무게 올리기', text: '고블렛 스쿼트 · 덤벨 벤치 · 덤벨 RDL로 무게를 들기 시작해요' },
-    { when: '3주', title: '바벨 시작', text: '바벨 스쿼트 · 벤치 프레스 · 데드리프트를 처음 해요' },
-    { when: '4주', title: '기록 남기기', text: '마지막 세트를 할 수 있는 만큼 해서 기록해요' },
+    { when: '1주', title: '기본 동작 익히기', text: '맨몸 · 밴드 · 덤벨로 스쿼트 · 힌지 · 밀기 · 당기기 동작을 익혀요' },
+    { when: '2주', title: '덤벨로 무게 올리기', text: '고블렛 스쿼트 · 덤벨 벤치 · 덤벨 RDL로 무게를 싣기 시작해요' },
+    { when: '3주', title: '바벨로 넘어가기', text: '바벨 스쿼트 · 벤치 프레스 · 데드리프트를 가벼운 무게로 시작해요' },
+    { when: '4주', title: '기준 기록 재기', text: '마지막 세트를 할 수 있는 만큼 해서 다음 프로그램의 기준 무게를 잡아요' },
   ],
   how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 하고, 할 때마다 운동이 바뀌어요',
   why: '큰 운동을 쉬운 동작부터 바벨까지 차례로 배워요. 마지막에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요',
@@ -503,43 +454,111 @@ const ANCHOR_531: readonly (readonly SetRx[])[] = [
   [at(5, 0.75), at(3, 0.85), at(1, 0.95, true)],
 ];
 
+/*
+ * 스트렝스 빌드업 · 웨이브 — 파운데이션과 같은 틀(2026-12-05 김민: 주 3회 · 세션마다 정해 둔 운동). A 스쿼트 · B 벤치 · C 데드리프트 날을 차례로,
+ * 본운동은 7주 같은 운동(기준 무게를 이어 올린다), 보조는 할 때마다 다른 운동(Item.pick — 목록을 날 차례로 돈다).
+ * 같은 날 김민과 정한 것: 데드리프트 보충은 3×5(허리), 어깨 뒤쪽은 벤치 · 데드 날만(암케어가 따로 챙긴다), 몸통은 하루 하나, 쌓기 주에도 당기기 3세트,
+ * 데드 날 당기기는 허리를 기대는 로우만, 전완 칸은 뺐다. 장비는 바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드(랜드마인 · 트랩바 빼고).
+ */
+const STRENGTH_PICKS = {
+  hpullA: ['체스트 서포티드 덤벨 로우', '시티드 케이블 로우', '싱글암 덤벨 로우', '인버티드 로우'],
+  hpullC: ['싱글암 케이블 로우', '체스트 서포티드 덤벨 로우', '스탠딩 로우 투 하이 케이블 로우', '시티드 케이블 로우'],
+  vpull: ['친업', '싱글암 케이블 풀다운', '뉴트럴 그립 풀업', '풀업'],
+  hamstring: ['싱글렉 덤벨 RDL', '케이블 풀 스루', '킥스탠드 RDL', '덤벨 RDL'],
+  triceps: ['케이블 트라이셉스 푸시다운', '덤벨 라잉 트라이셉스 익스텐션', '케이블 트라이셉스 오버헤드 익스텐션'],
+  singleLeg: ['덤벨 리버스 런지', '덤벨 스플릿 스쿼트', '덤벨 레터럴 런지', '불가리안 스플릿 스쿼트', '덤벨 워킹 런지', '고블렛 레터럴 런지'],
+  ohp: ['덤벨 숄더 프레스', '싱글암 덤벨 숄더 프레스'],
+  /* 벤치 날 · 데드 날이 한 주에 다른 운동이 되게 둘씩 짝 */
+  scap: ['톨닐링 밴드 페이스 풀', '프론 Y 레이즈', '밴드 풀 어파트', '쿼드러펫 덤벨 T 레이즈', '프론 인클라인 리어델트 레이즈', '스플릿 스탠스 페이스 풀', '쿼드러펫 덤벨 Y 레이즈', '사이드라잉 T 레이즈'],
+} as const;
+/* 몸통은 하루 하나 — 돌지 않게 버티기와 몸통 안정을 번갈아 */
+const STRENGTH_CORE: readonly (readonly [VariantKey, string])[] = [
+  ['antiRotation', '스탠딩 밴드 팔로프 프레스'],
+  ['coreStab', '데드버그'],
+  ['antiRotation', '하프닐링 케이블 찹'],
+  ['coreStab', '베어 플랭크 숄더 탭'],
+  ['antiRotation', '케이블 안티 로테이션 홀드'],
+  ['coreStab', '고관절 외전 사이드 플랭크'],
+  ['antiRotation', '하프닐링 케이블 리프트'],
+  ['coreStab', '버드독'],
+  ['antiRotation', '하프닐링 밴드 팔로프 프레스'],
+  ['coreStab', '밴드 저항 데드버그'],
+];
+
+/* 블라스트 데드리프트 뒤 점프(5~8주) — 같은 주 스쿼트 날 · 바로 앞뒤 세션과 겹치지 않게 앞으로 뛰는 것 셋을 돈다 */
+const HINGE_JUMPS = ['발 넓게 벌려 제자리 멀리뛰기 (와이드 스탠스 브로드 점프)', '제자리 멀리뛰기 (브로드 점프)', '싱글렉 브로드 점프'];
+
+/* 몸통 안정만 — 회전 던지기를 날마다 하는 블라스트(돌리는 몸통은 던지기가 맡는다) */
+const CORE_STAB = STRENGTH_CORE.filter(([v]) => v === 'coreStab').map(([, name]) => name);
+
+/**
+ * 빌드업 · 웨이브의 하루 — A 스쿼트 · B 벤치 · C 데드리프트 날(day % 3)과 그날 보조(세션마다 정해 둔 운동, 같은 날 차례 n 으로 목록을 돈다).
+ * 본운동 세트는 프로그램마다 main 이 정한다. 당기기는 늘 3세트, 나머지 보조는 accSets, 가벼운 주는 2세트 · 4개 남기고.
+ */
+function strengthDay(
+  day: number,
+  light: boolean,
+  accSets: number,
+  main: (v: VariantKey, pick: readonly string[], rest: number) => Item
+): Item[] {
+  const n = Math.floor((day - 1) / 3);
+  const acc = (v: VariantKey, pick: string, sets = accSets) =>
+    item(v, 'reserve', light ? reps(2, ACC_REPS[v] ?? 10, 4) : reps(sets, ACC_REPS[v] ?? 10, 2), 75, { pick: [pick] });
+  const pull = (v: VariantKey, pick: string) => acc(v, pick, 3);
+  const [cv, cname] = cycle(STRENGTH_CORE, day);
+  const core = item(cv, 'none', reps(2, 10), 60, { pick: [cname] });
+  const P = STRENGTH_PICKS;
+  const pickAt = <T,>(list: readonly T[], i: number) => list[i % list.length];
+  if (day % 3 === 1) return [main('squat', ['바벨 백 스쿼트'], 180), pull('hpull', pickAt(P.hpullA, n)), acc('hamstring', pickAt(P.hamstring, n)), core];
+  if (day % 3 === 2)
+    return [main('push', ['벤치 프레스'], 150), pull('vpull', pickAt(P.vpull, n)), acc('triceps', pickAt(P.triceps, n)), acc('scap', pickAt(P.scap, n * 2)), core];
+  return [
+    /* 성장기 '매우 높음'이면 바벨 RDL(load.ts pickedOf) */
+    main('hinge', ['데드리프트', '바벨 RDL'], 180),
+    pull('hpull', pickAt(P.hpullC, n)),
+    acc('singleLeg', pickAt(P.singleLeg, n)),
+    { ...acc('ohp', pickAt(P.ohp, n)), assist: true },
+    acc('scap', pickAt(P.scap, n * 2 + 1)),
+    core,
+  ];
+}
+
 const W531: ProgramDef = {
   id: '531',
   goal: 'strength',
   name: '스트렝스 빌드업',
   origin: '5회 · 3회 · 1회 주기 · 쌓기 3주 → 기록 3주',
   summary: '쌓기 3주, 가볍게 1주, 기록 3주로 7주를 가요',
-  how: '큰 운동 하나를 3세트 하고 같은 운동을 5×5 더 해요. 기록 3주는 마지막 세트만 많이 해요',
+  intro: '웨이트를 해 본 선수를 위한 7주 근력 프로그램이에요. 3주 동안 운동량을 쌓고, 1주 회복한 뒤, 마지막 3주에 강도를 높여 기록을 올려요.',
+  phases: [
+    { when: '1~3주', title: '운동량으로 근력 기반 쌓기', text: '5회 본 세트 뒤 같은 운동을 5회씩 더 해 운동량을 쌓아요' },
+    { when: '4주', title: '회복 주', text: '무게와 양을 낮춰 쌓인 피로를 풀어요' },
+    { when: '5~7주', title: '최대 근력 끌어올리기', text: '5회 · 3회 · 1회로 강도를 높이고, 마지막 세트로 기록을 확인해요' },
+  ],
+  how: '스쿼트 · 벤치 · 데드리프트를 하루에 하나씩 돌아가며 해요. 본운동 뒤 같은 운동을 더 하고, 보조 운동은 할 때마다 바뀌어요',
   why: '무게를 천천히 올리는 대신 꾸준히 늘어요. 짧게 근력을 올리고 싶을 때 맞아요',
   fit: '웨이트를 해 봤고 7주 안에 근력을 올리고 싶은 분',
   detail: [
-    '1~3주 쌓기는 5회 3세트 뒤에 첫 세트 무게로 5세트 × 5회를 더 해요. 마지막 세트까지 + 없이 5회만 해요.',
-    '4주는 가볍게 하고, 5~7주 기록은 주마다 5회 · 3회 · 5·3·1회예요. 마지막 세트(+)는 할 수 있는 만큼 하되 2개 남기고 멈춰요.',
+    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 본운동은 7주 동안 같은 운동으로 무게를 올려요.',
+    '1~3주는 5회 3세트 뒤에 첫 세트 무게로 스쿼트 · 벤치는 5세트 × 5회, 데드리프트는 3세트 × 5회를 더 해요.',
+    '4주는 가볍게 하고, 5~7주는 주마다 5회 · 3회 · 5·3·1회예요. 마지막 세트(+)는 할 수 있는 만큼 하되 2개 남기고 멈춰요.',
     '%는 기준 무게(추정 최대의 90%)의 비율이에요. 기록 주에 들어가면 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
-    '보조는 그날 본운동에 맞춘 넷이에요. 당기기는 날마다 하고, 머리 위 밀기는 힌지 날 보조로 해요.',
+    '보조 운동은 할 때마다 바뀌어요. 당기기는 날마다, 어깨 뒤쪽은 벤치 · 데드리프트 날에 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
   weeks: 7,
-  perWeek: [2, 3],
+  perWeek: [3],
   lightWeeks: [4],
-  build: (day, week, perWeek, light) => {
-    const lifts = mainLifts(day, perWeek);
+  build: (day, week, _perWeek, light) => {
     const leader = week <= 3;
     const wave = light ? DELOAD : leader ? LEADER_531[week - 1] : ANCHOR_531[week - 5];
     /* 앵커(5주부터)는 기준 무게 한 사이클 올림 — 원본 규칙(사이클마다 상체 5lb · 하체 10lb) */
     const tm = week >= 5 ? 1 : 0;
-    /* 보충은 리더 5세트 · 앵커 3세트, 주 2번 하루에 둘이면 둘째(벤치)는 3세트 — 한 시간 안 */
-    const items: Item[] = lifts.map((v, i) =>
-      item(
-        v,
-        'pct',
-        light ? wave : [...wave, ...pctSets(leader && i === 0 ? 5 : 3, 5, wave[0].pct ?? 0)],
-        v === 'push' ? 150 : 180,
-        { cycle: tm }
-      )
+    /* 본 세트 뒤 첫 세트 무게로 보충 — 스쿼트 · 벤치는 쌓기 주 5세트, 데드리프트는 늘 3세트(허리) */
+    const items = strengthDay(day, light, leader ? 2 : 3, (v, pick, rest) =>
+      item(v, 'pct', light ? wave : [...wave, ...pctSets(v !== 'hinge' && leader ? 5 : 3, 5, wave[0].pct ?? 0)], rest, { cycle: tm, pick })
     );
-    /* 보충이 많은 리더는 보조 2세트, 앵커 3세트 */
-    items.push(...accessoryMenu(lifts, leader ? 2 : 3, light));
-    return { label: leader ? '쌓기' : light ? null : '기록', items };
+    return { label: light ? '가볍게' : leader ? '쌓기' : '기록', items };
   },
 };
 
@@ -572,101 +591,148 @@ const JUGGERNAUT: ProgramDef = {
   id: 'juggernaut-5s',
   goal: 'strength',
   name: '스트렝스 웨이브',
-  origin: '8회 · 5회 · 3회 파도 · 파도마다 4주',
-  summary: '8회 · 5회 · 3회 파도를 4주씩, 12주를 가요',
-  how: '파도마다 쌓기 · 세게 · 기록 · 가볍게 순서예요. 횟수는 줄고 무게는 올라가요',
+  origin: '8회 · 5회 · 3회 · 4주씩 · 주 3회',
+  summary: '8회 · 5회 · 3회로 4주씩, 12주를 가요',
+  intro: '웨이트를 해 본 선수를 위한 12주 근력 프로그램이에요. 4주마다 횟수를 8회, 5회, 3회로 줄이면서 무게를 올려요.',
+  phases: [
+    { when: '1~4주', title: '운동량으로 기반 만들기', text: '8회 여러 세트로 근육과 버티는 힘을 키워요. 4주째는 회복 주예요' },
+    { when: '5~8주', title: '근력 키우기', text: '5회로 강도를 높여 쌓은 기반을 근력으로 바꿔요. 8주째는 회복 주예요' },
+    { when: '9~12주', title: '최대 근력 끌어올리기', text: '3회 고강도로 최대 근력을 끌어올리고, 12주째에 회복하며 마무리해요' },
+  ],
+  how: '스쿼트 · 벤치 · 데드리프트를 하루에 하나씩 돌아가며 해요. 4주마다 횟수는 줄고 무게는 올라가요',
   why: '운동량이 많은 편이에요. 비시즌에 길게 몸을 만들면서 힘을 올리기 좋아요',
   fit: '비시즌이 길게 남았고 운동량을 견딜 수 있는 분',
   detail: [
-    '파도 하나는 4주예요. 1주는 세트를 쌓고, 2주는 무게를 올리고, 3주는 + 세트로 기록을 내고, 4주는 가볍게 해요.',
-    '8회 파도, 5회 파도, 3회 파도 순서로 가요. 파도가 끝날 때마다 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
-    '%는 기준 무게(추정 최대의 90%)의 비율이에요. + 세트는 2개 남기고 멈춰요.',
-    '10회 파도는 뺐어요. 많은 반복으로 다리가 지치면 투구와 겹쳐요.',
+    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 본운동은 12주 동안 같은 운동으로 무게를 올려요.',
+    '4주 한 묶음은 1주 세트 쌓기, 2주 무게 올리기, 3주 마지막 세트를 할 수 있는 만큼, 4주 가볍게 순서예요.',
+    '8회, 5회, 3회 순서로 가요. 4주가 끝날 때마다 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
+    '%는 기준 무게(추정 최대의 90%)의 비율이에요. 마지막 세트(+)는 2개 남기고 멈춰요.',
+    '보조 운동은 할 때마다 바뀌어요. 당기기는 날마다, 어깨 뒤쪽은 벤치 · 데드리프트 날에 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
   weeks: 12,
-  perWeek: [2, 3],
+  perWeek: [3],
   lightWeeks: [4, 8, 12],
-  build: (day, week, perWeek, light) => {
-    const lifts = mainLifts(day, perWeek);
-    const wave = Math.floor((week - 1) / 4);
-    const sets = JUGGERNAUT_WAVES[wave][(week - 1) % 4];
-    const items: Item[] = lifts.map((v) => item(v, 'pct', sets, v === 'push' ? 150 : 180, { cycle: wave }));
-    items.push(...accessoryMenu(lifts, 3, light));
-    return { label: `${[8, 5, 3][wave]}회 파도`, items };
+  /* 2026-12-06 김민: 빌드업과 같은 틀 — 주 3회 · 세션마다 정해 둔 운동(strengthDay). 본운동 세트만 4주 묶음(JUGGERNAUT_WAVES) */
+  build: (day, week, _perWeek, light) => {
+    const block = Math.floor((week - 1) / 4);
+    const sets = JUGGERNAUT_WAVES[block][(week - 1) % 4];
+    /* 데드리프트는 마지막 세 세트만(본 세트 · 기록 세트), 5회까지 — 허리. 8회는 뒤쪽 반복에서 자세가 흐트러지기 쉽다(2026-12-06 김민) */
+    const hingeSets = sets.slice(-3).map((x) => ({ ...x, reps: Math.min(x.reps, 5) }));
+    const items = strengthDay(day, light, 3, (v, pick, rest) => item(v, 'pct', v === 'hinge' ? hingeSets : sets, rest, { cycle: block, pick }));
+    return { label: ['쌓기', '올리기', '기록', '가볍게'][(week - 1) % 4], items };
   },
 };
 
 /* ─────────────────────────────── 파워 ─────────────────────────────── */
 
+/*
+ * 파워 스퍼트 — 빌드업과 같은 틀(2026-12-06 김민: 주 3회 · 세션마다 정해 둔 운동). A 무거운 날 · B 점프 날 · C 상체 날을 차례로.
+ * 점프 · 메디신볼은 A · B 날이 한 주에 다른 운동이 되게 따로 둔다. 메디신볼 던지기는 선택 운동 그대로(2026-10-14 — 못 던지는 환경일 수 있다).
+ * 박스 점프는 넣지 않았다(박스가 없는 곳이 많다). 당기기 · 몸통은 빌드업 목록(STRENGTH_PICKS · STRENGTH_CORE)을 같이 쓴다.
+ */
+const POWER_PICKS = {
+  /* 수직 점프는 '매우 높음' — 성장기는 다음 이름(브로드 점프)으로(pickScheduled) */
+  jumpA: [['제자리 멀리뛰기 (브로드 점프)'], ['제자리 수직 점프 (버티컬 점프)', '제자리 멀리뛰기 (브로드 점프)'], ['발 넓게 벌려 제자리 멀리뛰기 (와이드 스탠스 브로드 점프)'], ['로우 포고 홉']],
+  jumpB: ['연속 레터럴 바운드', '싱글렉 브로드 점프', '레터럴 점프 스틱 랜딩', '싱글렉 로우 포고 홉'],
+  medballA: ['헤비 메디신볼 폭발적 힌지 토스 (큰 공)', '힌지 오버더톱 슬램 (큰 공)', '메디신볼 머리 위 내리치기 (오버헤드 슬램)', '헤비 메디신볼 폭발적 힌지 토스 (큰 공)'],
+  medballB: ['무릎 꿇고 메디신볼 오버헤드 스로우', '스플릿 스탠스 메디신볼 슬램 (큰 공)'],
+  medballC: ['무릎 꿇고 메디신볼 체스트 패스', '메디신볼 밀어 내리치기 (푸시 슬램)'],
+  rotational: ['드롭스텝 메디신볼 회전 토스', '크로스언더 메디신볼 회전 토스', '스플릿 스탠스 스로우 (큰 공)', '레터럴 셔플 스로우 (큰 공)'],
+  plyoPush: ['인클라인 플라이오 푸시업', '플라이오 푸시업', '박수 푸시업', '플라이오 푸시업'],
+  pushA: ['덤벨 벤치 프레스', '싱글암 덤벨 벤치 프레스', '인클라인 덤벨 프레스', '덤벨 플로어 프레스'],
+  pushC: ['덤벨 헥스 프레스', '싱글암 케이블 프레스', '덤벨 스퀴즈 푸시업', '중량 푸시업'],
+  singleLegA: ['덤벨 레터럴 런지', '고블렛 레터럴 런지'],
+  singleLegB: ['불가리안 스플릿 스쿼트', '덤벨 워킹 런지', '덤벨 스플릿 스쿼트', '덤벨 리버스 런지'],
+  biceps: ['덤벨 해머 컬', '인클라인 덤벨 컬'],
+} as const;
+
 const WS4SB: ProgramDef = {
   id: 'ws4sb',
   goal: 'power',
   name: '파워 스퍼트',
-  origin: '3~5회 최고 무게 · 점프 · 던지기',
-  summary: '최고 기록 날과 점프 날로 4주 동안 힘과 탄력을 같이 길러요',
-  how: '매번 점프나 던지기로 먼저 몸을 빠르게 써요. 무거운 날엔 3~5회 최고 무게까지 들어요',
+  origin: '3~5회 최고 무게 · 점프 · 던지기 · 주 3회',
+  summary: '무거운 날 · 점프 날 · 상체 날로 4주 동안 힘과 탄력을 같이 길러요',
+  intro: '근력 바탕이 있는 선수를 위한 4주 파워 프로그램이에요. 점프와 메디신볼 던지기로 몸을 빠르게 쓰고, 무거운 날엔 3~5회 최고 무게까지 들어요.',
+  phases: [
+    { when: '1~2주', title: '근력 기반 다지기', text: '스쿼트 5회 최고 무게로 하체 근력을 다지고, 점프 · 메디신볼로 순발력을 함께 올려요' },
+    { when: '3주', title: '파워로 전환하기', text: '데드리프트 3회로 강도를 높이고, 쌓은 근력을 점프 · 던지기의 폭발력으로 바꿔요' },
+    { when: '4주', title: '최고 상태로 끌어올리기', text: '훈련량을 줄여 피로를 빼고, 데드리프트 최고 무게로 근력을 확인해요' },
+  ],
+  how: '무거운 날 · 점프 날 · 상체 날을 차례로 해요. 매번 점프나 메디신볼 던지기로 몸을 먼저 빠르게 써요',
   why: '무겁게 드는 힘과 빠르게 쓰는 힘을 같이 키워요. 시즌 전에 짧게 구속을 끌어올릴 때 맞아요',
   fit: '근력 바탕이 있고 폭발력을 짧게 키우고 싶은 분',
   detail: [
-    '1회 최대 대신 3~5회 최대까지만 들고, 빠른 스쿼트 대신 점프를 해요.',
-    '무거운 날은 점프 · 던지기 뒤에 준비 세트로 올라가 본 세트 하나를 1개 남기고 해요. 1~2주는 스쿼트, 3~4주는 힌지예요.',
-    '점프 날은 점프 · 회전 던지기 · 앞으로 던지기가 중심이에요. 주 3번이면 상체를 여러 번 하는 날이 더해져요.',
+    'A 무거운 날 · B 점프 날 · C 상체 날을 차례로 해요. 날마다 점프나 메디신볼 던지기를 먼저 해요.',
+    '무거운 날은 준비 세트로 올라가 본 세트 하나를 1개 남기고 한 뒤, 10% 줄여 2세트 더 해요. 1~2주는 스쿼트 5회, 3~4주는 데드리프트 3회예요.',
+    '점프 · 던지기는 3주에 한 세트 늘리고 4주에 한 세트 줄여요. 점프 날 던지기는 회전 던지기와 앞으로 던지기예요.',
     '상체로 최고 무게를 드는 날은 없어요. 머리 위 밀기는 보조로만 가볍게 해요.',
+    '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
   weeks: 4,
-  perWeek: [2, 3],
+  perWeek: [3],
   lightWeeks: [],
-  build: (day, week, perWeek) => {
+  build: (day, week) => {
     /*
-     * 파워 비중(2026-10-16 김민) — 던지기 · 점프 · 플라이오 푸시업이 한 주 40%쯤. 주마다: 2 · 3주 파워 세트 +1, 4주 -1(점프 단계는 jumpFitsWeek).
-     * 점프 날 던지기는 한 번에 28개(회전 좌우 3 × 3 + 앞으로 2 × 5) — 30개 안팎. 주 운동은 2주마다 바꾼다(원본은 1~3주마다).
+     * 파워 비중(2026-10-16 김민) — 던지기 · 점프 · 플라이오 푸시업이 한 주 40%쯤. 주마다: 3주 파워 세트 +1(파워로 전환), 4주 -1(2026-12-06 김민 — 1~2주는 근력 기반).
+     * 점프 날 던지기는 한 번에 28개(회전 좌우 3 × 3 + 앞으로 2 × 5) — 30개 안팎.
      */
-    const plus = [0, 1, 1, -1][week - 1];
+    const plus = [0, 0, 1, -1][week - 1];
     const pw = (n: number) => Math.max(2, n + plus);
-    const main = week <= 2 ? 'squat' : 'hinge';
-    const heavy: DayBuild = {
-      label: '무거운 날',
+    const n = week - 1;
+    const P = POWER_PICKS;
+    const S = STRENGTH_PICKS;
+    const pickAt = <T,>(list: readonly T[], i: number) => list[i % list.length];
+    const acc = (v: VariantKey, pick: string, sets: number, count: number, rest = 75) => item(v, 'reserve', reps(sets, count, 2), rest, { pick: [pick] });
+    const [cv, cname] = cycle(STRENGTH_CORE, day);
+    const core = item(cv, 'none', reps(2, 10), 60, { pick: [cname] });
+    const squatWeeks = week <= 2;
+    /* 본 세트 하나 뒤 10% 줄여 2세트(백오프) — 본 세트 하나로는 한 주 큰 하체 자극이 모자라다(2026-12-06 김민) */
+    const topSets = (n: number): SetRx[] => [{ reps: n, reserve: 1, pct: 1 }, { reps: n, reserve: 3, pct: 0.9 }, { reps: n, reserve: 3, pct: 0.9 }];
+    if (day % 3 === 1)
+      return {
+        label: '무거운 날',
+        items: [
+          item('jump', 'none', reps(pw(3), 3), 90, { pick: pickAt(P.jumpA, n) }),
+          item('medball', 'none', reps(pw(3), 3), 90, { pick: [pickAt(P.medballA, n)] }),
+          squatWeeks
+            ? item('squat', 'reserve', topSets(5), 180, { top: true, pick: ['바벨 백 스쿼트'] })
+            : /* 성장기 '매우 높음'이면 바벨 RDL(load.ts pickedOf) */
+              item('hinge', 'reserve', topSets(3), 180, { top: true, pick: ['데드리프트', '바벨 RDL'] }),
+          acc('hpull', pickAt(S.hpullA, n), 3, 10),
+          acc('pushAcc', pickAt(P.pushA, n), 3, 10),
+          squatWeeks ? acc('hamstring', pickAt(S.hamstring, n), 3, 8) : acc('singleLeg', pickAt(P.singleLegA, n), 3, 8),
+          core,
+        ],
+      };
+    if (day % 3 === 2)
+      return {
+        label: '점프 날',
+        items: [
+          item('jump', 'none', reps(pw(5), 3), 90, { pick: [pickAt(P.jumpB, n)] }),
+          /* 회전 던지기 — 투구는 회전이라 주 1번 이상(2026-10-14). 이날의 몸통 칸 */
+          item('rotationalThrow', 'none', reps(3, 3), 90, { pick: [pickAt(P.rotational, n)] }),
+          item('medball', 'none', reps(2, 5), 90, { pick: [pickAt(P.medballB, n)] }),
+          acc('singleLeg', pickAt(P.singleLegB, n), 3, 10),
+          acc('vpull', pickAt(S.vpull, n), 3, 8),
+        ],
+      };
+    return {
+      label: '상체 날',
       items: [
-        item('jump', 'none', reps(pw(3), 3), 90),
-        item('medball', 'none', reps(pw(3), 3), 90),
-        item(main, 'reserve', [{ reps: week <= 2 ? 5 : 3, reserve: 1 }], 180, { top: true }),
-        item('hpull', 'reserve', reps(3, ACC_REPS.hpull ?? 10, 2), 75, { assist: true }),
-        /* 주 2번은 상체 반복 날이 없어 머리 위 밀기를 여기서(보조로만) */
-        perWeek === 2
-          ? item('ohp', 'reserve', reps(2, ACC_REPS.ohp ?? 10, 2), 75, { assist: true })
-          : item('pushAcc', 'reserve', reps(3, ACC_REPS.pushAcc ?? 10, 2), 75, { assist: true }),
-        main === 'squat'
-          ? item('hamstring', 'reserve', reps(3, ACC_REPS.hamstring ?? 8, 2), 75, { assist: true })
-          : item('singleLeg', 'reserve', reps(3, ACC_REPS.singleLeg ?? 8, 2), 75, { assist: true }),
-        coreItems()[0],
-      ],
-    };
-    const jumps: DayBuild = {
-      label: '점프 날',
-      items: [
-        item('jump', 'none', reps(pw(5), 3), 90),
-        /* 회전 던지기 — 투구는 회전이라 주 1번 이상(2026-10-14). 회전 던지기가 이날의 몸통 칸 */
-        item('rotationalThrow', 'none', reps(3, 3), 90),
-        item('medball', 'none', reps(2, 5), 90),
-        item('singleLeg', 'reserve', reps(3, 10, 2), 75, { assist: true }),
-        item('vpull', 'reserve', reps(3, 8, 2), 75, { assist: true }),
-      ],
-    };
-    const upper: DayBuild = {
-      label: '상체 반복 날',
-      items: [
-        item('medball', 'none', reps(pw(3), 5), 90),
-        item('plyoPush', 'none', reps(pw(3), 5), 90),
+        item('medball', 'none', reps(pw(3), 5), 90, { pick: [pickAt(P.medballC, n)] }),
+        item('plyoPush', 'none', reps(pw(3), 5), 90, { pick: [pickAt(P.plyoPush, n)] }),
         /* 당기기를 밀기보다 많이(가로 · 세로 둘), 머리 위 밀기는 보조 하나, 팔은 주마다 삼두 · 이두 번갈아 */
-        item('pushAcc', 'reserve', reps(3, 12, 2), 75, { assist: true }),
-        item('hpull', 'reserve', reps(3, 10, 2), 75, { assist: true }),
-        item('vpull', 'reserve', reps(3, 8, 2), 75, { assist: true }),
-        item('ohp', 'reserve', reps(2, ACC_REPS.ohp ?? 10, 2), 75, { assist: true }),
-        item(week % 2 === 1 ? 'triceps' : 'biceps', 'reserve', reps(2, 12, 2), 60, { assist: true }),
-        coreItems()[0],
+        acc('pushAcc', pickAt(P.pushC, n), 3, 12),
+        acc('hpull', pickAt(S.hpullC, n), 3, 10),
+        acc('vpull', pickAt(S.vpull, n + 2), 3, 8),
+        { ...acc('ohp', pickAt(S.ohp, n), 2, ACC_REPS.ohp ?? 10), assist: true },
+        /* 팔은 격주라 2 · 4주 이두가 같은 운동이 되지 않게 그 차례(0 · 1)로 */
+        week % 2 === 1 ? acc('triceps', pickAt(S.triceps, n), 2, 12, 60) : acc('biceps', pickAt(P.biceps, Math.floor(n / 2)), 2, 12, 60),
+        core,
       ],
     };
-    return cycle(perWeek === 3 ? [heavy, jumps, upper] : [heavy, jumps], day);
   },
 };
 
@@ -675,6 +741,7 @@ const WS4SB: ProgramDef = {
  * 원본의 % 대신 '몇 개 남기고'로(무게는 next-weight.ts reserve). 투수 맞춤(2026-12-05): 날마다 메디신볼 던지기를 먼저(한 번에 30개 안팎),
  * 버티기 단계의 한 다리는 앞다리 착지 자세(스플릿 스쿼트 밑에서 멈추기), 빠르게 단계는 큰 하체 뒤에 점프를 바로 이어서(원본의 대비),
  * 최대 근처 무게는 안 쓴다(3개 남기고부터). 벤치는 본운동, 머리 위 밀기는 힌지 날 보조.
+ * 2026-12-06 김민: 빌드업과 같은 틀 — 주 3회 · 세션마다 정해 둔 운동(strengthDay). 던지기 · 점프는 스퍼트 목록(POWER_PICKS)을 같이 쓴다.
  */
 const TRIPHASIC_PHASES: readonly { tempo: Tempo; sets: number; reps: number; reserve: number; throws: number }[] = [
   { tempo: 'ecc', sets: 4, reps: 3, reserve: 3, throws: 2 },
@@ -687,58 +754,72 @@ const TRIPHASIC: ProgramDef = {
   id: 'triphasic',
   goal: 'power',
   name: '파워 블라스트',
-  origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩',
+  origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩 · 주 3회',
   summary: '내리기 · 버티기 · 빠르게 · 속도를 2주씩, 8주를 가요',
+  intro: '근력 바탕이 있는 선수를 위한 8주 파워 프로그램이에요. 내리기 · 버티기 · 올리기 순서로 근육이 힘을 쓰는 방식을 하나씩 단련하고, 마지막 2주는 속도에 집중해요.',
+  phases: [
+    { when: '1~2주', title: '감속 능력 키우기', text: '5초 동안 천천히 내리며 빠른 움직임을 받아 멈추는 힘을 길러요' },
+    { when: '3~4주', title: '버티는 힘 기르기', text: '맨 밑에서 3초 멈춰 방향을 바꾸는 힘을 길러요. 한 다리 운동은 앞다리 착지 자세로 버텨요' },
+    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올리고 바로 점프나 플라이오 푸시업으로 이어, 쌓은 근력을 폭발력으로 바꿔요' },
+    { when: '7~8주', title: '최고 속도 끌어올리기', text: '무게를 낮추고 최대한 빠르게 들어, 시즌 전에 가장 빠른 상태로 만들어요' },
+  ],
   how: '매번 메디신볼 던지기로 시작해요. 큰 운동은 단계마다 내리는 속도와 멈추는 법이 바뀌어요',
   why: '힘을 받아 내는 힘부터 빠르게 쓰는 힘까지 차례로 길러요. 착지할 때 앞다리로 버티는 힘에도 좋아요',
   fit: '근력 바탕이 있고 시즌 전 두 달을 파워에 쓰고 싶은 분',
   detail: [
-    '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 5~6주는 내리자마자 빠르게 올리고 바로 점프해요.',
-    '7~8주는 무게를 낮추고 최대한 빠르게 들어요. 던지기 세트도 늘어나요.',
-    '날마다 메디신볼을 돌려 던지고 앞으로 던져요. 한 번에 30개쯤을 매번 최대 속도로 해요.',
-    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 벤치는 본운동, 머리 위 밀기는 힌지 날 보조로 해요.',
+    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트(1~4주는 바벨 RDL)를 차례로 해요. 날마다 메디신볼 던지기를 먼저 해요.',
+    '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 데드리프트는 바닥에서 시작해 이 둘이 맞지 않아 RDL로 해요.',
+    '5~8주는 내리자마자 빠르게 올리고, 본운동 바로 뒤에 점프(스쿼트 · 데드리프트)나 플라이오 푸시업(벤치)을 이어서 해요. 7~8주는 무게를 낮춰요.',
+    '5주부터 던지기 세트가 하나 늘어요. 데드리프트 · RDL은 허리 때문에 3세트예요.',
+    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 머리 위 밀기는 C 날 보조로 해요.',
+    '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
   weeks: 8,
-  perWeek: [2, 3],
+  perWeek: [3],
   lightWeeks: [],
-  build: (day, week, perWeek, light) => {
+  build: (day, week, _perWeek, light) => {
     const p = TRIPHASIC_PHASES[Math.floor((week - 1) / 2)];
     const contrast = p.tempo === 'fast';
-    const lift = (v: VariantKey): Item => item(v, 'reserve', reps(p.sets, p.reps, p.reserve), 180, { tempo: p.tempo });
-    /* 회전 던지기는 좌우 각각(라이브러리 perSide) — 앞으로 던지기와 합쳐 한 번에 22 → 33개 */
-    const throws = [item('rotationalThrow', 'none', reps(p.throws, 3), 60), item('medball', 'none', reps(p.throws, 5), 60)];
-    /* 빠르게 단계는 큰 하체 바로 뒤에 점프(대비), 앞 단계는 들기 전에 가볍게 */
-    const jump = item('jump', 'none', reps(3, 3), 75, contrast ? { group: true } : {});
-    const squatDay = (withPush: boolean): DayBuild => ({
-      label: withPush ? '스쿼트 · 벤치 날' : '스쿼트 날',
-      items: [
-        ...throws,
-        ...(contrast ? [lift('squat'), jump] : [jump, lift('squat')]),
-        ...(withPush ? [lift('push')] : []),
-        ...accessoryMenu(['squat'], 2, light, true),
-      ],
-    });
-    const benchDay: DayBuild = {
-      label: '벤치 날',
-      items: [
-        ...throws,
-        lift('push'),
-        item('singleLeg', 'reserve', reps(2, 6, 2), 90, p.tempo === 'iso' ? { tempo: 'iso' } : {}),
-        ...accessoryMenu(['push'], 2, light, true),
-      ],
-    };
-    /* 버티기 단계는 보조 한 다리도 착지 자세로 멈춘다 — 주 2번(벤치 날 없음)에도 한 주에 한 번 나오게 */
-    const hingeDay: DayBuild = {
-      label: '힌지 날',
-      items: [
-        ...throws,
-        lift('hinge'),
-        ...accessoryMenu(['hinge'], 2, light, true).map((x) =>
-          x.variant === 'singleLeg' && p.tempo === 'iso' ? { ...x, tempo: 'iso' as const } : x
-        ),
-      ],
-    };
-    return cycle(perWeek === 3 ? [squatDay(false), benchDay, hingeDay] : [squatDay(true), hingeDay], day);
+    const n = week - 1;
+    const P = POWER_PICKS;
+    const pickAt = <T,>(list: readonly T[], i: number) => list[i % list.length];
+    /* 던지기 — 회전은 세션마다 다음 것(좌우 각각), 앞으로 던지기는 그날 본운동에 맞춰(스쿼트 날 힌지 토스 · 벤치 날 체스트 패스 · 데드 날 머리 위). 한 번에 22 → 33개 */
+    /* 스쿼트 날은 앞 셋만 — 스퍼트 목록의 넷째는 첫째와 같아 8주 동안 돌면 바로 다음 스쿼트 날에 겹친다 */
+    const forward = day % 3 === 1 ? P.medballA.slice(0, 3) : day % 3 === 2 ? P.medballC : P.medballB;
+    const throws = [
+      item('rotationalThrow', 'none', reps(p.throws, 3), 60, { pick: [pickAt(P.rotational, day - 1)] }),
+      item('medball', 'none', reps(p.throws, 5), 60, { pick: [pickAt(forward, n)] }),
+    ];
+    /* 빠르게 · 속도 단계(5~8주)는 본운동마다 바로 뒤에 빠른 동작(대비, 원본 그대로 — 2026-12-06 김민): 스쿼트 · 데드 뒤 점프, 벤치 뒤 플라이오 푸시업.
+     * 앞 단계는 스쿼트 날에만 들기 전에 가볍게 점프 */
+    const jump = item('jump', 'none', reps(3, 3), 75, { pick: pickAt(P.jumpA, n), ...(contrast ? { group: true } : {}) });
+    const contrastOf = (v: VariantKey): Item[] =>
+      !contrast
+        ? []
+        : v === 'squat'
+          ? [jump]
+          : v === 'push'
+            ? [item('plyoPush', 'none', reps(3, 3), 75, { pick: [pickAt(P.plyoPush, n)], group: true })]
+            : [item('jump', 'none', reps(3, 3), 75, { pick: [pickAt(HINGE_JUMPS, n - 4)], group: true })];
+    /* 데드리프트 날 — 1~4주(내리기 · 버티기)는 바벨 RDL(데드리프트는 바닥에서 시작해 천천히 내리기 · 밑에서 멈추기가 안 맞는다), 세트는 늘 3(허리, 웨이브와 같게) */
+    const items = strengthDay(day, light, 2, (v, pick, rest) =>
+      item(v, 'reserve', reps(v === 'hinge' ? 3 : p.sets, p.reps, p.reserve), rest, {
+        tempo: p.tempo,
+        pick: v === 'hinge' && !contrast ? ['바벨 RDL'] : pick,
+      })
+    );
+    /* 버티기 단계는 데드 날 한 다리도 착지 자세로 멈춘다. 몸통은 회전 던지기가 돌리는 몸통이라 몸통 안정만(세션마다 다음 것) */
+    const held = items.map((x) =>
+      x.variant === 'singleLeg' && p.tempo === 'iso'
+        ? { ...x, tempo: 'iso' as const }
+        : x.variant === 'antiRotation' || x.variant === 'coreStab'
+          ? item('coreStab', 'none', reps(2, 10), 60, { pick: [pickAt(CORE_STAB, day - 1)] })
+          : x
+    );
+    const [main, ...others] = held;
+    const lifts = contrast ? [main, ...contrastOf(main.variant)] : day % 3 === 1 ? [jump, main] : [main];
+    return { label: ['내리기', '버티기', '빠르게', '속도'][Math.floor((week - 1) / 2)], items: [...throws, ...lifts, ...others] };
   },
 };
 
@@ -996,7 +1077,8 @@ export type OutlineItem = {
   label: string;
   /** 세션마다 정해 둔 운동(Item.pick)의 첫 이름 — 미리보기용, 실제는 라이브러리 · 나이로 정한다(pickScheduled) */
   title: string | null;
-  line: string;
+  /** 양 한 줄 — doseText */
+  dose: string;
   kind: VariantKind;
   /** 메디신볼 던지기 칸 — 공이 있으면 선택 운동(isOptionalProgramExercise) */
   optionalSlot: boolean;
@@ -1039,7 +1121,7 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
       variant: x.variant,
       label: variantLabel(x.variant, audience),
       title: x.pick?.[0] ?? null,
-      line: prescriptionLine(x),
+      dose: doseText(x),
       kind: kindOf(x.variant),
       optionalSlot: x.variant === 'medball' || x.variant === 'rotationalThrow',
       group: x.group,
@@ -1160,7 +1242,11 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
     return rx.sets[0].reserve != null ? `${base} · ${rx.sets[0].reserve}개 남기고` : base;
   }
   if (rx.top) {
-    return `준비 세트로 올려 ${rx.reps}회 1세트${side} · ${rx.reserve ?? 1}개 남기고`;
+    const head = `준비 세트로 올려 ${rx.reps}회 1세트${side} · ${rx.reserve ?? 1}개 남기고`;
+    if (n < 2) return head;
+    const back = rx.sets[1];
+    const kg = opts.kgs?.[1];
+    return `${head} → ${kg != null ? kgText(kg) : `${Math.round((1 - (back.pct ?? 1)) * 100)}% 줄여`} ${back.reps}회 ${n - 1}세트`;
   }
   if (rx.mode === 'reserve') {
     /* 기록 세트 — 마지막 세트만 할 수 있는 만큼(파운데이션 마지막 주) */
@@ -1198,17 +1284,14 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
 }
 
 /**
- * 처방 한 줄 → 미리보기의 짧은 양(상세 · 시작 준비). 'N세트 × M회' 는 'N×M', 기록 세트(마지막을 할 수 있는 만큼)는 합친 세트 수 + 기록,
- * % 단계는 줄마다. 남기기 같은 꼬리말은 뺀다(2026-12-05 김민).
+ * 미리보기의 양 한 줄(상세 · 시작 준비) — '5회 × 8세트'. 횟수가 세트마다 다르면 '1~5회 × 6세트'.
+ * 무게 · % · 남기기 같은 꼬리말은 빼고 늘 한 줄(2026-12-06 김민 "몇 줄로 하지 마").
  */
-export function shortDose(line: string): { text: string; record: boolean } {
-  const rec = line.match(/^(\d+)세트 × (\d+)회 → 마지막 세트는/);
-  if (rec) return { text: `${Number(rec[1]) + 1}×${rec[2]} · 기록`, record: true };
-  const i = line.indexOf(' · ');
-  const dose = i < 0 ? line : line.slice(0, i);
-  const m = dose.match(/^(\d+)세트 × (\d+)(회|초)$/);
-  if (m) return { text: `${m[1]}×${m[2]}${m[3] === '초' ? '초' : ''}`, record: false };
-  return { text: dose.split(' → ').join('\n'), record: false };
+export function doseText(rx: Pick<ItemRx, 'sets'>): string {
+  const reps = rx.sets.map((s) => s.reps);
+  const lo = Math.min(...reps);
+  const hi = Math.max(...reps);
+  return `${lo === hi ? lo : `${lo}~${hi}`}회 × ${reps.length}세트`;
 }
 
 /** 모든 칸이 세션마다 정해 둔 운동이라 고를 것이 없는 프로그램(스트렝스 파운데이션) — 시작 준비가 한 화면이다 */
@@ -1299,17 +1382,11 @@ export const BASICS_MIN_AGE = 13;
 export type EligibilityInput = {
   /** 어느 프로그램의 자격인가 — 없으면 adult */
   audience?: ProgramAudience;
-  /** 기본기 4주를 다 마친 적이 있는가 — 성인 입문은 마치면 성인 프로그램이 열린다(2026-10-09) */
-  basicsDone?: boolean;
   /** 만 나이. 생년월일이 없으면 null */
   age: number | null;
-  /** 경력 이름(입문 · 초급 · 중급 · 상급). 안 골랐으면 null */
-  trainingLevel: string | null;
-  /** 가진 장비. 비어 있으면 아직 안 고른 것(§13-21 — '모두'로 보지 않는다) */
-  ownedEquipment: readonly string[];
 };
 
-export type EligibilityStep = 'birth' | 'level' | 'equipment';
+export type EligibilityStep = 'birth';
 
 export type Eligibility =
   | { ok: true }
@@ -1321,13 +1398,14 @@ export type Eligibility =
 export type ProgramBlock = { reason: string; action: string };
 
 /**
- * 프로필(나이 · 경력)로 이미 아는 막힘 — 고르기 화면(training/page.tsx)과 시작 자격이 같은 글을 쓴다. 나이를 모르면 나이는 안 본다
- * (시작 흐름이 묻는다). 성인: 만 18세 미만 · 입문(기본기를 마쳤으면 열림). 기본기: 만 13세 미만.
+ * 프로필(나이)로 이미 아는 막힘 — 고르기 화면(training/page.tsx)과 시작 자격이 같은 글을 쓴다. 나이를 모르면 나이는 안 본다
+ * (시작 흐름이 묻는다). 성인 프로그램: 만 13세 미만. 기본기: 만 13세 미만. 경력(trainingLevel · basicsDone)은 2026-12-06 부터 안 본다 —
+ * 옛 호출이 넘겨도 그대로 둔다.
  */
 export function profileBlock(input: {
   audience?: ProgramAudience;
   age: number | null;
-  trainingLevel: string | null;
+  trainingLevel?: string | null;
   basicsDone?: boolean;
 }): ProgramBlock | null {
   const basics = input.audience === 'basics';
@@ -1348,12 +1426,7 @@ export function profileBlock(input: {
       };
     }
   }
-  if (!basics && input.trainingLevel === '입문' && !input.basicsDone) {
-    return {
-      reason: '웨이트를 6개월 넘게 한 사람에게 맞춘 프로그램이에요.',
-      action: '스트렝스 파운데이션을 마치면 열려요. 건너뛴 날은 세지 않아요.',
-    };
-  }
+  /* 웨이트 경력은 막지 않는다 — 입문도 어느 프로그램이든 시작할 수 있다(2026-12-06 김민) */
   return null;
 }
 
@@ -1364,33 +1437,12 @@ export function profileBlock(input: {
  * 기본기는 덤벨 · 밴드(BASICS_REQUIRED_EQUIPMENT).
  */
 export function checkEligibility(input: EligibilityInput): Eligibility {
-  const audience = input.audience ?? 'adult';
   if (input.age == null) {
     return { ok: false, kind: 'ask', step: 'birth', message: '생년월일을 알려 주세요' };
   }
   const block = profileBlock(input);
   if (block) return { ok: false, kind: 'blocked', ...block };
-  if (input.trainingLevel == null) {
-    return {
-      ok: false,
-      kind: 'ask',
-      step: 'level',
-      message: '운동 경력을 골라 주세요',
-    };
-  }
-  if (input.ownedEquipment.length === 0) {
-    return {
-      ok: false,
-      kind: 'ask',
-      step: 'equipment',
-      message: '가진 장비를 골라 주세요',
-    };
-  }
-  const gear = equipmentBlock(
-    input.ownedEquipment,
-    audience === 'basics' ? BASICS_REQUIRED_EQUIPMENT : REQUIRED_EQUIPMENT
-  );
-  if (gear) return { ok: false, kind: 'blocked', ...gear };
+  /* 경력 · 장비는 묻지도 막지도 않는다 — 바로 시작할 수 있게(2026-12-06 김민) */
   return { ok: true };
 }
 

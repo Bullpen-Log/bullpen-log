@@ -339,7 +339,8 @@ const pick = (o: Partial<Parameters<typeof suggestProgram>[0]>) =>
   suggestProgram({ age: 25, level: '중급', ownedEquipment: ALL_GEAR, basicsDone: false, priority: null, trainingDays: 3, ...o });
 check('④ 구속 우선 · 중급 → 파워 프로그램', pick({ priority: 'velocity' })?.id === 'ws4sb', JSON.stringify(pick({ priority: 'velocity' })));
 check('④ 초급 → 5/3/1 주 3', JSON.stringify(pick({ level: '초급' })) === JSON.stringify({ id: '531', perWeek: 3 }), JSON.stringify(pick({ level: '초급' })));
-check('④ 초급 · 주 2일 → 주 3 프로그램은 건너뜀', pick({ level: '초급', trainingDays: 2 })?.perWeek === 2, JSON.stringify(pick({ level: '초급', trainingDays: 2 })));
+/* 근력 프로그램(빌드업 · 웨이브)은 주 3회뿐(2026-12-06) — 초급이 주 2일이면 프로그램 없이 그날그날 */
+check('④ 초급 · 주 2일 → 주 3 프로그램은 건너뜀(없음)', pick({ level: '초급', trainingDays: 2 }) === null, JSON.stringify(pick({ level: '초급', trainingDays: 2 })));
 check('④ 입문(기본기 안 마침) → 기본기 4주', pick({ level: '입문' })?.id === 'basics-4w', JSON.stringify(pick({ level: '입문' })));
 check('④ 만 12세 → 없음', pick({ age: 12 }) === null);
 check('④ 장비 없음 → 없음', pick({ ownedEquipment: [] }) === null);

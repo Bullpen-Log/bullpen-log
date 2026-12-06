@@ -464,11 +464,13 @@ export function suggestProgram(input: ProgramPickInput): { id: ProgramId; perWee
     const def = listed.find((p) => p.id === id);
     if (!def) return null;
     const basics = def.audience === 'basics';
-    if (profileBlock({ audience: def.audience, age: input.age, trainingLevel: input.level, basicsDone: input.basicsDone })) return null;
+    if (profileBlock({ audience: def.audience, age: input.age })) return null;
+    /* 입문은 막지 않지만(2026-12-06) 코치는 기본기를 마치기 전까지 기본기 4주를 권한다 */
+    if (!basics && input.level === '입문' && !input.basicsDone) return null;
     if (equipmentBlock(input.ownedEquipment, def.required ?? (basics ? BASICS_REQUIRED_EQUIPMENT : REQUIRED_EQUIPMENT))) return null;
     return def;
   };
-  /* 자격은 profileBlock 이 정한다(입문은 기본기를 마쳐야 다른 프로그램이 열림) — 다른 프로그램이 다 막히면 기본기를 마지막으로 본다 */
+  /* 자격은 profileBlock(나이) · 장비, 입문은 기본기부터 권함 — 다른 프로그램이 다 빠지면 기본기를 마지막으로 본다 */
   const main = input.priority === 'velocity' ? ORDER.velocity : input.level === '초급' ? ORDER.beginner : ORDER.default;
   const order: readonly ProgramId[] = [...main, 'basics-4w'];
   for (const id of order) {

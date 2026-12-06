@@ -11,13 +11,11 @@ import {
   programChoiceList,
   programDef,
   programOutline,
-  shortDose,
   type PerWeek,
   type ProgramBlock,
   type VariantKey,
   type VariantKind,
 } from '@/lib/program/program';
-import { withJosa } from '@/lib/korean';
 import { HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -315,7 +313,6 @@ export default function ProgramStartScreen() {
   const needLevel = ps ? ps.level == null : false;
   const birthAge = needBirth ? ageOf(draft.birth) : null;
   const birthBlock: ProgramBlock | null = needBirth && birthAge != null ? profileBlock({ audience, age: birthAge, trainingLevel: null }) : null;
-  const levelBlock: ProgramBlock | null = needLevel && draft.level ? profileBlock({ audience, age: null, trainingLevel: draft.level, basicsDone: ps?.basicsDone }) : null;
   const required = choice.required;
   const missing = required.filter((e) => !draft.owned.includes(e));
   const recommended = audience === 'basics' ? [] : RECOMMENDED_EQUIPMENT.filter((e) => !required.includes(e));
@@ -340,13 +337,7 @@ export default function ProgramStartScreen() {
       ? '생년월일을 적어 주세요.'
       : birthBlock
         ? birthBlock.reason
-        : needLevel && !draft.level
-          ? '웨이트 경력을 골라 주세요.'
-          : levelBlock
-            ? levelBlock.reason
-            : missing.length > 0
-              ? `${withJosa(missing.join(' · '), '이/가')} 있어야 시작할 수 있어요.`
-              : null;
+        : null; /* 경력 · 장비는 막지 않는다(2026-12-06 김민) */
     note = blockedNote;
     primary = scheduledOnly
       ? phase === 'registering'
@@ -403,7 +394,7 @@ export default function ProgramStartScreen() {
         ) : null}
 
         {step === 'prepare' && scheduledOnly ? (
-          <View style={{ gap: 28 }}>
+          <View style={{ gap: 32 }}>
             <View style={st.head}>
               <Image accessible={false} source={PROGRAM_COVERS[choice.id]} contentFit="cover" style={[st.thumb, { backgroundColor: c.card }]} />
               <View style={{ flex: 1, gap: 3 }}>
@@ -447,32 +438,37 @@ export default function ProgramStartScreen() {
                     <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
                   </Press>
                 ))}
-                {levelBlock ? <Blocked b={levelBlock} c={c} /> : null}
               </View>
             ) : null}
             <View style={{ gap: 12 }}>
-              <View style={{ gap: 4 }}>
-                <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
-                <Text style={[st.small, { color: c.muted }]}>모두 있어야 시작할 수 있어요</Text>
-              </View>
-              <View style={st.tiles}>
-                {required.map((e) => {
-                  const on = draft.owned.includes(e);
-                  return (
-                    <Press
-                      key={e}
-                      select
-                      selected={on}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      onPress={() => toggleGear(e)}
-                      style={[st.tile, on ? { backgroundColor: withAlpha(c.action, 0.22), borderColor: c.action } : { backgroundColor: c.card, borderColor: c.warn }]}
-                    >
-                      {on ? <Icon name="check" size={16} color={c.link} /> : null}
-                      <Text style={[st.tileText, { color: on ? c.ink : c.warn }]}>{e}</Text>
-                    </Press>
-                  );
-                })}
+              <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
+              {/* 세 칸씩 같은 폭 — 마지막 줄이 혼자 늘어나지 않게 빈칸으로 채운다 */}
+              <View style={{ gap: 8 }}>
+                {Array.from({ length: Math.ceil(required.length / 3) }, (_, r) => (
+                  <View key={r} style={st.tiles}>
+                    {[0, 1, 2].map((k) => {
+                      const e = required[r * 3 + k];
+                      if (!e) return <View key={k} style={{ flex: 1 }} />;
+                      const on = draft.owned.includes(e);
+                      return (
+                        <Press
+                          key={e}
+                          select
+                          selected={on}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          onPress={() => toggleGear(e)}
+                          style={[st.tile, { backgroundColor: c.card, borderColor: on ? c.line : c.warn, borderWidth: on ? StyleSheet.hairlineWidth : 1 }]}
+                        >
+                          {on ? <Icon name="check" size={16} color={c.link} /> : null}
+                          <Text numberOfLines={1} style={[st.tileText, { color: on ? c.ink : c.warn }]}>
+                            {e}
+                          </Text>
+                        </Press>
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             </View>
             {firstDay.length > 0 ? (
@@ -481,13 +477,19 @@ export default function ProgramStartScreen() {
                 <View style={[st.dayCard, { backgroundColor: c.card, boxShadow: c.float }]}>
                   {firstDay.map((it, i) => (
                     <View key={`${it.variant}-${i}`} style={[st.dayRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                      <Text style={[st.body, { flex: 1, color: c.ink }]}>{it.title ?? it.label}</Text>
-                      <Text style={[st.body, TYPE.numInline, { color: c.muted }]}>{shortDose(it.line).text}</Text>
+                      <Text style={[st.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
+                        {it.title ?? it.label}
+                      </Text>
+                      <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                        {it.dose}
+                        {it.title && data?.perSideTitles?.includes(it.title) ? ' · 좌우 각각' : ''}
+                      </Text>
                     </View>
                   ))}
                 </View>
               </View>
             ) : null}
+            <FooterActions inline primary={primary} secondary={secondary} note={note} />
           </View>
         ) : null}
 
@@ -526,7 +528,6 @@ export default function ProgramStartScreen() {
                     <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
                   </Press>
                 ))}
-                {levelBlock ? <Blocked b={levelBlock} c={c} /> : null}
               </View>
             ) : null}
             <View style={{ gap: 8 }}>
@@ -703,7 +704,7 @@ export default function ProgramStartScreen() {
         ) : null}
 
       </ScrollView>
-      <FooterActions primary={primary} secondary={secondary} note={note} />
+      {step === 'prepare' && scheduledOnly ? null : <FooterActions primary={primary} secondary={secondary} note={note} />}
 
       {/* 후보 — 서버가 지금 조건(장비 · 경력 · 나이)으로 고른 실제 후보. 없음과 실패를 가른다. 취소 · 실패는 고른 것을 지킨다 */}
       {swap ? (
@@ -900,11 +901,11 @@ const st = StyleSheet.create({
   bodyBold: TYPE.card,
   small: TYPE.sub,
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  thumb: { width: 64, height: 64, borderRadius: 16 },
+  thumb: { width: 56, height: 56, borderRadius: 14 },
   headName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexBasis: '30%', flexGrow: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, minHeight: 44, borderRadius: RADIUS.control, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   tileText: { fontSize: 15, fontWeight: '600' },
   dayCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
+  dayRow: { gap: 2, minHeight: 44, paddingHorizontal: 16, paddingVertical: 12 },
 });
