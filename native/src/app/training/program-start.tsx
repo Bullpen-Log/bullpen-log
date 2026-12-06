@@ -482,6 +482,7 @@ export default function ProgramStartScreen() {
                       </Text>
                       <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
                         {it.dose}
+                        {it.title && data?.perSideTitles?.includes(it.title) ? ' · 좌우 각각' : ''}
                       </Text>
                     </View>
                   ))}

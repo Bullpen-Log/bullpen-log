@@ -183,6 +183,8 @@ export default function ProgramDetailScreen() {
   /* 정해 둔 운동만 하는 프로그램(파운데이션 · 빌드업)은 메디신볼 · 박스를 쓰지 않는다 */
   const recommended = isScheduledOnly(def, perWeek) ? [] : RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
   const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
+  /* 좌우 각각 하는 운동 — 카드 목록과 같게(서버가 정해 둔 운동 이름만 보낸다) */
+  const perSide = new Set(data?.perSideTitles ?? []);
   const phases = def.phases ?? [];
   /* '1~3주'처럼 긴 주차는 동그라미에 안 들어가 알약으로 넓힌다(모든 단계 같은 폭) */
   const dotW = phases.some((ph) => ph.when.length > 2) ? 52 : 32;
@@ -302,6 +304,7 @@ export default function ProgramDetailScreen() {
                 </Text>
                 <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
                   {it.dose}
+                  {it.title && perSide.has(it.title) ? ' · 좌우 각각' : ''}
                 </Text>
               </View>
             ))}
