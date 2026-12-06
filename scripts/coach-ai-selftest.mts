@@ -16,7 +16,8 @@ import { COACH_VELOCITY, readAct, sanitizeAct, saidNumber } from '@/lib/coach/ac
 import { applyVolume, coachVolumeDecision, holdsWeight, readPlanVolume, VOLUME_MAX_SETS } from '@/lib/report/volume';
 import { TOOL_DEFS, WRITE_NAMES, ASSIST_TOOLS, APPLY_TOOLS, DAY_BOUND_TOOLS, assistCapOf, cardDayOk, addCard, propose, parseToolInput, dayText, proposeToday, calendarCard, throwPlanCard, settingsCard, nextEquipment, armcareCard, programCard, type TodayWork } from '@/lib/coach/tool-defs';
 import { CARDS_MAX, readCards, shownCard, type CoachCard } from '@/lib/coach/card';
-import { COACH_AI_CONSENT } from '@/lib/coach/ai-consent';
+import { coachReportLabel, selectedReportText } from '@/lib/coach/report-context';
+import { COACH_AI_CONSENT, coachAiGrantId } from '@/lib/coach/ai-consent';
 import { HEALTH_CONSENT, healthCutoffOf, historyFloorOf } from '@/lib/health-consent';
 import { COACH_PRIORITY_CHOICES, mergeStep, reasonTextsFor } from '@/lib/coach/answers';
 import { applyGoalAnswer, dayWord, goalCardOf, goalFromProposal, goalLine, hasHealthWords, readGoalAnswer, sanitizeGoal } from '@/lib/coach/goal';
@@ -233,7 +234,7 @@ check('⑤ 시스템 글은 이름을 안 쓰고 말하지 말라고 한다', sc
     food: { headline: '저녁에 밥을 넉넉히 드세요', more: { carbs: 40, protein: 30, fat: -10, basis: 'logged' }, score: 72 },
   };
   const b = contextBlock({ ...ctx, records: recs });
-  check('⑦ 3D 판정 줄(요소 · 고칠 점 · 경계)', b.includes('3D 동작 분석(가장 최근): 2026-11-12 | 드롭(고칠 점), 브레이크(경계)'));
+  check('⑦ 3D 판정 줄(요소 · 고칠 점 · 경계)', b.includes('3D 동작 분석(가장 최근): 2026-11-12 | 드롭(고칠 점), 블록(3D 리포트: 브레이크)(경계)'));
   check('⑦ 메커니즘 처방 줄', b.includes('메커니즘 처방: 드롭 | 3/9회 | 단계 기초'));
   check(
     COACH_VELOCITY ? '⑦ 구속 줄(소수 한 자리)' : '⑦ 구속을 끄면 구속 줄 · 지시문 · 단추가 없다',
@@ -700,9 +701,27 @@ check(
   check('㉒ 노트 글: 해요체 · 줄표 · 기관 이름 없음 · 1,200자 안', KNOW_NOTES.every((n) => !n.body.includes('—') && scrubNames(n.body) === n.body && n.body.length <= 1200 && /요\.$/.test(n.body.trim())), KNOW_NOTES.filter((n) => n.body.includes('—') || scrubNames(n.body) !== n.body || n.body.length > 1200 || !/요\.$/.test(n.body.trim())).map((n) => n.id).join());
   check('㉒ 검토자가 적힌 노트만 실린다', shippedNotes([sample, other]).length === 1 && shippedNotes().every((n) => n.review.by && n.review.at));
   check('㉒ 찾기: 주제 · 찾는 낱말 · 띄어쓰기 달라도 · 없으면 빈 목록', findNotes('롱 토스 얼마나 멀리', [sample, other])[0]?.id === 'x1' && findNotes('던지고 얼음 찜질 해야 돼?', [sample, other])[0]?.id === 'x2' && findNotes('슬라이더', [sample, other]).length === 0 && findNotes('', [sample, other]).length === 0);
+  check('㉒ UI 이름과 저장된 과거 이름이 같은 노트를 찾는다', ['세퍼레이션', '상하체 분리'].every(q => findNotes(q)[0]?.id === 'P01') && ['블록', '브레이크', '앞발 디딘 다음 왼쪽 무릎'].every(q => findNotes(q)[0]?.id === 'P03') && ['탑 포지션', '스로잉'].every(q => findNotes(q)[0]?.id === 'P04'));
+  check('㉒ 로테이션과 조기 열림을 분리하고 팔꿈치 표현을 찾는다', notesText('로테이션').includes('릴리스 때 몸통 기울기') && !notesText('몸통 회전').includes('[몸이 일찍 열림]') && findNotes('팔꿈치가 찌릿해')[0]?.id === 'R09');
   check('㉒ 못 찾으면 있는 주제를 알려 준다 · 찾으면 출처 번호 없이 글만', notesText('슬라이더', [other]).includes('있는 주제: 아이싱') && notesText('얼음', [other]).includes('[아이싱]') && !/NS\d|PM\d/.test(notesText('얼음', [other])));
   check('㉒ 읽기 도구 · 지시문: 일반 지식은 노트 먼저 · 없으면 기본만 · 꼬리 금지 · 답 고치기 안내', TOOL_DEFS.some((d) => d.name === 'read_knowledge') && COACH_SYSTEM.includes('답하기 전에 read_knowledge') && COACH_SYSTEM.includes("'일반적으로는'을 붙여") && COACH_SYSTEM.includes('덧붙이지 않는다') && COACH_SYSTEM.includes("'답 고치기'에서 바꾸면"));
   check('㉒ 고정 덩이 끝에 실린 노트 주제 목록(검토 전 노트는 없다)', COACH_SYSTEM_BLOCK.includes(`지식 노트 주제(read_knowledge 의 topic 으로 쓴다): ${noteTopicsLine() || '아직 없음'}`) && KNOW_NOTES.filter((n) => !n.review.by).every((n) => !noteTopicsLine().split(' · ').includes(n.topic)));
+}
+
+{
+  const items = [
+    { element: '스로잉', status: 'edge' },
+    { element: '브레이크', status: 'improve' },
+    { element: '몸통 회전', status: 'unsure' },
+  ] as Parameters<typeof selectedReportText>[1];
+  const shown = selectedReportText('2026-11-12T01:10:00.000Z', items);
+  check('선택한 리포트는 촬영일과 화면 이름, 그날 확인한 지표만 사용', shown.includes('촬영일 2026-11-12') && shown.includes('탑 포지션 · 착지 때 던지는 손 높이 · 경계') && shown.includes('브레이크 · 착지 뒤 앞무릎 · 고칠 점') && !shown.includes('몸통 회전'));
+  check('3D 요약에는 기존 브레이크 키와 표시명 블록이 같음', coachReportLabel('브레이크') === coachReportLabel('블록') && coachReportLabel('스로잉') === coachReportLabel('탑 포지션'));
+  check('날짜나 판정이 없으면 추정하지 않음', selectedReportText('', []).includes('촬영일 모름') && selectedReportText('', []).includes('판정한 요소 없음'));
+  const old = {id:'old', version:COACH_AI_CONSENT.version, source:'first_use', agreedAt:new Date('2026-11-27Z'), revokedAt:null};
+  const revoked = { ...old, revokedAt: new Date('2026-11-28Z') };
+  const again = { ...old, id:'again', agreedAt:new Date('2026-11-29Z') };
+  check('철회 상태에서는 기존 요청의 동의 ID가 사라지며 재동의로 복구되지 않음', coachAiGrantId([old]) === 'old' && coachAiGrantId([revoked]) === null && coachAiGrantId([again, revoked]) === 'again' && coachAiGrantId([{ ...old, version:'old' }]) === null);
 }
 
 console.log(`coach-ai: ${pass}개 통과${fails.length ? `, ${fails.length}개 실패` : ''}`);

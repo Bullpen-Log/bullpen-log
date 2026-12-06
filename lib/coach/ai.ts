@@ -36,7 +36,7 @@ export type ChatLine = { role: 'user' | 'coach'; text: string };
 
 export type ChatTurn =
   | { ok: true; reply: string; model: string; usage: AiUsage; ms: number; rounds: number }
-  | { ok: false; why: 'refusal' | 'parse' | 'error'; model: string; usage: AiUsage; ms: number; stop?: string | null };
+  | { ok: false; why: 'refusal' | 'parse' | 'error' | 'consent'; model: string; usage: AiUsage; ms: number; stop?: string | null };
 
 const addUsage = (sum: AiUsage, u: AiUsage) => {
   for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const) sum[k] = (sum[k] ?? 0) + (u[k] ?? 0);
@@ -67,7 +67,7 @@ function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.BetaMess
  * 한 마디 — 도구를 쓰면 실행해 결과를 돌려주고 다시 묻는다(MAX_TOOL_ROUNDS 번까지, 그 뒤엔 도구 없이 답을 맺게). 비용은 모든 되돌기를 더한다.
  * 생각 블록이 섞인 앞 응답은 그대로 돌려준다(도구 되돌기 규칙).
  */
-export async function chatTurn(history: readonly ChatLine[], context: string, text: string, box: Toolbox): Promise<ChatTurn> {
+export async function chatTurn(history: readonly ChatLine[], context: string, text: string, box: Toolbox, stillAllowed?: () => Promise<boolean>): Promise<ChatTurn> {
   const t0 = Date.now();
   let model = COACH_MODEL_CHAT;
   const usage: AiUsage = {};
@@ -86,6 +86,8 @@ export async function chatTurn(history: readonly ChatLine[], context: string, te
       .trim();
   try {
     for (let round = 0; ; round++) {
+      if (stillAllowed && !(await stillAllowed()))
+        return { ok: false, why: 'consent', model, usage, ms: Date.now() - t0 };
       const last = round >= MAX_TOOL_ROUNDS || Date.now() - t0 > TURN_BUDGET_MS;
       const r = await clientOf().beta.messages.create({
         model: COACH_MODEL_CHAT,
