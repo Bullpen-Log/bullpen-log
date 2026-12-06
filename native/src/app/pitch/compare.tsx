@@ -11,6 +11,8 @@ import { CompareSessionPicker } from '~/compare/ui/session-picker';
 import { sourceFromItem, Workbench } from '~/compare/ui/workbench';
 import { pageSlice, pageText, perPage } from '~/compare/workspace-layout';
 import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { DOCK } from '~/coach/dock-model';
+import { useCoachDockSlot } from '~/coach/dock-store';
 import { dateKeyOf } from '~/pitch/api';
 import { useAllLogs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
@@ -161,6 +163,8 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
   const [listH, setListH] = useState(0);
   const [page, setPage] = useState(0);
   const view = pageSlice(videos, perPage(listH, rowH, 8), page);
+  /* AI 코치 하단 버튼 칸(2026-12-06) — 만들기 단추 왼쪽에 52pt 를 비워 그 칸에 선다 */
+  const dockReserve = useCoachDockSlot({ left: 16, bottom: inset.bottom + 12 });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
@@ -217,13 +221,14 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
           </Press>
         </View>
       </View>
-      <View style={[st.foot, { paddingBottom: inset.bottom + 12, borderTopColor: c.line }]}>
+      <View style={[st.foot, { paddingBottom: inset.bottom + 12, borderTopColor: c.line }, dockReserve && st.footRow]}>
+        {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}
         <Press
           accessibilityRole="button"
           accessibilityState={{ disabled: !full }}
           disabled={!full}
           onPress={() => a && b && onPick(a, b)}
-          style={[st.primary, { backgroundColor: c.action }, !full && { opacity: 0.4 }]}
+          style={[st.primary, { backgroundColor: c.action }, dockReserve && { flex: 1 }, !full && { opacity: 0.4 }]}
         >
           <Text style={[TYPE.button, { color: c.onAction }]}>{!full ? `${count}/2 골랐어요` : '비교 세션 만들기'}</Text>
         </Press>
@@ -240,6 +245,7 @@ const st = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
   primary: { minHeight: CONTROL.height, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.side, paddingVertical: CONTROL.gap },
   foot: { paddingHorizontal: 16, paddingTop: 10, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  footRow: { flexDirection: 'row', alignItems: 'flex-end' },
   pageRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44 },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 14, paddingHorizontal: 14 },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

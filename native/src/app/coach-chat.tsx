@@ -140,7 +140,8 @@ export default function CoachChatScreen() {
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
+    // 영상 비교 위에서 열면 가로일 수 있다 — 다이내믹 아일랜드 · 둥근 모서리 쪽 여백을 비운다(세로에서는 0).
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ flex: 1 }}><SheetHead c={c} title="코치에게 말하기" onClose={source.fromHome === '1' ? () => leaveTo('/today') : undefined} /></View>

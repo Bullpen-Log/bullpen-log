@@ -68,7 +68,7 @@ export default function CoachSettingsScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.page }}>
+    <View style={{ flex: 1, backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><SheetHead c={c} title="코치 설정" /></View>
       <ScrollView contentContainerStyle={[st.content, { paddingBottom: inset.bottom + 32 }, READABLE]}>
         <View><Text style={[TYPE.hero, { color: c.ink }]}>내 코치를 내 방식으로</Text><Text style={[TYPE.body, { color: c.muted, marginTop: 5 }]}>AI 대화 선택과 기록을 관리해요.</Text></View>

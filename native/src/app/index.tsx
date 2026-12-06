@@ -1,5 +1,7 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CoachHeader } from '~/coach/fixed-header';
+import { DOCK_CLEARANCE } from '~/coach/dock-model';
+import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
 import { resetRoutineTargets } from '~/armcare/routine-target-store';
 import * as Linking from 'expo-linking';
 import { type Href, router, Stack } from 'expo-router';
@@ -403,6 +405,8 @@ export default function SiteScreen() {
   const [today, setToday] = useState<string | null>(null);
   /* 서버가 계정 · 오늘을 알려 줬나 — 꺼진 망이면 오늘은 폰의 한국 날짜로 두고(앱 탭이 그려지게) 8초마다 다시 묻는다 */
   const [coachOwner, setCoachOwner] = useState<string | null>(null);
+  /* 로그인한 계정(유료 여부와 상관없이) — AI 코치 하단 버튼이 계정마다 안 읽은 수를 따로 둔다 */
+  const [meId, setMeId] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
@@ -436,6 +440,7 @@ export default function SiteScreen() {
           openWebAfter('#refresh');
         });
         setCoachOwner(m.coachPaid ? m.userId : null);
+        setMeId(m.userId);
         setMeOk(true);
         setMeError(null);
         ownerKnown(m.userId);
@@ -897,6 +902,7 @@ export default function SiteScreen() {
     askNo.current++;
     setToday(null);
     setCoachOwner(null);
+    setMeId(null);
     setMeOk(false);
     setSeen(UNSEEN);
     setWebHome(false);
@@ -1017,14 +1023,33 @@ export default function SiteScreen() {
   /* 투구 영상 달력(가져오기 · 2분할 비교 · 구속 측정 관리자) — 앱이 여는 이름은 ?view=videos, 웹이 스스로 옛 ?view=log 로 와도 같은 판 */
   const pitchView = new URLSearchParams(search).get('view');
   const pitchLog = showPitch && (pitchView === 'videos' || pitchView === 'log');
+  /* 웹을 못 불러와도(꺼진 망에서 켬) 탭 막대 · 앱 탭은 그대로 쓴다 — 사이트가 '막대 켬'을 못 알려 주니 실패면 켠 것으로 본다 */
+  const barShown = (barOn || failed) && !webFront && !isCheckinPath(path);
+  /*
+   * 지금 공간(계약 8절) — 팀 · 레슨장이면 웹뷰 · 내 싱커 판 위에 조직 공간을 덮고 아래 탭을 그 공간 · 역할 것으로 바꾼다. 내 싱커 상태(탭 · 종목 바 · 판)는
+   * 손대지 않아 돌아오면 그대로다. 웹이 보내는 막대 알림은 내 싱커 상태에만 적힌다. 로그인 전(meOk 아님)에는 늘 내 싱커 모양.
+   */
+  const sp = useSpace();
+  /* 베타면 팀 · 레슨장 공간은 열지 않는다(잠긴 기능 — 예전에 고른 공간이 남아 있어도 내 싱커로) */
+  const inOrg = meOk && !beta && sp.key !== ME;
+  const orgNav = inOrg ? orgTabsOf(sp.key, spaceOf(sp.key)?.kind ?? null, sp.tabs[sp.key]) : null;
+  /* 코치를 쓸 수 있는 계정(유료 · 출시 정책) — 위 고정 막대 · 홈 판 · AI 코치 하단 버튼(coach/dock.tsx)이 같이 본다 */
+  const coachEnabled = !!coachOwner && open(COACH_PATH);
+  /*
+   * AI 코치 하단 버튼(2026-12-06) — 로그인한 싱커 계정이면 누구나(유료 · 동의 · 나이는 누를 때 코치 화면이 본다), 출시 정책이 코치를 열어 둔 때.
+   * 하단바 위 왼쪽에 52pt 동그라미가 서는 탭 화면이면 본문 끝을 그만큼 더 비운다(끝 줄이 버튼 밑에 깔리지 않게). 코치 탭 · 팀/레슨장 공간은 버튼이 없다
+   */
+  const dockOpen = meOk && !!today && open(COACH_PATH);
+  const dockBar = dockOpen && barShown && !inOrg && !showCoach;
+  const dockHeld = useDockHeld();
+  const dockBarTouch = useDockBarTouchable();
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
-  const tabBottom = useTabBarOcclusion();
+  const tabBottom = useTabBarOcclusion() + (dockBar ? DOCK_CLEARANCE : 0);
   const { home: seenHome, coach: seenCoach, pitch: seenPitch, training: seenTraining, records: seenRecords, nutrition: seenNutrition } = seen;
   /*
    * 출시 전 베타에도 홈 · 투구 판은 원래 모양 그대로(2026-11-01 금윤호: "인터페이스는 원래대로, 문이 잠긴 것처럼 못 들어가게만") — 그 안의 잠긴 기능은
    * 누르면 안내만(shell/release.ts pushOpen · canOpen). 잠긴 탭의 판은 아예 붙이지 않는다(그 판의 서버 부름 · 대기열도 안 돈다)
    */
-  const coachEnabled = !!coachOwner && open(COACH_PATH);
   const fixedHeader = coachEnabled && (showRecords || (!typing && (showHome || showPitch || showTraining || showNutrition)));
   const homeSlot = today && seenHome ? <HomeTab fixedHeader={coachEnabled} key="home" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} /> : null;
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
@@ -1041,16 +1066,45 @@ export default function SiteScreen() {
   const nutritionSlot =
     today && seenNutrition && open('/nutrition') ? <NutritionTab key="nutrition" today={today} bottom={tabBottom} onWebNutrition={openWebNutrition} /> : null;
 
-  /* 웹을 못 불러와도(꺼진 망에서 켬) 탭 막대 · 앱 탭은 그대로 쓴다 — 사이트가 '막대 켬'을 못 알려 주니 실패면 켠 것으로 본다 */
-  const barShown = (barOn || failed) && !webFront && !isCheckinPath(path);
-  /*
-   * 지금 공간(계약 8절) — 팀 · 레슨장이면 웹뷰 · 내 싱커 판 위에 조직 공간을 덮고 아래 탭을 그 공간 · 역할 것으로 바꾼다. 내 싱커 상태(탭 · 종목 바 · 판)는
-   * 손대지 않아 돌아오면 그대로다. 웹이 보내는 막대 알림은 내 싱커 상태에만 적힌다. 로그인 전(meOk 아님)에는 늘 내 싱커 모양.
-   */
-  const sp = useSpace();
-  /* 베타면 팀 · 레슨장 공간은 열지 않는다(잠긴 기능 — 예전에 고른 공간이 남아 있어도 내 싱커로) */
-  const inOrg = meOk && !beta && sp.key !== ME;
-  const orgNav = inOrg ? orgTabsOf(sp.key, spaceOf(sp.key)?.kind ?? null, sp.tabs[sp.key]) : null;
+  /* 하단바 칸 — 코치는 하단바 칸이 아니라 왼쪽 위 S 버튼(coach/dock.tsx)으로 연다 */
+  const mainTabs = tabs.filter((t) => t.href !== COACH_PATH);
+  const mainActive =
+    pressed ??
+    sportRoot ??
+    /* 기록은 제 탭이 있으면(판 15 · 13 탭) 그 탭, 판 14 탭이면 투구 탭 안 — 다른 탭에서 기록을 열어도 하나뿐인 기록 탭에 불 */
+    (showPitch ? '/videos' : showHome ? '/today' : showCoach ? COACH_PATH : showRecords ? (recordsTab ? RECORDS_PATH : '/videos') : showNutrition ? '/nutrition' : active);
+  /* AI 코치 하단 버튼에 지금 셸 상태를 알린다 — 같은 값이면 저장소가 알리지 않는다(coach/dock-store.ts) */
+  const coachTabRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    coachTabRef.current = () => goTab(COACH_PATH);
+  });
+  const openCoachTab = useCallback(() => coachTabRef.current(), []);
+  /* 하단바가 막 돌아오던 순간 S 가 잡은 누름을 그 칸으로 — 칸을 누른 것과 같은 길(pressTab) */
+  const tabPressRef = useRef<(href: string) => void>(() => undefined);
+  useEffect(() => {
+    tabPressRef.current = (href) => {
+      const t = mainTabs.find((x) => x.href === href);
+      if (t) pressTab(t);
+    };
+  });
+  const pressTabFromDock = useCallback((href: string) => tabPressRef.current(href), []);
+  useEffect(() => {
+    publishDockShell({
+      ready: meOk && !!today,
+      coach: open(COACH_PATH),
+      barShown: barShown && !inOrg,
+      inOrg,
+      onCoachTab: showCoach,
+      /* 셸 안에서 버튼을 두지 않는 웹 자리 — 웹 설정 · 내 정보 창(webFront), 웹 알림, 체크인 흐름 */
+      shellHidden: webFront || isCheckinPath(path) || path === '/notifications' || path.startsWith('/notifications/') || path.startsWith('/settings'),
+      tabs: mainTabs,
+      active: mainActive,
+      owner: meId,
+      openCoachTab,
+      pressTab: pressTabFromDock,
+    });
+  });
+  useEffect(() => () => clearDockShell(), []);
 
   return (
     <View style={{ flex: 1 }}>
@@ -1137,7 +1191,7 @@ export default function SiteScreen() {
         </View>
       )}
       {fixedHeader && !inOrg && coachOwner && (
-        <CoachHeader key={coachOwner} onStart={() => goTab(COACH_PATH)}
+        <CoachHeader key={coachOwner}
           onNotice={() => pushOpen({ pathname: '/notice', params: { date: today ?? undefined } })} />
       )}
       {/* 홈 밖의 탭은 위 막대가 없어 시계 자리를 막으로 덮는다(웹 data-top-veil) */}
@@ -1163,18 +1217,20 @@ export default function SiteScreen() {
           />
         ) : null
       ) : barShown ? (
-        <TabBar
+        /*
+         * AI 코치 하단 버튼이 하단바를 동그라미로 접었거나 접고 펴는 동안(dockHeld)은 그 층이 같은 그림을 대신 그린다 — 진짜 하단바는 보이지도
+         * VoiceOver 에 읽히지도 않게 둔다(같은 칸이 두 번 잡히지 않게). 누름은 펼치는 0.4초 동안만 받는다(dockBarTouch) — 그 사이 누른 탭이
+         * 그 탭으로 가게(대신 그린 그림과 칸 자리가 같다). 접히는 동안 · 다 접힌 동안은 받지 않는다
+         */
+        <View
           key="main"
-          tabs={tabs.filter(t => t.href !== COACH_PATH)}
-          active={
-            pressed ??
-            sportRoot ??
-            /* 기록은 제 탭이 있으면(판 15 · 13 탭) 그 탭, 판 14 탭이면 투구 탭 안 — 다른 탭에서 기록을 열어도 하나뿐인 기록 탭에 불 */
-            (showPitch ? '/videos' : showHome ? '/today' : showCoach ? COACH_PATH : showRecords ? (recordsTab ? RECORDS_PATH : '/videos') : showNutrition ? '/nutrition' : active)
-          }
-          onPress={pressTab}
-          popTo={atSportRoot ? null : sportRoot}
-        />
+          pointerEvents={dockHeld && !dockBarTouch ? 'none' : 'box-none'}
+          accessibilityElementsHidden={dockHeld}
+          importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
+          style={[StyleSheet.absoluteFill, dockHeld && styles.held]}
+        >
+          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab} popTo={atSportRoot ? null : sportRoot} />
+        </View>
       ) : null}
     </View>
   );
@@ -1183,6 +1239,7 @@ export default function SiteScreen() {
 const styles = StyleSheet.create({
   web: { flex: 1 },
   loading: { alignItems: 'center', justifyContent: 'center' },
+  held: { opacity: 0 },
   offline: {
     flex: 1,
     alignItems: 'center',

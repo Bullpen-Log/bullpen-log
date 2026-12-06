@@ -203,6 +203,7 @@ test('iOS restores the destination orientation after leaving comparison and canc
     '~/lib/ui': { useTheme: () => 'light' }, '~/shell/app-update': { useAppUpdateOnReturn() {} },
     '~/lib/prefs': { usePrefs: () => ({ theme: 'system' }), prefsReady: Promise.resolve(), currentPrefs: () => ({ theme: 'system' }) },
     '../../modules/bullpen-native': { BullpenNative: {} }, '~/shell/intro': { hideSplashUnlessIntro() {} },
+    '~/coach/dock': { CoachDock: 'dock', useDockStack: () => [] },
   };
   const render = appModule('app/_layout.tsx', mocks).default;
   const visit = next => { hook = 0; path = next; render(); };
@@ -217,4 +218,51 @@ test('iOS restores the destination orientation after leaving comparison and canc
   for (const apply of quiet) apply();
   visit('/pitch-reading');
   assert.deepEqual(applied, [0, 0, 3, 5]);
+});
+
+test('iOS keeps the comparison orientation while AI Coach is open over it (2026-12-06)', () => {
+  let path = '/pitch/compare';
+  let stack = [{ name: 'index', key: 'i' }, { name: 'pitch/compare', key: 'c' }];
+  const applied = [];
+  const effects = [];
+  let hook = 0;
+  let previousPath;
+  const jsx = (type, props) => ({ type, props });
+  const mocks = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: {
+      useRef: initial => (previousPath ??= { current: initial }),
+      useEffect(fn, deps) {
+        const index = hook++;
+        const prior = effects[index];
+        if (prior && deps.every((value, i) => value === prior.deps[i])) return;
+        prior?.cleanup?.();
+        effects[index] = { deps, cleanup: fn() };
+      },
+    },
+    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} } },
+    'expo-router': { router: { push() {} }, Stack: { Screen: 'screen' }, usePathname: () => path },
+    'expo-splash-screen': { preventAutoHideAsync() {} },
+    'expo-screen-orientation': { OrientationLock: { DEFAULT: 0, LANDSCAPE: 5, PORTRAIT_UP: 3 },
+      lockAsync: async orientation => { applied.push(orientation); } },
+    '~/shell/release': { useRelease() {}, useReleaseDecided: () => false },
+    '~/shell/transition': { whenStill(fn) { fn(); return () => {}; } },
+    '~/lib/ui': { useTheme: () => 'light' }, '~/shell/app-update': { useAppUpdateOnReturn() {} },
+    '~/lib/prefs': { usePrefs: () => ({ theme: 'system' }), prefsReady: Promise.resolve(), currentPrefs: () => ({ theme: 'system' }) },
+    '../../modules/bullpen-native': { BullpenNative: {} }, '~/shell/intro': { hideSplashUnlessIntro() {} },
+    '~/coach/dock': { CoachDock: 'dock', useDockStack: () => stack },
+  };
+  const render = appModule('app/_layout.tsx', mocks).default;
+  const visit = (next, routes) => { hook = 0; path = next; stack = routes; render(); };
+  const compare = [{ name: 'index', key: 'i' }, { name: 'pitch/compare', key: 'c' }];
+  visit('/pitch/compare', compare);
+  assert.deepEqual(applied, [0]);
+  /* 코치 대화 · 그 위 코치 설정 — 세로로 잠그지 않는다 */
+  visit('/coach-chat', [...compare, { name: 'coach-chat', key: 'k' }]);
+  visit('/coach-settings', [...compare, { name: 'coach-chat', key: 'k' }, { name: 'coach-settings', key: 's' }]);
+  visit('/pitch/compare', compare);
+  assert.deepEqual(applied, [0]);
+  /* 홈 위 코치는 예전처럼 세로 */
+  visit('/coach-chat', [{ name: 'index', key: 'i' }, { name: 'coach-chat', key: 'k2' }]);
+  assert.deepEqual(applied, [0, 3]);
 });

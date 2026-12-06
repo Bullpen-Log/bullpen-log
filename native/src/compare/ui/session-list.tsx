@@ -7,6 +7,8 @@ import { compareStorage, useCompareStore } from '~/compare/store';
 import { IconBtn } from '~/compare/ui/workspace-parts';
 import { READABLE } from '~/lib/layout';
 import { CONTROL, RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
+import { DOCK_CLEARANCE } from '~/coach/dock-model';
+import { useCoachDockSlot } from '~/coach/dock-store';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -59,6 +61,8 @@ export function CompareSessions({ onNew, onOpen, onBack }: { onNew: () => void; 
     }, () => { if (alive) setFailed(true); });
     return () => { alive = false; };
   }, [owner, version, retry]);
+  /* AI 코치 하단 버튼 — 기본 자리(왼쪽 아래). 목록 끝 줄이 그 밑에 깔리지 않게 그만큼 더 비운다 */
+  const dockReserve = useCoachDockSlot(null);
   const found = query ? entries?.filter(entry =>
     [entry.title, ...(Array.isArray(entry.labels) ? entry.labels : [])].some(label => typeof label === 'string' && label.toLocaleLowerCase().includes(query))
   ) : entries;
@@ -87,7 +91,7 @@ export function CompareSessions({ onNew, onOpen, onBack }: { onNew: () => void; 
           </View>
         ) : entries ? (
           <FlatList style={st.screen} data={found ?? []} keyExtractor={entry => entry.id}
-            contentContainerStyle={[st.list, { paddingBottom: inset.bottom + SPACE.side }]} keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[st.list, { paddingBottom: inset.bottom + SPACE.side + (dockReserve ? DOCK_CLEARANCE : 0) }]} keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => <SessionCard entry={item} onOpen={() => onOpen(item.id)} />}
             ListEmptyComponent={
               <View style={st.empty}>
