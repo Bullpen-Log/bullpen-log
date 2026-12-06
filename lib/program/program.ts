@@ -1358,17 +1358,11 @@ export const BASICS_MIN_AGE = 13;
 export type EligibilityInput = {
   /** 어느 프로그램의 자격인가 — 없으면 adult */
   audience?: ProgramAudience;
-  /** 기본기 4주를 다 마친 적이 있는가 — 성인 입문은 마치면 성인 프로그램이 열린다(2026-10-09) */
-  basicsDone?: boolean;
   /** 만 나이. 생년월일이 없으면 null */
   age: number | null;
-  /** 경력 이름(입문 · 초급 · 중급 · 상급). 안 골랐으면 null */
-  trainingLevel: string | null;
-  /** 가진 장비. 비어 있으면 아직 안 고른 것(§13-21 — '모두'로 보지 않는다) */
-  ownedEquipment: readonly string[];
 };
 
-export type EligibilityStep = 'birth' | 'level' | 'equipment';
+export type EligibilityStep = 'birth';
 
 export type Eligibility =
   | { ok: true }
@@ -1380,13 +1374,14 @@ export type Eligibility =
 export type ProgramBlock = { reason: string; action: string };
 
 /**
- * 프로필(나이 · 경력)로 이미 아는 막힘 — 고르기 화면(training/page.tsx)과 시작 자격이 같은 글을 쓴다. 나이를 모르면 나이는 안 본다
- * (시작 흐름이 묻는다). 성인: 만 18세 미만 · 입문(기본기를 마쳤으면 열림). 기본기: 만 13세 미만.
+ * 프로필(나이)로 이미 아는 막힘 — 고르기 화면(training/page.tsx)과 시작 자격이 같은 글을 쓴다. 나이를 모르면 나이는 안 본다
+ * (시작 흐름이 묻는다). 성인 프로그램: 만 13세 미만. 기본기: 만 13세 미만. 경력(trainingLevel · basicsDone)은 2026-12-06 부터 안 본다 —
+ * 옛 호출이 넘겨도 그대로 둔다.
  */
 export function profileBlock(input: {
   audience?: ProgramAudience;
   age: number | null;
-  trainingLevel: string | null;
+  trainingLevel?: string | null;
   basicsDone?: boolean;
 }): ProgramBlock | null {
   const basics = input.audience === 'basics';
@@ -1407,12 +1402,7 @@ export function profileBlock(input: {
       };
     }
   }
-  if (!basics && input.trainingLevel === '입문' && !input.basicsDone) {
-    return {
-      reason: '웨이트를 6개월 넘게 한 사람에게 맞춘 프로그램이에요.',
-      action: '스트렝스 파운데이션을 마치면 열려요. 건너뛴 날은 세지 않아요.',
-    };
-  }
+  /* 웨이트 경력은 막지 않는다 — 입문도 어느 프로그램이든 시작할 수 있다(2026-12-06 김민) */
   return null;
 }
 
@@ -1423,33 +1413,12 @@ export function profileBlock(input: {
  * 기본기는 덤벨 · 밴드(BASICS_REQUIRED_EQUIPMENT).
  */
 export function checkEligibility(input: EligibilityInput): Eligibility {
-  const audience = input.audience ?? 'adult';
   if (input.age == null) {
     return { ok: false, kind: 'ask', step: 'birth', message: '생년월일을 알려 주세요' };
   }
   const block = profileBlock(input);
   if (block) return { ok: false, kind: 'blocked', ...block };
-  if (input.trainingLevel == null) {
-    return {
-      ok: false,
-      kind: 'ask',
-      step: 'level',
-      message: '운동 경력을 골라 주세요',
-    };
-  }
-  if (input.ownedEquipment.length === 0) {
-    return {
-      ok: false,
-      kind: 'ask',
-      step: 'equipment',
-      message: '가진 장비를 골라 주세요',
-    };
-  }
-  const gear = equipmentBlock(
-    input.ownedEquipment,
-    audience === 'basics' ? BASICS_REQUIRED_EQUIPMENT : REQUIRED_EQUIPMENT
-  );
-  if (gear) return { ok: false, kind: 'blocked', ...gear };
+  /* 경력 · 장비는 묻지도 막지도 않는다 — 바로 시작할 수 있게(2026-12-06 김민) */
   return { ok: true };
 }
 

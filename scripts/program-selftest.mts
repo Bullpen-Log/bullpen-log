@@ -573,34 +573,15 @@ console.log('\n2) 시작 자격');
 /* 2026-10-16 필수 장비 일곱(바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 밴드 · 케이블) + 권장 둘 */
 const gym = ['바벨', '원판', '덤벨', '벤치', '철봉', '밴드', '케이블'];
 const full = [...gym, '메디신볼', '박스'];
-const base = {
-  age: 24,
-  trainingLevel: '중급',
-  ownedEquipment: full,
-};
+const base = { age: 24 };
 check('다 맞으면 시작', checkEligibility(base).ok);
 {
   const r = checkEligibility({ ...base, age: null });
   check('생년월일 없음 → 물음', !r.ok && r.kind === 'ask' && r.step === 'birth');
   /* 2026-10-14 사용자: 중학생부터(만 13세) — 16세 미만은 성장기 규칙(youthRx · 매우 높음 빼기) */
   check('만 17세 · 13세 → 시작', checkEligibility({ ...base, age: 17 }).ok && checkEligibility({ ...base, age: 13 }).ok);
-  const rLv = checkEligibility({ ...base, trainingLevel: null });
-  check('경력 없음 → 물음', !rLv.ok && rLv.kind === 'ask' && rLv.step === 'level');
-  const rIn = checkEligibility({ ...base, trainingLevel: '입문' });
-  check('입문 → 막힘', !rIn.ok && rIn.kind === 'blocked');
-  const rE = checkEligibility({ ...base, ownedEquipment: [] });
-  check(
-    '장비 안 고름 → 물음(모두로 보지 않음)',
-    !rE.ok && rE.kind === 'ask' && rE.step === 'equipment'
-  );
-  const rM = checkEligibility({ ...base, ownedEquipment: gym });
-  check('메디신볼 · 박스 없음 → 시작(필수 아님)', rM.ok);
-  const rD = checkEligibility({ ...base, ownedEquipment: gym.filter((e) => e !== '케이블') });
-  check(
-    '케이블 없음 → 막힘, 조사',
-    !rD.ok && rD.kind === 'blocked' && rD.reason.startsWith('케이블이'),
-    !rD.ok && rD.kind === 'blocked' ? rD.reason : ''
-  );
+  /* 2026-12-06 김민: 경력 · 장비는 묻지도 막지도 않는다 — 입문도, 장비를 안 골라도 바로 시작 */
+  check('입문 · 경력 없음 · 장비 없음도 막지 않음(나이만 봄)', profileBlock({ age: 24, trainingLevel: '입문' }) === null && profileBlock({ age: 24, trainingLevel: null }) === null);
   check(
     '선택 운동 = 메디신볼로 던지는 칸만(맨몸 점프 · 돌리는 코어로 채운 칸 · 다른 칸은 아님)',
     isOptionalProgramExercise({ programSlot: { variant: 'medball' }, equipment: ['메디신볼'] }) &&
@@ -613,24 +594,17 @@ check('다 맞으면 시작', checkEligibility(base).ok);
 }
 
 {
-  /* 기본기 · 성인 입문(2026-10-09) */
-  const kid = { ...base, audience: 'basics' as const, age: 15, trainingLevel: '입문', ownedEquipment: ['맨몸', ...BASICS_REQUIRED_EQUIPMENT] };
-  check('기본기: 만 15세 입문 · 덤벨 · 밴드 → 시작', checkEligibility(kid).ok);
-  const rBm = checkEligibility({ ...kid, ownedEquipment: ['맨몸'] });
-  check('파운데이션: 맨몸만 → 막힘(보통 헬스장 장비 여섯, 2026-12-05)', !rBm.ok && rBm.kind === 'blocked' && rBm.reason.startsWith('바벨, 원판, 덤벨, 벤치, 케이블, 밴드가'), !rBm.ok && rBm.kind === 'blocked' ? rBm.reason : '');
+  /* 기본기 · 나이(2026-10-09) */
+  const kid = { audience: 'basics' as const, age: 15 };
+  check('기본기: 만 15세 → 시작', checkEligibility(kid).ok);
   const r12 = checkEligibility({ ...kid, age: 12 });
   check('기본기: 만 12세 → 막힘', !r12.ok && r12.kind === 'blocked' && r12.reason.includes('13세'));
   check('기본기: 만 13세 → 시작', checkEligibility({ ...kid, age: 13 }).ok);
-  check('기본기: 성인 중급도 → 시작', checkEligibility({ ...base, audience: 'basics' }).ok);
-  const rBe = checkEligibility({ ...kid, ownedEquipment: [] });
-  check('기본기: 장비 안 고름 → 물음', !rBe.ok && rBe.kind === 'ask' && rBe.step === 'equipment');
+  check('기본기: 성인도 → 시작', checkEligibility({ ...base, audience: 'basics' }).ok);
   const r12a = checkEligibility({ ...base, age: 12 });
   check('성인 프로그램: 만 12세 → 막힘(13세부터)', !r12a.ok && r12a.kind === 'blocked' && r12a.reason.includes('13세'));
   const r10 = checkEligibility({ ...base, age: 10 });
   check('성인: 만 10세 → 막힘, 할 일은 오늘 운동 만들기(2026-10-20 직접 고르기를 뺌)', !r10.ok && r10.kind === 'blocked' && r10.action.includes('오늘 운동 만들기'));
-  const rNov = checkEligibility({ ...base, trainingLevel: '입문' });
-  check('성인 입문 · 파운데이션 안 마침 → 막힘, 할 일은 스트렝스 파운데이션', !rNov.ok && rNov.kind === 'blocked' && rNov.action.includes('스트렝스 파운데이션'));
-  check('성인 입문 · 기본기 마침 → 시작', checkEligibility({ ...base, trainingLevel: '입문', basicsDone: true }).ok);
   check('고르기 화면 막힘 = 시작 자격 막힘', eq(profileBlock({ age: 12, trainingLevel: '초급' }), { reason: r12a.ok ? '' : (r12a as { reason: string }).reason, action: r12a.ok ? '' : (r12a as { action: string }).action }));
   /* 보조 메뉴(2026-10-14) — 본운동은 고정, 보조는 그날 본운동에 맞춘 칸을 세션마다 후보 전체를 돌며 고른다 */
   {

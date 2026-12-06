@@ -16,7 +16,6 @@ import {
   type VariantKey,
   type VariantKind,
 } from '@/lib/program/program';
-import { withJosa } from '@/lib/korean';
 import { HowTo } from '~/armcare/parts';
 import { act } from '~/mechanics/parts';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -314,7 +313,6 @@ export default function ProgramStartScreen() {
   const needLevel = ps ? ps.level == null : false;
   const birthAge = needBirth ? ageOf(draft.birth) : null;
   const birthBlock: ProgramBlock | null = needBirth && birthAge != null ? profileBlock({ audience, age: birthAge, trainingLevel: null }) : null;
-  const levelBlock: ProgramBlock | null = needLevel && draft.level ? profileBlock({ audience, age: null, trainingLevel: draft.level, basicsDone: ps?.basicsDone }) : null;
   const required = choice.required;
   const missing = required.filter((e) => !draft.owned.includes(e));
   const recommended = audience === 'basics' ? [] : RECOMMENDED_EQUIPMENT.filter((e) => !required.includes(e));
@@ -339,13 +337,7 @@ export default function ProgramStartScreen() {
       ? '생년월일을 적어 주세요.'
       : birthBlock
         ? birthBlock.reason
-        : needLevel && !draft.level
-          ? '웨이트 경력을 골라 주세요.'
-          : levelBlock
-            ? levelBlock.reason
-            : missing.length > 0
-              ? `${withJosa(missing.join(' · '), '이/가')} 있어야 시작할 수 있어요.`
-              : null;
+        : null; /* 경력 · 장비는 막지 않는다(2026-12-06 김민) */
     note = blockedNote;
     primary = scheduledOnly
       ? phase === 'registering'
@@ -446,7 +438,6 @@ export default function ProgramStartScreen() {
                     <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
                   </Press>
                 ))}
-                {levelBlock ? <Blocked b={levelBlock} c={c} /> : null}
               </View>
             ) : null}
             <View style={{ gap: 12 }}>
@@ -536,7 +527,6 @@ export default function ProgramStartScreen() {
                     <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
                   </Press>
                 ))}
-                {levelBlock ? <Blocked b={levelBlock} c={c} /> : null}
               </View>
             ) : null}
             <View style={{ gap: 8 }}>

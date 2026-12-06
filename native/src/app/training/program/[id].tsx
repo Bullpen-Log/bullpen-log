@@ -14,6 +14,8 @@ import {
   type PerWeek,
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
+import { rpc, RpcError } from '~/lib/rpc';
+import { toast } from '~/shell/toast';
 import { act } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
@@ -24,7 +26,7 @@ import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { openCheckin } from '~/shell/web-nav';
 import { OVER, OVER_SHADOW, PhotoBadges, PhotoFace, PROGRAM_COVERS } from '~/training/program-cards';
-import { useTrainingToday } from '~/training/program/data';
+import { newRequestId, useTrainingToday } from '~/training/program/data';
 import { RepinSheet } from '~/training/today/program-start';
 import { FlowBar, FooterActions, type FooterAction } from '~/videos/flow-parts';
 
@@ -55,6 +57,9 @@ export default function ProgramDetailScreen() {
   const [repin, setRepin] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  /* 등록 요청 번호 — 다시 눌러도(응답 유실) 같은 번호라 둘이 생기지 않는다(서버 startProgram) */
+  const requestId = useRef<string | null>(null);
 
   /* 다른 화면(오늘 운동 · 체크인)에서 돌아오면 판정을 다시 읽는다 */
   const focused = useRef(false);
@@ -114,6 +119,33 @@ export default function ProgramDetailScreen() {
       },
     ]);
 
+  /* 정해 둔 운동만 하는 프로그램은 시작 준비 없이 여기서 바로 등록한다(2026-12-06 김민 — 경력 · 장비는 묻지 않는다) */
+  const startNow = async () => {
+    if (starting) return;
+    requestId.current ??= newRequestId();
+    setStarting(true);
+    setError(null);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      const r = await rpc<{ ok: true } | { error: string; code?: string }>('program.startProgram', { programId: choice.id, perWeek, requestId: requestId.current });
+      if ('ok' in r) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        toast('프로그램을 시작했어요');
+        void reload();
+        if (router.canDismiss()) router.dismissAll();
+        router.push('/training-today' as Href);
+        return;
+      }
+      if (r.code === 'exists') await reload();
+      setError(r.error);
+    } catch (e) {
+      if (e instanceof RpcError && e.code === 'redirect' && e.to) router.push(e.to as Href);
+      else setError('신호가 약해요. 다시 눌러 주세요.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
   /* 아래 고정 단추 — 서버 판정 그대로 */
   let primary: FooterAction | null = null;
   let note: string | null = null;
@@ -138,7 +170,11 @@ export default function ProgramDetailScreen() {
     note = '오늘은 운동 일정을 이미 만들어서, 프로그램은 내일 시작할 수 있어요.';
   } else if (blocked) {
     note = `${blocked.reason} ${blocked.action}`;
+  } else if (isScheduledOnly(def, perWeek) && !ps.needBirth) {
+    primary = { label: '프로그램 시작', busy: starting, onPress: () => void startNow() };
+    note = error;
   } else {
+    /* 고를 운동이 있는 프로그램 · 생년월일이 없는 옛 계정은 시작 준비에서 */
     primary = { label: '시작 준비', onPress: () => router.push({ pathname: '/training/program-start' as never, params: { id: choice.id, perWeek: String(perWeek) } }) };
   }
 
