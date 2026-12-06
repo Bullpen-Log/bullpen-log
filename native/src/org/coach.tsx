@@ -14,7 +14,7 @@ import { EVENT_STATUS_LABEL } from '@/lib/org/lesson-pitch';
 import { COMMENT_KIND_LABEL } from '@/lib/org/comments';
 import type { loadInbox } from '@/app/actions/app-lesson';
 import type { loadTeamTraining } from '@/app/actions/app-team';
-import { openDugout, setSpaceTab, spaceNow } from '~/org/space-store';
+import { setSpaceTab, spaceNow } from '~/org/space-store';
 import { withJosa } from '@/lib/korean';
 import { WATCH_KINDS, WATCH_LABEL, type WatchKind } from '@/lib/org/watch';
 import { orgRecordHref, spaceKeyOf } from '@/lib/org/space-nav';
@@ -547,6 +547,7 @@ function MoreTab({ space, c }: { space: MySpace; c: Palette }) {
     await reload();
   };
   const who = memberWord(space);
+  const invite = !!data?.canInviteCoach && !data.staff;
   const share = (code: string, role: 'PLAYER' | 'STAFF') =>
     void Share.share({
       message:
@@ -584,14 +585,14 @@ function MoreTab({ space, c }: { space: MySpace; c: Palette }) {
       )}
       {/* 묶음 하나 = 카드 하나(계약 9-3) — 줄마다 카드를 세우지 않는다 */}
       <Card c={c} style={{ paddingVertical: 0 }}>
-        <MoreRow title="공지" sub={`${who}에게 알릴 것을 써요. ${who} 화면에 보여요.`} onPress={() => router.push(`/org/notices?org=${space.orgId}` as Href)} c={c} />
+        {/* 덕아웃 열기는 뺐다(2026-12-06 김민 — 싱커 앱에 덕아웃 없음) */}
+        <MoreRow title="공지" sub={`${who}에게 알릴 것을 써요. ${who} 화면에 보여요.`} onPress={() => router.push(`/org/notices?org=${space.orgId}` as Href)} last={space.kind !== 'LESSON' && !invite} c={c} />
         {space.kind === 'LESSON' ? (
-          <MoreRow title="예정 활동" sub="덕아웃 예약 없이 잡은 레슨 시간 · 지도 확인" onPress={() => router.push(`/org/schedule?org=${space.orgId}` as Href)} c={c} />
+          <MoreRow title="예정 활동" sub="덕아웃 예약 없이 잡은 레슨 시간 · 지도 확인" onPress={() => router.push(`/org/schedule?org=${space.orgId}` as Href)} last={!invite} c={c} />
         ) : null}
-        {data?.canInviteCoach && !data.staff ? (
-          <MoreRow title={busy === 'STAFF' ? '만드는 중…' : '코치 초대 코드 만들기'} sub="함께 볼 코치에게 보내는 한 번짜리 코드" onPress={() => void make('STAFF')} c={c} />
+        {invite ? (
+          <MoreRow title={busy === 'STAFF' ? '만드는 중…' : '코치 초대 코드 만들기'} sub="함께 볼 코치에게 보내는 한 번짜리 코드" onPress={() => void make('STAFF')} last c={c} />
         ) : null}
-        <MoreRow title="덕아웃 열기" sub="레슨 예약 · 수강권 · 결제는 덕아웃에서 해요" onPress={openDugout} last c={c} />
       </Card>
       <View style={{ gap: 6 }}>
         <GroupTitle title="PC 에서 관리" c={c} />

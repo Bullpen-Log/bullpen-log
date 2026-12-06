@@ -12,7 +12,7 @@ import { TalkToggle } from '~/org/thread';
 import { LoadState, useLoad } from '~/community/parts';
 import { TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Card, Empty, GroupTitle, KIND_WORD, Primary, dayLabel, scopeText, st } from '~/org/parts';
-import { openDugout, setOrgReturn, setSpaceTab } from '~/org/space-store';
+import { setOrgReturn, setSpaceTab } from '~/org/space-store';
 import { LinkStatus } from '~/org/link-status';
 
 /**
@@ -305,14 +305,13 @@ function MyTraining({ space }: { space: MySpace }) {
   );
 }
 
-/** 선수 공간 '더보기' — 보여 줄 기록 · 소속 관리(나가기는 여기 안) · 코드로 들어가기 · 덕아웃 열기 · 설정 */
+/** 선수 공간 '더보기' — 보여 줄 기록 · 소속 관리(나가기는 여기 안) · 코드로 들어가기 · 설정(덕아웃 열기는 2026-12-06 뺌) */
 function PlayerMore({ space }: { space: MySpace }) {
   const c = usePalette();
   const rows = [
     { title: '보여 줄 기록', sub: '코치가 볼 수 있는 내 기록을 고르거나 바꿔요', onPress: () => share(space.memberId!) },
     { title: '소속 관리', sub: '들어간 팀 · 레슨장 · 지난 소속 · 나가기', onPress: () => router.push('/org' as Href) },
     { title: '코드로 들어가기', sub: '다른 팀 · 레슨장의 초대 코드를 넣어요', onPress: () => router.push('/org/join' as Href) },
-    { title: '덕아웃 열기', sub: '레슨 예약 · 수강권 · 장터는 덕아웃에서 해요', onPress: openDugout },
     { title: '설정', sub: '테마 · 단위 · 앱 판', onPress: () => router.push('/settings' as Href) },
   ];
   return (

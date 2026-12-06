@@ -68,7 +68,7 @@ import { drainOutbox, setOutboxOwner } from '~/workout/outbox';
 import { drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { PitchTab } from '~/pitch/tab';
-import { DEFAULT_SPORT_BARS, DEFAULT_TABS, TAB_BAR_HEIGHT, TabBar, useTabBarOcclusion, type ShellTab, type SportKey } from '~/shell/tab-bar';
+import { DEFAULT_SPORT_BARS, DEFAULT_TABS, TAB_BAR_HEIGHT, TabBar, useTabBarOcclusion, withoutDugout, type ShellTab, type SportKey } from '~/shell/tab-bar';
 import { TabPager } from '~/shell/tab-pager';
 import { ClockVeil } from '~/shell/clock-veil';
 import { ME, ORG_LOST, orgRecordHref, parseOrgOpen, targetTab, type SpaceSide, type OpenTarget, type OpenRecord } from '@/lib/org/space-nav';
@@ -933,8 +933,9 @@ export default function SiteScreen() {
       return openNative(msg.path);
     }
     if (msg.t === 'tabs' && Array.isArray(msg.items)) {
-      setTabs(msg.items);
-      setMenuTabs(msg.items);
+      const items = withoutDugout(msg.items as ShellTab[]);
+      setTabs(items);
+      setMenuTabs(items);
       const sp = msg.sports;
       if (sp && Array.isArray(sp.pitch) && Array.isArray(sp.hit)) setSportBars({ pitch: sp.pitch, hit: sp.hit });
       return;
@@ -967,7 +968,9 @@ export default function SiteScreen() {
     if (msg.t === 'adopt' && msg.items) return void adoptWebValues(msg.items, WEB_RAW_KEYS).then(reloadPrefs);
     if (msg.t === 'menu' && Array.isArray(msg.groups))
       return setMenu({
-        groups: msg.groups,
+        groups: (msg.groups as MenuGroup[])
+          .map((g) => ({ ...g, items: withoutDugout(g.items ?? []) }))
+          .filter((g) => g.items.length > 0),
         nickname: String(msg.nickname ?? ''),
         avatarUrl: typeof msg.avatarUrl === 'string' ? msg.avatarUrl : null,
         isAdmin: msg.isAdmin === true,
