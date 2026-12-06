@@ -651,7 +651,8 @@ const JUGGERNAUT: ProgramDef = {
   build: (day, week, _perWeek, light) => {
     const block = Math.floor((week - 1) / 4);
     const sets = JUGGERNAUT_WAVES[block][(week - 1) % 4];
-    const items = strengthDay(day, light, 3, (v, pick, rest) => item(v, 'pct', sets, rest, { cycle: block, pick }));
+    /* 데드리프트는 마지막 세 세트만(본 세트 · 기록 세트) — 허리, 빌드업 보충 3×5 와 같은 까닭(2026-12-06 김민) */
+    const items = strengthDay(day, light, 3, (v, pick, rest) => item(v, 'pct', v === 'hinge' ? sets.slice(-3) : sets, rest, { cycle: block, pick }));
     return { label: ['쌓기', '올리기', '기록', '가볍게'][(week - 1) % 4], items };
   },
 };

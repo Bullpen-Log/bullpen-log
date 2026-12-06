@@ -302,11 +302,14 @@ check(
     return new Set(all).size !== all.length;
   });
   check(
-    '웨이브 = 주 3번 스쿼트 · 벤치 · 데드리프트, 모든 칸 정해 둔 운동, 다음 같은 날 · 한 주 안 겹침 없음',
+    '웨이브 = 주 3번 스쿼트 · 벤치 · 데드리프트(3세트), 모든 칸 정해 둔 운동, 다음 같은 날 · 한 주 안 겹침 없음',
     eq(programDef('juggernaut-5s')?.perWeek, [3]) &&
       eq([1, 2, 3].map((d) => dayPlan(jug, d).items[0].variant), ['squat', 'push', 'hinge']) &&
       allDays(jug).every((dp) => dp.items.every((x) => (x.pick?.length ?? 0) > 0)) &&
       allDays(jug).every((dp) => dp.items.filter((x) => x.variant === 'antiRotation' || x.variant === 'coreStab').length === 1) &&
+      /* 데드리프트는 마지막 세 세트만(허리, 2026-12-06) */
+      allDays(jug).every((dp, i) => (i + 1) % 3 !== 0 || dp.items[0].sets.length === 3) &&
+      eq(dayPlan(jug, 1).items[0].sets.length, 5) &&
       repeat.length === 0 &&
       weekDup.length === 0,
     `${repeat.join()} / ${weekDup.join()}`
