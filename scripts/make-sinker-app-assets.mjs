@@ -3,7 +3,7 @@
  *
  *   node scripts/make-sinker-app-assets.mjs
  *
- *   native/assets/icon.png    1024 · 흰 바탕 꽉 채움(아이폰은 투명 모서리를 검게 칠한다) · 로고 높이 한 변의 50%
+ *   native/assets/icon.png    1024 · 네이비 바탕 꽉 채움(앱 네이비 테마 page, 2026-12-06 김민) · 로고 높이 한 변의 50%
  *   native/assets/splash.png  1024 · 투명 바탕(바탕색은 app.json splash.backgroundColor) · 앱 인트로와 같은 입체 S
  *
  * app.json의 300pt 시작 이미지 안에 인트로의 150pt 로고 칸을 맞춰 그린다.
@@ -14,6 +14,7 @@ import sharp from 'sharp';
 import { MARK_FRAME, MARK_RENDER } from '../native/src/shell/mark-path.ts';
 
 const BRAND = '#0297e4';
+const NAVY = '#0b1220'; // native/src/lib/design-tokens.ts NAVY.page
 const MARK_W = 1006;
 const MARK_H = 1001;
 const MARK_PATH =
@@ -32,7 +33,7 @@ function svg(size, ratio, ground) {
 
 writeFileSync(
   'native/assets/icon.png',
-  await sharp(Buffer.from(svg(1024, 0.5, '#ffffff'))).flatten({ background: '#ffffff' }).png().toBuffer()
+  await sharp(Buffer.from(svg(1024, 0.5, NAVY))).flatten({ background: NAVY }).png().toBuffer()
 );
 const splashSize = 1024;
 const scale = (splashSize / 2) / MARK_FRAME.height;
