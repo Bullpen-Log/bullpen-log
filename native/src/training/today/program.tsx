@@ -271,7 +271,7 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
 const st = StyleSheet.create({
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  photo: { height: 168, justifyContent: 'flex-end' },
+  photo: { height: 216, justifyContent: 'flex-end' },
   live: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(15,23,42,0.55)' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ade80' },
   liveText: { color: OVER.ink, fontSize: 12, fontWeight: '700' },
