@@ -132,14 +132,15 @@ jobs:
     concurrency:
       group: ios-native-build-${{ github.ref }}
       cancel-in-progress: false
-    # Expo SDK 58 · React Native 0.88 은 Xcode 26 이상 — macos-26 의 기본 Xcode 가 26.x 다
-    runs-on: macos-26
+    # Apple 은 2027년 4월부터 새 업로드에 iOS 27 이상 SDK를 요구한다.
+    runs-on: xcode-27
     # RN · Hermes 까지 처음부터 컴파일해서 옛 앱보다 오래 걸린다(윤호 맥북 M 시리즈에서 12분, GitHub 맥은 더)
     timeout-minutes: 60
     defaults:
       run:
         working-directory: native
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       NO_COLOR: '1'
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -150,6 +151,18 @@ jobs:
       KAKAO_NATIVE_APP_KEY: ${{ secrets.KAKAO_NATIVE_APP_KEY }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Xcode와 iOS SDK 확인
+        id: sdk
+        run: |
+          xcodebuild -version
+          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          if ! [[ "$SDK_VERSION" =~ ^([0-9]+)(\.[0-9]+)*$ ]] || (( BASH_REMATCH[1] < 27 )); then
+            echo "::error title=iOS SDK 버전이 낮거나 잘못됨::iOS 27 이상 SDK 필요 (감지된 버전: $SDK_VERSION)"
+            exit 1
+          fi
+          echo "version=$SDK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "iOS SDK $SDK_VERSION"
 
       - uses: actions/setup-node@v7
         with:
@@ -225,6 +238,7 @@ jobs:
         id: check
         env:
           BUILD: ${{ steps.version.outputs.build }}
+          SDK_VERSION: ${{ steps.sdk.outputs.version }}
         run: |
           APP="$RUNNER_TEMP/Sinker.xcarchive/Products/Applications/Sinker.app"
           plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
@@ -237,6 +251,12 @@ jobs:
           echo "::notice title=Installed app names verified::ko=싱커 · en/default=Sinker"
           test "$(plist CFBundleIdentifier)" = "com.sinker.app"
           test "$(plist CFBundleVersion)" = "$BUILD"
+          ARCHIVE_SDK=$(plist DTSDKName)
+          if [ "$ARCHIVE_SDK" != "iphoneos$SDK_VERSION" ]; then
+            echo "::error title=아카이브 SDK 불일치::예상 iphoneos$SDK_VERSION / 실제 $ARCHIVE_SDK"
+            exit 1
+          fi
+          echo "::notice title=아카이브 iOS SDK 확인::$ARCHIVE_SDK"
           MSG="앱이 만들어졌다 — $(plist CFBundleDisplayName) $(plist CFBundleShortVersionString) ($BUILD) · $(plist CFBundleIdentifier) · 최소 iOS $(plist MinimumOSVersion) · $(lipo -archs "$APP/Sinker") · $(du -sh "$APP" | cut -f1)"
           echo "::notice title=굽기 성공::$MSG"
           echo "### $MSG" >> "$GITHUB_STEP_SUMMARY"

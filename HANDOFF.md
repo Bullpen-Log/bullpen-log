@@ -1,3 +1,7 @@
+## Kim Min — 2026-12-07 · Sinker TestFlight build SDK
+
+- Sinker archives now use GitHub's Xcode 27 runner with Xcode 27.2 selected. CI checks for iOS SDK 27 or later before installing dependencies and verifies the archive's SDK before upload. This addresses ITMS-90725 for Sinker. Keep the App Store Connect team and the app's minimum iOS version as configured.
+
 ## 맥 미니 전체 총괄 · 김민에게 — 2026-12-06 · AI 코치 3D 용어와 동의 철회
 
 - 김민이 합친 3D 표기와 메카닉 분류 표기를 유지한다. 코치가 양쪽 용어를 같은 저장 키로 찾아 주고, 선택한 리포트는 실제 촬영일과 화면 항목명, 판정된 지표만 넘긴다. 근거 노트의 검토 이력과 기존 드릴 분류·진행 기록을 보존한다.
