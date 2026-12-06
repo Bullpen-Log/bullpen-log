@@ -424,10 +424,25 @@ check(
     '4세트 × 5회 70kg → 5회+ 70kg · +는 2개 남기고',
   prescriptionLine(rxOf(jug, 13, 'squat'), { kgs: [70, 70, 70, 70, 70] })
 );
-check(
-  '최고까지 올리기 한 줄',
-  prescriptionLine(rxOf(ws, 1, 'squat')) === '준비 세트로 올려 5회 1세트 · 1개 남기고'
-);
+{
+  /* 스퍼트 최고 세트 + 백오프 2세트(2026-12-06) — 무게를 알면 세트마다(본 세트 · 10% 줄여) */
+  const top = rxOf(ws, 1, 'squat');
+  const held = { date: '2026-12-01', prescribedReps: 5, reserve: 1, light: false, adjusted: false, halfDone: true, lastWeightKg: 100, lastReps: 5, rir: 1, hitReps: true, mode: 'reserve' as const };
+  const w = weighItem(top, { equipment: ['바벨'] }, { adjusted: false, gapDays: null, history: [held], tmKg: null });
+  const dl = rxOf(ws, 7, 'hinge');
+  check(
+    '최고까지 올리기 + 백오프 — 본 세트 기준 · 세트마다 무게 · 한 줄',
+    top.reps === 5 &&
+      top.reserve === 1 &&
+      top.sets.length === 3 &&
+      eq(w.kgs, [100, 90, 90]) &&
+      prescriptionLine(top) === '준비 세트로 올려 5회 1세트 · 1개 남기고 → 10% 줄여 5회 2세트' &&
+      prescriptionLine(top, { kgs: w.kgs ?? undefined }) === '준비 세트로 올려 5회 1세트 · 1개 남기고 → 90kg 5회 2세트' &&
+      dl.sets.length === 3 &&
+      dl.reps === 3,
+    `${prescriptionLine(top)} | ${w.kgs}`
+  );
+}
 check(
   '템포 한 줄(트라이페이직)',
   prescriptionLine(rxOf(TRI, 1, 'squat')) === '4세트 × 3회 · 3개 남기고 · 5초 동안 내리기' &&
@@ -2406,6 +2421,23 @@ const oldJson = {
       e.reserve === 2 &&
       e.hitReps &&
       e.mode === 'pct'
+  );
+  /* 스퍼트 최고 세트 + 백오프 — 무게를 모르는 첫 회도 세트 목표를 실어 다음 무게 기준이 본 세트(백오프 아님) */
+  const topFe = freezeProgramExercise(src(), rxOf(plan('ws4sb'), 1, 'squat'), { suggestedKg: null });
+  const te = historyEntry(
+    '2026-12-01',
+    topFe,
+    [
+      [20, 8],
+      [100, 5],
+      [90, 5],
+      [90, 5],
+    ].map(([w, r], i) => ({ setNo: i + 1, weightKg: w, reps: r, rir: i === 1 ? 1 : 4 }))
+  );
+  check(
+    '최고 세트 + 백오프 판 기록 — 첫 회도 세트 목표, 기준은 본 세트 · 여유 1',
+    topFe.setTargets?.length === 3 && te.lastWeightKg === 100 && te.rir === 1 && te.reserve === 1 && te.hitReps,
+    `${te.lastWeightKg} ${te.rir} ${te.reserve}`
   );
   const warm = historyEntry(
     '2026-10-01',

@@ -484,21 +484,25 @@ export function weighItem(
     return { suggestion: r.suggestion, kgs: r.kgs };
   }
   const linear = rx.mode === 'linear';
-  return {
-    suggestion: suggestWeight({
-      kind,
-      bigLower: rx.slot === 'bigLower',
-      reps: rx.reps,
-      reserve: linear ? LINEAR_FIRST_RESERVE : rx.reserve,
-      light: rx.light,
-      adjusted: ctx.adjusted,
-      gapDays: ctx.gapDays,
-      history: ctx.history,
-      ...(linear ? { linearStep: linearStep(rx.variant, kind) } : {}),
-      ...(ctx.holdProgress ? { holdProgress: ctx.holdProgress } : {}),
-    }),
-    kgs: null,
-  };
+  const suggestion = suggestWeight({
+    kind,
+    bigLower: rx.slot === 'bigLower',
+    reps: rx.reps,
+    reserve: linear ? LINEAR_FIRST_RESERVE : rx.reserve,
+    light: rx.light,
+    adjusted: ctx.adjusted,
+    gapDays: ctx.gapDays,
+    history: ctx.history,
+    ...(linear ? { linearStep: linearStep(rx.variant, kind) } : {}),
+    ...(ctx.holdProgress ? { holdProgress: ctx.holdProgress } : {}),
+  });
+  /* 최고 세트 뒤 백오프(SetRx.pct = 본 세트 무게의 비율) — 세트마다 무게 */
+  const kg = suggestion?.kg ?? null;
+  const kgs =
+    kg != null && rx.sets.some((s) => s.pct != null)
+      ? rx.sets.map((s) => (s.pct == null ? kg : roundToUnit(kg * s.pct, kind)))
+      : null;
+  return { suggestion, kgs };
 }
 
 /** lb 로 보는 사람의 화면 값 — kg 추천을 lb 로 바꿔 장비 단위(UNIT_LB)로. 장비를 안 주면 원판(5lb) */

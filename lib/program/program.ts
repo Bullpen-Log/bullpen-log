@@ -236,7 +236,7 @@ export type WeightMode = 'pct' | 'linear' | 'reserve' | 'none';
 
 export type SetRx = {
   reps: number;
-  /** pct 방식 — TM 비율(0.65 = 65%) */
+  /** pct 방식 — TM 비율(0.65 = 65%). reserve 방식의 최고 세트(top)에선 본 세트 무게의 비율(백오프 0.9 — weighItem 이 세트마다 무게를 낸다) */
   pct?: number;
   /** reserve 방식 — 목표 여유(몇 개 남기고) */
   reserve?: number | null;
@@ -691,14 +691,14 @@ const WS4SB: ProgramDef = {
   phases: [
     { when: '1~2주', title: '스쿼트로 힘 올리기', text: '무거운 날 스쿼트를 5회 최고 무게까지 들어요' },
     { when: '3주', title: '데드리프트로 바꾸기', text: '무거운 날 데드리프트를 3회 최고 무게까지 들어요' },
-    { when: '4주', title: '가볍게 마무리', text: '점프 · 던지기 양을 줄이고 데드리프트를 한 번 더 들어요' },
+    { when: '4주', title: '최고 무게 확인하기', text: '점프 · 던지기 양을 줄이고 데드리프트 최고 무게를 다시 들어요' },
   ],
   how: '무거운 날 · 점프 날 · 상체 날을 차례로 해요. 매번 점프나 메디신볼 던지기로 몸을 먼저 빠르게 써요',
   why: '무겁게 드는 힘과 빠르게 쓰는 힘을 같이 키워요. 시즌 전에 짧게 구속을 끌어올릴 때 맞아요',
   fit: '근력 바탕이 있고 폭발력을 짧게 키우고 싶은 분',
   detail: [
     'A 무거운 날 · B 점프 날 · C 상체 날을 차례로 해요. 날마다 점프나 메디신볼 던지기를 먼저 해요.',
-    '무거운 날은 준비 세트로 올라가 본 세트 하나를 1개 남기고 해요. 1~2주는 스쿼트 5회, 3~4주는 데드리프트 3회예요.',
+    '무거운 날은 준비 세트로 올라가 본 세트 하나를 1개 남기고 한 뒤, 10% 줄여 2세트 더 해요. 1~2주는 스쿼트 5회, 3~4주는 데드리프트 3회예요.',
     '점프 · 던지기는 2 · 3주에 한 세트 늘리고 4주에 한 세트 줄여요. 점프 날 던지기는 회전 던지기와 앞으로 던지기예요.',
     '상체로 최고 무게를 드는 날은 없어요. 머리 위 밀기는 보조로만 가볍게 해요.',
     '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
@@ -722,6 +722,8 @@ const WS4SB: ProgramDef = {
     const [cv, cname] = cycle(STRENGTH_CORE, day);
     const core = item(cv, 'none', reps(2, 10), 60, { pick: [cname] });
     const squatWeeks = week <= 2;
+    /* 본 세트 하나 뒤 10% 줄여 2세트(백오프) — 본 세트 하나로는 한 주 큰 하체 자극이 모자라다(2026-12-06 김민) */
+    const topSets = (n: number): SetRx[] => [{ reps: n, reserve: 1, pct: 1 }, { reps: n, reserve: 3, pct: 0.9 }, { reps: n, reserve: 3, pct: 0.9 }];
     if (day % 3 === 1)
       return {
         label: '무거운 날',
@@ -729,9 +731,9 @@ const WS4SB: ProgramDef = {
           item('jump', 'none', reps(pw(3), 3), 90, { pick: pickAt(P.jumpA, n) }),
           item('medball', 'none', reps(pw(3), 3), 90, { pick: [pickAt(P.medballA, n)] }),
           squatWeeks
-            ? item('squat', 'reserve', [{ reps: 5, reserve: 1 }], 180, { top: true, pick: ['바벨 백 스쿼트'] })
+            ? item('squat', 'reserve', topSets(5), 180, { top: true, pick: ['바벨 백 스쿼트'] })
             : /* 성장기 '매우 높음'이면 바벨 RDL(load.ts pickedOf) */
-              item('hinge', 'reserve', [{ reps: 3, reserve: 1 }], 180, { top: true, pick: ['데드리프트', '바벨 RDL'] }),
+              item('hinge', 'reserve', topSets(3), 180, { top: true, pick: ['데드리프트', '바벨 RDL'] }),
           acc('hpull', pickAt(S.hpullA, n), 3, 10),
           acc('pushAcc', pickAt(P.pushA, n), 3, 10),
           squatWeeks ? acc('hamstring', pickAt(S.hamstring, n), 3, 8) : acc('singleLeg', pickAt(P.singleLegA, n), 3, 8),
@@ -1259,7 +1261,11 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
     return rx.sets[0].reserve != null ? `${base} · ${rx.sets[0].reserve}개 남기고` : base;
   }
   if (rx.top) {
-    return `준비 세트로 올려 ${rx.reps}회 1세트${side} · ${rx.reserve ?? 1}개 남기고`;
+    const head = `준비 세트로 올려 ${rx.reps}회 1세트${side} · ${rx.reserve ?? 1}개 남기고`;
+    if (n < 2) return head;
+    const back = rx.sets[1];
+    const kg = opts.kgs?.[1];
+    return `${head} → ${kg != null ? kgText(kg) : `${Math.round((1 - (back.pct ?? 1)) * 100)}% 줄여`} ${back.reps}회 ${n - 1}세트`;
   }
   if (rx.mode === 'reserve') {
     /* 기록 세트 — 마지막 세트만 할 수 있는 만큼(파운데이션 마지막 주) */
