@@ -13,7 +13,7 @@ import {
   ACCESSORY_KEYS,
   PROGRAMS,
   ROTATING_VARIANTS,
-  audienceOf,
+  isScheduledOnly,
   programOutline,
   readSessionProgram,
   usedVariants,
@@ -82,8 +82,8 @@ for (const def of PROGRAMS) {
     check(`${def.id} 주${pw} — 보조 메뉴 칸은 늘 보조(정해진 칸 빼고)`, o.sessions.every((s) => s.items.every((it) => !ACCESSORY_KEYS.includes(it.variant) || it.kind === 'assist' || it.kind === 'scheduled')));
     check(`${def.id} 주${pw} — 그 횟수 칸 ⊆ 모든 횟수 합집합`, [...used].every((v) => usedVariants(def).includes(v)));
     for (const s of o.sessions) for (const it of s.items) {
-      /* 파운데이션(2026-12-05) — 세션마다 정해 둔 운동이라 모든 칸이 'scheduled' */
-      if (audienceOf(def) === 'basics') check(`${def.id} 파운데이션 ${it.variant} — 정해진 칸`, it.kind === 'scheduled');
+      /* 파운데이션(2026-12-05) · 빌드업(2026-12-06) — 세션마다 정해 둔 운동이라 모든 칸이 'scheduled' */
+      if (isScheduledOnly(def, pw)) check(`${def.id} 정해 둔 운동 ${it.variant} — 정해진 칸`, it.kind === 'scheduled');
       else if (ROTATING_VARIANTS.includes(it.variant) && it.kind !== 'assist') check(`${def.id} ${it.variant} — 돌리는 칸`, it.kind === 'rotating');
     }
   }
@@ -148,10 +148,13 @@ console.log('[3] 서버 동작 — 등록 · 워밍업 · 종료 · 강도의 �
 console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더는 null 로 시작, 검사는 대기열보다 먼저');
 {
   const detail = src('native/src/app/training/program/[id].tsx');
-  check('상세 — 등록 · 세션 열기를 부르지 않는다', !/program\.startProgram|startProgramWorkout|workout\.startWorkout/.test(detail));
-  const today = src('native/src/app/training/program-today.tsx');
+  /* 정해 둔 운동만 하는 프로그램은 상세에서 바로 등록한다(2026-12-06) — 세션을 여는 것은 여전히 운동 화면 */
+  check('상세 — 세션 열기를 부르지 않는다', !/startProgramWorkout|workout\.startWorkout/.test(detail));
+  /* 오늘 운동 목록은 진행 중 카드 안에(2026-12-06 — '오늘 운동' 화면을 합침) */
+  const today = src('native/src/training/today/program.tsx');
+  const list = src('native/src/training/program/session-list.tsx');
   check('오늘 준비 — 판을 직접 열지 않는다(운동 화면의 ?start=program)', !/rpc[^(]*\(['"]program\.startProgramWorkout/.test(today) && /params: \{ start: 'program' \}/.test(today));
-  check('오늘 준비 — 추천 하나를 모든 세트에 복제하지 않는다', /const perSet = row\.sets\.some\(\(x\) => x\.kg != null\)/.test(today));
+  check('오늘 준비 — 추천 하나를 모든 세트에 복제하지 않는다', /const perSet = row\.sets\.some\(\(x\) => x\.kg != null\)/.test(list));
   const start = src('native/src/app/training/program-start.tsx');
   check('등록 — 요청 번호 · 구성 확인을 같이 보낸다', /requestId,\s*confirm: true/.test(start));
   check('등록 — 답을 못 받으면 결과부터 묻는다', /program\.loadProgramStartStatus/.test(start));

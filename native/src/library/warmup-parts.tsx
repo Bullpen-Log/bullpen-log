@@ -39,8 +39,8 @@ export const warmupEntryOf = (p: { from?: string; today?: string }): WarmupEntry
   p.from === 'prep' ? { prep: true, today: validKind(p.today) } : { prep: false, today: null };
 export const entryParams = (e: WarmupEntry): Record<string, string> => (e.prep ? { from: 'prep', ...(e.today ? { today: e.today } : {}) } : {});
 
-/** 운동 준비로 — 쌓인 목록 · 상세를 걷고 같은 준비 화면으로(없으면 그 화면을 다시 연다 — 읽기만 하는 화면이라 세션을 만들지 않는다) */
-export const backToPrep = () => router.dismissTo('/training/program-today' as Href);
+/** 운동 준비로 — 쌓인 목록 · 상세를 걷고 오늘 트레이닝(프로그램 카드의 오늘 운동 목록)으로. 읽기만 하는 화면이라 세션을 만들지 않는다 */
+export const backToPrep = () => router.dismissTo('/training-today' as Href);
 
 export function InfoSheet({ open, onClose, c }: { open: boolean; onClose: () => void; c: Palette }) {
   return (

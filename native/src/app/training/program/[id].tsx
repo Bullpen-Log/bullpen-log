@@ -158,7 +158,7 @@ export default function ProgramDetailScreen() {
       primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card.kind === 'done') note = '프로그램을 다 마쳤어요.';
-    else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training/program-today' as Href) };
+    else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
     if (card.todayState === 'finished') note = `오늘 운동을 마쳤어요.${card.nextLabel ? ` 다음: ${sessionTitle(card.nextLabel)}` : ''}`;
     else if (card.kind === 'rest' || card.kind === 'painWait') note = card.restText ?? '오늘은 쉬어요.';
   } else if (otherActive && card) {

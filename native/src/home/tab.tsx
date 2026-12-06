@@ -94,7 +94,7 @@ async function readHighlightProgress(key: ProgressKey, day: string): Promise<Pro
       const data = await rpc<({ ok: true } & TrainingToday) | { ok: false }>('app-training.loadAppTrainingToday');
       const program = data.ok ? data.programCard : null;
       if (!program) return null;
-      return { detail: String(program.completed) + ' / ' + program.total + ' 세션 완료', action: '내 프로그램 보기', href: '/training/program-today' };
+      return { detail: String(program.completed) + ' / ' + program.total + ' 세션 완료', action: '내 프로그램 보기', href: '/training-today' };
     }
   }
 }
