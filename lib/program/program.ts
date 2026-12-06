@@ -346,46 +346,6 @@ const ACC_REPS: Partial<Record<VariantKey, number>> = {
   forearm: 15,
 };
 
-/**
- * 그날 보조 메뉴(2026-10-14 사용자와 정함) — 본운동에 맞춰 칸 넷. 웬들러 원칙대로 당기기는 날마다(밀기보다 많이), 그날 본운동과 같은
- * 근육은 피한다.
- *   스쿼트 날  가로 당기기 · 세로 당기기 · 햄스트링 · 몸통
- *   벤치 날    세로 당기기 · 어깨 뒤쪽 · 삼두 · 몸통
- *   힌지 날    가로 당기기 · 머리 위 밀기 · 한 다리 · 전완
- * 머리 위 밀기는 보조로만(2026-12-05 김민: "머리 위로 미는 건 메인으로는 안 됨") — 힌지 날에 둬서 주 2번이든 3번이든 한 주에 한 번은 나온다.
- * 스쿼트 날의 보조 밀기는 세로 당기기로 바꿨다 — 한 주에 밀기 둘(벤치 · 머리 위) · 당기기 넷(투수 어깨).
- * 몸통 칸은 하루 하나 — 회전 던지기를 한 날은 그것이 돌리는 몸통이라 몸통 안정만.
- */
-function accessoryMenu(
-  lifts: readonly VariantKey[],
-  sets: number,
-  light: boolean,
-  hasThrow = false
-): Item[] {
-  const first = lifts[0];
-  const keys: VariantKey[] =
-    first === 'push'
-      ? ['vpull', 'scap', 'triceps', 'antiRotation']
-      : first === 'hinge'
-        ? ['hpull', 'ohp', 'singleLeg', 'forearm']
-        : ['hpull', 'vpull', 'hamstring', 'antiRotation'];
-  return keys.flatMap((k) =>
-    k === 'antiRotation'
-      ? coreItems().slice(hasThrow ? 1 : 0)
-      : [
-          item(k, 'reserve', light ? reps(2, ACC_REPS[k] ?? 10, 4) : reps(sets, ACC_REPS[k] ?? 10, 2), 75, {
-            assist: true,
-          }),
-        ]
-  );
-}
-
-/* 투수 맞춤: 날마다 끝에 몸통 둘(원본의 보조 운동 자리) — 돌지 않게 버티기 + 몸통 안정, 각 2세트(2026-10-16 김민: 3세트 하나 → 2세트 둘) */
-const coreItems = (): Item[] => [
-  item('antiRotation', 'none', reps(2, 10), 60, { assist: true }),
-  item('coreStab', 'none', reps(2, 10), 60, { assist: true }),
-];
-
 /* 가벼운 주(TM %) — 5/3/1 · 저거넛 원본 */
 const DELOAD: readonly SetRx[] = [at(5, 0.4), at(5, 0.5), at(5, 0.6)];
 
@@ -524,6 +484,9 @@ const STRENGTH_CORE: readonly (readonly [VariantKey, string])[] = [
   ['antiRotation', '하프닐링 밴드 팔로프 프레스'],
   ['coreStab', '밴드 저항 데드버그'],
 ];
+
+/* 몸통 안정만 — 회전 던지기를 날마다 하는 블라스트(돌리는 몸통은 던지기가 맡는다) */
+const CORE_STAB = STRENGTH_CORE.filter(([v]) => v === 'coreStab').map(([, name]) => name);
 
 /**
  * 빌드업 · 웨이브의 하루 — A 스쿼트 · B 벤치 · C 데드리프트 날(day % 3)과 그날 보조(세션마다 정해 둔 운동, 같은 날 차례 n 으로 목록을 돈다).
@@ -665,7 +628,7 @@ const JUGGERNAUT: ProgramDef = {
  * 점프 · 메디신볼은 A · B 날이 한 주에 다른 운동이 되게 따로 둔다. 메디신볼 던지기는 선택 운동 그대로(2026-10-14 — 못 던지는 환경일 수 있다).
  * 박스 점프는 넣지 않았다(박스가 없는 곳이 많다). 당기기 · 몸통은 빌드업 목록(STRENGTH_PICKS · STRENGTH_CORE)을 같이 쓴다.
  */
-const SPURT_PICKS = {
+const POWER_PICKS = {
   /* 수직 점프는 '매우 높음' — 성장기는 다음 이름(브로드 점프)으로(pickScheduled) */
   jumpA: [['제자리 멀리뛰기 (브로드 점프)'], ['제자리 수직 점프 (버티컬 점프)', '제자리 멀리뛰기 (브로드 점프)'], ['발 넓게 벌려 제자리 멀리뛰기 (와이드 스탠스 브로드 점프)'], ['로우 포고 홉']],
   jumpB: ['연속 레터럴 바운드', '싱글렉 브로드 점프', '레터럴 점프 스틱 랜딩', '싱글렉 로우 포고 홉'],
@@ -715,7 +678,7 @@ const WS4SB: ProgramDef = {
     const plus = [0, 0, 1, -1][week - 1];
     const pw = (n: number) => Math.max(2, n + plus);
     const n = week - 1;
-    const P = SPURT_PICKS;
+    const P = POWER_PICKS;
     const S = STRENGTH_PICKS;
     const pickAt = <T,>(list: readonly T[], i: number) => list[i % list.length];
     const acc = (v: VariantKey, pick: string, sets: number, count: number, rest = 75) => item(v, 'reserve', reps(sets, count, 2), rest, { pick: [pick] });
@@ -775,6 +738,7 @@ const WS4SB: ProgramDef = {
  * 원본의 % 대신 '몇 개 남기고'로(무게는 next-weight.ts reserve). 투수 맞춤(2026-12-05): 날마다 메디신볼 던지기를 먼저(한 번에 30개 안팎),
  * 버티기 단계의 한 다리는 앞다리 착지 자세(스플릿 스쿼트 밑에서 멈추기), 빠르게 단계는 큰 하체 뒤에 점프를 바로 이어서(원본의 대비),
  * 최대 근처 무게는 안 쓴다(3개 남기고부터). 벤치는 본운동, 머리 위 밀기는 힌지 날 보조.
+ * 2026-12-06 김민: 빌드업과 같은 틀 — 주 3회 · 세션마다 정해 둔 운동(strengthDay). 던지기 · 점프는 스퍼트 목록(POWER_PICKS)을 같이 쓴다.
  */
 const TRIPHASIC_PHASES: readonly { tempo: Tempo; sets: number; reps: number; reserve: number; throws: number }[] = [
   { tempo: 'ecc', sets: 4, reps: 3, reserve: 3, throws: 2 },
@@ -787,58 +751,56 @@ const TRIPHASIC: ProgramDef = {
   id: 'triphasic',
   goal: 'power',
   name: '파워 블라스트',
-  origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩',
+  origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩 · 주 3회',
   summary: '내리기 · 버티기 · 빠르게 · 속도를 2주씩, 8주를 가요',
+  intro: '근력 바탕이 있는 선수를 위한 8주 파워 프로그램이에요. 내리기 · 버티기 · 올리기 순서로 근육이 힘을 쓰는 방식을 하나씩 단련하고, 마지막 2주는 속도에 집중해요.',
+  phases: [
+    { when: '1~2주', title: '내리는 힘 기르기', text: '5초 동안 천천히 내리며 무게를 받아 내는 힘을 길러요' },
+    { when: '3~4주', title: '버티는 힘 기르기', text: '맨 밑에서 3초 멈춰 방향을 바꾸는 힘을 길러요. 한 다리 운동은 앞다리 착지 자세로 버텨요' },
+    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올리고 바로 점프해, 쌓은 근력을 폭발력으로 바꿔요' },
+    { when: '7~8주', title: '최고 속도 끌어올리기', text: '무게를 낮추고 최대한 빠르게 들어, 시즌 전에 가장 빠른 상태로 만들어요' },
+  ],
   how: '매번 메디신볼 던지기로 시작해요. 큰 운동은 단계마다 내리는 속도와 멈추는 법이 바뀌어요',
   why: '힘을 받아 내는 힘부터 빠르게 쓰는 힘까지 차례로 길러요. 착지할 때 앞다리로 버티는 힘에도 좋아요',
   fit: '근력 바탕이 있고 시즌 전 두 달을 파워에 쓰고 싶은 분',
   detail: [
+    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 날마다 메디신볼 던지기를 먼저 해요.',
     '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 5~6주는 내리자마자 빠르게 올리고 바로 점프해요.',
     '7~8주는 무게를 낮추고 최대한 빠르게 들어요. 던지기 세트도 늘어나요.',
-    '날마다 메디신볼을 돌려 던지고 앞으로 던져요. 한 번에 30개쯤을 매번 최대 속도로 해요.',
-    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 벤치는 본운동, 머리 위 밀기는 힌지 날 보조로 해요.',
+    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 머리 위 밀기는 데드리프트 날 보조로 해요.',
+    '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
   weeks: 8,
-  perWeek: [2, 3],
+  perWeek: [3],
   lightWeeks: [],
-  build: (day, week, perWeek, light) => {
+  build: (day, week, _perWeek, light) => {
     const p = TRIPHASIC_PHASES[Math.floor((week - 1) / 2)];
     const contrast = p.tempo === 'fast';
-    const lift = (v: VariantKey): Item => item(v, 'reserve', reps(p.sets, p.reps, p.reserve), 180, { tempo: p.tempo });
-    /* 회전 던지기는 좌우 각각(라이브러리 perSide) — 앞으로 던지기와 합쳐 한 번에 22 → 33개 */
-    const throws = [item('rotationalThrow', 'none', reps(p.throws, 3), 60), item('medball', 'none', reps(p.throws, 5), 60)];
-    /* 빠르게 단계는 큰 하체 바로 뒤에 점프(대비), 앞 단계는 들기 전에 가볍게 */
-    const jump = item('jump', 'none', reps(3, 3), 75, contrast ? { group: true } : {});
-    const squatDay = (withPush: boolean): DayBuild => ({
-      label: withPush ? '스쿼트 · 벤치 날' : '스쿼트 날',
-      items: [
-        ...throws,
-        ...(contrast ? [lift('squat'), jump] : [jump, lift('squat')]),
-        ...(withPush ? [lift('push')] : []),
-        ...accessoryMenu(['squat'], 2, light, true),
-      ],
-    });
-    const benchDay: DayBuild = {
-      label: '벤치 날',
-      items: [
-        ...throws,
-        lift('push'),
-        item('singleLeg', 'reserve', reps(2, 6, 2), 90, p.tempo === 'iso' ? { tempo: 'iso' } : {}),
-        ...accessoryMenu(['push'], 2, light, true),
-      ],
-    };
-    /* 버티기 단계는 보조 한 다리도 착지 자세로 멈춘다 — 주 2번(벤치 날 없음)에도 한 주에 한 번 나오게 */
-    const hingeDay: DayBuild = {
-      label: '힌지 날',
-      items: [
-        ...throws,
-        lift('hinge'),
-        ...accessoryMenu(['hinge'], 2, light, true).map((x) =>
-          x.variant === 'singleLeg' && p.tempo === 'iso' ? { ...x, tempo: 'iso' as const } : x
-        ),
-      ],
-    };
-    return cycle(perWeek === 3 ? [squatDay(false), benchDay, hingeDay] : [squatDay(true), hingeDay], day);
+    const n = week - 1;
+    const P = POWER_PICKS;
+    const pickAt = <T,>(list: readonly T[], i: number) => list[i % list.length];
+    /* 던지기 — 회전은 세션마다 다음 것(좌우 각각), 앞으로 던지기는 그날 본운동에 맞춰(스쿼트 날 힌지 토스 · 벤치 날 체스트 패스 · 데드 날 머리 위). 한 번에 22 → 33개 */
+    /* 스쿼트 날은 앞 셋만 — 스퍼트 목록의 넷째는 첫째와 같아 8주 동안 돌면 바로 다음 스쿼트 날에 겹친다 */
+    const forward = day % 3 === 1 ? P.medballA.slice(0, 3) : day % 3 === 2 ? P.medballC : P.medballB;
+    const throws = [
+      item('rotationalThrow', 'none', reps(p.throws, 3), 60, { pick: [pickAt(P.rotational, day - 1)] }),
+      item('medball', 'none', reps(p.throws, 5), 60, { pick: [pickAt(forward, n)] }),
+    ];
+    /* 빠르게 단계는 스쿼트 바로 뒤에 점프(대비), 앞 단계는 들기 전에 가볍게 */
+    const jump = item('jump', 'none', reps(3, 3), 75, { pick: pickAt(P.jumpA, n), ...(contrast ? { group: true } : {}) });
+    const items = strengthDay(day, light, 2, (v, pick, rest) => item(v, 'reserve', reps(p.sets, p.reps, p.reserve), rest, { tempo: p.tempo, pick }));
+    /* 버티기 단계는 데드 날 한 다리도 착지 자세로 멈춘다. 몸통은 회전 던지기가 돌리는 몸통이라 몸통 안정만(세션마다 다음 것) */
+    const held = items.map((x) =>
+      x.variant === 'singleLeg' && p.tempo === 'iso'
+        ? { ...x, tempo: 'iso' as const }
+        : x.variant === 'antiRotation' || x.variant === 'coreStab'
+          ? item('coreStab', 'none', reps(2, 10), 60, { pick: [pickAt(CORE_STAB, day - 1)] })
+          : x
+    );
+    const [main, ...others] = held;
+    const lifts = day % 3 === 1 ? (contrast ? [main, jump] : [jump, main]) : [main];
+    return { label: ['내리기', '버티기', '빠르게', '속도'][Math.floor((week - 1) / 2)], items: [...throws, ...lifts, ...others] };
   },
 };
 

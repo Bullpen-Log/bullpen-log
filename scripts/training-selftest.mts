@@ -20994,11 +20994,10 @@ console.log(
   );
   const programKeys = [...tool.matchAll(/program: '([^']+)',/g)].map((m) => m[1]);
   check(
-    'P5 도구 (나) 추가 묶음의 프로그램 키는 lib/program 의 실제 키(넷 · 주 2 하나 포함)',
+    'P5 도구 (나) 추가 묶음의 프로그램 키는 lib/program 의 실제 키(넷 — 2026-12-06 모든 프로그램이 주 3회)',
     programKeys.length === 4 &&
       new Set(programKeys).size === 4 &&
-      programKeys.every((k) => parseProgram(k) != null) &&
-      programKeys.some((k) => parseProgram(k)?.perWeek === 2),
+      programKeys.every((k) => parseProgram(k) != null),
     programKeys.join(' · ')
   );
   /*

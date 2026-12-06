@@ -24,7 +24,6 @@ import {
   youthRx,
   accessoryPick,
   accessoryWithFallback,
-  accessoryOccurrence,
   ACCESSORY_KEYS,
   YOUTH_RESERVE,
   isLightWeek,
@@ -171,7 +170,7 @@ check(
 );
 check(
   '세션 수 = 주당 횟수 × 주',
-  plans.every((p) => p.totalDays === p.perWeek * p.def.weeks) && plans.length === 6
+  plans.every((p) => p.totalDays === p.perWeek * p.def.weeks) && plans.length === 5
 );
 check(
   '모르는 키 = null',
@@ -180,6 +179,7 @@ check(
     parseProgram('531:2') === null &&
     parseProgram('juggernaut-5s:2') === null &&
     parseProgram('ws4sb:2') === null &&
+    parseProgram('triphasic:2') === null &&
     parseProgram('531:2:x') === null &&
     parseProgram('basics-4w:2') === null
 );
@@ -368,7 +368,6 @@ check(
   );
 }
 {
-  const tri2 = plan('triphasic:2');
   const tempoOf = (w: number) => rxOf(TRI, (w - 1) * 3 + 1, 'squat').tempo;
   check(
     '트라이페이직 — 8주, 내리기 · 버티기 · 빠르게 · 속도 2주씩(속도는 2회 · 4개 남기고)',
@@ -378,7 +377,8 @@ check(
       rxOf(TRI, 13, 'squat').reserve === 2 &&
       rxOf(TRI, 19, 'squat').reps === 2 &&
       rxOf(TRI, 19, 'squat').reserve === 4 &&
-      eq([1, 2, 3].map((d) => dayPlan(TRI, d).label), ['스쿼트 날', '벤치 날', '힌지 날']) &&
+      eq([1, 4, 7, 10, 13, 16, 19, 22].map((d) => dayPlan(TRI, d).label), ['내리기', '내리기', '버티기', '버티기', '빠르게', '빠르게', '속도', '속도']) &&
+      eq([1, 2, 3].map((d) => dayPlan(TRI, d).items.find((x) => x.tempo && x.variant !== 'singleLeg')?.variant), ['squat', 'push', 'hinge']) &&
       rxOf(TRI, 2, 'push').mode === 'reserve'
   );
   check(
@@ -390,11 +390,29 @@ check(
       dayPlan(TRI, 13).items.findIndex((x) => x.variant === 'jump') === dayPlan(TRI, 13).items.findIndex((x) => x.variant === 'squat') + 1
   );
   check(
-    '트라이페이직 — 버티기 단계의 한 다리는 착지 자세로 멈춤(주 2번은 힌지 날 보조)',
-    rxOf(TRI, 8, 'singleLeg').tempo === 'iso' &&
-      rxOf(TRI, 2, 'singleLeg').tempo == null &&
-      rxOf(tri2, 6, 'singleLeg').tempo === 'iso' &&
-      rxOf(tri2, 2, 'singleLeg').tempo == null
+    '트라이페이직 — 버티기 단계의 한 다리(데드리프트 날)는 착지 자세로 멈춤',
+    rxOf(TRI, 9, 'singleLeg').tempo === 'iso' &&
+      rxOf(TRI, 12, 'singleLeg').tempo === 'iso' &&
+      rxOf(TRI, 3, 'singleLeg').tempo == null &&
+      rxOf(TRI, 15, 'singleLeg').tempo == null
+  );
+  /* 블라스트 — 세션마다 정해 둔 운동(2026-12-06). 본운동(스쿼트 · 벤치 · 데드리프트)은 8주 같은 운동이라 빼고, 다음 같은 날 · 바로 다음 세션 · 한 주 안 겹침 없음 */
+  const titles = (d: number) =>
+    dayPlan(TRI, d).items.filter((x) => !['squat', 'push', 'hinge'].includes(x.variant)).map((x) => x.pick?.[0]);
+  const sameType = Array.from({ length: 21 }, (_, i) => i + 1).filter((d) => titles(d).some((t) => titles(d + 3).includes(t)));
+  const nextOne = Array.from({ length: 23 }, (_, i) => i + 1).filter((d) => titles(d).some((t) => titles(d + 1).includes(t)));
+  const weekDup = [1, 2, 3, 4, 5, 6, 7, 8].filter((w) => {
+    const all = [0, 1, 2].flatMap((k) => titles((w - 1) * 3 + k + 1));
+    return new Set(all).size !== all.length;
+  });
+  check(
+    '블라스트 — 모든 칸 정해 둔 운동 · 다음 같은 날 · 바로 다음 세션 · 한 주 안 겹침 없음',
+    allDays(TRI).every((dp) => dp.items.every((x) => (x.pick?.length ?? 0) > 0)) &&
+      isScheduledOnly(TRI.def, 3) &&
+      sameType.length === 0 &&
+      nextOne.length === 0 &&
+      weekDup.length === 0,
+    `${sameType.join()} / ${nextOne.join()} / ${weekDup.join()}`
   );
 }
 check(
@@ -604,8 +622,8 @@ console.log('\n1-1) 스트렝스 파운데이션');
     doseText({ sets: [{ reps: 5 }, { reps: 3 }, { reps: 1 }] })
   );
   check(
-    '정해진 운동만 — 파운데이션 · 빌드업 · 웨이브 · 스퍼트는 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',
-    isScheduledOnly(programDef('basics-4w')!, 3) && isScheduledOnly(programDef('531')!, 3) && isScheduledOnly(programDef('juggernaut-5s')!, 3) && isScheduledOnly(programDef('ws4sb')!, 3) && !isScheduledOnly(programDef('triphasic')!, 3)
+    '정해진 운동만 — 모든 프로그램(2026-12-06 블라스트까지)은 상세 화면에서 바로 시작',
+    PROGRAMS.every((d) => isScheduledOnly(d, 3))
   );
   {
     /* 앞으로 계속 바꾸기(_keep) — 다른 칸을 고쳐 써도 남고, 원래 운동 → 같은 운동은 버린다. 오늘만 바꾸기는 보조 칸(몸통)도 읽는다 */
@@ -668,14 +686,7 @@ check('다 맞으면 시작', checkEligibility(base).ok);
     check('보조: 여섯째는 다시 처음 · 같은 입력 같은 답', accessoryPick('hpull', pool, 'u1|hpull', 5)?.id === firstLap[0] && accessoryPick('hpull', pool, 'u1|hpull', 2)?.id === firstLap[2]);
     check('보조: 사람마다 차례가 다르다', [0, 1, 2, 3, 4].map((n) => accessoryPick('hpull', pool, 'u2|hpull', n)?.id).join() !== firstLap.join());
     check('보조: 그날 본운동은 안 고른다', accessoryPick('hpull', [px('m', '바벨 로우')], 'u1', 0, new Set(['m'])) === null);
-    /* 보조 메뉴는 이제 블라스트(트라이페이직)만 쓴다 — 웨이브는 2026-12-06 정해 둔 운동으로. 블라스트는 회전 던지기를 해 몸통은 안정 하나 */
-    const tp = plan('triphasic');
-    const kinds = (d: number) => dayPlan(tp, d).items.filter((x) => x.assist).map((x) => x.variant).join();
-    check('보조 메뉴(블라스트): 스쿼트 날(당기기 둘) · 벤치 날 · 힌지 날(머리 위 밀기 보조)', kinds(1) === 'hpull,vpull,hamstring,coreStab' && kinds(2) === 'vpull,scap,triceps,coreStab' && kinds(3) === 'hpull,ohp,singleLeg,forearm', `${kinds(1)} / ${kinds(2)} / ${kinds(3)}`);
-    /* 2주 묶음(2026-10-16) — 1~2주 같은 차례, 3~4주 다음 차례, 스쿼트 날 · 데드 날은 서로 다름 */
-    const occ = [1, 3, 4, 6, 7, 9, 10, 12].map((d) => accessoryOccurrence(tp, d, 'hpull'));
-    check('보조 칸 차례: 2주 동안 같은 날 종류는 같은 운동, 3주차에 다음 운동, 스쿼트 날 · 데드 날은 서로 다름', eq(occ.slice(0, 4), [0, 1, 0, 1]) && occ[4] === occ[6] && occ[5] === occ[7] && occ[4] !== occ[5] && occ[4] > 1, occ.join());
-    check('보조 칸은 고르기 화면 · 고정에 안 든다', usedVariants(tp.def).every((v) => !ACCESSORY_KEYS.includes(v)));
+    /* 2026-12-06 블라스트까지 정해 둔 운동이 되어 보조 메뉴 칸을 쓰는 프로그램은 없다 — 남은 고르기 길(accessoryPick)만 위에서 본다 */
   }
   /* 장비가 없는 보조 칸은 비슷한 칸에서 대신(2026-10-15) — 바벨 · 덤벨만이면 세로 당기기 · 삼두가 빈다 */
   {
@@ -2281,7 +2292,7 @@ const oldJson = {
     '프로그램 운동 = 표 처방(템포까지) · 칸 · 추천',
     fe.plannedSets === 4 &&
       fe.plannedReps === 3 &&
-      fe.restSeconds === 180 &&
+      fe.restSeconds === 150 &&
       fe.prescription === '4세트 × 3회 · 3개 남기고 · 맨 밑에서 3초 멈추기' &&
       fe.programSlot?.variant === 'push' &&
       fe.suggestedKg === 24 &&
