@@ -339,10 +339,10 @@ const untilMidnight = () => {
 };
 const UNSEEN = { home: false, coach: false, pitch: false, records: false, training: false, dugout: false, nutrition: false };
 /*
- * 판 차례 = 하단 탭 차례(홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃, 2026-11-25 사용자 확정) — 기록은 투구 바로 왼쪽(옛 사이트 탭이면 투구 탭
- * 고르개라 역시 투구 옆에 미끄러진다), 영양은 탭이 아니라 맨 끝(더보기에서 연다)
+ * 판 차례 = 하단 탭 차례(홈 · 투구 · 트레이닝 · 기록 · 코치, 2026-12-07 김민) — 옛 사이트 탭(판 14)이면 기록은 투구 탭 고르개라 투구 옆에 있지 않아도
+ * 그 판으로 미끄러진다. 영양은 탭이 아니라 맨 끝(더보기에서 연다)
  */
-const PAGER_KEYS = ['home', 'coach', 'records', 'pitch', 'training', 'dugout', 'nutrition'] as const;
+const PAGER_KEYS = ['home', 'pitch', 'training', 'records', 'coach', 'dugout', 'nutrition'] as const;
 
 /** 폰에 남은 운동 세트 · 암케어 체크를 보낸다 — 체크를 하나라도 보냈으면 사이트의 트레이닝 목록 · 홈을 새로 그리게(따라 하기 화면과 같다) */
 function drainQueues() {
@@ -533,7 +533,7 @@ export default function SiteScreen() {
   const showTraining =
     webOk && path === '/training' && (trainingView === 'home' || trainingView === 'last') && !!today && !trainingTab?.locked && !webFront && open(TRAINING_HOME_HREF);
   /*
-   * 기록(2026-10-29) — 앱 화면만(웹으로 안 보낸다, pressTab · goTab). 판 15 사이트 탭이면 제 탭(홈 · 코치 · 기록 · 투구 …, 2026-11-25),
+   * 기록(2026-10-29) — 앱 화면만(웹으로 안 보낸다, pressTab · goTab). 판 15 사이트 탭이면 제 탭(2026-11-25),
    * 옛 사이트 탭(판 14)이면 투구 탭 고르개의 둘째(pitch/seg.tsx)
    */
   const recordsTab = tabs.some((t) => t.href === RECORDS_PATH);
@@ -550,7 +550,7 @@ export default function SiteScreen() {
   /* 판 넘기기 — 지금 보일 앱 판(없으면 웹이 앞)과 한 번이라도 열린 판(붙여 둠) */
   const pagerOn = showHome || showCoach || showPitch || showTraining || showRecords || showDugout || showNutrition;
   /* PAGER_KEYS 차례 */
-  const nowIndex = showHome ? 0 : showCoach ? 1 : showRecords ? 2 : showPitch ? 3 : showTraining ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
+  const nowIndex = showHome ? 0 : showPitch ? 1 : showTraining ? 2 : showRecords ? 3 : showCoach ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
   const [pagerIndex, setPagerIndex] = useState(0);
   if (nowIndex >= 0 && nowIndex !== pagerIndex) setPagerIndex(nowIndex);
   const [seen, setSeen] = useState(UNSEEN);
@@ -1132,7 +1132,7 @@ export default function SiteScreen() {
           style={[StyleSheet.absoluteFill, { top: fixedHeader && !inOrg ? insets.top + 56 : 0 }]}>
           <SafeAreaInsetsContext.Provider value={fixedHeader && !inOrg ? { ...insets, top: 0 } : insets}>
             <TabPager index={pagerIndex} visible={pagerOn && !inOrg}
-              slots={[homeSlot, coachSlot, recordsSlot, pitchSlot, trainingSlot, dugoutSlot, nutritionSlot]} />
+              slots={[homeSlot, pitchSlot, trainingSlot, recordsSlot, coachSlot, dugoutSlot, nutritionSlot]} />
           </SafeAreaInsetsContext.Provider>
         </View>
       )}

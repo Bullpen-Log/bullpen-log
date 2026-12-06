@@ -145,17 +145,18 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(rowOf({ ...base, kind: 'checkin', id: 'checkin:x', condition: 7, sleepQuality: null, note: null }), { label: '컨디션', title: '체크인', metric: '7/10' }, '체크인 · 7/10');
 }
 
-/* ── 7. 하단 탭 — 기록은 하나, 투구 바로 왼쪽. 사이트(판 15) · 앱 기본 탭이 같은 차례 ── */
+/* ── 7. 하단 탭 — 기록은 하나. 사이트(판 15) · 앱 기본 탭이 같은 차례(2026-12-07 김민: 홈 · 투구 · 트레이닝 · 기록, 코치는 뒤) ── */
 {
-  const order = ['/today', '/coach', RECORDS_HREF, '/videos', '/training?view=home', '/?dugout=1'];
-  eq(APP_TABS_V15.map((t) => t.href), order, '판 15 사이트 탭 차례 — 홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃');
-  eq(APP_TABS_V15.map((t) => t.label), ['홈', '코치', '기록', '투구', '트레이닝', '덕아웃'], '이름');
+  const order = ['/today', '/videos', '/training?view=home', RECORDS_HREF, '/coach', '/?dugout=1'];
+  eq(APP_TABS_V15.map((t) => t.href), order, '판 15 사이트 탭 차례 — 홈 · 투구 · 트레이닝 · 기록 · 코치 · 덕아웃');
+  eq(APP_TABS_V15.map((t) => t.label), ['홈', '투구', '트레이닝', '기록', '코치', '덕아웃'], '이름');
   eq(APP_TABS_V15.filter((t) => t.href === RECORDS_PATH).length, 1, '기록 탭은 하나');
   ok(!APP_TABS.some((t) => t.href === RECORDS_PATH), '판 14 탭은 그대로(기록은 투구 탭 고르개) — 옛 앱 안 바뀜');
   ok(APP_RECORDS_LEVEL === 15, '판 15 부터');
   const shell = readFileSync(path.join(root, 'native/src/shell/tab-bar.tsx'), 'utf8');
   const block = shell.slice(shell.indexOf('export const DEFAULT_TABS'), shell.indexOf('];', shell.indexOf('export const DEFAULT_TABS')));
-  eq([...block.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), order, '앱 기본 탭(꺼진 망 · 사이트 답 전)도 같은 차례');
+  /* 싱커 앱은 덕아웃을 뺀다(2026-12-06) */
+  eq([...block.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), order.filter((h) => h !== '/?dugout=1'), '앱 기본 탭(꺼진 망 · 사이트 답 전)도 같은 차례');
   const site = readFileSync(path.join(root, 'native/src/lib/site.ts'), 'utf8');
   ok(/BullpenNative\/15\b/.test(site), '앱이 판 15 를 알린다(사이트가 새 탭을 보냄)');
   const layout = readFileSync(path.join(root, 'app/(app)/layout.tsx'), 'utf8');

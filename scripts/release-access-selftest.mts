@@ -202,8 +202,8 @@ eq(appTabs.map((t) => !!t.locked), [false, true, false, false, true], '홈 · �
 eq(applyBetaLocks(APP_TABS, ma, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, true, false, false, true], '준관리자 앱 탭도 같다');
 eq(applyBetaLocks(APP_TABS_V13, ua, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, false, false, false, true], '판 13 앱 탭 — 홈 · 투구 · 트레이닝 · 기록 열림(덕아웃 잠김)');
 /* 판 15(2026-11-25, PITCH-RECORDS-MINIMAL01 R2) — 기록이 제 탭(투구 바로 왼쪽). 기록 탭을 열려고 정책을 넓히지 않는다: 잠김은 판 14 와 같은 칸끼리 같다 */
-eq(applyBetaLocks(APP_TABS_V15, ua, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, true, false, false, false, true], '판 15 앱 탭 — 홈 · 기록 · 투구 · 트레이닝 열림(코치 · 덕아웃 잠김)');
-eq(applyBetaLocks(APP_TABS_V15, ma, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, true, false, false, false, true], '준관리자 판 15 도 같다');
+eq(applyBetaLocks(APP_TABS_V15, ua, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, false, false, false, true, true], '판 15 앱 탭 — 홈 · 투구 · 트레이닝 · 기록 열림(코치 · 덕아웃 잠김, 2026-12-07 차례)');
+eq(applyBetaLocks(APP_TABS_V15, ma, { keepHref: true, surface: 'native' }).map((t) => !!t.locked), [false, false, false, false, true, true], '준관리자 판 15 도 같다');
 ok(!accessAllowsPath(ua, '/pitch/edit', 'native') && accessAllowsPath(ua, '/records', 'native'), '베타: 기록 탭 읽기는 열리고 투구 입력 창(기록 탭의 + 투구 기록)은 그대로 잠김');
 ok(appTabs.filter((t) => t.locked).every((t) => t.lockReason === 'beta'), '잠김 까닭은 beta(첫 설정과 섞지 않음)');
 const webTabs = applyBetaLocks(MOBILE_TABS, ua);

@@ -104,7 +104,7 @@ export default async function AppLayout({
   const userAgent = (await headers()).get('user-agent');
   const isNative = isNativeUserAgent(userAgent);
   /*
-   * 앱 하단 탭 — 판 15+ 홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃(기록이 제 탭), 판 14 홈 · 코치 · 투구 · 트레이닝 · 덕아웃(기록은 투구 고르개),
+   * 앱 하단 탭 — 판 15+ 홈 · 투구 · 트레이닝 · 기록 · 코치 · 덕아웃(기록이 제 탭, 2026-12-07 차례), 판 14 홈 · 코치 · 투구 · 트레이닝 · 덕아웃(기록은 투구 고르개),
    * 판 13 은 코치 대신 기록 탭, 그 전 앱은 더보기가 있는 옛 탭(lib/nav.ts APP_TABS)
    */
   const level = expoLevel(userAgent);
