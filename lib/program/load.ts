@@ -42,6 +42,7 @@ import {
   basicsDoneEnough,
   daysBetween,
   dayLabel,
+  doseText,
   dayPlan,
   decideToday,
   isOptionalProgramExercise,
@@ -1037,13 +1038,6 @@ export type ProgramCardProps = {
   }[];
 };
 
-/** 오늘 줄과 같은 짧은 양 — 세트가 다 같으면 '3 × 5', 다르면 '4세트' */
-function amountOf(rx: ItemRx): string {
-  const n = rx.sets.length;
-  const same = rx.sets.every((x) => x.reps === rx.sets[0].reps && x.pct === rx.sets[0].pct && !x.plus);
-  return same ? `${n} × ${rx.reps}` : `${n}세트`;
-}
-
 export function programCardProps(
   view: ProgramDayView,
   library: readonly CachedExercise[]
@@ -1083,11 +1077,8 @@ export function programCardProps(
       slotLabel: variantLabel(r.variant, audience),
       kg: r.suggestion?.kg ?? null,
       perHand: weightKindOf(r.exercise.equipment) === 'dumbbell',
-      amount: r.rx.sets.every(
-        (x) => x.reps === r.rx.sets[0].reps && x.pct === r.rx.sets[0].pct && !x.plus
-      )
-        ? `${r.sets} × ${r.rx.reps}`
-        : `${r.sets}세트`,
+      /* 미리보기와 같은 '5회 × 8세트'(줄인 세트 수 그대로) */
+      amount: doseText({ sets: r.rx.sets.slice(0, r.sets) }),
       line: r.line,
       tag: r.substituteFor ? `대체 · ${r.substituteFor.reason}` : r.tag,
       reason: r.reason,
@@ -1128,7 +1119,7 @@ export function programCardProps(
             id: ex?.id ?? null,
             title: ex?.title ?? variantLabel(rx.variant, audience),
             slotLabel: variantLabel(rx.variant, audience),
-            amount: amountOf(rx),
+            amount: doseText(rx),
             line: prescriptionLine(rx),
             thumbPath: ex?.referenceVideoId ? null : (ex?.thumbPath ?? null),
             thumbUrl: ex?.referenceVideoId ? referenceThumbUrl(ex.referenceVideoId) : null,
