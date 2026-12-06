@@ -351,7 +351,7 @@ check(
   check('스퍼트 — 다음 같은 날 · 바로 다음 세션 · 한 주 안 겹침 없음', sameType.length === 0 && nextOne.length === 0 && weekDup.length === 0, `${sameType.join()} / ${nextOne.join()} / ${weekDup.join()}`);
 }
 {
-  /* 웨스트사이드 파워 파워 비중(2026-10-16) — 세 날 모두 빠르게 하는 동작이 둘 넘게, 점프 날 던지기는 늘 28개, 2 · 3주 +1 · 4주 -1 */
+  /* 웨스트사이드 파워 파워 비중(2026-10-16) — 세 날 모두 빠르게 하는 동작이 둘 넘게, 점프 날 던지기는 늘 28개, 3주 +1 · 4주 -1(2026-12-06) */
   const power = (d: number) => dayPlan(ws, d).items.filter((x) => x.slot === 'power' || x.variant === 'rotationalThrow');
   const throwsOn = (d: number) =>
     dayPlan(ws, d).items.reduce(
@@ -359,10 +359,10 @@ check(
       0
     );
   check(
-    '웨스트사이드 파워: 날마다 파워 둘 넘게 · 점프 날 던지기 28개 · 점프 세트 3 → 4 → 4 → 2',
+    '웨스트사이드 파워: 날마다 파워 둘 넘게 · 점프 날 던지기 28개 · 점프 세트 3 → 3 → 4 → 2',
     [1, 2, 3].every((d) => power(d).length >= 2) &&
       [2, 5, 8, 11].every((d) => throwsOn(d) === 28) &&
-      [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join() === '3,4,4,2' &&
+      [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join() === '3,3,4,2' &&
       rxOf(ws, 3, 'plyoPush').sets.length === 3,
     [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join()
   );
