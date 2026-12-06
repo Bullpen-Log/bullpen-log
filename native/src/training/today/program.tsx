@@ -118,8 +118,7 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
     state = '운동 중이에요';
     button = <ActionButton icon="play" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />;
   } else if (going) {
-    state = p.canStart ? '오늘 할 수 있어요' : '오늘 할 수 있는 운동이 없어요';
-    detail = p.canStart && p.rows.length > 0 ? `운동 ${p.rows.length}개` : null;
+    state = '오늘 할 수 있는 운동이 없어요';
     button = <ActionButton label="오늘 운동 보기" onPress={() => router.push('/training/program-today' as Href)} />;
   } else if (p.kind === 'needCheckin') {
     tone = 'warn';
@@ -202,13 +201,16 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
           </View>
         </View>
 
-        <View style={[st.state, { backgroundColor: toneBg }]}>
-          <Icon name={icon} size={17} color={toneFg} />
-          <Text style={[s.bodyBold, { flex: 1, color: c.ink }]}>
-            {state}
-            {detail ? <Text style={{ color: c.muted, fontWeight: '400' }}> · {detail}</Text> : null}
-          </Text>
-        </View>
+        {/* 평소 날('오늘 할 수 있어요')은 단추가 말해 준다 — 상태 줄은 쉬는 날 · 체크인 같은 예외만(2026-12-06 김민) */}
+        {going && p.canStart && !finishedToday && !active ? null : (
+          <View style={[st.state, { backgroundColor: toneBg }]}>
+            <Icon name={icon} size={17} color={toneFg} />
+            <Text style={[s.bodyBold, { flex: 1, color: c.ink }]}>
+              {state}
+              {detail ? <Text style={{ color: c.muted, fontWeight: '400' }}> · {detail}</Text> : null}
+            </Text>
+          </View>
+        )}
         {going && !finishedToday && p.caution ? <Text style={[s.small, { color: c.ink }]}>{p.caution}</Text> : null}
         {button}
         {pending ? <Text style={[s.small, { color: c.muted }]}>{pending}</Text> : null}

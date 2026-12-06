@@ -118,9 +118,7 @@ export default function ProgramTodayScreen() {
             ? '오늘은 다른 운동을 했어요'
             : p.kind === 'done'
               ? '프로그램을 다 마쳤어요'
-              : !p.canStart
-                ? '오늘 할 수 있는 운동이 없어요'
-                : '오늘 할 수 있어요';
+              : '오늘 할 수 있는 운동이 없어요';
   /* 마친 날은 쉬는 까닭 · '그래도 오늘 할래요'를 안 보인다(마친 뒤 오늘 세게 던진 기록을 남기면 판정이 쉬기로 바뀐다 — 카드와 같게) */
   const sub =
     p.kind === 'rest' && !finished
@@ -170,10 +168,13 @@ export default function ProgramTodayScreen() {
           <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>
             {sessionTitle(p.dayLabel)}
           </Text>
-          <View style={[st.status, { backgroundColor: c.skyTint }]}>
-            <Icon name={finished ? 'circle-check' : active ? 'play' : p.kind === 'go' && p.canStart ? 'target' : 'info'} size={16} color={c.link} />
-            <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>{status}</Text>
-          </View>
+          {/* 평소 날은 상태 줄 없이 — 아래 '운동 시작'이 말해 준다 */}
+          {going && p.canStart ? null : (
+            <View style={[st.status, { backgroundColor: c.skyTint }]}>
+              <Icon name={finished ? 'circle-check' : active ? 'play' : 'info'} size={16} color={c.link} />
+              <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>{status}</Text>
+            </View>
+          )}
           {sub ? <Text style={[st.small, { color: c.muted }]}>{sub}</Text> : null}
           {going && p.caution ? <Text style={[st.small, { color: c.ink }]}>{p.caution}</Text> : null}
         </View>
