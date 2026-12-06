@@ -402,7 +402,7 @@ export default function ProgramStartScreen() {
         ) : null}
 
         {step === 'prepare' && scheduledOnly ? (
-          <View style={{ gap: 28 }}>
+          <View style={{ gap: 32 }}>
             <View style={st.head}>
               <Image accessible={false} source={PROGRAM_COVERS[choice.id]} contentFit="cover" style={[st.thumb, { backgroundColor: c.card }]} />
               <View style={{ flex: 1, gap: 3 }}>
@@ -450,28 +450,34 @@ export default function ProgramStartScreen() {
               </View>
             ) : null}
             <View style={{ gap: 12 }}>
-              <View style={{ gap: 4 }}>
-                <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
-                <Text style={[st.small, { color: c.muted }]}>모두 있어야 시작할 수 있어요</Text>
-              </View>
-              <View style={st.tiles}>
-                {required.map((e) => {
-                  const on = draft.owned.includes(e);
-                  return (
-                    <Press
-                      key={e}
-                      select
-                      selected={on}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      onPress={() => toggleGear(e)}
-                      style={[st.tile, on ? { backgroundColor: withAlpha(c.action, 0.22), borderColor: c.action } : { backgroundColor: c.card, borderColor: c.warn }]}
-                    >
-                      {on ? <Icon name="check" size={16} color={c.link} /> : null}
-                      <Text style={[st.tileText, { color: on ? c.ink : c.warn }]}>{e}</Text>
-                    </Press>
-                  );
-                })}
+              <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
+              {/* 세 칸씩 같은 폭 — 마지막 줄이 혼자 늘어나지 않게 빈칸으로 채운다 */}
+              <View style={{ gap: 8 }}>
+                {Array.from({ length: Math.ceil(required.length / 3) }, (_, r) => (
+                  <View key={r} style={st.tiles}>
+                    {[0, 1, 2].map((k) => {
+                      const e = required[r * 3 + k];
+                      if (!e) return <View key={k} style={{ flex: 1 }} />;
+                      const on = draft.owned.includes(e);
+                      return (
+                        <Press
+                          key={e}
+                          select
+                          selected={on}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          onPress={() => toggleGear(e)}
+                          style={[st.tile, { backgroundColor: c.card, borderColor: on ? c.line : c.warn, borderWidth: on ? StyleSheet.hairlineWidth : 1 }]}
+                        >
+                          {on ? <Icon name="check" size={16} color={c.link} /> : null}
+                          <Text numberOfLines={1} style={[st.tileText, { color: on ? c.ink : c.warn }]}>
+                            {e}
+                          </Text>
+                        </Press>
+                      );
+                    })}
+                  </View>
+                ))}
               </View>
             </View>
             {firstDay.length > 0 ? (
@@ -491,6 +497,7 @@ export default function ProgramStartScreen() {
                 </View>
               </View>
             ) : null}
+            <FooterActions inline primary={primary} secondary={secondary} note={note} />
           </View>
         ) : null}
 
@@ -706,7 +713,7 @@ export default function ProgramStartScreen() {
         ) : null}
 
       </ScrollView>
-      <FooterActions primary={primary} secondary={secondary} note={note} />
+      {step === 'prepare' && scheduledOnly ? null : <FooterActions primary={primary} secondary={secondary} note={note} />}
 
       {/* 후보 — 서버가 지금 조건(장비 · 경력 · 나이)으로 고른 실제 후보. 없음과 실패를 가른다. 취소 · 실패는 고른 것을 지킨다 */}
       {swap ? (
@@ -903,11 +910,11 @@ const st = StyleSheet.create({
   bodyBold: TYPE.card,
   small: TYPE.sub,
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  thumb: { width: 64, height: 64, borderRadius: 16 },
+  thumb: { width: 56, height: 56, borderRadius: 14 },
   headName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexBasis: '30%', flexGrow: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
+  tiles: { flexDirection: 'row', gap: 8 },
+  tile: { flex: 1, minHeight: 44, borderRadius: RADIUS.control, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   tileText: { fontSize: 15, fontWeight: '600' },
   dayCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  dayRow: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
+  dayRow: { gap: 2, minHeight: 44, paddingHorizontal: 16, paddingVertical: 12 },
 });

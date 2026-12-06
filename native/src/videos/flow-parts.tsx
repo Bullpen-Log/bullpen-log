@@ -158,24 +158,31 @@ export function FooterActions({
   primary,
   secondary,
   note,
+  inline = false,
 }: {
   primary?: FooterAction | null;
   secondary?: FooterAction | null;
   note?: string | null;
+  /** 바닥에 붙이지 않고 본문 끝에 이어서(내용이 짧은 화면 — 카드와 단추 사이가 비지 않게) */
+  inline?: boolean;
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   return (
     <View
-      style={[
-        styles.footer,
-        {
-          paddingBottom: Math.max(inset.bottom, 12),
-          backgroundColor: c.page,
-          borderTopColor: c.line,
-        },
-        READABLE,
-      ]}
+      style={
+        inline
+          ? styles.inlineFooter
+          : [
+              styles.footer,
+              {
+                paddingBottom: Math.max(inset.bottom, 12),
+                backgroundColor: c.page,
+                borderTopColor: c.line,
+              },
+              READABLE,
+            ]
+      }
     >
       {note ? (
         <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>{note}</Text>
@@ -366,6 +373,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  inlineFooter: { gap: 6 },
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: CONTROL.gap, minHeight: CONTROL.height, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.pad, paddingVertical: 10 },
   secondary: {
     flexDirection: 'row',
