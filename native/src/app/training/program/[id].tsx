@@ -267,15 +267,45 @@ export default function ProgramDetailScreen() {
               }}
             />
           ) : null}
-          <Segmented
-            label="주차"
-            options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))}
-            value={String(week)}
-            onChange={(v) => {
-              setWeek(Number(v));
-              setSel(0);
-            }}
-          />
+          {outline.weekRows.length > 7 ? (
+            /* 주가 많으면(웨이브 12주) 한 줄에 몰지 않고 옆으로 민다 — 같은 고르개 모양, 칸 폭은 그대로(2026-12-06 김민) */
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              accessibilityRole="radiogroup"
+              accessibilityLabel="주차"
+              style={[st.weekTrack, { backgroundColor: c.chip }]}
+              contentContainerStyle={st.weekRow}
+            >
+              {outline.weekRows.map((w, i) => {
+                const on = i === week;
+                return (
+                  <Press
+                    key={w.week}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => {
+                      setWeek(i);
+                      setSel(0);
+                    }}
+                    style={[st.weekCell, on && { backgroundColor: c.raised, boxShadow: c.float }]}
+                  >
+                    <Text style={{ color: on ? c.ink : c.muted, fontSize: 13, fontWeight: on ? '600' : '500', fontVariant: ['tabular-nums'] }}>{w.week}주</Text>
+                  </Press>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Segmented
+              label="주차"
+              options={outline.weekRows.map((w, i) => ({ value: String(i), label: `${w.week}주` }))}
+              value={String(week)}
+              onChange={(v) => {
+                setWeek(Number(v));
+                setSel(0);
+              }}
+            />
+          )}
           {wk.light || wk.note ? (
             <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>{[wk.light ? '가볍게 하는 주예요' : null, wk.note].filter(Boolean).join(' · ')}</Text>
           ) : null}
@@ -370,6 +400,9 @@ const st = StyleSheet.create({
   dot: { height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  weekTrack: { flexGrow: 0, borderRadius: 28 },
+  weekRow: { padding: 4, gap: 4 },
+  weekCell: { minWidth: 56, minHeight: 44, paddingHorizontal: 12, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   row: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
   gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
