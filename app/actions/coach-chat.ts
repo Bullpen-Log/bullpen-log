@@ -14,7 +14,7 @@ import { coachPaid } from '@/lib/coach-access';
 import { ageOn } from '@/lib/analysis-consent';
 import { coachAiConsentFor, consentRecordsOf, healthConsentFor } from '@/lib/analysis-consent-store';
 import { HEALTH_PURPOSE, healthCutoffOf, historyFloorOf } from '@/lib/health-consent';
-import { COACH_AI_CONSENT, COACH_AI_PURPOSE } from '@/lib/coach/ai-consent';
+import { COACH_AI_CONSENT, COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
 import { AI_BLOCK_TEXT, AI_MIN_AGE, aiGate, capUsdOf, type AiGate } from '@/lib/coach/ai-gate';
 import { costMicroOf } from '@/lib/coach/ai-price';
 import { ageBandOf, contextBlock, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
@@ -79,22 +79,28 @@ function windowsOf() {
   return { dayStart: new Date(`${today}T00:00:00+09:00`), monthStart: new Date(`${today.slice(0, 8)}01T00:00:00+09:00`) };
 }
 
-async function gateFor(user: User, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<{ gate: AiGate; consented: boolean }> {
+const coachGrantFor = async (userId: string, db: Prisma.TransactionClient = prisma) =>
+  coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
+
+const lockCoachChat = (tx: Prisma.TransactionClient, userId: string) =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`coach-chat:${userId}`}, 0))`;
+
+async function gateFor(user: User, db: Prisma.TransactionClient = prisma): Promise<{ gate: AiGate; consented: boolean; grantId: string | null }> {
   const { dayStart, monthStart } = windowsOf();
-  const [consent, month, todayChats] = await Promise.all([
-    coachAiConsentFor(user.id),
+  const [grantId, month, todayChats] = await Promise.all([
+    coachGrantFor(user.id, db),
     db.coachLog.aggregate({ where: { createdAt: { gte: monthStart } }, _sum: { costMicro: true } }),
     db.coachLog.count({ where: { userId: user.id, kind: 'chat', createdAt: { gte: dayStart } } }),
   ]);
   const gate = aiGate('chat', {
-    consent: consent.valid,
+    consent: grantId != null,
     age: ageOn(user.birthDate, appNow()),
     hasKey: aiKeyReady(),
     capUsd: capUsdOf(process.env.COACH_AI_MONTHLY_USD),
     monthCostMicro: month._sum.costMicro ?? 0,
     todayChats,
   });
-  return { gate, consented: consent.valid };
+  return { gate, consented: grantId != null, grantId };
 }
 
 async function activeCoach(user: User): Promise<boolean> {
@@ -197,20 +203,23 @@ export async function agreeCoachAi(version: unknown): Promise<{ ok: true } | { e
   if (!(await activeCoach(user))) return { error: '코치를 시작한 뒤에 쓸 수 있어요.' };
   const age = ageOn(user.birthDate, appNow());
   if (age == null || age < AI_MIN_AGE) return { error: AI_BLOCK_TEXT.age };
-  if ((await coachAiConsentFor(user.id)).valid) return { ok: true };
-  await prisma.analysisConsent.create({ data: { userId: user.id, version: COACH_AI_CONSENT.version, source: 'first_use', purpose: COACH_AI_PURPOSE } });
+  await prisma.$transaction(async tx => {
+    await lockCoachChat(tx, user.id);
+    if (await coachGrantFor(user.id, tx)) return;
+    await tx.analysisConsent.create({ data: { userId: user.id, version: COACH_AI_CONSENT.version, source: 'first_use', purpose: COACH_AI_PURPOSE } });
+  });
   return { ok: true };
 }
 
 /** 'AI 끄기' — 동의를 거두고 대화 기록을 지운다. 코치는 그대로(규칙 · 정해진 문장) */
 export async function revokeCoachAi(): Promise<{ ok: true }> {
   const user = await requireUser();
-  await prisma.$transaction([
-    prisma.analysisConsent.updateMany({ where: { userId: user.id, purpose: COACH_AI_PURPOSE, revokedAt: null }, data: { revokedAt: new Date() } }),
-    prisma.coachMessage.deleteMany({ where: { userId: user.id } }),
-    /* 정한 목표도 AI 가 기억하는 것이라 같이 지운다 */
-    prisma.coachGoal.deleteMany({ where: { userId: user.id } }),
-  ]);
+  await prisma.$transaction(async tx => {
+    await lockCoachChat(tx, user.id);
+    await tx.analysisConsent.updateMany({ where: { userId: user.id, purpose: COACH_AI_PURPOSE, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.coachMessage.deleteMany({ where: { userId: user.id } });
+    await tx.coachGoal.deleteMany({ where: { userId: user.id } });
+  });
   return { ok: true };
 }
 
@@ -233,8 +242,9 @@ const THROW_DAYS = 7;
 async function contextOf(
   user: User,
   base: Awaited<ReturnType<typeof coachWeekBase>>,
-  age: number
-): Promise<{ text: string; health: boolean; goalOpen: boolean; pitch: CoachAiContext['pitchPlan']; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
+  age: number,
+  selectedReport: boolean
+): Promise<{ text: string; health: boolean; healthAgreedAt: string | null; goalOpen: boolean; pitch: CoachAiContext['pitchPlan']; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
   const { today, slots, locked } = base;
   if (!slots) return null;
   const weekStart = slots[0].date;
@@ -272,6 +282,7 @@ async function contextOf(
       : [`condition:${checkin.condition}`, ...(checkin.sleepQuality != null ? [`sleep:${checkin.sleepQuality}`] : []), ...(pain.length ? pain : ['pain:none'])];
   const arm = health.valid ? armStatusOf(facts) : null;
   const plan = readDailyPlan(setup?.plan);
+  if (selectedReport) records.lab = null;
   const ctx: CoachAiContext = {
     today,
     ageBand: ageBandOf(age),
@@ -321,7 +332,7 @@ async function contextOf(
     harderBlock: pitch.halted ? '통증 · 재활로 멈춘 계획이에요.' : pitch.needsPainCheck ? '오늘 통증 확인이 먼저예요.' : body ? body.why.join(' ') : null,
     young: age < 16,
   };
-  return { text: contextBlock(ctx), health: health.valid, goalOpen: goalRow?.status === 'open', pitch: ctx.pitchPlan, work };
+  return { text: contextBlock(ctx), health: health.valid, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', pitch: ctx.pitchPlan, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -380,10 +391,12 @@ export async function sendCoachMessage(
   const pre = (await gateFor(user)).gate;
   if (!pre.ok) return { ok: true, blocked: AI_BLOCK_TEXT[pre.why] };
   const base = await coachWeekBase(user.id);
-  const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20);
-  if (!context || !base.slots) return { error: '이번 주 일정이 없어요.' };
+  if (!base.slots) return { error: '이번 주 일정이 없어요.' };
   const selected = source === undefined ? null : await selectedRecord(user, source, base.slots);
   if (source !== undefined && !selected) return { error: '선택한 기록을 확인할 수 없어요. 원래 화면에서 다시 열어 주세요.' };
+  const selectedReport = !!selected && typeof source === 'object' && source != null && 'kind' in source && source.kind === 'report';
+  const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport);
+  if (!context) return { error: '이번 주 일정이 없어요.' };
   const prompt = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
   /*
    * 마디 자리를 먼저 잡는다 — 사용자별 잠금 안에서 세고 · 빈 기록(실패 · 값 0)을 먼저 만든 뒤 AI 를 부르고, 끝나면 그 기록을 채운다. 예전에는
@@ -391,14 +404,14 @@ export async function sendCoachMessage(
    */
   const seat = await prisma.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`coach-chat:${user.id}`}, 0))`;
-      const { gate } = await gateFor(user, tx);
+      await lockCoachChat(tx, user.id);
+      const { gate, grantId } = await gateFor(user, tx);
       if (!gate.ok) return { blocked: gate.why } as const;
       const log = await tx.coachLog.create({
         data: { userId: user.id, kind: 'chat', model: COACH_MODEL_CHAT, ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0 },
         select: { id: true },
       });
-      return { left: gate.left, logId: log.id } as const;
+      return { left: gate.left, logId: log.id, grantId } as const;
     },
     { maxWait: 10_000, timeout: 15_000 }
   );
@@ -420,7 +433,13 @@ export async function sendCoachMessage(
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
   const todayWork: TodayWork = { ...context.work, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
   const box = toolboxOf({ user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, cards, todayWork });
-  const turn = await chatTurn(lines, prompt, said, box);
+  const stillAllowed = async (tx?: Prisma.TransactionClient) => {
+    if (!seat.grantId || await coachGrantFor(user.id, tx) !== seat.grantId) return false;
+    if (!context.health) return true;
+    const health = await healthConsentFor(user.id, tx);
+    return health.valid && health.current?.agreedAt === context.healthAgreedAt;
+  };
+  const turn = await chatTurn(lines, prompt, said, box, () => stillAllowed());
   await prisma.coachLog.update({
     where: { id: seat.logId },
     data: {
@@ -435,16 +454,20 @@ export async function sendCoachMessage(
   });
   const said0 = turn.ok ? scrubCodes(scrubNames(turn.reply)) : turn.why === 'refusal' ? FALLBACK.refusal : FALLBACK.other;
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로 */
-  const reply = (turn.ok && guardPitchReply(said0, context.pitch)) || said0;
+  const safeReply = turn.ok ? guardPitchReply(said0, context.pitch) : null;
+  const reply = safeReply ?? said0;
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
-  const kept = turn.ok ? cards : [];
-  const [, saved] = await prisma.$transaction([
-    prisma.coachMessage.create({ data: { userId: user.id, role: 'user', text: said }, select: { id: true } }),
-    prisma.coachMessage.create({
+  const kept = turn.ok && !safeReply ? cards : [];
+  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async tx => {
+    await lockCoachChat(tx, user.id);
+    if (!(await stillAllowed(tx))) return null;
+    await tx.coachMessage.create({ data: { userId: user.id, role: 'user', text: said }, select: { id: true } });
+    return tx.coachMessage.create({
       data: { userId: user.id, role: 'coach', text: reply, act: kept.length ? cardsJson(kept) : undefined },
       select: { id: true },
-    }),
-  ]);
+    });
+  });
+  if (!saved) return { ok: true, blocked: '대화 중 동의 상태가 바뀌었어요. 설정을 확인하고 다시 시도해 주세요.' };
   const [shown] = await markLogged(user.id, [{ act: null, cards: kept.map(shownCard) }]);
   revalidatePath('/coach');
   return { ok: true, reply, adjusts: [], goal: null, act: null, cards: shown.cards, messageId: saved.id, left: Math.max(0, seat.left - 1) };

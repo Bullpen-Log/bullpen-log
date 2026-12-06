@@ -1,3 +1,4 @@
+import { coachReportLabel, matchingMechanicsTerms } from '@/lib/coach/report-context';
 import 'server-only';
 import { focusPointLabel } from '@/lib/exercise-meta';
 import { createHash } from 'node:crypto';
@@ -166,7 +167,7 @@ const READERS: Record<string, Reader> = {
     const list = (await loadReportSummaries(s.user.id)).slice(0, 10);
     if (!list.length) return { text: '3D 동작 분석을 한 적이 없어요.' };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
-      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${focusPointLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
+      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(가까운 날부터 | 판정):`,
@@ -195,7 +196,10 @@ const READERS: Record<string, Reader> = {
     const q = norm(String(input.name ?? ''));
     if (!q) return { text: '이름을 주세요.', error: true };
     const exact = list.find((x) => norm(x.title) === q);
-    const some = exact ? [exact] : list.filter((x) => norm(x.title).includes(q));
+    const keys = drill ? matchingMechanicsTerms(String(input.name ?? ''), true).map(term => term.key) : [];
+    const some = exact ? [exact] : list.filter(x => keys.length && 'focusPoints' in x
+      ? x.focusPoints.some(point => keys.some(key => focusPointLabel(key) === focusPointLabel(point)))
+      : norm(x.title).includes(q));
     if (!some.length) return { text: `그 이름의 ${input.kind}을 앱에서 못 찾았어요.` };
     if (some.length > 1) return { text: `이름이 맞는 ${input.kind}이 여럿이에요(정확한 이름으로 다시): ${some.slice(0, 8).map((x) => x.title).join(' · ')}` };
     const x = some[0];
