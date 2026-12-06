@@ -389,6 +389,24 @@ check(
       rxOf(TRI, 13, 'jump').group &&
       dayPlan(TRI, 13).items.findIndex((x) => x.variant === 'jump') === dayPlan(TRI, 13).items.findIndex((x) => x.variant === 'squat') + 1
   );
+  {
+    /* 2026-12-06 전문가 검토 — 1~4주 데드리프트 날은 바벨 RDL, 데드 · RDL 은 늘 3세트, 5~8주는 본운동마다 바로 뒤 빠른 동작(묶음) */
+    const hinge = (d: number) => dayPlan(TRI, d).items.find((x) => x.variant === 'hinge')!;
+    const after = (d: number, v: string) => {
+      const its = dayPlan(TRI, d).items;
+      const i = its.findIndex((x) => x.variant === v);
+      return its[i + 1]?.group ? its[i + 1].variant : null;
+    };
+    check(
+      '블라스트 — 1~4주 RDL · 5~8주 데드리프트, 3세트 · 5~8주 벤치 뒤 플라이오 푸시업 · 데드 뒤 점프, 1~4주는 묶음 없음',
+      [3, 6, 9, 12].every((d) => hinge(d).pick?.[0] === '바벨 RDL') &&
+        [15, 18, 21, 24].every((d) => hinge(d).pick?.[0] === '데드리프트') &&
+        Array.from({ length: 8 }, (_, w) => hinge(w * 3 + 3).sets.length).every((n) => n === 3) &&
+        [14, 17, 20, 23].every((d) => after(d, 'push') === 'plyoPush') &&
+        [15, 18, 21, 24].every((d) => after(d, 'hinge') === 'jump') &&
+        [2, 3, 5, 6, 8, 9, 11, 12].every((d) => dayPlan(TRI, d).items.every((x) => !x.group))
+    );
+  }
   check(
     '트라이페이직 — 버티기 단계의 한 다리(데드리프트 날)는 착지 자세로 멈춤',
     rxOf(TRI, 9, 'singleLeg').tempo === 'iso' &&

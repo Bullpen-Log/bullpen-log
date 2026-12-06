@@ -485,6 +485,9 @@ const STRENGTH_CORE: readonly (readonly [VariantKey, string])[] = [
   ['coreStab', '밴드 저항 데드버그'],
 ];
 
+/* 블라스트 데드리프트 뒤 점프(5~8주) — 같은 주 스쿼트 날 · 바로 앞뒤 세션과 겹치지 않게 앞으로 뛰는 것 셋을 돈다 */
+const HINGE_JUMPS = ['발 넓게 벌려 제자리 멀리뛰기 (와이드 스탠스 브로드 점프)', '제자리 멀리뛰기 (브로드 점프)', '싱글렉 브로드 점프'];
+
 /* 몸통 안정만 — 회전 던지기를 날마다 하는 블라스트(돌리는 몸통은 던지기가 맡는다) */
 const CORE_STAB = STRENGTH_CORE.filter(([v]) => v === 'coreStab').map(([, name]) => name);
 
@@ -757,17 +760,18 @@ const TRIPHASIC: ProgramDef = {
   phases: [
     { when: '1~2주', title: '감속 능력 키우기', text: '5초 동안 천천히 내리며 빠른 움직임을 받아 멈추는 힘을 길러요' },
     { when: '3~4주', title: '버티는 힘 기르기', text: '맨 밑에서 3초 멈춰 방향을 바꾸는 힘을 길러요. 한 다리 운동은 앞다리 착지 자세로 버텨요' },
-    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올리고 바로 점프해, 쌓은 근력을 폭발력으로 바꿔요' },
+    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올리고 바로 점프나 플라이오 푸시업으로 이어, 쌓은 근력을 폭발력으로 바꿔요' },
     { when: '7~8주', title: '최고 속도 끌어올리기', text: '무게를 낮추고 최대한 빠르게 들어, 시즌 전에 가장 빠른 상태로 만들어요' },
   ],
   how: '매번 메디신볼 던지기로 시작해요. 큰 운동은 단계마다 내리는 속도와 멈추는 법이 바뀌어요',
   why: '힘을 받아 내는 힘부터 빠르게 쓰는 힘까지 차례로 길러요. 착지할 때 앞다리로 버티는 힘에도 좋아요',
   fit: '근력 바탕이 있고 시즌 전 두 달을 파워에 쓰고 싶은 분',
   detail: [
-    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 날마다 메디신볼 던지기를 먼저 해요.',
-    '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 5~6주는 내리자마자 빠르게 올리고 바로 점프해요.',
-    '7~8주는 무게를 낮추고 최대한 빠르게 들어요. 던지기 세트도 늘어나요.',
-    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 머리 위 밀기는 데드리프트 날 보조로 해요.',
+    'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트(1~4주는 바벨 RDL)를 차례로 해요. 날마다 메디신볼 던지기를 먼저 해요.',
+    '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 데드리프트는 바닥에서 시작해 이 둘이 맞지 않아 RDL로 해요.',
+    '5~8주는 내리자마자 빠르게 올리고, 본운동 바로 뒤에 점프(스쿼트 · 데드리프트)나 플라이오 푸시업(벤치)을 이어서 해요. 7~8주는 무게를 낮춰요.',
+    '5주부터 던지기 세트가 하나 늘어요. 데드리프트 · RDL은 허리 때문에 3세트예요.',
+    '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 머리 위 밀기는 C 날 보조로 해요.',
     '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
     '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
   ],
@@ -787,9 +791,24 @@ const TRIPHASIC: ProgramDef = {
       item('rotationalThrow', 'none', reps(p.throws, 3), 60, { pick: [pickAt(P.rotational, day - 1)] }),
       item('medball', 'none', reps(p.throws, 5), 60, { pick: [pickAt(forward, n)] }),
     ];
-    /* 빠르게 단계는 스쿼트 바로 뒤에 점프(대비), 앞 단계는 들기 전에 가볍게 */
+    /* 빠르게 · 속도 단계(5~8주)는 본운동마다 바로 뒤에 빠른 동작(대비, 원본 그대로 — 2026-12-06 김민): 스쿼트 · 데드 뒤 점프, 벤치 뒤 플라이오 푸시업.
+     * 앞 단계는 스쿼트 날에만 들기 전에 가볍게 점프 */
     const jump = item('jump', 'none', reps(3, 3), 75, { pick: pickAt(P.jumpA, n), ...(contrast ? { group: true } : {}) });
-    const items = strengthDay(day, light, 2, (v, pick, rest) => item(v, 'reserve', reps(p.sets, p.reps, p.reserve), rest, { tempo: p.tempo, pick }));
+    const contrastOf = (v: VariantKey): Item[] =>
+      !contrast
+        ? []
+        : v === 'squat'
+          ? [jump]
+          : v === 'push'
+            ? [item('plyoPush', 'none', reps(3, 3), 75, { pick: [pickAt(P.plyoPush, n)], group: true })]
+            : [item('jump', 'none', reps(3, 3), 75, { pick: [pickAt(HINGE_JUMPS, n - 4)], group: true })];
+    /* 데드리프트 날 — 1~4주(내리기 · 버티기)는 바벨 RDL(데드리프트는 바닥에서 시작해 천천히 내리기 · 밑에서 멈추기가 안 맞는다), 세트는 늘 3(허리, 웨이브와 같게) */
+    const items = strengthDay(day, light, 2, (v, pick, rest) =>
+      item(v, 'reserve', reps(v === 'hinge' ? 3 : p.sets, p.reps, p.reserve), rest, {
+        tempo: p.tempo,
+        pick: v === 'hinge' && !contrast ? ['바벨 RDL'] : pick,
+      })
+    );
     /* 버티기 단계는 데드 날 한 다리도 착지 자세로 멈춘다. 몸통은 회전 던지기가 돌리는 몸통이라 몸통 안정만(세션마다 다음 것) */
     const held = items.map((x) =>
       x.variant === 'singleLeg' && p.tempo === 'iso'
@@ -799,7 +818,7 @@ const TRIPHASIC: ProgramDef = {
           : x
     );
     const [main, ...others] = held;
-    const lifts = day % 3 === 1 ? (contrast ? [main, jump] : [jump, main]) : [main];
+    const lifts = contrast ? [main, ...contrastOf(main.variant)] : day % 3 === 1 ? [jump, main] : [main];
     return { label: ['내리기', '버티기', '빠르게', '속도'][Math.floor((week - 1) / 2)], items: [...throws, ...lifts, ...others] };
   },
 };
