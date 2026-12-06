@@ -823,8 +823,8 @@ const TRIPHASIC: ProgramDef = {
   },
 };
 
-/** 고르기 화면의 차례 — 기본기는 화면이 따로 맨 위에 둔다(audience). 근력 · 파워는 짧은 것 → 긴 것 */
-export const PROGRAMS: readonly ProgramDef[] = [W531, JUGGERNAUT, WS4SB, TRIPHASIC, BASICS];
+/** 고르기 화면의 차례 — 파운데이션이 맨 앞(2026-12-06 김민), 근력 · 파워는 짧은 것 → 긴 것 */
+export const PROGRAMS: readonly ProgramDef[] = [BASICS, W531, JUGGERNAUT, WS4SB, TRIPHASIC];
 
 /* ─────────────────────────── 키 · 하루 만들기 ─────────────────────────── */
 

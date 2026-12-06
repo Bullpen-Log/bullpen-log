@@ -287,9 +287,8 @@ export async function programShelfData(user: HomeUser, today: Date): Promise<Pro
   const known = { age: user.birthDate ? ageFromBirthDate(user.birthDate, today) : null, trainingLevel: user.trainingLevel, basicsDone };
   const adult = profileBlock({ audience: 'adult', ...known });
   const basics = profileBlock({ audience: 'basics', ...known });
-  const items = PROGRAMS.map((p) => ({ id: p.id, blocked: (audienceOf(p) === 'adult' ? adult : basics)?.reason ?? null }))
-    /* 기본기를 권하는 사람에게는 기본기가 먼저(시트의 '추천'과 같다) */
-    .sort((a, b) => Number(b.id === 'basics-4w' && adult != null) - Number(a.id === 'basics-4w' && adult != null));
+  /* 파운데이션이 늘 맨 앞(PROGRAMS 차례 — 2026-12-06 김민) */
+  const items = PROGRAMS.map((p) => ({ id: p.id, blocked: (audienceOf(p) === 'adult' ? adult : basics)?.reason ?? null }));
   return {
     items,
     activeId: row ? (parseProgram(row.programKey)?.def.id ?? null) : null,

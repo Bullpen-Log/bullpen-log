@@ -159,7 +159,8 @@ check(
     PROGRAMS.filter((p) => audienceOf(p) === 'basics').length === 1 &&
     eq(PROGRAMS.filter((p) => p.goal === 'strength').map((p) => p.weeks), [7, 12]) &&
     eq(PROGRAMS.filter((p) => p.goal === 'power').map((p) => p.weeks), [4, 8]) &&
-    programDef('basics-4w')?.weeks === 4,
+    programDef('basics-4w')?.weeks === 4 &&
+    PROGRAMS[0].id === 'basics-4w',
   PROGRAMS.map((p) => `${p.id}:${p.weeks}`).join(' ')
 );
 check(

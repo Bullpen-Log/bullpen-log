@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
+import { Image, type ImageContentPosition } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
@@ -19,8 +19,8 @@ import { Press } from '~/shell/press';
 const GAP = 12;
 /* 탭 화면의 옆 여백(SPACE.side) — 카드 줄만 화면 끝까지 */
 const BLEED = SPACE.side;
-/* 카드 높이 — 예전 표지 + 글 칸과 같은 크기(2026-12-05 김민: 크기는 그대로). 큰 글씨면 글만큼 늘어난다 */
-const CARD_H = 280;
+/* 카드 높이 — 2026-12-06 김민: 너무 커서 280 → 220. 큰 글씨면 글만큼 늘어난다 */
+const CARD_H = 220;
 /* 사진 위 글자 — 밑을 어둡게 깐 위라 테마와 상관없이 밝은 색 */
 export const OVER = { ink: '#ffffff', meta: '#c9d6e6', warn: '#fcd34d' } as const;
 /** 사진 위 글 — 어둡게 깔지 않고(2026-12-05 김민) 글에만 그림자 */
@@ -36,8 +36,8 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
-  /* 카드 폭 — 다음 카드가 46pt 쯤 보이게, 넓은 화면(아이패드)에서는 320 에서 멈춘다 */
-  const cardW = width ? Math.min(320, width - 46 - GAP) : 0;
+  /* 카드 폭 — 다음 카드가 96pt 쯤 보이게(2026-12-06 작게), 넓은 화면(아이패드)에서는 260 에서 멈춘다 */
+  const cardW = width ? Math.min(260, width - 96 - GAP) : 0;
   const step = cardW + GAP;
   const go = (i: number) => {
     const next = Math.max(0, Math.min(items.length - 1, i));
@@ -100,7 +100,7 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
                 <PhotoFace source={PROGRAM_COVERS[p.id]} />
                 <PhotoBadges p={p} c={c} active={shelf.activeId === id} />
                 <View style={styles.copy}>
-                  <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 14, fontWeight: '600' }]}>{weeksText(p)}</Text>
+                  <Text style={[OVER_SHADOW, { color: OVER.meta, fontSize: 13, fontWeight: '600' }]}>{weeksText(p)}</Text>
                   <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[styles.photoName, OVER_SHADOW, { color: OVER.ink }]}>
                     {p.name}
                   </Text>
@@ -152,6 +152,11 @@ export const PROGRAM_COVERS = {
   'basics-4w': require('../../assets/program-covers/basics-4w.webp'),
 } satisfies Record<ProgramChoice['id'], number>;
 
+/* 넓게 자르는 목록 표지(Cover)에서 사진의 어디를 보일지 — 파운데이션은 가운데로 자르면 머리가 잘려 조금 위로(2026-12-06 김민) */
+const COVER_FOCUS: Partial<Record<ProgramChoice['id'], ImageContentPosition>> = {
+  'basics-4w': { top: '40%', left: '50%' },
+};
+
 /** 카드 바탕 — 사진을 카드 전체에 깔고, 글이 놓이는 아래쪽만 어둡게 · 위 1pt 밝은 테 */
 export function PhotoFace({ source }: { source: number }) {
   return (
@@ -191,6 +196,7 @@ export function Cover({ p, c, active }: { p: ProgramChoice; c: Palette; active: 
           pointerEvents="none"
           source={source}
           contentFit="cover"
+          contentPosition={COVER_FOCUS[p.id] ?? 'center'}
           style={StyleSheet.absoluteFill}
         />
       ) : (
@@ -232,8 +238,8 @@ const styles = StyleSheet.create({
   },
   cardTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 14 },
   glassBadge: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: 'rgba(11,18,32,0.62)', borderWidth: 0.5, borderColor: 'rgba(255,255,255,0.14)' },
-  copy: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 40, gap: 4 },
-  photoName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.6 },
+  copy: { paddingHorizontal: 14, paddingBottom: 14, paddingTop: 28, gap: 3 },
+  photoName: { fontSize: 22, lineHeight: 27, fontWeight: '800', letterSpacing: -0.5 },
   cover: { width: '100%', minHeight: 164, aspectRatio: 960 / 492, paddingHorizontal: 16, paddingTop: 13, overflow: 'hidden' },
   coverTop: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' },
   art: { alignItems: 'center', justifyContent: 'center' },
