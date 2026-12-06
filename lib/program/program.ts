@@ -760,7 +760,8 @@ const WS4SB: ProgramDef = {
         acc('hpull', pickAt(S.hpullC, n), 3, 10),
         acc('vpull', pickAt(S.vpull, n + 2), 3, 8),
         { ...acc('ohp', pickAt(S.ohp, n), 2, ACC_REPS.ohp ?? 10), assist: true },
-        week % 2 === 1 ? acc('triceps', pickAt(S.triceps, n), 2, 12, 60) : acc('biceps', pickAt(P.biceps, n), 2, 12, 60),
+        /* 팔은 격주라 2 · 4주 이두가 같은 운동이 되지 않게 그 차례(0 · 1)로 */
+        week % 2 === 1 ? acc('triceps', pickAt(S.triceps, n), 2, 12, 60) : acc('biceps', pickAt(P.biceps, Math.floor(n / 2)), 2, 12, 60),
         core,
       ],
     };
