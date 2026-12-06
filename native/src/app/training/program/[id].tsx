@@ -180,8 +180,9 @@ export default function ProgramDetailScreen() {
 
   const wk = outline.weekRows[Math.min(week, outline.weekRows.length - 1)];
   const dayRow = wk.days[Math.min(sel, wk.days.length - 1)];
-  /* 정해 둔 운동만 하는 프로그램(파운데이션 · 빌드업)은 메디신볼 · 박스를 쓰지 않는다 */
-  const recommended = isScheduledOnly(def, perWeek) ? [] : RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
+  /* 정해 둔 운동만 하는 프로그램은 박스를 안 쓰고, 메디신볼은 던지기 칸(선택)이 있을 때만(스퍼트) */
+  const throws = outline.weekRows.some((w) => w.days.some((d) => d.items.some((it) => it.optionalSlot)));
+  const recommended = isScheduledOnly(def, perWeek) ? (throws ? ['메디신볼'] : []) : RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
   const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
   /* 좌우 각각 하는 운동 — 카드 목록과 같게(서버가 정해 둔 운동 이름만 보낸다) */
   const perSide = new Set(data?.perSideTitles ?? []);

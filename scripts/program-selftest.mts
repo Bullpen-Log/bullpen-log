@@ -171,7 +171,7 @@ check(
 );
 check(
   '세션 수 = 주당 횟수 × 주',
-  plans.every((p) => p.totalDays === p.perWeek * p.def.weeks) && plans.length === 7
+  plans.every((p) => p.totalDays === p.perWeek * p.def.weeks) && plans.length === 6
 );
 check(
   '모르는 키 = null',
@@ -179,6 +179,7 @@ check(
     parseProgram('531:4') === null &&
     parseProgram('531:2') === null &&
     parseProgram('juggernaut-5s:2') === null &&
+    parseProgram('ws4sb:2') === null &&
     parseProgram('531:2:x') === null &&
     parseProgram('basics-4w:2') === null
 );
@@ -330,12 +331,25 @@ check(
     dayLabel(jug, 13) === '13번 세션'
 );
 check(
-  'WS4SB — 4주, 1~2주 스쿼트 · 3~4주 힌지 최고까지 올리기, 주 3번만 상체 반복 날',
+  'WS4SB — 4주 주 3번, 1~2주 스쿼트 · 3~4주 힌지 최고까지 올리기, 상체 날, 모든 칸 정해 둔 운동(2026-12-06)',
   ws.totalWeeks === 4 &&
+    eq(programDef('ws4sb')?.perWeek, [3]) &&
     eq([1, 2, 3, 4].map((w) => dayPlan(ws, (w - 1) * 3 + 1).items.find((x) => x.top)?.variant), ['squat', 'squat', 'hinge', 'hinge']) &&
-    dayPlan(ws, 3).label === '상체 반복 날' &&
-    dayPlan(plan('ws4sb:2'), 3).label === '무거운 날'
+    dayPlan(ws, 3).label === '상체 날' &&
+    allDays(ws).every((dp) => dp.items.every((x) => (x.pick?.length ?? 0) > 0))
 );
+{
+  /* 스퍼트 — 다음 같은 날 · 바로 다음 세션 · 한 주 안 같은 운동 없음 */
+  /* 본운동(스쿼트 · 데드리프트 최고 무게)은 2주 같은 운동이라 뺀다 */
+  const titles = (d: number) => dayPlan(ws, d).items.filter((x) => !x.top).map((x) => x.pick?.[0]);
+  const sameType = Array.from({ length: 9 }, (_, i) => i + 1).filter((d) => titles(d).some((t) => titles(d + 3).includes(t)));
+  const nextOne = Array.from({ length: 11 }, (_, i) => i + 1).filter((d) => titles(d).some((t) => titles(d + 1).includes(t)));
+  const weekDup = [1, 2, 3, 4].filter((w) => {
+    const all = [0, 1, 2].flatMap((k) => titles((w - 1) * 3 + k + 1));
+    return new Set(all).size !== all.length;
+  });
+  check('스퍼트 — 다음 같은 날 · 바로 다음 세션 · 한 주 안 겹침 없음', sameType.length === 0 && nextOne.length === 0 && weekDup.length === 0, `${sameType.join()} / ${nextOne.join()} / ${weekDup.join()}`);
+}
 {
   /* 웨스트사이드 파워 파워 비중(2026-10-16) — 세 날 모두 빠르게 하는 동작이 둘 넘게, 점프 날 던지기는 늘 28개, 2 · 3주 +1 · 4주 -1 */
   const power = (d: number) => dayPlan(ws, d).items.filter((x) => x.slot === 'power' || x.variant === 'rotationalThrow');
@@ -575,8 +589,8 @@ console.log('\n1-1) 스트렝스 파운데이션');
     doseText({ sets: [{ reps: 5 }, { reps: 3 }, { reps: 1 }] })
   );
   check(
-    '정해진 운동만 — 파운데이션 · 빌드업 · 웨이브는 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',
-    isScheduledOnly(programDef('basics-4w')!, 3) && isScheduledOnly(programDef('531')!, 3) && isScheduledOnly(programDef('juggernaut-5s')!, 3) && !isScheduledOnly(programDef('triphasic')!, 3)
+    '정해진 운동만 — 파운데이션 · 빌드업 · 웨이브 · 스퍼트는 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',
+    isScheduledOnly(programDef('basics-4w')!, 3) && isScheduledOnly(programDef('531')!, 3) && isScheduledOnly(programDef('juggernaut-5s')!, 3) && isScheduledOnly(programDef('ws4sb')!, 3) && !isScheduledOnly(programDef('triphasic')!, 3)
   );
   {
     /* 앞으로 계속 바꾸기(_keep) — 다른 칸을 고쳐 써도 남고, 원래 운동 → 같은 운동은 버린다. 오늘만 바꾸기는 보조 칸(몸통)도 읽는다 */
