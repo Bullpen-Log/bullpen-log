@@ -540,7 +540,7 @@ const W531: ProgramDef = {
   name: '스트렝스 빌드업',
   origin: '5회 · 3회 · 1회 주기 · 쌓기 3주 → 기록 3주',
   summary: '쌓기 3주, 가볍게 1주, 기록 3주로 7주를 가요',
-  intro: '웨이트를 해 본 선수를 위한 7주 근력 프로그램이에요. 스쿼트 · 벤치 · 데드리프트 무게를 3주 쌓고, 1주 가볍게 쉬고, 3주 동안 기록을 올려요.',
+  intro: '웨이트를 해 본 선수를 위한 7주 근력 프로그램이에요. 3주 동안 무게를 쌓고, 1주 가볍게 회복한 뒤, 마지막 3주에 기록을 올려요.',
   phases: [
     { when: '1~3주', title: '무게 쌓기', text: '본 세트 뒤 같은 운동을 5회씩 더 해요' },
     { when: '4주', title: '가볍게', text: '무게를 낮춰 몸을 회복해요' },
@@ -1057,7 +1057,8 @@ export type OutlineItem = {
   label: string;
   /** 세션마다 정해 둔 운동(Item.pick)의 첫 이름 — 미리보기용, 실제는 라이브러리 · 나이로 정한다(pickScheduled) */
   title: string | null;
-  line: string;
+  /** 양 한 줄 — doseText */
+  dose: string;
   kind: VariantKind;
   /** 메디신볼 던지기 칸 — 공이 있으면 선택 운동(isOptionalProgramExercise) */
   optionalSlot: boolean;
@@ -1100,7 +1101,7 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
       variant: x.variant,
       label: variantLabel(x.variant, audience),
       title: x.pick?.[0] ?? null,
-      line: prescriptionLine(x),
+      dose: doseText(x),
       kind: kindOf(x.variant),
       optionalSlot: x.variant === 'medball' || x.variant === 'rotationalThrow',
       group: x.group,
@@ -1259,17 +1260,14 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
 }
 
 /**
- * 처방 한 줄 → 미리보기의 짧은 양(상세 · 시작 준비). 'N세트 × M회' 는 'N×M', 기록 세트(마지막을 할 수 있는 만큼)는 합친 세트 수 + 기록,
- * % 단계는 줄마다. 남기기 같은 꼬리말은 뺀다(2026-12-05 김민).
+ * 미리보기의 양 한 줄(상세 · 시작 준비) — '5회 × 8세트'. 횟수가 세트마다 다르면 '1~5회 × 6세트'.
+ * 무게 · % · 남기기 같은 꼬리말은 빼고 늘 한 줄(2026-12-06 김민 "몇 줄로 하지 마").
  */
-export function shortDose(line: string): { text: string; record: boolean } {
-  const rec = line.match(/^(\d+)세트 × (\d+)회 → 마지막 세트는/);
-  if (rec) return { text: `${Number(rec[1]) + 1}×${rec[2]} · 기록`, record: true };
-  const i = line.indexOf(' · ');
-  const dose = i < 0 ? line : line.slice(0, i);
-  const m = dose.match(/^(\d+)세트 × (\d+)(회|초)$/);
-  if (m) return { text: `${m[1]}×${m[2]}${m[3] === '초' ? '초' : ''}`, record: false };
-  return { text: dose.split(' → ').join('\n'), record: false };
+export function doseText(rx: Pick<ItemRx, 'sets'>): string {
+  const reps = rx.sets.map((s) => s.reps);
+  const lo = Math.min(...reps);
+  const hi = Math.max(...reps);
+  return `${lo === hi ? lo : `${lo}~${hi}`}회 × ${reps.length}세트`;
 }
 
 /** 모든 칸이 세션마다 정해 둔 운동이라 고를 것이 없는 프로그램(스트렝스 파운데이션) — 시작 준비가 한 화면이다 */

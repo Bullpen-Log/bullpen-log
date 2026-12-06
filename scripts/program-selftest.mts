@@ -34,7 +34,7 @@ import {
   pickCaution,
   pickPinned,
   prescriptionLine,
-  shortDose,
+  doseText,
   isScheduledOnly,
   readKeepSwaps,
   programOutline,
@@ -544,14 +544,12 @@ console.log('\n1-1) 스트렝스 파운데이션');
     d.items.reduce((m, x) => m + x.sets.length * (30 + x.restSeconds) / 60 + 0.5, 0);
   const longest = Math.max(...days.map(minutes));
   check('가장 긴 날도 45분 안', longest <= 45, `${Math.round(longest)}분`);
-  /* 상세 · 시작 준비의 짧은 양 — 꼬리말 빼고, 기록 세트는 합친 세트 수 */
+  /* 상세 · 시작 준비의 양 한 줄 — 꼬리말 · % 없이 '5회 × 8세트', 횟수가 다르면 범위 */
   check(
-    '짧은 양 — 3×8 · 기록 세트 3×5 · 기록 · % 단계는 줄마다',
-    shortDose('3세트 × 8회 · 2개 남기고').text === '3×8' &&
-      shortDose('2세트 × 5회 → 마지막 세트는 2개 남기고 할 수 있는 만큼').text === '3×5 · 기록' &&
-      shortDose('2세트 × 5회 → 마지막 세트는 2개 남기고 할 수 있는 만큼').record &&
-      shortDose('5회 65% → 5회 75% → 5회+ 85% · +는 2개 남기고').text === '5회 65%\n5회 75%\n5회+ 85%',
-    shortDose('3세트 × 8회 · 2개 남기고').text
+    '양 한 줄 — 5회 × 3세트 · 1~5회 × 3세트',
+    doseText({ sets: [{ reps: 5 }, { reps: 5 }, { reps: 5, plus: true }] }) === '5회 × 3세트' &&
+      doseText({ sets: [{ reps: 5 }, { reps: 3 }, { reps: 1, plus: true }] }) === '1~5회 × 3세트',
+    doseText({ sets: [{ reps: 5 }, { reps: 3 }, { reps: 1 }] })
   );
   check(
     '정해진 운동만 — 파운데이션 · 빌드업은 시작 준비 한 화면, 고를 칸이 있는 프로그램은 아님',

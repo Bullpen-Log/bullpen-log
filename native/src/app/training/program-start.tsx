@@ -11,7 +11,6 @@ import {
   programChoiceList,
   programDef,
   programOutline,
-  shortDose,
   type PerWeek,
   type ProgramBlock,
   type VariantKey,
@@ -481,8 +480,12 @@ export default function ProgramStartScreen() {
                 <View style={[st.dayCard, { backgroundColor: c.card, boxShadow: c.float }]}>
                   {firstDay.map((it, i) => (
                     <View key={`${it.variant}-${i}`} style={[st.dayRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                      <Text style={[st.body, { flex: 1, color: c.ink }]}>{it.title ?? it.label}</Text>
-                      <Text style={[st.body, TYPE.numInline, { color: c.muted }]}>{shortDose(it.line).text}</Text>
+                      <Text style={[st.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
+                        {it.title ?? it.label}
+                      </Text>
+                      <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                        {it.dose}
+                      </Text>
                     </View>
                   ))}
                 </View>
@@ -906,5 +909,5 @@ const st = StyleSheet.create({
   tile: { flexBasis: '30%', flexGrow: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   tileText: { fontSize: 15, fontWeight: '600' },
   dayCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
+  dayRow: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
 });

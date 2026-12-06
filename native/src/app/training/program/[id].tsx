@@ -11,9 +11,7 @@ import {
   programDef,
   programOutline,
   sessionTitle,
-  shortDose,
   type PerWeek,
-  type ProgramOutline,
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
 import { act } from '~/mechanics/parts';
@@ -254,32 +252,41 @@ export default function ProgramDetailScreen() {
                   onPress={() => setSel(i)}
                   style={[st.chip, on ? { backgroundColor: c.ink } : { borderWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}
                 >
-                  <Text style={{ color: on ? c.page : c.muted, fontSize: 13, fontWeight: '600' }}>{chipLabel(d)}</Text>
+                  <Text style={{ color: on ? c.page : c.muted, fontSize: 13, fontWeight: '600' }}>{d.day}번 세션</Text>
                 </Press>
               );
             })}
           </ScrollView>
           <Animated.View key={`${perWeek}-${dayRow.day}`} entering={fadeIn} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-            {dayRow.items.map((it, j) => {
-              const dose = shortDose(it.line);
-              return (
-                <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-                  <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>
-                    {it.title ?? it.label}
-                    {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
-                  </Text>
-                  <Text style={[TYPE.body, TYPE.numInline, st.dose, { color: dose.record ? c.link : c.muted, fontWeight: dose.record ? '600' : '400' }]}>{dose.text}</Text>
-                </View>
-              );
-            })}
+            {dayRow.items.map((it, j) => (
+              <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+                <Text style={[TYPE.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
+                  {it.title ?? it.label}
+                  {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
+                </Text>
+                <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                  {it.dose}
+                </Text>
+              </View>
+            ))}
           </Animated.View>
         </View>
 
         <View style={[st.gear, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <View style={st.gearLine}>
-            <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
-            <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{choice.required.length > 0 ? choice.required.join(' · ') : '맨몸으로 할 수 있어요'}</Text>
-          </View>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
+          {choice.required.length > 0 ? (
+            <View style={st.gearWrap}>
+              {choice.required.map((e) => (
+                <View key={e} style={[st.gearChip, { backgroundColor: c.chip }]}>
+                  <Text numberOfLines={1} style={[TYPE.sub, { color: c.ink }]}>
+                    {e}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Text style={[TYPE.body, { color: c.ink }]}>맨몸으로 할 수 있어요</Text>
+          )}
           {choice.audience !== 'basics' && recommended.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>있으면 좋아요 · {recommended.join(' · ')}</Text> : null}
         </View>
 
@@ -313,14 +320,6 @@ export default function ProgramDetailScreen() {
   );
 }
 
-type DayRow = ProgramOutline['weekRows'][number]['days'][number];
-
-/** 세션 고르기 칩 — '4번째 · A'. 이름 없는 날('N번 세션')과 1주 '자세'는 차례만 */
-function chipLabel(d: DayRow): string {
-  const plain = /^\d+번 세션$/.test(d.label) || d.label === '자세';
-  return `${d.day}번째${plain ? '' : ` · ${d.label.replace(/ 날$/, '')}`}`;
-}
-
 const st = StyleSheet.create({
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   hero: { height: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
@@ -332,9 +331,9 @@ const st = StyleSheet.create({
   dot: { height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10 },
-  dose: { flexShrink: 0, textAlign: 'right' },
-  gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
-  gearLine: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  row: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
+  gear: { borderRadius: RADIUS.inset, paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  gearWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  gearChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   foldRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56, paddingHorizontal: SPACE.pad, paddingVertical: 12 },
 });
