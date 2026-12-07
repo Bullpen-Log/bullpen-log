@@ -306,6 +306,10 @@ export function EffortGuide({ c }: { c: Palette }) {
  * 추천 · 막아 둔 운동 · 즐겨찾기 · 최근은 열 때마다 새로 받는다.
  */
 let libraryCache: SwapPick[] | null = null;
+/* 썸네일 주소(직접 찍은 영상)는 서명 기한이 1시간이라 30분 넘게 들고 있지 않는다(2026-12-08 최종 점검) */
+let libraryAt = 0;
+const LIBRARY_FRESH_MS = 30 * 60_000;
+const needLibrary = () => libraryCache == null || Date.now() - libraryAt > LIBRARY_FRESH_MS;
 type Tab = 'similar' | 'mine' | 'search';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'similar', label: '비슷한 운동' },
@@ -323,6 +327,7 @@ export function SwapSheet({
   sessionId,
   current,
   mode,
+  fromLogged,
   inPlanIds,
   onDone,
   onClose,
@@ -335,6 +340,8 @@ export function SwapSheet({
   sessionId?: string;
   current: Pick<RunExercise, 'id' | 'title'>;
   mode: SwapMode;
+  /** 화면이 센 지금 운동의 세트 수(가는 중 포함) — 서버가 남은 세트를 자를 때 쓴다 */
+  fromLogged?: number;
   inPlanIds: string[];
   onDone?: (exercise: RunExercise, mode: SwapMode) => void;
   onClose: () => void;
@@ -368,18 +375,19 @@ export function SwapSheet({
   useEffect(() => {
     if (!open) return;
     let alive = true;
+    const withLibrary = needLibrary();
     (forPlan
-      ? rpc<SwapChoices | { error: string }>('workout.planSwapChoices', { exerciseId: current.id, withLibrary: libraryCache == null })
+      ? rpc<SwapChoices | { error: string }>('workout.planSwapChoices', { exerciseId: current.id, withLibrary })
       : programVariant
       ? rpc<SwapChoices | { error: string }>('program.programSwapChoices', {
           exerciseId: current.id,
           variant: programVariant,
-          withLibrary: libraryCache == null,
+          withLibrary,
         })
       : rpc<SwapChoices | { error: string }>('workout.swapChoices', {
           sessionId,
           exerciseId: current.id,
-          withLibrary: libraryCache == null,
+          withLibrary,
         })
     ).then(
       (res) => {
@@ -387,6 +395,7 @@ export function SwapSheet({
         if ('error' in res) return setLoadError(res.error);
         if (res.library) {
           libraryCache = res.library;
+          libraryAt = Date.now();
           setLibrary(res.library);
         }
         setChoices(res);
@@ -440,6 +449,7 @@ export function SwapSheet({
         fromId: current.id,
         toId: id,
         mode,
+        fromLogged,
       });
       if ('error' in res) setError(res.error);
       else onDone?.(res.exercise, res.mode);

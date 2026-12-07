@@ -289,7 +289,8 @@ function useResting(since: string | null) {
  * 링은 가득 찬 채 숫자만 하늘색. 권장 시간이 없으면 1분에 한 바퀴. 1초마다 다시 그리는 것은 이 시계뿐 — 위 useResting 의 짝.
  */
 const RING = 176;
-const RING_R = RING / 2 - 12;
+/* 끝 점의 빛(반지름 16)이 그림 칸 안에 들게 — 12 면 위쪽이 4pt 잘렸다(2026-12-08 최종 점검) */
+const RING_R = RING / 2 - 18;
 const RING_TICKS = Array.from({ length: 60 }, (_, i) => {
   const a = ((i * 6 - 90) * Math.PI) / 180;
   const major = i % 5 === 0;
@@ -372,6 +373,7 @@ function Run({
   exercises,
   initialSets,
   openedAt,
+  dateKey,
   priorSeconds,
   dailyNote = null,
   painToday = false,
@@ -584,17 +586,20 @@ function Run({
    * 밤새 켜 둔 화면(2026-12-08 점검) — 앱으로 돌아왔을 때 마지막 세트(없으면 화면을 연 때)에서 3시간 넘게 지났고 날짜도 바뀌었으면 지난 판이다.
    * 여기서 세트를 남기면 서버가 판을 닫고 그 세트는 보류로 갇혔다 — 미리 알리고 트레이닝으로 보낸다(못 보낸 세트는 그 판 시간 안이라 그대로 간다).
    */
+  const staleAsked = useRef(false);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st !== 'active') return;
+      if (st !== 'active' || staleAsked.current) return;
       const since = Date.parse(lastAt ?? openedAt);
-      if (Date.now() - since < STALE_AFTER_MS || toDateKey(new Date()) === toDateKey(new Date(since))) return;
+      /* 서버(isAbandoned)와 같은 기준 — 판 날짜가 오늘보다 앞이고 3시간 넘게 아무 일 없음(옛 서버는 판 날짜가 없어 마지막 세트 날짜로) */
+      if (Date.now() - since < STALE_AFTER_MS || toDateKey(new Date()) === (dateKey ?? toDateKey(new Date(since)))) return;
+      staleAsked.current = true;
       Alert.alert('지난 운동은 기록으로 닫아요', '남긴 세트는 저장돼 있어요. 오늘 운동은 트레이닝에서 새로 시작해 주세요.', [
         { text: '확인', onPress: () => leave(TRAINING_HOME_HREF) },
       ]);
     });
     return () => sub.remove();
-  }, [openedAt, lastAt]);
+  }, [openedAt, lastAt, dateKey]);
 
   /* 권장 쉬는 시간 — 마지막 세트를 한 운동의 처방 휴식. 참고 글로만(2026-10-12 사용자: 링 · 소리 · 알림 없음) */
   const restTarget = lastSet ? (list.find((e) => e.id === lastSet.exerciseId)?.restSeconds ?? null) : null;
@@ -1167,6 +1172,26 @@ function Run({
     }
   };
 
+  /* 세트 없이 나가기 — 빈 판을 지우고 트레이닝으로. 일정은 그대로라 다시 시작하거나 고칠 수 있다(서버 discardEmptySession) */
+  const discardEmpty = async () => {
+    if (phase !== 'idle') return;
+    if (outbox.snapshot().some((p) => p.sessionId === sessionId)) return setFinishError('세트가 아직 서버로 가는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+    setFinishError(null);
+    setPhase('busy');
+    try {
+      const res = await rpc<{ ok: true } | { error: string }>('workout.discardEmptySession', { sessionId });
+      setPhase('idle');
+      if ('error' in res) return setFinishError(res.error);
+      void AsyncStorage.removeItem(draftKey).catch(() => undefined);
+      closeSheet();
+      leave(TRAINING_HOME_HREF);
+    } catch (e) {
+      setPhase('idle');
+      if (e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
+      setFinishError('신호가 약해요. 잠시 뒤 다시 눌러 주세요.');
+    }
+  };
+
   /**
    * '이 세트 빼고 마치기'(시안 08 예외) — 가는 중인 보내기를 기다리고, 서버가 가진 세트와 같은 열쇠로 견준 뒤 서버에 이미 있는 세트는 대기열에서만
    * 걷고(보낸 것으로), 서버에 없는 것만 뺀다. 견줄 수 없으면(신호 없음) 아무것도 빼지 않는다.
@@ -1285,7 +1310,8 @@ function Run({
   /* 영상 — 첫 세트 전(고치는 중 아님)이나 작은 칸을 누른 운동이면 위에 크게 */
   const hasVideo = Boolean(ex.videoPath || ex.referenceVideoId);
   /* 쉬는 중이면 작은 칸으로 — 큰 영상이 쉬는 시계를 아래 판 밑으로 밀어냈다(2026-12-08 점검) */
-  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0 && !resting) || videoFor === ex.id);
+  /* 이 운동 첫 세트 전에는 크게 — 앞 운동 뒤 쉬는 중이어도(그때가 시범을 가장 볼 때다, 2026-12-08 최종 점검) */
+  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0) || videoFor === ex.id);
   /* 처방 밑 '지난번' 한 줄 */
   const lastLine = ex.last
     ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${
@@ -1849,8 +1875,9 @@ function Run({
         open={sheet.which === 'swap'}
         sessionId={sessionId}
         current={ex}
-        /* 세트를 남긴 운동의 '바꾸기'도 replace 로 보낸다 — 서버가 더하기로 두고 원래 운동을 남긴 세트까지로 끝낸다 */
-        mode={swapWant === 'replace' && mine.some((x) => x.pending) ? 'add' : swapWant}
+        /* 세트를 남긴 운동의 '바꾸기'도 replace 로 보낸다 — 서버가 더하기로 두고 원래 운동을 화면이 센 세트(가는 중 포함)까지로 끝낸다 */
+        mode={swapWant}
+        fromLogged={swapWant === 'replace' ? mine.length : undefined}
         inPlanIds={list.map((e) => e.id)}
         onDone={applySwap}
         onClose={closeSheet}
@@ -1889,6 +1916,7 @@ function Run({
         onRir={(id, no, n) => answerRirFor(id, no, n)}
         onRetrySend={() => void outbox.retryPersist().then(() => flush())}
         onExclude={excludeAndFinish}
+        onDiscard={() => void discardEmpty()}
         onFinish={(intensity) => void finish(intensity)}
         onCheck={() => void checkFinish()}
         onClose={() => {

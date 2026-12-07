@@ -225,7 +225,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     favoriteExerciseIds(user.id),
     prisma.trainingSession.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
-      select: { id: true, status: true, plan: true, activeSeconds: true },
+      select: { id: true, status: true, plan: true, activeSeconds: true, _count: { select: { sets: true } } },
     }),
   ]);
   const { savedPlan, picked, doneIds, shownPicks, droppedForSafety } = core;
@@ -287,7 +287,8 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   const programCard = programView ? programCardProps(programView, core.library) : null;
   const programDone = doneProgram ? await programResult(doneProgram, core.library) : null;
 
-  const resume = todaySession?.status === 'ACTIVE';
+  /* 세트를 남긴 판만 운동 중 — 시작만 누른 빈 판은 일정을 고치면 지워진다(lib/workout/open-session.ts workingOutToday) */
+  const resume = todaySession?.status === 'ACTIVE' && todaySession._count.sets > 0;
   const finished = todaySession?.status === 'FINISHED';
   const screen = trainingScreenOf({
     halted: picked.halted,

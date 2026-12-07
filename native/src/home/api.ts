@@ -38,6 +38,8 @@ export type HomeWorkout = {
   leftMinutes: number;
   /** 일정을 만들 때 오늘 체크인을 봤나 */
   checkin: 'before' | 'applied' | 'changed';
+  /** 오늘 운동을 마쳤나(옛 서버는 없음) */
+  finished?: boolean;
 };
 
 export async function loadHome(): Promise<AppHome> {

@@ -58,6 +58,7 @@ export function FinishSheet({
   onRir,
   onRetrySend,
   onExclude,
+  onDiscard,
   onFinish,
   onCheck,
   onClose,
@@ -82,6 +83,8 @@ export function FinishSheet({
   onRir: (exerciseId: string, setNo: number, n: number) => void;
   onRetrySend: () => void;
   onExclude: (intensity: number) => void;
+  /** 세트가 하나도 없을 때 — 판을 지우고 나간다 */
+  onDiscard: () => void;
   onFinish: (intensity: number) => void;
   onCheck: () => void;
   onClose: () => void;
@@ -106,6 +109,8 @@ export function FinishSheet({
    */
   /* 세트가 하나도 없으면 마치지 않는다 — 빈 운동이 완료 기록으로 남았다(2026-12-08 점검). 나가면 판은 3시간 뒤 저절로 닫힌다 */
   const canFinish = !locked && pending.length === 0 && intensity != null && sets.length > 0;
+  /* 세트도 못 보낸 세트도 없으면 '세트 없이 나가기'만 — 강도 · 메모는 묻지 않는다 */
+  const empty = sets.length === 0 && pending.length === 0;
   const skipped = exercises.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
   /* 복구 화면 — 다시 보내기 · 고치기 · 버리기(내 계정 줄만, 버리기는 한 번 묻는다). 운동 판 · 날짜는 바꾸지 않는다 */
   const openRecovery = () => {
@@ -130,12 +135,16 @@ export function FinishSheet({
           </Press>
         </View>
       ) : null}
-      <ActionButton
-        label={phase === 'busy' ? '마치는 중' : '운동 마치기'}
-        onPress={() => canFinish && onFinish(intensity)}
-        disabled={!canFinish}
-        busy={phase === 'busy'}
-      />
+      {empty ? (
+        <ActionButton label={phase === 'busy' ? '나가는 중' : '세트 없이 나가기'} onPress={() => !locked && onDiscard()} disabled={locked} busy={phase === 'busy'} />
+      ) : (
+        <ActionButton
+          label={phase === 'busy' ? '마치는 중' : '운동 마치기'}
+          onPress={() => canFinish && onFinish(intensity)}
+          disabled={!canFinish}
+          busy={phase === 'busy'}
+        />
+      )}
       <Press onPress={onClose} disabled={phase === 'busy' || phase === 'checking'} accessibilityRole="button" style={st.textBtn}>
         <Text style={[st.bodyBold, { color: c.link }]}>운동으로 돌아가기</Text>
       </Press>
@@ -168,7 +177,7 @@ export function FinishSheet({
             <Icon name={listOpen ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
           </Press>
         ) : (
-          <Text style={[st.body, { color: c.muted }]}>세트를 남기면 마칠 수 있어요.</Text>
+          <Text style={[st.body, { color: c.muted }]}>남긴 세트가 없어요. 나가도 오늘 일정은 그대로예요.</Text>
         )}
         {sets.length > 0 && skipped > 0 ? <Text style={[st.small, { color: c.muted }]}>{`${skipped}개 운동은 하지 않았어요.`}</Text> : null}
         {listOpen
@@ -199,8 +208,9 @@ export function FinishSheet({
         </View>
       ) : null}
 
-      {/* 체감 강도 — 필수 */}
-      <View style={{ gap: 6 }}>
+      {/* 체감 강도 — 필수(세트가 없으면 묻지 않는다) */}
+      {empty ? null : (
+        <View style={{ gap: 6 }}>
         <Text style={[st.section, { color: c.ink }]}>
           오늘 얼마나 힘들었나요? <Text style={[st.small, { color: c.muted, fontWeight: '400' }]}>필수</Text>
         </Text>
@@ -210,10 +220,12 @@ export function FinishSheet({
           </Text>
         ) : null}
         <IntensitySlider value={intensity} onChange={onIntensity} disabled={locked} label="오늘 운동 강도, 필수" />
-      </View>
+        </View>
+      )}
 
-      {/* 메모 — 접혀서 시작 */}
-      <View style={{ gap: 6 }}>
+      {/* 메모 — 접혀서 시작(세트가 없으면 묻지 않는다) */}
+      {empty ? null : (
+        <View style={{ gap: 6 }}>
         <Press accessibilityRole="button" accessibilityState={{ expanded: memoOpen }} disabled={locked} onPress={() => setMemoOpen((v) => !v)} style={st.fold}>
           <Icon name="sticky-note" size={16} color={c.muted} />
           <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>
@@ -241,7 +253,8 @@ export function FinishSheet({
             <Text style={[st.tiny, { color: c.muted, textAlign: 'right' }]}>{memo.length}/1000</Text>
           </>
         ) : null}
-      </View>
+        </View>
+      )}
 
       {/* 여유 횟수 — 안 답한 마지막 세트만, 선택 */}
       {program && program.unanswered.length > 0 ? (

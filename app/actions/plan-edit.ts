@@ -14,6 +14,7 @@ import { readArmcareRoutine } from '@/lib/armcare/routine';
 import { readRoutineItems } from '@/lib/armcare/my-routines';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { selectCandidates } from '@/lib/report/prescription';
+import { workingOutToday } from '@/lib/workout/open-session';
 
 /**
  * 오늘 일정에서 운동을 빼고 더한다.
@@ -38,17 +39,14 @@ const WORKING_OUT_ERROR = '운동 중에는 오늘 일정을 바꿀 수 없어�
 /** 오늘 일정을 읽어 온다. 없으면 고칠 것도 없다. 오늘 판이 운동 중이면 working */
 async function loadToday(userId: string) {
   const date = new Date(`${toDateKey(appNow())}T00:00:00.000Z`);
-  const [setup, session] = await Promise.all([
+  const [setup, working] = await Promise.all([
     prisma.dailyTrainingSetup.findUnique({
       where: { userId_date: { userId, date } },
       select: { plan: true },
     }),
-    prisma.trainingSession.findUnique({
-      where: { userId_date: { userId, date } },
-      select: { status: true },
-    }),
+    workingOutToday(userId, date),
   ]);
-  return { date, plan: readDailyPlan(setup?.plan), working: session?.status === 'ACTIVE' };
+  return { date, plan: readDailyPlan(setup?.plan), working };
 }
 
 /** 고친 일정을 통째로 저장한다 — picks 와 함께 뺀 기록(swaps)도 같은 줄에 실리게(P2) */

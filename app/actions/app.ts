@@ -159,6 +159,8 @@ export async function loadAppHome(): Promise<
         minutes: number;
         leftMinutes: number;
         checkin: 'before' | 'applied' | 'changed';
+        /** 오늘 운동을 마쳤나 — 일정 일부만 하고 마쳐도 '이어서 하기'가 아니다 */
+        finished: boolean;
       } | null;
       trainingLocked: boolean;
     }
@@ -170,7 +172,7 @@ export async function loadAppHome(): Promise<
   if (!user) return { ok: false, error: '로그인이 필요해요.' };
   const today = toDateKey(appNow());
   const locks = featureLocks(user);
-  const [rings, { items: feed, board }, core, goodDay] = await Promise.all([
+  const [rings, { items: feed, board }, core, goodDay, todaySession] = await Promise.all([
     loadHomeRings(user, today, locks.pitch),
     loadHomeFeedAndBoard(user, today),
     loadTodayCoreCached(user),
@@ -179,6 +181,10 @@ export async function loadAppHome(): Promise<
       where: { userId: user.id, sessionType: { in: [...RATED_SESSION_TYPES] }, satisfaction: { gte: GOOD_DAY_MIN }, memo: { not: null } },
       orderBy: [{ satisfaction: 'desc' }, { date: 'desc' }, { createdAt: 'desc' }],
       select: { date: true, sessionType: true, satisfaction: true, memo: true, cuesGood: true },
+    }),
+    prisma.trainingSession.findUnique({
+      where: { userId_date: { userId: user.id, date: new Date(`${today}T00:00:00.000Z`) } },
+      select: { status: true },
     }),
   ]);
   const { plan, picked, facts } = core;
@@ -197,6 +203,7 @@ export async function loadAppHome(): Promise<
             minutes: core.shownMinutes,
             leftMinutes: core.leftMinutes,
             checkin: !rings.checkinDone || !seen?.checkin ? 'before' : core.stateChanges.length > 0 ? 'changed' : 'applied',
+            finished: todaySession?.status === 'FINISHED',
           }
         : null,
     trainingLocked: locks.training,

@@ -87,7 +87,7 @@ const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.bod
 
 /** 오늘 '하고 싶은 운동' 답(day-cards.saveTrainingPrefs 가 저장한 것). null 은 아직 안 답함 */
 type Answer = NonNullable<TrainingToday['prefs']>['answer'];
-/** 저장해 둔 답을 그대로 다시 보낼 칸 — 부위 열쇠는 preferredParts 맨 앞에 담겨 있다(PrefsCard 와 같은 읽기). 안 답한 날은 '추천대로'로 */
+/** 저장해 둔 답을 그대로 다시 보낼 칸 — 부위 열쇠는 preferredParts 맨 앞에 담겨 있다(PrefsCard 와 같은 읽기). */
 const prefsInputOf = (a: Answer, date: string) => ({
   date,
   workout: a?.workout ?? null,
@@ -285,7 +285,9 @@ function StartPanel({
      */
     const before = answer;
     const undo = async () => {
-      if (before !== undefined) await act('day-cards.saveTrainingPrefs', prefsInputOf(before, today));
+      if (before === undefined) return;
+      /* 안 답한 날은 '안 답함'으로(clear) — '추천대로'로 되돌리면 하지 않은 답이 남았다 */
+      await act('day-cards.saveTrainingPrefs', before === null ? { date: today, workout: null, parts: [], clear: true } : prefsInputOf(before, today));
     };
     const fail = async (message: string) => {
       await undo();

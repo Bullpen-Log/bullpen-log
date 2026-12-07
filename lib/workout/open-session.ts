@@ -80,3 +80,18 @@ export async function openSession(
 
   return mainStartedAt ? '/workout/run' : '/workout/warmup';
 }
+
+/**
+ * 오늘 판이 운동 중인가 — 세트를 하나라도 남긴 ACTIVE 판만. 세트 없이 열린 판(운동 시작만 누르고 나간 것)은 지우고 '운동 전'으로 본다:
+ * 그 판이 남아 그날 내내 일정을 못 고쳤다(2026-12-08 최종 점검). 지우기는 그사이 세트가 들어오지 않았을 때만.
+ */
+export async function workingOutToday(userId: string, date: Date): Promise<boolean> {
+  const s = await prisma.trainingSession.findUnique({
+    where: { userId_date: { userId, date } },
+    select: { id: true, status: true, _count: { select: { sets: true } } },
+  });
+  if (s?.status !== 'ACTIVE') return false;
+  if (s._count.sets > 0) return true;
+  const gone = await prisma.trainingSession.deleteMany({ where: { id: s.id, status: 'ACTIVE', sets: { none: {} } } });
+  return gone.count === 0;
+}

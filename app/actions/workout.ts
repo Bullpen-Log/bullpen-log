@@ -762,6 +762,23 @@ export async function finishSession(
   return { ok: true, receipt };
 }
 
+/**
+ * 세트 없이 나가기 — 세트가 하나도 없는 열린 판을 지운다. 오늘 일정은 그대로라 다시 시작하거나 고칠 수 있다.
+ * 0세트로는 마치지 않는데(빈 완료 기록) 판이 열린 채 남아 그날 내내 일정을 못 고쳤다(2026-12-08 최종 점검).
+ * 그사이 세트가 들어온 판은 지우지 않는다(조건부 지우기).
+ */
+export async function discardEmptySession(input: { sessionId: string }): Promise<{ ok: true } | { error: string }> {
+  allowFeature('training');
+  const user = await requireUser();
+  if (typeof input?.sessionId !== 'string' || !input.sessionId) return { error: '운동을 찾지 못했어요.' };
+  const gone = await prisma.trainingSession.deleteMany({
+    where: { id: input.sessionId, userId: user.id, status: 'ACTIVE', sets: { none: {} } },
+  });
+  if (gone.count === 0) return { error: '남긴 세트가 있어 나갈 수 없어요. 운동을 마쳐 주세요.' };
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
 /** 마치기의 답을 못 받았을 때 — 판 상태만 읽는다(쓰지 않는다). 마친 판이면 세 결과까지 */
 export async function finishStatus(input: { sessionId: string }): Promise<
   { state: 'ACTIVE' | 'ABANDONED' | 'missing' } | { state: 'FINISHED'; receipt: FinishReceipt }
@@ -1150,6 +1167,8 @@ export async function changeSessionExercise(input: {
   fromId: string;
   toId: string;
   mode: SwapMode;
+  /** 화면이 센 그 운동의 세트 수 — 아직 서버로 가는 중인 세트까지(바꾸기에서 남은 세트를 자를 때). 옛 앱은 없음 */
+  fromLogged?: number;
 }): Promise<{ exercise: RunExercise; mode: SwapMode } | { error: string }> {
   allowFeature('training');
   const user = await requireUser();
@@ -1178,11 +1197,15 @@ export async function changeSessionExercise(input: {
   if (safety.halted) return { error: HALTED_MESSAGE };
   /* 오늘 몸 상태에 맞지 않는 운동도 막지 않는다 — 창이 주의를 보이고 본인이 고른다(2026-10-19 사용자 결정) */
 
-  const hasSets = await prisma.userExerciseSet.findFirst({
-    where: { sessionId: session.id, exerciseId: from.id },
-    select: { id: true },
-  });
-  const mode = swapMode(input.mode === 'add' ? 'add' : 'replace', hasSets != null);
+  /* 화면이 센 세트(가는 중 포함)도 '남긴 세트'로 — 못 보낸 세트가 있을 때 화면은 잘랐는데 서버는 안 잘라 어긋났다(2026-12-08 최종 점검) */
+  const shownLogged = typeof input.fromLogged === 'number' && Number.isInteger(input.fromLogged) ? Math.max(0, Math.min(input.fromLogged, 50)) : 0;
+  const hasSets =
+    shownLogged > 0 ||
+    (await prisma.userExerciseSet.findFirst({
+      where: { sessionId: session.id, exerciseId: from.id },
+      select: { id: true },
+    })) != null;
+  const mode = swapMode(input.mode === 'add' ? 'add' : 'replace', hasSets);
 
   /*
    * 바꿀 때는 그 자리(구간)를 이어받는다. 더할 때는 그 운동이 오늘 날에
@@ -1193,9 +1216,12 @@ export async function changeSessionExercise(input: {
    * 일부러 '더하기'를 고른 것은 덤이라 지금처럼 오늘 목표 처방이다.
    */
   const loggedFrom = hasSets
-    ? await prisma.userExerciseSet.count({
-        where: { sessionId: session.id, exerciseId: from.id },
-      })
+    ? Math.max(
+        shownLogged,
+        await prisma.userExerciseSet.count({
+          where: { sessionId: session.id, exerciseId: from.id },
+        })
+      )
     : 0;
   const program =
     input.mode !== 'add' && plan.program && from.programSlot

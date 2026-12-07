@@ -80,6 +80,8 @@ export type RunPayload = {
    * 종료가 안 된 것처럼 보인다.
    */
   openedAt: string;
+  /** 판 날짜('YYYY-MM-DD') — 자정을 넘긴 판인지 앱이 서버(isAbandoned)와 같은 기준으로 본다. 옛 서버는 없음 */
+  dateKey?: string;
   /** 다시 연 판이면 앞서 마친 구간의 시간. 종료 요약이 여기에 더해 보여준다. */
   priorSeconds: number;
   /**
@@ -144,6 +146,7 @@ export async function runPayload(
       return { ...s, recordedAt: s.recordedAt.toISOString(), ...(l ? { load: l.value, loadStatus: l.status } : {}) };
     }),
     openedAt: session.mainStartedAt.toISOString(),
+    dateKey: session.date.toISOString().slice(0, 10),
     priorSeconds: session.activeSeconds,
     dailyNote: note ? { intensity: note.intensity, memo: note.memo } : null,
     painToday,

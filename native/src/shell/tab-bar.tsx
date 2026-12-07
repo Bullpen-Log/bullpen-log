@@ -429,7 +429,10 @@ export function TabBar({
     const current = contact.current;
     /* 시각을 모르면(NaN) 탭으로 보지 않는다 */
     const quick = event.nativeEvent.timestamp - (current?.startAt ?? NaN) <= QUICK_TAP_MS;
-    if (!current || current.moved || !quick || current.keys !== keys || current.cell !== cell) return resetTouch();
+    /* 조금이라도 움직였으면(끌기 문턱 밑이어도) 탭이 아니다 — 홈 막대로 쓸어 올리는 손가락이 탭으로 잡혀 탭이 바뀌었다(2026-12-08 최종 점검) */
+    const still =
+      !!current && Math.hypot(event.nativeEvent.pageX - current.originX - current.startX, event.nativeEvent.pageY - current.originY - current.startY) <= 3;
+    if (!current || current.moved || !quick || !still || current.keys !== keys || current.cell !== cell) return resetTouch();
     const target = tabIndexAt(current.startX, current.cell, current.count);
     resetTouch(target >= 0 ? target : mirror.current.committed);
     if (target < 0) return;

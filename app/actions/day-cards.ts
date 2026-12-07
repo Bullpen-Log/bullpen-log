@@ -63,12 +63,24 @@ export async function saveTrainingPrefs(input: {
    * 맨 앞에 열쇠로 담는다 — 읽는 쪽은 todayPrefsOf(lib/report/facts.ts)가 갈라 낸다. 고른 종류의 목표에 없는 부위는 버린다.
    */
   focus?: string | null;
+  /** 답을 '안 답함'으로 되돌린다 — 만들기 전에 저장한 종류를 거둘 때(앱 today-start). 옛 앱은 없음 */
+  clear?: boolean;
 }): Promise<DayCardResult> {
   allowFeature('training');
   const user = await getCurrentUser();
   if (!user) return NEED_LOGIN;
   if (typeof input.date !== 'string' || !validateCheckinDate(input.date))
     return BAD_DATE;
+  if (input.clear === true) {
+    await prisma.dailyTrainingSetup.updateMany({
+      where: { userId: user.id, date: dayOf(input.date) },
+      data: { preferredWorkout: null, preferredParts: [] },
+    });
+    revalidatePath('/training');
+    revalidatePath('/today');
+    revalidatePath('/');
+    return { ok: true };
+  }
   const library = await visibleExercises();
   const workout = pickWorkoutKind(input.workout);
   const parts = normalizePreferredParts(

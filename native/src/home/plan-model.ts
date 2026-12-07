@@ -71,7 +71,8 @@ export function workoutCard(
 ): { value: string; unit: string; meta: string; done: boolean; state: 'locked' | 'none' | 'todo' | 'doing' | 'done' } {
   if (locked) return { value: '설정 전', unit: '', meta: '트레이닝 설정하기', done: false, state: 'locked' };
   if (!w || w.total <= 0) return { value: '일정 없음', unit: '', meta: '운동 플랜 보기', done: false, state: 'none' };
-  if (w.done >= w.total) return { value: '완료', unit: '', meta: '오늘 운동 기록', done: true, state: 'done' };
+  /* 일정 일부만 하고 마친 날도 완료다 — '이어서 하기'를 보였다(2026-12-08 최종 점검) */
+  if (w.done >= w.total || w.finished) return { value: '완료', unit: '', meta: '오늘 운동 기록', done: true, state: 'done' };
   if (w.done > 0) return { value: `${w.done}`, unit: `/ ${w.total}개`, meta: `남은 약 ${w.leftMinutes}분 · 이어서 하기`, done: false, state: 'doing' };
   const meta =
     w.checkin === 'applied'
