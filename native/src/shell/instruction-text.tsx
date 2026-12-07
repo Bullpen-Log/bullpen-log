@@ -5,7 +5,7 @@ import { Icon } from '~/shell/icon';
 import { TYPE, type Palette } from '~/lib/ui';
 
 export function InstructionText({ text, c, folded = false }: { text: string; c: Palette; folded?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const lines = instructionMethod(text);
   if (!lines.length) return null;
   const titleStyle = [TYPE.card, styles.title, { color: c.ink }];
