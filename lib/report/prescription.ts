@@ -363,13 +363,19 @@ export function selectCandidates<T extends ExerciseLike>({
    * 던진 날은 있는데 기록이 짧아 지수를 못 내는 사람은 예전처럼 보수적으로 간다.
    */
   const noRecentThrows = facts.patterns.lastThrowDate == null;
-  const zoneCap = facts.load.zone
+  /* 부하 물음에 '그대로'(facts.keepLoad) — 높은 구간이어도 강도는 사용자가 정한다(2026-12-07 김민) */
+  const keptHigh = facts.keepLoad === true && (facts.load.zone === 'danger' || facts.load.zone === 'caution');
+  const zoneCap = keptHigh
+    ? INTENSITY_CAP.ALL
+    : facts.load.zone
     ? (ZONE_CAP[facts.load.zone] ?? UNKNOWN_ZONE_CAP)
     : noRecentThrows
       ? INTENSITY_CAP.ALL
       : UNKNOWN_ZONE_CAP;
 
-  if (facts.load.zone === 'danger') {
+  if (keptHigh) {
+    basis.push('부하가 높지만 그대로 하기로 고름 → 강도 제한 없음');
+  } else if (facts.load.zone === 'danger') {
     basis.push('부하 위험 구간 → 회복 수준까지만');
   } else if (facts.load.zone === 'caution') {
     basis.push('부하 주의 구간 → 무게 드는 운동 제외');

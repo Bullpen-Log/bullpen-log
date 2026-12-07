@@ -393,7 +393,7 @@ const BASICS: ProgramDef = {
   required: BASICS_REQUIRED_EQUIPMENT,
   name: '스트렝스 파운데이션',
   origin: '자세 1주 · 한 단계씩 바벨까지',
-  summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 어려운 동작으로 바벨까지 가요',
+  summary: '1주는 자세를 익히고, 2~4주는 한 단계씩 바벨 동작까지 익혀요',
   intro: '근력운동을 처음 시작하는 분을 위한 4주 프로그램이에요. 맨몸과 덤벨로 자세를 먼저 익히고, 한 단계씩 바벨까지 올라가요.',
   phases: [
     { when: '1주', title: '기본 동작 익히기', text: '맨몸 · 밴드 · 덤벨로 스쿼트 · 힌지 · 밀기 · 당기기 동작을 익혀요' },
@@ -528,7 +528,7 @@ const W531: ProgramDef = {
   goal: 'strength',
   name: '스트렝스 빌드업',
   origin: '5회 · 3회 · 1회 주기 · 쌓기 3주 → 기록 3주',
-  summary: '쌓기 3주, 가볍게 1주, 기록 3주로 7주를 가요',
+  summary: '3주 쌓고, 1주 쉬어 가고, 3주 동안 기록을 내요',
   intro: '웨이트를 해 본 선수를 위한 7주 근력 프로그램이에요. 3주 동안 운동량을 쌓고, 1주 회복한 뒤, 마지막 3주에 강도를 높여 기록을 올려요.',
   phases: [
     { when: '1~3주', title: '운동량으로 근력 기반 쌓기', text: '5회 본 세트 뒤 같은 운동을 5회씩 더 해 운동량을 쌓아요' },
@@ -592,7 +592,7 @@ const JUGGERNAUT: ProgramDef = {
   goal: 'strength',
   name: '스트렝스 웨이브',
   origin: '8회 · 5회 · 3회 · 4주씩 · 주 3회',
-  summary: '8회 · 5회 · 3회로 4주씩, 12주를 가요',
+  summary: '8회 · 5회 · 3회로 4주씩 무게를 올려요',
   intro: '웨이트를 해 본 선수를 위한 12주 근력 프로그램이에요. 4주마다 횟수를 8회, 5회, 3회로 줄이면서 무게를 올려요.',
   phases: [
     { when: '1~4주', title: '운동량으로 기반 만들기', text: '8회 여러 세트로 근육과 버티는 힘을 키워요. 4주째는 회복 주예요' },
@@ -755,7 +755,7 @@ const TRIPHASIC: ProgramDef = {
   goal: 'power',
   name: '파워 블라스트',
   origin: '내리기 · 버티기 · 빠르게 · 속도, 2주씩 · 주 3회',
-  summary: '내리기 · 버티기 · 빠르게 · 속도를 2주씩, 8주를 가요',
+  summary: '내리기 · 버티기 · 빠르게 · 속도를 2주씩 차례로 익혀요',
   intro: '근력 바탕이 있는 선수를 위한 8주 파워 프로그램이에요. 내리기 · 버티기 · 올리기 순서로 근육이 힘을 쓰는 방식을 하나씩 단련하고, 마지막 2주는 속도에 집중해요.',
   phases: [
     { when: '1~2주', title: '감속 능력 키우기', text: '5초 동안 천천히 내리며 빠른 움직임을 받아 멈추는 힘을 길러요' },
@@ -2557,7 +2557,7 @@ export function daysBetween(fromKey: string, toKey: string): number {
 /**
  * 오늘 프로그램 날인가, 무엇을 바꾸는가.
  *
- * 프로그램은 스스로 진행한다(D22). 기다리는 것은 통증 멈춤 · 경기 앞뒤(넘길 수 있음)뿐이고,
+ * 프로그램은 스스로 진행한다(D22). 기다리는 것은 통증 멈춤뿐이고(경기 앞뒤 쉬기는 2026-12-07 뺐다),
  * 나머지 나쁜 날은 진행하되 주의 한 줄과 칸 조정으로 알린다(§4 · §5 · §6).
  *
  * 2판 P6-2(2026-10-13) — 중재(lib/engine/arbiter.ts)가 정한 하루를 프로그램 카드도 같은 말로 하게 신호 다섯을 더 받는다(모두 선택 칸,
@@ -2576,19 +2576,13 @@ export function decideToday(plan: ProgramPlan, s: TodaySignals): TodayDecision {
   /* 쉰 날 수는 무게 추천(쉰 기간)에만 — 어제 했어도 오늘 다음 세션을 할 수 있다(2026-10-16 검토 4). 오늘 이미 했으면 여기 오지 않는다. */
   const gapDays = s.lastProgramDate ? daysBetween(s.lastProgramDate, s.today) : null;
 
-  const restReason: RestReason | null = s.gameToday
-    ? 'gameToday'
-    : s.gameTomorrow
-      ? 'gameTomorrow'
-      : s.gameYesterday
-        ? 'gameYesterday'
-        : s.hardToday
-          ? 'hardToday'
-          : s.choseRecovery
-            ? 'chooseRecovery'
-            : null;
-  if (restReason && !s.override) {
-    return { kind: 'rest', day, reason: restReason, canOverride: true };
+  /*
+   * 경기 날 · 전날 · 다음 날 · 오늘 세게 던진 날 프로그램이 스스로 쉬던 판정은 2026-12-07 뺐다(김민: "근력 프로그램에서 쉬라고 하는 거 그냥
+   * 없애"). 팔은 아래 등판 보호(팔로 던지는 변형 빼기)와 등판 창 '가볍게'가 그대로 아낀다. 남은 것은 사용자가 오늘 '회복'을 고른 날뿐 — 앱이
+   * 쉬라는 것이 아니라 사람이 고른 것이고, 중재(arbiter)의 사용자 선택 층과 같은 날이어야 카드와 일정이 어긋나지 않는다.
+   */
+  if (s.choseRecovery && !s.override) {
+    return { kind: 'rest', day, reason: 'chooseRecovery', canOverride: true };
   }
 
   const week = weekOfDay(plan, day);

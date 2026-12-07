@@ -303,7 +303,14 @@ export async function generateTodayPlan(formData: FormData) {
       );
 
   const today = appNow();
-  const { facts, plan, state: gathered } = await gatherFactsAndPlan(user, today);
+  const gatheredAll = await gatherFactsAndPlan(user, today);
+  /*
+   * 부하가 높다는 물음에 '그대로'(keepWorkout — 2026-11-26 의 웨이트 · 파워 창과 같은 칸, 2026-12-07 부터 맞춤도 묻는다). 부하로는 강도를 안
+   * 낮춘다 — 정하는 것은 사용자다(2026-12-07 김민). 저장한 일정에도 실어 볼 때 · 운동 중 바꾸기도 같은 뜻으로 읽는다(today-data.ts).
+   */
+  const keepLoad = formData.get('keepWorkout') === '1';
+  const { plan, state: gathered } = gatheredAll;
+  const facts = keepLoad ? { ...gatheredAll.facts, keepLoad: true } : gatheredAll.facts;
 
   /*
    * 오늘 체크인을 남긴 날에만 만든다 (2026-09-23 사용자분과 정함).
@@ -438,7 +445,7 @@ export async function generateTodayPlan(formData: FormData) {
   const pickedMinutes = auto && (WORKOUT_MINUTES_CHOICES as readonly number[]).includes(rawMinutes) ? rawMinutes : null;
   const made =
     auto && !programToday && (!plan.halted || plan.rehab)
-      ? await decideAutoSetup({ user, facts, plan, today, strengthDates, pickedMinutes, keepPreferred: formData.get('keepWorkout') === '1', coachMinutes: coachMinutesOf(coachSlot), coachConditioning: coachConditioningOf(coachSlot) })
+      ? await decideAutoSetup({ user, facts, plan, today, strengthDates, pickedMinutes, keepPreferred: keepLoad, coachMinutes: coachMinutesOf(coachSlot), coachConditioning: coachConditioningOf(coachSlot) })
       : null;
   const choice: {
     goal: string | null;
@@ -547,7 +554,7 @@ export async function generateTodayPlan(formData: FormData) {
      * 만들 때 본 오늘 상태의 지문(P2, lib/report/plan-fingerprint.ts) — 위에서 일정을 만든 바로 그 facts 로 찍는다. 읽을 때
      * (today-data.ts)가 지금 facts 로 다시 찍어 견준다. buildDailyPlan 안이 아니라 여기서 넣는 까닭은 daily-plan.ts 주석.
      */
-    const toSave: DailyPlan = { ...withAuto, fingerprint: fingerprintOf(facts) };
+    const toSave: DailyPlan = { ...withAuto, fingerprint: fingerprintOf(facts), ...(keepLoad ? { keepLoad: true as const } : {}) };
     const saved = {
       availableEquipment,
       plan: toSave as unknown as Prisma.InputJsonValue,

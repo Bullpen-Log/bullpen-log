@@ -192,6 +192,8 @@ export type DailyPlan = {
    * 실제로 있었을 때만). 화면이 그 사실을 말한다(이유 줄 — P5 화면 단계). 옛 줄 · 안 넘긴 날에는 없으니 version 은 그대로.
    */
   overrodeEffort?: true;
+  /** 부하 물음에 '그대로'를 골라 만든 일정(2026-12-07) — 볼 때도 facts.keepLoad 로 읽는다(today-data.ts) */
+  keepLoad?: true;
   /**
    * '오늘 이렇게 짰어요' — 일정 전체의 까닭 최대 3줄(score.ts planReasonItemsOf, 2판 P5-j). 양 조절의 까닭(volume.why) · 힘듦 경고를 넘긴 한 줄이
    * 먼저, 그다음 고르기 점수의 신호(뒤로 민 것은 겨룬 후보에 걸렸으면, 앞으로 당긴 것은 뽑힌 운동에 걸렸을 때만). 한 줄도 없으면 칸이 없다.
@@ -839,7 +841,8 @@ export function buildDailyPlan<T extends ExerciseLike>({
       conditioning,
       exercises: themed.picks.map((p) => p.exercise),
     });
-  const volume = volumeOf(reduceForEffort && !overrideEffort);
+  /* 부하 물음에 '그대로'(facts.keepLoad)면 힘듦 급증으로는 세트를 안 줄인다 — 다른 신호(컨디션 · 잠 · 근육통)는 그대로 */
+  const volume = volumeOf(reduceForEffort && !overrideEffort && facts.keepLoad !== true);
   const overrodeEffort =
     reduceForEffort && overrideEffort && volume == null && volumeOf(true) != null;
   const estimatedMinutes = volume

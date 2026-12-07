@@ -22,10 +22,26 @@ export const filterOf = (r: RecordItem): Exclude<RecordFilter, 'all'> =>
 
 export const KIND_LABEL: Record<RecordItem['kind'], string> = { pitch: '투구', training: '트레이닝', armcare: '암케어', drill: '메커니즘', checkin: '컨디션' };
 
+/**
+ * 저장된 기록 규칙(RECORDS-CHRISTMAS R1) — 하루 목록 · 달력 점 · 그날 묶음 · 찾기 · 통계 목록 · 합계가 모두 이것 하나로 거른다.
+ * 운동은 실제로 남긴 것(완료 체크 · 세트 · 저장된 운동 시간 · 메모 · 강도)이 있을 때만. 시작만 하고 비어 있는 판(오늘이든 옛날이든,
+ * 진행 중이든 끝났든)은 기록이 아니다 — 이어 하기는 트레이닝 탭에서. 계획만 있는 날은 읽기(lib/records/day-records.ts)가 줄을 안 만든다.
+ * 투구(일부러 쉰 날 · 구속 측정 포함) · 체크인 · 암케어 · 드릴은 남긴 것만 읽어 오므로 늘 기록이다.
+ */
+export function isSavedRecord(r: RecordItem): boolean {
+  if (r.kind !== 'training') return true;
+  return performedWorkout(r) || r.intensity != null || !!r.note;
+}
+export const savedRecords = <T extends RecordItem>(items: readonly T[]): T[] => items.filter(isSavedRecord);
+/** 달력 점 — 저장된 기록이 있는 날 */
+export const recordedDays = (items: readonly RecordItem[]) => new Set(savedRecords(items).map((r) => r.date));
+/** 한 것 없이 메모 · 강도만 남은 운동 — '운동 메모'로 보이고 시간 · 횟수에 안 든다 */
+const noteOnly = (r: RecordItem) => r.kind === 'training' && !performedWorkout(r) && (r.intensity != null || !!r.note);
+
 /** 카드 제목 */
 export function titleOf(r: RecordItem): string {
   if (r.kind === 'pitch') return r.rested ? '휴식' : r.title;
-  if (r.kind === 'training') return r.title;
+  if (r.kind === 'training') return noteOnly(r) ? '운동 메모' : r.title;
   if (r.kind === 'armcare') return '암케어 루틴';
   if (r.kind === 'drill') return '투구 드릴';
   return '체크인';
@@ -34,6 +50,7 @@ export function titleOf(r: RecordItem): string {
 /** 간단 카드의 오른쪽 값(트레이닝 분 · 체크인 컨디션) — 모르면 null(0 으로 채우지 않는다) */
 export function valueOf(r: RecordItem): { n: string; unit: string } | null {
   if (r.kind === 'training') {
+    if (noteOnly(r)) return null;
     if (r.minutes != null) return { n: String(r.minutes), unit: '분' };
     return r.active ? { n: '진행 중', unit: '' } : null;
   }
@@ -51,6 +68,7 @@ export function rowOf(r: RecordItem): RecordRow {
   const label = CATEGORY_LABEL[filterOf(r)];
   if (r.kind === 'pitch') return r.rested ? { label, title: '휴식', metric: null } : { label, title: r.title, metric: `${r.pitches}구` };
   if (r.kind === 'training') {
+    if (noteOnly(r)) return { label, title: '운동 메모', metric: null };
     const metric = r.minutes != null ? `${r.minutes}분` : r.active ? '진행 중' : r.count > 0 ? `${r.count}종목` : null;
     return { label, title: r.title, metric };
   }
@@ -86,7 +104,7 @@ export function detailOf(r: RecordItem, speed: SpeedUnit | null = null): RecordD
 
 /** 간단 카드의 밑 한 줄 */
 export function noteOf(r: RecordItem): string | null {
-  if (r.kind === 'training') return r.count > 0 ? `${r.count}종목 완료` : r.active ? '이어서 할 수 있어요' : null;
+  if (r.kind === 'training') return r.count > 0 ? `${r.count}종목 완료` : r.active && !noteOnly(r) ? '이어서 할 수 있어요' : null;
   if (r.kind === 'armcare') return `${r.count}동작 완료`;
   if (r.kind === 'drill') return `드릴 ${r.count}개 완료`;
   if (r.kind === 'checkin') {
@@ -129,7 +147,7 @@ export function searchRecords(items: readonly RecordItem[], query: string, filte
   const q = query.trim().toLowerCase();
   if (!q) return [];
   return items
-    .filter((r) => passes(r, filter))
+    .filter((r) => passes(r, filter) && isSavedRecord(r))
     .filter((r) => {
       const memo = r.kind === 'pitch' ? r.memo : 'note' in r ? r.note : null;
       const names = 'exerciseNames' in r ? r.exerciseNames?.join(' ') : null;
@@ -140,9 +158,77 @@ export function searchRecords(items: readonly RecordItem[], query: string, filte
     .sort(byTimeDesc);
 }
 
+/**
+ * 그날 저장된 기록의 묶음(투구 · 트레이닝 · 컨디션 차례). 그날 묶음 줄과 '고른 묶음이 그날 없다'는 판단이 쓴다.
+ */
+export function dailyCategories(items: readonly RecordItem[], date: string): Exclude<RecordFilter, 'all'>[] {
+  const present = new Set(savedRecords(items).filter((r) => r.date === date).map(filterOf));
+  return FILTERS.map((f) => f.value).filter((v): v is Exclude<RecordFilter, 'all'> => v !== 'all' && present.has(v));
+}
+
+/**
+ * 캘린더 그날 묶음 줄 — 저장된 묶음이 0~1개면 숨김(null), 섞인 날은 '전체' + 있는 묶음만.
+ * 고른 묶음이 그날 없는데 아직 확인 전(옛 달 받는 중 · 실패)이면 그 칩도 보여 '전체'로 빠져나갈 수 있게 한다.
+ */
+export function dailyStrip(present: readonly Exclude<RecordFilter, 'all'>[], filter: RecordFilter): RecordFilter[] | null {
+  const stuck = filter !== 'all' && !present.includes(filter);
+  if (present.length < 2 && !stuck) return null;
+  const shown = new Set<RecordFilter>([...present, ...(stuck ? [filter] : [])]);
+  return FILTERS.map((f) => f.value).filter((v) => v === 'all' || shown.has(v));
+}
+
+/** 그날 목록 · '+ 투구 기록' · 입력 주소가 쓰는 묶음 — 줄이 숨은 날(묶음 0~1개)은 전체. 고른 묶음은 상태에 남겨 다음 섞인 날에 다시 쓴다 */
+export const dailyFilterOf = (present: readonly Exclude<RecordFilter, 'all'>[], filter: RecordFilter): RecordFilter =>
+  dailyStrip(present, filter) ? filter : 'all';
+
+/** 기록 탭이 보는 기록 — 옛 달 · 최근 창 · 막 저장한 줄을 번호로 한 번씩, 구속 측정은 허락됐을 때만, 저장된 기록만 */
+export function recordsItemsOf(s: { older: Record<string, readonly RecordItem[]>; items: readonly RecordItem[] | null; pending: readonly RecordItem[] }, measurementsAllowed: boolean): RecordItem[] {
+  const byId = new Map<string, RecordItem>();
+  for (const r of [...Object.values(s.older).flat(), ...(s.items ?? []), ...s.pending]) byId.set(r.id, r);
+  return savedRecords([...byId.values()].filter((r) => measurementsAllowed || r.kind !== 'pitch' || !r.measurement));
+}
+
+/** 그날을 아직 받는 중인가(그날 목록을 그리지 않고 기다린다) — 받은 것도 없음 · 날짜를 기다리는 부탁 · 처음 받는 옛 달 */
+export function calendarLoading(s: { items: readonly RecordItem[] | null; from: string | null; older: Record<string, readonly RecordItem[]>; error: string | null },
+  day: string, searching: boolean, waitingUnresolved: boolean): boolean {
+  const archive = !searching && !!s.from && day < s.from && !s.older[day.slice(0, 7)] && !s.error;
+  return s.items == null || waitingUnresolved || archive;
+}
+
+/** 캘린더 그날 화면 한 장 — 묶음 줄 · 목록 · '+ 투구 기록'이 쓰는 묶음 · 목록(찾는 중이 아닐 때) */
+export function calendarDayView(items: readonly RecordItem[], day: string, filter: RecordFilter) {
+  const present = dailyCategories(items, day);
+  const dayFilter = dailyFilterOf(present, filter);
+  return { present, strip: dailyStrip(present, filter), dayFilter, list: dayRecords(items, day, dayFilter) };
+}
+
+/**
+ * 기록 탭 부탁이 바꾸는 캘린더 묶음(RECORDS-CHRISTMAS R2) — 날짜 링크와 저장 뒤 돌아오기 모두 그 부탁의 묶음(= 입력을 연 묶음)을 따른다.
+ * 그래야 트레이닝만 있던 날(줄이 숨어 전체로 보던 날)에 투구를 남기고 돌아와 줄이 다시 나타나도, 방금 남긴 줄이 트레이닝 묶음에 가려지지 않는다.
+ * 통계 링크는 캘린더 묶음을 건드리지 않는다.
+ */
+export function calendarFilterAfterIntent(current: RecordFilter, intent: { category: RecordFilter; view?: 'stats' }): RecordFilter {
+  return intent.view === 'stats' ? current : intent.category;
+}
+
+/** 그날 기록을 받은 상태 — 다 받음(settled) · 받는 중(pending) · 실패(failed). 'settled' 일 때만 '그날 없다'를 단정한다 */
+export type DayRead = 'settled' | 'pending' | 'failed';
+
+/** 날짜 · 링크마다 한 번, 그날을 다 받았을 때만 고른 묶음을 확인한다(없으면 전체). 받는 중 · 실패면 다음에 다시 */
+export function settleDayFilter(s: { filter: RecordFilter; present: readonly Exclude<RecordFilter, 'all'>[]; read: DayRead; key: string; settledFor: string | null }):
+  { filter: RecordFilter; settledFor: string | null } {
+  if (s.read !== 'settled' || s.settledFor === s.key) return { filter: s.filter, settledFor: s.settledFor };
+  return { filter: settledFilter(s.filter, s.present, true), settledFor: s.key };
+}
+
+/** 날짜를 옮긴 뒤의 묶음 — 그날 있으면 그대로, 다 받고(loaded) 없다는 게 확인되면 '전체', 받는 중 · 실패면 그대로 */
+export function settledFilter(filter: RecordFilter, present: readonly Exclude<RecordFilter, 'all'>[], loaded: boolean): RecordFilter {
+  return filter !== 'all' && loaded && !present.includes(filter) ? 'all' : filter;
+}
+
 /** 그날 남긴 기록 종류 수(투구 · 트레이닝 · 컨디션 — 거르기 묶음) — 날짜 칸의 점 */
 export function kindsOn(items: readonly RecordItem[], date: string): number {
-  return new Set(items.filter((r) => r.date === date).map(filterOf)).size;
+  return new Set(savedRecords(items).filter((r) => r.date === date).map(filterOf)).size;
 }
 
 /** 그 날이 든 주(월요일부터 — 홈 '이번 주'와 같은 규칙) */
@@ -218,7 +304,7 @@ export function statsRecords(items: readonly RecordItem[], range: RecordsRange, 
   return items.filter((r) =>
     r.date >= range.from && r.date <= range.to && passes(r, filter)
     && (filter !== 'training' || training === 'all' || r.kind === training)
-    && !(r.kind === 'training' && r.active && !performedWorkout(r) && r.intensity == null && !r.note)
+    && isSavedRecord(r)
   ).sort(byTimeDesc);
 }
 
@@ -241,7 +327,7 @@ export function recordsStats(items: readonly RecordItem[], today: string, period
 
   for (const item of items) {
     if (item.date < from || item.date > to || !passes(item, filter)) continue;
-    if (item.kind === 'training' && item.active && !performedWorkout(item) && item.intensity == null && !item.note) continue;
+    if (!isSavedRecord(item)) continue;
     const day = grouped.get(item.date) ?? { kinds: new Set<RecordedKind>(), count: 0 };
     day.kinds.add(item.kind === 'pitch' && item.rested ? 'rest' : item.kind === 'pitch' && item.measurement ? 'measurement' : item.kind);
     day.count++;
@@ -277,4 +363,119 @@ export function recordsStats(items: readonly RecordItem[], today: string, period
 
   const workoutMinutes = workoutSeconds == null ? null : Math.round(workoutSeconds / 60);
   return { from, days, pitches, pitchSessions, measurementSessions, trainingDays, restDays, armcareDays, drillDays, workoutMinutes, workoutSessions, checkins, averageCondition: checkins ? conditionTotal / checkins : null };
+}
+
+/* ---------------- 통계(RECORDS-CHRISTMAS R1) ---------------- */
+
+/**
+ * 지표 넷 — 그래프와 표가 같은 묶기(statsSeries) 하나에서 나온다.
+ * - 투구 수: 일부러 쉰 날 · 구속 측정만 한 기록을 뺀 투구 기록의 공 수 합(0구도 관측). 투구 세션: 그 기록마다 하나.
+ * - 운동 시간: 저장된 실제 운동 시간(초)을 다 더한 뒤 분으로(반올림은 보일 때만). 진행 중 · 체크만 · 메모만 · 계획은 시간을 지어내지 않는다.
+ * - 컨디션: 칸 안 체크인의 산술 평균(칸 평균의 평균이 아니다).
+ * 관측이 없는 칸은 null(빈칸) — 0 을 만들지 않는다. 지표는 기간의 모든 저장된 기록으로 센다(목록 묶음 · 트레이닝 종류 · 찾기와 무관).
+ */
+export type StatsMetric = 'pitches' | 'pitchSessions' | 'workoutMinutes' | 'condition';
+export const STATS_METRICS: readonly { value: StatsMetric; label: string; unit: string; chart: 'bar' | 'line' }[] = [
+  { value: 'pitches', label: '투구 수', unit: '구', chart: 'bar' },
+  { value: 'pitchSessions', label: '투구 세션', unit: '회', chart: 'bar' },
+  { value: 'workoutMinutes', label: '운동 시간', unit: '분', chart: 'bar' },
+  { value: 'condition', label: '컨디션', unit: '/10', chart: 'line' },
+];
+export type BucketSize = 'day' | 'week' | 'month';
+export type StatsBucket = { from: string; to: string; value: number | null; samples: number };
+export type StatsSeries = { metric: StatsMetric; size: BucketSize; buckets: StatsBucket[]; total: number | null; samples: number };
+
+const DAY_MS = 86_400_000;
+/** 양 끝을 넣은 날 수 */
+export const rangeDays = ({ from, to }: RecordsRange) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) + 1;
+
+/** 7 · 30일은 날, 90일은 주. 직접 고른 기간은 30일까지 날, 31~90일 주, 91일부터 달 */
+export function bucketSizeOf(period: RecordsPeriod, range: RecordsRange): BucketSize {
+  if (period === '7' || period === '30') return 'day';
+  if (period === '90') return 'week';
+  const days = rangeDays(range);
+  return days <= 30 ? 'day' : days <= 90 ? 'week' : 'month';
+}
+
+const monthEnd = (key: string) => {
+  const [y, m] = key.split('-').map(Number);
+  return `${key.slice(0, 7)}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/** 막대 높이의 위 끝 — 정수 단위(구 · 회 · 분)라 1 · 2 · 5 · 10 의 자릿수 배, 1 밑으로는 안 내려간다 */
+export function niceMax(v: number): number {
+  if (!(v > 1)) return 1;
+  const step = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 2, 5, 10]) if (m * step >= v) return m * step;
+  return 10 * step;
+}
+
+/** 칸 경계 — 주는 일~토, 달은 1일~말일. 첫 · 끝 칸은 고른 기간(양 끝 포함)에 맞춰 자른다 */
+export function statsBuckets({ from, to }: RecordsRange, size: BucketSize): RecordsRange[] {
+  const out: RecordsRange[] = [];
+  for (let first = from; first <= to;) {
+    const end = size === 'day' ? first : size === 'week' ? shiftDateKey(weekStartKey(first, 0), 6) : monthEnd(first);
+    const last = end < to ? end : to;
+    out.push({ from: first, to: last });
+    first = shiftDateKey(last, 1);
+  }
+  return out;
+}
+
+/** 지표 한 관측 — 셀 수 없는 기록이면 null */
+function observe(r: RecordItem, metric: StatsMetric): number | null {
+  if (!isSavedRecord(r)) return null;
+  if (metric === 'pitches' || metric === 'pitchSessions') {
+    if (r.kind !== 'pitch' || r.rested || r.measurement) return null;
+    return metric === 'pitches' ? r.pitches : 1;
+  }
+  if (metric === 'workoutMinutes') {
+    if (r.kind !== 'training' || r.active) return null;
+    const seconds = r.seconds ?? (r.minutes != null ? r.minutes * 60 : null);
+    return seconds != null && seconds > 0 ? seconds : null; // 초로 더하고 끝에 한 번 분으로
+  }
+  return r.kind === 'checkin' ? r.condition : null;
+}
+
+/** 그래프 · 표의 묶기 하나 — 같은 기록(번호)은 한 번만 센다 */
+export function statsSeries(items: readonly RecordItem[], range: RecordsRange, size: BucketSize, metric: StatsMetric): StatsSeries {
+  const ranges = statsBuckets(range, size);
+  const acc = ranges.map(() => ({ sum: 0, samples: 0 }));
+  const seen = new Set<string>();
+  let sum = 0;
+  let samples = 0;
+  for (const r of items) {
+    if (r.date < range.from || r.date > range.to || seen.has(r.id)) continue;
+    seen.add(r.id);
+    const value = observe(r, metric);
+    if (value == null) continue;
+    const i = ranges.findIndex((b) => r.date >= b.from && r.date <= b.to);
+    if (i < 0) continue;
+    acc[i].sum += value;
+    acc[i].samples++;
+    sum += value;
+    samples++;
+  }
+  const mean = metric === 'condition';
+  const scale = metric === 'workoutMinutes' ? 60 : 1;
+  const out = (total: number, n: number) => (n ? (mean ? total / n : total / scale) : null);
+  return {
+    metric, size, samples,
+    total: out(sum, samples),
+    buckets: ranges.map((b, i) => ({ ...b, samples: acc[i].samples, value: out(acc[i].sum, acc[i].samples) })),
+  };
+}
+
+/**
+ * 통계 화면 한 장의 자료 — 그래프 · 표(series)는 기간과 지표만, 목록(list)은 기간 + 묶음 · 트레이닝 종류 · 찾기로 거른다.
+ * 목록 거르기를 바꿔도 series 는 그대로다(시험이 이 함수를 그대로 부른다).
+ */
+export function statsView(items: readonly RecordItem[], range: RecordsRange, size: BucketSize, metric: StatsMetric,
+  list: { filter: RecordFilter; training: TrainingFilter; query: string }) {
+  const filtered = statsRecords(items, range, list.filter, list.training);
+  return {
+    series: statsSeries(items, range, size, metric),
+    list: list.query.trim() ? searchRecords(filtered, list.query, list.filter) : filtered,
+  };
 }

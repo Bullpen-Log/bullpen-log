@@ -32,6 +32,9 @@ export const recordsError = (e: unknown) =>
 
 let inflight: Promise<void> | null = null;
 let loadedWrite = -1;
+/* 최근 창의 마지막 요청이 실패했는가 · 옛 달마다 마지막으로 다 받은 요청(받기 시작할 때의 쓰기 시각) — 그날 확인(dayReadOf)에 쓴다 */
+let windowFailed = false;
+const olderRead = new Map<string, { ok: boolean; write: number }>();
 let recordsWriteVersion = 0;
 export function reloadRecords(today: string): Promise<void> {
   if (inflight) return inflight;
@@ -48,6 +51,7 @@ export function reloadRecords(today: string): Promise<void> {
     .then((items) => {
       if (e !== cacheEpoch() || version !== recordsWriteVersion) return;
       loadedWrite = write;
+      windowFailed = false;
       set({
         today, from, items, error: null, older: state.today === today ? state.older : {},
         pending: state.pending.filter((row) => row.date < from || row.date > today),
@@ -55,31 +59,66 @@ export function reloadRecords(today: string): Promise<void> {
       void cacheSet(KEY, { today, from, items });
     })
     .catch((err: unknown) => {
+      if (e === cacheEpoch()) windowFailed = true;
       if (e === cacheEpoch() && version === recordsWriteVersion) set({ error: recordsError(err) });
     })
     .finally(() => {
       if (inflight !== request) return;
       inflight = null;
+      /* 위와 같은 까닭 — 창이 끝난 뒤 화면이 그날 확인을 다시 보게 */
+      if (e === cacheEpoch()) set({});
       if (e === cacheEpoch() && version !== recordsWriteVersion) return reloadRecords(today);
     });
   inflight = request;
   return request;
 }
 
-/** 창보다 옛 달(YYYY-MM) — 고를 때 한 번 받는다 */
+/** 받아 둔 목록이 마지막 기록 쓰기 뒤에 새로 받은 것이고, 지금 새로 받는 중이 아닌가 — '그날 없다'를 단정할 때만 쓴다(RECORDS-CHRISTMAS R1) */
+/**
+ * 그날을 덮는 요청의 상태(RECORDS-CHRISTMAS R2) — 최근 창 안의 날은 창 요청, 그보다 옛 날은 그 달 요청 하나만 본다.
+ * 다른 요청(예: 옛 달을 받는 동안 끝난 최근 창)이 끝났다고 그날을 확인하지 않는다. 마지막 쓰기 뒤에 시작한 요청이 성공해야 'settled'.
+ */
+export function dayReadOf(day: string): 'settled' | 'pending' | 'failed' {
+  if (!state.items || !state.from) return windowFailed && !inflight ? 'failed' : 'pending';
+  if (day >= state.from) {
+    if (inflight) return 'pending';
+    if (windowFailed) return 'failed';
+    return loadedWrite >= lastWriteAt() ? 'settled' : 'pending';
+  }
+  const month = day.slice(0, 7);
+  if (olderLoading.has(month)) return 'pending';
+  const read = olderRead.get(month);
+  if (!read) return 'pending';
+  if (!read.ok) return 'failed';
+  return read.write >= lastWriteAt() ? 'settled' : 'pending';
+}
+
+/** 시험 · 읽기용 현재 상태(바꾸지 않는다) */
+export const recordsSnapshot = (): Readonly<State> => state;
+
+/**
+ * 창보다 옛 달(YYYY-MM) — 고를 때 받는다. 받아 둔 달이라도 마지막으로 다 받은 뒤 기록 쓰기가 있었거나 그 달 요청이 실패했으면
+ * 고르기만 해도 다시 받는다(R2 — 그러지 않으면 그날 확인이 '받는 중'에 멈춘다). 쓰기 없이 다 받아 둔 달은 다시 받지 않는다.
+ */
 const olderLoading = new Map<string, Promise<void>>();
+const olderFresh = (month: string) => {
+  const read = olderRead.get(month);
+  return !!read && read.ok && read.write >= lastWriteAt();
+};
 export function loadOlderMonth(month: string, refresh = false): Promise<void> | undefined {
   /* 창에 다 들어오는 달은 안 받는다 — 창에 반만 걸친 달은 통째로 받는다(겹치는 줄은 화면이 id 로 한 번만) */
-  if (!state.from || `${month}-01` >= state.from || (!refresh && state.older[month])) return;
+  if (!state.from || `${month}-01` >= state.from || (!refresh && state.older[month] && olderFresh(month))) return;
   const existing = olderLoading.get(month);
   if (existing) return existing;
   const e = cacheEpoch();
   const version = recordsWriteVersion;
+  const write = lastWriteAt();
   const [y, m] = month.split('-').map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const request = fetchRange(`${month}-01`, `${month}-${String(last).padStart(2, '0')}`)
     .then((items) => {
       if (e === cacheEpoch() && version === recordsWriteVersion) {
+        olderRead.set(month, { ok: true, write });
         set({
           older: { ...state.older, [month]: items },
           pending: state.pending.filter((row) => row.date.slice(0, 7) !== month),
@@ -87,11 +126,14 @@ export function loadOlderMonth(month: string, refresh = false): Promise<void> | 
       }
     })
     .catch((err: unknown) => {
+      if (e === cacheEpoch()) olderRead.set(month, { ok: false, write: -1 });
       if (e === cacheEpoch() && version === recordsWriteVersion) set({ error: recordsError(err) });
     })
     .finally(() => {
       if (olderLoading.get(month) !== request) return;
       olderLoading.delete(month);
+      /* 성공 · 실패의 set 은 아직 '받는 중'일 때 불렸다 — 끝난 뒤 한 번 더 알려 화면이 그날 확인(dayReadOf)을 다시 보게 */
+      if (e === cacheEpoch()) set({});
       if (e === cacheEpoch() && version !== recordsWriteVersion) return loadOlderMonth(month, true);
     });
   olderLoading.set(month, request);
@@ -183,7 +225,9 @@ export function resetRecordsStore() {
   loadedWrite = -1;
   state = { today: null, from: null, items: null, older: {}, pending: [], error: null };
   inflight = null;
+  windowFailed = false;
   olderLoading.clear();
+  olderRead.clear();
   listeners.forEach((l) => l());
 }
 
