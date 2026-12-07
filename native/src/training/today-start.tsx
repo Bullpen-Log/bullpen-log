@@ -21,7 +21,7 @@ import { openCheckin } from '~/shell/web-nav';
  * day-cards.saveTrainingPrefs('오늘 하고 싶은 운동'), 만들기는 training-setup.generateAppTodayPlan(자동 맞춤 · 시간 · 장비).
  */
 
-type KindKey = 's' | 'w' | 'p' | 'r';
+export type KindKey = 's' | 'w' | 'p' | 'r';
 const KINDS: { key: KindKey; name: string; workout: WorkoutKind | null }[] = [
   { key: 's', name: '맞춤', workout: null },
   { key: 'w', name: '웨이트', workout: '웨이트' },
@@ -46,6 +46,7 @@ const BAR = 'M23 32H41M9 24H8Q5 24 5 27V37Q5 40 8 40H9M55 24H56Q59 24 59 27V37Q5
 const SKY_TOP = '#63aff0';
 const SKY_BOTTOM = '#3f8cd8';
 const SKY_MID = '#4f9ee6';
+export const SKY = { top: SKY_TOP, bottom: SKY_BOTTOM, mid: SKY_MID };
 
 export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
   const id = `k${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -80,12 +81,23 @@ export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
 }
 
 /* 카드 높이가 바뀌는 순간마다 — 밑의 암케어 · 메커니즘 카드도 같은 움직임으로 밀린다 */
-const animateNext = () => LayoutAnimation.configureNext(LayoutAnimation.create(260, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+export const animateNext = () => LayoutAnimation.configureNext(LayoutAnimation.create(260, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
 
 const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.body.make : null);
 
 /** 카드 안 — 제목과 칸 넷, 그리고 시트. 만들기 재료(체크인 · 장비 · 부딪힘)는 카드가 보일 때 미리 받는다 */
-export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreated: () => Promise<void> | void; onWeb: (href: string) => void }) {
+export function TodayStart({
+  today,
+  onCreated,
+  onWeb,
+  onCancel,
+}: {
+  today: string;
+  onCreated: () => Promise<void> | void;
+  onWeb: (href: string) => void;
+  /** 만들어 둔 일정을 '다시 만들기'로 연 때 — 제목 줄 오른쪽 '취소'로 원래 카드로 돌아간다 */
+  onCancel?: () => void;
+}) {
   const c = usePalette();
   const { width, fontScale } = useWindowDimensions();
   const grid = width < 360 || fontScale >= 1.3;
@@ -122,7 +134,14 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
 
   return (
     <View style={{ gap: 16 }}>
-      <Text style={[st.title, { color: c.ink }]}>오늘 뭐 할까요?</Text>
+      <View style={st.titleRow}>
+        <Text style={[st.title, { color: c.ink, flex: 1 }]}>오늘 뭐 할까요?</Text>
+        {onCancel ? (
+          <Press accessibilityRole="button" accessibilityLabel="다시 만들기 취소" onPress={onCancel} style={st.cancel}>
+            <Text style={[st.cancelText, { color: c.muted }]}>취소</Text>
+          </Press>
+        ) : null}
+      </View>
       <View style={[st.tiles, grid && { flexWrap: 'wrap' }]}>
         {KINDS.map((k, i) => (
           <Press
@@ -423,7 +442,22 @@ function Seg<T>({ c, options, value, onChange }: { c: Palette; options: Opt<T>[]
 }
 
 /** 만들기 단추 — 옅은 하늘 그라데이션(위 빛 한 줄 · 아래 하늘 그림자). sub 는 유리 같은 둘째 단추 */
-function SkyButton({ label, onPress, busy = false, tone = 'main', style }: { label: string; onPress: () => void; busy?: boolean; tone?: 'main' | 'sub'; style?: StyleProp<ViewStyle> }) {
+export function SkyButton({
+  label,
+  onPress,
+  busy = false,
+  tone = 'main',
+  play = false,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  busy?: boolean;
+  tone?: 'main' | 'sub';
+  /** 앞에 재생 표시(운동 시작 · 이어서 하기) */
+  play?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
   const c = usePalette();
   const id = `b${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
@@ -456,6 +490,11 @@ function SkyButton({ label, onPress, busy = false, tone = 'main', style }: { lab
         </View>
       ) : null}
       {busy ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
+      {play && !busy ? (
+        <View>
+          <Icon name="play" size={15} color="#ffffff" fill="#ffffff" strokeWidth={0} />
+        </View>
+      ) : null}
       <Text style={[st.buttonText, { color: tone === 'main' ? '#ffffff' : c.link }]}>{label}</Text>
     </Press>
   );
@@ -463,6 +502,9 @@ function SkyButton({ label, onPress, busy = false, tone = 'main', style }: { lab
 
 const st = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cancel: { minHeight: 36, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  cancelText: { fontSize: 15, fontWeight: '600' },
   tiles: { flexDirection: 'row', gap: 8 },
   tile: { flex: 1, minWidth: 0, minHeight: 92, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 4 },
   tileSmall: { minHeight: 74, gap: 6 },

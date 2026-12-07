@@ -16,6 +16,11 @@ import { loadMechanicsProgram } from '@/lib/mechanics/load';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, foldSession, type DrillThrowNote } from '@/lib/mechanics/program';
 import { toDateKey } from '@/lib/pitch-stats';
+import { appNowMs } from '@/lib/clock';
+import { readFrozenPlan } from '@/lib/workout/session-plan';
+import { forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
+import { readSetLoads } from '@/lib/workout/load/server';
+import { totalVolumeKg } from '@/lib/workout/summarize';
 import { withJosa } from '@/lib/korean';
 import type { TrainingPart } from '@/lib/training-part';
 
@@ -53,7 +58,25 @@ export type TrainingCard = {
   state?: 'none' | 'planned' | 'active' | 'done' | 'rest';
   /** 오늘 운동 — 그날 일정의 실제 값만(이름 · 종목 수 · 예상 분). 프로그램 날은 프로그램 이름 · 회차 */
   plan?: { title: string; sub: string | null; count: number | null; minutes: number | null } | null;
+  /** 오늘 운동 — 그림 종류(2026-12-07 김민 시안): weight 아령 · power 번개(파워를 고른 날) · recovery 잎. 옛 앱은 안 읽는다 */
+  kind?: 'weight' | 'power' | 'recovery';
+  /** 운동 중 — 마친 종목 수 · 모두 · 지금까지 운동한 분 */
+  progress?: { done: number; total: number; minutes: number } | null;
+  /** 마침 — 운동 시간(분) · 세트 · 볼륨(kg, 잰 무게만 — 일정 화면의 요약과 같은 셈, 0 이면 카드가 칸을 안 그린다) */
+  stats?: { minutes: number; sets: number; volumeKg: number } | null;
+  /** 근력 프로그램 날 — 오늘 세션 차례 · 모두(세션 칸 막대) */
+  steps?: { index: number; total: number } | null;
 };
+
+/** 마친 날 숫자 — 일정 화면의 마침 요약(training-today-data.ts done)과 같은 셈: 세트는 그 판의 모두, 볼륨은 그 판에 얼린 계약으로 견줄 수 있는 무게만 */
+async function doneStatsOf(session: { id: string; plan: unknown; activeSeconds: number }): Promise<TrainingCard['stats']> {
+  const sets = await prisma.userExerciseSet.findMany({
+    where: { sessionId: session.id },
+    select: { id: true, exerciseId: true, weightKg: true, reps: true, holdSeconds: true },
+  });
+  const gated = gateRows(sets, planContextOf(readFrozenPlan(session.plan)?.exercises ?? []), await readSetLoads(sets.map((x) => x.id)));
+  return { minutes: Math.round(session.activeSeconds / 60), sets: sets.length, volumeKg: Math.round(totalVolumeKg(forTonnage(gated))) };
+}
 
 const card = (app: TrainingPart, status: string, rest: Partial<TrainingCard> = {}): TrainingCard => ({
   app,
@@ -83,14 +106,27 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       where: {
         userId_date: { userId: user.id, date: new Date(`${toDateKey(today)}T00:00:00.000Z`) },
       },
-      select: { status: true },
+      select: { id: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
     }),
     PROGRAMS_ENABLED ? activeProgram(user.id) : Promise.resolve(null),
   ]);
   const programRow = PROGRAMS_ENABLED && core.closedSessions > 0 ? await activeProgram(user.id) : programFirst;
   const count = core.shownPicks.length;
 
-  if (session?.status === 'FINISHED') return card('today', '오늘 운동을 마쳤어요', { tone: 'done', state: 'done' });
+  /* 그림 종류 — 회복 날은 잎, 파워를 고른 날은 번개, 그 밖(하체 · 상체 · 보조)은 아령 */
+  const kindOf = (themeKey: string | null | undefined): TrainingCard['kind'] =>
+    themeKey === 'recovery' ? 'recovery' : core.preferredWorkout === '파워' ? 'power' : 'weight';
+  if (session?.status === 'FINISHED') {
+    const frozen = readFrozenPlan(session.plan);
+    const programName = frozen?.program ? (parseProgram(frozen.program.key)?.def.name ?? null) : null;
+    return card('today', '오늘 운동을 마쳤어요', {
+      tone: 'done',
+      state: 'done',
+      plan: { title: programName ?? frozen?.themeLabel ?? '오늘 운동', sub: null, count: null, minutes: null },
+      kind: programName ? 'weight' : kindOf(frozen?.themeKey),
+      stats: await doneStatsOf(session),
+    });
+  }
   if (core.picked.halted) return card('today', '오늘은 운동을 처방하지 않았어요', { tone: 'warn', state: 'rest' });
 
   /* 프로그램 날은 트레이닝 화면의 프로그램 카드와 같은 길(buildProgramDay — 판정 · 오늘 판 · 중재) */
@@ -112,6 +148,8 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       action: canStart ? { kind: 'workout', program: true, resume: active } : null,
       state: active ? 'active' : canStart ? 'planned' : 'rest',
       plan: { title: programView.plan.def.name, sub: dayLabel, count: null, minutes: null },
+      kind: 'weight',
+      steps: { index: programView.day, total: programView.plan.totalDays },
     });
   }
   if (!screen.usesPlan || !core.savedPlan) {
@@ -140,7 +178,17 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
   /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 그대로 운동 중 */
   if (count === 0)
     return card('today', '일정에 남은 운동이 없어요', { state: session?.status === 'ACTIVE' ? 'active' : 'none', plan: savedPlan });
+  const running = session?.status === 'ACTIVE';
   return card('today', `${core.savedPlan.theme.label} · ${count}종목 · 약 ${core.shownMinutes}분`, {
+    kind: kindOf(core.savedPlan.theme.key),
+    progress: running
+      ? {
+          done: core.shownPicks.filter((p) => core.doneIds.has(p.exerciseId)).length,
+          total: count,
+          /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
+          minutes: Math.max(0, Math.round((session.activeSeconds * 1000 + appNowMs() - (session.mainStartedAt ?? session.startedAt).getTime()) / 60_000)),
+        }
+      : null,
     action: { kind: 'workout', program: false, resume: session?.status === 'ACTIVE' },
     state: session?.status === 'ACTIVE' ? 'active' : 'planned',
     plan: savedPlan,
