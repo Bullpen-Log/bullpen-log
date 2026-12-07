@@ -24,6 +24,7 @@ import { Icon, type IconName } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { ProgramCards } from './program-cards';
+import { TodayStart } from './today-start';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
 /**
@@ -164,6 +165,8 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
           onOpen={() => openPart('today')}
           onWorkout={startWorkout}
           onRecord={() => onWeb(recordsHref({ date: day, category: 'training' }))}
+          onCreated={load}
+          onWeb={onWeb}
         />
       ) : !error ? (
         <Pulse style={[styles.skel, { height: 236, backgroundColor: c.line }]} />
@@ -227,7 +230,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
 
 /**
  * 오늘 트레이닝 — 오늘 카드 하나에 상태 · 이름 · 실제 값 한 줄 · 주 단추 하나.
- * 일정 없음 '오늘 운동 만들기' · 예정 '운동 시작' · 운동 중 '이어서 하기' · 마침 '운동 기록 보기' · 쉬는 날 '일정 보기'(운동을 다그치지 않는다).
+ * 일정 없음은 '오늘 뭐 할까요?' 칸 넷(today-start.tsx) · 예정 '운동 시작' · 운동 중 '이어서 하기' · 마침 '운동 기록 보기' · 쉬는 날 '일정 보기'(운동을 다그치지 않는다).
  */
 function TodayHero({
   card,
@@ -235,6 +238,8 @@ function TodayHero({
   onOpen,
   onWorkout,
   onRecord,
+  onCreated,
+  onWeb,
 }: {
   card: TrainingCard;
   today: string;
@@ -242,6 +247,9 @@ function TodayHero({
   onWorkout: (a: Extract<CardAction, { kind: 'workout' }>) => void;
   /** '운동 기록 보기'(마친 운동 읽기) — 기록 탭 그날 · 트레이닝으로(PITCH-RECORDS-MINIMAL01 R2) */
   onRecord: () => void;
+  /** 일정 없는 날 카드에서 운동을 만든 뒤 — 탭을 다시 받는다 */
+  onCreated: () => Promise<void> | void;
+  onWeb: (href: string) => void;
 }) {
   const c = usePalette();
   const { width, fontScale } = useWindowDimensions();
@@ -263,9 +271,16 @@ function TodayHero({
         ? { label: '이어서 하기', icon: 'play', go: () => onWorkout(workout) }
         : state === 'planned' && workout
           ? { label: '운동 시작', icon: 'play', go: () => onWorkout(workout) }
-          : state === 'none'
-            ? { label: '오늘 운동 만들기', icon: 'plus', go: onOpen }
-            : { label: '일정 보기', icon: 'chevron-right', go: onOpen };
+          : { label: '일정 보기', icon: 'chevron-right', go: onOpen };
+
+  /* 일정 없는 날 — '오늘 뭐 할까요?' 칸 넷(맞춤 · 웨이트 · 파워 · 회복). 사용자가 고르고 앱이 채운다(2026-12-07 김민) */
+  if (state === 'none')
+    return (
+      <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+        <HomeCardLight c={c} radius={RADIUS.card} />
+        <TodayStart today={today} onCreated={onCreated} onWeb={onWeb} />
+      </View>
+    );
 
   return (
     <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
