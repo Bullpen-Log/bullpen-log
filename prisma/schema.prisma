@@ -213,6 +213,7 @@ model User {
   coachWeeks        CoachWeek[]
   coachLogs         CoachLog[]
   coachMessages     CoachMessage[]
+  coachThreads      CoachThread[]
   coachGoal         CoachGoal?
   guardianConsent   GuardianConsent?
 }
@@ -324,8 +325,11 @@ model CoachLog {
   /// 백만분의 1달러
   costMicro Int      @default(0)
   createdAt DateTime @default(now())
+  /// 이 자리를 잡은 보내기 번호(2026-12-07 대화 여러 개) — 같은 번호가 아직 답을 쓰는 중이면 두 번째 자리를 잡지 않는다
+  requestId String?
 
   @@index([userId, createdAt])
+  @@index([userId, requestId])
   @@index([createdAt])
 }
 
@@ -344,9 +348,37 @@ model CoachMessage {
   /// 그 마디의 대신 해 주기 단추(투구 기록 초안 · 화면 열기, lib/coach/act.ts) — 자비스 5단계
   act       Json?
   createdAt DateTime @default(now())
+  /// 이 마디가 든 대화(2026-12-07 대화 여러 개) — 옛 마디는 비어 있다가 처음 읽을 때 '이전 대화'로 옮겨진다
+  threadId  String?
+  thread    CoachThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  /// 앱이 보내기마다 만든 번호 — 내 말 · 코치 답 두 마디가 같이 쓴다. 같은 번호로 다시 오면 AI 를 다시 부르지 않고 저장된 답을 돌려준다
+  requestId String?
 
+  @@unique([userId, requestId, role])
   @@index([userId, createdAt])
   @@index([createdAt])
+  @@index([userId, threadId, createdAt])
+  @@index([threadId])
+}
+
+/// 코치 대화 하나(2026-12-07, docs/superpowers/specs/2026-12-07-coach-conversations-design.md 6-1) — 마지막으로 쓴 지 30일이면 매일 작업이 지운다.
+model CoachThread {
+  /// 앱이 만든 uuid — 첫 마디를 저장할 때 서버가 이 번호로 만든다
+  id           String         @id
+  userId       String
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 1~40자. 처음엔 첫 글 앞부분, 이름을 바꾸면 그 글. 모델에 보내지 않는다
+  title        String
+  titleByUser  Boolean        @default(false)
+  /// 'chat' · 'nudge'(코치가 먼저 말을 건 대화)
+  kind         String         @default("chat")
+  /// 기록 연결 { kind, id, jobId } — 이름표는 저장하지 않고 열 때 서버가 다시 만든다
+  source       Json?
+  createdAt    DateTime       @default(now())
+  lastActiveAt DateTime       @default(now())
+  messages     CoachMessage[]
+
+  @@index([userId, lastActiveAt])
 }
 
 /// 코치와 정한 목표 하나(docs/designs/ai-coach-knowledge-memory.md 9절, 자비스 2단계) — 사람마다 진행 중 하나, 새로 정하면 덮는다.

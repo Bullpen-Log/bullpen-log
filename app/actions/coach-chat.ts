@@ -1,6 +1,25 @@
 'use server';
 
-import { selectedRecord } from '@/lib/coach/selected-record';
+import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record';
+import {
+  adoptLooseMessages,
+  deleteThread,
+  findPlainThread,
+  findReplay,
+  pendingSeat,
+  findSourceThread,
+  legacyView,
+  listThreads,
+  persistTurn,
+  plainThreadFor,
+  clearThreadSource,
+  renameThread,
+  threadHistory,
+  threadMessages,
+  threadSource,
+  type ThreadMessageRow,
+} from '@/lib/coach/threads';
+import { cleanTitle, isUuid, readSource, sourceKey, type ThreadSource } from '@/lib/coach/thread-rules';
 import { ASSIST_TOOLS, applyAssist } from '@/lib/coach/assist';
 import { cardDayOk } from '@/lib/coach/tool-defs';
 import { revalidatePath } from 'next/cache';
@@ -20,7 +39,7 @@ import { costMicroOf } from '@/lib/coach/ai-price';
 import { ageBandOf, contextBlock, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
-import { COACH_MODEL_CHAT, aiKeyReady, chatTurn, type ChatLine } from '@/lib/coach/ai';
+import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
 import { readCards, shownCard, type CoachCard } from '@/lib/coach/card';
 import { toolboxOf, type TodayWork } from '@/lib/coach/tools';
@@ -65,8 +84,11 @@ import { planReasonLines, readDailyPlan } from '@/lib/report/daily-plan';
  */
 
 const KEEP_DAYS = 30;
-const HISTORY_TURNS = 20;
 const MAX_TEXT = 500;
+/** 지운 대화로 늦게 온 보내기 · 그새 지운 대화 */
+const GONE_TEXT = '이 대화는 지워졌어요.';
+/** 같은 보내기가 아직 답을 쓰는 중일 때 */
+const BUSY_TEXT = '아직 답을 쓰는 중이에요. 잠시 뒤 다시 눌러 주세요.';
 
 type User = Awaited<ReturnType<typeof requireUser>>;
 
@@ -128,6 +150,26 @@ async function markLogged<T extends { act: CoachAct | null; cards: ShownCard[] }
   }));
 }
 
+/** 마디 줄 → 화면 모양(바꿀 거리 · 목표 · 옛 대신 해 주기 · 카드) */
+const shownOf = (rows: ThreadMessageRow[]): ShownMessage[] =>
+  rows.map((m) => ({
+    id: m.id,
+    role: m.role === 'user' ? 'user' : 'coach',
+    text: m.text,
+    adjusts: Array.isArray(m.adjusts) ? (m.adjusts as CoachAdjust[]) : [],
+    goal: m.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null,
+    /* act 칸에는 옛 대신 해 주기 하나 또는 카드들({ cards }, 개인 비서 1단계)이 있다 */
+    act: readCards(m.act) ? null : readAct(m.act),
+    cards: (readCards(m.act) ?? []).map(shownCard),
+  }));
+
+/** 옛 앱 · 옛 서버가 번호 없이 쓴 마디를 그냥 대화로 옮긴다(2026-12-07 대화 여러 개) — 읽기 · 보내기 전에, 사용자 잠금 안에서 */
+const adoptLoose = (userId: string) =>
+  prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, userId);
+    await adoptLooseMessages(tx, userId);
+  });
+
 /** Only count persisted, unsolicited chat messages for this account. */
 export async function loadCoachInboxStatus() {
   const user = await requireUser();
@@ -146,34 +188,17 @@ export async function readCoachMessages(ids: unknown) {
   });
 }
 
-/** 대화 시트 — 동의했나 · 막힘 글 · 남은 마디 · 최근 대화(30일, 40마디) */
+/** 대화 시트(옛 앱) — 동의했나 · 막힘 글 · 남은 마디 · 가장 최근 그냥 대화(30일, 40마디) + 모든 대화의 안 읽은 코치 말 */
 export async function loadCoachChat() {
   const user = await requireUser();
   if (!(await activeCoach(user))) return { ok: false as const, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
-  const [{ gate, consented }, rows, profile, unreadRows] = await Promise.all([
+  await adoptLoose(user.id);
+  const [{ gate, consented }, timeline, profile] = await Promise.all([
     gateFor(user),
-    prisma.coachMessage.findMany({
-      where: { userId: user.id, createdAt: { gte: new Date(Date.now() - KEEP_DAYS * 86_400_000) } },
-      orderBy: { createdAt: 'desc' },
-      take: 40,
-      select: { id: true, createdAt: true, role: true, text: true, adjusts: true, goal: true, act: true },
-    }),
+    legacyView(prisma, user.id, new Date()),
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true } }),
-    prisma.coachMessage.findMany({ where: unreadMessagesOf(user.id), orderBy: { createdAt: 'asc' } }),
   ]);
-  const timeline = [...new Map([...unreadRows, ...rows].map(row => [row.id, row])).values()]
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
-  const shown: ShownMessage[] = timeline.map((m) => ({
-    id: m.id,
-    role: m.role === 'user' ? 'user' : 'coach',
-    text: m.text,
-    adjusts: Array.isArray(m.adjusts) ? (m.adjusts as CoachAdjust[]) : [],
-    goal: m.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null,
-    /* act 칸에는 옛 대신 해 주기 하나 또는 카드들({ cards }, 개인 비서 1단계)이 있다 */
-    act: readCards(m.act) ? null : readAct(m.act),
-    cards: (readCards(m.act) ?? []).map(shownCard),
-  }));
-  const messages = await markLogged(user.id, shown);
+  const messages = await markLogged(user.id, shownOf(timeline));
   return {
     ok: true as const,
     consented,
@@ -185,6 +210,122 @@ export async function loadCoachChat() {
     /* 코치가 먼저 말 걸기(자비스 3단계, lib/coach/nudge.ts) 켬 · 끔 */
     nudges: profile?.nudges ?? true,
   };
+}
+
+/** 기록 이름표 — 이번 주 계획일 때만 이번 주 일정을 읽는다 */
+async function recordLabelFor(user: User, source: ThreadSource): Promise<string | null> {
+  const week = source.kind === 'week' ? ((await coachWeekBase(user.id)).slots ?? []) : [];
+  return selectedRecordLabel(user, source, week);
+}
+
+/** 대화 목록 — 최근 30일, 최근 먼저, 최대 200개. 안 읽은 수는 AI 대화 동의가 있을 때만. 동의 글 · 막힘 · 남은 마디도 함께 */
+export async function loadCoachThreads(): Promise<
+  | {
+      ok: true;
+      threads: { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: string; unread: number; record: boolean }[];
+      consented: boolean;
+      consent: typeof COACH_AI_CONSENT;
+      block: string | null;
+      left: number;
+      nudges: boolean;
+    }
+  | { ok: false; error: string }
+> {
+  const user = await requireUser();
+  if (!(await activeCoach(user))) return { ok: false, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  await adoptLoose(user.id);
+  const [rows, { gate, consented }, profile] = await Promise.all([
+    listThreads(prisma, user.id, new Date()),
+    gateFor(user),
+    prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true } }),
+  ]);
+  /* 새 초안 대화도 그릴 수 있게 동의 글 · 막힘 · 남은 마디를 함께 준다(loadCoachChat 과 같은 값) */
+  return {
+    ok: true,
+    consented,
+    consent: COACH_AI_CONSENT,
+    block: gate.ok || gate.why === 'consent' ? null : AI_BLOCK_TEXT[gate.why],
+    left: gate.ok ? gate.left : 0,
+    nudges: profile?.nudges ?? true,
+    threads: rows.map((t) => ({
+      id: t.id,
+      title: t.title,
+      kind: t.kind === 'nudge' ? 'nudge' : 'chat',
+      lastActiveAt: t.lastActiveAt.toISOString(),
+      unread: consented ? t.unread : 0,
+      record: t.source != null,
+    })),
+  };
+}
+
+/** 대화 하나 — loadCoachChat 과 같은 칸 + 그 대화(제목 · 기록) + 기록 확인(서버가 지금 다시 본다) */
+export async function loadCoachThread(id: unknown) {
+  const user = await requireUser();
+  if (!(await activeCoach(user))) return { ok: false as const, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  if (!isUuid(id)) return { ok: false as const, error: '대화를 찾을 수 없어요.' };
+  await adoptLoose(user.id);
+  const thread = await prisma.coachThread.findFirst({ where: { id, userId: user.id }, select: { id: true, title: true, source: true } });
+  if (!thread) return { ok: false as const, error: GONE_TEXT };
+  const source = readSource(thread.source);
+  const [{ gate, consented }, timeline, profile, label] = await Promise.all([
+    gateFor(user),
+    threadMessages(prisma, user.id, thread.id, new Date()),
+    prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true } }),
+    source ? recordLabelFor(user, source) : Promise.resolve(null),
+  ]);
+  const messages = await markLogged(user.id, shownOf(timeline));
+  return {
+    ok: true as const,
+    consented,
+    consent: COACH_AI_CONSENT,
+    block: gate.ok || gate.why === 'consent' ? null : AI_BLOCK_TEXT[gate.why],
+    left: gate.ok ? gate.left : 0,
+    messages,
+    unreadIds: consented ? timeline.filter(m => unreadNudge(m.adjusts)).map(m => m.id) : [],
+    nudges: profile?.nudges ?? true,
+    thread: { id: thread.id, title: thread.title, source },
+    record: source ? (label ? { ok: true as const, label } : { ok: false as const }) : null,
+    /* 이미 저장된 보내기 번호 — 답을 못 받고 끊긴 마디를 앱이 '보내지 못했어요'에서 지운다(같은 말이 두 번 보이지 않게) */
+    savedRequests: timeline.flatMap((m) => (m.role === 'user' && m.requestId ? [m.requestId] : [])),
+  };
+}
+
+/** 기록 입구로 열 때 — 그 기록을 지금도 볼 수 있나 · 이름표 · 같은 기록으로 연 대화(있으면) */
+export async function checkCoachRecord(source: unknown): Promise<{ ok: true; label: string; threadId: string | null } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!(await activeCoach(user))) return { ok: false, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  const s = readSource(source);
+  const label = s ? await recordLabelFor(user, s) : null;
+  if (!s || !label) return { ok: false, error: '이 기록을 확인할 수 없어요.' };
+  await adoptLoose(user.id);
+  return { ok: true, label, threadId: await findSourceThread(prisma, user.id, sourceKey(s)!, new Date()) };
+}
+
+/** 대화 이름 바꾸기 — 본인 대화 · 1~40자 */
+export async function renameCoachThread(id: unknown, title: unknown): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  const clean = cleanTitle(title);
+  if (!clean) return { error: '이름은 1~40자로 적어 주세요.' };
+  if (!isUuid(id) || !(await renameThread(prisma, user.id, id, clean))) return { error: '대화를 찾을 수 없어요.' };
+  return { ok: true };
+}
+
+/** 대화 하나 지우기 — 그 대화의 마디만. 목표 · 계획 · 동의는 그대로 */
+export async function deleteCoachThread(id: unknown): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  if (!isUuid(id)) return { error: '대화를 찾을 수 없어요.' };
+  const done = await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    return deleteThread(tx, user.id, id);
+  });
+  return done ? { ok: true } : { error: '대화를 찾을 수 없어요.' };
+}
+
+/** '기록 없이 계속' — 대화에서 기록 연결만 뗀다 */
+export async function clearCoachThreadRecord(id: unknown): Promise<{ ok: true } | { error: string }> {
+  const user = await requireUser();
+  if (!isUuid(id) || !(await clearThreadSource(prisma, user.id, id))) return { error: '대화를 찾을 수 없어요.' };
+  return { ok: true };
 }
 
 /** 코치가 먼저 말 걸기 켜고 끄기(코치 설정) — 목표 · 통증 알림이 모두 이것 하나를 본다 */
@@ -218,15 +359,20 @@ export async function revokeCoachAi(): Promise<{ ok: true }> {
     await lockCoachChat(tx, user.id);
     await tx.analysisConsent.updateMany({ where: { userId: user.id, purpose: COACH_AI_PURPOSE, revokedAt: null }, data: { revokedAt: new Date() } });
     await tx.coachMessage.deleteMany({ where: { userId: user.id } });
+    await tx.coachThread.deleteMany({ where: { userId: user.id } });
     await tx.coachGoal.deleteMany({ where: { userId: user.id } });
   });
   return { ok: true };
 }
 
-/** 대화 지우기(전부) */
+/** 대화 지우기(전부) — 모든 대화와 마디. 목표 · 계획 · 동의는 그대로 */
 export async function clearCoachChat(): Promise<{ ok: true }> {
   const user = await requireUser();
-  await prisma.coachMessage.deleteMany({ where: { userId: user.id } });
+  await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    await tx.coachMessage.deleteMany({ where: { userId: user.id } });
+    await tx.coachThread.deleteMany({ where: { userId: user.id } });
+  });
   return { ok: true };
 }
 
@@ -374,12 +520,29 @@ const FALLBACK = {
   other: '지금은 답하기 어려워요. 단추로는 계속 바꿀 수 있어요.',
 };
 
-/** 한 마디 — 판정 → 맥락 → AI → 비용 기록 → 바꿀 거리 거르기 → 두 마디 저장. 막히면 저장 없이 막힘 글 */
+/** 보내기 꼬리(2026-12-07 대화 여러 개) — 대화 번호 · 보내기 번호(앱이 만든 uuid) · 아직 저장 안 된 새 대화인가. 없으면 옛 앱 */
+type SendOpts = { threadId: string; requestId: string; newThread: boolean };
+type Persisted =
+  | { kind: 'replay'; replay: { threadId: string; coachId: string; text: string; act: unknown } }
+  | { kind: 'saved'; id: string; threadId: string }
+  | { kind: 'gone' };
+function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object') return 'bad';
+  const o = raw as Record<string, unknown>;
+  return isUuid(o.threadId) && isUuid(o.requestId) && typeof o.newThread === 'boolean' ? { threadId: o.threadId, requestId: o.requestId, newThread: o.newThread } : 'bad';
+}
+
+/**
+ * 한 마디 — 판정 → 맥락 → AI → 비용 기록 → 바꿀 거리 거르기 → 두 마디 저장. 막히면 저장 없이 막힘 글.
+ * 대화 여러 개(2026-12-07): AI 기억은 그 대화에서만. 같은 보내기 번호로 다시 오면 AI 를 다시 부르지 않고 저장된 답을 돌려준다.
+ * 옛 앱(번호 없음)은 가장 최근 그냥 대화로 — 기록 · 먼저 말 건 대화에는 넣지 않는다.
+ */
 export async function sendCoachMessage(
-  text: unknown, source?: unknown
+  text: unknown, source?: unknown, opts?: unknown
 ): Promise<
-  | { ok: true; blocked: string }
-  | { ok: true; reply: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; messageId: string; left: number }
+  | { ok: true; blocked: string; pending?: true }
+  | { ok: true; reply: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; messageId: string; left: number; threadId?: string }
   | { error: string }
 > {
   const user = await requireUser();
@@ -387,14 +550,35 @@ export async function sendCoachMessage(
   const said = typeof text === 'string' ? text.trim() : '';
   if (!said) return { error: '할 말을 적어 주세요.' };
   if (said.length > MAX_TEXT) return { error: `${MAX_TEXT}자 안으로 적어 주세요.` };
+  const o = readSendOpts(opts);
+  if (o === 'bad') return { error: '다시 보내 주세요.' };
+  /* 연결이 끊긴 뒤 다시 보낸 것 — 이미 저장됐으면 AI 를 다시 부르지 않는다(값 · 마디 두 번 막기). 남은 마디 수는 그대로 */
+  if (o) {
+    const saved = await findReplay(prisma, user.id, o.requestId);
+    if (saved) return replayResult(user, saved);
+  }
+  await adoptLoose(user.id);
+  /* 이 마디가 쓸 기록 — 있는 대화는 그 대화에 붙은 기록(앱이 보낸 것 아님), 새 대화는 앱이 보낸 기록, 옛 앱은 보낸 그대로(저장 안 함) */
+  let src: unknown = source;
+  if (o) {
+    const stored = await threadSource(prisma, user.id, o.threadId);
+    if (stored === 'missing') {
+      if (!o.newThread) return { ok: true, blocked: GONE_TEXT };
+      /* 앱 rpc 는 빠진 인자를 null 로 보낸다 — null 은 '기록 없음' */
+      src = source == null ? undefined : (readSource(source) ?? 'bad');
+    } else {
+      src = stored ?? undefined;
+    }
+  }
+  const histThread = o ? o.threadId : await findPlainThread(prisma, user.id, new Date());
   /* 막힌 사람(동의 · 나이 · 하루 상한 · 월 비용)은 비싼 자료(3D · 영양 · 구속) 읽기 전에 — 자리 잡기 안에서 한 번 더 본다 */
   const pre = (await gateFor(user)).gate;
   if (!pre.ok) return { ok: true, blocked: AI_BLOCK_TEXT[pre.why] };
   const base = await coachWeekBase(user.id);
   if (!base.slots) return { error: '이번 주 일정이 없어요.' };
-  const selected = source === undefined ? null : await selectedRecord(user, source, base.slots);
-  if (source !== undefined && !selected) return { error: '선택한 기록을 확인할 수 없어요. 원래 화면에서 다시 열어 주세요.' };
-  const selectedReport = !!selected && typeof source === 'object' && source != null && 'kind' in source && source.kind === 'report';
+  const selected = src === undefined ? null : await selectedRecord(user, src, base.slots);
+  if (src !== undefined && !selected) return { error: '선택한 기록을 확인할 수 없어요. 원래 화면에서 다시 열어 주세요.' };
+  const selectedReport = !!selected && typeof src === 'object' && src != null && 'kind' in src && src.kind === 'report';
   const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport);
   if (!context) return { error: '이번 주 일정이 없어요.' };
   const prompt = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
@@ -405,29 +589,25 @@ export async function sendCoachMessage(
   const seat = await prisma.$transaction(
     async (tx) => {
       await lockCoachChat(tx, user.id);
+      /* 같은 보내기가 아직 답을 쓰는 중(연결이 끊겨 앱이 다시 보낸 것) — 두 번째 AI 부르기 · 하루 마디를 쓰지 않는다 */
+      if (o && (await pendingSeat(tx, user.id, o.requestId, new Date()))) return { busy: true } as const;
       const { gate, grantId } = await gateFor(user, tx);
       if (!gate.ok) return { blocked: gate.why } as const;
       const log = await tx.coachLog.create({
-        data: { userId: user.id, kind: 'chat', model: COACH_MODEL_CHAT, ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0 },
+        data: { userId: user.id, kind: 'chat', model: COACH_MODEL_CHAT, ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0, requestId: o?.requestId ?? null },
         select: { id: true },
       });
       return { left: gate.left, logId: log.id, grantId } as const;
     },
     { maxWait: 10_000, timeout: 15_000 }
   );
+  if (seat.busy) return { ok: true, blocked: BUSY_TEXT, pending: true };
   if (seat.blocked) return { ok: true, blocked: AI_BLOCK_TEXT[seat.blocked] };
 
   /* 건강 동의가 없어졌으면 그 앞의 대화는 안 보낸다(앱이 건넨 건강정보가 섞여 있다 — lib/health-consent.ts healthCutoffOf) */
   const floor = historyFloorOf(new Date(Date.now() - KEEP_DAYS * 86_400_000), healthCutoffOf(await consentRecordsOf(user.id, HEALTH_PURPOSE)));
-  const history = floor
-    ? await prisma.coachMessage.findMany({
-        where: { userId: user.id, createdAt: { gte: floor } },
-        orderBy: { createdAt: 'desc' },
-        take: HISTORY_TURNS,
-        select: { role: true, text: true },
-      })
-    : [];
-  const lines: ChatLine[] = history.reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'coach', text: m.text }));
+  /* AI 기억은 이 대화의 마디만(다른 대화 · 늦게 온 다른 대화 답은 섞이지 않는다) */
+  const lines = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
   /* 도구 — 읽기는 바로, 바꾸기는 카드만 모은다(lib/coach/tools.ts). 실행은 선수가 카드를 누를 때(applyCoachCard) */
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
@@ -458,19 +638,49 @@ export async function sendCoachMessage(
   const reply = safeReply ?? said0;
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply ? cards : [];
-  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async tx => {
+  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async (tx): Promise<Persisted | null> => {
     await lockCoachChat(tx, user.id);
     if (!(await stillAllowed(tx))) return null;
-    await tx.coachMessage.create({ data: { userId: user.id, role: 'user', text: said }, select: { id: true } });
-    return tx.coachMessage.create({
-      data: { userId: user.id, role: 'coach', text: reply, act: kept.length ? cardsJson(kept) : undefined },
-      select: { id: true },
+    /* 같은 번호가 그새 저장됐으면(두 번 누름이 동시에) 그것을 돌려준다 — 유일 열쇠에 부딪히지 않게 */
+    const again = o ? await findReplay(tx, user.id, o.requestId) : null;
+    if (again) return { kind: 'replay', replay: again };
+    const now = new Date();
+    const threadId = o ? o.threadId : await plainThreadFor(tx, user.id, now);
+    const r = await persistTurn(tx, user.id, {
+      threadId,
+      newThread: o ? o.newThread : true,
+      requestId: o?.requestId ?? null,
+      said,
+      reply,
+      act: kept.length ? cardsJson(kept) : undefined,
+      source: o && typeof src === 'object' && src != null ? (src as ThreadSource) : null,
+      now,
     });
+    return r.ok ? { kind: 'saved', id: r.coachId, threadId } : { kind: 'gone' };
   });
   if (!saved) return { ok: true, blocked: '대화 중 동의 상태가 바뀌었어요. 설정을 확인하고 다시 시도해 주세요.' };
+  if (saved.kind === 'replay') return replayResult(user, saved.replay);
+  if (saved.kind === 'gone') return { ok: true, blocked: GONE_TEXT };
   const [shown] = await markLogged(user.id, [{ act: null, cards: kept.map(shownCard) }]);
   revalidatePath('/coach');
-  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: shown.cards, messageId: saved.id, left: Math.max(0, seat.left - 1) };
+  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: shown.cards, messageId: saved.id, left: Math.max(0, seat.left - 1), threadId: saved.threadId };
+}
+
+/** 이미 저장된 답을 보내기 결과 모양으로 — 남은 마디 수는 지금 값 그대로(이 마디는 이미 세어졌다) */
+async function replayResult(user: User, saved: { threadId: string; coachId: string; text: string; act: unknown }) {
+  const { gate } = await gateFor(user);
+  const [shown] = await markLogged(user.id, [{ act: null, cards: (readCards(saved.act) ?? []).map(shownCard) }]);
+  return {
+    ok: true as const,
+    reply: saved.text,
+    adjusts: [] as CoachAdjust[],
+    goal: null,
+    act: null,
+    cards: shown.cards,
+    messageId: saved.coachId,
+    left: gate.ok ? gate.left : 0,
+    threadId: saved.threadId,
+  };
 }
 
 /* ─────────────── 정한 목표 이어 묻기(자비스 2단계, lib/coach/goal.ts · 설계 9절) ─────────────── */

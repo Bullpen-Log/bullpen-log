@@ -39,5 +39,15 @@ export function coachFixtureChat(kind: CoachFixture): CoachChatData {
   return { ok: true, consented: true, consent: CONSENT, block: null, left: 20, messages, unreadIds: [], nudges: true } as CoachChatData;
 }
 
+/*
+ * 개발 빌드에서 한 번 시험 대화로 열면(딥링크) 그 뒤 S 로 여는 코치도 같은 시험 대화로 연다(2026-12-07 R4 — S 에서 자라는 창을 서버 없이 시험).
+ * 실제 앱에서는 늘 null 이라 아무것도 바뀌지 않는다
+ */
+let stickyFixture: CoachFixture | null = null;
+export const rememberCoachFixture = (f: CoachFixture | null): void => {
+  if (f) stickyFixture = f;
+};
+export const devCoachFixture = (): CoachFixture | null => (typeof __DEV__ !== 'undefined' && __DEV__ ? stickyFixture : null);
+
 /** 시험 대화에서 보낸 글의 답 — 화면 안에서만 */
 export const coachFixtureReply = (said: string): string => `시험 대화예요. "${said.slice(0, 40)}" 잘 받았어요. 실제 앱에서는 코치가 여기에 답해요.`;

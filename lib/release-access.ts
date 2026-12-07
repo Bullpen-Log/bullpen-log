@@ -218,6 +218,8 @@ const PATH_RULES: PathRule[] = [
   { prefix: '/coach', cap: 'analysis' },
   { prefix: '/coach-start', cap: 'analysis' },
   { prefix: '/coach-chat', cap: 'analysis' },
+  /* 코치 대화 목록(2026-12-07 대화 여러 개) — 코치 대화와 같은 칸 */
+  { prefix: '/coach-chats', cap: 'analysis' },
   { prefix: '/analysis', cap: 'analysis' },
   { prefix: '/records', cap: 'records' },
   { prefix: '/sinker', cap: 'records' },

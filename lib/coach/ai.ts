@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { COACH_SYSTEM_BLOCK, claimsCard } from '@/lib/coach/ai-prompt';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
+import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
 
 /**
  * 코치 AI 부르기(docs/designs/ai-coach.md 10-6 U39 · U40) — 서버에서만(앱 → rpc → 서버 → Anthropic). 열쇠는 Vercel 환경변수 ANTHROPIC_API_KEY.
@@ -14,7 +15,8 @@ import type { AiUsage } from '@/lib/coach/ai-price';
  */
 export const COACH_MODEL_CHAT = process.env.COACH_MODEL_CHAT || 'claude-haiku-5-5';
 
-export const aiKeyReady = () => Boolean(process.env.ANTHROPIC_API_KEY);
+/** 열쇠가 있나 — 개발 서버의 시연용 가짜 AI(lib/coach/ai-fake.ts)도 있는 것으로 본다(운영은 늘 진짜 열쇠만) */
+export const aiKeyReady = () => Boolean(process.env.ANTHROPIC_API_KEY) || fakeAiOn(process.env);
 
 let client: Anthropic | null = null;
 /* 15초 · 재시도 둘(SDK 기본 재시도 규칙) — 넘으면 정해진 문장 */
@@ -48,11 +50,12 @@ const addUsage = (sum: AiUsage, u: AiUsage) => {
  * 예전에는 요청 끝(맥락 + 이번 말)에 자동 표시를 달아, 다음 마디에는 그 칸이 맥락 없이 저장된 말로 바뀌어 한 번도 못 읽고 쓰기 값만 냈다
  * (2026-11-17 검토 [27]). 20마디 창이 밀리기 시작하면 앞이 바뀌어 못 읽는다(짧은 대화 몫).
  */
-function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.BetaMessageParam[] {
+export function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.BetaMessageParam[] {
   const out: { role: 'user' | 'assistant'; content: string }[] = [];
   for (const h of history) {
     const role = h.role === 'user' ? 'user' : 'assistant';
-    if (!out.length && role === 'assistant') continue;
+    /* 코치가 먼저 말을 건 대화(2026-12-07 대화 여러 개)는 코치 말로 시작한다 — 버리면 답하는 사람이 무엇에 답하는지 AI 가 모른다. 앞에 사용자 칸 하나를 둔다 */
+    if (!out.length && role === 'assistant') out.push({ role: 'user', content: '(코치가 먼저 말을 걸었다)' });
     const last = out[out.length - 1];
     if (last && last.role === role) last.content += `\n${h.text}`;
     else out.push({ role, content: h.text });
@@ -68,6 +71,9 @@ function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.BetaMess
  * 생각 블록이 섞인 앞 응답은 그대로 돌려준다(도구 되돌기 규칙).
  */
 export async function chatTurn(history: readonly ChatLine[], context: string, text: string, box: Toolbox, stillAllowed?: () => Promise<boolean>): Promise<ChatTurn> {
+  /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
+  const fake = fakeChatTurn(text, process.env);
+  if (fake) return fake;
   const t0 = Date.now();
   let model = COACH_MODEL_CHAT;
   const usage: AiUsage = {};

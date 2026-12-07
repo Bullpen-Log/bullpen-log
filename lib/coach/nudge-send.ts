@@ -1,4 +1,6 @@
 import 'server-only';
+import { createNudgeThread } from '@/lib/coach/threads';
+import { nudgeTitle } from '@/lib/coach/thread-rules';
 import { UNREAD_NUDGE } from './unread';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
@@ -44,7 +46,13 @@ async function send(userId: string, n: Nudge): Promise<boolean> {
   if (n.chat) {
     const [ai, health] = await Promise.all([coachAiConsentFor(userId), healthConsentFor(userId)]);
     if (!ai.valid || (n.health && !health.valid)) return false;
-    await prisma.coachMessage.create({ data: { userId, role: 'coach', adjusts: UNREAD_NUDGE, text: n.chat.text, act: n.chat.act ?? undefined } });
+    /* 먼저 말 걸기마다 새 대화 하나(2026-12-07 대화 여러 개) — 목록에서 '코치가 먼저 · …'로 보인다 */
+    const chat = n.chat;
+    await prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const threadId = await createNudgeThread(tx, userId, nudgeTitle(chat.text), now);
+      await tx.coachMessage.create({ data: { userId, threadId, role: 'coach', adjusts: UNREAD_NUDGE, text: chat.text, act: chat.act ?? undefined, createdAt: now } });
+    });
   }
   await notify(userId, { kind: 'coach', title: NUDGE_TITLE, body: n.push, link: n.link });
   return true;

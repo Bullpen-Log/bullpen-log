@@ -38,6 +38,7 @@ import { resetLibraryItems } from '~/library/parts';
 import { resetImported } from '~/pitch/attach';
 import { resetScanned } from '~/nutrition/scanned';
 import { HomeTab, resetHomeCache } from '~/home/tab';
+import { resetThreadStores } from '~/coach/thread-store';
 import { accessAllowsPath } from '@/lib/release-access';
 import { canOpen, pushOpen, decidedNow, isBetaView, noticeLocked, releaseLookupFailed, resetRelease, restoreRelease, useRelease, useReleaseDecided } from '~/shell/release';
 import { resetNotificationList } from '~/home/notifications';
@@ -120,6 +121,8 @@ const NATIVE_ROUTES = [
   /^\/(signup|account)$/,
   /* 코치 대화 — 코치가 먼저 건 말(자비스 3단계) 알림을 누르면 */
   /^\/coach-chat$/,
+  /* 코치 대화 목록(2026-12-07) */
+  /^\/coach-chats$/,
   /* 팀 · 레슨장 공간(1단계, docs/designs/sinker-team-lesson-contract.md 2-2) — 웹 /manage · /join 은 nativeOfWeb 이 이리로 */
   /^\/org(\/join(\?code=\w+)?|\/member\/[\w-]+\?org=[\w-]+|\/share\/[\w-]+)?$/,
 ];
@@ -289,6 +292,8 @@ function resetAccount() {
   resetCompareDocs();
   resetLibraryItems();
   resetHomeCache();
+  /* 코치 대화 쓰던 글 · 보내는 중(2026-12-07 대화 여러 개) — 앞사람 글이 다음 사람에게 남지 않게 */
+  resetThreadStores();
   resetRecordsCache();
   resetDugoutCache();
   resetNutritionStore();

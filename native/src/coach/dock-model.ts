@@ -8,7 +8,7 @@
  * - circle: 하단바가 없는 화면(쌓인 화면 · 셸 안에서 하단바를 숨긴 웹 화면) — 하단바 유리가 오른쪽으로 모여 그 동그라미가 된다.
  * - hidden: DOCK_HIDDEN_ROUTES 의 예외(설정 · 알림 · 코치 자신 · 로그인 · 촬영 같은 몰입 화면 · 다른 하단바를 가진 공간)와 자판,
  *   잠깐 덮는 투명 창(메뉴 · 입력 카드). 창(시트)이 덮으면 밑 화면의 모양을 그대로 둔다 — 닫히면 그 자리 그대로.
- *   코치 창(coach-chat · coach-settings)도 창이라 밑 화면의 모양 그대로 둔다(R3) — 창이 버튼을 덮고 있다가, 닫혀 비켜나는 그 장면에 버튼이 이미 제자리에
+ *   코치 창(coach-chat · coach-chats 대화 목록 · coach-settings)도 창이라 밑 화면의 모양 그대로 둔다(R3) — 창이 버튼을 덮고 있다가, 닫혀 비켜나는 그 장면에 버튼이 이미 제자리에
  *   있다(예전엔 코치가 위에 있는 동안 숨겼다가 화면 차례가 바뀐 뒤 다시 그려, 창이 비킨 뒤 약 0.45초 늦게 보였다 — 12-07 녹화).
  *
  * 움직임은 하나의 진행 값 p(0 = 하단바, 1 = 동그라미)로 그린다 — 접힘과 펼침이 같은 식을 거꾸로 지나 언제 끊겨도 제자리로 돌아간다.
@@ -39,7 +39,7 @@ export const DOCK_HIDDEN_ROUTES: readonly RegExp[] = [
  * 잠깐 덮는 창 — 시트(modal · formSheet)는 밑 화면 모양을 그대로 두고(덮여 있다가 닫히면 그대로), 투명 창(transparentModal)은 비쳐 보이는
  * 버튼이 눌리지 않으니 숨긴다. app/_layout.tsx 의 presentation 과 같은 표.
  */
-export const DOCK_SHEETS: readonly RegExp[] = [/^(my-videos\/(new|add)|pitch\/import|nutrition\/add|profile|org\/pick|settings|notice|coach-chat|coach-settings)$/];
+export const DOCK_SHEETS: readonly RegExp[] = [/^(my-videos\/(new|add)|pitch\/import|nutrition\/add|profile|org\/pick|settings|notice|coach-chat|coach-chats|coach-settings)$/];
 export const DOCK_COVERS: readonly RegExp[] = [/^(more|checkin|pitch\/edit)$/];
 
 /** 그날 화면(pitch/[date])은 바로 입력이면 가운데 카드(투명 창), 아니면 시트 — _layout.tsx isDirectPitchEntry 와 같다 */
@@ -48,7 +48,7 @@ const isCover = (r: DockRoute) => DOCK_COVERS.some((x) => x.test(r.name)) || dir
 const isSheet = (r: DockRoute) => DOCK_SHEETS.some((x) => x.test(r.name)) || (r.name === 'pitch/[date]' && !directPitchEntry(r));
 export const isDockHiddenRoute = (name: string): boolean => DOCK_HIDDEN_ROUTES.some((r) => r.test(name));
 /** 코치 창 — 위에 떠 있어도 밑 화면의 버튼 모양 · 자리를 그대로 둔다(창이 덮고 있다, 닫히면 곧바로 보인다) */
-const COACH_SHEET = /^coach-(chat|settings)$/;
+const COACH_SHEET = /^coach-(chat|chats|settings)$/;
 export const isCoachSheet = (name: string): boolean => COACH_SHEET.test(name);
 
 type NavLike = { index?: number; routes?: readonly { key: string; name: string; params?: object; state?: unknown }[] } | null | undefined;
@@ -246,7 +246,12 @@ export const readableLeft = (win: number, side: number, max = 720): number => Ma
  * 읽히지 않았다. 접힘 560 · 펼침 600, 앞 절반이 느긋한 곡선 — 칸 그림이 작아지며 옅어지는 것이 보이고(접힘의 앞 45%), 유리가 오른쪽 S 로 모인다.
  */
 export const DOCK_MOTION = {
+  /*
+   * R4: 접힘 560 = 유리가 모이는 415 + S 가 받아 주는 145(DOCK_SETTLE.gather). 펼침 600 은 유리가 펴지는 시간 그대로이고,
+   * S 왼쪽이 먼저 늘어나는 흔들림(stretch 240)이 그 앞부분에 겹친다.
+   */
   collapseMs: 560,
+  gatherMs: 415,
   expandMs: 600,
   /** 숨어 있다 나타날 때 S 만 옅게(90ms 를 넘지 않게 — 코치 창이 비킨 장면에 곧바로) */
   glyphInMs: 80,
@@ -270,23 +275,34 @@ export const mix = (from: number, to: number, t: number): number => {
 };
 
 /**
- * 진행 p 에서의 모양(R3). 유리는 늘 불투명하게 두고 테두리(자리 · 크기)만 바꾼다 — 모서리는 늘 높이의 절반(알약 → 동그라미).
- * - 유리 알약: 왼쪽 끝이 오른쪽으로 모여(0.1~1) 폭이 줄고, 오른쪽 끝은 S 의 오른쪽 끝까지 늘어(0.3~1) S 와 하나가 된다. 높이 · 밑변은 동그라미로(0.3~1).
+ * 진행 p 에서의 모양(R3 → R4). 유리는 늘 불투명하게 두고 테두리(자리 · 크기)만 바꾼다 — 모서리는 늘 높이의 절반(알약 → 동그라미).
+ * - 유리 알약(R4): 앞장선 오른쪽 끝이 먼저 S 에 닿아(0.05~0.65, 끝이 부드러운 곡선) 붙은 채 있고, 뒤따르는 왼쪽 끝은 느긋하게 출발해 끝에서 빨라지며
+ *   따라잡는다(0.08~1, 시작이 느린 곡선). 그래서 붙은 쪽은 계속 붙어 있고, 알약 · S 를 합친 유리의 폭은 줄기만 한다. 높이 · 밑변은 동그라미로(0.3~1).
  * - S 버튼: 하단바 옆 자리에서 동그라미 자리로(0.2~1) — 기본 자리는 같은 곳이라 S 는 그대로 있고 유리가 S 로 모인다.
- * - 칸 그림: 나머지 칸이 앞 45% 동안 작아지며 사라지고, 선택판은 앞 30%, 고른 칸은 0.1 부터 알약 가운데로 모이다 0.4~0.7 에 사라진다.
- *   펼침은 같은 식을 거꾸로 — 유리가 왼쪽으로 펴지고, 고른 칸이 먼저 돌아온 뒤 나머지 칸이 커지며 돌아온다.
+ * - 칸 그림(R4): 칸이 알약 왼쪽 끝 ~ 하단바 오른쪽 끝 사이에 고르게 놓여, 왼쪽 끝이 모이면 칸끼리 좁혀지고(펼칠 때는 칸이 벌어지며 그림이 드러난다)
+ *   나머지 칸은 앞 45% 동안 옅어진다. 선택판은 앞 30%, 고른 칸은 0.1 부터 알약 가운데로 모이다 0.4~0.7 에 사라진다.
+ *   펼침은 같은 식을 거꾸로 — 유리가 왼쪽으로 펴지고, 고른 칸이 먼저 돌아온 뒤 나머지 칸이 벌어지며 돌아온다.
+ * 모인 뒤 · 펴기 시작할 때 S 동그라미가 한 번 받아 주는 흔들림은 DOCK_SETTLE(따로 도는 값 squash) — 이 식은 손대지 않는다.
  */
 export function dockFrame(p: number, g: DockGeometry) {
   'worklet';
   const shape = seg(p, 0.3, 1);
-  const leftEdge = mix(g.left, g.circleLeft, seg(p, 0.1, 1));
-  const rightEdge = mix(g.left + g.barWidth, g.circleLeft + DOCK.button, seg(p, 0.3, 1));
+  const lead = seg(p, 0.05, 0.65);
+  const trail = seg(p, 0.08, 1);
+  /* 오른쪽(앞장선) 끝은 끝이 부드럽게, 왼쪽(뒤따르는) 끝은 시작이 느리게 — 끝에서 따라잡는다 */
+  const leadT = 1 - (1 - lead) * (1 - lead);
+  const trailT = trail * trail * (1.35 - 0.35 * trail);
+  const barRight = g.left + g.barWidth;
+  const leftEdge = mix(g.left, g.circleLeft, trailT);
+  const rightEdge = mix(barRight, g.circleLeft + DOCK.button, leadT);
   const height = mix(DOCK.barHeight, DOCK.button, shape);
   const bottom = mix(g.barBottom, g.circleBottom, shape);
   const drop = seg(p, 0.2, 1);
   return {
     capsule: { left: leftEdge, width: Math.max(DOCK.button, rightEdge - leftEdge), height, bottom },
     disc: { left: mix(g.barDiscLeft, g.circleLeft, drop), size: DOCK.button, bottom: mix(g.barDiscBottom, g.circleBottom, drop) },
+    /* 칸 그림이 놓이는 구간(왼쪽 끝 ~ 하단바 오른쪽 끝, 안쪽 여백 4) — 모이면 칸이 좁혀진다 */
+    cells: { left: leftEdge + 4, right: Math.max(leftEdge + 4, barRight - 4) },
     /* 0..1 — 칸 그림 · 선택판의 보이는 정도 */
     others: 1 - seg(p, 0, 0.45),
     lens: 1 - seg(p, 0, 0.3),
@@ -295,6 +311,92 @@ export function dockFrame(p: number, g: DockGeometry) {
     gather: seg(p, 0.1, 0.5),
   };
 }
+
+/** 칸 k(0부터, n 칸)의 가운데 — 칸 구간을 고르게 나눈다. p 0 이면 셸 하단바의 칸 가운데와 같다 */
+export function dockCellCenter(cells: { left: number; right: number }, k: number, n: number): number {
+  'worklet';
+  return cells.left + ((cells.right - cells.left) * (k + 0.5)) / Math.max(1, n);
+}
+
+/**
+ * S 동그라미가 받아 주는 흔들림(R4) — squash(pt): + 면 가로로 눌리고 세로로 는다(유리가 닿는 왼쪽에서 눌리고 오른쪽 끝은 그대로),
+ * - 면 왼쪽으로 늘고 세로로 준다. 한 번 되튀고 0 에 선다(되풀이하지 않는다).
+ * - gather: 유리가 S 에 다 모인 뒤(접힘 마지막 145ms) — 3pt 눌림 · 세로 +1.8pt → 1.1pt 되튐 → 0.
+ * - stretch: 펴기 시작할 때 — S 의 왼쪽 끝이 2.2pt 먼저 늘어난 뒤(그 끝에서 알약이 빠져나간다) 제 모양으로.
+ * - receive: 코치 창이 S 로 돌아와 닿을 때 — 모일 때와 같은 결, 조금 작게.
+ */
+export const DOCK_SETTLE = {
+  /* 2.6 으로 시작했는데 1배 녹화에서 테두리가 2pt 남짓만 움직여 잘 안 보였다 — 지시 범위(2~3pt) 위 끝으로 */
+  gather: [
+    { squash: 3, ms: 55 },
+    { squash: -1.1, ms: 45 },
+    { squash: 0, ms: 45 },
+  ],
+  stretch: [
+    { squash: -2.2, ms: 90 },
+    { squash: 0, ms: 150 },
+  ],
+  receive: [
+    { squash: 2.4, ms: 55 },
+    { squash: -0.8, ms: 50 },
+    { squash: 0, ms: 45 },
+  ],
+  /** 가로 1pt 눌림에 세로로 느는 비율 */
+  bulge: 0.6,
+} as const;
+
+export const settleMs = (steps: readonly { ms: number }[]): number => steps.reduce((s, x) => s + x.ms, 0);
+
+/**
+ * 흔들리는 동그라미의 모양 — 기준 자리(left · bottom · size)에서. 오른쪽 끝(화면 쪽)은 그대로, 세로는 가운데를 두고 는다.
+ * 그림자 · 가장자리 빛 · 유리 · 불투명 대체 모두 이 한 모양을 쓴다.
+ */
+export function dockDiscShape(disc: { left: number; bottom: number; size: number }, squash: number) {
+  'worklet';
+  const grow = squash * DOCK_SETTLE.bulge;
+  return { left: disc.left + squash, bottom: disc.bottom - grow / 2, width: disc.size - squash, height: disc.size + grow };
+}
+
+/**
+ * S 길게 누르기(R4 사용자 추가) — 장난감 같은 손맛일 뿐 아무것도 열지 않는다. 누르는 자리 · 배치는 그대로, 그림만.
+ * - 누르는 순간: 하단바 유리 들림과 같은 140ms 로 살짝(1.03) 들린다.
+ * - 250ms 넘게 가만히 누르면: 테두리가 108% 로 부풀었다가 누르는 동안 104% 에 머문다(되풀이 없음).
+ * - 놓으면: 한 번 작게 되튀며(0.992) 약 210ms 안에 제자리.
+ * - 250ms 전에 놓으면 짧은 누름 — 놓는 즉시 코치를 연다(한 번).
+ * S 그림 안쪽(글자)은 테두리 커짐의 1/5 만 따라간다(가운데 · S 는 그대로 읽힌다).
+ */
+export const DOCK_HOLD = {
+  delayMs: 250,
+  lift: 1.03,
+  liftMs: 140,
+  peak: 1.08,
+  swellMs: 170,
+  rest: 1.04,
+  restMs: 230,
+  release: [
+    { scale: 0.992, ms: 110 },
+    { scale: 1, ms: 100 },
+  ],
+  /** S 그림 안쪽이 따라가는 몫 */
+  inner: 0.2,
+} as const;
+
+/** 짧은 누름(250ms 전에 뗌)만 코치를 연다 — 길게 누른 것(부풀기까지 간 것)은 열지 않는다 */
+export const dockTapOpens = (pressedMs: number, holdStarted: boolean): boolean => !holdStarted && pressedMs < DOCK_HOLD.delayMs;
+
+/** S 그림 안쪽(글자)의 크기 — 테두리 크기 s 에서 */
+export const dockInnerScale = (s: number): number => {
+  'worklet';
+  return 1 + (s - 1) * DOCK_HOLD.inner;
+};
+
+/** 동그라미(left · bottom 기준)의 창 좌표 칸 — 코치 창이 이 칸에서 자라고 이 칸으로 돌아간다 */
+export const dockDiscRect = (disc: { left: number; bottom: number; size: number }, winH: number) => ({
+  x: disc.left,
+  y: winH - disc.bottom - disc.size,
+  width: disc.size,
+  height: disc.size,
+});
 
 /**
  * 접고 펼 것은 보이던 하단바 ↔ 동그라미뿐. 같은 상태끼리(동그라미 ↔ 동그라미 · 하단바 ↔ 하단바)는 이어서 그대로 두고,
