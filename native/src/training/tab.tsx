@@ -23,7 +23,6 @@ import { MenuButton } from '~/shell/menu-button';
 import { Icon, type IconName } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
-import { weekdayKo } from '~/home/plan-model';
 import { ProgramCards } from './program-cards';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
@@ -146,19 +145,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
     >
       <PageHead title="트레이닝">
         {!sharedHeader && <MenuButton />}
-        <Press accessibilityRole="button" accessibilityLabel="지난 트레이닝 기록"
-          onPress={() => onWeb(recordsHref({ category: 'training', view: 'stats' }))}
-          style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: c.chip, borderRadius: 13 }}>
-          <Text style={[TYPE.buttonCompact, { color: c.link }]}>기록</Text>
-        </Press>
       </PageHead>
-
-      <View style={styles.sectionHead}>
-        <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink, flex: 1 }]}>
-          오늘 트레이닝
-        </Text>
-        <Text style={{ color: c.muted, fontSize: 13 }}>{`${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일 · ${weekdayKo(day)}`}</Text>
-      </View>
 
       {error && !data ? (
         <View style={{ gap: 12, alignItems: 'flex-start' }}>
@@ -384,7 +371,6 @@ function DumbbellArt({ done }: { done: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   skel: { borderRadius: 24 },
   hero: { ...SURFACE.card, gap: SPACE.gap },
   heroBody: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 120 },
