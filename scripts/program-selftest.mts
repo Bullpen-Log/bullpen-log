@@ -1099,10 +1099,8 @@ check(
 }
 {
   const d = decideToday(TRI, sig({ gameYesterday: true }));
-  check(
-    '경기 다음 날 = 쉼, 넘길 수 있음',
-    d.kind === 'rest' && d.reason === 'gameYesterday' && d.canOverride
-  );
+  /* 2026-12-07 바뀜 — 프로그램은 경기 앞뒤에도 쉬지 않는다(김민: 쉬라고 하는 것을 없앰). 팔은 등판 보호가 아낀다 */
+  check('경기 다음 날도 진행(쉬는 날 없음, 2026-12-07)', d.kind === 'go', d.kind);
   const o = decideToday(TRI, sig({ gameToday: true, override: true }));
   check(
     '경기 날 넘기면 진행 + 주의 1순위',
@@ -1351,9 +1349,9 @@ console.log('\n4-1) 경기 다음 날은 부하로(D3)');
   const spikeClaimed = factsOf([], '오늘 등판', true);
   const restOf = (d: ReturnType<typeof dayOf>) => (d.kind === 'rest' ? d.reason : d.kind);
   check(
-    "P4 검토 — 쉬는 까닭 글: 어제 경기 85구 + 운동 힘듦 급증(실제로 쉬는 날) '어제 던졌고 최근 운동도 힘들었어요' · 기록 없는 등판 + 급증 '어제 등판했고 최근 운동도 힘들었어요' · 까닭 모름은 예전 글",
-    restOf(dayOf(spikeHard)) === 'gameYesterday' &&
-      restOf(dayOf(spikeClaimed)) === 'gameYesterday' &&
+    "P4 검토 — 쉬는 까닭 글(옛 판정을 읽는 화면용): 어제 경기 85구 + 운동 힘듦 급증 '어제 던졌고 최근 운동도 힘들었어요' · 기록 없는 등판 + 급증 '어제 등판했고 최근 운동도 힘들었어요' · 까닭 모름은 예전 글. 2026-12-07 부터 그날도 진행",
+    restOf(dayOf(spikeHard)) === 'go' &&
+      restOf(dayOf(spikeClaimed)) === 'go' &&
       textOf(spikeHard) === '어제 던졌고 최근 운동도 힘들었어요' &&
       textOf(spikeClaimed) === '어제 등판했고 최근 운동도 힘들었어요' &&
       restTextOf('gameYesterday') === REST_TEXT.gameYesterday &&
@@ -1547,9 +1545,10 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
       sig({ nextDay: noArm.d, gameToday: true, override: true, armSpent: true })
     );
     check(
-      `4-3 (라) 오늘 등판 + 팔 다 씀 → 쉬는 날(그대로) · 넘기면 하는 날에 메디신볼만 빼고 주의 '팔 아낌'(넘김 글보다 앞), 팔 던지기 없는 날(${noArm.k} ${noArm.d}일차)을 넘기면 넘김 글`,
-      rest.kind === 'rest' &&
-        rest.reason === 'gameToday' &&
+      `4-3 (라) 오늘 등판 + 팔 다 씀 → 하는 날(2026-12-07 쉬는 날 없앰)에 메디신볼만 빼고 주의 '팔 아낌', 넘긴 날도 같음, 팔 던지기 없는 날(${noArm.k} ${noArm.d}일차)을 넘기면 넘김 글`,
+      rest.kind === 'go' &&
+        eq(rest.deferVariants, ['medball']) &&
+        rest.caution === 'armRest' &&
         over.kind === 'go' &&
         eq(over.deferVariants, ['medball']) &&
         over.caution === 'armRest' &&
@@ -1614,10 +1613,8 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
   const rec = decideToday(TRI, sig({ choseRecovery: true }));
   const recOver = decideToday(TRI, sig({ choseRecovery: true, override: true }));
   check(
-    "4-3 (바) 오늘 세게 던진 날 · '회복' 고름 → 쉬는 날(넘길 수 있음), 넘기면 하는 날 + 넘김 글(세게 던진 주의보다 앞)",
-    hard.kind === 'rest' &&
-      hard.reason === 'hardToday' &&
-      hard.canOverride &&
+    "4-3 (바) 오늘 세게 던진 날 → 하는 날(2026-12-07 쉬는 날 없앰), '회복' 고름 → 쉬는 날(사람이 고른 것 — 중재와 같은 날), 넘기면 하는 날 + 넘김 글",
+    hard.kind === 'go' &&
       hardOver.kind === 'go' &&
       hardOver.caution === 'gameOverride' &&
       rec.kind === 'rest' &&
@@ -1630,16 +1627,16 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     return d.kind === 'rest' ? `rest:${d.reason}` : d.kind;
   };
   const order: [Partial<TodaySignals>, string][] = [
-    [{ gameYesterday: true, hardToday: true }, 'rest:gameYesterday'],
-    [{ gameTomorrow: true, choseRecovery: true }, 'rest:gameTomorrow'],
-    [{ hardToday: true, choseRecovery: true }, 'rest:hardToday'],
-    [{ hardToday: true, lastProgramDate: '2026-10-09' }, 'rest:hardToday'],
+    [{ gameYesterday: true, hardToday: true }, 'go'],
+    [{ gameTomorrow: true, choseRecovery: true }, 'rest:chooseRecovery'],
+    [{ hardToday: true, choseRecovery: true }, 'rest:chooseRecovery'],
+    [{ hardToday: true, lastProgramDate: '2026-10-09' }, 'go'],
     [{ choseRecovery: true, checkedIn: false }, 'needCheckin'],
     [{ hardToday: true, halted: true }, 'painWait'],
   ];
   const wrongOrder = order.filter(([o, want]) => kindOf(o) !== want);
   check(
-    `4-3 (바) 쉬는 까닭 차례 ${order.length}가지 — 경기 날 · 전날 · 어제 팔 부담 > 오늘 세게 던짐 > '회복' 고름, 체크인 · 통증 멈춤은 그보다 먼저, 어제 프로그램 날은 안 막음(2026-10-16)`,
+    `4-3 (바) 판정 차례 ${order.length}가지 — 경기 앞뒤 · 세게 던짐은 쉬지 않음(2026-12-07), '회복' 고름만 쉼, 체크인 · 통증 멈춤은 그대로 먼저`,
     wrongOrder.length === 0,
     wrongOrder.map(([o]) => `${JSON.stringify(o)} → ${kindOf(o)}`).join(' · ')
   );

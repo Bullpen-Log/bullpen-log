@@ -9036,7 +9036,7 @@ console.log(
         pitchPlan: 'game',
         nutrition: 'today',
         armcare: 'recovery',
-        program: 'rest:gameToday',
+        program: 'go:outingSoon' /* 2026-12-07 — 프로그램은 쉬지 않는다(김민) */,
         safety: 'heavyArm',
       },
     },
@@ -9255,7 +9255,7 @@ console.log(
         pitchPlan: 'threw',
         nutrition: 'after',
         armcare: 'recovery',
-        program: 'rest:hardToday',
+        program: 'go:hardThrow' /* 2026-12-07 — 프로그램은 쉬지 않는다(김민) */,
         /* 2026-11-16 로 바뀜 — 오늘 세게 던진 날은 안전 거르기도 팔 플라이오를 뺀다(prescription.ts 5-4, 바꾸기 · 추가 창이 주의로 보이게) */
         safety: 'none',
       },
@@ -14776,11 +14776,10 @@ console.log(
           painSlots: [],
         });
   check(
-    "알려진 엇갈림 (프로그램) 비로 밀린 날(오늘 · 어제 '내일 등판') → 프로그램은 '경기 날이에요'(gameToday 가 앞섬), 매일 일정은 전날(tomorrow)",
+    "엇갈림이 아님 (2026-12-07 로 바뀜) 비로 밀린 날(오늘 · 어제 '내일 등판') → 신호는 경기 날 · 전날 둘 다지만 프로그램은 쉬지 않음(진행), 매일 일정은 전날(tomorrow)",
     rained.gameToday &&
       rained.gameTomorrow &&
-      rainedDecision?.kind === 'rest' &&
-      rainedDecision.reason === 'gameToday' &&
+      rainedDecision?.kind === 'go' &&
       plannedOuting(unFacts('내일 등판', '내일 등판')) === 'tomorrow',
     json(rainedDecision)
   );
@@ -18651,32 +18650,32 @@ console.log(
       name: '어제 경기 15구 → 진행(예전 경기 다음 날 쉼)',
       p: { logs: [y1(15, 100, '경기')] },
       now: 'go',
-      before: 'rest:gameYesterday',
+      before: 'go',
     },
     {
       name: "어제 '경기' 0구 줄 → 진행(예전 쉼)",
       p: { logs: [y1(0, 100, '경기')] },
       now: 'go',
-      before: 'rest:gameYesterday',
+      before: 'go',
     },
     {
       name: "어제 '오늘 등판' 답 + 어제 경기 15구 → 진행(예전 쉼)",
       p: { yesterday: '오늘 등판', logs: [y1(15, 100, '경기')] },
       now: 'go',
-      before: 'rest:gameYesterday',
+      before: 'go',
     },
-    /* 2026-11-16 로 바뀜(김민 결정 — 등판 다음 날은 운동 날) — 어제 세게 던졌어도 쉬지 않고 주의 한 줄만. 운동 힘듦 급증이 겹치면 쉰다 */
+    /* 2026-11-16 로 바뀜(김민 결정 — 등판 다음 날은 운동 날) — 어제 세게 던졌어도 쉬지 않고 주의 한 줄만. 2026-12-07 부터 힘듦 급증 · 경기 날에도 프로그램은 쉬지 않는다(before 도 같은 판정이라 같다) */
     {
       name: '어제 경기 85구 → 진행 + 많이 던짐 주의(2026-11-16 — 예전 쉼, 엇갈림 표 C2)',
       p: { logs: [y1(85, 100, '경기')] },
       now: 'go:hardThrow',
-      before: 'rest:gameYesterday',
+      before: 'go:hardThrow',
     },
     {
-      name: '어제 경기 85구 + 힘듦 급증 → 쉼(던진 것에 운동 피로가 겹친 날)',
+      name: '어제 경기 85구 + 힘듦 급증 → 진행 + 많이 던짐 주의(2026-12-07 — 프로그램은 쉬지 않음)',
       p: { logs: [y1(85, 100, '경기')], notes: AF_SPIKE },
-      now: 'rest:gameYesterday',
-      before: 'rest:gameYesterday',
+      now: 'go:hardThrow',
+      before: 'go:hardThrow',
     },
     {
       name: '어제 불펜 40구 90% → 진행 + 많이 던짐 주의(2026-11-16 — 커밋 F 전과 같아짐)',
@@ -18685,22 +18684,22 @@ console.log(
       before: 'go:hardThrow',
     },
     {
-      name: '어제 불펜 30구 70% + 힘듦 급증 → 쉼(예전 진행)',
+      name: '어제 불펜 30구 70% + 힘듦 급증 → 진행(2026-12-07 — 프로그램은 쉬지 않음)',
       p: { logs: [y1(30, 70, '불펜')], notes: AF_SPIKE },
-      now: 'rest:gameYesterday',
+      now: 'go',
       before: 'go',
     },
     {
       name: "어제 '오늘 등판' 답 · 기록 없음 → 진행(2026-11-16 — 예전 쉼, 엇갈림 표 C6)",
       p: { yesterday: '오늘 등판' },
       now: 'go',
-      before: 'rest:gameYesterday',
+      before: 'go',
     },
     {
-      name: "오늘 '경기' 0구 줄 → 경기 날 쉼(그대로 — 오늘은 세션 종류로 본다)",
+      name: "오늘 '경기' 0구 줄 → 진행(2026-12-07 — 경기 날도 프로그램은 쉬지 않음)",
       p: { logs: [{ daysAgo: 0, pitches: 0, pct: 100, sessionType: '경기' }] },
-      now: 'rest:gameToday',
-      before: 'rest:gameToday',
+      now: 'go',
+      before: 'go',
     },
     {
       name: '오늘 불펜 60구 50%(3,000) → 진행 + 많이 던짐 주의(그대로)',
@@ -29139,7 +29138,7 @@ console.log(
               owns &&
                 (!['program', 'assist'].includes(r.daily.role) || r.daily.heavyLower) &&
                 '프로그램 날 일정',
-              owns && dk.rank === 'recovery' && !override && '쉬라는 날에 프로그램',
+              /* '쉬라는 날에 프로그램' 검사는 2026-12-07 뺐다 — 근력 프로그램은 쉬라는 날에도 쉬지 않는다(김민). 팔은 위 팔 예산이 본다 */
               owns &&
                 state.body.preferredWorkout === '회복' &&
                 !override &&
@@ -29177,7 +29176,7 @@ console.log(
           }
     }
   check(
-    `P6-1 (사) 격자 ${combos}가지(사람 ${people.length} × 프로그램 ${progs.length} × 판정 ${decisions.length} × 그래도 하기 × 어제 하체) — 결정성 · 입력 그대로 · 층 차례 · 팔 예산은 그래도 하기로 안 풀림 · 쉬라는 날 · 회복 고른 날 프로그램 0 · 멈춘 날 더함 0 (프로그램 날 ${ownsN} · 쉬게 함 ${yieldedN} · 팔 다 씀 ${spentN} · 하체 막힘 ${blockedN} · 넘김 ${overrodeN})`,
+    `P6-1 (사) 격자 ${combos}가지(사람 ${people.length} × 프로그램 ${progs.length} × 판정 ${decisions.length} × 그래도 하기 × 어제 하체) — 결정성 · 입력 그대로 · 층 차례 · 팔 예산은 그래도 하기로 안 풀림 · 회복 고른 날 프로그램 0 · 멈춘 날 더함 0 (프로그램 날 ${ownsN} · 쉬게 함 ${yieldedN} · 팔 다 씀 ${spentN} · 하체 막힘 ${blockedN} · 넘김 ${overrodeN})`,
     gridBad.length === 0 &&
       ownsN > 0 &&
       yieldedN > 0 &&
@@ -29635,11 +29634,11 @@ console.log(
             if (go && r.programAdjust.lighterBigLower) seen.lowerLighter++;
           }
     check(
-      `P6-2 (나) 격자 ${combos}가지(사람 ${people.length} × 프로그램 · 일차 ${runs.length} × 어제 하체 × 넘김) — 카드가 '하는 날'이면 중재도 프로그램 날(그 반대도), 뺄 변형 · 큰 하체 가볍게가 둘이 같다, 팔 다 쓴 날 던지기 0 (하는 날 ${seen.go} · 넘겨서 하는 날 ${seen.overrideGo} · 오늘 세게 던져 쉼 ${seen.hardToday} · 회복 골라 쉼 ${seen.chooseRecovery} · 던지기 뺌 ${seen.deferred} · 큰 하체 가볍게 ${seen.lowerLighter})`,
+      `P6-2 (나) 격자 ${combos}가지(사람 ${people.length} × 프로그램 · 일차 ${runs.length} × 어제 하체 × 넘김) — 카드가 '하는 날'이면 중재도 프로그램 날(그 반대도), 뺄 변형 · 큰 하체 가볍게가 둘이 같다, 팔 다 쓴 날 던지기 0 (하는 날 ${seen.go} · 넘겨서 하는 날 ${seen.overrideGo} · 오늘 세게 던져 쉼 ${seen.hardToday}(2026-12-07 부터 0) · 회복 골라 쉼 ${seen.chooseRecovery} · 던지기 뺌 ${seen.deferred} · 큰 하체 가볍게 ${seen.lowerLighter})`,
       bad.length === 0 &&
         seen.go > 0 &&
         seen.overrideGo > 0 &&
-        seen.hardToday > 0 &&
+        seen.hardToday === 0 &&
         seen.chooseRecovery > 0 &&
         seen.deferred > 0 &&
         seen.lowerLighter > 0,
@@ -29667,11 +29666,12 @@ console.log(
     const a = cardAndArbiter(hardPen, run());
     const a2 = cardAndArbiter(hardPen, run({ override: true }));
     check(
-      "P6-2 (다) A 오늘 불펜 40구 90% + 웨스트사이드 3일차(메디신볼 · 플라이오 푸시업) — 카드는 쉬는 날('오늘 많이 던졌어요'), 넘기면 하는 날에 메디신볼만 빼고 주의 '팔 아낌', 중재는 같은 날 프로그램 날 · 같은 변형을 뺀다",
-      a.decision.kind === 'rest' &&
-        a.decision.reason === 'hardToday' &&
-        restTextOf(a.decision.reason) === '오늘 많이 던졌어요' &&
-        a.r.program?.role === 'none' &&
+      "P6-2 (다) A 오늘 불펜 40구 90% + 웨스트사이드 3일차(메디신볼 · 플라이오 푸시업) — 카드는 하는 날(2026-12-07 쉬는 날 없앰)에 메디신볼 · 플라이오만 빼고 주의 '팔 아낌', 넘긴 날도 같음, 중재도 프로그램 날 · 같은 변형을 뺀다",
+      a.decision.kind === 'go' &&
+        same(a.decision.deferVariants, ARM_DAY_DEFER) &&
+        a.decision.caution === 'armRest' &&
+        a.r.program?.role === 'owns' &&
+        restTextOf('hardToday') === '오늘 많이 던졌어요' &&
         a2.decision.kind === 'go' &&
         same(a2.decision.deferVariants, ARM_DAY_DEFER) &&
         a2.decision.caution === 'armRest' &&

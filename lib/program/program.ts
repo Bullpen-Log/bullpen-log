@@ -2557,7 +2557,7 @@ export function daysBetween(fromKey: string, toKey: string): number {
 /**
  * 오늘 프로그램 날인가, 무엇을 바꾸는가.
  *
- * 프로그램은 스스로 진행한다(D22). 기다리는 것은 통증 멈춤 · 경기 앞뒤(넘길 수 있음)뿐이고,
+ * 프로그램은 스스로 진행한다(D22). 기다리는 것은 통증 멈춤뿐이고(경기 앞뒤 쉬기는 2026-12-07 뺐다),
  * 나머지 나쁜 날은 진행하되 주의 한 줄과 칸 조정으로 알린다(§4 · §5 · §6).
  *
  * 2판 P6-2(2026-10-13) — 중재(lib/engine/arbiter.ts)가 정한 하루를 프로그램 카드도 같은 말로 하게 신호 다섯을 더 받는다(모두 선택 칸,
@@ -2576,19 +2576,13 @@ export function decideToday(plan: ProgramPlan, s: TodaySignals): TodayDecision {
   /* 쉰 날 수는 무게 추천(쉰 기간)에만 — 어제 했어도 오늘 다음 세션을 할 수 있다(2026-10-16 검토 4). 오늘 이미 했으면 여기 오지 않는다. */
   const gapDays = s.lastProgramDate ? daysBetween(s.lastProgramDate, s.today) : null;
 
-  const restReason: RestReason | null = s.gameToday
-    ? 'gameToday'
-    : s.gameTomorrow
-      ? 'gameTomorrow'
-      : s.gameYesterday
-        ? 'gameYesterday'
-        : s.hardToday
-          ? 'hardToday'
-          : s.choseRecovery
-            ? 'chooseRecovery'
-            : null;
-  if (restReason && !s.override) {
-    return { kind: 'rest', day, reason: restReason, canOverride: true };
+  /*
+   * 경기 날 · 전날 · 다음 날 · 오늘 세게 던진 날 프로그램이 스스로 쉬던 판정은 2026-12-07 뺐다(김민: "근력 프로그램에서 쉬라고 하는 거 그냥
+   * 없애"). 팔은 아래 등판 보호(팔로 던지는 변형 빼기)와 등판 창 '가볍게'가 그대로 아낀다. 남은 것은 사용자가 오늘 '회복'을 고른 날뿐 — 앱이
+   * 쉬라는 것이 아니라 사람이 고른 것이고, 중재(arbiter)의 사용자 선택 층과 같은 날이어야 카드와 일정이 어긋나지 않는다.
+   */
+  if (s.choseRecovery && !s.override) {
+    return { kind: 'rest', day, reason: 'chooseRecovery', canOverride: true };
   }
 
   const week = weekOfDay(plan, day);
