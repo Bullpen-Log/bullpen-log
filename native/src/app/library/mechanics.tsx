@@ -34,6 +34,7 @@ import { Sheet } from '~/workout/sheets';
 import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 투구 드릴 라이브러리(앱 화면, 2026-10-31 드릴 시안 01) — 첫 화면부터 드릴 카드. 머리: 뒤로 · 라이브러리 메뉴(운동 영상 · 워밍업 루틴 · 관리자 편집),
@@ -51,6 +52,7 @@ export default function DrillLibraryScreen() {
   const c = usePalette();
   const { isAdmin } = useMenu();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { width, fontScale } = useWindowDimensions();
   const params = useLocalSearchParams<{ from?: string; result?: string; el?: string }>();
   /* 들어온 곳은 처음 연 그대로(요소 필터를 지워도 돌아갈 곳은 남는다) */
@@ -377,7 +379,7 @@ export default function DrillLibraryScreen() {
         windowSize={7}
         removeClippedSubviews
         refreshControl={data ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
-        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: dockPad, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
       />
     </View>
   );

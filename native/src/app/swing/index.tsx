@@ -8,6 +8,7 @@ import { Bar, BarButton, LoadState, s, useLoad } from '~/community/parts';
 import { SwingRow } from '~/swing/parts';
 import { TYPE, SURFACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 스윙 분석(사용자 화면) — 타격 탭(웹 /hitting)의 '3D 스윙 분석' 칸이 앱이면 여기로 넘긴다(웹 /hitting/lab → OpenNative '/swing').
@@ -17,6 +18,7 @@ import { READABLE } from '~/lib/layout';
 export default function SwingHomeScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<SwingList>('swing-lab.loadAppSwingList', 'mine');
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
@@ -30,7 +32,7 @@ export default function SwingHomeScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <View style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.floatHero }}>

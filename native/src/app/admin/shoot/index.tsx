@@ -10,6 +10,7 @@ import { leaveTo } from '~/shell/web-nav';
 import { ShootGauge, StackBar, StatePill } from '~/shoot/parts';
 import { SPACE, CONTROL, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 트레이닝 영상 촬영 — 관리자 첫 화면(앱). 웹 app/(app)/admin/shoot/overview.tsx 의 휴대폰 부분(게이지 · 다음 촬영 · 주차 · 손볼 것)과 같은 자료
@@ -21,6 +22,7 @@ export default function ShootHomeScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('app-shoot.loadAppShoot');
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
@@ -29,7 +31,7 @@ export default function ShootHomeScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="영상 촬영" />

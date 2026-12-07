@@ -8,6 +8,7 @@ import type { loadAppBoard } from '@/app/actions/board';
 import { Bar, BarButton, LoadState, Row, s, useLoad } from '~/community/parts';
 import { RADIUS, SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 자료실 목록(앱 화면) — 웹 app/(app)/board/page.tsx 를 옮겼다. 사이트의 /board 가 앱(BullpenNative/7 부터)이면 이 화면을 띄운다(page.tsx →
@@ -27,6 +28,7 @@ export default function BoardScreen() {
 export function BoardList({ back, bottom = 0 }: { back?: string; bottom?: number }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom((bottom || inset.bottom) + 32);
   const { data, error, reload } = useLoad<List>('board.loadAppBoard');
   const [pulling, setPulling] = useState(false);
 
@@ -75,7 +77,7 @@ export function BoardList({ back, bottom = 0 }: { back?: string; bottom?: number
           data={data.articles}
           keyExtractor={(a) => a.id}
           renderItem={row}
-          contentContainerStyle={[{ padding: SPACE.side, paddingBottom: (bottom || inset.bottom) + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad }, READABLE]}
           refreshControl={
             <RefreshControl
               refreshing={pulling}

@@ -9,11 +9,13 @@ import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
+import { useDockBottom } from '~/coach/dock-room';
 
 /** 계정 설정의 시작 화면. 서버 동작은 기존 앱 세션 경로에서 처리한다. */
 export default function AccountScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +32,7 @@ export default function AccountScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="내 정보" title="계정" c={c} />
-      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: inset.bottom + 32 }]}>
+      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: dockPad }]}>
         <View style={s.intro}>
           <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink }]}>계정 관리</Text>
           <Text style={[TYPE.sub, { color: c.muted }]}>로그인과 보안 설정을 관리해요.</Text>

@@ -7,6 +7,7 @@ import { READABLE } from '~/lib/layout';
 import { SPACE, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /** 설정 목록은 현재 값을 보여 주고, 각 항목은 첫 설정과 같은 질문→요약→저장 흐름으로 고친다. */
 type Loaded = { ok: true; initial: TrainingSetupAnswers; hasSetup: boolean; askHand: boolean } | { ok: false; to: string };
@@ -32,6 +33,7 @@ export default function TrainingSettingsScreen() {
 function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: boolean }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const values: Record<string, string> = {
     level: initial.trainingLevel ?? '선택 전',
     workoutFreq: initial.baselineWorkoutFreq ?? '선택 전',
@@ -39,7 +41,7 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
     hand: initial.throwingHand ?? '선택 전',
   };
   return (
-    <ScrollView contentContainerStyle={[st.content, { paddingBottom: inset.bottom + 32 }, READABLE]}>
+    <ScrollView contentContainerStyle={[st.content, { paddingBottom: dockPad }, READABLE]}>
       <View style={st.heading}>
         <Text style={[st.kicker, { color: c.link }]}>MY TRAINING BASE</Text>
         <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>내 운동 기준</Text>

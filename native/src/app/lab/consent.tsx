@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppAnalysisConsent } from '@/app/actions/analysis-consent';
 import type { AnalysisConsentDoc } from '@/lib/analysis-consent';
@@ -14,6 +14,8 @@ import { SURFACE, CONTROL, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { PitcherMark } from '~/pitch/dock-art';
 import { Icon } from '~/shell/icon';
 import { toast } from '~/shell/toast';
+import { useDockBottom, useDockGutter } from '~/coach/dock-room';
+import { readableLeft } from '~/coach/dock-model';
 
 /**
  * 3D 분석 국외 이전 동의(2026-10-29 확정 시안 analysis-final-review '첫 이용 · 동의 전') — 두 쓰임:
@@ -71,6 +73,9 @@ function DocRows({ doc, c }: { doc: AnalysisConsentDoc; c: Palette }) {
 
 function FirstUse({ d, c }: { d: AppAnalysisConsent; c: Palette }) {
   const inset = useSafeAreaInsets();
+  /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
+  const { width: dockWin } = useWindowDimensions();
+  const dockGutter = useDockGutter(readableLeft(dockWin, 20), readableLeft(dockWin, 20), inset.bottom + 12);
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,7 +142,7 @@ function FirstUse({ d, c }: { d: AppAnalysisConsent; c: Palette }) {
         )}
         <Text style={[TYPE.sub, { color: c.muted }]}>{d.doc.refusal}</Text>
       </ScrollView>
-      <View style={[{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: inset.bottom + 12, gap: 6 }, READABLE]}>
+      <View onLayout={dockGutter.onLayout} style={[{ paddingHorizontal: 20, paddingRight: 20 + dockGutter.pad, paddingTop: 8, paddingBottom: inset.bottom + 12, gap: 6 }, READABLE]}>
         {err ? (
           <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger, textAlign: 'center' }]}>
             {err}
@@ -167,6 +172,7 @@ function Line({ icon, title, sub, c, border }: { icon: 'focus' | 'circle-check';
 /** 상태 · 내역 · 철회(설정 · 내역 보기) */
 function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => void; c: Palette }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const revoke = () =>
@@ -197,7 +203,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
   };
   const st = d.state;
   return (
-    <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}>
+    <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: dockPad }, READABLE]}>
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 6 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={[s.icon, { backgroundColor: st.valid ? c.skyTint : c.chip }]}>

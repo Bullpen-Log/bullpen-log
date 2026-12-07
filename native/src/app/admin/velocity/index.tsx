@@ -9,6 +9,7 @@ import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { signed } from '~/velocity/signed';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 구속 측정 관리자(앱) — 웹 app/(app)/admin/velocity/mobile-admin.tsx 의 휴대폰 화면을 옮겼다: [영상 올리기] · 녹화 · 측정 시작 · 숫자 셋 ·
@@ -20,6 +21,7 @@ export default function VelocityAdminScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppVelocityAdmin');
   /* 투구 탭 고르개의 셋째 칸에서 왔으면 뒤로 글도 '투구' */
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -30,7 +32,7 @@ export default function VelocityAdminScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="구속 측정 관리자" />

@@ -44,6 +44,7 @@ import { leaveTo } from '~/shell/web-nav';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
 import { READABLE_WIDE, TwoColumns } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 동작 분석 — 한 투구의 진행과 결과(앱 화면, 2026-10-29 확정 시안 analysis-progress · analysis-results).
@@ -381,6 +382,7 @@ function AttestBox({ checked, onChange, c }: { checked: boolean; onChange: (v: b
 
 function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data: AppLabDetail; active: boolean; doneAgain: boolean; onReload: () => void }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   /* 3D 그림 칸(낮은 보기 — 폭 × 5/7, 밑 조작부 따로)을 화면 높이의 36% 까지, 폭은 480 까지 — 등급 · 여섯 타일이 한두 번 굴림 안에 들게(2026-12-04 김민: "밑으로 길게 싫다") */
   const { height: winH } = useWindowDimensions();
   const stageMax = Math.min(480, Math.max(220, winH * 0.36 * 1.4));
@@ -607,7 +609,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
       <Header c={c} title="분석 결과" right={share} />
       <ScrollLockScope>
         {(scrollEnabled) => (
-          <ScrollView ref={scroll} innerViewRef={content} scrollEnabled={scrollEnabled} contentContainerStyle={[{ padding: 16, paddingTop: 10, paddingBottom: inset.bottom + 32, gap: 12 }, READABLE_WIDE]}>
+          <ScrollView ref={scroll} innerViewRef={content} scrollEnabled={scrollEnabled} contentContainerStyle={[{ padding: 16, paddingTop: 10, paddingBottom: dockPad, gap: 12 }, READABLE_WIDE]}>
             <View style={{ gap: 2 }}>
               <Text numberOfLines={1} style={[s.small, s.center, { color: c.muted }]}>
                 {sub}

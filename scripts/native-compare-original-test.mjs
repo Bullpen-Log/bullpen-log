@@ -174,6 +174,7 @@ test('Android retains the system picker byte copy without requiring an iOS asset
 });
 
 test('iOS restores the destination orientation after leaving comparison and cancels a superseded lock', () => {
+  /* 가로로 보던 비교에서 나갈 때 — 넘김이 끝난 뒤에 돌린다(넘기는 중에 돌리면 나가는 화면 그림이 남는다) */
   let path = '/pitch/compare';
   const applied = [];
   const quiet = new Set();
@@ -193,7 +194,7 @@ test('iOS restores the destination orientation after leaving comparison and canc
         effects[index] = { deps, cleanup: fn() };
       },
     },
-    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} } },
+    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} }, Dimensions: { get: () => ({ width: 874, height: 402 }) } },
     'expo-router': { router: { push() {} }, Stack: { Screen: 'screen' }, usePathname: () => path },
     'expo-splash-screen': { preventAutoHideAsync() {} },
     'expo-screen-orientation': { OrientationLock: { DEFAULT: 0, LANDSCAPE: 5, PORTRAIT_UP: 3 },
@@ -240,7 +241,7 @@ test('iOS keeps the comparison orientation while AI Coach is open over it (2026-
         effects[index] = { deps, cleanup: fn() };
       },
     },
-    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} } },
+    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} }, Dimensions: { get: () => ({ width: 402, height: 874 }) } },
     'expo-router': { router: { push() {} }, Stack: { Screen: 'screen' }, usePathname: () => path },
     'expo-splash-screen': { preventAutoHideAsync() {} },
     'expo-screen-orientation': { OrientationLock: { DEFAULT: 0, LANDSCAPE: 5, PORTRAIT_UP: 3 },
@@ -265,4 +266,45 @@ test('iOS keeps the comparison orientation while AI Coach is open over it (2026-
   /* 홈 위 코치는 예전처럼 세로 */
   visit('/coach-chat', [{ name: 'index', key: 'i' }, { name: 'coach-chat', key: 'k2' }]);
   assert.deepEqual(applied, [0, 3]);
+});
+
+test('iOS locks portrait right away when leaving comparison that was already upright (2026-12-07 R3)', () => {
+  /* 세로로 보던 비교에서 나갈 때는 돌 일이 없어 넘김을 기다리지 않는다 — 넘김 뒤에 잠그면 막 돌아온 하단바의 누름이 사라졌다 */
+  let path = '/pitch/compare';
+  const applied = [];
+  const quiet = new Set();
+  const effects = [];
+  let hook = 0;
+  let previousPath;
+  const jsx = (type, props) => ({ type, props });
+  const mocks = {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: {
+      useRef: initial => (previousPath ??= { current: initial }),
+      useEffect(fn, deps) {
+        const index = hook++;
+        const prior = effects[index];
+        if (prior && deps.every((value, i) => value === prior.deps[i])) return;
+        prior?.cleanup?.();
+        effects[index] = { deps, cleanup: fn() };
+      },
+    },
+    'react-native': { Platform: { OS: 'ios' }, Appearance: { setColorScheme() {} }, Dimensions: { get: () => ({ width: 402, height: 874 }) } },
+    'expo-router': { router: { push() {} }, Stack: { Screen: 'screen' }, usePathname: () => path },
+    'expo-splash-screen': { preventAutoHideAsync() {} },
+    'expo-screen-orientation': { OrientationLock: { DEFAULT: 0, LANDSCAPE: 5, PORTRAIT_UP: 3 },
+      lockAsync: async orientation => { applied.push(orientation); } },
+    '~/shell/release': { useRelease() {}, useReleaseDecided: () => false },
+    '~/shell/transition': { whenStill(fn) { quiet.add(fn); return () => quiet.delete(fn); } },
+    '~/lib/ui': { useTheme: () => 'light' }, '~/shell/app-update': { useAppUpdateOnReturn() {} },
+    '~/lib/prefs': { usePrefs: () => ({ theme: 'system' }), prefsReady: Promise.resolve(), currentPrefs: () => ({ theme: 'system' }) },
+    '../../modules/bullpen-native': { BullpenNative: {} }, '~/shell/intro': { hideSplashUnlessIntro() {} },
+    '~/coach/dock': { CoachDock: 'dock', useDockStack: () => [] },
+  };
+  const render = appModule('app/_layout.tsx', mocks).default;
+  const visit = next => { hook = 0; path = next; render(); };
+  visit('/pitch/compare');
+  visit('/today');
+  assert.deepEqual(applied, [0, 3]);
+  assert.equal(quiet.size, 0);
 });

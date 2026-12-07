@@ -163,8 +163,9 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
   const [listH, setListH] = useState(0);
   const [page, setPage] = useState(0);
   const view = pageSlice(videos, perPage(listH, rowH, 8), page);
-  /* AI 코치 하단 버튼 칸(2026-12-06) — 만들기 단추 왼쪽에 52pt 를 비워 그 칸에 선다 */
-  const dockReserve = useCoachDockSlot({ left: 16, bottom: inset.bottom + 12 });
+  /* AI 코치 하단 버튼 칸(2026-12-06 → 12-07 R3 오른쪽) — 만들기 단추 오른쪽에 52pt 를 비워 그 칸에 선다 */
+  const { width: logW } = useWindowDimensions();
+  const dockReserve = useCoachDockSlot({ left: logW - 16 - DOCK.button, bottom: inset.bottom + 12 });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
@@ -222,7 +223,6 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
         </View>
       </View>
       <View style={[st.foot, { paddingBottom: inset.bottom + 12, borderTopColor: c.line }, dockReserve && st.footRow]}>
-        {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}
         <Press
           accessibilityRole="button"
           accessibilityState={{ disabled: !full }}
@@ -232,6 +232,7 @@ function LogPicker({ onPick }: { onPick: (a: LogPick, b: LogPick) => void }) {
         >
           <Text style={[TYPE.button, { color: c.onAction }]}>{!full ? `${count}/2 골랐어요` : '비교 세션 만들기'}</Text>
         </Press>
+        {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}
       </View>
     </View>
   );

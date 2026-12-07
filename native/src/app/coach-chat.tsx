@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
-import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
-import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { router, useLocalSearchParams, useFocusEffect, useIsFocused, useNavigation, type Href } from 'expo-router';
+import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type { applyCoachCard, applyCoachGoal, loadCoachChat, sendCoachMessage } from '@/app/actions/coach-chat';
@@ -9,7 +9,11 @@ import type { GoalOffer } from '@/lib/coach/goal';
 import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, CONTROL, SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { SheetHead } from '~/home/sheet-head';
+import { cachedCoachChat, storeCoachChat } from '~/coach/chat-cache';
+import { coachFixtureChat, coachFixtureOf, coachFixtureReply } from '~/coach/chat-fixture';
+import { coachHistoryOf, coachSheetSize } from '~/coach/chat-size';
+import { CoachMark } from '~/coach/coach-mark';
+import { dockShellNow } from '~/coach/dock-store';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
@@ -22,6 +26,8 @@ type Msg = Chat['messages'][number];
 type Preview = Extract<Awaited<ReturnType<typeof previewCoachAdjust>>, { ok: true }>;
 
 const EXAMPLES = ['요즘 나 어때?', '오늘 팀 불펜 40개 던졌어', '목요일 불펜에서 착지 균형 신경 써 볼게', '오늘은 30분만 할래'];
+/** 빈 대화의 첫 인사 — 앞 문장은 늘, 뒤 문장은 이어서(같은 글을 두 줄로) */
+const WELCOME = ['던진 것 · 이번 주 일정 · 해 보고 싶은 것을 말해 주세요.', '바꿀 것 · 정할 목표 · 투구 기록 초안은 미리 보여 드리고, 저장은 직접 눌러요.'];
 
 const DAY = ['월', '화', '수', '목', '금', '토', '일'];
 const dayOf = (d: string) => DAY[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7];
@@ -42,17 +48,28 @@ function adjustLabel(a: CoachAdjust): string {
 
 /**
  * 코치에게 말하기(docs/designs/ai-coach.md 10-6) — 코치 탭에서 여는 아래 시트. 처음이면 국외 이전 동의(U43), 그다음 대화.
+ * 한 창, 두 높이(2026-12-07 R3, coach/chat-size.ts): 대화가 없다고 확인되면 낮게(약 48%) 열고, 끌어 올리거나 · 몸통을 위로 쓸거나 · 처음 보내면 같은 창이
+ * 그 자리에서 높아진다(쓰던 글 · 고른 칸 · 커서 · 대화 굴린 자리 그대로). 대화가 있거나 모르면 처음부터 높게. 머리는 두 높이 모두 같다(S · 제목 · 설정 · 닫기).
  * 답 밑 바꿀 거리 카드는 조정 단추와 같은 미리보기 → [적용](app/actions/coach.ts). AI 가 저장 · 적용하지 않는다.
  * ponytail: 적용함 · 취소함은 이 화면에서만 굳는다(다시 열면 카드가 다시 보이고, 이미 적용한 것은 미리보기가 '바뀌는 게 없어요') — 저장할 일이 생기면 CoachMessage.adjusts 에
  */
 export default function CoachChatScreen() {
   const c = usePalette();
-  const source = useLocalSearchParams<{ kind?: string; id?: string; jobId?: string; label?: string; fromHome?: string }>();
+  const source = useLocalSearchParams<{ kind?: string; id?: string; jobId?: string; label?: string; fromHome?: string; size?: string; fixture?: string }>();
+  const navigation = useNavigation();
+  const owner = dockShellNow().owner;
+  /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 서버를 부르지 않는다 */
+  const fixture = coachFixtureOf(source.fixture);
+  const { height: winH } = useWindowDimensions();
+  /* 연 높이 — _layout.tsx 의 창 높이 목록과 같은 셈(같은 값 · 같은 기억을 읽는다) */
+  const [opened] = useState(() => coachSheetSize(source.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : coachHistoryOf(owner), winH));
+  const [expanded, setExpanded] = useState(opened === 'full');
   const examples = source.kind === 'velocity' ? ['이 기록에서 최고와 평균 구속은 어떻게 봐야 해?']
     : source.kind === 'report' ? ['이 리포트에서 먼저 신경 쓸 동작이 뭐야?']
     : source.kind === 'week' ? ['이번 주에 가장 집중할 훈련이 뭐야?'] : EXAMPLES;
   const inset = useSafeAreaInsets();
-  const [chat, setChat] = useState<Chat | null>(null);
+  /* 미리 받아 둔 대화(코치 버튼이 읽어 둠)로 바로 그리고, 창이 뒤에서 새로 읽는다 — 빈 창이 낮게 · 높게 출렁이지 않게 */
+  const [chat, setChat] = useState<Chat | null>(() => (fixture ? coachFixtureChat(fixture) : cachedCoachChat(owner)));
   const [failed, setFailed] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -63,17 +80,40 @@ export default function CoachChatScreen() {
   const seq = useRef(0);
 
   const load = useCallback(() => {
+    if (fixture) return;
     rpc<Awaited<ReturnType<typeof loadCoachChat>>>('coach-chat.loadCoachChat').then(
       (r) => {
         if (!r.ok) return setFailed(r.error);
         setChat(r);
+        storeCoachChat(owner, r);
         setFailed(null);
         setNotice(r.block);
       },
       () => setFailed('신호가 약해 대화를 불러오지 못했어요.')
     );
-  }, []);
+  }, [fixture, owner]);
   useFocusEffect(load);
+
+  /*
+   * 높아지기 — 창 높이 목록을 [높게] 하나로 바꾸면 iOS 창이 그 자리에서 높아진다(react-native-screens 는 정해진 높이로 옮기는 부름이 없다).
+   * 보낸 뒤에는 다시 낮게 내려가지 않는다(대화를 시작했다). 끌어 올리고 내린 높이는 sheetDetentChange 로 따라간다
+   */
+  /* 보내서 높아지면 높이 목록이 [높게] 하나라 그 뒤의 알림(index 0)은 '높게'다 — 그 뒤로는 알림을 낮게로 읽지 않는다 */
+  const locked = useRef(opened === 'full');
+  const expand = useCallback(() => {
+    locked.current = true;
+    setExpanded(true);
+    navigation.setOptions({ sheetAllowedDetents: [1] } as never);
+  }, [navigation]);
+  useEffect(() => {
+    if (opened !== 'compact') return;
+    /* 끌어 올리면 높게, 다시 끌어 내리면 낮게 — 낮게 돌아와 처음 보내면 그때 높아진다 */
+    const off = (navigation as unknown as { addListener: (type: 'sheetDetentChange', cb: (e: { data: { index: number } }) => void) => () => void }).addListener(
+      'sheetDetentChange',
+      (e) => { if (!locked.current) setExpanded(e.data.index >= 1); }
+    );
+    return off;
+  }, [navigation, opened]);
 
   const focused = useIsFocused();
   const boxes = useRef(new Map<string, { y: number; height: number }>());
@@ -81,7 +121,7 @@ export default function CoachChatScreen() {
   const inFlight = useRef(new Set<string>());
   const positioned = useRef(false);
   const checkVisible = useCallback(() => {
-    if (!focused || AppState.currentState !== 'active' || !chat?.consented) return;
+    if (fixture || !focused || AppState.currentState !== 'active' || !chat?.consented) return;
     const { y, height } = viewport.current;
     if (!height) return;
     const ids = (chat.unreadIds ?? []).filter(id => {
@@ -93,7 +133,7 @@ export default function CoachChatScreen() {
     void rpc('coach-chat.readCoachMessages', ids).then(() => {
       setChat(current => current ? { ...current, unreadIds: (current.unreadIds ?? []).filter(id => !ids.includes(id)) } : current);
     }).catch(() => {}).finally(() => ids.forEach(id => inFlight.current.delete(id)));
-  }, [chat, focused]);
+  }, [chat, focused, fixture]);
   useEffect(() => {
     if (!focused || !chat?.consented || !chat.unreadIds?.length) return;
     const timer = setInterval(checkVisible, 450);
@@ -116,6 +156,16 @@ export default function CoachChatScreen() {
     const mine: Msg = { id: `me-${++seq.current}`, role: 'user', text: t, adjusts: [], goal: null, act: null, cards: [] };
     setChat({ ...chat, messages: [...chat.messages, mine] });
     setText('');
+    /* 낮게 열린 빈 대화에서 처음 보내면 같은 창이 높아진다(쓰던 자리 · 커서 그대로) */
+    if (!expanded) expand();
+    if (fixture) {
+      setTimeout(() => {
+        setChat((cur) => (cur ? { ...cur, messages: [...cur.messages, { id: `fx-r-${seq.current}`, role: 'coach', text: coachFixtureReply(t), adjusts: [], goal: null, act: null, cards: [] }] } : cur));
+        setSending(false);
+        setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
+      }, 700);
+      return;
+    }
     try {
       const r = await rpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', t, ...(source.kind ? [{ kind: source.kind, id: source.id, jobId: source.jobId }] : []));
       if ('error' in r) {
@@ -127,7 +177,11 @@ export default function CoachChatScreen() {
         setChat((cur) => (cur ? { ...cur, messages: cur.messages.filter((m) => m.id !== mine.id) } : cur));
         setText(t);
       } else {
-        setChat((cur) => (cur ? { ...cur, left: r.left, messages: [...cur.messages, { id: r.messageId, role: 'coach', text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards }] } : cur));
+        setChat((cur) => {
+          const next = cur ? { ...cur, left: r.left, messages: [...cur.messages, { id: r.messageId, role: 'coach' as const, text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards }] } : cur;
+          if (next) storeCoachChat(owner, next);
+          return next;
+        });
       }
     } catch {
       setNotice('신호가 약해요. 다시 보내 주세요.');
@@ -142,10 +196,29 @@ export default function CoachChatScreen() {
   return (
     // 영상 비교 위에서 열면 가로일 수 있다 — 다이내믹 아일랜드 · 둥근 모서리 쪽 여백을 비운다(세로에서는 0).
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }}>
+      {/*
+       * 납작하게 접지 않는다(notifications/screen.tsx 와 같은 까닭) — formSheet 는 시트 안쪽 틀 바로 밑의 목록(ScrollView)을 찾아 시트 맨 위(0,0)로
+       * 옮긴다(react-native-screens correctScrollViewFrame). 그러면 대화 · 첫 인사가 머리(S · 제목 · 닫기) 밑으로 겹쳤다. 이 틀이 남으면 목록은 머리 밑 제자리
+       */}
+      <View collapsable={false} style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1 }}><SheetHead c={c} title="코치에게 말하기" onClose={source.fromHome === '1' ? () => leaveTo('/today') : undefined} /></View>
+        {/* 머리 — 두 높이 모두 같다: S(하단 버튼과 같은 표시) · 제목 · 설정 · 닫기. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
+        <View
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}
+          accessibilityActions={expanded ? undefined : [{ name: 'expand', label: '크게 보기' }]}
+          onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'expand') expand(); }}
+        >
+          <CoachMark size={28} />
+          <Text accessibilityRole="header" numberOfLines={1} style={[st.title, { color: c.ink }]}>코치에게 말하기</Text>
           <Press accessibilityRole="button" accessibilityLabel="코치 설정" onPress={() => router.push('/coach-settings')} style={st.settingsButton}><Icon name="settings" size={19} color={c.ink} /></Press>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel="닫기"
+            onPress={source.fromHome === '1' ? () => leaveTo('/today') : () => router.back()}
+            style={[st.closeButton, { backgroundColor: c.chip }]}
+          >
+            <Icon name="x" size={18} color={c.muted} />
+          </Press>
         </View>
       </View>
       {source.kind && source.label ? <Text style={{ paddingHorizontal: 16, paddingVertical: 6, color: c.link }} numberOfLines={2}>질문할 기록 · {source.label}</Text> : null}
@@ -168,9 +241,11 @@ export default function CoachChatScreen() {
               positioned.current = true;
             }}>
             {chat.messages.length === 0 ? (
-              <View style={{ gap: 8 }}>
-                <Text style={[TYPE.body, { color: c.muted }]}>던진 것 · 이번 주 일정 · 해 보고 싶은 것을 말해 주세요. 바꿀 것 · 정할 목표 · 투구 기록 초안은 미리 보여 드리고, 저장은 직접 눌러요.</Text>
-                <View style={st.chips}>
+              <View style={{ gap: 10 }}>
+                <Text style={[TYPE.body, { color: c.ink }]}>{WELCOME[0]}</Text>
+                <Text style={[TYPE.sub, { color: c.muted }]}>{WELCOME[1]}</Text>
+                {/* 보기 글 — 옆으로 밀어 본다(낮은 창에서도 한 줄). 누르면 입력 칸에 넣기만 한다 */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips} style={{ marginHorizontal: -SPACE.side }}>
                   {examples.map((e) => (
                     <Press
                       key={e}
@@ -185,7 +260,7 @@ export default function CoachChatScreen() {
                       <Text style={[TYPE.body, { color: c.ink }]}>{e}</Text>
                     </Press>
                   ))}
-                </View>
+                </ScrollView>
               </View>
             ) : null}
             {chat.messages.map((m) => (
@@ -220,6 +295,7 @@ export default function CoachChatScreen() {
           </View>
         </>
       ) : null}
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -463,7 +539,9 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
 
 const st = StyleSheet.create({
   settingsButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chips: { flexDirection: 'row', gap: 8, paddingHorizontal: SPACE.side },
+  title: { flex: 1, fontSize: 21, fontWeight: '700', letterSpacing: -0.8 },
+  closeButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   bubble: { maxWidth: '86%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   card: { ...SURFACE.inset, width: '86%', borderWidth: StyleSheet.hairlineWidth },

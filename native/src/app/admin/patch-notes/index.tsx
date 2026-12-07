@@ -8,6 +8,7 @@ import { PageHead } from '~/shell/heading';
 import { ChipRow, SearchField } from '~/library/parts';
 import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 패치노트(앱 화면, 관리자) — 웹 app/(app)/admin/patch-notes(patch-note-list.tsx): 한 줄 = 한 사람의 하루(첫 커밋 제목 · 커밋 수 · 고친 줄 · 메모 있음).
@@ -31,6 +32,7 @@ export default function PatchNotesScreen() {
   const c = usePalette();
   const { shown: titleShown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppPatchNotes');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('new');
@@ -78,7 +80,7 @@ export default function PatchNotesScreen() {
       ) : (
         <ScrollView {...scroll}
           keyboardDismissMode="on-drag"
-          contentContainerStyle={[{ paddingVertical: SPACE.gap, paddingBottom: inset.bottom + 32, gap: SPACE.gap }, READABLE]}
+          contentContainerStyle={[{ paddingVertical: SPACE.gap, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <View style={{ paddingHorizontal: SPACE.side }}>

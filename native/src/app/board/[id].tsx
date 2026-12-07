@@ -8,6 +8,7 @@ import type { loadAppArticle } from '@/app/actions/board';
 import { Bar, BarButton, call, LoadState, s, useBusy, useLoad } from '~/community/parts';
 import { RADIUS, SPACE, usePalette, TYPE } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 자료실 글 하나(앱 화면) — 웹 app/(app)/board/[id]/page.tsx 를 옮겼다. 웹처럼 열 때 조회수가 오른다(board.loadAppArticle). 원문 링크는 앱 안
@@ -27,6 +28,7 @@ function hostOf(url: string) {
 export default function ArticleScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 40);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, reload } = useLoad<Got>('board.loadAppArticle', id ?? '');
   const del = useBusy();
@@ -57,7 +59,7 @@ export default function ArticleScreen() {
       ) : !a ? (
         <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center', padding: 32 }}>없는 글이에요.</Text>
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 40 }, READABLE]}>
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}>
           {a.tags.length > 0 ? <Text style={{ color: c.link, fontSize: 15 }}>{a.tags.map((t) => `#${t}`).join(' ')}</Text> : null}
           <Text selectable style={{ ...TYPE.hero, color: c.ink }}>
             {a.title}

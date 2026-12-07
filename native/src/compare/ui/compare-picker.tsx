@@ -166,8 +166,9 @@ export function ComparePicker({
     : actions;
   const controls = { paddingLeft: inset.left + SPACE.side, paddingRight: inset.right + SPACE.side };
   const margins = { marginLeft: controls.paddingLeft, marginRight: controls.paddingRight };
-  /* AI 코치 하단 버튼 칸(2026-12-06) — 고르기 단추 왼쪽에 52pt 를 비워 그 칸에 선다(영상 칸 · 단추를 덮지 않게). 비교 화면 안에서 덮을 때도 이 칸이 이긴다 */
-  const dockReserve = useCoachDockSlot({ left: controls.paddingLeft, bottom: inset.bottom + (compact ? 4 : 8) }, 1);
+  /* AI 코치 하단 버튼 칸(2026-12-06 → 12-07 R3 오른쪽) — 고르기 단추 오른쪽에 52pt 를 비워 그 칸에 선다(영상 칸 · 단추를 덮지 않게). 비교 화면 안에서 덮을 때도 이 칸이 이긴다 */
+  const { width: pickW } = useWindowDimensions();
+  const dockReserve = useCoachDockSlot({ left: pickW - controls.paddingRight - DOCK.button, bottom: inset.bottom + (compact ? 4 : 8) }, 1);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top }}>
@@ -318,8 +319,8 @@ export function ComparePicker({
           </Text>
         </View>
         <View style={[st.row, controls, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
-          {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
+          {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}
         </View>
       </View>
       {showFilter ? (

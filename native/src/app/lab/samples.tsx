@@ -21,6 +21,7 @@ import { GuideLink, NumberInput, SampleGroup, SampleRow, SubjectChips } from '~/
 import { useLabUpload, type LabSlowmo } from '~/lab/use-lab-upload';
 import { TYPE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 동작 분석 샘플 · 마커 샘플(관리자 화면) — 사용자 화면(app/lab/index.tsx) 머리의 '샘플' 단추로 들어온다(2026-10-21 김민: "샘플 · 마커 샘플이 있는
@@ -42,6 +43,7 @@ const HAND_OPTIONS = [
 export default function LabListScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('pitch-lab.loadAppLabList');
   const [tab, setTab] = useState<'sample' | 'marker'>('sample');
   const normal = data?.samples.filter((x) => !x.marker) ?? [];
@@ -58,7 +60,7 @@ export default function LabListScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: dockPad }, READABLE]}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >

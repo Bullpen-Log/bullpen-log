@@ -7,6 +7,7 @@ import { Bar, BarButton, call, s, useBusy } from '~/community/parts';
 import { useDraftGuard } from '~/community/draft-guard';
 import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 자료실 글쓰기(앱 화면, 관리자) — 웹 app/(app)/board/new 를 옮겼다. 제목 · 내용 · 원문 링크 · 태그(쉼표, 5개까지), 같은 서버 검사
@@ -15,6 +16,7 @@ import { READABLE } from '~/lib/layout';
 export default function NewArticleScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [link, setLink] = useState('');
@@ -37,7 +39,7 @@ export default function NewArticleScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="자료실" title="자료 등록" right={<BarButton label="올리기" onPress={submit} disabled={send.busy} c={c} />} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: dockPad }, READABLE]} keyboardShouldPersistTaps="handled">
         {/* 웹 board/new 폼과 같은 차례 · 이름 · 도움말 · 예시 글 — 제목 → 태그 → 자료 링크 → 내용 */}
         <Text style={[s.label, { color: c.muted }]}>제목</Text>
         <TextInput

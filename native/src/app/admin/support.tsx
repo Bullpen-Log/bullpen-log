@@ -8,6 +8,7 @@ import { Badge, Bar, BarButton, Chip, InquiryMeta, LoadState, Row, s, useLoad, u
 import { PageHead } from '~/shell/heading';
 import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 소통 관리(앱 화면, 관리자) — 웹 app/(app)/admin/support/page.tsx: 상태별 1:1 문의(누르면 앱 문의 화면 — 관리자도 답하고 닫는다) ·
@@ -19,6 +20,7 @@ export default function AdminSupportScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [filter, setFilter] = useState('OPEN');
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppAdminSupport', filter);
   return (
@@ -28,7 +30,7 @@ export default function AdminSupportScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="소통 관리" />

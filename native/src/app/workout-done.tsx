@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ME } from '@/lib/org/space-nav';
@@ -28,6 +28,8 @@ import { consumeOrgReturn, useSpace } from '~/org/space-store';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockGutter } from '~/coach/dock-room';
+import { readableLeft } from '~/coach/dock-model';
 
 /**
  * 운동 완료(2026-10-30 확정 시안 09) — 종료 확인(08) 다음의 최종 화면 하나. 재료는 웹과 같은 곳(app-workout.loadAppWorkoutDone → lib/workout/done-load.ts).
@@ -50,6 +52,9 @@ export default function WorkoutDoneScreen() {
   const c = usePalette();
   const space = useSpace();
   const inset = useSafeAreaInsets();
+  /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
+  const { width: dockWin } = useWindowDimensions();
+  const dockGutter = useDockGutter(readableLeft(dockWin, 16), readableLeft(dockWin, 16), Math.max(16, inset.bottom));
   const unit = useWeightUnit();
   const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const [data, setData] = useState<Extract<Loaded, { ok: true }> | null>(null);
@@ -313,7 +318,7 @@ export default function WorkoutDoneScreen() {
         ) : null}
       </ScrollView>
 
-      <View style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), borderTopColor: c.line, backgroundColor: c.page }, READABLE]}>
+      <View onLayout={dockGutter.onLayout} style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), paddingRight: 16 + dockGutter.pad, borderTopColor: c.line, backgroundColor: c.page }, READABLE]}>
         {space.key === ME || space.hasSinker ? (
           <Press
             accessibilityRole="button" accessibilityLabel="저장한 운동 기록 보기"

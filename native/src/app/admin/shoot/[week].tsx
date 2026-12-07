@@ -23,6 +23,7 @@ import { leaveTo } from '~/shell/web-nav';
 import { STATE_LABEL, StackBar, StatePill, stampText, statePill } from '~/shoot/parts';
 import { CONTROL, SPACE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 주차 시간표(관리자, 앱) — 웹 app/(app)/admin/shoot/[week]/week-view.tsx 를 옮겼다. 자리별로 번호 · 운동 · 시범 방법, 왼쪽 동그라미 = 찍음 ↔ 대기,
@@ -54,6 +55,9 @@ export default function ShootWeekScreen() {
 
 function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: string | null; reload: () => Promise<void>; c: Palette }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
+  /* 알림 띠도 동그라미 위로(기본 자리 동그라미가 띠 왼쪽 끝을 덮지 않게) */
+  const toastBottom = useDockBottom(inset.bottom + 12);
   const { week, carried, infos, weeks } = data;
   /* 바로 반영한 체크 — 서버에서 새로 읽으면(당겨서 새로고침 · 돌아옴) 그것이 이긴다(from 이 지난 읽기면 버린다) */
   const [local, setLocal] = useState<{ from: ShootCheckView[]; list: ShootCheckView[] } | null>(null);
@@ -166,7 +170,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
   return (
     <>
       <ScrollView
-        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}
         refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
       >
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -352,7 +356,7 @@ function WeekBody({ data, me, at, reload, c }: { data: Data; me: string; at: str
         ) : null}
       </Modal>
       {toast ? (
-        <View key={toast.seq} accessibilityRole="alert" style={{ position: 'absolute', left: 16, right: 16, bottom: inset.bottom + 12, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingLeft: 16, paddingVertical: 4, backgroundColor: c.ink }}>
+        <View key={toast.seq} accessibilityRole="alert" style={{ position: 'absolute', left: 16, right: 16, bottom: toastBottom, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingLeft: 16, paddingVertical: 4, backgroundColor: c.ink }}>
           <Text style={{ flex: 1, color: c.page, fontSize: 15 }} numberOfLines={1}>
             {toast.text}
           </Text>

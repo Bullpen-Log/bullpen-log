@@ -11,12 +11,14 @@ import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
+import { useDockBottom } from '~/coach/dock-room';
 
 type FieldErrors = { current?: string; next?: string; confirm?: string };
 
 export default function PasswordScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -64,7 +66,7 @@ export default function PasswordScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="계정" title="비밀번호 변경" c={c} />
-      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: inset.bottom + 32 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: dockPad }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {done ? (
           <View style={s.complete}>
             <SymbolView name="checkmark.circle.fill" size={48} tintColor={c.ok} />

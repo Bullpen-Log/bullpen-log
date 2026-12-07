@@ -25,6 +25,7 @@ import {
 import { SPACE, TYPE, CONTROL, SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /** 최근 문의 상태 → 주제별 FAQ → 공지. FAQ와 메일은 읽기 실패 중에도 볼 수 있다. */
 type Loaded = Awaited<ReturnType<typeof loadAppSupport>>;
@@ -39,6 +40,7 @@ export default function SupportScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('support.loadAppSupport');
   const latest = data?.inquiries[0];
   const contact = data?.contact ?? CONTACT;
@@ -55,7 +57,7 @@ export default function SupportScreen() {
       <ScrollView
         {...scroll}
         contentContainerStyle={[
-          { padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 },
+          { padding: SPACE.side, gap: SPACE.section, paddingBottom: dockPad },
           READABLE,
         ]}
       >

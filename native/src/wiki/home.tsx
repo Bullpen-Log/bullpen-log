@@ -16,6 +16,7 @@ import { Press } from '~/shell/press';
 import { PhotoCredit } from './article';
 import { BallArc, CategoryBadge } from './parts';
 import { useWikiReader } from './reader';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 싱커위키 홈(앱, R1) — 웹 components/wiki/wiki-home.tsx 와 같은 검색 · 묶음. 위 막대(Bar)가 이미 '싱커위키'라 큰 제목을 또 두지 않는다.
@@ -24,6 +25,7 @@ import { useWikiReader } from './reader';
  */
 export function WikiHome({ c, bottom }: { c: Palette; bottom: number }) {
   const reader = useWikiReader();
+  const dockPad = useDockBottom(bottom + 32);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<WikiCategoryId | null>(null);
   const { assetById, photoUri, searchWikiArticles, wikiArticles, wikiById, firstTerms, photoGear } = useWiki();
@@ -43,7 +45,7 @@ export function WikiHome({ c, bottom }: { c: Palette; bottom: number }) {
   const half = { flexBasis: '47%', flexGrow: 1 } as const;
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: bottom + 32, gap: SPACE.section }, READABLE]}>
+    <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad, gap: SPACE.section }, READABLE]}>
       <Text style={[TYPE.body, { color: c.muted }]}>{WIKI_SUBTITLE}</Text>
 
       <View style={{ gap: 12 }}>

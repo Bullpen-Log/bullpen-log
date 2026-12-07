@@ -15,6 +15,7 @@ import { SURFACE, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { PitcherMark } from '~/pitch/dock-art';
 import { Icon } from '~/shell/icon';
 import { toast } from '~/shell/toast';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 동작 분석 첫 화면(2026-10-29 확정 시안 analysis-home) — 투구 탭의 '3D 동작 분석' 칸으로 들어온다.
@@ -30,6 +31,7 @@ export default function LabHomeScreen() {
   const { fromHome } = useLocalSearchParams<{ fromHome?: string }>();
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('pitch-lab.loadAppLabList', 'mine');
   const [all, setAll] = useState(false);
   return (
@@ -44,7 +46,7 @@ export default function LabHomeScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: 16, gap: 20, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <Hero hand={data.hand} c={c} />

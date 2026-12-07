@@ -38,6 +38,7 @@ import { ageOf, birthText } from '~/training/today/program-start';
 import { PROGRAM_COVERS } from '~/training/program-cards';
 import { FlowBar, FooterActions, Outcome, type FooterAction } from '~/videos/flow-parts';
 import { Sheet } from '~/workout/sheets';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 프로그램 시작 — 시작 준비(시안 02) → 운동 구성 확인(03) → 최종 확인 · 등록(04)이 한 초안(~/training/program/data StartDraft)을 같이 고친다.
@@ -71,6 +72,8 @@ const KIND_NOTE: Record<VariantKind, string> = {
 export default function ProgramStartScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  /* 바닥 단추 줄이 없는 단계(예약만 하는 준비 단계 — 단추가 목록 끝에 붙는다)는 목록 끝을 코치 동그라미 위에서 끝낸다 */
+  const dockPad = useDockBottom(24);
   const { id, perWeek: pwParam } = useLocalSearchParams<{ id: string; perWeek?: string }>();
   const { data, failed: todayFailed, reload } = useTrainingToday();
   const choice = programChoiceList().find((p) => p.id === id) ?? null;
@@ -384,7 +387,7 @@ export default function ProgramStartScreen() {
   return (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title={title} onBack={back} backDisabled={phase === 'checking'} />
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: 24 }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: step === 'prepare' && scheduledOnly ? dockPad : 24 }, READABLE]}>
         {!scheduledOnly ? (
           <View style={st.steps} accessibilityLabel={`${['prepare', 'compose', 'review'].indexOf(step) + 1} / 3단계`}>
             {(['prepare', 'compose', 'review'] as const).map((x, i) => (

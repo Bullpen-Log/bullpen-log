@@ -81,6 +81,7 @@ import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { WorkoutWikiDescription } from '~/wiki/workout-description';
+import { DockRowSlot } from '~/coach/dock-room';
 
 /**
  * 운동 진행(앱 화면) — 웹 app/(session)/workout/run/session-client.tsx 를 옮겼다. 사이트의 운동 화면이 앱(BullpenNative/2 부터)이면 이 화면을
@@ -1619,22 +1620,26 @@ function Run({
                 ) : null}
 
                 {/* 서버를 기다리지 않는다 — 폰에 담는 순간 끝난다 */}
-                <Pressable
-                  onPress={() => tapOnce(targetMet && !allDone ? nextExercise : allDone ? openFinish : save)}
-                  disabled={allDone && ending}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [s.big, { height: pad && short ? 64 : 72, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
-                >
-                  <Text numberOfLines={1} style={[TYPE.button, { color: c.onAction, paddingHorizontal: SPACE.side }]}>
-                    {editIndex >= 0
-                      ? `✎ ${editIndex + 1}세트 고치기`
-                      : allDone
-                        ? '운동 마치기'
-                        : targetMet
-                          ? `다음 운동 · ${list[at + 1]?.title ?? ''}`
-                          : `✓ ${mine.length + 1}세트 완료`}
-                  </Text>
-                </Pressable>
+                {/* 큰 단추 줄 맨 끝에 코치 버튼 칸 — 동그라미가 단추 오른쪽에 선다(좁으면 단추 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+                <View style={s.bigRow}>
+                  <Pressable
+                    onPress={() => tapOnce(targetMet && !allDone ? nextExercise : allDone ? openFinish : save)}
+                    disabled={allDone && ending}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [s.big, { flex: 1, height: pad && short ? 64 : 72, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
+                  >
+                    <Text numberOfLines={1} style={[TYPE.button, { color: c.onAction, paddingHorizontal: SPACE.side }]}>
+                      {editIndex >= 0
+                        ? `✎ ${editIndex + 1}세트 고치기`
+                        : allDone
+                          ? '운동 마치기'
+                          : targetMet
+                            ? `다음 운동 · ${list[at + 1]?.title ?? ''}`
+                            : `✓ ${mine.length + 1}세트 완료`}
+                    </Text>
+                  </Pressable>
+                  <DockRowSlot left={barSide} right={barSide} minRow={220} />
+                </View>
                 {targetMet ? (
                   <Press
                     onPress={() => setExtra((prev) => new Set(prev).add(ex.id))}
@@ -1868,6 +1873,7 @@ const s = StyleSheet.create({
   editing: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   fillBtn: { alignSelf: 'center', minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
   big: { borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
+  bigRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   navRow: { flexDirection: 'row', gap: 8 },
   nav: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },

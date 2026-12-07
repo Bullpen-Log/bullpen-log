@@ -13,6 +13,7 @@ import { lookupBarcode, toFoodInput } from '~/nutrition/api';
 import { putScanned } from '~/nutrition/scanned';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom, useDockGutter } from '~/coach/dock-room';
 
 /**
  * 바코드로 담기(앱 카메라) — 웹 barcode-panel.tsx 와 같은 길: 읽은 숫자 → /api/nutrition/barcode(내 음식 → Open Food Facts) →
@@ -23,6 +24,8 @@ type Phase = { kind: 'scan' } | { kind: 'looking'; code: string } | { kind: 'man
 
 export default function BarcodeScreen() {
   const inset = useSafeAreaInsets();
+  /* 카메라 위 바닥 판 오른쪽에 코치 버튼 자리 — 동그라미가 판 안 오른쪽 아래에 선다(좁으면 판 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(16, 16, inset.bottom + 16);
   const [perm, requestPerm] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'scan' });
   const [typed, setTyped] = useState('');
@@ -69,7 +72,7 @@ export default function BarcodeScreen() {
       </View>
 
       {phase.kind === 'scan' ? (
-        <View style={[styles.bottom, { paddingBottom: inset.bottom + 16 }]}>
+        <View onLayout={dockGutter.onLayout} style={[styles.bottom, { paddingBottom: inset.bottom + 16, paddingRight: 16 + dockGutter.pad }]}>
           {!perm ? null : !perm.granted ? (
             <>
               <Text style={styles.note}>바코드를 읽으려면 카메라를 허락해 주세요.</Text>
@@ -114,6 +117,7 @@ export default function BarcodeScreen() {
 function ManualFood({ code, name: initialName, onRescan }: { code: string; name: string; onRescan: () => void }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 24);
   const [name, setName] = useState(initialName);
   const [serving, setServing] = useState('1회');
   const [kcal, setKcal] = useState('');
@@ -170,7 +174,7 @@ function ManualFood({ code, name: initialName, onRescan }: { code: string; name:
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: c.card, marginTop: 8, borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet }}
-      contentContainerStyle={[{ padding: SPACE.side, gap: 10, paddingBottom: inset.bottom + 24 }, READABLE]}
+      contentContainerStyle={[{ padding: SPACE.side, gap: 10, paddingBottom: dockPad }, READABLE]}
       keyboardShouldPersistTaps="handled"
     >
       <Text style={{ color: c.ink, fontSize: 17, fontWeight: '700' }}>처음 보는 바코드예요</Text>

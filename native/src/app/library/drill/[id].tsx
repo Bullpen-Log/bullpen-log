@@ -12,6 +12,7 @@ import { s, useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 드릴 상세(앱 화면, 2026-10-31 드릴 시안 02) — 투구 드릴 목록의 카드 · 메커니즘 실행의 [드릴 상세] · 3D 분석에서 찾은 목록이 연다.
@@ -75,6 +76,7 @@ function FromList({ id, entry, c }: { id: string; entry: DrillEntry; c: Palette 
 
 function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntry; failed: string | null; retry: (() => void) | null; c: Palette }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('drill', item.id, item.favorite);
   /* 원래 화면으로 — 훈련은 같은 실행(쌓인 화면 그대로), 분석은 같은 결과(사이의 목록까지 걷고, 없으면 그 결과를 연다). 주소는 정해 둔 모양만 */
   const onReturn =
@@ -102,7 +104,7 @@ function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntr
           </Press>
         }
       />
-      <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}>
         {/* 별 저장 실패 — 확인된 실패는 원래 값으로 되돌렸고, 답을 못 받은 것은 따로 알린다. [다시 시도]는 같은 바람(켜라 / 꺼라) */}
         {star.error ? (
           <View accessibilityLiveRegion="polite" style={[s.box, { backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>

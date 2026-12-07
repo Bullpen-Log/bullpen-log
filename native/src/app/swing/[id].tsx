@@ -9,6 +9,7 @@ import { SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePauseWhenHidden } from '~/pitch/video';
 import { useState } from 'react';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 스윙 분석 샘플 하나(앱) — 영상(정면 · 포수 뒤 + 마커 샘플의 ③ · ④)과 촬영 정보. 3D 모델은 샘플을 모은 뒤에 만들어 그 자리는 '준비 중'.
@@ -17,6 +18,7 @@ import { useState } from 'react';
 export default function SwingSampleScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, reload } = useLoad<SwingDetail>('swing-lab.loadAppSwingDetail', id ?? '');
   return (
@@ -25,7 +27,7 @@ export default function SwingSampleScreen() {
       {!data ? (
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE_WIDE]}>
+        <ScrollView contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: dockPad }, READABLE_WIDE]}>
           {data.chips.length > 0 ? <Text style={[s.meta, { color: c.muted, paddingHorizontal: 4 }]}>{data.chips.join(' · ')}</Text> : null}
           {data.memo ? <Text style={{ color: c.ink, fontSize: 15, paddingHorizontal: 4 }}>{data.memo}</Text> : null}
           <View style={{ ...SURFACE.card, alignItems: 'center', backgroundColor: c.card, boxShadow: c.float }}>

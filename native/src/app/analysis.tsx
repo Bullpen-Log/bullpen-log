@@ -41,6 +41,7 @@ import { DateNavButton } from '~/shell/mini-calendar';
 import { Press } from '~/shell/press';
 import { CoachIntro } from '~/coach/tab';
 import { useFocusRefresh } from '~/shell/tab-pager';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 투구 분석 · 트레이닝 분석(앱 화면) — 웹 /coach?view=…&date=…(app/(app)/coach/page.tsx)를 옮겼다. 사이트의 분석 화면이 앱(BullpenNative/5 부터)이면
@@ -70,6 +71,7 @@ export default function AnalysisScreen() {
 function AnalysisBody({ view, initialDate }: { view: Kind; initialDate: string | null }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(Math.max(24, inset.bottom + 16));
   /* 보는 날 — 없으면 오늘(서버가 정한다). 그래프의 날을 톡 치면 바뀐다 */
   const [date, setDate] = useState<string | null>(initialDate);
   /* 다시 열 때는 지난번 분석부터(앱을 켠 동안 · 같은 로그인 · 같은 칸) — 예전엔 열 때마다 회색 뼈대부터였다(2026-10-24 전체 검토). 머리에 돌개가 돌며 새로 받는다 */
@@ -213,7 +215,7 @@ function AnalysisBody({ view, initialDate }: { view: Kind; initialDate: string |
           const next = e.nativeEvent.contentOffset.y > 40;
           if (next !== scrolled) setScrolled(next);
         }}
-        contentContainerStyle={[s.content, { paddingBottom: Math.max(24, inset.bottom + 16) }, READABLE]}
+        contentContainerStyle={[s.content, { paddingBottom: dockPad }, READABLE]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

@@ -6,7 +6,7 @@ import { Intro, hideSplashUnlessIntro } from '~/shell/intro';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Appearance, Platform } from 'react-native';
+import { Appearance, Dimensions, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { FullWindowOverlay } from 'react-native-screens';
 import { WIKI_BASE } from '@/lib/wiki/categories';
@@ -17,6 +17,9 @@ import { useAppUpdateOnReturn } from '~/shell/app-update';
 import { canOpen, decidedNow, noticeLocked, useRelease, useReleaseDecided } from '~/shell/release';
 import { SessionGate } from '~/account/session-gate';
 import { CoachDock, useDockStack } from '~/coach/dock';
+import { coachFixtureOf } from '~/coach/chat-fixture';
+import { coachHistoryOf, coachSheetDetents, coachSheetSize } from '~/coach/chat-size';
+import { dockShellNow } from '~/coach/dock-store';
 
 /** 사이트 첫 화면이 그려질 때까지 시작 화면을 둔다(index.tsx 가 걷는다) — 흰 화면이 번쩍이지 않게 */
 SplashScreen.preventAutoHideAsync();
@@ -25,6 +28,24 @@ SplashScreen.preventAutoHideAsync();
 export const unstable_settings = { anchor: 'index' };
 
 /** 화면 가운데 뜨는 입력 카드(투구 기록 · 체크인, shell/entry-card.tsx) — 뒤 화면 위에 투명하게 */
+/**
+ * 코치 창(2026-12-07 R3) — 한 창, 두 높이. 대화가 없다고 확인되면 낮게(약 48%) 열어 끌어 올릴 수 있고, 있거나 모르면 높게 하나로 연다(coach/chat-size.ts).
+ * 창 안(coach-chat.tsx)이 같은 셈으로 연 높이를 알고, 처음 보낼 때 높이 목록을 [높게] 하나로 바꿔 그 자리에서 높인다
+ */
+function coachChatOptions(params: object | undefined) {
+  const p = (params ?? {}) as { size?: string; fixture?: string };
+  const fixture = coachFixtureOf(p.fixture);
+  const size = coachSheetSize(p.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : coachHistoryOf(dockShellNow().owner), Dimensions.get('window').height);
+  return {
+    presentation: 'formSheet' as const,
+    sheetAllowedDetents: coachSheetDetents(size),
+    sheetInitialDetentIndex: 0,
+    sheetGrabberVisible: true,
+    sheetCornerRadius: 28,
+    sheetExpandsWhenScrolledToEdge: true,
+  };
+}
+
 const ENTRY_CARD = { presentation: 'transparentModal', animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: 'transparent' } } as const;
 /** 그날 화면을 홈 · 기록 탭의 바로 입력으로 열었나(app/pitch/[date].tsx 의 fromHome · fromRecords) */
 const isDirectPitchEntry = (p: unknown) => {
@@ -99,7 +120,12 @@ export default function RootLayout() {
     previousPath.current = lockPath;
     const apply = () => { void ScreenOrientation.lockAsync(lock).catch(() => undefined); };
     // Rotating the window during an iOS stack transition can strand its outgoing snapshot.
-    if (Platform.OS === 'ios' && leavingCompare) return whenStill(apply);
+    /*
+     * 이미 세로로 보고 있었으면 돌 일이 없으니 기다리지 않고 바로 잠근다(2026-12-07 R3) — 넘김이 끝난 뒤에 잠그면 iOS 가 방향을 다시 맞추는 동안
+     * 막 돌아온 하단바의 누름이 몇 번 사라졌다(시뮬레이터: 뒤로 0.75초 뒤 잠금 → 그 뒤 탭 누름이 앱에 닿지 않음). 가로였으면 예전처럼 넘김 뒤에 돌린다
+     */
+    const { width, height } = Dimensions.get('window');
+    if (Platform.OS === 'ios' && leavingCompare && width > height) return whenStill(apply);
     apply();
   }, [lockPath]);
   useAppUpdateOnReturn();
@@ -162,7 +188,7 @@ export default function RootLayout() {
         <Stack.Screen name="nutrition/add" options={{ presentation: 'modal' }} />
         {/* 설정 · 내 정보 — 웹처럼 창으로(더보기 폴더 위에 뜨고 닫으면 폴더가 그대로) */}
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="coach-chat" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="coach-chat" options={({ route }) => coachChatOptions(route.params)} />
         <Stack.Screen name="coach-settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
         {/* 더보기 — 뒤를 덮는 막 + 가운데 유리 폴더(웹 휴대폰 폴더와 같다) */}

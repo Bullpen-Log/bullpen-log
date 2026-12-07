@@ -14,6 +14,7 @@ import { useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 워밍업 루틴 상세(앱 화면, 2026-10-31 워밍업 시안 02) — 이름 · 하는 날 · 설명 → 공통 · 추가 수 → 공통 구간(목적별에서는 접어 둠) → 이 루틴의 추가 운동.
@@ -122,6 +123,7 @@ function Body({
   c: Palette;
 }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 40);
   /* 목적별은 공통을 접고 시작 — 고른 루틴의 차이(추가 운동)가 먼저 보이게 */
   const [commonOpen, setCommonOpen] = useState(false);
   const isCommon = routine.common;
@@ -132,7 +134,7 @@ function Body({
   const unsure = cn.unsure + xn.unsure;
   const rowProps = { onRetry: reload, retrying: refreshing, c };
   return (
-    <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
+    <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}>
       <View style={st.head}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text selectable accessibilityRole="header" style={[st.title, { color: c.ink }]}>

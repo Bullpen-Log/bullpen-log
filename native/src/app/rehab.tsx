@@ -18,6 +18,7 @@ import { Checklist, RehabLine, openPlay } from '~/training/armcare-parts';
 import { s, useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 재활 자세히(앱 화면) — 웹 rehab-card.tsx 의 [자세히]: 이 단계의 목표 · 오늘 운동 · 피할 것 · 위험 신호 · 다음 단계로 가는 조건 ·
@@ -27,6 +28,7 @@ import { Press } from '~/shell/press';
 function RehabScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const state = useScreenData<AppArmcareTodayTab | AppArmcareGuideTab>('app-training-parts.loadAppArmcare', 'today', 'training-armcare:today');
   const data = state.data?.tab === 'today' ? state.data : null;
   const rehab = data?.custom.kind === 'rehab' ? data.custom.rehab : null;
@@ -34,7 +36,7 @@ function RehabScreen() {
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="암케어" title="재활 프로그램" c={c} />
       <ScrollView
-        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}
         refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} />}
       >
         {rehab?.detail && data ? (

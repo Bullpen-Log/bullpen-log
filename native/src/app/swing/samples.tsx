@@ -16,6 +16,7 @@ import { INTAKE_WEB_PATH } from '~/admin/intake-nav';
 import { useMenu } from '~/shell/menu-store';
 import { TYPE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 개발 관리자(앱) — 3D 스윙 분석 모델을 만들 타자 샘플 · 마커 샘플을 모으는 곳(2026-10-21 금윤호: "모델링은 우리가 찍어서 줄 수 있도록").
@@ -35,6 +36,7 @@ const HAND_OPTIONS = [
 export default function SwingSamplesScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<SwingList>('swing-lab.loadAppSwingList');
   const [tab, setTab] = useState<'sample' | 'marker'>('sample');
   const normal = data?.samples.filter((x) => !x.marker) ?? [];
@@ -53,7 +55,7 @@ export default function SwingSamplesScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: dockPad }, READABLE]}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >

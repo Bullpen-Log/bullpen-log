@@ -9,6 +9,7 @@ import { Bar, call, Chip, s, useBusy } from '~/community/parts';
 import { useDraftGuard } from '~/community/draft-guard';
 import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 문의하기(앱 화면) — 웹 components/support/support-inquiry-form.tsx 를 옮겼다. 종류 · 제목 · 내용, 같은 한도 · 같은 서버 검사
@@ -17,6 +18,7 @@ import { READABLE } from '~/lib/layout';
 export default function NewInquiryScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const coach = useLocalSearchParams<{ topic?: string }>().topic === 'coach';
   const [category, setCategory] = useState<InquiryCategory | null>(coach ? 'other' : null);
   const [title, setTitle] = useState(coach ? '코치 이용 문의' : '');
@@ -39,7 +41,7 @@ export default function NewInquiryScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="고객센터" title="문의하기" c={c} />
-      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: dockPad }, READABLE]} keyboardShouldPersistTaps="handled">
         <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21 }}>운영자가 확인하고 답해 드려요. 답이 오면 문의 화면에 이어서 보여요.</Text>
         <Text style={[s.label, { color: c.muted }]}>어떤 문의인가요?</Text>
         <View accessibilityRole="radiogroup" style={s.chips}>

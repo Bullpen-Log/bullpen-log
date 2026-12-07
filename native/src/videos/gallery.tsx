@@ -46,6 +46,7 @@ import { FilterSheet, GridTile, ListCard, MAX_FONT, MonthSheet, listCardHeight, 
 import { drainVideos, removeQueuedVideo, retryVideo, takeAdded, useVideoDraft, videoOutbox } from './outbox';
 import { refreshMyVideos, toggleFavorite, useMyVideos } from './store';
 import { durationText, monthText, todayKey, videoCaption, videoDateText } from './text';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 내 영상 갤러리(2026-10-29 시안) — 목록 화면(app/my-videos/index.tsx)과 비교의 B 고르기(app/pitch/compare.tsx)가 같은 부품 · 데이터 · 조건을 쓴다.
@@ -97,6 +98,7 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
   const scope = pick ? 'pick' : 'main';
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + (pick ? 120 : 32));
   const { width: winW, fontScale } = useWindowDimensions();
   const { items, error, loading, fresh } = useMyVideos();
   const [ui, setUi] = useGalleryUi(scope);
@@ -669,7 +671,7 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
           onScrollToIndexFailed={() => {}}
           contentContainerStyle={{
             paddingHorizontal: SIDE,
-            paddingBottom: inset.bottom + (pick ? 120 : 32),
+            paddingBottom: dockPad,
             width: '100%',
             maxWidth: mode === 'grid' ? WIDE_MAX : CONTENT_MAX,
             alignSelf: 'center',

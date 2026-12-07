@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RADIUS, CONTROL, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { DockRowSlot } from '~/coach/dock-room';
 
 /**
  * 첫 설정(앱 화면 — native/src/app/setup)의 틀 — 웹 components/onboarding/step-card.tsx 와 같은 차례: 위에 진행 막대 · n/전체,
@@ -67,6 +68,8 @@ export function StepFrame({
           disabled={next.disabled}
           style={{ minWidth: 120 }}
         />
+        {/* 맨 끝에 코치 버튼 칸 — 동그라미가 '다음' 오른쪽에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+        <DockRowSlot left={20} right={20} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -152,7 +155,7 @@ const st = StyleSheet.create({
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 2 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  back: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4 },
+  back: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 4, marginRight: 'auto' },
   chip: { minHeight: CONTROL.compact, minWidth: 52, borderRadius: RADIUS.pill, borderWidth: 1, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   sumRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 12 },
   big: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 4 },

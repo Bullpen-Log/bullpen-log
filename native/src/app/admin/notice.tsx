@@ -8,6 +8,7 @@ import { useDraftGuard } from '~/community/draft-guard';
 import { Bar, BarButton, LoadState, call, s, useBusy } from '~/community/parts';
 import { RADIUS, SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 공지 쓰기 · 고치기(앱 화면, 관리자) — 웹 components/support/support-notice-form.tsx: 제목 · 내용 · 맨 위에 고정, 같은 한도 · 같은 서버 검사
@@ -18,6 +19,7 @@ type Loaded = { ok: true; notice: { id: string; title: string; body: string; pin
 export default function NoticeFormScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { id } = useLocalSearchParams<{ id?: string }>();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -71,7 +73,7 @@ export default function NoticeFormScreen() {
       ) : !ready ? (
         <ActivityIndicator style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: dockPad }, READABLE]} keyboardShouldPersistTaps="handled">
           <Text style={[s.label, { color: c.muted }]}>제목</Text>
           <TextInput
             value={title}

@@ -16,6 +16,7 @@ import { COUNTRIES, COUNTRY_LABEL, countryOfStorefront, type Country } from '@/l
 import { storefrontCountry, useCountry } from '~/lib/country-store';
 import { loadMe, resetMe } from '~/pitch/api';
 import { leaveTo, openWebAfter } from '~/shell/web-nav';
+import { useDockBottom } from '~/coach/dock-room';
 
 const ROLE_DETAIL: Record<Role, string> = {
   USER: '관리자 메뉴를 더는 쓸 수 없어요.',
@@ -34,6 +35,7 @@ export default function AdminScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppAdmin');
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
@@ -42,7 +44,7 @@ export default function AdminScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.section, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="관리자" />
