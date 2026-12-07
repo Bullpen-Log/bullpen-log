@@ -206,9 +206,15 @@ export function NoteBox({
   note: given,
   onSaved,
   leaving = false,
+  quiet = false,
+  startOpen = false,
   c,
 }: {
   exerciseId: string;
+  /** 메모가 없으면 아무것도 안 그린다 — '남기기'는 운동 메뉴에서 연다(운동 화면 2026-12-07) */
+  quiet?: boolean;
+  /** 처음부터 쓰는 칸을 연다 — 메뉴의 '메모'가 새 key 로 다시 붙인다 */
+  startOpen?: boolean;
   /** 운동을 마쳐 화면을 바꿔 넣는 중 — 적던 메모가 '운동 마치기'의 화면 바꿈까지 막지 않게 */
   leaving?: boolean;
   /** 화면이 받은 서버 메모 — 다른 화면(운동 영상 상세 · 운동 진행)에서 저장한 것이 있으면 그것을 보인다(~/library/sync) */
@@ -217,7 +223,7 @@ export function NoteBox({
   c: Palette;
 }) {
   const note = useFavs().note(exerciseId, given);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() => (startOpen ? { exerciseId, text: note ?? '', base: note ?? '' } : null));
   const [saving, setSaving] = useState(false);
   const writing = draft?.exerciseId === exerciseId ? draft : null;
   const dirty = (d: Draft | null) => !!d && cleanExerciseNote(d.text) !== d.base;
@@ -297,6 +303,7 @@ export function NoteBox({
     );
 
   const open = () => setDraft({ exerciseId, text: note ?? '', base: note ?? '' });
+  if (!note && quiet) return null;
   if (!note)
     return (
       <Press onPress={open} accessibilityRole="button" style={s.noteAdd}>

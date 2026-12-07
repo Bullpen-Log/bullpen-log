@@ -6,7 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
 import { retryFav } from '~/library/sync';
 import { setFavorite, useFavs } from '~/training/favorites';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   AppState,
@@ -39,14 +39,14 @@ import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { RunPayload } from '@/lib/workout/run-load';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc, RpcError } from '~/lib/rpc';
-import { SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { bindLinkSession, consumeOrgReturn } from '~/org/space-store';
 import { REST_DAY } from '~/training/rest-day';
 import { prefetchWorkoutDone } from '~/workout/done-prefetch';
 import { TRAINING_HOME_HREF } from '@/lib/training-part';
 import { drainOutbox, onSent, outbox, outboxOwner, withPending, type ShownSet } from '~/workout/outbox';
-import { NoteBox, NumberPad, RestPill, RirQuestion, SetDots, clockText } from '~/workout/parts';
+import { NoteBox, NumberPad, RirQuestion, clockText } from '~/workout/parts';
 import { useLiveActivity } from '~/shell/live-activity';
 import { ExerciseMedia } from '~/armcare/parts';
 import { HistoryPanel } from '~/training/history';
@@ -79,8 +79,10 @@ import type { FinishReceipt } from '@/lib/workout/finish';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
-import { Icon } from '~/shell/icon';
-import { WorkoutWikiDescription } from '~/wiki/workout-description';
+import { Icon, type IconName } from '~/shell/icon';
+import { SkyButton } from '~/training/today-start';
+import { Image } from 'expo-image';
+import Svg, { Circle, Defs, Line, LinearGradient, Stop } from 'react-native-svg';
 import { DockRowSlot } from '~/coach/dock-room';
 
 /**
@@ -206,11 +208,16 @@ function plannedAmount(ex: {
   plannedReps?: number | null;
   plannedHoldSeconds?: number | null;
 }): number {
+  return plannedAmountOrNull(ex) ?? 1;
+}
+
+/** 위와 같되 처방에서 못 읽으면 null — 칸을 미리 채울 때는 지어낸 1회를 넣지 않는다 */
+function plannedAmountOrNull(ex: Parameters<typeof plannedAmount>[0]): number | null {
   /* 숫자로 실려 오면 그것(EX-RX01 — 내 목표 · 추천, 웹과 같다). 처방 글의 '휴식 1분 30초'를 횟수로 잘못 읽지 않게 */
   const known = ex.isHold ? ex.plannedHoldSeconds : ex.plannedReps;
   if (known != null && known > 0) return known;
   const m = [...(ex.prescription ?? '').matchAll(/(\d+)\s*(회|초|분)/g)].pop();
-  if (!m) return 1;
+  if (!m) return null;
   const n = Number(m[1]);
   return ex.isHold && m[2] === '분' ? n * 60 : n;
 }
@@ -271,10 +278,57 @@ function useResting(since: string | null) {
   return restSeconds(since, now) != null;
 }
 
-/** 1초마다 다시 그리는 것은 이 알약뿐 — 위 useResting 의 짝 */
-function LiveRestPill({ since, target, c }: { since: string; target: number | null; c: Palette }) {
+/**
+ * 쉬는 시계 — 권장 시간까지 링이 차오르고 끝에 빛나는 점이 따라간다(2026-12-07 김민 시안 A). 0:00 부터 올라가고, 권장 시간을 넘기면
+ * 링은 가득 찬 채 숫자만 하늘색. 권장 시간이 없으면 1분에 한 바퀴. 1초마다 다시 그리는 것은 이 시계뿐 — 위 useResting 의 짝.
+ */
+const RING = 176;
+const RING_R = RING / 2 - 12;
+const RING_TICKS = Array.from({ length: 60 }, (_, i) => {
+  const a = ((i * 6 - 90) * Math.PI) / 180;
+  const major = i % 5 === 0;
+  const r1 = RING_R - (major ? 24 : 20);
+  const r2 = RING_R - 15;
+  return { major, x1: RING / 2 + r1 * Math.cos(a), y1: RING / 2 + r1 * Math.sin(a), x2: RING / 2 + r2 * Math.cos(a), y2: RING / 2 + r2 * Math.sin(a) };
+});
+function RestRing({ since, target, c }: { since: string; target: number | null; c: Palette }) {
   const seconds = useRestClock(since);
-  return seconds == null ? null : <RestPill seconds={seconds} target={target} c={c} />;
+  if (seconds == null) return null;
+  const over = target != null && seconds >= target;
+  const p = target != null && target > 0 ? Math.min(1, seconds / target) : (seconds % 60) / 60;
+  const C = 2 * Math.PI * RING_R;
+  const a = ((p * 360 - 90) * Math.PI) / 180;
+  const kx = RING / 2 + RING_R * Math.cos(a);
+  const ky = RING / 2 + RING_R * Math.sin(a);
+  const arc = { cx: RING / 2, cy: RING / 2, r: RING_R, fill: 'none', strokeLinecap: 'round' as const, strokeDasharray: `${C * p} ${C}`, rotation: -90, origin: `${RING / 2}, ${RING / 2}` };
+  return (
+    <View
+      accessible
+      accessibilityRole="timer"
+      accessibilityLabel={`쉬는 시간 ${Math.floor(seconds / 60)}분 ${seconds % 60}초${target != null ? `, 권장 ${clockText(target)}` : ''}`}
+      style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="restRing" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#b9e3ff" />
+            <Stop offset="1" stopColor="#3f8cd8" />
+          </LinearGradient>
+        </Defs>
+        <Circle cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" stroke={c.chip} strokeWidth={14} />
+        {RING_TICKS.map((t, i) => (
+          <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={t.major ? c.muted : c.line} strokeOpacity={t.major ? 0.55 : 1} strokeWidth={t.major ? 2.2 : 1.3} strokeLinecap="round" />
+        ))}
+        {p > 0 ? <Circle {...arc} stroke="url(#restRing)" strokeWidth={24} strokeOpacity={0.18} /> : null}
+        {p > 0 ? <Circle {...arc} stroke="url(#restRing)" strokeWidth={14} /> : null}
+        <Circle cx={kx} cy={ky} r={16} fill="#7dd3fc" fillOpacity={0.25} />
+        <Circle cx={kx} cy={ky} r={9} fill="#ffffff" />
+      </Svg>
+      <Text style={[s.ringLabel, { color: c.muted }]}>쉬는 중</Text>
+      <Text style={[s.ringTime, { color: over ? c.link : c.ink }]}>{clockText(seconds)}</Text>
+      {target != null ? <Text style={[s.ringTarget, { color: c.muted }]}>/ {clockText(target)}</Text> : null}
+    </View>
+  );
 }
 
 const tick = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -298,7 +352,7 @@ function Elapsed({ since, c }: { since: number; c: Palette }) {
   const sec = Math.max(0, Math.floor((now - since) / 1000));
   return (
     <Text accessibilityLabel={`본운동 ${Math.floor(sec / 60)}분`} style={{ color: c.muted, fontSize: 11, fontVariant: ['tabular-nums'] }}>
-      · {clockText(sec)}
+      {clockText(sec)}
     </Text>
   );
 }
@@ -394,9 +448,15 @@ function Run({
     recordedAt: string;
     draft: { weight: string; count: string; field: 'weight' | 'count'; load: LoadDraft };
   } | null>(null);
-  /* 자세 설명 · 영상 — 운동을 옮겨도 편 채로 둔다(한 번 편 사람은 다음 운동에서도 본다) */
-  const [showForm, setShowForm] = useState(false);
+  /*
+   * 영상 — 그 운동의 첫 세트 전에는 위에 크게, 세트를 남긴 뒤에는 이름 옆 작은 칸(2026-12-07 김민 시안 A). 작은 칸을 누르면 그 운동에서 다시
+   * 크게 편다(다음 세트를 남기면 접힌다). 메모는 운동 메뉴에서 연다 — 그 운동 번호로 새로 붙여 쓰는 칸부터 보인다.
+   */
+  const [videoFor, setVideoFor] = useState<string | null>(null);
+  const [noteFor, setNoteFor] = useState<{ id: string; n: number } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  /* 칸을 미리 채운 운동(번호 · 남긴 세트 수) — 같은 운동을 다시 그릴 때 또 채우지 않게 */
+  const [prefilled, setPrefilled] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -466,7 +526,6 @@ function Run({
     };
   }, []);
 
-  const hasForm = Boolean(ex.description || ex.videoPath || ex.referenceVideoId);
   const timeLabel = ex.inMinutes ? '운동 시간' : '버틴 시간';
   const mine = useMemo(() => sets.filter((x) => x.exerciseId === ex.id).sort((a, b) => a.setNo - b.setNo), [sets, ex.id]);
   const editIndex = editing ? mine.findIndex((x) => x.setNo === editing.setNo) : -1;
@@ -876,14 +935,6 @@ function Run({
     void flush();
   };
 
-  /** '추천 95kg 담기' — 무게만(횟수는 본인이). 세트마다 목표가 다르면 그 세트의 무게와 횟수('+' 세트는 횟수를 본인이) */
-  const fillSuggested = () => {
-    if (suggestKg == null || !kgShown) return;
-    setWeight(String(displayKg(suggestKg, wUnit, ex.equipment, suggestIsMine)));
-    if (target && !target.plus) setCount(String(target.reps));
-    setError(null);
-  };
-
   const drop = async (t: ShownSet) => {
     setError(null);
     if (editing?.setNo === t.setNo) endEdit();
@@ -930,30 +981,19 @@ function Run({
     ]);
   };
 
-  const fillLast = () => {
-    if (!ex.last) return;
-    /* EX-LOAD01 — kg 칸이 있는 운동만 지난 kg 을 채운다(맨몸 운동의 옛 시험 kg 을 다시 채우지 않게) */
-    if (ex.last.weightKg != null && kgShown && lastKgOk) setWeight(String(round1(toWeight(ex.last.weightKg, wUnit))));
-    const raw = ex.isHold ? ex.last.holdSecondsDone : ex.last.repsDone;
-    const n = raw != null && ex.inMinutes ? Math.round(raw / 60) : raw;
-    if (n != null) setCount(String(n));
-    setError(null);
-  };
-
   /* 어느 칸을 움직일지 인자로 받는다 — 상태로 읽으면 칸을 고른 그 누름에서는 아직 옛 칸이다 */
+  /* 폭은 단위를 따른다(kg 2.5 · lb 5), 추천이 있는 날의 덤벨 · 케틀벨은 한 손 2kg · 2.5lb(next-weight.ts). 버티기는 5초씩, 분으로 받는 유산소와 횟수는 하나씩 */
+  const dumbbellStep = (ex.programSlot || ex.suggestedKg != null) && weightKindOf(ex.equipment) === 'dumbbell';
+  const weightStep = wUnit === 'lb' ? (dumbbellStep ? UNIT_LB.dumbbell : UNIT_LB.barbell) : dumbbellStep ? UNIT_KG.dumbbell : WEIGHT_STEP;
+  const countStep = ex.isHold && !ex.inMinutes ? 5 : 1;
   const bump = (which: 'weight' | 'count', delta: number) => {
     setField(which);
     if (which === 'weight') {
-      /* 폭은 단위를 따른다(kg 2.5 · lb 5), 추천이 있는 날의 덤벨 · 케틀벨은 한 손 2kg · 2.5lb(next-weight.ts) */
-      const dumbbell = (ex.programSlot || ex.suggestedKg != null) && weightKindOf(ex.equipment) === 'dumbbell';
-      const step = wUnit === 'lb' ? (dumbbell ? UNIT_LB.dumbbell : UNIT_LB.barbell) : dumbbell ? UNIT_KG.dumbbell : WEIGHT_STEP;
-      const next = Math.max(0, (Number(weight) || 0) + delta * step);
+      const next = Math.max(0, (Number(weight) || 0) + delta * weightStep);
       setWeight(next === 0 ? '' : String(Number(next.toFixed(1))));
     } else {
       const limit = ex.isHold ? (ex.inMinutes ? AMOUNT_LIMITS.holdSeconds / 60 : AMOUNT_LIMITS.holdSeconds) : AMOUNT_LIMITS.reps;
-      /* 버티기는 5초씩, 분으로 받는 유산소와 횟수는 하나씩 */
-      const step = ex.isHold && !ex.inMinutes ? 5 : 1;
-      const next = Math.min(limit, Math.max(0, (Number(count) || 0) + delta * step));
+      const next = Math.min(limit, Math.max(0, (Number(count) || 0) + delta * countStep));
       setCount(next === 0 ? '' : String(next));
     }
   };
@@ -1112,63 +1152,122 @@ function Run({
     ]);
   };
 
+  /*
+   * 칸을 미리 채운다(2026-12-07 시안 A — '추천 담기' 단추 대신). 처음 보는 운동이고 칸이 비어 있으면 추천(내 목표) 무게, 없으면 지난 무게와
+   * 처방 횟수. 세트마다 목표가 다른 프로그램(% 방식)은 세트를 남길 때마다 그 세트의 목표로('+' 세트는 횟수를 본인이). 고치는 중 · 숫자 없는 운동은
+   * 건드리지 않는다. 바뀐 것을 그린 그 차례에 한 번만 셈한다(React 의 '앞 차례 값으로 상태 맞추기').
+   */
+  const prefillKey = ex.setTargets ? `${ex.id}:${mine.length}` : ex.id;
+  const suggestText = kgShown && suggestKg != null ? String(displayKg(suggestKg, wUnit, ex.equipment, suggestIsMine)) : null;
+  if (prefilled !== prefillKey && !editing) {
+    setPrefilled(prefillKey);
+    const empty = weight === '' && count === '';
+    const lastMine = mine[mine.length - 1];
+    const fresh = empty && mine.length === 0;
+    if (!noInput && empty && lastMine && !(ex.setTargets != null && target != null)) {
+      /* 다시 연 판 — 칸이 비었으면 이 운동의 마지막 세트 그대로 */
+      if (kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
+      const n = lastMine.holdSeconds ?? lastMine.reps;
+      if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
+    } else if (!noInput && (fresh || (ex.setTargets != null && target != null))) {
+      if (suggestText != null) setWeight(suggestText);
+      else if (fresh && kgShown && lastKgOk && ex.last?.weightKg != null) setWeight(String(round1(toWeight(ex.last.weightKg, wUnit))));
+      const planned = target ? (target.plus ? null : target.reps) : plannedAmountOrNull(ex);
+      const n = planned != null && ex.isHold && ex.inMinutes ? Math.round(planned / 60) : planned;
+      if (n != null && n > 0) setCount(String(n));
+    }
+  }
   /* EX-LOAD01 — kg 칸은 계약이 무게를 받을 때만, 이름도 계약이 말한다('무게(봉 포함)' · '무게(한 손 · 한 개)' · '케이블 머신 설정값') */
   const fields = [
     ...(kgShown
-      ? [{ key: 'weight' as const, label: `${kgLabel(contract, loadDraft.variant)}${!kgNeeded ? ' (없으면 비워두세요)' : ''}`, value: weight, unit: wUnit }]
+      ? [
+          {
+            key: 'weight' as const,
+            label: kgLabel(contract, loadDraft.variant),
+            /* 칸의 값이 추천(내 목표) 그대로면 그 표시 */
+            tag: suggestText != null && weight === suggestText ? (suggestIsMine ? '목표' : '추천') : null,
+            value: weight,
+            unit: wUnit,
+            step: String(weightStep),
+          },
+        ]
       : []),
-    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', value: count, unit: countLabel },
+    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', tag: null, value: count, unit: countLabel, step: String(countStep) },
   ];
-  const nextTitle = at < list.length - 1 ? list[at + 1].title : null;
   const bundle =
     (ex.programSlot?.group && (list[at - 1]?.restSeconds ?? Infinity) <= BUNDLE_SHORT_REST) ||
     (list[at + 1]?.programSlot?.group && (ex.restSeconds ?? Infinity) <= BUNDLE_SHORT_REST);
   const warmup = ex.programSlot?.slot === 'bigLower' && wUnit === 'kg' ? warmupLine(ex.setTargets?.[0]?.kg ?? ex.suggestedKg) : null;
   const shown = (kg: number) => (wUnit === 'lb' ? roundForDisplay(kg, 'lb', weightKindOf(ex.equipment)) : kg);
+  /* 영상 — 첫 세트 전(고치는 중 아님)이나 작은 칸을 누른 운동이면 위에 크게 */
+  const hasVideo = Boolean(ex.videoPath || ex.referenceVideoId);
+  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0) || videoFor === ex.id);
+  /* 처방 밑 '지난번' 한 줄 */
+  const lastLine = ex.last
+    ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${
+        ex.isHold ? (ex.last.holdSecondsDone != null ? formatSeconds(ex.last.holdSecondsDone) : '?') : `${ex.last.repsDone ?? '?'}회`
+      }`
+    : null;
+  /* 워밍업 계단 — 첫 세트 전에만 목록 맨 위 W 줄(안내 꼬리 글은 뗀다) */
+  const warmText = mine.length === 0 && editIndex < 0 ? (warmup?.replace(/ · 적지 않아도 돼요$/, '') ?? ex.warmupNote?.replace(/^워밍업 /, '') ?? null) : null;
+  /*
+   * 아직 안 한 세트 줄 — 지금 세트(칸의 값)와 남은 처방 세트. 세트마다 목표가 다른 프로그램이면 그 세트의 목표. 처방을 다 채웠으면 없음
+   * (그때는 끝에 '+ 세트 더'). 고치는 중에는 칸이 그 세트 값이라 지금 세트도 처방 양으로 적는다.
+   */
+  const filled = ex.plannedSets != null && ex.plannedSets > 0 && mine.length >= ex.plannedSets && !extra.has(ex.id);
+  const plannedText = noInput
+    ? ex.isHold
+      ? formatSeconds(plannedAmount(ex))
+      : `${plannedAmount(ex)}회`
+    : `${plannedAmountOrNull(ex) != null && ex.isHold && ex.inMinutes ? Math.round(plannedAmountOrNull(ex)! / 60) : (plannedAmountOrNull(ex) ?? '—')}${countLabel}`;
+  const liveText = noInput || editIndex >= 0 ? plannedText : `${kgShown && weight !== '' ? `${weight}${wUnit} × ` : ''}${count === '' ? '—' : count}${countLabel}`;
+  const upcoming: { no: number; text: string; now: boolean }[] = [];
+  if (!filled) {
+    for (let i = mine.length; i < Math.max(mine.length + 1, ex.plannedSets ?? 0); i++) {
+      const t = i === mine.length && editIndex < 0 ? null : ex.setTargets?.[i];
+      upcoming.push({
+        no: i + 1,
+        now: i === mine.length,
+        text: t ? `${t.kg != null && kgShown ? `${shown(t.kg)}${wUnit} × ` : ''}${t.reps}${t.plus ? '+' : ''}회` : liveText,
+      });
+    }
+  }
 
   return (
     <View style={[s.fill, { backgroundColor: c.page }]}>
       {/* 옆으로 쓸어 닫기는 끈다 — 기구를 든 손이 화면 끝을 스쳐 운동 화면이 닫혔다. 나가기는 ✕ 로 */}
       <Stack.Screen options={{ gestureEnabled: false }} />
       <KeyboardAvoidingView behavior="padding" style={s.fill}>
-        {/* ─────────── 위: 보는 곳 ─────────── */}
-        <View style={[s.header, { paddingTop: inset.top + 8, backgroundColor: c.card, borderBottomColor: c.line }]}>
+        {/* ─────────── 위: ✕ · 진행(누르면 오늘 목록) · 목록 ─────────── 운동 마치기는 운동 메뉴(⋯)와 큰 단추에 */}
+        <View style={[s.header, { paddingTop: inset.top + 8 }]}>
           <Press onPress={() => consumeOrgReturn() || leave(TRAINING_HOME_HREF)} accessibilityRole="button" accessibilityLabel="나가기" style={s.iconBtn}>
             <View style={[s.circle, { backgroundColor: c.chip }]}>
-              <Icon name="x" size={14} color={c.muted} />
+              <Icon name="x" size={15} color={c.muted} />
             </View>
           </Press>
-          {/* 진행 막대 · 목록 단추 — 누르면 오늘 목록. 운동마다 한 칸이 세트를 남길수록 찬다 */}
-          <Press onPress={() => openSheet('list')} accessibilityRole="button" accessibilityLabel="오늘 운동 목록 열기" style={s.progress}>
-            <View style={[s.listPill, { backgroundColor: c.action + '1f', flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-              {/* 웹 ListOrdered 그림 */}
-              <SymbolView name="list.number" size={13} tintColor={c.link} />
-              <Text style={[s.smallBold, { color: c.link }]}>
-                목록 {at + 1}/{list.length}
+          <Press onPress={() => openSheet('list')} accessibilityRole="button" accessibilityLabel={`${themeLabel} · ${at + 1}/${list.length} · 오늘 운동 목록 열기`} style={s.progress}>
+            <View style={s.progressTop}>
+              <Text style={[s.tinyBold, { color: c.muted }]}>
+                {at + 1} / {list.length}
               </Text>
+              <Elapsed since={startedMs} c={c} />
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Text numberOfLines={1} style={[s.tiny, { color: c.muted, flexShrink: 1 }]}>
-                  {themeLabel}
-                </Text>
-                <Elapsed since={startedMs} c={c} />
-              </View>
-              <View style={s.segments}>
-                {list.map((item, i) => {
-                  const n = setCounts.get(item.id) ?? 0;
-                  const fill = n === 0 ? 0 : item.plannedSets ? Math.min(1, n / item.plannedSets) : 1;
-                  return (
-                    <View key={item.id} style={[s.segment, { backgroundColor: i === at ? c.sky + '40' : c.line }]}>
-                      <View style={{ width: `${fill * 100}%`, height: '100%', backgroundColor: c.action, borderRadius: 2 }} />
-                    </View>
-                  );
-                })}
-              </View>
+            <View style={s.segments}>
+              {list.map((item, i) => {
+                const n = setCounts.get(item.id) ?? 0;
+                const fill = n === 0 ? 0 : item.plannedSets ? Math.min(1, n / item.plannedSets) : 1;
+                return (
+                  <View key={item.id} style={[s.segment, { backgroundColor: i === at ? c.sky + '40' : c.line }]}>
+                    <View style={{ width: `${fill * 100}%`, height: '100%', backgroundColor: c.action, borderRadius: 2 }} />
+                  </View>
+                );
+              })}
             </View>
           </Press>
-          <Press onPress={openFinish} disabled={ending} accessibilityRole="button" style={[s.endPill, { backgroundColor: c.chip }]}>
-            <Text style={[s.smallBold, { color: c.ink }]}>{ending ? '정리 중' : '운동 종료'}</Text>
+          <Press onPress={() => openSheet('list')} accessibilityRole="button" accessibilityLabel="오늘 운동 목록" style={s.iconBtn}>
+            <View style={[s.circle, { backgroundColor: c.chip }]}>
+              <Icon name="list" size={16} color={c.muted} />
+            </View>
           </Press>
         </View>
 
@@ -1215,19 +1314,45 @@ function Run({
           </Press>
         ) : null}
 
-        <ScrollView ref={scrollRef} style={s.fill} contentContainerStyle={[s.content, READABLE]} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} style={s.fill} contentContainerStyle={[s.content, READABLE, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled">
+          {/* 영상 — 이 운동의 첫 세트 전(또는 작은 칸을 눌렀을 때)에는 위에 크게. 운동마다 새 재생기(앞 운동 영상이 이어 돌지 않게) */}
+          {bigVideo ? (
+            <View style={s.video}>
+              <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
+            </View>
+          ) : null}
           <View style={s.titleRow}>
-            <Text style={[s.title, { color: c.ink }]}>
-              {ex.title}
-              {starred(ex.id) ? <Text style={{ color: c.link, fontSize: 18 }}> ★</Text> : null}
-            </Text>
-            {/* 지금 운동 메뉴 — 즐겨찾기 · 교체(기록 전) / 추가(기록 후) · 운동 마치기(시안 07: 자주 하는 세트 기록을 앞에 두고 나머지는 한 곳에) */}
+            {hasVideo && !bigVideo ? (
+              <Press onPress={() => setVideoFor(ex.id)} accessibilityRole="button" accessibilityLabel="자세 영상 크게 보기" style={[s.thumb, { backgroundColor: c.card }]}>
+                {ex.thumbUrl ? <Image source={{ uri: ex.thumbUrl }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} /> : null}
+                <View style={s.thumbPlay}>
+                  <Icon name="play" size={13} color="#ffffff" fill="#ffffff" strokeWidth={0} />
+                </View>
+              </Press>
+            ) : null}
+            {/* 처방 줄 — 내 목표를 바꿀 수 있는 운동이면 눌러서 목표 창 */}
             <Press
-              onPress={() => setMenu(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`${ex.title} 메뉴`}
-              style={[s.iconBtn, { marginTop: 2 }]}
+              onPress={ex.target ? () => openSheet('target') : undefined}
+              disabled={!ex.target}
+              accessibilityRole={ex.target ? 'button' : 'text'}
+              accessibilityLabel={`${ex.title}. ${ex.prescription ?? ''}${ex.target ? ', 목표를 바꾸려면 누르세요' : ''}`}
+              style={{ flex: 1, minWidth: 0 }}
             >
+              <Text style={[s.title, { color: c.ink }]}>
+                {ex.title}
+                {starred(ex.id) ? <Text style={{ color: c.link, fontSize: 18 }}> ★</Text> : null}
+              </Text>
+              {ex.prescription || lastLine ? (
+                <Text style={[s.sub, { color: c.muted }]}>
+                  {ex.target?.override ? <Text style={{ color: c.link, fontWeight: '700' }}>내 목표 · </Text> : null}
+                  {ex.prescription}
+                  {ex.perSide && !ex.prescription?.includes('좌우 각각') ? ' (좌우 각각)' : ''}
+                  {lastLine ? `${ex.prescription ? '\n' : ''}${lastLine}` : ''}
+                </Text>
+              ) : null}
+            </Press>
+            {/* 지금 운동 메뉴 — 즐겨찾기 · 바꾸기/추가 · 목표 · 메모 · 내 기록 · 운동 설명 · 마치기 */}
+            <Press onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={`${ex.title} 메뉴`} style={s.iconBtn}>
               <View style={[s.circle, { backgroundColor: c.chip, width: 36, height: 36, borderRadius: 18 }]}>
                 <Icon name="ellipsis" size={18} color={c.ink} />
               </View>
@@ -1241,27 +1366,10 @@ function Run({
               </Text>
             </Press>
           ) : null}
-          {ex.prescription || ex.target ? (
-            <Press
-              onPress={ex.target ? () => openSheet('target') : undefined}
-              disabled={!ex.target}
-              accessibilityRole={ex.target ? 'button' : 'text'}
-              accessibilityLabel={ex.target ? `목표 ${ex.prescription ?? ''}, 바꾸려면 누르세요` : undefined}
-              style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, minHeight: ex.target ? 44 : undefined }}
-            >
-              <Text style={[s.body, { color: c.muted, flex: 1 }]}>
-                {ex.target?.override ? <Text style={{ color: c.link, fontWeight: '700' }}>내 목표 · </Text> : null}
-                {ex.prescription}
-                {/* 처방 줄에 이미 '(좌우 각각)'이 있으면 다시 붙이지 않는다 */}
-                {ex.perSide && !ex.prescription?.includes('좌우 각각') ? ' (좌우 각각)' : ''}
-              </Text>
-              {ex.target ? <Text style={[s.smallBold, { color: c.link, paddingTop: 2 }]}>목표 ›</Text> : null}
-            </Press>
-          ) : null}
           {isOptionalProgramExercise(ex) ? (
             <View style={s.optional}>
               <Text style={[s.tag, { color: c.ink, backgroundColor: c.chip }]}>선택</Text>
-              <Text style={[s.small, { color: c.muted, flex: 1 }]}>메디신볼을 못 던지면 건너뛰어도 돼요</Text>
+              <View style={{ flex: 1 }} />
               {at < list.length - 1 ? (
                 <Press onPress={() => goTo(at + 1)} accessibilityRole="button" style={s.textBtn}>
                   <Text style={[s.smallBold, { color: c.link }]}>건너뛰기</Text>
@@ -1269,18 +1377,13 @@ function Run({
               ) : null}
             </View>
           ) : null}
-          {warmup ? <Text style={[s.small, { color: c.muted }]}>{warmup}</Text> : null}
-          {bundle ? <Text style={[s.small, { color: c.muted }]}>바로 이어서 · 한 세트씩 번갈아 해요</Text> : null}
-          {target ? (
-            <Text style={[s.bodyBold, { color: c.ink, marginTop: 4 }]}>
-              이번 세트 · {target.reps}회{target.plus ? '+' : ''}
-              {target.kg != null ? ` · ${shown(target.kg)}${wUnit}` : ''}
-            </Text>
-          ) : null}
-          {ex.plannedSets != null && ex.plannedSets > 0 ? <SetDots planned={ex.plannedSets} done={mine.length} c={c} /> : null}
+          {bundle ? <Text style={[s.small, { color: c.muted }]}>번갈아 한 세트씩</Text> : null}
 
-          {/* 내 메모 — 할 때마다 떠올려야 하는 것이라 이름 바로 밑에 */}
+          {/* 내 메모 — 있으면 이름 밑에(할 때마다 떠올릴 것), 남기기는 운동 메뉴에서 */}
           <NoteBox
+            key={`${ex.id}-${noteFor?.id === ex.id ? noteFor.n : 0}`}
+            quiet
+            startOpen={noteFor?.id === ex.id}
             leaving={doneId != null}
             exerciseId={ex.id}
             note={notes[ex.id] ?? null}
@@ -1294,72 +1397,6 @@ function Run({
             }
             c={c}
           />
-
-          {/* 자세 · 영상과 내 기록 — 웹 session-client 와 같은 두 칸(자세 영상이 없는 운동은 내 기록 한 칸). 내 기록은 지금 판을 뺀 지난 기록 */}
-          <View style={s.formRow}>
-            {hasForm ? (
-              <Press
-                onPress={() => setShowForm((v) => !v)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: showForm }}
-                style={[s.formBtn, { backgroundColor: c.card }]}
-              >
-                <Text style={[s.smallBold, { color: showForm ? c.link : c.ink }]}>{showForm ? '자세 설명 접기' : 'ⓘ 자세·영상 보기'}</Text>
-              </Press>
-            ) : null}
-            <Press
-              onPress={() => setShowHistory((v) => !v)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showHistory }}
-              style={[s.formBtn, { backgroundColor: c.card }]}
-            >
-              <Text style={[s.smallBold, { color: showHistory ? c.link : c.ink }]}>{showHistory ? '내 기록 접기' : '내 기록'}</Text>
-            </Press>
-          </View>
-          {showForm && hasForm ? (
-            <View style={[s.formBox, { backgroundColor: c.card, boxShadow: c.float }]}>
-              {/* 운동마다 새 재생기 — 같은 자리라 앞 운동의 영상이 다음 운동에서도 돌지 않게. 웹 LibraryVideo 처럼 미리보기 그림 → 눌러 재생 */}
-              <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
-              {/* 싱커위키 낱말(SINKER-WIKI01) — 설명 글자는 그대로, 아는 말만 눌러 뜻 창(같은 화면 위 Modal)을 연다. 이 판의 세트 값 · 시계 · 영상은 그대로 */}
-              {ex.description ? <WorkoutWikiDescription key={ex.id} text={ex.description} c={c} /> : null}
-              {/* 운동 상세 — 위에 쌓여 이 판(입력 중인 세트 · 쉬는 시계 · 지금 운동)은 그대로. 오늘 배정된 구성을 같이 넘긴다 */}
-              <Press
-                onPress={() =>
-                  router.push({
-                    pathname: '/library/exercise/[id]',
-                    params: {
-                      id: ex.id,
-                      session: sessionId,
-                      today: ex.prescription
-                        ? `${ex.prescription}${ex.perSide && !ex.prescription.includes('좌우 각각') ? ' (좌우 각각)' : ''}`
-                        : '',
-                    },
-                  } as Href)
-                }
-                accessibilityRole="link"
-                style={[s.textBtn, { alignSelf: 'flex-start', paddingHorizontal: 0 }]}
-              >
-                <Text style={[s.smallBold, { color: c.link }]}>운동 상세 ›</Text>
-              </Press>
-            </View>
-          ) : null}
-          {showHistory ? (
-            <View style={[s.formBox, { backgroundColor: c.card, boxShadow: c.float }]}>
-              <HistoryPanel key={ex.id} exerciseId={ex.id} excludeSessionId={sessionId} unit={wUnit} c={c} />
-            </View>
-          ) : null}
-
-          {ex.last ? (
-            <Text style={[s.small, { color: c.muted, marginTop: 4 }]}>
-              지난번 {ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}
-              {ex.isHold
-                ? ex.last.holdSecondsDone != null
-                  ? formatSeconds(ex.last.holdSecondsDone)
-                  : '?'
-                : `${ex.last.repsDone ?? '?'}회`}{' '}
-              ({ex.last.date.slice(5).replace('-', '월 ')}일)
-            </Text>
-          ) : null}
 
           {/* EX-LOAD01 — 이번 세트 장비(밴드 · 역할 · 기구 이름 · 양손 다른 무게 · 밴드/무게 고르기). 계약이 그런 칸을 말할 때만 보인다 */}
           <View
@@ -1389,123 +1426,147 @@ function Run({
             />
           </View>
 
-          {/* 오늘 이 운동에서 남긴 세트 — 줄을 누르면 고치고, 오른쪽 휴지통은 지운다 */}
-          <View style={{ marginTop: 16 }}>
-            {mine.length === 0 ? (
-              <Text style={[s.empty, { backgroundColor: c.card, color: c.muted }]}>첫 세트를 마치면 여기에 쌓여요.</Text>
-            ) : (
-              <>
-              {/* EX-LOAD01-R1 — 남긴 세트는 '한 것'(목표와 따로). 목표를 바꿔도 여기는 그대로다 */}
-              <Text style={[s.targetLine, { color: c.muted, textAlign: 'left', fontWeight: '700' }]}>한 것</Text>
-              <View style={[s.setList, { backgroundColor: c.card, boxShadow: c.float }]}>
-                {mine.map((x, i) => {
-                  const fixingThis = i === editIndex;
-                  /* EX-LOAD01 — 무게 글은 그 세트에 실제로 쓴 것: kg(받는 운동만) · 양손 다른 무게 · 밴드 · 기구 이름. 받지 않는 운동의 옛 kg 은 흐리게 따로 */
-                  const lt = setLoadText(x, contract, wUnit);
-                  return (
-                    <View key={x.setNo} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null}>
-                    <View
-                      style={[
-                        s.setRow,
-                        fixingThis ? { backgroundColor: c.action + '14' } : null,
-                      ]}
-                    >
-                      <Press
-                        onPress={() => startEdit(x)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: fixingThis }}
-                        accessibilityHint={fixingThis ? '고치는 중. 다시 누르면 그만둬요' : '눌러서 고치기'}
-                        style={s.setMain}
-                      >
-                        <View style={[s.setNo, { backgroundColor: fixingThis ? c.action : c.chip }]}>
-                          <Text style={[s.tinyBold, { color: fixingThis ? c.onAction : c.muted }]}>{i + 1}</Text>
-                        </View>
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
-                            {lt.kg ? `${lt.kg} × ` : ''}
-                            {x.holdSeconds != null ? formatSeconds(x.holdSeconds) : `${x.reps}회`}
-                          </Text>
-                          {lt.detail ? (
-                            <Text numberOfLines={2} style={[s.tiny, { color: c.muted }]}>
-                              {lt.detail}
-                            </Text>
-                          ) : null}
-                          {lt.excludedKg != null ? (
-                            <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
-                          ) : null}
-                        </View>
-                        {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
-                        {x.rir != null ? (
-                          <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text>
-                        ) : null}
-                        {x.held ? (
-                          <View accessibilityLabel="확인이 필요한 세트" style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                            <SymbolView name="exclamationmark.triangle" size={11} tintColor={c.danger} />
-                            <Text style={[s.tinyBold, { color: c.danger }]}>확인</Text>
-                          </View>
-                        ) : x.pending ? (
-                          <View accessibilityLabel="아직 서버에 안 간 세트" style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                            <SymbolView name="icloud.slash" size={11} tintColor={c.warn} />
-                            <Text style={[s.tinyBold, { color: c.warn }]}>대기</Text>
-                          </View>
-                        ) : null}
-                        <Icon name="pencil" size={16} color={fixingThis ? c.link : c.muted} />
-                      </Press>
-                      <Press
-                        onPress={() => void drop(x)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${i + 1}세트 지우기`}
-                        style={s.iconBtn}
-                      >
-                        <Icon name="trash2" size={18} color={c.muted} />
-                      </Press>
+          {/*
+            세트 한 목록(시안 A) — 워밍업(W) · 남긴 세트(✓, 누르면 고치기) · 지금 세트(칸의 값) · 남은 처방 세트. 처방을 다 채우면 끝에 '+ 세트 더'.
+            지우기는 고치는 중에 아래 단추 줄에서.
+          */}
+          <View style={[s.setList, { backgroundColor: c.card, boxShadow: c.float, marginTop: 12 }]}>
+            {warmText ? (
+              <View style={s.warmRow}>
+                <Text style={[s.warmMark, { color: c.muted }]}>W</Text>
+                <Text numberOfLines={2} style={[s.small, { color: c.muted, flex: 1 }]}>
+                  {warmText}
+                </Text>
+              </View>
+            ) : null}
+            {mine.map((x, i) => {
+              const fixingThis = i === editIndex;
+              /* EX-LOAD01 — 무게 글은 그 세트에 실제로 쓴 것: kg(받는 운동만) · 양손 다른 무게 · 밴드 · 기구 이름. 받지 않는 운동의 옛 kg 은 흐리게 따로 */
+              const lt = setLoadText(x, contract, wUnit);
+              return (
+                <View key={x.setNo} style={i > 0 || warmText ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null}>
+                  <Press
+                    onPress={() => startEdit(x)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: fixingThis }}
+                    accessibilityLabel={`${i + 1}세트 ${lt.kg ? `${lt.kg} ` : ''}${x.holdSeconds != null ? formatSeconds(x.holdSeconds) : `${x.reps}회`}`}
+                    accessibilityHint={fixingThis ? '고치는 중. 다시 누르면 그만둬요' : '눌러서 고치기 · 지우기'}
+                    style={[s.setRow, fixingThis ? { backgroundColor: c.action + '1f' } : null]}
+                  >
+                    <View style={[s.setNo, { backgroundColor: fixingThis ? c.action : c.ok + '2e' }]}>
+                      <Icon name={fixingThis ? 'pencil' : 'check'} size={14} color={fixingThis ? c.onAction : c.ok} strokeWidth={3} />
                     </View>
-                    {/*
-                      EX-LOAD01 — 붙든 세트: 서버가 받지 않았거나 저장했다는 확인이 없다. 지우지 않고 까닭을 보이고, [고치기](다시 담으면 다시 보냄) ·
-                      [버리기](폰에서만 뺀다, 묻고 나서). 계정을 모르는 세트는 고치면 지금 계정 것이 되므로 버리기만.
-                    */}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
+                        {lt.kg ? `${lt.kg} × ` : ''}
+                        {x.holdSeconds != null ? formatSeconds(x.holdSeconds) : `${x.reps}회`}
+                      </Text>
+                      {lt.detail ? (
+                        <Text numberOfLines={2} style={[s.tiny, { color: c.muted }]}>
+                          {lt.detail}
+                        </Text>
+                      ) : null}
+                      {lt.excludedKg != null ? (
+                        <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
+                      ) : null}
+                    </View>
+                    {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
+                    {x.rir != null ? <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text> : null}
                     {x.held ? (
-                      <View style={[s.held, { backgroundColor: c.danger + '12' }]}>
-                        <Text style={[s.small, { color: c.danger }]}>{x.held.message}</Text>
-                        <View style={{ flexDirection: 'row', gap: 4 }}>
-                          {x.held.code !== 'OWNER_UNKNOWN' ? (
-                            <Press onPress={() => startEdit(x)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 고치기`} style={s.textBtn}>
-                              <Text style={[s.smallBold, { color: c.link }]}>고치기</Text>
-                            </Press>
-                          ) : null}
-                          <Press onPress={() => discardHeld(x)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 버리기`} style={s.textBtn}>
-                            <Text style={[s.smallBold, { color: c.danger }]}>버리기</Text>
-                          </Press>
-                        </View>
+                      <View accessibilityLabel="확인이 필요한 세트" style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                        <SymbolView name="exclamationmark.triangle" size={11} tintColor={c.danger} />
+                        <Text style={[s.tinyBold, { color: c.danger }]}>확인</Text>
+                      </View>
+                    ) : x.pending ? (
+                      <View accessibilityLabel="아직 서버에 안 간 세트" style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                        <SymbolView name="icloud.slash" size={11} tintColor={c.warn} />
+                        <Text style={[s.tinyBold, { color: c.warn }]}>대기</Text>
                       </View>
                     ) : null}
+                  </Press>
+                  {/*
+                    EX-LOAD01 — 붙든 세트: 서버가 받지 않았거나 저장했다는 확인이 없다. 지우지 않고 까닭을 보이고, [고치기](다시 담으면 다시 보냄) ·
+                    [버리기](폰에서만 뺀다, 묻고 나서). 계정을 모르는 세트는 고치면 지금 계정 것이 되므로 버리기만.
+                  */}
+                  {x.held ? (
+                    <View style={[s.held, { backgroundColor: c.danger + '12' }]}>
+                      <Text style={[s.small, { color: c.danger }]}>{x.held.message}</Text>
+                      <View style={{ flexDirection: 'row', gap: 4 }}>
+                        {x.held.code !== 'OWNER_UNKNOWN' ? (
+                          <Press onPress={() => startEdit(x)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 고치기`} style={s.textBtn}>
+                            <Text style={[s.smallBold, { color: c.link }]}>고치기</Text>
+                          </Press>
+                        ) : null}
+                        <Press onPress={() => discardHeld(x)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 버리기`} style={s.textBtn}>
+                          <Text style={[s.smallBold, { color: c.danger }]}>버리기</Text>
+                        </Press>
+                      </View>
                     </View>
-                  );
-                })}
+                  ) : null}
+                </View>
+              );
+            })}
+            {upcoming.map((u, k) => (
+              <View
+                key={`u${u.no}`}
+                style={[
+                  s.setRow,
+                  mine.length > 0 || warmText || k > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null,
+                  u.now ? { backgroundColor: c.sky + '17' } : null,
+                ]}
+              >
+                <View style={[s.setNo, { backgroundColor: u.now ? c.action : c.chip }]}>
+                  <Text style={[s.tinyBold, { color: u.now ? c.onAction : c.muted }]}>{u.no}</Text>
+                </View>
+                <Text numberOfLines={1} style={[s.setLine, { color: u.now ? c.ink : c.muted, flex: 1 }]}>
+                  {u.text}
+                </Text>
               </View>
-              </>
-            )}
+            ))}
+            {targetMet ? (
+              <Press
+                onPress={() => setExtra((prev) => new Set(prev).add(ex.id))}
+                accessibilityRole="button"
+                style={[s.moreRow, { borderTopColor: c.line }]}
+              >
+                <Icon name="plus" size={15} color={c.link} strokeWidth={2.6} />
+                <Text style={[s.smallBold, { color: c.link }]}>세트 더</Text>
+              </Press>
+            ) : null}
           </View>
+
+          {showHistory ? (
+            <View style={[s.formBox, { backgroundColor: c.card, boxShadow: c.float }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>내 기록</Text>
+                <Press onPress={() => setShowHistory(false)} accessibilityRole="button" accessibilityLabel="내 기록 닫기" style={s.iconBtn}>
+                  <Icon name="x" size={16} color={c.muted} />
+                </Press>
+              </View>
+              <HistoryPanel key={ex.id} exerciseId={ex.id} excludeSessionId={sessionId} unit={wUnit} c={c} />
+            </View>
+          ) : null}
+
+          {/* 쉬는 시계 — 목록 밑 남은 자리 한가운데(시안 A 링). 숫자판을 연 작은 화면에서는 접는다 */}
+          {resting && lastAt && !(pad && short) ? (
+            <View style={s.ringSlot}>
+              <RestRing since={lastAt} target={restTarget} c={c} />
+            </View>
+          ) : null}
         </ScrollView>
 
         {/* ─────────── 아래: 누르는 곳 ─────────── 자판이 떠 있는 동안은 감춘다(메모를 쓰는 중) */}
         {!keyboard ? (
-          <View style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingHorizontal: barSide, backgroundColor: c.card, borderTopColor: c.line }]}>
-            {resting && lastAt && !(pad && short) ? <LiveRestPill since={lastAt} target={restTarget} c={c} /> : null}
+          <View style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingHorizontal: barSide }]}>
             {error ? <Text style={[s.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
 
             {askRir && askRir.exerciseId === ex.id && editIndex < 0 ? (
               <RirQuestion setNo={askRir.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={answerRir} c={c} />
             ) : (
               <>
-                {noInput && editIndex < 0 ? (
-                  <Text style={[s.small, s.center, { color: c.muted }]}>
-                    {ex.prescription ? `${ex.prescription} · ` : ''}숫자 없이 세트만 체크해요
-                  </Text>
-                ) : null}
                 {/*
                   EX-LOAD01 — 무게 칸은 그 운동의 장비가 무게를 받을 때만(얼린 기록 계약). 맨몸 · 받침 · 밴드는 횟수 · 시간만 — 조끼를 입는 변형은
-                  검토한 '무게를 더한 맨몸 변형'으로 따로 받는다. ± 는 자판 없이 2.5kg 만 올릴 때
+                  검토한 '무게를 더한 맨몸 변형'으로 따로 받는다
                 */}
                 {!noInput && plan.notice && !variantAsk ? <LoadNotice text={plan.notice} c={c} /> : null}
                 {(loadSummary || variantAsk) && !pad ? (
@@ -1521,49 +1582,61 @@ function Run({
                     </Text>
                   </Press>
                 ) : null}
-                {!noInput
-                  ? fields.map((f) => (
-                      <View key={f.key} style={s.fieldRow}>
-                        <Pressable
-                          onPress={() => bump(f.key, -1)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${f.label} 줄이기`}
-                          style={({ pressed }) => [s.step, { backgroundColor: c.chip, opacity: pressed ? 0.6 : 1 }]}
-                        >
-                          <Text style={[s.stepText, { color: c.ink }]}>−</Text>
-                        </Pressable>
-                        <Press
-                          onPress={() => {
-                            setField(f.key);
-                            setPad(true);
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${f.label} ${f.value || '비어 있음'}`}
-                          style={[
-                            s.field,
-                            { backgroundColor: pad && activeField === f.key ? c.sky + '1a' : c.chip },
-                            pad && activeField === f.key ? { borderWidth: 2, borderColor: c.sky } : null,
-                          ]}
-                        >
-                          <Text numberOfLines={1} style={[s.small, { color: c.muted, flexShrink: 1 }]}>
-                            {f.label}
-                          </Text>
-                          <Text style={[s.fieldValue, { color: f.value === '' ? c.line : c.ink }]}>
-                            {f.value === '' ? '—' : f.value}
-                            <Text style={[TYPE.unit, { color: c.muted }]}> {f.unit}</Text>
-                          </Text>
-                        </Press>
-                        <Pressable
-                          onPress={() => bump(f.key, 1)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${f.label} 늘리기`}
-                          style={({ pressed }) => [s.step, { backgroundColor: c.chip, opacity: pressed ? 0.6 : 1 }]}
-                        >
-                          <Text style={[s.stepText, { color: c.ink }]}>+</Text>
-                        </Pressable>
-                      </View>
-                    ))
-                  : null}
+                {editIndex >= 0 && editingExcludedKg != null ? (
+                  <Text style={[s.small, s.center, { color: c.link }]}>기록된 무게({formatWeight(editingExcludedKg, wUnit)})는 이 운동에서 쓰지 않아 고치면 빠져요</Text>
+                ) : null}
+
+                {/* 무게 · 횟수 칸(시안 3-a) — 숫자를 누르면 숫자판, 밑의 둥근 −/+ 는 그 사이 글자(한 칸 크기)만큼 */}
+                {!noInput ? (
+                  <View style={[s.fieldCard, { backgroundColor: c.card }]}>
+                    {fields.map((f, i) => (
+                      <Fragment key={f.key}>
+                        {i > 0 ? <Text style={[s.times, { color: c.muted }]}>×</Text> : null}
+                        <View style={s.fieldCol}>
+                          <Press
+                            onPress={() => {
+                              setField(f.key);
+                              setPad(true);
+                            }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${f.label} ${f.value || '비어 있음'}${f.tag ? `, ${f.tag}` : ''}`}
+                            style={[s.valueBox, { backgroundColor: c.page, borderColor: pad && activeField === f.key ? c.sky : c.line }]}
+                          >
+                            <Text numberOfLines={1} style={[s.valueLabel, { color: c.muted }]}>
+                              {f.label}
+                              {f.tag ? <Text style={{ color: c.link }}> · {f.tag}</Text> : null}
+                            </Text>
+                            <Text numberOfLines={1} style={[s.valueText, { color: f.value === '' ? c.line : c.ink }]}>
+                              {f.value === '' ? '—' : f.value}
+                              <Text style={[s.valueUnit, { color: c.muted }]}> {f.unit}</Text>
+                            </Text>
+                          </Press>
+                          <View style={s.stepRow}>
+                            <Pressable
+                              onPress={() => bump(f.key, -1)}
+                              hitSlop={6}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${f.label} ${f.step} 줄이기`}
+                              style={({ pressed }) => [s.stepDot, { backgroundColor: c.chip, opacity: pressed ? 0.6 : 1 }]}
+                            >
+                              <Icon name="minus" size={16} color={c.ink} strokeWidth={2.6} />
+                            </Pressable>
+                            <Text style={[s.stepSize, { color: c.muted }]}>{f.step}</Text>
+                            <Pressable
+                              onPress={() => bump(f.key, 1)}
+                              hitSlop={6}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${f.label} ${f.step} 늘리기`}
+                              style={({ pressed }) => [s.stepDot, { backgroundColor: c.chip, opacity: pressed ? 0.6 : 1 }]}
+                            >
+                              <Icon name="plus" size={16} color={c.ink} strokeWidth={2.6} />
+                            </Pressable>
+                          </View>
+                        </View>
+                      </Fragment>
+                    ))}
+                  </View>
+                ) : null}
 
                 {pad && !noInput ? (
                   <View style={[s.padBox, { backgroundColor: c.chip }]}>
@@ -1586,96 +1659,49 @@ function Run({
                   </View>
                 ) : null}
 
-                {!pad && !noInput ? (
-                  editIndex >= 0 ? (
-                    <View style={[s.editing, { backgroundColor: c.action + '1a' }]}>
-                      <Text style={[s.small, { color: c.link, flex: 1 }]}>
-                        ✎ {editIndex + 1}세트를 고치는 중이에요
-                        {editingExcludedKg != null
-                          ? `\n기록된 무게(${formatWeight(editingExcludedKg, wUnit)})는 이 운동에서 쓰지 않아 고치면 빠져요`
-                          : ''}
-                      </Text>
-                      <Press onPress={endEdit} accessibilityRole="button" style={s.textBtn}>
-                        <Text style={[s.smallBold, { color: c.link }]}>그만두기</Text>
-                      </Press>
-                    </View>
-                  ) : suggestKg != null && kgShown ? (
-                    <View>
-                      <Press onPress={fillSuggested} accessibilityRole="button" style={s.fillBtn}>
-                        <Text style={[s.smallBold, { color: c.link }]}>
-                          ↺ {suggestIsMine ? '목표' : '추천'} {displayKg(suggestKg, wUnit, ex.equipment, suggestIsMine)}
-                          {wUnit} 담기
-                        </Text>
-                      </Press>
-                      {/* 자유 운동의 추천은 까닭 한 줄 — 왜 올랐는지(안 올랐는지) 보여야 믿고 담는다 */}
-                      {ex.suggestNote && !suggestIsMine ? <Text style={[s.tiny, s.center, { color: c.muted }]}>{ex.suggestNote}</Text> : null}
-                      {/* 바벨 큰 운동의 워밍업 계단 — 첫 세트 전에만(추천 무게의 50 · 70 · 85%) */}
-                      {ex.warmupNote && !suggestIsMine && mine.length === 0 ? <Text style={[s.tiny, s.center, { color: c.muted }]}>{ex.warmupNote}</Text> : null}
-                    </View>
-                  ) : ex.last ? (
-                    <Press onPress={fillLast} accessibilityRole="button" style={s.fillBtn}>
-                      <Text style={[s.smallBold, { color: c.link }]}>↺ 지난번 그대로 담기</Text>
-                    </Press>
-                  ) : null
-                ) : null}
-
-                {/* 서버를 기다리지 않는다 — 폰에 담는 순간 끝난다 */}
-                {/* 큰 단추 줄 맨 끝에 코치 버튼 칸 — 동그라미가 단추 오른쪽에 선다(좁으면 단추 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+                {/* 서버를 기다리지 않는다 — 폰에 담는 순간 끝난다. 고치는 중이면 양옆에 지우기 · 그만두기, 아니면 끝에 코치 버튼 칸 */}
                 <View style={s.bigRow}>
-                  <Pressable
-                    onPress={() => tapOnce(targetMet && !allDone ? nextExercise : allDone ? openFinish : save)}
-                    disabled={allDone && ending}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [s.big, { flex: 1, height: pad && short ? 64 : 72, backgroundColor: c.action, opacity: pressed ? 0.85 : 1 }]}
-                  >
-                    <Text numberOfLines={1} style={[TYPE.button, { color: c.onAction, paddingHorizontal: SPACE.side }]}>
-                      {editIndex >= 0
-                        ? `✎ ${editIndex + 1}세트 고치기`
+                  {editIndex >= 0 ? (
+                    <Press onPress={() => void drop(mine[editIndex])} accessibilityRole="button" accessibilityLabel={`${editIndex + 1}세트 지우기`} style={[s.roundBtn, { backgroundColor: c.chip }]}>
+                      <Icon name="trash2" size={20} color={c.danger} />
+                    </Press>
+                  ) : null}
+                  <SkyButton
+                    style={{ flex: 1, minHeight: pad && short ? 52 : 58 }}
+                    busy={allDone && ending}
+                    icon={editIndex >= 0 ? 'pencil' : targetMet ? undefined : 'check'}
+                    label={
+                      editIndex >= 0
+                        ? `${editIndex + 1}세트 고치기`
                         : allDone
                           ? '운동 마치기'
                           : targetMet
                             ? `다음 운동 · ${list[at + 1]?.title ?? ''}`
-                            : `✓ ${mine.length + 1}세트 완료`}
-                    </Text>
-                  </Pressable>
-                  <DockRowSlot left={barSide} right={barSide} minRow={220} />
+                            : `${mine.length + 1}세트 완료`
+                    }
+                    onPress={() =>
+                      tapOnce(
+                        targetMet && !allDone
+                          ? nextExercise
+                          : allDone
+                            ? openFinish
+                            : () => {
+                                setVideoFor(null);
+                                save();
+                              }
+                      )
+                    }
+                  />
+                  {editIndex >= 0 ? (
+                    <Press onPress={endEdit} accessibilityRole="button" accessibilityLabel="고치기 그만두기" style={[s.roundBtn, { backgroundColor: c.chip }]}>
+                      <Icon name="x" size={20} color={c.muted} />
+                    </Press>
+                  ) : (
+                    <DockRowSlot left={barSide} right={barSide} minRow={220} />
+                  )}
                 </View>
-                {targetMet ? (
-                  <Press
-                    onPress={() => setExtra((prev) => new Set(prev).add(ex.id))}
-                    accessibilityRole="button"
-                    style={[s.fillBtn, { alignSelf: 'center' }]}
-                  >
-                    <Text style={[s.smallBold, { color: c.link }]}>＋ 세트 더 하기</Text>
-                  </Press>
-                ) : null}
               </>
             )}
-
-            {/* 숫자판이 열려 있으면 운동 이동은 감춘다 — 지금 할 일은 숫자 넣기다 */}
-            {!pad ? (
-              <View style={s.navRow}>
-                <Press
-                  onPress={() => goTo(at - 1)}
-                  disabled={at === 0}
-                  accessibilityRole="button"
-                  style={[s.nav, { backgroundColor: c.chip, opacity: at === 0 ? 0.3 : 1 }]}
-                >
-                  <Text style={[s.smallBold, { color: c.ink }]}>‹ 이전 운동</Text>
-                </Press>
-                <Press
-                  onPress={() => goTo(at + 1)}
-                  disabled={nextTitle == null}
-                  accessibilityRole="button"
-                  style={[s.nav, { backgroundColor: c.chip, opacity: nextTitle == null ? 0.3 : 1 }]}
-                >
-                  {/* 다음이 무엇인지 이름까지 — 목록을 안 열어도 보이게 */}
-                  <Text numberOfLines={1} style={[s.smallBold, { color: c.ink }]}>
-                    {nextTitle ? `다음 · ${nextTitle} ›` : '다음 운동 ›'}
-                  </Text>
-                </Press>
-              </View>
-            ) : null}
           </View>
         ) : null}
       </KeyboardAvoidingView>
@@ -1787,11 +1813,37 @@ function Run({
             />
           ) : null}
           <MenuRow
-            icon="list"
-            label="오늘 운동 목록"
+            icon="sticky-note"
+            label={notes[ex.id] ? '메모 고치기' : '메모'}
             onPress={() => {
               setMenu(false);
-              openSheet('list');
+              setNoteFor((prev) => ({ id: ex.id, n: (prev?.n ?? 0) + 1 }));
+            }}
+            c={c}
+          />
+          <MenuRow
+            icon="history"
+            label="내 기록"
+            onPress={() => {
+              setMenu(false);
+              setShowHistory(true);
+            }}
+            c={c}
+          />
+          {/* 운동 설명 · 자세 — 운동 상세가 위에 쌓여 이 판(입력 중인 세트 · 쉬는 시계 · 지금 운동)은 그대로. 오늘 배정된 구성을 같이 넘긴다 */}
+          <MenuRow
+            icon="info"
+            label="운동 설명"
+            onPress={() => {
+              setMenu(false);
+              router.push({
+                pathname: '/library/exercise/[id]',
+                params: {
+                  id: ex.id,
+                  session: sessionId,
+                  today: ex.prescription ? `${ex.prescription}${ex.perSide && !ex.prescription.includes('좌우 각각') ? ' (좌우 각각)' : ''}` : '',
+                },
+              } as Href);
             }}
             c={c}
           />
@@ -1810,7 +1862,7 @@ function Run({
   );
 }
 
-function MenuRow({ icon, label, onPress, c }: { icon: 'star' | 'plus' | 'arrow-left-right' | 'list' | 'circle-check' | 'target'; label: string; onPress: () => void; c: Palette }) {
+function MenuRow({ icon, label, onPress, c }: { icon: IconName; label: string; onPress: () => void; c: Palette }) {
   return (
     <Press onPress={onPress} accessibilityRole="button" style={[s.menuRow, { backgroundColor: c.card }]}>
       <Icon name={icon} size={18} color={c.ink} />
@@ -1825,57 +1877,56 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   menuRow: { minHeight: 52, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   centerBox: { alignItems: 'center', justifyContent: 'center', padding: 24 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  progress: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  listPill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center' },
+  progress: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
+  progressTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   segments: { flexDirection: 'row', gap: 3, marginTop: 6 },
   segment: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
-  endPill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center' },
   banner: { paddingHorizontal: 16, paddingVertical: 8 },
-  content: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 2 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4, marginTop: 2 },
-  title: { ...TYPE.section, flex: 1, paddingTop: 4 },
-  chipBtn: { marginTop: 4, minHeight: 40, borderRadius: 20, paddingHorizontal: 12, justifyContent: 'center' },
+  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24, gap: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
+  title: { fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
+  sub: { fontSize: 14, lineHeight: 20, marginTop: 2 },
+  video: { marginBottom: 8 },
+  thumb: { width: 72, height: 72, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  thumbPlay: { width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
+  warmRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 6 },
+  warmMark: { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' },
+  moreRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderTopWidth: StyleSheet.hairlineWidth },
+  ringSlot: { flexGrow: 1, minHeight: 212, alignItems: 'center', justifyContent: 'center', paddingVertical: 16 },
+  ringLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  ringTime: { fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
+  ringTarget: { fontSize: 12, fontWeight: '700' },
+  fieldCard: { borderRadius: 20, padding: 10, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  fieldCol: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6 },
+  times: { fontSize: 18, fontWeight: '700', paddingTop: 14 },
+  valueBox: { alignSelf: 'stretch', minHeight: 50, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  valueLabel: { fontSize: 10, fontWeight: '700' },
+  valueText: { fontSize: 26, fontWeight: '800', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  valueUnit: { fontSize: 13, fontWeight: '700', letterSpacing: 0 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepDot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  stepSize: { width: 30, textAlign: 'center', fontSize: 10, fontWeight: '700' },
+  roundBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   textBtn: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
-  formRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  formBtn: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   formBox: { ...SURFACE.inset, marginTop: 8 },
-  empty: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, overflow: 'hidden' },
   setList: { borderRadius: 16, overflow: 'hidden' },
-  setRow: { flexDirection: 'row', alignItems: 'center' },
-  setMain: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingVertical: 8 },
-  setNo: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  setText: { flex: 1, fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 14, paddingVertical: 8 },
+  setNo: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   /* 세트 줄의 첫 줄(무게 × 횟수) — 밑에 밴드 · 기구 이름 줄이 붙을 수 있어 세로 칸 안에 둔다 */
   setLine: { fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  held: { paddingLeft: 48, paddingRight: 8, paddingBottom: 8, gap: 2 },
+  held: { paddingLeft: 54, paddingRight: 8, paddingBottom: 8, gap: 2 },
   badge: { fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
-  bottom: { paddingHorizontal: 12, paddingTop: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  bottom: { paddingHorizontal: 12, paddingTop: 8, gap: 10 },
   error: { fontSize: 13, textAlign: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
-  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  step: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontSize: 26 },
-  field: { flex: 1, height: 56, borderRadius: 16, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  fieldValue: { fontSize: 26, fontWeight: '600', fontVariant: ['tabular-nums'] },
   padBox: { borderRadius: 16, padding: 6, gap: 6 },
   padOk: { borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  editing: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingLeft: 14, paddingRight: 4 },
   fillBtn: { alignSelf: 'center', minHeight: 40, paddingHorizontal: 12, justifyContent: 'center' },
-  big: { borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
   bigRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  navRow: { flexDirection: 'row', gap: 8 },
-  nav: { flex: 1, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   small: { fontSize: 13, lineHeight: 18 },
   smallBold: { fontSize: 13, fontWeight: '600' },

@@ -10,7 +10,7 @@ import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data'
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
-import { Icon } from '~/shell/icon';
+import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useFocusRefresh } from '~/shell/tab-pager';
 import { openCheckin } from '~/shell/web-nav';
@@ -462,6 +462,7 @@ export function SkyButton({
   busy = false,
   tone = 'main',
   play = false,
+  icon,
   style,
 }: {
   label: string;
@@ -470,6 +471,8 @@ export function SkyButton({
   tone?: 'main' | 'sub';
   /** 앞에 재생 표시(운동 시작 · 이어서 하기) */
   play?: boolean;
+  /** 앞에 선 그림(세트 완료 ✓ · 고치기 ✎) */
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
 }) {
   const c = usePalette();
@@ -504,6 +507,11 @@ export function SkyButton({
         </View>
       ) : null}
       {busy ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
+      {icon && !busy ? (
+        <View>
+          <Icon name={icon} size={18} color="#ffffff" strokeWidth={3} />
+        </View>
+      ) : null}
       {play && !busy ? (
         <View>
           <Icon name="play" size={15} color="#ffffff" fill="#ffffff" strokeWidth={0} />
