@@ -20,7 +20,7 @@ import { TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
-import { EMPTY_LOAD_DRAFT, LoadExtras, buildSetLoad, kgLabel, loadDraftOfTarget, type LoadDraft } from '~/workout/load-input';
+import { EMPTY_LOAD_DRAFT, LoadExtras, buildSetLoad, contractOf, kgLabel, loadDraftOfTarget, type LoadDraft } from '~/workout/load-input';
 import { LOAD_TARGET_UNSUPPORTED_TEXT, loadTargetText, type LoadTarget, type LoadTargetInput } from '@/lib/workout/load/target';
 
 /**
@@ -219,7 +219,7 @@ export function TargetSheet({
         ) : null}
         {view.editable.kg && !hideKg ? (
           <Field
-            label={view.editable.load ? kgLabel(exercise.load ?? null, exercise.load?.mode === 'alternative' ? (loadDraft.variant ?? 'mass') : null) : '무게'}
+            label={view.editable.load ? kgLabel(contractOf(exercise), exercise.load?.mode === 'alternative' ? (loadDraft.variant ?? 'mass') : null) : '무게'}
             unit={unit}
             value={draft.kg}
             recommended={view.recommended.kg != null ? round1(toWeight(view.recommended.kg, unit)) : null}
@@ -243,7 +243,7 @@ export function TargetSheet({
               </Text>
             ) : null}
             <LoadExtras
-              contract={exercise.load ?? null}
+              contract={contractOf(exercise)}
               structured
               draft={loadDraft}
               onChange={editLoad}
@@ -352,7 +352,7 @@ function buildLoadTarget(ex: RunExercise, ld: LoadDraft, d: Draft, unit: WeightU
   if (nothing) return stored ? { ok: true, send: 'clear' } : { ok: true, send: 'none' };
   const typed = d.kg.trim() === '' ? null : Number(d.kg);
   const kg = typed != null && Number.isFinite(typed) ? storedKgFromDisplay(typed, unit, [view.recommended.kg, view.override?.kg]) : view.recommended.kg;
-  const built = buildSetLoad({ contract: ex.load ?? null, draft: ld, structured: true, kg, unit });
+  const built = buildSetLoad({ contract: contractOf(ex), draft: ld, structured: true, kg, unit });
   if (!built.ok) return { ok: false, error: built.error };
   if (built.load === undefined) return stored ? { ok: true, send: 'clear' } : { ok: true, send: 'none' };
   return { ok: true, send: 'set', input: { variant: built.variant ?? null, load: built.load }, kg: built.weightKg };

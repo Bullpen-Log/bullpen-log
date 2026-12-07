@@ -29,7 +29,8 @@ import { readableLeft } from '~/coach/dock-model';
  * 차례: 진행 카드(완료 n/N · 다음 동작) → 공통 워밍업(처음엔 펼침) → 운동별 루틴(처음엔 접힘) → [본운동 시작] · 워밍업 건너뛰기.
  *   - 체크와 설명 · 영상은 따로 누른다. 영상을 봐도 체크되지 않는다. 체크했다고 접히거나 다음으로 넘어가지 않는다.
  *   - 모두 체크하지 않아도 시작 · 건너뛰기를 할 수 있다(체크한 것만 보낸다). 나가기는 건너뛰기가 아니다.
- *   - 수행량('10초 · 제자리', '10m 오가기' …)은 글 그대로 — 타이머로 바꾸지 않는다.
+ *   - 수행량('10초 · 제자리', '10m 오가기' …)은 글 그대로. 시간으로 하는 줄('2세트 × 20초 버티기')은 줄 오른쪽 타이머로 세트마다 센다 —
+ *     다 세면 체크된다(손으로 체크해도 된다). 한 번에 한 줄, 화면은 이 화면 내내 켜 둔다(아래 keepAwake).
  *   - 같은 운동이 두 루틴에 있으면 진행 수는 줄마다 세고, 보낼 때는 운동 id 를 한 번만.
  *   - 체크 초안은 이 계정 · 이 판 · 판 날짜에 묶어 폰에 둔다(다시 와도 그대로, 어제 판 · 다른 계정 것은 안 섞인다).
  *   - [본운동 시작]은 서버가 본운동 시각을 찍은 뒤에만 운동 화면으로 바꾼다. 답을 못 받으면 판 상태부터 다시 본다(이미 시작했으면 이어 간다).
@@ -48,6 +49,29 @@ function go(to: string) {
 
 const rowKey = (card: WarmupCard, ex: WarmupItem) => `${card.id}:${ex.id}`;
 
+/**
+ * 시간으로 하는 줄의 세트 · 초 — '2세트 × 20초 버티기' · '10초 · 제자리' · '1분 30초'. 횟수로 하는 줄(10회 · 10m 오가기)은 null.
+ * 세트 사이 휴식 글은 빼고 읽고, 좌우 각각이면 한 쪽을 한 번으로 센다.
+ */
+function timedOf(note: string | null): { rounds: number; seconds: number } | null {
+  if (!note) return null;
+  const text = note.split('세트 사이')[0];
+  if (/\d+\s*회/.test(text)) return null;
+  const min = /(\d+)\s*분/.exec(text);
+  const sec = /(\d+)\s*초/.exec(text);
+  const seconds = (min ? Number(min[1]) * 60 : 0) + (sec ? Number(sec[1]) : 0);
+  if (seconds <= 0 || seconds > 600) return null;
+  const sets = Math.max(1, Number(/(\d+)\s*세트/.exec(text)?.[1] ?? 1));
+  return { rounds: sets * (/좌우|양쪽/.test(text) ? 2 : 1), seconds };
+}
+
+/** 줄 타이머 — 한 번에 한 줄. done = 끝낸 세트 수, running = 세트가 도는 중(세트 사이에는 멈춰 다음 누름을 기다린다) */
+type Timer = { key: string; rounds: number; seconds: number; done: number; running: boolean };
+
+const saveChecks = (draftKey: string | null, checks: ReadonlySet<string>) => {
+  if (draftKey) void AsyncStorage.setItem(draftKey, JSON.stringify([...checks])).catch(() => undefined);
+};
+
 export default function WarmupScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
@@ -62,6 +86,9 @@ export default function WarmupScreen() {
   const [detail, setDetail] = useState<{ card: WarmupCard; ex: WarmupItem } | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [timer, setTimer] = useState<Timer | null>(null);
+  /* 도는 세트의 남은 초 */
+  const [left, setLeft] = useState(0);
 
   const draftKey = data ? `${PREFIX}${outboxOwner() ?? 'anon'}:${data.sessionId ?? 'na'}:${data.dateKey ?? ''}` : null;
 
@@ -115,8 +142,41 @@ export default function WarmupScreen() {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      if (draftKey) void AsyncStorage.setItem(draftKey, JSON.stringify([...next])).catch(() => undefined);
+      saveChecks(draftKey, next);
       return next;
+    });
+  };
+
+  /* 도는 세트를 센다 — 끝나면 떨림, 마지막 세트면 그 줄을 체크(이미 체크했으면 그대로) */
+  useEffect(() => {
+    if (!timer?.running) return;
+    const endAt = Date.now() + timer.seconds * 1000;
+    const id = setInterval(() => {
+      const ms = endAt - Date.now();
+      setLeft(Math.max(0, Math.ceil(ms / 1000)));
+      if (ms > 0) return;
+      clearInterval(id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const sets = timer.done + 1;
+      if (sets < timer.rounds) return setTimer({ ...timer, done: sets, running: false });
+      setTimer(null);
+      setDone((prev) => {
+        if (prev.has(timer.key)) return prev;
+        const next = new Set(prev).add(timer.key);
+        saveChecks(draftKey, next);
+        return next;
+      });
+    }, 250);
+    return () => clearInterval(id);
+  }, [timer, draftKey]);
+
+  /** 줄 타이머 누름 — 멈춰 있으면 다음 세트를 시작, 도는 중이면 그 세트를 멈춘다(끝낸 세트 수는 그대로). 다른 줄을 누르면 그 줄로 바뀐다 */
+  const pressTimer = (key: string, t: { rounds: number; seconds: number }) => {
+    void Haptics.selectionAsync();
+    setLeft(t.seconds);
+    setTimer((prev) => {
+      if (prev?.key === key && prev.running) return { ...prev, running: false };
+      return { key, ...t, done: prev?.key === key ? prev.done : 0, running: true };
     });
   };
 
@@ -225,7 +285,6 @@ export default function WarmupScreen() {
         ) : (
           <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Text style={[st.bodyBold, { color: c.ink }]}>오늘 준비된 워밍업 루틴이 없어요</Text>
-            <Text style={[st.small, { color: c.muted }]}>가볍게 몸을 데운 뒤 본운동을 시작해요.</Text>
           </View>
         )}
 
@@ -241,19 +300,33 @@ export default function WarmupScreen() {
               </Press>
               {open ? (
                 <View>
-                  {card.description ? <Text style={[st.small, { color: c.muted, paddingHorizontal: 14, paddingBottom: 6 }]}>{card.description}</Text> : null}
-                  {card.items.map((ex, i) => (
-                    <Row
-                      key={rowKey(card, ex)}
-                      ex={ex}
-                      on={done.has(rowKey(card, ex))}
-                      first={i === 0}
-                      locked={locked}
-                      onToggle={() => toggle(rowKey(card, ex))}
-                      onOpen={() => setDetail({ card, ex })}
-                      c={c}
-                    />
-                  ))}
+                  {card.items.map((ex, i) => {
+                    const key = rowKey(card, ex);
+                    const timed = timedOf(ex.note);
+                    const mine = timer?.key === key ? timer : null;
+                    return (
+                      <Row
+                        key={key}
+                        ex={ex}
+                        on={done.has(key)}
+                        first={i === 0}
+                        locked={locked}
+                        onToggle={() => toggle(key)}
+                        onOpen={() => setDetail({ card, ex })}
+                        timer={
+                          timed
+                            ? {
+                                rounds: timed.rounds,
+                                done: mine?.done ?? 0,
+                                left: mine?.running ? left : null,
+                                onPress: () => pressTimer(key, timed),
+                              }
+                            : null
+                        }
+                        c={c}
+                      />
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
@@ -310,7 +383,9 @@ export default function WarmupScreen() {
   );
 }
 
-/** 한 줄 — 왼쪽 체크(44pt) · 가운데 이름 · 수행량(누르면 설명) · 오른쪽 영상 표시. 체크에만 작은 반응 */
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+/** 한 줄 — 왼쪽 체크(44pt) · 가운데 이름 · 수행량(누르면 설명) · 오른쪽 영상 표시 · 시간 줄이면 그 오른쪽 타이머. 체크에만 작은 반응 */
 function Row({
   ex,
   on,
@@ -318,6 +393,7 @@ function Row({
   locked,
   onToggle,
   onOpen,
+  timer,
   c,
 }: {
   ex: WarmupItem;
@@ -326,6 +402,8 @@ function Row({
   locked: boolean;
   onToggle: () => void;
   onOpen: () => void;
+  /** 시간 줄의 타이머 — left = 도는 세트의 남은 초(멈춰 있으면 null), done = 끝낸 세트 수 */
+  timer: { rounds: number; done: number; left: number | null; onPress: () => void } | null;
   c: Palette;
 }) {
   const reduced = useReducedMotion();
@@ -358,6 +436,28 @@ function Row({
           <Icon name={hasMedia ? 'play' : 'info'} size={16} color={hasMedia ? c.link : c.muted} />
         </View>
       </Press>
+      {timer ? (
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={
+            timer.left != null ? `${ex.title} 타이머 멈추기, ${timer.left}초 남음` : `${ex.title} ${timer.done + 1}세트 타이머 시작`
+          }
+          disabled={locked}
+          onPress={timer.onPress}
+          style={st.timerHit}
+        >
+          <View style={[st.timer, { backgroundColor: timer.left != null ? c.action : withAlpha(c.action, 0.1) }]}>
+            {timer.left != null ? (
+              <Text style={[st.timerText, { color: c.onAction }]}>{clock(timer.left)}</Text>
+            ) : (
+              <>
+                <Icon name="clock-3" size={14} color={c.link} />
+                {timer.done > 0 ? <Text style={[st.timerText, { color: c.link }]}>{timer.done}/{timer.rounds}</Text> : null}
+              </>
+            )}
+          </View>
+        </Press>
+      ) : null}
     </View>
   );
 }
@@ -374,6 +474,9 @@ const st = StyleSheet.create({
   check: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingRight: 12, minHeight: 56 },
   media: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  timerHit: { minWidth: 56, minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingRight: 12 },
+  timer: { minWidth: 44, height: 32, borderRadius: 16, paddingHorizontal: 10, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center' },
+  timerText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
   foot: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 12, gap: 6, width: '100%', alignSelf: 'center' },
   mark: { minHeight: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   note: { fontSize: 13, lineHeight: 18, borderRadius: 10, padding: 10, overflow: 'hidden' },

@@ -18,7 +18,7 @@ import { slotForTheme } from '@/lib/report/theme';
 import { recentExerciseIds } from '@/lib/report/exercise-recent';
 import { favoriteExerciseIds } from '@/lib/favorites';
 import { toDateKey } from '@/lib/pitch-stats';
-import { AMOUNT_LIMITS, formatPrescription } from '@/lib/exercise-meta';
+import { AMOUNT_LIMITS } from '@/lib/exercise-meta';
 import {
   freezeExercise,
   freezePlan,
@@ -64,6 +64,7 @@ import { loadAck, loadStructured, originalPayloadHash, readSetLoad, readSetLoads
 import { LoadRejectedError, persistSet } from '@/lib/workout/load/store';
 import { legacyChange, legacyDeleteSet, legacyFinish, legacyLogSet, legacyReorder, legacyTarget } from '@/lib/workout/v2/legacy';
 import { snapshotOf } from '@/lib/workout/load/snapshot';
+import { swapThumbs, toSwapPick } from '@/lib/workout/swap-pick';
 
 /**
  * 실시간 운동 세션.
@@ -95,6 +96,9 @@ export async function startWorkout() {
   if (featureLocks(user).training) redirect(SETUP_PATH.training);
   const today = appNow();
   const core = await loadTodayCore(user, today);
+  /* 자정 전에 시작한 판이 아직 열려 있으면 그 판을 이어 한다 — 오늘 판을 새로 열거나 트레이닝으로 튕겼다(2026-12-08 점검 20번). 3시간 넘게 멈춘 판은 위 loadTodayCore 가 이미 닫았다 */
+  const carried = await prisma.trainingSession.findFirst({ where: { userId: user.id, status: 'ACTIVE', date: { lt: core.midnight } }, orderBy: { date: 'desc' } });
+  if (isOpenSession(carried)) redirect('/workout/run');
 
   /* 통증이 있는 날은 목록이 비어 있다. 쉬는 화면으로 보낸다. */
   if (core.picked.halted) redirect('/workout/rest');
@@ -740,7 +744,12 @@ export async function finishSession(
   if (typeof input.sessionId !== 'string' || !input.sessionId) return { error: '운동을 찾지 못했어요.', state: 'missing' };
   const session = await prisma.trainingSession.findFirst({ where: { id: input.sessionId, userId: user.id } });
   if (!session) return { error: '운동을 찾지 못했어요.', state: 'missing' };
-  if (session.status === 'ABANDONED') return { error: '오래 멈춰 있던 운동이라 이미 기록으로 닫혔어요.', state: 'closed' };
+  if (session.status === 'ABANDONED') {
+    /* 저절로 닫힌 판 — 다시 열지는 않지만 고른 강도 · 메모는 그날 기록에 남긴다(말없이 잃던 것 — 2026-12-08 점검) */
+    const note = finishNoteInput(input);
+    if (!('error' in note)) await writeDailyNote(user.id, toDateKey(session.date), note.intensity, note.memo).catch(() => null);
+    return { error: '오래 멈춰 있던 운동이라 이미 기록으로 닫혔어요. 고른 강도는 남겼어요.', state: 'closed' };
+  }
   if (session.status === 'ACTIVE') {
     const note = finishNoteInput(input);
     if ('error' in note) return { ...note, state: 'active' };
@@ -975,6 +984,8 @@ export type SwapPick = {
   equipment: string[];
   /** '3세트 × 10회 · 세트 사이 2분 휴식'. 안 채운 운동은 null */
   prescription: string | null;
+  /** 썸네일 — 참고 영상이면 그 그림, 직접 찍은 영상이면 서명 주소. 없으면 null */
+  thumbUrl: string | null;
 };
 
 export type SwapChoices = {
@@ -994,14 +1005,6 @@ export type SwapChoices = {
    */
   library: SwapPick[] | null;
 };
-
-const toSwapPick = (ex: CachedExercise): SwapPick => ({
-  id: ex.id,
-  title: ex.title,
-  category: ex.category,
-  equipment: ex.equipment,
-  prescription: formatPrescription(ex),
-});
 
 /* 처방이 멈추는 것은 최근에 아팠는데 오늘 체크인이 없는 날뿐이다(2026-10-03 — prescription.ts) */
 const HALTED_MESSAGE =
@@ -1066,6 +1069,7 @@ export async function swapChoices(input: {
       );
   /* 목록의 처방은 넣을 때 찍는 처방과 같은 기준으로(sessionRxBasis — 목표는 판, 옛 판은 오늘 일정 · 양 조절은 판의 것만) */
   const rxBasis = sessionRxBasis(plan, core.savedPlan?.goal);
+  const thumbs = input.withLibrary ? await swapThumbs(core.library) : {};
 
   return {
     halted: safety.halted ? (safety.haltReason ?? HALTED_MESSAGE) : null,
@@ -1078,8 +1082,8 @@ export async function swapChoices(input: {
       ? core.library.map((ex) =>
           /* 프로그램 날은 넣을 때 그 칸 · 그 주의 처방이 정해진다(U3) — 목록에 다른 횟수를 보이지 않는다 */
           plan.program
-            ? { ...toSwapPick(ex), prescription: null }
-            : toSwapPick(planPrescription(ex, rxBasis))
+            ? { ...toSwapPick(ex, thumbs), prescription: null }
+            : toSwapPick(planPrescription(ex, rxBasis), thumbs)
         )
       : null,
   };
@@ -1120,13 +1124,14 @@ export async function planSwapChoices(input: {
         core.picked.candidates,
         new Set(saved.picks.map((p) => p.exerciseId))
       );
+  const thumbs = input.withLibrary ? await swapThumbs(core.library) : {};
   return {
     halted: safety.halted ? (safety.haltReason ?? HALTED_MESSAGE) : null,
     similar: similar.map((s) => ({ id: s.exercise.id, reason: s.reason })),
     blockedIds: core.library.filter((ex) => !safeIds.has(ex.id)).map((ex) => ex.id),
     favoriteIds: [...favorites],
     recentIds,
-    library: input.withLibrary ? core.library.map((ex) => toSwapPick(planPrescription(ex, saved))) : null,
+    library: input.withLibrary ? core.library.map((ex) => toSwapPick(planPrescription(ex, saved), thumbs)) : null,
   };
 }
 
@@ -1234,10 +1239,15 @@ export async function changeSessionExercise(input: {
         }
       )
     )[0];
+  /*
+   * 세트를 남긴 운동에서 '바꾸기'(2026-12-08 점검) — 새 운동은 뒤에 더하고(남긴 세트는 그 운동 것이라 자리를 지킨다), 원래 운동은 남긴
+   * 세트까지로 끝낸다(남은 세트를 새 운동이 맡는다). 프로그램 칸은 위 U3 셈(fromPlannedSets)이 먼저.
+   */
+  const fromPlannedSets = program?.fromPlannedSets ?? (input.mode !== 'add' && hasSets ? loggedFrom : null);
   const list =
-    program?.fromPlannedSets != null
+    fromPlannedSets != null
       ? plan.exercises.map((e) =>
-          e.id === from.id ? { ...e, plannedSets: program.fromPlannedSets } : e
+          e.id === from.id ? { ...e, plannedSets: fromPlannedSets } : e
         )
       : plan.exercises;
   const next = placeExercise(list, from.id, entry, mode);

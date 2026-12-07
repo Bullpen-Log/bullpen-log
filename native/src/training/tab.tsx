@@ -12,6 +12,8 @@ import { ThrowNoteCard } from '~/mechanics/parts';
 import type { TrainingPart } from '@/lib/training-part';
 import { rpc, RpcError } from '~/lib/rpc';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
+import { useWeightUnit } from '~/lib/weight-unit';
+import { volumeIn } from '@/lib/workout/summarize';
 import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { fromApp, openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
@@ -100,10 +102,14 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
   /* 운동 · 체크인(앱 화면)에서 돌아오면 다시 받는다 — '이어서'·'마쳤어요'가 바로 바뀌게 */
   useFocusRefresh(() => void load());
 
-  /* [시작] — 운동 화면을 바로 밀고, 판을 여는 것(서버)은 그 화면이 한다(app/workout.tsx ?start=). 워밍업 · 쉬는 날 · 웹으로 보내는 것도 거기서 */
+  /*
+   * [시작] — 운동 화면을 바로 밀고, 판을 여는 것(서버)은 그 화면이 한다(app/workout.tsx ?start=). 워밍업 · 쉬는 날 · 웹으로 보내는 것도 거기서.
+   * [이어서 하기]는 판을 새로 열지 않는다 — 운동 화면이 열린 판(가장 최근 ACTIVE)을 그대로 읽는다. 자정 전에 시작한 어제 판도 이 길로 이어진다
+   * (startWorkout 은 오늘 날짜 판만 봐서 어제 판을 두고 새 판을 열었다).
+   */
   const startWorkout = (a: Extract<CardAction, { kind: 'workout' }>) => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push(`/workout?start=${a.program ? 'program' : 'daily'}` as Href);
+    router.push((a.resume ? '/workout' : `/workout?start=${a.program ? 'program' : 'daily'}`) as Href);
   };
   const act = (a: CardAction) => {
     if (a.kind === 'workout') return void startWorkout(a);
@@ -251,6 +257,7 @@ function TodayHero({
   onWeb: (href: string) => void;
 }) {
   const c = usePalette();
+  const unit = useWeightUnit();
   const { width, fontScale } = useWindowDimensions();
   const narrow = width < 360 || fontScale >= 1.3;
   const state = stateOf(card);
@@ -358,8 +365,8 @@ function TodayHero({
         <View style={styles.stats}>
           <Stat c={c} value={String(stats.minutes)} unit="분" />
           <Stat c={c} value={String(stats.sets)} unit="세트" />
-          {/* 볼륨은 잰 무게가 있는 날만(회복 · 맨몸 날은 0) — 단위만으로 알기 어려워 이 칸만 밑에 이름 */}
-          {stats.volumeKg > 0 ? <Stat c={c} value={stats.volumeKg.toLocaleString('ko-KR')} unit="kg" caption="볼륨" /> : null}
+          {/* 볼륨은 잰 무게가 있는 날만(회복 · 맨몸 날은 0) — 단위만으로 알기 어려워 이 칸만 밑에 이름. 설정 무게 단위로(저장은 kg) */}
+          {stats.volumeKg > 0 ? <Stat c={c} value={Math.round(volumeIn(stats.volumeKg, unit)).toLocaleString('ko-KR')} unit={unit} caption="볼륨" /> : null}
         </View>
       ) : null}
 

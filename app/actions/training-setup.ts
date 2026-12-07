@@ -242,6 +242,16 @@ export async function generateTodayPlan(formData: FormData) {
   if (!user) redirect('/login');
 
   /*
+   * 운동 중에는 다시 만들지 않는다 — 운동 화면은 시작할 때 얼린 목록을 써서 새 일정이 열린 판에 안 닿고, 화면의 일정만 운동과 어긋난다.
+   * '운동 중'은 상태 바뀜 띠와 같은 판정(lib/report/state-notice.ts — 오늘 판이 ACTIVE). 폼(SafeForm)은 이 답을 폼 밑 한 줄로, 앱은 오류로 읽는다.
+   */
+  const running = await prisma.trainingSession.findUnique({
+    where: { userId_date: { userId: user.id, date: dateOnly(appNow()) } },
+    select: { status: true },
+  });
+  if (running?.status === 'ACTIVE') return { ok: false as const, error: '운동 중에는 오늘 일정을 바꿀 수 없어요.' };
+
+  /*
    * 오늘 쓸 수 있는 장비 — 고른 그대로(2026-10-20 부터 가진 장비 설정이 없어 오늘 고른 것이 기준이다, lib/report/equipment.ts).
    */
   const chosen = pickMany(

@@ -104,7 +104,9 @@ export function FinishSheet({
    * 마치기는 이 판의 못 보낸 세트가 하나도 없을 때만(보류 포함 — GPT 완료 기준 결정). 보류한 원래 값을 두고 판을 닫으면 서버가 끝난 판이라
    * 다시 받지 않는다. 보류는 못 보낸 기록에서 다시 보내거나 고치거나(확인 뒤) 버려야 풀린다.
    */
-  const canFinish = !locked && pending.length === 0 && intensity != null;
+  /* 세트가 하나도 없으면 마치지 않는다 — 빈 운동이 완료 기록으로 남았다(2026-12-08 점검). 나가면 판은 3시간 뒤 저절로 닫힌다 */
+  const canFinish = !locked && pending.length === 0 && intensity != null && sets.length > 0;
+  const skipped = exercises.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
   /* 복구 화면 — 다시 보내기 · 고치기 · 버리기(내 계정 줄만, 버리기는 한 번 묻는다). 운동 판 · 날짜는 바꾸지 않는다 */
   const openRecovery = () => {
     onClose();
@@ -166,8 +168,9 @@ export function FinishSheet({
             <Icon name={listOpen ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
           </Press>
         ) : (
-          <Text style={[st.body, { color: c.muted }]}>기록한 세트가 없어요.</Text>
+          <Text style={[st.body, { color: c.muted }]}>세트를 남기면 마칠 수 있어요.</Text>
         )}
+        {sets.length > 0 && skipped > 0 ? <Text style={[st.small, { color: c.muted }]}>{`${skipped}개 운동은 하지 않았어요.`}</Text> : null}
         {listOpen
           ? summarizeSets(sets).map((sum) => {
               const mine = sets.filter((x) => x.exerciseId === sum.exerciseId).sort((a, b) => a.setNo - b.setNo);

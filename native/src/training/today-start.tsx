@@ -1,10 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, LayoutAnimation, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
 import { equipmentDisplayName } from '@/lib/exercise-meta';
-import { focusesFor, goalForUnchosen } from '@/lib/report/personalize';
+import { findFocus, focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
 import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -85,6 +85,16 @@ export const animateNext = () => LayoutAnimation.configureNext(LayoutAnimation.c
 
 const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.body.make : null);
 
+/** 오늘 '하고 싶은 운동' 답(day-cards.saveTrainingPrefs 가 저장한 것). null 은 아직 안 답함 */
+type Answer = NonNullable<TrainingToday['prefs']>['answer'];
+/** 저장해 둔 답을 그대로 다시 보낼 칸 — 부위 열쇠는 preferredParts 맨 앞에 담겨 있다(PrefsCard 와 같은 읽기). 안 답한 날은 '추천대로'로 */
+const prefsInputOf = (a: Answer, date: string) => ({
+  date,
+  workout: a?.workout ?? null,
+  parts: a?.parts.filter((p) => !findFocus(p)) ?? [],
+  focus: a?.parts.map(findFocus).find((f) => f != null)?.key ?? null,
+});
+
 /** 카드 안 — 제목과 칸 넷, 그리고 시트. 만들기 재료(체크인 · 장비 · 부딪힘)는 카드가 보일 때 미리 받는다 */
 export function TodayStart({
   today,
@@ -103,13 +113,17 @@ export function TodayStart({
   const grid = width < 360 || fontScale >= 1.3;
   const [kind, setKind] = useState<KindKey | null>(null);
   const [make, setMake] = useState<TodayMake | null>(null);
+  /* 고르기 전의 답 — 만들기가 끝나지 않으면 이것으로 되돌린다(undefined 는 아직 못 받음) */
+  const [answer, setAnswer] = useState<Answer | undefined>(undefined);
 
+  /* duringBuild — 만들기가 고른 종류를 저장한 뒤 다시 받을 때. 그때 답은 아직 만들지 않은 종류라 되돌릴 값으로 안 쓴다 */
   const fetchMake = useCallback(
-    () =>
+    (duringBuild = false) =>
       rpc<({ ok: true } & TrainingToday) | { ok: false }>('app-training.loadAppTrainingToday').then(
         (r) => {
           const m = r.ok ? makeOf(r) : null;
           if (m) setMake(m);
+          if (r.ok && !duringBuild) setAnswer(r.prefs?.answer ?? null);
           return m;
         },
         () => null
@@ -174,9 +188,10 @@ export function TodayStart({
             key={kind}
             kind={kind}
             make={make}
+            answer={answer}
             today={today}
             c={c}
-            refetch={fetchMake}
+            refetch={() => fetchMake(true)}
             onClose={() => {
               animateNext();
               setKind(null);
@@ -201,6 +216,7 @@ type Warn = { type: 'clash' | 'load'; title: string; sub: string; keep?: boolean
 function StartPanel({
   kind,
   make,
+  answer,
   today,
   c,
   refetch,
@@ -210,6 +226,7 @@ function StartPanel({
 }: {
   kind: KindKey;
   make: TodayMake | null;
+  answer: Answer | undefined;
   today: string;
   c: Palette;
   refetch: () => Promise<TodayMake | null>;
@@ -262,6 +279,19 @@ function StartPanel({
     setError(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const pickedFocus = focuses.length > 0 ? focus : null;
+    /*
+     * 고른 종류는 일정을 만들 때만 남긴다 — 묻는 판정이 저장된 답을 읽어 먼저 저장하지만, 묻거나 못 만들면 고르기 전 답으로 곧바로 되돌린다.
+     * 예전엔 물음에서 칸을 접으면 일정 없이 그 종류만 오늘 답으로 남았다.
+     */
+    const before = answer;
+    const undo = async () => {
+      if (before !== undefined) await act('day-cards.saveTrainingPrefs', prefsInputOf(before, today));
+    };
+    const fail = async (message: string) => {
+      await undo();
+      setBusy(false);
+      setError(message);
+    };
     const saved = await act<{ ok: true }>('day-cards.saveTrainingPrefs', { date: today, workout: def.workout, parts: [], focus: pickedFocus });
     if ('error' in saved) {
       setBusy(false);
@@ -270,15 +300,18 @@ function StartPanel({
     /* 저장한 뒤의 판정을 다시 받아 먼저 묻는다 — 부하(맞춤 · 웨이트 · 파워)와 웨이트 · 파워의 몸 상태 부딪힘(theme.ts workoutConflict) */
     if (!checked && def.workout !== '회복') {
       const m = await refetch();
-      if (m?.loadAsk?.length) {
+      /* 못 받았으면 묻지 않고 만들지 않는다 — 부하 · 몸 상태 물음을 건너뛰게 된다 */
+      if (!m) return fail('다시 시도해 주세요.');
+      const ask: Warn | null = m.loadAsk?.length
+        ? { type: 'load', title: m.loadAsk.join(' · '), sub: '강도를 낮출까요?', then: m.clash ?? null }
+        : m.clash
+          ? clashWarn(m.clash, false)
+          : null;
+      if (ask) {
+        await undo();
         setBusy(false);
         animateNext();
-        return setWarn({ type: 'load', title: m.loadAsk.join(' · '), sub: '강도를 낮출까요?', then: m.clash ?? null });
-      }
-      if (m?.clash) {
-        setBusy(false);
-        animateNext();
-        return setWarn(clashWarn(m.clash, false));
+        return setWarn(ask);
       }
     }
     const fields: [string, string][] = [
@@ -288,14 +321,14 @@ function StartPanel({
       ...on.map((n) => ['availableEquipment', n] as [string, string]),
     ];
     try {
-      await rpc('training-setup.generateAppTodayPlan', fields);
+      const r = await rpc<{ ok: false; error: string } | undefined>('training-setup.generateAppTodayPlan', fields);
+      /* 만들지 못한 까닭(운동 중 등)을 답으로 돌려줄 때 */
+      if (r && r.ok === false) return fail(r.error);
     } catch (e) {
       /* 만들기는 끝에 '/training' 으로 보낸다 — 그것이 '만들었어요'(일정 화면과 같은 판정) */
-      if (!(e instanceof RpcError && e.code === 'redirect')) {
-        setBusy(false);
-        return setError(e instanceof Error ? e.message : '일정을 만들지 못했어요.');
-      }
+      if (!(e instanceof RpcError && e.code === 'redirect')) return fail(e instanceof Error ? e.message : '일정을 만들지 못했어요.');
       if (e.to !== '/training') {
+        await undo();
         setBusy(false);
         close();
         return onWeb(e.to ?? '/login');
@@ -307,6 +340,21 @@ function StartPanel({
     close();
   };
 
+  /*
+   * '체크인하고 만들기'로 체크인을 열었으면, 돌아와 체크인이 보이는 순간 [만들기]를 누른 것과 같은 길로 간다(부하 · 몸 상태 물음 포함).
+   * 체크인을 안 남기고 돌아오면 그대로 기다린다. 다른 칸을 고르거나 접으면 이 칸이 사라져 함께 잊는다.
+   */
+  const afterCheckin = useRef(false);
+  const checkedIn = make?.checkedIn === true;
+  const buildAfterCheckin = useEffectEvent(() => {
+    if (!afterCheckin.current) return;
+    afterCheckin.current = false;
+    void build(false, false);
+  });
+  useEffect(() => {
+    if (checkedIn) buildAfterCheckin();
+  }, [checkedIn]);
+
   return (
     <View>
       {!make ? (
@@ -314,8 +362,14 @@ function StartPanel({
           <ActivityIndicator color={c.muted} />
         </View>
       ) : !make.checkedIn ? (
-        /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 돌아오면 그 칸으로 바로 만든다(아래 useFocusRefresh) */
-        <SkyButton label="체크인하고 만들기" onPress={openCheckin} />
+        /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 체크인을 마치고 돌아오면 고른 칸으로 바로 만든다(위 afterCheckin) */
+        <SkyButton
+          label="체크인하고 만들기"
+          onPress={() => {
+            afterCheckin.current = true;
+            openCheckin();
+          }}
+        />
       ) : warn ? (
         <View style={st.body}>
           <View style={[st.warn, { backgroundColor: withAlpha('#fbbf24', 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha('#fbbf24', 0.3)}` }]}>

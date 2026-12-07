@@ -39,9 +39,23 @@ export type LoadDraft = {
 
 export const EMPTY_LOAD_DRAFT: LoadDraft = { variant: null, role: null, bands: [], setup: '', unequal: false, left: '', right: '' };
 
+/**
+ * 화면에 쓰는 계약 — 얼린 계약 그대로에 '도구 하나를 드는 운동'인지만 덧붙인다(oneImplement). 계약 · 견줌 열쇠 · 보내는 값은 바꾸지 않는다.
+ */
+export type ShownContract = RecordingContract & { oneImplement?: true };
+
+/**
+ * 도구 하나를 드는 운동 — 고블렛(두 손으로 하나) · 싱글암 · 원암 · 한 팔 · 케틀벨 스윙 · 수트케이스/웨이터 캐리(2026-12-08 QA: 고블렛 스쿼트에
+ * '양손 무게가 달라요' · '무게(한 손 · 한 개)'가 떴다). 계약은 장비만 보고 덤벨 · 케틀벨을 한 손씩(perImplement)으로 정하고, 장비 이름으로는
+ * 하나인지 둘인지 모른다(contract.ts 는 제목으로 가르지 않는다). 그래서 화면에서만 — kg 칸 이름은 '무게(한 개)', 양손 다른 무게는 내지 않는다.
+ * ponytail: 제목 낱말로 가른다 — 라이브러리에 도구 개수 칸이 생기면 그것으로 바꾼다.
+ */
+const ONE_IMPLEMENT = /고블렛|싱글\s?암|원\s?암|한\s?팔|케틀벨\s?스윙|수트케이스|웨이터/;
+
 /** 운동의 얼린 계약 — 옛 서버의 답에는 칸이 없다(null 이면 예전 needsWeight 규칙) */
-export function contractOf(ex: { load?: RecordingContract | null }): RecordingContract | null {
-  return ex.load ?? null;
+export function contractOf(ex: { load?: RecordingContract | null; title?: string }): ShownContract | null {
+  const c = ex.load ?? null;
+  return c && ex.title && ONE_IMPLEMENT.test(ex.title) ? { ...c, oneImplement: true } : c;
 }
 
 /** 이번 세트에 실제로 쓰는 계약 — 고르는 운동이면 고른 변형의 계약(안 골랐으면 null) */
@@ -69,9 +83,10 @@ export function kgRequired(ex: { needsWeight: boolean; load?: RecordingContract 
 const displayApparatus = (name: string) => (name === '케이블' ? '케이블 머신' : name);
 
 /** kg 칸 이름 — '무게(봉 포함)' · '무게(한 손 · 한 개)' · '케이블 머신 설정값' · '도구 무게' */
-export function kgLabel(c: RecordingContract | null, variant: 'band' | 'mass' | null | undefined): string {
+export function kgLabel(c: ShownContract | null, variant: 'band' | 'mass' | null | undefined): string {
   const a = activeContract(c, variant);
-  return a ? massFieldLabel(a, displayApparatus) : '무게';
+  if (!a) return '무게';
+  return c?.oneImplement && a.massBasis === 'perImplement' ? '무게(한 개)' : massFieldLabel(a, displayApparatus);
 }
 
 /** 계약이 정한 밴드 역할 — 없으면 세트마다 고른다(null) */
@@ -108,7 +123,7 @@ export type LoadPlan = {
   notice: string | null;
 };
 
-export function loadPlan(c: RecordingContract | null, variant: 'band' | 'mass' | null | undefined, structured: boolean): LoadPlan {
+export function loadPlan(c: ShownContract | null, variant: 'band' | 'mass' | null | undefined, structured: boolean): LoadPlan {
   const none: LoadPlan = { variantPicker: false, roleChips: false, roleText: null, bandPicker: false, setup: false, unequal: false, notice: null };
   if (!c) return none;
   if (c.mode === 'unresolved') return { ...none, notice: '장비 확인 중인 운동이라 횟수 · 시간만 적어요' };
@@ -128,7 +143,7 @@ export function loadPlan(c: RecordingContract | null, variant: 'band' | 'mass' |
   return {
     ...plan,
     setup: a.mode === 'indicatedLoad',
-    unequal: a.mode === 'externalMass' && a.massBasis === 'perImplement',
+    unequal: a.mode === 'externalMass' && a.massBasis === 'perImplement' && !c.oneImplement,
   };
 }
 
@@ -142,7 +157,7 @@ export type BuiltLoad =
  * 밴드 · 섞임 · 양손 다른 무게 · 기구 이름만 load 로(서버가 저장할 수 있을 때만).
  */
 export function buildSetLoad(input: {
-  contract: RecordingContract | null;
+  contract: ShownContract | null;
   draft: LoadDraft;
   structured: boolean;
   /** 큰 kg 칸에 적은 값(kg). 칸이 없으면 null */
@@ -170,7 +185,7 @@ export function buildSetLoad(input: {
   if (!acceptsMass(a)) return { ok: true, weightKg: null, ...v };
 
   /* 양손 무게가 다르다 — 한 kg 로 말하지 않는다(평균 · 두 배 · 합치기 없음). 같으면 그 한 개의 무게 */
-  if (structured && draft.unequal && a.mode === 'externalMass' && a.massBasis === 'perImplement') {
+  if (structured && draft.unequal && a.mode === 'externalMass' && a.massBasis === 'perImplement' && !c.oneImplement) {
     const left = kgOf(draft.left, unit);
     const right = kgOf(draft.right, unit);
     if (left == null || right == null) return { ok: false, error: '왼손 · 오른손 무게를 모두 적어 주세요.' };

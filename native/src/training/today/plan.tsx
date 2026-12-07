@@ -415,19 +415,21 @@ export function PlanBody({
             {g.label}
           </Text>
           {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={() => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} onDelete={data.resume ? undefined : () => confirmRemove(r)} />
+            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={data.resume ? undefined : () => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} onDelete={data.resume ? undefined : () => confirmRemove(r)} />
           ))}
         </View>
       ))}
-      {/* 더하는 것은 목록 끝에서 찾아서(웹 AddExercise 와 같은 자리) */}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setAdding(true)}
-        style={({ pressed }) => [st.add, { backgroundColor: `${c.sky}14` }, pressed && { opacity: 0.6 }]}
-      >
-        <Icon name="plus" size={15} color={c.link} />
-        <Text style={[s.bodyBold, { color: c.link }]}>운동 추가</Text>
-      </Pressable>
+      {/* 더하는 것은 목록 끝에서 찾아서(웹 AddExercise 와 같은 자리). 운동 중에는 일정을 고쳐도 열린 판에 안 닿아 숨긴다(빼기 · 다시 만들기도) */}
+      {data.resume ? null : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setAdding(true)}
+          style={({ pressed }) => [st.add, { backgroundColor: `${c.sky}14` }, pressed && { opacity: 0.6 }]}
+        >
+          <Icon name="plus" size={15} color={c.link} />
+          <Text style={[s.bodyBold, { color: c.link }]}>운동 추가</Text>
+        </Pressable>
+      )}
       {swapping ? (
         <SwapSheet
           open
@@ -477,9 +479,11 @@ export function PlanBody({
           ) : null}
         </Card>
       ) : null}
-      <View style={{ paddingHorizontal: 4 }}>
-        <LinkRow c={c} label="조건 바꿔 다시 만들기" onPress={() => setRemake(true)} />
-      </View>
+      {data.resume ? null : (
+        <View style={{ paddingHorizontal: 4 }}>
+          <LinkRow c={c} label="조건 바꿔 다시 만들기" onPress={() => setRemake(true)} />
+        </View>
+      )}
 
       {/* 조건 바꿔 다시 만들기 — 웹은 접이, 앱은 시트. 웹처럼 '오늘 하고 싶은 운동' 카드가 폼 위에 선다 */}
       {remake ? (
@@ -535,7 +539,8 @@ function ExerciseRow({
   c: Palette;
   onToggle: () => void;
   onStar: () => void;
-  onRemove: () => void;
+  /** 목록에서 빼기(밀어서) — 운동 진행 중에는 없음 */
+  onRemove?: () => void;
   /** 운동 시작 전 교체 — 완료한 운동은 없음 */
   onSwap?: () => void;
   /** 목록에서 빼기(보이는 단추) — 운동 진행 중에는 없음 */
@@ -549,7 +554,7 @@ function ExerciseRow({
       <SwipeRow
         actions={[
           { label: r.favorite ? '즐겨찾기 해제' : '즐겨찾기', color: '#ff9500', onPress: onStar },
-          { label: '빼기', color: '#ff3b30', onPress: onRemove },
+          ...(onRemove ? [{ label: '빼기', color: '#ff3b30', onPress: onRemove }] : []),
         ]}
       >
         {/* 불투명한 바탕 위에 옅은 하늘색 — 반투명 줄이면 밀 때 뒤의 단추가 비친다 */}
@@ -562,9 +567,9 @@ function ExerciseRow({
               accessibilityLabel={r.title}
               accessibilityActions={[
                 { name: 'favorite', label: r.favorite ? '즐겨찾기 해제' : '즐겨찾기' },
-                { name: 'remove', label: '목록에서 빼기' },
+                ...(onRemove ? [{ name: 'remove', label: '목록에서 빼기' }] : []),
               ]}
-              onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'favorite' ? onStar() : e.nativeEvent.actionName === 'remove' ? onRemove() : undefined)}
+              onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'favorite' ? onStar() : e.nativeEvent.actionName === 'remove' ? onRemove?.() : undefined)}
               onPress={onToggle}
               style={[s.row, { flex: 1, minWidth: 0, minHeight: 56 }]}
             >

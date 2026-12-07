@@ -34,6 +34,9 @@ import { formatWeight, fromWeight, round1, toWeight } from '@/lib/units';
 import { newRecord } from '@/lib/workout/bests';
 import { REST_CLOCK_LIMIT_SECONDS, restSeconds } from '@/lib/workout/rest';
 import { placeExercise, type SwapMode } from '@/lib/workout/swap';
+import { STALE_AFTER_MS } from '@/lib/workout/stale';
+import { toDateKey } from '@/lib/pitch-stats';
+
 import type { SavedSet } from '@/app/actions/workout';
 import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { RunPayload } from '@/lib/workout/run-load';
@@ -84,6 +87,9 @@ import { SkyButton } from '~/training/today-start';
 import { Image } from 'expo-image';
 import Svg, { Circle, Defs, Line, LinearGradient, Stop } from 'react-native-svg';
 import { DockRowSlot } from '~/coach/dock-room';
+
+/* 마치기 창을 열 때만 부른다 — 누름 처리 안이지만 린트가 렌더 중 호출로 본다 */
+const nowMs = () => Date.now();
 
 /**
  * 운동 진행(앱 화면) — 웹 app/(session)/workout/run/session-client.tsx 를 옮겼다. 사이트의 운동 화면이 앱(BullpenNative/2 부터)이면 이 화면을
@@ -409,6 +415,8 @@ function Run({
   const [finishDraft, setFinishDraft] = useState<{ intensity: number | null; memo: string }>({ intensity: null, memo: '' });
   /* 지금 운동 메뉴(즐겨찾기 · 바꾸기/더하기 · 마치기) */
   const [menu, setMenu] = useState(false);
+  /* 교체 창을 무엇으로 열었나 — 바꾸기(replace) · 더하기(add) */
+  const [swapWant, setSwapWant] = useState<SwapMode>('replace');
   const [finishMinutes, setFinishMinutes] = useState(0);
   /* 처방 세트를 다 채운 운동에서 '세트 더 하기'를 누른 운동 — 그때만 큰 단추가 다시 세트 완료 */
   const [extra, setExtra] = useState<ReadonlySet<string>>(new Set());
@@ -459,6 +467,10 @@ function Run({
   const [prefilled, setPrefilled] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  /* 숫자판의 다음 키가 칸을 갈아 쓰는가(칸을 누른 직후 · 칸을 옮긴 직후) */
+  const padFresh = useRef(true);
+  /* 사람이 칸을 바꾸고 아직 남기지 않은 운동 — 나가기 · 마치기 전에 묻는다(적은 값이 말없이 사라지던 것 — 2026-12-08 점검) */
+  const [typedFor, setTypedFor] = useState<string | null>(null);
 
   /* 다시 켜진 화면이면 보던 운동으로 — 처음 한 번만(그 뒤로는 목록이 바뀌어 번호가 어긋날 수 있다) */
   useEffect(() => {
@@ -467,6 +479,10 @@ function Run({
         const i = id ? exercises.findIndex((e) => e.id === id) : -1;
         if (i <= 0) return;
         setAt(i);
+        /* 첫 운동으로 미리 채운 칸을 비우고 그 운동으로 다시 채운다(첫 운동의 무게 · 횟수가 남아 저장되던 것 — 2026-12-08 점검) */
+        setWeight('');
+        setCount('');
+        setPrefilled(null);
         setField(kgRequired(exercises[i], null) ? 'weight' : 'count');
         /* 보던 운동으로 돌아왔다 — 그 운동의 장비 목표로(아직 아무도 손대지 않았다) */
         setLoadDraft(loadDraftOfTarget(exercises[i].targetLoad, wUnit) ?? EMPTY_LOAD_DRAFT);
@@ -556,6 +572,29 @@ function Run({
     void BullpenNative.keepAwake(awake).catch(() => undefined);
   }, [awake]);
   useEffect(() => () => void BullpenNative.keepAwake(false).catch(() => undefined), []);
+
+  /* 세트를 남겨 쉬기 시작하면 쉬는 시계가 보이게 맨 아래로 — 세트가 많으면 시계가 아래 판 밑에 반쯤 가려졌다(2026-12-08 점검) */
+  useEffect(() => {
+    if (!lastAt) return;
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+    return () => clearTimeout(t);
+  }, [lastAt]);
+
+  /*
+   * 밤새 켜 둔 화면(2026-12-08 점검) — 앱으로 돌아왔을 때 마지막 세트(없으면 화면을 연 때)에서 3시간 넘게 지났고 날짜도 바뀌었으면 지난 판이다.
+   * 여기서 세트를 남기면 서버가 판을 닫고 그 세트는 보류로 갇혔다 — 미리 알리고 트레이닝으로 보낸다(못 보낸 세트는 그 판 시간 안이라 그대로 간다).
+   */
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      const since = Date.parse(lastAt ?? openedAt);
+      if (Date.now() - since < STALE_AFTER_MS || toDateKey(new Date()) === toDateKey(new Date(since))) return;
+      Alert.alert('지난 운동은 기록으로 닫아요', '남긴 세트는 저장돼 있어요. 오늘 운동은 트레이닝에서 새로 시작해 주세요.', [
+        { text: '확인', onPress: () => leave(TRAINING_HOME_HREF) },
+      ]);
+    });
+    return () => sub.remove();
+  }, [openedAt, lastAt]);
 
   /* 권장 쉬는 시간 — 마지막 세트를 한 운동의 처방 휴식. 참고 글로만(2026-10-12 사용자: 링 · 소리 · 알림 없음) */
   const restTarget = lastSet ? (list.find((e) => e.id === lastSet.exerciseId)?.restSeconds ?? null) : null;
@@ -706,12 +745,21 @@ function Run({
      */
     const seed = next.id === ex.id && !editing ? loadDraftOfTarget(next.targetLoad, wUnit) : null;
     if (seed && pickLoadDraftSource({ touched: loadTouched.has(next.id), target: true, memory: true, previous: true }) === 'target') setLoadDraft(seed);
+    /* 무게 · 횟수 칸도 새 목표로 다시 채운다(목표를 60→70 으로 바꿔도 칸에 60 이 남던 것 — 2026-12-08 점검) */
+    if (next.id === ex.id && !editing) {
+      if (kgShown && next.targetKg != null) setWeight(String(displayKg(next.targetKg, wUnit, next.equipment, true)));
+      const planned = plannedAmountOrNull(next);
+      const n = planned != null && next.isHold && next.inMinutes ? Math.round(planned / 60) : planned;
+      if (n != null && n > 0) setCount(String(n));
+    }
   };
 
   /** 교체 창에서 운동을 넣었다 — 서버와 같은 규칙으로 목록을 고치고(placeExercise), 바꿨으면 그 자리 · 더했으면 더한 운동으로 */
   const applySwap = (added: RunExercise, mode: SwapMode) => {
     closeSheet();
-    const next = placeExercise(list, ex.id, added, mode);
+    /* 세트를 남긴 운동을 바꿨다 — 서버처럼 원래 운동은 남긴 세트까지로 끝내고 새 운동을 뒤에(남은 세트를 맡는다) */
+    const base = swapWant === 'replace' && mine.length > 0 ? list.map((e) => (e.id === ex.id ? { ...e, plannedSets: mine.length } : e)) : list;
+    const next = placeExercise(base, ex.id, added, mode);
     if (!next) return;
     setList(next);
     const note = added.note;
@@ -888,10 +936,20 @@ function Run({
     if (!fixing && asksReserve(ex) && setNo === ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
     if (fixing) endEdit();
     else {
-      /* 무게는 남기고 횟수만 비운다 — 다음 세트도 대개 같은 무게다(방금 본인이 넣은 값) */
+      /*
+       * 무게 · 횟수를 그대로 둔다 — 다음 세트도 대개 같은 값이다(2026-12-08 점검: 횟수를 비우면 '+'가 1부터라 8회까지 일곱 번 더 눌러야 했다).
+       * 세트마다 목표가 다른 프로그램(% 방식)은 아래 미리 채우기가 다음 세트의 목표로 바꾼다. 숫자판은 첫 키가 칸을 갈아 쓴다(padFresh).
+       */
       setEditing(null);
-      setCount('');
       setField('count');
+      setTypedFor(null);
+      /* '세트 더'는 한 세트씩 — 남기면 다시 [다음 운동]으로(계속 'N세트 완료'에 갇혔던 것 — 2026-12-08 점검). 더 하려면 '세트 더'를 또 */
+      setExtra((prev) => {
+        if (!prev.has(ex.id)) return prev;
+        const nextSet = new Set(prev);
+        nextSet.delete(ex.id);
+        return nextSet;
+      });
     }
     setPad(false);
     void flush();
@@ -988,6 +1046,15 @@ function Run({
   const countStep = ex.isHold && !ex.inMinutes ? 5 : 1;
   const bump = (which: 'weight' | 'count', delta: number) => {
     setField(which);
+    setError(null);
+    if (!editing) setTypedFor(ex.id);
+    /* 빈 횟수 칸의 '+'는 처방 횟수부터(1부터 올라가면 8회까지 여러 번 눌러야 했다) */
+    if (which === 'count' && count === '' && delta > 0) {
+      const planned = plannedAmountOrNull(ex);
+      const n = planned != null && ex.isHold && ex.inMinutes ? Math.round(planned / 60) : planned;
+      setCount(String(n != null && n > 0 ? n : countStep));
+      return;
+    }
     if (which === 'weight') {
       const next = Math.max(0, (Number(weight) || 0) + delta * weightStep);
       setWeight(next === 0 ? '' : String(Number(next.toFixed(1))));
@@ -1005,14 +1072,24 @@ function Run({
   const targetMet = editIndex < 0 && ex.plannedSets != null && ex.plannedSets > 0 && mine.length >= ex.plannedSets && !extra.has(ex.id);
   const allDone = targetMet && at === list.length - 1;
   const nextExercise = () => goTo(at + 1);
-  const openFinish = () => {
+  /* 적고 안 남긴 세트가 있으면 먼저 묻는다 — [남기기]는 그 세트를 담고 멈춘다(마치기는 한 번 더) */
+  const askUnsaved = (go: () => void, verb: string) => {
+    if (typedFor !== ex.id || editIndex >= 0 || noInput) return go();
+    Alert.alert('적은 세트를 남기지 않았어요', `${ex.title} ${liveText}`, [
+      { text: '남기기', onPress: save },
+      { text: `그냥 ${verb}`, style: 'destructive', onPress: go },
+      { text: '취소', style: 'cancel' },
+    ]);
+  };
+  const openFinishNow = () => {
     if (phase === 'idle') setFinishError(null);
     /* 마치기 창을 연 때의 본운동 시간(창 안에서는 멈춘 숫자 — 최종 값은 서버가 다시 셈) */
-    setFinishMinutes(Math.max(0, Math.round((priorSeconds * 1000 + (Date.now() - Date.parse(openedAt))) / 60000)));
+    setFinishMinutes(Math.max(0, Math.round((priorSeconds * 1000 + (nowMs() - Date.parse(openedAt))) / 60000)));
     openSheet('finish');
     /* 못 보낸 세트가 있으면 지금 한 번 더 보내 본다 */
     void flush();
   };
+  const openFinish = () => askUnsaved(openFinishNow, '마치기');
 
   /* 마쳤다 — 축하 화면(09)으로 바꿔 넣는다(뒤로 가기로 닫힌 운동 화면에 돌아가지 않게). 초안은 지운다 */
   const finished = (receipt: FinishReceipt) => {
@@ -1041,6 +1118,8 @@ function Run({
       }
       setPhase('idle');
       closeSheet();
+      /* 저절로 닫힌 판 · 없는 판 — 말없이 나가지 않는다(2026-12-08 점검) */
+      Alert.alert(st.state === 'ABANDONED' ? '오래 멈춰 있던 운동이라 기록으로 닫혔어요. 남긴 세트는 저장돼 있어요.' : '운동을 찾지 못했어요.');
       return leave(TRAINING_HOME_HREF);
     } catch (e) {
       if (e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
@@ -1127,7 +1206,11 @@ function Run({
                 there.reps === p.reps &&
                 there.holdSeconds === p.holdSeconds &&
                 (p.rir === undefined || (there.rir ?? null) === p.rir);
-              if (same) {
+              /*
+               * 서버에 같은 번호의 세트가 있으면(같은 값이든, 아직 못 보낸 고치기든) 대기열에서만 걷는다 — 서버 세트는 그대로 남긴다
+               * (고치기를 빼다 서버에 있던 원래 세트까지 지우던 것 — 2026-12-08 점검. 창 글 '서버에 이미 들어간 세트는 그대로'와 같게)
+               */
+              if (same || there) {
                 outbox.remove(p);
                 continue;
               }
@@ -1201,7 +1284,8 @@ function Run({
   const shown = (kg: number) => (wUnit === 'lb' ? roundForDisplay(kg, 'lb', weightKindOf(ex.equipment)) : kg);
   /* 영상 — 첫 세트 전(고치는 중 아님)이나 작은 칸을 누른 운동이면 위에 크게 */
   const hasVideo = Boolean(ex.videoPath || ex.referenceVideoId);
-  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0) || videoFor === ex.id);
+  /* 쉬는 중이면 작은 칸으로 — 큰 영상이 쉬는 시계를 아래 판 밑으로 밀어냈다(2026-12-08 점검) */
+  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0 && !resting) || videoFor === ex.id);
   /* 처방 밑 '지난번' 한 줄 */
   const lastLine = ex.last
     ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${
@@ -1220,14 +1304,18 @@ function Run({
       ? formatSeconds(plannedAmount(ex))
       : `${plannedAmount(ex)}회`
     : `${plannedAmountOrNull(ex) != null && ex.isHold && ex.inMinutes ? Math.round(plannedAmountOrNull(ex)! / 60) : (plannedAmountOrNull(ex) ?? '—')}${countLabel}`;
-  const liveText = noInput || editIndex >= 0 ? plannedText : `${kgShown && weight !== '' ? `${weight}${wUnit} × ` : ''}${count === '' ? '—' : count}${countLabel}`;
+  /* 고치는 중이면 칸은 그 세트 값이라 남은 줄은 고치기 전 초안으로(무게가 빠진 '8회'만 남던 것 — 2026-12-08 점검) */
+  const liveW = editIndex >= 0 && editing ? editing.draft.weight : weight;
+  const liveC = editIndex >= 0 && editing ? editing.draft.count : count;
+  const liveText = noInput ? plannedText : `${kgShown && liveW !== '' ? `${liveW}${wUnit} × ` : ''}${liveC === '' ? '—' : liveC}${countLabel}`;
   const upcoming: { no: number; text: string; now: boolean }[] = [];
   if (!filled) {
     for (let i = mine.length; i < Math.max(mine.length + 1, ex.plannedSets ?? 0); i++) {
       const t = i === mine.length && editIndex < 0 ? null : ex.setTargets?.[i];
       upcoming.push({
         no: i + 1,
-        now: i === mine.length,
+        /* 고치는 중에는 고치는 줄만 켠다(두 줄이 같이 파랬다) */
+        now: i === mine.length && editIndex < 0,
         text: t ? `${t.kg != null && kgShown ? `${shown(t.kg)}${wUnit} × ` : ''}${t.reps}${t.plus ? '+' : ''}회` : liveText,
       });
     }
@@ -1240,7 +1328,7 @@ function Run({
       <KeyboardAvoidingView behavior="padding" style={s.fill}>
         {/* ─────────── 위: ✕ · 진행(누르면 오늘 목록) · 목록 ─────────── 운동 마치기는 운동 메뉴(⋯)와 큰 단추에 */}
         <View style={[s.header, { paddingTop: inset.top + 8 }]}>
-          <Press onPress={() => consumeOrgReturn() || leave(TRAINING_HOME_HREF)} accessibilityRole="button" accessibilityLabel="나가기" style={s.iconBtn}>
+          <Press onPress={() => askUnsaved(() => consumeOrgReturn() || leave(TRAINING_HOME_HREF), '나가기')} accessibilityRole="button" accessibilityLabel="나가기" style={s.iconBtn}>
             <View style={[s.circle, { backgroundColor: c.chip }]}>
               <Icon name="x" size={15} color={c.muted} />
             </View>
@@ -1380,8 +1468,9 @@ function Run({
           {bundle ? <Text style={[s.small, { color: c.muted }]}>번갈아 한 세트씩</Text> : null}
 
           {/* 내 메모 — 있으면 이름 밑에(할 때마다 떠올릴 것), 남기기는 운동 메뉴에서 */}
+          {/* 운동마다 새로 붙이지 않는다 — 쓰던 메모가 다른 운동으로 옮기면 사라졌다(2026-12-08 점검). 초안은 운동 번호와 같이 들고 있다 */}
           <NoteBox
-            key={`${ex.id}-${noteFor?.id === ex.id ? noteFor.n : 0}`}
+            key={`note-${noteFor?.n ?? 0}`}
             quiet
             startOpen={noteFor?.id === ex.id}
             leaving={doneId != null}
@@ -1521,6 +1610,24 @@ function Run({
                 <Text numberOfLines={1} style={[s.setLine, { color: u.now ? c.ink : c.muted, flex: 1 }]}>
                   {u.text}
                 </Text>
+                {/* '세트 더'로 붙인 줄은 남기기 전이면 뺄 수 있다 */}
+                {u.now && extra.has(ex.id) && ex.plannedSets != null && mine.length >= ex.plannedSets ? (
+                  <Press
+                    onPress={() =>
+                      setExtra((prev) => {
+                        const nextSet = new Set(prev);
+                        nextSet.delete(ex.id);
+                        return nextSet;
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="더한 세트 빼기"
+                    hitSlop={8}
+                    style={s.iconBtn}
+                  >
+                    <Icon name="x" size={15} color={c.muted} />
+                  </Press>
+                ) : null}
               </View>
             ))}
             {targetMet ? (
@@ -1597,6 +1704,7 @@ function Run({
                             onPress={() => {
                               setField(f.key);
                               setPad(true);
+                              padFresh.current = true;
                             }}
                             accessibilityRole="button"
                             accessibilityLabel={`${f.label} ${f.value || '비어 있음'}${f.tag ? `, ${f.tag}` : ''}`}
@@ -1641,14 +1749,25 @@ function Run({
                 {pad && !noInput ? (
                   <View style={[s.padBox, { backgroundColor: c.chip }]}>
                     <NumberPad
-                      onChange={activeField === 'weight' ? setWeight : setCount}
+                      onChange={(update) => {
+                        /* 칸을 누른 뒤 첫 키는 채워 둔 값을 갈아 쓴다(10 에 8 을 누르면 108 이 되던 것 — 2026-12-08 점검). 그 뒤 키는 이어 붙인다 */
+                        const fresh = padFresh.current;
+                        padFresh.current = false;
+                        setError(null);
+                        if (!editing) setTypedFor(ex.id);
+                        (activeField === 'weight' ? setWeight : setCount)((prev) => update(fresh ? '' : prev));
+                      }}
                       allowDecimal={activeField === 'weight'}
                       keyHeight={short ? 40 : 48}
                       c={c}
                     />
                     {/* 다 넣었으면 — 무게면 다음 칸으로, 횟수까지 넣었으면 판을 접는다 */}
                     <Press
-                      onPress={() => (activeField === 'weight' ? setField('count') : setPad(false))}
+                      onPress={() => {
+                        padFresh.current = true;
+                        if (activeField === 'weight') setField('count');
+                        else setPad(false);
+                      }}
                       accessibilityRole="button"
                       style={[s.padOk, { height: short ? 40 : 48, backgroundColor: c.action + '26' }]}
                     >
@@ -1692,13 +1811,13 @@ function Run({
                       )
                     }
                   />
-                  {editIndex >= 0 ? (
+                  {editIndex >= 0 && (
                     <Press onPress={endEdit} accessibilityRole="button" accessibilityLabel="고치기 그만두기" style={[s.roundBtn, { backgroundColor: c.chip }]}>
                       <Icon name="x" size={20} color={c.muted} />
                     </Press>
-                  ) : (
-                    <DockRowSlot left={barSide} right={barSide} minRow={220} />
                   )}
+                  {/* 고치는 동안에도 코치 칸을 둔다 — 칸이 빠지면 버튼이 제자리로 돌아가 ✕ 를 덮었다(2026-12-08 점검) */}
+                  <DockRowSlot left={barSide} right={barSide} minRow={220} />
                 </View>
               </>
             )}
@@ -1730,8 +1849,8 @@ function Run({
         open={sheet.which === 'swap'}
         sessionId={sessionId}
         current={ex}
-        /* 폰에만 있는 세트까지 센다 — 서버는 아직 모르는 세트다 */
-        mode={mine.length > 0 ? 'add' : 'replace'}
+        /* 세트를 남긴 운동의 '바꾸기'도 replace 로 보낸다 — 서버가 더하기로 두고 원래 운동을 남긴 세트까지로 끝낸다 */
+        mode={swapWant === 'replace' && mine.some((x) => x.pending) ? 'add' : swapWant}
         inPlanIds={list.map((e) => e.id)}
         onDone={applySwap}
         onClose={closeSheet}
@@ -1791,16 +1910,29 @@ function Run({
             }}
             c={c}
           />
-          {/* 세트를 남긴 운동이면 [추가] — 하던 운동은 두고 바로 뒤에 더한다 */}
+          {/* 바꾸기 — 세트를 남긴 운동이면 남은 세트를 새 운동이 맡는다. 추가 — 하던 운동은 그대로 두고 바로 뒤에 */}
           <MenuRow
-            icon={mine.length > 0 ? 'plus' : 'arrow-left-right'}
-            label={mine.length > 0 ? '운동 추가' : '운동 바꾸기'}
+            icon="arrow-left-right"
+            label={mine.length > 0 ? '남은 세트 다른 운동으로' : '운동 바꾸기'}
             onPress={() => {
               setMenu(false);
+              setSwapWant('replace');
               openSheet('swap');
             }}
             c={c}
           />
+          {mine.length > 0 ? (
+            <MenuRow
+              icon="plus"
+              label="운동 추가"
+              onPress={() => {
+                setMenu(false);
+                setSwapWant('add');
+                openSheet('swap');
+              }}
+              c={c}
+            />
+          ) : null}
           {ex.target ? (
             <MenuRow
               icon="target"

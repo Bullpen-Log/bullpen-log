@@ -99,18 +99,29 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
    * 속도). 오늘 판은 지난 판 닫기와 상관없는 오늘 줄이다. 프로그램은 오늘 셈이 지난 판을 닫으며 차례를 넘겼을 수 있어, 닫은 판이
    * 있었으면(드묾) 한 번 더 읽는다.
    */
-  const [core, session, programFirst] = await Promise.all([
+  const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
+  /*
+   * 자정 전에 시작해 아직 하는 판(지난 날짜의 ACTIVE) — 오늘 셈이 떠난 판(3시간 넘게 아무 일 없음, lib/workout/stale.ts)을 닫으니 그 뒤에 남은
+   * 것은 아직 운동 중이다. 같이 읽고, 오늘 셈이 판을 닫았으면(드묾) 한 번 더 읽는다(프로그램 줄과 같은 차례).
+   */
+  const earlierActive = () =>
+    prisma.trainingSession.findFirst({
+      where: { userId: user.id, status: 'ACTIVE', date: { lt: midnight } },
+      orderBy: { date: 'desc' },
+      select: { id: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
+    });
+  const [core, session, programFirst, earlierFirst] = await Promise.all([
     /* 홈 탭(@home)과 같은 요청에서 같은 셈이 두 번 돌지 않게 캐시 함수로(2026-10-16 점검 13번 — 탭 판 넷이 늘 함께 그려진다) */
     loadTodayCoreCached(user),
     prisma.trainingSession.findUnique({
-      where: {
-        userId_date: { userId: user.id, date: new Date(`${toDateKey(today)}T00:00:00.000Z`) },
-      },
+      where: { userId_date: { userId: user.id, date: midnight } },
       select: { id: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
     }),
     PROGRAMS_ENABLED ? activeProgram(user.id) : Promise.resolve(null),
+    earlierActive(),
   ]);
   const programRow = PROGRAMS_ENABLED && core.closedSessions > 0 ? await activeProgram(user.id) : programFirst;
+  const earlier = core.closedSessions > 0 ? await earlierActive() : earlierFirst;
   const count = core.shownPicks.length;
 
   /* 그림 종류 — 회복 날은 잎, 파워를 고른 날은 번개, 그 밖(하체 · 상체 · 보조)은 아령 */
@@ -125,6 +136,28 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       plan: { title: programName ?? frozen?.themeLabel ?? '오늘 운동', sub: null, count: null, minutes: null },
       kind: programName ? 'weight' : kindOf(frozen?.themeKey),
       stats: await doneStatsOf(session),
+    });
+  }
+  /*
+   * 어제 시작한 판이 아직 열려 있으면 그 판을 이어서 한다 — 오늘 판이 없을 때만(오늘 판이 있으면 아래 오늘 길). 멈춤보다 먼저 보는 까닭: 이미 연 판은
+   * 운동 화면이 오늘 판정과 상관없이 연다(lib/workout/run-load.ts). 카드의 [이어서 하기]는 판을 새로 열지 않고 그 판을 읽는다(앱 tab.tsx).
+   */
+  if (!session && earlier) {
+    const frozen = readFrozenPlan(earlier.plan);
+    const programName = frozen?.program ? (parseProgram(frozen.program.key)?.def.name ?? null) : null;
+    const ids = new Set(frozen?.exercises.map((e) => e.id) ?? []);
+    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: earlier.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
+    const title = programName ?? frozen?.themeLabel ?? '오늘 운동';
+    return card('today', `${title} · 어제 시작한 운동`, {
+      action: { kind: 'workout', program: frozen?.program != null, resume: true },
+      state: 'active',
+      plan: { title, sub: null, count: ids.size, minutes: null },
+      kind: programName ? 'weight' : kindOf(frozen?.themeKey),
+      progress: {
+        done: worked.filter((w) => ids.has(w.exerciseId)).length,
+        total: ids.size,
+        minutes: Math.max(0, Math.round((earlier.activeSeconds * 1000 + appNowMs() - (earlier.mainStartedAt ?? earlier.startedAt).getTime()) / 60_000)),
+      },
     });
   }
   if (core.picked.halted) return card('today', '오늘은 운동을 처방하지 않았어요', { tone: 'warn', state: 'rest' });

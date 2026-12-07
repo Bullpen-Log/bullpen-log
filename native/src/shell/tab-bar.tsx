@@ -134,6 +134,8 @@ export function useTabBarOcclusion(): number {
 }
 // 손을 놓을 때만 칸 중심으로 스프링. 끌 때는 손가락 좌표를 그대로 따른다.
 const POS_SPRING = TAB_MOTION.positionSpring;
+/** 시스템이 취소한 접촉을 탭으로 볼 가장 긴 시간 — 100~150ms 누름은 원래 끝 알림으로 잘 왔다 */
+const QUICK_TAP_MS = 120;
 const LIFT_SPRING = TAB_MOTION.liftSpring;
 /*
  * 딴 하단바로 갈아타기 — 토스뱅크 '증권'(2026-10-20 김민 화면 녹화)처럼 들어오는 순간 옛 막대 자리를 덮은 알약에 고른 탭 하나만 남고,
@@ -337,7 +339,7 @@ export function TabBar({
   const contact = useRef<{
     keys: string; cell: number; count: number; hrefs: string[];
     originX: number; originY: number; startX: number; startY: number;
-    offset: number; moved: boolean; lastX: number; lastAt: number;
+    offset: number; moved: boolean; lastX: number; lastAt: number; startAt: number;
   } | null>(null);
   const tick = () => void Haptics.selectionAsync();
   /* 기본 인자에 함수 부름을 두면 React 컴파일러가 TabBar 전체를 건너뛰어(부를 때마다 막대 전체를 다시 그림) 안에서 고른다 */
@@ -355,7 +357,11 @@ export function TabBar({
   };
   const startTouch = (event: GestureResponderEvent) => {
     const e = event.nativeEvent;
-    if (e.touches.length !== 1 || cell <= 0 || tabs.length === 0) return;
+    /*
+     * 두 손가락만 거른다(그건 onResponderStart 도 걷는다). 예전엔 touches 가 '정확히 하나'일 때만 받아, 누르고 바로 뗀 탭(시뮬레이터 0ms 탭)에서
+     * 시작 알림의 touches 가 그와 다르면 그 탭을 통째로 버렸다(2026-12-08 QA — 0ms 탭은 안 먹고 100ms 넘게 누르면 됐다)
+     */
+    if (e.touches.length > 1 || cell <= 0 || tabs.length === 0) return;
     const target = tabIndexAt(e.locationX, cell, tabs.length);
     if (target < 0) return;
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
@@ -365,7 +371,7 @@ export function TabBar({
       originX: e.pageX - e.locationX, originY: e.pageY - e.locationY,
       startX: e.locationX, startY: e.locationY,
       offset: e.locationX - (target + 0.5) * cell,
-      moved: false, lastX: e.pageX, lastAt: e.timestamp,
+      moved: false, lastX: e.pageX, lastAt: e.timestamp, startAt: e.timestamp,
     };
     setTouching(true);
     setPreview(target);
@@ -394,11 +400,15 @@ export function TabBar({
     const target = Math.max(0, Math.min(current.count - 1, Math.round(next)));
     if (target !== mirror.current.preview) { setPreview(target); tick(); }
   };
+  /*
+   * 손을 뗐다 — onResponderRelease 는 이 면의 손가락이 다 떨어졌을 때만 온다. 남은 touches 를 다시 세지 않는다: 화면 다른 곳에 댄 손가락 ·
+   * 0ms 탭에서 아직 덜 걷힌 touch 가 남아 있으면 그 탭을 버렸다
+   */
   const releaseTouch = (event: GestureResponderEvent) => {
     const current = contact.current;
     if (!current) return;
     const e = event.nativeEvent;
-    if (current.keys !== keys || current.cell !== cell || e.touches.length > 0) return resetTouch();
+    if (current.keys !== keys || current.cell !== cell) return resetTouch();
     const x = e.pageX - current.originX;
     const y = e.pageY - current.originY;
     const dragged = current.moved || Math.hypot(x - current.startX, y - current.startY) >= TAB_MOTION.dragThreshold;
@@ -408,6 +418,23 @@ export function TabBar({
     if (target < 0) return;
     if (!dragged && target !== mirror.current.committed) tick();
     choose(current.hrefs[target], !dragged);
+  };
+
+  /*
+   * 시스템이 잡은 손가락을 걷었다 — 끌던 중이면 그대로 취소. 움직이지 않은 짧은 탭(QUICK_TAP_MS 안)이면 누른 칸을 고른 것으로 본다:
+   * 바닥 가까운 0ms 탭은 끝 대신 취소(홈 막대 같은 시스템 제스처 판정)로 끝날 수 있어, 그 탭이 무시됐을 수 있다(2026-12-08 시뮬레이터 QA).
+   * ponytail: 기기로 원인을 가리지 못해 짧은 탭만 살린다 — 홈으로 쓸어 올리기는 먼저 움직여(moved) 여기 안 걸린다
+   */
+  const cancelTouch = (event: GestureResponderEvent) => {
+    const current = contact.current;
+    /* 시각을 모르면(NaN) 탭으로 보지 않는다 */
+    const quick = event.nativeEvent.timestamp - (current?.startAt ?? NaN) <= QUICK_TAP_MS;
+    if (!current || current.moved || !quick || current.keys !== keys || current.cell !== cell) return resetTouch();
+    const target = tabIndexAt(current.startX, current.cell, current.count);
+    resetTouch(target >= 0 ? target : mirror.current.committed);
+    if (target < 0) return;
+    if (target !== mirror.current.committed) tick();
+    choose(current.hrefs[target], true);
   };
 
   const glassLensStyle = useAnimatedStyle(() => ({
@@ -553,7 +580,7 @@ export function TabBar({
             onResponderStart={(e) => { if (e.nativeEvent.touches.length > 1) resetTouch(); }}
             onResponderMove={moveTouch}
             onResponderRelease={releaseTouch}
-            onResponderTerminate={() => resetTouch()}
+            onResponderTerminate={cancelTouch}
             onResponderTerminationRequest={() => false}
           />
         </View>

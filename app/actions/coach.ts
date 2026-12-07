@@ -382,15 +382,18 @@ type Discomfort = { id: string; move: string | null };
 
 async function discomfortSession(user: Awaited<ReturnType<typeof requireUser>>, sessionId: unknown) {
   if (typeof sessionId !== 'string' || !sessionId) return null;
-  const [profile, session, consent] = await Promise.all([
+  const [profile, session, consent, done] = await Promise.all([
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { status: true } }),
     prisma.trainingSession.findFirst({ where: { id: sessionId, userId: user.id }, select: { date: true, plan: true } }),
     healthConsentFor(user.id),
+    prisma.userExerciseSet.findMany({ where: { sessionId, userId: user.id }, select: { exerciseId: true }, distinct: ['exerciseId'] }),
   ]);
   if (profile?.status !== 'active' || !session || !consent.valid || !(await coachPaid(user))) return null;
   const plan = readFrozenPlan(session.plan);
   if (!plan) return null;
-  const items = [...new Map(plan.exercises.map((e) => [e.id, { id: e.id, name: e.title }])).values()];
+  /* 세트를 남긴 운동만 묻는다 — 하지 않은 운동까지 늘어놓았다(2026-12-08 점검) */
+  const did = new Set(done.map((x) => x.exerciseId));
+  const items = [...new Map(plan.exercises.filter((e) => did.has(e.id)).map((e) => [e.id, { id: e.id, name: e.title }])).values()];
   return { date: session.date, items };
 }
 
@@ -401,7 +404,7 @@ export async function loadDiscomfortAsk(sessionId: unknown) {
   if (!s) return { ok: true as const, ask: false, items: [] as { id: string; name: string }[], chosen: [] as string[] };
   const note = await prisma.dailyTrainingNote.findUnique({ where: { userId_date: { userId: user.id, date: s.date } }, select: { discomfort: true } });
   const chosen = Array.isArray(note?.discomfort) ? (note.discomfort as Discomfort[]).map((x) => x.id) : [];
-  return { ok: true as const, ask: true, items: s.items, chosen };
+  return { ok: true as const, ask: s.items.length > 0, items: s.items, chosen };
 }
 
 /** 고른 불편 동작 저장(없음 = 빈 목록) — 그날 힘듦 기록 줄에 붙인다. 움직임 열쇠로 다음 운동에서 같은 동작을 뒤로 미룬다(training-setup.ts) */

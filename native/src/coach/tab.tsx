@@ -245,7 +245,7 @@ function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: S
       <Text style={[TYPE.hero, { color: c.ink }]}>{slotLine(slot)}</Text>
       <Text style={[TYPE.body, { color: c.muted }]}>{why.length ? why.join(' · ') : '오늘 일정과 기록에 맞춘 계획이에요.'}</Text>
       {state === 'done' ? <Text style={[TYPE.buttonCompact, { color: c.ok }]}>✓ 오늘 한 것이 있어요</Text> : null}
-      {slot.owner === 'user' ? <Text style={[TYPE.body, { color: c.muted }]}>오늘은 직접 만든 운동으로 해요.</Text> : null}
+      {slot.owner === 'user' ? <Text style={[TYPE.body, { color: c.muted }]}>오늘은 고른 운동으로 해요.</Text> : null}
       {needCheckin ? <Text style={[TYPE.body, { color: c.muted }]}>체크인하면 오늘 몸 상태에 맞춰 운동을 만들어요.</Text> : null}
       {main ? <ActionButton label={main.label} onPress={main.onPress} /> : null}
     </View>

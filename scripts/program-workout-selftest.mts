@@ -174,7 +174,8 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   const run = src('native/src/app/workout.tsx');
   const save = run.slice(run.indexOf('  const save = () => {'), run.indexOf("  /** '몇 개 더?' 답"));
   check('세트 — 값 검사(한도)가 대기열보다 먼저', save.indexOf('AMOUNT_LIMITS.weightKg') > 0 && save.indexOf('AMOUNT_LIMITS.weightKg') < save.indexOf('outbox.add('));
-  check('세트 — 새 세트 뒤 무게는 두고 횟수만 비운다', /setCount\(''\);\s*setField\('count'\);/.test(save));
+  /* 2026-12-08 점검 1번 — 같은 횟수로 이어 하는 일이 많아 횟수도 둔다(첫 키가 칸을 바꾼다) */
+  check('세트 — 새 세트 뒤 무게 · 횟수를 그대로 둔다', !/setCount\(''\)/.test(save) && /setField\('count'\);/.test(save));
   check('세트 — 운동마다 안 남긴 입력을 따로 둔다', /drafts\.current\.set\(ex\.id/.test(run) && /drafts\.current\.get\(target\.id\)/.test(run));
   check('종료 — 답을 못 받으면 판 상태부터(finishStatus)', /'workout\.finishStatus'/.test(run) && /setPhase\('unknown'\);\s*void checkFinish\(\);/.test(run));
   check('세트 빼기 — 서버와 같은 열쇠로 견준 뒤에만', /'workout\.sessionSets'/.test(run) && run.indexOf("'workout.sessionSets'") < run.indexOf('outbox.drop(p);'));

@@ -17,6 +17,7 @@ import { RADIUS, TYPE, type Palette } from '~/lib/ui';
 import type { ShownSet } from './outbox';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { Thumb } from '~/lib/thumb';
 
 /**
  * 운동 진행 화면의 아래 시트 — 오늘 목록(웹 exercise-sheet.tsx) · 교체(swap-sheet.tsx). 마치기는 ./finish-sheet.tsx(시안 08). Sheet 는 트레이닝 운동 화면의 시트도 쓴다.
@@ -55,21 +56,34 @@ export function Sheet({
    * 닫을 때도 카드가 내려가고 어둠이 걷힌 뒤에 onClose — 그동안 Modal 은 떠 있어야 해서 leaving 동안 내용만 걷는다(exiting 이 돈다).
    */
   const [leaving, setLeaving] = useState(false);
+  /*
+   * 카드가 다 내려가면 투명 창부터 내린다(gone) — 예전엔 onClose 로 부르는 쪽 화면이 다시 그려진 뒤에야 창이 내려가, 그동안 보이지 않는 창이
+   * 뒤 화면의 다음 눌림을 삼켰다(2026-12-08 QA). 창이 떠 있는 동안의 눌림은 iOS 가 뒤 화면으로 넘기지 않아, 카드가 내려가는 0.2초는 그대로다.
+   */
+  const [gone, setGone] = useState(false);
   /* 닫았다가 다시 열면(open 을 받아 쓰는 곳) 걷어 둔 내용을 되돌린다 */
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (open) setLeaving(false);
+    if (open) {
+      setLeaving(false);
+      setGone(false);
+    }
   }
   const close = () => {
     if (!fit) return onClose();
     if (leaving) return;
     setLeaving(true);
-    /* 부르는 쪽이 닫기를 거절하면(저장 중 · '계속 수정') open 이 참으로 남아 내용 없는 투명 창이 모든 눌림을 삼켰다 — 닫기를 부른 뒤 늘 내용을 되살린다.
-     * 닫혔으면 같은 묶음에서 open 이 거짓이 돼 보이지 않는다 */
     setTimeout(() => {
-      onClose();
-      setLeaving(false);
+      /* 이 시트만 다시 그려 창을 먼저 내리고, 다음 차례에 onClose(카드가 내려간 뒤라는 차례는 그대로) */
+      setGone(true);
+      /* 부르는 쪽이 닫기를 거절하면(저장 중 · '계속 수정') open 이 참으로 남는다 — 닫기를 부른 뒤 늘 내용을 되살린다(창이 다시 뜬다. 알림 창은 따로 된 창이라 겹치지 않는다).
+       * 닫혔으면 open 이 거짓이라 보이지 않는다 */
+      setTimeout(() => {
+        onClose();
+        setLeaving(false);
+        setGone(false);
+      }, 0);
     }, SHEET_OUT_MS);
   };
   const head = (
@@ -92,7 +106,7 @@ export function Sheet({
   );
   if (fit)
     return (
-      <Modal visible={open} transparent animationType="none" onRequestClose={close}>
+      <Modal visible={open && !gone} transparent animationType="none" onRequestClose={close}>
         {!leaving ? (
           <>
             <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(SHEET_OUT_MS)} style={st.scrim}>
@@ -178,8 +192,12 @@ export function ListSheet({
     [ids[i], ids[j]] = [ids[j], ids[i]];
     onApply(ids);
   };
+  /*
+   * 내용만큼 올라오는 시트(fit) — 아이폰 기본 시트(pageSheet)로는 시뮬레이터에서 2초 가까이 늦게 뜰 때가 있었다(2026-12-08 QA). pageSheet 는
+   * 뒤 운동 화면(영상 등)을 줄여 뒤로 미는 장면까지 그린다. 투명 창은 바로 뜨고 카드만 밑에서 올라온다
+   */
   return (
-    <Sheet open={open} onClose={onClose} title={`오늘 운동 ${exercises.length}개`} c={c}>
+    <Sheet fit open={open} onClose={onClose} title={`오늘 운동 ${exercises.length}개`} c={c}>
       {error ? <Text style={[st.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
       {exercises.map((ex, i) => {
         const done = countOf(ex.id);
@@ -216,7 +234,6 @@ export function ListSheet({
           </View>
         );
       })}
-      <Text style={[st.tiny, st.center, { color: c.muted }]}>뺀 운동은 오늘만 빠져요. 트레이닝 화면의 일정은 그대로 남아요.</Text>
     </Sheet>
   );
 }
@@ -461,8 +478,11 @@ export function SwapSheet({
     const already = inPlan.has(p.id);
     const unsafe = blocked.has(p.id);
     const off = already || halted != null || busyId != null;
+    /* 썸네일 — 옛 서버는 칸이 없다(undefined) */
+    const thumb = p.thumbUrl;
     return (
       <View key={p.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line }]}>
+        {thumb ? <Thumb uri={thumb} style={[st.pickThumb, { backgroundColor: c.chip }]} /> : null}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[st.bodyBold, { color: c.ink }]}>
             {favorites.has(p.id) ? '★ ' : ''}
@@ -630,6 +650,7 @@ const st = StyleSheet.create({
   search: { minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 17 },
   section: { fontSize: 11, fontWeight: '600', marginTop: 8 },
   pick: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  pickThumb: { width: 48, height: 48, borderRadius: 8 },
   pickBtn: { minHeight: 40, borderRadius: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   empty: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 24, textAlign: 'center', fontSize: 13, lineHeight: 18, overflow: 'hidden' },
 });

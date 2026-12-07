@@ -142,7 +142,8 @@ export default function TrainingTodayScreen() {
   /* 일정 만들기 — 웹 폼과 같은 만들기(generateTodayPlan)가 끝에 '/training' 으로 보내는 것이 '만들었어요'다 */
   const generate = async (fields: [string, string][]): Promise<string | null> => {
     try {
-      await rpc('training-setup.generateAppTodayPlan', fields);
+      const r = await rpc<{ ok: false; error: string } | void>('training-setup.generateAppTodayPlan', fields);
+      if (r && r.ok === false) return r.error;
     } catch (e) {
       if (!(e instanceof RpcError && e.code === 'redirect')) return e instanceof Error ? e.message : '일정을 만들지 못했어요.';
       if (e.to !== '/training') {

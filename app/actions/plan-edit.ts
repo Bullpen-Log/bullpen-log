@@ -29,14 +29,26 @@ import { selectCandidates } from '@/lib/report/prescription';
 
 type Result = { ok: true } | { error: string };
 
-/** 오늘 일정을 읽어 온다. 없으면 고칠 것도 없다. */
+/**
+ * 운동 중에는 일정을 고치지 않는다 — 운동 화면은 시작할 때 얼린 목록(TrainingSession.plan)을 쓰니 일정을 고쳐도 열린 판에 안 닿는다.
+ * 운동 중의 더하기 · 빼기 · 바꾸기는 운동 화면에서 한다. '운동 중'은 상태 바뀜 띠와 같은 판정(lib/report/state-notice.ts — 오늘 판이 ACTIVE).
+ */
+const WORKING_OUT_ERROR = '운동 중에는 오늘 일정을 바꿀 수 없어요.';
+
+/** 오늘 일정을 읽어 온다. 없으면 고칠 것도 없다. 오늘 판이 운동 중이면 working */
 async function loadToday(userId: string) {
   const date = new Date(`${toDateKey(appNow())}T00:00:00.000Z`);
-  const setup = await prisma.dailyTrainingSetup.findUnique({
-    where: { userId_date: { userId, date } },
-    select: { plan: true },
-  });
-  return { date, plan: readDailyPlan(setup?.plan) };
+  const [setup, session] = await Promise.all([
+    prisma.dailyTrainingSetup.findUnique({
+      where: { userId_date: { userId, date } },
+      select: { plan: true },
+    }),
+    prisma.trainingSession.findUnique({
+      where: { userId_date: { userId, date } },
+      select: { status: true },
+    }),
+  ]);
+  return { date, plan: readDailyPlan(setup?.plan), working: session?.status === 'ACTIVE' };
 }
 
 /** 고친 일정을 통째로 저장한다 — picks 와 함께 뺀 기록(swaps)도 같은 줄에 실리게(P2) */
@@ -61,7 +73,8 @@ export async function removeFromTodayPlan(exerciseId: string): Promise<Result> {
   const user = await getCurrentUser();
   if (!user) return { error: '로그인이 필요해요.' };
 
-  const { date, plan } = await loadToday(user.id);
+  const { date, plan, working } = await loadToday(user.id);
+  if (working) return { error: WORKING_OUT_ERROR };
   if (!plan) return { error: '오늘 만들어 둔 일정이 없어요.' };
 
   const picks = plan.picks.filter((p) => p.exerciseId !== exerciseId);
@@ -143,7 +156,8 @@ export async function addToTodayPlan(exerciseId: string): Promise<Result> {
   const user = await getCurrentUser();
   if (!user) return { error: '로그인이 필요해요.' };
 
-  const { date, plan } = await loadToday(user.id);
+  const { date, plan, working } = await loadToday(user.id);
+  if (working) return { error: WORKING_OUT_ERROR };
   if (!plan) return { error: '오늘 만들어 둔 일정이 없어요.' };
   const existing = plan.picks.find((p) => p.exerciseId === exerciseId);
   if (existing?.manual) {
@@ -188,7 +202,8 @@ export async function swapInTodayPlan(fromId: string, toId: string): Promise<Res
   allowFeature('training');
   const user = await getCurrentUser();
   if (!user) return { error: '로그인이 필요해요.' };
-  const { date, plan } = await loadToday(user.id);
+  const { date, plan, working } = await loadToday(user.id);
+  if (working) return { error: WORKING_OUT_ERROR };
   if (!plan) return { error: '오늘 만들어 둔 일정이 없어요.' };
   const from = plan.picks.find((p) => p.exerciseId === fromId);
   if (!from) return { error: '오늘 목록에 없는 운동이에요.' };

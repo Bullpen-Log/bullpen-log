@@ -52,6 +52,7 @@ import { favoriteExerciseIds } from '@/lib/favorites';
 import { recentExerciseIds } from '@/lib/report/exercise-recent';
 import { selectCandidates } from '@/lib/report/prescription';
 import type { SwapChoices } from '@/app/actions/workout';
+import { swapThumbs, toSwapPick } from '@/lib/workout/swap-pick';
 
 /**
  * 근력 · 파워 프로그램의 저장 동작 — 시작 · 운동 시작 · 건너뛰기 · 그만두기 · 오늘 할래요 · 고정 운동 바꾸기.
@@ -391,6 +392,9 @@ export async function startProgramWorkout() {
   if (featureLocks(user).training) redirect(SETUP_PATH.training);
   const now = appNow();
   const core = await loadTodayCore(user, now);
+  /* 자정 전에 시작한 판이 아직 열려 있으면 그 판을 이어 한다 — 오늘 판을 새로 열거나 트레이닝으로 튕겼다(2026-12-08 점검 20번). 3시간 넘게 멈춘 판은 위 loadTodayCore 가 이미 닫았다 */
+  const carried = await prisma.trainingSession.findFirst({ where: { userId: user.id, status: 'ACTIVE', date: { lt: core.midnight } }, orderBy: { date: 'desc' } });
+  if (isOpenSession(carried)) redirect('/workout/run');
   if (core.picked.halted) redirect('/workout/rest');
 
   const row = await activeProgram(user.id);
@@ -581,6 +585,7 @@ export async function programSwapChoices(input: {
     audience,
     isYouthAge(user.birthDate ? ageFromBirthDate(user.birthDate) : null)
   ).filter((ex) => ex.id !== input.exerciseId && safeIds.has(ex.id));
+  const thumbs = input.withLibrary ? await swapThumbs(core.library) : {};
   return {
     halted: safety.halted ? (safety.haltReason ?? '오늘은 운동을 바꿀 수 없어요.') : null,
     similar: safety.halted ? [] : sameSlot.map((ex) => ({ id: ex.id, reason: `같은 칸(${label}) 운동` })),
@@ -589,13 +594,7 @@ export async function programSwapChoices(input: {
     recentIds,
     /* 처방은 넣을 때 그 칸 · 그 주의 것으로 정해져 목록에는 안 보인다(운동 중 프로그램 판과 같다) */
     library: input.withLibrary
-      ? core.library.map((ex) => ({
-          id: ex.id,
-          title: ex.title,
-          category: ex.category,
-          equipment: ex.equipment,
-          prescription: null,
-        }))
+      ? core.library.map((ex) => ({ ...toSwapPick(ex, thumbs), prescription: null }))
       : null,
   };
 }
