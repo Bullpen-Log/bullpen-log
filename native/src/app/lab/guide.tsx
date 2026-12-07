@@ -2,7 +2,7 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect } from 'react-native-svg';
@@ -29,6 +29,8 @@ import { Bar, s } from '~/community/parts';
 import { loadJson, saveJson } from '~/lib/store';
 import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { DockRowSlot } from '~/coach/dock-room';
+import { readableLeft } from '~/coach/dock-model';
 
 /**
  * 3D 동작 분석 촬영 안내(앱 화면) — 웹 app/(app)/videos/lab/guide/ 를 옮겼다. 글 · 근거는 둘이 같이 쓰는 lib/pitch-lab-guide.ts 한 곳,
@@ -43,6 +45,7 @@ const CHECK_KEY = 'bullpen-lab-guide-checks';
 export default function LabGuideScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const { width: dockWin } = useWindowDimensions();
   const { s: jump, hand: handParam } = useLocalSearchParams<{ s?: string; hand?: string }>();
   const hand: LabHand = handParam === 'L' ? 'L' : 'R';
   const scroll = useRef<ScrollViewInstance>(null);
@@ -154,6 +157,8 @@ export default function LabGuideScreen() {
       <View style={[{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: inset.bottom + 12 }, READABLE]}>
         <ActionButton tone="secondary" label={idx === 0 ? '닫기' : '이전'} onPress={back} style={{ flex: 1 }} />
         <ActionButton label={last || page === 'fail' ? '영상 올리러 가기' : '확인했어요'} onPress={forward} style={{ flex: 2 }} />
+        {/* 맨 끝에 코치 버튼 칸 — 동그라미가 '확인' 오른쪽에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+        <DockRowSlot left={readableLeft(dockWin, 16)} right={readableLeft(dockWin, 16)} />
       </View>
     </View>
   );

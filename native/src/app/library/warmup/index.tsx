@@ -14,6 +14,7 @@ import { useScreenData } from '~/training/screen';
 import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 워밍업 루틴 라이브러리(앱 화면, 2026-10-31 워밍업 시안 01) — 공통 카드 한 장 → 목적별 추가 루틴 세로 카드. 루틴 운동은 여기서 펼치지 않고 상세(/library/warmup/<kind>)에서.
@@ -28,6 +29,7 @@ export default function WarmupLibraryScreen() {
   const c = usePalette();
   const { isAdmin } = useMenu();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const params = useLocalSearchParams<{ from?: string; today?: string }>();
   const [entry] = useState<WarmupEntry>(() => warmupEntryOf(params));
   const [info, setInfo] = useState(false);
@@ -72,7 +74,7 @@ export default function WarmupLibraryScreen() {
       />
       <InfoSheet open={info} onClose={() => setInfo(false)} c={c} />
       <ScrollView
-        contentContainerStyle={[{ paddingHorizontal: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ paddingHorizontal: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}
         refreshControl={model ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
       >
         <View style={st.head}>

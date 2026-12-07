@@ -24,6 +24,7 @@ import { READABLE } from '~/lib/layout';
 import { WeightForecast } from '~/shell/weight-forecast';
 import { MacroBar } from '~/setup/nutrition-steps';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 영양 목표 · 통계(앱 화면) — 웹 영양 탭의 통계 열(app/(app)/nutrition/nutrition-view.tsx: 체중 카드 → 최근 7일 → 내 계획)과 목표 창을 옮겼다.
@@ -47,6 +48,7 @@ const STEP_LABEL = {
 export default function NutritionStatsScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 24);
   /* goal=1 — 영양 탭 머리의 목표 단추로 왔으면 목표 창부터(웹 머리 단추 = 목표 창) */
   const params = useLocalSearchParams<{ date?: string; goal?: string; tab?: string }>();
   const { data, error, reload } = useLoad<Load>('app-nutrition.loadAppNutritionStats', typeof params.date === 'string' ? params.date : null);
@@ -67,7 +69,7 @@ export default function NutritionStatsScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView
-          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 24 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]}
           refreshControl={
             <RefreshControl
               refreshing={pulling}

@@ -34,6 +34,7 @@ import { CalendarGrid, calendarDateLabel } from './parts';
 import { invalidateCalendar, loadCalendarMonth, useCalendarMonth } from './store';
 import { CalendarEventFlow, type EventIntent, type EventRecovery } from './event-flow';
 import { EventNotice } from './event-fields';
+import { useDockBottom } from '~/coach/dock-room';
 
 const LABEL: Record<RecordItem['kind'], string> = {
   pitch: '투구',
@@ -54,6 +55,7 @@ const GLYPH: Record<RecordItem['kind'], IconName> = {
 export default function CalendarScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(Math.max(32, inset.bottom + 20));
   const reduce = useReducedMotion();
   const { fontScale } = useWindowDimensions();
   const { speed } = usePrefs();
@@ -177,7 +179,7 @@ export default function CalendarScreen() {
           {
             padding: 16,
             paddingTop: 12,
-            paddingBottom: Math.max(32, inset.bottom + 20),
+            paddingBottom: dockPad,
           },
           READABLE,
         ]}

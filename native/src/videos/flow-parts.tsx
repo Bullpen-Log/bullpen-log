@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, {
@@ -15,7 +16,9 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { READABLE } from '~/lib/layout';
+import { DockRowSlot } from '~/coach/dock-room';
+import { readableLeft } from '~/coach/dock-model';
+import { CONTENT_MAX, READABLE } from '~/lib/layout';
 import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, usePathThumbs, type Thumb } from '~/pitch/store';
 import { Icon, type IconName } from '~/shell/icon';
@@ -168,6 +171,7 @@ export function FooterActions({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const { width: win } = useWindowDimensions();
   return (
     <View
       style={
@@ -188,41 +192,46 @@ export function FooterActions({
         <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>{note}</Text>
       ) : null}
       {primary ? (
-        <Press
-          accessibilityRole="button"
-          accessibilityState={{
-            disabled: !!primary.disabled || !!primary.busy,
-            busy: !!primary.busy,
-          }}
-          disabled={primary.disabled || primary.busy}
-          onPress={primary.onPress}
-          style={[
-            styles.primary,
-            {
-              backgroundColor: primary.disabled
-                ? c.chip
-                : primary.danger
-                  ? c.danger
-                  : c.action,
-            },
-          ]}
-        >
-          {primary.busy ? (
-            <ActivityIndicator color={c.onAction} />
-          ) : primary.icon ? (
-            <Icon
-              name={primary.icon}
-              size={18}
-              color={primary.disabled ? c.muted : c.onAction}
-            />
-          ) : null}
-          <Text
-            maxFontSizeMultiplier={1.6}
-            style={[TYPE.button, { color: primary.disabled ? c.muted : c.onAction }]}
+        <View style={styles.primaryRow}>
+          <Press
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled: !!primary.disabled || !!primary.busy,
+              busy: !!primary.busy,
+            }}
+            disabled={primary.disabled || primary.busy}
+            onPress={primary.onPress}
+            style={[
+              styles.primary,
+              { flex: 1 },
+              {
+                backgroundColor: primary.disabled
+                  ? c.chip
+                  : primary.danger
+                    ? c.danger
+                    : c.action,
+              },
+            ]}
           >
-            {primary.label}
-          </Text>
-        </Press>
+            {primary.busy ? (
+              <ActivityIndicator color={c.onAction} />
+            ) : primary.icon ? (
+              <Icon
+                name={primary.icon}
+                size={18}
+                color={primary.disabled ? c.muted : c.onAction}
+              />
+            ) : null}
+            <Text
+              maxFontSizeMultiplier={1.6}
+              style={[TYPE.button, { color: primary.disabled ? c.muted : c.onAction }]}
+            >
+              {primary.label}
+            </Text>
+          </Press>
+          {/* 바닥에 붙은 줄이면 맨 끝에 코치 버튼 칸(동그라미가 이 칸에 선다 — 좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+          {inline ? null : <DockRowSlot left={readableLeft(win, 16, CONTENT_MAX)} right={readableLeft(win, 16, CONTENT_MAX)} gap={4} />}
+        </View>
       ) : null}
       {secondary ? (
         <Press
@@ -374,6 +383,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   inlineFooter: { gap: 6 },
+  primaryRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: CONTROL.gap, minHeight: CONTROL.height, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.pad, paddingVertical: 10 },
   secondary: {
     flexDirection: 'row',

@@ -13,6 +13,7 @@ import { READABLE } from '~/lib/layout';
 import { validKind } from '~/library/warmup-model';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 운동 상세(앱 화면, 2026-10-31 시안 02) — 운동 영상 목록의 카드 · 운동 진행의 [운동 상세]가 연다. 위에 쌓이는 화면이라 뒤로 가면
@@ -154,6 +155,7 @@ function PrefRow({ item, c }: { item: Exercise; c: Palette }) {
 
 function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; back: string; c: Palette }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('exercise', item.id, item.favorite);
   return (
     <>
@@ -174,7 +176,7 @@ function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; ba
           </Press>
         }
       />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: inset.bottom + 40, gap: SPACE.gap }, READABLE]}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}>
         {/* 별 저장 실패 — 확인된 실패는 원래 값으로 되돌렸고, 답을 못 받은 것은 따로 알린다. [다시 시도]는 같은 바람(뒤집기 아님) */}
         {star.error ? (
           <View accessibilityLiveRegion="polite" style={[s.box, { backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>

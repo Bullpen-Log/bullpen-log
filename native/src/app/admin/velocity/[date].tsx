@@ -12,6 +12,7 @@ import { rpc } from '~/lib/rpc';
 import { toast } from '~/shell/toast';
 import { signed } from '~/velocity/signed';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 구속 측정 관리자(앱) — 그날 공(최근부터). 웹 mobile-admin.tsx MobileDay 를 옮겼다: 누르면 영상(일반 · 광각)이 펼쳐진다(그때 받는다 —
@@ -25,6 +26,7 @@ type Day = NonNullable<Extract<Loaded, { ok: true }>['day']>;
 export default function VelocityDayScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { date } = useLocalSearchParams<{ date: string }>();
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppVelocityDay', date ?? '');
   const [open, setOpen] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export default function VelocityDayScreen() {
         <ScrollView
           automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: 8, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <Text style={{ color: c.muted, fontSize: 15, paddingHorizontal: 4, marginBottom: 4, fontVariant: ['tabular-nums'] }}>

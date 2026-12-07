@@ -1280,11 +1280,16 @@ export function Workbench({
   const toolsHidden = chrome.hidden && !noteEdit && !ui.inspector;
   const dockBottom = PLAYER_INSET + (landscape ? inset.bottom : 0);
   /*
-   * AI 코치 하단 버튼 칸(2026-12-06) — 세로는 맨 아래 도구 줄 왼쪽, 가로는 무대 아래 재생 카드 왼쪽에 52pt 칸을 비우고 그 칸을 버튼에 알린다.
+   * AI 코치 하단 버튼 칸(2026-12-06 → 12-07 R3 오른쪽) — 세로는 맨 아래 도구 줄 오른쪽, 가로는 무대 아래 재생 카드 오른쪽(도구 칸 바로 왼쪽)에 52pt
+   * 칸을 비우고 그 칸을 버튼에 알린다. 가로에서 안전 영역이 왼쪽 · 오른쪽 어느 쪽이든 무대 끝에서 잰다.
    * 재생 · 타임라인 · 자르기 손잡이 · 도구 줄과 겹치지 않는다. 메모를 쓰는 동안 · 도구를 숨긴 동안(영상만)은 버튼도 숨는다
    */
   const dockReserve = useCoachDockSlot(
-    noteEdit || toolsHidden ? 'hidden' : { left: inset.left + SPACE.side, bottom: landscape ? dockBottom : inset.bottom + PLAYER_INSET },
+    noteEdit || toolsHidden
+      ? 'hidden'
+      : landscape
+        ? { left: inset.left + contentW - sideW - SPACE.side - DOCK.button, bottom: dockBottom }
+        : { left: inset.left + contentW - SPACE.side - DOCK.button, bottom: inset.bottom + PLAYER_INSET },
   );
   const dockSlotW = dockReserve ? DOCK.button + CONTROL.gap : 0;
   // On short portrait screens an inspector needs the transport's former footer space at large text sizes.
@@ -2177,7 +2182,7 @@ export function Workbench({
               </Text>
             ) : null}
             {!editing && !toolsHidden && (
-              <View pointerEvents="box-none" style={[st.videoDock, { bottom: dockBottom }, landscape && dockSlotW > 0 && { left: SPACE.side + dockSlotW }]}>
+              <View pointerEvents="box-none" style={[st.videoDock, { bottom: dockBottom }, landscape && dockSlotW > 0 && { right: SPACE.side + dockSlotW }]}>
                 <View testID="compare-floating-playback" style={st.playerCard}>
                   <VideoGlass mode={glass} />
                   {timelineNode}
@@ -2220,9 +2225,9 @@ export function Workbench({
           ) : null}
           {!landscape && !editing && !toolsHidden ? (
             <View style={[st.controls, { backgroundColor: c.page, paddingBottom: inset.bottom + PLAYER_INSET, paddingTop: PLAYER_INSET }, dockSlotW > 0 && st.controlsWithDock]}>
-              {/* AI 코치 버튼 칸 — 버튼은 뿌리 층(coach/dock.tsx)이 이 자리에 그린다 */}
-              {dockSlotW > 0 ? <View pointerEvents="none" style={st.dockSlot} /> : null}
               <View style={dockSlotW > 0 ? st.ctxBeside : undefined}>{ctxNode}</View>
+              {/* AI 코치 버튼 칸(오른쪽 끝) — 버튼은 뿌리 층(coach/dock.tsx)이 이 자리에 그린다 */}
+              {dockSlotW > 0 ? <View pointerEvents="none" style={st.dockSlot} /> : null}
             </View>
           ) : null}
         </View>

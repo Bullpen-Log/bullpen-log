@@ -15,6 +15,7 @@ import { READABLE, useBarSide } from '~/lib/layout';
 import { SPACE, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
+import { useDockGutter } from '~/coach/dock-room';
 
 /**
  * 메카닉 완료(2026-10-31 확정 시안 03) — 실행 화면이 마무리 뒤에 바로 그리고(fresh), 첫 화면의 '수행 기록 보기'가 지난 완료를 연다(view).
@@ -58,6 +59,8 @@ export function MechanicsDone({
 }) {
   const inset = useSafeAreaInsets();
   const barSide = useBarSide(16);
+  /* 바닥 막대 오른쪽에 코치 버튼 자리 — 동그라미가 막대 안 오른쪽 아래에 선다(좁으면 막대 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(barSide, barSide, Math.max(12, inset.bottom));
   const completed = summary.status === 'completed';
   const saved = summary.savedSlots.length;
   const total = summary.items.length;
@@ -213,7 +216,7 @@ export function MechanicsDone({
         <ProgressCard summary={summary} c={c} />
       </ScrollView>
 
-      <View style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingHorizontal: barSide, backgroundColor: c.card, borderTopColor: c.line }]}>
+      <View onLayout={dockGutter.onLayout} style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingLeft: barSide, paddingRight: barSide + dockGutter.pad, backgroundColor: c.card, borderTopColor: c.line }]}>
         <Action label="완료" onPress={onClose} c={c} />
       </View>
 

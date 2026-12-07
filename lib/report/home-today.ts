@@ -208,6 +208,7 @@ export async function loadHomeFeedAndBoard(
     conditionByDay: input.conditionByDay,
     checkinDays: input.checkinDays,
     workoutDays: input.workoutDays,
+    workoutDays42: extra.workoutDays42,
     load: facts.load,
   });
 

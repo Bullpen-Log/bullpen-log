@@ -10,6 +10,7 @@ import { intakeNativeMove, intakePathMove, intakeWebMove, INTAKE_WEB_PATH, type 
 import { APP_UA, SITE_HOST, SITE_URL } from '~/lib/site';
 import { usePalette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 외부 영상 접수(앱 관리자 화면 · 3D 개발 관리자 · 위 메뉴의 '관리'에서 들어온다, 2026-11-09) — 웹 /admin/intake 를 이 화면의 웹뷰로 띄운다.
@@ -38,6 +39,7 @@ const RefWebView = WebView as unknown as ComponentType<WebViewProps & { ref?: Re
 export default function IntakeAdminScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom);
   const web = useRef<WebViewHandle>(null);
   /* 바꾸면 웹뷰를 새로 만든다(다시 불러오기) */
   const [attempt, setAttempt] = useState(0);
@@ -125,7 +127,7 @@ export default function IntakeAdminScreen() {
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustContentInsets={false}
           style={{ flex: 1, backgroundColor: c.page }}
-          containerStyle={{ paddingBottom: inset.bottom }}
+          containerStyle={{ paddingBottom: dockPad }}
           onShouldStartLoadWithRequest={onShouldStart}
           onMessage={onMessage}
           onLoadEnd={(e) => {

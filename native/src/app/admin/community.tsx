@@ -10,6 +10,7 @@ import { Badge, Bar, call, Chip, LoadState, s, useLoad, useTitleCollapse } from 
 import { PageHead } from '~/shell/heading';
 import { SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 커뮤니티 신고(앱 화면, 관리자) — 웹 app/(app)/admin/community/page.tsx: 처리 전이 먼저(전체면 처리한 것까지). 글 · 댓글은 지우지 않고
@@ -22,6 +23,7 @@ export default function AdminCommunityScreen() {
   const c = usePalette();
   const { shown, scroll } = useTitleCollapse();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [all, setAll] = useState(false);
   const { data, error, reload } = useLoad<Loaded>('app-admin.loadAppCommunityReports', all ? 1 : 0);
   return (
@@ -31,7 +33,7 @@ export default function AdminCommunityScreen() {
         <LoadState error={error} onRetry={() => void reload()} c={c} />
       ) : (
         <ScrollView {...scroll}
-          contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}
+          contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: dockPad }, READABLE]}
           refreshControl={<RefreshControl refreshing={false} onRefresh={() => void reload()} />}
         >
           <PageHead title="커뮤니티 신고" />

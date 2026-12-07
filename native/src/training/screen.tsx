@@ -24,6 +24,7 @@ import { READABLE } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
 import { PageHead, Segmented } from '~/shell/heading';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 암케어 · 메카닉 전체 화면(native/src/app/training-armcare.tsx · training-mechanics.tsx)의 같은 틀 — 머리(‹ · 제목) · 두 칸 고르개 ·
@@ -186,6 +187,7 @@ export function Screen<K extends string>({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(Math.max(24, inset.bottom + 16));
   return (
     <View style={[s.fill, { backgroundColor: c.page }]}>
       {/* 웹 휴대폰 위 막대의 '‹ 트레이닝'(back-link) — 제목은 본문 큰 제목이 맡는다 */}
@@ -204,7 +206,7 @@ export function Screen<K extends string>({
         ref={scrollRef}
         scrollEnabled={scrollEnabled}
         style={s.fill}
-        contentContainerStyle={[s.content, { paddingBottom: Math.max(24, inset.bottom + 16) }, READABLE]}
+        contentContainerStyle={[s.content, { paddingBottom: dockPad }, READABLE]}
         refreshControl={<RefreshControl refreshing={state.refreshing} onRefresh={state.refresh} />}
       >
         {/* 큰 제목 — 오른쪽 '설정' 알약은 암케어에서도 뺐다(2026-10-20 김민). 오른쪽 자리는 부르는 쪽이 채운다(right) */}

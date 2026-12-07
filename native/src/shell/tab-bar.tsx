@@ -187,6 +187,7 @@ export function TabBar({
   accent,
   frosted = false,
   popTo = null,
+  trail = 0,
 }: {
   tabs: ShellTab[];
   active: string | null;
@@ -206,6 +207,11 @@ export function TabBar({
    * 유리가 안 보이고 막대가 묽었다(2026-10-25 김민: "글라스모피즘 효과 · 아주 조금만 더 불투명하게"). 덕아웃 앱만 켠다
    */
   frosted?: boolean;
+  /**
+   * 오른쪽에 비워 둘 폭(사이 8 포함) — AI 코치 S 가 하단바 오른쪽 끝 옆에 선다(2026-12-07 R3, coach/dock-model.ts dockBarReserve). 하단바 줄(최대 448)
+   * 안에서 알약이 그만큼 좁아진다. 0 이면 예전 그대로
+   */
+  trail?: number;
 }) {
   const c = usePalette();
   const theme = useTheme();
@@ -222,7 +228,7 @@ export function TabBar({
    */
   const win = useWindowDimensions().width;
   const [width, setWidth] = useState(
-    () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0)
+    () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0) - trail
   );
   const cell = width > 0 ? (width - PAD * 2) / Math.max(1, tabs.length) : 0;
   const reduce = useReducedMotion();
@@ -551,6 +557,8 @@ export function TabBar({
             onResponderTerminationRequest={() => false}
           />
         </View>
+        {/* AI 코치 S 자리 — S 는 코치 층(coach/dock.tsx)이 이 칸 위에 그린다. 줄의 사이(8)를 빼고 52 */}
+        {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
       </View>
     </View>
   );

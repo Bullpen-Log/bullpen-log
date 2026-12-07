@@ -40,6 +40,7 @@ import { Sheet } from '~/workout/sheets';
 import { toast } from '~/shell/toast';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockGutter } from '~/coach/dock-room';
 
 /**
  * 암케어 새 루틴 만들기 · 루틴 고치기(2026-10-31 시안 01) — 이름 · 담은 운동(세트 · 차례) · 운동 추가 · 아래 개수 · 예상 시간 · 저장.
@@ -120,6 +121,8 @@ function Skeleton({ isNew, c }: { isNew: boolean; c: Palette }) {
 
 function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean; c: Palette }) {
   const inset = useSafeAreaInsets();
+  /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(16, 16, Math.max(12, inset.bottom));
   const reduce = useReducedMotion();
   /* 이 초안의 번호 — 운동 추가와 주고받는 열쇠이자, 새 루틴이면 그 루틴의 id(같은 시도 key). 화면이 살아 있는 동안 그대로 */
   const [draftId] = useState(newRoutineKey);
@@ -559,7 +562,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
       </ScrollView>
 
       {/* 아래 저장 줄 — 마지막 운동 · 운동 추가를 가리지 않게 목록 밖에 둔다(자판이 오르면 같이 오른다) */}
-      <View style={[st.footer, { backgroundColor: c.card, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom) }]}>
+      <View onLayout={dockGutter.onLayout} style={[st.footer, { backgroundColor: c.card, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom), paddingRight: 16 + dockGutter.pad }]}>
         {save.kind === 'failed' ? (
           <Text accessibilityLiveRegion="polite" style={[st.small, { color: c.danger }]}>
             저장하지 못했어요. {save.error}

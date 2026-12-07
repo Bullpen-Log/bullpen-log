@@ -46,7 +46,7 @@ export async function loadHighlights(
       where: {
         userId,
         completed: true,
-        date: { gte: dbDate(shiftDateKey(today, -13)) },
+        date: { gte: dbDate(shiftDateKey(today, -41)) },
       },
       select: { date: true },
       distinct: ['date'],
@@ -80,6 +80,7 @@ export async function loadHighlights(
     if (c.condition != null) conditionByDay[key] = c.condition;
     if (c.sleepQuality != null) sleepByDay[key] = c.sleepQuality;
   }
+  const workoutDays42 = workouts.map((w) => toDateKey(w.date));
   const lastLogDate = lastLog ? toDateKey(lastLog.date) : null;
   const facts = await factsOrPending;
   /* 홈 요약 칸(lib/report/feed-items.ts)이 같은 재료로 여섯 장을 만든다 — 그대로 돌려준다 */
@@ -92,7 +93,8 @@ export async function loadHighlights(
     bestBefore: before?.maxVelocity ?? null,
     conditionByDay,
     checkinDays: checkins.map((c) => toDateKey(c.date)),
-    workoutDays: workouts.map((w) => toDateKey(w.date)),
+    /* 최근 14일 — 요약 칸의 '최근 14일 중 N일'. 42일치는 홈 날짜 띠 체크에만(extra.workoutDays42) */
+    workoutDays: workoutDays42.filter((d) => d >= shiftDateKey(today, -13)),
     claimedYesterdayNoLog: outingOf(facts).claimedYesterdayNoLog,
   };
   const items = buildHighlights(input, part);
@@ -101,6 +103,7 @@ export async function loadHighlights(
     bestBeforeDate: before ? toDateKey(before.date) : null,
     sleepByDay,
     pitchDays,
+    workoutDays42,
     /* 6주 밖의 마지막 기록 — 그 줄 하나로 어림한다(같은 날 줄이 여럿이면 하나만 — 6주 넘게 비운 사람에게만 보이는 값) */
     olderLastLog:
       lastLog && !pitchDays[toDateKey(lastLog.date)]

@@ -14,12 +14,10 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { rpc } from '~/lib/rpc';
 import { Icon } from '~/shell/icon';
 import { LOCK_DIM } from '~/shell/locked';
-import { MARK_FRAME, MARK_PATH } from '~/shell/mark-path';
 import { pushOpen } from '~/shell/release';
 import { TAB_GLYPH, TAB_LABEL_MAX_SCALE, tabColors } from '~/shell/tab-bar';
 import {
@@ -41,18 +39,20 @@ import {
   type DockRoute,
 } from './dock-model';
 import { dockSlotOf, setDockBarTouchable, setDockHeld, useDockShell, useDockSlotVersion, type DockTab } from './dock-store';
+import { prefetchCoachChat } from './chat-cache';
+import { CoachMark } from './coach-mark';
 
 /**
  * AI 코치 하단 버튼 — 뿌리 화면 묶음(_layout.tsx) 위에 한 번만 붙어 화면이 바뀌어도 살아 있다(2026-12-06 작업 지시).
- * 하단바가 보이는 탭 화면: 하단바 왼쪽 끝 10pt 위의 52pt 유리 동그라미(S 하나만). 하단바 없는 상세 화면: 하단바 유리가 왼쪽 아래로 모여 그 동그라미가 된다.
- * 돌아오면 같은 움직임을 거꾸로 — 동그라미가 하단바로 늘어나고 그 탭의 선택이 돌아오며 S 는 다시 하단바 위로.
+ * 하단바가 보이는 탭 화면: 하단바 오른쪽 끝 옆(8pt 사이)의 52pt 유리 동그라미(S 하나만, 2026-12-07 R3). 하단바 없는 상세 화면: 하단바 유리가 오른쪽으로
+ * 모여 그 동그라미와 하나가 된다. 돌아오면 같은 움직임을 거꾸로 — 유리가 왼쪽으로 펴지며 하단바가 되고 그 탭의 선택이 돌아온다.
+ * 코치 창이 위에 떠 있는 동안에도 밑 화면의 모양 그대로 둔다(창이 덮고 있다) — 창이 닫혀 비켜나는 장면에 이미 제자리에 보인다.
  *
  * 진짜 하단바(shell/tab-bar.tsx)는 셸 안에 그대로 두고, 접혀 있거나 움직이는 동안만 셸이 숨긴다(dock-store held). 그동안 이 층이 같은 자리 · 같은
  * 그림의 유리 알약을 대신 그려 이어 보이게 한다. 유리는 늘 불투명 — 테두리(자리 · 폭 · 높이)만 바꾸고 칸 그림 · 선택판 · S 는 따로 옅어진다.
  */
 
 const AnimatedGlass = Animated.createAnimatedComponent(GlassView);
-const MARK_SIZE = 24;
 const EASE = Easing.bezier(...DOCK_MOTION.ease);
 type InboxStatus = { owner: string; active: boolean; unread: number };
 
@@ -113,7 +113,7 @@ export function CoachDock() {
   }, [soft, raw]);
 
   const slot = base ? dockSlotOf(base.key) : null;
-  return <DockSurface shown={shown} routeKey={base?.key ?? ''} slot={slot && slot !== 'hidden' ? slot : null} />;
+  return <DockSurface shown={shown} routeKey={`${base?.key ?? ''}/${stack.at(-1)?.key ?? ''}`} slot={slot && slot !== 'hidden' ? slot : null} />;
 }
 
 function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; routeKey: string; slot: { left: number; bottom: number } | null }) {
@@ -122,7 +122,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const theme = useTheme();
   const inset = useSafeAreaInsets();
   const { width: win, height: winH } = useWindowDimensions();
-  const geo = dockGeometry(win, inset);
+  const geo = dockGeometry(win, inset, shell.tabs.length || 4);
   const reduceMotion = useReducedMotion();
   const reduceTransparency = useReduceTransparency();
   const glass = isLiquidGlassAvailable() && !reduceTransparency;
@@ -220,7 +220,10 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     []
   );
 
-  /* 안 읽은 메시지 · 코치를 시작했나 — 계정마다, 보일 때만 30초마다 · 앱이 앞으로 올 때 · 화면이 바뀔 때 */
+  /*
+   * 안 읽은 메시지 · 코치를 시작했나 — 계정마다, 보일 때만 30초마다 · 앱이 앞으로 올 때 · 화면이 바뀔 때(코치 창을 닫을 때 포함).
+   * 버튼이 보이고 숨는 것은 이것을 기다리지 않는다(창이 비킨 장면에 곧바로 — R3)
+   */
   const [status, setStatus] = useState<InboxStatus | null>(null);
   const owner = shell.owner;
   const visible = shown !== 'hidden';
@@ -234,6 +237,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
       void rpc<{ active: boolean; unread: number }>('coach-chat.loadCoachInboxStatus')
         .then((v) => {
           if (live && n === seq) setStatus({ owner, active: v.active, unread: v.unread });
+          /* 대화를 미리 읽어 둔다(읽기만) — 비었으면 창을 낮게 열고, 열자마자 대화를 그린다(coach/chat-cache.ts) */
+          if (live && v.active) prefetchCoachChat(owner);
         })
         .catch(() => {});
     };
@@ -301,7 +306,6 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const solid = reduceTransparency
     ? { backgroundColor: c.card, borderColor: c.lineStrong, borderWidth: 1 }
     : { backgroundColor: col.base, borderColor: col.edge, borderWidth: 1 };
-  const markColor = reduceTransparency ? c.link : col.on;
   const tabs = shell.tabs;
   const chosen = tabs.findIndex((t) => t.href === shell.active);
 
@@ -312,7 +316,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
       <Animated.View pointerEvents="none" style={[styles.round, { boxShadow: shadow }, discStyle]} />
       {glass ? (
         /* 두 유리가 가까워지면 하나로 녹는다(iOS 26 유리 묶음) — 손가락은 받지 않는다 */
-        <GlassContainer spacing={8} pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+        <GlassContainer spacing={6} pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
           {morphing ? (
             <AnimatedGlass glassEffectStyle="regular" tintColor={col.tint} colorScheme={theme === 'light' ? 'light' : 'dark'} style={[styles.round, capsuleStyle]} />
           ) : null}
@@ -335,10 +339,9 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
         <GhostGlyphs tabs={tabs} chosen={chosen} p={p} geo={geo} cl={cLeft} cb={cBottom} lens={col.lens} lensRim={col.lensRim} on={col.on} off={col.off} />
       ) : null}
       <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.center, discStyle]}>
+        {/* S 표시(coach/coach-mark.tsx — 승인된 싱커 프리즘 유리 그림) — 진짜 유리 동그라미 위에 판이 꼭 맞게 얹힌다(가장자리 빛과 두 겹이 되지 않게) */}
         <Animated.View style={markStyle}>
-          <Svg width={MARK_SIZE} height={(MARK_SIZE * MARK_FRAME.height) / MARK_FRAME.width} viewBox={`0 0 ${MARK_FRAME.width} ${MARK_FRAME.height}`}>
-            <Path d={MARK_PATH} fill={markColor} />
-          </Svg>
+          <CoachMark size={DOCK.button} />
         </Animated.View>
         {unread > 0 ? (
           <View style={[styles.badge, { backgroundColor: c.danger, borderColor: c.page }]}>
@@ -348,6 +351,17 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
           </View>
         ) : null}
       </Animated.View>
+      {/*
+       * 하단바로 펼치는 동안 하단바 자리의 누름은 이 층이 받는다 — 뒤로 가는 화면 넘김(약 0.5초) 동안은 손가락이 아직 닫히는 화면(영상 비교)으로 가서
+       * 셸의 진짜 하단바까지 오지 않았다(2026-12-07 R3 시뮬레이터, 홈 탭을 눌러도 그대로). 가는 하단바 칸으로 갈라 그 탭을 연다(press — 이미 그 탭이면 그대로)
+       */}
+      {morphing && shown === 'bar' ? (
+        <Pressable
+          accessible={false}
+          onPress={(e) => press(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+          style={{ position: 'absolute', left: geo.left, bottom: geo.barBottom, width: geo.barWidth, height: DOCK.barHeight }}
+        />
+      ) : null}
       <Animated.View pointerEvents="box-none" style={[styles.hitWrap, hitStyle]}>
         <Pressable
           testID="coach-dock-button"

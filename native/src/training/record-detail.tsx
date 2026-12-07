@@ -37,6 +37,7 @@ import {
   rs,
 } from './record-ui';
 import { RecordEditors } from './record-editors';
+import { useDockBottom } from '~/coach/dock-room';
 
 type Loaded = Awaited<ReturnType<typeof loadAppTrainingRecord>>;
 const dateLabel = (key: string) => {
@@ -55,6 +56,7 @@ export function TrainingRecordScreen({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 35);
   const load = useLoad<Loaded>('app-training-parts.loadAppTrainingRecord', date, kind);
   const [refreshing, setRefreshing] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -107,7 +109,7 @@ export function TrainingRecordScreen({
         ref={scroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
-          { padding: 18, paddingBottom: inset.bottom + 35 },
+          { padding: 18, paddingBottom: dockPad },
           READABLE,
         ]}
         refreshControl={

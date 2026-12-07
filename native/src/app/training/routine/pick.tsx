@@ -26,6 +26,7 @@ import { useScreenData } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockGutter } from '~/coach/dock-room';
 
 /**
  * 암케어 루틴 — 운동 추가(2026-10-31 시안 02). 루틴 만들기(./[id])의 [운동 추가]가 연다: 검색 · 부위 · 장비로 찾고, 오른쪽 +/체크로 이번에
@@ -75,6 +76,8 @@ function Top({ onInfo, c }: { onInfo?: () => void; c: Palette }) {
 
 function Picker({ draftId, src, c }: { draftId: string; src: { version: number; ids: string[] }; c: Palette }) {
   const inset = useSafeAreaInsets();
+  /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(16, 16, Math.max(12, inset.bottom));
   const state = useScreenData<Data>('app-training-parts.loadAppRoutineCatalog', '', 'armcare:routine-catalog');
   const [q, setQ] = useState('');
   const [area, setArea] = useState<ArmcareAreaKey | null>(null);
@@ -253,7 +256,7 @@ function Picker({ draftId, src, c }: { draftId: string; src: { version: number; 
         }}
       />
 
-      <View style={[st.footer, { backgroundColor: c.card, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom) }]}>
+      <View onLayout={dockGutter.onLayout} style={[st.footer, { backgroundColor: c.card, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom), paddingRight: 16 + dockGutter.pad }]}>
         {slots === 0 ? (
           <>
             <Text style={[st.small, { color: c.muted }]}>이미 {src.ids.length}개를 담아 더 담을 자리가 없어요. 루틴 화면에서 정리해 주세요.</Text>

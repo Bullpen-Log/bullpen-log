@@ -9,6 +9,7 @@ import { Bar, call, LoadState, s, useBusy, useLoad } from '~/community/parts';
 import { RADIUS, SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 패치노트 한 장(앱 화면, 관리자) — 웹 app/(app)/admin/patch-notes/[id]/page.tsx: 그날의 크기 · 한 일(커밋 제목 · 본문) · 메모.
@@ -37,6 +38,7 @@ export default function PatchNoteScreen() {
 
 function Body({ note, c }: { note: Note; c: Palette }) {
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [memo, setMemo] = useState(note.memo);
   const [saved, setSaved] = useState(note.memo);
   const save = useBusy();
@@ -55,7 +57,7 @@ function Body({ note, c }: { note: Note; c: Palette }) {
       return null;
     });
   return (
-    <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: dockPad }, READABLE]} keyboardShouldPersistTaps="handled">
       <View style={{ gap: 4 }}>
         <Text style={[s.meta, { color: c.link, fontWeight: '600' }]}>{note.author}</Text>
         <Text style={{ color: c.ink, fontSize: 24, fontWeight: '700' }}>{note.day}</Text>

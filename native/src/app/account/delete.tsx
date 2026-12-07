@@ -10,12 +10,14 @@ import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
 import { SPACE, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
+import { useDockBottom } from '~/coach/dock-room';
 
 type FieldErrors = { password?: string; word?: string };
 
 export default function DeleteAccountScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const [password, setPassword] = useState('');
   const [word, setWord] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -93,7 +95,7 @@ export default function DeleteAccountScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="계정" title="회원 탈퇴" c={c} onBack={() => { if (!busy && !checking) router.back(); }} />
-      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: inset.bottom + 32 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={[s.body, READABLE, { paddingBottom: dockPad }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View style={s.intro}>
           <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink }]}>회원 탈퇴</Text>
           <Text style={[TYPE.sub, { color: c.muted }]}>내용을 확인한 뒤 진행해 주세요.</Text>

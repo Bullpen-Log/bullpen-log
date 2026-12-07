@@ -19,6 +19,7 @@ import { useScreenData } from '~/training/screen';
 import { Segmented } from '~/shell/heading';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 운동 영상 라이브러리(앱 화면, 2026-10-31 시안 01) — 첫 화면부터 운동 카드. 머리: 뒤로 · 라이브러리 메뉴(투구 드릴 · 워밍업 루틴 · 관리자 편집),
@@ -40,6 +41,7 @@ export default function ExerciseLibraryScreen() {
   const c = usePalette();
   const { isAdmin } = useMenu();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { width, fontScale } = useWindowDimensions();
   const state = useScreenData<Data>(EXERCISE_LIST, '', 'library:exercises');
   const [view, setViewState] = useState<LibraryView>(libraryView);
@@ -296,7 +298,7 @@ export default function ExerciseLibraryScreen() {
         windowSize={7}
         removeClippedSubviews
         refreshControl={data ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
-        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: inset.bottom + 32, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: dockPad, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
       />
     </View>
   );

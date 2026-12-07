@@ -1,6 +1,6 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CoachHeader } from '~/coach/fixed-header';
-import { DOCK_CLEARANCE } from '~/coach/dock-model';
+import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
 import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
 import { resetRoutineTargets } from '~/armcare/routine-target-store';
 import * as Linking from 'expo-linking';
@@ -16,7 +16,7 @@ import {
   type ComponentType,
   type Ref,
 } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   WebView,
   type WebViewMessageEvent,
@@ -512,6 +512,11 @@ export default function SiteScreen() {
   const atSportRoot = sportRoot != null && path === sportRoot && new URLSearchParams(search).get('view') == null;
   /* 웹을 앞으로 — 앱 화면 위에서 연 웹 창(설정)이 보이게 앱 화면을 잠시 걷는다. 그 창을 닫거나 탭을 누르면 돌아온다 */
   const [webFront, setWebFront] = useState(false);
+  /*
+   * 웹이 주소창에서 지금 머문 주소(cap-bridge 의 'loc') — (session) 틀의 웹 체크인 흐름은 'path' 를 안 보내(그 틀엔 ExpoTabBridge 가 없다) 셸이 체크인인 줄
+   * 몰랐고, 코치 버튼이 체크인의 '다음' 위에 떴다(2026-12-07 R3 시뮬레이터). 코치 버튼 숨김에만 쓴다. 'path' 가 오면 그 주소로 덮는다
+   */
+  const [webLoc, setWebLoc] = useState('');
   const pitchTab = tabs.find((t) => t.href === '/videos');
   /* 투구 탭의 첫 화면일 때만 앱 화면 — 잠겼으면 웹의 첫 설정 화면(주소가 /videos/setup)으로 간다 */
   /* 웹을 못 불러와도(failed) 탭 막대는 보이니 앱 판도 연다 — barOn 만 보면 막대는 떠 있는데 탭을 눌러도 판이 안 바뀌었다 */
@@ -948,6 +953,7 @@ export default function SiteScreen() {
     }
     if (msg.t === 'path' && typeof msg.path === 'string') {
       const loc = { path: msg.path, search: typeof msg.search === 'string' ? msg.search : '' };
+      setWebLoc(loc.path);
       webArrived(loc.path, loc.search);
       /*
        * 웹 관문(투구 · 타격에 들어갈 때)이 웹 체크인으로 보냈다 — 앱 카드(app/checkin.tsx)로 열고 웹은 가려던 곳으로 돌린다. 돌아간 웹의 관문이
@@ -983,7 +989,10 @@ export default function SiteScreen() {
       });
     if (msg.t === 'webfront') return setWebFront(msg.on === true);
     if (msg.t === 'loc') {
-      if (typeof msg.path === 'string' && isLoginPath(msg.path)) resetShell();
+      if (typeof msg.path === 'string') {
+        if (isLoginPath(msg.path)) resetShell();
+        setWebLoc(msg.path);
+      }
       return;
     }
     if (msg.t === 'oldvelo') return void oldVelocity.current(Number(msg.pitches) || 0, Number(msg.uploads) || 0);
@@ -1043,8 +1052,14 @@ export default function SiteScreen() {
   const dockBar = dockOpen && barShown && !inOrg && !showCoach;
   const dockHeld = useDockHeld();
   const dockBarTouch = useDockBarTouchable();
+  /*
+   * S 는 하단바 오른쪽 끝 옆(2026-12-07 R3) — 하단바가 그만큼 오른쪽을 비운다. 코치를 쓰는 계정이면 탭을 옮겨도 늘 같은 폭(코치 탭에서 하단바가 늘었다
+   * 줄었다 하지 않게). 너무 좁아 옆에 못 두면 0 — 그때 S 는 하단바 위라 본문 끝을 그만큼 더 비운다
+   */
+  const { width: winW } = useWindowDimensions();
+  const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, tabs.filter((t) => t.href !== COACH_PATH).length) : 0;
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
-  const tabBottom = useTabBarOcclusion() + (dockBar ? DOCK_CLEARANCE : 0);
+  const tabBottom = useTabBarOcclusion() + (dockBar ? dockBarClearance(dockTrail > 0) : 0);
   const { home: seenHome, coach: seenCoach, pitch: seenPitch, training: seenTraining, records: seenRecords, nutrition: seenNutrition } = seen;
   /*
    * 출시 전 베타에도 홈 · 투구 판은 원래 모양 그대로(2026-11-01 금윤호: "인터페이스는 원래대로, 문이 잠긴 것처럼 못 들어가게만") — 그 안의 잠긴 기능은
@@ -1096,7 +1111,7 @@ export default function SiteScreen() {
       inOrg,
       onCoachTab: showCoach,
       /* 셸 안에서 버튼을 두지 않는 웹 자리 — 웹 설정 · 내 정보 창(webFront), 웹 알림, 체크인 흐름 */
-      shellHidden: webFront || isCheckinPath(path) || path === '/notifications' || path.startsWith('/notifications/') || path.startsWith('/settings'),
+      shellHidden: webFront || isCheckinPath(path) || isCheckinPath(webLoc) || path === '/notifications' || path.startsWith('/notifications/') || path.startsWith('/settings'),
       tabs: mainTabs,
       active: mainActive,
       owner: meId,
@@ -1229,7 +1244,7 @@ export default function SiteScreen() {
           importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
           style={[StyleSheet.absoluteFill, dockHeld && styles.held]}
         >
-          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab} popTo={atSportRoot ? null : sportRoot} />
+          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab} popTo={atSportRoot ? null : sportRoot} trail={dockTrail} />
         </View>
       ) : null}
     </View>

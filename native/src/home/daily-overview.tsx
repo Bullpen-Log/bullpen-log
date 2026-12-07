@@ -202,7 +202,7 @@ export function DailyOverview({
       <WeekDateRail
         date={selected}
         today={today}
-        markedDays={new Set(home.board?.week.filter((day) => day.checkin || day.pitch || day.workout).map((day) => day.date))}
+        markedDays={new Set(home.board?.recordedDays ?? home.board?.week.filter((day) => day.checkin || day.pitch || day.workout).map((day) => day.date))}
         competingPan={cameraPan}
         onSelect={onSelect}
         c={c}

@@ -21,6 +21,7 @@ import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/li
 import { Icon } from '~/shell/icon';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 트레이닝 '운동' 앱 화면 — 웹 /training(기본 칸, app/(app)/training/training-page.tsx)을 옮겼다. 앱 트레이닝 탭(native/src/training/tab.tsx)의 운동
@@ -48,6 +49,7 @@ export default function TrainingTodayScreen() {
   useRememberPart('today');
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(Math.max(24, inset.bottom + 16));
   /* program — 트레이닝 탭 프로그램 커버에서 왔으면 그 프로그램 소개를 편 채로(training/program-cards.tsx) */
   const params = useLocalSearchParams<{ today?: string; program?: string; fromHome?: string }>();
   const fromHome = params.fromHome === '1';
@@ -232,7 +234,7 @@ export default function TrainingTodayScreen() {
       {header}
       <ScrollView automaticallyAdjustKeyboardInsets
         style={s.fill}
-        contentContainerStyle={[s.content, { paddingBottom: Math.max(24, inset.bottom + 16) }, READABLE_WIDE]}
+        contentContainerStyle={[s.content, { paddingBottom: dockPad }, READABLE_WIDE]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WarmupCard, WarmupItem } from '@/app/(session)/workout/warmup/warmup-client';
@@ -19,6 +19,8 @@ import { Sheet } from '~/workout/sheets';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { useDockGutter } from '~/coach/dock-room';
+import { readableLeft } from '~/coach/dock-model';
 
 /**
  * 워밍업(2026-10-30 확정 시안 06) — [운동 시작]과 본운동 사이에 한 번 지난다. 재료는 웹과 같은 곳(app-workout.loadAppWarmup → lib/workout/warmup-load.ts —
@@ -49,6 +51,9 @@ const rowKey = (card: WarmupCard, ex: WarmupItem) => `${card.id}:${ex.id}`;
 export default function WarmupScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
+  const { width: dockWin } = useWindowDimensions();
+  const dockGutter = useDockGutter(readableLeft(dockWin, 16), readableLeft(dockWin, 16), Math.max(12, inset.bottom));
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
@@ -256,7 +261,7 @@ export default function WarmupScreen() {
         })}
       </ScrollView>
 
-      <View style={[st.foot, { backgroundColor: c.page, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom) }, READABLE]}>
+      <View onLayout={dockGutter.onLayout} style={[st.foot, { backgroundColor: c.page, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom), paddingRight: 16 + dockGutter.pad }, READABLE]}>
         {error ? <Text style={[st.note, { color: c.warn, backgroundColor: c.warnBg }]}>{error}</Text> : null}
         {phase === 'unknown' || phase === 'checking' ? (
           <View style={[st.note, { backgroundColor: c.warnBg, gap: 4 }]}>

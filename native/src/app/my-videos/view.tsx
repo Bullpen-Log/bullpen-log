@@ -22,6 +22,7 @@ import { startPickUi } from '~/videos/filters';
 import { keepNoteDraft, loadNoteDraft } from '~/videos/note-drafts';
 import { deleteVideo, findMyVideo, linkVideo, refreshMyVideos, saveMyVideo, toggleFavorite, useMyVideos } from '~/videos/store';
 import { durationText, videoDateText } from '~/videos/text';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 영상 하나(내 영상 상세, 2026-10-29 시안) — 재생 → [다른 영상과 비교 | 선 · 각도] → 영상 메모(읽기 중심 · 편집 · 저장 상태) → 연결된 기록(요약 줄).
@@ -41,6 +42,7 @@ const SOURCE_TEXT: Record<MyVideoItem['dateSource'], string> = {
 export default function MyVideoScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { path } = useLocalSearchParams<{ path: string }>();
   const list = useMyVideos();
   const v = path ? findMyVideo(path) : null;
@@ -183,7 +185,7 @@ export default function MyVideoScreen() {
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: inset.bottom + 32 }, READABLE]}
+        contentContainerStyle={[{ padding: 16, gap: 16, paddingBottom: dockPad }, READABLE]}
       >
         {topError ? (
           <View style={[styles.band, { backgroundColor: withAlpha(c.danger, 0.1) }]} accessibilityRole="alert">

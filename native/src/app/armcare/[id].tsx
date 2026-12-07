@@ -28,6 +28,7 @@ import { clockText, SetDots } from '~/workout/parts';
 import { Sheet } from '~/workout/sheets';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom, useDockGutter } from '~/coach/dock-room';
 
 /**
  * 암케어 따라 하기(앱 화면) — 웹 app/(session)/armcare/play/[id]/armcare-player.tsx 를 옮겼다. 사이트의 따라 하기가 앱(BullpenNative/3 부터)이면
@@ -148,6 +149,9 @@ function Player({
   const inset = useSafeAreaInsets();
   /* 아이패드 — 바닥 막대 안 단추를 본문 폭으로(~/lib/layout) */
   const barSide = useBarSide(12);
+  /* 바닥 막대 오른쪽에 코치 버튼 자리 — 동그라미가 막대 안 오른쪽 아래에 선다(좁으면 막대 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(barSide, barSide, Math.max(12, inset.bottom));
+  const doneBottom = useDockBottom(Math.max(16, inset.bottom));
   const [items, setItems] = useState(initialItems);
   const [planIds, setPlanIds] = useState(replacePlanIds);
   const [swapRequest, setSwapRequest] = useState<ArmcareSwapRequest | null>(null);
@@ -436,7 +440,7 @@ function Player({
         />
         {/* 재활 따라 하기의 3문항(재활 2편) — 재활이 켜진 계정에서만 서버가 준다(REHAB_ENABLED). 일반 암케어에는 없다 */}
         {rehabCheck && doneCount > 0 ? (
-          <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(16, inset.bottom) }}>
+          <View style={{ paddingHorizontal: 16, paddingBottom: doneBottom }}>
             <RehabCheck dateKey={dateKey} settled={unsaved === 0} initial={rehabCheck.initial} c={c} />
           </View>
         ) : null}
@@ -635,7 +639,7 @@ function Player({
       </ScrollView>
 
       {/* 누르는 막대 — 엄지가 닿는 아래에 */}
-      <View style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingHorizontal: barSide, backgroundColor: c.card, borderTopColor: c.line }]}>
+      <View onLayout={dockGutter.onLayout} style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingLeft: barSide, paddingRight: barSide + dockGutter.pad, backgroundColor: c.card, borderTopColor: c.line }]}>
         {completed != null || isDone ? (
           nextAfter != null ? (
             <Big

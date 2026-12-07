@@ -13,6 +13,7 @@ import { SPACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { DockRowSlot } from '~/coach/dock-room';
 
 /**
  * 문의 한 건의 대화(앱 화면) — 웹 app/(app)/support/inquiries/[id]/page.tsx. 물음이 맨 위, 그 밑에 답글이 시간순, 운영자 답은 하늘색.
@@ -165,6 +166,8 @@ export default function InquiryScreen() {
             >
               <SymbolView name="paperplane.fill" size={18} tintColor={c.onAction} />
             </Press>
+            {/* 맨 끝에 코치 버튼 칸 — 동그라미가 보내기 오른쪽에 선다. 자판이 오르면(버튼도 숨는다) 칸을 접어 입력 칸을 넓힌다 */}
+            <DockRowSlot left={12} right={12} hidden={keyboardUp} />
           </View>
         </View>
       )}

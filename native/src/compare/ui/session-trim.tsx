@@ -104,9 +104,10 @@ export function SessionTrim({ initial, busy, onBack, onCreate }: Props) {
   const playing = playback.playing === side;
   const label = side.toUpperCase();
   const selected = side === 'a' ? a : b;
-  // AI 코치 버튼은 맨 아래 안내 줄 왼쪽 52pt 칸에 선다 — 구간 손잡이 · 재생 줄과 겹치지 않게(그 칸은 이 줄 안에만 있다).
+  // AI 코치 버튼은 맨 아래 안내 줄 오른쪽 52pt 칸에 선다(12-07 R3) — 구간 손잡이 · 재생 줄과 겹치지 않게(그 칸은 이 줄 안에만 있다).
   const pageBottom = Math.max(8, inset.bottom);
-  const dockReserve = useCoachDockSlot({ left: inset.left + SPACE.side, bottom: pageBottom }, 1);
+  const { width: pageW } = useWindowDimensions();
+  const dockReserve = useCoachDockSlot({ left: pageW - inset.right - SPACE.side - DOCK.button, bottom: pageBottom }, 1);
   const hint = !durations[side] && current.ready
     ? '길이를 확인할 수 없어 이 영상은 전체 구간을 사용해요.'
     : '양 끝을 움직여 비교할 구간을 고르세요. 그대로 시작하면 영상 전체를 사용해요.';
@@ -150,8 +151,8 @@ export function SessionTrim({ initial, busy, onBack, onCreate }: Props) {
         </ScrollView>
       </View>
       <View style={[st.foot, dockReserve && st.footWithDock]}>
-        {dockReserve && <View style={st.dockSlot} />}
         <Text style={[TYPE.sub, st.hint, { color: c.muted }]}>{hint}</Text>
+        {dockReserve && <View style={st.dockSlot} />}
       </View>
     </View>
   );

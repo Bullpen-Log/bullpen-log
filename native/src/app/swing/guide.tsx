@@ -16,6 +16,7 @@ import { Bar } from '~/community/parts';
 import { Points, SwingChecklist, SwingPlaceArt } from '~/swing/parts';
 import { TYPE, SURFACE, usePalette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 3D 스윙 분석 촬영 안내(앱) — 웹 /hitting/lab/guide 와 같은 글(lib/swing-lab-meta.ts SWING_GUIDE_*). 투구 안내(app/lab/guide.tsx)와 같은 짜임.
@@ -24,6 +25,7 @@ import { READABLE } from '~/lib/layout';
 export default function SwingGuideScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const { hand: handParam } = useLocalSearchParams<{ hand?: string }>();
   const hand: LabHand = handParam === 'L' ? 'L' : 'R';
   const section = (id: SwingGuideSection, children: ReactNode) => (
@@ -35,7 +37,7 @@ export default function SwingGuideScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="3D 스윙" title="촬영 안내" c={c} />
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]}>
+      <ScrollView contentContainerStyle={[{ padding: 16, gap: 12, paddingBottom: dockPad }, READABLE]}>
         <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 }}>이대로 찍으면 3D 가 가장 정확해요.</Text>
         {section('checklist', <SwingChecklist hand={hand} c={c} />)}
         {section(

@@ -14,6 +14,7 @@ import { rpc } from '~/lib/rpc';
 import { SURFACE, SPACE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
+import { useDockBottom } from '~/coach/dock-room';
 
 /**
  * 구속 측정 관리자의 '영상 올리기'(앱) — 웹 app/(app)/admin/velocity/mobile-upload.tsx 를 옮겼다: 사진 앱의 투구 영상 여러 개를 골라 스피드건 값만
@@ -44,6 +45,7 @@ const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)}MB`;
 export default function VelocityUploadScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 32);
   const seq = useRef(0);
   const [items, setItems] = useState<Item[]>([]);
   const [cameraPos, setCameraPos] = useState<'behind-pitcher' | 'behind-catcher'>('behind-pitcher');
@@ -193,7 +195,7 @@ export default function VelocityUploadScreen() {
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="구속 측정" title="영상 올리기" right={done ? <BarButton label="완료" onPress={() => router.back()} c={c} /> : undefined} c={c} />
-      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: inset.bottom + 32 }, READABLE]} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[{ padding: SPACE.side, gap: 12, paddingBottom: dockPad }, READABLE]} keyboardShouldPersistTaps="handled">
         <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 }}>
           투구 영상을 고르고 스피드건 값을 적어 올려요. 카메라 값은 PC 에서 &apos;다시 재기&apos;로 채워요.
         </Text>

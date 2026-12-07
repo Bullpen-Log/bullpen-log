@@ -30,6 +30,7 @@ import { READABLE, useBarSide } from '~/lib/layout';
 import { useLiveActivity } from '~/shell/live-activity';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
+import { useDockGutter } from '~/coach/dock-room';
 
 /**
  * 메카닉 실행(앱 화면, 2026-10-31 확정 시안 02 → 완료 03) — 수행 → [드릴 마치기] → 기록 입력 → [드릴 기록 저장] → 저장 확인 → [다음 드릴] →
@@ -176,6 +177,8 @@ function Player({
   const close = () => (inApp ? router.back() : leave(backHref));
   const inset = useSafeAreaInsets();
   const barSide = useBarSide(12);
+  /* 바닥 막대 오른쪽에 코치 버튼 자리 — 동그라미가 막대 안 오른쪽 아래에 선다(좁으면 막대 오른쪽 위, 코치를 못 쓰면 0) */
+  const dockGutter = useDockGutter(barSide, barSide, Math.max(12, inset.bottom));
   /* 늦게 온 응답이 떠난 화면 · 다른 계정을 덮지 않게 */
   const alive = useRef(true);
   useEffect(() => {
@@ -508,7 +511,7 @@ function Player({
       <ScrollView ref={scrollRef} style={s.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, READABLE]}>
         {body}
       </ScrollView>
-      <View style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingHorizontal: barSide, backgroundColor: c.card, borderTopColor: c.line }]}>
+      <View onLayout={dockGutter.onLayout} style={[s.bottom, { paddingBottom: Math.max(12, inset.bottom), paddingLeft: barSide, paddingRight: barSide + dockGutter.pad, backgroundColor: c.card, borderTopColor: c.line }]}>
         {bottom}
       </View>
       <ListSheet
