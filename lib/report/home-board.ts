@@ -23,6 +23,8 @@ export type HomeBoard = {
   /** 이번 주 월요일 */
   weekStart: string;
   week: BoardDay[];
+  /** 최근 42일 중 체크인 · 투구 기록 · 운동 가운데 하나라도 남긴 날 — 홈 날짜 띠의 체크 */
+  recordedDays: string[];
   /** 이번 주(오늘까지) 기록이 있는 날의 수 */
   weekDays: number;
   /** 마지막으로 남긴 투구 기록(쉰 날 포함) */
@@ -48,6 +50,8 @@ export type HomeBoardInput = {
   checkinDays: string[];
   /** 운동을 하나라도 마친 날 — 최근 14일 */
   workoutDays: string[];
+  /** 날짜 띠 체크용 — 최근 42일. 없으면 workoutDays */
+  workoutDays42?: string[];
   load: LoadLike;
 };
 
@@ -66,6 +70,9 @@ export function buildHomeBoard(input: HomeBoardInput): HomeBoard {
       workout: date <= today && worked.has(date),
     };
   });
+  const recordedDays = [...new Set([...Object.keys(pitchDays), ...input.checkinDays, ...(input.workoutDays42 ?? input.workoutDays)])]
+    .filter((d) => d <= today && d >= shiftDateKey(today, -41))
+    .sort();
   const weekDays = week.filter((d) => d.checkin || d.pitch != null || d.workout).length;
 
   const logged = Object.keys(pitchDays).filter((k) => k <= today).sort();
@@ -97,5 +104,5 @@ export function buildHomeBoard(input: HomeBoardInput): HomeBoard {
   const c = input.conditionByDay[today];
   const condition = c != null ? { value: c, label: conditionVisualStage(c).shortLabel } : null;
 
-  return { weekStart, week, weekDays, lastPitch, bestVelocity, load, condition };
+  return { weekStart, week, recordedDays, weekDays, lastPitch, bestVelocity, load, condition };
 }
