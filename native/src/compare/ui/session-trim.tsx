@@ -3,6 +3,8 @@ import { useVideoPlayer, VideoView, type VideoPlayer, type VideoPlayerStatus } f
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { DOCK } from '~/coach/dock-model';
+import { useCoachDockSlot } from '~/coach/dock-store';
 import { activePair, editPairTrim, updatePair, updateSource, type ComparisonDocument } from '~/compare/doc';
 import { compareLocalUri } from '~/compare/playback-source';
 import { clock, MIN_TRIM_SEC, normalizeFacts, trimmedRange } from '~/compare/timing';
@@ -102,9 +104,15 @@ export function SessionTrim({ initial, busy, onBack, onCreate }: Props) {
   const playing = playback.playing === side;
   const label = side.toUpperCase();
   const selected = side === 'a' ? a : b;
+  // AI 코치 버튼은 맨 아래 안내 줄 왼쪽 52pt 칸에 선다 — 구간 손잡이 · 재생 줄과 겹치지 않게(그 칸은 이 줄 안에만 있다).
+  const pageBottom = Math.max(8, inset.bottom);
+  const dockReserve = useCoachDockSlot({ left: inset.left + SPACE.side, bottom: pageBottom }, 1);
+  const hint = !durations[side] && current.ready
+    ? '길이를 확인할 수 없어 이 영상은 전체 구간을 사용해요.'
+    : '양 끝을 움직여 비교할 구간을 고르세요. 그대로 시작하면 영상 전체를 사용해요.';
 
   return (
-    <View style={[st.page, { backgroundColor: c.page, paddingTop: inset.top, paddingBottom: Math.max(8, inset.bottom),
+    <View style={[st.page, { backgroundColor: c.page, paddingTop: inset.top, paddingBottom: pageBottom,
       paddingLeft: inset.left + SPACE.side, paddingRight: inset.right + SPACE.side }]}>
       <View style={st.header}>
         <IconBtn icon="back" label="영상 선택으로 돌아가기" disabled={busy} onPress={() => finish(onBack)} />
@@ -139,10 +147,11 @@ export function SessionTrim({ initial, busy, onBack, onCreate }: Props) {
           </View>
           <TrimControl key={side} side={side} range={pair.trims[side]} duration={current.ready && !busy ? durations[side] : null}
             playhead={times[side]} onPreview={seek} onCommit={edit} onReset={() => { seek(0); edit('reset', 0); }} />
-          <Text style={[TYPE.sub, { color: c.muted }]}>{!durations[side] && current.ready
-            ? '길이를 확인할 수 없어 이 영상은 전체 구간을 사용해요.'
-            : '양 끝을 움직여 비교할 구간을 고르세요. 그대로 시작하면 영상 전체를 사용해요.'}</Text>
         </ScrollView>
+      </View>
+      <View style={[st.foot, dockReserve && st.footWithDock]}>
+        {dockReserve && <View style={st.dockSlot} />}
+        <Text style={[TYPE.sub, st.hint, { color: c.muted }]}>{hint}</Text>
       </View>
     </View>
   );
@@ -163,4 +172,8 @@ const st = StyleSheet.create({
   name: { flex: 1 },
   transport: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   seek: { flex: 1 },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  footWithDock: { minHeight: DOCK.button },
+  dockSlot: { width: DOCK.button, height: DOCK.button },
+  hint: { flex: 1, minWidth: 0 },
 });

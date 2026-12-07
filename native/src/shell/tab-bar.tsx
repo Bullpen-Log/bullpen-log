@@ -74,7 +74,7 @@ export function sportOfPath(path: string, search: string): SportKey | null {
 }
 
 /* 웹 하단 탭과 같은 선 그림(nav-icons.tsx · glyphs.tsx Squares) — 26px */
-const GLYPH: Record<string, IconName> = {
+export const TAB_GLYPH: Record<string, IconName> = {
   home: 'house',
   baseball: 'baseball',
   dumbbell: 'dumbbell',
@@ -143,7 +143,7 @@ const MORPH_EASE = Easing.bezier(0.32, 0.72, 0, 1);
 const BACK = ITEM_H + PAD * 2;
 const BACK_GAP = 8;
 /** 하단바 글자가 시스템 글자 크기를 따라 커지는 한도 — 위 TabFace 주석 */
-const TAB_LABEL_MAX_SCALE = 1.3;
+export const TAB_LABEL_MAX_SCALE = 1.3;
 /** 막대 줄의 가장 넓은 폭(웹 mobile-tabs max-w-md) */
 const LINE_MAX = 448;
 
@@ -151,7 +151,7 @@ const LINE_MAX = 448;
 /** accent = 고른 칸 색(라이트 · 네이비) — 덕아웃 앱은 초록(웹 [data-brand='dugout'] 의 --tab-on). 다크는 둘 다 흰색 */
 export type TabAccent = { light: string; navy: string };
 
-function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: string, accent?: TabAccent, more = 0) {
+export function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: string, accent?: TabAccent, more = 0) {
   /*
    * rim = 유리 가장자리 빛(위는 밝게 · 아래는 옅게), tint = 진짜 유리에 얹는 색, lensRim = 렌즈 캡슐의 빛.
    * tint · base 는 2026-10-20 김민 "뒤가 너무 비쳐 하단바가 잘 안 보인다"로 진하게(tint 0.3 → 0.5~0.58, base +0.04~0.06)
@@ -594,7 +594,7 @@ function TabFace({ tab, i, preview, lift, onColor, offColor }: {
     <>
       <View>
         <View style={beta ? { opacity: LOCK_DIM } : undefined}>
-          <Icon name={GLYPH[tab.icon] ?? 'house'} size={26} color={on ? onColor : offColor} filled={on && !beta} />
+          <Icon name={TAB_GLYPH[tab.icon] ?? 'house'} size={26} color={on ? onColor : offColor} filled={on && !beta} />
         </View>
         {beta ? (
           <LockBadge size={15} ring="transparent" style={styles.betaLock} />

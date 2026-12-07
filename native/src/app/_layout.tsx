@@ -16,6 +16,7 @@ import { useTheme } from '~/lib/ui';
 import { useAppUpdateOnReturn } from '~/shell/app-update';
 import { canOpen, decidedNow, noticeLocked, useRelease, useReleaseDecided } from '~/shell/release';
 import { SessionGate } from '~/account/session-gate';
+import { CoachDock, useDockStack } from '~/coach/dock';
 
 /** 사이트 첫 화면이 그려질 때까지 시작 화면을 둔다(index.tsx 가 걷는다) — 흰 화면이 번쩍이지 않게 */
 SplashScreen.preventAutoHideAsync();
@@ -82,17 +83,25 @@ export default function RootLayout() {
   // Public invitation screen uses its own name/PIN gate, never the service account.
   useReleaseGuard(path);
   const theme = useTheme();
-  const previousPath = useRef(path);
+  /*
+   * 코치를 영상 비교 위에 열면 비교 화면의 방향을 그대로 둔다(2026-12-06) — 세로로 돌렸다 닫으면 가로로 보던 비교가 다시 그려졌다.
+   * 코치 화면(대화 · 설정 · 시작)이 위에 있는 동안은 그 밑 화면의 주소로 방향을 정한다
+   */
+  const stack = useDockStack();
+  const underCoach = [...stack].reverse().find((r) => !r.name.startsWith('coach-'));
+  const coachOnCompare = stack.at(-1)?.name.startsWith('coach-') === true && underCoach?.name === 'pitch/compare';
+  const lockPath = coachOnCompare ? '/pitch/compare' : path;
+  const previousPath = useRef(lockPath);
   useEffect(() => {
     const { DEFAULT, LANDSCAPE, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
-    const lock = path === '/pitch/compare' ? DEFAULT : path === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
-    const leavingCompare = previousPath.current === '/pitch/compare' && path !== '/pitch/compare';
-    previousPath.current = path;
+    const lock = lockPath === '/pitch/compare' ? DEFAULT : lockPath === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
+    const leavingCompare = previousPath.current === '/pitch/compare' && lockPath !== '/pitch/compare';
+    previousPath.current = lockPath;
     const apply = () => { void ScreenOrientation.lockAsync(lock).catch(() => undefined); };
     // Rotating the window during an iOS stack transition can strand its outgoing snapshot.
     if (Platform.OS === 'ios' && leavingCompare) return whenStill(apply);
     apply();
-  }, [path]);
+  }, [lockPath]);
   useAppUpdateOnReturn();
   useEffect(() => {
     if (path !== '/') {
@@ -169,6 +178,11 @@ export default function RootLayout() {
           options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28 }}
         />
       </Stack></SessionGate>
+      {/*
+        AI 코치 하단 버튼(2026-12-06) — 쌓인 화면 위에 한 번만 붙어 화면이 바뀌어도 이어진다. 하단바가 있는 탭에서는 하단바 위 S, 하단바 없는 상세
+        화면에서는 하단바 유리가 접힌 동그라미. 창(modal · sheet)은 iOS 가 이 위에 띄우고, 그때는 버튼도 숨는다(coach/dock-model.ts)
+      */}
+      <CoachDock />
       {/* '저장했어요' 같은 잠깐 알림(웹 Toaster) — 쌓인 화면 위, 시계 밑 */}
       {/* 창(modal · formSheet) 위에서도 보이게 — 뿌리 뷰 안에 두면 iOS 창이 덮어, 창 안의 저장 실패 · 잠김 안내가 안 보여 '안 눌린다'로 보였다 */}
       <FullWindowOverlay>
