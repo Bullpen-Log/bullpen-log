@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, LayoutAnimation, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
 import { equipmentDisplayName } from '@/lib/exercise-meta';
@@ -8,16 +8,15 @@ import { focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
 import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data';
 import { rpc, RpcError } from '~/lib/rpc';
-import { usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { openCheckin } from '~/shell/web-nav';
-import { Sheet } from '~/workout/sheets';
 
 /**
- * 오늘 운동을 아직 안 만든 날의 트레이닝 탭 카드 — '오늘 뭐 할까요?' 칸 넷(맞춤 · 웨이트 · 파워 · 회복, 2026-12-07 김민 시안 확정)과
- * 누르면 올라오는 만들기 시트. 사용자가 시작하고 앱이 운동을 채운다. 저장은 지금 있는 길 그대로: 고른 종류 · 부위는
+ * 오늘 운동을 아직 안 만든 날의 트레이닝 탭 카드 — '오늘 뭐 할까요?' 칸 넷(맞춤 · 웨이트 · 파워 · 회복, 2026-12-07 김민 시안 확정).
+ * 칸을 누르면 카드가 커지며 그 밑에 고르기가 펼쳐진다(아래 창 대신 — 칸 넷이 남아 종류를 그 자리에서 바꾼다, 김민 결정). 사용자가 시작하고 앱이 운동을 채운다. 저장은 지금 있는 길 그대로: 고른 종류 · 부위는
  * day-cards.saveTrainingPrefs('오늘 하고 싶은 운동'), 만들기는 training-setup.generateAppTodayPlan(자동 맞춤 · 시간 · 장비).
  */
 
@@ -80,6 +79,9 @@ export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
   );
 }
 
+/* 카드 높이가 바뀌는 순간마다 — 밑의 암케어 · 메커니즘 카드도 같은 움직임으로 밀린다 */
+const animateNext = () => LayoutAnimation.configureNext(LayoutAnimation.create(260, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+
 const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.body.make : null);
 
 /** 카드 안 — 제목과 칸 넷, 그리고 시트. 만들기 재료(체크인 · 장비 · 부딪힘)는 카드가 보일 때 미리 받는다 */
@@ -108,6 +110,9 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
 
   const pick = (k: KindKey) => {
     void Haptics.selectionAsync();
+    animateNext();
+    /* 고른 칸을 다시 누르면 접는다 */
+    if (kind === k) return setKind(null);
     setKind(k);
     /* 체크인을 막 하고 왔을 수 있다 — 열 때마다 새로 받는다(받아 둔 것은 그동안 그대로) */
     void fetchMake();
@@ -123,15 +128,18 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
             accessibilityRole="button"
             accessibilityLabel={`${k.name}, 오늘 운동 만들기`}
             onPress={() => pick(k.key)}
+            accessibilityState={{ selected: kind === k.key, expanded: kind === k.key }}
             style={[
               st.tile,
+              kind != null && st.tileSmall,
               grid && st.tileGrid,
-              i === 0
+              /* 아무것도 안 골랐으면 맞춤을 옅게 앞세우고, 고른 뒤에는 고른 칸만 */
+              (kind == null ? i === 0 : kind === k.key)
                 ? { backgroundColor: withAlpha(c.link, 0.12), boxShadow: `inset 0 0 0 1.5px ${withAlpha(c.link, 0.6)}` }
                 : { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.05)}` },
             ]}
           >
-            <KindIcon k={k.key} />
+            <KindIcon k={k.key} size={kind != null ? 26 : 30} />
             <Text numberOfLines={1} adjustsFontSizeToFit style={[st.tileLabel, { color: c.ink }]}>
               {k.name}
             </Text>
@@ -139,17 +147,23 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
         ))}
       </View>
       {kind ? (
-        <StartSheet
-          key={kind}
-          kind={kind}
-          make={make}
-          today={today}
-          c={c}
-          refetch={fetchMake}
-          onClose={() => setKind(null)}
-          onCreated={onCreated}
-          onWeb={onWeb}
-        />
+        <>
+          <View style={[st.divider, { backgroundColor: withAlpha(c.ink, 0.06) }]} />
+          <StartPanel
+            key={kind}
+            kind={kind}
+            make={make}
+            today={today}
+            c={c}
+            refetch={fetchMake}
+            onClose={() => {
+              animateNext();
+              setKind(null);
+            }}
+            onCreated={onCreated}
+            onWeb={onWeb}
+          />
+        </>
       ) : null}
     </View>
   );
@@ -158,7 +172,7 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
 type Opt<T> = { value: T; label: string };
 type Warn = { type: 'clash' | 'load'; title: string; sub: string; keepLabel?: string };
 
-function StartSheet({
+function StartPanel({
   kind,
   make,
   today,
@@ -203,7 +217,7 @@ function StartSheet({
         ]
       : [{ value: null, label: '맞춤' }, ...WORKOUT_MINUTES_CHOICES.map((m) => ({ value: m, label: `${m}분` }))];
 
-  /* 시트는 고른 종류가 있을 때만 붙어 있다 — 닫기는 늘 부르는 쪽의 onClose(떼기) 하나로 */
+  /* 펼친 칸은 고른 종류가 있을 때만 붙어 있다 — 닫기는 부르는 쪽의 onClose(접기) 하나로 */
   const close = onClose;
 
   const build = async (keepWorkout: boolean, checked: boolean) => {
@@ -222,11 +236,13 @@ function StartSheet({
       const m = await refetch();
       if (m?.clash) {
         setBusy(false);
+        animateNext();
         return setWarn({ type: 'clash', title: m.clash.reason, sub: `${m.clash.fallbackLabel} 위주로 짜요` });
       }
       if (m?.loadWarn) {
         setBusy(false);
         const ratio = m.loadWarn.ratio != null ? ` ${m.loadWarn.ratio.toFixed(2)}` : '';
+        animateNext();
         return setWarn({ type: 'load', title: `운동 부하 지수${ratio} · ${m.loadWarn.label}`, sub: '오늘은 컨디셔닝 어때요?', keepLabel: `${m.loadWarn.kind} 그대로` });
       }
     }
@@ -257,19 +273,7 @@ function StartSheet({
   };
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      fit
-      surface="card"
-      title={def.name}
-      leading={
-        <View style={[st.headTile, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(GRAD[kind][1], 0.35)}, 0 6px 16px -8px ${GRAD[kind][1]}` }]}>
-          <KindIcon k={kind} size={26} />
-        </View>
-      }
-      c={c}
-    >
+    <View>
       {!make ? (
         <View style={st.loading}>
           <ActivityIndicator color={c.muted} />
@@ -338,7 +342,10 @@ function StartSheet({
                 accessibilityRole="button"
                 accessibilityLabel={`장비, ${on.length === equipment.length ? '모두' : `${on.length}개`}`}
                 accessibilityState={{ expanded: equipOpen }}
-                onPress={() => setEquipOpen((v) => !v)}
+                onPress={() => {
+                  animateNext();
+                  setEquipOpen((v) => !v);
+                }}
                 style={st.equipRow}
               >
                 <View style={[st.equipIcon, { backgroundColor: withAlpha(c.link, 0.1) }]}>
@@ -388,7 +395,7 @@ function StartSheet({
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>
       )}
-    </Sheet>
+    </View>
   );
 }
 
@@ -480,11 +487,12 @@ const st = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
   tiles: { flexDirection: 'row', gap: 8 },
   tile: { flex: 1, minWidth: 0, minHeight: 92, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 4 },
+  tileSmall: { minHeight: 74, gap: 6 },
   tileGrid: { flexBasis: '46%' },
   tileLabel: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3 },
-  headTile: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  loading: { minHeight: 160, alignItems: 'center', justifyContent: 'center' },
-  body: { gap: 20, paddingTop: 8, paddingBottom: 4 },
+  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },
+  body: { gap: 20 },
+  divider: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: -SPACE.pad },
   fieldLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   track: { flexDirection: 'row', minHeight: 44, borderRadius: 14, padding: 4, gap: 2 },
   seg: { flex: 1, minWidth: 0, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 2 },

@@ -35,16 +35,10 @@ export function Sheet({
   children,
   c,
   fit = false,
-  leading,
-  surface = 'page',
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  /** 제목 앞에 붙는 것(트레이닝 '오늘 뭐 할까요?' 시트의 종류 그림) */
-  leading?: ReactNode;
-  /** 시트 바탕 — card 면 카드 색(안의 칸을 바탕색으로 파 보이게) */
-  surface?: 'page' | 'card';
   description?: string;
   /** 제목 바로 옆에 붙는 것(3D 리포트 동작 창의 ⓘ 설명 단추) */
   titleAccessory?: ReactNode;
@@ -79,8 +73,7 @@ export function Sheet({
     }, SHEET_OUT_MS);
   };
   const head = (
-    <View style={[st.head, leading ? { alignItems: 'center', gap: 12 } : null]}>
-      {leading}
+    <View style={st.head}>
       <View style={{ flex: 1 }}>
         {titleAccessory ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -113,7 +106,7 @@ export function Sheet({
               <Animated.View
                 entering={SlideInDown.duration(320).easing(Easing.bezier(0.22, 1, 0.36, 1))}
                 exiting={SlideOutDown.duration(SHEET_OUT_MS).easing(Easing.in(Easing.ease))}
-                style={[st.fitCard, { backgroundColor: surface === 'card' ? c.card : c.page, paddingBottom: footer ? 0 : Math.max(16, inset.bottom) }]}
+                style={[st.fitCard, { backgroundColor: c.page, paddingBottom: footer ? 0 : Math.max(16, inset.bottom) }]}
               >
                 <View style={[st.grabber, { backgroundColor: c.line }]} />
                 {head}
