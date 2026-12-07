@@ -3,6 +3,7 @@ import { Image, type ImageContentPosition } from 'expo-image';
 import { type Href, router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import Svg, { Rect } from 'react-native-svg';
 import { GOAL_LABELS, programChoiceList, type ProgramChoice } from '@/lib/program/program';
 import type { ProgramShelf } from '@/lib/report/training-home-data';
@@ -36,11 +37,16 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
+  /* 넘긴 자리(카드 몇 장째, 소수) — 점이 이 값을 따라 늘고 줄며 옮겨 간다 */
+  const pos = useSharedValue(0);
+  /* 화살표로 넘기는 동안 가는 카드 — 스크롤 중간 값이 번호를 앞 카드로 되돌리지 않게 */
+  const target = useRef<number | null>(null);
   /* 카드 폭 — 다음 카드가 126pt 쯤 보이게(2026-12-07 더 작게), 넓은 화면(아이패드)에서는 230 에서 멈춘다 */
   const cardW = width ? Math.min(230, width - 126 - GAP) : 0;
   const step = cardW + GAP;
   const go = (i: number) => {
     const next = Math.max(0, Math.min(items.length - 1, i));
+    target.current = next;
     setIndex(next);
     scroll.current?.scrollTo({ x: next * step, animated: true });
   };
@@ -84,11 +90,24 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
             contentContainerStyle={{ gap: GAP, paddingHorizontal: BLEED }}
             /* 점 · 번호는 넘기는 동안 따라간다 — 카드가 절반 지나면 바뀐다(예전엔 멈춘 뒤에야 바뀌어 한 박자 늦었다) */
             scrollEventThrottle={16}
+            /* 화살표로 넘기던 중 손가락으로 잡으면 손가락을 따른다 */
+            onScrollBeginDrag={() => { target.current = null; }}
             onScroll={(e) => {
               const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
               /* 끝 카드는 왼쪽에 맞출 수 없어(뒤가 없다) 끝까지 밀었으면 마지막으로 센다 */
-              const atEnd = contentOffset.x >= contentSize.width - layoutMeasurement.width - 4;
-              setIndex(atEnd ? items.length - 1 : Math.max(0, Math.min(items.length - 1, Math.round(contentOffset.x / step))));
+              const n = items.length;
+              const x = contentOffset.x;
+              const maxX = contentSize.width - layoutMeasurement.width;
+              const tail = Math.max(0, n - 2) * step;
+              /* 마지막 카드는 끝까지 밀린 자리에서 n-1 이 되게 — 앞 칸과 끝 사이를 고르게 나눈다 */
+              const p = n > 1 && x > tail && maxX > tail ? n - 2 + Math.min(1, (x - tail) / (maxX - tail)) : x / step;
+              pos.value = Math.max(0, Math.min(n - 1, p));
+              const at = Math.max(0, Math.min(n - 1, Math.round(pos.value)));
+              if (target.current != null) {
+                if (at !== target.current) return;
+                target.current = null;
+              }
+              setIndex(at);
             }}
           >
             {items.map(({ id, blocked, p }, i) => (
@@ -122,7 +141,7 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
       <View style={styles.foot}>
         <View style={styles.dots} accessible={false}>
           {items.map((it, i) => (
-            <View key={it.id} style={[styles.pip, { backgroundColor: i === index ? c.link : withAlpha(c.ink, 0.15), width: i === index ? 14 : 6 }]} />
+            <Pip key={it.id} i={i} pos={pos} on={c.link} off={withAlpha(c.ink, 0.15)} />
           ))}
         </View>
         <Text style={{ color: c.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>
@@ -222,6 +241,15 @@ export function Cover({ p, c, active }: { p: ProgramChoice; c: Palette; active: 
       </View>
     </View>
   );
+}
+
+/** 위치 점 — 넘긴 자리에 가까울수록 길고 진하다(손가락 · 화살표 모두 스크롤을 그대로 따라감) */
+function Pip({ i, pos, on, off }: { i: number; pos: SharedValue<number>; on: string; off: string }) {
+  const style = useAnimatedStyle(() => {
+    const d = Math.max(0, 1 - Math.abs(pos.value - i));
+    return { width: 6 + 8 * d, backgroundColor: interpolateColor(d, [0, 1], [off, on]) };
+  });
+  return <Animated.View style={[styles.pip, style]} />;
 }
 
 const styles = StyleSheet.create({
