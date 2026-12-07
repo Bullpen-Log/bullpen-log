@@ -133,11 +133,13 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     return card('today', STATE_NOTICE_TEXT.home, {
       tone: 'warn',
       action: count > 0 ? { kind: 'workout', program: false, resume: false } : null,
-      state: count > 0 ? 'planned' : 'rest',
+      state: count > 0 ? 'planned' : 'none',
       plan: savedPlan,
     });
   }
-  if (count === 0) return card('today', '일정에 남은 운동이 없어요', { state: 'rest', plan: savedPlan });
+  /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 그대로 운동 중 */
+  if (count === 0)
+    return card('today', '일정에 남은 운동이 없어요', { state: session?.status === 'ACTIVE' ? 'active' : 'none', plan: savedPlan });
   return card('today', `${core.savedPlan.theme.label} · ${count}종목 · 약 ${core.shownMinutes}분`, {
     action: { kind: 'workout', program: false, resume: session?.status === 'ACTIVE' },
     state: session?.status === 'ACTIVE' ? 'active' : 'planned',
