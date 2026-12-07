@@ -1,0 +1,42 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { TYPE, type Palette } from '~/lib/ui';
+import { Press } from '~/shell/press';
+
+/**
+ * 대화 마디 모양(2026-12-07 대화 여러 개, 설계 5-3 · 5-7) — 내 말은 오른쪽 말풍선(최대 80%, skyTint 바탕 · ink 글자),
+ * 코치 답은 말풍선 없이 읽기 폭 전체. 보내는 중인 내 말은 흐리게, 못 보낸 말 밑에는 [다시 보내기] [고치기].
+ */
+export function MineBubble({ c, text, state }: { c: Palette; text: string; state?: 'sending' | 'failed' }) {
+  return (
+    <View style={{ alignItems: 'flex-end' }}>
+      <View style={[st.mine, { backgroundColor: c.skyTint, opacity: state === 'sending' ? 0.6 : 1 }]}>
+        <Text style={[TYPE.body, { color: c.ink }]}>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
+export function CoachText({ c, text }: { c: Palette; text: string }) {
+  return <Text style={[TYPE.body, { color: c.ink }]}>{text}</Text>;
+}
+
+/** 못 보낸 말 밑 줄 — [다시 보내기]는 같은 보내기 번호로(이미 저장됐으면 저장된 답만 받는다), [고치기]는 글을 입력칸으로 */
+export function FailedRow({ c, onRetry, onEdit }: { c: Palette; onRetry: () => void; onEdit: () => void }) {
+  return (
+    <View style={st.failed}>
+      <Text style={[TYPE.sub, { color: c.danger, flexShrink: 1 }]}>보내지 못했어요</Text>
+      <Press accessibilityRole="button" onPress={onRetry} style={[st.small, { backgroundColor: c.action }]}>
+        <Text style={[TYPE.sub, { color: c.onAction, fontWeight: '700' }]}>다시 보내기</Text>
+      </Press>
+      <Press accessibilityRole="button" onPress={onEdit} style={[st.small, { backgroundColor: c.chip }]}>
+        <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>고치기</Text>
+      </Press>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  mine: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  failed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+});

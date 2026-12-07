@@ -1,3 +1,11 @@
+## 김민에게 — 2026-12-07 · 금윤호(Claude, 코치 대화 여러 개) — **공유 DB 에 표 하나 · 칸 셋을 더했다 · 받으면 `npx prisma generate`**
+
+- 마이그레이션 `20261207200000_coach_threads` 를 공유 DB 에 적용했다(백업 `db-2026-12-07-10-46.json` 뒤, 사용자가 알린 뒤). 더하기만: 새 표 `CoachThread`(코치 대화 하나), `CoachMessage.threadId` · `requestId`, `CoachLog.requestId`(모두 비워 둘 수 있음) + 색인. 같은 SQL 이 기존 코치 마디를 사람마다 '이전 대화' 하나로 묶었다.
+- 옛 서버 코드는 그대로 돈다(새 칸을 모르고 비워 쓴다). 새 서버는 번호 없는 마디를 읽을 때 '가장 최근 보통 대화'로 옮긴다. 코드는 2026-12-08 main 에 올렸다(코치 창 R4 와 함께, 사용자 배포 지시) — 앱 화면은 JS 업데이트로 나간다.
+- 앱: 코치 창에 대화 목록(☰) · 새 대화(✎) · 이름 바꾸기/지우기 · 기록에서 묻기 띠 · 보내기 실패 [다시 보내기]. 시험 `npm run coach-thread:test` · `coach-threads:db-test`(격리 PGlite). 개발 서버에서 `COACH_AI_FAKE=1` 이면 돈 안 드는 가짜 답(운영에선 늘 꺼짐, `.env.example`).
+- **주의**: 이 스키마가 main 에 들어가기 전에 `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma` 로 SQL 을 만들면 `DROP TABLE "CoachThread"` 와 위 칸들의 `DROP COLUMN` 이 섞여 나온다(DB 가 앞서 있어서). 그 줄들은 지우고 쓴다 — `VelocityAttempt` 외래키 줄과 같다. `prisma migrate deploy` 는 그대로 된다(격리 DB 로 확인: '적용할 것 없음').
+- 되돌릴 때: 옛 서버는 대화 표를 지우거나 30일 정리를 하지 않는다 — 되돌린 뒤 '모두 지우기' · 'AI 끄기' 를 해도 대화 제목(사용자 글 앞부분)은 `CoachThread` 에 남는다.
+
 ## Kim Min — 2026-12-07 · Sinker TestFlight without Vercel
 
 - In the iOS workflow, select `sinker`, enable `TestFlight upload` and enable `Sinker TestFlight only` to build and upload during a Vercel outage. The option skips downloading the bundled workout videos and recording the build on the update server. Apple restricts the result to internal testers. This option is off by default. App features that require the server still depend on a working backend.

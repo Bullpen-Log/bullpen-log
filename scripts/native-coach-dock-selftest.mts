@@ -22,6 +22,14 @@ import {
   dockRowSlotBottom,
   dockScrollBottom,
   DOCK_ROOM_GAP,
+  DOCK_HOLD,
+  DOCK_SETTLE,
+  dockCellCenter,
+  dockDiscRect,
+  dockDiscShape,
+  dockInnerScale,
+  dockTapOpens,
+  settleMs,
   dockFrame,
   dockHitFrame,
   dockGeometry,
@@ -35,6 +43,7 @@ import {
   stackOf,
   type DockInput,
   type DockRoute,
+  isCoachSheet,
 } from '~/coach/dock-model';
 import {
   COACH_COMPACT,
@@ -45,6 +54,25 @@ import {
   forgetCoachHistory,
   noteCoachHistory,
 } from '~/coach/chat-size';
+import {
+  COACH_SURFACE,
+  coachReceived,
+  coachSheetRect,
+  coachSourceNow,
+  contentOnClose,
+  contentOnOpen,
+  dimFor,
+  dragSheet,
+  markOnClose,
+  markOnOpen,
+  noteCoachLaunch,
+  onCoachReceived,
+  rectContains,
+  releaseSheet,
+  setCoachSourceProvider,
+  surfaceRect,
+  takeCoachLaunch,
+} from '~/coach/surface-model';
 
 let passed = 0;
 const check = (name: string, fn: () => void) => {
@@ -95,6 +123,8 @@ check('홈 위 그날 화면 시트 → bar 그대로', () => assert.equal(dockP
 /* R3 — 코치 창이 위에 떠 있어도 밑 화면 모양 · 자리 그대로(창이 덮고 있다). 닫힐 때 바뀌는 것이 없어 창이 비킨 그 장면에 이미 제자리에 있다 */
 check('비교 위 코치 대화 → circle 그대로(창 밑)', () => assert.equal(dockPresentation(on('pitch/compare', 'coach-chat')), 'circle'));
 check('비교 위 코치 설정 → circle 그대로', () => assert.equal(dockPresentation(on('pitch/compare', 'coach-chat', 'coach-settings')), 'circle'));
+check('비교 위 코치 대화 목록 → circle 그대로(창 밑, 2026-12-07)', () => assert.equal(dockPresentation(on('pitch/compare', 'coach-chat', 'coach-chats')), 'circle'));
+check('대화 목록도 코치 창으로 본다', () => assert.ok(isCoachSheet('coach-chats') && isCoachSheet('coach-chat') && !isCoachSheet('coach-chatsx')));
 check('홈 위 코치 대화 → bar 그대로', () => assert.equal(dockPresentation(on('coach-chat')), 'bar'));
 check('코치를 열고 닫아도 모양이 바뀌지 않는다(숨었다 다시 그리지 않음)', () => {
   const compare = r('pitch/compare');
@@ -214,18 +244,55 @@ check('p1 = 알약과 S 버튼이 같은 동그라미(S 하나)', () => {
   assert.equal(f.disc.left, f.capsule.left);
   assert.equal(f.others + f.lens + f.chosen, 0);
 });
-check('오른쪽으로 모인다 — 왼쪽 끝은 오른쪽으로만, 오른쪽 끝은 S 끝까지만, 폭은 줄기만', () => {
+check('오른쪽으로 모인다 — 왼쪽 끝은 오른쪽으로만, 오른쪽 끝은 S 끝까지만, 알약 + S 유리의 폭은 줄기만(R4)', () => {
   let lastLeft = -Infinity;
-  let lastW = Infinity;
+  let lastSpan = Infinity;
+  let lastRight = -Infinity;
   for (let i = 0; i <= 100; i += 1) {
     const f = dockFrame(i / 100, g);
     assert.ok(f.capsule.left >= lastLeft - 1e-9);
-    assert.ok(f.capsule.width <= lastW + 1e-9);
+    assert.ok(f.capsule.left + f.capsule.width >= lastRight - 1e-9, '앞장선 오른쪽 끝은 되돌아가지 않는다');
+    const span = Math.max(f.capsule.left + f.capsule.width, f.disc.left + DOCK.button) - Math.min(f.capsule.left, f.disc.left);
+    assert.ok(span <= lastSpan + 1e-9, `유리 전체 폭이 다시 늘었다 p=${i / 100}`);
     assert.ok(f.capsule.width >= DOCK.button - 1e-9);
     assert.ok(f.capsule.left + f.capsule.width <= g.circleLeft + DOCK.button + 1e-9);
     assert.equal(f.capsule.height >= DOCK.button - 1e-9 && f.capsule.height <= DOCK.barHeight + 1e-9, true);
     lastLeft = f.capsule.left;
-    lastW = f.capsule.width;
+    lastRight = f.capsule.left + f.capsule.width;
+    lastSpan = span;
+  }
+});
+check('앞장선 오른쪽 끝이 먼저 S 에 닿고, 뒤따르는 왼쪽 끝이 끝에서 따라잡는다(R4)', () => {
+  const travelL = g.circleLeft - g.left;
+  const travelR = g.circleLeft + DOCK.button - (g.left + g.barWidth);
+  const at = (p: number) => {
+    const f = dockFrame(p, g);
+    return { l: (f.capsule.left - g.left) / travelL, r: (f.capsule.left + f.capsule.width - g.left - g.barWidth) / travelR };
+  };
+  assert.ok(at(0.65).r > 0.999, '0.65 에 S 에 붙음');
+  assert.ok(at(0.65).l < 0.6, '그때 왼쪽 끝은 아직 반쯤');
+  assert.ok(at(0.3).r > at(0.3).l + 0.3, '앞이 먼저');
+  /* 끝 20% 동안 왼쪽 끝이 남은 길의 1/3 넘게 간다 — 따라잡기 */
+  assert.ok(at(1).l - at(0.8).l > 0.33);
+  /* 0.65 뒤로 붙은 끝은 S 오른쪽 끝에 그대로 */
+  for (let i = 65; i <= 100; i += 1) assert.ok(Math.abs(at(i / 100).r - 1) < 1e-9);
+});
+check('칸 그림 — p0 에서 셸 하단바 칸 가운데, 모일수록 칸끼리 좁혀진다(R4)', () => {
+  const n = 4;
+  const cell = (g.barWidth - 8) / n;
+  const f0 = dockFrame(0, g);
+  for (let k = 0; k < n; k += 1) assert.ok(Math.abs(dockCellCenter(f0.cells, k, n) - (g.left + 4 + cell * (k + 0.5))) < 1e-9);
+  let lastGap = Infinity;
+  for (let i = 0; i <= 100; i += 5) {
+    const f = dockFrame(i / 100, g);
+    const gap = dockCellCenter(f.cells, 1, n) - dockCellCenter(f.cells, 0, n);
+    assert.ok(gap <= lastGap + 1e-9 && gap >= 0);
+    lastGap = gap;
+    /* 칸은 늘 알약 안 */
+    for (let k = 0; k < n; k += 1) {
+      const c = dockCellCenter(f.cells, k, n);
+      assert.ok(c >= f.capsule.left - 1e-9 && c <= f.capsule.left + f.capsule.width + 1e-9);
+    }
   }
 });
 check('기본 자리에서는 S 가 움직이지 않는다(유리가 S 로 모인다)', () => {
@@ -442,6 +509,175 @@ check('곡선 앞 절반이 느긋하다(예전 [0.32, 0.72, 0, 1] 보다 시작
     assert.equal(coachHistoryOf('u2'), 'empty');
     assert.equal(coachHistoryOf(null), null);
     forgetCoachHistory();
+  });
+}
+
+/* 4-9. S 가 받아 주는 흔들림 · 길게 누르기(R4) */
+check('모일 때 S 흔들림 — 마지막 100~160ms, 2~3pt 눌림 · 세로 1~2pt, 한 번 되튀고 0', () => {
+  const s = DOCK_SETTLE.gather;
+  assert.ok(settleMs(s) >= 100 && settleMs(s) <= 160);
+  assert.ok(s[0].squash >= 2 && s[0].squash <= 3);
+  assert.ok(s[0].squash * DOCK_SETTLE.bulge >= 1 && s[0].squash * DOCK_SETTLE.bulge <= 2);
+  assert.equal(s.at(-1)?.squash, 0);
+  /* 부호가 한 번만 바뀐다(되풀이 없음) · 되튐은 첫 눌림보다 작다 */
+  const signs = s.map((x) => Math.sign(x.squash)).filter((x) => x !== 0);
+  assert.equal(signs.filter((x, i) => i > 0 && x !== signs[i - 1]).length, 1);
+  assert.ok(Math.abs(s[1].squash) < s[0].squash / 2);
+  assert.equal(settleMs(s) + DOCK_MOTION.gatherMs, DOCK_MOTION.collapseMs, '접힘 전체는 R3 그대로 560');
+});
+check('펼칠 때 — S 왼쪽이 먼저 늘고(음수) 제 모양으로 · 코치가 돌아올 때 받아 주기도 0 에 선다', () => {
+  assert.ok(DOCK_SETTLE.stretch[0].squash < 0 && DOCK_SETTLE.stretch[0].squash >= -3);
+  assert.equal(DOCK_SETTLE.stretch.at(-1)?.squash, 0);
+  assert.ok(settleMs(DOCK_SETTLE.stretch) < DOCK_MOTION.expandMs / 2);
+  assert.equal(DOCK_SETTLE.receive.at(-1)?.squash, 0);
+  assert.ok(settleMs(DOCK_SETTLE.receive) <= 160);
+});
+check('흔들리는 동그라미 — 오른쪽 끝은 그대로, 세로는 가운데를 두고, 0 이면 제 모양', () => {
+  const d = { left: 330, bottom: 42, size: 52 };
+  assert.deepEqual(dockDiscShape(d, 0), { left: 330, bottom: 42, width: 52, height: 52 });
+  const q = dockDiscShape(d, 2.6);
+  assert.ok(Math.abs(q.left + q.width - (d.left + d.size)) < 1e-9, '오른쪽 끝 그대로');
+  assert.ok(Math.abs(q.bottom + q.height / 2 - (d.bottom + d.size / 2)) < 1e-9, '세로 가운데 그대로');
+  assert.ok(q.width < 52 && q.height > 52);
+  const w = dockDiscShape(d, -2.2);
+  assert.ok(w.left < d.left && w.width > 52 && w.height < 52, '늘 때는 왼쪽으로');
+});
+check('길게 누르기 — 250ms 뒤 108% 로 부풀고 104% 에 머문다, 놓으면 한 번 되튀며 약 220ms 안에', () => {
+  assert.equal(DOCK_HOLD.delayMs, 250);
+  assert.equal(DOCK_HOLD.peak, 1.08);
+  assert.equal(DOCK_HOLD.rest, 1.04);
+  assert.equal(DOCK_HOLD.liftMs, 140, '하단바 유리 들림과 같은 시간');
+  assert.ok(DOCK_HOLD.lift > 1 && DOCK_HOLD.lift < DOCK_HOLD.rest);
+  const rel = DOCK_HOLD.release;
+  assert.ok(settleMs(rel) <= 230);
+  assert.equal(rel.at(-1)?.scale, 1);
+  assert.ok(rel[0].scale < 1 && rel[0].scale > 0.98, '되튐은 작게 한 번');
+  assert.ok(dockInnerScale(DOCK_HOLD.peak) <= 1.02, 'S 글자는 거의 그대로');
+  assert.equal(dockInnerScale(1), 1);
+});
+check('짧은 누름만 코치를 연다 — 길게 누른 것은 열지 않는다', () => {
+  assert.equal(dockTapOpens(90, false), true);
+  assert.equal(dockTapOpens(249, false), true);
+  assert.equal(dockTapOpens(260, true), false);
+  assert.equal(dockTapOpens(120, true), false);
+  assert.equal(dockTapOpens(900, false), false);
+});
+check('S 칸 → 창 좌표', () => {
+  assert.deepEqual(dockDiscRect({ left: 330, bottom: 42, size: 52 }, 874), { x: 330, y: 780, width: 52, height: 52 });
+});
+
+/* 4-10. S 에서 자라는 코치 창(R4) */
+{
+  const win = { width: 402, height: 874 };
+  /* iPhone 18 Pro 세로 — 시계 자리 62 */
+  const inset = { ...notch, top: 62 };
+  const compact = coachSheetRect('compact', win, inset);
+  const full = coachSheetRect('full', win, inset);
+  const gg = dockGeometry(402, notch);
+  const barS = dockDiscRect(dockFrame(0, gg).disc, 874);
+  const circleS = dockDiscRect(dockFrame(1, gg).disc, 874);
+  check('창 자리 — 낮은 창은 높은 창의 48% · 가장자리에서 띄움, 높은 창은 시계 자리 밑부터', () => {
+    assert.equal(full.y, inset.top + COACH_SURFACE.topGap);
+    assert.equal(full.y + full.height, 874);
+    assert.equal(compact.height, Math.round((874 - full.y) * COACH_COMPACT));
+    assert.equal(compact.x, COACH_SURFACE.side);
+    assert.equal(compact.y + compact.height, 874 - COACH_SURFACE.bottom);
+  });
+  check('하단바 옆 S · 동그라미 S 모두 낮은 창 · 높은 창 안에 든다(자라는 판이 S 를 덮은 채 자란다)', () => {
+    for (const s of [barS, circleS]) {
+      assert.ok(rectContains(compact, s), JSON.stringify(s));
+      assert.ok(rectContains(full, s));
+    }
+  });
+  check('한 장 — t0 은 S 동그라미 그대로, t1 은 창, 중간은 S 를 덮은 채 자란다', () => {
+    const a = surfaceRect(0, circleS, compact);
+    assert.deepEqual({ x: a.x, y: a.y, width: a.width, height: a.height }, circleS);
+    assert.equal(a.radius, DOCK.button / 2);
+    const b = surfaceRect(1, circleS, compact);
+    assert.deepEqual(b, compact);
+    for (let i = 0; i <= 20; i += 1) {
+      const rr = surfaceRect(i / 20, circleS, compact);
+      assert.ok(rectContains(rr, circleS), `t=${i / 20}`);
+      assert.ok(rr.radius <= Math.min(rr.width, rr.height) / 2 + 1e-9);
+    }
+    /* 용수철이 조금 넘으면 자라는 쪽(위 · 왼쪽)으로 넘었다 선다 */
+    const over = surfaceRect(1.02, circleS, compact);
+    assert.ok(over.y < compact.y && over.x < compact.x);
+  });
+  check('판이 먼저 열리고 내용은 뒤따른다 · S 그림은 판에 녹고 닫힐 때 다시 선다', () => {
+    assert.equal(contentOnOpen(0.3).opacity, 0);
+    assert.equal(contentOnOpen(1).opacity, 1);
+    assert.ok(contentOnOpen(0.6).scale >= 0.965);
+    assert.equal(markOnOpen(0), 1);
+    assert.equal(markOnOpen(0.3), 0);
+    assert.equal(contentOnClose(0.4).opacity, 0);
+    assert.equal(markOnClose(0.5), 0);
+    assert.equal(markOnClose(1), 1);
+  });
+  check('열림 · 닫힘 시간 — 열림 용수철은 넘침 2% 안 · 약 440ms, 닫힘 320~400ms', () => {
+    const { stiffness, damping, mass } = COACH_SURFACE.openSpring;
+    const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+    const overshoot = Math.exp((-Math.PI * zeta) / Math.sqrt(1 - zeta * zeta));
+    assert.ok(overshoot > 0.002 && overshoot < 0.02, `넘침 ${overshoot}`);
+    const settle = 4 / (zeta * Math.sqrt(stiffness / mass));
+    assert.ok(settle * 1000 >= 300 && settle * 1000 <= 480, `정착 ${settle}`);
+    assert.ok(COACH_SURFACE.closeMs >= 320 && COACH_SURFACE.closeMs <= 400);
+  });
+  check('자판 — 낮은 창은 통째로 자판 위로, 높은 창은 바닥만 자판 위로', () => {
+    const kb = 336;
+    const c = coachSheetRect('compact', win, inset, kb);
+    assert.ok(c.y + c.height <= 874 - kb);
+    assert.ok(c.y >= full.y);
+    const f = coachSheetRect('full', win, inset, kb);
+    assert.equal(f.y, full.y);
+    assert.equal(f.y + f.height, 874 - kb);
+  });
+  check('가로 영상 비교 — 높은 창이 오른쪽 S 를 덮는다', () => {
+    const land = { top: 0, bottom: 21, left: 62, right: 62 };
+    const lw = { width: 874, height: 402 };
+    const lf = coachSheetRect('full', lw, land);
+    const lg = dockGeometry(874, land);
+    const s = dockDiscRect({ left: dockSlotLeft(874, 62 + 16), bottom: 24, size: DOCK.button }, 402);
+    assert.ok(rectContains(lf, s), JSON.stringify({ lf, s }));
+    assert.ok(rectContains(lf, dockDiscRect(dockFrame(1, lg).disc, 402)));
+  });
+  check('끌기 — 위로 끌면 높아지고, 낮음 밑으로는 그만큼 내려간다, 높게만 여는 창은 아래로 끈 만큼', () => {
+    const span = compact.y - full.y;
+    assert.deepEqual(dragSheet(0, 0, true, span), { d: 0, drop: 0 });
+    assert.ok(Math.abs(dragSheet(-span / 2, 0, true, span).d - 0.5) < 1e-9);
+    assert.ok(dragSheet(-span * 2, 0, true, span).d < 1.2, '넘치면 고무줄');
+    assert.deepEqual(dragSheet(60, 0, true, span), { d: 0, drop: 60 });
+    assert.deepEqual(dragSheet(60, 1, false, span), { d: 1, drop: 60 });
+    assert.ok(dragSheet(-40, 1, false, span).d > 1 && dragSheet(-40, 1, false, span).d < 1.05);
+  });
+  check('놓기 — 멀리 · 빠르게 내리면 닫고, 아니면 같은 창으로 돌아간다(취소)', () => {
+    assert.deepEqual(releaseSheet(0, 140, 0, true), { kind: 'close' });
+    assert.deepEqual(releaseSheet(0, 30, 1200, true), { kind: 'close' });
+    assert.deepEqual(releaseSheet(0, 30, 100, true), { kind: 'snap', d: 0 });
+    assert.deepEqual(releaseSheet(1, 30, 100, false), { kind: 'snap', d: 1 });
+    assert.deepEqual(releaseSheet(0.6, 0, 0, true), { kind: 'snap', d: 1 });
+    assert.deepEqual(releaseSheet(0.6, 0, 800, true), { kind: 'snap', d: 0 });
+    assert.deepEqual(releaseSheet(0.3, 0, -800, true), { kind: 'snap', d: 1 });
+    assert.equal(dimFor(1, 0, 100) > dimFor(0, 0, 100), true);
+    assert.ok(dimFor(0, 100, 100) === 0);
+  });
+  check('누른 S 자리 — 붙을 때 한 번만, 2초 안에만 읽는다', () => {
+    noteCoachLaunch(circleS, 1000);
+    assert.deepEqual(takeCoachLaunch(1300), circleS);
+    assert.equal(takeCoachLaunch(1301), null, '두 번은 없다');
+    noteCoachLaunch(circleS, 1000);
+    assert.equal(takeCoachLaunch(1000 + COACH_SURFACE.launchTtlMs + 1), null, '늦으면 보통 시트');
+    assert.equal(coachSourceNow(), null);
+    const off = setCoachSourceProvider(() => barS);
+    assert.deepEqual(coachSourceNow(), barS);
+    off();
+    assert.equal(coachSourceNow(), null);
+    let got = 0;
+    const un = onCoachReceived(() => (got += 1));
+    coachReceived();
+    un();
+    coachReceived();
+    assert.equal(got, 1);
   });
 }
 

@@ -1,0 +1,211 @@
+import { useSyncExternalStore } from 'react';
+import { newEventId } from '@/lib/calendar-edit';
+import type { ThreadSource } from '@/lib/coach/thread-rules';
+
+/**
+ * 코치 대화 여러 개 — 앱 안 저장소(2026-12-07, docs/superpowers/specs/2026-12-07-coach-conversations-design.md 6-3 · 6-5).
+ * 계정마다 메모리에만 둔다(디스크에 안 둔다 — 건강 이야기가 적힐 수 있어서). 앱을 끄거나 계정이 바뀌면 버린다.
+ * - 대화 번호는 앱이 만든다(uuid). 새 대화는 첫 마디가 저장될 때 서버가 이 번호로 만든다.
+ * - 쓰던 글은 대화마다 따로. 목록 · 설정 창을 오가도 그대로.
+ * - 보낸 마디의 답은 보낸 대화로만 돌아간다(그새 다른 대화를 열었으면 그 대화에 '새 답' 표시만).
+ */
+export type ThreadKey = string;
+export type Pending = { requestId: string; text: string; state: 'sending' | 'failed' };
+
+type Send = Pending & { key: ThreadKey };
+
+function makeStore() {
+  let open: ThreadKey | null = null;
+  let lastViewed: ThreadKey | null = null;
+  const drafts = new Map<ThreadKey, string>();
+  /** 아직 서버에 없는 새 대화(첫 마디 저장 전) */
+  const unsaved = new Set<ThreadKey>();
+  const sources = new Map<ThreadKey, ThreadSource | null>();
+  const unread = new Set<ThreadKey>();
+  const sends = new Map<string, Send>();
+  const subs = new Set<() => void>();
+  let v = 0;
+  const changed = () => {
+    v++;
+    subs.forEach((fn) => fn());
+  };
+
+  return {
+    /** 바뀔 때마다 늘어나는 번호 — 화면이 useSyncExternalStore 로 다시 그린다 */
+    version: () => v,
+    open: (): ThreadKey | null => open,
+    lastViewed: (): ThreadKey | null => lastViewed,
+    setOpen(k: ThreadKey) {
+      open = k;
+      lastViewed = k;
+      unread.delete(k);
+      changed();
+    },
+    /** 새 초안 대화(번호를 지금 만든다) — 기록 입구면 그 기록을 붙인다. 바로 연다 */
+    newDraft(source: ThreadSource | null = null): ThreadKey {
+      const k = newEventId();
+      unsaved.add(k);
+      sources.set(k, source);
+      open = k;
+      lastViewed = k;
+      changed();
+      return k;
+    },
+    isDraft: (k: ThreadKey) => unsaved.has(k),
+    /** 저장 전 새 대화에 보내지 않은 글(또는 못 보낸 첫 말)이 있나 — 목록에 없어서, 떠나면 다시 찾을 길이 없다 */
+    isBusyDraft: (k: ThreadKey) => unsaved.has(k) && (!!drafts.get(k)?.trim() || [...sends.values()].some((s) => s.key === k)),
+    /** '기록 없이 계속' — 초안에서 기록만 뗀다(쓰던 글은 그대로) */
+    clearSource(k: ThreadKey) {
+      sources.set(k, null);
+      changed();
+    },
+    /** 대화 기록을 모두 지웠을 때 — 같은 저장소를 비운다(열린 화면이 구독한 채로 알게) */
+    clear() {
+      open = null;
+      lastViewed = null;
+      drafts.clear();
+      unsaved.clear();
+      sources.clear();
+      unread.clear();
+      sends.clear();
+      changed();
+    },
+    sourceOf: (k: ThreadKey): ThreadSource | null => sources.get(k) ?? null,
+    draft: (k: ThreadKey) => drafts.get(k) ?? '',
+    setDraft(k: ThreadKey, text: string) {
+      if (text) drafts.set(k, text);
+      else drafts.delete(k);
+      changed();
+    },
+    /** 보내기 시작 — 글은 쓰던 칸에서 빠져 '보내는 중'으로 그 대화 밑에 남는다 */
+    startSend(k: ThreadKey, text: string): { requestId: string; newThread: boolean } {
+      const requestId = newEventId();
+      sends.set(requestId, { requestId, key: k, text, state: 'sending' });
+      drafts.delete(k);
+      changed();
+      return { requestId, newThread: unsaved.has(k) };
+    },
+    /** 답이 왔다 — 보낸 대화의 번호를 돌려준다(지금 열린 대화가 아니면 '새 답' 표시). 모르는 번호면 null */
+    finishSend(requestId: string, _reply: string): ThreadKey | null {
+      const s = sends.get(requestId);
+      if (!s) return null;
+      sends.delete(requestId);
+      unsaved.delete(s.key);
+      if (s.key !== open) unread.add(s.key);
+      changed();
+      return s.key;
+    },
+    failSend(requestId: string) {
+      const s = sends.get(requestId);
+      if (!s) return;
+      s.state = 'failed';
+      changed();
+    },
+    pending: (k: ThreadKey): Pending[] =>
+      [...sends.values()].filter((s) => s.key === k).map(({ requestId, text, state }) => ({ requestId, text, state })),
+    /** [다시 보내기] — 같은 보내기 번호로(서버가 이미 저장했으면 AI 를 다시 부르지 않는다). 실패한 것만 */
+    retry(requestId: string): { requestId: string; newThread: boolean } | null {
+      const s = sends.get(requestId);
+      if (!s || s.state !== 'failed') return null;
+      s.state = 'sending';
+      changed();
+      return { requestId, newThread: unsaved.has(s.key) };
+    },
+    /** [고치기] — 실패한 글을 쓰던 칸으로 되돌린다 */
+    takeBack(requestId: string): string | null {
+      const s = sends.get(requestId);
+      if (!s || s.state !== 'failed') return null;
+      sends.delete(requestId);
+      drafts.set(s.key, s.text);
+      changed();
+      return s.text;
+    },
+    /** 다시 읽은 대화에 이미 저장된 보내기(답을 못 받고 끊긴 것) — '보내는 중' · '보내지 못했어요'에서 뺀다 */
+    settle(k: ThreadKey, savedRequests: readonly string[]) {
+      const saved = new Set(savedRequests);
+      let hit = false;
+      for (const [id, s] of sends)
+        if (s.key === k && saved.has(id)) {
+          sends.delete(id);
+          hit = true;
+        }
+      if (saved.size) unsaved.delete(k);
+      if (hit) changed();
+    },
+    /** 서버에 있는 대화로 표시(목록에서 고른 대화 · 첫 마디 저장 뒤) */
+    markSaved(k: ThreadKey) {
+      unsaved.delete(k);
+      changed();
+    },
+    /** 지운 대화 — 쓰던 글 · 보내는 중 · 표시를 모두 버린다 */
+    forget(k: ThreadKey) {
+      drafts.delete(k);
+      unsaved.delete(k);
+      sources.delete(k);
+      unread.delete(k);
+      for (const [id, s] of sends) if (s.key === k) sends.delete(id);
+      if (open === k) open = null;
+      if (lastViewed === k) lastViewed = null;
+      changed();
+    },
+    unread: (k: ThreadKey) => unread.has(k),
+    subscribe(fn: () => void): () => void {
+      subs.add(fn);
+      return () => {
+        subs.delete(fn);
+      };
+    },
+  };
+}
+
+export type ThreadStore = ReturnType<typeof makeStore>;
+
+const stores = new Map<string, ThreadStore>();
+
+/** 그 계정의 저장소(계정마다 하나) */
+export function threadStore(owner: string): ThreadStore {
+  let s = stores.get(owner);
+  if (!s) {
+    s = makeStore();
+    stores.set(owner, s);
+  }
+  return s;
+}
+
+/** 화면에서 쓰는 저장소 — 바뀌면 다시 그린다(훅이 돌려준 값이라 React 컴파일러가 붙잡은 값으로 본다) */
+export function useThreadStore(owner: string): ThreadStore {
+  const s = threadStore(owner);
+  useSyncExternalStore(s.subscribe, s.version);
+  return s;
+}
+
+/** 로그아웃 · 계정 전환이면 모두, 대화 기록을 모두 지웠으면 그 계정만 */
+export function resetThreadStores(owner?: string): void {
+  if (owner !== undefined) return stores.get(owner)?.clear();
+  for (const s of stores.values()) s.clear();
+  stores.clear();
+}
+
+/**
+ * 코치를 열 때 보일 대화(설계 6-3) — ① 기록 입구: 같은 기록의 대화, 없으면 그 기록의 새 초안 ② 안 읽은 '먼저 말 걸기'
+ * ③ 마지막으로 본 대화 ④ (앱을 다시 켰으면) 가장 최근 대화 ⑤ 없으면 새 초안.
+ */
+export function pickOpenThread(i: {
+  sourceThread: string | null;
+  source: ThreadSource | null;
+  unreadNudge: string | null;
+  lastViewed: string | null;
+  newest: string | null;
+  /** 마지막으로 본 대화가 보내지 않은 글이 있는 새 대화 — 안 읽은 먼저 말 걸기보다 앞(글이 말없이 사라지지 않게, 먼저 말 건 대화는 목록의 점으로) */
+  keepLastViewed?: boolean;
+}): { kind: 'thread'; id: string } | { kind: 'draft'; source: ThreadSource | null } {
+  if (i.source) return i.sourceThread ? { kind: 'thread', id: i.sourceThread } : { kind: 'draft', source: i.source };
+  if (i.keepLastViewed && i.lastViewed) return { kind: 'thread', id: i.lastViewed };
+  const id = i.unreadNudge ?? i.lastViewed ?? i.newest;
+  return id ? { kind: 'thread', id } : { kind: 'draft', source: null };
+}
+
+/** 제안 칩을 눌렀을 때 — 쓰던 글이 있으면 바꾸기 전에 묻는다(보내지는 않는다) */
+export function suggestionAction(draft: string): 'insert' | 'confirm' {
+  return draft.trim() ? 'confirm' : 'insert';
+}

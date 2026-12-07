@@ -132,6 +132,8 @@ eq(cap('/training?view=mechanics&tab=elements&el=lead'), 'mechanics', '보고서
 eq(cap('/training-mechanics', 'native'), 'mechanics', '앱 메커니즘 화면(잠김)');
 eq(cap('/analysis?view=pitch', 'native'), 'analysis', '투구량 통계는 투구 3D 가 아니다');
 eq(cap('/coach?view=pitch'), 'analysis', '웹 투구 분석(통계)');
+eq(cap('/coach-chats'), 'analysis', '코치 대화 목록(2026-12-07 대화 여러 개)도 코치 대화와 같은 칸');
+ok(decidePath(PILOT, '/coach-chats', BETA).allowed && !decidePath(USER, '/coach-chats', BETA).allowed, '대화 목록: 파일럿은 열림 · 권한 없으면 잠김(코치 대화와 같게)');
 eq(cap('/records', 'native'), 'records', '기록 탭');
 eq(cap('/today'), 'home', '홈');
 eq(cap('/', 'native'), 'home', '앱 껍데기');

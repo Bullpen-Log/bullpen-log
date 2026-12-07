@@ -17,9 +17,6 @@ import { useAppUpdateOnReturn } from '~/shell/app-update';
 import { canOpen, decidedNow, noticeLocked, useRelease, useReleaseDecided } from '~/shell/release';
 import { SessionGate } from '~/account/session-gate';
 import { CoachDock, useDockStack } from '~/coach/dock';
-import { coachFixtureOf } from '~/coach/chat-fixture';
-import { coachHistoryOf, coachSheetDetents, coachSheetSize } from '~/coach/chat-size';
-import { dockShellNow } from '~/coach/dock-store';
 
 /** 사이트 첫 화면이 그려질 때까지 시작 화면을 둔다(index.tsx 가 걷는다) — 흰 화면이 번쩍이지 않게 */
 SplashScreen.preventAutoHideAsync();
@@ -27,24 +24,14 @@ SplashScreen.preventAutoHideAsync();
 /* 알림 · 딥링크(bullpenlog://profile)로 꺼진 앱을 열어도 밑에 웹 껍데기(index)를 깐다 — 뒤로 가면 탭으로 */
 export const unstable_settings = { anchor: 'index' };
 
-/** 화면 가운데 뜨는 입력 카드(투구 기록 · 체크인, shell/entry-card.tsx) — 뒤 화면 위에 투명하게 */
 /**
- * 코치 창(2026-12-07 R3) — 한 창, 두 높이. 대화가 없다고 확인되면 낮게(약 48%) 열어 끌어 올릴 수 있고, 있거나 모르면 높게 하나로 연다(coach/chat-size.ts).
- * 창 안(coach-chat.tsx)이 같은 셈으로 연 높이를 알고, 처음 보낼 때 높이 목록을 [높게] 하나로 바꿔 그 자리에서 높인다
+ * 코치 창(2026-12-07 R3 한 창 · 두 높이 → R4 S 에서 자라는 한 장) — iOS 시트 대신 투명 창 위에 코치 창 한 장을 직접 그린다(coach/surface.tsx).
+ * iOS 시트에 확대 전환(Link.AppleZoom)을 붙이면 열릴 때 움직임 없이 한 장면에 떠서(시뮬레이터 확인, coach/surface-model.ts 머리말) S 에서 자라게 할 수 없었다.
+ * 창 자체의 움직임은 없다(animation none) — 자라고 줄어드는 것 · 끌어 올리고 내리는 것 · 자판 비키기를 그 한 장이 맡는다.
  */
-function coachChatOptions(params: object | undefined) {
-  const p = (params ?? {}) as { size?: string; fixture?: string };
-  const fixture = coachFixtureOf(p.fixture);
-  const size = coachSheetSize(p.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : coachHistoryOf(dockShellNow().owner), Dimensions.get('window').height);
-  return {
-    presentation: 'formSheet' as const,
-    sheetAllowedDetents: coachSheetDetents(size),
-    sheetInitialDetentIndex: 0,
-    sheetGrabberVisible: true,
-    sheetCornerRadius: 28,
-    sheetExpandsWhenScrolledToEdge: true,
-  };
-}
+const COACH_CHAT = { presentation: 'transparentModal', animation: 'none', gestureEnabled: false, contentStyle: { backgroundColor: 'transparent' } } as const;
+
+/** 화면 가운데 뜨는 입력 카드(투구 기록 · 체크인, shell/entry-card.tsx) — 뒤 화면 위에 투명하게 */
 
 const ENTRY_CARD = { presentation: 'transparentModal', animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: 'transparent' } } as const;
 /** 그날 화면을 홈 · 기록 탭의 바로 입력으로 열었나(app/pitch/[date].tsx 의 fromHome · fromRecords) */
@@ -188,7 +175,8 @@ export default function RootLayout() {
         <Stack.Screen name="nutrition/add" options={{ presentation: 'modal' }} />
         {/* 설정 · 내 정보 — 웹처럼 창으로(더보기 폴더 위에 뜨고 닫으면 폴더가 그대로) */}
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="coach-chat" options={({ route }) => coachChatOptions(route.params)} />
+        <Stack.Screen name="coach-chat" options={COACH_CHAT} />
+        <Stack.Screen name="coach-chats" options={{ presentation: 'modal' }} />
         <Stack.Screen name="coach-settings" options={{ presentation: 'modal' }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
         {/* 더보기 — 뒤를 덮는 막 + 가운데 유리 폴더(웹 휴대폰 폴더와 같다) */}

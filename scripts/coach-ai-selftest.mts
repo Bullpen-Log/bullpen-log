@@ -30,6 +30,8 @@ import { KNOW_NOTES, NOTE_SOURCES, findNotes, noteTopicsLine, notesText, shipped
 import { CARD_SOURCES, COACH_CARDS, cardsBlock, shippedCards } from '@/lib/coach/cards';
 import { slotProgressOf } from '@/lib/coach/status';
 import { sanitizeAdjusts } from '@/lib/coach/adjust';
+import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
+import { turnsOf } from '@/lib/coach/ai';
 import type { DaySlot } from '@/lib/coach/week';
 import { goodDayLinesOf, liftTrendsOf, pitchFeelOf, progressLines, recheckOf, LIFTS_SHOWN } from '@/lib/coach/progress';
 import type { MechanicsReview, AnalysisSnapshot } from '@/lib/mechanics/comparison';
@@ -722,6 +724,27 @@ check(
   const revoked = { ...old, revokedAt: new Date('2026-11-28Z') };
   const again = { ...old, id:'again', agreedAt:new Date('2026-11-29Z') };
   check('철회 상태에서는 기존 요청의 동의 ID가 사라지며 재동의로 복구되지 않음', coachAiGrantId([old]) === 'old' && coachAiGrantId([revoked]) === null && coachAiGrantId([again, revoked]) === 'again' && coachAiGrantId([{ ...old, version:'old' }]) === null);
+}
+
+// 코치가 먼저 연 대화에 답할 때 — AI 가 그 먼저 건 말을 본다(설계 6-4 'AI는 그 말을 기억한다')
+{
+  const t = turnsOf([{ role: 'coach', text: "어제 정한 '착지 균형' 어땠어요?" }]);
+  const text = (m: (typeof t)[number]) => (typeof m.content === 'string' ? m.content : (m.content ?? []).map((c) => ('text' in c ? c.text : '')).join(''));
+  check('nudge reply keeps the coach opener', t.length === 2 && t[0].role === 'user' && t[1].role === 'assistant' && text(t[1]).includes('착지 균형'));
+  const plain = turnsOf([{ role: 'user', text: '안녕' }, { role: 'coach', text: '반가워요' }]);
+  check('대화가 내 말로 시작하면 그대로', plain.length === 2 && plain[0].role === 'user' && text(plain[0]) === '안녕');
+  check('빈 기억은 빈 채로', turnsOf([]).length === 0);
+}
+
+// 시연용 가짜 AI(2026-12-07 대화 여러 개) — 개발 서버에서 깃발을 켤 때만, 운영에서는 절대 안 켜진다
+{
+  const dev = fakeChatTurn('오늘 불펜 어땠어?', { COACH_AI_FAKE: '1', NODE_ENV: 'development' });
+  check('가짜 AI: 개발 + 깃발이면 정해진 답', !!dev && dev.ok && dev.reply === '시험 답이에요. "오늘 불펜 어땠어?" 잘 받았어요.' && dev.model === 'fake' && dev.ms === 0);
+  check('fake flag off in production', fakeChatTurn('안녕', { COACH_AI_FAKE: '1', NODE_ENV: 'production' }) === null);
+  check('가짜 AI: 열쇠 없는 개발 서버도 AI 판정을 통과(가짜일 때만)', fakeAiOn({ COACH_AI_FAKE: '1', NODE_ENV: 'development' }) && !fakeAiOn({ COACH_AI_FAKE: '1', NODE_ENV: 'production' }) && !fakeAiOn({ NODE_ENV: 'development' }));
+  check('가짜 AI: 깃발 없으면 꺼짐', fakeChatTurn('안녕', { NODE_ENV: 'development' }) === null && fakeChatTurn('안녕', { COACH_AI_FAKE: 'true', NODE_ENV: 'development' }) === null);
+  const long = fakeChatTurn('가'.repeat(60), { COACH_AI_FAKE: '1', NODE_ENV: 'test' });
+  check('가짜 AI: 말은 40자까지만 되풀이', !!long && long.ok && long.reply.includes('가'.repeat(40) + '"') && !long.reply.includes('가'.repeat(41)));
 }
 
 console.log(`coach-ai: ${pass}개 통과${fails.length ? `, ${fails.length}개 실패` : ''}`);

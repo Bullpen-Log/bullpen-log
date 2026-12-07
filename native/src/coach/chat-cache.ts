@@ -1,6 +1,7 @@
-import type { loadCoachChat } from '@/app/actions/coach-chat';
+import type { loadCoachChat, loadCoachThread } from '@/app/actions/coach-chat';
 import { rpc } from '~/lib/rpc';
 import { noteCoachHistory } from './chat-size';
+import { threadStore } from './thread-store';
 
 /**
  * 코치 대화 미리 받기(2026-12-07 R3) — 코치 버튼이 보이는 동안 한 번 읽어 두어 ① 대화가 비었는지 확인하고(낮게 열지 정한다, chat-size.ts)
@@ -35,7 +36,8 @@ export function prefetchCoachChat(owner: string | null | undefined): void {
 export function storeCoachChat(owner: string | null | undefined, chat: CoachChatData): void {
   if (!owner) return;
   held = { owner, at: Date.now(), chat };
-  noteCoachHistory(owner, chat.messages.length);
+  /* 대화 여러 개(2026-12-07): 이번에 이미 대화를 열어 봤으면 크기는 그 대화가 정한다(코치 창이 noteCoachHistory) — 옛 '최근 대화' 수로 덮지 않는다 */
+  if (!threadStore(owner).lastViewed()) noteCoachHistory(owner, chat.messages.length);
 }
 
 export const cachedCoachChat = (owner: string | null | undefined): CoachChatData | null => (owner && held?.owner === owner ? held.chat : null);
@@ -43,4 +45,25 @@ export const cachedCoachChat = (owner: string | null | undefined): CoachChatData
 export function clearCoachChatCache(): void {
   held = null;
   inflight = null;
+  threads = null;
+}
+
+/*
+ * 대화 하나씩 받아 둔 것(2026-12-07 대화 여러 개) — 다시 열면 받아 둔 것으로 바로 그리고 뒤에서 새로 읽는다. 한 계정 · 메모리에만.
+ */
+export type CoachThreadData = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: true }>;
+let threads: { owner: string; byKey: Map<string, CoachThreadData> } | null = null;
+
+export function storeCoachThread(owner: string | null | undefined, key: string, data: CoachThreadData): void {
+  if (!owner) return;
+  if (threads?.owner !== owner) threads = { owner, byKey: new Map() };
+  threads.byKey.set(key, data);
+  noteCoachHistory(owner, data.messages.length);
+}
+
+export const cachedCoachThread = (owner: string | null | undefined, key: string | null): CoachThreadData | null =>
+  owner && key && threads?.owner === owner ? (threads.byKey.get(key) ?? null) : null;
+
+export function dropCoachThread(owner: string | null | undefined, key: string): void {
+  if (owner && threads?.owner === owner) threads.byKey.delete(key);
 }

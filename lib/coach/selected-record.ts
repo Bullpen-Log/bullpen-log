@@ -7,6 +7,9 @@ import { buildReport, isYouth } from '@/lib/pitch-3d/v2/report';
 import { distanceMismatch } from '@/lib/velocity-analysis';
 import { summarize } from '@/lib/velocity-meta';
 import type { DaySlot } from '@/lib/coach/week';
+import { readSource } from '@/lib/coach/thread-rules';
+import { reportRecordLabel, velocityRecordLabel, weekRecordLabel } from '@/lib/coach/record-label';
+import type { Db } from '@/lib/coach/threads';
 
 /** Resolve each question against the displayed record, including the displayed analysis revision. */
 export async function selectedRecord(user: { id: string; heightCm: number | null; birthDate: Date | null }, source: unknown, week: DaySlot[]) {
@@ -39,4 +42,21 @@ export async function selectedRecord(user: { id: string; heightCm: number | null
   const sum = summarize(pitches);
   if (!sum) return null;
   return session.date.toISOString().slice(0, 10) + ' 구속 측정 · ' + pitches.length + '구 · 최고 ' + sum.max + ' km/h · 평균 ' + sum.avg + ' km/h. 앱 측정 추정값.';
+}
+
+/**
+ * 기록 입구로 코치를 열 때 띠에 보이는 이름표(2026-12-07 대화 여러 개) — 지금도 그 기록을 볼 수 있을 때만, DB 값으로.
+ * 리포트는 selectedRecord 와 같은 확인(지금 보이는 분석 번호 · 결과가 있음 · 마커 시험 아님)을 거친다. 확인 못 하면 null.
+ */
+export async function selectedRecordLabel(user: { id: string }, source: unknown, week: DaySlot[], db: Db = prisma): Promise<string | null> {
+  const s = readSource(source);
+  if (!s) return null;
+  if (s.kind === 'week') return weekRecordLabel(s.id, week);
+  if (s.kind === 'velocity') return velocityRecordLabel(db, user.id, s.id);
+  if (!isLabId(s.id) || !isV2JobId(s.jobId)) return null;
+  const [job, meta] = await Promise.all([loadLabJob(user.id, s.id), loadLabMetaRaw(user.id, s.id)]);
+  if (!job || job.shownJobId !== s.jobId || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
+  const result = readPitch3dV2Result(await loadV2Result(user.id, s.id, s.jobId));
+  if (!result?.ok || result.jobId !== s.jobId) return null;
+  return reportRecordLabel(readLabMeta(meta, '').createdAt);
 }
