@@ -12,6 +12,7 @@ import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useFocusRefresh } from '~/shell/tab-pager';
 import { openCheckin } from '~/shell/web-nav';
 
 /**
@@ -40,7 +41,6 @@ const SPARK = 'M28 8Q31 27 50 32Q31 37 28 56Q25 37 6 32Q25 27 28 8Z M50 4Q51 12 
 const BOLT = 'M36 5L12 36Q10 39 14 39H29L25 57Q24 61 28 58L52 27Q54 24 50 24H35L40 8Q41 3 36 5Z';
 const LEAF = 'M14 52Q8 20 34 12Q50 7 56 8Q57 30 48 42Q36 58 14 52Z';
 const VEIN = 'M15 51Q30 36 45 21';
-const HEART = 'M32 55Q30 55 27 52L11 36C-2 21 15 2 29 16L32 19L35 16C49 2 66 21 53 36L37 52Q34 55 32 55Z';
 const BAR = 'M23 32H41M9 24H8Q5 24 5 27V37Q5 40 8 40H9M55 24H56Q59 24 59 27V37Q59 40 56 40H55';
 /* 버튼 칸의 밝은 하늘(2026-12-07 김민: 파랑이 너무 진하다 → 옅은 하늘) */
 const SKY_TOP = '#63aff0';
@@ -107,6 +107,8 @@ export function TodayStart({ today, onCreated, onWeb }: { today: string; onCreat
   useEffect(() => {
     void fetchMake();
   }, [fetchMake]);
+  /* 체크인 카드 · 다른 화면에서 돌아오면 다시 받는다 — 체크인을 마쳤으면 펼친 칸이 곧바로 고르기로 바뀐다 */
+  useFocusRefresh(() => void fetchMake());
 
   const pick = (k: KindKey) => {
     void Haptics.selectionAsync();
@@ -279,32 +281,8 @@ function StartPanel({
           <ActivityIndicator color={c.muted} />
         </View>
       ) : !make.checkedIn ? (
-        <View style={st.body}>
-          <View style={st.checkin}>
-            <View style={st.checkinTile}>
-              <Svg width={76} height={76} style={StyleSheet.absoluteFill}>
-                <Defs>
-                  <LinearGradient id="ck" x1="0" y1="0" x2="1" y2="1">
-                    <Stop offset="0" stopColor="#fde68a" />
-                    <Stop offset="1" stopColor="#f59e0b" />
-                  </LinearGradient>
-                </Defs>
-                <Rect width={76} height={76} rx={24} fill="url(#ck)" />
-              </Svg>
-              <Svg width={34} height={34} viewBox="0 0 64 64" style={{ zIndex: 1 }}>
-                <Path d={HEART} fill="none" stroke="#3b2604" strokeWidth={5} strokeLinejoin="round" />
-              </Svg>
-            </View>
-            <Text style={[st.checkinTitle, { color: c.ink }]}>체크인 먼저</Text>
-          </View>
-          <SkyButton
-            label="체크인하기"
-            onPress={() => {
-              close();
-              openCheckin();
-            }}
-          />
-        </View>
+        /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 돌아오면 그 칸으로 바로 만든다(아래 useFocusRefresh) */
+        <SkyButton label="체크인하고 만들기" onPress={openCheckin} />
       ) : warn ? (
         <View style={st.body}>
           <View style={[st.warn, { backgroundColor: withAlpha('#fbbf24', 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha('#fbbf24', 0.3)}` }]}>
@@ -510,9 +488,6 @@ const st = StyleSheet.create({
   buttonFill: { borderRadius: 16, overflow: 'hidden' },
   buttonShine: { position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: 'rgba(255,255,255,0.28)' },
   buttonText: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
-  checkin: { alignItems: 'center', gap: 14, paddingTop: 6 },
-  checkinTile: { width: 76, height: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center', boxShadow: '0 14px 30px -10px rgba(245,158,11,0.75)' },
-  checkinTitle: { fontSize: 22, fontWeight: '800', letterSpacing: -0.6 },
   warn: { borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   warnDot: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fbbf24', alignItems: 'center', justifyContent: 'center' },
   warnTitle: { fontSize: 15, fontWeight: '700' },
