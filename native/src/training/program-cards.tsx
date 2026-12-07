@@ -82,11 +82,13 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
             /* 화면 끝까지 넘어가 보이게 — 바깥 여백만큼 밖으로 펴고 안에서 다시 띄운다(페이지 전체가 옆으로 넘치지 않게) */
             style={{ marginHorizontal: -BLEED }}
             contentContainerStyle={{ gap: GAP, paddingHorizontal: BLEED }}
-            onMomentumScrollEnd={(e) => {
+            /* 점 · 번호는 넘기는 동안 따라간다 — 카드가 절반 지나면 바뀐다(예전엔 멈춘 뒤에야 바뀌어 한 박자 늦었다) */
+            scrollEventThrottle={16}
+            onScroll={(e) => {
               const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
               /* 끝 카드는 왼쪽에 맞출 수 없어(뒤가 없다) 끝까지 밀었으면 마지막으로 센다 */
               const atEnd = contentOffset.x >= contentSize.width - layoutMeasurement.width - 4;
-              setIndex(atEnd ? items.length - 1 : Math.round(contentOffset.x / step));
+              setIndex(atEnd ? items.length - 1 : Math.max(0, Math.min(items.length - 1, Math.round(contentOffset.x / step))));
             }}
           >
             {items.map(({ id, blocked, p }, i) => (
