@@ -23,11 +23,11 @@ import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/sh
 import { useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, dayRecords, korDay, monthWeeks, recordsRange, sameDayIn, searchRecords, shiftMonth, type RecordFilter, type RecordsPeriod } from './model';
+import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, korDay, monthWeeks, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric } from './model';
 import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
-import { loadOlderMonth, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
+import { dayReadOf, loadOlderMonth, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
 import { TimelineRow } from './row';
-import { RecordsStats } from './stats';
+import { RecordsStats, StatsControls } from './stats';
 import { useRecordsPull } from './pull-refresh';
 
 export { RECORDS_PATH };
@@ -79,6 +79,7 @@ export function RecordsTab({
   const s = useRecords(today);
   const [view, setView] = useState<RecordsView>('calendar');
   const [period, setPeriod] = useState<RecordsPeriod>('30');
+  const [metric, setMetric] = useState<StatsMetric>('pitches');
   const [readRevision, setReadRevision] = useState(0);
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
@@ -86,7 +87,12 @@ export function RecordsTab({
   const [calendarJump, setCalendarJump] = useState<CalendarJump | null>(() => ({ date: today, direction: 0, id: 0 }));
   const nextCalendarJump = useRef(0);
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
+  /* 캘린더 그날 묶음과 통계 목록 묶음은 따로 둔다 — 한쪽을 바꿔도 다른 쪽은 그대로 */
   const [filter, setFilter] = useState<RecordFilter>('all');
+  const [statsFilter, setStatsFilter] = useState<RecordFilter>('all');
+  /* 묶음 되돌림을 한 번만 — 날짜 또는 링크가 바뀔 때마다 새 열쇠 */
+  const [linkSeq, setLinkSeq] = useState(0);
+  const [settledFor, setSettledFor] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -131,13 +137,11 @@ export function RecordsTab({
     setSelected((cur) => (cur === was ? today : cur));
   }, [today]);
 
-  const items = useMemo(() => {
-    const byId = new Map<string, RecordItem>();
-    for (const r of [...Object.values(s.older).flat(), ...(s.items ?? []), ...s.pending]) byId.set(r.id, r);
-    return [...byId.values()].filter((r) => measurementsAllowed || r.kind !== 'pitch' || !r.measurement);
-  }, [measurementsAllowed, s.items, s.older, s.pending]);
-  const statsItems = useMemo(() => measurementsAllowed ? stats.items
-    : stats.items?.filter((r) => r.kind !== 'pitch' || !r.measurement) ?? null, [measurementsAllowed, stats.items]);
+  /* 저장된 기록만(RECORDS-CHRISTMAS R1) — 시작만 한 빈 운동은 줄 · 달력 점 · 묶음 · 찾기에 안 든다 */
+  const items = useMemo(() => recordsItemsOf({ older: s.older, items: s.items, pending: s.pending }, measurementsAllowed), [measurementsAllowed, s.older, s.items, s.pending]);
+  const statsItems = useMemo(() => stats.items
+    ? savedRecords(measurementsAllowed ? stats.items : stats.items.filter((r) => r.kind !== 'pitch' || !r.measurement))
+    : null, [measurementsAllowed, stats.items]);
 
   /* 날짜를 안 준 부탁의 날 — 목록이 있어야 안다. 없으면(아직 받는 중) 기다린다 */
   const dayFor = (w: Waiting, list: readonly RecordItem[] | null): string | null => {
@@ -157,7 +161,7 @@ export function RecordsTab({
     if (resolved) setSelected(resolved);
   };
   const month = day.slice(0, 7);
-  const markedDays = useMemo(() => new Set(items.map((r) => r.date)), [items]);
+  const markedDays = useMemo(() => recordedDays(items), [items]);
   const overflow = viewportHeight > 0 && contentHeight > viewportHeight + 2;
   const scrolls = refreshing === 'scroll' || (overflow && refreshing !== 'pull');
   const refresh = async (kind: RefreshKind = 'retry') => {
@@ -174,7 +178,8 @@ export function RecordsTab({
   const pull = useRecordsPull(!scrolls && refreshing == null, () => refresh('pull'));
 
   /* 옛 달을 고르면 그 달만 더 받는다 */
-  useEffect(() => { void loadOlderMonth(month); }, [month, s.from]);
+  /* 날짜를 고를 때마다 — 받아 둔 달이 쓰기 뒤로 낡았거나 실패했으면 다시 받는다(낡지 않았으면 아무것도 안 함, R2) */
+  useEffect(() => { void loadOlderMonth(month); }, [day, month, s.from]);
   /* 다른 탭 · 위에 쌓인 화면(투구 기록 · 운동 · 체크인)에서 돌아오면 새로 받는다 — 날짜 · 묶음 · 자리는 그대로 */
   useOnTabActive(() => void reloadRecords(today));
   useFocusRefresh(() => {
@@ -197,7 +202,11 @@ export function RecordsTab({
 
   useRecordsIntent((i, { fromSave }) => {
     setFocus(i.recordId ? { id: i.recordId } : null);
-    if (fromSave) return;
+    /* 저장 뒤 돌아오기 — 날짜 · 자리는 그대로, 묶음만 입력을 연 묶음으로(방금 남긴 줄이 다시 나타난 줄에 가려지지 않게, R2) */
+    if (fromSave) {
+      setFilter((current) => calendarFilterAfterIntent(current, i));
+      return;
+    }
     setView(i.view === 'stats' ? 'stats' : 'calendar');
     setRailReset((n) => n + 1);
     setCalendarJump(null);
@@ -206,12 +215,18 @@ export function RecordsTab({
     if (searchOpen) Keyboard.dismiss();
     setSearchOpen(false);
     setQuery('');
-    setFilter(i.category);
+    setLinkSeq((n) => n + 1);
     if (i.view === 'stats') {
+      setStatsFilter(i.category);
+      /* '지난 운동' 같은 통계 링크는 그 묶음에 맞는 지표로 연다(목록 묶음과 지표는 따로 바꿀 수 있다) */
+      if (i.category === 'pitch') setMetric('pitches');
+      else if (i.category === 'training') setMetric('workoutMinutes');
+      else if (i.category === 'condition') setMetric('condition');
       setWaiting(null);
       scroll.current?.scrollTo({ y: 0, animated: false });
       return;
     }
+    setFilter((current) => calendarFilterAfterIntent(current, i));
     if (i.date) {
       setWaiting(null);
       setSelected(i.date);
@@ -228,10 +243,23 @@ export function RecordsTab({
     if (!i.recordId) scroll.current?.scrollTo({ y: 0, animated: false });
   });
   const searching = searchOpen && query.trim().length > 0;
-  const list = searching ? searchRecords(items, query, filter) : dayRecords(items, day, filter);
-  const loadingArchive = !searching && !!s.from && day < s.from && !s.older[month] && !s.error;
-  const loading = s.items == null || (waiting != null && resolved == null) || loadingArchive;
-  const firstUse = s.items != null && s.items.length === 0 && Object.values(s.older).every((x) => x.length === 0);
+  const loading = calendarLoading(s, day, searching, waiting != null && resolved == null);
+  const firstUse = s.items != null && items.length === 0;
+
+  /*
+   * 그날 묶음(RECORDS-CHRISTMAS R1) — 저장된 묶음이 0~1개면 줄을 숨기고, 섞인 날은 전체 + 있는 묶음만. 찾는 중 · 통계는 넷 그대로.
+   * 날을 옮겨도 고른 묶음이 그날 있으면 그대로. 그날을 다 받고(받는 중 · 실패 아님) 없다는 게 확인되면 '전체'로 돌린다(링크로 연 날도 같다).
+   */
+  const dayView = useMemo(() => calendarDayView(items, day, filter), [items, day, filter]);
+  /* 확인 = 그날을 덮는 요청(최근 창 또는 그 달)이 마지막 쓰기 뒤에 성공으로 끝남 — 다른 요청이 끝난 것으로 단정하지 않는다(R2) */
+  if (view === 'calendar' && !searching) {
+    const next = settleDayFilter({ filter, present: dayView.present, read: loading ? 'pending' : dayReadOf(day), key: `${day}|${linkSeq}`, settledFor });
+    if (next.settledFor !== settledFor) setSettledFor(next.settledFor);
+    if (next.filter !== filter) setFilter(next.filter);
+  }
+  /* 줄이 숨은 날(묶음 0~1개)은 그날 전체를 본다 — 고른 묶음은 남겨 두어 다음 섞인 날에 다시 쓴다 */
+  const { strip, dayFilter } = dayView;
+  const list = searching ? searchRecords(items, query, filter) : dayView.list;
 
   /* 가리킨 줄로 굴리기 — 목록 칸의 자리와 그 줄의 자리를 다 안 뒤에 한 번 */
   const listY = useRef<number | null>(null);
@@ -272,9 +300,9 @@ export function RecordsTab({
   const step = (dir: -1 | 1) => jumpTo(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), dir);
 
   /* '+ 투구 기록' — 한 날만 보일 때(찾는 중이 아님) · 전체 · 투구 묶음 · 오늘까지 · 투구 기록을 열 수 있을 때(출시 정책 · 첫 설정) */
-  const canAddPitch = !searching && !loading && (filter === 'all' || filter === 'pitch') && day <= today && !pitchSetup && canOpen('/pitch/edit', release);
+  const canAddPitch = !searching && !loading && (dayFilter === 'all' || dayFilter === 'pitch') && day <= today && !pitchSetup && canOpen('/pitch/edit', release);
   const pitchEntryHref = (date: string, id?: string) => {
-    const q = ['fromRecords=1', id ? `id=${encodeURIComponent(id)}` : null, searching ? null : `cat=${filter}`].filter(Boolean).join('&');
+    const q = ['fromRecords=1', id ? `id=${encodeURIComponent(id)}` : null, searching ? null : `cat=${dayFilter}`].filter(Boolean).join('&');
     return `/pitch/${date}?${q}`;
   };
   const actionsFor = (r: RecordItem) => {
@@ -308,18 +336,17 @@ export function RecordsTab({
     { title: '영양 기록', href: `/nutrition?date=${periodEnd}` },
     ...(REHAB_ENABLED ? [{ title: '재활 기록', href: '/rehab' }] : []),
   ].filter(({ href }) => canOpen(href, release));
-  const categories = (
+  const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
-      {FILTERS.map((f) => {
-        const on = filter === f.value;
+      {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
+        const on = current === f.value;
         return (
           <Press
             key={f.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => {
-              commit();
-              setFilter(f.value);
+              choose(f.value);
               setExpandedRecord(null);
               setFocus(null);
             }}
@@ -330,7 +357,7 @@ export function RecordsTab({
         );
       })}
     </Animated.View>
-  );
+  ) : null;
   const nextViewLabel = showingCalendar ? '통계' : '캘린더';
 
   return (
@@ -391,6 +418,15 @@ export function RecordsTab({
         </Press>
         {!sharedHeader && <MenuButton />}
       </View>
+      {view === 'stats' ? (
+        <View style={[styles.statsBar, READABLE_WIDE]}>
+          <StatsControls
+            today={today} period={period} metric={metric} c={c}
+            onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }}
+            onMetric={setMetric}
+          />
+        </View>
+      ) : null}
       <GestureDetector gesture={pull.gesture}>
         <View style={styles.scrollBody} collapsable={false}>
           <Animated.View pointerEvents="none" accessibilityElementsHidden={refreshing !== 'pull'} style={[styles.refreshIndicator, pull.indicator]}>
@@ -460,17 +496,17 @@ export function RecordsTab({
               </Animated.View>
             ) : null}
 
-            {view === 'calendar' ? categories : null}
+            {view === 'calendar' ? categoryStrip(searching ? FILTERS.map((f) => f.value) : strip, filter, (value) => { commit(); setFilter(value); }) : null}
             {view === 'stats' ? (
               <RecordsStats
-                categories={categories}
+                categories={categoryStrip(FILTERS.map((f) => f.value), statsFilter, setStatsFilter)}
                 items={statsItems}
                 error={stats.error}
                 today={today}
                 period={period}
-                filter={filter}
+                metric={metric}
+                filter={statsFilter}
                 query={query}
-                onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }}
                 onRetry={() => void refresh()}
                 renderRow={(r, first) => (
                   <TimelineRow
@@ -532,7 +568,7 @@ export function RecordsTab({
                   ) : firstUse ? (
                     <EmptyLine c={c} text="아직 남긴 기록이 없어요" />
                   ) : list.length === 0 ? (
-                    <EmptyLine c={c} text={searching ? '찾는 기록이 없어요' : filter === 'all' ? '기록 없음' : `${CATEGORY_LABEL[filter]} 기록 없음`} />
+                    <EmptyLine c={c} text={searching ? '찾는 기록이 없어요' : dayFilter === 'all' ? '기록 없음' : `${CATEGORY_LABEL[dayFilter]} 기록 없음`} />
                   ) : (
                     list.map((r, i) => (
                       <Fragment key={r.id}>
@@ -625,6 +661,7 @@ const styles = StyleSheet.create({
   calendarWindow: { overflow: 'hidden' },
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
+  statsBar: { paddingHorizontal: SPACE.side },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   related: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   relatedLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 3 },
