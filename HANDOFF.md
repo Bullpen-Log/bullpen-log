@@ -1,3 +1,7 @@
+## Kim Min — 2026-12-07 · Sinker TestFlight without Vercel
+
+- In the iOS workflow, select `sinker`, enable `TestFlight upload` and enable `Sinker TestFlight only` to build and upload during a Vercel outage. The option skips downloading the bundled workout videos and recording the build on the update server. Apple restricts the result to internal testers. This option is off by default. App features that require the server still depend on a working backend.
+
 ## Kim Min — 2026-12-07 · Sinker TestFlight build SDK
 
 - Sinker archives now use GitHub's Xcode 27 runner with Xcode 27.2 selected. CI checks for iOS SDK 27 or later before installing dependencies and verifies the archive's SDK before upload. This addresses ITMS-90725 for Sinker. Keep the App Store Connect team and the app's minimum iOS version as configured.
