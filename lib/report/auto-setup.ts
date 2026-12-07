@@ -276,8 +276,12 @@ export function decideAutoFence({
     conflict && preferred ? { kind: preferred, reason: conflict.reason } : null;
 
   const loadZoneHigh = workout.zone === 'caution' || workout.zone === 'danger';
-  /* 고른 운동을 지키기로 한 날 — 부하는 권유만 했고(만들기 전 창), 목표 · 시간을 바꾸는 신호로 안 쓴다 */
-  const loadKept = loadZoneHigh && keepPreferred && (preferred === '웨이트' || preferred === '파워');
+  /*
+   * 부하 물음에 '그대로'를 고른 날 — 부하는 묻기만 했고(만들기 전 창), 목표 · 시간을 바꾸는 신호로 안 쓴다. 2026-12-07 김민: 맞춤에서도
+   * 묻는다(예전엔 웨이트 · 파워만). 일정이 facts.keepLoad 로 만들어지면 그것도 같은 뜻이다.
+   */
+  const keepLoad = keepPreferred || facts.keepLoad === true;
+  const loadKept = loadZoneHigh && keepLoad;
   const loadHigh = loadZoneHigh && !loadKept;
   const sleepDebt =
     today != null &&
@@ -332,6 +336,9 @@ export function decideAutoFence({
         `${lastNight}최근 7일 중 잠이 부족한 날 ${facts.condition.poorSleepDays}일(오늘 포함) → ${tail}`
       );
     }
+  } else if (loadKept && workout.zone && preferred == null) {
+    const ratio = workout.ratio != null ? ` ${workout.ratio.toFixed(2)}` : '';
+    rules.push(`운동 부하 지수${ratio}(${ACWR_ZONES[workout.zone].label}) → 그대로(직접 고름)`);
   } else if (strengthDay && (preferred === '파워' || preferred === '웨이트')) {
     if (loadKept && workout.zone) {
       const ratio = workout.ratio != null ? ` ${workout.ratio.toFixed(2)}` : '';
@@ -419,6 +426,7 @@ export function decideAutoFence({
     strengthDay &&
     !shorten &&
     !engineShort &&
+    !keepLoad &&
     facts.condition.trainingEffort?.spikeFlag === true
   ) {
     shortByEffort = goals.some((goal) => {

@@ -23136,10 +23136,11 @@ console.log(
      * 프로그램 줄을 안 읽어, 일정 만들기가 읽은 줄을 withProgramCommitment 로 얹은 장(같은 이름 state)을 넘긴다. 넘기는 짝은 그대로다.
      * P6 로 바뀜(P6-3) — 왜: 장 뒤에 프로그램 날의 운동(programToday — D6)과 중재의 예산(budget)을 같이 넘긴다. 장을 넘기는 짝은 그대로다.
      * P6 검토로 바뀜 — 왜: 프로그램이 없는 사람에게도 팔 예산만 넘긴다(armOnlyBudgetOf — 등판 보호 층은 모두에게). 장을 넘기는 짝은 그대로다.
+     * 2026-12-07 바뀜 — 왜: 부하 물음에 '그대로'(keepWorkout)면 facts 에 keepLoad 를 얹어 쓴다(gatheredAll). 장(state)을 넘기는 짝은 그대로다.
      */
     check(
       'P5 양 (사) 일정 만들기 서버 동작은 gatherFactsAndPlan 의 오늘 상태 한 장(state, 진행 중인 프로그램을 얹은 것)을 buildDailyPlan 에 넘긴다(기준선 buildDay 와 같은 짝)',
-      /const \{ facts, plan, state: gathered \} = await gatherFactsAndPlan\(user, today\);/.test(
+      /const gatheredAll = await gatherFactsAndPlan\(user, today\);[\s\S]*const \{ plan, state: gathered \} = gatheredAll;/.test(
         setup
       ) &&
         /const state = withProgramCommitment\(gathered, program\.commitment\);/.test(
@@ -24214,7 +24215,7 @@ console.log(
       'P5 주당 (마) 위 끝은 자동 맞춤에만 — 일정 만들기는 2주 기록을 통째로 decideAutoSetup 에 넘기고, 그 안의 decideAutoFence 만 weeklyCap 을 받는다(직접 고르기의 buildDailyPlan 은 안 받음)',
       /* 코치 진행 중이면 그날 칸의 분을 기본 시간으로 넘긴다(2026-11-01 유료 코치 C4 — 2주 기록을 통째로 넘기는 짝은 그대로) · 체력 날(2026-11-21) ·
          오늘 고른 시간이면 위 끝을 안 건다(2026-11-25 — 사람이 고른 시간 그대로, 몸 상태로 줄이기만) */
-      /decideAutoSetup\(\{ user, facts, plan, today, strengthDates(, pickedMinutes)?(, keepPreferred: formData\.get\('keepWorkout'\) === '1')?(, coachMinutes: coachMinutesOf\(coachSlot\)(, coachConditioning: coachConditioningOf\(coachSlot\))?)? \}\)/.test(setup) &&
+      /decideAutoSetup\(\{ user, facts, plan, today, strengthDates(, pickedMinutes)?(, keepPreferred: keepLoad)?(, coachMinutes: coachMinutesOf\(coachSlot\)(, coachConditioning: coachConditioningOf\(coachSlot\))?)? \}\)/.test(setup) &&
         /strengthDates: StrengthHistory;/.test(setup) &&
         /weeklyCap: pickedMinutes != null \? null : strengthDates\.weeklyMinutesCap,/.test(setup) &&
         setup.split('weeklyMinutesCap').length - 1 === 1 &&

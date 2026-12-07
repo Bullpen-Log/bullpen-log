@@ -460,7 +460,7 @@ export function workoutConflict({
   if (dk.rank === 'recovery' && words) {
     return { reason: words.clash, fallback: 'recovery' };
   }
-  if (facts.load.zone === 'danger') {
+  if (!facts.keepLoad && facts.load.zone === 'danger') {
     return { reason: '투구 부하가 위험 구간이에요', fallback: 'recovery' };
   }
   const condition = facts.condition.today?.condition;
@@ -485,7 +485,7 @@ export function workoutConflict({
   if (dk.rank === 'light' && words) {
     return { reason: words.clash, fallback: 'assist' };
   }
-  if (facts.load.zone === 'caution') {
+  if (!facts.keepLoad && facts.load.zone === 'caution') {
     return { reason: '투구 부하가 주의 구간이에요', fallback: 'assist' };
   }
   return null;
@@ -747,7 +747,7 @@ function decideThemeForBody({
         reason: dkWords.reason,
       };
     }
-    if (facts.load.zone === 'danger') {
+    if (!facts.keepLoad && facts.load.zone === 'danger') {
       return {
         key: 'recovery',
         label: '회복·재생 데이',
@@ -791,7 +791,7 @@ function decideThemeForBody({
         reason: dkWords.reason,
       };
     }
-    if (facts.load.zone === 'caution') {
+    if (!facts.keepLoad && facts.load.zone === 'caution') {
       return {
         key: 'assist',
         label: '보조·코어 데이',

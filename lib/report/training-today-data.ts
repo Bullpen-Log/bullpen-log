@@ -1,5 +1,6 @@
 import 'server-only';
-import { loadHighWarnOf } from '@/lib/report/training-acwr';
+import { loadAskOf, loadHighWarnOf } from '@/lib/report/training-acwr';
+import { workoutConflict } from '@/lib/report/theme';
 import { missingEquipment, requirementLabel } from '@/lib/equipment-requirements';
 import { forSummary, forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { readSetLoads } from '@/lib/workout/load/server';
@@ -12,7 +13,7 @@ import { formatPrescription } from '@/lib/exercise-meta';
 import { planPrescription } from '@/lib/report/volume';
 import { planReasonLines } from '@/lib/report/daily-plan';
 import { pickReasonLineOf } from '@/lib/report/score';
-import { loadTodayCore } from '@/lib/report/today-data';
+import { FALLBACK_LABEL, loadTodayCore } from '@/lib/report/today-data';
 import { toDateKey } from '@/lib/pitch-stats';
 import { TRAINING_SCREEN_TEXT, trainingScreenOf, type TrainingScreen } from '@/lib/report/training-screen';
 import { remakeFieldsOf, stateNoticeOf, type StateNotice } from '@/lib/report/state-notice';
@@ -116,8 +117,13 @@ export type TodayMake = {
   selected: string[];
   /** 고른 운동 종류가 몸 상태와 부딪힘 */
   clash: { kind: string; reason: string; fallbackLabel: string } | null;
-  /** 웨이트 · 파워를 골랐는데 운동 부하가 높다 — 만들기를 누르면 '컨디셔닝 어때요?' 창(그대로 가면 keepWorkout) */
+  /** 웨이트 · 파워를 골랐는데 운동 부하가 높다 — 만들기를 누르면 '컨디셔닝 어때요?' 창(그대로 가면 keepWorkout). 옛 앱이 읽는다 */
   loadWarn: { kind: string; ratio: number | null; label: string } | null;
+  /**
+   * 부하가 높다는 까닭(training-acwr.ts loadAskReasons) — 있으면 만들기 전에 '강도를 낮출까요?'를 묻는다(그대로 → keepWorkout). 2026-12-07 부터
+   * clash 는 부하가 아닌 것(등판 일정 · 몸 상태)만 싣는다 — 부하는 이쪽에서 묻는다. 옛 서버에는 칸이 없다.
+   */
+  loadAsk?: string[] | null;
   /** 직접 고르기 칸(웹 PlanForm 의 minutes · defaultMinutes · goal · focus · preferredWorkout · effortSpike · startMode) — 이번에 쓸 시간 */
   minutes: number;
   /** 내 정보에 저장한 기본 시간 */
@@ -226,6 +232,17 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
   const loadWarnP = core.workoutClash ? Promise.resolve(null) : loadHighWarnOf(user, today, core.preferredWorkout);
   loadWarnP.catch(() => {});
+  const loadAskP = loadAskOf(user, today, core.facts, core.preferredWorkout);
+  loadAskP.catch(() => {});
+  /* 부딪힘 가운데 부하가 아닌 것만(등판 일정 · 몸 상태) — 부하는 loadAsk 로 묻는다 */
+  const bodyConflict =
+    core.workoutClash && core.preferredWorkout
+      ? workoutConflict({ facts: { ...core.facts, keepLoad: true }, preferredWorkout: core.preferredWorkout })
+      : null;
+  const bodyClash =
+    bodyConflict && core.workoutClash
+      ? { kind: core.workoutClash.kind, reason: bodyConflict.reason, fallbackLabel: FALLBACK_LABEL[bodyConflict.fallback] }
+      : null;
   /*
    * 그릴 운동만 자세히 — 일정에 담긴 것과 오늘 마친 것(웹과 같은 까닭). 지난 양 · 오늘 마친 세트는 프로그램과 상관없어 여기서 바로
    * 읽기 시작한다(예전엔 프로그램 줄 → 프로그램 하루를 다 기다린 뒤 읽어 왕복이 하나 더 쌓였다, 2026-10-18 앱 화면 속도).
@@ -360,14 +377,16 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
 
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const loadWarn = await loadWarnP;
+  const loadAsk = await loadAskP;
   const make = (minutes: number): TodayMake => ({
     checkedIn: core.hasCheckinToday,
     /* 가진 장비 설정을 없앴다(2026-10-20) — 묻지 않고, 오늘 칸에 모든 장비를 켜고 시작한다(앱 PlanForm) */
     needsEquipment: false,
     equipment: [...SELECTABLE_EQUIPMENT],
     selected: core.todaySetup?.availableEquipment.length ? core.todaySetup.availableEquipment : [],
-    clash: core.workoutClash,
+    clash: bodyClash,
     loadWarn,
+    loadAsk,
     minutes,
     defaultMinutes: savedMinutes,
     goal: user.trainingGoal,

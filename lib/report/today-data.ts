@@ -37,7 +37,7 @@ import {
  */
 
 /** 부딪혔을 때 대신 주는 것을 사람 말로. 화면 문구에 그대로 들어간다. */
-const FALLBACK_LABEL: Record<ThemeKey, string> = {
+export const FALLBACK_LABEL: Record<ThemeKey, string> = {
   recovery: '회복·가동성',
   assist: '코어·보강',
   lower: '하체 스트렝스',
@@ -87,7 +87,7 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 읽는다(예전에는 셋을 차례로 기다려 홈 · 트레이닝을 열 때마다 왕복이 셋 쌓였다).
    */
   const [
-    { facts, plan, state, hasLogs },
+    { facts: gatheredFacts, plan, state, hasLogs },
     anyLog,
     library,
     doneLogs,
@@ -164,6 +164,11 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 내용이 바뀌었다. 만드는 것은 generateTodayPlan 이 한다.
    */
   const savedPlan = readDailyPlan(todaySetup?.plan);
+  /*
+   * 부하 물음에 '그대로'를 골라 만든 일정 — 볼 때도 같은 뜻으로 읽는다(안전 다시 보기 · 운동 중 바꾸기 · 상태 바뀜). 안 그러면 만들 때 남긴
+   * 무거운 운동을 화면이 부하 구간으로 다시 빼 버린다(2026-12-07 김민 — 부하로는 강도를 묻기만 한다).
+   */
+  const facts = savedPlan?.keepLoad === true ? { ...gatheredFacts, keepLoad: true } : gatheredFacts;
 
   const todayEquipment = equipmentForToday(
     user.ownedEquipment,

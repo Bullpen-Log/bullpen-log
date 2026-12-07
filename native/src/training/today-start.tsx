@@ -191,7 +191,12 @@ export function TodayStart({
 }
 
 type Opt<T> = { value: T; label: string };
-type Warn = { type: 'clash' | 'load'; title: string; sub: string; keepLabel?: string };
+/**
+ * 만들기 전에 묻는 것 — load 는 부하가 높다는 까닭과 '강도를 낮출까요?'(낮추기 | 그대로, 2026-12-07 김민 — 강도는 사용자가 정한다),
+ * clash 는 부하가 아닌 몸 상태 · 등판 일정이라 앱이 가볍게 짠다(만들기 하나). 둘 다면 부하를 먼저 묻고(then) 그 답(keep)을 싣고 clash 로.
+ */
+type Clash = NonNullable<TodayMake['clash']>;
+type Warn = { type: 'clash' | 'load'; title: string; sub: string; keep?: boolean; then?: Clash | null };
 
 function StartPanel({
   kind,
@@ -238,6 +243,16 @@ function StartPanel({
         ]
       : [{ value: null, label: '맞춤' }, ...WORKOUT_MINUTES_CHOICES.map((m) => ({ value: m, label: `${m}분` }))];
 
+  const clashWarn = (x: Clash, keep: boolean): Warn => ({ type: 'clash', title: x.reason, sub: `${x.fallbackLabel} 위주로 짜요`, keep });
+  /* 부하 물음의 답 — 몸 상태 부딪힘이 남았으면 그것을 보이고(답은 싣고), 없으면 바로 만든다 */
+  const answerLoad = (keep: boolean) => {
+    if (warn?.then) {
+      animateNext();
+      return setWarn(clashWarn(warn.then, keep));
+    }
+    void build(keep, true);
+  };
+
   /* 펼친 칸은 고른 종류가 있을 때만 붙어 있다 — 닫기는 부르는 쪽의 onClose(접기) 하나로 */
   const close = onClose;
 
@@ -252,19 +267,18 @@ function StartPanel({
       setBusy(false);
       return setError(saved.error);
     }
-    /* 웨이트 · 파워만 몸 상태와 부딪힐 수 있다(theme.ts workoutConflict) — 저장한 뒤의 판정을 다시 받아 먼저 보인다 */
-    if (!checked && focuses.length > 0) {
+    /* 저장한 뒤의 판정을 다시 받아 먼저 묻는다 — 부하(맞춤 · 웨이트 · 파워)와 웨이트 · 파워의 몸 상태 부딪힘(theme.ts workoutConflict) */
+    if (!checked && def.workout !== '회복') {
       const m = await refetch();
+      if (m?.loadAsk?.length) {
+        setBusy(false);
+        animateNext();
+        return setWarn({ type: 'load', title: m.loadAsk.join(' · '), sub: '강도를 낮출까요?', then: m.clash ?? null });
+      }
       if (m?.clash) {
         setBusy(false);
         animateNext();
-        return setWarn({ type: 'clash', title: m.clash.reason, sub: `${m.clash.fallbackLabel} 위주로 짜요` });
-      }
-      if (m?.loadWarn) {
-        setBusy(false);
-        const ratio = m.loadWarn.ratio != null ? ` ${m.loadWarn.ratio.toFixed(2)}` : '';
-        animateNext();
-        return setWarn({ type: 'load', title: `운동 부하 지수${ratio} · ${m.loadWarn.label}`, sub: '오늘은 컨디셔닝 어때요?', keepLabel: `${m.loadWarn.kind} 그대로` });
+        return setWarn(clashWarn(m.clash, false));
       }
     }
     const fields: [string, string][] = [
@@ -315,11 +329,11 @@ function StartPanel({
           </View>
           {warn.type === 'load' ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <SkyButton style={{ flex: 1 }} label="컨디셔닝" busy={busy} onPress={() => void build(false, true)} />
-              <SkyButton style={{ flex: 1 }} tone="sub" label={warn.keepLabel ?? '그대로'} onPress={() => void build(true, true)} />
+              <SkyButton style={{ flex: 1 }} label="낮추기" busy={busy} onPress={() => answerLoad(false)} />
+              <SkyButton style={{ flex: 1 }} tone="sub" label="그대로" onPress={() => answerLoad(true)} />
             </View>
           ) : (
-            <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} onPress={() => void build(false, true)} />
+            <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} onPress={() => void build(warn.keep === true, true)} />
           )}
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>

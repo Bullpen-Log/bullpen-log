@@ -8,6 +8,8 @@ import { estimateTrainingDailyLoad } from '@/lib/baseline';
 import { ACWR_ZONES, toDateKey } from '@/lib/pitch-stats';
 import { ARM_CARE_CATEGORY } from '@/lib/training-volume';
 import { isRehabCheck } from '@/lib/armcare/rehab';
+import type { ReportFacts } from '@/lib/report/facts';
+import { loadAskReasons } from '@/lib/report/load-ask';
 import { loadRehabPeriods } from '@/lib/armcare/rehab-store';
 
 /**
@@ -137,4 +139,17 @@ export async function loadHighWarnOf(
   const w = await trainingLoad(user, today);
   if (w.zone !== 'caution' && w.zone !== 'danger') return null;
   return { kind: preferredWorkout, ratio: w.ratio, label: ACWR_ZONES[w.zone].label };
+}
+
+/** 오늘 만들기 전에 물을 부하 까닭(lib/report/load-ask.ts) — 회복을 골랐으면 null. 운동 부하 지수는 여기서 한 번만 센다 */
+export async function loadAskOf(
+  user: UserForTrainingLoad,
+  today: Date,
+  facts: ReportFacts,
+  preferredWorkout: string | null
+): Promise<string[] | null> {
+  if (preferredWorkout === '회복') return null;
+  const w = await trainingLoad(user, today);
+  const reasons = loadAskReasons(facts, w);
+  return reasons.length > 0 ? reasons : null;
 }

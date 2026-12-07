@@ -147,14 +147,16 @@ export function dayKindOf(facts: ReportFacts): DayKind {
   const w = outing.daysUntilNext;
   const soon = w != null && w.max != null && w.max <= HEAVY_LOWER_BLOCK_WITHIN_DAYS;
   /* 오늘 세게 던진 날만 R1 — 어제 것은 R5'(등판 다음 날, 2026-11-16) */
-  const hardToday = (facts.patterns.hardOutings ?? []).some(
-    (o) => o.daysAgo === 0 && isHardOuting(o)
-  );
+  /* 부하 물음에 '그대로'(facts.keepLoad) — R1 · R2 와 짧게 하기는 부하로 정하는 것이라 끈다. 등판 일정(R3 ~ R7)은 그대로 */
+  const keepLoad = facts.keepLoad === true;
+  const hardToday =
+    !keepLoad && (facts.patterns.hardOutings ?? []).some((o) => o.daysAgo === 0 && isHardOuting(o));
   /* 등판 다음 날 — 어제 세게 던졌거나, 어제 '오늘 등판'이라 답했는데 기록이 없다 */
   const afterOuting = yesterdayArm === 'hard' || yesterdayArm === 'claimedNoLog';
   /* R2 — 어제 중간 부하 이상(세게 던진 날 포함)에 최근 운동 힘듦 급증이 겹쳤다. 등판 다음 날이라도 이날은 회복이다 */
-  const spiked = restsAfterOuting(yesterdayLoad);
+  const spiked = !keepLoad && restsAfterOuting(yesterdayLoad);
   const shorten =
+    !keepLoad &&
     !hardToday &&
     (afterOuting || (yesterday != null && nearMaxOf(yesterday) > RELIEF_SHORTEN_PITCHES));
 

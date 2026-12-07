@@ -205,6 +205,13 @@ export type ReportFacts = {
     changePercent: number | null;
   };
   load: AcwrResult;
+  /**
+   * 부하가 높다는 물음에 '그대로'를 골랐다(2026-12-07 김민 — 부하로는 강도를 묻기만 하고 정하는 것은 사용자). 참이면 부하 신호(투구 부하 구간 ·
+   * 오늘 세게 던짐 · 어제 부하 + 힘듦 급증 · 운동 부하 지수 · 힘듦 급증 · 등판 다음 날 양 줄임)로는 날 종류 · 강도 · 시간 · 세트를 안 낮춘다.
+   * 등판 일정 · 몸 상태 · 통증 규칙과 팔 플라이오 빼기는 그대로다. buildFacts 는 안 채운다 — 만들 때(training-setup.ts) · 그렇게 만든 일정을
+   * 볼 때(today-data.ts, DailyPlan.keepLoad)만 붙는다.
+   */
+  keepLoad?: boolean;
   patterns: {
     /** 최근 4주 안에서 이틀 연속 과부하가 나온 횟수 */
     fatigueWindows: number;
