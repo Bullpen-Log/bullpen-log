@@ -8,6 +8,7 @@ import { useArmcareInfo } from '@/components/armcare-info-context';
 import { exerciseDescription } from '@/app/actions/content';
 import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
 import { DisclosureButton } from '@/components/disclosure';
+import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
 
 /** 암케어 화면이 운동 하나를 그리는 데 쓰는 것 — 서버가 만들어 넘긴다 */
 export type ArmcareExerciseView = {
@@ -29,6 +30,8 @@ export type ArmcareExerciseView = {
   isReference: boolean;
   /** 훈련 방식(리바운드 등) — 기본 보강이면 null (lib/armcare/methods.ts) */
   method: ArmcareMethodKey | null;
+  /** 영상이 없을 때의 인스타그램 참고 영상(lib/mechanics/reference-draft.ts exerciseInstagram). 옛 서버 답에는 칸이 없다 */
+  instagram?: { url: string; label: string } | null;
 };
 
 /**
@@ -92,7 +95,7 @@ export function DescriptionText({
   if (!desc.loaded) return null;
   return desc.text ? (
     <p className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-ink/85">
-      {desc.text}
+      <InstagramText text={desc.text} />
     </p>
   ) : (
     <p className="text-xs text-muted">아직 적힌 설명이 없어요.</p>
@@ -221,5 +224,22 @@ export function MethodNote({ method }: { method: ArmcareMethodKey | null }) {
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * 설명 글 — 끝에 붙은 인스타그램 참고 영상 줄(lib/mechanics/reference-draft.ts)은 글 대신 링크로(2026-12-09). 고칠 때는 원래 글 그대로 쓴다.
+ */
+export function InstagramText({ text }: { text: string }) {
+  const { text: body, url, segment } = splitInstagramReference(text);
+  if (!url) return <>{text}</>;
+  return (
+    <>
+      {body}
+      {'\n\n'}
+      <a href={url} target="_blank" rel="noreferrer" className="font-semibold text-sky-strong">
+        {instagramReferenceLabel(segment)} ↗
+      </a>
+    </>
   );
 }

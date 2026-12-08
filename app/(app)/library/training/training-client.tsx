@@ -43,6 +43,7 @@ import { Button, Card, EmptyState } from '@/components/ui';
 import { ConfirmDeleteForm } from '@/components/confirm-delete';
 import { ExerciseForm, LoadSemanticsProvider, type ExerciseDraft, type LoadSemanticsAdmin } from './exercise-form';
 import { MuscleRow } from '@/components/muscle-chips';
+import { InstagramText } from '@/app/(app)/training/armcare-media';
 
 export type ExerciseItem = {
   id: string;
@@ -67,6 +68,8 @@ export type ExerciseItem = {
   usedCount: number;
   /** 영상의 가로세로 비율. 없으면 가로(16:9)로 본다. */
   aspectRatio: number | null;
+  /** 영상이 없을 때의 인스타그램 참고 영상(lib/mechanics/reference-draft.ts exerciseInstagram). 옛 서버 답에는 칸이 없다 */
+  instagram?: { url: string; label: string } | null;
   /** 이 사람이 별을 달아 뒀는가 */
   favorite: boolean;
   /** 덜 추천 · 다시 추천 안 함(UserExercisePref, 2026-11-23). 표시가 없으면 null — 옛 서버 답에는 칸이 없다 */
@@ -306,7 +309,7 @@ function ExerciseDetail({
         )}
 
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
-          {description ??
+          {(description != null ? <InstagramText text={description} /> : null) ??
             (failed ? (
               <span>
                 설명을 불러오지 못했어요.{' '}

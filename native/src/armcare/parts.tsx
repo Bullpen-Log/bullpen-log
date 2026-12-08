@@ -3,7 +3,7 @@ import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
 import { REHAB_FEEL_OPTIONS, REHAB_LEFTOVER_OPTIONS } from '@/lib/armcare/rehab-regions';
@@ -30,10 +30,13 @@ export function ExerciseMedia({
   aspectRatio,
   compact = false,
   height,
+  instagram = null,
   c,
 }: {
   path: string | null;
   referenceVideoId: string | null;
+  /** 영상이 없을 때의 인스타그램 참고 영상(서버 exerciseInstagram) — 앱 안에서 틀지 않고 인스타그램을 연다 */
+  instagram?: { url: string; label: string } | null;
   thumbUrl: string | null;
   aspectRatio: number | null;
   /**
@@ -48,6 +51,7 @@ export function ExerciseMedia({
   const [play, setPlay] = useState(false);
   const [w, setW] = useState(0);
   const hasVideo = Boolean(path || referenceVideoId);
+  if (!hasVideo && instagram) return <InstagramReference reference={instagram} compact={compact} c={c} />;
   if (compact && c) {
     if (play && hasVideo) {
       const ratio = aspectRatio ?? (path ? 9 / 16 : 16 / 9);
@@ -105,6 +109,19 @@ export function ExerciseMedia({
       <View style={s.playMark}>
         <Icon name="play" size={16} color="#fff" />
       </View>
+    </Press>
+  );
+}
+
+/** 인스타그램 참고 영상 — 아직 찍기 전인 운동(2026-12-09). 누르면 인스타그램 원본을 연다(구간 · 칸은 단추 글에) */
+function InstagramReference({ reference, compact, c }: { reference: { url: string; label: string }; compact: boolean; c?: Palette }) {
+  const open = () => void Linking.openURL(reference.url).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
+  const card = c ? { backgroundColor: c.card, boxShadow: c.float } : { backgroundColor: 'rgba(127,127,127,0.12)' };
+  return (
+    <Press onPress={open} accessibilityRole="link" accessibilityLabel={reference.label} style={[s.strip, card, { minHeight: compact ? 56 : 64 }]}>
+      <Icon name="film" size={18} color={c?.link ?? '#0a84d6'} />
+      <Text style={[TYPE.buttonCompact, { color: c?.link ?? '#0a84d6', flex: 1 }]}>{reference.label}</Text>
+      <SymbolView name="arrow.up.right" size={13} tintColor={c?.muted ?? '#8e8e93'} />
     </Press>
   );
 }

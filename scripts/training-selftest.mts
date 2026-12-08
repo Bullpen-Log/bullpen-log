@@ -6248,8 +6248,19 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     !noTop.notes.some((n) => n.includes('위쪽는')) && !noTop.items.some((it) => it.area === 'shoulder-top'),
     noTop.notes.join(' / ')
   );
+  /*
+   * 2026-12-09 낮은 강도 덤벨 운동이 늘어 회복날에도 모든 부위가 찼다 — 한 부위의 가벼운 운동을 빼서
+   * '장비는 있는데 회복날 규칙에 걸린' 부위를 일부러 만든다.
+   */
+  const dumbbellPool = filterByEquipment(armcareLib, ['맨몸', '덤벨']).pool;
+  const light = intensityLevel('낮음');
+  const ruleArea = ARMCARE_AREAS.find((a) =>
+    dumbbellPool.some((ex) => primaryArea(ex.targetMuscles ?? [])?.key === a.key && intensityLevel(ex.intensity) > light)
+  )?.key;
   const dumbbellRecovery = build('recovery', {
-    candidates: filterByEquipment(armcareLib, ['맨몸', '덤벨']).pool,
+    candidates: dumbbellPool.filter(
+      (ex) => primaryArea(ex.targetMuscles ?? [])?.key !== ruleArea || intensityLevel(ex.intensity) > light
+    ),
   });
   check(
     '덤벨을 가진 사람의 회복날 — 장비 탓이 아니라 회복날 규칙이라고 말한다',

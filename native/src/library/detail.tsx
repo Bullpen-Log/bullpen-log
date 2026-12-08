@@ -14,6 +14,7 @@ import { shortCategory } from './browse';
 import { HistoryPanel } from '~/training/history';
 import { s } from '~/training/screen';
 import { Press } from '~/shell/press';
+import { ExerciseMedia } from '~/armcare/parts';
 import type { Exercise } from './parts';
 
 /**
@@ -144,12 +145,14 @@ function Description({ id, c }: { id: string; c: Palette }) {
  * 시범 영상 자리 — 상세를 열면 공통 재생기를 붙여 자동 재생한다. 높이는 휴대폰 218 · 넓은 화면 320, 원래 비율 그대로 다 보이게.
  * 영상 경로도 참고 영상도 없으면 '영상 준비 중'(분류가 나중에 촬영이어도 영상이 있으면 튼다).
  */
-type MediaItem = Pick<Exercise, 'title' | 'videoPath' | 'referenceVideoId' | 'thumbUrl' | 'aspectRatio'>;
+type MediaItem = Pick<Exercise, 'title' | 'videoPath' | 'referenceVideoId' | 'thumbUrl' | 'aspectRatio' | 'instagram'>;
 export function DetailMedia({ item, c }: { item: MediaItem; c: Palette }) {
   const { width } = useWindowDimensions();
   const height = width >= 700 ? 320 : 218;
   const hasVideo = Boolean(item.videoPath || item.referenceVideoId);
   if (hasVideo) return <ExerciseVideo path={item.videoPath} referenceVideoId={item.referenceVideoId} aspectRatio={item.aspectRatio} height={height} />;
+  /* 아직 찍기 전 · 인스타그램 참고 영상만 있는 운동(2026-12-09) — 인스타그램을 연다 */
+  if (item.instagram) return <ExerciseMedia path={null} referenceVideoId={null} thumbUrl={null} aspectRatio={null} instagram={item.instagram} compact c={c} />;
   const thumb = item.thumbUrl ? <Thumb uri={item.thumbUrl} style={StyleSheet.absoluteFill} contentFit="contain" /> : null;
   if (!hasVideo)
     return (

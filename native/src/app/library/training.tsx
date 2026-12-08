@@ -35,7 +35,7 @@ const FILTER_GROUPS = [
 ] as const;
 type Data = { exercises: Exercise[]; warmupFolders: WarmupFolder[]; warmupCommon?: WarmupFolder | null };
 
-const hasVideo = (ex: Exercise) => Boolean(ex.videoPath || ex.referenceVideoId);
+const hasVideo = (ex: Exercise) => Boolean(ex.videoPath || ex.referenceVideoId || ex.instagram);
 
 export default function ExerciseLibraryScreen() {
   const c = usePalette();

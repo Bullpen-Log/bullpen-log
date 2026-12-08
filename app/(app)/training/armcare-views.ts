@@ -5,6 +5,7 @@ import { referenceThumbUrl } from '@/lib/reference-video';
 import { formatPrescription } from '@/lib/exercise-meta';
 import type { CachedExercise } from '@/lib/library-cache';
 import { methodOf } from '@/lib/armcare/methods';
+import { exerciseInstagram } from '@/lib/mechanics/reference-draft';
 import type { ArmcareExerciseView } from './armcare-media';
 
 /**
@@ -44,5 +45,6 @@ export async function toArmcareViews(
     aspectRatio: ex.aspectRatio,
     isReference: ex.source === 'REFERENCE',
     method: methodOf(ex.title)?.key ?? null,
+    instagram: exerciseInstagram(ex),
   }));
 }

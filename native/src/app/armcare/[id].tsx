@@ -557,7 +557,7 @@ function Player({
               </View>
             ) : null}
           </View>
-          <ExerciseMedia path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} compact c={c} />
+          <ExerciseMedia path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} instagram={ex.instagram} compact c={c} />
         </View>
 
         {completed != null ? (

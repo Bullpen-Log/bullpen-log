@@ -121,7 +121,7 @@ export function ExerciseRow({
               <Text style={[s.tiny, { color: c.muted }]}>{meta}</Text>
             </>
           ) : null}
-          <ExerciseMedia path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
+          <ExerciseMedia path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} instagram={ex.instagram} c={c} />
           <HowTo exerciseId={ex.id} method={ex.method} inline c={c} />
         </View>
       ) : null}

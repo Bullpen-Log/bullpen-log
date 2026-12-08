@@ -7,6 +7,7 @@ import { exercisePrefs } from '@/lib/exercise-prefs';
 import { exerciseNotes } from '@/lib/exercise-notes';
 import { createPlaybackUrls } from '@/lib/storage';
 import { referenceThumbUrl } from '@/lib/reference-video';
+import { exerciseInstagram } from '@/lib/mechanics/reference-draft';
 import type { ExerciseItem, WarmupFolder } from '@/app/(app)/library/training/training-client';
 import type { GuideItem } from '@/app/(app)/library/mechanics/mechanics-client';
 
@@ -127,6 +128,7 @@ export async function loadExerciseLibrary(
         : ex.thumbPath
           ? (thumbUrls[ex.thumbPath] ?? null)
           : null,
+      instagram: exerciseInstagram(ex),
     })),
   };
 }

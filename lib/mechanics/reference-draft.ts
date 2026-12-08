@@ -65,6 +65,20 @@ export function splitInstagramReference(description: string): { text: string; ur
   return { text: description, url: null };
 }
 
+/**
+ * 운동의 인스타그램 참고 영상(2026-12-09) — 직접 찍은 영상도 유튜브 참고 영상도 없을 때만. 설명 끝 한 줄(descriptionWithInstagram)에서 읽어
+ * 화면이 바로 쓸 주소 · 단추 글로 넘긴다. 앱은 그 줄을 설명 글에서 뺀다(native/src/lib/instruction-blocks.ts).
+ */
+export function exerciseInstagram(ex: {
+  videoPath: string | null;
+  referenceVideoId: string | null;
+  description: string | null;
+}): { url: string; label: string } | null {
+  if (ex.videoPath || ex.referenceVideoId || !ex.description) return null;
+  const { url, segment } = splitInstagramReference(ex.description);
+  return url ? { url, label: instagramReferenceLabel(segment) } : null;
+}
+
 export function mechanicsReferenceClipPath(id: string): string | null {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
     ? `shoot-reference/mechanics/${id}.mp4`
