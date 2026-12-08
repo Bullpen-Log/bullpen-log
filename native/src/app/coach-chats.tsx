@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
-import { rpc } from '~/lib/rpc';
+import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { TYPE, usePalette, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { dropCoachThread } from '~/coach/chat-cache';
@@ -35,14 +35,14 @@ function activityLabel(iso: string, now = new Date()): string {
 export default function CoachChatsScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  const owner = dockShellNow().owner ?? '';
+  const owner = coachOwnerKey(dockShellNow().owner ?? '');
   const store = useThreadStore(owner);
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
   const load = useCallback(() => {
-    rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
+    coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
       (r) => {
         if (r.ok) {
           setError(null);

@@ -1,7 +1,7 @@
 import { Alert } from 'react-native';
 import type { deleteCoachThread, renameCoachThread } from '@/app/actions/coach-chat';
 import { cleanTitle } from '@/lib/coach/thread-rules';
-import { rpc } from '~/lib/rpc';
+import { coachRpc } from './coach-rpc';
 import { toast } from '~/shell/toast';
 
 /**
@@ -23,7 +23,7 @@ export function promptRename(id: string, current: string): Promise<string | null
               toast('이름은 1~40자로 적어 주세요.');
               return done(null);
             }
-            const r = await rpc<Awaited<ReturnType<typeof renameCoachThread>>>('coach-chat.renameCoachThread', id, title).catch(() => null);
+            const r = await coachRpc<Awaited<ReturnType<typeof renameCoachThread>>>('coach-chat.renameCoachThread', id, title).catch(() => null);
             if (!r || 'error' in r) {
               toast(r && 'error' in r ? r.error : '신호가 약해요. 다시 해 주세요.');
               return done(null);
@@ -49,7 +49,7 @@ export function confirmDeleteThread(id: string): Promise<boolean> {
           text: '지우기',
           style: 'destructive',
           onPress: async () => {
-            const r = await rpc<Awaited<ReturnType<typeof deleteCoachThread>>>('coach-chat.deleteCoachThread', id).catch(() => null);
+            const r = await coachRpc<Awaited<ReturnType<typeof deleteCoachThread>>>('coach-chat.deleteCoachThread', id).catch(() => null);
             if (!r || 'error' in r) {
               toast(r && 'error' in r ? r.error : '신호가 약해요. 다시 해 주세요.');
               return done(false);

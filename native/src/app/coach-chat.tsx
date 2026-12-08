@@ -18,10 +18,10 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
 import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
-import { rpc } from '~/lib/rpc';
 import { RADIUS, CONTROL, SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { cachedCoachThread, dropCoachThread, storeCoachThread } from '~/coach/chat-cache';
-import { coachFixtureChat, coachFixtureOf, coachFixtureReply, rememberCoachFixture } from '~/coach/chat-fixture';
+import { coachFixtureChat, coachFixtureOf, coachFixtureReply, coachLocalOf, rememberCoachFixture } from '~/coach/chat-fixture';
+import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
 import { CoachText, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { CoachMark } from '~/coach/coach-mark';
@@ -115,8 +115,10 @@ export default function CoachChatScreen() {
   const [opened] = useState(() => {
     /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 한 번 열면 그 뒤 S 로 여는 코치도 같은 시험 대화 */
     const fixture = coachFixtureOf(source.fixture);
-    rememberCoachFixture(fixture);
-    return coachSheetSize(source.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : historyForOpen(dockShellNow().owner, entryOf(source)), winH);
+    /* 개발 빌드 '이 기기 안의 코치'(coach/chat-fixture.ts) — 진짜 화면 그대로, 답만 이 기기 메모리에서 */
+    rememberCoachFixture(fixture ?? coachLocalOf(source.fixture));
+    const owner = dockShellNow().owner;
+    return coachSheetSize(source.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : historyForOpen(owner ? coachOwnerKey(owner) : null, entryOf(source)), winH);
   });
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
@@ -129,7 +131,7 @@ export default function CoachChatScreen() {
 function CoachChatBody({ source, opened, expanded }: { source: Source; opened: 'compact' | 'full'; expanded: boolean }) {
   const c = usePalette();
   const surface = useCoachSurface();
-  const owner = dockShellNow().owner ?? '';
+  const owner = coachOwnerKey(dockShellNow().owner ?? '');
   /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 서버를 부르지 않는다 */
   const fixture = coachFixtureOf(source.fixture);
   const store: ThreadStore = useThreadStore(fixture ? `fixture:${fixture}` : owner);
@@ -195,7 +197,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
       setFailed(null);
       setShown({ key: k, saved: false, title: DRAFT_TITLE, source: src, record: src ? (labels.current.get(k) ?? null) : null, messages: [], unreadIds: [] });
       if (src && !labels.current.has(k)) {
-        rpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', src).then(
+        coachRpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', src).then(
           (r) => {
             const rec: RecordState = r.ok ? { ok: true, label: r.label } : { ok: false };
             labels.current.set(k, rec);
@@ -215,7 +217,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
         setGeneral(generalOf(cached));
         setShown((cur) => (cur?.key === k ? cur : shownOf(k, cached)));
       } else setShown((cur) => (cur?.key === k ? cur : null));
-      const r = await rpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
+      const r = await coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
       if (store.open() !== k) return;
       if (!r) return setFailed(WEAK);
       if (!r.ok) {
@@ -244,8 +246,8 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   }, []);
   const openInitial = useCallback(async () => {
     const [list, rec] = await Promise.all([
-      rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
-      entry ? rpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', entry).catch(() => null) : Promise.resolve(null),
+      coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
+      entry ? coachRpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', entry).catch(() => null) : Promise.resolve(null),
     ]);
     if (!live.current) return;
     if (!list) return setFailed(WEAK);
@@ -351,7 +353,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     }).slice(0, 100);
     if (!ids.length) return;
     ids.forEach(id => inFlight.current.add(id));
-    void rpc('coach-chat.readCoachMessages', ids).then(() => {
+    void coachRpc('coach-chat.readCoachMessages', ids).then(() => {
       setShown(cur => cur ? { ...cur, unreadIds: cur.unreadIds.filter(id => !ids.includes(id)) } : cur);
     }).catch(() => {}).finally(() => ids.forEach(id => inFlight.current.delete(id)));
   }, [general, shown, focused, fixture]);
@@ -363,12 +365,12 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
 
   const agree = async () => {
     if (!general) return;
-    const r = await rpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version).catch(() => null);
+    const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version).catch(() => null);
     if (!r) return toast('신호가 약해요. 다시 눌러 주세요.');
     if ('error' in r) return toast(r.error ?? '다시 눌러 주세요.');
     const k = store.open();
     if (k && !store.isDraft(k)) return void loadThread(k);
-    const list = await rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
+    const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (list?.ok) {
       setGeneral(generalOf(list));
       setNotice(list.block);
@@ -380,7 +382,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     setNotice(null);
     const src = newThread ? store.sourceOf(k) : null;
     try {
-      const r = await rpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
       if ('blocked' in r && r.pending) {
         /* 같은 보내기가 아직 답을 쓰는 중 — 못 보낸 줄로 남겨 같은 번호로 다시 보내게(두 번째 AI 부르기 없이 저장된 답을 받는다) */
         store.failSend(requestId);
@@ -502,7 +504,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     if (!shown) return;
     const k = shown.key;
     if (shown.saved) {
-      const r = await rpc<Awaited<ReturnType<typeof clearCoachThreadRecord>>>('coach-chat.clearCoachThreadRecord', k).catch(() => null);
+      const r = await coachRpc<Awaited<ReturnType<typeof clearCoachThreadRecord>>>('coach-chat.clearCoachThreadRecord', k).catch(() => null);
       if (!r || 'error' in r) return toast(r && 'error' in r ? r.error : '신호가 약해요. 다시 눌러 주세요.');
     } else {
       store.clearSource(k);
@@ -687,7 +689,7 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
     if (card.confirm && !(await ask(card.confirm, card.cta))) return;
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
@@ -790,7 +792,7 @@ function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: Goal
   const apply = async () => {
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachGoal>>>('coach-chat.applyCoachGoal', messageId).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachGoal>>>('coach-chat.applyCoachGoal', messageId).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
@@ -821,7 +823,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
   const preview = async () => {
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof previewCoachAdjust>>>('coach.previewCoachAdjust', a).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof previewCoachAdjust>>>('coach.previewCoachAdjust', a).catch(() => null);
     setState('idle');
     if (!r) return setErr('신호가 약해요. 다시 눌러 주세요.');
     if ('error' in r) return setErr(r.error ?? '다시 눌러 주세요.');
@@ -830,7 +832,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
   const apply = async () => {
     if (!p) return;
     setState('busy');
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachAdjust>>>('coach.applyCoachAdjust', a, p.token).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachAdjust>>>('coach.applyCoachAdjust', a, p.token).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       setP(null);

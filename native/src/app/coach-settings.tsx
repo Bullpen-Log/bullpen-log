@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
 import { READABLE } from '~/lib/layout';
-import { rpc } from '~/lib/rpc';
+import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
@@ -34,7 +34,7 @@ export default function CoachSettingsScreen() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
-    rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
+    coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
       (result) => {
         if (result.ok) { setChat(result); setError(null); }
         else setError(result.error);
@@ -49,7 +49,7 @@ export default function CoachSettingsScreen() {
     if (!chat) return;
     setChat({ ...chat, nudges: on });
     try {
-      const r = await rpc<{ ok: true } | { error: string }>('coach-chat.setCoachNudges', on);
+      const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.setCoachNudges', on);
       if ('error' in r) throw new Error(r.error);
     } catch {
       setChat((current) => (current ? { ...current, nudges: !on } : current));
@@ -62,17 +62,17 @@ export default function CoachSettingsScreen() {
     setBusy(true);
     try {
       if (confirm === 'off') {
-        await rpc<{ ok: true }>('coach-chat.revokeCoachAi');
+        await coachRpc<{ ok: true }>('coach-chat.revokeCoachAi');
         setChat((current) => current ? { ...current, consented: false, threads: [], left: 0 } : current);
         toast('AI 대화를 껐어요');
       } else {
-        await rpc<{ ok: true }>('coach-chat.clearCoachChat');
+        await coachRpc<{ ok: true }>('coach-chat.clearCoachChat');
         setChat((current) => current ? { ...current, threads: [] } : current);
         toast('대화를 지웠어요');
       }
       /* 밑의 코치 창 — 쓰던 글 · 받아 둔 대화를 버리고 새 초안으로(이 계정만) */
       clearCoachChatCache();
-      resetThreadStores(dockShellNow().owner ?? '');
+      resetThreadStores(coachOwnerKey(dockShellNow().owner ?? ''));
       setConfirm(null);
     } catch {
       toast('신호가 약해요. 다시 눌러 주세요.');

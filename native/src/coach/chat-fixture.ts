@@ -5,9 +5,17 @@ import type { CoachChatData } from './chat-cache';
  * 모두), 보내면 화면 안에서만 정해 둔 답 한 줄이 붙는다(돈이 드는 AI 를 부르지 않는다). __DEV__ 가 아니면 무시한다 — 실제 앱에서는 이 길이 없다.
  */
 export type CoachFixture = 'empty' | 'history';
+/**
+ * 개발 빌드 전용 '이 기기 안의 코치'(2026-12-08 대화 화면 검수) — 진짜 대화 화면 · 목록 · 메뉴 · 기록 띠 · 보내기 · 실패가 그대로 돌고,
+ * 서버 대신 이 기기 메모리의 시험 대화(coach/chat-fixture-local.ts)가 답한다. 공유 DB · AI 를 부르지 않는다.
+ * local: 대화 여러 개(긴 제목 · 기록 대화) · local-empty: 대화 없음 · local-consent: 동의 전 · local-limit: 남은 마디 1
+ */
+export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit';
+const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit'];
 
-export const coachFixtureOf = (param: string | undefined): CoachFixture | null =>
-  typeof __DEV__ !== 'undefined' && __DEV__ && (param === 'empty' || param === 'history') ? param : null;
+const dev = () => typeof __DEV__ !== 'undefined' && __DEV__;
+export const coachFixtureOf = (param: string | undefined): CoachFixture | null => (dev() && (param === 'empty' || param === 'history') ? param : null);
+export const coachLocalOf = (param: string | undefined): CoachLocal | null => (dev() && param && LOCALS.includes(param) ? (param as CoachLocal) : null);
 
 const CONSENT = {
   version: 'fixture',
@@ -43,11 +51,24 @@ export function coachFixtureChat(kind: CoachFixture): CoachChatData {
  * 개발 빌드에서 한 번 시험 대화로 열면(딥링크) 그 뒤 S 로 여는 코치도 같은 시험 대화로 연다(2026-12-07 R4 — S 에서 자라는 창을 서버 없이 시험).
  * 실제 앱에서는 늘 null 이라 아무것도 바뀌지 않는다
  */
-let stickyFixture: CoachFixture | null = null;
-export const rememberCoachFixture = (f: CoachFixture | null): void => {
-  if (f) stickyFixture = f;
+let stickyFixture: CoachFixture | CoachLocal | null = null;
+const localResets = new Set<(f: CoachLocal) => void>();
+/** 다른 시험으로 바꿀 때만 이 기기 코치를 처음 상태로(S 로 다시 열면 그대로 이어진다) */
+export const onCoachLocalReset = (f: (scene: CoachLocal) => void): (() => void) => {
+  localResets.add(f);
+  return () => localResets.delete(f);
 };
-export const devCoachFixture = (): CoachFixture | null => (typeof __DEV__ !== 'undefined' && __DEV__ ? stickyFixture : null);
+export const rememberCoachFixture = (f: CoachFixture | CoachLocal | null): void => {
+  if (!f || f === stickyFixture) return;
+  stickyFixture = f;
+  if (LOCALS.includes(f)) localResets.forEach((r) => r(f as CoachLocal));
+};
+export const devCoachFixture = (): CoachFixture | CoachLocal | null => (dev() ? stickyFixture : null);
+/** 지금 이 기기 코치로 도나(개발 빌드에서 local 시험을 연 뒤) */
+export const devCoachLocal = (): CoachLocal | null => {
+  const f = devCoachFixture();
+  return f && LOCALS.includes(f) ? (f as CoachLocal) : null;
+};
 
 /** 시험 대화에서 보낸 글의 답 — 화면 안에서만 */
 export const coachFixtureReply = (said: string): string => `시험 대화예요. "${said.slice(0, 40)}" 잘 받았어요. 실제 앱에서는 코치가 여기에 답해요.`;
