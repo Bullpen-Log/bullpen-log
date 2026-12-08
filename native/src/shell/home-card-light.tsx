@@ -4,7 +4,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { homeCardLightStrength, PALETTES, RADIUS, type Palette } from '~/lib/design-tokens';
 
 /** The upper-left light and fine inset edge of Home's action blocks. Place behind content. */
-export function HomeCardLight({ c, radius = RADIUS.card }: { c: Palette; radius?: number }) {
+export function HomeCardLight({ c, radius = RADIUS.card, bottomEdge = true }: { c: Palette; radius?: number; /** 밑 테두리의 어두운 1pt — 끄면 위 · 왼쪽 빛만 */ bottomEdge?: boolean }) {
   const id = useId().replace(/:/g, '');
   const light = c.page === PALETTES.light.page;
   return (
@@ -21,8 +21,8 @@ export function HomeCardLight({ c, radius = RADIUS.card }: { c: Palette; radius?
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
       </Svg>
       <View style={[StyleSheet.absoluteFill, { borderRadius: radius, boxShadow: light
-        ? 'inset 0 1px 0 rgba(255,255,255,0.7), inset 0 -1px 0 rgba(20,46,77,0.10)'
-        : 'inset 0 1px 0 rgba(180,206,231,0.15), inset 1px 0 0 rgba(180,206,231,0.08), inset 0 -1px 0 rgba(0,0,0,0.3)' }]} />
+        ? `inset 0 1px 0 rgba(255,255,255,0.7)${bottomEdge ? ', inset 0 -1px 0 rgba(20,46,77,0.10)' : ''}`
+        : `inset 0 1px 0 rgba(180,206,231,0.15), inset 1px 0 0 rgba(180,206,231,0.08)${bottomEdge ? ', inset 0 -1px 0 rgba(0,0,0,0.3)' : ''}` }]} />
     </View>
   );
 }

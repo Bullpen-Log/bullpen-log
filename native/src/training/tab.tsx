@@ -254,7 +254,7 @@ function TodayHero({
   if (state === 'none' || (remake && state === 'planned'))
     return (
       <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-        <HomeCardLight c={c} radius={RADIUS.card} />
+        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} />
         <TodayStart
           today={today}
           onCreated={async () => {
@@ -290,7 +290,7 @@ function TodayHero({
 
   return (
     <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-      <HomeCardLight c={c} radius={RADIUS.card} />
+      <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} />
       {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다 */}
       <View style={styles.heroHead}>
         <Press
@@ -410,7 +410,8 @@ function StepBar({ index, total }: { index: number; total: number }) {
 
 const styles = StyleSheet.create({
   skel: { borderRadius: 24 },
-  hero: { ...SURFACE.card, gap: SPACE.gap },
+  /* overflow hidden — 접을 때 사라지는 칸이 줄어드는 카드 밖(밑 카드 위)에 잔상으로 남지 않게 카드 테두리에서 잘린다. 바깥 그림자는 그대로 그려진다 */
+  hero: { ...SURFACE.card, gap: SPACE.gap, overflow: 'hidden' },
   heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   heroLabelText: { fontSize: 13, fontWeight: '700' },

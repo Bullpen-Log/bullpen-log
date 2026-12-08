@@ -87,10 +87,11 @@ export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
  * 예전 LayoutAnimation.configureNext 는 '다음 그리기 한 번'에만 걸려, 그 사이 다른 갱신(탭 새로 받기 · 다른 탭)이 먼저 그려지면 그쪽이 가져가고
  * 펼침은 움직임 없이 툭 나왔다(2026-12-09 김민 '갑자기 딱 등장할 때가 있다'). 이것은 뷰마다 붙어 늘 움직인다.
  */
-export const CARD_MOVE = LinearTransition.duration(260).easing(Easing.inOut(Easing.quad));
+/* 처음부터 바로 움직인다(ease-out) — ease-in-out 은 첫 몇 장면이 거의 안 움직여 빈 카드가 잠깐 남아 보였다 */
+export const CARD_MOVE = LinearTransition.duration(280).easing(Easing.out(Easing.cubic));
 /** 펼친 칸 · 안의 단계가 바뀔 때 — 카드가 늘어나는 동안 옅게 들어온다 */
-const SHOW = FadeIn.duration(200).delay(60);
-const HIDE = FadeOut.duration(120);
+const SHOW = FadeIn.duration(220).delay(40);
+const HIDE = FadeOut.duration(90);
 
 const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.body.make : null);
 
