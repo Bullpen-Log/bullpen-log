@@ -18,7 +18,7 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { TRAINING_SCREEN_TEXT, trainingScreenOf, type TrainingScreen } from '@/lib/report/training-screen';
 import { remakeFieldsOf, stateNoticeOf, type StateNotice } from '@/lib/report/state-notice';
 import { programDayText } from '@/lib/engine/arbiter';
-import { readFrozenPlan } from '@/lib/workout/session-plan';
+import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
 import { summarizeSets, totalVolumeKg, volumeOf, type ExerciseSummary } from '@/lib/workout/summarize';
 import { recentAmounts, type PastAmount } from '@/lib/report/exercise-recent';
 import { MIN_CANDIDATES } from '@/lib/report/prescription';
@@ -195,6 +195,11 @@ export type TrainingToday = {
   remakeFields: [string, string][];
   screen: TrainingScreen;
   resume: boolean;
+  /**
+   * 오늘 목록이 운동 판의 목록이면 그 판 번호(운동 중일 때만) — 일정 화면이 빼기 · 바꾸기 · 더하기를 운동 화면과 같은 함수
+   * (workout.reorderSession · changeSessionExercise)로 그 판에 한다. 시작 전 · 마친 날은 null. 옛 앱은 안 읽는다.
+   */
+  sessionId?: string | null;
   done: {
     minutes: number;
     sets: number;
@@ -247,15 +252,34 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
    * 그릴 운동만 자세히 — 일정에 담긴 것과 오늘 마친 것(웹과 같은 까닭). 지난 양 · 오늘 마친 세트는 프로그램과 상관없어 여기서 바로
    * 읽기 시작한다(예전엔 프로그램 줄 → 프로그램 하루를 다 기다린 뒤 읽어 왕복이 하나 더 쌓였다, 2026-10-18 앱 화면 속도).
    */
-  const needed = [...new Set([...shownPicks.map((p) => p.exerciseId), ...doneIds])];
+  /*
+   * 오늘 목록은 하나(2026-12-08 김민) — 오늘 판(운동 중 · 마침)이 있으면 그 판의 목록이 오늘 목록이다. 일정(picks)은 시작 전에만 쓴다.
+   * 예전엔 일정 화면이 늘 일정을 보여 운동 중에 바꾸거나 더한 운동이 안 보였고, 다시 연 판은 일정에서 뺀 · 바꾼 운동을 안 받았다.
+   * 세트 없이 연 판도 판 목록이다(그 판에서 바꾼 것이 보이게) — 일정 화면의 고치기도 그 판으로 가서 판이 지워지지 않는다.
+   */
+  const sessionList = sessionListOf(todaySession);
+  const source: { exerciseId: string; slot: (typeof shownPicks)[number]['slot']; manual?: boolean; unsafe: boolean; score?: Extract<(typeof shownPicks)[number], { score?: unknown }>['score']; rx?: string | null }[] =
+    sessionList?.length
+      ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))
+      : shownPicks.map((p) => ({ exerciseId: p.exerciseId, slot: p.slot, manual: p.manual === true, unsafe: p.unsafe, ...('score' in p ? { score: p.score } : {}) }));
+  /* 운동 중인 판의 운동마다 세트가 있나 — 판 목록에서는 세트를 남긴 운동을 '했음'으로 */
+  const loggedIdsP =
+    sessionList && todaySession?.status === 'ACTIVE'
+      ? prisma.userExerciseSet
+          .findMany({ where: { sessionId: todaySession.id }, select: { exerciseId: true }, distinct: ['exerciseId'] })
+          .then((r) => new Set(r.map((x) => x.exerciseId)))
+      : Promise.resolve(new Set<string>());
+  loggedIdsP.catch(() => {});
+  const needed = [...new Set([...source.map((p) => p.exerciseId), ...doneIds])];
   const detailed = needed.length ? await exercisesByIds(needed) : [];
   const byId = new Map(detailed.map((ex) => [ex.id, ex]));
-  const full = shownPicks
+  const full = source
     .map((p) => ({
       slot: p.slot,
       manual: p.manual === true,
       unsafe: p.unsafe,
-      score: 'score' in p ? p.score : undefined,
+      score: p.score,
+      rx: p.rx,
       ex: byId.get(p.exerciseId),
     }))
     .filter((p): p is typeof p & { ex: NonNullable<(typeof p)['ex']> } => p.ex != null);
@@ -346,14 +370,16 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     };
   })();
 
-  const rows = orderSession(full, SLOT_ORDER).map(({ slot, manual, unsafe, score, ex }) => ({
+  const loggedIds = await loggedIdsP;
+  /* 판 목록은 판의 차례 그대로(운동 화면에서 바꾼 순서), 일정은 구간 차례로 */
+  const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
     slot,
     row: {
       id: ex.id,
       title: ex.title,
       category: ex.category,
       description: ex.description,
-      prescription: formatPrescription(planPrescription(ex, savedPlan)),
+      prescription: rx ?? formatPrescription(planPrescription(ex, savedPlan)),
       thumbUrl: ex.referenceVideoId
         ? referenceThumbUrl(ex.referenceVideoId)
         : ex.thumbPath
@@ -362,7 +388,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       videoPath: ex.videoPath,
       referenceVideoId: ex.referenceVideoId,
       aspectRatio: ex.aspectRatio ?? null,
-      done: doneIds.has(ex.id),
+      done: doneIds.has(ex.id) || loggedIds.has(ex.id),
       manual,
       unsafe,
       reason: unsafe ? null : pickReasonLineOf(ex, score, { favorite: favExercises.has(ex.id) }),
@@ -370,7 +396,9 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       last: pastAmounts.get(ex.id)?.[0] ?? null,
     } satisfies TodayRow,
   }));
-  const groups: TodayGroup[] = SLOT_ORDER.map((slot) => ({
+  /* 구간 묶음 — 판 목록이면 처음 나온 차례대로(운동 화면에서 바꾼 순서를 지킨다) */
+  const slotOrder = sessionList?.length ? [...new Set(rows.map((r) => r.slot))] : SLOT_ORDER;
+  const groups: TodayGroup[] = slotOrder.map((slot) => ({
     slot,
     ...SLOT_LABELS[slot],
     items: rows.filter((r) => r.slot === slot).map((r) => r.row),
@@ -487,6 +515,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
         : [],
     screen,
     resume,
+    sessionId: todaySession?.status === 'ACTIVE' && sessionList?.length ? todaySession.id : null,
     done,
     note: { intensity: trainingNote?.intensity ?? null, memo: trainingNote?.memo ?? null },
     outing: outingLineOf(core.state.outing),

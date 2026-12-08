@@ -194,9 +194,11 @@ const matches = (f: Filter, ex: TodayPickItem) =>
  * 오늘 목록에 운동을 더하는 창(웹 AddExercise) — 이름 찾기 · 즐겨찾기만 · 부위 · 강도 · 장비 조건, 별 단 것이 위로. 권하지 않는 운동 · 없는 장비는
  * 막지 않고 알린다. 더할 때마다 화면을 다시 읽어 아래 목록에 바로 보인다(창은 열린 채).
  */
-export function AddSheet({ inPlanIds, onClose, c, a }: {
+export function AddSheet({ inPlanIds, session, onClose, c, a }: {
   /** 지금 목록에 있는 운동(화면이 다시 받을 때마다 새로) — 창을 열 때 받은 목록의 '이미 있음'은 그 뒤 바뀐 것을 모른다 */
   inPlanIds: readonly string[];
+  /** 운동 중이면 그 판 — 운동 화면의 '운동 추가'와 같은 함수(workout.changeSessionExercise · 더하기)로 판 끝에 붙인다. 없으면 일정에 */
+  session?: { id: string; lastId: string | null } | null;
   onClose: () => void;
   c: Palette;
   a: TodayActions;
@@ -249,7 +251,10 @@ export function AddSheet({ inPlanIds, onClose, c, a }: {
     sending.current.add(id);
     setError(null);
     setAdded((l) => [...l, id]);
-    const r = await act<{ ok: true }>('plan-edit.addToTodayPlan', id);
+    const r =
+      session?.lastId
+        ? await act<{ mode: string }>('workout.changeSessionExercise', { sessionId: session.id, fromId: session.lastId, toId: id, mode: 'add' })
+        : await act<{ ok: true }>('plan-edit.addToTodayPlan', id);
     sending.current.delete(id);
     if ('error' in r) {
       setAdded((l) => l.filter((x) => x !== id));

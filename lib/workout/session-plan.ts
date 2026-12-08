@@ -287,6 +287,16 @@ export function sessionRxBasis(
 }
 
 /** 찍어 둔 것을 다시 읽는다. 모양이 아니면 null — 옛 세션일 수 있다. */
+/**
+ * 오늘 목록의 출처(2026-12-08 김민 — 오늘 목록은 하나) — 오늘 판(운동 중 · 마침)이 있고 목록을 읽을 수 있으면 그 판의 목록, 아니면 null(일정 picks 를 쓴다).
+ * 일정 화면(lib/report/training-today-data.ts)이 운동 화면과 같은 목록을 그리게 한다. 닫힌(ABANDONED) 판 · 빈 목록은 일정으로.
+ */
+export function sessionListOf(session: { status: string; plan: unknown } | null | undefined): FrozenExercise[] | null {
+  if (session?.status !== 'ACTIVE' && session?.status !== 'FINISHED') return null;
+  const list = readFrozenPlan(session.plan)?.exercises ?? [];
+  return list.length > 0 ? list : null;
+}
+
 export function readFrozenPlan(value: unknown): FrozenPlan | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Partial<FrozenPlan>;

@@ -373,11 +373,19 @@ export function PlanBody({
     setFavorite('exercise', r.id, !r.favorite, served.get(r.id) ?? false);
   };
   const starError = all.map((r) => favs.status('exercise', r.id).error).find(Boolean) ?? null;
+  /*
+   * 오늘 목록은 하나(2026-12-08 김민) — 운동 중이면(sessionId) 운동 화면과 같은 함수로 그 판을 고친다. 시작 전은 일정을. 마친 날 · 판 번호를
+   * 모르는 옛 서버의 운동 중은 고치지 않는다(목록이 판의 것이라 일정을 고쳐도 안 보인다).
+   */
+  const sessionId = data.sessionId ?? null;
+  const editable = !data.done && (!data.resume || sessionId != null);
   /* 웹처럼 밀어서 [빼기]를 누르면 바로 뺀다(묻지 않음) — 실패하면 되돌리고 알린다 */
   const remove = async (r: TodayRow) => {
     setError(null);
     setLocal((l) => ({ ...l, gone: [...l.gone, r.id] }));
-    const res = await act<{ ok: true }>('plan-edit.removeFromTodayPlan', r.id);
+    const res = sessionId
+      ? await act<{ ids: string[] }>('workout.reorderSession', all.filter((x) => x.id !== r.id).map((x) => x.id), sessionId)
+      : await act<{ ok: true }>('plan-edit.removeFromTodayPlan', r.id);
     if ('error' in res) {
       setLocal((l) => ({ ...l, gone: l.gone.filter((x) => x !== r.id) }));
       return setError(offlineAs(res.error, '저장하지 못했어요.'));
@@ -415,12 +423,12 @@ export function PlanBody({
             {g.label}
           </Text>
           {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={data.resume ? undefined : () => void remove(r)} onSwap={r.done || data.resume ? undefined : () => setSwapping(r)} onDelete={data.resume ? undefined : () => confirmRemove(r)} />
+            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={editable && !(sessionId && r.done) ? () => void remove(r) : undefined} onSwap={r.done || !editable ? undefined : () => setSwapping(r)} onDelete={editable && !(sessionId && r.done) ? () => confirmRemove(r) : undefined} />
           ))}
         </View>
       ))}
       {/* 더하는 것은 목록 끝에서 찾아서(웹 AddExercise 와 같은 자리). 운동 중에는 일정을 고쳐도 열린 판에 안 닿아 숨긴다(빼기 · 다시 만들기도) */}
-      {data.resume ? null : (
+      {!editable ? null : (
         <Pressable
           accessibilityRole="button"
           onPress={() => setAdding(true)}
@@ -437,12 +445,22 @@ export function PlanBody({
           mode="replace"
           inPlanIds={all.map((r) => r.id)}
           onClose={() => setSwapping(null)}
-          plan={{
-            onSwapped: () => {
-              setSwapping(null);
-              void a.reload();
-            },
-          }}
+          {...(sessionId
+            ? {
+                sessionId,
+                onDone: () => {
+                  setSwapping(null);
+                  void a.reload();
+                },
+              }
+            : {
+                plan: {
+                  onSwapped: () => {
+                    setSwapping(null);
+                    void a.reload();
+                  },
+                },
+              })}
           c={c}
         />
       ) : null}
@@ -494,7 +512,7 @@ export function PlanBody({
           </Card>
         </Sheet>
       ) : null}
-      {adding ? <AddSheet inPlanIds={all.map((r) => r.id)} onClose={() => setAdding(false)} c={c} a={a} /> : null}
+      {adding ? <AddSheet inPlanIds={all.map((r) => r.id)} session={sessionId ? { id: sessionId, lastId: all[all.length - 1]?.id ?? null } : null} onClose={() => setAdding(false)} c={c} a={a} /> : null}
 
       {/* 마친 날은 목록을 접는다 — 위 완료 카드가 오늘 한 것을 숫자까지 말한다(웹 DoneFold) */}
       {data.done ? (

@@ -20,6 +20,7 @@ import {
   variantKindOf,
   type PerWeek,
 } from '../lib/program/program.ts';
+import { sessionListOf } from '../lib/workout/session-plan.ts';
 
 let pass = 0;
 let fail = 0;
@@ -188,6 +189,20 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   const warm = src('native/src/app/warmup.tsx');
   check('워밍업 — 줄마다 세고 보낼 때는 id 한 번', /rowKey\(card, ex\)/.test(warm) && /new Set\(\s*data\.cards\.flatMap/.test(warm));
   check('워밍업 — 체크 초안은 계정 · 판 · 날짜에 묶는다', /\$\{PREFIX\}\$\{outboxOwner\(\) \?\? 'anon'\}:\$\{data\.sessionId \?\? 'na'\}:\$\{data\.dateKey \?\? ''\}/.test(warm));
+}
+
+/* 오늘 목록은 하나(2026-12-08) — 오늘 판이 있으면 일정 화면도 그 판의 목록 */
+{
+  const plan = { themeKey: 'lower', themeLabel: '하체', exercises: [{ id: 'a' }, { id: 'b' }] };
+  const ids = (l: { id: string }[] | null) => (l ? l.map((e) => e.id).join(',') : null);
+  check('오늘 목록 — 운동 중 판이면 판의 목록', ids(sessionListOf({ status: 'ACTIVE', plan })) === 'a,b');
+  check('오늘 목록 — 마친 판이면 판의 목록', ids(sessionListOf({ status: 'FINISHED', plan })) === 'a,b');
+  check('오늘 목록 — 닫힌 판 · 판 없음 · 빈 목록은 일정으로', sessionListOf({ status: 'ABANDONED', plan }) === null && sessionListOf(null) === null && sessionListOf({ status: 'ACTIVE', plan: { ...plan, exercises: [] } }) === null);
+  const today = src('lib/report/training-today-data.ts');
+  check('오늘 목록 — 일정 화면이 판 목록을 쓰고 판 번호를 싣는다', /const sessionList = sessionListOf\(todaySession\);/.test(today) && /sessionId: todaySession\?\.status === 'ACTIVE'/.test(today));
+  const plan2 = src('native/src/training/today/plan.tsx');
+  check('오늘 목록 — 운동 중이면 일정 화면의 빼기 · 바꾸기가 판으로', /'workout\.reorderSession'/.test(plan2) && /sessionId,\s*onDone:/.test(plan2));
+  check('오늘 목록 — 운동 중이면 운동 추가도 판으로', /'workout\.changeSessionExercise'/.test(src('native/src/training/today/forms.tsx')));
 }
 
 console.log(`\n통과 ${pass} · 실패 ${fail}`);
