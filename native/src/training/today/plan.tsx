@@ -2,6 +2,7 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
+import { router, type Href } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { NO_WORKOUT_KIND, WORKOUT_KINDS } from '@/lib/checkin';
@@ -13,8 +14,6 @@ import type { OutingLineText } from '@/lib/outing-line';
 import type { WeightUnit } from '@/lib/units';
 import { STATE_NOTICE_TEXT, moreText, type StateNotice } from '@/lib/report/state-notice';
 import type { TodayGroup, TodayMake, TodayPlan, TodayRow, TrainingToday } from '@/lib/report/training-today-data';
-import { ExerciseMedia } from '~/armcare/parts';
-import { InstructionText } from '~/shell/instruction-text';
 import { act, offlineAs } from '~/mechanics/parts';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { withAlpha, type Palette } from '~/lib/ui';
@@ -25,6 +24,9 @@ import { AddSheet, PlanForm } from './forms';
 import { Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { HomeCardLight } from '~/shell/home-card-light';
+import { RADIUS } from '~/lib/ui';
+import { KindIcon, SKY, type KindKey } from '~/training/today-start';
 
 /**
  * 트레이닝 '운동' 화면의 일정 쪽 조각 — 웹 app/(app)/training/ 의 state-notice-band · done-card · exercise-list · training-note ·
@@ -32,12 +34,6 @@ import { Icon } from '~/shell/icon';
  */
 
 const tick = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-/** '2026-08-24' → '8/24' */
-const shortDate = (key: string) => {
-  const [, m, d] = key.split('-');
-  return `${Number(m)}/${Number(d)}`;
-};
 
 /* ----------------------------- 상태 바뀜 띠 ----------------------------- */
 
@@ -399,45 +395,62 @@ export function PlanBody({
       { text: '삭제', style: 'destructive', onPress: () => void remove(r) },
     ]);
 
+  const [menu, setMenu] = useState<TodayRow | null>(null);
+  /* 줄을 누르면 운동 상세 — 운동 영상 목록 · 운동 중과 같은 화면(2026-12-08 김민). 뒤로는 이 화면으로 */
+  const openDetail = (r: TodayRow) => router.push({ pathname: '/library/exercise/[id]', params: { id: r.id, from: 'today' } } as Href);
+  const canRemove = (r: TodayRow) => editable && !(sessionId && r.done);
+  const started = data.resume || doneCount > 0;
   const list = (
-    <View style={{ gap: 12 }}>
-      <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-        <View style={s.between}>
-          <Text style={[s.bodyBold, { color: c.ink }]}>
-            오늘 <Text style={[s.num, { fontSize: 18 }]}>{doneCount}</Text>
-            <Text style={{ color: c.muted }}>/{all.length}</Text> 완료
-          </Text>
-          {all.length > 0 && doneCount === all.length ? <Text style={[s.bodyBold, { color: c.link }]}>전부 마쳤어요</Text> : null}
-        </View>
-        <View style={[s.bar, { backgroundColor: c.line }]}>
-          <View style={{ width: `${all.length ? (doneCount / all.length) * 100 : 0}%`, backgroundColor: c.action, borderRadius: 4 }} />
-        </View>
-        {doneCount === 0 && all.length > 0 ? (
-          <Text style={[s.tiny, { color: c.muted }]}>완료한 운동을 체크하면 운동 부하와 다음 일정에 반영돼요.</Text>
-        ) : null}
-      </View>
+    <View style={{ gap: 20 }}>
       {error ?? starError ? <Text style={[s.small, { color: c.danger }]}>{error ?? starError}</Text> : null}
       {groups.map((g) => (
         <View key={g.slot} style={{ gap: 8 }}>
-          <Text style={[s.bodyBold, { color: c.ink, paddingHorizontal: 4 }]}>
+          <Text style={[st.section, { color: c.ink }]}>
             {g.label}
+            <Text style={[st.sectionCount, { color: c.muted }]}>  {g.items.length}</Text>
           </Text>
-          {g.items.map((r) => (
-            <ExerciseRow key={r.id} r={r} unit={unit} c={c} onToggle={() => void toggle(r)} onStar={() => void star(r)} onRemove={editable && !(sessionId && r.done) ? () => void remove(r) : undefined} onSwap={r.done || !editable ? undefined : () => setSwapping(r)} onDelete={editable && !(sessionId && r.done) ? () => confirmRemove(r) : undefined} />
-          ))}
+          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
+            <HomeCardLight c={c} radius={RADIUS.card} />
+            {g.items.map((r, i) => (
+              <ExerciseRow
+                key={r.id}
+                r={r}
+                first={i === 0}
+                unit={unit}
+                c={c}
+                onOpen={() => openDetail(r)}
+                onStar={() => star(r)}
+                onMenu={() => setMenu(r)}
+                onRemove={canRemove(r) ? () => void remove(r) : undefined}
+              />
+            ))}
+          </View>
         </View>
       ))}
-      {/* 더하는 것은 목록 끝에서 찾아서(웹 AddExercise 와 같은 자리). 운동 중에는 일정을 고쳐도 열린 판에 안 닿아 숨긴다(빼기 · 다시 만들기도) */}
       {!editable ? null : (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setAdding(true)}
-          style={({ pressed }) => [st.add, { backgroundColor: `${c.sky}14` }, pressed && { opacity: 0.6 }]}
-        >
-          <Icon name="plus" size={15} color={c.link} />
-          <Text style={[s.bodyBold, { color: c.link }]}>운동 추가</Text>
-        </Pressable>
+        <Press accessibilityRole="button" onPress={() => setAdding(true)} style={st.addRow}>
+          <Icon name="plus" size={15} color={c.link} strokeWidth={2.6} />
+          <Text style={[st.addText, { color: c.link }]}>운동 추가</Text>
+        </Press>
       )}
+      {menu ? (
+        <Sheet open fit onClose={() => setMenu(null)} title={menu.title} c={c}>
+          <View style={[st.menu, { backgroundColor: c.card, boxShadow: c.float }]}>
+            <HomeCardLight c={c} radius={RADIUS.card} />
+            {/* 운동 중에는 남긴 세트가 완료를 정한다 — 손 체크를 풀어도 다시 읽으면 돌아와서 운동 전에만 */}
+            {sessionId ? null : (
+              <MenuItem c={c} icon="check" label={menu.done ? '완료 취소' : '완료로 표시'} onPress={() => { const r = menu; setMenu(null); void toggle(r); }} />
+            )}
+            {menu.done || !editable ? null : (
+              <MenuItem c={c} line={!sessionId} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { setMenu(null); setSwapping(menu); }} />
+            )}
+            <MenuItem c={c} line={!sessionId || !(menu.done || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
+            {canRemove(menu) ? (
+              <MenuItem c={c} line icon="trash2" danger label="목록에서 삭제" onPress={() => { const r = menu; setMenu(null); confirmRemove(r); }} />
+            ) : null}
+          </View>
+        </Sheet>
+      ) : null}
       {swapping ? (
         <SwapSheet
           open
@@ -469,9 +482,39 @@ export function PlanBody({
 
   return (
     <>
-      <Card c={c}>
-        <Text style={[s.title, { color: c.ink }]}>{plan.title.replace(/^오늘은 /, '')}</Text>
-      </Card>
+      <View style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+        <HomeCardLight c={c} radius={RADIUS.card} />
+        <View style={st.heroHead}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={st.heroLabel}>
+              {started ? <View style={[st.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
+              <Text style={[st.heroLabelText, { color: c.muted }]}>{started ? '운동 중' : '오늘 운동'}</Text>
+            </View>
+            <Text style={[st.heroTitle, { color: c.ink }]} numberOfLines={2}>
+              {plan.title.replace(/^오늘은 /, '')}
+            </Text>
+            <Text style={[st.heroSub, { color: c.muted }]}>{started ? `${doneCount} / ${all.length}종목` : `${all.length}종목 · 약 ${plan.minutes}분`}</Text>
+          </View>
+          <View style={[st.kindTile, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}>
+            <KindIcon k={KIND_ICON[plan.kind ?? 'weight']} size={34} />
+          </View>
+        </View>
+        {started ? (
+          <View style={[st.heroBar, { backgroundColor: c.page }]}>
+            <View style={{ height: '100%', borderRadius: 4, width: `${all.length ? (doneCount / all.length) * 100 : 0}%`, backgroundColor: SKY.top }} />
+          </View>
+        ) : null}
+        {data.resume ? null : (
+          <Press
+            accessibilityRole="button"
+            onPress={() => setRemake(true)}
+            style={[st.remake, { backgroundColor: withAlpha(c.link, 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha(c.link, 0.25)}` }]}
+          >
+            <Icon name="refresh-cw" size={13} color={c.link} strokeWidth={2.6} />
+            <Text style={[st.remakeText, { color: c.link }]}>다시 만들기</Text>
+          </Press>
+        )}
+      </View>
       {plan.autoPain || plan.cut || plan.droppedForSafety > 0 ? (
         <Card c={c}>
           {plan.autoPain ? (
@@ -497,11 +540,6 @@ export function PlanBody({
           ) : null}
         </Card>
       ) : null}
-      {data.resume ? null : (
-        <View style={{ paddingHorizontal: 4 }}>
-          <LinkRow c={c} label="조건 바꿔 다시 만들기" onPress={() => setRemake(true)} />
-        </View>
-      )}
 
       {/* 조건 바꿔 다시 만들기 — 웹은 접이, 앱은 시트. 웹처럼 '오늘 하고 싶은 운동' 카드가 폼 위에 선다 */}
       {remake ? (
@@ -541,109 +579,97 @@ export function PlanBody({
   );
 }
 
-/** 운동 한 줄 — 누르면 체크, 왼쪽으로 밀면 [즐겨찾기 | 빼기](웹 휴대폰 SwipeRow — 공통 틀 ~/shell/swipe-row), 밑에 지난번 · 영상(웹 CheckRow + RowFooter) */
+/* 일정 그림 종류 — 트레이닝 탭 카드와 같은 판정(서버 plan.kind). 옛 서버 답이면 아령 */
+const KIND_ICON: Record<NonNullable<TodayPlan['kind']>, KindKey> = { weight: 'w', power: 'p', recovery: 'r' };
+
+/**
+ * 운동 한 줄(2026-12-08 김민 — 유명 운동앱처럼 정돈) — 왼쪽 사진(마치면 귀퉁이 ✓), 이름 · 처방 · 지난번, 오른쪽 별 · ⋯(완료 · 교체 · 즐겨찾기 ·
+ * 삭제). 줄을 누르면 운동 상세. 밀면 [즐겨찾기 | 빼기](웹 휴대폰 SwipeRow — 공통 틀 ~/shell/swipe-row).
+ */
 function ExerciseRow({
   r,
+  first,
   unit,
   c,
-  onToggle,
+  onOpen,
   onStar,
+  onMenu,
   onRemove,
-  onSwap,
-  onDelete,
 }: {
   r: TodayRow;
+  first: boolean;
   unit: WeightUnit;
   c: Palette;
-  onToggle: () => void;
+  onOpen: () => void;
   onStar: () => void;
-  /** 목록에서 빼기(밀어서) — 운동 진행 중에는 없음 */
+  onMenu: () => void;
   onRemove?: () => void;
-  /** 운동 시작 전 교체 — 완료한 운동은 없음 */
-  onSwap?: () => void;
-  /** 목록에서 빼기(보이는 단추) — 운동 진행 중에는 없음 */
-  onDelete?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const last = r.last ? formatAmount(r.last, unit) : null;
-  const hasVideo = Boolean(r.videoPath || r.referenceVideoId);
+  const star = '#ff9f0a';
   return (
-    <View style={st.swipe}>
-      <SwipeRow
-        actions={[
-          { label: r.favorite ? '즐겨찾기 해제' : '즐겨찾기', color: '#ff9500', onPress: onStar },
-          ...(onRemove ? [{ label: '빼기', color: '#ff3b30', onPress: onRemove }] : []),
-        ]}
-      >
-        {/* 불투명한 바탕 위에 옅은 하늘색 — 반투명 줄이면 밀 때 뒤의 단추가 비친다 */}
-        <View style={{ backgroundColor: c.card, borderRadius: 16 }}>
-        <View style={[st.ex, { backgroundColor: r.done ? `${c.action}14` : c.card, borderColor: r.done ? c.action : c.card }]}>
-          <View style={s.row}>
-            <Press
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: r.done }}
-              accessibilityLabel={r.title}
-              accessibilityActions={[
-                { name: 'favorite', label: r.favorite ? '즐겨찾기 해제' : '즐겨찾기' },
-                ...(onRemove ? [{ name: 'remove', label: '목록에서 빼기' }] : []),
-              ]}
-              onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'favorite' ? onStar() : e.nativeEvent.actionName === 'remove' ? onRemove?.() : undefined)}
-              onPress={onToggle}
-              style={[s.row, { flex: 1, minWidth: 0, minHeight: 56 }]}
-            >
-              <SymbolView name={r.done ? 'checkmark.circle.fill' : 'circle'} size={24} tintColor={r.done ? c.sky : c.muted} />
-              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Text style={[s.bodyBold, { color: c.ink }]}>
-                  {r.title}
-                </Text>
-                <Text numberOfLines={1} style={[s.tiny, { color: c.muted }]}>
-                  {r.category}
-                  {r.manual ? ' · 직접 넣음' : ''}
-                </Text>
-                {r.prescription ? <Text style={[s.body, { color: c.ink, fontWeight: '600' }]}>{r.prescription}</Text> : null}
-                {r.reason ? <Text style={[s.tiny, { color: c.link }]}>{r.reason}</Text> : null}
-                {r.unsafe ? <Text style={[s.body, { color: c.warn }]}>오늘 몸 상태에는 권하지 않는 운동이에요</Text> : null}
-              </View>
-              {/* 사진은 오른쪽(웹 check-row 와 같다) */}
-              {r.thumbUrl ? <Thumb uri={r.thumbUrl} style={[st.thumb, { backgroundColor: c.line }]} /> : null}
-            </Press>
-          </View>
-          {last || hasVideo || onSwap || onDelete ? (
-            <View style={[s.between, s.divider, { borderTopColor: c.line, minHeight: 40 }]}>
-              <Text numberOfLines={1} style={[s.tiny, { flex: 1, color: c.muted }]}>
-                {last && r.last ? (
-                  <>
-                    지난번 {shortDate(r.last.date)} · <Text style={{ color: c.ink, fontWeight: '600' }}>{last}</Text>
-                  </>
-                ) : null}
+    <SwipeRow
+      actions={[
+        { label: r.favorite ? '즐겨찾기 해제' : '즐겨찾기', color: '#ff9500', onPress: onStar },
+        ...(onRemove ? [{ label: '빼기', color: '#ff3b30', onPress: onRemove }] : []),
+      ]}
+    >
+      <View>
+        <View style={[st.row2, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+          <Press accessibilityRole="button" accessibilityLabel={`${r.title} 영상과 설명`} onPress={onOpen} style={st.rowMain}>
+            <View>
+              {r.thumbUrl ? (
+                <Thumb uri={r.thumbUrl} style={[st.sq, { backgroundColor: c.line }]} />
+              ) : (
+                <View style={[st.sq, { backgroundColor: withAlpha(c.ink, 0.05), alignItems: 'center', justifyContent: 'center' }]}>
+                  <Icon name="dumbbell" size={22} color={c.muted} />
+                </View>
+              )}
+              <View pointerEvents="none" style={[st.sqRim, { boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.1)}` }]} />
+              {r.done ? (
+                <View style={[st.doneDot, { backgroundColor: SKY.top, borderColor: c.card }]}>
+                  <Icon name="check" size={12} color="#ffffff" strokeWidth={3.2} />
+                </View>
+              ) : null}
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text numberOfLines={2} style={[st.name, { color: c.ink }]}>
+                {r.title}
               </Text>
-              {onSwap ? (
-                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 교체`} onPress={onSwap} style={st.lineBtn}>
-                  <Text style={[s.smallBold, { color: c.link }]}>교체</Text>
-                </Press>
+              {r.prescription ? <Text style={[st.rx, { color: withAlpha(c.ink, 0.86) }]}>{r.prescription}</Text> : null}
+              {last ? (
+                <Text numberOfLines={1} style={[st.last, { color: c.muted }]}>
+                  지난번 {last}
+                </Text>
               ) : null}
-              {onDelete ? (
-                <Press accessibilityRole="button" accessibilityLabel={`${r.title} 삭제`} onPress={onDelete} style={st.lineBtn}>
-                  <Text style={[s.smallBold, { color: c.danger }]}>삭제</Text>
-                </Press>
-              ) : null}
-              {hasVideo ? (
-                <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={st.lineBtn}>
-                  <Text style={[s.smallBold, { color: c.link }]}>{open ? '접기' : '영상'}</Text>
-                </Press>
-              ) : null}
+              {r.unsafe ? <Text style={[s.tiny, { color: c.warn }]}>오늘 몸 상태에는 권하지 않는 운동이에요</Text> : null}
             </View>
-          ) : null}
-          {open ? (
-            <View style={{ gap: 10, paddingBottom: 6 }}>
-              <ExerciseMedia path={r.videoPath} referenceVideoId={r.referenceVideoId} thumbUrl={r.thumbUrl} aspectRatio={r.aspectRatio} />
-              {r.description ? <InstructionText text={r.description} c={c} /> : null}
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel={r.favorite ? `${r.title} 즐겨찾기 해제` : `${r.title} 즐겨찾기`} onPress={onStar} style={st.hit}>
+            <View style={[st.iconBtn, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}>
+            <Icon name="star" size={17} color={r.favorite ? star : c.muted} fill={r.favorite ? star : 'none'} />
             </View>
-          ) : null}
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel={`${r.title} 메뉴`} onPress={onMenu} style={st.hit}>
+            <View style={[st.iconBtn, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}>
+            <Icon name="ellipsis" size={17} color={c.ink} />
+            </View>
+          </Press>
         </View>
-        </View>
-      </SwipeRow>
-    </View>
+      </View>
+    </SwipeRow>
+  );
+}
+
+function MenuItem({ c, icon, label, onPress, danger, line }: { line?: boolean; c: Palette; icon: 'check' | 'arrow-left-right' | 'star' | 'trash2'; label: string; onPress: () => void; danger?: boolean }) {
+  const color = danger ? c.danger : c.ink;
+  return (
+    <Press accessibilityRole="button" onPress={onPress} style={[st.menuItem, line && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+      <View style={[st.menuIcon, { backgroundColor: withAlpha(danger ? c.danger : c.link, 0.12) }]}>
+        <Icon name={icon} size={17} color={danger ? c.danger : c.link} />
+      </View>
+      <Text style={[st.menuText, { color }]}>{label}</Text>
+    </Press>
   );
 }
 
@@ -761,6 +787,36 @@ const st = StyleSheet.create({
   /* 웹 check-row 의 h-14 w-20 */
   thumb: { width: 80, height: 56, borderRadius: 12 },
   swipe: { borderRadius: 16, overflow: 'hidden' },
+  hero: { borderRadius: RADIUS.card, padding: 20, gap: 14 },
+  heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  heroLabelText: { fontSize: 13, fontWeight: '700' },
+  heroTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6, marginTop: 3 },
+  heroSub: { fontSize: 14, marginTop: 3 },
+  heroBar: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  remake: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 13, borderRadius: 17 },
+  remakeText: { fontSize: 13, fontWeight: '700' },
+  section: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4, marginHorizontal: 2 },
+  sectionCount: { fontSize: 15, fontWeight: '600' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  row2: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6, paddingVertical: 12 },
+  rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  sq: { width: 64, height: 64, borderRadius: 16 },
+  sqRim: { position: 'absolute', top: 0, left: 0, width: 64, height: 64, borderRadius: 16 },
+  doneDot: { position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
+  rx: { fontSize: 14, fontWeight: '500' },
+  last: { fontSize: 13 },
+  hit: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  addRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44 },
+  addText: { fontSize: 15, fontWeight: '600' },
+  menu: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingHorizontal: 16 },
+  menuIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  menuText: { flex: 1, fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
   level: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   add: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   input: { minHeight: 80, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, textAlignVertical: 'top' },

@@ -21,6 +21,7 @@ import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/li
 import { Icon } from '~/shell/icon';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
+import { SkyButton } from '~/training/today-start';
 import { useDockBottom } from '~/coach/dock-room';
 
 /**
@@ -265,13 +266,6 @@ export default function TrainingTodayScreen() {
 
         {data.done ? (
           <DoneView done={data.done} intensity={data.note.intensity} canResume={data.screen.canResume} c={c} a={actions} />
-        ) : data.screen.canStart ? (
-          <ActionButton
-            icon="play"
-            label={data.resume ? '운동 이어서 하기' : '운동 시작'}
-            busy={starting}
-            onPress={() => void start(false)}
-          />
         ) : null}
 
         {data.programStart ? <ProgramStartView ps={data.programStart} c={c} a={actions} initialId={typeof params.program === 'string' ? params.program : undefined} /> : null}
@@ -289,12 +283,18 @@ export default function TrainingTodayScreen() {
         </View>
         </View>
       </ScrollView>
+      {!data.done && data.screen.canStart ? (
+        <View style={[st.foot, { paddingBottom: Math.max(14, inset.bottom + 6), backgroundColor: c.page, boxShadow: `0 -18px 18px -6px ${c.page}` }]}>
+          <SkyButton label={data.resume ? '이어서 하기' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 
 const st = StyleSheet.create({
+  foot: { paddingHorizontal: 16, paddingTop: 8 },
   bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 16, minHeight: 44 },
   back: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },

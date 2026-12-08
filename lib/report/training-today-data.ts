@@ -155,6 +155,8 @@ export type TodayProgramStart = {
 export type TodayPlan = {
   title: string;
   minutes: number;
+  /** 일정 그림 종류(트레이닝 탭 카드와 같은 판정 — 회복 날 잎 · 파워 번개 · 그 밖 아령). 옛 서버 답에는 없다 */
+  kind?: 'weight' | 'power' | 'recovery';
   goal: string | null;
   reason: string;
   reasons: string[];
@@ -469,6 +471,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
               plan: {
                 title: `오늘은 ${savedPlan.theme.label}`,
                 minutes: core.shownMinutes,
+                kind: savedPlan.theme.key === 'recovery' ? 'recovery' : core.preferredWorkout === '파워' ? 'power' : 'weight',
                 goal: savedPlan.goal ?? null,
                 reason: savedPlan.auto?.reason ?? savedPlan.theme.reason,
                 reasons: planReasonLines(savedPlan, { shown: shownPicks, favoriteIds: favExercises }),

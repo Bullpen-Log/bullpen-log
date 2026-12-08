@@ -18,7 +18,7 @@ import { useDockBottom } from '~/coach/dock-room';
 /**
  * 운동 상세(앱 화면, 2026-10-31 시안 02) — 운동 영상 목록의 카드 · 운동 진행의 [운동 상세]가 연다. 위에 쌓이는 화면이라 뒤로 가면
  * 목록(조건 · 보던 자리)이나 운동 진행(같은 판 · 입력 중인 세트 · 쉬는 시계)이 그대로 있다 — 이 화면은 읽기만 하고, 별 · 메모만 따로 저장한다.
- * 주소: /library/exercise/<id>[?session=<판>&today=<그 판에 배정된 구성>]. 목록에서 받은 줄을 그대로 그리고, 바로 열린 주소면 목록을 받아 찾는다.
+ * 주소: /library/exercise/<id>[?session=<판>&today=<그 판에 배정된 구성>][&from=today — 운동 일정 줄에서]. 목록에서 받은 줄을 그대로 그리고, 바로 열린 주소면 목록을 받아 찾는다.
  */
 export default function ExerciseDetailScreen() {
   const c = usePalette();
@@ -33,6 +33,8 @@ export default function ExerciseDetailScreen() {
     builder?: string;
     bname?: string;
     bsets?: string;
+    /** 'today' — 운동 일정(오늘 운동) 화면의 줄에서 열었다. 뒤로 이름만 바뀐다 */
+    from?: string;
   }>();
   const id = params.id ?? '';
   /* 워밍업 루틴에서 왔으면 그 루틴(정해 둔 모양의 종류만) — 세션 칸에 넣지 않는다 */
@@ -50,7 +52,7 @@ export default function ExerciseDetailScreen() {
       : null;
   const entry: DetailEntry = { sessionId: params.session || null, today: params.today || null, routine, builder };
   const kept = id ? recall<Exercise>(id) : null;
-  const back = entry.sessionId ? '운동으로' : routine ? routine.name : builder ? builder.name : '운동 영상';
+  const back = entry.sessionId ? '운동으로' : routine ? routine.name : builder ? builder.name : params.from === 'today' ? '오늘 운동' : '운동 영상';
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       {kept ? <Body item={kept} entry={entry} back={back} c={c} /> : <FromList id={id} entry={entry} back={back} c={c} />}
