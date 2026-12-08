@@ -35,7 +35,10 @@ module.exports = ({ config }) => {
       .filter((p) => !DUGOUT_DROP.has(Array.isArray(p) ? p[0] : p))
       .map((p) => {
         if (p === 'expo-router') return ['expo-router', { root: './src/dugout/app' }];
-        if (Array.isArray(p) && p[0] === 'expo-splash-screen') return [p[0], { ...p[1], image: './assets/dugout/splash.png' }];
+        if (Array.isArray(p) && p[0] === 'expo-splash-screen') {
+          /* 덕아웃은 예전 바탕 그대로 — 싱커만 고정 네이비(2026-12-08) */
+          return [p[0], { ...p[1], image: './assets/dugout/splash.png', backgroundColor: '#f2f2f7', dark: { backgroundColor: '#000000' } }];
+        }
         return p;
       }),
   };
