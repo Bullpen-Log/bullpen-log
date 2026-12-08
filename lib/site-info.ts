@@ -38,4 +38,12 @@ export const MODEL_CREDIT_INTRO =
 export const MODEL_CREDIT_CHANGES =
   '팔 관리 지도는 상체 근육 · 뼈 · 머리와 손만 남기고 다리와 결합 조직을 뺐어요. 전신 지도는 결합 조직만 뺐어요. 둘 다 파일을 가볍게 줄였고 근육 이름은 그대로예요. 해부학 전문가의 검토는 받지 않았어요.';
 
+/** 앱 그림 출처 — 트레이닝 탭 암케어 줄의 힘준 팔(Twemoji 1f4aa). 따옴표 안 문구는 원저작자가 정한 그대로 */
+export const ICON_CREDITS: readonly { quote: string; note: string }[] = [
+  {
+    quote: 'Copyright 2019 Twitter, Inc and other contributors. Graphics licensed under CC-BY 4.0',
+    note: 'Twemoji 1f4aa · github.com/jdecked/twemoji · 색을 빼고 면과 테두리로 다시 칠했어요',
+  },
+];
+
 export const CC_BY_SA_URL = 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko';

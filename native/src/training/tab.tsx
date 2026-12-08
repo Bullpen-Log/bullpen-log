@@ -14,16 +14,16 @@ import { rpc, RpcError } from '~/lib/rpc';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { volumeIn } from '@/lib/workout/summarize';
-import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
-import { fromApp, openCheckin } from '~/shell/web-nav';
+import { SURFACE, RADIUS, SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { recordsHref } from '~/records/intent';
 import { READABLE } from '~/lib/layout';
 import { useFocusRefresh, useOnTabActive, useRetapTop } from '~/shell/tab-pager';
 import { PageHead } from '~/shell/heading';
 import { MenuButton } from '~/shell/menu-button';
-import { Icon, type IconName } from '~/shell/icon';
+import { Icon } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
+import { PartRows } from './part-rows';
 import { ProgramCards } from './program-cards';
 import { animateNext, KindIcon, SKY, SkyButton, TodayStart, type KindKey } from './today-start';
 import { RecoveryNotice } from '~/workout/recovery-notice';
@@ -50,8 +50,6 @@ const stateOf = (card: TrainingCard): TodayState =>
 export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sharedHeader?: boolean; today: string; bottom: number; onWeb: (href: string) => void }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
-  const stackCards = Math.min(width, 760) - SPACE.side * 2 < 320 * Math.max(1, fontScale);
   const [data, setData] = useState<Loaded | null>(() => (cached?.today === today ? cached : null));
   const [error, setError] = useState<string | null>(null);
   /* 이 화면을 연 뒤 서버에서 한 번 받았나 — 받아 둔 카드의 '드릴 공 남기기'는 이미 남긴 뒤일 수 있어, 새로 받은 뒤에만 보인다 */
@@ -111,19 +109,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push((a.resume ? '/workout' : `/workout?start=${a.program ? 'program' : 'daily'}`) as Href);
   };
-  const act = (a: CardAction) => {
-    if (a.kind === 'workout') return void startWorkout(a);
-    if (a.kind === 'checkin') return openCheckin();
-    /* 암케어 따라 하기는 앱 화면 — 웹(/armcare/play/<id>)을 거치면 한 번 더 읽고 넘긴다 */
-    const armcare = /^\/armcare\/play\/([\w-]+)(\?.*)?$/.exec(a.href);
-    if (armcare) return router.push(fromApp(`/armcare/${armcare[1]}${armcare[2] ?? ''}`) as Href);
-    /* 메카닉 따라 하기도 앱 화면(앱 판 4) */
-    const mech = /^\/mechanics\/play(\?.*)?$/.exec(a.href);
-    if (mech) return router.push(fromApp(`/mechanics${mech[1] ?? ''}`) as Href);
-    onWeb(a.href);
-  };
-
-  /* 카드를 누르면 그 앱의 전체 화면 — 모두 앱 화면이다 */
+  /* 카드 · 줄을 누르면 그 앱의 전체 화면 — 모두 앱 화면이다. 암케어 · 메카닉은 늘 이 화면으로 들어가 시작 · 이어하기를 안에서 한다 */
   const openPart = (app: TrainingPart) => {
     if (app === 'today') return router.push({ pathname: '/training-today' as Href as never, params: { today } });
     if (app === 'armcare') return router.push('/training-armcare' as Href);
@@ -177,24 +163,16 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       ) : null}
 
       {armcare || mechanics ? (
-        <View style={[styles.pair, stackCards && styles.pairStack]}>
-          {/* 출시 전 베타로 잠긴 것(암케어 · 메커니즘)은 카드째 자물쇠 덮개 — 구속 측정 · ABS 와 같은 모양, 누르면 안내만(shell/locked.tsx LockCover) */}
-          {armcare ? (
-            <LockCover locked={!canOpen('/training-armcare', release)} label="암케어" radius={RADIUS.card} style={stackCards ? undefined : { flex: 1 }}>
-              <MiniCard stacked={stackCards} card={armcare} title="암케어" glyph="shield-plus" fallback="루틴 보기" onPress={() => (armcare.action ? act(armcare.action) : openPart('armcare'))} onOpen={() => openPart('armcare')} />
-            </LockCover>
-          ) : null}
-          {mechanics ? (
-            <LockCover locked={!canOpen('/training-mechanics', release)} label="메커니즘" radius={RADIUS.card} style={stackCards ? undefined : { flex: 1 }}>
-              <MiniCard stacked={stackCards} card={mechanics} title="메커니즘" glyph="focus" fallback="프로그램 보기" onPress={() => (mechanics.action ? act(mechanics.action) : openPart('mechanics'))} onOpen={() => openPart('mechanics')} />
-            </LockCover>
-          ) : null}
-        </View>
+        /* 출시 전 베타로 잠긴 줄은 자물쇠 덮개(shell/locked.tsx LockCover) — 누르면 안내만 */
+        <PartRows
+          armcare={armcare}
+          mechanics={mechanics}
+          lockArmcare={!canOpen('/training-armcare', release)}
+          lockMechanics={!canOpen('/training-mechanics', release)}
+          onOpen={openPart}
+        />
       ) : data ? null : (
-        <View style={[styles.pair, stackCards && styles.pairStack]}>
-          <Pulse style={[styles.skel, { flex: stackCards ? undefined : 1, height: 132, backgroundColor: c.line }]} />
-          <Pulse style={[styles.skel, { flex: stackCards ? undefined : 1, height: 132, backgroundColor: c.line }]} />
-        </View>
+        <Pulse style={[styles.skel, { height: 168, backgroundColor: c.line }]} />
       )}
       {/* 웹 트레이닝 홈의 드릴 공 줄과 같은 부품 — 메카닉 드릴로 던진 공을 투구 기록에 남기라는 한 줄 */}
       {fresh && mechanics?.throwNote ? <ThrowNoteCard note={mechanics.throwNote} c={c} /> : null}
@@ -205,25 +183,22 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       <View style={[styles.library, { backgroundColor: c.card, boxShadow: c.float }]}>
         {(
           [
-            { href: '/library/training', title: '운동 영상', sub: '운동 찾기 · 즐겨찾기', icon: 'clapperboard' },
-            { href: '/library/mechanics', title: '투구 드릴', sub: '메커니즘 요소별 드릴 영상', icon: 'target' },
+            { href: '/library/training', title: '운동 영상', icon: 'clapperboard' },
+            { href: '/library/mechanics', title: '투구 드릴', icon: 'target' },
           ] as const
         ).map((it, i) => (
           <LockCover key={it.href} locked={!canOpen(it.href, release)} label={it.title} radius={0}>
           <Press
             accessibilityRole="button"
-            accessibilityLabel={`${it.title}, ${it.sub}`}
+            accessibilityLabel={it.title}
             onPress={() => router.push(it.href as Href)}
             style={[styles.video, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
           >
             <View style={[styles.videoIcon, { backgroundColor: withAlpha(c.link, 0.12) }]}>
-              <Icon name={it.icon} size={22} color={c.link} />
+              <Icon name={it.icon} size={18} color={c.link} />
             </View>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[TYPE.card, { color: c.ink }]}>{it.title}</Text>
-              <Text style={{ color: c.muted, fontSize: 13 }}>{it.sub}</Text>
-            </View>
-            <Icon name="chevron-right" size={18} color={c.muted} />
+            <Text style={[styles.videoTitle, { color: c.ink }]}>{it.title}</Text>
+            <Icon name="chevron-right" size={16} color={c.muted} />
           </Press>
           </LockCover>
         ))}
@@ -427,59 +402,6 @@ function StepBar({ index, total }: { index: number; total: number }) {
   );
 }
 
-/** 암케어 · 메커니즘 — 이름 · 그림 칩, 오늘 할 것 한 줄(서버 글 그대로), 밑에 누르면 할 일. 카드 전체가 그 한 일이다 */
-function MiniCard({
-  stacked,
-  card,
-  title,
-  glyph,
-  fallback,
-  onPress,
-  onOpen,
-}: {
-  stacked: boolean;
-  card: TrainingCard;
-  title: string;
-  glyph: IconName;
-  fallback: string;
-  onPress: () => void;
-  onOpen: () => void;
-}) {
-  const c = usePalette();
-  const label = card.action ? (card.action.kind === 'workout' ? '시작' : card.action.label) : fallback;
-  const tone = card.tone === 'warn' ? c.warn : card.tone === 'done' ? c.ok : c.ink;
-  return (
-    <Press
-      card
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${card.status}. ${label}`}
-      accessibilityActions={[{ name: 'longpress', label: `${title} 전체 보기` }]}
-      onAccessibilityAction={onOpen}
-      onPress={onPress}
-      onLongPress={onOpen}
-      style={[stacked ? styles.miniStack : styles.mini, { backgroundColor: c.card, boxShadow: c.float }]}
-    >
-      <HomeCardLight c={c} radius={RADIUS.card} />
-      <View style={styles.miniHead}>
-        <Text style={[TYPE.card, { color: c.ink, flex: 1 }]}>{title}</Text>
-        <View style={[styles.miniIcon, { backgroundColor: withAlpha(c.link, 0.12) }]}>
-          <Icon name={glyph} size={17} color={c.link} />
-        </View>
-      </View>
-      <Text style={[TYPE.buttonCompact, { color: tone }, card.tone === 'warn' && [styles.warning, { backgroundColor: c.warnBg }]]}>
-        {card.tone === 'done' ? '✓ ' : ''}
-        {card.status}
-      </Text>
-      <View style={styles.miniFoot}>
-        <Text style={{ color: c.muted, fontSize: 13, flex: 1 }}>
-          {label}
-        </Text>
-        <Icon name="chevron-right" size={15} color={c.muted} />
-      </View>
-    </Press>
-  );
-}
-
 const styles = StyleSheet.create({
   skel: { borderRadius: 24 },
   hero: { ...SURFACE.card, gap: SPACE.gap },
@@ -503,17 +425,10 @@ const styles = StyleSheet.create({
   statCaption: { position: 'absolute', left: 0, right: 0, bottom: 6, textAlign: 'center', fontSize: 10, fontWeight: '700' },
   linkRow: { minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: -4 },
   linkText: { fontSize: 14, fontWeight: '600' },
-  pairStack: { flexDirection: 'column' },
-  badge: { position: 'absolute', right: 2, bottom: 2, width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  pair: { flexDirection: 'row', gap: 12, alignItems: 'stretch' },
-  miniStack: { minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
-  mini: { flex: 1, minWidth: 0, minHeight: 132, borderRadius: RADIUS.card, padding: 16, gap: 8 },
   warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
-  miniHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  miniIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  miniFoot: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 'auto', minHeight: 24 },
   library: { borderRadius: RADIUS.card },
-  video: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, minHeight: 76 },
-  videoIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  video: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 },
+  videoIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  videoTitle: { flex: 1, fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
 });
 

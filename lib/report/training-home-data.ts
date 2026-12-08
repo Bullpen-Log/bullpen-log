@@ -52,6 +52,11 @@ export type TrainingCard = {
   /** 메카닉 — 드릴로 던진 공을 투구 기록에 남기라는 한 줄 */
   throwNote?: DrillThrowNote | null;
   /**
+   * 암케어 · 메카닉 줄(2026-12-08 앱 트레이닝 탭 두 줄 카드)의 링 칸 — 할 것이 있는 날만: 모두 · 마친 수. 없으면 링은 마친 날만 다 찬다.
+   * 옛 앱은 안 읽는다.
+   */
+  row?: { total: number; done: number } | null;
+  /**
    * 오늘 운동 카드의 상태(2026-10-29 앱 트레이닝 탭 — 상태마다 주 단추 하나). 옛 앱은 이 칸을 모르고 status · action 만 읽는다.
    * none 일정 없음 · planned 할 운동 있음 · active 운동 중 · done 마침 · rest 쉬는 날(멈춤 · 남은 운동 없음)
    */
@@ -266,6 +271,7 @@ export async function armcareCardData(user: HomeUser, today: Date): Promise<Trai
   return card('armcare', `${label} · ${items.length}개 · 약 ${data.routine.estimatedMinutes}분`, {
     action: { kind: 'link', href: `/armcare/play/today?d=${data.todayKey}`, label: done > 0 ? '이어서' : '시작' },
     gap,
+    row: { total: items.length, done },
   });
 }
 
@@ -297,7 +303,7 @@ export async function mechanicsCardData(userId: string): Promise<TrainingCard> {
   if (program.blockers.length)
     return card('mechanics', program.blockers[0], {
       tone: 'warn',
-      action: { kind: 'link', href: '/training?view=mechanics', label: '필수 드릴·장비 확인' },
+      action: { kind: 'link', href: '/training?view=mechanics', label: '장비 확인' },
       bars,
       throwNote,
     });
@@ -345,6 +351,13 @@ export async function mechanicsCardData(userId: string): Promise<TrainingCard> {
           : null,
       bars,
       throwNote,
+      row:
+        completed || program.finishedToday || session.length === 0
+          ? null
+          : {
+              total: session.length,
+              done: session.filter((s) => done.has(s.guideId)).length,
+            },
     }
   );
 }

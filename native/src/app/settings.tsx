@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LENGTH_UNITS, SPEED_UNITS, WEIGHT_UNITS } from '@/lib/units';
-import { CC_BY_SA_URL, CONTACT, MEDICAL_NOTICE, MODEL_CREDIT_CHANGES, MODEL_CREDIT_INTRO, MODEL_CREDITS } from '@/lib/site-info';
+import { CC_BY_SA_URL, CONTACT, ICON_CREDITS, MEDICAL_NOTICE, MODEL_CREDIT_CHANGES, MODEL_CREDIT_INTRO, MODEL_CREDITS } from '@/lib/site-info';
 import { Bar } from '~/community/parts';
 import { setPref, usePrefs, type Prefs } from '~/lib/prefs';
 import { SITE_URL } from '~/lib/site';
@@ -70,7 +70,7 @@ export default function SettingsScreen() {
             <Row label="이용약관" onPress={() => open('/terms')} c={c} />
             <Row label="개인정보 처리방침" onPress={() => open('/privacy')} c={c} />
             <Row label="3D 분석 국외 이전 동의" onPress={() => router.push('/lab/consent' as Href)} c={c} />
-            <Row label="3D 모델 출처" onPress={() => setSheet('credits')} c={c} />
+            <Row label="그림 · 3D 모델 출처" onPress={() => setSheet('credits')} c={c} />
             <Row label="문의하기" onPress={() => void Linking.openURL(`mailto:${CONTACT}`).catch(() => undefined)} c={c} last />
           </View>
         </Section>
@@ -89,7 +89,7 @@ export default function SettingsScreen() {
           <View accessibilityViewIsModal style={[st.sheet, { backgroundColor: c.card, paddingBottom: inset.bottom + 18 }]}>
             {sheet === 'credits' ? (
               <>
-                <Text accessibilityRole="header" style={[st.sheetTitle, { color: c.ink }]}>3D 모델 출처</Text>
+                <Text accessibilityRole="header" style={[st.sheetTitle, { color: c.ink }]}>그림 · 3D 모델 출처</Text>
                 <ScrollView contentContainerStyle={{ gap: 12 }}>
                   <Text style={[st.sheetText, { color: c.muted }]}>{MODEL_CREDIT_INTRO}</Text>
                   {MODEL_CREDITS.map((cr) => (
@@ -103,6 +103,13 @@ export default function SettingsScreen() {
                   <Pressable accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(CC_BY_SA_URL).catch(() => undefined)} style={{ paddingVertical: 8 }}>
                     <Text style={[st.sheetText, { color: c.link, fontWeight: '600' }]}>CC BY-SA 4.0 라이선스 전문 ›</Text>
                   </Pressable>
+                  <Text style={[st.sheetText, { color: c.ink, fontWeight: '700' }]}>그림</Text>
+                  {ICON_CREDITS.map((cr) => (
+                    <View key={cr.quote} style={{ gap: 2 }}>
+                      <Text selectable style={[st.sheetText, { color: c.ink }]}>“{cr.quote}”</Text>
+                      <Text selectable style={[st.note, { color: c.muted }]}>{cr.note}</Text>
+                    </View>
+                  ))}
                 </ScrollView>
               </>
             ) : sheet === 'app' ? (
