@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { AccessibilityInfo, Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -738,7 +738,7 @@ function TypeStep({
 /** 공 수 칸 — 칸 어디를 눌러도 키패드, 적힌 숫자는 다 골라져 치면 바로 바뀐다. 적는 대로 숫자 자도 따라간다 */
 function CountField({ c, label, value, onChange, size = 44 }: { c: Palette; label: string; value: string; onChange: (s: string) => void; size?: number }) {
   const [focus, setFocus] = useState(false);
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   return (
     <View style={styles.countCenter}>
       <Pressable
