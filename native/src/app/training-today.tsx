@@ -214,17 +214,8 @@ export default function TrainingTodayScreen() {
   const wide = cols.two;
   const makeCard = b.kind === 'make' || b.kind === 'empty' ? (
     <MakeCard
-      prefs={data.prefs}
       today={data.today}
-      make={b.make}
-      head={b.kind === 'make' ? '오늘 운동 만들기' : '만들어 둔 일정에 남은 운동이 없어요'}
-      note={
-        b.kind === 'make'
-          ? b.stale
-          : b.dropped
-            ? '몸 상태가 바뀌어 무리인 운동이 모두 빠졌어요.'
-            : '지금 할 수 있는 운동이 아직 없어요.'
-      }
+      note={b.kind === 'make' ? b.stale : b.dropped ? '몸 상태가 바뀌어 무리인 운동이 모두 빠졌어요.' : '만들어 둔 일정에 남은 운동이 없어요.'}
       c={c}
       a={actions}
     />
@@ -275,9 +266,9 @@ export default function TrainingTodayScreen() {
         <View style={columnCell(wide, 1, GAP)}>
 
         {b.kind === 'halted' ? (
-          <HaltedCard reason={b.reason} c={c} a={actions} />
+          <HaltedCard reason={b.reason} checkin={b.checkin} c={c} a={actions} />
         ) : b.kind === 'plan' ? (
-          <PlanBody plan={b.plan} make={b.make} data={data} c={c} a={actions} />
+          <PlanBody plan={b.plan} data={data} c={c} a={actions} />
         ) : showMakeFirst ? null : makeCard}
         </View>
         </View>

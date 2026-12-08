@@ -448,7 +448,7 @@ function Run({
   c,
 }: RunPayload & { c: Palette }) {
   const inset = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { width: winW, height } = useWindowDimensions();
   /* 아이패드 — 바닥 막대 안 단추를 본문 폭으로(~/lib/layout) */
   const barSide = useBarSide(12);
   /* 낮은 화면(아이폰 SE) — 숫자판을 연 동안 판 · 무게 · 횟수 · [세트 완료]가 한 화면에 들어오게(웹 short:) */
@@ -463,6 +463,17 @@ function Run({
   const unsent = useMemo(() => pending.filter((p) => !p.held), [pending]);
   const heldSets = useMemo(() => pending.filter((p) => p.held), [pending]);
   const [offline, setOffline] = useState(false);
+  /*
+   * '보내는 중' 띠는 오래 걸릴 때만 — 신호가 좋아도 세트마다 띠가 떴다 사라지며 화면이 튀었다(2026-12-08 점검 15). 가장 오래된 못 보낸 세트가
+   * 2.5초 넘게 남으면 보인다. 신호 없음 · 폰 저장 실패는 바로.
+   */
+  const oldestUnsent = unsent.length > 0 ? `${unsent[0].exerciseId}:${unsent[0].setNo}:${unsent[0].recordedAt}` : null;
+  const [slowUnsent, setSlowUnsent] = useState<string | null>(null);
+  useEffect(() => {
+    if (!oldestUnsent) return;
+    const t = setTimeout(() => setSlowUnsent(oldestUnsent), 2500);
+    return () => clearTimeout(t);
+  }, [oldestUnsent]);
   /* 목록은 상태로 — 순서를 바꾸거나 빼거나 바꿔 넣는다(서버가 다시 그리지 않는다) */
   const [list, setList] = useState<RunExercise[]>(exercises);
   const [at, setAt] = useState(0);
@@ -863,9 +874,15 @@ function Run({
 
   const save = () => {
     setError(null);
+    /*
+     * 빈 칸은 흐린 글로 남긴다 — 흐린 목표대로 했는데 칸마다 + 를 한 번 더 눌러야 했다(2026-12-08 점검 8). 칸을 미리 채우지는 않는다(김민).
+     * 무게는 꼭 적는 운동만 — 무게가 선택인 운동(맨몸 + 덧단 무게)을 비워 두면 맨몸으로 한 것이라 지난 무게를 채우면 틀린다.
+     */
+    const wText = weight === '' && kgNeeded ? (weightHint ?? '') : weight;
+    const cText = count === '' ? (countHint ?? '') : count;
     /* 적은 값은 고른 단위 — 저장은 kg, 소수 둘째 자리까지(135lb 가 134.9lb 로 돌아오지 않게) */
-    const w = !kgShown || weight === '' ? null : storedKg(fromWeight(Number(weight), wUnit));
-    const n = noInput ? plannedAmount(ex) : count === '' ? null : Number(count);
+    const w = !kgShown || wText === '' ? null : storedKg(fromWeight(Number(wText), wUnit));
+    const n = noInput ? plannedAmount(ex) : cText === '' ? null : Number(cText);
     if (kgNeeded && (w == null || w <= 0)) {
       setError('무게를 적어 주세요.');
       setField('weight');
@@ -1379,6 +1396,11 @@ function Run({
   const shown = (kg: number) => (wUnit === 'lb' ? roundForDisplay(kg, 'lb', weightKindOf(ex.equipment)) : kg);
   /* 영상 — 있으면 늘 위에 크게(2026-12-08 김민: 기본으로 보이게). 예전엔 첫 세트 뒤 작은 칸으로 접었다 */
   const hasVideo = Boolean(ex.videoPath || ex.referenceVideoId);
+  /*
+   * 영상 높이 — 원래 비율 그대로 크게 두되 작은 폰(높이 760 밑)은 화면의 약 40% 까지(2026-12-08 점검 14: SE 처럼 작은 폰에서 세로 영상이 화면을 다 차지해 운동을 옮길
+   * 때마다 이름 · 세트를 내려서 봐야 했다). 원래 높이보다 크게 하지 않는다(가로 영상에 검은 띠가 생기지 않게).
+   */
+  const videoHeight = Math.min(Math.round((winW - 32) / (ex.aspectRatio ?? (ex.videoPath ? 9 / 16 : 16 / 9))), height < 760 ? Math.round(height * 0.42) : 420);
   /* 처방 밑 '지난번' 한 줄 */
   /* 지난번 양을 모르면(시간 운동인데 횟수만 남은 옛 기록 등) 줄을 안 보인다 — '지난번 ?'가 떴다 */
   const lastAmount = ex.last ? (ex.isHold ? (ex.last.holdSecondsDone != null ? formatSeconds(ex.last.holdSecondsDone) : null) : ex.last.repsDone != null ? `${ex.last.repsDone}회` : null) : null;
@@ -1463,7 +1485,7 @@ function Run({
           못 보낸 세트가 있을 때만. 폰 저장소에 쓴 것이 확인된 때만 '폰에 저장해 두었다'고 말한다 — 저장소 쓰기가 실패하면 메모리에만 있어
           앱을 닫으면 사라질 수 있다(시안 07 '이 기기 저장 실패')
         */}
-        {unsent.length > 0 ? (
+        {unsent.length > 0 && (persistFailed || offline || slowUnsent === oldestUnsent) ? (
           <View accessibilityRole="alert" style={[s.banner, { backgroundColor: persistFailed ? c.danger + '14' : offline ? c.warnBg : c.chip, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
             <SymbolView name="icloud.slash" size={16} tintColor={persistFailed ? c.danger : offline ? c.warn : c.muted} />
             <Text style={[s.small, { flex: 1, color: persistFailed ? c.danger : offline ? c.warn : c.muted }]}>
@@ -1506,7 +1528,7 @@ function Run({
           {/* 영상 — 운동마다 새 재생기(앞 운동 영상이 이어 돌지 않게) */}
           {hasVideo ? (
             <View style={s.video}>
-              <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
+              <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} height={videoHeight} />
             </View>
           ) : null}
           <View style={s.titleRow}>
@@ -1618,11 +1640,7 @@ function Run({
                         <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
                       ) : null}
                     </View>
-                    {(() => {
-                      const p = prevOf(i);
-                      const t = p ? prevText(p) : null;
-                      return t ? <Text style={[s.prev, { color: c.muted }]}>지난 {t}</Text> : null;
-                    })()}
+                    {/* '지난'은 지금 줄 칩에만 — 남긴 줄에도 붙으면 방금 값이 잘렸다(2026-12-08 점검 16) */}
                     {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
                     {x.rir != null ? <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text> : null}
                     {x.held ? (

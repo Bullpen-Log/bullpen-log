@@ -29,6 +29,7 @@ export function ExerciseMedia({
   thumbUrl,
   aspectRatio,
   compact = false,
+  height,
   c,
 }: {
   path: string | null;
@@ -40,6 +41,8 @@ export function ExerciseMedia({
    * [영상 접기]로 다시 띠로. 영상이 없으면 한 줄 안내(설명 · 수행은 그대로 쓸 수 있다).
    */
   compact?: boolean;
+  /** 영상 칸 높이 상한(기본 420) — 운동 화면이 작은 폰에서 줄인다(2026-12-08 점검 14: 영상이 화면을 다 차지해 이름 · 세트가 밀렸다) */
+  height?: number;
   c?: Palette;
 }) {
   const [play, setPlay] = useState(false);
@@ -90,10 +93,10 @@ export function ExerciseMedia({
       </Press>
     );
   }
-  if (play && hasVideo) return <ExerciseVideo path={path} referenceVideoId={referenceVideoId} aspectRatio={aspectRatio} />;
+  if (play && hasVideo) return <ExerciseVideo path={path} referenceVideoId={referenceVideoId} aspectRatio={aspectRatio} height={height} />;
   if (!hasVideo && !thumbUrl) return null;
   /* ExerciseVideo 와 같은 비율 — 직접 찍은 영상은 세로, 유튜브는 가로 */
-  const box = [s.media, { aspectRatio: aspectRatio ?? (path ? 9 / 16 : 16 / 9) }];
+  const box = [s.media, { aspectRatio: aspectRatio ?? (path ? 9 / 16 : 16 / 9) }, height != null && { maxHeight: height }];
   const thumb = thumbUrl ? <Thumb uri={thumbUrl} style={StyleSheet.absoluteFill} /> : null;
   if (!hasVideo) return <View style={box}>{thumb}</View>;
   return (

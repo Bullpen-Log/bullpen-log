@@ -1,13 +1,11 @@
-import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { BODY_PARTS, EXERCISE_EQUIPMENT, INTENSITY_LEVELS, bodyGroups, equipmentDisplayName } from '@/lib/exercise-meta';
 import { equipmentConditions, equipmentSearchTags, equipmentSummary } from '@/lib/equipment-requirements';
 import { matchesSearch, withJosa } from '@/lib/korean';
-import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
-import type { TodayMake, TodayPickItem } from '@/lib/report/training-today-data';
+import type { TodayPickItem } from '@/lib/report/training-today-data';
 import { act, leave } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
@@ -15,159 +13,10 @@ import { Chip, LinkRow, s, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 
 /**
- * 트레이닝 '운동' 화면의 일정 고치기 — 웹 components/training-forms.tsx 의 PlanForm(자동 맞춤)과 app/(app)/training/add-exercise.tsx
- * (운동 추가 창)를 옮겼다. 서버 동작은 웹과 같다: 만들기는 training-setup.generateAppTodayPlan(웹 폼과 같은 칸 줄 → generateTodayPlan), 더하기는
- * plan-edit.addToTodayPlan. 목록 · 경고는 웹 페이지와 같은 셈(lib/report/training-today-data.ts).
+ * 트레이닝 '운동' 화면의 운동 추가 창 — 웹 app/(app)/training/add-exercise.tsx 를 옮겼다. 더하기는 plan-edit.addToTodayPlan(운동 중이면 그 판에
+ * workout.changeSessionExercise). 일정 만들기 · 다시 만들기는 트레이닝 탭과 같은 '오늘 뭐 할까요?'(~/training/today-start — 2026-12-08 점검 10 · 11:
+ * 예전 폼은 탭과 모양 · 말 · 차례가 달랐고 부하가 높으면 '부하 지수 1.42 … 컨디셔닝 어때요?'를 띄웠다).
  */
-
-/* ----------------------------- 일정 만들기 폼 ----------------------------- */
-
-/**
- * 일정 만들기 — 체크인이 없으면 체크인 먼저, 아니면 자동 맞춤(목표 · 시간 · 부위는 앱이, 장비는 사람이). '직접 고르기'는 '오늘 하고 싶은 운동'
- * 카드와 겹쳐 2026-10-20 뺐다(김민) — 부위 고르기는 그 카드로 옮겼다. 오늘 쓸 수 있는 장비는 처음엔 모두 켜 둔다(가진 장비 설정을 없앰).
- * generated 면 '다시 만들기' 글. onLeave 는 체크인 화면으로 가기 전에 시트를 닫는 길(시트가 열린 채 다른 화면을 열면 시트 밑에 깔린다).
- */
-export function PlanForm({
-  make,
-  generated,
-  c,
-  a,
-  onLeave,
-}: {
-  make: TodayMake;
-  generated: boolean;
-  c: Palette;
-  a: TodayActions;
-  onLeave?: () => void;
-}) {
-  /* 오늘 이미 골랐으면(다시 만들기) 그 선택, 아니면 모두 켠 채로 시작 */
-  const [on, setOn] = useState<string[]>(() => {
-    const today = make.selected.filter((n) => make.equipment.includes(n));
-    return make.selected.length > 0 ? today : [...make.equipment];
-  });
-  /* 오늘 운동 시간 — null 이면 앱이 정한다(자동) */
-  const [minutes, setMinutes] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  if (!make.checkedIn)
-    return (
-      <View style={[s.box, { backgroundColor: c.page, gap: 8 }]}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>오늘 체크인을 먼저 남겨 주세요</Text>
-        <Text style={[s.small, { color: c.muted }]}>20초면 돼요. 남기면 바로 오늘 운동 일정을 만들 수 있어요.</Text>
-        <ActionButton
-          label="체크인하기 ›"
-          onPress={() => {
-            onLeave?.();
-            a.checkin();
-          }}
-        />
-      </View>
-    );
-
-  const clash = make.clash;
-  const pick = () => void Haptics.selectionAsync();
-
-  const send = (keepWorkout: boolean) => {
-    setBusy(true);
-    setError(null);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const fields: [string, string][] = [
-      ['mode', 'auto'],
-      ...(minutes != null ? [['minutes', String(minutes)] as [string, string]] : []),
-      ...(keepWorkout ? [['keepWorkout', '1'] as [string, string]] : []),
-      ...on.map((n) => ['availableEquipment', n] as [string, string]),
-    ];
-    void a.generate(fields).then((err) => {
-      setBusy(false);
-      setError(err);
-      if (!err) onLeave?.();
-    });
-  };
-
-  /* 웨이트 · 파워를 골랐는데 부하가 높은 날 — 컨디셔닝을 권하고, 그대로 가면 고른 운동으로 짠다(2026-11-26 김민) */
-  const submit = () => {
-    if (busy) return;
-    const w = make.loadWarn;
-    if (!w) return send(false);
-    Alert.alert(
-      '운동 부하가 높아요',
-      `운동 부하 지수${w.ratio != null ? ` ${w.ratio.toFixed(2)}` : ''}(${w.label}). 오늘은 컨디셔닝 어때요?`,
-      [
-        { text: '컨디셔닝', onPress: () => send(false) },
-        { text: `${w.kind} 그대로`, onPress: () => send(true) },
-      ]
-    );
-  };
-
-  return (
-    <View style={{ gap: 14 }}>
-      {clash ? (
-        <View style={[s.box, { backgroundColor: c.warnBg, gap: 4 }]}>
-          <Text style={[s.bodyBold, { color: c.warn }]}>
-            {clash.kind} 운동을 하고 싶다고 하셨는데, {clash.reason}.
-          </Text>
-          <Text style={[s.small, { color: c.warn }]}>그래서 몸 상태에 맞춰 {clash.fallbackLabel} 위주로 만들어요.</Text>
-        </View>
-      ) : null}
-
-      <Field c={c} label="운동 시간">
-        <View style={s.chips}>
-          {[null, ...WORKOUT_MINUTES_CHOICES].map((m) => (
-            <Chip
-              key={m ?? 'auto'}
-              c={c}
-              label={m == null ? '자동' : `${m}분`}
-              on={minutes === m}
-              onPress={() => {
-                pick();
-                setMinutes(m);
-              }}
-            />
-          ))}
-        </View>
-      </Field>
-
-      {make.equipment.length > 0 ? (
-        <Field c={c} label="오늘 쓸 수 있는 장비">
-          <View style={s.chips}>
-            {make.equipment.map((n) => (
-              <Chip
-                key={n}
-                c={c}
-                label={equipmentDisplayName(n)}
-                on={on.includes(n)}
-                onPress={() => {
-                  pick();
-                  setOn((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
-                }}
-              />
-            ))}
-          </View>
-        </Field>
-      ) : null}
-
-      {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-      <ActionButton
-        busy={busy}
-        label={busy ? '운동 구성 중…' : generated ? '운동 다시 만들기' : '오늘 운동 만들기'}
-        onPress={submit}
-      />
-    </View>
-  );
-}
-
-function Field({ c, label, hint, children }: { c: Palette; label: string; hint?: string; children: ReactNode }) {
-  return (
-    <View style={{ gap: 8 }}>
-      <View style={{ gap: 2 }}>
-        <Text style={[s.smallBold, { color: c.ink }]}>{label}</Text>
-        {hint ? <Text style={[s.tiny, { color: c.muted }]}>{hint}</Text> : null}
-      </View>
-      {children}
-    </View>
-  );
-}
 
 /* ----------------------------- 운동 추가 창 ----------------------------- */
 

@@ -65,8 +65,11 @@ function timedOf(note: string | null): { rounds: number; seconds: number } | nul
   return { rounds: sets * (/좌우|양쪽/.test(text) ? 2 : 1), seconds };
 }
 
-/** 줄 타이머 — 한 번에 한 줄. done = 끝낸 세트 수, running = 세트가 도는 중(세트 사이에는 멈춰 다음 누름을 기다린다) */
-type Timer = { key: string; rounds: number; seconds: number; done: number; running: boolean };
+/**
+ * 줄 타이머 — 한 번에 한 줄. done = 끝낸 세트 수, running = 세트가 도는 중(세트 사이에는 멈춰 다음 누름을 기다린다), remain = 도는 중에 멈춘
+ * 세트의 남은 초(다시 누르면 거기서 이어 센다 — 없으면 그 세트를 처음부터)
+ */
+type Timer = { key: string; rounds: number; seconds: number; done: number; running: boolean; remain?: number };
 
 const saveChecks = (draftKey: string | null, checks: ReadonlySet<string>) => {
   if (draftKey) void AsyncStorage.setItem(draftKey, JSON.stringify([...checks])).catch(() => undefined);
@@ -150,7 +153,7 @@ export default function WarmupScreen() {
   /* 도는 세트를 센다 — 끝나면 떨림, 마지막 세트면 그 줄을 체크(이미 체크했으면 그대로) */
   useEffect(() => {
     if (!timer?.running) return;
-    const endAt = Date.now() + timer.seconds * 1000;
+    const endAt = Date.now() + (timer.remain ?? timer.seconds) * 1000;
     const id = setInterval(() => {
       const ms = endAt - Date.now();
       setLeft(Math.max(0, Math.ceil(ms / 1000)));
@@ -158,7 +161,7 @@ export default function WarmupScreen() {
       clearInterval(id);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const sets = timer.done + 1;
-      if (sets < timer.rounds) return setTimer({ ...timer, done: sets, running: false });
+      if (sets < timer.rounds) return setTimer({ ...timer, done: sets, running: false, remain: undefined });
       setTimer(null);
       setDone((prev) => {
         if (prev.has(timer.key)) return prev;
@@ -170,14 +173,20 @@ export default function WarmupScreen() {
     return () => clearInterval(id);
   }, [timer, draftKey]);
 
-  /** 줄 타이머 누름 — 멈춰 있으면 다음 세트를 시작, 도는 중이면 그 세트를 멈춘다(끝낸 세트 수는 그대로). 다른 줄을 누르면 그 줄로 바뀐다 */
+  /**
+   * 줄 타이머 누름 — 도는 중이면 그 세트를 멈추고(남은 초를 둔다), 멈춘 세트면 거기서 이어 센다. 끝낸 뒤면 다음 세트를 처음부터. 다른 줄을 누르면
+   * 그 줄로 바뀐다. 예전엔 멈췄다 다시 누르면 그 세트를 처음부터 다시 셌다(2026-12-08 점검 20).
+   */
   const pressTimer = (key: string, t: { rounds: number; seconds: number }) => {
     void Haptics.selectionAsync();
+    const same = timer?.key === key;
+    if (same && timer.running) return setTimer({ ...timer, running: false, remain: left });
+    if (same && timer.remain != null) {
+      setLeft(timer.remain);
+      return setTimer({ ...timer, running: true });
+    }
     setLeft(t.seconds);
-    setTimer((prev) => {
-      if (prev?.key === key && prev.running) return { ...prev, running: false };
-      return { key, ...t, done: prev?.key === key ? prev.done : 0, running: true };
-    });
+    setTimer({ key, ...t, done: same ? timer.done : 0, running: true });
   };
 
   /** 답을 못 받았을 때 — 판을 다시 읽어 이미 본운동을 시작했으면 이어 간다. 아직이면 다시 누를 수 있게 */
@@ -319,6 +328,7 @@ export default function WarmupScreen() {
                                 rounds: timed.rounds,
                                 done: mine?.done ?? 0,
                                 left: mine?.running ? left : null,
+                                paused: mine && !mine.running ? (mine.remain ?? null) : null,
                                 onPress: () => pressTimer(key, timed),
                               }
                             : null
@@ -403,7 +413,7 @@ function Row({
   onToggle: () => void;
   onOpen: () => void;
   /** 시간 줄의 타이머 — left = 도는 세트의 남은 초(멈춰 있으면 null), done = 끝낸 세트 수 */
-  timer: { rounds: number; done: number; left: number | null; onPress: () => void } | null;
+  timer: { rounds: number; done: number; left: number | null; paused: number | null; onPress: () => void } | null;
   c: Palette;
 }) {
   const reduced = useReducedMotion();
@@ -440,7 +450,11 @@ function Row({
         <Press
           accessibilityRole="button"
           accessibilityLabel={
-            timer.left != null ? `${ex.title} 타이머 멈추기, ${timer.left}초 남음` : `${ex.title} ${timer.done + 1}세트 타이머 시작`
+            timer.left != null
+              ? `${ex.title} 타이머 멈추기, ${timer.left}초 남음`
+              : timer.paused != null
+                ? `${ex.title} 타이머 이어서, ${timer.paused}초 남음`
+                : `${ex.title} ${timer.done + 1}세트 타이머 시작`
           }
           disabled={locked}
           onPress={timer.onPress}
@@ -449,6 +463,11 @@ function Row({
           <View style={[st.timer, { backgroundColor: timer.left != null ? c.action : withAlpha(c.action, 0.1) }]}>
             {timer.left != null ? (
               <Text style={[st.timerText, { color: c.onAction }]}>{clock(timer.left)}</Text>
+            ) : timer.paused != null ? (
+              <>
+                <Icon name="play" size={12} color={c.link} />
+                <Text style={[st.timerText, { color: c.link }]}>{clock(timer.paused)}</Text>
+              </>
             ) : (
               <>
                 <Icon name="clock-3" size={14} color={c.link} />

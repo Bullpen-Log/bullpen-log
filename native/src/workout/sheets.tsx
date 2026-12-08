@@ -2,7 +2,7 @@ import { Icon } from '~/shell/icon';
 import { useFavs } from '~/training/favorites';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ScrollLockScope } from '~/shell/scroll-lock';
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -211,7 +211,8 @@ export function ListSheet({
                   {ex.title}
                 </Text>
                 <Text numberOfLines={1} style={[st.tiny, { color: c.muted }]}>
-                  {done > 0 ? `${done}세트 남김 · 기록이 있어 못 빼요` : (ex.prescription ?? '아직')}
+                  {/* 몇 세트를 했나 · 처방 대비('3세트 남김'이 '3세트 남았다'로 읽혔다 — 2026-12-08 점검 19). 못 빼는 까닭은 ✕ 를 누를 때만 */}
+                  {done > 0 ? `✓ ${done}${ex.plannedSets ? `/${ex.plannedSets}` : ''}세트 했어요` : (ex.prescription ?? '아직')}
                 </Text>
               </View>
             </Press>
@@ -227,8 +228,12 @@ export function ListSheet({
             <IconButton
               icon="xmark"
               a11y={`${ex.title} 오늘 빼기`}
-              disabled={busy || done > 0 || exercises.length === 1}
-              onPress={() => onApply(exercises.filter((_, k) => k !== i).map((e) => e.id))}
+              disabled={busy || exercises.length === 1}
+              onPress={() =>
+                done > 0
+                  ? Alert.alert('세트를 남긴 운동은 뺄 수 없어요', '남긴 세트는 기록에 그대로 있어요.')
+                  : onApply(exercises.filter((_, k) => k !== i).map((e) => e.id))
+              }
               c={c}
             />
           </View>

@@ -174,7 +174,8 @@ export type TodayPlan = {
 
 /** 일정 자리에 무엇을 그리나 — 웹 페이지의 갈래 그대로 */
 export type TodayBody =
-  | { kind: 'halted'; reason: string }
+  /** checkin — 'new' 오늘 체크인이 없다(남기기) · 'fix' 있다(고치기) · null 체크인과 상관없다(재활). 옛 서버 답에는 없다(남기기로 본다) */
+  | { kind: 'halted'; reason: string; checkin?: 'new' | 'fix' | null }
   | { kind: 'program'; text: string; planResting: string | null }
   | { kind: 'none' }
   | { kind: 'make'; stale: string | null; make: TodayMake }
@@ -219,6 +220,20 @@ export type TrainingToday = {
   prefs: { answer: { workout: string | null; parts: string[] } | null; parts: string[] } | null;
   body: TodayBody;
 };
+
+/**
+ * 운동을 멈춘 날의 까닭 · 체크인 길 — 투구 계획의 까닭(haltReason)을 그대로 쓰면 운동 화면에 '투구 계획을 쉬어요'가 떴고, 이미 체크인한 사람에게도
+ * '오늘 체크인 남기기'를 권했다(2026-12-08 점검 21). 멈추는 차례는 투구 계획(lib/report/plan.ts)과 같다: 오늘 통증 → 최근 통증 + 오늘 체크인 없음 → 재활.
+ */
+function haltedOf(cd: TodayFactsCondition, fallback: string): { reason: string; checkin: 'new' | 'fix' | null } {
+  if (cd.painToday)
+    return { reason: '오늘 체크인에 통증이 있어 운동을 쉬어요. 통증이 이어지면 전문의 진료를 받아 보세요. 가라앉았다면 체크인을 고쳐 주세요.', checkin: 'fix' };
+  if (cd.painRecently && cd.today == null)
+    return { reason: '최근에 통증이 있었는데 오늘 상태를 몰라 운동을 쉬어요. 오늘 체크인을 남기면 상태에 맞춰 다시 짜요.', checkin: 'new' };
+  if (cd.rehab) return { reason: `재활 중이에요(${cd.rehab.label} · ${cd.rehab.stage}단계). 재활을 마칠 때까지 운동 대신 재활을 해요.`, checkin: null };
+  return { reason: fallback, checkin: cd.today ? 'fix' : 'new' };
+}
+type TodayFactsCondition = Awaited<ReturnType<typeof loadTodayCore>>['facts']['condition'];
 
 export async function loadTrainingToday(user: TodayUser, today: Date): Promise<TrainingToday> {
   /* 웹 페이지와 같은 차례 — 오늘 셈 · 메모 · 별 · 오늘 판을 같이, 프로그램 줄은 오늘 셈(지난 판 닫기) 뒤에 */
@@ -452,7 +467,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
 
   /* 일정 자리 — 웹 페이지의 갈래 차례 그대로(멈춤 > 프로그램 주인 > 안 만든 날 · 스러진 일정 > 남은 것 없음 > 일정) */
   const body: TodayBody = picked.halted
-    ? { kind: 'halted', reason: picked.haltReason ?? '통증 신호가 있어 훈련 조언을 만들지 않았어요.' }
+    ? { kind: 'halted', ...haltedOf(core.facts.condition, picked.haltReason ?? '통증 신호가 있어 훈련 조언을 만들지 않았어요.') }
     : screen.programOwns
       ? done
         ? { kind: 'none' }

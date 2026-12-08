@@ -3,30 +3,28 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
 import { router, type Href } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
-import { NO_WORKOUT_KIND, WORKOUT_KINDS } from '@/lib/checkin';
-import { findFocus, focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { formatAmount } from '@/lib/exercise-meta';
 import { withJosa } from '@/lib/korean';
 import { formatSummary, volumeIn } from '@/lib/workout/summarize';
 import type { OutingLineText } from '@/lib/outing-line';
 import type { WeightUnit } from '@/lib/units';
 import { STATE_NOTICE_TEXT, moreText, type StateNotice } from '@/lib/report/state-notice';
-import type { TodayGroup, TodayMake, TodayPlan, TodayRow, TrainingToday } from '@/lib/report/training-today-data';
+import type { TodayGroup, TodayPlan, TodayRow, TrainingToday } from '@/lib/report/training-today-data';
 import { act, offlineAs } from '~/mechanics/parts';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { withAlpha, type Palette } from '~/lib/ui';
 import { EffortGuide, Sheet, SwapSheet } from '~/workout/sheets';
 import { trainingEffortLevel } from '@/lib/training-effort';
 import { SwipeRow } from '~/shell/swipe-row';
-import { AddSheet, PlanForm } from './forms';
-import { Card, Chip, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
+import { AddSheet } from './forms';
+import { Card, LinkRow, s, useWeightUnit, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { RADIUS } from '~/lib/ui';
-import { KindIcon, SKY, type KindKey } from '~/training/today-start';
+import { KindIcon, SKY, TodayStart, type KindKey } from '~/training/today-start';
 
 /**
  * 트레이닝 '운동' 화면의 일정 쪽 조각 — 웹 app/(app)/training/ 의 state-notice-band · done-card · exercise-list · training-note ·
@@ -159,140 +157,30 @@ export function OutingRow({ line, c, a }: { line: OutingLineText; c: Palette; a:
 }
 
 /** 처방을 멈춘 날(웹 멈춤 카드) — 할 일은 체크인 */
-export function HaltedCard({ reason, c, a }: { reason: string; c: Palette; a: TodayActions }) {
+/** 운동을 멈춘 날 — 체크인 길은 서버가 정한다('new' 남기기 · 'fix' 고치기 · null 없음). 옛 서버 답(칸 없음)은 남기기 */
+export function HaltedCard({ reason, checkin = 'new', c, a }: { reason: string; checkin?: 'new' | 'fix' | null; c: Palette; a: TodayActions }) {
   return (
     <Card c={c} tone="warn">
-      <Text style={[s.bodyBold, { color: c.warn }]}>오늘은 운동을 처방하지 않았어요</Text>
+      <Text style={[s.bodyBold, { color: c.warn }]}>오늘은 운동을 쉬어요</Text>
       <Text style={[s.body, { color: c.warn }]}>{reason}</Text>
-      <LinkRow c={c} label="오늘 체크인 남기기" onPress={a.checkin} />
+      {checkin ? <LinkRow c={c} label={checkin === 'fix' ? '체크인 고치기' : '오늘 체크인 남기기'} onPress={a.checkin} /> : null}
     </Card>
-  );
-}
-
-/* ----------------------------- 오늘 하고 싶은 운동 ----------------------------- */
-
-/**
- * '오늘 하고 싶은 운동이 있나요?'(웹 TrainingPrefsCard) — 접힌 한 줄에서 시작, 고르면 일정 만들기가 그쪽으로 짠다. 종류와 '오늘 할 부위'
- * (2026-10-20 — 만들기 폼의 '직접 고르기'를 빼고 그 부위 고르기를 여기로, 몸 부위 여러 개 고르기는 뺐다). 부위는 preferredParts 맨 앞의 열쇠로 온다.
- */
-export function PrefsCard({ prefs, today, c, a }: { prefs: NonNullable<TrainingToday['prefs']>; today: string; c: Palette; a: TodayActions }) {
-  const answer = prefs.answer;
-  const saved = answer?.parts.map(findFocus).find((f) => f != null) ?? null;
-  const [open, setOpen] = useState(false);
-  const [workout, setWorkout] = useState<string | null>(answer?.workout ?? null);
-  const [focus, setFocus] = useState<string | null>(saved?.key ?? null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const summary = answer ? [answer.workout ?? NO_WORKOUT_KIND, ...(saved ? [saved.label] : [])].join(' · ') : null;
-  /* 고른 종류의 목표에 있는 부위만(회복은 부위 없음) — 종류를 바꿔 목록에 없게 된 부위는 안 보낸다 */
-  const focuses = workout === '회복' ? [] : focusesFor(goalForUnchosen(workout));
-  const pickedFocus = focuses.some((f) => f.key === focus) ? focus : null;
-
-  const save = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    const r = await act<{ ok: true }>('day-cards.saveTrainingPrefs', { date: today, workout, parts: [], focus: pickedFocus });
-    setBusy(false);
-    if ('error' in r) return setError(r.error);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setOpen(false);
-    await a.reload();
-  };
-
-  /* 접힌 알약(웹 DayCard folded) — 답이 없으면 질문 · '답하기', 있으면 '오늘 설정 · 답' */
-  if (!open)
-    return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => [st.prefsPill, { backgroundColor: withAlpha(c.ink, pressed ? 0.1 : 0.06) }]}
-      >
-        <Text numberOfLines={1} style={[s.tiny, { color: c.muted, fontWeight: '600', flexShrink: 1 }]}>
-          {summary == null ? '오늘 하고 싶은 운동이 있나요?' : '오늘 설정'}
-        </Text>
-        <Text numberOfLines={1} style={[s.tiny, { color: summary == null ? c.link : c.ink, flexShrink: 1 }]}>
-          {summary ?? '답하기'}
-        </Text>
-        <Icon name="pencil" size={15} color={c.muted} />
-      </Pressable>
-    );
-
-  return (
-    <View style={[st.prefsPanel, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[s.bodyBold, { color: c.ink }]}>오늘 하고 싶은 운동이 있나요?</Text>
-          <Text style={[s.tiny, { color: c.muted }]}>고르면 그쪽으로 일정을 짜요. 아픈 날은 고른 것과 상관없이 회복으로 가요.</Text>
-        </View>
-        <Press accessibilityRole="button" onPress={() => setOpen(false)} style={st.prefsFold}>
-          <Text style={[s.tiny, { color: c.muted, fontWeight: '400' }]}>접기</Text>
-        </Press>
-      </View>
-      <View style={{ gap: 10 }}>
-        <View style={s.chips}>
-          <Chip c={c} label={NO_WORKOUT_KIND} on={workout == null} onPress={() => setWorkout(null)} />
-          {WORKOUT_KINDS.map((k) => (
-            <Chip key={k.name} c={c} label={k.name} on={workout === k.name} onPress={() => setWorkout(k.name)} />
-          ))}
-        </View>
-        <Text style={[s.tiny, { color: c.muted }]}>
-          {WORKOUT_KINDS.find((k) => k.name === workout)?.desc ?? '앱이 투구량과 몸 상태를 보고 골라요.'}
-        </Text>
-        {focuses.length > 0 ? (
-          <>
-            <Text style={[s.smallBold, { color: c.muted }]}>오늘 할 부위 (안 고르면 상체 · 하체를 번갈아 골라요)</Text>
-            <View style={s.chips}>
-              {focuses.map((f) => (
-                <Chip
-                  key={f.key}
-                  c={c}
-                  label={f.desc ? `${f.label} · ${f.desc}` : f.label}
-                  on={pickedFocus === f.key}
-                  /* 다시 누르면 비운다 — 앱이 상체 · 하체를 번갈아 정한다 */
-                  onPress={() => setFocus(pickedFocus === f.key ? null : f.key)}
-                />
-              ))}
-            </View>
-          </>
-        ) : null}
-        {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
-        <ActionButton busy={busy} label={busy ? '저장 중…' : '선택 저장'} onPress={() => void save()} />
-      </View>
-    </View>
   );
 }
 
 /* ----------------------------- 일정 만들기 ----------------------------- */
 
 /**
- * 아직 안 만든 날 · 남은 운동이 없는 날(웹 PlanForm — 자동 맞춤). '오늘 하고 싶은 운동' 카드는 웹처럼 이 카드 안, 폼 바로 위에 접힌 알약으로 —
- * 고른 답이 이 폼이 짜는 일정에 들어간다(웹 training-page planBlock).
+ * 아직 안 만든 날 · 남은 운동이 없는 날 — 트레이닝 탭과 같은 '오늘 뭐 할까요?'(칸 넷 → 부위 · 시간 · 장비 → 만들기, 부하가 높으면 '강도를 낮출까요?').
+ * note 는 남은 운동이 없는 까닭 · 일정이 스러진 까닭 한 줄.
  */
-export function MakeCard({
-  make,
-  head,
-  note,
-  prefs,
-  today,
-  c,
-  a,
-}: {
-  make: TodayMake;
-  head: string;
-  note: string | null;
-  prefs: TrainingToday['prefs'];
-  today: string;
-  c: Palette;
-  a: TodayActions;
-}) {
+export function MakeCard({ note, today, c, a }: { note: string | null; today: string; c: Palette; a: TodayActions }) {
   return (
-    <Card c={c}>
-      <Text style={[s.cardTitle, { color: c.ink }]}>{head}</Text>
+    <View style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <HomeCardLight c={c} radius={RADIUS.card} />
       {note ? <Text style={[s.body, { color: c.muted }]}>{note}</Text> : null}
-      {prefs ? <PrefsCard prefs={prefs} today={today} c={c} a={a} /> : null}
-      <PlanForm make={make} generated={false} c={c} a={a} />
-    </Card>
+      <TodayStart today={today} onCreated={() => a.reload()} onWeb={a.web} />
+    </View>
   );
 }
 
@@ -307,14 +195,11 @@ const EMPTY: Local = { done: {}, gone: [] };
  */
 export function PlanBody({
   plan,
-  make,
   data,
   c,
   a,
 }: {
   plan: TodayPlan;
-  /** '조건 바꿔 다시 만들기' 폼의 재료 */
-  make: TodayMake;
   data: TrainingToday;
   c: Palette;
   a: TodayActions;
@@ -541,13 +426,17 @@ export function PlanBody({
         </Card>
       ) : null}
 
-      {/* 조건 바꿔 다시 만들기 — 웹은 접이, 앱은 시트. 웹처럼 '오늘 하고 싶은 운동' 카드가 폼 위에 선다 */}
+      {/* 다시 만들기 — 트레이닝 탭과 같은 '오늘 뭐 할까요?'(2026-12-08 점검 10). 만들면 닫고 다시 읽는다 */}
       {remake ? (
-        <Sheet open onClose={() => setRemake(false)} title="조건 바꿔 다시 만들기" c={c}>
-          <Card c={c}>
-            {data.prefs ? <PrefsCard prefs={data.prefs} today={data.today} c={c} a={a} /> : null}
-            <PlanForm make={make} generated c={c} a={a} onLeave={() => setRemake(false)} />
-          </Card>
+        <Sheet open onClose={() => setRemake(false)} title="다시 만들기" c={c}>
+          <TodayStart
+            today={data.today}
+            onCreated={async () => {
+              setRemake(false);
+              await a.reload();
+            }}
+            onWeb={a.web}
+          />
         </Sheet>
       ) : null}
       {adding ? <AddSheet inPlanIds={all.map((r) => r.id)} session={sessionId ? { id: sessionId, lastId: all[all.length - 1]?.id ?? null } : null} onClose={() => setAdding(false)} c={c} a={a} /> : null}
@@ -566,7 +455,8 @@ export function PlanBody({
         list
       )}
 
-      <NoteView note={data.note} anyDone={doneCount > 0} today={data.today} c={c} a={a} />
+      {/* 강도 · 느낀점 — 마친 날(또는 운동 판 없이 손으로 체크한 날)만. 운동 중에는 묻지 않는다(2026-12-08 점검 12) */}
+      {data.done || (!data.resume && doneCount > 0) ? <NoteView note={data.note} anyDone today={data.today} c={c} a={a} /> : null}
 
       {plan.tooFew ? (
         <Card c={c} tone="warn">
@@ -723,7 +613,6 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
     <Card c={c}>
       <View style={{ gap: 2 }}>
         <Text style={[s.bodyBold, { color: c.ink }]}>오늘 운동은 어땠나요?</Text>
-        <Text style={[s.tiny, { color: c.muted }]}>투구 기록과 함께 훈련 부하 계산에 반영돼요.</Text>
       </View>
       <Text style={[s.smallBold, { color: c.ink }]}>운동 강도 · {value == null ? '아직 안 골랐어요' : `${value} / 10`}</Text>
       <View style={[s.row, { gap: 6 }]}>
@@ -779,14 +668,6 @@ const st = StyleSheet.create({
   line: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12 },
   lineCard: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 6, paddingVertical: 6 },
   lineBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
-  ex: { borderRadius: 16, borderWidth: 1, paddingLeft: 12, paddingRight: 12, paddingVertical: 4, gap: 4 },
-  /* 웹 DayCard — 접힌 알약 · 펼친 하늘 판 · 접기 */
-  prefsPill: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, borderRadius: 20, paddingHorizontal: 14 },
-  prefsPanel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
-  prefsFold: { minHeight: 40, marginVertical: -8, paddingHorizontal: 12, borderRadius: 20, justifyContent: 'center' },
-  /* 웹 check-row 의 h-14 w-20 */
-  thumb: { width: 80, height: 56, borderRadius: 12 },
-  swipe: { borderRadius: 16, overflow: 'hidden' },
   hero: { borderRadius: RADIUS.card, padding: 20, gap: 14 },
   heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -818,6 +699,5 @@ const st = StyleSheet.create({
   menuIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   menuText: { flex: 1, fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
   level: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  add: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   input: { minHeight: 80, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, textAlignVertical: 'top' },
 });
