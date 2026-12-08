@@ -156,3 +156,35 @@ export async function recentExerciseIds(
   }
   return ids;
 }
+
+/** 지난 판의 세트 하나 — 운동 화면 세트 줄의 '지난' 값(Hevy 의 PREVIOUS 칸처럼 세트 번호끼리) */
+export type PastSet = { weightKg: number | null; reps: number | null; holdSeconds: number | null };
+
+/**
+ * 운동마다 오늘 앞 가장 최근 날의 세트들(세트 번호 차례) — 운동 화면이 세트 줄마다 '지난 80kg × 5'를 보이고 누르면 그 값을 칸에 넣는다.
+ * kg 을 보여도 되는지(EX-LOAD01 prefillKg)는 부르는 쪽이 요약 줄(recentAmounts)의 kg 이 있을 때만 남긴다.
+ */
+export async function recentSets(userId: string, exerciseIds: string[], today: Date): Promise<Map<string, PastSet[]>> {
+  const result = new Map<string, PastSet[]>();
+  if (exerciseIds.length === 0) return result;
+  const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
+  const from = new Date(midnight);
+  from.setUTCDate(from.getUTCDate() - WINDOW_DAYS);
+  const rows = await prisma.userExerciseSet.findMany({
+    where: { userId, exerciseId: { in: exerciseIds }, date: { gte: from, lt: midnight }, enteredById: null },
+    orderBy: [{ date: 'desc' }, { setNo: 'asc' }],
+    select: { exerciseId: true, date: true, sessionId: true, weightKg: true, reps: true, holdSeconds: true },
+    // ponytail: 운동 수 × 넉넉한 세트 수만 읽는다 — 한 운동의 지난 판이 이보다 길면 잘린다
+    take: exerciseIds.length * 40,
+  });
+  const first = new Map<string, string>();
+  for (const r of rows) {
+    const sid = first.get(r.exerciseId) ?? r.sessionId;
+    first.set(r.exerciseId, sid);
+    if (r.sessionId !== sid) continue;
+    const list = result.get(r.exerciseId) ?? [];
+    list.push({ weightKg: r.weightKg, reps: r.reps, holdSeconds: r.holdSeconds });
+    result.set(r.exerciseId, list);
+  }
+  return result;
+}

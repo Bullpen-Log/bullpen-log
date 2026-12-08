@@ -42,37 +42,28 @@ import type { RunExercise } from '@/lib/workout/run-exercises';
 import type { RunPayload } from '@/lib/workout/run-load';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc, RpcError } from '~/lib/rpc';
-import { SURFACE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
 import { bindLinkSession, consumeOrgReturn } from '~/org/space-store';
 import { REST_DAY } from '~/training/rest-day';
 import { prefetchWorkoutDone } from '~/workout/done-prefetch';
 import { TRAINING_HOME_HREF } from '@/lib/training-part';
-import { drainOutbox, onSent, outbox, outboxOwner, withPending, type ShownSet } from '~/workout/outbox';
+import { drainOutbox, onSent, outbox, withPending, type ShownSet } from '~/workout/outbox';
 import { NoteBox, NumberPad, RirQuestion, clockText } from '~/workout/parts';
 import { useLiveActivity } from '~/shell/live-activity';
 import { ExerciseMedia } from '~/armcare/parts';
 import { HistoryPanel } from '~/training/history';
 import { ListSheet, Sheet, SwapSheet } from '~/workout/sheets';
-import { TargetSheet } from '~/workout/target-sheet';
 import { LOAD_PROTOCOL } from '@/lib/workout/load/protocol';
 import { normalizeSetLoad } from '@/lib/workout/load/recorded';
 import { RESOLVER_VERSION } from '@/lib/workout/load/contract';
-import { loadTargetText, pickLoadDraftSource } from '@/lib/workout/load/target';
 import {
   EMPTY_LOAD_DRAFT,
-  LoadExtras,
-  LoadNotice,
   buildSetLoad,
   contractOf,
-  draftBandSummary,
   kgLabel,
   kgRequired,
   loadDraftOfSet,
-  loadDraftOfTarget,
-  loadPlan,
-  rememberBands,
-  rememberRole,
   setLoadText,
   showsKg,
   type LoadDraft,
@@ -84,8 +75,6 @@ import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon, type IconName } from '~/shell/icon';
 import { SkyButton } from '~/training/today-start';
-import { Image } from 'expo-image';
-import Svg, { Circle, Defs, Line, LinearGradient, Stop } from 'react-native-svg';
 import { DockRowSlot } from '~/coach/dock-room';
 
 /* 마치기 창을 열 때만 부른다 — 누름 처리 안이지만 린트가 렌더 중 호출로 본다 */
@@ -285,60 +274,139 @@ function useResting(since: string | null) {
 }
 
 /**
- * 쉬는 시계 — 권장 시간까지 링이 차오르고 끝에 빛나는 점이 따라간다(2026-12-07 김민 시안 A). 0:00 부터 올라가고, 권장 시간을 넘기면
- * 링은 가득 찬 채 숫자만 하늘색. 권장 시간이 없으면 1분에 한 바퀴. 1초마다 다시 그리는 것은 이 시계뿐 — 위 useResting 의 짝.
+ * 쉬는 시계 한 줄(2026-12-08 김민 — 다른 운동 앱처럼 거꾸로 세고 끝을 알린다) — 권장 시간이 있으면 남은 시간이 줄고, 다 되면 '다음 세트'와 넘긴 시간.
+ * ±15초 · 건너뛰기는 이번 쉬기만 바꾼다. 권장 시간이 없으면 올라가기만. 끝 떨림 · 알림은 Run 이 건다(이 줄은 그리기만).
  */
-const RING = 176;
-/* 끝 점의 빛(반지름 16)이 그림 칸 안에 들게 — 12 면 위쪽이 4pt 잘렸다(2026-12-08 최종 점검) */
-const RING_R = RING / 2 - 18;
-const RING_TICKS = Array.from({ length: 60 }, (_, i) => {
-  const a = ((i * 6 - 90) * Math.PI) / 180;
-  const major = i % 5 === 0;
-  const r1 = RING_R - (major ? 24 : 20);
-  const r2 = RING_R - 15;
-  return { major, x1: RING / 2 + r1 * Math.cos(a), y1: RING / 2 + r1 * Math.sin(a), x2: RING / 2 + r2 * Math.cos(a), y2: RING / 2 + r2 * Math.sin(a) };
-});
-function RestRing({ since, target, c }: { since: string; target: number | null; c: Palette }) {
+function RestLine({
+  since,
+  goal,
+  onShift,
+  onSkip,
+  c,
+}: {
+  since: string;
+  goal: number | null;
+  onShift: (delta: number) => void;
+  onSkip: () => void;
+  c: Palette;
+}) {
   const seconds = useRestClock(since);
   if (seconds == null) return null;
-  const over = target != null && seconds >= target;
-  const p = target != null && target > 0 ? Math.min(1, seconds / target) : (seconds % 60) / 60;
-  const C = 2 * Math.PI * RING_R;
-  const a = ((p * 360 - 90) * Math.PI) / 180;
-  const kx = RING / 2 + RING_R * Math.cos(a);
-  const ky = RING / 2 + RING_R * Math.sin(a);
-  const arc = { cx: RING / 2, cy: RING / 2, r: RING_R, fill: 'none', strokeLinecap: 'round' as const, strokeDasharray: `${C * p} ${C}`, rotation: -90, origin: `${RING / 2}, ${RING / 2}` };
+  const left = goal != null ? goal - seconds : null;
+  const over = left != null && left <= 0;
+  const p = goal != null && goal > 0 ? Math.min(1, seconds / goal) : null;
   return (
-    <View
-      accessible
-      accessibilityRole="timer"
-      accessibilityLabel={`쉬는 시간 ${Math.floor(seconds / 60)}분 ${seconds % 60}초${target != null ? `, 권장 ${clockText(target)}` : ''}`}
-      style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="restRing" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#b9e3ff" />
-            <Stop offset="1" stopColor="#3f8cd8" />
-          </LinearGradient>
-        </Defs>
-        <Circle cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" stroke={c.chip} strokeWidth={14} />
-        {RING_TICKS.map((t, i) => (
-          <Line key={i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} stroke={t.major ? c.muted : c.line} strokeOpacity={t.major ? 0.55 : 1} strokeWidth={t.major ? 2.2 : 1.3} strokeLinecap="round" />
-        ))}
-        {p > 0 ? <Circle {...arc} stroke="url(#restRing)" strokeWidth={24} strokeOpacity={0.18} /> : null}
-        {p > 0 ? <Circle {...arc} stroke="url(#restRing)" strokeWidth={14} /> : null}
-        <Circle cx={kx} cy={ky} r={16} fill="#7dd3fc" fillOpacity={0.25} />
-        <Circle cx={kx} cy={ky} r={9} fill="#ffffff" />
-      </Svg>
-      <Text style={[s.ringLabel, { color: c.muted }]}>쉬는 중</Text>
-      <Text style={[s.ringTime, { color: over ? c.link : c.ink }]}>{clockText(seconds)}</Text>
-      {target != null ? <Text style={[s.ringTarget, { color: c.muted }]}>/ {clockText(target)}</Text> : null}
+    <View style={s.restLine}>
+      <View style={s.restLineRow}>
+        <View
+          accessible
+          accessibilityRole="timer"
+          accessibilityLabel={left != null ? (over ? `쉬는 시간 끝, ${Math.floor(-left / 60)}분 ${-left % 60}초 넘김` : `쉬는 시간 ${Math.floor(left / 60)}분 ${left % 60}초 남음`) : `쉬는 시간 ${Math.floor(seconds / 60)}분 ${seconds % 60}초`}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 }}
+        >
+          <Text style={[s.ringLabel, { color: over ? c.link : c.muted }]}>{over ? '다음 세트' : '쉬는 중'}</Text>
+          <Text style={[s.restLineTime, { color: over ? c.link : c.ink }]}>
+            {left != null ? (over ? `+${clockText(-left)}` : clockText(left)) : clockText(seconds)}
+          </Text>
+        </View>
+        {goal != null && !over ? (
+          <>
+            <Press onPress={() => onShift(-15)} accessibilityRole="button" accessibilityLabel="쉬는 시간 15초 줄이기" hitSlop={6} style={s.restBtn}>
+              <Text style={[s.restBtnText, { color: c.ink }]}>−15초</Text>
+            </Press>
+            <Press onPress={() => onShift(15)} accessibilityRole="button" accessibilityLabel="쉬는 시간 15초 늘리기" hitSlop={6} style={s.restBtn}>
+              <Text style={[s.restBtnText, { color: c.ink }]}>+15초</Text>
+            </Press>
+          </>
+        ) : null}
+        <Press onPress={onSkip} accessibilityRole="button" accessibilityLabel={over ? '쉬는 시계 닫기' : '쉬는 시간 건너뛰기'} hitSlop={6} style={s.restBtn}>
+          <Text style={[s.restBtnText, { color: c.link }]}>{over ? '닫기' : '건너뛰기'}</Text>
+        </Press>
+      </View>
+      {p != null ? (
+        <View style={[s.restLineTrack, { backgroundColor: c.chip }]}>
+          <View style={[s.restLineFill, { width: `${Math.round(p * 100)}%` }]} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const tick = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+/**
+ * 버티기 타이머(2026-12-08 김민 — 플랭크 같은 시간 운동을 손으로 적지 않게). 누르면 목표 초부터 거꾸로, 다 되면 떨림과 함께 칸에 그 초를 넣고,
+ * '그만'은 버틴 만큼 넣는다. 세트 완료는 사람이 누른다. 앱 밖이면 끝에 알림.
+ */
+function HoldTimer({ goal, onDone, c }: { goal: number; onDone: (seconds: number) => void; c: Palette }) {
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const endsAt = startedAt != null ? startedAt + goal * 1000 : null;
+  /* 화면이 다시 그려질 때마다 새 함수가 와도 시계 · 알림을 다시 걸지 않게 */
+  const doneRef = useRef(onDone);
+  useEffect(() => {
+    doneRef.current = onDone;
+  });
+  useEffect(() => {
+    if (endsAt == null) return;
+    const finish = () => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setStartedAt(null);
+      doneRef.current(goal);
+    };
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= endsAt) {
+        clearInterval(id);
+        finish();
+      }
+    }, 250);
+    void BullpenNative.scheduleAlarm(HOLD_ALARM_ID, endsAt, '버티기 끝', '다 버텼어요. 돌아와서 세트를 남겨요').catch(() => undefined);
+    return () => {
+      clearInterval(id);
+      void BullpenNative.cancelAlarm(HOLD_ALARM_ID).catch(() => undefined);
+    };
+  }, [endsAt, goal]);
+  if (startedAt == null)
+    return (
+      <Press
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+          setNow(Date.now());
+          setStartedAt(Date.now());
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`${goal}초 버티기 타이머 시작`}
+        style={[s.holdBtn, { backgroundColor: c.chip }]}
+      >
+        <Icon name="play" size={13} color={c.link} fill={c.link} strokeWidth={0} />
+        <Text style={[s.restBtnText, { color: c.link }]}>{clockText(goal)} 타이머</Text>
+      </Press>
+    );
+  const left = Math.max(0, Math.ceil((endsAt! - now) / 1000));
+  return (
+    <View style={[s.holdRun, { backgroundColor: c.chip }]}>
+      <Text accessibilityRole="timer" accessibilityLabel={`버티기 ${left}초 남음`} style={[s.restLineTime, { color: c.ink, flex: 1 }]}>
+        {clockText(left)}
+      </Text>
+      <Press
+        onPress={() => {
+          setStartedAt(null);
+          onDone(Math.max(1, Math.round((Date.now() - startedAt) / 1000)));
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="버티기 그만, 버틴 만큼 넣기"
+        style={s.restBtn}
+      >
+        <Text style={[s.restBtnText, { color: c.link }]}>그만</Text>
+      </Press>
+    </View>
+  );
+}
+const HOLD_ALARM_ID = 'workout-hold-end';
+
+/** 쉬는 시간 끝 알림 이름 — 하나만 걸린다(같은 이름으로 다시 걸면 바뀐다) */
+const REST_ALARM_ID = 'workout-rest-end';
 
 /**
  * 본운동 경과 — 1초마다 다시 그리는 것은 이 글자뿐(화면 전체 · 입력 · 영상은 그대로). 앱으로 돌아오면 시각으로 다시 맞춘다. 화면 읽기는 초마다 알리지
@@ -436,15 +504,8 @@ function Run({
    * 바꿔도 이미 남긴 세트는 그대로다 — 세트마다 그때 고른 값이 실린다.
    */
   /* EX-LOAD01-R1 — 처음 칸은 첫 운동의 장비 목표가 있으면 그것(아직 아무도 손대지 않았다) */
-  const [loadDraft, setLoadDraft] = useState<LoadDraft>(() => loadDraftOfTarget(exercises[0]?.targetLoad, wUnit) ?? EMPTY_LOAD_DRAFT);
-  /*
-   * EX-LOAD01-R1 — 사람이 다음 세트 장비 칸을 건드린 운동(운동 번호). 건드리지 않은 칸만 내 장비 목표로 채운다 — 고치던 칸 > 목표 > 기기 기억
-   * (lib/workout/load/target.ts pickLoadDraftSource). 기억으로 채운 것(onRecall)은 건드린 것으로 세지 않는다.
-   */
-  const [loadTouched, setLoadTouched] = useState<ReadonlySet<string>>(() => new Set());
-  const recallLoad = useCallback((update: (prev: LoadDraft) => LoadDraft) => setLoadDraft(update), []);
+  const [loadDraft, setLoadDraft] = useState<LoadDraft>(EMPTY_LOAD_DRAFT);
   /* 장비 칸(스크롤 안)의 자리 — 아래 막대의 밴드 요약을 누르면 그리로 올린다 */
-  const loadCardY = useRef(0);
   const [error, setError] = useState<string | null>(null);
   /*
    * 고치는 중인 세트 — 줄을 누르면 그 값이 아래 칸에 채워지고 큰 단추가 'N세트 고치기'. 같은 번호로 다시 담아 보내면 서버가 덮어쓴다.
@@ -459,7 +520,6 @@ function Run({
    * 영상 — 그 운동의 첫 세트 전에는 위에 크게, 세트를 남긴 뒤에는 이름 옆 작은 칸(2026-12-07 김민 시안 A). 작은 칸을 누르면 그 운동에서 다시
    * 크게 편다(다음 세트를 남기면 접힌다). 메모는 운동 메뉴에서 연다 — 그 운동 번호로 새로 붙여 쓰는 칸부터 보인다.
    */
-  const [videoFor, setVideoFor] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<{ id: string; n: number } | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   /* 칸을 미리 채운 운동(번호 · 남긴 세트 수) — 같은 운동을 다시 그릴 때 또 채우지 않게 */
@@ -483,8 +543,7 @@ function Run({
         setCount('');
         setPrefilled(null);
         setField(kgRequired(exercises[i], null) ? 'weight' : 'count');
-        /* 보던 운동으로 돌아왔다 — 그 운동의 장비 목표로(아직 아무도 손대지 않았다) */
-        setLoadDraft(loadDraftOfTarget(exercises[i].targetLoad, wUnit) ?? EMPTY_LOAD_DRAFT);
+        setLoadDraft(EMPTY_LOAD_DRAFT);
       },
       () => undefined
     );
@@ -494,16 +553,6 @@ function Run({
   useEffect(() => {
     void AsyncStorage.setItem(atKey(sessionId), ex.id).catch(() => undefined);
   }, [sessionId, ex.id]);
-  /* 사람이 고친 것 — 고치는 세트가 아닐 때만 '건드림'으로 센다(고치기는 끝나면 들고 있던 칸으로 돌아간다) */
-  const editingNow = editing != null;
-  const exId = ex.id;
-  const changeLoad = useCallback(
-    (update: (prev: LoadDraft) => LoadDraft) => {
-      setLoadDraft(update);
-      if (!editingNow) setLoadTouched((prev) => (prev.has(exId) ? prev : new Set(prev).add(exId)));
-    },
-    [editingNow, exId]
-  );
   /* EX-LOAD01 — 이 운동의 얼린 기록 계약(없으면 옛 서버) · 서버가 밴드 · 섞인 무게를 저장할 수 있는가(스키마 적용 뒤에만) */
   const contract = contractOf(ex);
   const structured = !!loadCapability?.structured;
@@ -577,6 +626,32 @@ function Run({
 
   /* 권장 쉬는 시간 — 마지막 세트를 한 운동의 처방 휴식. 참고 글로만(2026-10-12 사용자: 링 · 소리 · 알림 없음) */
   const restTarget = lastSet ? (list.find((e) => e.id === lastSet.exerciseId)?.restSeconds ?? null) : null;
+  /* 이번 쉬기만 바꾼 것(±15초 · 건너뛰기) — 새 세트를 남기면(lastAt 이 바뀌면) 저절로 풀린다 */
+  const [restMod, setRestMod] = useState<{ at: string; delta: number; skip: boolean } | null>(null);
+  const mod = restMod && restMod.at === lastAt ? restMod : null;
+  const restGoal = restTarget != null ? Math.max(0, restTarget + (mod?.delta ?? 0)) : null;
+  const restOn = resting && !!lastAt && !mod?.skip;
+  /*
+   * 쉬는 시간 끝 — 앞에 떠 있으면 떨림, 앱 밖이면 알림(암케어 따라 하기와 같은 BullpenNative 알람). 같은 이름으로 걸어 ±15초면 새 시각으로 바뀐다.
+   * 거두기는 쉬기가 끝났을 때(건너뛰기 · 새 세트 · 10분 지남)와 화면을 나갈 때만.
+   */
+  const restEndsAt = restOn && restGoal != null && lastAt ? Date.parse(lastAt) + restGoal * 1000 : null;
+  /* 끝난 쉬기(그 세트 시각) — 잠금 화면 시계를 거꾸로에서 '넘김'(올라감)으로 바꾼다. 그릴 때 시각을 읽지 않으려고 상태로 둔다 */
+  const [restDoneFor, setRestDoneFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (restEndsAt == null || restEndsAt <= Date.now()) {
+      void BullpenNative.cancelAlarm(REST_ALARM_ID).catch(() => undefined);
+      if (restEndsAt != null) queueMicrotask(() => setRestDoneFor(lastAt));
+      return;
+    }
+    const timer = setTimeout(() => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setRestDoneFor(lastAt);
+    }, restEndsAt - Date.now());
+    void BullpenNative.scheduleAlarm(REST_ALARM_ID, restEndsAt, '쉬는 시간 끝', '다음 세트를 시작할 차례예요').catch(() => undefined);
+    return () => clearTimeout(timer);
+  }, [restEndsAt, lastAt]);
+  useEffect(() => () => void BullpenNative.cancelAlarm(REST_ALARM_ID).catch(() => undefined), []);
 
   /*
    * 다이나믹 아일랜드 · 잠금 화면(2026-10-20 김민) — 세트를 남기면 쉬는 시계(이 화면 시계와 같이 마지막 세트부터 올라감),
@@ -585,15 +660,10 @@ function Run({
   const startedMs = Date.parse(openedAt) - priorSeconds * 1000;
   const setLine = ex.plannedSets ? `세트 ${Math.min(mine.length, ex.plannedSets)}/${ex.plannedSets}` : `${mine.length}세트`;
   useLiveActivity(
-    resting && lastAt
-      ? {
-          kind: 'rest',
-          symbol: 'timer',
-          label: '휴식',
-          title: ex.title,
-          detail: restTarget != null ? `권장 ${clockText(restTarget)}` : setLine,
-          since: Date.parse(lastAt),
-        }
+    restOn && lastAt
+      ? restEndsAt != null && restDoneFor !== lastAt
+        ? { kind: 'hold', symbol: 'timer', label: '휴식', title: ex.title, detail: setLine, since: Date.parse(lastAt), until: restEndsAt }
+        : { kind: 'rest', symbol: 'timer', label: '휴식', title: ex.title, detail: setLine, since: Date.parse(lastAt) }
       : { kind: 'work', symbol: 'figure.strengthtraining.traditional', label: '운동 중', title: ex.title, detail: setLine, since: startedMs }
   );
 
@@ -677,10 +747,7 @@ function Run({
     setAt(i);
     setWeight(back?.weight ?? '');
     setCount(back?.count ?? '');
-    /* EX-LOAD01-R1 — 사람이 건드린 칸이면 그대로, 아니면 내 장비 목표, 그것도 없으면 남겨 둔 칸(기기 기억으로 채운 것일 수 있다) */
-    const seed = loadDraftOfTarget(target.targetLoad, wUnit);
-    const src = pickLoadDraftSource({ touched: !!back && loadTouched.has(target.id), target: !!seed, memory: false, previous: !!back });
-    setLoadDraft(src === 'draft' ? back!.load : src === 'target' ? seed! : (back?.load ?? EMPTY_LOAD_DRAFT));
+    setLoadDraft(back?.load ?? EMPTY_LOAD_DRAFT);
     setField(back?.field ?? (kgRequired(target, null) ? 'weight' : 'count'));
     setPad(false);
     setError(null);
@@ -712,25 +779,6 @@ function Run({
     setList(next);
     if (found >= 0) setAt(found);
     else goTo(Math.min(at, next.length - 1), next);
-  };
-
-  /** 목표를 바꿨다 · 되돌렸다 — 서버가 돌려준 운동 하나로 그 자리만 갈아 끼운다(남긴 세트 · 순서 · 보던 운동은 그대로) */
-  const applyTarget = (next: RunExercise) => {
-    closeSheet();
-    setList((prev) => prev.map((e) => (e.id === next.id ? next : e)));
-    /*
-     * EX-LOAD01-R1 — 새로 정한 장비 목표는 아직 손대지 않은 다음 세트 칸만 채운다(고치던 칸 · 고치는 세트 · 남긴 세트는 그대로).
-     * 목표를 지웠으면 칸은 그대로 둔다.
-     */
-    const seed = next.id === ex.id && !editing ? loadDraftOfTarget(next.targetLoad, wUnit) : null;
-    if (seed && pickLoadDraftSource({ touched: loadTouched.has(next.id), target: true, memory: true, previous: true }) === 'target') setLoadDraft(seed);
-    /* 무게 · 횟수 칸도 새 목표로 다시 채운다(목표를 60→70 으로 바꿔도 칸에 60 이 남던 것 — 2026-12-08 점검) */
-    if (next.id === ex.id && !editing) {
-      if (kgShown && next.targetKg != null) setWeight(String(displayKg(next.targetKg, wUnit, next.equipment, true)));
-      const planned = plannedAmountOrNull(next);
-      const n = planned != null && next.isHold && next.inMinutes ? Math.round(planned / 60) : planned;
-      if (n != null && n > 0) setCount(String(n));
-    }
   };
 
   /** 교체 창에서 운동을 넣었다 — 서버와 같은 규칙으로 목록을 고치고(placeExercise), 바꿨으면 그 자리 · 더했으면 더한 운동으로 */
@@ -800,22 +848,16 @@ function Run({
    * EX-LOAD01 — 입력 칸은 얼린 기록 계약과 서버 능력(loadCapability)만 보고 고른다. 맨몸 · 받침 · 밴드 · 장비 확인 중이면 kg 칸이 없다
    * (포고 홉에 kg 이 뜨던 것). 양손 무게가 다르면 큰 kg 칸 대신 장비 칸의 왼손 · 오른손.
    */
-  const plan = loadPlan(contract, loadDraft.variant, structured);
-  const unequalOn = plan.unequal && loadDraft.unequal;
-  const kgShown = !noInput && showsKg(contract, loadDraft.variant) && !unequalOn;
-  const kgNeeded = !noInput && kgRequired(ex, loadDraft.variant) && !unequalOn;
+  /*
+   * 이번 세트 장비 칸은 뺐다(2026-12-08 김민: 조잡함) — 밴드 · 무게를 고르는 운동(alternative)은 묻지 않고 무게를 적으면 무게, 안 적으면 밴드로 남긴다.
+   * 밴드 종류 · 역할 · 기구 이름 · 양손 다른 무게는 고르지 않은 채로(모름) 남는다.
+   */
+  const alt = contract?.mode === 'alternative' && !loadDraft.variant;
+  const variantNow = alt ? (weight !== '' ? 'mass' : 'band') : loadDraft.variant;
+  const kgShown = !noInput && showsKg(contract, alt ? 'mass' : loadDraft.variant);
+  const kgNeeded = !noInput && !alt && kgRequired(ex, loadDraft.variant);
   /* kg 칸이 없는데 고른 칸이 무게로 남아 있으면 숫자판이 보이지 않는 무게를 고친다 — 그때는 횟수 칸 */
   const activeField: 'weight' | 'count' = kgShown ? field : 'count';
-  /* 아래 막대에 다음 세트 장비를 한 줄로(누르면 장비 칸으로) — 밴드 고름 · 양손 다른 무게. 고르는 운동에서 아직 안 골랐으면 고르라고 */
-  const variantAsk = contract?.mode === 'alternative' && !loadDraft.variant;
-  /*
-   * EX-LOAD01-R1 — 밴드 고름 줄은 밴드를 실제로 고를 수 있을 때(plan.bandPicker)만. 구조화 저장이 꺼져 있으면 장비 칸에는 '업데이트 뒤'
-   * 안내뿐이라 '밴드 아직 안 고름 · 바꾸기'가 눌러도 아무것도 못 고르는 줄이었다(렌더 검토 D2). 안내(plan.notice)와 kg · 횟수 칸은 그대로.
-   */
-  const loadSummary = noInput
-    ? null
-    : ((plan.bandPicker ? draftBandSummary(contract, loadDraft) : null) ??
-      (unequalOn ? `양손 무게 · 왼 ${loadDraft.left || '—'} · 오 ${loadDraft.right || '—'}${wUnit}` : null));
   /* 지난 기록의 kg 은 받는 운동에서만 보이고 채운다(고르는 운동이면 무게 변형의 기록) */
   const lastKgOk = contract ? showsKg(contract, contract.mode === 'alternative' ? 'mass' : null) : true;
 
@@ -852,7 +894,7 @@ function Run({
      */
     const built = buildSetLoad({
       contract,
-      draft: noInput ? { ...EMPTY_LOAD_DRAFT, variant: loadDraft.variant } : { ...loadDraft, unequal: unequalOn },
+      draft: noInput ? { ...EMPTY_LOAD_DRAFT, variant: variantNow } : { ...loadDraft, variant: variantNow, unequal: false },
       structured,
       kg: w,
       unit: wUnit,
@@ -904,13 +946,6 @@ function Run({
 
     /* 폰에 먼저 담는다 — 신호가 없어도 여기서 끝나고, 보내기는 뒤에서 */
     outbox.add({ sessionId, exerciseId: ex.id, ...entry, recordedAt: fixing?.recordedAt ?? new Date().toISOString() });
-    /* 새 세트에 쓴 밴드 · 역할을 기억한다(계정 · 운동 · 역할마다) — 다음에 이 운동을 열면 미리 골라 둔다. 지난 세트 고치기는 '마지막에 쓴 것'이 아니라 안 남긴다 */
-    const own = outboxOwner();
-    if (!fixing && own && built.load && (built.load.kind === 'band' || built.load.kind === 'combined')) {
-      const bp = built.load.kind === 'band' ? built.load : built.load.band;
-      void rememberBands(own, ex.id, bp.role, bp.bands);
-      if (plan.roleChips && loadDraft.role != null) void rememberRole(own, ex.id, loadDraft.role);
-    }
     /* 프로그램 날, 무게 추천 칸의 처방 마지막 세트 — 아래 자리가 '몇 개 더?' 물음으로 바뀐다 */
     if (!fixing && asksReserve(ex) && setNo === ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
     if (fixing) endEdit();
@@ -1023,15 +1058,39 @@ function Run({
   const dumbbellStep = (ex.programSlot || ex.suggestedKg != null) && weightKindOf(ex.equipment) === 'dumbbell';
   const weightStep = wUnit === 'lb' ? (dumbbellStep ? UNIT_LB.dumbbell : UNIT_LB.barbell) : dumbbellStep ? UNIT_KG.dumbbell : WEIGHT_STEP;
   const countStep = ex.isHold && !ex.inMinutes ? 5 : 1;
+  /* 버티기 타이머가 끝났다 · 멈췄다 — 그 초를 칸에 넣는다(남기기는 사람이) */
+  const holdDone = (seconds: number) => {
+    setCount(String(seconds));
+    setField('count');
+    setTypedFor(ex.id);
+  };
+  /* 세트 줄의 '지난' 값(지난 판의 같은 번호 세트) — 지금 줄에서 누르면 무게 · 횟수 칸에 그대로 넣는다(Hevy 의 PREVIOUS 처럼) */
+  const prevOf = (i: number) => ex.lastSets?.[i] ?? null;
+  const prevText = (p: NonNullable<ReturnType<typeof prevOf>>) => {
+    const amount = ex.isHold ? (p.holdSeconds != null ? formatSeconds(p.holdSeconds) : null) : p.reps != null ? `${p.reps}회` : null;
+    if (!amount) return null;
+    return `${kgShown && p.weightKg != null ? `${formatWeight(p.weightKg, wUnit)} × ` : ''}${amount}`;
+  };
+  const fillPrev = (p: NonNullable<ReturnType<typeof prevOf>>) => {
+    if (kgShown && p.weightKg != null) setWeight(String(round1(toWeight(p.weightKg, wUnit))));
+    const n = ex.isHold ? p.holdSeconds : p.reps;
+    if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
+    setError(null);
+    setTypedFor(ex.id);
+    void Haptics.selectionAsync();
+  };
   const bump = (which: 'weight' | 'count', delta: number) => {
     setField(which);
     setError(null);
     if (!editing) setTypedFor(ex.id);
     /* 빈 횟수 칸의 '+'는 처방 횟수부터(1부터 올라가면 8회까지 여러 번 눌러야 했다) */
     if (which === 'count' && count === '' && delta > 0) {
-      const planned = plannedAmountOrNull(ex);
-      const n = planned != null && ex.isHold && ex.inMinutes ? Math.round(planned / 60) : planned;
-      setCount(String(n != null && n > 0 ? n : countStep));
+      setCount(countHint ?? String(countStep));
+      return;
+    }
+    /* 빈 무게 칸의 '+'는 흐린 글(추천 · 지난번)부터 */
+    if (which === 'weight' && weight === '' && delta > 0 && weightHint != null) {
+      setWeight(weightHint);
       return;
     }
     if (which === 'weight') {
@@ -1245,63 +1304,52 @@ function Run({
   };
 
   /*
-   * 칸을 미리 채운다(2026-12-07 시안 A — '추천 담기' 단추 대신). 처음 보는 운동이고 칸이 비어 있으면 추천(내 목표) 무게, 없으면 지난 무게와
-   * 처방 횟수. 세트마다 목표가 다른 프로그램(% 방식)은 세트를 남길 때마다 그 세트의 목표로('+' 세트는 횟수를 본인이). 고치는 중 · 숫자 없는 운동은
-   * 건드리지 않는다. 바뀐 것을 그린 그 차례에 한 번만 셈한다(React 의 '앞 차례 값으로 상태 맞추기').
+   * 칸은 사람이 채운다(2026-12-08 김민 — 미리 채우지 않는다). 추천(내 목표) · 지난번 무게 · 처방 횟수는 빈 칸에 흐린 글로만 보이고, −/+ 는 그 값부터
+   * 시작한다. 다시 연 판만 이 운동의 마지막 세트(내가 적은 값)로 채운다. 바뀐 것을 그린 그 차례에 한 번만 셈한다(React 의 '앞 차례 값으로 상태 맞추기').
    */
-  const prefillKey = ex.setTargets ? `${ex.id}:${mine.length}` : ex.id;
   const suggestText = kgShown && suggestKg != null ? String(displayKg(suggestKg, wUnit, ex.equipment, suggestIsMine)) : null;
-  if (prefilled !== prefillKey && !editing) {
-    setPrefilled(prefillKey);
-    const empty = weight === '' && count === '';
+  if (prefilled !== ex.id && !editing) {
+    setPrefilled(ex.id);
     const lastMine = mine[mine.length - 1];
-    const fresh = empty && mine.length === 0;
-    if (!noInput && empty && lastMine && !(ex.setTargets != null && target != null)) {
-      /* 다시 연 판 — 칸이 비었으면 이 운동의 마지막 세트 그대로 */
+    if (!noInput && weight === '' && count === '' && lastMine && !(ex.setTargets != null && target != null)) {
       if (kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
       const n = lastMine.holdSeconds ?? lastMine.reps;
       if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
-    } else if (!noInput && (fresh || (ex.setTargets != null && target != null))) {
-      if (suggestText != null) setWeight(suggestText);
-      else if (fresh && kgShown && lastKgOk && ex.last?.weightKg != null) setWeight(String(round1(toWeight(ex.last.weightKg, wUnit))));
-      const planned = target ? (target.plus ? null : target.reps) : plannedAmountOrNull(ex);
-      const n = planned != null && ex.isHold && ex.inMinutes ? Math.round(planned / 60) : planned;
-      if (n != null && n > 0) setCount(String(n));
     }
   }
+  /* 빈 칸의 흐린 글 — 무게는 추천(내 목표) · 없으면 지난번, 횟수 · 시간은 처방(세트마다 목표가 다른 프로그램은 그 세트의 것) */
+  const weightHint = suggestText ?? (kgShown && lastKgOk && ex.last?.weightKg != null ? String(round1(toWeight(ex.last.weightKg, wUnit))) : null);
+  const plannedHint = target ? (target.plus ? null : target.reps) : plannedAmountOrNull(ex);
+  const countHint = plannedHint != null && plannedHint > 0 ? String(ex.isHold && ex.inMinutes ? Math.round(plannedHint / 60) : plannedHint) : null;
   /* EX-LOAD01 — kg 칸은 계약이 무게를 받을 때만, 이름도 계약이 말한다('무게(봉 포함)' · '무게(한 손 · 한 개)' · '케이블 머신 설정값') */
   const fields = [
     ...(kgShown
       ? [
           {
             key: 'weight' as const,
-            label: kgLabel(contract, loadDraft.variant),
-            /* 칸의 값이 추천(내 목표) 그대로면 그 표시 */
-            tag: suggestText != null && weight === suggestText ? (suggestIsMine ? '목표' : '추천') : null,
+            label: kgLabel(contract, alt ? 'mass' : loadDraft.variant),
+            hint: weightHint,
             value: weight,
             unit: wUnit,
             step: String(weightStep),
           },
         ]
       : []),
-    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', tag: null, value: count, unit: countLabel, step: String(countStep) },
+    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', hint: countHint, value: count, unit: countLabel, step: String(countStep) },
   ];
   const bundle =
     (ex.programSlot?.group && (list[at - 1]?.restSeconds ?? Infinity) <= BUNDLE_SHORT_REST) ||
     (list[at + 1]?.programSlot?.group && (ex.restSeconds ?? Infinity) <= BUNDLE_SHORT_REST);
   const warmup = ex.programSlot?.slot === 'bigLower' && wUnit === 'kg' ? warmupLine(ex.setTargets?.[0]?.kg ?? ex.suggestedKg) : null;
   const shown = (kg: number) => (wUnit === 'lb' ? roundForDisplay(kg, 'lb', weightKindOf(ex.equipment)) : kg);
-  /* 영상 — 첫 세트 전(고치는 중 아님)이나 작은 칸을 누른 운동이면 위에 크게 */
+  /* 영상 — 있으면 늘 위에 크게(2026-12-08 김민: 기본으로 보이게). 예전엔 첫 세트 뒤 작은 칸으로 접었다 */
   const hasVideo = Boolean(ex.videoPath || ex.referenceVideoId);
-  /* 쉬는 중이면 작은 칸으로 — 큰 영상이 쉬는 시계를 아래 판 밑으로 밀어냈다(2026-12-08 점검) */
-  /* 이 운동 첫 세트 전에는 크게 — 앞 운동 뒤 쉬는 중이어도(그때가 시범을 가장 볼 때다, 2026-12-08 최종 점검) */
-  const bigVideo = hasVideo && ((mine.length === 0 && editIndex < 0) || videoFor === ex.id);
   /* 처방 밑 '지난번' 한 줄 */
-  const lastLine = ex.last
-    ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${
-        ex.isHold ? (ex.last.holdSecondsDone != null ? formatSeconds(ex.last.holdSecondsDone) : '?') : `${ex.last.repsDone ?? '?'}회`
-      }`
-    : null;
+  /* 지난번 양을 모르면(시간 운동인데 횟수만 남은 옛 기록 등) 줄을 안 보인다 — '지난번 ?'가 떴다 */
+  const lastAmount = ex.last ? (ex.isHold ? (ex.last.holdSecondsDone != null ? formatSeconds(ex.last.holdSecondsDone) : null) : ex.last.repsDone != null ? `${ex.last.repsDone}회` : null) : null;
+  /* 세트 줄마다 '지난' 값이 있으면 위 요약 줄은 겹쳐서 뺀다 */
+  const lastLine =
+    ex.last && lastAmount && !ex.lastSets?.length ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${lastAmount}` : null;
   /* 워밍업 계단 — 첫 세트 전에만 목록 맨 위 W 줄(안내 꼬리 글은 뗀다) */
   const warmText = mine.length === 0 && editIndex < 0 ? (warmup?.replace(/ · 적지 않아도 돼요$/, '') ?? ex.warmupNote?.replace(/^워밍업 /, '') ?? null) : null;
   /*
@@ -1317,10 +1365,17 @@ function Run({
   /* 고치는 중이면 칸은 그 세트 값이라 남은 줄은 고치기 전 초안으로(무게가 빠진 '8회'만 남던 것 — 2026-12-08 점검) */
   const liveW = editIndex >= 0 && editing ? editing.draft.weight : weight;
   const liveC = editIndex >= 0 && editing ? editing.draft.count : count;
-  const liveText = noInput ? plannedText : `${kgShown && liveW !== '' ? `${liveW}${wUnit} × ` : ''}${liveC === '' ? '—' : liveC}${countLabel}`;
+  /* 칸이 비었으면 목표를 흐리게(칸의 흐린 글과 같은 값 — 무게까지). 하나라도 적었으면 적은 값 */
+  const liveEmpty = !noInput && liveW === '' && liveC === '';
+  const liveText = noInput
+    ? plannedText
+    : liveEmpty
+      ? `${kgShown && weightHint != null ? `${weightHint}${wUnit} × ` : ''}${countHint ?? '—'}${countLabel}`
+      : `${kgShown && liveW !== '' ? `${liveW}${wUnit} × ` : ''}${liveC === '' ? '—' : liveC}${countLabel}`;
   const upcoming: { no: number; text: string; now: boolean }[] = [];
   if (!filled) {
-    for (let i = mine.length; i < Math.max(mine.length + 1, ex.plannedSets ?? 0); i++) {
+    /* 지금 세트 한 줄만 — 남은 처방 세트를 미리 펴 두면 헷갈렸다(2026-12-08 김민). 목록은 세트를 남길 때마다 한 줄씩 는다 */
+    for (let i = mine.length; i < mine.length + 1; i++) {
       const t = i === mine.length && editIndex < 0 ? null : ex.setTargets?.[i];
       upcoming.push({
         no: i + 1,
@@ -1413,29 +1468,15 @@ function Run({
         ) : null}
 
         <ScrollView ref={scrollRef} style={s.fill} contentContainerStyle={[s.content, READABLE, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled">
-          {/* 영상 — 이 운동의 첫 세트 전(또는 작은 칸을 눌렀을 때)에는 위에 크게. 운동마다 새 재생기(앞 운동 영상이 이어 돌지 않게) */}
-          {bigVideo ? (
+          {/* 영상 — 운동마다 새 재생기(앞 운동 영상이 이어 돌지 않게) */}
+          {hasVideo ? (
             <View style={s.video}>
               <ExerciseMedia key={ex.id} path={ex.videoPath} referenceVideoId={ex.referenceVideoId} thumbUrl={ex.thumbUrl} aspectRatio={ex.aspectRatio} />
             </View>
           ) : null}
           <View style={s.titleRow}>
-            {hasVideo && !bigVideo ? (
-              <Press onPress={() => setVideoFor(ex.id)} accessibilityRole="button" accessibilityLabel="자세 영상 크게 보기" style={[s.thumb, { backgroundColor: c.card }]}>
-                {ex.thumbUrl ? <Image source={{ uri: ex.thumbUrl }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} /> : null}
-                <View style={s.thumbPlay}>
-                  <Icon name="play" size={13} color="#ffffff" fill="#ffffff" strokeWidth={0} />
-                </View>
-              </Press>
-            ) : null}
-            {/* 처방 줄 — 내 목표를 바꿀 수 있는 운동이면 눌러서 목표 창 */}
-            <Press
-              onPress={ex.target ? () => openSheet('target') : undefined}
-              disabled={!ex.target}
-              accessibilityRole={ex.target ? 'button' : 'text'}
-              accessibilityLabel={`${ex.title}. ${ex.prescription ?? ''}${ex.target ? ', 목표를 바꾸려면 누르세요' : ''}`}
-              style={{ flex: 1, minWidth: 0 }}
-            >
+            {/* 처방 줄 — 목표 바꾸기 창은 뺐다(2026-12-08 김민: 조잡함) */}
+            <View accessible accessibilityLabel={`${ex.title}. ${ex.prescription ?? ''}`} style={{ flex: 1, minWidth: 0 }}>
               <Text style={[s.title, { color: c.ink }]}>
                 {ex.title}
                 {starred(ex.id) ? <Text style={{ color: c.link, fontSize: 18 }}> ★</Text> : null}
@@ -1448,7 +1489,7 @@ function Run({
                   {lastLine ? `${ex.prescription ? '\n' : ''}${lastLine}` : ''}
                 </Text>
               ) : null}
-            </Press>
+            </View>
             {/* 지금 운동 메뉴 — 즐겨찾기 · 바꾸기/추가 · 목표 · 메모 · 내 기록 · 운동 설명 · 마치기 */}
             <Press onPress={() => setMenu(true)} accessibilityRole="button" accessibilityLabel={`${ex.title} 메뉴`} style={s.iconBtn}>
               <View style={[s.circle, { backgroundColor: c.chip, width: 36, height: 36, borderRadius: 18 }]}>
@@ -1497,36 +1538,9 @@ function Run({
             c={c}
           />
 
-          {/* EX-LOAD01 — 이번 세트 장비(밴드 · 역할 · 기구 이름 · 양손 다른 무게 · 밴드/무게 고르기). 계약이 그런 칸을 말할 때만 보인다 */}
-          <View
-            onLayout={(e) => {
-              loadCardY.current = e.nativeEvent.layout.y;
-            }}
-          >
-            {/* EX-LOAD01-R1 — 내가 정한 장비 목표(목표)는 아래 칸 · 남긴 세트(한 것)와 따로 적는다 */}
-            {!noInput && editIndex < 0 && ex.targetLoad ? (
-              <Text style={[s.targetLine, { color: c.muted }]}>
-                <Text style={{ color: c.ink, fontWeight: '700' }}>목표</Text> · {loadTargetText(ex.targetLoad, (kg) => formatWeight(kg, wUnit) ?? `${kg}kg`)}
-              </Text>
-            ) : null}
-            <LoadExtras
-              key={ex.id}
-              contract={contract}
-              structured={structured}
-              draft={loadDraft}
-              onChange={changeLoad}
-              onRecall={recallLoad}
-              unit={wUnit}
-              owner={outboxOwner()}
-              exerciseId={ex.id}
-              variantOnly={noInput}
-              remember={editIndex < 0}
-              c={c}
-            />
-          </View>
 
           {/*
-            세트 한 목록(시안 A) — 워밍업(W) · 남긴 세트(✓, 누르면 고치기) · 지금 세트(칸의 값) · 남은 처방 세트. 처방을 다 채우면 끝에 '+ 세트 더'.
+            세트 한 목록(시안 A) — 워밍업(W) · 남긴 세트(✓, 누르면 고치기) · 지금 세트(칸의 값). 남은 처방 세트는 미리 펴지 않는다. 처방을 다 채우면 끝에 '+ 세트 더'.
             지우기는 고치는 중에 아래 단추 줄에서.
           */}
           <View style={[s.setList, { backgroundColor: c.card, boxShadow: c.float, marginTop: 12 }]}>
@@ -1569,6 +1583,11 @@ function Run({
                         <Text style={[s.tiny, { color: c.muted }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
                       ) : null}
                     </View>
+                    {(() => {
+                      const p = prevOf(i);
+                      const t = p ? prevText(p) : null;
+                      return t ? <Text style={[s.prev, { color: c.muted }]}>지난 {t}</Text> : null;
+                    })()}
                     {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
                     {x.rir != null ? <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text> : null}
                     {x.held ? (
@@ -1617,9 +1636,18 @@ function Run({
                 <View style={[s.setNo, { backgroundColor: u.now ? c.action : c.chip }]}>
                   <Text style={[s.tinyBold, { color: u.now ? c.onAction : c.muted }]}>{u.no}</Text>
                 </View>
-                <Text numberOfLines={1} style={[s.setLine, { color: u.now ? c.ink : c.muted, flex: 1 }]}>
+                <Text numberOfLines={1} style={[s.setLine, { color: u.now && !(liveEmpty && editIndex < 0) ? c.ink : c.muted, flex: 1 }]}>
                   {u.text}
                 </Text>
+                {(() => {
+                  const p = u.now ? prevOf(u.no - 1) : null;
+                  const t = p ? prevText(p) : null;
+                  return p && t ? (
+                    <Press onPress={() => fillPrev(p)} accessibilityRole="button" accessibilityLabel={`지난번 ${t} 그대로 넣기`} hitSlop={6} style={[s.prevChip, { backgroundColor: c.chip }]}>
+                      <Text style={[s.prev, { color: c.link }]}>지난 {t}</Text>
+                    </Press>
+                  ) : null;
+                })()}
                 {/* '세트 더'로 붙인 줄은 남기기 전이면 뺄 수 있다 */}
                 {u.now && extra.has(ex.id) && ex.plannedSets != null && mine.length >= ex.plannedSets ? (
                   <Press
@@ -1664,12 +1692,6 @@ function Run({
             </View>
           ) : null}
 
-          {/* 쉬는 시계 — 목록 밑 남은 자리 한가운데(시안 A 링). 숫자판을 연 작은 화면에서는 접는다 */}
-          {resting && lastAt && !(pad && short) ? (
-            <View style={s.ringSlot}>
-              <RestRing since={lastAt} target={restTarget} c={c} />
-            </View>
-          ) : null}
         </ScrollView>
 
         {/* ─────────── 아래: 누르는 곳 ─────────── 자판이 떠 있는 동안은 감춘다(메모를 쓰는 중) */}
@@ -1681,26 +1703,18 @@ function Run({
               <RirQuestion setNo={askRir.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={answerRir} c={c} />
             ) : (
               <>
-                {/*
-                  EX-LOAD01 — 무게 칸은 그 운동의 장비가 무게를 받을 때만(얼린 기록 계약). 맨몸 · 받침 · 밴드는 횟수 · 시간만 — 조끼를 입는 변형은
-                  검토한 '무게를 더한 맨몸 변형'으로 따로 받는다
-                */}
-                {!noInput && plan.notice && !variantAsk ? <LoadNotice text={plan.notice} c={c} /> : null}
-                {(loadSummary || variantAsk) && !pad ? (
-                  <Press
-                    onPress={() => scrollRef.current?.scrollTo({ y: Math.max(0, loadCardY.current - 8), animated: true })}
-                    accessibilityRole="button"
-                    accessibilityHint="이번 세트 장비로 올라가요"
-                    style={[s.fillBtn, { minHeight: 36 }]}
-                  >
-                    <Text numberOfLines={1} style={[s.small, { color: variantAsk ? c.warn : c.ink, textAlign: 'center' }]}>
-                      {variantAsk ? '밴드로 했는지 무게로 했는지 골라 주세요' : loadSummary}{' '}
-                      <Text style={{ color: c.link, fontWeight: '600' }}>{variantAsk ? '고르기' : '바꾸기'}</Text>
-                    </Text>
-                  </Press>
-                ) : null}
                 {editIndex >= 0 && editingExcludedKg != null ? (
                   <Text style={[s.small, s.center, { color: c.link }]}>기록된 무게({formatWeight(editingExcludedKg, wUnit)})는 이 운동에서 쓰지 않아 고치면 빠져요</Text>
+                ) : null}
+
+                {restOn && lastAt && !pad ? (
+                  <RestLine
+                    since={lastAt}
+                    goal={restGoal}
+                    onShift={(d) => setRestMod({ at: lastAt, delta: (restMod?.at === lastAt ? restMod.delta : 0) + d, skip: false })}
+                    onSkip={() => setRestMod({ at: lastAt, delta: restMod?.at === lastAt ? restMod.delta : 0, skip: true })}
+                    c={c}
+                  />
                 ) : null}
 
                 {/* 무게 · 횟수 칸(시안 3-a) — 숫자를 누르면 숫자판, 밑의 둥근 −/+ 는 그 사이 글자(한 칸 크기)만큼 */}
@@ -1717,15 +1731,14 @@ function Run({
                               padFresh.current = true;
                             }}
                             accessibilityRole="button"
-                            accessibilityLabel={`${f.label} ${f.value || '비어 있음'}${f.tag ? `, ${f.tag}` : ''}`}
+                            accessibilityLabel={`${f.label} ${f.value || '비어 있음'}${!f.value && f.hint ? `, 권장 ${f.hint}` : ''}`}
                             style={[s.valueBox, { backgroundColor: c.page, borderColor: pad && activeField === f.key ? c.sky : c.line }]}
                           >
                             <Text numberOfLines={1} style={[s.valueLabel, { color: c.muted }]}>
                               {f.label}
-                              {f.tag ? <Text style={{ color: c.link }}> · {f.tag}</Text> : null}
                             </Text>
-                            <Text numberOfLines={1} style={[s.valueText, { color: f.value === '' ? c.line : c.ink }]}>
-                              {f.value === '' ? '—' : f.value}
+                            <Text numberOfLines={1} style={[s.valueText, { color: f.value === '' ? withAlpha(c.muted, 0.45) : c.ink }]}>
+                              {f.value === '' ? (f.hint ?? '—') : f.value}
                               <Text style={[s.valueUnit, { color: c.muted }]}> {f.unit}</Text>
                             </Text>
                           </Press>
@@ -1739,7 +1752,6 @@ function Run({
                             >
                               <Icon name="minus" size={16} color={c.ink} strokeWidth={2.6} />
                             </Pressable>
-                            <Text style={[s.stepSize, { color: c.muted }]}>{f.step}</Text>
                             <Pressable
                               onPress={() => bump(f.key, 1)}
                               hitSlop={6}
@@ -1754,6 +1766,11 @@ function Run({
                       </Fragment>
                     ))}
                   </View>
+                ) : null}
+
+                {/* 버티기 운동 — 타이머로 재면 칸에 그 초가 들어간다(분으로 받는 유산소는 빼고) */}
+                {ex.isHold && !ex.inMinutes && !noInput && !pad && editIndex < 0 ? (
+                  <HoldTimer key={`${ex.id}:${mine.length}`} goal={Number(count) || Number(countHint) || 30} onDone={holdDone} c={c} />
                 ) : null}
 
                 {pad && !noInput ? (
@@ -1816,10 +1833,7 @@ function Run({
                           ? nextExercise
                           : allDone
                             ? openFinish
-                            : () => {
-                                setVideoFor(null);
-                                save();
-                              }
+                            : save
                       )
                     }
                   />
@@ -1866,18 +1880,6 @@ function Run({
         fromLogged={swapWant === 'replace' ? mine.length : undefined}
         inPlanIds={list.map((e) => e.id)}
         onDone={applySwap}
-        onClose={closeSheet}
-        c={c}
-      />
-      <TargetSheet
-        key={`target-${sheet.n}-${ex.id}`}
-        open={sheet.which === 'target'}
-        sessionId={sessionId}
-        exercise={ex}
-        painToday={painToday}
-        doneSets={mine.length}
-        unit={wUnit}
-        onDone={applyTarget}
         onClose={closeSheet}
         c={c}
       />
@@ -1938,17 +1940,6 @@ function Run({
                 setMenu(false);
                 setSwapWant('add');
                 openSheet('swap');
-              }}
-              c={c}
-            />
-          ) : null}
-          {ex.target ? (
-            <MenuRow
-              icon="target"
-              label="목표 바꾸기(세트 · 횟수 · 휴식 · 무게)"
-              onPress={() => {
-                setMenu(false);
-                openSheet('target');
               }}
               c={c}
             />
@@ -2014,7 +2005,6 @@ function MenuRow({ icon, label, onPress, c }: { icon: IconName; label: string; o
 
 const s = StyleSheet.create({
   /* EX-LOAD01-R1 — '목표' · '한 것' 한 줄 */
-  targetLine: { fontSize: 13, lineHeight: 18, textAlign: 'center', marginBottom: 6 },
   fill: { flex: 1 },
   menuRow: { minHeight: 52, borderRadius: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   centerBox: { alignItems: 'center', justifyContent: 'center', padding: 24 },
@@ -2031,15 +2021,22 @@ const s = StyleSheet.create({
   title: { fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
   sub: { fontSize: 14, lineHeight: 20, marginTop: 2 },
   video: { marginBottom: 8 },
-  thumb: { width: 72, height: 72, borderRadius: 18, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  thumbPlay: { width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   warmRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 6 },
   warmMark: { width: 28, textAlign: 'center', fontSize: 11, fontWeight: '800' },
   moreRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderTopWidth: StyleSheet.hairlineWidth },
-  ringSlot: { flexGrow: 1, minHeight: 212, alignItems: 'center', justifyContent: 'center', paddingVertical: 16 },
   ringLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
-  ringTime: { fontSize: 44, fontWeight: '800', letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
   ringTarget: { fontSize: 12, fontWeight: '700' },
+  restLine: { gap: 6, paddingHorizontal: 4, paddingBottom: 8 },
+  restBtn: { minHeight: 32, paddingHorizontal: 8, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  restBtnText: { fontSize: 13, fontWeight: '700' },
+  prev: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  prevChip: { minHeight: 32, paddingHorizontal: 10, borderRadius: 16, justifyContent: 'center' },
+  holdBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 40, borderRadius: 20, marginTop: 8 },
+  holdRun: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: 16, paddingHorizontal: 16, marginTop: 8 },
+  restLineRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  restLineTime: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  restLineTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  restLineFill: { height: '100%', borderRadius: 3, backgroundColor: '#5aa9ea' },
   fieldCard: { borderRadius: 20, padding: 10, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   fieldCol: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6 },
   times: { fontSize: 18, fontWeight: '700', paddingTop: 14 },
@@ -2047,9 +2044,8 @@ const s = StyleSheet.create({
   valueLabel: { fontSize: 10, fontWeight: '700' },
   valueText: { fontSize: 26, fontWeight: '800', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
   valueUnit: { fontSize: 13, fontWeight: '700', letterSpacing: 0 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 28 },
   stepDot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  stepSize: { width: 30, textAlign: 'center', fontSize: 10, fontWeight: '700' },
   roundBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },

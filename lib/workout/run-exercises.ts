@@ -1,7 +1,7 @@
 import 'server-only';
 import { exercisesByIds } from '@/lib/library-cache';
 import { createPlaybackUrls } from '@/lib/storage';
-import { recentAmounts } from '@/lib/report/exercise-recent';
+import { recentAmounts, recentSets, type PastSet } from '@/lib/report/exercise-recent';
 import { exerciseNotes } from '@/lib/exercise-notes';
 import { favoriteExerciseIds } from '@/lib/favorites';
 import { priorBests } from '@/lib/workout/prior-bests';
@@ -47,6 +47,8 @@ export type RunExercise = {
   aspectRatio: number | null;
   thumbUrl: string | null;
   last: (DoneAmount & { date: string }) | null;
+  /** 지난 판의 세트들(세트 번호 차례, lib/report/exercise-recent.ts recentSets) — 세트 줄마다 '지난' 값. kg 은 위 last 에 kg 이 있을 때만. 옛 서버 답에는 없다 */
+  lastSets?: PastSet[] | null;
   /** 이 운동에 남겨 둔 내 메모(운동마다 하나). 없으면 null */
   note: string | null;
   /** 이 사람이 별을 달아 둔 운동인가 — 라이브러리의 별과 같은 것 */
@@ -124,7 +126,7 @@ export async function runExercises(
   const ids = entries.map((e) => e.id);
   const painToday = (await plan?.painToday) === true;
 
-  const [details, thumbUrls, past, notes, favorites, bests] = await Promise.all([
+  const [details, thumbUrls, past, notes, favorites, bests, pastSets] = await Promise.all([
     exercisesByIds(ids),
     /* 서명 주소는 한 시간이면 죽는다. 찍어 두지 않고 그릴 때마다 발급한다. */
     createPlaybackUrls(entries.map((e) => e.thumbPath).filter((p): p is string => !!p)),
@@ -136,6 +138,8 @@ export async function runExercises(
     /* '새 최고'를 가를 기준 — 운동마다 가장 큰 값만 */
     /* EX-LOAD01 — 무게 최고는 이 판의 견줌 열쇠와 같은 기록만(다른 뜻 · 다른 기구와 안 견줌) */
     priorBests(userId, ids, sessionDate, new Map(entries.map((e) => [e.id, contractOfFrozen(e).key]))),
+    /* 세트 줄마다 '지난' 값 */
+    recentSets(userId, ids, sessionDate),
   ]);
   const byId = new Map(details.map((d) => [d.id, d]));
 
@@ -189,6 +193,9 @@ export async function runExercises(
       thumbUrl: e.thumbPath ? (thumbUrls[e.thumbPath] ?? null) : null,
       /* 가장 최근 한 번만. 여러 개를 보여주면 무엇을 따라갈지 흐려진다. */
       last: past.get(e.id)?.[0] ?? null,
+      /* kg 은 요약 줄이 보여도 된다고 한 운동만(EX-LOAD01 — 맨몸에 옛 kg · 기구를 모르는 설정값은 숨긴다) */
+      lastSets:
+        pastSets.get(e.id)?.map((x) => ({ ...x, weightKg: past.get(e.id)?.[0]?.weightKg != null ? x.weightKg : null })) ?? null,
       note: notes.get(e.id) ?? null,
       favorite: favorites.has(e.id),
       best: bests.get(e.id) ?? null,
