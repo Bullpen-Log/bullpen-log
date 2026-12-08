@@ -1,23 +1,27 @@
 import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFav } from './favorites';
-import { CONTROL, RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
+import { CONTROL, RADIUS, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
-import { Icon } from '~/shell/icon';
+import { Icon, type IconName } from '~/shell/icon';
 
-/** 큰 제목 오른쪽 '즐겨찾기' 알약 — 암케어 · 메카닉의 즐겨찾기 모음 창을 연다(2026-10-20 김민) */
-export function FavButton({ onPress, c }: { onPress: () => void; c: Palette }) {
+/** 큰 제목 오른쪽 둥근 그림 단추(44) — 글 없이 그림만(2026-12-09 암케어 시안) */
+export function HeadIconButton({ icon, label, onPress, c, color, filled = false }: { icon: IconName; label: string; onPress: () => void; c: Palette; color?: string; filled?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="즐겨찾기 모음"
+      accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [st.pill, { backgroundColor: c.chip }, pressed && { opacity: 0.6 }]}
+      style={({ pressed }) => [st.round, { backgroundColor: c.chip }, pressed && { opacity: 0.6 }]}
     >
-      <Icon name="star" size={17} color="#ff9500" filled />
-      <Text style={[TYPE.buttonCompact, { color: c.link }]}>즐겨찾기</Text>
+      <Icon name={icon} size={19} color={color ?? c.muted} filled={filled} />
     </Pressable>
   );
+}
+
+/** 큰 제목 오른쪽 즐겨찾기 — 암케어 · 메카닉의 즐겨찾기 모음 창을 연다(2026-10-20 김민, 2026-12-09 둥근 단추로) */
+export function FavButton({ onPress, c }: { onPress: () => void; c: Palette }) {
+  return <HeadIconButton icon="star" label="즐겨찾기 모음" onPress={onPress} c={c} color="#ff9500" filled />;
 }
 
 /** 즐겨찾기 별 — 누르면 바로 바뀌고, 실패하면 되돌린 뒤 줄 밑에 알린다(~/training/favorites) */
@@ -44,5 +48,5 @@ export function Star({ kind, id, initial, title, c }: { kind: 'exercise' | 'dril
 const st = StyleSheet.create({
   star: { width: 36, height: 44, marginTop: -10, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
   error: { fontSize: 11, lineHeight: 16, maxWidth: 120, textAlign: 'right' },
-  pill: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.side, flexDirection: 'row', alignItems: 'center', gap: CONTROL.gap },
+  round: { width: CONTROL.icon, height: CONTROL.icon, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

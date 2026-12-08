@@ -15,13 +15,13 @@ import { sendCheck } from '~/armcare/send';
 import { Week } from '~/armcare/done';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { act, leave, offlineAs } from '~/mechanics/parts';
-import { RADIUS, SPACE, type Palette } from '~/lib/ui';
+import { SPACE, withAlpha, type Palette } from '~/lib/ui';
+import { ARMCARE_TONE, ArmGlyph } from './part-rows';
 import { s } from './screen';
 import { fromApp } from '~/shell/web-nav';
 import { Star } from './fav-button';
 import { AreaChips } from '~/armcare/area-art';
 import { Press } from '~/shell/press';
-import { Icon } from '~/shell/icon';
 import { TYPE } from '~/lib/ui';
 
 /**
@@ -255,66 +255,42 @@ export function WeekDots({ week, c }: { week: { key: string; done: boolean }[]; 
 }
 
 /** 내 루틴 하나 — 이름 · 운동 수 · 오늘 몇 개, 펼치면 체크 목록. ▶ 따라 하기(앱), 연필 고치기(앱 화면 /training/routine/<id>) */
-export function RoutineCard({ routine: r, dateKey, fresh, open, onToggle, onChanged, c }: {
-  routine: AppMyRoutine;
-  dateKey: string;
-  fresh: boolean;
-  open: boolean;
-  onToggle: () => void;
-  onChanged?: () => void;
-  c: Palette;
-}) {
+/**
+ * 내 루틴 한 줄(2026-12-09 시안) — 줄을 누르면 고치기, 오른쪽 재생은 따라 하기. 운동 수 · 시간 · 오늘 한 수를 이름 밑 한 줄로.
+ * 체크는 따라 하기 화면에서 한다(예전엔 줄을 펴서 목록을 체크했다).
+ */
+export function RoutineRow({ routine: r, dateKey, c }: { routine: AppMyRoutine; dateKey: string; c: Palette }) {
   const intents = useCheckIntents(dateKey);
   const all = r.items.length;
-  /* 폰에 담긴 체크도 한 것으로(체크 목록과 같은 셈) — 목록에서 누른 것은 화면이 다시 받으면(onChanged) 따라온다 */
+  /* 폰에 담긴 체크도 한 것으로(체크 목록과 같은 셈) */
   const done = r.items.filter((it) => doneWith(it, intents)).length;
   return (
-    <View style={[st.routine, { backgroundColor: c.card, boxShadow: c.float, borderColor: open ? c.sky + '66' : c.line }]}>
-      <View style={s.row}>
-        <Press onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }} style={st.routineHead}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[s.bodyBold, { color: c.ink }]}>{r.name}</Text>
-            <Text style={[s.small, { color: c.muted }]}>
-              운동 {all}개 · 약 {r.estimatedMinutes}분
-            </Text>
-          </View>
-          <Text
-            style={[
-              s.smallBold,
-              s.tag,
-              all > 0 && done === all
-                ? { color: c.onAction, backgroundColor: c.action }
-                : done > 0
-                  ? { color: c.link, backgroundColor: c.sky + '1a' }
-                  : { color: c.muted, backgroundColor: c.chip },
-            ]}
-          >
-            오늘 {done}/{all}
+    <View style={st.rRow}>
+      <Press
+        onPress={() => router.push(`/training/routine/${r.id}` as Href)}
+        accessibilityRole="button"
+        accessibilityLabel={`${r.name} 고치기, 운동 ${all}개, 오늘 ${done}개 수행`}
+        style={st.rMain}
+      >
+        <View style={[st.rIcon, { backgroundColor: withAlpha(ARMCARE_TONE.glyph[1], 0.1) }]}>
+          <ArmGlyph size={26} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text numberOfLines={1} style={[s.bodyBold, { color: c.ink }]}>
+            {r.name}
           </Text>
-          <SymbolView name={open ? 'chevron.up' : 'chevron.down'} size={12} tintColor={c.muted} />
-        </Press>
-        {all > 0 ? (
-          <Press onPress={() => openPlay(r.id, `d=${dateKey}`)} accessibilityRole="button" accessibilityLabel={`${r.name} 따라하기`} style={st.circleHit}>
-            <View style={[st.circle, { backgroundColor: c.action }]}>
-              <SymbolView name="play.fill" size={15} tintColor={c.onAction} />
-            </View>
-          </Press>
-        ) : null}
-        <Press onPress={() => router.push(`/training/routine/${r.id}` as Href)} accessibilityRole="button" accessibilityLabel={`${r.name} 고치기`} style={st.circleHit}>
-          <View style={[st.circle, { backgroundColor: c.chip }]}>
-            <Icon name="pencil" size={17} color={c.ink} />
-          </View>
-        </Press>
-      </View>
-      {open ? (
-        <View style={{ gap: 8, paddingTop: 4 }}>
-          {all === 0 ? (
-            <Text style={[s.small, { color: c.muted }]}>담긴 운동이 모두 라이브러리에서 숨겨졌어요. 고치기에서 다시 담아 주세요.</Text>
-          ) : (
-            <Checklist items={r.items} dateKey={dateKey} fresh={fresh} grouped={false} doneLabel="루틴 끝" onChanged={onChanged} c={c} />
-          )}
+          <Text style={[s.small, { color: c.muted }]}>
+            {all === 0 ? '담긴 운동이 없어요' : `운동 ${all}개 · 약 ${r.estimatedMinutes}분 · 오늘 ${done}/${all}`}
+          </Text>
           {r.hidden > 0 ? <Text style={[s.tiny, { color: c.muted }]}>담아 둔 운동 중 {r.hidden}개는 라이브러리에서 숨겨져 빠졌어요.</Text> : null}
         </View>
+      </Press>
+      {all > 0 ? (
+        <Press onPress={() => openPlay(r.id, `d=${dateKey}`)} accessibilityRole="button" accessibilityLabel={`${r.name} 따라하기`} style={st.circleHit}>
+          <View style={[st.circle, { backgroundColor: ARMCARE_TONE.pill[0] }]}>
+            <SymbolView name="play.fill" size={15} tintColor="#ffffff" />
+          </View>
+        </Press>
       ) : null}
     </View>
   );
@@ -416,8 +392,9 @@ const st = StyleSheet.create({
   disclose: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 4 },
-  routine: { borderRadius: RADIUS.card, borderWidth: 1, paddingHorizontal: SPACE.side, paddingVertical: 4, gap: 4 },
-  routineHead: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: SPACE.side, paddingRight: 8 },
+  rMain: { flex: 1, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  rIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   circleHit: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   todayBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 8 },

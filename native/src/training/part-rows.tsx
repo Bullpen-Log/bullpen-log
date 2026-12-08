@@ -26,6 +26,32 @@ const ARM = [
 ];
 const ARM_CREASE =
   'M20.63 32.078c-3.16-.332-5.628-1.881-5.767-1.97-.465-.297-.601-.913-.305-1.379s.913-.603 1.38-.308c.04.025 4.003 2.492 7.846 1.467 2.125-.566 3.867-2.115 5.177-4.601.258-.49.866-.676 1.351-.419.488.257.676.862.419 1.351-1.585 3.006-3.754 4.893-6.447 5.606-1.257.332-2.502.374-3.654.253z';
+/** 암케어 색 — 그림 그라데이션(glyph) · 단추(pill). 암케어 화면도 같은 색을 쓴다 */
+export const ARMCARE_TONE = TONE.armcare;
+
+/** 힘준 팔 그림 하나(링 없이) — 암케어 화면의 오늘 카드 · 내 루틴 줄 */
+export function ArmGlyph({ size = 36 }: { size?: number }) {
+  const id = `a${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const [a, b] = TONE.armcare.glyph;
+  const grad = `url(#${id})`;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 36 36" accessible={false}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={a} />
+          <Stop offset="1" stopColor={b} />
+        </LinearGradient>
+      </Defs>
+      <G fill={grad} fillOpacity={0.28} stroke={grad} strokeWidth={2.5} strokeLinejoin="round">
+        {ARM.map((d) => (
+          <Path key={d} d={d} />
+        ))}
+      </G>
+      <Path d={ARM_CREASE} fill={grad} />
+    </Svg>
+  );
+}
+
 /* 투수 — 둥근 아이콘의 pitcher 테두리형(메카닉 · 투구 드릴과 같은 그림) */
 const PITCHER = ROUND_ICONS.pitcher.outline;
 const PITCHER_PATH = /d="([^"]+)"/.exec(PITCHER)?.[1] ?? '';

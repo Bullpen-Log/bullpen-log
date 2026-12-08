@@ -550,6 +550,7 @@ export function SkyButton({
   icon,
   style,
   disabled = false,
+  colors,
 }: {
   label: string;
   onPress: () => void;
@@ -562,8 +563,11 @@ export function SkyButton({
   /** 앞에 선 그림(세트 완료 ✓ · 고치기 ✎) */
   icon?: IconName;
   style?: StyleProp<ViewStyle>;
+  /** 채움 그라데이션(위 · 아래) — 안 주면 하늘색. 암케어는 보라(ARMCARE_TONE.pill) */
+  colors?: readonly [string, string];
 }) {
   const c = usePalette();
+  const [top, bottom] = colors ?? [SKY_TOP, SKY_BOTTOM];
   const id = `b${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <Press
@@ -576,7 +580,7 @@ export function SkyButton({
         st.button,
         disabled && { opacity: 0.45 },
         tone === 'main'
-          ? { boxShadow: `0 12px 26px -10px ${withAlpha(SKY_BOTTOM, 0.75)}` }
+          ? { boxShadow: `0 12px 26px -10px ${withAlpha(bottom, 0.75)}` }
           : { backgroundColor: withAlpha(c.ink, 0.06), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` },
         style,
       ]}
@@ -586,8 +590,8 @@ export function SkyButton({
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={SKY_TOP} />
-                <Stop offset="1" stopColor={SKY_BOTTOM} />
+                <Stop offset="0" stopColor={top} />
+                <Stop offset="1" stopColor={bottom} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={`url(#${id})`} />

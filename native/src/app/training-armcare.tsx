@@ -1,8 +1,7 @@
-import { ActionButton } from '~/shell/action-button';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { toDateKey } from '@/lib/pitch-stats';
 import { GuideTab, GuideSkeleton } from '~/armcare/guide';
@@ -11,15 +10,18 @@ import { drainChecks, onCheckResult } from '~/armcare/outbox';
 import { PainGuideButton } from '~/armcare/pain-guide-sheet';
 import { sendCheck } from '~/armcare/send';
 import { act, leave, offlineAs } from '~/mechanics/parts';
-import { CONTROL, RADIUS, SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
-import { Checklist, RehabCard, RoutineCard, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
-import { FavButton } from '~/training/fav-button';
+import { Checklist, RehabCard, RoutineRow, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
+import { FavButton, HeadIconButton } from '~/training/fav-button';
+import { ARMCARE_TONE, ArmGlyph } from '~/training/part-rows';
+import { SkyButton } from '~/training/today-start';
+import { HomeCardLight } from '~/shell/home-card-light';
+import { Sheet } from '~/workout/sheets';
 import { Fold, Screen, SectionHead, s, useScreenData } from '~/training/screen';
 import { useRememberPart } from '~/training/remember';
 import { Press } from '~/shell/press';
-import { Icon } from '~/shell/icon';
 
 /**
  * 암케어(앱 화면) — 웹 /training?view=armcare(&tab=guide)(app/(app)/training/training-page.tsx 의 armcare 칸 · armcare-section.tsx)를 옮겼다.
@@ -68,6 +70,7 @@ export default function TrainingArmcareScreen() {
   };
 
   const data = state.data && state.data.tab === tab ? state.data : null;
+  const [guideOpen, setGuideOpen] = useState(false);
   return (
     <Screen
       title="암케어"
@@ -77,8 +80,14 @@ export default function TrainingArmcareScreen() {
       onTab={pick}
       state={{ ...state, data }}
       scrollRef={scroll}
-      right={<FavButton onPress={() => router.push('/training/armcare-area?area=favorites' as Href)} c={c} />}
+      right={
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <FavButton onPress={() => router.push('/training/armcare-area?area=favorites' as Href)} c={c} />
+          <HeadIconButton icon="info" label="암케어 안내" onPress={() => setGuideOpen(true)} c={c} />
+        </View>
+      }
     >
+      <ArmcareGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} c={c} />
       {data?.tab === 'today' ? (
         <TodayTab data={data} fresh={state.fresh} failed={state.failed != null} reload={load} c={c} />
       ) : data?.tab === 'guide' ? (
@@ -99,11 +108,11 @@ export default function TrainingArmcareScreen() {
  * 열기만으로는 읽기다 — 루틴 만들기 · 다시 만들기 · 체크는 누를 때만. 받아 둔 값(fresh 아님)이거나 다른 날 것이면 시작 · 만들기 · 체크를 막는다.
  */
 function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab; fresh: boolean; failed: boolean; reload: () => Promise<void>; c: Palette }) {
-  const [open, setOpen] = useState<string | null>(null);
   const { custom } = data;
   /* 이 폰의 오늘과 다른 날의 값(밤새 열어 둔 화면 · 어제 받아 둔 값) — 새로 받기 전에는 오늘 것으로 확정하지 않는다 */
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
+  const canAdd = data.routines.length < data.routineMax;
   return (
     <View style={{ gap: 16 }}>
       {custom.kind === 'rehab' ? (
@@ -113,59 +122,57 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
       )}
       {data.rehabStart ? <RehabStartRow start={data.rehabStart} c={c} /> : null}
 
+      {/* 내 루틴 — 한 카드에 줄로(2026-12-09 시안). 줄을 누르면 고치기, 오른쪽 재생은 따라 하기 */}
       <View style={{ gap: 10 }}>
         <SectionHead title="내 루틴" c={c} />
         {data.painToday && data.routines.length > 0 ? (
           <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>오늘 통증을 남기셨어요. 쉬는 걸 권해요.</Text>
         ) : null}
-        {data.routines.map((r) => (
-          <RoutineCard
-            key={r.id}
-            routine={r}
-            dateKey={data.dateKey}
-            fresh={ready}
-            open={open === r.id}
-            onToggle={() => setOpen(open === r.id ? null : r.id)}
-            onChanged={() => void reload()}
-            c={c}
-          />
-        ))}
-        {data.routines.length < data.routineMax ? (
-          <Press onPress={() => router.push('/training/routine/new' as Href)} accessibilityRole="button" style={[s.webRow, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Text style={[s.body, { color: c.link, flex: 1 }]}>{data.routines.length === 0 ? '내 루틴 만들기' : '새 루틴 만들기'}</Text>
-            <SymbolView name="plus" size={14} weight="semibold" tintColor={c.link} />
-          </Press>
-        ) : (
-          <Text style={[s.tiny, { color: c.muted, paddingHorizontal: 4 }]}>루틴은 {data.routineMax}개까지 둘 수 있어요.</Text>
-        )}
+        <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
+          {data.routines.map((r, i) => (
+            <View key={r.id} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null}>
+              <RoutineRow routine={r} dateKey={data.dateKey} c={c} />
+            </View>
+          ))}
+          {canAdd ? (
+            <Press
+              onPress={() => router.push('/training/routine/new' as Href)}
+              accessibilityRole="button"
+              style={[st.addRow, data.routines.length > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
+            >
+              <SymbolView name="plus" size={14} weight="semibold" tintColor={c.link} />
+              <Text style={[s.bodyBold, { color: c.link }]}>{data.routines.length === 0 ? '내 루틴 만들기' : '새 루틴 만들기'}</Text>
+            </Press>
+          ) : null}
+        </View>
+        {!canAdd ? <Text style={[s.tiny, { color: c.muted, paddingHorizontal: 4 }]}>루틴은 {data.routineMax}개까지 둘 수 있어요.</Text> : null}
       </View>
 
       <WeekDots week={data.week} c={c} />
-      <ArmcareGuideNote c={c} />
     </View>
   );
 }
 
-/** 암케어 안내 — 목적과 던지기 전 워밍업 길(작은 진입, 펴서 본다) */
-function ArmcareGuideNote({ c }: { c: Palette }) {
-  const [open, setOpen] = useState(false);
+/** 암케어 안내 — 제목 옆 ⓘ 로 여는 시트(목적과 던지기 전 워밍업 길) */
+function ArmcareGuideSheet({ open, onClose, c }: { open: boolean; onClose: () => void; c: Palette }) {
   return (
-    <View style={{ alignItems: 'center', gap: 8 }}>
-      <Press onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={[s.textBtn, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
-        <Text style={[s.smallBold, { color: c.link }]}>암케어 안내</Text>
-        <Icon name="info" size={14} color={c.link} />
-      </Press>
-      {open ? (
-        <View style={[s.card, { backgroundColor: c.card, alignSelf: 'stretch', gap: 8 }]}>
-          <Text style={[s.bodyBold, { color: c.ink }]}>준비 · 정리 · 강화</Text>
-          <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.cooldown}</Text>
-          <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.strength}</Text>
-          <Press onPress={() => router.push('/library/warmup' as Href)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
-            <Text style={[s.bodyBold, { color: c.link }]}>던지기 전 워밍업 보기 ›</Text>
-          </Press>
-        </View>
-      ) : null}
-    </View>
+    <Sheet open={open} onClose={onClose} title="암케어 안내" fit c={c}>
+      <View style={{ gap: 10, paddingBottom: 8 }}>
+        <Text style={[s.bodyBold, { color: c.ink }]}>준비 · 정리 · 강화</Text>
+        <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.cooldown}</Text>
+        <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.strength}</Text>
+        <Press
+          onPress={() => {
+            onClose();
+            router.push('/library/warmup' as Href);
+          }}
+          accessibilityRole="button"
+          style={{ minHeight: 44, justifyContent: 'center' }}
+        >
+          <Text style={[s.bodyBold, { color: c.link }]}>던지기 전 워밍업 보기 ›</Text>
+        </Press>
+      </View>
+    </Sheet>
   );
 }
 
@@ -200,7 +207,6 @@ function TodayCard({
   const [making, setMaking] = useState(false);
   const updatingRoutine = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [showList, setShowList] = useState(false);
   const intents = useCheckIntents(dateKey);
   /*
    * 지금 고른 것 — 직접 고른 날(decision 이 권한 것과 다름 · 쉬는 날)엔 그것, 아니면 권한 것. 안 주고 만들면(다시 만들기) 이것 그대로라
@@ -248,8 +254,10 @@ function TodayCard({
     ]);
   };
 
+  /* 카드 면 — 트레이닝 탭 오늘 카드와 같은 빛 · 그림자(2026-12-09 시안). 쉬는 날만 경고색 */
   const shell = (body: ReactNode, tone: 'hero' | 'warn' = 'hero') => (
     <View style={[st.today, tone === 'hero' ? { backgroundColor: c.card, boxShadow: c.floatHero } : { backgroundColor: c.warnBg }]}>
+      {tone === 'hero' ? <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} /> : null}
       {body}
     </View>
   );
@@ -259,6 +267,24 @@ function TodayCard({
     </Text>
   );
   const sub = (t: string) => <Text style={[s.body, { color: c.muted }]}>{t}</Text>;
+  /* 머리 — 왼쪽 상태 · 이름 · 한 줄, 오른쪽 팔 그림 칸(트레이닝 오늘 카드의 종류 칸과 같은 자리) */
+  const head = (label: string, t: string, line?: string | null, live = false) => (
+    <View style={st.heroHead}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={st.heroLabel}>
+          {live ? <View style={[st.liveDot, { backgroundColor: ARMCARE_TONE.pill[0] }]} /> : null}
+          <Text style={[st.heroLabelText, { color: c.muted }]}>{label}</Text>
+        </View>
+        <Text style={[st.heroTitle, { color: c.ink }]} accessibilityRole="header">
+          {t}
+        </Text>
+        {line ? <Text style={[st.heroSub, { color: c.muted }]}>{line}</Text> : null}
+      </View>
+      <View style={[st.kindTile, { backgroundColor: withAlpha(ARMCARE_TONE.glyph[1], 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha(ARMCARE_TONE.glyph[1], 0.22)}` }]}>
+        <ArmGlyph size={36} />
+      </View>
+    </View>
+  );
   /* 받아 둔 값 — 새로 받기 전에는 시작 · 만들기를 막고 까닭을 한 줄 */
   const staleLine = !ready ? (
     <Text style={[s.small, { color: c.muted }]}>
@@ -271,16 +297,15 @@ function TodayCard({
       <>
         {title('새로 불러와 주세요')}
         {staleLine}
-        <ActionButton icon="chevron-right" label="다시 불러오기" onPress={() => void reload()} />
+        <ArmButton label="다시 불러오기" onPress={() => void reload()} busy={making} />
       </>
     );
 
   if (custom.kind === 'checkin')
     return shell(
       <>
-        {title('오늘 상태부터')}
-        {sub('체크인을 남기면 오늘 루틴을 정해요.')}
-        <ActionButton icon="chevron-right" label="체크인하기" onPress={() => openCheckin()} />
+        {head('오늘 암케어', '오늘 상태부터', '체크인을 남기면 오늘 루틴을 정해요.')}
+        <ArmButton label="체크인하기" onPress={() => openCheckin()} busy={making} />
       </>
     );
 
@@ -317,60 +342,43 @@ function TodayCard({
     </>
   );
   const errorLine = error ? <Text style={[s.small, st.errorBox, { color: c.danger, backgroundColor: c.dangerBg }]}>{error}</Text> : null;
-  /* 다른 걸 할까요(2026-11-24) — 권한 것보다 가벼운 루틴 · 쉬기, 직접 고른 날엔 '권한 대로'. 옛 서버엔 choices 가 없어 안 그린다 */
-  const choiceRow =
-    ready && (custom.choices?.length ?? 0) > 0 ? (
-      <View style={st.choices}>
-        <Text style={[s.small, { color: c.muted }]}>다른 걸 할까요?</Text>
-        {custom.choices!.map((o) => (
+  /* 다른 걸 할까요(2026-11-24) — 권한 것보다 가벼운 루틴 · 쉬기, 직접 고른 날엔 '추천대로'. 옛 서버엔 choices 가 없어 안 그린다 */
+  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '가볍게 하기', recovery: '정리만 하기', off: '오늘은 쉬기' };
+  const choiceLinks: QuietLink[] = ready
+    ? (custom.choices ?? []).map((o) => ({ label: o.recommended ? '추천대로 하기' : (CHOICE_LABEL[o.choice] ?? o.label), onPress: () => void make(o.choice) }))
+    : [];
+  const canLength = ready && decisionKindOf(custom) !== 'pain';
+  /* 보통 · 짧게 — 만들기 전에 고른다(만든 뒤에는 아래 글 단추로 바꾼다). 통증 루틴은 이미 짧아 없다 */
+  const lengthSeg = canLength ? (
+    <View style={[st.len, { backgroundColor: withAlpha(c.ink, 0.05) }]} accessibilityRole="radiogroup">
+      {(['full', 'quick'] as const).map((l) => {
+        const on = len === l;
+        return (
           <Press
-            key={o.choice}
-            onPress={() => void make(o.choice)}
+            key={l}
+            onPress={() => {
+              if (on) return;
+              if (madeLen) void make(current, l);
+              else setPickedLen(l);
+            }}
             disabled={making}
-            accessibilityRole="button"
-            accessibilityLabel={o.recommended ? `권한 대로 ${o.label} 하기` : `${o.label}로 바꾸기`}
-            style={[st.choiceChip, { backgroundColor: c.chip, opacity: making ? 0.55 : 1 }]}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            style={[st.lenSeg, on && { backgroundColor: withAlpha(ARMCARE_TONE.glyph[1], 0.22), boxShadow: `inset 0 0 0 1px ${withAlpha(ARMCARE_TONE.pill[0], 0.55)}` }]}
           >
-            <Text style={[s.smallBold, { color: c.link }]}>{o.recommended ? `권한 대로 · ${o.label}` : o.label}</Text>
+            <Text style={[st.lenText, { color: on ? c.ink : c.muted }]}>{l === 'full' ? '보통' : '짧게'}</Text>
           </Press>
-        ))}
-      </View>
-    ) : null;
-
-  /* 보통 · 짧게 — 만든 뒤에 바꾸면 그 길이로 다시 짠다(한 운동은 남는다). 통증 루틴은 이미 짧아 없다 */
-  const lengthRow =
-    ready && decisionKindOf(custom) !== 'pain' ? (
-      <View style={st.choices} accessibilityRole="radiogroup">
-        <Text style={[s.small, { color: c.muted }]}>길이</Text>
-        {(['full', 'quick'] as const).map((l) => {
-          const on = len === l;
-          return (
-            <Press
-              key={l}
-              onPress={() => {
-                if (on) return;
-                if (madeLen) void make(current, l);
-                else setPickedLen(l);
-              }}
-              disabled={making}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: on }}
-              style={[st.choiceChip, { backgroundColor: on ? c.action : c.chip }]}
-            >
-              <Text style={[s.smallBold, { color: on ? c.onAction : c.link }]}>{l === 'full' ? '보통' : '짧게'}</Text>
-            </Press>
-          );
-        })}
-      </View>
-    ) : null;
+        );
+      })}
+    </View>
+  ) : null;
 
   if (custom.off)
     return shell(
       <>
-        {title(`오늘은 ${custom.off.label}`)}
-        {sub(custom.off.reason)}
+        {head('오늘 암케어', `오늘은 ${custom.off.label}`, custom.off.reason)}
         {staleLine}
-        {choiceRow}
+        <QuietLinks links={choiceLinks} disabled={making} c={c} />
         {errorLine}
       </>
     );
@@ -378,12 +386,12 @@ function TodayCard({
   if (!routine)
     return shell(
       <>
-        {title(decision.label)}
+        {head('오늘 암케어', decision.label, decision.reason)}
         {extras}
         {staleLine}
-        {lengthRow}
-        <ActionButton icon="chevron-right" label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(rec)} disabled={making || !ready} />
-        {choiceRow}
+        {lengthSeg}
+        <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(rec)} busy={making} disabled={!ready} />
+        <QuietLinks links={choiceLinks} disabled={making} c={c} />
         {errorLine}
       </>
     );
@@ -399,18 +407,24 @@ function TodayCard({
     if (!ready || updatingRoutine.current) return;
     openPlay('today', startQuery);
   };
+  const label = allDone ? '오늘 완료' : done > 0 ? '하는 중' : '오늘 암케어';
+  const madeLinks: QuietLink[] =
+    !ready || allDone
+      ? []
+      : [
+          { label: changed ? '이대로 시작' : '다시 만들기', onPress: changed ? start : () => void make() },
+          ...(canLength && !changed ? [{ label: len === 'full' ? '짧게 바꾸기' : '보통으로 바꾸기', onPress: () => void make(current, len === 'full' ? 'quick' : 'full') }] : []),
+          ...(done === 0 ? [{ label: '루틴 취소', onPress: cancel, danger: true }] : []),
+        ];
 
   return (
     <View style={{ gap: 10 }}>
       {shell(
         <>
-          {title(allDone ? '오늘 루틴 끝' : routine.label)}
-          {allDone ? sub(routine.label) : changed ? sub(routine.kind !== decision.kind ? `체크인이 바뀌어 구성을 다시 확인해요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
+          {head(label, routine.label, `운동 ${n}개 · 약 ${routine.estimatedMinutes}분`, done > 0 && !allDone)}
+          {changed ? sub(routine.kind !== decision.kind ? `체크인이 바뀌어 구성을 다시 확인해요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
           {extras}
-          <Text style={[s.small, { color: c.muted, paddingTop: 4 }]}>
-            <Text style={[st.statNum, { color: c.ink }]}>{n}</Text>개 운동
-          </Text>
-          <View style={{ gap: 6 }} accessible accessibilityLabel={`${n}개 중 ${done}개 수행${waiting ? `, ${waiting}개 전송 대기` : ''}`}>
+          <View style={{ gap: 8 }} accessible accessibilityLabel={`${n}개 중 ${done}개 수행${waiting ? `, ${waiting}개 전송 대기` : ''}`}>
             <View style={s.between}>
               <Text style={[s.smallBold, { color: c.ink }]}>
                 {allDone ? '모두 수행' : `${done}개 수행`}
@@ -422,70 +436,60 @@ function TodayCard({
             </View>
             <View style={st.bars}>
               {routine.items.map((it) => (
-                <View key={it.exercise.id} style={[st.barSeg, { backgroundColor: doneWith(it, intents) ? c.action : c.chip }]} />
+                <View key={it.exercise.id} style={[st.barSeg, { backgroundColor: doneWith(it, intents) ? ARMCARE_TONE.pill[0] : withAlpha(c.ink, 0.1) }]} />
               ))}
             </View>
           </View>
           {staleLine}
           {allDone ? (
-            <ActionButton icon="chevron-right" label="기록 확인" onPress={() => leave(recordsHref({ date: dateKey, category: 'training', recordId: `armcare:${dateKey}` }))} disabled={!ready} />
+            <ArmButton label="기록 확인" onPress={() => leave(recordsHref({ date: dateKey, category: 'training', recordId: `armcare:${dateKey}` }))} busy={making} disabled={!ready} />
           ) : changed ? (
-            <ActionButton icon="chevron-right" label={showList ? '구성을 확인하고 있어요' : '바뀐 구성 확인'} onPress={() => setShowList(true)} disabled={showList} />
+            <ArmButton label={making ? '만드는 중…' : '구성 다시 만들기'} onPress={() => void make()} busy={making} disabled={!ready} />
           ) : (
-            <ActionButton icon="play" label={done > 0 ? '이어하기' : '시작하기'} onPress={start} disabled={making || !ready} />
+            <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
           )}
-          {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 바뀐 구성은 다시 만든 뒤 적용돼요.</Text> : null}
-          {!allDone && ready ? (
-            <View style={st.choices}>
-              <Press onPress={() => void make()} disabled={making} accessibilityRole="button" style={[st.choiceChip, { backgroundColor: c.chip, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: making ? 0.55 : 1 }]}>
-                <SymbolView name="arrow.clockwise" size={12} tintColor={c.link} />
-                <Text style={[s.smallBold, { color: c.link }]}>{making ? '만드는 중…' : '다시 만들기'}</Text>
-              </Press>
-              {done === 0 ? (
-                <Press onPress={cancel} disabled={making} accessibilityRole="button" style={[st.choiceChip, { backgroundColor: c.chip, opacity: making ? 0.55 : 1 }]}>
-                  <Text style={[s.smallBold, { color: c.danger }]}>루틴 취소</Text>
-                </Press>
-              ) : null}
-            </View>
-          ) : null}
-          {!allDone && !changed ? lengthRow : null}
-          {!allDone && !changed ? choiceRow : null}
+          {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.</Text> : null}
+          <QuietLinks links={madeLinks} disabled={making} c={c} />
           {errorLine}
         </>
       )}
-      <Composition
-        items={routine.items}
-        notes={routine.notes}
-        dateKey={dateKey}
-        ready={ready}
-        open={showList}
-        onOpen={setShowList}
-        changed={changed}
-        making={making}
-        onMake={() => void make()}
-        onStart={start}
-        reload={reload}
-        c={c}
-      />
+      <Composition items={routine.items} notes={routine.notes} dateKey={dateKey} ready={ready} reload={reload} c={c} />
+    </View>
+  );
+}
+
+/** 오늘 카드의 주 단추 — 트레이닝 탭 암케어 '시작하기'와 같은 보라 */
+function ArmButton({ label, onPress, play = false, busy = false, disabled = false }: { label: string; onPress: () => void; play?: boolean; busy?: boolean; disabled?: boolean }) {
+  return <SkyButton colors={ARMCARE_TONE.pill} label={label} play={play} busy={busy} disabled={disabled} onPress={onPress} />;
+}
+
+type QuietLink = { label: string; onPress: () => void; danger?: boolean };
+/** 단추 밑 작은 글 단추 줄 — '다른 걸 할까요?' 칩 · 다시 만들기 칩을 대신한다(2026-12-09 시안) */
+function QuietLinks({ links, disabled, c }: { links: QuietLink[]; disabled: boolean; c: Palette }) {
+  if (links.length === 0) return null;
+  return (
+    <View style={st.quiet}>
+      {links.map((l, i) => (
+        <Fragment key={l.label}>
+          {i > 0 ? <Text style={[st.quietDot, { color: c.line }]}>·</Text> : null}
+          <Press accessibilityRole="button" onPress={l.onPress} disabled={disabled} style={[st.quietBtn, disabled && { opacity: 0.5 }]}>
+            <Text style={[st.quietText, { color: l.danger ? c.danger : c.muted }]}>{l.label}</Text>
+          </Press>
+        </Fragment>
+      ))}
     </View>
   );
 }
 
 /**
- * 운동 구성 — 접혀서 시작, 펴면 운동 이름 · 처방 · 수동 체크 · 자세 · 영상. 다시 만들기는 여기 보조 행동이다(모두 수행한 날은 막는다 — 완료가 먼저).
- * 구성이 바뀐 날은 여기서 다시 만들거나 이대로 시작한다(따라 하기는 지금 권하지 않는 운동을 빼고 연다).
+ * 운동 구성 — 펴진 채 시작(2026-12-09 시안), 운동 이름 · 처방 · 수동 체크 · 자세 · 영상. 머리를 누르면 접는다.
+ * 구성이 바뀐 날의 다시 만들기 · 이대로 시작은 위 오늘 카드가 맡는다.
  */
 function Composition({
   items,
   notes,
   dateKey,
   ready,
-  open,
-  onOpen,
-  changed,
-  making,
-  onMake,
-  onStart,
   reload,
   c,
 }: {
@@ -493,19 +497,14 @@ function Composition({
   notes: string[];
   dateKey: string;
   ready: boolean;
-  open: boolean;
-  onOpen: (v: boolean) => void;
-  changed: boolean;
-  making: boolean;
-  onMake: () => void;
-  onStart: () => void;
   reload: () => Promise<void>;
   c: Palette;
 }) {
+  const [open, setOpen] = useState(true);
   return (
     <View style={[st.compo, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Press onPress={() => onOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={st.compoHead}>
-        <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>운동 구성</Text>
+      <Press onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={st.compoHead}>
+        <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>오늘 운동</Text>
         <Text style={[s.small, { color: c.muted }]}>{items.length}개</Text>
         <SymbolView name={open ? 'chevron.up' : 'chevron.down'} size={12} tintColor={c.muted} />
       </Press>
@@ -521,15 +520,6 @@ function Composition({
             </Fold>
           ) : null}
           <Checklist items={items} dateKey={dateKey} fresh={ready} compact onChanged={() => void reload()} c={c} />
-          <View style={[s.row, { flexWrap: 'wrap' }]}>
-            {changed ? (
-              <ActionButton compact icon="refresh-cw" label={making ? '만드는 중…' : '구성 다시 만들기'} onPress={onMake} disabled={making || !ready} />
-            ) : null}
-            {changed ? (
-              <ActionButton tone="secondary" compact label="이대로 시작하기" onPress={onStart} disabled={making || !ready} />
-            ) : null}
-          </View>
-          {changed ? <Text style={[s.small, { color: c.muted }]}>이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요. 다시 만들어도 체크한 운동은 남아요.</Text> : null}
         </View>
       ) : null}
     </View>
@@ -555,14 +545,28 @@ function RehabStartRow({ start, c }: { start: NonNullable<AppArmcareTodayTab['re
 }
 
 const st = StyleSheet.create({
-  today: SURFACE.card,
-  todayTitle: TYPE.hero,
-  statNum: { ...TYPE.num, fontSize: 24 },
+  /* overflow hidden — 카드 빛(HomeCardLight)이 둥근 모서리 밖으로 안 나가게. 바깥 그림자는 그대로 */
+  today: { ...SURFACE.card, gap: SPACE.gap, overflow: 'hidden' },
+  todayTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6 },
+  heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  heroLabelText: { fontSize: 13, fontWeight: '700' },
+  heroTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6, marginTop: 3 },
+  heroSub: { fontSize: 14, marginTop: 3 },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
+  kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  len: { flexDirection: 'row', borderRadius: 12, padding: 3 },
+  lenSeg: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  lenText: { fontSize: 14, fontWeight: '600' },
+  quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', marginTop: -6 },
+  quietBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  quietText: { fontSize: 14, fontWeight: '600' },
+  quietDot: { fontSize: 14 },
   bars: { flexDirection: 'row', gap: 4 },
-  barSeg: { flex: 1, height: 5, borderRadius: 3 },
+  barSeg: { flex: 1, height: 6, borderRadius: 3 },
   errorBox: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   compo: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   compoHead: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingTop: 2 },
-  choiceChip: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, justifyContent: 'center' },
+  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  addRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: SPACE.side },
 });
