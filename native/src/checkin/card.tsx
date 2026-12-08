@@ -200,7 +200,7 @@ export function CheckinCard() {
               <EntryCardHead c={c} title="체크인" onClose={close} disabled={busy} />
               {!pinned ? <EntryDatePill c={c} text={dateText} label={`${dateText} 체크인`} /> : null}
               {!pinned && ctx ? <EntryTabs c={c} tabs={tabs} current={idx} narrow={narrow} onGo={goTab} /> : null}
-              <ScrollView keyboardShouldPersistTaps="handled" style={entryCard.scroll}>
+              <ScrollView keyboardShouldPersistTaps="handled" alwaysBounceVertical={false} style={entryCard.scroll}>
                 <View pointerEvents={busy ? 'none' : 'auto'} style={[entryCard.box, { backgroundColor: c.card }]}>
                   {!ctx ? (
                     <View style={st.loading}>

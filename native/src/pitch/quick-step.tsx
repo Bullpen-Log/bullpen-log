@@ -539,7 +539,7 @@ export function QuickStepEntry({
 
           {!pinned && !rest && !oneSheet ? <StepTabs c={c} form={form} step={step} narrow={narrow} onGo={(s) => !busy && !pending.current && go(s)} /> : null}
 
-          <ScrollView keyboardShouldPersistTaps="handled" style={entryCard.scroll} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" alwaysBounceVertical={false} style={entryCard.scroll} contentContainerStyle={{ gap: 10 }}>
             {banner ? (
               <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: banner.tone === 'error' ? c.dangerBg : c.skyTint, borderColor: banner.tone === 'error' ? c.dangerLine : 'transparent' }]}>
                 <Icon name={banner.tone === 'error' ? 'circle-alert' : 'info'} size={18} color={banner.tone === 'error' ? c.danger : c.link} />
