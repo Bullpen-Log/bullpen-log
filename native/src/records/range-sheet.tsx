@@ -1,5 +1,5 @@
 import { DatePicker, Host } from '@expo/ui/swift-ui';
-import { datePickerStyle } from '@expo/ui/swift-ui/modifiers';
+import { datePickerStyle, labelsHidden } from '@expo/ui/swift-ui/modifiers';
 import { useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePrefs } from '~/lib/prefs';
@@ -10,7 +10,7 @@ import { isDateKey } from './intent';
 import type { RecordsRange } from './model';
 
 const MIN_DATE = '1900-01-01';
-const PICKER_STYLE = [datePickerStyle('wheel')];
+const PICKER_STYLE = [datePickerStyle('wheel'), labelsHidden()];
 const FIELDS = [{ field: 'from', label: '시작일' }, { field: 'to', label: '종료일' }] as const;
 const localDate = (date: string) => new Date(`${date}T12:00:00`);
 const dateKey = (date: Date) =>
