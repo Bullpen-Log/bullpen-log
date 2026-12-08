@@ -164,12 +164,15 @@ function ThreadRow({ c, t, open, unread, onPress, onMenu }: { c: Palette; t: Row
         style={st.rowMain}
       >
         <View style={[st.dot, { backgroundColor: unread ? c.action : 'transparent' }]} />
-        <Text numberOfLines={1} ellipsizeMode="tail" style={[TYPE.body, { color: c.ink, flex: 1, fontWeight: open ? '700' : '500' }]}>
-          {t.title}
-        </Text>
-        <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
-          {when}
-        </Text>
+        {/* 제목은 두 줄까지 — 긴 제목도 무슨 대화인지 읽히게. 때 · 기록 대화는 그 밑 한 줄 */}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text numberOfLines={2} ellipsizeMode="tail" style={[TYPE.body, { color: c.ink, fontWeight: open || unread ? '700' : '500' }]}>
+            {t.title}
+          </Text>
+          <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
+            {t.record ? `${when} · 기록 대화` : when}
+          </Text>
+        </View>
       </Press>
       <Press accessibilityRole="button" accessibilityLabel={`${t.title} 메뉴`} onPress={onMenu} style={st.more}>
         <Icon name="ellipsis" size={18} color={c.muted} />
@@ -181,8 +184,8 @@ function ThreadRow({ c, t, open, unread, onPress, onMenu }: { c: Palette; t: Row
 const st = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   searchInput: { flex: 1, minHeight: 44, fontSize: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12 },
-  rowMain: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, marginBottom: 2 },
+  rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4, paddingVertical: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

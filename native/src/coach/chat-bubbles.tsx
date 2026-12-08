@@ -1,23 +1,38 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
+import { readingParagraphs } from './chat-follow';
 
 /**
- * 대화 마디 모양(2026-12-07 대화 여러 개, 설계 5-3 · 5-7) — 내 말은 오른쪽 말풍선(최대 80%, skyTint 바탕 · ink 글자),
- * 코치 답은 말풍선 없이 읽기 폭 전체. 보내는 중인 내 말은 흐리게, 못 보낸 말 밑에는 [다시 보내기] [고치기].
+ * 대화 마디 모양(2026-12-08 대화 화면 다시 그리기) — 내 말은 오른쪽 말풍선(최대 82%, skyTint 바탕 · ink 글자),
+ * 코치 답은 말풍선 없이 읽기 글(17/25)과 문단 사이 여백. 답 글은 길게 눌러 고르고 복사할 수 있다.
+ * 보내는 중인 내 말은 흐리게, 못 보낸 말 밑에는 [다시 보내기] [고치기].
  */
 export function MineBubble({ c, text, state }: { c: Palette; text: string; state?: 'sending' | 'failed' }) {
   return (
     <View style={{ alignItems: 'flex-end' }}>
-      <View style={[st.mine, { backgroundColor: c.skyTint, opacity: state === 'sending' ? 0.6 : 1 }]}>
-        <Text style={[TYPE.body, { color: c.ink }]}>{text}</Text>
+      <View
+        accessible
+        accessibilityLabel={`내 말, ${text}${state === 'sending' ? ', 보내는 중' : state === 'failed' ? ', 보내지 못함' : ''}`}
+        style={[st.mine, { backgroundColor: c.skyTint, opacity: state === 'sending' ? 0.6 : 1 }]}>
+        <Text style={[TYPE.reading, { color: c.ink }]}>{text}</Text>
       </View>
     </View>
   );
 }
 
+/** 코치 답 — 빈 줄에서 문단을 나눈다(글은 평문 그대로, 표시 언어 없음) */
 export function CoachText({ c, text }: { c: Palette; text: string }) {
-  return <Text style={[TYPE.body, { color: c.ink }]}>{text}</Text>;
+  const paragraphs = readingParagraphs(text);
+  return (
+    <View style={{ gap: 12 }}>
+      {paragraphs.map((p, i) => (
+        <Text key={i} selectable style={[TYPE.reading, { color: c.ink }]}>
+          {p}
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 /** 못 보낸 말 밑 줄 — [다시 보내기]는 같은 보내기 번호로(이미 저장됐으면 저장된 답만 받는다), [고치기]는 글을 입력칸으로 */
@@ -36,7 +51,7 @@ export function FailedRow({ c, onRetry, onEdit }: { c: Palette; onRetry: () => v
 }
 
 const st = StyleSheet.create({
-  mine: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  mine: { maxWidth: '82%', borderRadius: 20, paddingHorizontal: 15, paddingVertical: 10 },
   failed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });
