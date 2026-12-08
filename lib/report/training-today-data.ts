@@ -255,6 +255,20 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   const loadWarnP = core.workoutClash ? Promise.resolve(null) : loadHighWarnOf(user, today, core.preferredWorkout);
   loadWarnP.catch(() => {});
   const loadAskP = loadAskOf(user, today, core.facts, core.preferredWorkout);
+  /*
+   * 오늘 아직 장비를 안 골랐으면 마지막으로 고른 장비를 미리 켠다 — 맨몸만 하는 사람이 날마다 '모두'에서 다시 꺼야 했다(최종 검토 B12). 고른 날 것만
+   * 기억하고(빈 줄은 '모두'), 만들 때 다시 고를 수 있다. 일정 판정은 그대로 오늘 칸이 정한다.
+   */
+  const lastEquipP = core.todaySetup?.availableEquipment.length
+    ? Promise.resolve(core.todaySetup.availableEquipment)
+    : prisma.dailyTrainingSetup
+        .findFirst({
+          where: { userId: user.id, date: { lt: new Date(`${core.todayKey}T00:00:00.000Z`) }, NOT: { availableEquipment: { isEmpty: true } } },
+          orderBy: { date: 'desc' },
+          select: { availableEquipment: true },
+        })
+        .then((r) => r?.availableEquipment ?? []);
+  lastEquipP.catch(() => {});
   loadAskP.catch(() => {});
   /* 부딪힘 가운데 부하가 아닌 것만(등판 일정 · 몸 상태) — 부하는 loadAsk 로 묻는다 */
   const bodyConflict =
@@ -331,13 +345,19 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   /* 세트를 남긴 판만 운동 중 — 시작만 누른 빈 판은 일정을 고치면 지워진다(lib/workout/open-session.ts workingOutToday) */
   const resume = todaySession?.status === 'ACTIVE' && todaySession._count.sets > 0;
   const finished = todaySession?.status === 'FINISHED';
-  const screen = trainingScreenOf({
+  /*
+   * 세트를 남긴 매일 일정 판은 오늘 판정(멈춤 · 프로그램 날 · 스러진 일정)보다 먼저 그 판 목록과 [이어서 하기] — 운동 중에 체크인을 고치면 판정이 바뀌어
+   * 열린 판으로 돌아갈 길이 없었다(최종 검토 B7, 트레이닝 탭과 같다). 운동 화면은 판정과 상관없이 그 판을 연다. 프로그램 판은 프로그램 카드가 잇는다.
+   */
+  const openRun = resume && (sessionList?.length ?? 0) > 0 && savedPlan != null && readFrozenPlan(todaySession?.plan)?.program == null;
+  const judged = trainingScreenOf({
     halted: picked.halted,
     daily: programView?.arbitration.daily,
     savedPlan,
     shownCount: shownPicks.length,
     programWork: programView ? programTodayOf(programView) != null : false,
   });
+  const screen = openRun ? { ...judged, programOwns: false, stalePlan: false, usesPlan: true, canStart: true } : judged;
   const notice = stateNoticeOf(core.stateChanges, {
     programOwns: screen.programOwns,
     droppedForSafety,
@@ -424,12 +444,13 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const loadWarn = await loadWarnP;
   const loadAsk = await loadAskP;
+  const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
     checkedIn: core.hasCheckinToday,
     /* 가진 장비 설정을 없앴다(2026-10-20) — 묻지 않고, 오늘 칸에 모든 장비를 켜고 시작한다(앱 PlanForm) */
     needsEquipment: false,
     equipment: [...SELECTABLE_EQUIPMENT],
-    selected: core.todaySetup?.availableEquipment.length ? core.todaySetup.availableEquipment : [],
+    selected: lastEquip,
     clash: bodyClash,
     loadWarn,
     loadAsk,
@@ -466,7 +487,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       : null;
 
   /* 일정 자리 — 웹 페이지의 갈래 차례 그대로(멈춤 > 프로그램 주인 > 안 만든 날 · 스러진 일정 > 남은 것 없음 > 일정) */
-  const body: TodayBody = picked.halted
+  const body: TodayBody = picked.halted && !openRun
     ? { kind: 'halted', ...haltedOf(core.facts.condition, picked.haltReason ?? '통증 신호가 있어 훈련 조언을 만들지 않았어요.') }
     : screen.programOwns
       ? done

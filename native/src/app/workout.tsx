@@ -8,6 +8,7 @@ import { retryFav } from '~/library/sync';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  AccessibilityInfo,
   Alert,
   AppState,
   Keyboard,
@@ -657,6 +658,8 @@ function Run({
     }
     const timer = setTimeout(() => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      /* 화면을 안 보는 사람에게도 — VoiceOver 가 켜져 있으면 말로(최종 검토 B16) */
+      AccessibilityInfo.announceForAccessibility('쉬는 시간 끝. 다음 세트를 시작할 차례예요');
       setRestDoneFor(lastAt);
     }, restEndsAt - Date.now());
     void BullpenNative.scheduleAlarm(REST_ALARM_ID, restEndsAt, '쉬는 시간 끝', '다음 세트를 시작할 차례예요').catch(() => undefined);
@@ -1087,7 +1090,8 @@ function Run({
     setTypedFor(ex.id);
   };
   /* 세트 줄의 '지난' 값(지난 판의 같은 번호 세트) — 지금 줄에서 누르면 무게 · 횟수 칸에 그대로 넣는다(Hevy 의 PREVIOUS 처럼) */
-  const prevOf = (i: number) => ex.lastSets?.[i] ?? null;
+  /* % 방식은 주차마다 무게가 달라 '지난' 값을 넣으면 오늘 목표를 덮었다 — 칩을 안 보인다(최종 검토 B9) */
+  const prevOf = (i: number) => (ex.setTargets != null ? null : (ex.lastSets?.[i] ?? null));
   const prevText = (p: NonNullable<ReturnType<typeof prevOf>>) => {
     const amount = ex.isHold ? (p.holdSeconds != null ? formatSeconds(p.holdSeconds) : null) : p.reps != null ? `${p.reps}회` : null;
     if (!amount) return null;
@@ -1104,23 +1108,22 @@ function Run({
   const bump = (which: 'weight' | 'count', delta: number) => {
     setField(which);
     setError(null);
+    /*
+     * 빈 칸은 흐린 글(추천 · 지난번 · 처방)부터 — '+'는 그 값, '−'는 그 값에서 한 칸 아래. 흐린 글도 없는 빈 칸의 '−'는 바꾸는 것이 없으니 적은 것으로 치지 않는다
+     * (2026-12-08 최종 검토 13: 빈 칸 '−'가 아무 일도 안 하고, 나갈 때 '남기지 않았어요' 창만 띄웠다)
+     */
+    const now = which === 'weight' ? weight : count;
+    const hint = which === 'weight' ? weightHint : (countHint ?? plusStart);
+    if (now === '' && hint == null && delta < 0) return;
     if (!editing) setTypedFor(ex.id);
-    /* 빈 횟수 칸의 '+'는 처방 횟수부터(1부터 올라가면 8회까지 여러 번 눌러야 했다) */
-    if (which === 'count' && count === '' && delta > 0) {
-      setCount(countHint ?? String(countStep));
-      return;
-    }
-    /* 빈 무게 칸의 '+'는 흐린 글(추천 · 지난번)부터 */
-    if (which === 'weight' && weight === '' && delta > 0 && weightHint != null) {
-      setWeight(weightHint);
-      return;
-    }
+    const step = which === 'weight' ? weightStep : countStep;
+    const raw = now === '' && hint != null ? (delta > 0 ? Number(hint) : Number(hint) - step) : (Number(now) || 0) + delta * step;
     if (which === 'weight') {
-      const next = Math.max(0, (Number(weight) || 0) + delta * weightStep);
+      const next = Math.max(0, raw);
       setWeight(next === 0 ? '' : String(Number(next.toFixed(1))));
     } else {
       const limit = ex.isHold ? (ex.inMinutes ? AMOUNT_LIMITS.holdSeconds / 60 : AMOUNT_LIMITS.holdSeconds) : AMOUNT_LIMITS.reps;
-      const next = Math.min(limit, Math.max(0, (Number(count) || 0) + delta * countStep));
+      const next = Math.min(limit, Math.max(0, raw));
       setCount(next === 0 ? '' : String(next));
     }
   };
@@ -1370,9 +1373,25 @@ function Run({
     }
   }
   /* 빈 칸의 흐린 글 — 무게는 추천(내 목표) · 없으면 지난번, 횟수 · 시간은 처방(세트마다 목표가 다른 프로그램은 그 세트의 것) */
-  const weightHint = suggestText ?? (kgShown && lastKgOk && ex.last?.weightKg != null ? String(round1(toWeight(ex.last.weightKg, wUnit))) : null);
+  /*
+   * % 방식이면 지난 판(다른 주차) 무게는 쓰지 않는다 — 처방보다 더 하는 세트는 목표가 없어 지난 판 무게가 흐린 글이 되고, 빈 칸으로 남기면 그 무게가 저장됐다.
+   * 그 세트는 오늘 바로 앞 세트의 무게로(2026-12-08 최종 검토 A2).
+   */
+  const beforeKg = ex.setTargets != null && target == null ? (mine[targetIndex - 1]?.weightKg ?? null) : null;
+  const weightHint =
+    suggestText ??
+    (!kgShown
+      ? null
+      : beforeKg != null
+        ? String(round1(toWeight(beforeKg, wUnit)))
+        : ex.setTargets == null && lastKgOk && ex.last?.weightKg != null
+          ? String(round1(toWeight(ex.last.weightKg, wUnit)))
+          : null);
   const plannedHint = target ? (target.plus ? null : target.reps) : plannedAmountOrNull(ex);
   const countHint = plannedHint != null && plannedHint > 0 ? String(ex.isHold && ex.inMinutes ? Math.round(plannedHint / 60) : plannedHint) : null;
+  /* 할 수 있는 만큼 하는 세트(5+) — 빈 칸에 저절로 담지는 않고(직접 센 개수를 적어야 한다) 흐린 글로 '5+', '+'는 5부터(최종 검토 B9: '—회'로 보였다) */
+  const plusStart = target?.plus && target.reps > 0 ? String(target.reps) : null;
+  const countShow = countHint ?? (plusStart != null ? `${plusStart}+` : null);
   /* EX-LOAD01 — kg 칸은 계약이 무게를 받을 때만, 이름도 계약이 말한다('무게(봉 포함)' · '무게(한 손 · 한 개)' · '케이블 머신 설정값') */
   const fields = [
     ...(kgShown
@@ -1387,7 +1406,7 @@ function Run({
           },
         ]
       : []),
-    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', hint: countHint, value: count, unit: countLabel, step: String(countStep) },
+    { key: 'count' as const, label: ex.isHold ? timeLabel : '횟수', hint: countShow, value: count, unit: countLabel, step: String(countStep) },
   ];
   const bundle =
     (ex.programSlot?.group && (list[at - 1]?.restSeconds ?? Infinity) <= BUNDLE_SHORT_REST) ||
@@ -1427,7 +1446,7 @@ function Run({
   const liveText = noInput
     ? plannedText
     : liveEmpty
-      ? `${kgShown && weightHint != null ? `${weightHint}${wUnit} × ` : ''}${countHint ?? '—'}${countLabel}`
+      ? `${kgShown && weightHint != null ? `${weightHint}${wUnit} × ` : ''}${countShow ?? '—'}${countLabel}`
       : `${kgShown && liveW !== '' ? `${liveW}${wUnit} × ` : ''}${liveC === '' ? '—' : liveC}${countLabel}`;
   const upcoming: { no: number; text: string; now: boolean }[] = [];
   if (!filled) {
@@ -1534,7 +1553,7 @@ function Run({
           <View style={s.titleRow}>
             {/* 처방 줄 — 목표 바꾸기 창은 뺐다(2026-12-08 김민: 조잡함) */}
             <View accessible accessibilityLabel={`${ex.title}. ${ex.prescription ?? ''}`} style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[s.title, { color: c.ink }]}>
+              <Text lineBreakStrategyIOS="hangul-word" style={[s.title, { color: c.ink }]}>
                 {ex.title}
                 {starred(ex.id) ? <Text style={{ color: c.link, fontSize: 18 }}> ★</Text> : null}
               </Text>
@@ -1790,7 +1809,7 @@ function Run({
                             <Text numberOfLines={1} style={[s.valueLabel, { color: c.muted }]}>
                               {f.label}
                             </Text>
-                            <Text numberOfLines={1} style={[s.valueText, { color: f.value === '' ? withAlpha(c.muted, 0.45) : c.ink }]}>
+                            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.valueText, { color: f.value === '' ? withAlpha(c.muted, 0.45) : c.ink }]}>
                               {f.value === '' ? (f.hint ?? '—') : f.value}
                               <Text style={[s.valueUnit, { color: c.muted }]}> {f.unit}</Text>
                             </Text>
@@ -1821,9 +1840,17 @@ function Run({
                   </View>
                 ) : null}
 
-                {/* 버티기 운동 — 타이머로 재면 칸에 그 초가 들어간다(분으로 받는 유산소는 빼고) */}
-                {ex.isHold && !ex.inMinutes && !noInput && !pad && editIndex < 0 ? (
-                  <HoldTimer key={`${ex.id}:${mine.length}`} goal={Number(countHint) || Number(count) || 30} onDone={holdDone} c={c} />
+                {/*
+                  버티기 운동 — 타이머로 재면 칸에 그 초가 들어간다(분으로 받는 유산소는 빼고). 칸이 없는 모빌리티 · 워밍업 버티기도 처방 초로 잰다
+                  (최종 검토 B14: 워밍업 화면엔 타이머가 있는데 여기엔 없었다) — 그때는 세기만 하고 세트는 사람이 누른다.
+                */}
+                {ex.isHold && !ex.inMinutes && !pad && editIndex < 0 ? (
+                  <HoldTimer
+                    key={`${ex.id}:${mine.length}`}
+                    goal={noInput ? plannedAmount(ex) || 30 : Number(countHint) || Number(count) || 30}
+                    onDone={noInput ? () => undefined : holdDone}
+                    c={c}
+                  />
                 ) : null}
 
                 {pad && !noInput ? (
@@ -1968,6 +1995,18 @@ function Run({
       {/* 지금 운동 메뉴 */}
       <Sheet fit open={menu} onClose={() => setMenu(false)} title={ex.title} c={c}>
         <View style={{ gap: 4 }}>
+          {/* 못 하는 운동 넘기기 — 위 진행 막대 · 목록 안에 숨어 있어 몰랐다(최종 검토 B10). 남긴 세트는 그대로, 마지막 운동이면 마치기로 */}
+          {!targetMet ? (
+            <MenuRow
+              icon="arrow-right"
+              label={at < list.length - 1 ? '이 운동 건너뛰기' : '이 운동 건너뛰고 마치기'}
+              onPress={() => {
+                setMenu(false);
+                askUnsaved(() => (at < list.length - 1 ? goTo(at + 1) : openFinishNow()), '건너뛰기');
+              }}
+              c={c}
+            />
+          ) : null}
           <MenuRow
             icon="star"
             label={starred(ex.id) ? '즐겨찾기에서 빼기' : '즐겨찾기에 담기'}

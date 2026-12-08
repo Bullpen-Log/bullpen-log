@@ -14,6 +14,7 @@ import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useFocusRefresh } from '~/shell/tab-pager';
 import { openCheckin } from '~/shell/web-nav';
+import { drainOutbox, outbox, outboxOwner } from '~/workout/outbox';
 
 /**
  * 오늘 운동을 아직 안 만든 날의 트레이닝 탭 카드 — '오늘 뭐 할까요?' 칸 넷(맞춤 · 웨이트 · 파워 · 회복, 2026-12-07 김민 시안 확정).
@@ -294,6 +295,14 @@ function StartPanel({
     setBusy(true);
     setError(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    /*
+     * 폰에 못 보낸 세트가 있으면 먼저 보낸다 — 서버엔 세트 0개라 '운동 예정'으로 보이는 판이 다시 만들기에 지워져, 그 세트가 붙을 곳을 잃었다
+     * (최종 검토 A3). 보내지 못하면 만들지 않는다. 붙든(고치거나 버릴) 세트는 사람이 정할 일이라 막지 않는다.
+     */
+    if (!(await sendQueuedSets())) {
+      setBusy(false);
+      return setError('아직 보내지 못한 세트가 있어요. 신호가 잡혀 보내진 뒤에 다시 만들어 주세요.');
+    }
     const pickedFocus = focuses.length > 0 ? focus : null;
     /*
      * 고른 종류는 일정을 만들 때만 남긴다 — 묻는 판정이 저장된 답을 읽어 먼저 저장하지만, 묻거나 못 만들면 고르기 전 답으로 곧바로 되돌린다.
@@ -646,3 +655,11 @@ const st = StyleSheet.create({
   warnSub: { fontSize: 13, opacity: 0.8 },
   error: { fontSize: 13 },
 });
+
+/** 지금 계정의 보낼 수 있는 세트를 다 보냈나(없으면 바로 true) — 다른 보내기가 돌고 있으면 그것이 끝나길 기다린다 */
+export async function sendQueuedSets(): Promise<boolean> {
+  const left = () => outbox.snapshot().some((p) => (p as { owner?: string }).owner === outboxOwner() && !p.held);
+  if (!left()) return true;
+  if ((await drainOutbox((p) => rpc('workout.logSet', p), () => undefined)) === 'busy') await outbox.idle();
+  return !left();
+}

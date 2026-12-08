@@ -105,7 +105,11 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
    * [이어서 하기]는 판을 새로 열지 않는다 — 운동 화면이 열린 판(가장 최근 ACTIVE)을 그대로 읽는다. 자정 전에 시작한 어제 판도 이 길로 이어진다
    * (startWorkout 은 오늘 날짜 판만 봐서 어제 판을 두고 새 판을 열었다).
    */
+  /* 빨리 두 번 누르면 운동 화면이 둘 쌓였다(최종 검토 B15) — 1초 안의 두 번째 누름은 버린다 */
+  const lastOpen = useRef(0);
   const startWorkout = (a: Extract<CardAction, { kind: 'workout' }>) => {
+    if (Date.now() - lastOpen.current < 1000) return;
+    lastOpen.current = Date.now();
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push((a.resume ? '/workout' : `/workout?start=${a.program ? 'program' : 'daily'}`) as Href);
   };

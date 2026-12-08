@@ -21,7 +21,7 @@ import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/li
 import { Icon } from '~/shell/icon';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
-import { SkyButton } from '~/training/today-start';
+import { SkyButton, sendQueuedSets } from '~/training/today-start';
 import { useDockBottom } from '~/coach/dock-room';
 
 /**
@@ -118,8 +118,11 @@ export default function TrainingTodayScreen() {
   );
 
   /* [시작] — 트레이닝 탭과 같다: 판을 열면 서버가 운동 화면 · 쉬는 날 화면으로 보낸다(운동 화면이면 앱 화면, 트레이닝이면 다시 읽기, 나머지는 웹) */
+  /* 상태(starting)는 다음 그리기에야 바뀌어 빨리 두 번 누르면 둘 다 지나갔다(최종 검토 B15) — 누른 그 순간 잠근다 */
+  const startLock = useRef(false);
   const start = async (program: boolean) => {
-    if (starting) return;
+    if (startLock.current) return;
+    startLock.current = true;
     setStarting(true);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
@@ -136,12 +139,16 @@ export default function TrainingTodayScreen() {
         else leave(e.to);
       } else toast(`운동을 열지 못했어요. ${e instanceof Error ? e.message : '신호가 약해요. 잠시 뒤 다시 눌러 주세요.'}`, 'error');
     } finally {
+      /* 운동 화면으로 넘어가는 동안 한 번 더 눌러도 둘이 쌓이지 않게 잠깐 더 잠근다 */
+      setTimeout(() => (startLock.current = false), 800);
       setStarting(false);
     }
   };
 
   /* 일정 만들기 — 웹 폼과 같은 만들기(generateTodayPlan)가 끝에 '/training' 으로 보내는 것이 '만들었어요'다 */
   const generate = async (fields: [string, string][]): Promise<string | null> => {
+    /* 못 보낸 세트가 붙을 판을 지우지 않게 먼저 보낸다(최종 검토 A3 — 오늘 뭐 할까요?와 같은 가드) */
+    if (!(await sendQueuedSets())) return '아직 보내지 못한 세트가 있어요. 신호가 잡혀 보내진 뒤에 다시 만들어 주세요.';
     try {
       const r = await rpc<{ ok: false; error: string } | void>('training-setup.generateAppTodayPlan', fields);
       if (r && r.ok === false) return r.error;

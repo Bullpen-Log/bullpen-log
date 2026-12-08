@@ -44,8 +44,11 @@ type Row = WorkoutDone['rows'][number];
 /** 체크를 이미 튀긴 판 — 같은 판을 다시 읽어도 되풀이하지 않는다 */
 const stamped = new Set<string>();
 
-/** 강도 저장이 실패했을 때 — 닫고 나가도 운동 일정 화면에서 남길 수 있다 */
-const LATER = '닫으면 운동 일정 화면에서 남길 수 있어요.';
+/**
+ * 강도 저장이 실패했을 때 — 닫고 나가도 기록 탭의 그날 운동(기록 상세)에서 남길 수 있다. 운동 일정 화면은 프로그램 날 · 자정 넘어 마친 운동이면
+ * 강도 칸이 없어 거짓 안내였다(최종 검토 A5).
+ */
+const LATER = '닫으면 기록 탭에서 그날 운동을 눌러 남길 수 있어요.';
 
 export default function WorkoutDoneScreen() {
   const c = usePalette();

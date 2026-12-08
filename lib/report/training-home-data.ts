@@ -165,6 +165,34 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       },
     });
   }
+  /*
+   * 오늘 판에 세트를 남겼으면(운동 중) 오늘 판정보다 먼저 이 판을 이어서 한다 — 운동 중에 통증 체크인을 하면 멈춤 · 남은 운동 없음 · 다시 만들기 알림이
+   * [이어서 하기]를 가려, 열린 판은 마치기 · 강도 없이 3시간 뒤 저절로 닫혔다(최종 검토 B7). 운동 화면은 판정과 상관없이 그 판을 연다(run-load.ts).
+   * 운동 중 = 판이 열려 있고 세트를 하나라도 남겼다 — 운동 일정 화면(training-today-data resume)과 같은 판정, 프로그램 날도 같다(B17). 진행은 운동 일정
+   * 화면과 같은 목록(운동 판의 목록 — 운동 중에 바꾸거나 더한 운동까지)과 같은 완료(체크 또는 남긴 세트)로 센다.
+   */
+  if (session?.status === 'ACTIVE' && session._count.sets > 0) {
+    const frozen = readFrozenPlan(session.plan);
+    const program = frozen?.program ? parseProgram(frozen.program.key) : null;
+    const ids = sessionListOf(session)?.map((e) => e.id) ?? core.shownPicks.map((p) => p.exerciseId);
+    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
+    const logged = new Set(worked.map((w) => w.exerciseId));
+    const title = program?.def.name ?? frozen?.themeLabel ?? core.savedPlan?.theme.label ?? '오늘 운동';
+    const sub = program && frozen?.program ? `${frozen.program.day}번 세션` : null;
+    return card('today', sub ? `${title} · ${sub}` : `${title} · ${ids.length}종목`, {
+      kind: program ? 'weight' : kindOf(frozen?.themeKey ?? core.savedPlan?.theme.key),
+      progress: {
+        done: ids.filter((id) => core.doneIds.has(id) || logged.has(id)).length,
+        total: ids.length,
+        /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
+        minutes: Math.max(0, Math.round((session.activeSeconds * 1000 + appNowMs() - (session.mainStartedAt ?? session.startedAt).getTime()) / 60_000)),
+      },
+      action: { kind: 'workout', program: program != null, resume: true },
+      state: 'active',
+      plan: { title, sub, count: ids.length, minutes: null },
+      ...(program && frozen?.program ? { steps: { index: frozen.program.day, total: program.totalDays } } : {}),
+    });
+  }
   if (core.picked.halted) return card('today', '오늘은 운동을 처방하지 않았어요', { tone: 'warn', state: 'rest' });
 
   /* 프로그램 날은 트레이닝 화면의 프로그램 카드와 같은 길(buildProgramDay — 판정 · 오늘 판 · 중재) */
@@ -178,13 +206,16 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     programWork: programView ? programTodayOf(programView) != null : false,
   });
   if (programView && screen.programOwns) {
-    const active = programView.todayState === 'active';
-    /* 하는 날인데 그날 운동이 하나도 없으면(모두 빠짐) 프로그램 시작이 트레이닝으로 되돌려 보낸다 — 단추 대신 › 로 프로그램 카드에 가게 */
-    const canStart = active || (programView.decision.kind === 'go' && programView.rows.length > 0);
+    /*
+     * 세트를 남긴 판은 위에서 이어서 한다 — 여기 오는 열린 판은 시작만 누른 빈 판이라 아직 운동 중이 아니다(B17: 매일 일정과 같은 기준, 예전엔 열기만 해도
+     * '운동 중'). 하는 날인데 그날 운동이 하나도 없으면(모두 빠짐) 프로그램 시작이 트레이닝으로 되돌려 보낸다 — 단추 대신 › 로 프로그램 카드에 가게.
+     * 시작만 누른 빈 판은 [시작]이 그 판을 다시 연다.
+     */
+    const canStart = programView.todayState === 'active' || (programView.decision.kind === 'go' && programView.rows.length > 0);
     const dayLabel = programView.arbitration.program?.today?.label ?? programView.dayLabel;
     return card('today', `${programView.plan.def.name} · ${dayLabel}`, {
-      action: canStart ? { kind: 'workout', program: true, resume: active } : null,
-      state: active ? 'active' : canStart ? 'planned' : 'rest',
+      action: canStart ? { kind: 'workout', program: true, resume: false } : null,
+      state: canStart ? 'planned' : 'rest',
       plan: { title: programView.plan.def.name, sub: dayLabel, count: null, minutes: null },
       kind: 'weight',
       steps: { index: programView.day, total: programView.plan.totalDays },
@@ -213,33 +244,19 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       plan: savedPlan,
     });
   }
-  /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 그대로 운동 중 */
+  /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 위에서 이어서 한다 */
   if (count === 0)
-    return card('today', '일정에 남은 운동이 없어요', { state: session?.status === 'ACTIVE' ? 'active' : 'none', plan: savedPlan });
+    return card('today', '일정에 남은 운동이 없어요', { state: 'none', plan: savedPlan });
   /*
-   * 운동 중 = 판이 열려 있고 세트를 하나라도 남겼다 — 운동 일정 화면(training-today-data resume)과 같은 판정. 워밍업만 열었다 나온 판은 아직 시작
-   * 전으로 본다(예전엔 탭은 '운동 중 · 12분째', 일정 화면은 '운동 시작'으로 엇갈렸다 — 2026-12-08 점검). [운동 시작]은 그 판을 그대로 다시 연다.
-   * 진행은 운동 일정 화면과 같은 목록(운동 판의 목록 — 운동 중에 바꾸거나 더한 운동까지)과 같은 완료(체크 또는 남긴 세트)로 센다(예전엔 체크만
-   * 세어 세트를 남겨도 0 이었다).
+   * 운동 중(세트를 남긴 판)은 위에서 돌려줬다 — 여기는 시작 전. 워밍업만 열었다 나온 빈 판도 시작 전이고 [운동 시작]이 그 판을 다시 연다. 그 판의 목록이
+   * 오늘 목록이라(운동 일정 화면과 같다) 종목 수도 그 판으로 센다(최종 검토 B17).
    */
-  const running = session?.status === 'ACTIVE' && session._count.sets > 0;
-  let progress: TrainingCard['progress'] = null;
-  if (running) {
-    const ids = sessionListOf(session)?.map((e) => e.id) ?? core.shownPicks.map((p) => p.exerciseId);
-    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
-    const logged = new Set(worked.map((w) => w.exerciseId));
-    progress = {
-      done: ids.filter((id) => core.doneIds.has(id) || logged.has(id)).length,
-      total: ids.length,
-      /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
-      minutes: Math.max(0, Math.round((session.activeSeconds * 1000 + appNowMs() - (session.mainStartedAt ?? session.startedAt).getTime()) / 60_000)),
-    };
-  }
-  return card('today', `${core.savedPlan.theme.label} · ${count}종목 · 약 ${core.shownMinutes}분`, {
+  const kinds = (session?.status === 'ACTIVE' ? sessionListOf(session)?.length : null) ?? count;
+  return card('today', `${core.savedPlan.theme.label} · ${kinds}종목 · 약 ${core.shownMinutes}분`, {
     kind: kindOf(core.savedPlan.theme.key),
-    progress,
-    action: { kind: 'workout', program: false, resume: running },
-    state: running ? 'active' : 'planned',
+    progress: null,
+    action: { kind: 'workout', program: false, resume: false },
+    state: 'planned',
     plan: savedPlan,
   });
 }

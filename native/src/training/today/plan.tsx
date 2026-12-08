@@ -1,7 +1,7 @@
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import { router, type Href } from 'expo-router';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
@@ -25,6 +25,7 @@ import { Icon } from '~/shell/icon';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { RADIUS } from '~/lib/ui';
 import { KindIcon, SKY, TodayStart, type KindKey } from '~/training/today-start';
+import { outbox } from '~/workout/outbox';
 
 /**
  * 트레이닝 '운동' 화면의 일정 쪽 조각 — 웹 app/(app)/training/ 의 state-notice-band · done-card · exercise-list · training-note ·
@@ -221,13 +222,19 @@ export function PlanBody({
   const unit = useWeightUnit();
   const favs = useFavs();
 
+  /*
+   * 폰에서 아직 서버로 가는 중인 이 판의 세트 — 운동 중 화면처럼 '한 운동'으로 센다(최종 검토 A4: 모르고 빼거나 바꾸면 늦게 도착한 세트가 '오늘 목록에
+   * 없는 운동'으로 거절됐다). 그런 세트가 있으면 다시 만들기도 숨긴다(A3 — 서버엔 세트 0개라 판이 지워졌다).
+   */
+  const queue = useSyncExternalStore(outbox.subscribe, outbox.snapshot);
+  const queued = new Set(data.sessionId ? queue.filter((p) => p.sessionId === data.sessionId).map((p) => p.exerciseId) : []);
   const groups: TodayGroup[] = plan.groups
     .map((g) => ({
       ...g,
       items: g.items
         .filter((r) => !local.gone.includes(r.id))
         /* 별은 공용 저장소 — 운동 영상 · 운동 진행에서 바꾼 것이 바로 보인다(~/training/favorites) */
-        .map((r) => ({ ...r, done: local.done[r.id] ?? r.done, favorite: favs.fav('exercise', r.id, r.favorite) })),
+        .map((r) => ({ ...r, done: (local.done[r.id] ?? r.done) || queued.has(r.id), favorite: favs.fav('exercise', r.id, r.favorite) })),
     }))
     .filter((g) => g.items.length > 0);
   const all = groups.flatMap((g) => g.items);
@@ -284,7 +291,8 @@ export function PlanBody({
   /* 줄을 누르면 운동 상세 — 운동 영상 목록 · 운동 중과 같은 화면(2026-12-08 김민). 뒤로는 이 화면으로 */
   const openDetail = (r: TodayRow) => router.push({ pathname: '/library/exercise/[id]', params: { id: r.id, from: 'today' } } as Href);
   const canRemove = (r: TodayRow) => editable && !(sessionId && r.done);
-  const started = data.resume || doneCount > 0;
+  /* 마친 날은 '운동 중'이 아니다 — 완료 개수만 보고 마친 날에도 '● 운동 중'이 떴다(최종 검토 A1) */
+  const started = !data.done && (data.resume || doneCount > 0);
   const list = (
     <View style={{ gap: 20 }}>
       {error ?? starError ? <Text style={[s.small, { color: c.danger }]}>{error ?? starError}</Text> : null}
@@ -373,23 +381,23 @@ export function PlanBody({
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={st.heroLabel}>
               {started ? <View style={[st.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
-              <Text style={[st.heroLabelText, { color: c.muted }]}>{started ? '운동 중' : '오늘 운동'}</Text>
+              <Text style={[st.heroLabelText, { color: c.muted }]}>{data.done ? '오늘 완료' : started ? '운동 중' : '오늘 운동'}</Text>
             </View>
             <Text style={[st.heroTitle, { color: c.ink }]} numberOfLines={2}>
               {plan.title.replace(/^오늘은 /, '')}
             </Text>
-            <Text style={[st.heroSub, { color: c.muted }]}>{started ? `${doneCount} / ${all.length}종목` : `${all.length}종목 · 약 ${plan.minutes}분`}</Text>
+            <Text style={[st.heroSub, { color: c.muted }]}>{started || data.done ? `${doneCount} / ${all.length}종목` : `${all.length}종목 · 약 ${plan.minutes}분`}</Text>
           </View>
           <View style={[st.kindTile, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}>
             <KindIcon k={KIND_ICON[plan.kind ?? 'weight']} size={34} />
           </View>
         </View>
-        {started ? (
+        {started || data.done ? (
           <View style={[st.heroBar, { backgroundColor: c.page }]}>
             <View style={{ height: '100%', borderRadius: 4, width: `${all.length ? (doneCount / all.length) * 100 : 0}%`, backgroundColor: SKY.top }} />
           </View>
         ) : null}
-        {data.resume ? null : (
+        {data.resume || data.done || queued.size > 0 ? null : (
           <Press
             accessibilityRole="button"
             onPress={() => setRemake(true)}
@@ -506,7 +514,14 @@ function ExerciseRow({
     >
       <View>
         <View style={[st.row2, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
-          <Press accessibilityRole="button" accessibilityLabel={`${r.title} 영상과 설명`} onPress={onOpen} style={st.rowMain}>
+          {/* 읽어 줄 때 처방 · 완료도 — 이름만 읽어 무엇을 얼마나 하는지, 했는지를 몰랐다(최종 검토 B16) */}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={[r.title, r.done ? '완료' : null, r.prescription, last ? `지난번 ${last}` : null].filter(Boolean).join(', ')}
+            accessibilityHint="영상과 설명을 열어요"
+            onPress={onOpen}
+            style={st.rowMain}
+          >
             <View>
               {r.thumbUrl ? (
                 <Thumb uri={r.thumbUrl} style={[st.sq, { backgroundColor: c.line }]} />
@@ -523,7 +538,7 @@ function ExerciseRow({
               ) : null}
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text numberOfLines={2} style={[st.name, { color: c.ink }]}>
+              <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>
                 {r.title}
               </Text>
               {r.prescription ? <Text style={[st.rx, { color: withAlpha(c.ink, 0.86) }]}>{r.prescription}</Text> : null}
