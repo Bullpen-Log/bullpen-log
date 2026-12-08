@@ -17,7 +17,7 @@ import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, foldSession, type DrillThrowNote } from '@/lib/mechanics/program';
 import { toDateKey } from '@/lib/pitch-stats';
 import { appNowMs } from '@/lib/clock';
-import { readFrozenPlan } from '@/lib/workout/session-plan';
+import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
 import { forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { readSetLoads } from '@/lib/workout/load/server';
 import { totalVolumeKg } from '@/lib/workout/summarize';
@@ -120,7 +120,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     loadTodayCoreCached(user),
     prisma.trainingSession.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
-      select: { id: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
+      select: { id: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true, _count: { select: { sets: true } } },
     }),
     PROGRAMS_ENABLED ? activeProgram(user.id) : Promise.resolve(null),
     earlierActive(),
@@ -216,19 +216,30 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
   /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 그대로 운동 중 */
   if (count === 0)
     return card('today', '일정에 남은 운동이 없어요', { state: session?.status === 'ACTIVE' ? 'active' : 'none', plan: savedPlan });
-  const running = session?.status === 'ACTIVE';
+  /*
+   * 운동 중 = 판이 열려 있고 세트를 하나라도 남겼다 — 운동 일정 화면(training-today-data resume)과 같은 판정. 워밍업만 열었다 나온 판은 아직 시작
+   * 전으로 본다(예전엔 탭은 '운동 중 · 12분째', 일정 화면은 '운동 시작'으로 엇갈렸다 — 2026-12-08 점검). [운동 시작]은 그 판을 그대로 다시 연다.
+   * 진행은 운동 일정 화면과 같은 목록(운동 판의 목록 — 운동 중에 바꾸거나 더한 운동까지)과 같은 완료(체크 또는 남긴 세트)로 센다(예전엔 체크만
+   * 세어 세트를 남겨도 0 이었다).
+   */
+  const running = session?.status === 'ACTIVE' && session._count.sets > 0;
+  let progress: TrainingCard['progress'] = null;
+  if (running) {
+    const ids = sessionListOf(session)?.map((e) => e.id) ?? core.shownPicks.map((p) => p.exerciseId);
+    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
+    const logged = new Set(worked.map((w) => w.exerciseId));
+    progress = {
+      done: ids.filter((id) => core.doneIds.has(id) || logged.has(id)).length,
+      total: ids.length,
+      /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
+      minutes: Math.max(0, Math.round((session.activeSeconds * 1000 + appNowMs() - (session.mainStartedAt ?? session.startedAt).getTime()) / 60_000)),
+    };
+  }
   return card('today', `${core.savedPlan.theme.label} · ${count}종목 · 약 ${core.shownMinutes}분`, {
     kind: kindOf(core.savedPlan.theme.key),
-    progress: running
-      ? {
-          done: core.shownPicks.filter((p) => core.doneIds.has(p.exerciseId)).length,
-          total: count,
-          /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
-          minutes: Math.max(0, Math.round((session.activeSeconds * 1000 + appNowMs() - (session.mainStartedAt ?? session.startedAt).getTime()) / 60_000)),
-        }
-      : null,
-    action: { kind: 'workout', program: false, resume: session?.status === 'ACTIVE' },
-    state: session?.status === 'ACTIVE' ? 'active' : 'planned',
+    progress,
+    action: { kind: 'workout', program: false, resume: running },
+    state: running ? 'active' : 'planned',
     plan: savedPlan,
   });
 }

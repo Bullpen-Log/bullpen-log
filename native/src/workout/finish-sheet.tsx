@@ -42,6 +42,7 @@ export function FinishSheet({
   exercises,
   minutes,
   pending,
+  autoFinish = false,
   offline,
   persistFailed,
   program,
@@ -62,6 +63,8 @@ export function FinishSheet({
   exercises: RunExercise[];
   minutes: number;
   pending: readonly PendingSet[];
+  /** 마치기를 눌렀는데 세트가 가는 중 — 다 가면 저절로 마친다(운동 화면이 한다). 글만 바뀐다 */
+  autoFinish?: boolean;
   offline: boolean;
   persistFailed: boolean;
   program: FinishProgram;
@@ -244,8 +247,12 @@ export function FinishSheet({
                     sendingCount > 0 ? (offline ? ` 나머지 ${sendingCount}개는 신호가 잡히면 저절로 보내져요.` : ` 나머지 ${sendingCount}개는 보내는 중이에요.`) : ''
                   }`
                 : offline
-                  ? '신호가 없어요. 신호가 잡히면 저절로 보내져요. 보내진 뒤에 마칠 수 있어요.'
-                  : '보내는 중이에요. 끝나면 마칠 수 있어요.'}
+                  ? autoFinish
+                    ? '신호가 없어요. 신호가 잡히면 보내고 저절로 마칠게요.'
+                    : '신호가 없어요. 신호가 잡히면 저절로 보내져요. 보내진 뒤에 마칠 수 있어요.'
+                  : autoFinish
+                    ? '보내는 중이에요. 끝나면 저절로 마칠게요.'
+                    : '보내는 중이에요. 끝나면 마칠 수 있어요.'}
           </Text>
           {/* 다시 보내기는 보내는 중인 세트만 보낸다(보류는 건너뛴다) — 보류만 남았으면 이 단추 대신 복구 화면으로 */}
           {sendingCount > 0 || persistFailed ? (

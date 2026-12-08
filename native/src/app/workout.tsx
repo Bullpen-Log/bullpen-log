@@ -952,8 +952,13 @@ function Run({
     else {
       /*
        * 무게 · 횟수를 그대로 둔다 — 다음 세트도 대개 같은 값이다(2026-12-08 점검: 횟수를 비우면 '+'가 1부터라 8회까지 일곱 번 더 눌러야 했다).
-       * 세트마다 목표가 다른 프로그램(% 방식)은 아래 미리 채우기가 다음 세트의 목표로 바꾼다. 숫자판은 첫 키가 칸을 갈아 쓴다(padFresh).
+       * 세트마다 목표가 다른 프로그램(% 방식)은 칸을 비운다 — 다음 세트의 목표가 흐린 글로 보이게(그대로 두면 1세트 무게가 2 · 3세트에 저장됐다).
+       * 숫자판은 첫 키가 칸을 갈아 쓴다(padFresh).
        */
+      if (ex.setTargets != null) {
+        setWeight('');
+        setCount('');
+      }
       setEditing(null);
       setField('count');
       setTypedFor(null);
@@ -1127,21 +1132,6 @@ function Run({
     /* 못 보낸 세트가 있으면 지금 한 번 더 보내 본다 */
     void flush();
   };
-  /*
-   * 시안 B(2026-12-08) — 손볼 게 없으면 창 없이 바로 마친다. 강도는 완료 화면에서 묻는다. 안 한 운동이 남았으면(메뉴의 마치기) 한 번 묻는다 —
-   * 마치면 되돌릴 수 없어서.
-   */
-  const openFinishNow = () => {
-    if (phase !== 'idle' || pending.length > 0 || sets.length === 0) return showFinishSheet(phase === 'idle' ? null : finishError);
-    const left = list.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
-    if (left === 0) return void finish();
-    Alert.alert('운동을 마칠까요?', `아직 안 한 운동이 ${left}개 있어요.`, [
-      { text: '계속하기', style: 'cancel' },
-      { text: '마치기', onPress: () => void finish() },
-    ]);
-  };
-  const openFinish = () => askUnsaved(openFinishNow, '마치기');
-
   /* 마쳤다 — 축하 화면(09)으로 바꿔 넣는다(뒤로 가기로 닫힌 운동 화면에 돌아가지 않게). 초안은 지운다 */
   const finished = (receipt: FinishReceipt) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -1215,6 +1205,51 @@ function Run({
       void checkFinish();
     }
   };
+
+  /*
+   * 시안 B(2026-12-08) — 손볼 게 없으면 창 없이 바로 마친다. 강도는 완료 화면에서 묻는다. 안 한 운동이 남았으면(메뉴의 마치기) 한 번 묻는다 —
+   * 마치면 되돌릴 수 없어서.
+   *
+   * 방금 남긴 세트가 아직 가는 중이면(보류 · 폰 저장 실패가 아니면) 보내기를 기다렸다가 저절로 마친다 — 예전엔 마치기 창이 끼어들어 한 번 더
+   * 눌러야 했고, 신호가 없으면 기다리는 것 말고 길이 없었다(2026-12-08 점검). 1.5초 안에 다 가면 창 없이 마치고, 아니면 창이 '끝나면 저절로
+   * 마칠게요'를 보인다. 창을 닫으면 그만둔다.
+   */
+  const [finishAfterSend, setFinishAfterSend] = useState(false);
+  /* 저절로 마칠 차례인가 — 화면 글은 위 상태, 판정은 이 값(효과 안에서 상태를 바꾸지 않게) */
+  const autoFinish = useRef(false);
+  const sendWait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (sendWait.current) clearTimeout(sendWait.current);
+  }, []);
+  const finishNow = () => {
+    if (pending.length === 0) return void finish();
+    autoFinish.current = true;
+    setFinishAfterSend(true);
+    void flush();
+    if (sendWait.current) clearTimeout(sendWait.current);
+    sendWait.current = setTimeout(() => {
+      sendWait.current = null;
+      if (outbox.snapshot().some((p) => p.sessionId === sessionId)) showFinishSheet();
+    }, 1500);
+  };
+  useEffect(() => {
+    if (!autoFinish.current || phase !== 'idle' || pending.length > 0) return;
+    autoFinish.current = false;
+    if (sendWait.current) clearTimeout(sendWait.current);
+    sendWait.current = null;
+    void finish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 보내기가 끝난 그 차례에 한 번(finish 는 그때의 판을 본다)
+  }, [finishAfterSend, phase, pending.length]);
+  const openFinishNow = () => {
+    if (phase !== 'idle' || sets.length === 0 || persistFailed || pending.some((p) => !!p.held)) return showFinishSheet(phase === 'idle' ? null : finishError);
+    const left = list.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
+    if (left === 0) return finishNow();
+    Alert.alert('운동을 마칠까요?', `아직 안 한 운동이 ${left}개 있어요.`, [
+      { text: '계속하기', style: 'cancel' },
+      { text: '마치기', onPress: finishNow },
+    ]);
+  };
+  const openFinish = () => askUnsaved(openFinishNow, '마치기');
 
   /* 세트 없이 나가기 — 빈 판을 지우고 트레이닝으로. 일정은 그대로라 다시 시작하거나 고칠 수 있다(서버 discardEmptySession) */
   const discardEmpty = async () => {
@@ -1770,7 +1805,7 @@ function Run({
 
                 {/* 버티기 운동 — 타이머로 재면 칸에 그 초가 들어간다(분으로 받는 유산소는 빼고) */}
                 {ex.isHold && !ex.inMinutes && !noInput && !pad && editIndex < 0 ? (
-                  <HoldTimer key={`${ex.id}:${mine.length}`} goal={Number(count) || Number(countHint) || 30} onDone={holdDone} c={c} />
+                  <HoldTimer key={`${ex.id}:${mine.length}`} goal={Number(countHint) || Number(count) || 30} onDone={holdDone} c={c} />
                 ) : null}
 
                 {pad && !noInput ? (
@@ -1890,6 +1925,7 @@ function Run({
         exercises={list}
         minutes={finishMinutes}
         pending={pending}
+        autoFinish={finishAfterSend}
         offline={offline}
         persistFailed={persistFailed}
         program={programFinish}
@@ -1904,6 +1940,8 @@ function Run({
         onCheck={() => void checkFinish()}
         onClose={() => {
           if (phase === 'busy' || phase === 'checking') return;
+          autoFinish.current = false;
+          setFinishAfterSend(false);
           closeSheet();
           if (phase === 'idle') setFinishError(null);
         }}

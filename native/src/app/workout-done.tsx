@@ -44,6 +44,9 @@ type Row = WorkoutDone['rows'][number];
 /** 체크를 이미 튀긴 판 — 같은 판을 다시 읽어도 되풀이하지 않는다 */
 const stamped = new Set<string>();
 
+/** 강도 저장이 실패했을 때 — 닫고 나가도 운동 일정 화면에서 남길 수 있다 */
+const LATER = '닫으면 운동 일정 화면에서 남길 수 있어요.';
+
 export default function WorkoutDoneScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
@@ -103,6 +106,7 @@ export default function WorkoutDoneScreen() {
   };
 
   /* 강도 고르기 — 바로 그날 강도로 저장한다. 늦게 온 앞 답은 버리고, 실패하면 저장된 값으로 되돌린다 */
+  const [effortFailed, setEffortFailed] = useState(false);
   const pick = async (n: number) => {
     if (!data) return;
     setPicked(n);
@@ -117,18 +121,26 @@ export default function WorkoutDoneScreen() {
       });
       if (my !== pickSeq.current) return;
       setPicked(null);
-      if ('error' in r) return setEffortError(r.error);
+      if ('error' in r) {
+        setEffortFailed(true);
+        return setEffortError(`${r.error} ${LATER}`);
+      }
+      setEffortFailed(false);
       setData((d) => (d ? { ...d, dailyNote: { intensity: r.intensity, memo: d.dailyNote?.memo ?? null } } : d));
     } catch (e) {
       if (e instanceof RpcError && e.code === 'redirect') return leaveTo(e.to ?? '/login');
       if (my !== pickSeq.current) return;
       setPicked(null);
-      setEffortError('저장하지 못했어요. 신호가 잡히면 다시 골라 주세요.');
+      setEffortFailed(true);
+      setEffortError(`저장하지 못했어요. 신호가 잡히면 다시 골라 주세요. ${LATER}`);
     }
   };
 
-  /* 강도는 필수 — 서버에 저장된 뒤에야 닫힌다(✕ · 쓸어 닫기 · [완료] 모두) */
-  const needEffort = data != null && data.dailyNote?.intensity == null;
+  /*
+   * 강도는 필수 — 서버에 저장된 뒤에야 닫힌다(✕ · 쓸어 닫기 · [완료] 모두). 다만 저장이 실패했으면 닫을 수 있다 — 예전엔 신호가 없으면 이 화면에
+   * 갇혀 앱을 꺼야 했다(2026-12-08 점검). 못 남긴 강도는 운동 일정 화면이 다시 묻는다(오늘 운동은 어땠나요?).
+   */
+  const needEffort = data != null && data.dailyNote?.intensity == null && !effortFailed;
 
   /* 조직 공간에서 연 운동이면 그 공간으로, 아니면 트레이닝 — 다시 마치기가 아니다 */
   const close = () => {

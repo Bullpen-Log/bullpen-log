@@ -115,6 +115,8 @@ export function TodayStart({
   const [make, setMake] = useState<TodayMake | null>(null);
   /* 고르기 전의 답 — 만들기가 끝나지 않으면 이것으로 되돌린다(undefined 는 아직 못 받음) */
   const [answer, setAnswer] = useState<Answer | undefined>(undefined);
+  /* 받기가 실패했다 — 돌개만 끝없이 돌지 않게 까닭과 '다시 불러오기'(2026-12-08 점검) */
+  const [loadFailed, setLoadFailed] = useState(false);
 
   /* duringBuild — 만들기가 고른 종류를 저장한 뒤 다시 받을 때. 그때 답은 아직 만들지 않은 종류라 되돌릴 값으로 안 쓴다 */
   const fetchMake = useCallback(
@@ -123,10 +125,14 @@ export function TodayStart({
         (r) => {
           const m = r.ok ? makeOf(r) : null;
           if (m) setMake(m);
+          setLoadFailed(m == null);
           if (r.ok && !duringBuild) setAnswer(r.prefs?.answer ?? null);
           return m;
         },
-        () => null
+        () => {
+          setLoadFailed(true);
+          return null;
+        }
       ),
     []
   );
@@ -192,6 +198,11 @@ export function TodayStart({
             today={today}
             c={c}
             refetch={() => fetchMake(true)}
+            failed={loadFailed}
+            onRetry={() => {
+              setLoadFailed(false);
+              void fetchMake();
+            }}
             onClose={() => {
               animateNext();
               setKind(null);
@@ -220,12 +231,17 @@ function StartPanel({
   today,
   c,
   refetch,
+  failed,
+  onRetry,
   onClose,
   onCreated,
   onWeb,
 }: {
   kind: KindKey;
   make: TodayMake | null;
+  /** 받기가 실패했다 — 돌개 대신 까닭과 다시 불러오기 */
+  failed: boolean;
+  onRetry: () => void;
   answer: Answer | undefined;
   today: string;
   c: Palette;
@@ -361,7 +377,16 @@ function StartPanel({
     <View>
       {!make ? (
         <View style={st.loading}>
-          <ActivityIndicator color={c.muted} />
+          {failed ? (
+            <>
+              <Text style={[st.failText, { color: c.muted }]}>불러오지 못했어요.</Text>
+              <Press accessibilityRole="button" onPress={onRetry} style={st.retry}>
+                <Text style={[st.retryText, { color: c.link }]}>다시 불러오기</Text>
+              </Press>
+            </>
+          ) : (
+            <ActivityIndicator color={c.muted} />
+          )}
         </View>
       ) : !make.checkedIn ? (
         /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 체크인을 마치고 돌아오면 고른 칸으로 바로 만든다(위 afterCheckin) */
@@ -592,7 +617,10 @@ const st = StyleSheet.create({
   tileSmall: { minHeight: 74, gap: 6 },
   tileGrid: { flexBasis: '46%' },
   tileLabel: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3 },
-  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center' },
+  loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  failText: { fontSize: 15 },
+  retry: { minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
+  retryText: { fontSize: 15, fontWeight: '600' },
   body: { gap: 20 },
   divider: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: -SPACE.pad },
   fieldLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
