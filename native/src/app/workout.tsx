@@ -375,7 +375,6 @@ function Run({
   openedAt,
   dateKey,
   priorSeconds,
-  dailyNote = null,
   painToday = false,
   loadCapability,
   c,
@@ -413,8 +412,6 @@ function Run({
   /* 마치기의 처리 상태 — busy(보내는 중) · unknown(답을 못 받음) · checking(판 상태를 묻는 중). 이 동안 입력은 잠기고 초안은 남는다 */
   const [phase, setPhase] = useState<FinishPhase>('idle');
   const ending = phase !== 'idle';
-  /* 마치기 창의 강도 · 메모 초안 — 창을 닫고 운동으로 돌아가도 남는다(이 판 · 이 계정에 묶어 폰에도) */
-  const [finishDraft, setFinishDraft] = useState<{ intensity: number | null; memo: string }>({ intensity: null, memo: '' });
   /* 지금 운동 메뉴(즐겨찾기 · 바꾸기/더하기 · 마치기) */
   const [menu, setMenu] = useState(false);
   /* 교체 창을 무엇으로 열었나 — 바꾸기(replace) · 더하기(add) */
@@ -510,29 +507,6 @@ function Run({
   /* EX-LOAD01 — 이 운동의 얼린 기록 계약(없으면 옛 서버) · 서버가 밴드 · 섞인 무게를 저장할 수 있는가(스키마 적용 뒤에만) */
   const contract = contractOf(ex);
   const structured = !!loadCapability?.structured;
-
-  /* 마치기 초안 — 이 판 · 이 계정 것만 되살린다(다른 계정 · 다른 판의 초안이 섞이지 않게) */
-  const draftKey = `bullpen-workout-finish:${outboxOwner() ?? 'anon'}:${sessionId}`;
-  useEffect(() => {
-    AsyncStorage.getItem(draftKey).then(
-      (raw) => {
-        if (!raw) return;
-        const d = JSON.parse(raw) as { intensity?: unknown; memo?: unknown };
-        setFinishDraft({
-          intensity: typeof d.intensity === 'number' && Number.isInteger(d.intensity) && d.intensity >= 1 && d.intensity <= 10 ? d.intensity : null,
-          memo: typeof d.memo === 'string' ? d.memo.slice(0, 1000) : '',
-        });
-      },
-      () => undefined
-    );
-  }, [draftKey]);
-  const updateFinishDraft = (next: { intensity: number | null; memo: string }) => {
-    setFinishDraft(next);
-    void (next.intensity == null && next.memo === ''
-      ? AsyncStorage.removeItem(draftKey)
-      : AsyncStorage.setItem(draftKey, JSON.stringify(next))
-    ).catch(() => undefined);
-  };
 
   /* 자판(메모 쓰기)이 떠 있는 동안 아래 막대를 감춘다 — 그 막대에는 자판으로 넣는 칸이 없고, 쓰는 메모가 가려진다(웹과 같다) */
   useEffect(() => {
@@ -1086,20 +1060,32 @@ function Run({
       { text: '취소', style: 'cancel' },
     ]);
   };
-  const openFinishNow = () => {
-    if (phase === 'idle') setFinishError(null);
-    /* 마치기 창을 연 때의 본운동 시간(창 안에서는 멈춘 숫자 — 최종 값은 서버가 다시 셈) */
+  /* 마치기 창 — 손볼 게 있을 때만(못 보낸 세트 · 세트 없음 · 오류 · 결과 확인). 연 때의 본운동 시간은 창 안에서 멈춘 숫자(최종 값은 서버가 다시 셈) */
+  const showFinishSheet = (error: string | null = null) => {
     setFinishMinutes(Math.max(0, Math.round((priorSeconds * 1000 + (nowMs() - Date.parse(openedAt))) / 60000)));
-    openSheet('finish');
+    if (sheet.which !== 'finish') openSheet('finish');
+    setFinishError(error);
     /* 못 보낸 세트가 있으면 지금 한 번 더 보내 본다 */
     void flush();
+  };
+  /*
+   * 시안 B(2026-12-08) — 손볼 게 없으면 창 없이 바로 마친다. 강도는 완료 화면에서 묻는다. 안 한 운동이 남았으면(메뉴의 마치기) 한 번 묻는다 —
+   * 마치면 되돌릴 수 없어서.
+   */
+  const openFinishNow = () => {
+    if (phase !== 'idle' || pending.length > 0 || sets.length === 0) return showFinishSheet(phase === 'idle' ? null : finishError);
+    const left = list.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
+    if (left === 0) return void finish();
+    Alert.alert('운동을 마칠까요?', `아직 안 한 운동이 ${left}개 있어요.`, [
+      { text: '계속하기', style: 'cancel' },
+      { text: '마치기', onPress: () => void finish() },
+    ]);
   };
   const openFinish = () => askUnsaved(openFinishNow, '마치기');
 
   /* 마쳤다 — 축하 화면(09)으로 바꿔 넣는다(뒤로 가기로 닫힌 운동 화면에 돌아가지 않게). 초안은 지운다 */
   const finished = (receipt: FinishReceipt) => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    void AsyncStorage.removeItem(draftKey).catch(() => undefined);
     closeSheet();
     prefetchWorkoutDone(receipt.sessionId);
     /* 바꿔 넣기는 메모 막기가 풀린 뒤(아래 효과) — 적던 메모가 있으면 '작성 중' 창이 떠 끝난 판 위에 남았다 */
@@ -1118,7 +1104,7 @@ function Run({
       if (st.state === 'FINISHED') return finished(st.receipt);
       if (st.state === 'ACTIVE') {
         setPhase('idle');
-        setFinishError('운동은 아직 열려 있어요. 적은 내용 그대로 다시 마칠 수 있어요.');
+        setFinishError('운동은 아직 열려 있어요. 다시 마칠 수 있어요.');
         return;
       }
       setPhase('idle');
@@ -1132,7 +1118,7 @@ function Run({
     }
   };
 
-  const finish = async (intensity: number) => {
+  const finish = async () => {
     if (phase !== 'idle') return;
     /*
      * EX-LOAD01-R1 — 마치기 직전에 살아 있는 대기열을 다시 본다(이 계정 · 이 판). 보류를 포함해 못 보낸 세트가 남았으면 마치지 않는다 —
@@ -1141,7 +1127,7 @@ function Run({
     const left = outbox.snapshot().filter((p) => p.sessionId === sessionId);
     if (left.length > 0) {
       const held = left.filter((p) => !!p.held).length;
-      setFinishError(
+      showFinishSheet(
         held > 0
           ? `보류한 세트 ${held}개가 남아 있어 마치지 않았어요. 못 보낸 기록에서 다시 보내거나 고치거나 버린 뒤에 마쳐 주세요.`
           : `세트 ${left.length}개가 아직 서버로 가지 않아 마치지 않았어요. 보내진 뒤에 마쳐 주세요.`
@@ -1153,8 +1139,6 @@ function Run({
     try {
       const res = await rpc<{ ok: true; receipt: FinishReceipt } | { error: string; state: 'active' | 'missing' | 'closed' }>('workout.finishSession', {
         sessionId,
-        intensity,
-        memo: finishDraft.memo.trim() || null,
       });
       if ('ok' in res) return finished(res.receipt);
       setPhase('idle');
@@ -1163,10 +1147,11 @@ function Run({
         Alert.alert(res.error);
         return leave(TRAINING_HOME_HREF);
       }
-      setFinishError(res.error);
+      showFinishSheet(res.error);
     } catch (e) {
       if (e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
-      /* 서버가 닫았는데 답만 못 받았을 수 있다 — 다시 마치기 전에 판 상태부터(같은 초안) */
+      /* 서버가 닫았는데 답만 못 받았을 수 있다 — 다시 마치기 전에 판 상태부터(창을 열어 확인 중임을 보인다) */
+      showFinishSheet();
       setPhase('unknown');
       void checkFinish();
     }
@@ -1182,7 +1167,6 @@ function Run({
       const res = await rpc<{ ok: true } | { error: string }>('workout.discardEmptySession', { sessionId });
       setPhase('idle');
       if ('error' in res) return setFinishError(res.error);
-      void AsyncStorage.removeItem(draftKey).catch(() => undefined);
       closeSheet();
       leave(TRAINING_HOME_HREF);
     } catch (e) {
@@ -1196,7 +1180,7 @@ function Run({
    * '이 세트 빼고 마치기'(시안 08 예외) — 가는 중인 보내기를 기다리고, 서버가 가진 세트와 같은 열쇠로 견준 뒤 서버에 이미 있는 세트는 대기열에서만
    * 걷고(보낸 것으로), 서버에 없는 것만 뺀다. 견줄 수 없으면(신호 없음) 아무것도 빼지 않는다.
    */
-  const excludeAndFinish = (intensity: number) => {
+  const excludeAndFinish = () => {
     /* EX-LOAD01-R1 — 보류한 세트(held)는 빼지 않는다: 숫자가 서버와 같아도 밴드 · 기구 같은 구조화 값의 저장은 증명되지 않고(가짜 확인),
        지우면 원래 값을 잃는다. 보류는 못 보낸 기록에 남아 사람이 하나씩 다시 보내거나 버린다(렌더 검토 D3) */
     const mineP = pending.filter((p) => !p.held);
@@ -1253,7 +1237,7 @@ function Run({
             }
             setSaved(server);
             setPhase('idle');
-            void finish(intensity);
+            void finish();
           })();
         },
       },
@@ -1813,10 +1797,12 @@ function Run({
                   ) : null}
                   <SkyButton
                     style={{ flex: 1, minHeight: pad && short ? 52 : 58 }}
-                    busy={allDone && ending}
+                    busy={ending}
                     icon={editIndex >= 0 ? 'pencil' : targetMet ? undefined : 'check'}
                     label={
-                      editIndex >= 0
+                      ending
+                        ? '마치는 중'
+                        : editIndex >= 0
                         ? `${editIndex + 1}세트 고치기`
                         : allDone
                           ? '운동 마치기'
@@ -1907,17 +1893,12 @@ function Run({
         program={programFinish}
         phase={phase}
         error={finishError}
-        intensity={finishDraft.intensity}
-        memo={finishDraft.memo}
-        dailyNote={dailyNote}
         unit={wUnit}
-        onIntensity={(v) => updateFinishDraft({ ...finishDraft, intensity: v })}
-        onMemo={(t) => updateFinishDraft({ ...finishDraft, memo: t })}
         onRir={(id, no, n) => answerRirFor(id, no, n)}
         onRetrySend={() => void outbox.retryPersist().then(() => flush())}
         onExclude={excludeAndFinish}
         onDiscard={() => void discardEmpty()}
-        onFinish={(intensity) => void finish(intensity)}
+        onFinish={() => void finish()}
         onCheck={() => void checkFinish()}
         onClose={() => {
           if (phase === 'busy' || phase === 'checking') return;

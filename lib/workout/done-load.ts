@@ -37,6 +37,8 @@ export type WorkoutDone = {
   setCount: number;
   volumeKg: number;
   rows: DoneRow[];
+  /** 오늘 판에 있던 운동 수(옛 판이면 null) — 앱 완료 화면의 '3 / 7개' */
+  planned: number | null;
   askEffort: { sessionId: string } | null;
   /** 이 판 번호 — 앱 완료 화면의 강도 저장 · 다시 확인이 쓴다 */
   sessionId: string;
@@ -244,6 +246,7 @@ export async function loadWorkoutDone(user: SessionUser, id: unknown): Promise<{
     setCount: sets.length,
     volumeKg: totalVolumeKg(tonnageRows),
     rows,
+    planned: frozen.length > 0 ? frozen.length : null,
     /* 강도를 이미 남긴 날(마치기 창 · 트레이닝 탭)은 안 묻는다 */
     askEffort: note ? null : { sessionId: session.id },
     sessionId: session.id,

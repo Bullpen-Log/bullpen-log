@@ -1,6 +1,6 @@
 import { ActionButton } from '~/shell/action-button';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { type Href, router } from 'expo-router';
 import { formatWeight, type WeightUnit } from '@/lib/units';
 import { describeSet, heldReasonOf } from '@/lib/workout/load/describe';
@@ -10,16 +10,14 @@ import type { RunExercise } from '@/lib/workout/run-exercises';
 import { SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { IntensitySlider } from './intensity-slider';
 import type { PendingSet, ShownSet } from './outbox';
 import { Sheet } from './sheets';
 
 /**
- * 운동 종료 확인(2026-10-30 확정 시안 08) — 실제 요약 → 필수 강도(1~10 슬라이더) → 선택 메모 → 필요할 때만 여유 횟수 · 전송 상태 → [운동 마치기].
+ * 운동 종료 확인 — 실제 요약 → 필요할 때만 여유 횟수 · 전송 상태 → [운동 마치기].
  *
- * 값(강도 · 메모 초안 · 처리 상태)은 운동 화면(workout.tsx)이 들고 있다 — 창을 닫고 운동으로 돌아갔다 다시 열어도 그대로다. 이 창은 그리기만 한다.
- *   - 강도를 골라야 마칠 수 있고 메모는 선택이다.
- *   - 그날 강도는 새로 고른 값으로 갱신한다. 메모가 비어 있으면 기존 메모를 보존한다.
+ * 2026-12-08 시안 B: 마칠 게 깨끗하면(못 보낸 세트 없음 · 세트 있음) 이 창 없이 바로 마치고, 강도는 완료 화면에서 묻는다. 이 창은 손볼 게 있을 때만
+ * 뜬다 — 못 보낸 세트 · 세트 없이 나가기 · 마치기 오류 · 결과 확인. 처리 상태는 운동 화면(workout.tsx)이 들고 있고 이 창은 그리기만 한다.
  *   - 못 보낸 세트가 있으면 일반 마치기를 잠그고 무엇이 왜 남았는지 · 다시 보내기를 보인다. '이 세트 빼고 마치기'는 자세히 안에.
  *   - 마치는 중 · 결과 확인 중에는 입력을 잠그고 초안은 남긴다.
  *   - EX-LOAD01-R1 — 세트 글은 원래 무게 기록 그대로(밴드 · 섞임 · 양손 다른 무게 · 기구 이름, lib/workout/load/describe.ts) — kg 숫자 하나로
@@ -49,12 +47,7 @@ export function FinishSheet({
   program,
   phase,
   error,
-  intensity,
-  memo,
-  dailyNote,
   unit,
-  onIntensity,
-  onMemo,
   onRir,
   onRetrySend,
   onExclude,
@@ -74,23 +67,17 @@ export function FinishSheet({
   program: FinishProgram;
   phase: FinishPhase;
   error: string | null;
-  intensity: number | null;
-  memo: string;
-  dailyNote: { intensity: number; memo: string | null } | null;
   unit: WeightUnit;
-  onIntensity: (v: number | null) => void;
-  onMemo: (t: string) => void;
   onRir: (exerciseId: string, setNo: number, n: number) => void;
   onRetrySend: () => void;
-  onExclude: (intensity: number) => void;
+  onExclude: () => void;
   /** 세트가 하나도 없을 때 — 판을 지우고 나간다 */
   onDiscard: () => void;
-  onFinish: (intensity: number) => void;
+  onFinish: () => void;
   onCheck: () => void;
   onClose: () => void;
   c: Palette;
 }) {
-  const [memoOpen, setMemoOpen] = useState(memo.trim() !== '');
   const [listOpen, setListOpen] = useState(false);
   const [pendingOpen, setPendingOpen] = useState(false);
   const locked = phase !== 'idle';
@@ -108,8 +95,8 @@ export function FinishSheet({
    * 다시 받지 않는다. 보류는 못 보낸 기록에서 다시 보내거나 고치거나(확인 뒤) 버려야 풀린다.
    */
   /* 세트가 하나도 없으면 마치지 않는다 — 빈 운동이 완료 기록으로 남았다(2026-12-08 점검). 나가면 판은 3시간 뒤 저절로 닫힌다 */
-  const canFinish = !locked && pending.length === 0 && intensity != null && sets.length > 0;
-  /* 세트도 못 보낸 세트도 없으면 '세트 없이 나가기'만 — 강도 · 메모는 묻지 않는다 */
+  const canFinish = !locked && pending.length === 0 && sets.length > 0;
+  /* 세트도 못 보낸 세트도 없으면 '세트 없이 나가기'만 */
   const empty = sets.length === 0 && pending.length === 0;
   const skipped = exercises.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
   /* 복구 화면 — 다시 보내기 · 고치기 · 버리기(내 계정 줄만, 버리기는 한 번 묻는다). 운동 판 · 날짜는 바꾸지 않는다 */
@@ -127,7 +114,7 @@ export function FinishSheet({
           <Text style={[st.bodyBold, { color: c.ink }]}>종료 결과를 확인하고 있어요</Text>
           <Text style={[st.small, { color: c.muted }]}>
             {phase === 'checking'
-              ? '서버에서 이 운동이 마쳐졌는지 보는 중이에요. 적은 강도와 메모는 그대로 있어요.'
+              ? '서버에서 이 운동이 마쳐졌는지 보는 중이에요.'
               : '응답을 받지 못했어요. 이 운동이 마쳐졌는지 먼저 확인해요. 다시 마치기를 누르지 않아도 돼요.'}
           </Text>
           <Press accessibilityRole="button" disabled={phase === 'checking'} onPress={onCheck} style={st.inlineBtn}>
@@ -140,7 +127,7 @@ export function FinishSheet({
       ) : (
         <ActionButton
           label={phase === 'busy' ? '마치는 중' : '운동 마치기'}
-          onPress={() => canFinish && onFinish(intensity)}
+          onPress={() => canFinish && onFinish()}
           disabled={!canFinish}
           busy={phase === 'busy'}
         />
@@ -207,54 +194,6 @@ export function FinishSheet({
           </Text>
         </View>
       ) : null}
-
-      {/* 체감 강도 — 필수(세트가 없으면 묻지 않는다) */}
-      {empty ? null : (
-        <View style={{ gap: 6 }}>
-        <Text style={[st.section, { color: c.ink }]}>
-          오늘 얼마나 힘들었나요? <Text style={[st.small, { color: c.muted, fontWeight: '400' }]}>필수</Text>
-        </Text>
-        {dailyNote ? (
-          <Text style={[st.small, { color: c.muted }]}>
-            오늘 남긴 강도 {dailyNote.intensity}/10은 지금 고른 값으로 바뀌어요.
-          </Text>
-        ) : null}
-        <IntensitySlider value={intensity} onChange={onIntensity} disabled={locked} label="오늘 운동 강도, 필수" />
-        </View>
-      )}
-
-      {/* 메모 — 접혀서 시작(세트가 없으면 묻지 않는다) */}
-      {empty ? null : (
-        <View style={{ gap: 6 }}>
-        <Press accessibilityRole="button" accessibilityState={{ expanded: memoOpen }} disabled={locked} onPress={() => setMemoOpen((v) => !v)} style={st.fold}>
-          <Icon name="sticky-note" size={16} color={c.muted} />
-          <Text style={[st.bodyBold, { flex: 1, color: c.ink }]}>
-            메모 {memo.trim() ? '· 작성 중' : dailyNote?.memo ? '· 이미 남긴 메모 있음' : ''}
-          </Text>
-          <Text style={[st.small, { color: c.muted }]}>선택</Text>
-          <Icon name={memoOpen ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
-        </Press>
-        {memoOpen ? (
-          <>
-            {dailyNote?.memo ? (
-              <Text style={[st.small, { color: c.muted }]}>이미 남긴 메모: “{dailyNote.memo}” — 새로 적으면 그 메모로 바뀌어요. 비워 두면 그대로 둬요.</Text>
-            ) : null}
-            <TextInput
-              value={memo}
-              onChangeText={(t) => onMemo(t.slice(0, 1000))}
-              editable={!locked}
-              multiline
-              maxLength={1000}
-              placeholder="무거웠던 곳, 잘 된 동작 같은 것"
-              placeholderTextColor={c.muted}
-              accessibilityLabel="오늘 운동 메모"
-              style={[st.input, { backgroundColor: c.chip, color: c.ink }]}
-            />
-            <Text style={[st.tiny, { color: c.muted, textAlign: 'right' }]}>{memo.length}/1000</Text>
-          </>
-        ) : null}
-        </View>
-      )}
 
       {/* 여유 횟수 — 안 답한 마지막 세트만, 선택 */}
       {program && program.unanswered.length > 0 ? (
@@ -351,9 +290,9 @@ export function FinishSheet({
                   </Text>
                   <Press
                     accessibilityRole="button"
-                    disabled={locked || intensity == null}
-                    onPress={() => intensity != null && onExclude(intensity)}
-                    style={[st.inlineBtn, { opacity: locked || intensity == null ? 0.4 : 1 }]}
+                    disabled={locked}
+                    onPress={onExclude}
+                    style={[st.inlineBtn, { opacity: locked ? 0.4 : 1 }]}
                   >
                     <Text style={[st.bodyBold, { color: c.danger }]}>{heldCount > 0 ? '보내는 중인 세트 빼기' : '보내는 중인 세트 빼고 마치기'}</Text>
                   </Press>
@@ -395,13 +334,10 @@ const st = StyleSheet.create({
   box: { borderRadius: 14, padding: 14, gap: 6 },
   fold: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   exRow: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8, gap: 2 },
-  section: TYPE.card,
   body: TYPE.body,
   bodyBold: TYPE.card,
   small: TYPE.sub,
-  tiny: { fontSize: 12 },
   note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, overflow: 'hidden' },
-  input: { minHeight: 88, borderRadius: 12, padding: 12, fontSize: 16, textAlignVertical: 'top' },
   rirRow: { flexDirection: 'row', gap: 6 },
   rirKey: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },

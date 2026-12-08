@@ -1,56 +1,51 @@
-import { ActionButton } from '~/shell/action-button';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ME } from '@/lib/org/space-nav';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { formatSeconds } from '@/lib/exercise-meta';
-import { formatWeight, round1, type WeightUnit } from '@/lib/units';
-import { totalVolumeKg, volumeIn } from '@/lib/workout/summarize';
-import { trainingEffortLevel } from '@/lib/training-effort';
+import { formatWeight, round1, toWeight, type WeightUnit } from '@/lib/units';
+import { volumeIn } from '@/lib/workout/summarize';
+import { TRAINING_EFFORT_LEVELS, TRAINING_EFFORT_NOTE, trainingEffortLevel } from '@/lib/training-effort';
 import type { NewRecord } from '@/lib/workout/bests';
 import type { WorkoutDone } from '@/lib/workout/done-load';
 import type { FinishReceipt } from '@/lib/workout/finish';
 import { rpc, RpcError } from '~/lib/rpc';
 import { takeWorkoutDone } from '~/workout/done-prefetch';
-import { outboxOwner } from '~/workout/outbox';
-import { IntensitySlider } from '~/workout/intensity-slider';
 import { DiscomfortAsk } from '~/coach/discomfort';
 import { Sheet } from '~/workout/sheets';
 import { SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { leaveTo } from '~/shell/web-nav';
-import { recordsHref } from '~/records/intent';
-import { consumeOrgReturn, useSpace } from '~/org/space-store';
+import { consumeOrgReturn } from '~/org/space-store';
 import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
+import { ActionButton } from '~/shell/action-button';
+import { SKY, SkyButton } from '~/training/today-start';
 import { useDockGutter } from '~/coach/dock-room';
 import { readableLeft } from '~/coach/dock-model';
 
 /**
- * 운동 완료(2026-10-30 확정 시안 09) — 종료 확인(08) 다음의 최종 화면 하나. 재료는 웹과 같은 곳(app-workout.loadAppWorkoutDone → lib/workout/done-load.ts).
+ * 운동 완료(2026-12-08 시안 B) — 마치기 한 번 뒤의 화면. 재료는 웹과 같은 곳(app-workout.loadAppWorkoutDone → lib/workout/done-load.ts).
  *
- * 차례: 완료 카드(세션 · 날짜 · 체크 스탬프 · 본운동 시간 · 기록한 세트 · 저장된 운동 수, 숫자는 처음부터 다 보인다) → 실제 새 최고(있을 때만) →
- * 프로그램 결과(다음 세션 · 이번 세션 유지 · 전체 완료 · 확인 필요) → 접힌 '오늘 한 운동'(펼치면 운동별 · 총 볼륨, 누르면 세트 표) → 오늘 체감 강도
- * (남긴 값은 읽기만, 없을 때만 슬라이더로 따로 저장) → [완료].
+ * 차례: 닫기 → 완료 머리(체크 · 오늘 운동 끝 · 시간 · 세트 · 볼륨) → 오늘 강도(1~10 칸, ⓘ 기준표) → 신기록(있을 때만) →
+ * 프로그램 결과(프로그램 날만) → 오늘 한 운동(누르면 세트 표) → [완료].
  *
- * 이 화면은 읽기다 — 종료를 다시 부르지 않고 일차 · 기록을 만들지 않는다. 쓰는 것은 둘뿐: 사람이 고른 그날 강도(rateWorkoutEffort)와,
- * 결과를 확인하지 못했을 때 사람이 누르는 '다시 확인'(recoverFinish — 같은 판 · 같은 제출로 한 번만 반영된다).
- * 스탬프는 마치기에서 막 넘어왔을 때(?fresh=1) 한 번만 — 다시 열거나 다시 읽어도 되풀이하지 않는다.
+ * 강도는 이 화면에서 묻는다 — 고르면 바로 그날 강도로 저장하고(rateWorkoutEffort replace, 메모는 그대로) [완료]가 켜진다. 다시 고르면 바뀐다.
+ * 이 화면은 종료를 다시 부르지 않는다. 그 밖의 쓰기는 결과를 확인하지 못했을 때 사람이 누르는 '다시 확인'(recoverFinish)뿐이다.
+ * 체크는 마치기에서 막 넘어왔을 때(?fresh=1) 한 번만 튄다.
  */
 type Loaded = ({ ok: true } & WorkoutDone) | { ok: false; to: string };
 type Row = WorkoutDone['rows'][number];
 
-/** 스탬프를 이미 보인 판 — 같은 판을 다시 읽어도 되풀이하지 않는다 */
+/** 체크를 이미 튀긴 판 — 같은 판을 다시 읽어도 되풀이하지 않는다 */
 const stamped = new Set<string>();
 
 export default function WorkoutDoneScreen() {
   const c = usePalette();
-  const space = useSpace();
   const inset = useSafeAreaInsets();
   /* 바닥 줄 오른쪽에 코치 버튼 자리 — 동그라미가 줄 안 오른쪽 아래에 선다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 0) */
   const { width: dockWin } = useWindowDimensions();
@@ -60,11 +55,15 @@ export default function WorkoutDoneScreen() {
   const [data, setData] = useState<Extract<Loaded, { ok: true }> | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
-  const [listOpen, setListOpen] = useState(false);
   const [detail, setDetail] = useState<Row | null>(null);
   const [programOpen, setProgramOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
+  /* 방금 고른 강도(저장 답을 기다리는 동안) — 답이 오면 그날 값(data.dailyNote)이 되고 이 값은 비운다 */
+  const [picked, setPicked] = useState<number | null>(null);
+  const [effortError, setEffortError] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const pickSeq = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -103,27 +102,48 @@ export default function WorkoutDoneScreen() {
     }
   };
 
+  /* 강도 고르기 — 바로 그날 강도로 저장한다. 늦게 온 앞 답은 버리고, 실패하면 저장된 값으로 되돌린다 */
+  const pick = async (n: number) => {
+    if (!data) return;
+    setPicked(n);
+    setEffortError(null);
+    void Haptics.selectionAsync();
+    const my = ++pickSeq.current;
+    try {
+      const r = await rpc<{ ok: true; intensity: number } | { error: string }>('workout.rateWorkoutEffort', {
+        sessionId: data.sessionId,
+        intensity: n,
+        replace: true,
+      });
+      if (my !== pickSeq.current) return;
+      setPicked(null);
+      if ('error' in r) return setEffortError(r.error);
+      setData((d) => (d ? { ...d, dailyNote: { intensity: r.intensity, memo: d.dailyNote?.memo ?? null } } : d));
+    } catch (e) {
+      if (e instanceof RpcError && e.code === 'redirect') return leaveTo(e.to ?? '/login');
+      if (my !== pickSeq.current) return;
+      setPicked(null);
+      setEffortError('저장하지 못했어요. 신호가 잡히면 다시 골라 주세요.');
+    }
+  };
+
   /* 조직 공간에서 연 운동이면 그 공간으로, 아니면 트레이닝 — 다시 마치기가 아니다 */
   const close = () => {
     if (!consumeOrgReturn()) leaveTo('/training');
   };
 
-  const header = (
+  const closeBtn = (
     <View style={[st.bar, { paddingTop: inset.top + 4 }]}>
-      <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={st.barBtn}>
-        <Icon name="x" size={22} color={c.ink} />
+      <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={[st.closeBtn, { backgroundColor: c.chip }]}>
+        <Icon name="x" size={20} color={c.ink} />
       </Press>
-      <Text accessibilityRole="header" style={[st.barTitle, { color: c.ink }]}>
-        운동 완료
-      </Text>
-      <View style={st.barBtn} />
     </View>
   );
 
   if (!data) {
     return (
       <View style={{ flex: 1, backgroundColor: c.page }}>
-        {header}
+        {closeBtn}
         <View style={{ alignItems: 'center', gap: 14, paddingTop: 60, paddingHorizontal: 24 }}>
           {failed ? (
             <>
@@ -147,58 +167,79 @@ export default function WorkoutDoneScreen() {
     );
   }
 
+  const effort = picked ?? data.dailyNote?.intensity ?? null;
   const records = data.rows.filter((r) => r.record);
-  const volume = data.volumeKg;
   const program = data.program;
   const outcome = program?.outcome ?? null;
+  const summary = [
+    `${data.minutes}분`,
+    `${data.setCount}세트`,
+    data.volumeKg > 0 ? `${round1(volumeIn(data.volumeKg, unit)).toLocaleString('ko-KR')} ${unit}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
-      {header}
-      <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingTop: 4, paddingBottom: 24, gap: SPACE.gap }, READABLE]}>
-        {/* 완료 카드 — 숫자는 처음부터, 스탬프만 짧게 */}
-        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={[st.small, { color: c.link, fontWeight: '700' }]}>{data.themeLabel}</Text>
-              <Text style={[st.hero, { color: c.ink }]}>오늘 운동 끝</Text>
-              <Text style={[st.small, { color: c.muted }]}>{data.dateLabel}</Text>
-            </View>
-            <Stamp sessionId={data.sessionId} play={fresh === '1'} c={c} />
-          </View>
-          <View style={st.stats}>
-            <Stat label="본운동 시간" value={`${data.minutes}`} unit="분" c={c} />
-            <Stat label="기록한 세트" value={`${data.setCount}`} unit="세트" c={c} />
-          </View>
-          <View style={st.savedRow}>
-            <Icon name="circle-check" size={15} color={c.link} />
-            <Text style={[st.small, { color: c.muted }]}>{data.rows.length}개 운동 기록 저장됨</Text>
+      {closeBtn}
+      <ScrollView contentContainerStyle={[{ paddingHorizontal: SPACE.side, paddingTop: 12, paddingBottom: 24, gap: SPACE.gap }, READABLE]}>
+        {/* 완료 머리 — 체크는 막 마치고 왔을 때 한 번 튄다 */}
+        <View style={st.hero}>
+          <Stamp sessionId={data.sessionId} play={fresh === '1'} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text accessibilityRole="header" style={[st.heroTitle, { color: c.ink }]}>
+              오늘 운동 끝
+            </Text>
+            <Text style={[st.body, { color: c.muted, fontVariant: ['tabular-nums'] }]}>{summary}</Text>
           </View>
         </View>
 
-        {/* 실제 새 최고 — 있을 때만 */}
+        {data.noteOutcome.state === 'pending' ? (
+          <View style={[st.inset, { backgroundColor: c.warnBg }]}>
+            <Text style={[st.bodyBold, { color: c.ink }]}>강도 확인 필요</Text>
+            <Text style={[st.small, { color: c.muted }]}>
+              마칠 때 고른 강도{data.noteOutcome.submitted?.intensity != null ? `(${data.noteOutcome.submitted.intensity})` : ''}가 저장됐는지 아직 확인하지 못했어요.
+            </Text>
+            <Press accessibilityRole="button" disabled={checking} onPress={() => void recheck()} style={st.inlineBtn}>
+              {checking ? <ActivityIndicator /> : <Text style={[st.bodyBold, { color: c.link }]}>다시 확인</Text>}
+            </Press>
+          </View>
+        ) : null}
+
+        <EffortCard value={effort} error={effortError} onPick={(n) => void pick(n)} onInfo={() => setInfoOpen(true)} c={c} />
+        {data.dailyNote ? <DiscomfortAsk sessionId={data.sessionId} c={c} /> : null}
+
+        {/* 신기록 — 있을 때만 */}
         {records.length > 0 ? (
-          <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Text style={[st.bodyBold, { color: c.ink }]}>새 최고 기록 {records.length}개</Text>
-            {records.map(({ id: rid, title, record }) =>
-              record ? (
-                <View key={rid} style={st.lineRow}>
+          <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+            <View style={st.prHead}>
+              <View style={[st.prBadge, { backgroundColor: withAlpha(GOLD, 0.16) }]}>
+                <Icon name="trophy" size={17} color={GOLD} />
+              </View>
+              <Text style={[st.bodyBold, { color: c.ink }]}>신기록 {records.length}개</Text>
+            </View>
+            {records.map(({ id: rid, title, record }) => {
+              if (!record) return null;
+              const p = recordParts(record.kind, record.before, record.value, unit);
+              return (
+                <View key={rid} style={st.prRow} accessible accessibilityLabel={`${title}, ${p.from ? `${p.from}에서 ` : ''}${p.to}${p.up ? `, ${p.up} 올랐어요` : ''}`}>
                   <Text numberOfLines={2} style={[st.body, { flex: 1, color: c.ink }]}>
                     {title}
                   </Text>
-                  <Text style={[st.bodyBold, { color: c.link, fontVariant: ['tabular-nums'] }]}>
-                    {record.before != null ? `${recordText(record.kind, record.before, unit)} → ` : ''}
-                    {recordText(record.kind, record.value, unit)}
+                  <Text style={[st.body, { color: c.muted, fontVariant: ['tabular-nums'] }]}>
+                    {p.from ? `${p.from} → ` : ''}
+                    <Text style={{ color: c.ink, fontWeight: '700' }}>{p.to}</Text>
+                    {p.up ? <Text style={{ color: c.ok, fontSize: 13, fontWeight: '600' }}>{`  ▲${p.up}`}</Text> : null}
                   </Text>
                 </View>
-              ) : null
-            )}
+              );
+            })}
           </View>
         ) : null}
 
         {/* 프로그램 결과 — 다음 세션 · 이번 세션 유지 · 전체 완료 · 확인 필요 */}
         {program && outcome && outcome.state !== 'none' ? (
-          <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
+          <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Press accessibilityRole="button" accessibilityState={{ expanded: programOpen }} onPress={() => setProgramOpen((v) => !v)} style={st.fold}>
               <View style={[st.badge, { backgroundColor: withAlpha(c.action, 0.12) }]}>
                 <Icon name={outcome.state === 'pending' || outcome.state === 'unknown' ? 'circle-alert' : 'layers'} size={18} color={c.link} />
@@ -251,53 +292,33 @@ export default function WorkoutDoneScreen() {
             {programOpen && program.note ? <Text style={[st.small, { color: c.muted }]}>{program.note}</Text> : null}
           </View>
         ) : null}
-
-        {/* 오늘 한 운동 — 접힌 채로 */}
-        <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <Press accessibilityRole="button" accessibilityState={{ expanded: listOpen }} onPress={() => setListOpen((v) => !v)} style={st.fold}>
-            <View style={{ flex: 1 }}>
-              <Text style={[st.bodyBold, { color: c.ink }]}>오늘 한 운동</Text>
-              <Text style={[st.small, { color: c.muted }]}>{data.rows.length}개 운동</Text>
-            </View>
-            <Icon name={listOpen ? 'chevron-up' : 'chevron-down'} size={16} color={c.muted} />
-          </Press>
-          {listOpen ? (
-            <View>
-              {data.rows.map((r, i) => (
-                <Press
-                  key={r.id}
-                  accessibilityRole="button"
-                  accessibilityHint="세트별 기록 보기"
-                  onPress={() => setDetail(r)}
-                  style={[st.exRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
-                >
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={[st.body, { color: c.ink }]}>{r.title}</Text>
-                    <Text style={[st.small, { color: c.muted }]}>{rowSummary(r, unit)}</Text>
-                  </View>
-                  <Icon name="chevron-right" size={16} color={c.muted} />
-                </Press>
-              ))}
-              {volume > 0 ? (
-                <Text style={[st.small, { color: c.muted, paddingTop: 8 }]}>
-                  총 볼륨 {round1(volumeIn(volume, unit)).toLocaleString('ko-KR')}
-                  {unit} · 무게 × 횟수의 합
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-
-        <Effort
-          data={data}
-          onSaved={(n) => setData((d) => (d ? { ...d, dailyNote: { intensity: n, memo: d.dailyNote?.memo ?? null } } : d))}
-          onRecheck={() => void recheck()}
-          onReload={() => setTries((n) => n + 1)}
-          checking={checking}
-          c={c}
-        />
         {checkError ? <Text style={[st.small, { color: c.danger }]}>{checkError}</Text> : null}
-        {data.dailyNote ? <DiscomfortAsk sessionId={data.sessionId} c={c} /> : null}
+
+        {/* 오늘 한 운동 — 누르면 세트 표 */}
+        <View style={{ gap: 10 }}>
+          <View style={st.sectionHead}>
+            <Text accessibilityRole="header" style={[st.section, { color: c.ink }]}>
+              오늘 한 운동
+            </Text>
+            <Text style={[st.small, { color: c.muted, fontVariant: ['tabular-nums'] }]}>
+              {data.planned != null && data.planned >= data.rows.length ? `${data.rows.length} / ${data.planned}개` : `${data.rows.length}개`}
+            </Text>
+          </View>
+          <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
+            {data.rows.map((r, i) => (
+              <Press
+                key={r.id}
+                accessibilityRole="button"
+                accessibilityHint="세트별 기록 보기"
+                onPress={() => setDetail(r)}
+                style={[st.exRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
+              >
+                <Text style={[st.bodyBold, { color: c.ink }]}>{r.title}</Text>
+                <Text style={[st.small, { color: c.muted }]}>{rowLine(r, unit)}</Text>
+              </Press>
+            ))}
+          </View>
+        </View>
 
         {data.nutritionLine ? (
           <Pressable
@@ -318,31 +339,159 @@ export default function WorkoutDoneScreen() {
         ) : null}
       </ScrollView>
 
-      <View onLayout={dockGutter.onLayout} style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), paddingRight: 16 + dockGutter.pad, borderTopColor: c.line, backgroundColor: c.page }, READABLE]}>
-        {space.key === ME || space.hasSinker ? (
-          <Press
-            accessibilityRole="button" accessibilityLabel="저장한 운동 기록 보기"
-            onPress={() => leaveTo(recordsHref({ date: data.date, category: 'training', recordId: `training:${data.sessionId}` }))}
-            style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Text style={[st.bodyBold, { color: c.link }]}>기록 보기</Text>
-          </Press>
-        ) : null}
-        <ActionButton label="완료" onPress={close} />
+      {/* [완료] — 강도를 고르면 켜진다. 못 고르겠으면 위 닫기로 나간다 */}
+      <View onLayout={dockGutter.onLayout} style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), paddingRight: 16 + dockGutter.pad, backgroundColor: c.page }, READABLE]}>
+        <SkyButton label="완료" onPress={close} disabled={effort == null} />
       </View>
 
       <Sheet fit open={detail != null} onClose={() => setDetail(null)} title={detail?.title ?? ''} description={detail ? metaLine(detail) : undefined} c={c}>
         {detail ? <SetTable row={detail} unit={unit} c={c} /> : null}
       </Sheet>
+      <Sheet fit open={infoOpen} onClose={() => setInfoOpen(false)} title="강도는 이렇게 골라요" description={TRAINING_EFFORT_NOTE.rest} c={c}>
+        <EffortGuide value={effort} c={c} />
+      </Sheet>
     </View>
   );
 }
 
-/** 기록 값 — 102.5kg · 15회 · 1분 05초 */
-function recordText(kind: NewRecord['kind'], value: number, unit: WeightUnit) {
-  if (kind === 'weight') return formatWeight(value, unit) ?? `${value}kg`;
-  if (kind === 'reps') return `${value}회`;
-  return formatSeconds(value);
+const GOLD = '#fbbf24';
+
+/** 오늘 강도 — 1~10 칸 한 줄, 밑에 두 칸씩 단계 이름. 고르기 전에는 카드 테두리가 하늘색이다 */
+function EffortCard({
+  value,
+  error,
+  onPick,
+  onInfo,
+  c,
+}: {
+  value: number | null;
+  error: string | null;
+  onPick: (n: number) => void;
+  onInfo: () => void;
+  c: Palette;
+}) {
+  const level = value != null ? trainingEffortLevel(value) : null;
+  return (
+    <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float, borderWidth: 1.5, borderColor: value == null ? SKY.mid : 'transparent' }]}>
+      <View style={st.effortHead}>
+        <Text style={[st.bodyBold, { color: c.ink, flexShrink: 1 }]}>오늘 얼마나 힘들었나요?</Text>
+        <Press accessibilityRole="button" accessibilityLabel="강도 기준 보기" onPress={onInfo} hitSlop={10} style={st.infoBtn}>
+          <Icon name="info" size={18} color={c.muted} />
+        </Press>
+        <View style={{ flex: 1 }} />
+        <Text style={[st.effortNum, { color: value == null ? c.muted : c.ink }]} accessibilityLabel={value == null ? '아직 안 골랐어요' : `${value} / 10, ${level?.label ?? ''}`}>
+          {value ?? '?'}
+          <Text style={[st.body, { color: c.muted, fontWeight: '400' }]}>{` / 10${level ? ` · ${level.label}` : ''}`}</Text>
+        </Text>
+      </View>
+      <View style={st.chips} accessibilityRole="radiogroup" accessibilityLabel="오늘 운동 강도">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
+          const on = n === value;
+          return (
+            <Press
+              key={n}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${n}, ${trainingEffortLevel(n)?.label ?? ''}`}
+              onPress={() => !on && onPick(n)}
+              style={[st.chip, { backgroundColor: on ? undefined : c.chip }, on && { boxShadow: `0 6px 14px -6px ${withAlpha(SKY.bottom, 0.8)}` }]}
+            >
+              {on ? <SkyFill radius={12} /> : null}
+              <Text maxFontSizeMultiplier={1.3} style={[st.chipText, { color: on ? '#ffffff' : c.ink }]}>
+                {n}
+              </Text>
+            </Press>
+          );
+        })}
+      </View>
+      <View style={st.chips} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {TRAINING_EFFORT_LEVELS.map((l) => (
+          <Text key={l.label} maxFontSizeMultiplier={1.2} numberOfLines={1} style={[st.levelText, { color: level?.label === l.label ? c.ink : c.muted }]}>
+            {l.label}
+          </Text>
+        ))}
+      </View>
+      {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
+/** ⓘ 기준표 — 다섯 단계, 지금 고른 단계에 표시 */
+function EffortGuide({ value, c }: { value: number | null; c: Palette }) {
+  const now = value != null ? trainingEffortLevel(value) : null;
+  return (
+    <View style={{ gap: 8 }}>
+      {TRAINING_EFFORT_LEVELS.map((l) => {
+        const on = now?.label === l.label;
+        return (
+          <View
+            key={l.label}
+            accessible
+            accessibilityLabel={`${l.range}, ${l.label}${on ? ', 지금 고른 단계' : ''}. ${l.detail}`}
+            style={[st.guideRow, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? SKY.mid : 'transparent' }]}
+          >
+            <View style={[st.guideBadge, { backgroundColor: on ? undefined : c.card }]}>
+              {on ? <SkyFill radius={10} /> : null}
+              <Text style={[st.guideRange, { color: on ? '#ffffff' : c.ink }]}>{l.range.replace(/ /g, '')}</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[st.bodyBold, { color: c.ink }]}>
+                {l.label}
+                {on ? <Text style={[st.small, { color: c.link }]}> · 지금 고른 단계</Text> : null}
+              </Text>
+              <Text lineBreakStrategyIOS="hangul-word" style={[st.small, { color: c.muted }]}>
+                {l.detail}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/** 하늘 그라데이션 바탕 — 부모 칸을 꽉 채운다(고른 강도 칸 · 체크) */
+function SkyFill({ radius }: { radius: number }) {
+  const gid = `sky${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <View style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]} pointerEvents="none">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={SKY.top} />
+            <Stop offset="1" stopColor={SKY.bottom} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${gid})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** 신기록 한 줄 — '30 → 35lb ▲5' · '10 → 12회 ▲2' · '0:40 → 1:05 ▲0:25'. 처음 세운 기록은 값만 */
+function recordParts(kind: NewRecord['kind'], before: number | null | undefined, value: number, unit: WeightUnit) {
+  const up = before != null && value > before;
+  if (kind === 'weight') {
+    return {
+      from: before != null ? String(round1(toWeight(before, unit))) : null,
+      to: formatWeight(value, unit) ?? `${value}kg`,
+      up: up ? String(round1(toWeight(value - before, unit))) : null,
+    };
+  }
+  if (kind === 'reps') return { from: before != null ? String(before) : null, to: `${value}회`, up: up ? String(value - before) : null };
+  return { from: before != null ? formatSeconds(before) : null, to: formatSeconds(value), up: up ? formatSeconds(value - before) : null };
+}
+
+/** 운동 한 줄 — 세트가 다 같으면 '35lb × 10 · 3세트', 다르면 세트 수 · 최고 무게(또는 시간 · 횟수 합) */
+function rowLine(r: Row, unit: WeightUnit): string {
+  const sets = r.sets ?? [];
+  const one = sets[0];
+  if (one && sets.every((x) => x.weightKg === one.weightKg && x.reps === one.reps && x.holdSeconds === one.holdSeconds)) {
+    const w = formatWeight(one.weightKg, unit);
+    const amount = one.holdSeconds == null && one.reps != null ? (w ? String(one.reps) : `${one.reps}회`) : amountText(one, r);
+    return [w ? `${w}${r.meta?.perHand ? ' (한 손)' : ''} × ${amount}` : amount, `${r.summary.setsDone}세트`].join(' · ');
+  }
+  return rowSummary(r, unit);
 }
 
 /**
@@ -361,8 +510,6 @@ function rowSummary(r: Row, unit: WeightUnit): string {
     const total = sets.reduce((n, x) => n + (x.reps ?? 0), 0);
     if (total > 0) parts.push(`총 ${total}회${r.meta?.perSide ? ' (좌우 각각)' : ''}`);
   }
-  const vol = totalVolumeKg(sets.map((x) => ({ ...x, exerciseId: r.id })));
-  if (vol > 0) parts.push(`볼륨 ${round1(volumeIn(vol, unit)).toLocaleString('ko-KR')}${unit}`);
   return parts.join(' · ');
 }
 
@@ -407,123 +554,9 @@ function amountText(x: { reps: number | null; holdSeconds: number | null }, row:
   return x.reps != null ? `${x.reps}회` : '—';
 }
 
-/**
- * 오늘 체감 강도 — 남긴 값이 있으면 숫자로 읽기만. 마치기에서 제출했는데 확인이 안 됐으면 '확인 필요'. 없을 때만 '남기기'로 슬라이더를 열고
- * [저장]으로 따로 남긴다(저장 전 값은 초안 — 이 판 · 이 계정에 묶어 폰에 둔다). 실패해도 운동 완료와 상관없다.
- */
-function Effort({
-  data,
-  onSaved,
-  onRecheck,
-  onReload,
-  checking,
-  c,
-}: {
-  data: Extract<Loaded, { ok: true }>;
-  onSaved: (n: number) => void;
-  onRecheck: () => void;
-  /** 그날 값을 다시 읽는다(읽기만) — 저장 답을 못 받았을 때 */
-  onReload: () => void;
-  checking: boolean;
-  c: Palette;
-}) {
-  const key = `bullpen-done-effort:${outboxOwner() ?? 'anon'}:${data.sessionId}`;
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [kept, setKept] = useState(false);
 
-  useEffect(() => {
-    AsyncStorage.getItem(key).then(
-      (raw) => {
-        const n = raw ? Number(raw) : NaN;
-        if (Number.isInteger(n) && n >= 1 && n <= 10) {
-          setDraft(n);
-          setOpen(true);
-        }
-      },
-      () => undefined
-    );
-  }, [key]);
-  const change = (n: number | null) => {
-    setDraft(n);
-    void (n == null ? AsyncStorage.removeItem(key) : AsyncStorage.setItem(key, String(n))).catch(() => undefined);
-  };
-
-  const saved = data.dailyNote;
-  if (saved) {
-    const level = trainingEffortLevel(saved.intensity);
-    return (
-      <View style={[st.box, st.effortRow, { backgroundColor: c.card, boxShadow: c.float }]} accessible accessibilityLabel={`오늘 체감 강도 ${saved.intensity} / 10, ${level?.label ?? ''}`}>
-        <Text style={[st.body, { flex: 1, color: c.muted }]}>오늘 체감 강도</Text>
-        <Text style={[st.bodyBold, { color: c.ink }]}>
-          {level?.label ?? ''} · {saved.intensity}/10
-        </Text>
-        {kept ? <Text style={[st.small, { color: c.muted, width: '100%' }]}>이미 남긴 값을 그대로 뒀어요.</Text> : null}
-      </View>
-    );
-  }
-  if (data.noteOutcome.state === 'pending') {
-    return (
-      <View style={[st.box, { backgroundColor: c.warnBg }]}>
-        <Text style={[st.bodyBold, { color: c.ink }]}>강도 · 메모 확인 필요</Text>
-        <Text style={[st.small, { color: c.muted }]}>
-          마칠 때 고른 강도{data.noteOutcome.submitted?.intensity != null ? `(${data.noteOutcome.submitted.intensity})` : ''}{data.noteOutcome.submitted?.memo ? '와 메모' : ''}가 저장됐는지 아직 확인하지 못했어요.
-        </Text>
-        <Press accessibilityRole="button" disabled={checking} onPress={onRecheck} style={st.inlineBtn}>
-          {checking ? <ActivityIndicator /> : <Text style={[st.bodyBold, { color: c.link }]}>다시 확인</Text>}
-        </Press>
-      </View>
-    );
-  }
-
-  const save = async () => {
-    if (draft == null || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await rpc<{ ok: true; intensity: number; existing?: boolean } | { error: string }>('workout.rateWorkoutEffort', {
-        sessionId: data.sessionId,
-        intensity: draft,
-      });
-      if ('error' in r) {
-        setError(r.error);
-        return;
-      }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      void AsyncStorage.removeItem(key).catch(() => undefined);
-      setKept(r.existing === true);
-      onSaved(r.intensity);
-    } catch (e) {
-      if (e instanceof RpcError && e.code === 'redirect') return leaveTo(e.to ?? '/login');
-      /* 답을 못 받았다 — 저장됐을 수도 있어 그날 값부터 다시 읽는다(초안은 그대로, 다시 저장해도 이미 남은 값이 있으면 그 값을 돌려준다) */
-      setError('저장했는지 확인하지 못했어요. 고른 값은 그대로예요. 그날 값을 다시 읽어 볼게요.');
-      onReload();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)} style={st.fold}>
-        <Text style={[st.body, { flex: 1, color: c.ink }]}>오늘 체감 강도</Text>
-        <Text style={[st.bodyBold, { color: c.link }]}>{open ? '접기' : '남기기'}</Text>
-      </Press>
-      {open ? (
-        <View style={{ gap: 10 }}>
-          <IntensitySlider value={draft} onChange={change} disabled={busy} />
-          {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
-          <ActionButton label={busy ? '저장 중' : '저장'} onPress={() => void save()} disabled={draft == null || busy} busy={busy} />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** 완료 스탬프 — 막 마치고 왔을 때 한 번(약 0.48초), 동작 줄이기면 멈춘 모습. 내용 · 단추는 기다리지 않는다 */
-function Stamp({ sessionId, play, c }: { sessionId: string; play: boolean; c: Palette }) {
+/** 완료 체크 — 하늘 칸. 막 마치고 왔을 때 한 번(약 0.48초) 튀고, 동작 줄이기면 멈춘 모습. 내용 · 단추는 기다리지 않는다 */
+function Stamp({ sessionId, play }: { sessionId: string; play: boolean }) {
   const reduced = useReducedMotion();
   const first = play && !stamped.has(sessionId);
   const scale = useSharedValue(first && !reduced ? 0.6 : 1);
@@ -538,42 +571,44 @@ function Stamp({ sessionId, play, c }: { sessionId: string; play: boolean; c: Pa
   }, [first, reduced, sessionId, scale, turn]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }, { rotate: `${turn.get()}deg` }] }));
   return (
-    <Animated.View style={[st.stamp, { backgroundColor: c.action, boxShadow: '0 6px 14px rgba(10,84,160,0.28)' }, style]} accessible accessibilityLabel="완료">
-      <Icon name="check" size={30} color={c.onAction} />
+    <Animated.View style={[st.stamp, { boxShadow: `0 10px 22px -8px ${withAlpha(SKY.bottom, 0.8)}` }, style]} accessible accessibilityLabel="완료">
+      <SkyFill radius={18} />
+      <View>
+        <Icon name="check" size={30} color="#ffffff" strokeWidth={3} />
+      </View>
     </Animated.View>
   );
 }
 
-function Stat({ label, value, unit, c }: { label: string; value: string; unit: string; c: Palette }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }} accessible accessibilityLabel={`${label} ${value}${unit}`}>
-      <Text style={[st.small, { color: c.muted }]}>{label}</Text>
-      <Text style={{ color: c.ink, fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.5 }}>
-        {value}
-        <Text style={{ color: c.muted, fontSize: 15, fontWeight: '600' }}> {unit}</Text>
-      </Text>
-    </View>
-  );
-}
-
 const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 6 },
-  barBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  barTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700' },
-  card: SURFACE.card,
-  hero: TYPE.hero,
-  stats: { flexDirection: 'row', gap: 12 },
-  savedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  bar: { paddingHorizontal: SPACE.side, paddingBottom: 4 },
+  closeBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  heroTitle: TYPE.hero,
   stamp: { width: 60, height: 60, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  box: SURFACE.card,
+  card: SURFACE.card,
+  inset: SURFACE.inset,
+  list: { borderRadius: SURFACE.card.borderRadius, paddingHorizontal: SPACE.pad },
+  effortHead: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
+  infoBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  effortNum: { fontSize: 34, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  chips: { flexDirection: 'row', gap: 4 },
+  chip: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  levelText: { flex: 1, fontSize: 12, textAlign: 'center' },
+  guideRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.5, padding: 12 },
+  guideBadge: { width: 52, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  guideRange: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  prHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  prBadge: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  prRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 32 },
+  sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingTop: 8 },
   fold: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   badge: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  lineRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 },
-  exRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 8 },
-  effortRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: 52 },
+  exRow: { minHeight: 64, paddingVertical: 12, justifyContent: 'center', gap: 2 },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   nudge: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
-  foot: { paddingHorizontal: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, width: '100%', alignSelf: 'center' },
+  foot: { paddingHorizontal: 16, paddingTop: 12, width: '100%', alignSelf: 'center' },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   tableRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth },
   cellNo: { width: 48 },

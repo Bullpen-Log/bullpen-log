@@ -136,7 +136,7 @@ console.log('[3] 서버 동작 — 등록 · 워밍업 · 종료 · 강도의 �
   const rate = workout.slice(workout.indexOf('export async function rateWorkoutEffort('), workout.indexOf('/* ---------------------------- 목록 고치기'));
   check('완료 뒤 강도 — 1~10 정수를 그대로 받는다', /Number\.isInteger\(input\.intensity\) && input\.intensity >= 1 && input\.intensity <= 10/.test(rate));
   check('완료 뒤 강도 — 옛 칩(effort)도 받는다', /intensityOfEffort\(input\?\.effort\)/.test(rate));
-  check('완료 뒤 강도 — 이미 남긴 값이 있으면 덮지 않는다', /if \(existing\) return \{ ok: true, intensity: existing\.intensity, existing: true \}/.test(rate));
+  check('완료 뒤 강도 — 이미 남긴 값은 replace 일 때만 바꾼다(앱 완료 화면)', /if \(existing && input\.replace !== true\) return \{ ok: true, intensity: existing\.intensity, existing: true \}/.test(rate));
 
   const finishLib = src('lib/workout/finish.ts');
   check('그날 강도 쓰기 — 빈 메모로 덮지 않는다', /update: \{ intensity, \.\.\.\(text \? \{ memo: text \} : \{\}\) \}/.test(finishLib));
@@ -164,11 +164,13 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   check('슬라이더 — 효과에서 값을 고르지 않는다(초기 null 유지)', !/useEffect\([^]*?onChange\(/.test(slider.slice(slider.indexOf('useEffect('), slider.indexOf('const pick'))));
   check('슬라이더 — 선택 해제 · 조절 역할', /onChange\(null\)/.test(slider) && /accessibilityRole="adjustable"/.test(slider));
   const finishSheet = src('native/src/workout/finish-sheet.tsx');
-  check('종료 확인 — 숫자 열 칸 · 칩 대신 슬라이더', /<IntensitySlider/.test(finishSheet) && !/Array\.from\(\{ length: 10 \}/.test(finishSheet));
-  check('종료 확인 — 메모와 관계없이 강도를 골라야 마친다', /pending\.length === 0 && intensity != null/.test(finishSheet));
-  check('종료 확인 — 세트를 빼고 마치는 경로에도 강도가 필요하다', /intensity != null && onExclude\(intensity\)/.test(finishSheet));
+  /* 2026-12-08 시안 B — 강도는 마친 뒤 완료 화면에서 묻는다. 마치기 창은 손볼 게 있을 때만 */
+  check('종료 확인 — 강도 · 메모는 묻지 않는다', !/IntensitySlider|onIntensity|TextInput/.test(finishSheet));
+  check('종료 확인 — 못 보낸 세트가 없고 세트가 있어야 마친다', /pending\.length === 0 && sets\.length > 0/.test(finishSheet));
+  check('종료 — 강도 없이 마칠 수 있다(잘못된 값만 거절)', /if \(intensity == null\) return \{ intensity: null, memo \}/.test(src('app/actions/workout.ts')));
   const done = src('native/src/app/workout-done.tsx');
-  check('완료 — 강도는 숫자로 저장(칩 없음)', /'workout\.rateWorkoutEffort', \{\s*sessionId: data\.sessionId,\s*intensity: draft,/.test(done) && !/EFFORT_LEVELS/.test(done));
+  check('완료 — 고르면 그날 강도로 바로 저장(다시 고르면 바뀜)', /'workout\.rateWorkoutEffort', \{\s*sessionId: data\.sessionId,\s*intensity: n,\s*replace: true,/.test(done));
+  check('완료 — [완료]는 강도를 고른 뒤에 켜진다', /<SkyButton label="완료" onPress=\{close\} disabled=\{effort == null\} \/>/.test(done));
   check('완료 — 종료를 다시 부르지 않는다', !/workout\.finishWorkout|workout\.finishSession/.test(done));
   check('완료 — 최고 중량과 횟수를 한 세트로 묶지 않는다', !/× \$\{/.test(done.slice(done.indexOf('function rowSummary'), done.indexOf('function metaLine'))));
   const run = src('native/src/app/workout.tsx');
@@ -177,6 +179,7 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   /* 2026-12-08 점검 1번 — 같은 횟수로 이어 하는 일이 많아 횟수도 둔다(첫 키가 칸을 바꾼다) */
   check('세트 — 새 세트 뒤 무게 · 횟수를 그대로 둔다', !/setCount\(''\)/.test(save) && /setField\('count'\);/.test(save));
   check('세트 — 운동마다 안 남긴 입력을 따로 둔다', /drafts\.current\.set\(ex\.id/.test(run) && /drafts\.current\.get\(target\.id\)/.test(run));
+  check('바로 마치기 — 못 보낸 세트 · 세트 없음은 창으로', /pending\.length > 0 \|\| sets\.length === 0\) return showFinishSheet/.test(run));
   check('종료 — 답을 못 받으면 판 상태부터(finishStatus)', /'workout\.finishStatus'/.test(run) && /setPhase\('unknown'\);\s*void checkFinish\(\);/.test(run));
   check('세트 빼기 — 서버와 같은 열쇠로 견준 뒤에만', /'workout\.sessionSets'/.test(run) && run.indexOf("'workout.sessionSets'") < run.indexOf('outbox.drop(p);'));
   const outbox = src('native/src/workout/outbox.ts');

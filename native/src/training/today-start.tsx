@@ -520,10 +520,13 @@ export function SkyButton({
   play = false,
   icon,
   style,
+  disabled = false,
 }: {
   label: string;
   onPress: () => void;
   busy?: boolean;
+  /** 흐리게 · 누를 수 없게(운동 완료 화면 — 강도를 고르기 전) */
+  disabled?: boolean;
   tone?: 'main' | 'sub';
   /** 앞에 재생 표시(운동 시작 · 이어서 하기) */
   play?: boolean;
@@ -537,11 +540,12 @@ export function SkyButton({
     <Press
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy, disabled: busy }}
-      disabled={busy}
+      accessibilityState={{ busy, disabled: busy || disabled }}
+      disabled={busy || disabled}
       onPress={onPress}
       style={[
         st.button,
+        disabled && { opacity: 0.45 },
         tone === 'main'
           ? { boxShadow: `0 12px 26px -10px ${withAlpha(SKY_BOTTOM, 0.75)}` }
           : { backgroundColor: withAlpha(c.ink, 0.06), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` },

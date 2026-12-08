@@ -654,13 +654,17 @@ type FinishInput = {
   memo?: string | null;
 };
 
-/** 처음 닫을 때 체감 강도는 1~10 정수로 받고, 메모는 선택으로 1000자까지 받는다. */
-function finishNoteInput(input: FinishInput): { intensity: number; memo: string | null } | { error: string } {
-  const intensity = input.intensity;
+/**
+ * 처음 닫을 때 체감 강도는 1~10 정수로 받고, 메모는 선택으로 1000자까지 받는다.
+ * 강도를 안 보내면(null) 강도 없이 닫는다 — 앱은 마친 뒤 완료 화면에서 강도를 묻는다(2026-12-08 시안 B). 잘못된 값만 거절한다.
+ */
+function finishNoteInput(input: FinishInput): { intensity: number | null; memo: string | null } | { error: string } {
+  const intensity = input.intensity ?? null;
+  const memo = typeof input.memo === 'string' ? input.memo.trim().slice(0, 1000) || null : null;
+  if (intensity == null) return { intensity: null, memo };
   if (typeof intensity !== 'number' || !Number.isInteger(intensity) || intensity < 1 || intensity > 10) {
     return { error: '운동 강도를 1~10 중에서 골라 주세요.' };
   }
-  const memo = typeof input.memo === 'string' ? input.memo.trim().slice(0, 1000) || null : null;
   return { intensity, memo };
 }
 
@@ -671,7 +675,7 @@ function finishNoteInput(input: FinishInput): { intensity: number; memo: string 
 async function closeSession(
   userId: string,
   session: NonNullable<Awaited<ReturnType<typeof activeSession>>>,
-  note: { intensity: number; memo: string | null }
+  note: { intensity: number | null; memo: string | null }
 ): Promise<boolean> {
   /* v2 판 — 닫기 · 시간 · 요약(그 거래가 읽은 세트로) · 프로그램 효과(원래 의무)를 한 거래로. 하루 메모는 아래 recoverFollowUps 그대로 */
   if (await isV2Session(session.id)) {
@@ -747,8 +751,11 @@ export async function finishSession(
   if (session.status === 'ABANDONED') {
     /* 저절로 닫힌 판 — 다시 열지는 않지만 고른 강도 · 메모는 그날 기록에 남긴다(말없이 잃던 것 — 2026-12-08 점검) */
     const note = finishNoteInput(input);
-    if (!('error' in note)) await writeDailyNote(user.id, toDateKey(session.date), note.intensity, note.memo).catch(() => null);
-    return { error: '오래 멈춰 있던 운동이라 이미 기록으로 닫혔어요. 고른 강도는 남겼어요.', state: 'closed' };
+    if (!('error' in note) && note.intensity != null) {
+      await writeDailyNote(user.id, toDateKey(session.date), note.intensity, note.memo).catch(() => null);
+      return { error: '오래 멈춰 있던 운동이라 이미 기록으로 닫혔어요. 고른 강도는 남겼어요.', state: 'closed' };
+    }
+    return { error: '오래 멈춰 있던 운동이라 이미 기록으로 닫혔어요. 남긴 세트는 저장돼 있어요.', state: 'closed' };
   }
   if (session.status === 'ACTIVE') {
     const note = finishNoteInput(input);
@@ -831,6 +838,8 @@ export async function rateWorkoutEffort(input: {
   sessionId: string;
   effort?: string;
   intensity?: number;
+  /** 있던 그날 강도를 이 값으로 바꾼다 — 앱 완료 화면(강도를 마친 뒤 고른다, 예전 마치기 창과 같은 규칙). 메모는 그대로 */
+  replace?: boolean;
 }): Promise<{ ok: true; intensity: number; existing?: boolean } | { error: string }> {
   allowFeature('training');
   const user = await requireUser();
@@ -857,7 +866,7 @@ export async function rateWorkoutEffort(input: {
     },
     select: { intensity: true },
   });
-  if (existing) return { ok: true, intensity: existing.intensity, existing: true };
+  if (existing && input.replace !== true) return { ok: true, intensity: existing.intensity, existing: true };
 
   const res = await writeDailyNote(user.id, dateKey, intensity, null);
   if ('error' in res) return res;
