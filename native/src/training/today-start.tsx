@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -374,19 +374,9 @@ function StartPanel({
   };
 
   /*
-   * '체크인하고 만들기'로 체크인을 열었으면, 돌아와 체크인이 보이는 순간 [만들기]를 누른 것과 같은 길로 간다(부하 · 몸 상태 물음 포함).
-   * 체크인을 안 남기고 돌아오면 그대로 기다린다. 다른 칸을 고르거나 접으면 이 칸이 사라져 함께 잊는다.
+   * '체크인하고 만들기'로 체크인을 마치고 돌아오면 저절로 만들지 않는다 — 고르기(부위 · 시간 · 장비)가 펼쳐지고 [만들기]를 눌러야 만든다
+   * (2026-12-09 김민 '시간 · 장비도 안 정했는데 체크인하자마자 만들어 버린다'). 펼친 칸은 그대로라 돌아오면 그 칸의 고르기가 보인다.
    */
-  const afterCheckin = useRef(false);
-  const checkedIn = make?.checkedIn === true;
-  const buildAfterCheckin = useEffectEvent(() => {
-    if (!afterCheckin.current) return;
-    afterCheckin.current = false;
-    void build(false, false);
-  });
-  useEffect(() => {
-    if (checkedIn) buildAfterCheckin();
-  }, [checkedIn]);
 
   /* 단계(불러오는 중 → 체크인 → 묻기 → 고르기)가 바뀌면 새 단계가 옅게 들어온다 — 카드 높이는 tab.tsx 의 CARD_MOVE 가 맡는다 */
   const step = !make ? 'load' : !make.checkedIn ? 'checkin' : warn ? 'warn' : 'form';
@@ -406,13 +396,10 @@ function StartPanel({
           )}
         </View>
       ) : !make.checkedIn ? (
-        /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 체크인을 마치고 돌아오면 고른 칸으로 바로 만든다(위 afterCheckin) */
+        /* 체크인 전 — 단추 하나(김민 A안). 고른 칸은 펼친 채 두고 체크인 카드를 연다 — 마치고 돌아오면 고르기가 펼쳐진다 */
         <SkyButton
           label="체크인하고 만들기"
-          onPress={() => {
-            afterCheckin.current = true;
-            openCheckin();
-          }}
+          onPress={openCheckin}
         />
       ) : warn ? (
         <View style={st.body}>
