@@ -440,7 +440,11 @@ function observe(r: RecordItem, metric: StatsMetric): number | null {
 
 /** 그래프 · 표의 묶기 하나 — 같은 기록(번호)은 한 번만 센다 */
 export function statsSeries(items: readonly RecordItem[], range: RecordsRange, size: BucketSize, metric: StatsMetric): StatsSeries {
-  const ranges = statsBuckets(range, size);
+  return seriesOver(items, range, statsBuckets(range, size), size, metric);
+}
+
+/** 정해 준 칸(ranges)으로 묶는다 — 고른 기간은 제 칸, 비교의 이전 기간은 고른 칸을 민 칸(priorBuckets). 합계 · 평균은 기간 전체 관측으로 */
+function seriesOver(items: readonly RecordItem[], range: RecordsRange, ranges: readonly RecordsRange[], size: BucketSize, metric: StatsMetric): StatsSeries {
   const acc = ranges.map(() => ({ sum: 0, samples: 0 }));
   const seen = new Set<string>();
   let sum = 0;
@@ -465,6 +469,68 @@ export function statsSeries(items: readonly RecordItem[], range: RecordsRange, s
     total: out(sum, samples),
     buckets: ranges.map((b, i) => ({ ...b, samples: acc[i].samples, value: out(acc[i].sum, acc[i].samples) })),
   };
+}
+
+/* ---------------- 비교(RECORDS-HOME-QUICK-ENTRY-STATS) ---------------- */
+
+/** 바로 앞, 겹치지 않는 같은 날 수(양 끝 포함)의 기간 — 달력 달이 아니라 지난 날 수로 맞춘다 */
+export function priorRange(range: RecordsRange): RecordsRange {
+  const days = rangeDays(range);
+  return { from: shiftDateKey(range.from, -days), to: shiftDateKey(range.from, -1) };
+}
+
+/** 이전 기간의 칸 — 고른 기간의 칸 하나하나를 기간 날 수만큼 앞으로 민다(이전 기간을 제 주 · 달로 다시 묶지 않는다) */
+export function priorBuckets(range: RecordsRange, size: BucketSize): RecordsRange[] {
+  const days = rangeDays(range);
+  return statsBuckets(range, size).map((b) => ({ from: shiftDateKey(b.from, -days), to: shiftDateKey(b.to, -days) }));
+}
+
+/**
+ * 고른 기간과 이전 기간 — 같은 지표 · 같은 관측 규칙 · 같은 칸 차례(i 번째 칸끼리 짝). 이전 기간 기록을 아직 못 받았으면 prior 는 null.
+ * 이전 기간에 관측이 없으면 prior 는 있되 칸이 모두 null(0 줄을 지어내지 않는다).
+ */
+export function compareSeries(items: readonly RecordItem[], priorItems: readonly RecordItem[] | null, range: RecordsRange, size: BucketSize, metric: StatsMetric) {
+  const prior = priorRange(range);
+  return {
+    series: statsSeries(items, range, size, metric),
+    priorRange: prior,
+    prior: priorItems ? seriesOver(priorItems, prior, priorBuckets(range, size), size, metric) : null,
+  };
+}
+
+/** 표 한 줄 — 같은 칸 번호(index)의 고른 칸 · 이전 칸 */
+export type StatsRow = { index: number; current: StatsBucket; prior: StatsBucket | null };
+
+/** 표 줄 — 최근 칸이 위, 어느 쪽에도 관측이 없는 칸은 뺀다(비교 중엔 한쪽만 있어도 남겨 빈 쪽을 '—'로 보인다) */
+export function statsRows(series: StatsSeries, prior: StatsSeries | null): StatsRow[] {
+  const rows: StatsRow[] = [];
+  for (let i = series.buckets.length - 1; i >= 0; i--) {
+    const current = series.buckets[i];
+    const p = prior?.buckets[i] ?? null;
+    if (current.value == null && p?.value == null) continue;
+    rows.push({ index: i, current, prior: p });
+  }
+  return rows;
+}
+
+/**
+ * 그래프 밑에 바로 보이는 숫자 — 관측된 최근 칸 둘까지. 비교 중에도 선택 기간에 관측이 있는 칸을 먼저 고르고(이전 기간만 있는 칸이
+ * 선택 기간 숫자를 가리지 않게), 모자라면 이전 기간만 있는 칸으로 채운다. 차례는 최근 칸이 위.
+ */
+export function statsPreview(rows: readonly StatsRow[], count = 2): StatsRow[] {
+  const current = rows.filter((r) => r.current.value != null).slice(0, count);
+  const fill = rows.filter((r) => r.current.value == null).slice(0, count - current.length);
+  return [...current, ...fill].sort((a, b) => b.index - a.index);
+}
+
+const yearOfKey = (key: string) => key.slice(0, 4);
+/** 기간 고르개 글 — 프리셋은 '최근 N일', 직접 고른 기간은 날짜(해가 올해와 다르면 해를 붙임) */
+export function periodLabel(period: RecordsPeriod, today: string): string {
+  if (typeof period === 'string') return `최근 ${period}일`;
+  const { from, to } = period;
+  const withYear = yearOfKey(from) !== yearOfKey(today) || yearOfKey(to) !== yearOfKey(today);
+  const show = (d: string) => (withYear ? `${yearOfKey(d)}년 ${korDay(d)}` : korDay(d));
+  return from === to ? show(from) : `${show(from)} – ${show(to)}`;
 }
 
 /**

@@ -17,6 +17,8 @@ import { saveRecordNote } from '@/lib/workout/record-note';
 import { prisma } from '@/lib/prisma';
 import { saveRecordChecks } from '@/lib/workout/record-checks';
 import { revalidatePath } from 'next/cache';
+import { visibleExercises } from '@/lib/library-cache';
+import { pastCheckGate, pastWorkoutOf, savePastChecks, type PastCheckResult, type PastWorkout } from '@/lib/workout/past-checks';
 
 /**
  * 아이폰 앱의 암케어 · 메카닉 전체 화면(native/src/app/training-armcare.tsx · training-mechanics.tsx)을 열 때 — 웹 트레이닝의
@@ -123,6 +125,45 @@ export async function setAppTrainingRecordDone(date: string, changes: { exercise
   const record = await loadWorkoutRecord(user.id, date, 'training');
   if (changes.some(c => { const e = record.exercises.find(e => e.id === c.exerciseId); return !e?.canToggle || e.done !== c.before; })) return { error: '기록이 바뀌었거나 수정할 수 없어요. 다시 불러와 주세요.' };
   const result = await saveRecordChecks(prisma, user.id, date, changes, new Set(record.exercises.filter(e => e.canToggle).map(e => e.id)), toDateKey(appNow()));
+  if ('ok' in result) revalidatePath('/training', 'layout');
+  return result;
+}
+
+/**
+ * RECORDS-HOME-QUICK-ENTRY-STATS — 지난 날(어제 ~ 7일 전) 빠뜨린 운동 체크 창을 열 때. 읽기만 한다.
+ * 고를 수 있는 운동은 그날 기록(얼린 계획 · 그날 일정 · 완료 체크 · 세트)과 보이는 운동 목록(암케어 · 드릴 뺌) — 오늘 처방으로 지난 계획을 다시 짓지 않는다.
+ */
+async function pastWorkoutFor(userId: string, date: string) {
+  const [session, record, catalog] = await Promise.all([
+    prisma.trainingSession.findUnique({ where: { userId_date: { userId, date: new Date(`${date}T00:00:00Z`) } }, select: { status: true } }),
+    loadWorkoutRecord(userId, date, 'training'),
+    visibleExercises(),
+  ]);
+  return pastWorkoutOf({ date, active: session?.status === 'ACTIVE', record: record.exercises, catalog });
+}
+
+export async function loadAppPastWorkout(date: unknown): Promise<{ ok: true; past: PastWorkout } | { ok: false; to: string } | { ok: false; error: string }> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  const today = toDateKey(appNow());
+  const gate = pastCheckGate(user, date, today);
+  if (gate || !user || typeof date !== 'string') return gate?.to ? { ok: false, to: gate.to } : { ok: false, error: gate?.error ?? '로그인이 필요해요.' };
+  const w = await pastWorkoutFor(user.id, date);
+  return { ok: true, past: { date: w.date, active: w.active, recorded: w.recorded, plan: w.plan, catalog: w.catalog } };
+}
+
+/** 고른 운동을 그날 '했어요'로만 남긴다(세션 · 프로그램 · 메모 · 세트는 그대로). 허용 목록은 서버가 다시 만든다. */
+export async function checkAppPastWorkout(date: unknown, exerciseIds: unknown): Promise<PastCheckResult | { error: string; code: 'auth' | 'locked'; to: string }> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  const today = toDateKey(appNow());
+  const gate = pastCheckGate(user, date, today);
+  if (gate || !user || typeof date !== 'string') {
+    if (gate?.code === 'window') return { error: gate.error, code: 'window' };
+    return { error: gate?.error ?? '로그인이 필요해요.', code: gate?.code === 'locked' ? 'locked' : 'auth', to: gate?.to ?? '/login' };
+  }
+  const { allowed } = await pastWorkoutFor(user.id, date);
+  const result = await savePastChecks(prisma, user.id, date, exerciseIds, allowed, today);
   if ('ok' in result) revalidatePath('/training', 'layout');
   return result;
 }

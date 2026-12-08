@@ -23,12 +23,14 @@ import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/sh
 import { useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, korDay, monthWeeks, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric } from './model';
+import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, priorRange, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric } from './model';
 import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
-import { dayReadOf, loadOlderMonth, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
+import { applySavedWorkoutChecks, dayReadOf, loadOlderMonth, recordsSnapshot, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
 import { TimelineRow } from './row';
 import { RecordsStats, StatsControls } from './stats';
 import { useRecordsPull } from './pull-refresh';
+import { filterAfterWorkoutSave, pitchEntryCategory, recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
+import { PastWorkoutSheet } from './past-workout-sheet';
 
 export { RECORDS_PATH };
 
@@ -99,6 +101,13 @@ export function RecordsTab({
   const [contentHeight, setContentHeight] = useState(0);
   const [refreshing, setRefreshing] = useState<RefreshKind | null>(null);
   const stats = useRecordsStatsItems(recordsRange(period, today), s, view === 'stats', readRevision);
+  /* 비교(RECORDS-HOME-QUICK-ENTRY-STATS) — 켰을 때만 바로 앞 같은 날 수 기간을 같은 길로 받는다. 다시 시도는 이전 기간만 */
+  const [compare, setCompare] = useState(false);
+  const [priorRetry, setPriorRetry] = useState(0);
+  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare, readRevision + priorRetry);
+  /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [pastFor, setPastFor] = useState<string | null>(null);
   const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const active = useTabActive();
   const [wasActive, setWasActive] = useState(active);
@@ -142,6 +151,9 @@ export function RecordsTab({
   const statsItems = useMemo(() => stats.items
     ? savedRecords(measurementsAllowed ? stats.items : stats.items.filter((r) => r.kind !== 'pitch' || !r.measurement))
     : null, [measurementsAllowed, stats.items]);
+  const priorItems = useMemo(() => prior.items
+    ? savedRecords(measurementsAllowed ? prior.items : prior.items.filter((r) => r.kind !== 'pitch' || !r.measurement))
+    : null, [measurementsAllowed, prior.items]);
 
   /* 날짜를 안 준 부탁의 날 — 목록이 있어야 안다. 없으면(아직 받는 중) 기다린다 */
   const dayFor = (w: Waiting, list: readonly RecordItem[] | null): string | null => {
@@ -299,11 +311,40 @@ export function RecordsTab({
   };
   const step = (dir: -1 | 1) => jumpTo(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), dir);
 
-  /* '+ 투구 기록' — 한 날만 보일 때(찾는 중이 아님) · 전체 · 투구 묶음 · 오늘까지 · 투구 기록을 열 수 있을 때(출시 정책 · 첫 설정) */
-  const canAddPitch = !searching && !loading && (dayFilter === 'all' || dayFilter === 'pitch') && day <= today && !pitchSetup && canOpen('/pitch/edit', release);
-  const pitchEntryHref = (date: string, id?: string) => {
-    const q = ['fromRecords=1', id ? `id=${encodeURIComponent(id)}` : null, searching ? null : `cat=${dayFilter}`].filter(Boolean).join('&');
+  /*
+   * 그날 '기록하기'(RECORDS-HOME-QUICK-ENTRY-STATS) — 투구(오늘까지 · 첫 설정 뒤 · 열 수 있을 때)와 운동(오늘은 트레이닝 진행 화면, 어제 ~ 7일 전은 지난 운동 체크 시트).
+   * 찾는 중 · 그날을 받는 중이면 없다(전과 같은 가드). 하나뿐이면 바로 연다. 투구는 홈과 같은 날짜별 투구 입력 · 저장 · 기록 탭 돌아오기를 그대로 쓴다.
+   */
+  const choices = recordChoicesOf({
+    day, today, searching, loading,
+    pitchOk: !pitchSetup && canOpen('/pitch/edit', release),
+    liveOk: canOpen('/training-today', release),
+    pastOk: canOpen(`/training/day/${day}`, release),
+  });
+  const menuOpen = menuFor === day && choices.length > 1;
+  const pitchEntryHref = (date: string, id?: string, cat: RecordFilter = dayFilter) => {
+    const q = ['fromRecords=1', id ? `id=${encodeURIComponent(id)}` : null, searching ? null : `cat=${cat}`].filter(Boolean).join('&');
     return `/pitch/${date}?${q}`;
+  };
+  const runChoice = (choice: RecordChoice) => {
+    setMenuFor(null);
+    if (choice === 'pitch') return pushOpen(pitchEntryHref(day, undefined, pitchEntryCategory(dayFilter)) as Href);
+    if (workoutRouteOf(day, today) === 'live') return pushOpen({ pathname: '/training-today' as Href as never, params: { today } });
+    setPastFor(day);
+  };
+  const openRecordMenu = () => (choices.length === 1 ? runChoice(choices[0]) : setMenuFor(menuOpen ? null : day));
+  /* 저장이 끝났을 때 사람이 아직 그날 캘린더를 보고 있는가 — 늦게 온 답이 다른 날 · 통계로 옮긴 화면을 바꾸지 않게 */
+  const seen = useRef({ day, view });
+  useEffect(() => { seen.current = { day, view }; }, [day, view]);
+  const onPastSaved = (date: string, names: string[]) => {
+    const id = applySavedWorkoutChecks(date, names);
+    void reloadRecords(today);
+    setReadRevision((n) => n + 1);
+    if (seen.current.day !== date || seen.current.view !== 'calendar') return;
+    const present = dailyCategories(recordsItemsOf(recordsSnapshot(), measurementsAllowed), date);
+    setFilter((current) => filterAfterWorkoutSave(current, present));
+    setExpandedRecord(null);
+    setFocus({ id });
   };
   const actionsFor = (r: RecordItem) => {
     const actions: { label: string; onPress: () => void }[] = [];
@@ -503,14 +544,19 @@ export function RecordsTab({
             {view === 'calendar' ? categoryStrip(searching ? FILTERS.map((f) => f.value) : strip, filter, (value) => { commit(); setFilter(value); }) : null}
             {view === 'stats' ? (
               <RecordsStats
-                categories={categoryStrip(FILTERS.map((f) => f.value), statsFilter, setStatsFilter)}
                 items={statsItems}
                 error={stats.error}
                 today={today}
                 period={period}
                 metric={metric}
                 filter={statsFilter}
+                onFilter={(value) => { setStatsFilter(value); setExpandedRecord(null); }}
                 query={query}
+                compare={compare}
+                onCompare={setCompare}
+                priorItems={priorItems}
+                priorError={prior.archiveError}
+                onPriorRetry={() => setPriorRetry((n) => n + 1)}
                 onRetry={() => void refresh()}
                 renderRow={(r, first) => (
                   <TimelineRow
@@ -536,18 +582,12 @@ export function RecordsTab({
                     </Text>
                     {!loading && list.length > 0 ? <Text style={[styles.count, { color: c.muted }]}>{list.length}개</Text> : null}
                   </View>
-                  {canAddPitch ? (
-                    <Press
-                      accessibilityRole="button"
-                      accessibilityLabel={`${korDay(day)} 투구 기록 남기기`}
-                      onPress={() => pushOpen(pitchEntryHref(day) as Href)}
-                      style={[styles.add, { backgroundColor: c.action }]}
-                    >
-                      <Icon name="plus" size={16} color={c.onAction} />
-                      <Text style={{ color: c.onAction, fontSize: 15, fontWeight: '600' }}>투구 기록</Text>
-                    </Press>
+                  {/* 기록이 있는 날은 머리의 '기록하기' — 이미 남긴 투구가 빠뜨린 운동 남기기를 가리지 않게(빈 날은 아래 '기록 없음' 칸에) */}
+                  {choices.length && dayView.present.length ? (
+                    <RecordButton day={day} open={menuOpen} single={choices.length === 1 ? choices[0] : null} onPress={openRecordMenu} c={c} />
                   ) : null}
                 </Animated.View>
+                {menuOpen && dayView.present.length ? <RecordMenu choices={choices} onChoose={runChoice} c={c} /> : null}
 
                 <Animated.View
                   layout={layout}
@@ -569,8 +609,19 @@ export function RecordsTab({
                     ) : (
                       <RecordsLoading color={c.muted} />
                     )
-                  ) : firstUse ? (
+                  ) : firstUse && choices.length === 0 ? (
                     <EmptyLine c={c} text="아직 남긴 기록이 없어요" />
+                  ) : list.length === 0 && !searching && dayView.present.length === 0 ? (
+                    <View style={styles.state}>
+                      <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>기록 없음</Text>
+                      {choices.length ? (
+                        <>
+                          {/* 단추는 늘 남는다 — 다시 누르면 접힌다(펴짐 상태 · 초점 유지) */}
+                          <RecordButton day={day} open={menuOpen} single={choices.length === 1 ? choices[0] : null} onPress={openRecordMenu} c={c} />
+                          {menuOpen ? <RecordMenu choices={choices} onChoose={runChoice} c={c} inset /> : null}
+                        </>
+                      ) : null}
+                    </View>
                   ) : list.length === 0 ? (
                     <EmptyLine c={c} text={searching ? '찾는 기록이 없어요' : dayFilter === 'all' ? '기록 없음' : `${CATEGORY_LABEL[dayFilter]} 기록 없음`} />
                   ) : (
@@ -619,6 +670,47 @@ export function RecordsTab({
           </Animated.ScrollView>
         </View>
       </GestureDetector>
+      {/* 날짜 열쇠로 그린다 — 다른 날 · 닫기면 고른 것이 사라진다 */}
+      {pastFor ? (
+        <PastWorkoutSheet key={pastFor} date={pastFor} c={c}
+          onClose={() => setPastFor(null)}
+          onSaved={onPastSaved}
+          onSetup={() => { setPastFor(null); pushOpen('/setup/training' as Href); }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** '기록하기' — 고르기가 하나뿐이면 그 이름(투구 기록 · 운동 기록)으로 바로 연다 */
+function RecordButton({ day, open, single, onPress, c }: { day: string; open: boolean; single: RecordChoice | null; onPress: () => void; c: Palette }) {
+  const label = single === 'pitch' ? '투구 기록' : single === 'workout' ? '운동 기록' : '기록하기';
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={`${korDay(day)} ${label}`}
+      accessibilityState={single ? undefined : { expanded: open }}
+      onPress={onPress}
+      style={[styles.add, { backgroundColor: c.action }]}
+    >
+      <Icon name="plus" size={16} color={c.onAction} />
+      <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.onAction }]}>{label}</Text>
+    </Press>
+  );
+}
+
+/** 그날 고르기 두 줄 — 투구 · 운동(홈과 같은 그림) */
+function RecordMenu({ choices, onChoose, c, inset = false }: { choices: RecordChoice[]; onChoose: (choice: RecordChoice) => void; c: Palette; inset?: boolean }) {
+  return (
+    <View accessibilityRole="menu" style={[styles.menu, inset ? styles.menuInset : { backgroundColor: c.card, boxShadow: c.float }]}>
+      {choices.map((choice, i) => (
+        <Press key={choice} accessibilityRole="menuitem" accessibilityLabel={choice === 'pitch' ? '투구 기록하기' : '운동 기록하기'} onPress={() => onChoose(choice)}
+          style={[styles.menuRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
+          <Icon name={choice === 'pitch' ? 'baseball' : 'dumbbell'} size={20} color={c.link} />
+          <Text maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.menuText, { color: c.ink }]}>{choice === 'pitch' ? '투구' : '운동'}</Text>
+          <Icon name="chevron-right" size={15} color={c.muted} />
+        </Press>
+      ))}
     </View>
   );
 }
@@ -675,6 +767,10 @@ const styles = StyleSheet.create({
   date: { fontSize: 20 },
   count: { fontSize: 14, fontVariant: ['tabular-nums'] },
   add: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  menu: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  menuInset: { alignSelf: 'stretch' },
+  menuRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
+  menuText: { flex: 1 },
   list: { position: 'relative', borderRadius: RADIUS.card, overflow: 'hidden' },
   searchDate: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 2 },
   state: { minHeight: 80, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 18 },
