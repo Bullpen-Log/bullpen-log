@@ -170,7 +170,8 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   check('종료 — 강도 없이 마칠 수 있다(잘못된 값만 거절)', /if \(intensity == null\) return \{ intensity: null, memo \}/.test(src('app/actions/workout.ts')));
   const done = src('native/src/app/workout-done.tsx');
   check('완료 — 고르면 그날 강도로 바로 저장(다시 고르면 바뀜)', /'workout\.rateWorkoutEffort', \{\s*sessionId: data\.sessionId,\s*intensity: n,\s*replace: true,/.test(done));
-  check('완료 — [완료]는 강도를 고른 뒤에 켜진다', /<SkyButton label="완료" onPress=\{close\} disabled=\{effort == null\} \/>/.test(done));
+  check('완료 — [완료]는 강도가 저장된 뒤에 켜진다', /<SkyButton label="완료" onPress=\{close\} disabled=\{needEffort && picked == null\} busy=\{needEffort && picked != null\} \/>/.test(done));
+  check('완료 — 강도 저장 전에는 ✕ · 쓸어 닫기도 막힌다', /const needEffort = data != null && data\.dailyNote\?\.intensity == null/.test(done) && /if \(needEffort\) \{/.test(done) && /gestureEnabled: !needEffort/.test(done));
   check('완료 — 종료를 다시 부르지 않는다', !/workout\.finishWorkout|workout\.finishSession/.test(done));
   check('완료 — 최고 중량과 횟수를 한 세트로 묶지 않는다', !/× \$\{/.test(done.slice(done.indexOf('function rowSummary'), done.indexOf('function metaLine'))));
   const run = src('native/src/app/workout.tsx');

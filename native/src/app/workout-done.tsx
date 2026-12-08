@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -127,13 +127,22 @@ export default function WorkoutDoneScreen() {
     }
   };
 
+  /* 강도는 필수 — 서버에 저장된 뒤에야 닫힌다(✕ · 쓸어 닫기 · [완료] 모두) */
+  const needEffort = data != null && data.dailyNote?.intensity == null;
+
   /* 조직 공간에서 연 운동이면 그 공간으로, 아니면 트레이닝 — 다시 마치기가 아니다 */
   const close = () => {
+    if (needEffort) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      if (picked == null) setEffortError('강도를 골라야 마칠 수 있어요.');
+      return;
+    }
     if (!consumeOrgReturn()) leaveTo('/training');
   };
 
   const closeBtn = (
     <View style={[st.bar, { paddingTop: inset.top + 4 }]}>
+      <Stack.Screen options={{ gestureEnabled: !needEffort }} />
       <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={[st.closeBtn, { backgroundColor: c.chip }]}>
         <Icon name="x" size={20} color={c.ink} />
       </Press>
@@ -341,7 +350,7 @@ export default function WorkoutDoneScreen() {
 
       {/* [완료] — 강도를 고르면 켜진다. 못 고르겠으면 위 닫기로 나간다 */}
       <View onLayout={dockGutter.onLayout} style={[st.foot, { paddingBottom: Math.max(16, inset.bottom), paddingRight: 16 + dockGutter.pad, backgroundColor: c.page }, READABLE]}>
-        <SkyButton label="완료" onPress={close} disabled={effort == null} />
+        <SkyButton label="완료" onPress={close} disabled={needEffort && picked == null} busy={needEffort && picked != null} />
       </View>
 
       <Sheet fit open={detail != null} onClose={() => setDetail(null)} title={detail?.title ?? ''} description={detail ? metaLine(detail) : undefined} c={c}>
