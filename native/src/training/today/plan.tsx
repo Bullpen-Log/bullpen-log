@@ -291,6 +291,7 @@ export function PlanBody({
   /* 줄을 누르면 운동 상세 — 운동 영상 목록 · 운동 중과 같은 화면(2026-12-08 김민). 뒤로는 이 화면으로 */
   const openDetail = (r: TodayRow) => router.push({ pathname: '/library/exercise/[id]', params: { id: r.id, from: 'today' } } as Href);
   const canRemove = (r: TodayRow) => editable && !(sessionId && r.done);
+  const canToggle = !sessionId && !data.done;
   /* 마친 날은 '운동 중'이 아니다 — 완료 개수만 보고 마친 날에도 '● 운동 중'이 떴다(최종 검토 A1) */
   const started = !data.done && (data.resume || doneCount > 0);
   const list = (
@@ -330,14 +331,14 @@ export function PlanBody({
         <Sheet open fit onClose={() => setMenu(null)} title={menu.title} c={c}>
           <View style={[st.menu, { backgroundColor: c.card, boxShadow: c.float }]}>
             <HomeCardLight c={c} radius={RADIUS.card} />
-            {/* 운동 중에는 남긴 세트가 완료를 정한다 — 손 체크를 풀어도 다시 읽으면 돌아와서 운동 전에만 */}
-            {sessionId ? null : (
+            {/* 운동 중에는 남긴 세트가 완료를 정한다 — 손 체크를 풀어도 다시 읽으면 돌아와서 운동 전에만. 마친 날도 안 보인다(세트를 남긴 운동에 '완료 취소'가 떴다) */}
+            {!canToggle ? null : (
               <MenuItem c={c} icon="check" label={menu.done ? '완료 취소' : '완료로 표시'} onPress={() => { const r = menu; setMenu(null); void toggle(r); }} />
             )}
             {menu.done || !editable ? null : (
-              <MenuItem c={c} line={!sessionId} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { setMenu(null); setSwapping(menu); }} />
+              <MenuItem c={c} line={canToggle} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { setMenu(null); setSwapping(menu); }} />
             )}
-            <MenuItem c={c} line={!sessionId || !(menu.done || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
+            <MenuItem c={c} line={canToggle || !(menu.done || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
             {canRemove(menu) ? (
               <MenuItem c={c} line icon="trash2" danger label="목록에서 삭제" onPress={() => { const r = menu; setMenu(null); confirmRemove(r); }} />
             ) : null}
@@ -541,7 +542,11 @@ function ExerciseRow({
               <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>
                 {r.title}
               </Text>
-              {r.prescription ? <Text style={[st.rx, { color: withAlpha(c.ink, 0.86) }]}>{r.prescription}</Text> : null}
+              {r.prescription ? (
+                <Text lineBreakStrategyIOS="hangul-word" style={[st.rx, { color: withAlpha(c.ink, 0.86) }]}>
+                  {r.prescription}
+                </Text>
+              ) : null}
               {last ? (
                 <Text numberOfLines={1} style={[st.last, { color: c.muted }]}>
                   지난번 {last}

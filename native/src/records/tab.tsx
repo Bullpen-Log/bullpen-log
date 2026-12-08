@@ -441,7 +441,11 @@ export function RecordsTab({
             bounces={scrolls}
             onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
             onContentSizeChange={(_, height) => setContentHeight(height)}
-            refreshControl={scrolls ? <RefreshControl refreshing={refreshing === 'scroll'} onRefresh={() => void refresh('scroll')} tintColor={c.link} /> : undefined}
+            /*
+             * 새로고침은 늘 붙여 두고 굴리기만 켜고 끈다 — iOS 는 refreshControl 을 붙였다 떼면 안의 화면을 통째로 새로 붙여, 펼친 운동 기록이 받는 순간
+             * 길어져(넘침) 다시 붙고(돌개 · 짧아짐) 또 붙는 것을 끝없이 되풀이했다(돌개가 안 멈추고 날짜 띠가 깜빡임, 2026-12-08 시뮬레이터 점검).
+             */
+            refreshControl={<RefreshControl refreshing={refreshing === 'scroll'} onRefresh={() => void refresh('scroll')} tintColor={c.link} />}
             style={[styles.scrollBody, pull.body, viewAnimation]}
             contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }, READABLE_WIDE]}
           >
