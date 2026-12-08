@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, LayoutAnimation, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
 import { equipmentDisplayName } from '@/lib/exercise-meta';
@@ -81,8 +82,15 @@ export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
   );
 }
 
-/* 카드 높이가 바뀌는 순간마다 — 밑의 암케어 · 메커니즘 카드도 같은 움직임으로 밀린다 */
-export const animateNext = () => LayoutAnimation.configureNext(LayoutAnimation.create(260, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+/*
+ * 카드 높이가 바뀔 때 — 카드와 그 밑(암케어 · 메커니즘 · 프로그램)이 같은 움직임으로 밀린다(training/tab.tsx 가 둘에 단다).
+ * 예전 LayoutAnimation.configureNext 는 '다음 그리기 한 번'에만 걸려, 그 사이 다른 갱신(탭 새로 받기 · 다른 탭)이 먼저 그려지면 그쪽이 가져가고
+ * 펼침은 움직임 없이 툭 나왔다(2026-12-09 김민 '갑자기 딱 등장할 때가 있다'). 이것은 뷰마다 붙어 늘 움직인다.
+ */
+export const CARD_MOVE = LinearTransition.duration(260).easing(Easing.inOut(Easing.quad));
+/** 펼친 칸 · 안의 단계가 바뀔 때 — 카드가 늘어나는 동안 옅게 들어온다 */
+const SHOW = FadeIn.duration(200).delay(60);
+const HIDE = FadeOut.duration(120);
 
 const makeOf = (r: TrainingToday): TodayMake | null => ('make' in r.body ? r.body.make : null);
 
@@ -113,6 +121,8 @@ export function TodayStart({
   const { width, fontScale } = useWindowDimensions();
   const grid = width < 360 || fontScale >= 1.3;
   const [kind, setKind] = useState<KindKey | null>(null);
+  /* 한 번이라도 골랐나 — 고른 칸을 다시 눌러 접으면 맞춤으로 돌아가 켜지지 않고 아무 칸도 안 켜진다(2026-12-09 김민) */
+  const [touched, setTouched] = useState(false);
   const [make, setMake] = useState<TodayMake | null>(null);
   /* 고르기 전의 답 — 만들기가 끝나지 않으면 이것으로 되돌린다(undefined 는 아직 못 받음) */
   const [answer, setAnswer] = useState<Answer | undefined>(undefined);
@@ -145,7 +155,7 @@ export function TodayStart({
 
   const pick = (k: KindKey) => {
     void Haptics.selectionAsync();
-    animateNext();
+    setTouched(true);
     /* 고른 칸을 다시 누르면 접는다 */
     if (kind === k) return setKind(null);
     setKind(k);
@@ -174,8 +184,8 @@ export function TodayStart({
             style={[
               st.tile,
               grid && st.tileGrid,
-              /* 아무것도 안 골랐으면 맞춤을 옅게 앞세우고, 고른 뒤에는 고른 칸만 */
-              (kind == null ? i === 0 : kind === k.key)
+              /* 처음엔 맞춤을 옅게 앞세우고, 고른 뒤에는 고른 칸만 — 접으면 아무 칸도 */
+              (kind == null ? !touched && i === 0 : kind === k.key)
                 ? { backgroundColor: withAlpha(c.link, 0.12), boxShadow: `inset 0 0 0 1.5px ${withAlpha(c.link, 0.6)}` }
                 : { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.05)}` },
             ]}
@@ -188,7 +198,7 @@ export function TodayStart({
         ))}
       </View>
       {kind ? (
-        <>
+        <Animated.View entering={SHOW} exiting={HIDE} style={{ gap: 16 }}>
           <View style={[st.divider, { backgroundColor: withAlpha(c.ink, 0.06) }]} />
           <StartPanel
             key={kind}
@@ -204,13 +214,12 @@ export function TodayStart({
               void fetchMake();
             }}
             onClose={() => {
-              animateNext();
               setKind(null);
             }}
             onCreated={onCreated}
             onWeb={onWeb}
           />
-        </>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -280,7 +289,6 @@ function StartPanel({
   /* 부하 물음의 답 — 몸 상태 부딪힘이 남았으면 그것을 보이고(답은 싣고), 없으면 바로 만든다 */
   const answerLoad = (keep: boolean) => {
     if (warn?.then) {
-      animateNext();
       return setWarn(clashWarn(warn.then, keep));
     }
     void build(keep, true);
@@ -336,7 +344,6 @@ function StartPanel({
       if (ask) {
         await undo();
         setBusy(false);
-        animateNext();
         return setWarn(ask);
       }
     }
@@ -381,8 +388,10 @@ function StartPanel({
     if (checkedIn) buildAfterCheckin();
   }, [checkedIn]);
 
+  /* 단계(불러오는 중 → 체크인 → 묻기 → 고르기)가 바뀌면 새 단계가 옅게 들어온다 — 카드 높이는 tab.tsx 의 CARD_MOVE 가 맡는다 */
+  const step = !make ? 'load' : !make.checkedIn ? 'checkin' : warn ? 'warn' : 'form';
   return (
-    <View>
+    <Animated.View key={step} entering={step === 'load' ? undefined : SHOW}>
       {!make ? (
         <View style={st.loading}>
           {failed ? (
@@ -443,7 +452,6 @@ function StartPanel({
                 accessibilityLabel={`장비, ${on.length === equipment.length ? '모두' : `${on.length}개`}`}
                 accessibilityState={{ expanded: equipOpen }}
                 onPress={() => {
-                  animateNext();
                   setEquipOpen((v) => !v);
                 }}
                 style={st.equipRow}
@@ -462,7 +470,7 @@ function StartPanel({
                 </View>
               </Press>
               {equipOpen ? (
-                <View style={st.chips}>
+                <Animated.View entering={SHOW} style={st.chips}>
                   {equipment.map((n) => {
                     const lit = on.includes(n);
                     return (
@@ -487,7 +495,7 @@ function StartPanel({
                       </Press>
                     );
                   })}
-                </View>
+                </Animated.View>
               ) : null}
             </View>
           ) : null}
@@ -495,7 +503,7 @@ function StartPanel({
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

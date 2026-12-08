@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CardAction, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
 import { ThrowNoteCard } from '~/mechanics/parts';
@@ -25,7 +26,7 @@ import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { PartRows } from './part-rows';
 import { ProgramCards } from './program-cards';
-import { animateNext, KindIcon, SKY, SkyButton, TodayStart, type KindKey } from './today-start';
+import { CARD_MOVE, KindIcon, SKY, SkyButton, TodayStart, type KindKey } from './today-start';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
 /**
@@ -166,6 +167,8 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
         <Pulse style={[styles.skel, { height: 236, backgroundColor: c.line }]} />
       ) : null}
 
+      {/* 오늘 카드가 펼쳐지고 접힐 때 밑의 카드들이 같은 움직임으로 따라 내려간다(today-start CARD_MOVE) */}
+      <Animated.View layout={CARD_MOVE} style={{ gap: SPACE.gap }}>
       {armcare || mechanics ? (
         /* 출시 전 베타로 잠긴 줄은 자물쇠 덮개(shell/locked.tsx LockCover) — 누르면 안내만 */
         <PartRows
@@ -207,6 +210,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
           </LockCover>
         ))}
       </View>
+      </Animated.View>
     </ScrollView>
   );
 }
@@ -249,7 +253,7 @@ function TodayHero({
   /* 일정 없음 · 다시 만들기 — 칸 넷. 다시 만들기는 '취소'로 원래 카드로 */
   if (state === 'none' || (remake && state === 'planned'))
     return (
-      <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
         <HomeCardLight c={c} radius={RADIUS.card} />
         <TodayStart
           today={today}
@@ -261,13 +265,12 @@ function TodayHero({
           onCancel={
             remake
               ? () => {
-                  animateNext();
                   setRemake(false);
                 }
               : undefined
           }
         />
-      </View>
+      </Animated.View>
     );
 
   const title = state === 'rest' && !program ? '오늘은 쉬어요' : (plan?.title ?? '오늘 운동');
@@ -286,7 +289,7 @@ function TodayHero({
   const stats = state === 'done' ? card.stats : null;
 
   return (
-    <View style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+    <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <HomeCardLight c={c} radius={RADIUS.card} />
       {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다 */}
       <View style={styles.heroHead}>
@@ -354,7 +357,6 @@ function TodayHero({
           <SkyButton label="운동 시작" play onPress={() => onWorkout(workout)} />
           {!program ? (
             <Press accessibilityRole="button" onPress={() => {
-                animateNext();
                 setRemake(true);
               }}
               style={styles.linkRow}
@@ -370,7 +372,7 @@ function TodayHero({
           <Text style={[styles.linkText, { color: c.link }]}>일정 보기</Text>
         </Press>
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
