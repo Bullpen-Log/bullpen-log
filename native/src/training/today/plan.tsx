@@ -101,7 +101,7 @@ export function DoneView({ done, intensity, canResume, c, a }: {
           { label: '총 세트', value: `${done.sets}`, unit: '세트' },
           {
             label: '총 볼륨',
-            value: done.volumeKg > 0 ? volumeIn(done.volumeKg, unit).toLocaleString('ko-KR') : '—',
+            value: done.volumeKg > 0 ? Math.round(volumeIn(done.volumeKg, unit)).toLocaleString('ko-KR') : '—', // 탭 카드와 같은 반올림
             unit: done.volumeKg > 0 ? unit : '',
           },
         ].map((n) => (
@@ -677,7 +677,11 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
       />
       {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
       <ActionButton busy={busy} label={busy ? '저장 중…' : saved ? '고쳐서 저장' : '오늘 운동 기록 저장'} onPress={() => void save()} />
-      {saved ? <LinkRow c={c} label="취소" onPress={() => setEditing(false)} /> : null}
+      {saved ? (
+        <Press accessibilityRole="button" accessibilityLabel="취소" onPress={() => setEditing(false)} style={st.cancel}>
+          <Text style={[s.bodyBold, { color: c.muted }]}>취소</Text>
+        </Press>
+      ) : null}
     </Card>
   );
 }
@@ -688,6 +692,7 @@ const st = StyleSheet.create({
   line: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12 },
   lineCard: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 6, paddingVertical: 6 },
   lineBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  cancel: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' },
   hero: { borderRadius: RADIUS.card, padding: 20, gap: 14 },
   heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },

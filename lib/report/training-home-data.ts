@@ -80,7 +80,7 @@ async function doneStatsOf(session: { id: string; plan: unknown; activeSeconds: 
     select: { id: true, exerciseId: true, weightKg: true, reps: true, holdSeconds: true },
   });
   const gated = gateRows(sets, planContextOf(readFrozenPlan(session.plan)?.exercises ?? []), await readSetLoads(sets.map((x) => x.id)));
-  return { minutes: Math.round(session.activeSeconds / 60), sets: sets.length, volumeKg: Math.round(totalVolumeKg(forTonnage(gated))) };
+  return { minutes: Math.round(session.activeSeconds / 60), sets: sets.length, volumeKg: totalVolumeKg(forTonnage(gated)) }; // 반올림은 화면이 단위를 바꾼 뒤 한 번만(kg 에서 먼저 자르면 lb 가 운동 끝 카드와 1 어긋났다)
 }
 
 const card = (app: TrainingPart, status: string, rest: Partial<TrainingCard> = {}): TrainingCard => ({

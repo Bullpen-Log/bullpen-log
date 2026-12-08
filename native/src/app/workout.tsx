@@ -1061,6 +1061,13 @@ function Run({
     }
   };
 
+  /** 세트 지우기 — 되돌리기가 없어 한 번 묻는다 */
+  const askDrop = (t: ShownSet, n: number) =>
+    Alert.alert(`${n}세트를 지울까요?`, undefined, [
+      { text: '취소', style: 'cancel' },
+      { text: '지우기', style: 'destructive', onPress: () => void drop(t) },
+    ]);
+
   /**
    * EX-LOAD01 — 붙든 세트 [버리기]: 묻고 나서 폰에서만 뺀다(서버에 이미 있는 값은 그대로). 대기열은 이 단추 말고는 붙든 세트를 빼지 않는다.
    */
@@ -1888,7 +1895,7 @@ function Run({
                 {/* 서버를 기다리지 않는다 — 폰에 담는 순간 끝난다. 고치는 중이면 양옆에 지우기 · 그만두기, 아니면 끝에 코치 버튼 칸 */}
                 <View style={s.bigRow}>
                   {editIndex >= 0 ? (
-                    <Press onPress={() => void drop(mine[editIndex])} accessibilityRole="button" accessibilityLabel={`${editIndex + 1}세트 지우기`} style={[s.roundBtn, { backgroundColor: c.chip }]}>
+                    <Press onPress={() => askDrop(mine[editIndex], editIndex + 1)} accessibilityRole="button" accessibilityLabel={`${editIndex + 1}세트 지우기`} style={[s.roundBtn, { backgroundColor: c.chip }]}>
                       <Icon name="trash2" size={20} color={c.danger} />
                     </Press>
                   ) : null}
