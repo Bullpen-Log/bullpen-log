@@ -9,7 +9,7 @@ import { ARMCARE_AREAS, ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
 import { buildFocusRoutine, parseAreas } from '@/lib/armcare/coverage';
 import { filterByEquipment } from '@/lib/report/equipment';
 import { prisma } from '@/lib/prisma';
-import { AFTER_THROWING_TEXT, ARMCARE_KIND_TEXT, routineFits } from '@/lib/armcare/routine';
+import { AFTER_THROWING_TEXT, ARMCARE_KIND_TEXT, pairRoles, routineFits } from '@/lib/armcare/routine';
 import { REHAB_ENABLED, REHAB_STAGES } from '@/lib/armcare/rehab';
 import { loadArmcareToday, notAdvised } from '@/lib/armcare/today';
 import { isRoutineId } from '@/lib/armcare/my-routines';
@@ -112,7 +112,7 @@ export async function loadArmcarePlay(
   if (!current.hasCheckinToday || current.decision.kind === 'rest') return { ok: false, to: ARMCARE_BACK };
 
   let title: string;
-  let picks: { exerciseId: string; sets: number; note?: string | null }[];
+  let picks: { exerciseId: string; sets: number; note?: string | null; pair?: string }[];
   let notice: string | null = null;
   /* 그날 이미 체크한 것 — 재활 운동은 카테고리가 여럿이라 따로 읽어 둔 것(lib/armcare/today.ts) */
   let doneBeforeIds = data.doneToday;
@@ -187,7 +187,7 @@ export async function loadArmcarePlay(
     /* 아직 안 만들었거나 통증인 날 — 루틴 칸이 그 까닭을 보여 준다 */
     if (!data.routine || data.routine.off || data.decision.kind === 'rest') return { ok: false, to: ARMCARE_BACK };
     title = `오늘의 ${ARMCARE_KIND_TEXT[data.routine.kind].label}`;
-    picks = data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets }));
+    picks = data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, pair: it.pair }));
     if (!routineFits(data.routine, data.decision.kind)) {
       notice = `몸 상태가 바뀌었어요. ${data.decision.reason}`;
     }
@@ -208,12 +208,15 @@ export async function loadArmcarePlay(
     const ex = byId.get(p.exerciseId);
     return ex != null && (!(mine || focusPlay) || ex.category === ARMCARE_CATEGORY) && !notAdvised(current, ex, mine || focusPlay);
   });
-  const items = await armcarePlayerItems(usable.map((p) => {
+  /* 짝 운동 — 거른 뒤에도 둘이 붙어 남았을 때만 번갈아 한다 */
+  const roles = pairRoles(usable);
+  const items = await armcarePlayerItems(usable.map((p, i) => {
     const ex = byId.get(p.exerciseId)!;
     const doneBefore = doneBeforeIds.has(p.exerciseId);
     return {
       exercise: ex,
       sets: p.sets,
+      ...(roles[i] ? { pair: roles[i] } : {}),
       doneBefore,
       /* 재활은 그 단계 규칙으로 골라 몸 상태 표시를 달지 않는다 */
       unsafe: !doneBefore && !rehabPlay && notAdvised(data, ex, mine || focusPlay),
@@ -240,6 +243,7 @@ export async function loadArmcarePlay(
 export async function armcarePlayerItems(picks: {
   exercise: CachedExercise;
   sets: number;
+  pair?: 'first' | 'second';
   doneBefore: boolean;
   unsafe: boolean;
   note?: string | null;

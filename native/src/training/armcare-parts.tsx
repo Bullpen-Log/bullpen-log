@@ -204,7 +204,13 @@ export function Checklist({
   const groups: { label: string | null; items: AppArmcareItem[] }[] = [];
   for (const it of items) {
     const last = groups.at(-1);
-    if (!grouped) {
+    /* 짝 운동은 한 묶음 — 부위가 달라도(어깨 뒤쪽 · 어깨 앞쪽) 앞 운동의 칸에 붙인다 */
+    if (it.pair === 'second' && last && last.items.at(-1)?.pair === 'first') {
+      if (grouped && it.areaLabel && last.label !== it.areaLabel && !last.label?.endsWith(` · ${it.areaLabel}`)) {
+        last.label = last.label ? `${last.label} · ${it.areaLabel}` : it.areaLabel;
+      }
+      last.items.push(it);
+    } else if (!grouped) {
       if (last) last.items.push(it);
       else groups.push({ label: null, items: [it] });
     } else if (last && last.label === it.areaLabel) last.items.push(it);
@@ -231,16 +237,18 @@ export function Checklist({
           {g.label ? <Text style={[s.bodyBold, { color: c.ink, paddingHorizontal: 4 }]}>{g.label}</Text> : null}
           {g.items.map((it) => {
             const done = doneOf(it);
+            /* 짝의 뒤 운동은 앞 운동에 바짝 붙인다 — 한 묶음으로 보이게 */
             return (
-              <ExerciseRow
-                key={it.exercise.id}
-                ex={it.exercise}
-                note={it.note}
-                warning={it.unsafe && !done ? '지금 몸 상태에는 권하지 않는 운동이에요' : null}
-                check={{ done, disabled: !fresh, onToggle: () => void toggle(it.exercise.id) }}
-                compact={compact}
-                c={c}
-              />
+              <View key={it.exercise.id} style={it.pair === 'second' ? { marginTop: -5 } : null}>
+                <ExerciseRow
+                  ex={it.exercise}
+                  note={it.note}
+                  warning={it.unsafe && !done ? '지금 몸 상태에는 권하지 않는 운동이에요' : null}
+                  check={{ done, disabled: !fresh, onToggle: () => void toggle(it.exercise.id) }}
+                  compact={compact}
+                  c={c}
+                />
+              </View>
             );
           })}
         </View>

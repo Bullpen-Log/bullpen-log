@@ -11,6 +11,7 @@ import {
   ARMCARE_OFF_TEXT,
   armcareChoices,
   armcareMinutes,
+  pairRoles,
   routineFits,
   type ArmcareChoice,
   type ArmcareKind,
@@ -68,6 +69,8 @@ export type AppArmcareItem = {
   unsafe: boolean;
   /** 이름 옆 한마디 — 재활 운동의 '가볍게' 등 */
   note: string | null;
+  /** 짝 운동의 앞 · 뒤(lib/armcare/routine.ts pairRoles) — 목록이 둘을 한 묶음으로 그린다. 옛 앱은 안 읽는다 */
+  pair?: 'first' | 'second';
 };
 
 /** 오늘 재활 겉 세 줄(웹 rehab-card.tsx 의 접힌 모습) — 자세히 · 단계 시험 · 매주 확인 · 투구 복귀표는 앱 화면(native/src/app/rehab*.tsx, detail 칸) */
@@ -244,7 +247,7 @@ export async function loadAppArmcareTab(
 
   /* 체크 목록 줄 — 웹 armcare-section.tsx 의 items 만들기와 같다 */
   const toItems = async (
-    picks: { exerciseId: string; sets: number; area?: ArmcareAreaKey; note?: string | null }[],
+    picks: { exerciseId: string; sets: number; area?: ArmcareAreaKey; note?: string | null; pair?: string }[],
     unsafeOf: (ex: CachedExercise, done: boolean) => boolean,
     doneSet: Set<string>,
     fallbackArea: ArmcareAreaKey
@@ -254,6 +257,7 @@ export async function loadAppArmcareTab(
       usable.map((p) => byId.get(p.exerciseId)!),
       new Map(usable.map((p) => [p.exerciseId, p.sets]))
     );
+    const roles = pairRoles(usable);
     return usable.map((p, i) => {
       const ex = byId.get(p.exerciseId)!;
       const done = doneSet.has(p.exerciseId);
@@ -265,6 +269,7 @@ export async function loadAppArmcareTab(
         done,
         unsafe: !done && unsafeOf(ex, done),
         note: p.note ?? null,
+        ...(roles[i] ? { pair: roles[i] } : {}),
       };
     });
   };
@@ -302,7 +307,7 @@ export async function loadAppArmcareTab(
           estimatedMinutes: data.routine.estimatedMinutes,
           ...(data.routine.length ? { length: data.routine.length } : {}),
           items: await toItems(
-            data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, area: it.area })),
+            data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, area: it.area, pair: it.pair })),
             (ex) => notAdvised(data, ex, false),
             data.doneToday,
             'shoulder-back'

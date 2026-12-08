@@ -57,6 +57,8 @@ export type PlayerItem = {
   replaceable?: boolean;
   /** 이름 밑 한마디 — 재활 운동의 '가볍게' · '아프지 않은 높이까지'(재활 2편). 없으면 안 그린다 */
   note?: string | null;
+  /** 짝 운동의 앞 · 뒤 — 앱 따라 하기가 한 세트씩 번갈아 한다(native/src/armcare/run-state.ts). 웹은 차례대로 */
+  pair?: 'first' | 'second';
 };
 
 type Clock = { kind: 'hold' | 'rest'; endsAt: number; total: number };

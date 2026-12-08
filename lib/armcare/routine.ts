@@ -333,7 +333,30 @@ export type ArmcareItem = {
   area: ArmcareAreaKey;
   /** 오늘 할 세트. 횟수·버티는 시간은 운동에 적힌 대로 한다. */
   sets: number;
+  /** 짝 운동의 exerciseId(pairTitleOf) — 둘은 목록에서 붙어 있고 따라 하기는 한 세트씩 번갈아 한다. 없으면 혼자 하는 운동 */
+  pair?: string;
 };
+
+/**
+ * 짝 운동(2026-12-08 김민) — 같은 도구 · 거의 같은 자세로 반대 근육을 쓰는 둘. 이름의 반대말을 바꿔 찾는다: 튜빙 외회전 0도 ↔ 튜빙 내회전 0도,
+ * 튜빙 전완 프로네이션 ↔ 수피네이션 … 새 운동도 이 이름대로 지으면 저절로 짝이 된다. 바꾼 이름의 운동이 없으면 짝이 없다.
+ */
+const PAIR_WORDS: readonly (readonly [string, string])[] = [
+  ['외회전', '내회전'],
+  ['프로네이션', '수피네이션'],
+  ['플렉션', '익스텐션'],
+  ['울나', '래디얼'],
+  ['리버스 스로우', '대각선 스로우'],
+];
+
+/** 짝 운동의 이름 — 반대말이 없으면 null */
+export function pairTitleOf(title: string): string | null {
+  for (const [a, b] of PAIR_WORDS) {
+    if (title.includes(a)) return title.replace(a, b);
+    if (title.includes(b)) return title.replace(b, a);
+  }
+  return null;
+}
 
 /** 저장해 두는 하루치 루틴. DailyArmcare.plan 에 그대로 들어간다. */
 export type ArmcareRoutine = {
@@ -665,8 +688,28 @@ export function buildArmcareRoutine({
       (kind === 'recovery' || kind === 'light' || stiffShoulder));
   const holds = (ex: ArmcareCandidate) =>
     kind === 'pain' ? isHold(ex) : ex.holdSeconds != null;
+  /*
+   * 짝 운동 — 통증 루틴은 아픈 자리만 짜서 묶지 않는다. 뻐근한 관절은 버티기 · 하나만 규칙이 먼저라 그 관절 자리도 묶지 않는다.
+   * 짝도 오늘 넣어도 되는 운동이어야 한다(장비 · 오늘 한 근육 · 몸 상태 — candidates · allowed).
+   */
+  const byTitle = new Map(candidates.flatMap((ex) => (ex.title ? [[ex.title, ex] as const] : [])));
+  const pairsAt = (area: ArmcareAreaKey) =>
+    kind !== 'pain' &&
+    !(stiffShoulder && SHOULDER_AREAS.includes(area)) &&
+    !(stiffElbow && ELBOW_AREAS.includes(area));
+  const partnerOf = (ex: ArmcareCandidate): ArmcareCandidate | null => {
+    const title = ex.title ? pairTitleOf(ex.title) : null;
+    const p = title ? byTitle.get(title) : undefined;
+    return p && !taken.has(p.id) && allowed(p) && areaOf(p) ? p : null;
+  };
   const order =
     (area: ArmcareAreaKey) => (a: ArmcareCandidate, b: ArmcareCandidate) => {
+      /* 짝이 있는 운동 먼저 — 짝으로 넣을 수 있으면 짝으로(2026-12-08 김민) */
+      if (pairsAt(area)) {
+        const pairA = partnerOf(a) ? 0 : 1;
+        const pairB = partnerOf(b) ? 0 : 1;
+        if (pairA !== pairB) return pairA - pairB;
+      }
       if (preferHold(area)) {
         const holdA = holds(a) ? 0 : 1;
         const holdB = holds(b) ? 0 : 1;
@@ -753,7 +796,14 @@ export function buildArmcareRoutine({
    */
   const noGear = new Set<ArmcareAreaKey>();
   const byRule = new Set<ArmcareAreaKey>();
+  /* 짝이 채운 자리 — 그 부위의 다음 자리 하나를 건너뛴다(외회전을 넣으면 내회전이 어깨 앞쪽 자리를 채운다) */
+  const claimed: ArmcareAreaKey[] = [];
   for (const { area, core, lightOnly, sets: slotSets = sets } of slots) {
+    const filled = claimed.indexOf(area);
+    if (filled >= 0) {
+      claimed.splice(filled, 1);
+      continue;
+    }
     /* 팔꿈치가 뻐근하면 전완은 하나만 */
     if (stiffElbow && ELBOW_AREAS.includes(area) && elbowCount >= 1) continue;
 
@@ -778,10 +828,29 @@ export function buildArmcareRoutine({
      */
     const fresh = pool.filter((ex) => !usedMuscles.has(ex.targetMuscles[0] ?? ''));
     const cap = budget + (core ? CORE_SLACK_MINUTES : SLACK_MINUTES);
-    const next = [...fresh, ...pool].find(
-      (ex) => used + armcareMinutes(ex, slotSets) <= cap
-    );
-    if (next) put(next, area, slotSets);
+    /* 짝이 있으면 둘의 시간을 함께 본다 — 둘이 넘치면 짝 없이 하나만 들어갈 운동을 찾는다 */
+    const partnerFor = (ex: ArmcareCandidate) => (pairsAt(area) ? partnerOf(ex) : null);
+    const cost = (ex: ArmcareCandidate, partner: ArmcareCandidate | null) =>
+      armcareMinutes(ex, slotSets) + (partner ? armcareMinutes(partner, slotSets) : 0);
+    let next: ArmcareCandidate | undefined;
+    let partner: ArmcareCandidate | null = null;
+    for (const ex of [...fresh, ...pool]) {
+      const p = partnerFor(ex);
+      if (used + cost(ex, p) <= cap) {
+        next = ex;
+        partner = p;
+        break;
+      }
+      if (!next && used + cost(ex, null) <= cap && !p) next = ex;
+    }
+    if (next) {
+      put(next, area, slotSets);
+      if (partner) {
+        const at = areaOf(partner)!;
+        put(partner, at, slotSets);
+        claimed.push(at);
+      }
+    }
   }
 
   if (kind === 'pain') {
@@ -813,7 +882,7 @@ export function buildArmcareRoutine({
     const list = withJosa(ruleGaps.join('·'), '은/는');
     notes.push(
       kind === 'recovery'
-        ? `정리에는 낮은 강도의 운동만 넣어서 ${list} 뺐어요.`
+        ? `회복에는 낮은 강도의 운동만 넣어서 ${list} 뺐어요.`
         : kind === 'light'
           ? `가벼운 강화에는 버티기와 낮은 강도의 운동만 넣어서 ${list} 뺐어요.`
         : kind === 'pain'
@@ -836,10 +905,65 @@ export function buildArmcareRoutine({
     kind,
     reason: decision.reason,
     notes,
-    items,
+    items: kind === 'pain' ? items : linkPairs(items, (id) => byId.get(id)?.title),
     estimatedMinutes: Math.round(used),
     ...(quick ? { length: 'quick' as const } : {}),
   };
+}
+
+/**
+ * 루틴에 둘 다 든 짝을 잇고 붙여 놓는다 — 앞 운동(부위 차례로 먼저인 쪽: 외회전 · 안쪽 전완) 바로 뒤에 짝. 짝이 아닌 운동의 차례는 그대로.
+ * 오늘 이미 한 운동 · 던진 뒤 풀기처럼 자리 밖에서 들어온 둘도 짝이면 잇는다.
+ */
+export function linkPairs(items: ArmcareItem[], titleOf: (id: string) => string | undefined): ArmcareItem[] {
+  const byTitle = new Map(items.flatMap((it) => {
+    const t = titleOf(it.exerciseId);
+    return t ? [[t, it] as const] : [];
+  }));
+  const partner = new Map<ArmcareItem, ArmcareItem>();
+  for (const it of items) {
+    const t = titleOf(it.exerciseId);
+    const other = t ? byTitle.get(pairTitleOf(t) ?? '') : undefined;
+    if (other && other !== it && !partner.has(other)) {
+      partner.set(it, other);
+      partner.set(other, it);
+    }
+  }
+  /* 예전 짝 표시는 버리고 지금 짝으로만 */
+  const as = (it: ArmcareItem, mate?: ArmcareItem): ArmcareItem => ({
+    exerciseId: it.exerciseId,
+    area: it.area,
+    sets: it.sets,
+    ...(mate ? { pair: mate.exerciseId } : {}),
+  });
+  const out: ArmcareItem[] = [];
+  const placed = new Set<ArmcareItem>();
+  for (const it of items) {
+    if (placed.has(it)) continue;
+    const p = partner.get(it);
+    out.push(as(it, p));
+    placed.add(it);
+    if (p && !placed.has(p)) {
+      out.push(as(p, it));
+      placed.add(p);
+    }
+  }
+  return out;
+}
+
+/**
+ * 목록에서 짝의 자리 — 붙어 있는 둘이 서로를 짝으로 가리킬 때만 앞은 'first', 뒤는 'second'. 하나가 빠졌거나(숨김 · 몸 상태) 바뀌었으면 혼자 하는 운동.
+ * 목록 화면(lib/armcare/today-load.ts)과 따라 하기(lib/armcare/play-load.ts)가 거른 뒤의 목록으로 같이 셈한다.
+ */
+export function pairRoles(list: readonly { exerciseId: string; pair?: string }[]): ('first' | 'second' | undefined)[] {
+  const roles: ('first' | 'second' | undefined)[] = list.map(() => undefined);
+  for (let i = 0; i + 1 < list.length; i++) {
+    if (!roles[i] && list[i].pair === list[i + 1].exerciseId && list[i + 1].pair === list[i].exerciseId) {
+      roles[i] = 'first';
+      roles[i + 1] = 'second';
+    }
+  }
+  return roles;
 }
 
 /**
@@ -868,7 +992,7 @@ export function readArmcareRoutine(value: unknown): ArmcareRoutine | null {
  * 루틴인지는 그날의 까닭(decision.reason)이 말한다.
  */
 export const ARMCARE_KIND_TEXT: Record<ArmcareKind, { label: string }> = {
-  recovery: { label: '가벼운 정리' },
+  recovery: { label: '회복' },
   light: { label: '가벼운 강화' },
   strength: { label: '어깨·팔 강화' },
   pain: { label: '통증 루틴' },

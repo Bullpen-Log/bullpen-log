@@ -39,6 +39,35 @@ const item = (id: string, o: Partial<Item> = {}): Item =>
   eq(armcareSwapPosition(plan, plan, 'z', 'x'), null, '없는 운동은 교체할 수 없음');
 }
 
+/* ---------- 짝 운동 — 한 세트씩 번갈아: A → (쉬지 않고) B → 쉬기 → A … 둘 다 끝나면 B 에서 '이 운동 끝' ---------- */
+{
+  const items = [item('a', { pair: 'first' }), item('b', { pair: 'second' }), item('c')];
+  let s = initState(items);
+  const r = (a: Parameters<typeof reduce>[1]) => (s = reduce(s, a, items));
+  r({ type: 'set', at: 0 });
+  eq([s.index, s.sets[0], s.clock], [1, 1, null], 'A 1세트 뒤 쉬지 않고 B 로');
+  r({ type: 'set', at: 1_000 });
+  eq([s.index, s.sets[1], s.clock?.kind, s.clock?.endsAt], [0, 1, 'rest', 31_000], 'B 1세트 뒤 쉬기 · 다음은 A');
+  r({ type: 'clock-end', clock: s.clock!, at: 31_000 });
+  r({ type: 'set', at: 32_000 });
+  eq([s.index, s.done[0], s.completed, s.clock], [1, true, null, null], 'A 마지막 세트 — 완료로 남기고 멈추지 않고 B 로');
+  r({ type: 'set', at: 33_000 });
+  eq([s.done[1], s.completed, s.index, s.clock], [true, 1, 1, null], 'B 마지막 세트 — 둘 다 끝, B 에서 \'이 운동 끝\'');
+  r({ type: 'next' });
+  eq(s.index, 2, '다음은 짝 밖의 운동');
+}
+{
+  /* 짝을 이미 했으면 혼자 하는 운동처럼 · 교체로 한쪽이 풀렸으면 번갈지 않음 */
+  const items = [item('a', { pair: 'first' }), item('b', { pair: 'second' })];
+  let s = initState(items, [false, true]);
+  s = reduce(s, { type: 'set', at: 0 }, items);
+  eq([s.index, s.clock?.kind], [0, 'rest'], '짝을 이미 했으면 A 에 머물러 쉬기');
+  const swapped = [item('a', { pair: 'first' }), item('x')];
+  let t = initState(swapped);
+  t = reduce(t, { type: 'set', at: 0 }, swapped);
+  eq([t.index, t.clock?.kind], [0, 'rest'], '짝이 바뀐 앞 운동은 혼자 — 쉬기');
+}
+
 /* ---------- 1. 반복 운동 — 세트 → 쉬기 → 세트 → '이 운동 끝'에 머문다 ---------- */
 {
   const items = [item('a'), item('b')];

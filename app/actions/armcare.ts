@@ -228,8 +228,11 @@ export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId:
   const [item] = await armcarePlayerItems([{ exercise: to, sets: original.sets, doneBefore: false, unsafe: false }]);
   if (position.applied) return { item };
 
-  const items = routine.items.map((entry, index) =>
-    index === position.index ? { ...entry, exerciseId: to.id, area: to.area.key } : entry);
+  /* 바꾼 운동은 짝이 풀린다 — 남은 짝도 혼자 하는 운동으로(따라 하기가 엉뚱한 운동과 번갈아 하지 않게) */
+  const items = routine.items.map(({ pair, ...entry }, index) =>
+    index === position.index
+      ? { ...entry, exerciseId: to.id, area: to.area.key }
+      : pair && pair !== original.exerciseId ? { ...entry, pair } : entry);
   const estimatedMinutes = Math.max(1, Math.round(
     routine.estimatedMinutes - armcareMinutes(from, original.sets) + armcareMinutes(to, original.sets)
   ));

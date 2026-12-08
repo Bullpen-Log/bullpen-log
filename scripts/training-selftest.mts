@@ -400,6 +400,9 @@ import {
   buildArmcareRoutine,
   decideArmcare,
   isPostThrowMobility,
+  linkPairs,
+  pairRoles,
+  pairTitleOf,
   routineFits,
   strengthWeekOf,
   readArmcareRoutine,
@@ -5854,9 +5857,11 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       n(['elbow-inner', 'elbow-outer']),
     ].join('/');
   };
+  /* 짝 운동(2026-12-08)은 한 자리 — 외회전이 들어가면 내회전이 어깨 앞쪽 자리를 채운다. 자리 수 = 혼자 하는 운동 + 짝 묶음 */
+  const units = (r: typeof strength) => r.items.length - r.items.filter((it) => it.pair).length / 2;
   check(
-    '강화는 다섯·가벼운 정리는 세 운동 이내',
-    strength.items.length <= 5 && build('recovery').items.length <= 3,
+    '강화는 다섯·회복은 세 자리 이내(짝은 한 자리)',
+    units(strength) <= 5 && units(build('recovery')) <= 3,
     `${ratio(strength)} · ${ratio(build('recovery'))}`
   );
   /* 완요골근이 주 근육인 운동은 해머컬 계열이다 — 함께 뺀다 */
@@ -5876,7 +5881,9 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   const lightBad: string[] = [];
   for (let d = 1; d <= 30; d++) {
     const r = build('light', { seed: `2026-06-${String(d).padStart(2, '0')}` });
-    if (r.items.length === 0 || r.items.length > 4) lightBad.push(`${d}일: ${r.items.length}개`);
+    /* 짝은 한 자리(2026-12-08) — 네 자리 이내 */
+    const lightUnits = r.items.length - r.items.filter((it) => it.pair).length / 2;
+    if (r.items.length === 0 || lightUnits > 4) lightBad.push(`${d}일: ${lightUnits}자리`);
     if (r.estimatedMinutes > 14) lightBad.push(`${d}일: ${r.estimatedMinutes}분`);
     for (const it of r.items) {
       const ex = exOf.get(it.exerciseId)!;
@@ -5887,7 +5894,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     }
   }
   check(
-    '가벼운 강화 — 30일 모두 1~4개 · 14분 이내 · 1세트 · 버티기 중간까지 / 움직임 낮음까지',
+    '가벼운 강화 — 30일 모두 1~4자리(짝은 한 자리) · 14분 이내 · 1세트 · 버티기 중간까지 / 움직임 낮음까지',
     lightBad.length === 0,
     lightBad.slice(0, 4).join(' · ') || ratio(build('light'))
   );
@@ -5941,13 +5948,15 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       const full = build(kind, { seed });
       const q = build(kind, { seed, length: 'quick' });
       if (q.length !== 'quick' || full.length != null) quickBad.push(`${d}일 ${kind}: 길이 표시`);
-      if (q.items.length === 0 || q.items.length > max) quickBad.push(`${d}일 ${kind}: ${q.items.length}개`);
-      if (q.items.some((it) => !(areas as readonly string[]).includes(it.area))) quickBad.push(`${d}일 ${kind}: 자리 ${q.items.map((it) => it.area)}`);
+      const qUnits = q.items.length - q.items.filter((it) => it.pair).length / 2;
+      if (q.items.length === 0 || qUnits > max) quickBad.push(`${d}일 ${kind}: ${qUnits}자리`);
+      /* 짝은 제 부위(어깨 앞쪽 · 팔꿈치 밖)로 함께 들어온다 */
+      if (q.items.some((it) => !it.pair && !(areas as readonly string[]).includes(it.area))) quickBad.push(`${d}일 ${kind}: 자리 ${q.items.map((it) => it.area)}`);
       if (q.estimatedMinutes > full.estimatedMinutes) quickBad.push(`${d}일 ${kind}: ${q.estimatedMinutes}분 > ${full.estimatedMinutes}분`);
     }
   }
   check(
-    '짧게 — 30일 · 세 종류 모두 앞 자리만(강화 3 · 가벼운 강화 2 · 정리 2) · 보통보다 길지 않음 · 길이 표시',
+    '짧게 — 30일 · 세 종류 모두 앞 자리만(강화 3 · 가벼운 강화 2 · 회복 2, 짝은 한 자리) · 보통보다 길지 않음 · 길이 표시',
     quickBad.length === 0,
     quickBad.slice(0, 4).join(' · ')
   );
@@ -6040,17 +6049,97 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     );
   });
   check(
-    '가벼운 정리 — 장비 이름과 무관하게 낮은 강도만',
+    '회복 — 장비 이름과 무관하게 낮은 강도만',
     heavyIn.length === 0,
     heavyIn.map((it) => titleOf(it.exerciseId)).join(', ')
   );
   check(
-    '가벼운 정리 — 세 운동 이내·각 한 세트·10분 이내',
+    '회복 — 세 자리 이내(짝은 한 자리)·각 한 세트·10분 이내',
     recovery.items.every((it) => it.sets === 1) &&
-      recovery.items.length <= 3 && recovery.estimatedMinutes <= 10,
+      recovery.items.length - recovery.items.filter((it) => it.pair).length / 2 <= 3 && recovery.estimatedMinutes <= 10,
     `${recovery.items.length}개 · ${recovery.estimatedMinutes}분 · ` +
       recovery.items.map((it) => titleOf(it.exerciseId)).join(' / ')
   );
+
+  /* 짝 운동(2026-12-08 김민) — 같은 도구 · 비슷한 자세의 반대 근육을 붙여 내고, 따라 하기는 한 세트씩 번갈아 한다 */
+  {
+    const PAIRS: [string, string][] = [
+      ['튜빙 외회전 0도', '튜빙 내회전 0도'],
+      ['하프닐링 튜빙 외회전 90도', '하프닐링 튜빙 내회전 90도'],
+      ['케이블 외회전 0도', '케이블 내회전 0도'],
+      ['스플릿 스탠스 튜빙 리버스 스로우', '스플릿 스탠스 튜빙 대각선 스로우'],
+      ['튜빙 전완 프로네이션', '튜빙 전완 수피네이션'],
+      ['튜빙 리스트 플렉션', '튜빙 리스트 익스텐션'],
+      ['튜빙 울나 디비에이션', '튜빙 래디얼 디비에이션'],
+      ['덤벨 리스트 플렉션', '덤벨 리스트 익스텐션'],
+      ['덤벨 울나 디비에이션', '덤벨 래디얼 디비에이션'],
+      ['리스트 플렉션 아이소메트릭 프레스', '리스트 익스텐션 아이소메트릭 프레스'],
+      ['리스트 플렉션 에센트릭 오버로드', '리스트 익스텐션 에센트릭 오버로드'],
+      ['전완 프로네이션 아이소메트릭 프레스', '전완 수피네이션 아이소메트릭 프레스'],
+    ];
+    const titles = new Set(armcareLib.map((ex) => ex.title));
+    const wrong = PAIRS.filter(([a, b]) => pairTitleOf(a) !== b || pairTitleOf(b) !== a || !titles.has(a) || !titles.has(b));
+    check('짝 — 정한 12쌍이 이름 규칙으로 서로를 찾고 둘 다 보인다', wrong.length === 0, wrong.map((p) => p.join(' ↔ ')).join(', '));
+    /* 라이브러리에서 규칙으로 맺어지는 짝은 정한 12쌍뿐 — 새로 생긴 짝이 있으면 사람이 영상을 보고 이 표에 더한다 */
+    const found = armcareLib.flatMap((ex) => {
+      const t = pairTitleOf(ex.title);
+      return t && titles.has(t) && ex.title < t ? [`${ex.title} ↔ ${t}`] : [];
+    });
+    const known = new Set(PAIRS.map(([a, b]) => (a < b ? `${a} ↔ ${b}` : `${b} ↔ ${a}`)));
+    const extra = found.filter((p) => !known.has(p));
+    check('짝 — 이름 규칙으로 맺어지는 짝은 정한 12쌍뿐(컬 · 푸시다운 짝은 루틴에 안 들어감)', extra.every((p) => p.startsWith('엘보 ')), extra.join(', '));
+
+    const pairBad: string[] = [];
+    for (let d = 1; d <= 30; d++) {
+      const seed = `2026-07-${String(d).padStart(2, '0')}`;
+      for (const kind of ['strength', 'light', 'recovery'] as const) {
+        for (const length of ['full', 'quick'] as const) {
+          const r = build(kind, { seed, length });
+          const roles = pairRoles(r.items);
+          r.items.forEach((it, i) => {
+            if (!it.pair) return;
+            const role = roles[i];
+            const mate = role === 'first' ? r.items[i + 1] : role === 'second' ? r.items[i - 1] : null;
+            if (!mate || mate.exerciseId !== it.pair) pairBad.push(`${d}일 ${kind} ${length}: ${titleOf(it.exerciseId)} 짝이 붙어 있지 않음`);
+            else if (pairTitleOf(titleOf(it.exerciseId)) !== titleOf(mate.exerciseId)) pairBad.push(`${d}일 ${kind}: 이름 규칙 밖 짝`);
+            else if (mate.sets !== it.sets) pairBad.push(`${d}일 ${kind}: 짝 세트 다름`);
+          });
+          /* 짝이 있는데 혼자 들어온 운동이 없다 — 둘 다 넣을 수 있으면 같이 */
+          for (const it of r.items) {
+            const t = pairTitleOf(titleOf(it.exerciseId));
+            if (!it.pair && t && titles.has(t) && !r.items.some((x) => titleOf(x.exerciseId) === t)) {
+              const mate = armcareLib.find((ex) => ex.title === t)!;
+              if (armcareBlock(mate, kind, factsCalm.condition.today) == null) pairBad.push(`${d}일 ${kind} ${length}: ${titleOf(it.exerciseId)} 혼자`);
+            }
+          }
+        }
+      }
+    }
+    check('짝 — 30일 × 세 종류 × 보통 · 짧게: 짝은 늘 붙어 있고 세트가 같으며, 넣을 수 있는 짝을 혼자 두지 않는다', pairBad.length === 0, pairBad.slice(0, 4).join(' · '));
+    const some = build('strength');
+    check('짝 — 강화에 짝이 하나 이상 들어간다', some.items.some((it) => it.pair), some.items.map((it) => titleOf(it.exerciseId)).join(' / '));
+    const painR = build('pain', { painSpots: ['shoulder-back', 'elbow-inner'] });
+    check('짝 — 통증 루틴은 묶지 않는다', painR.items.every((it) => !it.pair));
+
+    const ids = new Map(armcareLib.map((ex) => [ex.title, ex.id]));
+    const er = ids.get('튜빙 외회전 0도')!;
+    const ir = ids.get('튜빙 내회전 0도')!;
+    const y = ids.get('프론 Y 레이즈')!;
+    const linked = linkPairs(
+      [{ exerciseId: er, area: 'shoulder-back', sets: 2 }, { exerciseId: y, area: 'scapula', sets: 2 }, { exerciseId: ir, area: 'shoulder-front', sets: 2 }],
+      (id) => armcareLib.find((ex) => ex.id === id)?.title
+    );
+    check(
+      'linkPairs — 떨어진 짝을 앞 운동 바로 뒤로 옮기고 서로를 가리킨다 · 다른 차례는 그대로',
+      linked.map((it) => it.exerciseId).join() === [er, ir, y].join() && linked[0].pair === ir && linked[1].pair === er && linked[2].pair == null
+    );
+    check(
+      'pairRoles — 붙어 서로를 가리킬 때만 앞 · 뒤, 한쪽이 빠지거나 바뀌면 혼자',
+      pairRoles(linked).join() === 'first,second,' &&
+        pairRoles([linked[0], linked[2]]).join() === ',' &&
+        pairRoles([linked[0], { ...linked[1], exerciseId: y }]).join() === ','
+    );
+  }
 
   /* 뻐근한 곳 — 그 부위는 가볍게, 까닭을 적는다 */
   const stiffFacts = (part: 'shoulder' | 'elbow') => {
@@ -6164,13 +6253,15 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   });
   check(
     '덤벨을 가진 사람의 회복날 — 장비 탓이 아니라 회복날 규칙이라고 말한다',
-    dumbbellRecovery.notes.some((n) => n.startsWith('정리에는')) &&
+    dumbbellRecovery.notes.some((n) => n.startsWith('회복에는')) &&
       !dumbbellRecovery.notes.some((n) => n.startsWith('가진 장비로')),
     dumbbellRecovery.notes.join(' / ')
   );
+  /* 짝의 뒤 운동은 앞 운동 바로 뒤에 붙으니 차례를 따지지 않는다(2026-12-08) */
+  const lead = strength.items.filter((it, i) => pairRoles(strength.items)[i] !== 'second');
   check(
-    '루틴은 어깨에서 팔꿈치 차례로 보여 준다 (부위별 보강과 같은 차례)',
-    strength.items.every(
+    '루틴은 어깨에서 팔꿈치 차례로 보여 준다 (부위별 보강과 같은 차례, 짝은 앞 운동 뒤)',
+    lead.every(
       (it, i, all) =>
         i === 0 ||
         ARMCARE_AREAS.findIndex((a) => a.key === all[i - 1].area) <=

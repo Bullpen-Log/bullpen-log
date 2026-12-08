@@ -43,6 +43,13 @@ export type Action =
 /** 좌우 각각 버티는 운동 — 한 세트에 한쪽씩 두 번 버틴다 */
 export const twoSides = (it: PlayerItem) => it.perSide && it.holdSeconds != null;
 
+/** 짝 운동의 자리 — 붙은 둘이 서로 'first' · 'second' 일 때만(교체로 한쪽이 풀렸으면 null) */
+export function partnerOf(items: PlayerItem[], i: number): number | null {
+  if (items[i]?.pair === 'first' && items[i + 1]?.pair === 'second') return i + 1;
+  if (items[i]?.pair === 'second' && items[i - 1]?.pair === 'first') return i - 1;
+  return null;
+}
+
 /** 아직 안 한 다음 운동 — 없으면 null */
 export function nextUndone(done: boolean[], from: number): number | null {
   for (let k = 1; k <= done.length; k++) {
@@ -66,11 +73,19 @@ export function reduce(s: State, a: Action, items: PlayerItem[]): State {
       /* 한쪽을 버텼다 — 세트는 반대쪽까지 해야 끝난다 */
       if (twoSides(items[i]) && s.side === 0) return { ...s, side: 1, clock: null };
       const sets = s.sets.map((n, k) => (k === i ? n + 1 : n));
-      if (sets[i] < items[i].sets) {
-        /* 아직 세트가 남았다 — 쉬는 시계. 운동 화면처럼 10분에서 자른다 */
-        const secs = Math.min(items[i].restSeconds, REST_CLOCK_LIMIT_SECONDS);
-        return { ...s, sets, side: 0, clock: secs > 0 ? { kind: 'rest', endsAt: a.at + secs * 1000, total: secs } : null };
+      /* 쉬는 시계 — 운동 화면처럼 10분에서 자른다 */
+      const secs = Math.min(items[i].restSeconds, REST_CLOCK_LIMIT_SECONDS);
+      const rest: Clock | null = secs > 0 ? { kind: 'rest', endsAt: a.at + secs * 1000, total: secs } : null;
+      /*
+       * 짝 운동(2026-12-08 김민) — 한 세트씩 번갈아: 앞 운동 한 세트 뒤 쉬지 않고 짝으로, 짝 한 세트 뒤 쉬었다 앞 운동으로. 짝을 다 했으면
+       * 혼자 하는 운동처럼. 이 운동의 마지막 세트였으면 '이 운동 끝'에 멈추지 않고 짝으로 간다(체크는 done 으로 남는다).
+       */
+      const partner = partnerOf(items, i);
+      if (partner != null && !s.done[partner]) {
+        const done = sets[i] >= items[i].sets ? s.done.map((d, k) => (k === i ? true : d)) : s.done;
+        return { ...s, sets, done, index: partner, side: 0, clock: items[i].pair === 'second' ? rest : null };
       }
+      if (sets[i] < items[i].sets) return { ...s, sets, side: 0, clock: rest };
       /* 이 운동을 마쳤다 — 여기 머문다. 체크는 아래 effect 가 남긴다 */
       const done = s.done.map((d, k) => (k === i ? true : d));
       return { ...s, sets, done, side: 0, clock: null, completed: i };

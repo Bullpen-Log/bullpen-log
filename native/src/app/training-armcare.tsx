@@ -158,7 +158,7 @@ function ArmcareGuideSheet({ open, onClose, c }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} title="암케어 안내" fit c={c}>
       <View style={{ gap: 10, paddingBottom: 8 }}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>준비 · 정리 · 강화</Text>
+        <Text style={[s.bodyBold, { color: c.ink }]}>회복 · 강화</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.cooldown}</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.strength}</Text>
         <Press
@@ -343,7 +343,7 @@ function TodayCard({
   );
   const errorLine = error ? <Text style={[s.small, st.errorBox, { color: c.danger, backgroundColor: c.dangerBg }]}>{error}</Text> : null;
   /* 다른 걸 할까요(2026-11-24) — 권한 것보다 가벼운 루틴 · 쉬기, 직접 고른 날엔 '추천대로'. 옛 서버엔 choices 가 없어 안 그린다 */
-  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '가볍게 하기', recovery: '정리만 하기', off: '오늘은 쉬기' };
+  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '가볍게 하기', recovery: '회복하기', off: '오늘은 쉬기' };
   const choiceLinks: QuietLink[] = ready
     ? (custom.choices ?? []).map((o) => ({ label: o.recommended ? '추천대로 하기' : (CHOICE_LABEL[o.choice] ?? o.label), onPress: () => void make(o.choice) }))
     : [];
