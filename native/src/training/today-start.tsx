@@ -173,7 +173,6 @@ export function TodayStart({
             accessibilityState={{ selected: kind === k.key, expanded: kind === k.key }}
             style={[
               st.tile,
-              kind != null && st.tileSmall,
               grid && st.tileGrid,
               /* 아무것도 안 골랐으면 맞춤을 옅게 앞세우고, 고른 뒤에는 고른 칸만 */
               (kind == null ? i === 0 : kind === k.key)
@@ -181,7 +180,7 @@ export function TodayStart({
                 : { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.05)}` },
             ]}
           >
-            <KindIcon k={k.key} size={kind != null ? 26 : 30} />
+            <KindIcon k={k.key} size={28} />
             <Text numberOfLines={1} adjustsFontSizeToFit style={[st.tileLabel, { color: c.ink }]}>
               {k.name}
             </Text>
@@ -622,8 +621,8 @@ const st = StyleSheet.create({
   cancel: { minHeight: 36, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '600' },
   tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, minWidth: 0, minHeight: 92, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 4 },
-  tileSmall: { minHeight: 74, gap: 6 },
+  /* 펼쳐도 크기가 그대로 — 예전 큰 칸(92)과 펼친 칸(74)의 가운데(2026-12-09 김민) */
+  tile: { flex: 1, minWidth: 0, minHeight: 83, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 4 },
   tileGrid: { flexBasis: '46%' },
   tileLabel: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3 },
   loading: { minHeight: 120, alignItems: 'center', justifyContent: 'center', gap: 4 },
