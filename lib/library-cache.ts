@@ -123,8 +123,9 @@ const exerciseRows = unstable_cache(
      :v63 — 인스타그램이 막은 운동 8개에 떠 둔 클립 표시 · 비율(scripts/library-armcare-instagram-clips-2026-12-09.mjs).
      :v64 — 3차 인스타 후보에서 고른 암케어 16개(scripts/library-armcare-instagram-3-2026-12-09.mjs).
      :v65 — 미룬 촬영 운동 넷 지움(래터럴 스텝다운 · 글루트 햄 레이즈 · 워터볼 둘, scripts/shoot-later-cleanup-2026-12-09.mjs).
-     :v66 — 같은 날 스플릿 스탠스 싱글암 체스트 플라이 · 리버스 토 워크 · 토 워크 지움(같은 스크립트). */
-  ['library:exercises:v66'],
+     :v66 — 같은 날 스플릿 스탠스 싱글암 체스트 플라이 · 리버스 토 워크 · 토 워크 지움(같은 스크립트).
+     :v67 — 워밍업 셋(폼롤러 힙 에어플레인 · 스로워스 스트레치 · 스파이더맨 런지 + 손 뻗기, scripts/library-warmup-instagram-2026-12-09.mjs). */
+  ['library:exercises:v67'],
   { tags: [LIBRARY_TAG] }
 );
 
