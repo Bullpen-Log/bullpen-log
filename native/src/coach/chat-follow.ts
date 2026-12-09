@@ -66,9 +66,9 @@ export type Topic = { icon: TopicIcon; title: string; sub: string; draft: string
 
 const BASE_TOPIC: Topic = {
   icon: 'dumbbell',
-  title: '오늘 훈련 점검',
-  sub: '오늘 기록을 기준으로 다음 훈련을 물어봐요.',
-  draft: '오늘 한 훈련을 같이 점검해 줘.',
+  title: '오늘 훈련에서 무엇을 점검할까?',
+  sub: '훈련 돌아보기',
+  draft: '오늘 훈련에서 무엇을 점검할까?',
 };
 const RECORD_TOPIC: Record<ThreadSource['kind'], { icon: TopicIcon; draft: string }> = {
   velocity: { icon: 'gauge', draft: '이 기록에서 최고와 평균 구속은 어떻게 봐야 해?' },
@@ -79,7 +79,7 @@ const RECORD_TOPIC: Record<ThreadSource['kind'], { icon: TopicIcon; draft: strin
 export function chatTopic(source: ThreadSource | null, record: { ok: true; label: string } | { ok: false } | null): Topic {
   if (source && record?.ok) {
     const r = RECORD_TOPIC[source.kind];
-    if (r) return { icon: r.icon, title: '이 기록 돌아보기', sub: record.label, draft: r.draft };
+    if (r) return { icon: r.icon, title: r.draft, sub: record.label, draft: r.draft };
   }
   return BASE_TOPIC;
 }
@@ -92,16 +92,11 @@ export const GLOW = { below: 16, height: 140 } as const;
 export const composerGlow = (focused: boolean): { blue: number; violet: number } => (focused ? { blue: 0.22, violet: 0.1 } : { blue: 0.14, violet: 0.06 });
 
 /** 첫 화면 한 문장 — 낮은 창 24/30, 높은 창 28/34 */
-export const emptyHeadlineType = (compact: boolean) => (compact ? { fontSize: 24, lineHeight: 30 } : { fontSize: 28, lineHeight: 34 });
+export const emptyHeadlineType = (compact: boolean) => (compact ? { fontSize: 20, lineHeight: 27 } : { fontSize: 22, lineHeight: 29 });
 
-export type OverflowKey = 'new' | 'rename' | 'delete' | 'settings' | 'cancel';
-
-/** 머리 [⋯] — 새 대화 · 코치 설정은 늘, 이름 바꾸기 · 이 대화 지우기는 저장된 대화만. 취소는 끝 */
-export function overflowMenu({ saved }: { saved: boolean }): { keys: OverflowKey[]; options: string[]; destructive?: number; cancel: number } {
-  const keys: OverflowKey[] = saved ? ['new', 'rename', 'delete', 'settings', 'cancel'] : ['new', 'settings', 'cancel'];
-  const LABEL: Record<OverflowKey, string> = { new: '새 대화', rename: '이름 바꾸기', delete: '이 대화 지우기', settings: '코치 설정', cancel: '취소' };
-  const del = keys.indexOf('delete');
-  return { keys, options: keys.map((k) => LABEL[k]), ...(del >= 0 ? { destructive: del } : {}), cancel: keys.length - 1 };
+export type OverflowKey = 'new' | 'rename' | 'delete' | 'settings';
+export function overflowMenu({ saved }: { saved: boolean }): OverflowKey[] {
+  return saved ? ['new', 'rename', 'settings', 'delete'] : ['new', 'settings'];
 }
 
 /** 입력 면 안 보내기 단추 — 보낼 수 있을 때만 행동 색으로 채운다 */

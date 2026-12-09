@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from '~/lib/ui';
 import { coachOwnerKey } from '~/coach/coach-rpc';
 import { dockShellNow } from '~/coach/dock-store';
+import { CoachPanels } from '~/coach/coach-panels';
 import { CoachThreadList } from '~/coach/thread-list';
 
 /**
@@ -16,7 +17,7 @@ export default function CoachChatsScreen() {
   const owner = coachOwnerKey(dockShellNow().owner ?? '');
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }}>
-      <CoachThreadList c={c} owner={owner} variant="sheet" bottomInset={inset.bottom} onDone={() => router.back()} />
+      <CoachPanels><CoachThreadList c={c} owner={owner} variant="sheet" bottomInset={inset.bottom} onDone={() => router.back()} /></CoachPanels>
     </View>
   );
 }

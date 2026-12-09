@@ -88,18 +88,18 @@ const check = (v: unknown, label: string) => {
 {
   // 12-09: 알약 두 개 → 넓은 주제 카드 한 장(아이콘 · 제목 · 한 줄 설명). 누르면 초안만 채운다
   const base = chatTopic(null, null);
-  check(base.title === '오늘 훈련 점검' && base.sub === '오늘 기록을 기준으로 다음 훈련을 물어봐요.', 'topic: one default Sinker card with title and summary line');
+  check(base.title === base.draft && base.title.endsWith('?') && base.sub === '훈련 돌아보기', 'topic: one default Sinker card with title and summary line');
   check(base.icon === 'dumbbell' && base.draft.trim().length > 0 && base.draft.length <= 500, 'topic: training icon and a sendable draft under 500');
   const rec = chatTopic({ kind: 'velocity', id: 'v' }, { ok: true, label: '10월 19일 구속 측정 · 2구' });
-  check(rec.title === '이 기록 돌아보기' && rec.sub === '10월 19일 구속 측정 · 2구' && rec.draft.includes('구속') && rec.icon === 'gauge', 'topic: a verified record shows its own prompt card instead');
-  check(chatTopic({ kind: 'velocity', id: 'v' }, { ok: false }).title === '오늘 훈련 점검', 'topic: an unavailable record falls back to the default card');
-  check(chatTopic({ kind: 'velocity', id: 'v' }, null).title === '오늘 훈련 점검', 'topic: an unchecked record shows the default card until verified');
+  check(rec.title === rec.draft && rec.sub === '10월 19일 구속 측정 · 2구' && rec.draft.includes('구속') && rec.icon === 'gauge', 'topic: a verified record shows its own prompt card instead');
+  check(chatTopic({ kind: 'velocity', id: 'v' }, { ok: false }).title === base.title, 'topic: an unavailable record falls back to the default card');
+  check(chatTopic({ kind: 'velocity', id: 'v' }, null).title === base.title, 'topic: an unchecked record shows the default card until verified');
 }
 
 // 첫 화면 제목 크기 · 머리 제목
 {
-  check(emptyHeadlineType(true).fontSize === 24 && emptyHeadlineType(true).lineHeight === 30, 'empty headline: compact 24/30');
-  check(emptyHeadlineType(false).fontSize === 28 && emptyHeadlineType(false).lineHeight === 34, 'empty headline: full 28/34');
+  check(emptyHeadlineType(true).fontSize === 20 && emptyHeadlineType(true).lineHeight === 27, 'empty headline: compact 20/27');
+  check(emptyHeadlineType(false).fontSize === 22 && emptyHeadlineType(false).lineHeight === 29, 'empty headline: full 22/29');
   check(DRAFT_TITLE === 'AI 코치' && threadTitle(false, '아무거나') === 'AI 코치', 'title: an unsaved draft reads AI 코치');
   check(threadTitle(true, '목요일 불펜 이야기') === '목요일 불펜 이야기', 'title: a saved chat shows its real title');
   check(threadTitle(true, '') === 'AI 코치', 'title: a saved chat without a title falls back');
@@ -108,10 +108,9 @@ const check = (v: unknown, label: string) => {
 // 더보기 — 새 대화 · 설정은 늘, 이름 바꾸기 · 지우기는 저장된 대화만(지우기는 빨강), 취소는 끝
 {
   const draft = overflowMenu({ saved: false });
-  check(draft.options.join('|') === '새 대화|코치 설정|취소' && draft.destructive === undefined && draft.cancel === 2, 'overflow: a draft has new chat and settings');
-  const saved = overflowMenu({ saved: true });
-  check(saved.options.join('|') === '새 대화|이름 바꾸기|이 대화 지우기|코치 설정|취소', 'overflow: a saved chat adds rename and delete');
-  check(saved.destructive === 2 && saved.cancel === 4 && saved.keys[saved.destructive] === 'delete', 'overflow: delete is destructive, cancel last');
+  check(draft.join('|') === 'new|settings', 'draft actions: new chat and settings');
+  check(overflowMenu({ saved: true }).join('|') === 'new|rename|settings|delete', 'saved chat actions: delete last and rename available');
+
 }
 
 // 보내기 단추 — 보낼 수 있을 때만 채움, 보내는 중 · 못 보냄 구분
@@ -134,7 +133,7 @@ const check = (v: unknown, label: string) => {
 // 대화 목록 서랍(12-09) — 같은 창 안에서. 작은 창은 먼저 커지고(약 260ms) 62% 쯤에 목록이 겹쳐 들어온다
 {
   const a = openDrawer(drawerClosed, 0, false);
-  check(a.state.phase === 'opening' && a.state.origin === 0, 'drawer: compact tap starts opening and remembers the compact origin');
+  check(a.state.phase === 'opening', 'drawer: compact tap starts opening');
   check(a.plan !== null && a.plan.grow && a.plan.growMs >= 260 && a.plan.growMs <= 320, 'drawer: compact grows the same sheet in one 260–320ms move');
   check(a.plan !== null && growProgressAt(a.plan.listDelay / a.plan.growMs) >= 0.6 && growProgressAt(a.plan.listDelay / a.plan.growMs) <= 0.7, 'drawer: list reveal starts when the sheet has really moved 60–70%');
   check(openDrawer(a.state, 0, false).plan === null, 'drawer: a second tap while opening is ignored');
@@ -144,12 +143,16 @@ const check = (v: unknown, label: string) => {
   check(rm.plan !== null && rm.plan.growMs === 0 && rm.plan.listDelay === 0, 'drawer: Reduce Motion skips geometry animation');
   const open = drawerOpened(a.state);
   check(open.phase === 'open' && interceptsClose(open) && !interceptsClose(drawerClosed), 'drawer: while open, close/back/outside close the list first');
-  const cancel = closeDrawer(open, 'cancel', false);
-  check(cancel.state.phase === 'closing' && cancel.plan?.restore === 0, 'drawer: cancel returns to the compact origin');
-  check(closeDrawer(open, 'pick', false).plan?.restore === 1, 'drawer: choosing a conversation stays near-full');
-  check(closeDrawer(drawerOpened(full.state), 'cancel', false).plan?.restore === 1, 'drawer: cancel from full stays full');
-  check(closeDrawer(a.state, 'cancel', false).plan?.restore === 0, 'drawer: cancelling mid-opening is allowed (interruptions)');
-  check(closeDrawer(cancel.state, 'cancel', false).plan === null && drawerDone(cancel.state).phase === 'closed', 'drawer: double close is ignored, then closed');
+  const cancel = closeDrawer(open, false);
+  check(cancel.state.phase === 'closing' && cancel.plan?.listMs === 180, 'closing changes only drawer visibility');
+  for (const state of [open, drawerOpened(full.state), a.state]) {
+    for (const reduceMotion of [true, false]) {
+      assert.deepEqual(Object.keys(closeDrawer(state, reduceMotion).plan ?? {}), ['listMs']);
+      passed++;
+    }
+  }
+  check(closeDrawer(cancel.state, false).plan === null && drawerDone(cancel.state).phase === 'closed', 'double close is ignored');
+
 }
 
 // 12-09: 작은 창이 일하는 대화 — 보내도 · 답이 와도 커지지 않는다(원문 검사: 보내기 길에 expand 가 없다)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentRef, type Ref } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
 import { TYPE, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
@@ -9,7 +9,9 @@ import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { dropCoachThread } from './chat-cache';
 import { coachRpc } from './coach-rpc';
-import { confirmDeleteThread, promptRename } from './thread-actions';
+import { useThreadActions } from './thread-actions';
+import { useCoachPanels } from './coach-panels';
+import { CoachMark } from './coach-mark';
 import { useThreadStore } from './thread-store';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
@@ -41,6 +43,8 @@ export function CoachThreadList({
   onDone,
   onClose,
   bottomInset = 0,
+  onSettings,
+  onRename,
   titleRef,
 }: {
   c: Palette;
@@ -50,9 +54,13 @@ export function CoachThreadList({
   onClose?: () => void;
   bottomInset?: number;
   /** 서랍이 열릴 때 화면 읽기 초점을 받을 제목 */
+  onSettings?: () => void;
+  onRename?: (id: string, title: string) => void;
   titleRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const store = useThreadStore(owner);
+  const panels = useCoachPanels();
+  const actions = useThreadActions();
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -77,17 +85,8 @@ export function CoachThreadList({
   const leaveDraft = (then: () => void) => {
     const cur = store.open();
     if (!cur || !store.isBusyDraft(cur)) return then();
-    Alert.alert('보내지 않은 글이 있어요', '다른 대화로 가면 쓰던 글은 사라져요.', [
-      { text: '머무르기', style: 'cancel' },
-      {
-        text: '떠나기',
-        style: 'destructive',
-        onPress: () => {
-          store.forget(cur);
-          then();
-        },
-      },
-    ]);
+    panels.show({ kind: 'form', title: '보내지 않은 글이 있어요', detail: '다른 대화로 가면 쓰던 글은 사라져요.', submit: '떠나기', danger: true,
+      apply: () => { store.forget(cur); then(); } });
   };
   const pick = (id: string) => {
     /* 지금 열린 대화를 다시 고르면 쓰던 글을 묻지 않고 그대로 돌아간다 */
@@ -103,25 +102,19 @@ export function CoachThreadList({
       store.newDraft();
       onDone('new');
     });
-  const menu = (t: Row) =>
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: t.title, options: ['이름 바꾸기', '이 대화 지우기', '취소'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-      (i) => {
-        if (i === 0)
-          void promptRename(t.id, t.title).then((title) => {
-            if (title) setList((cur) => cur?.map((x) => (x.id === t.id ? { ...x, title } : x)) ?? cur);
-          });
-        if (i === 1)
-          void confirmDeleteThread(t.id).then((done) => {
-            if (!done) return;
-            dropCoachThread(owner, t.id);
-            /* 열린 대화를 지웠으면 코치 창은 새 초안으로(저장소가 알린다) */
-            store.forget(t.id);
-            setList((cur) => cur?.filter((x) => x.id !== t.id) ?? cur);
-            toast('대화를 지웠어요');
-          });
-      }
-    );
+  const menu = (t: Row) => panels.show({ kind: 'menu', title: t.title, choices: [
+    { label: '이름 바꾸기', icon: 'pencil', run: () => actions.rename(t.id, t.title, (title) => {
+      setList(cur => cur?.map(row => row.id === t.id ? { ...row, title } : row) ?? cur);
+      onRename?.(t.id, title);
+      dropCoachThread(owner, t.id);
+    }) },
+    { label: '이 대화 지우기', icon: 'trash2', danger: true, run: () => actions.remove(t.id, () => {
+      dropCoachThread(owner, t.id);
+      store.forget(t.id);
+      setList(cur => cur?.filter(row => row.id !== t.id) ?? cur);
+      toast('대화를 지웠어요');
+    }) },
+  ] });
 
   const drawer = variant === 'drawer';
   const search = (
@@ -146,9 +139,9 @@ export function CoachThreadList({
         {drawer ? (
           <View style={st.drawerRow}>
             <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
-              <Text style={[TYPE.card, { color: c.ink }]}>대화</Text>
+              <CoachMark size={22} /><Text style={[TYPE.card, { color: c.ink }]}>코치 대화</Text>
             </View>
-            {/* 목록 닫기(R3) — 목록만 닫고 열기 전 높이 · 대화 · 굴린 자리 · 쓰던 글로 돌아간다 */}
+            {/* 목록 닫기(R3) — 목록만 닫고 큰 창에서 보던 대화로 돌아간다 */}
             <Press accessibilityRole="button" accessibilityLabel="목록 닫기" accessibilityHint="대화로 돌아가요" onPress={onClose} style={[st.drawerClose, { backgroundColor: c.chip }]}>
               <Icon name="x" size={18} color={c.muted} />
             </Press>
@@ -175,9 +168,9 @@ export function CoachThreadList({
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
           ListEmptyComponent={
-            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '아직 대화가 없어요.'}</Text>
+            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '첫 질문을 보내면 여기에 대화가 쌓여요.'}</Text>
           }
-          ListFooterComponent={<Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text>}
+          ListFooterComponent={list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
           renderItem={({ item }) => (
             <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
           )}
@@ -192,6 +185,8 @@ export function CoachThreadList({
             <Icon name="pencil" size={16} color={c.onAction} />
             <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
           </Press>
+          {onSettings && <Press accessibilityRole="button" accessibilityLabel="코치 설정" onPress={onSettings}
+            style={[st.drawerClose, { backgroundColor: c.chip }]}><Icon name="settings" size={19} color={c.ink} /></Press>}
         </View>
       ) : null}
     </View>
@@ -231,7 +226,7 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
 
 const st = StyleSheet.create({
   drawerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  drawerHead: { flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  drawerHead: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
   drawerClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   searchInput: { flex: 1, minHeight: 44, fontSize: 16 },
@@ -240,6 +235,6 @@ const st = StyleSheet.create({
   rowCompact: { minHeight: 52, paddingVertical: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  pinned: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  pinned: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   newChat: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 22 },
 });

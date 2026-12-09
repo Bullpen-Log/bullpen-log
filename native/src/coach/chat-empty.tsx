@@ -12,9 +12,9 @@ import { emptyHeadlineType, type Topic } from './chat-follow';
  */
 export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: boolean; topic: Topic; onPick: (t: Topic) => void }) {
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: compact ? 16 : 20, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
       <Text accessibilityRole="header" style={[st.headline, emptyHeadlineType(compact), { color: c.ink }]}>
-        오늘 어떤 훈련을 했나요?
+        오늘은 무엇을 함께 볼까요?
       </Text>
       <Press
         select
@@ -26,10 +26,11 @@ export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: 
         <View style={[st.icon, { backgroundColor: c.skyTint }]}>
           <Icon name={topic.icon} size={18} color={c.skyStrong} />
         </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[st.title, { color: c.ink }]}>{topic.title}</Text>
+        <View style={{ flex: 1, gap: 3 }}>
           <Text style={[st.sub, { color: c.muted }]}>{topic.sub}</Text>
+          <Text style={[st.title, { color: c.ink }]}>{topic.title}</Text>
         </View>
+        <Icon name="arrow-up-right" size={16} color={c.muted} />
       </Press>
     </View>
   );
@@ -58,9 +59,9 @@ export function useQuietSurface(c: Palette): boolean {
 }
 
 const st = StyleSheet.create({
-  headline: { fontWeight: '700', letterSpacing: -0.6 },
+  headline: { fontWeight: '600', letterSpacing: -0.5, textAlign: 'center' },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, borderCurve: 'continuous' },
   icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  title: { ...TYPE.body, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  title: { ...TYPE.body, fontSize: 16, lineHeight: 21, fontWeight: '600' },
   sub: { fontSize: 13, lineHeight: 18 },
 });

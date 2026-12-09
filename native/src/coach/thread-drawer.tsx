@@ -28,6 +28,9 @@ export function ThreadDrawer({
   reduceMotion,
   onCancel,
   onDone,
+  onSettings,
+  bottomInset,
+  onRename,
   titleRef,
 }: {
   c: Palette;
@@ -37,6 +40,9 @@ export function ThreadDrawer({
   reduceMotion: boolean;
   onCancel: () => void;
   onDone: (why: ThreadListDone) => void;
+  onSettings: () => void;
+  bottomInset: number;
+  onRename: (id: string, title: string) => void;
   titleRef: Ref<ComponentRef<typeof View>>;
 }) {
   const theme = useTheme();
@@ -69,7 +75,7 @@ export function ThreadDrawer({
           panel,
         ]}
       >
-        <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} onClose={onCancel} titleRef={titleRef} />
+        <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} onClose={onCancel} onSettings={onSettings} bottomInset={bottomInset} onRename={onRename} titleRef={titleRef} />
       </Animated.View>
     </View>
   );
