@@ -9,6 +9,7 @@ import { TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGrabProps } from '~/shell/scroll-lock';
+import { useExerciseVideoNavigationGuard } from '~/workout/exercise-video-visibility';
 
 /**
  * 부위 설명(2026-12-09 김민 시안 2판) — 그 부위로 확대한 3D 근육 그림 · 근육 칩 · 짧은 글.
@@ -119,6 +120,8 @@ function Area3D({ area, pick, onPick, c }: { area: ArmcareAreaKey; pick: string 
   const [ready, setReady] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [gone, setGone] = useState(false);
+  /* iOS 26 의 화면 어디서든 밀면 뒤로 가는 동작이 3D 돌리기를 가로챘다(2026-12-09 김민) — 3D 가 있는 동안 그 동작만 끈다. 왼쪽 끝 쓸기 · ‹ 단추는 그대로 */
+  useExerciseVideoNavigationGuard(!gone);
   const url = `${SITE_URL}/embed/muscle?a=${encodeURIComponent(area)}&bg=${encodeURIComponent(c.page)}`;
   useEffect(() => {
     if (ready) web.current?.injectJavaScript(`window.__musclePick&&window.__musclePick(${JSON.stringify(pick)});true;`);
