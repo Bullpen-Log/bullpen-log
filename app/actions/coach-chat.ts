@@ -4,19 +4,22 @@ import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record
 import {
   MAIN_TITLE,
   adoptLooseMessages,
+  clearMarkOf,
   clearThreads,
   deleteThread,
+  dropAllThreads,
   ensureMain,
   findMain,
   findPlainThread,
   lockCoachChat,
   findReplay,
-  pendingSeat,
   findSourceThread,
   legacyView,
   listThreads,
-  persistTurn,
-  plainThreadFor,
+  openSeat,
+  requestCleared,
+  saveTurnChecked,
+  seatBlock,
   clearThreadSource,
   renameThread,
   threadHistory,
@@ -94,6 +97,8 @@ const KEEP_DAYS = 30;
 const MAX_TEXT = 500;
 /** 지운 대화로 늦게 온 보내기 · 그새 지운 대화 */
 const GONE_TEXT = '이 대화는 지워졌어요.';
+/** 대화를 지운 뒤 늦게 끝난 보내기 · 같은 번호로 다시 보낸 것(2026-12-09 R2) — 저장하지 않는다 */
+const CLEARED_TEXT = '대화를 지운 뒤라 이 말은 남기지 않았어요. 필요하면 다시 보내 주세요.';
 /** 같은 보내기가 아직 답을 쓰는 중일 때 */
 const BUSY_TEXT = '아직 답을 쓰는 중이에요. 잠시 뒤 다시 눌러 주세요.';
 
@@ -284,11 +289,12 @@ export async function loadCoachThreads(): Promise<
 /** 대화 하나 — loadCoachChat 과 같은 칸 + 그 대화(제목 · 기록) + 기록 확인(서버가 지금 다시 본다) */
 export async function loadCoachThread(id: unknown) {
   const user = await requireUser();
-  if (!(await activeCoach(user))) return { ok: false as const, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
-  if (!isUuid(id)) return { ok: false as const, error: '대화를 찾을 수 없어요.' };
-  await adoptLoose(user.id);
+  /* 막힘(코치 전 · 접근)과 없는 대화(지움 · AI 끄기 뒤 옛 메인)를 가른다(R2) — 없으면 지금 메인 번호를 함께 줘서 앱이 한 번에 옮겨 간다 */
+  if (!(await activeCoach(user))) return { ok: false as const, error: '코치를 시작한 뒤에 쓸 수 있어요.', missing: false, mainId: null };
+  if (!isUuid(id)) return { ok: false as const, error: '대화를 찾을 수 없어요.', missing: true, mainId: null };
+  const mainNow = await adoptLoose(user.id);
   const thread = await prisma.coachThread.findFirst({ where: { id, userId: user.id }, select: { id: true, title: true, source: true, mainOf: true } });
-  if (!thread) return { ok: false as const, error: GONE_TEXT };
+  if (!thread) return { ok: false as const, error: GONE_TEXT, missing: true, mainId: mainNow };
   const main = thread.mainOf != null;
   const source = readSource(thread.source);
   const [{ gate, consented }, timeline, profile, label] = await Promise.all([
@@ -383,8 +389,8 @@ export async function revokeCoachAi(): Promise<{ ok: true }> {
   await prisma.$transaction(async tx => {
     await lockCoachChat(tx, user.id);
     await tx.analysisConsent.updateMany({ where: { userId: user.id, purpose: COACH_AI_PURPOSE, revokedAt: null }, data: { revokedAt: new Date() } });
-    await tx.coachMessage.deleteMany({ where: { userId: user.id } });
-    await tx.coachThread.deleteMany({ where: { userId: user.id } });
+    /* 모든 대화(메인까지) · 마디를 지우고 지우기 세대를 올린다(R2) — 끄기 전에 시작한 늦은 답 · 같은 번호 다시 보내기는 저장되지 않는다 */
+    await dropAllThreads(tx, user.id);
     await tx.coachGoal.deleteMany({ where: { userId: user.id } });
   });
   return { ok: true };
@@ -569,10 +575,6 @@ const FALLBACK = {
 
 /** 보내기 꼬리(2026-12-07 대화 여러 개) — 대화 번호 · 보내기 번호(앱이 만든 uuid) · 아직 저장 안 된 새 대화인가. 없으면 옛 앱 */
 type SendOpts = { threadId: string; requestId: string; newThread: boolean };
-type Persisted =
-  | { kind: 'replay'; replay: { threadId: string; coachId: string; text: string; act: unknown } }
-  | { kind: 'saved'; id: string; threadId: string }
-  | { kind: 'gone' };
 function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
   if (raw === undefined || raw === null) return null;
   if (typeof raw !== 'object') return 'bad';
@@ -588,7 +590,7 @@ function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
 export async function sendCoachMessage(
   text: unknown, source?: unknown, opts?: unknown
 ): Promise<
-  | { ok: true; blocked: string; pending?: true }
+  | { ok: true; blocked: string; pending?: true; cleared?: true; gone?: true; mainId?: string }
   | { ok: true; reply: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; messageId: string; left: number; threadId?: string }
   | { error: string }
 > {
@@ -604,18 +606,26 @@ export async function sendCoachMessage(
   if (said.length > MAX_TEXT) return { error: `${MAX_TEXT}자 안으로 적어 주세요.` };
   const o = readSendOpts(opts);
   if (o === 'bad') return { error: '다시 보내 주세요.' };
+  /*
+   * 지우기 세대(2026-12-09 R2) — 이 보내기를 시작한 때를 남긴다(옛 앱은 그냥 대화 = 메인). 자리를 잡을 때 · 답을 저장할 때 사용자 잠금 안에서 다시 봐서,
+   * 그 사이 모두 지우기 · 메인 비우기 · AI 끄기가 있었으면 늦게 끝난 답을 저장하지 않는다(지운 마디가 되살아나지 않게)
+   */
+  const startMark = await clearMarkOf(prisma, user.id, o ? o.threadId : await findPlainThread(prisma, user.id, new Date()));
   /* 연결이 끊긴 뒤 다시 보낸 것 — 이미 저장됐으면 AI 를 다시 부르지 않는다(값 · 마디 두 번 막기). 남은 마디 수는 그대로 */
   if (o) {
     const saved = await findReplay(prisma, user.id, o.requestId);
     if (saved) return replayResult(user, saved);
+    /* 지우기 전에 자리를 잡은 번호로 다시 보낸 것 — 기록 · AI 를 부르기 전에 막는다 */
+    if (await requestCleared(prisma, user.id, o.requestId, startMark)) return { ok: true, blocked: CLEARED_TEXT, cleared: true };
   }
-  await adoptLoose(user.id);
+  const mainNow = await adoptLoose(user.id);
   /* 이 마디가 쓸 기록 — 있는 대화는 그 대화에 붙은 기록(앱이 보낸 것 아님), 새 대화는 앱이 보낸 기록, 옛 앱은 보낸 그대로(저장 안 함) */
   let src: unknown = source;
   if (o) {
     const stored = await threadSource(prisma, user.id, o.threadId);
     if (stored === 'missing') {
-      if (!o.newThread) return { ok: true, blocked: GONE_TEXT };
+      /* 지운 대화(다른 기기 · AI 끄기 뒤 옛 메인) — 지금 메인 번호를 함께 줘서 앱이 쓰던 글을 새 메인으로 옮기게 한다(R2) */
+      if (!o.newThread) return { ok: true, blocked: GONE_TEXT, gone: true, mainId: mainNow };
       /* 앱 rpc 는 빠진 인자를 null 로 보낸다 — null 은 '기록 없음' */
       src = source == null ? undefined : (readSource(source) ?? 'bad');
     } else {
@@ -641,18 +651,18 @@ export async function sendCoachMessage(
   const seat = await prisma.$transaction(
     async (tx) => {
       await lockCoachChat(tx, user.id);
-      /* 같은 보내기가 아직 답을 쓰는 중(연결이 끊겨 앱이 다시 보낸 것) — 두 번째 AI 부르기 · 하루 마디를 쓰지 않는다 */
-      if (o && (await pendingSeat(tx, user.id, o.requestId, new Date()))) return { busy: true } as const;
+      /* 시작한 뒤 지웠으면 · 지우기 전 번호로 다시 보냈으면 막는다(R2). 같은 보내기가 아직 답을 쓰는 중이면 두 번째 AI 부르기 · 하루 마디를 쓰지 않는다 */
+      const held = await seatBlock(tx, user.id, { requestId: o?.requestId ?? null, start: startMark, now: new Date() });
+      if (held === 'cleared') return { cleared: true } as const;
+      if (held === 'busy') return { busy: true } as const;
       const { gate, grantId } = await gateFor(user, tx);
       if (!gate.ok) return { blocked: gate.why } as const;
-      const log = await tx.coachLog.create({
-        data: { userId: user.id, kind: 'chat', model: COACH_MODEL_CHAT, ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0, requestId: o?.requestId ?? null },
-        select: { id: true },
-      });
-      return { left: gate.left, logId: log.id, grantId } as const;
+      const logId = await openSeat(tx, user.id, { requestId: o?.requestId ?? null, start: startMark, model: COACH_MODEL_CHAT });
+      return { left: gate.left, logId, grantId } as const;
     },
     { maxWait: 10_000, timeout: 15_000 }
   );
+  if (seat.cleared) return { ok: true, blocked: CLEARED_TEXT, cleared: true };
   if (seat.busy) return { ok: true, blocked: BUSY_TEXT, pending: true };
   if (seat.blocked) return { ok: true, blocked: AI_BLOCK_TEXT[seat.blocked] };
 
@@ -690,32 +700,29 @@ export async function sendCoachMessage(
   const reply = safeReply ?? said0;
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply ? cards : [];
-  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async (tx): Promise<Persisted | null> => {
+  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
     if (!(await stillAllowed(tx))) return null;
-    /* 같은 번호가 그새 저장됐으면(두 번 누름이 동시에) 그것을 돌려준다 — 유일 열쇠에 부딪히지 않게 */
-    const again = o ? await findReplay(tx, user.id, o.requestId) : null;
-    if (again) return { kind: 'replay', replay: again };
-    const now = new Date();
-    const threadId = o ? o.threadId : await plainThreadFor(tx, user.id, now);
-    const r = await persistTurn(tx, user.id, {
-      threadId,
-      newThread: o ? o.newThread : true,
+    /* 시작한 뒤 지웠으면 저장하지 않는다(R2) · 같은 번호가 그새 저장됐으면(두 번 누름이 동시에) 그것을 돌려준다 — 유일 열쇠에 부딪히지 않게 */
+    return saveTurnChecked(tx, user.id, {
+      start: startMark,
       requestId: o?.requestId ?? null,
+      threadId: o ? o.threadId : null,
+      newThread: o ? o.newThread : true,
       said,
       reply,
       act: kept.length ? cardsJson(kept) : undefined,
       source: o && typeof src === 'object' && src != null ? (src as ThreadSource) : null,
-      now,
+      now: new Date(),
     });
-    return r.ok ? { kind: 'saved', id: r.coachId, threadId } : { kind: 'gone' };
   });
   if (!saved) return { ok: true, blocked: '대화 중 동의 상태가 바뀌었어요. 설정을 확인하고 다시 시도해 주세요.' };
+  if (saved.kind === 'cleared') return { ok: true, blocked: CLEARED_TEXT, cleared: true };
   if (saved.kind === 'replay') return replayResult(user, saved.replay);
-  if (saved.kind === 'gone') return { ok: true, blocked: GONE_TEXT };
+  if (saved.kind !== 'saved') return { ok: true, blocked: GONE_TEXT, gone: true, mainId: (await findMain(prisma, user.id)) ?? mainNow };
   const [shown] = await markLogged(user.id, [{ act: null, cards: kept.map(shownCard) }]);
   revalidatePath('/coach');
-  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: shown.cards, messageId: saved.id, left: Math.max(0, seat.left - 1), threadId: saved.threadId };
+  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: shown.cards, messageId: saved.coachId, left: Math.max(0, seat.left - 1), threadId: saved.threadId };
 }
 
 /** 이미 저장된 답을 보내기 결과 모양으로 — 남은 마디 수는 지금 값 그대로(이 마디는 이미 세어졌다) */

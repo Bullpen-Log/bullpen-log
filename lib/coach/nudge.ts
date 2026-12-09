@@ -8,7 +8,7 @@
 import { goalCardOf, type CoachGoalState, type GoalLog } from '@/lib/coach/goal';
 import { withJosa } from '@/lib/korean';
 import type { CoachAct } from '@/lib/coach/act';
-import { COACH_NAMES, effectiveStyle, type CoachStyle } from '@/lib/coach/style';
+import { COACH_NAMES, effectiveStyle, type CoachId, type CoachStyle, type Speech } from '@/lib/coach/style';
 
 /** 하루(한국 날짜) 먼저 거는 말 상한 — 주간 돌아보기 알림은 안 센다 */
 export const NUDGE_DAILY_CAP = 2;
@@ -18,16 +18,27 @@ export const NUDGE_TITLE = '코치';
 export const NUDGE_TITLES: readonly string[] = [NUDGE_TITLE, ...Object.values(COACH_NAMES)];
 /** 새 알림 제목 — 지금 고른 코치(알림 미리보기에 몸 상태 낱말이 없는 이름만) */
 export const nudgeTitleOf = (s: CoachStyle) => effectiveStyle(s).name;
-/** 대화에 남길 말 — 반말을 고른 코치면 반말 글(있을 때만, 몸 상태 말은 검토한 한 가지 글 그대로) */
-export const nudgeChatText = (chat: { text: string; casual?: string }, s: CoachStyle) => (effectiveStyle(s).speech === 'casual' && chat.casual ? chat.casual : chat.text);
+/**
+ * 대화에 남길 말 — 코치마다 · 말투마다 검토한 글이 있으면 그 글(2026-12-09 R2, 보통 먼저 거는 말), 없으면 반말을 고른 코치의 반말 글, 아니면 기본 글.
+ * 몸 상태 말(통증)은 코치별 글을 두지 않는다 — 검토한 한 가지 글 그대로. 김강단 강한 표현은 정해진 글을 바꾸지 않는다(AI 답에만).
+ */
+export const nudgeChatText = (chat: { text: string; casual?: string; styled?: StyledText }, s: CoachStyle) => {
+  const e = effectiveStyle(s);
+  return chat.styled?.[s.coach]?.[e.speech] ?? (e.speech === 'casual' && chat.casual ? chat.casual : chat.text);
+};
+/** 코치마다 · 말투마다 정해진 글 */
+export type StyledText = Partial<Record<CoachId, Record<Speech, string>>>;
 
 export type Nudge = {
   /** 폰 알림 글(잠금 화면에 보인다) — 같은 날 같은 글은 다시 안 보낸다 */
   push: string;
   /** 누르면 — 목표는 코치 탭(목표 카드가 거기서 답을 받는다) · 대화 말은 대화 창 */
   link: '/coach' | '/coach-chat';
-  /** 대화(메인)에 코치 말로 남길 글 · 단추(있으면 AI 동의 · 건강 동의가 있을 때만 보낸다). casual — 반말을 고른 코치의 글(몸 상태 말은 없음) */
-  chat?: { text: string; casual?: string; act: CoachAct | null };
+  /**
+   * 대화(메인)에 코치 말로 남길 글 · 단추(있으면 AI 동의 · 건강 동의가 있을 때만 보낸다). casual — 반말을 고른 코치의 글(몸 상태 말은 없음).
+   * styled — 코치마다 · 말투마다 검토한 글(R2, 보통 먼저 거는 말만). 폰 알림 글(push) · 단추 · 누르면 가는 곳은 코치와 상관없이 같다
+   */
+  chat?: { text: string; casual?: string; styled?: StyledText; act: CoachAct | null };
   /** 몸을 지키는 말(통증) — 하루 상한을 안 센다(목표 알림 둘이 먼저 나간 날에도 간다). 같은 글 하루 한 번은 그대로 */
   safety?: true;
   /** 대화 말에 건강정보가 들었다(통증) — 건강 동의도 있어야 보낸다. 없으면 AI 동의만 */
@@ -104,19 +115,68 @@ export function recheckNudge(x: RecheckInput | null, today: string, lastSentOn: 
   if (!doneNoCheck && gap < RECHECK_EVERY_DAYS) return null;
   const weeks = Math.floor(gap / 7);
   const since = Math.max(1, Math.floor(dayGap(x.startedOn, today) / 7));
-  const head = doneNoCheck
-    ? '메커니즘 처방을 다 마쳤어요. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어요.'
-    : `마지막 3D 동작 분석이 ${weeks}주 전이에요. 처방을 시작한 지 ${since}주 됐으니 다시 찍어 처음과 견줘 볼까요?`;
-  const headCasual = doneNoCheck
-    ? '메커니즘 처방을 다 마쳤어. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어.'
-    : `마지막 3D 동작 분석이 ${weeks}주 전이야. 처방을 시작한 지 ${since}주 됐으니 다시 찍어서 처음과 견줘 볼까?`;
   return {
     push: RECHECK_PUSH,
     link: '/coach-chat',
-    chat: {
-      text: `${head} 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.`,
-      casual: `${headCasual} 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.`,
-      act: { kind: 'open', screen: 'lab' },
+    chat: { ...recheckTexts(doneNoCheck, weeks, since), act: { kind: 'open', screen: 'lab' } },
+  };
+}
+
+/** 찍는 법 · 잇는 법(모든 코치가 같은 사실) */
+const CAPTURE = { polite: '처음과 같은 자리 · 배율로 찍고', casual: '처음과 같은 자리 · 배율로 찍고' } as const;
+const CONNECT = {
+  polite: "분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.",
+  casual: "분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.",
+} as const;
+
+/**
+ * 3D 다시 재기 글(2026-12-09 R2) — 같은 사실(처방을 마쳤나 · 마지막 3D 가 몇 주 전 · 처방 몇 주째)과 같은 찍는 법 · 잇는 법을, 코치마다 다른 무게로.
+ * AI 코치: 지금 그대로(고르게) · 김강단: 미루기 쉬운 일이라 다음 불펜에 한 번만, 첫 행동 하나 · 박응원: 이어 온 노력(횟수 · 기간 — 실력이 늘었다고는 안 한다)
+ * · 최분석: 본 것과 아직 모르는 것을 가르고 확인할 것 하나. 좋아졌다 · 나빠졌다는 어느 코치도 말하지 않는다(비교는 메커니즘 화면 몫). AI 아님 · 돈 안 듦.
+ */
+function recheckTexts(doneNoCheck: boolean, weeks: number, since: number): { text: string; casual: string; styled: StyledText } {
+  const ai = {
+    polite: doneNoCheck
+      ? `메커니즘 처방을 다 마쳤어요. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어요. ${CAPTURE.polite}, ${CONNECT.polite}`
+      : `마지막 3D 동작 분석이 ${weeks}주 전이에요. 처방을 시작한 지 ${since}주 됐으니 다시 찍어 처음과 견줘 볼까요? ${CAPTURE.polite}, ${CONNECT.polite}`,
+    casual: doneNoCheck
+      ? `메커니즘 처방을 다 마쳤어. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어. ${CAPTURE.casual}, ${CONNECT.casual}`
+      : `마지막 3D 동작 분석이 ${weeks}주 전이야. 처방을 시작한 지 ${since}주 됐으니 다시 찍어서 처음과 견줘 볼까? ${CAPTURE.casual}, ${CONNECT.casual}`,
+  };
+  const head = doneNoCheck
+    ? {
+        kang: ['메커니즘 처방은 다 마쳤는데 다시 찍은 3D 동작 분석이 아직 없어요.', '메커니즘 처방은 다 마쳤는데 다시 찍은 3D 동작 분석이 아직 없어.'],
+        park: ['메커니즘 처방을 끝까지 마쳤어요. 꾸준히 이어 온 거예요.', '메커니즘 처방을 끝까지 마쳤어. 꾸준히 이어 온 거야.'],
+        choi: [
+          '처방은 다 마쳤고, 그 뒤에 찍은 3D 동작 분석은 아직 없어요. 그래서 처방 전후로 동작이 달라졌는지는 지금 기록으로는 알 수 없어요.',
+          '처방은 다 마쳤고, 그 뒤에 찍은 3D 동작 분석은 아직 없어. 그래서 처방 전후로 동작이 달라졌는지는 지금 기록으로는 알 수 없어.',
+        ],
+      }
+    : {
+        kang: [`마지막 3D 동작 분석이 ${weeks}주 전이에요.`, `마지막 3D 동작 분석이 ${weeks}주 전이야.`],
+        park: [`처방을 시작하고 ${since}주 동안 드릴을 이어 왔어요.`, `처방을 시작하고 ${since}주 동안 드릴을 이어 왔어.`],
+        choi: [
+          `마지막 3D 동작 분석은 ${weeks}주 전이고, 처방은 ${since}주째예요. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어요.`,
+          `마지막 3D 동작 분석은 ${weeks}주 전이고, 처방은 ${since}주째야. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어.`,
+        ],
+      };
+  return {
+    text: ai.polite,
+    casual: ai.casual,
+    styled: {
+      ai,
+      kang: {
+        polite: `${head.kang[0]} 다시 찍기는 미루기 쉬워요. 다음 불펜 때 한 번만 찍어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
+        casual: `${head.kang[1]} 다시 찍기는 미루기 쉬워. 다음 불펜 때 한 번만 찍자. ${CAPTURE.casual}, ${CONNECT.casual}`,
+      },
+      park: {
+        polite: `${head.park[0]} 지금 한 번 찍어 두면 그동안 해 온 것을 처음 것과 나란히 볼 수 있어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
+        casual: `${head.park[1]} 지금 한 번 찍어 두면 그동안 해 온 걸 처음 것과 나란히 볼 수 있어. ${CAPTURE.casual}, ${CONNECT.casual}`,
+      },
+      choi: {
+        polite: `${head.choi[0]} 확인할 것은 하나예요. ${CAPTURE.polite} 견줄 수 있게, ${CONNECT.polite}`,
+        casual: `${head.choi[1]} 확인할 건 하나야. ${CAPTURE.casual} 견줄 수 있게, ${CONNECT.casual}`,
+      },
     },
   };
 }

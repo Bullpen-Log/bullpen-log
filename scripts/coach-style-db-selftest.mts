@@ -5,6 +5,8 @@
  * 2) 메인 고르기 · 만들기 · 주제 대화 분리 · 지우기 범위 · 옛 앱 · 30일 정리
  * 3) 코치 설정 저장 — 기본값 · 바꾼 칸만 · 사람마다 따로
  * 4) 코치가 먼저 거는 말은 메인으로
+ * 5) R2 — 지운 뒤 늦게 끝난 답 · 같은 번호로 다시 보낸 것은 저장하지 않는다(보내기가 실제로 쓰는 자리 잡기 · 저장 함수 그대로)
+ * 6) R2 — 오래된 메인 + 더 새 주제 대화 200개가 넘어도 목록에 메인이 늘 들어간다
  * 실행: npm run coach-style:db-test
  */
 import assert from 'node:assert/strict';
@@ -23,6 +25,7 @@ const env = { ...process.env, DIRECT_URL: 'postgresql://none@127.0.0.1:1/none' }
 const schemaSql = (schemaPath: string) =>
   execSync(`npx prisma migrate diff --from-empty --to-schema ${schemaPath} --script`, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] });
 const MIGRATION = 'prisma/migrations/20261209120000_coach_account_style/migration.sql';
+const MIGRATION_R2 = 'prisma/migrations/20261209180000_coach_clear_generation/migration.sql';
 const BASE = '74168182';
 
 // ── 1) 마이그레이션 — 바로 앞 스키마(가장 오래 지원하는 줄 모양)에서 ─────────────────────
@@ -31,7 +34,9 @@ const BASE = '74168182';
   const prev = join(dir, 'schema-prev.prisma');
   writeFileSync(prev, execSync(`git show ${BASE}:prisma/schema.prisma`, { encoding: 'utf8' }));
   const sql = readFileSync(MIGRATION, 'utf8');
-  check(!/DROP|RENAME|ALTER COLUMN|NOT NULL(?! DEFAULT)/i.test(sql.replace(/--.*$/gm, '')), 'migration is additive only (no drop, rename, retype or required column)');
+  const sqlR2 = readFileSync(MIGRATION_R2, 'utf8');
+  for (const [name, q] of [['account style', sql], ['clear generation', sqlR2]] as const)
+    check(!/DROP|RENAME|ALTER COLUMN|NOT NULL(?! DEFAULT)/i.test(q.replace(/--.*$/gm, '')), `${name} migration is additive only (no drop, rename, retype or required column)`);
   const pg = await PGlite.create();
   try {
     await pg.exec(schemaSql(prev));
@@ -39,12 +44,18 @@ const BASE = '74168182';
     await pg.exec(`INSERT INTO "CoachProfile" ("id","userId","answers","status","updatedAt") VALUES ('p1','u1','{}','active',now())`);
     await pg.exec(`INSERT INTO "CoachThread" ("id","userId","title","kind","lastActiveAt") VALUES ('t1','u1','옛 제목','chat','2026-12-01T00:00:00Z'),('t2','u2','다른 사람','chat','2026-12-02T00:00:00Z')`);
     await pg.exec(`INSERT INTO "CoachMessage" ("id","userId","role","text","threadId") VALUES ('m1','u1','user','안녕','t1')`);
+    await pg.exec(`INSERT INTO "CoachLog" ("id","userId","kind","model","ok","ms","requestId") VALUES ('l1','u1','chat','m',true,10,'old-req')`);
     await pg.exec(sql);
-    const prof = (await pg.query<{ style: unknown; nudges: boolean }>(`SELECT "style","nudges" FROM "CoachProfile" WHERE "id"='p1'`)).rows[0];
+    await pg.exec(sqlR2);
+    const prof = (await pg.query<{ style: unknown; nudges: boolean; chatGen: number }>(`SELECT "style","nudges","chatGen" FROM "CoachProfile" WHERE "id"='p1'`)).rows[0];
     check(prof.style === null && prof.nudges === true, 'old profile row keeps its values, style starts empty (= AI 코치 polite)');
+    check(prof.chatGen === 0, 'old profile row starts at clear generation 0');
+    const log = (await pg.query<{ threadId: string | null; chatGen: number | null; ok: boolean }>(`SELECT "threadId","chatGen","ok" FROM "CoachLog" WHERE "id"='l1'`)).rows[0];
+    check(log.ok === true && log.threadId === null && log.chatGen === null, 'old send log keeps its values, generation columns empty (old seats are never treated as cleared)');
     const t1 = (await pg.query<{ title: string; mainOf: string | null }>(`SELECT "title","mainOf" FROM "CoachThread" WHERE "id"='t1'`)).rows[0];
     check(t1.title === '옛 제목' && t1.mainOf === null, 'old thread keeps title, no main chosen by migration (chosen lazily under the user lock)');
     check((await pg.query(`SELECT 1 FROM "CoachMessage" WHERE "id"='m1' AND "threadId"='t1'`)).rows.length === 1, 'old message untouched');
+    check((await pg.query<{ clearGen: number }>(`SELECT "clearGen" FROM "CoachThread" WHERE "id"='t1'`)).rows[0].clearGen === 0, 'old thread starts at clear generation 0');
     await pg.exec(`UPDATE "CoachThread" SET "mainOf"='u1' WHERE "id"='t1'`);
     let dup = false;
     try {
@@ -58,6 +69,9 @@ const BASE = '74168182';
     // 되돌리기 — 옛 코드는 새 칸을 모른다: 옛 스키마의 칸만으로 읽고 쓴다
     await pg.exec(`INSERT INTO "CoachThread" ("id","userId","title","kind") VALUES ('t4','u1','옛 앱이 만든 대화','chat')`);
     check((await pg.query(`SELECT "id","title","kind","source" FROM "CoachThread" WHERE "userId"='u1'`)).rows.length === 2, 'rollback: old column set still reads and inserts');
+    await pg.exec(`INSERT INTO "CoachLog" ("id","userId","kind","model","ok","ms","requestId") VALUES ('l2','u1','chat','m',false,0,'old-app-req')`);
+    await pg.exec(`INSERT INTO "CoachProfile" ("id","userId","answers","status","updatedAt") VALUES ('p2','u2','{}','active',now())`);
+    check(true, 'rollback: old code inserts send logs and profiles without the generation columns');
   } finally {
     await pg.close();
   }
@@ -214,6 +228,175 @@ const BASE = '74168182';
       rejected = true;
     }
     check(rejected, 'style: saving for an account without a coach profile fails instead of creating one');
+
+    // 5) R2 — 지운 뒤 늦게 끝난 답(보내기가 실제로 쓰는 자리 잡기 · 저장 함수 그대로: seatBlock → openSeat → (AI) → saveTurnChecked)
+    {
+      const fresh = async (tag: string) => {
+        const u = await mk(`${tag}@test.invalid`);
+        const main = await locked(u, (tx) => T.ensureMain(tx, u, now));
+        return { u, main };
+      };
+      type Start = Awaited<ReturnType<typeof T.clearMarkOf>>;
+      const begin = async (u: string, threadId: string | null) => T.clearMarkOf(db, u, threadId);
+      const seat = (u: string, requestId: string | null, start: Start) =>
+        locked(u, async (tx) => {
+          const b = await T.seatBlock(tx, u, { requestId, start, now });
+          if (b) return b;
+          await T.openSeat(tx, u, { requestId, start, model: 'test' });
+          return 'seat' as const;
+        });
+      const save = (u: string, a: { start: Start; requestId: string | null; threadId: string | null; newThread?: boolean; said?: string }) =>
+        locked(u, (tx) => T.saveTurnChecked(tx, u, { start: a.start, requestId: a.requestId, threadId: a.threadId, newThread: a.newThread ?? false, said: a.said ?? '질문', reply: '답', source: null, now }));
+      const count = (u: string, threadId?: string) => db.coachMessage.count({ where: { userId: u, ...(threadId ? { threadId } : {}) } });
+
+      // 모두 지우기 — 그 앞에 시작한 보내기는 저장하지 않는다(PGlite 에서 재현한 '두 마디가 되살아남')
+      {
+        const { u, main } = await fresh('race-all');
+        const r = uid();
+        const start = await begin(u, main);
+        check((await seat(u, r, start)) === 'seat', 'clear-all race: seat taken before the clear');
+        await locked(u, (tx) => T.clearThreads(tx, u));
+        check((await save(u, { start, requestId: r, threadId: main })).kind === 'cleared', 'clear-all race: late completion is rejected at persistence');
+        check((await count(u)) === 0, 'clear-all race: no message reappears after clear-all');
+        check((await T.findMain(db, u)) === main, 'clear-all race: main keeps its id');
+        const retry = await begin(u, main);
+        check((await T.requestCleared(db, u, r, retry)) && (await seat(u, r, retry)) === 'cleared', 'clear-all race: retry with the same request id is rejected before the AI call');
+        check((await db.coachLog.count({ where: { userId: u, requestId: r } })) === 1, 'clear-all race: the rejected retry opens no second seat');
+        // 지운 뒤 새 보내기는 된다(대조군)
+        const fr = uid();
+        const fs = await begin(u, main);
+        check((await seat(u, fr, fs)) === 'seat', 'fresh send after clear-all: seat');
+        const ok = await save(u, { start: fs, requestId: fr, threadId: main });
+        check(ok.kind === 'saved' && ok.threadId === main && (await count(u, main)) === 2, 'fresh send after clear-all lands in the same main');
+      }
+      // 지우기가 자리 잡기 전에 끝났어도(시작 → 지움 → 자리) AI 를 부르기 전에 막는다
+      {
+        const { u, main } = await fresh('race-early');
+        const start = await begin(u, main);
+        await locked(u, (tx) => T.clearThreads(tx, u));
+        check((await seat(u, uid(), start)) === 'cleared', 'clear between request start and seat: rejected at the seat (no AI call)');
+      }
+      // 메인 비우기 — 메인으로 가던 늦은 답만 막고, 주제 대화는 그대로
+      {
+        const { u, main } = await fresh('race-main');
+        const topic = uid();
+        await db.coachThread.create({ data: { id: topic, userId: u, title: '주제', kind: 'chat', lastActiveAt: now } });
+        const [rm, rt, rn] = [uid(), uid(), uid()];
+        const newTopic = uid();
+        const sm = await begin(u, main);
+        const st = await begin(u, topic);
+        const sn = await begin(u, newTopic);
+        check(sn.threadGen === null, 'unsaved topic has no thread generation yet');
+        for (const [r, s] of [[rm, sm], [rt, st], [rn, sn]] as const) await seat(u, r, s);
+        await locked(u, (tx) => T.deleteThread(tx, u, main));
+        check((await save(u, { start: sm, requestId: rm, threadId: main })).kind === 'cleared', 'main clear race: late completion into main is rejected');
+        check((await count(u, main)) === 0 && (await T.findMain(db, u)) === main, 'main clear race: main stays empty with the same id');
+        check((await save(u, { start: st, requestId: rt, threadId: topic })).kind === 'saved', 'main clear does not touch an in-flight send in another topic');
+        check((await save(u, { start: sn, requestId: rn, threadId: newTopic, newThread: true })).kind === 'saved', 'main clear does not block the first send of an unsaved topic');
+        const retry = await begin(u, main);
+        check((await seat(u, rm, retry)) === 'cleared', 'main clear: retry of the cleared main request is rejected');
+        check((await seat(u, rt, await begin(u, topic))) !== 'cleared', 'main clear: a retry in the untouched topic is not treated as cleared');
+        const fr = uid();
+        const fs = await begin(u, main);
+        await seat(u, fr, fs);
+        check((await save(u, { start: fs, requestId: fr, threadId: main })).kind === 'saved' && (await count(u, main)) === 2, 'fresh send after main clear lands in main');
+      }
+      // 모두 지우는 동안의 저장 안 된 주제 대화 첫 보내기 — 대화를 만들지 않는다
+      {
+        const { u } = await fresh('race-new');
+        const newTopic = uid();
+        const r = uid();
+        const start = await begin(u, newTopic);
+        await seat(u, r, start);
+        await locked(u, (tx) => T.clearThreads(tx, u));
+        check((await save(u, { start, requestId: r, threadId: newTopic, newThread: true })).kind === 'cleared', 'clear-all race: first send of an unsaved topic is rejected');
+        check(!(await db.coachThread.findUnique({ where: { id: newTopic } })), 'clear-all race: the unsaved topic is not created');
+      }
+      // 같은 번호 다시 받기 — 지우지 않았으면 저장된 답을 돌려준다 · 아직 쓰는 중이면 기다리게
+      {
+        const { u, main } = await fresh('replay');
+        const r = uid();
+        const s1 = await begin(u, main);
+        await seat(u, r, s1);
+        const first = await save(u, { start: s1, requestId: r, threadId: main });
+        check(first.kind === 'saved', 'replay: first completion saved');
+        const again = await save(u, { start: s1, requestId: r, threadId: main });
+        check(again.kind === 'replay' && again.replay.coachId === (first.kind === 'saved' ? first.coachId : ''), 'replay: the same request returns the saved reply (no second pair)');
+        check((await count(u, main)) === 2, 'replay: still exactly one pair');
+        check(!(await T.requestCleared(db, u, r, await begin(u, main))), 'replay: a completed request is not cleared without a clear');
+        const busy = uid();
+        await seat(u, busy, await begin(u, main));
+        check((await seat(u, busy, await begin(u, main))) === 'busy', 'pending request: a concurrent retry still waits (busy)');
+      }
+      // AI 끄기 — 모든 대화를 지우고 세대를 올린다. 늦은 답 · 다시 보내기 거절, 새 메인은 새 번호, 첫 보내기는 새 메인으로
+      {
+        const { u, main } = await fresh('revoke');
+        const r = uid();
+        const start = await begin(u, main);
+        await seat(u, r, start);
+        await locked(u, (tx) => T.dropAllThreads(tx, u));
+        check((await db.coachThread.count({ where: { userId: u } })) === 0, 'revoke: every thread removed, main included');
+        check((await save(u, { start, requestId: r, threadId: main })).kind === 'cleared', 'revoke: late completion is rejected');
+        const main2 = await locked(u, (tx) => T.ensureMain(tx, u, now));
+        check(main2 !== main, 'revoke: the next main is a new conversation id');
+        check((await seat(u, r, await begin(u, main2))) === 'cleared', 'revoke: retry of the old request is rejected');
+        const fr = uid();
+        const fs = await begin(u, main2);
+        await seat(u, fr, fs);
+        check((await save(u, { start: fs, requestId: fr, threadId: main2 })).kind === 'saved' && (await count(u, main2)) === 2, 'revoke: first send after re-consent lands in the new main');
+      }
+      // 옛 앱(번호 없는 보내기) — 그냥 대화(메인)로 가는 늦은 답도 막는다
+      {
+        const { u, main } = await fresh('legacy');
+        const start = await begin(u, await T.findPlainThread(db, u, now));
+        check(start.threadId === main, 'old client: start mark is taken on the plain thread (main)');
+        await seat(u, null, start);
+        await locked(u, (tx) => T.deleteThread(tx, u, main));
+        check((await save(u, { start, requestId: null, threadId: null })).kind === 'cleared', 'old client: late completion after main clear is rejected');
+        const fs = await begin(u, await T.findPlainThread(db, u, now));
+        check((await save(u, { start: fs, requestId: null, threadId: null })).kind === 'saved', 'old client: fresh send after clear is saved');
+      }
+      // 다른 사람의 지우기는 내 보내기와 상관없다
+      {
+        const a = await fresh('iso-a');
+        const b = await fresh('iso-b');
+        const start = await begin(a.u, a.main);
+        await seat(a.u, uid(), start);
+        await locked(b.u, (tx) => T.clearThreads(tx, b.u));
+        check((await save(a.u, { start, requestId: uid(), threadId: a.main })).kind === 'saved', 'user isolation: another account clearing does not reject my send');
+      }
+    }
+
+    // 6) R2 — 오래된 메인 + 더 새 주제 대화 205개: 메인 자리를 따로 남긴다(200개 상한 안)
+    {
+      const u = await mk('many@test.invalid');
+      const other = await mk('many-other@test.invalid');
+      const main = await locked(u, (tx) => T.ensureMain(tx, u, ago(40)));
+      await db.coachThread.update({ where: { id: main }, data: { lastActiveAt: ago(40) } });
+      const topics = Array.from({ length: 205 }, (_, i) => ({ id: uid(), userId: u, title: `주제 ${String(i).padStart(3, '0')}`, kind: 'chat', lastActiveAt: new Date(now.getTime() - Math.floor(i / 2) * 60_000) }));
+      await db.coachThread.createMany({ data: topics });
+      await locked(other, (tx) => T.ensureMain(tx, other, now));
+      await db.coachMessage.create({ data: { userId: u, threadId: main, role: 'coach', text: '안 읽은 말', adjusts: UNREAD_NUDGE, createdAt: ago(1) } });
+      const list = await T.listThreads(db, u, now);
+      check(list.length === 200, 'many topics: list stays within the 200 cap');
+      check(list.filter((t) => t.main).length === 1 && list.find((t) => t.main)?.id === main, 'many topics: the old main is always included exactly once');
+      check(list.find((t) => t.main)?.title === T.MAIN_TITLE && list.find((t) => t.main)?.unread === 1, 'many topics: main keeps its label and unread count');
+      const expected = [...topics].sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime() || (a.id < b.id ? -1 : 1)).slice(0, 199).map((t) => t.id);
+      check(JSON.stringify(list.filter((t) => !t.main).map((t) => t.id)) === JSON.stringify(expected), 'many topics: the newest 199 topics in deterministic order (last active, then id)');
+      check(list.at(-1)?.id === main, 'many topics: list order stays chronological (the old main sits after newer topics)');
+      check(list.every((t) => t.id === main || topics.some((x) => x.id === t.id)), "many topics: no other account's main leaks in");
+      const again = await T.listThreads(db, u, now);
+      check(JSON.stringify(again.map((t) => t.id)) === JSON.stringify(list.map((t) => t.id)), 'many topics: repeated reads return the same order');
+      const few = await mk('few@test.invalid');
+      const fewMain = await locked(few, (tx) => T.ensureMain(tx, few, now));
+      await db.coachThread.createMany({ data: Array.from({ length: 3 }, (_, i) => ({ id: uid(), userId: few, title: `f${i}`, kind: 'chat', lastActiveAt: ago(i + 1) })) });
+      const fl = await T.listThreads(db, few, now);
+      check(fl.length === 4 && fl[0].id === fewMain, 'few topics: unchanged behaviour (all rows, newest first)');
+      const stale = await mk('stale@test.invalid');
+      const sMain = await locked(stale, (tx) => T.ensureMain(tx, stale, now));
+      await db.coachThread.createMany({ data: [{ id: uid(), userId: stale, title: '오래된 주제', kind: 'chat', lastActiveAt: ago(45) }] });
+      check((await T.listThreads(db, stale, now)).map((t) => t.id).join() === sMain, 'retention: topics older than 30 days stay out of the list');
+    }
 
     // 4) 코치가 먼저 거는 말 — 메인으로, 안 읽음 표시
     const posted = await locked(V, (tx) => T.postToMain(tx, V, { text: '3D 다시 찍어 볼 때예요.', act: null, now }));

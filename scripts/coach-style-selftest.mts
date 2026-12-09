@@ -124,10 +124,38 @@ for (const c of combos) {
     for (const n of [pain, recheck]) check(!HEALTH.some((w) => n.push.includes(w) || N.nudgeTitleOf(c).includes(w)), `${lbl}: lock-screen title and preview carry no health words`);
     check(N.nudgeChatText(pain.chat!, c) === pain.chat!.text, `${lbl}: pain message keeps the single reviewed copy`);
     const rt = N.nudgeChatText(recheck.chat!, c);
-    check(effectiveStyle(c).speech === 'casual' ? rt === recheck.chat!.casual && !rt.includes('요.') : rt === recheck.chat!.text, `${lbl}: recheck message follows the saved register`);
+    check(effectiveStyle(c).speech === 'casual' ? !/요[.?]/.test(rt) : /요\.$/.test(rt), `${lbl}: recheck message follows the saved register`);
   }
   // 코치를 바꿔도 본문은 같다 → 오늘 보낸 본문과 견주는 셈이 다시 보내기를 막는다
   check(!N.nudgeAllowed([recheck.push], recheck) && !N.nudgeAllowed([pain.push], pain), 'a style switch cannot resend a reminder already sent today (body is fixed)');
+
+  // R2 — 3D 다시 재기(보통 먼저 거는 말)는 코치마다 · 말투마다 내용이 다르다(검토한 정해진 글 · AI 아님)
+  const overdue = N.recheckNudge({ startedOn: '2026-10-01', finished: false, baselineOn: '2026-10-05', followupOns: ['2026-11-02'], lastSessionOn: '2026-12-07' }, '2026-12-09', null, false)!;
+  check(!!overdue, 'recheck fixture: overdue case produces a nudge');
+  const AVOID = /좋아졌|나아졌|늘었|효과가 있|효과를 봤|당장|왜 안|실망|게으|벌로|!/;
+  for (const [case_, n] of [['finished', recheck], ['overdue', overdue]] as const) {
+    for (const speech of ['polite', 'casual'] as const) {
+      const of = (coach: (typeof COACH_IDS)[number], kangStrong = false) => N.nudgeChatText(n.chat!, applyStylePatch(DEFAULT_STYLE, { coach, speech: { coach, value: speech }, kangStrong }));
+      const texts = COACH_IDS.map((coach) => of(coach));
+      check(new Set(texts).size === 4, `${case_} ${speech}: four coaches give four different recheck messages`);
+      check(of('kang', true) === of('kang'), `${case_} ${speech}: 김강단 strong mode keeps the reviewed fixed text`);
+      for (const [i, t] of texts.entries()) {
+        const who = `${case_} ${speech} ${COACH_NAMES[COACH_IDS[i]]}`;
+        check(t.includes('같은 자리 · 배율') && t.includes("'재측정 결과 연결'"), `${who}: keeps the approved capture and connect instructions`);
+        const weekFacts = t.match(/\d+주/g) ?? [];
+        check(
+          case_ === 'finished' ? t.includes('처방') && t.includes('마쳤') && !weekFacts.length : weekFacts.length > 0 && weekFacts.every((w) => w === '5주' || w === '9주'),
+          `${who}: states only the record facts (finished, or 5 weeks since the last 3D / 9 weeks since start)`,
+        );
+        check(!AVOID.test(t), `${who}: no improvement claim, pressure, shame or yelling`);
+        check(speech === 'casual' ? !/요[.?]/.test(t) : /요\.$/.test(t) && !/(하자|해\.|어\.)$/.test(t), `${who}: in the saved register`);
+      }
+      check(of('ai') === (speech === 'polite' ? n.chat!.text : n.chat!.casual), `${case_} ${speech}: AI 코치 keeps the existing text (unchanged default)`);
+    }
+    check(JSON.stringify(n.chat!.act) === JSON.stringify({ kind: 'open', screen: 'lab' }) && n.link === '/coach-chat' && n.push === N.RECHECK_PUSH, `${case_}: same tap route, action and fixed lock-screen push for every style`);
+  }
+  check(N.recheckNudge({ startedOn: '2026-11-01', finished: true, baselineOn: null, followupOns: [], lastSessionOn: '2026-12-08' }, '2026-12-09', null, true) === null, 'recent arm pain still suppresses the recheck for every style');
+  check(!N.nudgeAllowed([N.RECHECK_PUSH], overdue), 'switching coach after a recheck was sent today cannot send it again');
 }
 
 // ── 7) 보내기 · AI 부르기 약속(코드 읽기) ────────────────────────────────────
@@ -144,6 +172,20 @@ for (const c of combos) {
   const nudge = readFileSync('lib/coach/nudge-send.ts', 'utf8');
   check(nudge.includes('postToMain(') && !nudge.includes('createNudgeThread('), 'coach-initiated messages go to main, no new nudge thread');
   check(nudge.includes('title: { in: [...NUDGE_TITLES] }') && !/title: NUDGE_TITLE\b/.test(nudge), 'dedupe and recheck lookup use the compatibility title set');
+  // R2 — 지운 뒤 늦은 답 막기: 시작 세대 → (같은 번호 거절) → 잠금 안 자리 검사 → 자리 → AI → 잠금 안 저장 검사, 이 차례 그대로
+  const at = (k: string) => send.indexOf(k);
+  check(at('clearMarkOf(') > 0 && at('clearMarkOf(') < at('findReplay('), 'send captures the clear generation at request start');
+  check(at('requestCleared(') > at('clearMarkOf(') && at('requestCleared(') < at('contextOf('), 'send rejects a cleared request id before reading records or calling AI');
+  check(at('seatBlock(') > 0 && at('seatBlock(') < at('openSeat(') && at('openSeat(') < at('chatTurn(') && at('chatTurn(') < at('saveTurnChecked('), 'send order: seat check, seat, AI, checked save');
+  check(!send.includes('persistTurn(') && !send.includes('pendingSeat('), 'send no longer persists or checks seats outside the checked helpers');
+  const revoke = act.slice(act.indexOf('export async function revokeCoachAi'), act.indexOf('export async function clearCoachChat'));
+  check(revoke.includes('dropAllThreads(') && !revoke.includes('coachThread.deleteMany'), 'AI off clears through dropAllThreads (generation bumped)');
+  const clear = act.slice(act.indexOf('export async function clearCoachChat'), act.indexOf('export async function loadCoachStyle'));
+  check(clear.includes('clearThreads('), 'clear-all clears through clearThreads (generation bumped)');
+  // R2 — 없는 대화(지워짐 · AI 끄기 뒤 옛 메인)는 '없음'과 지금 메인을 함께 알린다(접근 막힘 · 신호와 가른다)
+  const one = act.slice(act.indexOf('export async function loadCoachThread('), act.indexOf('export async function checkCoachRecord'));
+  check(/missing: true,\s*mainId/.test(one) && /missing: false/.test(one), 'loading a missing thread reports missing + current main; an access error reports missing: false');
+  check(/gone: true,\s*mainId/.test(send), 'sending into a removed conversation reports gone + current main');
 }
 
 console.log(`coach style rules: ${passed} checks passed`);

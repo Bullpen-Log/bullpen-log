@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ChatLine } from '@/lib/coach/ai';
 import { UNREAD_NUDGE } from '@/lib/coach/unread';
-import { THREAD_LIST_MAX, THREAD_LOAD, cleanTitle, readSource, sourceKey, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
+import { THREAD_LIST_MAX, THREAD_LOAD, cleanTitle, readSource, sourceKey, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
 
 export type Db = Prisma.TransactionClient | PrismaClient;
 
@@ -153,6 +153,65 @@ export async function findReplay(db: Db, userId: string, requestId: string): Pro
   return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act };
 }
 
+/**
+ * 대화 지우기 세대(2026-12-09 R2) — 보내기를 시작할 때 읽어 두고, 자리를 잡을 때 · 답을 저장할 때 사용자 잠금 안에서 다시 본다.
+ * 그 사이 모두 지우기 · AI 끄기(계정 세대)나 그 대화(메인) 비우기(대화 세대)가 있었으면 늦게 끝난 답을 저장하지 않는다.
+ * 시각이 아니라 셈이라 시험 계정의 옮긴 시계와 상관없다.
+ */
+export type ClearMark = { chatGen: number; threadId: string | null; threadGen: number | null };
+
+export async function clearMarkOf(db: Db, userId: string, threadId: string | null): Promise<ClearMark> {
+  const [profile, thread] = await Promise.all([
+    db.coachProfile.findUnique({ where: { userId }, select: { chatGen: true } }),
+    threadId ? db.coachThread.findFirst({ where: { id: threadId, userId }, select: { clearGen: true } }) : Promise.resolve(null),
+  ]);
+  return { chatGen: profile?.chatGen ?? 0, threadId, threadGen: thread ? thread.clearGen : null };
+}
+
+/** 시작한 뒤에 지웠나 — 계정 세대가 바뀌었거나, 시작할 때 있던 그 대화의 세대가 바뀌었다(없던 대화가 생긴 것은 지운 것이 아니다) */
+export const clearedSince = (start: ClearMark, now: ClearMark): boolean =>
+  now.chatGen !== start.chatGen || (start.threadGen !== null && now.threadGen !== null && now.threadGen !== start.threadGen);
+
+/** 이 보내기 번호가 지우기 전에 자리를 잡았나 — 그렇다면 같은 번호로 다시 보내도 저장하지 않는다(세대가 없는 옛 자리는 보지 않는다) */
+export async function requestCleared(db: Db, userId: string, requestId: string, now: ClearMark): Promise<boolean> {
+  const seats = await db.coachLog.findMany({
+    where: { userId, requestId, kind: 'chat', chatGen: { not: null } },
+    select: { chatGen: true, threadId: true, threadGen: true },
+  });
+  return seats.some((s) => (s.chatGen ?? 0) < now.chatGen || (s.threadId === now.threadId && s.threadGen !== null && now.threadGen !== null && s.threadGen < now.threadGen));
+}
+
+/** 자리를 잡기 전 — 지운 뒤면 'cleared', 같은 번호가 아직 쓰는 중이면 'busy'. 사용자 잠금 안에서 */
+export async function seatBlock(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; now: Date }): Promise<'cleared' | 'busy' | null> {
+  const mark = await clearMarkOf(db, userId, a.start.threadId);
+  if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) return 'cleared';
+  if (a.requestId && (await pendingSeat(db, userId, a.requestId, a.now))) return 'busy';
+  return null;
+}
+
+/** 자리(빈 보내기 기록 — 실패 · 값 0)를 만든다. 시작할 때의 대화 · 세대를 함께 남긴다. 사용자 잠금 안에서 */
+export async function openSeat(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; model: string }): Promise<string> {
+  const log = await db.coachLog.create({
+    data: {
+      userId,
+      kind: 'chat',
+      model: a.model,
+      ok: false,
+      ms: 0,
+      inTok: 0,
+      outTok: 0,
+      cacheTok: 0,
+      costMicro: 0,
+      requestId: a.requestId,
+      threadId: a.start.threadId,
+      chatGen: a.start.chatGen,
+      threadGen: a.start.threadGen,
+    },
+    select: { id: true },
+  });
+  return log.id;
+}
+
 export type PersistTurn = {
   threadId: string;
   /** 앱이 '아직 저장 안 된 새 대화'라고 보낸 첫 마디 — 이때만 대화를 만든다 */
@@ -203,6 +262,41 @@ export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promi
   return { ok: true, coachId: coach.id };
 }
 
+export type SaveResult =
+  | { kind: 'cleared' }
+  | { kind: 'replay'; replay: { threadId: string; coachId: string; text: string; act: unknown } }
+  | { kind: 'saved'; coachId: string; threadId: string }
+  | { kind: 'gone' }
+  | { kind: 'not-owner' };
+
+/**
+ * 답 저장(2026-12-09 R2) — 사용자 잠금 안에서. 시작한 뒤 지웠으면 'cleared'(저장 안 함), 같은 번호가 그새 저장됐으면 그것(두 번 누름),
+ * 아니면 한 마디를 저장한다. threadId 가 null 이면 옛 앱 — 그냥 대화(메인)로.
+ */
+export async function saveTurnChecked(
+  db: Db,
+  userId: string,
+  a: Omit<PersistTurn, 'threadId' | 'requestId'> & { start: ClearMark; requestId: string | null; threadId: string | null },
+): Promise<SaveResult> {
+  if (clearedSince(a.start, await clearMarkOf(db, userId, a.start.threadId))) return { kind: 'cleared' };
+  if (a.requestId) {
+    const again = await findReplay(db, userId, a.requestId);
+    if (again) return { kind: 'replay', replay: again };
+  }
+  const threadId = a.threadId ?? (await plainThreadFor(db, userId, a.now));
+  const r = await persistTurn(db, userId, {
+    threadId,
+    newThread: a.newThread,
+    requestId: a.requestId,
+    said: a.said,
+    reply: a.reply,
+    act: a.act,
+    source: a.source,
+    now: a.now,
+  });
+  return r.ok ? { kind: 'saved', coachId: r.coachId, threadId } : { kind: r.reason };
+}
+
 /** 대화에 붙은 기록. 대화가 없거나 남의 것이면 'missing' */
 export async function threadSource(db: Db, userId: string, threadId: string): Promise<ThreadSource | null | 'missing'> {
   const t = await db.coachThread.findFirst({ where: { id: threadId, userId }, select: { source: true } });
@@ -212,20 +306,25 @@ export async function threadSource(db: Db, userId: string, threadId: string): Pr
 
 export type ThreadRow = { id: string; title: string; kind: string; lastActiveAt: Date; unread: number; source: ThreadSource | null; main: boolean };
 
-/** 대화 목록 — 최근 30일(메인은 오래돼도), 마지막으로 쓴 때 순서(최근 먼저), 최대 200개, 안 읽은 코치 말 수. 메인의 이름표는 늘 '메인 대화' */
+/**
+ * 대화 목록 — 최근 30일(메인은 오래돼도), 마지막으로 쓴 때 순서(최근 먼저), 최대 200개, 안 읽은 코치 말 수. 메인의 이름표는 늘 '메인 대화'.
+ * 메인은 자리를 따로 받는다(2026-12-09 R2) — 더 새 주제 대화가 200개 넘게 쌓여도 메인은 빠지지 않는다(주제는 199개까지).
+ */
 export async function listThreads(db: Db, userId: string, now: Date): Promise<ThreadRow[]> {
-  const [threads, unread] = await Promise.all([
+  const select = { id: true, title: true, kind: true, lastActiveAt: true, source: true, mainOf: true } as const;
+  const [main, topics, unread] = await Promise.all([
+    db.coachThread.findFirst({ where: { userId, mainOf: userId }, select }),
     db.coachThread.findMany({
-      where: { userId, OR: [{ lastActiveAt: { gte: keepFrom(now) } }, { mainOf: userId }] },
+      where: { userId, mainOf: null, lastActiveAt: { gte: keepFrom(now) } },
       orderBy: [{ lastActiveAt: 'desc' }, { id: 'asc' }],
       take: THREAD_LIST_MAX,
-      select: { id: true, title: true, kind: true, lastActiveAt: true, source: true, mainOf: true },
+      select,
     }),
     db.coachMessage.findMany({ where: unreadWhere(userId, now), select: { threadId: true } }),
   ]);
   const counts = new Map<string, number>();
   for (const m of unread) if (m.threadId) counts.set(m.threadId, (counts.get(m.threadId) ?? 0) + 1);
-  return threads.map((t) => ({
+  return withMainSlot(main, topics).map((t) => ({
     id: t.id,
     title: t.mainOf ? MAIN_TITLE : t.title,
     kind: t.kind,
@@ -281,21 +380,30 @@ export async function renameThread(db: Db, userId: string, id: string, title: st
 /**
  * 대화 지우기 — 본인 대화와 그 마디만. 목표 · 계획 · 동의는 그대로.
  * 메인은 마디만 비우고 같은 번호로 남는다(제목도 처음으로) — 지운 뒤 메인에서 보낸 첫 말이 그 메인으로 간다.
+ * 메인을 비우면 그 대화 세대를 올린다(R2) — 비우기 전에 시작한 늦은 답 · 같은 번호 다시 보내기가 저장되지 않는다.
  */
 export async function deleteThread(db: Db, userId: string, id: string): Promise<boolean> {
   const own = await db.coachThread.findFirst({ where: { id, userId }, select: { mainOf: true } });
   if (!own) return false;
   await db.coachMessage.deleteMany({ where: { userId, threadId: id } });
-  if (own.mainOf) await db.coachThread.updateMany({ where: { id, userId }, data: { title: MAIN_TITLE, titleByUser: false } });
+  if (own.mainOf) await db.coachThread.updateMany({ where: { id, userId }, data: { title: MAIN_TITLE, titleByUser: false, clearGen: { increment: 1 } } });
   else await db.coachThread.deleteMany({ where: { id, userId } });
   return true;
 }
 
-/** 대화 기록 모두 지우기 — 모든 마디 · 주제 대화를 지우고 메인은 빈 채로 같은 번호에 남긴다. 사용자 잠금 안에서 */
+/** 대화 기록 모두 지우기 — 모든 마디 · 주제 대화를 지우고 메인은 빈 채로 같은 번호에 남긴다. 계정 세대를 올린다(R2). 사용자 잠금 안에서 */
 export async function clearThreads(db: Db, userId: string): Promise<void> {
+  await db.coachProfile.updateMany({ where: { userId }, data: { chatGen: { increment: 1 } } });
   await db.coachMessage.deleteMany({ where: { userId } });
   await db.coachThread.deleteMany({ where: { userId, mainOf: null } });
   await db.coachThread.updateMany({ where: { userId }, data: { title: MAIN_TITLE, titleByUser: false } });
+}
+
+/** AI 끄기 — 모든 마디 · 대화(메인까지)를 지우고 계정 세대를 올린다(R2). 다음에 열면 새 번호의 빈 메인이 생긴다. 사용자 잠금 안에서 */
+export async function dropAllThreads(db: Db, userId: string): Promise<void> {
+  await db.coachProfile.updateMany({ where: { userId }, data: { chatGen: { increment: 1 } } });
+  await db.coachMessage.deleteMany({ where: { userId } });
+  await db.coachThread.deleteMany({ where: { userId } });
 }
 
 /** '기록 없이 계속' — 대화에서 기록 연결만 뗀다 */
