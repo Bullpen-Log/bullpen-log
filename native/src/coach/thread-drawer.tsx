@@ -35,13 +35,13 @@ export function ThreadDrawer({
 }) {
   return (
     <CoachOverlay c={c} edge="left" progress={progress} closing={closing} reduced={reduceMotion} onClose={onCancel}>
-      <View style={[st.content, { width }]}>
-        <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} onClose={onCancel} onSettings={onSettings} bottomInset={bottomInset} onRename={onRename} titleRef={titleRef} />
+      <View pointerEvents="box-none" style={st.content}>
+        <CoachThreadList c={c} owner={owner} variant="drawer" listWidth={width} onDone={onDone} onClose={onCancel} onSettings={onSettings} bottomInset={bottomInset} onRename={onRename} titleRef={titleRef} />
       </View>
     </CoachOverlay>
   );
 }
 
 const st = StyleSheet.create({
-  content: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  content: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
 });

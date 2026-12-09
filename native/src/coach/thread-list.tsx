@@ -43,6 +43,7 @@ export function CoachThreadList({
   c,
   owner,
   variant,
+  listWidth,
   onDone,
   onClose,
   bottomInset = 0,
@@ -53,6 +54,7 @@ export function CoachThreadList({
   c: Palette;
   owner: string;
   variant: 'drawer' | 'sheet';
+  listWidth?: number;
   onDone: (why: ThreadListDone) => void;
   onClose?: () => void;
   bottomInset?: number;
@@ -145,7 +147,7 @@ export function CoachThreadList({
 
   const rows = list ? (
         <FlatList
-          style={{ flex: 1 }}
+          style={{ flex: 1, width: drawer ? listWidth : undefined }}
           data={shown}
           keyExtractor={(t) => t.id}
           keyboardShouldPersistTaps="handled"
@@ -162,7 +164,7 @@ export function CoachThreadList({
   ) : null;
 
   return (
-    <View style={{ flex: 1 }}>
+    <View pointerEvents="box-none" style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: drawer ? 23 : 12, gap: 12 }}>
         {drawer ? (
           <DrawerSearch
@@ -192,10 +194,10 @@ export function CoachThreadList({
           <ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setError(null); load(); }} />
         </View>
       ) : null}
-      {rows ? (drawer ? <DrawerRows c={c}>{rows}</DrawerRows> : rows) : <View style={{ flex: 1 }} />}
+      {rows ? (drawer ? <View pointerEvents="box-none" style={{ flex: 1, width: listWidth }}><DrawerRows c={c}>{rows}</DrawerRows></View> : rows) : <View pointerEvents="none" style={{ flex: 1 }} />}
       {/* 서랍 — '새 대화'는 굴리기와 떨어진 밑에 고정 */}
       {drawer ? (
-        <View style={[st.pinned, { paddingBottom: 12 + bottomInset }]}>
+        <View pointerEvents="box-none" style={[st.pinned, { paddingBottom: 12 + bottomInset }]}>
           <Press accessibilityRole="button" accessibilityLabel="새 대화" onPress={startNew} style={[st.newChat, { backgroundColor: c.action }]}>
             <Icon name="pencil" size={16} color={c.onAction} />
             <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
