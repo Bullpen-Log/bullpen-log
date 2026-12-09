@@ -101,7 +101,7 @@ export const BODY_PART_MAP: Record<BodyPart, BodyPartMap> = {
     view: 'side',
     muscles: '삼각근(앞·옆·뒤) · 회전근개',
     about:
-      '팔을 들고 돌리는 관절이에요. 겉의 삼각근이 큰 힘을 내고, 속의 회전근개가 위팔뼈를 관절에 붙잡아요. 투수에게는 공을 뿌리고 멈추는 순간 부담이 가장 큰 곳이에요.',
+      '팔을 들고 돌리는 관절이에요. 겉의 삼각근이 큰 힘을 내고, 속의 회전근개가 위팔뼈를 관절에 붙잡아요. 투수에게는 공을 던지고 팔을 멈추는 순간 부담이 가장 큰 곳이에요.',
   },
   견갑: {
     keys: [
@@ -121,7 +121,7 @@ export const BODY_PART_MAP: Record<BodyPart, BodyPartMap> = {
     view: 'front',
     muscles: '대흉근 · 소흉근',
     about:
-      '팔을 앞으로 모으고 안으로 돌리는 큰 근육이에요. 공을 뿌리는 순간 팔을 앞으로 끌어당기는 힘을 보태요.',
+      '팔을 앞으로 모으고 안으로 돌리는 큰 근육이에요. 공을 던지는 순간 팔을 앞으로 끌어당기는 힘을 보태요.',
   },
   등: {
     keys: [
@@ -135,14 +135,14 @@ export const BODY_PART_MAP: Record<BodyPart, BodyPartMap> = {
     view: 'back',
     muscles: '광배근 · 대원근 · 승모근 · 능형근 · 척추기립근',
     about:
-      '팔을 당기고 몸통을 곧게 세우는 근육들이에요. 광배근은 몸통의 힘을 팔로 잇고, 공을 놓은 뒤 팔을 멈추는 일도 거들어요.',
+      '팔을 당기고 몸통을 곧게 세우는 근육들이에요. 광배근은 몸통의 힘을 팔로 잇고, 공을 놓은 뒤 팔을 멈추는 데도 힘을 보태요.',
   },
   이두: {
     keys: ['biceps_brachii_long', 'biceps_brachii_short', 'brachialis'],
     view: 'front',
     muscles: '이두근 · 상완근',
     about:
-      '팔꿈치를 굽히는 근육이에요. 공을 놓은 뒤 빠르게 펴지는 팔꿈치를 붙잡아 속도를 줄여요.',
+      '팔꿈치를 굽히는 근육이에요. 공을 놓은 뒤 팔꿈치가 확 펴지지 않게 브레이크를 걸어요.',
   },
   삼두: {
     keys: [...TRICEPS, 'anconeus_muscle'],
@@ -240,7 +240,7 @@ export const BODY_PART_MAP: Record<BodyPart, BodyPartMap> = {
     view: 'back',
     muscles: '비복근 · 가자미근 · 전경골근 · 비골근',
     about:
-      '발목을 버티고 밀어내는 근육이에요. 앞발로 착지해 버티는 순간 발목이 크게 일해요.',
+      '발목을 버티고 밀어내는 근육이에요. 앞발로 착지해 버티는 순간 발목이 큰 힘을 버텨요.',
   },
   전신: {
     keys: [
