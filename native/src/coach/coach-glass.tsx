@@ -3,6 +3,7 @@ import { type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
+import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { useQuietSurface } from './chat-empty';
 
 export const GLASS_PAIR_CELL = 48;
@@ -32,15 +33,17 @@ export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = f
 }
 
 // Leave room for scaled labels inside a 44 pt touch target.
-export function compactPairInset(fontScale: number) {
+function compactPairInset(fontScale: number) {
   return Math.max(0, Math.min(8, Math.floor((44 - 21 * fontScale - 6) / 2)));
 }
 
-export function CoachGlassPair({ c, children, compact = false }: { c: Palette; children: ReactNode; compact?: boolean }) {
+export function CoachGlassPair({ c, children, size = 'default' }: { c: Palette; children: ReactNode; size?: 'default' | 'compact' | 'tab-bar' }) {
   const { fontScale } = useWindowDimensions();
+  const matchesTabBar = size === 'tab-bar';
+  const inset = matchesTabBar ? TAB_MOTION.iconGlassInsetY : size === 'compact' ? compactPairInset(fontScale) : 0;
   return (
-    <View style={st.pair}>
-      <CoachGlassFace c={c} joined insetY={compact ? compactPairInset(fontScale) : 0} />
+    <View style={[st.pair, matchesTabBar && st.tabBarPair]}>
+      <CoachGlassFace c={c} joined insetY={inset} />
       {children}
     </View>
   );
@@ -76,6 +79,7 @@ export function CoachGlassButton({ c, icon, label, hint, onPress, pressRef, disa
 const st = StyleSheet.create({
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', flexShrink: 0 },
+  tabBarPair: { padding: TAB_MOTION.pillPadding },
   cell: { width: GLASS_PAIR_CELL, height: GLASS_PAIR_CELL },
   face: { ...StyleSheet.absoluteFill, borderRadius: 999, borderCurve: 'continuous', overflow: 'hidden' },
 });

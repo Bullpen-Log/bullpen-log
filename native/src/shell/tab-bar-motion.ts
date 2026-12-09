@@ -1,6 +1,7 @@
 /** App Store 참고 영상: 평상시 52pt 선택판, 잡으면 약 1.2 x 1.5배 유리 렌즈. */
 export const TAB_MOTION = {
   height: 52,
+  pillPadding: 4,
   // Inset only the painted glass. The icon centers and responder bounds stay fixed.
   iconGlassInsetY: 5,
   bottomRaise: 4,
