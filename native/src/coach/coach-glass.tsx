@@ -1,11 +1,13 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { type ComponentRef, type Ref } from 'react';
+import { type ComponentRef, type ReactNode, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { useQuietSurface } from './chat-empty';
 
-export function CoachGlassFace({ c }: { c: Palette }) {
+export const GLASS_PAIR_CELL = 48;
+
+export function CoachGlassFace({ c, joined = false }: { c: Palette; joined?: boolean }) {
   const theme = useTheme();
   const quiet = useQuietSurface(c);
   const light = theme === 'light';
@@ -14,27 +16,37 @@ export function CoachGlassFace({ c }: { c: Palette }) {
       {!quiet && isLiquidGlassAvailable() ? (
         <GlassView
           glassEffectStyle="regular"
-          tintColor={withAlpha(c.card, light ? 0.18 : 0.36)}
+          tintColor={withAlpha(joined ? c.page : c.card, light ? 0.18 : 0.36)}
           colorScheme={light ? 'light' : 'dark'}
           style={st.face}
         />
       ) : <View style={[st.face, { backgroundColor: quiet ? c.card : withAlpha(c.card, 0.88) }]} />}
       <View style={[st.face, {
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: quiet ? c.line : withAlpha(c.ink, 0.17),
+        borderColor: quiet ? c.line : joined ? withAlpha(c.link, 0.25) : withAlpha(c.ink, 0.17),
         borderTopColor: quiet ? c.line : withAlpha(c.ink, 0.31),
       }]} />
     </View>
   );
 }
 
-export function CoachGlassButton({ c, icon, label, hint, onPress, pressRef, disabled = false }: {
+export function CoachGlassPair({ c, children }: { c: Palette; children: ReactNode }) {
+  return (
+    <View style={st.pair}>
+      <CoachGlassFace c={c} joined />
+      {children}
+    </View>
+  );
+}
+
+export function CoachGlassButton({ c, icon, label, hint, onPress, pressRef, disabled = false, joined = false }: {
   c: Palette;
   icon: IconName;
   label: string;
   hint?: string;
   onPress?: () => void;
   disabled?: boolean;
+  joined?: boolean;
   pressRef?: Ref<ComponentRef<typeof Pressable>>;
 }) {
   return (
@@ -46,9 +58,9 @@ export function CoachGlassButton({ c, icon, label, hint, onPress, pressRef, disa
       disabled={disabled}
       accessibilityState={{ disabled }}
       onPress={onPress}
-      style={({ pressed }) => [st.button, { opacity: disabled ? 0.5 : pressed ? 0.68 : 1 }]}
+      style={({ pressed }) => [st.button, joined && st.cell, { opacity: disabled ? 0.5 : pressed ? 0.68 : 1 }]}
     >
-      <CoachGlassFace c={c} />
+      {!joined && <CoachGlassFace c={c} />}
       <Icon name={icon} size={20} color={c.ink} />
     </Pressable>
   );
@@ -56,5 +68,7 @@ export function CoachGlassButton({ c, icon, label, hint, onPress, pressRef, disa
 
 const st = StyleSheet.create({
   button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  face: { ...StyleSheet.absoluteFill, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden' },
+  pair: { flexDirection: 'row', flexShrink: 0 },
+  cell: { width: GLASS_PAIR_CELL, height: GLASS_PAIR_CELL },
+  face: { ...StyleSheet.absoluteFill, borderRadius: 999, borderCurve: 'continuous', overflow: 'hidden' },
 });
