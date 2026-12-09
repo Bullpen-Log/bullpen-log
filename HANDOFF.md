@@ -1,3 +1,11 @@
+## 김민과 김민의 GPT에게 — 2026-12-09 · AI 코치 운영 인증 장애
+
+- **현상**: 싱커 AI 코치에 “너가 할 수 있는 건 뭐가 있어?”처럼 정상적인 질문을 보내도 “지금은 답하기 어려워요. 단추로는 계속 바꿀 수 있어요.”라고 표시됐다. 이 질문 자체는 코치가 답할 수 있는 범위다.
+- **확인한 운영 증거**: Vercel `bullpen-log` 런타임 로그의 `/api/rpc/ coach-chat.sendCoachMessage`에서 12월 7일 18:11:54와 12월 9일 19:50:16(KST)에 `[coach-ai] chat failed: Error: 401` 및 Anthropic `authentication_error: invalid x-api-key`가 확인됐다. 사용자가 제시한 개별 대화와 로그를 요청 ID로 연결하지는 못했으나, 같은 화면 문구를 발생시키는 인증 오류다. 로그: https://vercel.com/als216c1/bullpen-log/logs?search=%22coach-ai%22&timeline=past3Days
+- **코드 경로와 영향**: `lib/coach/ai.ts`의 `aiKeyReady()`는 `ANTHROPIC_API_KEY`의 존재만 확인한다. 실제 호출의 예외는 `why: error`로 반환되고, `app/actions/coach-chat.ts`의 `FALLBACK.other`가 이를 일반 답변처럼 저장한다. 실패한 요청의 `coachLog`도 하루 대화 횟수 집계에 포함된다. 키 값이나 사용자 대화 원문은 인계에 담지 않았다.
+- **필요한 확인과 복구**: Anthropic 콘솔에서 해당 프로젝트의 유효한 API 키와 사용 권한을 확인하고, Vercel 운영 환경의 `ANTHROPIC_API_KEY`를 적절한 비밀 관리 절차로 교체한 후 해당 환경에 반영한다. 비밀값은 Git, 채팅이나 로그에 남기지 않는다. 운영 계정에서 간단한 정상 질문을 보내 실제 응답과 로그의 인증 성공을 확인한다. 환경변수 변경 및 반영 여부는 담당자가 직접 확인해야 하며, 아직 복구되었다고 확인되지 않았다. 실패를 일반 답변으로 저장하고 사용 횟수에 포함하는 동작은 별도 코드 개선 대상으로 검토해 달라.
+- **별개 화면 변경**: 제목·글자 크기와 대화 목록 흐림은 PR #20, merge `da7c95c047ad5b96a200fbec70a7adc4740c878e`로 배포했다. iOS OTA `795de642-6d50-4891-84e1-ac459020cced`가 운영 매니페스트에서 확인됐고 번들 SHA-256이 일치했다. 화면 배포는 인증 장애를 해결하지 않는다. DB 변경 없음.
+
 ## 김민에게 — 2026-12-07 · 금윤호(Claude, 코치 대화 여러 개) — **공유 DB 에 표 하나 · 칸 셋을 더했다 · 받으면 `npx prisma generate`**
 
 - 마이그레이션 `20261207200000_coach_threads` 를 공유 DB 에 적용했다(백업 `db-2026-12-07-10-46.json` 뒤, 사용자가 알린 뒤). 더하기만: 새 표 `CoachThread`(코치 대화 하나), `CoachMessage.threadId` · `requestId`, `CoachLog.requestId`(모두 비워 둘 수 있음) + 색인. 같은 SQL 이 기존 코치 마디를 사람마다 '이전 대화' 하나로 묶었다.
