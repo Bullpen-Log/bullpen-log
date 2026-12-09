@@ -117,7 +117,7 @@ export const TAB_GLYPH: Record<string, IconName> = {
 export const TAB_BAR_HEIGHT = 49;
 
 const ITEM_H = TAB_MOTION.height;
-const PAD = 4;
+const PAD = TAB_MOTION.pillPadding;
 
 /**
  * 탭 막대가 화면 바닥에서 가리는 높이 = 알약 윗변까지(2026-10-26 아이폰 레이아웃 점검). 알약 60(칸 52 + 위아래 4) + 밑 틈(홈 막대 자리 − 13, 12 보다 좁지 않게).
