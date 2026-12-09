@@ -5,11 +5,10 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawerReveal } from '~/coach/drawer-model';
 import { DrawerBlur } from '~/coach/drawer-focus';
-import { CoachGlassFace } from '~/coach/coach-glass';
 import { useQuietSurface } from '~/coach/chat-empty';
 import { TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 
 export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, onSelect, c }: {
   title: string;
@@ -78,11 +77,10 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   return (
     <>
       <View ref={trigger} collapsable={false} style={s.trigger}>
-        <Press accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
-          <CoachGlassFace c={c} />
+        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
           <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, s.label, { color: c.ink }]}>{label}</Text>
           <Icon name={visible ? 'chevron-up' : 'chevron-down'} color={c.muted} size={14} />
-        </Press>
+        </GlassPress>
       </View>
       <Modal visible={visible} transparent presentationStyle="overFullScreen" animationType="none"
         onShow={reveal} onDismiss={finish} onRequestClose={() => close()}>
@@ -105,11 +103,11 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
               {options.map(option => {
                 const active = selected === option.value;
                 return (
-                  <Press key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
-                    onPress={() => close(option.value)} style={[s.row, active && { backgroundColor: c.skyTint }]}>
+                  <GlassPress c={c} key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
+                    onPress={() => close(option.value)} soft radius={11} tint={active ? c.skyTint : undefined} style={s.row}>
                     <Text style={[TYPE.body, s.label, { color: active ? c.link : c.ink }]}>{option.label}</Text>
                     {active && <Icon name="check" color={c.link} size={18} />}
-                  </Press>
+                  </GlassPress>
                 );
               })}
             </ScrollView>

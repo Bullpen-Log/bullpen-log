@@ -1,6 +1,7 @@
 import { ActivityIndicator, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
 import { CONTROL, RADIUS, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from './icon';
+import { CoachGlassFace } from '~/coach/coach-glass';
 import { Press } from './press';
 
 /** 주요 행동은 색·글자·누름 영역을 공유한다. 긴 문구와 큰 글씨는 높이가 늘어난다. */
@@ -13,6 +14,7 @@ export function ActionButton({
   disabled = false,
   busy = false,
   style,
+  glass = false,
 }: {
   label: string;
   onPress: () => void;
@@ -22,6 +24,7 @@ export function ActionButton({
   disabled?: boolean;
   busy?: boolean;
   style?: StyleProp<ViewStyle>;
+  glass?: boolean;
 }) {
   const c = usePalette();
   const blocked = disabled || busy;
@@ -43,6 +46,7 @@ export function ActionButton({
         blocked && { opacity: 0.55 },
       ]}
     >
+      {glass && <CoachGlassFace c={c} tint={tone === 'primary' ? c.action : undefined} />}
       {busy ? <ActivityIndicator size="small" color={color} /> : icon ? <Icon name={icon} size={16} color={color} /> : null}
       <Text style={[compact ? TYPE.buttonCompact : TYPE.button, styles.label, { color }]}>{label}</Text>
     </Press>

@@ -8,7 +8,7 @@ import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 
 type LoadResult = Awaited<ReturnType<typeof loadAppTrainingRecord>>;
 
@@ -72,9 +72,9 @@ export function WorkoutPreview({ date, kind, revision, c }: {
         </View>
       ))}
       {error ? (
-        <Press accessibilityRole="button" onPress={() => { setError(null); retry((n) => n + 1); }} style={styles.retry}>
+        <GlassPress c={c} accessibilityRole="button" onPress={() => { setError(null); retry((n) => n + 1); }} style={styles.retry}>
           <Text style={[TYPE.buttonCompact, { color: c.link }]}>{error} 다시 시도</Text>
-        </Press>
+        </GlassPress>
       ) : !performed.length && !record?.note ? (
         <Text style={[TYPE.sub, { color: c.muted }]}>저장된 동작 없음</Text>
       ) : null}

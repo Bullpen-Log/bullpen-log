@@ -1,3 +1,4 @@
+import { CoachGlassButton } from '~/coach/coach-glass';
 import { Icon } from '~/shell/icon';
 import { useFavs } from '~/training/favorites';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -36,6 +37,7 @@ export function Sheet({
   children,
   c,
   fit = false,
+  glassClose = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -48,6 +50,7 @@ export function Sheet({
   c: Palette;
   /** 내용만큼만 올라오는 시트(뒤를 누르면 닫힘) — 짧은 내용에 화면을 다 덮는 pageSheet 는 빈 곳이 많았다(2026-10-20 김민) */
   fit?: boolean;
+  glassClose?: boolean;
 }) {
   const inset = useSafeAreaInsets();
   /*
@@ -99,9 +102,9 @@ export function Sheet({
         )}
         {description ? <Text style={[st.desc, { color: c.muted }]}>{description}</Text> : null}
       </View>
-      <Press onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={st.close}>
+      {glassClose ? <CoachGlassButton c={c} icon="x" label="창 닫기" onPress={close} /> : <Press onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={st.close}>
         <SymbolView name="xmark.circle.fill" size={28} tintColor={c.muted} />
-      </Press>
+      </Press>}
     </View>
   );
   if (fit)

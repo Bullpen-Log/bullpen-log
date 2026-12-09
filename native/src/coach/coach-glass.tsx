@@ -7,24 +7,25 @@ import { useQuietSurface } from './chat-empty';
 
 export const GLASS_PAIR_CELL = 48;
 
-export function CoachGlassFace({ c, joined = false }: { c: Palette; joined?: boolean }) {
+export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = false }: { c: Palette; joined?: boolean; radius?: number; tint?: string; soft?: boolean }) {
   const theme = useTheme();
   const quiet = useQuietSurface(c);
   const light = theme === 'light';
+  const shape = [st.face, { borderRadius: radius }];
   return (
     <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-      {!quiet && isLiquidGlassAvailable() ? (
+      {!soft && !quiet && isLiquidGlassAvailable() ? (
         <GlassView
           glassEffectStyle="regular"
-          tintColor={withAlpha(joined ? c.page : c.card, light ? 0.18 : 0.36)}
+          tintColor={tint ?? withAlpha(joined ? c.page : c.card, light ? 0.18 : 0.36)}
           colorScheme={light ? 'light' : 'dark'}
-          style={st.face}
+          style={shape}
         />
-      ) : <View style={[st.face, { backgroundColor: quiet ? c.card : withAlpha(c.card, 0.88) }]} />}
-      <View style={[st.face, {
+      ) : <View style={[shape, { backgroundColor: tint ?? (quiet ? c.card : soft ? withAlpha(c.ink, 0.035) : withAlpha(c.card, 0.88)) }]} />}
+      <View style={[shape, {
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: quiet ? c.line : joined ? withAlpha(c.link, 0.25) : withAlpha(c.ink, 0.17),
-        borderTopColor: quiet ? c.line : withAlpha(c.ink, 0.31),
+        borderColor: quiet ? c.line : soft ? withAlpha(c.ink, 0.12) : joined ? withAlpha(c.link, 0.25) : withAlpha(c.ink, 0.17),
+        borderTopColor: quiet ? c.line : withAlpha(c.ink, soft ? 0.20 : 0.31),
       }]} />
     </View>
   );

@@ -4,15 +4,15 @@ import type { RecordItem } from '@/lib/records/day-records';
 import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { weekdayKo } from '~/home/plan-model';
 import { Icon } from '~/shell/icon';
-import { Press } from '~/shell/press';
-import { Sheet } from '~/workout/sheets';
+import { GlassPress } from '~/shell/glass-press';
+import Animated, { Easing, FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { RecordsRangeSheet } from './range-sheet';
 import { StatsPicker } from './stats-picker';
 import { StatsChart } from './stats-chart';
 import {
   bucketSizeOf, compareSeries, korDay, periodLabel, recordsRange, spokenRange, statsLayout, statsOverview, statsPreview, statsRows, STATS_METRICS, tablePage, tableRowsPerPage,
   unbreakable,
-  type BucketSize, type LatestWorkout, type RecordsPeriod, type RecordsRange, type StatsBucket, type StatsMetric, type StatsOverview, type StatsRow, type StatsSeries,
+  type BucketSize, type LatestWorkout, type RecordsPeriod, type RecordsRange, type StatsBucket, type StatsMetric, type StatsOverview, type StatsRow,
 } from './model';
 
 const PERIOD_OPTIONS = [
@@ -21,6 +21,10 @@ const PERIOD_OPTIONS = [
   { value: '90', label: '90일' },
   { value: 'custom', label: '직접 선택' },
 ] as const;
+
+const displayIn = FadeInDown.duration(310).easing(Easing.out(Easing.cubic))
+  .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] });
+const displayOut = FadeOutUp.duration(200).easing(Easing.inOut(Easing.quad));
 
 const specOf = (metric: StatsMetric) => STATS_METRICS.find((m) => m.value === metric) ?? STATS_METRICS[0];
 
@@ -118,10 +122,10 @@ export function RecordsStats({
 
   if (error) {
     return (
-      <Press accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} style={styles.state}>
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} radius={14} soft style={styles.state}>
         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error}</Text>
         <Text style={[TYPE.buttonCompact, { color: c.link }]}>다시 불러오기</Text>
-      </Press>
+      </GlassPress>
     );
   }
   if (!overview || !cmp) return <ActivityIndicator accessibilityLabel="기간 기록 불러오는 중" color={c.link} style={styles.state} />;
@@ -147,13 +151,13 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
 }) {
   const surface = [styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }];
   const compareEntry = onCompare ? (
-    <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: false }} onPress={onCompare}
-      style={[styles.latest, { borderTopColor: c.line }]}>
+    <GlassPress c={c} accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: false }} onPress={onCompare}
+      radius={14} soft style={styles.latest}>
       <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>이전 기간과 비교</Text>
-      <View style={[styles.compare, { borderColor: c.line }]}>
+      <View style={styles.compareBadge}>
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.ink }]}>비교</Text>
       </View>
-    </Press>
+    </GlassPress>
   ) : null;
   if (o.state === 'empty') {
     return (
@@ -191,12 +195,12 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
         </View>
       ) : null}
       {latest && latestText && onOpenWorkout ? (
-        <Press accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
-          onPress={() => onOpenWorkout(latest)} style={[styles.latest, { borderTopColor: c.line }]}>
+        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
+          onPress={() => onOpenWorkout(latest)} radius={14} soft style={styles.latest}>
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>최근 운동</Text>
           <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>{latestText}</Text>
           <Icon name="chevron-right" size={15} color={c.muted} />
-        </Press>
+        </GlassPress>
       ) : null}
     </View>
   );
@@ -221,6 +225,7 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
   compare: boolean; onCompare: (on: boolean) => void; priorItems: readonly RecordItem[] | null; priorError: string | null; onPriorRetry: () => void; c: Palette;
 }) {
   const [table, setTable] = useState(false);
+  const reduceMotion = useReducedMotion();
   const spec = specOf(metric);
   const priorState: PriorState = !compare ? 'off'
     : priorError && !priorItems ? 'failed'
@@ -232,15 +237,16 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
   const recent = statsPreview(rows, 1)[0] ?? null;
   const format = (value: number) => formatMetric(metric, value);
   const hasChart = cmp.series.total != null || shownPrior != null;
+  const toggleLabel = table ? '그래프 보기' : '표 보기';
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
-          style={[styles.compare, { backgroundColor: compare ? c.skyTint : 'transparent', borderColor: compare ? withAlpha(c.link, 0.45) : c.line }]}>
+        <GlassPress c={c} accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
+          tint={compare ? c.skyTint : undefined} style={styles.compare}>
           {compare ? <Icon name="check" size={14} color={c.link} /> : null}
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: compare ? c.link : c.ink }]}>비교</Text>
-        </Press>
+        </GlassPress>
       </View>
       {compare ? (
         <View style={styles.legend}>
@@ -251,10 +257,10 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
               <ActivityIndicator size="small" color={c.muted} />
             </View>
           ) : priorState === 'failed' ? (
-            <Press accessibilityRole="button" accessibilityLabel="이전 기간 다시 불러오기" onPress={onPriorRetry} style={styles.priorState}>
+            <GlassPress c={c} accessibilityRole="button" accessibilityLabel="이전 기간 다시 불러오기" onPress={onPriorRetry} style={styles.priorState}>
               <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>이전 기간을 불러오지 못했어요</Text>
               <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>다시 시도</Text>
-            </Press>
+            </GlassPress>
           ) : priorState === 'empty' ? (
             <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6} style={[TYPE.sub, styles.priorState, { color: c.muted }]}>이전 기간 기록 없음</Text>
           ) : null}
@@ -269,23 +275,28 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
         </Text>
       ) : null}
 
-      {hasChart ? (
-        <StatsChart
-          series={cmp.series} prior={shownPrior} spec={spec} format={format} c={c}
-          firstLabel={shortLabel(cmp.series.buckets[0], size)} lastLabel={shortLabel(cmp.series.buckets[cmp.series.buckets.length - 1], size)}
-        />
-      ) : (
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>{emptyText(metric)}</Text>
-      )}
-      {rows.length ? (
-        <Press accessibilityRole="button" accessibilityLabel={`${spec.label} 표 보기, ${rows.length}줄`} onPress={() => setTable(true)} style={styles.tableBtn}>
-          <Icon name="list" size={15} color={c.link} />
-          <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>표 보기</Text>
-        </Press>
+      {rows.length > 0 || table ? (
+        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`${spec.label} ${toggleLabel}`}
+          onPress={() => setTable(value => !value)} style={styles.tableBtn}>
+          <Icon name={table ? 'chart-no-axes-column' : 'list'} size={15} color={c.link} />
+          <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{toggleLabel}</Text>
+        </GlassPress>
       ) : null}
-      {table ? (
-        <StatsTableSheet onClose={() => setTable(false)} rows={rows} series={cmp.series} prior={shownPrior} size={size} today={today} metric={metric} c={c} />
-      ) : null}
+      <View collapsable={false} style={styles.display}>
+        <Animated.View key={table ? 'table' : 'chart'} entering={reduceMotion ? undefined : displayIn}
+          exiting={reduceMotion ? undefined : displayOut}>
+          {table && rows.length ? (
+            <StatsTable key={`${range.from}:${range.to}:${metric}`} rows={rows} compare={!!shownPrior} size={size} today={today} metric={metric} c={c} />
+          ) : !table && hasChart ? (
+            <StatsChart
+              series={cmp.series} prior={shownPrior} spec={spec} format={format} c={c}
+              firstLabel={shortLabel(cmp.series.buckets[0], size)} lastLabel={shortLabel(cmp.series.buckets[cmp.series.buckets.length - 1], size)}
+            />
+          ) : (
+            <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>{emptyText(metric)}</Text>
+          )}
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -331,50 +342,39 @@ function RowLine({ row, size, today, metric, compare, c }: { row: StatsRow; size
   );
 }
 
-/**
- * 표 보기 — 관측된 칸 전부(비교 중엔 한쪽만 있어도 남김), 최근 칸이 위. 한 쪽에 많아야 6줄(짧은 화면 · 큰 글씨면 더 적게),
- * 이전 · 다음으로 쪽을 바꿔 끼운다(이어 붙이지 않는다). 그래프와 같은 칸 · 같은 값. 시트를 열 때마다 첫 쪽부터.
- */
-function StatsTableSheet({ onClose, rows, series, prior, size, today, metric, c }: {
-  onClose: () => void; rows: StatsRow[]; series: StatsSeries; prior: StatsSeries | null; size: BucketSize; today: string; metric: StatsMetric; c: Palette;
+/** Date buckets share the chart aggregation and are paged inside the trend card. */
+function StatsTable({ rows, compare, size, today, metric, c }: {
+  rows: StatsRow[]; compare: boolean; size: BucketSize; today: string; metric: StatsMetric; c: Palette;
 }) {
   const { height, fontScale } = useWindowDimensions();
   const [page, setPage] = useState(0);
-  const spec = specOf(metric);
-  const view = tablePage(rows, page, tableRowsPerPage(height, fontScale, !!prior));
+  const view = tablePage(rows, page, Math.min(compare ? 3 : 4, tableRowsPerPage(height, fontScale, compare)));
   const go = (next: number) => setPage(Math.min(view.pages - 1, Math.max(0, next)));
   const footer = view.pages > 1 ? (
     <View style={styles.pager}>
-      <Press accessibilityRole="button" accessibilityLabel="이전 쪽" accessibilityState={{ disabled: view.page === 0 }} disabled={view.page === 0}
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="이전 쪽" accessibilityState={{ disabled: view.page === 0 }} disabled={view.page === 0}
         onPress={() => go(view.page - 1)} style={[styles.pageBtn, view.page === 0 && styles.pageOff]}>
         <Icon name="chevron-left" size={16} color={c.link} />
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>이전</Text>
-      </Press>
+      </GlassPress>
       <Text accessibilityLiveRegion="polite" accessibilityLabel={`${view.pages}쪽 중 ${view.page + 1}쪽`} maxFontSizeMultiplier={1.6}
         style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>{`${view.page + 1} / ${view.pages}`}</Text>
-      <Press accessibilityRole="button" accessibilityLabel="다음 쪽" accessibilityState={{ disabled: view.page >= view.pages - 1 }} disabled={view.page >= view.pages - 1}
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="다음 쪽" accessibilityState={{ disabled: view.page >= view.pages - 1 }} disabled={view.page >= view.pages - 1}
         onPress={() => go(view.page + 1)} style={[styles.pageBtn, view.page >= view.pages - 1 && styles.pageOff]}>
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>다음</Text>
         <Icon name="chevron-right" size={16} color={c.link} />
-      </Press>
+      </GlassPress>
     </View>
   ) : undefined;
   return (
-    <Sheet fit open onClose={onClose} title={`${spec.label} 표`} footer={footer} c={c}>
-      <View accessible accessibilityLabel={`합계 ${metricCell(metric, series.total)}${prior ? `, 이전 기간 합계 ${metricCell(metric, prior.total)}` : ''}`}
-        style={[styles.tableTotal, { borderBottomColor: c.line }]}>
-        <Text maxFontSizeMultiplier={1.6} style={[TYPE.card, { color: c.ink }]}>합계</Text>
-        <View style={styles.tableValues}>
-          <Text maxFontSizeMultiplier={1.5} style={[styles.tableTotalValue, { color: c.ink }]}>{metricCell(metric, series.total)}</Text>
-          {prior ? <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>{`이전 ${metricCell(metric, prior.total)}`}</Text> : null}
-        </View>
-      </View>
+    <>
       {view.rows.map((r) => (
         <View key={r.current.from} style={[styles.tableRow, { borderBottomColor: c.line }]}>
-          <RowLine row={r} size={size} today={today} metric={metric} compare={!!prior} c={c} />
+          <RowLine row={r} size={size} today={today} metric={metric} compare={compare} c={c} />
         </View>
       ))}
-    </Sheet>
+      {footer}
+    </>
   );
 }
 
@@ -386,10 +386,11 @@ const styles = StyleSheet.create({
   total: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
   totalValue: { ...TYPE.num, fontSize: 22, letterSpacing: -0.5 },
   secondary: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 2 },
-  latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 6 },
+  latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compare: { minHeight: 44, minWidth: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth },
+  compare: { minHeight: 44, minWidth: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 14 },
+  compareBadge: { paddingHorizontal: 8 },
   legend: { gap: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 24 },
   legendBox: { width: 12, height: 12, borderRadius: 3 },
@@ -399,12 +400,10 @@ const styles = StyleSheet.create({
   rowLine: { gap: 2, paddingVertical: 6 },
   rowMain: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
   rowLabel: { flexShrink: 1 },
-  tableBtn: { minHeight: 44, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
-  tableTotal: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 8 },
-  tableValues: { alignItems: 'flex-end' },
-  tableTotalValue: { ...TYPE.num, fontSize: 22 },
+  tableBtn: { minHeight: 44, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13 },
+  display: { overflow: 'hidden', minHeight: 184 },
   tableRow: { borderBottomWidth: StyleSheet.hairlineWidth },
-  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
   pageBtn: { minHeight: 44, minWidth: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 8 },
   pageOff: { opacity: 0.35 },
   state: { padding: 16, textAlign: 'center', alignItems: 'center', gap: 6 },

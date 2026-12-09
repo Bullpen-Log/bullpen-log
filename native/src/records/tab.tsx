@@ -9,14 +9,14 @@ import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
-import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { fadeIn } from '~/shell/motion';
 import { calendarLabelColor } from '~/shell/calendar-colors';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
 import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
@@ -390,7 +390,7 @@ export function RecordsTab({
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
         const on = current === f.value;
         return (
-          <Press
+          <GlassPress c={c}
             key={f.value}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
@@ -399,10 +399,10 @@ export function RecordsTab({
               setExpandedRecord(null);
               setFocus(null);
             }}
-            style={[styles.chip, { backgroundColor: on ? c.skyTint : 'transparent', borderColor: on ? withAlpha(c.link, 0.45) : 'transparent' }]}
+            tint={on ? c.skyTint : undefined} style={styles.chip}
           >
             <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
-          </Press>
+          </GlassPress>
         );
       })}
     </Animated.View>
@@ -432,7 +432,7 @@ export function RecordsTab({
               />
           </Animated.View>
         </View>
-        <Press
+        <GlassPress c={c}
           accessibilityRole="button"
           accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
           accessibilityState={{ expanded: searchOpen }}
@@ -450,11 +450,11 @@ export function RecordsTab({
             }
             setSearchOpen(!searchOpen);
           }}
-          style={[styles.iconBtn, searchOpen && { backgroundColor: withAlpha(c.link, 0.14) }]}
+          tint={searchOpen ? c.skyTint : undefined} style={styles.iconBtn}
         >
           <Icon name={searchOpen ? 'x' : 'search'} size={20} color={searchOpen ? c.link : c.ink} />
-        </Press>
-        <Press
+        </GlassPress>
+        <GlassPress c={c}
           accessibilityRole="button"
           accessibilityLabel={`${nextViewLabel} 보기`}
           onPress={() => {
@@ -470,7 +470,7 @@ export function RecordsTab({
           <Animated.View key={view} entering={reduceMotion ? undefined : fadeIn} style={styles.viewPill}>
             <Text maxFontSizeMultiplier={1.45} style={[styles.viewLabel, { color: c.link }]}>{nextViewLabel}</Text>
           </Animated.View>
-        </Press>
+        </GlassPress>
         {!sharedHeader && <MenuButton />}
       </View>
       {view === 'stats' ? (
@@ -508,7 +508,7 @@ export function RecordsTab({
               <Animated.View layout={layout} style={styles.calendar}>
                 {/* 달 · 이전 · 오늘 · 다음 — 달을 누르면 달 전체를 펴고 접는다(편 동안 이전 · 다음은 달 단위) */}
                 <View style={[styles.monthRow, stackContent && styles.monthStack]}>
-                  <Press
+                  <GlassPress c={c}
                     accessibilityRole="button"
                     accessibilityState={{ expanded }}
                     accessibilityLabel={`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월, ${expanded ? '달 접기' : '달 전체 보기'}`}
@@ -522,17 +522,17 @@ export function RecordsTab({
                   >
                     <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
                     <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
-                  </Press>
+                  </GlassPress>
                   <View style={styles.tools}>
-                    <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
+                    <GlassPress c={c} accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
                       <Icon name="chevron-left" size={18} color={c.link} />
-                    </Press>
-                    <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
+                    </GlassPress>
+                    <GlassPress c={c} accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
                       <Text maxFontSizeMultiplier={1.45} style={[styles.todayLabel, { color: c.link }]}>오늘</Text>
-                    </Press>
-                    <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
+                    </GlassPress>
+                    <GlassPress c={c} accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
                       <Icon name="chevron-right" size={18} color={c.link} />
-                    </Press>
+                    </GlassPress>
                   </View>
                 </View>
                 <Animated.View collapsable={false} layout={layout} style={expanded ? styles.calendarWindow : undefined}>
@@ -605,7 +605,7 @@ export function RecordsTab({
                       <View style={styles.state}>
                         <Icon name="circle-alert" size={20} color={c.danger} />
                         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{s.error}</Text>
-                        <ActionButton compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
+                        <ActionButton glass compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
                       </View>
                     ) : (
                       <RecordsLoading color={c.muted} />
@@ -675,16 +675,16 @@ export function RecordsTab({
 function RecordButton({ day, open, single, onPress, c }: { day: string; open: boolean; single: RecordChoice | null; onPress: () => void; c: Palette }) {
   const label = single === 'pitch' ? '투구 기록' : single === 'workout' ? '운동 기록' : '기록하기';
   return (
-    <Press
+    <GlassPress c={c}
       accessibilityRole="button"
       accessibilityLabel={`${korDay(day)} ${label}`}
       accessibilityState={single ? undefined : { expanded: open }}
       onPress={onPress}
-      style={[styles.add, { backgroundColor: c.action }]}
+      tint={c.action} style={styles.add}
     >
       <Icon name="plus" size={16} color={c.onAction} />
       <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.onAction }]}>{label}</Text>
-    </Press>
+    </GlassPress>
   );
 }
 
@@ -693,12 +693,12 @@ function RecordMenu({ choices, onChoose, c, inset = false }: { choices: RecordCh
   return (
     <View accessibilityRole="menu" style={[styles.menu, inset ? styles.menuInset : { backgroundColor: c.card, boxShadow: c.float }]}>
       {choices.map((choice, i) => (
-        <Press key={choice} accessibilityRole="menuitem" accessibilityLabel={choice === 'pitch' ? '투구 기록하기' : '운동 기록하기'} onPress={() => onChoose(choice)}
+        <GlassPress c={c} soft radius={12} key={choice} accessibilityRole="menuitem" accessibilityLabel={choice === 'pitch' ? '투구 기록하기' : '운동 기록하기'} onPress={() => onChoose(choice)}
           style={[styles.menuRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
           <Icon name={choice === 'pitch' ? 'baseball' : 'dumbbell'} size={20} color={c.link} />
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.menuText, { color: c.ink }]}>{choice === 'pitch' ? '투구' : '운동'}</Text>
           <Icon name="chevron-right" size={15} color={c.muted} />
-        </Press>
+        </GlassPress>
       ))}
     </View>
   );
@@ -724,7 +724,7 @@ function RecordsLoading({ color }: { color: string }) {
 const styles = StyleSheet.create({
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
-  viewButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  viewButton: { minWidth: 44, minHeight: 44, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   viewPill: { minHeight: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   viewLabel: TYPE.buttonCompact,
   headerTitle: { flexShrink: 0 },
@@ -738,8 +738,8 @@ const styles = StyleSheet.create({
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthLabel: { fontSize: 19, fontWeight: '800', flexShrink: 1 },
   monthStack: { flexDirection: 'column', alignItems: 'stretch' },
-  monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingStart: 2 },
-  tools: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end' },
+  monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
+  tools: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 4 },
   navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   todayBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   todayLabel: { fontSize: 15, fontWeight: '600', paddingHorizontal: 6 },
@@ -748,7 +748,7 @@ const styles = StyleSheet.create({
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
   statsBar: { paddingHorizontal: SPACE.side },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  chip: { minWidth: 44, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
+  chip: { minWidth: 44, minHeight: 44, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
   date: { fontSize: 20 },
