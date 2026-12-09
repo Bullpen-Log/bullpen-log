@@ -214,6 +214,7 @@ model User {
   coachLogs         CoachLog[]
   coachMessages     CoachMessage[]
   coachThreads      CoachThread[]
+  coachClearedRequests CoachClearedRequest[]
   coachGoal         CoachGoal?
   guardianConsent   GuardianConsent?
 }
@@ -314,6 +315,18 @@ model CoachWeek {
 }
 
 /// AI 호출 한 번(6단계 — 하루 30번 · 월 비용 상한을 줄 세기로). 글은 안 담는다.
+/// 지운 대화의 보내기 번호(2026-12-09 R2, lib/coach/threads.ts) — 대화를 지우거나 지운 뒤라 막은 보내기의 번호. 같은 번호로 다시 보내도 자리를 잡거나 저장하지 않는다.
+/// 마디 · 비용 기록(CoachLog)과 따로 둔다(하루 마디 수 · 비용 셈은 그대로). 30일 지나면 매일 정리(pruneThreads)가 지운다
+model CoachClearedRequest {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  createdAt DateTime @default(now())
+
+  @@id([userId, requestId])
+  @@index([createdAt])
+}
+
 model CoachLog {
   id        String   @id @default(uuid())
   userId    String

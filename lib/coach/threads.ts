@@ -172,8 +172,32 @@ export async function clearMarkOf(db: Db, userId: string, threadId: string | nul
 export const clearedSince = (start: ClearMark, now: ClearMark): boolean =>
   now.chatGen !== start.chatGen || (start.threadGen !== null && now.threadGen !== null && now.threadGen !== start.threadGen);
 
-/** 이 보내기 번호가 지우기 전에 자리를 잡았나 — 그렇다면 같은 번호로 다시 보내도 저장하지 않는다(세대가 없는 옛 자리는 보지 않는다) */
+/**
+ * 다시 저장하지 않을 보내기 번호를 남긴다(R2 추가) — 지운 대화의 마디 · 자리 번호, 지운 뒤라 막은 보내기 번호. 비용 기록(CoachLog)과 따로라 하루 마디 수 · 비용 셈은 그대로
+ */
+async function markCleared(db: Db, userId: string, ids: readonly (string | null)[]): Promise<void> {
+  const data = [...new Set(ids.filter((x): x is string => !!x))].map((requestId) => ({ userId, requestId }));
+  if (data.length) await db.coachClearedRequest.createMany({ data, skipDuplicates: true });
+}
+
+/** 지울 대화(들)의 보내기 번호 — 그 대화 마디의 번호와 그 대화로 잡은 자리(30일 안)의 번호. threadIds 가 null 이면 그 사람의 모든 대화 */
+async function requestIdsOf(db: Db, userId: string, threadIds: readonly string[] | null): Promise<string[]> {
+  const [msgs, seats] = await Promise.all([
+    db.coachMessage.findMany({ where: { userId, requestId: { not: null }, ...(threadIds ? { threadId: { in: [...threadIds] } } : {}) }, select: { requestId: true } }),
+    db.coachLog.findMany({
+      where: { userId, kind: 'chat', requestId: { not: null }, createdAt: { gte: keepFrom(new Date()) }, ...(threadIds ? { threadId: { in: [...threadIds] } } : {}) },
+      select: { requestId: true },
+    }),
+  ]);
+  return [...msgs, ...seats].map((r) => r.requestId!).filter(Boolean);
+}
+
+/**
+ * 이 보내기 번호를 다시 저장하면 안 되나 — 지운 대화의 번호로 남았거나(R2 추가: 지운 주제 대화의 첫 보내기 · 지운 뒤라 막은 보내기),
+ * 지우기 전에 자리를 잡았다(세대가 없는 옛 자리는 보지 않는다). 그렇다면 같은 번호로 다시 보내도 자리를 잡거나 저장하지 않는다
+ */
 export async function requestCleared(db: Db, userId: string, requestId: string, now: ClearMark): Promise<boolean> {
+  if (await db.coachClearedRequest.findUnique({ where: { userId_requestId: { userId, requestId } }, select: { requestId: true } })) return true;
   const seats = await db.coachLog.findMany({
     where: { userId, requestId, kind: 'chat', chatGen: { not: null } },
     select: { chatGen: true, threadId: true, threadGen: true },
@@ -184,7 +208,11 @@ export async function requestCleared(db: Db, userId: string, requestId: string, 
 /** 자리를 잡기 전 — 지운 뒤면 'cleared', 같은 번호가 아직 쓰는 중이면 'busy'. 사용자 잠금 안에서 */
 export async function seatBlock(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; now: Date }): Promise<'cleared' | 'busy' | null> {
   const mark = await clearMarkOf(db, userId, a.start.threadId);
-  if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) return 'cleared';
+  if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) {
+    /* 막은 번호를 남긴다 — 자리 없이 막혀도 나중에 같은 번호로 다시 보내면 또 막힌다 */
+    await markCleared(db, userId, [a.requestId]);
+    return 'cleared';
+  }
   if (a.requestId && (await pendingSeat(db, userId, a.requestId, a.now))) return 'busy';
   return null;
 }
@@ -278,7 +306,11 @@ export async function saveTurnChecked(
   userId: string,
   a: Omit<PersistTurn, 'threadId' | 'requestId'> & { start: ClearMark; requestId: string | null; threadId: string | null },
 ): Promise<SaveResult> {
-  if (clearedSince(a.start, await clearMarkOf(db, userId, a.start.threadId))) return { kind: 'cleared' };
+  const mark = await clearMarkOf(db, userId, a.start.threadId);
+  if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) {
+    await markCleared(db, userId, [a.requestId]);
+    return { kind: 'cleared' };
+  }
   if (a.requestId) {
     const again = await findReplay(db, userId, a.requestId);
     if (again) return { kind: 'replay', replay: again };
@@ -385,6 +417,8 @@ export async function renameThread(db: Db, userId: string, id: string, title: st
 export async function deleteThread(db: Db, userId: string, id: string): Promise<boolean> {
   const own = await db.coachThread.findFirst({ where: { id, userId }, select: { mainOf: true } });
   if (!own) return false;
+  /* 그 대화의 보내기 번호는 다시 저장하지 않는다(R2 추가 — 다른 기기에서 주제를 지운 뒤 같은 번호로 다시 보내도 되살아나지 않게) */
+  await markCleared(db, userId, await requestIdsOf(db, userId, [id]));
   await db.coachMessage.deleteMany({ where: { userId, threadId: id } });
   if (own.mainOf) await db.coachThread.updateMany({ where: { id, userId }, data: { title: MAIN_TITLE, titleByUser: false, clearGen: { increment: 1 } } });
   else await db.coachThread.deleteMany({ where: { id, userId } });
@@ -394,6 +428,7 @@ export async function deleteThread(db: Db, userId: string, id: string): Promise<
 /** 대화 기록 모두 지우기 — 모든 마디 · 주제 대화를 지우고 메인은 빈 채로 같은 번호에 남긴다. 계정 세대를 올린다(R2). 사용자 잠금 안에서 */
 export async function clearThreads(db: Db, userId: string): Promise<void> {
   await db.coachProfile.updateMany({ where: { userId }, data: { chatGen: { increment: 1 } } });
+  await markCleared(db, userId, await requestIdsOf(db, userId, null));
   await db.coachMessage.deleteMany({ where: { userId } });
   await db.coachThread.deleteMany({ where: { userId, mainOf: null } });
   await db.coachThread.updateMany({ where: { userId }, data: { title: MAIN_TITLE, titleByUser: false } });
@@ -402,6 +437,7 @@ export async function clearThreads(db: Db, userId: string): Promise<void> {
 /** AI 끄기 — 모든 마디 · 대화(메인까지)를 지우고 계정 세대를 올린다(R2). 다음에 열면 새 번호의 빈 메인이 생긴다. 사용자 잠금 안에서 */
 export async function dropAllThreads(db: Db, userId: string): Promise<void> {
   await db.coachProfile.updateMany({ where: { userId }, data: { chatGen: { increment: 1 } } });
+  await markCleared(db, userId, await requestIdsOf(db, userId, null));
   await db.coachMessage.deleteMany({ where: { userId } });
   await db.coachThread.deleteMany({ where: { userId } });
 }
@@ -431,6 +467,8 @@ export async function createNudgeThread(db: Db, userId: string, title: string, n
 
 /** 30일 넘게 안 쓴 대화와 그 마디를 지운다(매일 작업). 메인 줄은 남긴다(오래된 마디는 매일 작업이 따로 지운다 — 빈 메인이 같은 번호로 남는다) */
 export async function pruneThreads(db: Db, now: Date): Promise<number> {
+  /* 지운 대화의 보내기 번호도 30일이 지나면 지운다(앱은 보내지 못한 마디를 메모리에만 둔다 — 그보다 오래 다시 보낼 일이 없다) */
+  await db.coachClearedRequest.deleteMany({ where: { createdAt: { lt: keepFrom(now) } } });
   const old = await db.coachThread.findMany({ where: { lastActiveAt: { lt: keepFrom(now) }, mainOf: null }, select: { id: true } });
   if (!old.length) return 0;
   const ids = old.map((t) => t.id);

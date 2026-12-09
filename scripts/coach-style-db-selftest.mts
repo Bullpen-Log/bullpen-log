@@ -35,8 +35,11 @@ const BASE = '74168182';
   writeFileSync(prev, execSync(`git show ${BASE}:prisma/schema.prisma`, { encoding: 'utf8' }));
   const sql = readFileSync(MIGRATION, 'utf8');
   const sqlR2 = readFileSync(MIGRATION_R2, 'utf8');
-  for (const [name, q] of [['account style', sql], ['clear generation', sqlR2]] as const)
-    check(!/DROP|RENAME|ALTER COLUMN|NOT NULL(?! DEFAULT)/i.test(q.replace(/--.*$/gm, '')), `${name} migration is additive only (no drop, rename, retype or required column)`);
+  for (const [name, q] of [['account style', sql], ['clear generation', sqlR2]] as const) {
+    const body = q.replace(/--.*$/gm, '');
+    const alters = body.split(';').filter((st) => /ALTER TABLE/i.test(st));
+    check(!/DROP|RENAME|ALTER COLUMN/i.test(body) && !alters.some((st) => /NOT NULL(?! DEFAULT)/i.test(st)), `${name} migration is additive only (no drop, rename, retype or required column on an existing table)`);
+  }
   const pg = await PGlite.create();
   try {
     await pg.exec(schemaSql(prev));
@@ -355,6 +358,51 @@ const BASE = '74168182';
         check((await save(u, { start, requestId: null, threadId: null })).kind === 'cleared', 'old client: late completion after main clear is rejected');
         const fs = await begin(u, await T.findPlainThread(db, u, now));
         check((await save(u, { start: fs, requestId: null, threadId: null })).kind === 'saved', 'old client: fresh send after clear is saved');
+      }
+      // R2 추가(독립 검수 재현 둘) — 지운 대화의 보내기 번호는 다시 자리를 잡지 않는다
+      {
+        const { u } = await fresh('addendum');
+        // (1) 주제 대화 첫 보내기가 저장됐는데 앱은 답을 못 받음 → 다른 기기가 그 주제를 지움 → 같은 번호(newThread)로 다시 보냄
+        const topic = uid();
+        const r = uid();
+        const st = await begin(u, topic);
+        await seat(u, r, st);
+        check((await save(u, { start: st, requestId: r, threadId: topic, newThread: true })).kind === 'saved', 'addendum 1: first topic send saved (reply lost on the client)');
+        await locked(u, (tx) => T.deleteThread(tx, u, topic));
+        const rs = await begin(u, topic);
+        check(await T.requestCleared(db, u, r, rs), 'addendum 1: the deleted topic’s request id is cleared before any seat');
+        check((await seat(u, r, rs)) === 'cleared', 'addendum 1: retry with the same newThread request id opens no seat');
+        check((await save(u, { start: rs, requestId: r, threadId: topic, newThread: true })).kind === 'cleared', 'addendum 1: even a direct save of that request is refused');
+        check(!(await db.coachThread.findUnique({ where: { id: topic } })) && (await count(u)) === 0, 'addendum 1: the topic and both messages do not reappear');
+        check((await db.coachLog.count({ where: { userId: u, requestId: r } })) === 1, 'addendum 1: cost accounting unchanged (no extra seat row)');
+        // 다른 주제 · 새 번호는 그대로
+        const other = uid();
+        await db.coachThread.create({ data: { id: other, userId: u, title: '다른 주제', kind: 'chat', lastActiveAt: now } });
+        const ro = uid();
+        const so = await begin(u, other);
+        await seat(u, ro, so);
+        const another = uid();
+        await db.coachThread.create({ data: { id: another, userId: u, title: '지울 주제', kind: 'chat', lastActiveAt: now } });
+        await locked(u, (tx) => T.deleteThread(tx, u, another));
+        check(!(await T.requestCleared(db, u, ro, await begin(u, other))), 'addendum 1: deleting a different topic leaves an untouched topic’s request alone');
+        check((await save(u, { start: so, requestId: ro, threadId: other })).kind === 'saved', 'addendum 1: the untouched topic still saves');
+        // (2) 시작 → 모두 지우기 → 자리(막힘) → 같은 번호로 다시 보내기
+        const main = await T.findMain(db, u);
+        const r2 = uid();
+        const s2 = await begin(u, main);
+        await locked(u, (tx) => T.clearThreads(tx, u));
+        check((await seat(u, r2, s2)) === 'cleared', 'addendum 2: clear between start and seat rejects the request');
+        const logsBefore = await db.coachLog.count({ where: { userId: u } });
+        check((await seat(u, r2, await begin(u, main))) === 'cleared', 'addendum 2: a later retry with the same id is still rejected');
+        check((await db.coachLog.count({ where: { userId: u } })) === logsBefore, 'addendum 2: the rejected retry opens no seat (cost accounting unchanged)');
+        const fresh2 = uid();
+        const fs2 = await begin(u, main);
+        check((await seat(u, fresh2, fs2)) === 'seat' && (await save(u, { start: fs2, requestId: fresh2, threadId: main })).kind === 'saved', 'addendum 2: a new request id after the clear works');
+        // 정리 — 30일 넘은 기록만 지운다
+        await db.coachClearedRequest.create({ data: { userId: u, requestId: 'old-cleared', createdAt: ago(31) } });
+        await T.pruneThreads(db, now);
+        check(!(await db.coachClearedRequest.findUnique({ where: { userId_requestId: { userId: u, requestId: 'old-cleared' } } })), 'cleared request ids older than 30 days are pruned');
+        check(await T.requestCleared(db, u, r, await begin(u, null)), 'recent cleared request ids survive pruning');
       }
       // 다른 사람의 지우기는 내 보내기와 상관없다
       {
