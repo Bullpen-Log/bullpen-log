@@ -132,7 +132,7 @@ export default function CoachChatScreen() {
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
     <CoachSurface opened={opened} onDetent={setDetent}>
-      <CoachPanels><CoachChatBody source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
+      <CoachPanels embedded><CoachChatBody source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
     </CoachSurface>
   );
 }
@@ -373,6 +373,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     setDrawerState(next);
   }, []);
   const listP = useSharedValue(0);
+  const moreBtn = useRef<ComponentRef<typeof Pressable>>(null);
   const listBtn = useRef<ComponentRef<typeof Pressable>>(null);
   const listTitle = useRef<ComponentRef<typeof View>>(null);
   const headingRef = useRef<ComponentRef<typeof Text>>(null);
@@ -586,7 +587,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
 
   function openSettings() {
     if (!expanded) surface?.moveDetent(1, reduceMotion ? 0 : 260);
-    panels.show({ kind: 'page', content: <CoachSettingsContent onClose={panels.close} onConsent={() => {
+    panels.show({ kind: 'page', content: <CoachSettingsContent embedded onClose={panels.close} onConsent={() => {
         panels.close();
         if (drawerRef.current.phase !== 'closed') closeList('cancel');
       }}
@@ -614,7 +615,9 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
         });
       } },
     } as const;
-    panels.show({ kind: 'menu', title: '대화 메뉴', choices: overflowMenu({ saved: !!shown?.saved && !fixture }).map(k => choices[k]) });
+    panels.show({ kind: 'menu', title: '대화 메뉴', onDismiss: () => {
+      if (moreBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(moreBtn.current, 'focus');
+    }, choices: overflowMenu({ saved: !!shown?.saved && !fixture }).map(k => choices[k]) });
   };
 
   /* 기록 없이 계속 — 저장된 대화는 서버에서 기록을 떼고, 초안은 기록만 뗀다 */
@@ -671,7 +674,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
        */}
       {/* 목록 서랍이 열린 동안 밑의 대화 · 입력은 화면 읽기에서 숨긴다(누름은 서랍의 흐린 덮개가 받는다) */}
       <View collapsable={false} style={{ flex: 1 }} accessibilityElementsHidden={drawerOpen} importantForAccessibility={drawerOpen ? 'no-hide-descendants' : 'auto'}>
-      <View style={{ paddingHorizontal: 8, paddingTop: 12 }}>
+      <View style={{ paddingHorizontal: 8, paddingTop: 23 }}>
         {/* 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <ThreadHeader
           c={c}
@@ -683,6 +686,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
           listRef={listBtn}
           titleRef={headingRef}
           onMore={more}
+          moreRef={moreBtn}
           onClose={() => close(source.fromHome === '1' ? () => leaveTo('/today') : undefined)}
         />
       </View>

@@ -4,12 +4,13 @@ import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
 import { READABLE } from '~/lib/layout';
-import { TYPE, usePalette } from '~/lib/ui';
+import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { clearCoachChatCache } from './chat-cache';
+import { CoachGlassButton } from './coach-glass';
 import { CoachMark } from './coach-mark';
 import { coachOwnerKey, coachRpc } from './coach-rpc';
 import { dockShellNow } from './dock-store';
@@ -17,9 +18,9 @@ import { resetThreadStores } from './thread-store';
 
 type Data = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type Reset = 'off' | 'clear';
-type Props = { onClose: () => void; onConsent: () => void; onReset?: (why: Reset) => void };
+type Props = { embedded?: boolean; onClose: () => void; onConsent: () => void; onReset?: (why: Reset) => void };
 
-export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
+export function CoachSettingsContent({ embedded = false, onClose, onConsent, onReset }: Props) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const [chat, setChat] = useState<Data | null>(null);
@@ -83,19 +84,10 @@ export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
 
   return (
     <View style={[st.screen, { backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }]}>
-      <View style={st.header}>
-        <CoachMark size={24} />
-        <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink, flex: 1 }]}>
-          코치 설정
-        </Text>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel="설정 닫기"
-          onPress={onClose}
-          style={[st.close, { backgroundColor: c.chip }]}
-        >
-          <Icon name="x" size={18} color={c.muted} />
-        </Press>
+      <View style={[st.header, { paddingTop: embedded ? 23 : 12 }]}>
+        <CoachGlassButton c={c} icon="x" label="설정 닫기" onPress={onClose} />
+        <Text accessibilityRole="header" style={[TYPE.card, st.heading, { color: c.ink }]}>코치 설정</Text>
+        <View style={st.brand}><CoachMark size={24} /></View>
       </View>
       <ScrollView
         key={confirm ?? 'settings'}
@@ -120,7 +112,7 @@ export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
           <>
             <View style={st.section}>
               <Text style={[TYPE.card, { color: c.muted }]}>대화 환경</Text>
-              <View style={[st.group, { backgroundColor: c.card }]}>
+              <View style={[st.group, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15) }]}>
                 <View style={st.row}>
                   <Icon name="shield" size={19} color={c.link} />
                   <Text style={[TYPE.body, st.grow, { color: c.ink }]}>AI 대화 동의</Text>
@@ -131,7 +123,7 @@ export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
                   <View style={st.grow}>
                     <Text style={[TYPE.body, { color: c.ink }]}>코치가 먼저 말 걸기</Text>
                     <Text style={[TYPE.sub, { color: c.muted }]}>
-                      목표를 확인하거나 통증을 기록한 날 알려요. 목표 알림은 하루 두 번까지예요.
+                      목표·통증 기록에 맞춰 알려요.
                     </Text>
                   </View>
                   <Switch
@@ -147,7 +139,7 @@ export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
             </View>
             <View style={st.section}>
               <Text style={[TYPE.card, { color: c.muted }]}>대화 기록</Text>
-              <View style={[st.group, { backgroundColor: c.card }]}>
+              <View style={[st.group, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15) }]}>
                 <View style={st.row}>
                   <Icon name="history" size={19} color={c.link} />
                   <Text style={[TYPE.body, st.grow, { color: c.ink }]}>최근 30일</Text>
@@ -176,8 +168,8 @@ export function CoachSettingsContent({ onClose, onConsent, onReset }: Props) {
             </Text>
             <Text style={[TYPE.body, { color: c.ink }]}>
               {confirm === 'off'
-                ? '동의를 철회하고 모든 대화와 목표를 지워요. 훈련 계획은 유지돼요. 다시 켜려면 새로 동의해야 해요.'
-                : '모든 대화를 지워요. 목표와 훈련 계획, AI 동의는 유지돼요. 지운 대화는 복구할 수 없어요.'}
+                ? '동의를 철회하고 대화와 목표를 지워요. 훈련 계획은 유지돼요.'
+                : '대화만 지워요. 지운 대화는 복구할 수 없어요.'}
             </Text>
             <View style={st.actions}>
               <ActionButton compact tone="secondary" label="취소" disabled={busy} onPress={() => setConfirm(null)} />
@@ -225,16 +217,17 @@ function SettingsAction({
 
 const st = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingTop: 10, paddingHorizontal: 16, gap: 9 },
-  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: 18, gap: 22 },
+  header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 16, gap: 9 },
+  heading: { flex: 1, textAlign: 'center' },
+  brand: { width: 44, alignItems: 'center' },
+  body: { padding: 18, paddingTop: 26, gap: 28 },
   section: { gap: 8 },
-  group: { borderRadius: 18, overflow: 'hidden', borderCurve: 'continuous' },
+  group: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, overflow: 'hidden', borderCurve: 'continuous' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: 52,
+    minHeight: 56,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
