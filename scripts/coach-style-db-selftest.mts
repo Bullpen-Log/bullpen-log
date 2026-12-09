@@ -7,6 +7,7 @@
  * 4) 코치가 먼저 거는 말은 메인으로
  * 5) R2 — 지운 뒤 늦게 끝난 답 · 같은 번호로 다시 보낸 것은 저장하지 않는다(보내기가 실제로 쓰는 자리 잡기 · 저장 함수 그대로)
  * 6) R2 — 오래된 메인 + 더 새 주제 대화 200개가 넘어도 목록에 메인이 늘 들어간다
+ * 7) R2 — 실제 올리기 길(R2 바로 앞 스키마 + 넣어 둔 R2 마이그레이션 SQL 그대로)이 스키마와 같고, 앱이 계정을 지우면(prisma.user.delete) 그 사람의 지운 보내기 번호도 사라진다(다른 사람 것은 남는다)
  * 실행: npm run coach-style:db-test
  */
 import assert from 'node:assert/strict';
@@ -457,6 +458,53 @@ const BASE = '74168182';
     await db.$disconnect();
     await server.stop();
     await pg.close();
+  }
+}
+
+// ── 7) R2 실제 올리기 길 — 331af51e 스키마(R2 바로 앞) + 넣어 둔 R2 SQL 그대로, 앱이 계정을 지우는 길(prisma.user.delete) ─────────────
+// 이 저장소는 relationMode = "prisma" 라 DB 외래키를 두지 않는다(docs/qa/2026-10-16-integration-qa.md 1-3) — 이어 지우기는 Prisma 가 한다.
+{
+  const R2_BASE = '331af51e';
+  const sqlR2 = readFileSync(MIGRATION_R2, 'utf8');
+  check(sqlR2.endsWith(';\n') && !/\n\s*\n$/.test(sqlR2), 'R2 migration file ends with exactly one newline (git diff --check clean)');
+  check(!/FOREIGN KEY|REFERENCES/i.test(sqlR2.replace(/--.*$/gm, '')), 'R2 migration adds no physical foreign key (relationMode prisma convention)');
+  const dir = mkdtempSync(join(tmpdir(), 'coach-r2-upgrade-'));
+  const pre = join(dir, 'schema-pre-r2.prisma');
+  writeFileSync(pre, execSync(`git show ${R2_BASE}:prisma/schema.prisma`, { encoding: 'utf8' }));
+  const g = await PGlite.create();
+  const want = await PGlite.create();
+  const { PGLiteSocketServer } = await import('@electric-sql/pglite-socket');
+  const { PrismaClient } = await import('@prisma/client');
+  const { PrismaPg } = await import('@prisma/adapter-pg');
+  await g.exec(schemaSql(pre));
+  await g.exec(sqlR2);
+  await want.exec(schemaSql('prisma/schema.prisma'));
+  const server = new PGLiteSocketServer({ db: g, port: 0, host: '127.0.0.1' });
+  await server.start();
+  const port = (server as unknown as { server: { address(): { port: number } } }).server.address().port;
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://postgres@127.0.0.1:${port}/postgres?sslmode=disable`, max: 1 }) });
+  try {
+    // 올린 DB 가 스키마가 만드는 DB 와 같다 — 바뀐 네 표의 제약 · 칸 · 색인
+    const tables = `('CoachClearedRequest','CoachProfile','CoachLog','CoachThread')`;
+    const inspect = [
+      `SELECT c.relname AS tbl, k.conname AS name, pg_get_constraintdef(k.oid) AS def FROM pg_constraint k JOIN pg_class c ON k.conrelid = c.oid WHERE c.relname IN ${tables} ORDER BY tbl, name`,
+      `SELECT table_name, column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema='public' AND table_name IN ${tables} ORDER BY table_name, column_name`,
+      `SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename IN ${tables} ORDER BY tablename, indexname`,
+    ];
+    let same = true;
+    for (const q of inspect) same &&= JSON.stringify((await g.query(q)).rows) === JSON.stringify((await want.query(q)).rows);
+    check(same, 'exact upgrade path: the four changed tables match the schema (constraints, columns, indexes)');
+    await db.user.createMany({ data: [{ id: 'u1', email: 'u1@test.invalid', password: 'x', nickname: 'U1' }, { id: 'u2', email: 'u2@test.invalid', password: 'x', nickname: 'U2' }] });
+    await db.coachClearedRequest.createMany({ data: [{ userId: 'u1', requestId: 'r1' }, { userId: 'u1', requestId: 'r2' }, { userId: 'u2', requestId: 'r1' }] });
+    // 앱이 계정을 지우는 길(lib/delete-user.ts 끝의 prisma.user.delete) — Prisma 가 onDelete: Cascade 로 이어 지운다
+    await db.user.delete({ where: { id: 'u1' } });
+    const left = (await db.coachClearedRequest.findMany({ orderBy: [{ userId: 'asc' }, { requestId: 'asc' }] })).map((r) => `${r.userId}:${r.requestId}`).join(',');
+    check(left === 'u2:r1', "exact upgrade path: the product's Prisma account deletion removes that account's cleared request ids and keeps the other account's");
+  } finally {
+    await db.$disconnect();
+    await server.stop();
+    await g.close();
+    await want.close();
   }
 }
 

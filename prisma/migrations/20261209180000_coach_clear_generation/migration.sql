@@ -22,4 +22,3 @@ CREATE TABLE "CoachClearedRequest" (
 
 -- CreateIndex
 CREATE INDEX "CoachClearedRequest_createdAt_idx" ON "CoachClearedRequest"("createdAt");
-
