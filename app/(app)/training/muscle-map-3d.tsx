@@ -80,11 +80,14 @@ export function MuscleMap3D({
   selection,
   onPick,
   onStatus,
+  bare = false,
 }: {
   side: 'right' | 'left';
   selection: MapSelection;
   onPick: (next: MapSelection) => void;
   onStatus: (status: MapStatus) => void;
+  /** 앱 카드 안 — 안내 글 없이(StageOverlay bare) */
+  bare?: boolean;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -418,6 +421,7 @@ export function MuscleMap3D({
         hint="좌우로 끌어 돌리기 · 근육 누르기"
         loadingText="3D 근육 지도를 불러오는 중…"
         errorText="3D 모델을 불러오지 못했어요. 아래 목록으로 보세요."
+        bare={bare}
       />
     </div>
   );

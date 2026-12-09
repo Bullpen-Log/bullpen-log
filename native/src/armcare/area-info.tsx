@@ -24,7 +24,7 @@ export function AreaInfo({ area, counts, onShowExercises, c }: { area: ArmcareAr
   const chipsRef = useRef<ScrollViewInstance>(null);
   const chipX = useRef(new Map<string, number>());
   useEffect(() => {
-    if (pick != null) chipsRef.current?.scrollTo({ x: Math.max(0, (chipX.current.get(pick) ?? 0) - 16), animated: true });
+    if (pick != null) chipsRef.current?.scrollTo({ x: Math.max(0, (chipX.current.get(pick) ?? 0) - 20), animated: true });
   }, [pick]);
   const toggle = (m: string) => {
     void Haptics.selectionAsync();

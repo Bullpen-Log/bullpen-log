@@ -18,12 +18,15 @@ export function StageOverlay({
   hint,
   loadingText,
   errorText,
+  bare = false,
 }: {
   status: StageStatus;
   onLook: (view: StageView) => void;
   hint: string;
   loadingText: string;
   errorText: string;
+  /** 앱 카드 안에 박는 3D — 다루는 법 글 · 불러오는 동안의 안쪽 상자를 뺀다 */
+  bare?: boolean;
 }) {
   return (
     <>
@@ -44,10 +47,12 @@ export function StageOverlay({
       )}
       {status === 'loading' && (
         <div className="absolute inset-0 grid place-items-center">
-          <span
-            aria-hidden
-            className="absolute inset-6 rounded-3xl bg-surface-2/80 motion-safe:animate-pulse"
-          />
+          {!bare && (
+            <span
+              aria-hidden
+              className="absolute inset-6 rounded-3xl bg-surface-2/80 motion-safe:animate-pulse"
+            />
+          )}
           <p className="relative text-sm text-muted">{loadingText}</p>
         </div>
       )}
@@ -56,7 +61,7 @@ export function StageOverlay({
           {errorText}
         </p>
       )}
-      {status === 'ready' && (
+      {status === 'ready' && !bare && (
         <p className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-full bg-surface/85 px-2.5 py-1 text-caption text-muted">
           {hint}
         </p>

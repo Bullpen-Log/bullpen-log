@@ -1131,7 +1131,7 @@ export default function SiteScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ statusBarStyle: showHome && !inOrg ? 'auto' : page === PALETTES.light.page ? 'dark' : 'light' }} />
+      <Stack.Screen options={{ statusBarStyle: page === PALETTES.light.page ? 'dark' : 'light' }} />
       <ShellContent onCompact={setBarCompact}>
       <RefWebView
         key={load}

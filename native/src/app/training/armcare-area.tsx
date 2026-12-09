@@ -64,7 +64,7 @@ export default function ArmcareAreaScreen() {
         {[null, ...gears].map((g) => <Press key={g ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: gear === g }} onPress={() => { setGear(g); setLimit(20); }} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', backgroundColor: gear === g ? c.action : c.card }}><Text style={[s.smallBold, { color: gear === g ? c.onAction : c.ink }]}>{g ?? '모든 장비'}</Text></Press>)}
       </ScrollView>
       <RoutineOperationNotice c={c}/>
-      {q || gear || muscle ? <Text style={[s.small, { color: c.muted }]}>검색 결과 {filtered.length}개 · 전체 {list.length}개</Text> : null}
+      {q || gear || muscle ? <Text style={[s.small, { color: c.muted }]}>{q ? '검색 결과 ' : ''}{filtered.length}개 · 전체 {list.length}개</Text> : null}
       {favorites && !data.auxiliary?.favorites ? <Text style={[s.body, { color: c.muted }]}>즐겨찾기를 불러온 뒤 목록을 확인할 수 있어요.</Text> : !ordered.length ? <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}><Text style={[s.bodyBold, { color: c.ink }]}>{q || gear || muscle ? '조건에 맞는 운동이 없어요.' : favorites ? '즐겨찾기한 운동이 없어요.' : '등록된 운동이 없어요.'}</Text>{favorites ? <Text style={[s.small, { color: c.muted }]}>운동 상세에서 별을 눌러 담을 수 있어요.</Text> : null}</View> : ordered.slice(0, limit).map((ex, i) => {
         const group = area ? (isPrimary(ex, area.key) ? '주 부위 운동' : '함께 쓰는 운동') : null;
         const prev = i > 0 && area ? (isPrimary(ordered[i-1], area.key) ? '주 부위 운동' : '함께 쓰는 운동') : null;
