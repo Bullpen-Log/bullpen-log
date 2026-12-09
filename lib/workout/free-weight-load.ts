@@ -18,6 +18,8 @@ const WINDOW_DAYS = 180;
 
 /** '몇 개 더?'를 묻는 자유 운동 — 무게를 올려 가는 근력 본운동만(암케어 · 코어 · 파워는 안 묻는다) */
 const ASK_RESERVE_CATEGORIES: readonly string[] = ['하체 스트렝스', '상체 스트렝스'];
+/* 근력 본운동인가 — 보강 구간의 운동은 하체 스트렝스여도 아니다(2026-12-09 '회복 및 보강' 카테고리를 걷음) */
+const isLift = (e: FrozenExercise) => ASK_RESERVE_CATEGORIES.includes(e.category) && e.slot !== 'prehab';
 
 /** 운동마다 읽는 날 수 — 지난번과 그 앞 날(두 번 이어 채웠나, free-weight.ts ③ — 2판 P5-g) */
 export const FREE_WEIGHT_DAYS = 2;
@@ -58,7 +60,7 @@ export async function withFreeWeights(
     wanted.filter(
       (e) =>
         (recent.get(e.id) ?? []).length === 0 &&
-        ASK_RESERVE_CATEGORIES.includes(e.category) &&
+        isLift(e) &&
         weightKindOf(e.equipment) === 'barbell'
     ),
     todayKey
@@ -68,7 +70,7 @@ export async function withFreeWeights(
     const days = recent.get(e.id) ?? [];
     const s = suggestFreeWeight({
       equipment: e.equipment,
-      bigLower: e.category === '하체 스트렝스',
+      bigLower: e.category === '하체 스트렝스' && e.slot !== 'prehab',
       plannedSets: e.plannedSets,
       plannedReps: e.plannedReps,
       last: days[0] ?? null,
@@ -82,7 +84,7 @@ export async function withFreeWeights(
       ? { ...e, prescription: cautiousPrescription(e.prescription) }
       : e;
     /* 근력 본운동은 마지막 세트 뒤에 '몇 개 더?'를 묻는다(2026-11-23) — 다음번 무게 올림을 앞당긴다(free-weight.ts ③) */
-    const shown = ASK_RESERVE_CATEGORIES.includes(e.category)
+    const shown = isLift(e)
       ? { ...cautioned, askReserve: true as const }
       : cautioned;
     if (!s) return shown;
