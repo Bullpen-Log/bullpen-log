@@ -8,19 +8,26 @@
 import { goalCardOf, type CoachGoalState, type GoalLog } from '@/lib/coach/goal';
 import { withJosa } from '@/lib/korean';
 import type { CoachAct } from '@/lib/coach/act';
+import { COACH_NAMES, effectiveStyle, type CoachStyle } from '@/lib/coach/style';
 
 /** 하루(한국 날짜) 먼저 거는 말 상한 — 주간 돌아보기 알림은 안 센다 */
 export const NUDGE_DAILY_CAP = 2;
-/** 알림 제목 — 상한 · 같은 글 셈도 이 제목으로 찾는다 */
+/** 옛 알림 제목 — 2026-12-09 전에 보낸 알림. 상한 · 같은 글 셈은 옛 제목과 모든 코치 이름을 함께 찾는다(코치를 바꿔도 같은 알림을 다시 안 보낸다) */
 export const NUDGE_TITLE = '코치';
+/** 코치 알림을 찾을 때 쓰는 제목들(옛 제목 + 네 코치 이름) — 셈은 이 목록과 정해진 본문으로, 보이는 이름 하나에 기대지 않는다 */
+export const NUDGE_TITLES: readonly string[] = [NUDGE_TITLE, ...Object.values(COACH_NAMES)];
+/** 새 알림 제목 — 지금 고른 코치(알림 미리보기에 몸 상태 낱말이 없는 이름만) */
+export const nudgeTitleOf = (s: CoachStyle) => effectiveStyle(s).name;
+/** 대화에 남길 말 — 반말을 고른 코치면 반말 글(있을 때만, 몸 상태 말은 검토한 한 가지 글 그대로) */
+export const nudgeChatText = (chat: { text: string; casual?: string }, s: CoachStyle) => (effectiveStyle(s).speech === 'casual' && chat.casual ? chat.casual : chat.text);
 
 export type Nudge = {
   /** 폰 알림 글(잠금 화면에 보인다) — 같은 날 같은 글은 다시 안 보낸다 */
   push: string;
   /** 누르면 — 목표는 코치 탭(목표 카드가 거기서 답을 받는다) · 대화 말은 대화 창 */
   link: '/coach' | '/coach-chat';
-  /** 대화에 코치 말로 남길 글 · 단추(있으면 AI 동의 · 건강 동의가 있을 때만 보낸다) */
-  chat?: { text: string; act: CoachAct | null };
+  /** 대화(메인)에 코치 말로 남길 글 · 단추(있으면 AI 동의 · 건강 동의가 있을 때만 보낸다). casual — 반말을 고른 코치의 글(몸 상태 말은 없음) */
+  chat?: { text: string; casual?: string; act: CoachAct | null };
   /** 몸을 지키는 말(통증) — 하루 상한을 안 센다(목표 알림 둘이 먼저 나간 날에도 간다). 같은 글 하루 한 번은 그대로 */
   safety?: true;
   /** 대화 말에 건강정보가 들었다(통증) — 건강 동의도 있어야 보낸다. 없으면 AI 동의만 */
@@ -95,14 +102,20 @@ export function recheckNudge(x: RecheckInput | null, today: string, lastSentOn: 
   const gap = dayGap(last, today);
   const doneNoCheck = x.finished && x.followupOns.length === 0;
   if (!doneNoCheck && gap < RECHECK_EVERY_DAYS) return null;
+  const weeks = Math.floor(gap / 7);
+  const since = Math.max(1, Math.floor(dayGap(x.startedOn, today) / 7));
   const head = doneNoCheck
     ? '메커니즘 처방을 다 마쳤어요. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어요.'
-    : `마지막 3D 동작 분석이 ${Math.floor(gap / 7)}주 전이에요. 처방을 시작한 지 ${Math.max(1, Math.floor(dayGap(x.startedOn, today) / 7))}주 됐으니 다시 찍어 처음과 견줘 볼까요?`;
+    : `마지막 3D 동작 분석이 ${weeks}주 전이에요. 처방을 시작한 지 ${since}주 됐으니 다시 찍어 처음과 견줘 볼까요?`;
+  const headCasual = doneNoCheck
+    ? '메커니즘 처방을 다 마쳤어. 3D 동작 분석을 다시 찍으면 처음 것과 나란히 견줄 수 있어.'
+    : `마지막 3D 동작 분석이 ${weeks}주 전이야. 처방을 시작한 지 ${since}주 됐으니 다시 찍어서 처음과 견줘 볼까?`;
   return {
     push: RECHECK_PUSH,
     link: '/coach-chat',
     chat: {
       text: `${head} 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.`,
+      casual: `${headCasual} 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.`,
       act: { kind: 'open', screen: 'lab' },
     },
   };

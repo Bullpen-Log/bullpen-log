@@ -2,9 +2,14 @@
 
 import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record';
 import {
+  MAIN_TITLE,
   adoptLooseMessages,
+  clearThreads,
   deleteThread,
+  ensureMain,
+  findMain,
   findPlainThread,
+  lockCoachChat,
   findReplay,
   pendingSeat,
   findSourceThread,
@@ -20,6 +25,8 @@ import {
   type ThreadMessageRow,
 } from '@/lib/coach/threads';
 import { cleanTitle, isUuid, readSource, sourceKey, type ThreadSource } from '@/lib/coach/thread-rules';
+import { COACH_IDS, COACH_NAMES, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech } from '@/lib/coach/style';
+import { loadStyle, saveStylePatch } from '@/lib/coach/style-db';
 import { ASSIST_TOOLS, applyAssist } from '@/lib/coach/assist';
 import { cardDayOk } from '@/lib/coach/tool-defs';
 import { revalidatePath } from 'next/cache';
@@ -104,9 +111,6 @@ function windowsOf() {
 const coachGrantFor = async (userId: string, db: Prisma.TransactionClient = prisma) =>
   coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
 
-const lockCoachChat = (tx: Prisma.TransactionClient, userId: string) =>
-  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`coach-chat:${userId}`}, 0))`;
-
 async function gateFor(user: User, db: Prisma.TransactionClient = prisma): Promise<{ gate: AiGate; consented: boolean; grantId: string | null }> {
   const { dayStart, monthStart } = windowsOf();
   const [grantId, month, todayChats] = await Promise.all([
@@ -163,12 +167,23 @@ const shownOf = (rows: ThreadMessageRow[]): ShownMessage[] =>
     cards: (readCards(m.act) ?? []).map(shownCard),
   }));
 
-/** 옛 앱 · 옛 서버가 번호 없이 쓴 마디를 그냥 대화로 옮긴다(2026-12-07 대화 여러 개) — 읽기 · 보내기 전에, 사용자 잠금 안에서 */
+/**
+ * 옛 앱 · 옛 서버가 번호 없이 쓴 마디를 그냥 대화로 옮기고(2026-12-07 대화 여러 개), 메인 대화를 고르거나 만든다(2026-12-09) — 읽기 · 보내기 전에,
+ * 사용자 잠금 안에서. 메인 번호를 돌려준다(두 번 불러도 같다).
+ */
 const adoptLoose = (userId: string) =>
   prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, userId);
     await adoptLooseMessages(tx, userId);
+    return ensureMain(tx, userId, new Date());
   });
+
+/** 화면에 주는 코치 설정 — 지금 코치 · 코치마다 말투 · 김강단 강한 표현(저장값) · 지금 쓰는 강한 표현 */
+export type CoachStyleView = { coach: CoachId; name: string; speech: Record<CoachId, Speech>; kangStrong: boolean; strong: boolean };
+const styleView = (s: CoachStyle): CoachStyleView => {
+  const e = effectiveStyle(s);
+  return { coach: s.coach, name: e.name, speech: { ...s.speech }, kangStrong: s.kangStrong, strong: e.strong };
+};
 
 /** Only count persisted, unsolicited chat messages for this account. */
 export async function loadCoachInboxStatus() {
@@ -222,22 +237,27 @@ async function recordLabelFor(user: User, source: ThreadSource): Promise<string 
 export async function loadCoachThreads(): Promise<
   | {
       ok: true;
-      threads: { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: string; unread: number; record: boolean }[];
+      threads: { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: string; unread: number; record: boolean; main: boolean }[];
       consented: boolean;
       consent: typeof COACH_AI_CONSENT;
       block: string | null;
       left: number;
       nudges: boolean;
+      /** 메인 대화 번호(2026-12-09) — 코치 단추로 열면 이 대화 */
+      mainId: string;
+      /** 계정의 코치 설정(2026-12-09) */
+      style: CoachStyleView;
     }
   | { ok: false; error: string }
 > {
   const user = await requireUser();
   if (!(await activeCoach(user))) return { ok: false, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
-  await adoptLoose(user.id);
-  const [rows, { gate, consented }, profile] = await Promise.all([
+  const mainId = await adoptLoose(user.id);
+  const [rows, { gate, consented }, profile, style] = await Promise.all([
     listThreads(prisma, user.id, new Date()),
     gateFor(user),
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true } }),
+    loadStyle(prisma, user.id),
   ]);
   /* 새 초안 대화도 그릴 수 있게 동의 글 · 막힘 · 남은 마디를 함께 준다(loadCoachChat 과 같은 값) */
   return {
@@ -247,6 +267,8 @@ export async function loadCoachThreads(): Promise<
     block: gate.ok || gate.why === 'consent' ? null : AI_BLOCK_TEXT[gate.why],
     left: gate.ok ? gate.left : 0,
     nudges: profile?.nudges ?? true,
+    mainId,
+    style: styleView(style),
     threads: rows.map((t) => ({
       id: t.id,
       title: t.title,
@@ -254,6 +276,7 @@ export async function loadCoachThreads(): Promise<
       lastActiveAt: t.lastActiveAt.toISOString(),
       unread: consented ? t.unread : 0,
       record: t.source != null,
+      main: t.main,
     })),
   };
 }
@@ -264,8 +287,9 @@ export async function loadCoachThread(id: unknown) {
   if (!(await activeCoach(user))) return { ok: false as const, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
   if (!isUuid(id)) return { ok: false as const, error: '대화를 찾을 수 없어요.' };
   await adoptLoose(user.id);
-  const thread = await prisma.coachThread.findFirst({ where: { id, userId: user.id }, select: { id: true, title: true, source: true } });
+  const thread = await prisma.coachThread.findFirst({ where: { id, userId: user.id }, select: { id: true, title: true, source: true, mainOf: true } });
   if (!thread) return { ok: false as const, error: GONE_TEXT };
+  const main = thread.mainOf != null;
   const source = readSource(thread.source);
   const [{ gate, consented }, timeline, profile, label] = await Promise.all([
     gateFor(user),
@@ -283,7 +307,7 @@ export async function loadCoachThread(id: unknown) {
     messages,
     unreadIds: consented ? timeline.filter(m => unreadNudge(m.adjusts)).map(m => m.id) : [],
     nudges: profile?.nudges ?? true,
-    thread: { id: thread.id, title: thread.title, source },
+    thread: { id: thread.id, title: main ? MAIN_TITLE : thread.title, source, main },
     record: source ? (label ? { ok: true as const, label } : { ok: false as const }) : null,
     /* 이미 저장된 보내기 번호 — 답을 못 받고 끊긴 마디를 앱이 '보내지 못했어요'에서 지운다(같은 말이 두 번 보이지 않게) */
     savedRequests: timeline.flatMap((m) => (m.role === 'user' && m.requestId ? [m.requestId] : [])),
@@ -306,6 +330,7 @@ export async function renameCoachThread(id: unknown, title: unknown): Promise<{ 
   const user = await requireUser();
   const clean = cleanTitle(title);
   if (!clean) return { error: '이름은 1~40자로 적어 주세요.' };
+  if (isUuid(id) && (await findMain(prisma, user.id)) === id) return { error: '메인 대화는 이름을 바꿀 수 없어요.' };
   if (!isUuid(id) || !(await renameThread(prisma, user.id, id, clean))) return { error: '대화를 찾을 수 없어요.' };
   return { ok: true };
 }
@@ -365,15 +390,37 @@ export async function revokeCoachAi(): Promise<{ ok: true }> {
   return { ok: true };
 }
 
-/** 대화 지우기(전부) — 모든 대화와 마디. 목표 · 계획 · 동의는 그대로 */
+/** 대화 지우기(전부) — 모든 마디와 주제 대화. 메인은 빈 채로 같은 번호에 남는다. 목표 · 계획 · 동의 · 코치 설정은 그대로 */
 export async function clearCoachChat(): Promise<{ ok: true }> {
   const user = await requireUser();
   await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
-    await tx.coachMessage.deleteMany({ where: { userId: user.id } });
-    await tx.coachThread.deleteMany({ where: { userId: user.id } });
+    await clearThreads(tx, user.id);
   });
   return { ok: true };
+}
+
+/** 코치 설정 읽기(코치 설정 › 내 코치) — 열 때 · 돌아올 때마다 지금 계정 값 */
+export async function loadCoachStyle(): Promise<{ ok: true; style: CoachStyleView; coaches: { id: CoachId; name: string }[] } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!(await activeCoach(user))) return { ok: false, error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  return { ok: true, style: styleView(await loadStyle(prisma, user.id)), coaches: COACH_IDS.map((id) => ({ id, name: COACH_NAMES[id] })) };
+}
+
+/**
+ * 코치 설정 저장 — 바꾸는 칸만(코치 · 한 코치의 말투 · 김강단 강한 표현). 허용 목록 밖의 칸 · 값이면 아무것도 바꾸지 않고 지금 값을 돌려준다.
+ * 사용자 잠금 안에서 읽고 쓰므로 다른 기기의 동시 바꾸기가 서로 덮이지 않는다. 저장된 값을 돌려준다(앱은 이 값을 그린다).
+ */
+export async function setCoachStyle(patch: unknown): Promise<{ ok: true; style: CoachStyleView } | { error: string; style?: CoachStyleView }> {
+  const user = await requireUser();
+  if (!(await activeCoach(user))) return { error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  const p = readStylePatch(patch);
+  if (!p) return { error: '지원하지 않는 설정이에요. 다시 골라 주세요.', style: styleView(await loadStyle(prisma, user.id)) };
+  const saved = await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    return saveStylePatch(tx, user.id, p);
+  });
+  return { ok: true, style: styleView(saved) };
 }
 
 /** 맥락에 넣는 던진 날 창(오늘 포함) */
@@ -547,6 +594,11 @@ export async function sendCoachMessage(
 > {
   const user = await requireUser();
   if (!(await activeCoach(user))) return { error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  /*
+   * 코치 설정은 이 보내기를 시작할 때 한 번 읽는다(2026-12-09) — 도구 되돌기 · 다시 묻기까지 같은 값. 보내는 동안 설정을 바꾸면 이 답은 시작한 값으로
+   * 끝나고, 바꾼 뒤의 새 보내기(어느 대화든)부터 새 코치다. 규칙 글은 enum 으로만 만든다(앱이 보낸 글을 모델에 넣지 않는다)
+   */
+  const styleAtStart = styleRule(await loadStyle(prisma, user.id));
   const said = typeof text === 'string' ? text.trim() : '';
   if (!said) return { error: '할 말을 적어 주세요.' };
   if (said.length > MAX_TEXT) return { error: `${MAX_TEXT}자 안으로 적어 주세요.` };
@@ -619,7 +671,7 @@ export async function sendCoachMessage(
     const health = await healthConsentFor(user.id, tx);
     return health.valid && health.current?.agreedAt === context.healthAgreedAt;
   };
-  const turn = await chatTurn(lines, prompt, said, box, () => stillAllowed());
+  const turn = await chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart);
   await prisma.coachLog.update({
     where: { id: seat.logId },
     data: {
