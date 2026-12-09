@@ -120,8 +120,9 @@ const exerciseRows = unstable_cache(
   /* :v60 — 2026-12-09 김민 인스타 저장 항목에서 고른 암케어 14개(참고 영상은 인스타그램, scripts/library-armcare-instagram-2026-12-09.mjs). */
   /* :v61 — 같은 날 영어 인스타 검색에서 고른 암케어 8개(scripts/library-armcare-instagram-2-2026-12-09.mjs).
      :v62 — 여러 장 인스타 게시물을 그 장의 주소로(scripts/library-armcare-instagram-embed-2026-12-09.mjs, 앱 안 재생).
-     :v63 — 인스타그램이 막은 운동 8개에 떠 둔 클립 표시 · 비율(scripts/library-armcare-instagram-clips-2026-12-09.mjs). */
-  ['library:exercises:v63'],
+     :v63 — 인스타그램이 막은 운동 8개에 떠 둔 클립 표시 · 비율(scripts/library-armcare-instagram-clips-2026-12-09.mjs).
+     :v64 — 3차 인스타 후보에서 고른 암케어 16개(scripts/library-armcare-instagram-3-2026-12-09.mjs). */
+  ['library:exercises:v64'],
   { tags: [LIBRARY_TAG] }
 );
 
