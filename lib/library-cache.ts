@@ -117,8 +117,9 @@ const exerciseRows = unstable_cache(
   /* :v56 — 2026-11-21 TRX 로테이션 · 리치백의 잘못 붙은 영상을 떼고 유튜브 참고 영상으로, 운동 셋을 숨김(밴드 저항 스쿼트 점프 (에센트릭) · 스플릿 스탠스 골반 회전 (손 지지) · 톨닐링 포스처 홀드). */
   /* :v57 — 2026-11-23 유산소 여섯(다섯은 '나중에 촬영' — 찍으면 유산소로, 케틀벨 스윙 인터벌은 스윙 영상을 같이 쓴다). */
   /* :v60 — 2026-12-09 김민 인스타 저장 항목에서 고른 암케어 14개(참고 영상은 인스타그램, scripts/library-armcare-instagram-2026-12-09.mjs). */
-  /* :v61 — 같은 날 영어 인스타 검색에서 고른 암케어 8개(scripts/library-armcare-instagram-2-2026-12-09.mjs). */
-  ['library:exercises:v61'],
+  /* :v61 — 같은 날 영어 인스타 검색에서 고른 암케어 8개(scripts/library-armcare-instagram-2-2026-12-09.mjs).
+     :v62 — 여러 장 인스타 게시물을 그 장의 주소로(scripts/library-armcare-instagram-embed-2026-12-09.mjs, 앱 안 재생). */
+  ['library:exercises:v62'],
   { tags: [LIBRARY_TAG] }
 );
 

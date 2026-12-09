@@ -67,16 +67,18 @@ export function splitInstagramReference(description: string): { text: string; ur
 
 /**
  * 운동의 인스타그램 참고 영상(2026-12-09) — 직접 찍은 영상도 유튜브 참고 영상도 없을 때만. 설명 끝 한 줄(descriptionWithInstagram)에서 읽어
- * 화면이 바로 쓸 주소 · 단추 글로 넘긴다. 앱은 그 줄을 설명 글에서 뺀다(native/src/lib/instruction-blocks.ts).
+ * 화면이 바로 쓸 주소 · 단추 글 · 구간(start · end 초)으로 넘긴다. 앱은 그 줄을 설명 글에서 빼고 인스타그램 퍼가기 화면으로 그 구간을 되풀이한다
+ * (native/src/armcare/parts.tsx). 여러 장 게시물은 그 장의 주소를 적어 둔다 — 퍼가기는 장을 못 고른다.
  */
 export function exerciseInstagram(ex: {
   videoPath: string | null;
   referenceVideoId: string | null;
   description: string | null;
-}): { url: string; label: string } | null {
+}): { url: string; label: string; start?: number; end?: number } | null {
   if (ex.videoPath || ex.referenceVideoId || !ex.description) return null;
   const { url, segment } = splitInstagramReference(ex.description);
-  return url ? { url, label: instagramReferenceLabel(segment) } : null;
+  if (!url) return null;
+  return segment ? { url, label: instagramReferenceLabel(segment), start: segment.start, end: segment.end } : { url, label: instagramReferenceLabel() };
 }
 
 export function mechanicsReferenceClipPath(id: string): string | null {

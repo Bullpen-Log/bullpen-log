@@ -3,7 +3,8 @@ import { Icon } from '~/shell/icon';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { Thumb } from '~/lib/thumb';
 import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
 import { REHAB_FEEL_OPTIONS, REHAB_LEFTOVER_OPTIONS } from '@/lib/armcare/rehab-regions';
@@ -35,8 +36,8 @@ export function ExerciseMedia({
 }: {
   path: string | null;
   referenceVideoId: string | null;
-  /** 영상이 없을 때의 인스타그램 참고 영상(서버 exerciseInstagram) — 앱 안에서 틀지 않고 인스타그램을 연다 */
-  instagram?: { url: string; label: string } | null;
+  /** 영상이 없을 때의 인스타그램 참고 영상(서버 exerciseInstagram) — 앱 안 퍼가기 화면으로 그 구간을 튼다 */
+  instagram?: InstagramRef | null;
   thumbUrl: string | null;
   aspectRatio: number | null;
   /**
@@ -113,16 +114,91 @@ export function ExerciseMedia({
   );
 }
 
-/** 인스타그램 참고 영상 — 아직 찍기 전인 운동(2026-12-09). 누르면 인스타그램 원본을 연다(구간 · 칸은 단추 글에) */
-function InstagramReference({ reference, compact, c }: { reference: { url: string; label: string }; compact: boolean; c?: Palette }) {
+type InstagramRef = { url: string; label: string; start?: number; end?: number };
+
+/**
+ * 인스타그램 퍼가기 화면 안에서 도는 글 — 영상이 뜨면 소리 없이 틀고, 운동 구간(start~end)만 되풀이한다. 음악 저작권 릴 · 퍼가기를 끈 게시물은
+ * 영상이 없다 → blocked 를 알려 원본 열기 단추로 바꾼다. 높이는 화면이 맞추게 보낸다.
+ */
+const embedScript = (start = 0, end = 0) => `(function(){var S=${start},E=${end},n=0,go=false;
+function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m));}
+function hook(v){if(v.__bp)return;v.__bp=1;v.muted=true;v.playsInline=true;
+if(E>S)v.addEventListener('timeupdate',function(){if(v.currentTime<S-0.25||v.currentTime>=E)v.currentTime=S;});
+v.addEventListener('ended',function(){v.currentTime=S;v.play();});}
+var t=setInterval(function(){n++;var vs=document.querySelectorAll('video');vs.forEach(hook);
+if(vs.length&&!go){go=true;var b=document.querySelector('[aria-label="제어"],[aria-label="Control"]');if(b)b.click();else vs[0].play();}
+if(!vs.length&&n>=6){send({blocked:true});clearInterval(t);return;}
+send({h:document.body.scrollHeight});if(n>=16)clearInterval(t);},500);})();true;`;
+
+/**
+ * 인스타그램 참고 영상 — 아직 찍기 전인 운동(2026-12-09). 누르면 앱 안 퍼가기 화면으로 그 구간을 되풀이해 튼다(유튜브 참고 영상처럼).
+ * 인스타그램이 앱 안 재생을 막은 게시물이면 원본을 여는 단추로 바뀐다.
+ */
+function InstagramReference({ reference, compact, c }: { reference: InstagramRef; compact: boolean; c?: Palette }) {
+  const [play, setPlay] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [h, setH] = useState(0);
+  const { height: screenH } = useWindowDimensions();
+  const embedUrl = `${reference.url}embed/`;
+  const link = c?.link ?? '#0a84d6';
   const open = () => void Linking.openURL(reference.url).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
   const card = c ? { backgroundColor: c.card, boxShadow: c.float } : { backgroundColor: 'rgba(127,127,127,0.12)' };
+  if (blocked)
+    return (
+      <Press onPress={open} accessibilityRole="link" accessibilityLabel={reference.label} style={[s.strip, card, { minHeight: compact ? 56 : 64 }]}>
+        <Icon name="film" size={18} color={link} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[TYPE.buttonCompact, { color: link }]}>{reference.label}</Text>
+          <Text style={[TYPE.sub, { color: c?.muted ?? '#8e8e93' }]}>인스타그램이 앱 안 재생을 막은 영상이에요</Text>
+        </View>
+        <SymbolView name="arrow.up.right" size={13} tintColor={c?.muted ?? '#8e8e93'} />
+      </Press>
+    );
+  if (!play)
+    return (
+      <Press onPress={() => setPlay(true)} accessibilityRole="button" accessibilityLabel="시범 영상 틀기" style={[s.strip, card, { minHeight: compact ? 56 : 64 }]}>
+        <View style={[s.stripPlay, { backgroundColor: c?.skyTint ?? 'rgba(10,132,214,0.15)' }]}>
+          <Icon name="play" size={16} color={link} />
+        </View>
+        <Text style={[TYPE.buttonCompact, { color: link, flex: 1 }]}>시범 영상 보기</Text>
+      </Press>
+    );
   return (
-    <Press onPress={open} accessibilityRole="link" accessibilityLabel={reference.label} style={[s.strip, card, { minHeight: compact ? 56 : 64 }]}>
-      <Icon name="film" size={18} color={c?.link ?? '#0a84d6'} />
-      <Text style={[TYPE.buttonCompact, { color: c?.link ?? '#0a84d6', flex: 1 }]}>{reference.label}</Text>
-      <SymbolView name="arrow.up.right" size={13} tintColor={c?.muted ?? '#8e8e93'} />
-    </Press>
+    <View style={{ gap: 4 }}>
+      <View style={{ height: Math.min(h || 480, screenH * 0.72), borderRadius: 16, overflow: 'hidden', backgroundColor: c?.card ?? '#000' }}>
+        <WebView
+          source={{ uri: embedUrl }}
+          accessibilityLabel={`${reference.label} 영상`}
+          injectedJavaScript={embedScript(reference.start, reference.end)}
+          onMessage={(e) => {
+            try {
+              const m = JSON.parse(e.nativeEvent.data) as { h?: number; blocked?: boolean };
+              if (m.blocked) setBlocked(true);
+              else if (m.h && m.h > 100) setH(m.h);
+            } catch {}
+          }}
+          onShouldStartLoadWithRequest={(r) => {
+            if (!r.isTopFrame || r.url.startsWith(embedUrl)) return true;
+            if (r.navigationType === 'click') void Linking.openURL(r.url).catch(() => {});
+            return false;
+          }}
+          onError={() => setBlocked(true)}
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          allowsFullscreenVideo
+          setSupportMultipleWindows={false}
+          style={{ backgroundColor: 'transparent' }}
+        />
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20 }}>
+        <Press onPress={() => setPlay(false)} accessibilityRole="button" style={s.textBtn}>
+          <Text style={[TYPE.buttonCompact, { color: link }]}>영상 접기</Text>
+        </Press>
+        <Press onPress={open} accessibilityRole="link" style={s.textBtn}>
+          <Text style={[TYPE.buttonCompact, { color: link }]}>Instagram에서 열기 ↗</Text>
+        </Press>
+      </View>
+    </View>
   );
 }
 
