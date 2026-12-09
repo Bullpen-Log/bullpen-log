@@ -10,7 +10,8 @@ import {
   FOLLOW_SLACK,
   chatSuggestions,
   emptyHeadlineType,
-  followOnGrow,
+  followStart,
+  followStep,
   isNearBottom,
   overflowMenu,
   readingParagraphs,
@@ -32,15 +33,40 @@ const check = (v: unknown, label: string) => {
   check(isNearBottom({ y: 0, viewport: 600, content: 300 }), 'near bottom: short content is always at the bottom');
 }
 
-// 새 답이 와도 지난 답을 읽던 자리는 그대로
+// 따라가기 상태 — 바닥에 있는지는 손으로 굴린 것만 정한다(길이가 줄어 iOS 가 끝으로 끌어당긴 것은 '돌아옴'이 아님)
 {
   const reading = { y: 200, viewport: 600, content: 2400 };
-  check(followOnGrow({ before: reading, force: false, added: 1 }) === 'mark', 'reply while reading older answers: keep position, show 최신 답변');
-  check(followOnGrow({ before: reading, force: false, added: 0 }) === 'stay', 'layout growth (card opened) while reading: no jump, no 최신 답변');
   const bottom = { y: 1780, viewport: 600, content: 2400 };
-  check(followOnGrow({ before: bottom, force: false, added: 1 }) === 'follow', 'reply while at the bottom: follow it');
-  check(followOnGrow({ before: bottom, force: false, added: 0 }) === 'follow', 'growth at the bottom (failed row, thinking line): stay at the bottom');
-  check(followOnGrow({ before: reading, force: true, added: 1 }) === 'follow', 'intentional send: follow even from older content');
+  let s = followStart(10);
+  check(s.following && !s.unseen && s.seen === 10, 'start: following the end, nothing unseen');
+  let r = followStep(s, { type: 'user', metrics: reading });
+  s = r.state;
+  check(!s.following && !r.scroll, 'user scrolled up to older replies: stop following');
+  // 보내는 중 줄이 빠지며 잠깐 짧아진다(내용 -1) — 그때 iOS 가 끝으로 당긴 자리는 사용자 굴림이 아니다
+  r = followStep(s, { type: 'content', count: 9 });
+  s = r.state;
+  check(!s.following && !r.scroll && !s.unseen, 'shrink while the sending line is replaced: no jump, still reading');
+  r = followStep(s, { type: 'content', count: 11 });
+  s = r.state;
+  check(!r.scroll && s.unseen, 'reply lands while reading older replies: keep position, show 최신 답변');
+  r = followStep(s, { type: 'user', metrics: bottom });
+  s = r.state;
+  check(s.following && !s.unseen, 'user scrolled back to the bottom: follow again, 최신 답변 gone');
+  r = followStep(s, { type: 'content', count: 12 });
+  check(r.scroll && !r.state.unseen, 'new reply while at the bottom: follow it');
+  let t = followStep(followStart(5), { type: 'user', metrics: reading }).state;
+  r = followStep(t, { type: 'send' });
+  check(r.scroll && r.state.following && !r.state.unseen, 'intentional send from older content: go to the end');
+  t = followStep(followStart(5), { type: 'user', metrics: reading }).state;
+  t = followStep(t, { type: 'content', count: 6 }).state;
+  r = followStep(t, { type: 'latest' });
+  check(r.scroll && r.state.following && !r.state.unseen, '최신 답변 tapped: go to the end');
+  r = followStep(followStart(5), { type: 'content', count: 5 });
+  check(r.scroll && !r.state.unseen, 'layout growth at the bottom (failed row, card opened): stay at the end');
+  t = followStep(followStart(5), { type: 'user', metrics: reading }).state;
+  r = followStep(t, { type: 'content', count: 5 });
+  check(!r.scroll && !r.state.unseen, 'layout growth while reading (card opened): no jump, no 최신 답변');
+  check(!followStart(5, false).following, 'start anchored on an unread reply in the middle: not following');
 }
 
 // 답 글 — 빈 줄로 문단, 한 줄 바꿈은 문단 안에 그대로

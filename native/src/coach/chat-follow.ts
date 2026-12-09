@@ -17,13 +17,36 @@ export type ScrollMetrics = { y: number; viewport: number; content: number };
 export const isNearBottom = ({ y, viewport, content }: ScrollMetrics, slack = FOLLOW_SLACK): boolean => content - (y + viewport) <= slack;
 
 /**
- * 대화가 길어졌을 때(새 마디 · 못 보낸 줄 · 카드 펼침) — 직접 보냈거나 바닥 근처였으면 따라 내려가고('follow'),
- * 지난 답을 읽던 중에 새 마디가 왔으면 자리를 두고 '최신 답변'을 보인다('mark'). 마디가 늘지 않은 길이 변화는 그대로('stay').
- * before 는 길어지기 직전의 굴린 자리 · 보이는 높이 · 내용 높이.
+ * 따라가기 상태 — 화면이 끝을 따라가는 중인지(following), 아직 안 본 새 마디가 있는지(unseen), 마지막으로 센 마디 수(seen).
+ * 끝에 있는지는 사용자가 손으로 굴린 것('user')만 정한다. 보내는 중 줄이 답으로 바뀌며 잠깐 짧아질 때 iOS 가 굴린 자리를
+ * 끝으로 당기는데, 그것을 '끝으로 돌아왔다'로 읽으면 지난 답을 읽던 사람이 끝으로 끌려간다(2026-12-08 시뮬레이터에서 재현).
  */
-export function followOnGrow({ before, force, added }: { before: ScrollMetrics; force: boolean; added: number }): 'follow' | 'mark' | 'stay' {
-  if (force || isNearBottom(before)) return 'follow';
-  return added > 0 ? 'mark' : 'stay';
+export type FollowState = { following: boolean; unseen: boolean; seen: number };
+export type FollowEvent =
+  | { type: 'user'; metrics: ScrollMetrics }
+  | { type: 'content'; count: number }
+  | { type: 'send' }
+  | { type: 'latest' };
+
+/** 대화를 열 때 · 바꿀 때 — 안 읽은 마디에 맞춰 중간에서 열었으면 따라가지 않는다 */
+export const followStart = (count: number, atEnd = true): FollowState => ({ following: atEnd, unseen: false, seen: count });
+
+/** 한 사건 뒤의 상태와 끝으로 굴릴지 */
+export function followStep(s: FollowState, e: FollowEvent): { state: FollowState; scroll: boolean } {
+  switch (e.type) {
+    case 'user': {
+      const following = isNearBottom(e.metrics);
+      return { state: { ...s, following, unseen: following ? false : s.unseen }, scroll: false };
+    }
+    case 'send':
+    case 'latest':
+      return { state: { ...s, following: true, unseen: false }, scroll: true };
+    case 'content': {
+      const added = e.count - s.seen;
+      if (s.following) return { state: { ...s, seen: e.count, unseen: false }, scroll: true };
+      return { state: { ...s, seen: e.count, unseen: s.unseen || added > 0 }, scroll: false };
+    }
+  }
 }
 
 /** 답 글을 문단으로 — 빈 줄에서 나누고, 한 줄 바꿈(목록 줄 등)은 문단 안에 그대로. 글자는 늘 평문(표시 언어 없음) */

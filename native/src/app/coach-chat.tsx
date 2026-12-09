@@ -27,7 +27,7 @@ import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } f
 import { CoachText, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { ChatComposer, READ_MAX } from '~/coach/chat-composer';
 import { ChatEmpty, ChatGlow } from '~/coach/chat-empty';
-import { DRAFT_TITLE, chatSuggestions, followOnGrow, isNearBottom, overflowMenu, threadTitle, type ScrollMetrics, type Suggestion } from '~/coach/chat-follow';
+import { DRAFT_TITLE, chatSuggestions, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Suggestion } from '~/coach/chat-follow';
 import { dockShellNow } from '~/coach/dock-store';
 import { CoachSurface, useCoachSurface } from '~/coach/surface';
 import { confirmDeleteThread, promptRename } from '~/coach/thread-actions';
@@ -170,13 +170,19 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   const input = useRef<TextInputInstance>(null);
   const reduceMotion = useReducedMotion();
   /*
-   * 따라 내려가기(설계 '답변을 읽는 전체 창') — 바닥 근처(약 80pt)에서 읽거나 직접 보냈을 때만 새 마디를 따라가고,
-   * 지난 답을 읽는 동안 새 답이 오면 자리를 두고 '최신 답변'을 보인다(coach/chat-follow.ts followOnGrow).
+   * 따라 내려가기(설계 '답변을 읽는 전체 창') — 끝 근처(약 80pt)에서 읽거나 직접 보냈을 때만 새 마디를 따라가고,
+   * 지난 답을 읽는 동안 새 답이 오면 자리를 두고 '최신 답변'을 보인다. 끝에 있는지는 손으로 굴린 것만 정한다(coach/chat-follow.ts followStep)
    */
   const metrics = useRef<ScrollMetrics>({ y: 0, viewport: 0, content: 0 });
-  const forceFollow = useRef(false);
-  const seenCount = useRef(0);
+  const follow = useRef<FollowState>(followStart(0));
+  const userScroll = useRef(false);
   const [unseen, setUnseen] = useState(false);
+  const applyFollow = (e: FollowEvent) => {
+    const r = followStep(follow.current, e);
+    follow.current = r.state;
+    setUnseen(r.state.unseen);
+    if (r.scroll) scroll.current?.scrollToEnd({ animated: !reduceMotion });
+  };
   /* 기록 입구로 만든 초안의 이름표(서버 확인값) — 초안은 서버에 없어서 여기 둔다 */
   const labels = useRef(new Map<string, RecordState>());
   const positioned = useRef(false);
@@ -434,8 +440,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     /* 낮게 열린 빈 대화에서 처음 보내면 같은 창이 높아진다(쓰던 자리 · 커서 그대로) */
     if (!expanded) expand();
     /* 직접 보냈다 — 지난 답을 읽던 중이어도 내 말이 보이게 내려간다 */
-    forceFollow.current = true;
-    setUnseen(false);
+    applyFollow({ type: 'send' });
     if (fixture) {
       const mine: Msg = { id: `fx-me-${++seq.current}`, role: 'user', text: t, adjusts: [], goal: null, act: null, cards: [] };
       store.setDraft(shown.key, '');
@@ -453,7 +458,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     if (!shown) return;
     const again = store.retry(requestId);
     if (!again) return;
-    forceFollow.current = true;
+    applyFollow({ type: 'send' });
     void deliver(shown.key, again.requestId, again.newThread, said);
   };
 
@@ -536,25 +541,13 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   const empty = !!shown && shown.messages.length === 0 && pending.length === 0;
   const count = shown ? shown.messages.length + pending.length : 0;
 
-  /* 대화를 바꾸면 '최신 답변'도 처음부터 */
-  const shownKey = shown?.key;
-  useEffect(() => {
-    const t = setTimeout(() => setUnseen(false), 0);
-    return () => clearTimeout(t);
-  }, [shownKey]);
+  const toLatest = () => applyFollow({ type: 'latest' });
 
-  const toLatest = () => {
-    setUnseen(false);
-    scroll.current?.scrollToEnd({ animated: !reduceMotion });
-  };
-
-  /* 길이가 바뀌었다 — 처음이면 안 읽은 첫 마디(없으면 끝)로, 그다음은 따라 내려갈지 정한다 */
+  /* 길이가 바뀌었다 — 처음이면 안 읽은 첫 마디(없으면 끝)로, 그다음은 끝을 따라가는 중일 때만 따라간다 */
   const onGrow = (content: number) => {
-    const before = metrics.current;
-    metrics.current = { ...before, content };
+    metrics.current = { ...metrics.current, content };
     if (!shown) return;
     if (!positioned.current) {
-      seenCount.current = count;
       const first = shown.unreadIds[0];
       if (!first) scroll.current?.scrollToEnd({ animated: false });
       else {
@@ -563,17 +556,17 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
         scroll.current?.scrollTo({ y: Math.max(0, box.y - 12), animated: false });
       }
       positioned.current = true;
+      follow.current = followStart(count, !first);
+      setUnseen(false);
       return;
     }
-    const added = count - seenCount.current;
-    seenCount.current = count;
-    if (content <= before.content && !forceFollow.current) return;
-    const step = followOnGrow({ before, force: forceFollow.current, added });
-    forceFollow.current = false;
-    if (step === 'follow') {
-      setUnseen(false);
-      scroll.current?.scrollToEnd({ animated: !reduceMotion });
-    } else if (step === 'mark') setUnseen(true);
+    applyFollow({ type: 'content', count });
+  };
+
+  /* 손으로 굴린 것만 '끝에서 읽는 중인가'를 바꾼다(끌기 · 미끄러짐이 끝날 때) */
+  const onUserScrollEnd = () => {
+    userScroll.current = false;
+    applyFollow({ type: 'user', metrics: metrics.current });
   };
 
   return (
@@ -615,7 +608,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
               viewport.current.height = h;
               metrics.current = { ...before, viewport: h };
               /* 자판이 오르거나 창이 낮아져 보이는 높이가 줄었다 — 끝을 읽던 중이면 끝이 자판 · 입력 밑에 숨지 않게 */
-              if (positioned.current && before.viewport > 0 && h < before.viewport && isNearBottom(before)) scroll.current?.scrollToEnd({ animated: false });
+              if (positioned.current && before.viewport > 0 && h < before.viewport && follow.current.following) scroll.current?.scrollToEnd({ animated: false });
             }}
             scrollEnabled={expanded} bounces={false} keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16} onScroll={e => {
@@ -623,8 +616,12 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
               viewport.current.y = y;
               metrics.current = { ...metrics.current, y };
               surface?.scrollY.set(y);
-              if (unseen && isNearBottom(metrics.current)) setUnseen(false);
+              if (userScroll.current) applyFollow({ type: 'user', metrics: metrics.current });
             }}
+            onScrollBeginDrag={() => { userScroll.current = true; }}
+            onScrollEndDrag={onUserScrollEnd}
+            onMomentumScrollBegin={() => { userScroll.current = true; }}
+            onMomentumScrollEnd={onUserScrollEnd}
             onContentSizeChange={(_w, h) => onGrow(h)}>
             {/* 읽기 폭 — 넓은 화면에서도 약 660pt 안. 묻고 답한 한 차례 사이는 24pt, 답과 그 카드는 바로 밑 */}
             <View style={st.read}>
@@ -637,7 +634,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
                 boxes.current.set(m.id, { y, height });
                 if (!positioned.current && m.id === shown.unreadIds[0]) {
                   positioned.current = true;
-                  seenCount.current = count;
+                  follow.current = followStart(count, false);
                   scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: false });
                 }
               }}><Bubble m={m} c={c} /></View>
