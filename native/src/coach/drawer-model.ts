@@ -28,14 +28,16 @@ export const DRAWER_MOTION = {
   fadeMs: 160,
 } as const;
 
+export type OverlayEdge = 'left' | 'right';
+
 /** Driven by one reversible progress value so an interrupted open can close from the same frame. */
-export function drawerReveal(progress: number, reduceMotion: boolean) {
+export function drawerReveal(progress: number, reduceMotion: boolean, edge: OverlayEdge = 'left') {
   'worklet';
   const p = Math.min(1, Math.max(0, progress));
   const ink = Math.min(1, Math.max(0, (p - 0.10) / 0.82));
   return {
     ink: reduceMotion ? p : ink * ink * (3 - 2 * ink),
-    x: reduceMotion ? 0 : -16 * (1 - p),
+    x: reduceMotion ? 0 : (edge === 'left' ? -16 : 16) * (1 - p),
     backdrop: 50 * Math.min(1, p / 0.84),
     focus: reduceMotion ? 0 : 26 * (4 * p * (1 - p)) ** 2,
   };

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type ComponentRef, type Ref } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
-import { TYPE, withAlpha, type Palette } from '~/lib/ui';
+import { TYPE, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
@@ -13,6 +14,7 @@ import { useThreadActions } from './thread-actions';
 import { useCoachPanels } from './coach-panels';
 import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
+import { CoachGlassButton, CoachGlassFace } from './coach-glass';
 import { useThreadStore } from './thread-store';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
@@ -65,6 +67,7 @@ export function CoachThreadList({
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const load = useCallback(() => {
     coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
@@ -124,8 +127,8 @@ export function CoachThreadList({
     const timer = setTimeout(() => setShowLoading(true), 300);
     return () => clearTimeout(timer);
   }, [drawer, list, error]);
-  const search = (
-    <View style={[st.search, { backgroundColor: drawer ? withAlpha(c.ink, 0.055) : c.card, borderColor: drawer ? 'transparent' : c.line }]}>
+  const sheetSearch = (
+    <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
       <Icon name="search" size={17} color={c.muted} />
       <TextInput
         value={query}
@@ -149,9 +152,9 @@ export function CoachThreadList({
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
           ListEmptyComponent={
-            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '첫 질문을 보내면 여기에 대화가 쌓여요.'}</Text>
+            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '검색 결과가 없어요.' : '코치와 대화를 시작해보세요!'}</Text>
           }
-          ListFooterComponent={list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
+          ListFooterComponent={!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
           renderItem={({ item }) => (
             <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
           )}
@@ -160,21 +163,26 @@ export function CoachThreadList({
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: drawer ? 10 : 12 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: drawer ? 23 : 12, gap: 12 }}>
         {drawer ? (
           <View style={st.drawerRow}>
-            <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
-              <CoachMark size={22} /><Text style={[TYPE.card, { color: c.ink }]}>코치 대화</Text>
-            </View>
-            {/* 목록 닫기(R3) — 목록만 닫고 큰 창에서 보던 대화로 돌아간다 */}
-            <Press accessibilityRole="button" accessibilityLabel="목록 닫기" accessibilityHint="대화로 돌아가요" onPress={onClose} style={[st.drawerClose, { backgroundColor: c.chip }]}>
-              <Icon name="x" size={18} color={c.muted} />
-            </Press>
+            <DrawerSearch c={c} query={query} setQuery={setQuery} open={searchOpen} onOpen={() => setSearchOpen(true)} titleRef={titleRef} />
+            <CoachGlassButton
+              c={c}
+              icon="x"
+              label={searchOpen ? '검색 닫기' : '목록 닫기'}
+              hint={searchOpen ? '전체 대화 목록으로 돌아가요' : '대화로 돌아가요'}
+              onPress={searchOpen ? () => {
+                Keyboard.dismiss();
+                setQuery('');
+                setSearchOpen(false);
+              } : onClose}
+            />
           </View>
         ) : (
           <SheetHead c={c} title="대화" onClose={onClose} />
         )}
-        {search}
+        {drawer ? null : sheetSearch}
         {drawer ? null : <ActionButton label="새 대화" icon="pencil" onPress={startNew} />}
       </View>
       {showLoading && !list && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
@@ -192,10 +200,70 @@ export function CoachThreadList({
             <Icon name="pencil" size={16} color={c.onAction} />
             <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
           </Press>
-          {onSettings && <Press accessibilityRole="button" accessibilityLabel="코치 설정" onPress={onSettings}
-            style={[st.drawerClose, { backgroundColor: c.chip }]}><Icon name="settings" size={19} color={c.ink} /></Press>}
+          {onSettings && <CoachGlassButton c={c} icon="settings" label="코치 설정" onPress={onSettings} />}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
+  c: Palette;
+  query: string;
+  setQuery: (query: string) => void;
+  open: boolean;
+  onOpen: () => void;
+  titleRef?: Ref<ComponentRef<typeof View>>;
+}) {
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const [width, setWidth] = useState(44);
+  const reduced = useReducedMotion();
+  const reveal = useSharedValue(0);
+  const capsule = useAnimatedStyle(() => ({ width: 44 + reveal.value * (width - 44) }));
+  const title = useAnimatedStyle(() => ({ opacity: 1 - reveal.value }));
+  const field = useAnimatedStyle(() => ({ opacity: reveal.value }));
+  useEffect(() => {
+    reveal.set(withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) }));
+    if (!open) return;
+    const frame = requestAnimationFrame(() => input.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, reduced, reveal]);
+
+  return (
+    <View style={st.searchTray} onLayout={(event) => setWidth(Math.max(44, event.nativeEvent.layout.width))}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, title]} accessibilityElementsHidden={open}>
+        <View ref={open ? undefined : titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
+          <CoachMark size={22} />
+          <Text style={[TYPE.card, { color: c.ink }]} numberOfLines={1}>코치 대화</Text>
+        </View>
+      </Animated.View>
+      <Animated.View style={[st.capsule, capsule]} pointerEvents="box-none">
+        <CoachGlassFace c={c} />
+        {open && (
+          <Animated.View style={[st.capsuleRow, field, { width }]}>
+            <View style={st.searchIcon} accessible={false}>
+              <Icon name="search" size={18} color={c.ink} />
+            </View>
+            <TextInput
+              ref={input}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="채팅 검색"
+              placeholderTextColor={c.muted}
+              accessibilityLabel="채팅 검색"
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+              autoCorrect={false}
+              style={[st.searchInput, { color: c.ink, paddingRight: 12 }]}
+            />
+          </Animated.View>
+        )}
+      </Animated.View>
+      {open ? null : (
+        <Press style={st.searchTrigger} accessibilityRole="button" accessibilityLabel="채팅 검색" accessibilityHint="검색창 열기" onPress={onOpen}>
+          <Icon name="search" size={20} color={c.ink} />
+        </Press>
+      )}
     </View>
   );
 }
@@ -234,9 +302,13 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
 const st = StyleSheet.create({
   drawerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   drawerHead: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
-  drawerClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  searchTray: { flex: 1, minWidth: 44, minHeight: 44 },
+  searchTrigger: { position: 'absolute', right: 0, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  capsule: { position: 'absolute', right: 0, top: 0, height: 44, overflow: 'hidden', borderRadius: 22 },
+  capsuleRow: { position: 'absolute', right: 0, top: 0, flexDirection: 'row', alignItems: 'center' },
+  searchIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
-  searchInput: { flex: 1, minHeight: 44, fontSize: 16 },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
   rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4, paddingVertical: 8 },
   rowCompact: { minHeight: 52, paddingVertical: 6 },

@@ -373,8 +373,8 @@ export function CoachSurface({
             ]}
           >
             <Animated.View style={[styles.content, contentStyle]}>
-              <View style={[styles.grabber, { backgroundColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.28) }]} />
               {children}
+              <View pointerEvents="none" style={[styles.grabber, { backgroundColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.28) }]} />
             </Animated.View>
           </Animated.View>
         </GestureDetector>
@@ -390,6 +390,6 @@ export function CoachSurface({
 const styles = StyleSheet.create({
   surface: { position: 'absolute', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   content: { position: 'absolute' },
-  grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 6 },
+  grabber: { position: 'absolute', top: 6, alignSelf: 'center', width: 36, height: 5, borderRadius: 3 },
   mark: { position: 'absolute', width: 52, height: 52 },
 });

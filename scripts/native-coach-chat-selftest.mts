@@ -160,6 +160,9 @@ const check = (v: unknown, label: string) => {
   // A slow response can mount actual rows after the drawer has completely opened.
   check(drawerRowFocus(0) > drawerRowFocus(0.5) && drawerRowFocus(0.5) > 0 && drawerRowFocus(1) === 0,
     'freshly loaded rows independently come into focus and finish sharp');
+  const left = drawerReveal(0.45, false);
+  const right = drawerReveal(0.45, false, 'right');
+  check(right.x > 0 && right.x === -left.x && right.backdrop === left.backdrop && right.ink === left.ink, 'more uses the same curtain from the right');
   const start = drawerReveal(0, false);
   const middle = drawerReveal(0.52, false);
   const end = drawerReveal(1, false);
@@ -198,7 +201,7 @@ const check = (v: unknown, label: string) => {
   // 1. 초점 — 취소는 목록 단추로, 고르기 · 새 대화는 보이는 대화 제목으로
   check(drawerFocusTarget('cancel') === 'list-button' && drawerFocusTarget('pick') === 'heading' && drawerFocusTarget('new') === 'heading', 'R3 focus: cancel → list button, pick/new → displayed heading');
   const list = readFileSync(new URL('../native/src/coach/thread-list.tsx', import.meta.url), 'utf8');
-  check(list.includes('accessibilityLabel="목록 닫기"'), 'R3 close: drawer header has a 목록 닫기 button');
+  check(/label=\{searchOpen \? '검색 닫기' : '목록 닫기'\}/.test(list), 'R3 close: drawer header has a 목록 닫기 button');
 }
 
 console.log(`coach chat screen rules: ${passed} checks passed`);
