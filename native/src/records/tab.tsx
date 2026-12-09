@@ -17,7 +17,8 @@ import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
-import { CoachGlassFace, CoachGlassPair, compactPairInset } from '~/coach/coach-glass';
+import { CoachGlassFace, CoachGlassPair } from '~/coach/coach-glass';
+import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
@@ -77,7 +78,6 @@ export function RecordsTab({
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const filterInset = compactPairInset(fontScale);
   const stackContent = width < 360 || fontScale >= 1.3;
   const { speed } = usePrefs();
   const release = useRelease();
@@ -390,7 +390,7 @@ export function RecordsTab({
   const showingCalendar = view === 'calendar';
   const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
-      <CoachGlassFace c={c} joined insetY={filterInset} />
+      <CoachGlassFace c={c} joined insetY={TAB_MOTION.iconGlassInsetY} />
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
         const on = current === f.value;
         return (
@@ -405,7 +405,7 @@ export function RecordsTab({
             }}
             style={styles.chip}
           >
-            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: filterInset + 2, bottom: filterInset + 2, borderRadius: 20, backgroundColor: c.skyTint }]} />}
+            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: TAB_MOTION.iconGlassInsetY, bottom: TAB_MOTION.iconGlassInsetY, borderRadius: 20, backgroundColor: c.skyTint }]} />}
             <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
           </Press>
         );
@@ -437,7 +437,7 @@ export function RecordsTab({
               />
           </Animated.View>
         </View>
-        <CoachGlassPair c={c} compact>
+        <CoachGlassPair c={c} size="tab-bar">
           <Press
             accessibilityRole="button"
             accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
@@ -729,9 +729,9 @@ function RecordsLoading({ color }: { color: string }) {
 }
 
 const styles = StyleSheet.create({
-  iconBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: TAB_MOTION.height, minHeight: TAB_MOTION.height, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
-  viewButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  viewButton: { minWidth: TAB_MOTION.height, minHeight: TAB_MOTION.height, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   viewPill: { minHeight: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   viewLabel: TYPE.buttonCompact,
   headerTitle: { flexShrink: 0 },
@@ -754,8 +754,8 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
   statsBar: { paddingHorizontal: SPACE.side },
-  filters: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap' },
-  chip: { minWidth: 44, minHeight: 44, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
+  filters: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', padding: TAB_MOTION.pillPadding },
+  chip: { minWidth: TAB_MOTION.height, minHeight: TAB_MOTION.height, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
   date: { fontSize: 20 },

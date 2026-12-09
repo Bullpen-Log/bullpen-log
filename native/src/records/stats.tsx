@@ -6,6 +6,7 @@ import { weekdayKo } from '~/home/plan-model';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { CoachGlassPair } from '~/coach/coach-glass';
+import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { GlassPress } from '~/shell/glass-press';
 import Animated, { Easing, FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { RecordsRangeSheet } from './range-sheet';
@@ -240,19 +241,20 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
   const format = (value: number) => formatMetric(metric, value);
   const hasChart = cmp.series.total != null || shownPrior != null;
   const toggleLabel = table ? '그래프 보기' : '표 보기';
+  const showTableToggle = rows.length > 0 || table;
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <CoachGlassPair c={c} compact>
+        <CoachGlassPair c={c} size={showTableToggle ? 'tab-bar' : 'compact'}>
           <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
-            style={styles.compare}>
+            style={[styles.compare, showTableToggle && styles.joinedControl]}>
             {compare ? <Icon name="check" size={14} color={c.link} /> : null}
             <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: compare ? c.link : c.ink }]}>비교</Text>
           </Press>
-          {rows.length > 0 || table ? (
+          {showTableToggle ? (
             <Press accessibilityRole="button" accessibilityLabel={`${spec.label} ${toggleLabel}`}
-              onPress={() => setTable(value => !value)} style={styles.tableBtn}>
+              onPress={() => setTable(value => !value)} style={[styles.tableBtn, styles.joinedControl]}>
               <Icon name={table ? 'chart-no-axes-column' : 'list'} size={15} color={c.link} />
               <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{toggleLabel}</Text>
             </Press>
@@ -393,6 +395,7 @@ const styles = StyleSheet.create({
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  joinedControl: { minHeight: TAB_MOTION.height },
   compare: { minHeight: 44, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10 },
   compareBadge: { paddingHorizontal: 8 },
   legend: { gap: 2 },
@@ -404,7 +407,7 @@ const styles = StyleSheet.create({
   rowLine: { gap: 2, paddingVertical: 6 },
   rowMain: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
   rowLabel: { flexShrink: 1 },
-  tableBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
+  tableBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
   display: { overflow: 'hidden', minHeight: 184 },
   tableRow: { borderBottomWidth: StyleSheet.hairlineWidth },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
