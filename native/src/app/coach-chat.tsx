@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
-import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type {
@@ -18,19 +19,27 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
 import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
-import { rpc } from '~/lib/rpc';
-import { RADIUS, CONTROL, SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { cachedCoachThread, dropCoachThread, storeCoachThread } from '~/coach/chat-cache';
-import { coachFixtureChat, coachFixtureOf, coachFixtureReply, rememberCoachFixture } from '~/coach/chat-fixture';
+import { coachFixtureChat, coachFixtureOf, coachFixtureReply, coachLocalOf, rememberCoachFixture } from '~/coach/chat-fixture';
+import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
 import { CoachText, FailedRow, MineBubble } from '~/coach/chat-bubbles';
-import { CoachMark } from '~/coach/coach-mark';
+import { ChatComposer, READ_MAX } from '~/coach/chat-composer';
+import { ChatEmpty } from '~/coach/chat-empty';
+import { DRAFT_TITLE, chatTopic, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
+import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
+import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
+import { ThreadDrawer } from '~/coach/thread-drawer';
 import { dockShellNow } from '~/coach/dock-store';
 import { CoachSurface, useCoachSurface } from '~/coach/surface';
-import { confirmDeleteThread, promptRename } from '~/coach/thread-actions';
+import { useThreadActions } from '~/coach/thread-actions';
+import { CoachPanels, useCoachPanels } from '~/coach/coach-panels';
+import { CoachSettingsContent } from '~/coach/settings-content';
 import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { pickOpenThread, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
 import { ActionButton } from '~/shell/action-button';
+import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { pushOpen } from '~/shell/release';
@@ -49,11 +58,9 @@ type Shown = { key: string; saved: boolean; title: string; source: ThreadSource 
 /** 창 밖에서 그려질 일은 없지만(늘 CoachSurface 안) 굴리기 감지기가 비지 않게 */
 const NO_GESTURE = Gesture.Native();
 
-const EXAMPLES = ['요즘 나 어때?', '오늘 팀 불펜 40개 던졌어', '목요일 불펜에서 착지 균형 신경 써 볼게', '오늘은 30분만 할래'];
-/** 저장은 직접 — 카드 · 목표 · 기록 초안은 미리 보여 주기만 한다 */
-const SAVE_NOTE = '바꿀 것 · 정할 목표 · 투구 기록 초안은 미리 보여 드리고, 저장은 직접 눌러요.';
-const DRAFT_TITLE = '새 대화';
 const WEAK = '신호가 약해 대화를 불러오지 못했어요.';
+/** 큰 글씨 — 낮은 창에 첫 화면이 다 들지 않으면 처음부터 높은 창으로(같은 창, coach/surface.tsx) */
+const BIG_TEXT = 1.35;
 
 const DAY = ['월', '화', '수', '목', '금', '토', '일'];
 const dayOf = (d: string) => DAY[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7];
@@ -111,17 +118,21 @@ function historyForOpen(owner: string | null, entry: ThreadSource | null): Coach
  */
 export default function CoachChatScreen() {
   const source = useLocalSearchParams<Source>();
-  const { height: winH } = useWindowDimensions();
+  const { height: winH, fontScale } = useWindowDimensions();
   const [opened] = useState(() => {
     /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 한 번 열면 그 뒤 S 로 여는 코치도 같은 시험 대화 */
     const fixture = coachFixtureOf(source.fixture);
-    rememberCoachFixture(fixture);
-    return coachSheetSize(source.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : historyForOpen(dockShellNow().owner, entryOf(source)), winH);
+    /* 개발 빌드 '이 기기 안의 코치'(coach/chat-fixture.ts) — 진짜 화면 그대로, 답만 이 기기 메모리에서 */
+    rememberCoachFixture(fixture ?? coachLocalOf(source.fixture));
+    const owner = dockShellNow().owner;
+    const size = coachSheetSize(source.size, fixture === 'empty' ? 'empty' : fixture ? 'some' : historyForOpen(owner ? coachOwnerKey(owner) : null, entryOf(source)), winH);
+    /* 큰 글씨면 첫 문장 · 추천 둘이 낮은 창에 다 들지 않는다 — 작은 글씨로 억지로 채우지 않고 높은 창(설계 '새 대화 · 작은 창') */
+    return size === 'compact' && !source.size && fontScale >= BIG_TEXT ? 'full' : size;
   });
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
-    <CoachSurface opened={opened} locked={false} onDetent={setDetent}>
-      <CoachChatBody source={source} opened={opened} expanded={detent === 1} />
+    <CoachSurface opened={opened} onDetent={setDetent}>
+      <CoachPanels><CoachChatBody source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
     </CoachSurface>
   );
 }
@@ -129,7 +140,9 @@ export default function CoachChatScreen() {
 function CoachChatBody({ source, opened, expanded }: { source: Source; opened: 'compact' | 'full'; expanded: boolean }) {
   const c = usePalette();
   const surface = useCoachSurface();
-  const owner = dockShellNow().owner ?? '';
+  const panels = useCoachPanels();
+  const threadActions = useThreadActions();
+  const owner = coachOwnerKey(dockShellNow().owner ?? '');
   /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 서버를 부르지 않는다 */
   const fixture = coachFixtureOf(source.fixture);
   const store: ThreadStore = useThreadStore(fixture ? `fixture:${fixture}` : owner);
@@ -162,6 +175,21 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   const [notice, setNotice] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const input = useRef<TextInputInstance>(null);
+  const reduceMotion = useReducedMotion();
+  /*
+   * 따라 내려가기(설계 '답변을 읽는 전체 창') — 끝 근처(약 80pt)에서 읽거나 직접 보냈을 때만 새 마디를 따라가고,
+   * 지난 답을 읽는 동안 새 답이 오면 자리를 두고 '최신 답변'을 보인다. 끝에 있는지는 손으로 굴린 것만 정한다(coach/chat-follow.ts followStep)
+   */
+  const metrics = useRef<ScrollMetrics>({ y: 0, viewport: 0, content: 0 });
+  const follow = useRef<FollowState>(followStart(0));
+  const userScroll = useRef(false);
+  const [unseen, setUnseen] = useState(false);
+  const applyFollow = (e: FollowEvent) => {
+    const r = followStep(follow.current, e);
+    follow.current = r.state;
+    setUnseen(r.state.unseen);
+    if (r.scroll) scroll.current?.scrollToEnd({ animated: !reduceMotion });
+  };
   /* 기록 입구로 만든 초안의 이름표(서버 확인값) — 초안은 서버에 없어서 여기 둔다 */
   const labels = useRef(new Map<string, RecordState>());
   const positioned = useRef(false);
@@ -195,7 +223,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
       setFailed(null);
       setShown({ key: k, saved: false, title: DRAFT_TITLE, source: src, record: src ? (labels.current.get(k) ?? null) : null, messages: [], unreadIds: [] });
       if (src && !labels.current.has(k)) {
-        rpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', src).then(
+        coachRpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', src).then(
           (r) => {
             const rec: RecordState = r.ok ? { ok: true, label: r.label } : { ok: false };
             labels.current.set(k, rec);
@@ -215,7 +243,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
         setGeneral(generalOf(cached));
         setShown((cur) => (cur?.key === k ? cur : shownOf(k, cached)));
       } else setShown((cur) => (cur?.key === k ? cur : null));
-      const r = await rpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
+      const r = await coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
       if (store.open() !== k) return;
       if (!r) return setFailed(WEAK);
       if (!r.ok) {
@@ -244,8 +272,8 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   }, []);
   const openInitial = useCallback(async () => {
     const [list, rec] = await Promise.all([
-      rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
-      entry ? rpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', entry).catch(() => null) : Promise.resolve(null),
+      coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
+      entry ? coachRpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', entry).catch(() => null) : Promise.resolve(null),
     ]);
     if (!live.current) return;
     if (!list) return setFailed(WEAK);
@@ -326,23 +354,115 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   );
 
   /*
-   * 높아지기 — 같은 창이 그 자리에서 높아진다(쓰던 글 · 고른 칸 · 커서 · 대화 굴린 자리 그대로, coach/surface.tsx expand).
-   * 보낸 뒤에는 다시 낮게 내려가지 않는다(대화를 시작했다). 끌어 올리고 내린 높이는 창이 알려 준다(expanded)
+   * 높아지기 — 같은 창이 그 자리에서 높아진다(쓰던 글 · 고른 칸 · 커서 · 대화 굴린 자리 그대로, coach/surface.tsx expand). 손잡이 · 머리 끌기와
+   * 화면 읽기 '크게 보기'만. 12-09: 낮은 창이 일하는 대화라 보내도 · 답이 와도 커지지 않는다. 끌어 올리고 내린 높이는 창이 알려 준다(expanded)
    */
-  const locked = useRef(opened === 'full');
-  const expand = useCallback(() => {
-    locked.current = true;
-    surface?.expand();
-  }, [surface]);
+  const expand = useCallback(() => surface?.expand(), [surface]);
   /* 닫기 — 창이 S 로 줄어들어 돌아간 뒤 그 길(뒤로 · 홈으로 · 다른 화면 열기) */
   const close = useCallback((then?: () => void) => (surface ? surface.close(then) : then ? then() : router.back()), [surface]);
+
+  /*
+   * 대화 목록 서랍(12-09, coach/drawer-model.ts) — 같은 창 안. 낮은 창이면 창이 먼저 커지고(약 260ms) 65% 쯤에 목록이 왼쪽에서 겹쳐 들어온다.
+   * 밑의 대화 · 쓰던 글 · 굴린 자리는 그대로 두고(지우거나 다시 만들지 않음) 흐리게 덮는다. 목록을 닫으면 큰 창에 남는다.
+   * 자판이 올라와 있으면 쓰던 글은 저장소에 그대로 두고 자판을 내리며 연다(찾기 칸은 누를 때만 자판).
+   */
+  const [drawer, setDrawerState] = useState<DrawerState>(drawerClosed);
+  const drawerRef = useRef<DrawerState>(drawerClosed);
+  const setDrawer = useCallback((next: DrawerState) => {
+    drawerRef.current = next;
+    setDrawerState(next);
+  }, []);
+  const listP = useSharedValue(0);
+  const listBtn = useRef<ComponentRef<typeof Pressable>>(null);
+  const listTitle = useRef<ComponentRef<typeof View>>(null);
+  const headingRef = useRef<ComponentRef<typeof Text>>(null);
+  const pendingFocus = useRef<'list-button' | 'heading' | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
+  const [sheetW, setSheetW] = useState(0);
+  const [listRevision, setListRevision] = useState(0);
+  const drawerOpen = drawer.phase !== 'closed';
+  const savedScroll = useRef<number | null>(null);
+  const onDrawerOpened = useCallback(() => {
+    setDrawer(drawerOpened(drawerRef.current));
+    if (listTitle.current) AccessibilityInfo.sendAccessibilityEvent?.(listTitle.current, 'focus');
+  }, [setDrawer]);
+  const onDrawerClosed = useCallback(
+    (why: DrawerExit) => {
+      setDrawer(drawerDone(drawerRef.current));
+      /* 화면 읽기 초점 — 그냥 닫으면 목록 단추로, 고르거나 새로 시작하면 그 대화 제목으로(밑 효과가 숨김이 풀리고 그 대화가 보인 뒤에) */
+      pendingFocus.current = drawerFocusTarget(why);
+      setFocusTick((n) => n + 1);
+    },
+    [setDrawer]
+  );
+  const openList = useCallback(() => {
+    if (fixture) return;
+    const r = openDrawer(drawerRef.current, expanded ? 1 : 0, reduceMotion);
+    if (!r.plan) return;
+    setDrawer(r.state);
+    savedScroll.current = metrics.current.y;
+    if (Keyboard.isVisible()) Keyboard.dismiss();
+    surface?.dragOff.set(1);
+    if (r.plan.grow) surface?.moveDetent(1, r.plan.growMs);
+    listP.set(
+      withDelay(
+        r.plan.listDelay,
+        withTiming(1, { duration: r.plan.listMs, easing: Easing.bezier(0.34, 0.12, 0.22, 1), reduceMotion: ReduceMotion.Never }, (done) => {
+          if (done) runOnJS(onDrawerOpened)();
+        })
+      )
+    );
+  }, [fixture, expanded, surface, reduceMotion, setDrawer, listP, onDrawerOpened]);
+  const closeList = useCallback(
+    (why: DrawerExit) => {
+      const r = closeDrawer(drawerRef.current, reduceMotion);
+      if (!r.plan) return;
+      setDrawer(r.state);
+      listP.set(
+        withTiming(0, { duration: r.plan.listMs, easing: Easing.bezier(0.4, 0, 0.6, 1), reduceMotion: ReduceMotion.Never }, (done) => {
+          if (done) runOnJS(onDrawerClosed)(why);
+        })
+      );
+      if (why === 'cancel' && savedScroll.current != null) {
+        scroll.current?.scrollTo({ y: savedScroll.current, animated: false });
+      }
+      savedScroll.current = null;
+    },
+    [reduceMotion, setDrawer, listP, onDrawerClosed]
+  );
+  /*
+   * 목록을 닫은 뒤 초점(R3) — 밑의 대화가 화면 읽기에 다시 보이고(숨김 풀림) 자리가 선 뒤에 옮긴다. 고른 대화는 그 대화가 실제로 그려진 뒤에만
+   * (지난 대화의 제목 · 가려진 입력 · 닫힌 화면으로 가지 않게)
+   */
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (drawer.phase !== 'closed' || !target) return;
+    if (target === 'heading' && (!shown || shown.key !== key)) return;
+    const t = setTimeout(() => {
+      pendingFocus.current = null;
+      const el = target === 'heading' ? headingRef.current : listBtn.current;
+      if (el) AccessibilityInfo.sendAccessibilityEvent?.(el, 'focus');
+    }, 350);
+    return () => clearTimeout(t);
+  }, [drawer.phase, shown, key, focusTick]);
+  /* 목록이 열린 동안 닫기 · 뒤 화면 누름 · 화면 읽기 '나가기'는 목록부터 닫는다(두 번째에 창이 S 로) */
+  useEffect(() => {
+    surface?.setCloseGuard(() => {
+      if (panels.active) { panels.close(); return true; }
+      if (!interceptsClose(drawerRef.current)) return false;
+      closeList('cancel');
+      return true;
+    });
+    return () => surface?.setCloseGuard(null);
+  }, [surface, closeList, panels]);
+  useEffect(() => { surface?.dragOff.set(panels.active || drawerOpen ? 1 : 0); }, [surface, panels.active, drawerOpen]);
 
   const focused = useIsFocused();
   const boxes = useRef(new Map<string, { y: number; height: number }>());
   const viewport = useRef({ y: 0, height: 0 });
   const inFlight = useRef(new Set<string>());
   const checkVisible = useCallback(() => {
-    if (fixture || !focused || AppState.currentState !== 'active' || !general?.consented || !shown) return;
+    if (panels.active || drawerOpen || fixture || !focused || AppState.currentState !== 'active' || !general?.consented || !shown) return;
     const { y, height } = viewport.current;
     if (!height) return;
     const ids = shown.unreadIds.filter(id => {
@@ -351,10 +471,10 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     }).slice(0, 100);
     if (!ids.length) return;
     ids.forEach(id => inFlight.current.add(id));
-    void rpc('coach-chat.readCoachMessages', ids).then(() => {
+    void coachRpc('coach-chat.readCoachMessages', ids).then(() => {
       setShown(cur => cur ? { ...cur, unreadIds: cur.unreadIds.filter(id => !ids.includes(id)) } : cur);
     }).catch(() => {}).finally(() => ids.forEach(id => inFlight.current.delete(id)));
-  }, [general, shown, focused, fixture]);
+  }, [general, shown, focused, fixture, panels.active, drawerOpen]);
   useEffect(() => {
     if (!focused || !general?.consented || !shown?.unreadIds.length) return;
     const timer = setInterval(checkVisible, 450);
@@ -363,12 +483,12 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
 
   const agree = async () => {
     if (!general) return;
-    const r = await rpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version).catch(() => null);
+    const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version).catch(() => null);
     if (!r) return toast('신호가 약해요. 다시 눌러 주세요.');
     if ('error' in r) return toast(r.error ?? '다시 눌러 주세요.');
     const k = store.open();
     if (k && !store.isDraft(k)) return void loadThread(k);
-    const list = await rpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
+    const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (list?.ok) {
       setGeneral(generalOf(list));
       setNotice(list.block);
@@ -380,7 +500,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     setNotice(null);
     const src = newThread ? store.sourceOf(k) : null;
     try {
-      const r = await rpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
       if ('blocked' in r && r.pending) {
         /* 같은 보내기가 아직 답을 쓰는 중 — 못 보낸 줄로 남겨 같은 번호로 다시 보내게(두 번째 AI 부르기 없이 저장된 답을 받는다) */
         store.failSend(requestId);
@@ -409,92 +529,92 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
       } else dropCoachThread(owner, landed);
     } catch {
       store.failSend(requestId);
-    } finally {
-      setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     }
+    /* 답 · 못 보낸 줄이 붙으면 따라 내려갈지는 길이가 바뀔 때 정한다(onContentSizeChange — 읽던 자리를 빼앗지 않게) */
   };
 
   const send = (said: string) => {
     const t = said.trim();
     if (!t || !shown || !general) return;
-    /* 낮게 열린 빈 대화에서 처음 보내면 같은 창이 높아진다(쓰던 자리 · 커서 그대로) */
-    if (!expanded) expand();
+    /* 직접 보냈다 — 지난 답을 읽던 중이어도 내 말이 보이게 내려간다 */
+    applyFollow({ type: 'send' });
     if (fixture) {
       const mine: Msg = { id: `fx-me-${++seq.current}`, role: 'user', text: t, adjusts: [], goal: null, act: null, cards: [] };
       store.setDraft(shown.key, '');
       setShown((cur) => (cur ? { ...cur, messages: [...cur.messages, mine] } : cur));
       setTimeout(() => {
         setShown((cur) => (cur ? { ...cur, messages: [...cur.messages, { id: `fx-r-${++seq.current}`, role: 'coach', text: coachFixtureReply(t), adjusts: [], goal: null, act: null, cards: [] }] } : cur));
-        setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
       }, 700);
       return;
     }
     const { requestId, newThread } = store.startSend(shown.key, t);
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
     void deliver(shown.key, requestId, newThread, t);
   };
 
   const retry = (requestId: string, said: string) => {
     if (!shown) return;
     const again = store.retry(requestId);
-    if (again) void deliver(shown.key, again.requestId, again.newThread, said);
+    if (!again) return;
+    applyFollow({ type: 'send' });
+    void deliver(shown.key, again.requestId, again.newThread, said);
   };
 
-  /* 제안 칩 — 입력칸에 넣기만 한다(보내지 않는다). 쓰던 글이 있으면 먼저 묻는다 */
-  const suggest = (e: string) => {
+  /* 첫 화면 추천 — 입력칸에 초안만 넣는다(보내지 않는다). 쓰던 글이 있으면 먼저 묻는다 */
+  const suggest = (s: Topic) => {
     if (!shown) return;
     const k = shown.key;
     const put = () => {
-      store.setDraft(k, e);
-      input.current?.focus();
+      store.setDraft(k, s.draft);
+      requestAnimationFrame(() => input.current?.focus());
     };
     if (suggestionAction(store.draft(k)) === 'insert') return put();
-    Alert.alert('쓰던 글을 바꿀까요?', undefined, [
-      { text: '그대로 두기', style: 'cancel' },
-      { text: '바꾸기', onPress: put },
-    ]);
-  };
-
-  /* 제목 ▾ — 이름 바꾸기 · 이 대화 지우기(초안은 메뉴 없음) */
-  const titleMenu = () => {
-    if (!shown?.saved || fixture) return;
-    const k = shown.key;
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: shown.title, options: ['이름 바꾸기', '이 대화 지우기', '취소'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
-      (i) => {
-        if (i === 0)
-          void promptRename(k, shown.title).then((t) => {
-            if (t) setShown((cur) => (cur?.key === k ? { ...cur, title: t } : cur));
-          });
-        if (i === 1)
-          void confirmDeleteThread(k).then((done) => {
-            if (!done) return;
-            dropCoachThread(owner, k);
-            store.forget(k);
-            toast('대화를 지웠어요');
-          });
-      }
-    );
+    panels.show({ kind: 'form', title: '쓰던 글을 바꿀까요?', detail: '추천 질문을 입력 칸에 넣어요.', submit: '바꾸기', apply: put });
   };
 
   const newConversation = () => {
     if (fixture) return;
-    /* 이미 빈 초안이면 그대로(빈 초안이 쌓이지 않게) — 입력칸만 */
-    if (shown && !shown.saved && !shown.messages.length && !shown.source && !store.draft(shown.key) && !pending.length) return input.current?.focus();
+    if (shown && !shown.saved && !shown.messages.length && !shown.source && !store.draft(shown.key) && !pending.length) {
+      requestAnimationFrame(() => input.current?.focus());
+      return;
+    }
     const k = shown?.key;
-    if (k && store.isBusyDraft(k))
-      return Alert.alert('보내지 않은 글이 있어요', '새 대화를 열면 이 글은 사라져요.', [
-        { text: '머무르기', style: 'cancel' },
-        {
-          text: '새 대화',
-          style: 'destructive',
-          onPress: () => {
-            store.forget(k);
-            store.newDraft();
-          },
-        },
-      ]);
-    store.newDraft();
+    if (k && store.isBusyDraft(k)) {
+      panels.show({ kind: 'form', title: '보내지 않은 글이 있어요', detail: '새 대화를 열면 이 글은 사라져요.', submit: '새 대화', danger: true,
+        apply: () => { store.forget(k); store.newDraft(); } });
+    } else store.newDraft();
+  };
+
+  function openSettings() {
+    if (!expanded) surface?.moveDetent(1, reduceMotion ? 0 : 260);
+    panels.show({ kind: 'page', content: <CoachSettingsContent onClose={panels.close} onConsent={() => {
+        panels.close();
+        if (drawerRef.current.phase !== 'closed') closeList('cancel');
+      }}
+      onReset={(why) => {
+        setListRevision(n => n + 1);
+        if (why === 'off') {
+          setGeneral(cur => cur && { ...cur, consented: false, left: 0 });
+          setNotice(null);
+        }
+      }} /> });
+  }
+
+  const more = () => {
+    const choices = {
+      new: { label: '새 대화', icon: 'plus', run: newConversation },
+      settings: { label: '코치 설정', icon: 'settings', run: openSettings },
+      rename: { label: '이름 바꾸기', icon: 'pencil', run: () => {
+        if (shown?.saved) threadActions.rename(shown.key, shown.title, (title) => setShown(cur => cur?.key === shown.key ? { ...cur, title } : cur));
+      } },
+      delete: { label: '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
+        if (shown?.saved) threadActions.remove(shown.key, () => {
+          dropCoachThread(owner, shown.key);
+          store.forget(shown.key);
+          toast('대화를 지웠어요');
+        });
+      } },
+    } as const;
+    panels.show({ kind: 'menu', title: '대화 메뉴', choices: overflowMenu({ saved: !!shown?.saved && !fixture }).map(k => choices[k]) });
   };
 
   /* 기록 없이 계속 — 저장된 대화는 서버에서 기록을 떼고, 초안은 기록만 뗀다 */
@@ -502,7 +622,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     if (!shown) return;
     const k = shown.key;
     if (shown.saved) {
-      const r = await rpc<Awaited<ReturnType<typeof clearCoachThreadRecord>>>('coach-chat.clearCoachThreadRecord', k).catch(() => null);
+      const r = await coachRpc<Awaited<ReturnType<typeof clearCoachThreadRecord>>>('coach-chat.clearCoachThreadRecord', k).catch(() => null);
       if (!r || 'error' in r) return toast(r && 'error' in r ? r.error : '신호가 약해요. 다시 눌러 주세요.');
     } else {
       store.clearSource(k);
@@ -511,31 +631,58 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     setShown((cur) => (cur?.key === k ? { ...cur, source: null, record: null } : cur));
   };
 
-  const examples = shown?.source?.kind === 'velocity' ? ['이 기록에서 최고와 평균 구속은 어떻게 봐야 해?']
-    : shown?.source?.kind === 'report' ? ['이 리포트에서 먼저 신경 쓸 동작이 뭐야?']
-    : shown?.source?.kind === 'week' ? ['이번 주에 가장 집중할 훈련이 뭐야?'] : EXAMPLES;
   const empty = !!shown && shown.messages.length === 0 && pending.length === 0;
+  const count = shown ? shown.messages.length + pending.length : 0;
+
+  const toLatest = () => applyFollow({ type: 'latest' });
+
+  /* 길이가 바뀌었다 — 처음이면 안 읽은 첫 마디(없으면 끝)로, 그다음은 끝을 따라가는 중일 때만 따라간다 */
+  const onGrow = (content: number) => {
+    metrics.current = { ...metrics.current, content };
+    if (!shown) return;
+    if (!positioned.current) {
+      const first = shown.unreadIds[0];
+      if (!first) scroll.current?.scrollToEnd({ animated: false });
+      else {
+        const box = boxes.current.get(first);
+        if (!box) return;
+        scroll.current?.scrollTo({ y: Math.max(0, box.y - 12), animated: false });
+      }
+      positioned.current = true;
+      follow.current = followStart(count, !first);
+      setUnseen(false);
+      return;
+    }
+    applyFollow({ type: 'content', count });
+  };
+
+  /* 손으로 굴린 것만 '끝에서 읽는 중인가'를 바꾼다(끌기 · 미끄러짐이 끝날 때) */
+  const onUserScrollEnd = () => {
+    userScroll.current = false;
+    applyFollow({ type: 'user', metrics: metrics.current });
+  };
 
   return (
     // 자판은 창이 비킨다(낮은 창은 자판 위로 통째로, 높은 창은 바닥만 — coach/surface-model.ts coachSheetRect). 창 좌우는 이미 안전 영역 안.
-    <View style={{ flex: 1, backgroundColor: c.page }}>
+    <View style={{ flex: 1, backgroundColor: c.page }} onLayout={(e) => setSheetW(e.nativeEvent.layout.width)}>
       {/*
        * 납작하게 접지 않는다(notifications/screen.tsx 와 같은 까닭) — formSheet 는 시트 안쪽 틀 바로 밑의 목록(ScrollView)을 찾아 시트 맨 위(0,0)로
        * 옮긴다(react-native-screens correctScrollViewFrame). 그러면 대화 · 첫 인사가 머리 밑으로 겹쳤다. 이 틀이 남으면 목록은 머리 밑 제자리
        */}
-      <View collapsable={false} style={{ flex: 1 }}>
+      {/* 목록 서랍이 열린 동안 밑의 대화 · 입력은 화면 읽기에서 숨긴다(누름은 서랍의 흐린 덮개가 받는다) */}
+      <View collapsable={false} style={{ flex: 1 }} accessibilityElementsHidden={drawerOpen} importantForAccessibility={drawerOpen ? 'no-hide-descendants' : 'auto'}>
       <View style={{ paddingHorizontal: 8, paddingTop: 12 }}>
         {/* 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <ThreadHeader
           c={c}
-          title={shown?.title || DRAFT_TITLE}
+          title={threadTitle(!!shown?.saved, shown?.title ?? DRAFT_TITLE)}
           isDraft={!shown?.saved}
           expanded={expanded}
           onExpand={expand}
-          onList={() => (fixture ? undefined : router.push('/coach-chats' as Href))}
-          onTitle={titleMenu}
-          onNew={newConversation}
-          onSettings={() => router.push('/coach-settings')}
+          onList={openList}
+          listRef={listBtn}
+          titleRef={headingRef}
+          onMore={more}
           onClose={() => close(source.fromHome === '1' ? () => leaveTo('/today') : undefined)}
         />
       </View>
@@ -545,86 +692,104 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
       {shown && general && !general.consented ? <ConsentView consent={general.consent} onAgree={() => void agree()} c={c} /> : null}
       {shown && general && general.consented ? (
         <>
+          <View style={{ flex: 1 }}>
           {/* 굴리기는 창 끌기와 같이 알아본다 — 맨 위에서 아래로 끌면 창이 내려가고, 굴러가 있으면 굴리기가 먼저(coach/surface.tsx). 낮은 창은 굴리지 않고 창을 끈다 */}
           <GestureDetector gesture={surface?.scrollGesture ?? NO_GESTURE}>
-          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: SPACE.side, gap: 14 }} onLayout={e => { viewport.current.height = e.nativeEvent.layout.height; }}
-            scrollEnabled={expanded} bounces={false} keyboardShouldPersistTaps="handled"
-            scrollEventThrottle={16} onScroll={e => { viewport.current.y = e.nativeEvent.contentOffset.y; surface?.scrollY.set(e.nativeEvent.contentOffset.y); }}
-            onContentSizeChange={() => {
-              if (positioned.current) return;
-              const first = shown.unreadIds[0];
-              if (!first) scroll.current?.scrollToEnd({ animated: false });
-              else {
-                const box = boxes.current.get(first);
-                if (!box) return;
-                scroll.current?.scrollTo({ y: Math.max(0, box.y - 12), animated: false });
-              }
-              positioned.current = true;
-            }}>
+          <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={[{ alignItems: 'center' }, empty && { flexGrow: 1, justifyContent: 'center' }]}
+            onLayout={e => {
+              const h = e.nativeEvent.layout.height;
+              const before = metrics.current;
+              viewport.current.height = h;
+              metrics.current = { ...before, viewport: h };
+              /* 자판이 오르거나 창이 낮아져 보이는 높이가 줄었다 — 끝을 읽던 중이면 끝이 자판 · 입력 밑에 숨지 않게 */
+              if (positioned.current && before.viewport > 0 && h < before.viewport && follow.current.following) scroll.current?.scrollToEnd({ animated: false });
+            }}
+            bounces={false} keyboardShouldPersistTaps="handled"
+            scrollEventThrottle={16} onScroll={e => {
+              const y = e.nativeEvent.contentOffset.y;
+              viewport.current.y = y;
+              metrics.current = { ...metrics.current, y };
+              surface?.scrollY.set(y);
+              if (userScroll.current) applyFollow({ type: 'user', metrics: metrics.current });
+            }}
+            onScrollBeginDrag={() => { userScroll.current = true; }}
+            onScrollEndDrag={onUserScrollEnd}
+            onMomentumScrollBegin={() => { userScroll.current = true; }}
+            onMomentumScrollEnd={onUserScrollEnd}
+            onContentSizeChange={(_w, h) => onGrow(h)}>
+            {/* 읽기 폭 — 넓은 화면에서도 약 660pt 안. 묻고 답한 한 차례 사이는 24pt, 답과 그 카드는 바로 밑 */}
+            <View style={st.read}>
             {empty ? (
-              <View style={{ gap: 10 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <CoachMark size={28} />
-                  <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink, flex: 1 }]}>무엇이든 물어보세요</Text>
-                </View>
-                <Text style={[TYPE.body, { color: c.ink }]}>던진 것 · 이번 주 일정 · 해 보고 싶은 것</Text>
-                <Text style={[TYPE.sub, { color: c.muted }]}>{SAVE_NOTE}</Text>
-                {/* 보기 글 — 옆으로 밀어 본다(낮은 창에서도 한 줄). 누르면 입력 칸에 넣기만 한다 */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips} style={{ marginHorizontal: -SPACE.side }}>
-                  {examples.map((e) => (
-                    <Press
-                      key={e}
-                      accessibilityRole="button"
-                      accessibilityHint="입력 칸에 넣어요. 고친 뒤 보내요."
-                      onPress={() => suggest(e)}
-                      style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
-                      <Text style={[TYPE.body, { color: c.ink }]}>{e}</Text>
-                    </Press>
-                  ))}
-                </ScrollView>
-              </View>
+              <ChatEmpty c={c} compact={!expanded} topic={chatTopic(shown.source, shown.record)} onPick={suggest} />
             ) : null}
-            {shown.messages.map((m) => (
-              <View key={m.id} onLayout={e => {
+            {shown.messages.map((m, i) => (
+              <View key={m.id} style={{ marginTop: i === 0 ? 0 : m.role === 'user' ? 24 : 14 }} onLayout={e => {
                 const { y, height } = e.nativeEvent.layout;
                 boxes.current.set(m.id, { y, height });
                 if (!positioned.current && m.id === shown.unreadIds[0]) {
                   positioned.current = true;
+                  follow.current = followStart(count, false);
                   scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: false });
                 }
               }}><Bubble m={m} c={c} /></View>
             ))}
-            {pending.map((p) => (
-              <View key={p.requestId} style={{ gap: 6 }}>
+            {pending.map((p, i) => (
+              <View key={p.requestId} style={{ gap: 8, marginTop: shown.messages.length + i === 0 ? 0 : 24 }}>
                 <MineBubble c={c} text={p.text} state={p.state} />
                 {p.state === 'failed' ? <FailedRow c={c} onRetry={() => retry(p.requestId, p.text)} onEdit={() => { store.takeBack(p.requestId); input.current?.focus(); }} /> : null}
               </View>
             ))}
-            {thinking ? <Text style={[TYPE.sub, { color: c.muted }]}>코치가 생각하는 중…</Text> : null}
+            {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.muted, marginTop: 14 }]}>코치가 생각하는 중…</Text> : null}
+            </View>
           </ScrollView>
           </GestureDetector>
-          <View style={[st.bar, { borderTopColor: c.line, paddingBottom: expanded && !kbShown ? Math.max(12, inset.bottom) : 12 }]}>
-            {notice ? <Text style={[TYPE.sub, { color: c.danger }]}>{notice}</Text> : null}
-            {general.left <= 5 && !notice ? <Text style={[TYPE.sub, { color: c.muted }]}>오늘 {general.left}번 더 말할 수 있어요.</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-              <TextInput
-                ref={input}
-                value={text}
-                onChangeText={(v) => store.setDraft(shown.key, v)}
-                placeholder={shown.source ? '이 기록에 대해 물어보세요' : '코치에게 말하기'}
-                placeholderTextColor={c.muted}
-                multiline
-                maxLength={500}
-                accessibilityLabel="코치에게 할 말"
-                style={[st.input, { color: c.ink, backgroundColor: c.card, borderColor: c.line }]}
-              />
-              <ActionButton label="보내기" compact busy={thinking} disabled={!text.trim() || thinking || (shown.record?.ok === false)} onPress={() => send(text)} />
+          {/* 지난 답을 읽는 동안 새 답이 왔다 — 자리는 두고 누르면 끝으로 */}
+          {unseen ? (
+            <View pointerEvents="box-none" style={st.latestWrap}>
+              <Press accessibilityRole="button" accessibilityLabel="최신 답변" accessibilityHint="새 답으로 내려가요" onPress={toLatest} style={st.latestHit}>
+                <View style={[st.latest, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
+                  <Icon name="arrow-down" size={15} strokeWidth={2.6} color={c.link} />
+                  <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>최신 답변</Text>
+                </View>
+              </Press>
             </View>
-            <Text style={[TYPE.sub, { color: c.muted }]}>이름 · 연락처는 적지 마세요.</Text>
+          ) : null}
+          </View>
+          {/* 입력 줄은 대화 밑에 깔린다(zIndex) — 입력 뒤 빛이 위로 번질 때 대화 글 위가 아니라 뒤에 비치게(입력과는 겹치지 않는다) */}
+          <View style={[st.bar, { paddingBottom: expanded && !kbShown ? Math.max(12, inset.bottom - COACH_SURFACE.bottom) : 12 }]}>
+            <ChatComposer
+              c={c}
+              inputRef={input}
+              value={text}
+              onChange={(v) => store.setDraft(shown.key, v)}
+              placeholder={shown.source ? '이 기록에 대해 물어보세요' : '코치에게 말하기'}
+              onSend={() => send(text)}
+              busy={thinking}
+              blocked={shown.record?.ok === false}
+              notice={notice}
+              usage={general.left <= 5 ? `오늘 ${general.left}번 더 말할 수 있어요.` : null}
+            />
           </View>
         </>
       ) : null}
       </View>
+      {drawerOpen && sheetW > 0 ? (
+        <ThreadDrawer
+          c={c}
+          owner={owner}
+          key={listRevision}
+          onSettings={openSettings}
+          bottomInset={kbShown ? 0 : Math.max(0, inset.bottom - COACH_SURFACE.bottom - 12)}
+          closing={drawer.phase === 'closing'}
+          progress={listP}
+          width={listPanelWidth(sheetW)}
+          reduceMotion={reduceMotion}
+          onCancel={() => closeList('cancel')}
+          onDone={(why) => closeList(why)}
+          onRename={(id, title) => setShown(cur => cur?.key === id ? { ...cur, title } : cur)}
+          titleRef={listTitle}
+        />
+      ) : null}
     </View>
   );
 }
@@ -657,7 +822,7 @@ function ConsentView({ consent: d, onAgree, c }: { consent: Chat['consent']; onA
 function Bubble({ m, c }: { m: Msg; c: Palette }) {
   if (m.role === 'user') return <MineBubble c={c} text={m.text} />;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 12 }}>
       <CoachText c={c} text={m.text} />
       {m.adjusts.map((a, i) => (
         <AdjustCard key={`${m.id}-${i}`} a={a} c={c} />
@@ -687,7 +852,7 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
     if (card.confirm && !(await ask(card.confirm, card.cta))) return;
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
@@ -790,7 +955,7 @@ function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: Goal
   const apply = async () => {
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachGoal>>>('coach-chat.applyCoachGoal', messageId).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachGoal>>>('coach-chat.applyCoachGoal', messageId).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
@@ -821,7 +986,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
   const preview = async () => {
     setState('busy');
     setErr(null);
-    const r = await rpc<Awaited<ReturnType<typeof previewCoachAdjust>>>('coach.previewCoachAdjust', a).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof previewCoachAdjust>>>('coach.previewCoachAdjust', a).catch(() => null);
     setState('idle');
     if (!r) return setErr('신호가 약해요. 다시 눌러 주세요.');
     if ('error' in r) return setErr(r.error ?? '다시 눌러 주세요.');
@@ -830,7 +995,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
   const apply = async () => {
     if (!p) return;
     setState('busy');
-    const r = await rpc<Awaited<ReturnType<typeof applyCoachAdjust>>>('coach.applyCoachAdjust', a, p.token).catch(() => null);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachAdjust>>>('coach.applyCoachAdjust', a, p.token).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
       setP(null);
@@ -872,9 +1037,10 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
 }
 
 const st = StyleSheet.create({
-  chips: { flexDirection: 'row', gap: 8, paddingHorizontal: SPACE.side },
-  chip: { minHeight: CONTROL.compact, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   card: { ...SURFACE.inset, width: '86%', borderWidth: StyleSheet.hairlineWidth },
-  bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 10, gap: 6 },
-  input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  read: { width: '100%', maxWidth: READ_MAX + SPACE.side * 2, padding: SPACE.side, paddingTop: 12 },
+  bar: { paddingHorizontal: SPACE.side, paddingTop: 8, zIndex: -1 },
+  latestWrap: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
+  latestHit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  latest: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth },
 });

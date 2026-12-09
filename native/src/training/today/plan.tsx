@@ -336,7 +336,7 @@ export function PlanBody({
               <MenuItem c={c} icon="check" label={menu.done ? '완료 취소' : '완료로 표시'} onPress={() => { const r = menu; setMenu(null); void toggle(r); }} />
             )}
             {menu.done || !editable ? null : (
-              <MenuItem c={c} line={canToggle} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { setMenu(null); setSwapping(menu); }} />
+              <MenuItem c={c} line={canToggle} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { const r = menu; setMenu(null); setTimeout(() => setSwapping(r), MENU_GONE_MS); }} />
             )}
             <MenuItem c={c} line={canToggle || !(menu.done || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
             {canRemove(menu) ? (
@@ -570,6 +570,12 @@ function ExerciseRow({
     </SwipeRow>
   );
 }
+
+/*
+ * ⋯ 메뉴 창이 다 내려간 뒤에 교체 창을 연다 — 내려가는 중에 다른 창을 띄우면 iOS 가 그 창을 못 띄워 '교체'를 눌러도 아무 일이 없었다(2026-12-09 김민).
+ * shell/menu-button.tsx 와 같은 까닭
+ */
+const MENU_GONE_MS = 400;
 
 function MenuItem({ c, icon, label, onPress, danger, line }: { line?: boolean; c: Palette; icon: 'check' | 'arrow-left-right' | 'star' | 'trash2'; label: string; onPress: () => void; danger?: boolean }) {
   const color = danger ? c.danger : c.ink;

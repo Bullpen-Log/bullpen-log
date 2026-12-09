@@ -20,8 +20,10 @@ export const COACH_SURFACE = {
   /** 낮은 창은 화면 가장자리에서 띄운다(iOS 26 이후 낮은 시트처럼) — 양옆 · 바닥 */
   side: 8,
   bottom: 8,
-  /** 높은 창 윗변 = 시계 자리 + 이만큼 */
+  /** 낮은 창이 오를 수 있는 높이의 기준 윗변 = 시계 자리 + 이만큼(낮은 창 높이 48% 의 바탕) */
   topGap: 8,
+  /** 높은 창(12-09)도 시트 — 시계 자리 밑 이만큼 뒤 화면이 흐리게 비친다(표준 iPhone 44pt, 낮은 화면은 revealFor) */
+  reveal: 44,
   /*
    * 열림(약 420~440ms) — 한 장이 S 에서 자라 목표에 닿는 용수철. 감쇠비 약 0.87 이라 자라는 쪽(위 · 왼쪽)으로 조금(0.4%, 낮은 창에서 약 2pt) 넘었다가 선다
    *   (작은 방향 정착). 처음 고른 230/25 는 시뮬레이터 녹화에서 약 200ms 만에 다 열려 무엇이 어디서 자라는지 읽히지 않았다.
@@ -66,22 +68,36 @@ export const lerp = (from: number, to: number, t: number): number => {
 };
 
 /**
- * 창 자리. size 'full' 은 시계 자리 밑부터 바닥까지 가장자리에 붙고, 'compact' 는 높은 창 높이의 48% 를 양옆 · 바닥에서 8pt 띄운다.
- * 자판(kb)이 올라오면 낮은 창은 자판 위로 통째로 올라가고(iOS 시트와 같다), 높은 창은 바닥만 자판 위로 줄어 입력 칸이 가려지지 않는다.
+ * 높은 창 위 뒤 화면 띠(12-09) — 표준 iPhone(높이 약 800pt 이상)은 44pt, 낮은 · 가로 화면은 높이의 5% 로 줄이되 20pt 밑으로는 줄이지 않는다
+ * (가로 402pt → 20pt). 띠는 흐리고 어둡게 덮여 누름이 밑 화면으로 가지 않는다(coach/surface.tsx)
+ */
+export function revealFor(windowHeight: number): number {
+  'worklet';
+  return Math.max(20, Math.min(COACH_SURFACE.reveal, Math.round(windowHeight * 0.05)));
+}
+
+/**
+ * 창 자리. 두 높이 모두 시트 — 양옆 · 바닥에서 8pt 띄운다(커질 때 바닥 기준이 그대로라 같은 판이 위로만 자란다).
+ * 'full' 은 시계 자리 밑 revealFor 만큼 뒤 화면을 남기고, 'compact' 는 (시계 자리 + 8) 밑 높이의 48%.
+ * 자판(kb)이 올라오면 낮은 창은 자판 위로 통째로 올라가고(넘치면 위에서 잘려 임시로 맞추고 자판이 내리면 돌아온다), 높은 창은 바닥만 자판 위로 줄어든다.
  */
 export function coachSheetRect(size: 'compact' | 'full', win: { width: number; height: number }, inset: Insets, kb = 0): SheetRect {
   'worklet';
-  const top = inset.top + COACH_SURFACE.topGap;
-  if (size === 'full') {
-    const x = inset.left;
-    return { x, y: top, width: Math.max(0, win.width - inset.left - inset.right), height: Math.max(0, win.height - top - kb), radius: COACH_SURFACE.radius };
-  }
   const x = inset.left + COACH_SURFACE.side;
   const width = Math.max(0, win.width - x - inset.right - COACH_SURFACE.side);
-  const height = Math.round((win.height - top) * COACH_COMPACT);
   const lift = Math.max(COACH_SURFACE.bottom, kb + (kb > 0 ? COACH_SURFACE.bottom : 0));
-  const y = Math.max(top, win.height - lift - height);
+  const fullTop = inset.top + revealFor(win.height);
+  if (size === 'full') return { x, y: fullTop, width, height: Math.max(0, win.height - lift - fullTop), radius: COACH_SURFACE.radius };
+  const top = inset.top + COACH_SURFACE.topGap;
+  const height = Math.round((win.height - top) * COACH_COMPACT);
+  const y = Math.max(fullTop, win.height - lift - height);
   return { x, y, width, height: Math.max(0, Math.min(height, win.height - lift - y)), radius: COACH_SURFACE.radius };
+}
+
+/** 대화 목록 서랍 너비(12-09) — 창의 약 84%(넓어도 440pt), 오른쪽에 흐린 대화가 비칠 자리(44pt 이상)를 남긴다 */
+export function listPanelWidth(sheetWidth: number): number {
+  'worklet';
+  return Math.max(0, Math.min(440, Math.round(sheetWidth * 0.84), sheetWidth - 44));
 }
 
 /** 낮은 창(d 0) ↔ 높은 창(d 1) 사이 — 끌어 올리고 내리는 동안 */
@@ -210,3 +226,25 @@ export function coachReceived(): void {
 /** 두 칸이 겹치나 · 안에 드나(시험용) */
 export const rectContains = (outer: Rect, inner: Rect, slop = 0.5): boolean =>
   inner.x >= outer.x - slop && inner.y >= outer.y - slop && inner.x + inner.width <= outer.x + outer.width + slop && inner.y + inner.height <= outer.y + outer.height + slop;
+
+/**
+ * 창 끌기의 주인(12-09 R3) — 낮은 창은 손잡이 · 머리에서 시작한 끌기만 창을 움직인다(본문 끌기는 대화만 굴린다: 아래로 120pt 끌어도 · 빠르게 튕겨도).
+ * 높은 창은 머리 또는 대화가 맨 위일 때 아래로 끄는 것만.
+ */
+export function sheetDragOwner(g: { header: boolean; detent: number; scroll: number; dy: number }): boolean {
+  'worklet';
+  if (g.header) return true;
+  if (g.detent < 1) return false;
+  return g.scroll <= 0.5 && g.dy >= 0;
+}
+
+/** 목록 뒤 대화 덮개 — 보통은 흐림 + 옅은 어둠, 투명도 줄이기 · 대비 높이기 · 흐림 없음은 완전히 불투명(밑의 글 · 단추가 비치지 않게) */
+export const drawerVeilFor = (quiet: boolean): { blur: boolean; alpha: number } => (quiet ? { blur: false, alpha: 1 } : { blur: true, alpha: 0.32 });
+
+/** 위 띠(뒤 화면)의 어둠 — 흐림을 못 쓰면 높은 창일수록 읽히지 않을 만큼(0.92) 어둡게 */
+export function hostDimFor(dim: number, d: number, blurOn: boolean): number {
+  'worklet';
+  if (blurOn) return dim;
+  const k = d < 0 ? 0 : d > 1 ? 1 : d;
+  return dim + (0.92 - dim) * k;
+}

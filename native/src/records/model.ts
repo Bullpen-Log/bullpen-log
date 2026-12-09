@@ -2,6 +2,7 @@ import type { RecordItem } from '@/lib/records/day-records';
 import { sleepQualityWord } from '@/lib/checkin';
 import { shiftDateKey, weekStartKey } from '@/lib/pitch-stats';
 import { formatSpeed, type SpeedUnit } from '@/lib/units';
+import { accessAllowsPath, type ReleaseAccess } from '@/lib/release-access';
 
 /**
  * 기록 탭의 순수 규칙(자체 시험 native-home:test) — 거르기 · 찾기 · 시간순 · 달 칸.
@@ -368,18 +369,18 @@ export function recordsStats(items: readonly RecordItem[], today: string, period
 /* ---------------- 통계(RECORDS-CHRISTMAS R1) ---------------- */
 
 /**
- * 지표 넷 — 그래프와 표가 같은 묶기(statsSeries) 하나에서 나온다.
- * - 투구 수: 일부러 쉰 날 · 구속 측정만 한 기록을 뺀 투구 기록의 공 수 합(0구도 관측). 투구 세션: 그 기록마다 하나.
+ * 추세 지표 넷(RECORDS-STATS-COMPACT01) — 그래프와 표가 같은 묶기(statsSeries) 하나에서 나오고, 기간 요약(statsOverview)과 같은 값을 쓴다.
+ * - 투구 수: 일부러 쉰 날 · 구속 측정만 한 기록을 뺀 투구 기록의 공 수 합(0구도 관측). 투구 횟수: 그 기록마다 하나.
+ * - 운동 일수: 실제로 운동한(performedWorkout) 날 수 — 한 날은 한 번. 체크만 · 진행 중 실제 운동도 든다. 계획 · 빈 판 · 메모 · 강도만은 안 든다.
  * - 운동 시간: 저장된 실제 운동 시간(초)을 다 더한 뒤 분으로(반올림은 보일 때만). 진행 중 · 체크만 · 메모만 · 계획은 시간을 지어내지 않는다.
- * - 컨디션: 칸 안 체크인의 산술 평균(칸 평균의 평균이 아니다).
- * 관측이 없는 칸은 null(빈칸) — 0 을 만들지 않는다. 지표는 기간의 모든 저장된 기록으로 센다(목록 묶음 · 트레이닝 종류 · 찾기와 무관).
+ * 컨디션(체크인 값)은 통계 지표가 아니다 — 체크인은 요약에서 '체크인 N일'로만 센다. 관측이 없는 칸은 null(빈칸), 0 을 만들지 않는다.
  */
-export type StatsMetric = 'pitches' | 'pitchSessions' | 'workoutMinutes' | 'condition';
+export type StatsMetric = 'pitches' | 'pitchSessions' | 'workoutDays' | 'workoutMinutes';
 export const STATS_METRICS: readonly { value: StatsMetric; label: string; unit: string; chart: 'bar' | 'line' }[] = [
   { value: 'pitches', label: '투구 수', unit: '구', chart: 'bar' },
-  { value: 'pitchSessions', label: '투구 세션', unit: '회', chart: 'bar' },
+  { value: 'pitchSessions', label: '투구 횟수', unit: '회', chart: 'bar' },
+  { value: 'workoutDays', label: '운동 일수', unit: '일', chart: 'bar' },
   { value: 'workoutMinutes', label: '운동 시간', unit: '분', chart: 'bar' },
-  { value: 'condition', label: '컨디션', unit: '/10', chart: 'line' },
 ];
 export type BucketSize = 'day' | 'week' | 'month';
 export type StatsBucket = { from: string; to: string; value: number | null; samples: number };
@@ -430,12 +431,11 @@ function observe(r: RecordItem, metric: StatsMetric): number | null {
     if (r.kind !== 'pitch' || r.rested || r.measurement) return null;
     return metric === 'pitches' ? r.pitches : 1;
   }
-  if (metric === 'workoutMinutes') {
-    if (r.kind !== 'training' || r.active) return null;
-    const seconds = r.seconds ?? (r.minutes != null ? r.minutes * 60 : null);
-    return seconds != null && seconds > 0 ? seconds : null; // 초로 더하고 끝에 한 번 분으로
-  }
-  return r.kind === 'checkin' ? r.condition : null;
+  if (r.kind !== 'training') return null;
+  if (metric === 'workoutDays') return performedWorkout(r) ? 1 : null; // 날 수는 묶을 때 날짜로 한 번만
+  if (r.active) return null;
+  const seconds = r.seconds ?? (r.minutes != null ? r.minutes * 60 : null);
+  return seconds != null && seconds > 0 ? seconds : null; // 초로 더하고 끝에 한 번 분으로
 }
 
 /** 그래프 · 표의 묶기 하나 — 같은 기록(번호)은 한 번만 센다 */
@@ -447,6 +447,8 @@ export function statsSeries(items: readonly RecordItem[], range: RecordsRange, s
 function seriesOver(items: readonly RecordItem[], range: RecordsRange, ranges: readonly RecordsRange[], size: BucketSize, metric: StatsMetric): StatsSeries {
   const acc = ranges.map(() => ({ sum: 0, samples: 0 }));
   const seen = new Set<string>();
+  /* 운동 일수 — 같은 날 기록이 여럿이어도 한 날 */
+  const days = new Set<string>();
   let sum = 0;
   let samples = 0;
   for (const r of items) {
@@ -454,6 +456,10 @@ function seriesOver(items: readonly RecordItem[], range: RecordsRange, ranges: r
     seen.add(r.id);
     const value = observe(r, metric);
     if (value == null) continue;
+    if (metric === 'workoutDays') {
+      if (days.has(r.date)) continue;
+      days.add(r.date);
+    }
     const i = ranges.findIndex((b) => r.date >= b.from && r.date <= b.to);
     if (i < 0) continue;
     acc[i].sum += value;
@@ -461,9 +467,8 @@ function seriesOver(items: readonly RecordItem[], range: RecordsRange, ranges: r
     sum += value;
     samples++;
   }
-  const mean = metric === 'condition';
   const scale = metric === 'workoutMinutes' ? 60 : 1;
-  const out = (total: number, n: number) => (n ? (mean ? total / n : total / scale) : null);
+  const out = (total: number, n: number) => (n ? total / scale : null);
   return {
     metric, size, samples,
     total: out(sum, samples),
@@ -534,14 +539,134 @@ export function periodLabel(period: RecordsPeriod, today: string): string {
 }
 
 /**
- * 통계 화면 한 장의 자료 — 그래프 · 표(series)는 기간과 지표만, 목록(list)은 기간 + 묶음 · 트레이닝 종류 · 찾기로 거른다.
- * 목록 거르기를 바꿔도 series 는 그대로다(시험이 이 함수를 그대로 부른다).
+ * 날짜 · 숫자 글이 큰 글씨에서 '2026년 12' / '월 9일'처럼 갈리지 않게(R2) — 한 끝점(날짜 하나 · 숫자+단위) 안에서는 줄을 안 바꾸고,
+ * ' – ' 양옆에서만 바꾼다. 화면에 보이는 글에만 쓴다(읽어 주는 글은 원래 글 · 전체 날짜).
  */
-export function statsView(items: readonly RecordItem[], range: RecordsRange, size: BucketSize, metric: StatsMetric,
-  list: { filter: RecordFilter; training: TrainingFilter; query: string }) {
-  const filtered = statsRecords(items, range, list.filter, list.training);
+export function unbreakable(text: string): string {
+  return text.split(' – ').map((part) => part.replace(/(\d)(?=[^\d\s,.·–—-])/g, '$1\u2060').replace(/ /g, '\u00a0')).join(' – ');
+}
+
+/** 기간을 읽어 주는 글 — 두 끝점을 해까지 다 말한다(화면의 짧은 '25. 1.1 – 12.9'를 대신) */
+export function spokenRange({ from, to }: { from: string; to: string }): string {
+  const full = (d: string) => `${yearOfKey(d)}년 ${korDay(d)}`;
+  return from === to ? full(from) : `${full(from)}부터 ${full(to)}까지`;
+}
+
+
+/* ---------------- 기간 요약(RECORDS-STATS-COMPACT01) ---------------- */
+
+/** 최근 운동 한 줄 — 기록 탭 캘린더의 그날 · 그 기록으로 연다(이름은 둘까지, 없으면 날짜 줄) */
+export type LatestWorkout = { id: string; date: string; names: string[] };
+export type StatsOverview = {
+  /**
+   * empty: 기간에 저장된 기록 없음 · checkinOnly: 체크인만(셀 활동 없음) · noActivity: 휴식 · 구속 측정 · 메모만처럼 저장은 됐지만 세는 활동이 없음
+   * · active: 투구 · 운동 · 암케어 · 드릴 중 하나라도
+   */
+  state: 'empty' | 'checkinOnly' | 'noActivity' | 'active';
+  pitch: { balls: number; sessions: number };
+  workout: { days: number; sets: number | null; minutes: number | null };
+  armcareDays: number;
+  drillDays: number;
+  checkinDays: number;
+  latestWorkout: LatestWorkout | null;
+};
+
+/**
+ * 기간 요약 — 기록을 줄줄이 보이지 않고 기간에 얼마나 던지고 운동했는지만. 추세와 같은 관측 규칙(observe)이라 값이 서로 맞는다.
+ * 같은 번호는 한 번, 운동 · 암케어 · 드릴 · 체크인은 날 수. 세트는 실제 저장된 세트(날짜 단위로 한 번 — 서버가 그날 세트 수를 줄마다 싣는다).
+ * 체크인은 날 수만 센다(컨디션 · 잠 값은 읽지 않는다).
+ */
+export function statsOverview(items: readonly RecordItem[], range: RecordsRange): StatsOverview {
+  const seen = new Set<string>();
+  const workoutDays = new Set<string>();
+  const setsByDate = new Map<string, number>();
+  const armcare = new Set<string>();
+  const drill = new Set<string>();
+  const checkins = new Set<string>();
+  let balls = 0;
+  let sessions = 0;
+  let seconds = 0;
+  let timed = false;
+  let latest: { r: Extract<RecordItem, { kind: 'training' }>; key: string } | null = null;
+  for (const r of items) {
+    if (r.date < range.from || r.date > range.to || seen.has(r.id) || !isSavedRecord(r)) continue;
+    seen.add(r.id);
+    if (r.kind === 'pitch') {
+      const b = observe(r, 'pitches');
+      if (b != null) { balls += b; sessions++; }
+    } else if (r.kind === 'training') {
+      if (!performedWorkout(r)) continue;
+      workoutDays.add(r.date);
+      if ((r.setCount ?? 0) > 0) setsByDate.set(r.date, Math.max(setsByDate.get(r.date) ?? 0, r.setCount ?? 0));
+      const s = observe(r, 'workoutMinutes');
+      if (s != null) { seconds += s; timed = true; }
+      const key = `${r.date}|${r.at ?? ''}`;
+      if (!latest || key > latest.key) latest = { r, key };
+    } else if (r.kind === 'armcare') armcare.add(r.date);
+    else if (r.kind === 'drill') drill.add(r.date);
+    else if (r.kind === 'checkin') checkins.add(r.date);
+  }
+  const sets = [...setsByDate.values()].reduce((a, b) => a + b, 0);
+  const any = sessions > 0 || balls > 0 || workoutDays.size > 0 || armcare.size > 0 || drill.size > 0;
   return {
-    series: statsSeries(items, range, size, metric),
-    list: list.query.trim() ? searchRecords(filtered, list.query, list.filter) : filtered,
+    state: any ? 'active' : checkins.size ? 'checkinOnly' : seen.size ? 'noActivity' : 'empty',
+    pitch: { balls, sessions },
+    workout: { days: workoutDays.size, sets: setsByDate.size ? sets : null, minutes: timed ? seconds / 60 : null },
+    armcareDays: armcare.size,
+    drillDays: drill.size,
+    checkinDays: checkins.size,
+    latestWorkout: latest ? { id: latest.r.id, date: latest.r.date, names: (latest.r.exerciseNames ?? []).slice(0, 2) } : null,
   };
+}
+
+/**
+ * 요약 줄 — 차례가 정해져 있고 기록 수와 상관없이 많아야 다섯 줄: 투구 · 운동 → (있을 때) 암케어 · 드릴 한 줄 → (있을 때) 체크인 → (있을 때) 최근 운동.
+ * 빈 기간은 줄이 없고(화면이 한 줄 안내), 체크인만 있는 기간은 체크인 한 줄(화면이 '투구·운동 기록 없음'을 함께).
+ */
+export type OverviewLineKey = 'pitch' | 'workout' | 'extra' | 'checkin' | 'latest';
+export function overviewLines(o: StatsOverview): { key: OverviewLineKey }[] {
+  if (o.state === 'empty' || o.state === 'noActivity') return [];
+  if (o.state === 'checkinOnly') return [{ key: 'checkin' }];
+  const out: { key: OverviewLineKey }[] = [{ key: 'pitch' }, { key: 'workout' }];
+  if (o.armcareDays || o.drillDays) out.push({ key: 'extra' });
+  if (o.checkinDays) out.push({ key: 'checkin' });
+  if (o.latestWorkout) out.push({ key: 'latest' });
+  return out;
+}
+
+/** 표 한 쪽 — 넘기면 그 쪽으로 바꿔 끼운다(이어 붙이지 않는다). 쪽 번호는 처음 · 끝에서 멈춘다 */
+export function tablePage<T>(rows: readonly T[], page: number, perPage: number): { rows: T[]; page: number; pages: number } {
+  const size = Math.max(1, Math.floor(perPage));
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(pages - 1, Math.max(0, Math.floor(page)));
+  return { rows: rows.slice(p * size, p * size + size), page: p, pages };
+}
+
+/**
+ * 통계 본문 차례(R2) — 추세 카드는 기간에 활동이 있거나 비교를 켰을 때 그린다(선택 기간이 비어도 이전 기간 그래프 · 표 · 다시 시도를 보게).
+ * 비교를 끈 빈 · 체크인만 · 활동 없음 상태는 요약 한 장 + 그 안의 '이전 기간과 비교' 한 줄(이전 기간은 안 받는다).
+ */
+export function statsLayout(state: StatsOverview['state'], compare: boolean): { trend: boolean; compareEntry: boolean } {
+  const trend = state === 'active' || compare;
+  return { trend, compareEntry: !trend };
+}
+
+/**
+ * 최근 운동 줄을 보일까(R2) — 지난 운동 상세(app-training-parts.loadAppTrainingRecord)는 출시 단계의 트레이닝 기능과 트레이닝 첫 설정 둘 다 열려야 열린다.
+ * 둘은 다른 뜻이다: access 는 출시 전 베타 잠금(shell/release.ts), trainingLocked 는 계정의 첫 설정 잠금(app.loadAppMe locks.training).
+ * 어느 쪽이든 아직 모르면(null · undefined) 감춘다 — 눌러도 '열 수 없어요'만 뜨는 줄을 두지 않는다.
+ */
+export function workoutDetailOpen(access: ReleaseAccess | null, trainingLocked: boolean | null | undefined): boolean {
+  return trainingLocked === false && accessAllowsPath(access, '/training', 'native');
+}
+
+/**
+ * 표 한 쪽의 줄 수 — 많아야 6. 짧은 화면 · 큰 글씨면 줄여 쪽 넘기기 · 닫기가 화면 안에 남게(1 밑으로는 안 내려간다).
+ * 시트는 화면의 88%까지, 손잡이 · 제목 · 합계 줄 · 쪽 넘기기 · 아래 여백이 약 260pt. 비교 중 줄은 이전 기간 줄까지 두 줄(약 64pt)
+ */
+export function tableRowsPerPage(windowHeight: number, fontScale: number, compare = false): number {
+  const scale = Math.max(1, fontScale);
+  /* 시트 제목은 글씨를 그대로 따르고, 표 줄 글씨는 1.6배에서 멈춘다(stats.tsx maxFontSizeMultiplier) */
+  const room = windowHeight * 0.88 - (260 + 70 * (scale - 1));
+  return Math.max(1, Math.min(6, Math.floor(room / ((compare ? 64 : 52) * Math.min(scale, 1.6)))));
 }

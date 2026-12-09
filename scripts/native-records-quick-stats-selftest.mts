@@ -147,9 +147,11 @@ async function freshStore(windowItems: RecordItem[]) {
   ok(model.recordedDays(items).has(BLANK), 'calendar dot appears');
   const view = model.calendarDayView(items, BLANK, 'all');
   eq(view.list.map((r) => r.id), [`training:${BLANK}`], 'selected-day list shows the workout');
-  const statsList = model.statsView(items, { from: '2026-11-09', to: TODAY }, 'day', 'workoutMinutes', { filter: 'all', training: 'all', query: '' });
-  ok(statsList.list.some((r) => r.id === `training:${BLANK}`), 'Stats actual list includes the training item');
-  eq(statsList.series.buckets.find((b) => b.from === BLANK)?.value ?? null, null, 'workout minutes stay unobserved for that day');
+  /* RECORDS-STATS-COMPACT01 — 통계에는 기록 목록 대신 요약: 체크한 날이 운동 일수 · 최근 운동에 들고, 시간은 만들지 않는다 */
+  const statsRange = { from: '2026-11-09', to: TODAY };
+  const ov = model.statsOverview(items, statsRange);
+  ok(ov.workout.days === 1 && ov.latestWorkout?.id === `training:${BLANK}`, 'Stats overview counts the checked workout day and links it');
+  eq(model.statsSeries(items, statsRange, 'day', 'workoutMinutes').buckets.find((b) => b.from === BLANK)?.value ?? null, null, 'workout minutes stay unobserved for that day');
   /* 쓰기 전에 시작한 받기가 늦게 와도 지우지 않는다(버리고 다시 받는다) */
   stale.resolve({ ok: true, items: [pitch('2026-12-05', 'pitch:a')] });
   await tick();
@@ -244,11 +246,9 @@ async function freshStore(windowItems: RecordItem[]) {
   eq(lrows.map((r) => r.current.from), ['2026-12-08', '2026-12-07', '2026-12-02'], 'table keeps prior-only rows');
   eq(model.statsPreview(lrows).map((r) => r.current.from), ['2026-12-08', '2026-12-02'], 'preview keeps the current observed bucket, fills with a prior-only row, newest first');
 
-  /* 컨디션은 칸 평균의 평균이 아니라 관측의 평균 */
-  const cond = model.compareSeries(items, items, R, 'week', 'condition');
-  eq(cond.series.total, 7, 'current condition mean of observations');
-  eq(cond.prior!.total, 6, 'prior condition mean of observations (4,5,9)');
-  ok(cond.prior!.buckets.every((b, i) => b.from === shiftDateKey(cond.series.buckets[i].from, -7)), 'prior week buckets shifted from primary');
+  /* 주 칸 이전 기간 — 고른 칸을 민 칸(RECORDS-STATS-COMPACT01: 컨디션 추세는 운동 일수로 바뀜) */
+  const weekly = model.compareSeries(items, items, R, 'week', 'pitchSessions');
+  ok(weekly.prior!.buckets.every((b, i) => b.from === shiftDateKey(weekly.series.buckets[i].from, -7)), 'prior week buckets shifted from primary');
 
   /* 이전 기간 기록 없음 — 0 줄을 만들지 않는다 */
   const empty = model.compareSeries(items, [], R, 'day', 'pitches');

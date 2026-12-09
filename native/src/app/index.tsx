@@ -1,4 +1,5 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TAB_MOTION, contentBarIntent } from '~/shell/tab-bar-motion';
 import { CoachHeader } from '~/coach/fixed-header';
 import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
 import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
@@ -15,6 +16,7 @@ import {
   useState,
   type ComponentType,
   type Ref,
+  type ReactNode,
 } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
@@ -403,6 +405,7 @@ export default function SiteScreen() {
   }, [siteTabs, country, beta, release]);
   /* 투구 · 타격 종목 바(사이트가 잠금을 입혀 보냄) — 2026-10-20 타격 1단계 D1 */
   const [sportBars, setSportBars] = useState<Record<SportKey, ShellTab[]>>(DEFAULT_SPORT_BARS);
+  const [barCompact, setBarCompact] = useState(false);
   const [path, setPath] = useState('/today');
   /* 주소의 ? 뒤 — 트레이닝은 첫 화면(?view=home)만 앱 화면이고 암케어 · 메카닉(?view=…)은 웹이라 가른다 */
   const [search, setSearch] = useState('');
@@ -1064,7 +1067,7 @@ export default function SiteScreen() {
   const { width: winW } = useWindowDimensions();
   const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, tabs.filter((t) => t.href !== COACH_PATH).length) : 0;
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
-  const tabBottom = useTabBarOcclusion() + (dockBar ? dockBarClearance(dockTrail > 0) : 0);
+  const tabBottom = useTabBarOcclusion() + (inOrg ? 0 : TAB_MOTION.bottomRaise) + (dockBar ? dockBarClearance(dockTrail > 0) : 0);
   const { home: seenHome, coach: seenCoach, pitch: seenPitch, training: seenTraining, records: seenRecords, nutrition: seenNutrition } = seen;
   /*
    * 출시 전 베타에도 홈 · 투구 판은 원래 모양 그대로(2026-11-01 금윤호: "인터페이스는 원래대로, 문이 잠긴 것처럼 못 들어가게만") — 그 안의 잠긴 기능은
@@ -1129,6 +1132,7 @@ export default function SiteScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ statusBarStyle: showHome && !inOrg ? 'auto' : page === PALETTES.light.page ? 'dark' : 'light' }} />
+      <ShellContent onCompact={setBarCompact}>
       <RefWebView
         key={load}
         ref={web}
@@ -1217,6 +1221,7 @@ export default function SiteScreen() {
       {/* 홈 밖의 탭은 위 막대가 없어 시계 자리를 막으로 덮는다(웹 data-top-veil) */}
       {today && pagerOn && pagerIndex !== 0 && !inOrg && !fixedHeader ? <ClockVeil /> : null}
       {inOrg ? <OrgSpaceView bottom={tabBottom} /> : null}
+      </ShellContent>
       {/*
         웹 창(설정 · 내 정보 — 웹 틀의 폴더 모양 창)이 앞에 떠 있는 동안은 숨긴다 — 그 창을 닫는 바깥 막은 아래쪽 띠뿐인데 이 막대가 그 띠를
         덮어, 앱에서는 창을 닫을 자리가 없었다(2026-10-18 시뮬레이터에서 확인). 창이 닫히면 웹이 알려(webfront false) 다시 보인다.
@@ -1249,9 +1254,45 @@ export default function SiteScreen() {
           importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
           style={[StyleSheet.absoluteFill, dockHeld && styles.held]}
         >
-          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab} popTo={atSportRoot ? null : sportRoot} trail={dockTrail} />
+          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab}
+            compact={barCompact && !dockHeld} onExpand={() => setBarCompact(false)}
+            popTo={atSportRoot ? null : sportRoot} trail={dockTrail} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+// Observe content touches without taking the responder from scroll views or buttons.
+// The tab bar and the separate Coach control live outside this subtree.
+function ShellContent({ children, onCompact }: { children: ReactNode; onCompact: (value: boolean) => void }) {
+  const contentTouch = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  return (
+    <View style={{ flex: 1 }}
+      onTouchStart={({ nativeEvent: e }) => {
+        contentTouch.current = e.touches.length === 1 ? { x: e.pageX, y: e.pageY, moved: false } : null;
+      }}
+      onTouchMove={({ nativeEvent: e }) => {
+        const start = contentTouch.current;
+        if (!start) return;
+        const dx = e.pageX - start.x;
+        const dy = e.pageY - start.y;
+        if (Math.hypot(dx, dy) > 6) start.moved = true;
+        const next = contentBarIntent(dx, dy, false);
+        if (next !== null) {
+          onCompact(next);
+          start.x = e.pageX;
+          start.y = e.pageY;
+        }
+      }}
+      onTouchEnd={({ nativeEvent: e }) => {
+        const start = contentTouch.current;
+        if (start && !start.moved && contentBarIntent(e.pageX - start.x, e.pageY - start.y, true)) onCompact(true);
+        contentTouch.current = null;
+      }}
+      onTouchCancel={() => { contentTouch.current = null; }}
+    >
+      {children}
     </View>
   );
 }

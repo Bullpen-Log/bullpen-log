@@ -1,15 +1,20 @@
 /** App Store 참고 영상: 평상시 52pt 선택판, 잡으면 약 1.2 x 1.5배 유리 렌즈. */
 export const TAB_MOTION = {
   height: 52,
+  // Inset only the painted glass. The icon centers and responder bounds stay fixed.
+  iconGlassInsetY: 5,
+  bottomRaise: 4,
+  compactSpring: { stiffness: 205, damping: 28, mass: 1 },
+  followSpring: { stiffness: 600, damping: 41, mass: 0.75 },
   dragThreshold: 6,
   liftDuration: 140,
   liftX: 0.22,
   liftY: 0.46,
   releaseMargin: 32,
   acknowledgeMs: 1800,
-  positionSpring: { stiffness: 620, damping: 44, mass: 1 },
-  releaseSpring: { stiffness: 520, damping: 36, mass: 1 },
-  liftSpring: { stiffness: 540, damping: 38, mass: 1 },
+  positionSpring: { stiffness: 340, damping: 32, mass: 1 },
+  releaseSpring: { stiffness: 325, damping: 30, mass: 1 },
+  liftSpring: { stiffness: 340, damping: 31, mass: 1 },
 } as const;
 
 /** row의 좌표다. 바깥 알약의 padding을 다시 빼면 끝 칸에서 어긋난다. */
@@ -37,4 +42,16 @@ export function tabReleaseIndex(x: number, y: number, position: number, cell: nu
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(position) || cell <= 0 || count <= 0) return -1;
   if (x < -margin || x > cell * count + margin || y < -margin || y > TAB_MOTION.height + margin) return -1;
   return Math.max(0, Math.min(count - 1, Math.round(position)));
+}
+
+/** Keep every compact icon at least 44 points wide, including the bar beside Coach. */
+export function compactBarScale(cell: number): number {
+  return Math.min(1, Math.max(0.85, 44 / Math.max(1, cell)));
+}
+
+/** Finger motion over the content. A negative vertical delta moves down the page. */
+export function contentBarIntent(dx: number, dy: number, tapped: boolean): boolean | null {
+  if (tapped && Math.hypot(dx, dy) <= 6) return true;
+  if (Math.abs(dy) < 16 || Math.abs(dy) <= Math.abs(dx) * 1.25) return null;
+  return dy < 0;
 }
