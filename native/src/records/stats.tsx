@@ -7,14 +7,20 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
 import { RecordsRangeSheet } from './range-sheet';
+import { StatsPicker } from './stats-picker';
 import { StatsChart } from './stats-chart';
 import {
   bucketSizeOf, compareSeries, korDay, periodLabel, recordsRange, spokenRange, statsLayout, statsOverview, statsPreview, statsRows, STATS_METRICS, tablePage, tableRowsPerPage,
   unbreakable,
-  type BucketSize, type LatestWorkout, type RecordsPeriod, type RecordsPreset, type RecordsRange, type StatsBucket, type StatsMetric, type StatsOverview, type StatsRow, type StatsSeries,
+  type BucketSize, type LatestWorkout, type RecordsPeriod, type RecordsRange, type StatsBucket, type StatsMetric, type StatsOverview, type StatsRow, type StatsSeries,
 } from './model';
 
-const PRESETS: readonly RecordsPreset[] = ['7', '30', '90'];
+const PERIOD_OPTIONS = [
+  { value: '7', label: '7일' },
+  { value: '30', label: '30일' },
+  { value: '90', label: '90일' },
+  { value: 'custom', label: '직접 선택' },
+] as const;
 
 const specOf = (metric: StatsMetric) => STATS_METRICS.find((m) => m.value === metric) ?? STATS_METRICS[0];
 
@@ -49,7 +55,7 @@ const spanText = ({ from, to }: RecordsRange, today: string) => {
 };
 
 /**
- * 통계 위 고정 줄(RECORDS-STATS-COMPACT01) — 기간 하나. 고른 값이 글로 보이고, 누르면 그 자리에서 고르기가 펴진다(창을 겹쳐 띄우지 않는다).
+ * 통계 위 고정 줄(RECORDS-STATS-COMPACT01) — 기간 하나. 고른 값을 누르면 화면 위에 선택 목록이 열린다.
  * 7일 · 30일 · 90일 · 직접 선택(시작 · 종료일 시트). 지표는 추세 카드 안에서 고른다.
  */
 export function StatsControls({ today, period, onPeriod, c }: {
@@ -58,7 +64,6 @@ export function StatsControls({ today, period, onPeriod, c }: {
   onPeriod: (value: RecordsPeriod) => void;
   c: Palette;
 }) {
-  const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   const range = recordsRange(period, today);
   const custom = typeof period !== 'string';
@@ -66,42 +71,14 @@ export function StatsControls({ today, period, onPeriod, c }: {
   return (
     <View style={[styles.controls, { backgroundColor: c.page, borderBottomColor: c.line }]}>
       <View style={styles.controlRow}>
-        <DropButton label={unbreakable(periodText)} spoken={`기간 ${periodText}`} open={open} onPress={() => setOpen((v) => !v)} c={c} />
+        <StatsPicker title="기간" label={unbreakable(periodText)} spokenLabel={periodText} selected={custom ? 'custom' : period} options={PERIOD_OPTIONS} c={c}
+          onSelect={value => value === 'custom' ? setPicking(true) : onPeriod(value)} />
       </View>
-      {open ? (
-        <View accessibilityRole="radiogroup" accessibilityLabel="기간" style={styles.choices}>
-          {PRESETS.map((value) => (
-            <Choice key={value} label={`${value}일`} on={period === value} c={c} onPress={() => { onPeriod(value); setOpen(false); }} />
-          ))}
-          <Choice label="직접 선택" on={custom} c={c} onPress={() => setPicking(true)} />
-        </View>
-      ) : null}
       {picking ? (
         <RecordsRangeSheet initial={range} today={today} c={c} onClose={() => setPicking(false)}
-          onApply={(value) => { setPicking(false); setOpen(false); onPeriod(value); }} />
+          onApply={(value) => { setPicking(false); onPeriod(value); }} />
       ) : null}
     </View>
-  );
-}
-
-function DropButton({ label, spoken, open, onPress, c }: { label: string; spoken: string; open: boolean; onPress: () => void; c: Palette }) {
-  return (
-    <Press accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint="눌러서 바꾸기" accessibilityState={{ expanded: open }} onPress={onPress}
-      style={[styles.drop, { backgroundColor: c.card, borderColor: open ? withAlpha(c.link, 0.55) : c.line }]}>
-      <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, styles.dropText, { color: c.ink }]}>{label}</Text>
-      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={c.muted} />
-    </Press>
-  );
-}
-
-/** 고르기 한 칸 — 고른 칸은 체크 · 굵은 글 · 옅은 바탕(색만으로 가르지 않는다) */
-export function Choice({ label, on, onPress, c }: { label: string; on: boolean; onPress: () => void; c: Palette }) {
-  return (
-    <Press select selected={on} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={onPress}
-      style={[styles.choice, { backgroundColor: on ? c.skyTint : 'transparent', borderColor: on ? withAlpha(c.link, 0.45) : c.line }]}>
-      {on ? <Icon name="check" size={14} color={c.link} /> : null}
-      <Text maxFontSizeMultiplier={1.6} style={{ color: on ? c.link : c.ink, fontSize: 15, fontWeight: on ? '700' : '500' }}>{label}</Text>
-    </Press>
   );
 }
 
@@ -243,7 +220,6 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
   cmp: Compared; range: RecordsRange; size: BucketSize; today: string; metric: StatsMetric; onMetric: (value: StatsMetric) => void;
   compare: boolean; onCompare: (on: boolean) => void; priorItems: readonly RecordItem[] | null; priorError: string | null; onPriorRetry: () => void; c: Palette;
 }) {
-  const [choosing, setChoosing] = useState(false);
   const [table, setTable] = useState(false);
   const spec = specOf(metric);
   const priorState: PriorState = !compare ? 'off'
@@ -259,21 +235,13 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
   return (
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
-        <DropButton label={spec.label} spoken={`지표 ${spec.label}`} open={choosing} onPress={() => setChoosing((v) => !v)} c={c} />
+        <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
         <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
           style={[styles.compare, { backgroundColor: compare ? c.skyTint : 'transparent', borderColor: compare ? withAlpha(c.link, 0.45) : c.line }]}>
           {compare ? <Icon name="check" size={14} color={c.link} /> : null}
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: compare ? c.link : c.ink }]}>비교</Text>
         </Press>
       </View>
-      {choosing ? (
-        <View accessibilityRole="radiogroup" accessibilityLabel="지표" style={styles.choices}>
-          {STATS_METRICS.map((m) => (
-            <Choice key={m.value} label={m.label} on={metric === m.value} c={c} onPress={() => { onMetric(m.value); setChoosing(false); }} />
-          ))}
-        </View>
-      ) : null}
-
       {compare ? (
         <View style={styles.legend}>
           <LegendItem swatch="current" label="선택 기간" span={spanText(range, today)} spokenSpan={spokenRange(range)} value={cmp.series.total == null ? emptyText(metric) : format(cmp.series.total)} line={spec.chart === 'line'} c={c} />
@@ -413,10 +381,6 @@ function StatsTableSheet({ onClose, rows, series, prior, size, today, metric, c 
 const styles = StyleSheet.create({
   controls: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, gap: 6 },
   controlRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
-  drop: { minHeight: 44, maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth },
-  dropText: { flexShrink: 1 },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  choice: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 13, borderRadius: RADIUS.pill, borderWidth: StyleSheet.hairlineWidth },
   card: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 10 },
   empty: { paddingVertical: 8, textAlign: 'center' },
   total: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
