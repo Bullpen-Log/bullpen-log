@@ -201,7 +201,7 @@ const check = (v: unknown, label: string) => {
   // 1. 초점 — 취소는 목록 단추로, 고르기 · 새 대화는 보이는 대화 제목으로
   check(drawerFocusTarget('cancel') === 'list-button' && drawerFocusTarget('pick') === 'heading' && drawerFocusTarget('new') === 'heading', 'R3 focus: cancel → list button, pick/new → displayed heading');
   const list = readFileSync(new URL('../native/src/coach/thread-list.tsx', import.meta.url), 'utf8');
-  check(/<CoachGlassButton [^>]*label="목록 닫기"/.test(list), 'R3 close: drawer header has a 목록 닫기 button');
+  check(/label=\{searchOpen \? '검색 닫기' : '목록 닫기'\}/.test(list), 'R3 close: drawer header has a 목록 닫기 button');
 }
 
 console.log(`coach chat screen rules: ${passed} checks passed`);

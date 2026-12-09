@@ -67,6 +67,7 @@ export function CoachThreadList({
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const load = useCallback(() => {
     coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
@@ -165,8 +166,18 @@ export function CoachThreadList({
       <View style={{ paddingHorizontal: 16, paddingTop: drawer ? 23 : 12, gap: 12 }}>
         {drawer ? (
           <View style={st.drawerRow}>
-            <DrawerSearch c={c} query={query} setQuery={setQuery} titleRef={titleRef} />
-            <CoachGlassButton c={c} icon="x" label="목록 닫기" hint="대화로 돌아가요" onPress={onClose} />
+            <DrawerSearch c={c} query={query} setQuery={setQuery} open={searchOpen} onOpen={() => setSearchOpen(true)} titleRef={titleRef} />
+            <CoachGlassButton
+              c={c}
+              icon="x"
+              label={searchOpen ? '검색 닫기' : '목록 닫기'}
+              hint={searchOpen ? '전체 대화 목록으로 돌아가요' : '대화로 돌아가요'}
+              onPress={searchOpen ? () => {
+                Keyboard.dismiss();
+                setQuery('');
+                setSearchOpen(false);
+              } : onClose}
+            />
           </View>
         ) : (
           <SheetHead c={c} title="대화" onClose={onClose} />
@@ -196,14 +207,15 @@ export function CoachThreadList({
   );
 }
 
-function DrawerSearch({ c, query, setQuery, titleRef }: {
+function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
   c: Palette;
   query: string;
   setQuery: (query: string) => void;
+  open: boolean;
+  onOpen: () => void;
   titleRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const [open, setOpen] = useState(false);
   const [width, setWidth] = useState(44);
   const reduced = useReducedMotion();
   const reveal = useSharedValue(0);
@@ -211,23 +223,16 @@ function DrawerSearch({ c, query, setQuery, titleRef }: {
   const title = useAnimatedStyle(() => ({ opacity: 1 - reveal.value }));
   const field = useAnimatedStyle(() => ({ opacity: reveal.value }));
   useEffect(() => {
+    reveal.set(withTiming(open ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) }));
     if (!open) return;
     const frame = requestAnimationFrame(() => input.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [open]);
-  const toggle = (next: boolean) => {
-    setOpen(next);
-    reveal.set(withTiming(next ? 1 : 0, { duration: reduced ? 0 : 260, easing: Easing.out(Easing.cubic) }));
-    if (!next) {
-      Keyboard.dismiss();
-      setQuery('');
-    }
-  };
+  }, [open, reduced, reveal]);
 
   return (
     <View style={st.searchTray} onLayout={(event) => setWidth(Math.max(44, event.nativeEvent.layout.width))}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, title]} accessibilityElementsHidden={open}>
-        <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
+        <View ref={open ? undefined : titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
           <CoachMark size={22} />
           <Text style={[TYPE.card, { color: c.ink }]} numberOfLines={1}>코치 대화</Text>
         </View>
@@ -236,9 +241,9 @@ function DrawerSearch({ c, query, setQuery, titleRef }: {
         <CoachGlassFace c={c} />
         {open && (
           <Animated.View style={[st.capsuleRow, field, { width }]}>
-            <Press style={st.searchIcon} accessibilityRole="button" accessibilityLabel="검색 닫기" onPress={() => toggle(false)}>
-              <Icon name="x" size={18} color={c.ink} />
-            </Press>
+            <View style={st.searchIcon} accessible={false}>
+              <Icon name="search" size={18} color={c.ink} />
+            </View>
             <TextInput
               ref={input}
               value={query}
@@ -255,7 +260,7 @@ function DrawerSearch({ c, query, setQuery, titleRef }: {
         )}
       </Animated.View>
       {open ? null : (
-        <Press style={st.searchTrigger} accessibilityRole="button" accessibilityLabel="채팅 검색" accessibilityHint="검색창 열기" onPress={() => toggle(true)}>
+        <Press style={st.searchTrigger} accessibilityRole="button" accessibilityLabel="채팅 검색" accessibilityHint="검색창 열기" onPress={onOpen}>
           <Icon name="search" size={20} color={c.ink} />
         </Press>
       )}
