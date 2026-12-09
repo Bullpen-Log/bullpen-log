@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { clearPlaybackUrlCache } from '@/lib/storage';
 import { LATER_CATEGORY } from '@/lib/categories';
 import { readStoredSemanticsRows } from '@/lib/workout/load/semantics';
+import { exerciseReferenceClipPath } from '@/lib/mechanics/reference-draft';
 
 /**
  * 운동·드릴 목록을 한 번만 읽어 두고 돌려쓴다.
@@ -118,8 +119,9 @@ const exerciseRows = unstable_cache(
   /* :v57 — 2026-11-23 유산소 여섯(다섯은 '나중에 촬영' — 찍으면 유산소로, 케틀벨 스윙 인터벌은 스윙 영상을 같이 쓴다). */
   /* :v60 — 2026-12-09 김민 인스타 저장 항목에서 고른 암케어 14개(참고 영상은 인스타그램, scripts/library-armcare-instagram-2026-12-09.mjs). */
   /* :v61 — 같은 날 영어 인스타 검색에서 고른 암케어 8개(scripts/library-armcare-instagram-2-2026-12-09.mjs).
-     :v62 — 여러 장 인스타 게시물을 그 장의 주소로(scripts/library-armcare-instagram-embed-2026-12-09.mjs, 앱 안 재생). */
-  ['library:exercises:v62'],
+     :v62 — 여러 장 인스타 게시물을 그 장의 주소로(scripts/library-armcare-instagram-embed-2026-12-09.mjs, 앱 안 재생).
+     :v63 — 인스타그램이 막은 운동 8개에 떠 둔 클립 표시 · 비율(scripts/library-armcare-instagram-clips-2026-12-09.mjs). */
+  ['library:exercises:v63'],
   { tags: [LIBRARY_TAG] }
 );
 
@@ -234,6 +236,9 @@ export async function libraryVideoPaths(paths: string[]): Promise<Set<string>> {
   const found = new Set<string>();
   for (const ex of await allExercises()) {
     if (ex.videoPath && want.has(ex.videoPath)) found.add(ex.videoPath);
+    /* 인스타그램이 막아 떠 둔 참고 클립(lib/mechanics/reference-draft.ts) */
+    const clip = exerciseReferenceClipPath(ex);
+    if (clip && want.has(clip)) found.add(clip);
   }
   for (const g of await allGuides()) {
     if (g.videoPath && want.has(g.videoPath)) found.add(g.videoPath);

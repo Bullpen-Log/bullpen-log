@@ -7,7 +7,7 @@ import { exercisePrefs } from '@/lib/exercise-prefs';
 import { exerciseNotes } from '@/lib/exercise-notes';
 import { createPlaybackUrls } from '@/lib/storage';
 import { referenceThumbUrl } from '@/lib/reference-video';
-import { exerciseInstagram } from '@/lib/mechanics/reference-draft';
+import { exerciseInstagram, exerciseReferenceClipPath } from '@/lib/mechanics/reference-draft';
 import type { ExerciseItem, WarmupFolder } from '@/app/(app)/library/training/training-client';
 import type { GuideItem } from '@/app/(app)/library/mechanics/mechanics-client';
 
@@ -110,7 +110,8 @@ export async function loadExerciseLibrary(
       equipment: ex.equipment,
       /* 마이그레이션 전에 캐시에 담긴 줄에는 이 칸이 없을 수 있다(lib/library-cache.ts) */
       targetMuscles: ex.targetMuscles ?? [],
-      videoPath: ex.videoPath,
+      /* 인스타그램이 막은 운동은 떠 둔 클립(lib/mechanics/reference-draft.ts exerciseReferenceClipPath) */
+      videoPath: ex.videoPath ?? exerciseReferenceClipPath(ex),
       /* 한 달 전에 찍어 다시 찍을 영상은 '촬영 전'으로 센다(lib/shoot/plan.ts OLD_OWN_VIDEOS) */
       source: ex.source === 'OWN' && ex.videoPath && OLD_OWN_VIDEOS.has(ex.videoPath) ? 'RETAKE' : ex.source,
       referenceVideoId: ex.referenceVideoId,

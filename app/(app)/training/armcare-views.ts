@@ -5,7 +5,7 @@ import { referenceThumbUrl } from '@/lib/reference-video';
 import { formatPrescription } from '@/lib/exercise-meta';
 import type { CachedExercise } from '@/lib/library-cache';
 import { methodOf } from '@/lib/armcare/methods';
-import { exerciseInstagram } from '@/lib/mechanics/reference-draft';
+import { exerciseInstagram, exerciseReferenceClipPath } from '@/lib/mechanics/reference-draft';
 import type { ArmcareExerciseView } from './armcare-media';
 
 /**
@@ -40,7 +40,8 @@ export async function toArmcareViews(
       : ex.thumbPath
         ? (thumbs[ex.thumbPath] ?? null)
         : null,
-    videoPath: ex.videoPath,
+    /* 인스타그램이 막은 운동은 떠 둔 클립(lib/mechanics/reference-draft.ts exerciseReferenceClipPath) */
+    videoPath: ex.videoPath ?? exerciseReferenceClipPath(ex),
     referenceVideoId: ex.referenceVideoId,
     aspectRatio: ex.aspectRatio,
     isReference: ex.source === 'REFERENCE',

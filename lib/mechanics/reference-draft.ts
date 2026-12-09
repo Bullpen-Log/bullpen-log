@@ -81,6 +81,24 @@ export function exerciseInstagram(ex: {
   return segment ? { url, label: instagramReferenceLabel(segment), start: segment.start, end: segment.end } : { url, label: instagramReferenceLabel() };
 }
 
+/**
+ * 인스타그램이 앱 안 재생을 막은 운동(음악 저작권 릴 · 퍼가기를 끈 게시물, 2026-12-09)은 그 운동 구간만 무음으로 떠 둔 클립을 쓴다 — 구간 끝에 '*'.
+ * 화면에는 영상 경로(videoPath)처럼 실어 늘 쓰던 재생기로 튼다. 주소는 라이브러리 영상과 같은 길로 받는다(app/api/library/video-url).
+ */
+export function exerciseReferenceClipPath(ex: {
+  id: string;
+  videoPath: string | null;
+  referenceVideoId: string | null;
+  description: string | null;
+}): string | null {
+  if (ex.videoPath || ex.referenceVideoId || !ex.description || !UUID.test(ex.id)) return null;
+  return splitInstagramReference(ex.description).segment?.recorded ? `shoot-reference/exercises/${ex.id}.mp4` : null;
+}
+
+export const isExerciseReferenceClipPath = (path: string) => /^shoot-reference\/exercises\/[0-9a-f-]{36}\.mp4$/.test(path);
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 export function mechanicsReferenceClipPath(id: string): string | null {
   return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
     ? `shoot-reference/mechanics/${id}.mp4`

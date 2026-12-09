@@ -8,6 +8,7 @@ import {
   smallLibraryPath,
 } from '@/lib/storage';
 import { libraryVideoPaths } from '@/lib/library-cache';
+import { isExerciseReferenceClipPath } from '@/lib/mechanics/reference-draft';
 
 /** 한 번에 받아갈 수 있는 영상 수. */
 const MAX_PATHS = 20;
@@ -40,7 +41,7 @@ export async function POST(req: Request) {
 
     // 1) 라이브러리 폴더 밖의 경로는 아예 받지 않는다.
     const requested = paths.filter(
-      (p): p is string => typeof p === 'string' && isLibraryPath(p)
+      (p): p is string => typeof p === 'string' && (isLibraryPath(p) || isExerciseReferenceClipPath(p))
     );
     if (requested.length === 0) return NextResponse.json({ urls: {} });
 

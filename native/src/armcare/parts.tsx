@@ -117,13 +117,13 @@ export function ExerciseMedia({
 type InstagramRef = { url: string; label: string; start?: number; end?: number };
 
 /**
- * 인스타그램 퍼가기 화면 안에서 도는 글 — 영상이 뜨면 소리 없이 틀고, 운동 구간(start~end)만 되풀이한다. 음악 저작권 릴 · 퍼가기를 끈 게시물은
+ * 인스타그램 퍼가기 화면 안에서 도는 글 — 영상이 뜨면 소리 없이 틀고, 운동 구간(start~end)만 되풀이한다(장면마다 보아 이웃 운동이 비치지 않게). 음악 저작권 릴 · 퍼가기를 끈 게시물은
  * 영상이 없다 → blocked 를 알려 원본 열기 단추로 바꾼다. 높이는 화면이 맞추게 보낸다.
  */
 const embedScript = (start = 0, end = 0) => `(function(){var S=${start},E=${end},n=0,go=false;
 function send(m){window.ReactNativeWebView.postMessage(JSON.stringify(m));}
-function hook(v){if(v.__bp)return;v.__bp=1;v.muted=true;v.playsInline=true;
-if(E>S)v.addEventListener('timeupdate',function(){if(v.currentTime<S-0.25||v.currentTime>=E)v.currentTime=S;});
+function hook(v){if(v.__bp)return;v.__bp=1;v.muted=true;v.playsInline=true;if(S>0)v.currentTime=S;
+function tick(){if(E>S&&(v.currentTime<S-0.1||v.currentTime>=E-0.04))v.currentTime=S;requestAnimationFrame(tick);}requestAnimationFrame(tick);
 v.addEventListener('ended',function(){v.currentTime=S;v.play();});}
 var t=setInterval(function(){n++;var vs=document.querySelectorAll('video');vs.forEach(hook);
 if(vs.length&&!go){go=true;var b=document.querySelector('[aria-label="제어"],[aria-label="Control"]');if(b)b.click();else vs[0].play();}
