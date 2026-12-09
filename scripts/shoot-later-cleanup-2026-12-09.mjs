@@ -30,6 +30,10 @@ const DELETE = [
   ['exercise', 'b393c81a-a893-49fa-ad27-907ef70eef82', '글루트 햄 레이즈'],
   ['exercise', 'bdbe4522-b915-44fa-ab88-49687f1a9b64', '워터볼 마치 홀드'],
   ['exercise', '63b1fff9-be10-4f0a-99ad-8275b41e2038', '워터볼 내로우 스쿼트'],
+  /* 셋째 묶음 — 같은 날 김민이 효과 미미 후보 99개 가운데 이 셋만 지우라고 골랐다 */
+  ['exercise', '52471c45-886b-43c8-810a-53f86880754b', '스플릿 스탠스 싱글암 체스트 플라이'],
+  ['exercise', '75a43fb1-9089-41df-b4ad-b0879ff98c9c', '리버스 토 워크'],
+  ['exercise', 'bcecaaa9-2bb2-4f23-9667-35394281fa62', '토 워크'],
 ];
 
 const apply = process.argv.includes('--apply');
