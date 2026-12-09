@@ -1,6 +1,6 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { useQuietSurface } from './chat-empty';
@@ -31,10 +31,16 @@ export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = f
   );
 }
 
+// Leave room for scaled labels inside a 44 pt touch target.
+export function compactPairInset(fontScale: number) {
+  return Math.max(0, Math.min(8, Math.floor((44 - 21 * fontScale - 6) / 2)));
+}
+
 export function CoachGlassPair({ c, children, compact = false }: { c: Palette; children: ReactNode; compact?: boolean }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={st.pair}>
-      <CoachGlassFace c={c} joined insetY={compact ? 6 : 0} />
+      <CoachGlassFace c={c} joined insetY={compact ? compactPairInset(fontScale) : 0} />
       {children}
     </View>
   );

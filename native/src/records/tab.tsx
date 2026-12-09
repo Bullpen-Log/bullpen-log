@@ -17,7 +17,7 @@ import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
-import { CoachGlassFace, CoachGlassPair } from '~/coach/coach-glass';
+import { CoachGlassFace, CoachGlassPair, compactPairInset } from '~/coach/coach-glass';
 import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
@@ -77,6 +77,7 @@ export function RecordsTab({
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
+  const filterInset = compactPairInset(fontScale);
   const stackContent = width < 360 || fontScale >= 1.3;
   const { speed } = usePrefs();
   const release = useRelease();
@@ -389,7 +390,7 @@ export function RecordsTab({
   const showingCalendar = view === 'calendar';
   const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
-      <CoachGlassFace c={c} joined insetY={6} />
+      <CoachGlassFace c={c} joined insetY={filterInset} />
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
         const on = current === f.value;
         return (
@@ -404,7 +405,7 @@ export function RecordsTab({
             }}
             style={styles.chip}
           >
-            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: 8, bottom: 8, borderRadius: 20, backgroundColor: c.skyTint }]} />}
+            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: filterInset + 2, bottom: filterInset + 2, borderRadius: 20, backgroundColor: c.skyTint }]} />}
             <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
           </Press>
         );
@@ -436,7 +437,7 @@ export function RecordsTab({
               />
           </Animated.View>
         </View>
-        <CoachGlassPair c={c}>
+        <CoachGlassPair c={c} compact>
           <Press
             accessibilityRole="button"
             accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
