@@ -7,7 +7,6 @@ import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
-import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
@@ -386,12 +385,6 @@ export function RecordsTab({
   const workoutVisible = (r: RecordItem) => (r.kind === 'training' || r.kind === 'armcare' || r.kind === 'drill')
     && canOpen(`/training/day/${r.date}?kind=${r.kind}`, release);
   const showingCalendar = view === 'calendar';
-  const periodEnd = recordsRange(period, today).to;
-  const related = showingCalendar ? [] : [
-    { title: '타격 기록', href: '/hitting' },
-    { title: '영양 기록', href: `/nutrition?date=${periodEnd}` },
-    ...(REHAB_ENABLED ? [{ title: '재활 기록', href: '/rehab' }] : []),
-  ].filter(({ href }) => canOpen(href, release));
   const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
@@ -661,18 +654,6 @@ export function RecordsTab({
                 </Animated.View>
               </>
             )}
-            {related.length > 0 && !searching ? (
-              <View style={styles.related}>
-                {related.map(({ title, href }) => (
-                  <Press key={href} accessibilityRole="button" onPress={() => onTab(href)}
-                    style={[styles.relatedLink, { backgroundColor: c.card, boxShadow: c.float }]}
-                  >
-                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>{title}</Text>
-                    <Icon name="chevron-right" size={15} color={c.link} />
-                  </Press>
-                ))}
-              </View>
-            ) : null}
             {(view === 'calendar' || stats.items) && s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
 
           </Animated.ScrollView>
@@ -767,8 +748,6 @@ const styles = StyleSheet.create({
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
   statsBar: { paddingHorizontal: SPACE.side },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  related: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  relatedLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 3 },
   chip: { minWidth: 44, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
