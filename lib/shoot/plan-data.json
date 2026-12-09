@@ -1707,25 +1707,8 @@
        "breakAfter": false
       },
       {
-       "exerciseId": "1e3fcb6b-30af-4b33-ada2-3126395007e2",
-       "no": "2-13",
-       "title": "스플릿 스탠스 발목 아이소메트릭 프레스",
-       "station": "넓은 바닥(이동)",
-       "bucket": "하체 파워",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 36.3,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "10초 버티기 · 한쪽",
-       "perSide": true,
-       "breakAfter": false,
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
        "exerciseId": "4cd05ef2-af72-41b1-a286-7f1a18b49da5",
-       "no": "2-14",
+       "no": "2-13",
        "title": "스플릿 스탠스 무릎 아이소메트릭 프레스",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1744,7 +1727,7 @@
       },
       {
        "exerciseId": "48f8ce53-0dde-49b5-bfed-f5430dc3714d",
-       "no": "2-15",
+       "no": "2-14",
        "title": "P4 핸드홀드 고관절 내회전",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1763,7 +1746,7 @@
       },
       {
        "exerciseId": "4fceea7b-3a12-4395-a130-a8f15f79acfb",
-       "no": "2-16",
+       "no": "2-15",
        "title": "P2 레터럴 힌지 바운드",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1782,7 +1765,7 @@
       },
       {
        "exerciseId": "9a3a9beb-a841-4343-b8bd-1ef59f79ee1d",
-       "no": "2-17",
+       "no": "2-16",
        "title": "P2 레터럴 힌지 바운드 + 정지",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1801,7 +1784,7 @@
       },
       {
        "exerciseId": "0de90fb2-4f55-48bc-9702-b1b32d3af939",
-       "no": "2-18",
+       "no": "2-17",
        "title": "P3 레터럴 힌지 바운드 → 내회전",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1820,7 +1803,7 @@
       },
       {
        "exerciseId": "dc437a06-1abc-4edb-af40-3db7199e4c12",
-       "no": "2-19",
+       "no": "2-18",
        "title": "P3 레터럴 힌지 풋 스톰프 → 내회전",
        "station": "넓은 바닥(이동)",
        "bucket": "무브먼트 패턴 드릴",
@@ -1839,7 +1822,7 @@
       },
       {
        "exerciseId": "523e87ae-e5a9-5ea6-bdc1-b3d4ee839ea5",
-       "no": "2-20",
+       "no": "2-19",
        "title": "Hip Fire with Chop",
        "equipment": [
         "막대"
@@ -1857,7 +1840,7 @@
       },
       {
        "exerciseId": "77737210-282f-5d00-b1e8-aeaa9d57deb7",
-       "no": "2-21",
+       "no": "2-20",
        "title": "Hip rotation + turn",
        "equipment": [
         "막대"
@@ -1875,7 +1858,7 @@
       },
       {
        "exerciseId": "c870b192-af0a-5044-88dc-17fed652d280",
-       "no": "2-22",
+       "no": "2-21",
        "title": "Hip-Shoulder Separation V1 (Partial action)",
        "equipment": [
         "막대"
@@ -1893,7 +1876,7 @@
       },
       {
        "exerciseId": "ca0e843a-be21-59bd-92a5-01690f2c2d14",
-       "no": "2-23",
+       "no": "2-22",
        "title": "Hip-Shoulder Separation V2 (Stop & go)",
        "equipment": [
         "막대"
@@ -1911,7 +1894,7 @@
       },
       {
        "exerciseId": "b65143ca-dcfd-5efc-96de-c89645a3c4c8",
-       "no": "2-24",
+       "no": "2-23",
        "title": "Full Delivery",
        "equipment": [
         "막대"
@@ -1936,7 +1919,7 @@
      "items": [
       {
        "exerciseId": "f60ca4bb-9189-4034-aee8-1d4ac954351f",
-       "no": "2-25",
+       "no": "2-24",
        "title": "박수 푸시업",
        "station": "매트",
        "bucket": "하체 파워",
@@ -1952,7 +1935,7 @@
       },
       {
        "exerciseId": "d0d64b03-4802-43db-ba34-0ad9378888f1",
-       "no": "2-26",
+       "no": "2-25",
        "title": "다운독 푸시업",
        "station": "매트",
        "bucket": "모빌리티",
@@ -1975,7 +1958,7 @@
      "items": [
       {
        "exerciseId": "10efb6e7-3679-4494-a6e4-0f28c4d7de5f",
-       "no": "2-27",
+       "no": "2-26",
        "title": "Loading phase",
        "equipment": [
         "워터볼"
@@ -1993,7 +1976,7 @@
       },
       {
        "exerciseId": "5d2ec94d-2991-4bf4-949d-502d6b841340",
-       "no": "2-28",
+       "no": "2-27",
        "title": "Driving Phase",
        "equipment": [
         "워터볼"
@@ -2011,7 +1994,7 @@
       },
       {
        "exerciseId": "1af441c4-461e-45db-8674-911cd1be4734",
-       "no": "2-29",
+       "no": "2-28",
        "title": "Finishing Phase",
        "equipment": [
         "워터볼"
@@ -2029,7 +2012,7 @@
       },
       {
        "exerciseId": "af401092-6627-4e81-9a74-c88b6bb24829",
-       "no": "2-30",
+       "no": "2-29",
        "title": "Waterpill Counter Rotators",
        "equipment": [
         "워터백"
@@ -2047,7 +2030,7 @@
       },
       {
        "exerciseId": "24894efa-703a-5abe-8dab-2c8c54696c55",
-       "no": "2-31",
+       "no": "2-30",
        "title": "워터백 프런트랙 연속 턴",
        "equipment": [
         "워터백"
@@ -2065,7 +2048,7 @@
       },
       {
        "exerciseId": "587ecb17-64c2-585b-b6d0-3942d7ad5e19",
-       "no": "2-32",
+       "no": "2-31",
        "title": "아쿠아백 스텝 프런트랙 회전",
        "equipment": [
         "워터백"
@@ -2083,7 +2066,7 @@
       },
       {
        "exerciseId": "2de6d82d-aec9-5d3e-a975-0dc101b5cb67",
-       "no": "2-33",
+       "no": "2-32",
        "title": "워터백 가슴 받치고 레그 리프트 턴",
        "equipment": [
         "워터백"
@@ -2101,7 +2084,7 @@
       },
       {
        "exerciseId": "b9685652-4982-57c1-bc56-d67cd1177507",
-       "no": "2-34",
+       "no": "2-33",
        "title": "워터백 어깨 걸치고 스플릿 분리 회전",
        "equipment": [
         "워터백"
@@ -2119,7 +2102,7 @@
       },
       {
        "exerciseId": "cbcd1ee9-19b3-5705-b01b-0a160da38180",
-       "no": "2-35",
+       "no": "2-34",
        "title": "워터백 세워 지지하며 빈손 투구 모션",
        "equipment": [
         "워터백"
@@ -2137,7 +2120,7 @@
       },
       {
        "exerciseId": "8f201f41-70a8-5618-ae65-1debfca5f4c4",
-       "no": "2-36",
+       "no": "2-35",
        "title": "워터백 하이 쓰리쿼터 회전",
        "equipment": [
         "워터백"
@@ -2155,7 +2138,7 @@
       },
       {
        "exerciseId": "c505227c-834e-5747-92b1-f63ad204d5d8",
-       "no": "2-37",
+       "no": "2-36",
        "title": "워터백 쓰리쿼터 회전",
        "equipment": [
         "워터백"
@@ -2173,7 +2156,7 @@
       },
       {
        "exerciseId": "ab89d951-65ea-581c-af3a-91a028497ef6",
-       "no": "2-38",
+       "no": "2-37",
        "title": "워터백 낮은 쓰리쿼터·사이드암 회전",
        "equipment": [
         "워터백"
@@ -2191,7 +2174,7 @@
       },
       {
        "exerciseId": "a6b7506c-68a9-5a14-ab1c-aea49bdeef8a",
-       "no": "2-39",
+       "no": "2-38",
        "title": "워터백 불가리안 스윙·언더핸드 회전",
        "equipment": [
         "워터백"
@@ -2209,7 +2192,7 @@
       },
       {
        "exerciseId": "b206f9b5-d7dc-5285-9a68-58c83fd3ac2f",
-       "no": "2-40",
+       "no": "2-39",
        "title": "아쿠아백 대각선 머리 위 리프트",
        "equipment": [
         "워터백"
@@ -2227,7 +2210,7 @@
       },
       {
        "exerciseId": "ea93a006-021f-4b2a-be92-5b72a533f0c9",
-       "no": "2-41",
+       "no": "2-40",
        "title": "Flip up to Chop",
        "equipment": [
         "워터백"
@@ -2245,7 +2228,7 @@
       },
       {
        "exerciseId": "174f9e8c-bb34-4afa-94b7-544e268abebd",
-       "no": "2-42",
+       "no": "2-41",
        "title": "SS Chops",
        "equipment": [
         "워터백"
@@ -2263,7 +2246,7 @@
       },
       {
        "exerciseId": "c38c86c1-4e01-564f-8442-924be59a100a",
-       "no": "2-43",
+       "no": "2-42",
        "title": "워터백 신호 반응 되감기 회전",
        "equipment": [
         "워터백"
@@ -2281,7 +2264,7 @@
       },
       {
        "exerciseId": "8fe2d96d-60c3-5ec9-8e1f-0a56bd831866",
-       "no": "2-44",
+       "no": "2-43",
        "title": "워터백 바운스 후 신호 회전",
        "equipment": [
         "워터백"
@@ -2299,7 +2282,7 @@
       },
       {
        "exerciseId": "46e023f6-9767-5d6f-bd4c-66a9c70d554a",
-       "no": "2-45",
+       "no": "2-44",
        "title": "워터백 셔플 턴",
        "equipment": [
         "워터백"
@@ -2317,7 +2300,7 @@
       },
       {
        "exerciseId": "eee708ea-8985-5a24-968a-0852034e9175",
-       "no": "2-46",
+       "no": "2-45",
        "title": "워터백 레그 리프트 플로우",
        "equipment": [
         "워터백"
@@ -2335,7 +2318,7 @@
       },
       {
        "exerciseId": "fed40745-4fce-434f-bcd1-40b92dd8d3db",
-       "no": "2-47",
+       "no": "2-46",
        "title": "Quick Pick Full Delivery",
        "equipment": [
         "워터백"
@@ -2353,7 +2336,7 @@
       },
       {
        "exerciseId": "2b2fe8ba-e731-4340-901f-b23b7a65d465",
-       "no": "2-48",
+       "no": "2-47",
        "title": "워터백 클린 투 쇼울더 인터벌",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "유산소",
@@ -2369,7 +2352,7 @@
       },
       {
        "exerciseId": "e75eda1c-c958-45d7-bca4-90fce399b85e",
-       "no": "2-49",
+       "no": "2-48",
        "title": "Bulgarian Bag Chops",
        "equipment": [],
        "station": "공 · 워터백(벽 앞)",
@@ -2385,7 +2368,7 @@
       },
       {
        "exerciseId": "1a80560e-d281-4b18-993e-ecaa175135c5",
-       "no": "2-50",
+       "no": "2-49",
        "title": "짐볼 햄스트링 컬",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "하체 뒤(힌지)",
@@ -2401,7 +2384,7 @@
       },
       {
        "exerciseId": "8c6effeb-b0b6-4187-ab58-b020b7fbeb97",
-       "no": "2-51",
+       "no": "2-50",
        "title": "짐볼 월 니 드라이브 아이소 홀드",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "고관절 · 발목 보강",
@@ -2417,7 +2400,7 @@
       },
       {
        "exerciseId": "dfeac347-e06c-4fcb-b9d7-713c9c9200aa",
-       "no": "2-52",
+       "no": "2-51",
        "title": "짐볼 시티드 바운스",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "유산소",
@@ -2440,7 +2423,7 @@
      "items": [
       {
        "exerciseId": "fe1a4c31-541d-4355-84c4-b099000a48f0",
-       "no": "2-53",
+       "no": "2-52",
        "title": "밴드 오버헤드 익스텐션",
        "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
@@ -2456,7 +2439,7 @@
       },
       {
        "exerciseId": "e9124066-f9a5-4154-831a-8cd229551cf7",
-       "no": "2-54",
+       "no": "2-53",
        "title": "밴드 킥백 + 프로네이션",
        "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
@@ -2472,7 +2455,7 @@
       },
       {
        "exerciseId": "edc85549-0f6e-40e4-b016-6f5bdda515de",
-       "no": "2-55",
+       "no": "2-54",
        "title": "튜빙 리스트 플렉션 (두꺼운 그립)",
        "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
@@ -2488,7 +2471,7 @@
       },
       {
        "exerciseId": "ef791731-cfc1-4d4f-8c16-962436dc03cd",
-       "no": "2-56",
+       "no": "2-55",
        "title": "밴드 노 머니",
        "station": "밴드(고정 기둥)",
        "bucket": "모빌리티",
@@ -2505,7 +2488,7 @@
       },
       {
        "exerciseId": "47a4ee57-1b67-4ad0-b846-98a474ce40d8",
-       "no": "2-57",
+       "no": "2-56",
        "title": "밴드 Y · T · W",
        "station": "밴드(고정 기둥)",
        "bucket": "모빌리티",
@@ -2521,7 +2504,7 @@
       },
       {
        "exerciseId": "24b60147-53d8-47d1-a619-94a2af25a4f9",
-       "no": "2-58",
+       "no": "2-57",
        "title": "에센트릭 밴드 트라이셉스 푸시다운",
        "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
@@ -2537,7 +2520,7 @@
       },
       {
        "exerciseId": "4e55dc31-04e8-4b8d-8fa4-e033f093cd7d",
-       "no": "2-59",
+       "no": "2-58",
        "title": "튜빙 내회전 0도 리바운드",
        "station": "밴드(고정 기둥)",
        "bucket": "어깨 · 견갑(암케어)",
@@ -2553,7 +2536,7 @@
       },
       {
        "exerciseId": "5fba8b53-85c7-4312-b6c8-a20aa4aeda6c",
-       "no": "2-60",
+       "no": "2-59",
        "title": "밴드 익스플로시브 힙 로테이션",
        "station": "밴드(고정 기둥)",
        "bucket": "하체 파워",
@@ -2570,7 +2553,7 @@
       },
       {
        "exerciseId": "7f6fe5ab-efc9-4a76-97a6-49e8d5cf5352",
-       "no": "2-61",
+       "no": "2-60",
        "title": "P4 밴드 가슴 분리",
        "station": "밴드(고정 기둥)",
        "bucket": "무브먼트 패턴 드릴",
@@ -2589,7 +2572,7 @@
       },
       {
        "exerciseId": "c10e7806-2033-436f-9f1f-c54353208448",
-       "no": "2-62",
+       "no": "2-61",
        "title": "P5 더블 밴드 TKE",
        "station": "밴드(고정 기둥)",
        "bucket": "무브먼트 패턴 드릴",
@@ -2608,7 +2591,7 @@
       },
       {
        "exerciseId": "d7c63f0b-ece8-4762-aed9-a6b989e9bae1",
-       "no": "2-63",
+       "no": "2-62",
        "title": "P5 지지 홀드 TKE",
        "station": "밴드(고정 기둥)",
        "bucket": "무브먼트 패턴 드릴",
@@ -2627,7 +2610,7 @@
       },
       {
        "exerciseId": "ac6b83fd-3186-42f1-ab43-1a90caff376c",
-       "no": "2-64",
+       "no": "2-63",
        "title": "밴드 보조·저항 앞다리 신전",
        "station": "밴드(고정 기둥)",
        "bucket": "무브먼트 패턴 드릴",
@@ -2646,7 +2629,7 @@
       },
       {
        "exerciseId": "8f9e6bed-c611-4a34-88aa-2dafdf5abeae",
-       "no": "2-65",
+       "no": "2-64",
        "title": "밴드 저항 어깨 외전 + 스트라이드",
        "station": "밴드(고정 기둥)",
        "bucket": "무브먼트 패턴 드릴",
@@ -2672,7 +2655,7 @@
      "items": [
       {
        "exerciseId": "206d5fa4-eb24-423f-aac9-7e928b93b4aa",
-       "no": "2-66",
+       "no": "2-65",
        "title": "덤벨 스플릿 스쿼트",
        "station": "덤벨 · 케틀벨",
        "bucket": "하체 앞(무릎)",
@@ -2688,7 +2671,7 @@
       },
       {
        "exerciseId": "e905e93a-9e7c-46fc-bc14-e67f38f78d35",
-       "no": "2-67",
+       "no": "2-66",
        "title": "덤벨 워킹 런지",
        "station": "덤벨 · 케틀벨",
        "bucket": "하체 앞(무릎)",
@@ -2704,7 +2687,7 @@
       },
       {
        "exerciseId": "0968eec9-5c6d-4d90-8b63-01b3f6384f62",
-       "no": "2-68",
+       "no": "2-67",
        "title": "덤벨 벤트오버 로우",
        "station": "덤벨 · 케틀벨",
        "bucket": "상체 당기기",
@@ -2720,7 +2703,7 @@
       },
       {
        "exerciseId": "96c84dca-1611-4b0e-8937-5cca4af68bfa",
-       "no": "2-69",
+       "no": "2-68",
        "title": "킥스탠드 RDL",
        "station": "덤벨 · 케틀벨",
        "bucket": "하체 뒤(힌지)",
@@ -2736,7 +2719,7 @@
       },
       {
        "exerciseId": "02f4256a-ce06-4728-8c5c-78651bd3156c",
-       "no": "2-70",
+       "no": "2-69",
        "title": "바텀업 케틀벨 프레스",
        "station": "덤벨 · 케틀벨",
        "bucket": "상체 밀기 · 어깨",
@@ -2759,7 +2742,7 @@
      "items": [
       {
        "exerciseId": "8c7fc696-3bcd-4c41-8f8e-1f882a73cc33",
-       "no": "2-71",
+       "no": "2-70",
        "title": "고블렛 박스 스쿼트",
        "station": "박스",
        "bucket": "하체 앞(무릎)",
@@ -2776,7 +2759,7 @@
       },
       {
        "exerciseId": "a26a8a36-f3ba-46b4-90d6-219d05be81bd",
-       "no": "2-72",
+       "no": "2-71",
        "title": "덤벨 래터럴 스텝업",
        "station": "박스",
        "bucket": "하체 앞(무릎)",
@@ -2800,7 +2783,7 @@
      "items": [
       {
        "exerciseId": "4548baf3-371f-4d77-8859-eceb1b229400",
-       "no": "2-73",
+       "no": "2-72",
        "title": "뉴트럴 그립 풀업",
        "station": "철봉 · TRX",
        "bucket": "상체 당기기",
@@ -2816,7 +2799,7 @@
       },
       {
        "exerciseId": "cd0cf6df-e3b5-4b6c-876e-5b56fabe21b0",
-       "no": "2-74",
+       "no": "2-73",
        "title": "TRX 로테이션",
        "station": "철봉 · TRX",
        "bucket": "코어",
@@ -2843,7 +2826,7 @@
        "cue": "2~3회 · 한쪽",
        "perSide": true,
        "breakAfter": false,
-       "no": "2-75",
+       "no": "2-74",
        "station": "철봉 · TRX",
        "at": 194.7
       }
@@ -2856,7 +2839,7 @@
      "items": [
       {
        "exerciseId": "1f1dfe14-6d52-4a78-8e9d-01fbf09a8e06",
-       "no": "2-76",
+       "no": "2-75",
        "title": "랜드마인 펀치",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
@@ -2872,7 +2855,7 @@
       },
       {
        "exerciseId": "ffbcc8f4-70a7-4671-bc5b-b9032f3da6c6",
-       "no": "2-77",
+       "no": "2-76",
        "title": "랜드마인 회전 펀치",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
@@ -2888,7 +2871,7 @@
       },
       {
        "exerciseId": "e628cd24-7cc1-4309-9f9f-dbd088d761ac",
-       "no": "2-78",
+       "no": "2-77",
        "title": "랜드마인 싱글암 로우",
        "station": "랙 · 바벨 · 원판",
        "bucket": "상체 당기기",
@@ -2904,7 +2887,7 @@
       },
       {
        "exerciseId": "ad50e37b-9ff8-4266-9b2a-af03b19c249b",
-       "no": "2-79",
+       "no": "2-78",
        "title": "하프닐링 랜드마인 프레스",
        "station": "랙 · 바벨 · 원판",
        "bucket": "상체 밀기 · 어깨",
@@ -2920,7 +2903,7 @@
       },
       {
        "exerciseId": "92ec03d2-93e6-4d86-ae50-4ae590552a1b",
-       "no": "2-80",
+       "no": "2-79",
        "title": "인버티드 로우",
        "station": "랙 · 바벨 · 원판",
        "bucket": "상체 당기기",
@@ -2936,7 +2919,7 @@
       },
       {
        "exerciseId": "392a9d7e-c945-40dd-b529-9d0246a6150d",
-       "no": "2-81",
+       "no": "2-80",
        "title": "바벨 런지",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 앞(무릎)",
@@ -2952,7 +2935,7 @@
       },
       {
        "exerciseId": "89813fa8-d852-46c3-9f09-1481f19b6a78",
-       "no": "2-82",
+       "no": "2-81",
        "title": "트랩바 데드리프트",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 뒤(힌지)",
@@ -2969,7 +2952,7 @@
       },
       {
        "exerciseId": "72dfaa22-44ab-4c8d-8ef7-4a8de03d3068",
-       "no": "2-83",
+       "no": "2-82",
        "title": "바벨 스피드 벤치 프레스",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
@@ -2986,7 +2969,7 @@
       },
       {
        "exerciseId": "324ae715-2f02-4b31-ba40-525fe1ea48b2",
-       "no": "2-84",
+       "no": "2-83",
        "title": "클로즈그립 벤치 프레스",
        "station": "랙 · 바벨 · 원판",
        "bucket": "상체 밀기 · 어깨",
@@ -3003,7 +2986,7 @@
       },
       {
        "exerciseId": "636f4f96-8e1e-47c6-b5b6-bc004d59a204",
-       "no": "2-85",
+       "no": "2-84",
        "title": "뎁스 드롭 플라이오 푸쉬업",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
@@ -3026,7 +3009,7 @@
      "items": [
       {
        "exerciseId": "a7d88c1e-91b7-4b73-9a4d-2b6a444a29b1",
-       "no": "2-86",
+       "no": "2-85",
        "title": "스탠딩 케이블 익스플로시브 로테이션",
        "station": "케이블",
        "bucket": "하체 파워",
@@ -3042,7 +3025,7 @@
       },
       {
        "exerciseId": "49107c6e-8fd9-4856-99f0-2c016baa9ae3",
-       "no": "2-87",
+       "no": "2-86",
        "title": "케이블 풀 스루",
        "station": "케이블",
        "bucket": "하체 뒤(힌지)",
@@ -3065,7 +3048,7 @@
      "items": [
       {
        "exerciseId": "8a1aa457-756b-4169-9a35-4c4bf0f15623",
-       "no": "2-88",
+       "no": "2-87",
        "title": "45° 백 익스텐션",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
@@ -3081,7 +3064,7 @@
       },
       {
        "exerciseId": "a74e638f-b231-4062-898b-191dc8fda4b7",
-       "no": "2-89",
+       "no": "2-88",
        "title": "레그 익스텐션",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
@@ -3097,7 +3080,7 @@
       },
       {
        "exerciseId": "3d471200-8e15-4e65-8647-4cb0c3b021e5",
-       "no": "2-90",
+       "no": "2-89",
        "title": "레그 컬",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
@@ -3113,7 +3096,7 @@
       },
       {
        "exerciseId": "fc480738-044d-48eb-bb61-51089cd8abc7",
-       "no": "2-91",
+       "no": "2-90",
        "title": "랫 풀다운",
        "station": "머신",
        "bucket": "상체 당기기",
@@ -3129,7 +3112,7 @@
       },
       {
        "exerciseId": "2c9c317f-e7da-4573-afc9-0464ea420b05",
-       "no": "2-92",
+       "no": "2-91",
        "title": "힙 어덕션",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
@@ -3145,7 +3128,7 @@
       },
       {
        "exerciseId": "09445a2f-7263-4738-8ef7-85f3cf82cf7c",
-       "no": "2-93",
+       "no": "2-92",
        "title": "힙 어브덕션",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
@@ -3161,7 +3144,7 @@
       },
       {
        "exerciseId": "5beea154-647b-4c90-9f37-5de8967144b2",
-       "no": "2-94",
+       "no": "2-93",
        "title": "레그 프레스",
        "station": "머신",
        "bucket": "하체 앞(무릎)",
@@ -3177,7 +3160,7 @@
       },
       {
        "exerciseId": "a74d3d28-91e7-459c-bdf2-d158b688f60c",
-       "no": "2-95",
+       "no": "2-94",
        "title": "핵 스쿼트",
        "station": "머신",
        "bucket": "하체 앞(무릎)",
