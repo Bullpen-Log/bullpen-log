@@ -46,11 +46,21 @@ export type MechanicsPlay = {
  * 없으면 프로그램 칸으로 돌려보낸다(거기에 '그래도 하기'가 있다). ?anyway=1 이면 세션 그대로, 팔에 싣는 드릴마다 주의 한 줄.
  * 2판 P6 검토 — 오늘 팔을 다 쓴 날 · 통증 확인 전 · 성장기 통증 날도 접고(lib/mechanics/fold.ts mechanicsFoldOf), 그날은 ?anyway=1 을 무시한다.
  */
+/**
+ * ?alt= — 사람이 고른 검토 대체 짝 번호(쉼표로 여럿). 모양이 맞는 번호만 넘기고, 표에 있는지 · 이 칸에 맞는지는
+ * assessMechanicsSession 이 다시 본다(주소만으로 칸을 바꾸지 못한다).
+ */
+export function alternativeChoices(param: unknown): string[] {
+  const raw = (Array.isArray(param) ? param : [param]).filter((v): v is string => typeof v === 'string').flatMap((v) => v.split(','));
+  return [...new Set(raw.map((v) => v.trim()).filter((v) => /^[\w.:-]{1,80}$/.test(v)))].slice(0, 4);
+}
+
 export async function loadMechanicsPlay(
   user: PlayUser,
-  anywayParam: unknown
+  anywayParam: unknown,
+  altParam: unknown = null
 ): Promise<({ ok: true } & MechanicsPlay) | { ok: false; to: string }> {
-  const { program, session, painFold } = await loadMechanicsProgram(user.id);
+  const { program, session, painFold } = await loadMechanicsProgram(user.id, { accept: alternativeChoices(altParam) });
   if (!program || session.length === 0) return { ok: false, to: MECHANICS_BACK };
 
   /*

@@ -7,10 +7,9 @@ import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
 import { shiftDateKey } from '@/lib/pitch-stats';
-import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
-import { RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { fadeIn } from '~/shell/motion';
 import { calendarLabelColor } from '~/shell/calendar-colors';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
@@ -18,6 +17,8 @@ import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
+import { CoachGlassFace, CoachGlassPair, compactPairInset } from '~/coach/coach-glass';
+import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
 import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
@@ -76,6 +77,7 @@ export function RecordsTab({
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
+  const filterInset = compactPairInset(fontScale);
   const stackContent = width < 360 || fontScale >= 1.3;
   const { speed } = usePrefs();
   const release = useRelease();
@@ -386,14 +388,9 @@ export function RecordsTab({
   const workoutVisible = (r: RecordItem) => (r.kind === 'training' || r.kind === 'armcare' || r.kind === 'drill')
     && canOpen(`/training/day/${r.date}?kind=${r.kind}`, release);
   const showingCalendar = view === 'calendar';
-  const periodEnd = recordsRange(period, today).to;
-  const related = showingCalendar ? [] : [
-    { title: '타격 기록', href: '/hitting' },
-    { title: '영양 기록', href: `/nutrition?date=${periodEnd}` },
-    ...(REHAB_ENABLED ? [{ title: '재활 기록', href: '/rehab' }] : []),
-  ].filter(({ href }) => canOpen(href, release));
   const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
+      <CoachGlassFace c={c} joined insetY={filterInset} />
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
         const on = current === f.value;
         return (
@@ -406,8 +403,9 @@ export function RecordsTab({
               setExpandedRecord(null);
               setFocus(null);
             }}
-            style={[styles.chip, { backgroundColor: on ? c.skyTint : 'transparent', borderColor: on ? withAlpha(c.link, 0.45) : 'transparent' }]}
+            style={styles.chip}
           >
+            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: filterInset + 2, bottom: filterInset + 2, borderRadius: 20, backgroundColor: c.skyTint }]} />}
             <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
           </Press>
         );
@@ -439,45 +437,47 @@ export function RecordsTab({
               />
           </Animated.View>
         </View>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
-          accessibilityState={{ expanded: searchOpen }}
-          onPress={() => {
-            if (searchOpen) {
-              Keyboard.dismiss();
-              setQuery('');
-            }
-            setExpandedRecord(null);
-            /* 통계에는 기록 목록이 없다 — 찾기는 캘린더의 찾기 칸으로(기간 · 지표 · 비교는 그대로 둔다) */
-            if (view === 'stats') {
-              setView('calendar');
-              setSearchOpen(true);
-              return;
-            }
-            setSearchOpen(!searchOpen);
-          }}
-          style={[styles.iconBtn, searchOpen && { backgroundColor: withAlpha(c.link, 0.14) }]}
-        >
-          <Icon name={searchOpen ? 'x' : 'search'} size={20} color={searchOpen ? c.link : c.ink} />
-        </Press>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={`${nextViewLabel} 보기`}
-          onPress={() => {
-            if (searchOpen) {
-              Keyboard.dismiss();
-              setSearchOpen(false);
-              setQuery('');
-            }
-            setView(showingCalendar ? 'stats' : 'calendar');
-          }}
-          style={styles.viewButton}
-        >
-          <Animated.View key={view} entering={reduceMotion ? undefined : fadeIn} style={styles.viewPill}>
-            <Text maxFontSizeMultiplier={1.45} style={[styles.viewLabel, { color: c.link }]}>{nextViewLabel}</Text>
-          </Animated.View>
-        </Press>
+        <CoachGlassPair c={c} compact>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
+            accessibilityState={{ expanded: searchOpen }}
+            onPress={() => {
+              if (searchOpen) {
+                Keyboard.dismiss();
+                setQuery('');
+              }
+              setExpandedRecord(null);
+              /* 통계에는 기록 목록이 없다 — 찾기는 캘린더의 찾기 칸으로(기간 · 지표 · 비교는 그대로 둔다) */
+              if (view === 'stats') {
+                setView('calendar');
+                setSearchOpen(true);
+                return;
+              }
+              setSearchOpen(!searchOpen);
+            }}
+            style={styles.iconBtn}
+          >
+            <Icon name={searchOpen ? 'x' : 'search'} size={20} color={searchOpen ? c.link : c.ink} />
+          </Press>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={`${nextViewLabel} 보기`}
+            onPress={() => {
+              if (searchOpen) {
+                Keyboard.dismiss();
+                setSearchOpen(false);
+                setQuery('');
+              }
+              setView(showingCalendar ? 'stats' : 'calendar');
+            }}
+            style={styles.viewButton}
+          >
+            <Animated.View key={view} entering={reduceMotion ? undefined : fadeIn} style={styles.viewPill}>
+              <Text maxFontSizeMultiplier={1.45} style={[styles.viewLabel, { color: c.link }]}>{nextViewLabel}</Text>
+            </Animated.View>
+          </Press>
+        </CoachGlassPair>
         {!sharedHeader && <MenuButton />}
       </View>
       {view === 'stats' ? (
@@ -612,7 +612,7 @@ export function RecordsTab({
                       <View style={styles.state}>
                         <Icon name="circle-alert" size={20} color={c.danger} />
                         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{s.error}</Text>
-                        <ActionButton compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
+                        <ActionButton glass compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
                       </View>
                     ) : (
                       <RecordsLoading color={c.muted} />
@@ -661,18 +661,6 @@ export function RecordsTab({
                 </Animated.View>
               </>
             )}
-            {related.length > 0 && !searching ? (
-              <View style={styles.related}>
-                {related.map(({ title, href }) => (
-                  <Press key={href} accessibilityRole="button" onPress={() => onTab(href)}
-                    style={[styles.relatedLink, { backgroundColor: c.card, boxShadow: c.float }]}
-                  >
-                    <Text style={[TYPE.buttonCompact, { color: c.link }]}>{title}</Text>
-                    <Icon name="chevron-right" size={15} color={c.link} />
-                  </Press>
-                ))}
-              </View>
-            ) : null}
             {(view === 'calendar' || stats.items) && s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
 
           </Animated.ScrollView>
@@ -694,16 +682,16 @@ export function RecordsTab({
 function RecordButton({ day, open, single, onPress, c }: { day: string; open: boolean; single: RecordChoice | null; onPress: () => void; c: Palette }) {
   const label = single === 'pitch' ? '투구 기록' : single === 'workout' ? '운동 기록' : '기록하기';
   return (
-    <Press
+    <GlassPress compact c={c}
       accessibilityRole="button"
       accessibilityLabel={`${korDay(day)} ${label}`}
       accessibilityState={single ? undefined : { expanded: open }}
       onPress={onPress}
-      style={[styles.add, { backgroundColor: c.action }]}
+      tint={c.action} style={styles.add}
     >
       <Icon name="plus" size={16} color={c.onAction} />
       <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.onAction }]}>{label}</Text>
-    </Press>
+    </GlassPress>
   );
 }
 
@@ -741,9 +729,9 @@ function RecordsLoading({ color }: { color: string }) {
 }
 
 const styles = StyleSheet.create({
-  iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
-  viewButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  viewButton: { minWidth: 48, minHeight: 48, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   viewPill: { minHeight: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   viewLabel: TYPE.buttonCompact,
   headerTitle: { flexShrink: 0 },
@@ -766,10 +754,8 @@ const styles = StyleSheet.create({
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
   statsBar: { paddingHorizontal: SPACE.side },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  related: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  relatedLink: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 3 },
-  chip: { minWidth: 44, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 22, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
+  filters: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap' },
+  chip: { minWidth: 44, minHeight: 44, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
   date: { fontSize: 20 },

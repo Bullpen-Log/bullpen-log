@@ -1,39 +1,46 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { type ComponentRef, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { useQuietSurface } from './chat-empty';
 
 export const GLASS_PAIR_CELL = 48;
 
-export function CoachGlassFace({ c, joined = false }: { c: Palette; joined?: boolean }) {
+export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = false, insetY = 0 }: { c: Palette; joined?: boolean; radius?: number; tint?: string; soft?: boolean; insetY?: number }) {
   const theme = useTheme();
   const quiet = useQuietSurface(c);
   const light = theme === 'light';
+  const shape = [st.face, { borderRadius: radius }];
   return (
-    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
-      {!quiet && isLiquidGlassAvailable() ? (
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { top: insetY, bottom: insetY }]}>
+      {!soft && !quiet && isLiquidGlassAvailable() ? (
         <GlassView
           glassEffectStyle="regular"
-          tintColor={withAlpha(joined ? c.page : c.card, light ? 0.18 : 0.36)}
+          tintColor={tint ?? withAlpha(joined ? c.page : c.card, light ? 0.18 : 0.36)}
           colorScheme={light ? 'light' : 'dark'}
-          style={st.face}
+          style={shape}
         />
-      ) : <View style={[st.face, { backgroundColor: quiet ? c.card : withAlpha(c.card, 0.88) }]} />}
-      <View style={[st.face, {
+      ) : <View style={[shape, { backgroundColor: tint ?? (quiet ? c.card : soft ? withAlpha(c.ink, 0.035) : withAlpha(c.card, 0.88)) }]} />}
+      <View style={[shape, {
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: quiet ? c.line : joined ? withAlpha(c.link, 0.25) : withAlpha(c.ink, 0.17),
-        borderTopColor: quiet ? c.line : withAlpha(c.ink, 0.31),
+        borderColor: quiet ? c.line : soft ? withAlpha(c.ink, 0.12) : joined ? withAlpha(c.link, 0.25) : withAlpha(c.ink, 0.17),
+        borderTopColor: quiet ? c.line : withAlpha(c.ink, soft ? 0.20 : 0.31),
       }]} />
     </View>
   );
 }
 
-export function CoachGlassPair({ c, children }: { c: Palette; children: ReactNode }) {
+// Leave room for scaled labels inside a 44 pt touch target.
+export function compactPairInset(fontScale: number) {
+  return Math.max(0, Math.min(8, Math.floor((44 - 21 * fontScale - 6) / 2)));
+}
+
+export function CoachGlassPair({ c, children, compact = false }: { c: Palette; children: ReactNode; compact?: boolean }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={st.pair}>
-      <CoachGlassFace c={c} joined />
+      <CoachGlassFace c={c} joined insetY={compact ? compactPairInset(fontScale) : 0} />
       {children}
     </View>
   );

@@ -53,6 +53,7 @@ import {
   startMechanicsProgram,
 } from '@/app/actions/mechanics';
 import { josa } from '@/lib/korean';
+import { nextSkillStep, recommendationSummary, sessionPhase } from '@/lib/mechanics/recommendation-summary';
 import { OverviewDetail } from './mechanics-guide';
 
 /**
@@ -171,11 +172,18 @@ function SessionCard({
   painFold: MechanicsPainFold | null;
 }) {
   const [unfolded, setUnfolded] = useState(false);
-  const done = new Set(program.finishedToday ? [] : doneToday);
+  /* 지금 세션인가 · 오늘을 마친 뒤 열지 않은 다음 세션인가 — 앱과 같은 판정(완료 확인을 기다리는 세션은 지금 세션) */
+  const phase = sessionPhase({ finishedToday: program.finishedToday, canFinalize: program.canFinalize, activeAttempt: program.activeAttempt });
+  const done = new Set(phase === 'next' ? [] : doneToday);
   /* 접는 날 — 펼치기 전까지 팔에 싣는 드릴은 목록에서 빼 한 줄로. 못 펼치는 날(canUnfold 거짓)은 늘 접는다 */
   const folding = painFold != null && !(unfolded && painFold.canUnfold);
   const anyway = painFold != null && unfolded && painFold.canUnfold;
   const { open, folded } = foldSession(session, folding ? painFold : null);
+  const summary = recommendationSummary({ focus: program.focus, level: program.level, items: open, folded, omissions: program.omissions, phase });
+  const step = nextSkillStep({ focus: program.focus, canFinalize: program.canFinalize, safetyReason: painFold?.reason ?? null, omissions: program.omissions });
+  /* 장비 때문에 빠진 칸이 모두 검토 대체 드릴로 채울 수 있을 때만 '대체 드릴로 하기'(하나라도 못 채우면 시작해도 막힌다) */
+  const offers = program.omissions.flatMap((o) => (o.alternative ? [{ ...o.alternative, forTitle: o.title }] : []));
+  const canSwap = offers.length > 0 && offers.length === program.omissions.length;
   const started = open.some((s) => done.has(s.guideId));
   /* 접은 날 할 수 있는 드릴을 다 했다 — 무브먼트만 하고 마친 뒤(세션 수는 그대로라 같은 세션이 남는다) */
   const openDone = folding && open.length > 0 && open.every((s) => done.has(s.guideId));
@@ -185,7 +193,7 @@ function SessionCard({
     <Card className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-heading text-lg text-ink">
-          {program.finishedToday ? '다음 세션' : '오늘의 세션'}
+          {phase === 'next' ? '다음 훈련' : '오늘의 세션'}
           {program.focus && !program.focus.finished && (
             <span className="text-sky-strong">
               {' '}
@@ -198,10 +206,10 @@ function SessionCard({
           {level.key === 'intermediate' || level.key === 'advanced' ? '20~25분' : '15~20분'}
         </span>
       </div>
-      {program.finishedToday && (
+      {phase === 'next' && (
         <p className="flex items-center gap-1.5 text-sm font-semibold text-sky-strong">
           <Check aria-hidden className="h-4 w-4" />
-          오늘 세션을 마쳤어요. 더 하고 싶으면 다음 세션을 이어서 해도 돼요.
+          오늘 세션을 마쳤어요. 더 하고 싶으면 다음 훈련을 이어서 해도 돼요.
         </p>
       )}
       {painFold &&
@@ -224,6 +232,34 @@ function SessionCard({
             </button>
           </div>
         ))}
+      {(summary || step) && (
+        <section aria-label="추천 요약" className="space-y-2 rounded-2xl bg-sky-tint/50 px-4 py-3">
+          {summary && (
+            <>
+              <p className="text-sm font-bold break-keep text-ink">
+                <span className="text-sky-strong">{summary.eyebrow} · </span>
+                {summary.focusLabel}
+              </p>
+              <p className="text-sm break-keep text-ink/85">{summary.reason}</p>
+              <ol className="space-y-0.5 text-xs break-keep text-muted">
+                {summary.drills.map((d, i) => (
+                  <li key={d.guideId}>
+                    {i + 1}. {d.title}
+                  </li>
+                ))}
+              </ol>
+              {summary.more > 0 && <p className="text-xs text-muted">그 밖 {summary.more}개는 아래 목록에 있어요</p>}
+            </>
+          )}
+          {step && (
+            <p className={`text-xs font-semibold break-keep ${step.kind === 'safety' ? 'text-warn' : 'text-ink'}`}>
+              <span className="text-sky-strong">다음 할 일 · </span>
+              {step.label ? `${step.label} · ` : ''}
+              {step.text}
+            </p>
+          )}
+        </section>
+      )}
       {open.length > 0 && (
         <ol className="space-y-2">
           {open.map((item, i) => {
@@ -282,7 +318,25 @@ function SessionCard({
         </div>
       )}
       {program.blockers.length > 0 && !program.canFinalize ? (
-        <p className="whitespace-pre-line rounded-xl bg-warn-tint p-3 text-sm text-warn">{program.blockers.join('\n')}</p>
+        <div className="space-y-2">
+          <p className="whitespace-pre-line rounded-xl bg-warn-tint p-3 text-sm text-warn">{program.blockers.join('\n')}</p>
+          {canSwap && (
+            <div className="space-y-2 rounded-xl bg-surface-2 p-3">
+              <p className="text-xs font-semibold text-muted">같은 목표로 검토한 대체 드릴</p>
+              <ul className="space-y-0.5 text-sm break-keep text-ink">
+                {offers.map((o) => (
+                  <li key={o.pairId}>
+                    {o.forTitle} 대신 {o.title} · {o.tool}
+                  </li>
+                ))}
+              </ul>
+              <Link href={`/mechanics/play?alt=${encodeURIComponent(offers.map((o) => o.pairId).join(','))}`} className={startClass}>
+                <Play aria-hidden className="h-4 w-4" fill="currentColor" />
+                대체 드릴로 하기
+              </Link>
+            </div>
+          )}
+        </div>
       ) : program.canFinalize ? (
         <Link href="/mechanics/play" className={startClass}>
           세션 완료 확인

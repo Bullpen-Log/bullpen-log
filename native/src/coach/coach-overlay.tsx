@@ -42,10 +42,10 @@ export function CoachOverlay({ c, edge, progress, closing, reduced, onClose, chi
             <Svg width="100%" height={height} viewBox="0 0 100 1" preserveAspectRatio="none" accessible={false}>
               <Defs>
                 <LinearGradient id="coachWash" x1={left ? '0%' : '100%'} x2={left ? '100%' : '0%'} y1="0%" y2="0%">
-                  <Stop offset="0%" stopColor={c.card} stopOpacity={0.98} />
-                  <Stop offset="38%" stopColor={c.page} stopOpacity={0.94} />
-                  <Stop offset="72%" stopColor={c.page} stopOpacity={0.78} />
-                  <Stop offset="100%" stopColor={c.page} stopOpacity={veil.alpha} />
+                  <Stop offset="0%" stopColor={left ? c.page : c.card} stopOpacity={0.98} />
+                  <Stop offset="38%" stopColor={c.page} stopOpacity={left ? 0.82 : 0.94} />
+                  <Stop offset="72%" stopColor={c.page} stopOpacity={left ? 0.38 : 0.78} />
+                  <Stop offset="100%" stopColor={c.page} stopOpacity={left ? 0.08 : veil.alpha} />
                 </LinearGradient>
               </Defs>
               <Rect width={100} height={1} fill="url(#coachWash)" />

@@ -21,7 +21,7 @@ type AppUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 /** 프로그램 칸 목록의 드릴 한 줄 — 웹 SessionCard 가 그리는 칸만 */
 export type AppSessionDrill = Pick<
   SessionItem,
-  'title' | 'guideId' | 'element' | 'stage' | 'tool' | 'dose' | 'category' | 'gearNote' | 'rx' | 'required' | 'cue'
+  'title' | 'guideId' | 'element' | 'stage' | 'tool' | 'dose' | 'category' | 'gearNote' | 'rx' | 'required' | 'cue' | 'skill' | 'alternativeFor'
 > & {
   /** 드릴 상세(첫 화면 01)의 시범 영상 · 즐겨찾기 — 누를 때만 영상을 받는다 */
   video: Pick<MechanicsVariant, 'id' | 'videoPath' | 'referenceVideoId' | 'thumbUrl' | 'aspectRatio' | 'favorite'>;
@@ -56,7 +56,8 @@ export async function loadAppMechanicsTab(
       tab,
       today: toDateKey(appNow()),
       program,
-      session: session.map(({ title, guideId, element, stage, tool, dose, category, gearNote, rx, required, cue, variant }) => ({
+      /* skill · alternativeFor — 추천 요약이 처방 목표로 드릴을 잇는다(요소 이름만으로 잇지 않는다, MECHANICS-REC-CHRISTMAS r2) */
+      session: session.map(({ title, guideId, element, stage, tool, dose, category, gearNote, rx, required, cue, skill, alternativeFor, variant }) => ({
         title,
         guideId,
         element,
@@ -68,6 +69,8 @@ export async function loadAppMechanicsTab(
         rx,
         required,
         cue,
+        ...(skill ? { skill } : {}),
+        ...(alternativeFor ? { alternativeFor } : {}),
         video: {
           id: variant.id,
           videoPath: variant.videoPath,

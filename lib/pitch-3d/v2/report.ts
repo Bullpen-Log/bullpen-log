@@ -201,6 +201,9 @@ export type ReportItem = {
 /** 처방에 쓰는 드릴 한 동작 — MechanicsDrillView 에서 필요한 것만(화면으로 보내는 몫을 줄인다) */
 export type ReportDrill = {
   title: string;
+  guideId?: string;
+  tool?: string;
+  playable?: boolean;
   focusPoints: string[];
   stage: string | null;
   category: string;
@@ -208,13 +211,23 @@ export type ReportDrill = {
 };
 
 export const reportDrillsOf = (views: MechanicsDrillView[]): ReportDrill[] =>
-  drillPurposeViews(views).map((d) => ({
-    title: d.title,
-    focusPoints: d.focusPoints,
-    stage: d.stage,
-    category: d.variants[0]?.category ?? '',
-    thumbUrl: d.variants.find((v) => v.thumbUrl)?.thumbUrl ?? null,
-  }));
+  drillPurposeViews(views).flatMap((d) => {
+    const playable = d.variants.filter((v) => v.videoPath || v.referenceVideoId);
+    const candidates = playable.length ? playable : d.variants.slice(0, 1);
+    return candidates.map((variant) => ({
+      title: d.title,
+      guideId: variant.id,
+      tool: variant.tool,
+      playable: playable.length > 0,
+      focusPoints: d.focusPoints,
+      stage: d.stage,
+      category: variant.category,
+      thumbUrl: variant.thumbUrl,
+    }));
+  });
+
+type PrescriptionVideo = { title: string; thumbUrl: string | null; dose: string; guideId?: string; tool?: string };
+type PrescriptionDrill = PrescriptionVideo & { videoOptions?: PrescriptionVideo[] };
 
 /** 개선 드릴 한 장 — 요소마다 기초 → 연결 → 통합 하나씩(한 번 보는 목록, 옛 3주 처방과 같은 모양이라 진행 중인 처방도 그대로 읽힌다) */
 export type ElementRx = {
@@ -226,7 +239,7 @@ export type ElementRx = {
   slots: 1 | 2;
   cue: string;
   /** 단계별 드릴 — 쉬운 것부터(week 는 옛 3주 처방과 같은 칸 이름) */
-  weeks: { week: 1 | 2 | 3; label: string; stage: DrillStage; drills: { title: string; thumbUrl: string | null; dose: string }[] }[];
+  weeks: { week: 1 | 2 | 3; label: string; stage: DrillStage; drills: PrescriptionDrill[] }[];
   /** 다음 재기에서 볼 숫자 */
   target: { label: string; now: string; goal: string } | null;
 };
@@ -831,12 +844,26 @@ export function pickProblems(items: ReportItem[]): { primary: ReportItem | null;
 }
 
 /** 문제·단계 표에 명시된 드릴만 사용한다. 같은 요소라는 이유로 다른 동작을 자동 대입하지 않는다. */
-function prescribed(drills: ReportDrill[], item: ReportItem & { fault: FaultKey }, stage: DrillStage, n: number) {
-  const picked = prescribedTitles(item.fault, stage, n).flatMap((t) => {
-    const d = drills.find((candidate) => candidate.title === t && candidate.stage === stage && candidate.focusPoints.includes(item.element));
-    return d ? [{ title: d.title, thumbUrl: d.thumbUrl, dose: doseText(doseOf(d.category, stage)) }] : [];
+function prescribed(drills: ReportDrill[], item: ReportItem & { fault: FaultKey }, stage: DrillStage, n: number): PrescriptionDrill[] {
+  const toVideo = (d: ReportDrill): PrescriptionVideo => ({
+    title: d.title,
+    ...(d.guideId ? { guideId: d.guideId } : {}),
+    ...(d.tool ? { tool: d.tool } : {}),
+    thumbUrl: d.thumbUrl,
+    dose: doseText(doseOf(d.category, stage)),
   });
-  return picked;
+
+  return prescribedTitles(item.fault, stage, n).flatMap((title) => {
+    const candidates = drills.filter((d) => d.title === title && d.stage === stage && d.focusPoints.includes(item.element));
+    const primary = candidates.find((d) => d.playable !== false) ?? candidates[0];
+    if (!primary) return [];
+    // 같은 처방 칸 안의 공 크기 선택 — 수행할 드릴 수나 진행 단계는 바꾸지 않는다.
+    const videoOptions = candidates
+      .filter((d) => d.guideId && d.guideId !== primary.guideId && d.playable &&
+        (d.tool === '작은 메디신볼' || d.tool === '큰 메디신볼'))
+      .map(toVideo);
+    return [{ ...toVideo(primary), ...(videoOptions.length ? { videoOptions } : {}) }];
+  });
 }
 
 function rxOf(item: ReportItem, drills: ReportDrill[], slots: 1 | 2): ElementRx | null {

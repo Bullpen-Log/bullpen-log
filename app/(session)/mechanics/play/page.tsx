@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/dal';
 import { expoLevel } from '@/lib/app-env';
 import { featureLocks, SETUP_PATH } from '@/lib/feature-locks';
-import { loadMechanicsPlay } from '@/lib/mechanics/play-load';
+import { alternativeChoices, loadMechanicsPlay } from '@/lib/mechanics/play-load';
 import { OpenNative } from '@/app/(session)/velocity/open-native';
 import { MechanicsPlayer } from './mechanics-player';
 
@@ -22,9 +22,9 @@ export default async function MechanicsPlayPage({
   const user = await requireUser();
   /* 처음 가입한 사람은 첫 설정(2026-10-09, lib/feature-locks.ts)을 마쳐야 연다 */
   if (featureLocks(user).training) redirect(SETUP_PATH.training);
-  const { anyway } = await searchParams;
+  const { anyway, alt } = await searchParams;
 
-  const play = await loadMechanicsPlay(user, anyway);
+  const play = await loadMechanicsPlay(user, anyway, alt);
   if (!play.ok) redirect(play.to);
 
   /*
@@ -32,7 +32,13 @@ export default async function MechanicsPlayPage({
    * 화면 켜 두기 · 떨림이 웹뷰 것이라 약하다. 고르는 일(위)은 넘기기 전에 한다 — 할 드릴이 없으면 앱 화면을 띄울 것 없이 웹이 그리로 간다.
    */
   if (expoLevel((await headers()).get('user-agent')) >= 4) {
-    return <OpenNative path={`/mechanics${anyway === '1' ? '?anyway=1' : ''}`} cover={true} />;
+    /* 고른 검토 대체 드릴(?alt=)도 앱 화면에 그대로 넘긴다 — 빠지면 앱이 장비 없는 칸 때문에 세션을 못 연다 */
+    const query = new URLSearchParams();
+    if (anyway === '1') query.set('anyway', '1');
+    const chosen = alternativeChoices(alt);
+    if (chosen.length) query.set('alt', chosen.join(','));
+    const qs = query.toString();
+    return <OpenNative path={`/mechanics${qs ? `?${qs}` : ''}`} cover={true} />;
   }
 
   return (

@@ -1,5 +1,6 @@
 import { focusPriority } from '@/lib/mechanics/focus-priority';
 import { drillPurposeViews, toolPriority } from '@/lib/mechanics/drills';
+import { REVIEWED_ALTERNATIVES, reviewedAlternativeFor, type ReviewedAlternative } from '@/lib/mechanics/reviewed-alternatives';
 import { readMechanicsReview, reviewView, type MechanicsReview, type MechanicsReviewView } from '@/lib/mechanics/comparison';
 /**
  * 메카닉 연습의 공통 규칙. 2026-10-25: 기존 드릴 구성을 유지한다.
@@ -699,8 +700,17 @@ export type ProgramDrill = {
   title: string;
   focusPoints: string[];
   stage: string | null;
-  /** equipment 가 없으면 맨몸으로 본다 */
-  variants: { id: string; category: string; tool: string; equipment?: string[]; focusPoints?: string[]; stage?: string | null }[];
+  /** equipment 가 없으면 맨몸으로 본다. videoPath · referenceVideoId 는 검토한 대체 드릴의 재생 가능 여부에만 쓴다 */
+  variants: {
+    id: string;
+    category: string;
+    tool: string;
+    equipment?: string[];
+    focusPoints?: string[];
+    stage?: string | null;
+    videoPath?: string | null;
+    referenceVideoId?: string | null;
+  }[];
 };
 
 /** 투수라면 누구나 가진 것 — 프로필 장비 목록에 없어도 된다 */
@@ -745,6 +755,8 @@ export type SessionItem = {
   swaps: SessionSwap[];
   /** 3D 리포트 처방 칸이면 그 처방의 요소 · 집중(improve) | 보조(edge) — '처방' 꼬리표. 수준 프로그램 칸은 null */
   rx: { element: MechanicsElementName; level: 'improve' | 'edge' } | null;
+  /** 장비가 없어 빠진 처방 칸을 사람이 고른 검토 대체 드릴로 채웠을 때 — 원래 드릴 이름 · 검토 짝 번호(lib/mechanics/reviewed-alternatives.ts) */
+  alternativeFor?: { title: string; pairId: string };
 };
 
 const MOVEMENT = '무브먼트 패턴 드릴';
@@ -1118,15 +1130,35 @@ export function buildProgramSession({
   return itemsFromTitles({ drills, titles, index, owned, tags });
 }
 
-export type MissingRequirement = { title: string; need: string[]; reason: 'library' | 'gear' | 'recipe' };
+/** 검토를 마친 대체 드릴 — 장비가 없어 빠진 처방 칸에 '이 드릴로 하기'로 내민다(저절로 바꾸지 않는다) */
+export type AlternativeOffer = { pairId: string; guideId: string; title: string; tool: string };
+/**
+ * 빠진 필수 칸. element · fault · stage 는 처방 칸이면 그 처방(어느 3D 목표의 칸이 빠졌나 — 추천 요약이 쓴다), 수준 칸은 없다.
+ * alternative 는 장비 때문에 빠진 처방 칸에 검토 대체 드릴이 있을 때만.
+ */
+export type MissingRequirement = {
+  title: string;
+  need: string[];
+  reason: 'library' | 'gear' | 'recipe';
+  element?: MechanicsElementName;
+  fault?: string;
+  stage?: string;
+  alternative?: AlternativeOffer | null;
+};
 export function assessMechanicsSession({
   drills,
   state,
   owned,
+  accepted = new Set(),
+  reviewed = REVIEWED_ALTERNATIVES,
 }: {
   drills: ProgramDrill[];
   state: Pick<ProgramState, 'level' | 'index' | 'focus'>;
   owned: ReadonlySet<string> | null;
+  /** 사람이 고른 검토 대체 짝 번호 — 이 짝만 세션 칸이 된다(따라 하기 주소 · 진행 중인 세션에서) */
+  accepted?: ReadonlySet<string>;
+  /** 검토 짝 표 — 시험이 따로 만든 표를 넘긴다 */
+  reviewed?: readonly ReviewedAlternative[];
 }): { items: SessionItem[]; missing: MissingRequirement[] } {
   const missing: MissingRequirement[] = [];
   const items: SessionItem[] = [];
@@ -1145,17 +1177,18 @@ export function assessMechanicsSession({
           .find((w) => w.stage === el.stage)
           ?.drills.slice(0, r.slots)
           .map((d) => d.title) ?? [];
-      if (titles.length < r.slots) missing.push({ title: `${focusPointLabel(r.element)} ${el.stage} 필수 드릴`, need: [], reason: 'recipe' });
+      const slot = { element: r.element, fault: r.fault, stage: el.stage };
+      if (titles.length < r.slots) missing.push({ title: `${focusPointLabel(r.element)} ${el.stage} 필수 드릴`, need: [], reason: 'recipe', ...slot });
       for (const title of titles) {
         const stageCandidates = drills.filter((d) => d.title === title && d.stage === el.stage);
         if (!stageCandidates.length) {
-          missing.push({ title, need: [], reason: 'library' });
+          missing.push({ title, need: [], reason: 'library', ...slot });
           continue;
         }
         const tag: RxTag = { element: r.element, level: r.level, cue: r.cue, stage: el.stage };
         const eligible = candidatesFor(stageCandidates, title, tag);
         if (!eligible.length) {
-          missing.push({ title, need: [], reason: 'recipe' });
+          missing.push({ title, need: [], reason: 'recipe', ...slot });
           continue;
         }
         const found = itemsFromTitles({
@@ -1166,15 +1199,44 @@ export function assessMechanicsSession({
           tags: new Map([[title, tag]]),
         })[0];
         if (!found) {
+          /*
+           * 장비가 없다 — 검토를 마친 대체 짝이 있으면 내밀기만 하고(alternative), 사람이 고른 짝(accepted)만 칸을 채운다.
+           * 같은 요소 · 같은 장비 · 같은 이름만으로는 대신하지 않는다(lib/mechanics/reviewed-alternatives.ts).
+           */
+          const alt = reviewedAlternativeFor({
+            pairs: reviewed,
+            fault: r.fault,
+            element: r.element,
+            stage: el.stage,
+            sourceVariantIds: eligible.flatMap((d) => d.variants.map((v) => v.id)),
+            drills,
+            canUse: (v) => canUseVariant(v, owned),
+            taken: new Set(items.map((i) => i.guideId)),
+          });
+          const chosen =
+            alt && accepted.has(alt.pair.id)
+              ? itemsFromTitles({ drills: [alt.drill], titles: [alt.drill.title], index, owned, tags: new Map([[alt.drill.title, tag]]) })[0]
+              : null;
+          if (alt && chosen && chosen.guideId === alt.variant.id) {
+            items.push({
+              ...chosen,
+              required: true,
+              skill: { fault: r.fault, stage: el.stage, cue: r.cue, requiresTransfer: el.stage !== '기초' },
+              alternativeFor: { title, pairId: alt.pair.id },
+            });
+            continue;
+          }
           missing.push({
             title,
             need: [...new Set(eligible.flatMap((d) => d.variants.flatMap((v) => v.equipment ?? [])))].filter((e) => !ALWAYS_HAVE.has(e) && !owned?.has(e)),
             reason: 'gear',
+            ...slot,
+            alternative: alt ? { pairId: alt.pair.id, guideId: alt.variant.id, title: alt.drill.title, tool: (alt.variant as { tool?: string }).tool ?? '' } : null,
           });
           continue;
         }
         if (items.some((i) => i.guideId === found.guideId && i.skill?.fault !== r.fault)) {
-          missing.push({ title, need: [], reason: 'recipe' });
+          missing.push({ title, need: [], reason: 'recipe', ...slot });
           continue;
         }
         items.push({
@@ -1193,19 +1255,24 @@ export function assessMechanicsSession({
     return { items, missing };
   }
   // 일반 세션·이전 처방도 장비 때문에 빠진 필수 칸을 조용히 완료로 넘기지 않는다.
-  const titles = focusActive(focus) ? focusPlan({ rx: focus.rx, done: focus.done, base, drills, criteria: focus.criteria }).titles : base;
+  const plan = focusActive(focus) ? focusPlan({ rx: focus.rx, done: focus.done, base, drills, criteria: focus.criteria }) : null;
+  const titles = plan?.titles ?? base;
   const original = buildProgramSession({ drills, state, owned });
   for (const title of titles) {
     const family = drills.filter((d) => d.title === title);
     const eligible = focusActive(focus) ? family : drillsAtLevel(family, state.level);
     const item = original.find((i) => i.title === title);
-    if (!family.length) missing.push({ title, need: [], reason: 'library' });
-    else if (!eligible.length) missing.push({ title, need: [], reason: 'recipe' });
+    /* 처방 칸이면 어느 요소의 칸이 빠졌는지 함께(focusPlan 의 칸 꼬리표 — 이름이 같은 요소라는 것만으로 붙이지 않는다) */
+    const tag = plan?.tags.get(title);
+    const slot = tag ? { element: tag.element, ...(tag.stage ? { stage: tag.stage } : {}) } : {};
+    if (!family.length) missing.push({ title, need: [], reason: 'library', ...slot });
+    else if (!eligible.length) missing.push({ title, need: [], reason: 'recipe', ...slot });
     else if (!item)
       missing.push({
         title,
         need: [...new Set(eligible.flatMap((d) => d.variants.flatMap((v) => v.equipment ?? [])))].filter((e) => !ALWAYS_HAVE.has(e) && !owned?.has(e)),
         reason: 'gear',
+        ...slot,
       });
     else items.push({ ...item, required: true });
   }

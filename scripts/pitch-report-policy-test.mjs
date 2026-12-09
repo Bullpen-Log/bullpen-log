@@ -15,6 +15,7 @@ registerHooks({
 });
 const {
   buildReport,
+  reportDrillsOf,
   reportSummary,
   summaryChip,
   jobReportSummary,
@@ -123,6 +124,30 @@ assert.equal(bigBlock.headline.tag, '브레이크 · 고칠 점');
 assert.equal(bigBlock.headline.title, '착지 뒤 앞무릎이 최대 30° 더 굽었어요.');
 assert.equal(bigBlock.rx[0].element, '브레이크');
 assert.equal(bigBlock.rx[0].cue, '앞다리는 벽, 밀려나지 않는다.');
+
+const fixtureTitle = prescribedTitles('block.collapse', '기초', 1)[0];
+const exactReport = report(block, { drills: reportDrillsOf([{
+  title: fixtureTitle,
+  stage: '기초',
+  focusPoints: ['브레이크'],
+  variants: [
+    { id: 'unplayable-first-family', stage: '기초', focusPoints: ['브레이크', '드롭'], tool: '맨몸' },
+    { id: 'other-purpose-small', stage: '기초', focusPoints: ['드롭'], tool: '작은 메디신볼', videoPath: 'small.mp4', thumbUrl: 'small.jpg' },
+    { id: 'prescribed-small', stage: '기초', focusPoints: ['브레이크', '몸통 회전'], tool: '작은 메디신볼', category: '메디신볼 드릴', videoPath: 'right-small.mp4', thumbUrl: 'right-small.jpg' },
+    { id: 'wrong-stage-small', stage: '통합', focusPoints: ['브레이크'], tool: '작은 메디신볼', videoPath: 'wrong-small.mp4' },
+    { id: 'no-media', stage: '기초', focusPoints: ['브레이크'], tool: '맨몸', thumbUrl: 'other.jpg' },
+    { id: 'prescribed-large', stage: '기초', focusPoints: ['브레이크'], tool: '큰 메디신볼', category: '메디신볼 드릴', videoPath: 'large.mp4', thumbUrl: 'large.jpg' },
+  ],
+}]) });
+const exactPick = exactReport.rx[0].weeks[0].drills[0];
+assert.equal(exactPick.guideId, 'prescribed-small', '3D recommendation preserves the first playable eligible video ID');
+assert.equal(exactPick.tool, '작은 메디신볼');
+assert.equal(exactPick.thumbUrl, 'right-small.jpg', 'thumbnail follows the selected video');
+assert.deepEqual(exactPick.videoOptions, [
+  { title: fixtureTitle, guideId: 'prescribed-large', tool: '큰 메디신볼', thumbUrl: 'large.jpg', dose: exactPick.dose },
+], 'same-stage and same-purpose ball option retains its own ID and thumbnail');
+assert.equal(exactReport.rx[0].weeks[0].drills.length, 1, 'video alternatives do not add prescribed slots');
+
 assert.deepEqual(
   bigBlock.rx[0].weeks.map((w) => [w.stage, w.drills.length]),
   [

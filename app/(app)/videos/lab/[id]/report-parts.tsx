@@ -266,7 +266,7 @@ export function FlowCard({
 /* ───────────────────────────── 처방 ───────────────────────────── */
 
 /** 추천 훈련 한 요소(카드 한 장) — 이름 · 상태 · 코칭 한 줄 · 드릴 이름 · 목표 숫자 */
-function RxBlock({ rx, drills }: { rx: ElementRx; drills: ElementRx['weeks'][number]['drills'] }) {
+function RxBlock({ rx, drills, trainingOpen }: { rx: ElementRx; drills: ElementRx['weeks'][number]['drills']; trainingOpen: boolean }) {
   const improve = rx.level === 'improve';
   return (
     <div className="space-y-2.5 rounded-2xl bg-surface p-(--block-pad)">
@@ -279,15 +279,22 @@ function RxBlock({ rx, drills }: { rx: ElementRx; drills: ElementRx['weeks'][num
       <p className="text-base font-semibold leading-normal text-ink break-keep">{rx.cue}</p>
       {drills.length > 0 && (
         <ul className="divide-y divide-line border-t border-line">
-          {drills.map((d) => (
-            <li key={d.title} className="flex items-center gap-3 py-2.5">
+          {drills.flatMap(({ videoOptions, ...d }) => [d, ...(videoOptions ?? [])]).map((d) => (
+            <li key={d.guideId ?? d.title} className="flex items-center gap-3 py-2.5">
               {d.thumbUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- 참고 영상 썸네일(바깥 주소)
                 <img src={d.thumbUrl} alt="" className="size-11 shrink-0 rounded-lg bg-surface-2 object-cover" />
               ) : (
                 <span className="size-11 shrink-0 rounded-lg bg-surface-2" />
               )}
-              <span className="min-w-0 flex-1 text-sm text-ink break-keep">{d.title}</span>
+              <div className="min-w-0 flex-1 text-sm text-ink break-keep">
+                {trainingOpen && d.guideId ? (
+                  <Link href={`/library/mechanics?drill=${encodeURIComponent(d.guideId)}`} className="font-semibold underline underline-offset-2">
+                    {d.title}<span className="sr-only"> 영상 보기</span>
+                  </Link>
+                ) : <span>{d.title}</span>}
+                {d.tool && <span className="block text-caption text-muted">{d.tool}</span>}
+              </div>
             </li>
           ))}
         </ul>
@@ -375,14 +382,14 @@ export function RxCard({
   const blocks = report.rx.reduce<{ rx: ElementRx; drills: ElementRx['weeks'][number]['drills'] }[]>((acc, rx) => {
     const used = acc.reduce((n, b) => n + b.drills.length, 0);
     const all = rx.weeks.flatMap((w) => w.drills);
-    return [...acc, { rx, drills: all.filter((d, n) => all.findIndex((x) => x.title === d.title) === n).slice(0, Math.max(0, 2 - used)) }];
+    return [...acc, { rx, drills: all.filter((d, n) => all.findIndex((x) => (x.guideId ?? x.title) === (d.guideId ?? d.title)) === n).slice(0, Math.max(0, 2 - used)) }];
   }, []);
   return (
     <section className="space-y-3">
       <h2 className="px-1 font-semibold text-ink">추천 훈련</h2>
       {/* 요소마다 카드 한 장(2026-11-16 김민: "같은 칸 안에 있으니 하나 같다") */}
       {blocks.map((b) => (
-        <RxBlock key={b.rx.element} rx={b.rx} drills={b.drills} />
+        <RxBlock key={b.rx.element} rx={b.rx} drills={b.drills} trainingOpen={trainingOpen} />
       ))}
       {report.later.length > 0 && <p className="px-1 text-footnote text-muted break-keep">다음 차례 · {report.later.map(focusLabel).join(' · ')}</p>}
       {ctaOpen ? (

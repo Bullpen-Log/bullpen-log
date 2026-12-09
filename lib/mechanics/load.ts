@@ -29,6 +29,7 @@ import {
   type FocusView,
   type ProgramState,
   type MechanicsPainFold,
+  type MissingRequirement,
   type SessionItem,
 } from '@/lib/mechanics/program';
 import { levelSession, SESSIONS_PER_LEVEL, type LevelKey } from '@/lib/mechanics/levels';
@@ -51,6 +52,11 @@ export type SessionDrillView = SessionItem & {
 export type MechanicsProgramView = {
   history: { focus: ReturnType<typeof focusView>; endedOn: string; reason: string }[];
   blockers: string[];
+  /**
+   * 빠진 필수 칸(blockers 의 구조판) — 어느 처방 목표의 칸이 왜 빠졌나 · 검토를 마친 대체 드릴(alternative)이 있나.
+   * 추천 요약과 '대체 드릴로 하기'가 쓴다(MECHANICS-REC-CHRISTMAS r2).
+   */
+  omissions: MissingRequirement[];
   canFinalize: boolean;
   equipment: string[];
   planKey: string;
@@ -142,7 +148,11 @@ export async function loadMechanicsEquipment(userId: string, db: Prisma.Transact
  * 하나 — 최근 7일 체크인과 오늘 투구 기록만 더 읽는다(오늘 상태 한 장 lib/engine/day-state.ts 를 만들면 facts 전체를 모아 화면이 무거워진다).
  * 같은 규칙 · 같은 차례라 중재와 답이 같다(자체 시험). session 은 접기 전 그대로 — 화면 · 따라 하기가 접는다.
  */
-export async function loadMechanicsProgram(userId: string): Promise<{
+export async function loadMechanicsProgram(
+  userId: string,
+  /** accept: 사람이 고른 검토 대체 짝 번호(따라 하기 주소의 ?alt=) — 이 짝만 빠진 칸을 채운다 */
+  opts: { accept?: readonly string[] } = {}
+): Promise<{
   program: MechanicsProgramView | null;
   session: SessionDrillView[];
   /** 오늘 진행 중인 세션에서 수행한 드릴 id — 날짜별 체크를 다음 세션에 재사용하지 않는다 */
@@ -207,6 +217,7 @@ export async function loadMechanicsProgram(userId: string): Promise<{
   const program: MechanicsProgramView = {
     history: (state.focusHistory ?? []).map((h) => ({ ...h, focus: focusView(h.focus, todayKey) })),
     blockers: [],
+    omissions: [],
     canFinalize: false,
     equipment: [],
     planKey: mechanicsPlanKey(row.id, row.sessionsDone, state),
@@ -237,8 +248,21 @@ export async function loadMechanicsProgram(userId: string): Promise<{
     guideId,
     variants: d.variants.map((v) => ({ ...v, owned: canUseVariant(v, owned) })),
   });
-  const assessment = assessMechanicsSession({ drills, state, owned });
+  /*
+   * 고른 대체 짝 — 이번 주소로 고른 것과, 이미 연 오늘 세션에 든 것(이어서 할 때 · 기록 · 마무리가 같은 칸을 보게).
+   * 표에 없거나 이 칸에 맞지 않는 번호는 assessMechanicsSession 이 무시한다.
+   */
+  const openAttempt =
+    state.attempt?.requirementsVersion === 1 && !state.attempt.completed && state.attempt.on === todayKey && state.attempt.planKey === program.planKey
+      ? state.attempt
+      : null;
+  const accepted = new Set([
+    ...(opts.accept ?? []),
+    ...(openAttempt?.items ?? []).flatMap((i) => (i.alternativeFor ? [i.alternativeFor.pairId] : [])),
+  ]);
+  const assessment = assessMechanicsSession({ drills, state, owned, accepted });
   const items = assessment.items;
+  program.omissions = assessment.missing;
   program.blockers = assessment.missing.map(
     (m) =>
       `${m.title}: ${m.reason === 'gear' ? '장비 확인 필요' + (m.need.length ? ' · ' + m.need.join(', ') : '') : '필수 드릴 확인 필요'}`

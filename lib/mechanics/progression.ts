@@ -91,6 +91,8 @@ const followingDay = (on: string) => new Date(new Date(`${on}T00:00:00Z`).getTim
 export const skillPainToday = (p: SkillProgression | undefined, today: string) =>
   p?.evidence.some((e) => (e.on === today && e.during === 'pain') || (followingDay(e.on) === today && e.nextDay === 'pain')) ?? false;
 
+/** 통증 반응이 있어 진행을 멈춘 이유 — 다음 할 일(추천 요약)이 안전 이유로 알아보는 글 */
+export const SKILL_PAIN_REASON = '통증 반응이 있어 단계 진행을 보류해요.';
 export function readiness(p: SkillProgression, fault: string) {
   const element = p.elements.find((e) => e.fault === fault);
   const evidence = p.evidence
@@ -100,7 +102,7 @@ export function readiness(p: SkillProgression, fault: string) {
   let reason = '현재 단계의 필수 드릴을 먼저 수행해 주세요.';
   if (element?.finished) reason = '통합 단계의 자가 확인을 마쳤어요.';
   else if (evidence) {
-    if (evidence.during === 'pain' || evidence.nextDay === 'pain') reason = '통증 반응이 있어 단계 진행을 보류해요.';
+    if (evidence.during === 'pain' || evidence.nextDay === 'pain') reason = SKILL_PAIN_REASON;
     else if (evidence.quality !== 'yes') reason = '동작 목표를 유지했는지 확인하며 현재 단계를 연습해 주세요.';
     else if (element?.stage !== '기초' && evidence.transferred !== 'yes')
       reason = '같은 동작 신호를 실제 캐치볼에서도 유지했는지 확인해 주세요.';

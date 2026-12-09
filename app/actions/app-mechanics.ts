@@ -10,10 +10,12 @@ import { loadMechanicsPlay, type MechanicsPlay } from '@/lib/mechanics/play-load
  * 화면을 닫고 웹을 그리로 보낸다. anyway 는 웹 주소의 ?anyway=1 그대로('1' 일 때만 펼친다). /api/rpc/app-mechanics.loadAppMechanicsPlay 로 부른다.
  */
 export async function loadAppMechanicsPlay(
-  anyway: string | null
+  anyway: string | null,
+  /** 고른 검토 대체 짝 번호(?alt=, 쉼표로 여럿) — 옛 앱은 안 보낸다 */
+  alt: string | null = null
 ): Promise<({ ok: true } & MechanicsPlay) | { ok: false; to: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, to: '/login' };
   if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
-  return loadMechanicsPlay(user, anyway);
+  return loadMechanicsPlay(user, anyway, alt);
 }

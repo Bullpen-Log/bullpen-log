@@ -10,6 +10,7 @@ import { josa } from '@/lib/korean';
 import { MECHANICS_LEVELS, SESSIONS_PER_LEVEL, mechanicsLevel, type LevelKey } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_BUTTONS, MECHANICS_FOLD_TEXT, foldSession, isArmLoaded, labelOf } from '@/lib/mechanics/program';
 import { SKILL_STAGES } from '@/lib/mechanics/progression';
+import { nextSkillStep, recommendationSummary, sessionPhase } from '@/lib/mechanics/recommendation-summary';
 import type { MechanicsProgramView } from '@/lib/mechanics/load';
 import type { AppMechanicsProgramTab, AppSessionDrill } from '@/lib/mechanics/home-load';
 import { ExerciseMedia } from '~/armcare/parts';
@@ -156,6 +157,22 @@ export function MechanicsTraining({
   const pending = skill?.elements.find((e) => e.evidenceId && e.canRespond && !e.finished && (e.response == null || e.response === 'unknown')) ?? null;
   const startHref = anyway ? '/mechanics?anyway=1' : '/mechanics';
   const completed12 = program.week == null && !rx;
+  /* 지금 세션인가 · 오늘을 마친 뒤 열지 않은 다음 세션인가 — 웹과 같은 판정(완료 확인을 기다리는 세션 · 이미 연 세션은 지금 세션) */
+  const phase = sessionPhase({ finishedToday: program.finishedToday, canFinalize: program.canFinalize, activeAttempt: program.activeAttempt });
+  /*
+   * 추천 요약(MECHANICS-REC-CHRISTMAS r1 → r2) — 3D 처방 칸으로 들어온 드릴만 그 처방의 드릴로, 빠졌으면 까닭과 함께 일반 드릴로.
+   * 받아 둔 어제 값 · 12회 마침이면 안 그린다
+   */
+  const summary =
+    stale || completed12
+      ? null
+      : recommendationSummary({ focus: program.focus, level: program.level, items: open, folded, omissions: program.omissions ?? [], phase });
+  /* 단계 진행 처방의 다음 할 일 하나 — 안전 · 완료 확인이 먼저(진행 규칙 그대로) */
+  const step = stale || completed12 ? null : nextSkillStep({ focus: program.focus, canFinalize: program.canFinalize, safetyReason: painFold?.reason ?? null, omissions: program.omissions ?? [] });
+  /* 장비 때문에 빠진 칸이 모두 검토 대체 드릴로 채울 수 있을 때만 '대체 드릴로 하기'(하나라도 못 채우면 시작해도 막힌다) */
+  const omissions = program.omissions ?? [];
+  const offers = omissions.flatMap((o) => (o.alternative ? [{ ...o.alternative, forTitle: o.title }] : []));
+  const canSwap = offers.length > 0 && offers.length === omissions.length;
 
   let m: CardModel;
   if (stale)
@@ -188,10 +205,20 @@ export function MechanicsTraining({
               · {b}
             </Text>
           ))}
+          {canSwap
+            ? offers.map((o) => (
+                <Text key={o.pairId} style={[st.small, { color: c.muted }]}>
+                  같은 목표로 검토한 대체 · {o.forTitle} 대신 {o.title} · {o.tool}
+                </Text>
+              ))
+            : null}
         </View>
       ),
       tone: 'warn',
       primary: { label: '장비 확인', onPress: openGear },
+      secondary: canSwap
+        ? { label: '대체 드릴로 하기', onPress: () => go(`/mechanics?alt=${encodeURIComponent(offers.map((o) => o.pairId).join(','))}`) }
+        : null,
     };
   else if (painFold && folding)
     m =
@@ -215,7 +242,7 @@ export function MechanicsTraining({
       primary: { label: '반응 확인', onPress: () => setRespondOpen(true) },
       secondary: { label: '오늘 훈련 시작하기', onPress: () => go(startHref) },
     };
-  else if (program.finishedToday && savedNow === 0)
+  else if (phase === 'next')
     m = {
       eyebrow: dayText(program.lastFinish?.on ?? data.today),
       title: '오늘 훈련 끝',
@@ -257,10 +284,41 @@ export function MechanicsTraining({
       primary: { label: anyway ? MECHANICS_FOLD_BUTTONS.anyway : '시작하기', onPress: () => go(startHref) },
     };
 
-  const listTitle = program.finishedToday && savedNow === 0 && !program.canFinalize ? '다음 훈련' : '훈련 구성';
+  const listTitle = phase === 'next' ? '다음 훈련' : '훈련 구성';
   return (
     <View style={{ gap: 14 }}>
       <TodayCard m={m} c={c} />
+
+      {summary || step ? (
+        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float, gap: 6 }]}>
+          {summary ? (
+            <>
+              <Text style={[st.smallBold, { color: c.link }]}>{summary.eyebrow}</Text>
+              <Text accessibilityRole="header" style={[st.bodyBold, { color: c.ink }]}>
+                {summary.focusLabel}
+              </Text>
+              <Text style={[st.body, { color: c.ink }]}>{summary.reason}</Text>
+              <View style={{ gap: 2 }}>
+                {summary.drills.map((d, i) => (
+                  <Press key={d.guideId} onPress={() => setDetail(d)} accessibilityRole="button" accessibilityHint="드릴 상세를 열어요" style={st.textBtn}>
+                    <Text style={[st.smallBold, { color: c.ink }]}>
+                      {i + 1}. {d.title}
+                    </Text>
+                  </Press>
+                ))}
+                {summary.more > 0 ? <Text style={[st.small, { color: c.muted }]}>그 밖 {summary.more}개는 아래 목록에 있어요</Text> : null}
+              </View>
+            </>
+          ) : null}
+          {step ? (
+            <Text style={[st.smallBold, { color: step.kind === 'safety' ? c.warn : c.ink }]}>
+              <Text style={{ color: c.link }}>다음 할 일 · </Text>
+              {step.label ? `${step.label} · ` : ''}
+              {step.text}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* 오늘 장비 한 줄 — 바꾸기는 시트에서(실제 저장은 그대로) */}
       <Press onPress={openGear} disabled={stale} accessibilityRole="button" accessibilityHint="오늘 사용할 장비를 바꿔요" style={st.gear}>
@@ -282,7 +340,7 @@ export function MechanicsTraining({
           </View>
           <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
             {open.map((d, i) => {
-              const saved = done.has(d.guideId) && !(program.finishedToday && savedNow === 0);
+              const saved = done.has(d.guideId) && phase !== 'next';
               return (
                 <Press
                   key={d.guideId}

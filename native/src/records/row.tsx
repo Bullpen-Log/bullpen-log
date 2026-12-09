@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { RecordItem } from '@/lib/records/day-records';
 import type { SpeedUnit } from '@/lib/units';
 import { Icon } from '~/shell/icon';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 import { SURFACE, SPACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { detailOf, rowOf, timeText } from './model';
 import { WorkoutPreview } from './workout-preview';
@@ -53,7 +53,7 @@ export function TimelineRow({
       onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
       style={[!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, highlighted && { backgroundColor: withAlpha(c.link, 0.12) }]}
     >
-      <Press
+      <GlassPress c={c} soft radius={14}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ expanded }}
@@ -75,7 +75,7 @@ export function TimelineRow({
           <Text style={[styles.meta, { color: c.muted }]}>{[row.label, time].filter(Boolean).join(' · ')}</Text>
         </View>
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={c.muted} />
-      </Press>
+      </GlassPress>
       {expanded ? <InlineRecordDetail record={record} actions={actions} speed={speed} showWorkout={showWorkout} revision={revision} flat={flat} c={c} /> : null}
     </View>
   );
@@ -104,10 +104,10 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
       {actions.length ? (
         <View style={styles.actions}>
           {actions.map(({ label, onPress }) => (
-            <Press key={label} accessibilityRole="button" onPress={onPress} style={[styles.action, { borderColor: c.lineStrong }]}>
+            <GlassPress compact c={c} key={label} accessibilityRole="button" onPress={onPress} style={styles.action}>
               <Text style={[styles.actionText, { color: c.link }]}>{label}</Text>
               <Icon name="chevron-right" size={15} color={c.link} />
-            </Press>
+            </GlassPress>
           ))}
         </View>
       ) : null}
@@ -133,6 +133,6 @@ const styles = StyleSheet.create({
   note: { gap: 3 },
   noteText: { fontSize: 16, lineHeight: 24 },
   actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12 },
+  action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12 },
   actionText: { ...TYPE.buttonCompact, flexShrink: 1 },
 });
