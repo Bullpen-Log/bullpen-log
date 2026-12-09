@@ -1,29 +1,20 @@
-import type { BlurView as BlurViewType } from 'expo-blur';
-import { requireOptionalNativeModule } from 'expo-modules-core';
 import { type ComponentRef, type Ref } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedProps, useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useTheme, type Palette } from '~/lib/ui';
 import { useQuietSurface } from './chat-empty';
+import { drawerReveal } from './drawer-model';
+import { DrawerBlur } from './drawer-focus';
 import { drawerVeilFor } from './surface-model';
 import { CoachThreadList, type ThreadListDone } from './thread-list';
 
-const BlurView: typeof BlurViewType | null = requireOptionalNativeModule('ExpoBlur')
-  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-    (require('expo-blur') as typeof import('expo-blur')).BlurView
-  : null;
-
-/**
- * 코치 창 안 대화 목록 서랍(12-09, sinker-coach-reference-review) — 열기 · 닫기 순서는 coach/drawer-model.ts, 움직임 값 progress(0 닫힘 ~ 1 열림)는 부르는 쪽.
- * - 밑의 대화는 지우거나 다시 만들지 않고 그 자리에 둔 채 흐리고 조금 어둡게 덮는다(한 장의 흐림 면). 오른쪽에 흐린 대화가 조금 비친다.
- * - 목록 면은 불투명해 글과 누를 곳이 선명하다. 왼쪽에서 들어온다(움직임 줄이기면 그 자리에서 옅어지기만).
- * - 투명도 줄이기 · 대비 높이기 · 흐림 없는 앱: 흐림 대신 거의 불투명한 바탕색으로 덮어 밑의 글이 비치지 않게.
- * - 열린 동안 누름 · 화면 읽기 초점은 목록 안에만(밑의 대화 · 입력은 부르는 쪽이 숨긴다). 오른쪽 비친 곳을 누르거나 '나가기'면 목록만 닫는다.
- */
+/** One continuous wash across the coach sheet. Only the controls occupy the list's hit area. */
 export function ThreadDrawer({
   c,
   owner,
   progress,
+  closing,
   width,
   reduceMotion,
   onCancel,
@@ -36,6 +27,7 @@ export function ThreadDrawer({
   c: Palette;
   owner: string;
   progress: SharedValue<number>;
+  closing: boolean;
   width: number;
   reduceMotion: boolean;
   onCancel: () => void;
@@ -46,22 +38,41 @@ export function ThreadDrawer({
   titleRef: Ref<ComponentRef<typeof View>>;
 }) {
   const theme = useTheme();
-  const quiet = useQuietSurface(c) || !BlurView;
-  const veilLook = drawerVeilFor(quiet);
-  const veil = useAnimatedStyle(() => ({ opacity: progress.value }));
-  const panel = useAnimatedStyle(() =>
-    reduceMotion ? { opacity: progress.value, transform: [{ translateX: 0 }] } : { opacity: 1, transform: [{ translateX: -(width + 24) * (1 - progress.value) }] }
-  );
+  const { height: windowHeight } = useWindowDimensions();
+  const quiet = useQuietSurface(c) || !DrawerBlur;
+  const veil = drawerVeilFor(quiet);
+  const reveal = useDerivedValue(() => drawerReveal(progress.value, reduceMotion));
+  const backgroundBlur = useAnimatedProps(() => ({ intensity: reveal.value.backdrop }));
+  const foregroundBlur = useAnimatedProps(() => ({ intensity: reveal.value.focus }));
+  const wash = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const ink = useAnimatedStyle(() => ({
+    opacity: reveal.value.ink,
+    transform: [{ translateX: reveal.value.x }],
+  }));
+  const tint = theme === 'light' ? 'light' : 'dark';
+
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      {/* 밑의 대화 — 흐리고 조금 어둡게. 누르면 목록만 닫는다(화면 읽기에는 숨김: 목록 안 '닫기' 동작 · 나가기로) */}
-      <Animated.View style={[StyleSheet.absoluteFill, veil]}>
-        <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={onCancel}>
-          {veilLook.blur && BlurView ? <BlurView intensity={18} tint={theme === 'light' ? 'light' : 'dark'} style={StyleSheet.absoluteFill} /> : null}
-          {/* 투명도 줄이기 · 대비 높이기 · 흐림 없음 — 완전히 불투명한 바탕색(밑의 글 · 단추가 비치지 않는다) */}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.page, veilLook.alpha) }]} />
-        </Pressable>
-      </Animated.View>
+      <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={onCancel}>
+        {!veil.blur || !DrawerBlur ? <View style={[StyleSheet.absoluteFill, { backgroundColor: c.page }]} /> : <>
+          <DrawerBlur tint={tint} intensity={0} animatedProps={backgroundBlur} style={StyleSheet.absoluteFill} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}>
+            {/* The sheet animates its height on the UI thread. Paint the horizontal wash
+                to the window height so the first compact opening cannot leave a seam. */}
+            <Svg width="100%" height={windowHeight} viewBox="0 0 100 1" preserveAspectRatio="none" accessible={false}>
+              <Defs>
+                <LinearGradient id="listWash" x1="0%" x2="100%" y1="0%" y2="0%">
+                  <Stop offset="0%" stopColor={c.card} stopOpacity={0.98} />
+                  <Stop offset="38%" stopColor={c.page} stopOpacity={0.94} />
+                  <Stop offset="72%" stopColor={c.page} stopOpacity={0.78} />
+                  <Stop offset="100%" stopColor={c.page} stopOpacity={veil.alpha} />
+                </LinearGradient>
+              </Defs>
+              <Rect width={100} height={1} fill="url(#listWash)" />
+            </Svg>
+          </Animated.View>
+        </>}
+      </Pressable>
       <Animated.View
         accessibilityViewIsModal
         onAccessibilityEscape={onCancel}
@@ -69,18 +80,19 @@ export function ThreadDrawer({
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'escape') onCancel();
         }}
-        style={[
-          st.panel,
-          { width, backgroundColor: c.page, borderRightColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.12), boxShadow: `8px 0 28px ${withAlpha('#000000', theme === 'light' ? 0.16 : 0.42)}` },
-          panel,
-        ]}
+        style={[st.content, { width }, ink]}
       >
         <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} onClose={onCancel} onSettings={onSettings} bottomInset={bottomInset} onRename={onRename} titleRef={titleRef} />
       </Animated.View>
+      {closing && !reduceMotion && !quiet && DrawerBlur && (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+          <DrawerBlur tint={tint} intensity={0} animatedProps={foregroundBlur} style={StyleSheet.absoluteFill} />
+        </View>
+      )}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  panel: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRightWidth: StyleSheet.hairlineWidth, borderTopRightRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden', borderCurve: 'continuous' },
+  content: { position: 'absolute', left: 0, top: 0, bottom: 0 },
 });

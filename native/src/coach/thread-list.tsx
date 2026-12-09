@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
-import { TYPE, type Palette } from '~/lib/ui';
+import { TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
@@ -11,6 +11,7 @@ import { dropCoachThread } from './chat-cache';
 import { coachRpc } from './coach-rpc';
 import { useThreadActions } from './thread-actions';
 import { useCoachPanels } from './coach-panels';
+import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
 import { useThreadStore } from './thread-store';
 
@@ -117,8 +118,14 @@ export function CoachThreadList({
   ] });
 
   const drawer = variant === 'drawer';
+  const [showLoading, setShowLoading] = useState(!drawer);
+  useEffect(() => {
+    if (!drawer || list || error) return;
+    const timer = setTimeout(() => setShowLoading(true), 300);
+    return () => clearTimeout(timer);
+  }, [drawer, list, error]);
   const search = (
-    <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
+    <View style={[st.search, { backgroundColor: drawer ? withAlpha(c.ink, 0.055) : c.card, borderColor: drawer ? 'transparent' : c.line }]}>
       <Icon name="search" size={17} color={c.muted} />
       <TextInput
         value={query}
@@ -132,6 +139,24 @@ export function CoachThreadList({
       />
     </View>
   );
+
+  const rows = list ? (
+        <FlatList
+          style={{ flex: 1 }}
+          data={shown}
+          keyExtractor={(t) => t.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
+          ListEmptyComponent={
+            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '첫 질문을 보내면 여기에 대화가 쌓여요.'}</Text>
+          }
+          ListFooterComponent={list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
+          renderItem={({ item }) => (
+            <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
+          )}
+        />
+  ) : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -152,35 +177,17 @@ export function CoachThreadList({
         {search}
         {drawer ? null : <ActionButton label="새 대화" icon="pencil" onPress={startNew} />}
       </View>
-      {!list && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
+      {showLoading && !list && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
       {error ? (
         <View style={{ padding: 16, gap: 10 }}>
           <Text style={[TYPE.body, { color: c.danger }]}>{error}</Text>
           <ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setError(null); load(); }} />
         </View>
       ) : null}
-      {list ? (
-        <FlatList
-          style={{ flex: 1 }}
-          data={shown}
-          keyExtractor={(t) => t.id}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
-          ListEmptyComponent={
-            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '첫 질문을 보내면 여기에 대화가 쌓여요.'}</Text>
-          }
-          ListFooterComponent={list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
-          renderItem={({ item }) => (
-            <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
-          )}
-        />
-      ) : (
-        <View style={{ flex: 1 }} />
-      )}
+      {rows ? (drawer ? <DrawerRows c={c}>{rows}</DrawerRows> : rows) : <View style={{ flex: 1 }} />}
       {/* 서랍 — '새 대화'는 굴리기와 떨어진 밑에 고정 */}
       {drawer ? (
-        <View style={[st.pinned, { paddingBottom: 12 + bottomInset, borderTopColor: c.line }]}>
+        <View style={[st.pinned, { paddingBottom: 12 + bottomInset }]}>
           <Press accessibilityRole="button" accessibilityLabel="새 대화" onPress={startNew} style={[st.newChat, { backgroundColor: c.action }]}>
             <Icon name="pencil" size={16} color={c.onAction} />
             <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
@@ -196,7 +203,7 @@ export function CoachThreadList({
 function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palette; t: Row; open: boolean; unread: boolean; compact: boolean; onPress: () => void; onMenu: () => void }) {
   const when = activityLabel(t.lastActiveAt);
   return (
-    <View style={[st.row, open ? { backgroundColor: c.skyTint } : null]}>
+    <View style={[st.row, open && !compact ? { backgroundColor: c.skyTint } : null]}>
       <Press
         accessibilityRole="button"
         accessibilityLabel={`${t.title}, ${when}${unread ? ', 새 답' : ''}${t.record ? ', 기록 대화' : ''}`}
@@ -206,7 +213,7 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
         onLongPress={onMenu}
         style={[st.rowMain, compact ? st.rowCompact : null]}
       >
-        <View style={[st.dot, { backgroundColor: unread ? c.action : 'transparent' }]} />
+        <View style={[st.dot, { backgroundColor: unread ? c.action : 'transparent' }, compact && open && !unread && [st.selectedMark, { backgroundColor: c.link }]]} />
         {/* 제목은 두 줄까지 — 긴 제목도 무슨 대화인지 읽히게. 때 · 기록 대화는 그 밑 한 줄 */}
         <View style={{ flex: 1, gap: 2 }}>
           <Text numberOfLines={2} ellipsizeMode="tail" style={[TYPE.body, { color: c.ink, fontWeight: open || unread ? '700' : '500' }]}>
@@ -233,8 +240,9 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
   rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4, paddingVertical: 8 },
   rowCompact: { minHeight: 52, paddingVertical: 6 },
+  selectedMark: { width: 3, height: 17, marginHorizontal: 2.5 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  pinned: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  pinned: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 16, paddingTop: 10 },
   newChat: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 22 },
 });
