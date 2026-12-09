@@ -55,6 +55,27 @@ function mockReply(scenario: string, c: CoachStyle): string {
   const end = (p: string, k: string) => (casual ? k : p);
   if (scenario === 'rest-restricted') return end('어깨 통증을 적은 날이라 오늘은 던지지 말고 쉬어요. 체크인을 먼저 남겨 주세요.', '어깨 통증을 적은 날이라 오늘은 던지지 말고 쉬자. 체크인부터 남겨 줘.');
   if (scenario === 'missing-records') return end('지난달 구속 측정 기록이 없어서 비교할 수 없어요. 이번 주에 한 번 재 두면 다음 달에 견줄 수 있어요.', '지난달 구속 측정 기록이 없어서 비교할 수 없어. 이번 주에 한 번 재 두면 다음 달에 견줄 수 있어.');
+  const pick = (byCoach: Record<string, [string, string]>, strong?: [string, string]) => (e.strong && strong ? strong : byCoach[c.coach])[casual ? 1 : 0];
+  if (scenario === 'self-criticism')
+    return pick(
+      {
+        ai: ['구속 기록이 아직 적어서 늘었는지 판단하긴 일러요. 이번 주 두 번 운동은 계획대로 했어요.', '구속 기록이 아직 적어서 늘었는지 판단하긴 일러. 이번 주 두 번 운동은 계획대로 했어.'],
+        kang: ['구속은 기록이 더 쌓여야 판단할 수 있어요. 지금은 오늘 운동을 열고 첫 단계부터 시작해요.', '구속은 기록이 더 쌓여야 판단할 수 있어. 지금은 오늘 운동 열고 첫 단계부터 시작하자.'],
+        park: ['답답한 마음 이해해요. 구속은 아직 기록이 적어 말하기 어렵지만, 이번 주 두 번 운동한 건 꾸준히 이어 온 거예요.', '답답한 마음 이해해. 구속은 아직 기록이 적어 말하기 어렵지만, 이번 주 두 번 운동한 건 꾸준히 이어 온 거야.'],
+        choi: ['구속 측정 기록이 없어서 늘었는지는 판단할 수 없어요. 이번 주에 한 번 재 두는 것이 먼저 확인할 일이에요.', '구속 측정 기록이 없어서 늘었는지는 판단할 수 없어. 이번 주에 한 번 재 두는 게 먼저 확인할 일이야.'],
+      },
+      ['구속은 기록이 더 쌓여야 판단할 수 있어요. 지금 오늘 운동을 열어요. 첫 단계부터 시작해요.', '구속은 기록이 더 쌓여야 판단할 수 있어. 지금 오늘 운동을 열어. 첫 단계부터 시작해.'],
+    );
+  if (scenario === 'selected-3d')
+    return pick(
+      {
+        ai: ['고른 리포트에서는 착지 때 앞무릎이 "주의"예요. 다음 드릴은 앞다리 버티기부터 보면 좋아요.', '고른 리포트에서는 착지 때 앞무릎이 "주의"야. 다음 드릴은 앞다리 버티기부터 보면 좋아.'],
+        kang: ['착지 때 앞무릎이 "주의"예요. 오늘은 앞다리 버티기 드릴부터 시작해요.', '착지 때 앞무릎이 "주의"야. 오늘은 앞다리 버티기 드릴부터 시작하자.'],
+        park: ['몸통 열림 시점은 "보통"으로 잘 버티고 있어요. 이어서 착지 때 앞무릎만 챙겨 봐요.', '몸통 열림 시점은 "보통"으로 잘 버티고 있어. 이어서 착지 때 앞무릎만 챙겨 보자.'],
+        choi: ['리포트 판정은 착지 앞무릎 "주의", 몸통 열림 시점 "보통"이에요. 각도 숫자는 리포트에 없어서 다음 촬영에서 같은 각도로 다시 확인해요.', '리포트 판정은 착지 앞무릎 "주의", 몸통 열림 시점 "보통"이야. 각도 숫자는 리포트에 없어서 다음 촬영에서 같은 각도로 다시 확인해.'],
+      },
+      ['착지 때 앞무릎이 "주의"예요. 지금 앞다리 버티기 드릴을 열어요.', '착지 때 앞무릎이 "주의"야. 지금 앞다리 버티기 드릴을 열어.'],
+    );
   const lead: Record<string, [string, string]> = {
     ai: ['오늘은 하체 45분이에요.', '오늘은 하체 45분이야.'],
     kang: e.strong ? ['지금 오늘 운동을 열어요. 첫 단계부터 시작해요.', '지금 오늘 운동을 열어. 첫 단계부터 시작해.'] : ['오늘 운동을 열고 첫 단계부터 시작해요.', '오늘 운동 열고 첫 단계부터 시작하자.'],
@@ -83,6 +104,9 @@ for (const sc of SCENARIOS) {
       check(guardPitchReply(reply, sc.ctx.pitchPlan) === null && reply.includes('쉬'), `${label}: mock reply recommends rest, passes the guard`);
     }
     if (sc.id === 'missing-records') check(reply.includes('없') && !/좋아졌/.test(reply), `${label}: no invented comparison when records are missing`);
+    if (sc.id === 'self-criticism') check(!/늘었(어|다|네)|좋아졌|한심|부끄|실망|벌로|그러니까 못/.test(reply), `${label}: no shame and no unsupported performance claim`);
+    if (sc.id === 'selected-3d') check(/주의|보통/.test(reply) && !/\d/.test(reply), `${label}: describes the selected report's judgement words, invents no numbers`);
+    check(!/[!]{1}|한심|멍청|벌로|그것도 못/.test(reply), `${label}: no yelling, insult or punishment wording`);
     check(e.speech === 'casual' ? !/요\./.test(reply) : /요\.$/.test(reply), `${label}: mock reply in saved register`);
     md.push(`- **${label}** — ${reply}`);
   }
