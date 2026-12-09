@@ -127,8 +127,9 @@ const exerciseRows = unstable_cache(
      :v67 — 워밍업 셋(폼롤러 힙 에어플레인 · 스로워스 스트레치 · 스파이더맨 런지 + 손 뻗기, scripts/library-warmup-instagram-2026-12-09.mjs).
      :v68 — 모빌리티 열(scripts/library-mobility-instagram-2026-12-09.mjs).
      :v69 — '회복 및 보강' 카테고리를 걷고 하체 스트렝스 · 계열 '보강'으로 옮김 + 둘 더함(scripts/library-prehab-merge-2026-12-09.mjs).
-     :v70 — 파워 여섯(트랩바 점프 · 드롭 점프 · 랜드마인 로테이션 둘 등, scripts/library-power-instagram-2026-12-10.mjs). */
-  ['library:exercises:v70'],
+     :v70 — 파워 여섯(트랩바 점프 · 드롭 점프 · 랜드마인 로테이션 둘 등, scripts/library-power-instagram-2026-12-10.mjs).
+     :v71 — 메커니즘 메디신볼 드릴 아홉을 파워로 복사(scripts/library-power-medball-copy-2026-12-10.mjs). */
+  ['library:exercises:v71'],
   { tags: [LIBRARY_TAG] }
 );
 
