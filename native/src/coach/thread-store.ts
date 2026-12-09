@@ -30,6 +30,17 @@ function makeStore() {
     subs.forEach((fn) => fn());
   };
 
+  const forgetKey = (k: ThreadKey) => {
+    drafts.delete(k);
+    unsaved.delete(k);
+    sources.delete(k);
+    unread.delete(k);
+    for (const [id, s] of sends) if (s.key === k) sends.delete(id);
+    if (open === k) open = null;
+    if (lastViewed === k) lastViewed = null;
+    changed();
+  };
+
   return {
     /** 바뀔 때마다 늘어나는 번호 — 화면이 useSyncExternalStore 로 다시 그린다 */
     version: () => v,
@@ -138,15 +149,14 @@ function makeStore() {
       changed();
     },
     /** 지운 대화 — 쓰던 글 · 보내는 중 · 표시를 모두 버린다 */
-    forget(k: ThreadKey) {
-      drafts.delete(k);
-      unsaved.delete(k);
-      sources.delete(k);
-      unread.delete(k);
-      for (const [id, s] of sends) if (s.key === k) sends.delete(id);
-      if (open === k) open = null;
-      if (lastViewed === k) lastViewed = null;
-      changed();
+    forget: (k: ThreadKey) => forgetKey(k),
+    /**
+     * 지워진 메인(AI 끄기 · 다른 기기)에 쓰던 글을 새 메인으로 옮기고 옛 번호는 잊는다(R2) — 새 메인에 이미 쓴 글이 있으면 그 글을 두고 옮기지 않는다
+     */
+    moveDraft(from: ThreadKey, to: ThreadKey) {
+      const text = drafts.get(from);
+      if (text?.trim() && !drafts.get(to)?.trim()) drafts.set(to, text);
+      forgetKey(from);
     },
     unread: (k: ThreadKey) => unread.has(k),
     subscribe(fn: () => void): () => void {
@@ -211,4 +221,25 @@ export function pickOpenThread(i: {
 /** 제안 칩을 눌렀을 때 — 쓰던 글이 있으면 바꾸기 전에 묻는다(보내지는 않는다) */
 export function suggestionAction(draft: string): 'insert' | 'confirm' {
   return draft.trim() ? 'confirm' : 'insert';
+}
+
+/** 지워진 메인을 새로 받는 횟수 상한(R2) — 그 뒤에도 사라지면 새 초안(끝없이 다시 고르지 않는다) */
+export const MAIN_RECOVER_MAX = 2;
+
+/**
+ * 열려던 대화가 서버에 없을 때(R2) — 주제 대화면 메인은 그대로(화면이 메인을 연다). 메인이면 서버가 함께 준 지금 메인으로 옮긴다.
+ * 서버가 같은 번호를 다시 주거나 · 메인을 안 주거나 · 상한을 넘으면 메인을 비운다(화면은 새 초안). tries 는 메인을 제대로 불러오면 0 으로 돌린다.
+ */
+export function recoverMissing(i: { key: string; main: string | null; serverMain: string | null; tries: number }): { main: string | null; tries: number } {
+  if (i.key !== i.main) return { main: i.main, tries: i.tries };
+  if (i.serverMain && i.serverMain !== i.key && i.tries < MAIN_RECOVER_MAX) return { main: i.serverMain, tries: i.tries + 1 };
+  return { main: null, tries: i.tries };
+}
+
+/** 목록 줄(R2) — 서버가 준 메인은 늘 맨 위에 고정, 주제 대화는 받은 차례대로 · 찾기 글로 주제만 거른다. noMatch — 메인만 남고 맞는 주제가 없다 */
+export function listRowsOf<T extends { main: boolean; title: string }>(list: readonly T[] | null, query: string): { main: T | null; rows: T[]; noMatch: boolean } {
+  const q = query.trim().toLocaleLowerCase();
+  const main = (list ?? []).find((t) => t.main) ?? null;
+  const topics = (list ?? []).filter((t) => t !== main && (!q || t.title.toLocaleLowerCase().includes(q)));
+  return { main, rows: main ? [main, ...topics] : topics, noMatch: !!main && !!q && !topics.length };
 }

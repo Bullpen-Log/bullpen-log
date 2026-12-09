@@ -15,7 +15,7 @@ import { useCoachPanels } from './coach-panels';
 import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
 import { CoachGlassButton, CoachGlassFace, GLASS_PAIR_CELL } from './coach-glass';
-import { useThreadStore } from './thread-store';
+import { listRowsOf, useThreadStore } from './thread-store';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type Row = List['threads'][number];
@@ -86,10 +86,8 @@ export function CoachThreadList({
 
   const open = store.open();
   const q = query.trim().toLocaleLowerCase();
-  /* 메인 대화(2026-12-09)는 늘 맨 위에 고정 — 찾는 중에도 돌아갈 수 있게. 주제 대화는 그 밑에 최근 순 · 찾기 */
-  const mainRow = (list ?? []).find((t) => t.main) ?? null;
-  const topics = (list ?? []).filter((t) => t !== mainRow && (!q || t.title.toLocaleLowerCase().includes(q)));
-  const shown = mainRow ? [mainRow, ...topics] : topics;
+  /* 메인 대화(2026-12-09)는 늘 맨 위에 고정 — 찾는 중에도 돌아갈 수 있게. 주제 대화는 그 밑에 서버가 준 차례(최근 순) · 찾기(coach/thread-store.ts listRowsOf) */
+  const { main: mainRow, rows: shown, noMatch } = listRowsOf(list, query);
 
   const leaveDraft = (then: () => void) => {
     const cur = store.open();
@@ -161,7 +159,7 @@ export function CoachThreadList({
           }
           ListFooterComponent={
             <>
-              {mainRow && q && !topics.length ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>검색 결과가 없어요.</Text> : null}
+              {noMatch ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>검색 결과가 없어요.</Text> : null}
               {!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : null}
             </>
           }

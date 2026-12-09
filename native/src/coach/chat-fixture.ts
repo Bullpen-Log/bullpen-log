@@ -10,9 +10,11 @@ export type CoachFixture = 'empty' | 'history';
  * 서버 대신 이 기기 메모리의 시험 대화(coach/chat-fixture-local.ts)가 답한다. 공유 DB · AI 를 부르지 않는다.
  * local: 대화 여러 개(긴 제목 · 기록 대화) · local-empty: 대화 없음 · local-consent: 동의 전 · local-limit: 남은 마디 1
  * local-save-fail: local 과 같고, 코치 설정의 첫 저장만 신호 끊김처럼 실패한다(다시 시도는 된다 — 2026-12-09 내 코치 확인용)
+ * local-stale-main: local 과 같고, 메인에 처음 보낼 때 다른 기기에서 AI 를 껐다 켠 것처럼 메인이 새 번호가 된다(R2)
+ * local-many: 오래된 메인 + 더 새 주제 대화 205개(R2 — 목록 상한 200 안에 메인 자리)
  */
-export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit' | 'local-save-fail';
-const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit', 'local-save-fail'];
+export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit' | 'local-save-fail' | 'local-stale-main' | 'local-many';
+const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit', 'local-save-fail', 'local-stale-main', 'local-many'];
 
 const dev = () => typeof __DEV__ !== 'undefined' && __DEV__;
 export const coachFixtureOf = (param: string | undefined): CoachFixture | null => (dev() && (param === 'empty' || param === 'history') ? param : null);

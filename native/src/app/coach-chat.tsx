@@ -37,7 +37,7 @@ import { useThreadActions } from '~/coach/thread-actions';
 import { CoachPanels, useCoachPanels } from '~/coach/coach-panels';
 import { CoachSettingsContent } from '~/coach/settings-content';
 import { RecordBand, ThreadHeader } from '~/coach/thread-header';
-import { pickOpenThread, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
+import { pickOpenThread, recoverMissing, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -60,6 +60,8 @@ type Shown = { key: string; saved: boolean; title: string; source: ThreadSource 
 const NO_GESTURE = Gesture.Native();
 
 const WEAK = '신호가 약해 대화를 불러오지 못했어요.';
+/** 옛 서버의 '없는 대화' 글 — 새 서버는 missing 으로 알린다(R2) */
+const GONE_ERROR = '이 대화는 지워졌어요.';
 /** 큰 글씨 — 낮은 창에 첫 화면이 다 들지 않으면 처음부터 높은 창으로(같은 창, coach/surface.tsx) */
 const BIG_TEXT = 1.35;
 
@@ -198,6 +200,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const positioned = useRef(false);
   /* 메인 대화 번호(2026-12-09, 서버가 대화 목록과 함께 준다) — 코치 단추로 열면 이 대화, 열린 대화를 지우면 여기로 돌아온다 */
   const mainId = useRef<string | null>(null);
+  /* 지워진 메인을 새로 받은 횟수(R2, coach/thread-store.ts recoverMissing) — 메인을 제대로 불러오면 0 */
+  const mainTries = useRef(0);
   /* 시험 대화의 화면 열쇠 */
   const seq = useRef(0);
 
@@ -252,11 +256,25 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       if (store.open() !== k) return;
       if (!r) return setFailed(WEAK);
       if (!r.ok) {
-        /* 그새 지워진 대화(다른 기기 · 30일) — 잊고 새 초안으로 */
+        /* 막힘(코치 전 · 접근)은 대화를 잊지 않고 알린다 — 없는 대화만 잊는다(R2). 옛 서버는 '없음' 표시가 없어 지워짐 글로 가른다 */
+        const flag = (r as { missing?: unknown }).missing;
+        const missing = typeof flag === 'boolean' ? flag : r.error === GONE_ERROR;
+        if (!missing) return setFailed(r.error);
+        /*
+         * 그새 지워진 대화(다른 기기 · 30일 · AI 끄기 뒤 옛 메인) — 잊는다. 메인이었으면 서버가 함께 준 지금 메인으로 한 번에 옮기고(쓰던 글도),
+         * 같은 번호를 다시 주거나 상한을 넘으면 메인을 비워 새 초안으로(끝없이 다시 고르지 않는다)
+         */
+        const wasMain = k === mainId.current;
+        const next = recoverMissing({ key: k, main: mainId.current, serverMain: r.mainId ?? null, tries: mainTries.current });
+        mainId.current = next.main;
+        mainTries.current = next.tries;
         dropCoachThread(owner, k);
-        store.forget(k);
+        /* 쓰던 글은 메인끼리만 옮긴다 — 지워진 주제 대화의 글은 예전처럼 버린다 */
+        if (wasMain && next.main) store.moveDraft(k, next.main);
+        else store.forget(k);
         return;
       }
+      if (k === mainId.current) mainTries.current = 0;
       /* 답을 못 받고 끊겼지만 서버에는 저장된 보내기 — '보내지 못했어요' 줄을 지운다(같은 말이 두 번 보이지 않게) */
       store.settle(k, r.savedRequests);
       store.markSaved(k);
@@ -510,6 +528,23 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const src = newThread ? store.sourceOf(k) : null;
     try {
       const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
+      if ('blocked' in r && r.gone && k === mainId.current && r.mainId && r.mainId !== k) {
+        /*
+         * 다른 기기에서 AI 를 껐다 켜서 이 메인이 지워졌다(R2) — 보낸 글을 입력칸으로 돌려 새 메인으로 옮기고 연다(저절로 다시 보내지 않는다).
+         * 보던 대화가 따로 있으면 메인 번호와 글만 옮긴다
+         */
+        store.failSend(requestId);
+        store.takeBack(requestId);
+        const fresh = r.mainId;
+        const viewing = store.open() === k;
+        mainId.current = fresh;
+        mainTries.current = 0;
+        dropCoachThread(owner, k);
+        store.moveDraft(k, fresh);
+        if (viewing) store.setOpen(fresh);
+        toast('메인 대화가 새로 시작됐어요. 쓰던 글은 그대로 두었어요.');
+        return;
+      }
       if ('blocked' in r && r.pending) {
         /* 같은 보내기가 아직 답을 쓰는 중 — 못 보낸 줄로 남겨 같은 번호로 다시 보내게(두 번째 AI 부르기 없이 저장된 답을 받는다) */
         store.failSend(requestId);

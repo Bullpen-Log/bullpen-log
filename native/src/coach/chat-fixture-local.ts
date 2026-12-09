@@ -8,7 +8,7 @@ import type {
   setCoachStyle,
 } from '@/app/actions/coach-chat';
 import { COACH_IDS, COACH_NAMES, DEFAULT_STYLE, SPEECH_LABELS, applyStylePatch, effectiveStyle, readStylePatch, stylePreview, type CoachStyle } from '@/lib/coach/style';
-import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
+import { readSource, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
 import { onCoachLocalReset, type CoachLocal } from './chat-fixture';
 
 /**
@@ -18,6 +18,8 @@ import { onCoachLocalReset, type CoachLocal } from './chat-fixture';
  * - 기록: velocity · fx-velocity-1019 → '10월 19일 구속 측정 · 2구'(이 시험 기록의 값), 그 밖의 id → 확인할 수 없음.
  * - 2026-12-09 메인 대화 · 내 코치: 서버와 같은 규칙으로 메인을 고른다(가장 최근 그냥 대화, 없으면 빈 메인). 답은 보낼 때의 코치 · 말투로 만든
  *   '[시험 답 · 코치 · 말투]' 한 줄(서버 미리보기 글 — AI 아님). local-save-fail 은 코치 설정 첫 저장만 실패한다.
+ * - 2026-12-09 R2: AI 끄기는 서버처럼 모든 대화(메인까지)를 지운다 — 다음에 읽으면 새 번호의 빈 메인. 없는 대화를 읽거나 보내면 '없음' + 지금 메인 번호.
+ *   local-stale-main: 메인에 처음 보낼 때 '다른 기기에서 AI 를 껐다 켠' 것처럼 메인을 새 번호로 바꾼다. local-many: 오래된 메인 + 더 새 주제 대화 205개(목록 상한 200).
  */
 type ThreadsResult = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type ThreadResult = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: true }>;
@@ -83,10 +85,24 @@ function longThread(now: number): Thread {
   };
 }
 
+function manyTopics(now: number): Thread[] {
+  return Array.from({ length: 205 }, (_, i) => ({
+    id: ids(1000 + i),
+    title: `주제 대화 ${String(i + 1).padStart(3, '0')}`,
+    kind: 'chat' as const,
+    lastActiveAt: now - (i + 1) * 60_000,
+    source: null,
+    unreadIds: [],
+    messages: [msg(`${ids(1000 + i)}-m1`, 'user', `주제 ${i + 1}`), msg(`${ids(1000 + i)}-m2`, 'coach', '시험 답이에요.')],
+  }));
+}
+
 function scene(f: CoachLocal) {
   const now = Date.now();
   const threads: Thread[] =
-    f === 'local' || f === 'local-save-fail'
+    f === 'local-many'
+      ? [{ ...longThread(now), lastActiveAt: now - 40 * 86_400_000, main: true }, ...manyTopics(now)]
+      : f === 'local' || f === 'local-save-fail' || f === 'local-stale-main'
       ? [
           longThread(now),
           {
@@ -120,6 +136,12 @@ function scene(f: CoachLocal) {
     seq: 0,
     style: { ...DEFAULT_STYLE, speech: { ...DEFAULT_STYLE.speech } } as CoachStyle,
     failSave: f === 'local-save-fail',
+    /** 다른 기기에서 AI 를 껐다 켤 차례(local-stale-main — 메인에 처음 보낼 때 한 번) */
+    staleOnSend: f === 'local-stale-main',
+    /** 메인 세대 — AI 끄기마다 새 번호의 메인 */
+    mainGen: 0,
+    /** 없는 대화를 읽은 횟수(진단 — 끝없이 다시 고르는지 Metro 로그로 본다) */
+    missingLoads: 0,
   };
 }
 
@@ -133,7 +155,7 @@ function ensureMain(): Thread {
     cand.main = true;
     return cand;
   }
-  const t: Thread = { id: ids(500), title: MAIN_TITLE, kind: 'chat', lastActiveAt: Date.now(), source: null, messages: [], unreadIds: [], main: true };
+  const t: Thread = { id: ids(500 + state.mainGen), title: MAIN_TITLE, kind: 'chat', lastActiveAt: Date.now(), source: null, messages: [], unreadIds: [], main: true };
   state.threads.push(t);
   return t;
 }
@@ -153,6 +175,12 @@ const find = (id: unknown) => state.threads.find((t) => t.id === id) ?? null;
 const recordOf = (s: ThreadSource | null) => (s ? (s.kind === 'velocity' && s.id === RECORD_ID ? { ok: true as const, label: RECORD_LABEL } : { ok: false as const }) : null);
 const general = () => ({ consented: state.consented, consent: CONSENT, block: state.left > 0 ? null : BLOCK_LIMIT, left: state.left, nudges: true });
 
+/** 서버 dropAllThreads 와 같다 — 모든 대화(메인까지) · 마디를 지우고 다음 메인은 새 번호 */
+function dropAll() {
+  state.threads = [];
+  state.mainGen++;
+}
+
 /** coach-chat 서버 동작 하나 — 같은 이름 · 같은 인자 · 같은 모양 */
 export async function localCoachCall(action: string, args: unknown[]): Promise<unknown> {
   const name = action.replace(/^coach-chat\./, '');
@@ -167,14 +195,23 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
         ...general(),
         mainId: main.id,
         style: viewOf(state.style),
-        threads: [...state.threads]
-          .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+        /* 서버와 같은 규칙 — 메인 자리를 따로 남기고 200개까지(lib/coach/thread-rules.ts withMainSlot) */
+        threads: withMainSlot(
+          main,
+          [...state.threads].filter((t) => t !== main).sort((a, b) => b.lastActiveAt - a.lastActiveAt || a.id.localeCompare(b.id)),
+        )
           .map((t) => ({ id: t.id, title: label(t), kind: t.kind, lastActiveAt: new Date(t.lastActiveAt).toISOString(), unread: t.unreadIds.length, record: t.source != null, main: !!t.main })),
       } satisfies ThreadsResult;
     }
     case 'loadCoachThread': {
+      /* 서버처럼 먼저 메인을 고르거나 만든다(adoptLoose) — 없는 대화면 '없음' + 지금 메인 번호 */
+      const main = ensureMain();
       const t = find(args[0]);
-      if (!t) return { ok: false, error: '이 대화는 지워졌어요.' };
+      if (!t) {
+        state.missingLoads++;
+        console.warn(`[local coach] missing thread ${String(args[0]).slice(-4)} · load #${state.missingLoads}`);
+        return { ok: false, error: '이 대화는 지워졌어요.', missing: true, mainId: main.id };
+      }
       return {
         ok: true,
         ...general(),
@@ -227,6 +264,7 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
       return { ok: true };
     case 'revokeCoachAi':
       state.consented = false;
+      dropAll();
       return { ok: true };
     case 'clearCoachChat': {
       const main = ensureMain();
@@ -272,7 +310,15 @@ async function send(args: unknown[]): Promise<SendResult> {
   }
   if (state.left <= 0) return { ok: true, blocked: BLOCK_LIMIT };
   const now = Date.now();
+  /* local-stale-main — 메인에 처음 보낼 때, 그 사이 다른 기기에서 AI 를 껐다 켠 것처럼 메인을 새 번호로 */
+  const current = find(opts.threadId);
+  if (state.staleOnSend && current?.main) {
+    state.staleOnSend = false;
+    dropAll();
+    ensureMain();
+  }
   let t = find(opts.threadId);
+  if (!t && !opts.newThread) return { ok: true, blocked: '이 대화는 지워졌어요.', gone: true, mainId: ensureMain().id };
   if (!t) {
     t = { id: opts.threadId ?? ids(900 + ++state.seq), title: titleFromText(said), kind: 'chat', lastActiveAt: now, source: readSource(args[1]), messages: [], unreadIds: [] };
     state.threads.push(t);
