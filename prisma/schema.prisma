@@ -214,6 +214,7 @@ model User {
   coachLogs         CoachLog[]
   coachMessages     CoachMessage[]
   coachThreads      CoachThread[]
+  coachClearedRequests CoachClearedRequest[]
   coachGoal         CoachGoal?
   guardianConsent   GuardianConsent?
 }
@@ -287,6 +288,10 @@ model CoachProfile {
   startedAt DateTime?
   /// 코치가 먼저 말 걸기(자비스 3단계 — 목표 · 통증 알림, lib/coach/nudge.ts) 켬 · 끔
   nudges    Boolean   @default(true)
+  /// 계정의 코치 · 코치마다 말투 · 김강단 강한 표현(2026-12-09, lib/coach/style.ts) — 비어 있으면 AI 코치 · 존댓말
+  style     Json?
+  /// 대화 지우기 세대(2026-12-09 R2) — 모두 지우기 · AI 끄기마다 1 올린다. 보내기가 시작할 때 읽고 자리 · 저장 때 다시 봐서, 그 사이 지웠으면 늦은 답을 저장하지 않는다
+  chatGen   Int       @default(0)
   updatedAt DateTime  @updatedAt
 }
 
@@ -310,6 +315,18 @@ model CoachWeek {
 }
 
 /// AI 호출 한 번(6단계 — 하루 30번 · 월 비용 상한을 줄 세기로). 글은 안 담는다.
+/// 지운 대화의 보내기 번호(2026-12-09 R2, lib/coach/threads.ts) — 대화를 지우거나 지운 뒤라 막은 보내기의 번호. 같은 번호로 다시 보내도 자리를 잡거나 저장하지 않는다.
+/// 마디 · 비용 기록(CoachLog)과 따로 둔다(하루 마디 수 · 비용 셈은 그대로). 30일 지나면 매일 정리(pruneThreads)가 지운다
+model CoachClearedRequest {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  createdAt DateTime @default(now())
+
+  @@id([userId, requestId])
+  @@index([createdAt])
+}
+
 model CoachLog {
   id        String   @id @default(uuid())
   userId    String
@@ -327,6 +344,10 @@ model CoachLog {
   createdAt DateTime @default(now())
   /// 이 자리를 잡은 보내기 번호(2026-12-07 대화 여러 개) — 같은 번호가 아직 답을 쓰는 중이면 두 번째 자리를 잡지 않는다
   requestId String?
+  /// 자리를 잡은 보내기의 대화 · 그때의 지우기 세대(2026-12-09 R2, lib/coach/threads.ts ClearMark) — 지운 뒤 같은 번호로 다시 보내면 저장하지 않는다
+  threadId  String?
+  chatGen   Int?
+  threadGen Int?
 
   @@index([userId, createdAt])
   @@index([userId, requestId])
@@ -374,6 +395,10 @@ model CoachThread {
   kind         String         @default("chat")
   /// 기록 연결 { kind, id, jobId } — 이름표는 저장하지 않고 열 때 서버가 다시 만든다
   source       Json?
+  /// 메인 대화면 그 사람의 userId(2026-12-09, lib/coach/threads.ts ensureMain) — 유일 열쇠라 사람마다 메인은 하나뿐. 주제 대화 · 옛 대화는 비어 있다
+  mainOf       String?        @unique
+  /// 이 대화를 비운 세대(2026-12-09 R2) — 메인 비우기마다 1 올린다(주제 대화는 지우면 줄째 사라진다)
+  clearGen     Int            @default(0)
   createdAt    DateTime       @default(now())
   lastActiveAt DateTime       @default(now())
   messages     CoachMessage[]

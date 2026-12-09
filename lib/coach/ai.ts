@@ -4,6 +4,7 @@ import { COACH_SYSTEM_BLOCK, claimsCard } from '@/lib/coach/ai-prompt';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
+import { systemBlocks } from '@/lib/coach/style';
 
 /**
  * 코치 AI 부르기(docs/designs/ai-coach.md 10-6 U39 · U40) — 서버에서만(앱 → rpc → 서버 → Anthropic). 열쇠는 Vercel 환경변수 ANTHROPIC_API_KEY.
@@ -69,8 +70,16 @@ export function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.B
 /**
  * 한 마디 — 도구를 쓰면 실행해 결과를 돌려주고 다시 묻는다(MAX_TOOL_ROUNDS 번까지, 그 뒤엔 도구 없이 답을 맺게). 비용은 모든 되돌기를 더한다.
  * 생각 블록이 섞인 앞 응답은 그대로 돌려준다(도구 되돌기 규칙).
+ * styleRule(2026-12-09, lib/coach/style.ts) — 보내기를 시작할 때 서버가 정한 이 계정의 코치 규칙 글. 모든 되돌기에 같은 값을 쓴다. 빈 글이면 지금과 같은 요청.
  */
-export async function chatTurn(history: readonly ChatLine[], context: string, text: string, box: Toolbox, stillAllowed?: () => Promise<boolean>): Promise<ChatTurn> {
+export async function chatTurn(
+  history: readonly ChatLine[],
+  context: string,
+  text: string,
+  box: Toolbox,
+  stillAllowed?: () => Promise<boolean>,
+  styleRule = ''
+): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
   if (fake) return fake;
@@ -78,6 +87,8 @@ export async function chatTurn(history: readonly ChatLine[], context: string, te
   let model = COACH_MODEL_CHAT;
   const usage: AiUsage = {};
   const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [...turnsOf(history), { role: 'user', content: `${context}\n\n[사용자 말]\n${text}` }];
+  /* 공통 시스템 글(캐시) + 이 계정의 코치 규칙(따로, 캐시 밖) — 되돌기 동안 바뀌지 않는다 */
+  const system = systemBlocks(COACH_SYSTEM_BLOCK, styleRule);
   /* 도구를 부르기 전에 쓴 글 — 답을 먼저 쓰고 도구를 부른 뒤 글 없이 끝내는 일이 있어(실제 호출 11-20, 36상황 중 3) 그때 답으로 쓴다 */
   let earlier = '';
   /* 글 없이 끝난 응답은 한 번만 다시 묻는다(같은 요청 — 실제 호출 11-20 에 생각만 하고 글 없이 끝난 일이 36상황 중 3) */
@@ -102,7 +113,7 @@ export async function chatTurn(history: readonly ChatLine[], context: string, te
         /* 도구 목록 + 규칙 글 + 지식 카드 — 모든 사용자가 같아 여기 캐시 표시(도구가 system 앞에 붙어 같이 캐시된다) */
         tools: TOOL_DEFS,
         tool_choice: { type: last ? 'none' : 'auto' },
-        system: [{ type: 'text', text: COACH_SYSTEM_BLOCK, cache_control: { type: 'ephemeral' } }],
+        system,
         messages,
         output_config: { effort: 'low' },
         /* 캐시 표시는 고정 덩이 끝(system) · 지난 마디 끝(turnsOf) 둘 — usage.cache_read_input_tokens 로 확인 */

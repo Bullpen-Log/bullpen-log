@@ -37,7 +37,7 @@ import { useThreadActions } from '~/coach/thread-actions';
 import { CoachPanels, useCoachPanels } from '~/coach/coach-panels';
 import { CoachSettingsContent } from '~/coach/settings-content';
 import { RecordBand, ThreadHeader } from '~/coach/thread-header';
-import { pickOpenThread, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
+import { pickOpenThread, recoverMissing, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -53,12 +53,15 @@ type ThreadData = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: tru
 type General = Pick<Chat, 'consented' | 'consent' | 'block' | 'left' | 'nudges'>;
 type RecordState = { ok: true; label: string } | { ok: false } | null;
 /** 지금 보이는 대화 하나 — key 는 대화 번호(초안도 번호가 있다) */
-type Shown = { key: string; saved: boolean; title: string; source: ThreadSource | null; record: RecordState; messages: Msg[]; unreadIds: string[] };
+/** main — 메인 대화(2026-12-09): 이름이 늘 '메인 대화' · 이름 바꾸기 없음 · 지우기는 비우기 */
+type Shown = { key: string; saved: boolean; title: string; source: ThreadSource | null; record: RecordState; messages: Msg[]; unreadIds: string[]; main?: boolean };
 
 /** 창 밖에서 그려질 일은 없지만(늘 CoachSurface 안) 굴리기 감지기가 비지 않게 */
 const NO_GESTURE = Gesture.Native();
 
 const WEAK = '신호가 약해 대화를 불러오지 못했어요.';
+/** 옛 서버의 '없는 대화' 글 — 새 서버는 missing 으로 알린다(R2) */
+const GONE_ERROR = '이 대화는 지워졌어요.';
 /** 큰 글씨 — 낮은 창에 첫 화면이 다 들지 않으면 처음부터 높은 창으로(같은 창, coach/surface.tsx) */
 const BIG_TEXT = 1.35;
 
@@ -85,6 +88,7 @@ const shownOf = (key: string, d: ThreadData): Shown => ({
   saved: true,
   title: d.thread.title,
   source: d.thread.source,
+  main: d.thread.main === true,
   record: d.record,
   messages: d.messages,
   unreadIds: d.unreadIds,
@@ -194,6 +198,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   /* 기록 입구로 만든 초안의 이름표(서버 확인값) — 초안은 서버에 없어서 여기 둔다 */
   const labels = useRef(new Map<string, RecordState>());
   const positioned = useRef(false);
+  /* 메인 대화 번호(2026-12-09, 서버가 대화 목록과 함께 준다) — 코치 단추로 열면 이 대화, 열린 대화를 지우면 여기로 돌아온다 */
+  const mainId = useRef<string | null>(null);
+  /* 지워진 메인을 새로 받은 횟수(R2, coach/thread-store.ts recoverMissing) — 메인을 제대로 불러오면 0 */
+  const mainTries = useRef(0);
   /* 시험 대화의 화면 열쇠 */
   const seq = useRef(0);
 
@@ -210,7 +218,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       ...general,
       messages: shown.messages,
       unreadIds: shown.unreadIds,
-      thread: { id: shown.key, title: shown.title, source: shown.source },
+      thread: { id: shown.key, title: shown.title, source: shown.source, main: !!shown.main },
       record: shown.record,
       savedRequests: [],
     });
@@ -248,11 +256,25 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       if (store.open() !== k) return;
       if (!r) return setFailed(WEAK);
       if (!r.ok) {
-        /* 그새 지워진 대화(다른 기기 · 30일) — 잊고 새 초안으로 */
+        /* 막힘(코치 전 · 접근)은 대화를 잊지 않고 알린다 — 없는 대화만 잊는다(R2). 옛 서버는 '없음' 표시가 없어 지워짐 글로 가른다 */
+        const flag = (r as { missing?: unknown }).missing;
+        const missing = typeof flag === 'boolean' ? flag : r.error === GONE_ERROR;
+        if (!missing) return setFailed(r.error);
+        /*
+         * 그새 지워진 대화(다른 기기 · 30일 · AI 끄기 뒤 옛 메인) — 잊는다. 메인이었으면 서버가 함께 준 지금 메인으로 한 번에 옮기고(쓰던 글도),
+         * 같은 번호를 다시 주거나 상한을 넘으면 메인을 비워 새 초안으로(끝없이 다시 고르지 않는다)
+         */
+        const wasMain = k === mainId.current;
+        const next = recoverMissing({ key: k, main: mainId.current, serverMain: r.mainId ?? null, tries: mainTries.current });
+        mainId.current = next.main;
+        mainTries.current = next.tries;
         dropCoachThread(owner, k);
-        store.forget(k);
+        /* 쓰던 글은 메인끼리만 옮긴다 — 지워진 주제 대화의 글은 예전처럼 버린다 */
+        if (wasMain && next.main) store.moveDraft(k, next.main);
+        else store.forget(k);
         return;
       }
+      if (k === mainId.current) mainTries.current = 0;
       /* 답을 못 받고 끊겼지만 서버에는 저장된 보내기 — '보내지 못했어요' 줄을 지운다(같은 말이 두 번 보이지 않게) */
       store.settle(k, r.savedRequests);
       store.markSaved(k);
@@ -282,9 +304,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     setFailed(null);
     setGeneral(generalOf(list));
     setNotice(list.block);
+    mainId.current = list.mainId ?? null;
     const last = store.lastViewed();
     const busy = !!last && store.isBusyDraft(last);
     const pick = pickOpenThread({
+      main: mainId.current,
       sourceThread: rec && rec.ok ? rec.threadId : null,
       source: entry,
       unreadNudge: list.threads.find((t) => t.kind === 'nudge' && t.unread > 0)?.id ?? null,
@@ -330,7 +354,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   useEffect(() => {
     if (fixture || !ready) return;
     if (!key) {
-      store.newDraft();
+      /* 열린 대화를 지웠으면 메인으로(메인이 없을 때만 새 초안) */
+      if (mainId.current) store.setOpen(mainId.current);
+      else store.newDraft();
       return;
     }
     /* 다음 차례에 — 이 효과 안에서 바로 화면 상태를 바꾸지 않는다(연쇄 다시 그리기 막기) */
@@ -502,6 +528,23 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const src = newThread ? store.sourceOf(k) : null;
     try {
       const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
+      if ('blocked' in r && r.gone && k === mainId.current && r.mainId && r.mainId !== k) {
+        /*
+         * 다른 기기에서 AI 를 껐다 켜서 이 메인이 지워졌다(R2) — 보낸 글을 입력칸으로 돌려 새 메인으로 옮기고 연다(저절로 다시 보내지 않는다).
+         * 보던 대화가 따로 있으면 메인 번호와 글만 옮긴다
+         */
+        store.failSend(requestId);
+        store.takeBack(requestId);
+        const fresh = r.mainId;
+        const viewing = store.open() === k;
+        mainId.current = fresh;
+        mainTries.current = 0;
+        dropCoachThread(owner, k);
+        store.moveDraft(k, fresh);
+        if (viewing) store.setOpen(fresh);
+        toast('메인 대화가 새로 시작됐어요. 쓰던 글은 그대로 두었어요.');
+        return;
+      }
       if ('blocked' in r && r.pending) {
         /* 같은 보내기가 아직 답을 쓰는 중 — 못 보낸 줄로 남겨 같은 번호로 다시 보내게(두 번째 AI 부르기 없이 저장된 답을 받는다) */
         store.failSend(requestId);
@@ -607,17 +650,26 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       rename: { label: '이름 바꾸기', icon: 'pencil', run: () => {
         if (shown?.saved) threadActions.rename(shown.key, shown.title, (title) => setShown(cur => cur?.key === shown.key ? { ...cur, title } : cur));
       } },
-      delete: { label: '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
-        if (shown?.saved) threadActions.remove(shown.key, () => {
-          dropCoachThread(owner, shown.key);
-          store.forget(shown.key);
+      delete: { label: shown?.main ? '메인 대화 비우기' : '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
+        if (!shown?.saved) return;
+        const k = shown.key;
+        /* 메인은 마디만 비우고 같은 대화로 남는다 — 다시 읽어 빈 메인을 그린다(쓰던 글은 그대로) */
+        if (shown.main)
+          return threadActions.remove(k, () => {
+            dropCoachThread(owner, k);
+            void loadThread(k);
+            toast('메인 대화를 비웠어요');
+          }, true);
+        threadActions.remove(k, () => {
+          dropCoachThread(owner, k);
+          store.forget(k);
           toast('대화를 지웠어요');
         });
       } },
     } as const;
     panels.show({ kind: 'menu', title: '대화 메뉴', onDismiss: () => {
       if (moreBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(moreBtn.current, 'focus');
-    }, choices: overflowMenu({ saved: !!shown?.saved && !fixture }).map(k => choices[k]) });
+    }, choices: overflowMenu({ saved: !!shown?.saved && !fixture, main: !!shown?.main && !fixture }).map(k => choices[k]) });
   };
 
   /* 기록 없이 계속 — 저장된 대화는 서버에서 기록을 떼고, 초안은 기록만 뗀다 */

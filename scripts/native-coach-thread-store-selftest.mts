@@ -4,7 +4,7 @@
  * 실행: node --import ./scripts/native-test-register.mjs scripts/native-coach-thread-store-selftest.mts
  */
 import assert from 'node:assert/strict';
-import { pickOpenThread, resetThreadStores, suggestionAction, threadStore } from '~/coach/thread-store';
+import { MAIN_RECOVER_MAX, listRowsOf, pickOpenThread, recoverMissing, resetThreadStores, suggestionAction, threadStore } from '~/coach/thread-store';
 
 let passed = 0;
 const check = (v: unknown, label: string) => {
@@ -153,6 +153,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   check(p5.kind === 'thread' && p5.id === 'W', 'pick: newest after relaunch');
   const p6 = pickOpenThread(none);
   check(p6.kind === 'draft' && p6.source === null, 'pick: nothing → empty draft');
+  // 2026-12-09 메인 대화 — 코치 단추로 열면 늘 메인(기록 입구 · 보내지 않은 새 대화는 그대로 지킨다)
+  const m1 = pickOpenThread({ ...none, main: 'M', unreadNudge: 'N', lastViewed: 'L', newest: 'W' });
+  check(m1.kind === 'thread' && m1.id === 'M', 'main: normal entry opens main over unread, last viewed and newest');
+  const m2 = pickOpenThread({ ...none, main: 'M', source: src, sourceThread: 'T1' });
+  check(m2.kind === 'thread' && m2.id === 'T1', 'main: record entry still opens its record conversation');
+  const m3 = pickOpenThread({ ...none, main: 'M', source: src });
+  check(m3.kind === 'draft' && m3.source?.id === 'v1', 'main: record entry without a thread is still a record draft');
+  const m4 = pickOpenThread({ ...none, main: 'M', lastViewed: 'L', keepLastViewed: true });
+  check(m4.kind === 'thread' && m4.id === 'L', 'main: an unsent new topic draft is kept (draft guard)');
 }
 
 // 보내지 않은 글이 있는 새 대화 — 말없이 떠나지 않는다(설계 2절 · 6-5)
@@ -173,6 +182,70 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   check(keep.kind === 'thread' && keep.id === 'L', 'pick: an unsent draft outranks an unread nudge');
   const rec = pickOpenThread({ sourceThread: 'T1', source: { kind: 'velocity', id: 'v1' }, unreadNudge: null, lastViewed: 'L', newest: null, keepLastViewed: true });
   check(rec.kind === 'thread' && rec.id === 'T1', 'pick: a record entry still opens its record (the screen asks first)');
+}
+
+// R2 — 지워진 메인(AI 끄기 · 다른 기기)에서 한 번에 새 메인으로, 끝없이 다시 고르지 않는다
+{
+  const topic = recoverMissing({ key: 'T', main: 'M1', serverMain: 'M1', tries: 0 });
+  check(topic.main === 'M1' && topic.tries === 0, 'missing topic: main untouched (screen opens main)');
+  const fresh = recoverMissing({ key: 'M1', main: 'M1', serverMain: 'M2', tries: 0 });
+  check(fresh.main === 'M2' && fresh.tries === 1, 'missing main: switch to the main the server reports');
+  check(recoverMissing({ key: 'M1', main: 'M1', serverMain: 'M1', tries: 0 }).main === null, 'missing main: server repeats the same id → stop (draft)');
+  check(recoverMissing({ key: 'M1', main: 'M1', serverMain: null, tries: 0 }).main === null, 'missing main: server gives no main → stop (draft)');
+  check(recoverMissing({ key: 'M3', main: 'M3', serverMain: 'M4', tries: MAIN_RECOVER_MAX }).main === null, 'missing main: at the retry cap → stop (draft)');
+  // 화면 흐름 흉내: 열린 대화가 사라지면 forget → 열쇠가 비면 메인(없으면 초안)을 연다 · 불러오기마다 서버가 답한다
+  const drive = (server: (id: string) => { missing: boolean; mainId: string | null }, start: string) => {
+    let main: string | null = start;
+    let tries = 0;
+    let open: string | null = start;
+    let loads = 0;
+    while (open && loads < 50) {
+      loads++;
+      const r = server(open);
+      if (!r.missing) break;
+      const next = recoverMissing({ key: open, main, serverMain: r.mainId, tries });
+      main = next.main;
+      tries = next.tries;
+      open = main;
+    }
+    return { loads, open };
+  };
+  const revoked = drive((id) => (id === 'M2' ? { missing: false, mainId: 'M2' } : { missing: true, mainId: 'M2' }), 'M1');
+  check(revoked.open === 'M2' && revoked.loads === 2, 'AI off: stale main → one recovery load → new main');
+  let n = 0;
+  const churn = drive(() => ({ missing: true, mainId: `X${++n}` }), 'M1');
+  check(churn.open === null && churn.loads <= 1 + MAIN_RECOVER_MAX, 'repeatedly vanishing main: bounded loads, then a draft');
+  const legacyLoop = drive(() => ({ missing: true, mainId: 'M1' }), 'M1');
+  check(legacyLoop.loads === 1 && legacyLoop.open === null, 'server keeps reporting the stale id: one load, no loop');
+}
+
+// R2 — 지워진 메인에 쓰던 글은 새 메인으로 옮긴다(말없이 사라지지 않게)
+{
+  resetThreadStores();
+  const s = threadStore('u1');
+  s.setOpen('M1');
+  s.setDraft('M1', '쓰던 질문');
+  s.moveDraft('M1', 'M2');
+  check(s.draft('M2') === '쓰던 질문' && s.draft('M1') === '' && s.open() === null, 'stale main: draft moves to the new main, old key forgotten');
+  s.setDraft('M3', '이미 쓴 글');
+  s.setDraft('M2', '다른 글');
+  s.moveDraft('M2', 'M3');
+  check(s.draft('M3') === '이미 쓴 글', 'stale main: an existing draft on the new main is not overwritten');
+}
+
+// R2 — 목록 줄: 서버가 준 메인은 늘 맨 위, 주제 대화는 받은 차례 · 찾기는 주제만 거른다
+{
+  const topics = Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, title: `주제 ${i}`, main: false }));
+  const list = [...topics.slice(0, 199), { id: 'M', title: '메인 대화', main: true }];
+  const all = listRowsOf(list, '');
+  check(all.main?.id === 'M' && all.rows[0].id === 'M' && all.rows.length === 200, '200 rows with an old main: main pinned first');
+  check(all.rows.slice(1).map((r) => r.id).join() === topics.slice(0, 199).map((t) => t.id).join(), 'topics keep the server order');
+  const hit = listRowsOf(list, '주제 42');
+  check(hit.rows.map((r) => r.id).join() === 'M,t42' && !hit.noMatch, 'search filters topics, main stays pinned');
+  const none = listRowsOf(list, '없는 글');
+  check(none.rows.map((r) => r.id).join() === 'M' && none.noMatch, 'search with no topic match: main + no-result line');
+  const noMain = listRowsOf(topics.slice(0, 3), '');
+  check(noMain.main === null && noMain.rows.length === 3, 'no main in the list: topics only');
 }
 
 // suggestionAction

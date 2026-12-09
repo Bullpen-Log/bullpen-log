@@ -13,6 +13,16 @@ export const THREAD_LIST_MAX = 200;
 /** 대화 하나를 열 때 읽는 메시지 수. */
 export const THREAD_LOAD = 40;
 
+/**
+ * 목록에 메인 자리를 따로 남긴다(2026-12-09 R2) — 주제 대화가 상한만큼 더 새로 쌓여도 메인은 늘 들어간다.
+ * 메인이 있으면 주제 대화는 상한 − 1개까지. 순서는 마지막으로 쓴 때(최근 먼저), 같으면 번호 순(서버 · 앱 시험 대화가 같이 쓴다).
+ */
+export function withMainSlot<T extends { id: string; lastActiveAt: Date | string | number }>(main: T | null, topics: readonly T[], cap: number = THREAD_LIST_MAX): T[] {
+  const time = (t: T) => new Date(t.lastActiveAt).getTime();
+  const rows = main ? [...topics.filter((t) => t.id !== main.id).slice(0, Math.max(0, cap - 1)), main] : topics.slice(0, cap);
+  return rows.sort((a, b) => time(b) - time(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
 const NUDGE_TITLE_LEN = 16;
 const SOURCE_ID_MAX = 100;
 const SOURCE_KINDS = ['velocity', 'report', 'week'] as const;

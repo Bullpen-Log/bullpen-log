@@ -236,10 +236,13 @@ const schemaSql = (schemaPath: string) =>
   const send = src.slice(src.indexOf('export async function sendCoachMessage'), src.indexOf('/* ─', src.indexOf('export async function sendCoachMessage')));
   check(send.includes('threadHistory('), 'send uses thread history');
   check(!/coachMessage\.findMany\(\{\s*where:\s*\{\s*userId:\s*user\.id,\s*createdAt/.test(send), 'send never reads history by user only');
-  check(send.indexOf('findReplay(') > 0 && send.indexOf('findReplay(') < send.indexOf('coachLog.create'), 'send checks replay before taking an AI seat');
-  check(/persistTurn\(tx,/.test(send), 'send persists the turn inside the lock transaction');
-  check(send.indexOf('pendingSeat(') > 0 && send.indexOf('pendingSeat(') < send.indexOf('coachLog.create'), 'send checks a running seat for the same request before taking a new one');
-  check(/coachLog\.create\(\{[\s\S]{0,200}requestId/.test(send), 'send records the request id on the AI seat');
+  // 2026-12-09 R2: 자리 잡기 · 저장은 lib/coach/threads.ts 의 seatBlock · openSeat · saveTurnChecked 로 옮겼다(같은 약속을 거기서 본다)
+  const lib = readFileSync('lib/coach/threads.ts', 'utf8');
+  const fn = (name: string) => lib.slice(lib.indexOf(`export async function ${name}(`), lib.indexOf('\n}\n', lib.indexOf(`export async function ${name}(`)));
+  check(send.indexOf('findReplay(') > 0 && send.indexOf('findReplay(') < send.indexOf('openSeat('), 'send checks replay before taking an AI seat');
+  check(/saveTurnChecked\(tx,/.test(send) && fn('saveTurnChecked').includes('persistTurn(db,'), 'send persists the turn inside the lock transaction');
+  check(send.indexOf('seatBlock(') > 0 && send.indexOf('seatBlock(') < send.indexOf('openSeat(') && fn('seatBlock').includes('pendingSeat('), 'send checks a running seat for the same request before taking a new one');
+  check(/openSeat\(tx, user\.id, \{ requestId:/.test(send) && /coachLog\.create\(\{[\s\S]{0,300}requestId: a\.requestId/.test(fn('openSeat')), 'send records the request id on the AI seat');
   // 앱 rpc 는 빠진 인자를 null 로 보낸다 — 새 대화의 '기록 없음'이 잘못된 기록으로 막히면 안 된다
   check(/source == null \? undefined/.test(send), 'send treats a null record argument as no record');
   const list = src.slice(src.indexOf('export async function loadCoachThreads'), src.indexOf('export async function loadCoachThread('));

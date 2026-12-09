@@ -26,12 +26,15 @@ export function useThreadActions() {
         },
       });
     },
-    remove(id: string, done: () => void) {
+    /** main — 메인 대화는 마디만 비우고 같은 대화로 남는다(2026-12-09) */
+    remove(id: string, done: () => void, main = false) {
       show({
         kind: 'form',
-        title: '이 대화를 지울까요?',
-        detail: '이 대화의 글을 지워요. 정한 목표와 계획은 유지돼요. 지운 대화는 복구할 수 없어요.',
-        submit: '지우기',
+        title: main ? '메인 대화를 비울까요?' : '이 대화를 지울까요?',
+        detail: main
+          ? '메인 대화의 글을 지워요. 메인 대화는 그대로 남고, 정한 목표와 계획은 유지돼요. 지운 글은 복구할 수 없어요.'
+          : '이 대화의 글을 지워요. 정한 목표와 계획은 유지돼요. 지운 대화는 복구할 수 없어요.',
+        submit: main ? '비우기' : '지우기',
         danger: true,
         apply: async () => {
           const r = await coachRpc<Awaited<ReturnType<typeof deleteCoachThread>>>(
