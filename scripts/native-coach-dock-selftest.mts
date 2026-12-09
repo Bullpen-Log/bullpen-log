@@ -58,6 +58,8 @@ import {
   COACH_SURFACE,
   coachReceived,
   coachSheetRect,
+  listPanelWidth,
+  revealFor,
   coachSourceNow,
   contentOnClose,
   contentOnOpen,
@@ -479,12 +481,12 @@ check('곡선 앞 절반이 느긋하다(예전 [0.32, 0.72, 0, 1] 보다 시작
   });
 }
 
-/* 4-4. 코치 창 높이(R3) — 확인된 빈 대화만 낮게, 모르면 높게, 가로 · 낮은 창은 높게 */
+/* 4-4. 코치 창 높이(12-09) — 보통 진입은 대화가 있어도 낮게(낮은 창이 일하는 대화), 여는 쪽이 높게 정하면 높게, 가로 · 낮은 창은 높게 */
 {
-  check('빈 대화로 확인되면 낮게 · 있거나 모르면 높게', () => {
+  check('보통 진입은 늘 낮게 — 빈 대화 · 있는 대화 · 모름 모두', () => {
     assert.equal(coachSheetSize(undefined, 'empty', 874), 'compact');
-    assert.equal(coachSheetSize(undefined, 'some', 874), 'full');
-    assert.equal(coachSheetSize(undefined, null, 874), 'full');
+    assert.equal(coachSheetSize(undefined, 'some', 874), 'compact');
+    assert.equal(coachSheetSize(undefined, null, 874), 'compact');
   });
   check('여는 쪽이 정한 높이가 먼저 · 가로(낮은 창)는 늘 높게', () => {
     assert.equal(coachSheetSize('compact', 'some', 874), 'compact');
@@ -576,12 +578,25 @@ check('S 칸 → 창 좌표', () => {
   const gg = dockGeometry(402, notch);
   const barS = dockDiscRect(dockFrame(0, gg).disc, 874);
   const circleS = dockDiscRect(dockFrame(1, gg).disc, 874);
-  check('창 자리 — 낮은 창은 높은 창의 48% · 가장자리에서 띄움, 높은 창은 시계 자리 밑부터', () => {
-    assert.equal(full.y, inset.top + COACH_SURFACE.topGap);
-    assert.equal(full.y + full.height, 874);
-    assert.equal(compact.height, Math.round((874 - full.y) * COACH_COMPACT));
+  check('창 자리(12-09) — 높은 창도 시트: 시계 자리 밑 약 44pt 뒤 화면이 비치고, 양옆 · 바닥 8pt, 둥글기 28–30', () => {
+    assert.equal(revealFor(874), 44);
+    assert.equal(full.y, inset.top + 44);
+    assert.equal(full.x, COACH_SURFACE.side);
+    assert.equal(full.width, 402 - 2 * COACH_SURFACE.side);
+    assert.equal(full.y + full.height, 874 - COACH_SURFACE.bottom);
+    assert.ok(COACH_SURFACE.side >= 6 && COACH_SURFACE.side <= 8 && COACH_SURFACE.radius >= 28 && COACH_SURFACE.radius <= 30);
+    assert.equal(compact.height, Math.round((874 - (inset.top + COACH_SURFACE.topGap)) * COACH_COMPACT));
     assert.equal(compact.x, COACH_SURFACE.side);
     assert.equal(compact.y + compact.height, 874 - COACH_SURFACE.bottom);
+  });
+  check('짧은 · 가로 화면은 띠를 줄여 16–24pt 를 지키고, 높이에 따라 고르게', () => {
+    assert.ok(revealFor(402) >= 16 && revealFor(402) <= 24, String(revealFor(402)));
+    assert.ok(revealFor(667) > revealFor(402) && revealFor(667) < 44);
+  });
+  check('목록 너비 — 창의 약 84%(넓어도 440pt), 오른쪽에 흐린 대화가 비칠 자리를 남긴다', () => {
+    assert.equal(listPanelWidth(386), Math.round(386 * 0.84));
+    assert.equal(listPanelWidth(1000), 440);
+    assert.ok(listPanelWidth(300) <= 300 - 44);
   });
   check('하단바 옆 S · 동그라미 S 모두 낮은 창 · 높은 창 안에 든다(자라는 판이 S 를 덮은 채 자란다)', () => {
     for (const s of [barS, circleS]) {
@@ -630,7 +645,7 @@ check('S 칸 → 창 좌표', () => {
     assert.ok(c.y >= full.y);
     const f = coachSheetRect('full', win, inset, kb);
     assert.equal(f.y, full.y);
-    assert.equal(f.y + f.height, 874 - kb);
+    assert.equal(f.y + f.height, 874 - kb - COACH_SURFACE.bottom);
   });
   check('가로 영상 비교 — 높은 창이 오른쪽 S 를 덮는다', () => {
     const land = { top: 0, bottom: 21, left: 62, right: 62 };

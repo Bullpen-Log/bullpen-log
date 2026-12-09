@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useState, type ComponentRef, type Ref } from 'react';
+import { ActionSheetIOS, ActivityIndicator, Alert, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { loadCoachThreads } from '@/app/actions/coach-chat';
+import { TYPE, type Palette } from '~/lib/ui';
+import { SheetHead } from '~/home/sheet-head';
+import { ActionButton } from '~/shell/action-button';
+import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
+import { toast } from '~/shell/toast';
+import { dropCoachThread } from './chat-cache';
+import { coachRpc } from './coach-rpc';
+import { confirmDeleteThread, promptRename } from './thread-actions';
+import { useThreadStore } from './thread-store';
+
+type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
+type Row = List['threads'][number];
+
+/** 마지막 활동 — 오늘 14:20 · 어제 · 12월 5일(이 기기 시간대) */
+function activityLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  if (diff <= 0) return `오늘 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (diff === 1) return '어제';
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+
+export type ThreadListDone = 'pick' | 'new';
+
+/**
+ * 코치 대화 목록(2026-12-07 대화 여러 개, 설계 5-5 → 12-09 같은 창 안의 서랍) — 최근 활동 순, 제목으로 찾기, 열린 대화 표시, 안 읽은 점.
+ * 줄을 고르면 그 대화로, [⋯] · 길게 누르면 이름 바꾸기 · 이 대화 지우기. 최근 30일 대화만 서버에 남는다.
+ * - drawer: 코치 창 안 왼쪽 서랍(app/coach-chat.tsx) — 제목 · 찾기는 위에, '새 대화'는 굴리기와 떨어진 밑에 고정. 찾기는 누를 때만 자판.
+ * - sheet: 따로 뜨는 목록 화면(app/coach-chats.tsx) — 예전 모양 그대로.
+ * 고르기 · 새 대화는 저장소(thread-store)를 바꾸고 onDone 으로 알린다(부르는 쪽이 서랍 · 화면을 닫는다). 보내지 않은 글이 있는 새 대화에서 떠나면 먼저 묻는다.
+ */
+export function CoachThreadList({
+  c,
+  owner,
+  variant,
+  onDone,
+  onClose,
+  bottomInset = 0,
+  titleRef,
+}: {
+  c: Palette;
+  owner: string;
+  variant: 'drawer' | 'sheet';
+  onDone: (why: ThreadListDone) => void;
+  onClose?: () => void;
+  bottomInset?: number;
+  /** 서랍이 열릴 때 화면 읽기 초점을 받을 제목 */
+  titleRef?: Ref<ComponentRef<typeof View>>;
+}) {
+  const store = useThreadStore(owner);
+  const [list, setList] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  const load = useCallback(() => {
+    coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
+      (r) => {
+        if (r.ok) {
+          setError(null);
+          setList(r.threads);
+        } else setError(r.error);
+      },
+      () => setError('신호가 약해 대화 목록을 불러오지 못했어요.')
+    );
+  }, []);
+  useEffect(load, [load]);
+
+  const open = store.open();
+  const q = query.trim().toLocaleLowerCase();
+  const shown = (list ?? []).filter((t) => !q || t.title.toLocaleLowerCase().includes(q));
+
+  const leaveDraft = (then: () => void) => {
+    const cur = store.open();
+    if (!cur || !store.isBusyDraft(cur)) return then();
+    Alert.alert('보내지 않은 글이 있어요', '다른 대화로 가면 쓰던 글은 사라져요.', [
+      { text: '머무르기', style: 'cancel' },
+      {
+        text: '떠나기',
+        style: 'destructive',
+        onPress: () => {
+          store.forget(cur);
+          then();
+        },
+      },
+    ]);
+  };
+  const pick = (id: string) => {
+    /* 지금 열린 대화를 다시 고르면 쓰던 글을 묻지 않고 그대로 돌아간다 */
+    if (id === store.open()) return onDone('pick');
+    leaveDraft(() => {
+      store.markSaved(id);
+      store.setOpen(id);
+      onDone('pick');
+    });
+  };
+  const startNew = () =>
+    leaveDraft(() => {
+      store.newDraft();
+      onDone('new');
+    });
+  const menu = (t: Row) =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: t.title, options: ['이름 바꾸기', '이 대화 지우기', '취소'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
+      (i) => {
+        if (i === 0)
+          void promptRename(t.id, t.title).then((title) => {
+            if (title) setList((cur) => cur?.map((x) => (x.id === t.id ? { ...x, title } : x)) ?? cur);
+          });
+        if (i === 1)
+          void confirmDeleteThread(t.id).then((done) => {
+            if (!done) return;
+            dropCoachThread(owner, t.id);
+            /* 열린 대화를 지웠으면 코치 창은 새 초안으로(저장소가 알린다) */
+            store.forget(t.id);
+            setList((cur) => cur?.filter((x) => x.id !== t.id) ?? cur);
+            toast('대화를 지웠어요');
+          });
+      }
+    );
+
+  const drawer = variant === 'drawer';
+  const search = (
+    <View style={[st.search, { backgroundColor: c.card, borderColor: c.line }]}>
+      <Icon name="search" size={17} color={c.muted} />
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder="제목으로 찾기"
+        placeholderTextColor={c.muted}
+        accessibilityLabel="제목으로 찾기"
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        style={[st.searchInput, { color: c.ink }]}
+      />
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: drawer ? 10 : 12 }}>
+        {drawer ? (
+          <View style={st.drawerRow}>
+            <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
+              <Text style={[TYPE.card, { color: c.ink }]}>대화</Text>
+            </View>
+            {/* 목록 닫기(R3) — 목록만 닫고 열기 전 높이 · 대화 · 굴린 자리 · 쓰던 글로 돌아간다 */}
+            <Press accessibilityRole="button" accessibilityLabel="목록 닫기" accessibilityHint="대화로 돌아가요" onPress={onClose} style={[st.drawerClose, { backgroundColor: c.chip }]}>
+              <Icon name="x" size={18} color={c.muted} />
+            </Press>
+          </View>
+        ) : (
+          <SheetHead c={c} title="대화" onClose={onClose} />
+        )}
+        {search}
+        {drawer ? null : <ActionButton label="새 대화" icon="pencil" onPress={startNew} />}
+      </View>
+      {!list && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
+      {error ? (
+        <View style={{ padding: 16, gap: 10 }}>
+          <Text style={[TYPE.body, { color: c.danger }]}>{error}</Text>
+          <ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setError(null); load(); }} />
+        </View>
+      ) : null}
+      {list ? (
+        <FlatList
+          style={{ flex: 1 }}
+          data={shown}
+          keyExtractor={(t) => t.id}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
+          ListEmptyComponent={
+            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '찾는 제목의 대화가 없어요.' : '아직 대화가 없어요.'}</Text>
+          }
+          ListFooterComponent={<Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text>}
+          renderItem={({ item }) => (
+            <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
+          )}
+        />
+      ) : (
+        <View style={{ flex: 1 }} />
+      )}
+      {/* 서랍 — '새 대화'는 굴리기와 떨어진 밑에 고정 */}
+      {drawer ? (
+        <View style={[st.pinned, { paddingBottom: 12 + bottomInset, borderTopColor: c.line }]}>
+          <Press accessibilityRole="button" accessibilityLabel="새 대화" onPress={startNew} style={[st.newChat, { backgroundColor: c.action }]}>
+            <Icon name="pencil" size={16} color={c.onAction} />
+            <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
+          </Press>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palette; t: Row; open: boolean; unread: boolean; compact: boolean; onPress: () => void; onMenu: () => void }) {
+  const when = activityLabel(t.lastActiveAt);
+  return (
+    <View style={[st.row, open ? { backgroundColor: c.skyTint } : null]}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`${t.title}, ${when}${unread ? ', 새 답' : ''}${t.record ? ', 기록 대화' : ''}`}
+        accessibilityState={{ selected: open }}
+        accessibilityHint="이 대화를 열어요. 길게 누르면 이름 바꾸기 · 지우기"
+        onPress={onPress}
+        onLongPress={onMenu}
+        style={[st.rowMain, compact ? st.rowCompact : null]}
+      >
+        <View style={[st.dot, { backgroundColor: unread ? c.action : 'transparent' }]} />
+        {/* 제목은 두 줄까지 — 긴 제목도 무슨 대화인지 읽히게. 때 · 기록 대화는 그 밑 한 줄 */}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text numberOfLines={2} ellipsizeMode="tail" style={[TYPE.body, { color: c.ink, fontWeight: open || unread ? '700' : '500' }]}>
+            {t.title}
+          </Text>
+          <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
+            {t.record ? `${when} · 기록 대화` : when}
+          </Text>
+        </View>
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel={`${t.title} 메뉴`} onPress={onMenu} style={st.more}>
+        <Icon name="ellipsis" size={18} color={c.muted} />
+      </Press>
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  drawerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  drawerHead: { flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  drawerClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  searchInput: { flex: 1, minHeight: 44, fontSize: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
+  rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4, paddingVertical: 8 },
+  rowCompact: { minHeight: 52, paddingVertical: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pinned: { paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  newChat: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 22 },
+});

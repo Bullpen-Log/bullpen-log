@@ -1,0 +1,143 @@
+import { useEffect, useState, type Ref } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { RADIUS, TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
+import { GLOW, composerGlow, sendButtonState } from './chat-follow';
+import { useQuietSurface } from './chat-empty';
+
+/** 입력 면 — 기본 글씨 약 52pt 로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다 */
+const MIN_H = 52;
+const MAX_H = 116;
+/** 읽기 폭 — 넓은 화면에서도 답 · 입력은 약 660pt 안(sinker-coach-chat-design 치수와 색) */
+export const READ_MAX = 660;
+
+/**
+ * 코치 대화 입력부(2026-12-08 대화 화면 다시 그리기) — 한 장의 떠 있는 면 안에 글과 보내기 화살표. 보낼 수 있을 때만 행동 색,
+ * 보내는 중(돌개) · 못 보냄(흐린 칩 색)은 따로 보인다. 쓰던 글 · 500자 · 한글 조합 · 커서는 부르는 쪽 저장소(coach/thread-store.ts) 그대로.
+ * 입력에 초점이 있으면 옅은 하늘 테두리. 개인 정보 안내는 입력 바로 밑에 늘 둔다.
+ */
+export function ChatComposer({
+  c,
+  inputRef,
+  value,
+  onChange,
+  placeholder,
+  onSend,
+  busy,
+  blocked,
+  notice,
+  usage,
+}: {
+  c: Palette;
+  inputRef: Ref<TextInputInstance>;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  onSend: () => void;
+  busy: boolean;
+  /** 확인되지 않은 기록 · 막힘 — 보내기를 막는다 */
+  blocked: boolean;
+  /** 막힘 · 실패 알림(빨강) */
+  notice: string | null;
+  /** 남은 마디 알림(주의 색) */
+  usage: string | null;
+}) {
+  const [focused, setFocused] = useState(false);
+  const state = sendButtonState({ text: value, busy, blocked });
+  const outline = focused ? withAlpha(c.skyStrong, 0.6) : c.line;
+  return (
+    <View style={st.wrap}>
+      {notice ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>{notice}</Text> : null}
+      {usage && !notice ? <Text style={[TYPE.sub, { color: c.warn }]}>{usage}</Text> : null}
+      <View>
+      {/* 빛은 입력 면 뒤 — 면 밑에 기준을 두고 위로 옅어진다. 입력과 같은 틀 안이라 자판이 오르내릴 때 한 몸으로 움직인다 */}
+      <ComposerGlow c={c} focused={focused} />
+      <View style={[st.surface, { backgroundColor: c.card, borderColor: outline, borderWidth: focused ? 1 : StyleSheet.hairlineWidth, boxShadow: c.float }]}>
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={c.muted}
+          multiline
+          maxLength={500}
+          scrollEnabled
+          accessibilityLabel="코치에게 할 말"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[st.input, { color: c.ink }]}
+        />
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel="보내기"
+          accessibilityState={{ disabled: state !== 'ready', busy: state === 'busy' }}
+          disabled={state !== 'ready'}
+          onPress={onSend}
+          style={st.sendHit}>
+          <View style={[st.send, { backgroundColor: state === 'disabled' ? c.chip : c.action, opacity: state === 'busy' ? 0.72 : 1 }]}>
+            {state === 'busy' ? <ActivityIndicator size="small" color={c.onAction} /> : <Icon name="arrow-up" size={18} strokeWidth={2.6} color={state === 'ready' ? c.onAction : c.muted} />}
+          </View>
+        </Press>
+      </View>
+      </View>
+      <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>이름 · 연락처는 적지 마세요.</Text>
+    </View>
+  );
+}
+
+/** 빛 상자 — 기준점(입력 면 밑 GLOW.below) 위아래로 GLOW.height. 네 변에서 0 이 되고, 기준 아래쪽 절반은 창 바닥이 자른다 */
+const BOX = GLOW.height * 2;
+
+/**
+ * 입력창 뒤 빛(12-09) — 싱커 파랑 · 시안이 중심, 보라는 오른쪽에 약하게. 평상 14% / 6%, 입력에 초점이 있으면 22% / 10%(약 220ms, 움직임 줄이기면 바로).
+ * 계속 움직이지 않는다. 투명도 줄이기 · 대비 높이기면 그리지 않는다(불투명한 입력 면 먼저). 라이트는 같은 색을 조금 옅게.
+ */
+function ComposerGlow({ c, focused }: { c: Palette; focused: boolean }) {
+  const quiet = useQuietSurface(c);
+  const light = useTheme() === 'light';
+  const reduceMotion = useReducedMotion();
+  const idle = composerGlow(false);
+  const on = composerGlow(true);
+  /* 초점 때 값으로 칠하고 평상은 그 비율만큼 옅게(파랑 · 보라의 비율이 거의 같다) */
+  const rest = idle.blue / on.blue;
+  const k = useSharedValue(focused ? 1 : rest);
+  useEffect(() => {
+    const to = focused ? 1 : rest;
+    k.set(reduceMotion ? to : withTiming(to, { duration: 220 }));
+  }, [focused, rest, reduceMotion, k]);
+  const style = useAnimatedStyle(() => ({ opacity: k.value }));
+  if (quiet) return null;
+  const scale = light ? 0.7 : 1;
+  return (
+    <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[st.glow, style]}>
+      <Svg width="100%" height={BOX}>
+        <Defs>
+          <RadialGradient id="composer-blue" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0" stopColor="#38bdf8" stopOpacity={on.blue * scale} />
+            <Stop offset="0.6" stopColor="#3b82f6" stopOpacity={on.blue * scale * 0.7} />
+            <Stop offset="1" stopColor="#3b82f6" stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id="composer-violet" cx="68%" cy="52%" rx="32%" ry="44%">
+            <Stop offset="0" stopColor="#8b5cf6" stopOpacity={on.violet * scale} />
+            <Stop offset="0.6" stopColor="#8b5cf6" stopOpacity={on.violet * scale * 0.6} />
+            <Stop offset="1" stopColor="#8b5cf6" stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height={BOX} fill="url(#composer-blue)" />
+        <Rect x="0" y="0" width="100%" height={BOX} fill="url(#composer-violet)" />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+const st = StyleSheet.create({
+  glow: { position: 'absolute', left: -48, right: -48, bottom: -(GLOW.below + GLOW.height), height: BOX },
+  wrap: { width: '100%', maxWidth: READ_MAX, alignSelf: 'center', gap: 6 },
+  surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, borderRadius: 24, paddingLeft: 16, paddingRight: 4 },
+  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 17, paddingTop: 15, paddingBottom: 15, paddingRight: 6 },
+  sendHit: { width: 44, height: 44, marginBottom: 4, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+});
