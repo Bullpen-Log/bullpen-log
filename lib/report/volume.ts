@@ -1,7 +1,7 @@
 import { SHORT_SLEEP_HOURS, formatSleepHours, sorenessWord } from '@/lib/checkin';
 import type { DayState } from '@/lib/engine/day-state';
 import { HEAVY_CATEGORIES } from '@/lib/engine/exercise-class';
-import { needsWeight } from '@/lib/exercise-meta';
+import { isPrehab, needsWeight } from '@/lib/exercise-meta';
 import { goalPrescription } from '@/lib/report/goal-prescription';
 
 /**
@@ -48,6 +48,7 @@ export type PlanVolume = {
 type Prescribed = {
   category: string;
   intensity: string;
+  movementPattern?: string | null;
   sets?: number | null;
   reps?: number | null;
 };
@@ -87,7 +88,7 @@ export function applyVolume<T extends Prescribed>(
   volume: PlanVolume | null | undefined
 ): T {
   if (!volume || volume.setDelta === 0) return ex;
-  if (!HEAVY_CATEGORIES.includes(ex.category)) return ex;
+  if (!HEAVY_CATEGORIES.includes(ex.category) || isPrehab(ex)) return ex;
   if (ex.sets == null) return ex;
   const sets = ex.sets + volume.setDelta;
   if (sets < VOLUME_MIN_SETS || sets > VOLUME_MAX_SETS) return ex;

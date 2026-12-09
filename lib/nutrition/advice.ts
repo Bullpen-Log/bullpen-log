@@ -1,3 +1,4 @@
+import { PREHAB_PATTERN } from '@/lib/exercise-meta';
 import { AGE_RULES, type AgeBand } from '@/lib/nutrition/age';
 import type { GoalKey, MacroKey, Macros, MealKey } from '@/lib/nutrition/meta';
 import { recoveryExamples, type ThrowGuideKind } from '@/lib/nutrition/guide';
@@ -703,12 +704,13 @@ export function headlineRuleOf(input: AdviceInput): string | null {
 }
 
 /** 트레이닝 세션의 운동 분류(lib/categories.ts 이름) → 넷 */
-export function trainingKindOf(category: string): TrainingKind | null {
+export function trainingKindOf(category: string, movementPattern?: string | null): TrainingKind | null {
+  /* 보강(하체 스트렝스의 계열 '보강' — exercise-meta isPrehab)은 보조다. 2026-12-09 전에는 '회복 및 보강' 카테고리였다 */
+  if (movementPattern === PREHAB_PATTERN) return 'assist';
   if (category === '파워') return 'power';
   if (category === '하체 스트렝스' || category === '상체 스트렝스') return 'strength';
   if (category === '유산소') return 'aerobic';
   if (
-    category === '회복 및 보강' ||
     category === '코어' ||
     category === '암케어' ||
     category === '모빌리티'

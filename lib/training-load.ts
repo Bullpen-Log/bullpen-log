@@ -15,6 +15,7 @@ import {
 import {
   intensityLevel,
   isCompound,
+  isPrehab,
   minutesForSets,
   type Prescription,
 } from '@/lib/exercise-meta';
@@ -57,6 +58,7 @@ import {
 export type LoggedExercise = {
   category: string;
   intensity: string;
+  movementPattern?: string | null;
 } & Prescription & {
     /** 실제로 한 세트 수. 안 적었으면 null */
     setsDone: number | null;
@@ -95,9 +97,11 @@ const MASS_FACTOR: Record<string, number> = {
   파워: 1.0, // 전신 + 신경계. 무게는 가벼워도 회복은 오래 걸린다
   코어: 0.45,
   암케어: 0.35,
-  '회복 및 보강': 0.3,
   모빌리티: 0.15,
 };
+
+/** 보강(하체 스트렝스의 계열 '보강' — isPrehab). 2026-12-09 전에는 '회복 및 보강' 카테고리의 값이었다 */
+const PREHAB_MASS = 0.3;
 
 /** 스트렝스는 다관절이냐 단관절이냐로 갈린다 */
 const COMPOUND_MASS = 1.0;
@@ -136,9 +140,10 @@ export function setFactor(ex: {
   intensity: string;
   bodyParts?: readonly string[];
   perSide?: boolean | null;
+  movementPattern?: string | null;
 }): number {
   const mass =
-    MASS_FACTOR[ex.category] ??
+    (isPrehab(ex) ? PREHAB_MASS : MASS_FACTOR[ex.category]) ??
     (isCompound(ex.bodyParts ?? []) ? COMPOUND_MASS : ISOLATION_MASS);
   const level = LEVEL_FACTOR[intensityLevel(ex.intensity)] ?? 0.55;
   return mass * level * (ex.perSide ? PER_SIDE_FACTOR : 1);

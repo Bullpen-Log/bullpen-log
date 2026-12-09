@@ -63,6 +63,7 @@ import type { OutingNextSource } from '@/lib/engine/outing';
 import {
   INTENSITY_CAP,
   intensityLevel,
+  isPrehab,
   type MOVEMENT_PATTERNS,
 } from '@/lib/exercise-meta';
 import type { ReportFacts } from '@/lib/report/facts';
@@ -189,7 +190,7 @@ export const NEGLECT_PATTERNS: readonly string[] = [
  * 관절을 푸는 카테고리 — 회복 날에 뻐근한 부위면 앞으로(+2), 그 밖의 날에도 관절 · 팔 항목으로 뒤로 밀지 않는다(푸는 운동을
  * '그 부위를 써서'라고 미루면 거꾸로다).
  */
-export const LOOSEN_CATEGORIES: readonly string[] = ['모빌리티', '회복 및 보강'];
+export const LOOSEN_CATEGORIES: readonly string[] = ['모빌리티'];
 
 /** 쥐는 힘을 쓰는 표시 — 손목·전완 부위 · 운반(파머스 캐리) */
 const GRIP_PART = '손목·전완';
@@ -373,7 +374,8 @@ function easedJointOf(
 export function scoreOf(ex: ScorableExercise, ctx: ScoreContext): ExerciseScore {
   const parts: ScoreParts = {};
   const detail: ScoreDetail = {};
-  const loosens = LOOSEN_CATEGORIES.includes(ex.category);
+  /* 보강(isPrehab)도 푸는 쪽이다 — 2026-12-09 전에는 '회복 및 보강' 카테고리였다 */
+  const loosens = LOOSEN_CATEGORIES.includes(ex.category) || isPrehab(ex);
   /* 관절에 무게가 실리는가 — 푸는 카테고리가 아니고 '중간' 이상(모르는 강도는 가장 센 쪽 — intensityLevel) */
   const loads = !loosens && intensityLevel(ex.intensity) >= INTENSITY_CAP.MODERATE;
 

@@ -1,4 +1,4 @@
-import { intensityLevel } from '@/lib/exercise-meta';
+import { intensityLevel, isPrehab } from '@/lib/exercise-meta';
 import { TRAINING_GOAL_NAMES } from '@/lib/report/personalize';
 
 /**
@@ -19,14 +19,15 @@ import { TRAINING_GOAL_NAMES } from '@/lib/report/personalize';
  */
 
 const STRENGTH_CATEGORIES = ['하체 스트렝스', '상체 스트렝스'];
-const SUPPORT_CATEGORIES = ['코어', '회복 및 보강'];
+/* 보강(하체 스트렝스의 계열 '보강' — isPrehab)도 여기 든다. 2026-12-09 전에는 '회복 및 보강' 카테고리였다 */
+const SUPPORT_CATEGORIES = ['코어'];
 
 type GoalReps = {
   /** 강도 '높음' 이상인 근력 운동 */
   heavy?: { sets: number; reps: number };
   /** 강도 '중간'인 근력 운동 — 세트는 그대로 */
   moderate?: { reps: number };
-  /** 코어 · 회복 및 보강 — 세트는 그대로 */
+  /** 코어 · 보강 — 세트는 그대로 */
   support?: { reps: number };
 };
 
@@ -47,6 +48,7 @@ for (const name of Object.keys(GOAL_REPS)) {
 type Prescribed = {
   category: string;
   intensity: string;
+  movementPattern?: string | null;
   sets?: number | null;
   reps?: number | null;
 };
@@ -68,7 +70,8 @@ export function goalPrescription<T extends Prescribed>(
   const spec = goalName ? GOAL_REPS[goalName] : undefined;
   if (!spec || ex.reps == null) return ex;
 
-  if (STRENGTH_CATEGORIES.includes(ex.category)) {
+  const prehab = isPrehab(ex);
+  if (STRENGTH_CATEGORIES.includes(ex.category) && !prehab) {
     const level = intensityLevel(ex.intensity);
     if (level >= 4 && spec.heavy) {
       return { ...ex, sets: spec.heavy.sets, reps: spec.heavy.reps };
@@ -76,7 +79,7 @@ export function goalPrescription<T extends Prescribed>(
     if (level === 3 && spec.moderate) return { ...ex, reps: spec.moderate.reps };
     return ex;
   }
-  if (SUPPORT_CATEGORIES.includes(ex.category) && spec.support) {
+  if ((prehab || SUPPORT_CATEGORIES.includes(ex.category)) && spec.support) {
     return { ...ex, reps: spec.support.reps };
   }
   return ex;

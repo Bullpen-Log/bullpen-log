@@ -3937,7 +3937,7 @@ console.log('\n[보강 칸] 바로 앞 세션에 한 보강은 다시 안 고른
   const first = run(bw);
   const next = run(bw, new Set(first));
   /* 보강 후보가 하나뿐이면 다음 세션엔 그 칸을 쉰다(이틀에 한 번) */
-  const solo = bw.filter((e) => e.category !== '회복 및 보강' || e.id === first[0]);
+  const solo = bw.filter((e) => e.movementPattern !== '보강' || e.id === first[0]);
   const solo1 = run(solo);
   const solo2 = run(solo, new Set(first.slice(0, 1)));
   check(
@@ -8219,8 +8219,8 @@ console.log(
     core.join(' → ')
   );
   const prehab = orderWithinSlot('prehab', [
-    ex('밴드 풀 어파트', '회복 및 보강', '낮음'),
-    ex('코펜하겐 플랭크', '회복 및 보강', '중간'),
+    ex('밴드 풀 어파트', '하체 스트렝스', '낮음'),
+    ex('코펜하겐 플랭크', '하체 스트렝스', '중간'),
   ]).map((e) => e.title);
   check(
     '보강 — 강도 높은 것 먼저',
@@ -10005,7 +10005,7 @@ console.log(
   );
   const runWeek = (pool: typeof library, trainingFocus: string | null = null) => {
     const byId = new Map(pool.map((e) => [e.id, e]));
-    const done: { date: string; category: string }[] = [];
+    const done: { date: string; category: string; movementPattern?: string | null }[] = [];
     const seq: {
       key: ThemeKey;
       /** 그날 목록 전체의 하체 · 상체 스트렝스 수(gather.ts 가 세는 것) */
@@ -10048,9 +10048,11 @@ console.log(
         .map((p) => byId.get(p.exerciseId)!);
       const count = (list: typeof all, category: string) =>
         list.filter((e) => e.category === category).length;
-      const lower = count(all, '하체 스트렝스');
+      /* 보강(하체 스트렝스 · 계열 '보강')은 하체를 한 날로 안 센다 — 엔진(strengthDatesFrom)과 같게 */
+      const lower = count(all.filter((e) => e.movementPattern !== '보강'), '하체 스트렝스');
       const upper = count(all, '상체 스트렝스');
-      for (const e of all) done.push({ date: facts.asOf, category: e.category });
+      for (const e of all)
+        done.push({ date: facts.asOf, category: e.category, movementPattern: e.movementPattern });
       /*
        * 대비책이 들어갔는지는 구조로 판정한다 — 본운동 구간의 규격(카테고리와 파워 계열 — pickForTheme 의 후보 거르기와 같은
        * 조건, mainCandidateCount 와 같은 fitsSlot)에 안 맞는 운동이 본운동에 들어 있으면 대비책이 채운 것이다. 날을 바꾼 것과
@@ -16699,7 +16701,10 @@ console.log(
   const plainAll = pick(ohFacts({}));
   const win = pick(ohFacts({ today: { throwPlan: '2~3일 뒤' } }));
   const heavyInLibrary = library.filter(isHeavyLower);
-  const keptLower = win.candidates.filter((e) => e.category === '하체 스트렝스');
+  /* 보강(계열 '보강' — 코펜하겐 플랭크처럼 '높음'도 있다)은 무거운 하체가 아니라 남는다. 여기는 근력만 센다 */
+  const keptLower = win.candidates.filter(
+    (e) => e.category === '하체 스트렝스' && e.movementPattern !== '보강'
+  );
   check(
     `P4 등판 창 (가) 실제 표 — 규칙 없는 날 후보 ${plainAll.candidates.length}(표 전체) → '2~3일 뒤' ${win.candidates.length}, 빠진 것은 표의 무거운 하체 ${heavyInLibrary.length}개(하체 스트렝스 ${heavyInLibrary.filter((e) => e.category === '하체 스트렝스').length} · 파워 ${heavyInLibrary.filter((e) => e.category === '파워').length}) 전부`,
     plainAll.candidates.length === library.length &&
@@ -21849,6 +21854,7 @@ console.log(
         const out = applyVolume(base, V);
         const shouldCut =
           HEAVY_CATEGORIES.includes(base.category) &&
+          base.movementPattern !== '보강' &&
           base.sets != null &&
           base.sets > VOLUME_MIN_SETS;
         if (shouldCut) {
@@ -25356,7 +25362,7 @@ console.log(
         SWAPPED_MIN === 2 &&
         json(NEGLECT_PATTERNS) ===
           json(['스쿼트', '힌지', '런지', '밀기', '당기기', '회전', '운반']) &&
-        json(LOOSEN_CATEGORIES) === json(['모빌리티', '회복 및 보강']) &&
+        json(LOOSEN_CATEGORIES) === json(['모빌리티']) &&
         LOOSEN_CATEGORIES.every((c) => TRAINING_CATEGORY_NAMES.includes(c)) &&
         json(SCORE_KEYS) ===
           json([
@@ -25474,6 +25480,7 @@ console.log(
     /* 항목마다 실제 표에서 걸리는 운동 = 분류 한 곳으로 따로 센 운동(판정을 다시 적지 않았나) */
     const loads = (e: (typeof library)[number]) =>
       !LOOSEN_CATEGORIES.includes(e.category) &&
+      e.movementPattern !== '보강' &&
       intensityLevel(e.intensity) >= INTENSITY_CAP.MODERATE;
     /*
      * 지키는 항목(등판 · 관절 · 팔 · 프로그램 · 뺌)이 걸리는가 — 아래 판정을 다시 적어 고르는 쪽(계열 · 즐겨찾기)이 빠지는 운동을 따로 센다(P5 검토).
@@ -28059,6 +28066,7 @@ console.log(
         const e = byId.get(p.exerciseId)!;
         const loads =
           !LOOSEN_CATEGORIES.includes(e.category) &&
+          e.movementPattern !== '보강' &&
           intensityLevel(e.intensity) >= INTENSITY_CAP.MODERATE;
         if (!loads || !e.bodyParts.some((b) => eased.has(b))) continue;
         hits++;

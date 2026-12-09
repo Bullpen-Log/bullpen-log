@@ -261,7 +261,20 @@ export const MOVEMENT_PATTERNS = [
    * 로우 · 벤치프레스 자리를 레이즈가 차지하는 날이 생긴다. 따로 두면 카프처럼 '하루에 하나'로 걸리고 밀기 · 당기기는 그대로 남는다.
    */
   { name: '고립', desc: '한 근육만 따로 키운다 — 컬 · 레이즈 · 삼두 익스텐션' },
+  /*
+   * 보강 — 약해지기 쉬운 곳(고관절 · 내전근 · 무릎 · 발목)을 지키는 보조 운동(2026-12-09).
+   *
+   * 예전에는 '회복 및 보강'이라는 카테고리였다. 하체 · 모빌리티와 겹쳐 라이브러리에서 갈 곳이 헷갈려 카테고리를 걷고, 하체
+   * 스트렝스 안의 계열로 옮겼다. 본운동 · 근력 날 셈 · 무거운 하체에는 안 들고 일정의 '보강' 구간만 이 계열을 뽑는다(isPrehab).
+   */
+  { name: '보강', desc: '약해지기 쉬운 곳을 지킨다 — 밴드 · 버티기 · 내전근' },
 ] as const;
+
+/** 보강 계열인가 — 일정의 보강 구간에만 들고, 본운동 · 근력 날 · 무거운 하체 셈에서는 빠진다 */
+export const PREHAB_PATTERN = '보강';
+export function isPrehab(ex: { movementPattern?: string | null }): boolean {
+  return ex.movementPattern === PREHAB_PATTERN;
+}
 
 /*
  * EX-LOAD01 — 두 판단은 이제 장비 기록 계약(lib/workout/load/contract.ts)의 투영이다. 따로 장비 목록을 들고 셈하지 않는다
@@ -350,7 +363,7 @@ export function isCompound(bodyParts: readonly string[]): boolean {
  * 파워는 뛰는 것 자체는 1초여도 다시 자세를 잡는 시간이 붙는다.
  * NSCA는 뎁스 점프의 반복 사이에 5~10초를 두라고 한다.
  */
-export function secondsPerRep(category: string, intensityLevel: number): number {
+export function secondsPerRep(category: string, intensityLevel: number, prehab = false): number {
   if (category === '파워') return 6;
   /*
    * 보강은 천천히 조절하는 것이 내용이다.
@@ -359,7 +372,7 @@ export function secondsPerRep(category: string, intensityLevel: number): number 
    * 밴드에 맞서 버티며 가는 것이 이 운동의 전부인데, 빠르게 세면 그 시간이
    * 통째로 빠진다 — 한 세션에 보강이 네댓 개씩 들어가던 이유다.
    */
-  if (category === '회복 및 보강') return 5;
+  if (prehab) return 5;
   if (intensityLevel >= 4) return 4; // 무거운 것은 천천히
   return 3;
 }
@@ -374,12 +387,12 @@ export const FALLBACK_REST_SECONDS = 60;
  * 계획이 아니라 실제로 한 만큼이 부하가 되어야 한다.
  */
 export function secondsPerSet(
-  ex: { category: string; intensity: string } & Partial<Prescription>
+  ex: { category: string; intensity: string; movementPattern?: string | null } & Partial<Prescription>
 ): number | null {
   const level = intensityLevel(ex.intensity);
   const work =
     ex.holdSeconds ??
-    (ex.reps != null ? ex.reps * secondsPerRep(ex.category, level) : null);
+    (ex.reps != null ? ex.reps * secondsPerRep(ex.category, level, isPrehab(ex)) : null);
   if (work == null) return null;
   return (ex.perSide ? work * 2 : work) + (ex.restSeconds ?? FALLBACK_REST_SECONDS);
 }

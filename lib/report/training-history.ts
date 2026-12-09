@@ -180,6 +180,8 @@ export type TrainingDayDetail = {
     id: string;
     title: string;
     category: string;
+    /** 동작 계열 — 보강(isPrehab)을 카테고리와 가르는 데 쓴다(영양 조언의 운동 종류) */
+    movementPattern: string | null;
     /** 계획된 세트·횟수 — '3세트 × 10회 · 세트 사이 3분 휴식' */
     planned: string | null;
     /**
@@ -237,6 +239,8 @@ export async function trainingDay(
           select: {
             title: true,
             category: true,
+            /* 보강(isPrehab)인지 — 목표 횟수 · 영양 조언의 운동 종류가 본다 */
+            movementPattern: true,
             /* 목표에 맞춘 횟수를 고르는 데 쓴다(goal-prescription.ts) */
             intensity: true,
             sets: true,
@@ -324,6 +328,7 @@ export async function trainingDay(
         id: l.exerciseId,
         title: l.exercise.title,
         category: l.exercise.category,
+        movementPattern: l.exercise.movementPattern,
         planned: plannedLine({ ...l.exercise, id: l.exerciseId }),
         done: true,
         setsDone: l.setsDone,
@@ -335,6 +340,7 @@ export async function trainingDay(
         id: ex.id,
         title: ex.title,
         category: ex.category,
+        movementPattern: ex.movementPattern ?? null,
         planned: plannedLine(ex),
         done: false,
         setsDone: null,

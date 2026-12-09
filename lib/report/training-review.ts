@@ -108,6 +108,8 @@ export async function trainingReview(
         exercise: {
           select: {
             category: true,
+            /* 보강(isPrehab)은 부하 계수가 따로다(training-load.ts PREHAB_MASS) */
+            movementPattern: true,
             intensity: true,
             bodyParts: true,
             sets: true,

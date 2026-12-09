@@ -1,3 +1,4 @@
+import { isPrehab } from '@/lib/exercise-meta';
 import { equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
 import {
   filterByLevel,
@@ -1183,8 +1184,8 @@ export function strengthDatesFrom({
   planned,
   todayKey,
 }: {
-  /** 완료한 운동 — 날짜 키(YYYY-MM-DD)와 카테고리 */
-  done: { date: string; category: string }[];
+  /** 완료한 운동 — 날짜 키(YYYY-MM-DD)와 카테고리 · 계열(보강은 근력 날로 안 센다 — isPrehab) */
+  done: { date: string; category: string; movementPattern?: string | null }[];
   /** 저장된 일정 — 날짜 키와 DailyTrainingSetup.plan 그대로 */
   planned: { date: string; plan: unknown }[];
   /** 오늘(YYYY-MM-DD) — 이날부터는 안 본다 */
@@ -1201,7 +1202,7 @@ export function strengthDatesFrom({
   const doneByDay = new Map<string, Set<StrengthSide>>();
   for (const d of done) {
     if (d.date >= todayKey) continue;
-    const side = sideOf(d.category);
+    const side = isPrehab(d) ? null : sideOf(d.category);
     if (!side) continue;
     const set = doneByDay.get(d.date) ?? new Set<StrengthSide>();
     set.add(side);

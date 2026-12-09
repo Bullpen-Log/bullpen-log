@@ -228,7 +228,15 @@ export async function loadWorkoutDone(user: SessionUser, id: unknown): Promise<{
     date: toDateKey(session.date),
     today: toDateKey(now),
     now,
-    categories: [...new Set(sets.map((s) => byId.get(s.exerciseId)?.category ?? ''))],
+    /* 보강 구간의 운동은 하체 스트렝스여도 웨이트 세션으로 안 센다(2026-12-09 '회복 및 보강' 카테고리를 걷음) */
+    categories: [
+      ...new Set(
+        sets.map((s) => {
+          const ex = byId.get(s.exerciseId);
+          return ex && ex.slot !== 'prehab' ? ex.category : '';
+        })
+      ),
+    ],
   });
 
   return {

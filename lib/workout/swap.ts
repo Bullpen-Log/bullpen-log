@@ -1,4 +1,4 @@
-import { equipmentDisplayName, intensityLevel } from '@/lib/exercise-meta';
+import { equipmentDisplayName, intensityLevel, isPrehab } from '@/lib/exercise-meta';
 import { equipmentSummary } from '@/lib/equipment-requirements';
 
 /**
@@ -55,7 +55,8 @@ export function similarExercises<T extends SwapSource>(
 
   const scored = pool.flatMap((ex, index) => {
     if (ex.id === target.id || exclude.has(ex.id)) return [];
-    if (ex.category !== target.category) return [];
+    /* 같은 하체 스트렝스여도 보강(isPrehab)은 보강끼리만 바꾼다 — 스쿼트 자리에 밴드 클램쉘이 나오지 않게 */
+    if (ex.category !== target.category || isPrehab(ex) !== isPrehab(target)) return [];
 
     const shared = ex.bodyParts.filter((p) => target.bodyParts.includes(p));
     /*

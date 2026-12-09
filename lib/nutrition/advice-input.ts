@@ -35,6 +35,7 @@ export type CheckinSignals = {
 /** 그날 요약의 한 운동 가운데 여기서 보는 칸 */
 export type ExerciseLike = {
   category: string;
+  movementPattern?: string | null;
   done: boolean;
   /** 유산소처럼 시간으로 적은 운동의 실제 초. 없으면 null */
   holdSecondsDone: number | null;
@@ -68,7 +69,7 @@ export function trainingKinds(
   const kinds = new Map<TrainingKind, number>();
   for (const e of exercises) {
     if (!e.done) continue;
-    const kind = trainingKindOf(e.category);
+    const kind = trainingKindOf(e.category, e.movementPattern);
     if (!kind) continue;
     const seconds = kind === 'aerobic' ? (e.holdSecondsDone ?? 0) : 0;
     kinds.set(kind, (kinds.get(kind) ?? 0) + seconds);

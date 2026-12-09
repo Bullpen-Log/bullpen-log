@@ -70,7 +70,7 @@ export async function loadGoodDays(
       where: { userId, completed: true, date: { gte: dbDate(shiftDateKey(from, -1)) } },
       select: {
         date: true,
-        exercise: { select: { category: true, bodyParts: true } },
+        exercise: { select: { category: true, bodyParts: true, movementPattern: true } },
       },
     }),
     prisma.mealEntry.findMany({
@@ -92,6 +92,7 @@ export async function loadGoodDays(
         date: toDateKey(w.date),
         category: w.exercise.category,
         bodyParts: w.exercise.bodyParts,
+        movementPattern: w.exercise.movementPattern,
       })),
       meals: meals.map((m) => ({
         date: toDateKey(m.date),

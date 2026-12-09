@@ -365,7 +365,7 @@ check(
   trainingKindOf('파워') === 'power' &&
     trainingKindOf('하체 스트렝스') === 'strength' &&
     trainingKindOf('유산소') === 'aerobic' &&
-    trainingKindOf('회복 및 보강') === 'assist' &&
+    trainingKindOf('하체 스트렝스', '보강') === 'assist' &&
     trainingKindOf('워밍업') === null
 );
 

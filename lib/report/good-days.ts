@@ -17,7 +17,7 @@
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { sleepLevelFromHours } from '@/lib/checkin';
 import { josa } from '@/lib/korean';
-import type { BodyPart } from '@/lib/exercise-meta';
+import { isPrehab, type BodyPart } from '@/lib/exercise-meta';
 import { GOOD_DAY_MIN, PITCH_CUES, isRatedSession } from '@/lib/pitch-satisfaction';
 
 /** 결과를 내기 시작하는 매긴 날 수 */
@@ -67,7 +67,7 @@ export type GoodDayRaw = {
     elbow: string;
   }[];
   /** 완료한 운동 하나에 한 줄 — 근력 · 파워(LIFT_CATEGORIES)만 '운동한 날'로 친다 */
-  workouts: { date: string; category: string; bodyParts: string[] }[];
+  workouts: { date: string; category: string; bodyParts: string[]; movementPattern?: string | null }[];
   /** 끼니 하나에 한 줄 — 단백질(g)은 양까지 곱한 값, 모르는 음식이면 null */
   meals: { date: string; protein: number | null }[];
 };
@@ -122,7 +122,8 @@ export function buildGoodDays(raw: GoodDayRaw, from?: string): GoodDay[] {
   }
   const liftsOn = new Map<string, string[][]>();
   for (const w of raw.workouts) {
-    if (!LIFT_CATEGORIES.includes(w.category)) continue;
+    /* 보강(isPrehab)은 하체 스트렝스여도 무게 든 날이 아니다 */
+    if (!LIFT_CATEGORIES.includes(w.category) || isPrehab(w)) continue;
     liftsOn.set(w.date, [...(liftsOn.get(w.date) ?? []), w.bodyParts]);
   }
 

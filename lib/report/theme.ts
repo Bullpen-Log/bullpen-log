@@ -19,6 +19,7 @@ import {
   HEAVY_EQUIPMENT,
   INTENSITY_CAP,
   intensityLevel,
+  isPrehab,
   minutesForSets,
   type Prescription,
 } from '@/lib/exercise-meta';
@@ -187,8 +188,8 @@ export const HEAVY_TRANSITION_MINUTES = 4;
 /** 나머지 — 매트를 옮기고 밴드를 바꾸는 정도 */
 export const TRANSITION_MINUTES = 3;
 
-function transitionFor(category: string): number {
-  return HEAVY_CATEGORIES.includes(category)
+function transitionFor(ex: { category: string; movementPattern?: string | null }): number {
+  return HEAVY_CATEGORIES.includes(ex.category) && !isPrehab(ex)
     ? HEAVY_TRANSITION_MINUTES
     : TRANSITION_MINUTES;
 }
@@ -207,11 +208,11 @@ function transitionFor(category: string): number {
  * 아직 세트·횟수를 안 채운 운동은 종류와 강도로 어림한다.
  */
 export function estimateMinutes(
-  ex: { category: string; intensity: string } & Partial<Prescription>,
+  ex: { category: string; intensity: string; movementPattern?: string | null } & Partial<Prescription>,
   sets?: number
 ): number {
   const measured = minutesForSets(ex, sets);
-  if (measured != null) return measured + transitionFor(ex.category);
+  if (measured != null) return measured + transitionFor(ex);
 
   const level = intensityLevel(ex.intensity);
   /*
@@ -222,7 +223,7 @@ export function estimateMinutes(
   if (ex.category === '암케어') return 4;
   if (ex.category === '코어') return 5;
   if (ex.category === '파워') return 7;
-  if (ex.category === '상체 스트렝스' || ex.category === '하체 스트렝스') {
+  if ((ex.category === '상체 스트렝스' || ex.category === '하체 스트렝스') && !isPrehab(ex)) {
     return level >= 4 ? 9 : 7;
   }
   return level >= 4 ? 8 : level === 3 ? 6 : 4;
@@ -1147,7 +1148,7 @@ function shapeToSpecs(shape: GoalShape, mainSpec: SlotSpec): SlotSpec[] {
   }
   if (shape.core) specs.push({ slot: 'core', ...shape.core, categories: ['코어'] });
   if (shape.prehab) {
-    specs.push({ slot: 'prehab', ...shape.prehab, categories: ['회복 및 보강'] });
+    specs.push({ slot: 'prehab', ...shape.prehab, categories: ['하체 스트렝스'] });
   }
   if (shape.mobility) {
     specs.push({ slot: 'mobility', ...shape.mobility, categories: ['모빌리티'] });
@@ -1208,7 +1209,7 @@ const COMPOSITIONS: Record<ThemeKey, SlotSpec[]> = {
    */
   assist: [
     { slot: 'main', share: 0.45, categories: ['코어'], maxCount: 6 },
-    { slot: 'prehab', share: 0.35, categories: ['회복 및 보강'], maxCount: 5 },
+    { slot: 'prehab', share: 0.35, categories: ['하체 스트렝스'], maxCount: 5 },
     { slot: 'mobility', share: 0.2, categories: ['모빌리티'], maxCount: 4 },
   ],
   /*
@@ -1256,7 +1257,7 @@ const COMPOSITIONS: Record<ThemeKey, SlotSpec[]> = {
      */
     { slot: 'mobility', share: 0.45, categories: ['모빌리티'], maxCount: 8 },
     { slot: 'cardio', share: 0.25, categories: ['유산소'], maxCount: 1 },
-    { slot: 'prehab', share: 0.3, categories: ['회복 및 보강'], maxCount: 4 },
+    { slot: 'prehab', share: 0.3, categories: ['하체 스트렝스'], maxCount: 4 },
   ],
 };
 
@@ -1285,12 +1286,20 @@ function isRecoveryLight(ex: ThemedExercise): boolean {
  * 시간으로 떠돌다 한 구간에 몰린다. 빼고 나누면 나머지가 원래 비율대로 그
  * 시간을 나눠 갖고, 영상이 올라오는 날부터는 저절로 들어온다.
  */
+/**
+ * 이 운동이 이 구간의 카테고리에 드는가. 보강 구간은 계열 '보강'(isPrehab)만 받고, 다른 구간은 보강을 안 받는다 — 둘 다
+ * 하체 스트렝스라 카테고리만으로는 못 가른다(2026-12-09 '회복 및 보강' 카테고리를 걷음).
+ */
+function inSlotCategory(ex: ThemedExercise, spec: SlotSpec): boolean {
+  return spec.categories.includes(ex.category) && isPrehab(ex) === (spec.slot === 'prehab');
+}
+
 function dropEmptySlots<T extends ThemedExercise>(
   specs: SlotSpec[],
   pool: T[]
 ): SlotSpec[] {
   const kept = specs.filter((sp) =>
-    pool.some((ex) => sp.categories.includes(ex.category))
+    pool.some((ex) => inSlotCategory(ex, sp))
   );
   if (kept.length === specs.length || kept.length === 0) return specs;
   const total = kept.reduce((sum, sp) => sum + sp.share, 0);
@@ -1386,7 +1395,7 @@ function fitsPowerSide(ex: ThemedExercise, patterns: readonly string[]): boolean
  * '가벼운 것만'(isRecoveryLight)은 여기 없다 — 테마 전체에 걸리는 조건이라 pickForTheme 이 따로 본다.
  */
 function fitsSlot(ex: ThemedExercise, spec: SlotSpec): boolean {
-  if (!spec.categories.includes(ex.category)) return false;
+  if (!inSlotCategory(ex, spec)) return false;
   /* 파워는 이 구간에 맞는 계열만 — 상체날에 스쿼트 점프가 들어오지 않게 */
   if (
     ex.category === '파워' &&
@@ -1690,7 +1699,7 @@ export type ThemedPick<T> = { exercise: T; slot: SlotKey };
  */
 export function slotOf(ex: ThemedExercise, specs: SlotSpec[]): SlotKey {
   for (const spec of specs) {
-    if (spec.categories.includes(ex.category)) return spec.slot;
+    if (inSlotCategory(ex, spec)) return spec.slot;
   }
   /*
    * 맞는 구간이 없으면 본운동에, 본운동이 없는 테마라면 첫 구간에 둔다.
@@ -2195,7 +2204,8 @@ export function pickForTheme<T extends ThemedExercise>({
      * 그래서 파워는 넣지도 않고(usedPatterns) 검사받지도 않는다(clashes).
      * 스트렝스끼리만 밀기·당기기가 갈린다.
      */
-    const countsForPattern = (ex: T) => ex.category !== '파워';
+    /* 보강도 넣지 않는다 — 보강 구간의 운동이 모두 같은 계열이라, 넣으면 첫 하나 뒤로 다 겹친다고 본다 */
+    const countsForPattern = (ex: T) => ex.category !== '파워' && !isPrehab(ex);
     const usedPatterns = new Set(
       chosen
         .filter(countsForPattern)
@@ -2342,7 +2352,7 @@ export function pickForTheme<T extends ThemedExercise>({
          */
         if (
           theme === 'assist' &&
-          (ex.category.endsWith('스트렝스') || ex.category === '파워')
+          ((ex.category.endsWith('스트렝스') && !isPrehab(ex)) || ex.category === '파워')
         ) {
           continue;
         }

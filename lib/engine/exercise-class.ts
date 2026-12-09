@@ -21,6 +21,7 @@
 import {
   INTENSITY_CAP,
   intensityLevel,
+  isPrehab,
   type BodyPart,
   type EXERCISE_EQUIPMENT,
   type MOVEMENT_PATTERNS,
@@ -82,6 +83,8 @@ const HEAVY_LOWER_EQUIPMENT: readonly string[] = [
  */
 export function isHeavyLower(ex: ClassifiableExercise): boolean {
   if (ex.category === '하체 스트렝스') {
+    /* 보강(코펜하겐 플랭크처럼 '높음'이어도)은 다리에 무게를 남기는 운동이 아니다 */
+    if (isPrehab(ex)) return false;
     return (
       intensityLevel(ex.intensity) >= INTENSITY_CAP.STRENGTH ||
       ex.equipment.some((e) => HEAVY_LOWER_EQUIPMENT.includes(e))

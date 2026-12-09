@@ -116,7 +116,7 @@ export async function workoutNutritionLine(
   input: { date: string; today: string; now: Date; categories: string[] }
 ): Promise<NutritionLine | null> {
   if (input.date !== input.today || !hasNutrition(countryOf(user.country))) return null;
-  const kinds = input.categories.map(trainingKindOf);
+  const kinds = input.categories.map((c) => trainingKindOf(c));
   const power = kinds.includes('power');
   if (!power && !kinds.includes('strength')) return null;
   const signals = await signalsOf(user.id, input.date);

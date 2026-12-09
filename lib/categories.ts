@@ -26,7 +26,7 @@ export const TRAINING_CATEGORIES = [
   { name: '파워', tone: 'power' },
   { name: '코어', tone: 'core' },
   { name: '암케어', tone: 'armcare' },
-  { name: '회복 및 보강', tone: 'recovery' },
+  /* '회복 및 보강'은 2026-12-09 걷었다 — 그 운동은 하체 스트렝스의 계열 '보강'이다(lib/exercise-meta.ts isPrehab) */
   /*
    * 유산소 — 실내 자전거·걷기·가벼운 달리기·로잉 같은 것. 두 날에 뽑힌다
    * (lib/report/theme.ts): 회복날 맨 앞에 가볍게 하나, 컨디셔닝 날에 하나.
