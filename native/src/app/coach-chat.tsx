@@ -407,7 +407,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     listP.set(
       withDelay(
         r.plan.listDelay,
-        withTiming(1, { duration: r.plan.listMs, easing: Easing.bezier(0.2, 0.85, 0.25, 1), reduceMotion: ReduceMotion.Never }, (done) => {
+        withTiming(1, { duration: r.plan.listMs, easing: Easing.bezier(0.34, 0.12, 0.22, 1), reduceMotion: ReduceMotion.Never }, (done) => {
           if (done) runOnJS(onDrawerOpened)();
         })
       )
@@ -780,6 +780,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
           key={listRevision}
           onSettings={openSettings}
           bottomInset={kbShown ? 0 : Math.max(0, inset.bottom - COACH_SURFACE.bottom - 12)}
+          closing={drawer.phase === 'closing'}
           progress={listP}
           width={listPanelWidth(sheetW)}
           reduceMotion={reduceMotion}

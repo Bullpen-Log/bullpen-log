@@ -20,7 +20,7 @@ import {
   sendButtonState,
   threadTitle,
 } from '~/coach/chat-follow';
-import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, growProgressAt, interceptsClose, openDrawer } from '~/coach/drawer-model';
+import { closeDrawer, drawerClosed, drawerDone, drawerReveal, drawerRowFocus, drawerFocusTarget, drawerOpened, growProgressAt, interceptsClose, openDrawer } from '~/coach/drawer-model';
 import { drawerVeilFor, hostDimFor, sheetDragOwner } from '~/coach/surface-model';
 import { readFileSync } from 'node:fs';
 
@@ -138,13 +138,13 @@ const check = (v: unknown, label: string) => {
   check(a.plan !== null && growProgressAt(a.plan.listDelay / a.plan.growMs) >= 0.6 && growProgressAt(a.plan.listDelay / a.plan.growMs) <= 0.7, 'drawer: list reveal starts when the sheet has really moved 60–70%');
   check(openDrawer(a.state, 0, false).plan === null, 'drawer: a second tap while opening is ignored');
   const full = openDrawer(drawerClosed, 1, false);
-  check(full.plan !== null && !full.plan.grow && full.plan.listMs >= 180 && full.plan.listMs <= 240, 'drawer: already full only reveals the list (180–240ms)');
+  check(full.plan !== null && !full.plan.grow && full.plan.listMs >= 280 && full.plan.listMs <= 360, 'drawer: already full has time for the list to come into focus');
   const rm = openDrawer(drawerClosed, 0, true);
   check(rm.plan !== null && rm.plan.growMs === 0 && rm.plan.listDelay === 0, 'drawer: Reduce Motion skips geometry animation');
   const open = drawerOpened(a.state);
   check(open.phase === 'open' && interceptsClose(open) && !interceptsClose(drawerClosed), 'drawer: while open, close/back/outside close the list first');
   const cancel = closeDrawer(open, false);
-  check(cancel.state.phase === 'closing' && cancel.plan?.listMs === 180, 'closing changes only drawer visibility');
+  check(cancel.state.phase === 'closing' && cancel.plan != null && cancel.plan.listMs >= 200 && cancel.plan.listMs < full.plan!.listMs, 'closing changes only drawer visibility');
   for (const state of [open, drawerOpened(full.state), a.state]) {
     for (const reduceMotion of [true, false]) {
       assert.deepEqual(Object.keys(closeDrawer(state, reduceMotion).plan ?? {}), ['listMs']);
@@ -153,6 +153,21 @@ const check = (v: unknown, label: string) => {
   }
   check(closeDrawer(cancel.state, false).plan === null && drawerDone(cancel.state).phase === 'closed', 'double close is ignored');
 
+}
+
+// The shared progress is reversible. Once settled, the list must be completely sharp.
+{
+  // A slow response can mount actual rows after the drawer has completely opened.
+  check(drawerRowFocus(0) > drawerRowFocus(0.5) && drawerRowFocus(0.5) > 0 && drawerRowFocus(1) === 0,
+    'freshly loaded rows independently come into focus and finish sharp');
+  const start = drawerReveal(0, false);
+  const middle = drawerReveal(0.52, false);
+  const end = drawerReveal(1, false);
+  check(start.ink === 0 && start.focus === 0 && start.backdrop === 0, 'no veil before the drawer starts');
+  check(middle.ink > 0 && middle.ink < 1 && middle.focus > 8 && middle.backdrop > 0, 'text is visible but defocused during the handoff');
+  check(end.ink === 1 && end.focus === 0 && end.x === 0 && end.backdrop > middle.backdrop, 'settled titles are sharp over a blurred conversation');
+  check(start.x >= -20 && start.x < middle.x && middle.x < 0, 'short leading travel keeps the list in the same surface');
+  check([0, .2, .5, .9, 1].every(p => drawerReveal(p, true).x === 0 && drawerReveal(p, true).focus === 0), 'reduced motion uses a stationary fade');
 }
 
 // 12-09: 작은 창이 일하는 대화 — 보내도 · 답이 와도 커지지 않는다(원문 검사: 보내기 길에 expand 가 없다)
