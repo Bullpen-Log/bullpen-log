@@ -287,6 +287,8 @@ model CoachProfile {
   startedAt DateTime?
   /// 코치가 먼저 말 걸기(자비스 3단계 — 목표 · 통증 알림, lib/coach/nudge.ts) 켬 · 끔
   nudges    Boolean   @default(true)
+  /// 계정의 코치 · 코치마다 말투 · 김강단 강한 표현(2026-12-09, lib/coach/style.ts) — 비어 있으면 AI 코치 · 존댓말
+  style     Json?
   updatedAt DateTime  @updatedAt
 }
 
@@ -374,6 +376,8 @@ model CoachThread {
   kind         String         @default("chat")
   /// 기록 연결 { kind, id, jobId } — 이름표는 저장하지 않고 열 때 서버가 다시 만든다
   source       Json?
+  /// 메인 대화면 그 사람의 userId(2026-12-09, lib/coach/threads.ts ensureMain) — 유일 열쇠라 사람마다 메인은 하나뿐. 주제 대화 · 옛 대화는 비어 있다
+  mainOf       String?        @unique
   createdAt    DateTime       @default(now())
   lastActiveAt DateTime       @default(now())
   messages     CoachMessage[]
