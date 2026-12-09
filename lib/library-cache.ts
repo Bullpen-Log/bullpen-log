@@ -130,8 +130,9 @@ const exerciseRows = unstable_cache(
      :v70 — 파워 여섯(트랩바 점프 · 드롭 점프 · 랜드마인 로테이션 둘 등, scripts/library-power-instagram-2026-12-10.mjs).
      :v71 — 메커니즘 메디신볼 드릴 아홉을 파워로 복사(scripts/library-power-medball-copy-2026-12-10.mjs).
      :v72 — 헬스장 파워 다섯(덤벨 스내치 · 행 클린 · 바벨 푸시 프레스 등, scripts/library-power-gym-2026-12-10.mjs).
-     :v73 — 파워 '스플릿 스탠스 발목 아이소메트릭 프레스' 지움(scripts/library-delete-2026-12-10.mjs). */
-  ['library:exercises:v73'],
+     :v73 — 파워 '스플릿 스탠스 발목 아이소메트릭 프레스' 지움(scripts/library-delete-2026-12-10.mjs).
+     :v74 — 파워 오버커밍 아이소메트릭 여섯(scripts/library-power-overcoming-2026-12-10.mjs). */
+  ['library:exercises:v74'],
   { tags: [LIBRARY_TAG] }
 );
 
