@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { usePrefs } from '~/lib/prefs';
 import { CONTROL, RADIUS, TYPE, type Palette } from '~/lib/ui';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 import { Sheet } from '~/workout/sheets';
 import { isDateKey } from './intent';
 import type { RecordsRange } from './model';
@@ -39,27 +39,27 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
 
   return (
     <Sheet
-      fit open onClose={onClose} title="기간 선택" c={c}
+      fit glassClose open onClose={onClose} title="기간 선택" c={c}
       footer={
-        <Press
+        <GlassPress c={c}
           accessibilityRole="button" accessibilityLabel="기간 적용" disabled={!valid}
           onPress={() => onApply(draft)}
-          style={[styles.apply, { backgroundColor: c.action, opacity: valid ? 1 : 0.45 }]}
+          tint={c.action} style={[styles.apply, { opacity: valid ? 1 : 0.45 }]}
         >
           <Text style={[TYPE.button, { color: c.onAction }]}>적용</Text>
-        </Press>
+        </GlassPress>
       }
     >
       <View style={styles.fields}>
         {FIELDS.map(({ field: key, label }) => (
-          <Press
+          <GlassPress c={c}
             key={key} accessibilityRole="button" accessibilityLabel={`${label} ${draft[key]}`}
             accessibilityState={{ selected: field === key }} onPress={() => setField(key)}
-            style={[styles.field, { backgroundColor: field === key ? c.skyTint : c.card, borderColor: field === key ? c.link : c.line }]}
+            radius={RADIUS.inset} tint={field === key ? c.skyTint : undefined} style={styles.field}
           >
             <Text style={[TYPE.sub, { color: c.muted }]}>{label}</Text>
             <Text style={[TYPE.body, { color: c.ink, fontWeight: '700' }]}>{draft[key]}</Text>
-          </Press>
+          </GlassPress>
         ))}
       </View>
       {Platform.OS === 'ios' ? (
@@ -84,7 +84,7 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
 
 const styles = StyleSheet.create({
   fields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  field: { flex: 1, minWidth: 124, minHeight: 60, borderRadius: RADIUS.inset, borderWidth: StyleSheet.hairlineWidth, padding: 10, gap: 3 },
+  field: { flex: 1, minWidth: 124, minHeight: 60, padding: 10, gap: 3 },
   picker: { width: '100%', height: 205 },
   input: { minHeight: 48, borderRadius: 14, paddingHorizontal: 14, marginTop: 12, fontSize: 16 },
   apply: { alignItems: 'center', justifyContent: 'center', minHeight: CONTROL.height, borderRadius: RADIUS.pill },

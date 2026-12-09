@@ -7,7 +7,7 @@ import { RADIUS, TYPE, type Palette } from '~/lib/ui';
 import { weekdayKo } from '~/home/plan-model';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
-import { Press } from '~/shell/press';
+import { GlassPress } from '~/shell/glass-press';
 import { Sheet } from '~/workout/sheets';
 import { korDay } from './model';
 import { pastRows, pruneSelection, saveLabel, titlesOf, toggleChoice } from './quick-entry';
@@ -114,23 +114,23 @@ export function PastWorkoutSheet({ date, onClose, onSaved, onSetup, c }: {
   const footer = past && !blockedActive ? (
     <View style={styles.footer}>
       {saveError ? <Text accessibilityLiveRegion="assertive" style={[TYPE.sub, { color: c.danger }]}>{saveError}</Text> : null}
-      <ActionButton label={saveError ? (count ? `다시 저장 (${count})` : '다시 저장') : saveLabel(count)} disabled={count === 0} busy={busy} onPress={() => void save()} />
+      <ActionButton glass label={saveError ? (count ? `다시 저장 (${count})` : '다시 저장') : saveLabel(count)} disabled={count === 0} busy={busy} onPress={() => void save()} />
     </View>
   ) : undefined;
 
   return (
-    <Sheet fit open onClose={() => { if (!busy) onClose(); }} title="지난 운동" description={`${korDay(date)} ${weekdayKo(date)}`} footer={footer} c={c}>
+    <Sheet fit glassClose open onClose={() => { if (!busy) onClose(); }} title="지난 운동" description={`${korDay(date)} ${weekdayKo(date)}`} footer={footer} c={c}>
       {load.state === 'loading' ? (
         <ActivityIndicator accessibilityLabel="운동을 불러오는 중" color={c.muted} style={styles.state} />
       ) : load.state === 'failed' ? (
         <View style={styles.state}>
           <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{load.message}</Text>
-          <ActionButton compact tone="secondary" label="다시 불러오기" onPress={() => setAttempt((n) => n + 1)} />
+          <ActionButton glass compact tone="secondary" label="다시 불러오기" onPress={() => setAttempt((n) => n + 1)} />
         </View>
       ) : load.state === 'blocked' ? (
         <View style={styles.state}>
           <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{load.message}</Text>
-          {load.setup ? <ActionButton compact label="설정하기" onPress={onSetup} /> : null}
+          {load.setup ? <ActionButton glass compact label="설정하기" onPress={onSetup} /> : null}
         </View>
       ) : blockedActive ? (
         <View style={styles.state}>
@@ -172,9 +172,9 @@ export function PastWorkoutSheet({ date, onClose, onSaved, onSetup, c }: {
             </View>
           ) : null}
           {rows.more ? (
-            <Press accessibilityRole="button" onPress={() => setLimit((n) => n + PAGE)} style={styles.more}>
+            <GlassPress c={c} accessibilityRole="button" onPress={() => setLimit((n) => n + PAGE)} style={styles.more}>
               <Text style={[TYPE.buttonCompact, { color: c.link }]}>더 보기</Text>
-            </Press>
+            </GlassPress>
           ) : null}
         </View>
       ) : null}
@@ -196,18 +196,18 @@ function CheckRow({ exercise, checked, locked = false, disabled = false, onPress
   exercise: PastExercise; checked: boolean; locked?: boolean; disabled?: boolean; onPress?: () => void; c: Palette;
 }) {
   return (
-    <Press
+    <GlassPress c={c}
       accessibilityRole="checkbox"
       accessibilityLabel={locked ? `${exercise.title}, 기록됨` : exercise.title}
       accessibilityState={{ checked, disabled: locked || disabled }}
       disabled={locked || disabled}
       onPress={onPress}
-      style={[styles.row, { backgroundColor: checked && !locked ? c.skyTint : c.card }]}
+      soft radius={RADIUS.inset} tint={checked && !locked ? c.skyTint : undefined} style={styles.row}
     >
       <Icon name={checked ? 'circle-check' : 'circle'} size={23} color={locked ? c.muted : c.link} />
       <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, styles.rowText, { color: locked ? c.muted : c.ink }]}>{exercise.title}</Text>
       {locked ? <Text style={[TYPE.sub, { color: c.muted }]}>기록됨</Text> : null}
-    </Press>
+    </GlassPress>
   );
 }
 

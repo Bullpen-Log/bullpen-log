@@ -1,3 +1,4 @@
+import { CoachGlassFace } from '~/coach/coach-glass';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type FlatList } from 'react-native';
 import { Gesture, GestureDetector, type GestureType } from 'react-native-gesture-handler';
@@ -229,6 +230,7 @@ function DateCell({ day, date, today, marked, onSelect, c, weekdays = true, inCa
         ],
       ]}
     >
+      {inCard && <CoachGlassFace c={c} radius={12} tint={active ? appearance?.background : undefined} soft />}
       {weekdays ? (
         <Text maxFontSizeMultiplier={1.45} style={[styles.weekday, inCard && styles.cardWeekday, { color: appearance?.weekday ?? (active ? '#102c40' : c.muted) }]}>
           {weekdayKo(day)}
