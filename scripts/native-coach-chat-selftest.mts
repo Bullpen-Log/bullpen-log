@@ -8,7 +8,9 @@ import assert from 'node:assert/strict';
 import {
   DRAFT_TITLE,
   FOLLOW_SLACK,
-  chatSuggestions,
+  GLOW,
+  chatTopic,
+  composerGlow,
   emptyHeadlineType,
   followStart,
   followStep,
@@ -18,6 +20,8 @@ import {
   sendButtonState,
   threadTitle,
 } from '~/coach/chat-follow';
+import { closeDrawer, drawerClosed, drawerDone, drawerOpened, interceptsClose, openDrawer } from '~/coach/drawer-model';
+import { readFileSync } from 'node:fs';
 
 let passed = 0;
 const check = (v: unknown, label: string) => {
@@ -81,13 +85,14 @@ const check = (v: unknown, label: string) => {
 
 // 첫 화면 추천 — 두 개(누르면 초안만), 확인된 기록이면 그 기록 질문 하나
 {
-  const base = chatSuggestions(null, null);
-  check(base.length === 2 && base[0].label === '오늘 훈련 점검' && base[1].label === '최근 투구 돌아보기', 'suggestions: the two approved labels');
-  check(base.every((s) => s.draft.trim().length > 0 && s.draft.length <= 500), 'suggestions: each fills a sendable draft under 500');
-  const rec = chatSuggestions({ kind: 'velocity', id: 'v' }, { ok: true, label: '10월 19일 구속 측정 · 2구' });
-  check(rec.length === 1 && rec[0].draft.includes('구속'), 'suggestions: a verified record shows one relevant prompt instead');
-  check(chatSuggestions({ kind: 'velocity', id: 'v' }, { ok: false }).length === 2, 'suggestions: an unavailable record shows no record prompt');
-  check(chatSuggestions({ kind: 'velocity', id: 'v' }, null).length === 2, 'suggestions: an unchecked record shows no record prompt yet');
+  // 12-09: 알약 두 개 → 넓은 주제 카드 한 장(아이콘 · 제목 · 한 줄 설명). 누르면 초안만 채운다
+  const base = chatTopic(null, null);
+  check(base.title === '오늘 훈련 점검' && base.sub === '오늘 기록을 기준으로 다음 훈련을 물어봐요.', 'topic: one default Sinker card with title and summary line');
+  check(base.icon === 'dumbbell' && base.draft.trim().length > 0 && base.draft.length <= 500, 'topic: training icon and a sendable draft under 500');
+  const rec = chatTopic({ kind: 'velocity', id: 'v' }, { ok: true, label: '10월 19일 구속 측정 · 2구' });
+  check(rec.title === '이 기록 돌아보기' && rec.sub === '10월 19일 구속 측정 · 2구' && rec.draft.includes('구속') && rec.icon === 'gauge', 'topic: a verified record shows its own prompt card instead');
+  check(chatTopic({ kind: 'velocity', id: 'v' }, { ok: false }).title === '오늘 훈련 점검', 'topic: an unavailable record falls back to the default card');
+  check(chatTopic({ kind: 'velocity', id: 'v' }, null).title === '오늘 훈련 점검', 'topic: an unchecked record shows the default card until verified');
 }
 
 // 첫 화면 제목 크기 · 머리 제목
@@ -114,6 +119,45 @@ const check = (v: unknown, label: string) => {
   check(sendButtonState({ text: '   ', busy: false, blocked: false }) === 'disabled', 'send: blank text is disabled');
   check(sendButtonState({ text: '안녕', busy: true, blocked: false }) === 'busy', 'send: waiting for a reply is busy');
   check(sendButtonState({ text: '안녕', busy: false, blocked: true }) === 'disabled', 'send: unavailable record blocks sending');
+}
+
+// 입력창 뒤 빛(12-09) — 입력 캡슐 밑 12–24pt 에 기준을 두고 120–160pt 높이, 평상 14/6 · 초점 22/10
+{
+  check(GLOW.below >= 12 && GLOW.below <= 24 && GLOW.height >= 120 && GLOW.height <= 160, 'glow: anchored 12–24pt below the composer, 120–160pt tall');
+  const idle = composerGlow(false);
+  const on = composerGlow(true);
+  check(idle.blue === 0.14 && idle.violet === 0.06, 'glow: restrained at rest (blue 14% / violet 6%)');
+  check(on.blue === 0.22 && on.violet === 0.1, 'glow: brighter while the composer is focused (22% / 10%)');
+}
+
+// 대화 목록 서랍(12-09) — 같은 창 안에서. 작은 창은 먼저 커지고(약 260ms) 62% 쯤에 목록이 겹쳐 들어온다
+{
+  const a = openDrawer(drawerClosed, 0, false);
+  check(a.state.phase === 'opening' && a.state.origin === 0, 'drawer: compact tap starts opening and remembers the compact origin');
+  check(a.plan !== null && a.plan.grow && a.plan.growMs >= 260 && a.plan.growMs <= 320, 'drawer: compact grows the same sheet in one 260–320ms move');
+  check(a.plan !== null && a.plan.listDelay / a.plan.growMs >= 0.6 && a.plan.listDelay / a.plan.growMs <= 0.7, 'drawer: list reveal starts when growth is 60–70% done');
+  check(openDrawer(a.state, 0, false).plan === null, 'drawer: a second tap while opening is ignored');
+  const full = openDrawer(drawerClosed, 1, false);
+  check(full.plan !== null && !full.plan.grow && full.plan.listMs >= 180 && full.plan.listMs <= 240, 'drawer: already full only reveals the list (180–240ms)');
+  const rm = openDrawer(drawerClosed, 0, true);
+  check(rm.plan !== null && rm.plan.growMs === 0 && rm.plan.listDelay === 0, 'drawer: Reduce Motion skips geometry animation');
+  const open = drawerOpened(a.state);
+  check(open.phase === 'open' && interceptsClose(open) && !interceptsClose(drawerClosed), 'drawer: while open, close/back/outside close the list first');
+  const cancel = closeDrawer(open, 'cancel', false);
+  check(cancel.state.phase === 'closing' && cancel.plan?.restore === 0, 'drawer: cancel returns to the compact origin');
+  check(closeDrawer(open, 'pick', false).plan?.restore === 1, 'drawer: choosing a conversation stays near-full');
+  check(closeDrawer(drawerOpened(full.state), 'cancel', false).plan?.restore === 1, 'drawer: cancel from full stays full');
+  check(closeDrawer(a.state, 'cancel', false).plan?.restore === 0, 'drawer: cancelling mid-opening is allowed (interruptions)');
+  check(closeDrawer(cancel.state, 'cancel', false).plan === null && drawerDone(cancel.state).phase === 'closed', 'drawer: double close is ignored, then closed');
+}
+
+// 12-09: 작은 창이 일하는 대화 — 보내도 · 답이 와도 커지지 않는다(원문 검사: 보내기 길에 expand 가 없다)
+{
+  const src = readFileSync(new URL('../native/src/app/coach-chat.tsx', import.meta.url), 'utf8');
+  const sendBody = src.slice(src.indexOf('const send = (said: string)'), src.indexOf('const retry ='));
+  check(sendBody.length > 0 && !/expand\(/.test(sendBody), 'compact: send no longer expands the sheet');
+  check(!/scrollEnabled=\{expanded\}/.test(src), 'compact: the conversation scrolls inside the compact sheet');
+  check(!src.includes("router.push('/coach-chats'"), 'list: the header button no longer pushes a separate list route');
 }
 
 console.log(`coach chat screen rules: ${passed} checks passed`);

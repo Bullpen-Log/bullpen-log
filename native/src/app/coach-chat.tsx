@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
-import { ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { AccessibilityInfo, ActionSheetIOS, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type {
@@ -26,8 +26,11 @@ import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
 import { CoachText, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { ChatComposer, READ_MAX } from '~/coach/chat-composer';
-import { ChatEmpty, ChatGlow } from '~/coach/chat-empty';
-import { DRAFT_TITLE, chatSuggestions, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Suggestion } from '~/coach/chat-follow';
+import { ChatEmpty } from '~/coach/chat-empty';
+import { DRAFT_TITLE, chatTopic, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
+import { closeDrawer, drawerClosed, drawerDone, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
+import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
+import { ThreadDrawer } from '~/coach/thread-drawer';
 import { dockShellNow } from '~/coach/dock-store';
 import { CoachSurface, useCoachSurface } from '~/coach/surface';
 import { confirmDeleteThread, promptRename } from '~/coach/thread-actions';
@@ -126,7 +129,7 @@ export default function CoachChatScreen() {
   });
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
-    <CoachSurface opened={opened} locked={false} onDetent={setDetent}>
+    <CoachSurface opened={opened} onDetent={setDetent}>
       <CoachChatBody source={source} opened={opened} expanded={detent === 1} />
     </CoachSurface>
   );
@@ -347,16 +350,99 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   );
 
   /*
-   * 높아지기 — 같은 창이 그 자리에서 높아진다(쓰던 글 · 고른 칸 · 커서 · 대화 굴린 자리 그대로, coach/surface.tsx expand).
-   * 보낸 뒤에는 다시 낮게 내려가지 않는다(대화를 시작했다). 끌어 올리고 내린 높이는 창이 알려 준다(expanded)
+   * 높아지기 — 같은 창이 그 자리에서 높아진다(쓰던 글 · 고른 칸 · 커서 · 대화 굴린 자리 그대로, coach/surface.tsx expand). 손잡이 · 머리 끌기와
+   * 화면 읽기 '크게 보기'만. 12-09: 낮은 창이 일하는 대화라 보내도 · 답이 와도 커지지 않는다. 끌어 올리고 내린 높이는 창이 알려 준다(expanded)
    */
-  const locked = useRef(opened === 'full');
-  const expand = useCallback(() => {
-    locked.current = true;
-    surface?.expand();
-  }, [surface]);
+  const expand = useCallback(() => surface?.expand(), [surface]);
   /* 닫기 — 창이 S 로 줄어들어 돌아간 뒤 그 길(뒤로 · 홈으로 · 다른 화면 열기) */
   const close = useCallback((then?: () => void) => (surface ? surface.close(then) : then ? then() : router.back()), [surface]);
+
+  /*
+   * 대화 목록 서랍(12-09, coach/drawer-model.ts) — 같은 창 안. 낮은 창이면 창이 먼저 커지고(약 260ms) 62% 쯤에 목록이 왼쪽에서 겹쳐 들어온다.
+   * 밑의 대화 · 쓰던 글 · 굴린 자리는 그대로 두고(지우거나 다시 만들지 않음) 흐리게 덮는다. 고르지 않고 닫으면 열기 전 높이로, 고르면 큰 창에 남는다.
+   * 자판이 올라와 있으면 쓰던 글은 저장소에 그대로 두고 자판을 내리며 연다(찾기 칸은 누를 때만 자판).
+   */
+  const [drawer, setDrawerState] = useState<DrawerState>(drawerClosed);
+  const drawerRef = useRef<DrawerState>(drawerClosed);
+  const setDrawer = useCallback((next: DrawerState) => {
+    drawerRef.current = next;
+    setDrawerState(next);
+  }, []);
+  const listP = useSharedValue(0);
+  const listBtn = useRef<ComponentRef<typeof Pressable>>(null);
+  const listTitle = useRef<ComponentRef<typeof View>>(null);
+  const [sheetW, setSheetW] = useState(0);
+  const drawerOpen = drawer.phase !== 'closed';
+  /*
+   * 읽던 자리 — 창이 커지는 동안 iOS 가 굴린 자리를 잘라 맞춘다(보이는 높이가 늘면). 취소로 원래 높이에 돌아오면 열기 직전 자리로 되돌린다.
+   * 창이 다시 낮아지는 동안 보이는 높이가 여러 번 바뀌므로 그때마다(onLayout) 같은 자리로, 다 내려간 뒤 놓는다
+   */
+  const savedScroll = useRef<number | null>(null);
+  const restoreScroll = useRef<number | null>(null);
+  const onDrawerOpened = useCallback(() => {
+    setDrawer(drawerOpened(drawerRef.current));
+    if (listTitle.current) AccessibilityInfo.sendAccessibilityEvent?.(listTitle.current, 'focus');
+  }, [setDrawer]);
+  const onDrawerClosed = useCallback(
+    (why: DrawerExit) => {
+      setDrawer(drawerDone(drawerRef.current));
+      surface?.dragOff.set(0);
+      /* 화면 읽기 초점 — 그냥 닫으면 목록 단추로, 고른 대화면 그 대화(머리 제목 쪽)로 */
+      if (why === 'cancel' && listBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(listBtn.current, 'focus');
+    },
+    [setDrawer, surface]
+  );
+  const openList = useCallback(() => {
+    if (fixture) return;
+    const from: 0 | 1 = surface && surface.detent.get() >= 0.5 ? 1 : 0;
+    const r = openDrawer(drawerRef.current, from, reduceMotion);
+    if (!r.plan) return;
+    setDrawer(r.state);
+    savedScroll.current = metrics.current.y;
+    if (Keyboard.isVisible()) Keyboard.dismiss();
+    surface?.dragOff.set(1);
+    if (r.plan.grow) surface?.moveDetent(1, r.plan.growMs);
+    listP.set(
+      withDelay(
+        r.plan.listDelay,
+        withTiming(1, { duration: r.plan.listMs, easing: Easing.bezier(0.2, 0.85, 0.25, 1), reduceMotion: ReduceMotion.Never }, (done) => {
+          if (done) runOnJS(onDrawerOpened)();
+        })
+      )
+    );
+  }, [fixture, surface, reduceMotion, setDrawer, listP, onDrawerOpened]);
+  const closeList = useCallback(
+    (why: DrawerExit) => {
+      const r = closeDrawer(drawerRef.current, why, reduceMotion);
+      if (!r.plan) return;
+      setDrawer(r.state);
+      listP.set(
+        withTiming(0, { duration: r.plan.listMs, easing: Easing.bezier(0.4, 0, 0.6, 1), reduceMotion: ReduceMotion.Never }, (done) => {
+          if (done) runOnJS(onDrawerClosed)(why);
+        })
+      );
+      if (why === 'cancel' && savedScroll.current != null) {
+        const y = savedScroll.current;
+        restoreScroll.current = y;
+        scroll.current?.scrollTo({ y, animated: false });
+        setTimeout(() => {
+          if (restoreScroll.current === y) restoreScroll.current = null;
+        }, r.plan.restoreDelay + r.plan.restoreMs + 120);
+      }
+      savedScroll.current = null;
+      if (r.plan.restore === 0) surface?.moveDetent(0, r.plan.restoreMs, r.plan.restoreDelay);
+    },
+    [reduceMotion, setDrawer, listP, onDrawerClosed, surface]
+  );
+  /* 목록이 열린 동안 닫기 · 뒤 화면 누름 · 화면 읽기 '나가기'는 목록부터 닫는다(두 번째에 창이 S 로) */
+  useEffect(() => {
+    surface?.setCloseGuard(() => {
+      if (!interceptsClose(drawerRef.current)) return false;
+      closeList('cancel');
+      return true;
+    });
+    return () => surface?.setCloseGuard(null);
+  }, [surface, closeList]);
 
   const focused = useIsFocused();
   const boxes = useRef(new Map<string, { y: number; height: number }>());
@@ -437,8 +523,6 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   const send = (said: string) => {
     const t = said.trim();
     if (!t || !shown || !general) return;
-    /* 낮게 열린 빈 대화에서 처음 보내면 같은 창이 높아진다(쓰던 자리 · 커서 그대로) */
-    if (!expanded) expand();
     /* 직접 보냈다 — 지난 답을 읽던 중이어도 내 말이 보이게 내려간다 */
     applyFollow({ type: 'send' });
     if (fixture) {
@@ -463,7 +547,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   };
 
   /* 첫 화면 추천 — 입력칸에 초안만 넣는다(보내지 않는다). 쓰던 글이 있으면 먼저 묻는다 */
-  const suggest = (s: Suggestion) => {
+  const suggest = (s: Topic) => {
     if (!shown) return;
     const k = shown.key;
     const put = () => {
@@ -571,14 +655,13 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
 
   return (
     // 자판은 창이 비킨다(낮은 창은 자판 위로 통째로, 높은 창은 바닥만 — coach/surface-model.ts coachSheetRect). 창 좌우는 이미 안전 영역 안.
-    <View style={{ flex: 1, backgroundColor: c.page }}>
-      {/* 새 대화 첫 화면에만 위쪽 멈춘 빛 — 대화가 시작되면 사라지고, 읽는 바탕은 늘 불투명 */}
-      {empty && general?.consented ? <ChatGlow c={c} /> : null}
+    <View style={{ flex: 1, backgroundColor: c.page }} onLayout={(e) => setSheetW(e.nativeEvent.layout.width)}>
       {/*
        * 납작하게 접지 않는다(notifications/screen.tsx 와 같은 까닭) — formSheet 는 시트 안쪽 틀 바로 밑의 목록(ScrollView)을 찾아 시트 맨 위(0,0)로
        * 옮긴다(react-native-screens correctScrollViewFrame). 그러면 대화 · 첫 인사가 머리 밑으로 겹쳤다. 이 틀이 남으면 목록은 머리 밑 제자리
        */}
-      <View collapsable={false} style={{ flex: 1 }}>
+      {/* 목록 서랍이 열린 동안 밑의 대화 · 입력은 화면 읽기에서 숨긴다(누름은 서랍의 흐린 덮개가 받는다) */}
+      <View collapsable={false} style={{ flex: 1 }} accessibilityElementsHidden={drawerOpen} importantForAccessibility={drawerOpen ? 'no-hide-descendants' : 'auto'}>
       <View style={{ paddingHorizontal: 8, paddingTop: 12 }}>
         {/* 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <ThreadHeader
@@ -587,7 +670,8 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
           isDraft={!shown?.saved}
           expanded={expanded}
           onExpand={expand}
-          onList={() => (fixture ? undefined : router.push('/coach-chats' as Href))}
+          onList={openList}
+          listRef={listBtn}
           onMore={more}
           onClose={() => close(source.fromHome === '1' ? () => leaveTo('/today') : undefined)}
         />
@@ -607,10 +691,15 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
               const before = metrics.current;
               viewport.current.height = h;
               metrics.current = { ...before, viewport: h };
+              /* 목록을 그냥 닫아 원래 높이로 돌아오는 중 — 열기 직전 읽던 자리 그대로 */
+              if (restoreScroll.current != null) {
+                scroll.current?.scrollTo({ y: restoreScroll.current, animated: false });
+                return;
+              }
               /* 자판이 오르거나 창이 낮아져 보이는 높이가 줄었다 — 끝을 읽던 중이면 끝이 자판 · 입력 밑에 숨지 않게 */
               if (positioned.current && before.viewport > 0 && h < before.viewport && follow.current.following) scroll.current?.scrollToEnd({ animated: false });
             }}
-            scrollEnabled={expanded} bounces={false} keyboardShouldPersistTaps="handled"
+            bounces={false} keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16} onScroll={e => {
               const y = e.nativeEvent.contentOffset.y;
               viewport.current.y = y;
@@ -626,7 +715,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
             {/* 읽기 폭 — 넓은 화면에서도 약 660pt 안. 묻고 답한 한 차례 사이는 24pt, 답과 그 카드는 바로 밑 */}
             <View style={st.read}>
             {empty ? (
-              <ChatEmpty c={c} compact={!expanded} suggestions={chatSuggestions(shown.source, shown.record)} onPick={suggest} />
+              <ChatEmpty c={c} compact={!expanded} topic={chatTopic(shown.source, shown.record)} onPick={suggest} />
             ) : null}
             {shown.messages.map((m, i) => (
               <View key={m.id} style={{ marginTop: i === 0 ? 0 : m.role === 'user' ? 24 : 14 }} onLayout={e => {
@@ -661,7 +750,8 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
             </View>
           ) : null}
           </View>
-          <View style={[st.bar, { paddingBottom: expanded && !kbShown ? Math.max(12, inset.bottom) : 12 }]}>
+          {/* 입력 줄은 대화 밑에 깔린다(zIndex) — 입력 뒤 빛이 위로 번질 때 대화 글 위가 아니라 뒤에 비치게(입력과는 겹치지 않는다) */}
+          <View style={[st.bar, { paddingBottom: expanded && !kbShown ? Math.max(12, inset.bottom - COACH_SURFACE.bottom) : 12 }]}>
             <ChatComposer
               c={c}
               inputRef={input}
@@ -678,6 +768,18 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
         </>
       ) : null}
       </View>
+      {drawerOpen && sheetW > 0 ? (
+        <ThreadDrawer
+          c={c}
+          owner={owner}
+          progress={listP}
+          width={listPanelWidth(sheetW)}
+          reduceMotion={reduceMotion}
+          onCancel={() => closeList('cancel')}
+          onDone={(why) => closeList(why)}
+          titleRef={listTitle}
+        />
+      ) : null}
     </View>
   );
 }
@@ -927,7 +1029,7 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
 const st = StyleSheet.create({
   card: { ...SURFACE.inset, width: '86%', borderWidth: StyleSheet.hairlineWidth },
   read: { width: '100%', maxWidth: READ_MAX + SPACE.side * 2, padding: SPACE.side, paddingTop: 12 },
-  bar: { paddingHorizontal: SPACE.side, paddingTop: 8 },
+  bar: { paddingHorizontal: SPACE.side, paddingTop: 8, zIndex: -1 },
   latestWrap: { position: 'absolute', left: 0, right: 0, bottom: 4, alignItems: 'center' },
   latestHit: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   latest: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth },

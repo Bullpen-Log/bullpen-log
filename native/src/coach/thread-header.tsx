@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import type { ComponentRef, Ref } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -18,6 +19,7 @@ export function ThreadHeader({
   onList,
   onMore,
   onClose,
+  listRef,
 }: {
   c: Palette;
   title: string;
@@ -27,6 +29,8 @@ export function ThreadHeader({
   onList: () => void;
   onMore: () => void;
   onClose: () => void;
+  /** 목록 단추 — 서랍을 닫으면 화면 읽기 초점이 여기로 돌아온다 */
+  listRef?: Ref<ComponentRef<typeof Pressable>>;
 }) {
   return (
     <View
@@ -36,7 +40,7 @@ export function ThreadHeader({
         if (e.nativeEvent.actionName === 'expand') onExpand();
       }}
     >
-      <HeadButton c={c} icon="menu" label="대화 목록" onPress={onList} />
+      <HeadButton c={c} icon="menu" label="대화 목록" onPress={onList} pressRef={listRef} />
       <View style={st.title}>
         <CoachMark size={22} />
         <Text
@@ -55,7 +59,14 @@ export function ThreadHeader({
   );
 }
 
-function HeadButton({ c, icon, label, hint, onPress, tint }: { c: Palette; icon: IconName; label: string; hint?: string; onPress: () => void; tint?: boolean }) {
+function HeadButton({ c, icon, label, hint, onPress, tint, pressRef }: { c: Palette; icon: IconName; label: string; hint?: string; onPress: () => void; tint?: boolean; pressRef?: Ref<ComponentRef<typeof Pressable>> }) {
+  /* 초점을 돌려받을 단추(목록) — Press 는 ref 를 넘기지 않아 같은 누름 표시(0.55)의 Pressable 로 */
+  if (pressRef)
+    return (
+      <Pressable ref={pressRef} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [st.button, { opacity: pressed ? 0.55 : 1 }]}>
+        <Icon name={icon} size={20} color={c.ink} />
+      </Pressable>
+    );
   return (
     <Press accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={[st.button, tint ? { backgroundColor: c.chip } : null]}>
       <Icon name={icon} size={tint ? 18 : 20} color={tint ? c.muted : c.ink} />

@@ -57,27 +57,39 @@ export function readingParagraphs(text: string): string[] {
     .filter((p) => p.length > 0);
 }
 
-export type Suggestion = { label: string; draft: string };
+/**
+ * 새 대화 첫 화면 주제 카드(12-09) — 알약 두 개 대신 넓은 카드 한 장: 아이콘 · 제목 · 한 줄 설명. 누르면 입력 칸의 초안만 채운다(보내지 않는다).
+ * 설명은 실제로 채워질 질문의 예고이고, 없는 정보를 약속하지 않는다. 서버가 확인한 기록으로 연 대화면 그 기록 질문 카드가 먼저.
+ */
+export type TopicIcon = 'dumbbell' | 'gauge' | 'film' | 'log';
+export type Topic = { icon: TopicIcon; title: string; sub: string; draft: string };
 
-/** 새 대화 첫 화면 추천 — 누르면 입력 칸의 초안만 채운다(보내지 않는다) */
-const BASE_SUGGESTIONS: Suggestion[] = [
-  { label: '오늘 훈련 점검', draft: '오늘 한 훈련을 같이 점검해 줘.' },
-  { label: '최근 투구 돌아보기', draft: '최근 던진 투구를 같이 돌아봐 줘.' },
-];
-const RECORD_PROMPT: Record<ThreadSource['kind'], string> = {
-  velocity: '이 기록에서 최고와 평균 구속은 어떻게 봐야 해?',
-  report: '이 리포트에서 먼저 신경 쓸 동작이 뭐야?',
-  week: '이번 주에 가장 집중할 훈련이 뭐야?',
+const BASE_TOPIC: Topic = {
+  icon: 'dumbbell',
+  title: '오늘 훈련 점검',
+  sub: '오늘 기록을 기준으로 다음 훈련을 물어봐요.',
+  draft: '오늘 한 훈련을 같이 점검해 줘.',
+};
+const RECORD_TOPIC: Record<ThreadSource['kind'], { icon: TopicIcon; draft: string }> = {
+  velocity: { icon: 'gauge', draft: '이 기록에서 최고와 평균 구속은 어떻게 봐야 해?' },
+  report: { icon: 'film', draft: '이 리포트에서 먼저 신경 쓸 동작이 뭐야?' },
+  week: { icon: 'log', draft: '이번 주에 가장 집중할 훈련이 뭐야?' },
 };
 
-/** 서버가 확인한 기록으로 연 대화면 그 기록에 맞는 질문 하나, 아니면(확인 전 · 확인 안 됨 · 기록 없음) 기본 두 개 */
-export function chatSuggestions(source: ThreadSource | null, record: { ok: true; label: string } | { ok: false } | null): Suggestion[] {
+export function chatTopic(source: ThreadSource | null, record: { ok: true; label: string } | { ok: false } | null): Topic {
   if (source && record?.ok) {
-    const q = RECORD_PROMPT[source.kind];
-    if (q) return [{ label: q, draft: q }];
+    const r = RECORD_TOPIC[source.kind];
+    if (r) return { icon: r.icon, title: '이 기록 돌아보기', sub: record.label, draft: r.draft };
   }
-  return BASE_SUGGESTIONS;
+  return BASE_TOPIC;
 }
+
+/**
+ * 입력창 뒤 빛(12-09) — 위쪽 멈춘 빛 대신 입력 캡슐 밑에 기준을 둔 빛. 자판과 함께 입력과 한 몸으로 오르내리고, 대화 중에도 은은하게 남는다.
+ * 입력에 초점이 있으면 조금 밝아진다. 값은 첫 시안(파랑 · 보라의 가장 진한 곳 불투명도)
+ */
+export const GLOW = { below: 16, height: 140 } as const;
+export const composerGlow = (focused: boolean): { blue: number; violet: number } => (focused ? { blue: 0.22, violet: 0.1 } : { blue: 0.14, violet: 0.06 });
 
 /** 첫 화면 한 문장 — 낮은 창 24/30, 높은 창 28/34 */
 export const emptyHeadlineType = (compact: boolean) => (compact ? { fontSize: 24, lineHeight: 30 } : { fontSize: 28, lineHeight: 34 });

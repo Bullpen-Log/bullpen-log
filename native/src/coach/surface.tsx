@@ -1,3 +1,5 @@
+import type { BlurView as BlurViewType } from 'expo-blur';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -10,12 +12,14 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
+import { useReduceTransparency } from './chat-empty';
 import { CoachMark } from './coach-mark';
 import {
   COACH_SURFACE,
@@ -39,6 +43,13 @@ import {
 
 type NativeGesture = ReturnType<typeof Gesture.Native>;
 
+/* 흐림 — expo-blur 가 든 앱만(entry-card · more 와 같은 길). 없으면 어둡게만 */
+const BlurView: typeof BlurViewType | null = requireOptionalNativeModule('ExpoBlur')
+  ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+    (require('expo-blur') as typeof import('expo-blur')).BlurView
+  : null;
+const AnimatedBlur = BlurView ? Animated.createAnimatedComponent(BlurView) : null;
+
 /**
  * S 에서 자라는 코치 창 한 장(2026-12-07 R4, 계산은 surface-model.ts) — 투명 창(app/_layout.tsx 의 coach-chat) 위에 그린다.
  * - 열림: S 를 누른 그 자리(코치 버튼이 적어 둔 칸)에서 둥근 판 하나가 자라 낮은 창(약 48%) · 높은 창이 된다. 판이 먼저 열리고 내용은 뒤따라 옅게 들어온다.
@@ -54,8 +65,16 @@ type NativeGesture = ReturnType<typeof Gesture.Native>;
 type SurfaceApi = {
   /** 닫기 — 줄어들어 S 로 돌아간 뒤 then(없으면 router.back) */
   close: (then?: () => void) => void;
-  /** 낮은 창을 그 자리에서 높게(처음 보낼 때) — 그 뒤로는 낮게 내려가지 않는다 */
+  /** 낮은 창을 그 자리에서 높게(손잡이 · 화면 읽기 '크게 보기') — 끌어 내리면 다시 낮아진다 */
   expand: () => void;
+  /** 높이 d(0 낮음 ~ 1 높음) — 목록 서랍이 같은 창을 키우고 되돌릴 때 */
+  detent: SharedValue<number>;
+  /** 높이를 정한 시간에 옮긴다(ms 0 이면 바로) — delay 뒤에 */
+  moveDetent: (to: 0 | 1, ms: number, delay?: number) => void;
+  /** 닫기 전에 먼저 물을 것 — true 를 돌려주면 창은 닫지 않는다(목록이 열려 있으면 목록부터 닫기) */
+  setCloseGuard: (guard: (() => boolean) | null) => void;
+  /** 1 이면 창 끌기를 멈춘다(목록 서랍이 열린 동안) */
+  dragOff: SharedValue<number>;
   /** 대화 목록이 굴러간 거리 — 0 이면 끌어 내리기가 창을 움직인다 */
   scrollY: SharedValue<number>;
   /** 대화 목록 굴리기 — 끌기와 같이 알아본다 */
@@ -67,11 +86,15 @@ export const useCoachSurface = () => useContext(SurfaceContext);
 
 const SNAP = { stiffness: 320, damping: 32, mass: 1 } as const;
 const CLOSE_EASE = Easing.bezier(0.32, 0, 0.18, 1);
+/* 목록 서랍이 창을 키우고 되돌리는 곡선 — 빠르게 출발해 부드럽게 선다(한 번의 움직임으로 읽히게) */
+const LIST_EASE = Easing.bezier(0.25, 0.9, 0.3, 1);
 const PLAIN_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** 머리(손잡이 · S · 제목 · 닫기) — 여기서 시작한 끌기는 대화가 굴러가 있어도 창을 움직인다 */
 const HEADER_H = 76;
 /* 닫힘이 끝나면 할 일 — 코치 창은 한 번에 하나라 한 칸이면 된다(움직이는 줄로 함수를 넘기지 않게 여기 둔다) */
 let pendingThen: (() => void) | undefined;
+/* 닫기 전에 먼저 물을 것(목록 서랍이 열려 있으면 목록부터) — 같은 까닭으로 한 칸 */
+let closeGuard: (() => boolean) | null = null;
 
 type Geom = { W: number; H: number; top: number; bottom: number; left: number; right: number };
 
@@ -98,13 +121,10 @@ function spanFor(g: Geom, k: number): number {
 
 export function CoachSurface({
   opened,
-  locked,
   onDetent,
   children,
 }: {
   opened: 'compact' | 'full';
-  /** 이미 보냈다(낮게 못 내려간다) */
-  locked: boolean;
   /** 높이가 정해질 때(0 낮음 · 1 높음) */
   onDetent: (d: 0 | 1) => void;
   children: ReactNode;
@@ -115,6 +135,7 @@ export function CoachSurface({
   const inset = useSafeAreaInsets();
   const kbH = useAnimatedKeyboard().height;
   const reduceMotion = useReducedMotion();
+  const reduceTransparency = useReduceTransparency();
   /* S 를 누른 그 자리(코치 버튼이 적어 둠) — 없으면 보통 시트 */
   const [source] = useState<Rect | null>(() => takeCoachLaunch(Date.now()));
 
@@ -134,7 +155,9 @@ export function CoachSurface({
   const closing = useSharedValue(0);
   const d = useSharedValue(opened === 'full' ? 1 : 0);
   const drop = useSharedValue(0);
-  const allowCompact = useSharedValue(opened === 'compact' && !locked);
+  /* 12-09: 낮은 창이 일하는 대화 — 보내도 낮게 남고, 높게 열린 창(여는 쪽이 정함 · 가로 · 큰 글씨)만 낮아지지 않는다 */
+  const allowCompact = useSharedValue(opened === 'compact');
+  const dragOff = useSharedValue(0);
   const scrollY = useSharedValue(0);
   /* 닫힘이 출발한 창 모양 · 돌아갈 S 자리(닫기 시작할 때 정한다) */
   const closeFrom = useSharedValue<SheetRect>({ x: 0, y: 0, width: 0, height: 0, radius: 0 });
@@ -145,6 +168,8 @@ export function CoachSurface({
   const startDrop = useSharedValue(0);
   const startHeader = useSharedValue(false);
   const startScroll = useSharedValue(0);
+  /* 이번 끌기가 창을 실제로 움직였나 — 굴리기였으면 놓을 때 높이를 바꾸지 않는다 */
+  const moved = useSharedValue(0);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -169,6 +194,8 @@ export function CoachSurface({
   const close = useCallback(
     (then?: () => void) => {
       if (closing.get()) return;
+      /* 목록 서랍이 열려 있으면 목록부터(뒤로 · 바깥 누름 · 닫기 · 화면 읽기 '나가기' 모두) */
+      if (!then && closeGuard?.()) return;
       pendingThen = then;
       if (Keyboard.isVisible()) Keyboard.dismiss();
       const s = coachSourceNow();
@@ -193,10 +220,25 @@ export function CoachSurface({
   );
 
   const expand = useCallback(() => {
-    allowCompact.set(false);
     d.set(withSpring(1, SNAP));
     onDetent(1);
-  }, [allowCompact, d, onDetent]);
+  }, [d, onDetent]);
+
+  const moveDetent = useCallback(
+    (to: 0 | 1, ms: number, delay = 0) => {
+      if (to === 0 && !allowCompact.get()) return;
+      onDetent(to);
+      if (ms <= 0) {
+        d.set(delay > 0 ? withDelay(delay, withTiming(to, { duration: 0 })) : to);
+        return;
+      }
+      d.set(withDelay(delay, withTiming(to, { duration: ms, easing: LIST_EASE, reduceMotion: ReduceMotion.Never })));
+    },
+    [allowCompact, d, onDetent]
+  );
+  const setCloseGuard = useCallback((guard: (() => boolean) | null) => {
+    closeGuard = guard;
+  }, []);
 
   /* 판의 모양 — 열리는 중 · 펼쳐진 뒤 · 닫히는 중 모두 같은 식(surface-model surfaceRect) */
   const surfaceStyle = useAnimatedStyle(() => {
@@ -237,9 +279,18 @@ export function CoachSurface({
     if (!at) return { opacity: 0, left: -100, top: -100 };
     return { opacity: closing.value ? markOnClose(u.value) : markOnOpen(t.value), left: at.x, top: at.y };
   });
+  const blurOn = !!AnimatedBlur && !reduceTransparency;
   const dimStyle = useAnimatedStyle(() => {
     const open = closing.value ? 1 - u.value : Math.min(1, t.value);
-    return { opacity: dimFor(d.value, drop.value, spanFor(geom.value, kbH.value)) * open * fade.value };
+    const dim = dimFor(d.value, drop.value, spanFor(geom.value, kbH.value));
+    /* 흐림을 못 쓰면(투명도 줄이기 · 흐림 없는 앱) 위 띠가 비쳐도 읽히지 않게 조금 더 어둡게 */
+    return { opacity: Math.min(0.72, dim * (blurOn ? 1 : 1.6)) * open * fade.value };
+  });
+  /* 높은 창 위 띠의 뒤 화면 — 높아질수록 흐려진다(낮은 창은 어둡게만). 흐림 면은 한 장만, 매 장면 다시 만들지 않는다 */
+  const blurStyle = useAnimatedStyle(() => {
+    const open = closing.value ? 1 - u.value : Math.min(1, t.value);
+    const k = Math.max(0, Math.min(1, d.value));
+    return { opacity: k * open * fade.value };
   });
 
   const scrollGesture = useMemo(() => Gesture.Native(), []);
@@ -250,23 +301,27 @@ export function CoachSurface({
         .failOffsetX([-24, 24])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin((e) => {
+          moved.set(0);
           startD.set(d.value);
           startDrop.set(drop.value);
           startHeader.set(e.y < HEADER_H);
           startScroll.set(scrollY.value);
         })
         .onUpdate((e) => {
-          if (closing.value || t.value < 0.98) return;
+          if (closing.value || t.value < 0.98 || dragOff.value) return;
           const dy = e.translationY;
-          /* 머리 밖에서 시작한 끌기: 높은 창이면 대화가 맨 위이고 아래로 끌 때만 창을 움직인다(나머지는 굴리기) */
-          if (!startHeader.value && startD.value >= 1 && (startScroll.value > 0.5 || dy < 0)) return;
+          /*
+           * 머리 밖에서 시작한 끌기(12-09 — 낮은 창도 같다): 대화가 맨 위이고 아래로 끌 때만 창을 움직인다(나머지는 대화 굴리기).
+           * 낮은 창 안에서 대화를 굴리다 창이 닫히거나 커지지 않게. 높이를 바꾸려면 손잡이 · 머리를 끈다
+           */
+          if (!startHeader.value && (startScroll.value > 0.5 || dy < 0)) return;
+          moved.set(1);
           const next = dragSheet(dy + startDrop.value, startD.value, allowCompact.value, spanFor(geom.value, kbH.value));
           d.set(next.d);
           drop.set(next.drop);
         })
         .onEnd((e) => {
-          if (closing.value || t.value < 0.98) return;
-          if (!startHeader.value && startD.value >= 1 && startScroll.value > 0.5) return;
+          if (closing.value || t.value < 0.98 || dragOff.value || !moved.value) return;
           const r = releaseSheet(d.value, drop.value, e.velocityY, allowCompact.value);
           if (r.kind === 'close') {
             runOnJS(close)();
@@ -276,10 +331,13 @@ export function CoachSurface({
           drop.set(withSpring(0, SNAP));
           runOnJS(onDetent)(r.d);
         }),
-    [scrollGesture, startD, startDrop, startHeader, startScroll, d, drop, scrollY, closing, t, geom, kbH, allowCompact, close, onDetent]
+    [scrollGesture, startD, startDrop, startHeader, startScroll, moved, dragOff, d, drop, scrollY, closing, t, geom, kbH, allowCompact, close, onDetent]
   );
 
-  const api = useMemo<SurfaceApi>(() => ({ close, expand, scrollY, scrollGesture }), [close, expand, scrollY, scrollGesture]);
+  const api = useMemo<SurfaceApi>(
+    () => ({ close, expand, scrollY, scrollGesture, detent: d, moveDetent, setCloseGuard, dragOff }),
+    [close, expand, scrollY, scrollGesture, d, moveDetent, setCloseGuard, dragOff]
+  );
 
   return (
     <SurfaceContext value={api}>
@@ -292,6 +350,9 @@ export function CoachSurface({
             if (t.get() >= 0.98 && !closing.get()) close();
           }}
         >
+          {blurOn && AnimatedBlur ? (
+            <AnimatedBlur pointerEvents="none" intensity={14} tint={theme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, blurStyle]} />
+          ) : null}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000' }, dimStyle]} />
         </Pressable>
         <GestureDetector gesture={pan}>

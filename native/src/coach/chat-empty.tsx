@@ -1,42 +1,42 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { PALETTES, TYPE, useTheme, type Palette } from '~/lib/ui';
+import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { emptyHeadlineType, type Suggestion } from './chat-follow';
-
-/** 새 대화 위쪽 빛의 높이 — 이 안에서 바탕으로 사라진다 */
-const GLOW_H = 150;
+import { emptyHeadlineType, type Topic } from './chat-follow';
 
 /**
- * 새 대화 첫 화면(2026-12-08 대화 화면 다시 그리기) — 한 문장과 추천 두 개. 추천은 줄을 바꿔 둘 다 읽히고(옆으로 잘리지 않음),
- * 누르면 입력 칸의 초안만 채운다(보내지 않는다). S 는 머리에 한 번만 — 여기서 다시 그리지 않는다.
+ * 새 대화 첫 화면(12-09, sinker-coach-reference-review) — 짧은 한 문장과 그 밑 넓은 주제 카드 한 장(아이콘 · 제목 · 한 줄 설명).
+ * 카드는 입력 칸의 초안만 채운다(보내지 않는다). 좁은 폭 · 큰 글씨에서는 글이 줄을 바꿔 카드가 길어진다(옆으로 잘리지 않음).
+ * S 는 머리에 한 번만 — 여기서 다시 그리지 않는다. 대화가 시작되면 부르는 쪽이 뗀다(답이 먼저).
  */
-export function ChatEmpty({ c, compact, suggestions, onPick }: { c: Palette; compact: boolean; suggestions: Suggestion[]; onPick: (s: Suggestion) => void }) {
+export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: boolean; topic: Topic; onPick: (t: Topic) => void }) {
   return (
-    <View style={{ gap: 16 }}>
+    <View style={{ gap: 14 }}>
       <Text accessibilityRole="header" style={[st.headline, emptyHeadlineType(compact), { color: c.ink }]}>
         오늘 어떤 훈련을 했나요?
       </Text>
-      <View style={st.chips}>
-        {suggestions.map((s) => (
-          <Press
-            key={s.label}
-            select
-            accessibilityRole="button"
-            accessibilityLabel={s.label}
-            accessibilityHint="입력 칸에 넣어요. 고친 뒤 보내요."
-            onPress={() => onPick(s)}
-            style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
-            <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{s.label}</Text>
-          </Press>
-        ))}
-      </View>
+      <Press
+        select
+        accessibilityRole="button"
+        accessibilityLabel={`${topic.title}. ${topic.sub}`}
+        accessibilityHint="입력 칸에 넣어요. 고친 뒤 보내요."
+        onPress={() => onPick(topic)}
+        style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
+        <View style={[st.icon, { backgroundColor: c.skyTint }]}>
+          <Icon name={topic.icon} size={18} color={c.skyStrong} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[st.title, { color: c.ink }]}>{topic.title}</Text>
+          <Text style={[st.sub, { color: c.muted }]}>{topic.sub}</Text>
+        </View>
+      </Press>
     </View>
   );
 }
 
-function useReduceTransparency(): boolean {
+/** 투명도 줄이기 — 빛 · 흐림 대신 불투명한 면 */
+export function useReduceTransparency(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let live = true;
@@ -50,42 +50,17 @@ function useReduceTransparency(): boolean {
   return on;
 }
 
-/**
- * 새 대화 위쪽 빛 — 시안 약 10% · 보라 약 6%, 위 150pt 안에서 바탕으로 사라지는 멈춘 빛(움직임 없음). 대화가 시작되면 부르는 쪽이 뗀다.
- * 두 빛 모두 상자 네 변에서 0 이 되게 놓는다(변에 닿으면 손잡이 밑 · 오른쪽에 빛의 경계선이 보였다).
- * 대비 높이기 · 투명도 줄이기면 그리지 않는다(불투명한 읽기 면 먼저). 라이트는 같은 색을 조금 옅게.
- */
-export function ChatGlow({ c }: { c: Palette }) {
+/** 빛 · 흐림을 쓰지 않을 때 — 투명도 줄이기 또는 대비 높이기(팔레트가 대비 높이기 선 색을 쓴다) */
+export function useQuietSurface(c: Palette): boolean {
   const theme = useTheme();
   const reduceTransparency = useReduceTransparency();
-  const highContrast = c.line !== PALETTES[theme].line;
-  if (reduceTransparency || highContrast) return null;
-  const light = theme === 'light';
-  const cyan = light ? 0.07 : 0.1;
-  const violet = light ? 0.045 : 0.06;
-  return (
-    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={st.glow}>
-      <Svg width="100%" height={GLOW_H}>
-        <Defs>
-          <RadialGradient id="coach-cyan" cx="32%" cy="46%" rx="32%" ry="46%">
-            <Stop offset="0" stopColor="#22d3ee" stopOpacity={cyan} />
-            <Stop offset="1" stopColor="#22d3ee" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="coach-violet" cx="72%" cy="46%" rx="28%" ry="46%">
-            <Stop offset="0" stopColor="#8b5cf6" stopOpacity={violet} />
-            <Stop offset="1" stopColor="#8b5cf6" stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height={GLOW_H} fill="url(#coach-cyan)" />
-        <Rect x="0" y="0" width="100%" height={GLOW_H} fill="url(#coach-violet)" />
-      </Svg>
-    </View>
-  );
+  return reduceTransparency || c.line !== PALETTES[theme].line;
 }
 
 const st = StyleSheet.create({
   headline: { fontWeight: '700', letterSpacing: -0.6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'center' },
-  glow: { position: 'absolute', left: 0, right: 0, top: 0, height: GLOW_H },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, borderCurve: 'continuous' },
+  icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  title: { ...TYPE.body, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  sub: { fontSize: 13, lineHeight: 18 },
 });
