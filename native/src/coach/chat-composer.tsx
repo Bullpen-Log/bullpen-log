@@ -17,7 +17,7 @@ export const READ_MAX = 660;
 /**
  * 코치 대화 입력부(2026-12-08 대화 화면 다시 그리기) — 한 장의 떠 있는 면 안에 글과 보내기 화살표. 보낼 수 있을 때만 행동 색,
  * 보내는 중(돌개) · 못 보냄(흐린 칩 색)은 따로 보인다. 쓰던 글 · 500자 · 한글 조합 · 커서는 부르는 쪽 저장소(coach/thread-store.ts) 그대로.
- * 입력에 초점이 있으면 옅은 하늘 테두리. 개인 정보 안내는 입력 바로 밑에 늘 둔다.
+ * 입력에 초점이 있으면 옅은 하늘 테두리.
  */
 export function ChatComposer({
   c,
@@ -83,7 +83,6 @@ export function ChatComposer({
         </Press>
       </View>
       </View>
-      <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 4 }]}>이름 · 연락처는 적지 마세요.</Text>
     </View>
   );
 }

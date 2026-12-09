@@ -2,7 +2,7 @@ import type { ComponentRef, Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
-import { CoachGlassButton } from './coach-glass';
+import { CoachGlassButton, CoachGlassPair } from './coach-glass';
 import { CoachMark } from './coach-mark';
 
 /**
@@ -59,8 +59,10 @@ export function ThreadHeader({
           {title}
         </Text>
       </View>
-      <CoachGlassButton c={c} icon="ellipsis" label="더보기" hint={isDraft ? '새 대화 · 코치 설정' : '새 대화 · 이름 바꾸기 · 이 대화 지우기 · 코치 설정'} onPress={onMore} pressRef={moreRef} />
-      <CoachGlassButton c={c} icon="x" label="닫기" onPress={onClose} />
+      <CoachGlassPair c={c}>
+        <CoachGlassButton c={c} joined icon="ellipsis" label="더보기" hint={isDraft ? '새 대화 · 코치 설정' : '새 대화 · 이름 바꾸기 · 이 대화 지우기 · 코치 설정'} onPress={onMore} pressRef={moreRef} />
+        <CoachGlassButton c={c} joined icon="x" label="닫기" onPress={onClose} />
+      </CoachGlassPair>
     </View>
   );
 }

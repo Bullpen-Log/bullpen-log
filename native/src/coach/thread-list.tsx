@@ -14,7 +14,7 @@ import { useThreadActions } from './thread-actions';
 import { useCoachPanels } from './coach-panels';
 import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
-import { CoachGlassButton, CoachGlassFace } from './coach-glass';
+import { CoachGlassButton, CoachGlassFace, GLASS_PAIR_CELL } from './coach-glass';
 import { useThreadStore } from './thread-store';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
@@ -165,20 +165,20 @@ export function CoachThreadList({
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: drawer ? 23 : 12, gap: 12 }}>
         {drawer ? (
-          <View style={st.drawerRow}>
-            <DrawerSearch c={c} query={query} setQuery={setQuery} open={searchOpen} onOpen={() => setSearchOpen(true)} titleRef={titleRef} />
-            <CoachGlassButton
-              c={c}
-              icon="x"
-              label={searchOpen ? '검색 닫기' : '목록 닫기'}
-              hint={searchOpen ? '전체 대화 목록으로 돌아가요' : '대화로 돌아가요'}
-              onPress={searchOpen ? () => {
-                Keyboard.dismiss();
-                setQuery('');
-                setSearchOpen(false);
-              } : onClose}
-            />
-          </View>
+          <DrawerSearch
+            c={c}
+            query={query}
+            setQuery={setQuery}
+            open={searchOpen}
+            onOpen={() => setSearchOpen(true)}
+            titleRef={titleRef}
+            onClose={onClose}
+            onCloseSearch={() => {
+              Keyboard.dismiss();
+              setQuery('');
+              setSearchOpen(false);
+            }}
+          />
         ) : (
           <SheetHead c={c} title="대화" onClose={onClose} />
         )}
@@ -207,19 +207,22 @@ export function CoachThreadList({
   );
 }
 
-function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
+function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch, titleRef }: {
   c: Palette;
   query: string;
   setQuery: (query: string) => void;
   open: boolean;
   onOpen: () => void;
+  onClose?: () => void;
+  onCloseSearch: () => void;
   titleRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const [width, setWidth] = useState(44);
+  const pairWidth = GLASS_PAIR_CELL * 2;
+  const [width, setWidth] = useState(pairWidth);
   const reduced = useReducedMotion();
   const reveal = useSharedValue(0);
-  const capsule = useAnimatedStyle(() => ({ width: 44 + reveal.value * (width - 44) }));
+  const capsule = useAnimatedStyle(() => ({ width: pairWidth + reveal.value * (width - pairWidth) }));
   const title = useAnimatedStyle(() => ({ opacity: 1 - reveal.value }));
   const field = useAnimatedStyle(() => ({ opacity: reveal.value }));
   useEffect(() => {
@@ -230,7 +233,7 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
   }, [open, reduced, reveal]);
 
   return (
-    <View style={st.searchTray} onLayout={(event) => setWidth(Math.max(44, event.nativeEvent.layout.width))}>
+    <View style={st.searchTray} onLayout={(event) => setWidth(Math.max(pairWidth, event.nativeEvent.layout.width))}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, title]} accessibilityElementsHidden={open}>
         <View ref={open ? undefined : titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
           <CoachMark size={22} />
@@ -238,9 +241,9 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
         </View>
       </Animated.View>
       <Animated.View style={[st.capsule, capsule]} pointerEvents="box-none">
-        <CoachGlassFace c={c} />
+        <CoachGlassFace c={c} joined />
         {open && (
-          <Animated.View style={[st.capsuleRow, field, { width }]}>
+          <Animated.View style={[st.capsuleRow, field, { width: width - GLASS_PAIR_CELL }]}>
             <View style={st.searchIcon} accessible={false}>
               <Icon name="search" size={18} color={c.ink} />
             </View>
@@ -258,12 +261,22 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, titleRef }: {
             />
           </Animated.View>
         )}
+        {!open && (
+          <View style={st.searchTrigger}>
+            <CoachGlassButton c={c} joined icon="search" label="채팅 검색" hint="검색창 열기" onPress={onOpen} />
+          </View>
+        )}
+        <View style={st.drawerClose}>
+          <CoachGlassButton
+            c={c}
+            joined
+            icon="x"
+            label={open ? '검색 닫기' : '목록 닫기'}
+            hint={open ? '전체 대화 목록으로 돌아가요' : '대화로 돌아가요'}
+            onPress={open ? onCloseSearch : onClose}
+          />
+        </View>
       </Animated.View>
-      {open ? null : (
-        <Press style={st.searchTrigger} accessibilityRole="button" accessibilityLabel="채팅 검색" accessibilityHint="검색창 열기" onPress={onOpen}>
-          <Icon name="search" size={20} color={c.ink} />
-        </Press>
-      )}
     </View>
   );
 }
@@ -300,13 +313,13 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
 }
 
 const st = StyleSheet.create({
-  drawerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  drawerHead: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 },
-  searchTray: { flex: 1, minWidth: 44, minHeight: 44 },
-  searchTrigger: { position: 'absolute', right: 0, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  capsule: { position: 'absolute', right: 0, top: 0, height: 44, overflow: 'hidden', borderRadius: 22 },
-  capsuleRow: { position: 'absolute', right: 0, top: 0, flexDirection: 'row', alignItems: 'center' },
-  searchIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  drawerHead: { flex: 1, minHeight: GLASS_PAIR_CELL, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 2, paddingRight: GLASS_PAIR_CELL * 2 + 8 },
+  searchTray: { minWidth: GLASS_PAIR_CELL * 2, height: GLASS_PAIR_CELL },
+  searchTrigger: { position: 'absolute', right: GLASS_PAIR_CELL, top: 0 },
+  drawerClose: { position: 'absolute', right: 0, top: 0 },
+  capsule: { position: 'absolute', right: 0, top: 0, height: GLASS_PAIR_CELL, overflow: 'hidden', borderRadius: GLASS_PAIR_CELL / 2 },
+  capsuleRow: { position: 'absolute', right: GLASS_PAIR_CELL, top: 0, flexDirection: 'row', alignItems: 'center' },
+  searchIcon: { width: GLASS_PAIR_CELL, height: GLASS_PAIR_CELL, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   searchInput: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
