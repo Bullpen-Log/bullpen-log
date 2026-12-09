@@ -20,13 +20,15 @@ import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
-import { useRecordsIntent } from '~/shell/tab-intent';
+import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, priorRange, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric } from './model';
-import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
+import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, priorRange, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric, workoutDetailOpen } from './model';
+import { dateOfRecord, pitchLogIdOf, recordsIntent, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
 import { applySavedWorkoutChecks, dayReadOf, loadOlderMonth, recordsSnapshot, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
 import { TimelineRow } from './row';
+import { loadMe } from '~/pitch/api';
+import { sessionEpoch } from '~/lib/rpc';
 import { RecordsStats, StatsControls } from './stats';
 import { useRecordsPull } from './pull-refresh';
 import { filterAfterWorkoutSave, pitchEntryCategory, recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
@@ -91,7 +93,6 @@ export function RecordsTab({
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   /* 캘린더 그날 묶음과 통계 목록 묶음은 따로 둔다 — 한쪽을 바꿔도 다른 쪽은 그대로 */
   const [filter, setFilter] = useState<RecordFilter>('all');
-  const [statsFilter, setStatsFilter] = useState<RecordFilter>('all');
   /* 묶음 되돌림을 한 번만 — 날짜 또는 링크가 바뀔 때마다 새 열쇠 */
   const [linkSeq, setLinkSeq] = useState(0);
   const [settledFor, setSettledFor] = useState<string | null>(null);
@@ -105,6 +106,22 @@ export function RecordsTab({
   const [compare, setCompare] = useState(false);
   const [priorRetry, setPriorRetry] = useState(0);
   const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare, readRevision + priorRetry);
+  /*
+   * 트레이닝 첫 설정 잠금(R2) — 최근 운동 줄은 지난 운동 상세를 열 수 있는 계정에만. 앱이 켤 때 이미 받는 계정 정보(loadMe, 계정마다 한 번)를 다시 쓴다.
+   * 모르면(받는 중 · 실패 · 옛 서버) null — 줄을 감춘다. 출시 단계의 트레이닝 잠금(release)은 따로 본다(model.workoutDetailOpen)
+   */
+  const [trainingLock, setTrainingLock] = useState<{ epoch: number; locked: boolean | null } | null>(null);
+  useEffect(() => {
+    if (view !== 'stats') return;
+    let alive = true;
+    const epoch = sessionEpoch();
+    void loadMe().then(
+      (me) => { if (alive && epoch === sessionEpoch()) setTrainingLock({ epoch, locked: typeof me.locks?.training === 'boolean' ? me.locks.training : null }); },
+      () => { if (alive && epoch === sessionEpoch()) setTrainingLock({ epoch, locked: null }); },
+    );
+    return () => { alive = false; };
+  }, [view]);
+  const detailOpen = workoutDetailOpen(release, trainingLock && trainingLock.epoch === sessionEpoch() ? trainingLock.locked : null);
   /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pastFor, setPastFor] = useState<string | null>(null);
@@ -229,11 +246,9 @@ export function RecordsTab({
     setQuery('');
     setLinkSeq((n) => n + 1);
     if (i.view === 'stats') {
-      setStatsFilter(i.category);
-      /* '지난 운동' 같은 통계 링크는 그 묶음에 맞는 지표로 연다(목록 묶음과 지표는 따로 바꿀 수 있다) */
+      /* '지난 운동' 같은 통계 링크는 그 묶음에 맞는 추세로 연다(통계에는 기록 목록 · 묶음이 없다 — 컨디션은 요약의 체크인 날 수로만) */
       if (i.category === 'pitch') setMetric('pitches');
-      else if (i.category === 'training') setMetric('workoutMinutes');
-      else if (i.category === 'condition') setMetric('condition');
+      else if (i.category === 'training') setMetric('workoutDays');
       setWaiting(null);
       scroll.current?.scrollTo({ y: 0, animated: false });
       return;
@@ -434,6 +449,12 @@ export function RecordsTab({
               setQuery('');
             }
             setExpandedRecord(null);
+            /* 통계에는 기록 목록이 없다 — 찾기는 캘린더의 찾기 칸으로(기간 · 지표 · 비교는 그대로 둔다) */
+            if (view === 'stats') {
+              setView('calendar');
+              setSearchOpen(true);
+              return;
+            }
             setSearchOpen(!searchOpen);
           }}
           style={[styles.iconBtn, searchOpen && { backgroundColor: withAlpha(c.link, 0.14) }]}
@@ -462,9 +483,8 @@ export function RecordsTab({
       {view === 'stats' ? (
         <View style={[styles.statsBar, READABLE_WIDE]}>
           <StatsControls
-            today={today} period={period} metric={metric} c={c}
+            today={today} period={period} c={c}
             onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }}
-            onMetric={setMetric}
           />
         </View>
       ) : null}
@@ -549,27 +569,15 @@ export function RecordsTab({
                 today={today}
                 period={period}
                 metric={metric}
-                filter={statsFilter}
-                onFilter={(value) => { setStatsFilter(value); setExpandedRecord(null); }}
-                query={query}
+                onMetric={setMetric}
                 compare={compare}
                 onCompare={setCompare}
                 priorItems={priorItems}
                 priorError={prior.archiveError}
                 onPriorRetry={() => setPriorRetry((n) => n + 1)}
                 onRetry={() => void refresh()}
-                renderRow={(r, first) => (
-                  <TimelineRow
-                    key={r.id} record={r} first={first} highlighted={false} flat stackValue={stackContent}
-                    expanded={expandedRecord === r.id}
-                    actions={expandedRecord === r.id ? actionsFor(r) : []}
-                    showWorkout={workoutVisible(r)}
-                    revision={readRevision}
-                    speed={r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null}
-                    onToggle={() => setExpandedRecord((current) => current === r.id ? null : r.id)}
-                    c={c}
-                  />
-                )}
+                /* 최근 운동 — 캘린더의 그날 · 그 기록을 연다(기존 기록 탭 부탁 길: 찾기 · 묶음을 걷고 그 줄을 펼쳐 실제 세트를 보인다) */
+                onOpenWorkout={detailOpen ? (latest) => openRecordsAt(recordsIntent({ date: latest.date, category: 'training', recordId: latest.id })) : null}
                 c={c}
               />
             ) : (

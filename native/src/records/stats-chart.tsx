@@ -83,7 +83,7 @@ export function StatsChart({ series, prior, spec, format, firstLabel, lastLabel,
   const d = line ? linePath(buckets, x, y) : '';
   const pd = line && priorBuckets ? linePath(priorBuckets, x, y) : '';
   const dot = buckets.length > 40 ? 2 : 3.5;
-  const totalText = (s: StatsSeries | null) => (s?.total == null ? '기록 없음' : `${series.metric === 'condition' ? '평균' : '합계'} ${format(s.total)}`);
+  const totalText = (s: StatsSeries | null) => (s?.total == null ? '기록 없음' : `합계 ${format(s.total)}`);
   const spoken = `${spec.label} 그래프, ${buckets.length}칸, 선택 기간 ${totalText(series)}${prior ? `, 이전 기간 ${totalText(prior)}` : ''}. 칸별 값은 표 보기에 있어요`;
   return (
     <Animated.View
