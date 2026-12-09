@@ -136,7 +136,7 @@ const st = StyleSheet.create({
   glow: { position: 'absolute', left: -48, right: -48, bottom: -(GLOW.below + GLOW.height), height: BOX },
   wrap: { width: '100%', maxWidth: READ_MAX, alignSelf: 'center', gap: 6 },
   surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, borderRadius: 24, paddingLeft: 16, paddingRight: 4 },
-  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 17, paddingTop: 15, paddingBottom: 15, paddingRight: 6 },
+  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 16, paddingTop: 15, paddingBottom: 15, paddingRight: 6 },
   sendHit: { width: 44, height: 44, marginBottom: 4, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

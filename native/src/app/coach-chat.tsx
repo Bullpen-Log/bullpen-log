@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
 import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, type SharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type {
@@ -129,15 +129,16 @@ export default function CoachChatScreen() {
     /* 큰 글씨면 첫 문장 · 추천 둘이 낮은 창에 다 들지 않는다 — 작은 글씨로 억지로 채우지 않고 높은 창(설계 '새 대화 · 작은 창') */
     return size === 'compact' && !source.size && fontScale >= BIG_TEXT ? 'full' : size;
   });
+  const listP = useSharedValue(0);
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
-    <CoachSurface opened={opened} onDetent={setDetent}>
-      <CoachPanels embedded><CoachChatBody source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
+    <CoachSurface drawerProgress={listP} opened={opened} onDetent={setDetent}>
+      <CoachPanels embedded><CoachChatBody listP={listP} source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
     </CoachSurface>
   );
 }
 
-function CoachChatBody({ source, opened, expanded }: { source: Source; opened: 'compact' | 'full'; expanded: boolean }) {
+function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue<number>; source: Source; opened: 'compact' | 'full'; expanded: boolean }) {
   const c = usePalette();
   const surface = useCoachSurface();
   const panels = useCoachPanels();
@@ -372,7 +373,6 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     drawerRef.current = next;
     setDrawerState(next);
   }, []);
-  const listP = useSharedValue(0);
   const moreBtn = useRef<ComponentRef<typeof Pressable>>(null);
   const listBtn = useRef<ComponentRef<typeof Pressable>>(null);
   const listTitle = useRef<ComponentRef<typeof View>>(null);

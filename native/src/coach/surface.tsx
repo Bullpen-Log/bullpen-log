@@ -11,6 +11,7 @@ import Animated, {
   useAnimatedKeyboard,
   useAnimatedProps,
   useAnimatedStyle,
+  interpolateColor,
   useReducedMotion,
   useSharedValue,
   withDelay,
@@ -19,7 +20,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePalette, useTheme, withAlpha } from '~/lib/ui';
+import { PALETTES, usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { useReduceTransparency } from './chat-empty';
 import { CoachMark } from './coach-mark';
 import { GROW_CURVE } from './drawer-model';
@@ -120,10 +121,12 @@ function spanFor(g: Geom, k: number): number {
 }
 
 export function CoachSurface({
+  drawerProgress,
   opened,
   onDetent,
   children,
 }: {
+  drawerProgress: SharedValue<number>;
   opened: 'compact' | 'full';
   /** 높이가 정해질 때(0 낮음 · 1 높음) */
   onDetent: (d: 0 | 1) => void;
@@ -241,6 +244,9 @@ export function CoachSurface({
   }, []);
 
   /* 판의 모양 — 열리는 중 · 펼쳐진 뒤 · 닫히는 중 모두 같은 식(surface-model surfaceRect) */
+  const rimInk = theme === 'light' ? '#0b1220' : '#ffffff';
+  const restingRim = withAlpha(rimInk, theme === 'light' ? 0.08 : 0.12);
+  const drawerRim = reduceTransparency || c.line !== PALETTES[theme].line ? restingRim : withAlpha(rimInk, 0.012);
   const surfaceStyle = useAnimatedStyle(() => {
     const g = geom.value;
     let r: SheetRect;
@@ -252,7 +258,11 @@ export function CoachSurface({
       const src = fromRect.value;
       r = src ? surfaceRect(t.value, src, sheet, g.top) : { ...sheet, y: lerp(g.H + 8, sheet.y, t.value) };
     }
-    return { left: r.x, top: r.y, width: r.width, height: r.height, borderRadius: r.radius, opacity: fade.value };
+    return {
+      left: r.x, top: r.y, width: r.width, height: r.height,
+      borderRadius: r.radius, opacity: fade.value,
+      borderColor: interpolateColor(drawerProgress.value, [0, 1], [restingRim, drawerRim]),
+    };
   });
   /* 내용 — 늘 창 크기로 놓고(다시 배치하지 않는다) 판이 연 만큼만 보인다. 판이 열린 뒤 옅게 들어오고, 닫힐 때 먼저 빠진다 */
   const contentStyle = useAnimatedStyle(() => {
@@ -366,7 +376,6 @@ export function CoachSurface({
               styles.surface,
               {
                 backgroundColor: c.page,
-                borderColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', theme === 'light' ? 0.08 : 0.12),
                 boxShadow: `0 -2px 24px ${withAlpha('#000000', theme === 'light' ? 0.18 : 0.45)}`,
               },
               surfaceStyle,
