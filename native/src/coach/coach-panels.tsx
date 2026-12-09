@@ -9,14 +9,18 @@ import {
   type ReactNode,
 } from 'react';
 import { AccessibilityInfo, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, runOnJS, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { CoachGlassButton } from './coach-glass';
+import { CoachOverlay } from './coach-overlay';
+import { DRAWER_MOTION } from './drawer-model';
 
 type Choice = { label: string; icon: IconName; run: () => void; danger?: boolean };
+type Menu = { kind: 'menu'; title: string; choices: Choice[]; onDismiss?: () => void };
 type Panel =
-  | { kind: 'menu'; title: string; choices: Choice[] }
+  | Menu
   | {
       kind: 'form';
       title: string;
@@ -38,19 +42,48 @@ export function useCoachPanels(): Panels {
 }
 
 /** Render inside the current sheet so opening a menu cannot replace the chat or its draft. */
-export function CoachPanels({ children }: { children: ReactNode }) {
+export function CoachPanels({ children, embedded = false }: { children: ReactNode; embedded?: boolean }) {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [closing, setClosing] = useState(false);
+  const current = useRef<Panel | null>(null);
   const busy = useRef(false);
+  const dismissing = useRef(false);
   const reduced = useReducedMotion();
-  const close = useCallback(() => {
-    if (busy.current) return;
-    Keyboard.dismiss();
-    setPanel(null);
-  }, []);
-  const show = useCallback((next: Panel) => {
-    Keyboard.dismiss();
+  const c = usePalette();
+  const progress = useSharedValue(0);
+  const present = useCallback((next: Panel | null) => {
+    current.current = next;
+    dismissing.current = false;
+    setClosing(false);
     setPanel(next);
   }, []);
+  const finishMenu = useCallback(() => {
+    if (!dismissing.current || current.current?.kind !== 'menu') return;
+    const onDismiss = current.current.onDismiss;
+    present(null);
+    if (onDismiss) requestAnimationFrame(onDismiss);
+  }, [present]);
+  const close = useCallback(() => {
+    if (busy.current || dismissing.current) return;
+    Keyboard.dismiss();
+    if (current.current?.kind !== 'menu') return present(null);
+    dismissing.current = true;
+    setClosing(true);
+    progress.set(withTiming(0, {
+      duration: reduced ? DRAWER_MOTION.fadeMs : DRAWER_MOTION.listOutMs,
+      easing: Easing.bezier(0.4, 0, 0.6, 1),
+    }, (done) => { if (done) runOnJS(finishMenu)(); }));
+  }, [finishMenu, present, progress, reduced]);
+  const show = useCallback((next: Panel) => {
+    Keyboard.dismiss();
+    present(next);
+    if (next.kind !== 'menu') return;
+    progress.set(0);
+    progress.set(withTiming(1, {
+      duration: reduced ? DRAWER_MOTION.fadeMs : DRAWER_MOTION.listOnlyMs,
+      easing: Easing.bezier(0.34, 0.12, 0.22, 1),
+    }));
+  }, [present, progress, reduced]);
   return (
     <Context.Provider value={{ active: !!panel, show, close }}>
       <View style={st.fill}>
@@ -62,7 +95,15 @@ export function CoachPanels({ children }: { children: ReactNode }) {
         >
           {children}
         </View>
-        {panel && (
+        {panel?.kind === 'menu' ? (
+          <CoachOverlay c={c} edge="right" progress={progress} closing={closing} reduced={reduced} onClose={close}>
+            <ChatMenu key={panel.title} c={c} menu={panel} embedded={embedded} close={close} onChoose={(choice) => {
+              if (dismissing.current) return;
+              present(null);
+              choice.run();
+            }} />
+          </CoachOverlay>
+        ) : panel && (
           <Animated.View
             key={panel.kind}
             entering={reduced ? undefined : FadeIn.duration(140)}
@@ -70,17 +111,8 @@ export function CoachPanels({ children }: { children: ReactNode }) {
             onAccessibilityEscape={close}
             style={StyleSheet.absoluteFill}
           >
-            {panel.kind === 'page' ? (
-              panel.content
-            ) : (
-              <ActionPanel
-                key={panel.kind + panel.title}
-                panel={panel}
-                close={close}
-                lock={(value) => {
-                  busy.current = value;
-                }}
-              />
+            {panel.kind === 'page' ? panel.content : (
+              <ActionPanel key={panel.title} panel={panel} close={close} lock={(value) => { busy.current = value; }} />
             )}
           </Animated.View>
         )}
@@ -89,20 +121,35 @@ export function CoachPanels({ children }: { children: ReactNode }) {
   );
 }
 
-function ActionPanel({
-  panel,
-  close,
-  lock,
-}: {
-  panel: Exclude<Panel, { kind: 'page' }>;
+function ChatMenu({ c, menu, embedded, close, onChoose }: {
+  c: ReturnType<typeof usePalette>;
+  menu: Menu;
+  embedded: boolean;
   close: () => void;
-  lock: (v: boolean) => void;
+  onChoose: (choice: Choice) => void;
 }) {
-  const c = usePalette();
-  const [value, setValue] = useState(panel.kind === 'form' ? (panel.initial ?? '') : '');
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const running = useRef(false);
+  const heading = usePanelHeading();
+  return (
+    <View style={[st.menu, { paddingTop: embedded ? 23 : 12 }]}>
+      <View style={st.head}>
+        <Text ref={heading} accessibilityRole="header" numberOfLines={2} style={[st.title, { color: c.ink }]}>
+          {menu.title}
+        </Text>
+        <CoachGlassButton c={c} icon="x" label="메뉴 닫기" onPress={close} />
+      </View>
+      <ScrollView style={st.menuRows} keyboardShouldPersistTaps="handled" bounces={false}>
+        {menu.choices.map((choice) => (
+          <Press key={choice.label} accessibilityRole="button" onPress={() => onChoose(choice)} style={st.item}>
+            <Icon name={choice.icon} size={19} color={choice.danger ? c.danger : c.ink} />
+            <Text style={[TYPE.body, { color: choice.danger ? c.danger : c.ink, flex: 1 }]}>{choice.label}</Text>
+          </Press>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function usePanelHeading() {
   const heading = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -110,8 +157,26 @@ function ActionPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  return heading;
+}
+
+function ActionPanel({
+  panel,
+  close,
+  lock,
+}: {
+  panel: Extract<Panel, { kind: 'form' }>;
+  close: () => void;
+  lock: (v: boolean) => void;
+}) {
+  const c = usePalette();
+  const [value, setValue] = useState(panel.initial ?? '');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const running = useRef(false);
+  const heading = usePanelHeading();
   async function submit() {
-    if (panel.kind !== 'form' || running.current) return;
+    if (running.current) return;
     running.current = true;
     lock(true);
     setSaving(true);
@@ -141,70 +206,43 @@ function ActionPanel({
             <Text ref={heading} accessibilityRole="header" style={[st.title, { color: c.ink }]}>
               {panel.title}
             </Text>
+            <CoachGlassButton c={c} icon="x" label="메뉴 닫기" disabled={saving} onPress={close} />
+          </View>
+          <Text style={[TYPE.body, { color: c.muted, marginVertical: 6 }]}>{panel.detail}</Text>
+          {panel.initial !== undefined && (
+            <TextInput
+              value={value}
+              onChangeText={setValue}
+              accessibilityLabel="대화 이름"
+              editable={!saving}
+              returnKeyType="done"
+              onSubmitEditing={() => void submit()}
+              style={[st.field, { color: c.ink, borderColor: c.line, backgroundColor: c.page }]}
+            />
+          )}
+          {!!error && (
+            <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>
+              {error}
+            </Text>
+          )}
+          <View style={st.actions}>
             <Press
               accessibilityRole="button"
-              accessibilityLabel="메뉴 닫기"
-              onPress={close}
               disabled={saving}
-              style={st.hit}
+              onPress={close}
+              style={[st.chip, { backgroundColor: c.chip }]}
             >
-              <Icon name="x" size={18} color={c.muted} />
+              <Text style={[TYPE.body, { color: c.ink }]}>취소</Text>
+            </Press>
+            <Press
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() => void submit()}
+              style={[st.chip, { backgroundColor: panel.danger ? c.danger : c.action }]}
+            >
+              <Text style={[TYPE.body, { color: c.onAction }]}>{saving ? '처리 중…' : panel.submit}</Text>
             </Press>
           </View>
-          {panel.kind === 'menu' ? (
-            panel.choices.map(({ label, icon, run, danger }) => (
-              <Press
-                key={label}
-                accessibilityRole="button"
-                onPress={() => {
-                  close();
-                  run();
-                }}
-                style={st.item}
-              >
-                <Icon name={icon} size={18} color={danger ? c.danger : c.link} />
-                <Text style={[TYPE.body, { color: danger ? c.danger : c.ink }]}>{label}</Text>
-              </Press>
-            ))
-          ) : (
-            <>
-              <Text style={[TYPE.body, { color: c.muted, marginVertical: 6 }]}>{panel.detail}</Text>
-              {panel.initial !== undefined && (
-                <TextInput
-                  value={value}
-                  onChangeText={setValue}
-                  accessibilityLabel="대화 이름"
-                  editable={!saving}
-                  returnKeyType="done"
-                  onSubmitEditing={() => void submit()}
-                  style={[st.field, { color: c.ink, borderColor: c.line, backgroundColor: c.page }]}
-                />
-              )}
-              {!!error && (
-                <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>
-                  {error}
-                </Text>
-              )}
-              <View style={st.actions}>
-                <Press
-                  accessibilityRole="button"
-                  disabled={saving}
-                  onPress={close}
-                  style={[st.chip, { backgroundColor: c.chip }]}
-                >
-                  <Text style={[TYPE.body, { color: c.ink }]}>취소</Text>
-                </Press>
-                <Press
-                  accessibilityRole="button"
-                  disabled={saving}
-                  onPress={() => void submit()}
-                  style={[st.chip, { backgroundColor: panel.danger ? c.danger : c.action }]}
-                >
-                  <Text style={[TYPE.body, { color: c.onAction }]}>{saving ? '처리 중…' : panel.submit}</Text>
-                </Press>
-              </View>
-            </>
-          )}
         </ScrollView>
       </View>
     </View>
@@ -226,7 +264,8 @@ const st = StyleSheet.create({
   pad: { paddingHorizontal: 14, paddingBottom: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4 },
   title: { ...TYPE.card, flex: 1 },
-  hit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  menu: { width: '84%', maxWidth: 426, maxHeight: '100%', alignSelf: 'flex-end', paddingHorizontal: 16, paddingBottom: 16 },
+  menuRows: { flexGrow: 0, marginTop: 10 },
   item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
   field: {
     borderWidth: StyleSheet.hairlineWidth,

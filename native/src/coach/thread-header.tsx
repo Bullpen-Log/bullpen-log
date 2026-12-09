@@ -1,8 +1,8 @@
 import type { ComponentRef, Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TYPE, type Palette } from '~/lib/ui';
-import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { CoachGlassButton, CoachGlassPair } from './coach-glass';
 import { CoachMark } from './coach-mark';
 
 /**
@@ -18,6 +18,7 @@ export function ThreadHeader({
   onExpand,
   onList,
   onMore,
+  moreRef,
   onClose,
   listRef,
   titleRef,
@@ -29,6 +30,7 @@ export function ThreadHeader({
   onExpand: () => void;
   onList: () => void;
   onMore: () => void;
+  moreRef?: Ref<ComponentRef<typeof Pressable>>;
   onClose: () => void;
   /** 목록 단추 — 서랍을 닫으면 화면 읽기 초점이 여기로 돌아온다 */
   listRef?: Ref<ComponentRef<typeof Pressable>>;
@@ -43,7 +45,7 @@ export function ThreadHeader({
         if (e.nativeEvent.actionName === 'expand') onExpand();
       }}
     >
-      <HeadButton c={c} icon="menu" label="대화 목록" onPress={onList} pressRef={listRef} />
+      <CoachGlassButton c={c} icon="menu" label="대화 목록" onPress={onList} pressRef={listRef} />
       <View style={st.title}>
         <CoachMark size={22} />
         <Text
@@ -57,24 +59,11 @@ export function ThreadHeader({
           {title}
         </Text>
       </View>
-      <HeadButton c={c} icon="ellipsis" label="더보기" hint={isDraft ? '새 대화 · 코치 설정' : '새 대화 · 이름 바꾸기 · 이 대화 지우기 · 코치 설정'} onPress={onMore} />
-      <HeadButton c={c} icon="x" label="닫기" onPress={onClose} tint />
+      <CoachGlassPair c={c}>
+        <CoachGlassButton c={c} joined icon="ellipsis" label="더보기" hint={isDraft ? '새 대화 · 코치 설정' : '새 대화 · 이름 바꾸기 · 이 대화 지우기 · 코치 설정'} onPress={onMore} pressRef={moreRef} />
+        <CoachGlassButton c={c} joined icon="x" label="닫기" onPress={onClose} />
+      </CoachGlassPair>
     </View>
-  );
-}
-
-function HeadButton({ c, icon, label, hint, onPress, tint, pressRef }: { c: Palette; icon: IconName; label: string; hint?: string; onPress: () => void; tint?: boolean; pressRef?: Ref<ComponentRef<typeof Pressable>> }) {
-  /* 초점을 돌려받을 단추(목록) — Press 는 ref 를 넘기지 않아 같은 누름 표시(0.55)의 Pressable 로 */
-  if (pressRef)
-    return (
-      <Pressable ref={pressRef} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [st.button, { opacity: pressed ? 0.55 : 1 }]}>
-        <Icon name={icon} size={20} color={c.ink} />
-      </Pressable>
-    );
-  return (
-    <Press accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={[st.button, tint ? { backgroundColor: c.chip } : null]}>
-      <Icon name={icon} size={tint ? 18 : 20} color={tint ? c.muted : c.ink} />
-    </Press>
   );
 }
 
@@ -119,7 +108,6 @@ export function RecordBand({
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
-  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   titleText: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -0.4 },
   band: { marginHorizontal: 16, marginTop: 4, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

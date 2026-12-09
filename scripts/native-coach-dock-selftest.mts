@@ -59,7 +59,7 @@ import {
   coachReceived,
   coachSheetRect,
   listPanelWidth,
-  revealFor,
+  sheetBetween,
   coachSourceNow,
   contentOnClose,
   contentOnOpen,
@@ -578,9 +578,9 @@ check('S 칸 → 창 좌표', () => {
   const gg = dockGeometry(402, notch);
   const barS = dockDiscRect(dockFrame(0, gg).disc, 874);
   const circleS = dockDiscRect(dockFrame(1, gg).disc, 874);
-  check('창 자리(12-09) — 높은 창도 시트: 시계 자리 밑 약 44pt 뒤 화면이 비치고, 양옆 · 바닥 8pt, 둥글기 28–30', () => {
-    assert.equal(revealFor(874), 44);
-    assert.equal(full.y, inset.top + 44);
+  check('높은 창은 안전 영역 아래 8pt, 양옆 · 바닥 8pt, 둥글기 30pt', () => {
+    assert.equal(full.y, inset.top + 8);
+    assert.equal(full.radius, 30);
     assert.equal(full.x, COACH_SURFACE.side);
     assert.equal(full.width, 402 - 2 * COACH_SURFACE.side);
     assert.equal(full.y + full.height, 874 - COACH_SURFACE.bottom);
@@ -589,9 +589,24 @@ check('S 칸 → 창 좌표', () => {
     assert.equal(compact.x, COACH_SURFACE.side);
     assert.equal(compact.y + compact.height, 874 - COACH_SURFACE.bottom);
   });
-  check('짧은 · 가로 화면은 띠를 줄여 16–24pt 를 지키고, 높이에 따라 고르게', () => {
-    assert.ok(revealFor(402) >= 16 && revealFor(402) <= 24, String(revealFor(402)));
-    assert.ok(revealFor(667) > revealFor(402) && revealFor(667) < 44);
+  check('자판 · 작은 폰 · 가로 · 태블릿에서도 높은 창은 안전 영역을 기준으로 뜬다', () => {
+    for (const [width, height, top, side, keyboard] of [[375, 667, 20, 0, 260], [874, 402, 0, 62, 180], [834, 1194, 24, 0, 320]]) {
+      const safe = { top, bottom: 20, left: side, right: side };
+      const rect = coachSheetRect('full', { width, height }, safe, keyboard);
+      assert.equal(rect.y, top + 8);
+      assert.equal(rect.y + rect.height, height - keyboard - 8);
+      assert.equal(rect.x, side + 8);
+      assert.equal(rect.radius, 30);
+    }
+  });
+  check('긴 위쪽 끌기와 S 열림의 용수철이 안전 영역을 침범하지 않는다', () => {
+    for (const d of [1.01, 1.5, 3]) {
+      const stretched = sheetBetween(d, compact, full);
+      assert.ok(stretched.y < full.y && stretched.y >= inset.top + 4);
+      assert.equal(stretched.y + stretched.height, full.y + full.height);
+      const opening = surfaceRect(1.02, circleS, stretched, inset.top);
+      assert.ok(opening.y >= inset.top);
+    }
   });
   check('목록 너비 — 창의 약 84%(넓어도 440pt), 오른쪽에 흐린 대화가 비칠 자리를 남긴다', () => {
     assert.equal(listPanelWidth(386), Math.round(386 * 0.84));
