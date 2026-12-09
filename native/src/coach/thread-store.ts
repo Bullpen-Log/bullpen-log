@@ -191,6 +191,8 @@ export function resetThreadStores(owner?: string): void {
  * ③ 마지막으로 본 대화 ④ (앱을 다시 켰으면) 가장 최근 대화 ⑤ 없으면 새 초안.
  */
 export function pickOpenThread(i: {
+  /** 메인 대화(2026-12-09) — 있으면 코치 단추로 열 때 늘 이 대화 */
+  main?: string | null;
   sourceThread: string | null;
   source: ThreadSource | null;
   unreadNudge: string | null;
@@ -201,6 +203,7 @@ export function pickOpenThread(i: {
 }): { kind: 'thread'; id: string } | { kind: 'draft'; source: ThreadSource | null } {
   if (i.source) return i.sourceThread ? { kind: 'thread', id: i.sourceThread } : { kind: 'draft', source: i.source };
   if (i.keepLastViewed && i.lastViewed) return { kind: 'thread', id: i.lastViewed };
+  if (i.main) return { kind: 'thread', id: i.main };
   const id = i.unreadNudge ?? i.lastViewed ?? i.newest;
   return id ? { kind: 'thread', id } : { kind: 'draft', source: null };
 }

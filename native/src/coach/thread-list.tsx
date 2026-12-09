@@ -86,7 +86,10 @@ export function CoachThreadList({
 
   const open = store.open();
   const q = query.trim().toLocaleLowerCase();
-  const shown = (list ?? []).filter((t) => !q || t.title.toLocaleLowerCase().includes(q));
+  /* 메인 대화(2026-12-09)는 늘 맨 위에 고정 — 찾는 중에도 돌아갈 수 있게. 주제 대화는 그 밑에 최근 순 · 찾기 */
+  const mainRow = (list ?? []).find((t) => t.main) ?? null;
+  const topics = (list ?? []).filter((t) => t !== mainRow && (!q || t.title.toLocaleLowerCase().includes(q)));
+  const shown = mainRow ? [mainRow, ...topics] : topics;
 
   const leaveDraft = (then: () => void) => {
     const cur = store.open();
@@ -156,9 +159,23 @@ export function CoachThreadList({
           ListEmptyComponent={
             <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '검색 결과가 없어요.' : '코치와 대화를 시작해보세요!'}</Text>
           }
-          ListFooterComponent={!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : undefined}
+          ListFooterComponent={
+            <>
+              {mainRow && q && !topics.length ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>검색 결과가 없어요.</Text> : null}
+              {!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : null}
+            </>
+          }
           renderItem={({ item }) => (
-            <ThreadRow c={c} t={item} open={item.id === open} unread={item.unread > 0 || store.unread(item.id)} compact={drawer} onPress={() => pick(item.id)} onMenu={() => menu(item)} />
+            <ThreadRow
+              c={c}
+              t={item}
+              open={item.id === open}
+              unread={item.unread > 0 || store.unread(item.id)}
+              compact={drawer}
+              pinned={item === mainRow}
+              onPress={() => pick(item.id)}
+              onMenu={item === mainRow ? undefined : () => menu(item)}
+            />
           )}
         />
   ) : null;
@@ -283,15 +300,16 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
   );
 }
 
-function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palette; t: Row; open: boolean; unread: boolean; compact: boolean; onPress: () => void; onMenu: () => void }) {
+/** pinned — 메인 대화(맨 위 고정, 메뉴 없음: 비우기는 대화 화면 [⋯]에서) */
+function ThreadRow({ c, t, open, unread, compact, pinned = false, onPress, onMenu }: { c: Palette; t: Row; open: boolean; unread: boolean; compact: boolean; pinned?: boolean; onPress: () => void; onMenu?: () => void }) {
   const when = activityLabel(t.lastActiveAt);
   return (
-    <View style={[st.row, open && !compact ? { backgroundColor: c.skyTint } : null]}>
+    <View style={[st.row, open && !compact ? { backgroundColor: c.skyTint } : null, pinned ? [st.pinnedRow, { borderColor: c.line }] : null]}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={`${t.title}, ${when}${unread ? ', 새 답' : ''}${t.record ? ', 기록 대화' : ''}`}
+        accessibilityLabel={`${t.title}${pinned ? ', 맨 위 고정' : ''}, ${when}${unread ? ', 새 답' : ''}${t.record ? ', 기록 대화' : ''}`}
         accessibilityState={{ selected: open }}
-        accessibilityHint="이 대화를 열어요. 길게 누르면 이름 바꾸기 · 지우기"
+        accessibilityHint={pinned ? '메인 대화를 열어요' : '이 대화를 열어요. 길게 누르면 이름 바꾸기 · 지우기'}
         onPress={onPress}
         onLongPress={onMenu}
         style={[st.rowMain, compact ? st.rowCompact : null]}
@@ -307,9 +325,15 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
           </Text>
         </View>
       </Press>
-      <Press accessibilityRole="button" accessibilityLabel={`${t.title} 메뉴`} onPress={onMenu} style={st.more}>
-        <Icon name="ellipsis" size={18} color={c.muted} />
-      </Press>
+      {onMenu ? (
+        <Press accessibilityRole="button" accessibilityLabel={`${t.title} 메뉴`} onPress={onMenu} style={st.more}>
+          <Icon name="ellipsis" size={18} color={c.muted} />
+        </Press>
+      ) : (
+        <View style={st.more} accessible={false}>
+          <Icon name="messages-square" size={17} color={c.link} />
+        </View>
+      )}
     </View>
   );
 }
@@ -325,6 +349,7 @@ const st = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   searchInput: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
+  pinnedRow: { borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 0, marginBottom: 6, paddingBottom: 4 },
   rowMain: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, paddingRight: 4, paddingVertical: 8 },
   rowCompact: { minHeight: 52, paddingVertical: 6 },
   selectedMark: { width: 3, height: 17, marginHorizontal: 2.5 },

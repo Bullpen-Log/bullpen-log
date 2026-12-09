@@ -9,9 +9,10 @@ export type CoachFixture = 'empty' | 'history';
  * 개발 빌드 전용 '이 기기 안의 코치'(2026-12-08 대화 화면 검수) — 진짜 대화 화면 · 목록 · 메뉴 · 기록 띠 · 보내기 · 실패가 그대로 돌고,
  * 서버 대신 이 기기 메모리의 시험 대화(coach/chat-fixture-local.ts)가 답한다. 공유 DB · AI 를 부르지 않는다.
  * local: 대화 여러 개(긴 제목 · 기록 대화) · local-empty: 대화 없음 · local-consent: 동의 전 · local-limit: 남은 마디 1
+ * local-save-fail: local 과 같고, 코치 설정의 첫 저장만 신호 끊김처럼 실패한다(다시 시도는 된다 — 2026-12-09 내 코치 확인용)
  */
-export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit';
-const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit'];
+export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit' | 'local-save-fail';
+const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit', 'local-save-fail'];
 
 const dev = () => typeof __DEV__ !== 'undefined' && __DEV__;
 export const coachFixtureOf = (param: string | undefined): CoachFixture | null => (dev() && (param === 'empty' || param === 'history') ? param : null);

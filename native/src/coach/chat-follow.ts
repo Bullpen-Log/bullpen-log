@@ -95,7 +95,9 @@ export const composerGlow = (focused: boolean): { blue: number; violet: number }
 export const emptyHeadlineType = (compact: boolean) => (compact ? { fontSize: 20, lineHeight: 27 } : { fontSize: 22, lineHeight: 29 });
 
 export type OverflowKey = 'new' | 'rename' | 'delete' | 'settings';
-export function overflowMenu({ saved }: { saved: boolean }): OverflowKey[] {
+export function overflowMenu({ saved, main = false }: { saved: boolean; main?: boolean }): OverflowKey[] {
+  /* 메인 대화(2026-12-09)는 이름이 늘 '메인 대화'라 이름 바꾸기가 없다. 지우기는 마디만 비운다 */
+  if (main) return ['new', 'settings', 'delete'];
   return saved ? ['new', 'rename', 'settings', 'delete'] : ['new', 'settings'];
 }
 

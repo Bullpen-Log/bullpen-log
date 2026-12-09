@@ -1,8 +1,9 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { loadCoachThreads } from '@/app/actions/coach-chat';
+import type { CoachStyleView, loadCoachStyle, loadCoachThreads, setCoachStyle } from '@/app/actions/coach-chat';
+import type { StylePatch } from '@/lib/coach/style';
 import { READABLE } from '~/lib/layout';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
@@ -12,6 +13,7 @@ import { toast } from '~/shell/toast';
 import { clearCoachChatCache } from './chat-cache';
 import { CoachGlassButton } from './coach-glass';
 import { CoachMark } from './coach-mark';
+import { CoachStylePicker, type StyleSaveResult } from './coach-style-picker';
 import { coachOwnerKey, coachRpc } from './coach-rpc';
 import { dockShellNow } from './dock-store';
 import { resetThreadStores } from './thread-store';
@@ -29,15 +31,24 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [attempt, setAttempt] = useState(0);
+  /* 내 코치(2026-12-09) — 마지막으로 서버가 확인한 값 · 고르기 화면 · 저장 중 */
+  const [style, setStyle] = useState<CoachStyleView | null>(null);
+  const [page, setPage] = useState<'main' | 'coach'>('main');
+  const [savingStyle, setSavingStyle] = useState(false);
+  const styleLock = useRef(false);
   const focused = useIsFocused();
   useEffect(() => {
     if (!focused) return;
     let current = true;
     async function load() {
-      const r = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(
-        () => null
-      );
+      /* 열 때 · 돌아올 때마다 지금 계정의 값(다른 기기에서 바꿨거나 계정이 바뀌어도 옛 값을 쓰지 않는다) */
+      const [r, st] = await Promise.all([
+        coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
+        coachRpc<Awaited<ReturnType<typeof loadCoachStyle>>>('coach-chat.loadCoachStyle').catch(() => null),
+      ]);
       if (!current) return;
+      if (st?.ok) setStyle(st.style);
+      else if (r?.ok) setStyle(r.style);
       if (r?.ok) {
         setChat(r);
         setError('');
@@ -60,6 +71,30 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     } finally {
       lock.current = false;
       setBusy(false);
+    }
+  }
+  /** 내 코치 저장 — 한 번에 하나. 서버가 돌려준 값을 그리고, 실패하면 마지막으로 확인된 코치를 그대로 둔다 */
+  async function saveStyle(patch: StylePatch, coachChanged: boolean): Promise<StyleSaveResult> {
+    if (styleLock.current) return { ok: false, error: '저장하는 중이에요.' };
+    styleLock.current = true;
+    setSavingStyle(true);
+    try {
+      const r = await coachRpc<Awaited<ReturnType<typeof setCoachStyle>>>('coach-chat.setCoachStyle', patch);
+      if ('ok' in r) {
+        setStyle(r.style);
+        const said = coachChanged ? `${r.style.name}로 바꿨어요. 다음 답변부터 적용돼요.` : '코치 설정을 저장했어요.';
+        /* 초점은 그대로 두고 읽어만 준다 */
+        AccessibilityInfo.announceForAccessibility(said);
+        toast(said);
+        return { ok: true };
+      }
+      if (r.style) setStyle(r.style);
+      return { ok: false, error: r.error };
+    } catch {
+      return { ok: false, error: coachChanged ? '코치를 바꾸지 못했어요. 신호를 확인하고 다시 시도해 주세요.' : '설정을 저장하지 못했어요. 다시 시도해 주세요.' };
+    } finally {
+      styleLock.current = false;
+      setSavingStyle(false);
     }
   }
   function nudge(on: boolean) {
@@ -85,12 +120,16 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   return (
     <View style={[st.screen, { backgroundColor: c.page, paddingLeft: inset.left, paddingRight: inset.right }]}>
       <View style={[st.header, { paddingTop: embedded ? 23 : 12 }]}>
-        <CoachGlassButton c={c} icon="x" label="설정 닫기" onPress={onClose} />
-        <Text accessibilityRole="header" style={[TYPE.card, st.heading, { color: c.ink }]}>코치 설정</Text>
+        {page === 'coach' ? (
+          <CoachGlassButton c={c} icon="chevron-left" label="코치 설정으로 돌아가기" disabled={savingStyle} onPress={() => setPage('main')} />
+        ) : (
+          <CoachGlassButton c={c} icon="x" label="설정 닫기" onPress={onClose} />
+        )}
+        <Text accessibilityRole="header" style={[TYPE.card, st.heading, { color: c.ink }]}>{page === 'coach' ? '내 코치' : '코치 설정'}</Text>
         <View style={st.brand}><CoachMark size={24} /></View>
       </View>
       <ScrollView
-        key={confirm ?? 'settings'}
+        key={page === 'coach' ? 'coach' : (confirm ?? 'settings')}
         contentContainerStyle={[st.body, READABLE, { paddingBottom: inset.bottom + 20 }]}
       >
         {!chat && !error && <ActivityIndicator color={c.action} />}
@@ -108,8 +147,27 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
             />
           </View>
         )}
-        {chat && !confirm && (
+        {page === 'coach' && style && <CoachStylePicker c={c} saved={style} busy={savingStyle} onSave={saveStyle} />}
+        {chat && !confirm && page === 'main' && (
           <>
+            <View style={st.section}>
+              <Text style={[TYPE.card, { color: c.muted }]}>내 코치</Text>
+              <View style={[st.group, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15) }]}>
+                <Press
+                  accessibilityRole="button"
+                  accessibilityLabel={`내 코치, ${style?.name ?? '불러오는 중'}`}
+                  accessibilityHint="코치와 말투를 골라요"
+                  disabled={!style}
+                  onPress={() => setPage('coach')}
+                  style={[st.row, { opacity: style ? 1 : 0.5 }]}
+                >
+                  <Icon name="user-round" size={19} color={c.link} />
+                  <Text style={[TYPE.body, st.grow, { color: c.ink }]}>내 코치</Text>
+                  <Text style={[TYPE.sub, { color: c.muted }]}>{style?.name ?? ''}</Text>
+                  <Icon name="chevron-right" size={16} color={c.muted} />
+                </Press>
+              </View>
+            </View>
             <View style={st.section}>
               <Text style={[TYPE.card, { color: c.muted }]}>대화 환경</Text>
               <View style={[st.group, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15) }]}>
@@ -161,7 +219,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
             </View>
           </>
         )}
-        {confirm && (
+        {confirm && page === 'main' && (
           <View style={[st.confirm, { backgroundColor: c.warnBg, borderColor: c.warnLine }]}>
             <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
               {confirm === 'off' ? 'AI 대화를 끌까요?' : '대화 기록을 모두 지울까요?'}

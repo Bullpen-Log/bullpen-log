@@ -1,9 +1,13 @@
 import type {
+  CoachStyleView,
   checkCoachRecord,
+  loadCoachStyle,
   loadCoachThread,
   loadCoachThreads,
   sendCoachMessage,
+  setCoachStyle,
 } from '@/app/actions/coach-chat';
+import { COACH_IDS, COACH_NAMES, DEFAULT_STYLE, SPEECH_LABELS, applyStylePatch, effectiveStyle, readStylePatch, stylePreview, type CoachStyle } from '@/lib/coach/style';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
 import { onCoachLocalReset, type CoachLocal } from './chat-fixture';
 
@@ -12,11 +16,13 @@ import { onCoachLocalReset, type CoachLocal } from './chat-fixture';
  * 이 기기 메모리에만 있고(앱을 끄면 사라진다) 공유 DB · AI 를 부르지 않는다. 진짜 대화 화면 · 목록 · 메뉴 · 기록 띠 · 보내기 · 다시 보내기가 그대로 돈다.
  * - 보낸 글에 '연결 끊김'이 있으면 첫 보내기를 신호 끊김처럼 실패시킨다(다시 보내기는 된다). 답은 약 2.4초 뒤(읽던 자리 시험).
  * - 기록: velocity · fx-velocity-1019 → '10월 19일 구속 측정 · 2구'(이 시험 기록의 값), 그 밖의 id → 확인할 수 없음.
+ * - 2026-12-09 메인 대화 · 내 코치: 서버와 같은 규칙으로 메인을 고른다(가장 최근 그냥 대화, 없으면 빈 메인). 답은 보낼 때의 코치 · 말투로 만든
+ *   '[시험 답 · 코치 · 말투]' 한 줄(서버 미리보기 글 — AI 아님). local-save-fail 은 코치 설정 첫 저장만 실패한다.
  */
 type ThreadsResult = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type ThreadResult = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: true }>;
 type Msg = ThreadResult['messages'][number];
-type Thread = { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: number; source: ThreadSource | null; messages: Msg[]; unreadIds: string[] };
+type Thread = { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: number; source: ThreadSource | null; messages: Msg[]; unreadIds: string[]; main?: boolean };
 
 const CONSENT = {
   version: 'local-fixture',
@@ -80,7 +86,7 @@ function longThread(now: number): Thread {
 function scene(f: CoachLocal) {
   const now = Date.now();
   const threads: Thread[] =
-    f === 'local'
+    f === 'local' || f === 'local-save-fail'
       ? [
           longThread(now),
           {
@@ -106,8 +112,36 @@ function scene(f: CoachLocal) {
           },
         ]
       : [];
-  return { threads, consented: f !== 'local-consent', left: f === 'local-limit' ? 1 : 12, failed: new Set<string>(), seq: 0 };
+  return {
+    threads,
+    consented: f !== 'local-consent',
+    left: f === 'local-limit' ? 1 : 12,
+    failed: new Set<string>(),
+    seq: 0,
+    style: { ...DEFAULT_STYLE, speech: { ...DEFAULT_STYLE.speech } } as CoachStyle,
+    failSave: f === 'local-save-fail',
+  };
 }
+
+const MAIN_TITLE = '메인 대화';
+/** 서버 ensureMain 과 같은 규칙 — 메인이 없으면 가장 최근 그냥 대화(기록 · 먼저 말 건 대화 아님), 그것도 없으면 빈 메인 */
+function ensureMain(): Thread {
+  const found = state.threads.find((t) => t.main);
+  if (found) return found;
+  const cand = [...state.threads].filter((t) => t.kind === 'chat' && !t.source).sort((a, b) => b.lastActiveAt - a.lastActiveAt || a.id.localeCompare(b.id))[0];
+  if (cand) {
+    cand.main = true;
+    return cand;
+  }
+  const t: Thread = { id: ids(500), title: MAIN_TITLE, kind: 'chat', lastActiveAt: Date.now(), source: null, messages: [], unreadIds: [], main: true };
+  state.threads.push(t);
+  return t;
+}
+const label = (t: Thread) => (t.main ? MAIN_TITLE : t.title);
+const viewOf = (s: CoachStyle): CoachStyleView => {
+  const e = effectiveStyle(s);
+  return { coach: s.coach, name: e.name, speech: { ...s.speech }, kangStrong: s.kangStrong, strong: e.strong };
+};
 
 let state = scene('local');
 onCoachLocalReset((f) => {
@@ -119,11 +153,6 @@ const find = (id: unknown) => state.threads.find((t) => t.id === id) ?? null;
 const recordOf = (s: ThreadSource | null) => (s ? (s.kind === 'velocity' && s.id === RECORD_ID ? { ok: true as const, label: RECORD_LABEL } : { ok: false as const }) : null);
 const general = () => ({ consented: state.consented, consent: CONSENT, block: state.left > 0 ? null : BLOCK_LIMIT, left: state.left, nudges: true });
 
-const REPLIES = [
-  '시험 답이에요. 적어 준 내용을 기준으로 오늘 훈련을 같이 볼게요.\n\n먼저 몸 상태부터 짧게 알려 주면 그에 맞춰 다음 단계를 정해요.',
-  '시험 답이에요. 지난 기록과 비교하면 흐름은 괜찮아요.\n\n다음에는 한 가지만 골라 집중해 봐요.',
-];
-
 /** coach-chat 서버 동작 하나 — 같은 이름 · 같은 인자 · 같은 모양 */
 export async function localCoachCall(action: string, args: unknown[]): Promise<unknown> {
   const name = action.replace(/^coach-chat\./, '');
@@ -131,14 +160,18 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
   switch (name) {
     case 'loadCoachInboxStatus':
       return { active: true, unread: 0 };
-    case 'loadCoachThreads':
+    case 'loadCoachThreads': {
+      const main = ensureMain();
       return {
         ok: true,
         ...general(),
+        mainId: main.id,
+        style: viewOf(state.style),
         threads: [...state.threads]
           .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-          .map((t) => ({ id: t.id, title: t.title, kind: t.kind, lastActiveAt: new Date(t.lastActiveAt).toISOString(), unread: t.unreadIds.length, record: t.source != null })),
+          .map((t) => ({ id: t.id, title: label(t), kind: t.kind, lastActiveAt: new Date(t.lastActiveAt).toISOString(), unread: t.unreadIds.length, record: t.source != null, main: !!t.main })),
       } satisfies ThreadsResult;
+    }
     case 'loadCoachThread': {
       const t = find(args[0]);
       if (!t) return { ok: false, error: '이 대화는 지워졌어요.' };
@@ -147,7 +180,7 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
         ...general(),
         messages: t.messages,
         unreadIds: t.unreadIds,
-        thread: { id: t.id, title: t.title, source: t.source },
+        thread: { id: t.id, title: label(t), source: t.source, main: !!t.main },
         record: recordOf(t.source),
         savedRequests: [],
       } satisfies ThreadResult;
@@ -167,12 +200,19 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
     case 'renameCoachThread': {
       const t = find(args[0]);
       if (!t) return { error: '이 대화는 지워졌어요.' };
+      if (t.main) return { error: '메인 대화는 이름을 바꿀 수 없어요.' };
       t.title = String(args[1]);
       return { ok: true };
     }
-    case 'deleteCoachThread':
-      state.threads = state.threads.filter((t) => t.id !== args[0]);
+    case 'deleteCoachThread': {
+      const t = find(args[0]);
+      if (t?.main) {
+        t.messages = [];
+        t.unreadIds = [];
+        t.title = MAIN_TITLE;
+      } else state.threads = state.threads.filter((x) => x.id !== args[0]);
       return { ok: true };
+    }
     case 'clearCoachThreadRecord': {
       const t = find(args[0]);
       if (t) t.source = null;
@@ -188,9 +228,27 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
     case 'revokeCoachAi':
       state.consented = false;
       return { ok: true };
-    case 'clearCoachChat':
-      state.threads = [];
+    case 'clearCoachChat': {
+      const main = ensureMain();
+      main.messages = [];
+      main.unreadIds = [];
+      main.title = MAIN_TITLE;
+      state.threads = [main];
       return { ok: true };
+    }
+    case 'loadCoachStyle':
+      return { ok: true, style: viewOf(state.style), coaches: COACH_IDS.map((id) => ({ id, name: COACH_NAMES[id] })) } satisfies Awaited<ReturnType<typeof loadCoachStyle>>;
+    case 'setCoachStyle': {
+      await wait(500);
+      if (state.failSave) {
+        state.failSave = false;
+        throw new Error('network');
+      }
+      const p = readStylePatch(args[0]);
+      if (!p) return { error: '지원하지 않는 설정이에요. 다시 골라 주세요.', style: viewOf(state.style) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
+      state.style = applyStylePatch(state.style, p);
+      return { ok: true, style: viewOf(state.style) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
+    }
     case 'sendCoachMessage':
       return send(args);
     default:
@@ -203,6 +261,8 @@ type SendResult = Awaited<ReturnType<typeof sendCoachMessage>>;
 async function send(args: unknown[]): Promise<SendResult> {
   const said = typeof args[0] === 'string' ? args[0].trim() : '';
   const opts = (args[2] ?? {}) as { threadId?: string; requestId?: string; newThread?: boolean };
+  /* 보내기를 시작할 때의 코치 · 말투(서버와 같다 — 보내는 동안 바꿔도 이 답은 시작한 값) */
+  const style = effectiveStyle(state.style);
   if (!said) return { error: '할 말을 적어 주세요.' };
   if (said.length > 500) return { error: '500자 안으로 적어 주세요.' };
   await wait(2400);
@@ -217,7 +277,8 @@ async function send(args: unknown[]): Promise<SendResult> {
     t = { id: opts.threadId ?? ids(900 + ++state.seq), title: titleFromText(said), kind: 'chat', lastActiveAt: now, source: readSource(args[1]), messages: [], unreadIds: [] };
     state.threads.push(t);
   }
-  const reply = REPLIES[state.seq++ % REPLIES.length];
+  const reply = `[시험 답 · ${style.name} · ${SPEECH_LABELS[style.speech]}${style.strong ? ' · 강한 표현' : ''}] ${stylePreview(style.coach, style.speech, style.strong)}`;
+  state.seq++;
   const messageId = `${t.id}-r${state.seq}`;
   t.messages = [...t.messages, msg(`${t.id}-u${state.seq}`, 'user', said), msg(messageId, 'coach', reply)];
   t.lastActiveAt = now;

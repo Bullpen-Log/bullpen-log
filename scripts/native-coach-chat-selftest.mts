@@ -110,6 +110,7 @@ const check = (v: unknown, label: string) => {
   const draft = overflowMenu({ saved: false });
   check(draft.join('|') === 'new|settings', 'draft actions: new chat and settings');
   check(overflowMenu({ saved: true }).join('|') === 'new|rename|settings|delete', 'saved chat actions: delete last and rename available');
+  check(overflowMenu({ saved: true, main: true }).join('|') === 'new|settings|delete', 'main actions: no rename (label is always 메인 대화), clearing still available');
 
 }
 

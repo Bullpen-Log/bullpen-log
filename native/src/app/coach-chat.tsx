@@ -53,7 +53,8 @@ type ThreadData = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: tru
 type General = Pick<Chat, 'consented' | 'consent' | 'block' | 'left' | 'nudges'>;
 type RecordState = { ok: true; label: string } | { ok: false } | null;
 /** 지금 보이는 대화 하나 — key 는 대화 번호(초안도 번호가 있다) */
-type Shown = { key: string; saved: boolean; title: string; source: ThreadSource | null; record: RecordState; messages: Msg[]; unreadIds: string[] };
+/** main — 메인 대화(2026-12-09): 이름이 늘 '메인 대화' · 이름 바꾸기 없음 · 지우기는 비우기 */
+type Shown = { key: string; saved: boolean; title: string; source: ThreadSource | null; record: RecordState; messages: Msg[]; unreadIds: string[]; main?: boolean };
 
 /** 창 밖에서 그려질 일은 없지만(늘 CoachSurface 안) 굴리기 감지기가 비지 않게 */
 const NO_GESTURE = Gesture.Native();
@@ -85,6 +86,7 @@ const shownOf = (key: string, d: ThreadData): Shown => ({
   saved: true,
   title: d.thread.title,
   source: d.thread.source,
+  main: d.thread.main === true,
   record: d.record,
   messages: d.messages,
   unreadIds: d.unreadIds,
@@ -194,6 +196,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   /* 기록 입구로 만든 초안의 이름표(서버 확인값) — 초안은 서버에 없어서 여기 둔다 */
   const labels = useRef(new Map<string, RecordState>());
   const positioned = useRef(false);
+  /* 메인 대화 번호(2026-12-09, 서버가 대화 목록과 함께 준다) — 코치 단추로 열면 이 대화, 열린 대화를 지우면 여기로 돌아온다 */
+  const mainId = useRef<string | null>(null);
   /* 시험 대화의 화면 열쇠 */
   const seq = useRef(0);
 
@@ -210,7 +214,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       ...general,
       messages: shown.messages,
       unreadIds: shown.unreadIds,
-      thread: { id: shown.key, title: shown.title, source: shown.source },
+      thread: { id: shown.key, title: shown.title, source: shown.source, main: !!shown.main },
       record: shown.record,
       savedRequests: [],
     });
@@ -282,9 +286,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     setFailed(null);
     setGeneral(generalOf(list));
     setNotice(list.block);
+    mainId.current = list.mainId ?? null;
     const last = store.lastViewed();
     const busy = !!last && store.isBusyDraft(last);
     const pick = pickOpenThread({
+      main: mainId.current,
       sourceThread: rec && rec.ok ? rec.threadId : null,
       source: entry,
       unreadNudge: list.threads.find((t) => t.kind === 'nudge' && t.unread > 0)?.id ?? null,
@@ -330,7 +336,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   useEffect(() => {
     if (fixture || !ready) return;
     if (!key) {
-      store.newDraft();
+      /* 열린 대화를 지웠으면 메인으로(메인이 없을 때만 새 초안) */
+      if (mainId.current) store.setOpen(mainId.current);
+      else store.newDraft();
       return;
     }
     /* 다음 차례에 — 이 효과 안에서 바로 화면 상태를 바꾸지 않는다(연쇄 다시 그리기 막기) */
@@ -607,17 +615,26 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       rename: { label: '이름 바꾸기', icon: 'pencil', run: () => {
         if (shown?.saved) threadActions.rename(shown.key, shown.title, (title) => setShown(cur => cur?.key === shown.key ? { ...cur, title } : cur));
       } },
-      delete: { label: '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
-        if (shown?.saved) threadActions.remove(shown.key, () => {
-          dropCoachThread(owner, shown.key);
-          store.forget(shown.key);
+      delete: { label: shown?.main ? '메인 대화 비우기' : '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
+        if (!shown?.saved) return;
+        const k = shown.key;
+        /* 메인은 마디만 비우고 같은 대화로 남는다 — 다시 읽어 빈 메인을 그린다(쓰던 글은 그대로) */
+        if (shown.main)
+          return threadActions.remove(k, () => {
+            dropCoachThread(owner, k);
+            void loadThread(k);
+            toast('메인 대화를 비웠어요');
+          }, true);
+        threadActions.remove(k, () => {
+          dropCoachThread(owner, k);
+          store.forget(k);
           toast('대화를 지웠어요');
         });
       } },
     } as const;
     panels.show({ kind: 'menu', title: '대화 메뉴', onDismiss: () => {
       if (moreBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(moreBtn.current, 'focus');
-    }, choices: overflowMenu({ saved: !!shown?.saved && !fixture }).map(k => choices[k]) });
+    }, choices: overflowMenu({ saved: !!shown?.saved && !fixture, main: !!shown?.main && !fixture }).map(k => choices[k]) });
   };
 
   /* 기록 없이 계속 — 저장된 대화는 서버에서 기록을 떼고, 초안은 기록만 뗀다 */

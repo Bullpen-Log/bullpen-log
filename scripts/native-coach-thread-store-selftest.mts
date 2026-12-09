@@ -153,6 +153,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   check(p5.kind === 'thread' && p5.id === 'W', 'pick: newest after relaunch');
   const p6 = pickOpenThread(none);
   check(p6.kind === 'draft' && p6.source === null, 'pick: nothing → empty draft');
+  // 2026-12-09 메인 대화 — 코치 단추로 열면 늘 메인(기록 입구 · 보내지 않은 새 대화는 그대로 지킨다)
+  const m1 = pickOpenThread({ ...none, main: 'M', unreadNudge: 'N', lastViewed: 'L', newest: 'W' });
+  check(m1.kind === 'thread' && m1.id === 'M', 'main: normal entry opens main over unread, last viewed and newest');
+  const m2 = pickOpenThread({ ...none, main: 'M', source: src, sourceThread: 'T1' });
+  check(m2.kind === 'thread' && m2.id === 'T1', 'main: record entry still opens its record conversation');
+  const m3 = pickOpenThread({ ...none, main: 'M', source: src });
+  check(m3.kind === 'draft' && m3.source?.id === 'v1', 'main: record entry without a thread is still a record draft');
+  const m4 = pickOpenThread({ ...none, main: 'M', lastViewed: 'L', keepLastViewed: true });
+  check(m4.kind === 'thread' && m4.id === 'L', 'main: an unsent new topic draft is kept (draft guard)');
 }
 
 // 보내지 않은 글이 있는 새 대화 — 말없이 떠나지 않는다(설계 2절 · 6-5)
