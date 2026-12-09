@@ -241,12 +241,12 @@ export function ElementTiles({ c, report, onOpen }: { c: Palette; report: PitchR
 
 /* ───────────────────────────── 처방 ───────────────────────────── */
 
-type RxDrill = ElementRx['weeks'][number]['drills'][number] & { stage: string };
+type RxDrill = ElementRx['weeks'][number]['drills'][number] & { stage: string; element: string };
 
 /** 요소의 드릴 — 단계 차례(기초 → 연결 → 통합), 같은 이름은 한 번 */
-function drillsOf(rx: ElementRx): RxDrill[] {
-  const all = rx.weeks.flatMap((w) => w.drills.map((d) => ({ ...d, stage: w.stage })));
-  return all.filter((d, n) => all.findIndex((x) => x.title === d.title) === n);
+function drillsOf(rx: ElementRx) {
+  const all = rx.weeks.flatMap((w) => w.drills.map((d) => ({ ...d, stage: w.stage, element: rx.element })));
+  return all.filter((d, n) => all.findIndex((x) => (x.guideId ?? x.title) === (d.guideId ?? d.title)) === n);
 }
 
 /** 추천 훈련 한 요소(펼친 카드) — 느낌 신호 한 줄 · 드릴(누르면 그 자리에 창) · 이 요소로 드릴 찾기 */
@@ -272,9 +272,9 @@ function RxBlock({
       <Text style={[TYPE.reading, { color: c.ink, fontWeight: '600' }]}>“{rx.cue}”</Text>
       {drills.map((d) => (
         <Pressable
-          key={d.title}
+          key={d.guideId ?? d.title}
           accessibilityRole="button"
-          accessibilityLabel={`${d.title}, ${d.stage}, 드릴 보기`}
+          accessibilityLabel={`${d.title}, ${d.stage}, ${d.tool ? d.tool + ', ' : ''}드릴 보기`}
           onPress={() => {
             void Haptics.selectionAsync();
             onDrill(d);
@@ -288,7 +288,7 @@ function RxBlock({
           )}
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
-            <Text style={[TYPE.sub, { color: c.muted }]}>{d.stage}</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>{[d.stage, d.tool].filter(Boolean).join(' · ')}</Text>
           </View>
           <Text style={[s.chev, { color: c.muted }]}>›</Text>
         </Pressable>
@@ -391,7 +391,10 @@ export function RxCard({
             <RxBlock
               c={c}
               rx={rx}
-              drills={drillsOf(rx).slice(0, 3)}
+              drills={drillsOf(rx).slice(0, 3).flatMap(({ videoOptions, ...d }) => [
+                d,
+                ...(videoOptions ?? []).map((v) => ({ ...v, stage: d.stage, element: d.element })),
+              ])}
               onDrill={setDrill}
               find={() => {
                 void Haptics.selectionAsync();

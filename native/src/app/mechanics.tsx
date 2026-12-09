@@ -60,14 +60,15 @@ type FinishRead =
 
 export default function MechanicsPlayScreen() {
   const c = usePalette();
-  const { anyway, from } = useLocalSearchParams<{ anyway?: string; from?: string }>();
+  /* alt — 장비가 없어 빠진 처방 칸에 고른 검토 대체 드릴(MECHANICS-REC-CHRISTMAS r2) */
+  const { anyway, from, alt } = useLocalSearchParams<{ anyway?: string; from?: string; alt?: string }>();
   const [data, setData] = useState<MechanicsPlay | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    rpc<LoadResult>('app-mechanics.loadAppMechanicsPlay', anyway ?? null).then(
+    rpc<LoadResult>('app-mechanics.loadAppMechanicsPlay', anyway ?? null, alt ?? undefined).then(
       (r) => {
         if (!alive) return;
         if (r.ok) {
@@ -87,7 +88,7 @@ export default function MechanicsPlayScreen() {
     return () => {
       alive = false;
     };
-  }, [anyway, tries]);
+  }, [anyway, alt, tries]);
 
   if (data) return <Player key={data.attemptId} {...data} inApp={from === 'app'} c={c} />;
   return (

@@ -305,11 +305,16 @@ function GuideGrid({ items, isAdmin }: { items: GuideItem[]; isAdmin: boolean })
   );
 }
 
-type MechanicsClientProps = { guides: GuideItem[]; isAdmin: boolean; reviewSelection?: ReviewSelection<GuideItem> };
+type MechanicsClientProps = { guides: GuideItem[]; isAdmin: boolean; reviewSelection?: ReviewSelection<GuideItem>; drillId?: string };
 
 /** Resolve a known guide ID or its registered owned-file ID without changing review sequence. */
 export function MechanicsClient(props: MechanicsClientProps) {
   const [closed, setClosed] = useState(false);
+  if (props.drillId && !closed) {
+    const drill = props.guides.find((item) => item.id === props.drillId);
+    if (drill) return <GuideDetail key={drill.id} item={drill} isAdmin={props.isAdmin} onClose={() => setClosed(true)} />;
+    return <EmptyState title="요청한 드릴을 찾지 못했어요" action={<Button variant="secondary" onClick={() => setClosed(true)}>드릴 목록 보기</Button>} />;
+  }
   const selected = props.reviewSelection;
   if (closed || !selected || selected.status === 'none') return <MechanicsBrowse {...props} />;
   if (selected.item) return <div data-library-review="mechanics"><GuideDetail key={selected.item.id} item={selected.item} isAdmin={props.isAdmin} reviewing onClose={() => setClosed(true)} /></div>;

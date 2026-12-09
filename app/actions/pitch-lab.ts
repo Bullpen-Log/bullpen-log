@@ -78,6 +78,7 @@ import type { PreviousComparison } from '@/lib/pitch-3d/v2/compare-view';
 import { loadPreviousComparison } from '@/lib/pitch-lab-compare';
 import { LAB_FAIL_FIX, type LabGuideSection } from '@/lib/pitch-lab-guide';
 import { trainingGuides } from '@/lib/library-cache';
+import { createPlaybackUrls } from '@/lib/storage';
 import { drillPicksFor, groupDrills, type DrillPick } from '@/lib/mechanics/drills';
 import {
   buildReport,
@@ -628,7 +629,8 @@ export async function loadAppLabDetail(input: {
       getEngineBuild(),
       mine ? loadPreviousComparison(user, sample.id).catch(() => null) : null,
     ]);
-    const drills = groupDrills(guides);
+    const ownThumbs = await createPlaybackUrls(guides.flatMap((g) => !g.referenceVideoId && g.thumbPath ? [g.thumbPath] : []));
+    const drills = groupDrills(guides, undefined, ownThumbs);
     const picks = Object.fromEntries(MECH_FOCUS_POINTS.map((f) => [f, drillPicksFor(drills, f)]));
     const mech = mechSummary(result, heightCm);
     const report = buildReport(result, {

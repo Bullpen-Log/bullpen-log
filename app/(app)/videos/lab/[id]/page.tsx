@@ -11,6 +11,7 @@ import { isLabId } from '@/lib/pitch-lab-meta';
 import { getEngineBuild, isPitch3dV2Configured } from '@/lib/pitch-3d/v2/gpu-client';
 import { isYouth, reportDrillsOf } from '@/lib/pitch-3d/v2/report';
 import { trainingGuides } from '@/lib/library-cache';
+import { createPlaybackUrls } from '@/lib/storage';
 import { groupDrills } from '@/lib/mechanics/drills';
 import { LabDetail } from './lab-detail';
 
@@ -49,12 +50,13 @@ export default async function LabSamplePage({
   ]);
   if (!sample) notFound();
   const mine = sample.ownerId === user.id;
+  const ownThumbs = await createPlaybackUrls(guides.flatMap((g) => !g.referenceVideoId && g.thumbPath ? [g.thumbPath] : []));
   return (
     <LabDetail
       sample={sample}
       v2Enabled={isPitch3dV2Configured()}
       engineBuild={engineBuild}
-      drills={reportDrillsOf(groupDrills(guides))}
+      drills={reportDrillsOf(groupDrills(guides, undefined, ownThumbs))}
       youth={mine && isYouth(user.birthDate, new Date())}
       mine={mine}
       focus={mine && focus?.reportId === id ? { done: focus.done, total: focus.total, skill: focus.skill } : null}

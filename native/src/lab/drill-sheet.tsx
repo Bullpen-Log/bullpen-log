@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { familyTitle } from '@/lib/mechanics/drills';
 import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
 import { TYPE, type Palette } from '~/lib/ui';
 import { DetailMedia } from '~/library/detail';
@@ -8,8 +9,8 @@ import { InstructionText } from '~/shell/instruction-text';
 import { useScreenData } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
 
-/** 처방 드릴 한 줄 — 리포트가 아는 것(이름 · 단계 · 처방 양)만. 영상 · 방법은 라이브러리에서 이름으로 찾는다 */
-export type RxDrillPick = { title: string; stage: string; dose: string };
+/** 새 리포트는 영상 ID, 이전 리포트는 이름과 단계로 확인한다. */
+export type RxDrillPick = { title: string; stage: string; dose: string; guideId?: string; element?: string };
 
 /**
  * 드릴 칸에서 드릴을 누르면 그 자리에 뜨는 창(2026-12-05 김민: "드릴은 클릭하면 그 자리에서 창으로") — 영상 · 단계 · 양 · 준비물 · 드릴 방법.
@@ -21,14 +22,22 @@ export function DrillSheet({ c, drill, onClose }: { c: Palette; drill: RxDrillPi
   const d = drill ?? shown;
   return (
     <Sheet fit open={drill != null} onClose={onClose} title={d?.title ?? ''} c={c}>
-      {d ? <Body c={c} pick={d} /> : null}
+      {d ? <Body key={d.guideId ?? JSON.stringify([d.title, d.stage, d.element])} c={c} pick={d} /> : null}
     </Sheet>
   );
 }
 
 function Body({ c, pick }: { c: Palette; pick: RxDrillPick }) {
   const state = useScreenData<{ drills: Drill[] }>(DRILL_LIST, '', 'library:drills');
-  const item = state.data?.drills.find((g) => g.title === pick.title) ?? null;
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const candidates = (state.data?.drills ?? []).filter((g) =>
+    pick.guideId
+      ? g.id === pick.guideId
+      : familyTitle(g.title) === familyTitle(pick.title) && g.stage === pick.stage &&
+        (!pick.element || g.focusPoints.includes(pick.element))
+  );
+  const choices = candidates.length > 1 && !chosenId;
+  const item = choices ? null : candidates.find((g) => !chosenId || g.id === chosenId) ?? null;
   const reference = item ? splitInstagramReference(item.description) : null;
   const instagram = item && !item.videoPath && !item.referenceVideoId ? reference?.url ?? null : null;
   return (
@@ -37,7 +46,17 @@ function Body({ c, pick }: { c: Palette; pick: RxDrillPick }) {
         {pick.stage} · {pick.dose}
         {item && item.equipment.length > 0 ? ` · ${item.equipment.join(' · ')}` : ''}
       </Text>
-      {item ? (
+      {choices ? (
+        <View style={{ gap: 8 }}>
+          <Text style={[TYPE.body, { color: c.muted }]}>확인할 영상을 골라 주세요.</Text>
+          {candidates.map((g) => (
+            <Pressable key={g.id} onPress={() => setChosenId(g.id)} accessibilityRole="button" style={st.box}>
+              <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{g.title}</Text>
+              <Text style={[TYPE.body, { color: c.muted }]}>{g.equipment.join(' · ') || '맨몸'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : item ? (
         <>
           {instagram ? (
             <Pressable
