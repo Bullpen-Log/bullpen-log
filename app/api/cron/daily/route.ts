@@ -6,11 +6,13 @@ import { weekdayOf } from '@/lib/coach/week';
 import { sendWeeklyReviewNotices } from '@/lib/coach/notices';
 import { sendGoalDayNudges, sendRecheckNudges } from '@/lib/coach/nudge-send';
 import { pruneThreads } from '@/lib/coach/threads';
+import { notifyMany } from '@/lib/notify';
 
 /**
  * 매일 18시(한국 = UTC 09:00) 정해진 시각 작업 — vercel.json crons(docs/designs/ai-coach.md 10-5). Vercel 이 `Authorization: Bearer <CRON_SECRET>` 를 붙여 부른다.
  * CRON_SECRET 이 없거나 머리가 다르면 401 — 밖에서 부를 수 없다(사용자가 Vercel 환경변수에 CRON_SECRET 을 넣어야 돈다).
  * 지금 하는 일: ① 코치 AI 대화 30일 지난 줄 · 30일 안 쓴 대화 지우기(U44) ② 일요일이면 코치 진행 중인 사람에게 주간 리뷰 알림 한 번
+ * ⑤ 코치 AI 열쇠 검사(2026-12-09 — 열쇠가 무효가 되어 코치가 이틀 멈췄다): Anthropic 이 열쇠를 거절하면 대표관리자에게 알림.
  * ③ 정한 목표를 확인할 날 · 그 다음 날 코치가 먼저 한 번(자비스 3단계, lib/coach/nudge-send.ts) ④ 3D 를 다시 잴 때면 코치가 먼저 한 번.
  * (설계의 '만 14세 미만 7일 지나 지우기'는 보호자 동의 화면(B2 · B3)과 같이)
  */
@@ -26,5 +28,28 @@ export async function GET(req: Request) {
   const reviewNotices = weekdayOf(today) === 6 ? await sendWeeklyReviewNotices() : 0;
   const goalNudges = await sendGoalDayNudges(today);
   const recheckNudges = await sendRecheckNudges(today);
-  return NextResponse.json({ ok: true, today, oldChats: oldChats.count, oldThreads, reviewNotices, goalNudges, recheckNudges });
+  const aiKey = await checkAiKey();
+  return NextResponse.json({ ok: true, today, oldChats: oldChats.count, oldThreads, reviewNotices, goalNudges, recheckNudges, aiKey });
+}
+
+/** 열쇠만 확인 — 모델 목록 읽기는 토큰을 안 쓴다. 401 · 403 일 때만 알린다(망 끊김 · 5xx 는 다음 날 다시) */
+async function checkAiKey(): Promise<number | 'none' | 'error'> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return 'none';
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/models?limit=1', {
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (r.status === 401 || r.status === 403) {
+      const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });
+      await notifyMany(
+        admins.map((a) => a.id),
+        { kind: 'coach', title: '코치 AI 열쇠가 막혔어요', body: 'Vercel 의 ANTHROPIC_API_KEY 를 새 열쇠로 바꾸고 다시 배포해 주세요. 그동안 코치 AI 가 답하지 못해요.' }
+      );
+    }
+    return r.status;
+  } catch {
+    return 'error';
+  }
 }
