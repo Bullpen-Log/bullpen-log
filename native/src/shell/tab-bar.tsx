@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
-import { TAB_MOTION, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
+import { TAB_MOTION, compactBarScale, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
 
 /**
  * 앱 아래 탭 막대 — 2026-10-25 App Store 참고 영상의 잡기·끌기·놓기를 따른다. 바닥에서 떠 있는 둥근 유리 알약(양옆 20 · 칸 52 · 알약 62 · 밑 틈은 홈 막대 자리에
@@ -145,7 +145,7 @@ const MORPH_EASE = Easing.bezier(0.32, 0.72, 0, 1);
 const BACK = ITEM_H + PAD * 2;
 const BACK_GAP = 8;
 /** 하단바 글자가 시스템 글자 크기를 따라 커지는 한도 — 위 TabFace 주석 */
-export const TAB_LABEL_MAX_SCALE = 1.3;
+const TAB_LABEL_MAX_SCALE = 1.3;
 /** 막대 줄의 가장 넓은 폭(웹 mobile-tabs max-w-md) */
 const LINE_MAX = 448;
 
@@ -188,6 +188,8 @@ export function TabBar({
   enter = false,
   accent,
   frosted = false,
+  compact,
+  onExpand,
   popTo = null,
   trail = 0,
 }: {
@@ -209,6 +211,9 @@ export function TabBar({
    * 유리가 안 보이고 막대가 묽었다(2026-10-25 김민: "글라스모피즘 효과 · 아주 조금만 더 불투명하게"). 덕아웃 앱만 켠다
    */
   frosted?: boolean;
+  /** Sinker main bar. Other tab bars keep their existing labels and material. */
+  compact?: boolean;
+  onExpand?: () => void;
   /**
    * 오른쪽에 비워 둘 폭(사이 8 포함) — AI 코치 S 가 하단바 오른쪽 끝 옆에 선다(2026-12-07 R3, coach/dock-model.ts dockBarReserve). 하단바 줄(최대 448)
    * 안에서 알약이 그만큼 좁아진다. 0 이면 예전 그대로
@@ -234,6 +239,14 @@ export function TabBar({
   );
   const cell = width > 0 ? (width - PAD * 2) / Math.max(1, tabs.length) : 0;
   const reduce = useReducedMotion();
+  const iconOnly = compact !== undefined;
+  const barScale = useSharedValue(1);
+  const rebound = useSharedValue(1);
+  useEffect(() => {
+    const target = compact ? compactBarScale(cell) : 1;
+    barScale.set(reduce ? target : withTiming(target, { duration: 210, easing: MORPH_EASE }));
+  }, [compact, cell, reduce, barScale]);
+  const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: barScale.value }] }));
   /* 갈아타기 진행(0 = 옛 막대 자리를 덮은 알약에 고른 탭 하나, 1 = 다 펴짐) */
   const open = useSharedValue(enter && !reduce ? 0 : 1);
   useEffect(() => {
@@ -308,6 +321,11 @@ export function TabBar({
     const now = latest.current;
     const i = now.tabs.findIndex((t) => t.href === href);
     if (i < 0) return;
+    onExpand?.();
+    if (iconOnly && !reduce && now.tabs[i].lockReason !== 'beta') {
+      rebound.set(0.89);
+      rebound.set(withSpring(1, { stiffness: 480, damping: 15, mass: 0.75, velocity: 1.8 }));
+    }
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
     /* 출시 전 베타로 잠긴 탭 — 렌즈를 옮기지 않고 지금 칸으로 되돌린다. 안내는 껍데기가 띄운다(onPress → noticeLocked) */
     if (now.tabs[i].lockReason === 'beta') {
@@ -338,8 +356,8 @@ export function TabBar({
   // 한 투명 입력 면이 터치 시작부터 끝까지 소유한다. Pan/Pressable 경합이나 시간 기반 입력 차단을 두지 않는다.
   const contact = useRef<{
     keys: string; cell: number; count: number; hrefs: string[];
-    originX: number; originY: number; startX: number; startY: number;
-    offset: number; moved: boolean; lastX: number; lastAt: number; startAt: number;
+    pageX: number; pageY: number; startX: number; startY: number;
+    scale: number; offset: number; moved: boolean; lastX: number; lastAt: number; startAt: number;
   } | null>(null);
   const tick = () => void Haptics.selectionAsync();
   /* 기본 인자에 함수 부름을 두면 React 컴파일러가 TabBar 전체를 건너뛰어(부를 때마다 막대 전체를 다시 그림) 안에서 고른다 */
@@ -367,8 +385,8 @@ export function TabBar({
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
     pending.current = null;
     contact.current = {
-      keys, cell, count: tabs.length, hrefs: tabs.map(t => t.href),
-      originX: e.pageX - e.locationX, originY: e.pageY - e.locationY,
+      scale: iconOnly ? barScale.get() : 1, keys, cell, count: tabs.length, hrefs: tabs.map(t => t.href),
+      pageX: e.pageX, pageY: e.pageY,
       startX: e.locationX, startY: e.locationY,
       offset: e.locationX - (target + 0.5) * cell,
       moved: false, lastX: e.pageX, lastAt: e.timestamp, startAt: e.timestamp,
@@ -385,8 +403,8 @@ export function TabBar({
     if (!current) return;
     const e = event.nativeEvent;
     if (e.touches.length !== 1 || current.keys !== keys || current.cell !== cell) return resetTouch();
-    const x = e.pageX - current.originX;
-    const y = e.pageY - current.originY;
+    const x = current.startX + (e.pageX - current.pageX) / current.scale;
+    const y = current.startY + (e.pageY - current.pageY) / current.scale;
     if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < TAB_MOTION.dragThreshold) return;
     current.moved = true;
     const next = tabDragPosition(x, current.offset, current.cell, current.count);
@@ -409,8 +427,8 @@ export function TabBar({
     if (!current) return;
     const e = event.nativeEvent;
     if (current.keys !== keys || current.cell !== cell) return resetTouch();
-    const x = e.pageX - current.originX;
-    const y = e.pageY - current.originY;
+    const x = current.startX + (e.pageX - current.pageX) / current.scale;
+    const y = current.startY + (e.pageY - current.pageY) / current.scale;
     const dragged = current.moved || Math.hypot(x - current.startX, y - current.startY) >= TAB_MOTION.dragThreshold;
     const position = dragged ? tabDragPosition(x, current.offset, current.cell, current.count) : tabIndexAt(x, current.cell, current.count);
     const target = tabReleaseIndex(x, y, position, current.cell, current.count);
@@ -431,7 +449,7 @@ export function TabBar({
     const quick = event.nativeEvent.timestamp - (current?.startAt ?? NaN) <= QUICK_TAP_MS;
     /* 조금이라도 움직였으면(끌기 문턱 밑이어도) 탭이 아니다 — 홈 막대로 쓸어 올리는 손가락이 탭으로 잡혀 탭이 바뀌었다(2026-12-08 최종 점검) */
     const still =
-      !!current && Math.hypot(event.nativeEvent.pageX - current.originX - current.startX, event.nativeEvent.pageY - current.originY - current.startY) <= 3;
+      !!current && Math.hypot(event.nativeEvent.pageX - current.pageX, event.nativeEvent.pageY - current.pageY) <= 3;
     if (!current || current.moved || !quick || !still || current.keys !== keys || current.cell !== cell) return resetTouch();
     const target = tabIndexAt(current.startX, current.cell, current.count);
     resetTouch(target >= 0 ? target : mirror.current.committed);
@@ -451,7 +469,7 @@ export function TabBar({
   const fallbackLensStyle = useAnimatedStyle(() => ({ opacity: lift.value * shown.value }));
   const lensStyle = useAnimatedStyle(() => ({
     opacity: shown.value * (1 - lift.value) * interpolate(open.value, [0.7, 1], [0, 1], Extrapolation.CLAMP),
-    transform: [{ translateX: pos.value * cell }],
+    transform: [{ translateX: pos.value * cell }, { scaleX: 1 + (1 - rebound.value) * 0.65 }, { scaleY: rebound.value }],
   }));
 
   /* 갈아타기 — 알약 판은 옛 막대 자리(← 자리까지) → 가운데로 오므라듦 → 제자리, ← 는 펴질 때 옆에서 나온다 */
@@ -475,7 +493,7 @@ export function TabBar({
     <>
       {glass ? (
         /* iOS 26 진짜 유리 — 테마 색을 살짝 얹는다 */
-        <GlassView glassEffectStyle="regular" tintColor={col.tint} colorScheme={theme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />
+        <GlassView glassEffectStyle="regular" tintColor={iconOnly ? (theme === 'light' ? 'rgba(246,249,255,0.20)' : 'rgba(17,28,40,0.24)') : col.tint} colorScheme={theme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />
       ) : (
         <View style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: col.base, borderColor: col.edge, borderWidth: 1 }]} />
       )}
@@ -487,7 +505,7 @@ export function TabBar({
   const body = (
     <>
       {cell > 0 ? (
-        <Animated.View pointerEvents="none" style={[styles.lens, { width: cell, backgroundColor: col.lens, boxShadow: col.lensRim }, lensStyle]} />
+        <Animated.View pointerEvents="none" style={[styles.lens, iconOnly && styles.iconLens, { width: cell, backgroundColor: col.lens, boxShadow: col.lensRim }, lensStyle]} />
       ) : null}
       {tabs.map((t, k) => {
         const on = active === t.href;
@@ -506,10 +524,10 @@ export function TabBar({
               choose(t.href, true);
             }}
             /* 첫 설정 전(setup)은 칸째 흐리게. 베타 잠금은 TabFace 가 아이콘 · 이름만 흐리고 자물쇠는 또렷이 */
-            style={[styles.item, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
+            style={[styles.item, iconOnly && { paddingTop: 0 }, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
           >
             <Morph open={open} on={on} shift={mid - (PAD + cell * (k + 0.5))}>
-              <TabFace tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
+              <TabFace iconOnly={iconOnly} rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
             </Morph>
           </Pressable>
         );
@@ -537,13 +555,13 @@ export function TabBar({
             </Pressable>
           </Animated.View>
         ) : null}
-        <View style={styles.shadow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <Animated.View style={[styles.shadow, iconOnly && scaleStyle]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
           {/*
            * 층 차례(밑에서 위로): 유리 판 → 잡은 렌즈 → 아이콘 줄 → 투명 입력 면.
            * 아이콘을 유리 위에 두어 과도한 굴절로 글자가 찌그러지지 않게 한다.
            * 떠 있는 겹 그림자(접촉 · 가까운 · 먼 그림자)는 판에 — 갈아탈 때 판과 같이 오므라든다.
            */}
-          <Animated.View pointerEvents="none" style={[styles.bg, { boxShadow: shadowCss }, bgStyle]}>
+          <Animated.View pointerEvents="none" style={[styles.bg, iconOnly && styles.iconGlass, { boxShadow: shadowCss }, bgStyle]}>
             {glassFace}
           </Animated.View>
           <View style={[styles.pill, { zIndex: 2 }]}>{row}</View>
@@ -555,6 +573,7 @@ export function TabBar({
               importantForAccessibility="no-hide-descendants"
               style={[
                 styles.glassLens,
+                iconOnly && styles.iconDragLens,
                 { width: cell, zIndex: 1 },
                 lensGlass && { boxShadow: col.glassRim },
                 glassLensStyle,
@@ -586,7 +605,7 @@ export function TabBar({
             onResponderTerminate={cancelTouch}
             onResponderTerminationRequest={() => false}
           />
-        </View>
+        </Animated.View>
         {/* AI 코치 S 자리 — S 는 코치 층(coach/dock.tsx)이 이 칸 위에 그린다. 줄의 사이(8)를 빼고 52 */}
         {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
       </View>
@@ -602,6 +621,9 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', width: '100%', maxWidth: LINE_MAX, gap: BACK_GAP },
   shadow: { flex: 1, borderRadius: 999 },
   bg: { position: 'absolute', top: 0, bottom: 0, borderRadius: 999 },
+  iconGlass: { top: TAB_MOTION.iconGlassInsetY, bottom: TAB_MOTION.iconGlassInsetY },
+  iconLens: { top: TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
+  iconDragLens: { top: PAD + TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
   back: { width: BACK, height: BACK, borderRadius: 999 },
   backHit: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   pill: { flexDirection: 'row', padding: PAD, borderRadius: 999 },
@@ -615,7 +637,9 @@ const styles = StyleSheet.create({
 });
 
 /** 선택 색만 교차한다. 렌즈 안에 복제된 가로 아이콘 띠를 두지 않는다. */
-function TabFace({ tab, i, preview, lift, onColor, offColor }: {
+function TabFace({ tab, i, preview, lift, rebound, iconOnly, onColor, offColor }: {
+  iconOnly: boolean;
+  rebound: SharedValue<number>;
   tab: ShellTab;
   i: number;
   preview: SharedValue<number>;
@@ -625,7 +649,7 @@ function TabFace({ tab, i, preview, lift, onColor, offColor }: {
 }) {
   const neutral = useAnimatedStyle(() => ({ opacity: preview.value === i ? 0 : 1 }));
   const selected = useAnimatedStyle(() => ({ opacity: preview.value === i ? 1 : 0 }));
-  const zoom = useAnimatedStyle(() => ({ transform: [{ scale: preview.value === i ? 1 + 0.10 * lift.value : 1 }] }));
+  const zoom = useAnimatedStyle(() => ({ transform: [{ scale: preview.value === i ? (1 + 0.10 * lift.value) * rebound.value : 1 }] }));
   /* 출시 전 베타로 잠긴 칸 — 아이콘 · 이름을 회색으로 흐리고 아이콘 오른쪽 위에 자물쇠 원(shell/locked.tsx, 더보기 · 투구 도구와 같은 모양) */
   const beta = tab.locked && tab.lockReason === 'beta';
   const face = (on: boolean) => (
@@ -647,7 +671,7 @@ function TabFace({ tab, i, preview, lift, onColor, offColor }: {
         '트레이닝'처럼 긴 이름은 폭에 맞춰 줄인다(2026-10-27 HIG 검토 — 10pt · 한도 없음이라 접근성 최대 글씨에서 31pt 로 칸을 넘쳤다).
         아이폰 기본 하단바는 글자를 아예 안 키우고 길게 눌러 크게 보기를 쓰지만, 여기는 길게 눌러 끌기라 그 대신 한도를 둔다.
       */}
-      <Text
+      {!iconOnly && <Text
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.8}
@@ -655,7 +679,7 @@ function TabFace({ tab, i, preview, lift, onColor, offColor }: {
         style={[styles.label, { color: on ? onColor : offColor, fontWeight: on ? '600' : '500' }, beta && { opacity: LOCK_DIM + 0.17 }]}
       >
         {tab.label}
-      </Text>
+      </Text>}
     </>
   );
   return (

@@ -86,6 +86,15 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
 
 }
 
+{
+  const h = harness({ reduce: true });
+  let expansions = 0;
+  h.render({ compact: true, onExpand: () => { expansions++; } });
+  h.press(0);
+  check(expansions, 1, 'reselecting the active tab expands the compact bar');
+  check(h.retaps, 1, 'restoring the bar preserves scroll-to-top');
+}
+
 for (const glass of [true, false]) for (const reduce of [true, false]) {
   const h = harness({ glass, reduce });
   check(h.surface().props.onStartShouldSetResponder(), true, 'input surface claims stationary touches');
@@ -153,7 +162,14 @@ for (const count of [3, 5, 6]) for (const width of [320, 390, 480]) {
 // Geometry invariants cover narrow/sport bars as well as five tabs.
 const geometryExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/shell/tab-bar-motion.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: geometryExports });
-const { tabIndexAt, tabDragPosition, tabReleaseIndex } = geometryExports;
+const { tabIndexAt, tabDragPosition, tabReleaseIndex, contentBarIntent, compactBarScale } = geometryExports;
+check(contentBarIntent(2, -26, false), true, 'reading down compacts the bar');
+check(contentBarIntent(1, 24, false), false, 'return scroll expands the bar');
+check(contentBarIntent(50, -25, false), null, 'horizontal navigation leaves the bar alone');
+check(contentBarIntent(2, 1, true), true, 'a content tap compacts the bar');
+check(contentBarIntent(7, -9, true), null, 'a small drag is not a tap');
+check(compactBarScale(65), 0.85, 'roomy tabs shrink together');
+check(compactBarScale(46) * 46, 44, 'compact touch targets keep their minimum width');
 for (const count of [1, 3, 5, 6]) for (const cell of [36, 52, 70, 90]) {
   for (let i = 0; i < count; i++) for (const grab of [-cell * 0.4, 0, cell * 0.4]) {
     const x = (i + 0.5) * cell + grab;

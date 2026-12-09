@@ -21,7 +21,8 @@ import { rpc } from '~/lib/rpc';
 import { Icon } from '~/shell/icon';
 import { LOCK_DIM } from '~/shell/locked';
 import { canOpen, pushOpen } from '~/shell/release';
-import { TAB_GLYPH, TAB_LABEL_MAX_SCALE, tabColors } from '~/shell/tab-bar';
+import { TAB_MOTION } from '~/shell/tab-bar-motion';
+import { TAB_GLYPH, tabColors } from '~/shell/tab-bar';
 import {
   DOCK,
   DOCK_HOLD,
@@ -448,7 +449,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const glowStyle = useAnimatedStyle(() => ({ opacity: hl.value }));
   const capsuleStyle = useAnimatedStyle(() => {
     const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
-    return { left: f.capsule.left, bottom: f.capsule.bottom, width: f.capsule.width, height: f.capsule.height };
+    const inset = TAB_MOTION.iconGlassInsetY * (1 - Math.min(1, Math.max(0, p.value)));
+    return { left: f.capsule.left, bottom: f.capsule.bottom + inset, width: f.capsule.width, height: f.capsule.height - 2 * inset };
   });
   /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다) */
   const hitStyle = useAnimatedStyle(() => {
@@ -548,7 +550,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
 }
 
 /**
- * 접히고 펴지는 동안 대신 그리는 칸 그림 · 선택판 — 셸 하단바(TabFace)와 같은 자리 · 같은 그림. 글자는 늘 같은 비율로만 줄인다(늘이지 않는다).
+ * 접히고 펴지는 동안 대신 그리는 칸 그림 · 선택판 — 셸 하단바와 같은 자리에 아이콘만 표시한다.
  * 손가락 · VoiceOver 는 받지 않는다(보이지 않는 칸이 눌리지 않게).
  */
 function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, lensRim, on, off }: {
@@ -583,7 +585,7 @@ function GhostLens({ k, n, p, geo, cl, cb, color, rim }: { k: number; n: number;
       opacity: f.lens,
       left: dockCellCenter(f.cells, k, n) - w / 2,
       width: w,
-      bottom: f.capsule.bottom + (f.capsule.height - 52) / 2,
+      bottom: f.capsule.bottom + (f.capsule.height - TAB_MOTION.height) / 2 + TAB_MOTION.iconGlassInsetY,
     };
   });
   return <Animated.View style={[styles.ghostLens, { backgroundColor: color, boxShadow: rim }, style]} />;
@@ -603,7 +605,7 @@ function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
 }) {
   /*
    * 칸 가운데는 칸 구간(알약 왼쪽 끝 ~ 하단바 오른쪽 끝)을 고르게 나눈 자리 — 접힐 때 칸끼리 좁혀지고, 펼칠 때 칸이 벌어지며 그림이 드러난다(R4).
-   * 고른 칸은 알약 가운데로 모인다. 크기는 늘 같은 비율로만 조금(0.86 밑으로는 줄이지 않는다 — 글자가 읽히게)
+   * 고른 칸은 알약 가운데로 모인다. 크기는 늘 같은 비율로만 조금(0.86 밑으로는 줄이지 않는다)
    */
   const style = useAnimatedStyle(() => {
     const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value });
@@ -623,15 +625,6 @@ function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
       <View style={beta ? { opacity: LOCK_DIM } : undefined}>
         <Icon name={TAB_GLYPH[tab.icon] ?? 'house'} size={26} color={color} filled={isChosen && !beta} />
       </View>
-      <Text
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE}
-        style={[styles.label, { color, fontWeight: isChosen ? '600' : '500' }, beta && { opacity: LOCK_DIM + 0.17 }]}
-      >
-        {tab.label}
-      </Text>
     </Animated.View>
   );
 }
@@ -655,7 +648,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
-  ghostLens: { position: 'absolute', height: 52, borderRadius: 999 },
-  ghostItem: { position: 'absolute', height: 52, alignItems: 'center', justifyContent: 'center', gap: 2, paddingTop: 2 },
-  label: { fontSize: 11 },
+  ghostLens: { position: 'absolute', height: TAB_MOTION.height - 2 * TAB_MOTION.iconGlassInsetY, borderRadius: 999 },
+  ghostItem: { position: 'absolute', height: 52, alignItems: 'center', justifyContent: 'center' },
 });
