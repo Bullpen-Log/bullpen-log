@@ -20,6 +20,7 @@ export function ThreadHeader({
   onMore,
   onClose,
   listRef,
+  titleRef,
 }: {
   c: Palette;
   title: string;
@@ -31,6 +32,8 @@ export function ThreadHeader({
   onClose: () => void;
   /** 목록 단추 — 서랍을 닫으면 화면 읽기 초점이 여기로 돌아온다 */
   listRef?: Ref<ComponentRef<typeof Pressable>>;
+  /** 대화 제목 — 목록에서 다른 대화를 고르면 화면 읽기 초점이 여기로 */
+  titleRef?: Ref<ComponentRef<typeof Text>>;
 }) {
   return (
     <View
@@ -44,6 +47,7 @@ export function ThreadHeader({
       <View style={st.title}>
         <CoachMark size={22} />
         <Text
+          ref={titleRef}
           accessibilityRole="header"
           accessibilityLabel={isDraft ? `${title}, 새 대화` : title}
           numberOfLines={2}

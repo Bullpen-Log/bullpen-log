@@ -16,8 +16,8 @@ export const drawerClosed: DrawerState = { phase: 'closed', origin: 0 };
 export const DRAWER_MOTION = {
   /** 작은 창 → 큰 창 */
   growMs: 260,
-  /** 커지는 게 이만큼 진행됐을 때 목록이 들어오기 시작 */
-  listAt: 0.62,
+  /** 창이 실제로 움직인 거리(시간이 아니라)가 이만큼일 때 목록이 들어오기 시작 — 앞이 빠른 곡선이라 시간으로는 약 1/4 지점(R3) */
+  listAt: 0.65,
   /** 작은 창에서 목록이 들어오는 시간(커짐과 겹쳐 전체 약 320ms) */
   listInMs: 160,
   /** 이미 큰 창에서 목록만 */
@@ -30,6 +30,40 @@ export const DRAWER_MOTION = {
   fadeMs: 160,
 } as const;
 
+/** 창이 커지는 곡선(cubic-bezier) — coach/surface.tsx 가 같은 값을 쓴다. 앞이 빠르고 뒤가 부드럽게 선다 */
+export const GROW_CURVE = [0.25, 0.9, 0.3, 1] as const;
+
+/** 시간 비율 t(0~1)에서 곡선이 실제로 간 비율 — cubic-bezier 를 x(t)=시간으로 풀어 y 를 돌려준다 */
+export function growProgressAt(time: number, curve: readonly [number, number, number, number] = GROW_CURVE): number {
+  const [x1, y1, x2, y2] = curve;
+  const bez = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
+  if (time <= 0) return 0;
+  if (time >= 1) return 1;
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (bez(x1, x2, mid) < time) lo = mid;
+    else hi = mid;
+  }
+  return bez(y1, y2, (lo + hi) / 2);
+}
+
+/** 곡선이 실제로 p 만큼 간 시간 비율 */
+export function timeAtProgress(p: number, curve: readonly [number, number, number, number] = GROW_CURVE): number {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (growProgressAt(mid, curve) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** 목록을 닫은 뒤 화면 읽기 초점 — 그냥 닫으면 목록 단추로, 고르거나 새로 시작하면 보이는 대화 제목으로 */
+export const drawerFocusTarget = (why: DrawerExit): 'list-button' | 'heading' => (why === 'cancel' ? 'list-button' : 'heading');
+
 export type DrawerOpenPlan = { grow: boolean; growMs: number; listDelay: number; listMs: number };
 export type DrawerClosePlan = { restore: 0 | 1; listMs: number; restoreDelay: number; restoreMs: number };
 
@@ -41,7 +75,7 @@ export function openDrawer(s: DrawerState, detent: 0 | 1, reduceMotion: boolean)
   if (!grow) return { state, plan: { grow, growMs: 0, listDelay: 0, listMs: DRAWER_MOTION.listOnlyMs } };
   return {
     state,
-    plan: { grow, growMs: DRAWER_MOTION.growMs, listDelay: Math.round(DRAWER_MOTION.growMs * DRAWER_MOTION.listAt), listMs: DRAWER_MOTION.listInMs },
+    plan: { grow, growMs: DRAWER_MOTION.growMs, listDelay: Math.round(DRAWER_MOTION.growMs * timeAtProgress(DRAWER_MOTION.listAt)), listMs: DRAWER_MOTION.listInMs },
   };
 }
 

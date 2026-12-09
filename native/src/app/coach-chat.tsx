@@ -28,7 +28,7 @@ import { CoachText, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { ChatComposer, READ_MAX } from '~/coach/chat-composer';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, chatTopic, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
-import { closeDrawer, drawerClosed, drawerDone, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
+import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
 import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
 import { ThreadDrawer } from '~/coach/thread-drawer';
 import { dockShellNow } from '~/coach/dock-store';
@@ -371,6 +371,9 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
   const listP = useSharedValue(0);
   const listBtn = useRef<ComponentRef<typeof Pressable>>(null);
   const listTitle = useRef<ComponentRef<typeof View>>(null);
+  const headingRef = useRef<ComponentRef<typeof Text>>(null);
+  const pendingFocus = useRef<'list-button' | 'heading' | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
   const [sheetW, setSheetW] = useState(0);
   const drawerOpen = drawer.phase !== 'closed';
   /*
@@ -387,8 +390,9 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     (why: DrawerExit) => {
       setDrawer(drawerDone(drawerRef.current));
       surface?.dragOff.set(0);
-      /* 화면 읽기 초점 — 그냥 닫으면 목록 단추로, 고른 대화면 그 대화(머리 제목 쪽)로 */
-      if (why === 'cancel' && listBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(listBtn.current, 'focus');
+      /* 화면 읽기 초점 — 그냥 닫으면 목록 단추로, 고르거나 새로 시작하면 그 대화 제목으로(밑 효과가 숨김이 풀리고 그 대화가 보인 뒤에) */
+      pendingFocus.current = drawerFocusTarget(why);
+      setFocusTick((n) => n + 1);
     },
     [setDrawer, surface]
   );
@@ -434,6 +438,21 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
     },
     [reduceMotion, setDrawer, listP, onDrawerClosed, surface]
   );
+  /*
+   * 목록을 닫은 뒤 초점(R3) — 밑의 대화가 화면 읽기에 다시 보이고(숨김 풀림) 자리가 선 뒤에 옮긴다. 고른 대화는 그 대화가 실제로 그려진 뒤에만
+   * (지난 대화의 제목 · 가려진 입력 · 닫힌 화면으로 가지 않게)
+   */
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (drawer.phase !== 'closed' || !target) return;
+    if (target === 'heading' && (!shown || shown.key !== key)) return;
+    const t = setTimeout(() => {
+      pendingFocus.current = null;
+      const el = target === 'heading' ? headingRef.current : listBtn.current;
+      if (el) AccessibilityInfo.sendAccessibilityEvent?.(el, 'focus');
+    }, 350);
+    return () => clearTimeout(t);
+  }, [drawer.phase, shown, key, focusTick]);
   /* 목록이 열린 동안 닫기 · 뒤 화면 누름 · 화면 읽기 '나가기'는 목록부터 닫는다(두 번째에 창이 S 로) */
   useEffect(() => {
     surface?.setCloseGuard(() => {
@@ -672,6 +691,7 @@ function CoachChatBody({ source, opened, expanded }: { source: Source; opened: '
           onExpand={expand}
           onList={openList}
           listRef={listBtn}
+          titleRef={headingRef}
           onMore={more}
           onClose={() => close(source.fromHome === '1' ? () => leaveTo('/today') : undefined)}
         />

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { useQuietSurface } from './chat-empty';
+import { drawerVeilFor } from './surface-model';
 import { CoachThreadList, type ThreadListDone } from './thread-list';
 
 const BlurView: typeof BlurViewType | null = requireOptionalNativeModule('ExpoBlur')
@@ -40,6 +41,7 @@ export function ThreadDrawer({
 }) {
   const theme = useTheme();
   const quiet = useQuietSurface(c) || !BlurView;
+  const veilLook = drawerVeilFor(quiet);
   const veil = useAnimatedStyle(() => ({ opacity: progress.value }));
   const panel = useAnimatedStyle(() =>
     reduceMotion ? { opacity: progress.value, transform: [{ translateX: 0 }] } : { opacity: 1, transform: [{ translateX: -(width + 24) * (1 - progress.value) }] }
@@ -49,8 +51,9 @@ export function ThreadDrawer({
       {/* 밑의 대화 — 흐리고 조금 어둡게. 누르면 목록만 닫는다(화면 읽기에는 숨김: 목록 안 '닫기' 동작 · 나가기로) */}
       <Animated.View style={[StyleSheet.absoluteFill, veil]}>
         <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPress={onCancel}>
-          {!quiet && BlurView ? <BlurView intensity={18} tint={theme === 'light' ? 'light' : 'dark'} style={StyleSheet.absoluteFill} /> : null}
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.page, quiet ? 0.94 : 0.32) }]} />
+          {veilLook.blur && BlurView ? <BlurView intensity={18} tint={theme === 'light' ? 'light' : 'dark'} style={StyleSheet.absoluteFill} /> : null}
+          {/* 투명도 줄이기 · 대비 높이기 · 흐림 없음 — 완전히 불투명한 바탕색(밑의 글 · 단추가 비치지 않는다) */}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(c.page, veilLook.alpha) }]} />
         </Pressable>
       </Animated.View>
       <Animated.View
@@ -66,7 +69,7 @@ export function ThreadDrawer({
           panel,
         ]}
       >
-        <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} titleRef={titleRef} />
+        <CoachThreadList c={c} owner={owner} variant="drawer" onDone={onDone} onClose={onCancel} titleRef={titleRef} />
       </Animated.View>
     </View>
   );

@@ -226,3 +226,25 @@ export function coachReceived(): void {
 /** 두 칸이 겹치나 · 안에 드나(시험용) */
 export const rectContains = (outer: Rect, inner: Rect, slop = 0.5): boolean =>
   inner.x >= outer.x - slop && inner.y >= outer.y - slop && inner.x + inner.width <= outer.x + outer.width + slop && inner.y + inner.height <= outer.y + outer.height + slop;
+
+/**
+ * 창 끌기의 주인(12-09 R3) — 낮은 창은 손잡이 · 머리에서 시작한 끌기만 창을 움직인다(본문 끌기는 대화만 굴린다: 아래로 120pt 끌어도 · 빠르게 튕겨도).
+ * 높은 창은 머리 또는 대화가 맨 위일 때 아래로 끄는 것만.
+ */
+export function sheetDragOwner(g: { header: boolean; detent: number; scroll: number; dy: number }): boolean {
+  'worklet';
+  if (g.header) return true;
+  if (g.detent < 1) return false;
+  return g.scroll <= 0.5 && g.dy >= 0;
+}
+
+/** 목록 뒤 대화 덮개 — 보통은 흐림 + 옅은 어둠, 투명도 줄이기 · 대비 높이기 · 흐림 없음은 완전히 불투명(밑의 글 · 단추가 비치지 않게) */
+export const drawerVeilFor = (quiet: boolean): { blur: boolean; alpha: number } => (quiet ? { blur: false, alpha: 1 } : { blur: true, alpha: 0.32 });
+
+/** 위 띠(뒤 화면)의 어둠 — 흐림을 못 쓰면 높은 창일수록 읽히지 않을 만큼(0.92) 어둡게 */
+export function hostDimFor(dim: number, d: number, blurOn: boolean): number {
+  'worklet';
+  if (blurOn) return dim;
+  const k = d < 0 ? 0 : d > 1 ? 1 : d;
+  return dim + (0.92 - dim) * k;
+}

@@ -9,6 +9,7 @@ import Animated, {
   ReduceMotion,
   runOnJS,
   useAnimatedKeyboard,
+  useAnimatedProps,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -21,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { useReduceTransparency } from './chat-empty';
 import { CoachMark } from './coach-mark';
+import { GROW_CURVE } from './drawer-model';
 import {
   COACH_SURFACE,
   coachReceived,
@@ -30,10 +32,12 @@ import {
   contentOnOpen,
   dimFor,
   dragSheet,
+  hostDimFor,
   lerp,
   markOnClose,
   markOnOpen,
   releaseSheet,
+  sheetDragOwner,
   sheetBetween,
   surfaceRect,
   takeCoachLaunch,
@@ -87,7 +91,7 @@ export const useCoachSurface = () => useContext(SurfaceContext);
 const SNAP = { stiffness: 320, damping: 32, mass: 1 } as const;
 const CLOSE_EASE = Easing.bezier(0.32, 0, 0.18, 1);
 /* 목록 서랍이 창을 키우고 되돌리는 곡선 — 빠르게 출발해 부드럽게 선다(한 번의 움직임으로 읽히게) */
-const LIST_EASE = Easing.bezier(0.25, 0.9, 0.3, 1);
+const LIST_EASE = Easing.bezier(...GROW_CURVE);
 const PLAIN_EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
 /** 머리(손잡이 · S · 제목 · 닫기) — 여기서 시작한 끌기는 대화가 굴러가 있어도 창을 움직인다 */
 const HEADER_H = 76;
@@ -283,14 +287,17 @@ export function CoachSurface({
   const dimStyle = useAnimatedStyle(() => {
     const open = closing.value ? 1 - u.value : Math.min(1, t.value);
     const dim = dimFor(d.value, drop.value, spanFor(geom.value, kbH.value));
-    /* 흐림을 못 쓰면(투명도 줄이기 · 흐림 없는 앱) 위 띠가 비쳐도 읽히지 않게 조금 더 어둡게 */
-    return { opacity: Math.min(0.72, dim * (blurOn ? 1 : 1.6)) * open * fade.value };
+    /* 흐림을 못 쓰면(투명도 줄이기 · 흐림 없는 앱) 높은 창의 위 띠가 읽히지 않을 만큼 어둡게(surface-model hostDimFor) */
+    return { opacity: hostDimFor(dim, d.value, blurOn) * open * fade.value };
   });
-  /* 높은 창 위 띠의 뒤 화면 — 높아질수록 흐려진다(낮은 창은 어둡게만). 흐림 면은 한 장만, 매 장면 다시 만들지 않는다 */
-  const blurStyle = useAnimatedStyle(() => {
+  /*
+   * 높은 창 위 띠의 뒤 화면 — 높아질수록 흐려진다(낮은 창은 어둡게만). 흐림 면은 한 장, 투명도(opacity)가 아니라 흐림 세기(intensity)를 움직인다:
+   * 흐림 면을 반투명으로 섞으면 iOS 가 흐림을 건너뛰어, 자판을 내리며 커질 때처럼 장면이 바뀌는 동안 위 띠가 또렷하게 남는 때가 있었다(R3)
+   */
+  const blurProps = useAnimatedProps(() => {
     const open = closing.value ? 1 - u.value : Math.min(1, t.value);
     const k = Math.max(0, Math.min(1, d.value));
-    return { opacity: k * open * fade.value };
+    return { intensity: 16 * k * open * fade.value };
   });
 
   const scrollGesture = useMemo(() => Gesture.Native(), []);
@@ -311,10 +318,10 @@ export function CoachSurface({
           if (closing.value || t.value < 0.98 || dragOff.value) return;
           const dy = e.translationY;
           /*
-           * 머리 밖에서 시작한 끌기(12-09 — 낮은 창도 같다): 대화가 맨 위이고 아래로 끌 때만 창을 움직인다(나머지는 대화 굴리기).
-           * 낮은 창 안에서 대화를 굴리다 창이 닫히거나 커지지 않게. 높이를 바꾸려면 손잡이 · 머리를 끈다
+           * 끌기의 주인(surface-model sheetDragOwner, R3): 낮은 창은 손잡이 · 머리에서 시작한 끌기만 창을 움직이고, 본문 끌기는 대화만 굴린다
+           * (맨 위에서 아래로 끌어도 · 빠르게 튕겨도 커지거나 닫히지 않는다). 높은 창은 머리 또는 대화가 맨 위일 때 아래로 끄는 것만
            */
-          if (!startHeader.value && (startScroll.value > 0.5 || dy < 0)) return;
+          if (!sheetDragOwner({ header: startHeader.value, detent: startD.value, scroll: startScroll.value, dy })) return;
           moved.set(1);
           const next = dragSheet(dy + startDrop.value, startD.value, allowCompact.value, spanFor(geom.value, kbH.value));
           d.set(next.d);
@@ -351,7 +358,7 @@ export function CoachSurface({
           }}
         >
           {blurOn && AnimatedBlur ? (
-            <AnimatedBlur pointerEvents="none" intensity={14} tint={theme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, blurStyle]} />
+            <AnimatedBlur pointerEvents="none" animatedProps={blurProps} tint={theme === 'light' ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
           ) : null}
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000000' }, dimStyle]} />
         </Pressable>

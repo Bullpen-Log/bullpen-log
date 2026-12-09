@@ -20,7 +20,8 @@ import {
   sendButtonState,
   threadTitle,
 } from '~/coach/chat-follow';
-import { closeDrawer, drawerClosed, drawerDone, drawerOpened, interceptsClose, openDrawer } from '~/coach/drawer-model';
+import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, growProgressAt, interceptsClose, openDrawer } from '~/coach/drawer-model';
+import { drawerVeilFor, hostDimFor, sheetDragOwner } from '~/coach/surface-model';
 import { readFileSync } from 'node:fs';
 
 let passed = 0;
@@ -135,7 +136,7 @@ const check = (v: unknown, label: string) => {
   const a = openDrawer(drawerClosed, 0, false);
   check(a.state.phase === 'opening' && a.state.origin === 0, 'drawer: compact tap starts opening and remembers the compact origin');
   check(a.plan !== null && a.plan.grow && a.plan.growMs >= 260 && a.plan.growMs <= 320, 'drawer: compact grows the same sheet in one 260–320ms move');
-  check(a.plan !== null && a.plan.listDelay / a.plan.growMs >= 0.6 && a.plan.listDelay / a.plan.growMs <= 0.7, 'drawer: list reveal starts when growth is 60–70% done');
+  check(a.plan !== null && growProgressAt(a.plan.listDelay / a.plan.growMs) >= 0.6 && growProgressAt(a.plan.listDelay / a.plan.growMs) <= 0.7, 'drawer: list reveal starts when the sheet has really moved 60–70%');
   check(openDrawer(a.state, 0, false).plan === null, 'drawer: a second tap while opening is ignored');
   const full = openDrawer(drawerClosed, 1, false);
   check(full.plan !== null && !full.plan.grow && full.plan.listMs >= 180 && full.plan.listMs <= 240, 'drawer: already full only reveals the list (180–240ms)');
@@ -158,6 +159,28 @@ const check = (v: unknown, label: string) => {
   check(sendBody.length > 0 && !/expand\(/.test(sendBody), 'compact: send no longer expands the sheet');
   check(!/scrollEnabled=\{expanded\}/.test(src), 'compact: the conversation scrolls inside the compact sheet');
   check(!src.includes("router.push('/coach-chats'"), 'list: the header button no longer pushes a separate list route');
+}
+
+// R3(12-09 검수 4건)
+{
+  // 4. 목록은 시간이 아니라 실제로 움직인 거리 60–70% 에서 — 앞이 빠른 곡선이라 시간 62% 는 거의 다 간 자리였다
+  const a = openDrawer(drawerClosed, 0, false);
+  const moved = growProgressAt(a.plan!.listDelay / a.plan!.growMs);
+  check(moved >= 0.6 && moved <= 0.7, `R3 timing: list starts at 60–70% of the real travel (got ${moved.toFixed(2)})`);
+  check(a.plan!.listDelay > 0 && a.plan!.listDelay + a.plan!.listMs <= a.plan!.growMs + 200, 'R3 timing: no gap between growth and list');
+  // 3. 낮은 창 본문 끌기는 대화만 굴린다 — 창 높이 · 닫기는 손잡이 · 머리만
+  check(!sheetDragOwner({ header: false, detent: 0, scroll: 0, dy: 120 }), 'R3 drag: compact body 120pt down at top only scrolls');
+  check(!sheetDragOwner({ header: false, detent: 0, scroll: 0, dy: -40 }), 'R3 drag: compact body up never expands');
+  check(sheetDragOwner({ header: true, detent: 0, scroll: 0, dy: 60 }) && sheetDragOwner({ header: true, detent: 0, scroll: 40, dy: -60 }), 'R3 drag: compact header drags the sheet');
+  check(sheetDragOwner({ header: false, detent: 1, scroll: 0, dy: 60 }) && !sheetDragOwner({ header: false, detent: 1, scroll: 40, dy: 60 }) && !sheetDragOwner({ header: false, detent: 1, scroll: 0, dy: -20 }), 'R3 drag: full keeps pull-down-at-top');
+  // 2. 투명도 줄이기 · 흐림 없음 — 밑의 대화가 비치지 않는 불투명 덮개, 위 띠도 읽히지 않게
+  check(drawerVeilFor(true).alpha === 1 && !drawerVeilFor(true).blur, 'R3 veil: fallback veil is fully opaque');
+  check(drawerVeilFor(false).blur && drawerVeilFor(false).alpha < 0.5, 'R3 veil: normal veil blurs and dims lightly');
+  check(hostDimFor(0.38, 1, false) >= 0.9 && hostDimFor(0.24, 0, false) === 0.24 && hostDimFor(0.38, 1, true) === 0.38, 'R3 host strip: fallback dims the near-full strip until unreadable');
+  // 1. 초점 — 취소는 목록 단추로, 고르기 · 새 대화는 보이는 대화 제목으로
+  check(drawerFocusTarget('cancel') === 'list-button' && drawerFocusTarget('pick') === 'heading' && drawerFocusTarget('new') === 'heading', 'R3 focus: cancel → list button, pick/new → displayed heading');
+  const list = readFileSync(new URL('../native/src/coach/thread-list.tsx', import.meta.url), 'utf8');
+  check(list.includes('accessibilityLabel="목록 닫기"'), 'R3 close: drawer header has a 목록 닫기 button');
 }
 
 console.log(`coach chat screen rules: ${passed} checks passed`);

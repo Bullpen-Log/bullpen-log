@@ -144,8 +144,14 @@ export function CoachThreadList({
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: drawer ? 10 : 12 }}>
         {drawer ? (
-          <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
-            <Text style={[TYPE.card, { color: c.ink }]}>대화</Text>
+          <View style={st.drawerRow}>
+            <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
+              <Text style={[TYPE.card, { color: c.ink }]}>대화</Text>
+            </View>
+            {/* 목록 닫기(R3) — 목록만 닫고 열기 전 높이 · 대화 · 굴린 자리 · 쓰던 글로 돌아간다 */}
+            <Press accessibilityRole="button" accessibilityLabel="목록 닫기" accessibilityHint="대화로 돌아가요" onPress={onClose} style={[st.drawerClose, { backgroundColor: c.chip }]}>
+              <Icon name="x" size={18} color={c.muted} />
+            </Press>
           </View>
         ) : (
           <SheetHead c={c} title="대화" onClose={onClose} />
@@ -224,7 +230,9 @@ function ThreadRow({ c, t, open, unread, compact, onPress, onMenu }: { c: Palett
 }
 
 const st = StyleSheet.create({
-  drawerHead: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  drawerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  drawerHead: { flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
+  drawerClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
   searchInput: { flex: 1, minHeight: 44, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, marginBottom: 2 },
