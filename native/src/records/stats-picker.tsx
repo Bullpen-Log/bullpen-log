@@ -8,6 +8,7 @@ import { DrawerBlur } from '~/coach/drawer-focus';
 import { useQuietSurface } from '~/coach/chat-empty';
 import { TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
 import { GlassPress } from '~/shell/glass-press';
 
 export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, onSelect, c }: {
@@ -77,7 +78,7 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   return (
     <>
       <View ref={trigger} collapsable={false} style={s.trigger}>
-        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
+        <GlassPress compact c={c} accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
           <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, s.label, { color: c.ink }]}>{label}</Text>
           <Icon name={visible ? 'chevron-up' : 'chevron-down'} color={c.muted} size={14} />
         </GlassPress>
@@ -103,11 +104,11 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
               {options.map(option => {
                 const active = selected === option.value;
                 return (
-                  <GlassPress c={c} key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
-                    onPress={() => close(option.value)} soft radius={11} tint={active ? c.skyTint : undefined} style={s.row}>
+                  <Press key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
+                    onPress={() => close(option.value)} style={[s.row, active && { backgroundColor: c.skyTint }]}>
                     <Text style={[TYPE.body, s.label, { color: active ? c.link : c.ink }]}>{option.label}</Text>
                     {active && <Icon name="check" color={c.link} size={18} />}
-                  </GlassPress>
+                  </Press>
                 );
               })}
             </ScrollView>

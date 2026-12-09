@@ -7,13 +7,13 @@ import { useQuietSurface } from './chat-empty';
 
 export const GLASS_PAIR_CELL = 48;
 
-export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = false }: { c: Palette; joined?: boolean; radius?: number; tint?: string; soft?: boolean }) {
+export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = false, insetY = 0 }: { c: Palette; joined?: boolean; radius?: number; tint?: string; soft?: boolean; insetY?: number }) {
   const theme = useTheme();
   const quiet = useQuietSurface(c);
   const light = theme === 'light';
   const shape = [st.face, { borderRadius: radius }];
   return (
-    <View pointerEvents="none" accessible={false} style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { top: insetY, bottom: insetY }]}>
       {!soft && !quiet && isLiquidGlassAvailable() ? (
         <GlassView
           glassEffectStyle="regular"
@@ -31,10 +31,10 @@ export function CoachGlassFace({ c, joined = false, radius = 999, tint, soft = f
   );
 }
 
-export function CoachGlassPair({ c, children }: { c: Palette; children: ReactNode }) {
+export function CoachGlassPair({ c, children, compact = false }: { c: Palette; children: ReactNode; compact?: boolean }) {
   return (
     <View style={st.pair}>
-      <CoachGlassFace c={c} joined />
+      <CoachGlassFace c={c} joined insetY={compact ? 6 : 0} />
       {children}
     </View>
   );

@@ -4,6 +4,8 @@ import type { RecordItem } from '@/lib/records/day-records';
 import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { weekdayKo } from '~/home/plan-model';
 import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
+import { CoachGlassPair } from '~/coach/coach-glass';
 import { GlassPress } from '~/shell/glass-press';
 import Animated, { Easing, FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { RecordsRangeSheet } from './range-sheet';
@@ -242,11 +244,20 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <GlassPress c={c} accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
-          tint={compare ? c.skyTint : undefined} style={styles.compare}>
-          {compare ? <Icon name="check" size={14} color={c.link} /> : null}
-          <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: compare ? c.link : c.ink }]}>비교</Text>
-        </GlassPress>
+        <CoachGlassPair c={c} compact>
+          <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
+            style={styles.compare}>
+            {compare ? <Icon name="check" size={14} color={c.link} /> : null}
+            <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: compare ? c.link : c.ink }]}>비교</Text>
+          </Press>
+          {rows.length > 0 || table ? (
+            <Press accessibilityRole="button" accessibilityLabel={`${spec.label} ${toggleLabel}`}
+              onPress={() => setTable(value => !value)} style={styles.tableBtn}>
+              <Icon name={table ? 'chart-no-axes-column' : 'list'} size={15} color={c.link} />
+              <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{toggleLabel}</Text>
+            </Press>
+          ) : null}
+        </CoachGlassPair>
       </View>
       {compare ? (
         <View style={styles.legend}>
@@ -275,13 +286,6 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
         </Text>
       ) : null}
 
-      {rows.length > 0 || table ? (
-        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`${spec.label} ${toggleLabel}`}
-          onPress={() => setTable(value => !value)} style={styles.tableBtn}>
-          <Icon name={table ? 'chart-no-axes-column' : 'list'} size={15} color={c.link} />
-          <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{toggleLabel}</Text>
-        </GlassPress>
-      ) : null}
       <View collapsable={false} style={styles.display}>
         <Animated.View key={table ? 'table' : 'chart'} entering={reduceMotion ? undefined : displayIn}
           exiting={reduceMotion ? undefined : displayOut}>
@@ -352,14 +356,14 @@ function StatsTable({ rows, compare, size, today, metric, c }: {
   const go = (next: number) => setPage(Math.min(view.pages - 1, Math.max(0, next)));
   const footer = view.pages > 1 ? (
     <View style={styles.pager}>
-      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="이전 쪽" accessibilityState={{ disabled: view.page === 0 }} disabled={view.page === 0}
+      <GlassPress compact c={c} accessibilityRole="button" accessibilityLabel="이전 쪽" accessibilityState={{ disabled: view.page === 0 }} disabled={view.page === 0}
         onPress={() => go(view.page - 1)} style={[styles.pageBtn, view.page === 0 && styles.pageOff]}>
         <Icon name="chevron-left" size={16} color={c.link} />
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>이전</Text>
       </GlassPress>
       <Text accessibilityLiveRegion="polite" accessibilityLabel={`${view.pages}쪽 중 ${view.page + 1}쪽`} maxFontSizeMultiplier={1.6}
         style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>{`${view.page + 1} / ${view.pages}`}</Text>
-      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="다음 쪽" accessibilityState={{ disabled: view.page >= view.pages - 1 }} disabled={view.page >= view.pages - 1}
+      <GlassPress compact c={c} accessibilityRole="button" accessibilityLabel="다음 쪽" accessibilityState={{ disabled: view.page >= view.pages - 1 }} disabled={view.page >= view.pages - 1}
         onPress={() => go(view.page + 1)} style={[styles.pageBtn, view.page >= view.pages - 1 && styles.pageOff]}>
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>다음</Text>
         <Icon name="chevron-right" size={16} color={c.link} />
@@ -389,7 +393,7 @@ const styles = StyleSheet.create({
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compare: { minHeight: 44, minWidth: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 14 },
+  compare: { minHeight: 44, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10 },
   compareBadge: { paddingHorizontal: 8 },
   legend: { gap: 2 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 24 },
@@ -400,7 +404,7 @@ const styles = StyleSheet.create({
   rowLine: { gap: 2, paddingVertical: 6 },
   rowMain: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
   rowLabel: { flexShrink: 1 },
-  tableBtn: { minHeight: 44, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13 },
+  tableBtn: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
   display: { overflow: 'hidden', minHeight: 184 },
   tableRow: { borderBottomWidth: StyleSheet.hairlineWidth },
   pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 6 },
