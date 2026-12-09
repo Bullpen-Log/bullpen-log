@@ -196,8 +196,9 @@ export const allGuides = unstable_cache(
    * :v12 — 2026-10-16 주 요소 19묶음 · 새 분류 '근력 · 안정 드릴'(scripts/mechanics-reclass-2026-10-16.mjs).
    * :v13 — 2026-11-16 직접 찍은 드릴 22개(대부분 야외)를 잘라 키운 판으로 경로 바꿈(scripts/shoot-trim/size/apply.mjs).
    * :v21 — 2026-11-22 '리드암 외전 + 워터볼' 숨김(김민 "의미없는 훈련 — 아예 삭제").
+   * :v22 — 2026-12-09 '레그 리프트 모멘텀 슬라이드' 지움(scripts/shoot-later-cleanup-2026-12-09.mjs).
    */
-  ['library:guides:v21'],
+  ['library:guides:v22'],
   { tags: [LIBRARY_TAG] }
 );
 
