@@ -103,17 +103,13 @@ let closeGuard: (() => boolean) | null = null;
 type Geom = { W: number; H: number; top: number; bottom: number; left: number; right: number };
 
 /** 지금 창 모양(높이 d · 자판 k · 끌어 내린 거리) — 계산은 surface-model, 여기서는 값만 모은다 */
-function sheetFor(g: Geom, k: number, dd: number, dropBy: number, compactAllowed: boolean): SheetRect {
+function sheetFor(g: Geom, k: number, dd: number, dropBy: number): SheetRect {
   'worklet';
   const win = { width: g.W, height: g.H };
   const full = coachSheetRect('full', win, g, k);
   const compact = coachSheetRect('compact', win, g, k);
-  const span = Math.max(1, compact.y - full.y);
-  let r: SheetRect = compactAllowed || dd < 1 ? sheetBetween(Math.min(1, Math.max(0, dd)), compact, full) : full;
-  /* 1 을 넘으면(고무줄) 윗변만 조금 더 오른다 */
-  if (dd > 1) r = { ...r, y: r.y - (dd - 1) * span, height: r.height + (dd - 1) * span };
-  if (dropBy > 0) r = { ...r, y: r.y + dropBy };
-  return r;
+  const rect = sheetBetween(dd, compact, full);
+  return dropBy > 0 ? { ...rect, y: rect.y + dropBy } : rect;
 }
 
 /** 낮은 창 ~ 높은 창 사이 거리(끌기 비율) */
@@ -203,7 +199,7 @@ export function CoachSurface({
       pendingThen = then;
       if (Keyboard.isVisible()) Keyboard.dismiss();
       const s = coachSourceNow();
-      closeFrom.set(sheetFor(geom.get(), kbH.get(), d.get(), drop.get(), allowCompact.get()));
+      closeFrom.set(sheetFor(geom.get(), kbH.get(), d.get(), drop.get()));
       closeTo.set(s);
       closing.set(1);
       if (reduceMotion) {
@@ -220,7 +216,7 @@ export function CoachSurface({
         })
       );
     },
-    [geom, kbH, d, drop, allowCompact, closeFrom, closeTo, closing, reduceMotion, fade, u, finish]
+    [geom, kbH, d, drop, closeFrom, closeTo, closing, reduceMotion, fade, u, finish]
   );
 
   const expand = useCallback(() => {
@@ -250,11 +246,11 @@ export function CoachSurface({
     let r: SheetRect;
     if (closing.value) {
       const to = closeTo.value;
-      r = to ? surfaceRect(1 - u.value, to, closeFrom.value) : { ...closeFrom.value, y: lerp(closeFrom.value.y, g.H + 8, u.value) };
+      r = to ? surfaceRect(1 - u.value, to, closeFrom.value, g.top) : { ...closeFrom.value, y: lerp(closeFrom.value.y, g.H + 8, u.value) };
     } else {
-      const sheet = sheetFor(g, kbH.value, d.value, drop.value, allowCompact.value);
+      const sheet = sheetFor(g, kbH.value, d.value, drop.value);
       const src = fromRect.value;
-      r = src ? surfaceRect(t.value, src, sheet) : { ...sheet, y: lerp(g.H + 8, sheet.y, t.value) };
+      r = src ? surfaceRect(t.value, src, sheet, g.top) : { ...sheet, y: lerp(g.H + 8, sheet.y, t.value) };
     }
     return { left: r.x, top: r.y, width: r.width, height: r.height, borderRadius: r.radius, opacity: fade.value };
   });
@@ -267,12 +263,12 @@ export function CoachSurface({
     if (closing.value) {
       sheet = closeFrom.value;
       const to = closeTo.value;
-      r = to ? surfaceRect(1 - u.value, to, sheet) : { ...sheet, y: lerp(sheet.y, g.H + 8, u.value) };
+      r = to ? surfaceRect(1 - u.value, to, sheet, g.top) : { ...sheet, y: lerp(sheet.y, g.H + 8, u.value) };
       if (to) look = contentOnClose(u.value);
     } else {
-      sheet = sheetFor(g, kbH.value, d.value, drop.value, allowCompact.value);
+      sheet = sheetFor(g, kbH.value, d.value, drop.value);
       const src = fromRect.value;
-      r = src ? surfaceRect(t.value, src, sheet) : { ...sheet, y: lerp(g.H + 8, sheet.y, t.value) };
+      r = src ? surfaceRect(t.value, src, sheet, g.top) : { ...sheet, y: lerp(g.H + 8, sheet.y, t.value) };
       if (src) look = contentOnOpen(t.value);
     }
     return { left: sheet.x - r.x, top: sheet.y - r.y, width: sheet.width, height: sheet.height, opacity: look.opacity, transform: [{ scale: look.scale }] };

@@ -20,10 +20,8 @@ export const COACH_SURFACE = {
   /** 낮은 창은 화면 가장자리에서 띄운다(iOS 26 이후 낮은 시트처럼) — 양옆 · 바닥 */
   side: 8,
   bottom: 8,
-  /** 낮은 창이 오를 수 있는 높이의 기준 윗변 = 시계 자리 + 이만큼(낮은 창 높이 48% 의 바탕) */
+  /** 안전 영역과 높은 창 사이의 여백. 낮은 창의 기본 높이도 같은 기준으로 계산한다. */
   topGap: 8,
-  /** 높은 창(12-09)도 시트 — 시계 자리 밑 이만큼 뒤 화면이 흐리게 비친다(표준 iPhone 44pt, 낮은 화면은 revealFor) */
-  reveal: 44,
   /*
    * 열림(약 420~440ms) — 한 장이 S 에서 자라 목표에 닿는 용수철. 감쇠비 약 0.87 이라 자라는 쪽(위 · 왼쪽)으로 조금(0.4%, 낮은 창에서 약 2pt) 넘었다가 선다
    *   (작은 방향 정착). 처음 고른 230/25 는 시뮬레이터 녹화에서 약 200ms 만에 다 열려 무엇이 어디서 자라는지 읽히지 않았다.
@@ -68,17 +66,8 @@ export const lerp = (from: number, to: number, t: number): number => {
 };
 
 /**
- * 높은 창 위 뒤 화면 띠(12-09) — 표준 iPhone(높이 약 800pt 이상)은 44pt, 낮은 · 가로 화면은 높이의 5% 로 줄이되 20pt 밑으로는 줄이지 않는다
- * (가로 402pt → 20pt). 띠는 흐리고 어둡게 덮여 누름이 밑 화면으로 가지 않는다(coach/surface.tsx)
- */
-export function revealFor(windowHeight: number): number {
-  'worklet';
-  return Math.max(20, Math.min(COACH_SURFACE.reveal, Math.round(windowHeight * 0.05)));
-}
-
-/**
  * 창 자리. 두 높이 모두 시트 — 양옆 · 바닥에서 8pt 띄운다(커질 때 바닥 기준이 그대로라 같은 판이 위로만 자란다).
- * 'full' 은 시계 자리 밑 revealFor 만큼 뒤 화면을 남기고, 'compact' 는 (시계 자리 + 8) 밑 높이의 48%.
+ * 'full' 은 안전 영역 아래 8pt를 남기고, 'compact' 는 (시계 자리 + 8) 밑 높이의 48%.
  * 자판(kb)이 올라오면 낮은 창은 자판 위로 통째로 올라가고(넘치면 위에서 잘려 임시로 맞추고 자판이 내리면 돌아온다), 높은 창은 바닥만 자판 위로 줄어든다.
  */
 export function coachSheetRect(size: 'compact' | 'full', win: { width: number; height: number }, inset: Insets, kb = 0): SheetRect {
@@ -86,10 +75,9 @@ export function coachSheetRect(size: 'compact' | 'full', win: { width: number; h
   const x = inset.left + COACH_SURFACE.side;
   const width = Math.max(0, win.width - x - inset.right - COACH_SURFACE.side);
   const lift = Math.max(COACH_SURFACE.bottom, kb + (kb > 0 ? COACH_SURFACE.bottom : 0));
-  const fullTop = inset.top + revealFor(win.height);
+  const fullTop = inset.top + COACH_SURFACE.topGap;
   if (size === 'full') return { x, y: fullTop, width, height: Math.max(0, win.height - lift - fullTop), radius: COACH_SURFACE.radius };
-  const top = inset.top + COACH_SURFACE.topGap;
-  const height = Math.round((win.height - top) * COACH_COMPACT);
+  const height = Math.round((win.height - fullTop) * COACH_COMPACT);
   const y = Math.max(fullTop, win.height - lift - height);
   return { x, y, width, height: Math.max(0, Math.min(height, win.height - lift - y)), radius: COACH_SURFACE.radius };
 }
@@ -103,12 +91,17 @@ export function listPanelWidth(sheetWidth: number): number {
 /** 낮은 창(d 0) ↔ 높은 창(d 1) 사이 — 끌어 올리고 내리는 동안 */
 export function sheetBetween(d: number, compact: SheetRect, full: SheetRect): SheetRect {
   'worklet';
+  const progress = Math.max(0, Math.min(1, d));
+  // 고무줄은 남은 틈의 절반까지만 늘어난다. 창의 바닥과 눌러 잡은 내용은 함께 움직인다.
+  const travel = Math.max(0, d - 1) * Math.max(0, compact.y - full.y);
+  const limit = COACH_SURFACE.topGap / 2;
+  const stretch = limit * travel / (limit + travel);
   return {
-    x: lerp(compact.x, full.x, d),
-    y: lerp(compact.y, full.y, d),
-    width: lerp(compact.width, full.width, d),
-    height: lerp(compact.height, full.height, d),
-    radius: lerp(compact.radius, full.radius, d),
+    x: lerp(compact.x, full.x, progress),
+    y: lerp(compact.y, full.y, progress) - stretch,
+    width: lerp(compact.width, full.width, progress),
+    height: lerp(compact.height, full.height, progress) + stretch,
+    radius: lerp(compact.radius, full.radius, progress),
   };
 }
 
@@ -116,13 +109,15 @@ export function sheetBetween(d: number, compact: SheetRect, full: SheetRect): Sh
  * 한 장의 모양 — t 0 = from(S 동그라미), 1 = to(창). 용수철이 1 을 조금 넘으면 그대로 넘어가(자라는 쪽으로) 작은 정착이 보인다.
  * 둥글기는 동그라미(지름의 절반)에서 창 둥글기로, 늘 짧은 변의 절반을 넘지 않는다(늘 둥근 한 장).
  */
-export function surfaceRect(t: number, from: Rect, to: SheetRect): SheetRect {
+export function surfaceRect(t: number, from: Rect, to: SheetRect, safeTop = 0): SheetRect {
   'worklet';
   const width = Math.max(1, lerp(from.width, to.width, t));
-  const height = Math.max(1, lerp(from.height, to.height, t));
+  const top = lerp(from.y, to.y, t);
+  const y = Math.max(safeTop, top);
+  const height = Math.max(1, lerp(from.height, to.height, t) - (y - top));
   const c = t < 0 ? 0 : t > 1 ? 1 : t;
   const radius = Math.min(lerp(Math.min(from.width, from.height) / 2, to.radius, c), Math.min(width, height) / 2);
-  return { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t), width, height, radius };
+  return { x: lerp(from.x, to.x, t), y, width, height, radius };
 }
 
 /** 열림 진행 t 의 내용 — 판이 먼저 열리고, 읽히는 크기로 옅게 들어온다(작게 시작하되 0.96 밑으로는 줄이지 않는다) */
