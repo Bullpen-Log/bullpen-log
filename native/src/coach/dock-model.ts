@@ -119,7 +119,8 @@ export function dockPresentation(i: DockInput): DockPresentation {
 
 /** 하단바 · 버튼 치수 — shell/tab-bar.tsx 와 같은 값(ITEM_H 52 + PAD 4 위아래, 줄 최대 448, 양옆 20) */
 export const DOCK = {
-  button: 52,
+  button: 52, // Stable layout and hit frame, including custom toolbar slots.
+  paintedButton: 56,
   barHeight: 60,
   lift: 10,
   lineMax: 448,
@@ -346,6 +347,21 @@ export const DOCK_SETTLE = {
 } as const;
 
 export const settleMs = (steps: readonly { ms: number }[]): number => steps.reduce((s, x) => s + x.ms, 0);
+
+/** Increase the glass diameter around the reserved center, including the Coach sheet origin. */
+export function dockPaintedDisc(disc: { left: number; bottom: number; size: number }) {
+  'worklet';
+  const extra = (DOCK.paintedButton - DOCK.button) / 2;
+  return { left: disc.left - extra, bottom: disc.bottom - extra, size: disc.size + 2 * extra };
+}
+
+/** Rubber-band the vector from the fixed hit center. Distance approaches five points. */
+export function dockFingerPull(dx: number, dy: number) {
+  'worklet';
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { x: 0, y: 0 };
+  const gain = 5 / (20 + Math.hypot(dx, dy));
+  return { x: dx * gain, y: dy * gain };
+}
 
 /**
  * 흔들리는 동그라미의 모양 — 기준 자리(left · bottom · size)에서. 오른쪽 끝(화면 쪽)은 그대로, 세로는 가운데를 두고 는다.

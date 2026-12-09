@@ -1,5 +1,5 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { contentBarIntent } from '~/shell/tab-bar-motion';
+import { TAB_MOTION, contentBarIntent } from '~/shell/tab-bar-motion';
 import { CoachHeader } from '~/coach/fixed-header';
 import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
 import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
@@ -1067,7 +1067,7 @@ export default function SiteScreen() {
   const { width: winW } = useWindowDimensions();
   const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, tabs.filter((t) => t.href !== COACH_PATH).length) : 0;
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
-  const tabBottom = useTabBarOcclusion() + (dockBar ? dockBarClearance(dockTrail > 0) : 0);
+  const tabBottom = useTabBarOcclusion() + (inOrg ? 0 : TAB_MOTION.bottomRaise) + (dockBar ? dockBarClearance(dockTrail > 0) : 0);
   const { home: seenHome, coach: seenCoach, pitch: seenPitch, training: seenTraining, records: seenRecords, nutrition: seenNutrition } = seen;
   /*
    * 출시 전 베타에도 홈 · 투구 판은 원래 모양 그대로(2026-11-01 금윤호: "인터페이스는 원래대로, 문이 잠긴 것처럼 못 들어가게만") — 그 안의 잠긴 기능은

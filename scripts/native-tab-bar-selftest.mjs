@@ -15,7 +15,7 @@ const check = (actual, expected, message) => { assert.deepEqual(actual, expected
 
 function harness({ count = 5, reduce = false, glass = true, width = 390, deferSpring = false } = {}) {
   let cursor = 0, effects = [], tree, clock = 1000, nextTimer = 1, retaps = 0;
-  const slots = [], timers = new Map(), calls = [];
+  const slots = [], timers = new Map(), calls = [], pulses = [];
   let tabs = Array.from({ length: count }, (_, i) => ({ href: `/tab-${i}`, label: `Tab ${i}`, icon: 'home' }));
   let props = { tabs, active: tabs[0]?.href ?? null, onPress: t => calls.push(t.href) };
   const ref = initial => slots[cursor++] ??= { current: initial };
@@ -43,7 +43,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
     react: React,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' },
     'react-native': native,
-    'react-native-reanimated': { __esModule: true, default: Animated, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
+    'react-native-reanimated': { __esModule: true, default: Animated, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withSequence: (...steps) => { pulses.push(steps); return steps.at(-1); }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
     'expo-haptics': { selectionAsync: () => {} },
     'expo-glass-effect': { GlassView: 'GlassView', isLiquidGlassAvailable: () => glass },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }) },
@@ -82,7 +82,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
       timestamp: clock, touches: Array.from({ length: fingers }, (_, identifier) => ({ identifier })), ...rest,
     } });
   };
-  return { render, fire, press, calls, preview, timers, surface, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
+  return { render, fire, press, calls, pulses, preview, timers, surface, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
 
 }
 
@@ -159,6 +159,32 @@ for (const count of [3, 5, 6]) for (const width of [320, 390, 480]) {
     h.render({ active: `/tab-${i}` });
   }
 }
+// A fast tap must include a visible compression phase before the spring returns to rest.
+for (const reduce of [false, true]) {
+  const h = harness({ reduce });
+  h.render({ compact: false });
+  h.press(1);
+  check(h.pulses.length, reduce ? 0 : 1, 'play one continuous tap pulse when motion is enabled');
+  if (!reduce) {
+    const [compression, rest] = h.pulses[0];
+    check(compression > 0.9 && compression < 1 && rest === 1, true, 'soft compression and return');
+  }
+}
+const dock = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/coach/dock-model.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: dock });
+for (const [dx, dy] of [[0, 0], [22, 0], [-13, 18], [70, -60], [-300, -400]]) {
+  const { x, y } = dock.dockFingerPull(dx, dy);
+  check(Math.hypot(x, y) <= 5 && x * dx >= 0 && y * dy >= 0, true, 'pull stays bounded in every quadrant');
+  check(Math.abs(x * dy - y * dx) < 0.001, true, 'diagonal pull preserves direction');
+  check(dx || dy ? Math.hypot(x, y) > 0 : x === 0 && y === 0, true, 'center press is still');
+}
+const disc = { left: 80, bottom: 16, size: 52 };
+const painted = dock.dockPaintedDisc(disc);
+check(painted.size, 56, 'Coach has the larger 56pt painted face');
+check(painted.left + painted.size / 2, disc.left + disc.size / 2, 'fixed horizontal touch center');
+check(painted.bottom + painted.size / 2, disc.bottom + disc.size / 2, 'fixed vertical touch center');
 // Geometry invariants cover narrow/sport bars as well as five tabs.
 const geometryExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/shell/tab-bar-motion.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: geometryExports });

@@ -2,16 +2,19 @@
 export const TAB_MOTION = {
   height: 52,
   // Inset only the painted glass. The icon centers and responder bounds stay fixed.
-  iconGlassInsetY: 6,
+  iconGlassInsetY: 5,
+  bottomRaise: 4,
+  compactSpring: { stiffness: 205, damping: 28, mass: 1 },
+  followSpring: { stiffness: 600, damping: 41, mass: 0.75 },
   dragThreshold: 6,
   liftDuration: 140,
   liftX: 0.22,
   liftY: 0.46,
   releaseMargin: 32,
   acknowledgeMs: 1800,
-  positionSpring: { stiffness: 620, damping: 44, mass: 1 },
-  releaseSpring: { stiffness: 520, damping: 36, mass: 1 },
-  liftSpring: { stiffness: 540, damping: 38, mass: 1 },
+  positionSpring: { stiffness: 340, damping: 32, mass: 1 },
+  releaseSpring: { stiffness: 325, damping: 30, mass: 1 },
+  liftSpring: { stiffness: 340, damping: 31, mass: 1 },
 } as const;
 
 /** row의 좌표다. 바깥 알약의 padding을 다시 빼면 끝 칸에서 어긋난다. */

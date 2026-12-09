@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
+import { glassTapPulse } from './glass-feedback';
 import { TAB_MOTION, compactBarScale, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
 
 /**
@@ -226,7 +227,7 @@ export function TabBar({
   const col = tabColors(theme, c.sky, c.muted, accent, frosted ? 0.06 : 0);
   const glass = isLiquidGlassAvailable();
   /* 홈 막대 자리에 13 걸쳐(밖에서는 12 보다 좁지 않게) — 웹 --tab-bar-gap */
-  const gap = Math.max(inset.bottom - 13, 12);
+  const gap = Math.max(inset.bottom - 13, 12) + (compact === undefined ? 0 : TAB_MOTION.bottomRaise);
   const index = Math.max(0, tabs.findIndex((t) => t.href === active));
   const showLens = tabs.some((t) => t.href === active);
   /*
@@ -244,7 +245,7 @@ export function TabBar({
   const rebound = useSharedValue(1);
   useEffect(() => {
     const target = compact ? compactBarScale(cell) : 1;
-    barScale.set(reduce ? target : withTiming(target, { duration: 210, easing: MORPH_EASE }));
+    barScale.set(reduce ? target : withSpring(target, TAB_MOTION.compactSpring));
   }, [compact, cell, reduce, barScale]);
   const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: barScale.value }] }));
   /* 갈아타기 진행(0 = 옛 막대 자리를 덮은 알약에 고른 탭 하나, 1 = 다 펴짐) */
@@ -323,8 +324,7 @@ export function TabBar({
     if (i < 0) return;
     onExpand?.();
     if (iconOnly && !reduce && now.tabs[i].lockReason !== 'beta') {
-      rebound.set(0.89);
-      rebound.set(withSpring(1, { stiffness: 480, damping: 15, mass: 0.75, velocity: 1.8 }));
+      rebound.set(glassTapPulse());
     }
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
     /* 출시 전 베타로 잠긴 탭 — 렌즈를 옮기지 않고 지금 칸으로 되돌린다. 안내는 껍데기가 띄운다(onPress → noticeLocked) */
@@ -408,9 +408,10 @@ export function TabBar({
     if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < TAB_MOTION.dragThreshold) return;
     current.moved = true;
     const next = tabDragPosition(x, current.offset, current.cell, current.count);
-    pos.set(next);
+    pos.set(reduce || !iconOnly ? next : withSpring(next, TAB_MOTION.followSpring));
     if (!reduce) {
-      dragY.set(Math.max(-10, Math.min(10, (y - current.startY) * 0.18)));
+      const yOffset = Math.max(-10, Math.min(10, (y - current.startY) * 0.18));
+      dragY.set(iconOnly ? withSpring(yOffset, TAB_MOTION.followSpring) : yOffset);
       speed.set(Math.min(1, Math.abs(e.pageX - current.lastX) / Math.max(1, e.timestamp - current.lastAt) / 1.8));
     }
     current.lastX = e.pageX;
