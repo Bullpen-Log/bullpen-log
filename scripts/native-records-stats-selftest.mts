@@ -23,7 +23,7 @@ import {
   statsBuckets,
   statsRecords,
   statsSeries,
-  statsView,
+  compareSeries,
   STATS_METRICS,
   titleOf,
 } from '~/records/model';
@@ -165,31 +165,21 @@ const checkin = (date: string, condition: number, id = date): RecordItem => ({
   const minutes = statsSeries(items, range, 'week', 'workoutMinutes');
   eq(minutes.buckets.map((b) => b.value), [(1850 + 50) / 60, 1210 / 60, null], '운동 시간: 저장된 초를 더한 뒤 분(반올림 전), 진행 중 · 체크만 · 메모는 시간 없음');
   eq(minutes.samples, 3, '시간 아는 운동만 관측');
-  const condition = statsSeries(items, range, 'week', 'condition');
-  eq(condition.buckets.map((b) => [b.value, b.samples]), [[7, 2], [null, 0], [6, 3]], '컨디션: 칸 안 관측의 평균, 잘린 주도 그대로');
-  eq(condition.total, (8 + 6 + 4 + 5 + 9) / 5, '전체 평균은 칸 평균의 평균이 아니라 모든 관측의 평균');
+  /* RECORDS-STATS-COMPACT01 — 컨디션은 통계 지표가 아니다(체크인은 요약의 날 수로만). 운동 일수는 실제 운동한 날을 한 번씩 */
+  const workoutDays = statsSeries(items, range, 'week', 'workoutDays');
+  ok(workoutDays.buckets.every((b) => b.value == null || Number.isInteger(b.value)), '운동 일수: 칸마다 날 수(정수)');
   const empty = statsSeries(items, { from: '2026-10-01', to: '2026-10-07' }, 'day', 'pitches');
   eq([empty.total, empty.samples, empty.buckets.every((b) => b.value == null)], [null, 0, true], '관측 없는 기간은 합계도 없음(0 안 지어냄)');
   const daily = statsSeries(items, { from: '2026-11-26', to: '2026-11-28' }, 'day', 'pitches');
   eq(daily.buckets.map((b) => b.value), [30, null, null], '날 칸 — 쉰 날 · 측정만 있는 날은 빈칸');
   const monthly = statsSeries(items, range, 'month', 'pitches');
   eq(monthly.buckets.map((b) => [b.from, b.to, b.value]), [['2026-11-26', '2026-11-30', 30], ['2026-12-01', '2026-12-12', 40]], '달 칸 잘림 — 같은 기록 · 같은 합계');
-  /* 지표 · 목록 독립 — 화면(stats.tsx)이 부르는 statsView 그대로 */
-  const base = statsView(items, range, 'week', 'pitches', { filter: 'all', training: 'all', query: '' });
-  for (const list of [
-    { filter: 'condition' as const, training: 'all' as const, query: '' },
-    { filter: 'training' as const, training: 'drill' as const, query: '' },
-    { filter: 'all' as const, training: 'all' as const, query: '메모만' },
-  ]) {
-    const v = statsView(items, range, 'week', 'pitches', list);
-    eq(v.series, base.series, `목록 거르기(${list.filter}/${list.training}/${list.query || '-'})가 바뀌어도 그래프 · 표는 그대로`);
-    ok(v.list.length !== base.list.length, `목록은 거르기를 따른다(${list.filter}/${list.training}/${list.query || '-'})`);
-  }
-  eq(statsView(items, range, 'week', 'condition', { filter: 'pitch', training: 'all', query: '' }).list.map((r) => r.kind).every((k) => k === 'pitch'), true, '지표를 바꿔도 목록 묶음은 그대로');
+  /* 화면(stats.tsx)은 묶기를 한 번만 — compareSeries 의 선택 기간이 statsSeries 와 같다 */
+  eq(compareSeries(items, null, range, 'week', 'pitches').series, pitches, '그래프 · 표 묶기는 한 번(비교 꺼짐)');
   eq([niceMax(0), niceMax(0.4), niceMax(1), niceMax(2), niceMax(3), niceMax(70), niceMax(250)], [1, 1, 1, 2, 5, 100, 500], '막대 위 끝은 정수 단위(2.5 · 0.5 없음)');
   eq(STATS_METRICS.map((m) => [m.value, m.label, m.unit, m.chart]), [
-    ['pitches', '투구 수', '구', 'bar'], ['pitchSessions', '투구 세션', '회', 'bar'], ['workoutMinutes', '운동 시간', '분', 'bar'], ['condition', '컨디션', '/10', 'line'],
-  ], '지표 넷 · 단위 · 그래프 모양');
+    ['pitches', '투구 수', '구', 'bar'], ['pitchSessions', '투구 횟수', '회', 'bar'], ['workoutDays', '운동 일수', '일', 'bar'], ['workoutMinutes', '운동 시간', '분', 'bar'],
+  ], '지표 넷 · 단위 · 그래프 모양(컨디션 대신 운동 일수)');
   const old = statsSeries([pitch('2024-03-02', 45)], { from: '2024-03-01', to: '2024-03-31' }, 'day', 'pitches');
   eq(old.total, 45, '최근 창 밖 오래된 기록도 셈');
 }
