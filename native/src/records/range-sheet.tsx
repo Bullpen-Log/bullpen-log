@@ -41,7 +41,7 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
     <Sheet
       fit glassClose open onClose={onClose} title="기간 선택" c={c}
       footer={
-        <GlassPress c={c}
+        <GlassPress compact c={c}
           accessibilityRole="button" accessibilityLabel="기간 적용" disabled={!valid}
           onPress={() => onApply(draft)}
           tint={c.action} style={[styles.apply, { opacity: valid ? 1 : 0.45 }]}

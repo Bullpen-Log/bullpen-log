@@ -104,7 +104,7 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
       {actions.length ? (
         <View style={styles.actions}>
           {actions.map(({ label, onPress }) => (
-            <GlassPress c={c} key={label} accessibilityRole="button" onPress={onPress} style={styles.action}>
+            <GlassPress compact c={c} key={label} accessibilityRole="button" onPress={onPress} style={styles.action}>
               <Text style={[styles.actionText, { color: c.link }]}>{label}</Text>
               <Icon name="chevron-right" size={15} color={c.link} />
             </GlassPress>
