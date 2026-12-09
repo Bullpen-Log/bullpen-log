@@ -131,7 +131,7 @@ const CONNECT = {
 
 /**
  * 3D 다시 재기 글(2026-12-09 R2) — 같은 사실(처방을 마쳤나 · 마지막 3D 가 몇 주 전 · 처방 몇 주째)과 같은 찍는 법 · 잇는 법을, 코치마다 다른 무게로.
- * AI 코치: 지금 그대로(고르게) · 김강단: 미루기 쉬운 일이라 다음 불펜에 한 번만, 첫 행동 하나 · 박응원: 이어 온 노력(횟수 · 기간 — 실력이 늘었다고는 안 한다)
+ * AI 코치: 지금 그대로(고르게) · 김강단: 미루기 쉬운 일이라 다음 불펜에 한 번만, 첫 행동 하나 · 박응원: 기록된 노력(다 마친 처방 · 최근 세션 — 실력이 늘었다고도, 기록에 없는 기간을 이어 왔다고도 안 한다)
  * · 최분석: 본 것과 아직 모르는 것을 가르고 확인할 것 하나. 좋아졌다 · 나빠졌다는 어느 코치도 말하지 않는다(비교는 메커니즘 화면 몫). AI 아님 · 돈 안 듦.
  */
 function recheckTexts(doneNoCheck: boolean, weeks: number, since: number): { text: string; casual: string; styled: StyledText } {
@@ -154,7 +154,8 @@ function recheckTexts(doneNoCheck: boolean, weeks: number, since: number): { tex
       }
     : {
         kang: [`마지막 3D 동작 분석이 ${weeks}주 전이에요.`, `마지막 3D 동작 분석이 ${weeks}주 전이야.`],
-        park: [`처방을 시작하고 ${since}주 동안 드릴을 이어 왔어요.`, `처방을 시작하고 ${since}주 동안 드릴을 이어 왔어.`],
+        /* 입력이 알려 주는 것은 처방 시작일과 최근 세션 하나뿐 — 몇 주 동안 이어 왔다고 하지 않고 기록된 최근 세션을 칭찬한다(R2 마지막) */
+        park: ['최근에 메커니즘 드릴 세션을 마쳤네요, 잘했어요.', '최근에 메커니즘 드릴 세션을 마쳤네, 잘했어.'],
         choi: [
           `마지막 3D 동작 분석은 ${weeks}주 전이고, 처방은 ${since}주째예요. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어요.`,
           `마지막 3D 동작 분석은 ${weeks}주 전이고, 처방은 ${since}주째야. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어.`,
@@ -169,10 +170,15 @@ function recheckTexts(doneNoCheck: boolean, weeks: number, since: number): { tex
         polite: `${head.kang[0]} 다시 찍기는 미루기 쉬워요. 다음 불펜 때 한 번만 찍어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
         casual: `${head.kang[1]} 다시 찍기는 미루기 쉬워. 다음 불펜 때 한 번만 찍자. ${CAPTURE.casual}, ${CONNECT.casual}`,
       },
-      park: {
-        polite: `${head.park[0]} 지금 한 번 찍어 두면 그동안 해 온 것을 처음 것과 나란히 볼 수 있어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
-        casual: `${head.park[1]} 지금 한 번 찍어 두면 그동안 해 온 걸 처음 것과 나란히 볼 수 있어. ${CAPTURE.casual}, ${CONNECT.casual}`,
-      },
+      park: doneNoCheck
+        ? {
+            polite: `${head.park[0]} 지금 한 번 찍어 두면 그동안 해 온 것을 처음 것과 나란히 볼 수 있어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
+            casual: `${head.park[1]} 지금 한 번 찍어 두면 그동안 해 온 걸 처음 것과 나란히 볼 수 있어. ${CAPTURE.casual}, ${CONNECT.casual}`,
+          }
+        : {
+            polite: `${head.park[0]} 지금 한 번 찍어 두면 처음 것과 나란히 볼 수 있어요. ${CAPTURE.polite}, ${CONNECT.polite}`,
+            casual: `${head.park[1]} 지금 한 번 찍어 두면 처음 것과 나란히 볼 수 있어. ${CAPTURE.casual}, ${CONNECT.casual}`,
+          },
       choi: {
         polite: `${head.choi[0]} 확인할 것은 하나예요. ${CAPTURE.polite} 견줄 수 있게, ${CONNECT.polite}`,
         casual: `${head.choi[1]} 확인할 건 하나야. ${CAPTURE.casual} 견줄 수 있게, ${CONNECT.casual}`,

@@ -144,7 +144,9 @@ for (const c of combos) {
         check(t.includes('같은 자리 · 배율') && t.includes("'재측정 결과 연결'"), `${who}: keeps the approved capture and connect instructions`);
         const weekFacts = t.match(/\d+주/g) ?? [];
         check(
-          case_ === 'finished' ? t.includes('처방') && t.includes('마쳤') && !weekFacts.length : weekFacts.length > 0 && weekFacts.every((w) => w === '5주' || w === '9주'),
+          case_ === 'finished'
+            ? t.includes('처방') && t.includes('마쳤') && !weekFacts.length
+            : (COACH_IDS[i] === 'park' || weekFacts.length > 0) && weekFacts.every((w) => w === '5주' || w === '9주'),
           `${who}: states only the record facts (finished, or 5 weeks since the last 3D / 9 weeks since start)`,
         );
         check(!AVOID.test(t), `${who}: no improvement claim, pressure, shame or yelling`);
@@ -154,6 +156,29 @@ for (const c of combos) {
     }
     check(JSON.stringify(n.chat!.act) === JSON.stringify({ kind: 'open', screen: 'lab' }) && n.link === '/coach-chat' && n.push === N.RECHECK_PUSH, `${case_}: same tap route, action and fixed lock-screen push for every style`);
   }
+  // R2 마지막 — 기록이 성긴 사람(처방 시작 8주 전 · 기준 3D 없음 · 최근 세션 한 번): 박응원은 '8주 동안 이어 왔다'고 하지 않고 기록된 최근 세션을 칭찬한다
+  const sparse = N.recheckNudge({ startedOn: '2026-10-14', finished: false, baselineOn: null, followupOns: [], lastSessionOn: '2026-12-07' }, '2026-12-09', null, false)!;
+  const sparseText = (coach: (typeof COACH_IDS)[number], speech: 'polite' | 'casual') =>
+    N.nudgeChatText(sparse.chat!, applyStylePatch(DEFAULT_STYLE, { coach, speech: { coach, value: speech } }));
+  for (const speech of ['polite', 'casual'] as const) {
+    const t = sparseText('park', speech);
+    check(!/주 동안|이어 왔|이어 온|꾸준|그동안/.test(t) && !/\d+주/.test(t), `sparse history ${speech}: 박응원 claims no weeks of continuity`);
+    check(t.includes('최근') && t.includes('세션') && /잘했/.test(t), `sparse history ${speech}: 박응원 praises the recorded recent session`);
+    check(t.includes('같은 자리 · 배율') && t.includes("'재측정 결과 연결'") && (speech === 'casual' ? !/요[.?]/.test(t) : /요\.$/.test(t)), `sparse history ${speech}: 박응원 keeps the instructions and the saved register`);
+  }
+  const FROZEN: Record<string, string> = {
+    'ai.polite': "마지막 3D 동작 분석이 8주 전이에요. 처방을 시작한 지 8주 됐으니 다시 찍어 처음과 견줘 볼까요? 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.",
+    'ai.casual': "마지막 3D 동작 분석이 8주 전이야. 처방을 시작한 지 8주 됐으니 다시 찍어서 처음과 견줘 볼까? 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.",
+    'kang.polite': "마지막 3D 동작 분석이 8주 전이에요. 다시 찍기는 미루기 쉬워요. 다음 불펜 때 한 번만 찍어요. 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.",
+    'kang.casual': "마지막 3D 동작 분석이 8주 전이야. 다시 찍기는 미루기 쉬워. 다음 불펜 때 한 번만 찍자. 처음과 같은 자리 · 배율로 찍고, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.",
+    'choi.polite': "마지막 3D 동작 분석은 8주 전이고, 처방은 8주째예요. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어요. 확인할 것은 하나예요. 처음과 같은 자리 · 배율로 찍고 견줄 수 있게, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어요.",
+    'choi.casual': "마지막 3D 동작 분석은 8주 전이고, 처방은 8주째야. 그 뒤로 동작이 달라졌는지는 아직 기록으로 알 수 없어. 확인할 건 하나야. 처음과 같은 자리 · 배율로 찍고 견줄 수 있게, 분석이 끝나면 메커니즘 드릴 화면의 '재측정 결과 연결'로 이어.",
+  };
+  for (const [key, text] of Object.entries(FROZEN)) {
+    const [coach, speech] = key.split('.') as [(typeof COACH_IDS)[number], 'polite' | 'casual'];
+    check(sparseText(coach, speech) === text, `sparse history: ${key} copy unchanged`);
+  }
+  check(sparse.push === N.RECHECK_PUSH && sparse.link === '/coach-chat' && JSON.stringify(sparse.chat!.act) === JSON.stringify({ kind: 'open', screen: 'lab' }), 'sparse history: push, route and action unchanged');
   check(N.recheckNudge({ startedOn: '2026-11-01', finished: true, baselineOn: null, followupOns: [], lastSessionOn: '2026-12-08' }, '2026-12-09', null, true) === null, 'recent arm pain still suppresses the recheck for every style');
   check(!N.nudgeAllowed([N.RECHECK_PUSH], overdue), 'switching coach after a recheck was sent today cannot send it again');
 }
