@@ -47,12 +47,13 @@ export function ThreadHeader({
     >
       <CoachGlassButton c={c} icon="menu" label="대화 목록" onPress={onList} pressRef={listRef} />
       <View style={st.title}>
-        <CoachMark size={22} />
+        {isDraft && <CoachMark size={20} />}
         <Text
           ref={titleRef}
           accessibilityRole="header"
           accessibilityLabel={isDraft ? `${title}, 새 대화` : title}
           numberOfLines={2}
+          lineBreakStrategyIOS="hangul-word"
           ellipsizeMode="tail"
           style={[st.titleText, { color: c.ink }]}
         >
@@ -109,7 +110,7 @@ export function RecordBand({
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
   title: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  titleText: { flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: '700', letterSpacing: -0.4 },
+  titleText: { flexShrink: 1, fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.2 },
   band: { marginHorizontal: 16, marginTop: 4, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   bandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bandButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
