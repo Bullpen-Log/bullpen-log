@@ -121,8 +121,9 @@ const exerciseRows = unstable_cache(
   /* :v61 — 같은 날 영어 인스타 검색에서 고른 암케어 8개(scripts/library-armcare-instagram-2-2026-12-09.mjs).
      :v62 — 여러 장 인스타 게시물을 그 장의 주소로(scripts/library-armcare-instagram-embed-2026-12-09.mjs, 앱 안 재생).
      :v63 — 인스타그램이 막은 운동 8개에 떠 둔 클립 표시 · 비율(scripts/library-armcare-instagram-clips-2026-12-09.mjs).
-     :v64 — 3차 인스타 후보에서 고른 암케어 16개(scripts/library-armcare-instagram-3-2026-12-09.mjs). */
-  ['library:exercises:v64'],
+     :v64 — 3차 인스타 후보에서 고른 암케어 16개(scripts/library-armcare-instagram-3-2026-12-09.mjs).
+     :v65 — 미룬 촬영 운동 넷 지움(래터럴 스텝다운 · 글루트 햄 레이즈 · 워터볼 둘, scripts/shoot-later-cleanup-2026-12-09.mjs). */
+  ['library:exercises:v65'],
   { tags: [LIBRARY_TAG] }
 );
 
@@ -197,8 +198,9 @@ export const allGuides = unstable_cache(
    * :v13 — 2026-11-16 직접 찍은 드릴 22개(대부분 야외)를 잘라 키운 판으로 경로 바꿈(scripts/shoot-trim/size/apply.mjs).
    * :v21 — 2026-11-22 '리드암 외전 + 워터볼' 숨김(김민 "의미없는 훈련 — 아예 삭제").
    * :v22 — 2026-12-09 '레그 리프트 모멘텀 슬라이드' 지움(scripts/shoot-later-cleanup-2026-12-09.mjs).
+   * :v23 — 같은 날 미룬 촬영 드릴 열둘 지움(바이퍼 넷 · 겹치는 것 · 쓸모 적은 것, 같은 스크립트).
    */
-  ['library:guides:v22'],
+  ['library:guides:v23'],
   { tags: [LIBRARY_TAG] }
 );
 

@@ -250,13 +250,14 @@ console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 야외 · 실내 
   const n = (w: PlanWeek) => weekItems(w).length;
   /* 미룬 4-02 리드암 외전 + 워터볼은 2026-11-22 김민 "아예 삭제"(라이브러리에서도 숨김) — 26 */
   /* 2026-11-23 유산소 다섯을 실내에 더함(넓은 바닥 몸풀기 뒤 셋 · 공 · 워터백 둘) — 88, 같은 날 바벨 런지(랙 · 바벨) — 89 */
-  /* 2026-12-09 김민 — 미룬 영상 정리: 레그 리프트 모멘텀 슬라이드 지움, 미룬 것 열아홉을 다시 일정에(야외 큰 공 넷 · 실내 열다섯), 지울지 묻는 여섯은 미룬 채 — 81 · 104 · 6 */
-  check('미룬 영상 정리 뒤 — 야외 81 · 실내 104 · 미룬 6 · 촬영 완료 43',
-    n(out) === 81 && n(ind) === 104 && n(def) === 6 && n(done) === 43 &&
+  /* 2026-12-09 김민 — 미룬 영상 정리: 레그 리프트 모멘텀 슬라이드 지움, 미룬 것을 다시 일정에(야외 큰 공 넷 · 실내 열다섯),
+     쓸모 적거나 찍은 것과 겹치는 열여섯 지움(실내 아홉 · 미룬 여섯 · 계획 밖 하나) — 81 · 95 · 0 */
+  check('미룬 영상 정리 뒤 — 야외 81 · 실내 95 · 미룬 0 · 촬영 완료 43',
+    n(out) === 81 && n(ind) === 95 && n(def) === 0 && n(done) === 43 &&
       !weekItems(def).some((it) => it.exerciseId === '21b42b35-4574-40b2-88b9-4fecb47512bd'),
     plan.weeks.map(n).join(' · '));
   const all = plan.weeks.flatMap(weekItems).map((i) => i.exerciseId);
-  check('네 주를 통틀어 운동마다 한 번씩만', new Set(all).size === all.length && all.length === 234, `${all.length}개`);
+  check('네 주를 통틀어 운동마다 한 번씩만', new Set(all).size === all.length && all.length === 219, `${all.length}개`);
   const THROW = ['야구공', '플라이오볼', '메디신볼'];
   const throws = (it: PlanItem) => it.equipment.some((e) => THROW.includes(e));
   check('야외는 공 · 메디신볼을 던지는 것만', weekItems(out).every(throws),
@@ -324,7 +325,7 @@ console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 야외 · 실내 
       { id: string; title: string }[];
     const drillCats = new Set(['스로잉 드릴', '메디신볼 드릴', '무브먼트 패턴 드릴', '근력 · 안정 드릴']);
     const bad = linked.filter((d) => !drillCats.has(linkedDrillCategory(d.id) ?? ''));
-    check('연결 드릴 — 영상을 올리면 옮길 분류가 다 있다(전부)', linked.length === 55 && bad.length === 0, bad.map((d) => d.title).join(', '));
+    check('연결 드릴 — 영상을 올리면 옮길 분류가 다 있다(전부)', linked.length === 49 && bad.length === 0, bad.map((d) => d.title).join(', '));
     check('연결 드릴 분류 — 플라이오볼 · 야구공은 스로잉, PVC · Hip Fire 는 무브먼트, 워터백은 근력 · 안정',
       linkedDrillCategory('40210b71-a43e-4cc2-a149-946f5d48814f') === '스로잉 드릴' &&
       linked.filter((d) => /PVC|Hip Fire/.test(d.title)).every((d) => linkedDrillCategory(d.id) === '무브먼트 패턴 드릴') &&
