@@ -7,6 +7,7 @@
  * 4) 코치가 먼저 거는 말은 메인으로
  * 5) R2 — 지운 뒤 늦게 끝난 답 · 같은 번호로 다시 보낸 것은 저장하지 않는다(보내기가 실제로 쓰는 자리 잡기 · 저장 함수 그대로)
  * 6) R2 — 오래된 메인 + 더 새 주제 대화 200개가 넘어도 목록에 메인이 늘 들어간다
+ * 8) 보안 — 코치 표 다섯은 서버만(기본 거부 RLS · PUBLIC · anon · authenticated 권한 없음). 실서비스 모양의 기본 권한에서 R1 → R2 차례로 · 역할 없는 DB 도
  * 7) R2 — 실제 올리기 길(R2 바로 앞 스키마 + 넣어 둔 R2 마이그레이션 SQL 그대로)이 스키마와 같고, 앱이 계정을 지우면(prisma.user.delete) 그 사람의 지운 보내기 번호도 사라진다(다른 사람 것은 남는다)
  * 실행: npm run coach-style:db-test
  */
@@ -505,6 +506,134 @@ const BASE = '74168182';
     await server.stop();
     await g.close();
     await want.close();
+  }
+}
+
+// ── 8) 보안 — 코치 표 다섯은 서버(DB 소유자)만. 실서비스(Supabase) 모양의 기본 권한에서 R1 → R2 차례로 ───────────────
+// 소유자는 슈퍼유저가 아닌 역할(app_owner)로 둔다 — 슈퍼유저는 RLS 를 늘 건너뛰어 '소유자만 된다'를 증명하지 못한다.
+{
+  const sqlR1 = readFileSync(MIGRATION, 'utf8');
+  const sqlR2 = readFileSync(MIGRATION_R2, 'utf8');
+  const OLD4 = ['CoachProfile', 'CoachThread', 'CoachLog', 'CoachMessage'];
+  const ALL5 = [...OLD4, 'CoachClearedRequest'];
+  const PRIVS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+  for (const [name, q] of [['R1', sqlR1], ['R2', sqlR2]] as const) {
+    const body = q.replace(/--.*$/gm, '').trim();
+    check(/^BEGIN;/.test(body) && /COMMIT;$/.test(body), `${name} migration runs in one explicit transaction`);
+  }
+  const r2 = sqlR2.replace(/--.*$/gm, '');
+  check(
+    r2.indexOf('CREATE TABLE "CoachClearedRequest"') > r2.indexOf('BEGIN;') &&
+      r2.indexOf('ALTER TABLE "CoachClearedRequest" ENABLE ROW LEVEL SECURITY') > r2.indexOf('CREATE TABLE "CoachClearedRequest"') &&
+      r2.lastIndexOf('COMMIT;') > r2.indexOf('ALTER TABLE "CoachClearedRequest" ENABLE ROW LEVEL SECURITY'),
+    'R2: the tombstone table is created and closed inside the same transaction',
+  );
+  const base = join(mkdtempSync(join(tmpdir(), 'coach-rls-')), 'schema-base.prisma');
+  writeFileSync(base, execSync(`git show ${BASE}:prisma/schema.prisma`, { encoding: 'utf8' }));
+  const baseSql = schemaSql(base);
+  /** 실서비스 모양: anon · authenticated · service_role 과 새 표 기본 권한, 서버가 쓰는 소유자 역할. roles=false 면 그 역할이 없는 DB */
+  const fresh = async (roles: boolean) => {
+    const g = await PGlite.create();
+    await g.exec(`CREATE ROLE app_owner NOLOGIN NOSUPERUSER NOBYPASSRLS; GRANT USAGE, CREATE ON SCHEMA public TO app_owner;
+      DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO app_owner', current_database()); END $$;`);
+    if (roles)
+      await g.exec(`CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
+        GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+        ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;`);
+    await g.exec(`SET ROLE app_owner;`);
+    await g.exec(baseSql);
+    // 옛 표에 PUBLIC 권한이 붙어 있던 경우도 덮는다
+    await g.exec(`GRANT SELECT ON TABLE "CoachMessage", "CoachLog" TO PUBLIC;`);
+    return g;
+  };
+  const one = async <T,>(g: PGlite, q: string) => (await g.query<T>(q)).rows[0];
+  const can = async (g: PGlite, role: string, table: string, priv: string) =>
+    (await one<{ ok: boolean }>(g, `SELECT has_table_privilege('${role}', 'public."${table}"', '${priv}') AS ok`)).ok;
+  const rls = async (g: PGlite, table: string) =>
+    one<{ on: boolean; forced: boolean; owner: string; policies: number }>(
+      g,
+      `SELECT c.relrowsecurity AS on, c.relforcerowsecurity AS forced, pg_get_userbyid(c.relowner) AS owner, (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid) AS policies FROM pg_class c WHERE c.oid = 'public."${table}"'::regclass`,
+    );
+  const denied = async (g: PGlite, role: string, sql: string) => {
+    await g.exec(`SET ROLE ${role};`);
+    try {
+      await g.exec(sql);
+      return false;
+    } catch {
+      return true;
+    } finally {
+      await g.exec(`SET ROLE app_owner;`);
+    }
+  };
+  const closed = async (g: PGlite, tables: string[], label: string, roles: string[]) => {
+    for (const t of tables) {
+      const r = await rls(g, t);
+      check(r.on && !r.forced && r.policies === 0 && r.owner === 'app_owner', `${label}: ${t} default-deny RLS on, not forced, no policies, owner unchanged`);
+      for (const role of ['public', ...roles]) {
+        const any = (await Promise.all(PRIVS.map((p) => can(g, role, t, p)))).some(Boolean);
+        check(!any, `${label}: ${role} has no effective privilege on ${t}`);
+      }
+      for (const role of roles) {
+        check((await denied(g, role, `SELECT 1`)) === false, `${label}: sanity — ${role} can still run a query (denials below are privilege denials)`);
+        check(await denied(g, role, `SELECT 1 FROM "${t}" LIMIT 1`), `${label}: ${role} cannot read ${t}`);
+        check(await denied(g, role, `DELETE FROM "${t}"`), `${label}: ${role} cannot delete from ${t}`);
+      }
+    }
+  };
+  // (a) 역할이 있는 DB — 처음에는 열려 있다가 R1 에서 옛 표 넷이 닫히고, R2 에서 새 표가 닫힌 채 생긴다
+  {
+    const g = await fresh(true);
+    try {
+      check(await can(g, 'anon', 'CoachProfile', 'SELECT') && await can(g, 'authenticated', 'CoachMessage', 'INSERT') && await can(g, 'public', 'CoachMessage', 'SELECT'), 'before R1: production-shaped grants expose the coach tables (red baseline)');
+      await g.exec(sqlR1);
+      await closed(g, OLD4, 'after R1', ['anon', 'authenticated']);
+      check(!(await one<{ t: string | null }>(g, `SELECT to_regclass('public."CoachClearedRequest"')::text AS t`)).t, 'after R1: the tombstone table does not exist yet');
+      await g.exec(sqlR2);
+      await closed(g, ALL5, 'after R2', ['anon', 'authenticated']);
+      // 소유자(서버)는 그대로 읽고 쓴다
+      await g.exec(`INSERT INTO "User" ("id","email","password","nickname") VALUES ('o1','o1@test.invalid','x','O1');
+        INSERT INTO "CoachProfile" ("id","userId","answers","updatedAt") VALUES ('p1','o1','{}',now());
+        INSERT INTO "CoachThread" ("id","userId","title") VALUES ('t1','o1','메인');
+        INSERT INTO "CoachMessage" ("id","userId","role","text","threadId") VALUES ('m1','o1','user','안녕','t1');
+        INSERT INTO "CoachLog" ("id","userId","kind","model","ok","ms") VALUES ('l1','o1','chat','m',true,1);
+        INSERT INTO "CoachClearedRequest" ("userId","requestId") VALUES ('o1','r1');`);
+      const counts = await Promise.all(ALL5.map(async (t) => (await one<{ n: number }>(g, `SELECT count(*)::int AS n FROM "${t}"`)).n));
+      check(counts.every((n) => n === 1), 'owner (server, not superuser) still reads and writes all five tables under RLS');
+      check((await can(g, 'service_role', 'CoachProfile', 'SELECT')) && (await can(g, 'service_role', 'CoachClearedRequest', 'SELECT')), 'service_role grants left unchanged');
+      check((await can(g, 'anon', 'User', 'SELECT')) && !(await rls(g, 'User')).on, 'unrelated table (User): grants and RLS unchanged');
+    } finally {
+      await g.close();
+    }
+  }
+  // (b) anon · authenticated 역할이 없는 DB(로컬 · 다른 호스팅)에서도 R1 → R2 가 돈다
+  {
+    const g = await fresh(false);
+    try {
+      await g.exec(sqlR1);
+      await g.exec(sqlR2);
+      await closed(g, ALL5, 'no anon/authenticated roles', []);
+    } finally {
+      await g.close();
+    }
+  }
+  // (c) R2 가 중간에 실패하면 새 표도 남지 않는다(만들기와 닫기가 한 트랜잭션)
+  {
+    const g = await fresh(true);
+    try {
+      await g.exec(sqlR1);
+      let failed = false;
+      try {
+        await g.exec(sqlR2.replace(/COMMIT;\s*$/, 'SELECT 1 / 0;\nCOMMIT;\n'));
+      } catch {
+        failed = true;
+      }
+      await g.exec('ROLLBACK;').catch(() => undefined);
+      check(failed && !(await one<{ t: string | null }>(g, `SELECT to_regclass('public."CoachClearedRequest"')::text AS t`)).t, 'R2 failure leaves no open tombstone table behind');
+      await g.exec(sqlR2);
+      await closed(g, ['CoachClearedRequest'], 'R2 retried after failure', ['anon', 'authenticated']);
+    } finally {
+      await g.close();
+    }
   }
 }
 
