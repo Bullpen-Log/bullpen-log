@@ -75,11 +75,9 @@ export function StatsControls({ today, period, onPeriod, c }: {
   const custom = typeof period !== 'string';
   const periodText = periodLabel(period, today);
   return (
-    <View style={[styles.controls, { backgroundColor: c.page, borderBottomColor: c.line }]}>
-      <View style={styles.controlRow}>
-        <StatsPicker title="기간" label={unbreakable(periodText)} spokenLabel={periodText} selected={custom ? 'custom' : period} options={PERIOD_OPTIONS} c={c}
-          onSelect={value => value === 'custom' ? setPicking(true) : onPeriod(value)} />
-      </View>
+    <View style={styles.controls}>
+      <StatsPicker title="기간" label={unbreakable(periodText)} spokenLabel={periodText} selected={custom ? 'custom' : period} options={PERIOD_OPTIONS} c={c}
+        onSelect={value => value === 'custom' ? setPicking(true) : onPeriod(value)} />
       {picking ? (
         <RecordsRangeSheet initial={range} today={today} c={c} onClose={() => setPicking(false)}
           onApply={(value) => { setPicking(false); onPeriod(value); }} />
@@ -384,8 +382,7 @@ function StatsTable({ rows, compare, size, today, metric, c }: {
 }
 
 const styles = StyleSheet.create({
-  controls: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, gap: 6 },
-  controlRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
+  controls: { alignItems: 'flex-start' },
   card: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 10 },
   empty: { paddingVertical: 8, textAlign: 'center' },
   total: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },

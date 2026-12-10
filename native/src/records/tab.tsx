@@ -401,6 +401,41 @@ export function RecordsTab({
     </Animated.View>
   ) : null;
   const nextViewLabel = showingCalendar ? '통계' : '캘린더';
+  // Keep the month on one line when the toolbar also holds three date buttons.
+  const inlineCalendarTools = width >= 430 && fontScale <= 1.1;
+  const calendarTools = (
+    <View style={styles.tools}>
+      <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
+        <Icon name="chevron-left" size={18} color={c.link} />
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
+        <Text maxFontSizeMultiplier={1.45} style={[styles.todayLabel, { color: c.link }]}>오늘</Text>
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
+        <Icon name="chevron-right" size={18} color={c.link} />
+      </Press>
+    </View>
+  );
+  const calendarControls = (
+    <View style={styles.monthRow}>
+      <Press
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월, ${expanded ? '달 접기' : '달 전체 보기'}`}
+        onPress={() => {
+          if (!expanded && calendarJump && calendarJump.direction !== 0) {
+            setCalendarJump({ ...calendarJump, direction: 0 });
+          }
+          setExpanded(!expanded);
+        }}
+        style={styles.monthBtn}
+      >
+        <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
+        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
+      </Press>
+      {inlineCalendarTools ? calendarTools : null}
+    </View>
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 12 }}>
@@ -411,6 +446,10 @@ export function RecordsTab({
         query={query}
         nextView={nextViewLabel}
         showMenu={!sharedHeader}
+        leading={showingCalendar ? calendarControls : (
+          <StatsControls today={today} period={period} c={c}
+            onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }} />
+        )}
         onToggleSearch={() => {
           setExpandedRecord(null);
           if (searchOpen) {
@@ -436,11 +475,8 @@ export function RecordsTab({
         }}
       />
       {view === 'stats' ? (
-        <View style={[styles.statsBar, READABLE_WIDE]}>
-          <StatsControls
-            today={today} period={period} c={c}
-            onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }}
-          />
+        <View pointerEvents="none" style={[READABLE_WIDE, { paddingHorizontal: SPACE.side }]}>
+          <View style={[styles.statsDivider, { borderBottomColor: c.line }]} />
         </View>
       ) : null}
       <GestureDetector gesture={pull.gesture}>
@@ -468,35 +504,7 @@ export function RecordsTab({
             {standalone ? null : <PitchSeg value={RECORDS_PATH} onTab={onTab} />}
             {view === 'calendar' ? (
               <Animated.View layout={layout} style={styles.calendar}>
-                {/* 달 · 이전 · 오늘 · 다음 — 달을 누르면 달 전체를 펴고 접는다(편 동안 이전 · 다음은 달 단위) */}
-                <View style={[styles.monthRow, stackContent && styles.monthStack]}>
-                  <Press
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded }}
-                    accessibilityLabel={`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월, ${expanded ? '달 접기' : '달 전체 보기'}`}
-                    onPress={() => {
-                      if (!expanded && calendarJump && calendarJump.direction !== 0) {
-                        setCalendarJump({ ...calendarJump, direction: 0 });
-                      }
-                      setExpanded(!expanded);
-                    }}
-                    style={styles.monthBtn}
-                  >
-                    <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
-                    <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
-                  </Press>
-                  <View style={styles.tools}>
-                    <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
-                      <Icon name="chevron-left" size={18} color={c.link} />
-                    </Press>
-                    <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
-                      <Text maxFontSizeMultiplier={1.45} style={[styles.todayLabel, { color: c.link }]}>오늘</Text>
-                    </Press>
-                    <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
-                      <Icon name="chevron-right" size={18} color={c.link} />
-                    </Press>
-                  </View>
-                </View>
+                {inlineCalendarTools ? null : calendarTools}
                 <Animated.View collapsable={false} layout={layout} style={expanded ? styles.calendarWindow : undefined}>
                   {expanded ? (
                     <Animated.View key={`${month}:${calendarJump?.id ?? 'grid'}`} entering={monthTransition}>
@@ -690,7 +698,6 @@ const styles = StyleSheet.create({
   calendar: { gap: 4 },
   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   monthLabel: { fontSize: 19, fontWeight: '800', flexShrink: 1 },
-  monthStack: { flexDirection: 'column', alignItems: 'stretch' },
   monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingStart: 2 },
   tools: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end' },
   navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
@@ -699,7 +706,7 @@ const styles = StyleSheet.create({
   calendarWindow: { overflow: 'hidden' },
   week: { flexDirection: 'row', gap: 3 },
   weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
-  statsBar: { paddingHorizontal: SPACE.side },
+  statsDivider: { height: 3, borderBottomWidth: StyleSheet.hairlineWidth },
   filters: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', padding: TAB_MOTION.pillPadding },
   chip: { minWidth: TAB_MOTION.height, minHeight: TAB_MOTION.height, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
   dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
