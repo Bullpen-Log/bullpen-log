@@ -1,13 +1,18 @@
+import type { CoachLocale } from '@/lib/coach/locale';
+import { coachName } from '@/lib/coach/names';
 import type { ThreadSource } from '@/lib/coach/thread-rules';
+import { coachCopy } from '~/coach/i18n';
 
 /**
  * 코치 대화 화면 규칙(2026-12-08 대화 화면 다시 그리기, sinker-coach-chat-design) — 화면 코드에서 뗀 순수 계산.
  * 시험: scripts/native-coach-chat-selftest.mts
  */
 
-/** 초안(저장 전) 대화의 머리 제목 */
-export const DRAFT_TITLE = 'AI 코치';
-export const threadTitle = (saved: boolean, title: string): string => (saved && title.trim() ? title : DRAFT_TITLE);
+/**
+ * 초안(저장 전) 대화의 머리 제목 — 기본은 AI 코치의 한국어 이름. 화면은 지금 코치 이름(그 언어)을 넘긴다(2026-12-11 — 코치 바꾼 뒤 옛 이름이 남지 않게)
+ */
+export const DRAFT_TITLE = coachName('ai', 'ko').full;
+export const threadTitle = (saved: boolean, title: string, fallback: string = DRAFT_TITLE): string => (saved && title.trim() ? title : fallback);
 
 /** 바닥에서 이만큼 안이면 '바닥에서 읽는 중' — 새 답을 따라 내려간다 */
 export const FOLLOW_SLACK = 80;
@@ -64,24 +69,20 @@ export function readingParagraphs(text: string): string[] {
 export type TopicIcon = 'dumbbell' | 'gauge' | 'film' | 'log';
 export type Topic = { icon: TopicIcon; title: string; sub: string; draft: string };
 
-const BASE_TOPIC: Topic = {
-  icon: 'dumbbell',
-  title: '오늘 훈련에서 무엇을 점검할까?',
-  sub: '훈련 돌아보기',
-  draft: '오늘 훈련에서 무엇을 점검할까?',
-};
-const RECORD_TOPIC: Record<ThreadSource['kind'], { icon: TopicIcon; draft: string }> = {
-  velocity: { icon: 'gauge', draft: '이 기록에서 최고와 평균 구속은 어떻게 봐야 해?' },
-  report: { icon: 'film', draft: '이 리포트에서 먼저 신경 쓸 동작이 뭐야?' },
-  week: { icon: 'log', draft: '이번 주에 가장 집중할 훈련이 뭐야?' },
+/* 추천 질문은 선수가 보낼 초안이라 선수 말투 그대로(앱 문구 규칙 밖) — 글은 coach/i18n.ts topic* */
+const RECORD_TOPIC: Record<ThreadSource['kind'], { icon: TopicIcon; key: 'topicVelocityDraft' | 'topicReportDraft' | 'topicWeekDraft' }> = {
+  velocity: { icon: 'gauge', key: 'topicVelocityDraft' },
+  report: { icon: 'film', key: 'topicReportDraft' },
+  week: { icon: 'log', key: 'topicWeekDraft' },
 };
 
-export function chatTopic(source: ThreadSource | null, record: { ok: true; label: string } | { ok: false } | null): Topic {
+export function chatTopic(source: ThreadSource | null, record: { ok: true; label: string } | { ok: false } | null, locale: CoachLocale = 'ko'): Topic {
+  const t = coachCopy(locale);
   if (source && record?.ok) {
     const r = RECORD_TOPIC[source.kind];
-    if (r) return { icon: r.icon, title: r.draft, sub: record.label, draft: r.draft };
+    if (r) return { icon: r.icon, title: t[r.key], sub: record.label, draft: t[r.key] };
   }
-  return BASE_TOPIC;
+  return { icon: 'dumbbell', title: t.topicBaseDraft, sub: t.topicBaseSub, draft: t.topicBaseDraft };
 }
 
 /**

@@ -5,6 +5,8 @@ import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
 import { DEFAULT_STYLE, styleRule as accountRule, systemBlocks } from '@/lib/coach/style';
+import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
+import { profanityIn } from '@/lib/coach/profanity';
 
 /**
  * 코치 AI 부르기(docs/designs/ai-coach.md 10-6 U39 · U40) — 서버에서만(앱 → rpc → 서버 → Anthropic). 열쇠는 Vercel 환경변수 ANTHROPIC_API_KEY.
@@ -20,8 +22,17 @@ export const COACH_MODEL_CHAT = process.env.COACH_MODEL_CHAT || 'claude-haiku-5-
 export const aiKeyReady = () => Boolean(process.env.ANTHROPIC_API_KEY) || fakeAiOn(process.env);
 
 let client: Anthropic | null = null;
-/* 15초 · 재시도 둘(SDK 기본 재시도 규칙) — 넘으면 정해진 문장 */
-const clientOf = () => (client ??= new Anthropic({ timeout: 15_000, maxRetries: 2 }));
+/*
+ * 15초 · SDK 자체 재시도는 끈다(2026-12-11 동의 감사) — SDK 가 안에서 다시 보내면 그 사이 AI 끄기(동의 거두기)를 보지 못하고 같은 요청을 다시 보냈다.
+ * 재시도는 아래 createOnce 가 직접 한다(두 번까지) — 다시 보내기 전마다 동의를 다시 본다.
+ */
+const clientOf = () => (client ??= new Anthropic({ timeout: 15_000, maxRetries: 0 }));
+/** 다시 보낼 수 있는 실패 — 연결 · 시간 초과 · 408 · 409 · 429 · 5xx(529 과부하 포함). 그 밖(400 · 401 · 403 · 404)은 바로 실패 */
+const RETRIES = 2;
+const retryable = (e: unknown) =>
+  e instanceof Anthropic.APIConnectionError || (e instanceof Anthropic.APIError && (e.status === 408 || e.status === 409 || e.status === 429 || (e.status ?? 0) >= 500));
+/** 다시 보내기 전 동의가 없어졌을 때 — 바깥에서 'consent' 로 맺는다 */
+class ConsentGone extends Error {}
 
 /*
  * 답은 글 하나 — 바꾸기 제안은 도구(카드)로 낸다(개인 비서 1단계, lib/coach/tool-defs.ts). 예전의 구조화 출력(JSON)은 걷었다: 답이 JSON 으로 묶여
@@ -39,7 +50,7 @@ export type ChatLine = { role: 'user' | 'coach'; text: string };
 
 export type ChatTurn =
   | { ok: true; reply: string; model: string; usage: AiUsage; ms: number; rounds: number }
-  | { ok: false; why: 'refusal' | 'parse' | 'error' | 'consent'; model: string; usage: AiUsage; ms: number; stop?: string | null };
+  | { ok: false; why: 'refusal' | 'parse' | 'error' | 'consent' | 'profanity'; model: string; usage: AiUsage; ms: number; stop?: string | null };
 
 const addUsage = (sum: AiUsage, u: AiUsage) => {
   for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const) sum[k] = (sum[k] ?? 0) + (u[k] ?? 0);
@@ -75,6 +86,7 @@ const DEFAULT_RULE = accountRule(DEFAULT_STYLE);
  * 생각 블록이 섞인 앞 응답은 그대로 돌려준다(도구 되돌기 규칙).
  * styleRule(2026-12-09, lib/coach/style.ts) — 보내기를 시작할 때 서버가 정한 이 계정의 코치 규칙 글(말투의 단 하나의 출처). 모든 되돌기에 같은 값을 쓴다.
  * 넘기지 않으면 기본 계정(AI 코치 · 존댓말)의 글 — 공통 글은 말투를 정하지 않으므로 빈 글을 보내지 않는다(2026-12-10).
+ * locale(2026-12-11) — 이 마디의 답 언어(스냅숏). 카드 말 확인 · 욕 찾기가 그 언어로 본다. 욕이 있으면 한 번 다시 쓰게 하고, 그래도 있으면 'profanity'(정해진 답).
  */
 export async function chatTurn(
   history: readonly ChatLine[],
@@ -82,7 +94,8 @@ export async function chatTurn(
   text: string,
   box: Toolbox,
   stillAllowed?: () => Promise<boolean>,
-  styleRule: string = DEFAULT_RULE
+  styleRule: string = DEFAULT_RULE,
+  locale: CoachLocale = DEFAULT_COACH_LOCALE
 ): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
@@ -100,6 +113,20 @@ export async function chatTurn(
   /* 이번 마디에 카드가 생겼나 — 카드 없이 '카드를 만들었어요'라고 쓰면 한 번 다시 묻는다(실제 호출 11-20 AP) */
   let carded = false;
   let nudged = false;
+  /* 욕 · 욕처럼 들리는 말 — 한 번만 다시 쓰게 한다 */
+  let cleaned = false;
+  /** 한 번 부르기 — 다시 보낼 수 있는 실패면 두 번까지, 다시 보내기 전마다 동의를 본다(SDK 자체 재시도는 꺼 둠) */
+  const createOnce = async (params: Parameters<Anthropic['beta']['messages']['create']>[0]) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return (await clientOf().beta.messages.create(params)) as Anthropic.Beta.Messages.BetaMessage;
+      } catch (e) {
+        if (attempt >= RETRIES || !retryable(e)) throw e;
+        await new Promise((ok) => setTimeout(ok, 400 * 2 ** attempt));
+        if (stillAllowed && !(await stillAllowed())) throw new ConsentGone();
+      }
+    }
+  };
   const textOf = (content: readonly Anthropic.Beta.Messages.BetaContentBlock[]) =>
     content
       .flatMap((b) => (b.type === 'text' ? [b.text] : []))
@@ -110,7 +137,7 @@ export async function chatTurn(
       if (stillAllowed && !(await stillAllowed()))
         return { ok: false, why: 'consent', model, usage, ms: Date.now() - t0 };
       const last = round >= MAX_TOOL_ROUNDS || Date.now() - t0 > TURN_BUDGET_MS;
-      const r = await clientOf().beta.messages.create({
+      const r = await createOnce({
         model: COACH_MODEL_CHAT,
         /* 생각 + 답 — 2000 이면 생각이 길 때 답 없이 끊길 수 있다 */
         max_tokens: 4000,
@@ -150,7 +177,18 @@ export async function chatTurn(
         round--;
         continue;
       }
-      if (reply && !carded && !nudged && !last && claimsCard(reply)) {
+      if (reply && profanityIn(reply, locale).length) {
+        if (cleaned || last) {
+          console.error('[coach-ai] profanity kept after a rewrite');
+          return { ok: false, why: 'profanity', model, usage, ms: Date.now() - t0 };
+        }
+        cleaned = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        /* 말투 없는 글 — 같은 세기 · 같은 뜻으로, 욕만 빼고 다시 쓴다(설계 3절: 문제가 있는 문장은 욕 없이 같은 강도로) */
+        messages.push({ role: 'user', content: '[앱] 방금 답에 욕이나 욕처럼 들리는 말이 있었다. 같은 뜻 · 같은 세기 · 같은 말투로, 욕 없이 다시 답한다.' });
+        continue;
+      }
+      if (reply && !carded && !nudged && !last && claimsCard(reply, locale)) {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
         /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */
@@ -164,6 +202,7 @@ export async function chatTurn(
       return { ok: true, reply: reply.slice(0, 600), model, usage, ms: Date.now() - t0, rounds: round };
     }
   } catch (e) {
+    if (e instanceof ConsentGone) return { ok: false, why: 'consent', model, usage, ms: Date.now() - t0 };
     /* 왜 실패했는지 서버 로그에 남긴다(열쇠 · 사용자 글은 안 찍힌다 — SDK 오류 글만) */
     console.error('[coach-ai] chat failed:', e instanceof Error ? `${e.name}: ${e.message}` : String(e));
     return { ok: false, why: 'error', model, usage, ms: Date.now() - t0 };

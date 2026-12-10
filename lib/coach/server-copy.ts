@@ -1,0 +1,80 @@
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
+
+/**
+ * 코치 서버 동작이 돌려주는 앱 문구(오류 · 막힘 · 안내) — 언어마다(2026-12-11, docs/work-orders/coach-final-dec11.md 2 · 4절). 순수 파일.
+ * 한국어는 격식체(실제 질문만 ~요, docs/designs/ui-direction-2026-10.md 0절). 코치가 대화에서 하는 말이 아니라 앱이 쓴 글이다.
+ */
+const COPY = {
+  notStarted: { ko: '코치를 시작한 뒤에 사용할 수 있습니다.', en: 'Start your coach first to use this.', ja: 'コーチを始めると使えます。' },
+  threadMissing: { ko: '대화를 찾을 수 없습니다.', en: 'This chat could not be found.', ja: 'この会話が見つかりません。' },
+  recordMissing: { ko: '이 기록을 확인할 수 없습니다.', en: 'This record isn’t available.', ja: 'この記録を確認できません。' },
+  renameLength: { ko: '이름은 1~40자로 입력해 주십시오.', en: 'Enter a name of 1–40 characters.', ja: '名前は1〜40文字で入力してください。' },
+  mainNoRename: { ko: '메인 대화는 이름을 바꿀 수 없습니다.', en: 'The main chat can’t be renamed.', ja: 'メインの会話の名前は変更できません。' },
+  tapAgain: { ko: '다시 눌러 주십시오.', en: 'Please tap again.', ja: 'もう一度タップしてください。' },
+  consentChanged: { ko: '동의 내용이 바뀌었습니다. 다시 읽고 동의해 주십시오.', en: 'The consent text has changed. Please read it again and agree.', ja: '同意内容が変わりました。もう一度読んでから同意してください。' },
+  styleInvalid: { ko: '지원하지 않는 설정입니다. 다시 선택해 주십시오.', en: 'That setting isn’t supported. Please choose again.', ja: 'サポートされていない設定です。もう一度選んでください。' },
+  emptyText: { ko: '보낼 내용을 입력해 주십시오.', en: 'Type a message to send.', ja: '送る内容を入力してください。' },
+  sendAgain: { ko: '다시 보내 주십시오.', en: 'Please send it again.', ja: 'もう一度送ってください。' },
+  noWeek: { ko: '이번 주 일정이 없습니다.', en: 'There is no plan for this week.', ja: '今週の予定がありません。' },
+  selectedMissing: {
+    ko: '선택한 기록을 확인할 수 없습니다. 원래 화면에서 다시 열어 주십시오.',
+    en: 'The selected record isn’t available. Open it again from its screen.',
+    ja: '選んだ記録を確認できません。元の画面からもう一度開いてください。',
+  },
+  consentMoved: {
+    ko: '대화 중 동의 상태가 바뀌었습니다. 설정을 확인한 뒤 다시 시도해 주십시오.',
+    en: 'Your consent changed during the chat. Check your settings and try again.',
+    ja: '会話中に同意の状態が変わりました。設定を確認してからもう一度お試しください。',
+  },
+  staleOffer: { ko: '지난 제안입니다. 코치에게 다시 말해 주십시오.', en: 'This suggestion is out of date. Ask your coach again.', ja: 'この提案は古くなっています。もう一度コーチに話しかけてください。' },
+  checkDayPassed: { ko: '확인할 날이 지났습니다. 코치에게 다시 말해 주십시오.', en: 'The day to check has passed. Ask your coach again.', ja: '確認する日が過ぎました。もう一度コーチに話しかけてください。' },
+  offerMissing: { ko: '이 제안을 찾지 못했습니다.', en: 'This suggestion couldn’t be found.', ja: 'この提案が見つかりませんでした。' },
+  workoutStarted: {
+    ko: '오늘 운동을 이미 시작해서 여기서는 바꿀 수 없습니다.',
+    en: 'Today’s workout has already started, so it can’t be changed here.',
+    ja: '今日のトレーニングはすでに始まっているため、ここでは変更できません。',
+  },
+  youthNoHarder: { ko: '성장기에는 운동량을 늘리지 않습니다.', en: 'Training volume isn’t increased for growing athletes.', ja: '成長期は練習量を増やしません。' },
+  cardCannotRun: { ko: '이 카드는 실행할 수 없습니다.', en: 'This card can’t be run.', ja: 'このカードは実行できません。' },
+  cardMissing: { ko: '이 카드를 찾지 못했습니다.', en: 'This card couldn’t be found.', ja: 'このカードが見つかりませんでした。' },
+  openCardInApp: { ko: '앱에서 여는 카드입니다.', en: 'This card opens in the app.', ja: 'このカードはアプリで開きます。' },
+  pastCard: { ko: '지난 날의 카드입니다. 코치에게 다시 말해 주십시오.', en: 'This card is from an earlier day. Ask your coach again.', ja: '前の日のカードです。もう一度コーチに話しかけてください。' },
+  chooseAgain: { ko: '다시 선택해 주십시오.', en: 'Please choose again.', ja: 'もう一度選んでください。' },
+  noGoal: { ko: '정한 목표가 없습니다.', en: 'No goal has been set.', ja: '決めた目標がありません。' },
+  gone: { ko: '이 대화는 삭제되었습니다.', en: 'This chat was deleted.', ja: 'この会話は削除されました。' },
+  cleared: {
+    ko: '대화를 지운 뒤여서 이 메시지는 남기지 않았습니다. 필요하면 다시 보내 주십시오.',
+    en: 'The chat was cleared, so this message wasn’t kept. Send it again if you need to.',
+    ja: '会話を消去した後のため、このメッセージは残していません。必要ならもう一度送ってください。',
+  },
+  busy: { ko: '아직 답을 작성하는 중입니다. 잠시 뒤 다시 눌러 주십시오.', en: 'Still writing a reply. Tap again in a moment.', ja: 'まだ返信を作成中です。少ししてからもう一度タップしてください。' },
+  /* 코치 탭(app/actions/coach.ts) — 시작 · 주간 조정 · 어제 이어보기 · 불편했던 동작 */
+  guardianNeeded: { ko: '만 14세 미만은 보호자의 동의가 필요합니다.', en: 'Athletes under 14 need a guardian’s consent.', ja: '14歳未満の方は保護者の同意が必要です。' },
+  cannotStart: { ko: '코치를 시작할 수 없습니다.', en: 'The coach can’t be started.', ja: 'コーチを始められません。' },
+  chooseAnswerAgain: { ko: '답을 다시 선택해 주십시오.', en: 'Please choose your answer again.', ja: '回答をもう一度選んでください。' },
+  pickDaysFirst: { ko: '운동할 수 있는 요일부터 선택해 주십시오.', en: 'Choose the days you can train first.', ja: 'まずトレーニングできる曜日を選んでください。' },
+  healthConsentNeeded: { ko: '건강정보 동의가 필요합니다.', en: 'Health information consent is required.', ja: '健康情報への同意が必要です。' },
+  noProgramFit: { ko: '맞는 프로그램이 없습니다. 프로그램 없이 시작해 주십시오.', en: 'No program fits. Start without a program.', ja: '合うプログラムがありません。プログラムなしで始めてください。' },
+  coachUnavailable: { ko: '코치를 사용할 수 없습니다.', en: 'The coach isn’t available.', ja: 'コーチを利用できません。' },
+  noYesterday: { ko: '어제 일정이 없습니다.', en: 'There was no plan for yesterday.', ja: '昨日の予定はありません。' },
+  weekChanged: { ko: '그사이 일정이 바뀌었습니다. 다시 선택해 주십시오.', en: 'Your plan changed in the meantime. Please choose again.', ja: 'その間に予定が変わりました。もう一度選んでください。' },
+  cannotSaveNow: { ko: '지금은 저장할 수 없습니다.', en: 'This can’t be saved right now.', ja: '今は保存できません。' },
+  pickTodayWorkout: { ko: '오늘 한 운동 중에서 선택해 주십시오.', en: 'Choose from the exercises you did today.', ja: '今日行ったトレーニングから選んでください。' },
+  pickEffortFirst: { ko: '힘든 정도부터 선택해 주십시오.', en: 'Choose how hard it felt first.', ja: 'まずきつさを選んでください。' },
+  /** 메인 대화의 보이는 이름(저장된 제목은 한국어 그대로 — 보일 때만 언어대로) */
+  mainTitle: { ko: '메인 대화', en: 'Main chat', ja: 'メインの会話' },
+} as const;
+
+export type ServerCopyKey = keyof typeof COPY;
+
+/** 그 언어의 앱 문구 — 모르는 언어는 한국어 */
+export const copyOf = (key: ServerCopyKey, locale: unknown = DEFAULT_COACH_LOCALE): string => COPY[key][isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE];
+
+/** 길이 제한 안내 */
+export function tooLongText(max: number, locale: unknown = DEFAULT_COACH_LOCALE): string {
+  const l: CoachLocale = isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE;
+  return l === 'en' ? `Keep it within ${max} characters.` : l === 'ja' ? `${max}文字以内で入力してください。` : `${max}자 이내로 입력해 주십시오.`;
+}
+
+/** 시험용 — 모든 키 · 모든 언어 */
+export const SERVER_COPY: Readonly<Record<ServerCopyKey, Readonly<Record<CoachLocale, string>>>> = COPY;

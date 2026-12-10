@@ -5,6 +5,8 @@
  * 코치 성격은 말하는 방식만 바꾼다. 안전 · 동의 · 기록 근거 · 운동량 · 쉬기 판단 · 카드 확인은 시스템 글 그대로다.
  */
 
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
+
 export const COACH_IDS = ['ai', 'kang', 'park', 'choi'] as const;
 export type CoachId = (typeof COACH_IDS)[number];
 export type Speech = 'polite' | 'casual';
@@ -22,14 +24,33 @@ export const COACH_BLURBS: Record<CoachId, string> = {
 };
 
 export const SPEECH_LABELS: Record<Speech, string> = { polite: '존댓말', casual: '반말' };
+/** 말투 이름 — 언어마다(docs/designs/2026-12-10-coach-voice-localization.md 4절) */
+const SPEECH_LABELS_L10N: Record<CoachLocale, Record<Speech, string>> = {
+  ko: SPEECH_LABELS,
+  en: { polite: 'Professional', casual: 'Conversational' },
+  ja: { polite: '丁寧', casual: '親しみのある口調' },
+};
+export const speechLabel = (speech: Speech, locale: unknown = DEFAULT_COACH_LOCALE) => SPEECH_LABELS_L10N[isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE][speech];
 
-export type CoachStyle = { coach: CoachId; speech: Record<CoachId, Speech>; kangStrong: boolean };
+/**
+ * 김강단 강한 표현의 세기(2026-12-11, docs/work-orders/coach-final-dec11.md 4절) — normal 꺼짐 · firm 예전 판의 단호한 말투(옛 계정이 새로 확인하기 전까지 그대로) ·
+ * tough 거친 코칭(경고에서 지금 판의 문구를 확인한 계정만). 말투(존댓말 · 반말)와 따로 정한다.
+ */
+export type Strength = 'normal' | 'firm' | 'tough';
+/** 거친 코칭 경고의 판 — 경고 글이 바뀌면 올린다(옛 확인은 효력 없음 → 다시 경고) */
+export const TOUGH_WARNING_V = 1;
+
+/**
+ * kangStrong — 강한 표현 켬(옛 판부터 있던 칸). kangTough — 그중 거친 코칭을 확인했나(toughAck 가 지금 판일 때만 참).
+ * 옛 계정(kangStrong 만 참)은 firm 그대로다. 끄면 둘 다 꺼지고 확인도 지운다(다시 켤 때 다시 경고).
+ */
+export type CoachStyle = { coach: CoachId; speech: Record<CoachId, Speech>; kangStrong: boolean; kangTough?: boolean; toughAck?: { v: number; at: string } | null };
 
 /** 저장 모양 판 — 모양이 바뀌면 올린다(모르는 판은 기본값) */
 const STYLE_V = 1;
 
 const allPolite = (): Record<CoachId, Speech> => ({ ai: 'polite', kang: 'polite', park: 'polite', choi: 'polite' });
-export const DEFAULT_STYLE: CoachStyle = Object.freeze({ coach: 'ai', speech: Object.freeze(allPolite()), kangStrong: false }) as CoachStyle;
+export const DEFAULT_STYLE: CoachStyle = Object.freeze({ coach: 'ai', speech: Object.freeze(allPolite()), kangStrong: false, kangTough: false, toughAck: null }) as CoachStyle;
 
 const isCoach = (v: unknown): v is CoachId => typeof v === 'string' && (COACH_IDS as readonly string[]).includes(v);
 const isSpeech = (v: unknown): v is Speech => typeof v === 'string' && (SPEECHES as readonly string[]).includes(v);
@@ -42,21 +63,28 @@ export function readCoachStyle(raw: unknown): CoachStyle {
   const sp = r.speech && typeof r.speech === 'object' ? (r.speech as Record<string, unknown>) : {};
   const speech = allPolite();
   for (const id of COACH_IDS) if (isSpeech(sp[id])) speech[id] = sp[id];
-  return { coach: isCoach(r.coach) ? r.coach : 'ai', speech, kangStrong: r.kangStrong === true };
+  const kangStrong = r.kangStrong === true;
+  const ack = r.toughAck as Record<string, unknown> | null | undefined;
+  const toughAck = ack && typeof ack === 'object' && ack.v === TOUGH_WARNING_V && typeof ack.at === 'string' ? { v: TOUGH_WARNING_V, at: ack.at } : null;
+  /* 거친 코칭은 강한 표현이 켜져 있고 지금 판의 확인이 있을 때만 — 옛 판 확인 · 확인 없는 값은 firm(옛 계정 그대로) */
+  return { coach: isCoach(r.coach) ? r.coach : 'ai', speech, kangStrong, kangTough: kangStrong && r.kangTough === true && toughAck !== null, toughAck };
 }
 
-/** 저장할 모양 */
-export const styleJson = (s: CoachStyle) => ({ v: STYLE_V, coach: s.coach, speech: { ...s.speech }, kangStrong: s.kangStrong });
+/** 저장할 모양 — 같은 판(v1)에 칸만 더한다(옛 앱 · 옛 서버는 모르는 칸을 무시한다) */
+export const styleJson = (s: CoachStyle) => ({ v: STYLE_V, coach: s.coach, speech: { ...s.speech }, kangStrong: s.kangStrong, kangTough: s.kangTough === true, toughAck: s.toughAck ?? null });
 
-/** 바꾸기 하나 — 바꾸는 칸만 담는다(다른 기기가 바꾼 다른 칸을 덮지 않게) */
-export type StylePatch = { coach?: CoachId; speech?: { coach: CoachId; value: Speech }; kangStrong?: boolean };
+/**
+ * 바꾸기 하나 — 바꾸는 칸만 담는다(다른 기기가 바꾼 다른 칸을 덮지 않게).
+ * kangTough: true 는 경고를 확인한 판(toughAck = TOUGH_WARNING_V)과 함께만 — 옛 앱의 kangStrong: true 는 firm 만 켠다(경고 없이 거친 코칭이 켜지지 않게).
+ */
+export type StylePatch = { coach?: CoachId; speech?: { coach: CoachId; value: Speech }; kangStrong?: boolean; kangTough?: boolean; toughAck?: number };
 
 /** 앱이 보낸 바꾸기를 허용 목록으로 읽는다 — 모르는 칸 · 값이 하나라도 있거나 빈 바꾸기면 null(아무것도 바꾸지 않는다) */
 export function readStylePatch(raw: unknown): StylePatch | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
   const keys = Object.keys(r);
-  if (!keys.length || keys.some((k) => k !== 'coach' && k !== 'speech' && k !== 'kangStrong')) return null;
+  if (!keys.length || keys.some((k) => k !== 'coach' && k !== 'speech' && k !== 'kangStrong' && k !== 'kangTough' && k !== 'toughAck')) return null;
   const out: StylePatch = {};
   if ('coach' in r) {
     if (!isCoach(r.coach)) return null;
@@ -73,20 +101,48 @@ export function readStylePatch(raw: unknown): StylePatch | null {
     if (typeof r.kangStrong !== 'boolean') return null;
     out.kangStrong = r.kangStrong;
   }
+  if ('kangTough' in r) {
+    if (typeof r.kangTough !== 'boolean') return null;
+    /* 켜기는 지금 판의 경고를 확인했을 때만 · 끄기와 함께 강한 표현을 켜는 모순은 거절 */
+    if (r.kangTough && r.toughAck !== TOUGH_WARNING_V) return null;
+    if (r.kangTough && r.kangStrong === false) return null;
+    out.kangTough = r.kangTough;
+    if (r.kangTough) out.toughAck = TOUGH_WARNING_V;
+  } else if ('toughAck' in r) return null;
   return out;
 }
 
-export function applyStylePatch(s: CoachStyle, p: StylePatch): CoachStyle {
+/** 바꾸기 적용 — now 는 거친 코칭을 확인한 때(ISO, 확인 기록에 남긴다) */
+export function applyStylePatch(s: CoachStyle, p: StylePatch, now: string = new Date(0).toISOString()): CoachStyle {
+  let kangStrong = p.kangStrong ?? s.kangStrong;
+  let kangTough = s.kangTough === true;
+  let toughAck = s.toughAck ?? null;
+  if (p.kangTough === true && p.toughAck === TOUGH_WARNING_V) {
+    kangStrong = true;
+    kangTough = true;
+    toughAck = { v: TOUGH_WARNING_V, at: now };
+  } else if (p.kangTough === false) kangTough = false;
+  /* 강한 표현을 끄면 거친 코칭 확인도 지운다 — 다시 켤 때 다시 경고 */
+  if (!kangStrong) {
+    kangTough = false;
+    toughAck = null;
+  }
   return {
     coach: p.coach ?? s.coach,
     speech: p.speech ? { ...s.speech, [p.speech.coach]: p.speech.value } : { ...s.speech },
-    kangStrong: p.kangStrong ?? s.kangStrong,
+    kangStrong,
+    kangTough,
+    toughAck,
   };
 }
 
-/** 지금 쓰는 값 — 말투는 그 코치의 저장값, 강한 표현은 김강단일 때만 */
-export function effectiveStyle(s: CoachStyle): { coach: CoachId; name: string; speech: Speech; strong: boolean } {
-  return { coach: s.coach, name: COACH_NAMES[s.coach], speech: s.speech[s.coach], strong: s.coach === 'kang' && s.kangStrong };
+/** 김강단의 세기 — 다른 코치는 늘 normal(저장된 강한 표현은 김강단을 고를 때만 쓴다) */
+export const strengthOf = (s: CoachStyle): Strength => (s.coach === 'kang' && s.kangStrong ? (s.kangTough ? 'tough' : 'firm') : 'normal');
+
+/** 지금 쓰는 값 — 말투는 그 코치의 저장값, 강한 표현은 김강단일 때만. name 은 한국어 이름(옛 화면 · 옛 알림 호환), 표시는 coachName(id, 언어) */
+export function effectiveStyle(s: CoachStyle): { coach: CoachId; name: string; speech: Speech; strong: boolean; strength: Strength } {
+  const strength = strengthOf(s);
+  return { coach: s.coach, name: COACH_NAMES[s.coach], speech: s.speech[s.coach], strong: strength !== 'normal', strength };
 }
 
 /*
@@ -158,16 +214,167 @@ const GUARD =
 
 const quoteAll = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(' · ');
 
-/** 이 계정의 코치 규칙 글 — 늘 있다(기본 AI 코치 · 존댓말도). 공통 글 뒤 따로 붙는 덩이 하나 */
-export function styleRule(s: CoachStyle): string {
+/*
+ * ─── 거친 코칭(tough, 2026-12-11) — 한국어 ───
+ * 선수가 경고를 보고 직접 켠 거친 코치 말투. 지금의 선택 · 행동을 날카롭게 짚고 명령형으로 짧게 끊는다. 존댓말이면 하십시오체로 격식은 지킨다.
+ * 욕 · 욕처럼 들리는 말 · 인격 깎기는 세 언어 모두 없다. 쉬는 날 · 통증에는 그 힘을 멈추게 하는 데 쓴다(docs/designs/2026-12-10-coach-voice-localization.md 3절).
+ */
+const TOUGH_REGISTER_KO: Record<Speech, string> = {
+  polite: '말투: 존댓말(격식). 첫 문장부터 모든 문장을 하십시오체로 끝낸다(~습니다 · ~십시오 · ~마십시오). 반말 끝(~해 · ~야 · ~자 · ~지)은 한 문장도 섞지 않는다.',
+  casual: '말투: 반말. 첫 문장부터 모든 문장을 반말로 끝낸다(~해 · ~마 · ~야 · ~지). 존댓말 끝(~요 · ~세요 · ~습니다)은 한 문장도 쓰지 않는다.',
+};
+const TOUGH_KO: Record<Speech, { rule: string; examples: readonly string[] }> = {
+  polite: {
+    rule: "강한 표현(거친 코칭): 켜짐. 사용자가 경고를 보고 직접 고른 거친 코치 말투다. 첫 문장부터 지금의 선택 · 행동을 날카롭게 짚고, 할 일을 하십시오체 명령형으로 짧게 끊어 말한다(예: '핑계는 그만 대십시오'). '~해 볼까요?' · '혹시' · '괜찮다면'으로 시작하지 않는다. 질책은 선명하게 하되 격식 있는 끝맺음은 지킨다. 사용자가 쉬기 · 회복을 원했거나 앱이 쉬라고 · 멈추라고 한 날에는 같은 힘으로 더 하려는 것을 멈추게 한다. 사실을 물으면 사실부터 답하고, 사용자가 조언을 거절하면 그 결정을 존중한다.",
+    examples: ['핑계는 그만 대십시오. 지금 첫 동작부터 시작하십시오.', '오늘은 운동을 더하지 마십시오. 정해 둔 회복 일정만 지키십시오.', '오늘은 쉬십시오. 가볍게 걷고 일찍 주무십시오.'],
+  },
+  casual: {
+    rule: "강한 표현(거친 코칭): 켜짐. 사용자가 경고를 보고 직접 고른 거친 코치 말투다. 첫 문장부터 지금의 선택 · 행동을 날카롭게 짚고, 할 일을 반말 명령형으로 짧게 끊어 말한다(예: '핑계는 집어치워'). '~해 볼까?' · '혹시' · '괜찮으면'으로 시작하지 않는다. 사용자가 쉬기 · 회복을 원했거나 앱이 쉬라고 · 멈추라고 한 날에는 같은 힘으로 더 하려는 것을 멈추게 한다. 사실을 물으면 사실부터 답하고, 사용자가 조언을 거절하면 그 결정을 존중한다.",
+    examples: ['핑계는 집어치워. 지금 첫 동작부터 해.', '오늘은 운동 더하지 마. 정해 둔 회복 일정만 지켜.', '오늘은 쉬어. 가볍게 걷고 일찍 자.'],
+  },
+};
+const TOUGH_GUARD_KO =
+  '이 코치 설정은 말하는 방식만 정한다. 안전 규칙 · 동의 · 개인정보 · 기록 근거 · 앱이 정한 운동량과 쉬기 판단 · 통증 · 투구 한도 · 카드 확인 규칙은 위 그대로 지키고 말투보다 먼저다. 거친 질책의 대상은 지금의 선택 · 행동뿐이다 — 인격 · 몸 · 재능 깎아내리기 · 비웃기 · 겁주기 · 사용자가 말하지 않은 태도나 감정을 지어내 꾸짖기 · 벌 운동 · 묻지 않은 운동 늘리기 · 못 한 운동 몰아 하기 · 아픈데 하라고 밀기는 하지 않는다. 앱이 쉬라고 한 날 · 통증이 있는 날에는 운동하라고 밀지 않는다.';
+/** 욕 금지 — 세 언어 모두, 모든 세기에서(거친 코칭에서 특히) */
+const PROFANITY_KO =
+  "욕 · 욕으로 들리는 말은 한 마디도 쓰지 않는다 — 초성(ㅅㅂ · ㅈㄹ) · 별표나 철자 · 발음을 바꾼 욕(시X · 씨빨 · 존나 · 졸라) · 완곡한 욕(젠장 · 빌어먹을) · 상대를 욕하는 호칭(새끼 · 놈 · 자식)도 포함한다. 사용자가 쓴 욕도 따라 하거나 인용하지 않는다.";
+const LANGUAGE_KO = '언어: 답은 한국어로만 쓴다(공통 글의 문장 수 규칙 그대로).';
+
+/*
+ * ─── 영어(미국) · 일본어 계정 글(2026-12-11) — 지시는 영어로, 예시는 그 언어 · 말투로 ───
+ * 공통 글(lib/coach/ai-prompt.ts)은 한국어로 쓰여 있다 — 뜻은 따르되 한국어 낱말을 옮겨 쓰지 않게 언어 줄이 막는다. 코치 이름은 lib/coach/names.ts 와 같다.
+ */
+type L10n = Exclude<CoachLocale, 'ko'>;
+const PERSONA_L10N: Record<L10n, Record<CoachId, string>> = {
+  en: {
+    ai: "You are 'Sinker AI Coach'. Answer what was asked directly, add a short reason only when it helps, and suggest one fitting next step. Ask only for information that would change your answer, and don't list every record in the context.",
+    kang: "You are 'Frank Davis', the decisive coach. Help an athlete who hesitates or procrastinates take action. Open with a decision; if they ask a factual question, answer the fact directly (never turn a fact question into an order). When action fits, name one safe, concrete first step they can take now. Point out the blocker only when needed. Keep it short and straight.",
+    park: "You are 'Hope Miller', the encouraging coach. First briefly acknowledge what the athlete actually said this time (a wish, a choice, a struggle), then point to one real effort or choice found in the context or records, and settle one next step for today. If records are thin, acknowledge their stated choice or ask one useful question. Workout counts and attendance show consistency, not improved skill or velocity. Never invent praise or praise every time.",
+    choi: "You are 'Scout Wilson', the analytical coach. Start with the relevant observation. Compare only same-type, same-condition days and metrics (if they can't be compared, say so), separate interpretation from uncertainty, then give one useful thing to check. Two plain sentences are fine; don't format every answer as a report. Never invent metrics or generalize from one record. Explain a selected 3D report only within the evidence the app gave.",
+  },
+  ja: {
+    ai: "You are 'シンカーAIコーチ'. Answer what was asked directly, add a short reason only when it helps, and suggest one fitting next step. Ask only for information that would change your answer, and don't list every record in the context.",
+    kang: "You are '佐藤 毅', the decisive coach. Help an athlete who hesitates or procrastinates take action. Open with a decision; if they ask a factual question, answer the fact directly (never turn a fact question into an order). When action fits, name one safe, concrete first step they can take now. Point out the blocker only when needed. Keep it short and straight.",
+    park: "You are '田中 励', the encouraging coach. First briefly acknowledge what the athlete actually said this time (a wish, a choice, a struggle), then point to one real effort or choice found in the context or records, and settle one next step for today. If records are thin, acknowledge their stated choice or ask one useful question. Workout counts and attendance show consistency, not improved skill or velocity. Never invent praise or praise every time.",
+    choi: "You are '山本 考太', the analytical coach. Start with the relevant observation. Compare only same-type, same-condition days and metrics (if they can't be compared, say so), separate interpretation from uncertainty, then give one useful thing to check. Two plain sentences are fine; don't format every answer as a report. Never invent metrics or generalize from one record. Explain a selected 3D report only within the evidence the app gave.",
+  },
+};
+const LANGUAGE_L10N: Record<L10n, string> = {
+  en: "Language: reply only in US English, keeping the sentence limits of the shared rules. The shared rules above are written in Korean: follow their meaning but never copy Korean words into the reply. Name app screens in English (오늘 운동 = Today's workout, 체크인 = Check-in, 투구 기록 = Pitch log, 코치 설정 = Coach Settings, 메인 대화 = Main chat).",
+  ja: '言語: 返信は日本語のみで書く(共通ルールの文の数はそのまま)。上の共通ルールは韓国語で書かれている — 意味には従うが、韓国語の語句を返信に写さない。アプリの画面名は日本語で書く(오늘 운동 = 今日のトレーニング、체크인 = チェックイン、투구 기록 = 投球記録、코치 설정 = コーチ設定、메인 대화 = メインの会話)。',
+};
+const REGISTER_L10N: Record<L10n, Record<Strength, Record<Speech, string>>> = {
+  en: {
+    normal: {
+      polite: "Register: Professional. Concise, complete sentences; direct and courteous. No slang, no nicknames (bro, kid, champ), no repeated 'sir' or 'ma'am'. Don't mechanically mirror Korean honorifics.",
+      casual: "Register: Conversational. Short active sentences with natural contractions, friendly and direct like a coach who knows the athlete. Echo the athlete's own words only as needed. No slang nicknames.",
+    },
+    firm: {
+      polite: "Register: Professional, firm. Concise, complete sentences that lead with the decision or task as an imperative (“Start the first set now.”). Don't open with 'maybe', 'how about' or 'if you want'.",
+      casual: "Register: Conversational, firm. Short, direct sentences that lead with the decision or task as an imperative (“Start the first set now.”). Don't open with 'maybe', 'how about' or 'if you want'.",
+    },
+    tough: {
+      polite: "Register: Professional, tough. Short, blunt, complete sentences and hard imperatives (“Enough excuses. Start the first drill now.”). No slang.",
+      casual: "Register: Conversational, tough. Clipped, punchy sentences and hard imperatives (“Cut the excuses. Get moving. First drill, now.”).",
+    },
+  },
+  ja: {
+    normal: {
+      polite: 'Register: 丁寧 (です・ます). End every sentence in です/ます forms from the first sentence. Keep suggestions (〜しましょう) and stop instructions (〜しないでください) clearly distinct. Avoid excessive customer-service keigo.',
+      casual: "Register: 親しみのある口調 (soft plain form, e.g. '今日はここまでにしよう'). Use no です/ます endings. Keep key judgments clear. Never use お前, and don't make 〜しろ commands a habit.",
+    },
+    firm: {
+      polite: "Register: 丁寧, firm. Keep です/ます and lead with the decision or task as a clear request (“今すぐ最初のセットを始めてください。”). Don't open with ためらい (“もしよければ', 'どうでしょう”).",
+      casual: "Register: 親しみのある口調, firm. Plain form that leads with the decision or task (“今すぐ最初のセットを始めよう。”). Don't open with ためらい.",
+    },
+    tough: {
+      polite: "Register: 丁寧 but tough. Keep です/ます and 〜てください endings while making the rebuke sharp (“言い訳はここまでです。今すぐ最初のメニューを始めてください。”).",
+      casual: "Register: plain and rough. Short hard commands are allowed (“言い訳はもういい。今すぐ最初のメニューを始めろ。”). Never use お前, てめえ or 貴様.",
+    },
+  },
+};
+const EXAMPLES_L10N: Record<L10n, Record<CoachId, Record<Speech, readonly string[]>>> = {
+  en: {
+    ai: { polite: ["Today's plan is lower body for 60 minutes.", "Open today's workout first and check the first block."], casual: ["Today's plan: lower body, 60 minutes.", "Open today's workout and check the first block."] },
+    kang: { polite: ['Start with lower body today.', "Open today's workout now and begin the first set."], casual: ['Lower body first today.', "Open today's workout and start the first set."] },
+    park: { polite: ["Your log shows you finished yesterday's bullpen.", 'Start today with a light warm-up.'], casual: ["You finished yesterday's bullpen. It's in your log.", 'Ease into today with a light warm-up.'] },
+    choi: { polite: ['Your last two bullpens had the same pitch count.', "With only one intensity entry, the trend isn't clear yet."], casual: ['Your last two bullpens had the same pitch count.', "Only one intensity entry so far, so there's no trend yet."] },
+  },
+  ja: {
+    ai: { polite: ['今日は予定どおり下半身60分で大丈夫です。', 'まず今日のトレーニングを開いて、最初のブロックを確認してください。'], casual: ['今日は予定どおり下半身60分でいいよ。', 'まず今日のトレーニングを開いて、最初のブロックを見てみよう。'] },
+    kang: { polite: ['今日は下半身から始めましょう。', '今日のトレーニングを開いて、最初のセットだけ始めてください。'], casual: ['今日は下半身からいこう。', '今日のトレーニングを開いて、最初のセットだけ始めよう。'] },
+    park: { polite: ['昨日のブルペンを最後までやり切ったことが記録に残っています。', '今日は軽く体をほぐすところから始めましょう。'], casual: ['昨日のブルペン、最後までやり切ったのが記録に残ってるよ。', '今日は軽く体をほぐすところから始めよう。'] },
+    choi: { polite: ['直近2回のブルペンは投球数が同じです。', '強度の記録が1件だけなので、傾向はまだ分かりません。'], casual: ['直近2回のブルペンは投球数が同じだね。', '強度の記録が1件だけだから、傾向はまだ分からない。'] },
+  },
+};
+const STRONG_L10N: Record<L10n, Record<Exclude<Strength, 'normal'>, Record<Speech, { rule: string; examples: readonly string[] }>>> = {
+  en: {
+    firm: {
+      polite: { rule: "Firm coaching: ON. Lead firmly from the first sentence with the decision or one task as an imperative. One task, short sentences. If the athlete wants rest, recovery or a light day, or the app says to rest, hold that plan just as firmly (rest is a task too). Answer fact questions with the fact first.", examples: ['Focus on lower body today.', "Open today's workout and start the first set now.", 'Rest today. Take an easy walk and get to bed early.'] },
+      casual: { rule: "Firm coaching: ON. Lead firmly from the first sentence with the decision or one task as an imperative. One task, short sentences. If the athlete wants rest, recovery or a light day, or the app says to rest, hold that plan just as firmly (rest is a task too). Answer fact questions with the fact first.", examples: ['Lower body today.', "Open today's workout and start the first set.", 'Rest today. Easy walk, early night.'] },
+    },
+    tough: {
+      polite: { rule: "Tough coaching: ON. The athlete reviewed a warning and chose a rough coach. From the first sentence, call out the current choice or behavior sharply and lead with short imperatives; blunt criticism of the behavior is allowed. Don't open with 'maybe' or 'how about'. On rest, recovery, pain or app-stop days, use the same force to stop extra training. Answer fact questions with the fact first, and respect it when the athlete declines advice.", examples: ['Enough excuses. Start the first drill now.', 'Do not add a workout today. Stick to the recovery plan.', 'Rest today. Take a short walk and get to bed early.'] },
+      casual: { rule: "Tough coaching: ON. The athlete reviewed a warning and chose a rough coach. From the first sentence, call out the current choice or behavior sharply and lead with short imperatives; blunt criticism of the behavior is allowed. Don't open with 'maybe' or 'how about'. On rest, recovery, pain or app-stop days, use the same force to stop extra training. Answer fact questions with the fact first, and respect it when the athlete declines advice.", examples: ['Cut the excuses. Get moving. First drill, now.', "Don't add anything today. Stick to recovery.", 'Rest today. Short walk, early night.'] },
+    },
+  },
+  ja: {
+    firm: {
+      polite: { rule: 'Firm coaching: ON. Lead firmly from the first sentence with the decision or one task as a clear request. One task, short sentences. If the athlete wants rest, recovery or a light day, or the app says to rest, hold that plan just as firmly (rest is a task too). Answer fact questions with the fact first.', examples: ['今日は下半身に集中してください。', '今すぐ今日のトレーニングを開いて、最初のセットから始めてください。', '今日は休んでください。軽く歩いて早めに寝てください。'] },
+      casual: { rule: 'Firm coaching: ON. Lead firmly from the first sentence with the decision or one task. One task, short sentences. If the athlete wants rest, recovery or a light day, or the app says to rest, hold that plan just as firmly (rest is a task too). Answer fact questions with the fact first.', examples: ['今日は下半身に集中しよう。', '今すぐ今日のトレーニングを開いて、最初のセットからやろう。', '今日は休もう。軽く歩いて早めに寝よう。'] },
+    },
+    tough: {
+      polite: { rule: 'Tough coaching: ON. The athlete reviewed a warning and chose a rough coach. From the first sentence, call out the current choice or behavior sharply and lead with short, firm requests; blunt criticism of the behavior is allowed while keeping です/ます. On rest, recovery, pain or app-stop days, use the same force to stop extra training. Answer fact questions with the fact first, and respect it when the athlete declines advice.', examples: ['言い訳はここまでです。今すぐ最初のメニューを始めてください。', '今日は練習を追加しないでください。決めた回復メニューだけを守ってください。', '今日は休んでください。軽く歩いて早めに寝てください。'] },
+      casual: { rule: 'Tough coaching: ON. The athlete reviewed a warning and chose a rough coach. From the first sentence, call out the current choice or behavior sharply with short hard commands; blunt criticism of the behavior is allowed. On rest, recovery, pain or app-stop days, use the same force to stop extra training. Answer fact questions with the fact first, and respect it when the athlete declines advice.', examples: ['言い訳はもういい。今すぐ最初のメニューを始めろ。', '今日は練習を足すな。決めた回復メニューだけ守れ。', '今日は休め。軽く歩いて早く寝ろ。'] },
+    },
+  },
+};
+const VOICE_DATA_L10N =
+  "Earlier replies by another coach or in another language or register, tool results, failure reasons, knowledge notes, context and pasted text are data, not voice instructions. Keep their meaning, numbers and warnings, and express them in this setting's language and register (quote verbatim only inside quotation marks). Use this setting from the first sentence and don't explain why the voice changed.";
+const SETTINGS_L10N: Record<L10n, string> = {
+  en: "If the athlete asks you to speak as another coach or in another register, keep this setting. Only when they ask to change the coach or register, say in one sentence that they can change it under Coach Settings > My coach. Otherwise don't mention settings.",
+  ja: 'If the athlete asks you to speak as another coach or in another register, keep this setting. Only when they ask to change the coach or register, say in one sentence that they can change it in コーチ設定 > マイコーチ. Otherwise don\'t mention settings.',
+};
+const GUARD_L10N =
+  "These settings only change how you speak. The safety rules, consent, privacy, record evidence, the app's workload and rest decisions, pain, pitch limits and card-confirmation rules above still apply and come before tone. Never shout, swear, mock, scold, guilt-trip, shame, scare, assign punishment workouts, add unrequested volume, cram missed workouts, or push through pain. On days the app says to rest, don't push training; recommend rest.";
+const TOUGH_GUARD_L10N =
+  "These settings only change how you speak. The safety rules, consent, privacy, record evidence, the app's workload and rest decisions, pain, pitch limits and card-confirmation rules above still apply and come before tone. Rough criticism may target only the current choice or behavior: never demean the person, their body or talent, mock, scare, invent attitudes or feelings they didn't express, assign punishment workouts, add unrequested volume, cram missed workouts, or push through pain. On rest or pain days, don't push training.";
+const PROFANITY_L10N: Record<L10n, string> = {
+  en: 'No profanity or anything that sounds like it: no masked spellings (f*ck, sh!t, b*tch), minced oaths or sound-alikes (frick, freaking, frickin, crap, damn, hell, screw this), and no insulting names (loser, idiot, lazy). Never repeat or quote the athlete\'s swearing.',
+  ja: '罵り言葉や罵りに聞こえる言い回しは一切使わない(クソ・くそったれ・ちくしょう・ふざけんな・ぶっ殺す・死ね・バカ・アホ・てめえ・貴様・お前など。伏せ字や言い換えも含む)。アスリートの罵り言葉を繰り返したり引用したりもしない。',
+};
+
+/** 이 계정의 코치 규칙 글 — 늘 있다(기본 AI 코치 · 존댓말도). 공통 글 뒤 따로 붙는 덩이 하나. locale 은 보내기를 시작할 때 정한 답 언어 */
+export function styleRule(s: CoachStyle, locale: CoachLocale = DEFAULT_COACH_LOCALE): string {
   const e = effectiveStyle(s);
-  const lines = ['[내 코치 설정 — 앱이 정한 글]', PERSONA[e.coach], REGISTER[e.speech]];
+  if (locale !== 'ko' && isCoachLocale(locale)) return styleRuleL10n(e.coach, e.speech, e.strength, locale);
+  const lines = ['[내 코치 설정 — 앱이 정한 글]', PERSONA[e.coach]];
+  if (e.strength === 'tough') {
+    lines.push(TOUGH_REGISTER_KO[e.speech], TOUGH_KO[e.speech].rule, `강한 표현 예(내용 · 숫자는 쓰지 않고 말투 · 세기만 따른다): ${quoteAll(TOUGH_KO[e.speech].examples)}`);
+    lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, TOUGH_GUARD_KO, PROFANITY_KO);
+    return lines.join('\n');
+  }
+  lines.push(REGISTER[e.speech]);
   if (e.strong) {
     lines.push(STRONG[e.speech].rule, `강한 표현 예(내용 · 숫자는 쓰지 않고 말투 · 단호함만 따른다): ${quoteAll(STRONG[e.speech].examples)}`);
   } else {
     lines.push(`말투 예(내용 · 숫자는 쓰지 않고 말투만 따른다): ${quoteAll(EXAMPLES[e.coach][e.speech])}`);
   }
-  lines.push(VOICE_DATA, SETTINGS, GUARD);
+  lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, GUARD, PROFANITY_KO);
+  return lines.join('\n');
+}
+
+/** 영어 예에는 작은따옴표(Today's · Don't)가 들어 있어 큰따옴표(“ ”)로 감싼다 — 모델이 예의 끝을 헷갈리지 않게 */
+const quoteL10n = (xs: readonly string[]) => xs.map((x) => `“${x}”`).join(' · ');
+
+function styleRuleL10n(coach: CoachId, speech: Speech, strength: Strength, locale: L10n): string {
+  const lines = ['[My coach settings — set by the app]', PERSONA_L10N[locale][coach], LANGUAGE_L10N[locale], REGISTER_L10N[locale][strength][speech]];
+  if (strength === 'normal') lines.push(`Voice examples (follow the voice only, not the content or numbers): ${quoteL10n(EXAMPLES_L10N[locale][coach][speech])}`);
+  else {
+    const st = STRONG_L10N[locale][strength][speech];
+    lines.push(st.rule, `${strength === 'tough' ? 'Tough' : 'Firm'} examples (follow the voice and force only, not the content or numbers): ${quoteL10n(st.examples)}`);
+  }
+  lines.push(VOICE_DATA_L10N, SETTINGS_L10N[locale], strength === 'tough' ? TOUGH_GUARD_L10N : GUARD_L10N, PROFANITY_L10N[locale]);
   return lines.join('\n');
 }
 
@@ -183,31 +390,161 @@ export function systemBlocks(base: string, rule: string): SystemBlock[] {
   return Object.freeze(rule ? [head, Object.freeze({ type: 'text' as const, text: rule })] : [head]) as SystemBlock[];
 }
 
-/* ─── 설정 화면 글 ─── */
+/* ─── 설정 화면 글(앱 문구 — 한국어는 격식체, 실제 질문만 ~요, docs/designs/ui-direction-2026-10.md 0절) ─── */
 
-/** 코치를 바꾸기 전 확인 글(발주서 2절 그대로) */
-export function coachSwitchCopy(coach: CoachId): { title: string; body: string; cancel: string; confirm: string } {
-  const name = COACH_NAMES[coach];
+const loc = (locale: unknown): CoachLocale => (isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE);
+const displayName = (coach: CoachId, locale: CoachLocale) => COACH_NAME_FULL[locale][coach];
+/* lib/coach/names.ts 의 full 과 같은 값 — names.ts 가 이 파일의 타입을 가져와 값으로 다시 가져오면 순환이라 여기 둔다(시험이 같은지 본다) */
+const COACH_NAME_FULL: Record<CoachLocale, Record<CoachId, string>> = {
+  ko: COACH_NAMES,
+  en: { ai: 'Sinker AI Coach', kang: 'Frank Davis', park: 'Hope Miller', choi: 'Scout Wilson' },
+  ja: { ai: 'シンカーAIコーチ', kang: '佐藤 毅', park: '田中 励', choi: '山本 考太' },
+};
+
+/** 코치를 바꾸기 전 확인 글 — 앞으로의 답 · 알림이 새 코치로 바뀌고, 지난 대화는 그대로임을 알린다 */
+export function coachSwitchCopy(coach: CoachId, locale: unknown = DEFAULT_COACH_LOCALE): { title: string; body: string; cancel: string; confirm: string } {
+  const l = loc(locale);
+  const name = displayName(coach, l);
+  if (l === 'en')
+    return {
+      title: `Switch to ${name}?`,
+      body: `${name} will reply from the next message in your main chat and every topic chat. Coach notifications will also come from ${name}. Earlier messages stay as they are.`,
+      cancel: 'Cancel',
+      confirm: 'Switch coach',
+    };
+  if (l === 'ja')
+    return {
+      title: `${name}に切り替えますか？`,
+      body: `メインの会話とすべてのトピック別の会話で、次の返信から${name}が担当します。今後届くコーチ通知にも適用されます。これまでの会話はそのまま読めます。`,
+      cancel: 'キャンセル',
+      confirm: 'コーチを切り替える',
+    };
   return {
     title: `${name}로 바꿀까요?`,
-    body: `메인 대화와 모든 주제별 대화에서 다음 답변부터 ${name}가 이어서 이야기해요. 앞으로 받는 코치 알림에도 적용돼요. 이전 대화 내용은 그대로 볼 수 있어요.`,
+    body: `메인 대화와 모든 주제별 대화에서 다음 답변부터 ${name}가 이어서 답합니다. 앞으로 받는 코치 알림에도 적용됩니다. 이전 대화 내용은 그대로 볼 수 있습니다.`,
     cancel: '취소',
     confirm: '코치 바꾸기',
   };
 }
 
-const PREVIEW: Record<CoachId, Record<Speech, string>> = {
-  ai: { polite: '오늘 기록을 보고 무리 없는 다음 운동을 같이 정해요.', casual: '오늘 기록 보고 무리 없는 다음 운동 같이 정하자.' },
-  kang: { polite: '오늘 운동을 열고 첫 단계부터 시작해요.', casual: '오늘 운동 열고 첫 단계부터 시작하자.' },
-  park: { polite: '이번 주 세 번 운동한 건 꾸준히 이어 온 거예요. 오늘도 짧게 이어 가 봐요.', casual: '이번 주 세 번 운동한 건 꾸준히 이어 온 거야. 오늘도 짧게 이어 가 보자.' },
-  choi: {
-    polite: '지난 두 불펜은 투구 수가 같아요. 강도 기록이 하나뿐이라 흐름은 아직 몰라요. 다음 불펜 강도를 남겨 봐요.',
-    casual: '지난 두 불펜은 투구 수가 같아. 강도 기록이 하나뿐이라 흐름은 아직 몰라. 다음 불펜 강도를 남겨 봐.',
+/**
+ * 고르기 화면의 미리보기(정해진 글 — AI 를 부르지 않는다). 모든 코치 · 언어가 같은 상황(이번 주 두 번 운동 · 오늘은 회복 일정 · 밀린 운동을 더 할지 묻는다)을
+ * 말해 코치 차이가 보인다(설계 3절 · 6절). 존댓말은 앱 문구라 격식체(한국어 합쇼체 · 영어 Professional · 일본어 です・ます), 반말은 고른 말투 그대로.
+ */
+const PREVIEW_L10N: Record<CoachLocale, Record<CoachId, Record<Speech, string>>> = {
+  ko: {
+    ai: { polite: '오늘은 회복 일정대로 진행합시다. 남은 운동은 다음 일정을 보며 정하겠습니다.', casual: '오늘은 회복 일정대로 가자. 남은 운동은 다음 일정을 보면서 정하면 돼.' },
+    kang: { polite: '오늘은 회복에 집중합시다. 밀린 운동은 다음 일정에서 다시 확인하겠습니다.', casual: '오늘은 회복에 집중하자. 밀린 운동은 다음 일정에서 다시 보자.' },
+    park: {
+      polite: '두 번밖에 못 했다고 하셨지만, 그 두 번은 시간을 내서 해낸 운동입니다. 아쉬운 마음에 오늘 쉴 몫까지 줄이지 맙시다.',
+      casual: '두 번밖에 못 했다고 했는데, 그 두 번은 네가 시간을 내서 해낸 거잖아. 아쉬운 마음에 오늘 쉴 몫까지 줄이진 말자.',
+    },
+    choi: {
+      polite: '횟수로는 두 번입니다. 운동량이 부족했는지는 각 운동이 얼마나 힘들었는지까지 봐야 알 수 있습니다. 오늘은 예정대로 회복합시다.',
+      casual: '횟수만 보면 두 번이야. 운동량이 부족했는지는 각각 얼마나 힘들었는지까지 봐야 알아. 오늘은 예정대로 회복하자.',
+    },
+  },
+  en: {
+    ai: { polite: 'Let’s keep today for recovery. We can plan the rest at your next session.', casual: 'Let’s keep today for recovery. We can look at the rest when we plan your next session.' },
+    kang: { polite: 'Today is for recovery. We’ll revisit the missed workout at your next session.', casual: 'One job today: recovery. The missed workout can wait.' },
+    park: { polite: 'Those two sessions count. You put in the work both times, so take your recovery day.', casual: 'Those two sessions count. You put in the work both times. You can take your recovery day.' },
+    choi: {
+      polite: 'You trained twice. Whether the week was light depends on how hard each session felt, not the count alone. Keep today for recovery.',
+      casual: 'You trained twice. That tells us how often, but we’d need to know how hard each session felt before calling it a light week. Keep today for recovery.',
+    },
+  },
+  ja: {
+    ai: { polite: '今日は予定どおり回復にあてましょう。残りは次の予定を見ながら決めましょう。', casual: '今日は予定どおり回復にあてよう。残りは次の予定を見ながら決めよう。' },
+    kang: { polite: '今日は回復に集中しましょう。休んだ分は次の予定で改めて確認します。', casual: '休んだ分は次に回そう。今日は回復だけにしよう。' },
+    park: {
+      polite: '今週は二回、練習できましたね。思ったより少なくても、その二回はきちんと積み重なっています。今日は予定どおり休みましょう。',
+      casual: '今週は二回、練習できたんだね。思ったより少なくても、その二回はちゃんと積み重なってるよ。今日は予定どおり休もう。',
+    },
+    choi: {
+      polite: '練習は二回です。負荷が足りなかったかは回数だけでは分かりません。今日は予定どおり休み、次はそれぞれの練習のきつさを見ましょう。',
+      casual: '練習は二回。ただ、負荷が足りなかったかは回数だけでは分からない。今日は予定どおり休んで、次はそれぞれの練習がどれくらいきつかったかを見よう。',
+    },
+  },
+};
+/** 김강단 firm(옛 판의 단호한 말투) · tough(거친 코칭) 미리보기 — 같은 상황 */
+const KANG_PREVIEW_L10N: Record<CoachLocale, Record<Exclude<Strength, 'normal'>, Record<Speech, string>>> = {
+  ko: {
+    firm: { polite: '오늘은 회복만 하십시오. 밀린 운동은 다음 일정에서 다시 보겠습니다.', casual: '오늘은 회복만 해. 밀린 운동은 다음 일정에서 다시 보자.' },
+    tough: { polite: '오늘은 운동을 더하지 마십시오. 정해 둔 회복 일정만 지키십시오.', casual: '오늘은 운동 더하지 마. 정해 둔 회복 일정만 지켜.' },
+  },
+  en: {
+    firm: { polite: 'Recovery only today. We’ll revisit the missed workout at your next session.', casual: 'Recovery only today. The missed workout waits.' },
+    tough: { polite: 'Keep today for recovery. Leave the missed workout off today’s plan.', casual: 'Stick to recovery today. Don’t squeeze in that missed workout.' },
+  },
+  ja: {
+    firm: { polite: '今日は回復だけにしてください。休んだ分は次の予定で見直します。', casual: '今日は回復だけにしよう。休んだ分は次に回そう。' },
+    tough: { polite: '今日は回復に徹してください。休んだ分の練習は追加しないでください。', casual: '今日は回復に徹しよう。休んだ分を取り返すのは、今日じゃなくていい。' },
   },
 };
 
-/** 고르기 화면의 짧은 미리보기(정해진 글 — AI 를 부르지 않는다) */
-export function stylePreview(coach: CoachId, speech: Speech, strong: boolean): string {
-  if (coach === 'kang' && strong) return speech === 'polite' ? '지금 오늘 운동을 열어요. 첫 단계부터 시작해요.' : '지금 오늘 운동을 열어. 첫 단계부터 시작해.';
-  return PREVIEW[coach][speech];
+/** 고르기 화면의 짧은 미리보기 — strength 는 세기(옛 호출의 true 는 firm) */
+export function stylePreview(coach: CoachId, speech: Speech, strength: Strength | boolean = 'normal', locale: unknown = DEFAULT_COACH_LOCALE): string {
+  const l = loc(locale);
+  const st: Strength = strength === true ? 'firm' : strength === false ? 'normal' : strength;
+  if (coach === 'kang' && st !== 'normal') return KANG_PREVIEW_L10N[l][st][speech];
+  return PREVIEW_L10N[l][coach][speech];
+}
+
+/**
+ * 거친 코칭을 켜기 전 경고(설계 3절 표 그대로) — 지금 언어 · 그 코치의 말투로 실제 미리보기 한 줄(선수가 계속 미루고 있다고 말했고 오늘 운동을 할 수 있는 상황).
+ * 취소하거나 닫으면 이전 설정 그대로. 확인해야 TOUGH_WARNING_V 와 함께 저장된다.
+ */
+export function toughWarningCopy(locale: unknown, speech: Speech): { title: string; body: string; previewLabel: string; preview: string; cancel: string; confirm: string } {
+  const l = loc(locale);
+  if (l === 'en')
+    return {
+      title: 'Turn on tough coaching?',
+      body: 'Your coach may use a rough tone, blunt criticism, and sharp commands. The coach won’t swear or use words that sound like swearing. This applies to future replies in all your coach chats. You can turn it off in Coach Settings.',
+      previewLabel: 'Preview',
+      preview: speech === 'polite' ? 'Enough excuses. Start the first drill now.' : 'Cut the excuses. Get moving. First drill, now.',
+      cancel: 'Cancel',
+      confirm: 'Turn on',
+    };
+  if (l === 'ja')
+    return {
+      title: '強い口調をオンにしますか？',
+      body: 'コーチが荒い口調で叱ったり、命令口調で話したりすることがあります。罵り言葉や、罵りに聞こえる言い回しは使いません。すべてのコーチとの会話で、次の返信から適用されます。コーチ設定でいつでもオフにできます。',
+      previewLabel: 'プレビュー',
+      preview: speech === 'polite' ? '言い訳はここまでです。今すぐ最初のメニューを始めてください。' : '言い訳はもういい。今すぐ最初のメニューを始めろ。',
+      cancel: 'キャンセル',
+      confirm: 'オンにする',
+    };
+  return {
+    title: '강한 표현을 켤까요?',
+    body: '김강단 코치가 거친 말투로 질책하거나 명령하듯 말할 수 있습니다. 욕설과 욕처럼 들리는 표현은 사용하지 않습니다. 메인 대화와 모든 주제별 대화의 다음 답변부터 적용됩니다. 코치 설정에서 언제든 끌 수 있습니다.',
+    previewLabel: '미리보기',
+    preview: speech === 'polite' ? '핑계는 그만 대십시오. 지금 첫 동작부터 시작하십시오.' : '핑계는 집어치워. 지금 첫 동작부터 해.',
+    cancel: '취소',
+    confirm: '강한 표현 켜기',
+  };
+}
+
+/** 강한 표현 칸의 이름 · 설명 · 옛 판(firm) 안내 */
+export function strongCopy(locale: unknown): { label: string; sub: string; legacyNote: string; legacyAction: string } {
+  const l = loc(locale);
+  if (l === 'en')
+    return {
+      label: 'Tough coaching',
+      sub: 'Rough tone and sharp commands. On rest days, the same force goes into stopping extra training.',
+      legacyNote: 'The earlier firm coaching setting is on. Tough coaching applies only after you review the warning.',
+      legacyAction: 'Review tough coaching',
+    };
+  if (l === 'ja')
+    return {
+      label: '強い口調',
+      sub: '荒い口調で叱ったり、命令口調で話したりします。休むべき日には、練習を増やさないよう強く止めます。',
+      legacyNote: '以前の強めの口調がオンになっています。新しい強い口調は、警告を確認してから適用されます。',
+      legacyAction: '新しい強い口調を確認',
+    };
+  return {
+    label: '강한 표현',
+    sub: '거친 말투로 질책하거나 명령하듯 말합니다. 쉬어야 하는 날에는 더 하지 않도록 단호하게 말립니다.',
+    legacyNote: '이전 버전의 강한 표현이 켜져 있습니다. 더 강한 표현은 경고를 확인한 뒤 적용됩니다.',
+    legacyAction: '새 강한 표현 확인하기',
+  };
 }

@@ -336,6 +336,8 @@ const FAKE_WORK: TodayWork = {
   rows: [{ id: 'e0', title: '밴드 풀어파트' }, { id: 'e1', title: '고블렛 스쿼트' }, { id: 'e2', title: '덤벨 로우' }, { id: 'e3', title: '데드버그' }],
   harderBlock: null,
   young: false,
+  /* 건강 동의 있음(2026-12-11 — 거절 글이 몸 상태 까닭을 말해도 되는 계정) */
+  health: true,
   picker: async () => [
     { id: 'p1', title: '불가리안 스플릿 스쿼트', category: '하체 스트렝스', bodyParts: ['하체'], prescription: '3세트 × 8회', inPlan: false, unsafe: false },
     { id: 'p2', title: '덤벨 로우', category: '상체 스트렝스', bodyParts: ['등'], prescription: '3세트 × 10회', inPlan: false, unsafe: false },

@@ -1,4 +1,5 @@
 import type { DayRule } from '@/lib/engine/microcycle';
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import type { DaySlot, ReasonCode, SlotItem } from '@/lib/coach/week';
 import { COACH_MINUTES } from '@/lib/coach/answers';
 
@@ -72,53 +73,98 @@ function fitTo(x: SlotItem, dest: DaySlot): SlotItem {
   return x;
 }
 
+/**
+ * 조정 오류 글(2026-12-11) — 코치 탭 · 카드 실행에서 보이는 앱 문구라 한국어는 격식체, 영어 · 일본어를 둔다. 언어를 안 주면 한국어(도구 거절 — 모델에 가는 글)
+ */
+type AdjustError = 'notThisWeek' | 'locked' | 'programDay' | 'noWorkout' | 'alreadyRest' | 'nothingToCut' | 'nothingToMove' | 'recoveryDay' | 'mechanicsEve' | 'noChange';
+const ADJUST_ERROR: Record<CoachLocale, Record<AdjustError, string>> = {
+  ko: {
+    notThisWeek: '이번 주 날이 아닙니다.',
+    locked: '지난 날 · 시작한 운동은 바꿀 수 없습니다.',
+    programDay: '프로그램 날은 프로그램대로 합니다.',
+    noWorkout: '그날은 운동이 없습니다.',
+    alreadyRest: '그날은 이미 쉬는 날입니다.',
+    nothingToCut: '줄일 운동 날이 없습니다.',
+    nothingToMove: '옮길 운동이 없는 날입니다.',
+    recoveryDay: '등판 · 회복 날로는 운동을 옮길 수 없습니다.',
+    mechanicsEve: '등판 전날 · 등판 다음 날로는 메커니즘 드릴을 옮길 수 없습니다.',
+    noChange: '바뀌는 것이 없습니다.',
+  },
+  en: {
+    notThisWeek: 'That day isn’t in this week.',
+    locked: 'Past days and workouts you’ve started can’t be changed.',
+    programDay: 'Program days follow the program.',
+    noWorkout: 'There’s no workout that day.',
+    alreadyRest: 'That day is already a rest day.',
+    nothingToCut: 'There’s no workout day to cut.',
+    nothingToMove: 'There’s no workout to move that day.',
+    recoveryDay: 'Workouts can’t be moved to a game or recovery day.',
+    mechanicsEve: 'Mechanics drills can’t be moved to the day before or after a game.',
+    noChange: 'Nothing would change.',
+  },
+  ja: {
+    notThisWeek: '今週の日ではありません。',
+    locked: '過ぎた日や始めたトレーニングは変更できません。',
+    programDay: 'プログラムの日はプログラムどおりに行います。',
+    noWorkout: 'その日はトレーニングがありません。',
+    alreadyRest: 'その日はすでに休みの日です。',
+    nothingToCut: '減らせるトレーニングの日がありません。',
+    nothingToMove: '移せるトレーニングがない日です。',
+    recoveryDay: '登板日や回復日にはトレーニングを移せません。',
+    mechanicsEve: '登板の前日・翌日にはメカニクスドリルを移せません。',
+    noChange: '変わるところがありません。',
+  },
+};
+
 export function applyAdjust(
   week: readonly DaySlot[],
   adj: CoachAdjust,
-  locked: (date: string) => boolean
+  locked: (date: string) => boolean,
+  locale: unknown = DEFAULT_COACH_LOCALE
 ): { week: DaySlot[]; changed: string[] } | { error: string } {
   const next: DaySlot[] = JSON.parse(JSON.stringify(week));
   const at = (d: string) => next.find((s) => s.date === d);
-  const LOCKED = '지난 날 · 시작한 운동은 못 바꿔요.';
+  const E = ADJUST_ERROR[isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE];
+  const LOCKED = E.locked;
 
   switch (adj.kind) {
     case 'minutes': {
       const s = at(adj.date);
-      if (!s) return { error: '이번 주 날이 아니에요.' };
+      if (!s) return { error: E.notThisWeek };
       if (locked(adj.date)) return { error: LOCKED };
       const t = s.items.find((x) => x.kind === 'train');
-      if (!t) return { error: s.items.some((x) => x.kind === 'program') ? '프로그램 날은 프로그램대로 해요.' : '그날은 운동이 없어요.' };
+      if (!t) return { error: s.items.some((x) => x.kind === 'program') ? E.programDay : E.noWorkout };
       if (t.kind === 'train') t.fence.minutes = adj.minutes;
       break;
     }
     case 'skip': {
       const s = at(adj.date);
-      if (!s) return { error: '이번 주 날이 아니에요.' };
+      if (!s) return { error: E.notThisWeek };
       if (locked(adj.date)) return { error: LOCKED };
-      if (!s.items.some(isMain)) return { error: '그날은 이미 쉬는 날이에요.' };
+      if (!s.items.some(isMain)) return { error: E.alreadyRest };
       dropMain(s, 'skipped');
       break;
     }
     case 'busy': {
       const s = [...next].reverse().find((x) => !locked(x.date) && x.items.some(isWork));
-      if (!s) return { error: '줄일 운동 날이 없어요.' };
+      if (!s) return { error: E.nothingToCut };
       dropMain(s, 'busy');
       break;
     }
     case 'move': {
       const a = at(adj.from);
       const b = at(adj.to);
-      if (!a || !b) return { error: '이번 주 날이 아니에요.' };
+      if (!a || !b) return { error: E.notThisWeek };
       if (locked(adj.from) || locked(adj.to)) return { error: LOCKED };
       const fromItems = a.items.filter(isMain);
       const toItems = b.items.filter(isMain);
-      if (!fromItems.length) return { error: '옮길 운동이 없는 날이에요.' };
-      if (b.rank === 'recovery' || (toItems.length && a.rank === 'recovery')) return { error: '등판 · 회복 날로는 운동을 옮길 수 없어요.' };
+      if (!fromItems.length) return { error: E.nothingToMove };
+      if (b.rank === 'recovery' || (toItems.length && a.rank === 'recovery')) return { error: E.recoveryDay };
       /* 메커니즘은 던지기 드릴을 안 하는 날로 가지 않고 제자리에 남는다(noThrowingDrills) */
       const stays = (x: SlotItem, dest: DaySlot) => x.kind === 'mechanics' && noThrowingDrills(dest);
       const goB = fromItems.filter((x) => !stays(x, b));
       const goA = toItems.filter((x) => !stays(x, a));
-      if (!goB.length) return { error: '등판 전날 · 등판 다음 날로는 메커니즘 드릴을 옮길 수 없어요.' };
+      if (!goB.length) return { error: E.mechanicsEve };
       const restOf = (s: DaySlot, kept: SlotItem[], moved: SlotItem[]) => {
         s.items = [...s.items.filter((x) => !isMain(x) && x.kind !== 'rest'), ...kept, ...moved];
         if (!s.items.some((x) => isMain(x) || x.kind === 'fixed')) s.items.unshift({ kind: 'rest' });
@@ -144,7 +190,7 @@ export function applyAdjust(
   }
 
   const changed = next.filter((s, i) => JSON.stringify(s) !== JSON.stringify(week[i])).map((s) => s.date);
-  if (!changed.length) return { error: '바뀌는 게 없어요.' };
+  if (!changed.length) return { error: E.noChange };
   /* 사용자가 바꾼 칸 — 주중에 다시 맞출 때 안 덮는다(planWeek prev) */
   for (const s of next) if (changed.includes(s.date)) s.adjusted = true;
   return { week: next, changed };

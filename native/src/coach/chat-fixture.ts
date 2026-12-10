@@ -1,3 +1,5 @@
+import type { CoachAiConsentCopy } from '@/lib/coach/ai-consent';
+import type { CoachLocale } from '@/lib/coach/locale';
 import type { CoachChatData } from './chat-cache';
 
 /**
@@ -12,30 +14,55 @@ export type CoachFixture = 'empty' | 'history';
  * local-save-fail: local 과 같고, 코치 설정의 첫 저장만 신호 끊김처럼 실패한다(다시 시도는 된다 — 2026-12-09 내 코치 확인용)
  * local-stale-main: local 과 같고, 메인에 처음 보낼 때 다른 기기에서 AI 를 껐다 켠 것처럼 메인이 새 번호가 된다(R2)
  * local-many: 오래된 메인 + 더 새 주제 대화 205개(R2 — 목록 상한 200 안에 메인 자리)
+ * local-legacy: local 과 같고, 김강단 코치 + 예전 판의 강한 표현(거친 코칭 경고 확인 전 — 2026-12-11 '다시 확인' 줄)
+ * local-tough: local 과 같고, 김강단 코치 거친 코칭을 확인했고 시간 알림이 켜져 있다(다른 시간대 · 거친 잠금 화면 문구를 고를 수 있음)
  */
-export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit' | 'local-save-fail' | 'local-stale-main' | 'local-many';
-const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit', 'local-save-fail', 'local-stale-main', 'local-many'];
+export type CoachLocal = 'local' | 'local-empty' | 'local-consent' | 'local-limit' | 'local-save-fail' | 'local-stale-main' | 'local-many' | 'local-legacy' | 'local-tough';
+const LOCALS: readonly string[] = ['local', 'local-empty', 'local-consent', 'local-limit', 'local-save-fail', 'local-stale-main', 'local-many', 'local-legacy', 'local-tough'];
 
 const dev = () => typeof __DEV__ !== 'undefined' && __DEV__;
 export const coachFixtureOf = (param: string | undefined): CoachFixture | null => (dev() && (param === 'empty' || param === 'history') ? param : null);
 export const coachLocalOf = (param: string | undefined): CoachLocal | null => (dev() && param && LOCALS.includes(param) ? (param as CoachLocal) : null);
 
-const CONSENT = {
-  version: 'fixture',
-  title: '시험 대화',
-  to: '-',
-  when: '-',
-  items: '-',
-  notSent: '-',
-  purpose: '-',
-  retention: '-',
-  refusal: '-',
-} as unknown as CoachChatData['consent'];
+/** 시험 동의 글(2026-12-11) — 서버처럼 요청 언어로. 한국어는 앱 문구 규칙(격식체). 이 기기 코치(chat-fixture-local.ts)도 같은 글 */
+const FIXTURE_CONSENT: Record<CoachLocale, Omit<CoachAiConsentCopy, 'version'>> = {
+  ko: {
+    title: 'AI 코치 대화 · 국외 이전 동의(시험)',
+    to: '시험용 — 이 기기 안의 코치(서버로 보내지 않습니다)',
+    when: '보내기를 누를 때',
+    items: '적은 글',
+    notSent: '이름 · 연락처',
+    purpose: '시험 대화',
+    retention: '앱을 끄면 사라집니다.',
+    refusal: '동의하지 않으면 AI 대화를 쓸 수 없습니다.',
+  },
+  en: {
+    title: 'AI coach chat · cross-border transfer consent (test)',
+    to: 'Test only — the coach on this device (nothing is sent to a server)',
+    when: 'When you tap Send',
+    items: 'What you type',
+    notSent: 'Name · contact details',
+    purpose: 'Test chat',
+    retention: 'Cleared when the app closes.',
+    refusal: 'Without consent, AI chat isn’t available.',
+  },
+  ja: {
+    title: 'AIコーチとの会話 · 国外移転への同意(テスト)',
+    to: 'テスト用 — この端末内のコーチ(サーバーには送信しません)',
+    when: '送信を押したとき',
+    items: '入力した文',
+    notSent: '名前 · 連絡先',
+    purpose: 'テスト会話',
+    retention: 'アプリを閉じると消えます。',
+    refusal: '同意しない場合、AIとの会話は使えません。',
+  },
+};
+export const fixtureConsent = (locale: CoachLocale, version = 'fixture'): CoachAiConsentCopy => ({ version, ...(FIXTURE_CONSENT[locale] ?? FIXTURE_CONSENT.ko) });
 
 const msg = (id: string, role: 'user' | 'coach', text: string): CoachChatData['messages'][number] =>
   ({ id, role, text, adjusts: [], goal: null, act: null, cards: [] }) as CoachChatData['messages'][number];
 
-export function coachFixtureChat(kind: CoachFixture): CoachChatData {
+export function coachFixtureChat(kind: CoachFixture, locale: CoachLocale = 'ko'): CoachChatData {
   const messages =
     kind === 'empty'
       ? []
@@ -47,7 +74,7 @@ export function coachFixtureChat(kind: CoachFixture): CoachChatData {
           msg('fx-5', 'user', '요즘 나 어때?'),
           msg('fx-6', 'coach', '이번 주 투구 수는 지난주와 비슷하고, 체크인 컨디션은 조금 올랐어요. 지금 흐름이면 일정대로 가도 좋아요.'),
         ];
-  return { ok: true, consented: true, consent: CONSENT, block: null, left: 20, messages, unreadIds: [], nudges: true } as CoachChatData;
+  return { ok: true, consented: true, consent: fixtureConsent(locale), block: null, left: 20, messages, unreadIds: [], nudges: true } as CoachChatData;
 }
 
 /*
@@ -64,7 +91,14 @@ export const onCoachLocalReset = (f: (scene: CoachLocal) => void): (() => void) 
 export const rememberCoachFixture = (f: CoachFixture | CoachLocal | null): void => {
   if (!f || f === stickyFixture) return;
   stickyFixture = f;
-  if (LOCALS.includes(f)) localResets.forEach((r) => r(f as CoachLocal));
+  /* 화면이 그리는 중(useState 초기값)에 불려도 다른 화면 상태를 그 자리에서 바꾸지 않게 그리기가 끝난 뒤에 알린다 —
+     이 기기 코치의 응답은 모두 잠깐 기다린 뒤 상태를 읽어(chat-fixture-local wait) 첫 불러오기도 새 장면을 본다 */
+  if (LOCALS.includes(f)) {
+    const scene = f as CoachLocal;
+    queueMicrotask(() => {
+      if (stickyFixture === scene) localResets.forEach((r) => r(scene));
+    });
+  }
 };
 export const devCoachFixture = (): CoachFixture | CoachLocal | null => (dev() ? stickyFixture : null);
 /** 지금 이 기기 코치로 도나(개발 빌드에서 local 시험을 연 뒤) */
@@ -73,5 +107,10 @@ export const devCoachLocal = (): CoachLocal | null => {
   return f && LOCALS.includes(f) ? (f as CoachLocal) : null;
 };
 
-/** 시험 대화에서 보낸 글의 답 — 화면 안에서만 */
-export const coachFixtureReply = (said: string): string => `시험 대화예요. "${said.slice(0, 40)}" 잘 받았어요. 실제 앱에서는 코치가 여기에 답해요.`;
+/** 시험 대화에서 보낸 글의 답 — 화면 안에서만(앱 언어로, 한국어는 격식체) */
+export function coachFixtureReply(said: string, locale: CoachLocale = 'ko'): string {
+  const quote = said.slice(0, 40);
+  if (locale === 'en') return `This is a test chat. Received "${quote}". In the real app, your coach replies here.`;
+  if (locale === 'ja') return `テスト会話です。「${quote}」を受け取りました。実際のアプリではここにコーチが返信します。`;
+  return `시험 대화입니다. "${quote}" 잘 받았습니다. 실제 앱에서는 코치가 여기에 답합니다.`;
+}

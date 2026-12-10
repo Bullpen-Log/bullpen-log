@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { loadDiscomfortAsk } from '@/app/actions/coach';
 import { loadMe } from '~/pitch/api';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, CONTROL, SURFACE, TYPE, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { Press } from '~/shell/press';
+import { coachCopy } from './i18n';
 
 type Ask = Extract<Awaited<ReturnType<typeof loadDiscomfortAsk>>, { ok: true }>;
 
@@ -15,6 +17,7 @@ type Ask = Extract<Awaited<ReturnType<typeof loadDiscomfortAsk>>, { ok: true }>;
  * 힘듦을 고른 뒤에만 그린다(그날 기록 줄에 붙여서 — 부르는 쪽 workout-done.tsx).
  */
 export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette }) {
+  const t = coachCopy(useAppCoachLocale());
   const [ask, setAsk] = useState<Ask | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [state, setState] = useState<'open' | 'saving' | 'saved' | 'skipped'>('open');
@@ -41,7 +44,7 @@ export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette 
     return (
       <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
         <Text style={[TYPE.body, { color: c.ink }]}>
-          {picked.size ? `불편했던 동작 ${picked.size}개를 남겼어요. 다음 운동에서 뒤로 미룰게요.` : '불편했던 동작 없음으로 남겼어요.'}
+          {picked.size ? t.discomfortSaved(picked.size) : t.discomfortNone}
         </Text>
       </View>
     );
@@ -52,11 +55,11 @@ export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette 
     try {
       const r = await rpc<{ ok: true } | { error: string }>('coach.saveDiscomfort', sessionId, ids);
       if ('error' in r) {
-        setErr(r.error ?? '다시 눌러 주세요.');
+        setErr(r.error ?? t.discomfortRetry);
         setState('open');
       } else setState('saved');
     } catch {
-      setErr('신호가 약해요. 다시 눌러 주세요.');
+      setErr(t.weakTap);
       setState('open');
     }
   };
@@ -70,8 +73,8 @@ export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette 
 
   return (
     <View style={[st.box, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[TYPE.card, { color: c.ink }]}>불편했던 동작이 있었나요?</Text>
-      <Text style={[TYPE.sub, { color: c.muted }]}>고르면 다음 운동에서 뒤로 미뤄요. 계속 아프면 전문가와 상의해 주세요.</Text>
+      <Text style={[TYPE.card, { color: c.ink }]}>{t.discomfortTitle}</Text>
+      <Text style={[TYPE.sub, { color: c.muted }]}>{t.discomfortSub}</Text>
       <View style={st.chips}>
         {ask.items.map((x) => {
           const on = picked.has(x.id);
@@ -90,11 +93,11 @@ export function DiscomfortAsk({ sessionId, c }: { sessionId: string; c: Palette 
       </View>
       {err ? <Text style={[TYPE.sub, { color: c.danger }]}>{err}</Text> : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <ActionButton label="없었어요" tone="secondary" disabled={state === 'saving'} onPress={() => void save([])} style={{ flex: 1 }} />
-        <ActionButton label="남기기" busy={state === 'saving'} disabled={!picked.size} onPress={() => void save([...picked])} style={{ flex: 1 }} />
+        <ActionButton label={t.discomfortNo} tone="secondary" disabled={state === 'saving'} onPress={() => void save([])} style={{ flex: 1 }} />
+        <ActionButton label={t.discomfortSave} busy={state === 'saving'} disabled={!picked.size} onPress={() => void save([...picked])} style={{ flex: 1 }} />
       </View>
       <Press accessibilityRole="button" onPress={() => setState('skipped')} style={st.skip}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>건너뛰기</Text>
+        <Text style={[TYPE.sub, { color: c.muted }]}>{t.discomfortSkip}</Text>
       </Press>
     </View>
   );

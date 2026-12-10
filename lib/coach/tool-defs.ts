@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { applyAdjust, readAdjust, type CoachAdjust } from '@/lib/coach/adjust';
-import { ACT_LOG_TYPES, OPEN_LABEL, sanitizeAct } from '@/lib/coach/act';
-import { WEEKDAY_LABELS, slotLine } from '@/lib/coach/answers';
+import { ACT_LOG_TYPES, openLabelOf, sanitizeAct } from '@/lib/coach/act';
 import { sanitizeGoal, type GoalOffer } from '@/lib/coach/goal';
 import { scrubNames } from '@/lib/coach/ai-prompt';
-import { weekdayOf, type DaySlot } from '@/lib/coach/week';
+import type { DaySlot } from '@/lib/coach/week';
 import type { CoachCard } from '@/lib/coach/card';
+import { cardCopyOf, cardSlotLine, type CardCopy } from '@/lib/coach/card-copy';
+import type { CoachLocale } from '@/lib/coach/locale';
+import { withJosa } from '@/lib/korean';
 import { THROW_PLANS, WORKOUT_KINDS } from '@/lib/checkin';
 import { GOAL_FOCUSES, TRAINING_LEVEL_NAMES } from '@/lib/report/personalize';
 import { ALWAYS_OWNED, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
@@ -20,8 +22,11 @@ import type { Capability } from '@/lib/release-access';
  * 도구 목록은 모든 사용자 · 모든 마디가 같다(캐시가 tools → system 순서로 걸린다). 쓸 수 없는 사람에게는 실행할 때 '못 써요'로 돌려준다.
  */
 
-/** 확인 재료 — 이번 주 일정 · 오늘 · 이번 말(공 수는 말한 숫자만) · 진행 중 목표가 있나 */
-export type ProposeCtx = { today: string; said: string; week: readonly DaySlot[]; locked: (date: string) => boolean; goalOpen: boolean };
+/**
+ * 확인 재료 — 이번 주 일정 · 오늘 · 이번 말(공 수는 말한 숫자만) · 진행 중 목표가 있나.
+ * locale 은 이 마디의 언어 — 카드 글(제목 · 줄 · 단추)만 그 언어로 만든다(lib/coach/card-copy.ts). 없으면 한국어(옛 호출). 실행 입력은 언어와 상관없다.
+ */
+export type ProposeCtx = { today: string; said: string; week: readonly DaySlot[]; locked: (date: string) => boolean; goalOpen: boolean; locale?: CoachLocale };
 
 export type Proposed = { card: Omit<CoachCard, 'id'> } | { refuse: string };
 
@@ -40,9 +45,9 @@ export function cardMadeText(card: Pick<CoachCard, 'title' | 'open'>): string {
   return `카드를 만들었어요(${card.title}). ${tail}`;
 }
 
-/** 카드 날 글 — 저장돼 나중에 보이므로 '오늘' 대신 날짜 */
-export function dayText(date: string): string {
-  return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일(${WEEKDAY_LABELS[weekdayOf(date)]})`;
+/** 카드 날 글 — 저장돼 나중에 보이므로 '오늘' 대신 날짜. 언어를 안 주면 한국어('11월 6일(금)') */
+export function dayText(date: string, locale?: CoachLocale): string {
+  return cardCopyOf(locale).day(date);
 }
 
 const ymd = z.string().describe('YYYY-MM-DD');
@@ -177,7 +182,7 @@ export const WRITE_DEFS = [
   {
     name: 'calendar',
     description:
-      "내 달력 일정 더하기 · 바꾸기 · 지우기 카드(오늘부터 180일 안). 팀 · 레슨 일정은 못 바꾼다. 경기 · 등판 일정은 이름에 '경기' 또는 '등판'을 넣는다(앱이 다음 등판으로 읽는다). 지우기는 앱이 한 번 더 묻는다.",
+      "내 달력 일정 더하기 · 바꾸기 · 지우기 카드(오늘부터 180일 안). 팀 · 레슨 일정은 못 바꾼다. 경기 · 등판 일정은 대화 언어와 상관없이 이름에 '경기' 또는 '등판'을 넣는다(앱이 다음 등판으로 읽는 낱말은 이 한국어뿐이다 — 예: 'Tigers 경기'). 훈련 · 레슨 · 기타 일정 이름은 선수의 언어로 적어도 된다(Practice · Lesson · 練習 · レッスン). 이름을 비우면 앱이 붙인다. 지우기는 앱이 한 번 더 묻는다.",
     input: CalendarIn,
   },
   { name: 'throw_plan', description: '오늘 등판 답(던지는 일정) 저장 카드. 오늘 체크인이 있어야 저장된다. 오늘 운동 · 투구 계획이 이 답을 읽는다.', input: ThrowPlanIn },
@@ -244,41 +249,47 @@ function proposeWeek(ctx: ProposeCtx, input: Record<string, unknown>): Proposed 
   }
   const r = applyAdjust(ctx.week, a, ctx.locked);
   if ('error' in r) return { refuse: r.error };
-  const line = (d: string) => `${dayText(d)}: ${slotLine(ctx.week.find((s) => s.date === d)!)} → ${slotLine(r.week.find((s) => s.date === d)!)}`;
+  const L = cardCopyOf(ctx.locale);
+  /* 칸 글: 한국어는 코치 탭과 같은 slotLine, 다른 언어는 카드 전용 낱말(lib/coach/card-copy.ts cardSlotLine) */
+  const line = (d: string) => L.week.slotRow(L.day(d), cardSlotLine(ctx.week.find((s) => s.date === d)!, ctx.locale), cardSlotLine(r.week.find((s) => s.date === d)!, ctx.locale));
   /* 오늘이 바뀌면 이미 만든 오늘 운동도 같이 바뀐다(app/actions/coach.ts syncTodayPlan) — 카드에서 미리 말한다 */
   const todayWorks = r.week.find((s) => s.date === ctx.today)?.items.some((x) => x.kind === 'train' || x.kind === 'program');
-  const todayLine = r.changed.includes(ctx.today) ? [todayWorks ? '오늘 운동을 이대로 다시 짜요(만든 목록이 있으면 바뀌어요)' : '오늘 만든 운동 목록은 걷어요'] : [];
-  return { card: { tool: 'change_week', title: weekTitle(a), lines: [...r.changed.map(line), ...todayLine], cta: '적용', args: { adjust: a } } };
+  const todayLine = r.changed.includes(ctx.today) ? [todayWorks ? L.week.remakeTodayLine : L.week.clearTodayLine] : [];
+  return { card: { tool: 'change_week', title: weekTitle(a, L), lines: [...r.changed.map(line), ...todayLine], cta: L.cta.apply, args: { adjust: a } } };
 }
 
-function weekTitle(a: CoachAdjust): string {
-  if (a.kind === 'minutes') return `${dayText(a.date)} 운동을 ${a.minutes}분으로`;
-  if (a.kind === 'skip') return `${dayText(a.date)} 운동 쉬기`;
-  if (a.kind === 'move') return `${dayText(a.from)} 운동을 ${dayText(a.to)}에 하기`;
-  return '이번 주 운동 날 하나 줄이기';
+function weekTitle(a: CoachAdjust, L: CardCopy): string {
+  if (a.kind === 'minutes') return L.week.minutesTitle(L.day(a.date), a.minutes);
+  if (a.kind === 'skip') return L.week.skipTitle(L.day(a.date));
+  if (a.kind === 'move') return L.week.moveTitle(L.day(a.from), L.day(a.to));
+  return L.week.busyTitle;
 }
 
 function proposeGoal(ctx: ProposeCtx, input: Record<string, unknown>): Proposed {
   const p = sanitizeGoal(noNull(input), ctx.today);
   if (!p) return { refuse: '목표로 정할 수 없어요(확인할 날은 오늘부터 14일 안, 몸 상태 · 통증은 목표가 아니에요).' };
+  const L = cardCopyOf(ctx.locale);
   if (p.kind === 'drop') {
     if (!ctx.goalOpen) return { refuse: '지울 목표가 없어요.' };
-    return { card: { tool: 'goal', title: '정한 목표 지우기', lines: [], cta: '지우기', args: { offer: p satisfies GoalOffer } } };
+    return { card: { tool: 'goal', title: L.goal.dropTitle, lines: [], cta: L.cta.delete, args: { offer: p satisfies GoalOffer } } };
   }
   if (scrubNames(p.what) !== p.what) return { refuse: '다른 기관 이름은 목표에 넣지 않아요.' };
-  const when = `${dayText(p.checkOn)}${p.trigger ? ` ${p.trigger}` : ''}에 어땠는지 물어볼게요`;
-  return { card: { tool: 'goal', title: `목표 정하기: ${p.what}`, lines: [when], cta: '정하기', args: { offer: p satisfies GoalOffer } } };
+  /* 목표 글(what)은 선수가 정한 말 그대로 — 저장 값(args.offer)도 그대로, 때(불펜 · 라이브 · 경기)만 보이는 이름으로 */
+  const when = L.goal.askLine(L.day(p.checkOn), p.trigger ? L.labels.trigger[p.trigger] : null);
+  return { card: { tool: 'goal', title: L.goal.setTitle(p.what), lines: [when], cta: L.cta.set, args: { offer: p satisfies GoalOffer } } };
 }
 
 function proposeLog(ctx: ProposeCtx, input: Record<string, unknown>): Proposed {
   const a = sanitizeAct({ kind: 'log', ...input }, ctx.today, ctx.said);
   if (a?.kind !== 'log') return { refuse: '초안을 만들 수 없어요(날짜는 오늘부터 6일 전까지, 종류는 캐치볼 · 불펜 · 라이브 · 경기).' };
+  const L = cardCopyOf(ctx.locale);
   return {
     card: {
       tool: 'draft_pitch_log',
-      title: `투구 기록 초안: ${dayText(a.date)} ${a.type}${a.count ? ` ${a.count}구` : ''}`,
-      lines: ['눌러서 확인하고 저장해 주세요'],
-      cta: '초안 열기',
+      title: L.log.title(L.day(a.date), L.labels.logType[a.type], a.count),
+      lines: [L.log.reviewLine],
+      cta: L.cta.openDraft,
+      /* 앱이 기록 화면을 채우는 값 — 종류는 저장 값(한국어) 그대로 */
       open: { kind: 'log', date: a.date, type: a.type, count: a.count },
     },
   };
@@ -287,7 +298,7 @@ function proposeLog(ctx: ProposeCtx, input: Record<string, unknown>): Proposed {
 function proposeOpen(ctx: ProposeCtx, input: Record<string, unknown>): Proposed {
   const a = sanitizeAct({ kind: 'open', ...input }, ctx.today, ctx.said);
   if (a?.kind !== 'open') return { refuse: '열 수 없는 화면이에요.' };
-  return { card: { tool: 'open_screen', title: OPEN_LABEL[a.screen], lines: [], cta: '열기', open: { kind: 'screen', screen: a.screen } } };
+  return { card: { tool: 'open_screen', title: openLabelOf(a.screen, ctx.locale), lines: [], cta: cardCopyOf(ctx.locale).cta.open, open: { kind: 'screen', screen: a.screen } } };
 }
 
 
@@ -305,9 +316,24 @@ export type TodayWork = {
   harderBlock: string | null;
   /** 만 16세 미만 — 양을 늘리지 않는다 */
   young: boolean;
+  /**
+   * 이 마디의 건강정보 동의 — 거절 글(모델에게 가는 글)이 몸 상태 · 통증 까닭을 말할지 정한다. 없으면(false) 막기는 그대로 두고 까닭 없이 알린다
+   * (몸에 안 맞는 운동 · 양 늘리기 막힘 — harderBlock 글도 싣지 않는다)
+   */
+  health: boolean;
+  /** 이 마디의 언어 — 카드 글만 그 언어로(lib/coach/card-copy.ts). 없으면 한국어. 서버 도구(lib/coach/tools.ts)는 마디 언어를 먼저 쓴다 */
+  locale?: CoachLocale;
   /** 오늘 더할 수 있는 후보(오늘 장비 · 몸 상태로 앱이 고른 것) — 처음 부를 때만 읽는다 */
   picker: () => Promise<TodayPick[]>;
 };
+
+/**
+ * 거절 글(모델에게 가는 글 — 앱 화면에 보이지 않는다). 건강 동의가 없으면 몸 상태 · 통증 · 재활 같은 까닭을 싣지 않는다(2026-12-11 동의 감사 —
+ * 도구 결과는 모델에 간다). 성장기는 나이 띠만 말하고 기준 나이(만 16세)는 싣지 않는다 — 기준을 말하면 나이를 더 좁혀 알린다.
+ */
+const YOUTH_NO_HARDER = '성장기라 앱이 운동량을 늘리지 않아요.';
+const HARDER_BLOCKED = '오늘은 앱이 운동량을 늘리지 않는 날이에요(까닭은 앱 화면에서 확인).';
+const notToday = (title: string, health: boolean) => `${withJosa(title, '은/는')} ${health ? '오늘 몸 상태에는' : '오늘은'} 권하지 않아요.`;
 
 /** 이름 맞추기 — 띄어쓰기 · 대소문자 무시. 꼭 같은 것 먼저, 아니면 하나만 걸리는 일부 */
 export const norm = (t: string) => t.replace(/\s+/g, '').toLowerCase();
@@ -325,36 +351,41 @@ export async function proposeToday(w: TodayWork | undefined, input: Record<strin
   if (!w) return { refuse: '지금은 오늘 운동을 바꿀 수 없어요.' };
   if (w.started) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };
   if (!w.checkedIn) return { refuse: '오늘 체크인을 먼저 해야 운동을 짤 수 있어요.' };
-  const remake = '오늘 운동을 다시 짜요(목록이 조금 바뀔 수 있어요)';
+  const L = cardCopyOf(w.locale);
+  const card = (title: string, lines: string[], args: Record<string, unknown>) => ({ card: { tool: 'change_today', title, lines, cta: L.cta.apply, args } });
+  const remake = L.today.remakeLine;
   const k = input.kind;
-  if (k === 'lighter') return { card: { tool: 'change_today', title: '오늘 운동 가볍게', lines: ['본운동을 한 세트씩 줄이고 무게는 올리지 않아요', remake], cta: '적용', args: { kind: 'lighter' } } };
+  if (k === 'lighter') return card(L.today.lighterTitle, [L.today.lighterLine, remake], { kind: 'lighter' });
   if (k === 'harder') {
-    if (w.young) return { refuse: '성장기(만 16세 미만)는 앱이 운동량을 늘리지 않아요.' };
-    if (w.harderBlock) return { refuse: `오늘은 늘리지 않아요: ${w.harderBlock}` };
-    return { card: { tool: 'change_today', title: '오늘 운동 양 늘리기', lines: ['본운동을 한 세트씩 늘려요(다섯 세트까지)', '오늘 빠진 운동 · 강도 상한은 그대로예요', remake], cta: '적용', args: { kind: 'harder' } } };
+    if (w.young) return { refuse: YOUTH_NO_HARDER };
+    if (w.harderBlock) return { refuse: w.health ? `오늘은 늘리지 않아요: ${w.harderBlock}` : HARDER_BLOCKED };
+    return card(L.today.harderTitle, [L.today.harderLine, L.today.harderKeepLine, remake], { kind: 'harder' });
   }
   if (k === 'focus') {
     const f = GOAL_FOCUSES.find((x) => x.label === input.focus || x.key === input.focus);
     if (!f) return { refuse: '부위는 하체 · 상체 · 상체 밀기 · 상체 당기기 중 하나예요.' };
-    return { card: { tool: 'change_today', title: `오늘 운동을 ${f.label} 위주로`, lines: ['오늘 고른 부위로 다시 짜요(몸 상태가 먼저예요)', remake], cta: '적용', args: { kind: 'focus', focus: f.key } } };
+    return card(L.today.focusTitle(L.labels.focus[f.key]), [L.today.focusLine, remake], { kind: 'focus', focus: f.key });
   }
   if (k === 'workout') {
     const kind = WORKOUT_KINDS.find((x) => x.name === input.workout);
     if (!kind) return { refuse: '운동 종류는 파워 · 웨이트 · 회복 중 하나예요.' };
-    return { card: { tool: 'change_today', title: `오늘 운동 종류: ${kind.name}`, lines: [kind.desc, remake], cta: '적용', args: { kind: 'workout', workout: kind.name } } };
+    /* 실행 값은 한국어 이름 그대로(앱 공통 표 · 서버가 다시 읽는다), 보이는 이름 · 설명만 그 언어로 */
+    const shown = L.labels.workout[kind.name];
+    return card(L.today.workoutTitle(shown.name), [shown.desc, remake], { kind: 'workout', workout: kind.name });
   }
   const out = k === 'remove' || k === 'swap' ? byName(w.rows, input.exercise as string | null) : null;
   if ((k === 'remove' || k === 'swap') && !out) return { refuse: '오늘 목록에서 그 운동을 못 찾았어요. 목록에 있는 이름 그대로 주세요.' };
-  if (k === 'remove') return { card: { tool: 'change_today', title: `${out!.title} 빼기`, lines: ['오늘 목록에서 빼요(이미 한 표시도 지워요)'], cta: '적용', args: { kind: 'remove', id: out!.id } } };
+  if (k === 'remove') return card(L.today.removeTitle(out!.title), [L.today.removeLine], { kind: 'remove', id: out!.id });
   if (k !== 'add' && k !== 'swap') return { refuse: '바꿀 거리 모양이 틀렸어요.' };
   if (!w.rows.length) return { refuse: '오늘 운동을 먼저 만들어야 운동을 더하거나 바꿀 수 있어요.' };
   const want = byName((await w.picker()).filter((p) => !p.inPlan), (k === 'add' ? input.exercise : input.with) as string | null);
   if (!want) return { refuse: '오늘 더할 수 있는 후보에서 그 운동을 못 찾았어요(find_exercises 로 찾은 이름을 주세요).' };
-  if (want.unsafe) return { refuse: `${want.title}은 오늘 몸 상태에는 권하지 않아요.` };
-  const rx = want.prescription ? [`${want.title}: ${want.prescription}`] : [];
+  if (want.unsafe) return { refuse: notToday(want.title, w.health) };
+  /* 운동 이름 · 처방 글은 앱 라이브러리 자료 그대로 */
+  const rx = want.prescription ? [L.today.rxRow(want.title, want.prescription)] : [];
   return k === 'add'
-    ? { card: { tool: 'change_today', title: `${want.title} 더하기`, lines: rx, cta: '적용', args: { kind: 'add', id: want.id } } }
-    : { card: { tool: 'change_today', title: `${out!.title} → ${want.title}`, lines: [`${out!.title}을 빼고 넣어요`, ...rx], cta: '적용', args: { kind: 'swap', out: out!.id, in: want.id } } };
+    ? card(L.today.addTitle(want.title), rx, { kind: 'add', id: want.id })
+    : card(L.today.swapTitle(out!.title, want.title), [L.today.swapLine(out!.title, want.title), ...rx], { kind: 'swap', out: out!.id, in: want.id });
 }
 
 /** 순수 확인 — change_today 는 오늘 판 · 후보가 필요해 서버(lib/coach/tools.ts proposeToday)가 한다 */
@@ -388,26 +419,35 @@ export function addCard(cards: CoachCard[], card: Omit<CoachCard, 'id'>, max: nu
 
 /* ───────────── 4단계 카드 글(순수 — 확인 재료는 서버가 읽어 넘긴다) ───────────── */
 
-/** 일정 이름 → 종류(read_calendar 와 같은 판정 — AI 는 이름 대신 종류로 일정을 가리킨다) */
+/**
+ * 일정 이름 → 종류(read_calendar 와 같은 판정 — AI 는 이름 대신 종류로 일정을 가리킨다). 레슨 · 훈련은 영어 · 일본어 이름도 읽는다
+ * (영어 · 일본어 선수가 적은 이름 · 앱이 그 언어로 붙인 이름 — card-copy.ts calendarDefaultName — 을 다시 찾아 바꾸고 지우게).
+ * 경기만은 앱 전체가 다음 등판으로 읽는 판정(lib/calendar-event.ts isOutingTitle, 한국어 낱말 셋) 그대로다 — 여기서만 'Game'을 경기로 읽으면
+ * 카드는 경기로 저장하는데 트레이닝 엔진은 등판으로 못 읽는다.
+ */
+const LESSON_TITLE = /레슨|lesson|レッスン/i;
+const PRACTICE_TITLE = /훈련|연습|practice|training|練習|トレーニング/i;
 export const calendarKindOf = (title: string): (typeof CALENDAR_KINDS)[number] =>
-  isOutingTitle(title) ? '경기' : /레슨/.test(title) ? '레슨' : /훈련|연습/.test(title) ? '훈련' : '기타';
+  isOutingTitle(title) ? '경기' : LESSON_TITLE.test(title) ? '레슨' : PRACTICE_TITLE.test(title) ? '훈련' : '기타';
 
 const CAL_AHEAD = 180;
 const shiftDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const inCalRange = (d: string, today: string) => d >= today && d <= shiftDay(today, CAL_AHEAD);
 
 type CalRow = { id: string; date: string; title: string; time: string | null };
-const OUTING_LINE = '경기 · 등판 일정은 이번 주 일정 · 투구 계획이 읽어요';
 
 /**
  * 달력 카드 — rows 는 그날(change · delete 의 date) 내 일정. 카드 제목에는 원래 일정 이름을 안 넣는다(이름은 AI 에게 안 보낸다 —
- * 도구 결과가 카드 제목을 돌려준다). 이름은 사용자만 보는 줄에.
+ * 도구 결과가 카드 제목을 돌려준다). 이름은 사용자만 보는 줄에. 일정 이름 · 시각은 자료 그대로, 종류 · 날짜만 그 언어로.
  */
-export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[]): Proposed {
+export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[], locale?: CoachLocale): Proposed {
   const i = input as { kind: 'add' | 'change' | 'delete'; date: string; eventKind: (typeof CALENDAR_KINDS)[number]; title: string | null; time: string | null; newDate: string | null };
   if (!inCalRange(i.date, today) || (i.newDate && !inCalRange(i.newDate, today))) return { refuse: `오늘부터 ${CAL_AHEAD}일 안의 날만 돼요.` };
+  const L = cardCopyOf(locale);
+  const kind = L.labels.calendarKind[i.eventKind];
   if (i.kind === 'add') {
-    const title = (i.title ?? i.eventKind).trim();
+    /* 이름이 없으면 앱이 붙인다 — 카드에 보이는 이름이 곧 달력에 남는 이름. 경기는 등판으로 읽히는 낱말이 한국어뿐이라 어느 언어든 '경기' */
+    const title = (i.title ?? (i.eventKind === '경기' ? '경기' : L.labels.calendarDefaultName[i.eventKind])).trim();
     const clean = cleanEvent({ date: i.date, title, time: i.time }, today);
     if (!clean.ok) return { refuse: clean.error };
     if (calendarKindOf(title) !== i.eventKind)
@@ -416,9 +456,9 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
     return {
       card: {
         tool: 'calendar',
-        title: `${dayText(i.date)} ${i.eventKind} 일정 더하기`,
-        lines: [`이름: ${title}${i.time ? ` · ${i.time}` : ''}`, ...(i.eventKind === '경기' ? [OUTING_LINE] : [])],
-        cta: '더하기',
+        title: L.calendar.addTitle(L.day(i.date), kind),
+        lines: [L.calendar.nameRow(title, i.time), ...(i.eventKind === '경기' ? [L.calendar.outingLine] : [])],
+        cta: L.cta.add,
         args: { kind: 'add', date: i.date, title, time: i.time },
       },
     };
@@ -431,10 +471,10 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
     return {
       card: {
         tool: 'calendar',
-        title: `${dayText(i.date)} ${i.eventKind} 일정 지우기`,
-        lines: [`이름: ${row.title}${row.time ? ` · ${row.time}` : ''}`],
-        cta: '지우기',
-        confirm: '이 일정을 지울까요?',
+        title: L.calendar.deleteTitle(L.day(i.date), kind),
+        lines: [L.calendar.nameRow(row.title, row.time)],
+        cta: L.cta.delete,
+        confirm: L.confirm.deleteEvent,
         args: { kind: 'delete', id: row.id },
       },
     };
@@ -443,42 +483,48 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
   const clean = cleanEvent(next, today);
   if (!clean.ok) return { refuse: clean.error };
   if (scrubNames(next.title) !== next.title) return { refuse: '다른 기관 이름은 일정에 넣지 않아요.' };
-  const was = `${dayText(row.date)} ${row.title}${row.time ? ` ${row.time}` : ''}`;
-  const now = `${dayText(next.date)} ${next.title}${next.time ? ` ${next.time}` : ''}`;
+  const was = L.calendar.eventRow(L.day(row.date), row.title, row.time);
+  const now = L.calendar.eventRow(L.day(next.date), next.title, next.time);
   return {
     card: {
       tool: 'calendar',
-      title: `${dayText(i.date)} ${i.eventKind} 일정 바꾸기`,
-      lines: [`${was} → ${now}`, ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [OUTING_LINE] : [])],
-      cta: '바꾸기',
+      title: L.calendar.changeTitle(L.day(i.date), kind),
+      lines: [L.calendar.changeRow(was, now), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
+      cta: L.cta.change,
       args: { kind: 'change', id: row.id, date: next.date, title: next.title, time: next.time },
     },
   };
 }
 
-export function throwPlanCard(answer: unknown, checkedIn: boolean): Proposed {
+export function throwPlanCard(answer: unknown, checkedIn: boolean, locale?: CoachLocale): Proposed {
   const a = THROW_PLANS.find((p) => p === answer);
   if (!a) return { refuse: `등판 답은 ${THROW_PLANS.join(' · ')} 중 하나예요.` };
   if (!checkedIn) return { refuse: '오늘 체크인을 먼저 해야 등판 답이 저장돼요(open_screen checkin).' };
-  return { card: { tool: 'throw_plan', title: `오늘 등판 답: ${a}`, lines: ['오늘 운동 · 투구 계획이 이 답을 읽어요'], cta: '저장', args: { answer: a } } };
+  const L = cardCopyOf(locale);
+  /* 저장 값(args.answer)은 체크인 칩 글 그대로 — 보이는 이름만 그 언어로 */
+  return { card: { tool: 'throw_plan', title: L.throwPlan.title(L.labels.throwPlan[a]), lines: [L.throwPlan.useLine], cta: L.cta.save, args: { answer: a } } };
 }
 
-/** 트레이닝 설정 카드 — owned 는 지금 가진 장비(한 번도 안 골랐으면 빈 목록) */
-export function settingsCard(kind: 'level' | 'add_equipment' | 'remove_equipment', value: string, level: string | null, owned: readonly string[]): Proposed {
+/** 트레이닝 설정 카드 — owned 는 지금 가진 장비(한 번도 안 골랐으면 빈 목록). 장비 이름은 자료 그대로, 경력은 보이는 이름만 그 언어로 */
+export function settingsCard(kind: 'level' | 'add_equipment' | 'remove_equipment', value: string, level: string | null, owned: readonly string[], locale?: CoachLocale): Proposed {
   const v = value.trim();
-  const after = '다음에 만드는 운동부터 바뀌어요(오늘 만든 목록은 그대로)';
+  const L = cardCopyOf(locale);
+  const after = L.settings.nextLine;
   if (kind === 'level') {
     if (!TRAINING_LEVEL_NAMES.includes(v)) return { refuse: `경력은 ${TRAINING_LEVEL_NAMES.join(' · ')} 중 하나예요.` };
     if (v === level) return { refuse: '이미 그 경력이에요.' };
-    return { card: { tool: 'training_settings', title: `웨이트 경력: ${level ?? '모름'} → ${v}`, lines: [after], cta: '바꾸기', args: { kind, value: v } } };
+    /* 표에 없는 옛 경력 값은 저장된 글 그대로 보인다 */
+    const shown = (n: string) => (L.labels.level as Record<string, string>)[n] ?? n;
+    return { card: { tool: 'training_settings', title: L.settings.levelTitle(level ? shown(level) : L.labels.unknownLevel, shown(v)), lines: [after], cta: L.cta.change, args: { kind, value: v } } };
   }
   if (!(SELECTABLE_EQUIPMENT as readonly string[]).includes(v)) return { refuse: `장비는 ${SELECTABLE_EQUIPMENT.join(' · ')} 중 하나예요.` };
   /* 한 번도 안 고른 사람(빈 목록)은 앱이 모든 장비를 켠 채로 본다 — 하나만 더하면 나머지가 빠진다 */
   if (!owned.length) return { refuse: '가진 장비를 아직 안 골랐어요. 트레이닝 설정에서 한 번 골라 주세요(open_screen settings).' };
   const has = owned.includes(v);
   if (kind === 'add_equipment' ? has : !has) return { refuse: has ? '이미 가진 장비예요.' : '가진 장비에 없어요.' };
+  const add = kind === 'add_equipment';
   return {
-    card: { tool: 'training_settings', title: `가진 장비 ${kind === 'add_equipment' ? '더하기' : '빼기'}: ${v}`, lines: [after], cta: kind === 'add_equipment' ? '더하기' : '빼기', args: { kind, value: v } },
+    card: { tool: 'training_settings', title: add ? L.settings.addEquipmentTitle(v) : L.settings.removeEquipmentTitle(v), lines: [after], cta: add ? L.cta.add : L.cta.remove, args: { kind, value: v } },
   };
 }
 
@@ -488,14 +534,48 @@ export function nextEquipment(owned: readonly string[], kind: 'add_equipment' | 
   return kind === 'add_equipment' ? [...rest, v] : rest;
 }
 
-export function armcareCard(checkedIn: boolean): Proposed {
+export function armcareCard(checkedIn: boolean, locale?: CoachLocale): Proposed {
   if (!checkedIn) return { refuse: '오늘 체크인을 먼저 해야 암케어를 짤 수 있어요(open_screen checkin).' };
-  return { card: { tool: 'armcare_today', title: '오늘 암케어 루틴 만들기', lines: ['오늘 몸 상태로 짜요(이미 있으면 새로 짜요)'], cta: '만들기', args: {} } };
+  const L = cardCopyOf(locale);
+  return { card: { tool: 'armcare_today', title: L.armcare.title, lines: [L.armcare.buildLine], cta: L.cta.make, args: {} } };
 }
 
-export function programCard(kind: 'skip' | 'stop', p: { name: string; nextDay: number } | null): Proposed {
+/** 근력 프로그램 카드 — 이름은 프로그램 자료 그대로, 모르면(null) 그 언어의 '근력 프로그램' */
+export function programCard(kind: 'skip' | 'stop', p: { name: string | null; nextDay: number } | null, locale?: CoachLocale): Proposed {
   if (!p) return { refuse: '진행 중인 근력 프로그램이 없어요.' };
+  const L = cardCopyOf(locale);
+  const name = p.name ?? L.program.fallbackName;
   if (kind === 'skip')
-    return { card: { tool: 'program_day', title: `${p.name} ${p.nextDay}번째 세션 건너뛰기`, lines: ['건너뜀으로 세고 다음 세션으로 넘어가요'], cta: '건너뛰기', args: { kind, day: p.nextDay } } };
-  return { card: { tool: 'program_day', title: `${p.name} 그만두기`, lines: ['지금까지 기록은 남아요'], cta: '그만두기', confirm: '근력 프로그램을 그만둘까요?', args: { kind } } };
+    return { card: { tool: 'program_day', title: L.program.skipTitle(name, p.nextDay), lines: [L.program.skipLine], cta: L.cta.skip, args: { kind, day: p.nextDay } } };
+  return { card: { tool: 'program_day', title: L.program.stopTitle(name), lines: [L.program.keepLine], cta: L.cta.stop, confirm: L.confirm.stopProgram, args: { kind } } };
+}
+
+/** 비서 카드 재료 — 서버(lib/coach/assist.ts proposeAssist)가 DB 에서 읽어 넘긴다. 확인 · 카드 글은 아래 순수 함수 */
+export type AssistData = {
+  /** calendar 바꾸기 · 지우기: 그날 내 일정 */
+  rows?: readonly CalRow[];
+  /** throw_plan · armcare_today: 오늘 체크인이 있나 */
+  checkedIn?: boolean;
+  /** training_settings: 지금 웨이트 경력 · 가진 장비 */
+  level?: string | null;
+  owned?: readonly string[];
+  /** program_day: 진행 중인 근력 프로그램(이름을 모르면 null) */
+  program?: { name: string | null; nextDay: number } | null;
+};
+
+/** 비서 도구(4단계) 카드 — 거른 입력 + 서버가 읽은 재료 → 카드 또는 까닭. 언어는 카드 글에만 */
+export function assistCard(tool: string, input: Record<string, unknown>, today: string, d: AssistData, locale?: CoachLocale): Proposed {
+  switch (tool) {
+    case 'calendar':
+      return calendarCard(input, today, d.rows ?? [], locale);
+    case 'throw_plan':
+      return throwPlanCard(input.answer, d.checkedIn === true, locale);
+    case 'training_settings':
+      return settingsCard(input.kind as 'level' | 'add_equipment' | 'remove_equipment', String(input.value), d.level ?? null, d.owned ?? [], locale);
+    case 'armcare_today':
+      return armcareCard(d.checkedIn === true, locale);
+    case 'program_day':
+      return programCard(input.kind as 'skip' | 'stop', d.program ?? null, locale);
+  }
+  return { refuse: '모르는 도구예요.' };
 }

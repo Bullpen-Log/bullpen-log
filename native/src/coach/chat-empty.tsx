@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { PALETTES, TYPE, useTheme, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { emptyHeadlineType, type Topic } from './chat-follow';
+import { coachCopy } from './i18n';
 
 /**
  * 새 대화 첫 화면(12-09, sinker-coach-reference-review) — 짧은 한 문장과 그 밑 넓은 주제 카드 한 장(아이콘 · 제목 · 한 줄 설명).
@@ -11,16 +13,17 @@ import { emptyHeadlineType, type Topic } from './chat-follow';
  * S 는 머리에 한 번만 — 여기서 다시 그리지 않는다. 대화가 시작되면 부르는 쪽이 뗀다(답이 먼저).
  */
 export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: boolean; topic: Topic; onPick: (t: Topic) => void }) {
+  const t = coachCopy(useAppCoachLocale());
   return (
     <View style={{ gap: compact ? 16 : 20, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
       <Text accessibilityRole="header" style={[st.headline, emptyHeadlineType(compact), { color: c.ink }]}>
-        오늘은 무엇을 함께 볼까요?
+        {t.emptyHeadline}
       </Text>
       <Press
         select
         accessibilityRole="button"
         accessibilityLabel={`${topic.title}. ${topic.sub}`}
-        accessibilityHint="입력 칸에 넣어요. 고친 뒤 보내요."
+        accessibilityHint={t.emptyPickHint}
         onPress={() => onPick(topic)}
         style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <View style={[st.icon, { backgroundColor: c.skyTint }]}>

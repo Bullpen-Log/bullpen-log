@@ -17,10 +17,14 @@ import type {
 } from '@/app/actions/coach-chat';
 import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
-import { OPEN_LABEL, type CoachAct, type OpenScreen } from '@/lib/coach/act';
+import type { CoachAct, OpenScreen } from '@/lib/coach/act';
+import { coachName } from '@/lib/coach/names';
+import { COACH_IDS, type CoachId } from '@/lib/coach/style';
+import { isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
+import { appCoachLocale, applyDevLanguageParam, rememberServerCoachLocale, useAppCoachLocale } from '~/lib/app-language';
 import { SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { cachedCoachThread, dropCoachThread, storeCoachThread } from '~/coach/chat-cache';
+import { cachedCoachId, cachedCoachThread, dropCoachThread, rememberCoachId, storeCoachThread } from '~/coach/chat-cache';
 import { coachFixtureChat, coachFixtureOf, coachFixtureReply, coachLocalOf, rememberCoachFixture } from '~/coach/chat-fixture';
 import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
@@ -37,6 +41,8 @@ import { useThreadActions } from '~/coach/thread-actions';
 import { CoachPanels, useCoachPanels } from '~/coach/coach-panels';
 import { CoachSettingsContent } from '~/coach/settings-content';
 import { RecordBand, ThreadHeader } from '~/coach/thread-header';
+import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
+import type { StyleView } from '~/coach/style-draft';
 import { pickOpenThread, recoverMissing, suggestionAction, threadStore, useThreadStore, type ThreadStore } from '~/coach/thread-store';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
@@ -49,8 +55,10 @@ type Chat = Extract<Awaited<ReturnType<typeof loadCoachChat>>, { ok: true }>;
 type Msg = Chat['messages'][number];
 type Preview = Extract<Awaited<ReturnType<typeof previewCoachAdjust>>, { ok: true }>;
 type ThreadData = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: true }>;
-/** 대화와 상관없는 칸 — 동의 · 막힘 · 남은 마디 · 먼저 말 걸기 */
-type General = Pick<Chat, 'consented' | 'consent' | 'block' | 'left' | 'nudges'>;
+/** 대화와 상관없는 칸 — 동의 · 막힘 · 남은 마디 · 먼저 말 걸기 · 지금 코치(2026-12-11 — 대화 목록 · 코치 설정이 알려 준 번호, 모르면 null) */
+type GeneralFields = Pick<Chat, 'consented' | 'consent' | 'block' | 'left' | 'nudges'>;
+/** locale — 서버가 동의 글 · 이름을 그린 언어(style.locale, 대화 목록만 준다 — 모르면 null). 동의할 때 이 언어를 함께 보낸다 */
+type General = GeneralFields & { coach: CoachId | null; locale: CoachLocale | null };
 type RecordState = { ok: true; label: string } | { ok: false } | null;
 /** 지금 보이는 대화 하나 — key 는 대화 번호(초안도 번호가 있다) */
 /** main — 메인 대화(2026-12-09): 이름이 늘 '메인 대화' · 이름 바꾸기 없음 · 지우기는 비우기 */
@@ -59,30 +67,52 @@ type Shown = { key: string; saved: boolean; title: string; source: ThreadSource 
 /** 창 밖에서 그려질 일은 없지만(늘 CoachSurface 안) 굴리기 감지기가 비지 않게 */
 const NO_GESTURE = Gesture.Native();
 
-const WEAK = '신호가 약해 대화를 불러오지 못했어요.';
-/** 옛 서버의 '없는 대화' 글 — 새 서버는 missing 으로 알린다(R2) */
+/** 신호 끊김 표시(글은 그릴 때 앱 언어로 — coach/i18n.ts chatWeak). 서버가 준 막힘 글은 그대로 보인다 */
+const WEAK = '\u0000weak';
+/** 옛 서버의 '없는 대화' 글 — 견주기만 하고 화면에 보이지 않는다. 새 서버는 missing 으로 알린다(R2) */
 const GONE_ERROR = '이 대화는 지워졌어요.';
 /** 큰 글씨 — 낮은 창에 첫 화면이 다 들지 않으면 처음부터 높은 창으로(같은 창, coach/surface.tsx) */
 const BIG_TEXT = 1.35;
 
-const DAY = ['월', '화', '수', '목', '금', '토', '일'];
-const dayOf = (d: string) => DAY[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7];
+/** 날짜(YYYY-MM-DD)의 요일 — 월요일부터 0(코치 카드 · 날짜 줄, coach/i18n.ts weekdaysMonFirst 와 같은 차례) */
+const dayIndexOf = (d: string) => (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
+/** 날짜(YYYY-MM-DD) → 그 언어의 '12월 9일(화)' */
+const dateLabel = (t: CoachCopy, d: string) => t.actDate(Number(d.slice(5, 7)), Number(d.slice(8)), dayIndexOf(d));
 
 /** 바꿀 거리 한 줄 — 카드 제목 */
-function adjustLabel(a: CoachAdjust): string {
+function adjustLabel(t: CoachCopy, a: CoachAdjust): string {
   switch (a.kind) {
     case 'minutes':
-      return `${dayOf(a.date)}요일 운동 ${a.minutes}분으로`;
+      return t.adjustMinutes(dayIndexOf(a.date), a.minutes);
     case 'skip':
-      return `${dayOf(a.date)}요일 쉬기`;
+      return t.adjustSkip(dayIndexOf(a.date));
     case 'move':
-      return `${dayOf(a.from)}요일 운동을 ${dayOf(a.to)}요일로`;
+      return t.adjustMove(dayIndexOf(a.from), dayIndexOf(a.to));
     case 'busy':
-      return '이번 주 운동 날 하나 줄이기';
+      return t.adjustBusy;
   }
 }
 
-const generalOf = (g: General): General => ({ consented: g.consented, consent: g.consent, block: g.block, left: g.left, nudges: g.nudges });
+/** 서버 값의 코치 번호(대화 목록만 준다) — 모르는 값이면 null */
+const coachOfStyle = (style: unknown): CoachId | null => {
+  const id = (style as { coach?: unknown } | null | undefined)?.coach;
+  return typeof id === 'string' && (COACH_IDS as readonly string[]).includes(id) ? (id as CoachId) : null;
+};
+/** 서버 값의 언어(대화 목록 · 코치 설정만 준다) — 모르는 값이면 null */
+const localeOfStyle = (style: unknown): CoachLocale | null => {
+  const l = (style as { locale?: unknown } | null | undefined)?.locale;
+  return isCoachLocale(l) ? l : null;
+};
+/** 코치 번호 · 언어가 없는 응답(대화 하나 · 받아 둔 대화)이면 앞의 값을 그대로 둔다 */
+const generalOf = (g: GeneralFields & { style?: unknown }, coach: CoachId | null = null, locale: CoachLocale | null = null): General => ({
+  consented: g.consented,
+  consent: g.consent,
+  block: g.block,
+  left: g.left,
+  nudges: g.nudges,
+  coach: coachOfStyle(g.style) ?? coach,
+  locale: localeOfStyle(g.style) ?? locale,
+});
 const shownOf = (key: string, d: ThreadData): Shown => ({
   key,
   saved: true,
@@ -101,7 +131,7 @@ const shownOf = (key: string, d: ThreadData): Shown => ({
  * 한 창, 두 높이(2026-12-07 R3, coach/chat-size.ts): 보일 대화가 비었으면 낮게(약 48%) 열고, 끌어 올리거나 처음 보내면 같은 창이 높아진다.
  * 답 밑 바꿀 거리 카드는 조정 단추와 같은 미리보기 → [적용](app/actions/coach.ts). AI 가 저장 · 적용하지 않는다.
  */
-type Source = { kind?: string; id?: string; jobId?: string; label?: string; fromHome?: string; size?: string; fixture?: string };
+type Source = { kind?: string; id?: string; jobId?: string; label?: string; fromHome?: string; size?: string; fixture?: string; lang?: string };
 
 /** 기록 입구(route 의 kind · id · jobId) — 아는 기록만 */
 const entryOf = (s: Source): ThreadSource | null => readSource({ kind: s.kind, id: s.id, ...(s.jobId ? { jobId: s.jobId } : {}) });
@@ -133,6 +163,8 @@ export default function CoachChatScreen() {
     /* 큰 글씨면 첫 문장 · 추천 둘이 낮은 창에 다 들지 않는다 — 작은 글씨로 억지로 채우지 않고 높은 창(설계 '새 대화 · 작은 창') */
     return size === 'compact' && !source.size && fontScale >= BIG_TEXT ? 'full' : size;
   });
+  /* 개발 빌드 — ?lang=en|ja|ko|device 로 코치 화면 언어를 바꿔 본다(실제 앱에서는 무시, lib/app-language.ts). 그리는 중에 바꾸지 않게 효과에서 */
+  useEffect(() => applyDevLanguageParam(source.lang), [source.lang]);
   const listP = useSharedValue(0);
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
@@ -148,6 +180,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const panels = useCoachPanels();
   const threadActions = useThreadActions();
   const owner = coachOwnerKey(dockShellNow().owner ?? '');
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
   /* 개발 빌드 시험 대화(coach/chat-fixture.ts) — 서버를 부르지 않는다 */
   const fixture = coachFixtureOf(source.fixture);
   const store: ThreadStore = useThreadStore(fixture ? `fixture:${fixture}` : owner);
@@ -165,12 +199,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   }, []);
   /* 다시 열면 마지막으로 본 대화를 받아 둔 것으로 바로 그리고 뒤에서 새로 읽는다 — 빈 창이 낮게 · 높게 출렁이지 않게 */
   const [general, setGeneral] = useState<General | null>(() => {
-    if (fixture) return generalOf(coachFixtureChat(fixture));
+    if (fixture) return generalOf(coachFixtureChat(fixture, locale));
     const cached = entry ? null : cachedCoachThread(owner, threadStore(owner).lastViewed());
-    return cached ? generalOf(cached) : null;
+    return cached ? generalOf(cached, cachedCoachId(owner)) : null;
   });
   const [shown, setShown] = useState<Shown | null>(() => {
-    if (fixture) return { key: 'fixture', saved: false, title: '시험 대화', source: null, record: null, messages: coachFixtureChat(fixture).messages, unreadIds: [] };
+    if (fixture) return { key: 'fixture', saved: false, title: t.fixtureTitle, source: null, record: null, messages: coachFixtureChat(fixture, locale).messages, unreadIds: [] };
     const last = entry ? null : threadStore(owner).lastViewed();
     const cached = cachedCoachThread(owner, last);
     return last && cached ? shownOf(last, cached) : null;
@@ -249,7 +283,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     async (k: string) => {
       const cached = cachedCoachThread(owner, k);
       if (cached) {
-        setGeneral(generalOf(cached));
+        setGeneral((g) => generalOf(cached, g?.coach ?? cachedCoachId(owner), g?.locale ?? null));
         setShown((cur) => (cur?.key === k ? cur : shownOf(k, cached)));
       } else setShown((cur) => (cur?.key === k ? cur : null));
       const r = await coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
@@ -279,7 +313,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       store.settle(k, r.savedRequests);
       store.markSaved(k);
       setFailed(null);
-      setGeneral(generalOf(r));
+      setGeneral((g) => generalOf(r, g?.coach ?? cachedCoachId(owner), g?.locale ?? null));
       setNotice(r.block);
       positioned.current = false;
       setShown(shownOf(k, r));
@@ -302,7 +336,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (!list) return setFailed(WEAK);
     if (!list.ok) return setFailed(list.error);
     setFailed(null);
-    setGeneral(generalOf(list));
+    const g = generalOf(list);
+    if (g.coach) rememberCoachId(owner, g.coach);
+    /* 앱 언어가 지원 밖이면 서버가 쓴 언어(계정에 저장된 언어)로 화면 글을 맞춘다 — 동의 글 · 코치 이름과 같은 언어(lib/coach/locale.ts) */
+    if (g.locale) rememberServerCoachLocale(g.locale);
+    setGeneral(g);
     setNotice(list.block);
     mainId.current = list.mainId ?? null;
     const last = store.lastViewed();
@@ -311,7 +349,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       main: mainId.current,
       sourceThread: rec && rec.ok ? rec.threadId : null,
       source: entry,
-      unreadNudge: list.threads.find((t) => t.kind === 'nudge' && t.unread > 0)?.id ?? null,
+      unreadNudge: list.threads.find((th) => th.kind === 'nudge' && th.unread > 0)?.id ?? null,
       lastViewed: last,
       newest: list.threads[0]?.id ?? null,
       keepLastViewed: busy,
@@ -324,16 +362,18 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       setReady(true);
     };
     if (entry && busy && last && !(pick.kind === 'thread' && pick.id === last)) {
-      Alert.alert('보내지 않은 글이 있어요', '쓰던 새 대화로 갈까요, 이 기록으로 물어볼까요? 기록으로 가면 쓰던 글은 사라져요.', [
+      /* 묻는 그때의 앱 언어(이 함수는 한 번 만들어 쓴다) */
+      const tt = coachCopy(appCoachLocale());
+      Alert.alert(tt.unsentTitle, tt.chatUnsentBody, [
         {
-          text: '쓰던 대화 보기',
+          text: tt.chatViewDraft,
           onPress: () => {
             store.setOpen(last);
             setReady(true);
           },
         },
         {
-          text: '기록으로 묻기',
+          text: tt.chatAskRecord,
           onPress: () => {
             store.forget(last);
             go();
@@ -343,11 +383,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       return;
     }
     go();
-  }, [entry, store]);
+  }, [entry, store, owner]);
   useEffect(() => {
     if (fixture) return;
-    const t = setTimeout(() => void openInitial(), 0);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void openInitial(), 0);
+    return () => clearTimeout(timer);
   }, [fixture, openInitial]);
 
   /* 열린 대화가 바뀌면(목록에서 고름 · 새 대화 · 지움 · 설정에서 모두 지움) 그 대화를 보인다 */
@@ -360,11 +400,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       return;
     }
     /* 다음 차례에 — 이 효과 안에서 바로 화면 상태를 바꾸지 않는다(연쇄 다시 그리기 막기) */
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (store.isDraft(key)) showDraft(key);
       else void loadThread(key);
     }, 0);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [key, ready, fixture, store, showDraft, loadThread]);
 
   /* 목록 · 설정 · 다른 화면에서 돌아오면 지금 대화를 새로 읽는다(카드로 바꾼 것 · 새 답) */
@@ -465,12 +505,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const target = pendingFocus.current;
     if (drawer.phase !== 'closed' || !target) return;
     if (target === 'heading' && (!shown || shown.key !== key)) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       pendingFocus.current = null;
       const el = target === 'heading' ? headingRef.current : listBtn.current;
       if (el) AccessibilityInfo.sendAccessibilityEvent?.(el, 'focus');
     }, 350);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [drawer.phase, shown, key, focusTick]);
   /* 목록이 열린 동안 닫기 · 뒤 화면 누름 · 화면 읽기 '나가기'는 목록부터 닫는다(두 번째에 창이 S 로) */
   useEffect(() => {
@@ -510,14 +550,18 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 
   const agree = async () => {
     if (!general) return;
-    const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version).catch(() => null);
-    if (!r) return toast('신호가 약해요. 다시 눌러 주세요.');
-    if ('error' in r) return toast(r.error ?? '다시 눌러 주세요.');
+    /* 동의 글을 보여 준 언어를 함께 — 서버가 그 글을 그린 언어(style.locale), 모르면 화면 언어. 서버가 어느 글에 동의했는지 남긴다(2026-12-11) */
+    const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version, general.locale ?? locale).catch(() => null);
+    if (!r) return toast(t.weakTap);
+    if ('error' in r) return toast(r.error || t.tryAgain);
     const k = store.open();
     if (k && !store.isDraft(k)) return void loadThread(k);
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (list?.ok) {
-      setGeneral(generalOf(list));
+      const g = generalOf(list, general.coach, general.locale);
+      if (g.coach) rememberCoachId(owner, g.coach);
+      if (g.locale) rememberServerCoachLocale(g.locale);
+      setGeneral(g);
       setNotice(list.block);
     }
   };
@@ -542,7 +586,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         dropCoachThread(owner, k);
         store.moveDraft(k, fresh);
         if (viewing) store.setOpen(fresh);
-        toast('메인 대화가 새로 시작됐어요. 쓰던 글은 그대로 두었어요.');
+        toast(t.chatMainRestarted);
         return;
       }
       if ('blocked' in r && r.pending) {
@@ -555,7 +599,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         /* 막힘 · 확인 실패는 저장하지 않았다 — 글을 입력칸으로 돌려준다 */
         store.failSend(requestId);
         store.takeBack(requestId);
-        if (store.open() === k) setNotice('error' in r ? (r.error ?? '다시 보내 주세요.') : r.blocked);
+        if (store.open() === k) setNotice('error' in r ? r.error || t.chatResend : r.blocked);
         return;
       }
       const landed = store.finishSend(requestId, r.reply);
@@ -578,21 +622,21 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   };
 
   const send = (said: string) => {
-    const t = said.trim();
-    if (!t || !shown || !general) return;
+    const body = said.trim();
+    if (!body || !shown || !general) return;
     /* 직접 보냈다 — 지난 답을 읽던 중이어도 내 말이 보이게 내려간다 */
     applyFollow({ type: 'send' });
     if (fixture) {
-      const mine: Msg = { id: `fx-me-${++seq.current}`, role: 'user', text: t, adjusts: [], goal: null, act: null, cards: [] };
+      const mine: Msg = { id: `fx-me-${++seq.current}`, role: 'user', text: body, adjusts: [], goal: null, act: null, cards: [] };
       store.setDraft(shown.key, '');
       setShown((cur) => (cur ? { ...cur, messages: [...cur.messages, mine] } : cur));
       setTimeout(() => {
-        setShown((cur) => (cur ? { ...cur, messages: [...cur.messages, { id: `fx-r-${++seq.current}`, role: 'coach', text: coachFixtureReply(t), adjusts: [], goal: null, act: null, cards: [] }] } : cur));
+        setShown((cur) => (cur ? { ...cur, messages: [...cur.messages, { id: `fx-r-${++seq.current}`, role: 'coach', text: coachFixtureReply(body, locale), adjusts: [], goal: null, act: null, cards: [] }] } : cur));
       }, 700);
       return;
     }
-    const { requestId, newThread } = store.startSend(shown.key, t);
-    void deliver(shown.key, requestId, newThread, t);
+    const { requestId, newThread } = store.startSend(shown.key, body);
+    void deliver(shown.key, requestId, newThread, body);
   };
 
   const retry = (requestId: string, said: string) => {
@@ -612,7 +656,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       requestAnimationFrame(() => input.current?.focus());
     };
     if (suggestionAction(store.draft(k)) === 'insert') return put();
-    panels.show({ kind: 'form', title: '쓰던 글을 바꿀까요?', detail: '추천 질문을 입력 칸에 넣어요.', submit: '바꾸기', apply: put });
+    panels.show({ kind: 'form', title: t.chatReplaceTitle, detail: t.chatReplaceDetail, submit: t.chatReplaceSubmit, apply: put });
   };
 
   const newConversation = () => {
@@ -623,7 +667,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     }
     const k = shown?.key;
     if (k && store.isBusyDraft(k)) {
-      panels.show({ kind: 'form', title: '보내지 않은 글이 있어요', detail: '새 대화를 열면 이 글은 사라져요.', submit: '새 대화', danger: true,
+      panels.show({ kind: 'form', title: t.unsentTitle, detail: t.chatNewLoseDetail, submit: t.newChat, danger: true,
         apply: () => { store.forget(k); store.newDraft(); } });
     } else store.newDraft();
   };
@@ -633,6 +677,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     panels.show({ kind: 'page', content: <CoachSettingsContent embedded onClose={panels.close} onConsent={() => {
         panels.close();
         if (drawerRef.current.phase !== 'closed') closeList('cancel');
+      }}
+      onStyle={(style: StyleView) => {
+        /* 코치를 바꾸면 대화 머리 이름도 바로(옛 이름이 남지 않게) */
+        rememberCoachId(owner, style.coach);
+        if (style.locale) rememberServerCoachLocale(style.locale);
+        setGeneral((g) => (g && (g.coach !== style.coach || g.locale !== style.locale) ? { ...g, coach: style.coach, locale: style.locale } : g));
       }}
       onReset={(why) => {
         setListRevision(n => n + 1);
@@ -645,12 +695,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 
   const more = () => {
     const choices = {
-      new: { label: '새 대화', icon: 'plus', run: newConversation },
-      settings: { label: '코치 설정', icon: 'settings', run: openSettings },
-      rename: { label: '이름 바꾸기', icon: 'pencil', run: () => {
+      new: { label: t.newChat, icon: 'plus', run: newConversation },
+      settings: { label: t.settingsTitle, icon: 'settings', run: openSettings },
+      rename: { label: t.listRename, icon: 'pencil', run: () => {
         if (shown?.saved) threadActions.rename(shown.key, shown.title, (title) => setShown(cur => cur?.key === shown.key ? { ...cur, title } : cur));
       } },
-      delete: { label: shown?.main ? '메인 대화 비우기' : '이 대화 지우기', icon: 'trash2', danger: true, run: () => {
+      delete: { label: shown?.main ? t.chatClearMain : t.listDelete, icon: 'trash2', danger: true, run: () => {
         if (!shown?.saved) return;
         const k = shown.key;
         /* 메인은 마디만 비우고 같은 대화로 남는다 — 다시 읽어 빈 메인을 그린다(쓰던 글은 그대로) */
@@ -658,16 +708,16 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
           return threadActions.remove(k, () => {
             dropCoachThread(owner, k);
             void loadThread(k);
-            toast('메인 대화를 비웠어요');
+            toast(t.chatMainCleared);
           }, true);
         threadActions.remove(k, () => {
           dropCoachThread(owner, k);
           store.forget(k);
-          toast('대화를 지웠어요');
+          toast(t.listDeleted);
         });
       } },
     } as const;
-    panels.show({ kind: 'menu', title: '대화 메뉴', onDismiss: () => {
+    panels.show({ kind: 'menu', title: t.chatMenuTitle, onDismiss: () => {
       if (moreBtn.current) AccessibilityInfo.sendAccessibilityEvent?.(moreBtn.current, 'focus');
     }, choices: overflowMenu({ saved: !!shown?.saved && !fixture, main: !!shown?.main && !fixture }).map(k => choices[k]) });
   };
@@ -678,7 +728,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const k = shown.key;
     if (shown.saved) {
       const r = await coachRpc<Awaited<ReturnType<typeof clearCoachThreadRecord>>>('coach-chat.clearCoachThreadRecord', k).catch(() => null);
-      if (!r || 'error' in r) return toast(r && 'error' in r ? r.error : '신호가 약해요. 다시 눌러 주세요.');
+      if (!r || 'error' in r) return toast(r && 'error' in r ? r.error : t.weakTap);
     } else {
       store.clearSource(k);
       labels.current.delete(k);
@@ -688,6 +738,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 
   const empty = !!shown && shown.messages.length === 0 && pending.length === 0;
   const count = shown ? shown.messages.length + pending.length : 0;
+  /* 머리 제목 — 초안은 지금 코치 이름(모르면 '새 대화'), 메인은 앱 언어의 '메인 대화', 그 밖은 저장된 제목(선수가 붙인 이름 그대로) */
+  const coachId = general ? general.coach : cachedCoachId(owner);
+  const draftTitle = coachId ? coachName(coachId, locale).full : t.newChat;
+  const headTitle = fixture ? t.fixtureTitle : shown?.saved && shown.main ? t.mainTitle : threadTitle(!!shown?.saved, shown?.title ?? '', draftTitle);
 
   const toLatest = () => applyFollow({ type: 'latest' });
 
@@ -730,8 +784,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         {/* 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <ThreadHeader
           c={c}
-          title={threadTitle(!!shown?.saved, shown?.title ?? DRAFT_TITLE)}
+          title={headTitle}
           isDraft={!shown?.saved}
+          coach={fixture ? null : coachId}
+          main={!!shown?.main && !fixture}
           expanded={expanded}
           onExpand={expand}
           onList={openList}
@@ -743,9 +799,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         />
       </View>
       {shown?.record ? <RecordBand c={c} record={shown.record} onContinue={() => void continueWithoutRecord()} onClose={() => close()} /> : null}
-      {failed ? <View style={{ padding: 16, gap: 10 }}><Text style={[TYPE.body, { color: c.danger }]}>{failed}</Text><ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setFailed(null); const k = store.open(); if (ready && k && !store.isDraft(k)) void loadThread(k); else if (!ready) void openInitial(); }} /></View> : null}
+      {failed ? <View style={{ padding: 16, gap: 10 }}><Text style={[TYPE.body, { color: c.danger }]}>{failed === WEAK ? t.chatWeak : failed}</Text><ActionButton label={t.recheck} compact tone="secondary" onPress={() => { setFailed(null); const k = store.open(); if (ready && k && !store.isDraft(k)) void loadThread(k); else if (!ready) void openInitial(); }} /></View> : null}
       {(!shown || !general) && !failed ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
-      {shown && general && !general.consented ? <ConsentView consent={general.consent} onAgree={() => void agree()} c={c} /> : null}
+      {shown && general && !general.consented ? <ConsentView consent={general.consent} onAgree={() => void agree()} c={c} t={t} /> : null}
       {shown && general && general.consented ? (
         <>
           <View style={{ flex: 1 }}>
@@ -776,7 +832,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
             {/* 읽기 폭 — 넓은 화면에서도 약 660pt 안. 묻고 답한 한 차례 사이는 24pt, 답과 그 카드는 바로 밑 */}
             <View style={st.read}>
             {empty ? (
-              <ChatEmpty c={c} compact={!expanded} topic={chatTopic(shown.source, shown.record)} onPick={suggest} />
+              <ChatEmpty c={c} compact={!expanded} topic={chatTopic(shown.source, shown.record, locale)} onPick={suggest} />
             ) : null}
             {shown.messages.map((m, i) => (
               <View key={m.id} style={{ marginTop: i === 0 ? 0 : m.role === 'user' ? 24 : 14 }} onLayout={e => {
@@ -795,17 +851,17 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 {p.state === 'failed' ? <FailedRow c={c} onRetry={() => retry(p.requestId, p.text)} onEdit={() => { store.takeBack(p.requestId); input.current?.focus(); }} /> : null}
               </View>
             ))}
-            {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.muted, marginTop: 14 }]}>코치가 생각하는 중…</Text> : null}
+            {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.muted, marginTop: 14 }]}>{t.chatThinking}</Text> : null}
             </View>
           </ScrollView>
           </GestureDetector>
           {/* 지난 답을 읽는 동안 새 답이 왔다 — 자리는 두고 누르면 끝으로 */}
           {unseen ? (
             <View pointerEvents="box-none" style={st.latestWrap}>
-              <Press accessibilityRole="button" accessibilityLabel="최신 답변" accessibilityHint="새 답으로 내려가요" onPress={toLatest} style={st.latestHit}>
+              <Press accessibilityRole="button" accessibilityLabel={t.chatLatest} accessibilityHint={t.chatLatestHint} onPress={toLatest} style={st.latestHit}>
                 <View style={[st.latest, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
                   <Icon name="arrow-down" size={15} strokeWidth={2.6} color={c.link} />
-                  <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>최신 답변</Text>
+                  <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>{t.chatLatest}</Text>
                 </View>
               </Press>
             </View>
@@ -818,12 +874,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
               inputRef={input}
               value={text}
               onChange={(v) => store.setDraft(shown.key, v)}
-              placeholder={shown.source ? '이 기록에 대해 물어보세요' : '코치에게 말하기'}
+              placeholder={shown.source ? t.composerPlaceholderRecord : t.composerPlaceholder}
               onSend={() => send(text)}
               busy={thinking}
               blocked={shown.record?.ok === false}
               notice={notice}
-              usage={general.left <= 5 ? `오늘 ${general.left}번 더 말할 수 있어요.` : null}
+              usage={general.left <= 5 ? t.composerUsage(general.left) : null}
             />
           </View>
         </>
@@ -850,15 +906,16 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   );
 }
 
-function ConsentView({ consent: d, onAgree, c }: { consent: Chat['consent']; onAgree: () => void; c: Palette }) {
+/** 국외 이전 동의 — 글은 서버가 준 그 언어 그대로(바꾸지 않는다), 칸 이름 · 단추만 앱 언어 */
+function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; onAgree: () => void; c: Palette; t: CoachCopy }) {
   const rows: [string, string][] = [
-    ['받는 곳', d.to],
-    ['보내는 때', d.when],
-    ['보내는 것', d.items],
-    ['안 보내는 것', d.notSent],
-    ['쓰는 곳', d.purpose],
-    ['보관', d.retention],
-    ['동의하지 않으면', d.refusal],
+    [t.consentTo, d.to],
+    [t.consentWhen, d.when],
+    [t.consentItems, d.items],
+    [t.consentNotSent, d.notSent],
+    [t.consentPurpose, d.purpose],
+    [t.consentRetention, d.retention],
+    [t.consentRefusal, d.refusal],
   ];
   return (
     <ScrollView contentContainerStyle={{ padding: SPACE.side, gap: 12 }}>
@@ -869,7 +926,7 @@ function ConsentView({ consent: d, onAgree, c }: { consent: Chat['consent']; onA
           <Text style={[TYPE.body, { color: c.ink }]}>{v}</Text>
         </View>
       ))}
-      <ActionButton label="동의하고 시작" onPress={onAgree} />
+      <ActionButton label={t.consentAgree} onPress={onAgree} />
     </ScrollView>
   );
 }
@@ -898,6 +955,7 @@ function Bubble({ m, c }: { m: Msg; c: Palette }) {
  */
 function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'][number]; c: Palette }) {
   const surface = useCoachSurface();
+  const t = coachCopy(useAppCoachLocale());
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'cancelled'>(card.done ? 'done' : 'idle');
   const [err, setErr] = useState<string | null>(null);
   const run = async () => {
@@ -905,21 +963,21 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
     if (o?.kind === 'screen') return openScreen(o.screen, surface?.close);
     if (o?.kind === 'log') return pushOpen({ pathname: '/pitch/edit' as Href as never, params: { date: o.date, type: o.type, ...(o.count ? { count: String(o.count) } : {}) } });
     /* 지우기 · 그만두기는 한 번 더 묻는다(4단계) */
-    if (card.confirm && !(await ask(card.confirm, card.cta))) return;
+    if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel))) return;
     setState('busy');
     setErr(null);
     const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
-      return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
+      return setErr(r && 'error' in r ? r.error || t.tryAgain : t.weakTap);
     }
     setState('done');
-    toast('적용했어요');
+    toast(t.cardApplied);
   };
-  const doneText = card.open?.kind === 'log' ? '그날 기록이 있어요' : '적용함';
+  const doneText = card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied;
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{card.open ? '코치 제안' : '제안 · 눌러야 바뀌어요'}</Text>
+      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{card.open ? t.cardSuggest : t.cardNeedsTap}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{card.title}</Text>
       {state !== 'done' && state !== 'cancelled'
         ? card.lines.map((l, i) => (
@@ -929,11 +987,11 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
           ))
         : null}
       {state === 'done' ? <Text style={[TYPE.sub, { color: c.link }]}>{doneText}</Text> : null}
-      {state === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>취소함</Text> : null}
+      {state === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.tagCancelled}</Text> : null}
       {err ? <Text style={[TYPE.sub, { color: c.danger }]}>{err}</Text> : null}
       {state === 'idle' || state === 'busy' ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {card.open ? null : <ActionButton label="취소" compact tone="secondary" onPress={() => setState('cancelled')} style={{ flex: 1 }} />}
+          {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" onPress={() => setState('cancelled')} style={{ flex: 1 }} />}
           <ActionButton label={card.cta} compact busy={state === 'busy'} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
@@ -941,10 +999,10 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
   );
 }
 
-const ask = (title: string, cta: string) =>
+const ask = (title: string, cta: string, cancel: string) =>
   new Promise<boolean>((done) =>
     Alert.alert(title, undefined, [
-      { text: '취소', style: 'cancel', onPress: () => done(false) },
+      { text: cancel, style: 'cancel', onPress: () => done(false) },
       { text: cta, style: 'destructive', onPress: () => done(true) },
     ], { cancelable: true, onDismiss: () => done(false) })
   );
@@ -977,20 +1035,22 @@ function openScreen(screen: OpenScreen, close?: (then?: () => void) => void) {
  */
 function ActCard({ act, c }: { act: CoachAct; c: Palette }) {
   const surface = useCoachSurface();
+  const t = coachCopy(useAppCoachLocale());
   if (act.kind === 'open')
-    return <ActionButton label={`${OPEN_LABEL[act.screen]} 열기`} compact tone="secondary" onPress={() => openScreen(act.screen, surface?.close)} style={{ width: '86%' }} />;
-  const when = `${Number(act.date.slice(5, 7))}월 ${Number(act.date.slice(8))}일(${dayOf(act.date)})`;
+    return <ActionButton label={t.actOpen(t.openLabel[act.screen])} compact tone="secondary" onPress={() => openScreen(act.screen, surface?.close)} style={{ width: '86%' }} />;
+  /* 투구 종류는 서버 값(한국어 낱말)을 그대로 보내고 보이는 글만 그 언어로 */
+  const type = actTypeText(t, act.type);
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>투구 기록 초안 · 저장은 직접</Text>
-      <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{`${when} ${act.type}${act.count ? ` · ${act.count}구` : ''}`}</Text>
+      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{t.actDraftHead}</Text>
+      <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{`${dateLabel(t, act.date)} ${type}${act.count ? t.actCount(act.count) : ''}`}</Text>
       {act.done ? (
-        <Text style={[TYPE.sub, { color: c.link }]}>그날 {act.type} 기록이 있어요</Text>
+        <Text style={[TYPE.sub, { color: c.link }]}>{t.actHasRecord(type)}</Text>
       ) : (
         <>
-          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? '강도를 고르고 저장해 주세요.' : '공 수 · 강도를 적고 저장해 주세요.'}</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{act.count ? t.actNeedEffort : t.actNeedCount}</Text>
           <ActionButton
-            label="기록 창에서 확인"
+            label={t.actReview}
             compact
             onPress={() => pushOpen({ pathname: '/pitch/edit' as Href as never, params: { date: act.date, type: act.type, ...(act.count ? { count: String(act.count) } : {}) } })}
           />
@@ -1004,31 +1064,31 @@ function ActCard({ act, c }: { act: CoachAct; c: Palette }) {
 function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: GoalOffer; c: Palette }) {
   const [state, setState] = useState<'idle' | 'busy' | 'applied'>(offer.applied ? 'applied' : 'idle');
   const [err, setErr] = useState<string | null>(null);
+  const t = coachCopy(useAppCoachLocale());
   const set = offer.kind === 'set';
-  const label = set
-    ? `목표: ${offer.what} · ${Number(offer.checkOn.slice(5, 7))}월 ${Number(offer.checkOn.slice(8))}일(${dayOf(offer.checkOn)}) ${offer.trigger ? `${offer.trigger}에서 확인` : '까지'}`
-    : '정한 목표 지우기';
+  /* 무엇 · 언제 확인은 코치가 정한 글 그대로, 둘레 글만 앱 언어 */
+  const label = set ? goalOfferLabel(t, offer.what, dateLabel(t, offer.checkOn), offer.trigger || null) : t.goalClearLabel;
   const apply = async () => {
     setState('busy');
     setErr(null);
     const r = await coachRpc<Awaited<ReturnType<typeof applyCoachGoal>>>('coach-chat.applyCoachGoal', messageId).catch(() => null);
     if (!r || 'error' in r) {
       setState('idle');
-      return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
+      return setErr(r && 'error' in r ? r.error || t.tryAgain : t.weakTap);
     }
     setState('applied');
-    toast(set ? '목표를 정했어요' : '목표를 지웠어요');
+    toast(set ? t.goalSetDone : t.goalClearDone);
   };
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{set ? '목표 제안 · 눌러야 정해져요' : '제안 · 눌러야 지워져요'}</Text>
+      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{set ? t.goalHeadSet : t.goalHeadClear}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{label}</Text>
-      {set ? <Text style={[TYPE.sub, { color: c.muted }]}>그날이 지나면 코치 탭에서 어땠는지 물어볼게요.</Text> : null}
+      {set ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.goalNote}</Text> : null}
       {err ? <Text style={[TYPE.sub, { color: c.danger }]}>{err}</Text> : null}
       {state === 'applied' ? (
-        <Text style={[TYPE.sub, { color: c.link }]}>{set ? '정했어요' : '지웠어요'}</Text>
+        <Text style={[TYPE.sub, { color: c.link }]}>{set ? t.goalSetTag : t.goalClearTag}</Text>
       ) : (
-        <ActionButton label={set ? '정하기' : '지우기'} compact busy={state === 'busy'} onPress={() => void apply()} />
+        <ActionButton label={set ? t.goalSetButton : t.goalClearButton} compact busy={state === 'busy'} onPress={() => void apply()} />
       )}
     </View>
   );
@@ -1036,6 +1096,7 @@ function GoalOfferCard({ messageId, offer, c }: { messageId: string; offer: Goal
 
 /** 바꿀 거리 카드 — [미리보기] → 바뀐 칸 → [적용] [취소]. 미리보기 · 적용은 조정 단추와 같은 서버 길 */
 function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
+  const t = coachCopy(useAppCoachLocale());
   const [p, setP] = useState<Preview | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'applied' | 'cancelled'>('idle');
   const [err, setErr] = useState<string | null>(null);
@@ -1044,8 +1105,8 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
     setErr(null);
     const r = await coachRpc<Awaited<ReturnType<typeof previewCoachAdjust>>>('coach.previewCoachAdjust', a).catch(() => null);
     setState('idle');
-    if (!r) return setErr('신호가 약해요. 다시 눌러 주세요.');
-    if ('error' in r) return setErr(r.error ?? '다시 눌러 주세요.');
+    if (!r) return setErr(t.weakTap);
+    if ('error' in r) return setErr(r.error || t.tryAgain);
     setP(r);
   };
   const apply = async () => {
@@ -1055,21 +1116,21 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
     if (!r || 'error' in r) {
       setState('idle');
       setP(null);
-      return setErr(r && 'error' in r ? (r.error ?? '다시 눌러 주세요.') : '신호가 약해요. 다시 눌러 주세요.');
+      return setErr(r && 'error' in r ? r.error || t.tryAgain : t.weakTap);
     }
     setState('applied');
-    toast('바꿨어요');
+    toast(t.adjustChanged);
   };
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>제안 · 자동 적용 안 됨</Text>
-      <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{adjustLabel(a)}</Text>
-      {state === 'applied' ? <Text style={[TYPE.sub, { color: c.link }]}>적용함</Text> : null}
-      {state === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>취소함</Text> : null}
+      <Text style={[TYPE.sub, { color: c.link, fontWeight: '700' }]}>{t.adjustHead}</Text>
+      <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{adjustLabel(t, a)}</Text>
+      {state === 'applied' ? <Text style={[TYPE.sub, { color: c.link }]}>{t.tagApplied}</Text> : null}
+      {state === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.tagCancelled}</Text> : null}
       {p && state !== 'applied' && state !== 'cancelled'
         ? p.changed.map((x) => (
             <View key={x.date} style={{ gap: 1 }}>
-              <Text style={[TYPE.sub, { color: c.muted, fontWeight: '700' }]}>{dayOf(x.date)}</Text>
+              <Text style={[TYPE.sub, { color: c.muted, fontWeight: '700' }]}>{t.weekdaysMonFirst[dayIndexOf(x.date)]}</Text>
               <Text style={[TYPE.sub, { color: c.muted, textDecorationLine: 'line-through' }]}>{x.before}</Text>
               <Text style={[TYPE.sub, { color: c.ink, fontWeight: '600' }]}>{x.after}</Text>
             </View>
@@ -1080,11 +1141,11 @@ function AdjustCard({ a, c }: { a: CoachAdjust; c: Palette }) {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {p ? (
             <>
-              <ActionButton label="취소" compact tone="secondary" onPress={() => setState('cancelled')} style={{ flex: 1 }} />
-              <ActionButton label="적용" compact busy={state === 'busy'} onPress={() => void apply()} style={{ flex: 1 }} />
+              <ActionButton label={t.cancel} compact tone="secondary" onPress={() => setState('cancelled')} style={{ flex: 1 }} />
+              <ActionButton label={t.adjustApply} compact busy={state === 'busy'} onPress={() => void apply()} style={{ flex: 1 }} />
             </>
           ) : (
-            <ActionButton label="미리보기" compact tone="secondary" busy={state === 'busy'} onPress={() => void preview()} style={{ flex: 1 }} />
+            <ActionButton label={t.adjustPreview} compact tone="secondary" busy={state === 'busy'} onPress={() => void preview()} style={{ flex: 1 }} />
           )}
         </View>
       ) : null}

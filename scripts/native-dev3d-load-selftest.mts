@@ -15,6 +15,7 @@ function client(sync: () => Promise<unknown>, fetcher: (url: string, opts: Reque
   const deps: Record<string, unknown> = {
     '@/lib/app-api': { APP_API_HEADER: 'x-test', APP_API_LEVEL: 1 },
     '@/lib/time-zone': { deviceTimeZone: () => null },
+    '~/lib/app-language': { appLanguageTag: () => null },
     '@/lib/release-access': {}, '~/lib/site': { SITE_URL: 'https://example.invalid' },
     '../../modules/bullpen-native': { BullpenNative: { sync, mirror: async () => 0 } },
     './session-lifecycle': { createSessionLifecycle },

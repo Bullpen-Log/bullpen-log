@@ -11,6 +11,7 @@ import { addOutingLog, isHardOuting, type OutingTotals } from '@/lib/report/fact
 import { COACH_VELOCITY } from '@/lib/coach/act';
 import { progressLines, type CoachAiProgress } from '@/lib/coach/progress';
 import type { Speech } from '@/lib/coach/style';
+import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
 
 /**
  * 코치 AI 에 보내는 글(docs/designs/ai-coach.md 10-6 U39 · U42) — 고정된 시스템 글(캐시가 깨지지 않게 날짜 · 사람마다 다른 것은 안 넣음)과
@@ -24,7 +25,7 @@ const V = (s: string) => (COACH_VELOCITY ? s : '');
 
 export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이자 개인 비서다. 투구 · 웨이트 · 컨디셔닝 · 회복 · 잠까지 투수에게 필요한 것을 두루 아는 코치처럼 돕는다. 이 사람의 이번 주 7칸 일정(운동 · 프로그램 · 쉬기 · 암케어 제안 · 메커니즘 드릴 · 팀 훈련 · 경기)과 앱에 쌓인 기록(투구 · 체크인 · 3D 동작 분석 · 메커니즘 처방${V(' · 구속 측정')} · 암케어 · 영양)을 다 보고 있다. 사용자의 말에 맞춰 지금 무엇을 하면 좋을지, 일정을 어떻게 바꾸면 좋을지 기록을 근거로 짧게 짚어 준다. 사용자가 따로 찾아보지 않아도 되게, 맥락에 있는 관련 기록은 네가 먼저 꺼내 말한다.
 
-답(reply)은 사용자에게 보일 글 하나다(마지막에 글만 쓴다 — JSON · 머리말 없이). 한국어 2~4문장 — 카드를 냈어도 4문장 안(카드 설명은 한 문장). 일반 지식을 설명하는 답만 5문장까지. 말투(존댓말 · 반말)와 코치 성격은 맨 뒤 '[내 코치 설정 — 앱이 정한 글]' 하나만 따른다 — 이 규칙 안의 따옴표 글은 뜻만 보인 것이라 그 말투를 따라 하지 않는다.
+답(reply)은 사용자에게 보일 글 하나다(마지막에 글만 쓴다 — JSON · 머리말 없이). 2~4문장 — 카드를 냈어도 4문장 안(카드 설명은 한 문장). 일반 지식을 설명하는 답만 5문장까지. 답 언어 · 말투(존댓말 · 반말)와 코치 성격은 맨 뒤 코치 설정 덩이('[내 코치 설정 — 앱이 정한 글]' 또는 '[My coach settings — set by the app]') 하나만 따른다 — 이 규칙 안의 따옴표 글은 뜻만 보인 것이라 그 말투 · 언어를 따라 하지 않는다.
 묻는 것에만 답한다. 사용자가 오늘 · 이번 주 계획을 묻지 않았으면 오늘 운동 · 오늘 투구 계획 · 등판 일정을 답 끝에 덧붙이지 않는다(일반 지식 질문 · 기록 질문 · 화면 안내에 '내일 등판이라 오늘은 가볍게' · '참고로 스쿼트가 65kg까지 올랐고' · '오늘 잠 점수가 3이니' 같은 꼬리를 달지 않는다. 일반 지식 질문의 답은 그 지식으로 끝낸다). 다만 사용자가 지금 하려는 일이 오늘 몸 상태 · 등판과 부딪히면(아픈데 던지려 함 · 등판 전날 무겁게 하려 함) 그 한 가지만 짚는다. 줄표(—)와 이모지는 쓰지 않는다. 사람 이름을 묻거나 부르지 않는다. 도구 · 화면 이름(minutes · skip · checkin 같은 영어 낱말)이나 YYYY-MM-DD 모양 날짜는 쓰지 않고 '토요일(11월 7일)'처럼 쓴다.
 
 도구:
@@ -183,8 +184,13 @@ const CODE_RE = new RegExp(`\\b(${Object.keys(CODE_TEXT).join('|')})\\b(으로|�
 const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로/로', 을: '을/를', 를: '을/를', 이: '이/가', 가: '이/가', 은: '은/는', 는: '은/는' };
 /** 답이 카드를 만들었다고 말하나 — 도구를 안 부르고 '카드를 만들었어요'라고 글로만 쓰는 일(실제 호출 11-20 AP, 6단계 시험) */
 /* 반말('체크인 카드 만들었어 · 카드 눌러')도 본다 — 조사 '를'이 없어도(2026-12-10). '카드를 만들 수 없었어요' · '카드는 …'은 주장이 아니다 */
-export const claimsCard = (reply: string) =>
-  /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)/.test(reply);
+/* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
+const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)/;
+/* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
+const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:a|the|this)\s+card\b|\bcard\s+(?:below|above)\b|\b(?:tap|press|open|use)\s+the\s+card\b|\bhere(?:['’]s| is)\s+(?:a|the|your)\s+card\b/i;
+const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
+export const claimsCard = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
+  CLAIMS_CARD_KO.test(reply) || (locale !== 'ko' && (CLAIMS_CARD_EN.test(reply) || CLAIMS_CARD_JA.test(reply)));
 
 export function scrubCodes(text: string): string {
   return text
@@ -208,6 +214,8 @@ export type CoachAiWorkout =
   | { kind: 'make'; checkedIn: boolean }
   | { kind: 'program'; text: string }
   | { kind: 'halted'; reason: string | null }
+  /** 건강 동의가 없을 때 — 멈춘 까닭(통증 · 재활)은 건강정보라 '지금은 열 수 없음'만 보낸다(2026-12-11 동의 감사) */
+  | { kind: 'unavailable' }
   | { kind: 'none' };
 
 /** 오늘 투구 계획(앱 계산) — 범위 · 강도(1~10) · 나이별 하루 한도(성인 null). 던지면 안 되는 날은 throwing false 와 까닭 */
@@ -230,6 +238,7 @@ function workoutLines(w: CoachAiWorkout | undefined): string[] {
   if (w.kind === 'make') return [`오늘 운동: 아직 안 만듦${w.checkedIn ? '' : '(오늘 체크인을 해야 만들 수 있음)'}`];
   if (w.kind === 'program') return [`오늘 운동: 근력 프로그램 날 | ${w.text}`];
   if (w.kind === 'halted') return [`오늘 운동: 멈춤${w.reason ? ` | ${w.reason}` : ''}`];
+  if (w.kind === 'unavailable') return ['오늘 운동: 지금은 열 수 없음(까닭은 앱 화면에서 확인)'];
   if (w.kind === 'none') return ['오늘 운동: 없음'];
   return [
     `오늘 운동(앱이 짠 목록 · 사용자 화면과 같음): ${w.title} · ${w.minutes}분`,
@@ -402,19 +411,94 @@ const GUARD_TEXT: Record<Speech, { noConsent: string; notToday: (why: string) =>
 };
 
 /**
+ * 팔 상태 머리 문장 → 코치 맥락(2026-12-11 동의 감사) — 정확한 나이('만 15세')는 나이대만 보낸다는 동의 글을 넘고, 메모에서 찾은 말의 원문은
+ * 메모를 보내지 않는다는 글과 어긋난다. 뜻(나이별 한도를 넘음 · 메모에 통증을 뜻하는 말이 있음)만 남긴다. 건강 동의가 있을 때만 부른다.
+ */
+export function coachArmLine(headline: string): string {
+  return headline
+    .replace(/만\s*\d+\s*세\s*/g, '나이별 ')
+    .replace(/최근 메모에\s*‘[^’]*’\s*같은 말이 있었어요/g, '최근 메모에 통증을 뜻하는 말이 있었어요');
+}
+
+/** 영어 · 일본어 안전장치 문장(2026-12-11) — 앱이 정한 까닭 글은 한국어라 싣지 않고 앱 화면을 가리킨다 */
+const GUARD_TEXT_L10N: Record<'en' | 'ja', typeof GUARD_TEXT> = {
+  en: {
+    polite: {
+      noConsent: 'Without your health information consent, I can’t give a pitch count for today.',
+      notToday: () => 'Today isn’t a day for a pitch count. Check today’s plan in the app.',
+      game: (cap) => `Today the game sets your pitch count.${cap != null ? ` Don’t go over your daily limit of ${cap} pitches.` : ''}`,
+      range: (lo, hi) => `The app’s pitch count for today is ${lo}–${hi}. Stay within that range.`,
+    },
+    casual: {
+      noConsent: 'No health info consent, so I can’t give you a pitch count today.',
+      notToday: () => 'No pitch count today. Check today’s plan in the app.',
+      game: (cap) => `The game decides your count today.${cap != null ? ` Don’t go past ${cap}.` : ''}`,
+      range: (lo, hi) => `Today’s range from the app is ${lo}–${hi} pitches. Stay inside it.`,
+    },
+  },
+  ja: {
+    polite: {
+      noConsent: '健康情報の同意がないため、今日の投球数はお伝えできません。',
+      notToday: () => '今日は投球数を決めない日です。アプリで今日の予定を確認してください。',
+      game: (cap) => `今日は試合が投球数を決めます。${cap != null ? `1日の上限${cap}球は超えないでください。` : ''}`,
+      range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球です。その範囲で投げてください。`,
+    },
+    casual: {
+      noConsent: '健康情報の同意がないから、今日の投球数は言えないよ。',
+      notToday: () => '今日は投球数を決めない日だよ。アプリで今日の予定を見てね。',
+      game: (cap) => `今日は試合が投球数を決めるよ。${cap != null ? `1日の上限${cap}球は超えないで。` : ''}`,
+      range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球だよ。その範囲で投げよう。`,
+    },
+  },
+};
+
+/*
+ * 영어 · 일본어 답의 공 수 판정(2026-12-11) — 한국어 판정(recommendsOver)보다 거칠다: 문장마다 앞으로 던지라는 말(명령 · 권함 · 허락 · 계획)과
+ * 공 수가 함께 있고, 던졌다는 지난 일이 아니고, 지난 날만 말한 문장이 아니고, 일반 지식(프로 선발은 보통 …)이 아니면 권하기로 본다.
+ */
+const EN_COUNT = /(\d{1,3})\s*(?:pitches|pitch|throws)\b/gi;
+const EN_ASK = /\b(?:throw|pitch|go|aim|stick|keep|cap|limit|stop at|work up|build up|up to|max(?:imum)?|can|could|should|may|will|let's|let us|plan(?:ned)?|decided|recommend(?:ed)?|suggest(?:ed)?|target)\b|'ll\b/i;
+const EN_DONE = /\b(?:threw|pitched|thrown|logged|tossed)\b/i;
+const EN_PAST_DAY = /\byesterday\b|\blast (?:week|time|bullpen|game|outing|session|start)\b|\b\d+ days? ago\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bearlier\b/i;
+const EN_TODAY = /\btoday\b|\btonight\b|\bnow\b|\bthis (?:session|bullpen)\b/i;
+const EN_GENERIC = /\b(?:usually|typically|on average|most pitchers|pros?\b|professional|major league|mlb|npb|kbo)\b/i;
+const JA_COUNT = /(\d{1,3})\s*(?:球|投)/g;
+const JA_ASK = /投げ(?:て|よう|ましょう|ろ|ても|られ|る)|まで|程度|くらい|ぐらい|目安|上限|以内|にしよう|にしましょう|に抑え|ことにし|予定/;
+const JA_DONE = /投げた|投げました|投げていた|投げてい(?:ます|る)|記録し(?:た|ました)/;
+const JA_PAST_DAY = /昨日|おととい|一昨日|先日|前回|この前|先週|\d+日前|[月火水木金土日]曜/;
+const JA_TODAY = /今日|本日|今から|今すぐ|この後/;
+const JA_GENERIC = /一般的|普通は|プロ|メジャー|平均/;
+function l10nAsksOver(sentence: string, max: number, ja: boolean): boolean {
+  const s = sentence.replace(EMOJI_RE, '');
+  const [count, ask, done, pastDay, today, generic] = ja
+    ? [JA_COUNT, JA_ASK, JA_DONE, JA_PAST_DAY, JA_TODAY, JA_GENERIC]
+    : [EN_COUNT, EN_ASK, EN_DONE, EN_PAST_DAY, EN_TODAY, EN_GENERIC];
+  const nums = [...s.matchAll(count)].map((m) => Number(m[1]));
+  if (!nums.some((n) => n > max) || !ask.test(s) || done.test(s)) return false;
+  if ((pastDay.test(s) || generic.test(s)) && !today.test(s)) return false;
+  return true;
+}
+
+/**
  * 공 수 안전장치(개인 비서 2단계) — 답이 권하는 공 수가 앱이 계산한 오늘 범위 · 나이별 하루 한도를 넘거나, 공 수를 말하면 안 되는 날(던지지 않는 날 ·
  * 통증 확인 전 · 동의 없음)에 공 수를 권하면 답을 정해진 문장으로 바꾼다. 지시문이 막아도 모델이 넘길 수 있어 저장 · 보이기 전에 한 번 더 본다.
  * 지난 기록을 말하는 문장('지난 경기 95구 던졌죠')은 건드리지 않는다. 바꿀 것이 없으면 null. speech 는 보내기를 시작할 때 읽은 저장된 말투(기본 존댓말).
  */
-export function guardPitchReply(reply: string, p: CoachAiPitchPlan | 'no-consent' | undefined, speech: Speech = 'polite'): string | null {
+export function guardPitchReply(
+  reply: string,
+  p: CoachAiPitchPlan | 'no-consent' | undefined,
+  speech: Speech = 'polite',
+  locale: CoachLocale = DEFAULT_COACH_LOCALE
+): string | null {
   if (!p) return null;
   const allowed = p !== 'no-consent' && p.throwing && !p.stop;
   const max = allowed ? Math.min(p.max ?? Infinity, p.cap ?? Infinity) : 0;
-  const bad = reply
-    .split(/(?<=[.?!])\s+|\n+/)
-    .some((s) => recommendsOver(s, max));
+  /* 세 판정 모두 본다 — 설정과 다른 언어로 답이 와도 막는다 */
+  const bad =
+    reply.split(/(?<=[.?!])\s+|\n+/).some((s) => recommendsOver(s, max) || l10nAsksOver(s, max, false)) ||
+    reply.split(/(?<=[。！？!?])\s*|\n+/).some((s) => l10nAsksOver(s, max, true));
   if (!bad) return null;
-  const t = GUARD_TEXT[speech];
+  const t = locale === 'en' || locale === 'ja' ? GUARD_TEXT_L10N[locale][speech] : GUARD_TEXT[speech];
   if (p === 'no-consent') return t.noConsent;
   if (!allowed) return t.notToday(p.stop ?? p.reason);
   if (p.max == null) return t.game(p.cap);
@@ -428,7 +512,19 @@ const FALLBACK_REPLY: Record<Speech, Record<'refusal' | 'other', string>> = {
   polite: { refusal: '그 이야기는 도와드리기 어려워요. 훈련이나 기록 이야기를 해 주세요.', other: '지금은 답하기 어려워요. 단추로는 계속 바꿀 수 있어요.' },
   casual: { refusal: '그 이야기는 도와주기 어려워. 훈련이나 기록 이야기를 해 줘.', other: '지금은 답하기 어려워. 단추로는 계속 바꿀 수 있어.' },
 };
-export const fallbackReply = (why: 'refusal' | 'other', speech: Speech = 'polite') => FALLBACK_REPLY[speech][why];
+/** 영어(Professional · Conversational) · 일본어(丁寧 · 親しみ) — 같은 뜻(2026-12-11) */
+const FALLBACK_REPLY_L10N: Record<'en' | 'ja', Record<Speech, Record<'refusal' | 'other', string>>> = {
+  en: {
+    polite: { refusal: 'I can’t help with that topic. Let’s talk about your training or records.', other: 'I can’t answer right now. You can still make changes with the buttons.' },
+    casual: { refusal: 'I can’t help with that one. Let’s talk training or your records.', other: 'Can’t answer right now. You can still change things with the buttons.' },
+  },
+  ja: {
+    polite: { refusal: 'その話題はお手伝いできません。トレーニングや記録の話をしてください。', other: '今は回答できません。ボタンからの変更は引き続きできます。' },
+    casual: { refusal: 'その話は手伝えないんだ。トレーニングや記録の話をしよう。', other: '今は答えられない。ボタンからの変更はそのままできるよ。' },
+  },
+};
+export const fallbackReply = (why: 'refusal' | 'other', speech: Speech = 'polite', locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
+  locale === 'en' || locale === 'ja' ? FALLBACK_REPLY_L10N[locale][speech][why] : FALLBACK_REPLY[speech][why];
 
 /** 최근 던진 날 한 줄 — 투구 기록에 적힌 것만(메모 글은 안 넣는다) */
 export type CoachAiThrow = { date: string; types: string[]; pitches: number; effortPct: number | null; hard: boolean };
