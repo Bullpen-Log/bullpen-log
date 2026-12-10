@@ -46,7 +46,7 @@ import { HEALTH_PURPOSE, healthCutoffOf, historyFloorOf } from '@/lib/health-con
 import { COACH_AI_CONSENT, COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
 import { AI_BLOCK_TEXT, AI_MIN_AGE, aiGate, capUsdOf, type AiGate } from '@/lib/coach/ai-gate';
 import { costMicroOf } from '@/lib/coach/ai-price';
-import { ageBandOf, contextBlock, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
+import { ageBandOf, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
@@ -568,11 +568,6 @@ function workoutOf(t: TrainingToday | null, health: boolean): CoachAiWorkout | u
   return { kind: 'none' };
 }
 
-const FALLBACK = {
-  refusal: '그 이야기는 도와드리기 어려워요. 훈련이나 기록 이야기를 해 주세요.',
-  other: '지금은 답하기 어려워요. 단추로는 계속 바꿀 수 있어요.',
-};
-
 /** 보내기 꼬리(2026-12-07 대화 여러 개) — 대화 번호 · 보내기 번호(앱이 만든 uuid) · 아직 저장 안 된 새 대화인가. 없으면 옛 앱 */
 type SendOpts = { threadId: string; requestId: string; newThread: boolean };
 function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
@@ -598,9 +593,12 @@ export async function sendCoachMessage(
   if (!(await activeCoach(user))) return { error: '코치를 시작한 뒤에 쓸 수 있어요.' };
   /*
    * 코치 설정은 이 보내기를 시작할 때 한 번 읽는다(2026-12-09) — 도구 되돌기 · 다시 묻기까지 같은 값. 보내는 동안 설정을 바꾸면 이 답은 시작한 값으로
-   * 끝나고, 바꾼 뒤의 새 보내기(어느 대화든)부터 새 코치다. 규칙 글은 enum 으로만 만든다(앱이 보낸 글을 모델에 넣지 않는다)
+   * 끝나고, 바꾼 뒤의 새 보내기(어느 대화든)부터 새 코치다. 규칙 글은 enum 으로만 만든다(앱이 보낸 글을 모델에 넣지 않는다).
+   * 같은 스냅숏이 모델 규칙 글 · 모델이 못 쓴 마디의 정해진 답 · 공 수 안전장치 문장의 말투를 정한다(2026-12-10 — 말투의 출처는 하나)
    */
-  const styleAtStart = styleRule(await loadStyle(prisma, user.id));
+  const styleNow = await loadStyle(prisma, user.id);
+  const voiceAtStart = effectiveStyle(styleNow);
+  const styleAtStart = styleRule(styleNow);
   const said = typeof text === 'string' ? text.trim() : '';
   if (!said) return { error: '할 말을 적어 주세요.' };
   if (said.length > MAX_TEXT) return { error: `${MAX_TEXT}자 안으로 적어 주세요.` };
@@ -694,9 +692,9 @@ export async function sendCoachMessage(
       costMicro: costMicroOf(turn.model, turn.usage),
     },
   });
-  const said0 = turn.ok ? scrubCodes(scrubNames(turn.reply)) : turn.why === 'refusal' ? FALLBACK.refusal : FALLBACK.other;
-  /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로 */
-  const safeReply = turn.ok ? guardPitchReply(said0, context.pitch) : null;
+  const said0 = turn.ok ? scrubCodes(scrubNames(turn.reply)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech);
+  /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투로) */
+  const safeReply = turn.ok ? guardPitchReply(said0, context.pitch, voiceAtStart.speech) : null;
   const reply = safeReply ?? said0;
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply ? cards : [];

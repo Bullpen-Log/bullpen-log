@@ -11,7 +11,7 @@ import { costMicroOf } from '@/lib/coach/ai-price';
 import type { GoalProposal } from '@/lib/coach/goal';
 import { CARDS_MAX, type CoachCard } from '@/lib/coach/card';
 import type { CoachAct } from '@/lib/coach/act';
-import { READ_NAMES, addCard, armcareCard, calendarCard, parseToolInput, programCard, propose, proposeToday, settingsCard, throwPlanCard, type TodayWork } from '@/lib/coach/tool-defs';
+import { READ_NAMES, addCard, armcareCard, calendarCard, cardMadeText, parseToolInput, programCard, propose, proposeToday, settingsCard, throwPlanCard, type TodayWork } from '@/lib/coach/tool-defs';
 import { isOutingTitle } from '@/lib/calendar-event';
 import type { DaySlot } from '@/lib/coach/week';
 import type { CoachAiProgress } from '@/lib/coach/progress';
@@ -379,7 +379,7 @@ for (const c of picked) {
           : propose(name, { today: T, said: c.said, week, locked: (d) => d < T, goalOpen: c.ctx.goal != null && !/없음/.test(c.ctx.goal) }, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
       const added = addCard(cards, p.card, CARDS_MAX);
-      return 'refuse' in added ? { text: `카드를 못 만들었어요: ${added.refuse}`, error: true } : { text: `카드를 만들었어요(${p.card.title}). 사용자가 눌러야 바뀌어요 — 바꿨다고 말하지 마세요.` };
+      return 'refuse' in added ? { text: `카드를 못 만들었어요: ${added.refuse}`, error: true } : { text: cardMadeText(p.card) };
     },
   };
   const turn = await chatTurn(c.history ?? [], contextBlock(c.ctx), c.said, box);

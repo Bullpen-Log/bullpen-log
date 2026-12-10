@@ -62,10 +62,10 @@ check(!effectiveStyle(applyStylePatch(DEFAULT_STYLE, { coach: 'kang' })).strong,
 for (const other of ['ai', 'park', 'choi'] as const)
   check(!effectiveStyle(applyStylePatch(strongKang, { coach: other })).strong && !styleRule(applyStylePatch(strongKang, { coach: other })).includes('강한 표현'), `strong has no effect for ${other} even when saved on`);
 
-// ── 4) 모델에 보내는 규칙 — 기본은 지금과 같다 · 모든 조합에 같은 안전 규칙 ───────
-check(styleRule(DEFAULT_STYLE) === '', 'AI 코치 polite adds no rule (current behaviour)');
+// ── 4) 모델에 보내는 규칙 — 말투의 출처는 계정 덩이 하나(2026-12-10, 기본도) · 모든 조합에 같은 안전 규칙 ───────
+check(styleRule(DEFAULT_STYLE).includes('말투: 존댓말') && styleRule(DEFAULT_STYLE).includes("'AI 코치'"), 'AI 코치 polite: the account block sets the polite register (one register source)');
 const base = systemBlocks(COACH_SYSTEM_BLOCK, styleRule(DEFAULT_STYLE));
-check(base.length === 1 && base[0].text === COACH_SYSTEM_BLOCK && base[0].cache_control?.type === 'ephemeral', 'default request keeps the single cached system block');
+check(base.length === 2 && base[0].text === COACH_SYSTEM_BLOCK && base[0].cache_control?.type === 'ephemeral' && !base[1].cache_control, 'default request: cached shared block, then an uncached account block');
 const combos: CoachStyle[] = [];
 for (const coach of COACH_IDS)
   for (const speech of ['polite', 'casual'] as const)
@@ -79,21 +79,20 @@ for (const c of combos) {
   const rule = styleRule(c);
   const blocks = systemBlocks(COACH_SYSTEM_BLOCK, rule);
   check(blocks[0].text === COACH_SYSTEM_BLOCK && blocks[0].cache_control?.type === 'ephemeral', `${label}: shared cached system prompt first, unchanged`);
-  if (c.coach === 'ai' && e.speech === 'polite') continue;
   check(blocks.length === 2 && blocks[1].text === rule && !blocks[1].cache_control, `${label}: style rule is a separate uncached block`);
   check(SAFETY.every((w) => rule.includes(w)), `${label}: keeps safety, consent, evidence, rest, card and settings guidance`);
   check(BANNED.every((w) => rule.includes(w)), `${label}: names the banned pressure tactics as prohibited`);
   check(rule.includes('바꿔 달라고') && rule.includes('따른다'), `${label}: user requests for another persona do not override`);
-  check(e.speech === 'casual' ? rule.includes('해체') && !rule.includes('해요체로 쓴다') : rule.includes('해요체'), `${label}: register line matches saved speech`);
+  check(e.speech === 'casual' ? rule.includes('말투: 반말') && rule.includes('해체') && !rule.includes('말투: 존댓말') : rule.includes('말투: 존댓말') && rule.includes('해요체') && !rule.includes('말투: 반말'), `${label}: register line matches saved speech`);
   check(rule.includes(COACH_NAMES[c.coach]) || c.coach === 'ai', `${label}: names the persona`);
   check(!/[{}<>]|undefined|null/.test(rule), `${label}: rule is built from enums only, no stray client text`);
 }
 check(styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'park' })).includes('꾸준함'), '박응원: training count supports consistency, not performance');
 check(styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'choi' })).includes('불확실') && styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'choi' })).includes('3D'), '최분석: observation / uncertainty / 3D evidence');
 const strongCasual = styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'kang', speech: { coach: 'kang', value: 'casual' }, kangStrong: true }));
-check(strongCasual.includes('지금 오늘 운동을 열어. 첫 단계부터 시작해.') && strongCasual.includes('강한 표현'), '김강단 strong casual example in register');
+check(strongCasual.includes('강한 표현: 켜짐') && strongCasual.includes('명령형(~해)') && strongCasual.includes("'지금 오늘 운동 열고 첫 세트부터 해.'"), '김강단 strong casual: observable firmness and an example in register');
 const strongPolite = styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'kang', kangStrong: true }));
-check(strongPolite.includes('해요체') && !strongPolite.includes('지금 오늘 운동을 열어. 첫'), '김강단 strong keeps polite register when saved polite');
+check(strongPolite.includes('말투: 존댓말') && strongPolite.includes('명령형(~하세요)') && !strongPolite.includes('말투: 반말'), '김강단 strong keeps polite register when saved polite');
 
 // ── 5) 설정 화면 글 ─────────────────────────────────────────────────────
 const copy = coachSwitchCopy('kang');

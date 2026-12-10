@@ -4,7 +4,7 @@ import { COACH_SYSTEM_BLOCK, claimsCard } from '@/lib/coach/ai-prompt';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
-import { systemBlocks } from '@/lib/coach/style';
+import { DEFAULT_STYLE, styleRule as accountRule, systemBlocks } from '@/lib/coach/style';
 
 /**
  * 코치 AI 부르기(docs/designs/ai-coach.md 10-6 U39 · U40) — 서버에서만(앱 → rpc → 서버 → Anthropic). 열쇠는 Vercel 환경변수 ANTHROPIC_API_KEY.
@@ -67,10 +67,14 @@ export function turnsOf(history: readonly ChatLine[]): Anthropic.Beta.Messages.B
   );
 }
 
+/** 기본 계정(AI 코치 · 존댓말)의 코치 규칙 글 */
+const DEFAULT_RULE = accountRule(DEFAULT_STYLE);
+
 /**
  * 한 마디 — 도구를 쓰면 실행해 결과를 돌려주고 다시 묻는다(MAX_TOOL_ROUNDS 번까지, 그 뒤엔 도구 없이 답을 맺게). 비용은 모든 되돌기를 더한다.
  * 생각 블록이 섞인 앞 응답은 그대로 돌려준다(도구 되돌기 규칙).
- * styleRule(2026-12-09, lib/coach/style.ts) — 보내기를 시작할 때 서버가 정한 이 계정의 코치 규칙 글. 모든 되돌기에 같은 값을 쓴다. 빈 글이면 지금과 같은 요청.
+ * styleRule(2026-12-09, lib/coach/style.ts) — 보내기를 시작할 때 서버가 정한 이 계정의 코치 규칙 글(말투의 단 하나의 출처). 모든 되돌기에 같은 값을 쓴다.
+ * 넘기지 않으면 기본 계정(AI 코치 · 존댓말)의 글 — 공통 글은 말투를 정하지 않으므로 빈 글을 보내지 않는다(2026-12-10).
  */
 export async function chatTurn(
   history: readonly ChatLine[],
@@ -78,7 +82,7 @@ export async function chatTurn(
   text: string,
   box: Toolbox,
   stillAllowed?: () => Promise<boolean>,
-  styleRule = ''
+  styleRule: string = DEFAULT_RULE
 ): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
@@ -130,7 +134,7 @@ export async function chatTurn(
           uses.map(async (u) => {
             const o = await box.run(u.name, u.input).catch((e: unknown) => {
               console.error('[coach-ai] tool failed:', u.name, e instanceof Error ? e.message : String(e));
-              return { text: '지금은 읽지 못했어요.', error: true };
+              return { text: '지금은 읽지 못했다.', error: true };
             });
             if (WRITE_NAMES.has(u.name) && !o.error) carded = true;
             return { type: 'tool_result' as const, tool_use_id: u.id, content: o.text, ...(o.error ? { is_error: true } : {}) };
@@ -149,7 +153,8 @@ export async function chatTurn(
       if (reply && !carded && !nudged && !last && claimsCard(reply)) {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: '[앱] 카드는 바꾸기 도구를 불러야 생겨요. 방금 답은 도구를 부르지 않아 카드가 없어요. 필요하면 지금 도구를 부르고, 아니면 카드 말을 빼고 다시 답해 주세요.' });
+        /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */
+        messages.push({ role: 'user', content: '[앱] 카드는 바꾸기 도구를 불러야 생긴다. 방금 답은 도구를 부르지 않아 카드가 없다. 필요하면 지금 도구를 부르고, 아니면 카드 말을 빼고 다시 답한다.' });
         continue;
       }
       if (!reply) {

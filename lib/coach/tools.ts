@@ -13,7 +13,7 @@ import { decideAccess, type Capability } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
 import { CARDS_MAX, type CoachCard } from '@/lib/coach/card';
 import { notesText } from '@/lib/coach/notes';
-import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, norm, parseToolInput, propose, proposeToday, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
+import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, parseToolInput, propose, proposeToday, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
 export type { TodayWork } from '@/lib/coach/tool-defs';
 import type { Toolbox } from '@/lib/coach/ai';
 import { ASSIST_TOOLS, proposeAssist } from '@/lib/coach/assist';
@@ -283,7 +283,7 @@ export function toolboxOf(s: ToolSession): Toolbox {
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;
       const added = addCard(s.cards, card, CARDS_MAX);
       if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
-      return { text: `카드를 만들었어요(${card.title}). 사용자가 눌러야 바뀌어요 — 바꿨다고 말하지 마세요.` };
+      return { text: cardMadeText(card) };
     },
   };
 }

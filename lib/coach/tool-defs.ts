@@ -25,6 +25,21 @@ export type ProposeCtx = { today: string; said: string; week: readonly DaySlot[]
 
 export type Proposed = { card: Omit<CoachCard, 'id'> } | { refuse: string };
 
+/**
+ * 카드를 만든 뒤 모델에 돌려주는 글(2026-12-10, docs/work-orders/coach-first-reply-dec10.md) — 제안과 실행을 가른다. 앞의 '카드를 만들었어요(제목).'는
+ * 공통 글(lib/coach/ai-prompt.ts)이 그대로 가리키는 표시라 바꾸지 않는다. 뒤는 카드 종류마다 아직 일어나지 않은 일 · 누르면 일어날 일 · 쓰면 안 되는 말을
+ * 말투 없는 글로 — 화면을 여는 카드 · 기록 초안 카드 · 서버가 실행하는 카드. 서버(lib/coach/tools.ts)와 실제 호출 시험이 같이 쓴다.
+ */
+export function cardMadeText(card: Pick<CoachCard, 'title' | 'open'>): string {
+  const tail =
+    card.open?.kind === 'screen'
+      ? '아직 열리지 않았다. 사용자가 눌러야 그 화면이 열린다. 열었다 · 저장했다 · 바꿨다고 쓰지 않는다.'
+      : card.open?.kind === 'log'
+        ? '아직 저장되지 않았다. 사용자가 눌러야 기록 화면이 열리고 저장은 사용자가 한다. 기록했다 · 저장했다고 쓰지 않는다.'
+        : '아직 바뀌지 않았다. 사용자가 눌러야 바뀐다. 바꿨다 · 저장했다 · 정했다고 쓰지 않는다.';
+  return `카드를 만들었어요(${card.title}). ${tail}`;
+}
+
 /** 카드 날 글 — 저장돼 나중에 보이므로 '오늘' 대신 날짜 */
 export function dayText(date: string): string {
   return `${Number(date.slice(5, 7))}월 ${Number(date.slice(8, 10))}일(${WEEKDAY_LABELS[weekdayOf(date)]})`;
