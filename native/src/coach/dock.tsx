@@ -496,7 +496,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const glowStyle = useAnimatedStyle(() => ({ opacity: hl.value }));
   const capsuleStyle = useAnimatedStyle(() => {
     const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
-    const inset = TAB_MOTION.iconGlassInsetY * (1 - Math.min(1, Math.max(0, p.value)));
+    const remainingHeight = (f.capsule.height - DOCK.button) / (DOCK.barHeight - DOCK.button);
+    const inset = TAB_MOTION.iconBarGlassInsetY * remainingHeight;
     return { left: f.capsule.left, bottom: f.capsule.bottom + inset, width: f.capsule.width, height: f.capsule.height - 2 * inset };
   });
   /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다) */
@@ -657,7 +658,7 @@ function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
 }) {
   /*
    * 칸 가운데는 칸 구간(알약 왼쪽 끝 ~ 하단바 오른쪽 끝)을 고르게 나눈 자리 — 접힐 때 칸끼리 좁혀지고, 펼칠 때 칸이 벌어지며 그림이 드러난다(R4).
-   * 고른 칸은 알약 가운데로 모인다. 크기는 늘 같은 비율로만 조금(0.86 밑으로는 줄이지 않는다)
+   * 고른 칸은 알약 가운데로 모인다. 크기는 셸 하단바와 같은 최소 비율까지만 줄인다
    */
   const style = useAnimatedStyle(() => {
     const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value });
@@ -668,7 +669,7 @@ function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
       opacity: shown,
       left: center - cell / 2,
       bottom: f.capsule.bottom + (f.capsule.height - 52) / 2,
-      transform: [{ scale: mix(0.86, 1, shown) }],
+      transform: [{ scale: mix(TAB_MOTION.compactMinScale, 1, shown) }],
     };
   });
   const beta = tab.locked && tab.lockReason === 'beta';
