@@ -23183,9 +23183,13 @@ console.log(
         (on.theme.key === 'lower' || on.theme.key === 'upper') &&
         on.goal !== CONDITIONING_GOAL;
       if (!strength) lightWithSignal++;
-      if (volume) {
+      /* 근력 날이 아니어도 무게를 적는 운동이 있으면 강도만 담은 조절(세트 0 · 강도 −1)은 실린다(volume.ts volumeForDay,
+         2판 P5 검토) — 2026-12-10 코어에 덤벨 · 케틀벨 운동이 들어와 보조 날에도 걸렸다. 세트를 줄이는 조절만 근력 날로 묶는다 */
+      if (volume && !strength) {
+        if (volume.setDelta !== 0 || volume.intensityStep !== -1)
+          bad.push(`p0-${i} ${on.theme.key} 에 세트 조절`);
+      } else if (volume) {
         volumed++;
-        if (!strength) bad.push(`p0-${i} ${on.theme.key} 에 조절`);
         if (volume.setDelta !== -1) bad.push(`p0-${i} −1 아님`);
         for (const k of on.picks) {
           const sets = planPrescription(libById.get(k.exerciseId)!, on).sets;
@@ -23211,7 +23215,7 @@ console.log(
       }
     }
     check(
-      `P5 양 (바) P3 160조합 중 일정이 나온 ${built}명 — 신호를 다 켜도 멈춤 · 목록 · 근거 · 뺀 것은 같고 시간은 안 늘며, 조절(${volumed}명)은 근력 날에만(줄일 칸이 있으면 빠짐없이) · 회복 · 보조 · 컨디셔닝 날(${lightWithSignal}명)엔 없다 · 줄인 세트는 ${VOLUME_MIN_SETS} 이상`,
+      `P5 양 (바) P3 160조합 중 일정이 나온 ${built}명 — 신호를 다 켜도 멈춤 · 목록 · 근거 · 뺀 것은 같고 시간은 안 늘며, 조절(${volumed}명)은 근력 날에만(줄일 칸이 있으면 빠짐없이) · 회복 · 보조 · 컨디셔닝 날(${lightWithSignal}명)엔 세트 조절이 없다(무게만 안 올리기는 된다) · 줄인 세트는 ${VOLUME_MIN_SETS} 이상`,
       built > 0 && volumed > 0 && lightWithSignal > 0 && bad.length === 0,
       bad.slice(0, 4).join(' · ')
     );
