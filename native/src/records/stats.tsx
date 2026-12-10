@@ -122,7 +122,7 @@ export function RecordsStats({
 
   if (error) {
     return (
-      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} radius={14} soft style={styles.state}>
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} radius={14} style={styles.state}>
         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error}</Text>
         <Text style={[TYPE.buttonCompact, { color: c.link }]}>다시 불러오기</Text>
       </GlassPress>
@@ -152,7 +152,7 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
   const surface = [styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }];
   const compareEntry = onCompare ? (
     <GlassPress c={c} accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: false }} onPress={onCompare}
-      radius={14} soft style={styles.latest}>
+      radius={14} style={styles.latest}>
       <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>이전 기간과 비교</Text>
       <View style={styles.compareBadge}>
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.ink }]}>비교</Text>
@@ -196,7 +196,7 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
       ) : null}
       {latest && latestText && onOpenWorkout ? (
         <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
-          onPress={() => onOpenWorkout(latest)} radius={14} soft style={styles.latest}>
+          onPress={() => onOpenWorkout(latest)} radius={14} style={styles.latest}>
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>최근 운동</Text>
           <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>{latestText}</Text>
           <Icon name="chevron-right" size={15} color={c.muted} />
@@ -243,7 +243,7 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <CoachGlassPair c={c} size={showTableToggle ? 'small-tab-bar' : 'compact'}>
+        <CoachGlassPair clear c={c} size={showTableToggle ? 'small-tab-bar' : 'compact'}>
           <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
             style={[styles.compare, showTableToggle && styles.joinedControl]}>
             {compare ? <Icon name="check" size={14} color={c.link} /> : null}

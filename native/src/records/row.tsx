@@ -53,7 +53,7 @@ export function TimelineRow({
       onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
       style={[!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, highlighted && { backgroundColor: withAlpha(c.link, 0.12) }]}
     >
-      <GlassPress c={c} soft radius={14}
+      <GlassPress c={c} radius={14}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ expanded }}

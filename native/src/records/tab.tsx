@@ -15,7 +15,7 @@ import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { CoachGlassFace } from '~/coach/coach-glass';
+import { ClearGlassFace } from '~/shell/clear-glass';
 import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
@@ -378,7 +378,7 @@ export function RecordsTab({
   const showingCalendar = view === 'calendar';
   const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
     <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
-      <CoachGlassFace c={c} joined insetY={TAB_MOTION.iconGlassInsetY} />
+      <ClearGlassFace c={c} insetY={TAB_MOTION.iconGlassInsetY} />
       {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
         const on = current === f.value;
         return (
@@ -650,10 +650,10 @@ function RecordButton({ day, open, single, onPress, c }: { day: string; open: bo
       accessibilityLabel={`${korDay(day)} ${label}`}
       accessibilityState={single ? undefined : { expanded: open }}
       onPress={onPress}
-      tint={c.action} style={styles.add}
+      style={styles.add}
     >
-      <Icon name="plus" size={16} color={c.onAction} />
-      <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.onAction }]}>{label}</Text>
+      <Icon name="plus" size={16} color={c.link} />
+      <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{label}</Text>
     </GlassPress>
   );
 }
