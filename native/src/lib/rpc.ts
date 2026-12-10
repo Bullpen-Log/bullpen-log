@@ -1,6 +1,7 @@
 import { APP_API_HEADER, APP_API_LEVEL } from '@/lib/app-api';
 import { deviceTimeZone } from '@/lib/time-zone';
 import { BETA_LOCK_BODY, BETA_LOCK_TITLE, FEATURE_LOCKED_BETA } from '@/lib/release-access';
+import { appLanguageTag } from '~/lib/app-language';
 import { SITE_URL } from '~/lib/site';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { readDeadline } from './read-deadline';
@@ -129,8 +130,11 @@ async function request<T>(action: string, payload: string | FormData, headers: R
       method: 'POST',
       signal,
       credentials: 'include',
-      /* 기기 시간대 — 서버가 '오늘'을 이 기기 날짜로 센다(lib/time-zone.ts, 2026-10-28 김민 Q10) */
-      headers: { ...headers, [APP_API_HEADER]: String(APP_API_LEVEL), 'x-bp-tz': deviceTimeZone() ?? '' },
+      /*
+       * 기기 시간대 — 서버가 '오늘'을 이 기기 날짜로 센다(lib/time-zone.ts, 2026-10-28 김민 Q10).
+       * 앱 언어 — 코치 글 · 이름 · 알림 언어를 정한다(BCP 47 그대로, 서버가 lib/coach/locale.ts 로 읽는다 · 2026-12-11 COACH-FINAL-DEC11)
+       */
+      headers: { ...headers, [APP_API_HEADER]: String(APP_API_LEVEL), 'x-bp-tz': deviceTimeZone() ?? '', 'x-bp-lang': appLanguageTag() ?? '' },
       body: payload,
     });
   } catch {

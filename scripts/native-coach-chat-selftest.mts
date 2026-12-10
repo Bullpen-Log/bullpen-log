@@ -204,9 +204,10 @@ const check = (v: unknown, label: string) => {
   const composer = readFileSync(new URL('../native/src/coach/chat-composer.tsx', import.meta.url), 'utf8');
   check(!composer.includes('이름 · 연락처는 적지 마세요.'), 'composer omits the repeated privacy reminder');
   const header = readFileSync(new URL('../native/src/coach/thread-header.tsx', import.meta.url), 'utf8');
-  check(/<CoachGlassPair[\s\S]+?label="더보기"[\s\S]+?label="닫기"[\s\S]+?<\/CoachGlassPair>/.test(header), 'conversation joins its two right controls');
+  /* 2026-12-11: 글은 앱 언어(coach/i18n.ts headerMore · close) — 두 단추가 한 덩이인지만 본다 */
+  check(/<CoachGlassPair[\s\S]+?label=\{t\.headerMore\}[\s\S]+?label=\{t\.close\}[\s\S]+?<\/CoachGlassPair>/.test(header), 'conversation joins its two right controls');
   const list = readFileSync(new URL('../native/src/coach/thread-list.tsx', import.meta.url), 'utf8');
-  check(/label=\{open \? '검색 닫기' : '목록 닫기'\}/.test(list), 'R3 close: drawer header has a 목록 닫기 button');
+  check(/label=\{open \? t\.listSearchClose : t\.listClose\}/.test(list), 'R3 close: drawer header has a 목록 닫기 button (localized: listClose)');
 }
 
 console.log(`coach chat screen rules: ${passed} checks passed`);

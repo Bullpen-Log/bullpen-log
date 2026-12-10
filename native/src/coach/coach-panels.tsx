@@ -10,12 +10,14 @@ import {
 } from 'react';
 import { AccessibilityInfo, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, runOnJS, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { CoachGlassButton } from './coach-glass';
 import { CoachOverlay } from './coach-overlay';
 import { DRAWER_MOTION } from './drawer-model';
+import { coachCopy } from './i18n';
 
 type Choice = { label: string; icon: IconName; run: () => void; danger?: boolean };
 type Menu = { kind: 'menu'; title: string; choices: Choice[]; onDismiss?: () => void };
@@ -129,13 +131,14 @@ function ChatMenu({ c, menu, embedded, close, onChoose }: {
   onChoose: (choice: Choice) => void;
 }) {
   const heading = usePanelHeading();
+  const t = coachCopy(useAppCoachLocale());
   return (
     <View style={[st.menu, { paddingTop: embedded ? 23 : 12 }]}>
       <View style={st.head}>
         <Text ref={heading} accessibilityRole="header" numberOfLines={2} style={[st.title, { color: c.ink }]}>
           {menu.title}
         </Text>
-        <CoachGlassButton c={c} icon="x" label="메뉴 닫기" onPress={close} />
+        <CoachGlassButton c={c} icon="x" label={t.menuClose} onPress={close} />
       </View>
       <ScrollView style={st.menuRows} keyboardShouldPersistTaps="handled" bounces={false}>
         {menu.choices.map((choice) => (
@@ -170,6 +173,7 @@ function ActionPanel({
   lock: (v: boolean) => void;
 }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const [value, setValue] = useState(panel.initial ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -185,7 +189,7 @@ function ActionPanel({
       lock(false);
       close();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '다시 시도해 주세요.');
+      setError(e instanceof Error ? e.message : t.tryAgain);
     } finally {
       running.current = false;
       lock(false);
@@ -206,14 +210,14 @@ function ActionPanel({
             <Text ref={heading} accessibilityRole="header" style={[st.title, { color: c.ink }]}>
               {panel.title}
             </Text>
-            <CoachGlassButton c={c} icon="x" label="메뉴 닫기" disabled={saving} onPress={close} />
+            <CoachGlassButton c={c} icon="x" label={t.menuClose} disabled={saving} onPress={close} />
           </View>
           <Text style={[TYPE.body, { color: c.muted, marginVertical: 6 }]}>{panel.detail}</Text>
           {panel.initial !== undefined && (
             <TextInput
               value={value}
               onChangeText={setValue}
-              accessibilityLabel="대화 이름"
+              accessibilityLabel={t.panelNameA11y}
               editable={!saving}
               returnKeyType="done"
               onSubmitEditing={() => void submit()}
@@ -232,7 +236,7 @@ function ActionPanel({
               onPress={close}
               style={[st.chip, { backgroundColor: c.chip }]}
             >
-              <Text style={[TYPE.body, { color: c.ink }]}>취소</Text>
+              <Text style={[TYPE.body, { color: c.ink }]}>{t.cancel}</Text>
             </Press>
             <Press
               accessibilityRole="button"
@@ -240,7 +244,7 @@ function ActionPanel({
               onPress={() => void submit()}
               style={[st.chip, { backgroundColor: panel.danger ? c.danger : c.action }]}
             >
-              <Text style={[TYPE.body, { color: c.onAction }]}>{saving ? '처리 중…' : panel.submit}</Text>
+              <Text style={[TYPE.body, { color: c.onAction }]}>{saving ? t.processing : panel.submit}</Text>
             </Press>
           </View>
         </ScrollView>

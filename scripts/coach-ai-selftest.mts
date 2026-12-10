@@ -51,7 +51,8 @@ check('① 상한 0 → off(설명도)', whyOf(aiGate('explain', { ...base, capU
 check('① 이번 달 $30 닿음 → budget', whyOf(aiGate('explain', { ...base, monthCostMicro: 30_000_000 })) === 'budget' && aiGate('chat', { ...base, monthCostMicro: 29_999_999 }).ok);
 check('① 하루 한도 → daily, 설명은 안 셈', whyOf(aiGate('chat', { ...base, todayChats: AI_DAILY_CHATS })) === 'daily' && aiGate('explain', { ...base, todayChats: AI_DAILY_CHATS }).ok);
 check('① 상한 읽기: 없음 30 · 0 은 0 · 이상한 값 30', capUsdOf(undefined) === 30 && capUsdOf('0') === 0 && capUsdOf('abc') === 30 && capUsdOf('12.5') === 12.5 && capUsdOf('-3') === 30);
-check('① 막힘 글: 해요체 · 줄표 없음', Object.values(AI_BLOCK_TEXT).every((t) => t.endsWith('요.') && !t.includes('—')));
+/* 앱 문구는 격식체(2026-12-11, docs/designs/ui-direction-2026-10.md 0절) — 질문이 아닌 문장에 ~요 없음 */
+check('① 막힘 글: 격식체 · 줄표 없음', Object.values(AI_BLOCK_TEXT).every((t) => /(?:니다|십시오)\.$/.test(t) && !/요\./.test(t) && !t.includes('—')));
 
 /* ② 비용 셈 */
 check('② Opus 5.5: 입력 1000 · 출력 500 · 캐시 읽기 2000', costMicroOf('claude-opus-5-5', { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 2000 }) === 14400);
@@ -258,7 +259,8 @@ check('⑤ 시스템 글은 이름을 안 쓰고 말하지 말라고 한다', sc
     '⑦ 규칙 글: 구속 약속 금지 · 영상 본 척 금지 · 처방 바꾸라 안 함 · 모름 짐작 금지 · 먼저 꺼내 말함',
     ['구속이 얼마나 · 언제 오를지 약속하지 않고', '영상을 직접 본 것처럼 말하지 않는다', '단계를 올리거나 처방을 바꾸라고 하지 않는다', "'모름'인 칸을 짐작으로 채우지 않는다", '네가 먼저 꺼내 말한다'].every((w) => COACH_SYSTEM.includes(w))
   );
-  check('⑦ 동의 글에 보내는 것이 적혀 있다(개인 비서 판)', ['3D 동작 분석의 판정', '암케어', '더 먹을 양', '투구 기록', '정한 목표', '찾아본 기간', '투구 계획', '오늘 운동'].every((w) => COACH_AI_CONSENT.items.includes(w)) && COACH_AI_CONSENT.items.includes('직접 선택한 구속 측정') && COACH_AI_CONSENT.purpose.includes('누를 때만') && COACH_AI_CONSENT.version === '2026-11-27');
+  /* 2026-12-11 판: 실제로 가는 것과 맞춘 글 — 꺼진 구속 측정 · 영양은 빼고(보내지 않는다), 고른 기록은 '화면에서 고른 기록'으로 */
+  check('⑦ 동의 글에 보내는 것이 적혀 있다(개인 비서 판)', ['3D 동작 분석 판정', '암케어', '투구 기록', '정한 목표', '찾아보는 기록', '투구 계획', '오늘 운동', '화면에서 고른 기록'].every((w) => COACH_AI_CONSENT.items.includes(w)) && !COACH_AI_CONSENT.items.includes('더 먹을 양') && COACH_AI_CONSENT.purpose.includes('누를 때만') && COACH_AI_CONSENT.version === '2026-12-11');
 }
 
 /* ⑧ 검토 반영(2026-11-19) — 건강 동의가 없어진 뒤 보내는 것 · 지금 연습하는 요소 · 구속 종류별. 실제 AI 호출 없이 */
@@ -320,9 +322,9 @@ check('⑤ 시스템 글은 이름을 안 쓰고 말하지 말라고 한다', sc
 
   const g = goalFromProposal({ kind: 'set', what: '착지 균형', trigger: '불펜', checkOn: THU }, MON);
   const pen = (date: string, sessionType = '불펜', pitchCount = 30) => ({ date, sessionType, pitchCount });
-  check('⑨ 확인 전엔 정한 목표 한 줄만', goalCardOf(g, [], '2026-11-17')?.kind === 'waiting' && goalCardOf(g, [], '2026-11-17')!.text === '정한 목표: 착지 균형 · 목요일 불펜에서 확인해요.');
+  check('⑨ 확인 전엔 정한 목표 한 줄만', goalCardOf(g, [], '2026-11-17')?.kind === 'waiting' && goalCardOf(g, [], '2026-11-17')!.text === '정한 목표: 착지 균형 · 목요일 불펜에서 확인합니다.');
   const how = goalCardOf(g, [pen(THU)], THU);
-  check('⑨ 목요일 불펜 기록이 올라오면 어땠는지 묻는다(기록으로 결론 안 냄)', how?.kind === 'how' && how.text === '월요일에 착지 균형을 확인해 보기로 했어요. 오늘 던져 보니 어땠어요?', how?.text);
+  check('⑨ 목요일 불펜 기록이 올라오면 어땠는지 묻는다(기록으로 결론 안 냄)', how?.kind === 'how' && how.text === '월요일에 착지 균형을 확인해 보기로 했습니다. 오늘 던져 보니 어땠어요?', how?.text);
   check('⑨ 정하기 전 · 다른 종류 · 0구 기록은 안 센다', goalCardOf(g, [pen('2026-11-15'), pen(THU, '캐치볼'), pen(THU, '불펜', 0)], THU)?.kind === 'waiting');
   const did = goalCardOf(g, [], FRI);
   check('⑨ 목요일이 지났는데 기록이 없으면 했는지 먼저 묻는다', did?.kind === 'did' && did.text === '어제 불펜에서 착지 균형을 해 보기로 했는데, 했어요?', did?.text);
@@ -434,7 +436,8 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
   check('⑬ 지난 날 · 이번 주 밖 · 틀린 시간은 까닭으로', 'refuse' in past && past.refuse.includes('지난 날') && 'refuse' in propose('change_week', pc, { kind: 'skip', date: '2026-11-20', minutes: null, from: null, to: null }) && 'refuse' in propose('change_week', pc, { kind: 'minutes', date: '2026-11-04', minutes: 50, from: null, to: null }));
   const skipToday = propose('change_week', pc, { kind: 'skip', date: T, minutes: null, from: null, to: null });
   const minToday = [45, 60, 75, 90].map((m) => propose('change_week', pc, { kind: 'minutes', date: T, minutes: m, from: null, to: null })).find((p) => 'card' in p);
-  check('⑬ 오늘이 바뀌면 카드가 오늘 운동도 바뀐다고 말한다', 'card' in skipToday && skipToday.card.lines.some((l) => l.includes('걷어요')) && !!minToday && 'card' in minToday && minToday.card.lines.some((l) => l.includes('다시 짜요')) && 'card' in skip && !skip.card.lines.some((l) => l.includes('오늘')), JSON.stringify([skipToday, minToday]));
+  /* 카드 줄은 앱 문구라 격식체(2026-12-11, lib/coach/card-copy.ts — 예전 '걷어요' · '다시 짜요') */
+  check('⑬ 오늘이 바뀌면 카드가 오늘 운동도 바뀐다고 말한다', 'card' in skipToday && skipToday.card.lines.some((l) => l.includes('목록은 지웁니다')) && !!minToday && 'card' in minToday && minToday.card.lines.some((l) => l.includes('다시 짭니다')) && 'card' in skip && !skip.card.lines.some((l) => l.includes('오늘')), JSON.stringify([skipToday, minToday]));
   const log = propose('draft_pitch_log', pc, { date: null, type: '불펜', count: 40 });
   check('⑬ 투구 기록 초안 → 앱이 여는 카드(말한 공 수만)', 'card' in log && log.card.open?.kind === 'log' && log.card.open.count === 40 && log.card.open.date === T && 'card' in propose('draft_pitch_log', pc, { date: null, type: '불펜', count: 45 }) && (propose('draft_pitch_log', pc, { date: null, type: '불펜', count: 45 }) as { card: CoachCard }).card.open?.kind === 'log' && ((propose('draft_pitch_log', pc, { date: null, type: '불펜', count: 45 }) as { card: CoachCard }).card.open as { count: number | null }).count === null);
   check('⑬ 화면 열기 · 모르는 화면은 까닭', 'card' in propose('open_screen', pc, { screen: 'checkin' }) && 'refuse' in propose('open_screen', pc, { screen: 'payment' }) && 'card' in propose('open_screen', pc, { screen: 'programs' }) && (COACH_VELOCITY || 'refuse' in propose('open_screen', pc, { screen: 'velocity' })));
@@ -485,6 +488,8 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
     rows: [{ id: 'e1', title: '고블렛 스쿼트' }, { id: 'e2', title: '루마니안 데드리프트' }],
     harderBlock: null,
     young: false,
+    /* 건강정보 동의가 있는 마디 — 몸 신호 까닭이 거절 글에 실린다(동의 없음은 scripts/coach-card-l10n-selftest.mts) */
+    health: true,
     picker: async () => [pick('불가리안 스플릿 스쿼트'), pick('박스 점프', { unsafe: true }), pick('고블렛 스쿼트', { inPlan: true })],
   };
   const P = (input: Record<string, unknown>, ww: TodayWork = w) => proposeToday(ww, { focus: null, workout: null, exercise: null, with: null, ...input });
@@ -580,8 +585,8 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
   check('⑲ 한 답에 카드 4개까지(여러 일정을 한꺼번에 부탁해도)', tooMany === CARDS_MAX, String(tooMany));
   check(
     '⑲ 카드를 만들었다는 말 알아보기(그때 카드가 없으면 서버가 한 번 다시 묻는다) · 못 만들었다 · 카드 설명은 아님',
-    ['달력에 넣는 카드를 만들었어요. 카드를 눌러 저장해 주세요.', '쉬기 카드를 만들어 두었어요.', '아래 카드를 눌러 주세요.', '바꾸는 카드로 만들었어요.'].every(claimsCard) &&
-      !['카드를 만들 수 없었어요.', '지우기 카드는 달력 일정 하나에만 쓸 수 있어요.', '체크인 화면을 열어 주세요.', '오늘은 쉬는 게 좋아요.'].some(claimsCard)
+    ['달력에 넣는 카드를 만들었어요. 카드를 눌러 저장해 주세요.', '쉬기 카드를 만들어 두었어요.', '아래 카드를 눌러 주세요.', '바꾸는 카드로 만들었어요.'].every((x) => claimsCard(x)) &&
+      !['카드를 만들 수 없었어요.', '지우기 카드는 달력 일정 하나에만 쓸 수 있어요.', '체크인 화면을 열어 주세요.', '오늘은 쉬는 게 좋아요.'].some((x) => claimsCard(x))
   );
   check('⑲ 고정 덩이에 두 투구 코칭 기관 이름 · 날짜가 없다', !/driveline|드라이브\s*라인|tread\s*athletics|트레드\s*애슬레틱/i.test(COACH_SYSTEM_BLOCK) && !/\d{4}-\d{2}-\d{2}/.test(COACH_SYSTEM_BLOCK));
 }
@@ -682,7 +687,7 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
     '⑳ 지시문: 진척은 기록 그대로 · 무게를 지어내지 않음 · 3D 비교로 단정하지 않음 · 잘 던진 날 글을 늘이지 않음, 동의 글에 감각 칩 · 잘 던진 날',
     COACH_SYSTEM.includes('진척은 최근 4주 기록을 나란히 놓은 것') && COACH_SYSTEM.includes('다음에 들 무게는 앱이 정하니 지어내지 않는다') &&
       COACH_SYSTEM.includes("'비교함'이어도 좋아졌다 · 나빠졌다 단정하지 않고") && COACH_SYSTEM.includes('늘이거나 까닭을 더하지 않는다') &&
-      COACH_AI_CONSENT.items.includes('감각 칩') && COACH_AI_CONSENT.items.includes('잘 던진 날 찾기 결과 글')
+      COACH_AI_CONSENT.items.includes('감각 칩') && COACH_AI_CONSENT.items.includes('잘 던진 날 찾기 결과')
   );
 }
 

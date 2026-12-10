@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type Ref }
 import { ActivityIndicator, FlatList, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { loadCoachThreads } from '@/app/actions/coach-chat';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { TYPE, type Palette } from '~/lib/ui';
 import { SheetHead } from '~/home/sheet-head';
 import { ActionButton } from '~/shell/action-button';
@@ -16,18 +17,21 @@ import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
 import { CoachGlassButton, CoachGlassFace, GLASS_PAIR_CELL } from './coach-glass';
 import { listRowsOf, useThreadStore } from './thread-store';
+import { coachCopy, type CoachCopy } from './i18n';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type Row = List['threads'][number];
+/** 신호 끊김 표시(글은 그릴 때 앱 언어로) — 서버가 준 막힘 글은 그대로 */
+const WEAK = '\u0000weak';
 
-/** 마지막 활동 — 오늘 14:20 · 어제 · 12월 5일(이 기기 시간대) */
-function activityLabel(iso: string, now = new Date()): string {
+/** 마지막 활동 — 오늘 14:20 · 어제 · 12월 5일(이 기기 시간대, 앱 언어의 글) */
+function activityLabel(t: CoachCopy, iso: string, now = new Date()): string {
   const d = new Date(iso);
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff <= 0) return `오늘 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  if (diff === 1) return '어제';
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  if (diff <= 0) return t.listToday(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+  if (diff === 1) return t.listYesterday;
+  return t.dateShort(d.getMonth() + 1, d.getDate());
 }
 
 export type ThreadListDone = 'pick' | 'new';
@@ -66,6 +70,7 @@ export function CoachThreadList({
   const store = useThreadStore(owner);
   const panels = useCoachPanels();
   const actions = useThreadActions();
+  const t = coachCopy(useAppCoachLocale());
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -79,7 +84,7 @@ export function CoachThreadList({
           setList(r.threads);
         } else setError(r.error);
       },
-      () => setError('신호가 약해 대화 목록을 불러오지 못했어요.')
+      () => setError(WEAK)
     );
   }, []);
   useEffect(load, [load]);
@@ -92,7 +97,7 @@ export function CoachThreadList({
   const leaveDraft = (then: () => void) => {
     const cur = store.open();
     if (!cur || !store.isBusyDraft(cur)) return then();
-    panels.show({ kind: 'form', title: '보내지 않은 글이 있어요', detail: '다른 대화로 가면 쓰던 글은 사라져요.', submit: '떠나기', danger: true,
+    panels.show({ kind: 'form', title: t.unsentTitle, detail: t.unsentLeaveBody, submit: t.unsentLeave, danger: true,
       apply: () => { store.forget(cur); then(); } });
   };
   const pick = (id: string) => {
@@ -109,17 +114,17 @@ export function CoachThreadList({
       store.newDraft();
       onDone('new');
     });
-  const menu = (t: Row) => panels.show({ kind: 'menu', title: t.title, choices: [
-    { label: '이름 바꾸기', icon: 'pencil', run: () => actions.rename(t.id, t.title, (title) => {
-      setList(cur => cur?.map(row => row.id === t.id ? { ...row, title } : row) ?? cur);
-      onRename?.(t.id, title);
-      dropCoachThread(owner, t.id);
+  const menu = (target: Row) => panels.show({ kind: 'menu', title: target.title, choices: [
+    { label: t.listRename, icon: 'pencil', run: () => actions.rename(target.id, target.title, (title) => {
+      setList(cur => cur?.map(row => row.id === target.id ? { ...row, title } : row) ?? cur);
+      onRename?.(target.id, title);
+      dropCoachThread(owner, target.id);
     }) },
-    { label: '이 대화 지우기', icon: 'trash2', danger: true, run: () => actions.remove(t.id, () => {
-      dropCoachThread(owner, t.id);
-      store.forget(t.id);
-      setList(cur => cur?.filter(row => row.id !== t.id) ?? cur);
-      toast('대화를 지웠어요');
+    { label: t.listDelete, icon: 'trash2', danger: true, run: () => actions.remove(target.id, () => {
+      dropCoachThread(owner, target.id);
+      store.forget(target.id);
+      setList(cur => cur?.filter(row => row.id !== target.id) ?? cur);
+      toast(t.listDeleted);
     }) },
   ] });
 
@@ -136,9 +141,9 @@ export function CoachThreadList({
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="제목으로 찾기"
+        placeholder={t.listSearchTitle}
         placeholderTextColor={c.muted}
-        accessibilityLabel="제목으로 찾기"
+        accessibilityLabel={t.listSearchTitle}
         returnKeyType="search"
         clearButtonMode="while-editing"
         style={[st.searchInput, { color: c.ink }]}
@@ -150,23 +155,24 @@ export function CoachThreadList({
         <FlatList
           style={{ flex: 1, width: drawer ? listWidth : undefined }}
           data={shown}
-          keyExtractor={(t) => t.id}
+          keyExtractor={(row) => row.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingHorizontal: 8, paddingTop: drawer ? 8 : 12, paddingBottom: drawer ? 12 : bottomInset + 24 }}
           ListEmptyComponent={
-            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? '검색 결과가 없어요.' : '코치와 대화를 시작해보세요!'}</Text>
+            <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? t.listNoResults : t.listEmpty}</Text>
           }
           ListFooterComponent={
             <>
-              {noMatch ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>검색 결과가 없어요.</Text> : null}
-              {!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>최근 30일 대화만 남아요.</Text> : null}
+              {noMatch ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{t.listNoResults}</Text> : null}
+              {!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>{t.listKeep30}</Text> : null}
             </>
           }
           renderItem={({ item }) => (
             <ThreadRow
               c={c}
-              t={item}
+              copy={t}
+              row={item}
               open={item.id === open}
               unread={item.unread > 0 || store.unread(item.id)}
               compact={drawer}
@@ -197,27 +203,27 @@ export function CoachThreadList({
             }}
           />
         ) : (
-          <SheetHead c={c} title="대화" onClose={onClose} />
+          <SheetHead c={c} title={t.listSheetTitle} onClose={onClose} />
         )}
         {drawer ? null : sheetSearch}
-        {drawer ? null : <ActionButton label="새 대화" icon="pencil" onPress={startNew} />}
+        {drawer ? null : <ActionButton label={t.newChat} icon="pencil" onPress={startNew} />}
       </View>
       {showLoading && !list && !error ? <ActivityIndicator color={c.action} style={{ marginTop: 24 }} /> : null}
       {error ? (
         <View style={{ padding: 16, gap: 10 }}>
-          <Text style={[TYPE.body, { color: c.danger }]}>{error}</Text>
-          <ActionButton label="다시 확인" compact tone="secondary" onPress={() => { setError(null); load(); }} />
+          <Text style={[TYPE.body, { color: c.danger }]}>{error === WEAK ? t.listLoadFailed : error}</Text>
+          <ActionButton label={t.recheck} compact tone="secondary" onPress={() => { setError(null); load(); }} />
         </View>
       ) : null}
       {rows ? (drawer ? <View pointerEvents="box-none" style={{ flex: 1, width: listWidth }}><DrawerRows c={c}>{rows}</DrawerRows></View> : rows) : <View pointerEvents="none" style={{ flex: 1 }} />}
       {/* 서랍 — '새 대화'는 굴리기와 떨어진 밑에 고정 */}
       {drawer ? (
         <View pointerEvents="box-none" style={[st.pinned, { paddingBottom: 12 + bottomInset }]}>
-          <Press accessibilityRole="button" accessibilityLabel="새 대화" onPress={startNew} style={[st.newChat, { backgroundColor: c.action }]}>
+          <Press accessibilityRole="button" accessibilityLabel={t.newChat} onPress={startNew} style={[st.newChat, { backgroundColor: c.action }]}>
             <Icon name="pencil" size={16} color={c.onAction} />
-            <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>새 대화</Text>
+            <Text style={[TYPE.body, { color: c.onAction, fontWeight: '700' }]}>{t.newChat}</Text>
           </Press>
-          {onSettings && <CoachGlassButton c={c} icon="settings" label="코치 설정" onPress={onSettings} />}
+          {onSettings && <CoachGlassButton c={c} icon="settings" label={t.settingsTitle} onPress={onSettings} />}
         </View>
       ) : null}
     </View>
@@ -235,6 +241,7 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
   titleRef?: Ref<ComponentRef<typeof View>>;
 }) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const t = coachCopy(useAppCoachLocale());
   const pairWidth = GLASS_PAIR_CELL * 2;
   const [width, setWidth] = useState(pairWidth);
   const reduced = useReducedMotion();
@@ -252,9 +259,9 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
   return (
     <View style={st.searchTray} onLayout={(event) => setWidth(Math.max(pairWidth, event.nativeEvent.layout.width))}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, title]} accessibilityElementsHidden={open}>
-        <View ref={open ? undefined : titleRef} accessible accessibilityRole="header" accessibilityLabel="대화 목록" style={st.drawerHead}>
+        <View ref={open ? undefined : titleRef} accessible accessibilityRole="header" accessibilityLabel={t.headerList} style={st.drawerHead}>
           <CoachMark size={22} />
-          <Text style={[TYPE.card, { color: c.ink }]} numberOfLines={1}>코치 대화</Text>
+          <Text style={[TYPE.card, { color: c.ink }]} numberOfLines={1}>{t.listDrawerTitle}</Text>
         </View>
       </Animated.View>
       <Animated.View style={[st.capsule, capsule]} pointerEvents="box-none">
@@ -268,9 +275,9 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
               ref={input}
               value={query}
               onChangeText={setQuery}
-              placeholder="채팅 검색"
+              placeholder={t.listChatSearch}
               placeholderTextColor={c.muted}
-              accessibilityLabel="채팅 검색"
+              accessibilityLabel={t.listChatSearch}
               returnKeyType="search"
               clearButtonMode="while-editing"
               autoCorrect={false}
@@ -280,7 +287,7 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
         )}
         {!open && (
           <View style={st.searchTrigger}>
-            <CoachGlassButton c={c} joined icon="search" label="채팅 검색" hint="검색창 열기" onPress={onOpen} />
+            <CoachGlassButton c={c} joined icon="search" label={t.listChatSearch} hint={t.listSearchOpenHint} onPress={onOpen} />
           </View>
         )}
         <View style={st.drawerClose}>
@@ -288,8 +295,8 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
             c={c}
             joined
             icon="x"
-            label={open ? '검색 닫기' : '목록 닫기'}
-            hint={open ? '전체 대화 목록으로 돌아가요' : '대화로 돌아가요'}
+            label={open ? t.listSearchClose : t.listClose}
+            hint={open ? t.listSearchCloseHint : t.listCloseHint}
             onPress={open ? onCloseSearch : onClose}
           />
         </View>
@@ -298,16 +305,17 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
   );
 }
 
-/** pinned — 메인 대화(맨 위 고정, 메뉴 없음: 비우기는 대화 화면 [⋯]에서) */
-function ThreadRow({ c, t, open, unread, compact, pinned = false, onPress, onMenu }: { c: Palette; t: Row; open: boolean; unread: boolean; compact: boolean; pinned?: boolean; onPress: () => void; onMenu?: () => void }) {
-  const when = activityLabel(t.lastActiveAt);
+/** pinned — 메인 대화(맨 위 고정, 메뉴 없음: 비우기는 대화 화면 [⋯]에서). 메인 이름은 앱 언어로(서버에 남은 제목은 한국어) */
+function ThreadRow({ c, copy, row, open, unread, compact, pinned = false, onPress, onMenu }: { c: Palette; copy: CoachCopy; row: Row; open: boolean; unread: boolean; compact: boolean; pinned?: boolean; onPress: () => void; onMenu?: () => void }) {
+  const when = activityLabel(copy, row.lastActiveAt);
+  const title = row.main ? copy.mainTitle : row.title;
   return (
     <View style={[st.row, open && !compact ? { backgroundColor: c.skyTint } : null, pinned ? [st.pinnedRow, { borderColor: c.line }] : null]}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={`${t.title}${pinned ? ', 맨 위 고정' : ''}, ${when}${unread ? ', 새 답' : ''}${t.record ? ', 기록 대화' : ''}`}
+        accessibilityLabel={copy.listRowA11y(title, pinned, when, unread, row.record)}
         accessibilityState={{ selected: open }}
-        accessibilityHint={pinned ? '메인 대화를 열어요' : '이 대화를 열어요. 길게 누르면 이름 바꾸기 · 지우기'}
+        accessibilityHint={pinned ? copy.listRowHintMain : copy.listRowHint}
         onPress={onPress}
         onLongPress={onMenu}
         style={[st.rowMain, compact ? st.rowCompact : null]}
@@ -316,15 +324,15 @@ function ThreadRow({ c, t, open, unread, compact, pinned = false, onPress, onMen
         {/* 제목은 두 줄까지 — 긴 제목도 무슨 대화인지 읽히게. 때 · 기록 대화는 그 밑 한 줄 */}
         <View style={{ flex: 1, gap: 2 }}>
           <Text numberOfLines={2} ellipsizeMode="tail" style={[TYPE.body, { color: c.ink, fontWeight: open || unread ? '700' : '500' }]}>
-            {t.title}
+            {title}
           </Text>
           <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
-            {t.record ? `${when} · 기록 대화` : when}
+            {row.record ? `${when} · ${copy.listRecordChat}` : when}
           </Text>
         </View>
       </Press>
       {onMenu ? (
-        <Press accessibilityRole="button" accessibilityLabel={`${t.title} 메뉴`} onPress={onMenu} style={st.more}>
+        <Press accessibilityRole="button" accessibilityLabel={copy.listRowMenuA11y(title)} onPress={onMenu} style={st.more}>
           <Icon name="ellipsis" size={18} color={c.muted} />
         </Press>
       ) : (

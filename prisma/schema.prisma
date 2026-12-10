@@ -215,6 +215,7 @@ model User {
   coachLogs         CoachLog[]
   coachMessages     CoachMessage[]
   coachThreads      CoachThread[]
+  coachNudges       CoachNudge[]
   coachClearedRequests CoachClearedRequest[]
   coachGoal         CoachGoal?
   guardianConsent   GuardianConsent?
@@ -293,7 +294,43 @@ model CoachProfile {
   style     Json?
   /// 대화 지우기 세대(2026-12-09 R2) — 모두 지우기 · AI 끄기마다 1 올린다. 보내기가 시작할 때 읽고 자리 · 저장 때 다시 봐서, 그 사이 지웠으면 늦은 답을 저장하지 않는다
   chatGen   Int       @default(0)
+  /// 코치가 먼저 보내는 시간 알림 설정(2026-12-11, lib/coach/notify-prefs.ts) — 켬 · 계정 시간대 · 언어 · 조용한 시간 · 시각. 비어 있으면 꺼짐(기존 '먼저 말 걸기'만)
+  notify    Json?
   updatedAt DateTime  @updatedAt
+}
+
+/// 코치가 먼저 보내는 알림의 결정 장부(2026-12-11, docs/designs/2026-12-11-coach-proactive-notifications.md 5절) — 사건 하나에 한 줄(사용자 · 사건 열쇠 유일).
+/// 결정과 상한 셈은 사용자 잠금 한 트랜잭션 안에서, 보내기는 'pending → sending' 조건부 갱신으로 한 번만 집는다. 열쇠에는 표시 이름 · 글 · 언어를 넣지 않는다.
+model CoachNudge {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 안정된 사건 열쇠 — 'kang-start:2026-12-11' · 'park-week:2026-12-07' · 'park-return:<세션 id>' · 'choi-evening:2026-12-11' · 'weekly:2026-12-07' · 'reply:2026-12-11'
+  eventKey    String
+  /// 'weekly' · 'kang-start' · 'park-week' · 'park-return' · 'choi-evening' · 'reply'(이미 했음 · 오늘 건너뛰기)
+  kind        String
+  /// 정할 때의 코치(ai · kang · park · choi) — 보내기 직전에 다시 읽어 바뀌었으면 취소
+  coach       String
+  /// 계정 시간대의 현지 날짜와 그 시간대
+  localDate   DateTime  @db.Date
+  timeZone    String
+  /// 보낼 때 · 이때를 넘기면 버린다(UTC)
+  dueAt       DateTime
+  expiresAt   DateTime
+  /// 'pending' · 'sending' · 'sent' · 'unknown' · 'failed' · 'cancelled' · 'expired' · 'suppressed'
+  status      String    @default("pending")
+  /// 막힘 · 취소 까닭 코드(본문 · 건강 글은 넣지 않는다)
+  reason      String?
+  /// 고른 사실의 지문(최분석 요약이 바뀌었는지 · 같은 사실로 다시 보내지 않게)
+  fingerprint String?
+  attempts    Int       @default(0)
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId, eventKey])
+  @@index([status, dueAt])
+  @@index([userId, sentAt])
 }
 
 /// 코치의 한 주 틀(월~일 7칸, lib/coach/week.ts planWeek) — 운동 목록은 안 담는다(그날 엔진이 만든다, R2). 칸 상태는 기록에서 읽는다.

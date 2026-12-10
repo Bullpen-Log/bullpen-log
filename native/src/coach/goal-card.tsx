@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import type { Href } from 'expo-router';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import type { answerCoachGoal, loadCoachGoal } from '@/app/actions/coach-chat';
-import { FEEL_TEXT, GOAL_RESULT_MAX, type GoalAnswer, type GoalCard, type GoalFeel } from '@/lib/coach/goal';
+import { GOAL_RESULT_MAX, type GoalAnswer, type GoalCard, type GoalFeel } from '@/lib/coach/goal';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { toast } from '~/shell/toast';
+import { actTypeText, coachCopy } from './i18n';
 
 const FEELS: GoalFeel[] = ['good', 'meh', 'bad'];
 
@@ -18,6 +20,7 @@ const FEELS: GoalFeel[] = ['good', 'meh', 'bad'];
  */
 export function GoalFollowCard({ refresh }: { refresh: unknown }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const [card, setCard] = useState<GoalCard | null>(null);
   const [step, setStep] = useState<'ask' | 'feel' | 'missed'>('ask');
   const [text, setText] = useState('');
@@ -49,7 +52,7 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
       setText('');
       setTick((t) => t + 1);
     } catch {
-      toast('신호가 약해요. 다시 눌러 주세요.');
+      toast(t.weakTap);
     } finally {
       setBusy(false);
     }
@@ -64,8 +67,8 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
     return (
       <View style={[st.line, { backgroundColor: c.card, borderColor: c.line }]}>
         <Text style={[TYPE.sub, { flex: 1, color: c.ink }]}>{card.text}</Text>
-        <Press accessibilityRole="button" disabled={busy} onPress={() => void send({ kind: 'not-done', next: 'drop' }, '목표를 지웠어요')} style={st.small}>
-          <Text style={[TYPE.sub, { color: c.muted }]}>지우기</Text>
+        <Press accessibilityRole="button" disabled={busy} onPress={() => void send({ kind: 'not-done', next: 'drop' }, t.goalFollowDropped)} style={st.small}>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{t.goalFollowRemove}</Text>
         </Press>
       </View>
     );
@@ -73,18 +76,18 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
   const feelKind = card.kind === 'how' ? 'how' : 'did-yes';
   return (
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[st.kicker, { color: c.link }]}>정한 목표 이어 묻기</Text>
+      <Text style={[st.kicker, { color: c.link }]}>{t.goalFollowKicker}</Text>
       <Text style={[TYPE.card, { color: c.ink }]}>{card.text}</Text>
       {step === 'ask' ? (
         <View style={st.chips}>
-          {chip('했어요', () => setStep('feel'), true)}
-          {chip('못 했어요', () => setStep('missed'))}
+          {chip(t.goalFollowDid, () => setStep('feel'), true)}
+          {chip(t.goalFollowDidNot, () => setStep('missed'))}
         </View>
       ) : null}
       {/* 했는데 기록이 없으면 그날 · 그 종류로 채운 기록 창 — 남기면 다음에 '어땠어요?'로 바뀐다 */}
       {card.kind === 'did' && card.log && step !== 'missed' ? (
         <View style={st.chips}>
-          {chip(`그날 ${card.log.type} 기록 남기기`, () => {
+          {chip(t.goalFollowLog(actTypeText(t, card.log.type)), () => {
             const log = card.log;
             if (log) pushOpen({ pathname: '/pitch/edit' as Href as never, params: { date: log.date, type: log.type } });
           })}
@@ -95,28 +98,28 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="어땠는지 한 줄(선택)"
+            placeholder={t.goalFollowPlaceholder}
             placeholderTextColor={c.muted}
             maxLength={GOAL_RESULT_MAX}
             style={[st.input, { color: c.ink, borderColor: c.line }]}
           />
           <View style={st.chips}>
-            {FEELS.map((f) => chip(FEEL_TEXT[f], () => void send({ kind: feelKind, feel: f, text }, '남겼어요. 코치가 다음 대화에서 이어 가요.')))}
+            {FEELS.map((f) => chip(t.goalFeel[f], () => void send({ kind: feelKind, feel: f, text }, t.goalFollowSaved)))}
           </View>
-          {card.kind === 'how' ? chip('신경 못 썼어요', () => setStep('missed')) : null}
+          {card.kind === 'how' ? chip(t.goalFollowMissed, () => setStep('missed')) : null}
         </>
       ) : null}
       {step === 'missed' ? (
         <>
-          <Text style={[TYPE.body, { color: c.muted }]}>다음 기회에 다시 해 볼까요?</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>{t.goalMissedTitle}</Text>
           <View style={st.chips}>
-            {chip('다음 기회에', () => void send({ kind: 'not-done', next: 'retry' }, '다음 기회에 다시 물어볼게요'), true)}
-            {chip('그만두기', () => void send({ kind: 'not-done', next: 'drop' }, '목표를 지웠어요'))}
+            {chip(t.goalFollowRetry, () => void send({ kind: 'not-done', next: 'retry' }, t.goalFollowRetryDone), true)}
+            {chip(t.goalFollowDrop, () => void send({ kind: 'not-done', next: 'drop' }, t.goalFollowDropped))}
           </View>
         </>
       ) : null}
-      <Press accessibilityRole="button" disabled={busy} onPress={() => void send({ kind: 'later' }, '내일 다시 물어볼게요')} style={st.small}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>나중에</Text>
+      <Press accessibilityRole="button" disabled={busy} onPress={() => void send({ kind: 'later' }, t.goalFollowLaterDone)} style={st.small}>
+        <Text style={[TYPE.sub, { color: c.muted }]}>{t.goalFollowLater}</Text>
       </Press>
     </View>
   );

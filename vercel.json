@@ -3,6 +3,7 @@
   "regions": ["icn1"],
   "crons": [
     { "path": "/api/cron/daily", "schedule": "0 9 * * *" },
-    { "path": "/api/cron/intake", "schedule": "*/5 * * * *" }
+    { "path": "/api/cron/intake", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/coach", "schedule": "*/10 * * * *" }
   ]
 }

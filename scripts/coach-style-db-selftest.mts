@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -28,6 +28,8 @@ const schemaSql = (schemaPath: string) =>
   execSync(`npx prisma migrate diff --from-empty --to-schema ${schemaPath} --script`, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] });
 const MIGRATION = 'prisma/migrations/20261209120000_coach_account_style/migration.sql';
 const MIGRATION_R2 = 'prisma/migrations/20261209180000_coach_clear_generation/migration.sql';
+/* 2026-12-11 알림(COACH-FINAL-DEC11) — CoachProfile.notify 칸을 더한다. R2 올리기 길 시험은 R2 뒤 이것까지 차례대로 건다(바뀐 표 대조가 지금 스키마와 맞게) */
+const MIGRATION_NOTIFY = 'prisma/migrations/20261211120000_coach_proactive_nudges/migration.sql';
 const BASE = '74168182';
 
 // ── 1) 마이그레이션 — 바로 앞 스키마(가장 오래 지원하는 줄 모양)에서 ─────────────────────
@@ -479,6 +481,10 @@ const BASE = '74168182';
   const { PrismaPg } = await import('@prisma/adapter-pg');
   await g.exec(schemaSql(pre));
   await g.exec(sqlR2);
+  /* 표준 올리기 차례: R2 다음 마이그레이션을 이름 차례대로 모두 건다(운영이 거는 차례 그대로 — 20261210130000_user_item_guide 뒤 알림). 네 표 중 바뀌는 것은 알림의 CoachProfile.notify 하나 */
+  const after = readdirSync('prisma/migrations').filter((d) => /^\d{14}_/.test(d) && d > MIGRATION_R2.split('/')[2]).sort();
+  check(after.includes(MIGRATION_NOTIFY.split('/')[2]), 'upgrade chain includes the notification migration');
+  for (const d of after) await g.exec(readFileSync(`prisma/migrations/${d}/migration.sql`, 'utf8'));
   await want.exec(schemaSql('prisma/schema.prisma'));
   const server = new PGLiteSocketServer({ db: g, port: 0, host: '127.0.0.1' });
   await server.start();

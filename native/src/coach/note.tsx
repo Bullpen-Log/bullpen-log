@@ -3,10 +3,12 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { loadCoachToday } from '@/app/actions/coach';
 import { loadMe } from '~/pitch/api';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
+import { coachCopy } from './i18n';
 
 type Coach = NonNullable<Extract<Awaited<ReturnType<typeof loadCoachToday>>, { ok: true }>['coach']>;
 
@@ -22,6 +24,7 @@ let cached: { epoch: number; coach: Coach | null } | null = null;
 
 export function CoachNote() {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const [coach, setCoach] = useState<Coach | null>(() => (cached?.epoch === cacheEpoch() ? cached.coach : null));
   useFocusEffect(
     useCallback(() => {
@@ -43,12 +46,8 @@ export function CoachNote() {
     }, [])
   );
   if (!coach) return null;
-  const text =
-    coach.owner === 'user'
-      ? '오늘은 고른 운동으로 해요. 코치는 내일부터 다시 맞춰요.'
-      : coach.work
-        ? `코치 계획 · ${coach.line}. 만들면 이 시간을 바탕으로 짜요.`
-        : `코치 계획 · ${coach.line}. 그래도 만들면 오늘은 직접 하는 날이 돼요.`;
+  /* line 은 서버가 준 칸 글(app/actions/coach.ts loadCoachToday — 지금은 한국어 slotLine) */
+  const text = coach.owner === 'user' ? t.noteUserOwned : coach.work ? t.noteWork(coach.line) : t.noteRest(coach.line);
   return (
     <View style={[st.band, { backgroundColor: c.skyTint }]}>
       <Icon name="clipboard-list" size={18} color={c.link} />

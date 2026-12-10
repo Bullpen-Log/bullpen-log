@@ -1,4 +1,5 @@
 import type { loadCoachChat, loadCoachThread } from '@/app/actions/coach-chat';
+import type { CoachId } from '@/lib/coach/style';
 import { rpc } from '~/lib/rpc';
 import { noteCoachHistory } from './chat-size';
 import { threadStore } from './thread-store';
@@ -46,7 +47,18 @@ export function clearCoachChatCache(): void {
   held = null;
   inflight = null;
   threads = null;
+  coachOf = null;
 }
+
+/*
+ * 이 계정의 지금 코치(2026-12-11) — 서버가 마지막으로 확인한 코치 번호(ai · kang · park · choi). 대화 머리의 코치 이름을 다시 열 때 바로 그린다.
+ * 모르면 이름을 그리지 않는다(다른 코치 이름이 잠깐이라도 보이지 않게). 한 계정 · 메모리에만.
+ */
+let coachOf: { owner: string; coach: CoachId } | null = null;
+export function rememberCoachId(owner: string | null | undefined, coach: CoachId): void {
+  if (owner) coachOf = { owner, coach };
+}
+export const cachedCoachId = (owner: string | null | undefined): CoachId | null => (owner && coachOf?.owner === owner ? coachOf.coach : null);
 
 /*
  * 대화 하나씩 받아 둔 것(2026-12-07 대화 여러 개) — 다시 열면 받아 둔 것으로 바로 그리고 뒤에서 새로 읽는다. 한 계정 · 메모리에만.
