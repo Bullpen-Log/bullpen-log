@@ -1271,11 +1271,14 @@ const COMPOSITIONS: Record<ThemeKey, SlotSpec[]> = {
  *
  * 새로 고르는 것에만 쓴다. 오늘 이미 마친 운동이나 직접 더한 운동은 빼지
  * 않는다 — 한 것은 사실이고, 넣은 것은 본인이다.
+ *
+ * 유산소는 장비를 보지 않는다(2026-12-10 김민: 회복을 위한 유산소). 실내 자전거 · 로잉 머신 · 스텝밀은 장비가 '머신'이지만
+ * 무게를 싣는 운동이 아니다 — 강도 '낮음'이면 회복날 맨 앞의 가벼운 유산소로 나간다.
  */
 function isRecoveryLight(ex: ThemedExercise): boolean {
   return (
     intensityLevel(ex.intensity) <= intensityLevel('낮음') &&
-    !(ex.equipment ?? []).some((q) => HEAVY_EQUIPMENT.includes(q))
+    (ex.category === '유산소' || !(ex.equipment ?? []).some((q) => HEAVY_EQUIPMENT.includes(q)))
   );
 }
 
