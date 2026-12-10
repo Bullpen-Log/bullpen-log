@@ -132,8 +132,9 @@ const exerciseRows = unstable_cache(
      :v72 — 헬스장 파워 다섯(덤벨 스내치 · 행 클린 · 바벨 푸시 프레스 등, scripts/library-power-gym-2026-12-10.mjs).
      :v73 — 파워 '스플릿 스탠스 발목 아이소메트릭 프레스' 지움(scripts/library-delete-2026-12-10.mjs).
      :v74 — 파워 오버커밍 아이소메트릭 여섯(scripts/library-power-overcoming-2026-12-10.mjs).
-     :v75 — 코어 인스타그램 일곱(scripts/library-core-instagram-2026-12-10.mjs). */
-  ['library:exercises:v75'],
+     :v75 — 코어 인스타그램 일곱(scripts/library-core-instagram-2026-12-10.mjs).
+     :v76 — 상체 스트렝스 인스타그램 둘 + 코어 하나(scripts/library-upper-instagram-2026-12-10.mjs). */
+  ['library:exercises:v76'],
   { tags: [LIBRARY_TAG] }
 );
 
