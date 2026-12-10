@@ -64,6 +64,7 @@ export const RPC_MODULE_CAPABILITY: Record<string, OpAccess> = {
   'app-training': { cap: 'training' },
   'app-training-parts': { cap: 'training' },
   'app-workout': { cap: 'training' },
+  'app-guide': { cap: 'training' },
   workout: { cap: 'training' },
   warmup: { cap: 'training' },
   program: { cap: 'training' },

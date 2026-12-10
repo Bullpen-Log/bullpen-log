@@ -31,6 +31,9 @@ import { useLiveActivity } from '~/shell/live-activity';
 import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
 import { useDockGutter } from '~/coach/dock-room';
+import { useStartGuide } from '~/workout/guide/use-guide';
+import { drillGuideItem } from '~/workout/guide/items';
+import type { GuideItemKey } from '@/lib/workout/guide/contract';
 
 /**
  * 메카닉 실행(앱 화면, 2026-10-31 확정 시안 02 → 완료 03) — 수행 → [드릴 마치기] → 기록 입력 → [드릴 기록 저장] → 저장 확인 → [다음 드릴] →
@@ -128,6 +131,21 @@ function viewOf(item: SessionDrillView, choice: Choice): DrillChoiceView {
   const variants = alt?.variants ?? [{ ...item.variant, owned: true }];
   const variant = variants.find((v) => v.id === choice.variantId && v.owned) ?? variants.find((v) => v.owned) ?? variants[0];
   return { title: alt?.title ?? item.title, guideId: variant.id, tool: variant.tool, variant, variants };
+}
+
+/** 첫 운동 가이드의 항목 — 고른 동작 · 도구의 그 드릴(공 크기가 다른 변형은 다른 드릴) */
+function guideItemOfView(v: DrillChoiceView) {
+  return drillGuideItem({
+    id: v.guideId,
+    title: v.title,
+    category: v.variant.category,
+    equipment: v.variant.equipment,
+    focusPoints: v.variant.focusPoints,
+    stage: v.variant.stage,
+    videoPath: v.variant.videoPath,
+    referenceVideoId: v.variant.referenceVideoId,
+    aspectRatio: v.variant.aspectRatio,
+  });
 }
 
 /** 처방 글에 횟수가 있으면 그대로, 없으면 목표 미지정 — reps 0 을 '0회'로 보이지 않는다 */
@@ -244,6 +262,68 @@ function Player({
 
   const item = items[index];
   const view = viewOf(item, choices[index]);
+
+  /*
+   * 첫 운동 가이드(FIRST-EXERCISE-GUIDE r2) — 수행 기록이 없는 드릴을 처음 할 때, 하기 전에(세트 체크 · 드릴 마치기보다 먼저) 띄운다.
+   *  - 그 드릴이 지금 할 드릴이 된 순간 서버에 묻는다(arrive — 처음 열기 · 이어 하기). 처음 연 드릴의 가이드를 닫으면 이 실행을 닫고 들어온 화면으로.
+   *  - 다른 드릴로 옮기기 · 다른 동작 · 도구로 바꾸기는 옮기기 전에 묻는다(advance). '운동 시작'이면 옮기고, 닫으면 그대로.
+   *  - 세트 체크 · 드릴 마치기는 가이드를 띄우지 않는다 — 판정을 기다리는 중이면 그 뒤로(defer). 가이드 확인은 기록을 남기지 않는다.
+   *  - 모르면(연결 없음 · 시간 초과) 막지 않는다.
+   */
+  const startGuide = useStartGuide('mechanics');
+  const guideNow = useRef({ index, phase, setsDone, atFinish, result: !!result, viewId: view.guideId });
+  useEffect(() => {
+    guideNow.current = { index, phase, setsDone, atFinish, result: !!result, viewId: view.guideId };
+  });
+  /** 늦게 온 판정을 쓸 때 — 같은 드릴 · 같은 동작 · 도구에 그대로 있나 */
+  const sameSpot = () => {
+    const at = { index, viewId: view.guideId };
+    return () => guideNow.current.index === at.index && guideNow.current.viewId === at.viewId && !guideNow.current.result;
+  };
+  const guideKeys = (() => {
+    const seen = new Set<string>();
+    const keys: GuideItemKey[] = [];
+    const add = (k: GuideItemKey | undefined) => {
+      if (!k || seen.has(k.id)) return;
+      seen.add(k.id);
+      keys.push(k);
+    };
+    /* 세션의 지금 고른 드릴 먼저, 그다음 바꿔 할 수 있는 동작 · 도구 */
+    items.forEach((it, i) => add(guideItemOfView(viewOf(it, choices[i]))?.key));
+    items.forEach((it) => it.alternatives.forEach((a) => a.variants.forEach((v) => add(v.owned ? { kind: 'drill', id: v.id } : undefined))));
+    return keys;
+  })();
+  const guideKeyText = guideKeys.map((k) => k.id).join(',');
+  /* 드릴 정보를 데운다(판정은 하는 순간 서버에 묻는다) */
+  useEffect(() => {
+    void startGuide.prefetch(guideKeys);
+    // 드릴 열쇠가 바뀔 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guideKeyText]);
+  /* 지금 할 드릴이 됐다 — 첫 도착의 판정이 끝나기 전(처음 열기 · 가려져 버린 뒤 다시 묻기)의 가이드를 닫으면 이 실행을 닫고 들어온 화면으로 */
+  const entrySettled = useRef(false);
+  useEffect(() => {
+    if (phase !== 'perform' || atFinish || result) return;
+    if (done[index] || setsDone > 0) {
+      entrySettled.current = true;
+      return;
+    }
+    const entry = !entrySettled.current;
+    const here = { index, viewId: view.guideId };
+    startGuide.arrive(guideItemOfView(view), {
+      onCancel: entry ? close : undefined,
+      onSettled: () => {
+        entrySettled.current = true;
+      },
+      isStillValid: () => guideNow.current.index === here.index && guideNow.current.viewId === here.viewId && guideNow.current.phase === 'perform' && !guideNow.current.result,
+    });
+    // 할 드릴 · 단계가 바뀔 때 · 화면이 다시 앞에 올 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, view.guideId, phase, atFinish, !!result, startGuide.focusGen]);
+  /** 지금 드릴의 수행 동작(세트 체크 · 드릴 마치기) — 도착 판정을 기다리는 중이면 그 뒤로, 가이드가 뜨면 하지 않는다 */
+  const guideHere = (act: () => void) => {
+    if (setsDone > 0 || !startGuide.defer(guideItemOfView(view), act)) act();
+  };
   const savedCount = done.filter(Boolean).length;
   const allRequired = requiredDone(done);
   const after = (from: number) => {
@@ -305,9 +385,19 @@ function Player({
       setListOpen(false);
     });
 
+  /** 다른 드릴로 옮긴다 — 아직 저장하지 않은 처음 드릴이면 가이드부터 */
+  const advance = (i: number) => {
+    if (i === index || done[i] || !items[i]) return goTo(i);
+    if (startGuide.advance(guideItemOfView(viewOf(items[i], choices[i])), () => goTo(i), { isStillValid: sameSpot() })) return;
+    goTo(i);
+  };
+
   /** 서버가 저장을 확인한 뒤에만 — 칸을 '저장됨'으로, 저장 확인 화면으로. 다음 드릴은 사람이 고른다 */
   const acknowledge = (at: number, form: PracticeForm, v: DrillChoiceView, it: SessionDrillView, stopReason: string | undefined, fromServer: DrillRecordSnapshot | null) => {
     const throws = isThrowingDrill(v.variant.category);
+    /* 첫 운동 가이드 — 서버가 기록을 확인한 드릴은 이제 해 본 드릴이다(다른 세션 · 다시 열어도 '처음' 가이드를 띄우지 않게) */
+    const performedKey = guideItemOfView(v)?.key;
+    if (performedKey) startGuide.markPerformed(performedKey);
     const record: DrillRecordSnapshot = fromServer ?? {
       guideId: v.guideId,
       slot: it.guideId,
@@ -520,7 +610,7 @@ function Player({
         items={items}
         done={done}
         index={index}
-        onPick={goTo}
+        onPick={advance}
         onFinish={
           done.some(Boolean) && !result
             ? () => {
@@ -538,20 +628,29 @@ function Player({
         <SwapSheet
           item={item}
           choice={choices[index]}
-          onChoose={(next) =>
-            confirmDiscard(() => {
-              setChoices((list) => list.map((x, i) => (i === index ? next : x)));
-              setPractice(emptyPractice());
-              setSave({ kind: 'idle' });
-              setSetsDone(0);
-              setPhase('perform');
+          onChoose={(next) => {
+            const apply = () =>
+              confirmDiscard(() => {
+                setChoices((list) => list.map((x, i) => (i === index ? next : x)));
+                setPractice(emptyPractice());
+                setSave({ kind: 'idle' });
+                setSetsDone(0);
+                setPhase('perform');
+                setSwapOpen(false);
+              });
+            /* 바꿀 동작 · 도구가 처음이면 가이드부터 — 닫으면 바꾸지 않는다 */
+            const nextView = viewOf(item, next);
+            if (nextView.guideId !== view.guideId) {
               setSwapOpen(false);
-            })
-          }
+              if (startGuide.advance(guideItemOfView(nextView), apply, { isStillValid: sameSpot() })) return;
+            }
+            apply();
+          }}
           onClose={() => setSwapOpen(false)}
           c={c}
         />
       ) : null}
+      {startGuide.element}
     </View>
   );
 
@@ -629,7 +728,7 @@ function Player({
           />
         )}
         {optionalLeft >= 0 && fin.kind === 'idle' ? (
-          <Press onPress={() => goTo(optionalLeft)} accessibilityRole="button" style={s.textBtn}>
+          <Press onPress={() => advance(optionalLeft)} accessibilityRole="button" style={s.textBtn}>
             <Text style={[s.smallBold, { color: c.link }]}>선택 드릴 이어서 하기</Text>
           </Press>
         ) : null}
@@ -677,7 +776,7 @@ function Player({
         </>
       ) : nextIndex != null ? (
         <>
-          <Action label="다음 드릴" onPress={() => goTo(nextIndex)} c={c} />
+          <Action label="다음 드릴" onPress={() => advance(nextIndex)} c={c} />
           {allRequired ? (
             <Press onPress={() => setAtFinish(true)} accessibilityRole="button" style={s.textBtn}>
               <Text style={[s.smallBold, { color: c.link }]}>선택 드릴은 두고 세션 마치기</Text>
@@ -810,10 +909,12 @@ function Player({
                 return (
                   <Press
                     key={i}
-                    onPress={() => {
-                      void Haptics.selectionAsync();
-                      setSetsDone(counted === i + 1 ? i : i + 1);
-                    }}
+                    onPress={() =>
+                      guideHere(() => {
+                        void Haptics.selectionAsync();
+                        setSetsDone(counted === i + 1 ? i : i + 1);
+                      })
+                    }
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
                     style={[s.setBtn, on ? { borderColor: c.action, backgroundColor: c.skyTint } : { borderColor: c.line }]}
@@ -831,9 +932,9 @@ function Player({
       </View>
     </View>,
     <>
-      <Action label="드릴 마치기" onPress={() => setPhase('input')} disabled={blockedHere} c={c} />
+      <Action label="드릴 마치기" onPress={() => guideHere(() => setPhase('input'))} disabled={blockedHere} c={c} />
       {nextIndex != null ? (
-        <Press onPress={() => goTo(nextIndex)} accessibilityRole="button" style={s.textBtn}>
+        <Press onPress={() => advance(nextIndex)} accessibilityRole="button" style={s.textBtn}>
           <Text style={[s.smallBold, { color: c.link }]}>이번 드릴 건너뛰기</Text>
         </Press>
       ) : done.some(Boolean) ? (

@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { rpc } from '~/lib/rpc';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SPACE, SURFACE, usePalette, type Palette } from '~/lib/ui';
 import { Bar } from '~/community/parts';
@@ -14,6 +14,9 @@ import { validKind } from '~/library/warmup-model';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { useDockBottom } from '~/coach/dock-room';
+import { GUIDE_A11Y, GUIDE_LABELS } from '@/lib/workout/guide/copy';
+import { useDetailGuide } from '~/workout/guide/use-guide';
+import { exerciseGuideItem } from '~/workout/guide/items';
 
 /**
  * 운동 상세(앱 화면, 2026-10-31 시안 02) — 운동 영상 목록의 카드 · 운동 진행의 [운동 상세]가 연다. 위에 쌓이는 화면이라 뒤로 가면
@@ -159,6 +162,10 @@ function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; ba
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('exercise', item.id, item.favorite);
+  /* 첫 운동 가이드 — 상세를 처음 연 때 한 번 자동으로, 언제든 [가이드 보기]로(FIRST-EXERCISE-GUIDE r1) */
+  /* 운동 중에 연 상세는 그 운동으로 돌아가는 것이 실제 시작 길이다 — 가이드의 '운동 시작'이 그 길로 한 번 간다. 둘러보기에서는 '확인'만 */
+  const guide = useDetailGuide(exerciseGuideItem(item), { start: entry.sessionId ? () => router.back() : null });
+  const guideBtn = useRef<ComponentRef<typeof Pressable>>(null);
   return (
     <>
       <Bar
@@ -166,16 +173,29 @@ function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; ba
         onBack={onBackOf(entry)}
         c={c}
         right={
-          <Press
-            onPress={star.toggle}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={star.on ? `${item.title} 즐겨찾기 해제` : `${item.title} 즐겨찾기에 담기`}
-            accessibilityState={{ selected: star.on }}
-            style={s.iconBtn}
-          >
-            <Icon name="star" size={22} color={star.on ? '#ff9500' : c.link} fill={star.on ? '#ff9500' : 'none'} />
-          </Press>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable
+              ref={guideBtn}
+              onPress={() => guide.openManual(guideBtn)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={GUIDE_LABELS.open}
+              accessibilityHint={GUIDE_A11Y.previewHint}
+              style={({ pressed }) => [s.iconBtn, { paddingHorizontal: 8, opacity: pressed ? 0.55 : 1 }]}
+            >
+              <Icon name="book-open" size={22} color={c.link} />
+            </Pressable>
+            <Press
+              onPress={star.toggle}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={star.on ? `${item.title} 즐겨찾기 해제` : `${item.title} 즐겨찾기에 담기`}
+              accessibilityState={{ selected: star.on }}
+              style={s.iconBtn}
+            >
+              <Icon name="star" size={22} color={star.on ? '#ff9500' : c.link} fill={star.on ? '#ff9500' : 'none'} />
+            </Press>
+          </View>
         }
       />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}>
@@ -195,6 +215,7 @@ function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; ba
         <ExerciseDetail item={item} entry={entry} c={c} />
         <PrefRow item={item} c={c} />
       </ScrollView>
+      {guide.element}
     </>
   );
 }

@@ -13,6 +13,7 @@ import * as analysisConsent from '@/app/actions/analysis-consent';
 import * as app from '@/app/actions/app';
 import * as appAdmin from '@/app/actions/app-admin';
 import * as appDugout from '@/app/actions/app-dugout';
+import * as appGuide from '@/app/actions/app-guide';
 import * as appShoot from '@/app/actions/app-shoot';
 import * as appAnalysis from '@/app/actions/app-analysis';
 import * as appArmcare from '@/app/actions/app-armcare';
@@ -87,6 +88,7 @@ export const RPC_MODULES: Record<string, Record<string, unknown>> = {
   app: app,
   'app-admin': appAdmin,
   'app-dugout': appDugout,
+  'app-guide': appGuide,
   'app-shoot': appShoot,
   'app-analysis': appAnalysis,
   coach: coach,

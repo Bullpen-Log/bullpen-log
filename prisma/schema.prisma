@@ -155,6 +155,7 @@ model User {
   exerciseNotes     UserExerciseNote[]
   drillFavorites    UserDrillFavorite[]
   drillLogs         UserDrillLog[]
+  itemGuides        UserItemGuide[]
   mechanicsProgram  MechanicsProgram?
   pitchLogs         PitchLog[]
   hittingLogs       HittingLog[]
@@ -3366,4 +3367,37 @@ model WorkoutLoadRecovery {
   @@unique([ownerId, sessionId, exerciseId, setNo, originalHash], map: "WorkoutLoadRecovery_owner_set_hash_key")
   @@index([ownerId, state])
   @@index([setId])
+}
+
+/**
+ * 첫 운동 가이드 설정(FIRST-EXERCISE-GUIDE) — 계정 · 항목(운동 ExerciseVideo.id · 드릴 MechanicsGuide.id)마다 하나. 앱은 직접 SQL 로 읽고 쓴다
+ * (lib/workout/guide/store.ts — 한 문장 INSERT … ON CONFLICT 로 두 기기 경합을 가른다). 모델은 회원을 지울 때 Prisma 가 함께 지우게 둔다
+ * (relationMode prisma — DB 외래키 없음). 서버만 쓰는 표다: 마이그레이션이 RLS 를 켜고 소유자 밖의 권한을 모두 거둔다.
+ */
+model UserItemGuide {
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 'exercise' | 'drill'
+  kind         String
+  /// ExerciseVideo.id 또는 MechanicsGuide.id — 영상(공 크기 같은 변형)마다 따로
+  itemId       String
+  /// 상세에서 자동 가이드를 실제로 띄운 때(처음 연 상세)
+  detailSeenAt DateTime?
+  detailClaim  String?
+  /// '다시 보지 않기' — 모든 자동 표시를 숨긴다
+  hiddenAt     DateTime?
+  hideRequest  String?
+  /// '다시 자동 표시' — 다음 한 번 자동으로 띄운다(띄울 때 소비)
+  rearmPending Boolean   @default(false)
+  rearmRequest String?
+  rearmClaim   String?
+  /// 띄울 권리 — claim 이 주고 실제로 띄운 뒤 ack 가 기록한다. leaseUntil 이 지나면 다음 요청이 다시 받는다
+  leaseClaim   String?
+  /// 'detail' | 'rearm' | 'rearm-detail'
+  leaseKind    String?
+  leaseUntil   DateTime?
+  updatedAt    DateTime  @default(now())
+
+  @@id([userId, kind, itemId])
+  @@index([userId])
 }

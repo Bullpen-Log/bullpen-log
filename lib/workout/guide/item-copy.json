@@ -1,0 +1,2635 @@
+{
+ "version": 1,
+ "status": "2026-12-09 r2 — 저장소 안 승인된 원문 설명(근거 파일 · 줄)을 AI 가 짧은 평서문으로 줄이고 다른 AI 가 근거와 대조해 고쳤다. 사람 · GPT 내용 검수 전.",
+ "scope": "촬영 계획(lib/shoot/plan-data.json)에 있는 운동 · 드릴만. 그 밖의 항목은 목적 · 분류 대체 글을 쓴다(전체 목록이 아니다).",
+ "items": [
+  {
+   "kind": "drill",
+   "id": "db27522d-b4bb-56a3-80f2-3834537ca693",
+   "title": "45도 야구공 퀵픽 스로우",
+   "what": "홈 방향에 비스듬히 서서 짧게 발을 바꾸고 앞무릎을 들어 내딛는다. 글러브에서 공을 떼어 앞발이 받는 흐름으로 가볍게 던진다.",
+   "why": "45도 준비 걸음을 실제 공 릴리스까지 잇는다. 글러브에서 공을 떼는 동작을 앞발이 받는 흐름과 이어 던진다.",
+   "observation": "글러브에서 손이 갈라지는 순간이 실제 릴리스로 이어지는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id db27522d-b4bb-56a3-80f2-3834537ca693"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2aedcb97-6a60-537d-891a-26682cc84ebf",
+   "title": "45도 워터볼 퀵픽",
+   "what": "워터볼을 양손으로 잡고 홈 방향에 비스듬히 선다. 짧게 발을 바꾸며 앞무릎을 들고 홈 쪽으로 내딛는 무투구 드릴이다.",
+   "why": "비스듬한 출발과 짧은 준비 스텝을 앞발 착지로 잇는다. 뒷발에 중심을 받은 뒤 홈 방향으로 내딛는 흐름을 익힌다.",
+   "observation": "짧은 스텝 뒤에 앞무릎을 드는 순서가 이어지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 2aedcb97-6a60-537d-891a-26682cc84ebf"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "f3bac9d9-7c0a-4fec-8849-686a12bcfe1b",
+   "title": "8자 리듬 로커",
+   "what": "보폭 자세에서 팔로 8자를 그리며 몸을 앞뒤로 흔든다. 그 흐름 그대로 던지는 드릴이다.",
+   "why": "팔이 끊기지 않고 제때 올라오게 한다. 그 팔의 흐름을 골반과 몸통 회전에 맞춘다.",
+   "observation": "팔로 그리는 8자가 평소 손을 모으는 자리를 지나가는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 120"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "0ca54974-66ee-4327-92cf-05b8f2ccc0f3",
+   "title": "90/90 월 드리블",
+   "what": "팔을 어깨 높이로 들고 팔꿈치를 90도로 굽힌 자세에서 벽에 공을 짧고 빠르게 튕기는 드릴이다.",
+   "why": "팔꿈치를 어깨 높이에 둔 채 버틴다. 팔꿈치가 어깨선 위에 있어야 던질 때 팔이 어깨가 도는 길을 따라간다.",
+   "observation": "팔꿈치가 어깨 높이 아래로 처지지 않는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 52 (90/90 월 드리블)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "e75eda1c-c958-45d7-bca4-90fce399b85e",
+   "title": "Bulgarian Bag Chops",
+   "what": "불가리안백을 어깨와 윗등에 걸친다. 스플릿 자세에서 앞다리 쪽으로 몸통을 돌려 낮췄다가 돌아오는 무투구 드릴이다.",
+   "why": "어깨 위 부하를 유지한 채 앞발로 바닥을 받고 몸통 방향을 바꾼다. 앞발에 체중이 실린 끝에서 균형을 잡는다.",
+   "observation": "백이 어깨 위에 머무는 동안 앞발에 체중이 실리는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id e75eda1c-c958-45d7-bca4-90fce399b85e"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "5d2ec94d-2991-4bf4-949d-502d6b841340",
+   "title": "Driving Phase",
+   "what": "워터볼을 허리 앞에 낮게 들고 좁게 선다. 뒷발로 바닥을 밀어 홈 쪽으로 내디디며 공을 뒤쪽 어깨 위로 올린다.",
+   "why": "뒷발로 바닥을 밀어 골반이 홈 쪽으로 이동하게 한다. 뒷발, 골반 이동, 앞발 착지로 이어지는 구간을 공을 놓지 않고 살핀다.",
+   "observation": "발만 먼저 멀리 뻗어 골반이 뒤에 남는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 5d2ec94d-2991-4bf4-949d-502d6b841340"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "1af441c4-461e-45db-8674-911cd1be4734",
+   "title": "Finishing Phase",
+   "what": "앞뒤로 발을 벌린 채 워터볼을 뒤쪽에서 위로 올린다. 공을 몸 앞을 지나 반대쪽 아래로 가져가는 무투구 드릴이다.",
+   "why": "착지한 앞다리 위에서 몸통의 회전과 마무리를 제어하는 감각을 익힌다.",
+   "observation": "공이 내려올 때 앞발이 밀리지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 1af441c4-461e-45db-8674-911cd1be4734"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ea93a006-021f-4b2a-be92-5b72a533f0c9",
+   "title": "Flip up to Chop",
+   "what": "스플릿 자세에서 워터백을 허리 높이에서 머리 옆으로 올린다. 같은 반동을 대각선으로 내려치는 동작으로 잇는다.",
+   "why": "워터백의 방향을 위에서 아래로 바꾸는 동안 앞발 지지와 몸통 회전을 유지한다.",
+   "observation": "백이 내려올 때 앞발이 미끄러지지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id ea93a006-021f-4b2a-be92-5b72a533f0c9"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b65143ca-dcfd-5efc-96de-c89645a3c4c8",
+   "title": "Full Delivery",
+   "what": "막대를 어깨 너비보다 넓게 쥔다. 앞무릎을 들어 홈 쪽으로 내딛고 끝 자세까지 전체 동작을 잇는 무투구 드릴이다.",
+   "why": "넓은 손 간격으로 몸통 경로를 보며 전체 동작 리듬을 확인한다. 레그 리프트에서 홈 쪽으로 내딛는 흐름을 멈추지 않고 잇는다.",
+   "observation": "레그 리프트부터 피니시까지 정지 없이 이어지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id b65143ca-dcfd-5efc-96de-c89645a3c4c8"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "54452d35-5d46-4fbf-8978-f0b81dc322fc",
+   "title": "Grab & Go’s",
+   "what": "발을 넓게 벌려 서서 뒷발 가까이 놓인 작은 공을 집는다. 앞다리 쪽으로 이동하며 바로 던지는 실외 드릴이다.",
+   "why": "뒤쪽 엉덩이와 무릎을 굽혀 낮은 위치에서 공을 잡는다. 공을 잡고 일어나는 동작을 앞발 지지와 잇는다.",
+   "observation": "공을 집을 때 골반이 낮아지는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 54452d35-5d46-4fbf-8978-f0b81dc322fc"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "87d89010-79e0-5317-bde1-905fde59df60",
+   "title": "Hip Fire (upper half stays closed)",
+   "what": "스플릿 자세에서 막대를 어깨 높이로 잡는다. 가슴과 막대의 방향 변화는 작게 두고 골반만 홈 쪽으로 돌린다.",
+   "why": "추진 걸음을 빼고 골반과 상체의 상대 움직임을 확인한다. 상체는 닫아 둔 채 골반만 돌리는 감각을 익힌다.",
+   "observation": "골반을 돌릴 때 상체가 기울지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 87d89010-79e0-5317-bde1-905fde59df60"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "523e87ae-e5a9-5ea6-bdc1-b3d4ee839ea5",
+   "title": "Hip Fire with Chop",
+   "what": "발을 앞뒤로 고정하고 막대를 길게 잡는다. 골반을 홈 쪽으로 돌린 뒤 막대를 반대쪽 사선 아래로 이끄는 무투구 드릴이다.",
+   "why": "기본 골반 회전에 도구 경로와 피니시를 붙인다. 찹 전에 골반이 먼저 도는 순서를 익힌다.",
+   "observation": "팔이 막대를 내리기 전에 골반이 먼저 도는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 523e87ae-e5a9-5ea6-bdc1-b3d4ee839ea5"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "77737210-282f-5d00-b1e8-aeaa9d57deb7",
+   "title": "Hip rotation + turn",
+   "what": "스플릿 자세에서 막대를 가슴 높이로 넓게 쥔다. 골반을 짧게 돌린 뒤 가슴 회전을 더해 막대를 기울인다.",
+   "why": "고정된 발 위치에서 골반 회전에 어깨선 회전을 덧붙인다. 앞발 위에서 회전을 받는 감각을 익힌다.",
+   "observation": "골반 회전 뒤 막대가 기울어지는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 77737210-282f-5d00-b1e8-aeaa9d57deb7"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c870b192-af0a-5044-88dc-17fed652d280",
+   "title": "Hip-Shoulder Separation V1 (Partial action)",
+   "what": "막대를 몸 앞에 두고 무릎을 들어 투구 준비로 들어간다. 착지 뒤 골반이 도는 구간과 막대가 어깨 위로 올라가는 구간을 나눠 느리게 잇는다.",
+   "why": "골반과 막대 위치를 구간별로 나눠 확인한다. 착지 뒤 골반과 몸통이 움직이는 순서를 살핀다.",
+   "observation": "구간을 나눠도 발 지지가 흔들리지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id c870b192-af0a-5044-88dc-17fed652d280"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ca0e843a-be21-59bd-92a5-01690f2c2d14",
+   "title": "Hip-Shoulder Separation V2 (Stop & go)",
+   "what": "막대를 들고 앞발을 내디딘 착지 자세에서 짧게 멈춘다. 골반과 가슴을 다시 움직여 피니시까지 잇는 무투구 드릴이다.",
+   "why": "착지 지점에서 멈춰 정렬을 확인한 뒤 다시 피니시로 들어간다. 골반과 몸통이 움직이는 순서를 살핀다.",
+   "observation": "착지 자세에서 실제로 멈췄다가 다시 시작하는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id ca0e843a-be21-59bd-92a5-01690f2c2d14"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2a4d01d2-aa0e-4dbc-bb3b-70d47fbcaa34",
+   "title": "KBO 로커",
+   "what": "보폭 자세에서 뒤로 흔들었다가 앞다리를 차 넘긴다. 홈 쪽으로 곧게 딛고 던지는 로커 드릴이다.",
+   "why": "체중을 뒷엉덩이에 실었다가 앞다리를 차 넘겨 골반 회전을 시작한다. 앞발이 닿을 때 골반을 열기 어려운 투수에게 맞다.",
+   "observation": "앞다리가 옆으로 크게 돌지 않고 뒤꿈치가 곧장 목표로 가는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 171"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "10efb6e7-3679-4494-a6e4-0f28c4d7de5f",
+   "title": "Loading phase",
+   "what": "워터볼을 머리 위에 둔 좁은 자세에서 시작한다. 공을 뒤쪽 골반 옆으로 내려 받으며 발 간격을 벌리는 무투구 드릴이다.",
+   "why": "공을 낮추고 발 간격을 넓히는 동안 뒷다리에 체중을 받는 자세를 익힌다.",
+   "observation": "공이 머리 위에서 몸 앞을 지나 뒤쪽 골반 옆으로 이어지는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 10efb6e7-3679-4494-a6e4-0f28c4d7de5f"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "94dac3ea-d717-4e70-83d4-bc6ef865db41",
+   "title": "OH Drop In",
+   "what": "한 발로 서서 도구와 앞무릎을 올린다. 도구를 낮추고 골반을 홈 쪽으로 보내며 착지하는 무투구 드릴이다.",
+   "why": "한 발 준비에서 골반이 낮아지고 앞으로 이동하는 구간을 느리게 확인한다.",
+   "observation": "골반이 앞으로 가면서 내려오는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 94dac3ea-d717-4e70-83d4-bc6ef865db41"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b7532911-9a89-414a-b23b-226084b97df4",
+   "title": "P1 레터럴 셔플 스로우",
+   "what": "옆으로 잔걸음을 몇 번 친 뒤 끊지 않고 던진다. 움직이던 몸의 힘을 던지기로 이어 붙인다.",
+   "why": "홈 쪽으로 가는 힘을 회전으로 바꾸는 연습이다. 그 힘이 골반에서 몸통, 팔로 차례로 넘어가게 한다.",
+   "observation": "걸음이 멈춘 뒤가 아니라 걸음에 이어서 던지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 86 (P1 레터럴 셔플 스로우)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "079a3513-c094-46a2-882e-526fbad51247",
+   "title": "P1 레터럴 셔플 스로우 (작은 공)",
+   "what": "옆으로 잔걸음을 친 뒤 끊지 않고 작은 메디신볼을 던진다. 공보다 무거워 팔보다 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "홈 쪽으로 가는 힘을 회전으로 바꾸는 연습이다. 그 힘이 골반에서 몸통, 팔로 차례로 넘어가게 한다.",
+   "observation": "걸음이 멈춘 뒤가 아니라 걸음에 이어서 던지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 86 (P1 레터럴 셔플 스로우) + TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "eaab7204-3682-4015-89ed-4f2e6f2d6078",
+   "title": "P1 레터럴 셔플 스로우 (큰 공)",
+   "what": "큰 메디신볼을 양손으로 든다. 목표 쪽 발을 뒤로 옮겨 다리를 교차한 뒤, 방향을 바꿔 목표 쪽으로 이동하며 던진다.",
+   "why": "다리를 교차하며 목표 반대쪽으로 갔다가 방향을 바꿔 골반과 몸통을 돌려 던진다. 움직이던 흐름을 끊지 않는다.",
+   "observation": "방향을 바꾼 뒤 오래 멈추지 않고 던지기까지 이어지는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "docs/reviews/handoff/mechanics/yunho/video-records.json",
+    "anchor": "line 451 (record 3, id eaab7204-3682-4015-89ed-4f2e6f2d6078, 2026-11-17T15:08 after_description; current focus line 486)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2ad4ef83-9b0e-42bd-be4e-c85f595500f4",
+   "title": "P1 스위치 풋 드롭 힌지 스로우",
+   "what": "가볍게 뛰어 공중에서 앞뒤 발을 바꿔 딛는다. 엉덩이를 접으며 착지한 뒤 던지는 동작이다.",
+   "why": "뒷다리로 체중을 받아 앉는 힌지 감각을 빠르게 찾는다. 뒷엉덩이에 감긴 힘이 풀리며 골반이 상체보다 먼저 돈다.",
+   "observation": "착지할 때 뒷엉덩이와 뒤꿈치 쪽으로 체중을 받는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 96 (P1 스위치 풋 드롭 힌지 스로우)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "19f489f3-c7f2-4f90-97e3-f1eedd61bc83",
+   "title": "P1 와이드 스트레치 스로우",
+   "what": "세트 자세에서 다리를 들어 잠깐 버틴 뒤, 홈 쪽으로 넓게 내디디며 던지는 동작이다.",
+   "why": "다리를 드는 동안 몸이 홈 쪽으로 흘러가는 드리프트를 실제 던지기에 잇는다.",
+   "observation": "가장 높이 든 자리에서 몸이 홈 쪽으로 흘러가기 시작하는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-reclass-2026-10-16.mjs",
+    "anchor": "line 37-55 (wideStretch rewrite)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "aa72043b-c690-40f7-bf04-d9f197219fe7",
+   "title": "P1 와이드 스트레치 스로우 (작은 공)",
+   "what": "세트 자세에서 다리를 들어 잠깐 버틴 뒤 넓게 내디디며 작은 메디신볼을 던진다. 공보다 무거워 팔보다 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "다리를 드는 동안 몸이 홈 쪽으로 흘러가는 드리프트를 실제 던지기에 잇는다.",
+   "observation": "가장 높이 든 자리에서 몸이 홈 쪽으로 흘러가기 시작하는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-reclass-2026-10-16.mjs",
+    "anchor": "line 37-55 (wideStretch rewrite; tool line carried from scripts/mechanics-descriptions-2026-10-04.mts TOOL_LINE line 43)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ec08e662-7661-40e1-8f49-9056047b2824",
+   "title": "P1 와이드 스트레치 스로우 (큰 공)",
+   "what": "세트 자세에서 다리를 들어 잠깐 버틴 뒤 넓게 내디디며 큰 메디신볼을 던진다. 팔로는 던질 수 없는 무게라 골반과 몸통이 도는 힘으로 던진다.",
+   "why": "다리를 드는 동안 몸이 홈 쪽으로 흘러가는 드리프트를 실제 던지기에 잇는다.",
+   "observation": "가장 높이 든 자리에서 몸이 홈 쪽으로 흘러가기 시작하는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-reclass-2026-10-16.mjs",
+    "anchor": "line 37-55 (wideStretch rewrite; tool line carried from scripts/mechanics-descriptions-2026-10-04.mts TOOL_LINE line 43)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "817e0962-15c8-4d3d-9be4-f30457493bd7",
+   "title": "P2 레터럴 바운드 힌지 홉 스로우",
+   "what": "한 발로 옆으로 크게 튕겨 나갔다가 엉덩이를 접으며 착지한다. 멈추지 않고 곧바로 던지는 동작이다.",
+   "why": "큰 이동으로 만든 힘을 뒷엉덩이에 받아 회전으로 바꾼다. 감긴 뒷엉덩이에서 힘이 풀리며 골반이 상체보다 먼저 돌게 한다.",
+   "observation": "착지할 때 무릎이 안쪽으로 무너지지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 170 (P2 레터럴 바운드 힌지 홉 스로우)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4fceea7b-3a12-4395-a130-a8f15f79acfb",
+   "title": "P2 레터럴 힌지 바운드",
+   "what": "엉덩이를 접은 자세에서 옆으로 크게 튕겨 나간다. 반대 발로 다시 엉덩이를 접으며 착지하는 드릴이다.",
+   "why": "뒷엉덩이로 홈 쪽 힘을 만들고 다시 엉덩이로 받는다. 허벅지 앞쪽이 아니라 엉덩이로 밀어야 몸이 위로 뜨지 않고 앞으로 간다.",
+   "observation": "반대 발로 착지하며 다시 엉덩이를 접는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 191 (P2 레터럴 힌지 바운드)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9a3a9beb-a841-4343-b8bd-1ef59f79ee1d",
+   "title": "P2 레터럴 힌지 바운드 + 정지",
+   "what": "옆으로 튕겨 나간 뒤 착지 자세로 완전히 멈추는 드릴이다. 잘 나가는 것보다 잘 멈추는 데 목적이 있다.",
+   "why": "앞으로 가던 몸을 멈추는 힘을 기른다. 아래가 멈춰야 그 힘이 몸통과 팔로 넘어간다.",
+   "observation": "착지하며 엉덩이를 접어 소리 없이 멈추는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 202 (P2 레터럴 힌지 바운드 + 정지)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "0dbd7386-80a6-40e5-b64e-3826619ee6d4",
+   "title": "P2 헤비 메디신볼 힌지 토스 (큰 공)",
+   "what": "큰 메디신볼을 두 손으로 아래에 든다. 엉덩이를 접었다 펴며 공을 앞으로 던지는 드릴이다.",
+   "why": "허벅지 앞쪽이 아니라 엉덩이로 힘을 내는 감각을 익힌다. 뒷다리를 엉덩이로 써야 몸이 위로 뜨지 않고 힘이 앞으로 간다.",
+   "observation": "허리나 팔로 들어 올리지 않고 엉덩이를 펴며 던지는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 235 (P2 헤비 메디신볼 힌지 토스) + TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "5b5d2dda-cb9c-4d44-8ca9-de4184165794",
+   "title": "P2 힌지 스톰프 스로우",
+   "what": "엉덩이를 접은 자세에서 앞발을 들었다가 땅을 세게 디디며 던진다. 앞발이 닿는 순간을 분명히 한다.",
+   "why": "엉덩이를 접어 체중을 뒷다리에 실은 뒤 앞발을 디딘다. 앞다리가 몸을 멈추고 그 힘이 몸통으로 넘어가는 순서를 익힌다.",
+   "observation": "앞발을 디딘 뒤 앞무릎이 계속 굽지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 245 (P2 힌지 스톰프 스로우)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ce5f020d-1a4b-411d-819f-209ee3c613dd",
+   "title": "P2 힌지 스톰프 스로우 (작은 공)",
+   "what": "엉덩이를 접은 자세에서 앞발로 땅을 세게 디디며 작은 메디신볼을 던진다. 공보다 무거워 팔보다 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "엉덩이를 접어 체중을 뒷다리에 실은 뒤 앞발을 디딘다. 앞다리가 몸을 멈추고 그 힘이 몸통으로 넘어가는 순서를 익힌다.",
+   "observation": "앞발을 디딘 뒤 앞무릎이 계속 굽지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 245 (P2 힌지 스톰프 스로우) + TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "812ec56d-2141-4dfe-aec8-ab3cb6b14b59",
+   "title": "P2 힌지 스톰프 스로우 (큰 공)",
+   "what": "엉덩이를 접은 자세에서 앞발로 땅을 세게 디디며 큰 메디신볼을 던진다. 팔로는 던질 수 없는 무게라 골반과 몸통이 도는 힘으로 던진다.",
+   "why": "엉덩이를 접어 체중을 뒷다리에 실은 뒤 앞발을 디딘다. 앞다리가 몸을 멈추고 그 힘이 몸통으로 넘어가는 순서를 익힌다.",
+   "observation": "앞발을 디딘 뒤 앞무릎이 계속 굽지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 245 (P2 힌지 스톰프 스로우) + TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4c16ddb7-0574-4e30-9af4-d27c774af36d",
+   "title": "P2 힌지 홉",
+   "what": "엉덩이를 접은 자세를 유지한 채 짧게 뛰어 옆으로 자리를 옮기는 드릴이다.",
+   "why": "뒷엉덩이에 앉은 자세를 지킨 채 옮겨 간다. 이 자세 그대로 나가야 앞으로 가는 힘을 만들면서도 자세가 흔들리지 않는다.",
+   "observation": "착지해도 뒷엉덩이에 앉은 자세가 풀리지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 255 (P2 힌지 홉)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "edd9f544-7711-410e-997b-98fa144b2dac",
+   "title": "P2 힌지 홉 스로우",
+   "what": "엉덩이를 접은 자세에서 옆으로 한 번 뛴 뒤 다시 접으며 착지하고 던진다.",
+   "why": "이동하면서도 뒷엉덩이에 힘을 감아 두었다가 회전으로 푸는 연습이다. 감긴 힘이 풀리며 골반이 상체보다 먼저 돈다.",
+   "observation": "착지하며 엉덩이를 다시 접은 뒤 골반부터 돌려 던지는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 266"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b930a979-8476-498a-8637-f2549d4717dc",
+   "title": "P3 뎁스 드롭 힌지 스로우",
+   "what": "낮은 박스에서 떨어지듯 내려와 엉덩이를 접으며 착지한 뒤 곧바로 던진다.",
+   "why": "받은 힘을 오래 머금지 않고 바로 던지기로 바꾸는 연습이다. 뒷다리가 체중을 받아 앉는 감각과 그 힘을 이어 가는 타이밍을 익힌다.",
+   "observation": "착지하며 무릎이 안쪽으로 무너지지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 276"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "f9292553-3959-4cdc-9026-9f488116e015",
+   "title": "P3 뎁스 드롭 힌지 스로우 (큰 공)",
+   "what": "낮은 박스에서 떨어지듯 내려와 엉덩이를 접으며 착지한 뒤 곧바로 큰 메디신볼을 던진다. 팔로는 던질 수 없는 무게라 골반과 몸통이 도는 힘으로 던진다.",
+   "why": "받은 힘을 오래 머금지 않고 바로 던지기로 바꾸는 연습이다. 뒷다리가 체중을 받아 앉는 감각과 그 힘을 이어 가는 타이밍을 익힌다.",
+   "observation": "착지하며 무릎이 안쪽으로 무너지지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 276; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "10ec81d8-0a64-4c41-b446-7a328d188d46",
+   "title": "P3 레그 리프트 드리프트 → 힌지 → 내회전",
+   "what": "무릎을 들고 골반을 홈 쪽으로 흘린 뒤 엉덩이를 접고, 뒷다리 고관절을 안쪽으로 돌리는 데까지 잇는다.",
+   "why": "골반이 뒷다리 허벅지 위로 감기는 힌지를 몸으로 익힌다. 감긴 뒷엉덩이가 풀리며 골반이 상체보다 먼저 돌아야 상하체 분리가 생긴다.",
+   "observation": "세 동작이 끊기지 않고 이어지는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 286"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "0de90fb2-4f55-48bc-9702-b1b32d3af939",
+   "title": "P3 레터럴 힌지 바운드 → 내회전",
+   "what": "옆으로 튕겨 엉덩이를 접으며 착지한 뒤 곧바로 뒷다리 고관절을 안쪽으로 돌린다.",
+   "why": "옆으로 가는 힘을 골반 회전으로 바꾸는 연습이다. 앞발이 닿으면 뒷다리 힘이 풀리고 뒷무릎이 아래 안쪽으로 돌아야 골반이 열린다.",
+   "observation": "착지한 뒤 곧바로 뒷다리 고관절이 안쪽으로 도는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 308"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "3c12ca8c-a7bb-43b8-b82e-275c668c8a52",
+   "title": "P3 레터럴 힌지 바운드 스로우",
+   "what": "한 발로 서서 옆으로 크게 튕기고, 반대 발로 착지하며 엉덩이를 접은 뒤 멈추지 않고 던진다.",
+   "why": "옆으로 크게 나가는 힘을 회전으로 바꿔 공에 싣는 연습이다. 홈 쪽으로 나가는 힘이 골반에서 몸통, 팔로 차례로 넘어가야 한다.",
+   "observation": "착지 후 멈추지 않고 골반, 몸통 순서로 돌려 던지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 319"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9a506010-cf70-4067-8b52-c5bc67bcd511",
+   "title": "P3 레터럴 힌지 바운드 스로우 (작은 공)",
+   "what": "옆으로 크게 튕겨 엉덩이를 접으며 착지하고, 멈추지 않고 작은 메디신볼을 던진다. 공보다 무거워 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "옆으로 크게 나가는 힘을 회전으로 바꿔 공에 싣는 연습이다. 홈 쪽으로 나가는 힘이 골반에서 몸통, 팔로 차례로 넘어가야 한다.",
+   "observation": "착지 후 멈추지 않고 골반, 몸통 순서로 돌려 던지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 319; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8607fb9c-34ba-49b0-9c24-a17773db1c10",
+   "title": "P3 레터럴 힌지 바운드 스로우 (큰 공)",
+   "what": "큰 메디신볼을 양손으로 들고 옆으로 뛰어 두 번 왕복한 뒤, 마지막 착지를 골반·몸통 회전과 던지기로 잇는다.",
+   "why": "옆으로 이동하며 한 다리로 몸을 받는 동작을 회전과 잇는다. 뒷엉덩이에 받은 체중을 목표 쪽으로 옮겨 앞다리로 받으며 던진다.",
+   "observation": "마지막 착지와 던지기 사이에서 오래 멈추지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "docs/reviews/handoff/mechanics/yunho/video-records.json",
+    "anchor": "id 8607fb9c-34ba-49b0-9c24-a17773db1c10 — record 5 latest_applied_revision.after_description (2026-11-17, user-reviewed final text)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "dc437a06-1abc-4edb-af40-3db7199e4c12",
+   "title": "P3 레터럴 힌지 풋 스톰프 → 내회전",
+   "what": "옆으로 서서 엉덩이를 접고 앞발로 땅을 세게 디딘 뒤, 뒷다리 고관절을 안쪽으로 돌리는 데까지 잇는다.",
+   "why": "앞발이 닿는 순간 뒷다리가 미는 것을 멈추고 골반이 열리는 차례를 익힌다. 앞발이 닿은 뒤에도 뒷다리로 계속 밀면 몸이 일찍 열린다.",
+   "observation": "앞발을 디딘 뒤 곧바로 뒷다리 힘을 풀며 고관절이 안쪽으로 도는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 329"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "e094b522-89c1-41b2-b97f-11b7759f7e2a",
+   "title": "P3 힌지 드라이브 스로우",
+   "what": "엉덩이를 접은 자세에서 뒷엉덩이로 몸을 홈 쪽으로 보내며 던진다.",
+   "why": "뒷다리를 엉덩이로 써서 앞으로 가는 힘을 만드는 연습이다. 투구판을 2루 쪽으로 끌어당기는 느낌이어야 힘이 위가 아니라 앞으로 간다.",
+   "observation": "몸을 홈 쪽으로 보낼 때 몸이 위로 뜨지 않는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 362"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "df6410d8-42aa-4443-9b94-3fb40573a604",
+   "title": "P3 힌지 드라이브 스로우 (작은 공)",
+   "what": "작은 메디신볼을 들고 양발을 넓게 벌린 뒤, 엉덩이를 뒤로 빼며 한쪽 다리에 체중을 싣고 목표 쪽으로 몸을 옮겨 던진다.",
+   "why": "엉덩이를 접어 뒷다리에 체중을 실은 자세에서 앞으로 이동해 던지며, 하체의 움직임을 몸통 회전과 공 던지기로 잇는다.",
+   "observation": "뒷다리에 체중을 실을 때 허리를 둥글게 말거나 가슴이 바닥 쪽으로 떨어지지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "docs/reviews/handoff/mechanics/yunho/video-records.json",
+    "anchor": "id df6410d8-42aa-4443-9b94-3fb40573a604 — record 2 paragraph_spacing_revision.after (2026-11-16T20:32, user-reviewed final text)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "150090d2-6d52-48ec-965e-81c9d72bed9b",
+   "title": "P3 힌지 드라이브 스로우 (큰 공)",
+   "what": "큰 메디신볼을 양손으로 들고 엉덩이를 접은 자세에서, 체중 이동과 골반·몸통 회전을 이어 던진다.",
+   "why": "뒷엉덩이에 실은 체중을 골반 회전으로 잇고, 앞다리로 몸을 받아 몸통이 돌 기반을 만드는 감각을 익힌다.",
+   "observation": "뒷발이 골반이 도는 흐름을 따라 돌아가고 발끝만 억지로 비틀지 않는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "docs/reviews/handoff/mechanics/yunho/video-records.json",
+    "anchor": "id 150090d2-6d52-48ec-965e-81c9d72bed9b — record 4 latest_applied_revision.after_description (2026-11-16T20:40, user-reviewed final text)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "6d466ef3-e4c6-4004-aace-842079e6de43",
+   "title": "P4 막대 스플릿 스탠스 분리 회전",
+   "what": "막대를 어깨에 걸치고 앞뒤로 발을 벌린 채 골반과 어깨를 서로 반대쪽으로 돌린다. 막대가 어깨 방향을 보여 준다.",
+   "why": "앞발이 닿을 무렵 골반은 열리고 앞어깨는 닫혀 있는 상하체 분리를 몸으로 익힌다. 허리는 힘을 뺀 채 풀리게 둔다.",
+   "observation": "골반과 어깨가 서로 반대로 감기는지 막대 방향으로 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 383"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "cdb9ff10-097c-48d6-9123-b9024349fbd6",
+   "title": "P4 반대다리 스플릿 스탠스 스로우",
+   "what": "평소와 반대쪽 다리를 앞에 두고 짧은 거리에서 가볍게 던진다.",
+   "why": "익숙하지 않은 자세에서 몸통이 척추를 축으로 도는 감각을 다시 찾는다. 팔은 몸통을 따라오고 먼저 던지지 않는다.",
+   "observation": "팔로 던지지 않고 몸통 회전으로 던지는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 394"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "7f6fe5ab-efc9-4a76-97a6-49e8d5cf5352",
+   "title": "P4 밴드 가슴 분리",
+   "what": "밴드를 옆에 걸어 한 손으로 잡고, 골반을 먼저 돌리는 동안 가슴은 밴드에 붙잡혀 늦게 따라오게 한다.",
+   "why": "골반이 먼저 열리고 가슴이 늦게 따라오는 차례를 익힌다. 골반, 몸통, 팔 순서로 돌아야 힘이 차례로 넘어간다.",
+   "observation": "골반이 돌 때 가슴이 밴드에 붙잡혀 뒤에 남는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 404"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "017e18f4-158d-49e6-bba2-2421d858dda7",
+   "title": "P4 스플릿 스탠스 스로우",
+   "what": "앞뒤로 발을 벌려 앞발이 이미 땅에 닿은 자세에서 골반부터 돌려 던진다.",
+   "why": "앞발이 닿은 뒤의 차례만 떼어 익힌다. 골반이 먼저 돌고 가슴이 늦게 따라오며, 앞다리가 버티는 위에서 몸통이 돌아야 한다.",
+   "observation": "회전하는 동안 앞무릎이 앞으로 밀리지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 415"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "e611b6aa-ed27-4604-a996-47b40c52b24a",
+   "title": "P4 스플릿 스탠스 스로우 (작은 공)",
+   "what": "앞발이 이미 땅에 닿은 스플릿 자세에서 골반부터 돌려 작은 메디신볼을 던진다. 공보다 무거워 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "앞발이 닿은 뒤의 차례만 떼어 익힌다. 골반이 먼저 돌고 가슴이 늦게 따라오며, 앞다리가 버티는 위에서 몸통이 돌아야 한다.",
+   "observation": "회전하는 동안 앞무릎이 앞으로 밀리지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 415; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "05c7ab7b-59f5-4fb5-9b78-7b7d72946587",
+   "title": "P4 스플릿 스탠스 스로우 (큰 공)",
+   "what": "앞발이 이미 땅에 닿은 스플릿 자세에서 골반부터 돌려 큰 메디신볼을 던진다. 팔로는 던질 수 없는 무게라 골반과 몸통이 도는 힘으로 던진다.",
+   "why": "앞발이 닿은 뒤의 차례만 떼어 익힌다. 골반이 먼저 돌고 가슴이 늦게 따라오며, 앞다리가 버티는 위에서 몸통이 돌아야 한다.",
+   "observation": "회전하는 동안 앞무릎이 앞으로 밀리지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 415; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "88c66e7e-d3a8-4143-8e47-7aeb358bfc4c",
+   "title": "P4 스플릿 스탠스 스로우 + 모멘텀",
+   "what": "앞뒤로 벌린 자세에서 몸을 홈 쪽으로 움직이다 앞다리로 버티며 던진다. 멈춘 상태보다 실제 투구에 가깝다.",
+   "why": "앞으로 가던 몸을 앞다리로 멈추고 그 힘을 회전으로 넘기는 연습이다.",
+   "observation": "앞다리가 버티며 몸이 멈추는 순간 몸통을 돌리는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 425"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4f831dc3-c1f5-42c1-8aeb-56c12ddbafa8",
+   "title": "P4 스플릿 스탠스 스로우 + 모멘텀 (작은 공)",
+   "what": "앞뒤로 벌린 자세에서 몸을 홈 쪽으로 움직이다 앞다리로 버티며 작은 메디신볼을 던진다. 공보다 무거워 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "앞으로 가던 몸을 앞다리로 멈추고 그 힘을 회전으로 넘기는 연습이다.",
+   "observation": "앞다리가 버티며 몸이 멈추는 순간 몸통을 돌리는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 425; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "48f8ce53-0dde-49b5-bfed-f5430dc3714d",
+   "title": "P4 핸드홀드 고관절 내회전",
+   "what": "지지물을 잡고 앞다리에 체중을 실은 채 그 다리 위에서 골반을 안쪽으로 돌린다.",
+   "why": "앞다리가 버티는 위에서 골반이 돌아 나갈 범위를 만든다. 앞다리는 골반이 돌며 펴지는 것이 맞다.",
+   "observation": "골반을 돌릴 때 앞무릎이 안쪽으로 무너지지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 446"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c10e7806-2033-436f-9f1f-c54353208448",
+   "title": "P5 더블 밴드 TKE",
+   "what": "무릎 뒤에 건 밴드 두 개의 저항을 이기며 앞무릎을 끝까지 편다.",
+   "why": "앞무릎을 펴는 힘을 기른다. 실제 투구에서는 허벅지로 억지로 펴기보다 골반이 돌며 앞무릎이 펴진다.",
+   "observation": "저항을 이기며 앞무릎을 끝까지 펴는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 488"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "24650c35-468c-4151-b68c-9579458b5452",
+   "title": "P5 스플릿 스탠스 슬램 (큰 공)",
+   "what": "앞뒤로 발을 벌린 자세에서 큰 메디신볼을 머리 위로 들었다가 앞 바닥에 세게 내려친다.",
+   "why": "앞다리가 버티는 위에서 힘을 쏟아내는 연습이다. 앞다리가 무너지면 힘이 앞으로 새고 몸이 쏟아진다.",
+   "observation": "공을 내려칠 때 앞다리가 흔들리지 않는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 499; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8ec0f1b3-dd87-48f0-8a8a-442208243b5f",
+   "title": "P5 앞다리 찹 스로우 (큰 공)",
+   "what": "큰 메디신볼을 머리 위 대각선에서 반대쪽 아래로 끌어내리며 던진다. 도끼질하듯 내려치는 모양이다.",
+   "why": "앞다리 위에서 몸통이 먼저 돌고 팔이 따라오는 차례를 익힌다. 팔이 먼저 나가면 팔 힘으로 던지게 된다.",
+   "observation": "팔로만 내리지 않고 몸통이 먼저 도는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 519; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "7096333b-7ba7-4d6b-9f7c-0237098f5039",
+   "title": "P5 오버헤드 앞다리 스로우 + 모멘텀 (작은 공)",
+   "what": "홈 쪽으로 움직이다 앞다리로 버티고, 몸통을 돌려 작은 메디신볼을 머리 위로 넘겨 던진다. 공보다 무거워 몸으로 던지는 느낌을 찾기 좋다.",
+   "why": "앞으로 가던 몸을 앞다리로 멈추고 그 힘을 몸통과 팔로 넘기는 연습이다. 아래가 멈춰야 위가 빨라진다.",
+   "observation": "앞발이 땅을 딛는 순간 앞다리로 버티는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 550; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9e3f5bec-99fc-417a-84e2-5503b72b82c4",
+   "title": "P5 오버헤드 앞다리 스로우 + 모멘텀 (큰 공)",
+   "what": "홈 쪽으로 움직이다 앞다리로 버티고, 몸통을 돌려 큰 메디신볼을 머리 위로 넘겨 던진다. 팔로는 던질 수 없는 무게라 골반과 몸통이 도는 힘으로 던진다.",
+   "why": "앞으로 가던 몸을 앞다리로 멈추고 그 힘을 몸통과 팔로 넘기는 연습이다. 아래가 멈춰야 위가 빨라진다.",
+   "observation": "앞발이 땅을 딛는 순간 앞다리로 버티는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 550; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "d7c63f0b-ece8-4762-aed9-a6b989e9bae1",
+   "title": "P5 지지 홀드 TKE",
+   "what": "지지물을 잡고 밴드를 무릎 뒤에 건 채 앞무릎을 끝까지 편 자세로 버틴다.",
+   "why": "앞무릎이 펴진 자리를 붙잡는 힘을 기른다. 앞발이 닿은 뒤 앞무릎이 펴져야 몸이 멈추고 힘이 위로 넘어간다.",
+   "observation": "버티는 동안 무릎이 뒤로 꺾이지 않는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 560"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "797d8b2b-c95a-4a70-b1ab-a9810425643f",
+   "title": "P5 포워드 스플릿 스탠스 스로우",
+   "what": "앞뒤로 발을 벌린 자세에서 몸을 홈 쪽으로 보내고, 앞다리가 버티는 순간 몸통을 돌려 던진다.",
+   "why": "앞다리 블록과 몸통 회전을 이어 붙인다. 공을 놓은 뒤 팔은 곧게 밀려 나가지 않고 둥글게 감속해야 한다.",
+   "observation": "던진 뒤 팔이 목표 쪽으로 곧게 밀리지 않고 둥글게 감속하는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 571"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "f1eaf776-4bf9-461e-8938-8a43527abb4e",
+   "title": "P5 포워드 스플릿 스탠스 스로우 + 모멘텀",
+   "what": "홈 쪽으로 더 크게 움직이다 앞발이 닿는 순간 앞다리로 버티고 몸통을 돌려 던진다.",
+   "why": "홈 쪽으로 가는 힘을 크게 만들고 앞다리로 멈춰 회전으로 넘긴다.",
+   "observation": "앞발이 땅에 닿는 순간 앞다리가 무너지지 않고 버티는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 581"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c0bcd6e6-23fa-4396-995c-91e400918782",
+   "title": "P5 회전 앞다리 슬램 (큰 공)",
+   "what": "앞다리로 버틴 채 몸통을 돌리며 큰 메디신볼을 옆 바닥에 내려친다.",
+   "why": "앞다리 위에서 골반, 몸통 순서로 도는 힘을 기른다.",
+   "observation": "공을 내려칠 때 골반부터 돌아가는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 591; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "e7566ad4-1418-430b-b893-675cddc9beed",
+   "title": "P5 힌지 오버더톱 슬램 (큰 공)",
+   "what": "엉덩이를 접은 자세에서 큰 메디신볼을 머리 위로 넘겨 앞 바닥에 내려친다.",
+   "why": "엉덩이에서 시작한 힘이 몸통을 거쳐 팔로 넘어가는 차례를 익힌다. 허리를 젖혀 대신하면 힘이 샌다.",
+   "observation": "허리를 젖히지 않고 엉덩이를 펴는 힘으로 공을 넘기는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 601; TOOL_LINE line 43"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "81ffee06-67d7-57a0-a6d7-fdf543a4ea6b",
+   "title": "PVC \"Tunnel\"",
+   "what": "스플릿 자세에서 막대를 어깨 높이로 넓게 잡고, 뒷발에서 앞발로 중심을 옮기며 몸통을 돌리는 무투구 드릴이다.",
+   "why": "고정된 보폭에서 앞발을 받아 체중 이동과 회전 방향을 맞춘다. 앞발에서 버틴 채 막대의 회전을 감속한다.",
+   "observation": "앞발이 돌아 밀리지 않는지 뒤에서 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 81ffee06-67d7-57a0-a6d7-fdf543a4ea6b (line 526)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2eeb87d1-cf52-5d5a-b835-09c1c65793df",
+   "title": "PVC PITCH W/ CHOP",
+   "what": "앞무릎을 들어 내딛고, 앞발로 지지하며 가슴을 돌려 막대를 몸 앞에서 사선 아래로 내리는 무투구 드릴이다.",
+   "why": "착지 이후 회전과 대각선 피니시까지 이어 보는 무투구 연습이다. 앞발로 지지하면서 가슴을 돌린다.",
+   "observation": "앞발 착지 뒤 막대가 몸 앞에서 사선 아래로 내려오는 경로를 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 2eeb87d1-cf52-5d5a-b835-09c1c65793df (line 473)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "db821f81-a5a6-5f56-a1d4-9202ac371cec",
+   "title": "PVC ROTATION (Add Flip)",
+   "what": "앞무릎을 들었다가 홈 쪽으로 내딛으며 골반을 돌리고, 같은 흐름에서 막대 한쪽을 던지는 쪽 귀 옆으로 들어 올린다.",
+   "why": "골반 회전과 막대를 들어 올리는 타이밍을 연결한다.",
+   "observation": "앞발이 닿을 무렵 막대가 귀 옆에 도착하는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id db821f81-a5a6-5f56-a1d4-9202ac371cec (line 446)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "53fa4f5a-1a71-5b9f-8e11-4eefe2d8f77d",
+   "title": "PVC ROTATION (No Flip)",
+   "what": "막대를 가슴 높이에 가로로 잡고 앞발을 홈 쪽으로 내딛으며, 골반은 앞쪽으로 돌리고 막대는 가슴 앞 높이를 유지한다.",
+   "why": "짧은 스트라이드에서 골반과 가슴의 방향이 따로 바뀌는지 확인하는 드릴이다.",
+   "observation": "막대가 골반과 동시에 휙 따라가지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 53fa4f5a-1a71-5b9f-8e11-4eefe2d8f77d (line 420)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "fed40745-4fce-434f-bcd1-40b92dd8d3db",
+   "title": "Quick Pick Full Delivery",
+   "what": "워터백을 양손으로 든 채 짧게 준비하고 앞발을 내디딘다. 몸통 회전과 뒷다리가 따라오는 피니시까지 이어 가는 무투구 드릴이다.",
+   "why": "짧은 준비 뒤 홈 쪽으로 내딛는 움직임이 착지와 몸통 회전, 피니시까지 하나로 이어지는지 확인한다.",
+   "observation": "앞발 착지 뒤 몸통 회전과 뒷다리 따라오기가 한 흐름으로 이어지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id fed40745-4fce-434f-bcd1-40b92dd8d3db"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "174f9e8c-bb34-4afa-94b7-544e268abebd",
+   "title": "SS Chops",
+   "what": "앞뒤로 발을 벌린 스플릿 자세에서 워터백을 어깨 높이에 둔다. 앞발로 몸을 받으며 백을 반대쪽 낮은 위치로 대각선으로 내린다.",
+   "why": "이미 정해 둔 보폭에서 앞다리 지지와 몸통 회전으로 마무리하는 피니시를 확인한다.",
+   "observation": "앞발을 새로 딛지 않고 백이 어깨 쪽에서 반대쪽 아래로 움직이는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 174f9e8c-bb34-4afa-94b7-544e268abebd"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b7bfe608-ef06-4e55-ad8c-6044a459deec",
+   "title": "Tracers",
+   "what": "몸을 낮춰 공을 무릎 가까이에 두고 시작한다. 몸을 일으키며 발을 옮기고 돌아서 그물 쪽으로 공을 던진다.",
+   "why": "낮은 준비 자세에서도 발, 몸통, 팔이 끊기지 않고 던지기로 이어지는지 확인한다.",
+   "observation": "일어서자마자 손만 들지 않고 낮은 손에서 발 이동, 던지기로 이어지는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id b7bfe608-ef06-4e55-ad8c-6044a459deec"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "af401092-6627-4e81-9a74-c88b6bb24829",
+   "title": "Waterpill Counter Rotators",
+   "what": "앞뒤로 발을 벌린 자세에서 워터필을 가슴 앞에 든다. 골반과 어깨가 따로 움직이도록 작은 반대 회전을 연습하는 무투구 드릴이다.",
+   "why": "골반과 몸통의 회전 시점을 구분해서 본다. 각도를 크게 벌리기보다 앞뒤 지지와 작은 방향 전환을 다룬다.",
+   "observation": "회전할 때 어깨선과 허리띠 방향을 함께 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id af401092-6627-4e81-9a74-c88b6bb24829"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "f74edbd2-9695-431e-b7a9-08ab8f40ffa5",
+   "title": "글러브 팔 밴드 스로우",
+   "what": "고무 밴드를 글러브 쪽 팔과 목에 걸어 글러브 팔이 안쪽으로 돌아간 채 있게 한다. 그 상태로 몸통을 돌려 던진다.",
+   "why": "글러브 쪽 어깨가 일찍 열리지 않고 닫힌 채 버티는 느낌을 익힌다. 글러브 팔로 억지로 막지 않고 몸통 회전을 따라가게 둔다.",
+   "observation": "글러브 팔을 억지로 당기지 않고 밴드가 잡아 주는 대로 둔 채 던지는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 611"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "226f718a-a0e0-462c-ba5f-2a999a7fa045",
+   "title": "글러브손 밴드 앞발 블로킹",
+   "what": "고정한 밴드를 글러브 손으로 잡는다. 앞발로 체중을 받은 뒤 몸통을 돌리는 무투구 드릴이다.",
+   "why": "앞발이 체중을 받은 뒤 몸통이 돌아가는 구간을 따로 익힌다. 앞무릎을 억지로 잠그지 않고 회전하는 동안 앞발이 안정적인지 확인한다.",
+   "observation": "몸통을 돌릴 때 앞발이 크게 밀리거나 무릎이 안으로 무너지지 않는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 226f718a-a0e0-462c-ba5f-2a999a7fa045"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9f402f8a-972d-4fc9-844f-4505e5e85ddd",
+   "title": "기쿠치 드릴",
+   "what": "다리를 들 때 뒷발 뒤꿈치를 들어 발끝으로 선다. 뒤꿈치가 땅에 닿는 순간 뒷다리로 내려앉으며 던진다.",
+   "why": "뒷다리에 체중이 잠깐 빠졌다가 실리며 뒷엉덩이로 내려앉는 느낌을 찾는다. 경기용 투구가 아니라 던지기 전 드릴로 쓴다.",
+   "observation": "뒤꿈치가 땅에 닿는 순간 뒷엉덩이로 앉듯 체중을 받는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 621"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "5a6fbe5b-f00d-43e8-99e2-ff0b8aab50c9",
+   "title": "다르빗슈 드릴",
+   "what": "골반을 열어 둔 채 시작해 다리를 들며 골반을 감아 닫는다. 그대로 홈 쪽으로 나가 던진다.",
+   "why": "몸을 곧게 쌓아 둔 채 마운드를 내려가며 나가는 느낌을 익힌다. 다리를 들 때 감아 둔 골반이 앞발이 닿을 무렵 먼저 열린다.",
+   "observation": "뒷엉덩이의 긴장을 지킨 채 홈 쪽으로 나가는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 631"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "5f60c966-ef53-4bb1-9c58-f05b87fe1695",
+   "title": "다이내믹 고관절 신전 + 워터백",
+   "what": "워터백을 가슴 앞이나 어깨에 얹고 엉덩이를 접었다가 빠르게 편다. 물이 출렁이는 흔들림을 몸통으로 붙잡는다.",
+   "why": "허벅지 앞쪽이 아니라 엉덩이로 힘을 내는 연습이다. 뒷다리를 엉덩이로 써야 힘이 위가 아니라 앞으로 간다.",
+   "observation": "물이 쏠려도 허리가 젖혀지지 않는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 641"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "855fd97a-0d4f-4e09-aaf1-12a09e47c2fb",
+   "title": "드롭스텝 → 슬램",
+   "what": "메디신볼을 머리 위로 들고 한 발을 뒤 대각선으로 뺀다. 그 발에 체중을 받으며 몸통을 돌려 공을 대각선 바닥에 내려친다.",
+   "why": "걸음으로 만든 힘을 몸통 회전으로 쏟아내는 연습이다. 골반이 먼저, 몸통이 그다음에 돌아야 힘이 차례로 넘어간다.",
+   "observation": "뒤로 뺀 발에 체중을 받으며 몸통을 돌려 내려치는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 682"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "365824c6-316c-4f95-a3d1-8de12ad2ef89",
+   "title": "드롭스텝 → 회전 토스",
+   "what": "메디신볼을 가슴 앞에 들고 한 발을 뒤 대각선으로 빼며 몸통을 감는다. 골반을 돌리고 회전을 따라 공을 옆으로 던진다.",
+   "why": "골반과 몸통으로 돌며 던지는 힘을 기른다.",
+   "observation": "뒤로 뺀 발에 체중을 받으며 골반을 돌리는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 692"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "3e951a99-8257-43cf-bfef-d3bcaf7221f8",
+   "title": "라소 드릴",
+   "what": "공을 쥔 팔을 올가미 돌리듯 머리 둘레로 돌린다. 그 흐름으로 몸통을 돌려 던진다.",
+   "why": "팔을 느슨하게 돌리며 몸통 회전에 팔을 맞추는 법을 익힌다. 팔은 힘을 빼야 더 젖혀진다.",
+   "observation": "흐름이 끊기지 않고 팔이 던질 자리에 오는 때에 맞춰 몸통을 돌리는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 256"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "a758460c-ba47-4891-9125-6058a58577e0",
+   "title": "로커 스로우",
+   "what": "앞발을 디딘 보폭 자세에서 몸을 앞뒤로 흔들어 뒷엉덩이에 감아 싣는다. 내딛기 없이 그 힘으로 던진다.",
+   "why": "뒷엉덩이에 회전하듯 감아 싣고, 감긴 자리에서 골반이 열리며 그 힘이 느슨한 팔로 가게 한다. 감기 없이 앞뒤로만 흔들면 드릴의 뜻을 잃는다.",
+   "observation": "뒤로 흔들 때 앞발 뒤꿈치가 들리며 골반이 뒤로 감기는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 702"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "658495ed-3a25-488a-aee5-2d5196fb5383",
+   "title": "롤인 스로우",
+   "what": "옆으로 선 자세에서 뒷발을 2루 쪽으로 물려 단단히 딛는다. 그 뒷다리를 타고 홈 쪽으로 나가며 던진다.",
+   "why": "골반과 몸통이 따로 움직이는 느낌을 익힌다. 분리를 억지로 만들지 않고 뒷엉덩이에 감은 긴장을 늦고 강하게 푼다.",
+   "observation": "골반이 먼저 열리고 앞어깨는 닫힌 채 따라오는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 137"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "bf058314-42e4-49c4-b2ee-42c052d3584f",
+   "title": "리듬 로커",
+   "what": "보폭 자세에서 앞뒤로 흔들며 골반을 뒷다리 허벅지 위로 감는다. 골반이 먼저 열리게 해 던지는 로커 드릴이다.",
+   "why": "앞으로 나가는 움직임 없이 골반을 감고 푸는 법을 익힌다. 전력보다 매끄러운 차례를 익히는 데 쓴다.",
+   "observation": "부드러운 리듬 속에서 골반이 먼저 열리고 앞어깨는 닫혀 있는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 154"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2cc8af7a-e6cf-4cd2-a145-bd9d762f3cd6",
+   "title": "리버스 스로우",
+   "what": "벽을 등지고 서서 던지는 동작의 반대 방향으로 플라이오볼을 등 뒤 벽에 던진다.",
+   "why": "어깨 뒤쪽을 깨우는 드릴이다. 동작 차례를 익히는 드릴이 아니며 던지기 전이나 던진 뒤에 쓴다.",
+   "observation": "엄지가 위를 향한 채 몸통을 뒤로 돌리며 팔을 휘둘러 올리는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 723"
+   },
+   "labelFits": false
+  },
+  {
+   "kind": "drill",
+   "id": "c13756a8-2d2e-4f47-80fc-81a140bfe104",
+   "title": "메디신볼 워킹 와인드업 스로우",
+   "what": "작은 메디신볼을 들고 몇 걸음 걸어 들어간다. 그 반동을 실어 공을 몸 옆으로 돌려 벽에 던진다.",
+   "why": "다리 들기와 이동에서 만든 힘을 몸통 회전으로 이어 공에 싣는다. 그 힘이 골반에서 몸통으로 차례로 넘어가게 한다.",
+   "observation": "앞발이 닿은 뒤 골반과 몸통을 돌려 공을 던지는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 734"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4536a33e-b36e-4005-8957-1f026f06d3da",
+   "title": "메디신볼 턴 앤 번 숏풋",
+   "what": "목표를 등지고 메디신볼을 가슴 높이에 든다. 돌아서며 앞발을 딛고 공을 벽으로 밀어 던진다.",
+   "why": "돌아서는 힘을 앞다리로 멈춰 몸통 회전으로 넘긴다. 공이 무거워 팔로는 던질 수 없어 하체와 몸통이 힘을 내는 순서가 드러난다.",
+   "observation": "앞다리가 버티는 위에서 골반, 몸통 순서로 도는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 296"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "32b69bb3-f226-4cfc-ba55-0d8bfb5e2fb1",
+   "title": "몸통 밴드 앞발 블로킹 섀도피칭",
+   "what": "밴드를 상체에 걸고 앞발로 체중을 받는다. 몸통을 돌리며 던지는 팔까지 공 없이 섀도피칭으로 잇는다.",
+   "why": "앞발 지지, 몸통 회전, 던지는 팔이 따라오는 순서를 하나로 연결한다. 밴드를 손으로 잡는 기본편에 팔 동작을 더한 변형이다.",
+   "observation": "몸통을 돌리는 동안 앞발이 밀리지 않는 범위에서 멈추는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 32b69bb3-f226-4cfc-ba55-0d8bfb5e2fb1"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "e37e2dd4-416f-4f81-bb34-4f61fe5c3fa6",
+   "title": "무릎 꿇고 짧은 팔 스로우",
+   "what": "두 무릎을 꿇어 하체를 쓰지 않는다. 팔을 미리 들어 둔 짧은 팔 동작으로 상체를 돌려 던진다.",
+   "why": "팔이 제때 올라오게 익힌다. 몸통이 돌기 시작할 때 팔꿈치가 어깨 높이에 있어야 팔이 어깨가 도는 길을 따라간다.",
+   "observation": "공을 든 팔을 어깨 높이로 들고 팔꿈치를 굽혀 공이 위를 향하는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 754"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "1fbba29a-1487-40b2-8d9b-dbfd473d81c9",
+   "title": "바우어 드릴",
+   "what": "글러브 쪽 발을 목표 반대쪽으로 빼 딛고 그 자리에 던지는 쪽 발을 바꿔 딛는다. 멈추지 않고 몸을 돌려 던진다.",
+   "why": "발을 바꿔 딛는 움직임이 무게중심을 홈 쪽으로 먼저 보내고 그 힘을 회전으로 바꾼다. 팔 힘이 아닌 아래에서 쌓인 힘으로 던진다.",
+   "observation": "글러브 쪽 발이 닿자마자 던지는 쪽 발을 그 자리로 바꿔 딛는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 85"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "019f2867-7701-4a54-9270-0f9cd49dd7f4",
+   "title": "밴드 보조 레터럴 드라이브 + 워터볼",
+   "what": "허리에 건 밴드가 옆으로 끌어 주는 도움을 받아 옆으로 나간다. 물이 든 공을 가슴 앞에 들고 균형을 잡는다.",
+   "why": "홈 쪽으로 빨리 나가는 감각을 익힌다. 허벅지 앞쪽이 아니라 엉덩이로 밀어 몸이 뜨지 않게 한다.",
+   "observation": "물이 출렁여도 골반이 먼저 나가고 상체가 따라오는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 764"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ac6b83fd-3186-42f1-ab43-1a90caff376c",
+   "title": "밴드 보조·저항 앞다리 신전",
+   "what": "앞발을 내디딘 자세에서 밴드의 도움과 저항 두 방식으로 앞무릎을 편다. 도움은 빠르게, 저항은 강하게 편다.",
+   "why": "앞무릎을 빠르고 강하게 펴는 힘을 기른다.",
+   "observation": "도움 방식은 빠르게, 저항 방식은 힘껏 앞무릎을 펴는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 775"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "a6827145-44c3-4e39-88c2-93bc4a834709",
+   "title": "밴드 저항 레터럴 푸시 투 베이스",
+   "what": "허리에 건 밴드의 저항을 이기며 옆으로 나간다. 정해 둔 자리에 앞발을 위에서 딛는다.",
+   "why": "앞으로 가는 힘을 만들고 그 끝에서 앞다리로 받는 연습이다.",
+   "observation": "착지할 때 앞무릎이 안쪽으로 무너지지 않는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 797"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8f9e6bed-c611-4a34-88aa-2dafdf5abeae",
+   "title": "밴드 저항 어깨 외전 + 스트라이드",
+   "what": "밴드를 잡고 옆으로 선다. 홈 쪽으로 한 발 크게 내딛는 동시에 팔을 옆으로 벌려 어깨 높이로 올린다.",
+   "why": null,
+   "observation": "팔을 올릴 때 어깨가 으쓱 올라가지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 808"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "d0a0fd51-1f05-5aed-8559-b3fcb8f2269e",
+   "title": "벽 지지 워터백 앞발 브레이크 회전",
+   "what": "벽에 뒷발을 가볍게 대 고정점으로 쓴다. 앞발로 바닥을 받고 워터백을 가슴 앞에 둔 채 몸통을 홈 쪽으로 돌린다.",
+   "why": "뒷발 이동을 제한한 상태에서 앞발 위 몸통 회전을 연습한다. 바닥의 발로 중심을 받으며 백의 회전을 감속한다.",
+   "observation": "벽에 댄 신발이 미끄러지거나 바닥 쪽 발이 돌아 밀리지 않는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id d0a0fd51-1f05-5aed-8559-b3fcb8f2269e"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "528e7aba-d52c-411c-8064-8134111c525a",
+   "title": "수평 메디신볼 슬램 + 앞다리 신전",
+   "what": "앞뒤로 발을 벌리고 앞무릎을 굽혀 선다. 메디신볼을 옆으로 내려치면서 동시에 앞무릎을 편다.",
+   "why": "회전과 앞무릎 펴짐을 한 박자로 맞춘다. 앞무릎은 허벅지로 억지로 펴지 않고 골반이 돌며 펴지게 한다.",
+   "observation": "공을 내려치기 시작할 때 골반이 돌며 앞무릎이 펴지는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 852"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4fc587ee-0a47-4011-a8f4-2a0cf3ef1c9a",
+   "title": "스텝 비하인드 스로우",
+   "what": "옆으로 선 자세에서 뒷발을 앞발 뒤로 엇갈려 딛으며 홈 쪽으로 나간다. 그 기세로 앞다리를 내딛고 던진다.",
+   "why": "걸음으로 홈 쪽으로 가는 속도를 만들고 그 속에서도 팔이 제때 올라오게 익힌다. 팔이 늦으면 그 힘이 공에 실리지 않는다.",
+   "observation": "앞발이 닿을 무렵 팔꿈치가 어깨 높이에 올라와 있는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 102"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "54acde57-f93a-4012-a632-46221b7f23b8",
+   "title": "스텝백 스로우 드릴",
+   "what": "뒤로 한 발 디디는 순간 반대쪽 무릎을 들고, 멈추지 않고 앞으로 내딛으며 야구공을 던지는 드릴이다.",
+   "why": "다리를 들고 목표 방향으로 체중을 옮기는 움직임을 내딛기와 공 던지기로 끊김 없이 잇는 감각을 익힌다.",
+   "observation": "뒤로 디딘 발이 닿는 순간 반대쪽 무릎이 함께 올라가고 멈추지 않고 이어지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "docs/reviews/handoff/mechanics/yunho/video-records.json",
+    "anchor": "id 54acde57-f93a-4012-a632-46221b7f23b8 — record 1 paragraph_spacing_revision.after (2026-11-16T20:32, user-reviewed final text)"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "4cd05ef2-af72-41b1-a286-7f1a18b49da5",
+   "title": "스플릿 스탠스 무릎 아이소메트릭 프레스",
+   "what": "앞뒤로 발을 벌리고 앞무릎을 굽혀 벽이나 고정된 곳에 댄다. 움직이지 않은 채 앞무릎으로 밀어 힘만 주는 드릴이다.",
+   "why": "앞다리가 버티는 힘을 기른다. 아래가 버텨야 앞으로 가던 몸이 멈추고 그 힘이 몸통과 팔로 넘어간다.",
+   "observation": "앞무릎을 댄 채 자세를 유지하고 힘만 주는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 882"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "94783616-3417-4064-af70-77401db57007",
+   "title": "스플릿 스탠스 암 패스 8자 스로우",
+   "what": "앞뒤로 발을 벌린 자세에서 팔로 8자를 그린다. 그 흐름이 끊기지 않게 그대로 던진다.",
+   "why": "팔이 끊기지 않고 제때 올라와 몸통 회전에 맞춰 나오게 한다.",
+   "observation": "8자를 그린 흐름이 끊기지 않고 그대로 던지기로 이어지는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 904"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "40210b71-a43e-4cc2-a149-946f5d48814f",
+   "title": "스플릿 스탠스 양손 공 리듬 스로우",
+   "what": "앞뒤로 발을 벌리고 양손에 작은 공을 하나씩 든다. 팔을 올렸다 내리는 준비 동작에서 몸통을 돌려 한 손으로 벽에 던진다.",
+   "why": "준비할 때의 팔 움직임을 몸통 회전과 공을 놓는 순간까지 잇는다. 몸통과 던지는 팔이 자연스럽게 이어지는지 확인한다.",
+   "observation": "팔을 올리는 동작에서 던지기로 바뀔 때 멈칫하지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 40210b71-a43e-4cc2-a149-946f5d48814f"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "298daabe-8a34-4f55-8d6c-9b7b995af037",
+   "title": "스플릿 스탠스 피니시 스로우",
+   "what": "앞뒤로 발을 벌리고 앞다리에 체중을 실어 짧게 던진다. 공을 놓은 뒤의 마무리만 떼어 연습한다.",
+   "why": "공을 놓은 뒤 팔이 어깨가 도는 길을 따라 감속하게 익힌다.",
+   "observation": "공을 놓은 뒤 팔이 둥글게 감속하며 반대쪽 엉덩이 쪽으로 가는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 914"
+   },
+   "labelFits": false
+  },
+  {
+   "kind": "drill",
+   "id": "c6f1b0e4-50dc-4c30-8b1d-c978d8d9783a",
+   "title": "싱글렉 포고 홉 → 회전 토스",
+   "what": "메디신볼을 가슴 앞에 들고 한 발로 짧게 통통 뛴다. 마지막 뜀에서 엉덩이를 접고 골반을 돌려 공을 옆으로 던진다.",
+   "why": "한 다리로 받은 힘을 골반 회전으로 바꾸는 연습이다.",
+   "observation": "마지막 뜀에서 엉덩이를 접고 그 다리에 실린 힘으로 골반을 돌리는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 934"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b206f9b5-d7dc-5285-9a68-58c83fd3ac2f",
+   "title": "아쿠아백 대각선 머리 위 리프트",
+   "what": "워터백을 허리 앞에 낮게 두 손으로 잡는다. 몸 앞에서 사선으로 머리 위 옆쪽까지 올렸다가 같은 사선으로 내린다.",
+   "why": "낮은 위치에서 높은 위치로 물 부하를 옮기며 몸통 회전을 제어하는 연습이다.",
+   "observation": "올리고 내리는 경로가 사선을 유지하는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id b206f9b5-d7dc-5285-9a68-58c83fd3ac2f"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "587ecb17-64c2-585b-b6d0-3942d7ad5e19",
+   "title": "아쿠아백 스텝 프런트랙 회전",
+   "what": "아쿠아백을 가슴에 가깝게 받치고 골반과 몸통을 함께 돌린다. 돌아가는 쪽 발을 옮겨 받고 원래 폭으로 되돌린다.",
+   "why": "프런트랙 회전에 발 피벗과 복귀 스텝을 결합한다. 백을 가슴 앞에 유지한 채 방향을 바꾼다.",
+   "observation": "가슴 앞 부하가 몸에서 멀어지지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 587ecb17-64c2-585b-b6d0-3942d7ad5e19"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9675f83b-aaef-46ed-ad44-492fcfb86c91",
+   "title": "암 패스 8자",
+   "what": "공을 쥔 채 팔로 옆으로 누운 8자를 그리듯 움직이는 드릴이다.",
+   "why": "팔이 끊기지 않고 제때 올라오는 리듬을 만든다. 팔은 힘을 빼야 더 젖혀진다.",
+   "observation": "방향이 바뀌는 자리에서 팔이 멈추지 않는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 944"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "bc5ee4b7-4f0a-4111-a063-d968b013c2cf",
+   "title": "암 패스 서클",
+   "what": "공을 쥔 채 팔로 큰 원을 그리는 드릴이다. 팔이 지나가는 길을 몸에 익힌다.",
+   "why": "팔이 끊기지 않는 길을 만들고, 어깨 윗부분에 힘이 몰리지 않게 한다.",
+   "observation": "원을 그리는 동안 어깨가 으쓱 올라가지 않는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 955"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "aee35d44-3887-40e7-8807-2ef944e4be26",
+   "title": "오버헤드 메디신볼 스로우",
+   "what": "가벼운 메디신볼을 두 손으로 머리 위로 들었다가 온몸을 써서 앞으로 던진다.",
+   "why": "하체, 몸통, 팔 순서로 힘을 넘기는 차례를 익힌다. 앞다리로 버티며 그 위에서 상체를 뻗어 내는 감각을 만든다.",
+   "observation": "던질 때 허리를 젖혀 대신하지 않는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 966"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "2de6d82d-aec9-5d3e-a975-0dc101b5cb67",
+   "title": "워터백 가슴 받치고 레그 리프트 턴",
+   "what": "워터백을 가슴 가까이 가로로 받치고 앞무릎을 든 뒤, 발을 내딛는 흐름에 맞춰 골반과 가슴을 돌린다.",
+   "why": "가슴 가까운 부하를 유지한 채 레그 리프트와 회전을 연결한다. 관찰 요소는 몸통 회전과 드리프트다.",
+   "observation": "회전하는 동안 백이 몸에서 멀어지거나 사선 아래로 내려가지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 2de6d82d-aec9-5d3e-a975-0dc101b5cb67"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ab89d951-65ea-581c-af3a-91a028497ef6",
+   "title": "워터백 낮은 쓰리쿼터·사이드암 회전",
+   "what": "워터백을 어깨 가까이 둔 스플릿 자세에서 어깨선이 수평에 가까운 경로로 몸통을 돌린다.",
+   "why": "수평에 가까운 회전면에서 발과 몸통을 조절하는 변형이다. 관찰 요소는 몸통 회전이다.",
+   "observation": "낮게 돌 때 앞무릎이 안쪽으로 접히거나 머리가 먼저 옆으로 빠지지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id ab89d951-65ea-581c-af3a-91a028497ef6"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "eee708ea-8985-5a24-968a-0852034e9175",
+   "title": "워터백 레그 리프트 플로우",
+   "what": "워터백을 어깨에 걸치고 앞무릎을 든 뒤, 길게 한 걸음 내디뎌 몸통 회전으로 잇는다.",
+   "why": "이동하면서 레그 리프트와 앞발 피니시가 이어지는 흐름을 연습한다. 관찰 요소는 드리프트와 몸통 회전이다.",
+   "observation": "무릎 들기부터 회전 이후까지 백이 어깨에 남아 있는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id eee708ea-8985-5a24-968a-0852034e9175"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8fe2d96d-60c3-5ec9-8e1f-0a56bd831866",
+   "title": "워터백 바운스 후 신호 회전",
+   "what": "워터백을 어깨에 놓고 양발로 작게 바운스하다가, 신호에 맞춰 몸통과 골반을 한 방향으로 돌린다.",
+   "why": "바운스가 있는 상태에서 신호에 맞춰 지지와 회전을 연결한다. 관찰 요소는 몸통 회전과 브레이크다.",
+   "observation": "신호 전에 한쪽으로 무게가 몰리지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 8fe2d96d-60c3-5ec9-8e1f-0a56bd831866"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "a6b7506c-68a9-5a14-ab1c-aea49bdeef8a",
+   "title": "워터백 불가리안 스윙·언더핸드 회전",
+   "what": "워터백을 어깨에 받치고 몸통을 낮게 기울였다가, 아래에서 위로 올라오는 회전면을 따라 백을 움직인다.",
+   "why": "언더핸드 쪽 회전면을 탐색하는 변형으로, 실제 공을 놓는 팔 동작과 구분한다. 관찰 요소는 몸통 회전과 브레이크다.",
+   "observation": "허리로만 기울기를 만들지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id a6b7506c-68a9-5a14-ab1c-aea49bdeef8a"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "cbcd1ee9-19b3-5705-b01b-0a160da38180",
+   "title": "워터백 세워 지지하며 빈손 투구 모션",
+   "what": "바닥에 세운 워터백을 글러브 쪽 손으로 가볍게 짚고, 몸통을 돌리며 빈손을 홈 쪽으로 뻗는다.",
+   "why": "세운 도구를 방향 표식으로 삼아 착지 지지와 몸통·팔 연결을 느리게 점검한다. 관찰 요소는 몸통 회전과 브레이크다.",
+   "observation": "바닥의 백을 세게 밀거나 몸을 기대 지탱하지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id cbcd1ee9-19b3-5705-b01b-0a160da38180"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "46e023f6-9767-5d6f-bd4c-66a9c70d554a",
+   "title": "워터백 셔플 턴",
+   "what": "워터백을 어깨와 윗등에 얹고 옆걸음으로 셔플하다가, 한 발을 디디며 골반과 가슴을 이동 방향으로 돌린다.",
+   "why": "옆으로 움직인 리듬을 한 발 지지와 방향 전환으로 연결한다. 관찰 요소는 드리프트와 몸통 회전이다.",
+   "observation": "셔플하는 동안 발이 서로 걸리지 않는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 46e023f6-9767-5d6f-bd4c-66a9c70d554a"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8ae8e495-3978-570f-802f-98ca9c350bb0",
+   "title": "워터백 신호 반응 교차 찹",
+   "what": "스플릿 자세에서 높이 든 워터백을 신호에 맞춰 몸 앞을 가로질러 반대쪽 낮은 위치로 내린다.",
+   "why": "신호를 받고 물 부하를 가로질러 움직인 뒤 제자리로 복귀하는 조절을 연습한다. 관찰 요소는 몸통 회전과 브레이크다.",
+   "observation": "낮은 지점에서 백을 감속한 뒤 같은 경로로 높은 시작점에 돌아오는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 8ae8e495-3978-570f-802f-98ca9c350bb0"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c38c86c1-4e01-564f-8442-924be59a100a",
+   "title": "워터백 신호 반응 되감기 회전",
+   "what": "워터백을 어깨에 걸친 스플릿 자세에서, 신호에 맞춰 몸통을 홈 방향으로 짧게 돌렸다가 반대쪽으로 되돌린다.",
+   "why": "정해진 스플릿 자세에서 외부 신호와 반대 방향 복귀를 더한 회전 연습이다. 관찰 요소는 상하체 분리와 몸통 회전이다.",
+   "observation": "신호 전에 미리 몸을 돌리지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id c38c86c1-4e01-564f-8442-924be59a100a"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c505227c-834e-5747-92b1-f63ad204d5d8",
+   "title": "워터백 쓰리쿼터 회전",
+   "what": "워터백을 어깨와 윗등에 받친 스플릿 자세에서, 어깨선이 수직과 수평 사이를 지나도록 몸통을 돌린다.",
+   "why": "중간 높이의 회전면에서 출렁이는 부하를 붙잡고 몸통 회전을 반복한다.",
+   "observation": "뒤꿈치가 회전만큼 따라오는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id c505227c-834e-5747-92b1-f63ad204d5d8"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "b9685652-4982-57c1-bc56-d67cd1177507",
+   "title": "워터백 어깨 걸치고 스플릿 분리 회전",
+   "what": "워터백을 어깨 위에 받친 스플릿 자세에서 앞발로 중심을 옮기며, 골반이 먼저 돌 공간을 두고 가슴을 이어 돌린다.",
+   "why": "어깨에 있는 부하를 유지하면서 스플릿 자세의 골반·몸통 연결을 확인한다. 관찰 요소는 상하체 분리와 몸통 회전이다.",
+   "observation": "허리띠와 백이 돌기 시작하는 순서를 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id b9685652-4982-57c1-bc56-d67cd1177507"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "24894efa-703a-5abe-8dab-2c8c54696c55",
+   "title": "워터백 프런트랙 연속 턴",
+   "what": "워터백을 가슴 앞 어깨 높이에 받치고, 골반과 가슴을 끊지 않고 양쪽으로 번갈아 돌린다.",
+   "why": "앞쪽에 든 물 부하의 방향을 연속으로 바꾸는 연습이다. 관찰 요소는 몸통 회전이다.",
+   "observation": "방향을 바꾸는 동안 발이 밀리지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 24894efa-703a-5abe-8dab-2c8c54696c55"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "8f201f41-70a8-5618-ae65-1debfca5f4c4",
+   "title": "워터백 하이 쓰리쿼터 회전",
+   "what": "워터백을 어깨에 놓은 스플릿 자세에서, 어깨선이 더 세로로 기울어지는 경로로 몸통을 돌린다.",
+   "why": "같은 시작 자세에서 회전면이 달라질 때 상체와 지지발을 제어한다. 관찰 요소는 몸통 회전이다.",
+   "observation": "어깨 높이를 만들려고 허리만 꺾이지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 8f201f41-70a8-5618-ae65-1debfca5f4c4"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "311f4d22-b778-56bf-93eb-b295eb735f23",
+   "title": "워터백 한 발 네 방향 버티기",
+   "what": "워터백을 양어깨에 걸치고 한 발로 서서 반대 무릎을 든 채, 백을 네 방향으로 작게 움직인 뒤 가운데로 돌아온다.",
+   "why": "외부 부하의 방향을 바꾸는 동안 레그 리프트 상태에서 균형을 제어한다. 관찰 요소는 한 발 균형과 몸통 안정이다.",
+   "observation": "네 방향으로 움직이는 동안 발이 새로 닿거나 든 무릎이 갑자기 떨어지지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 311f4d22-b778-56bf-93eb-b295eb735f23"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "6710d9f8-29ed-52af-a187-b99fe07bca57",
+   "title": "워터백 한 발 머리 위 글러브쪽 반대 회전",
+   "what": "앞무릎을 든 한 발 자세에서 머리 위로 든 워터백과 어깨선을 글러브 쪽으로 작게 돌렸다가 돌아온다.",
+   "why": "한 발에서 상체의 수평 회전을 더하는 변형이다. 골반과 든 무릎은 같은 방향에 두어 상하체 분리를 살핀다.",
+   "observation": "백의 방향이 바뀔 때 골반이 같은 크기로 따라가지 않는지 본다.",
+   "purpose": "상하체 분리",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 6710d9f8-29ed-52af-a187-b99fe07bca57"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "0b273756-9760-552b-a294-0c81c2f337a1",
+   "title": "워터백 한 발 머리 위 옆 기울기",
+   "what": "한 발로 서서 머리 위로 뻗은 워터백을 한쪽으로 작게 기울였다가, 가운데로 세운 뒤 반대쪽으로 기울인다.",
+   "why": "몸통 회전이 중심인 변형과 달리 한 발에서 옆 방향 하중을 제어한다. 관찰 요소는 한 발 균형과 몸통 안정이다.",
+   "observation": "골반이 발 바깥으로 크게 밀리지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 0b273756-9760-552b-a294-0c81c2f337a1"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "59ad4781-6e56-52b8-b54c-cfea2dcf0e87",
+   "title": "워터백 한 발 힙힌지에서 머리 위 버티기",
+   "what": "한 발로 서서 힙힌지로 워터백을 몸 가까이 낮췄다가, 일어서며 앞무릎을 들고 백을 머리 위로 올린다.",
+   "why": "엉덩이 접기와 한 발 레그 리프트를 한 번의 위치 전환으로 연결한다. 관찰 요소는 드롭이다.",
+   "observation": "허리보다 고관절이 먼저 접히는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 59ad4781-6e56-52b8-b54c-cfea2dcf0e87"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "001d1b01-873d-4cc3-8d5b-525685c3412e",
+   "title": "워터볼 앞발 착지 오버헤드",
+   "what": "앞발을 밸런스 패드에 내딛는 순간 워터볼을 머리 위로 들어 착지 자세를 잡는다.",
+   "why": "앞발이 닿은 직후 몸이 앞으로 쏠리지 않는지, 발과 무릎이 같은 방향을 유지하는지 확인한다.",
+   "observation": "앞발 위에서 잠깐 멈출 때 무릎과 골반의 흔들림이 줄어드는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 001d1b01-873d-4cc3-8d5b-525685c3412e"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "40173b84-bbc3-43ee-9599-77893c00cc04",
+   "title": "워터볼 오버헤드 레그 리프트",
+   "what": "낮은 밸런스 패드에 지지발을 두고, 반대 무릎과 워터볼을 함께 들어 레그 리프트를 연습한다.",
+   "why": "무릎과 공을 함께 들어도 지지발 위에서 골반과 몸통을 안정시키는 연습이다.",
+   "observation": "무릎을 들 때 몸통이 옆으로 기울거나 뒤로 젖혀지지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 40173b84-bbc3-43ee-9599-77893c00cc04"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "9cb9e117-cee5-4673-a717-e7fc3ba12e4f",
+   "title": "워터볼 투구 모션 연결",
+   "what": "워터볼을 양손에 쥔 채 레그 리프트, 스트라이드, 회전, 팔로스루를 한 번에 연결한다.",
+   "why": "착지 뒤 몸통이 돌아가고 팔과 뒷다리가 따라오는지 확인한다. 레그 리프트에서 팔로스루까지의 리듬을 익힌다.",
+   "observation": "앞발이 닿은 뒤 몸통이 돌며 공이 몸의 반대쪽 아래로 이어지는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "lib/shoot/linked-drills.json",
+    "anchor": "id 9cb9e117-cee5-4673-a717-e7fc3ba12e4f"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "01547d00-0baf-41ad-b4eb-d4d59b8da117",
+   "title": "재니터 스로우",
+   "what": "몸을 목표 반대쪽으로 비틀고 두 발을 T자로 둔 자세에서 낮게 앉았다가, 홈 쪽으로 나가 던진다.",
+   "why": "나가기 전에 엉덩이에 싣고 접는 힌지 느낌을 찾는다. 앞발이 닿기 전에 하체가 먼저 돌게 한다.",
+   "observation": "뒷엉덩이와 뒤꿈치 쪽에 앉은 긴장을 지킨 채 홈 쪽으로 나가는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 205"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "6e935572-f617-4822-9276-6b9bffab4be2",
+   "title": "크로스언더 메디신볼 회전 토스",
+   "what": "옆으로 서서 뒷발을 앞발 뒤로 교차해 넣으며 몸통을 돌려 메디신볼을 옆으로 던진다.",
+   "why": "걸음으로 만든 힘이 끊기지 않고 골반, 몸통 순서의 회전으로 이어지게 한다.",
+   "observation": "뒷발을 교차해 넣는 움직임을 따라 골반과 몸통이 돌아가는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 988"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "d927b54b-c2b3-4cb4-b814-7f853e6f2a7f",
+   "title": "크로스오버 스텝 → 슬램",
+   "what": "메디신볼을 머리 위로 든 채 뒷발을 앞으로 교차해 내디딘 뒤, 공을 대각선 바닥에 내려친다.",
+   "why": "옆으로 가는 힘을 몸통 회전으로 쏟아내는 연습이다. 골반이 먼저, 몸통이 그다음에 돌아야 힘이 차례로 넘어간다.",
+   "observation": "착지하며 골반이 먼저, 몸통이 그다음에 도는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 998"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "c9657020-d807-4c7e-ab64-0c425d2a77de",
+   "title": "크로스오버 스텝 → 회전 토스",
+   "what": "뒷발을 앞발 앞으로 교차해 내디딘 뒤, 그 기세로 몸통을 돌려 메디신볼을 옆으로 던진다.",
+   "why": "옆으로 이동하는 힘을 회전으로 바꾼다. 홈 쪽으로 나가는 속도와 회전이 이어져야 그 힘이 공에 실린다.",
+   "observation": "교차 걸음의 기세가 끊기지 않고 회전으로 이어지는지 본다.",
+   "purpose": "드리프트",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 1008"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "484da199-53ed-4d4a-958a-880e177b9abb",
+   "title": "턴 앤 번 스로우",
+   "what": "목표를 등지고 서서 시작해, 빠르게 돌아서며 그 기세로 홈 쪽으로 나가 던진다.",
+   "why": "홈 쪽으로 가는 힘과 회전을 한 흐름으로 잇는다. 앞발이 닿은 뒤 앞다리가 버텨 몸을 멈춰야 그 힘이 몸통과 팔로 넘어간다.",
+   "observation": "다 돌아서기 전에 손이 일찍 떨어지지 않는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 50"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "60682fda-35b3-46b0-ba04-ac3eb90166c6",
+   "title": "텐 토즈 스로우",
+   "what": "두 발끝을 모두 던지는 방향으로 두고, 하체는 둔 채 상체만 감았다 풀어 던진다.",
+   "why": "팔을 서두르지 않고 끝까지 젖혀질 때까지 기다린다. 공을 놓기 전에 팔이 끝까지 젖혀져야 힘을 싣는 거리가 길어진다.",
+   "observation": "팔이 서두르지 않고 끝까지 올라와 뒤로 젖혀지는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 1018"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "24ca0034-7a24-404b-b7f5-0cd82c79314f",
+   "title": "풋다운 로커",
+   "what": "두 발을 땅에 붙인 보폭 자세에서 앞뒤로 흔들며, 뒷다리에서 앞다리로 체중이 옮겨 가는 순간을 느낀다.",
+   "why": "뒷다리에서 앞다리로 넘어가는 순간과 앞다리가 몸을 멈추는 느낌을 익힌다.",
+   "observation": "앞으로 흔들어 올 때 앞다리가 체중을 받아 버티는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 222"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "ee8c11a8-3600-49d0-b183-9d78bf2a58ef",
+   "title": "피벗 픽오프",
+   "what": "발을 디딘 자세로 둔 채 골반을 먼저 돌리고, 몸통과 팔이 뒤따라 나오게 해서 던진다.",
+   "why": "팔꿈치를 뒤로 보내 견갑을 당겨 두는 자리와, 그 뒤 몸통 회전에 맞춰 팔이 나오는 차례를 익힌다.",
+   "observation": "뒷발 뒤꿈치가 바깥으로 돌아갈 때 몸통과 팔이 함께 따라 나오는지 본다.",
+   "purpose": "몸통 회전",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 1028"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "17252be0-593b-4a9d-aad8-70ec7b5baa1e",
+   "title": "허들 착지 스로우",
+   "what": "낮은 허들이나 콘을 앞발로 넘어 위에서 아래로 딛고, 그 위에서 버티며 던진다.",
+   "why": "앞발이 미끄러지듯 들어가지 않고 위에서 딛게 만든다. 앞발이 위에서 닿아야 앞다리가 브레이크로 힘을 받는다.",
+   "observation": "앞발을 미끄러뜨리지 않고 위에서 아래로 딛는지 본다.",
+   "purpose": "브레이크",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 279"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "12b48a71-9297-4f7b-8f6d-c6c2afb3f98d",
+   "title": "호버 드릴",
+   "what": "앞발을 땅에 닿기 직전 높이에 잠깐 띄운 채 팔을 먼저 올려 두고 던진다.",
+   "why": "팔이 제때 올라오게 익힌다. 앞발이 닿을 때 팔꿈치가 이미 어깨 높이에 있어야 몸통이 돌 때 팔이 어깨가 도는 길을 따라간다.",
+   "observation": "앞발을 디디기 전에 팔꿈치가 어깨 높이까지 올라오는지 본다.",
+   "purpose": "스로잉",
+   "evidence": {
+    "file": "scripts/mechanics-descriptions-2026-10-04.mts",
+    "anchor": "line 1038"
+   }
+  },
+  {
+   "kind": "drill",
+   "id": "6eaa7985-9438-4931-bf96-67431faa5e9c",
+   "title": "훅엠 드릴",
+   "what": "앞발을 뒷발 쪽으로 걸듯이 두어 뒷엉덩이가 감긴 자세에서 시작해, 몸을 쌓아 둔 채 홈 쪽으로 나가 던진다.",
+   "why": "뒷엉덩이를 감고 골반과 몸통을 고르게 쌓아 둔 채 나가다가, 앞발이 닿을 무렵 차례대로 풀리게 한다.",
+   "observation": "골반과 가슴이 함께 닫힌 채 홈 쪽으로 나가는지 본다.",
+   "purpose": "드롭",
+   "evidence": {
+    "file": "scripts/mechanics-new-drills-2026-10-04.mts",
+    "anchor": "line 188"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "8a1aa457-756b-4169-9a35-4c4bf0f15623",
+   "title": "45° 백 익스텐션",
+   "what": "45도로 기운 기구에 허벅지를 대고 발을 건 채, 엉덩이를 접어 상체를 내렸다가 다시 펴 올린다.",
+   "why": "투구할 때 엉덩이와 허리 뒤쪽 근육이 몸통을 받쳐 준다. 데드리프트와 RDL을 보조하는 운동이다.",
+   "observation": "맨 위에서 허리를 뒤로 젖히지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 168"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "12654463-f5b3-4a5d-b25d-4bfa14a923f2",
+   "title": "TRX 리치백",
+   "what": "TRX 손잡이 하나를 한 손으로 잡고 몸을 기대어, 반대 팔을 뒤로 크게 열며 등 윗부분을 돌린다.",
+   "why": "등 윗부분을 돌리는 동작이다. 줄이 몸을 받쳐 줘 힘을 빼고 돌릴 수 있다.",
+   "observation": "어깨가 으쓱 올라가지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-fixes-2026-10-02.json",
+    "anchor": "line 47 (id 12654463-f5b3-4a5d-b25d-4bfa14a923f2)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "8c7fc696-3bcd-4c41-8f8e-1f882a73cc33",
+   "title": "고블렛 박스 스쿼트",
+   "what": "덤벨을 가슴 앞에 세워 들고 뒤에 둔 박스에 앉았다 일어서는 스쿼트다. 박스가 깊이를 알려 준다.",
+   "why": "다리로 바닥을 미는 힘의 바탕인 스쿼트를 익힌다. 깊이와 자세를 일정하게 지키며 힘을 기른다.",
+   "observation": "엉덩이가 박스에 가볍게 닿으면 털썩 앉지 않고 바로 일어서는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 518"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "031c6625-2acb-49af-997e-01db69f2ad2c",
+   "title": "내전근 록백",
+   "what": "네발 자세에서 한 다리를 옆으로 곧게 뻗고, 엉덩이를 뒤꿈치 쪽으로 보냈다 돌아온다.",
+   "why": "투수는 넓게 내딛으며 앞다리로 착지해 허벅지 안쪽이 크게 늘어난다. 내딛는 다리의 범위를 움직이며 풀어 둔다.",
+   "observation": "허리가 둥글게 말리기 전까지만 엉덩이를 뒤로 보내는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 704"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "4548baf3-371f-4d77-8859-eceb1b229400",
+   "title": "뉴트럴 그립 풀업",
+   "what": "손바닥이 서로 마주 보게 평행 손잡이를 잡고 하는 풀업이다.",
+   "why": "몸을 끌어올리는 등 근육은 투구 마지막에 팔을 끌어내리는 데 쓰인다. 팔꿈치와 어깨에 편한 손 방향으로 세로 당기기 힘을 기른다.",
+   "observation": "날개뼈를 먼저 아래로 내린 뒤 팔꿈치를 옆구리 쪽으로 당기는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 572"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "d0d64b03-4802-43db-ba34-0ad9378888f1",
+   "title": "다운독 푸시업",
+   "what": "푸시업을 한 번 한 뒤 엉덩이를 높이 들어 몸을 ㅅ자로 접는 다운독 자세로 간다.",
+   "why": "미는 운동 전에 가슴과 어깨 앞을 쓴다. 다운독 자세에서 팔을 머리 위로 뻗어 어깨와 광배가 늘어나는 범위를 만든다.",
+   "observation": "다운독 자세에서 귀가 두 팔 사이에 오는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 221"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "a26a8a36-f3ba-46b4-90d6-219d05be81bd",
+   "title": "덤벨 래터럴 스텝업",
+   "what": "덤벨을 들고 박스 옆에 서서, 박스 쪽 다리로 옆으로 올라선다.",
+   "why": "투구는 옆으로 내딛는 동작이다. 옆 방향 한 다리 힘과 무릎과 골반이 흔들리지 않게 버티는 힘을 함께 기른다.",
+   "observation": "아래 발로 바닥을 차지 않고 올린 발로 박스를 밀어 일어서는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 336"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "dd47cc19-c1a4-4202-bdee-b03d10b69b39",
+   "title": "덤벨 레터럴 런지",
+   "what": "덤벨을 들고 하는 옆 방향 런지다.",
+   "why": "야구는 한 평면이나 두 다리로만 하는 운동이 아니어서 하체 훈련에 옆 방향 운동을 넣는다.",
+   "observation": null,
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/exercise-why-2026-10-06.mts",
+    "anchor": "line 634"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "0968eec9-5c6d-4d90-8b63-01b3f6384f62",
+   "title": "덤벨 벤트오버 로우",
+   "what": "두 손에 덤벨을 들고 엉덩이를 접어 상체를 숙인 채, 덤벨을 배꼽 옆으로 당기는 로우다.",
+   "why": "투수는 미는 운동보다 당기는 운동을 더 해야 어깨 앞뒤 힘이 맞는다. 덤벨만으로 등 위쪽과 날개뼈 주변을 기른다.",
+   "observation": "상체가 들리거나 반동을 쓰지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-add-db-row-2026-11-16.mjs",
+    "anchor": "line 17"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "206d5fa4-eb24-423f-aac9-7e928b93b4aa",
+   "title": "덤벨 스플릿 스쿼트",
+   "what": "양손에 덤벨을 들고 다리를 앞뒤로 벌린 채 제자리에서 앉았다 일어나는 한 다리 하체 운동이다.",
+   "why": "투구는 한 다리씩 힘을 내고 받는 동작이라 좌우 다리를 따로 기른다. 발을 옮기지 않아 무게를 안정적으로 올릴 수 있다.",
+   "observation": "앞 무릎이 안쪽으로 무너지지 않고 발끝 방향과 맞는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-10-26.mjs",
+    "anchor": "line 55"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "e905e93a-9e7c-46fc-bc14-e67f38f78d35",
+   "title": "덤벨 워킹 런지",
+   "what": "덤벨을 들고 앞으로 걸어가며 한 걸음마다 런지를 한다.",
+   "why": "한 다리씩 체중을 받아 내는 힘은 내딛는 다리의 착지와 같다. 걸으며 다리를 바꾸는 동안 골반과 몸통이 흔들리지 않게 버틴다.",
+   "observation": "상체를 세우고 앞무릎이 안쪽으로 모이지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 440"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "636f4f96-8e1e-47c6-b5b6-bc004d59a204",
+   "title": "뎁스 드롭 플라이오 푸쉬업",
+   "what": "원판 위에 손을 짚은 자세에서 손을 안쪽 바닥으로 내려 몸을 받고, 곧바로 밀어 다시 원판 위에 손을 짚는다.",
+   "why": "투구에서는 짧은 시간에 상체와 팔을 빠르게 움직이며 힘을 내는 능력이 중요하다. 몸이 내려올 때 늘어난 근육과 힘줄의 탄성을 활용해 곧바로 힘을 내는 플라이오 훈련이다.",
+   "observation": "원판 안쪽 바닥에 손을 짚으며 팔꿈치를 부드럽게 굽혀 몸을 받는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-004: line 651 (after_description, 2026-11-13T08:49Z) + line 663 (why_after, 10:55Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "e628cd24-7cc1-4309-9f9f-dbd088d761ac",
+   "title": "랜드마인 싱글암 로우",
+   "what": "바벨 한쪽 끝을 랜드마인에 고정하고, 옆에 서서 반대쪽 끝을 한 손으로 당기는 로우다.",
+   "why": "등 위쪽과 날개뼈 주변을 무겁게 쓰면서 몸통이 돌아가지 않게 버티는 힘을 기른다. 한 팔씩 해 양쪽 힘 차이도 맞춘다.",
+   "observation": "당길 때 상체가 돌아가거나 들리지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 598"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "1f1dfe14-6d52-4a78-8e9d-01fbf09a8e06",
+   "title": "랜드마인 펀치",
+   "what": "랜드마인에 끼운 바벨 끝을 한 손으로 어깨 앞에 잡고, 두 발을 앞뒤로 벌린 채 앞쪽 위로 빠르게 밀어낸다.",
+   "why": "투구에서는 다리와 몸의 움직임이 팔의 빠른 움직임으로 이어진다. 발로 바닥을 디디고 몸과 한쪽 팔을 연결해 빠르게 밀어내는 연습이다.",
+   "observation": "허리만 억지로 꺾거나 비틀지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-006: line 1080 (after_description, 2026-11-13T08:49Z) + line 1094 (after_why, 11:38Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "ffbcc8f4-70a7-4671-bc5b-b9032f3da6c6",
+   "title": "랜드마인 회전 펀치",
+   "what": "랜드마인에 끼운 바벨 끝을 한 손으로 가슴과 어깨 가까이 잡고, 몸을 돌리며 앞쪽 위로 빠르게 밀어낸다.",
+   "why": "투구에서는 발로 바닥을 밀고 골반과 몸을 돌리는 움직임이 팔로 이어진다. 발을 밀고 몸을 돌리는 동작에 한 팔의 빠른 밀기를 연결한다.",
+   "observation": "뒤쪽 발로 바닥을 밀며 발과 골반, 몸이 함께 도는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-001: line 88 (after_description, 2026-11-13T08:49Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "fc480738-044d-48eb-bb61-51089cd8abc7",
+   "title": "랫 풀다운",
+   "what": "머신에 앉아 넓은 바를 두 손으로 잡고 가슴 위쪽으로 당겨 내리는 등 운동이다.",
+   "why": "광배근은 팔을 앞으로 휘두르는 가속 구간에 크게 쓰인다. 로우와 함께 세로로 당기는 운동이 필요하다.",
+   "observation": "어깨뼈를 먼저 아래로 내린 뒤 팔꿈치를 옆구리 쪽으로 끌어 당기는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-10-26.mjs",
+    "anchor": "line 107"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "97cb28a9-79b1-44a3-a80d-934d643663a0",
+   "title": "레그 스윙 앞뒤",
+   "what": "벽이나 기둥을 짚고 한 다리를 앞뒤로 흔드는 동적 스트레칭이다.",
+   "why": "다리를 높이 드는 동작과 뒷다리로 끝까지 미는 동작 모두 고관절 앞뒤 범위가 필요하다. 하체 운동이나 투구 전에 그 범위를 미리 연다.",
+   "observation": "상체를 세우고 허리가 젖혀지거나 굽지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 118"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "92e76d49-d807-4f68-99e7-c6167dadb755",
+   "title": "레그 스윙 좌우",
+   "what": "벽을 마주 보고 짚은 채 한 다리를 몸 앞에서 좌우로 흔드는 동적 스트레칭이다.",
+   "why": "투수는 옆으로 넓게 내딛으며 앞다리로 착지한다. 사타구니와 엉덩이 옆을 미리 풀어 내딛는 다리의 범위를 준비한다.",
+   "observation": "다리를 크게 흔들어도 골반과 상체가 정면을 보는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 139"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "a74e638f-b231-4062-898b-191dc8fda4b7",
+   "title": "레그 익스텐션",
+   "what": "의자에 앉아 정강이 앞의 패드를 무릎을 펴며 들어 올리는 머신 운동이다. 허벅지 앞쪽만 따로 키운다.",
+   "why": "착지한 앞다리가 무릎이 무너지지 않게 버티려면 허벅지 앞쪽 힘이 필요하다. 큰 하체 운동 뒤에 보조로 한다.",
+   "observation": "엉덩이를 의자에 붙인 채 무릎을 펴 올리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 96"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "3d471200-8e15-4e65-8647-4cb0c3b021e5",
+   "title": "레그 컬",
+   "what": "엎드리거나 앉은 채 발목 뒤의 패드를 엉덩이 쪽으로 끌어오는 머신 운동이다. 허벅지 뒤쪽만 따로 키운다.",
+   "why": "공을 놓는 순간 앞다리 햄스트링은 빠르게 앞으로 나가는 몸을 멈춰 세운다.",
+   "observation": "엉덩이가 들리거나 허리가 젖혀지지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 72"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "5beea154-647b-4c90-9f37-5de8967144b2",
+   "title": "레그 프레스",
+   "what": "등을 의자에 기댄 채 발판을 두 발로 밀어내는 머신 하체 운동이다.",
+   "why": "투구할 때 뒷다리는 마운드를 밀고 앞다리는 착지한 몸을 버틴다. 허리에 무게를 싣지 않고 다리에 무거운 무게를 싣는다.",
+   "observation": "무릎이 안쪽으로 모이지 않고 발끝 방향을 보는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 26"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "72dfaa22-44ab-4c8d-8ef7-4a8de03d3068",
+   "title": "바벨 스피드 벤치 프레스",
+   "what": "자세를 유지할 수 있는 무게의 바벨을 빠르게 밀어 올리는 벤치 프레스다.",
+   "why": "투구에서는 짧은 시간에 상체와 팔을 빠르게 움직이며 힘을 내는 능력이 중요하다. 자세를 유지하며 바벨을 빠르게 밀어 올려 상체로 짧은 시간에 힘을 내는 연습이다.",
+   "observation": "가슴에서 바벨을 튕기지 않고 빠르게 밀어 올리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-005: line 862 (after_description, 2026-11-13T08:49Z) + line 878 (why_after, 11:17Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "02f4256a-ce06-4728-8c5c-78651bd3156c",
+   "title": "바텀업 케틀벨 프레스",
+   "what": "케틀벨을 바닥이 위로 가게 거꾸로 들고 머리 위로 미는 운동이다.",
+   "why": "던지는 어깨는 큰 힘을 내면서도 관절을 제자리에 붙잡고 있어야 한다. 어깨를 감싸는 근육을 함께 쓰며 머리 위로 미는 힘을 기른다.",
+   "observation": "케틀벨이 기울지 않게 천천히 머리 위로 미는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 624"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "f60ca4bb-9189-4034-aee8-1d4ac954351f",
+   "title": "박수 푸시업",
+   "what": "바닥을 빠르게 밀어 손을 띄우고, 손뼉을 한 번 친 뒤 다시 손을 짚는 푸시업이다.",
+   "why": "투구에서는 짧은 시간에 몸을 빠르게 움직이며 힘을 내는 능력이 중요하다. 상체로 바닥을 빠르게 밀고, 손으로 몸을 받은 뒤 다시 밀어내는 동작을 연습한다.",
+   "observation": "두 손을 바닥에 짚으며 팔꿈치를 부드럽게 굽혀 몸을 받는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-003: line 440 (after_description, 2026-11-13T08:49Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "47a4ee57-1b67-4ad0-b846-98a474ce40d8",
+   "title": "밴드 Y · T · W",
+   "what": "밴드를 두 손으로 잡고 팔로 Y, T, W 모양을 차례로 만들며 밴드를 벌린다.",
+   "why": "공을 놓은 뒤 팔을 멈추는 일은 어깨 뒤쪽과 날개뼈 주변 근육이 맡는다. 던지거나 당기는 운동 전에 이 근육들을 깨운다.",
+   "observation": "자세마다 어깨가 귀 쪽으로 올라가지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 242"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "ef791731-cfc1-4d4f-8c16-962436dc03cd",
+   "title": "밴드 노 머니",
+   "what": "팔꿈치를 옆구리에 붙이고 손바닥을 위로 한 채 밴드를 바깥으로 벌린다.",
+   "why": "던지는 어깨는 바깥으로 돌리는 힘이 약해지기 쉽다. 던지기 전에 어깨를 바깥으로 돌리는 근육을 가볍게 깨운다.",
+   "observation": "팔꿈치가 옆구리에서 떨어지지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 264"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "5fba8b53-85c7-4312-b6c8-a20aa4aeda6c",
+   "title": "밴드 익스플로시브 힙 로테이션",
+   "what": "허리와 골반에 건 밴드가 당기는 힘에 맞서 발과 골반, 몸을 빠르게 돌린다.",
+   "why": "투구에서는 발로 바닥을 밀고 골반과 몸통이 빠르게 돌아가는 움직임이 팔로 이어진다. 밴드에 맞서 발과 골반, 몸통을 함께 돌리며 빠르게 회전하는 연습이다.",
+   "observation": "밴드에 몸이 갑자기 끌려가지 않게 천천히 처음 자세로 돌아오는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "review_id EX-Y-P-002: line 240 (after_description, 2026-11-13T08:49Z)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "322817c1-52ce-41a1-a392-4a31f1df1b83",
+   "title": "버트 킥",
+   "what": "제자리에서 가볍게 뛰며 뒤꿈치를 엉덩이 쪽으로 번갈아 차올리는 워밍업 동작이다.",
+   "why": "허벅지 앞쪽이 굳어 있으면 내딛는 다리가 충분히 뻗지 못한다. 햄스트링도 함께 데워 달리기와 투구 전에 다리를 준비한다.",
+   "observation": "무릎이 앞으로 들리지 않고 아래를 향하는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 75"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "1fd98de8-ddde-4b93-b408-411a61704743",
+   "title": "손목 신근 스트레치",
+   "what": "팔을 앞으로 뻗고 손목을 아래로 굽혀 전완 바깥쪽 근육을 늘이는 스트레칭이다. 반대 손으로 손등을 몸 쪽으로 천천히 누른다.",
+   "why": "공을 잡고 던지는 동안 손목과 손가락을 펴는 근육도 계속 일한다. 손목 굴곡근 스트레치와 함께 해 전완 양쪽을 고르게 푼다.",
+   "observation": "팔꿈치를 편 채 전완 바깥쪽이 당기는 지점에서 유지하는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 678"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "410ac32b-75b5-4a03-99c5-6570dfc04e32",
+   "title": "스케이터 스쿼트",
+   "what": "한 다리로 서서 반대 다리를 뒤로 굽혀 든 채, 뒷무릎이 바닥에 닿을 만큼 앉았다 일어서는 한 다리 스쿼트다.",
+   "why": "투구와 착지는 한 다리로 몸을 받는 일이다. 기구 없이 한 다리 힘과 균형을 함께 기른다.",
+   "observation": "내려갈 때 서 있는 다리 무릎이 안쪽으로 모이지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 466"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "a7d88c1e-91b7-4b73-9a4d-2b6a444a29b1",
+   "title": "스탠딩 케이블 익스플로시브 로테이션",
+   "what": "케이블 손잡이를 두 손으로 잡고 하체와 몸통을 연결해 케이블 저항에 맞서 빠르게 회전하는 운동이다. 케이블 머신에 가까운 쪽 발로 바닥을 밀며 골반과 몸을 돌린다.",
+   "why": "투구에서는 발로 바닥을 밀고 골반과 몸통이 도는 움직임이 팔의 빠른 움직임으로 이어진다. 케이블의 당기는 힘에 맞서 발과 골반, 몸통을 함께 빠르게 돌리는 연습이다.",
+   "observation": "무릎이나 허리만 억지로 비틀지 않고 발도 몸을 따라 돌리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "docs/reviews/handoff/exercise/yunho/video-records.json",
+    "anchor": "line 1265 (EX-Y-P-007 최종 after_description, 2026-11-13T08:49 운영 반영)"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "4fddc686-0c88-47fe-9070-71e9a1e9ef4b",
+   "title": "싱글렉 카프 레이즈",
+   "what": "벽을 짚고 한 발로 서서 뒤꿈치를 들어 올리는 운동이다. 맨 위에서 잠깐 멈춘 뒤 천천히 내린다.",
+   "why": "몸무게를 한쪽 다리에 실어 부담을 키운다.",
+   "observation": "뒤꿈치를 최대한 높이 들고 맨 위에서 멈추는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/details-02-lower.json",
+    "anchor": "line 166"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "11688c75-8edd-4431-b081-1c4e03d1f24e",
+   "title": "암 서클 앞뒤",
+   "what": "팔을 옆으로 뻗고 작은 원부터 큰 원까지 앞뒤로 돌리는 어깨 워밍업이다.",
+   "why": "던지기 전과 상체 운동 전에 어깨 관절과 주변 근육을 천천히 데운다. 아프지 않은 범위에서 원을 키워 어깨가 움직이는 범위를 확인한다.",
+   "observation": "어깨를 귀 쪽으로 으쓱하지 않고 팔을 길게 뻗은 채 돌리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 181"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "92ec03d2-93e6-4d86-ae50-4ae590552a1b",
+   "title": "인버티드 로우",
+   "what": "랙에 건 바벨 아래에 누워 몸을 일직선으로 유지한 채 가슴을 바 쪽으로 당기는 맨몸 로우다.",
+   "why": "날개뼈를 모으고 내리는 등 위쪽 근육을 몸무게로 기르는 기본 당기기다. 당기는 운동을 더해 어깨 앞뒤 힘을 맞춘다.",
+   "observation": "당기고 내려가는 동안 엉덩이가 처지지 않고 몸이 일직선인지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 546"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "adca4350-7368-4d1f-97a5-26caae35c749",
+   "title": "인치웜",
+   "what": "선 채 손을 바닥에 짚고 손으로 걸어 나가 엎드려뻗친 자세까지 갔다가, 발로 걸어 손에 다가가 다시 서는 워밍업이다.",
+   "why": "다리 뒤쪽을 늘이면서 어깨와 몸통을 깨운다. 본운동 전에 다리 뒤쪽과 어깨를 한 동작으로 함께 준비한다.",
+   "observation": "엎드려뻗친 자세에서 배에 힘을 주어 허리가 처지지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-inchworm-2026-10-16.mjs",
+    "anchor": "line 20"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "73e64d42-d40f-438d-bbd7-034b10cb3c9a",
+   "title": "잭 점프",
+   "what": "제자리에서 두 발을 벌렸다 모으며 팔을 머리 위로 올렸다 내리는 가벼운 점프다.",
+   "why": "짧은 시간에 몸 전체를 데우고 발목의 탄성을 깨운다. 다음 워밍업 동작을 준비하는 첫 동작이다.",
+   "observation": "발 앞쪽으로 가볍게 착지하고 무릎을 살짝 굽혀 충격을 받는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 31"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "1a80560e-d281-4b18-993e-ecaa175135c5",
+   "title": "짐볼 햄스트링 컬",
+   "what": "바닥에 누워 짐볼에 뒤꿈치를 올리고, 엉덩이를 든 채 무릎을 굽혀 공을 엉덩이 쪽으로 끌어오는 운동이다.",
+   "why": "공을 놓는 순간 앞다리 햄스트링은 나가는 몸을 버텨 멈춘다. 머신 없이 햄스트링 힘을 기른다.",
+   "observation": "공을 끌어오고 밀어내는 동안 엉덩이가 내려가지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 310"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "fde1663c-0ba2-4c3a-8307-c127c82e5f1e",
+   "title": "카리오카",
+   "what": "옆으로 이동하며 뒷다리를 앞뒤로 번갈아 교차하는 워밍업이다. 골반은 돌고 상체는 앞을 본다.",
+   "why": "투구는 하체가 먼저 돌고 상체가 따라가는 동작이다. 골반과 상체를 따로 움직이는 감각을 깨우고 옆으로 움직이는 고관절을 데운다.",
+   "observation": "상체와 어깨는 정면을 보고 골반만 도는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 97"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "49107c6e-8fd9-4856-99f0-2c016baa9ae3",
+   "title": "케이블 풀 스루",
+   "what": "낮은 케이블을 등지고 다리 사이로 로프를 잡고, 엉덩이를 뒤로 접었다가 앞으로 밀어 일어서는 운동이다.",
+   "why": "엉덩이를 펴는 힘은 뒷다리로 마운드를 밀 때 쓴다. 엉덩이를 접는 힌지 동작을 배우기 좋고 허리 부담이 적다.",
+   "observation": "팔로 당기지 않고 엉덩이를 앞으로 밀어 일어서는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 414"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "e42b29c8-b783-48fb-a789-837a6565f2b5",
+   "title": "코사크 스쿼트",
+   "what": "다리를 넓게 벌리고 한쪽 다리로 깊게 앉으며, 반대 다리는 곧게 펴 발끝을 드는 옆 방향 하체 운동이다.",
+   "why": "투구는 옆으로 내딛으며 힘을 내는 동작이다. 깊게 앉는 동안 내전근이 늘어나며 버티고, 고관절 가동 범위도 넓힌다.",
+   "observation": "앉는 쪽 발뒤꿈치가 바닥에 붙고 무릎이 발끝 방향과 맞는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-10-26.mjs",
+    "anchor": "line 29"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "8e01b87a-c198-46d9-9b75-687cfd310ff0",
+   "title": "크로스 바디 암 스윙",
+   "what": "두 팔을 옆으로 크게 벌렸다가 가슴 앞에서 교차하며 감싸 안듯 흔드는 동적 스트레칭이다.",
+   "why": "공을 던지려면 팔을 뒤로 젖혀 가슴이 열리는 범위가 필요하다. 가슴 근육과 날개뼈 주변을 데워 던지기 전 어깨 범위를 준비한다.",
+   "observation": "교차할 때 위로 가는 팔을 번갈아 바꾸는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 201"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "324ae715-2f02-4b31-ba40-525fe1ea48b2",
+   "title": "클로즈그립 벤치 프레스",
+   "what": "벤치 프레스보다 손을 어깨너비 안쪽으로 좁게 잡고 하는 프레스다. 팔꿈치를 펴는 삼두근을 많이 쓴다.",
+   "why": "공을 놓기 직전 팔꿈치는 아주 빠르게 펴진다. 팔꿈치를 펴는 삼두 힘을 무게로 기르는 큰 운동이다.",
+   "observation": "팔꿈치를 옆구리 쪽으로 붙이며 바를 가슴 아래쪽으로 내리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 650"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "96c84dca-1611-4b0e-8937-5cca4af68bfa",
+   "title": "킥스탠드 RDL",
+   "what": "앞발에 체중을 싣고 뒷발은 발끝만 대 균형을 잡은 채(킥스탠드) 덤벨을 드는 RDL이다.",
+   "why": "한 다리로 버티는 힘은 착지와 공 놓기에 필요하다. 뒷발이 균형을 도와 앞다리 엉덩이와 햄스트링에 무게를 더 싣는다.",
+   "observation": "덤벨이 다리 앞을 따라 내려가고 허리가 곧은지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 362"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "89813fa8-d852-46c3-9f09-1481f19b6a78",
+   "title": "트랩바 데드리프트",
+   "what": "육각형 트랩바 안에 서서 양옆 손잡이를 잡고 들어 올리는 데드리프트다. 무게가 몸 옆에 있어 상체를 덜 숙인다.",
+   "why": "다리로 바닥을 미는 힘을 기른다. 허리 부담을 줄이면서 하체와 엉덩이 전체를 무겁게 쓰는 큰 힌지 운동이다.",
+   "observation": "가슴을 편 채 등이 둥글게 말리지 않는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 284"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "d51aa4fd-9880-45cc-9c2c-1d850098d81b",
+   "title": "프랑켄슈타인 워크",
+   "what": "걸어가며 무릎을 편 다리를 앞으로 차올리고, 반대 손을 발끝 쪽으로 뻗는 동적 스트레칭이다.",
+   "why": "공을 놓는 순간 앞다리 햄스트링은 앞으로 나가는 몸을 버틴다. 강한 운동이나 전력 투구 전에 햄스트링을 움직이며 데운다.",
+   "observation": "허리를 둥글게 말지 않고 다리가 올라가는 만큼만 차올리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 160"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "4eb42b69-a230-44b3-ac06-66b9aae7d25f",
+   "title": "하이 니",
+   "what": "제자리에서 달리듯 무릎을 허리 높이까지 번갈아 올리는 워밍업이다.",
+   "why": "다리를 들어 올리는 동작은 투구의 시작이다. 고관절을 굽히는 근육을 빠르게 써 다리 들기와 내딛기를 준비한다.",
+   "observation": "상체를 세운 채 무릎을 허리 높이까지 올리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-11-16.mjs",
+    "anchor": "line 53"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "ad50e37b-9ff8-4266-9b2a-af03b19c249b",
+   "title": "하프닐링 랜드마인 프레스",
+   "what": "한쪽 끝을 바닥 모서리에 고정한 바벨의 반대쪽 끝을, 한쪽 무릎을 꿇은 채 한 손으로 비스듬히 위로 밀어 올리는 운동이다.",
+   "why": "머리 위 프레스보다 각도가 낮아 어깨 부담이 적다. 미는 동안 어깨뼈가 위로 돌아가 전거근을 함께 기른다.",
+   "observation": "허리를 젖히거나 몸을 비틀지 않고 바를 밀어 올리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-adds-2026-10-26.mjs",
+    "anchor": "line 81"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "a74d3d28-91e7-459c-bdf2-d158b688f60c",
+   "title": "핵 스쿼트",
+   "what": "어깨를 패드 밑에 넣고 등을 판에 기댄 채, 정해진 길을 따라 내려갔다 올라오는 머신 스쿼트다.",
+   "why": "착지한 앞다리는 무릎을 굽힌 채 몸을 받아 버틴다. 바벨 스쿼트보다 척추에 짐을 덜 싣고 허벅지 앞쪽 힘을 기른다.",
+   "observation": "앉을 때 무릎이 발끝 방향을 보는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 48"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "2c9c317f-e7da-4573-afc9-0464ea420b05",
+   "title": "힙 어덕션",
+   "what": "의자에 앉아 벌린 두 다리를 안쪽으로 모으는 머신 운동이다. 허벅지 안쪽(내전근)을 키운다.",
+   "why": "투수는 넓게 내딛으며 앞다리로 착지해 내전근이 크게 늘어난다. 이 허벅지 안쪽 근육을 키운다.",
+   "observation": "반동으로 튕기지 않고 같은 빠르기로 모으고 벌리는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 120"
+   }
+  },
+  {
+   "kind": "exercise",
+   "id": "09445a2f-7263-4738-8ef7-85f3cf82cf7c",
+   "title": "힙 어브덕션",
+   "what": "의자에 앉아 모은 두 다리를 바깥으로 벌리는 머신 운동이다. 엉덩이 옆쪽(중둔근)을 키운다.",
+   "why": "다리 들기와 앞다리 착지 때 골반이 옆으로 무너지지 않게 버티는 근육을 기른다.",
+   "observation": "끝에서 잠깐 멈추고 천천히 모으며 돌아가는지 본다.",
+   "purpose": null,
+   "evidence": {
+    "file": "scripts/library-machine-adds-2026-11-08.mjs",
+    "anchor": "line 144"
+   }
+  }
+ ],
+ "missing": [
+  {
+   "kind": "drill",
+   "id": "7d115fa4-020e-4d84-ae09-11bad3d0d123",
+   "title": "P1 스위치 풋 드롭 힌지 스로우 (큰 공)",
+   "reason": "Cited 2026-10-04 text ('공중에서 앞뒤 발을 바꿔 딛는다') was replaced in production on 2026-11-27 by user instruction to describe a light forward jump toward the target, and the purpose was also changed (docs/reviews/handoff/mechanics/yunho/video-records.json line 1849, record 13, id 7d115fa4…). The final reviewed text and purpose are not stored in the repo, so no usable source for the exact clip."
+  },
+  {
+   "kind": "drill",
+   "id": "713147e5-fe5e-47f6-ab9b-3af79efeb98e",
+   "title": "P1 스트레치 스로우",
+   "reason": "Cited 2026-10-04 text ('하체를 거의 쓰지 않고', '발은 그대로') is documented as not matching the stretch-throw clips (docs/mechanics/drill-review-2026-10-16.md 찾은 것 3 and 남은 것: set position → leg lift/hand break; review findings MV-AI-001/002). No corrected description exists in the repo."
+  },
+  {
+   "kind": "drill",
+   "id": "50ca932a-93cb-407a-bf94-49a0c8d00cfe",
+   "title": "P1 스트레치 스로우 (작은 공)",
+   "reason": "Cited 2026-10-04 text ('하체를 거의 쓰지 않고', '발은 그대로') does not match this clip: review finding MV-AI-001 (docs/reviews/handoff/mechanics/yunho/checkpoint.json) observed a leg lift around 4s versus the fixed-feet description, and docs/mechanics/drill-review-2026-10-16.md lists the stretch-throw description as differing from the video. No corrected description exists."
+  },
+  {
+   "kind": "drill",
+   "id": "60f5eaa8-7c17-4a57-89ef-1887f1c6681f",
+   "title": "P1 스트레치 스로우 (큰 공)",
+   "reason": "Cited 2026-10-04 text ('하체를 거의 쓰지 않고', '발은 그대로') does not match this clip: review finding MV-AI-002 (docs/reviews/handoff/mechanics/yunho/checkpoint.json) observed a stride and finish movement versus the fixed-feet description, and docs/mechanics/drill-review-2026-10-16.md lists the stretch-throw description as differing from the video. No corrected description exists."
+  },
+  {
+   "kind": "exercise",
+   "id": "cd0cf6df-e3b5-4b6c-876e-5b56fabe21b0",
+   "title": "TRX 로테이션",
+   "reason": "No approved description block with this exact title in scripts (*.mjs, *.mts, *.json) or lib; only a plan name entry in lib/shoot/plan-data.json line 2820, cache-version comments in lib/library-cache.ts, and a title-only list entry in docs/reviews/handoff/exercise/yunho/checkpoint.json line 862."
+  },
+  {
+   "kind": "exercise",
+   "id": "be9f970b-eaec-4820-a8de-3bc1dc671f65",
+   "title": "마운틴 클라이머",
+   "reason": "No approved description block with this exact title in scripts or lib; only name/category in lib/shoot/later.json line 263 and lib/shoot/plan-data.json line 1680. Commit 3aa76bbb (2026-11-23) added it to the production DB directly without a repo script or description text."
+  },
+  {
+   "kind": "exercise",
+   "id": "392a9d7e-c945-40dd-b529-9d0246a6150d",
+   "title": "바벨 런지",
+   "reason": "No approved description block with this exact title in scripts or lib; only names in lib/report/pin.ts, scripts/training-selftest.mts, scripts/shoot-selftest.mts and lib/shoot/plan-data.json line 2940."
+  },
+  {
+   "kind": "exercise",
+   "id": "fe1a4c31-541d-4355-84c4-b099000a48f0",
+   "title": "밴드 오버헤드 익스텐션",
+   "reason": "Repo text (scripts/details-12-armcare.json line 44; why in scripts/exercise-why-2026-10-06.mts line 386) is superseded: 김민's 2026-11-20 armcare review applied a new description to production for this id (docs/reviews/handoff/exercise/min/armcare-20261120.json line 472, followupExercises), and that approved text is not in the repo."
+  },
+  {
+   "kind": "exercise",
+   "id": "e9124066-f9a5-4154-831a-8cd229551cf7",
+   "title": "밴드 킥백 + 프로네이션",
+   "reason": "No exact-title description block in the repo; only name lists (scripts/library-later-2026-10-14.mjs line 25, scripts/library-elbow-back-2026-11-16.mjs line 24). The older '밴드 회내 킥백' text (scripts/details-12-armcare.json line 58) is not an exact-title match, and 김민's 2026-11-20 armcare review applied a new production description for this id (docs/reviews/handoff/exercise/min/armcare-20261120.json line 456) whose text is not in the repo."
+  },
+  {
+   "kind": "exercise",
+   "id": "e4329d32-7532-4708-914b-6e2182fe8107",
+   "title": "보수볼 싱글렉 RDL",
+   "reason": "No approved description block with this exact title in scripts or lib; only a plan name entry in lib/shoot/plan-data.json line 3735."
+  },
+  {
+   "kind": "exercise",
+   "id": "a67e152a-dfd2-4588-8e73-34e26d27f233",
+   "title": "섀도 복싱",
+   "reason": "No approved description block with this exact title in scripts or lib; only name/category in lib/shoot/later.json line 259 and lib/shoot/plan-data.json line 1664. Commit 3aa76bbb (2026-11-23) added it to the production DB directly without a repo script or description text."
+  },
+  {
+   "kind": "exercise",
+   "id": "d442d25a-345f-44e7-8bee-b001adb71eb3",
+   "title": "스텝 버피",
+   "reason": "scripts·lib 에 이 정확한 제목의 설명 블록이 없다. lib/shoot/later.json(제목·분류)과 lib/shoot/plan-data.json 촬영 계획 항목만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "2738872b-df7a-4092-85d7-a241338b054b",
+   "title": "스플릿 스탠스 워터볼 찹",
+   "reason": "이 정확한 제목의 설명 블록이 없다. 같은 id 의 옛 제목 '스플릿 스탠스 불안정 찹' 블록이 scripts/library-fixes-2026-10-02.json(line 351)에 있으나 제목이 달라 쓰지 않았다(왜 필요한가 칸도 없음). 촬영 계획·트림 기록에는 이름만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "7364a9ac-15a6-47b2-aa0c-52854bf82e2e",
+   "title": "싱글렉 고관절 회전 + 워터볼 프레스",
+   "reason": "이 정확한 제목의 설명 블록이 없다. 같은 id 의 옛 제목 '싱글렉 고관절 내·외회전 + 프레스' 블록이 scripts/library-fixes-2026-10-02.json(line 288)에 있으나 제목이 달라 쓰지 않았다(왜 필요한가 칸도 없음). 촬영 계획·트림 기록에는 이름만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "45452ae0-a2f5-4bc6-a5c7-d01761fc5f56",
+   "title": "싱글암 90/90 플라이오볼 벽 던지기",
+   "reason": "이 정확한 제목의 설명 블록이 없다(lib/armcare/rehab-regions.ts·rehab-plan.ts 는 이름만). 옛 제목 '한 팔 90/90 플라이오볼 벽 던지기' 블록이 scripts/exercise-why-2026-10-06.mts line 294 와 scripts/rehab-reference.json line 228 에 있으나 제목이 달라 쓰지 않았다."
+  },
+  {
+   "kind": "exercise",
+   "id": "2b2fe8ba-e731-4340-901f-b23b7a65d465",
+   "title": "워터백 클린 투 쇼울더 인터벌",
+   "reason": "scripts·lib 에 이 정확한 제목의 설명 블록이 없다. lib/shoot/later.json 과 lib/shoot/plan-data.json 항목만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "dfeac347-e06c-4fcb-b9d7-713c9c9200aa",
+   "title": "짐볼 시티드 바운스",
+   "reason": "scripts·lib 에 이 정확한 제목의 설명 블록이 없다. lib/shoot/later.json 과 lib/shoot/plan-data.json 항목만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "8c6effeb-b0b6-4187-ab58-b020b7fbeb97",
+   "title": "짐볼 월 니 드라이브 아이소 홀드",
+   "reason": "scripts·lib 에 이 정확한 제목의 설명 블록이 없다. lib/shoot/plan-data.json 촬영 계획 항목과 lib/shoot/refs.json 참고 영상 번호만 있다."
+  },
+  {
+   "kind": "exercise",
+   "id": "edc85549-0f6e-40e4-b016-6f5bdda515de",
+   "title": "튜빙 리스트 플렉션 (두꺼운 그립)",
+   "reason": "이 정확한 제목의 설명 블록이 없다. scripts/armcare-muscles.json line 57 은 같은 id 를 옛 제목 '튜빙 전완 굴곡 (GG)'과 근육 목록으로만 적고 설명은 없다. 나머지는 lib/shoot/plan-data.json 항목뿐이다."
+  },
+  {
+   "kind": "exercise",
+   "id": "4f0c9140-6247-4856-a8c6-9d3ccec7ef04",
+   "title": "하프닐링 워터볼 찹",
+   "reason": "이 정확한 제목의 설명 블록이 없다. scripts/details-05-core.json line 16 의 '하프닐링 워터볼 찹 + 흔들기'는 제목이 달라 쓰지 않았다. 나머지는 촬영 기록(scripts/shoot-trim/size/applied-2026-11-16.json)과 lib/shoot/plan-data.json 뿐이다."
+  },
+  {
+   "kind": "drill",
+   "id": "041083fe-82e6-47b3-865e-fe48d8dc64a6",
+   "title": "드롭 스텝 스로우",
+   "reason": "2026-11-17 사용자 수정(시작 방향 · 발 방향)이 운영 설명에 적용됐지만 최종 글이 저장소에 없다(docs/reviews/handoff/mechanics/yunho/video-records.json record 8). 10-04 원문으로 만든 글은 쓰지 않는다."
+  },
+  {
+   "kind": "drill",
+   "id": "209c141a-82ca-43f2-b7de-dbbae1392568",
+   "title": "워킹 와인드업",
+   "reason": "검수 전 수정(pre_review_changes)이 운영 설명에 적용됐지만 최종 글이 저장소에 없다(docs/reviews/handoff/mechanics/yunho/video-records.json record 9)."
+  },
+  {
+   "kind": "drill",
+   "id": "e759318e-e89c-426b-a3d9-b41ea412be90",
+   "title": "P1 스위치 풋 드롭 힌지 스로우 (작은 공)",
+   "reason": "사전 수정 · 사용자 확인 대기(2026-11-24 수정 기록, docs/reviews/handoff/mechanics/yunho/video-records.json record 10) — 최종 검수 글이 아니다."
+  },
+  {
+   "kind": "drill",
+   "id": "e0ad14f2-4545-4d17-9c44-6211951aced9",
+   "title": "P2 힌지 홉 스로우 (작은 공)",
+   "reason": "제목 · 설명이 2026-11-24~25 다시 쓰였고(앞뒤 스탠스 · 앞다리 들기, 무게 효과 문구 삭제) 사용자 확인 대기다(docs/reviews/handoff/mechanics/yunho/video-records.json record 11)."
+  },
+  {
+   "kind": "drill",
+   "id": "0bb098cf-3120-4118-acb8-18221493c447",
+   "title": "P3 뎁스 드롭 힌지 스로우 (작은 공)",
+   "reason": "2026-11-25 룰북 기준 사전 수정 · 사용자 확인 대기다(docs/reviews/handoff/mechanics/yunho/video-records.json record 12) — 10-04 원문의 착지 설명은 검수에서 바뀌었다."
+  },
+  {
+   "kind": "drill",
+   "id": "f0f70f7e-1b6a-479f-9647-d626fea53c3f",
+   "title": "P2 힌지 홉 스로우 (큰 공)",
+   "reason": "2026-11-27 사전 수정 · 사용자 확인 대기다(docs/reviews/handoff/mechanics/yunho/video-records.json record 14) — 최종 글이 저장소에 없다."
+  },
+  {
+   "kind": "exercise",
+   "id": "24b60147-53d8-47d1-a619-94a2af25a4f9",
+   "title": "에센트릭 밴드 트라이셉스 푸시다운",
+   "reason": "2026-11-20 암케어 검수에서 운영 설명이 바뀌었고 승인된 새 글이 저장소에 없다(docs/reviews/handoff/exercise/min/armcare-20261120.json)."
+  },
+  {
+   "kind": "exercise",
+   "id": "327dfeb1-613e-469d-912c-a1107f6ead06",
+   "title": "엘보 익스텐션 아이소메트릭 프레스",
+   "reason": "2026-11-20 암케어 검수에서 운영 설명이 바뀌었고 승인된 새 글이 저장소에 없다(docs/reviews/handoff/exercise/min/armcare-20261120.json)."
+  },
+  {
+   "kind": "exercise",
+   "id": "4e55dc31-04e8-4b8d-8fa4-e033f093cd7d",
+   "title": "튜빙 내회전 0도 리바운드",
+   "reason": "2026-11-20 암케어 검수에서 운영 설명이 바뀌었고 승인된 새 글이 저장소에 없다(docs/reviews/handoff/exercise/min/armcare-20261120.json)."
+  },
+  {
+   "kind": "drill",
+   "id": "30cbb5e3-b068-4518-8b4a-9f9f965e68dc",
+   "title": "로테이셔널 스텝백 스로우",
+   "reason": "2026-11-21 사용자 지시로 운영 제목 · 설명을 다시 쓰고 재조회했지만 최종 글이 저장소에 없다(docs/reviews/handoff/mechanics/yunho/instagram-title-review-20261121.json, docs/reviews/handoff/mechanics/yunho/INSTAGRAM-SEGMENTS-20261121.md). 10-04 원문으로 만든 글은 쓰지 않는다."
+  }
+ ]
+}

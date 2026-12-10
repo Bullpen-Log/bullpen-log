@@ -8,6 +8,7 @@ import { videoPictureRect } from '@/lib/exercise-video-state';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { useExerciseVideoOptions } from './exercise-video-copy';
 
 // 영상은 어두운 무대를 유지하되 싱커의 네이비 표면·파란 조작 색·글자 체계를 함께 쓴다.
 const MEDIA = PALETTES.navy;
@@ -49,6 +50,7 @@ export function ExerciseVideoFullscreen(props: FullscreenProps) {
   </Modal>;
 }
 function FullscreenContent({ player, aspectRatio, onClose, onStageTap, status, isPlaying, retry, controls }: FullscreenProps) {
+  const { copy } = useExerciseVideoOptions();
   const inset = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [area, setArea] = useState({ width: window.width - inset.left - inset.right, height: window.height - inset.top - inset.bottom });
@@ -57,7 +59,7 @@ function FullscreenContent({ player, aspectRatio, onClose, onStageTap, status, i
     <StatusBar barStyle="light-content" />
     <View style={{ flex: 1 }} onLayout={(e) => setArea(e.nativeEvent.layout)}>
       <View style={{ position: 'absolute', left: picture.x, top: picture.y, width: picture.width, height: picture.height, backgroundColor: '#000' }}>
-        {status === 'error' ? <View style={[StyleSheet.absoluteFill, s.message]}><Text style={s.messageText}>영상을 재생하지 못했어요.</Text>{retry}</View> : <>
+        {status === 'error' ? <View style={[StyleSheet.absoluteFill, s.message]}><Text style={s.messageText}>{copy.playFailed}</Text>{retry}</View> : <>
           <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} fullscreenOptions={{ enable: false }} pointerEvents="none" />
           <Pressable onPress={onStageTap} accessibilityRole="button" accessibilityLabel={isPlaying ? '영상 멈춤' : '영상 재생'} style={StyleSheet.absoluteFill} />
           {status === 'loading' ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.message]}><ActivityIndicator color="#fff" accessibilityLabel="영상을 불러오는 중" /></View> : null}

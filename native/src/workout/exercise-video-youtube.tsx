@@ -17,7 +17,6 @@ import {
   seekRange,
   serializeCommand,
   stepTime,
-  youtubeErrorText,
   ytActiveForPause,
   ytSeekMayStart,
   YT_ID,
@@ -34,6 +33,7 @@ import { Press } from '~/shell/press';
 import { activeExerciseVideo, nextVideoId } from './exercise-video-active';
 import { EXERCISE_VIDEO_RATES, ExerciseVideoControls } from './exercise-video-controls';
 import { useExerciseVideoLifecycle, useOffscreenPause, visibleFraction } from './exercise-video-visibility';
+import { useExerciseVideoOptions } from './exercise-video-copy';
 
 /**
  * YouTube 참고 영상(앱) — 설치된 WebView 안의 공식 IFrame Player API(VP01).
@@ -79,8 +79,11 @@ function YouTubeInner({ videoId, aspectRatio, height, gen, onRetry }: { videoId:
   const mutePinnedUntil = useRef(0);
   const [pid] = useState(() => nextVideoId('yt'));
 
-  /* 누른 뒤 마운트(첫 활성화) — 처음 의도는 재생. 단추 모양 · 동작은 이 의도를 따른다 */
-  const [want, setWant] = useState(true);
+  /* 누른 뒤 마운트(첫 활성화) — 처음 의도는 재생. 단추 모양 · 동작은 이 의도를 따른다. 부르는 쪽이 멈춘 채 시작을 골랐으면 멈춤 */
+  const options = useExerciseVideoOptions();
+  const copy = options.copy;
+  const [autoPlay] = useState(options.autoPlay);
+  const [want, setWant] = useState(autoPlay);
   const [hint, setHint] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -141,7 +144,7 @@ function YouTubeInner({ videoId, aspectRatio, height, gen, onRetry }: { videoId:
         intent.current.pause('offscreen');
         ticket.current = null;
         syncWant();
-        setHint('화면에 보이게 한 뒤 재생을 눌러 주세요');
+        setHint(copy.offscreenHint);
       }
     });
   };
@@ -156,23 +159,23 @@ function YouTubeInner({ videoId, aspectRatio, height, gen, onRetry }: { videoId:
     setError({ text, code });
   };
 
-  /* 새 세대(처음 · 다시 불러오기) = 새 소스, 누른 뒤 마운트라 재생을 한 번 요청 */
+  /* 새 세대(처음 · 다시 불러오기) = 새 소스, 누른 뒤 마운트라 재생을 한 번 요청(멈춘 채 시작이면 요청하지 않는다) */
   useEffect(() => {
     const it = intent.current;
     const previews = preview.current;
     it.setSource();
-    ticket.current = it.requestPlay();
+    if (autoPlay) ticket.current = it.requestPlay();
     return () => {
       previews.cancel();
       it.pause('unmount');
       activeExerciseVideo.release(pid);
     };
-  }, [gen, pid]);
+  }, [gen, pid, autoPlay]);
 
   /* API 준비 제한 시간 — 무한 로딩 대신 다시 불러오기. 넘긴 뒤 늦게 온 준비 · 재생은 무시한다(fail) */
   useEffect(() => {
     if (ready || error) return;
-    const t = setTimeout(() => fail('유튜브 재생기가 준비되지 않았어요.', null), 15_000);
+    const t = setTimeout(() => fail(copy.youtubeNotReady, null), 15_000);
     return () => clearTimeout(t);
     // fail 은 ref · 상태 설정만 한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,7 +243,7 @@ function YouTubeInner({ videoId, aspectRatio, height, gen, onRetry }: { videoId:
         setRate(m.rate);
         break;
       case 'error':
-        fail(m.code === 0 ? '유튜브 재생기를 불러오지 못했어요.' : youtubeErrorText(m.code), m.code === 0 ? null : m.code);
+        fail(m.code === 0 ? copy.youtubeLoadFailed : copy.youtubeError(m.code), m.code === 0 ? null : m.code);
         break;
       case 'blocked':
         tracker.current.clear(); // 우리 재생이 거절됨 — 곧 공식 단추로 튼 재생을 '우리 재생'으로 오해하지 않게
@@ -390,7 +393,7 @@ function YouTubeInner({ videoId, aspectRatio, height, gen, onRetry }: { videoId:
           mutePinnedUntil.current = Date.now() + MUTE_PIN_MS;
           setMuted(next);
         }}
-        status={error ? '오류' : blocked ? '재생을 눌러 주세요' : hint ? hint : !ready ? '유튜브 준비 중' : want && !playing ? '불러오는 중' : null}
+        status={error ? '오류' : blocked ? copy.tapToPlay : hint ? hint : !ready ? '유튜브 준비 중' : want && !playing ? '불러오는 중' : null}
       />
     </View>
   );

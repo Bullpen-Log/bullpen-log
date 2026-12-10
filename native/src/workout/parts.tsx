@@ -20,6 +20,7 @@ import { ExerciseVideoFullscreen } from './exercise-video-fullscreen';
 import { EXERCISE_VIDEO_RATES, ExerciseVideoControls } from './exercise-video-controls';
 import { activeExerciseVideo, nextVideoId } from './exercise-video-active';
 import { useExerciseVideoLifecycle, useExerciseVideoNavigationGuard, useOffscreenPause } from './exercise-video-visibility';
+import { useExerciseVideoOptions } from './exercise-video-copy';
 import { YouTubeExerciseVideo } from './exercise-video-youtube';
 
 /** 운동 진행 화면(native/src/app/workout.tsx)의 작은 조각 — 웹 app/(session)/workout/run/session-client.tsx 의 같은 이름 부품을 옮겼다 */
@@ -404,6 +405,7 @@ async function libraryUri(path: string, fresh = false): Promise<string | null> {
 
 function LibraryClip({ path, aspectRatio, height }: { path: string; aspectRatio: number | null; height?: number }) {
   const window = useWindowDimensions();
+  const { copy } = useExerciseVideoOptions();
   const [state, setState] = useState<{ path: string; uri: string | null; failed: boolean; tries: number } | null>(null);
   /* [다시 불러오기] — 이 영상만 다시 받는다(설명 · 기록 · 별은 그대로) */
   const [tries, setTries] = useState(0);
@@ -432,7 +434,7 @@ function LibraryClip({ path, aspectRatio, height }: { path: string; aspectRatio:
   if (!state.uri)
     return (
       <View style={[box, s.centerBox, { gap: 8 }]}>
-        <Text style={[s.small, { color: 'rgba(255,255,255,0.8)' }]}>영상을 불러오지 못했어요.</Text>
+        <Text style={[s.small, { color: 'rgba(255,255,255,0.8)' }]}>{copy.loadFailed}</Text>
         {retry}
       </View>
     );
@@ -447,6 +449,9 @@ function LibraryClip({ path, aspectRatio, height }: { path: string; aspectRatio:
  */
 function ClipPlayer({ uri, aspectRatio, height, retry }: { uri: string; aspectRatio: number | null; height?: number; retry: ReactNode }) {
   const window = useWindowDimensions();
+  /* 처음 재생 · 안내 글 — 부르는 쪽의 선택(기본: 누른 뒤 마운트라 재생, 지금까지의 글). 붙을 때의 값으로 정한다 */
+  const options = useExerciseVideoOptions();
+  const [autoPlay] = useState(options.autoPlay);
   const [width, setWidth] = useState(window.width - 32);
   const player = useVideoPlayer(uri, (p) => {
     p.muted = true;
@@ -473,8 +478,9 @@ function ClipPlayer({ uri, aspectRatio, height, retry }: { uri: string; aspectRa
   /*
    * 재생/멈춤 단추의 모양과 동작은 '사용자 의도'를 따른다 — 불러오는 중 · 버퍼링 중에도 의도가 재생이면 멈춤 단추.
    * 누른 뒤 마운트(첫 활성화)라 처음 의도는 재생(VP01 검토: 로딩 중 '재생'을 누르면 멈춰 두 번 눌러야 하던 것).
+   * 부르는 쪽이 멈춘 채 시작을 골랐으면(autoPlay false — 가이드의 동작 줄이기) 처음 의도는 멈춤.
    */
-  const [want, setWant] = useState(true);
+  const [want, setWant] = useState(autoPlay);
   const syncWant = () => setWant(intent.current.desired);
   const pauseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 한 번이라도 실제로 재생됐나 — 그 뒤의 '준비됨'(버퍼링 끝)은 시작 신호가 아니다. */
@@ -551,14 +557,16 @@ function ClipPlayer({ uri, aspectRatio, height, retry }: { uri: string; aspectRa
     }
   };
 
-  /* 새 player = 새 소스. 누른 뒤 마운트(첫 활성화)라 재생을 한 번 요청한다 */
+  /* 새 player = 새 소스. 누른 뒤 마운트(첫 활성화)라 재생을 한 번 요청한다(멈춘 채 시작이면 요청하지 않는다 — 재생 단추 · 영상 탭으로만) */
   useEffect(() => {
     const it = intent.current;
     const previews = preview.current;
     const timer = pauseTimer;
     it.setSource();
-    ticket.current = it.requestPlay();
-    tryPlay();
+    if (autoPlay) {
+      ticket.current = it.requestPlay();
+      tryPlay();
+    }
     return () => {
       previews.cancel();
       setScrubbing(player, false);
@@ -705,7 +713,7 @@ function ClipPlayer({ uri, aspectRatio, height, retry }: { uri: string; aspectRa
           {/* 같은 재생기를 두 VideoView에 동시에 붙이지 않는다(Android). 크게 보기 동안 이 자리는 비운다. */}
           {!full && (status === 'error' ? (
             <View style={[StyleSheet.absoluteFill, s.centerBox, { gap: 8 }]}>
-              <Text style={[s.small, { color: 'rgba(255,255,255,0.8)' }]}>영상을 재생하지 못했어요.</Text>
+              <Text style={[s.small, { color: 'rgba(255,255,255,0.8)' }]}>{options.copy.playFailed}</Text>
               {retry}
             </View>
           ) : <>
