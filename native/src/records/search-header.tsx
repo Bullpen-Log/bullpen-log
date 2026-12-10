@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { CoachGlassFace, CoachGlassPair, SMALL_TAB_BAR_CELL, SMALL_TAB_BAR_PADDING } from '~/coach/coach-glass';
+import { ClearGlassFace } from '~/shell/clear-glass';
+import { CoachGlassPair, SMALL_TAB_BAR_CELL, SMALL_TAB_BAR_PADDING } from '~/coach/coach-glass';
 import { READABLE_WIDE } from '~/lib/layout';
 import { SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
@@ -85,7 +86,7 @@ export function RecordsSearchHeader({ c, active, open, query, nextView, showMenu
           {leading}
         </Animated.View>
         <View onLayout={({ nativeEvent: { layout } }) => setAnchor({ x: layout.x, y: layout.y + layout.height / 2 })}>
-          <CoachGlassPair c={c} size="small-tab-bar">
+          <CoachGlassPair clear c={c} size="small-tab-bar">
             <Press accessibilityRole="button" accessibilityLabel={open ? '찾기 닫기' : '기록 찾기'}
               accessibilityState={{ expanded: open }} onPress={onToggleSearch} style={styles.iconButton}>
               <Animated.View key={String(open)} entering={reduceMotion ? undefined : fadeIn}>
@@ -102,7 +103,7 @@ export function RecordsSearchHeader({ c, active, open, query, nextView, showMenu
           </CoachGlassPair>
         </View>
         <Animated.View pointerEvents="none" accessible={false} style={[styles.glass, glass]}>
-          <CoachGlassFace c={c} />
+          <ClearGlassFace c={c} />
         </Animated.View>
         <Animated.View
           accessibilityElementsHidden={!open}
