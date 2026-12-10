@@ -2,8 +2,10 @@
 export const TAB_MOTION = {
   height: 52,
   pillPadding: 4,
-  // Inset only the painted glass. The icon centers and responder bounds stay fixed.
+  // The 60pt row paints a 56pt bar, matching the Coach button.
+  iconBarGlassInsetY: 2,
   iconGlassInsetY: 5,
+  compactMinScale: 0.96,
   bottomRaise: 4,
   compactSpring: { stiffness: 205, damping: 28, mass: 1 },
   followSpring: { stiffness: 600, damping: 41, mass: 0.75 },
@@ -47,7 +49,7 @@ export function tabReleaseIndex(x: number, y: number, position: number, cell: nu
 
 /** Keep every compact icon at least 44 points wide, including the bar beside Coach. */
 export function compactBarScale(cell: number): number {
-  return Math.min(1, Math.max(0.85, 44 / Math.max(1, cell)));
+  return Math.min(1, Math.max(TAB_MOTION.compactMinScale, 44 / Math.max(1, cell)));
 }
 
 /** Finger motion over the content. A negative vertical delta moves down the page. */

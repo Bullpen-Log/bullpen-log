@@ -247,7 +247,7 @@ export function TabBar({
     const target = compact ? compactBarScale(cell) : 1;
     barScale.set(reduce ? target : withSpring(target, TAB_MOTION.compactSpring));
   }, [compact, cell, reduce, barScale]);
-  const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scale: barScale.value }] }));
+  const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: barScale.value }] }));
   /* 갈아타기 진행(0 = 옛 막대 자리를 덮은 알약에 고른 탭 하나, 1 = 다 펴짐) */
   const open = useSharedValue(enter && !reduce ? 0 : 1);
   useEffect(() => {
@@ -404,7 +404,7 @@ export function TabBar({
     const e = event.nativeEvent;
     if (e.touches.length !== 1 || current.keys !== keys || current.cell !== cell) return resetTouch();
     const x = current.startX + (e.pageX - current.pageX) / current.scale;
-    const y = current.startY + (e.pageY - current.pageY) / current.scale;
+    const y = current.startY + e.pageY - current.pageY;
     if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < TAB_MOTION.dragThreshold) return;
     current.moved = true;
     const next = tabDragPosition(x, current.offset, current.cell, current.count);
@@ -429,7 +429,7 @@ export function TabBar({
     const e = event.nativeEvent;
     if (current.keys !== keys || current.cell !== cell) return resetTouch();
     const x = current.startX + (e.pageX - current.pageX) / current.scale;
-    const y = current.startY + (e.pageY - current.pageY) / current.scale;
+    const y = current.startY + e.pageY - current.pageY;
     const dragged = current.moved || Math.hypot(x - current.startX, y - current.startY) >= TAB_MOTION.dragThreshold;
     const position = dragged ? tabDragPosition(x, current.offset, current.cell, current.count) : tabIndexAt(x, current.cell, current.count);
     const target = tabReleaseIndex(x, y, position, current.cell, current.count);
@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', width: '100%', maxWidth: LINE_MAX, gap: BACK_GAP },
   shadow: { flex: 1, borderRadius: 999 },
   bg: { position: 'absolute', top: 0, bottom: 0, borderRadius: 999 },
-  iconGlass: { top: TAB_MOTION.iconGlassInsetY, bottom: TAB_MOTION.iconGlassInsetY },
+  iconGlass: { top: TAB_MOTION.iconBarGlassInsetY, bottom: TAB_MOTION.iconBarGlassInsetY },
   iconLens: { top: TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
   iconDragLens: { top: PAD + TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
   back: { width: BACK, height: BACK, borderRadius: 999 },
