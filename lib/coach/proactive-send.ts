@@ -1,4 +1,5 @@
 import 'server-only';
+import { reviewLinkOf } from '@/lib/coach/review';
 import type { CoachNudge } from '@prisma/client';
 import { coachName } from '@/lib/coach/names';
 import { effectiveRoughPush, readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
@@ -124,7 +125,7 @@ export async function pushOnce(
 const recordLink = (date: string, sessionId: string) => `/records?date=${date}&cat=training&id=${encodeURIComponent(`training:${sessionId}`)}`;
 
 export const NUDGE_LINKS: Record<NudgeKind, string> = {
-  /* 코치 탭 — 주간 리뷰 카드가 맨 위 */
+  /* 코치 탭 — 주간 리뷰 카드가 맨 위. 보낼 때는 돌아보는 그 주를 싣는다(payloadOf · review.ts reviewLinkOf) — 이것은 주를 모를 때만 */
   weekly: '/coach',
   /* 앱 트레이닝 첫 화면(오늘 운동 카드) — 껍데기가 '/training' 을 트레이닝 홈으로 연다 */
   'kang-start': '/training',
@@ -141,13 +142,18 @@ export function payloadOf(
   kind: NudgeKind,
   prefs: NotifyPrefs,
   style: CoachStyle,
-  extra: { choi?: { weekday: number; thisWeek: number; lastWeek: number } | null; session?: { date: string; id: string } | null } = {}
+  extra: { choi?: { weekday: number; thisWeek: number; lastWeek: number } | null; session?: { date: string; id: string } | null; week?: string | null } = {}
 ): NudgePayload {
   const locale = prefs.locale ?? 'ko';
   const rough = kind === 'kang-start' && effectiveRoughPush(prefs, strengthOf(style) === 'tough');
   const summary = kind === 'choi-evening' && prefs.preview === 'summary' ? (extra.choi ?? null) : null;
   const text = nudgeBody(kind, locale, { rough, summary });
-  const link = (kind === 'park-week' || kind === 'park-return') && extra.session ? recordLink(extra.session.date, extra.session.id) : NUDGE_LINKS[kind];
+  const link =
+    (kind === 'park-week' || kind === 'park-return') && extra.session
+      ? recordLink(extra.session.date, extra.session.id)
+      : kind === 'weekly' && extra.week
+        ? reviewLinkOf(extra.week)
+        : NUDGE_LINKS[kind];
   return { title: coachName(style.coach, locale).full, body: text.body, variant: text.variant, link };
 }
 
@@ -257,7 +263,7 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
       return { kind: 'shadow' as const };
     }
     if (!(await claim(tx, cur.id, rt.now, cur.dueAt))) return { kind: 'lost' as const };
-    const payload = payloadOf(kind, prefs, style, { choi: re.choi ?? null, session: re.session ?? null });
+    const payload = payloadOf(kind, prefs, style, { choi: re.choi ?? null, session: re.session ?? null, week: kind === 'weekly' ? cur.eventKey.slice('weekly:'.length) : null });
     /* 알림함은 처음 집을 때 한 줄만 — 확실히 안 간 푸시를 다시 해 볼 때는 다시 만들지 않는다 */
     if (cur.attempts === 0) await tx.notification.create({ data: { userId: row.userId, kind: 'coach', title: payload.title, body: payload.body, link: payload.link } });
     return { kind: 'claimed' as const, payload, attempts: cur.attempts + 1, expiresAt: cur.expiresAt };

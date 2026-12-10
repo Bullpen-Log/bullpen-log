@@ -8,6 +8,7 @@ import { cardSlotLine } from '@/lib/coach/card-copy';
 import type { WeekReview } from '@/lib/coach/review';
 import { startsOf, type SlotState } from '@/lib/coach/status';
 import type { DaySlot } from '@/lib/coach/week';
+import { shiftDateKey } from '@/lib/pitch-stats';
 import { loadMe, resetMe } from '~/pitch/api';
 import { useAppCoachLocale } from '~/lib/app-language';
 import { READABLE_WIDE } from '~/lib/layout';
@@ -21,6 +22,7 @@ import { pushOpen } from '~/shell/release';
 import { useFocusRefresh } from '~/shell/tab-pager';
 import { toast } from '~/shell/toast';
 import { openCheckin } from '~/shell/web-nav';
+import { onCoachReview } from './review-intent';
 import { FollowupCard, type FollowupData } from './followup';
 import { GoalFollowCard } from './goal-card';
 import { coachCopy, reasonTexts } from './i18n';
@@ -67,6 +69,8 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   const [weekError, setWeekError] = useState(false);
   const accessRequest = useRef(0);
   const weekRequest = useRef(0);
+  /* 주간 알림이 연 그 주(월요일, 2026-12-11) — 서버가 창 밖이어도 그 주 리뷰를 싣는다. [확인]하면 원래 창으로 돌아간다 */
+  const linkedWeek = useRef<string | null>(null);
   const checkAccess = useCallback(() => {
     const request = ++accessRequest.current;
     resetMe();
@@ -88,7 +92,7 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   }, [checkAccess]);
   const loadWeek = useCallback(() => {
     const request = ++weekRequest.current;
-    rpc<CoachPlanData>('coach.loadCoachWeek').then(
+    rpc<CoachPlanData>('coach.loadCoachWeek', ...(linkedWeek.current ? [linkedWeek.current] : [])).then(
       (next) => {
         if (request !== weekRequest.current) return;
         setData(next);
@@ -105,6 +109,19 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   useEffect(() => {
     if (access === 'paid') loadWeek();
   }, [access, loadWeek]);
+  /* 알림을 누르면 껍데기(app/index.tsx)가 남긴 부탁 — 붙기 전에 온 것도 한 번. 유료가 확인되기 전이면 위의 첫 불러오기가 이 주로 받는다 */
+  const accessNow = useRef(access);
+  useEffect(() => {
+    accessNow.current = access;
+  }, [access]);
+  useEffect(
+    () =>
+      onCoachReview((week) => {
+        linkedWeek.current = week;
+        if (accessNow.current === 'paid') loadWeek();
+      }),
+    [loadWeek]
+  );
   useFocusRefresh(() => { if (access === 'paid') loadWeek(); else if (access === 'free') checkAccess(); });
   const retryAccess = () => { setAccess('loading'); checkAccess(); };
   const retryWeek = () => { setWeekLoading(true); setWeekError(false); loadWeek(); };
@@ -156,7 +173,16 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
       {access === 'paid' && data ? (
         <>
           <SectionHead title={t.tabReview} />
-          {data.review ? <ReviewCard review={data.review} thisWeek={data.review.weekStart === data.weekStart} onDone={loadWeek} /> : null}
+          {data.review ? (
+            <ReviewCard
+              review={data.review}
+              which={data.review.weekStart === data.weekStart ? 'this' : !data.weekStart || data.review.weekStart === shiftDateKey(data.weekStart, -7) ? 'last' : 'older'}
+              onDone={() => {
+                linkedWeek.current = null;
+                loadWeek();
+              }}
+            />
+          ) : null}
           <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             {REVIEWS.map((r, i) => (
               <Press key={r.view} accessibilityRole="link" onPress={() => pushOpen(('/analysis?view=' + r.view) as Href)} style={[st.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
@@ -183,7 +209,7 @@ function NavRow({ label, icon, onPress, c }: { label: string; icon: IconName; on
 }
 
 /** 주간 리뷰(U37) — 일요일 저녁 ~ 월요일, [확인]하면 접힌다. */
-function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek: boolean; onDone: () => void }) {
+function ReviewCard({ review, which, onDone }: { review: WeekReview; which: 'this' | 'last' | 'older'; onDone: () => void }) {
   const c = usePalette();
   const t = coachCopy(useAppCoachLocale());
   const [busy, setBusy] = useState(false);
@@ -202,7 +228,7 @@ function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek
   };
   return (
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[st.kicker, { color: c.link }]}>{thisWeek ? t.reviewThisWeek : t.reviewLastWeek}</Text>
+      <Text style={[st.kicker, { color: c.link }]}>{which === 'this' ? t.reviewThisWeek : which === 'last' ? t.reviewLastWeek : t.reviewWeekOf(Number(review.weekStart.slice(5, 7)), Number(review.weekStart.slice(8, 10)))}</Text>
       <Text style={[TYPE.section, { color: c.ink }]}>{review.planned ? t.reviewDone(review.planned, review.done) : t.reviewRestWeek}</Text>
       <View style={{ gap: 4 }}>
         {review.lines.map((l) => (

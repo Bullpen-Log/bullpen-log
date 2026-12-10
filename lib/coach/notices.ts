@@ -67,6 +67,7 @@ async function sendOne(db: PrismaClient, userId: string, week: string, now: Date
     const coach = readCoachStyle(prof?.style).coach;
     const title = coachName(coach, locale).full;
     const body = nudgeBody('weekly', locale).body;
+    /* 기존 일요일 크론은 한국 일요일 18시 — 코치 탭의 창 안이라 '/coach' 그대로(시간 알림을 안 켠 계정은 옛 앱일 수 있다). 그 주를 싣는 것은 고른 요일에 가는 새 길(proactive-send) */
     const link = NUDGE_LINKS.weekly;
     const data = {
       kind: 'weekly',

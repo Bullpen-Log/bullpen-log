@@ -721,6 +721,7 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
 /* ─────────── 주간 리뷰 — 새 길(켠 계정) · 기존 일요일 크론(나머지) · 한 주 한 번 ─────────── */
 {
   const w = await seed({ coach: 'ai' });
+  await week(w, MON, []);
   await session(w, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
   const plan = await PL.planUser(db, w, new Date('2026-12-20T15:00:00Z'));
   const r = await rowOf(w, 'weekly:2026-12-14');
@@ -729,11 +730,12 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   check((await notesOf(w)).length === 0 && (await rowOf(w, 'weekly:2026-12-14'))?.status === 'pending', '주간: 시간 알림을 켠 계정은 기존 일요일 크론이 건너뛴다(새 길의 줄 그대로)');
   await SD.dispatchDue(rt('2026-12-20T23:01:00Z'));
   const n = await notesOf(w);
-  check(n.length === 1 && n[0].title === 'AI 코치' && n[0].body === '이번 주 훈련을 정리했습니다.' && n[0].link === '/coach', '주간(새 길): AI 코치 · 격식체 · 코치 탭');
+  check(n.length === 1 && n[0].title === 'AI 코치' && n[0].body === '한 주 훈련 리뷰가 준비되었습니다.' && n[0].link === '/coach?review=2026-12-14', '주간(새 길): AI 코치 · 격식체 · 돌아보는 그 주를 여는 코치 탭 주소');
   await NO.sendWeeklyReviewNotices({ db, push, now: new Date('2026-12-20T09:30:00Z'), shadow: true });
   check((await notesOf(w)).length === 1 && pushesTo(w).length === 1, '주간: 같은 주 열쇠가 있으면 그림자 모드의 기존 크론도 다시 안 보낸다');
 
   const inbox = await seed({ coach: 'park', pushDevice: false });
+  await week(inbox, MON, []);
   await session(inbox, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
   await PL.planUser(db, inbox, new Date('2026-12-20T15:00:00Z'));
   await SD.dispatchDue(rt('2026-12-20T23:01:00Z'));
@@ -749,9 +751,10 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   await SD.dispatchDue(rt('2026-12-20T23:01:00Z'));
   await SD.dispatchDue(rt('2026-12-21T00:21:00Z'));
   const dgPush = pushes.flat().filter((x) => x.to === `ExponentPushToken[${dg}-dugout]`);
-  check(dgPush.length === 1 && dgPush[0].body === '이번 주 훈련을 정리했습니다.' && (await rowOf(dg, 'kang-start:2026-12-20'))?.reason === 'no-push', `덕아웃 앱만: 주간 리뷰는 덕아웃 앱으로, 김강단 시작 알림은 싱커 기기가 없어 no-push — ${JSON.stringify(dgPush.map((x) => x.body))}`);
+  check(dgPush.length === 1 && dgPush[0].body === '한 주 훈련 리뷰가 준비되었습니다.' && (await rowOf(dg, 'kang-start:2026-12-20'))?.reason === 'no-push', `덕아웃 앱만: 주간 리뷰는 덕아웃 앱으로, 김강단 시작 알림은 싱커 기기가 없어 no-push — ${JSON.stringify(dgPush.map((x) => x.body))}`);
 
   const empty = await seed({ coach: 'ai' });
+  await week(empty, MON, []);
   check(resultOf(await PL.planUser(db, empty, new Date('2026-12-20T15:00:00Z')), 'weekly') === 'no-records', '주간: 기록 · 목표가 없는 주는 보내지 않는다');
   await db.pitchLog.create({ data: { userId: empty, date: dbDate('2026-12-19'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   await PL.afterRecordNudges(empty, { db, now: new Date('2026-12-20T16:00:00Z'), shadow: false });
@@ -759,12 +762,32 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
 
   /* 다시 정하기 — 요일을 바꾸면 이번 주 줄의 때를 옮긴다(같은 열쇠) */
   const mv = await seed({ coach: 'ai' });
+  await week(mv, MON, []);
   await session(mv, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
   await PL.planUser(db, mv, new Date('2026-12-20T15:00:00Z'));
   await setPrefs(mv, { weekly: { day: 1, minute: hm(9) } });
   const moved = await PL.planUser(db, mv, new Date('2026-12-20T16:00:00Z'), { mode: 'replan' });
   const mr = await rowOf(mv, 'weekly:2026-12-14');
   check(resultOf(moved, 'weekly') === 'updated' && iso(mr?.dueAt) === '2026-12-21T14:00:00.000Z' && mr?.status === 'pending', `다시 정하기: 요일을 월 09:00 으로 → 같은 사건의 때를 옮김 — ${iso(mr?.dueAt)}`);
+  /*
+   * 2026-12-11 최종 검수: 고른 요일 · 시각에 간 주간 알림이 코치 탭의 옛 창(한국 일요일 저녁 ~ 월요일) 밖이면 약속한 리뷰가 안 보였다.
+   * 알림은 돌아보는 그 주(월요일 날짜)를 주소에 싣는다 — 월요일에 가면 지난주, 수요일에 가면 그 주. 본문은 어느 주인지 말하지 않는 중립 글.
+   */
+  await SD.dispatchDue(rt('2026-12-21T14:01:00Z'));
+  const mn = await notesOf(mv);
+  check(mn.length === 1 && mn[0].link === '/coach?review=2026-12-14' && mn[0].body === '한 주 훈련 리뷰가 준비되었습니다.' && !mn[0].body.includes('이번 주'), `주간(월요일 09:00 뉴욕): 지난주 리뷰 주소 · 주를 잘못 말하지 않는 글 — ${JSON.stringify(mn.map((x) => [x.body, x.link]))}`);
+  const wed = await seed({ coach: 'choi', weekly: { day: 3, minute: hm(18) }, locale: 'en' });
+  await week(wed, MON, []);
+  await session(wed, { date: '2026-12-14', startedAt: '2026-12-14T15:00:00Z' });
+  const wedPlan = await PL.planUser(db, wed, new Date('2026-12-16T15:00:00Z'));
+  check(resultOf(wedPlan, 'weekly') === 'inserted' && iso((await rowOf(wed, 'weekly:2026-12-14'))?.dueAt) === '2026-12-16T23:00:00.000Z', `주간(수요일 18:00 뉴욕): 그 주(12-14) 줄 — ${JSON.stringify(wedPlan)}`);
+  await SD.dispatchDue(rt('2026-12-16T23:01:00Z'));
+  const wn = await notesOf(wed);
+  const wp = pushesTo(wed);
+  check(
+    wn.length === 1 && wn[0].link === '/coach?review=2026-12-14' && wp.length === 1 && wp[0].data.link === '/coach?review=2026-12-14' && wp[0].body === 'Your weekly training review is ready.' && !/this week/i.test(wp[0].body),
+    `주간(수요일): 알림함 · 푸시 모두 그 주 리뷰 주소 · 영어 중립 글 — ${JSON.stringify(wp.map((x) => [x.body, x.data.link]))}`
+  );
 
   /* 그림자 모드 — 새 길은 주간을 정하지 않고, 기존 크론이 모두에게 */
   const sh = await seed({ coach: 'ai' });
@@ -778,7 +801,7 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   await db.notification.create({ data: { userId: old, kind: 'coach', title: '이번 주 돌아보기가 왔어요', body: '한 주를 확인하고 다음 주를 맞춰요.', link: '/coach', createdAt: new Date('2026-12-20T05:00:00Z') } });
   const sentCount = await NO.sendWeeklyReviewNotices({ db, push, now: new Date('2026-12-20T09:00:00Z'), shadow: true });
   const ln = await notesOf(legacy);
-  check(sentCount >= 1 && ln.length === 1 && ln[0].title === '佐藤 毅' && ln[0].body === '今週のトレーニングをまとめました。' && !!(await rowOf(legacy, `weekly:${MON}`)), `기존 주간 크론: 그 언어의 코치 이름 · 글 · 같은 주 열쇠 — ${JSON.stringify(ln.map((x) => [x.title, x.body]))}`);
+  check(sentCount >= 1 && ln.length === 1 && ln[0].title === '佐藤 毅' && ln[0].body === '1週間のトレーニングの振り返りができました。' && ln[0].link === '/coach' && !!(await rowOf(legacy, `weekly:${MON}`)), `기존 주간 크론: 그 언어의 코치 이름 · 글 · 같은 주 열쇠 — ${JSON.stringify(ln.map((x) => [x.title, x.body]))}`);
   check((await notesOf(old)).length === 1 && !(await rowOf(old, `weekly:${MON}`)), '전환 보호: 옛 제목의 주간 알림이 20시간 안에 있으면 다시 안 보낸다');
   const umbrellaOff = await seed({ coach: 'ai', on: false, tz: null, nudges: false });
   await NO.sendWeeklyReviewNotices({ db, push, now: new Date('2026-12-20T09:10:00Z') });
@@ -790,6 +813,7 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   /* 검수 지적: 시간 알림을 켰다 끈 계정 — 새 길이 미리 만든 아직 안 보낸 줄이 있어도 기존 일요일 크론이 그 주 리뷰를 보낸다(한 번만) */
   const SEOUL = 'Asia/Seoul';
   const offAfter = await seed({ coach: 'ai', tz: SEOUL, weekly: { day: 0, minute: hm(20) } });
+  await week(offAfter, MON, []);
   await db.pitchLog.create({ data: { userId: offAfter, date: dbDate('2026-12-16'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   const offPlan = await PL.planUser(db, offAfter, new Date('2026-12-16T03:00:00Z'), { mode: 'replan' });
   check(resultOf(offPlan, 'weekly') === 'inserted' && (await rowOf(offAfter, 'weekly:2026-12-14'))?.status === 'pending', `켰다 끈 계정: 다시 정할 때 이번 주 리뷰 줄이 미리 생김 — ${JSON.stringify(offPlan)}`);
@@ -806,11 +830,13 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
 
   /* 검수 지적: 배포 날 전환 — 옛 제목의 주간 리뷰가 이미 간 날, 새 길(켠 계정)도 다시 보내지 않는다(정하기 · 보내기 직전 둘 다) */
   const dupPlan = await seed({ coach: 'ai', tz: SEOUL, weekly: { day: 0, minute: hm(21) } });
+  await week(dupPlan, MON, []);
   await db.pitchLog.create({ data: { userId: dupPlan, date: dbDate('2026-12-16'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   await db.notification.create({ data: { userId: dupPlan, kind: 'coach', title: '이번 주 돌아보기가 왔어요', body: '한 주를 확인하고 다음 주를 맞춰요.', link: '/coach', createdAt: new Date('2026-12-20T09:00:00Z') } });
   const dupR = await PL.planUser(db, dupPlan, new Date('2026-12-20T10:30:00Z'), { mode: 'replan' });
   check(resultOf(dupR, 'weekly') === 'already-sent' && !(await rowOf(dupPlan, 'weekly:2026-12-14')), `전환 보호(새 길 정하기): 옛 제목의 리뷰가 20시간 안에 있으면 줄을 만들지 않는다 — ${JSON.stringify(dupR)}`);
   const dupSend = await seed({ coach: 'ai', tz: SEOUL, weekly: { day: 0, minute: hm(21) } });
+  await week(dupSend, MON, []);
   await db.pitchLog.create({ data: { userId: dupSend, date: dbDate('2026-12-16'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   await PL.planUser(db, dupSend, new Date('2026-12-19T10:30:00Z'), { mode: 'replan' });
   check((await rowOf(dupSend, 'weekly:2026-12-14'))?.status === 'pending', '전환 보호(새 길 보내기): 옛 크론보다 먼저 정한 줄');
@@ -824,13 +850,39 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
 
   /* 검수 지적: 월요일이 아닌 요일의 리뷰는 본문(「이번 주」)과 같은 이번 주를 본다 — 지난주 기록만 있으면 보내지 않고, 이번 주 기록이 있으면 이번 주 열쇠로 */
   const thuLast = await seed({ coach: 'ai', weekly: { day: 4, minute: hm(18) } });
+  await week(thuLast, MON, []);
   await db.pitchLog.create({ data: { userId: thuLast, date: dbDate('2026-12-09'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   const thuThis = await seed({ coach: 'ai', weekly: { day: 4, minute: hm(18) } });
+  await week(thuThis, MON, []);
   await db.pitchLog.create({ data: { userId: thuThis, date: dbDate('2026-12-15'), sessionType: '불펜', pitchCount: 30, intensity: 6, videoPaths: [] } });
   const tl = await PL.planUser(db, thuLast, new Date('2026-12-17T13:00:00Z'));
   const tt = await PL.planUser(db, thuThis, new Date('2026-12-17T13:00:00Z'));
   check(resultOf(tl, 'weekly') === 'no-records' && !(await rowOf(thuLast, 'weekly:2026-12-07')), `목요일 리뷰: 지난주 기록만 있으면 보내지 않는다(본문은 이번 주) — ${JSON.stringify(tl)}`);
   check(resultOf(tt, 'weekly') === 'inserted' && (await rowOf(thuThis, 'weekly:2026-12-14'))?.status === 'pending', `목요일 리뷰: 이번 주 기록이 있으면 이번 주 열쇠(weekly:2026-12-14) — ${JSON.stringify(tt)}`);
+
+  /*
+   * 2026-12-11 최종 검수: 새 길의 주간 알림은 코치 탭에서 그 주 리뷰를 여는데, 리뷰는 그 계정의 그 주 코치 틀(CoachWeek)에서 만든다. 틀이 없는 주는
+   * 기록 · 목표가 있어도 새 길로 보내지 않는다(열면 빈 리뷰). 시간 알림을 안 켠 계정의 기존 일요일 크론은 예전처럼 보낸다.
+   */
+  const noWeek = await seed({ coach: 'ai' });
+  await session(noWeek, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
+  await db.coachGoal.create({ data: { userId: noWeek, what: '시험 목표', checkOn: dbDate('2026-12-22'), watchFrom: dbDate('2026-12-15'), status: 'open' } });
+  const nwPlan = await PL.planUser(db, noWeek, new Date('2026-12-20T15:00:00Z'));
+  check(resultOf(nwPlan, 'weekly') === 'no-records' && !(await rowOf(noWeek, 'weekly:2026-12-14')), `주간(새 길): 그 주 코치 틀이 없으면 기록 · 목표가 있어도 정하지 않는다 — ${JSON.stringify(nwPlan)}`);
+  const gone = await seed({ coach: 'ai' });
+  await week(gone, MON, []);
+  await session(gone, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
+  await PL.planUser(db, gone, new Date('2026-12-20T15:00:00Z'));
+  check((await rowOf(gone, 'weekly:2026-12-14'))?.status === 'pending', '주간(새 길): 틀이 있으면 정한다');
+  await db.coachWeek.delete({ where: { userId_weekStart: { userId: gone, weekStart: dbDate(MON) } } });
+  await SD.dispatchDue(rt('2026-12-20T23:01:00Z'));
+  const goneRow = await rowOf(gone, 'weekly:2026-12-14');
+  check(goneRow?.status === 'cancelled' && (await notesOf(gone)).length === 0 && pushesTo(gone).length === 0, `주간(새 길): 보내기 직전 그 주 틀이 사라졌으면 보내지 않는다 — ${goneRow?.status}:${goneRow?.reason}`);
+  const legacyNoWeek = await seed({ coach: 'ai', on: false, tz: null });
+  await session(legacyNoWeek, { date: '2026-12-15', startedAt: '2026-12-15T15:00:00Z' });
+  await NO.sendWeeklyReviewNotices({ db, push, now: new Date('2026-12-20T09:55:00Z') });
+  const lnw = await notesOf(legacyNoWeek);
+  check(lnw.length === 1 && lnw[0].link === '/coach' && !(await db.coachWeek.findFirst({ where: { userId: legacyNoWeek } })), `기존 일요일 크론: 코치 틀이 없는 계정도 예전처럼 보낸다(주소 '/coach') — ${JSON.stringify(lnw.map((x) => x.link))}`);
 }
 
 /* ─────────── ⑤ 기존 먼저 말 걸기를 장부로 — 통증 안전 길 · 같은 사건 한 번 · 동시 · 잠금 안 동의 · 상한 · 전환 보호 ─────────── */

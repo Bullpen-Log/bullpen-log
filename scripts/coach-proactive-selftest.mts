@@ -143,8 +143,10 @@ const NOW = new Date('2026-12-16T12:00:00Z'); // 수요일 07:00 뉴욕
   const mon = P.weeklyDecision({ prefs: base({ weekly: { day: 1, minute: hm(9) } }), coach: 'kang', dueDate: '2026-12-21', hasRecordsOrGoal: true, now: new Date('2026-12-21T12:00:00Z') });
   check(mon.ok && mon.candidate.eventKey === 'weekly:2026-12-14' && mon.candidate.coach === 'kang', '주간: 월요일에 보내면 바로 앞의 다 끝난 주 · 같은 열쇠(한 주 한 번) · 지금 코치');
   check(
+    /* 2026-12-11: 주간 알림의 본문은 어느 주인지 말하지 않는다(월요일에 가면 지난주를 돌아본다). 주소는 coach-notify-db 시험이 실제 보내기로 본다 */
+    ['ko', 'en', 'ja'].every((l) => !/이번 주|지난주|this week|last week|今週|先週/i.test(C.nudgeBody('weekly', l as 'ko').body)) &&
     P.weeklyReviewWeek('2026-12-20') === '2026-12-14' && P.weeklyReviewWeek('2026-12-19') === '2026-12-14' && P.weeklyReviewWeek('2026-12-17') === '2026-12-14' && P.weeklyReviewWeek('2026-12-15') === '2026-12-14' && P.weeklyReviewWeek('2026-12-21') === '2026-12-14',
-    '주간: 화~일은 그 주(본문 「이번 주」와 같은 주), 월요일만 바로 앞의 다 끝난 주'
+    '주간: 화~일은 그 주, 월요일만 바로 앞의 다 끝난 주 · 본문은 어느 주인지 말하지 않음'
   );
   const wrongDay = P.weeklyDecision({ prefs: base(), coach: 'ai', dueDate: '2026-12-21', hasRecordsOrGoal: true, now: NOW });
   check(!wrongDay.ok && wrongDay.block === 'not-planned', '주간: 고른 요일이 아니면 없음');

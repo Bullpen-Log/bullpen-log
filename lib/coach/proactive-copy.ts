@@ -10,7 +10,8 @@ export type NudgeKind = 'weekly' | 'kang-start' | 'park-week' | 'park-return' | 
 export const NUDGE_KINDS: readonly NudgeKind[] = ['weekly', 'kang-start', 'park-week', 'park-return', 'choi-evening'];
 
 const BODY: Record<NudgeKind, Record<CoachLocale, string>> = {
-  weekly: { ko: '이번 주 훈련을 정리했습니다.', en: 'Your training week is summarized.', ja: '今週のトレーニングをまとめました。' },
+  /* 어느 주인지 말하지 않는다 — 월요일에 가면 지난주를 돌아본다(2026-12-11 최종 검수). 어느 주인지는 알림이 여는 리뷰 카드가 말한다 */
+  weekly: { ko: '한 주 훈련 리뷰가 준비되었습니다.', en: 'Your weekly training review is ready.', ja: '1週間のトレーニングの振り返りができました。' },
   'kang-start': { ko: '오늘 운동을 시작할 시간입니다.', en: 'It’s time to start today’s workout.', ja: '今日のトレーニングを始める時間です。' },
   'park-week': { ko: '이번 주 훈련 목표를 달성했습니다.', en: 'You reached this week’s training goal.', ja: '今週のトレーニング目標を達成しました。' },
   'park-return': { ko: '다시 시작한 첫 훈련을 기록했습니다.', en: 'Your first workout back is on the record.', ja: '再開後の最初のトレーニングを記録しました。' },

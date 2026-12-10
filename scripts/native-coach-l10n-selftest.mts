@@ -90,6 +90,11 @@ const shape = (v: unknown): unknown =>
   check(ko === JSON.stringify(shape(COACH_COPY.en)), 'i18n: en has exactly the ko keys (nested maps, arity, array lengths)');
   check(ko === JSON.stringify(shape(COACH_COPY.ja)), 'i18n: ja has exactly the ko keys (nested maps, arity, array lengths)');
   check(coachCopy('en') === COACH_COPY.en && coachCopy('xx' as never) === COACH_COPY.ko, 'i18n: unknown locale falls back to ko');
+  /* 2026-12-11: 주간 알림 설명은 어느 주인지 말하지 않는다(월요일에 보내면 지난주를 돌아본다) */
+  check(
+    (['ko', 'en', 'ja'] as const).every((l) => !/이번 주|지난주|this week|last week|今週|先週/i.test(COACH_COPY[l].notifyWhenWeekly('X', '6:00'))),
+    'i18n: weekly notification description names no specific week'
+  );
   for (const l of LOCALES) {
     check(COACH_COPY[l].weekdaysMonFirst.length === 7 && COACH_COPY[l].weekdaysSunFirst.length === 7 && COACH_COPY[l].weekdayNamesSunFirst.length === 7, `i18n ${l}: weekday arrays have 7 entries`);
   }
@@ -621,6 +626,28 @@ const { localCoachCall } = await import('~/coach/chat-fixture-local');
   check(koLine.includes('(화)') && !/요[.!]?$/.test(koLine), `follow-up line (ko) is formal: ${koLine}`);
   check(followupLineOf(COACH_COPY.en, { ...ask, left: ['모르는 과제'] }).length > 0, 'follow-up line: unknown task label passes through');
   check(QUESTION_KEYS.includes('followupWhyTitle') && QUESTION_KEYS.includes('goalMissedTitle') && QUESTION_KEYS.includes('discomfortTitle'), 'the real questions on these cards are question keys');
+}
+
+/* ─── 7. 주간 알림 → 그 주 리뷰(2026-12-11 최종 검수) — 탭이 붙기 전에 온 부탁도 한 번만 꺼낸다 ─── */
+{
+  const TI = await import('~/coach/review-intent');
+  TI.openCoachReview('2026-12-14');
+  const got: string[] = [];
+  const off = TI.onCoachReview((w) => got.push(w));
+  TI.openCoachReview('2026-12-07');
+  off();
+  const after = TI.onCoachReview((w) => got.push(`late:${w}`));
+  after();
+  check(got.join() === '2026-12-14,2026-12-07', `coach review intent: pending delivered once when the tab attaches, later ones live (${got.join()})`);
+  /* 소스 확인(화면을 띄우지 않는 시험): 새 껍데기는 '/coach?review=' 를 웹으로 보내지 않고 코치 탭 + 그 주로, 옛 앱이 받는 웹 /coach 는 분석으로 넘기지 않는다 */
+  const { readFileSync } = await import('node:fs');
+  const shell = readFileSync('native/src/app/index.tsx', 'utf8');
+  const nav = shell.slice(shell.indexOf('navTo.current = (href) => {'), shell.indexOf('useWebNav(useCallback'));
+  check(/else if \(reviewWeekOfHref\(href\)\) \{[\s\S]*?openCoachReview\([\s\S]*?goTab\(COACH_PATH\)/.test(nav), 'shell: /coach?review=… opens the native coach tab with that week (not the web page)');
+  const page = readFileSync('app/(app)/coach/page.tsx', 'utf8');
+  check(/linkedReviewWeek\(params\.review, today\)/.test(page) && /expoLevel\(.*\) >= 5 && !linkedWeek\)/.test(page) && /CoachWeekCard reviewWeek=/.test(page), 'web /coach: an old app with a valid review link sees that review instead of the analysis hand-off');
+  const tab = readFileSync('native/src/coach/tab.tsx', 'utf8');
+  check(/rpc<CoachPlanData>\('coach\.loadCoachWeek', \.\.\.\(linkedWeek\.current \? \[linkedWeek\.current\] : \[\]\)\)/.test(tab) && /linkedWeek\.current = null;/.test(tab), 'coach tab: passes the linked week only when set, and drops it after [확인]');
 }
 
 console.log(`coach l10n · style draft · notify settings: ${passed} checks passed`);

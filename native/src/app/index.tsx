@@ -52,6 +52,8 @@ import { TrainingTab, resetTrainingCache } from '~/training/tab';
 import { RECORDS_PATH, RecordsTab, resetRecordsCache } from '~/records/tab';
 import { recordsIntentOfHref } from '~/records/intent';
 import { clearTabIntents, openRecordsAt } from '~/shell/tab-intent';
+import { openCoachReview } from '~/coach/review-intent';
+import { reviewWeekOfHref } from '@/lib/coach/review';
 import { COACH_PATH, CoachMainTab } from '~/coach/tab';
 import { DugoutTab, isDugoutHome, resetDugoutCache } from '~/dugout/home-tab';
 import { resetPitchTodayCache } from '~/pitch/today-card';
@@ -830,7 +832,11 @@ export default function SiteScreen() {
         /* 앞으로 내는 것은 웹이 창을 연 뒤 알린다(webfront true) — 연결이 없는 웹 화면이면 아무 일도 안 일어나고 갇히지 않는다 */
         web.current?.injectJavaScript(`window.__bpOpen && window.__bpOpen('${href.slice(1)}');true;`);
       } else if (isNativePath(href)) openNative(href);
-      else goTab(href);
+      else if (reviewWeekOfHref(href)) {
+        /* 주간 알림 · 알림함의 '/coach?review=월요일'(2026-12-11) — 웹으로 보내지 않고 코치 탭이 그 주 리뷰를 연다(옛 앱은 웹 /coach 가 받는다) */
+        openCoachReview(reviewWeekOfHref(href) as string);
+        goTab(COACH_PATH);
+      } else goTab(href);
     };
   });
   useEffect(() => {

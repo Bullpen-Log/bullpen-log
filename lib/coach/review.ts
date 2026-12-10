@@ -21,6 +21,42 @@ export function reviewWeekOf(todayKey: string, hour: number): string | null {
   return null;
 }
 
+/*
+ * 주간 알림이 연 그 주 리뷰(2026-12-11 최종 검수). 시간 알림은 선수가 고른 요일 · 시각(수요일이든)에 가는데 코치 탭은 위의 창(한국 일요일 저녁 ~ 월요일)에서만
+ * 리뷰를 보여, 창 밖에 온 알림을 누르면 약속한 리뷰가 없었다. 알림은 돌아보는 주의 월요일을 주소에 싣고(/coach?review=YYYY-MM-DD), 코치 탭은 그 값이
+ * 이 규칙을 지날 때만 창과 상관없이 그 주를 연다. 주소를 모르는 옛 앱은 그냥 /coach — 원래 창 그대로.
+ */
+/** 이만큼(주) 지난 주까지만 주소로 연다 — 알림이 버려지는 때보다 넉넉하게, 오래된 링크로 옛 주를 한없이 열지는 않게 */
+export const REVIEW_LINK_WEEKS = 4;
+
+/** 주간 알림의 주소 — 돌아보는 주의 월요일 */
+export const reviewLinkOf = (weekStart: string): string => `/coach?review=${weekStart}`;
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+/* 2026-13-01 처럼 모양만 맞는 값은 Date 가 Invalid 라 toISOString 이 던진다 — 먼저 수인지 본다 */
+const isRealDate = (k: string) => {
+  if (!DATE_KEY.test(k)) return false;
+  const d = new Date(`${k}T12:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === k;
+};
+
+/** 주소에서 그 주를 꺼낸다 — 코치 탭(/coach)의 review 값이 날짜일 때만(앱 껍데기가 알림을 누를 때 쓴다) */
+export function reviewWeekOfHref(href: string | null | undefined): string | null {
+  if (typeof href !== 'string') return null;
+  const [path, query = ''] = href.split('?');
+  if (path !== '/coach') return null;
+  const v = new URLSearchParams(query).get('review');
+  return v && isRealDate(v) ? v : null;
+}
+
+/** 주소로 넘어온 주를 열어도 되나 — 월요일 · 이번 주를 넘지 않음 · REVIEW_LINK_WEEKS 주 안. 아니면 null(원래 창 그대로) */
+export function linkedReviewWeek(raw: unknown, todayKey: string): string | null {
+  if (typeof raw !== 'string' || !isRealDate(raw) || weekdayOf(raw) !== 0) return null;
+  const thisWeek = shiftDateKey(todayKey, -weekdayOf(todayKey));
+  if (raw > thisWeek || raw < shiftDateKey(thisWeek, -7 * REVIEW_LINK_WEEKS)) return null;
+  return raw;
+}
+
 /** 같은 움직임이 이만큼 넘게(날 수) 불편했으면 '전문가와 상의' 한 줄 — 설계 '두 번 넘게' */
 export const REPEAT_DISCOMFORT_DAYS = 2;
 

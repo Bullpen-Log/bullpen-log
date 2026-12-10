@@ -248,9 +248,15 @@ export async function choiFacts(db: Db, u: NudgeUser, localDate: string): Promis
   };
 }
 
-/** 주간 리뷰 — 그 주에 저장한 운동(마친 판) · 투구 기록이나 확인할 목표가 있나 */
+/**
+ * 주간 리뷰 — 그 주에 저장한 운동(마친 판) · 투구 기록이나 확인할 목표가 있나. 그리고 그 계정의 그 주 코치 틀(CoachWeek)이 있나 — 새 길의 알림은 코치 탭에서
+ * 그 주 리뷰를 여는데 리뷰는 그 틀에서 만든다(app/actions/coach.ts reviewOf). 틀이 없으면 열어도 리뷰가 없어 보내지 않는다(2026-12-11 최종 검수).
+ * 새 길(정하기 · 보내기 직전 확인)만 쓴다 — 시간 알림을 안 켠 계정의 기존 일요일 크론(notices.ts)은 예전 그대로.
+ */
 export async function weeklyFacts(db: Db, userId: string, reviewWeek: string): Promise<boolean> {
   const range = { gte: dbDate(reviewWeek), lte: dbDate(shiftDateKey(reviewWeek, 6)) };
+  const owned = await db.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart: dbDate(reviewWeek) } }, select: { userId: true } });
+  if (!owned) return false;
   const [s, p, g] = await Promise.all([
     db.trainingSession.findFirst({ where: { userId, status: 'FINISHED', date: range }, select: { id: true } }),
     db.pitchLog.findFirst({ where: { userId, date: range }, select: { id: true } }),

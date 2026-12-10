@@ -492,6 +492,70 @@ for (const [loc, fine] of [
   }
 }
 
+/*
+ * ─── 11) 주간 알림이 연 그 주 리뷰(2026-12-11 최종 검수) — 실제 loadCoachWeek. 시계를 수요일 · 월요일(한국)로 둔다 ───
+ * 옛 창(일요일 18시 ~ 월요일) 밖인 수요일에 온 알림도 그 주 리뷰를 연다. 주소의 주는 이 계정의 것만 · 넘어온 값이 이상하면 원래 코치 탭 그대로.
+ */
+{
+  const C2 = await import('@/app/actions/coach');
+  const g = globalThis as { __bpNow?: () => number };
+  const at = (iso: string) => (g.__bpNow = () => new Date(iso).getTime());
+  const WEEK = '2026-12-14';
+  const weekRow = (userId: string, monday: string, ack?: Date) =>
+    db.coachWeek.create({
+      data: {
+        userId,
+        weekStart: dbDate(monday),
+        fingerprint: 'review-link',
+        reviewAckAt: ack ?? null,
+        slots: Array.from({ length: 7 }, (_, i) => ({ date: shiftDateKey(monday, i), items: [{ kind: 'train', fence: { minutes: 45, heavyLower: false, light: false } }], reasons: [], owner: 'coach', rule: 'none', rank: 'none' })),
+      },
+    });
+  /* 코치가 '진행 중'이려면 고른 운동 요일이 있어야 한다(lib/coach/refresh.ts currentCoachWeek) — 그 주 틀은 요일대로 다시 맞춰질 수 있다 */
+  const withDays = (id: string) => db.coachProfile.update({ where: { userId: id }, data: { answers: { priority: 'velocity', role: 'starter', days: [0, 1, 2, 3, 4, 5, 6] } } });
+  const me = await seedAthlete();
+  await withDays(me);
+  await weekRow(me, WEEK);
+  const other = await seedAthlete();
+  /* seedAthlete 가 실제 오늘의 주(모든 계정)를 만들므로, 다른 계정에만 있는 주는 그보다 앞 주로 */
+  await weekRow(other, '2026-11-30');
+  (globalThis as Record<string, unknown>).__coachFirstReplyUser = await db.user.findUnique({ where: { id: me } });
+  try {
+    /* 수요일 12:00(한국) */
+    at('2026-12-16T03:00:00Z');
+    const plain = await inLang('ko', () => C2.loadCoachWeek());
+    check(plain.review === null, `수요일 · 주소 없음: 옛 창 밖이라 리뷰 카드 없음(원래 코치 탭 그대로) — ${JSON.stringify(plain.review)}`);
+    const linked = await inLang('ko', () => C2.loadCoachWeek(WEEK));
+    const lr = linked.review;
+    const missedNow = (linked.states ?? []).filter((x) => x === 'missed').length;
+    check(
+      !!lr && lr.weekStart === WEEK && lr.planned > 2 && lr.missed === missedNow && lr.missed <= 2 && lr.lines.length > 0 && lr.lines.every((l) => !/요\.$/.test(l)),
+      `수요일 · 그 주 주소: 그 주 리뷰가 열림 · 오지 않은 날(목~일)은 '기록 없음'으로 세지 않음 · 격식체 — ${JSON.stringify(lr)}`
+    );
+    check(!!linked.week && linked.weekStart === WEEK && Array.isArray(linked.states), '수요일 · 그 주 주소: 이번 주 틀 · 칸 상태는 그대로 함께');
+    const en = await inLang('en', () => C2.loadCoachWeek(WEEK));
+    check(!!en.review && en.review.lines.every((l) => !/[가-힣]/.test(l)), `수요일 · 영어 앱: 리뷰 글도 앱 언어 — ${JSON.stringify(en.review?.lines)}`);
+    const foreign = await inLang('ko', () => C2.loadCoachWeek('2026-11-30'));
+    check(foreign.review === null, '다른 계정에만 있는 주를 주소에 넣어도 그 사람 리뷰는 안 보인다(내 계정의 줄만)');
+    for (const bad of ['2026-12-15', '2026-12-21', '2026-11-09', '2026-13-01', 'x', 3, null])
+      check((await inLang('ko', () => C2.loadCoachWeek(bad))).review === null, `이상한 주소 값(${String(bad)}) → 원래 코치 탭 그대로(리뷰 없음)`);
+    await C2.ackWeeklyReview(WEEK);
+    const acked = await inLang('ko', () => C2.loadCoachWeek(WEEK));
+    check(acked.review?.weekStart === WEEK && (await inLang('ko', () => C2.loadCoachWeek())).review === null, '이미 [확인]한 주라도 알림을 눌러 열면 그 주 리뷰를 다시 보여 준다(창의 카드는 접힌 그대로)');
+
+    /* 월요일 09:00(한국) — 옛 창은 지난주를 보이고, 주소도 같은 주(바뀌지 않음) */
+    const mon = await seedAthlete();
+    await withDays(mon);
+    await weekRow(mon, WEEK);
+    at('2026-12-21T00:00:00Z');
+    const monPlain = await inLang('ko', () => C2.loadCoachWeek());
+    const monLinked = await inLang('ko', () => C2.loadCoachWeek(WEEK));
+    check(monPlain.review?.weekStart === WEEK && monLinked.review?.weekStart === WEEK && monLinked.weekStart === '2026-12-21', `월요일: 옛 창도 주소도 지난주(${WEEK}) 리뷰 · 이번 주 틀은 새 주`);
+  } finally {
+    delete g.__bpNow;
+  }
+}
+
 await db.$disconnect();
 await server.stop();
 await provider.close();

@@ -14,7 +14,7 @@ import { limitedBy } from '@/lib/coach/limits';
 import { FOLLOWUP_NEXT, followupAskOf, followupLine, followupReasonText, readFollowupWhy } from '@/lib/coach/followup';
 import { COACH_CONDITIONING_MAX, COACH_MINUTES, coachMinutes } from '@/lib/coach/answers';
 import { CONDITIONING_GOAL, minutesChoicesFor } from '@/lib/report/theme';
-import { buildReview, growthLineOf, reviewWeekOf, type GrowthInput } from '@/lib/coach/review';
+import { buildReview, growthLineOf, linkedReviewWeek, reviewLinkOf, reviewWeekOf, reviewWeekOfHref, REVIEW_LINK_WEEKS, type GrowthInput } from '@/lib/coach/review';
 import { dayRuleOf, planWeek, suggestProgram, weekdayOf, type CoachAnswers, type DaySlot, type WeekInput, type Weekday } from '@/lib/coach/week';
 import { applyWeekAsk, askWeekStart, mergePicks, prefillPicks, readWeekPicks, weekAskFor, weekAskOutings, withWeekAsk, WEEK_ASK_OUTING_TITLE, type WeekAsk } from '@/lib/coach/week-ask';
 import { isOutingTitle } from '@/lib/calendar-event';
@@ -451,6 +451,22 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   check('⑦ 일요일 18시 → 이번 주', reviewWeekOf('2026-11-08', 18) === '2026-11-02');
   check('⑦ 월요일 → 지난주', reviewWeekOf('2026-11-09', 9) === '2026-11-02');
   check('⑦ 화요일 → 없음', reviewWeekOf('2026-11-10', 20) === null);
+  /* 2026-12-11 최종 검수: 주간 알림이 고른 요일에 가도 그 주 리뷰가 열리게 — 알림 주소에 돌아보는 주(월요일)를 싣고, 코치 탭은 창 밖이어도 그 주를 연다 */
+  check('⑦ 알림 주소: 그 주 월요일을 싣는다', reviewLinkOf('2026-12-14') === '/coach?review=2026-12-14' && reviewWeekOfHref('/coach?review=2026-12-14') === '2026-12-14');
+  check(
+    '⑦ 알림 주소: 코치 탭이 아니거나 · 값이 없거나 · 날짜가 아니면 없음',
+    [null, '/coach', '/coach?review=', '/coach?review=2026-12-1', '/coach?review=2026-13-01', '/coach?review=2026-02-30', '/records?review=2026-12-14', '/coach-chat?review=2026-12-14', '/coach?review=x'].every((h) => reviewWeekOfHref(h as string) === null)
+  );
+  check('⑦ 이어 보는 주: 수요일에 온 알림 → 그 주(창 밖이어도)', linkedReviewWeek('2026-12-14', '2026-12-16') === '2026-12-14' && reviewWeekOf('2026-12-16', 12) === null);
+  check('⑦ 이어 보는 주: 월요일에 온 알림 → 지난주', linkedReviewWeek('2026-12-14', '2026-12-21') === '2026-12-14');
+  check(
+    `⑦ 이어 보는 주: 월요일이 아님 · 앞으로 올 주 · ${REVIEW_LINK_WEEKS}주 넘게 지난 주 · 날짜가 아닌 값은 없음`,
+    linkedReviewWeek('2026-12-15', '2026-12-16') === null &&
+      linkedReviewWeek('2026-12-21', '2026-12-16') === null &&
+      linkedReviewWeek('2026-11-09', '2026-12-16') === null &&
+      linkedReviewWeek('2026-11-16', '2026-12-16') === '2026-11-16' &&
+      [undefined, null, 3, '2026-02-30', '2026-13-01', '2026-00-07', '2026-12-14T00:00', 'x'].every((v) => linkedReviewWeek(v, '2026-12-16') === null)
+  );
   const ws = '2026-11-02';
   const day = (i: number) => shiftDateKey(ws, i);
   const tr = (i: number): DaySlot => ({ date: day(i), items: [{ kind: 'train', fence: { minutes: 60, heavyLower: false, light: false } }], reasons: [], owner: 'coach', rule: 'none', rank: 'none' });

@@ -22,7 +22,7 @@ import { startProgram } from '@/app/actions/program';
 import { slotStateOf } from '@/lib/coach/status';
 import { applyAdjust, readAdjust } from '@/lib/coach/adjust';
 import { coachSlotOf, coachWeekBase } from '@/lib/coach/today';
-import { buildReview, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
+import { buildReview, linkedReviewWeek, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
 import { weekGrowthOf, type CoachRecordsUser } from '@/lib/coach/records';
 import { zonedFormat } from '@/lib/time-zone';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
@@ -167,8 +167,10 @@ export async function startCoach(input: { program?: unknown }): Promise<{ ok: tr
 /**
  * 이번 주 틀(코치 탭 · PC 읽기) + 칸 상태 · 오늘 체크인 했나. 열 때마다 지금 상태로 맞춘다(lib/coach/refresh.ts — 새 주면 짓고, 달력 · 체크인 ·
  * 통증이 바뀌었으면 고치지 않은 날만 다시 맞춘다). 건강 동의를 거둔 뒤에도 코치는 이어 간다 — 통증 · 피할 동작만 안 읽는다.
+ * reviewWeek(선택) — 주간 알림이 연 그 주(월요일). review.ts linkedReviewWeek 를 지나면 창과 [확인]에 상관없이 이 계정의 그 주 리뷰를 싣는다
+ * (2026-12-11 최종 검수: 수요일에 온 알림이 약속한 리뷰를 못 열었다). 값이 없거나 이상하거나 그 주 줄이 없으면 원래 창 그대로. 옛 앱은 안 넘긴다.
  */
-export async function loadCoachWeek() {
+export async function loadCoachWeek(reviewWeek?: unknown) {
   const user = await requireUser();
   if (!(await coachPaid(user))) return { ok: true as const, week: null, states: null, checkedIn: false, review: null };
   const now = appNow();
@@ -187,7 +189,7 @@ export async function loadCoachWeek() {
     week,
     states: week ? week.map((s) => slotStateOf(s, done[s.date], today)) : null,
     checkedIn: checkin != null,
-    review: active ? await reviewOf(user, today, hour) : null,
+    review: active ? await reviewFor(user, today, hour, linkedReviewWeek(reviewWeek, today)) : null,
     followup: active ? await followupFor(user.id, today, week, done) : null,
     weekAsk: active ? await weekAskOf(user.id, today, hour) : null,
   };
@@ -276,14 +278,21 @@ export async function answerCoachFollowup(date: unknown, why: unknown): Promise<
   return { ok: true, next: answer === 'skip' ? null : FOLLOWUP_NEXT[answer] };
 }
 
-/** 주간 리뷰(U37) — 일요일 18시 ~ 월요일, [확인] 전까지. 칸 상태는 기록에서, 힘듦 · 불편 동작은 그날 기록 줄에서(불편은 건강 동의가 있을 때만) */
-async function reviewOf(user: CoachRecordsUser, today: string, hour: number): Promise<WeekReview | null> {
+/** 알림이 연 주가 있으면 그 주(없으면 창의 주), 그 주 줄이 없으면 창 그대로 */
+async function reviewFor(user: CoachRecordsUser, today: string, hour: number, linked: string | null): Promise<WeekReview | null> {
+  return (linked ? await reviewOf(user, today, linked, true) : null) ?? (await reviewOf(user, today, reviewWeekOf(today, hour), false));
+}
+
+/**
+ * 주간 리뷰(U37) — 일요일 18시 ~ 월요일, [확인] 전까지. 칸 상태는 기록에서, 힘듦 · 불편 동작은 그날 기록 줄에서(불편은 건강 동의가 있을 때만).
+ * linked = 알림을 눌러 그 주를 열었다 — [확인]한 주도 보인다(선수가 일부러 연 것). 글은 앱 언어(2026-12-11).
+ */
+async function reviewOf(user: CoachRecordsUser, today: string, ws: string | null, linked: boolean): Promise<WeekReview | null> {
   const userId = user.id;
-  const ws = reviewWeekOf(today, hour);
   if (!ws) return null;
   const end = shiftDateKey(ws, 6);
   const row = await prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart: dbDate(ws) } }, select: { slots: true, reviewAckAt: true } });
-  if (!row || row.reviewAckAt) return null;
+  if (!row || (row.reviewAckAt && !linked)) return null;
   const slots = row.slots as unknown as DaySlot[];
   const [done, notes, consent, growth] = await Promise.all([
     loadTrainingDone(userId, ws, end),
@@ -299,7 +308,7 @@ async function reviewOf(user: CoachRecordsUser, today: string, hour: number): Pr
     if (consent.valid && Array.isArray(n.discomfort))
       discomfort[d] = (n.discomfort as { id?: unknown; move?: unknown }[]).map((x) => String(x.move ?? x.id ?? '')).filter(Boolean);
   }
-  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth });
+  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale: await coachLocaleFor(userId) });
 }
 
 /** 주간 리뷰 [확인] — 그 주 카드를 접는다 */
