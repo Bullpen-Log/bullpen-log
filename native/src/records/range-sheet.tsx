@@ -44,9 +44,9 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
         <GlassPress compact c={c}
           accessibilityRole="button" accessibilityLabel="기간 적용" disabled={!valid}
           onPress={() => onApply(draft)}
-          tint={c.action} style={[styles.apply, { opacity: valid ? 1 : 0.45 }]}
+          style={[styles.apply, { opacity: valid ? 1 : 0.45 }]}
         >
-          <Text style={[TYPE.button, { color: c.onAction }]}>적용</Text>
+          <Text style={[TYPE.button, { color: c.link }]}>적용</Text>
         </GlassPress>
       }
     >
@@ -55,10 +55,10 @@ export function RecordsRangeSheet({ initial, today, onClose, onApply, c }: {
           <GlassPress c={c}
             key={key} accessibilityRole="button" accessibilityLabel={`${label} ${draft[key]}`}
             accessibilityState={{ selected: field === key }} onPress={() => setField(key)}
-            radius={RADIUS.inset} tint={field === key ? c.skyTint : undefined} style={styles.field}
+            radius={RADIUS.inset} style={styles.field}
           >
             <Text style={[TYPE.sub, { color: c.muted }]}>{label}</Text>
-            <Text style={[TYPE.body, { color: c.ink, fontWeight: '700' }]}>{draft[key]}</Text>
+            <Text style={[TYPE.body, { color: field === key ? c.link : c.ink, fontWeight: '700' }]}>{draft[key]}</Text>
           </GlassPress>
         ))}
       </View>

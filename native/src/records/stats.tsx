@@ -5,8 +5,7 @@ import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { weekdayKo } from '~/home/plan-model';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { CoachGlassPair } from '~/coach/coach-glass';
-import { TAB_MOTION } from '~/shell/tab-bar-motion';
+import { CoachGlassPair, SMALL_TAB_BAR_CELL } from '~/coach/coach-glass';
 import { GlassPress } from '~/shell/glass-press';
 import Animated, { Easing, FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { RecordsRangeSheet } from './range-sheet';
@@ -76,11 +75,9 @@ export function StatsControls({ today, period, onPeriod, c }: {
   const custom = typeof period !== 'string';
   const periodText = periodLabel(period, today);
   return (
-    <View style={[styles.controls, { backgroundColor: c.page, borderBottomColor: c.line }]}>
-      <View style={styles.controlRow}>
-        <StatsPicker title="기간" label={unbreakable(periodText)} spokenLabel={periodText} selected={custom ? 'custom' : period} options={PERIOD_OPTIONS} c={c}
-          onSelect={value => value === 'custom' ? setPicking(true) : onPeriod(value)} />
-      </View>
+    <View style={styles.controls}>
+      <StatsPicker title="기간" label={unbreakable(periodText)} spokenLabel={periodText} selected={custom ? 'custom' : period} options={PERIOD_OPTIONS} c={c}
+        onSelect={value => value === 'custom' ? setPicking(true) : onPeriod(value)} />
       {picking ? (
         <RecordsRangeSheet initial={range} today={today} c={c} onClose={() => setPicking(false)}
           onApply={(value) => { setPicking(false); onPeriod(value); }} />
@@ -125,7 +122,7 @@ export function RecordsStats({
 
   if (error) {
     return (
-      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} radius={14} soft style={styles.state}>
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="기간 기록 다시 불러오기" onPress={onRetry} radius={14} style={styles.state}>
         <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{error}</Text>
         <Text style={[TYPE.buttonCompact, { color: c.link }]}>다시 불러오기</Text>
       </GlassPress>
@@ -155,7 +152,7 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
   const surface = [styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }];
   const compareEntry = onCompare ? (
     <GlassPress c={c} accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: false }} onPress={onCompare}
-      radius={14} soft style={styles.latest}>
+      radius={14} style={styles.latest}>
       <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>이전 기간과 비교</Text>
       <View style={styles.compareBadge}>
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.ink }]}>비교</Text>
@@ -199,7 +196,7 @@ function OverviewCard({ overview: o, onOpenWorkout, onCompare, c }: {
       ) : null}
       {latest && latestText && onOpenWorkout ? (
         <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
-          onPress={() => onOpenWorkout(latest)} radius={14} soft style={styles.latest}>
+          onPress={() => onOpenWorkout(latest)} radius={14} style={styles.latest}>
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>최근 운동</Text>
           <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>{latestText}</Text>
           <Icon name="chevron-right" size={15} color={c.muted} />
@@ -246,7 +243,7 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <CoachGlassPair c={c} size={showTableToggle ? 'tab-bar' : 'compact'}>
+        <CoachGlassPair clear c={c} size={showTableToggle ? 'small-tab-bar' : 'compact'}>
           <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
             style={[styles.compare, showTableToggle && styles.joinedControl]}>
             {compare ? <Icon name="check" size={14} color={c.link} /> : null}
@@ -385,8 +382,7 @@ function StatsTable({ rows, compare, size, today, metric, c }: {
 }
 
 const styles = StyleSheet.create({
-  controls: { paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth, gap: 6 },
-  controlRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
+  controls: { alignItems: 'flex-start' },
   card: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, gap: 10 },
   empty: { paddingVertical: 8, textAlign: 'center' },
   total: { minHeight: 32, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
@@ -395,7 +391,7 @@ const styles = StyleSheet.create({
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  joinedControl: { minHeight: TAB_MOTION.height },
+  joinedControl: { minHeight: SMALL_TAB_BAR_CELL },
   compare: { minHeight: 44, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10 },
   compareBadge: { paddingHorizontal: 8 },
   legend: { gap: 2 },

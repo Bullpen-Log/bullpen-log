@@ -77,6 +77,8 @@ import { Press } from '~/shell/press';
 import { Icon, type IconName } from '~/shell/icon';
 import { SkyButton } from '~/training/today-start';
 import { DockRowSlot } from '~/coach/dock-room';
+import { useStartGuide } from '~/workout/guide/use-guide';
+import { exerciseGuideItem } from '~/workout/guide/items';
 
 /* 마치기 창을 열 때만 부른다 — 누름 처리 안이지만 린트가 렌더 중 호출로 본다 */
 const nowMs = () => Date.now();
@@ -338,7 +340,18 @@ const tick = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
  * 버티기 타이머(2026-12-08 김민 — 플랭크 같은 시간 운동을 손으로 적지 않게). 누르면 목표 초부터 거꾸로, 다 되면 떨림과 함께 칸에 그 초를 넣고,
  * '그만'은 버틴 만큼 넣는다. 세트 완료는 사람이 누른다. 앱 밖이면 끝에 알림.
  */
-function HoldTimer({ goal, onDone, c }: { goal: number; onDone: (seconds: number) => void; c: Palette }) {
+function HoldTimer({
+  goal,
+  onDone,
+  beforeStart,
+  c,
+}: {
+  goal: number;
+  onDone: (seconds: number) => void;
+  /** 시계를 켜기 전 — 첫 운동 가이드가 시작을 맡으면 true(가이드의 '운동 시작'이 begin 을 부른다) */
+  beforeStart?: (begin: () => void) => boolean;
+  c: Palette;
+}) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const endsAt = startedAt != null ? startedAt + goal * 1000 : null;
@@ -372,9 +385,13 @@ function HoldTimer({ goal, onDone, c }: { goal: number; onDone: (seconds: number
     return (
       <Press
         onPress={() => {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-          setNow(Date.now());
-          setStartedAt(Date.now());
+          const begin = () => {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setNow(Date.now());
+            setStartedAt(Date.now());
+          };
+          if (beforeStart?.(begin)) return;
+          begin();
         }}
         accessibilityRole="button"
         accessibilityLabel={`${goal}초 버티기 타이머 시작`}
@@ -543,13 +560,16 @@ function Run({
   /* 사람이 칸을 바꾸고 아직 남기지 않은 운동 — 나가기 · 마치기 전에 묻는다(적은 값이 말없이 사라지던 것 — 2026-12-08 점검) */
   const [typedFor, setTypedFor] = useState<string | null>(null);
 
+  /* 보던 운동을 되살렸나 — 첫 운동 가이드는 그 뒤에 묻는다(되살리기 전의 첫 운동에 묻거나 들어온 화면 닫기를 쓰지 않게) */
+  const [restored, setRestored] = useState(false);
   /* 다시 켜진 화면이면 보던 운동으로 — 처음 한 번만(그 뒤로는 목록이 바뀌어 번호가 어긋날 수 있다) */
   useEffect(() => {
     AsyncStorage.getItem(atKey(sessionId)).then(
       (id) => {
         const i = id ? exercises.findIndex((e) => e.id === id) : -1;
-        if (i <= 0) return;
+        if (i <= 0) return setRestored(true);
         setAt(i);
+        setRestored(true);
         /* 첫 운동으로 미리 채운 칸을 비우고 그 운동으로 다시 채운다(첫 운동의 무게 · 횟수가 남아 저장되던 것 — 2026-12-08 점검) */
         setWeight('');
         setCount('');
@@ -557,7 +577,7 @@ function Run({
         setField(kgRequired(exercises[i], null) ? 'weight' : 'count');
         setLoadDraft(EMPTY_LOAD_DRAFT);
       },
-      () => undefined
+      () => setRestored(true)
     );
   }, [sessionId, exercises, wUnit]);
 
@@ -565,6 +585,61 @@ function Run({
   useEffect(() => {
     void AsyncStorage.setItem(atKey(sessionId), ex.id).catch(() => undefined);
   }, [sessionId, ex.id]);
+  /*
+   * 첫 운동 가이드(FIRST-EXERCISE-GUIDE r2) — 수행 기록이 없는 운동을 처음 할 때, 그 운동을 하기 전에(세트 · 시계보다 먼저) 가이드를 띄운다.
+   *  - 운동 화면을 처음 열 때(일반 · 프로그램 · 이어 하기 · 앱을 막 켬)와 바꿔 넣은 운동: 그 운동이 지금 할 운동이 된 순간 서버에 묻는다(arrive).
+   *    '운동 시작'은 그대로 이어 하기(세트를 남기지 않는다). 처음 연 운동의 가이드를 닫으면 들어온 화면으로(✕ 와 같다), 바꿔 넣은 운동은 그대로.
+   *  - 다음 운동 · 목록 · 건너뛰기: 옮기기 전에 묻는다(advance). '운동 시작'이면 옮기고, 닫으면 보던 운동 그대로.
+   *  - 세트 완료 · 버티기 시계는 가이드를 띄우지 않는다 — 그 운동의 판정이 아직 오는 중이면 기다렸다(defer) 가이드가 뜨면 하지 않고, 안 뜨면 한 번.
+   *  - 이 판에 이미 세트가 있는 운동은 시작한 운동이라 묻지 않는다. 모르면(연결 없음 · 시간 초과) 막지 않는다. 카드마다 묻지 않는다.
+   */
+  const startGuide = useStartGuide('workout');
+  const guideIds = list.map((e) => e.id).join(',');
+  useEffect(() => {
+    void startGuide.prefetch(list.flatMap((e) => exerciseGuideItem(e)?.key ?? []));
+    // 운동 목록(열쇠)이 바뀔 때만 데운다(판정은 시작하는 순간 서버에 묻는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guideIds]);
+  /* 지금 보고 있는 운동 — 늦게 온 판정이 그새 옮긴 운동 위에 가이드를 띄우거나 지난 동작을 하지 않게(가이드의 isStillValid) */
+  const guideAt = useRef(ex.id);
+  useEffect(() => {
+    guideAt.current = ex.id;
+  });
+  const hasSetsFor = (id: string) => sets.some((x) => x.exerciseId === id);
+  /*
+   * 이 화면에 들어온 뒤 첫 도착의 판정이 끝났나 — 끝나기 전의 도착(처음 열기 · 이어 하기 · 가려져 버린 뒤 다시 묻기)의 가이드를 닫으면 들어온
+   * 화면으로(✕ 와 같다). 그 뒤 도착(바꿔 넣기)의 가이드를 닫으면 그 운동 그대로.
+   */
+  const entrySettled = useRef(false);
+  useEffect(() => {
+    if (!restored) return;
+    if (hasSetsFor(ex.id)) {
+      entrySettled.current = true;
+      return;
+    }
+    const entry = !entrySettled.current;
+    const here = ex.id;
+    startGuide.arrive(exerciseGuideItem(ex), {
+      isStillValid: () => guideAt.current === here,
+      onCancel: entry ? () => consumeOrgReturn() || leave(TRAINING_HOME_HREF) : undefined,
+      onSettled: () => {
+        entrySettled.current = true;
+      },
+    });
+    // 지금 할 운동이 바뀔 때 · 보던 운동을 되살린 뒤 · 화면이 다시 앞에 올 때만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ex.id, restored, startGuide.focusGen]);
+  /** 사람이 다른 운동으로 옮긴다 — 옮길 운동이 처음이면 가이드부터(닫으면 보던 운동 그대로) */
+  const advanceTo = (i: number) => {
+    const target = list[Math.min(list.length - 1, Math.max(0, i))];
+    if (target && target.id !== ex.id && !hasSetsFor(target.id)) {
+      const from = ex.id;
+      if (startGuide.advance(exerciseGuideItem(target), () => goTo(i), { isStillValid: () => guideAt.current === from })) return;
+    }
+    goTo(i);
+  };
+  /** 지금 운동의 수행 동작(세트 완료 · 버티기 시계) — 도착 판정을 기다리는 중이면 미룬다(가이드가 뜨면 하지 않는다) */
+  const afterGuide = (act: () => void) => !hasSetsFor(ex.id) && startGuide.defer(exerciseGuideItem(ex), act);
   /* EX-LOAD01 — 이 운동의 얼린 기록 계약(없으면 옛 서버) · 서버가 밴드 · 섞인 무게를 저장할 수 있는가(스키마 적용 뒤에만) */
   const contract = contractOf(ex);
   const structured = !!loadCapability?.structured;
@@ -876,6 +951,8 @@ function Run({
   const lastKgOk = contract ? showsKg(contract, contract.mode === 'alternative' ? 'mass' : null) : true;
 
   const save = () => {
+    /* 첫 운동 가이드의 판정을 기다리는 중이면 그 뒤로(가이드가 뜨면 남기지 않는다 — 가이드 확인이 세트를 남기지 않게). 고치기는 막지 않는다 */
+    if (!editing && afterGuide(save)) return;
     setError(null);
     /*
      * 빈 칸은 흐린 글로 남긴다 — 흐린 목표대로 했는데 칸마다 + 를 한 번 더 눌러야 했다(2026-12-08 점검 8). 칸을 미리 채우지는 않는다(김민).
@@ -966,6 +1043,9 @@ function Run({
 
     /* 폰에 먼저 담는다 — 신호가 없어도 여기서 끝나고, 보내기는 뒤에서 */
     outbox.add({ sessionId, exerciseId: ex.id, ...entry, recordedAt: fixing?.recordedAt ?? new Date().toISOString() });
+    /* 첫 운동 가이드 — 이 운동은 이제 해 본 운동이다(화면을 나갔다 와도 '처음' 가이드를 다시 띄우지 않게) */
+    const performedKey = exerciseGuideItem(ex)?.key;
+    if (performedKey) startGuide.markPerformed(performedKey);
     /* 프로그램 날, 무게 추천 칸의 처방 마지막 세트 — 아래 자리가 '몇 개 더?' 물음으로 바뀐다 */
     if (!fixing && asksReserve(ex) && setNo === ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
     if (fixing) endEdit();
@@ -1141,7 +1221,7 @@ function Run({
    */
   const targetMet = editIndex < 0 && ex.plannedSets != null && ex.plannedSets > 0 && mine.length >= ex.plannedSets && !extra.has(ex.id);
   const allDone = targetMet && at === list.length - 1;
-  const nextExercise = () => goTo(at + 1);
+  const nextExercise = () => advanceTo(at + 1);
   /* 적고 안 남긴 세트가 있으면 먼저 묻는다 — [남기기]는 그 세트를 담고 멈춘다(마치기는 한 번 더) */
   const askUnsaved = (go: () => void, verb: string) => {
     if (typedFor !== ex.id || editIndex >= 0 || noInput) return go();
@@ -1533,7 +1613,7 @@ function Run({
           <Press
             onPress={() => {
               const i = list.findIndex((e) => e.id === heldSets[0].exerciseId);
-              if (i >= 0 && i !== at) goTo(i);
+              if (i >= 0 && i !== at) advanceTo(i);
             }}
             accessibilityRole="button"
             style={[s.banner, { backgroundColor: c.warnBg, flexDirection: 'row', alignItems: 'center', gap: 8 }]}
@@ -1593,7 +1673,7 @@ function Run({
               <Text style={[s.tag, { color: c.ink, backgroundColor: c.chip }]}>선택</Text>
               <View style={{ flex: 1 }} />
               {at < list.length - 1 ? (
-                <Press onPress={() => goTo(at + 1)} accessibilityRole="button" style={s.textBtn}>
+                <Press onPress={() => advanceTo(at + 1)} accessibilityRole="button" style={s.textBtn}>
                   <Text style={[s.smallBold, { color: c.link }]}>건너뛰기</Text>
                 </Press>
               ) : null}
@@ -1856,6 +1936,7 @@ function Run({
                     key={`${ex.id}:${mine.length}`}
                     goal={noInput ? plannedAmount(ex) || 30 : Number(countHint) || Number(count) || 30}
                     onDone={noInput ? () => undefined : holdDone}
+                    beforeStart={(begin) => afterGuide(begin)}
                     c={c}
                   />
                 ) : null}
@@ -1947,8 +2028,8 @@ function Run({
         busy={busy}
         error={listError}
         onJump={(i) => {
-          goTo(i);
           closeSheet();
+          advanceTo(i);
         }}
         onApply={(ids) => void applyOrder(ids)}
         onClose={() => {
@@ -2009,7 +2090,7 @@ function Run({
               label={at < list.length - 1 ? '이 운동 건너뛰기' : '이 운동 건너뛰고 마치기'}
               onPress={() => {
                 setMenu(false);
-                askUnsaved(() => (at < list.length - 1 ? goTo(at + 1) : openFinishNow()), '건너뛰기');
+                askUnsaved(() => (at < list.length - 1 ? advanceTo(at + 1) : openFinishNow()), '건너뛰기');
               }}
               c={c}
             />
@@ -2092,6 +2173,7 @@ function Run({
           />
         </View>
       </Sheet>
+      {startGuide.element}
     </View>
   );
 }

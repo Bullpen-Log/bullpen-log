@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FOCUS_POINTS } from '@/lib/exercise-meta';
 import { SPACE, usePalette, type Palette } from '~/lib/ui';
@@ -13,6 +13,10 @@ import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { useDockBottom } from '~/coach/dock-room';
+import { useRef, type ComponentRef } from 'react';
+import { GUIDE_A11Y, GUIDE_LABELS } from '@/lib/workout/guide/copy';
+import { useDetailGuide } from '~/workout/guide/use-guide';
+import { drillGuideItem } from '~/workout/guide/items';
 
 /**
  * 드릴 상세(앱 화면, 2026-10-31 드릴 시안 02) — 투구 드릴 목록의 카드 · 메커니즘 실행의 [드릴 상세] · 3D 분석에서 찾은 목록이 연다.
@@ -78,6 +82,10 @@ function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntr
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('drill', item.id, item.favorite);
+  /* 첫 운동 가이드 — 상세를 처음 연 때 한 번 자동으로, 언제든 [가이드 보기]로(FIRST-EXERCISE-GUIDE r1) */
+  /* 메커니즘 실행에서 연 드릴은 그 실행으로 돌아가는 것이 실제 시작 길이다 — 가이드의 '운동 시작'이 그 길로 한 번 간다. 둘러보기 · 분석에서는 '확인'만 */
+  const guide = useDetailGuide(drillGuideItem(item), { start: entry.from === 'mechanics' ? back(entry) : null });
+  const guideBtn = useRef<ComponentRef<typeof Pressable>>(null);
   /* 원래 화면으로 — 훈련은 같은 실행(쌓인 화면 그대로), 분석은 같은 결과(사이의 목록까지 걷고, 없으면 그 결과를 연다). 주소는 정해 둔 모양만 */
   const onReturn =
     entry.from === 'mechanics'
@@ -92,16 +100,29 @@ function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntr
         onBack={back(entry)}
         c={c}
         right={
-          <Press
-            onPress={star.toggle}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={star.on ? `${item.title} 즐겨찾기 해제` : `${item.title} 즐겨찾기 추가`}
-            accessibilityState={{ selected: star.on, busy: star.busy }}
-            style={s.iconBtn}
-          >
-            <Icon name="star" size={22} color={star.on ? '#ff9500' : c.link} fill={star.on ? '#ff9500' : 'none'} />
-          </Press>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable
+              ref={guideBtn}
+              onPress={() => guide.openManual(guideBtn)}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={GUIDE_LABELS.open}
+              accessibilityHint={GUIDE_A11Y.previewHint}
+              style={({ pressed }) => [s.iconBtn, { paddingHorizontal: 8, opacity: pressed ? 0.55 : 1 }]}
+            >
+              <Icon name="book-open" size={22} color={c.link} />
+            </Pressable>
+            <Press
+              onPress={star.toggle}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={star.on ? `${item.title} 즐겨찾기 해제` : `${item.title} 즐겨찾기 추가`}
+              accessibilityState={{ selected: star.on, busy: star.busy }}
+              style={s.iconBtn}
+            >
+              <Icon name="star" size={22} color={star.on ? '#ff9500' : c.link} fill={star.on ? '#ff9500' : 'none'} />
+            </Press>
+          </View>
         }
       />
       <ScrollView contentContainerStyle={[{ padding: SPACE.side, paddingBottom: dockPad, gap: SPACE.gap }, READABLE]}>
@@ -127,6 +148,7 @@ function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntr
         ) : null}
         <DrillDetail item={item} entry={entry} onReturn={onReturn} c={c} />
       </ScrollView>
+      {guide.element}
     </>
   );
 }

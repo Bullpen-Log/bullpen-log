@@ -202,7 +202,7 @@ function CheckRow({ exercise, checked, locked = false, disabled = false, onPress
       accessibilityState={{ checked, disabled: locked || disabled }}
       disabled={locked || disabled}
       onPress={onPress}
-      soft radius={RADIUS.inset} tint={checked && !locked ? c.skyTint : undefined} style={styles.row}
+      radius={RADIUS.inset} style={styles.row}
     >
       <Icon name={checked ? 'circle-check' : 'circle'} size={23} color={locked ? c.muted : c.link} />
       <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, styles.rowText, { color: locked ? c.muted : c.ink }]}>{exercise.title}</Text>

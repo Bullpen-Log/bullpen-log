@@ -8,6 +8,7 @@ import { SPACE, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useDockBottom } from '~/coach/dock-room';
+import { GUIDE_LABELS } from '@/lib/workout/guide/copy';
 
 /** 설정 목록은 현재 값을 보여 주고, 각 항목은 첫 설정과 같은 질문→요약→저장 흐름으로 고친다. */
 type Loaded = { ok: true; initial: TrainingSetupAnswers; hasSetup: boolean; askHand: boolean } | { ok: false; to: string };
@@ -70,6 +71,23 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
             <Icon name="chevron-right" size={16} color={c.muted} />
           </Press>
         ))}
+      </View>
+      {/* 첫 운동 가이드 — 숨긴 가이드를 다시 보거나 자동 표시를 되살린다(FIRST-EXERCISE-GUIDE r1) */}
+      <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={GUIDE_LABELS.settingsRow}
+          accessibilityHint={GUIDE_LABELS.settingsHint}
+          onPress={() => router.push('/training/guides' as Href)}
+          style={st.row}
+        >
+          <Icon name="book-open" size={17} color={c.link} />
+          <View style={st.rowCopy}>
+            <Text style={[st.rowLabel, { color: c.ink }]}>{GUIDE_LABELS.settingsRow}</Text>
+            <Text style={[st.rowHint, { color: c.muted }]}>{GUIDE_LABELS.settingsHint}</Text>
+          </View>
+          <Icon name="chevron-right" size={16} color={c.muted} />
+        </Press>
       </View>
       <View style={[st.note, { backgroundColor: c.skyTint }]}>
         <Icon name="info" size={17} color={c.link} />

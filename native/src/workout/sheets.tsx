@@ -102,7 +102,7 @@ export function Sheet({
         )}
         {description ? <Text style={[st.desc, { color: c.muted }]}>{description}</Text> : null}
       </View>
-      {glassClose ? <CoachGlassButton c={c} icon="x" label="창 닫기" onPress={close} /> : <Press onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={st.close}>
+      {glassClose ? <CoachGlassButton clear c={c} icon="x" label="창 닫기" onPress={close} /> : <Press onPress={close} accessibilityRole="button" accessibilityLabel="닫기" style={st.close}>
         <SymbolView name="xmark.circle.fill" size={28} tintColor={c.muted} />
       </Press>}
     </View>

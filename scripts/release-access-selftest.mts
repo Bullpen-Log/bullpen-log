@@ -268,6 +268,7 @@ const OPEN_MODULES: Record<string, string> = {
   'app-training': "allowFeature('training')",
   'app-training-parts': "allowFeature('training')",
   'app-workout': "allowFeature('training')",
+  'app-guide': "allowFeature('training')",
   workout: "allowFeature('training')",
   warmup: "allowFeature('training')",
   program: "allowFeature('training')",
