@@ -5,8 +5,7 @@ import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { weekdayKo } from '~/home/plan-model';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { CoachGlassPair } from '~/coach/coach-glass';
-import { TAB_MOTION } from '~/shell/tab-bar-motion';
+import { CoachGlassPair, SMALL_TAB_BAR_CELL } from '~/coach/coach-glass';
 import { GlassPress } from '~/shell/glass-press';
 import Animated, { Easing, FadeInDown, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { RecordsRangeSheet } from './range-sheet';
@@ -246,7 +245,7 @@ function TrendCard({ cmp, range, size, today, metric, onMetric, compare, onCompa
     <View style={[styles.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
         <StatsPicker title="지표" label={spec.label} selected={metric} options={STATS_METRICS} onSelect={onMetric} c={c} />
-        <CoachGlassPair c={c} size={showTableToggle ? 'tab-bar' : 'compact'}>
+        <CoachGlassPair c={c} size={showTableToggle ? 'small-tab-bar' : 'compact'}>
           <Press accessibilityRole="switch" accessibilityLabel="이전 기간과 비교" accessibilityState={{ checked: compare }} onPress={() => onCompare(!compare)}
             style={[styles.compare, showTableToggle && styles.joinedControl]}>
             {compare ? <Icon name="check" size={14} color={c.link} /> : null}
@@ -395,7 +394,7 @@ const styles = StyleSheet.create({
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  joinedControl: { minHeight: TAB_MOTION.height },
+  joinedControl: { minHeight: SMALL_TAB_BAR_CELL },
   compare: { minHeight: 44, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 10 },
   compareBadge: { paddingHorizontal: 8 },
   legend: { gap: 2 },

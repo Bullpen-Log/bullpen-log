@@ -1,7 +1,7 @@
 import { ActionButton } from '~/shell/action-button';
 import { type Href } from 'expo-router';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,14 +10,12 @@ import { shiftDateKey } from '@/lib/pitch-stats';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { fadeIn } from '~/shell/motion';
 import { calendarLabelColor } from '~/shell/calendar-colors';
 import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
-import { MenuButton } from '~/shell/menu-button';
 import { Press } from '~/shell/press';
-import { CoachGlassFace, CoachGlassPair } from '~/coach/coach-glass';
+import { CoachGlassFace } from '~/coach/coach-glass';
 import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
@@ -33,6 +31,7 @@ import { loadMe } from '~/pitch/api';
 import { sessionEpoch } from '~/lib/rpc';
 import { RecordsStats, StatsControls } from './stats';
 import { useRecordsPull } from './pull-refresh';
+import { RecordsSearchHeader } from './search-header';
 import { filterAfterWorkoutSave, pitchEntryCategory, recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
 import { PastWorkoutSheet } from './past-workout-sheet';
 
@@ -127,7 +126,6 @@ export function RecordsTab({
   /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pastFor, setPastFor] = useState<string | null>(null);
-  const searchInput = useRef<ComponentRef<typeof TextInput>>(null);
   const active = useTabActive();
   const [wasActive, setWasActive] = useState(active);
   if (active !== wasActive) {
@@ -135,7 +133,6 @@ export function RecordsTab({
     if (!active) setView('calendar');
   }
   const reduceMotion = useReducedMotion();
-  const searchExpansion = useSharedValue(0);
   const viewOpacity = useSharedValue(1);
   const layout = reduceMotion ? undefined : calendarLayout;
   const monthTransition = reduceMotion ? undefined
@@ -143,15 +140,6 @@ export function RecordsTab({
     : calendarJump?.direction === 1 ? monthFromRight
     : monthIn;
   const viewAnimation = useAnimatedStyle(() => ({ opacity: viewOpacity.get() }));
-  const searchAnimation = useAnimatedStyle(() => ({
-    width: `${searchExpansion.get() * 100}%`,
-    opacity: searchExpansion.get(),
-  }));
-  useEffect(() => {
-    searchExpansion.set(withTiming(searchOpen ? 1 : 0, { duration: reduceMotion ? 0 : 210, easing: Easing.out(Easing.cubic) }));
-    if (searchOpen) searchInput.current?.focus();
-  }, [reduceMotion, searchExpansion, searchOpen]);
-  useEffect(() => { if (!active) searchInput.current?.blur(); }, [active]);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   /* 가리킨 기록 하나 — 그 줄로 굴려 잠시 칠한다(같은 기록도 다시 가리키면 다시 굴린다) */
   const [focus, setFocus] = useState<{ id: string } | null>(null);
@@ -416,70 +404,37 @@ export function RecordsTab({
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 12 }}>
-      <View style={[styles.header, READABLE_WIDE]}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.55} style={[TYPE.title, styles.headerTitle, { color: c.ink }]}>기록</Text>
-        <View style={styles.searchSlot}>
-          <Animated.View accessibilityElementsHidden={!searchOpen} importantForAccessibility={searchOpen ? 'auto' : 'no-hide-descendants'} pointerEvents={searchOpen ? 'auto' : 'none'} style={[styles.search, { backgroundColor: c.card, borderColor: c.line }, searchAnimation]}>
-              <TextInput
-                ref={searchInput}
-                editable={searchOpen}
-                value={query}
-                onChangeText={(value) => {
-                  setQuery(value);
-                  setExpandedRecord(null);
-                }}
-                placeholder="기록 검색"
-                placeholderTextColor={c.muted}
-                accessibilityLabel="기록 검색"
-                returnKeyType="search"
-                clearButtonMode="while-editing"
-                style={[styles.searchInput, { color: c.ink }]}
-              />
-          </Animated.View>
-        </View>
-        <CoachGlassPair c={c} size="tab-bar">
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={searchOpen ? '찾기 닫기' : '기록 찾기'}
-            accessibilityState={{ expanded: searchOpen }}
-            onPress={() => {
-              if (searchOpen) {
-                Keyboard.dismiss();
-                setQuery('');
-              }
-              setExpandedRecord(null);
-              /* 통계에는 기록 목록이 없다 — 찾기는 캘린더의 찾기 칸으로(기간 · 지표 · 비교는 그대로 둔다) */
-              if (view === 'stats') {
-                setView('calendar');
-                setSearchOpen(true);
-                return;
-              }
-              setSearchOpen(!searchOpen);
-            }}
-            style={styles.iconBtn}
-          >
-            <Icon name={searchOpen ? 'x' : 'search'} size={20} color={searchOpen ? c.link : c.ink} />
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={`${nextViewLabel} 보기`}
-            onPress={() => {
-              if (searchOpen) {
-                Keyboard.dismiss();
-                setSearchOpen(false);
-                setQuery('');
-              }
-              setView(showingCalendar ? 'stats' : 'calendar');
-            }}
-            style={styles.viewButton}
-          >
-            <Animated.View key={view} entering={reduceMotion ? undefined : fadeIn} style={styles.viewPill}>
-              <Text maxFontSizeMultiplier={1.45} style={[styles.viewLabel, { color: c.link }]}>{nextViewLabel}</Text>
-            </Animated.View>
-          </Press>
-        </CoachGlassPair>
-        {!sharedHeader && <MenuButton />}
-      </View>
+      <RecordsSearchHeader
+        c={c}
+        active={active}
+        open={searchOpen}
+        query={query}
+        nextView={nextViewLabel}
+        showMenu={!sharedHeader}
+        onToggleSearch={() => {
+          setExpandedRecord(null);
+          if (searchOpen) {
+            Keyboard.dismiss();
+            setQuery('');
+          } else {
+            // Search the calendar list while preserving the selected statistics settings.
+            setView('calendar');
+          }
+          setSearchOpen(!searchOpen);
+        }}
+        onChangeQuery={(value) => {
+          setQuery(value);
+          setExpandedRecord(null);
+        }}
+        onToggleView={() => {
+          if (searchOpen) {
+            Keyboard.dismiss();
+            setSearchOpen(false);
+            setQuery('');
+          }
+          setView(showingCalendar ? 'stats' : 'calendar');
+        }}
+      />
       {view === 'stats' ? (
         <View style={[styles.statsBar, READABLE_WIDE]}>
           <StatsControls
@@ -729,15 +684,6 @@ function RecordsLoading({ color }: { color: string }) {
 }
 
 const styles = StyleSheet.create({
-  iconBtn: { width: TAB_MOTION.height, minHeight: TAB_MOTION.height, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: SPACE.side },
-  viewButton: { minWidth: TAB_MOTION.height, minHeight: TAB_MOTION.height, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
-  viewPill: { minHeight: 30, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  viewLabel: TYPE.buttonCompact,
-  headerTitle: { flexShrink: 0 },
-  searchSlot: { flex: 1, minWidth: 0, alignItems: 'flex-end' },
-  search: { overflow: 'hidden', height: 40, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, justifyContent: 'center' },
-  searchInput: { fontSize: 16, minHeight: 38, paddingHorizontal: 10 },
   scrollBody: { flex: 1 },
   content: { paddingHorizontal: SPACE.side, gap: SPACE.gap },
   refreshIndicator: { position: 'absolute', top: 11, alignSelf: 'center', zIndex: 1 },
