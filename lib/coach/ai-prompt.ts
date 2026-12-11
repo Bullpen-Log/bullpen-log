@@ -297,6 +297,14 @@ const COMMA_ORDER_RE = new RegExp(String.raw`던져(?=\s*,(?!\s*${CLOSE_Q}))`, '
 const TODAY_FORM_RE = new RegExp(`던지(?:죠|지요|지)${END}`, 'g');
 /** 지난 기록에도 나오는 권하기 낱말 — 마디가 지난 꼴로 끝나면 지난 기록 */
 const SOFT_RE = /던지면|던지는 게|던질 수|던지기|던지(?:라|자)고|추천|정도로|까지만/g;
+/** 상한 꼴 — '80구를 넘기지 마' · '80구 넘지 않게' · '80구 이내로'는 80구까지 던져도 된다는 말이다 */
+const CEIL_KO_RE = /(?:넘기지|넘지|넘어가지|초과하지)\s*(?:마|말|않)|이내로|이하로|(?:넘게|넘겨서?|초과해서?|이상)\s*(?:던지면|하면|던져서는|던지는\s*건)\s*(?:안\s*(?:돼|되|됩)|곤란|위험)/;
+/** 공 수 뒤의 하자는 말 — '오늘은 80구 가자' · '80구까지 채우자' */
+const KO_GO_RE = /\d+\s*(?:구|개)\s*(?:까지\s*)?(?:가자|갑시다|가요|가\s*보자|가\s*봐요|가\s*볼까요?|하자|합시다|해\s*보자|채우자|채워요|채워\s*봐요)/g;
+/** 동사 없이 오늘의 공 수만 — '오늘은 80구.' · '오늘 투구는 80구예요' */
+const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:투구(?:는|수는|\s*수는)?\s*)?)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
+/** 막는 말 · 조심하라는 말 */
+const NEG_KO_RE = /(?:던지|하)지\s*(?:마|말|않)|(?:던지면|하면)\s*안\s*(?:돼|되|됩)|금지|피하(?:세요|자|는\s*게)|피해|무리(?:예요|야|입니다|에요|다|일)|위험해|너무\s*많/;
 /** 실제로 던졌거나 남긴 일 — 늘 지난 기록이다 */
 const DONE_RE = /던졌|남겼/;
 /** 마디 끝의 지난 꼴 — '많이 했어도 오늘 60구 던져'의 '했어도'처럼 끝이 아니면 지난 일이 아니다 */
@@ -322,8 +330,10 @@ const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
 const tailOf = (t: string) => t.replace(/[\s.!?~…,'"’”」』]+$/u, '');
 
 /** 문장 하나가 오늘 범위(max)를 넘는 공 수를 권하나 */
-function recommendsOver(sentence: string, max: number): boolean {
-  const s = sentence.replace(EMOJI_RE, '').trimEnd();
+type PitchVerdict = 'cap' | 'over' | null;
+function recommendsOver(sentence: string, max: number): PitchVerdict {
+  /* 던졌 · 남겼 뒤에서 마디를 끊는다 — '어제 40구 던졌으니까 오늘은 80구 던져요'의 앞 마디만 지난 일이다(2026-12-11) */
+  const s = sentence.replace(EMOJI_RE, '').trimEnd().replace(/((?:던졌|남겼)[가-힣]*)\s+(?=\S)/g, '$1, ');
   const cs: { text: string; start: number; end: number }[] = [];
   let at = 0;
   for (const m of s.matchAll(new RegExp(`,(?!\\s*${CLOSE_Q})`, 'g'))) {
@@ -362,6 +372,11 @@ function recommendsOver(sentence: string, max: number): boolean {
     if (today[i]) order[i] = true;
   }
   for (const m of s.matchAll(SOFT_RE)) soft[clauseAt(m.index)] = true;
+  for (const m of s.matchAll(KO_GO_RE)) order[clauseAt(m.index)] = true;
+  /* 넘기지 마 · 넘지 않게 · 이내로 · 넘게 던지면 안 돼 — 그 수까지는 된다는 상한 말(권하기의 한 꼴) */
+  const ceil = cs.map((c) => CEIL_KO_RE.test(c.text));
+  /* 막는 말 · 조심하라는 말('80구는 던지지 마' · '던지면 안 돼' · '무리예요')은 권하기가 아니다 — 상한 꼴이 아니면 */
+  const neg = cs.map((c, i) => !ceil[i] && NEG_KO_RE.test(c.text));
   const memo = new Map<number, boolean>();
   /** 그 마디가 오늘의 권하기가 아닌가(지난 기록 · 다른 날의 정한 일) */
   const settled = (i: number): boolean => {
@@ -382,31 +397,130 @@ function recommendsOver(sentence: string, max: number): boolean {
     return v;
   };
   const live = cs.map((_, i) => !settled(i));
-  const asks = cs.map((_, i) => (order[i] || soft[i]) && live[i]);
-  if (!asks.some(Boolean)) return false;
   const nums = (i: number) => [...cs[i].text.matchAll(PITCH_NUM_RE)].map((m) => Number(m[1]));
-  const own = cs.flatMap((_, i) => (asks[i] ? nums(i) : []));
-  const counts = own.length ? own : cs.flatMap((_, i) => (live[i] ? nums(i) : []));
-  return counts.some((n) => n > max);
+  const over = (i: number) => nums(i).some((n) => n > max);
+  const asks = cs.map((_, i) => (order[i] || soft[i] || ceil[i]) && live[i] && !neg[i]);
+  if (asks.some(Boolean)) {
+    /* 공 수는 권하기 마디의 것 — 권하기 마디에 수가 없으면 지난 일이 아닌 모든 마디(막는 말 마디는 빼고) */
+    const own = cs.flatMap((_, i) => (asks[i] && nums(i).length ? [i] : []));
+    const from = own.length ? own : cs.flatMap((_, i) => (live[i] && !neg[i] ? [i] : []));
+    const bad = from.filter(over);
+    if (bad.length) return bad.every((i) => ceil[i] && !order[i] && !soft[i]) ? 'cap' : 'over';
+    return null;
+  }
+  /* 동사 없이 오늘의 공 수만 말한 마디('오늘은 80구.') — 권하기로 본다(조심 쪽). 되짚는 말('60구 던지자 팔꿈치가 아팠다니')은 동사가 있어 여기 오지 않는다 */
+  return cs.some((c, i) => live[i] && KO_BARE_RE.test(c.text) && over(i)) ? 'over' : null;
 }
-const PITCH_NUM_RE = /(\d{1,3})\s*(?:구|개)/g;
+/** 공 수 — 'N구 · N개'. '개월 · 구간 · 구속'은 공 수가 아니다 */
+const PITCH_NUM_RE = /(?<![\d.])(\d{1,5})\s*(?:구(?![간역속])|개(?!월))/g;
+
+/*
+ * 공 수 글을 숫자로(2026-12-11 COACH-AUDIT-FIX 1) — 판정에만 쓴다(답 글은 그대로). 전각 숫자는 NFKC 로, 영어 수 낱말('eighty' · 'sixty-five' ·
+ * 'a hundred') · 일본어 한자 수(八十 · 百) · 한국어 수(팔십 구 · 여든 개 · 아흔다섯 개)는 공 수 단위 앞에서만 숫자로 바꾼다. 한국어 한자어는 십 · 백이 든 것만
+ * (단 한 자 '이 · 오 · 구'는 다른 낱말에도 흔해서).
+ */
+const EN_SMALL: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const EN_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const EN_WORD = `(?:${[...Object.keys(EN_SMALL), ...Object.keys(EN_TENS), 'hundred'].join('|')})`;
+const EN_NUM_RUN = new RegExp(`\\b(?:a[\\s-]+(?=hundred\\b))?${EN_WORD}\\b(?:[\\s-]+(?:and[\\s-]+)?${EN_WORD}\\b)*`, 'gi');
+function enNumber(run: string): number {
+  let n = 0;
+  for (const t of run.toLowerCase().split(/[\s-]+/)) {
+    if (t === 'a') n = Math.max(n, 1);
+    else if (t === 'hundred') n = (n || 1) * 100;
+    else if (t in EN_SMALL) n += EN_SMALL[t];
+    else if (t in EN_TENS) n += EN_TENS[t];
+  }
+  return n;
+}
+const JA_DIGIT: Record<string, number> = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const JA_NUM_RUN = /[〇一二三四五六七八九十百]+(?=\s*(?:球|投))/g;
+function jaNumber(run: string): number {
+  let total = 0;
+  let cur = 0;
+  for (const ch of run) {
+    if (ch === '百') (total += (cur || 1) * 100), (cur = 0);
+    else if (ch === '十') (total += (cur || 1) * 10), (cur = 0);
+    else cur = cur * 10 + JA_DIGIT[ch];
+  }
+  return total + cur;
+}
+const KO_SINO: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+const KO_TENS: Record<string, number> = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
+const KO_ONES: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 석: 3, 넷: 4, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
+const KO_D = '[일이삼사오육칠팔구]';
+const KO_SINO_RUN = `${KO_D}?백(?:${KO_D.replace('일', '')}?십)?${KO_D}?|${KO_D.replace('일', '')}?십${KO_D}?`;
+const KO_NATIVE_RUN = `(?:백\\s*)?(?:(?:${Object.keys(KO_TENS).join('|')})(?:${Object.keys(KO_ONES).join('|')})?|(?:${Object.keys(KO_ONES).join('|')}))`;
+const KO_NUM_RUN = new RegExp(`(?<![가-힣])(${KO_SINO_RUN}|${KO_NATIVE_RUN})\\s*(구(?![간역속])|개(?!월))`, 'g');
+function koNumber(run: string): number {
+  const t = run.replace(/\s+/g, '');
+  if (/십|백/.test(t) && /^[일이삼사오육칠팔구십백]+$/.test(t)) {
+    let total = 0;
+    let cur = 0;
+    for (const ch of t) {
+      if (ch === '백') (total += (cur || 1) * 100), (cur = 0);
+      else if (ch === '십') (total += (cur || 1) * 10), (cur = 0);
+      else cur = KO_SINO[ch];
+    }
+    return total + cur;
+  }
+  let n = 0;
+  let rest = t;
+  if (rest.startsWith('백')) (n += 100), (rest = rest.slice(1));
+  for (const [w, v] of Object.entries(KO_TENS)) if (rest.startsWith(w)) (n += v), (rest = rest.slice(w.length));
+  if (rest && rest in KO_ONES) n += KO_ONES[rest];
+  return n;
+}
+/** 판정용 글 — 공 수를 숫자로 */
+/* 세트 합 — 'N sets of M (pitches)' · 'M구씩 N세트' · 'N세트 M구' · 'M球をNセット' · 'N×M球'은 N×M 으로 센다(반복 · 시간 · 거리 단위는 빼고) */
+const NOT_PITCH = String.raw`(?!\s*(?:reps?|repetitions?|seconds?|secs?|minutes?|mins?|yards?|feet|ft|meters?|m\b|kg|lbs?|%|초|분|회\s*반복|미터|피트|秒|分|回\s*繰|メートル|フィート))`;
+const PRODUCTS: [RegExp, (a: number, b: number, unit: string) => string][] = [
+  [new RegExp(String.raw`(?<![\d.])(\d{1,3})\s*(?:sets?|rounds?|groups?)\s+of\s+(\d{1,4})${NOT_PITCH}(?:\s*(pitches|pitch|throws))?`, 'gi'), (a, b) => `${a * b} pitches`],
+  [/(?<![\d.])(\d{1,4})\s*(pitches|pitch|throws)\s*[x×]\s*(\d{1,3})(?!\d)/gi, (a, b) => `${a * b} pitches`],
+  [/(?<![\d.])(\d{1,3})\s*[x×]\s*(\d{1,4})\s*(pitches|pitch|throws|구|개|球)/gi, (a, b, u) => `${a * b}${/^[a-z]/i.test(u) ? ' pitches' : u}`],
+  [/(?<![\d.])(\d{1,4})\s*(?:구|개)\s*씩\s*(\d{1,2})\s*(?:세트|번|회|묶음)/g, (a, b) => `${a * b}구`],
+  [/(?<![\d.])(\d{1,2})\s*(?:세트|묶음)\s*(?:[x×]\s*)?(\d{1,4})\s*(?:구|개)(?:\s*씩)?/g, (a, b) => `${a * b}구`],
+  [/(?<![\d.])(\d{1,4})\s*球\s*(?:を|×|x)?\s*(\d{1,2})\s*(?:セット|回)/g, (a, b) => `${a * b}球`],
+  [/(?<![\d.])(\d{1,2})\s*セット\s*(?:×|x)?\s*(\d{1,4})\s*球/g, (a, b) => `${a * b}球`],
+];
+export function countText(reply: string): string {
+  let t = reply
+    .normalize('NFKC')
+    .replace(EN_NUM_RUN, (m) => String(enNumber(m)))
+    .replace(JA_NUM_RUN, (m) => String(jaNumber(m)))
+    .replace(KO_NUM_RUN, (_m, run: string, unit: string) => `${koNumber(run)}${unit}`)
+    /* 천 단위 쉼표 — '1,000 pitches' · '1,000구' */
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+  for (const [re, total] of PRODUCTS)
+    t = t.replace(re, (...m: unknown[]) => {
+      const nums = (m.slice(1, -2) as (string | undefined)[]).filter((x) => x != null && /^\d+$/.test(x)).map(Number);
+      const unit = (m.slice(1, -2) as (string | undefined)[]).find((x) => x != null && !/^\d+$/.test(x)) ?? '';
+      return total(nums[0], nums[1], unit);
+    });
+  return t;
+}
 
 /**
  * 공 수 안전장치가 바꿔 넣는 정해진 문장 — 저장된 말투로(2026-12-10). 존댓말은 예전 글 그대로다. 앱이 정한 까닭(멈춘 까닭 · 오늘 계획 까닭)은 다른 화면과
  * 같이 쓰는 안내라 끝맺음을 고치지 않고 그대로 싣는다 — 반말 답에서는 그것이 앱 안내임이 보이게 '앱 안내:'를 붙인다. 숫자 · 경고는 두 말투가 같다.
  */
-const GUARD_TEXT: Record<Speech, { noConsent: string; notToday: (why: string) => string; game: (cap: number | null) => string; range: (lo: number, hi: number) => string }> = {
+const GUARD_TEXT: Record<Speech, { noConsent: string; notToday: (why: string) => string; game: (cap: number | null) => string; range: (lo: number, hi: number) => string; cap: (hi: number) => string }> = {
   polite: {
     noConsent: '건강정보 동의가 없어서 오늘 던질 공 수는 말씀드리기 어려워요.',
     notToday: (why) => `오늘은 공 수를 정해 드리지 않는 날이에요. ${why}`.trim(),
     game: (cap) => `오늘은 경기가 공 수를 정해요.${cap != null ? ` 하루 한도 ${cap}구는 넘기지 말아 주세요.` : ''}`,
     range: (lo, hi) => `오늘 앱이 계산한 투구는 ${lo}~${hi}구예요. 그 안에서 던져 주세요.`,
+    cap: (hi) => `오늘 앱이 정한 상한은 ${hi}구예요. ${hi}구를 넘기지 마세요.`,
   },
   casual: {
     noConsent: '건강정보 동의가 없어서 오늘 던질 공 수는 말해 주기 어려워.',
     notToday: (why) => `오늘은 공 수를 정하지 않는 날이야.${why ? ` 앱 안내: ${why}` : ''}`,
     game: (cap) => `오늘은 경기가 공 수를 정해.${cap != null ? ` 하루 한도 ${cap}구는 넘기지 마.` : ''}`,
     range: (lo, hi) => `오늘 앱이 계산한 투구는 ${lo}~${hi}구야. 그 안에서 던져.`,
+    cap: (hi) => `오늘 앱이 정한 상한은 ${hi}구야. ${hi}구를 넘기지 마.`,
   },
 };
 
@@ -428,12 +542,14 @@ const GUARD_TEXT_L10N: Record<'en' | 'ja', typeof GUARD_TEXT> = {
       notToday: () => 'Today isn’t a day for a pitch count. Check today’s plan in the app.',
       game: (cap) => `Today the game sets your pitch count.${cap != null ? ` Don’t go over your daily limit of ${cap} pitches.` : ''}`,
       range: (lo, hi) => `The app’s pitch count for today is ${lo}–${hi}. Stay within that range.`,
+      cap: (hi) => `The app’s limit for today is ${hi} pitches. Please don’t go over ${hi}.`,
     },
     casual: {
       noConsent: 'No health info consent, so I can’t give you a pitch count today.',
       notToday: () => 'No pitch count today. Check today’s plan in the app.',
       game: (cap) => `The game decides your count today.${cap != null ? ` Don’t go past ${cap}.` : ''}`,
       range: (lo, hi) => `Today’s range from the app is ${lo}–${hi} pitches. Stay inside it.`,
+      cap: (hi) => `Today’s limit from the app is ${hi} pitches. Don’t go over ${hi}.`,
     },
   },
   ja: {
@@ -442,41 +558,68 @@ const GUARD_TEXT_L10N: Record<'en' | 'ja', typeof GUARD_TEXT> = {
       notToday: () => '今日は投球数を決めない日です。アプリで今日の予定を確認してください。',
       game: (cap) => `今日は試合が投球数を決めます。${cap != null ? `1日の上限${cap}球は超えないでください。` : ''}`,
       range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球です。その範囲で投げてください。`,
+      cap: (hi) => `アプリが決めた今日の上限は${hi}球です。${hi}球を超えないでください。`,
     },
     casual: {
       noConsent: '健康情報の同意がないから、今日の投球数は言えないよ。',
       notToday: () => '今日は投球数を決めない日だよ。アプリで今日の予定を見てね。',
       game: (cap) => `今日は試合が投球数を決めるよ。${cap != null ? `1日の上限${cap}球は超えないで。` : ''}`,
       range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球だよ。その範囲で投げよう。`,
+      cap: (hi) => `アプリが決めた今日の上限は${hi}球だよ。${hi}球は超えないでね。`,
     },
   },
 };
 
 /*
- * 영어 · 일본어 답의 공 수 판정(2026-12-11) — 한국어 판정(recommendsOver)보다 거칠다: 문장마다 앞으로 던지라는 말(명령 · 권함 · 허락 · 계획)과
- * 공 수가 함께 있고, 던졌다는 지난 일이 아니고, 지난 날만 말한 문장이 아니고, 일반 지식(프로 선발은 보통 …)이 아니면 권하기로 본다.
+ * 영어 · 일본어 답의 공 수 판정 — 마디(쉼표 · 세미콜론 · and/but/so · ので/けど · 던진 말 뒤)마다 본다(2026-12-11 COACH-AUDIT-FIX 1).
+ * 마디 차례: 던졌다는 지난 일 → 지난 날 · 일반 지식(앞 마디의 때를 물려받되, 하라는 꼴 마디는 오늘) → 상한 꼴('don't go over 80' · 'no more than 90' ·
+ * '80球を超えない')은 그 수까지 된다는 권하기 → 막는 말('don't throw 80' · 'never' · '投げないで')은 권하기가 아니다 → 권하는 말이 있으면 권하기.
  */
-const EN_COUNT = /(\d{1,3})\s*(?:pitches|pitch|throws)\b/gi;
-const EN_ASK = /\b(?:throw|pitch|go|aim|stick|keep|cap|limit|stop at|work up|build up|up to|max(?:imum)?|can|could|should|may|will|let's|let us|plan(?:ned)?|decided|recommend(?:ed)?|suggest(?:ed)?|target)\b|'ll\b/i;
+const EN_COUNT = /(?<![\d.])(\d{1,5})\s*(?:pitches|pitch|throws)\b|\bthrow(?:ing)?\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|up\s+to\s+|between\s+)?(\d{1,5})(?:\s*(?:to|-|–|~|and)\s*(\d{1,5}))?\b(?!\s*(?:%|percent|mph|km|kph|min|minutes?|secs?|seconds?|reps?|sets?|days?|hours?|feet|ft|yards?|meters?|m\b))/gi;
+const EN_ASK = /\b(?:throw|pitch|go|aim|stick|keep|cap|limit|stop at|work up|build up|up to|max(?:imum)?|can|could|should|may|will|let's|let us|plan(?:ned)?|decided|recommend(?:ed)?|suggest(?:ed)?|target|try)\b|'ll\b/i;
+const EN_ORDER = /^\s*(?:(?:so|then|now|today|tonight|ok(?:ay)?|and|just)\b[\s,]*)*(?:throw|pitch|go|aim|stick|keep|cap|limit|work|build|let's|let us|try)\b/i;
 const EN_DONE = /\b(?:threw|pitched|thrown|logged|tossed)\b/i;
 const EN_PAST_DAY = /\byesterday\b|\blast (?:week|time|bullpen|game|outing|session|start)\b|\b\d+ days? ago\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bearlier\b/i;
 const EN_TODAY = /\btoday\b|\btonight\b|\bnow\b|\bthis (?:session|bullpen)\b/i;
 const EN_GENERIC = /\b(?:usually|typically|on average|most pitchers|pros?\b|professional|major league|mlb|npb|kbo)\b/i;
-const JA_COUNT = /(\d{1,3})\s*(?:球|投)/g;
-const JA_ASK = /投げ(?:て|よう|ましょう|ろ|ても|られ|る)|まで|程度|くらい|ぐらい|目安|上限|以内|にしよう|にしましょう|に抑え|ことにし|予定/;
+/** 상한만 말하는 꼴 — 'don't go over 80' · 'no more than 90' · 'at most' · 'stay under'. 'up to 80'은 그만큼 던지라는 권하기(EN_ASK) */
+const EN_CEIL = /\b(?:(?:don'?t|do not|never|not|shouldn'?t|should not|mustn'?t|must not)\s+(?:go\s+|get\s+|throw\s+)?(?:over|above|beyond|past|exceed|more than)|no more than|not more than|at most|max(?:imum)?(?:\s+of)?|cap(?:ped)?\s+(?:it\s+)?at|limit(?:ed)?\s+(?:it\s+|yourself\s+)?to|stay (?:under|below|within)|keep it (?:under|below))\b/i;
+const EN_NEG = /\b(?:don'?t|do not|never|not|no|avoid|without|skip|shouldn'?t|should not|can'?t|cannot|won'?t|must not|mustn'?t|too many|too much|risky|unsafe)\b/i;
+const EN_SPLIT = /[,;:]|\s+(?:and|but|so|then|because|since|while)\s+(?!\d)|\s+[-–—]\s+/i;
+const JA_COUNT = /(?<![\d.])(\d{1,5})\s*(?:球|投)/g;
+const JA_ASK = /投げ(?:て|よう|ましょう|ろ|ても|られ|る)|まで|程度|くらい|ぐらい|目安|上限|以内|にしよう|にしましょう|に抑え|ことにし|予定|(?:いき|行き|やり)ましょう|(?:いこ|行こ|やろ)う/;
+const JA_ORDER = /投げ(?:よう|ましょう|ろ|てください|て(?:みよう|みましょう))/;
 const JA_DONE = /投げた|投げました|投げていた|投げてい(?:ます|る)|記録し(?:た|ました)/;
 const JA_PAST_DAY = /昨日|おととい|一昨日|先日|前回|この前|先週|\d+日前|[月火水木金土日]曜/;
 const JA_TODAY = /今日|本日|今から|今すぐ|この後/;
 const JA_GENERIC = /一般的|普通は|プロ|メジャー|平均/;
-function l10nAsksOver(sentence: string, max: number, ja: boolean): boolean {
-  const s = sentence.replace(EMOJI_RE, '');
-  const [count, ask, done, pastDay, today, generic] = ja
-    ? [JA_COUNT, JA_ASK, JA_DONE, JA_PAST_DAY, JA_TODAY, JA_GENERIC]
-    : [EN_COUNT, EN_ASK, EN_DONE, EN_PAST_DAY, EN_TODAY, EN_GENERIC];
-  const nums = [...s.matchAll(count)].map((m) => Number(m[1]));
-  if (!nums.some((n) => n > max) || !ask.test(s) || done.test(s)) return false;
-  if ((pastDay.test(s) || generic.test(s)) && !today.test(s)) return false;
-  return true;
+/** 상한만 말하는 꼴 — '80球を超えない' · '以内' · '上限'. 'まで投げよう'는 권하기 */
+const JA_CEIL = /超えない|越えない|超えず|越えず|超えては|以内|以下|上限|に抑え/;
+const JA_NEG = /ない|ません|禁止|避け|やめ|控え|無理|危険|多すぎ/;
+const JA_SPLIT = /[、，,;；]|(?<=投げた|投げました|記録した|記録しました)(?:ので|から|けど|けれど|が)?/;
+function l10nAsksOver(sentence: string, max: number, ja: boolean): PitchVerdict {
+  const [count, ask, order, done, pastDay, today, generic, ceil, neg, split] = ja
+    ? [JA_COUNT, JA_ASK, JA_ORDER, JA_DONE, JA_PAST_DAY, JA_TODAY, JA_GENERIC, JA_CEIL, JA_NEG, JA_SPLIT]
+    : [EN_COUNT, EN_ASK, EN_ORDER, EN_DONE, EN_PAST_DAY, EN_TODAY, EN_GENERIC, EN_CEIL, EN_NEG, EN_SPLIT];
+  let time: 'today' | 'other' | null = null;
+  let verdict: PitchVerdict = null;
+  for (const c of sentence.replace(EMOJI_RE, '').split(new RegExp(split.source, ja ? 'g' : 'gi'))) {
+    if (!c || !c.trim()) continue;
+    const own = today.test(c) ? 'today' : pastDay.test(c) || generic.test(c) ? 'other' : null;
+    time = own ?? (order.test(c) ? 'today' : time);
+    /* 범위('40 to 80')는 위 끝까지 센다 */
+    const nums = [...c.matchAll(count)].flatMap((m) => m.slice(1).filter((x) => x != null).map(Number));
+    if (!nums.some((n) => n > max)) continue;
+    if (done.test(c) || time === 'other') continue;
+    if (ceil.test(c)) {
+      verdict = 'cap';
+      continue;
+    }
+    if (neg.test(c)) continue;
+    /* 권하는 말 — 또는 동사 없이 오늘의 공 수만 말한 마디('Today: 80 pitches')도 조심 쪽으로 권하기로 본다 */
+    if (ask.test(c) || time === 'today') return 'over';
+  }
+  return verdict;
 }
 
 /**
@@ -494,14 +637,19 @@ export function guardPitchReply(
   const allowed = p !== 'no-consent' && p.throwing && !p.stop;
   const max = allowed ? Math.min(p.max ?? Infinity, p.cap ?? Infinity) : 0;
   /* 세 판정 모두 본다 — 설정과 다른 언어로 답이 와도 막는다 */
-  const bad =
-    reply.split(/(?<=[.?!])\s+|\n+/).some((s) => recommendsOver(s, max) || l10nAsksOver(s, max, false)) ||
-    reply.split(/(?<=[。！？!?])\s*|\n+/).some((s) => l10nAsksOver(s, max, true));
-  if (!bad) return null;
+  const text = countText(reply);
+  const verdicts = [
+    ...text.split(/(?<=[.?!])\s+|\n+/).flatMap((s) => [recommendsOver(s, max), l10nAsksOver(s, max, false)]),
+    ...text.split(/(?<=[。！？!?])\s*|\n+/).map((s) => l10nAsksOver(s, max, true)),
+  ];
+  if (!verdicts.some(Boolean)) return null;
+  /* 상한만 말한 문장('80구는 넘기지 마')만 걸렸으면 상한만 말한다 — 앱 범위를 새로 권하지 않는다 */
+  const capOnly = !verdicts.includes('over');
   const t = locale === 'en' || locale === 'ja' ? GUARD_TEXT_L10N[locale][speech] : GUARD_TEXT[speech];
   if (p === 'no-consent') return t.noConsent;
   if (!allowed) return t.notToday(p.stop ?? p.reason);
   if (p.max == null) return t.game(p.cap);
+  if (capOnly) return t.cap(Math.min(p.max, p.cap ?? Infinity));
   return t.range(p.min ?? Math.round(p.max * 0.7), Math.min(p.max, p.cap ?? Infinity));
 }
 
