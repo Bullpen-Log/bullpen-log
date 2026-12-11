@@ -4,14 +4,14 @@ Status: written by Claude; GPT receipt not yet confirmed. Delivery only — not 
 
 - Branch / worktree: `codex/coach-audit-fix-dec11` at `/Users/yuno/.codex/worktrees/coach-audit-fix-dec11/bullpen-log`
 - Base: `d596ac4c` (fresh `origin/main`; audited `e0747ec8` + 7 non-coach files)
-- **Frozen product candidate: `260ea8736221a8096b85cdb0508812a62d7188af`** (all code + tests). Commits on top of it are docs only (this note and the ledger).
-- Commits since base: `d49f7414`, `3bb2b879`, `69793193`, `3fd37a26`, `0b3c35f5`, `3a07f32b`, `185adcfb`, `81872252`, `260ea873`.
+- **Frozen product candidate: `3fcda6e7d5752f72776b3f1b55fa63c3ef2c604b`** (all code + tests; supersedes `260ea873`, see the follow-up section). Commits on top of it are docs only (this note and the ledger).
+- Commits since base: `d49f7414`, `3bb2b879`, `69793193`, `3fd37a26`, `0b3c35f5`, `3a07f32b`, `185adcfb`, `81872252`, `260ea873`, `989e4712` (docs), `3fcda6e7`.
 - Item table with RED → GREEN evidence per item and the owner decisions: `docs/work-orders/coach-audit-fix-dec11-ledger.md`.
 - Nothing pushed, deployed, or applied to any live DB. Only synthetic accounts, isolated PGlite, socket-only local Postgres 17, a loopback/fake provider, and fake push.
 
 ## Migration (not applied)
 
-`prisma/migrations/20261211150000_coach_audit_fix/migration.sql` — `CoachLog.grantId TEXT`, `CoachMessage.author TEXT`, `locale TEXT`, `register TEXT`; all nullable, additive, no backfill, no new table (existing table grants apply). It sorts after the production-applied `20261211120000_coach_proactive_nudges`. Rollback: `prisma/rollbacks/20261211150000_coach_audit_fix.sql`. `scripts/coach-notify-db-selftest.mts` applies base + nudges + every later migration in isolation, compares with the schema, and runs the rollback on a separate DB. Deploying `main` with this commit applies it through `prisma migrate deploy`; take the backup and notify Kim Min first.
+`prisma/migrations/20261211150000_coach_audit_fix/migration.sql` (sha256 `7ea822541ef2ca171967926cc79caa212573f2e7315ab36ed9bd1fa8923e650b`, git blob `579872513571018f4f2d1e6a11f989eb4f6e4d12`; previously `29c58d15dbceeae4afe91a3912a94e452f87b3e5893c2840adf5c46f0b347b49` — only the trailing blank line was removed, SQL identical) — `CoachLog.grantId TEXT`, `CoachMessage.author TEXT`, `locale TEXT`, `register TEXT`; all nullable, additive, no backfill, no new table (existing table grants apply). It sorts after the production-applied `20261211120000_coach_proactive_nudges`. Rollback: `prisma/rollbacks/20261211150000_coach_audit_fix.sql`. `scripts/coach-notify-db-selftest.mts` applies base + nudges + every later migration in isolation, compares with the schema, and runs the rollback on a separate DB. Deploying `main` with this commit applies it through `prisma migrate deploy`; take the backup and notify Kim Min first.
 
 ## Dispositions 1–28 (all implemented; fixture deltas per item in the ledger)
 
@@ -30,12 +30,12 @@ Status: written by Claude; GPT receipt not yet confirmed. Delivery only — not 
 | 11 | Card execution: prepare outside (no writes) → one fenced transaction (lock, message/grant/card/today recheck, tx-only write, date recheck, done mark) → after-commit effects. Manual server actions use the same tx-only cores via `runTxOp`. No project-wide Prisma transaction scope. |
 | 12 | 30-day boundary everywhere (read, replay, prune under lock); revived topics revalidated. |
 | 13 | Turn/send deadlines including auth and context awaits; consent re-checked in the SDK fetch adapter right before dispatch, bounded by the deadline; allowlisted model/tool names in logs; SDK log level off. |
-| 14 | Japanese declared (`native/app.json` locales + `native/locales/ja.json`, `CFBundleDisplayName シンカー`); server-locale fallback keyed by owner. **Needs a native binary** (Info.plist); everything else in this delivery is JS (OTA-eligible). |
+| 14 | Account captured at operation start (`native/src/coach/owner-gate.ts`); coach-chat `openInitial`, `agree`, the settings `onStyle` handler, and the settings load effect/`saveStyle` write locale, coach and UI results only when that account is still current, tagged with the start account. Japanese declared (`native/app.json` locales + `native/locales/ja.json`, `CFBundleDisplayName シンカー`); server-locale fallback keyed by owner. **Needs a native binary** (Info.plist); everything else in this delivery is JS (OTA-eligible). |
 | 15 | Notification send: facts/plan prep → final gate → single-SQL `lastLook` (prefs, style, status, owned tokens, clock) → transport → inbox only after a real send. |
 | 16 | First actually-quiet instant used as expiry. |
 | 17 | Confirmed habit separate from offers; keyed offer; `habit-stale` with fresh view. |
 | 18 | Distinct workout days; week in fingerprint; comparison dates in the link. |
-| 19 | Cache epoch; consent-less responses store no text; in-flight load/send dropped after clearance; the chat screen never draws a cached transcript before the server confirms current consent/generation, a failed verification clears it (topic + retry kept), and foreground return re-verifies. |
+| 19 | Cache epoch; consent-less responses store no text; in-flight load/send dropped after clearance; the chat screen never draws a cached transcript before the server confirms current consent/generation; a network failure or an authoritative non-missing rejection clears that thread's transcript and consent view (topic + draft kept); foreground return re-verifies. |
 | 20 | Settings-only cancellations reopen. |
 | 21 | Kang start reminder expires at local midnight (D21). |
 | 22 | due/dueAt fence at claim. |
@@ -69,13 +69,22 @@ Static: root `tsc --noEmit` 0 errors; root `eslint` on all changed files 0 probl
 
 HEAD `260ea873`, working tree clean (`frozen/summary.txt`), all exit 0: coach-audit-send 99 (PGlite) · coach-first-reply-send 1330 · coach-l10n-send 655 · coach-card-ops 331 · GPT voice + independent-author 83/83 · coach-audit-pg (real Pg 17, same HEAD) 105.
 
+## Follow-up after GPT's final 260ea873 results (2026-12-11)
+
+- #14 integration gap: the four call sites (`coach-chat.tsx` 348 · 589 · 718 and `settings-content.tsx` 68 in `260ea873`) passed the live `dockShellNow().owner` after an RPC await. Now each operation captures `ownerGate(shellOwner)` before its first await, returns without writing when `still()` is false, and tags with `gate.from`. `saveStyle` got the same gate (it also wrote coach/UI after an await). `onStyle(style, from)` carries the source account; the coach-chat handler applies it only when `from` is the current account.
+- #19: `loadThread`'s authoritative non-missing rejection (e.g. `activeCoach` false → `{ ok: false, missing: false }`, and the legacy shape without `missing`) now clears that thread's shown transcript/consent view like a network failure; selection, draft and the server's reason stay. Success and deleted-thread recovery unchanged.
+- New regression `scripts/native-coach-wiring-selftest.mts` (native loader): extracts the real functions from the two source files with the TypeScript AST and runs them against a switchable shell owner and manually resolved RPC promises. RED on `260ea873`: 13 failures (A's locale tagged with B and B's UI written, all four sites). GREEN: 36 checks, including A→A still applying, and the `loadThread` cases success / authoritative rejection / legacy rejection / deleted thread / network failure.
+- `git diff --check d596ac4c HEAD` clean (trailing blank lines removed from `lib/armcare/routine-op.ts` and the migration).
+- Reruns on `3fcda6e7` (all exit 0): native-coach-wiring 36 · native-coach-chat 82 · native-coach-l10n 250 · native-coach-dock 148 · native-coach-thread-store 66 · native-push-intent 22 · coach-notify-db 191 (migration chain + rollback with the rewritten file) · armcare-routine-db 38 · coach-card-ops 331 · coach-audit-send 99 · GPT native-coach-cache-discard 6/6 · native-intents 4/4 · native-push-events-v2 11/11 · native-push-shell 6/6. Root `tsc` 0 errors; native `tsc` 0; native lint only the pre-existing `match-rail.tsx` warning. Server code other than the whitespace in `routine-op.ts` is unchanged since `260ea873`, so the server/GPT server fixtures from that run stand.
+- Manual → habit fallback when no typed date clock exists is kept as disclosed.
+
 ## Genuinely unverified
 
 - Real provider output quality (D8 matrix not run; `--live` is for GPT).
 - Physical iOS: cold-start tap routing, push permission revoke/rotation against real APNs/Expo, Kang banner touch, offline reopen of the chat sheet, VoiceOver of the dock label; Expo returning an installation token while notifications are denied (legacy reconcile).
 - Production Supabase pooler behaviour under the card transaction (only isolated Pg17 socket servers and PGlite).
 - `scripts/training-selftest.mts` end to end (needs a live DB; only its 15 source-text checks repointed to `lib/training/today-plan.ts` were run).
-- The #19 native checks are source-level (no rendered screen); they were confirmed RED against the base version of `coach-chat.tsx`.
+- The #14/#19 native checks run extracted functions with stubbed React state (no rendered screen or device); they were confirmed RED before the fix.
 - No simulator, Metro, or local native build was run (project rule).
 
 ## Rulings (Claude, within the order)
