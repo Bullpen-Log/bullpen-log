@@ -574,7 +574,7 @@ export function RecordsTab({
                 onRetry={() => void refresh()}
                 /* 최근 운동 — opens the exact saved workout through the existing Records flow (Calendar day, that record expanded) */
                 onOpenWorkout={detailOpen ? (latest) => openRecordsAt(recordsIntent({ date: latest.date, category: 'training', recordId: latest.id })) : null}
-                onOpenDay={(date, category) => openRecordsAt(recordsIntent({ date, category }))}
+                onOpenDay={(date, category, recordId) => openRecordsAt(recordsIntent({ date, category, recordId }))}
                 exercise={exercise}
                 priorExercise={priorExercise}
                 onExerciseRetry={() => setExerciseRetry((n) => n + 1)}
