@@ -49,7 +49,7 @@ import { HEALTH_PURPOSE, healthCutoffOf, historyFloorOf } from '@/lib/health-con
 import { COACH_AI_CONSENT_V, COACH_AI_PURPOSE, coachAiConsentCopy, coachAiConsentRecordVersion, coachAiGrantId, type CoachAiConsentCopy } from '@/lib/coach/ai-consent';
 import { AI_MIN_AGE, aiBlockText, aiGate, capUsdOf, type AiGate } from '@/lib/coach/ai-gate';
 import { costMicroOf } from '@/lib/coach/ai-price';
-import { ageBandOf, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
+import { ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
@@ -793,9 +793,11 @@ export async function sendCoachMessage(
   const said0 = turn.ok ? scrubCodes(scrubNames(turn.reply)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
   const safeReply = turn.ok ? guardPitchReply(said0, context.pitch, voiceAtStart.speech, locale) : null;
-  const reply = safeReply ?? said0;
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply ? cards : [];
+  /* 카드 말은 실제로 남은 카드와 맞아야 한다(감사 2) — 고쳐 쓰게 해도 틀리면 그 상태에 맞는 정해진 글(이 마디의 말투 · 언어) */
+  const claimOff = turn.ok && !safeReply && cardClaimVerdict(said0, kept, locale) !== 'ok';
+  const reply = claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0);
   const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
     if (!(await stillAllowed(tx))) return null;

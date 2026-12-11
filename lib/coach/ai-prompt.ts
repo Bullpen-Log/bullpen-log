@@ -192,6 +192,83 @@ const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|っ�
 export const claimsCard = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
   CLAIMS_CARD_KO.test(reply) || (locale !== 'ko' && (CLAIMS_CARD_EN.test(reply) || CLAIMS_CARD_JA.test(reply)));
 
+/*
+ * 카드 말과 남은 카드 맞추기(2026-12-11 COACH-AUDIT-FIX 2) — 보내는 마디의 카드는 모두 제안(눌러야 바뀜) · 여는 카드라, '바꿔 뒀어요' ·
+ * "I've updated" · '変更しました' 같은 이미 바꿨다는 말은 늘 틀린 말이다. 카드를 말했는데 남은 카드가 없거나, 말한 주제(일정 · 오늘 운동 · 목표 …)의
+ * 카드가 남지 않았으면 그것도 틀린 말이다. 한 번 고쳐 쓰게 하고(lib/coach/ai.ts), 그래도 틀리면 그 상태에 맞는 정해진 글로 바꾼다.
+ */
+const APPLIED_KO =
+  /(?:바꿔|옮겨|저장해|넣어|추가해|지워|빼|변경해|등록해|반영해|적용해|수정해|정리해)\s*(?:두었|뒀|놨|놓았|드렸|줬|놨어|뒀어)|(?:바꿨|옮겼|저장했|추가했|지웠|뺐|변경했|등록했|반영했|적용했|수정했)(?:어요|어|습니다|다|고|으니|어서)?|(?:바뀌었|바뀌었어|반영됐|저장됐|적용됐|변경됐|옮겨졌)/;
+const APPLIED_EN =
+  /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+|already\s+|gone ahead and\s+|went ahead and\s+)?(?:updated|changed|moved|rescheduled|saved|added|removed|deleted|applied|logged|swapped|replaced|cancell?ed|scheduled|recorded|set up)\b|\b(?:your|the)\s+(?:schedule|plan|workout|calendar|goal|log|settings|routine|program|session|week)\s+(?:has been|have been|is now|was|is)\s+(?:updated|changed|moved|saved|set|applied|rescheduled|logged|added)\b/i;
+const APPLIED_JA = /(?:変更|移動|保存|追加|削除|登録|反映|更新|適用|記録)(?:しました|しておきました|しときました|したよ|済み|されました)|(?:変え|移し|入れ|消し)(?:ました|ておきました|といたよ|たよ)/;
+/** 이미 바꿨다 · 저장했다는 말인가 */
+export const claimsApplied = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
+  APPLIED_KO.test(reply) || (locale !== 'ko' && (APPLIED_EN.test(reply) || APPLIED_JA.test(reply)));
+/** 카드 주제 — 카드를 말한 문장이 이 낱말을 쓰면 그 주제의 카드가 남아 있어야 한다 */
+const CLAIM_TOPIC: Record<string, RegExp> = {
+  schedule: /일정|스케줄|달력|캘린더|이번\s*주|schedule|calendar|this week|予定|スケジュール|カレンダー|今週/i,
+  workout: /오늘\s*운동|운동\s*메뉴|workout|training session|トレーニング|メニュー/i,
+  goal: /목표|\bgoal|目標/i,
+  pitch: /투구\s*기록|pitch(?:ing)? log|投球記録/i,
+  checkin: /체크인|check-?in|チェックイン/i,
+  armcare: /암케어|arm ?care|アームケア/i,
+  program: /프로그램|program|プログラム/i,
+  settings: /설정|settings|設定/i,
+};
+const TOOL_TOPIC: Record<string, string[]> = {
+  change_week: ['schedule'],
+  change_today: ['workout'],
+  goal: ['goal'],
+  draft_pitch_log: ['pitch'],
+  calendar: ['schedule'],
+  throw_plan: ['checkin', 'schedule'],
+  training_settings: ['settings', 'workout'],
+  armcare_today: ['armcare'],
+  program_day: ['program', 'workout'],
+};
+const SCREEN_TOPIC: Record<string, string[]> = {
+  checkin: ['checkin'],
+  training: ['workout'],
+  armcare: ['armcare'],
+  mechanics: ['workout'],
+  calendar: ['schedule'],
+  programs: ['program'],
+  settings: ['settings'],
+};
+export type ClaimCard = { tool: string; open?: { kind: string; screen?: string } };
+const topicsOf = (c: ClaimCard) => (c.open?.kind === 'screen' && c.open.screen ? (SCREEN_TOPIC[c.open.screen] ?? []) : c.open?.kind === 'log' ? ['pitch'] : (TOOL_TOPIC[c.tool] ?? []));
+/** 답의 카드 말이 남은 카드와 맞나 — 'ok' · 'no-card'(카드를 말했는데 없음) · 'applied'(이미 바꿨다는 말) · 'wrong-card'(말한 주제의 카드가 없음) */
+export function cardClaimVerdict(reply: string, cards: readonly ClaimCard[], locale: CoachLocale = DEFAULT_COACH_LOCALE): 'ok' | 'no-card' | 'applied' | 'wrong-card' {
+  const sentences = reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
+  if (sentences.some((x) => claimsApplied(x, locale))) return 'applied';
+  const claiming = sentences.filter((x) => claimsCard(x, locale));
+  if (!claiming.length) return 'ok';
+  if (!cards.length) return 'no-card';
+  const have = new Set(cards.flatMap(topicsOf));
+  for (const x of claiming) {
+    const said = Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
+    if (said.length && !said.some((k) => have.has(k))) return 'wrong-card';
+  }
+  return 'ok';
+}
+/** 고쳐 써도 틀린 카드 말의 정해진 답 — 카드가 남았으면 눌러야 바뀐다는 말, 없으면 못 만들었다는 말 */
+const CLAIM_FALLBACK: Record<CoachLocale, Record<Speech, Record<'cards' | 'none', string>>> = {
+  ko: {
+    polite: { cards: '아래 카드를 확인해 주세요. 카드를 누르기 전에는 아무것도 바뀌지 않아요.', none: '이번에는 바꾸기 카드를 만들지 못했어요. 원하는 것을 한 번 더 말해 주세요.' },
+    casual: { cards: '아래 카드를 확인해 줘. 카드를 누르기 전에는 아무것도 안 바뀌어.', none: '이번에는 바꾸기 카드를 못 만들었어. 원하는 걸 한 번 더 말해 줘.' },
+  },
+  en: {
+    polite: { cards: 'Please review the card below. Nothing changes until you tap it.', none: 'I couldn’t make a change card this time. Please tell me again what you’d like.' },
+    casual: { cards: 'Check the card below. Nothing changes until you tap it.', none: 'Couldn’t make a change card this time. Tell me again what you want.' },
+  },
+  ja: {
+    polite: { cards: '下のカードを確認してください。カードを押すまでは何も変わりません。', none: '今回は変更カードを作れませんでした。もう一度、希望を教えてください。' },
+    casual: { cards: '下のカードを確認してね。カードを押すまでは何も変わらないよ。', none: '今回は変更カードを作れなかった。もう一度、希望を教えて。' },
+  },
+};
+export const claimFallback = (hasCards: boolean, speech: Speech = 'polite', locale: CoachLocale = DEFAULT_COACH_LOCALE) => CLAIM_FALLBACK[locale][speech][hasCards ? 'cards' : 'none'];
+
 export function scrubCodes(text: string): string {
   return text
     .replace(CODE_RE, (_, w: string, j?: string) => {

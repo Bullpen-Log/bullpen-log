@@ -1,6 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { COACH_SYSTEM_BLOCK, claimsCard } from '@/lib/coach/ai-prompt';
+import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
@@ -44,7 +44,11 @@ export const MAX_TOOL_ROUNDS = 3;
 const TURN_BUDGET_MS = 30_000;
 
 /** 도구 실행기 — 읽기는 글로 돌려주고, 바꾸기는 카드를 모으고 결과 글을 돌려준다(lib/coach/tools.ts) */
-export type Toolbox = { run(name: string, input: unknown): Promise<{ text: string; error?: boolean }> };
+export type Toolbox = {
+  run(name: string, input: unknown): Promise<{ text: string; error?: boolean }>;
+  /** 지금까지 모인 카드(이번 마디) — 카드 말을 맞춰 보는 데 쓴다. 없으면 바꾸기 도구가 성공한 수로 어림 */
+  cards?(): readonly ClaimCard[];
+};
 
 export type ChatLine = { role: 'user' | 'coach'; text: string };
 
@@ -110,8 +114,9 @@ export async function chatTurn(
   let earlier = '';
   /* 글 없이 끝난 응답은 한 번만 다시 묻는다(같은 요청 — 실제 호출 11-20 에 생각만 하고 글 없이 끝난 일이 36상황 중 3) */
   let retried = false;
-  /* 이번 마디에 카드가 생겼나 — 카드 없이 '카드를 만들었어요'라고 쓰면 한 번 다시 묻는다(실제 호출 11-20 AP) */
-  let carded = false;
+  /* 이번 마디에 생긴 카드 — 카드 말이 남은 카드와 다르면(없는 카드 · 이미 바꿨다는 말 · 다른 카드) 한 번 다시 묻는다(실제 호출 11-20 AP).
+     도구가 꺼진 마지막 되돌기에서도 고쳐 쓰게 한다(2026-12-11 감사 2) — 그래도 틀리면 보내기가 정해진 글로 바꾼다 */
+  const made: ClaimCard[] = [];
   let nudged = false;
   /* 욕 · 욕처럼 들리는 말 — 한 번만 다시 쓰게 한다 */
   let cleaned = false;
@@ -163,7 +168,7 @@ export async function chatTurn(
               console.error('[coach-ai] tool failed:', u.name, e instanceof Error ? e.message : String(e));
               return { text: '지금은 읽지 못했다.', error: true };
             });
-            if (WRITE_NAMES.has(u.name) && !o.error) carded = true;
+            if (WRITE_NAMES.has(u.name) && !o.error) made.push({ tool: u.name });
             return { type: 'tool_result' as const, tool_use_id: u.id, content: o.text, ...(o.error ? { is_error: true } : {}) };
           })
         );
@@ -188,11 +193,16 @@ export async function chatTurn(
         messages.push({ role: 'user', content: '[앱] 방금 답에 욕이나 욕처럼 들리는 말이 있었다. 같은 뜻 · 같은 세기 · 같은 말투로, 욕 없이 다시 답한다.' });
         continue;
       }
-      if (reply && !carded && !nudged && !last && claimsCard(reply, locale)) {
+      if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale) !== 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
         /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */
-        messages.push({ role: 'user', content: '[앱] 카드는 바꾸기 도구를 불러야 생긴다. 방금 답은 도구를 부르지 않아 카드가 없다. 필요하면 지금 도구를 부르고, 아니면 카드 말을 빼고 다시 답한다.' });
+        messages.push({
+          role: 'user',
+          content: last
+            ? '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.'
+            : '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 필요하면 지금 도구를 부르고, 아니면 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.',
+        });
         continue;
       }
       if (!reply) {

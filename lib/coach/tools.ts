@@ -295,5 +295,6 @@ export function toolboxOf(s: ToolSession): Toolbox {
       if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
       return { text: cardMadeText(card) };
     },
+    cards: () => s.cards,
   };
 }
