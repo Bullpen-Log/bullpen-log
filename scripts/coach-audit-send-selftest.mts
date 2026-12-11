@@ -146,6 +146,8 @@ const replyOf = (r: SendResult) => ('reply' in r ? r.reply : null);
 const blockedOf = (r: SendResult) => ('blocked' in r ? r.blocked : null);
 const cardsOf = (r: SendResult) => ('cards' in r ? r.cards : []);
 const FINE = { shoulder: '정상', elbow: '정상', condition: 7, sleepQuality: 4, throwPlan: null };
+const { CALENDAR_KINDS } = await import('@/lib/coach/tool-defs');
+const CAL_KIND = (CALENDAR_KINDS as readonly string[])[0];
 
 /* ─── 2) 카드 말은 남은 카드와 맞아야 한다 ─── */
 if (run('claims')) {
@@ -384,6 +386,78 @@ if (run('replay')) {
     const main = await mainOf('ko');
     const row = await db.coachThread.findUnique({ where: { id: main }, select: { title: true, lastActiveAt: true } });
     check(row?.title !== '옛 주제 제목', `12c: 지난 주제 제목이 메인에 남지 않음 — '${row?.title}'`);
+  }
+}
+
+/* ─── 11) 카드 · 목표 실행과 AI 끄기 — 같은 잠금 · 한 번만 · 끈 뒤 되살아나지 않음 ─── */
+if (run('cards')) {
+  const cardMsg = async (lang: string, step: MockStep) => {
+    const main = await mainOf(lang);
+    provider.reset();
+    provider.queue(step, { kind: 'text', text: '아래 카드를 확인해 주세요.' });
+    const r = await send(lang, '카드 만들어 줘', main);
+    const m = await db.coachMessage.findFirst({ where: { role: 'coach', requestId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { id: true } });
+    return { r, messageId: m?.id ?? '', cardId: cardsOf(r)[0]?.id ?? '' };
+  };
+  /* 달력 카드는 지금 출시 정책상 대표관리자 계정만 연다 — 지어낸 계정을 그 역할로 */
+  const asAdmin = async (id: string) => {
+    await db.user.update({ where: { id }, data: { role: 'ADMIN' } });
+    await asUser(id);
+  };
+  const goalStep: MockStep = { kind: 'tool', name: 'goal', input: { kind: 'set', what: '착지 균형', trigger: '불펜', checkOn: shiftDateKey(today, 3) } };
+  const calStep: MockStep = { kind: 'tool', name: 'calendar', input: { kind: 'add', date: shiftDateKey(today, 2), eventKind: CAL_KIND, title: '연습경기', time: '18:00', newDate: null } };
+  /* 11a) 목표 카드를 누르는 도중 AI 를 끄면 목표가 다시 생기지 않는다 */
+  {
+    const id = await seedAthlete({ checkin: FINE });
+    const { messageId, cardId } = await cardMsg('ko', goalStep);
+    check(!!cardId, '11a: 목표 카드가 만들어짐(전제)');
+    barriers.push({ model: 'coachMessage', op: 'findFirst', after: true, run: async () => void (await A.revokeCoachAi()) });
+    const r = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
+    check((await db.coachGoal.count({ where: { userId: id } })) === 0, `11a: 끈 뒤 목표가 남지 않음 — ${JSON.stringify(r)}`);
+    check('error' in r, `11a: 실행은 막힌 결과 — ${JSON.stringify(r)}`);
+  }
+  /* 11b) 옛 목표 단추([정하기])도 같다 */
+  {
+    const id = await seedAthlete({ checkin: FINE });
+    const main = await mainOf('ko');
+    const m = await db.coachMessage.create({
+      data: { userId: id, threadId: main, role: 'coach', text: '목표를 정해 볼까요?', goal: { kind: 'set', what: '착지 균형', trigger: null, checkOn: shiftDateKey(today, 3) } },
+      select: { id: true },
+    });
+    barriers.push({ model: 'coachMessage', op: 'findFirst', after: true, run: async () => void (await A.revokeCoachAi()) });
+    const r = await A.applyCoachGoal(m.id).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
+    check((await db.coachGoal.count({ where: { userId: id } })) === 0, `11b: 옛 목표 단추 — 끈 뒤 목표가 남지 않음 ${JSON.stringify(r)}`);
+  }
+  /* 11c) 같은 카드를 두 번 동시에 눌러도 한 번만 실행 */
+  {
+    const id = await seedAthlete({ checkin: FINE });
+    await asAdmin(id);
+    const { messageId, cardId } = await cardMsg('ko', calStep);
+    check(!!cardId, `11c: 달력 카드가 만들어짐(전제) ${JSON.stringify(provider.requests[1]?.body.messages.at(-1)?.content).slice(0, 300)}`);
+    let other: unknown = null;
+    barriers.push({ model: 'coachMessage', op: 'findFirst', after: true, run: async () => void (other = await A.applyCoachCard(messageId, cardId)) });
+    const r = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
+    check((await db.calendarEvent.count({ where: { userId: id } })) === 1, `11c: 일정은 하나 — ${await db.calendarEvent.count({ where: { userId: id } })} · ${JSON.stringify(r)} · ${JSON.stringify(other)}`);
+  }
+  /* 11d) 실행이 먼저 이기면 선수가 누른 일정은 남고, 그 사이 AI 를 끄면 대화 · 카드 표시는 되살아나지 않는다(던지지 않음) */
+  {
+    const id = await seedAthlete({ checkin: FINE });
+    await asAdmin(id);
+    const { messageId, cardId } = await cardMsg('ko', calStep);
+    barriers.push({ model: 'calendarEvent', op: 'create', after: true, run: async () => void (await A.revokeCoachAi()) });
+    const r = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
+    check(!('error' in r && /throw/.test(String((r as { error: string }).error))), `11d: 끈 뒤 끝내기가 던지지 않음 — ${JSON.stringify(r)}`);
+    check((await db.calendarEvent.count({ where: { userId: id } })) === 1, '11d: 선수가 누른 일정은 남음');
+    check((await db.coachMessage.count({ where: { userId: id } })) === 0 && (await db.coachGoal.count({ where: { userId: id } })) === 0, '11d: 대화 · 목표는 되살아나지 않음');
+  }
+  /* 11e) 끈 뒤에 누르면 실행하지 않는다 */
+  {
+    const id = await seedAthlete({ checkin: FINE });
+    await asAdmin(id);
+    const { messageId, cardId } = await cardMsg('ko', calStep);
+    await A.revokeCoachAi();
+    const r = await A.applyCoachCard(messageId, cardId);
+    check('error' in r && (await db.calendarEvent.count({ where: { userId: id } })) === 0, `11e: 끈 뒤 누름은 실행 없음 — ${JSON.stringify(r)}`);
   }
 }
 

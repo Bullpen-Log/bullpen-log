@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record';
 import {
   adoptLooseMessages,
@@ -97,6 +98,8 @@ import { planReasonLines, readDailyPlan } from '@/lib/report/daily-plan';
  */
 
 const KEEP_DAYS = 30;
+/** 카드 누르기를 잡아 두는 시간 — 실행이 멈췄으면 이 뒤에 다시 누를 수 있다 */
+const CARD_CLAIM_HOLD_MS = 120_000;
 const MAX_TEXT = 500;
 /*
  * 앱 문구(오류 · 막힘 · 안내)는 lib/coach/server-copy.ts 에서 언어대로(2026-12-11) — 지운 대화(gone) · 지운 뒤 늦게 끝난 보내기(cleared, 2026-12-09 R2 —
@@ -881,17 +884,17 @@ export async function loadCoachGoal(): Promise<{ ok: true; card: GoalCard | null
  * 목표 제안 실행 — 옛 목표 카드(applyCoachGoal)와 코치 카드(applyCoachCard)가 같이 쓴다. 제안은 서버에 둔 마디에서 읽은 것만 온다.
  * 지금 목표를 정한 뒤로 지난 제안(옛 '그만두기' · 옛 목표)은 새 목표를 덮지 않는다(둘 다 실제 시각). 날이 지났으면 다시 거른다.
  */
-async function applyGoalOffer(userId: string, offer: GoalOffer, offeredAt: Date, locale: CoachLocale): Promise<{ ok: true } | { error: string }> {
-  const current = await prisma.coachGoal.findUnique({ where: { userId }, select: { setAt: true } });
+async function applyGoalOffer(db: Prisma.TransactionClient, userId: string, offer: GoalOffer, offeredAt: Date, locale: CoachLocale): Promise<{ ok: true } | { error: string }> {
+  const current = await db.coachGoal.findUnique({ where: { userId }, select: { setAt: true } });
   if (current && offeredAt < current.setAt) return { error: copyOf('staleOffer', locale) };
   const today = toDateKey(appNow());
   const p = sanitizeGoal(offer, today);
   if (!p) return { error: copyOf('checkDayPassed', locale) };
   if (p.kind === 'drop') {
-    await prisma.coachGoal.updateMany({ where: { userId, status: 'open' }, data: { status: 'dropped', answeredAt: new Date() } });
+    await db.coachGoal.updateMany({ where: { userId, status: 'open' }, data: { status: 'dropped', answeredAt: new Date() } });
   } else {
     const data = { ...goalData(goalFromProposal(p, today)), setAt: new Date(), answeredAt: null };
-    await prisma.coachGoal.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+    await db.coachGoal.upsert({ where: { userId }, create: { userId, ...data }, update: data });
   }
   return { ok: true };
 }
@@ -902,13 +905,23 @@ export async function applyCoachGoal(messageId: unknown): Promise<{ ok: true } |
   const locale = await localeFor(user.id);
   if (!(await activeCoach(user))) return { error: copyOf('notStarted', locale) };
   if (typeof messageId !== 'string') return { error: copyOf('tapAgain', locale) };
-  const m = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { goal: true, createdAt: true } });
-  const offer = m?.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null;
-  if (!offer) return { error: copyOf('offerMissing', locale) };
-  if (offer.applied) return { ok: true };
-  const r = await applyGoalOffer(user.id, offer, m!.createdAt, locale);
+  const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { goal: true } });
+  if (!pre?.goal || typeof pre.goal !== 'object') return { error: copyOf('offerMissing', locale) };
+  /* 목표는 AI 코치 자료 — 마디 다시 읽기 · 동의 확인 · 목표 쓰기 · 적용 표시를 AI 끄기와 같은 잠금 안에서 한 번에(2026-12-11 감사 11).
+     끄기가 먼저면 마디가 없어 막히고, 이것이 먼저면 끄기가 뒤에 목표를 지운다 — 끈 뒤에 목표가 되살아나지 않는다 */
+  const r = await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { goal: true, createdAt: true } });
+    const offer = m?.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null;
+    if (!m || !offer) return { error: copyOf('offerMissing', locale) };
+    if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale) };
+    if (offer.applied) return { ok: true as const };
+    const done = await applyGoalOffer(tx, user.id, offer, m.createdAt, locale);
+    if ('error' in done) return done;
+    await tx.coachMessage.update({ where: { id: messageId }, data: { goal: { ...offer, applied: true } } });
+    return done;
+  });
   if ('error' in r) return r;
-  await prisma.coachMessage.update({ where: { id: messageId }, data: { goal: { ...offer, applied: true } } });
   revalidatePath('/coach');
   return { ok: true };
 }
@@ -956,26 +969,70 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
   const locale = await localeFor(user.id);
   if (!(await activeCoach(user))) return { error: copyOf('notStarted', locale) };
   if (typeof messageId !== 'string' || typeof cardId !== 'string') return { error: copyOf('tapAgain', locale) };
-  const m = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true, createdAt: true } });
-  const cards = readCards(m?.act);
-  const card = cards?.find((c) => c.id === cardId);
-  if (!m || !cards || !card) return { error: copyOf('cardMissing', locale) };
-  if (card.done) return { ok: true };
-  if (card.open) return { error: copyOf('openCardInApp', locale) };
-  if (!cardDayOk(card.tool, toDateKey(m.createdAt), toDateKey(appNow()))) return { error: copyOf('pastCard', locale) };
+  const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true, createdAt: true } });
+  const preCard = readCards(pre?.act)?.find((c) => c.id === cardId);
+  if (!pre || !preCard) return { error: copyOf('cardMissing', locale) };
+  if (preCard.done) return { ok: true };
+  if (preCard.open) return { error: copyOf('openCardInApp', locale) };
+  if (!cardDayOk(preCard.tool, toDateKey(pre.createdAt), toDateKey(appNow()))) return { error: copyOf('pastCard', locale) };
+  /*
+   * 실행 차례(2026-12-11 감사 11) — 잠금 안에서 마디 · 동의 · 카드를 다시 보고 누르기를 잡는다(같은 카드 두 번 누름은 하나만 실행) → 실행 →
+   * 잠금 안에서 끝 표시. 목표 카드는 AI 코치 자료라 잡기 · 쓰기 · 표시를 한 트랜잭션으로(끈 뒤 되살아나지 않게).
+   * 실행이 AI 끄기보다 먼저 끝나면 선수가 누른 앱 변경(일정 · 운동 · 기록 · 설정)은 남고, 지워진 대화 · 카드 표시는 되살리지 않는다.
+   */
+  const claimId = randomUUID();
+  const claimed = await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true, createdAt: true } });
+    const cards = readCards(m?.act);
+    const card = cards?.find((c) => c.id === cardId);
+    if (!m || !cards || !card) return { error: copyOf('cardMissing', locale) };
+    if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale) };
+    if (card.done) return { done: true as const };
+    if (card.claim && Date.now() - new Date(card.claim.at).getTime() < CARD_CLAIM_HOLD_MS) return { error: copyOf('cardBusy', locale) };
+    const args = (card.args ?? {}) as Record<string, unknown>;
+    if (card.tool === 'goal') {
+      if (!args.offer || typeof args.offer !== 'object') return { error: copyOf('cardCannotRun', locale) };
+      const r = await applyGoalOffer(tx, user.id, args.offer as GoalOffer, m.createdAt, locale);
+      if ('error' in r) return r;
+      await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, done: true, claim: undefined } : c))) } });
+      return { done: true as const };
+    }
+    await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, claim: { id: claimId, at: new Date().toISOString() } } : c))) } });
+    return { card, createdAt: m.createdAt };
+  });
+  if ('error' in claimed) return claimed;
+  if ('done' in claimed) {
+    revalidatePath('/coach');
+    return { ok: true };
+  }
+  const { card } = claimed;
   const args = (card.args ?? {}) as Record<string, unknown>;
-  const r =
-    card.tool === 'change_week'
-      ? await applyCoachAdjust(args.adjust, args.token)
-      : card.tool === 'goal' && args.offer && typeof args.offer === 'object'
-        ? await applyGoalOffer(user.id, args.offer as GoalOffer, m.createdAt, locale)
+  let r: { ok: true } | { error: string } = { error: copyOf('cardCannotRun', locale) };
+  try {
+    r =
+      card.tool === 'change_week'
+        ? await applyCoachAdjust(args.adjust, args.token)
         : card.tool === 'change_today'
           ? await applyTodayChange(user, args, locale)
           : ASSIST_TOOLS.has(card.tool)
             ? await applyAssist(user, card.tool, args, locale)
             : { error: copyOf('cardCannotRun', locale) };
+  } finally {
+    /* 끝 표시 — 그새 마디가 지워졌으면(AI 끄기 · 지우기) 아무것도 되살리지 않는다. 실패면 잡은 표시만 푼다 */
+    await prisma.$transaction(async (tx) => {
+      await lockCoachChat(tx, user.id);
+      const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true } });
+      const cards = readCards(m?.act);
+      if (!m || !cards || cards.find((c) => c.id === cardId)?.claim?.id !== claimId) return;
+      const ok = !('error' in r);
+      await tx.coachMessage.update({
+        where: { id: messageId },
+        data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, claim: undefined, ...(ok ? { done: true } : {}) } : c))) },
+      });
+    });
+  }
   if ('error' in r) return r;
-  await prisma.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, done: true } : c))) } });
   revalidatePath('/coach');
   return { ok: true };
 }

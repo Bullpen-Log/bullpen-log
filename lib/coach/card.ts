@@ -26,6 +26,8 @@ export type CoachCard = {
   /** 지우기 · 그만두기처럼 되돌리기 어려운 카드 — 앱이 이 글로 한 번 더 묻는다(4단계 '지우기는 두 번 묻는다') */
   confirm?: string;
   done?: boolean;
+  /** 누르기를 잡은 표시(2026-12-11 감사 11) — 실행하는 동안 같은 카드를 두 번 실행하지 않게. 앱에는 보내지 않는다 */
+  claim?: { id: string; at: string };
 };
 
 /** 한 답에 낼 수 있는 카드 수 */
@@ -48,12 +50,16 @@ export function readCards(raw: unknown): CoachCard[] | null {
       ...(c.args !== undefined ? { args: c.args } : {}),
       ...(str(c.confirm) ? { confirm: c.confirm } : {}),
       ...(c.done ? { done: true } : {}),
+      ...(c.claim && typeof c.claim === 'object' && str((c.claim as { id?: unknown }).id) && str((c.claim as { at?: unknown }).at)
+        ? { claim: { id: (c.claim as { id: string }).id, at: (c.claim as { at: string }).at } }
+        : {}),
     }));
 }
 
 /** 앱에 보낼 때는 서버 실행 입력(args)을 뺀다 */
-export function shownCard(card: CoachCard): Omit<CoachCard, 'args'> {
+export function shownCard(card: CoachCard): Omit<CoachCard, 'args' | 'claim'> {
   const c: Partial<CoachCard> = { ...card };
   delete c.args;
-  return c as Omit<CoachCard, 'args'>;
+  delete c.claim;
+  return c as Omit<CoachCard, 'args' | 'claim'>;
 }

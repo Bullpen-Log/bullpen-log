@@ -41,6 +41,7 @@ const COPY = {
   },
   youthNoHarder: { ko: '성장기에는 운동량을 늘리지 않습니다.', en: 'Training volume isn’t increased for growing athletes.', ja: '成長期は練習量を増やしません。' },
   cardCannotRun: { ko: '이 카드는 실행할 수 없습니다.', en: 'This card can’t be run.', ja: 'このカードは実行できません。' },
+  cardBusy: { ko: '이 카드를 처리하는 중입니다. 잠시 뒤 다시 확인해 주십시오.', en: 'This card is being processed. Check again in a moment.', ja: 'このカードを処理中です。少ししてからもう一度確認してください。' },
   cardMissing: { ko: '이 카드를 찾지 못했습니다.', en: 'This card couldn’t be found.', ja: 'このカードが見つかりませんでした。' },
   openCardInApp: { ko: '앱에서 여는 카드입니다.', en: 'This card opens in the app.', ja: 'このカードはアプリで開きます。' },
   pastCard: { ko: '지난 날의 카드입니다. 코치에게 다시 말해 주십시오.', en: 'This card is from an earlier day. Ask your coach again.', ja: '前の日のカードです。もう一度コーチに話しかけてください。' },
