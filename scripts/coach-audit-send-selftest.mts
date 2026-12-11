@@ -261,6 +261,33 @@ if (run('lookback')) {
     );
     check(kept.length === 1 && (kept[0] as { id: string }).id === 'a', `1년: 3D 이력은 1년 안 · 날짜 있는 것만 — ${JSON.stringify(kept)}`);
   }
+  /* 3D 다시 재기 — 날짜 · 출처를 먼저 거르고 나서 센다(1년 밖 다시 재기 · 옛 선택 · 1년 밖 기준과의 비교는 없음) */
+  {
+    const { recheckOf } = await import('@/lib/coach/progress');
+    const T = toDateKey(appNow());
+    const iso = (d: number) => `${shiftDateKey(T, -d)}T03:00:00Z`;
+    const snap = (name: string, saved: number, recorded?: number) => ({
+      source: 'verified' as const, v: 1 as const, reportId: `report-${name}`, jobId: `job-${name}`, savedAt: iso(saved), resultDigest: name.repeat(64).slice(0, 64),
+      engine: 'fake', criteria: 'fake', metricsVersion: 'fake', youth: false, hasRx: true, rows: [],
+      context: recorded == null ? null : { v: 1 as const, jobId: `job-${name}`, requestedAt: iso(saved), engine: 'fake', hand: 'R' as const, ground: 'mound' as const, heightCm: null, synced: true, screenRecorded: false, slowmoFps: null, files: [{ view: 'side' as const, fp: 'x', at: iso(recorded), timeSource: 'apple' as const }] },
+    });
+    const review = (baseline: ReturnType<typeof snap>, followups: { s: ReturnType<typeof snap>; linked: number }[], decided: { s: ReturnType<typeof snap>; on: number } | null) => ({
+      v: 1 as const, id: 'r', baseline, origin: 'start' as const, baselinePractice: 0,
+      followups: followups.map((f) => ({ snapshot: f.s, conditions: 'different' as const, practice: 1, linkedAt: iso(f.linked) })),
+      decisions: decided ? [{ jobId: decided.s.jobId, reportId: decided.s.reportId, choice: 'maintain' as const, on: iso(decided.on) }] : [],
+    });
+    const re = recheckOf as unknown as (r: unknown, today?: string) => unknown;
+    const recentBase = snap('base', 30);
+    const old = snap('old', 400);
+    const fresh = snap('fresh', 3);
+    const r1 = re(review(recentBase, [{ s: old, linked: 400 }, { s: fresh, linked: 3 }], { s: old, on: 400 }), T) as { followups: number; choice: string | null } | 'none';
+    check(r1 !== 'none' && r1.followups === 1 && r1.choice === null, `3D 다시 재기: 1년 밖 다시 재기 · 옛 선택은 세지 않음 — ${JSON.stringify(r1)}`);
+    check(re(review(snap('ancient', 420), [{ s: fresh, linked: 3 }], null), T) === 'none', '3D 다시 재기: 기준이 1년 밖이면 비교 없이 없음과 같은 모양');
+    const reanalyzed = snap('reanalyzed', 2, 500);
+    const r3 = re(review(recentBase, [{ s: reanalyzed, linked: 2 }], { s: reanalyzed, on: 2 }), T) as { followups: number; choice: string | null } | 'none';
+    check(r3 !== 'none' && r3.followups === 0 && r3.choice === null, `3D 다시 재기: 최근 다시 분석해도 찍은 날(원본)이 1년 밖이면 안 셈 — ${JSON.stringify(r3)}`);
+    check(re(null, T) === re(review(snap('ancient', 420), [], null), T), '3D 다시 재기: 빠진 것 · 없는 것이 같은 모양');
+  }
   /* read_program — 실제 도구를 실제 보내기로 부르고 제공자가 받은 도구 결과를 본다 */
   const id = await seedAthlete();
   const day = (n: number) => dbDate(shiftDateKey(today, -n));

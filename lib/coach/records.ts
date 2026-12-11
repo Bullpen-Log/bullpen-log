@@ -143,22 +143,15 @@ export async function coachProgressOf(user: CoachRecordsUser, today: string, hea
     soft(
       prisma.mechanicsProgram
         .findUnique({ where: { userId: user.id }, select: { progress: true } })
-        .then((r) => recheckOf(r ? readProgramState(r.progress).focus?.review : null))
+        .then((r) => recheckOf(r ? readProgramState(r.progress).focus?.review : null, today))
     ),
     soft(loadGoodDays(user.id, today), GOOD_DAYS_WAIT_MS),
     health.catch(() => false),
   ]);
-  /* 3D 다시 재기 — 가장 최근 날이 1년 안일 때만, 1년보다 앞선 기준 날짜는 보내지 않는다(lib/coach/lookback.ts) */
-  const recent =
-    recheck && recheck !== 'none'
-      ? withinLookback(recheck.last?.date ?? recheck.base, today)
-        ? { ...recheck, base: withinLookback(recheck.base, today) ? recheck.base : '1년보다 전' }
-        : ('none' as const)
-      : recheck;
   return {
     lifts: liftTrendsOf(lifts ?? []),
     pitch: pitchFeelOf((pitches ?? []).map((l) => ({ ...l, date: keyOfDbDate(l.date) })), today, h),
-    recheck: recent,
+    recheck,
     goodDays: good ? goodDayLinesOf(good, h, hasNutrition(countryOf(user.country))) : null,
   };
 }
