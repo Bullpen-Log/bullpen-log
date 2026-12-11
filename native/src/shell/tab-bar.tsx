@@ -177,7 +177,7 @@ export function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: 
   /*
    * rim = 유리 가장자리 빛(위는 밝게 · 아래는 옅게), tint = 진짜 유리에 얹는 색, lensRim = 렌즈 캡슐의 빛,
    * touchGlow = 싱커 아이콘 하단바를 누르고 있는 동안 막대 전체에 얹는 옅은 빛(참고 영상: 막대 밝기 26 → 40).
-   * lensEdge · lensTint = 누르고 있는 맑은 렌즈의 가장자리 · 색. 라이트에서는 맑은 유리가 밝은 바탕에서 흰 판이 되어 옅은 어두운 색을 얹어 투명하게 맞춘다(2026-12-11 시뮬레이터 측정: 255 → 213, 막대 212).
+   * lensEdge · lensTint = 누르고 있는 맑은 렌즈의 위아래 하이라이트 · 색. 라이트에서는 맑은 유리가 밝은 바탕에서 흰 판이 되어 옅은 어두운 색을 얹어 투명하게 맞춘다(2026-12-11 시뮬레이터 측정: 255 → 213, 막대 212).
    * tint · base 는 2026-10-20 김민 "뒤가 너무 비쳐 하단바가 잘 안 보인다"로 진하게(tint 0.3 → 0.5~0.58, base +0.04~0.06)
    */
   if (theme === 'dark')
@@ -185,14 +185,14 @@ export function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: 
       base: `rgba(28,28,30,${0.93 + more / 2})`, edge: 'rgba(255,255,255,0.18)', lens: 'rgba(255,255,255,0.16)', on: '#ffffff', off: 'rgba(255,255,255,0.62)', shadow: '#000000',
       tint: `rgba(0,0,0,${0.5 + more})`, rim: 'inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.06), inset 0 0 0 0.5px rgba(255,255,255,0.16)',
       lensRim: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 8px rgba(0,0,0,0.35)', drop: 0.55,
-      glassRim: 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(255,255,255,0.06)', lensEdge: 'inset 0 0 0 1.5px rgba(255,255,255,0.14)' as string | undefined, lensTint: undefined as string | undefined,
+      glassRim: 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(255,255,255,0.06)', lensEdge: 'inset 0 1px 1px rgba(255,255,255,0.24), inset 0 -1px 1px rgba(28,36,52,0.13)' as string | undefined, lensTint: undefined as string | undefined,
     };
   if (theme === 'navy')
     return {
       base: `rgba(20,29,43,${0.94 + more / 2})`, edge: 'rgba(180,205,240,0.2)', lens: 'rgba(200,220,255,0.16)', on: accent?.navy ?? '#7dd3fc', off: 'rgba(200,220,255,0.6)', shadow: '#030812',
       tint: `rgba(14,30,60,${0.58 + more})`, rim: 'inset 0 1px 0 rgba(200,225,255,0.3), inset 0 -1px 0 rgba(200,225,255,0.06), inset 0 0 0 0.5px rgba(200,225,255,0.16)',
       lensRim: 'inset 0 1px 0 rgba(220,235,255,0.25), 0 2px 8px rgba(0,0,0,0.35)', drop: 0.55,
-      glassRim: 'inset 0 1px 1px rgba(220,235,255,0.55), inset 0 0 0 1px rgba(200,225,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(210,228,255,0.06)', lensEdge: 'inset 0 0 0 1.5px rgba(215,230,255,0.14)' as string | undefined, lensTint: undefined as string | undefined,
+      glassRim: 'inset 0 1px 1px rgba(220,235,255,0.55), inset 0 0 0 1px rgba(200,225,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(210,228,255,0.06)', lensEdge: 'inset 0 1px 1px rgba(230,242,255,0.24), inset 0 -1px 1px rgba(22,42,76,0.13)' as string | undefined, lensTint: undefined as string | undefined,
     };
   return {
     base: `rgba(255,255,255,${0.92 + more / 2})`, edge: 'rgba(255,255,255,0.9)', lens: 'rgba(120,130,150,0.16)', on: accent?.light ?? sky, off: '#26262a', shadow: '#141e32',
