@@ -4,7 +4,6 @@ import { appendToOwnedRoutine } from '@/lib/armcare/routine-add';
 import { loadMyRoutines } from '@/lib/armcare/my-routines-store';
 import { type AddRoutineResult, type RoutineChoice } from '@/lib/armcare/routine-target';
 import { appNow } from '@/lib/clock';
-import { withJosa } from '@/lib/korean';
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { Prisma } from '@prisma/client';
@@ -18,17 +17,7 @@ import { equipmentLabel, similarExercises } from '@/lib/workout/swap';
 import { armcarePlayerItems } from '@/lib/armcare/play-load';
 import { armcareSwapPosition, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
-import {
-  ARMCARE_KIND_TEXT,
-  ARMCARE_OFF_TEXT,
-  armcareBlock,
-  armcareChoices,
-  armcareMinutes,
-  buildArmcareRoutine,
-  type ArmcareChoice,
-  type ArmcareLength,
-  type ArmcareRoutine,
-} from '@/lib/armcare/routine';
+import { armcareBlock, armcareMinutes, type ArmcareChoice, type ArmcareLength } from '@/lib/armcare/routine';
 import { ARMCARE_AREAS, ARMCARE_CATEGORY, areasOf, primaryArea } from '@/lib/armcare/anatomy';
 import { visibleExercises } from '@/lib/library-cache';
 import {
@@ -36,6 +25,8 @@ import {
   type MyRoutineItem,
 } from '@/lib/armcare/my-routines';
 import { createRoutineOnce, updateRoutine, type RoutineRefused, type RoutineSaved } from '@/lib/armcare/my-routines-save';
+import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
+import { runTxOp } from '@/lib/tx-op';
 
 /**
  * 오늘의 암케어를 만든다 — 처음 만들 때와 '다시 만들기'가 같은 동작이다.
@@ -55,72 +46,10 @@ export async function makeArmcareRoutine(
   input?: { choice?: ArmcareChoice; length?: ArmcareLength } | null
 ): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  const today = await loadArmcareToday(user, appNow());
-
-  if (!today.hasCheckinToday) {
-    return { error: '오늘 체크인을 먼저 남겨 주세요. 몸 상태를 보고 루틴을 짜요.' };
-  }
-  if (today.decision.kind === 'rest') {
-    return { error: '통증이 기록된 날은 암케어도 쉬어요.' };
-  }
-  /* 재활 중에는 맞춤 루틴 자리에 오늘 재활이 선다(재활 2편, lib/armcare/today.ts) — 루틴을 따로 짜지 않는다 */
-  if (today.rehab) {
-    return { error: '재활 중에는 맞춤 루틴 대신 오늘 재활을 해요.' };
-  }
-
-  const recommended = today.decision.kind;
-  const choice = input?.choice ?? recommended;
-  if (choice !== recommended && !armcareChoices(recommended).some((c) => c === choice)) {
-    return { error: '지금 몸 상태로는 고를 수 없는 루틴이에요. 화면을 새로 불러와 주세요.' };
-  }
-  if (choice === 'off') {
-    const off: ArmcareRoutine = {
-      version: 2,
-      kind: recommended,
-      reason: ARMCARE_OFF_TEXT.reason,
-      notes: [],
-      items: [],
-      estimatedMinutes: 0,
-      recommended,
-      off: true,
-    };
-    await saveRoutine(user.id, today.midnight, off);
-    return { ok: true };
-  }
-  const chosen = choice !== recommended;
-
-  const built = buildArmcareRoutine({
-    decision: chosen
-      ? { kind: choice, reason: `${withJosa(ARMCARE_KIND_TEXT[choice].label, '을/를')} 직접 골랐어요.` }
-      : today.decision,
-    candidates: today.candidates,
-    facts: today.facts,
-    lastDone: today.lastDone,
-    doneToday: today.doneToday,
-    /* 오늘 체크한 것은 장비 설정이 바뀌었어도 찾아서 남긴다 */
-    known: today.library,
-    previous: today.routine,
-    seed: today.routine
-      ? `${today.todayKey}:${today.routine.items.map((it) => it.exerciseId).join(',')}`
-      : today.todayKey,
-    /* 통증 루틴의 아픈 자리 — 오늘 '통증'인 관절의 것만(lib/armcare/today.ts) */
-    painSpots: today.armPain?.spots ?? [],
-    length: input?.length === 'quick' ? 'quick' : 'full',
-    mobility: today.mobility,
-  });
-  const routine: ArmcareRoutine = chosen ? { ...built, recommended } : built;
-
-  if (routine.items.length === 0) {
-    return {
-      error:
-        today.decision.kind === 'pain'
-          ? '아픈 날에 할 만한 가벼운 암케어 운동이 없어요. 오늘은 팔을 쉬어 주세요.'
-          : today.decision.reason.includes('이미 수행') ? '오늘 어깨·팔 운동을 이미 했어요. 보강을 더 채우지 않아도 돼요.' : '현재 장비와 몸 상태에 맞는 기본 보강이 없어요.',
-    };
-  }
-
-  await saveRoutine(user.id, today.midnight, routine);
-  return { ok: true };
+  /* 검사 · 계산 · 쓰기는 코치 카드와 같은 것(lib/armcare/routine-op.ts) — 트랜잭션 하나로 쓰고, 화면 다시 그리기는 커밋 뒤 */
+  const op = await prepareArmcareRoutine(user, input);
+  if ('error' in op) return op;
+  return runTxOp(op);
 }
 
 /**
@@ -137,16 +66,6 @@ export async function cancelArmcareRoutine(): Promise<{ ok: true } | { error: st
   await prisma.dailyArmcare.deleteMany({ where: { userId: user.id, date: today.midnight } });
   revalidatePath('/training');
   return { ok: true };
-}
-
-async function saveRoutine(userId: string, date: Date, routine: ArmcareRoutine) {
-  const plan = routine as unknown as Prisma.InputJsonValue;
-  await prisma.dailyArmcare.upsert({
-    where: { userId_date: { userId, date } },
-    create: { userId, date, plan },
-    update: { plan },
-  });
-  revalidatePath('/training');
 }
 
 const ROUTINE_CHANGED = '오늘 루틴이 바뀌었어요. 다시 열어 주세요.';

@@ -8,7 +8,7 @@ import { EVENT_KINDS } from '@/lib/org/rules';
 import { parseProgram } from '@/lib/program/program';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 import { loadReportSummaries } from '@/lib/pitch-lab';
-import { lookbackFloor, recentReports, withinLookback } from '@/lib/coach/lookback';
+import { dayStartKst, lookbackFloor, recentReports, withinLookback } from '@/lib/coach/lookback';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { decideAccess, type Capability } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
@@ -152,10 +152,11 @@ const READERS: Record<string, Reader> = {
   },
   async read_program(s) {
     /* 최근 1년 안에 시작했거나 한 프로그램만(동의 글 ④, lib/coach/lookback.ts) — 그보다 앞선 날짜는 보내지 않는다 */
-    const floor = dbDate(lookbackFloor(s.today));
+    const floorDay = lookbackFloor(s.today);
     const [programs, mech] = await Promise.all([
       prisma.userTrainingProgram.findMany({
-        where: { userId: s.user.id, OR: [{ startedAt: { gte: floor } }, { lastDoneDate: { gte: floor } }] },
+        /* 시작 시각은 한국 날짜의 시작부터, 마지막 한 날(날짜 칸)은 그 날짜부터 — 아래에서 한국 날짜로 다시 거른다 */
+        where: { userId: s.user.id, OR: [{ startedAt: { gte: dayStartKst(floorDay) } }, { lastDoneDate: { gte: dbDate(floorDay) } }] },
         orderBy: { startedAt: 'desc' },
         take: 4,
         select: { programKey: true, status: true, nextDay: true, lastDoneDate: true, startedAt: true, endReason: true },
@@ -194,8 +195,8 @@ const READERS: Record<string, Reader> = {
       !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {
       text: [
-        `3D 동작 분석 ${list.length}개(가까운 날부터 | 판정):`,
-        ...list.map((a) => `- ${a.finishedAt ? toDateKey(new Date(a.finishedAt)) : '모름'} | ${verdict(a)}`),
+        `3D 동작 분석 ${list.length}개(찍은 날 | 판정):`,
+        ...list.map((a) => `- ${a.capturedOn ?? '모름'} | ${verdict(a)}`),
       ].join('\n'),
     };
   },

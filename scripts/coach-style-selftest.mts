@@ -225,7 +225,7 @@ for (const c of combos) {
   /* 2026-12-11: 말투와 언어를 한 번에 읽는다(loadVoice — 코치 설정 + 남긴 언어). 이 마디의 언어도 시작할 때 한 번 정한다 */
   check((send.match(/loadVoice\(/g) ?? []).length === 1 && !/loadStyle\(/.test(send) && send.indexOf('loadVoice(') < send.indexOf('findReplay('), 'send reads account style once, at request start');
   check((send.match(/const locale = /g) ?? []).length === 1 && send.indexOf('const locale = ') < send.indexOf('findReplay('), 'send fixes the turn locale once, at request start');
-  check(send.includes('chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale)'), 'send passes the start snapshot (style + locale) to every round of the turn');
+  check(send.includes('chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale, {'), 'send passes the start snapshot (style + locale) to every round of the turn');
   check(send.includes('fallbackReply(') && /fallbackReply\([^;]*voiceAtStart\.speech, locale\)/.test(send) && /guardPitchReply\(said0, context\.pitch, voiceAtStart\.speech, locale\)/.test(send), 'fixed replies and the pitch guard use the start speech and locale');
   check(!/styleRule\([^)]*(said|text|source|opts)/.test(send), 'style rule never built from client text');
   const ai = readFileSync('lib/coach/ai.ts', 'utf8');

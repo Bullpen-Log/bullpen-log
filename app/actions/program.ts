@@ -53,6 +53,8 @@ import { recentExerciseIds } from '@/lib/report/exercise-recent';
 import { selectCandidates } from '@/lib/report/prescription';
 import type { SwapChoices } from '@/app/actions/workout';
 import { swapThumbs, toSwapPick } from '@/lib/workout/swap-pick';
+import { prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
+import { runTxOp } from '@/lib/tx-op';
 
 /**
  * 근력 · 파워 프로그램의 저장 동작 — 시작 · 운동 시작 · 건너뛰기 · 그만두기 · 오늘 할래요 · 고정 운동 바꾸기.
@@ -466,59 +468,20 @@ export async function overrideProgramRest(): Promise<Result> {
   return { ok: true };
 }
 
-/** 이 날 건너뛰기(§13-16) — 건너뜀으로 세고 다음 일차로. 마지막 일차를 넘으면 끝. */
+/** 이 날 건너뛰기(§13-16) — 건너뜀으로 세고 다음 일차로. 마지막 일차를 넘으면 끝. 검사 · 쓰기는 코치 카드와 같은 것(lib/program/day-ops.ts) */
 export async function skipProgramDay(input: { day: number }): Promise<Result> {
   allowFeature('training');
   const user = await requireUser();
-  const row = await activeProgram(user.id);
-  if (!row) return { error: '진행 중인 프로그램이 없어요.' };
-  const total = parseProgram(row.programKey)?.totalDays;
-  if (total == null)
-    return { error: '이 프로그램은 더 이어 갈 수 없어요. 새로 골라 주세요.' };
-  /*
-   * 그 일차의 판이 열려 있으면 건너뛰지 않는다 — 넘겨 버리면 판은 nextDay 가 안 맞아 일차를 못 넘기고(lib/program/advance.ts)
-   * 그날은 '건너뜀'으로 셈됐다(2026-10-16 점검 A4). 마치거나 그만둔 뒤에 건너뛴다.
-   */
-  const open = await prisma.trainingSession.findFirst({
-    where: { userId: user.id, status: 'ACTIVE' },
-    select: { plan: true },
-  });
-  const openProgram = open ? readFrozenPlan(open.plan)?.program : null;
-  if (
-    openProgram &&
-    openProgram.key === row.programKey &&
-    openProgram.day === input.day
-  ) {
-    return { error: '운동 중인 날은 건너뛸 수 없어요. 먼저 마치거나 그만둬 주세요.' };
-  }
-  /* 화면이 본 일차일 때만 — 두 번 눌러도 한 번 */
-  const moved = await prisma.userTrainingProgram.updateMany({
-    where: { id: row.id, status: 'active', nextDay: input.day },
-    data: { nextDay: { increment: 1 }, skippedDays: { increment: 1 } },
-  });
-  if (moved.count === 0)
-    return { error: '이미 넘어간 날이에요. 화면을 새로 열어 주세요.' };
-  if (input.day >= total) {
-    await prisma.userTrainingProgram.update({
-      where: { id: row.id },
-      data: { status: 'done', endedAt: appNow(), endReason: 'done' },
-    });
-  }
-  revalidatePath('/training');
-  return { ok: true };
+  const op = await prepareSkipProgramDay(user.id, input.day);
+  if ('error' in op) return op;
+  return runTxOp(op);
 }
 
-/** 그만두기(§13-16) — 이 판은 끝, 기록은 남는다 */
+/** 그만두기(§13-16) — 이 판은 끝, 기록은 남는다. 쓰기는 코치 카드와 같은 것(lib/program/day-ops.ts) */
 export async function stopProgram(): Promise<Result> {
   allowFeature('training');
   const user = await requireUser();
-  const moved = await prisma.userTrainingProgram.updateMany({
-    where: { userId: user.id, status: 'active' },
-    data: { status: 'stopped', endedAt: appNow(), endReason: 'stopped' },
-  });
-  if (moved.count === 0) return { error: '진행 중인 프로그램이 없어요.' };
-  revalidatePath('/training');
-  return { ok: true };
+  return runTxOp(prepareStopProgram(user.id));
 }
 
 /** 고정 운동 바꾸기(§13-17) — 같은 칸 · 같은 계열 후보에서만. 그 운동의 무게 흐름은 새로 시작한다. */

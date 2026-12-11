@@ -23,6 +23,17 @@ const provider = await startMockProvider();
 routeSdkToMock(provider);
 
 const schema = execSync('npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script', { encoding: 'utf8', env: { ...process.env }, stdio: ['ignore', 'pipe', 'ignore'] });
+/*
+ * DB — 기본은 격리 PGlite(연결 하나). 카드 실행 울타리처럼 잠금을 잡은 채 다른 연결로 쓰는 길은 진짜 PostgreSQL 이 있어야 해서,
+ * scripts/coach-audit-pg.sh 가 임시 폴더 · 유닉스 소켓만 쓰는 PostgreSQL 을 띄우고 AUDIT_PG_SOCKET 을 넘긴다(TCP 없음, 끝나면 지움).
+ * (아래 PGlite 줄 · raw 줄의 글자는 GPT 독립 검수 묶음이 그대로 찾아 바꿔 끼운다 — 바꾸지 않는다)
+ */
+const pgSocket = process.env.AUDIT_PG_SOCKET;
+const pgPort = Number(process.env.AUDIT_PG_PORT);
+if (pgSocket) {
+  if (!pgSocket.startsWith('/') || !/coach-audit-pg\./.test(pgSocket)) throw new Error('refusing to run: AUDIT_PG_SOCKET must be the temporary socket from scripts/coach-audit-pg.sh');
+  execSync(`psql -X --no-password --host '${pgSocket}' --port ${pgPort} --username coachaudit -d postgres -v ON_ERROR_STOP=1`, { input: schema, stdio: ['pipe', 'ignore', 'pipe'] });
+}
 const pg = await PGlite.create();
 await pg.exec(schema);
 const { PGLiteSocketServer } = await import('@electric-sql/pglite-socket');
@@ -33,7 +44,8 @@ const dbUrl = `postgresql://postgres@127.0.0.1:${port}/postgres?sslmode=disable`
 for (const u of [dbUrl, process.env.DATABASE_URL]) if (new URL(u).hostname !== '127.0.0.1') throw new Error(`refusing to run: ${new URL(u).hostname} is not local`);
 const { PrismaClient } = await import('@prisma/client');
 const { PrismaPg } = await import('@prisma/adapter-pg');
-const raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl, max: 1 }) });
+const raw = new PrismaClient({ adapter: pgSocket ? new PrismaPg({ host: pgSocket, port: pgPort, user: 'coachaudit', database: 'postgres', max: 6 }) : new PrismaPg({ connectionString: dbUrl, max: 1 }) });
+const stopDb = () => server.stop();
 
 /*
  * DB 장벽 — 운영 코드가 부르는 모델 함수(예: coachLog.update) 앞에서 시험이 정한 일을 끝낼 때까지 멈춘다. 트랜잭션 안(tx)도 같은 길로 감싼다.
@@ -151,6 +163,37 @@ const CAL_KIND = (CALENDAR_KINDS as readonly string[])[0];
 
 /* ─── 2) 카드 말은 남은 카드와 맞아야 한다 ─── */
 if (run('claims')) {
+  /* 감사 9 — 새 코치 답은 쓴 코치 · 언어 · 말투를 남기고, 코치를 바꾼 뒤에도 그 답의 코치로 돌아온다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Keep today light and recover well.' });
+    const R9 = randomUUID();
+    const r = await send('en', 'How should I recover?', main, R9);
+    const row = await raw.coachMessage.findFirst({ where: { userId: id, role: 'coach' }, select: { author: true, locale: true, register: true } });
+    check((r as { author?: unknown }).author === 'ai', `9: 보낸 답 결과에 쓴 코치 — ${JSON.stringify(r).slice(0, 160)}`);
+    check(!!replyOf(r) && row?.author === 'ai' && row.locale === 'en' && row.register === 'polite', `9: 쓴 코치 · 언어 · 말투를 남김 — ${JSON.stringify(row)}`);
+    await inLang('en', () => A.setCoachStyle({ coach: 'park' }));
+    const again = await send('en', 'How should I recover?', main, R9);
+    check(replyOf(again) === replyOf(r) && (again as { author?: unknown }).author === 'ai', `9: 같은 번호 다시 주기도 그 답의 코치(바꾼 코치가 아니라) — ${JSON.stringify(again).slice(0, 160)}`);
+    const th = await inLang('en', () => A.loadCoachThread(main));
+    const coachMsg = th.ok ? (th.messages as { role: string; author?: string | null }[]).find((m) => m.role === 'coach') : null;
+    check(coachMsg?.author === 'ai', `9: 코치를 바꿔도 옛 답은 그 코치 — ${JSON.stringify(coachMsg)}`);
+  }
+  /* 감사 8 — 영어 마디에 한국어 답이면 한 번 다시 쓰게 하고, 그래도 다르면 그 언어의 정해진 답 */
+  {
+    await seedAthlete();
+    const main = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '오늘은 가볍게 하고 회복에 집중해요. 어깨를 먼저 풀어 주세요.' }, { kind: 'text', text: 'Keep today light and focus on recovery and shoulder mobility.' });
+    const fixed = await send('en', 'How should I train today?', main);
+    check(replyOf(fixed) === 'Keep today light and focus on recovery and shoulder mobility.' && provider.requests.length === 2, `8: 다른 언어 답은 한 번 다시 써서 그 언어로 — ${JSON.stringify(fixed).slice(0, 120)}`);
+    provider.reset();
+    provider.queue({ kind: 'text', text: '오늘은 가볍게 하고 회복에 집중해요. 어깨를 먼저 풀어 주세요.' }, { kind: 'text', text: '오늘은 쉬는 날로 하고 가볍게 걸어요. 내일 다시 봐요.' });
+    const kept = await send('en', 'And tomorrow?', main);
+    check(!!replyOf(kept) && !/[가-힣]/.test(replyOf(kept) ?? '') && provider.requests.length === 2, `8: 그래도 다르면 그 언어의 정해진 답 — ${JSON.stringify(kept).slice(0, 120)}`);
+  }
   const card = { kind: 'tool' as const, name: 'change_today', input: { kind: 'workout', focus: null, workout: '회복', exercise: null, with: null } };
   const open = { kind: 'tool' as const, name: 'open_screen', input: { screen: 'checkin' } };
   const reads = (n: number): MockStep[] => Array.from({ length: n }, () => ({ kind: 'tool' as const, name: 'read_settings', input: {} }));
@@ -241,7 +284,7 @@ if (run('claims')) {
 if (run('lookback')) {
   const L = (await import('@/lib/coach/lookback').catch(() => null)) as null | {
     withinLookback(day: string | null | undefined, today: string): boolean;
-    recentReports<T extends { finishedAt: string | null }>(list: T[], today: string): T[];
+    recentReports<T extends { capturedOn: string | null }>(list: T[], today: string): T[];
   };
   check(!!L, '1년: lib/coach/lookback 이 있다');
   if (L) {
@@ -253,13 +296,26 @@ if (run('lookback')) {
     check(!L.withinLookback('2026-12-12', T), '1년: 앞날은 밖');
     const kept = L.recentReports(
       [
-        { id: 'a', finishedAt: '2026-12-01T00:00:00Z' },
-        { id: 'b', finishedAt: '2025-12-09T00:00:00Z' },
-        { id: 'c', finishedAt: null },
+        { id: 'a', capturedOn: '2026-12-01' },
+        { id: 'b', capturedOn: '2025-12-09' },
+        { id: 'c', capturedOn: null },
       ],
       T
     );
     check(kept.length === 1 && (kept[0] as { id: string }).id === 'a', `1년: 3D 이력은 1년 안 · 날짜 있는 것만 — ${JSON.stringify(kept)}`);
+  }
+  /* 날짜 읽기는 엄격하게 · 3D 는 찍은 날 하나로(배경 이력과 고른 기록이 같은 날을 쓴다) · 시각 칸은 한국 날짜 경계로 */
+  {
+    const M = (await import('@/lib/coach/lookback')) as unknown as {
+      dayOfIso(x: string | null | undefined): string | null;
+      captureDayOf?(meta: unknown): string | null;
+      dayStartKst?(day: string): Date;
+    };
+    check(M.dayOfIso('2026') === null && M.dayOfIso('2026-12') === null && M.dayOfIso('2026-02-30T00:00:00Z') === null && M.dayOfIso('2026-12-11T10:00:00') === null, `날짜: 해만 · 달까지 · 없는 날 · 시간대 없는 시각은 모름 — ${[M.dayOfIso('2026'), M.dayOfIso('2026-12'), M.dayOfIso('2026-02-30T00:00:00Z'), M.dayOfIso('2026-12-11T10:00:00')]}`);
+    check(M.dayOfIso('2025-12-10T16:00:00.000Z') === '2025-12-11' && M.dayOfIso('2026-12-11') === '2026-12-11', '날짜: 시각은 한국 날짜로 · 날짜만은 그대로');
+    check(typeof M.dayStartKst === 'function' && M.dayStartKst!('2025-12-11').toISOString() === '2025-12-10T15:00:00.000Z', '날짜: 시각 칸 조회는 한국 날짜의 시작부터');
+    const meta = { createdAt: '2026-12-01T01:00:00Z', files: { side: { name: 'a', size: 1, at: '2025-11-01T01:00:00Z' }, back: { name: 'b', size: 1, at: 'bogus' } } };
+    check(typeof M.captureDayOf === 'function' && M.captureDayOf!(meta) === '2025-11-01' && M.captureDayOf!({ createdAt: '2026-12-01T01:00:00Z', files: {} }) === '2026-12-01' && M.captureDayOf!({ files: {} }) === null, '3D: 찍은 날 = 가장 이른 찍은 시각, 없으면 올린 때, 둘 다 없으면 모름');
   }
   /* 3D 다시 재기 — 날짜 · 출처를 먼저 거르고 나서 센다(1년 밖 다시 재기 · 옛 선택 · 1년 밖 기준과의 비교는 없음) */
   {
@@ -314,7 +370,9 @@ if (run('lookback')) {
   const { copyOf } = await import('@/lib/coach/server-copy');
   check(['en', 'ja'].every((l) => !/[가-힣]/.test(copyOf('selectedTooOld', l as 'en'))) && /1년/.test(copyOf('selectedTooOld', 'ko')), '1년: 고른 기록이 1년 밖이면 따로 알리는 글이 세 언어로');
   const src = (await import('node:fs')).readFileSync('lib/coach/selected-record.ts', 'utf8');
-  check(/withinLookback\(dayOfIso\(setup\.createdAt\)/.test(src) && /'too-old'/.test(src), '1년: 고른 3D 리포트도 같은 1년 선을 지난다(저장소 기록이라 원문 확인)');
+  check(/withinLookback\(captureDayOf\(meta\)/.test(src) && /'too-old'/.test(src), '1년: 고른 3D 리포트도 같은 1년 선 · 같은 찍은 날을 지난다(저장소 기록이라 원문 확인)');
+  const lab = (await import('node:fs')).readFileSync('lib/pitch-lab.ts', 'utf8');
+  check(/capturedOn: captureDayOf\(meta\)/.test(lab), '1년: 배경 3D 이력도 같은 찍은 날(captureDayOf)을 싣는다(원문 확인)');
 }
 
 /* ─── 4 · 12) 같은 보내기 번호는 AI 를 한 번만 · 30일 지난 답은 다시 주지 않음 · 지우기 중 되살아난 대화는 남김 ─── */
@@ -355,7 +413,8 @@ if (run('replay')) {
     const id = await seedAthlete();
     const main = await mainOf('ko');
     const R = randomUUID();
-    await db.coachLog.create({ data: { userId: id, kind: 'chat', model: 'x', ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0, requestId: R, threadId: main, chatGen: 0, threadGen: 0, createdAt: new Date(Date.now() - SEAT_HOLD_MS - 60_000) } });
+    const grant = await db.analysisConsent.findFirst({ where: { userId: id, purpose: 'coachAi', revokedAt: null }, select: { id: true } });
+    await db.coachLog.create({ data: { userId: id, kind: 'chat', model: 'x', ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0, requestId: R, threadId: main, chatGen: 0, threadGen: 0, grantId: grant?.id ?? null, createdAt: new Date(Date.now() - SEAT_HOLD_MS - 60_000) } });
     provider.reset();
     provider.queue({ kind: 'text', text: '다시 보낸 답.' });
     const r = await send('ko', '다시', main, R);
@@ -422,6 +481,77 @@ if (run('replay')) {
     provider.queue({ kind: 'text', text: '다시 부르면 안 되는 답.' });
     const again = await send('ko', '옛 말', main, R);
     check(!replyOf(again) && provider.requests.length === 0, `12d: 지워진 답의 끝난 번호는 다시 보내지 않음 — ${JSON.stringify(again).slice(0, 160)}`);
+  }
+  /* 4f) 답하지 못한 실패(429)는 같은 동의 · 같은 대화에서 같은 번호로 다시 보낼 수 있다 */
+  {
+    await seedAthlete();
+    const main = await mainOf('en');
+    const R = randomUUID();
+    provider.reset();
+    provider.queue({ kind: 'status', code: 429 }, { kind: 'status', code: 429 }, { kind: 'status', code: 429 });
+    const fail = await send('en', 'Retry me', main, R);
+    check(!replyOf(fail) && 'blocked' in fail, `4f: 실패는 저장하지 않고 알림 — ${JSON.stringify(fail).slice(0, 160)}`);
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Retried reply.' });
+    const again = await send('en', 'Retry me', main, R);
+    check(replyOf(again) === 'Retried reply.' && provider.requests.length === 1, `4f: 같은 동의에서 다시 보냄 — ${JSON.stringify(again).slice(0, 160)}`);
+  }
+  /* 4g) 실패한 번호는 AI 끄기 · 다시 동의 뒤(새 동의) 다시 들이지 않는다 — 번호를 떼지 않는다 */
+  {
+    await seedAthlete();
+    const main = await mainOf('en');
+    const R = randomUUID();
+    provider.reset();
+    provider.queue({ kind: 'status', code: 429 }, { kind: 'status', code: 429 }, { kind: 'status', code: 429 });
+    await send('en', 'Retry me', main, R);
+    await inLang('en', () => A.revokeCoachAi());
+    await inLang('en', () => A.agreeCoachAi(COACH_AI_CONSENT_V, 'en'));
+    const fresh = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Must not be sent.' });
+    const again = await send('en', 'Retry me', fresh, R);
+    check(!replyOf(again) && provider.requests.length === 0, `4g: 새 동의에서 옛 실패 번호를 들이지 않음 — ${JSON.stringify(again).slice(0, 160)}`);
+  }
+  /* 4h) 같은 번호라도 다른 대화 · 고친 글이면 저장된 답을 주지 않는다 */
+  {
+    await seedAthlete();
+    const main = await mainOf('en');
+    const R = randomUUID();
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Stored reply.' });
+    await send('en', 'Original words', main, R);
+    provider.reset();
+    const edited = await send('en', 'Edited words', main, R);
+    const moved = await send('en', 'Original words', randomUUID(), R, true);
+    const same = await send('en', 'Original words', main, R);
+    check(!replyOf(edited) && !replyOf(moved) && provider.requests.length === 0, `4h: 다른 글 · 다른 대화는 옛 답 없음 — ${JSON.stringify(edited).slice(0, 120)} ${JSON.stringify(moved).slice(0, 120)}`);
+    check(replyOf(same) === 'Stored reply.', '4h: 같은 글 · 같은 대화는 그대로 다시 줌');
+  }
+  /* 4i) 대화 읽기 · 옛 대화 시트도 꾸민 뒤 마지막 울타리 — 읽는 도중 AI 끄기 · 다시 동의가 끝나면 지운 글을 돌려주지 않는다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'ERASE-ME reply.' });
+    await send('en', 'ERASE-ME question', main);
+    for (const read of [() => A.loadCoachThread(main), () => A.loadCoachChat()]) {
+      let fired = false;
+      barriers.push({
+        model: 'coachProfile',
+        op: 'findUnique',
+        after: true,
+        when: () => !fired,
+        run: async () => {
+          fired = true;
+          await inLang('en', () => A.revokeCoachAi());
+          await inLang('en', () => A.agreeCoachAi(COACH_AI_CONSENT_V, 'en'));
+        },
+      });
+      const r = await inLang('en', read);
+      check(fired && !JSON.stringify(r).includes('ERASE-ME'), `4i: 읽는 도중 끄고 다시 동의하면 지운 글 없음 — ${JSON.stringify(r).slice(0, 140)}`);
+      await send('en', 'ERASE-ME question', await mainOf('en'));
+    }
+    void id;
   }
   /* 12b) 지우기가 고른 뒤 선수가 그 대화에 답하면 그 대화 · 마디는 남는다 */
   {
@@ -500,16 +630,55 @@ if (run('cards')) {
     const r = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
     check((await db.calendarEvent.count({ where: { userId: id } })) === 1, `11c: 일정은 하나 — ${await db.calendarEvent.count({ where: { userId: id } })} · ${JSON.stringify(r)} · ${JSON.stringify(other)}`);
   }
-  /* 11d) 실행이 먼저 이기면 선수가 누른 일정은 남고, 그 사이 AI 를 끄면 대화 · 카드 표시는 되살아나지 않는다(던지지 않음) */
-  {
+  /* 11d) 실행 중 AI 끄기는 실행 울타리를 기다린다 — 끈 뒤에 일정이 생기지 않는다(진짜 PostgreSQL 로만 — 잠금을 잡은 채 다른 연결로 쓴다) */
+  if (pgSocket) {
     const id = await seedAthlete({ checkin: FINE });
     await asAdmin(id);
     const { messageId, cardId } = await cardMsg('ko', calStep);
-    barriers.push({ model: 'calendarEvent', op: 'create', after: true, run: async () => void (await A.revokeCoachAi()) });
-    const r = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
-    check(!('error' in r && /throw/.test(String((r as { error: string }).error))), `11d: 끈 뒤 끝내기가 던지지 않음 — ${JSON.stringify(r)}`);
-    check((await db.calendarEvent.count({ where: { userId: id } })) === 1, '11d: 선수가 누른 일정은 남음');
+    let entered!: () => void;
+    const atWrite = new Promise<void>((ok) => (entered = ok));
+    let proceed!: () => void;
+    const go = new Promise<void>((ok) => (proceed = ok));
+    barriers.push({ model: 'calendarEvent', op: 'create', run: async () => { entered(); await go; } });
+    const applying = A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: `throw ${e instanceof Error ? e.name : e}` }));
+    await atWrite;
+    let revokedEarly = false;
+    const revoking = A.revokeCoachAi().then(() => void (revokedEarly = true));
+    await new Promise((ok) => setTimeout(ok, 300));
+    const waited = !revokedEarly;
+    proceed();
+    const r = await applying;
+    await revoking;
+    check(waited, '11d: AI 끄기가 실행 울타리를 기다림(끈 뒤 쓰지 않음)');
+    check(!('error' in r && /throw/.test(String((r as { error: string }).error))), `11d: 실행 · 끝 표시가 던지지 않음 — ${JSON.stringify(r)}`);
+    check((await db.calendarEvent.count({ where: { userId: id } })) === 1, '11d: 끄기 전에 끝난 실행의 일정 하나');
     check((await db.coachMessage.count({ where: { userId: id } })) === 0 && (await db.coachGoal.count({ where: { userId: id } })) === 0, '11d: 대화 · 목표는 되살아나지 않음');
+  }
+  /* 11f) 실행 뒤 끝 표시가 실패하면 실행도 함께 되돌려진다 — 다시 눌러도(2분 뒤라도) 일정은 하나 */
+  if (pgSocket) {
+    const id = await seedAthlete({ checkin: FINE });
+    await asAdmin(id);
+    const { messageId, cardId } = await cardMsg('ko', calStep);
+    barriers.push({
+      model: 'coachMessage',
+      op: 'update',
+      when: (x) => !!(x as { data?: { act?: { cards?: { done?: boolean }[] } } }).data?.act?.cards?.some((c) => c.done),
+      run: async () => {
+        throw new Error('synthetic terminal mark failure');
+      },
+    });
+    await A.applyCoachCard(messageId, cardId).catch(() => undefined);
+    const row = await raw.coachMessage.findUnique({ where: { id: messageId }, select: { act: true } });
+    const act = row?.act as { cards: { claim?: { id: string; at: string } }[] };
+    if (act?.cards?.[0]?.claim) {
+      act.cards[0].claim.at = new Date(Date.now() - 121_000).toISOString();
+      await raw.coachMessage.update({ where: { id: messageId }, data: { act } });
+    }
+    const again = await A.applyCoachCard(messageId, cardId).catch((e: unknown) => ({ error: String(e) }));
+    const { copyOf } = await import('@/lib/coach/server-copy');
+    check((await db.calendarEvent.count({ where: { userId: id } })) === 1, `11f: 다시 눌러도 일정은 하나 — ${JSON.stringify(again)}`);
+    check('ok' in again && (await raw.coachMessage.findUnique({ where: { id: messageId }, select: { act: true } }))?.act != null, `11f: 끝 표시가 실패하면 실행도 함께 되돌려져 다시 누르면 한 번 실행 — ${JSON.stringify(again)}`);
+    void copyOf;
   }
   /* 11e) 끈 뒤에 누르면 실행하지 않는다 */
   {
@@ -522,7 +691,91 @@ if (run('cards')) {
   }
 }
 
+/* ─── 5 · 13) 월 상한 반드시 지키기(계정 사이 · 예약 · 실제 값) · 답하지 못한 실패는 코치 말이 아님 ─── */
+if (run('budget')) {
+  const Bd = await import('@/lib/coach/ai-budget');
+  const { costMicroOf } = await import('@/lib/coach/ai-price');
+  process.env.COACH_AI_MONTHLY_USD = '30';
+  const CAP = 30_000_000;
+  /* 들이기가 세는 그 달(한국 달의 1일부터) — 앞 구역이 남긴 지난달 기록은 세지 않는다 */
+  const kstToday = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+  const monthStart = new Date(`${kstToday.slice(0, 8)}01T00:00:00+09:00`);
+  const month = async () => (await raw.coachLog.aggregate({ where: { createdAt: { gte: monthStart } }, _sum: { costMicro: true } }))._sum.costMicro ?? 0;
+  const topUp = async (userId: string, to: number) => {
+    const now = await month();
+    if (to > now) await raw.coachLog.create({ data: { userId, kind: 'explain', model: 'synthetic-prior', ok: true, ms: 1, costMicro: to - now } });
+  };
+  const reserve = Bd.turnReserveMicro();
+  /* 5a) 예약 — AI 를 부르는 동안 자리는 예약 값, 끝나면 실제 값(가짜 제공자 사용량 · 그 모델 값) */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    provider.reset();
+    let during = -1;
+    const R = randomUUID();
+    provider.queue({ kind: 'text', text: '예약 중 답.', before: async () => void (during = (await raw.coachLog.findFirst({ where: { userId: id, requestId: R }, select: { costMicro: true } }))?.costMicro ?? -1) });
+    await send('ko', '안녕', main, R);
+    const settled = await raw.coachLog.findFirst({ where: { userId: id, requestId: R }, select: { costMicro: true, model: true } });
+    check(during === reserve, `5a: AI 를 부르는 동안 자리는 예약 값 — ${during} vs ${reserve}`);
+    check(settled?.costMicro === costMicroOf(settled?.model ?? '', { input_tokens: 10, output_tokens: 5 }), `5a: 끝나면 실제 값 — ${JSON.stringify(settled)}`);
+  }
+  /* 5b) 상한 근처 — 남은 몫이 예약보다 작으면 들이지 않는다(AI 부르기 없음, 값 그대로) */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    await topUp(id, CAP - reserve + 1);
+    const before = await month();
+    provider.reset();
+    provider.queue({ kind: 'text', text: '부르면 안 되는 답.' });
+    const r = await send('ko', '마지막 몫', main);
+    check(!replyOf(r) && provider.requests.length === 0 && (await month()) === before, `5b: 상한 근처면 막음 — ${JSON.stringify(r).slice(0, 120)}`);
+    await raw.coachLog.deleteMany({ where: { kind: 'explain' } });
+  }
+  /* 5c) 두 계정이 마지막 몫을 같이 잡으려 해도 하나만 */
+  {
+    const a = await seedAthlete();
+    const ma = await mainOf('ko');
+    const b = await seedAthlete();
+    const mb = await mainOf('ko');
+    await topUp(a, CAP - reserve - 1);
+    let release!: () => void;
+    const hold = new Promise<void>((ok) => (release = ok));
+    let reached!: () => void;
+    const atProvider = new Promise<void>((ok) => (reached = ok));
+    provider.reset();
+    provider.queue({ kind: 'text', text: '첫 계정 답.', before: async () => { reached(); await hold; } }, { kind: 'text', text: '둘째 계정 답.' });
+    await asUser(a);
+    const first = send('ko', '마지막 몫 A', ma);
+    await Promise.race([atProvider, new Promise((ok) => setTimeout(ok, 5000))]);
+    await asUser(b);
+    const second = await send('ko', '마지막 몫 B', mb);
+    release();
+    await first;
+    check(provider.requests.length === 1 && !replyOf(second), `5c: 계정이 달라도 마지막 몫은 하나만 — 부르기 ${provider.requests.length} · ${JSON.stringify(second).slice(0, 120)}`);
+    check((await month()) <= CAP, '5c: 끝난 값이 상한을 넘지 않음');
+    await raw.coachLog.deleteMany({ where: { kind: 'explain' } });
+  }
+  /* 13) 제공자 · 연결 실패는 코치 말로 저장하지 않고 따로 알린다 — 같은 글을 다시 보낼 수 있다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'status', code: 500 }, { kind: 'status', code: 500 }, { kind: 'status', code: 500 });
+    const R = randomUUID();
+    const r = await send('en', 'Hello', main, R);
+    const { copyOf } = await import('@/lib/coach/server-copy');
+    check(blockedOf(r) === copyOf('aiOutage', 'en') && (await db.coachMessage.count({ where: { userId: id } })) === 0, `13: 답하지 못한 실패는 코치 말이 아님 — ${JSON.stringify(r).slice(0, 160)}`);
+    const seat = await raw.coachLog.findFirst({ where: { userId: id, requestId: R }, select: { grantId: true, ok: true, ms: true } });
+    check((await raw.coachLog.count({ where: { userId: id, kind: 'chat' } })) === 1 && !!seat?.grantId && seat.ok === false && seat.ms > 0, `13: 값 기록은 남고 보내기 번호 · 동의를 그대로 둔다(같은 동의에서만 다시) — ${JSON.stringify(seat)}`);
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Recovered.' });
+    const again = await send('en', 'Hello', main, R);
+    check(replyOf(again) === 'Recovered.', `13: 같은 글을 다시 보내면 다시 부름 — ${JSON.stringify(again).slice(0, 120)}`);
+  }
+  delete process.env.COACH_AI_MONTHLY_USD;
+}
+
 await raw.$disconnect();
-await server.stop();
+await stopDb();
 await provider.close();
 finish('coach audit send', '격리 PGlite + 가짜 제공자(모델 검증 아님)');

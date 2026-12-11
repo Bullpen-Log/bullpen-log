@@ -1,9 +1,10 @@
 import 'server-only';
+import { appNow } from '@/lib/clock';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
-import { loadLatestReport } from '@/lib/pitch-lab';
-import { withinLookback } from '@/lib/coach/lookback';
+import { loadReportSummaries } from '@/lib/pitch-lab';
+import { recentReports, withinLookback } from '@/lib/coach/lookback';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 import { loadVelocityHistory } from '@/lib/velocity-load';
 import { loadArmcareHistory } from '@/lib/armcare/history';
@@ -61,11 +62,13 @@ const cachedLab = (userId: string) =>
   unstable_cache(() => labOf(userId), ['coach-lab', userId], { tags: [labTag(userId)], revalidate: LAB_KEEP_S })();
 
 async function labOf(userId: string): Promise<CoachAiRecords['lab']> {
-  const latest = await loadLatestReport(userId);
+  /* 최근 1년 안에 찍은 것 가운데 가장 최근에 마친 리포트(다시 분석한 옛 영상이 앞에 와도 1년 안 리포트를 가리지 않게) */
+  const latest = recentReports(await loadReportSummaries(userId), toDateKey(appNow()))[0];
   if (!latest) return 'none';
   const { summary } = latest;
   return {
-    date: latest.finishedAt ? toDateKey(new Date(latest.finishedAt)) : '모름',
+    /* 찍은 날 — 고른 기록 · 이력과 같은 날(lib/coach/lookback.ts captureDayOf). 모르면 1년 선이 거른다 */
+    date: latest.capturedOn ?? '모름',
     judged: summary.judged,
     issues: summary.bad.map((b) => ({ element: b.element, level: b.level })),
   };

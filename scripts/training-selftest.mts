@@ -23237,8 +23237,9 @@ console.log(
         }) &&
         !holdsWeight(old)
     );
+    /* 2026-12-11 바뀜 — 왜: 일정 만들기의 읽기 · 계산이 lib/training/today-plan.ts prepareTodayPlan 으로 옮겨 갔다(코치 카드가 같은 트랜잭션에서 쓰게). 짝은 그대로다 */
     const setup = readFileSync(
-      new URL('../app/actions/training-setup.ts', import.meta.url),
+      new URL('../lib/training/today-plan.ts', import.meta.url),
       'utf8'
     )
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -23879,7 +23880,7 @@ console.log(
         .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
-    const setup = strip('app/actions/training-setup.ts');
+    const setup = strip('lib/training/today-plan.ts'); /* 2026-12-11 — 일정 만들기 계산이 옮겨 간 곳 */
     const today = strip('lib/report/today-data.ts');
     const page = strip('app/(app)/training/training-page.tsx');
     const form = strip('components/training-forms.tsx');
@@ -24305,7 +24306,7 @@ console.log(
         .replace(/\{\/\*[\s\S]*?\*\/\}/g, '')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
-    const setup = strip('app/actions/training-setup.ts');
+    const setup = strip('lib/training/today-plan.ts'); /* 2026-12-11 — 일정 만들기 계산이 옮겨 간 곳 */
     const gather = strip('lib/report/gather.ts');
     const fn = gather.slice(
       gather.indexOf('export async function lastStrengthDates('),
@@ -26230,6 +26231,7 @@ console.log(
       'lib/report/daily-plan.ts',
       'lib/report/theme.ts',
       'app/actions/training-setup.ts',
+      'lib/training/today-plan.ts',
       'lib/report/today-data.ts',
     ].filter((p) => /from '@\/lib\/report\/score'/.test(strip(p)));
     check(
@@ -27234,9 +27236,9 @@ console.log(
       readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
-    const setup = strip('app/actions/training-setup.ts');
+    const setup = strip('lib/training/today-plan.ts'); /* 2026-12-11 — 일정 만들기 계산이 옮겨 간 곳 */
     const fn = setup.slice(
-      setup.indexOf('export async function generateTodayPlan('),
+      setup.indexOf('export async function prepareTodayPlan('),
       setup.indexOf('async function decideAutoSetup(')
     );
     const tool = strip('scripts/training-baseline.mts');
@@ -27247,7 +27249,8 @@ console.log(
         fn.split('await Promise.all(').length - 1 === 1 &&
         /* P6 검토로 바뀜 — 같은 Promise.all 에 오늘 투구 기록 종류(프로그램 없는 사람의 팔 예산)를 더했다. 조회는 여전히 한 번에 */
         /* 2026-11-03 유료 코치 — 같은 Promise.all 끝에 이번 주 코치 틀(지금 상태로 맞춤 · 그날 칸 · 피할 동작)을 더했다 */
-        /swappedOutRecently\(user\.id, today\),\s*favoriteExerciseIds\(user\.id\),\s*activeProgram\(user\.id\),\s*pitchTypesToday\(user\.id, toDateKey\(today\)\),[\s\S]*?currentCoachWeek\(user, facts\),\s*\]\);/.test(
+        /* 2026-12-11 바뀜 — 왜: 코치 틀은 읽기만 하는 peekCoachWeek 로 읽고(다시 맞춘 틀의 저장은 같은 트랜잭션의 write), 조정 카드가 먼저 바꿀 칸(opts.coachSlots)을 넘긴다 */
+        /swappedOutRecently\(user\.id, today\),\s*favoriteExerciseIds\(user\.id\),\s*activeProgram\(user\.id\),\s*pitchTypesToday\(user\.id, toDateKey\(today\)\),[\s\S]*?peekCoachWeek\(user, facts, opts\.coachSlots\),\s*\]\);/.test(
           fn
         ) &&
         /score: \{\s*programPatterns: program\.patterns,\s*patternsDone14d: strengthDates\.patternsDone14d,\s*swappedOut,\s*swappedOutToday: swappedOutOf\(before\?\.plan\),\s*favoriteIds,\s*recovery,\s*lessIds: [^\n]+\n\s*\},/.test(
@@ -30787,7 +30790,7 @@ console.log(
       readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');
-    const setup = strip('app/actions/training-setup.ts');
+    const setup = strip('lib/training/today-plan.ts'); /* 2026-12-11 — 일정 만들기 계산이 옮겨 간 곳 */
     const load = strip('lib/program/load.ts');
     const workout = strip('app/actions/workout.ts');
     const daily = strip('lib/report/daily-plan.ts');
@@ -34005,8 +34008,8 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
   check(
     '[운동 선호] 배선 — 서버 동작이 값을 가려 받고(less · never · null), 일정 만들기가 둘로 갈라 넘기고, 앱 운동 상세가 같은 동작을 부른다',
     src('app/actions/favorite.ts').includes('pref !== null && !isExercisePref(pref)') &&
-      src('app/actions/training-setup.ts').includes("pref === 'never' ? [id] : []") &&
-      src('app/actions/training-setup.ts').includes("pref === 'less' ? [id] : []") &&
+      src('lib/training/today-plan.ts').includes("pref === 'never' ? [id] : []") &&
+      src('lib/training/today-plan.ts').includes("pref === 'less' ? [id] : []") &&
       src('lib/release-ops.ts').includes("'favorite.setExercisePref': { cap: 'training' }") &&
       src('native/src/app/library/exercise/[id].tsx').includes("'favorite.setExercisePref', item.id, next")
   );

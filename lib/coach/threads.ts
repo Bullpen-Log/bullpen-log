@@ -25,10 +25,13 @@ export const MAIN_TITLE = '메인 대화';
 export const lockCoachChat = (tx: Prisma.TransactionClient, userId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`coach-chat:${userId}`}, 0))`;
 
+/** 모든 계정이 같이 쓰는 월 상한의 잠금(2026-12-11 감사 5) — 자리 잡기(들이기 · 예약)만 잡는다. 늘 사용자 잠금 뒤에 잡는다(차례가 같아 맞물리지 않는다) */
+export const lockCoachBudget = (tx: Prisma.TransactionClient) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'coach-ai-budget'}, 0))`;
+
 const keepFrom = (now: Date) => new Date(now.getTime() - KEEP_DAYS * DAY);
 const unreadWhere = (userId: string, now: Date) => ({ userId, role: 'coach', adjusts: { equals: UNREAD_NUDGE }, createdAt: { gte: keepFrom(now) } });
 
-const MESSAGE_SELECT = { id: true, createdAt: true, role: true, text: true, adjusts: true, goal: true, act: true, requestId: true } as const;
+const MESSAGE_SELECT = { id: true, createdAt: true, role: true, text: true, adjusts: true, goal: true, act: true, requestId: true, author: true } as const;
 export type ThreadMessageRow = Prisma.CoachMessageGetPayload<{ select: typeof MESSAGE_SELECT }>;
 
 /** 마디 순서 — 시각, 같으면 번호 */
@@ -147,20 +150,33 @@ export async function pendingSeat(db: Db, userId: string, requestId: string, now
   return n > 0;
 }
 
-export type Replay = { threadId: string; coachId: string; text: string; act: unknown };
+export type Replay = { threadId: string; coachId: string; text: string; act: unknown; said: string | null; author: string | null };
 
-/** 같은 번호로 끝난 자리(값을 적은 기록 — 답 저장과 같은 잠금에서 끝낸다)가 있나 */
-async function settledSeat(db: Db, userId: string, requestId: string): Promise<boolean> {
-  return (await db.coachLog.count({ where: { userId, requestId, kind: 'chat', ms: { gt: 0 } } })) > 0;
+/** 답하지 못한 실패 · 멈춘 자리를 같은 번호로 다시 보낼 수 있는 동안(감사 4) — 그 뒤에는 그 번호로 다시 보내지 않는다 */
+export const RETRY_MS = 24 * 3_600_000;
+/**
+ * 같은 번호의 지난 자리 가운데 다시 들일 수 없는 것이 있나(2026-12-11 감사 4 · GPT 검수) — 끝난 자리(값을 적은 기록)는 다시 보내지 않는다.
+ * 답하지 못한 실패(ok false · 저장된 답 없음)와 멈춘 자리만 다시 보낼 수 있고, 그것도 같은 AI 동의 · 같은 대화에서 하루 안에만.
+ * 동의를 거두고 다시 해도(새 동의) · 동의 판이 바뀌어도 옛 번호는 들이지 않는다.
+ */
+async function terminalSeat(db: Db, userId: string, a: { requestId: string; grantId: string | null; threadId: string | null; now: Date }): Promise<boolean> {
+  const seats = await db.coachLog.findMany({ where: { userId, requestId: a.requestId, kind: 'chat' }, select: { ok: true, ms: true, grantId: true, threadId: true, createdAt: true } });
+  const pendingFrom = a.now.getTime() - SEAT_HOLD_MS;
+  return seats.some((x) => {
+    if (x.ms === 0 && x.createdAt.getTime() >= pendingFrom) return false;
+    return x.ok || !a.grantId || x.grantId !== a.grantId || x.threadId !== a.threadId || x.createdAt.getTime() < a.now.getTime() - RETRY_MS;
+  });
 }
 /**
  * 같은 보내기 번호로 이미 저장된 답 — 있으면 AI 를 다시 부르지 않고 이것을 돌려준다. 보이는 기록과 같은 30일 선(2026-12-11 감사 12) —
  * 30일이 지난 답은 돌려주지 않는다(매일 지우기 전이라 남아 있어도).
  */
 export async function findReplay(db: Db, userId: string, requestId: string, now: Date = new Date()): Promise<Replay | null> {
-  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach', createdAt: { gte: keepFrom(now) } }, select: { id: true, threadId: true, text: true, act: true } });
+  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach', createdAt: { gte: keepFrom(now) } }, select: { id: true, threadId: true, text: true, act: true, author: true } });
   if (!m || !m.threadId) return null;
-  return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act };
+  /* 같은 번호의 내 말 — 다시 보낸 것이 같은 대화 · 같은 글인지 본다(감사 4: 번호만 같고 다른 대화 · 고친 글이면 옛 답을 주지 않는다) */
+  const u = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'user' }, select: { text: true, threadId: true } });
+  return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act, said: u && u.threadId === m.threadId ? u.text : null, author: m.author };
 }
 
 /** 같은 번호의 답이 30일 넘게 지나 남아 있나(아직 매일 지우기 전) — 그 번호로는 다시 보내지 않는다 */
@@ -224,7 +240,11 @@ export async function requestCleared(db: Db, userId: string, requestId: string, 
  * 자리를 잡기 전 — 지운 뒤면 'cleared', 같은 번호의 답이 이미 저장됐으면 그 답(잠금 안에서 다시 본다 — 앞에서 놓친 저장, 2026-12-11 감사 4),
  * 30일 지난 답이 남은 번호면 'cleared', 같은 번호가 아직 쓰는 중이면 'busy'. 사용자 잠금 안에서
  */
-export async function seatBlock(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; now: Date }): Promise<'cleared' | 'busy' | { replay: Replay } | null> {
+export async function seatBlock(
+  db: Db,
+  userId: string,
+  a: { requestId: string | null; start: ClearMark; now: Date; grantId: string | null }
+): Promise<'cleared' | 'busy' | { replay: Replay } | null> {
   const mark = await clearMarkOf(db, userId, a.start.threadId);
   if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) {
     /* 막은 번호를 남긴다 — 자리 없이 막혀도 나중에 같은 번호로 다시 보내면 또 막힌다 */
@@ -235,15 +255,15 @@ export async function seatBlock(db: Db, userId: string, a: { requestId: string |
     const again = await findReplay(db, userId, a.requestId, a.now);
     if (again) return { replay: again };
     if (await expiredReplay(db, userId, a.requestId, a.now)) return 'cleared';
-    /* 끝난 자리(값을 적은 기록)가 있는 번호 — 답이 30일이 지나 지워졌어도 그 번호로는 다시 보내지 않는다(멈춘 자리만 다시 보낼 수 있다) */
-    if (await settledSeat(db, userId, a.requestId)) return 'cleared';
+    /* 끝난 자리가 있는 번호 — 답이 30일이 지나 지워졌어도 그 번호로는 다시 보내지 않는다. 답하지 못한 실패 · 멈춘 자리만 같은 동의 · 같은 대화에서 다시 */
+    if (await terminalSeat(db, userId, { requestId: a.requestId, grantId: a.grantId, threadId: a.start.threadId, now: a.now })) return 'cleared';
     if (await pendingSeat(db, userId, a.requestId, a.now)) return 'busy';
   }
   return null;
 }
 
 /** 자리(빈 보내기 기록 — 실패 · 값 0)를 만든다. 시작할 때의 대화 · 세대를 함께 남긴다. 사용자 잠금 안에서 */
-export async function openSeat(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; model: string }): Promise<string> {
+export async function openSeat(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; model: string; reserveMicro?: number; grantId?: string | null }): Promise<string> {
   const log = await db.coachLog.create({
     data: {
       userId,
@@ -254,11 +274,13 @@ export async function openSeat(db: Db, userId: string, a: { requestId: string | 
       inTok: 0,
       outTok: 0,
       cacheTok: 0,
-      costMicro: 0,
+      /* 예약 — 끝나면 실제 값으로 바뀐다. 끝나지 못한 자리(멈춤)는 예약 그대로 남아 조심 쪽으로 센다(감사 5) */
+      costMicro: a.reserveMicro ?? 0,
       requestId: a.requestId,
       threadId: a.start.threadId,
       chatGen: a.start.chatGen,
       threadGen: a.start.threadGen,
+      grantId: a.grantId ?? null,
     },
     select: { id: true },
   });
@@ -275,6 +297,8 @@ export type PersistTurn = {
   act?: Prisma.InputJsonObject;
   source: ThreadSource | null;
   now: Date;
+  /** 이 답을 쓴 코치 · 언어 · 말투(감사 9) — 보내기를 시작할 때 정한 값 */
+  voice?: { author: string; locale: string; register: string };
 };
 
 /**
@@ -309,7 +333,18 @@ export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promi
     select: { id: true },
   });
   const coach = await db.coachMessage.create({
-    data: { userId, threadId: t.threadId, role: 'coach', text: t.reply, act: t.act, requestId: t.requestId, createdAt: new Date(t.now.getTime() + 1) },
+    data: {
+      userId,
+      threadId: t.threadId,
+      role: 'coach',
+      text: t.reply,
+      act: t.act,
+      requestId: t.requestId,
+      createdAt: new Date(t.now.getTime() + 1),
+      author: t.voice?.author ?? null,
+      locale: t.voice?.locale ?? null,
+      register: t.voice?.register ?? null,
+    },
     select: { id: true },
   });
   return { ok: true, coachId: coach.id };
@@ -317,7 +352,7 @@ export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promi
 
 export type SaveResult =
   | { kind: 'cleared' }
-  | { kind: 'replay'; replay: { threadId: string; coachId: string; text: string; act: unknown } }
+  | { kind: 'replay'; replay: Replay }
   | { kind: 'saved'; coachId: string; threadId: string }
   | { kind: 'gone' }
   | { kind: 'not-owner' };
@@ -350,6 +385,7 @@ export async function saveTurnChecked(
     act: a.act,
     source: a.source,
     now: a.now,
+    voice: a.voice,
   });
   return r.ok ? { kind: 'saved', coachId: r.coachId, threadId } : { kind: r.reason };
 }

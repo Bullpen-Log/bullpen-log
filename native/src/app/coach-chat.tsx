@@ -24,7 +24,7 @@ import { isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
 import { appCoachLocale, applyDevLanguageParam, rememberServerCoachLocale, useAppCoachLocale } from '~/lib/app-language';
 import { SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { cachedCoachId, cachedCoachThread, dropCoachThread, rememberCoachId, storeCoachThread } from '~/coach/chat-cache';
+import { cachedCoachId, cachedCoachThread, coachCacheEpoch, dropCoachThread, rememberCoachId, storeCoachThread } from '~/coach/chat-cache';
 import { coachFixtureChat, coachFixtureOf, coachFixtureReply, coachLocalOf, rememberCoachFixture } from '~/coach/chat-fixture';
 import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
@@ -203,11 +203,13 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const cached = entry ? null : cachedCoachThread(owner, threadStore(owner).lastViewed());
     return cached ? generalOf(cached, cachedCoachId(owner)) : null;
   });
+  /*
+   * 받아 둔 대화 글은 서버가 지금 이 계정의 동의 · 세대를 확인한 뒤에만 보인다(2026-12-11 감사 19) — 다른 기기에서 AI 를 끄고 이 폰이 꺼진 망이면
+   * 받아 둔 글이 계속 보였다. 고른 대화(store.open)는 그대로 두고, 확인 전 · 확인 실패면 글 없이 불러오기 · 다시 시도 안내만.
+   */
   const [shown, setShown] = useState<Shown | null>(() => {
     if (fixture) return { key: 'fixture', saved: false, title: t.fixtureTitle, source: null, record: null, messages: coachFixtureChat(fixture, locale).messages, unreadIds: [] };
-    const last = entry ? null : threadStore(owner).lastViewed();
-    const cached = cachedCoachThread(owner, last);
-    return last && cached ? shownOf(last, cached) : null;
+    return null;
   });
   const [ready, setReady] = useState(!!fixture);
   const [failed, setFailed] = useState<string | null>(null);
@@ -281,14 +283,18 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 
   const loadThread = useCallback(
     async (k: string) => {
-      const cached = cachedCoachThread(owner, k);
-      if (cached) {
-        setGeneral((g) => generalOf(cached, g?.coach ?? cachedCoachId(owner), g?.locale ?? null));
-        setShown((cur) => (cur?.key === k ? cur : shownOf(k, cached)));
-      } else setShown((cur) => (cur?.key === k ? cur : null));
+      /* 받아 둔 글로 먼저 그리지 않는다 — 서버 확인 뒤에만(감사 19). 다른 대화로 옮기면 그 전 글도 걷는다 */
+      setShown((cur) => (cur?.key === k ? cur : null));
+      const at = coachCacheEpoch();
       const r = await coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k).catch(() => null);
       if (store.open() !== k) return;
-      if (!r) return setFailed(WEAK);
+      /* 읽는 동안 비웠다(AI 끄기 · 지우기 · 로그아웃) — 늦게 온 답으로 지운 대화를 되살리지 않는다(감사 19) */
+      if (at !== coachCacheEpoch()) return setShown((cur) => (cur?.key === k ? null : cur));
+      /* 확인하지 못했다(꺼진 망 등) — 앞서 보이던 글도 걷고 다시 시도 안내만(확인 못 한 글을 되살리지 않는다) */
+      if (!r) {
+        setShown((cur) => (cur?.key === k ? null : cur));
+        return setFailed(WEAK);
+      }
       if (!r.ok) {
         /* 막힘(코치 전 · 접근)은 대화를 잊지 않고 알린다 — 없는 대화만 잊는다(R2). 옛 서버는 '없음' 표시가 없어 지워짐 글로 가른다 */
         const flag = (r as { missing?: unknown }).missing;
@@ -339,7 +345,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const g = generalOf(list);
     if (g.coach) rememberCoachId(owner, g.coach);
     /* 앱 언어가 지원 밖이면 서버가 쓴 언어(계정에 저장된 언어)로 화면 글을 맞춘다 — 동의 글 · 코치 이름과 같은 언어(lib/coach/locale.ts) */
-    if (g.locale) rememberServerCoachLocale(g.locale);
+    if (g.locale) rememberServerCoachLocale(g.locale, dockShellNow().owner);
     setGeneral(g);
     setNotice(list.block);
     mainId.current = list.mainId ?? null;
@@ -525,6 +531,26 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   useEffect(() => { surface?.dragOff.set(panels.active || drawerOpen ? 1 : 0); }, [surface, panels.active, drawerOpen]);
 
   const focused = useIsFocused();
+  /*
+   * 앱이 앞으로 돌아오면 열린 대화를 다시 확인한다(2026-12-11 감사 19) — 다른 기기에서 AI 를 끄고 이 폰이 뒤에 있다 돌아왔을 때 앞서 보이던 글을
+   * 서버 확인 없이 계속 두지 않는다. 확인하지 못하면(꺼진 망) loadThread 가 글을 걷고 다시 시도 안내만 남긴다.
+   */
+  const focusedNow = useRef(focused);
+  useEffect(() => {
+    focusedNow.current = focused;
+  }, [focused]);
+  useEffect(() => {
+    if (fixture) return;
+    let was = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      const back = was !== 'active' && next === 'active';
+      was = next;
+      if (!back || !focusedNow.current) return;
+      const k = store.open();
+      if (k && !store.isDraft(k)) void loadThread(k);
+    });
+    return () => sub.remove();
+  }, [fixture, store, loadThread]);
   const boxes = useRef(new Map<string, { y: number; height: number }>());
   const viewport = useRef({ y: 0, height: 0 });
   const inFlight = useRef(new Set<string>());
@@ -560,7 +586,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (list?.ok) {
       const g = generalOf(list, general.coach, general.locale);
       if (g.coach) rememberCoachId(owner, g.coach);
-      if (g.locale) rememberServerCoachLocale(g.locale);
+      if (g.locale) rememberServerCoachLocale(g.locale, dockShellNow().owner);
       setGeneral(g);
       setNotice(list.block);
     }
@@ -571,7 +597,13 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     setNotice(null);
     const src = newThread ? store.sourceOf(k) : null;
     try {
+      const at = coachCacheEpoch();
       const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread });
+      /* 보내는 동안 비웠다 — 늦게 온 답을 붙이지 않는다(서버도 지운 뒤면 저장하지 않는다, 감사 19) */
+      if (at !== coachCacheEpoch()) {
+        store.failSend(requestId);
+        return;
+      }
       if ('blocked' in r && r.gone && k === mainId.current && r.mainId && r.mainId !== k) {
         /*
          * 다른 기기에서 AI 를 껐다 켜서 이 메인이 지워졌다(R2) — 보낸 글을 입력칸으로 돌려 새 메인으로 옮기고 연다(저절로 다시 보내지 않는다).
@@ -604,8 +636,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       }
       const landed = store.finishSend(requestId, r.reply);
       if (!landed) return;
-      const mine: Msg = { id: `me-${requestId}`, role: 'user', text: said, adjusts: [], goal: null, act: null, cards: [] };
-      const reply: Msg = { id: r.messageId, role: 'coach', text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards };
+      const mine: Msg = { id: `me-${requestId}`, role: 'user', text: said, adjusts: [], goal: null, act: null, cards: [], author: null };
+      /* 이 답을 쓴 코치 — 서버가 준 스냅숏(감사 9). 옛 서버면 없음(지금 코치 이름을 붙이지 않는다) */
+      const author = (r as { author?: unknown }).author;
+      const reply: Msg = { id: r.messageId, role: 'coach', text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards, author: typeof author === 'string' ? (author as CoachId) : null };
       if (landed === store.open()) {
         setGeneral((g) => (g ? { ...g, left: r.left } : g));
         /* 다시 읽은 대화에 이미 들어 있으면(끊긴 뒤 저장된 답을 다시 받은 것) 두 번 붙이지 않는다 */
@@ -681,7 +715,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       onStyle={(style: StyleView) => {
         /* 코치를 바꾸면 대화 머리 이름도 바로(옛 이름이 남지 않게) */
         rememberCoachId(owner, style.coach);
-        if (style.locale) rememberServerCoachLocale(style.locale);
+        if (style.locale) rememberServerCoachLocale(style.locale, dockShellNow().owner);
         setGeneral((g) => (g && (g.coach !== style.coach || g.locale !== style.locale) ? { ...g, coach: style.coach, locale: style.locale } : g));
       }}
       onReset={(why) => {
@@ -843,7 +877,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   follow.current = followStart(count, false);
                   scroll.current?.scrollTo({ y: Math.max(0, y - 12), animated: false });
                 }
-              }}><Bubble m={m} c={c} /></View>
+              }}><Bubble m={m} c={c} coach={coachId} locale={locale} /></View>
             ))}
             {pending.map((p, i) => (
               <View key={p.requestId} style={{ gap: 8, marginTop: shown.messages.length + i === 0 ? 0 : 24 }}>
@@ -932,11 +966,14 @@ function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; 
 }
 
 /** 마디 하나 — 내 말은 오른쪽 말풍선(skyTint), 코치 답은 말풍선 없이 읽기 폭 전체. 카드 · 목표 · 기록 초안은 그 답 바로 밑 */
-function Bubble({ m, c }: { m: Msg; c: Palette }) {
+function Bubble({ m, c, coach, locale }: { m: Msg; c: Palette; coach: CoachId | null; locale: CoachLocale }) {
   if (m.role === 'user') return <MineBubble c={c} text={m.text} />;
+  /* 이 답을 쓴 코치가 지금 코치와 다르면 그 이름 · 누가 썼는지 모르는 옛 답은 지금 코치가 AI 코치가 아닐 때 중립 이름표(감사 9) */
+  const author = m.author ?? null;
+  const by = author ? (author !== coach ? coachName(author, locale).short : null) : coach && coach !== 'ai' ? coachCopy(locale).coachLegacyLabel : null;
   return (
     <View style={{ gap: 12 }}>
-      <CoachText c={c} text={m.text} />
+      <CoachText c={c} text={m.text} by={by} />
       {m.adjusts.map((a, i) => (
         <AdjustCard key={`${m.id}-${i}`} a={a} c={c} />
       ))}

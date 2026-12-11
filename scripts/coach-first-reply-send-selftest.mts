@@ -202,10 +202,11 @@ for (const c of [V.combo('kang', 'casual', true), V.combo('ai', 'polite'), V.com
   provider.reset();
   provider.queue({ kind: 'status', code: 400 });
   const { r: failed } = await send('다시 말해 줘', main, false);
-  check(replyOf(failed) === fallbackOf('other', c.speech), `${c.label}: 실패 마디는 저장된 말투의 정해진 답 — '${replyOf(failed)}'`);
-  samples.push({ tag: 'mock-provider', combo: c.label, scenario: '거절 마디(가짜 제공자 refusal)', said: SAID, saved: replyOf(refused) }, { tag: 'mock-provider', combo: c.label, scenario: '실패 마디(가짜 제공자 400)', said: '다시 말해 줘', saved: replyOf(failed) });
+  /* 답하지 못한 실패(400)는 코치 말로 저장하지 않고 따로 알린다(2026-12-11 감사 13) */
+  check(!replyOf(failed) && 'blocked' in failed, `${c.label}: 실패 마디는 저장 없이 알림 — '${JSON.stringify(failed).slice(0, 120)}'`);
+  samples.push({ tag: 'mock-provider', combo: c.label, scenario: '거절 마디(가짜 제공자 refusal)', said: SAID, saved: replyOf(refused) }, { tag: 'mock-provider', combo: c.label, scenario: '실패 마디(가짜 제공자 400) — 저장 없이 알림', said: '다시 말해 줘', saved: null });
   const saved = await db.coachMessage.findMany({ where: { userId: id, role: 'coach' }, orderBy: { createdAt: 'asc' }, select: { text: true } });
-  check(saved.map((m) => m.text).join('|') === [fallbackOf('refusal', c.speech), fallbackOf('other', c.speech)].join('|'), `${c.label}: 정해진 답이 코치 말로 그대로 저장됨`);
+  check(saved.map((m) => m.text).join('|') === fallbackOf('refusal', c.speech), `${c.label}: 거절의 정해진 답만 코치 말로 저장됨(실패는 저장 안 됨)`);
 }
 
 /* 7) 공 수 안전장치 — 반말로 넘긴 공 수도 막고, 바꿔 넣는 문장도 저장된 말투(숫자 · 앱 안내는 그대로) */

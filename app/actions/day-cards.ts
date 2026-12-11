@@ -5,19 +5,9 @@ import { appNow } from '@/lib/clock';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/dal';
-import {
-  APPETITE_LEVELS,
-  MEAL_AMOUNTS,
-  NO_WORKOUT_KIND,
-  SKIPPABLE_MEALS,
-  normalizePreferredParts,
-  parseThrowPlan,
-  pickWorkoutKind,
-  validateCheckinDate,
-} from '@/lib/checkin';
-import { availableParts } from '@/lib/report/today-pick';
-import { goalForUnchosen, validFocus } from '@/lib/report/personalize';
-import { visibleExercises } from '@/lib/library-cache';
+import { APPETITE_LEVELS, MEAL_AMOUNTS, SKIPPABLE_MEALS, validateCheckinDate } from '@/lib/checkin';
+import { BAD_DATE, prepareThrowPlan, prepareTrainingPrefs, type DayCardResult as OpDayCardResult } from '@/lib/day-card-ops';
+import { runTxOp } from '@/lib/tx-op';
 
 /**
  * 탭에서 하루 한 번 묻는 카드 셋(체크인 3판, 2026-10-13) — 체크인에서 뺀 질문들의 새 집.
@@ -30,21 +20,9 @@ import { visibleExercises } from '@/lib/library-cache';
  * 카드 셸(components/day-card.tsx)이 '나중에'를 그날 하루 기억한다. 저장은 모두 오늘 · 어제 · 내일(validateCheckinDate) 안에서만.
  */
 
-export type DayCardResult =
-  | { ok: true }
-  | {
-      ok: false;
-      error: string;
-      /** 오늘 체크인이 없어 저장할 자리가 없다 — 카드가 '체크인하기'를 보인다 */
-      needCheckin?: boolean;
-    };
+export type DayCardResult = OpDayCardResult;
 
 const NEED_LOGIN = { ok: false, error: '로그인이 필요해요.' } as const;
-const BAD_DATE = {
-  ok: false,
-  error: '날짜가 올바르지 않아요. 새로고침한 뒤 다시 해 주세요.',
-} as const;
-
 const dayOf = (dateKey: string) => new Date(`${dateKey}T00:00:00.000Z`);
 
 /**
@@ -69,39 +47,10 @@ export async function saveTrainingPrefs(input: {
   allowFeature('training');
   const user = await getCurrentUser();
   if (!user) return NEED_LOGIN;
-  if (typeof input.date !== 'string' || !validateCheckinDate(input.date))
-    return BAD_DATE;
-  if (input.clear === true) {
-    await prisma.dailyTrainingSetup.updateMany({
-      where: { userId: user.id, date: dayOf(input.date) },
-      data: { preferredWorkout: null, preferredParts: [] },
-    });
-    revalidatePath('/training');
-    revalidatePath('/today');
-    revalidatePath('/');
-    return { ok: true };
-  }
-  const library = await visibleExercises();
-  const workout = pickWorkoutKind(input.workout);
-  const parts = normalizePreferredParts(
-    Array.isArray(input.parts) ? input.parts.map(String) : [],
-    availableParts(library)
-  );
-  const focus = validFocus(goalForUnchosen(workout), typeof input.focus === 'string' ? input.focus : null);
-  const date = dayOf(input.date);
-  const saved = {
-    preferredWorkout: workout ?? NO_WORKOUT_KIND,
-    preferredParts: workout === '회복' || !focus ? parts : [focus, ...parts],
-  };
-  await prisma.dailyTrainingSetup.upsert({
-    where: { userId_date: { userId: user.id, date } },
-    update: saved,
-    create: { userId: user.id, date, availableEquipment: [], ...saved },
-  });
-  revalidatePath('/training');
-  revalidatePath('/today');
-  revalidatePath('/');
-  return { ok: true };
+  /* 검사 · 쓰기는 코치 카드와 같은 것(lib/day-card-ops.ts) — 트랜잭션 하나로, 화면 다시 그리기는 커밋 뒤 */
+  const op = await prepareTrainingPrefs(user.id, input);
+  if (!('write' in op)) return op;
+  return runTxOp(op, (r) => !r.ok);
 }
 
 /**
@@ -159,24 +108,8 @@ export async function setThrowPlan(input: {
 }): Promise<DayCardResult> {
   const user = await getCurrentUser();
   if (!user) return NEED_LOGIN;
-  if (typeof input.date !== 'string' || !validateCheckinDate(input.date))
-    return BAD_DATE;
-  const plan = parseThrowPlan(input.plan);
-  const updated = await prisma.dailyCheckin.updateMany({
-    where: { userId: user.id, date: dayOf(input.date) },
-    data: { throwPlan: plan },
-  });
-  if (updated.count === 0) {
-    return {
-      ok: false,
-      needCheckin: true,
-      error: '오늘 체크인을 먼저 남기면 저장돼요.',
-    };
-  }
-  revalidatePath('/videos');
-  revalidatePath('/training');
-  revalidatePath('/today');
-  revalidatePath('/nutrition');
-  revalidatePath('/', 'layout');
-  return { ok: true };
+  /* 검사 · 쓰기는 코치 카드와 같은 것(lib/day-card-ops.ts) — 체크인 줄이 없으면 쓰지 않고 '먼저 체크인' */
+  const op = prepareThrowPlan(user.id, input);
+  if (!('write' in op)) return op;
+  return runTxOp(op, (r) => !r.ok);
 }

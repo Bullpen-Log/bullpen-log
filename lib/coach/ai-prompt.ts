@@ -187,7 +187,7 @@ const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로
 /* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
 const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
 /* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
-const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b/i;
+const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b|\b(?:a|the|your|this|one|two)\s+(?:[\w-]+\s+){0,3}cards?\s+(?:is|are)\s+(?:now\s+)?(?:ready|waiting|available|attached|up|there|below|above)\b/i;
 const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
 export const claimsCard = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
   CLAIMS_CARD_KO.test(reply) || (locale !== 'ko' && (CLAIMS_CARD_EN.test(reply) || CLAIMS_CARD_JA.test(reply)));
@@ -213,10 +213,12 @@ const PROMISE_RE =
 /** 선수가 한 일 · 전한 말 · 지난 날 이야기 — 코치가 바꿨다는 말이 아니다 */
 const HISTORY_RE =
   /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b|\bprevious (?:session|chat|conversation|message|turn)\b|\bin the transcript\b|지난\s*대화|앞\s*대화|前の会話|先ほど/i;
+/** 이미 바뀐 때를 말하는 꼴 — 'Your workout now starts at 7' (주제를 말할 때만, 감사 2). 'will start at 7 if you tap' 은 아니다 */
+const APPLIED_EN_NOW = /\bnow\s+(?:starts?|begins?|runs?|ends?|lasts?|happens?|takes place|falls on|is (?:at|on|set for|scheduled for))\b/i;
 const appliedIn = (x: string, topics: string[], locale: CoachLocale) =>
   APPLIED_KO.test(x) ||
   (topics.length > 0 && APPLIED_KO_PASSIVE.test(x)) ||
-  (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && APPLIED_EN_PASSIVE.test(x))));
+  (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && (APPLIED_EN_PASSIVE.test(x) || APPLIED_EN_NOW.test(x)))));
 const sentencesOf = (reply: string) => reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
 const topicsIn = (x: string) => Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
 /** 이미 바꿨다 · 저장했다는 말인가(선수가 한 일 · 전한 말 · 지난 날 이야기는 빼고) */
@@ -289,13 +291,23 @@ const CLAIM_FALLBACK: Record<CoachLocale, Record<Speech, Record<'cards' | 'none'
 };
 export const claimFallback = (hasCards: boolean, speech: Speech = 'polite', locale: CoachLocale = DEFAULT_COACH_LOCALE) => CLAIM_FALLBACK[locale][speech][hasCards ? 'cards' : 'none'];
 
-export function scrubCodes(text: string): string {
-  return text
-    .replace(CODE_RE, (_, w: string, j?: string) => {
-      const word = CODE_TEXT[w.toLowerCase()];
-      return j ? withJosa(word, JOSA_PAIR[j]) : word;
-    })
-    .replace(/\b\d{4}-(\d{2})-(\d{2})\b/g, (_, m: string, d: string) => `${Number(m)}월 ${Number(d)}일`)
+const EN_MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 답 언어의 날짜 꼴 — 한국어 'N월 N일' · 영어 'Dec 18' · 일본어 '12月18日' */
+const dateIn = (locale: CoachLocale, m: number, d: number) => (locale === 'en' ? `${EN_MONTH[m - 1] ?? m} ${d}` : locale === 'ja' ? `${m}月${d}日` : `${m}월 ${d}일`);
+/**
+ * 답에 새어 나온 내부 코드 낱말(skip · move …)을 한국어로 바꾸는 것은 한국어 답에만(2026-12-11 감사 7) — 영어 · 일본어 답의 'skip' · 'move' 는 보통 낱말이라
+ * 그대로 둔다. ISO 날짜는 답 언어의 날짜 꼴로. 흉내 낸 카드 대괄호 · 굵게 꾸밈 걷기는 모든 언어.
+ */
+export function scrubCodes(text: string, locale: CoachLocale = DEFAULT_COACH_LOCALE): string {
+  const coded =
+    locale === 'ko'
+      ? text.replace(CODE_RE, (_, w: string, j?: string) => {
+          const word = CODE_TEXT[w.toLowerCase()];
+          return j ? withJosa(word, JOSA_PAIR[j]) : word;
+        })
+      : text;
+  return coded
+    .replace(/\b\d{4}-(\d{2})-(\d{2})\b/g, (_, m: string, d: string) => dateIn(locale, Number(m), Number(d)))
     /* 답 끝에 카드 · 단추를 흉내 낸 대괄호('…해 주세요.[카드]' · '[]') — 카드는 도구로만 생긴다(실제 호출 11-20) */
     .replace(/\s*\[[^\]\n]{0,12}\]\s*$/, '')
     .replace(/\s*\[(카드|단추|버튼)\s*[:：][^\]\n]*\]/g, '')
@@ -397,9 +409,9 @@ const SOFT_RE = /던지면|던지는 게|던질 수|던지기|던지(?:라|자)�
 /** 상한 꼴 — '80구를 넘기지 마' · '80구 넘지 않게' · '80구 이내로'는 80구까지 던져도 된다는 말이다 */
 const CEIL_KO_RE = /(?:넘기지|넘지|넘어가지|초과하지)\s*(?:마|말|않)|이내로|이하로|(?:넘게|넘겨서?|초과해서?|이상)\s*(?:던지면|하면|던져서는|던지는\s*건)\s*(?:안\s*(?:돼|되|됩)|곤란|위험)/;
 /** 공 수 뒤의 하자는 말 — '오늘은 80구 가자' · '80구까지 채우자' */
-const KO_GO_RE = /\d+\s*(?:구|개)\s*(?:까지\s*)?(?:가자|갑시다|가요|가\s*보자|가\s*봐요|가\s*볼까요?|하자|합시다|해\s*보자|채우자|채워요|채워\s*봐요)/g;
+const KO_GO_RE = /\d+\s*(?:구|개)\s*(?:까지\s*|(?:으로|로)\s*)?(?:가자|갑시다|가요|가\s*보자|가\s*봐요|가\s*볼까요?|하자|합시다|해\s*보자|해요|채우자|채워요|채워\s*봐요|잡자|잡읍시다|잡아요|잡아|잡을게요|잡을게|잡을까요?|정하자|정해요|정할게요|정합시다|맞추자|맞춰요)/g;
 /** 동사 없이 오늘의 공 수만 — '오늘은 80구.' · '오늘 투구는 80구예요' */
-const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:(?:목표|계획|투구\s*수|공\s*수|투구량|투구)(?:는|은|가|이)?\s*)?)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
+const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:(?:목표|계획|투구\s*수|공\s*수|투구량|투구|불펜|라이브|경기|캐치볼|피칭)(?:는|은|가|이)?\s*)?[:：]?\s*)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
 /** 막는 말 · 조심하라는 말 */
 const NEG_KO_RE = /(?:던지|하)지\s*(?:마|말|않)|(?:던지면|하면)\s*안\s*(?:돼|되|됩)|금지|피하(?:세요|자|는\s*게)|피해|무리(?:예요|야|입니다|에요|다|일)|위험해|너무\s*많/;
 /** 실제로 던졌거나 남긴 일 — 늘 지난 기록이다 */
@@ -566,9 +578,16 @@ function jaNumber(run: string): number {
   let total = 0;
   let cur = 0;
   for (const ch of run) {
-    if (ch === '千') (total += (cur || 1) * 1000), (cur = 0);
-    else if (ch === '百') (total += (cur || 1) * 100), (cur = 0);
-    else if (ch === '十') (total += (cur || 1) * 10), (cur = 0);
+    if (ch === '千') {
+      total += (cur || 1) * 1000;
+      cur = 0;
+    } else if (ch === '百') {
+      total += (cur || 1) * 100;
+      cur = 0;
+    } else if (ch === '十') {
+      total += (cur || 1) * 10;
+      cur = 0;
+    }
     else cur = cur * 10 + JA_DIGIT[ch];
   }
   return total + cur;
@@ -586,16 +605,27 @@ function koNumber(run: string): number {
     let total = 0;
     let cur = 0;
     for (const ch of t) {
-      if (ch === '백') (total += (cur || 1) * 100), (cur = 0);
-      else if (ch === '십') (total += (cur || 1) * 10), (cur = 0);
-      else cur = KO_SINO[ch];
+      if (ch === '백') {
+        total += (cur || 1) * 100;
+        cur = 0;
+      } else if (ch === '십') {
+        total += (cur || 1) * 10;
+        cur = 0;
+      } else cur = KO_SINO[ch];
     }
     return total + cur;
   }
   let n = 0;
   let rest = t;
-  if (rest.startsWith('백')) (n += 100), (rest = rest.slice(1));
-  for (const [w, v] of Object.entries(KO_TENS)) if (rest.startsWith(w)) (n += v), (rest = rest.slice(w.length));
+  if (rest.startsWith('백')) {
+    n += 100;
+    rest = rest.slice(1);
+  }
+  for (const [w, v] of Object.entries(KO_TENS))
+    if (rest.startsWith(w)) {
+      n += v;
+      rest = rest.slice(w.length);
+    }
   if (rest && rest in KO_ONES) n += KO_ONES[rest];
   return n;
 }
@@ -712,6 +742,8 @@ const EN_GENERIC = /\b(?:usually|typically|on average|most pitchers|pros?\b|prof
 /** 상한만 말하는 꼴 — 'don't go over 80' · 'no more than 90' · 'at most' · 'stay under'. 'up to 80'은 그만큼 던지라는 권하기(EN_ASK) */
 const EN_CEIL = /\b(?:(?:don'?t|do not|never|not|shouldn'?t|should not|mustn'?t|must not)\s+(?:go\s+|get\s+|throw\s+)?(?:over|above|beyond|past|exceed|more than)|no more than|not more than|at most|max(?:imum)?(?:\s+of)?|cap(?:ped)?\s+(?:it\s+)?at|limit(?:ed)?\s+(?:it\s+|yourself\s+)?to|stay (?:under|below|within)|keep it (?:under|below))\b/i;
 const EN_NEG = /\b(?:don'?t|do not|never|not|no|avoid|without|skip|shouldn'?t|should not|can'?t|cannot|won'?t|must not|mustn'?t|too many|too much|risky|unsafe)\b/i;
+/** 겹친 부정은 권하기다 — 'don’t skip throwing 75' · 'don’t forget to throw 75' · 'never miss' (막는 말로 보지 않는다, 감사 1) */
+const EN_DOUBLE_NEG = /\b(?:don['’]?t|do not|never|not)\s+(?:skip|miss|forget|neglect|stop|hold back on|cut short|avoid skipping)\b/i;
 const EN_SPLIT = /[,;:]|\s+(?:and|but|so|then|because|since|while)\s+(?!\d)|\s+[-–—]\s+/i;
 const JA_COUNT = /(?<![\d.])(\d{1,5})\s*(?:球|投)/g;
 const JA_ASK = /投げ(?:て|よう|ましょう|ろ|ても|られ|る)|まで|程度|くらい|ぐらい|目安|上限|以内|にしよう|にしましょう|に抑え|ことにし|予定|(?:いき|行き|やり)ましょう|(?:いこ|行こ|やろ)う/;
@@ -746,7 +778,7 @@ function l10nAsksOver(sentence: string, max: number, ja: boolean): PitchVerdict 
       if (v > max) capOver = true;
       continue;
     }
-    if (neg.test(c)) continue;
+    if (neg.test(c) && (ja || !EN_DOUBLE_NEG.test(c))) continue;
     /* 권하는 말 — 또는 동사 없이 오늘의 공 수만 말한 마디('Today: 80 pitches')도 조심 쪽으로 권하기로 본다 */
     if (!ask.test(c) && time !== 'today') continue;
     total = addTotal(total, v, ADD_RE.test(pre + c));

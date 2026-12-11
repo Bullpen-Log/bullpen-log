@@ -467,5 +467,19 @@ export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresent
   return { kind: 'none' };
 }
 
-/** 소리 내어 읽는 이름 — 보이는 글자 없이 S 만 있는 단추 */
-export const dockLabel = (unread: number): string => (unread > 0 ? `AI 코치, 안 읽은 메시지 ${unread}개` : 'AI 코치');
+/** 소리 내어 읽는 이름 — 보이는 글자 없이 S 만 있는 단추. 앱 언어로(2026-12-11 감사 26 — 예전에는 늘 한국어) */
+export const dockLabel = (unread: number, locale: 'ko' | 'en' | 'ja' | string = 'ko'): string =>
+  locale === 'en'
+    ? unread > 0
+      ? `AI Coach, ${unread} unread message${unread === 1 ? '' : 's'}`
+      : 'AI Coach'
+    : locale === 'ja'
+      ? unread > 0
+        ? `AIコーチ、未読メッセージ${unread}件`
+        : 'AIコーチ'
+      : unread > 0
+        ? `AI 코치, 안 읽은 메시지 ${unread}개`
+        : 'AI 코치';
+/** 코치를 아직 시작하지 않았을 때의 힌트 */
+export const dockHint = (locale: 'ko' | 'en' | 'ja' | string = 'ko'): string =>
+  locale === 'en' ? 'Opens the screen to start your coach.' : locale === 'ja' ? 'コーチを始める画面を開きます。' : '코치를 시작하는 화면으로 가요.';

@@ -1,7 +1,8 @@
 import 'server-only';
 import type { PushTarget } from '@/lib/coach/proactive-send';
 import type { Prisma } from '@prisma/client';
-import { coachPaid } from '@/lib/coach-access';
+import { activeEntitlementWhere } from '@/lib/coach-access';
+import { isOwner } from '@/lib/permissions';
 import { healthConsentFor } from '@/lib/analysis-consent-store';
 import { readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import { readCoachStyle, type CoachStyle } from '@/lib/coach/style';
@@ -11,6 +12,7 @@ import { localPartsOf, mondayOf, zonedToUtc } from '@/lib/coach/proactive-time';
 import {
   choiEveningDecision,
   kangStartDecision,
+  normalizeChoiFingerprint,
   parkReturnDecision,
   parkWeekDecision,
   weeklyDecision,
@@ -18,7 +20,7 @@ import {
   type Decision,
   type NudgeBlock,
 } from '@/lib/coach/proactive';
-import { PERSONAL_KINDS, REPLY_KIND, SENTISH, cancelPendingKey, cancelPendingKinds, decide, legacyReviewSent, type Db } from '@/lib/coach/nudge-ledger';
+import { PERSONAL_KINDS, REOPENABLE_REASONS, REPLY_KIND, SENTISH, cancelPendingKey, cancelPendingKinds, decide, legacyReviewSent, reopen, type Db } from '@/lib/coach/nudge-ledger';
 import { appsFor, isExpoToken, type AppName } from '@/lib/notify-rules';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { shiftDateKey } from '@/lib/pitch-stats';
@@ -53,13 +55,21 @@ export type NudgeUser = {
   weeklyDevices: PushTarget['devices'];
 };
 
-export async function loadNudgeUser(db: Db, userId: string): Promise<NudgeUser | null> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { id: true, role: true, coachProfile: { select: { status: true, nudges: true, style: true, notify: true } } },
-  });
+/**
+ * 코치 권리(유료) — lib/coach-access.ts coachPaid 와 같은 조건을 받은 DB(트랜잭션)로 읽는다(2026-12-11 감사 15: 보내기 직전 잠금 안 · 제공자 바로 전에
+ * 다시 읽어야 해서. coachPaid 는 늘 바깥 연결로 읽어 트랜잭션 안에서 쓸 수 없다). 대표관리자는 늘.
+ */
+export async function coachPaidIn(db: Db, user: { id: string; role: string | null | undefined }, now: Date): Promise<boolean> {
+  if (isOwner(user.role)) return true;
+  return (await db.entitlement.count({ where: { userId: user.id, ...activeEntitlementWhere(now) } })) > 0;
+}
+
+/** 이 길이 다루는 계정 하나를 읽는다 — db 가 트랜잭션이면 그 안에서(권리 · 기기 · 설정 모두). now 는 권리를 볼 때 */
+export async function loadNudgeUser(db: Db, userId: string, now: Date = new Date()): Promise<NudgeUser | null> {
+  /* 계정 · 코치 설정을 따로 차례로 읽는다 — 관계를 한 번에 고르면 Prisma 가 트랜잭션의 한 연결에 질의를 겹쳐 보낸다 */
+  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } });
   if (!user) return null;
-  const p = user.coachProfile;
+  const p = await db.coachProfile.findUnique({ where: { userId }, select: { status: true, nudges: true, style: true, notify: true } });
   const devices = await db.pushDevice.findMany({ where: { userId }, select: { token: true, app: true } });
   const active = p?.status === 'active' && p.nudges === true;
   const weeklyApps = new Set(appsFor('coach', new Set(devices.map((d) => d.app as AppName))));
@@ -68,12 +78,28 @@ export async function loadNudgeUser(db: Db, userId: string): Promise<NudgeUser |
     role: user.role,
     prefs: readNotifyPrefs(p?.notify),
     style: readCoachStyle(p?.style),
-    rights: active && (await coachPaid({ id: user.id, role: user.role })),
+    rights: active && (await coachPaidIn(db, { id: user.id, role: user.role }, now)),
     tokens: devices.filter((d) => d.app === 'sinker' && isExpoToken(d.token)).map((d) => d.token),
     weeklyTokens: devices.filter((d) => weeklyApps.has(d.app as AppName) && isExpoToken(d.token)).map((d) => d.token),
     devices: devices.filter((d) => d.app === 'sinker' && isExpoToken(d.token)),
     weeklyDevices: devices.filter((d) => weeklyApps.has(d.app as AppName) && isExpoToken(d.token)),
   };
+}
+
+/**
+ * 여러 읽기 — 바깥 연결이면 같이, 트랜잭션(연결 하나 — 보내기 직전 잠금 안)이면 차례로. 한 pg 연결에 질의를 겹쳐 보내지 않는다(pg 가 곧 막는다).
+ * 트랜잭션 클라이언트는 여는 쪽이 serialDb 로 표시한다(Prisma 7 의 트랜잭션 클라이언트도 $transaction 함수를 내줘 모양으로는 못 가른다).
+ */
+const SERIAL = new WeakSet<object>();
+export function serialDb<T extends object>(tx: T): T {
+  SERIAL.add(tx);
+  return tx;
+}
+async function reads<T extends unknown[]>(db: Db, ...fns: { [K in keyof T]: () => Promise<T[K]> }): Promise<T> {
+  if (!SERIAL.has(db)) return (await Promise.all(fns.map((f) => f()))) as T;
+  const out: unknown[] = [];
+  for (const f of fns) out.push(await f());
+  return out as T;
 }
 
 /* ─────────── 표본 — 마친 정규 운동 ─────────── */
@@ -147,21 +173,24 @@ export type KangFacts = { planned: boolean; restSignal: boolean; started: boolea
  * 김강단 시작 알림의 사실. planned: 그날 코치 칸에 운동 · 프로그램 · 메커니즘이 있고 쉬기 · 건너뜀 · 지난 계획(late)이 아님.
  * restSignal: 그날 체크인의 어깨 · 팔꿈치 통증(건강정보 동의가 지금 유효할 때만 읽는다) · 그날 운동을 회복으로 골랐거나 회복 테마로 만듦.
  */
-export async function kangFacts(db: Db, u: NudgeUser, localDate: string): Promise<KangFacts> {
+export async function kangFacts(db: Db, u: NudgeUser, localDate: string, exclude?: string): Promise<KangFacts> {
   const tz = u.prefs.tz as string;
-  const [week, setup, consent, started, replied, sent] = await Promise.all([
-    db.coachWeek.findUnique({ where: { userId_weekStart: { userId: u.id, weekStart: dbDate(mondayOf(localDate)) } }, select: { slots: true } }),
-    db.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: u.id, date: dbDate(localDate) } }, select: { preferredWorkout: true, plan: true } }),
-    healthConsentFor(u.id, db),
-    startedOn(db, u.id, localDate, tz),
-    repliedOn(db, u.id, localDate),
-    db.coachNudge.findMany({
-      where: { userId: u.id, kind: 'kang-start', status: { in: [...SENTISH] } },
-      orderBy: { sentAt: 'desc' },
-      take: 2,
-      select: { localDate: true },
-    }),
-  ]);
+  const [week, setup, consent, started, replied, sent] = await reads(
+    db,
+    () => db.coachWeek.findUnique({ where: { userId_weekStart: { userId: u.id, weekStart: dbDate(mondayOf(localDate)) } }, select: { slots: true } }),
+    () => db.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: u.id, date: dbDate(localDate) } }, select: { preferredWorkout: true, plan: true } }),
+    () => healthConsentFor(u.id, db),
+    () => startedOn(db, u.id, localDate, tz),
+    () => repliedOn(db, u.id, localDate),
+    /* 최근 보낸 김강단 시작 알림 — 지금 보내려고 집은 그 줄(exclude)은 빼고(2026-12-11 감사 15: 제공자 바로 전 확인에서 자기 줄을 '보낸 것'으로 셌다) */
+    () =>
+      db.coachNudge.findMany({
+        where: { userId: u.id, kind: 'kang-start', status: { in: [...SENTISH] }, ...(exclude ? { id: { not: exclude } } : {}) },
+        orderBy: { sentAt: 'desc' },
+        take: 2,
+        select: { localDate: true },
+      })
+  );
   const slot = ((week?.slots ?? []) as unknown as DaySlot[]).find((s) => s.date === localDate);
   const planned =
     !!slot &&
@@ -191,10 +220,11 @@ export type ParkWeekFacts = { achieved: boolean; achievedAt: Date; sessionId: st
  */
 export async function parkWeekFacts(db: Db, u: NudgeUser, weekStart: string): Promise<ParkWeekFacts> {
   const tz = u.prefs.tz as string;
-  const [week, sessions] = await Promise.all([
-    db.coachWeek.findUnique({ where: { userId_weekStart: { userId: u.id, weekStart: dbDate(weekStart) } }, select: { slots: true } }),
-    regularIn(db, u.id, tz, weekStart, shiftDateKey(weekStart, 6)),
-  ]);
+  const [week, sessions] = await reads(
+    db,
+    () => db.coachWeek.findUnique({ where: { userId_weekStart: { userId: u.id, weekStart: dbDate(weekStart) } }, select: { slots: true } }),
+    () => regularIn(db, u.id, tz, weekStart, shiftDateKey(weekStart, 6))
+  );
   const planned = ((week?.slots ?? []) as unknown as DaySlot[]).filter((s) => !s.late && s.items.some((x) => x.kind === 'train' || x.kind === 'program')).length;
   const days = new Set<string>();
   let hit: RegularSession | null = null;
@@ -219,31 +249,42 @@ export async function parkReturnFacts(db: Db, u: NudgeUser, sessionId: string): 
   const session = row && regularOf(row, tz);
   if (!row || !session) return null;
   const day = dbDate(session.date);
-  const [prevSession, prevPitch] = await Promise.all([
-    db.trainingSession.findFirst({ where: { userId: u.id, id: { not: row.id }, date: { lt: day } }, orderBy: { date: 'desc' }, select: { date: true } }),
-    db.pitchLog.findFirst({ where: { userId: u.id, date: { lt: day }, pitchCount: { gt: 0 } }, orderBy: { date: 'desc' }, select: { date: true } }),
-  ]);
+  const [prevSession, prevPitch] = await reads(
+    db,
+    () => db.trainingSession.findFirst({ where: { userId: u.id, id: { not: row.id }, date: { lt: day } }, orderBy: { date: 'desc' }, select: { date: true } }),
+    () => db.pitchLog.findFirst({ where: { userId: u.id, date: { lt: day }, pitchCount: { gt: 0 } }, orderBy: { date: 'desc' }, select: { date: true } })
+  );
   const prev = [prevSession?.date, prevPitch?.date].filter((d): d is Date => !!d).map(keyOfDbDate).sort().at(-1);
   return { session, gapDays: prev ? dayGap(prev, session.date) - 1 : null };
 }
 
 export type ChoiFacts = { newToday: boolean; thisWeek: number; lastWeek: number; lastFingerprint: string | null; weekday: number };
 
-/** 최분석 — 이번 주 그 요일까지 · 지난주 같은 요일까지 마친 정규 운동 날 수, 오늘 새 기록, 지난번 보낸 요약의 지문 */
-export async function choiFacts(db: Db, u: NudgeUser, localDate: string): Promise<ChoiFacts> {
+/**
+ * 최분석 — 이번 주 그 요일까지 · 지난주 같은 요일까지 마친 정규 운동 날 수, 오늘 새 기록, 지난번 보낸 요약의 지문.
+ * exclude — 지금 보내려고 집은 그 줄(제공자 바로 전 확인에서 자기 지문을 '지난번'으로 보지 않게, 2026-12-11 감사 15)
+ */
+export async function choiFacts(db: Db, u: NudgeUser, localDate: string, exclude?: string): Promise<ChoiFacts> {
   const tz = u.prefs.tz as string;
   const monday = mondayOf(localDate);
-  const [sessions, last] = await Promise.all([
-    regularIn(db, u.id, tz, shiftDateKey(monday, -7), localDate),
-    db.coachNudge.findFirst({ where: { userId: u.id, kind: 'choi-evening', status: { in: [...SENTISH] } }, orderBy: { sentAt: 'desc' }, select: { fingerprint: true } }),
-  ]);
+  const [sessions, last] = await reads(
+    db,
+    () => regularIn(db, u.id, tz, shiftDateKey(monday, -7), localDate),
+    () =>
+      db.coachNudge.findFirst({
+        where: { userId: u.id, kind: 'choi-evening', status: { in: [...SENTISH] }, ...(exclude ? { id: { not: exclude } } : {}) },
+        orderBy: { sentAt: 'desc' },
+        select: { fingerprint: true, localDate: true },
+      })
+  );
   const dates = new Set(sessions.map((s) => s.localDate));
   const lastSame = shiftDateKey(localDate, -7);
   return {
     newToday: dates.has(localDate),
     thisWeek: [...dates].filter((d) => d >= monday && d <= localDate).length,
     lastWeek: [...dates].filter((d) => d >= shiftDateKey(monday, -7) && d <= lastSame).length,
-    lastFingerprint: last?.fingerprint ?? null,
+    /* 예전 지문(주 없음)은 그 줄의 주를 붙여 견준다(2026-12-11 감사 18) */
+    lastFingerprint: last ? normalizeChoiFingerprint(last.fingerprint, keyOfDbDate(last.localDate)) : null,
     weekday: new Date(`${localDate}T12:00:00Z`).getUTCDay(),
   };
 }
@@ -257,17 +298,18 @@ export async function weeklyFacts(db: Db, userId: string, reviewWeek: string): P
   const range = { gte: dbDate(reviewWeek), lte: dbDate(shiftDateKey(reviewWeek, 6)) };
   const owned = await db.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart: dbDate(reviewWeek) } }, select: { userId: true } });
   if (!owned) return false;
-  const [s, p, g] = await Promise.all([
-    db.trainingSession.findFirst({ where: { userId, status: 'FINISHED', date: range }, select: { id: true } }),
-    db.pitchLog.findFirst({ where: { userId, date: range }, select: { id: true } }),
-    db.coachGoal.findFirst({ where: { userId, status: 'open' }, select: { id: true } }),
-  ]);
+  const [s, p, g] = await reads(
+    db,
+    () => db.trainingSession.findFirst({ where: { userId, status: 'FINISHED', date: range }, select: { id: true } }),
+    () => db.pitchLog.findFirst({ where: { userId, date: range }, select: { id: true } }),
+    () => db.coachGoal.findFirst({ where: { userId, status: 'open' }, select: { id: true } })
+  );
   return !!(s || p || g);
 }
 
 /* ─────────── 정하기 ─────────── */
 
-export type PlanResult = { kind: NudgeKind; eventKey: string; result: 'inserted' | 'updated' | 'kept' | 'exists' | 'cancelled' | 'merged' | 'already-sent' | NudgeBlock };
+export type PlanResult = { kind: NudgeKind; eventKey: string; result: 'inserted' | 'updated' | 'kept' | 'exists' | 'cancelled' | 'reopened' | 'merged' | 'already-sent' | NudgeBlock };
 export type PlanOptions = {
   /**
    * 'ensure' — 크론 · 저장 뒤: 같은 열쇠 줄이 이미 있으면 손대지 않는다(사실이 맞을 때만 새 줄).
@@ -287,7 +329,7 @@ const PARK_CATCHUP_MS = 12 * 3_600_000;
 /** 같은 차례로 본다 — 다시 시작을 먼저(같은 운동이 이번 주 목표도 채우면 하나로 합친다) */
 const ORDER: readonly NudgeKind[] = ['kang-start', 'choi-evening', 'park-return', 'park-week', 'weekly'];
 /** 다시 정할 때 바로 취소하는 막힘 — 설정 때문에 그 사건을 그때 보낼 수 없게 된 것 */
-const REPLAN_CANCEL: ReadonlySet<NudgeBlock> = new Set<NudgeBlock>(['no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'late']);
+const REPLAN_CANCEL: ReadonlySet<NudgeBlock> = new Set<NudgeBlock>(['no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'late', 'next-day']);
 const weekdayOfDate = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 /** today(포함)부터 7일 안의 그 요일 날짜 */
 export const nextWeekday = (today: string, day: number) => shiftDateKey(today, (day - weekdayOfDate(today) + 7) % 7);
@@ -300,7 +342,17 @@ type Step = { kind: NudgeKind; eventKey: string; sched?: () => Decision; full: (
 
 async function runStep(db: Db, userId: string, mode: 'ensure' | 'replan', s: Step): Promise<PlanResult> {
   const out = (result: PlanResult['result']): PlanResult => ({ kind: s.kind, eventKey: s.eventKey, result });
-  const row = await db.coachNudge.findUnique({ where: { userId_eventKey: { userId, eventKey: s.eventKey } }, select: { status: true } });
+  const row = await db.coachNudge.findUnique({ where: { userId_eventKey: { userId, eventKey: s.eventKey } }, select: { status: true, reason: true, attempts: true } });
+  /*
+   * 설정 때문에 취소됐고 한 번도 시도하지 않은 줄 — 지금 설정 · 사실로 다시 보고 아직 그 창 안이면 다시 연다(2026-12-11 감사 20: 끈 채 보낼 때가 와 'off' 로
+   * 끝난 줄은 같은 창에 다시 켜도 영영 안 갔다). 사실까지 읽은 결정으로만(설정만 본 결정으로 열지 않는다). 보냈거나 · 모르거나 · 건너뛰기는 그대로.
+   */
+  if (row && row.status === 'cancelled' && row.attempts === 0 && row.reason && REOPENABLE_REASONS.has(row.reason)) {
+    const d = await s.full();
+    if (!d.ok) return out(d.block);
+    if (d.candidate.eventKey !== s.eventKey) throw new Error('nudge key mismatch');
+    return out((await reopen(db, userId, d.candidate, row.reason)) ? 'reopened' : 'exists');
+  }
   if (row && (mode === 'ensure' || row.status !== 'pending')) return out('exists');
   if (row) {
     /* 다시 정하기 — 아직 안 집힌 줄 */

@@ -6,7 +6,8 @@ import { coachLocaleFor } from '@/lib/coach/locale-server';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
-import { syncTodayPlan } from '@/lib/coach/today-sync';
+import { prepareCoachAdjust } from '@/lib/coach/adjust-op';
+import { runTxOp } from '@/lib/tx-op';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { coachPaid } from '@/lib/coach-access';
@@ -29,7 +30,8 @@ import { readFrozenPlan } from '@/lib/workout/session-plan';
 import { visibleExercises } from '@/lib/library-cache';
 import { movementKeyOf } from '@/lib/engine/exercise-class';
 import { loadTrainingDone } from '@/lib/training-week';
-import { COACH_STEPS, WEEKDAY_LABELS, mergeStep, savedOf, slotLine, type CoachSaved, type CoachStep } from '@/lib/coach/answers';
+import { COACH_STEPS, WEEKDAY_LABELS, mergeStep, savedOf, type CoachSaved, type CoachStep } from '@/lib/coach/answers';
+import { cardSlotLine } from '@/lib/coach/card-copy';
 import { FOLLOWUP_NEXT, followupAskOf, followupLine, readFollowupWhy, type FollowupAnswer, type FollowupWhy } from '@/lib/coach/followup';
 import { askWeekStart, mergePicks, prefillPicks, readWeekPicks, weekAskFor, withWeekAsk } from '@/lib/coach/week-ask';
 import { isOutingTitle } from '@/lib/calendar-event';
@@ -330,35 +332,32 @@ export async function previewCoachAdjust(raw: unknown) {
   const adj = readAdjust(raw);
   if (!adj) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) } as const;
   const { slots, locked } = await coachWeekBase(user.id);
-  if (!slots) return { error: copyOf('noWeek', await coachLocaleFor(user.id)) } as const;
-  const r = applyAdjust(slots, adj, locked, await coachLocaleFor(user.id));
+  const locale = await coachLocaleFor(user.id);
+  if (!slots) return { error: copyOf('noWeek', locale) } as const;
+  const r = applyAdjust(slots, adj, locked, locale);
   if ('error' in r) return { error: r.error } as const;
+  /* 칸 글은 그 사람 언어로(감사 26 — 예전에는 영어 · 일본어 앱에서도 한국어 낱말). 한국어는 예전 slotLine 그대로 */
   return {
     ok: true as const,
     token: slotsKey(slots),
     changed: r.changed.map((date) => ({
       date,
-      before: slotLine(slots.find((s) => s.date === date)!),
-      after: slotLine(r.week.find((s) => s.date === date)!),
+      before: cardSlotLine(slots.find((s) => s.date === date)!, locale),
+      after: cardSlotLine(r.week.find((s) => s.date === date)!, locale),
     })),
   };
 }
 
 export async function applyCoachAdjust(raw: unknown, token: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) };
-  const adj = readAdjust(raw);
-  if (!adj) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) };
-  const { today, weekStart, slots, locked } = await coachWeekBase(user.id);
-  if (!slots) return { error: copyOf('noWeek', await coachLocaleFor(user.id)) };
-  if (token !== slotsKey(slots)) return { error: copyOf('weekChanged', await coachLocaleFor(user.id)) };
-  const r = applyAdjust(slots, adj, locked, await coachLocaleFor(user.id));
-  if ('error' in r) return { error: r.error };
-  /* ponytail: 토큰 확인과 저장 사이가 아주 짧아 한 사람의 겹친 요청만 걱정 — 잠금 없이 둔다, 여럿이 같은 틀을 고치게 되면 조건부 갱신으로 */
-  await prisma.coachWeek.update({ where: { userId_weekStart: { userId: user.id, weekStart } }, data: { slots: r.week as unknown as object, generatedAt: new Date() } });
-  await syncTodayPlan(user.id, r.week, today, r.changed);
-  revalidatePath('/coach');
-  return { ok: true };
+  /*
+   * 확인 · 계산 · 쓰기는 코치 카드와 같은 길(lib/coach/adjust-op.ts) — 주 틀 저장과 오늘 운동 다시 짜기를 트랜잭션 하나로, 커밋 때 틀을 다시 읽어
+   * 미리본 틀일 때만 쓴다(2026-12-11 COACH-AUDIT-FIX 11 — 예전의 잠금 없는 토큰 확인을 대신한다). 화면 다시 그리기는 커밋 뒤.
+   */
+  const op = await prepareCoachAdjust(user, raw, token, await coachLocaleFor(user.id));
+  if ('error' in op) return op;
+  const r = await runTxOp(op);
+  return 'error' in r ? r : { ok: true };
 }
 
 
@@ -369,7 +368,7 @@ export async function loadCoachToday() {
   if (!slot) return { ok: true as const, coach: null };
   return {
     ok: true as const,
-    coach: { line: slotLine(slot), owner: slot.owner, work: slot.items.some((x) => x.kind === 'train' || x.kind === 'program') },
+    coach: { line: cardSlotLine(slot, await coachLocaleFor(user.id)), owner: slot.owner, work: slot.items.some((x) => x.kind === 'train' || x.kind === 'program') },
   };
 }
 

@@ -11,5 +11,5 @@ export const fakeAiOn = (env: FakeEnv): boolean => env.COACH_AI_FAKE === '1' && 
 
 export function fakeChatTurn(text: string, env: FakeEnv): ChatTurn | null {
   if (!fakeAiOn(env)) return null;
-  return { ok: true, reply: `시험 답이에요. "${Array.from(text).slice(0, 40).join('')}" 잘 받았어요.`, model: 'fake', usage: {}, ms: 0, rounds: 0 };
+  return { ok: true, reply: `시험 답이에요. "${Array.from(text).slice(0, 40).join('')}" 잘 받았어요.`, model: 'fake', usage: {}, ms: 0, rounds: 0, spend: [], unknownCalls: 0 };
 }

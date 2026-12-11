@@ -10,23 +10,29 @@ import { isFeatureLocked, releaseStage } from '@/lib/release-gate';
 import { ASSIST_TOOLS, assistCapOf, assistCard, nextEquipment, parseToolInput, type AssistData, type Proposed } from '@/lib/coach/tool-defs';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CoachLocale } from '@/lib/coach/locale';
-import { deleteCalendarEvent, saveCalendarEvent } from '@/app/actions/calendar-event';
-import { setThrowPlan } from '@/app/actions/day-cards';
-import { saveAppOwnedEquipment, saveAppTrainingLevel } from '@/app/actions/training-setup';
-import { makeArmcareRoutine } from '@/app/actions/armcare';
-import { skipProgramDay, stopProgram } from '@/app/actions/program';
+import { prepareDeleteEvent, prepareSaveEvent } from '@/lib/calendar-event-op';
+import { prepareThrowPlan } from '@/lib/day-card-ops';
+import { afterTrainingSettings, ownedEquipmentOp, prepareTrainingLevel } from '@/lib/training/settings-ops';
+import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
+import { prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
+import { runTxOp, type TxOp } from '@/lib/tx-op';
+import type { TodayPlanUser } from '@/lib/training/today-plan';
 
 /**
  * 비서 쓰기(개인 비서 4단계, 2026-11-20 김민: "모든 부분에서 액세스와 컨트롤") — 달력 · 등판 답 · 트레이닝 설정 · 암케어 · 근력 프로그램.
  * 즐겨찾기 · 덕아웃 글 초안은 2026-11-21 뺐다(김민: AI 코치 검토 — 기량 발전과 상관없고, 화면에서 한 번 누르는 게 더 빠르다).
  * 코치는 카드만 만든다: 확인(DB 를 보고) → 카드 → 사용자가 누르면 실행(그때 다시 확인).
- * 실행은 앱 화면이 부르는 서버 동작 그대로(같은 규칙 · 같은 거름). 지우기 · 그만두기는 앱이 한 번 더 묻는다.
+ * 실행은 앱 화면이 부르는 서버 동작과 같은 규칙 · 같은 거름 · 같은 쓰기(2026-12-11 COACH-AUDIT-FIX 11 — 동작마다 준비(읽기 · 검사)와 write(tx) ·
+ * after 로 나눈 것: lib/calendar-event-op.ts · day-card-ops.ts · training/settings-ops.ts · armcare/routine-op.ts · program/day-ops.ts).
+ * 코치 카드는 prepareAssist 의 write 를 사용자 잠금 · 동의 울타리 트랜잭션 안에서 부른다(lib/coach/card-ops.ts). 지우기 · 그만두기는 앱이 한 번 더 묻는다.
  * 결제 · 계정 · 관리 · 남의 기록 · 숨은 기능 · 진단은 도구가 없다.
  * 카드 글 · 이 파일이 돌려주는 오류는 그 마디(또는 앱)의 언어로(lib/coach/card-copy.ts, 2026-12-11 docs/work-orders/coach-final-dec11.md 2 · 4절).
  * 실행이 부르는 서버 동작(달력 · 체크인 · 설정 · 암케어 · 프로그램)이 돌려주는 오류 글은 그 동작의 글 그대로다(그 파일 담당).
  */
 
 type Who = { id: string; role: string | null | undefined; pilot?: boolean };
+/** 카드 실행 — 로그인한 사람의 줄 그대로(암케어가 몸 상태 · 나이를 읽는다) */
+type AssistUser = TodayPlanUser;
 type Result = { ok: true } | { error: string };
 
 export { ASSIST_TOOLS };
@@ -73,18 +79,30 @@ export async function proposeAssist(who: Who, today: string, tool: string, raw: 
   return assistCard(tool, input, today, await assistData(who.id, today, tool, input), locale);
 }
 
-/** 카드 실행 — 사용자가 누를 때(그날에만 맞는 카드는 applyCoachCard 가 먼저 가린다). locale 은 이 파일이 돌려주는 오류 글의 언어(없으면 한국어) */
-export async function applyAssist(who: Who, tool: string, args: Record<string, unknown>, locale?: CoachLocale): Promise<Result> {
+/**
+ * 카드 실행 준비 — 사용자가 누를 때(그날에만 맞는 카드는 applyCoachCard 가 먼저 가린다). 읽기 · 검사만 하고 쓰기는 돌려준 write(tx) 가,
+ * 화면 다시 그리기는 after 가 한다. locale 은 이 파일이 돌려주는 오류 글의 언어(없으면 한국어) — 서버 동작 쪽 검사 글은 그 동작의 글 그대로.
+ */
+export async function prepareAssist(who: AssistUser, tool: string, args: Record<string, unknown>, locale?: CoachLocale): Promise<TxOp<Result> | { error: string }> {
   const E = cardCopyOf(locale).errors;
   if (!ASSIST_TOOLS.has(tool)) return { error: E.cannotRun };
   if (!allowed(who, tool, args)) return { error: E.unavailable };
   const today = toDateKey(appNow());
   try {
-    return norm(await run(who.id, tool, args, today, locale));
+    const op = await prepareRun(who, tool, args, today, locale);
+    if (!('write' in op)) return norm(op) as { error: string };
+    return { write: async (tx) => norm(await op.write(tx)), after: op.after };
   } catch (e) {
     if (isFeatureLocked(e)) return { error: E.unavailable };
     throw e;
   }
+}
+
+/** 옛 길(코치 대화 applyCoachCard 의 예전 실행) — 같은 준비를 트랜잭션 하나로. 카드 실행은 prepareAssist 를 제 울타리에서 부른다 */
+export async function applyAssist(who: AssistUser, tool: string, args: Record<string, unknown>, locale?: CoachLocale): Promise<Result> {
+  const op = await prepareAssist(who, tool, args, locale);
+  if ('error' in op) return op;
+  return runTxOp(op);
 }
 
 /** 서버 동작들의 결과 모양(ok · error · favorite …)을 하나로 */
@@ -93,32 +111,43 @@ function norm(r: unknown): Result {
   return typeof e === 'string' && e ? { error: e } : { ok: true };
 }
 
-async function run(userId: string, tool: string, a: Record<string, unknown>, today: string, locale?: CoachLocale): Promise<unknown> {
+type Prepared = TxOp<unknown> | { ok?: false; error: string };
+
+async function prepareRun(who: AssistUser, tool: string, a: Record<string, unknown>, today: string, locale?: CoachLocale): Promise<Prepared> {
+  const userId = who.id;
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   const E = cardCopyOf(locale).errors;
   switch (tool) {
     case 'calendar': {
-      if (a.kind === 'delete') return deleteCalendarEvent(str(a.id));
+      if (a.kind === 'delete') return prepareDeleteEvent(userId, str(a.id));
       if (str(a.date) < today) return { error: E.pastDay };
       const input = { date: str(a.date), title: str(a.title), time: typeof a.time === 'string' ? a.time : null };
-      if (a.kind === 'add') return saveCalendarEvent(null, input);
+      if (a.kind === 'add') return prepareSaveEvent(userId, null, input, today);
       /* 바꾸기는 메모 · 알림을 그대로 둔다(저장은 칸 전체를 쓴다) */
       const row = await prisma.calendarEvent.findFirst({ where: { id: str(a.id), userId }, select: { memo: true, remindMin: true } });
       if (!row) return { error: E.eventMissing };
-      return saveCalendarEvent(str(a.id), { ...input, memo: row.memo, remindMin: row.remindMin });
+      return prepareSaveEvent(userId, str(a.id), { ...input, memo: row.memo, remindMin: row.remindMin }, today);
     }
     case 'throw_plan':
-      return setThrowPlan({ date: today, plan: str(a.answer) });
+      return prepareThrowPlan(userId, { date: today, plan: str(a.answer) });
     case 'training_settings': {
-      if (a.kind === 'level') return saveAppTrainingLevel(a.value);
+      if (a.kind === 'level') return prepareTrainingLevel(userId, a.value);
       const u = await prisma.user.findUnique({ where: { id: userId }, select: { ownedEquipment: true } });
       if (!u?.ownedEquipment.length) return { error: E.pickEquipment };
-      return saveAppOwnedEquipment(nextEquipment(u.ownedEquipment, a.kind as 'add_equipment', str(a.value)));
+      /* 가진 장비는 커밋 때 tx 로 다시 읽어 더하고 뺀다 — 그새 설정 화면에서 고친 것을 덮지 않게 */
+      return {
+        write: async (tx) => {
+          const now = await tx.user.findUnique({ where: { id: userId }, select: { ownedEquipment: true } });
+          if (!now?.ownedEquipment.length) return { error: E.pickEquipment };
+          return ownedEquipmentOp(userId, nextEquipment(now.ownedEquipment, a.kind as 'add_equipment', str(a.value))).write(tx);
+        },
+        after: afterTrainingSettings,
+      };
     }
     case 'armcare_today':
-      return makeArmcareRoutine();
+      return prepareArmcareRoutine(who);
     case 'program_day':
-      return a.kind === 'stop' ? stopProgram() : skipProgramDay({ day: typeof a.day === 'number' ? a.day : -1 });
+      return a.kind === 'stop' ? prepareStopProgram(userId) : prepareSkipProgramDay(userId, typeof a.day === 'number' ? a.day : -1);
   }
   return { error: E.cannotRun };
 }

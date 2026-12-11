@@ -346,7 +346,7 @@ export function byName<T extends { title: string }>(items: readonly T[], name: s
   return some.length === 1 ? some[0] : null;
 }
 
-/** 오늘 운동 바꾸기 카드 — 확인을 통과한 것만. 실행은 선수가 누를 때(app/actions/coach-chat.ts applyTodayChange) */
+/** 오늘 운동 바꾸기 카드 — 확인을 통과한 것만. 실행은 선수가 누를 때(app/actions/coach-chat.ts applyCoachCard → lib/coach/card-ops.ts) */
 export async function proposeToday(w: TodayWork | undefined, input: Record<string, unknown>): Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> {
   if (!w) return { refuse: '지금은 오늘 운동을 바꿀 수 없어요.' };
   if (w.started) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };

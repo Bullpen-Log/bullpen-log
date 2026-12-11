@@ -1,5 +1,6 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
 import type { getCurrentUser } from '@/lib/dal';
@@ -107,15 +108,15 @@ function sameToday(stored: readonly DaySlot[], input: WeekInput): boolean {
 
 /**
  * 그 주 틀을 저장 — 지난 틀이 있으면 지난 날 · 사용자가 가져간 날 · 조정한 날 · 시작한 오늘은 그대로(planWeek prev).
- * restart(코치 답을 고쳐 다시 시작)면 조정한 날도 새로 짠다.
+ * restart(코치 답을 고쳐 다시 시작)면 조정한 날도 새로 짠다. db — 오늘 일정 저장과 같은 트랜잭션에서 쓸 때 그 tx(2026-12-11 COACH-AUDIT-FIX 11).
  */
-export async function saveWeek(userId: string, input: WeekInput, opts: { restart?: boolean } = {}): Promise<DaySlot[]> {
+export async function saveWeek(userId: string, input: WeekInput, opts: { restart?: boolean } = {}, db: Prisma.TransactionClient = prisma): Promise<DaySlot[]> {
   const weekStart = dbDate(input.weekStart);
-  const old = await prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart } }, select: { slots: true } });
+  const old = await db.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart } }, select: { slots: true } });
   const prev = old ? (old.slots as unknown as DaySlot[]).map((s) => (opts.restart ? { ...s, adjusted: undefined } : s)) : null;
   const slots = planWeek({ ...input, prev });
   const fingerprint = weekKey(input);
-  await prisma.coachWeek.upsert({
+  await db.coachWeek.upsert({
     where: { userId_weekStart: { userId, weekStart } },
     create: { userId, weekStart, slots: slots as unknown as object, fingerprint },
     update: { slots: slots as unknown as object, fingerprint, generatedAt: new Date() },
@@ -132,17 +133,34 @@ export async function currentCoachWeek(
   user: CoachUser,
   facts?: ReportFacts
 ): Promise<{ active: boolean; slots: DaySlot[] | null; limits: CoachLimit[] }> {
+  const p = await peekCoachWeek(user, facts);
+  if (!p.stale) return { active: p.active, slots: p.slots, limits: p.limits };
+  const slots = await saveWeek(user.id, p.stale.input);
+  /* 돌려주는 칸에만 오늘 시간 줄임을 싣는다 — 저장한 칸에는 없다(저장하는 곳은 모두 DB 의 칸을 읽어 고친다) */
+  return { active: true, slots: withTodayCut(slots, p.stale.today, p.stale.facts), limits: p.limits };
+}
+
+/**
+ * currentCoachWeek 의 읽기만 하는 쪽(2026-12-11 COACH-AUDIT-FIX 11) — 다시 맞춰야 하면 저장하지 않고 다시 맞춘 틀(slots)과 저장할 입력(stale)을
+ * 돌려준다. 저장은 부르는 쪽이 같은 트랜잭션에서 saveWeek(…, tx)로 한다(코치 카드 · 오늘 일정 만들기 — 준비는 쓰지 않는다).
+ * stored — 같은 트랜잭션에서 먼저 바꿀 이번 주 칸(조정 카드). 주면 저장된 칸 대신 그것으로 본다.
+ */
+export async function peekCoachWeek(
+  user: CoachUser,
+  facts?: ReportFacts,
+  stored?: DaySlot[] | null
+): Promise<{ active: boolean; slots: DaySlot[] | null; limits: CoachLimit[]; stale: { input: WeekInput; today: string; facts: ReportFacts } | null }> {
   const today = toDateKey(appNow());
   const weekStart = dbDate(shiftDateKey(today, -weekdayOf(today)));
   const [profile, row] = await Promise.all([
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { status: true, answers: true } }),
     prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart } }, select: { slots: true, fingerprint: true } }),
   ]);
-  const stored = row ? (row.slots as unknown as DaySlot[]) : null;
+  const current = stored ?? (row ? (row.slots as unknown as DaySlot[]) : null);
   const saved = savedOf(profile?.answers);
   const age = ageOn(user.birthDate, appNow());
   if (profile?.status !== 'active' || age == null || age < CONSENT_MIN_AGE || !saved.days?.length || !(await coachPaid(user)))
-    return { active: false, slots: stored, limits: [] };
+    return { active: false, slots: current, limits: [], stale: null };
   const [consent, started] = await Promise.all([
     healthConsentFor(user.id),
     prisma.trainingSession.findFirst({ where: { userId: user.id, date: dbDate(today) }, select: { id: true } }),
@@ -150,7 +168,8 @@ export async function currentCoachWeek(
   const f = facts ?? (await gatherFactsAndPlan(user, appNow())).facts;
   const input: WeekInput = { ...(await weekInputOf(user, saved, consent.valid, f)), todayLocked: started != null };
   const limits = [...(input.limits ?? [])];
-  const slots = row && row.fingerprint === weekKey(input) && sameToday(stored!, input) ? stored! : await saveWeek(user.id, input);
-  /* 돌려주는 칸에만 오늘 시간 줄임을 싣는다 — 저장한 칸에는 없다(저장하는 곳은 모두 DB 의 칸을 읽어 고친다) */
-  return { active: true, slots: withTodayCut(slots, today, f), limits };
+  const fresh = !!row && row.fingerprint === weekKey(input) && sameToday(current!, input);
+  /* 다시 맞출 틀 — saveWeek 가 저장할 것과 같은 계산(저장된 칸을 prev 로) */
+  const slots = fresh ? current! : planWeek({ ...input, prev: current });
+  return { active: true, slots: withTodayCut(slots, today, f), limits, stale: fresh ? null : { input, today, facts: f } };
 }

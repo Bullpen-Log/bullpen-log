@@ -51,19 +51,37 @@ export function appLanguageTag(): string | null {
   return (isDev() && devOverride) || systemTag();
 }
 
-/* 서버가 이 계정에 쓴 언어(대화 목록 · 코치 설정의 style.locale) — 앱 언어가 지원 밖일 때만 쓴다 */
-let serverLocale: CoachLocale | null = null;
+/*
+ * 서버가 이 계정에 쓴 언어(대화 목록 · 코치 설정의 style.locale) — 앱 언어가 지원 밖일 때만 쓴다. 계정마다(2026-12-11 감사 14) — 로그아웃 · 다른 계정이면 버리고,
+ * 앞 계정의 늦게 온 답은 받지 않는다.
+ */
+let serverLocale: { owner: string; locale: CoachLocale } | null = null;
+let localeOwner: string | null = null;
 
-/** 코치 화면 언어 — 지원하는 앱 언어 → 서버가 쓴 언어 → 한국어 */
-export function appCoachLocale(): CoachLocale {
-  return coachLocaleOf(appLanguageTag()) ?? serverLocale ?? DEFAULT_COACH_LOCALE;
+/** 지금 계정(앱 껍데기가 계정을 알게 되면 · 로그아웃이면 null) */
+export function setCoachLocaleOwner(owner: string | null): void {
+  if (owner === localeOwner) return;
+  localeOwner = owner;
+  if (serverLocale && serverLocale.owner !== owner) {
+    serverLocale = null;
+    listeners.forEach((l) => l());
+  }
 }
 
-/** 서버가 알려 준 언어(style.locale)를 기억한다 — null 이면 잊고, 모르는 값(옛 서버의 빈 칸 · 틀린 값)은 무시한다. 바뀌면 화면을 다시 그린다 */
-export function rememberServerCoachLocale(locale: unknown): void {
+/** 코치 화면 언어 — 지원하는 앱 언어 → 이 계정에 서버가 쓴 언어 → 한국어 */
+export function appCoachLocale(): CoachLocale {
+  return coachLocaleOf(appLanguageTag()) ?? (serverLocale && serverLocale.owner === localeOwner ? serverLocale.locale : null) ?? DEFAULT_COACH_LOCALE;
+}
+
+/**
+ * 서버가 알려 준 언어(style.locale)를 기억한다 — 그 답을 청한 계정(owner)이 지금 계정일 때만. null 이면 잊고, 모르는 값(옛 서버의 빈 칸 · 틀린 값)은 무시한다.
+ * 바뀌면 화면을 다시 그린다
+ */
+export function rememberServerCoachLocale(locale: unknown, owner: string | null): void {
   if (locale != null && !isCoachLocale(locale)) return;
-  const next = isCoachLocale(locale) ? locale : null;
-  if (next === serverLocale) return;
+  if (!owner || owner !== localeOwner) return;
+  const next = isCoachLocale(locale) ? { owner, locale } : null;
+  if (next?.locale === serverLocale?.locale && next?.owner === serverLocale?.owner) return;
   serverLocale = next;
   listeners.forEach((l) => l());
 }

@@ -8,6 +8,7 @@ import { sendGoalDayNudges, sendRecheckNudges } from '@/lib/coach/nudge-send';
 import { pruneThreads } from '@/lib/coach/threads';
 import { notifyMany } from '@/lib/notify';
 import { coachCronAuthorized } from '@/lib/coach/proactive-cron';
+import { providerBaseUrl } from '@/lib/coach/provider';
 
 /**
  * 매일 18시(한국 = UTC 09:00) 정해진 시각 작업 — vercel.json crons(docs/designs/ai-coach.md 10-5). Vercel 이 `Authorization: Bearer <CRON_SECRET>` 를 붙여 부른다.
@@ -39,9 +40,12 @@ async function checkAiKey(): Promise<number | 'none' | 'error'> {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return 'none';
   try {
-    const r = await fetch('https://api.anthropic.com/v1/models?limit=1', {
+    /* 대화가 쓰는 같은 받는 곳(lib/coach/provider.ts — 동의 글의 공식 주소, 환경변수로 바뀌지 않는다) */
+    const r = await fetch(`${providerBaseUrl()}/v1/models?limit=1`, {
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
       signal: AbortSignal.timeout(10_000),
+      /* 넘겨주기를 따르지 않는다 — 열쇠가 다른 곳으로 가지 않게(감사 27) */
+      redirect: 'error',
     });
     if (r.status === 401 || r.status === 403) {
       const admins = await prisma.user.findMany({ where: { role: 'ADMIN' }, select: { id: true } });

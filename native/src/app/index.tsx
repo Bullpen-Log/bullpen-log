@@ -42,7 +42,10 @@ import { resetScanned } from '~/nutrition/scanned';
 import { HomeTab, resetHomeCache } from '~/home/tab';
 import { resetThreadStores } from '~/coach/thread-store';
 import { accessAllowsPath } from '@/lib/release-access';
-import { canOpen, pushOpen, decidedNow, isBetaView, noticeLocked, releaseLookupFailed, resetRelease, restoreRelease, useRelease, useReleaseDecided } from '~/shell/release';
+import { canOpen, pushOpen, decidedNow, isBetaView, noticeLocked, releaseLookupFailed, releaseOwnerNow, resetRelease, restoreRelease, savedReleaseOwner, useRelease, useReleaseDecided } from '~/shell/release';
+import { setCoachLocaleOwner } from '~/lib/app-language';
+import { createTapGate } from '~/shell/push-intent';
+import { clearKangIntent, keepKangFor, setKangIntent } from '~/coach/kang-banner';
 import { resetNotificationList } from '~/home/notifications';
 import { resetMyVideos } from '~/videos/store';
 import { resetGalleryUi } from '~/videos/filters';
@@ -390,6 +393,17 @@ export default function SiteScreen() {
   const release = useRelease();
   const releaseDecided = useReleaseDecided();
   const pendingRecords = useRef<string | null>(null);
+  /* 알림 누름 붙잡기 — 같은 알림 두 응답은 한 번 · 켜는 중 누름은 정해질 때까지(shell/push-intent.ts) */
+  const pushTaps = useRef(createTapGate());
+  const heldTapData = useRef<unknown>(null);
+  /*
+   * 알림이 가리킨 곳을 연다 — 정책상 열 수 있을 때만 김강단 시작 알림의 띠를 그 계정 · 그날로 단다(감사 10). 막혔으면 안내만(navTo) · 띠 없음
+   */
+  const openTap = useRef((href: string, data: unknown) => {
+    const opens = !href.startsWith('#') && canOpen(href);
+    navTo.current(href);
+    if (opens && href.startsWith('/training')) setKangIntent(data, releaseOwnerNow());
+  });
   const recordsOwnPath = useRef(false);
   const beta = isBetaView(release);
   const open = useCallback((href: string) => canOpen(href, release), [release]);
@@ -409,6 +423,10 @@ export default function SiteScreen() {
   const [sportBars, setSportBars] = useState<Record<SportKey, ShellTab[]>>(DEFAULT_SPORT_BARS);
   const [barCompact, setBarCompact] = useState(false);
   const [path, setPath] = useState('/today');
+  /* 김강단 시작 알림의 띠는 그 알림이 연 트레이닝에서만 — 다른 곳으로 옮기면 걷는다(감사 10) */
+  useEffect(() => {
+    if (!path.startsWith('/training')) clearKangIntent();
+  }, [path]);
   /* 주소의 ? 뒤 — 트레이닝은 첫 화면(?view=home)만 앱 화면이고 암케어 · 메카닉(?view=…)은 웹이라 가른다 */
   const [search, setSearch] = useState('');
   const [barOn, setBarOn] = useState(false);
@@ -445,6 +463,7 @@ export default function SiteScreen() {
         setToday(m.today);
         /* 나라 = 앱스토어 계정 나라 — 바뀌었으면 웹 틀(탭 · 메뉴)을 다시 받는다 */
         void registerPush(m.userId);
+        setCoachLocaleOwner(m.userId);
         void followStorefront(m.userId, () => {
           resetMe();
           openWebAfter('#refresh');
@@ -842,10 +861,33 @@ export default function SiteScreen() {
   useEffect(() => {
     const href = pendingRecords.current;
     if (releaseDecided && href) navTo.current(href);
+    /* 앱을 켜는 중에 누른 알림 — 정책이 정해지면 한 번 연다(누른 때의 믿을 계정과 같을 때만 · 열 수 없으면 안내 한 번, 2026-12-11 감사 6) */
+    const tapped = releaseDecided ? pushTaps.current.resolve(releaseOwnerNow()) : null;
+    const data = heldTapData.current;
+    if (releaseDecided) heldTapData.current = null;
+    if (tapped) openTap.current(tapped, data);
+    keepKangFor(releaseOwnerNow());
   }, [releaseDecided]);
   useWebNav(useCallback((href: string) => navTo.current(href), []));
   /* 휴대폰 푸시를 누르면 그 주소로(native/src/shell/push.ts) */
-  usePushTaps(useCallback((href: string) => navTo.current(href), []));
+  usePushTaps(
+    useCallback((href: string, id: string, data: unknown) => {
+      void (async () => {
+        /* 정책을 아직 모르면(꺼진 앱을 알림으로 켬) 막지 않고 붙잡는다 — 믿을 계정은 이 폰에 남은 앞 계정. 정해지면 위에서 연다 */
+        const decidedAtTap = decidedNow();
+        const owner = releaseOwnerNow() ?? (await savedReleaseOwner());
+        /* 누른 때 계정을 몰랐고 이 폰에 남은 앞 계정도 없다 — 누구 알림인지 모르니 그 뒤 로그인한 계정으로 열지 않는다 */
+        if (!decidedAtTap && owner === null) return;
+        const step = pushTaps.current.tap(id, href, decidedNow(), owner);
+        if (step === 'dup') return;
+        if (step === 'held') return void (heldTapData.current = data);
+        /* 앞 계정을 읽는 동안 다른 계정으로 정해졌으면 열지 않는다 — 바로 여는 길도 지금 계정을 본다(보통 A → A 는 연다) */
+        const live = releaseOwnerNow();
+        if (owner !== null && live !== null && live !== owner) return;
+        openTap.current(href, data);
+      })();
+    }, [])
+  );
   /* 앱 설정 화면에서 고른 단위를 웹에도 — 웹 다리(expo-tabs.tsx __bpPrefs)가 없는 화면이면 저장소에 두고 다음에 열 때 적용한다. */
   useEffect(
     () =>
@@ -916,6 +958,10 @@ export default function SiteScreen() {
   /* 로그인 화면에 왔다 = 로그아웃 — 앞사람 기록과 함께 껍데기 상태(붙여 둔 판 · 웹 홈/영양 · 탭 · 종목 바)도 처음으로 */
   const resetShell = useCallback(() => {
     pendingRecords.current = null;
+    pushTaps.current.drop();
+    heldTapData.current = null;
+    setCoachLocaleOwner(null);
+    clearKangIntent();
     recordsOwnPath.current = false;
     resetAccount();
     askNo.current++;

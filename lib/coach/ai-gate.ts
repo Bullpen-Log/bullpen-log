@@ -17,6 +17,8 @@ export type AiGateInput = {
   capUsd: number;
   monthCostMicro: number;
   todayChats: number;
+  /** 이번에 잡을 예약(lib/coach/ai-budget.ts) — 쓴 값 + 예약이 상한을 넘으면 막는다(감사 5) */
+  reserveMicro?: number;
 };
 
 export function aiGate(kind: AiKind, i: AiGateInput): AiGate {
@@ -24,7 +26,7 @@ export function aiGate(kind: AiKind, i: AiGateInput): AiGate {
   if (i.age == null || i.age < AI_MIN_AGE) return { ok: false, why: 'age' };
   if (!i.hasKey) return { ok: false, why: 'key' };
   if (!(i.capUsd > 0)) return { ok: false, why: 'off' };
-  if (i.monthCostMicro >= i.capUsd * 1_000_000) return { ok: false, why: 'budget' };
+  if (i.monthCostMicro >= i.capUsd * 1_000_000 || i.monthCostMicro + (i.reserveMicro ?? 0) > i.capUsd * 1_000_000) return { ok: false, why: 'budget' };
   if (kind === 'chat' && i.todayChats >= AI_DAILY_CHATS) return { ok: false, why: 'daily' };
   return { ok: true, left: Math.max(0, AI_DAILY_CHATS - i.todayChats) };
 }

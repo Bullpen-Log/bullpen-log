@@ -1,6 +1,7 @@
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { router, Stack, usePathname } from 'expo-router';
 import { noteTransition, whenStill } from '~/shell/transition';
+import { KangBanner } from '~/coach/kang-banner';
 import { Toaster } from '~/shell/toast';
 import { Intro, hideSplashUnlessIntro } from '~/shell/intro';
 import * as SplashScreen from 'expo-splash-screen';
@@ -198,6 +199,8 @@ export default function RootLayout() {
         화면에서는 하단바 유리가 접힌 동그라미. 창(modal · sheet)은 iOS 가 이 위에 띄우고, 그때는 버튼도 숨는다(coach/dock-model.ts)
       */}
       <CoachDock />
+      {/* 김강단 시작 알림을 눌러 온 화면의 띠(2026-12-11 감사 10, coach/kang-banner.tsx) */}
+      <KangBanner />
       {/* '저장했어요' 같은 잠깐 알림(웹 Toaster) — 쌓인 화면 위, 시계 밑 */}
       {/* 창(modal · formSheet) 위에서도 보이게 — 뿌리 뷰 안에 두면 iOS 창이 덮어, 창 안의 저장 실패 · 잠김 안내가 안 보여 '안 눌린다'로 보였다 */}
       <FullWindowOverlay>

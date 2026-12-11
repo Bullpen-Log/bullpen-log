@@ -86,7 +86,8 @@
     },
     "locales": {
       "ko": "./locales/ko.json",
-      "en": "./locales/en.json"
+      "en": "./locales/en.json",
+      "ja": "./locales/ja.json"
     },
     "extra": {
       "eas": {

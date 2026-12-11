@@ -10,7 +10,7 @@ import type { DaySlot } from '@/lib/coach/week';
 import { readSource } from '@/lib/coach/thread-rules';
 import { reportRecordLabel, velocityRecordLabel, weekRecordLabel } from '@/lib/coach/record-label';
 import type { Db } from '@/lib/coach/threads';
-import { dayOfIso, withinLookback } from '@/lib/coach/lookback';
+import { captureDayOf, withinLookback } from '@/lib/coach/lookback';
 import { toDateKey } from '@/lib/pitch-stats';
 import { appNow } from '@/lib/clock';
 
@@ -29,7 +29,7 @@ export async function selectedRecord(user: { id: string; heightCm: number | null
     if (!result?.ok || result.jobId !== source.jobId) return null;
     const setup = readLabMeta(meta, '');
     /* 고른 리포트도 최근 1년 안 · 날짜를 아는 것만 보낸다(동의 글 ④ · 결정 D3) — 못 보내면 까닭을 따로 알린다 */
-    if (!withinLookback(dayOfIso(setup.createdAt), toDateKey(appNow()))) return 'too-old' as const;
+    if (!withinLookback(captureDayOf(meta), toDateKey(appNow()))) return 'too-old' as const;
     const report = buildReport(result, {
       heightCm: setup.heightCm ?? user.heightCm,
       ground: setup.ground ?? 'mound',

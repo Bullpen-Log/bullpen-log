@@ -41,6 +41,11 @@ const COPY = {
   },
   youthNoHarder: { ko: '성장기에는 운동량을 늘리지 않습니다.', en: 'Training volume isn’t increased for growing athletes.', ja: '成長期は練習量を増やしません。' },
   cardCannotRun: { ko: '이 카드는 실행할 수 없습니다.', en: 'This card can’t be run.', ja: 'このカードは実行できません。' },
+  aiOutage: {
+    ko: '지금은 AI 코치가 답하지 못했습니다. 잠시 뒤 다시 보내 주십시오. 버튼으로는 계속 바꿀 수 있습니다.',
+    en: 'Your coach couldn’t reply right now. Please send it again in a moment. You can still make changes with the buttons.',
+    ja: 'いまはAIコーチが返信できませんでした。少ししてからもう一度送ってください。ボタンからの変更は引き続きできます。',
+  },
   cardBusy: { ko: '이 카드를 처리하는 중입니다. 잠시 뒤 다시 확인해 주십시오.', en: 'This card is being processed. Check again in a moment.', ja: 'このカードを処理中です。少ししてからもう一度確認してください。' },
   cardMissing: { ko: '이 카드를 찾지 못했습니다.', en: 'This card couldn’t be found.', ja: 'このカードが見つかりませんでした。' },
   openCardInApp: { ko: '앱에서 여는 카드입니다.', en: 'This card opens in the app.', ja: 'このカードはアプリで開きます。' },

@@ -65,7 +65,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     const next = (st?.ok ? styleViewOf(st.style, locale) : null) ?? (r?.ok ? styleViewOf(r.style, locale) : null);
     /* 앱 언어가 지원 밖이면 서버가 쓴 언어로 화면 글을 맞춘다(서버가 알려 준 값만 — 옛 서버면 그대로) */
     const served = (st?.ok ? (st.style as { locale?: unknown }) : r?.ok ? (r.style as { locale?: unknown }) : null)?.locale;
-    if (isCoachLocale(served)) rememberServerCoachLocale(served);
+    if (isCoachLocale(served)) rememberServerCoachLocale(served, dockShellNow().owner);
     if (next) {
       setStyle(next);
       onStyle?.(next);

@@ -34,6 +34,7 @@ import {
   dockHitFrame,
   dockGeometry,
   dockLabel,
+  dockHint,
   dockMorphTarget,
   dockPresentation,
   dockPressTarget,
@@ -715,6 +716,10 @@ check('S 칸 → 창 좌표', () => {
 check('이름', () => {
   assert.equal(dockLabel(0), 'AI 코치');
   assert.equal(dockLabel(3), 'AI 코치, 안 읽은 메시지 3개');
+  /* 감사 26 — 앱 언어로(소리 내어 읽는 이름 · 힌트) */
+  assert.equal((dockLabel as (n: number, l?: string) => string)(2, 'en'), 'AI Coach, 2 unread messages');
+  assert.equal((dockLabel as (n: number, l?: string) => string)(0, 'ja'), 'AIコーチ');
+  assert.equal((dockHint as (l?: string) => string)('ja'), 'コーチを始める画面を開きます。');
 });
 
 console.log(`coach dock: ${passed} passed`);

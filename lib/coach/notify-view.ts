@@ -19,6 +19,10 @@ export type CoachNotifyView = {
   mode: 'normal' | 'brief';
   pausedUntil: string | null;
   weekly: { day: number; minute: number };
+  /**
+   * 김강단 시작 시각 — 요일마다 실제로 쓰는 값(직접 정한 시각, 없으면 확인한 습관 시각 — lib/coach/notify-prefs.ts effectiveStart). 한 요일을 바꾸면
+   * 직접 정한 시각이 되고, 지우면 그 요일은 직접 · 습관 모두 꺼진다(2026-12-11 감사 17).
+   */
   start: (number | null)[];
   evening: number;
   preview: 'private' | 'summary';
@@ -28,7 +32,11 @@ export type CoachNotifyView = {
   /** 거친 문구 확인의 판(lib/coach/notify-prefs.ts ROUGH_PUSH_V) · 보여 줄 거친 문구(lib/coach/proactive-copy.ts ROUGH_START) */
   roughAckV: number;
   roughSample: string;
-  /** 확인 전 습관 시각 제안(lib/coach/habit.ts) — 받으면 그 요일들의 시작 시각이 된다. 없으면 null */
+  /**
+   * 확인 전 습관 시각 제안(lib/coach/habit.ts) — 받으면 그 요일들의 습관 시작 시각이 된다(직접 정한 시각은 그대로). 직접 정한 요일은 빠져 있다. 없으면 null.
+   * key 는 보인 제안의 열쇠(요일 · 분 · 시간대) — 확인 · 넘기기 때 habitKey 로 그대로 돌려보낸다. 그새 기록 · 설정 · 시간대가 바뀌어 제안이 달라졌으면
+   * setCoachNotify 가 code 'habit-stale' 과 새 화면(view)을 돌려준다(2026-12-11 감사 17).
+   */
   habit: { key: string; days: number[]; minute: number } | null;
   /** 싱커 앱 푸시를 받을 기기가 있나 */
   hasPush: boolean;

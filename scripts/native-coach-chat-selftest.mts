@@ -210,4 +210,14 @@ const check = (v: unknown, label: string) => {
   check(/label=\{open \? t\.listSearchClose : t\.listClose\}/.test(list), 'R3 close: drawer header has a 목록 닫기 button (localized: listClose)');
 }
 
+/* 감사 19 — 받아 둔 대화 글은 서버가 지금 동의를 확인한 뒤에만(처음 그리기 · 대화 옮기기 · 확인 실패 · 앞으로 돌아오기) */
+{
+  const src = readFileSync(new URL('../native/src/app/coach-chat.tsx', import.meta.url), 'utf8');
+  const init = /const \[shown, setShown\] = useState<Shown \| null>\(\(\) => \{([\s\S]*?)\n {2}\}\);/.exec(src)?.[1] ?? '';
+  check(!!init && !/cachedCoachThread/.test(init), '19: the first render never draws a cached transcript (no cachedCoachThread in the initial shown state)');
+  check(!/setShown\(\(cur\) => \(cur\?\.key === k \? cur : shownOf\(k, cached\)\)\)/.test(src), '19: opening a thread does not seed it from the cache before the server answers');
+  check(/if \(!r\) \{\s*setShown\(\(cur\) => \(cur\?\.key === k \? null : cur\)\);\s*return setFailed\(WEAK\);/.test(src), '19: a failed verification clears the shown transcript (no restore from an unverified copy)');
+  check(/AppState\.addEventListener\('change'[\s\S]{0,240}loadThread\(k\)/.test(src), '19: returning to the foreground re-verifies the open thread');
+}
+
 console.log(`coach chat screen rules: ${passed} checks passed`);
