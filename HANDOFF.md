@@ -1,3 +1,9 @@
+## Kim Min and Sinker release lead — 2026-12-11 · AI Coach audit follow-up
+
+- The sole Coach migration is `20261211150000_coach_audit_fix`. It adds four nullable columns for the request's consent grant and each new reply's original author, locale, and register. Both ALTER statements use one transaction. Existing histories are retained. Run `npx prisma generate` after pulling. [Advance migration notice](https://github.com/Bullpen-Log/bullpen-log/issues/29)
+- The authenticated server rejects stale chat results and applies late ownership and opt-out checks to notifications. Calendar, arm care, training, and program card writes share their transaction-aware helpers with the existing manual actions.
+- The iOS binary declares Japanese and keeps the installed name Sinker. The prior account and existing clients remain supported by the server. Physical iPhone delivery and live model language quality remain unverified.
+
 ## Kim Min and Sinker release lead — 2026-12-11 · AI Coach
 
 - This release adds one nullable column, `CoachProfile.notify`, and the server-only `CoachNudge` ledger. The sole pending migration is `20261211120000_coach_proactive_nudges`, after `20261210130000_user_item_guide`. Existing profiles keep their preferences and must opt in to scheduled notifications. Run `npx prisma generate` after pulling. Never run `prisma migrate dev` against the shared database.
