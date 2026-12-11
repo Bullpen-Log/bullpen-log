@@ -4,14 +4,14 @@ Status: written by Claude; GPT receipt not yet confirmed. Delivery only — not 
 
 - Branch / worktree: `codex/coach-audit-fix-dec11` at `/Users/yuno/.codex/worktrees/coach-audit-fix-dec11/bullpen-log`
 - Base: `d596ac4c` (fresh `origin/main`; audited `e0747ec8` + 7 non-coach files)
-- **Frozen product candidate: `3fcda6e7d5752f72776b3f1b55fa63c3ef2c604b`** (all code + tests; supersedes `260ea873`, see the follow-up section). Commits on top of it are docs only (this note and the ledger).
-- Commits since base: `d49f7414`, `3bb2b879`, `69793193`, `3fd37a26`, `0b3c35f5`, `3a07f32b`, `185adcfb`, `81872252`, `260ea873`, `989e4712` (docs), `3fcda6e7`.
+- **Frozen product candidate: `692b2264e9dd79d74506651e050bf4bcd72c2609`** (all code + tests; supersedes `3fcda6e7` and `260ea873`, see the follow-up sections). Commits on top of it are docs only (this note and the ledger).
+- Commits since base: `d49f7414`, `3bb2b879`, `69793193`, `3fd37a26`, `0b3c35f5`, `3a07f32b`, `185adcfb`, `81872252`, `260ea873`, `989e4712` (docs), `3fcda6e7`, `bb089ae0` (docs), `692b2264`.
 - Item table with RED → GREEN evidence per item and the owner decisions: `docs/work-orders/coach-audit-fix-dec11-ledger.md`.
 - Nothing pushed, deployed, or applied to any live DB. Only synthetic accounts, isolated PGlite, socket-only local Postgres 17, a loopback/fake provider, and fake push.
 
 ## Migration (not applied)
 
-`prisma/migrations/20261211150000_coach_audit_fix/migration.sql` (sha256 `7ea822541ef2ca171967926cc79caa212573f2e7315ab36ed9bd1fa8923e650b`, git blob `579872513571018f4f2d1e6a11f989eb4f6e4d12`; previously `29c58d15dbceeae4afe91a3912a94e452f87b3e5893c2840adf5c46f0b347b49` — only the trailing blank line was removed, SQL identical) — `CoachLog.grantId TEXT`, `CoachMessage.author TEXT`, `locale TEXT`, `register TEXT`; all nullable, additive, no backfill, no new table (existing table grants apply). It sorts after the production-applied `20261211120000_coach_proactive_nudges`. Rollback: `prisma/rollbacks/20261211150000_coach_audit_fix.sql`. `scripts/coach-notify-db-selftest.mts` applies base + nudges + every later migration in isolation, compares with the schema, and runs the rollback on a separate DB. Deploying `main` with this commit applies it through `prisma migrate deploy`; take the backup and notify Kim Min first.
+`prisma/migrations/20261211150000_coach_audit_fix/migration.sql` (sha256 `33abf778239c7661ad4254af0a04bccab2e45b00c9239445ae9bc1f756325608`, git blob `6e1bdd2886c9864f109a2cc7636e14301b7e64a8`; earlier `7ea82254…` and `29c58d15…` were never applied anywhere) — one explicit `BEGIN`/`COMMIT` transaction around `CoachLog.grantId TEXT`, `CoachMessage.author TEXT`, `locale TEXT`, `register TEXT`; all nullable, additive, no backfill, no new table (existing table grants apply). It sorts after the production-applied `20261211120000_coach_proactive_nudges`. Rollback: `prisma/rollbacks/20261211150000_coach_audit_fix.sql`. `scripts/coach-notify-db-selftest.mts` applies base + nudges + every later migration in isolation, compares with the schema, and runs the rollback on a separate DB. Deploying `main` with this commit applies it through `prisma migrate deploy`; take the backup and notify Kim Min first.
 
 ## Dispositions 1–28 (all implemented; fixture deltas per item in the ledger)
 
@@ -77,6 +77,17 @@ HEAD `260ea873`, working tree clean (`frozen/summary.txt`), all exit 0: coach-au
 - `git diff --check d596ac4c HEAD` clean (trailing blank lines removed from `lib/armcare/routine-op.ts` and the migration).
 - Reruns on `3fcda6e7` (all exit 0): native-coach-wiring 36 · native-coach-chat 82 · native-coach-l10n 250 · native-coach-dock 148 · native-coach-thread-store 66 · native-push-intent 22 · coach-notify-db 191 (migration chain + rollback with the rewritten file) · armcare-routine-db 38 · coach-card-ops 331 · coach-audit-send 99 · GPT native-coach-cache-discard 6/6 · native-intents 4/4 · native-push-events-v2 11/11 · native-push-shell 6/6. Root `tsc` 0 errors; native `tsc` 0; native lint only the pre-existing `match-rail.tsx` warning. Server code other than the whitespace in `routine-op.ts` is unchanged since `260ea873`, so the server/GPT server fixtures from that run stand.
 - Manual → habit fallback when no typed date clock exists is kept as disclosed.
+
+## Follow-up: atomic migration (2026-12-11, lead reproduction)
+
+- The lead reproduced on PostgreSQL 17 with the real `prisma migrate deploy` that when the `CoachMessage` ALTER failed (existing `locale`), `CoachLog.grantId` stayed committed (Prisma does not wrap PostgreSQL migrations in a transaction). The four nullable additions are now inside one explicit `BEGIN; … COMMIT;`. Column names, types, nullability and `schema.prisma` are unchanged; no GRANT/REVOKE/OWNER/default-privilege statements.
+- `scripts/coach-audit-migration-atomic.sh` (disposable PG17 17.12, unix socket only, TCP off; refuses any other URL): base schema from `d596ac4c` via `migrate diff --from-empty`, then the real `prisma migrate deploy`.
+  - Failed deploy with `CoachMessage.locale` (middle) or `CoachMessage.register` (last) already present: deploy exits non-zero; the server log shows the real cause (`column … already exists`, 42701); **no** `CoachLog.grantId` / `author` / other column remains; `_prisma_migrations` row started, not finished, 0 steps; a second deploy stops with P3009 and still nothing partial.
+  - Ordinary deploy: exit 0; all four columns present as nullable `text` with no default; `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` = 0 (database equals the schema); table ACL, column ACLs and `pg_default_acl` identical before/after (with a SELECT + column-UPDATE grant and a default-privilege rule in place).
+  - RED on the previous file `7ea82254`: 4 failures (grantId left behind in both failure cases). GREEN on `33abf778`: 18/18.
+- Operator note: with the explicit transaction, a failed deploy's CLI message is `current transaction is aborted, commands ignored until end of transaction block` (Prisma tries to record the failure on the aborted connection), not the 42701 text; the real cause is in the PostgreSQL log, and recovery is the usual `prisma migrate resolve` after P3009.
+- `scripts/coach-notify-db-selftest.mts` (applies base + nudges + later migrations in PGlite, then rollback on a separate DB): 191/191 with the new file. `git diff --check` clean.
+- Not touched: the native Japanese display-name setting (left to GPT's 08/launch coordination).
 
 ## Genuinely unverified
 
