@@ -139,8 +139,9 @@ const exerciseRows = unstable_cache(
      :v79 — 워밍업 일곱(토 터치 + 코브라 · 흉추 열기 + 햄스트링 스트레치 · 스쿼트 투 햄스트링 · 런지 투 햄스트링 · 밴드 어라운드 더 월드 · 루프 밴드 풀 어파트 + 오버헤드 리치 · 쿠반 프레스).
      :v80 — 워밍업 루틴 다섯을 1세트로 다시 짜고 워밍업 아홉 지움(scripts/library-warmup-routines-2026-12-11.mjs).
      :v81 — 인스타그램 링크 운동 93개에 썸네일(scripts/library-instagram-thumbs-2026-12-11.mjs).
-     :v82 — 수행 방법의 공통 문장(정해진 횟수 · 세트 사이 휴식 · 통증이 생기면 중단) 정리(scripts/library-method-generic-lines-2026-12-11.mjs). */
-  ['library:exercises:v82'],
+     :v82 — 수행 방법의 공통 문장(정해진 횟수 · 세트 사이 휴식 · 통증이 생기면 중단) 정리(scripts/library-method-generic-lines-2026-12-11.mjs).
+     :v83 — 수행 방법이 긴 운동 55개를 3~5단계로 짧게(scripts/library-method-short-2026-12-11.mjs). */
+  ['library:exercises:v83'],
   { tags: [LIBRARY_TAG] }
 );
 
