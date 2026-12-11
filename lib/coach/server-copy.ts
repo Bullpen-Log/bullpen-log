@@ -21,6 +21,11 @@ const COPY = {
     en: 'The selected record isn’t available. Open it again from its screen.',
     ja: '選んだ記録を確認できません。元の画面からもう一度開いてください。',
   },
+  selectedTooOld: {
+    ko: '1년이 지났거나 날짜를 알 수 없는 기록은 코치에게 보내지 않습니다. 최근 1년 안의 기록을 골라 주십시오.',
+    en: 'Records older than 12 months, or without a known date, aren’t sent to your coach. Please choose one from the last 12 months.',
+    ja: '1年以上前の記録や日付が分からない記録はコーチに送りません。直近1年の記録を選んでください。',
+  },
   consentMoved: {
     ko: '대화 중 동의 상태가 바뀌었습니다. 설정을 확인한 뒤 다시 시도해 주십시오.',
     en: 'Your consent changed during the chat. Check your settings and try again.',
@@ -36,6 +41,12 @@ const COPY = {
   },
   youthNoHarder: { ko: '성장기에는 운동량을 늘리지 않습니다.', en: 'Training volume isn’t increased for growing athletes.', ja: '成長期は練習量を増やしません。' },
   cardCannotRun: { ko: '이 카드는 실행할 수 없습니다.', en: 'This card can’t be run.', ja: 'このカードは実行できません。' },
+  aiOutage: {
+    ko: '지금은 AI 코치가 답하지 못했습니다. 잠시 뒤 다시 보내 주십시오. 버튼으로는 계속 바꿀 수 있습니다.',
+    en: 'Your coach couldn’t reply right now. Please send it again in a moment. You can still make changes with the buttons.',
+    ja: 'いまはAIコーチが返信できませんでした。少ししてからもう一度送ってください。ボタンからの変更は引き続きできます。',
+  },
+  cardBusy: { ko: '이 카드를 처리하는 중입니다. 잠시 뒤 다시 확인해 주십시오.', en: 'This card is being processed. Check again in a moment.', ja: 'このカードを処理中です。少ししてからもう一度確認してください。' },
   cardMissing: { ko: '이 카드를 찾지 못했습니다.', en: 'This card couldn’t be found.', ja: 'このカードが見つかりませんでした。' },
   openCardInApp: { ko: '앱에서 여는 카드입니다.', en: 'This card opens in the app.', ja: 'このカードはアプリで開きます。' },
   pastCard: { ko: '지난 날의 카드입니다. 코치에게 다시 말해 주십시오.', en: 'This card is from an earlier day. Ask your coach again.', ja: '前の日のカードです。もう一度コーチに話しかけてください。' },

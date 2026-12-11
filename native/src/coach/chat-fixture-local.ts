@@ -9,7 +9,7 @@ import type {
 import type { loadCoachNotify, replyCoachNudge, setCoachNotify } from '@/app/actions/coach-notify';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { coachName } from '@/lib/coach/names';
-import { ROUGH_PUSH_V, applyNotifyPatch, readNotifyPatch, readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
+import { ROUGH_PUSH_V, applyNotifyPatch, effectiveStarts, readNotifyPatch, readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import { NUDGE_KINDS_OF, type CoachNotifyView } from '@/lib/coach/notify-view';
 import { ROUGH_START } from '@/lib/coach/proactive-copy';
 import { localPartsOf } from '@/lib/coach/proactive-time';
@@ -303,7 +303,7 @@ function notifyView(locale: CoachLocale): CoachNotifyView {
     mode: p.mode,
     pausedUntil: p.pausedUntil,
     weekly: { ...p.weekly },
-    start: [...p.start],
+    start: effectiveStarts(p),
     evening: p.evening,
     preview: p.preview,
     roughPush: p.roughPush !== null && p.roughPush.v === ROUGH_PUSH_V,
@@ -337,7 +337,9 @@ async function localNotifyCall(name: string, args: unknown[], locale: CoachLocal
       return { ok: true, view: notifyView(locale) } satisfies Awaited<ReturnType<typeof setCoachNotify>>;
     }
     case 'replyCoachNudge': {
-      const kind = args[0];
+      /* 서버와 같은 두 꼴 — 'done' 또는 { kind, date }(설정 화면 · 띠) */
+      const a0 = args[0] as unknown;
+      const kind = a0 && typeof a0 === 'object' ? (a0 as { kind?: unknown }).kind : a0;
       if (kind !== 'done' && kind !== 'skip') return { ok: false, error: text.reply } satisfies Awaited<ReturnType<typeof replyCoachNudge>>;
       if (state.style.coach !== 'kang') return { ok: false, error: text.inactive } satisfies Awaited<ReturnType<typeof replyCoachNudge>>;
       state.todayReply = { date: todayKey(), kind };

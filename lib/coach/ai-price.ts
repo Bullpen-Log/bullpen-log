@@ -10,7 +10,9 @@ export const AI_PRICE: Record<string, AiPrice> = {
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
-const MOST: AiPrice = AI_PRICE['claude-opus-5-5'];
+/** 모르는 모델 · 대체 모델이 섞일 수 있을 때 쓰는 가장 비싼 값 */
+export const AI_PRICE_MOST: AiPrice = AI_PRICE['claude-opus-5-5'];
+const MOST = AI_PRICE_MOST;
 
 export type AiUsage = {
   input_tokens?: number | null;

@@ -247,9 +247,9 @@ const BASE = '74168182';
       const begin = async (u: string, threadId: string | null) => T.clearMarkOf(db, u, threadId);
       const seat = (u: string, requestId: string | null, start: Start) =>
         locked(u, async (tx) => {
-          const b = await T.seatBlock(tx, u, { requestId, start, now });
+          const b = await T.seatBlock(tx, u, { requestId, start, now, grantId: 'grant-test' });
           if (b) return b;
-          await T.openSeat(tx, u, { requestId, start, model: 'test' });
+          await T.openSeat(tx, u, { requestId, start, model: 'test', grantId: 'grant-test' });
           return 'seat' as const;
         });
       const save = (u: string, a: { start: Start; requestId: string | null; threadId: string | null; newThread?: boolean; said?: string }) =>

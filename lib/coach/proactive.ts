@@ -1,5 +1,5 @@
 import type { CoachId } from '@/lib/coach/style';
-import { isPaused, type NotifyPrefs } from '@/lib/coach/notify-prefs';
+import { effectiveStart, isPaused, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import type { NudgeKind } from '@/lib/coach/proactive-copy';
 import { CAPS, capsAllow, inQuietHours, localPartsOf, mondayOf, zonedToUtc } from '@/lib/coach/proactive-time';
 import { shiftDateKey } from '@/lib/pitch-stats';
@@ -34,7 +34,9 @@ export type NudgeBlock =
   | 'time-gap'
   | 'time-ambiguous'
   | 'quiet'
-  | 'late';
+  | 'late'
+  /** 김강단 — 시작 + 20분이 그 현지 날짜의 자정을 넘음(어제 운동을 오늘 '오늘 운동'으로 재촉하지 않는다, 2026-12-11 감사 21 · 결정 D21) */
+  | 'next-day';
 
 export type NudgeCandidate = {
   kind: NudgeKind;
@@ -64,27 +66,48 @@ function gate(prefs: NotifyPrefs, today: string): NudgeBlock | null {
 }
 
 /**
- * due 뒤에 처음 오는 조용한 시간의 시작(UTC) — 그날 · 다음 날의 시작 시각을 본다(2026-12-11 고침: 예전에는 그날 것만 봐서, 자정을 넘어 시작하는
- * 조용한 시간 · 밤늦은 사건의 버릴 때가 조용한 시간 안으로 넘어갔다). 일광절약시간으로 그 시각이 없거나 두 번 있으면 1분씩 훑어 처음 조용해지는 분.
- * limit 안에 없으면 null.
+ * due 뒤에 처음 '실제로' 조용해지는 때(UTC) — 그날 · 다음 날의 시작 시각을 본다(2026-12-11 고침: 예전에는 그날 것만 봐서, 자정을 넘어 시작하는
+ * 조용한 시간 · 밤늦은 사건의 버릴 때가 조용한 시간 안으로 넘어갔다). limit 안에 없으면 null.
+ * 일광절약시간으로 그 시각이 없거나 두 번 있는 날이 끼면 1분씩 훑어 처음 조용해지는 분을 쓴다(2026-12-11 감사 16: 예전에는 그날 시작을 못 정해도
+ * 다음 날 시작이 정해지면 곧바로 그것을 써서, 뉴욕 가을 05:15Z 의 버릴 때가 첫 조용한 05:30Z 가 아니라 11:15Z, 봄 06:30Z 가 07:00Z 가 아니라 12:30Z 였다).
+ * 훑기는 찾은 시작 시각(없으면 limit)까지만 — 그보다 먼저 조용해지면 그때, 아니면 찾은 시작 시각.
  */
 function quietStartAfter(due: Date, tz: string, q: NotifyPrefs['quiet'], limit: Date): Date | null {
   if (q.start === q.end) return null;
   const first = localPartsOf(due, tz).date;
   let unresolved = false;
+  let found: Date | null = null;
   for (const d of [first, shiftDateKey(first, 1)]) {
     const z = zonedToUtc(d, q.start, tz);
     if (!z.ok) {
       unresolved = true;
       continue;
     }
-    if (z.at.getTime() > due.getTime()) return z.at.getTime() < limit.getTime() ? z.at : null;
+    if (z.at.getTime() > due.getTime()) {
+      found = z.at;
+      break;
+    }
   }
-  if (!unresolved) return null;
-  /* 드문 길(조용한 시간 시작이 일광절약시간 전환과 겹침) — 분 단위로 훑는다(최대 버릴 때까지) */
+  const within = (x: Date | null) => (x && x.getTime() < limit.getTime() ? x : null);
+  if (!unresolved) return within(found);
+  /* 드문 길(조용한 시간 시작이 일광절약시간 전환과 겹침) — 분 단위로 훑는다(찾은 시작 · 버릴 때 중 먼저 오는 때까지) */
+  const bound = Math.min(limit.getTime(), found ? found.getTime() : Infinity);
   const start = Math.floor(due.getTime() / MIN) * MIN + MIN;
-  for (let t = start; t < limit.getTime(); t += MIN) if (inQuietHours(localPartsOf(new Date(t), tz).minutes, q)) return new Date(t);
-  return null;
+  for (let t = start; t < bound; t += MIN) if (inQuietHours(localPartsOf(new Date(t), tz).minutes, q)) return new Date(t);
+  return within(found);
+}
+
+/**
+ * 그 현지 날짜가 끝나는 때(다음 날 0시, UTC) — 그 시각이 없거나 두 번 있는 시간대(자정에 일광절약시간이 바뀜)는 처음으로 다음 날이 되는 때를 15분씩 찾는다.
+ */
+export function localDayEnd(localDate: string, tz: string): Date {
+  const next = shiftDateKey(localDate, 1);
+  const z = zonedToUtc(next, 0, tz);
+  if (z.ok) return z.at;
+  /* 다음 날 0시(UTC 기준)에서 14시간 앞부터 — 어느 시간대든 그 안에 다음 날이 시작한다 */
+  const from = Date.parse(`${next}T00:00:00Z`) - 14 * 3_600_000;
+  for (let t = from; t < from + 30 * 3_600_000; t += 15 * MIN) if (localPartsOf(new Date(t), tz).date >= next) return new Date(t);
+  return new Date(Date.parse(`${next}T00:00:00Z`));
 }
 
 /**
@@ -132,17 +155,23 @@ export function kangStartDecision(i: {
   if (a && b && !a.followed && !b.followed && a.localDate > shiftDateKey(i.localDate, -7)) return { ok: false, block: 'kang-rest' };
   const tz = i.prefs.tz as string;
   const weekday = new Date(`${i.localDate}T12:00:00Z`).getUTCDay();
-  const start = i.prefs.start[weekday];
+  /* 그 요일의 시작 시각 — 직접 정한 시각, 없으면 따로 둔 확인한 습관 시각(lib/coach/notify-prefs.ts effectiveStart · 2026-12-11 감사 17). 둘 다 없으면 보내지 않는다 */
+  const start = effectiveStart(i.prefs, weekday);
   if (start == null) return { ok: false, block: 'no-start-time' };
   /*
-   * 정한 시작 시각(그 현지 시각이 없거나 두 번 있으면 그날은 건너뜀) + 20분(실제 시간). 자정을 넘어도 사건의 날짜는 그 운동의 날짜다
-   * (2026-12-11 고침: 예전에는 23:40 이후 시작이면 '조용한 시간'으로 막았고, 날짜도 다음 날로 적었다)
+   * 정한 시작 시각(그 현지 시각이 없거나 두 번 있으면 그날은 건너뜀) + 20분(실제 시간). 사건은 그 운동의 날짜에만 — 그 현지 날짜의 자정을 넘으면
+   * 정하지 않고(next-day), 버릴 때도 자정을 넘지 않는다(2026-12-11 감사 21 · 결정 D21: 23:55 시작 + 20분이 다음 날 00:15 에 '오늘 운동'으로 가서
+   * 새 날의 트레이닝을 열었다). 링크에 날짜를 싣고 날짜를 말하는 문구를 따로 두지 않는 한 자정에 끝낸다.
    */
   const z = zonedToUtc(i.localDate, start, tz);
   if (!z.ok) return { ok: false, block: z.why === 'gap' ? 'time-gap' : 'time-ambiguous' };
-  const s = slot('kang-start', i.prefs, new Date(z.at.getTime() + KANG_AFTER_START), i.localDate);
+  const due = new Date(z.at.getTime() + KANG_AFTER_START);
+  const dayEnd = localDayEnd(i.localDate, tz);
+  if (due.getTime() >= dayEnd.getTime()) return { ok: false, block: 'next-day' };
+  const s = slot('kang-start', i.prefs, due, i.localDate);
   if (!s.ok) return { ok: false, block: s.block };
-  const c: NudgeCandidate = { kind: 'kang-start', eventKey: `kang-start:${i.localDate}`, coach: 'kang', localDate: s.localDate, timeZone: tz, dueAt: s.dueAt, expiresAt: s.expiresAt };
+  const expiresAt = s.expiresAt.getTime() > dayEnd.getTime() ? dayEnd : s.expiresAt;
+  const c: NudgeCandidate = { kind: 'kang-start', eventKey: `kang-start:${i.localDate}`, coach: 'kang', localDate: s.localDate, timeZone: tz, dueAt: s.dueAt, expiresAt };
   return lateBy(i.now, c) ? { ok: false, block: 'late' } : { ok: true, candidate: c };
 }
 
@@ -174,8 +203,18 @@ export function parkReturnDecision(i: { prefs: NotifyPrefs; coach: CoachId; sess
   return lateBy(i.now, c) ? { ok: false, block: 'late' } : { ok: true, candidate: c };
 }
 
-/** 최분석 비교의 지문 — 같은 숫자면 다시 보내지 않는다 */
-export const choiFingerprint = (c: { weekday: number; thisWeek: number; lastWeek: number }) => `train:${c.weekday}:${c.thisWeek}:${c.lastWeek}`;
+/**
+ * 최분석 비교의 지문 — 같은 비교(같은 주 · 같은 요일까지 · 같은 숫자)면 다시 보내지 않는다. 주(월요일)를 담는다 — 예전 지문(요일 · 숫자만)은
+ * 다음 주 같은 요일의 같은 숫자를 '바뀌지 않음'으로 막아 새 비교 주의 사건을 잃었다(2026-12-11 감사 18).
+ */
+export const choiFingerprint = (c: { week: string; weekday: number; thisWeek: number; lastWeek: number }) => `train:${c.week}:${c.weekday}:${c.thisWeek}:${c.lastWeek}`;
+const LEGACY_CHOI_FP = /^train:(\d):(\d+):(\d+)$/;
+/** 저장된 지문을 지금 모양으로 — 예전 지문(주 없음)은 그 줄의 현지 날짜가 든 주를 붙인다. 없으면 null */
+export function normalizeChoiFingerprint(fp: string | null | undefined, rowLocalDate: string): string | null {
+  if (!fp) return null;
+  const m = LEGACY_CHOI_FP.exec(fp);
+  return m ? choiFingerprint({ week: mondayOf(rowLocalDate), weekday: +m[1], thisWeek: +m[2], lastWeek: +m[3] }) : fp;
+}
 
 /** 최분석 — 그날 저녁 돌아보기 시각. 지난주 같은 요일까지 같은 종류 기록이 있어야(비교가 안 되면 조용히), 지난번 요약과 숫자가 달라야 */
 export function choiEveningDecision(i: {
@@ -193,7 +232,7 @@ export function choiEveningDecision(i: {
   if (i.coach !== 'choi') return { ok: false, block: 'other-coach' };
   if (!i.newToday || i.thisWeek < 1 || i.lastWeek < 1) return { ok: false, block: 'not-comparable' };
   const weekday = new Date(`${i.localDate}T12:00:00Z`).getUTCDay();
-  const fp = choiFingerprint({ weekday, thisWeek: i.thisWeek, lastWeek: i.lastWeek });
+  const fp = choiFingerprint({ week: mondayOf(i.localDate), weekday, thisWeek: i.thisWeek, lastWeek: i.lastWeek });
   if (fp === i.lastFingerprint) return { ok: false, block: 'unchanged' };
   const tz = i.prefs.tz as string;
   const z = zonedToUtc(i.localDate, i.prefs.evening, tz);
@@ -247,14 +286,16 @@ export type DispatchBlock =
   | 'general-push-today'
   | 'quiet'
   | 'stale'
-  | 'tz-changed';
+  | 'tz-changed'
+  /** 아직 보낼 때가 아님(다시 정해 뒤로 옮겨진 줄을 옛 일꾼이 쥠) — final=false, 줄을 건드리지 않는다(2026-12-11 감사 22) */
+  | 'not-due';
 export type DispatchVerdict = { send: true } | { send: false; block: DispatchBlock; final: boolean };
 
 /**
  * 보내기 직전 — 최신 설정 · 코치 · 권리 · 기록으로 다시 본다. stillTrue 는 그 사건이 아직 맞나(김강단: 시작 · 응답 · 쉬는 신호 없음,
  * 박응원: 달성이 그대로, 최분석: 같은 지문, 주간: 기록이 있음) — 앱 밖에서 늦게 온 기록으로 사건이 바뀌면 취소한다.
  * sent 는 이 계정에 최근 보낸 개인화 알림 시각들, generalPushToday 는 그 현지 날짜에 이미 간 일반 코치 알림(목표 · 다시 재기 · 통증)이 있나.
- * final=false 는 지금만 막힌 것(상한 등) — 장부 줄을 남겨 두지 않고 그날은 보내지 않는다(다음 날로 미루지 않음).
+ * final=true 면 그 사건은 끝(그날은 보내지 않는다 — 다음 날로 미루지 않음). final=false 는 아직 때가 아닌 것(not-due) — 줄을 건드리지 않고 다음에 다시 본다.
  */
 export function dispatchVerdict(i: {
   row: { kind: NudgeKind; coach: string; localDate: string; timeZone: string; dueAt: Date; expiresAt: Date };
@@ -268,7 +309,10 @@ export function dispatchVerdict(i: {
   now: Date;
 }): DispatchVerdict {
   const { row, prefs, now } = i;
+  if (now.getTime() < row.dueAt.getTime()) return { send: false, block: 'not-due', final: false };
   if (now.getTime() >= row.expiresAt.getTime()) return { send: false, block: 'expired', final: true };
+  /* 김강단 시작 알림은 그 현지 날짜 안에서만 — 버릴 때가 자정 뒤로 남은 예전 줄도(2026-12-11 감사 21) */
+  if (row.kind === 'kang-start' && localPartsOf(now, row.timeZone).date !== row.localDate) return { send: false, block: 'expired', final: true };
   if (!prefs.on) return { send: false, block: 'off', final: true };
   if (prefs.tz !== row.timeZone) return { send: false, block: 'tz-changed', final: true };
   if (isPaused(prefs, row.localDate)) return { send: false, block: 'paused', final: true };

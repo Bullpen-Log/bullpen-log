@@ -1,6 +1,7 @@
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { RATED_SESSION_TYPES } from '@/lib/pitch-satisfaction';
-import { REVIEW_CHOICES, compareAnalysis, type MechanicsReview } from '@/lib/mechanics/comparison';
+import { REVIEW_CHOICES, compareAnalysis, type AnalysisSnapshot, type MechanicsReview } from '@/lib/mechanics/comparison';
+import { dayOfIso, withinLookback } from '@/lib/coach/lookback';
 import type { GoodDayResult } from '@/lib/report/good-days';
 
 /**
@@ -81,9 +82,28 @@ export function pitchFeelOf(
   };
 }
 
-/** 지금 처방의 3D 다시 재기 — 마지막 비교의 종류(비교 화면과 같은 판정)와 선수가 고른 다음 */
-export function recheckOf(review: MechanicsReview | null | undefined): CoachAiProgress['recheck'] {
+/** 3D 의 믿을 날 — 원본 파일이 찍힌 때(애플 · mvhd 머리의 시각, 가장 이른 것), 없으면 분석을 저장한 때. 최근에 다시 분석해도 찍은 날은 그대로다 */
+function snapshotDay(snap: AnalysisSnapshot): string | null {
+  const shot = (snap.context?.files ?? [])
+    .filter((f) => f.timeSource && f.at && Number.isFinite(Date.parse(f.at)))
+    .map((f) => f.at as string)
+    .sort()[0];
+  return dayOfIso(shot ?? snap.savedAt);
+}
+
+/**
+ * 지금 처방의 3D 다시 재기 — 마지막 비교의 종류(비교 화면과 같은 판정)와 선수가 고른 다음.
+ * today 를 주면(코치에게 보내는 길, 2026-12-11 감사 3) 먼저 날짜 · 출처로 거르고 나서 센다: 기준 3D 가 1년 밖이면 비교 없이 없음과 같은 'none',
+ * 다시 잰 것은 찍은 날 · 이은 날이 모두 1년 안인 것만, 선수가 고른 다음은 1년 안에 그 남은 다시 재기에 대해 고른 것만.
+ */
+export function recheckOf(review: MechanicsReview | null | undefined, today?: string): CoachAiProgress['recheck'] {
   if (!review) return 'none';
+  if (today) {
+    if (!withinLookback(snapshotDay(review.baseline), today)) return 'none';
+    const followups = review.followups.filter((f) => withinLookback(snapshotDay(f.snapshot), today) && withinLookback(dayOfIso(f.linkedAt), today));
+    const jobs = new Set(followups.map((f) => f.snapshot.jobId));
+    review = { ...review, followups, decisions: review.decisions.filter((d) => jobs.has(d.jobId) && withinLookback(dayOfIso(d.on), today)) };
+  }
   const last = review.followups.at(-1);
   const decided = review.decisions.at(-1);
   return {

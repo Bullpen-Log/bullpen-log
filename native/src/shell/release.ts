@@ -82,6 +82,14 @@ export function resetRelease() {
 }
 
 export const releaseNow = (): ReleaseAccess | null => known?.access ?? null;
+/** 이 폰에 남은 앞 계정(정책을 받아 둔 계정) — 앱을 켜는 중 누른 알림의 믿을 계정(감사 6). 없으면 null */
+export async function savedReleaseOwner(): Promise<string | null> {
+  if (known) return known.userId;
+  const v = (await loadJson(KEY)) as Known | null;
+  return v && typeof v.userId === 'string' ? v.userId : null;
+}
+/** 정책을 알려 준 계정(모르면 null) — 붙잡은 알림 누름을 그 계정에만 넘긴다(push-intent.ts) */
+export const releaseOwnerNow = (): string | null => known?.userId ?? null;
 export const useRelease = () => useSyncExternalStore(subscribe, releaseNow);
 /** 정책이 정해졌나 — 서버 답(또는 같은 계정 · 판의 저장값)을 받았거나, 묻다 실패해 막힌 쪽으로 정했다 */
 export const decidedNow = () => known != null || lookupFailed;

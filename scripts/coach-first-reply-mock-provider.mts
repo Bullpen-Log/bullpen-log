@@ -119,4 +119,7 @@ export function routeSdkToMock(p: MockProvider): void {
   delete process.env.COACH_MODEL_CHAT;
   const host = new URL(process.env.ANTHROPIC_BASE_URL).hostname;
   if (host !== '127.0.0.1') throw new Error(`refusing to run: provider URL host ${host} is not 127.0.0.1`);
+  /* 대화 클라이언트는 환경변수 받는 곳을 따르지 않는다(lib/coach/provider.ts, 2026-12-11 감사 27) — 운영이 아닐 때만 듣는 시험 고리로 가짜 제공자를 준다 */
+  if (process.env.NODE_ENV === 'production') throw new Error('refusing to run: mock provider is test-only');
+  (globalThis as Record<string, unknown>).__coachProviderTestUrl = p.url;
 }

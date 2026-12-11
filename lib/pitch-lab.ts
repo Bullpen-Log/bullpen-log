@@ -1,3 +1,4 @@
+import { captureDayOf } from '@/lib/coach/lookback';
 import { readLabPractice, type LabPractice } from '@/lib/lab-journey';
 import 'server-only';
 import { prisma } from '@/lib/prisma';
@@ -497,15 +498,18 @@ export async function listLabSamples(viewer: LabViewer, sport: LabSport = 'pitch
  */
 export async function loadLatestReport(
   userId: string
-): Promise<{ reportId: string; finishedAt: string | null; summary: ReportSummary } | null> {
+): Promise<{ reportId: string; finishedAt: string | null; capturedOn: string | null; summary: ReportSummary } | null> {
   return (await loadReportSummaries(userId))[0] ?? null;
 }
 
 /** 요약이 있는 리포트 모두 — 가까운 것부터(코치 read_3d_history 가 판정 흐름을 읽는다) */
-export async function loadReportSummaries(userId: string): Promise<{ reportId: string; finishedAt: string | null; summary: ReportSummary }[]> {
-  const found = (await pitchLabJobs(userId)).flatMap(({ reportId, job }) => {
+export async function loadReportSummaries(
+  userId: string
+): Promise<{ reportId: string; finishedAt: string | null; capturedOn: string | null; summary: ReportSummary }[]> {
+  const found = (await pitchLabJobs(userId)).flatMap(({ reportId, job, meta }) => {
     const summary = jobReportSummary(job);
-    return summary ? [{ reportId, finishedAt: job.finishedAt ?? job.requestedAt, summary }] : [];
+    /* 찍은 날(원본의 찍은 시각, 없으면 올린 때) — AI 코치의 1년 선이 이것을 본다(lib/coach/lookback.ts captureDayOf) */
+    return summary ? [{ reportId, finishedAt: job.finishedAt ?? job.requestedAt, capturedOn: captureDayOf(meta), summary }] : [];
   });
   return found.sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''));
 }
@@ -529,7 +533,7 @@ async function pitchLabJobs(userId: string) {
       } catch {
         /* 정보가 깨졌으면 투구로 */
       }
-      return marker ? null : { reportId: id, job };
+      return marker ? null : { reportId: id, job, meta: metaRaw };
     })
   );
   return rows.filter((r): r is NonNullable<typeof r> => r != null);

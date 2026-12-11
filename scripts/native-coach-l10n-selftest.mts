@@ -563,17 +563,28 @@ const { localCoachCall } = await import('~/coach/chat-fixture-local');
    * 지원하지 않는 앱 언어 — 서버는 계정에 저장된 언어로 동의 글 · 이름을 그린다(lib/coach/locale.ts resolveCoachLocale).
    * 앱도 서버가 알려 준 그 언어를 따라야 화면 글 · 동의 기록 언어가 서버 글과 맞는다(검수 지적 3)
    */
+  lang.setCoachLocaleOwner('owner-a');
   for (const tag of ['fr-FR', 'zh-Hans-KR', 'es-US']) {
     g.__rnSettings = { AppleLanguages: [tag] };
-    lang.rememberServerCoachLocale('en');
+    lang.rememberServerCoachLocale('en', 'owner-a');
     check(lang.appCoachLocale() === 'en', `language: unsupported ${tag} follows the server's locale (en)`);
   }
   g.__rnSettings = { AppleLanguages: ['ja-JP'] };
   check(lang.appCoachLocale() === 'ja', 'language: a supported app language still wins over the server locale');
-  lang.rememberServerCoachLocale('zz');
+  lang.rememberServerCoachLocale('zz', 'owner-a');
   g.__rnSettings = { AppleLanguages: ['fr-FR'] };
   check(lang.appCoachLocale() === 'en', 'language: an invalid server locale is ignored');
-  lang.rememberServerCoachLocale(null);
+  /* 감사 14 — 계정마다: 앞 계정의 늦은 답은 받지 않고, 로그아웃 · 다른 계정이면 버린다 */
+  lang.rememberServerCoachLocale('ja', 'owner-b');
+  check(lang.appCoachLocale() === 'en', 'language: a stale response for another account is ignored');
+  lang.setCoachLocaleOwner('owner-b');
+  check(lang.appCoachLocale() === 'ko', 'language: switching accounts drops the previous account locale');
+  lang.setCoachLocaleOwner(null);
+  lang.rememberServerCoachLocale('en', null);
+  check(lang.appCoachLocale() === 'ko', 'language: signed out — no server locale kept');
+  lang.setCoachLocaleOwner('owner-a');
+  lang.rememberServerCoachLocale('en', 'owner-a');
+  lang.rememberServerCoachLocale(null, 'owner-a');
   check(lang.appCoachLocale() === 'ko', 'language: forgetting the server locale falls back to Korean');
 }
 
@@ -595,6 +606,13 @@ const { localCoachCall } = await import('~/coach/chat-fixture-local');
   check(agreeCall !== null && agreeCall[1].trim() !== 'locale' && /general\.locale/.test(agreeCall[1]), 'agreeCoachAi sends the locale the server rendered the consent in');
   check(/rememberServerCoachLocale\(/.test(chatSrc), 'coach-chat tells the app which locale the server used');
   check(/rememberServerCoachLocale\(/.test(readFileSync(path.join(root, 'native/src/coach/settings-content.tsx'), 'utf8')), 'coach settings tell the app which locale the server used');
+  /* 감사 26 — 기록 → 코치 단추는 앱 언어로(영어 · 일본어 글에 한글 없음) */
+  {
+    const src = readFileSync(path.join(root, 'native/src/coach/record-link.tsx'), 'utf8');
+    const en = /en: \{([^}]*)\}/.exec(src)?.[1] ?? '';
+    const ja = /ja: \{([^}]*)\}/.exec(src)?.[1] ?? '';
+    check(!!en && !!ja && !/[가-힣]/.test(en + ja) && /useAppCoachLocale\(\)/.test(src), 'record-to-coach button follows the app language (no Hangul in en/ja)');
+  }
 
   /* 오늘 카드 — 칸 글 · 까닭 · 시작 단추 */
   for (const r of Object.keys(REASON_TEXT)) check(r in COACH_COPY.ko.reasonText, `reason text exists: ${r}`);

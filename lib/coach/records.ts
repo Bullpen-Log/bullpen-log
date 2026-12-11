@@ -1,8 +1,10 @@
 import 'server-only';
+import { appNow } from '@/lib/clock';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
-import { loadLatestReport } from '@/lib/pitch-lab';
+import { loadReportSummaries } from '@/lib/pitch-lab';
+import { recentReports, withinLookback } from '@/lib/coach/lookback';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 import { loadVelocityHistory } from '@/lib/velocity-load';
 import { loadArmcareHistory } from '@/lib/armcare/history';
@@ -60,19 +62,23 @@ const cachedLab = (userId: string) =>
   unstable_cache(() => labOf(userId), ['coach-lab', userId], { tags: [labTag(userId)], revalidate: LAB_KEEP_S })();
 
 async function labOf(userId: string): Promise<CoachAiRecords['lab']> {
-  const latest = await loadLatestReport(userId);
+  /* 최근 1년 안에 찍은 것 가운데 가장 최근에 마친 리포트(다시 분석한 옛 영상이 앞에 와도 1년 안 리포트를 가리지 않게) */
+  const latest = recentReports(await loadReportSummaries(userId), toDateKey(appNow()))[0];
   if (!latest) return 'none';
   const { summary } = latest;
   return {
-    date: latest.finishedAt ? toDateKey(new Date(latest.finishedAt)) : '모름',
+    /* 찍은 날 — 고른 기록 · 이력과 같은 날(lib/coach/lookback.ts captureDayOf). 모르면 1년 선이 거른다 */
+    date: latest.capturedOn ?? '모름',
     judged: summary.judged,
     issues: summary.bad.map((b) => ({ element: b.element, level: b.level })),
   };
 }
 
-async function mechFocusOf(userId: string): Promise<CoachAiRecords['mechFocus']> {
-  const row = await prisma.mechanicsProgram.findUnique({ where: { userId }, select: { progress: true } });
-  const focus = row ? readProgramState(row.progress).focus : null;
+async function mechFocusOf(userId: string, today: string): Promise<CoachAiRecords['mechFocus']> {
+  const row = await prisma.mechanicsProgram.findUnique({ where: { userId }, select: { progress: true, lastSessionOn: true, startedAt: true } });
+  /* 마지막 세션(없으면 시작)이 최근 1년 안일 때만(동의 글 ④ · lib/coach/lookback.ts) */
+  if (!row || !withinLookback(row.lastSessionOn ? keyOfDbDate(row.lastSessionOn) : toDateKey(row.startedAt), today)) return 'none';
+  const focus = readProgramState(row.progress).focus;
   return focus?.rx[0] ? mechFocusFrom(focus) : 'none';
 }
 
@@ -98,8 +104,9 @@ async function foodOf(user: CoachRecordsUser, today: string, now: Date): Promise
 
 export async function coachRecordsOf(user: CoachRecordsUser, today: string, now: Date): Promise<CoachAiRecords> {
   const [lab, mechFocus, velo, armcare, food] = await Promise.all([
-    soft(cachedLab(user.id), LAB_WAIT_MS),
-    soft(mechFocusOf(user.id)),
+    /* 받아 둔 값의 날짜도 오늘 기준으로 다시 본다 — 1년이 지난 분석 · 날짜 모르는 분석은 보내지 않는다 */
+    soft(cachedLab(user.id).then((lab) => (lab && lab !== 'none' && !withinLookback(lab.date, today) ? ('none' as const) : lab)), LAB_WAIT_MS),
+    soft(mechFocusOf(user.id, today)),
     COACH_VELOCITY ? soft(veloOf(user.id, today)) : null,
     soft(armcareOf(user.id, today)),
     soft(foodOf(user, today, now)),
@@ -139,7 +146,7 @@ export async function coachProgressOf(user: CoachRecordsUser, today: string, hea
     soft(
       prisma.mechanicsProgram
         .findUnique({ where: { userId: user.id }, select: { progress: true } })
-        .then((r) => recheckOf(r ? readProgramState(r.progress).focus?.review : null))
+        .then((r) => recheckOf(r ? readProgramState(r.progress).focus?.review : null, today))
     ),
     soft(loadGoodDays(user.id, today), GOOD_DAYS_WAIT_MS),
     health.catch(() => false),

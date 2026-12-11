@@ -73,11 +73,16 @@ const NOW = new Date('2026-12-16T12:00:00Z'); // 수요일 07:00 뉴욕
   for (const [what, d, want] of blocks) check(!d.ok && d.block === want, `김강단 막힘: ${what} → ${want} — ${d.ok ? 'ok' : d.block}`);
   check(kang({ recentKang: [{ localDate: '2026-12-15', followed: true }, { localDate: '2026-12-14', followed: false }] }).ok, '김강단: 둘 중 하나라도 시작 · 응답이 있었으면 쉬지 않는다');
   check(kang({ recentKang: [{ localDate: '2026-12-08', followed: false }, { localDate: '2026-12-07', followed: false }] }).ok, '김강단: 7일이 지나면 다시 보낸다');
-  /* 자정 넘김 — 23:50 시작 + 20분 = 다음 날 00:10, 사건 날짜는 그 운동의 날짜. 조용한 시간이 01:00 에 시작하면 그 전까지 */
+  /*
+   * 자정 넘김(2026-12-11 감사 21 · 결정 D21) — 23:50 시작 + 20분 = 다음 날 00:10 이면 어제 운동을 오늘 '오늘 운동'으로 재촉하게 되므로 정하지 않는다.
+   * 23:30 시작 + 20분 = 23:50 이면 보내되 버릴 때는 그 날짜의 자정(뉴욕 00:00 = 05:00Z — 조용한 시간 01:00 보다 먼저). 더 많은 경우는 coach-audit-notify-pure 시험
+   */
   const late = kang({ prefs: startOn(3, hm(23, 50), { quiet: { start: hm(1), end: hm(6) } }) });
+  check(!late.ok && late.block === 'next-day', `김강단: 시작 + 20분이 자정을 넘으면 정하지 않는다(next-day) — ${late.ok ? iso(late.candidate.dueAt) : late.block}`);
+  const edge = kang({ prefs: startOn(3, hm(23, 30), { quiet: { start: hm(1), end: hm(6) } }) });
   check(
-    late.ok && late.candidate.eventKey === 'kang-start:2026-12-16' && late.candidate.localDate === '2026-12-16' && iso(late.candidate.dueAt) === '2026-12-17T05:10:00.000Z' && iso(late.candidate.expiresAt) === '2026-12-17T06:00:00.000Z',
-    `김강단: 자정을 넘어도 그 운동의 날짜 · 버릴 때는 다음 날 조용한 시간 시작(01:00) — ${late.ok ? `${iso(late.candidate.dueAt)} ${iso(late.candidate.expiresAt)}` : late.block}`
+    edge.ok && edge.candidate.eventKey === 'kang-start:2026-12-16' && edge.candidate.localDate === '2026-12-16' && iso(edge.candidate.dueAt) === '2026-12-17T04:50:00.000Z' && iso(edge.candidate.expiresAt) === '2026-12-17T05:00:00.000Z',
+    `김강단: 23:30 시작 — 그 운동의 날짜 · 버릴 때는 그 날짜의 자정 — ${edge.ok ? `${iso(edge.candidate.dueAt)} ${iso(edge.candidate.expiresAt)}` : edge.block}`
   );
   /* 일광절약시간 — 없는 시각 · 두 번 있는 시각은 그날 건너뛴다 */
   const gap = P.kangStartDecision({ prefs: startOn(0, hm(2, 30)), coach: 'kang', localDate: '2027-03-14', planned: true, restSignal: false, started: false, replied: false, recentKang: [], now: new Date('2027-03-14T05:00:00Z') });
@@ -123,7 +128,8 @@ const NOW = new Date('2026-12-16T12:00:00Z'); // 수요일 07:00 뉴욕
   const choi = (over: Partial<Parameters<typeof P.choiEveningDecision>[0]> = {}) =>
     P.choiEveningDecision({ prefs: base(), coach: 'choi', localDate: '2026-12-16', newToday: true, thisWeek: 2, lastWeek: 1, lastFingerprint: null, now: NOW, ...over });
   const c = choi();
-  check(c.ok && iso(c.candidate.dueAt) === '2026-12-17T01:30:00.000Z' && c.candidate.fingerprint === 'train:3:2:1', `최분석: 20:30(뉴욕) · 지문 — ${c.ok ? `${iso(c.candidate.dueAt)} ${c.candidate.fingerprint}` : c.block}`);
+  /* 지문은 그 주(월요일)까지 담는다 — 다음 주의 같은 숫자는 새 사건(2026-12-11 감사 18) */
+  check(c.ok && iso(c.candidate.dueAt) === '2026-12-17T01:30:00.000Z' && c.candidate.fingerprint === 'train:2026-12-14:3:2:1', `최분석: 20:30(뉴욕) · 지문 — ${c.ok ? `${iso(c.candidate.dueAt)} ${c.candidate.fingerprint}` : c.block}`);
   check(c.ok && iso(c.candidate.expiresAt) === '2026-12-17T02:30:00.000Z', '최분석: 버릴 때는 1시간 뒤(조용한 시간 시작 21:30 과 같음)');
   const b = (over: Partial<Parameters<typeof P.choiEveningDecision>[0]>) => {
     const d = choi(over);
@@ -131,7 +137,8 @@ const NOW = new Date('2026-12-16T12:00:00Z'); // 수요일 07:00 뉴욕
   };
   check(b({ newToday: false }) === 'not-comparable', '최분석: 오늘 새 기록 없음 → 조용히');
   check(b({ lastWeek: 0 }) === 'not-comparable', '최분석: 지난주 같은 요일까지 표본 없음 → 조용히');
-  check(b({ lastFingerprint: 'train:3:2:1' }) === 'unchanged', '최분석: 지난번 요약과 숫자가 같으면 다시 보내지 않는다');
+  check(b({ lastFingerprint: 'train:2026-12-14:3:2:1' }) === 'unchanged', '최분석: 같은 주 · 지난번 요약과 숫자가 같으면 다시 보내지 않는다');
+  check(b({ lastFingerprint: 'train:2026-12-07:3:2:1' }) === 'ok', '최분석: 지난주의 같은 숫자는 다른 비교(새 사건)');
   check(b({ prefs: base({ evening: hm(22) }) }) === 'quiet', '최분석: 저녁 시각이 조용한 시간이면 보내지 않는다');
   check(b({ coach: 'ai' }) === 'other-coach', '최분석: 다른 코치면 없음');
 }

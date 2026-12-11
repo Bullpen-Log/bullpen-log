@@ -1,6 +1,6 @@
 import 'server-only';
 import { appNow } from '@/lib/clock';
-import type { TrainingSession } from '@prisma/client';
+import type { Prisma, TrainingSession } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
   mergeReopened,
@@ -84,14 +84,15 @@ export async function openSession(
 /**
  * 오늘 판이 운동 중인가 — 세트를 하나라도 남긴 ACTIVE 판만. 세트 없이 열린 판(운동 시작만 누르고 나간 것)은 지우고 '운동 전'으로 본다:
  * 그 판이 남아 그날 내내 일정을 못 고쳤다(2026-12-08 최종 점검). 지우기는 그사이 세트가 들어오지 않았을 때만.
+ * db — 트랜잭션 안에서 쓰기 직전에 다시 볼 때 그 tx(2026-12-11 COACH-AUDIT-FIX 11). 안 주면 공유 Prisma.
  */
-export async function workingOutToday(userId: string, date: Date): Promise<boolean> {
-  const s = await prisma.trainingSession.findUnique({
+export async function workingOutToday(userId: string, date: Date, db: Prisma.TransactionClient = prisma): Promise<boolean> {
+  const s = await db.trainingSession.findUnique({
     where: { userId_date: { userId, date } },
     select: { id: true, status: true, _count: { select: { sets: true } } },
   });
   if (s?.status !== 'ACTIVE') return false;
   if (s._count.sets > 0) return true;
-  const gone = await prisma.trainingSession.deleteMany({ where: { id: s.id, status: 'ACTIVE', sets: { none: {} } } });
+  const gone = await db.trainingSession.deleteMany({ where: { id: s.id, status: 'ACTIVE', sets: { none: {} } } });
   return gone.count === 0;
 }

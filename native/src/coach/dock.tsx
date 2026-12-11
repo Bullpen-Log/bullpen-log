@@ -42,6 +42,7 @@ import {
   dockGeometry,
   dockHitFrame,
   dockLabel,
+  dockHint,
   dockMorphTarget,
   dockPresentation,
   dockPressTarget,
@@ -55,6 +56,7 @@ import { dockSlotOf, setDockBarTouchable, setDockHeld, useDockShell, useDockSlot
 import { prefetchCoachChat } from './chat-cache';
 import { devCoachFixture } from './chat-fixture';
 import { CoachMark } from './coach-mark';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { noteCoachLaunch, onCoachReceived, setCoachSourceProvider } from './surface-model';
 
 /**
@@ -152,6 +154,8 @@ export function CoachDock() {
 }
 
 function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; routeKey: string; slot: { left: number; bottom: number } | null }) {
+  /* 소리 내어 읽는 이름 · 힌트는 앱 언어로(감사 26) */
+  const appLocale = useAppCoachLocale();
   const shell = useDockShell();
   const c = usePalette();
   const theme = useTheme();
@@ -577,8 +581,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
           ref={hitRef}
           testID="coach-dock-button"
           accessibilityRole="button"
-          accessibilityLabel={dockLabel(unread)}
-          accessibilityHint={mine?.active === false ? '코치를 시작하는 화면으로 가요.' : undefined}
+          accessibilityLabel={dockLabel(unread, appLocale)}
+          accessibilityHint={mine?.active === false ? dockHint(appLocale) : undefined}
           onTouchStart={({ nativeEvent: e }) => {
             touchStart.current = { x: e.pageX, y: e.pageY };
             suppressOpen.current = e.touches.length > 1;

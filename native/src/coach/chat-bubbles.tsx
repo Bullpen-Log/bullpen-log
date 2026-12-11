@@ -24,11 +24,15 @@ export function MineBubble({ c, text, state }: { c: Palette; text: string; state
   );
 }
 
-/** 코치 답 — 빈 줄에서 문단을 나눈다(글은 평문 그대로, 표시 언어 없음) */
-export function CoachText({ c, text }: { c: Palette; text: string }) {
+/**
+ * 코치 답 — 빈 줄에서 문단을 나눈다(글은 평문 그대로, 표시 언어 없음). by — 이 답을 쓴 코치 이름표(지금 코치와 다를 때만, 2026-12-11 감사 9).
+ * 누가 썼는지 모르는 옛 답은 지금 코치 이름을 붙이지 않고 중립 이름표.
+ */
+export function CoachText({ c, text, by }: { c: Palette; text: string; by?: string | null }) {
   const paragraphs = readingParagraphs(text);
   return (
     <View style={{ gap: 9 }}>
+      {by ? <Text style={[TYPE.sub, { color: c.muted }]}>{by}</Text> : null}
       {paragraphs.map((p, i) => (
         <Text key={i} selectable lineBreakStrategyIOS="hangul-word" style={[TYPE.body, { color: c.ink }]}>
           {p}

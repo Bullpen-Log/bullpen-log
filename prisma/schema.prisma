@@ -386,6 +386,8 @@ model CoachLog {
   threadId  String?
   chatGen   Int?
   threadGen Int?
+  /// 자리를 들일 때의 AI 동의(AnalysisConsent id, 2026-12-11 감사 4) — 답하지 못한 실패(제공자 · 마감)를 같은 번호로 다시 보낼 때 같은 동의일 때만 들인다
+  grantId   String?
 
   @@index([userId, createdAt])
   @@index([userId, requestId])
@@ -412,6 +414,11 @@ model CoachMessage {
   thread    CoachThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
   /// 앱이 보내기마다 만든 번호 — 내 말 · 코치 답 두 마디가 같이 쓴다. 같은 번호로 다시 오면 AI 를 다시 부르지 않고 저장된 답을 돌려준다
   requestId String?
+  /// 코치 답을 쓴 코치(ai · kang · park · choi) · 언어(ko · en · ja) · 말투(polite · casual) — 그 마디를 보낼 때의 값(2026-12-11 감사 9 · 결정 D9).
+  /// 비어 있으면 그 전에 저장된 옛 답 — 화면은 지금 코치 이름을 붙이지 않고 중립 이름표를 쓴다
+  author    String?
+  locale    String?
+  register  String?
 
   @@unique([userId, requestId, role])
   @@index([userId, createdAt])

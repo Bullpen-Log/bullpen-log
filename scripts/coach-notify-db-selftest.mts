@@ -17,7 +17,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -58,6 +58,9 @@ const BASE_SQL = diffSql(baseSchemaPath);
 const CURRENT_SQL = diffSql('prisma/schema.prisma');
 const MIGRATION_SQL = readFileSync('prisma/migrations/20261211120000_coach_proactive_nudges/migration.sql', 'utf8');
 const ROLLBACK_SQL = readFileSync('prisma/rollbacks/20261211120000_coach_proactive_nudges.sql', 'utf8');
+const LATER_MIGRATIONS = readdirSync('prisma/migrations')
+  .filter((d) => /^\d{14}_/.test(d) && d > '20261211120000_coach_proactive_nudges')
+  .sort();
 
 /* ─────────── ① 마이그레이션 증거(따로 띄운 PGlite) ─────────── */
 type Snap = { columns: string; indexes: string; constraints: string; rls: string };
@@ -88,6 +91,8 @@ async function snapshot(pg: PGlite): Promise<Snap> {
      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;`
   );
   await migrated.exec(MIGRATION_SQL);
+  /* 이 마이그레이션 뒤에 온 것(2026-12-11 감사 고침 등)도 차례로 — 운영에 걸리는 차례 그대로 지금 스키마와 견준다 */
+  for (const dir of LATER_MIGRATIONS) await migrated.exec(readFileSync(join('prisma/migrations', dir, 'migration.sql'), 'utf8'));
   const s1 = await snapshot(migrated);
   const fresh = await PGlite.create();
   await fresh.exec(CURRENT_SQL);
@@ -127,8 +132,16 @@ async function snapshot(pg: PGlite): Promise<Snap> {
   check(JSON.stringify(await snapshot(broken)) === JSON.stringify(s0), '마이그레이션: 실패한 뒤의 DB = 기준 그대로');
 
   /* 되돌리기 — 기준을 그대로 되살린다(RLS 포함) */
-  await migrated.exec(ROLLBACK_SQL);
-  const s3 = await snapshot(migrated);
+  /* 이 마이그레이션만 건 DB 에서(뒤에 온 마이그레이션은 제 되돌리기가 따로다) */
+  const rolled = await PGlite.create();
+  await rolled.exec(BASE_SQL);
+  await rolled.exec(
+    `CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; GRANT USAGE ON SCHEMA public TO anon, authenticated;
+     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;`
+  );
+  await rolled.exec(MIGRATION_SQL);
+  await rolled.exec(ROLLBACK_SQL);
+  const s3 = await snapshot(rolled);
   check(s3.columns === s0.columns && s3.indexes === s0.indexes && s3.constraints === s0.constraints && s3.rls === s0.rls, '되돌리기 SQL: 기준 스키마와 같다(칸 · 색인 · 제약 · RLS)');
   await Promise.all([base.close(), migrated.close(), fresh.close(), broken.close()]);
 }
@@ -491,7 +504,9 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   pushMode = 'ok';
   check((await db.pushDevice.count({ where: { userId: e } })) === 0, '더는 안 받는 기기(DeviceNotRegistered)는 지운다');
   await SD.dispatchDue(rt('2026-12-17T00:31:00Z'));
-  check((await rowOf(e, 'kang-start:2026-12-16'))?.reason === 'no-push', '기기가 사라진 뒤 다시 해 볼 때는 no-push 로 멈춘다');
+  /* 2026-12-11 감사 23: DeviceNotRegistered 는 다시 해 볼 거절이 아니다 — 그 토큰을 지우고 그 줄은 failed 로 끝(다시 부르지 않는다) */
+  const e1 = await rowOf(e, 'kang-start:2026-12-16');
+  check(e1?.status === 'failed' && e1.reason === 'ticket-DeviceNotRegistered' && e1.attempts === 1 && pushesTo(e).length === 1, `기기가 더는 안 받으면 다시 해 보지 않고 끝(failed · 제공자 한 번) — ${e1?.status}:${e1?.reason}`);
 
   /*
    * 토큰 주인 바뀜(2026-12-11 독립 검토) — 보내기가 기기를 읽은 뒤(잠금 · 집기 전에) 같은 토큰이 다른 계정으로 넘어가면(app/actions/push.ts registerPushDevice 의 upsert)
@@ -679,10 +694,14 @@ const resultOf = (r: Awaited<ReturnType<typeof PL.planUser>>, kind: string) => r
   await session(c, { date: WED, startedAt: '2026-12-16T15:00:00Z' });
   const plan = await PL.planUser(db, c, new Date('2026-12-16T22:00:00Z'));
   const r = await rowOf(c, 'choi-evening:2026-12-16');
-  check(resultOf(plan, 'choi-evening') === 'inserted' && iso(r?.dueAt) === '2026-12-17T01:30:00.000Z' && r?.fingerprint === 'train:3:2:2', `최분석: 20:30 · 지문(이번 주 2 · 지난주 2) — ${JSON.stringify(r)}`);
+  check(resultOf(plan, 'choi-evening') === 'inserted' && iso(r?.dueAt) === '2026-12-17T01:30:00.000Z' && r?.fingerprint === 'train:2026-12-14:3:2:2', `최분석: 20:30 · 지문(그 주 · 이번 주 2 · 지난주 2) — ${JSON.stringify(r)}`);
   await SD.dispatchDue(rt('2026-12-17T01:31:00Z'));
   const n = (await notesOf(c))[0];
-  check(n?.title === '山本 考太' && n.body === '水曜日まで: 今週の練習2回 · 先週2回' && n.link === '/records?cat=training&view=stats', `최분석(일본어 · 요약 고름): 이름 · 요약 숫자 · 기록 통계로 — ${JSON.stringify([n?.title, n?.body, n?.link])}`);
+  /* 2026-12-11 감사 18: 요약은 센 단위(운동한 날)로, 주소는 그 날짜 · 비교 기간 · 단위를 싣는다 */
+  check(
+    n?.title === '山本 考太' && n.body === '水曜日まで: 今週のトレーニング日数2日 · 先週2日' && n.link === '/records?cat=training&view=stats&date=2026-12-16&from=2026-12-14&cmpFrom=2026-12-07&cmpTo=2026-12-09&metric=days',
+    `최분석(일본어 · 요약 고름): 이름 · 운동한 날 요약 · 비교 날짜를 실은 기록 통계로 — ${JSON.stringify([n?.title, n?.body, n?.link])}`
+  );
   const priv = await seed({ coach: 'choi' });
   for (const d of ['2026-12-09', WED]) await session(priv, { date: d, startedAt: `${d}T15:00:00Z` });
   await PL.planUser(db, priv, new Date('2026-12-16T22:00:00Z'));

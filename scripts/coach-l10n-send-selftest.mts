@@ -176,11 +176,12 @@ const coachMsgs = (id: string) => db.coachMessage.findMany({ where: { userId: id
   check(jaStyle.ok && jaStyle.style.locale === 'ja' && jaStyle.coaches.find((c) => c.id === 'kang')?.name === '佐藤 毅' && jaStyle.coaches.find((c) => c.id === 'kang')?.reading === 'さとう つよし', '언어: 일본어 앱 — 코치 고르기 이름 · 읽기');
   check((await savedLocale(id)) === 'en', '언어: 설정 읽기는 계정 언어를 바꾸지 않음(코치를 열 때 · 보낼 때만 남긴다)');
   await inLang('ja', () => A.loadCoachThreads());
-  check((await savedLocale(id)) === 'ja', '언어: 일본어 앱으로 코치를 열면 남긴 언어가 바뀜');
+  /* 결정 D26 — 계정 알림 언어는 하나: 다른 언어 기기에서 연다고 바뀌지 않는다(알림 설정을 저장할 때만 바뀐다) */
+  check((await savedLocale(id)) === 'en', '언어: 일본어 앱으로 코치를 열어도 계정 알림 언어는 그대로(D26)');
   const fr = await inLang('fr-FR', () => A.loadCoachThreads());
-  check(fr.ok && fr.style.locale === 'ja' && (await savedLocale(id)) === 'ja', '언어: 지원하지 않는 앱 언어는 무시하고 남긴 언어');
+  check(fr.ok && fr.style.locale === 'en' && (await savedLocale(id)) === 'en', '언어: 지원하지 않는 앱 언어는 무시하고 남긴 언어');
   const empty = await inLang(null, () => A.sendCoachMessage('   ', null, { threadId: randomUUID(), requestId: randomUUID(), newThread: true }));
-  check('error' in empty && empty.error === copyOf('emptyText', 'ja'), `언어: 옛 앱의 오류 글도 남긴 언어 — '${'error' in empty ? empty.error : ''}'`);
+  check('error' in empty && empty.error === copyOf('emptyText', 'en'), `언어: 옛 앱의 오류 글도 남긴 언어 — '${'error' in empty ? empty.error : ''}'`);
   const kid = await seedAthlete();
   const ko = await inLang(null, () => A.loadCoachThreads());
   check(ko.ok && ko.style.locale === 'ko' && ko.style.name === 'AI 코치' && (await savedLocale(kid)) === null, '언어: 앱 언어 · 남긴 언어 모두 없으면 한국어(남기지 않음)');
@@ -279,7 +280,8 @@ for (const loc of LOCALES) {
     provider.reset();
     provider.queue({ kind: 'status', code: 400 });
     const failed = await send(loc, SAID, main);
-    check(replyOf(failed) === FALLBACK[loc][speech].other && provider.requests.length === 1, `정해진 답 · ${loc} · ${speech}: 다시 보낼 수 없는 실패(400)는 한 번만 — '${replyOf(failed)}' (${provider.requests.length})`);
+    /* 답하지 못한 실패는 코치 말로 저장하지 않고 이 마디의 언어로 따로 알린다(2026-12-11 감사 13) */
+    check(blockedOf(failed) === copyOf('aiOutage', loc) && !replyOf(failed) && provider.requests.length === 1, `정해진 답 · ${loc} · ${speech}: 다시 보낼 수 없는 실패(400)는 한 번만 · 저장 없이 알림 — '${blockedOf(failed)}' (${provider.requests.length})`);
   }
 }
 {
@@ -292,7 +294,7 @@ for (const loc of LOCALES) {
   provider.reset();
   provider.queue({ kind: 'status', code: 500 }, { kind: 'status', code: 503 }, { kind: 'status', code: 529 }, { kind: 'text', text: 'never reached.' });
   const r2 = await send('en', SAID, main);
-  check(replyOf(r2) === FALLBACK.en.polite.other && provider.requests.length === 3, `다시 묻기: 다시 보낼 수 있는 실패도 세 번까지(처음 + 두 번) 뒤 정해진 답 (${provider.requests.length})`);
+  check(blockedOf(r2) === copyOf('aiOutage', 'en') && !replyOf(r2) && provider.requests.length === 3, `다시 묻기: 다시 보낼 수 있는 실패도 세 번까지(처음 + 두 번) 뒤 저장 없이 알림 (${provider.requests.length})`);
   check(provider.pending() === 1, '다시 묻기: 네 번째는 보내지 않음');
 }
 

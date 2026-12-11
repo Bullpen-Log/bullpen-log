@@ -129,22 +129,53 @@ export async function legacySentOn(db: Db, userId: string, localDate: string, tz
 
 /**
  * 집기 — 'pending → sending'(조건부 갱신이라 동시에 집어도 하나만 이긴다). 보낸 시각을 지금으로 잡고 시도 수를 올린다. 이겼으면 true.
+ * 지금 때가 된 줄만(보낼 때 ≤ now — 2026-12-11 감사 22: 예전에는 다시 읽은 보낼 때와 같기만 보면 집어, 뒤로 옮겨진 줄을 옛 일꾼이 일찍 보냈다).
  * dueAt 을 주면 그 보낼 때일 때만 — 그새 설정을 바꿔 다시 정한 줄(보낼 때가 옮겨짐)을 옛 때에 보내지 않는다.
  */
 export async function claim(db: Db, id: string, now: Date, dueAt?: Date): Promise<boolean> {
-  return (
-    (await db.coachNudge.updateMany({ where: { id, status: 'pending', ...(dueAt ? { dueAt } : {}) }, data: { status: 'sending', sentAt: now, attempts: { increment: 1 } } })).count === 1
-  );
+  const due = dueAt ? { equals: dueAt, lte: now } : { lte: now };
+  return (await db.coachNudge.updateMany({ where: { id, status: 'pending', dueAt: due }, data: { status: 'sending', sentAt: now, attempts: { increment: 1 } } })).count === 1;
+}
+
+/**
+ * 집은 뒤 제공자를 부르기 전에 멈춘 줄 되돌리기(2026-12-11 감사 15) — 아무것도 보내지 않았으니 보낸 것으로 세지 않는다(보낸 시각 비움 · 시도 수 되돌림).
+ * to 가 'pending' 이면 다음에 다시(실행 마감), 아니면 그 까닭으로 끝. 이 일꾼이 집은 그 줄(sending · 그 시도 수)일 때만 바꾼다.
+ */
+export async function withdrawClaim(db: Db, id: string, attempts: number, to: { status: 'pending' } | { status: 'cancelled' | 'expired'; reason: string }): Promise<boolean> {
+  const data = to.status === 'pending' ? { status: 'pending', sentAt: null } : { status: to.status, reason: to.reason, sentAt: null };
+  return (await db.coachNudge.updateMany({ where: { id, status: 'sending', attempts }, data: { ...data, attempts: { decrement: 1 } } })).count === 1;
+}
+
+/**
+ * 껐다 켜기 · 쉬기 풀기 · 시각 되돌리기처럼 설정 때문에 취소된 줄 중 한 번도 시도하지 않은 것은 지금 설정으로 다시 연다(2026-12-11 감사 20).
+ * 보냈거나 · 받았는지 모르거나 · 시도한 적이 있거나 · 사실(시작함 · 건너뛰기 · 통증) · 권리 · 상한으로 끝난 줄은 그대로다.
+ */
+export const REOPENABLE_REASONS: ReadonlySet<string> = new Set(['off', 'paused', 'coach-changed', 'tz-changed', 'no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'next-day']);
+export async function reopen(db: Db, userId: string, c: NudgeCandidate, fromReason: string): Promise<boolean> {
+  if (!REOPENABLE_REASONS.has(fromReason)) return false;
+  const u = await db.coachNudge.updateMany({
+    where: { userId, eventKey: c.eventKey, status: 'cancelled', reason: fromReason, attempts: 0, sentAt: null },
+    data: { status: 'pending', reason: null, ...dataOf(c) },
+  });
+  return u.count === 1;
 }
 
 export type PushOutcome = 'sent' | 'unknown' | 'failed' | 'inbox-only';
 
 /**
- * 제공자를 부른 뒤 — 'sending' 줄만 바꾼다(그새 멈춤 정리가 'unknown' 으로 바꿨으면 그대로). 확실히 안 간 푸시('failed')는 시도가 남고 유효 기간
- * 안이면 다시 pending(다음 크론이 다시 집는다 · 알림함 줄은 다시 만들지 않는다), 아니면 'failed'. 알림함만 남긴 것(기기 없음)은 'sent' · 까닭 'inbox-only'.
+ * 제공자를 부른 뒤 — 'sending' 줄만 바꾼다(그새 멈춤 정리가 'unknown' 으로 바꿨으면 그대로). 확실히 안 갔고 다시 해 볼 수 있는 푸시(retryable — 요청 전체가
+ * 확실히 안 감 · 받는 곳마다 다시 해 볼 거절)는 시도가 남고 유효 기간 안이면 다시 pending(다음 크론이 다시 집는다 · 알림함 줄은 다시 만들지 않는다), 아니면 'failed'.
+ * 알림함만 남긴 것(기기 없음)은 'sent' · 까닭 'inbox-only'.
  */
-export async function finish(db: Db, row: Pick<CoachNudge, 'id' | 'expiresAt'> & { attempts: number }, outcome: PushOutcome, now: Date, why?: string): Promise<LedgerStatus> {
-  if (outcome === 'failed' && row.attempts < MAX_ATTEMPTS && now.getTime() < row.expiresAt.getTime()) {
+export async function finish(
+  db: Db,
+  row: Pick<CoachNudge, 'id' | 'expiresAt'> & { attempts: number },
+  outcome: PushOutcome,
+  now: Date,
+  why?: string,
+  retryable = true
+): Promise<LedgerStatus> {
+  if (outcome === 'failed' && retryable && row.attempts < MAX_ATTEMPTS && now.getTime() < row.expiresAt.getTime()) {
     await db.coachNudge.updateMany({ where: { id: row.id, status: 'sending' }, data: { status: 'pending', sentAt: null, reason: 'retry' } });
     return 'pending';
   }
@@ -158,6 +189,18 @@ export async function finish(db: Db, row: Pick<CoachNudge, 'id' | 'expiresAt'> &
 /** 10분 넘게 'sending' 에 멈춘 줄 → 'unknown'(받았는지 모르니 다시 밀어 넣지 않는다). 바꾼 수 */
 export async function sweepStuck(db: Db, now: Date): Promise<number> {
   return (await db.coachNudge.updateMany({ where: { status: 'sending', sentAt: { lt: new Date(now.getTime() - STUCK_MS) } }, data: { status: 'unknown', reason: 'stuck' } })).count;
+}
+
+/**
+ * 크론 요약용(2026-12-11 감사 24) — 지금 보낼 수 있는데(때가 됐고 버릴 때 전) 아직 pending 인 개인화 알림 수와 그중 가장 이른 보낼 때. 개인 정보 없이 수 · 때만.
+ */
+export async function dueBacklog(db: Db, now: Date): Promise<{ count: number; oldestDueAt: Date | null }> {
+  const where = { status: 'pending', dueAt: { lte: now }, expiresAt: { gt: now }, kind: { in: [...PERSONAL_KINDS] } };
+  const [count, oldest] = await Promise.all([
+    db.coachNudge.count({ where }),
+    db.coachNudge.findFirst({ where, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], select: { dueAt: true } }),
+  ]);
+  return { count, oldestDueAt: oldest?.dueAt ?? null };
 }
 
 /** 버릴 때가 지난 pending → 'expired'. 바꾼 수 */

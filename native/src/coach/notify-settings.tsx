@@ -137,9 +137,10 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
     setBusy(true);
     setProblem(null);
     try {
-      const r = await coachRpc<ReplyResult>('coach-notify.replyCoachNudge', kind);
+      /* 그 화면의 날짜를 함께 — 자정을 넘겨 열어 둔 화면이 다음 날에 답하지 않게(감사 10, 날짜 없는 꼴은 옛 앱만) */
+      const r = await coachRpc<ReplyResult>('coach-notify.replyCoachNudge', view ? { kind, date: view.today } : kind);
       if (!r.ok) {
-        setProblem(t.notifyReplyFailed);
+        setProblem(r.code === 'expired' || r.code === 'not-found' ? t.kangBannerExpired : t.notifyReplyFailed);
         return;
       }
       setView((cur) => (cur ? { ...cur, todayReply: kind } : cur));

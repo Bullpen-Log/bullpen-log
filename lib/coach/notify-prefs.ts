@@ -31,9 +31,14 @@ export type NotifyPrefs = {
   evening: number;
   preview: NotifyPreview;
   roughPush: { v: number; at: string } | null;
-  /** 습관 시각 제안 — 마지막으로 보인 제안 · 받은 · 넘긴 열쇠(같은 제안을 다시 내밀지 않게) */
-  habit: { shown: string | null; taken: string[]; dismissed: string[] };
+  /**
+   * 습관 시각 제안 — 마지막으로 보인 제안 · 받은 · 넘긴 열쇠(같은 제안을 다시 내밀지 않게), 그리고 확인한 습관 시각(confirmed).
+   * 확인한 습관은 직접 정한 시각(start)과 따로 둔다 — 직접 정한 시각을 덮지 않고, 직접 정한 시각이 늘 이긴다(2026-12-11 감사 17).
+   * confirmed.start 는 요일(0 일 ~ 6 토)마다 하루의 분, tz 는 확인한 때의 계정 시간대(그 시간대에서만 쓴다), at 은 확인한 때(ISO).
+   */
+  habit: { shown: string | null; taken: string[]; dismissed: string[]; confirmed?: HabitConfirmed | null };
 };
+export type HabitConfirmed = { start: (number | null)[]; tz: string; at: string };
 
 const isMinute = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 1440;
 const isDay = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 6;
@@ -52,10 +57,27 @@ export const DEFAULT_NOTIFY: Readonly<NotifyPrefs> = Object.freeze({
   evening: 20 * 60 + 30,
   preview: 'private',
   roughPush: null,
-  habit: { shown: null, taken: [], dismissed: [] },
+  habit: { shown: null, taken: [], dismissed: [], confirmed: null },
 }) as NotifyPrefs;
 
-const fresh = (): NotifyPrefs => ({ ...DEFAULT_NOTIFY, quiet: { ...DEFAULT_NOTIFY.quiet }, weekly: { ...DEFAULT_NOTIFY.weekly }, start: [...DEFAULT_NOTIFY.start], habit: { shown: null, taken: [], dismissed: [] } });
+const fresh = (): NotifyPrefs => ({
+  ...DEFAULT_NOTIFY,
+  quiet: { ...DEFAULT_NOTIFY.quiet },
+  weekly: { ...DEFAULT_NOTIFY.weekly },
+  start: [...DEFAULT_NOTIFY.start],
+  habit: { shown: null, taken: [], dismissed: [], confirmed: null },
+});
+/* confirmed 는 선택 칸 — 읽은 값(readNotifyPrefs)에는 늘 있고, 손으로 만든 설정(시험 · 앱 시험 바탕)에는 없을 수 있다(없음 = null) */
+const copyConfirmed = (c: HabitConfirmed | null | undefined): HabitConfirmed | null => (c ? { start: [...c.start], tz: c.tz, at: c.at } : null);
+/** 저장된 확인 습관 — 요일 7칸(0~1439 분 또는 비움) · 계정 시간대 · 확인한 때. 하나라도 틀리면 없음, 모든 요일이 비었어도 없음 */
+function readConfirmed(raw: unknown): HabitConfirmed | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const c = raw as Record<string, unknown>;
+  if (!Array.isArray(c.start) || c.start.length !== 7 || !isTimeZone(c.tz) || typeof c.at !== 'string') return null;
+  const start = (c.start as unknown[]).map((m) => (isMinute(m) ? m : null));
+  if ((c.start as unknown[]).some((m) => m !== null && !isMinute(m)) || start.every((m) => m === null)) return null;
+  return { start, tz: c.tz, at: c.at };
+}
 
 /** 저장된 값 → 설정. 비었거나 모르는 판이면 기본, 망가진 칸은 그 칸만 기본 */
 export function readNotifyPrefs(raw: unknown): NotifyPrefs {
@@ -83,13 +105,34 @@ export function readNotifyPrefs(raw: unknown): NotifyPrefs {
       shown: isKey(h.shown) ? h.shown : null,
       taken: Array.isArray(h.taken) ? h.taken.filter(isKey).slice(-20) : [],
       dismissed: Array.isArray(h.dismissed) ? h.dismissed.filter(isKey).slice(-20) : [],
+      confirmed: readConfirmed(h.confirmed),
     };
   }
   return out;
 }
 
 /** 저장할 모양 */
-export const notifyJson = (p: NotifyPrefs) => ({ v: NOTIFY_V, ...p, quiet: { ...p.quiet }, weekly: { ...p.weekly }, start: [...p.start], habit: { shown: p.habit.shown, taken: [...p.habit.taken], dismissed: [...p.habit.dismissed] } });
+export const notifyJson = (p: NotifyPrefs) => ({
+  v: NOTIFY_V,
+  ...p,
+  quiet: { ...p.quiet },
+  weekly: { ...p.weekly },
+  start: [...p.start],
+  habit: { shown: p.habit.shown, taken: [...p.habit.taken], dismissed: [...p.habit.dismissed], confirmed: copyConfirmed(p.habit.confirmed) },
+});
+
+/**
+ * 그 요일의 김강단 시작 시각 — 직접 정한 시각, 없으면 확인한 습관 시각(확인한 시간대가 지금 계정 시간대와 같을 때만), 둘 다 없으면 null.
+ * 날짜별 계획 시작 시각은 코치 칸(lib/coach/week.ts DaySlot)에 없다 — 생기면 직접 정한 시각 다음 · 습관 앞에 둔다.
+ */
+export function effectiveStart(p: NotifyPrefs, day: number): number | null {
+  const manual = p.start[day];
+  if (manual != null) return manual;
+  const c = p.habit.confirmed;
+  return c && c.tz === p.tz ? (c.start[day] ?? null) : null;
+}
+/** 요일 7칸의 시작 시각(직접 → 습관) — 설정 화면이 그린다 */
+export const effectiveStarts = (p: NotifyPrefs): (number | null)[] => Array.from({ length: 7 }, (_, d) => effectiveStart(p, d));
 
 /** 바꾸기 하나 — 바꾸는 칸만 */
 export type NotifyPatch = {
@@ -105,8 +148,14 @@ export type NotifyPatch = {
   roughPush?: boolean;
   roughAck?: number;
   habit?: 'confirm' | 'dismiss';
+  /**
+   * 화면에 보인 습관 제안의 열쇠(lib/coach/notify-view.ts CoachNotifyView.habit.key — 요일 · 분 · 시간대를 담는다). 확인 · 넘기기와 함께만.
+   * 있으면 지금 제안과 같아야 받는다(다르면 habit-stale — 새 제안을 보고 다시 확인). 옛 앱은 안 보낸다(그때는 직접 정한 시각을 덮지 않는 길로만).
+   */
+  habitKey?: string;
 };
-const PATCH_KEYS = new Set(['on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit']);
+const PATCH_KEYS = new Set(['on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit', 'habitKey']);
+const isOfferKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** 앱이 보낸 바꾸기를 허용 목록으로 읽는다 — 모르는 칸 · 값이 하나라도 있거나 빈 바꾸기면 null */
@@ -164,22 +213,36 @@ export function readNotifyPatch(raw: unknown): NotifyPatch | null {
   if ('habit' in raw) {
     if (raw.habit !== 'confirm' && raw.habit !== 'dismiss') return null;
     p.habit = raw.habit;
-  }
+    if ('habitKey' in raw) {
+      if (!isOfferKey(raw.habitKey)) return null;
+      p.habitKey = raw.habitKey;
+    }
+  } else if ('habitKey' in raw) return null;
   return p;
 }
 
-export type NotifyApply = { ok: true; prefs: NotifyPrefs } | { ok: false; error: 'needs-tz' | 'needs-tough' | 'no-suggestion' };
+export type NotifyApply = { ok: true; prefs: NotifyPrefs } | { ok: false; error: 'needs-tz' | 'needs-tough' | 'no-suggestion' | 'habit-stale' };
+/** 서버가 지금 기록 · 설정으로 다시 셈한 습관 제안 — key 는 받은 · 넘긴 목록의 열쇠(lib/coach/habit.ts), offerKey 는 화면에 보이는 열쇠(요일 · 분 · 시간대) */
+export type HabitOffer = { key: string; offerKey: string; days: number[]; minute: number };
 
 /**
  * 바꾸기 적용 — today 는 계정 시간대의 오늘(쉬기 끝 날 셈), toughOn 은 지금 김강단 강한 표현이 켜졌나(거친 문구를 켤 수 있나), now 는 확인 때(ISO).
- * habitPick 은 습관 시각 제안을 받을 때 그 제안(요일 · 분 · 열쇠) — 서버가 지금 기록으로 다시 셈한 값만 받는다.
+ * habitPick 은 습관 시각 제안을 받을 때 그 제안(요일 · 분 · 열쇠) — 서버가 지금 기록 · 설정 · 시간대로 다시 셈한 값만 받는다.
+ * 확인은 직접 정한 시각(start)을 바꾸지 않고 확인한 습관(habit.confirmed)에만 적는다 — 직접 정한 시각이 늘 이긴다. 보인 제안의 열쇠(habitKey)가 오면
+ * 지금 제안의 열쇠(offerKey)와 같아야 한다(다르거나 제안이 사라졌으면 habit-stale). 요일 시작 시각을 직접 지우면 그 요일의 습관도 끈다.
  */
 export function applyNotifyPatch(
   p: NotifyPrefs,
   patch: NotifyPatch,
-  ctx: { today: string; toughOn: boolean; now: string; habitPick?: { key: string; days: number[]; minute: number } | null }
+  ctx: { today: string; toughOn: boolean; now: string; habitPick?: (Omit<HabitOffer, 'offerKey'> & { offerKey?: string }) | null }
 ): NotifyApply {
-  const next: NotifyPrefs = { ...p, quiet: { ...p.quiet }, weekly: { ...p.weekly }, start: [...p.start], habit: { shown: p.habit.shown, taken: [...p.habit.taken], dismissed: [...p.habit.dismissed] } };
+  const next: NotifyPrefs = {
+    ...p,
+    quiet: { ...p.quiet },
+    weekly: { ...p.weekly },
+    start: [...p.start],
+    habit: { shown: p.habit.shown, taken: [...p.habit.taken], dismissed: [...p.habit.dismissed], confirmed: copyConfirmed(p.habit.confirmed) },
+  };
   if (patch.tz !== undefined) next.tz = patch.tz;
   if (patch.on !== undefined) {
     if (patch.on && !next.tz) return { ok: false, error: 'needs-tz' };
@@ -190,7 +253,15 @@ export function applyNotifyPatch(
   if (patch.pause === 'week') next.pausedUntil = shiftDateKey(ctx.today, 6);
   if (patch.pause === 'off') next.pausedUntil = null;
   if (patch.weekly) next.weekly = patch.weekly;
-  if (patch.start) next.start[patch.start.day] = patch.start.minute;
+  if (patch.start) {
+    next.start[patch.start.day] = patch.start.minute;
+    /* 직접 지우면 그 요일은 습관으로도 보내지 않는다(사용자가 끌 수 있게). 직접 정하면 직접 정한 시각이 이긴다(습관 칸은 남는다) */
+    const c = next.habit.confirmed;
+    if (patch.start.minute === null && c) {
+      c.start[patch.start.day] = null;
+      if (c.start.every((m) => m === null)) next.habit.confirmed = null;
+    }
+  }
   if (patch.evening !== undefined) next.evening = patch.evening;
   if (patch.preview) next.preview = patch.preview;
   if (patch.roughPush !== undefined) {
@@ -199,9 +270,17 @@ export function applyNotifyPatch(
   }
   if (patch.habit) {
     const pick = ctx.habitPick;
+    /* 보인 제안이 있었는데 지금 제안이 없거나 다르면 — 새 기록 · 설정 · 시간대로 바뀐 것(새로 보고 다시 확인). 보이는 열쇠가 따로 없으면 받은 · 넘긴 열쇠로 견준다 */
+    if (patch.habitKey !== undefined && (!pick || (pick.offerKey ?? pick.key) !== patch.habitKey)) return { ok: false, error: 'habit-stale' };
     if (!pick) return { ok: false, error: 'no-suggestion' };
     if (patch.habit === 'confirm') {
-      for (const d of pick.days) next.start[d] = pick.minute;
+      if (!next.tz) return { ok: false, error: 'needs-tz' };
+      /* 다른 시간대에서 확인한 습관은 버리고 새로(시간대가 다르면 쓰지 않으니) */
+      const base = next.habit.confirmed && next.habit.confirmed.tz === next.tz ? next.habit.confirmed.start : Array.from({ length: 7 }, () => null);
+      const start = [...base];
+      /* 습관 칸에만 적는다 — 직접 정한 요일이 섞여 있어도 그 요일은 직접 정한 시각이 이긴다(effectiveStart). 서버는 제안에서 직접 정한 요일을 미리 뺀다 */
+      for (const d of pick.days) start[d] = pick.minute;
+      if (start.some((m) => m !== null)) next.habit.confirmed = { start, tz: next.tz, at: ctx.now };
       next.habit.taken = [...next.habit.taken.filter((k) => k !== pick.key), pick.key].slice(-20);
     } else next.habit.dismissed = [...next.habit.dismissed.filter((k) => k !== pick.key), pick.key].slice(-20);
     next.habit.shown = pick.key;
