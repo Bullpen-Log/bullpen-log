@@ -7,7 +7,7 @@ const supported = ['home', 'baseball', 'dumbbell', 'records'];
 export function canUseSystemTabs({ ios, phone, glass, portrait, width, tabs, active }: {
   ios: boolean; phone: boolean; glass: boolean; portrait: boolean; width: number; tabs: ShellTab[]; active: string | null;
 }) {
-  return ios && phone && glass && portrait && width >= 210 && tabs.length === 4 &&
+  return ios && phone && glass && portrait && width >= 220 && tabs.length === 4 &&
     tabs.some(t => t.href === active) && new Set(tabs.map(t => t.href)).size === tabs.length &&
     new Set(tabs.map(t => t.icon)).size === tabs.length &&
     tabs.every(t => t.href.trim().length > 0 && !t.locked && !t.lockReason && supported.includes(t.icon));

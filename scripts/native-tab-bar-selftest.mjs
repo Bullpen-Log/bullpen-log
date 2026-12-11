@@ -38,7 +38,16 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     return output.at(-1);
   };
   const Animated = { View: 'AnimatedView' };
-  const AccessibilityInfo = { isReduceTransparencyEnabled: () => ({ then: f => f(transparency) }), addEventListener: () => ({ remove() {} }) };
+  const listeners = new Map();
+  let resolveMotion;
+  const AccessibilityInfo = {
+    isReduceTransparencyEnabled: () => ({ then: f => f(transparency) }),
+    isReduceMotionEnabled: () => new Promise(resolve => { resolveMotion = resolve; }),
+    addEventListener: (key, f) => {
+      listeners.set(key, f);
+      return { remove: () => listeners.delete(key) };
+    },
+  };
   const native = { Platform: { OS: 'ios', isPad: false }, AccessibilityInfo, Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width, height }), StyleSheet: { create: x => x, absoluteFill: {} } };
   const makeMutable = initial => {
     let current = initial;
@@ -48,7 +57,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     react: React,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' },
     'react-native': native,
-    'react-native-reanimated': { __esModule: true, default: Animated, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, makeMutable, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withSequence: (...steps) => { pulses.push(steps); return steps.at(-1); }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
+    'react-native-reanimated': { __esModule: true, default: Animated, ReduceMotion: {Never:'never'}, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, makeMutable, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withSequence: (...steps) => { if (steps[0] === 'never') steps.shift(); else if (reduce) return steps.at(-1); pulses.push(steps); return steps.at(-1); }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
     'expo-haptics': { selectionAsync: () => {} },
     'expo-glass-effect': { GlassContainer: 'GlassContainer', GlassView: 'GlassView', isLiquidGlassAvailable: () => glass },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }) },
@@ -101,8 +110,89 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     .flatMap(n => (n.type === 'GlassContainer' ? [n.props.children].flat(Infinity).filter(Boolean) : [n]));
   const container = () => [box().props.children].flat(Infinity).find(n => n && n.type === 'GlassContainer');
   const call = node => node.type(node.props);
-  return { render, fire, press, calls, pulses, preview, timers, surface, flat, box, pieces, container, shadowPiece, call, visit: p => visit(tree, p), compactValue, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
+  return { listeners, initialMotion: v => resolveMotion(v), render, fire, press, calls, pulses, preview, timers, surface, flat, box, pieces, container, shadowPiece, call, visit: p => visit(tree, p), compactValue, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
 
+}
+function mountedIPhone() {
+  const h = harness({count:4,width:393,height:852});
+  const tabs = h.cloneTabs().map((tab, i) => ({...tab, icon:['home','baseball','dumbbell','records'][i]}));
+  h.render({tabs, compact:false, trail:70});
+  h.box().props.onLayout({nativeEvent:{layout:{width:283}}});
+  h.render();
+  const host = () => h.call(h.visit(n => n.type?.name === 'SystemTabBar')).props.children.props.children;
+  return {h,tabs,host};
+}
+{
+  const {h,tabs,host} = mountedIPhone();
+  const send = (i, provenance, actionOrigin='user') => host().props.onTabSelected({nativeEvent:{
+    selectedScreenKey:tabs[i].href, provenance, isRepeated:false, actionOrigin,
+  }});
+  send(1,1);
+  h.render({active:tabs[2].href});
+  send(2,2,'programmatic-js');
+  send(1,3);
+  check(h.calls, ['/tab-1','/tab-1'], 'honor a fresh selection after a programmatic redirect');
+  h.listeners.get('reduceTransparencyChanged')(true);
+  h.render();
+  check(h.preview(), 2, 'changing renderer cancels pending native selection');
+  check(h.timers.size, 0, 'no stale timeout on a new renderer');
+  h.fire('onResponderGrant', {x:100});
+  h.fire('onResponderRelease', {x:100});
+  check(h.preview(), 1, 'preview reflects the new fallback choice');
+  h.render({tabs: tabs.map((t, i) => i === 1 ? {...t, locked:true, lockReason:'beta'} : t)});
+  check(h.preview(), 2, 'a newly locked tab loses pending selection');
+  check(h.timers.size, 0, 'no timeout remains for a locked destination');
+}
+{
+  const {h,tabs} = mountedIPhone();
+  const locked = tabs.map((t,i) => i === 1 ? {...t,locked:true,lockReason:'beta'} : t);
+  h.render({tabs:locked});
+  h.fire('onResponderGrant',{x:235});
+  const stale = h.surface().props.onResponderRelease;
+  h.render({tabs});
+  h.render({active:tabs[2].href});
+  h.render({tabs:locked});
+  check(h.preview(),2,'a replaced responder cannot leave the old preview lifted');
+  stale({nativeEvent:{pageX:335,pageY:726}});
+  check(h.calls,[],'late release after a renderer change cannot navigate');
+}
+{
+  const h = harness({count:4});
+  h.render({compact:false,trail:70});
+  h.listeners.get('reduceMotionChanged')?.(true);
+  h.initialMotion(false);
+  await Promise.resolve();
+  h.render();
+  h.fire('onResponderGrant',{x:100});
+  h.fire('onResponderRelease',{x:100});
+  check(h.pulses.length,0,'live Reduce Motion wins over delayed launch preference');
+  h.listeners.get('reduceMotionChanged')(false);
+  h.render();
+  h.fire('onResponderGrant',{x:235});
+  h.fire('onResponderRelease',{x:235});
+  check(h.pulses.length,1,'turning motion back on restores animation');
+}
+{
+  const h = harness({ count: 4, reduce: true });
+  h.render({ compact: false, trail: 70 });
+  h.listeners.get('reduceMotionChanged')(false);
+  h.render();
+  h.fire('onResponderGrant', { x: 100 });
+  h.fire('onResponderRelease', { x: 100 });
+  check(h.pulses.length, 1, 'a reduced launch must not disable feedback after motion is enabled');
+}
+for (const compact of [false, true]) {
+  const h = harness({count:4,width:393});
+  h.render({compact, trail:70});
+  h.box().props.onLayout({nativeEvent:{layout:{width:283}}});
+  h.render();
+  const mid = 283 * (compact ? .88 : 1) / 2;
+  for (const direction of [1,-1]) {
+    h.fire('onResponderGrant', {x:mid-direction});
+    h.fire('onResponderMove', {x:mid+direction});
+    h.fire('onResponderRelease', {x:mid+direction});
+  }
+  check(h.calls, ['/tab-1','/tab-2'], 'sub-threshold finger jitter stays on the previewed side');
 }
 // Deliver real UIKit component callbacks before the shell can render the first change.
 for (const [events, expected, retaps] of [
@@ -116,7 +206,7 @@ for (const [events, expected, retaps] of [
   const system = h.visit(n => n.type?.name === 'SystemTabBar');
   const frame = h.call(system);
   const host = frame.props.children.props.children;
-  check(h.flat(frame.props.style).width, 283, 'leave 70 pt for the separate Coach and gap');
+  check(h.flat(frame.props.style).width, 269, 'reserve room for the lifted UIKit rim beside Coach');
   check(host.type, 'Host', 'renders UIKit on eligible iPhones');
   check(host.props.children.map(t => t.props.tabBarItemAccessibilityLabel).join(','), tabs.map(t => t.label).join(','), 'all tabs have accessibility labels');
   let selected = 0;

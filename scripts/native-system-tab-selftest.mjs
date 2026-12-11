@@ -14,7 +14,7 @@ const tabs = ['home','baseball','dumbbell','records'].map(icon => ({ href: '/' +
 const env = { ios: true, phone: true, glass: true, portrait: true, width: 283, tabs, active: '/home' };
 assert.equal(model.canUseSystemTabs(env), true);
 for (const change of [
-  {ios:false}, {phone:false}, {glass:false}, {portrait:false}, {width:155}, {active:null}, {active:'/coach'},
+  {ios:false}, {phone:false}, {glass:false}, {portrait:false}, {width:155}, {width:219}, {active:null}, {active:'/coach'},
   {tabs:[...tabs.slice(0,3),{...tabs[3],href:' '}]}, {tabs:[...tabs.slice(0,3),{...tabs[3],icon:'home'}]},
   {tabs:[]}, {tabs:[...tabs, ...tabs]}, {tabs:[...tabs.slice(0,3),tabs[0]]},
   {tabs:[...tabs.slice(0,3),{...tabs[3],locked:true}]}, {tabs:[...tabs.slice(0,3),{...tabs[3],icon:'menu'}]},

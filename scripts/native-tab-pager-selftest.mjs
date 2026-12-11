@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import { pagerOffsets, pagerSlide, shouldSlide } from '../native/src/shell/tab-pager-motion.ts';
 
+const samples = (slide, q) => slide.align ? [
+  lerp({start:slide.start, end:slide.align},q),
+  lerp({start:slide.align, end:slide.end},q),
+] : [lerp(slide,q)];
 const lerp = ({start, end}, p) => start.map((v, i) => v + p * (end[i] - v));
 const visible = row => row.flatMap((v, i) => Math.abs(v) < 1 ? [i] : []);
 const coversScreen = row => {
@@ -33,12 +37,27 @@ for (let from = 0; from < 4; from++) for (let to = 0; to < 4; to++) {
       for (const i of [from,to]) assert.equal(redirected.start[i], row[i], 'preserve the presented position when interrupted');
       assert.deepEqual(visible(redirected.end), [next]);
       for (const q of [0,.2,.5,.9,1]) {
-        const nextRow = lerp(redirected,q);
-        coversScreen(nextRow);
-        assert.ok(visible(nextRow).every(i => [from,to,next].includes(i)));
-        cases++;
+        for (const nextRow of samples(redirected,q)) {
+          if (next !== from) {
+            const minority = p < .5 ? to : from;
+            assert.ok(Math.abs(nextRow[minority]) + 1e-6 >= Math.abs(row[minority]),
+              'a small outgoing remnant must never take over the viewport');
+            assert.equal(Math.abs(redirected.start[next]), 1, 'new target starts exactly one viewport away');
+          }
+          coversScreen(nextRow);
+          assert.ok(visible(nextRow).every(i => [from,to,next].includes(i)));
+          cases++;
+        }
       }
     }
+  }
+}
+for (const [a,b,c] of [[0,3,2],[3,0,1]]) {
+  const r = lerp(pagerSlide(pagerOffsets(7,a),a,b),.95);
+  const redirected = pagerSlide(r,b,c);
+  for (const x of samples(redirected,.95/1.95)) {
+    assert.ok(Math.abs(x[a]) >= .95,'almost-dismissed page stays dismissed');
+    coversScreen(x);
   }
 }
 assert.ok(!shouldSlide({index:0,visible:true,width:393},{index:5,visible:true,width:393},false));

@@ -1129,6 +1129,8 @@ export default function SiteScreen() {
    * 누르면 안내만(shell/release.ts pushOpen · canOpen). 잠긴 탭의 판은 아예 붙이지 않는다(그 판의 서버 부름 · 대기열도 안 돈다)
    */
   const fixedHeader = coachEnabled && (showRecords || (!typing && (showHome || showPitch || showTraining || showNutrition)));
+  // Keep idle pages subscribed to the same insets when only the selected tab changes.
+  const pagerInsets = useMemo(() => fixedHeader && !inOrg ? { ...insets, top: 0 } : insets, [fixedHeader, inOrg, insets]);
   const homeSlot = today && seenHome ? <HomeTab fixedHeader={coachEnabled} key="home" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} /> : null;
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
   const pitchSlot =
@@ -1263,7 +1265,7 @@ export default function SiteScreen() {
       {today && (
         <View pointerEvents={pagerOn && !inOrg ? 'box-none' : 'none'}
           style={[StyleSheet.absoluteFill, { top: fixedHeader && !inOrg ? insets.top + 56 : 0 }]}>
-          <SafeAreaInsetsContext.Provider value={fixedHeader && !inOrg ? { ...insets, top: 0 } : insets}>
+          <SafeAreaInsetsContext.Provider value={pagerInsets}>
             <TabPager index={pagerIndex} visible={pagerOn && !inOrg}
               slots={[homeSlot, pitchSlot, trainingSlot, recordsSlot, coachSlot, dugoutSlot, nutritionSlot]} />
           </SafeAreaInsetsContext.Provider>
