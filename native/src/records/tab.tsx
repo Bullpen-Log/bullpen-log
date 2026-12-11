@@ -53,6 +53,27 @@ const monthFromLeft = FadeInLeft.duration(155).withInitialValues({ opacity: 0.55
 const monthFromRight = FadeInRight.duration(155).withInitialValues({ opacity: 0.55, transform: [{ translateX: 20 }] });
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
+// Isolate try/finally and the day memo so React Compiler can reuse the calendar when tab focus changes.
+async function refreshRecords(
+  today: string,
+  view: RecordsView,
+  month: string,
+  setReadRevision: (update: (n: number) => number) => void,
+  setRefreshing: (kind: RefreshKind | null) => void
+) {
+  try {
+    await reloadRecords(today);
+    if (view === 'calendar') await loadOlderMonth(month, true);
+    setReadRevision((n) => n + 1);
+  } finally {
+    setRefreshing(null);
+  }
+}
+
+function useCalendarDayView(items: readonly RecordItem[], day: string, filter: RecordFilter) {
+  return useMemo(() => calendarDayView(items, day, filter), [items, day, filter]);
+}
+
 /**
  * 기록 탭(앱 화면, PITCH-RECORDS-MINIMAL01 R2 — 2026-11-25 사용자 확정) — 투구 · 트레이닝(운동 · 암케어 · 메커니즘) · 컨디션 기록을 한곳에서 본다.
  *   '기록' · 찾기 → 달 · 이전 · 오늘 · 다음 → 이번 주(달을 누르면 달 전체) → 전체 · 투구 · 트레이닝 · 컨디션 → 고른 날 · '+ 투구 기록' → 시간순 줄.
@@ -219,13 +240,7 @@ export function RecordsTab({
   const refresh = async (kind: RefreshKind = 'retry') => {
     if (refreshing) return;
     setRefreshing(kind);
-    try {
-      await reloadRecords(today);
-      if (view === 'calendar') await loadOlderMonth(month, true);
-      setReadRevision((n) => n + 1);
-    } finally {
-      setRefreshing(null);
-    }
+    await refreshRecords(today, view, month, setReadRevision, setRefreshing);
   };
   const pull = useRecordsPull(!scrolls && refreshing == null, () => refresh('pull'));
 
@@ -300,7 +315,7 @@ export function RecordsTab({
    * 그날 묶음(RECORDS-CHRISTMAS R1) — 저장된 묶음이 0~1개면 줄을 숨기고, 섞인 날은 전체 + 있는 묶음만. 찾는 중 · 통계는 넷 그대로.
    * 날을 옮겨도 고른 묶음이 그날 있으면 그대로. 그날을 다 받고(받는 중 · 실패 아님) 없다는 게 확인되면 '전체'로 돌린다(링크로 연 날도 같다).
    */
-  const dayView = useMemo(() => calendarDayView(items, day, filter), [items, day, filter]);
+  const dayView = useCalendarDayView(items, day, filter);
   /* 확인 = 그날을 덮는 요청(최근 창 또는 그 달)이 마지막 쓰기 뒤에 성공으로 끝남 — 다른 요청이 끝난 것으로 단정하지 않는다(R2) */
   if (view === 'calendar' && !searching) {
     const next = settleDayFilter({ filter, present: dayView.present, read: loading ? 'pending' : dayReadOf(day), key: `${day}|${linkSeq}`, settledFor });

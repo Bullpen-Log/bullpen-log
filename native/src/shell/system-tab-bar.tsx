@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { Tabs, type TabsScreenIconIOS } from 'react-native-screens';
 import type { ShellTab } from './tab-bar';
-import { ICON_BAR, iconBarLayout } from './tab-bar-motion';
+import { ICON_BAR, systemTabLayout } from './tab-bar-motion';
 import { userTabIndex } from './system-tab-model';
 
 // 28 pt templates rasterized at 3x from lib/round-icons and the existing Records glyph.
@@ -33,8 +33,8 @@ export function SystemTabBar({ tabs, active, line, beside, compact, gap, light, 
   const [base, setBase] = useState(0);
   const count = tabs.length;
   const frame = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, compact.value);
-    const full = iconBarLayout(line, count, beside, 0);
+    const g = systemTabLayout(line, count, beside, compact.value);
+    const full = systemTabLayout(line, count, beside, 0);
     return {
       left: g.railLeft + (g.railWidth - full.railWidth) / 2,
       width: full.railWidth,

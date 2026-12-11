@@ -4,33 +4,19 @@ import { canUseSystemTabs } from './system-tab-model';
 import { emitRetap } from './tab-pager';
 import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
-import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
-import { glassTapPulse } from './glass-feedback';
-import { sinkerBarCompact } from './tab-bar-compact';
+import { enabledMotion, glassTapPulse } from './glass-feedback';
+import { useReduceTransparency, useTabReduceMotion } from './tab-motion-preference';
+import { sinkerBarCompact, sinkerSystemTabs } from './tab-bar-compact';
 import { ICON_BAR, TAB_MOTION, iconBarHoldGrowth, iconBarLayout, iconBarLensCenter, iconBarPaintedBottom, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
 
 /** Sinker rail centerline inside its 62 pt box. */
 const ICON_MID = ICON_BAR.painted / 2;
-
-/** Reduce Transparency switches the Sinker rail to the same solid material as the Coach disc. */
-function useReduceTransparency(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => live && setOn(v));
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setOn);
-    return () => {
-      live = false;
-      sub.remove();
-    };
-  }, []);
-  return on;
-}
 
 /**
  * 앱 아래 탭 막대 — 2026-10-25 App Store 참고 영상의 잡기·끌기·놓기를 따른다. 바닥에서 떠 있는 둥근 유리 알약(양옆 20 · 칸 52 · 알약 62 · 밑 틈은 홈 막대 자리에
@@ -155,10 +141,10 @@ export function useTabBarOcclusion(): number {
   return tabBarOcclusion(useSafeAreaInsets().bottom);
 }
 // 손을 놓을 때만 칸 중심으로 스프링. 끌 때는 손가락 좌표를 그대로 따른다.
-const POS_SPRING = TAB_MOTION.positionSpring;
+const POS_SPRING = { ...TAB_MOTION.positionSpring, ...enabledMotion };
 /** 시스템이 취소한 접촉을 탭으로 볼 가장 긴 시간 — 100~150ms 누름은 원래 끝 알림으로 잘 왔다 */
 const QUICK_TAP_MS = 120;
-const LIFT_SPRING = TAB_MOTION.liftSpring;
+const LIFT_SPRING = { ...TAB_MOTION.liftSpring, ...enabledMotion };
 /*
  * 딴 하단바로 갈아타기 — 토스뱅크 '증권'(2026-10-20 김민 화면 녹화)처럼 들어오는 순간 옛 막대 자리를 덮은 알약에 고른 탭 하나만 남고,
  * 가운데로 오므라들었다가 왼쪽의 동그란 ← 와 새 탭들로 펴진다(약 0.38초). ← 를 누르면 거꾸로 오므라들며 앞 화면으로.
@@ -268,7 +254,7 @@ export function TabBar({
     () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0) - trail
   );
   const cell = width > 0 ? (width - PAD * 2) / Math.max(1, tabs.length) : 0;
-  const reduce = useReducedMotion();
+  const reduce = useTabReduceMotion();
   const rebound = useSharedValue(1);
   /*
    * Sinker rail compaction (SINKER-TAB-GLASS r1): the Coach stays at its full size. Only the glass frame
@@ -278,9 +264,10 @@ export function TabBar({
   const cp = iconOnly ? sinkerBarCompact : localCompact;
   useEffect(() => {
     if (!iconOnly) return;
+    if (reduce) rebound.set(1);
     const target = compact ? 1 : 0;
-    sinkerBarCompact.set(reduce ? target : withSpring(target, TAB_MOTION.compactSpring));
-  }, [iconOnly, compact, reduce]);
+    sinkerBarCompact.set(reduce ? target : withSpring(target, { ...TAB_MOTION.compactSpring, ...enabledMotion }));
+  }, [iconOnly, compact, reduce, rebound]);
   /* Row width that holds the rail, the visible gap and the Coach disc (trail = disc + gap when Coach sits beside the rail) */
   const line = width + trail;
   const beside = trail > 0;
@@ -288,7 +275,7 @@ export function TabBar({
   /* 갈아타기 진행(0 = 옛 막대 자리를 덮은 알약에 고른 탭 하나, 1 = 다 펴짐) */
   const open = useSharedValue(enter && !reduce ? 0 : 1);
   useEffect(() => {
-    if (enter && !reduce) open.set(withTiming(1, { duration: 380, easing: MORPH_EASE }));
+    if (enter && !reduce) open.set(withTiming(1, { ...enabledMotion, duration: 380, easing: MORPH_EASE }));
   }, [enter, reduce, open]);
   /* 알약 좌표에서 막대 줄(← 자리까지)의 가운데 — 오므라든 알약 · 고른 탭이 여기 모인다 */
   const side = back ? BACK + BACK_GAP : 0;
@@ -299,7 +286,7 @@ export function TabBar({
     /* 오므라드는 움직임이 끝난 뒤에 옮긴다 — 바로 옮기면 이 막대가 그 장면에 떨어져 나가는 연출이 안 보였다 */
     if (reduce) return back();
     open.set(
-      withTiming(0, { duration: 220, easing: MORPH_EASE }, (done) => {
+      withTiming(0, { ...enabledMotion, duration: 220, easing: MORPH_EASE }, (done) => {
         if (done) runOnJS(back)();
       })
     );
@@ -343,7 +330,7 @@ export function TabBar({
   useEffect(() => {
     committed.set(index);
     mirror.current.committed = index;
-    shown.set(reduce ? (showLens ? 1 : 0) : withTiming(showLens ? 1 : 0, { duration: 120 }));
+    shown.set(reduce ? (showLens ? 1 : 0) : withTiming(showLens ? 1 : 0, { ...enabledMotion, duration: 120 }));
     if (pending.current && pending.current !== active && (JSON.parse(keys) as string[]).includes(pending.current)) return;
     pending.current = null;
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
@@ -358,16 +345,19 @@ export function TabBar({
   const systemTabs = iconOnly && canUseSystemTabs({
     ios: Platform.OS === 'ios', phone: Platform.OS === 'ios' && !Platform.isPad, portrait: winH > win, glass, width, tabs, active,
   });
+  useEffect(() => {
+    if (iconOnly) sinkerSystemTabs.set(systemTabs);
+  }, [iconOnly, systemTabs]);
   const choose = (href: string, retap: boolean) => {
     const now = latest.current;
     const i = now.tabs.findIndex((t) => t.href === href);
     if (i < 0) return;
     // UIKit can deliver several user selections before the pager commits the first one.
     // A second tap on an in-flight destination must not retap the old page.
-    if (systemTabs && pending.current === href && href !== now.active) return;
+    if (systemTabs && retap && pending.current === href && href !== now.active) return;
     const replacingPending = systemTabs && pending.current !== null && pending.current !== href;
     onExpand?.();
-    if (iconOnly && !reduce && now.tabs[i].lockReason !== 'beta') {
+    if (iconOnly && !systemTabs && !reduce && now.tabs[i].lockReason !== 'beta') {
       rebound.set(glassTapPulse());
     }
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
@@ -414,13 +404,32 @@ export function TabBar({
     contact.current = null;
     setTouching(false);
     setPreview(settle);
-    pos.set(reduce ? settle : withSpring(settle, TAB_MOTION.releaseSpring));
+    pos.set(reduce ? settle : withSpring(settle, { ...TAB_MOTION.releaseSpring, ...enabledMotion }));
     lift.set(reduce ? 0 : withSpring(0, LIFT_SPRING));
     dragY.set(reduce ? 0 : withSpring(0, LIFT_SPRING));
-    speed.set(reduce ? 0 : withTiming(0, { duration: 120 }));
+    speed.set(reduce ? 0 : withTiming(0, { ...enabledMotion, duration: 120 }));
     shown.set(latest.current.showLens ? 1 : 0);
     setLensGlass(false);
   };
+  // The old Pressable can disappear without a termination event (e.g. when a lock clears).
+  const contactMenu = JSON.stringify(tabs.map(t => [t.href, t.locked, t.lockReason]));
+  useEffect(() => {
+    if (!contact.current && !pending.current) return;
+    if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    pendingTimer.current = null;
+    pending.current = null;
+    contact.current = null;
+    mirror.current.touching = false;
+    mirror.current.preview = mirror.current.committed;
+    touching.set(false);
+    preview.set(mirror.current.committed);
+    pos.set(mirror.current.committed);
+    lift.set(0);
+    dragY.set(0);
+    speed.set(0);
+    shown.set(latest.current.showLens ? 1 : 0);
+    setLensGlass(false);
+  }, [systemTabs, contactMenu, cell, reduce, touching, preview, pos, lift, dragY, speed, shown]);
   const startTouch = (event: GestureResponderEvent) => {
     const e = event.nativeEvent;
     /*
@@ -447,7 +456,7 @@ export function TabBar({
     setPreview(target);
     pos.set(reduce ? target : withSpring(target, POS_SPRING));
     /* Reduce Motion: show the held lens at once (no lift animation, no bounce) */
-    lift.set(reduce ? (iconOnly ? 1 : 0) : withTiming(1, { duration: TAB_MOTION.liftDuration }));
+    lift.set(reduce ? (iconOnly ? 1 : 0) : withTiming(1, { ...enabledMotion, duration: TAB_MOTION.liftDuration }));
     shown.set(1);
     setLensGlass(!reduce || iconOnly);
   };
@@ -461,10 +470,10 @@ export function TabBar({
     if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < TAB_MOTION.dragThreshold) return;
     current.moved = true;
     const next = tabDragPosition(x, current.offset, current.vcell, current.count);
-    pos.set(reduce || !iconOnly ? next : withSpring(next, TAB_MOTION.followSpring));
+    pos.set(reduce || !iconOnly ? next : withSpring(next, { ...TAB_MOTION.followSpring, ...enabledMotion }));
     if (!reduce) {
       const yOffset = Math.max(-10, Math.min(10, (y - current.startY) * 0.18));
-      dragY.set(iconOnly ? withSpring(yOffset, TAB_MOTION.followSpring) : yOffset);
+      dragY.set(iconOnly ? withSpring(yOffset, { ...TAB_MOTION.followSpring, ...enabledMotion }) : yOffset);
       speed.set(Math.min(1, Math.abs(e.pageX - current.lastX) / Math.max(1, e.timestamp - current.lastAt) / 1.8));
     }
     current.lastX = e.pageX;
@@ -484,7 +493,7 @@ export function TabBar({
     const x = current.startX + e.pageX - current.pageX;
     const y = current.startY + e.pageY - current.pageY;
     const dragged = current.moved || Math.hypot(x - current.startX, y - current.startY) >= TAB_MOTION.dragThreshold;
-    const position = dragged ? tabDragPosition(x, current.offset, current.vcell, current.count) : tabIndexAt(x, current.vcell, current.count);
+    const position = dragged ? tabDragPosition(x, current.offset, current.vcell, current.count) : tabIndexAt(iconOnly ? current.startX : x, current.vcell, current.count);
     const target = tabReleaseIndex(x, y, position, current.vcell, current.count, current.vheight);
     resetTouch(target >= 0 ? target : mirror.current.committed);
     if (target < 0) return;

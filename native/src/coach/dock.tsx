@@ -9,7 +9,6 @@ import Animated, {
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
@@ -22,9 +21,10 @@ import { rpc } from '~/lib/rpc';
 import { Icon } from '~/shell/icon';
 import { LOCK_DIM } from '~/shell/locked';
 import { canOpen, pushOpen } from '~/shell/release';
-import { glassTapPulse } from '~/shell/glass-feedback';
+import { enabledMotion, glassTapPulse } from '~/shell/glass-feedback';
 import { TAB_MOTION } from '~/shell/tab-bar-motion';
-import { sinkerBarCompact } from '~/shell/tab-bar-compact';
+import { useReduceTransparency, useTabReduceMotion } from '~/shell/tab-motion-preference';
+import { sinkerBarCompact, sinkerSystemTabs } from '~/shell/tab-bar-compact';
 import { TAB_GLYPH, tabColors } from '~/shell/tab-bar';
 import {
   DOCK,
@@ -38,6 +38,7 @@ import {
   dockFingerPull,
   dockInnerScale,
   dockBase,
+  dockFeedback,
   dockFrame,
   dockGeometry,
   dockHitFrame,
@@ -81,8 +82,8 @@ const EASE_IN_OUT = Easing.inOut(Easing.quad);
 /** S 가 받아 주는 흔들림 — 한 번 되튀고 0 에 선다(dock-model DOCK_SETTLE). 움직이는 줄(UI)에서도 부른다 */
 function settleTo(steps: readonly { squash: number; ms: number }[]) {
   'worklet';
-  const a = steps.map((x, i) => withTiming(x.squash, { duration: x.ms, easing: i === 0 ? EASE_OUT : EASE_IN_OUT }));
-  return withSequence(...a);
+  const a = steps.map((x, i) => withTiming(x.squash, { ...enabledMotion, duration: x.ms, easing: i === 0 ? EASE_OUT : EASE_IN_OUT }));
+  return withSequence(ReduceMotion.Never, ...a);
 }
 /** Deform along the finger vector without rotating the S artwork. */
 function fingerTransform(x: number, y: number, pulse: number) {
@@ -105,20 +106,6 @@ function useKeyboardShown(): boolean {
     return () => {
       show.remove();
       hide.remove();
-    };
-  }, []);
-  return on;
-}
-
-function useReduceTransparency(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => live && setOn(v));
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setOn);
-    return () => {
-      live = false;
-      sub.remove();
     };
   }, []);
   return on;
@@ -168,7 +155,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   // All dock layers share the raised bottom edge. Slots report full-window coordinates.
   const winH = windowHeight - TAB_MOTION.bottomRaise;
   const geo = dockGeometry(win, inset, shell.tabs.length || 4);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useTabReduceMotion();
+  const feedback = dockFeedback(shown, reduceMotion);
   const reduceTransparency = useReduceTransparency();
   const glass = isLiquidGlassAvailable() && !reduceTransparency;
   const col = tabColors(theme, c.sky, c.muted);
@@ -187,8 +175,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
       cBottom.set(targetBottom);
       return;
     }
-    cLeft.set(withTiming(targetLeft, { duration: DOCK_MOTION.slideMs, easing: EASE }));
-    cBottom.set(withTiming(targetBottom, { duration: DOCK_MOTION.slideMs, easing: EASE }));
+    cLeft.set(withTiming(targetLeft, { ...enabledMotion, duration: DOCK_MOTION.slideMs, easing: EASE }));
+    cBottom.set(withTiming(targetBottom, { ...enabledMotion, duration: DOCK_MOTION.slideMs, easing: EASE }));
   }, [targetLeft, targetBottom, shown, reduceMotion, cLeft, cBottom]);
 
   /* 0 = 하단바, 1 = 동그라미 */
@@ -244,11 +232,13 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     if (from === 'hidden' || target === null || reduceMotion) {
       /* 숨어 있다 나타남 · 움직임 줄이기 — 끝 모양으로 바로, S 만 살짝 */
       cancelAnimation(p);
+      sq.set(0);
+      setMorphing(false);
       p.set(shown === 'circle' ? 1 : 0);
       goal.set(shown === 'circle' ? 1 : 0);
       setDockHeld(shown === 'circle');
       setDockBarTouchable(false);
-      glyphIn.set(reduceMotion || from !== 'hidden' ? 1 : withTiming(1, { duration: DOCK_MOTION.glyphInMs }));
+      glyphIn.set(reduceMotion || from !== 'hidden' ? 1 : withTiming(1, { ...enabledMotion, duration: DOCK_MOTION.glyphInMs }));
       return;
     }
     /* 하단바 ↔ 동그라미 — 하나의 진행 값을 지금 자리에서 목표로(끊겨도 거기서 되돌아간다) */
@@ -270,11 +260,11 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
         if (id !== runId.current) return;
         const fromP = p.get();
         cancelAnimation(sq);
-        sq.set(target === 0 && fromP > 0.9 ? settleTo(DOCK_SETTLE.stretch) : withTiming(0, { duration: 80 }));
+        sq.set(target === 0 && fromP > 0.9 ? settleTo(DOCK_SETTLE.stretch) : withTiming(0, { ...enabledMotion, duration: 80 }));
         const span = target === 1 ? DOCK_MOTION.gatherMs : DOCK_MOTION.expandMs;
         const left = Math.abs(target - fromP);
         p.set(
-          withTiming(target, { duration: Math.max(80, span * left), easing: EASE }, (done) => {
+          withTiming(target, { ...enabledMotion, duration: Math.max(80, span * left), easing: EASE }, (done) => {
             if (!done) return;
             if (target === 1) sq.set(settleTo(DOCK_SETTLE.gather));
             runOnJS(settle)(id, target);
@@ -338,7 +328,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const sourceRect = useCallback(() => {
     const l = live.current;
     if (l.shown === 'hidden') return null;
-    const f = dockFrame(p.get(), { ...l.geo, circleLeft: cLeft.get(), circleBottom: cBottom.get() }, sinkerBarCompact.get());
+    const f = dockFrame(p.get(), { ...l.geo, circleLeft: cLeft.get(), circleBottom: cBottom.get() }, sinkerBarCompact.get(), sinkerSystemTabs.get());
     return dockDiscRect(f.disc, l.winH);
   }, [p, cLeft, cBottom]);
   useEffect(() => setCoachSourceProvider(sourceRect), [sourceRect]);
@@ -349,7 +339,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     () =>
       onCoachReceived(() => {
         if (live.current.shown === 'hidden') return;
-        if (!reduceMotion) {
+        if (live.current.shown === 'circle' && !reduceMotion) {
           cancelAnimation(sq);
           sq.set(settleTo(DOCK_SETTLE.receive));
         }
@@ -366,7 +356,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     const now = Date.now();
     if (now - lastOpen.current < 900) return;
     lastOpen.current = now;
-    if (!reduceMotion) pulse.set(glassTapPulse());
+    if (feedback.stretch) pulse.set(glassTapPulse());
     void Haptics.selectionAsync();
     /* 개발 빌드의 시험 대화(chat-fixture) — 서버를 부르지 않는다 */
     const fixture = devCoachFixture();
@@ -396,7 +386,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const press = (x: number, y: number) => {
     /* 좌표가 없는 누름(보조 기기 등)은 그대로 코치 */
     if (!Number.isFinite(x) || !Number.isFinite(y)) return void open();
-    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length, 8, sinkerBarCompact.get());
+    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length, 8, sinkerBarCompact.get(), sinkerSystemTabs.get());
     if (hit.kind === 'coach') return void open();
     if (hit.kind === 'tab') {
       const t = shell.tabs[hit.index];
@@ -423,20 +413,30 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     if (e.touches.length > 1 || Math.hypot(e.pageX - touchStart.current.x, e.pageY - touchStart.current.y) > 10) {
       suppressOpen.current = true;
     }
-    if (holding.current !== 'hold' || reduceMotion || e.touches.length > 1) return;
-    pullX.set(withSpring(finger.current.x, TAB_MOTION.followSpring));
-    pullY.set(withSpring(finger.current.y, TAB_MOTION.followSpring));
+    if (holding.current !== 'hold' || !feedback.stretch || e.touches.length > 1) return;
+    pullX.set(withSpring(finger.current.x, { ...TAB_MOTION.followSpring, ...enabledMotion }));
+    pullY.set(withSpring(finger.current.y, { ...TAB_MOTION.followSpring, ...enabledMotion }));
   };
   const restorePull = useCallback(() => {
-    pullX.set(reduceMotion ? 0 : withSpring(0, TAB_MOTION.releaseSpring));
-    pullY.set(reduceMotion ? 0 : withSpring(0, TAB_MOTION.releaseSpring));
-  }, [pullX, pullY, reduceMotion]);
+    pullX.set(!feedback.stretch ? 0 : withSpring(0, { ...TAB_MOTION.releaseSpring, ...enabledMotion }));
+    pullY.set(!feedback.stretch ? 0 : withSpring(0, { ...TAB_MOTION.releaseSpring, ...enabledMotion }));
+  }, [pullX, pullY, feedback.stretch]);
   const resetHold = useCallback(() => {
     holding.current = null;
     suppressOpen.current = true;
     restorePull();
-    hs.set(reduceMotion ? 1 : withTiming(1, { duration: 140, easing: EASE_OUT }));
-  }, [hs, reduceMotion, restorePull]);
+    hl.set(0);
+    hs.set(!feedback.stretch ? 1 : withTiming(1, { ...enabledMotion, duration: 140, easing: EASE_OUT }));
+  }, [hs, hl, feedback.stretch, restorePull]);
+  useEffect(() => {
+    hl.set(0);
+    if (!feedback.stretch) {
+      hs.set(1);
+      pulse.set(1);
+      pullX.set(0);
+      pullY.set(0);
+    }
+  }, [feedback.stretch, shown, hl, hs, pulse, pullX, pullY]);
   useEffect(() => {
     if (holding.current) resetHold();
   }, [shown, routeKey, morphing, resetHold]);
@@ -445,24 +445,24 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     holding.current = 'press';
     const { locationX, locationY } = event.nativeEvent;
     finger.current = dockFingerPull(locationX - hitSize.current / 2, locationY - hitSize.current / 2);
-    if (!reduceMotion) hs.set(withTiming(DOCK_HOLD.lift, { duration: DOCK_HOLD.liftMs, easing: EASE_OUT }));
+    if (feedback.glow) hl.set(withTiming(0.55, { duration: 70, reduceMotion: ReduceMotion.Never }));
+    if (feedback.stretch) hs.set(withTiming(DOCK_HOLD.lift, { ...enabledMotion, duration: DOCK_HOLD.liftMs, easing: EASE_OUT }));
   };
   const longPress = () => {
     if (holding.current !== 'press') return;
     holding.current = 'hold';
     suppressOpen.current = true;
-    if (reduceMotion) {
-      // 움직임 줄이기의 대신 — 크기는 그대로, 빛만 잠깐(Reanimated 기본값은 움직임 줄이기에서 건너뛰어 안 보인다)
-      const never = { reduceMotion: ReduceMotion.Never };
-      hl.set(withSequence(withTiming(1, { duration: 90, ...never }), withTiming(0, { duration: 240, ...never })));
+    if (!feedback.stretch) {
+      hl.set(withTiming(1, { duration: 90, reduceMotion: ReduceMotion.Never }));
       return;
     }
-    pullX.set(withSpring(finger.current.x, TAB_MOTION.followSpring));
-    pullY.set(withSpring(finger.current.y, TAB_MOTION.followSpring));
+    pullX.set(withSpring(finger.current.x, { ...TAB_MOTION.followSpring, ...enabledMotion }));
+    pullY.set(withSpring(finger.current.y, { ...TAB_MOTION.followSpring, ...enabledMotion }));
     hs.set(
       withSequence(
-        withTiming(DOCK_HOLD.peak, { duration: DOCK_HOLD.swellMs, easing: EASE_OUT }),
-        withTiming(DOCK_HOLD.rest, { duration: DOCK_HOLD.restMs, easing: EASE_IN_OUT })
+        ReduceMotion.Never,
+        withTiming(DOCK_HOLD.peak, { ...enabledMotion, duration: DOCK_HOLD.swellMs, easing: EASE_OUT }),
+        withTiming(DOCK_HOLD.rest, { ...enabledMotion, duration: DOCK_HOLD.restMs, easing: EASE_IN_OUT })
       )
     );
   };
@@ -470,39 +470,42 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     const was = holding.current;
     holding.current = null;
     restorePull();
-    if (reduceMotion) return;
+    if (!feedback.stretch) {
+      hl.set(withTiming(0, { duration: 140, reduceMotion: ReduceMotion.Never }));
+      return;
+    }
     if (was === 'hold') {
       const [a, b] = DOCK_HOLD.release;
-      hs.set(withSequence(withTiming(a.scale, { duration: a.ms, easing: EASE_OUT }), withTiming(b.scale, { duration: b.ms, easing: EASE_IN_OUT })));
+      hs.set(withSequence(ReduceMotion.Never, withTiming(a.scale, { ...enabledMotion, duration: a.ms, easing: EASE_OUT }), withTiming(b.scale, { ...enabledMotion, duration: b.ms, easing: EASE_IN_OUT })));
     } else {
-      hs.set(withTiming(1, { duration: 120, easing: EASE_OUT }));
+      hs.set(withTiming(1, { ...enabledMotion, duration: 120, easing: EASE_OUT }));
     }
   };
 
   /* 그림자 · 가장자리 빛 · 유리 · 불투명 대체가 모두 이 한 모양(흔들림 squash · 길게 누르기 크기)을 쓴다 */
   const discStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
     const d = dockDiscShape(f.disc, sq.value);
     return { left: d.left, bottom: d.bottom, width: d.width, height: d.height, transform: [...fingerTransform(pullX.value, pullY.value, pulse.value), { scale: hs.value }] };
   });
   /* S 그림 자리는 흔들리지 않는 기준 칸 — 바깥 겹(테두리)만 눌리고 부풀고, 안쪽 S 는 거의 그대로 서 있다(coach-mark.tsx) */
   /*
    * The S artwork stays isotropic (SINKER-TAB-GLASS r1): the frame only translates with the finger pull, the art scales
-   * uniformly with the painted disc (62 pt beside the rail, 55 pt compact, 56 pt circle), and only the outer glass ring
+   * uniformly with the painted disc (62 pt beside the rail at any scroll position, 56 pt circle), and only the outer glass ring
    * takes the anisotropic stretch, tap pulse and squash. The inner S layer keeps a uniform scale.
    */
   const markFrame = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
     const d = f.disc;
     return { left: d.left, bottom: d.bottom, width: d.size, height: d.size, transform: [{ translateX: pullX.value }, { translateY: pullY.value }] };
   });
   const markScale = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
     return { transform: [{ scale: f.disc.size / MARK }] };
   });
   const markOuter = useAnimatedStyle(() => {
     /* The squash is in screen points on the glass disc; the ring is drawn at MARK and scaled to the disc, so convert q into artwork points */
-    const size = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value).disc.size;
+    const size = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, sinkerSystemTabs.value).disc.size;
     const q = (sq.value * MARK) / Math.max(1, size);
     const h = hs.value;
     const stretch = fingerTransform(pullX.value, pullY.value, pulse.value).slice(2);
@@ -518,7 +521,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const markInner = useAnimatedStyle(() => ({ transform: [{ scale: dockInnerScale(hs.value) }] }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: hl.value }));
   const capsuleStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
     return { left: f.capsule.left, bottom: f.capsule.bottom, width: f.capsule.width, height: f.capsule.height };
   });
   /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다). Beside the rail it is the painted disc. */
@@ -574,7 +577,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
             <CoachMark size={MARK} outer={markOuter} inner={markInner} />
           </Animated.View>
         </Animated.View>
-        {/* 움직임 줄이기에서 길게 누르면 — 커지는 대신 가장자리만 잠깐 밝게 */}
+        {/* 하단바와 움직임 줄이기에서는 테두리 밝기로 눌림 표시 */}
         <Animated.View style={[styles.glow, { borderColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.55) }, glowStyle]} />
         {unread > 0 ? (
           <View style={[styles.badge, { backgroundColor: c.danger, borderColor: c.page }]}>
@@ -656,8 +659,9 @@ function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, on, off }: {
 function GhostLens({ k, n, p, geo, cl, cb, color }: { k: number; n: number; p: SharedValue<number>; geo: DockGeometry; cl: SharedValue<number>; cb: SharedValue<number>; color: string }) {
   /* 선택판도 칸을 따라 좁혀지고 벌어진다(R4) */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
-    const w = (f.cells.right - f.cells.left) / Math.max(1, n);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
+    const extra = sinkerSystemTabs.value ? (20 * f.selection * f.lens) / 54 : 0;
+    const w = (f.cells.right - f.cells.left) / Math.max(1, n) + extra;
     return {
       opacity: f.lens,
       left: dockCellCenter(f.cells, k, n) - w / 2,
@@ -686,7 +690,7 @@ function GhostTab({ tab, k, n, isChosen, p, geo, cl, cb, color }: {
    * 고른 칸은 알약 가운데로 모인다. 크기는 셸 하단바와 같은 최소 비율까지만 줄인다
    */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value, sinkerSystemTabs.value);
     const slot = dockCellCenter(f.cells, k, n);
     const center = isChosen ? mix(slot, f.capsule.left + f.capsule.width / 2, f.gather) : slot;
     const shown = isChosen ? f.chosen : f.others;

@@ -12,16 +12,23 @@ export function pagerOffsets(count: number, index: number) {
   return Array.from({ length: count }, (_, i) => Math.sign(i - index));
 }
 
-/** Move only the presented pages and the destination. Preserve fractional positions on a fast reversal. */
+/**
+ * When a third tab interrupts a slide, finish removing the smaller sliver first.
+ * This keeps a nearly dismissed page from filling the screen again at double speed.
+ * Invisible pages stay parked on their current side throughout each animation.
+ */
 export function pagerSlide(current: number[], from: number, to: number) {
   'worklet';
-  // During a redirect keep both partial pages exactly one viewport apart.
-  // A new page joins their outer edge. A reversal reuses the page already in view.
-  const visible = current.filter(x => Math.abs(x) < 1);
-  const travel = Math.abs(current[to]) < 1
-    ? current[to]
-    : to > from ? Math.max(...visible) + 1 : Math.min(...visible) - 1;
-  const start = current.map((x, i) => i === to ? travel : x);
-  const end = start.map((x, i) => i === to ? 0 : Math.abs(x) < 1 ? Math.round(x - travel) : x);
-  return { start, end };
+  if (Math.abs(current[to]) < 1) {
+    const travel = current[to];
+    const end = current.map(x => Math.abs(x) < 1 ? Math.round(x - travel) : x);
+    return { start: current, end, align: null, alignMs: 0, duration: Math.round(240 * Math.sqrt(Math.abs(travel))) };
+  }
+  const anchor = current.reduce((a, x, i) => Math.abs(x) < Math.abs(current[a]) ? i : a, from);
+  const offset = current[anchor];
+  const direction = Math.sign(to - anchor);
+  const start = current.map((x, i) => i === to ? direction : x);
+  const align = offset === 0 ? null : start.map(x => Math.abs(x) < 1 ? Math.round(x - offset) : x);
+  const end = (align ?? start).map((x, i) => i === to ? 0 : i === anchor ? -direction : x);
+  return { start, align, end, alignMs: Math.round(120 * Math.abs(offset)), duration: 240 };
 }
