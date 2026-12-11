@@ -1,3 +1,8 @@
+## Kim Min — 2026-12-11 · Training accessibility
+
+- The Training Arm Care and Mechanics action labels reflow for large text and narrow layouts. The Program detail footer keeps its note clear of the Coach launcher. Both original destinations and locked states were verified on the same iPhone 17e simulator with standard and accessibility text.
+- This rollout contains these two accessibility fixes. The Today card is tracked separately.
+
 ## Kim Min and Sinker release lead — 2026-12-11 · AI Coach audit follow-up
 
 - The sole Coach migration is `20261211150000_coach_audit_fix`. It adds four nullable columns for the request's consent grant and each new reply's original author, locale, and register. Both ALTER statements use one transaction. Existing histories are retained. Run `npx prisma generate` after pulling. [Advance migration notice](https://github.com/Bullpen-Log/bullpen-log/issues/29)

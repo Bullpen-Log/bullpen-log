@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useId, useState } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { TrainingCard } from '@/lib/report/training-home-data';
 import { ROUND_ICONS } from '@/lib/round-icons';
@@ -110,8 +110,38 @@ function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }
   );
 }
 
-/** 오른쪽 단추 — '시작하기' · 하는 중이면 '이어서하기' · 마쳤으면 '열기'. 누르면 늘 그 앱 화면(할 일은 그 화면이 고른다) */
-function Pill({ kind, label, onPress }: { kind: Kind; label: string; onPress: () => void }) {
+/** 줄 상태 — 이름 밑 짧은 글(하는 중 · 마침일 때만)과 단추 글 '시작하기' · '이어서 하기' · '열기' */
+function rowState(card: TrainingCard) {
+  const row = card.row ?? null;
+  const done = card.tone === 'done';
+  const going = !done && row != null && row.done > 0 && row.done < row.total;
+  return {
+    row,
+    done,
+    note: done ? '완료' : going ? `${row.done} / ${row.total} 진행 중` : null,
+    label: done ? '열기' : going ? '이어서 하기' : '시작하기',
+  };
+}
+
+/*
+ * 단추를 줄 밑으로 내리는가(TRAINING-UX-ACCESS-01 R1 — 큰 글씨에서 못 박은 96 × 40 단추 밖으로 '이어서하기'가 넘쳤다).
+ * 트레이닝 탭과 같은 기준(창 폭 < 360 · 글씨 ≥ 1.3 — training/tab.tsx · today-start.tsx)에, 실제 잰 줄 폭이 나란히 둘 만큼 안 되면(좁은 칸 · 나뉜 창) 내린다.
+ * 나란히 둘 폭 어림: 링 · 사이 · 글 최소 · 단추(글 폭 + 좌우 여백, 최소 96) · 줄 여백 — 글 폭은 한 글자 = 글씨 크기로 넉넉히 잡는다.
+ */
+const SIDE = { padLeft: 12, padRight: 14, ring: 54, bodyGap: 13, rowGap: 10, textMin: 96, pillMin: 96, pillPad: 10, pillFont: 14 } as const;
+export function partRowStacked(windowWidth: number, fontScale: number, rowWidth: number | null, label: string): boolean {
+  if (windowWidth < 360 || fontScale >= 1.3) return true;
+  if (rowWidth == null || !(rowWidth > 0)) return false;
+  const s = Math.max(1, fontScale);
+  const pill = Math.max(SIDE.pillMin, label.length * SIDE.pillFont * s + SIDE.pillPad * 2);
+  return rowWidth < SIDE.padLeft + SIDE.ring + SIDE.bodyGap + SIDE.textMin * s + SIDE.rowGap + pill + SIDE.padRight;
+}
+
+/**
+ * 단추 — 누르면 늘 그 앱 화면(할 일은 그 화면이 고른다). 폭 · 높이를 못 박지 않고 글에 맞춰 자란다(최소 96 × 40 — 기본 글씨에서는 예전 모양).
+ * 내린 줄(stacked)에서는 줄 왼쪽 끝에 맞춘 넓은 단추(높이 ≥ 44), 글이 길면 줄을 바꾼다.
+ */
+function Pill({ kind, label, stacked, onPress }: { kind: Kind; label: string; stacked: boolean; onPress: () => void }) {
   const [top, bottom] = TONE[kind].pill;
   return (
     <Press
@@ -119,42 +149,33 @@ function Pill({ kind, label, onPress }: { kind: Kind; label: string; onPress: ()
       accessibilityLabel={`${TONE[kind].name} ${label}`}
       onPress={onPress}
       hitSlop={4}
-      style={[st.pill, { boxShadow: GLASS_SHADOW }]}
+      style={[stacked ? st.pillStacked : st.pill, { boxShadow: GLASS_SHADOW }]}
     >
-      <GlassFill top={top} bottom={bottom} radius={20} />
+      <GlassFill top={top} bottom={bottom} radius={stacked ? 22 : 20} />
       <Text style={[st.pillText, GLASS_TEXT]}>{label}</Text>
     </Press>
   );
 }
 
-function Row({ kind, card, first, onOpen }: { kind: Kind; card: TrainingCard; first: boolean; onOpen: () => void }) {
+function Row({ kind, card, first, stacked, onOpen }: { kind: Kind; card: TrainingCard; first: boolean; stacked: boolean; onOpen: () => void }) {
   const c = usePalette();
-  const row = card.row ?? null;
-  const done = card.tone === 'done';
-  const going = !done && row != null && row.done > 0 && row.done < row.total;
-  /* 이름 밑 짧은 글 — 하는 중 · 마침일 때만 */
-  const note = done ? '완료' : going ? `${row.done} / ${row.total} 진행 중` : null;
+  const { row, done, note, label } = rowState(card);
+  /* 이름 · 짧은 글은 말줄임 없이 — 큰 글씨면 줄을 바꾼다 */
   return (
-    <View style={[st.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: withAlpha(c.ink, 0.1) }]}>
+    <View style={[st.row, stacked && st.rowStacked, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: withAlpha(c.ink, 0.1) }]}>
       <Press
         accessibilityRole="button"
         accessibilityLabel={`${TONE[kind].name}. ${card.status}${row ? `. ${row.total}개 중 ${row.done}개 마침` : ''}`}
         onPress={onOpen}
-        style={st.body}
+        style={stacked ? st.bodyStacked : st.body}
       >
         <Ring kind={kind} total={row?.total ?? 1} done={row ? row.done : done ? 1 : 0} />
         <View style={st.text}>
-          <Text style={[st.name, { color: c.ink }]} numberOfLines={1}>
-            {TONE[kind].name}
-          </Text>
-          {note ? (
-            <Text style={[st.note, { color: done ? c.ok : TONE[kind].glyph[0] }]} numberOfLines={1}>
-              {note}
-            </Text>
-          ) : null}
+          <Text style={[st.name, { color: c.ink }]}>{TONE[kind].name}</Text>
+          {note ? <Text style={[st.note, { color: done ? c.ok : TONE[kind].glyph[0] }]}>{note}</Text> : null}
         </View>
       </Press>
-      <Pill kind={kind} label={done ? '열기' : going ? '이어서하기' : '시작하기'} onPress={onOpen} />
+      <Pill kind={kind} label={label} stacked={stacked} onPress={onOpen} />
     </View>
   );
 }
@@ -173,18 +194,28 @@ export function PartRows({
   onOpen: (kind: Kind) => void;
 }) {
   const c = usePalette();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  /* 실제 받은 카드 폭 — 재기 전(첫 장면)은 창 기준만 */
+  const [rowWidth, setRowWidth] = useState<number | null>(null);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    setRowWidth((p) => (p === w ? p : w));
+  };
   const rows = (
     [
       ['armcare', armcare, lockArmcare],
       ['mechanics', mechanics, lockMechanics],
     ] as const
   ).filter((r): r is readonly [Kind, TrainingCard, boolean] => r[1] != null);
+  /* 두 줄은 같은 배치로 — 가장 긴 단추 글로 잰다 */
+  const longest = rows.map(([, card]) => rowState(card).label).reduce((a, b) => (b.length > a.length ? b : a), '');
+  const stacked = partRowStacked(windowWidth, fontScale, rowWidth, longest);
   return (
-    <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
+    <View onLayout={onLayout} style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
       <HomeCardLight c={c} radius={RADIUS.card} />
       {rows.map(([kind, card, locked], i) => (
         <LockCover key={kind} locked={locked} label={TONE[kind].name} radius={0}>
-          <Row kind={kind} card={card} first={i === 0} onOpen={() => onOpen(kind)} />
+          <Row kind={kind} card={card} first={i === 0} stacked={stacked} onOpen={() => onOpen(kind)} />
         </LockCover>
       ))}
     </View>
@@ -194,10 +225,14 @@ export function PartRows({
 const st = StyleSheet.create({
   group: { borderRadius: RADIUS.card, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingLeft: 12, paddingRight: 14 },
+  /* 단추를 밑으로 — 세로 줄에서는 몸이 제 높이를 갖게 flex 기준(0)을 두지 않는다 */
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch', gap: 12 },
   body: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 13 },
+  bodyStacked: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   text: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   note: { fontSize: 13, fontWeight: '600' },
-  pill: { width: 96, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  pillText: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
+  pill: { minWidth: 96, minHeight: 40, paddingHorizontal: 10, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  pillStacked: { alignSelf: 'flex-start', maxWidth: '100%', minWidth: 96, minHeight: 44, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  pillText: { color: '#ffffff', fontSize: 14, fontWeight: '600', textAlign: 'center' },
 });

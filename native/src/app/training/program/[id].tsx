@@ -2,7 +2,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
   RECOMMENDED_EQUIPMENT,
@@ -18,7 +18,9 @@ import { rpc, RpcError } from '~/lib/rpc';
 import { toast } from '~/shell/toast';
 import { act } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
-import { READABLE } from '~/lib/layout';
+import { CONTENT_MAX, READABLE } from '~/lib/layout';
+import { useDockBottom, useDockCircleHere } from '~/coach/dock-room';
+import { dockRowFits, readableLeft } from '~/coach/dock-model';
 import { Segmented, SectionHead } from '~/shell/heading';
 import { layoutMove } from '~/home/day-card';
 import { Icon } from '~/shell/icon';
@@ -382,7 +384,7 @@ export default function ProgramDetailScreen() {
         {pending ? <Text style={[TYPE.sub, { color: c.muted }]}>{pending}</Text> : null}
         {error ? <Text style={[TYPE.sub, { color: c.danger }]}>{error}</Text> : null}
       </ScrollView>
-      <FooterActions primary={primary} note={note} />
+      <ProgramFooter primary={primary} note={note} />
       {repin && card ? (
         <RepinSheet pinned={card.pinned} onClose={() => setRepin(false)} c={c} a={{ reload: async () => void (await reload()), start: () => undefined, starting: false, checkin: () => undefined, generate: async () => null, web: () => undefined }} />
       ) : null}
@@ -390,7 +392,32 @@ export default function ProgramDetailScreen() {
   );
 }
 
+/**
+ * 아래 고정 단추 · 안내(TRAINING-UX-ACCESS-01 R1). 단추가 있으면 공용 FooterActions 그대로 — 코치 동그라미가 단추 줄 끝 칸에 선다.
+ * 단추 없이 안내만 있는 날(오늘 일정을 이미 만든 날 · 막힌 날 · 마친 날 · 쉬는 날)은 공용 막대가 동그라미 칸을 만들지 않아 기본 자리 동그라미가
+ * 안내 끝을 덮었다 → 이 화면 안에서만 같은 모양의 막대에 안내를 담고, 밑을 동그라미 윗변 + 16 까지 비운다(useDockBottom — 코치를 못 쓰면 원래 여백).
+ * 단추 줄이 좁아 동그라미가 줄 위로 가는 폭(줄 칸이 안 맞음)에서도 그 동그라미가 안내를 덮으므로, 같은 방법으로 단추 · 안내를 함께 올린다.
+ * 줄 칸 판정은 공용 막대의 칸(DockRowSlot: 양옆 readableLeft(창, 16) · 사이 4 · 최소 160)과 같게 본다.
+ */
+export function ProgramFooter({ primary, note }: { primary: FooterAction | null; note: string | null }) {
+  const c = usePalette();
+  const inset = useSafeAreaInsets();
+  const { width: win } = useWindowDimensions();
+  const here = useDockCircleHere();
+  const bottom = useDockBottom(Math.max(inset.bottom, 12));
+  const side = readableLeft(win, 16, CONTENT_MAX);
+  const rowSlot = dockRowFits(win, side, side, 4, 160);
+  if (!note || (primary && (!here || rowSlot))) return <FooterActions primary={primary} note={note} />;
+  return (
+    <View style={[st.footer, { paddingBottom: bottom, backgroundColor: c.page, borderTopColor: c.line }, READABLE]}>
+      <FooterActions inline primary={primary} note={note} />
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
+  /* 공용 FooterActions 의 바닥 막대와 같은 모양(videos/flow-parts.tsx styles.footer) */
+  footer: { paddingHorizontal: 16, paddingTop: 12, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, width: '100%', alignSelf: 'center' },
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
   hero: { height: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
   heroCopy: { paddingHorizontal: 18, paddingBottom: 16, gap: 4 },
