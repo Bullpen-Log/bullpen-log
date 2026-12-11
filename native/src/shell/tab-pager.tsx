@@ -1,17 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { usePalette } from '~/lib/ui';
 import { lastWriteAt } from '~/lib/rpc';
 import { beginMotion, endMotion, whenStill } from '~/shell/transition';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { pagerOffsets, pagerSlide, shouldSlide } from './tab-pager-motion';
+import Animated, { Easing, runOnJS, runOnUI, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-/**
- * 탭 판 넘기기 — 웹 components/tab-pager.tsx 와 같다: 탭 넷(홈 · 투구 · 트레이닝 · 영양)을 가로로 나란히 두고, 탭을 옮기면 트랙이
- * 240ms cubic-bezier(0.32,0.72,0,1) 로 미끄러진다. 한 번 연 판은 붙여 둬서 판마다 굴린 자리가 남는다(예전엔 탭을 옮길 때마다 새로 그려
- * 맨 위로 돌아갔다). 지금 탭이 웹 화면(첫 설정 · 하위 화면)이면 트랙을 숨겨 밑의 웹이 보인다 — 그때는 움직임 없이 바로.
- * 판 안의 화면은 useOnTabActive 로 '다시 보이게 될 때' 새로 받는다(붙어 있으니 마운트로는 안 받는다).
- */
+/** Each mounted page keeps its scroll state. Only the selected page refreshes through useOnTabActive. */
 const ActiveCtx = createContext(true);
 
 /** 이 판이 지금 보이는가 */
@@ -108,66 +104,88 @@ export function useRetapTop(scrollTo: () => void) {
   }, [active]);
 }
 
-const EASE = Easing.bezier(0.32, 0.72, 0, 1);
+// Leave enough travel after the first few frames for a distant tap to read as one continuous motion.
+const EASE = Easing.bezier(0.36, 0.04, 0.36, 1);
 
-/*
- * 판 옮기기(2026-10-26 2차 정리):
- * - 옆 판으로: 트랙이 240ms 에 미끄러진다(웹 tab-pager 와 같다).
- * - 둘 넘게 떨어진 판으로(하단 탭을 바로 누름): 바로 바꾼다 — 240ms 에 트랙 전체를 밀면 사이 판이 휙 지나가 보였다(iOS 탭 막대도 바로 바꾼다).
- * - 웹 화면 ↔ 앱 판: 판 전체가 짧게 옅어지며 바뀐다(웹은 새 주소를 다 그린 뒤에 드러나므로 옛 화면이 비치지 않는다).
- * 움직이는 동안은 shell/transition 에 적어, 새로 받기 · 판 붙이기 · 영상 재생기가 끝난 뒤에 돈다. 동작 줄이기면 모두 바로.
- */
+/** Adjacent and distant destinations both travel one viewport. Never pass through skipped screens. */
 const FADE_MS = 160;
-const endSlide = () => endMotion('pager');
 const endFade = () => endMotion('pager-fade');
 
 export function TabPager({ index, visible, slots }: { index: number; visible: boolean; slots: (ReactNode | null)[] }) {
   const { width } = useWindowDimensions();
   const c = usePalette();
   const reduce = useReducedMotion();
-  const x = useSharedValue(-index * width);
+  const count = slots.length;
+  const offsets = useSharedValue(pagerOffsets(count, index));
   const shown = useSharedValue(visible ? 1 : 0);
   const before = useRef({ index, visible, width });
-  useEffect(() => {
-    const b = before.current;
-    before.current = { index, visible, width };
-    const target = -index * width;
-    const slide = b.visible && visible && b.width === width && !reduce && Math.abs(b.index - index) === 1;
-    if (slide) {
+  const generation = useRef(0);
+  const finishSlide = useCallback((id: number) => {
+    if (id === generation.current) endMotion('pager');
+  }, []);
+  useLayoutEffect(() => {
+    const previous = before.current;
+    const next = { index, visible, width };
+    before.current = next;
+    const id = ++generation.current;
+    if (shouldSlide(previous, next, reduce)) {
       beginMotion('pager');
-      x.value = withTiming(target, { duration: 240, easing: EASE }, (done) => {
-        if (done) runOnJS(endSlide)();
-      });
+      runOnUI((from: number, to: number, token: number) => {
+        'worklet';
+        const { start, end } = pagerSlide(offsets.get(), from, to);
+        offsets.set(start);
+        offsets.set(withTiming(end, { duration: 240, easing: EASE }, (done) => {
+          if (done) runOnJS(finishSlide)(token);
+        }));
+      })(previous.index, index, id);
     } else {
-      x.value = target;
-      endSlide();
+      offsets.set(pagerOffsets(count, index));
+      endMotion('pager');
     }
-    if (b.visible !== visible && !reduce) {
+    if (previous.visible !== visible && !reduce) {
       beginMotion('pager-fade');
-      shown.value = withTiming(visible ? 1 : 0, { duration: FADE_MS, easing: Easing.out(Easing.quad) }, (done) => {
+      shown.set(withTiming(visible ? 1 : 0, { duration: FADE_MS, easing: Easing.out(Easing.quad) }, (done) => {
         if (done) runOnJS(endFade)();
-      });
-    } else if (b.visible !== visible || reduce) {
-      shown.value = visible ? 1 : 0;
+      }));
+    } else if (previous.visible !== visible || reduce) {
+      shown.set(visible ? 1 : 0);
       endFade();
     }
-  }, [index, visible, width, reduce, x, shown]);
-  const track = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  }, [index, visible, width, count, reduce, offsets, shown, finishSlide]);
+  useEffect(() => () => {
+    generation.current++;
+    endMotion('pager');
+    endFade();
+  }, []);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return (
-    <Animated.View pointerEvents={visible ? 'box-none' : 'none'} style={[StyleSheet.absoluteFill, fade]}>
-      <Animated.View style={[styles.track, { width: width * slots.length }, track]}>
-        {slots.map((s, i) => (
-          /* 아직 안 붙은 판은 바탕색 판 — 밑의 웹이 비치지 않게 */
-          <View key={i} style={{ width, height: '100%', backgroundColor: s ? undefined : c.page }} pointerEvents={visible && i === index ? 'box-none' : 'none'}>
-            <ActiveCtx.Provider value={visible && i === index}>{s}</ActiveCtx.Provider>
-          </View>
-        ))}
-      </Animated.View>
+    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, styles.viewport, { backgroundColor: c.page }, fade]}>
+      {slots.map((slot, i) => (
+        <PagerPage key={i} position={i} width={width} offsets={offsets} active={visible && i === index}>
+          {slot}
+        </PagerPage>
+      ))}
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  track: { position: 'absolute', top: 0, bottom: 0, left: 0, flexDirection: 'row' },
-});
+/** Keep each page and its scroll state mounted. Only the destination participates in input and accessibility. */
+function PagerPage({ position, width, offsets, active, children }: {
+  position: number; width: number; offsets: SharedValue<number[]>; active: boolean; children: ReactNode;
+}) {
+  const frame = useAnimatedStyle(() => ({
+    transform: [{ translateX: (offsets.value[position] ?? 1) * width }],
+  }));
+  return (
+    <Animated.View
+      style={[StyleSheet.absoluteFill, frame]}
+      pointerEvents={active ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+    >
+      <ActiveCtx.Provider value={active}>{children}</ActiveCtx.Provider>
+    </Animated.View>
+  );
+}
+
+const styles = StyleSheet.create({ viewport: { overflow: 'hidden' } });

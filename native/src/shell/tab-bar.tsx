@@ -1,8 +1,10 @@
 import * as Haptics from 'expo-haptics';
+import { SystemTabBar } from './system-tab-bar';
+import { canUseSystemTabs } from './system-tab-model';
 import { emitRetap } from './tab-pager';
 import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
@@ -261,7 +263,7 @@ export function TabBar({
    * 처음 폭은 화면 폭으로 셈해 둔다 — 0 으로 두면 재기 전 한 장면을 숨겨(종목 바로 갈아탈 때마다) 막대가 깜빡 사라졌다(2026-10-24 두 번째 검토).
    * 잰 값(onLayout)이 오면 그것으로
    */
-  const win = useWindowDimensions().width;
+  const { width: win, height: winH } = useWindowDimensions();
   const [width, setWidth] = useState(
     () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0) - trail
   );
@@ -269,7 +271,7 @@ export function TabBar({
   const reduce = useReducedMotion();
   const rebound = useSharedValue(1);
   /*
-   * Sinker rail compaction (SINKER-TAB-GLASS r1): one shared progress for the rail and the Coach disc. Only the glass frame
+   * Sinker rail compaction (SINKER-TAB-GLASS r1): the Coach stays at its full size. Only the glass frame
    * reshapes; glyphs move with their cells and scale uniformly. Other bars keep a local, always-expanded value.
    */
   const localCompact = useSharedValue(0);
@@ -353,10 +355,17 @@ export function TabBar({
     }
   }, [active, index, showLens, keys, cell, reduce, committed, shown, preview, pos]);
 
+  const systemTabs = iconOnly && canUseSystemTabs({
+    ios: Platform.OS === 'ios', phone: Platform.OS === 'ios' && !Platform.isPad, portrait: winH > win, glass, width, tabs, active,
+  });
   const choose = (href: string, retap: boolean) => {
     const now = latest.current;
     const i = now.tabs.findIndex((t) => t.href === href);
     if (i < 0) return;
+    // UIKit can deliver several user selections before the pager commits the first one.
+    // A second tap on an in-flight destination must not retap the old page.
+    if (systemTabs && pending.current === href && href !== now.active) return;
+    const replacingPending = systemTabs && pending.current !== null && pending.current !== href;
     onExpand?.();
     if (iconOnly && !reduce && now.tabs[i].lockReason !== 'beta') {
       rebound.set(glassTapPulse());
@@ -370,7 +379,7 @@ export function TabBar({
       now.onPress(now.tabs[i]);
       return;
     }
-    if (href === now.active) {
+    if (href === now.active && !replacingPending) {
       pending.current = null;
       if (retap) {
         if (now.popTo === href) now.onPress(now.tabs[i]);
@@ -640,6 +649,19 @@ export function TabBar({
   };
 
   if (iconOnly) {
+    if (active && systemTabs) {
+      return (
+        <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: gap, paddingHorizontal: 20 }]}>
+          <View pointerEvents="box-none" style={styles.line}>
+            <View style={styles.iconBox} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+              <SystemTabBar key={keys} tabs={tabs} active={active} line={line} beside={beside} compact={cp}
+                gap={gap} light={theme === 'light'} on={col.on} choose={choose} />
+            </View>
+            {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
+          </View>
+        </View>
+      );
+    }
     /* Reduce Transparency: the accessible solid face the Coach disc uses */
     const railFace = reduceTransparency ? (
       <View style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: c.card, borderColor: c.lineStrong, borderWidth: 1 }]} />

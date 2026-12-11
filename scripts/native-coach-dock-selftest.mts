@@ -207,14 +207,14 @@ for (const [win, inset, left, line, base] of [
     assert.ok(dockBarFrames(g, 1).layout.cell >= DOCK.minCell - 1e-9);
   });
 }
-check('393 기기 — 펼친 하단바 283 · S 62 · 사이 8 · 바닥 31(이전 27 + 4) · 화면 폭의 약 89%', () => {
+check('393 기기 — 펼친 하단바 283 · S 62 · 사이 8 · 바닥 21(참고 영상 63px) · 화면 폭의 약 89%', () => {
   const g = dockGeometry(393, notch, 4);
   const f = dockBarFrames(g, 0);
   assert.equal(f.rail.width, 283);
   assert.equal(f.rail.height, 62);
   assert.equal(f.disc.size, 62);
   assert.equal(f.disc.left - (f.rail.left + f.rail.width), 8);
-  assert.equal(f.rail.bottom + TAB_MOTION.bottomRaise, 31);
+  assert.equal(f.rail.bottom + TAB_MOTION.bottomRaise, 21);
   const envelope = f.disc.left + f.disc.size - f.rail.left;
   assert.ok(envelope / 393 > 0.88 && envelope / 393 < 0.91, String(envelope / 393));
 });
@@ -232,6 +232,7 @@ check('칸이 44pt 밑으로 줄면 옆이 아니라 하단바 오른쪽 끝 위
   const f0 = dockBarFrames(g, 0);
   const f1 = dockBarFrames(g, 1);
   assert.ok(Math.abs(f0.rail.left + f0.rail.width / 2 - (f1.rail.left + f1.rail.width / 2)) < 1e-9);
+  assert.deepEqual(f1.disc, f0.disc);
   assert.ok(Math.abs(f0.disc.left + f0.disc.size / 2 - (f1.disc.left + f1.disc.size / 2)) < 1e-9);
 });
 check('셸 하단바가 비우는 폭 = 62 + 8(옆에 둘 때)', () => {
@@ -252,16 +253,18 @@ check('가로 안전 영역이 양쪽 다르면(다이내믹 아일랜드 왼쪽
 check('본문 여유 = 들어올림 + 버튼(영상 비교 목록 · 동그라미가 줄 위에 설 때)', () => assert.equal(DOCK_CLEARANCE, 62));
 
 /* 2-1. 줄어듦(SINKER-TAB-GLASS r1) — 하단바와 S 가 같은 진행 값으로, 가운데 선 · 8pt 사이 · 원 모양을 지킨다 */
-check('compact 0.88 — 폭 · 높이 모두, S 는 같은 높이의 원, 가운데 선과 사이 그대로', () => {
+check('compact 0.88 — 폭 · 높이 모두, S 는 고정된 62pt 원, 가운데 선과 사이 그대로', () => {
   const g = dockGeometry(393, notch, 4);
   const a = dockBarFrames(g, 0);
   const b = dockBarFrames(g, 1);
   assert.ok(Math.abs(b.rail.width / a.rail.width - 0.88) < 1e-9);
   assert.ok(Math.abs(b.rail.height / a.rail.height - 0.88) < 1e-9);
-  assert.ok(Math.abs(b.disc.size - b.rail.height) < 1e-9, 'Coach disc compacts to the same visible height');
+  assert.deepEqual(b.disc, a.disc, 'scrolling keeps the Coach frame fixed');
   const mid = (r: { bottom: number; height: number }) => r.bottom + r.height / 2;
   for (const k of [0, 0.25, 0.5, 0.75, 1]) {
     const f = dockBarFrames(g, k);
+    assert.deepEqual(f.disc, a.disc);
+    assert.deepEqual(dockHitFrame(0, g, k), dockHitFrame(0, g, 0));
     assert.ok(Math.abs(mid(f.rail) - (g.barBottom + 31)) < 1e-9, 'rail centerline fixed');
     assert.ok(Math.abs(f.disc.bottom + f.disc.size / 2 - (g.barBottom + 31)) < 1e-9, 'disc centerline fixed');
     assert.ok(Math.abs(f.disc.left + f.disc.size / 2 - (g.barDiscLeft + 31)) < 1e-9, 'disc center x fixed');
@@ -484,7 +487,7 @@ check('곡선 앞 절반이 느긋하다(예전 [0.32, 0.72, 0, 1] 보다 시작
     assert.deepEqual(dockPressTarget({ x: lastX, y: barMidY }, 'bar', g, winH, n), { kind: 'tab', index: n - 1 });
     assert.deepEqual(dockPressTarget({ x: g.barDiscLeft + 2, y: barMidY }, 'bar', g, winH, n), { kind: 'coach' });
   });
-  check('compact 하단바 — 줄어든 칸 가운데 누름은 그 칸, 줄어든 S 는 코치, 줄어 비운 왼쪽은 아무 일도 하지 않는다', () => {
+  check('compact 하단바 — 줄어든 칸 가운데 누름은 그 칸, 고정된 S 는 코치, 줄어 비운 왼쪽은 아무 일도 하지 않는다', () => {
     const bar = dockBarFrames(g, 1);
     const top = winH - bar.rail.bottom - bar.rail.height;
     for (let i = 0; i < n; i += 1) {

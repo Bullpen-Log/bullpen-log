@@ -58,14 +58,14 @@ export function compactBarScale(cell: number): number {
  * Painted sizes, not layout rows. Labeled and sport bars keep TAB_MOTION.
  * - painted: rail height and Coach diameter at rest (reference recording: 186 px / 3 = 62 pt).
  * - pad: resting selection inset on all sides (54 pt selection = 87% of the rail).
- * - raise: painted lower edge above max(inset - 13, 12). 10 = previous 4 pt raise + 2 pt glass inset + 4 pt new raise.
+ * - raise: no additional offset above the native tab baseline (63 px at 3x with a 34 pt home inset).
  * - compact: visible width and height ratio after scrolling down (clamped horizontally for 44 pt cells).
  * - hold: lifted lens size relative to the resting selection, and the quieter rail growth beside Coach.
  */
 export const ICON_BAR = {
   painted: 62,
   pad: 4,
-  raise: 10,
+  raise: 0,
   coachGap: 8,
   compact: 0.88,
   compactGlyph: 24 / 26,
@@ -105,7 +105,7 @@ export type IconBarLayout = {
   pad: number;
   cell: number;
   selection: number;
-  /** Uniform glyph scale for tab art and the Coach S. */
+  /** Uniform glyph scale for tab art. The Coach S never compacts. */
   glyph: number;
   /** Achieved width and height ratio of the rail. */
   scaleX: number;
@@ -136,8 +136,8 @@ export function iconBarLayout(line: number, count: number, beside: boolean, k: n
   const scaleX = 1 + (iconBarCompactX(railWidth0, count) - 1) * t;
   const railWidth = railWidth0 * scaleX;
   const railHeight = P * scaleY;
-  const discSize = beside ? P * scaleY : 0;
-  const discLeft = beside ? line - P / 2 - discSize / 2 : line;
+  const discSize = beside ? P : 0;
+  const discLeft = beside ? line - P : line;
   const railLeft = beside ? discLeft - ICON_BAR.coachGap - railWidth : (railWidth0 - railWidth) / 2;
   const pad = ICON_BAR.pad * scaleY;
   const n = Math.max(1, count);
