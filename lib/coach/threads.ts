@@ -52,8 +52,9 @@ export async function ensureMain(db: Db, userId: string, now: Date): Promise<str
   const found = await findMain(db, userId);
   if (found) return found;
   try {
+    /* 30일 넘게 안 쓴 대화는 메인으로 올리지 않는다 — 지난 주제 제목이 메인 줄에 남지 않게(2026-12-11 감사 12). 그 대화는 매일 지우기가 지운다 */
     const cand = await db.coachThread.findFirst({
-      where: { userId, kind: 'chat', source: { equals: Prisma.DbNull } },
+      where: { userId, kind: 'chat', source: { equals: Prisma.DbNull }, lastActiveAt: { gte: keepFrom(now) } },
       orderBy: [{ lastActiveAt: 'desc' }, { id: 'asc' }],
       select: { id: true },
     });
@@ -146,11 +147,20 @@ export async function pendingSeat(db: Db, userId: string, requestId: string, now
   return n > 0;
 }
 
-/** 같은 보내기 번호로 이미 저장된 답 — 있으면 AI 를 다시 부르지 않고 이것을 돌려준다 */
-export async function findReplay(db: Db, userId: string, requestId: string): Promise<{ threadId: string; coachId: string; text: string; act: unknown } | null> {
-  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach' }, select: { id: true, threadId: true, text: true, act: true } });
+export type Replay = { threadId: string; coachId: string; text: string; act: unknown };
+/**
+ * 같은 보내기 번호로 이미 저장된 답 — 있으면 AI 를 다시 부르지 않고 이것을 돌려준다. 보이는 기록과 같은 30일 선(2026-12-11 감사 12) —
+ * 30일이 지난 답은 돌려주지 않는다(매일 지우기 전이라 남아 있어도).
+ */
+export async function findReplay(db: Db, userId: string, requestId: string, now: Date = new Date()): Promise<Replay | null> {
+  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach', createdAt: { gte: keepFrom(now) } }, select: { id: true, threadId: true, text: true, act: true } });
   if (!m || !m.threadId) return null;
   return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act };
+}
+
+/** 같은 번호의 답이 30일 넘게 지나 남아 있나(아직 매일 지우기 전) — 그 번호로는 다시 보내지 않는다 */
+async function expiredReplay(db: Db, userId: string, requestId: string, now: Date): Promise<boolean> {
+  return (await db.coachMessage.count({ where: { userId, requestId, role: 'coach', createdAt: { lt: keepFrom(now) } } })) > 0;
 }
 
 /**
@@ -205,15 +215,23 @@ export async function requestCleared(db: Db, userId: string, requestId: string, 
   return seats.some((s) => (s.chatGen ?? 0) < now.chatGen || (s.threadId === now.threadId && s.threadGen !== null && now.threadGen !== null && s.threadGen < now.threadGen));
 }
 
-/** 자리를 잡기 전 — 지운 뒤면 'cleared', 같은 번호가 아직 쓰는 중이면 'busy'. 사용자 잠금 안에서 */
-export async function seatBlock(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; now: Date }): Promise<'cleared' | 'busy' | null> {
+/**
+ * 자리를 잡기 전 — 지운 뒤면 'cleared', 같은 번호의 답이 이미 저장됐으면 그 답(잠금 안에서 다시 본다 — 앞에서 놓친 저장, 2026-12-11 감사 4),
+ * 30일 지난 답이 남은 번호면 'cleared', 같은 번호가 아직 쓰는 중이면 'busy'. 사용자 잠금 안에서
+ */
+export async function seatBlock(db: Db, userId: string, a: { requestId: string | null; start: ClearMark; now: Date }): Promise<'cleared' | 'busy' | { replay: Replay } | null> {
   const mark = await clearMarkOf(db, userId, a.start.threadId);
   if (clearedSince(a.start, mark) || (a.requestId && (await requestCleared(db, userId, a.requestId, mark)))) {
     /* 막은 번호를 남긴다 — 자리 없이 막혀도 나중에 같은 번호로 다시 보내면 또 막힌다 */
     await markCleared(db, userId, [a.requestId]);
     return 'cleared';
   }
-  if (a.requestId && (await pendingSeat(db, userId, a.requestId, a.now))) return 'busy';
+  if (a.requestId) {
+    const again = await findReplay(db, userId, a.requestId, a.now);
+    if (again) return { replay: again };
+    if (await expiredReplay(db, userId, a.requestId, a.now)) return 'cleared';
+    if (await pendingSeat(db, userId, a.requestId, a.now)) return 'busy';
+  }
   return null;
 }
 
@@ -465,14 +483,34 @@ export async function createNudgeThread(db: Db, userId: string, title: string, n
   return t.id;
 }
 
-/** 30일 넘게 안 쓴 대화와 그 마디를 지운다(매일 작업). 메인 줄은 남긴다(오래된 마디는 매일 작업이 따로 지운다 — 빈 메인이 같은 번호로 남는다) */
-export async function pruneThreads(db: Db, now: Date): Promise<number> {
+/** 한 번에 지우는 대화 수 — 한 사람 잠금 트랜잭션이 길어지지 않게 */
+const PRUNE_BATCH = 200;
+
+/**
+ * 30일 넘게 안 쓴 대화와 그 마디를 지운다(매일 작업). 메인 줄은 남긴다(오래된 마디는 매일 작업이 따로 지운다 — 빈 메인이 같은 번호로 남는다).
+ * 고르기는 잠금 밖에서, 지우기는 그 사람 잠금 안에서 30일 선을 다시 보고 한다(2026-12-11 감사 12) — 고른 뒤 선수가 그 대화에 답하면
+ * (보내기 저장도 같은 잠금 · lastActiveAt 을 올린다) 그 대화는 남는다.
+ */
+export async function pruneThreads(db: PrismaClient, now: Date): Promise<number> {
   /* 지운 대화의 보내기 번호도 30일이 지나면 지운다(앱은 보내지 못한 마디를 메모리에만 둔다 — 그보다 오래 다시 보낼 일이 없다) */
   await db.coachClearedRequest.deleteMany({ where: { createdAt: { lt: keepFrom(now) } } });
-  const old = await db.coachThread.findMany({ where: { lastActiveAt: { lt: keepFrom(now) }, mainOf: null }, select: { id: true } });
+  const old = await db.coachThread.findMany({ where: { lastActiveAt: { lt: keepFrom(now) }, mainOf: null }, select: { id: true, userId: true } });
   if (!old.length) return 0;
-  const ids = old.map((t) => t.id);
-  await db.coachMessage.deleteMany({ where: { threadId: { in: ids } } });
-  const r = await db.coachThread.deleteMany({ where: { id: { in: ids } } });
-  return r.count;
+  const byUser = new Map<string, string[]>();
+  for (const t of old) byUser.set(t.userId, [...(byUser.get(t.userId) ?? []), t.id]);
+  let n = 0;
+  for (const [userId, all] of byUser) {
+    for (let i = 0; i < all.length; i += PRUNE_BATCH) {
+      const batch = all.slice(i, i + PRUNE_BATCH);
+      n += await db.$transaction(async (tx) => {
+        await lockCoachChat(tx, userId);
+        const still = await tx.coachThread.findMany({ where: { id: { in: batch }, userId, mainOf: null, lastActiveAt: { lt: keepFrom(now) } }, select: { id: true } });
+        if (!still.length) return 0;
+        const ids = still.map((t) => t.id);
+        await tx.coachMessage.deleteMany({ where: { userId, threadId: { in: ids } } });
+        return (await tx.coachThread.deleteMany({ where: { id: { in: ids }, userId } })).count;
+      });
+    }
+  }
+  return n;
 }

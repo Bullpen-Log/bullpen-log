@@ -750,6 +750,8 @@ export async function sendCoachMessage(
       const held = await seatBlock(tx, user.id, { requestId: o?.requestId ?? null, start: startMark, now: new Date() });
       if (held === 'cleared') return { cleared: true } as const;
       if (held === 'busy') return { busy: true } as const;
+      /* 앞에서 놓친 같은 번호의 저장된 답 — AI 를 다시 부르지 않는다(감사 4) */
+      if (held) return { replay: held.replay } as const;
       const { gate, grantId } = await gateFor(user, tx);
       if (!gate.ok) return { blocked: gate.why } as const;
       const logId = await openSeat(tx, user.id, { requestId: o?.requestId ?? null, start: startMark, model: COACH_MODEL_CHAT });
@@ -757,6 +759,7 @@ export async function sendCoachMessage(
     },
     { maxWait: 10_000, timeout: 15_000 }
   );
+  if (seat.replay) return replayResult(user, seat.replay);
   if (seat.cleared) return { ok: true, blocked: copyOf('cleared', locale), cleared: true };
   if (seat.busy) return { ok: true, blocked: copyOf('busy', locale), pending: true };
   if (seat.blocked) return { ok: true, blocked: aiBlockText(seat.blocked, locale) };
@@ -778,18 +781,23 @@ export async function sendCoachMessage(
     return health.valid && health.current?.agreedAt === context.healthAgreedAt;
   };
   const turn = await chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale);
-  await prisma.coachLog.update({
-    where: { id: seat.logId },
-    data: {
-      model: turn.model,
-      ok: turn.ok,
-      ms: turn.ms,
-      inTok: turn.usage.input_tokens ?? 0,
-      outTok: turn.usage.output_tokens ?? 0,
-      cacheTok: turn.usage.cache_read_input_tokens ?? 0,
-      costMicro: costMicroOf(turn.model, turn.usage),
-    },
-  });
+  /*
+   * 자리 끝내기(값 · 걸린 시간)는 답 저장과 같은 잠금 트랜잭션 안에서 한다(2026-12-11 감사 4) — 예전에는 잠금 밖에서 먼저 끝내 저장 전 틈에
+   * 같은 번호가 '쓰는 중'이 아니라고 보고 AI 를 두 번 불렀다. 저장이 실패하면 자리도 그대로(2분 뒤 다시 보낼 수 있음 — 멈춘 요청과 같다)
+   */
+  const settle = (tx: Prisma.TransactionClient) =>
+    tx.coachLog.update({
+      where: { id: seat.logId },
+      data: {
+        model: turn.model,
+        ok: turn.ok,
+        ms: Math.max(1, turn.ms),
+        inTok: turn.usage.input_tokens ?? 0,
+        outTok: turn.usage.output_tokens ?? 0,
+        cacheTok: turn.usage.cache_read_input_tokens ?? 0,
+        costMicro: costMicroOf(turn.model, turn.usage),
+      },
+    });
   /* 모델이 못 쓴 마디(거절 · 실패 · 욕을 고쳐 쓰지 못함)는 정해진 답 — 저장된 말투 · 이 마디의 언어로 */
   const said0 = turn.ok ? scrubCodes(scrubNames(turn.reply)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
@@ -799,8 +807,10 @@ export async function sendCoachMessage(
   /* 카드 말은 실제로 남은 카드와 맞아야 한다(감사 2) — 고쳐 쓰게 해도 틀리면 그 상태에 맞는 정해진 글(이 마디의 말투 · 언어) */
   const claimOff = turn.ok && !safeReply && cardClaimVerdict(said0, kept, locale) !== 'ok';
   const reply = claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0);
-  const saved = turn.ok === false && turn.why === 'consent' ? null : await prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
+    await settle(tx);
+    if (turn.ok === false && turn.why === 'consent') return null;
     if (!(await stillAllowed(tx))) return null;
     /* 시작한 뒤 지웠으면 저장하지 않는다(R2) · 같은 번호가 그새 저장됐으면(두 번 누름이 동시에) 그것을 돌려준다 — 유일 열쇠에 부딪히지 않게 */
     return saveTurnChecked(tx, user.id, {

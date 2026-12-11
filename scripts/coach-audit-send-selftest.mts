@@ -39,17 +39,28 @@ const raw = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl, 
  * DB 장벽 — 운영 코드가 부르는 모델 함수(예: coachLog.update) 앞에서 시험이 정한 일을 끝낼 때까지 멈춘다. 트랜잭션 안(tx)도 같은 길로 감싼다.
  * 장벽은 한 번만 걸리고 풀린다.
  */
-type Barrier = { model: string; op: string; when?: (args: unknown) => boolean; run: () => Promise<void> };
+type Barrier = { model: string; op: string; when?: (args: unknown) => boolean; run: () => Promise<void>; after?: boolean };
 const barriers: Barrier[] = [];
+/** 트랜잭션 장벽 — 콜백 원문에 match 가 든 트랜잭션이 시작하기 전(잠금을 잡기 전)에 멈춘다 */
+type TxBarrier = { match: string; run: () => Promise<void> };
+const txBarriers: TxBarrier[] = [];
 function wrap<T extends object>(client: T): T {
   return new Proxy(client, {
     get(target, prop, recv) {
       const v = Reflect.get(target, prop, recv);
       if (prop === '$transaction' && typeof v === 'function')
-        return (arg: unknown, opts?: unknown) =>
-          typeof arg === 'function' && barriers.length
+        return async (arg: unknown, opts?: unknown) => {
+          if (typeof arg === 'function') {
+            const i = txBarriers.findIndex((b) => String(arg).includes(b.match));
+            if (i >= 0) {
+              const [b] = txBarriers.splice(i, 1);
+              await b.run();
+            }
+          }
+          return typeof arg === 'function' && barriers.length
             ? (v as (f: unknown, o?: unknown) => unknown).call(target, (tx: object) => (arg as (t: object) => unknown)(wrap(tx)), opts)
             : (v as (a: unknown, o?: unknown) => unknown).call(target, arg, opts);
+        };
       if (typeof prop !== 'string' || !barriers.some((b) => b.model === prop) || !v || typeof v !== 'object') return v;
       return new Proxy(v as object, {
         get(m, op, r) {
@@ -57,11 +68,11 @@ function wrap<T extends object>(client: T): T {
           if (typeof fn !== 'function' || typeof op !== 'string' || !barriers.some((b) => b.model === prop && b.op === op)) return fn;
           return async (...args: unknown[]) => {
             const i = barriers.findIndex((b) => b.model === prop && b.op === op && (!b.when || b.when(args[0])));
-            if (i >= 0) {
-              const [b] = barriers.splice(i, 1);
-              await b.run();
-            }
-            return (fn as (...a: unknown[]) => unknown).apply(m, args);
+            const b = i >= 0 ? barriers.splice(i, 1)[0] : null;
+            if (b && !b.after) await b.run();
+            const out = await (fn as (...a: unknown[]) => unknown).apply(m, args);
+            if (b?.after) await b.run();
+            return out;
           };
         },
       });
@@ -132,6 +143,7 @@ type SendResult = Awaited<ReturnType<typeof A.sendCoachMessage>>;
 const send = (lang: string | null, text: string, threadId: string, requestId = randomUUID(), newThread = false) =>
   inLang(lang, () => A.sendCoachMessage(text, null, { threadId, requestId, newThread }));
 const replyOf = (r: SendResult) => ('reply' in r ? r.reply : null);
+const blockedOf = (r: SendResult) => ('blocked' in r ? r.blocked : null);
 const cardsOf = (r: SendResult) => ('cards' in r ? r.cards : []);
 const FINE = { shoulder: '정상', elbow: '정상', condition: 7, sleepQuality: 4, throwPlan: null };
 
@@ -274,6 +286,105 @@ if (run('lookback')) {
   check(['en', 'ja'].every((l) => !/[가-힣]/.test(copyOf('selectedTooOld', l as 'en'))) && /1년/.test(copyOf('selectedTooOld', 'ko')), '1년: 고른 기록이 1년 밖이면 따로 알리는 글이 세 언어로');
   const src = (await import('node:fs')).readFileSync('lib/coach/selected-record.ts', 'utf8');
   check(/withinLookback\(dayOfIso\(setup\.createdAt\)/.test(src) && /'too-old'/.test(src), '1년: 고른 3D 리포트도 같은 1년 선을 지난다(저장소 기록이라 원문 확인)');
+}
+
+/* ─── 4 · 12) 같은 보내기 번호는 AI 를 한 번만 · 30일 지난 답은 다시 주지 않음 · 지우기 중 되살아난 대화는 남김 ─── */
+if (run('replay')) {
+  const { SEAT_HOLD_MS, pruneThreads } = await import('@/lib/coach/threads');
+  /* 4a) 앞 보내기가 값을 적고 저장하기 전에 같은 번호가 오면 두 번째 AI 부르기가 없어야 한다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '첫 답.' });
+    const R = randomUUID();
+    let second: SendResult | null = null;
+    txBarriers.push({ match: 'saveTurnChecked', run: async () => void (second = await send('ko', '같은 말', main, R)) });
+    const first = await send('ko', '같은 말', main, R);
+    check(provider.requests.length === 1, `4a: 같은 번호 두 번 — AI 부르기 ${provider.requests.length}번(기대 1)`);
+    check(replyOf(first) === '첫 답.', `4a: 앞 보내기는 답을 저장 '${replyOf(first)}'`);
+    check(!!second && (blockedOf(second!) != null || replyOf(second!) === '첫 답.'), `4a: 뒤 보내기는 기다림 또는 같은 답 — ${JSON.stringify(second)}`);
+    check((await db.coachMessage.count({ where: { userId: id } })) === 2, '4a: 저장된 마디는 한 번(내 말 + 답)');
+    check((await db.coachLog.count({ where: { userId: id, requestId: R } })) === 1, '4a: 자리(비용 기록)도 하나');
+  }
+  /* 4b) 뒤 보내기가 앞에서 저장된 답을 놓친 채 자리를 잡으러 오면 그 답을 돌려줘야 한다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '앞 답.' });
+    const R = randomUUID();
+    let first: SendResult | null = null;
+    barriers.push({ model: 'coachLog', op: 'aggregate', run: async () => void (first = await send('ko', '같은 말', main, R)) });
+    const second = await send('ko', '같은 말', main, R);
+    check(provider.requests.length === 1, `4b: 같은 번호 두 번 — AI 부르기 ${provider.requests.length}번(기대 1)`);
+    check(replyOf(first!) === '앞 답.' && replyOf(second) === '앞 답.', `4b: 둘 다 같은 답 — ${replyOf(first!)} / ${replyOf(second)}`);
+    check((await db.coachLog.count({ where: { userId: id, requestId: R } })) === 1, '4b: 자리(비용 기록)는 하나');
+  }
+  /* 4c) 멈춘 자리(2분 넘게 답 없음)는 같은 번호로 다시 보낼 수 있다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    const R = randomUUID();
+    await db.coachLog.create({ data: { userId: id, kind: 'chat', model: 'x', ok: false, ms: 0, inTok: 0, outTok: 0, cacheTok: 0, costMicro: 0, requestId: R, threadId: main, chatGen: 0, threadGen: 0, createdAt: new Date(Date.now() - SEAT_HOLD_MS - 60_000) } });
+    provider.reset();
+    provider.queue({ kind: 'text', text: '다시 보낸 답.' });
+    const r = await send('ko', '다시', main, R);
+    check(replyOf(r) === '다시 보낸 답.' && provider.requests.length === 1, `4c: 멈춘 자리 뒤 같은 번호는 다시 보냄 — ${JSON.stringify(r).slice(0, 200)}`);
+  }
+  /* 4d) 다른 계정의 같은 번호는 서로 막지 않는다 */
+  {
+    const R = randomUUID();
+    await seedAthlete();
+    const m1 = await mainOf('ko');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '첫 계정 답.' }, { kind: 'text', text: '둘째 계정 답.' });
+    const r1 = await send('ko', '안녕', m1, R);
+    await seedAthlete();
+    const m2 = await mainOf('ko');
+    const r2 = await send('ko', '안녕', m2, R);
+    check(replyOf(r1) === '첫 계정 답.' && replyOf(r2) === '둘째 계정 답.' && provider.requests.length === 2, `4d: 다른 계정의 같은 번호는 따로 — ${replyOf(r1)} / ${replyOf(r2)}`);
+  }
+  /* 12a) 30일이 지난 답은 같은 번호로 다시 보내도 돌려주지 않고 AI 도 다시 부르지 않는다 */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '옛 답.' });
+    const R = randomUUID();
+    await send('ko', '옛 말', main, R);
+    const old = new Date(Date.now() - 31 * 86_400_000);
+    await db.coachMessage.updateMany({ where: { userId: id, requestId: R }, data: { createdAt: old } });
+    await db.coachLog.updateMany({ where: { userId: id, requestId: R }, data: { createdAt: old } });
+    const again = await send('ko', '옛 말', main, R);
+    check(replyOf(again) !== '옛 답.', `12a: 30일 지난 답은 다시 주지 않음 — ${JSON.stringify(again).slice(0, 160)}`);
+    check(provider.requests.length === 1, `12a: AI 도 다시 부르지 않음 — ${provider.requests.length}`);
+  }
+  /* 12b) 지우기가 고른 뒤 선수가 그 대화에 답하면 그 대화 · 마디는 남는다 */
+  {
+    const id = await seedAthlete();
+    await mainOf('ko');
+    const T = randomUUID();
+    const old = new Date(Date.now() - 31 * 86_400_000);
+    await db.coachThread.create({ data: { id: T, userId: id, title: '옛 주제', kind: 'chat', createdAt: old, lastActiveAt: old } });
+    provider.reset();
+    provider.queue({ kind: 'text', text: '되살린 답.' });
+    let revived: SendResult | null = null;
+    barriers.push({ model: 'coachThread', op: 'findMany', after: true, run: async () => void (revived = await send('ko', '이어서', T)) });
+    await pruneThreads(db, new Date());
+    check(replyOf(revived!) === '되살린 답.', `12b: 지우기 도중 답 — ${JSON.stringify(revived).slice(0, 160)}`);
+    check((await db.coachThread.count({ where: { id: T } })) === 1, '12b: 되살아난 대화는 남음');
+    check((await db.coachMessage.count({ where: { userId: id, threadId: T } })) === 2, '12b: 그 마디(내 말 + 답)도 남음');
+  }
+  /* 12c) 메인이 없을 때 30일 넘게 안 쓴 주제 대화를 메인으로 올리지 않는다(옛 제목이 메인에 남지 않게) */
+  {
+    const id = await seedAthlete();
+    const old = new Date(Date.now() - 31 * 86_400_000);
+    await db.coachThread.create({ data: { id: randomUUID(), userId: id, title: '옛 주제 제목', kind: 'chat', createdAt: old, lastActiveAt: old } });
+    const main = await mainOf('ko');
+    const row = await db.coachThread.findUnique({ where: { id: main }, select: { title: true, lastActiveAt: true } });
+    check(row?.title !== '옛 주제 제목', `12c: 지난 주제 제목이 메인에 남지 않음 — '${row?.title}'`);
+  }
 }
 
 await raw.$disconnect();
