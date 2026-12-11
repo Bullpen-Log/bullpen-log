@@ -1,9 +1,10 @@
 import { useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { TrainingCard } from '@/lib/report/training-home-data';
 import { ROUND_ICONS } from '@/lib/round-icons';
 import { RADIUS, usePalette, withAlpha } from '~/lib/ui';
+import { GlassFill, GLASS_SHADOW, GLASS_TEXT } from '~/shell/glass-fill';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { Press } from '~/shell/press';
@@ -111,7 +112,6 @@ function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }
 
 /** 오른쪽 단추 — '시작하기' · 하는 중이면 '이어서하기' · 마쳤으면 '열기'. 누르면 늘 그 앱 화면(할 일은 그 화면이 고른다) */
 function Pill({ kind, label, onPress }: { kind: Kind; label: string; onPress: () => void }) {
-  const id = `p${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [top, bottom] = TONE[kind].pill;
   return (
     <Press
@@ -119,20 +119,10 @@ function Pill({ kind, label, onPress }: { kind: Kind; label: string; onPress: ()
       accessibilityLabel={`${TONE[kind].name} ${label}`}
       onPress={onPress}
       hitSlop={4}
-      style={[st.pill, { boxShadow: `inset 0 1px 0 rgba(255,255,255,0.25), 0 8px 18px -9px ${withAlpha(bottom, 0.8)}` }]}
+      style={[st.pill, { boxShadow: GLASS_SHADOW }]}
     >
-      <View style={[StyleSheet.absoluteFill, st.pillFill]}>
-        <Svg width="100%" height="100%">
-          <Defs>
-            <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={top} />
-              <Stop offset="1" stopColor={bottom} />
-            </LinearGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${id})`} />
-        </Svg>
-      </View>
-      <Text style={st.pillText}>{label}</Text>
+      <GlassFill top={top} bottom={bottom} radius={20} />
+      <Text style={[st.pillText, GLASS_TEXT]}>{label}</Text>
     </Press>
   );
 }
@@ -209,6 +199,5 @@ const st = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   note: { fontSize: 13, fontWeight: '600' },
   pill: { width: 96, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  pillFill: { borderRadius: 20, overflow: 'hidden' },
   pillText: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
 });

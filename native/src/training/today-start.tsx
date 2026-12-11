@@ -11,6 +11,7 @@ import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data'
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
+import { GlassFill, GLASS_SHADOW, GLASS_TEXT } from '~/shell/glass-fill';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useFocusRefresh } from '~/shell/tab-pager';
@@ -568,7 +569,6 @@ export function SkyButton({
 }) {
   const c = usePalette();
   const [top, bottom] = colors ?? [SKY_TOP, SKY_BOTTOM];
-  const id = `b${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <Press
       accessibilityRole="button"
@@ -580,25 +580,12 @@ export function SkyButton({
         st.button,
         disabled && { opacity: 0.45 },
         tone === 'main'
-          ? { boxShadow: `0 12px 26px -10px ${withAlpha(bottom, 0.75)}` }
+          ? { boxShadow: GLASS_SHADOW }
           : { backgroundColor: withAlpha(c.ink, 0.06), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` },
         style,
       ]}
     >
-      {tone === 'main' ? (
-        <View style={[StyleSheet.absoluteFill, st.buttonFill]}>
-          <Svg width="100%" height="100%">
-            <Defs>
-              <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={top} />
-                <Stop offset="1" stopColor={bottom} />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill={`url(#${id})`} />
-          </Svg>
-          <View style={st.buttonShine} />
-        </View>
-      ) : null}
+      {tone === 'main' ? <GlassFill top={top} bottom={bottom} radius={16} /> : null}
       {busy ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
       {icon && !busy ? (
         <View>
@@ -610,7 +597,7 @@ export function SkyButton({
           <Icon name="play" size={15} color="#ffffff" fill="#ffffff" strokeWidth={0} />
         </View>
       ) : null}
-      <Text style={[st.buttonText, { color: tone === 'main' ? '#ffffff' : c.link }]}>{label}</Text>
+      <Text style={[st.buttonText, tone === 'main' ? [GLASS_TEXT, { color: '#ffffff' }] : { color: c.link }]}>{label}</Text>
     </Press>
   );
 }
@@ -645,8 +632,6 @@ const st = StyleSheet.create({
   chip: { minHeight: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13 },
   chipText: { fontSize: 13, fontWeight: '700' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
-  buttonFill: { borderRadius: 16, overflow: 'hidden' },
-  buttonShine: { position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: 'rgba(255,255,255,0.28)' },
   buttonText: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
   warn: { borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   warnDot: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fbbf24', alignItems: 'center', justifyContent: 'center' },
