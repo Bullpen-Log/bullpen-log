@@ -39,11 +39,12 @@ export function tabDragPosition(x: number, grabOffset: number, cell: number, cou
 }
 
 /** 크게 벗어나 놓거나 제스처가 취소되면 화면을 바꾸지 않는다. */
-export function tabReleaseIndex(x: number, y: number, position: number, cell: number, count: number): number {
+export function tabReleaseIndex(x: number, y: number, position: number, cell: number, count: number, height: number = TAB_MOTION.height): number {
   'worklet';
   const margin = TAB_MOTION.releaseMargin;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(position) || cell <= 0 || count <= 0) return -1;
-  if (x < -margin || x > cell * count + margin || y < -margin || y > TAB_MOTION.height + margin) return -1;
+  /* height = the touch surface actually under the finger (the Sinker rail is 62 pt, or less when compact) */
+  if (x < -margin || x > cell * count + margin || y < -margin || y > height + margin) return -1;
   return Math.max(0, Math.min(count - 1, Math.round(position)));
 }
 
@@ -52,9 +53,131 @@ export function compactBarScale(cell: number): number {
   return Math.min(1, Math.max(TAB_MOTION.compactMinScale, 44 / Math.max(1, cell)));
 }
 
+/**
+ * Sinker main icon-only rail and the Coach disc beside it (SINKER-TAB-GLASS r1, 2026-12-10).
+ * Painted sizes, not layout rows. Labeled and sport bars keep TAB_MOTION.
+ * - painted: rail height and Coach diameter at rest (reference recording: 186 px / 3 = 62 pt).
+ * - pad: resting selection inset on all sides (54 pt selection = 87% of the rail).
+ * - raise: painted lower edge above max(inset - 13, 12). 10 = previous 4 pt raise + 2 pt glass inset + 4 pt new raise.
+ * - compact: visible width and height ratio after scrolling down (clamped horizontally for 44 pt cells).
+ * - hold: lifted lens size relative to the resting selection, and the quieter rail growth beside Coach.
+ */
+export const ICON_BAR = {
+  painted: 62,
+  pad: 4,
+  raise: 10,
+  coachGap: 8,
+  compact: 0.88,
+  compactGlyph: 24 / 26,
+  minCell: 44,
+  holdLiftX: 1.23,
+  holdLiftY: 1.3,
+  holdGrowLead: 7,
+  holdGrowTrail: 2,
+  // Reference held frame: rail 186 -> 194 px tall (about 2.7 pt).
+  holdGrowY: 3,
+  occlusionGap: 2,
+} as const;
+
+/** Width the rail leaves for the Coach disc beside it (painted diameter plus visible gap). */
+export const ICON_BAR_RESERVE = ICON_BAR.painted + ICON_BAR.coachGap;
+
+/** Painted lower edge of the Sinker rail and Coach disc, measured from the window bottom. */
+export function iconBarPaintedBottom(insetBottom: number): number {
+  'worklet';
+  return Math.max(insetBottom - 13, 12) + ICON_BAR.raise;
+}
+
+/** Content bottom padding under the Sinker rail. The raise is counted here once. */
+export function iconBarOcclusion(insetBottom: number): number {
+  return iconBarPaintedBottom(insetBottom) + ICON_BAR.painted + ICON_BAR.occlusionGap;
+}
+
+export type IconBarLayout = {
+  /** Rail painted frame, relative to the line start (x) and the shared centerline (height). */
+  railLeft: number;
+  railWidth: number;
+  railHeight: number;
+  /** Coach disc painted frame on the same centerline (diameter 0 when Coach is not beside the rail). */
+  discLeft: number;
+  discSize: number;
+  /** Selection inset, tab cell width and resting selection height. */
+  pad: number;
+  cell: number;
+  selection: number;
+  /** Uniform glyph scale for tab art and the Coach S. */
+  glyph: number;
+  /** Achieved width and height ratio of the rail. */
+  scaleX: number;
+  scaleY: number;
+};
+
+/** Horizontal compact ratio, clamped so every compact tab stays at least 44 pt wide. */
+export function iconBarCompactX(railWidth: number, count: number): number {
+  'worklet';
+  if (railWidth <= 0 || count <= 0) return 1;
+  const pad = ICON_BAR.pad * ICON_BAR.compact;
+  const need = (count * ICON_BAR.minCell + 2 * pad) / railWidth;
+  return Math.min(1, Math.max(ICON_BAR.compact, need));
+}
+
+/**
+ * One shared geometry for the rail (shell/tab-bar.tsx) and the Coach disc (coach/dock.tsx).
+ * line = row width that holds rail + gap + Coach; k = compact progress 0..1.
+ * Beside Coach, the disc keeps its center and the rail keeps its trailing gap to the disc.
+ * Without Coach in the row, the rail compacts around its own center.
+ */
+export function iconBarLayout(line: number, count: number, beside: boolean, k: number): IconBarLayout {
+  'worklet';
+  const P = ICON_BAR.painted;
+  const t = Math.max(0, Math.min(1, k));
+  const scaleY = 1 + (ICON_BAR.compact - 1) * t;
+  const railWidth0 = Math.max(0, beside ? line - ICON_BAR_RESERVE : line);
+  const scaleX = 1 + (iconBarCompactX(railWidth0, count) - 1) * t;
+  const railWidth = railWidth0 * scaleX;
+  const railHeight = P * scaleY;
+  const discSize = beside ? P * scaleY : 0;
+  const discLeft = beside ? line - P / 2 - discSize / 2 : line;
+  const railLeft = beside ? discLeft - ICON_BAR.coachGap - railWidth : (railWidth0 - railWidth) / 2;
+  const pad = ICON_BAR.pad * scaleY;
+  const n = Math.max(1, count);
+  return {
+    railLeft,
+    railWidth,
+    railHeight,
+    discLeft,
+    discSize,
+    pad,
+    cell: Math.max(0, (railWidth - 2 * pad) / n),
+    selection: railHeight - 2 * pad,
+    glyph: 1 + (ICON_BAR.compactGlyph - 1) * t,
+    scaleX,
+    scaleY,
+  };
+}
+
+/** Rail growth while a tab is held: mostly away from Coach so the visible gap stays at least 6 pt. */
+export function iconBarHoldGrowth(lift: number) {
+  'worklet';
+  const l = Math.max(0, Math.min(1, lift));
+  return { lead: ICON_BAR.holdGrowLead * l, trail: ICON_BAR.holdGrowTrail * l, y: ICON_BAR.holdGrowY * l };
+}
+
 /** Finger motion over the content. A negative vertical delta moves down the page. */
 export function contentBarIntent(dx: number, dy: number, tapped: boolean): boolean | null {
   if (tapped && Math.hypot(dx, dy) <= 6) return true;
   if (Math.abs(dy) < 16 || Math.abs(dy) <= Math.abs(dx) * 1.25) return null;
   return dy < 0;
+}
+
+/**
+ * Center of the held lens (width w) for a selection position. Beside Coach, the lens never gets closer than half the
+ * visible gap (4 pt) to the Coach disc, even when the finger pushes past the last tab; the far end may overhang the rail
+ * like the system tab bar does.
+ */
+export function iconBarLensCenter(g: IconBarLayout, position: number, w: number, beside: boolean): number {
+  'worklet';
+  const cx = g.railLeft + g.pad + (position + 0.5) * g.cell;
+  if (!beside) return cx;
+  return Math.min(cx, g.discLeft - ICON_BAR.coachGap / 2 - w / 2);
 }
