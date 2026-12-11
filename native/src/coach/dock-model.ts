@@ -14,6 +14,8 @@
  * 움직임은 하나의 진행 값 p(0 = 하단바, 1 = 동그라미)로 그린다 — 접힘과 펼침이 같은 식을 거꾸로 지나 언제 끊겨도 제자리로 돌아간다.
  */
 
+import { ICON_BAR, ICON_BAR_RESERVE, TAB_MOTION, iconBarLayout, iconBarPaintedBottom } from '~/shell/tab-bar-motion';
+
 export type DockPresentation = 'bar' | 'circle' | 'hidden';
 
 /** 뿌리 화면 묶음의 한 칸(expo-router 뿌리 Stack) — name 은 app/ 아래 파일 이름('index' · 'pitch/compare' · 'lab/[id]') */
@@ -117,11 +119,15 @@ export function dockPresentation(i: DockInput): DockPresentation {
   return 'circle';
 }
 
-/** 하단바 · 버튼 치수 — shell/tab-bar.tsx 와 같은 값(ITEM_H 52 + PAD 4 위아래, 줄 최대 448, 양옆 20) */
+/**
+ * 하단바 · 버튼 치수. Bar presentation (SINKER-TAB-GLASS r1): the rail and the Coach disc are both 62 pt painted
+ * (shell/tab-bar-motion ICON_BAR) on one centerline. Circle presentation and custom toolbar slots keep the 52 pt hit cell
+ * and the 56 pt painted disc.
+ */
 export const DOCK = {
-  button: 52, // Stable layout and hit frame, including custom toolbar slots.
+  button: 52, // Circle hit frame and custom toolbar slots.
   paintedButton: 56,
-  barHeight: 60,
+  barHeight: ICON_BAR.painted,
   lift: 10,
   lineMax: 448,
   side: 20,
@@ -134,15 +140,19 @@ export const DOCK = {
 } as const;
 
 export type DockGeometry = {
-  /** 하단바 왼쪽 끝(화면 왼쪽에서) */
+  /** 하단바 줄 왼쪽 끝(화면 왼쪽에서) — the expanded rail starts here */
   left: number;
-  /** 하단바 폭 — 옆에 동그라미를 두면 그만큼(52 + 8) 좁다 */
+  /** 하단바 줄 폭(rail + gap + Coach) */
+  line: number;
+  /** 하단바 칸 수(코치 칸 제외) */
+  tabs: number;
+  /** 펼친 하단바(painted) 폭 — 옆에 동그라미를 두면 그만큼(62 + 8) 좁다 */
   barWidth: number;
-  /** 하단바 밑변(화면 바닥에서) */
+  /** 하단바 painted 밑변(이 층 좌표 — 층 전체가 TAB_MOTION.bottomRaise 만큼 올라가 있다) */
   barBottom: number;
   /** 하단바 옆에 둘 수 있나(false 면 하단바 오른쪽 끝 위) */
   beside: boolean;
-  /** 하단바 화면의 S 자리 */
+  /** 하단바 화면의 S(painted 62) 자리 — 펼친 상태 */
   barDiscLeft: number;
   barDiscBottom: number;
   /** 하단바 없는 화면의 동그라미 밑변 — 하단바 옆 S 와 같은 높이(화면이 자리를 정하면 그 칸) */
@@ -151,8 +161,8 @@ export type DockGeometry = {
   circleLeft: number;
 };
 
-/** 하단바 옆에 동그라미를 둘 자리(폭) — 옆에 못 두면 0. 셸 하단바(tab-bar.tsx trail)가 이만큼 줄어든다 */
-export const DOCK_RESERVE = DOCK.button + DOCK.gap;
+/** 하단바 옆에 동그라미를 둘 자리(폭: painted 62 + 사이 8) — 옆에 못 두면 0. 셸 하단바(tab-bar.tsx trail)가 이만큼 줄어든다 */
+export const DOCK_RESERVE = ICON_BAR_RESERVE;
 
 /** 하단바 줄(하단바 + 옆 동그라미) 폭 · 왼쪽 끝 — 셸 하단바와 같은 식(양옆 20 · 안전 영역 · 최대 448, 가운데) */
 function lineOf(win: number, inset: { left: number; right: number }) {
@@ -166,7 +176,7 @@ function lineOf(win: number, inset: { left: number; right: number }) {
 /** 하단바 옆에 동그라미를 둘 수 있나 — 남는 칸이 tabCount 개 모두 44pt 이상(안쪽 여백 4 + 4 를 빼고) */
 export function dockBeside(win: number, inset: { left: number; right: number }, tabCount: number): boolean {
   const { line } = lineOf(win, inset);
-  return (line - DOCK_RESERVE - 8) / Math.max(1, tabCount) >= DOCK.minCell;
+  return (line - DOCK_RESERVE - 2 * ICON_BAR.pad) / Math.max(1, tabCount) >= DOCK.minCell;
 }
 
 /** 셸 하단바가 오른쪽에 비울 폭(옆에 못 두면 0) */
@@ -177,27 +187,56 @@ export function dockGeometry(win: number, inset: { left: number; right: number; 
   const { line, left } = lineOf(win, inset);
   const beside = dockBeside(win, inset, tabCount);
   const barWidth = beside ? line - DOCK_RESERVE : line;
-  const barBottom = Math.max(inset.bottom - 13, 12);
+  /* One raise: iconBarPaintedBottom is in window coordinates, this layer already sits TAB_MOTION.bottomRaise higher */
+  const barBottom = iconBarPaintedBottom(inset.bottom) - TAB_MOTION.bottomRaise;
   const circleLeft = left + line - DOCK.button;
   return {
     left,
+    line,
+    tabs: Math.max(1, tabCount),
     barWidth,
     barBottom,
     beside,
-    barDiscLeft: circleLeft,
-    barDiscBottom: beside ? barBottom + (DOCK.barHeight - DOCK.button) / 2 : barBottom + DOCK.barHeight + DOCK.lift,
+    barDiscLeft: left + line - DOCK.barHeight,
+    barDiscBottom: beside ? barBottom : barBottom + DOCK.barHeight + DOCK.gap,
     circleBottom: circleBottomOf(inset.bottom),
     circleLeft,
   };
 }
 
-/** 하단바 화면에서 본문 끝이 버튼 밑에 깔리지 않게 더 비울 높이 — 버튼이 하단바 위에 설 때(좁은 화면)만. 옆에 서면 하단바 높이 안이라 0 */
-export const DOCK_CLEARANCE = DOCK.lift + DOCK.button;
-export const dockBarClearance = (beside: boolean): number => (beside ? 0 : DOCK_CLEARANCE);
+/**
+ * Bar presentation frames at compact progress k (0 expanded, 1 compact) — the same iconBarLayout as the rail, so the
+ * Coach disc, the ghost rail of a fold and the live rail agree in every frame. Disc and rail keep one centerline.
+ */
+export function dockBarFrames(g: DockGeometry, k: number) {
+  'worklet';
+  const l = iconBarLayout(g.line, g.tabs, g.beside, k);
+  const center = g.barBottom + DOCK.barHeight / 2;
+  const railBottom = center - l.railHeight / 2;
+  const size = DOCK.barHeight * l.scaleY;
+  const discCenterX = g.barDiscLeft + DOCK.barHeight / 2;
+  const discCenterY = g.beside ? center : g.barDiscBottom + DOCK.barHeight / 2;
+  return {
+    layout: l,
+    rail: { left: g.left + l.railLeft, width: l.railWidth, height: l.railHeight, bottom: railBottom },
+    disc: { left: discCenterX - size / 2, bottom: discCenterY - size / 2, size },
+  };
+}
 
-/** 하단바 없는 화면의 기본 자리 동그라미 밑변 — 하단바 옆 S 와 같은 높이(하단바 밑변 + 4, 하단바 가운데). 홈 막대 없는 기기는 16 */
+/** 하단바 화면에서 본문 끝이 버튼 밑에 깔리지 않게 더 비울 높이 — 영상 비교 목록처럼 동그라미가 줄 위에 서는 화면(52 + 10) */
+export const DOCK_CLEARANCE = DOCK.lift + DOCK.button;
+/** 버튼이 하단바 위에 설 때(좁은 화면)만 — painted 62 disc above an 8 pt gap. 옆에 서면 하단바 높이 안이라 0 */
+export const DOCK_BAR_STACK_CLEARANCE = DOCK.gap + DOCK.barHeight;
+export const dockBarClearance = (beside: boolean): number => (beside ? 0 : DOCK_BAR_STACK_CLEARANCE);
+
+/**
+ * 하단바 없는 화면의 기본 자리 동그라미 밑변 — 예전 60pt 하단바 줄의 가운데(밑변 + 4). 홈 막대 없는 기기는 16.
+ * SINKER-TAB-GLASS r1 keeps the circle presentation where it was (detail screens' bottom padding depends on it); only the bar
+ * presentation got the 62 pt rail and the raise.
+ */
+const CIRCLE_ROW = 60;
 function circleBottomOf(insetBottom: number): number {
-  return Math.max(insetBottom - 13, 12) + (DOCK.barHeight - DOCK.button) / 2;
+  return Math.max(insetBottom - 13, 12) + (CIRCLE_ROW - DOCK.button) / 2;
 }
 
 /*
@@ -275,6 +314,14 @@ export const mix = (from: number, to: number, t: number): number => {
   return from + (to - from) * t;
 };
 
+/* Defined before dockFrame: worklet functions are not hoisted, and dockFrame captures this one when it is created. */
+/** Increase the glass diameter around the reserved center, including the Coach sheet origin. */
+export function dockPaintedDisc(disc: { left: number; bottom: number; size: number }) {
+  'worklet';
+  const extra = (DOCK.paintedButton - DOCK.button) / 2;
+  return { left: disc.left - extra, bottom: disc.bottom - extra, size: disc.size + 2 * extra };
+}
+
 /**
  * 진행 p 에서의 모양(R3 → R4). 유리는 늘 불투명하게 두고 테두리(자리 · 크기)만 바꾼다 — 모서리는 늘 높이의 절반(알약 → 동그라미).
  * - 유리 알약(R4): 앞장선 오른쪽 끝이 먼저 S 에 닿아(0.05~0.65, 끝이 부드러운 곡선) 붙은 채 있고, 뒤따르는 왼쪽 끝은 느긋하게 출발해 끝에서 빨라지며
@@ -285,7 +332,7 @@ export const mix = (from: number, to: number, t: number): number => {
  *   펼침은 같은 식을 거꾸로 — 유리가 왼쪽으로 펴지고, 고른 칸이 먼저 돌아온 뒤 나머지 칸이 벌어지며 돌아온다.
  * 모인 뒤 · 펴기 시작할 때 S 동그라미가 한 번 받아 주는 흔들림은 DOCK_SETTLE(따로 도는 값 squash) — 이 식은 손대지 않는다.
  */
-export function dockFrame(p: number, g: DockGeometry) {
+export function dockFrame(p: number, g: DockGeometry, k = 0) {
   'worklet';
   const shape = seg(p, 0.3, 1);
   const lead = seg(p, 0.05, 0.65);
@@ -293,17 +340,24 @@ export function dockFrame(p: number, g: DockGeometry) {
   /* 오른쪽(앞장선) 끝은 끝이 부드럽게, 왼쪽(뒤따르는) 끝은 시작이 느리게 — 끝에서 따라잡는다 */
   const leadT = 1 - (1 - lead) * (1 - lead);
   const trailT = trail * trail * (1.35 - 0.35 * trail);
-  const barRight = g.left + g.barWidth;
-  const leftEdge = mix(g.left, g.circleLeft, trailT);
-  const rightEdge = mix(barRight, g.circleLeft + DOCK.button, leadT);
-  const height = mix(DOCK.barHeight, DOCK.button, shape);
-  const bottom = mix(g.barBottom, g.circleBottom, shape);
+  /* All frames are painted: the bar end is the live rail at compact progress k, the circle end is the 56 pt disc */
+  const bar = dockBarFrames(g, k);
+  const circle = dockPaintedDisc({ left: g.circleLeft, bottom: g.circleBottom, size: DOCK.button });
+  const barRight = bar.rail.left + bar.rail.width;
+  const leftEdge = mix(bar.rail.left, circle.left, trailT);
+  const rightEdge = mix(barRight, circle.left + circle.size, leadT);
+  const height = mix(bar.rail.height, circle.size, shape);
+  const bottom = mix(bar.rail.bottom, circle.bottom, shape);
   const drop = seg(p, 0.2, 1);
+  const pad = bar.layout.pad;
   return {
-    capsule: { left: leftEdge, width: Math.max(DOCK.button, rightEdge - leftEdge), height, bottom },
-    disc: { left: mix(g.barDiscLeft, g.circleLeft, drop), size: DOCK.button, bottom: mix(g.barDiscBottom, g.circleBottom, drop) },
-    /* 칸 그림이 놓이는 구간(왼쪽 끝 ~ 하단바 오른쪽 끝, 안쪽 여백 4) — 모이면 칸이 좁혀진다 */
-    cells: { left: leftEdge + 4, right: Math.max(leftEdge + 4, barRight - 4) },
+    capsule: { left: leftEdge, width: Math.max(circle.size, rightEdge - leftEdge), height, bottom },
+    disc: { left: mix(bar.disc.left, circle.left, drop), size: mix(bar.disc.size, circle.size, drop), bottom: mix(bar.disc.bottom, circle.bottom, drop) },
+    /* 칸 그림이 놓이는 구간(왼쪽 끝 ~ 하단바 오른쪽 끝, 안쪽 여백 pad) — 모이면 칸이 좁혀진다. p 0 이면 셸 하단바의 칸과 같다 */
+    cells: { left: leftEdge + pad, right: Math.max(leftEdge + pad, barRight - pad) },
+    /* resting selection height and uniform glyph scale of the live rail */
+    selection: bar.layout.selection,
+    glyph: bar.layout.glyph,
     /* 0..1 — 칸 그림 · 선택판의 보이는 정도 */
     others: 1 - seg(p, 0, 0.45),
     lens: 1 - seg(p, 0, 0.3),
@@ -347,13 +401,6 @@ export const DOCK_SETTLE = {
 } as const;
 
 export const settleMs = (steps: readonly { ms: number }[]): number => steps.reduce((s, x) => s + x.ms, 0);
-
-/** Increase the glass diameter around the reserved center, including the Coach sheet origin. */
-export function dockPaintedDisc(disc: { left: number; bottom: number; size: number }) {
-  'worklet';
-  const extra = (DOCK.paintedButton - DOCK.button) / 2;
-  return { left: disc.left - extra, bottom: disc.bottom - extra, size: disc.size + 2 * extra };
-}
 
 /** Rubber-band the vector from the fixed hit center. Distance approaches five points. */
 export function dockFingerPull(dx: number, dy: number) {
@@ -429,9 +476,11 @@ export function dockMorphTarget(from: DockPresentation, to: DockPresentation): 0
  * S 를 누르는 자리 — 늘 도착할 모양(goal)의 자리. 접고 펴는 동안 움직이는 S 를 따라가면, 돌아올 때 동그라미 자리(영상 비교 칸)에서 하단바 옆으로
  * 가는 S 가 탭 칸 위를 지나며 탭 누름을 가로챌 수 있다(R2.1). 도착할 자리는 하단바 옆(또는 위)이라 칸과 겹치지 않는다.
  */
-export function dockHitFrame(goal: 0 | 1, g: DockGeometry) {
+export function dockHitFrame(goal: 0 | 1, g: DockGeometry, k = 0) {
   'worklet';
-  return dockFrame(goal, g).disc;
+  /* Bar: the whole painted disc (compacts with the rail). Circle: the stable 52 pt cell inside the 56 pt disc. */
+  if (goal === 1) return { left: g.circleLeft, bottom: g.circleBottom, size: DOCK.button };
+  return dockBarFrames(g, k).disc;
 }
 
 /**
@@ -449,19 +498,20 @@ export type DockPress = { kind: 'coach' } | { kind: 'tab'; index: number } | { k
  * - 하단바가 보이는데 막대 칸 안이면 그 칸(index — 셸이 탭 누름처럼 처리),
  * - 그 밖(옛 자리 · 숨김)은 아무 일도 하지 않는다.
  */
-export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8): DockPress {
+export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0): DockPress {
   if (shown === 'hidden') return { kind: 'none' };
   /* 하단바 칸이 먼저 — S 가 하단바 바로 옆(8pt)이라, 그 사이에서 S 의 여유(slop)가 막대 끝 칸을 먹지 않게 */
   if (shown === 'bar' && tabCount > 0) {
-    const barTop = winH - g.barBottom - DOCK.barHeight;
-    if (pt.y >= barTop && pt.y <= barTop + DOCK.barHeight && pt.x >= g.left && pt.x <= g.left + g.barWidth) {
-      /* tab-bar.tsx 와 같은 칸 나눔 — 안쪽 여백 4pt 를 뺀 폭을 칸 수로 */
-      const cell = (g.barWidth - 8) / tabCount;
-      const index = Math.min(tabCount - 1, Math.max(0, Math.floor((pt.x - g.left - 4) / cell)));
+    const bar = dockBarFrames({ ...g, tabs: tabCount }, k);
+    const barTop = winH - bar.rail.bottom - bar.rail.height;
+    if (pt.y >= barTop && pt.y <= barTop + bar.rail.height && pt.x >= bar.rail.left && pt.x <= bar.rail.left + bar.rail.width) {
+      /* tab-bar.tsx 와 같은 칸 나눔 — 안쪽 여백(pad)을 뺀 폭을 칸 수로 */
+      const cell = bar.layout.cell;
+      const index = Math.min(tabCount - 1, Math.max(0, Math.floor((pt.x - bar.rail.left - bar.layout.pad) / Math.max(1, cell))));
       return { kind: 'tab', index };
     }
   }
-  const d = dockHitFrame(shown === 'circle' ? 1 : 0, g);
+  const d = dockHitFrame(shown === 'circle' ? 1 : 0, g, k);
   const top = winH - d.bottom - d.size;
   if (pt.x >= d.left - slop && pt.x <= d.left + d.size + slop && pt.y >= top - slop && pt.y <= top + d.size + slop) return { kind: 'coach' };
   return { kind: 'none' };

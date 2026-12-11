@@ -1,15 +1,34 @@
 import * as Haptics from 'expo-haptics';
 import { emitRetap } from './tab-pager';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
 import Animated, { Easing, Extrapolation, interpolate, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
 import { glassTapPulse } from './glass-feedback';
-import { TAB_MOTION, compactBarScale, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
+import { sinkerBarCompact } from './tab-bar-compact';
+import { ICON_BAR, TAB_MOTION, iconBarHoldGrowth, iconBarLayout, iconBarLensCenter, iconBarPaintedBottom, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
+
+/** Sinker rail centerline inside its 62 pt box. */
+const ICON_MID = ICON_BAR.painted / 2;
+
+/** Reduce Transparency switches the Sinker rail to the same solid material as the Coach disc. */
+function useReduceTransparency(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => live && setOn(v));
+    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setOn);
+    return () => {
+      live = false;
+      sub.remove();
+    };
+  }, []);
+  return on;
+}
 
 /**
  * 앱 아래 탭 막대 — 2026-10-25 App Store 참고 영상의 잡기·끌기·놓기를 따른다. 바닥에서 떠 있는 둥근 유리 알약(양옆 20 · 칸 52 · 알약 62 · 밑 틈은 홈 막대 자리에
@@ -123,7 +142,7 @@ const PAD = TAB_MOTION.pillPadding;
  * 탭 막대가 화면 바닥에서 가리는 높이 = 알약 윗변까지(2026-10-26 아이폰 레이아웃 점검). 알약 60(칸 52 + 위아래 4) + 밑 틈(홈 막대 자리 − 13, 12 보다 좁지 않게).
  * 홈 막대 34(노치 아이폰) 81 · 홈 단추 아이폰(SE 꼴, 0) 72. 탭 위 본문은 이만큼 + 여유를 비운다 — 앱 ScrollView 는 바닥 안전 영역을 저절로 더하지 않는다
  * (RN contentInsetAdjustmentBehavior 기본 never). 예전엔 49 + 24 = 73 만 비워 노치 아이폰에서 끝 8pt 가 막대 밑에 깔렸다.
- * 웹 globals.css 'Expo 앱 탭'의 --tab-bar-top 도 같은 식이다 — 하나를 바꾸면 둘 다.
+ * 웹 globals.css 'Expo 앱 탭'의 --tab-bar-top 은 2026-12-10 부터 싱커 아이콘 하단바 iconBarOcclusion(tab-bar-motion.ts)을 따른다 — 그 식을 바꾸면 둘 다.
  */
 export function tabBarOcclusion(insetBottom: number): number {
   return Math.max(insetBottom - 13, 12) + ITEM_H + PAD * 2;
@@ -156,7 +175,9 @@ export type TabAccent = { light: string; navy: string };
 
 export function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: string, accent?: TabAccent, more = 0) {
   /*
-   * rim = 유리 가장자리 빛(위는 밝게 · 아래는 옅게), tint = 진짜 유리에 얹는 색, lensRim = 렌즈 캡슐의 빛.
+   * rim = 유리 가장자리 빛(위는 밝게 · 아래는 옅게), tint = 진짜 유리에 얹는 색, lensRim = 렌즈 캡슐의 빛,
+   * touchGlow = 싱커 아이콘 하단바를 누르고 있는 동안 막대 전체에 얹는 옅은 빛(참고 영상: 막대 밝기 26 → 40).
+   * lensEdge · lensTint = 누르고 있는 맑은 렌즈의 가장자리 · 색. 라이트에서는 맑은 유리가 밝은 바탕에서 흰 판이 되어 옅은 어두운 색을 얹어 투명하게 맞춘다(2026-12-11 시뮬레이터 측정: 255 → 213, 막대 212).
    * tint · base 는 2026-10-20 김민 "뒤가 너무 비쳐 하단바가 잘 안 보인다"로 진하게(tint 0.3 → 0.5~0.58, base +0.04~0.06)
    */
   if (theme === 'dark')
@@ -164,20 +185,20 @@ export function tabColors(theme: 'light' | 'dark' | 'navy', sky: string, muted: 
       base: `rgba(28,28,30,${0.93 + more / 2})`, edge: 'rgba(255,255,255,0.18)', lens: 'rgba(255,255,255,0.16)', on: '#ffffff', off: 'rgba(255,255,255,0.62)', shadow: '#000000',
       tint: `rgba(0,0,0,${0.5 + more})`, rim: 'inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.06), inset 0 0 0 0.5px rgba(255,255,255,0.16)',
       lensRim: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 8px rgba(0,0,0,0.35)', drop: 0.55,
-      glassRim: 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.22), 0 8px 22px rgba(0,0,0,0.45)',
+      glassRim: 'inset 0 1px 1px rgba(255,255,255,0.55), inset 0 0 0 1px rgba(255,255,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(255,255,255,0.06)', lensEdge: 'inset 0 0 0 1.5px rgba(255,255,255,0.14)' as string | undefined, lensTint: undefined as string | undefined,
     };
   if (theme === 'navy')
     return {
       base: `rgba(20,29,43,${0.94 + more / 2})`, edge: 'rgba(180,205,240,0.2)', lens: 'rgba(200,220,255,0.16)', on: accent?.navy ?? '#7dd3fc', off: 'rgba(200,220,255,0.6)', shadow: '#030812',
       tint: `rgba(14,30,60,${0.58 + more})`, rim: 'inset 0 1px 0 rgba(200,225,255,0.3), inset 0 -1px 0 rgba(200,225,255,0.06), inset 0 0 0 0.5px rgba(200,225,255,0.16)',
       lensRim: 'inset 0 1px 0 rgba(220,235,255,0.25), 0 2px 8px rgba(0,0,0,0.35)', drop: 0.55,
-      glassRim: 'inset 0 1px 1px rgba(220,235,255,0.55), inset 0 0 0 1px rgba(200,225,255,0.22), 0 8px 22px rgba(0,0,0,0.45)',
+      glassRim: 'inset 0 1px 1px rgba(220,235,255,0.55), inset 0 0 0 1px rgba(200,225,255,0.22), 0 8px 22px rgba(0,0,0,0.45)', touchGlow: 'rgba(210,228,255,0.06)', lensEdge: 'inset 0 0 0 1.5px rgba(215,230,255,0.14)' as string | undefined, lensTint: undefined as string | undefined,
     };
   return {
     base: `rgba(255,255,255,${0.92 + more / 2})`, edge: 'rgba(255,255,255,0.9)', lens: 'rgba(120,130,150,0.16)', on: accent?.light ?? sky, off: '#26262a', shadow: '#141e32',
     tint: `rgba(255,255,255,${0.55 + more})`, rim: 'inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(255,255,255,0.35), inset 0 0 0 0.5px rgba(255,255,255,0.6)',
     lensRim: 'inset 0 1px 0 rgba(255,255,255,0.7), 0 1px 4px rgba(20,30,50,0.1)', drop: 0.3,
-    glassRim: 'inset 0 1px 1px rgba(255,255,255,0.95), inset 0 -1px 1px rgba(255,255,255,0.5), inset 0 0 0 1px rgba(255,255,255,0.6), 0 6px 18px rgba(20,30,50,0.18)',
+    glassRim: 'inset 0 1px 1px rgba(255,255,255,0.95), inset 0 -1px 1px rgba(255,255,255,0.5), inset 0 0 0 1px rgba(255,255,255,0.6), 0 6px 18px rgba(20,30,50,0.18)', touchGlow: 'rgba(255,255,255,0.12)', lensEdge: undefined as string | undefined, lensTint: 'rgba(20,30,50,0.26)' as string | undefined,
   };
 }
 
@@ -225,9 +246,15 @@ export function TabBar({
   const theme = useTheme();
   const inset = useSafeAreaInsets();
   const col = tabColors(theme, c.sky, c.muted, accent, frosted ? 0.06 : 0);
-  const glass = isLiquidGlassAvailable();
-  /* 홈 막대 자리에 13 걸쳐(밖에서는 12 보다 좁지 않게) — 웹 --tab-bar-gap */
-  const gap = Math.max(inset.bottom - 13, 12) + (compact === undefined ? 0 : TAB_MOTION.bottomRaise);
+  const iconOnly = compact !== undefined;
+  const reduceTransparency = useReduceTransparency();
+  /* Sinker rail: Reduce Transparency uses the accessible solid fallback (same as the Coach disc) */
+  const glass = isLiquidGlassAvailable() && !(iconOnly && reduceTransparency);
+  /*
+   * 홈 막대 자리에 13 걸쳐(밖에서는 12 보다 좁지 않게) — 웹 --tab-bar-gap.
+   * Sinker rail: positioned by its painted lower edge (raise counted once in iconBarPaintedBottom).
+   */
+  const gap = iconOnly ? iconBarPaintedBottom(inset.bottom) : Math.max(inset.bottom - 13, 12);
   const index = Math.max(0, tabs.findIndex((t) => t.href === active));
   const showLens = tabs.some((t) => t.href === active);
   /*
@@ -240,14 +267,22 @@ export function TabBar({
   );
   const cell = width > 0 ? (width - PAD * 2) / Math.max(1, tabs.length) : 0;
   const reduce = useReducedMotion();
-  const iconOnly = compact !== undefined;
-  const barScale = useSharedValue(1);
   const rebound = useSharedValue(1);
+  /*
+   * Sinker rail compaction (SINKER-TAB-GLASS r1): one shared progress for the rail and the Coach disc. Only the glass frame
+   * reshapes; glyphs move with their cells and scale uniformly. Other bars keep a local, always-expanded value.
+   */
+  const localCompact = useSharedValue(0);
+  const cp = iconOnly ? sinkerBarCompact : localCompact;
   useEffect(() => {
-    const target = compact ? compactBarScale(cell) : 1;
-    barScale.set(reduce ? target : withSpring(target, TAB_MOTION.compactSpring));
-  }, [compact, cell, reduce, barScale]);
-  const scaleStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: barScale.value }] }));
+    if (!iconOnly) return;
+    const target = compact ? 1 : 0;
+    sinkerBarCompact.set(reduce ? target : withSpring(target, TAB_MOTION.compactSpring));
+  }, [iconOnly, compact, reduce]);
+  /* Row width that holds the rail, the visible gap and the Coach disc (trail = disc + gap when Coach sits beside the rail) */
+  const line = width + trail;
+  const beside = trail > 0;
+  const count = tabs.length;
   /* 갈아타기 진행(0 = 옛 막대 자리를 덮은 알약에 고른 탭 하나, 1 = 다 펴짐) */
   const open = useSharedValue(enter && !reduce ? 0 : 1);
   useEffect(() => {
@@ -354,10 +389,14 @@ export function TabBar({
     now.onPress(now.tabs[i]);
   };
   // 한 투명 입력 면이 터치 시작부터 끝까지 소유한다. Pan/Pressable 경합이나 시간 기반 입력 차단을 두지 않는다.
+  /*
+   * cell = laid-out cell (menu or width changes cancel the contact). vcell = the visible cell when the finger landed.
+   * The Sinker rail freezes its compact mapping at touch-down, so hit testing stays consistent if the rail expands mid-gesture.
+   */
   const contact = useRef<{
-    keys: string; cell: number; count: number; hrefs: string[];
+    keys: string; cell: number; vcell: number; vheight: number; count: number; hrefs: string[];
     pageX: number; pageY: number; startX: number; startY: number;
-    scale: number; offset: number; moved: boolean; lastX: number; lastAt: number; startAt: number;
+    offset: number; moved: boolean; lastX: number; lastAt: number; startAt: number;
   } | null>(null);
   const tick = () => void Haptics.selectionAsync();
   /* 기본 인자에 함수 부름을 두면 React 컴파일러가 TabBar 전체를 건너뛰어(부를 때마다 막대 전체를 다시 그림) 안에서 고른다 */
@@ -380,34 +419,39 @@ export function TabBar({
      * 시작 알림의 touches 가 그와 다르면 그 탭을 통째로 버렸다(2026-12-08 QA — 0ms 탭은 안 먹고 100ms 넘게 누르면 됐다)
      */
     if (e.touches.length > 1 || cell <= 0 || tabs.length === 0) return;
-    const target = tabIndexAt(e.locationX, cell, tabs.length);
-    if (target < 0) return;
+    /* Sinker rail: the surface covers the visible rail, and its cells start after the selection inset */
+    const visible = iconOnly ? iconBarLayout(line, count, beside, cp.get()) : null;
+    const vcell = visible ? visible.cell : cell;
+    const x = visible ? e.locationX - visible.pad : e.locationX;
+    const target = tabIndexAt(x, vcell, tabs.length);
+    if (target < 0 || vcell <= 0) return;
     if (pendingTimer.current) clearTimeout(pendingTimer.current);
     pending.current = null;
     contact.current = {
-      scale: iconOnly ? barScale.get() : 1, keys, cell, count: tabs.length, hrefs: tabs.map(t => t.href),
+      keys, cell, vcell, vheight: visible ? visible.railHeight : TAB_MOTION.height, count: tabs.length, hrefs: tabs.map(t => t.href),
       pageX: e.pageX, pageY: e.pageY,
-      startX: e.locationX, startY: e.locationY,
-      offset: e.locationX - (target + 0.5) * cell,
+      startX: x, startY: e.locationY,
+      offset: x - (target + 0.5) * vcell,
       moved: false, lastX: e.pageX, lastAt: e.timestamp, startAt: e.timestamp,
     };
     setTouching(true);
     setPreview(target);
     pos.set(reduce ? target : withSpring(target, POS_SPRING));
-    lift.set(reduce ? 0 : withTiming(1, { duration: TAB_MOTION.liftDuration }));
+    /* Reduce Motion: show the held lens at once (no lift animation, no bounce) */
+    lift.set(reduce ? (iconOnly ? 1 : 0) : withTiming(1, { duration: TAB_MOTION.liftDuration }));
     shown.set(1);
-    setLensGlass(!reduce);
+    setLensGlass(!reduce || iconOnly);
   };
   const moveTouch = (event: GestureResponderEvent) => {
     const current = contact.current;
     if (!current) return;
     const e = event.nativeEvent;
     if (e.touches.length !== 1 || current.keys !== keys || current.cell !== cell) return resetTouch();
-    const x = current.startX + (e.pageX - current.pageX) / current.scale;
+    const x = current.startX + e.pageX - current.pageX;
     const y = current.startY + e.pageY - current.pageY;
     if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < TAB_MOTION.dragThreshold) return;
     current.moved = true;
-    const next = tabDragPosition(x, current.offset, current.cell, current.count);
+    const next = tabDragPosition(x, current.offset, current.vcell, current.count);
     pos.set(reduce || !iconOnly ? next : withSpring(next, TAB_MOTION.followSpring));
     if (!reduce) {
       const yOffset = Math.max(-10, Math.min(10, (y - current.startY) * 0.18));
@@ -428,11 +472,11 @@ export function TabBar({
     if (!current) return;
     const e = event.nativeEvent;
     if (current.keys !== keys || current.cell !== cell) return resetTouch();
-    const x = current.startX + (e.pageX - current.pageX) / current.scale;
+    const x = current.startX + e.pageX - current.pageX;
     const y = current.startY + e.pageY - current.pageY;
     const dragged = current.moved || Math.hypot(x - current.startX, y - current.startY) >= TAB_MOTION.dragThreshold;
-    const position = dragged ? tabDragPosition(x, current.offset, current.cell, current.count) : tabIndexAt(x, current.cell, current.count);
-    const target = tabReleaseIndex(x, y, position, current.cell, current.count);
+    const position = dragged ? tabDragPosition(x, current.offset, current.vcell, current.count) : tabIndexAt(x, current.vcell, current.count);
+    const target = tabReleaseIndex(x, y, position, current.vcell, current.count, current.vheight);
     resetTouch(target >= 0 ? target : mirror.current.committed);
     if (target < 0) return;
     if (!dragged && target !== mirror.current.committed) tick();
@@ -452,7 +496,7 @@ export function TabBar({
     const still =
       !!current && Math.hypot(event.nativeEvent.pageX - current.pageX, event.nativeEvent.pageY - current.pageY) <= 3;
     if (!current || current.moved || !quick || !still || current.keys !== keys || current.cell !== cell) return resetTouch();
-    const target = tabIndexAt(current.startX, current.cell, current.count);
+    const target = tabIndexAt(current.startX, current.vcell, current.count);
     resetTouch(target >= 0 ? target : mirror.current.committed);
     if (target < 0) return;
     if (target !== mirror.current.committed) tick();
@@ -472,6 +516,52 @@ export function TabBar({
     opacity: shown.value * (1 - lift.value) * interpolate(open.value, [0.7, 1], [0, 1], Extrapolation.CLAMP),
     transform: [{ translateX: pos.value * cell }, { scaleX: 1 + (1 - rebound.value) * 0.65 }, { scaleY: rebound.value }],
   }));
+
+  /*
+   * Sinker rail (SINKER-TAB-GLASS r1). Every frame comes from iconBarLayout, which the Coach disc also uses.
+   * Painted glass frame: compacts toward Coach and grows slightly while a tab is held (mostly away from Coach).
+   */
+  const railStyle = useAnimatedStyle(() => {
+    const g = iconBarLayout(line, count, beside, cp.value);
+    const grow = iconBarHoldGrowth(lift.value);
+    const lead = grow.lead * g.scaleY;
+    const trailGrow = (beside ? grow.trail : grow.lead) * g.scaleY;
+    const h = g.railHeight + grow.y * g.scaleY;
+    return { left: g.railLeft - lead, width: g.railWidth + lead + trailGrow, top: ICON_MID - h / 2, height: h };
+  });
+  /* Resting selection: the tab cell's width, equal insets, rounded ends from its own height */
+  const iconLensStyle = useAnimatedStyle(() => {
+    const g = iconBarLayout(line, count, beside, cp.value);
+    return {
+      left: g.railLeft + g.pad + pos.value * g.cell,
+      top: ICON_MID - g.selection / 2,
+      width: g.cell,
+      height: g.selection,
+      opacity: shown.value * (1 - lift.value) * interpolate(open.value, [0.7, 1], [0, 1], Extrapolation.CLAMP),
+      transform: [{ scaleX: 1 + (1 - rebound.value) * 0.65 }, { scaleY: rebound.value }],
+    };
+  });
+  const touchGlowStyle = useAnimatedStyle(() => ({ opacity: lift.value * shown.value }));
+  /* The rim is a plain layer drawn above all glass in the container: hide it while held so it never runs across the lens */
+  const rimStyle = useAnimatedStyle(() => ({ opacity: 1 - lift.value * shown.value }));
+  /* Held lens: one clear glass capsule, about 1.23 x 1.30 of the resting selection, centered on the rail midline */
+  const iconGlassLensStyle = useAnimatedStyle(() => {
+    const g = iconBarLayout(line, count, beside, cp.value);
+    const w = g.cell * (1 + (ICON_BAR.holdLiftX - 1 + 0.06 * speed.value) * lift.value);
+    const h = g.selection * (1 + (ICON_BAR.holdLiftY - 1 - 0.06 * speed.value) * lift.value);
+    const cx = iconBarLensCenter(g, pos.value, w, beside);
+    return { left: cx - w / 2, top: ICON_MID - h / 2 + dragY.value, width: w, height: h };
+  });
+  /* Touch surface: the visible rail, plus half of the gap toward Coach (Coach's hit slop takes the other half) */
+  const iconSurfaceStyle = useAnimatedStyle(() => {
+    const g = iconBarLayout(line, count, beside, cp.value);
+    return {
+      left: g.railLeft,
+      width: g.railWidth + (beside ? ICON_BAR.coachGap / 2 : 0),
+      top: ICON_MID - g.railHeight / 2,
+      height: g.railHeight,
+    };
+  });
 
   /* 갈아타기 — 알약 판은 옛 막대 자리(← 자리까지) → 가운데로 오므라듦 → 제자리, ← 는 펴질 때 옆에서 나온다 */
   const bgStyle = useAnimatedStyle(() => {
@@ -506,7 +596,7 @@ export function TabBar({
   const body = (
     <>
       {cell > 0 ? (
-        <Animated.View pointerEvents="none" style={[styles.lens, iconOnly && styles.iconLens, { width: cell, backgroundColor: col.lens, boxShadow: col.lensRim }, lensStyle]} />
+        <Animated.View pointerEvents="none" style={[styles.lens, { width: cell, backgroundColor: col.lens, boxShadow: col.lensRim }, lensStyle]} />
       ) : null}
       {tabs.map((t, k) => {
         const on = active === t.href;
@@ -525,10 +615,10 @@ export function TabBar({
               choose(t.href, true);
             }}
             /* 첫 설정 전(setup)은 칸째 흐리게. 베타 잠금은 TabFace 가 아이콘 · 이름만 흐리고 자물쇠는 또렷이 */
-            style={[styles.item, iconOnly && { paddingTop: 0 }, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
+            style={[styles.item, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
           >
             <Morph open={open} on={on} shift={mid - (PAD + cell * (k + 0.5))}>
-              <TabFace iconOnly={iconOnly} rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
+              <TabFace iconOnly={false} rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
             </Morph>
           </Pressable>
         );
@@ -537,6 +627,103 @@ export function TabBar({
   );
 
   const row = <View style={styles.row}>{body}</View>;
+
+  /* Physical touches: one transparent surface owns the contact (shared by both layouts) */
+  const responder = {
+    onStartShouldSetResponder: () => cell > 0 && tabs.length > 0,
+    onResponderGrant: startTouch,
+    onResponderStart: (e: GestureResponderEvent) => { if (e.nativeEvent.touches.length > 1) resetTouch(); },
+    onResponderMove: moveTouch,
+    onResponderRelease: releaseTouch,
+    onResponderTerminate: cancelTouch,
+    onResponderTerminationRequest: () => false,
+  };
+
+  if (iconOnly) {
+    /* Reduce Transparency: the accessible solid face the Coach disc uses */
+    const railFace = reduceTransparency ? (
+      <View style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: c.card, borderColor: c.lineStrong, borderWidth: 1 }]} />
+    ) : glass ? (
+      <GlassView glassEffectStyle="regular" tintColor={theme === 'light' ? 'rgba(246,249,255,0.20)' : 'rgba(17,28,40,0.24)'} colorScheme={theme === 'light' ? 'light' : 'dark'} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />
+    ) : (
+      <View style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: col.base, borderColor: col.edge, borderWidth: 1 }]} />
+    );
+    return (
+      <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: gap, paddingLeft: Math.max(20, inset.left), paddingRight: Math.max(20, inset.right) }]}>
+        <View pointerEvents="box-none" style={styles.line}>
+          {/*
+           * Layers: rail drop shadow -> one glass container [rail glass + held clear lens, rendered together as one glass system, then the
+           * plain layers on top of all glass: rim light (faded out while held, so it never crosses the lens), touch veil, resting
+           * selection] -> tab artwork -> touch surface. Artwork stays above the lens so glyphs are never distorted.
+           * The container is needed: a clear GlassView stacked on another GlassView renders as a flat gray pill (no refraction).
+           */}
+          <View style={styles.iconBox} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            <Animated.View pointerEvents="none" style={[styles.iconPiece, { boxShadow: shadowCss }, railStyle]} />
+            <GlassContainer spacing={0} pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Animated.View pointerEvents="none" style={[styles.iconPiece, railStyle]}>
+              {railFace}
+              {reduceTransparency ? null : <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 999, boxShadow: col.rim }, rimStyle]} />}
+              {/* While a tab is held the whole bar lights up slightly, as interactive glass does (reference: rail luma 26 -> 40) */}
+              <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: col.touchGlow }, touchGlowStyle]} />
+            </Animated.View>
+            {cell > 0 ? (
+              /* Resting selection: a flat tinted pill with a soft edge and no bevel highlight (reference rest frame) */
+              <Animated.View pointerEvents="none" style={[styles.iconPiece, { backgroundColor: col.lens }, iconLensStyle]} />
+            ) : null}
+            {cell > 0 ? (
+              <Animated.View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[styles.iconPiece, glass && lensGlass && col.lensEdge ? { boxShadow: col.lensEdge } : null, iconGlassLensStyle, !glass && fallbackLensStyle]}
+              >
+                {glass ? (
+                  <GlassView
+                    glassEffectStyle={{ style: lensGlass ? 'clear' : 'none', animate: !reduce, animationDuration: 0.14 }}
+                    isInteractive={false}
+                    tintColor={col.lensTint}
+                    colorScheme={theme === 'light' ? 'light' : 'dark'}
+                    style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
+                  />
+                ) : (
+                  <View style={[StyleSheet.absoluteFill, { borderRadius: 999, backgroundColor: col.lens, borderWidth: 1, borderColor: col.edge }]} />
+                )}
+              </Animated.View>
+            ) : null}
+            </GlassContainer>
+            {cell > 0
+              ? tabs.map((t, k) => {
+                  const on = active === t.href;
+                  return (
+                    <IconCell key={t.href} k={k} line={line} count={count} beside={beside} cp={cp}>
+                      <Pressable
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={t.locked ? `${t.label}, ${t.lockReason === 'beta' ? '준비 중' : '설정 전'}` : t.label}
+                        accessibilityHint={t.lockReason === 'beta' ? '아직 열리지 않은 기능이에요. 누르면 안내가 나와요.' : undefined}
+                        onPress={() => {
+                          // 물리 터치는 위의 입력 면, VoiceOver/키보드는 이 버튼으로 처리한다.
+                          if (!on) tick();
+                          setPreview(k);
+                          pos.set(reduce ? k : withSpring(k, POS_SPRING));
+                          choose(t.href, true);
+                        }}
+                        style={[styles.iconHit, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
+                      >
+                        <TabFace iconOnly rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
+                      </Pressable>
+                    </IconCell>
+                  );
+                })
+              : null}
+            <Animated.View testID="tab-bar-touch-surface" accessible={false} collapsable={false} style={[styles.iconPiece, { zIndex: 4 }, iconSurfaceStyle]} {...responder} />
+          </View>
+          {/* AI 코치 S 자리 — S 는 코치 층(coach/dock.tsx)이 이 칸 위에 그린다. 줄의 사이(8)를 빼고 62 */}
+          {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: gap, paddingLeft: Math.max(20, inset.left), paddingRight: Math.max(20, inset.right) }]}>
@@ -556,13 +743,13 @@ export function TabBar({
             </Pressable>
           </Animated.View>
         ) : null}
-        <Animated.View style={[styles.shadow, iconOnly && scaleStyle]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+        <Animated.View style={styles.shadow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
           {/*
            * 층 차례(밑에서 위로): 유리 판 → 잡은 렌즈 → 아이콘 줄 → 투명 입력 면.
            * 아이콘을 유리 위에 두어 과도한 굴절로 글자가 찌그러지지 않게 한다.
            * 떠 있는 겹 그림자(접촉 · 가까운 · 먼 그림자)는 판에 — 갈아탈 때 판과 같이 오므라든다.
            */}
-          <Animated.View pointerEvents="none" style={[styles.bg, iconOnly && styles.iconGlass, { boxShadow: shadowCss }, bgStyle]}>
+          <Animated.View pointerEvents="none" style={[styles.bg, { boxShadow: shadowCss }, bgStyle]}>
             {glassFace}
           </Animated.View>
           <View style={[styles.pill, { zIndex: 2 }]}>{row}</View>
@@ -574,7 +761,6 @@ export function TabBar({
               importantForAccessibility="no-hide-descendants"
               style={[
                 styles.glassLens,
-                iconOnly && styles.iconDragLens,
                 { width: cell, zIndex: 1 },
                 lensGlass && { boxShadow: col.glassRim },
                 glassLensStyle,
@@ -593,21 +779,8 @@ export function TabBar({
               )}
             </Animated.View>
           ) : null}
-          <View
-            testID="tab-bar-touch-surface"
-            accessible={false}
-            collapsable={false}
-            style={styles.touchSurface}
-            onStartShouldSetResponder={() => cell > 0 && tabs.length > 0}
-            onResponderGrant={startTouch}
-            onResponderStart={(e) => { if (e.nativeEvent.touches.length > 1) resetTouch(); }}
-            onResponderMove={moveTouch}
-            onResponderRelease={releaseTouch}
-            onResponderTerminate={cancelTouch}
-            onResponderTerminationRequest={() => false}
-          />
+          <View testID="tab-bar-touch-surface" accessible={false} collapsable={false} style={styles.touchSurface} {...responder} />
         </Animated.View>
-        {/* AI 코치 S 자리 — S 는 코치 층(coach/dock.tsx)이 이 칸 위에 그린다. 줄의 사이(8)를 빼고 52 */}
         {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
       </View>
     </View>
@@ -622,9 +795,10 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', width: '100%', maxWidth: LINE_MAX, gap: BACK_GAP },
   shadow: { flex: 1, borderRadius: 999 },
   bg: { position: 'absolute', top: 0, bottom: 0, borderRadius: 999 },
-  iconGlass: { top: TAB_MOTION.iconBarGlassInsetY, bottom: TAB_MOTION.iconBarGlassInsetY },
-  iconLens: { top: TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
-  iconDragLens: { top: PAD + TAB_MOTION.iconGlassInsetY, height: ITEM_H - 2 * TAB_MOTION.iconGlassInsetY },
+  /* Sinker rail: a 62 pt box; painted pieces are positioned per frame from iconBarLayout */
+  iconBox: { flex: 1, height: ICON_BAR.painted },
+  iconPiece: { position: 'absolute', borderRadius: 999 },
+  iconHit: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   back: { width: BACK, height: BACK, borderRadius: 999 },
   backHit: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   pill: { flexDirection: 'row', padding: PAD, borderRadius: 999 },
@@ -636,6 +810,23 @@ const styles = StyleSheet.create({
   label: { fontSize: 11 },
   face: { alignItems: 'center', justifyContent: 'center', gap: 2 },
 });
+
+/**
+ * One Sinker rail cell: its frame follows the shared layout, and the artwork scales uniformly (26 pt -> 24 pt when compact),
+ * so glyphs keep their width-to-height ratio in every state.
+ */
+function IconCell({ k, line, count, beside, cp, children }: { k: number; line: number; count: number; beside: boolean; cp: SharedValue<number>; children: ReactNode }) {
+  const frame = useAnimatedStyle(() => {
+    const g = iconBarLayout(line, count, beside, cp.value);
+    return { left: g.railLeft + g.pad + k * g.cell, top: ICON_MID - g.selection / 2, width: g.cell, height: g.selection };
+  });
+  const art = useAnimatedStyle(() => ({ transform: [{ scale: iconBarLayout(line, count, beside, cp.value).glyph }] }));
+  return (
+    <Animated.View style={[styles.iconPiece, { zIndex: 2 }, frame]}>
+      <Animated.View style={[{ flex: 1 }, art]}>{children}</Animated.View>
+    </Animated.View>
+  );
+}
 
 /** 선택 색만 교차한다. 렌즈 안에 복제된 가로 아이콘 띠를 두지 않는다. */
 function TabFace({ tab, i, preview, lift, rebound, iconOnly, onColor, offColor }: {

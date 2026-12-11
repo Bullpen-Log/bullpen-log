@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '~/shell/icon';
 import { MENU_ICON as ICON, useMenu, type MenuGroup } from '~/shell/menu-store';
 import { tabBarOcclusion, type ShellTab } from '~/shell/tab-bar';
+import { iconBarOcclusion } from '~/shell/tab-bar-motion';
 import { destinationOf, leaveTo, leaveWhenShown, openWebAfter } from '~/shell/web-nav';
 import { canOpen, isBetaView, noticeLocked, useRelease } from '~/shell/release';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
@@ -350,11 +351,12 @@ export default function MoreScreen() {
         {/*
           위는 시계 자리 + 12, 밑은 탭 막대가 실제로 가리는 높이 + 12 만큼 비운다 — 폴더가 그 사이에 들어가고 넘치면 안에서 굴린다.
           예전 밑 여백 '안전 영역 + 72' 는 홈 단추 아이폰(안전 영역 0)에서 막대 윗변(72)과 딱 붙었다.
+          싱커 아이콘 하단바(2026-12-10, 62pt · 4pt 올림)도 그 윗변 위 12pt 를 남긴다(iconBarOcclusion 은 윗변 + 2).
         */}
         <Pressable
           accessibilityLabel="메뉴 닫기"
           onPress={close}
-          style={[styles.scrim, { paddingTop: inset.top + 12, paddingBottom: tabBarOcclusion(inset.bottom) + 12 }]}
+          style={[styles.scrim, { paddingTop: inset.top + 12, paddingBottom: Math.max(tabBarOcclusion(inset.bottom) + 12, iconBarOcclusion(inset.bottom) + 10) }]}
         >
           {/* 폴더 안을 눌러도 닫히지 않게 — 안쪽 Pressable 이 누름을 먼저 받는다 */}
           <Animated.View

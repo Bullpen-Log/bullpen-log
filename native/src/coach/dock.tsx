@@ -24,6 +24,7 @@ import { LOCK_DIM } from '~/shell/locked';
 import { canOpen, pushOpen } from '~/shell/release';
 import { glassTapPulse } from '~/shell/glass-feedback';
 import { TAB_MOTION } from '~/shell/tab-bar-motion';
+import { sinkerBarCompact } from '~/shell/tab-bar-compact';
 import { TAB_GLYPH, tabColors } from '~/shell/tab-bar';
 import {
   DOCK,
@@ -35,7 +36,6 @@ import {
   dockDiscRect,
   dockDiscShape,
   dockFingerPull,
-  dockPaintedDisc,
   dockInnerScale,
   dockBase,
   dockFrame,
@@ -70,6 +70,10 @@ import { noteCoachLaunch, onCoachReceived, setCoachSourceProvider } from './surf
  */
 
 const AnimatedGlass = Animated.createAnimatedComponent(GlassView);
+/** S artwork drawn at the largest painted size (62 pt) and scaled down uniformly */
+const MARK = DOCK.barHeight;
+/** Ghost tab artwork box (glyph 26 pt centered) */
+const GHOST_ITEM = 44;
 const EASE = Easing.bezier(...DOCK_MOTION.ease);
 const EASE_OUT = Easing.out(Easing.quad);
 const EASE_IN_OUT = Easing.inOut(Easing.quad);
@@ -334,8 +338,8 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const sourceRect = useCallback(() => {
     const l = live.current;
     if (l.shown === 'hidden') return null;
-    const f = dockFrame(p.get(), { ...l.geo, circleLeft: cLeft.get(), circleBottom: cBottom.get() });
-    return dockDiscRect(dockPaintedDisc(f.disc), l.winH);
+    const f = dockFrame(p.get(), { ...l.geo, circleLeft: cLeft.get(), circleBottom: cBottom.get() }, sinkerBarCompact.get());
+    return dockDiscRect(f.disc, l.winH);
   }, [p, cLeft, cBottom]);
   useEffect(() => setCoachSourceProvider(sourceRect), [sourceRect]);
 
@@ -392,7 +396,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
   const press = (x: number, y: number) => {
     /* 좌표가 없는 누름(보조 기기 등)은 그대로 코치 */
     if (!Number.isFinite(x) || !Number.isFinite(y)) return void open();
-    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length);
+    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length, 8, sinkerBarCompact.get());
     if (hit.kind === 'coach') return void open();
     if (hit.kind === 'tab') {
       const t = shell.tabs[hit.index];
@@ -407,13 +411,15 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
    * 움직임 줄이기: 커지지 않고 가장자리만 잠깐 밝아진다.
    */
   const holding = useRef<'press' | 'hold' | null>(null);
+  /* Hit frame side (62 pt beside the rail, 52 pt as a circle) — the finger pull is measured from its center */
+  const hitSize = useRef<number>(DOCK.button);
   const finger = useRef({ x: 0, y: 0 });
   const suppressOpen = useRef(false);
   const touchStart = useRef({ x: 0, y: 0 });
   const trackFinger = (event: GestureResponderEvent) => {
     const e = event.nativeEvent;
     // The Pressable never deforms. Its local coordinates are stable while the glass moves.
-    finger.current = dockFingerPull(e.locationX - DOCK.button / 2, e.locationY - DOCK.button / 2);
+    finger.current = dockFingerPull(e.locationX - hitSize.current / 2, e.locationY - hitSize.current / 2);
     if (e.touches.length > 1 || Math.hypot(e.pageX - touchStart.current.x, e.pageY - touchStart.current.y) > 10) {
       suppressOpen.current = true;
     }
@@ -438,7 +444,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
     if (morphing || shown === 'hidden') return;
     holding.current = 'press';
     const { locationX, locationY } = event.nativeEvent;
-    finger.current = dockFingerPull(locationX - DOCK.button / 2, locationY - DOCK.button / 2);
+    finger.current = dockFingerPull(locationX - hitSize.current / 2, locationY - hitSize.current / 2);
     if (!reduceMotion) hs.set(withTiming(DOCK_HOLD.lift, { duration: DOCK_HOLD.liftMs, easing: EASE_OUT }));
   };
   const longPress = () => {
@@ -475,38 +481,49 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
 
   /* 그림자 · 가장자리 빛 · 유리 · 불투명 대체가 모두 이 한 모양(흔들림 squash · 길게 누르기 크기)을 쓴다 */
   const discStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
-    const d = dockDiscShape(dockPaintedDisc(f.disc), sq.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const d = dockDiscShape(f.disc, sq.value);
     return { left: d.left, bottom: d.bottom, width: d.width, height: d.height, transform: [...fingerTransform(pullX.value, pullY.value, pulse.value), { scale: hs.value }] };
   });
   /* S 그림 자리는 흔들리지 않는 기준 칸 — 바깥 겹(테두리)만 눌리고 부풀고, 안쪽 S 는 거의 그대로 서 있다(coach-mark.tsx) */
+  /*
+   * The S artwork stays isotropic (SINKER-TAB-GLASS r1): the frame only translates with the finger pull, the art scales
+   * uniformly with the painted disc (62 pt beside the rail, 55 pt compact, 56 pt circle), and only the outer glass ring
+   * takes the anisotropic stretch, tap pulse and squash. The inner S layer keeps a uniform scale.
+   */
   const markFrame = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
-    const d = dockPaintedDisc(f.disc);
-    return { left: d.left, bottom: d.bottom, width: d.size, height: d.size, transform: fingerTransform(pullX.value, pullY.value, pulse.value) };
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    const d = f.disc;
+    return { left: d.left, bottom: d.bottom, width: d.size, height: d.size, transform: [{ translateX: pullX.value }, { translateY: pullY.value }] };
+  });
+  const markScale = useAnimatedStyle(() => {
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    return { transform: [{ scale: f.disc.size / MARK }] };
   });
   const markOuter = useAnimatedStyle(() => {
-    const q = sq.value;
+    /* The squash is in screen points on the glass disc; the ring is drawn at MARK and scaled to the disc, so convert q into artwork points */
+    const size = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value).disc.size;
+    const q = (sq.value * MARK) / Math.max(1, size);
     const h = hs.value;
+    const stretch = fingerTransform(pullX.value, pullY.value, pulse.value).slice(2);
     return {
       transform: [
+        ...stretch,
         { translateX: q / 2 },
-        { scaleX: ((DOCK.paintedButton - q) / DOCK.paintedButton) * h },
-        { scaleY: ((DOCK.paintedButton + q * DOCK_SETTLE.bulge) / DOCK.paintedButton) * h },
+        { scaleX: ((MARK - q) / MARK) * h },
+        { scaleY: ((MARK + q * DOCK_SETTLE.bulge) / MARK) * h },
       ],
     };
   });
   const markInner = useAnimatedStyle(() => ({ transform: [{ scale: dockInnerScale(hs.value) }] }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: hl.value }));
   const capsuleStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
-    const remainingHeight = (f.capsule.height - DOCK.button) / (DOCK.barHeight - DOCK.button);
-    const inset = TAB_MOTION.iconBarGlassInsetY * remainingHeight;
-    return { left: f.capsule.left, bottom: f.capsule.bottom + inset, width: f.capsule.width, height: f.capsule.height - 2 * inset };
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
+    return { left: f.capsule.left, bottom: f.capsule.bottom, width: f.capsule.width, height: f.capsule.height };
   });
-  /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다) */
+  /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다). Beside the rail it is the painted disc. */
   const hitStyle = useAnimatedStyle(() => {
-    const d = dockHitFrame(goal.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value });
+    const d = dockHitFrame(goal.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value);
     return { left: d.left, bottom: d.bottom, width: d.size, height: d.size };
   });
   const markStyle = useAnimatedStyle(() => ({ opacity: glyphIn.value }));
@@ -548,12 +565,14 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
         </>
       ) : null}
       {morphing && tabs.length > 0 ? (
-        <GhostGlyphs tabs={tabs} chosen={chosen} p={p} geo={geo} cl={cLeft} cb={cBottom} lens={col.lens} lensRim={col.lensRim} on={col.on} off={col.off} />
+        <GhostGlyphs tabs={tabs} chosen={chosen} p={p} geo={geo} cl={cLeft} cb={cBottom} lens={col.lens} on={col.on} off={col.off} />
       ) : null}
       <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.center, markFrame]}>
         {/* S 표시(coach/coach-mark.tsx — 승인된 싱커 프리즘 유리 그림) — 진짜 유리 동그라미 위에 판이 꼭 맞게 얹힌다(가장자리 빛과 두 겹이 되지 않게) */}
-        <Animated.View style={markStyle}>
-          <CoachMark size={DOCK.paintedButton} outer={markOuter} inner={markInner} />
+        <Animated.View style={[StyleSheet.absoluteFill, styles.center, markStyle]}>
+          <Animated.View style={[styles.markArt, markScale]}>
+            <CoachMark size={MARK} outer={markOuter} inner={markInner} />
+          </Animated.View>
         </Animated.View>
         {/* 움직임 줄이기에서 길게 누르면 — 커지는 대신 가장자리만 잠깐 밝게 */}
         <Animated.View style={[styles.glow, { borderColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.55) }, glowStyle]} />
@@ -583,6 +602,9 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
           accessibilityRole="button"
           accessibilityLabel={dockLabel(unread, appLocale)}
           accessibilityHint={mine?.active === false ? dockHint(appLocale) : undefined}
+          onLayout={(e) => {
+            hitSize.current = e.nativeEvent.layout.width || DOCK.button;
+          }}
           onTouchStart={({ nativeEvent: e }) => {
             touchStart.current = { x: e.pageX, y: e.pageY };
             suppressOpen.current = e.touches.length > 1;
@@ -610,7 +632,7 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
  * 접히고 펴지는 동안 대신 그리는 칸 그림 · 선택판 — 셸 하단바와 같은 자리에 아이콘만 표시한다.
  * 손가락 · VoiceOver 는 받지 않는다(보이지 않는 칸이 눌리지 않게).
  */
-function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, lensRim, on, off }: {
+function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, on, off }: {
   tabs: DockTab[];
   chosen: number;
   p: SharedValue<number>;
@@ -618,42 +640,41 @@ function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, lensRim, on, off }: {
   cl: SharedValue<number>;
   cb: SharedValue<number>;
   lens: string;
-  lensRim: string;
   on: string;
   off: string;
 }) {
-  const cell = (geo.barWidth - 8) / Math.max(1, tabs.length);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
-      {chosen >= 0 ? <GhostLens k={chosen} n={tabs.length} p={p} geo={geo} cl={cl} cb={cb} color={lens} rim={lensRim} /> : null}
+      {chosen >= 0 ? <GhostLens k={chosen} n={tabs.length} p={p} geo={geo} cl={cl} cb={cb} color={lens} /> : null}
       {tabs.map((t, k) => (
-        <GhostTab key={t.href} tab={t} k={k} n={tabs.length} isChosen={k === chosen} cell={cell} p={p} geo={geo} cl={cl} cb={cb} color={k === chosen ? on : off} />
+        <GhostTab key={t.href} tab={t} k={k} n={tabs.length} isChosen={k === chosen} p={p} geo={geo} cl={cl} cb={cb} color={k === chosen ? on : off} />
       ))}
     </View>
   );
 }
 
-function GhostLens({ k, n, p, geo, cl, cb, color, rim }: { k: number; n: number; p: SharedValue<number>; geo: DockGeometry; cl: SharedValue<number>; cb: SharedValue<number>; color: string; rim: string }) {
+function GhostLens({ k, n, p, geo, cl, cb, color }: { k: number; n: number; p: SharedValue<number>; geo: DockGeometry; cl: SharedValue<number>; cb: SharedValue<number>; color: string }) {
   /* 선택판도 칸을 따라 좁혀지고 벌어진다(R4) */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value });
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
     const w = (f.cells.right - f.cells.left) / Math.max(1, n);
     return {
       opacity: f.lens,
       left: dockCellCenter(f.cells, k, n) - w / 2,
       width: w,
-      bottom: f.capsule.bottom + (f.capsule.height - TAB_MOTION.height) / 2 + TAB_MOTION.iconGlassInsetY,
+      height: f.selection,
+      bottom: f.capsule.bottom + (f.capsule.height - f.selection) / 2,
     };
   });
-  return <Animated.View style={[styles.ghostLens, { backgroundColor: color, boxShadow: rim }, style]} />;
+  /* Flat like the live resting selection (SINKER-TAB-GLASS r2: no bevel highlight, no drop shadow) */
+  return <Animated.View style={[styles.ghostLens, { backgroundColor: color }, style]} />;
 }
 
-function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
+function GhostTab({ tab, k, n, isChosen, p, geo, cl, cb, color }: {
   tab: DockTab;
   k: number;
   n: number;
   isChosen: boolean;
-  cell: number;
   p: SharedValue<number>;
   geo: DockGeometry;
   cl: SharedValue<number>;
@@ -665,20 +686,21 @@ function GhostTab({ tab, k, n, isChosen, cell, p, geo, cl, cb, color }: {
    * 고른 칸은 알약 가운데로 모인다. 크기는 셸 하단바와 같은 최소 비율까지만 줄인다
    */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value });
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
     const slot = dockCellCenter(f.cells, k, n);
     const center = isChosen ? mix(slot, f.capsule.left + f.capsule.width / 2, f.gather) : slot;
     const shown = isChosen ? f.chosen : f.others;
+    /* Same artwork frame as the live rail cell: centered on the capsule midline, uniform scale only */
     return {
       opacity: shown,
-      left: center - cell / 2,
-      bottom: f.capsule.bottom + (f.capsule.height - 52) / 2,
-      transform: [{ scale: mix(TAB_MOTION.compactMinScale, 1, shown) }],
+      left: center - GHOST_ITEM / 2,
+      bottom: f.capsule.bottom + (f.capsule.height - GHOST_ITEM) / 2,
+      transform: [{ scale: f.glyph * mix(TAB_MOTION.compactMinScale, 1, shown) }],
     };
   });
   const beta = tab.locked && tab.lockReason === 'beta';
   return (
-    <Animated.View style={[styles.ghostItem, { width: cell }, tab.locked && !beta && { opacity: 0.55 }, style]}>
+    <Animated.View style={[styles.ghostItem, tab.locked && !beta && { opacity: 0.55 }, style]}>
       <View style={beta ? { opacity: LOCK_DIM } : undefined}>
         <Icon name={TAB_GLYPH[tab.icon] ?? 'house'} size={26} color={color} filled={isChosen && !beta} />
       </View>
@@ -705,6 +727,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
-  ghostLens: { position: 'absolute', height: TAB_MOTION.height - 2 * TAB_MOTION.iconGlassInsetY, borderRadius: 999 },
-  ghostItem: { position: 'absolute', height: 52, alignItems: 'center', justifyContent: 'center' },
+  ghostLens: { position: 'absolute', borderRadius: 999 },
+  ghostItem: { position: 'absolute', width: GHOST_ITEM, height: GHOST_ITEM, alignItems: 'center', justifyContent: 'center' },
+  markArt: { width: MARK, height: MARK },
 });
