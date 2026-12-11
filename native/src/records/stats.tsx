@@ -1,8 +1,8 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, useReducedMotion } from 'react-native-reanimated';
 import type { RecordItem } from '@/lib/records/day-records';
-import type { ExerciseRange } from '@/lib/workout/exercise-range';
+import type { ExerciseRange, ExerciseRangeSet } from '@/lib/workout/exercise-range';
 import { RADIUS, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -15,10 +15,13 @@ import {
   korDay, periodLabel, recordsRange, spokenRange, statsOverview, tablePage, tableRowsPerPage, unbreakable,
   type LatestWorkout, type RecordsPeriod, type StatsOverview,
 } from './model';
+import { round1, toWeight } from '@/lib/units';
 import {
-  BAND_OPTIONS, buildStatsChart, compareOptions, EXERCISE_MODE_LABEL, exerciseModes, exerciseRanking, FREQUENCY_OPTIONS, groupOf, METRIC_GROUPS,
-  metricLabel, presentScopes, RECOVERY_OPTIONS, SCOPE_LABEL, secondaryControl, setDetail, spanText, validCompare, WORKLOAD_OPTIONS,
-  type Companion, type ExerciseRank, type SessionScope, type StatsChart, type StatsChoice, type StatsKey, type Units,
+  BAND_OPTIONS, bucketWord, buildStatsChart, chartFiltered, choiceForGroup, compareOptions, EXERCISE_MODE_LABEL, exerciseModes, exerciseRanking,
+  FREQUENCY_OPTIONS, groupOf, heldIndex, liftComparison, METRIC_GROUPS, metricLabel, plotIdentity, presentScopes, presentSources, RECOVERY_OPTIONS,
+  SCOPE_LABEL, scopeTotals, secondaryControl, selectionKey, setDetail, shortDay, SOURCE_LABEL, spanText, tablePageFor, tableRowsFor, validCompare,
+  WORKLOAD_OPTIONS, type Companion, type ExerciseRank, type LiftEntry, type SessionScope, type SpeedSource, type StatsChart, type StatsChoice,
+  type StatsGroup, type StatsKey, type Units,
 } from './pitcher-stats';
 
 const PERIOD_OPTIONS = [
@@ -28,9 +31,14 @@ const PERIOD_OPTIONS = [
   { value: 'custom', label: '직접 선택' },
 ] as const;
 
-/* in-place crossfade for data, axis and chart/table changes (spec: 180–240 ms) */
-const swapIn = FadeIn.duration(210).easing(Easing.out(Easing.quad));
-const swapOut = FadeOut.duration(180).easing(Easing.in(Easing.quad));
+/*
+ * A plot, axis and readout that change identity (another unit, grid, layout, or graph ↔ table) swap together: the old layer leaves at
+ * once — never an old axis under a new title, never two interactive layers — and the new one dissolves in. Same-identity updates move
+ * their marks in place instead (stats-chart useTween). Reduce Motion: the result, immediately.
+ */
+const swapIn = FadeIn.duration(200).easing(Easing.out(Easing.quad));
+/** The comparison legend draws in with its series (150–180 ms). */
+const legendIn = FadeIn.duration(165).easing(Easing.out(Easing.quad));
 /** The display region keeps one footprint — plot, table, ranking, empty and loading states all fit it. */
 const DISPLAY_HEIGHT = 168;
 
@@ -105,9 +113,15 @@ export function RecordsStats({
     );
   }
   if (!overview || !items) return <ActivityIndicator accessibilityLabel="기간 기록 불러오는 중" color={c.link} style={styles.state} />;
+  const pickGroup = (group: StatsGroup) => {
+    const next = choiceForGroup(group, choice);
+    if (next.metric === choice.metric) return;
+    onChoice(next);
+    if (compare && !validCompare(next, compare)) onCompare(null);
+  };
   return (
     <>
-      <OverviewCard overview={overview} onOpenWorkout={onOpenWorkout} c={c}
+      <OverviewCard overview={overview} onOpenWorkout={onOpenWorkout} c={c} active={groupOf(choice.metric)} onPickGroup={pickGroup} filtered={chartFiltered(choice)}
         exerciseSlot={choice.metric === 'exercise' && choice.exercise && rank.length
           ? <ExercisePicker rank={rank} data={exercise.data} choice={choice} onChoice={onChoice} c={c} /> : null} />
       <ChartCard rank={rank} items={items} priorItems={priorItems} priorError={priorError} onPriorRetry={onPriorRetry} today={today} period={period}
@@ -120,8 +134,14 @@ export function RecordsStats({
 
 /* ---------------- A. overview ---------------- */
 
-function OverviewCard({ overview: o, onOpenWorkout, exerciseSlot, c }: {
+function OverviewCard({ overview: o, onOpenWorkout, exerciseSlot, active, onPickGroup, filtered, c }: {
   overview: StatsOverview;
+  /** The chart group now shown — its total reads as selected. */
+  active: StatsGroup;
+  /** One tap on a total opens its chart (투구량 · 운동량) in place. */
+  onPickGroup: (group: StatsGroup) => void;
+  /** The chart is filtered (type, source or effort) — these totals are 전체. */
+  filtered: boolean;
   onOpenWorkout: ((latest: LatestWorkout) => void) | null;
   /** 운동별 기록 detail: the named exercise picker takes the 최근 운동 slot (spec: reuse this space, no duplicate links) */
   exerciseSlot: ReactNode;
@@ -148,8 +168,10 @@ function OverviewCard({ overview: o, onOpenWorkout, exerciseSlot, c }: {
   return (
     <View style={surface}>
       <View style={rows ? styles.totalsRows : styles.totals}>
-        <Total label="투구" values={pitch} spoken={pitch ? `투구 ${o.pitch.balls}구, ${o.pitch.sessions}회` : '투구 기록 없음'} rows={rows} c={c} />
-        <Total label="운동" values={work} spoken={work ? `운동 ${o.workout.days}일${o.workout.sets ? `, ${o.workout.sets}세트` : ''}` : '운동 기록 없음'} rows={rows} c={c} />
+        <Total label="투구" note={filtered && active === 'pitch' ? '전체' : null} values={pitch} selected={active === 'pitch'} onPress={() => onPickGroup('pitch')}
+          spoken={`${pitch ? `투구 ${filtered && active === 'pitch' ? '전체 ' : ''}${o.pitch.balls}구, ${o.pitch.sessions}회` : '투구 기록 없음'}`} hint="투구량 그래프 보기" rows={rows} c={c} />
+        <Total label="운동" note={filtered && active === 'workout' ? '전체' : null} values={work} selected={active === 'workout'} onPress={() => onPickGroup('workout')}
+          spoken={work ? `운동 ${o.workout.days}일${o.workout.sets ? `, ${o.workout.sets}세트` : ''}` : '운동 기록 없음'} hint="운동량 그래프 보기" rows={rows} c={c} />
       </View>
       {extra ? <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{extra}</Text> : null}
       {exerciseSlot ?? (latest && latestText && onOpenWorkout ? (
@@ -185,17 +207,25 @@ function ExercisePicker({ rank, data, choice, onChoice, c }: { rank: ExerciseRan
   );
 }
 
-/** Two equal columns: label, then the main number and its count, each with a smaller unit. Rows layout keeps label and values aligned. */
-function Total({ label, values, spoken, rows, c }: { label: string; values: (string | null)[] | null; spoken: string; rows: boolean; c: Palette }) {
+/**
+ * Two equal columns (or aligned rows at large text): label, then the main number and its count, each with a smaller unit. Each total is a
+ * button that opens its chart; the shown chart's total is marked with the accent and a selected state (not colour alone — a tinted plate).
+ */
+function Total({ label, note, values, spoken, hint, selected, onPress, rows, c }: {
+  label: string; note: string | null; values: (string | null)[] | null; spoken: string; hint: string; selected: boolean; onPress: () => void; rows: boolean; c: Palette;
+}) {
   const shown = values?.filter((v): v is string => !!v) ?? [];
   return (
-    <View accessible accessibilityLabel={spoken} style={rows ? styles.totalRow : styles.totalCol}>
-      <Text maxFontSizeMultiplier={1.6} style={[TYPE.card, { color: c.ink }, rows && styles.totalRowLabel]}>{label}</Text>
+    <Press accessibilityRole="button" accessibilityLabel={spoken} accessibilityHint={hint} accessibilityState={{ selected }} onPress={onPress}
+      style={[rows ? styles.totalRow : styles.totalCol, styles.totalHit, selected && { backgroundColor: withAlpha(c.link, 0.1) }]}>
+      <Text maxFontSizeMultiplier={1.6} style={[TYPE.card, { color: selected ? c.link : c.ink }, rows && styles.totalRowLabel]}>
+        {label}{note ? <Text style={[TYPE.sub, { color: c.muted, fontWeight: '400' }]}>{`  ${note}`}</Text> : null}
+      </Text>
       <View style={rows ? styles.totalRowValues : undefined}>
         {shown.length ? shown.map((v, i) => <NumberUnit key={i} text={v} big={i === 0} c={c} />)
           : <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, { color: c.muted }]}>기록 없음</Text>}
       </View>
-    </View>
+    </Press>
   );
 }
 /** '712구' → big tabular number + smaller unit, kept on one line. */
@@ -235,15 +265,18 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
   const reduceMotion = useReducedMotion();
   const [table, setTable] = useState(false);
   const active = validCompare(choice, compare);
-  const range = recordsRange(period, today);
   const chart = useMemo(() => buildStatsChart({
     items, priorItems, period, today, choice, compare: active, units, exercise: exercise.data, priorExercise: priorExercise.data,
   }), [items, priorItems, period, today, choice, active, units, exercise.data, priorExercise.data]);
-  /* selection is transient and shared by plot and table — it resets when the chart identity changes */
-  const signature = `${range.from}|${range.to}|${JSON.stringify(choice)}|${active}`;
-  const [sel, setSel] = useState<{ sig: string; i: number } | null>(null);
-  const selected = sel && sel.sig === signature && sel.i < chart.slots.length ? sel.i : null;
-  const select = (i: number | null) => setSel(i == null ? null : { sig: signature, i });
+  /*
+   * Selection is transient and shared by plot and table. It is remembered by its bucket dates, so graph ↔ table and metric or filter
+   * switches on the same grid keep the selected date; a grid without that bucket simply has no selection.
+   */
+  const [selKey, setSelKey] = useState<string | null>(null);
+  const selected = heldIndex(selKey, chart.slots);
+  const select = (i: number | null) => setSelKey(selectionKey(chart.slots, i));
+  const identity = plotIdentity(chart, table);
+  const readIdentity = plotIdentity(chart, false);
 
   const ranking = choice.metric === 'exercise' && !choice.exercise;
   const options = compareOptions(choice);
@@ -264,26 +297,33 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
   const readout = selected != null ? chart.readout(selected) : null;
   const daySlot = selected != null && chart.size === 'day' ? chart.slots[selected].from : null;
   /*
-   * The small day link opens only a resolvable record: 암케어 · 드릴 open that day's saved record itself (the day projection's
-   * `armcare:<date>` / `drill:<date>` id, present exactly when the slot counted a day); pitch metrics open that Calendar day under 투구;
-   * workout metrics under 트레이닝. A slot without a value (or rest for pitch metrics) shows no link.
+   * The small link opens only a resolvable record. A day bucket made of exactly one saved record offers that original record (pitch
+   * session, rest, measurement, workout, 암케어 · 드릴); several records open that Calendar day under 투구 or 트레이닝. A weekly or monthly
+   * aggregate stays an in-place range with no guessed original. 운동별 기록 opens the day's training (the exact sets when they vary).
    */
-  const slotHasRecord = selected != null && (chart.primary.values[selected] != null || (groupOf(choice.metric) === 'pitch' && chart.primary.rest[selected]));
-  const dayTarget: { category: 'pitch' | 'training'; recordId?: string } | null = !daySlot || !slotHasRecord ? null
-    : choice.metric === 'recovery' ? { category: 'training', recordId: `${choice.recovery}:${daySlot}` }
-    : { category: groupOf(choice.metric) === 'pitch' ? 'pitch' : 'training' };
+  const category: 'pitch' | 'training' = groupOf(choice.metric) === 'pitch' ? 'pitch' : 'training';
+  const ids = selected != null && chart.recordIds ? chart.recordIds[selected] : [];
   const exInfo = choice.exercise ? exercise.data?.exercises.find((e) => e.id === choice.exercise) : undefined;
   const exSetsOfDay = exInfo && daySlot ? (exercise.data?.sets.filter((s) => s.exerciseId === exInfo.id && s.date === daySlot) ?? []) : [];
   const inexactSets = exSetsOfDay.length > 0 && !setDetail(exSetsOfDay, exInfo, units).exact;
+  const dayTarget: { recordId?: string; label: string } | null = !daySlot ? null
+    : choice.metric === 'exercise' ? (exSetsOfDay.length ? { label: inexactSets ? '원래 세트' : '그날' } : null)
+    : ids.length === 1 ? { recordId: ids[0], label: '원래 기록' }
+    : ids.length > 1 ? { label: '그날' } : null;
 
   const tableToggle = !ranking && !chart.empty && !exerciseLoading;
-  const displayKey = `${table ? 'table' : 'chart'}|${ranking ? 'rank' : ''}|${chart.key}|${choice.scope}|${choice.band}|${choice.frequency}|${choice.workload}|${choice.recovery}|${choice.exercise}|${choice.exerciseMode}|${active}|${range.from}|${range.to}`;
+  const displayKey = `${ranking ? 'rank' : ''}|${identity}|${exerciseNeeded ? `${exercise.closed}|${!!exercise.error}|${exerciseLoading}` : ''}|${chart.empty ?? ''}`;
 
   return (
     <View style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <View style={styles.cardHead}>
-        <StatsPicker<StatsKey> title="지표" label={metricLabel(choice.metric)} selected={choice.metric} groups={metricGroups} initialGroup={groupOf(choice.metric)}
-          onSelect={setMetric} c={c} />
+        <View style={styles.headLeft}>
+          <StatsPicker<StatsKey> title="지표" label={metricLabel(choice.metric)} selected={choice.metric} groups={metricGroups} initialGroup={groupOf(choice.metric)}
+            onSelect={setMetric} c={c} />
+          {!ranking ? (
+            <Text accessibilityLabel={`${bucketWord(chart.size)} 묶음`} maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>{bucketWord(chart.size)}</Text>
+          ) : null}
+        </View>
         {options.length || tableToggle ? (
           <CoachGlassPair clear c={c} size={options.length && tableToggle ? 'small-tab-bar' : 'compact'}>
             {options.length ? (
@@ -309,32 +349,32 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
         ) : null}
       </View>
 
-      {/* reserved context line — replaced by the selected readout while scrubbing */}
-      <View style={styles.context}>
+      {/* reserved readout at a fixed place: the period summary, replaced in place by the selected bucket while scrubbing */}
+      <Animated.View key={readIdentity} entering={reduceMotion ? undefined : swapIn} style={styles.context}>
         {readout ? (
-          <Text accessibilityLiveRegion="polite" lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.sub, styles.contextText, { color: c.muted }]}>
+          <Text accessibilityLiveRegion="polite" lineBreakStrategyIOS="hangul-word" numberOfLines={2} maxFontSizeMultiplier={1.6} style={[TYPE.sub, styles.contextText, { color: c.muted }]}>
             <Text style={[TYPE.numInline, { color: c.ink }]}>{unbreakable(readout.title)}</Text>
             {readout.lines.map((l, k) => (
               <Text key={k} style={!l.muted ? [TYPE.numInline, { color: c.ink }] : undefined}>{`  ${unbreakable(l.text)}`}</Text>
             ))}
           </Text>
         ) : (
-          <Text accessibilityLabel={chart.contextSpoken} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.sub, styles.contextText, { color: c.muted }]}>
+          <Text accessibilityLabel={chart.contextSpoken} lineBreakStrategyIOS="hangul-word" numberOfLines={2} maxFontSizeMultiplier={1.6} style={[TYPE.sub, styles.contextText, { color: c.muted }]}>
             {ranking ? (exercise.data ? '세트 많은 운동' : '') : unbreakable(chart.context)}
             {choice.metric === 'exercise' && choice.exercise && exercise.data?.truncated ? '  · 기록이 많아 일부만' : ''}
             {active === 'prior' && chart.delta ? <Text style={[TYPE.numInline, { color: c.ink }]}>{`  이전 대비 ${chart.delta}`}</Text> : null}
           </Text>
         )}
         {readout && dayTarget && daySlot ? (
-          <Press accessibilityRole="link" accessibilityLabel={`${korDay(daySlot)} 기록 열기`} onPress={() => onOpenDay(daySlot, dayTarget.category, dayTarget.recordId)} style={styles.detailLink}>
-            <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{inexactSets ? '원래 세트' : '그날'}</Text>
+          <Press accessibilityRole="link" accessibilityLabel={`${korDay(daySlot)} ${dayTarget.label} 열기`} onPress={() => onOpenDay(daySlot, category, dayTarget.recordId)} style={styles.detailLink}>
+            <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{dayTarget.label}</Text>
             <Icon name="chevron-right" size={13} color={c.link} />
           </Press>
         ) : null}
-      </View>
+      </Animated.View>
 
       <View collapsable={false} style={[styles.display, { minHeight: DISPLAY_HEIGHT }]}>
-        <Animated.View key={displayKey} entering={reduceMotion ? undefined : swapIn} exiting={reduceMotion ? undefined : swapOut}>
+        <Animated.View key={displayKey} entering={reduceMotion ? undefined : swapIn}>
           {exerciseNeeded && exercise.closed ? (
             <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>트레이닝 첫 설정 뒤 볼 수 있어요</Text>
           ) : exerciseNeeded && exercise.error && !exercise.data ? (
@@ -351,14 +391,14 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
           ) : table ? (
             <StatsTable chart={chart} selected={selected} onSelect={select} c={c} />
           ) : (
-            <StatsPlot chart={chart} selected={selected} onSelect={select} c={c} />
+            <StatsPlot chart={chart} identity={identity} selected={selected} onSelect={select} c={c} />
           )}
         </Animated.View>
       </View>
 
       <BelowPlot chart={chart} choice={choice} onChoice={onChoice} items={items} today={today} period={period} active={active}
         priorLoading={priorLoading} priorFailed={priorFailed} onPriorRetry={choice.metric === 'exercise' ? onExerciseRetry : onPriorRetry}
-        exercise={exercise.data} rank={rank} hasWorkoutLink={!!onOpenWorkout} c={c} />
+        exercise={exercise.data} rank={rank} hasWorkoutLink={!!onOpenWorkout} units={units} c={c} />
     </View>
   );
 }
@@ -394,33 +434,52 @@ function Ranking({ rank, truncated, onPick, c }: { rank: ExerciseRank[]; truncat
 }
 
 /** The one line below the plot: the current metric's own control, plus the legend while comparing. Never all sub-filters at once. */
-function BelowPlot({ chart, choice, onChoice, items, today, period, active, priorLoading, priorFailed, onPriorRetry, exercise, rank, c }: {
+function BelowPlot({ chart, choice, onChoice, items, today, period, active, priorLoading, priorFailed, onPriorRetry, exercise, rank, units, c }: {
   chart: StatsChart; choice: StatsChoice; onChoice: (next: StatsChoice) => void; items: readonly RecordItem[]; today: string; period: RecordsPeriod;
   active: Companion | null; priorLoading: boolean; priorFailed: boolean; onPriorRetry: () => void; exercise: ExerciseRange | null; rank: ExerciseRank[];
-  hasWorkoutLink: boolean; c: Palette;
+  hasWorkoutLink: boolean; units: Units; c: Palette;
 }) {
+  const reduceMotion = useReducedMotion();
   const range = recordsRange(period, today);
   const control = secondaryControl(choice);
   const set = (patch: Partial<StatsChoice>) => onChoice({ ...choice, ...patch });
   const scopes = control === 'scope' ? presentScopes(items, range) : [];
+  const totals = control === 'scope' ? scopeTotals(items, range) : null;
   let node: ReactNode = null;
-  if (control === 'scope' && scopes.length > 2) {
+  if (control === 'scope' && scopes.length > 2 && totals) {
+    /* the 경기 · 불펜 · 기타 legend doubles as the filter and carries each group's total */
     node = (
       <View accessibilityRole="radiogroup" accessibilityLabel="투구 종류" style={styles.chips}>
         {scopes.map((sc) => {
           const on = choice.scope === sc;
+          const total = sc === 'all' ? totals.game + totals.bullpen + totals.other : totals[sc];
           return (
-            <GlassPress key={sc} compact c={c} select selected={on} accessibilityRole="radio" accessibilityLabel={sc === 'all' ? '전체 투구' : `${SCOPE_LABEL[sc]}만`}
+            <GlassPress key={sc} compact c={c} select selected={on} accessibilityRole="radio"
+              accessibilityLabel={`${sc === 'all' ? '전체 투구' : `${SCOPE_LABEL[sc]}만`}, ${total}구`}
               accessibilityState={{ checked: on }} onPress={() => set({ scope: on && sc !== 'all' ? 'all' : (sc as SessionScope) })} style={styles.chip}>
               {sc !== 'all' ? <View style={[styles.swatch, { backgroundColor: withAlpha(c.link, sc === 'game' ? 1 : sc === 'bullpen' ? 0.58 : 0.3) }]} /> : null}
-              <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: on ? c.link : c.ink }]}>{SCOPE_LABEL[sc]}</Text>
+              <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: on ? c.link : c.ink }]}>
+                {SCOPE_LABEL[sc]}<Text style={[TYPE.numInline, { color: on ? c.link : c.muted, fontWeight: '400' }]}>{` ${total.toLocaleString('ko-KR')}`}</Text>
+              </Text>
             </GlassPress>
           );
         })}
       </View>
     );
   } else if (control === 'band') {
-    node = <StatsPicker title="강도" label={`강도 ${BAND_OPTIONS.find((b) => b.value === choice.band)?.label}`} selected={choice.band} options={BAND_OPTIONS} onSelect={(band) => set({ band })} c={c} />;
+    /* 구속: where the speed came from (경기 · 불펜 · 측정 · 기타) and the effort band — both compact, only on this metric */
+    const sources = presentSources(items, range);
+    const showSource = sources.length > 2 || choice.source !== 'all';
+    node = (
+      <View style={styles.exerciseRow}>
+        {showSource ? (
+          <StatsPicker<SpeedSource> title="기록 종류" label={choice.source === 'all' ? '종류 전체' : SOURCE_LABEL[choice.source]} spokenLabel={SOURCE_LABEL[choice.source]}
+            selected={choice.source} options={[...new Set<SpeedSource>(['all', ...sources, choice.source])].map((v) => ({ value: v, label: SOURCE_LABEL[v] }))}
+            onSelect={(source) => set({ source })} c={c} />
+        ) : null}
+        <StatsPicker title="강도" label={`강도 ${BAND_OPTIONS.find((b) => b.value === choice.band)?.label}`} selected={choice.band} options={BAND_OPTIONS} onSelect={(band) => set({ band })} c={c} />
+      </View>
+    );
   } else if (control === 'frequency') {
     node = <StatsPicker title="빈도" label={FREQUENCY_OPTIONS.find((o) => o.value === choice.frequency)?.label} selected={choice.frequency} options={FREQUENCY_OPTIONS} onSelect={(frequency) => set({ frequency })} c={c} />;
   } else if (control === 'workload') {
@@ -447,6 +506,7 @@ function BelowPlot({ chart, choice, onChoice, items, today, period, active, prio
           <StatsPicker title="값" label={EXERCISE_MODE_LABEL[choice.exerciseMode]} selected={modes.includes(choice.exerciseMode) ? choice.exerciseMode : null}
             options={modes.map((m) => ({ value: m, label: EXERCISE_MODE_LABEL[m] }))} onSelect={(exerciseMode) => set({ exerciseMode })} c={c} />
         ) : null}
+        {ex && !ex.inMinutes ? <LiftCompare sets={exercise?.sets.filter((s) => s.exerciseId === ex.id) ?? []} perHand={ex.perHand} units={units} c={c} /> : null}
       </View>
     );
   }
@@ -459,12 +519,12 @@ function BelowPlot({ chart, choice, onChoice, items, today, period, active, prio
         <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>다시 시도</Text>
       </GlassPress>
     ) : chart.secondary && chart.priorRange ? (
-      <View style={styles.legend}>
+      <Animated.View entering={reduceMotion ? undefined : legendIn} style={styles.legend}>
         <LegendItem kind="current" line={chart.primary.mark === 'dot'} span={spanText(range, today)} spoken={spokenRange(range)}
           value={chart.primary.total == null ? '기록 없음' : chart.primary.format(chart.primary.total)} c={c} />
         <LegendItem kind="prior" line={chart.primary.mark === 'dot'} span={spanText(chart.priorRange, today)} spoken={spokenRange(chart.priorRange)}
           value={chart.secondary.total == null ? '기록 없음' : chart.secondary.format(chart.secondary.total)} c={c} />
-      </View>
+      </Animated.View>
     ) : null
   ) : null;
   if (!node && !legend && !chart.summary) return null;
@@ -472,6 +532,28 @@ function BelowPlot({ chart, choice, onChoice, items, today, period, active, prio
     <View style={styles.below}>
       {node}
       {legend}
+    </View>
+  );
+}
+
+/**
+ * 운동별 기록: the latest two comparable sessions — same vetted comparison key and the same actual reps, from saved sets only. One record,
+ * missing reps or no comparable load say so instead of guessing. No benchmark, coaching or injury judgement.
+ */
+function LiftCompare({ sets, perHand, units, c }: { sets: readonly ExerciseRangeSet[]; perHand: boolean; units: Units; c: Palette }) {
+  const cmp = liftComparison(sets);
+  const kg = (e: LiftEntry) => `${round1(toWeight(e.kg, units.weight))} ${units.weight}${perHand ? ' (한 손)' : ''}`;
+  const line = (word: string, e: LiftEntry) => `${word} ${shortDay(e.date)} · ${kg(e)}${e.reps != null ? ` × ${e.reps}회` : ''}${e.sets > 1 ? ` · ${e.sets}세트` : ''}`;
+  const note = cmp.reason === 'single' ? '같은 기구·같은 반복의 이전 기록 없음'
+    : cmp.reason === 'noReps' ? '반복 기록이 없어 비교하지 않아요'
+    : cmp.reason === 'none' ? '비교할 중량 기록 없음' : null;
+  const lines = [cmp.latest ? line('최근', cmp.latest) : null, cmp.prior ? line('이전', cmp.prior) : null].filter((v): v is string => !!v);
+  return (
+    <View accessible accessibilityLabel={[...lines, note].filter(Boolean).join(', ')} style={styles.lift}>
+      {lines.map((t, k) => (
+        <Text key={k} lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.sub, TYPE.numInline, { color: k === 0 ? c.ink : c.muted }]}>{unbreakable(t)}</Text>
+      ))}
+      {note ? <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>{note}</Text> : null}
     </View>
   );
 }
@@ -494,9 +576,10 @@ function StatsTable({ chart, selected, onSelect, c }: { chart: StatsChart; selec
   const { height, fontScale } = useWindowDimensions();
   const pair = !!chart.secondary;
   const perPage = Math.min(pair ? 3 : 4, tableRowsPerPage(height, fontScale, pair));
-  const startPage = selected != null ? Math.max(0, chart.rows.findIndex((r) => r.index === selected)) : 0;
-  const [page, setPage] = useState(Math.floor(startPage / Math.max(1, perPage)));
-  const view = tablePage(chart.rows, page, perPage);
+  /* the graph's selection comes along: its page opens, and a selected missing date stays one identifiable row */
+  const rows = tableRowsFor(chart, selected);
+  const [page, setPage] = useState(() => tablePageFor(rows, selected, perPage));
+  const view = tablePage(rows, page, perPage);
   const go = (next: number) => setPage(Math.min(view.pages - 1, Math.max(0, next)));
   return (
     <View>
@@ -511,8 +594,13 @@ function StatsTable({ chart, selected, onSelect, c }: { chart: StatsChart; selec
           <Press key={r.index} accessibilityRole="button" accessibilityLabel={r.spoken} accessibilityState={{ selected: on }}
             onPress={() => onSelect(on ? null : r.index)} style={[styles.tableRow, { borderBottomColor: c.line }, on && { backgroundColor: c.skyTint }]}>
             <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.cellLabel, { color: c.ink }]}>{unbreakable(r.label)}</Text>
-            <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, TYPE.numInline, styles.cell, { color: r.primary === '기록 없음' ? c.muted : c.ink }]}>{unbreakable(r.primary)}</Text>
-            {r.secondary != null ? <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, TYPE.numInline, styles.cell, { color: c.muted }]}>{unbreakable(r.secondary)}</Text> : null}
+            <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, TYPE.numInline, styles.cell, { color: r.primary === '기록 없음' || r.primary === '휴식 기록' ? c.muted : c.ink }]}>{unbreakable(r.primary)}</Text>
+            {r.secondary != null ? (
+              <View style={styles.cell}>
+                <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, TYPE.numInline, styles.cellRight, { color: c.muted }]}>{unbreakable(r.secondary)}</Text>
+                {r.secondaryDate ? <Text maxFontSizeMultiplier={1.4} style={[TYPE.sub, TYPE.numInline, styles.cellRight, { color: c.muted }]}>{unbreakable(r.secondaryDate)}</Text> : null}
+              </View>
+            ) : null}
           </Press>
         );
       })}
@@ -548,6 +636,10 @@ const styles = StyleSheet.create({
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  headLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  totalHit: { minHeight: 44, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 6, marginHorizontal: -6, marginVertical: -6 },
+  lift: { flexBasis: '100%', gap: 2, paddingTop: 2 },
+  cellRight: { textAlign: 'right' },
   joined: { minHeight: SMALL_TAB_BAR_CELL },
   compare: { minHeight: 44, minWidth: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 12 },
   iconBtn: { minHeight: 44, minWidth: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },

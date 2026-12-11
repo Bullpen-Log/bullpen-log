@@ -1,5 +1,5 @@
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawerReveal } from '~/coach/drawer-model';
@@ -61,6 +61,9 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
     const value = pending.current;
     pending.current = null;
     closing.current = false;
+    /* VoiceOver returns to the control that opened the menu (the menu is already gone before any change or navigation) */
+    const node = findNodeHandle(anchorRef.current);
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
     if (value !== null) onSelect(value);
   };
   const hide = () => {
