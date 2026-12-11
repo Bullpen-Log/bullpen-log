@@ -19,6 +19,11 @@ import { saveRecordChecks } from '@/lib/workout/record-checks';
 import { revalidatePath } from 'next/cache';
 import { visibleExercises } from '@/lib/library-cache';
 import { pastCheckGate, pastWorkoutOf, savePastChecks, type PastCheckResult, type PastWorkout } from '@/lib/workout/past-checks';
+import { viewSetLoad } from '@/lib/workout/load/gate';
+import { readContextsFor, readSetLoads } from '@/lib/workout/load/server';
+import { weightKindOf } from '@/lib/program/next-weight';
+import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
+import { EXERCISE_RANGE_MAX_DAYS, EXERCISE_RANGE_MAX_SETS, projectExerciseRange, type ExerciseRange } from '@/lib/workout/exercise-range';
 
 /**
  * 아이폰 앱의 암케어 · 메카닉 전체 화면(native/src/app/training-armcare.tsx · training-mechanics.tsx)을 열 때 — 웹 트레이닝의
@@ -97,6 +102,62 @@ export async function loadAppTrainingRecord(date: unknown, kind: unknown = 'trai
   if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
   if (!validRecordDate(date)) return { ok: true, record: null };
   return { ok: true, record: await loadWorkoutRecord(user.id, date, kind === 'armcare' || kind === 'drill' ? kind : 'training') };
+}
+
+/**
+ * SINKER-STATS-02 slice C — Records › 통계 › 운동별 기록. Read-only, the signed-in player's own rows only, one bounded range
+ * (≤ 400 inclusive days, ≤ 6000 sets). Same access as the saved-workout detail above (training release feature + training setup lock).
+ * Every set passes the same load gate as loadWorkoutRecord (frozen plan of that session, else that day's session, set snapshot first),
+ * so the app only receives comparable metricKg with its key — never rawKg. The app asks for it only when the metric is opened.
+ */
+export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<{ ok: true; range: ExerciseRange } | Closed | { ok: false; error: string }> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, to: '/login' };
+  if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
+  if (!validRecordDate(from) || !validRecordDate(to)) return { ok: false, error: '날짜가 잘못됐어요.' };
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  if (!(days >= 0 && days < EXERCISE_RANGE_MAX_DAYS)) return { ok: false, error: '날짜가 잘못됐어요.' };
+  const date = { gte: dbDate(from), lte: dbDate(to) };
+  const [rows, logs, sessions] = await Promise.all([
+    prisma.userExerciseSet.findMany({
+      where: { userId: user.id, date },
+      orderBy: [{ date: 'asc' }, { exerciseId: 'asc' }, { setNo: 'asc' }],
+      select: { id: true, sessionId: true, date: true, exerciseId: true, setNo: true, weightKg: true, reps: true, holdSeconds: true },
+      take: EXERCISE_RANGE_MAX_SETS + 1,
+    }),
+    prisma.userExerciseLog.findMany({ where: { userId: user.id, completed: true, date }, select: { date: true, exerciseId: true } }),
+    prisma.trainingSession.findMany({ where: { userId: user.id, date }, select: { id: true, date: true } }),
+  ]);
+  const truncated = rows.length > EXERCISE_RANGE_MAX_SETS;
+  const sets = truncated ? rows.slice(0, EXERCISE_RANGE_MAX_SETS) : rows;
+  const sessionOfDay = new Map(sessions.map((s) => [s.date.getTime(), s.id]));
+  const sessionOf = (r: (typeof sets)[number]) => r.sessionId ?? sessionOfDay.get(r.date.getTime()) ?? null;
+  const ids = [...new Set([...sets.map((s) => s.exerciseId), ...logs.map((l) => l.exerciseId)])];
+  const [library, ctxOf, snapshots] = await Promise.all([
+    ids.length
+      ? prisma.exerciseVideo.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, category: true, equipment: true, perSide: true } })
+      : Promise.resolve([]),
+    readContextsFor(sets.map((s) => ({ exerciseId: s.exerciseId, sessionId: sessionOf(s) }))),
+    readSetLoads(sets.map((s) => s.id)),
+  ]);
+  return {
+    ok: true,
+    range: projectExerciseRange({
+      from,
+      to,
+      truncated,
+      exercises: library.map((e) => ({
+        id: e.id, title: e.title, category: e.category, perSide: e.perSide,
+        perHand: weightKindOf(e.equipment) === 'dumbbell', inMinutes: e.category === '유산소',
+      })),
+      sets: sets.map((s) => ({
+        id: s.id, date: keyOfDbDate(s.date), exerciseId: s.exerciseId, setNo: s.setNo, reps: s.reps, holdSeconds: s.holdSeconds,
+        view: viewSetLoad(ctxOf(s.exerciseId, sessionOf(s)), { weightKg: s.weightKg, snapshot: snapshots.get(s.id) ?? null }),
+      })),
+      checks: logs.map((l) => ({ date: keyOfDbDate(l.date), exerciseId: l.exerciseId })),
+    }),
+  };
 }
 
 export async function loadAppTrainingRecordNote(date: unknown) {

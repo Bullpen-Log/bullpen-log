@@ -1,4 +1,4 @@
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,25 +9,42 @@ import { Press } from '~/shell/press';
 import { ClearGlassFace } from '~/shell/clear-glass';
 import { GlassPress } from '~/shell/glass-press';
 
-export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, onSelect, c }: {
+export type PickerOption<T extends string> = { value: T; label: string };
+export type PickerGroup<T extends string> = { key: string; label: string; options: readonly PickerOption<T>[] };
+
+/**
+ * One short anchored popup (Records › 통계): plain rows, one checkmark, dismiss on selection or outside tap. With `groups` the popup opens on
+ * the active group and shows its two compact group choices on top — the only nested choice, never a second menu at the same time.
+ * `trigger` replaces the default glass button (e.g. the joined 비교 control) while the popup still anchors to it.
+ */
+export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, groups, initialGroup, onSelect, trigger, minWidth = 144, c }: {
   title: string;
-  label: string;
+  label?: string;
   spokenLabel?: string;
-  selected: T;
-  options: readonly { value: T; label: string }[];
+  selected: T | null;
+  options?: readonly PickerOption<T>[];
+  groups?: readonly PickerGroup<T>[];
+  initialGroup?: string;
   onSelect: (value: T) => void;
+  trigger?: (open: () => void, expanded: boolean) => ReactNode;
+  minWidth?: number;
   c: Palette;
 }) {
-  const trigger = useRef<ComponentRef<typeof View>>(null);
-  const [anchor, setAnchor] = useState({ x: 0, y: 0, h: 0 });
+  const anchorRef = useRef<ComponentRef<typeof View>>(null);
+  const [anchor, setAnchor] = useState({ x: 0, y: 0, w: 0, h: 0 });
+  const [group, setGroup] = useState(initialGroup ?? groups?.[0]?.key ?? '');
+  const rows = groups ? (groups.find((g) => g.key === group)?.options ?? groups[0].options) : (options ?? []);
   const { width, height, fontScale } = useWindowDimensions();
   const inset = useSafeAreaInsets();
-  const menuWidth = Math.min(144 * Math.max(1, Math.min(fontScale, 1.5)), width - inset.left - inset.right - 16);
-  const left = Math.max(inset.left + 8, Math.min(anchor.x, width - inset.right - menuWidth - 8));
+  const menuWidth = Math.min(Math.max(minWidth * Math.max(1, Math.min(fontScale, 1.5)), groups ? 196 : 0), width - inset.left - inset.right - 16);
+  /* right-anchored triggers (비교) open toward the left edge of the trigger */
+  const rightAligned = anchor.x + anchor.w / 2 > width / 2;
+  const left = Math.max(inset.left + 8, Math.min(rightAligned ? anchor.x + anchor.w - menuWidth : anchor.x, width - inset.right - menuWidth - 8));
   const below = anchor.y + anchor.h + 4;
   const spaceBelow = height - inset.bottom - below - 8;
   const spaceAbove = anchor.y - 4 - inset.top - 8;
-  const flip = spaceBelow < options.length * Math.max(44, 24 * fontScale + 12) + 8 && spaceAbove > spaceBelow;
+  const rowsHeight = (rows.length + (groups ? 1 : 0)) * Math.max(44, 24 * fontScale + 12) + 8;
+  const flip = spaceBelow < rowsHeight && spaceAbove > spaceBelow;
   const position = flip ? { bottom: height - anchor.y + 4 } : { top: below };
   const [visible, setVisible] = useState(false);
   const closing = useRef(false);
@@ -60,9 +77,10 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   };
   const open = () => {
     if (closing.current) return;
-    trigger.current?.measureInWindow((x, y, w, h) => {
+    anchorRef.current?.measureInWindow((x, y, w, h) => {
       if (w <= 0 || h <= 0) return;
-      setAnchor({ x, y, h });
+      setAnchor({ x, y, w, h });
+      if (initialGroup) setGroup(initialGroup);
       progress.set(0);
       setVisible(true);
     });
@@ -73,11 +91,13 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
 
   return (
     <>
-      <View ref={trigger} collapsable={false} style={s.trigger}>
-        <GlassPress compact c={c} accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
-          <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, s.label, { color: c.ink }]}>{label}</Text>
-          <Icon name={visible ? 'chevron-up' : 'chevron-down'} color={c.muted} size={14} />
-        </GlassPress>
+      <View ref={anchorRef} collapsable={false} style={s.trigger}>
+        {trigger ? <TriggerSlot render={trigger} open={open} expanded={visible} /> : (
+          <GlassPress compact c={c} accessibilityRole="button" accessibilityLabel={`${title} ${spokenLabel ?? ''}`} accessibilityState={{ expanded: visible }} onPress={open} style={s.button}>
+            <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, s.label, { color: c.ink }]}>{label}</Text>
+            <Icon name={visible ? 'chevron-up' : 'chevron-down'} color={c.muted} size={14} />
+          </GlassPress>
+        )}
       </View>
       <Modal visible={visible} transparent presentationStyle="overFullScreen" animationType="none"
         onShow={reveal} onDismiss={finish} onRequestClose={() => close()}>
@@ -85,13 +105,26 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
           <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} style={StyleSheet.absoluteFill} onPress={() => close()} />
           <Animated.View style={[s.panel, panel, position, { left, width: menuWidth, maxHeight: Math.max(44, flip ? spaceAbove : spaceBelow) }]}>
             <ClearGlassFace c={c} radius={15} menu />
+            {groups ? (
+              <View accessibilityRole="tablist" style={s.groups}>
+                {groups.map((g) => {
+                  const on = g.key === group;
+                  return (
+                    <Press key={g.key} select selected={on} accessibilityRole="tab" accessibilityLabel={g.label} accessibilityState={{ selected: on }}
+                      onPress={() => setGroup(g.key)} style={[s.group, on && { backgroundColor: c.skyTint }]}>
+                      <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: on ? c.link : c.muted }]}>{g.label}</Text>
+                    </Press>
+                  );
+                })}
+              </View>
+            ) : null}
             <ScrollView bounces={false} accessibilityRole="radiogroup" accessibilityLabel={title} style={s.list}>
-              {options.map(option => {
+              {rows.map(option => {
                 const active = selected === option.value;
                 return (
                   <Press key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
                     onPress={() => close(option.value)} style={[s.row, active && { backgroundColor: c.skyTint }]}>
-                    <Text style={[TYPE.body, s.label, { color: active ? c.link : c.ink }]}>{option.label}</Text>
+                    <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, s.label, { color: active ? c.link : c.ink }]}>{option.label}</Text>
                     {active && <Icon name="check" color={c.link} size={18} />}
                   </Press>
                 );
@@ -104,12 +137,18 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   );
 }
 
+function TriggerSlot({ render, open, expanded }: { render: (open: () => void, expanded: boolean) => ReactNode; open: () => void; expanded: boolean }) {
+  return <>{render(open, expanded)}</>;
+}
+
 const s = StyleSheet.create({
   trigger: { maxWidth: '100%', flexShrink: 1 },
   button: { minHeight: 44, maxWidth: '100%', flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14 },
   label: { flexShrink: 1 },
   stage: { flex: 1 },
   panel: { position: 'absolute', padding: 3, borderRadius: 15, borderCurve: 'continuous' },
+  groups: { flexDirection: 'row', gap: 4, paddingBottom: 3 },
+  group: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   list: { flexGrow: 0 },
   row: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });

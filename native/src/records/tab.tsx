@@ -23,13 +23,16 @@ import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/sh
 import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
 import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, priorRange, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, type StatsMetric, workoutDetailOpen } from './model';
+import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, priorRange, recordedDays, recordsItemsOf, recordsRange, sameDayIn, savedRecords, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, type RecordsPeriod, workoutDetailOpen } from './model';
 import { dateOfRecord, pitchLogIdOf, recordsIntent, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
 import { applySavedWorkoutChecks, dayReadOf, loadOlderMonth, recordsSnapshot, reloadRecords, resetRecordsStore, useRecords, useRecordsStatsItems } from './store';
 import { TimelineRow } from './row';
 import { loadMe } from '~/pitch/api';
 import { sessionEpoch } from '~/lib/rpc';
 import { RecordsStats, StatsControls } from './stats';
+import { DEFAULT_CHOICE, validCompare, type Companion, type StatsChoice } from './pitcher-stats';
+import { loadStatsPrefs, saveStatsPrefs } from './stats-prefs';
+import { useExerciseRange } from './exercise-stats';
 import { useRecordsPull } from './pull-refresh';
 import { RecordsSearchHeader } from './search-header';
 import { filterAfterWorkoutSave, pitchEntryCategory, recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
@@ -78,13 +81,16 @@ export function RecordsTab({
   const inset = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const stackContent = width < 360 || fontScale >= 1.3;
-  const { speed } = usePrefs();
+  const { speed, weight } = usePrefs();
   const release = useRelease();
   const measurementsAllowed = canOpen('/velocity', release);
   const s = useRecords(today);
   const [view, setView] = useState<RecordsView>('calendar');
   const [period, setPeriod] = useState<RecordsPeriod>('30');
-  const [metric, setMetric] = useState<StatsMetric>('pitches');
+  /* SINKER-STATS-02 — metric · submetric · comparison. Defaults 30일 + 투구량; the last explicit period and metric are restored per player */
+  const [choice, setChoice] = useState<StatsChoice>(DEFAULT_CHOICE);
+  const statsTouched = useRef(false);
+  const statsOwner = useRef<string | null>(null);
   const [readRevision, setReadRevision] = useState(0);
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
@@ -104,9 +110,10 @@ export function RecordsTab({
   const [refreshing, setRefreshing] = useState<RefreshKind | null>(null);
   const stats = useRecordsStatsItems(recordsRange(period, today), s, view === 'stats', readRevision);
   /* 비교(RECORDS-HOME-QUICK-ENTRY-STATS) — 켰을 때만 바로 앞 같은 날 수 기간을 같은 길로 받는다. 다시 시도는 이전 기간만 */
-  const [compare, setCompare] = useState(false);
+  const [compareChoice, setCompare] = useState<Companion | null>(null);
+  const compare = validCompare(choice, compareChoice);
   const [priorRetry, setPriorRetry] = useState(0);
-  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare, readRevision + priorRetry);
+  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare === 'prior' && choice.metric !== 'exercise', readRevision + priorRetry);
   /*
    * 트레이닝 첫 설정 잠금(R2) — 최근 운동 줄은 지난 운동 상세를 열 수 있는 계정에만. 앱이 켤 때 이미 받는 계정 정보(loadMe, 계정마다 한 번)를 다시 쓴다.
    * 모르면(받는 중 · 실패 · 옛 서버) null — 줄을 감춘다. 출시 단계의 트레이닝 잠금(release)은 따로 본다(model.workoutDetailOpen)
@@ -123,6 +130,32 @@ export function RecordsTab({
     return () => { alive = false; };
   }, [view]);
   const detailOpen = workoutDetailOpen(release, trainingLock && trainingLock.epoch === sessionEpoch() ? trainingLock.locked : null);
+  /* 운동별 기록 (slice C) — one bounded range read, only while that metric is open and the saved-workout detail is accessible */
+  const [exerciseRetry, setExerciseRetry] = useState(0);
+  const exercisesOpen = view === 'stats' && choice.metric === 'exercise' && detailOpen;
+  const statsRange = recordsRange(period, today);
+  const exercise = useExerciseRange(statsRange, exercisesOpen, readRevision + exerciseRetry);
+  const priorExercise = useExerciseRange(priorRange(statsRange), exercisesOpen && compare === 'prior', readRevision + exerciseRetry);
+  /* restore the player's last explicit choice once per account — never the landing view, search, comparison or a chart selection */
+  useEffect(() => {
+    if (view !== 'stats') return;
+    let alive = true;
+    void loadMe().then(async (me) => {
+      if (!alive || statsOwner.current === me.userId) return;
+      statsOwner.current = me.userId;
+      const saved = await loadStatsPrefs(me.userId, today);
+      if (!alive || statsTouched.current) return;
+      setPeriod(saved.period);
+      setChoice({ ...saved.choice, exercise: null });
+    }, () => undefined);
+    return () => { alive = false; };
+  }, [view, today]);
+  const commitStats = (nextPeriod: RecordsPeriod, nextChoice: StatsChoice) => {
+    statsTouched.current = true;
+    setPeriod(nextPeriod);
+    setChoice(nextChoice);
+    if (statsOwner.current) saveStatsPrefs(statsOwner.current, nextPeriod, nextChoice);
+  };
   /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pastFor, setPastFor] = useState<string | null>(null);
@@ -237,8 +270,8 @@ export function RecordsTab({
     setLinkSeq((n) => n + 1);
     if (i.view === 'stats') {
       /* '지난 운동' 같은 통계 링크는 그 묶음에 맞는 추세로 연다(통계에는 기록 목록 · 묶음이 없다 — 컨디션은 요약의 체크인 날 수로만) */
-      if (i.category === 'pitch') setMetric('pitches');
-      else if (i.category === 'training') setMetric('workoutDays');
+      if (i.category === 'pitch') setChoice((cur) => ({ ...cur, metric: 'volume', scope: 'all', exercise: null }));
+      else if (i.category === 'training') setChoice((cur) => ({ ...cur, metric: 'workload', workload: 'days', exercise: null }));
       setWaiting(null);
       scroll.current?.scrollTo({ y: 0, animated: false });
       return;
@@ -449,7 +482,7 @@ export function RecordsTab({
         showMenu={!sharedHeader}
         leading={showingCalendar ? calendarControls : (
           <StatsControls today={today} period={period} c={c}
-            onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }} />
+            onPeriod={(next) => { commitStats(next, choice); setExpandedRecord(null); }} />
         )}
         onToggleSearch={() => {
           /* 찾기는 캘린더 안에서만 — 화면 · 고른 날짜는 그대로 둔다(통계에는 돋보기가 없다) */
@@ -531,16 +564,22 @@ export function RecordsTab({
                 error={stats.error}
                 today={today}
                 period={period}
-                metric={metric}
-                onMetric={setMetric}
+                choice={choice}
+                onChoice={(next) => commitStats(period, next)}
                 compare={compare}
                 onCompare={setCompare}
                 priorItems={priorItems}
                 priorError={prior.archiveError}
                 onPriorRetry={() => setPriorRetry((n) => n + 1)}
                 onRetry={() => void refresh()}
-                /* 최근 운동 — 캘린더의 그날 · 그 기록을 연다(기존 기록 탭 부탁 길: 찾기 · 묶음을 걷고 그 줄을 펼쳐 실제 세트를 보인다) */
+                /* 최근 운동 — opens the exact saved workout through the existing Records flow (Calendar day, that record expanded) */
                 onOpenWorkout={detailOpen ? (latest) => openRecordsAt(recordsIntent({ date: latest.date, category: 'training', recordId: latest.id })) : null}
+                onOpenDay={(date, category) => openRecordsAt(recordsIntent({ date, category }))}
+                exercise={exercise}
+                priorExercise={priorExercise}
+                onExerciseRetry={() => setExerciseRetry((n) => n + 1)}
+                exercisesAvailable={detailOpen}
+                units={{ speed: speed, weight: weight }}
                 c={c}
               />
             ) : (
