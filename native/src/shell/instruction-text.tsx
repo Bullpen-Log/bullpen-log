@@ -25,6 +25,8 @@ export function InstructionText({ text, c, folded = false }: { text: string; c: 
           {line.text}
         </Text>
       ))}
+      {/* 운동마다 적던 '통증이 생기면 중단합니다'를 걷고 여기 한 줄로(scripts/library-method-generic-lines-2026-12-11.mjs) */}
+      {(!folded || open) && <Text style={[TYPE.sub, { color: c.muted }]}>하다가 아프면 바로 멈추세요.</Text>}
     </View>
   );
 }
