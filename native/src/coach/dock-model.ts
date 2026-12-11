@@ -213,13 +213,11 @@ export function dockBarFrames(g: DockGeometry, k: number) {
   const l = iconBarLayout(g.line, g.tabs, g.beside, k);
   const center = g.barBottom + DOCK.barHeight / 2;
   const railBottom = center - l.railHeight / 2;
-  const size = DOCK.barHeight * l.scaleY;
-  const discCenterX = g.barDiscLeft + DOCK.barHeight / 2;
-  const discCenterY = g.beside ? center : g.barDiscBottom + DOCK.barHeight / 2;
+  // The disc, S artwork, hit target and sheet anchor share a fixed frame throughout scrolling.
   return {
     layout: l,
     rail: { left: g.left + l.railLeft, width: l.railWidth, height: l.railHeight, bottom: railBottom },
-    disc: { left: discCenterX - size / 2, bottom: discCenterY - size / 2, size },
+    disc: { left: g.barDiscLeft, bottom: g.barDiscBottom, size: DOCK.barHeight },
   };
 }
 
@@ -478,7 +476,7 @@ export function dockMorphTarget(from: DockPresentation, to: DockPresentation): 0
  */
 export function dockHitFrame(goal: 0 | 1, g: DockGeometry, k = 0) {
   'worklet';
-  /* Bar: the whole painted disc (compacts with the rail). Circle: the stable 52 pt cell inside the 56 pt disc. */
+  /* Bar: the whole painted disc (independent of rail compaction). Circle: the stable 52 pt cell inside the 56 pt disc. */
   if (goal === 1) return { left: g.circleLeft, bottom: g.circleBottom, size: DOCK.button };
   return dockBarFrames(g, k).disc;
 }

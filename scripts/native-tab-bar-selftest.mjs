@@ -13,7 +13,7 @@ const ts = require('typescript');
 let checks = 0;
 const check = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++; };
 
-function harness({ count = 5, reduce = false, glass = true, width = 390, deferSpring = false, transparency = false, theme = 'light' } = {}) {
+function harness({ count = 5, reduce = false, glass = true, width = 390, height = 0, deferSpring = false, transparency = false, theme = 'light' } = {}) {
   let cursor = 0, effects = [], tree, clock = 1000, nextTimer = 1, retaps = 0;
   const slots = [], timers = new Map(), calls = [], pulses = [];
   let tabs = Array.from({ length: count }, (_, i) => ({ href: `/tab-${i}`, label: `Tab ${i}`, icon: 'home' }));
@@ -39,7 +39,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
   };
   const Animated = { View: 'AnimatedView' };
   const AccessibilityInfo = { isReduceTransparencyEnabled: () => ({ then: f => f(transparency) }), addEventListener: () => ({ remove() {} }) };
-  const native = { AccessibilityInfo, Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width }), StyleSheet: { create: x => x, absoluteFill: {} } };
+  const native = { Platform: { OS: 'ios', isPad: false }, AccessibilityInfo, Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ width, height }), StyleSheet: { create: x => x, absoluteFill: {} } };
   const makeMutable = initial => {
     let current = initial;
     return { get: () => current, set: v => { if (!v?.deferredSpring) current = v; }, get value() { return current; }, set value(v) { current = v; } };
@@ -56,6 +56,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
     '~/shell/icon': { Icon: 'Icon' },
     /* 잠긴 탭 그림(2026-10-30 베타) — 시험은 잠김 모양을 안 본다 */
     '~/shell/locked': { LOCK_DIM: 0.38, LockBadge: 'LockBadge' },
+    'react-native-screens': { Tabs: { Host: 'Host', Screen: 'Screen' } },
     './tab-pager': { emitRetap: () => retaps++ },
   };
   const cache = new Map();
@@ -63,7 +64,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
     if (cache.has(file)) return cache.get(file);
     const exports = {}; cache.set(file, exports);
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
-    const get = id => mocks[id] ?? load(path.resolve(path.dirname(file), id + '.ts'));
+    const get = id => id.endsWith('.png') ? 1 : mocks[id] ?? load(path.resolve(path.dirname(file), id + (id === './system-tab-bar' ? '.tsx' : '.ts')));
     vm.runInNewContext('(function(require,exports){' + code + '\n})', { setTimeout: fn => { const id = nextTimer++; timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id), Date: { now: () => clock } })(get, exports);
     return exports;
   }
@@ -103,6 +104,30 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, deferSp
   return { render, fire, press, calls, pulses, preview, timers, surface, flat, box, pieces, container, shadowPiece, call, visit: p => visit(tree, p), compactValue, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
 
 }
+// Deliver real UIKit component callbacks before the shell can render the first change.
+for (const [events, expected, retaps] of [
+  [[3, 0], [3, 0], 0], [[3, 1, 0], [3, 1, 0], 0], [[3, 3], [3], 0], [[0, 0], [], 2],
+]) {
+  const h = harness({count:4,width:393,height:852});
+  const tabs = h.cloneTabs().map((tab, i) => ({...tab, icon:['home','baseball','dumbbell','records'][i]}));
+  h.render({tabs, compact:false, trail:70});
+  h.box().props.onLayout({nativeEvent:{layout:{width:283}}});
+  h.render();
+  const system = h.visit(n => n.type?.name === 'SystemTabBar');
+  const frame = h.call(system);
+  const host = frame.props.children.props.children;
+  check(h.flat(frame.props.style).width, 283, 'leave 70 pt for the separate Coach and gap');
+  check(host.type, 'Host', 'renders UIKit on eligible iPhones');
+  check(host.props.children.map(t => t.props.tabBarItemAccessibilityLabel).join(','), tabs.map(t => t.label).join(','), 'all tabs have accessibility labels');
+  let selected = 0;
+  events.forEach((i, n) => {
+    host.props.onTabSelected({nativeEvent:{selectedScreenKey:tabs[i].href, actionOrigin:'user', provenance:n+1, isRepeated:i === selected}});
+    selected = i;
+  });
+  check(h.calls, expected.map(i => tabs[i].href), 'last rapid tap wins without duplicate dispatch');
+  check(h.retaps, retaps, 'retap only a presented screen');
+}
+
 
 {
   const h = harness({ reduce: true });
@@ -205,7 +230,7 @@ for (const reduce of [false, true]) {
   const l = h.flat(lens.props.style);
   check([l.top, 62 - l.top - l.height, l.height, l.width], [4, 4, 54, (283 - 8) / 4], 'resting selection: equal 4 pt insets, cell width');
   const wrap = h.visit(n => n.props?.style?.[1]?.paddingBottom !== undefined && n.props.pointerEvents === 'box-none');
-  check(wrap.props.style[1].paddingBottom, 31, 'painted lower edge at 31 pt (raise applied once)');
+  check(wrap.props.style[1].paddingBottom, 21, 'painted lower edge follows the 63 px iPhone clearance');
   // r2 material (independent review against the App Store reference): one glass system, flat resting selection, no fixed rim.
   {
     const kids = [h.container().props.children].flat(Infinity).filter(Boolean);
@@ -409,7 +434,7 @@ check(contentBarIntent(7, -9, true), null, 'a small drag is not a tap');
   const envelope = rest.discLeft + rest.discSize - rest.railLeft;
   check(envelope / 393 > 0.88 && envelope / 393 < 0.91, true, 'both controls occupy about 89% of the width');
   check(Math.abs(compact.railWidth / rest.railWidth - 0.88) < 1e-9 && Math.abs(compact.railHeight / rest.railHeight - 0.88) < 1e-9, true, 'visible compaction is 88% in both directions (was 96% width only)');
-  check(Math.abs(compact.discSize - compact.railHeight) < 1e-9, true, 'Coach compacts to the rail height');
+  check(compact.discSize, 62, 'Coach never shrinks while scrolling');
   check(Math.abs((compact.discLeft + compact.discSize / 2) - (rest.discLeft + rest.discSize / 2)) < 1e-9, true, 'Coach keeps its center');
   check(Math.abs(compact.discLeft - (compact.railLeft + compact.railWidth) - ICON_BAR.coachGap) < 1e-9, true, 'compact rail keeps the gap to Coach');
   check(compact.cell >= 44 && compact.railHeight >= 44, true, 'compact tabs stay at least 44 pt');
@@ -423,10 +448,10 @@ check(contentBarIntent(7, -9, true), null, 'a small drag is not a tap');
   const alone0 = iconBarLayout(353, 4, false, 0);
   const alone1 = iconBarLayout(353, 4, false, 1);
   check(Math.abs(alone0.railLeft + alone0.railWidth / 2 - (alone1.railLeft + alone1.railWidth / 2)) < 1e-9 && alone0.discSize === 0, true, 'stacked or Coach-less rail compacts centered');
-  // The raise is applied once: painted lower edge 27 -> 31 pt on home-indicator phones.
-  check(iconBarPaintedBottom(34), 31, 'painted lower edge rises 4 pt to 31 pt');
-  check(iconBarPaintedBottom(0), 22, 'home-button phones keep the same modest raise');
-  check(iconBarOcclusion(34), 31 + 62 + 2, 'content padding ends above the painted rail');
+  // The reference has 63 px below the bar on a 3x screen.
+  check(iconBarPaintedBottom(34), 21, 'reference bottom clearance on a home-indicator phone');
+  check(iconBarPaintedBottom(0), 12, 'home-button phones retain a safe minimum gap');
+  check(iconBarOcclusion(34), 21 + 62 + 2, 'content padding ends above the painted rail');
   check(ICON_BAR_RESERVE, 70, 'rail reserves the painted disc and the gap');
   const hold = iconBarHoldGrowth(1);
   check(hold.trail < ICON_BAR.coachGap && hold.lead > hold.trail, true, 'held rail grows mostly away from Coach and keeps a gap');
