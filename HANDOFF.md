@@ -1,3 +1,9 @@
+## Kim Min and Sinker release lead — 2026-12-11 · AI Coach UX
+
+- Coach now offers a one-message attachment from supported app screens. Keep ownership and opt-in checks in both the native entry point and the chat action. The training, pitch, statistics and video screens supply optional context. No video file is uploaded.
+- Coach cards check the displayed goal or program again before changing it. Keep the optional program binding in `lib/program/day-ops.ts` when changing the training flow. Check-ins and health consent are rechecked for plans that use them.
+- This commit has no Prisma schema or migration changes. Calendar classification is tracked separately. Verification uses synthetic athletes, an isolated database, a mock AI provider and an iOS Simulator. Live AI response quality and delivery of push notifications on a physical phone remain unverified.
+
 ## Kim Min — 2026-12-11 · Training accessibility
 
 - The Training Arm Care and Mechanics action labels reflow for large text and narrow layouts. The Program detail footer keeps its note clear of the Coach launcher. Both original destinations and locked states were verified on the same iPhone 17e simulator with standard and accessibility text.

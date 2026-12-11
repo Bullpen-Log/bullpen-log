@@ -1,12 +1,13 @@
 import { useEffect, useState, type Ref } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useAppCoachLocale } from '~/lib/app-language';
 import { RADIUS, TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { GLOW, composerGlow, sendButtonState } from './chat-follow';
+import { COMPOSER_MAX, GLOW, boundComposerText, composerGlow, composerLimitOf, sendButtonState } from './chat-follow';
+import { uxCopy } from './i18n-ux';
 import { useQuietSurface } from './chat-empty';
 import { coachCopy } from './i18n';
 
@@ -48,13 +49,28 @@ export function ChatComposer({
   usage: string | null;
 }) {
   const [focused, setFocused] = useState(false);
-  const t = coachCopy(useAppCoachLocale());
+  /* 방금 붙인 글이 한도에서 잘렸는가 — 500자 밑으로 끝나도(이모지 등) 안내한다. 다음 입력에서 걷힌다 */
+  const [clipped, setClipped] = useState(false);
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
+  const u = uxCopy(locale);
+  /* 500자 한도(C34) — 450자부터 남은 양, 500자면 더 붙인 글이 들어가지 않았다는 안내(붙여넣기가 말없이 잘리던 것). 입력칸의 한도 · 선택 · 자판은 그대로 */
+  const limit = composerLimitOf(value.length);
+  const full = limit?.kind === 'full' || clipped ? u.composerFull : null;
+  useEffect(() => {
+    if (full) AccessibilityInfo.announceForAccessibility(full);
+  }, [full]);
+  /* 보내기 막힘 · 실패 안내를 화면 읽기에도 — iOS VoiceOver 는 liveRegion 을 읽지 않는다(UX-135 8) */
+  useEffect(() => {
+    if (notice) AccessibilityInfo.announceForAccessibility(notice);
+  }, [notice]);
   const state = sendButtonState({ text: value, busy, blocked });
   const outline = focused ? withAlpha(c.skyStrong, 0.6) : c.line;
   return (
     <View style={st.wrap}>
       {notice ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>{notice}</Text> : null}
       {usage && !notice ? <Text style={[TYPE.sub, { color: c.warn }]}>{usage}</Text> : null}
+      {full ? <Text style={[TYPE.sub, { color: c.warn }]}>{full}</Text> : limit ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.composerNear(limit.len)}</Text> : null}
       <View>
       {/* 빛은 입력 면 뒤 — 면 밑에 기준을 두고 위로 옅어진다. 입력과 같은 틀 안이라 자판이 오르내릴 때 한 몸으로 움직인다 */}
       <ComposerGlow c={c} focused={focused} />
@@ -62,13 +78,18 @@ export function ChatComposer({
         <TextInput
           ref={inputRef}
           value={value}
-          onChangeText={onChange}
+          onChangeText={(v) => {
+            /* 한도는 여기서(네이티브 maxLength 의 잘라 넣기 길은 글자색을 잃는다 — C34). 줄인 값이 지금과 같아도 TextInput 이 네이티브 글을 맞춘다 */
+            const b = boundComposerText(value, v, COMPOSER_MAX);
+            setClipped(b.clipped);
+            onChange(b.text);
+          }}
           placeholder={placeholder}
           placeholderTextColor={c.muted}
           multiline
-          maxLength={500}
           scrollEnabled
           accessibilityLabel={t.composerA11y}
+          accessibilityHint={u.composerLimitHint}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={[st.input, { color: c.ink }]}

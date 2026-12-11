@@ -1,6 +1,7 @@
 import { useIsFocused } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View, type ScrollViewInstance } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachStyle, loadCoachThreads, setCoachStyle } from '@/app/actions/coach-chat';
 import type { loadCoachNotify } from '@/app/actions/coach-notify';
@@ -44,6 +45,7 @@ type Props = {
 export function CoachSettingsContent({ embedded = false, onClose, onConsent, onReset, onStyle }: Props) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const locale = useAppCoachLocale();
   const t = coachCopy(locale);
   const [chat, setChat] = useState<Data | null>(null);
@@ -54,6 +56,9 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   const [attempt, setAttempt] = useState(0);
   /* 내 코치(2026-12-09) — 마지막으로 서버가 확인한 값 · 고르기 화면 · 저장 중 */
   const [style, setStyle] = useState<StyleView | null>(null);
+  /* 그 값을 읽은 계정 — 고르기 화면은 계정마다 새로 그린다(앞 계정의 고른 줄 · 실패 표시가 남지 않게, UX-135 1) */
+  const [styleFrom, setStyleFrom] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState<'main' | 'coach' | 'notify'>('main');
   const [savingStyle, setSavingStyle] = useState(false);
   /* 코치 알림 시간(2026-12-11) — 줄에 켜짐 · 꺼짐만(자세한 것은 그 화면이 읽는다). 아직 없는 서버면 null */
@@ -73,6 +78,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     if (isCoachLocale(served)) rememberServerCoachLocale(served, from);
     if (next) {
       setStyle(next);
+      setStyleFrom(from);
       onStyle?.(next, from);
     }
     setNotifyOn(nt?.ok ? nt.view.on === true : null);
@@ -120,8 +126,8 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     const gate = ownerGate(shellOwner);
     try {
       const r = await coachRpc<Awaited<ReturnType<typeof setCoachStyle>>>('coach-chat.setCoachStyle', patch);
-      /* 저장을 기다리는 동안 계정이 바뀌었다 — 새 계정 화면에 앞 계정의 코치를 쓰지 않는다(감사 14) */
-      if (!gate.still()) return { ok: false, error: '' };
+      /* 저장을 기다리는 동안 계정이 바뀌었다 — 새 계정 화면에 앞 계정의 코치를 쓰지 않는다(감사 14). 실패로 보이지 않고 고르기 화면이 초안을 되돌린다(UX-135 1) */
+      if (!gate.still()) return { ok: false, stale: true };
       if ('ok' in r) {
         const next = styleViewOf(r.style, locale);
         if (!next) return { ok: false, error: coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed };
@@ -142,12 +148,14 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
         return { ok: true };
       }
       const back = r.style ? styleViewOf(r.style, locale) : null;
+      if (!gate.still()) return { ok: false, stale: true };
       if (back) {
         setStyle(back);
         onStyle?.(back, gate.from);
       }
       return { ok: false, error: r.error || (coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed) };
     } catch {
+      if (!gate.still()) return { ok: false, stale: true };
       return { ok: false, error: coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed };
     } finally {
       styleLock.current = false;
@@ -193,7 +201,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
           <CoachMark size={24} />
         </View>
       </View>
-      <ScrollView key={page === 'coach' ? 'coach' : (confirm ?? 'settings')} contentContainerStyle={[st.body, READABLE, { paddingBottom: inset.bottom + 20 }]}>
+      <ScrollView ref={scroll} key={page === 'coach' ? 'coach' : (confirm ?? 'settings')} contentContainerStyle={[st.body, READABLE, { paddingBottom: inset.bottom + 20 }]}>
         {!chat && !error && <ActivityIndicator color={c.action} />}
         {!!error && (
           <View style={st.section}>
@@ -209,7 +217,17 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
             />
           </View>
         )}
-        {page === 'coach' && style && <CoachStylePicker c={c} saved={style} busy={savingStyle} onSave={saveStyle} />}
+        {page === 'coach' && style && (
+          <CoachStylePicker
+            key={styleFrom ?? 'none'}
+            c={c}
+            saved={style}
+            busy={savingStyle}
+            onSave={saveStyle}
+            /* 저장 중 · 실패는 맨 위 상태 줄에 — [저장]을 누른 자리(맨 아래)에서 그 줄로 올린다(UX-135 1, 움직임 줄이기는 바로) */
+            onStatus={() => scroll.current?.scrollTo({ y: 0, animated: !reduceMotion })}
+          />
+        )}
         {chat && !confirm && page === 'main' && (
           <>
             <View style={st.section}>

@@ -2,6 +2,7 @@ import type { CoachLocale } from '@/lib/coach/locale';
 import { coachName } from '@/lib/coach/names';
 import type { ThreadSource } from '@/lib/coach/thread-rules';
 import { coachCopy } from '~/coach/i18n';
+import { uxCopy } from '~/coach/i18n-ux';
 
 /**
  * 코치 대화 화면 규칙(2026-12-08 대화 화면 다시 그리기, sinker-coach-chat-design) — 화면 코드에서 뗀 순수 계산.
@@ -86,6 +87,33 @@ export function chatTopic(source: ThreadSource | null, record: { ok: true; label
 }
 
 /**
+ * 첫 화면 추천 카드(UX-135 6) — 확인된 기록으로 연 대화면 그 기록 질문이 먼저, 그다음 서버가 확인한 사실로 고른 열쇠(starters). 최대 2장.
+ * 서버 열쇠가 없으면(옛 서버 · 아직 못 받음) 예전처럼 한 장. 없는 기록을 약속하지 않는다(열쇠는 서버가 실제 기록을 보고 준다)
+ */
+export const TOPIC_MAX = 2;
+export function chatTopics(
+  source: ThreadSource | null,
+  record: { ok: true; label: string } | { ok: false } | null,
+  locale: CoachLocale,
+  starters: { keys: readonly string[]; lastThrow: { date: string; type: string } | null } | null
+): Topic[] {
+  const first = chatTopic(source, record, locale);
+  if (!starters?.keys.length) return [first];
+  const u = uxCopy(locale);
+  const out: Topic[] = source && record?.ok ? [first] : [];
+  for (const k of starters.keys) {
+    if (out.length >= TOPIC_MAX) break;
+    if (k === 'pain') out.push({ icon: 'log', title: u.starterPainTitle, sub: u.starterPainSub, draft: u.starterPainDraft });
+    else if (k === 'throw' && starters.lastThrow) {
+      const { date, type } = starters.lastThrow;
+      out.push({ icon: 'gauge', title: u.starterThrowTitle, sub: u.starterThrowSub(date, type), draft: u.starterThrowDraft(date, type) });
+    } else if (k === 'week') out.push({ icon: 'log', title: u.starterWeekTitle, sub: u.starterWeekSub, draft: u.starterWeekDraft });
+    else if (k === 'base' && !out.some((t) => t.draft === first.draft)) out.push(first);
+  }
+  return out.length ? out : [first];
+}
+
+/**
  * 입력창 뒤 빛(12-09) — 위쪽 멈춘 빛 대신 입력 캡슐 밑에 기준을 둔 빛. 자판과 함께 입력과 한 몸으로 오르내리고, 대화 중에도 은은하게 남는다.
  * 입력에 초점이 있으면 조금 밝아진다. 값은 첫 시안(파랑 · 보라의 가장 진한 곳 불투명도)
  */
@@ -102,8 +130,97 @@ export function overflowMenu({ saved, main = false }: { saved: boolean; main?: b
   return saved ? ['new', 'rename', 'settings', 'delete'] : ['new', 'settings'];
 }
 
-/** 입력 면 안 보내기 단추 — 보낼 수 있을 때만 행동 색으로 채운다 */
+/** 입력 한도(서버도 500자에서 막는다) — 450자부터 남은 양을 보이고, 500자면 더 붙인 글이 들어가지 않았다고 알린다(C34) */
+export const COMPOSER_MAX = 500;
+export const COMPOSER_NEAR = 450;
+export function composerLimitOf(len: number): { kind: 'near' | 'full'; len: number } | null {
+  if (len >= COMPOSER_MAX) return { kind: 'full', len: COMPOSER_MAX };
+  return len >= COMPOSER_NEAR ? { kind: 'near', len } : null;
+}
+
+/* 글자 묶음(grapheme)이 이어지는 코드 — ZWJ · 이음 뒤 · 이체 선택자 · 결합 부호 · 피부색 · 태그 · 한글 가운뎃 · 끝소리 자모 */
+function joinsPrevious(cp: number, prev: number): boolean {
+  return (
+    prev === 0x200d ||
+    cp === 0x200d ||
+    (cp >= 0xfe00 && cp <= 0xfe0f) ||
+    (cp >= 0x0300 && cp <= 0x036f) ||
+    (cp >= 0x1ab0 && cp <= 0x1aff) ||
+    (cp >= 0x1dc0 && cp <= 0x1dff) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) ||
+    (cp >= 0xfe20 && cp <= 0xfe2f) ||
+    (cp >= 0x1f3fb && cp <= 0x1f3ff) ||
+    (cp >= 0xe0020 && cp <= 0xe007f) ||
+    (cp >= 0x1160 && cp <= 0x11ff) ||
+    (cp >= 0xd7b0 && cp <= 0xd7ff)
+  );
+}
+
+type Segmenter = new (locale?: string, opts?: { granularity: 'grapheme' }) => { segment(s: string): Iterable<{ segment: string }> };
+
+/**
+ * 앞에서부터 UTF-16 max 단위 안에 드는 글자 묶음만 — 이모지 · 결합 글자를 자르지 않는다(네이티브 maxLength 의 rangeOfComposedCharacterSequence 와 같은 뜻).
+ * Intl.Segmenter 가 있으면 그것, 없으면 위 규칙(useSegmenter false 는 시험용)
+ */
+export function cutUnits(s: string, max: number, useSegmenter = true): string {
+  if (s.length <= max) return s;
+  if (max <= 0) return '';
+  const Seg = useSegmenter ? (Intl as unknown as { Segmenter?: Segmenter }).Segmenter : undefined;
+  let out = '';
+  if (typeof Seg === 'function') {
+    for (const { segment } of new Seg(undefined, { granularity: 'grapheme' }).segment(s)) {
+      if (out.length + segment.length > max) break;
+      out += segment;
+    }
+    return out;
+  }
+  let cluster = '';
+  let prev = -1;
+  /* 국기 = 지역 표시 문자 둘(🇰🇷) — 이어진 것은 1·2, 3·4 … 로 짝짓는다(Hermes 에는 Intl.Segmenter 가 없어 이 길을 탄다 — GPT 기기 확인) */
+  let ri = 0;
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const isRi = cp >= 0x1f1e6 && cp <= 0x1f1ff;
+    const pairsRi = isRi && ri % 2 === 1;
+    ri = isRi ? ri + 1 : 0;
+    if (cluster && !pairsRi && !joinsPrevious(cp, prev)) {
+      if (out.length + cluster.length > max) return out;
+      out += cluster;
+      cluster = '';
+    }
+    cluster += ch;
+    prev = cp;
+  }
+  return out.length + cluster.length > max ? out : out + cluster;
+}
+
+/**
+ * 입력 한도를 앱 코드에서(C34 재확인) — 네이티브 maxLength 를 쓰면 iOS 여러 줄 입력이 잘라 넣은 글을 기본 글자 속성(검정)으로 다시 넣어
+ * 어두운 화면에서 붙인 글이 안 보였다(RCTBackedTextInputDelegateAdapter 의 잘라 넣기 길). 그 길을 타지 않게 한도를 빼고, 바뀐 글에서 새로 들어온
+ * 부분만 남은 자리만큼 자른다 — 앞 · 뒤 글과 커서(끝에서의 거리)는 그대로. 한도 밑의 입력 · 한글 조합 · 지우기 · 같은 길이 바꾸기는 손대지 않는다.
+ */
+export function boundComposerText(prev: string, next: string, max: number, useSegmenter = true): { text: string; clipped: boolean; cursor: number } {
+  const room = Math.min(prev.length, next.length);
+  let p = 0;
+  while (p < room && prev.charCodeAt(p) === next.charCodeAt(p)) p++;
+  let s = 0;
+  while (s < room - p && prev.charCodeAt(prev.length - 1 - s) === next.charCodeAt(next.length - 1 - s)) s++;
+  /* 같은 앞 · 뒤가 짝 글자(서로게이트)를 가르지 않게 */
+  if (p > 0 && /[\uD800-\uDBFF]/.test(next.charAt(p - 1))) p--;
+  if (s > 0 && /[\uDC00-\uDFFF]/.test(next.charAt(next.length - s))) s--;
+  const inserted = next.slice(p, next.length - s);
+  if (next.length <= max) return { text: next, clipped: false, cursor: p + inserted.length };
+  const allowed = max - (p + s);
+  if (allowed <= 0) {
+    const kept = prev.length <= max ? prev : cutUnits(prev, max, useSegmenter);
+    return { text: kept, clipped: true, cursor: Math.min(p, kept.length) };
+  }
+  const part = cutUnits(inserted, allowed, useSegmenter);
+  return { text: next.slice(0, p) + part + next.slice(next.length - s), clipped: true, cursor: p + part.length };
+}
+
+/** 입력 면 안 보내기 단추 — 보낼 수 있을 때만 행동 색으로 채운다. 500자를 넘는 글(옛 초안 등)은 보내지 않는다 */
 export function sendButtonState({ text, busy, blocked }: { text: string; busy: boolean; blocked: boolean }): 'ready' | 'busy' | 'disabled' {
   if (busy) return 'busy';
-  return text.trim() && !blocked ? 'ready' : 'disabled';
+  return text.trim() && !blocked && text.length <= COMPOSER_MAX ? 'ready' : 'disabled';
 }

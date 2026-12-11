@@ -191,3 +191,47 @@ export function saveKind(save: StyleSave): 'switch' | 'tough-on' | 'tough-off' |
   if (save.patch.kangStrong === false) return 'tough-off';
   return 'style';
 }
+
+/* ───────── COACH-UX-135 1 — 저장 중 · 실패 · 적용을 고르기 화면 맨 위에(스크롤 없이), 다시 시도는 같은 바꾸기 ───────── */
+
+export type SaveKind = ReturnType<typeof saveKind>;
+/**
+ * 저장 결과(화면 ↔ 설정 화면). stale — 기다리는 동안 계정이 바뀌어 이 결과를 쓰지 않았다(감사 14): 실패로 보이지 않고 초안을 저장값으로 되돌린다.
+ */
+export type StyleSaveResult = { ok: true } | { ok: false; error: string } | { ok: false; stale: true };
+
+/** 마지막 저장의 끝 — 실패면 보낸 저장 그대로(다시 시도가 같은 바꾸기를 보낸다) */
+export type SaveOutcome = { kind: 'failed'; save: StyleSave; error: string } | { kind: 'applied'; what: SaveKind } | null;
+
+/** 서버에 보낸 저장이 끝났다 → 표시할 결과 · 초안을 저장값으로 되돌릴지 */
+export function settleSave(save: StyleSave, r: StyleSaveResult): { outcome: SaveOutcome; reset: boolean } {
+  if (r.ok) return { outcome: { kind: 'applied', what: saveKind(save) }, reset: false };
+  if ('stale' in r) return { outcome: null, reset: true };
+  return { outcome: { kind: 'failed', save, error: r.error }, reset: false };
+}
+
+/** 고르기를 바꾸면(코치 · 말투 · 스위치 · 경고 열기) 지난 결과 표시를 걷는다 — 다시 시도 · 저장은 끝날 때까지 그대로 */
+export function outcomeAfter(o: SaveOutcome, e: DraftEvent): SaveOutcome {
+  switch (e.type) {
+    case 'pickCoach':
+    case 'pickSpeech':
+    case 'toggleStrong':
+    case 'legacyAction':
+      return null;
+    default:
+      return o;
+  }
+}
+
+/**
+ * 맨 위 상태 줄 — 저장 중 · 실패(이유 + 지금 코치 유지 + 다시 시도) · 저장 전(고른 줄만 바뀌었다) · 적용됨. 대화 머리 · 위 띠는 늘 저장된 코치.
+ * 차례: 보내는 중 → 실패 → 저장 전(실패 뒤 새로 고르면 결과는 이미 걷혔다) → 적용됨.
+ */
+export type PickerStatus = { tone: 'saving' } | { tone: 'failed'; error: string; retry: StyleSave } | { tone: 'unsaved' } | { tone: 'applied'; what: SaveKind } | null;
+export function pickerStatus(s: DraftState, saved: StyleView, o: SaveOutcome): PickerStatus {
+  if (s.inFlight) return { tone: 'saving' };
+  if (o?.kind === 'failed') return { tone: 'failed', error: o.error, retry: o.save };
+  if (s.pending || isDirty(s, saved)) return { tone: 'unsaved' };
+  if (o?.kind === 'applied') return { tone: 'applied', what: o.what };
+  return null;
+}

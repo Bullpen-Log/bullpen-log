@@ -557,3 +557,65 @@ export async function pruneThreads(db: PrismaClient, now: Date): Promise<number>
   }
   return n;
 }
+
+/* ───────── COACH-UX-135 5 — 대화 찾기 · 결과 자리로 열기 ───────── */
+
+export type SearchHitRow = { id: string; threadId: string; role: string; text: string; createdAt: Date };
+
+/**
+ * 본문 찾기 — 그 사람의 30일 안 마디(메인 · 주제, 지운 대화는 줄째 없다)에서 글자 그대로(strpos, 와일드카드 없음 · 대소문자 무시).
+ * 최근 먼저, 같은 시각은 번호 차례 — 이어 받기 표지(시각 · 번호) 뒤부터 take 개. 보관 규칙: 주제는 30일 안에 쓴 대화만, 메인은 늘(마디는 30일 안만).
+ * 비용: (userId, createdAt) 색인으로 그 사람의 30일 마디만 훑는다. AI 는 부르지 않는다.
+ */
+export async function searchMessages(db: Db, userId: string, q: string, cursor: { at: string; id: string } | null, take: number, now: Date): Promise<SearchHitRow[]> {
+  const keep = keepFrom(now);
+  const after = cursor ? Prisma.sql`AND (m."createdAt" < ${new Date(cursor.at)} OR (m."createdAt" = ${new Date(cursor.at)} AND m."id" < ${cursor.id}))` : Prisma.empty;
+  return db.$queryRaw<SearchHitRow[]>`
+    SELECT m."id", m."threadId", m."role", m."text", m."createdAt"
+    FROM "CoachMessage" m
+    JOIN "CoachThread" t ON t."id" = m."threadId" AND t."userId" = ${userId}
+    WHERE m."userId" = ${userId}
+      AND m."createdAt" >= ${keep}
+      AND (t."mainOf" IS NOT NULL OR t."lastActiveAt" >= ${keep})
+      AND strpos(lower(m."text"), lower(${q})) > 0
+      ${after}
+    ORDER BY m."createdAt" DESC, m."id" DESC
+    LIMIT ${take}`;
+}
+
+/** 제목 찾기 — 30일 안 주제 대화(메인 이름은 고정이라 빼고), 최근 먼저 */
+export async function searchTitles(db: Db, userId: string, q: string, take: number, now: Date): Promise<{ id: string; title: string; lastActiveAt: Date }[]> {
+  return db.$queryRaw<{ id: string; title: string; lastActiveAt: Date }[]>`
+    SELECT t."id", t."title", t."lastActiveAt" FROM "CoachThread" t
+    WHERE t."userId" = ${userId} AND t."mainOf" IS NULL AND t."lastActiveAt" >= ${keepFrom(now)} AND strpos(lower(t."title"), lower(${q})) > 0
+    ORDER BY t."lastActiveAt" DESC, t."id" ASC
+    LIMIT ${take}`;
+}
+
+/**
+ * 찾은 마디의 자리로 열기 — 그 대화의 마지막 40마디 안이면 평소 창 그대로(found, partial false), 밖이면 그 마디 앞 10 · 뒤 29 창(partial — 더 새 마디가 있다).
+ * 그 사람 · 그 대화 · 30일 안 마디만(아니면 null — 평소 창으로).
+ */
+export async function threadMessagesAround(db: Db, userId: string, threadId: string, messageId: string, now: Date): Promise<{ rows: ThreadMessageRow[]; partial: boolean } | null> {
+  const keep = keepFrom(now);
+  const target = await db.coachMessage.findFirst({ where: { id: messageId, userId, threadId, createdAt: { gte: keep } }, select: { id: true, createdAt: true } });
+  if (!target) return null;
+  const latest = await threadMessages(db, userId, threadId, now);
+  if (latest.some((m) => m.id === target.id)) return { rows: latest, partial: false };
+  const at = target.createdAt;
+  const [older, newer] = await Promise.all([
+    db.coachMessage.findMany({
+      where: { userId, threadId, createdAt: { gte: keep }, OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: target.id } }] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
+      select: MESSAGE_SELECT,
+    }),
+    db.coachMessage.findMany({
+      where: { userId, threadId, OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gte: target.id } }] },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: THREAD_LOAD - 10,
+      select: MESSAGE_SELECT,
+    }),
+  ]);
+  return { rows: merged(older, newer), partial: true };
+}

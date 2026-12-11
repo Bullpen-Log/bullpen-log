@@ -28,6 +28,7 @@ import * as imPresentation from '~/compare/immersive/presentation';
 import * as imVisibility from '~/compare/immersive/visibility';
 import * as imPalette from '~/compare/immersive/palette';
 import * as dockModel from '~/coach/dock-model';
+import * as attachModel from '~/coach/attach-model';
 import { CONTROL, RADIUS, SPACE, TYPE } from '~/lib/design-tokens';
 /* 고르기 규칙은 없을 수도 있다(고치기 전 판에서 돌릴 때) — 없으면 그 시험만 실패로 */
 const sourcePick: Record<string, unknown> = await import('~/compare/source-pick').catch(() => ({}));
@@ -344,6 +345,9 @@ const base = (react: unknown) => ({
   /* AI 코치 하단 버튼 칸(2026-12-06) — 이 시험은 버튼이 없는 계정의 배치를 본다(칸을 비우지 않음) */
   '~/coach/dock-model': dockModel,
   '~/coach/dock-store': { useCoachDockSlot: () => false },
+  /* 코치에 붙일 화면 자료(COACH-UX-135 4) — 칸을 알리기만 한다(이 시험은 재생 · 저장만 본다) */
+  '~/coach/attach-store': { useCoachAttach: () => undefined },
+  '~/coach/attach-model': attachModel,
   '~/compare/ui/photo-library-grid': { PhotoLibraryGrid: 'PhotoLibraryGrid' },
   '~/compare/ui/session-trim': { SessionTrim: 'SessionTrim' },
   '~/compare/ui/speed-rail': { SpeedRail: 'SpeedRail' },

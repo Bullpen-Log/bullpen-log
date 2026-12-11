@@ -59,7 +59,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   s.failSend(first.requestId);
   check(s.pending(A)[0].state === 'failed', 'failed send stays under its message');
   const again = s.retry(first.requestId);
-  check(again?.requestId === first.requestId && again.newThread, 'retry reuses requestId, still a new thread until saved');
+  check(typeof again === 'object' && again?.requestId === first.requestId && again.newThread, 'retry reuses requestId, still a new thread until saved');
   check(s.retry(first.requestId) === null, 'retry only from the failed state');
   s.finishSend(first.requestId, '답');
   const second = s.startSend(A, '두번째');
@@ -176,7 +176,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
   const f = s.startSend(A, '실패한 첫 말');
   s.failSend(f.requestId);
   check(s.isBusyDraft(A), 'busy draft: failed first send');
-  s.finishSend(s.retry(f.requestId)!.requestId, '답');
+  const fr = s.retry(f.requestId);
+  s.finishSend(typeof fr === 'object' && fr ? fr.requestId : '', '답');
   check(!s.isBusyDraft(A), 'busy draft: saved thread is never a busy draft');
   const keep = pickOpenThread({ sourceThread: null, source: null, unreadNudge: 'N', lastViewed: 'L', newest: 'W', keepLastViewed: true });
   check(keep.kind === 'thread' && keep.id === 'L', 'pick: an unsent draft outranks an unread nudge');

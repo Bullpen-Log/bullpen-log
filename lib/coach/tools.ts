@@ -14,10 +14,11 @@ import { decideAccess, type Capability } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
 import { CARDS_MAX, type CoachCard } from '@/lib/coach/card';
 import { notesText } from '@/lib/coach/notes';
-import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, parseToolInput, propose, proposeToday, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
+import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, parseToolInput, propose, proposeToday, type ActiveGoal, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
 export type { TodayWork } from '@/lib/coach/tool-defs';
 import type { Toolbox } from '@/lib/coach/ai';
 import { ASSIST_TOOLS, proposeAssist } from '@/lib/coach/assist';
+import { HOLD_TEXT, painHoldOf, raisesLoad, writeHoldOf } from '@/lib/coach/write-hold';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { scrubNames } from '@/lib/coach/ai-prompt';
@@ -37,6 +38,8 @@ export type ToolSession = {
   week: readonly DaySlot[];
   locked: (date: string) => boolean;
   goalOpen: boolean;
+  /** 진행 중인 목표(R2 C15) — 지우기 카드가 그 목표에 묶인다 */
+  goal?: ActiveGoal | null;
   /** 이번 답에 모인 카드 */
   cards: CoachCard[];
   /** 오늘 운동 바꾸기(change_today)의 확인 재료 — 없으면(옛 호출) 그 도구는 못 쓴다 */
@@ -296,7 +299,7 @@ async function proposeTodayRaw(w: TodayWork | undefined, raw: unknown) {
 export function toolboxOf(s: ToolSession): Toolbox {
   /* 카드 글의 언어 — 마디 언어가 먼저(모든 카드 길이 같은 언어) */
   const locale = s.locale ?? s.todayWork?.locale;
-  const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, locale };
+  const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, goal: s.goal ?? null, locale };
   /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
   const todayWork: TodayWork | undefined = s.todayWork && { ...s.todayWork, locale, health: s.todayWork.health && s.health };
   return {
@@ -307,6 +310,13 @@ export function toolboxOf(s: ToolSession): Toolbox {
         return READERS[name](s, input);
       }
       if (!WRITE_NAMES.has(name)) return { text: '모르는 도구예요.', error: true };
+      /*
+       * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
+       * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
+       */
+      const hold = name === 'open_screen' ? null : writeHoldOf(s.said);
+      if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
+      if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
       const p = name === 'change_today' ? await proposeTodayRaw(todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw, locale) : propose(name, ctx, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;

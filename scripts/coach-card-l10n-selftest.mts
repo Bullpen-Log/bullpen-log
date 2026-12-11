@@ -164,7 +164,8 @@ const work = (l: CoachLocale | undefined, o: Partial<TD.TodayWork> = {}): TD.Tod
   picker: async () => [pick('Bulgarian split squat'), pick('Box jump', { unsafe: true }), pick('Goblet squat', { inPlan: true })],
   ...o,
 });
-const ctxOf = (l: CoachLocale, goalOpen = false): TD.ProposeCtx => ({ today: T, said: 'I threw 40 pitches in the bullpen today', week: WEEK, locked: (d) => d < T, goalOpen, locale: l });
+/* 지우기 카드는 진행 중인 목표에 묶인다(R2 C15) — 목표가 있다고 할 때는 그 목표도 준다 */
+const ctxOf = (l: CoachLocale, goalOpen = false): TD.ProposeCtx => ({ today: T, said: 'I threw 40 pitches in the bullpen today', week: WEEK, locked: (d) => d < T, goalOpen, goal: goalOpen ? { what: 'Landing balance', checkOn: T, setAt: '2026-11-01T00:00:00.000Z' } : null, locale: l });
 const today = (input: Record<string, unknown>) => (l: CoachLocale) => TD.proposeToday(work(l), { focus: null, workout: null, exercise: null, with: null, ...input });
 const assist = (tool: string, input: Record<string, unknown>, data: TD.AssistData) => (l: CoachLocale) => TD.assistCard(tool, input, T4, data, l);
 const calIn = (i: Record<string, unknown>) => ({ date: '2026-11-28', eventKind: '기타', title: null, time: null, newDate: null, ...i });

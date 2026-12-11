@@ -7,6 +7,10 @@ import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coa
 const COPY = {
   notStarted: { ko: '코치를 시작한 뒤에 사용할 수 있습니다.', en: 'Start your coach first to use this.', ja: 'コーチを始めると使えます。' },
   threadMissing: { ko: '대화를 찾을 수 없습니다.', en: 'This chat could not be found.', ja: 'この会話が見つかりません。' },
+  searchEmpty: { ko: '찾을 말을 입력해 주십시오.', en: 'Type something to search for.', ja: '探す言葉を入力してください。' },
+  listStale: { ko: '대화 기록이 바뀌었습니다. 다시 여십시오.', en: 'Your chat history changed. Open it again.', ja: '会話の記録が変わりました。もう一度開いてください。' },
+  searchStale: { ko: '대화 기록이 바뀌었습니다. 다시 찾으십시오.', en: 'Your chat history changed. Search again.', ja: '会話の記録が変わりました。もう一度検索してください。' },
+  searchTooLong: { ko: '찾을 말은 40자까지 입력할 수 있습니다.', en: 'Search for up to 40 characters.', ja: '検索は40文字までです。' },
   recordMissing: { ko: '이 기록을 확인할 수 없습니다.', en: 'This record isn’t available.', ja: 'この記録を確認できません。' },
   renameLength: { ko: '이름은 1~40자로 입력해 주십시오.', en: 'Enter a name of 1–40 characters.', ja: '名前は1〜40文字で入力してください。' },
   mainNoRename: { ko: '메인 대화는 이름을 바꿀 수 없습니다.', en: 'The main chat can’t be renamed.', ja: 'メインの会話の名前は変更できません。' },
@@ -30,6 +34,23 @@ const COPY = {
     ko: '대화 중 동의 상태가 바뀌었습니다. 설정을 확인한 뒤 다시 시도해 주십시오.',
     en: 'Your consent changed during the chat. Check your settings and try again.',
     ja: '会話中に同意の状態が変わりました。設定を確認してからもう一度お試しください。',
+  },
+  /* R2 C12 · C14 — 카드를 만든 뒤 몸 상태 기록 · 건강 동의 · 근력 프로그램이 바뀌었다(아무것도 바꾸지 않았다) */
+  cardInputsChanged: {
+    ko: '그새 몸 상태 기록이나 건강정보 동의가 바뀌었습니다. 바꾸지 않았습니다. 코치에게 다시 말해 주십시오.',
+    en: 'Your check-in or health consent changed since this card was made. Nothing was changed. Ask your coach again.',
+    ja: 'このカードの作成後に体調の記録か健康情報への同意が変わりました。何も変更していません。もう一度コーチに話しかけてください。',
+  },
+  programChanged: {
+    ko: '그새 근력 프로그램이 바뀌었습니다. 바꾸지 않았습니다. 코치에게 다시 말해 주십시오.',
+    en: 'Your strength program changed since this card was made. Nothing was changed. Ask your coach again.',
+    ja: 'このカードの作成後に筋力プログラムが変わりました。何も変更していません。もう一度コーチに話しかけてください。',
+  },
+  /* C15 후속 — 이어 묻기 카드가 본 목표가 그새 바뀌었다(새 목표 · 날 옮김 · 지움) */
+  goalChanged: {
+    ko: '그사이 목표가 바뀌었습니다. 새로 불러온 카드에서 다시 골라 주십시오.',
+    en: 'Your goal changed in the meantime. Choose again on the refreshed card.',
+    ja: 'その間に目標が変わりました。更新されたカードから、もう一度選んでください。',
   },
   staleOffer: { ko: '지난 제안입니다. 코치에게 다시 말해 주십시오.', en: 'This suggestion is out of date. Ask your coach again.', ja: 'この提案は古くなっています。もう一度コーチに話しかけてください。' },
   checkDayPassed: { ko: '확인할 날이 지났습니다. 코치에게 다시 말해 주십시오.', en: 'The day to check has passed. Ask your coach again.', ja: '確認する日が過ぎました。もう一度コーチに話しかけてください。' },

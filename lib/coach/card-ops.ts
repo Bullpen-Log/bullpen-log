@@ -17,6 +17,9 @@ import { prepareRemakeToday } from '@/lib/coach/today-sync';
 import { prepareTrainingPrefs } from '@/lib/day-card-ops';
 import { WORKING_OUT_ERROR as PLAN_WORKING_OUT_ERROR, addToTodayPlanTx, afterPlanEdit, removeFromTodayPlanTx } from '@/lib/report/plan-edit-ops';
 import { WORKING_OUT_ERROR } from '@/lib/training/today-plan';
+import { toDateKey } from '@/lib/pitch-stats';
+import { consentRecordsOf } from '@/lib/analysis-consent-store';
+import { HEALTH_PURPOSE, healthConsentOf } from '@/lib/health-consent';
 
 /**
  * 코치 카드 실행의 두 쪽(2026-12-11 COACH-AUDIT-FIX 11 · GPT PostgreSQL 검수) — 공유 Prisma 를 트랜잭션 범위로 바꾸지 않고,
@@ -26,20 +29,56 @@ import { WORKING_OUT_ERROR } from '@/lib/training/today-plan';
  * 로 나눈다. applyCoachCard(app/actions/coach-chat.ts)가 prepare → 울타리(잠금 · 동의 · 카드 · 오늘 날짜 다시 보기 → write → 날짜 다시 보기 → 끝 표시) → after 차례로 부른다.
  * 같은 서버 동작의 손으로 쓰는 길(앱 · 웹)은 같은 prepare/write/after 를 자기 트랜잭션으로 부른다 — 동작은 그대로.
  */
-export type CardResult = { ok: true } | { error: string };
+/** code — stale: 카드를 만든 뒤 묶은 입력이 바뀜(다시 누르게 하지 않음) · consent: 지금 건강 동의가 없음 */
+export type CardResult = { ok: true } | { error: string; code?: 'stale' | 'consent' };
 export type CardUser = Awaited<ReturnType<typeof requireUser>>;
 export type CardWrite = {
   write: (tx: Prisma.TransactionClient) => Promise<CardResult>;
   after: () => Promise<void>;
 };
 
+/*
+ * 건강 입력(R2 C12) — 체크인의 몸 상태로 짜는 카드(암케어 · 오늘 운동 다시 짜기)는 지금 건강 동의가 있어야 읽는다. 그런 카드와, 오늘 계획을 다시 짜며
+ * 체크인을 읽을 수 있는 주간 바꾸기는 준비할 때 본 동의 · 몸 상태 칸을 쓰는 트랜잭션 안에서 그 줄들을 잠그고(FOR UPDATE — 그새 바꾸는 쪽은 커밋을 기다린다)
+ * 다시 견준다. 다르면 아무것도 쓰지 않고 카드도 '함'으로 두지 않는다. 손으로 하는 길(앱 화면)은 이 울타리를 타지 않는다
+ */
+const REMAKE_KINDS = new Set(['lighter', 'harder', 'focus', 'workout']);
+const readsHealth = (tool: string, args: Record<string, unknown>) => tool === 'armcare_today' || (tool === 'change_today' && REMAKE_KINDS.has(String(args.kind)));
+const watchesHealth = (tool: string, args: Record<string, unknown>) => readsHealth(tool, args) || tool === 'change_week';
+/** 몸 상태 칸만(던질 계획 · 먹은 것 · 메모 · 고른 운동은 빼고) */
+const BODY = { shoulder: true, elbow: true, wrist: true, lowerBack: true, lowerBody: true, condition: true, sleep: true, sleepHours: true, soreness: true, armFatigue: true, armPainSpots: true, armPainLevel: true, bodySpots: true, sleepQuality: true } as const;
+type HealthDb = Pick<Prisma.TransactionClient, 'analysisConsent' | 'dailyCheckin'>;
+/** 지금 건강 동의의 정체 — 유효하면 철회 안 된 동의 기록 id 들(거두고 다시 동의하면 같은 시각이어도 바뀐다), 아니면 null */
+async function grantOf(db: HealthDb, userId: string): Promise<string | null> {
+  const rows = await consentRecordsOf(userId, HEALTH_PURPOSE, db);
+  if (!healthConsentOf(rows).valid) return null;
+  return rows.filter((r) => !r.revokedAt).map((r) => r.id).sort().join(',');
+}
+const bodyOf = async (db: HealthDb, userId: string, today: string) =>
+  JSON.stringify(await db.dailyCheckin.findUnique({ where: { userId_date: { userId, date: dbDate(today) } }, select: BODY }));
+
 /** 카드 도구(change_week · change_today · ASSIST_TOOLS)의 실행 준비 — 오류면 아무것도 쓰지 않는다 */
-export async function prepareCardOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale): Promise<CardWrite | { error: string }> {
-  const op = await prepareOp(user, tool, args, locale);
+export async function prepareCardOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
+  const today = toDateKey(appNow());
+  const watch = watchesHealth(tool, args);
+  /* 동의부터 — 없으면 몸 상태를 읽지 않는다(주간 바꾸기도 오늘을 몸 상태로 다시 짜야 하면 읽기 전에 막는다 — lib/coach/adjust-op.ts) */
+  const grant = watch ? await grantOf(prisma, user.id) : null;
+  if (readsHealth(tool, args) && !grant) return { error: copyOf('healthConsentNeeded', locale), code: 'consent' };
+  const body = grant ? await bodyOf(prisma, user.id, today) : null;
+  const op = await prepareOp(user, tool, args, locale, !!grant);
   if ('error' in op) return op;
   /* 준비와 커밋 사이에 운동을 시작했으면 tx 안의 다시 보기가 앱 공통 한국어 글을 낸다 — 카드에서는 그 사람 언어로(감사 26) */
   return {
     write: async (tx) => {
+      if (watch) {
+        await tx.$queryRaw`SELECT id FROM "AnalysisConsent" WHERE "userId" = ${user.id} AND purpose = 'health' FOR UPDATE`;
+        if ((await grantOf(tx, user.id)) !== grant) return { error: copyOf('cardInputsChanged', locale), code: 'stale' };
+        /* 몸 상태는 동의가 있었을 때만 읽었고, 그때만 다시 본다 */
+        if (grant) {
+          await tx.$queryRaw`SELECT id FROM "DailyCheckin" WHERE "userId" = ${user.id} AND date = ${today}::date FOR UPDATE`;
+          if ((await bodyOf(tx, user.id, today)) !== body) return { error: copyOf('cardInputsChanged', locale), code: 'stale' };
+        }
+      }
       const r = await op.write(tx);
       return 'error' in r && (r.error === WORKING_OUT_ERROR || r.error === PLAN_WORKING_OUT_ERROR) ? { error: copyOf('workoutStarted', locale) } : r;
     },
@@ -47,8 +86,8 @@ export async function prepareCardOp(user: CardUser, tool: string, args: Record<s
   };
 }
 
-async function prepareOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale): Promise<CardWrite | { error: string }> {
-  if (tool === 'change_week') return prepareCoachAdjust(user, args.adjust, args.token, locale);
+async function prepareOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, health: boolean): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
+  if (tool === 'change_week') return prepareCoachAdjust(user, args.adjust, args.token, locale, health);
   if (tool === 'change_today') return prepareTodayChange(user, args, locale);
   if (ASSIST_TOOLS.has(tool)) return prepareAssist(user, tool, args, locale);
   return { error: cardCopyOf(locale).errors.cannotRun };

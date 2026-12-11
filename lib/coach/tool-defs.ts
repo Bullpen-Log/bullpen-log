@@ -26,7 +26,9 @@ import type { Capability } from '@/lib/release-access';
  * 확인 재료 — 이번 주 일정 · 오늘 · 이번 말(공 수는 말한 숫자만) · 진행 중 목표가 있나.
  * locale 은 이 마디의 언어 — 카드 글(제목 · 줄 · 단추)만 그 언어로 만든다(lib/coach/card-copy.ts). 없으면 한국어(옛 호출). 실행 입력은 언어와 상관없다.
  */
-export type ProposeCtx = { today: string; said: string; week: readonly DaySlot[]; locked: (date: string) => boolean; goalOpen: boolean; locale?: CoachLocale };
+/** goal — 진행 중인 목표(서버가 읽은 것, R2 C15). 지우기 카드가 그 목표를 보이고 그 목표에만 묶인다 */
+export type ActiveGoal = { what: string; checkOn: string; setAt: string };
+export type ProposeCtx = { today: string; said: string; week: readonly DaySlot[]; locked: (date: string) => boolean; goalOpen: boolean; goal?: ActiveGoal | null; locale?: CoachLocale };
 
 export type Proposed = { card: Omit<CoachCard, 'id'> } | { refuse: string };
 
@@ -270,8 +272,12 @@ function proposeGoal(ctx: ProposeCtx, input: Record<string, unknown>): Proposed 
   if (!p) return { refuse: '목표로 정할 수 없어요(확인할 날은 오늘부터 14일 안, 몸 상태 · 통증은 목표가 아니에요).' };
   const L = cardCopyOf(ctx.locale);
   if (p.kind === 'drop') {
-    if (!ctx.goalOpen) return { refuse: '지울 목표가 없어요.' };
-    return { card: { tool: 'goal', title: L.goal.dropTitle, lines: [], cta: L.cta.delete, args: { offer: p satisfies GoalOffer } } };
+    /* 지울 그 목표 · 확인할 날을 선수 언어로 보이고 되묻는다. 묶음(setAt · what)은 서버가 읽은 목표에서만 — 제목은 그대로라 도구 결과(AI 로 가는 글)에 목표 글이 없다 */
+    const g = ctx.goal;
+    if (!ctx.goalOpen || !g) return { refuse: '지울 목표가 없어요.' };
+    /* 카드에 보인 확인할 날까지 묶는다 — 그 뒤 '다음 기회'로 날이 옮겨졌으면 지우지 않는다(C15 후속) */
+    const offer: GoalOffer = { kind: 'drop', setAt: g.setAt, what: g.what, checkOn: g.checkOn };
+    return { card: { tool: 'goal', title: L.goal.dropTitle, lines: [L.goal.dropWhat(g.what), L.goal.dropCheck(L.day(g.checkOn))], cta: L.cta.delete, confirm: L.confirm.dropGoal, args: { offer } } };
   }
   if (scrubNames(p.what) !== p.what) return { refuse: '다른 기관 이름은 목표에 넣지 않아요.' };
   /* 목표 글(what)은 선수가 정한 말 그대로 — 저장 값(args.offer)도 그대로, 때(불펜 · 라이브 · 경기)만 보이는 이름으로 */
@@ -541,13 +547,15 @@ export function armcareCard(checkedIn: boolean, locale?: CoachLocale): Proposed 
 }
 
 /** 근력 프로그램 카드 — 이름은 프로그램 자료 그대로, 모르면(null) 그 언어의 '근력 프로그램' */
-export function programCard(kind: 'skip' | 'stop', p: { name: string | null; nextDay: number } | null, locale?: CoachLocale): Proposed {
+export function programCard(kind: 'skip' | 'stop', p: { id?: string; name: string | null; nextDay: number } | null, locale?: CoachLocale): Proposed {
   if (!p) return { refuse: '진행 중인 근력 프로그램이 없어요.' };
   const L = cardCopyOf(locale);
   const name = p.name ?? L.program.fallbackName;
+  /* 그 프로그램 인스턴스 · 그때의 일차에 묶는다(R2 C14) — 같은 키 · 같은 일차로 바뀐 새 프로그램을 건드리지 않게 */
+  const bind = p.id ? { programId: p.id, day: p.nextDay } : { day: p.nextDay };
   if (kind === 'skip')
-    return { card: { tool: 'program_day', title: L.program.skipTitle(name, p.nextDay), lines: [L.program.skipLine], cta: L.cta.skip, args: { kind, day: p.nextDay } } };
-  return { card: { tool: 'program_day', title: L.program.stopTitle(name), lines: [L.program.keepLine], cta: L.cta.stop, confirm: L.confirm.stopProgram, args: { kind } } };
+    return { card: { tool: 'program_day', title: L.program.skipTitle(name, p.nextDay), lines: [L.program.skipLine], cta: L.cta.skip, args: { kind, ...bind } } };
+  return { card: { tool: 'program_day', title: L.program.stopTitle(name), lines: [L.program.keepLine], cta: L.cta.stop, confirm: L.confirm.stopProgram, args: { kind, ...bind } } };
 }
 
 /** 비서 카드 재료 — 서버(lib/coach/assist.ts proposeAssist)가 DB 에서 읽어 넘긴다. 확인 · 카드 글은 아래 순수 함수 */
@@ -560,7 +568,7 @@ export type AssistData = {
   level?: string | null;
   owned?: readonly string[];
   /** program_day: 진행 중인 근력 프로그램(이름을 모르면 null) */
-  program?: { name: string | null; nextDay: number } | null;
+  program?: { id?: string; name: string | null; nextDay: number } | null;
 };
 
 /** 비서 도구(4단계) 카드 — 거른 입력 + 서버가 읽은 재료 → 카드 또는 까닭. 언어는 카드 글에만 */

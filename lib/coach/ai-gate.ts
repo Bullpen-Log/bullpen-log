@@ -70,3 +70,17 @@ const AI_BLOCK_L10N: Record<'en' | 'ja', Record<AiBlock, string>> = {
 /** 그 언어의 막힘 한 줄 — 모르는 언어는 한국어 */
 export const aiBlockText = (why: AiBlock, locale: unknown): string =>
   locale === 'en' || locale === 'ja' ? AI_BLOCK_L10N[locale][why] : AI_BLOCK_TEXT[why];
+
+/**
+ * 막힌 대화를 다시 쓸 수 있는 때(COACH-UX-135 2) — 서버가 세는 창 그대로(app/actions/coach-chat.ts windowsOf: 한국 날짜의 자정 · 그달 1일).
+ * 하루 상한은 다음 한국 자정, 월 비용은 다음 달 1일 한국 자정. 그 밖의 막힘(동의 · 나이 · 열쇠 · 끔)은 정해진 때가 없다 — null.
+ */
+export function aiResetAt(why: AiBlock, now: Date): Date | null {
+  if (why !== 'daily' && why !== 'budget') return null;
+  const kst = new Date(now.getTime() + 9 * 3_600_000);
+  const y = kst.getUTCFullYear();
+  const m = kst.getUTCMonth();
+  const d = kst.getUTCDate();
+  /* 한국 자정 = UTC 전날 15:00 */
+  return why === 'daily' ? new Date(Date.UTC(y, m, d + 1) - 9 * 3_600_000) : new Date(Date.UTC(y, m + 1, 1) - 9 * 3_600_000);
+}

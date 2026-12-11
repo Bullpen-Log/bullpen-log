@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { newEventId } from '@/lib/calendar-edit';
 import type { ThreadSource } from '@/lib/coach/thread-rules';
+import type { SentAttach } from '~/coach/attach-model';
 
 /**
  * 코치 대화 여러 개 — 앱 안 저장소(2026-12-07, docs/superpowers/specs/2026-12-07-coach-conversations-design.md 6-3 · 6-5).
@@ -12,12 +13,18 @@ import type { ThreadSource } from '@/lib/coach/thread-rules';
 export type ThreadKey = string;
 export type Pending = { requestId: string; text: string; state: 'sending' | 'failed' };
 
-type Send = Pending & { key: ThreadKey };
+/** attach — 그 보내기에 실은 자료(R2): 다시 보내기는 늘 이것만 싣는다(같은 보내기 번호에 다른 자료를 싣지 않는다) */
+type Send = Pending & { key: ThreadKey; attach: SentAttach | null };
 
 function makeStore() {
   let open: ThreadKey | null = null;
   let lastViewed: ThreadKey | null = null;
   const drafts = new Map<ThreadKey, string>();
+  /** 초안을 마지막으로 고친 때(UX-135 5 — '이어서 쓰기'는 가장 최근 초안 하나) */
+  const draftAt = new Map<ThreadKey, number>();
+  let draftSeq = 0;
+  /** 찾기 결과로 열 대화의 마디(UX-135 5) — 한 번 쓰면 버린다 */
+  const jumps = new Map<ThreadKey, string>();
   /** 아직 서버에 없는 새 대화(첫 마디 저장 전) */
   const unsaved = new Set<ThreadKey>();
   const sources = new Map<ThreadKey, ThreadSource | null>();
@@ -32,6 +39,8 @@ function makeStore() {
 
   const forgetKey = (k: ThreadKey) => {
     drafts.delete(k);
+    draftAt.delete(k);
+    jumps.delete(k);
     unsaved.delete(k);
     sources.delete(k);
     unread.delete(k);
@@ -65,6 +74,15 @@ function makeStore() {
     isDraft: (k: ThreadKey) => unsaved.has(k),
     /** 저장 전 새 대화에 보내지 않은 글(또는 못 보낸 첫 말)이 있나 — 목록에 없어서, 떠나면 다시 찾을 길이 없다 */
     isBusyDraft: (k: ThreadKey) => unsaved.has(k) && (!!drafts.get(k)?.trim() || [...sends.values()].some((s) => s.key === k)),
+    /**
+     * 사용자가 고른 초안 지우기(검토 05) — 저장 전 새 대화면 그 대화째, 저장된 대화면 쓰던 글만. 다른 대화로 옮기는 것만으로는 지우지 않는다
+     */
+    discardDraft(k: ThreadKey) {
+      if (unsaved.has(k)) return forgetKey(k);
+      drafts.delete(k);
+      draftAt.delete(k);
+      changed();
+    },
     /** '기록 없이 계속' — 초안에서 기록만 뗀다(쓰던 글은 그대로) */
     clearSource(k: ThreadKey) {
       sources.set(k, null);
@@ -75,6 +93,8 @@ function makeStore() {
       open = null;
       lastViewed = null;
       drafts.clear();
+      draftAt.clear();
+      jumps.clear();
       unsaved.clear();
       sources.clear();
       unread.clear();
@@ -84,15 +104,40 @@ function makeStore() {
     sourceOf: (k: ThreadKey): ThreadSource | null => sources.get(k) ?? null,
     draft: (k: ThreadKey) => drafts.get(k) ?? '',
     setDraft(k: ThreadKey, text: string) {
-      if (text) drafts.set(k, text);
-      else drafts.delete(k);
+      if (text) {
+        drafts.set(k, text);
+        if (text.trim()) draftAt.set(k, ++draftSeq);
+        else draftAt.delete(k);
+      } else {
+        drafts.delete(k);
+        draftAt.delete(k);
+      }
       changed();
     },
+    /**
+     * '이어서 쓰기'(UX-135 5) — 지금 연 대화가 아닌 가장 최근 초안 하나. 본문은 돌려주지 않는다(목록 · 잠금 화면에 글을 보이지 않게).
+     * unsaved — 아직 서버에 없는 새 대화(목록에 없다)
+     */
+    latestDraft(exclude: ThreadKey | null): { key: ThreadKey; unsaved: boolean } | null {
+      let best: { key: ThreadKey; at: number } | null = null;
+      for (const [key, at] of draftAt) if (key !== exclude && drafts.get(key)?.trim() && (!best || at > best.at)) best = { key, at };
+      return best ? { key: best.key, unsaved: unsaved.has(best.key) } : null;
+    },
+    hasDraft: (k: ThreadKey) => !!drafts.get(k)?.trim(),
+    setJump(k: ThreadKey, messageId: string) {
+      jumps.set(k, messageId);
+    },
+    takeJump(k: ThreadKey): string | null {
+      const m = jumps.get(k) ?? null;
+      jumps.delete(k);
+      return m;
+    },
     /** 보내기 시작 — 글은 쓰던 칸에서 빠져 '보내는 중'으로 그 대화 밑에 남는다 */
-    startSend(k: ThreadKey, text: string): { requestId: string; newThread: boolean } {
+    startSend(k: ThreadKey, text: string, attach: SentAttach | null = null): { requestId: string; newThread: boolean } {
       const requestId = newEventId();
-      sends.set(requestId, { requestId, key: k, text, state: 'sending' });
+      sends.set(requestId, { requestId, key: k, text, state: 'sending', attach });
       drafts.delete(k);
+      draftAt.delete(k);
       changed();
       return { requestId, newThread: unsaved.has(k) };
     },
@@ -115,19 +160,30 @@ function makeStore() {
     pending: (k: ThreadKey): Pending[] =>
       [...sends.values()].filter((s) => s.key === k).map(({ requestId, text, state }) => ({ requestId, text, state })),
     /** [다시 보내기] — 같은 보내기 번호로(서버가 이미 저장했으면 AI 를 다시 부르지 않는다). 실패한 것만 */
-    retry(requestId: string): { requestId: string; newThread: boolean } | null {
+    /* 그 보내기 줄의 대화 · 글 · 자료를 그대로 돌려준다 — 부르는 쪽이 지금 열린 대화나 다른 글로 바꿔 보내지 않게(R2) */
+    /**
+     * canAttach — 지금 서버가 붙인 자료를 받는가(R2). 얼려 둔 자료가 있는 줄인데 false 면 'attach' 를 돌려주고 줄은 실패 그대로 둔다
+     * (옛 서버는 붙인 칸을 버리고 마디를 센다 — 나중에 받는 서버가 되면 같은 줄을 그대로 다시 보낸다)
+     */
+    retry(requestId: string, openKey?: ThreadKey | null, canAttach = true): { requestId: string; key: ThreadKey; text: string; newThread: boolean; attach: SentAttach | null } | 'attach' | null {
       const s = sends.get(requestId);
       if (!s || s.state !== 'failed') return null;
+      /* 늦게 불린 콜백 — 그 줄의 대화가 지금 열린 대화가 아니면 보내지 않는다(C04) */
+      if (openKey !== undefined && s.key !== openKey) return null;
+      if (s.attach && !canAttach) return 'attach';
       s.state = 'sending';
       changed();
-      return { requestId, newThread: unsaved.has(s.key) };
+      return { requestId, key: s.key, text: s.text, newThread: unsaved.has(s.key), attach: s.attach };
     },
     /** [고치기] — 실패한 글을 쓰던 칸으로 되돌린다 */
     takeBack(requestId: string): string | null {
       const s = sends.get(requestId);
       if (!s || s.state !== 'failed') return null;
+      /* 그새 입력칸에 쓴 글이 있으면 덮지 않는다 — 실패한 글은 '보내지 못함' 줄로 남는다(C04, 합쳐 500자를 넘기지도 않는다) */
+      if (drafts.get(s.key)?.trim()) return null;
       sends.delete(requestId);
       drafts.set(s.key, s.text);
+      draftAt.set(s.key, ++draftSeq);
       changed();
       return s.text;
     },
@@ -155,7 +211,10 @@ function makeStore() {
      */
     moveDraft(from: ThreadKey, to: ThreadKey) {
       const text = drafts.get(from);
-      if (text?.trim() && !drafts.get(to)?.trim()) drafts.set(to, text);
+      if (text?.trim() && !drafts.get(to)?.trim()) {
+        drafts.set(to, text);
+        draftAt.set(to, ++draftSeq);
+      }
       forgetKey(from);
     },
     unread: (k: ThreadKey) => unread.has(k),

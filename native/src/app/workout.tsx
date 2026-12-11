@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { workAttachOf } from '~/coach/attach-model';
 import { ActionButton } from '~/shell/action-button';
 import { LoadingExit } from '~/shell/loading-exit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -582,6 +584,8 @@ function Run({
   }, [sessionId, exercises, wUnit]);
 
   const ex = list[at];
+  /* 코치에 물을 때 붙일 것(COACH-UX-135 4) — 지금 운동 이름 · 진행 중 · 쓸 수 있는 장비 이름만 */
+  useCoachAttach(workAttachOf('workout', ex.title, 'in_progress', ex.equipment));
   useEffect(() => {
     void AsyncStorage.setItem(atKey(sessionId), ex.id).catch(() => undefined);
   }, [sessionId, ex.id]);

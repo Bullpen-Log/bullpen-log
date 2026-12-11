@@ -64,6 +64,17 @@ export async function prepareRemakeToday(user: TodayPlanUser, today: string, opt
  * 코치 일정이 오늘을 바꾸면(applyCoachAdjust · 조정 카드) 이미 만든 오늘 운동도 같이 — 오늘이 운동 없는 칸이 되면 만든 판을 걷고,
  * 운동 칸이면 다시 짠다(자동 맞춤이 코치 시간을 그대로 읽는다 — week 를 같은 트랜잭션에서 먼저 쓰므로 그 칸으로 본다). 아직 안 만든 날은 그대로.
  */
+/**
+ * 이 바꾸기가 오늘 운동을 몸 상태로 다시 짜게 되나(R2 C12) — prepareSyncToday 와 같은 조건, 몸 상태는 읽지 않는다(오늘 계획이 있나만).
+ * 코치 카드가 건강 동의 없이 주간을 바꿀 때 이것이 참이면 읽기 전에 막는다(lib/coach/adjust-op.ts)
+ */
+export async function remakesToday(userId: string, week: DaySlot[], today: string, changed: readonly string[]): Promise<boolean> {
+  if (!changed.includes(today)) return false;
+  const row = await prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId, date: dbDate(today) } }, select: { plan: true } });
+  if (!readDailyPlan(row?.plan)) return false;
+  return !!week.find((s) => s.date === today)?.items.some((x) => x.kind === 'train' || x.kind === 'program');
+}
+
 export async function prepareSyncToday(user: TodayPlanUser, week: DaySlot[], today: string, changed: readonly string[]): Promise<TxOp<Written>> {
   if (!changed.includes(today)) return NOTHING_TO_WRITE;
   const row = await prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: user.id, date: dbDate(today) } }, select: { plan: true } });

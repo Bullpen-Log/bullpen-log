@@ -54,6 +54,9 @@ import {
   type DockRoute,
 } from './dock-model';
 import { dockSlotOf, setDockBarTouchable, setDockHeld, useDockShell, useDockSlotVersion, type DockTab } from './dock-store';
+import { activationLive, candidateOf, clearStagedAttach, snapActivation, stageCoachAttach, type DockLive } from './attach-store';
+import { uxCopy } from './i18n-ux';
+import { toast } from '~/shell/toast';
 import { prefetchCoachChat } from './chat-cache';
 import { devCoachFixture } from './chat-fixture';
 import { CoachMark } from './coach-mark';
@@ -141,10 +144,10 @@ export function CoachDock() {
   }, [soft, raw]);
 
   const slot = base ? dockSlotOf(base.key) : null;
-  return <DockSurface shown={shown} routeKey={`${base?.key ?? ''}/${stack.at(-1)?.key ?? ''}`} slot={slot && slot !== 'hidden' ? slot : null} />;
+  return <DockSurface shown={shown} routeKey={`${base?.key ?? ''}/${stack.at(-1)?.key ?? ''}`} topKey={stack.at(-1)?.key ?? null} slot={slot && slot !== 'hidden' ? slot : null} />;
 }
 
-function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; routeKey: string; slot: { left: number; bottom: number } | null }) {
+function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentation; routeKey: string; topKey: string | null; slot: { left: number; bottom: number } | null }) {
   /* 소리 내어 읽는 이름 · 힌트는 앱 언어로(감사 26) */
   const appLocale = useAppCoachLocale();
   const shell = useDockShell();
@@ -352,12 +355,27 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
 
   /* 잇달아 누르기 · 접히는 도중 누르기로 코치가 두 번 열리지 않게 — 한 번 열면 0.9초 동안 다시 열지 않는다(화면 묶음 쪽 겹침 막기는 _layout useSinglePush) */
   const lastOpen = useRef(0);
+  /* 누름 번호와 지금 상태(R2) — 상태를 묻고 기다린 뒤 '같은 누름 · 같은 계정 · 화면 · 탭, 단추가 보이고 살아 있나'를 이것으로 다시 본다 */
+  const activation = useRef(0);
+  const dockNow = useRef<DockLive>({ owner, route: topKey, tab: shell.active, shown, alive: true });
+  useEffect(() => {
+    dockNow.current = { owner, route: topKey, tab: shell.active, shown, alive: true };
+  });
+  useEffect(
+    () => () => {
+      dockNow.current = { ...dockNow.current, alive: false };
+    },
+    []
+  );
   const open = async () => {
     const now = Date.now();
     if (now - lastOpen.current < 900) return;
     lastOpen.current = now;
     if (feedback.stretch) pulse.set(glassTapPulse());
     void Haptics.selectionAsync();
+    /* 누른 그 순간을 찍는다 — 계정 · 맨 위 화면 · 탭 · 그 화면이 알린 후보(UX-135 4 · R2). 지난 누름이 찍어 둔 칩은 버린다 */
+    const act = snapActivation(++activation.current, owner, topKey, shell.active);
+    clearStagedAttach();
     /* 개발 빌드의 시험 대화(chat-fixture) — 서버를 부르지 않는다 */
     const fixture = devCoachFixture();
     let current: { active: boolean } | null = fixture ? { active: true } : mine;
@@ -365,14 +383,21 @@ function DockSurface({ shown, routeKey, slot }: { shown: DockPresentation; route
       try {
         current = await rpc<{ active: boolean; unread: number }>('coach-chat.loadCoachInboxStatus');
       } catch {
-        current = null;
+        /* 상태를 못 읽었다(연결 끊김) — 코치를 시작하지 않은 사람으로 보지 않는다(시작 화면으로 보내지 않음). 다시 눌러 달라고만(C04) */
+        if (activationLive(act, activation.current, dockNow.current)) toast(uxCopy(appLocale).dockOffline, 'error');
+        return;
       }
     }
+    /* 기다리는 사이 더 새 누름 · 계정 · 화면 · 탭이 바뀌었거나 단추가 숨거나 사라졌다 — 이 누름은 아무것도 하지 않는다 */
+    if (!activationLive(act, activation.current, dockNow.current)) return;
     if (current?.active) {
-      if (canOpen('/coach-chat')) {
+      const allowed = canOpen('/coach-chat');
+      if (allowed) {
         const r = sourceRect();
         if (r) noteCoachLaunch(r, Date.now());
       }
+      /* 코치 대화를 열 수 있을 때만, 누른 그 순간의 후보가 아직 그 화면에 그대로일 때만 칩으로(그 계정 것으로) */
+      stageCoachAttach(act.owner, allowed && !fixture ? candidateOf(act) : null);
       return pushOpen(fixture ? `/coach-chat?fixture=${fixture}` : '/coach-chat');
     }
     /* 아직 시작 전 — 셸에서는 코치 탭(소개 · 시작), 상세 화면에서는 그 화면을 두고 시작 화면을 연다 */

@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { throwAttachOf } from '~/coach/attach-model';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -60,6 +62,8 @@ export default function PitchEditScreen() {
 }
 
 function Entry({ date, id, videos, importKey, drill, pct, vsids, type, count, compact, cat }: Params) {
+  /* 코치에 물을 때 붙일 것(COACH-UX-135 4) — 저장된 기록 번호(서버가 날짜 · 종류를 다시 읽음) 또는 저장 전 초안 */
+  useCoachAttach(throwAttachOf({ id, date, type }));
   const { logs, error, loading, reload } = useMonth(monthOf(date));
   /* 이 화면에서 그 달을 한 번 다 받았는가 — 받아 둔 옛 달만 보고 '못 찾음'을 내지 않게 */
   const [fetched, setFetched] = useState(false);
