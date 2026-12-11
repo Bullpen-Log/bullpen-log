@@ -3892,7 +3892,12 @@ html[data-shell='expo'] nav[data-mobile-tabs] {
  * 49 라 실제 막대 윗변 72 보다 23 모자라 시트 끝 줄이 막대 밑에 깔렸다.
  */
 html[data-shell='expo'] {
-  --tab-bar-top: max(calc(env(safe-area-inset-bottom) + 2.9375rem), 4.5rem);
+  /*
+   * 2026-12-10 싱커 아이콘 하단바(SINKER-TAB-GLASS r1): 62pt 막대를 4pt 올려 가리는 높이가 앱 iconBarOcclusion
+   * (native/src/shell/tab-bar-motion.ts) = 밑 틈 max(안전 영역 − 13, 12) + 10 + 62 + 2 = max(안전 영역 + 61, 86) 이 됐다.
+   * data-shell='expo' 는 싱커 앱(BullpenNative UA)에만 붙는다. 조직 공간의 글자 막대에서는 몇 pt 더 비울 뿐이다.
+   */
+  --tab-bar-top: max(calc(env(safe-area-inset-bottom) + 3.8125rem), 5.375rem);
 }
 /* 타격 첫 화면은 앱 투구와 같은 16pt 거터·24pt 상단·1120pt 바깥 폭(본문 1088pt). 패드의 웹 전용 32px 거터를 덮는다. */
 html[data-shell='expo'][data-pager='tabs'] [data-panel]:has(> [data-sport-home]) {
