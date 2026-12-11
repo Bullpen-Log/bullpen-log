@@ -145,8 +145,9 @@ const exerciseRows = unstable_cache(
      :v85 — 암케어 단계(armcareTier) 칸 · 단계 값 119개 · 부위 칩 29개(scripts/armcare-tier-2026-12-12.mjs).
      :v86 — 같은 동작이 둘이던 쿼드러펫 덤벨 T · Y 레이즈(패드) 숨김(scripts/library-quad-raise-pad-hide-2026-12-16.mjs).
      :v87 — 운동 이름 표기 통일 72개(scripts/library-title-standard-2026-12-16.mjs).
-     :v88 — 버티기 12개 이름(같은 스크립트) · 밴드 에센트릭 오버로드 둘을 높음 · 강화로(scripts/library-eccentric-band-2026-12-16.mjs). */
-  ['library:exercises:v88'],
+     :v88 — 버티기 12개 이름(같은 스크립트) · 밴드 에센트릭 오버로드 둘을 높음 · 강화로(scripts/library-eccentric-band-2026-12-16.mjs).
+     :v89 — 케틀벨 코크스크루 로우 · 플라이오볼 손목 드롭 캐치의 손 방향을 원본 영상대로 (scripts/library-corkscrew-row-2026-12-12.mjs · library-wrist-drop-catch-2026-12-12.mjs). */
+  ['library:exercises:v89'],
   { tags: [LIBRARY_TAG] }
 );
 
