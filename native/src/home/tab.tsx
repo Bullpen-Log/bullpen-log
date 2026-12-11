@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { homeAttachOf } from '~/coach/attach-model';
 import { type Href, useIsFocused } from 'expo-router';
 import { canOpen, noticeLocked, pushOpen, useRelease } from '~/shell/release';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -119,6 +121,8 @@ export function HomeTab({
   const side = width >= 400 ? 28 : width >= 360 ? 22 : 16;
   /* 받아 둔 홈은 오늘 것일 때만 먼저(자정을 넘겨 켜 둔 앱이 어제 것을 안 보이게) */
   const [home, setHome] = useState<AppHome | null>(() => (cached?.today === today ? cached : null));
+  /* 코치에 물을 때 붙일 것(COACH-UX-135 4) — 오늘 날짜 · 체크인 여부만(일정 종류 · 체크인은 서버가 다시 센다). 홈 탭이 보일 때만 */
+  useCoachAttach(homeAttachOf(today, home ? !!home.checkinDone : null), '/today');
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState({ today, date: today });
   const selected = selection.today === today ? selection.date : today;

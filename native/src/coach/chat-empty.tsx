@@ -12,18 +12,29 @@ import { coachCopy } from './i18n';
  * 카드는 입력 칸의 초안만 채운다(보내지 않는다). 좁은 폭 · 큰 글씨에서는 글이 줄을 바꿔 카드가 길어진다(옆으로 잘리지 않음).
  * S 는 머리에 한 번만 — 여기서 다시 그리지 않는다. 대화가 시작되면 부르는 쪽이 뗀다(답이 먼저).
  */
-export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: boolean; topic: Topic; onPick: (t: Topic) => void }) {
+export function ChatEmpty({ c, compact, topics, intro, onPick }: { c: Palette; compact: boolean; topics: Topic[]; intro: string | null; onPick: (t: Topic) => void }) {
   const t = coachCopy(useAppCoachLocale());
   return (
-    <View style={{ gap: compact ? 16 : 20, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+    <View style={{ gap: compact ? 12 : 16, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
       <Text accessibilityRole="header" style={[st.headline, emptyHeadlineType(compact), { color: c.ink }]}>
         {t.emptyHeadline}
       </Text>
+      {/* 처음 쓰는 사람에게만 — 코치가 무엇을 읽고 답하는지(UX-135 6) */}
+      {intro ? <Text style={[TYPE.sub, { color: c.muted }]}>{intro}</Text> : null}
+      {topics.map((topic) => (
+        <TopicCard key={topic.draft} c={c} topic={topic} hint={t.emptyPickHint} onPick={onPick} />
+      ))}
+    </View>
+  );
+}
+
+function TopicCard({ c, topic, hint, onPick }: { c: Palette; topic: Topic; hint: string; onPick: (t: Topic) => void }) {
+  return (
       <Press
         select
         accessibilityRole="button"
         accessibilityLabel={`${topic.title}. ${topic.sub}`}
-        accessibilityHint={t.emptyPickHint}
+        accessibilityHint={hint}
         onPress={() => onPick(topic)}
         style={[st.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <View style={[st.icon, { backgroundColor: c.skyTint }]}>
@@ -35,7 +46,6 @@ export function ChatEmpty({ c, compact, topic, onPick }: { c: Palette; compact: 
         </View>
         <Icon name="arrow-up-right" size={16} color={c.muted} />
       </Press>
-    </View>
   );
 }
 

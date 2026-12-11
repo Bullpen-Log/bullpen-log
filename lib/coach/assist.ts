@@ -14,7 +14,8 @@ import { prepareDeleteEvent, prepareSaveEvent } from '@/lib/calendar-event-op';
 import { prepareThrowPlan } from '@/lib/day-card-ops';
 import { afterTrainingSettings, ownedEquipmentOp, prepareTrainingLevel } from '@/lib/training/settings-ops';
 import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
-import { prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
+import { PROGRAM_CHANGED, prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
+import { copyOf } from '@/lib/coach/server-copy';
 import { runTxOp, type TxOp } from '@/lib/tx-op';
 import type { TodayPlanUser } from '@/lib/training/today-plan';
 
@@ -33,7 +34,8 @@ import type { TodayPlanUser } from '@/lib/training/today-plan';
 type Who = { id: string; role: string | null | undefined; pilot?: boolean };
 /** 카드 실행 — 로그인한 사람의 줄 그대로(암케어가 몸 상태 · 나이를 읽는다) */
 type AssistUser = TodayPlanUser;
-type Result = { ok: true } | { error: string };
+/** code stale — 카드를 만든 뒤 묶은 것이 바뀌었다(앱은 다시 누르게 하지 않고 '지금 적용할 수 없음'으로) */
+type Result = { ok: true } | { error: string; code?: 'stale' };
 
 export { ASSIST_TOOLS };
 
@@ -64,7 +66,7 @@ async function assistData(userId: string, today: string, tool: string, input: Re
     case 'program_day': {
       const row = await activeProgram(userId);
       /* 프로그램 이름은 프로그램 자료 그대로 — 모르면 카드가 그 언어의 '근력 프로그램'으로 */
-      return { program: row ? { name: parseProgram(row.programKey)?.def.name ?? null, nextDay: row.nextDay } : null };
+      return { program: row ? { id: row.id, name: parseProgram(row.programKey)?.def.name ?? null, nextDay: row.nextDay } : null };
     }
   }
   return {};
@@ -90,8 +92,8 @@ export async function prepareAssist(who: AssistUser, tool: string, args: Record<
   const today = toDateKey(appNow());
   try {
     const op = await prepareRun(who, tool, args, today, locale);
-    if (!('write' in op)) return norm(op) as { error: string };
-    return { write: async (tx) => norm(await op.write(tx)), after: op.after };
+    if (!('write' in op)) return staleOf(norm(op), locale) as { error: string; code?: 'stale' };
+    return { write: async (tx) => staleOf(norm(await op.write(tx)), locale), after: op.after };
   } catch (e) {
     if (isFeatureLocked(e)) return { error: E.unavailable };
     throw e;
@@ -103,6 +105,11 @@ export async function applyAssist(who: AssistUser, tool: string, args: Record<st
   const op = await prepareAssist(who, tool, args, locale);
   if ('error' in op) return op;
   return runTxOp(op);
+}
+
+/** 묶은 프로그램이 바뀌었다는 글 → 그 사람 언어의 '그새 바뀜' + stale(R2 C14) */
+function staleOf(r: Result, locale?: CoachLocale): Result {
+  return 'error' in r && r.error === PROGRAM_CHANGED ? { error: copyOf('programChanged', locale), code: 'stale' } : r;
 }
 
 /** 서버 동작들의 결과 모양(ok · error · favorite …)을 하나로 */
@@ -146,8 +153,12 @@ async function prepareRun(who: AssistUser, tool: string, a: Record<string, unkno
     }
     case 'armcare_today':
       return prepareArmcareRoutine(who);
-    case 'program_day':
-      return a.kind === 'stop' ? prepareStopProgram(userId) : prepareSkipProgramDay(userId, typeof a.day === 'number' ? a.day : -1);
+    case 'program_day': {
+      /* 그 인스턴스 · 일차에 묶인 카드만(R2 C14) — 묶음이 없는 옛 카드는 끝내거나 넘기지 않는다(같은 키 · 같은 일차의 새 프로그램을 건드릴 수 있어서) */
+      if (typeof a.programId !== 'string' || typeof a.day !== 'number') return { error: PROGRAM_CHANGED };
+      const bind = { id: a.programId, day: a.day };
+      return a.kind === 'stop' ? prepareStopProgram(userId, bind) : prepareSkipProgramDay(userId, a.day, bind);
+    }
   }
   return { error: E.cannotRun };
 }

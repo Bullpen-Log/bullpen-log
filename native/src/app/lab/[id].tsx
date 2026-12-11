@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { reportAttachOf } from '~/coach/attach-model';
 import { ActionButton } from '~/shell/action-button';
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import * as Haptics from 'expo-haptics';
@@ -396,6 +398,8 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
   const r = data.result!;
   const report = r.report;
   const recordCoach = useRecordCoach(r.mine && !!data.shown);
+  /* 코치 단추로 물을 때 붙일 것(COACH-UX-135 4) — 지금 보이는 리포트 번호 · 분석 번호만. 서버가 그 사람 · 지금 분석인지 확인하고 직접 읽는다 */
+  useCoachAttach(r.mine ? reportAttachOf(data.id, data.shown ?? null) : null);
   const [exporting, setExporting] = useState<'report' | 'video' | null>(null);
   const [exportProgress, setExportProgress] = useState(0);
   const exportBusy = useRef(false);

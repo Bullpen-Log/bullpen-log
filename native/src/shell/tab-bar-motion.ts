@@ -102,7 +102,7 @@ export function systemTabLayout(line: number, count: number, beside: boolean, k:
   const compact = Math.min(1, Math.max(ICON_BAR.compact, ICON_BAR.minCell / pitch));
   const scale = 1 + (compact - 1) * Math.max(0, Math.min(1, k));
   return {
-    railLeft: (full - full * scale) * (beside ? 1 : 0.5),
+    railLeft: (full - full * scale) / 2,
     railWidth: full * scale,
     railHeight: ICON_BAR.painted * scale,
     discLeft: beside ? line - ICON_BAR.painted : line,
@@ -147,8 +147,7 @@ export function iconBarCompactX(railWidth: number, count: number): number {
 /**
  * One shared geometry for the rail (shell/tab-bar.tsx) and the Coach disc (coach/dock.tsx).
  * line = row width that holds rail + gap + Coach; k = compact progress 0..1.
- * Beside Coach, the disc keeps its center and the rail keeps its trailing gap to the disc.
- * Without Coach in the row, the rail compacts around its own center.
+ * 축소할 때 하단바는 자기 중심에서 양쪽으로 줄고 코치는 자기 위치에 머문다.
  */
 export function iconBarLayout(line: number, count: number, beside: boolean, k: number): IconBarLayout {
   'worklet';
@@ -161,7 +160,7 @@ export function iconBarLayout(line: number, count: number, beside: boolean, k: n
   const railHeight = P * scaleY;
   const discSize = beside ? P : 0;
   const discLeft = beside ? line - P : line;
-  const railLeft = beside ? discLeft - ICON_BAR.coachGap - railWidth : (railWidth0 - railWidth) / 2;
+  const railLeft = (railWidth0 - railWidth) / 2;
   const pad = ICON_BAR.pad * scaleY;
   const n = Math.max(1, count);
   return {

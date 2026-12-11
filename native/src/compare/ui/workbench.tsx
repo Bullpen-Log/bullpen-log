@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { compareAttachOf } from '~/coach/attach-model';
 import * as Haptics from 'expo-haptics';
 import { Stack, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -657,6 +659,13 @@ export function Workbench({
   const views = pair?.views ?? { a: IDENTITY_VIEW, b: IDENTITY_VIEW, linked: false };
   const [singleView, setSingleView] = useState<ViewTransform>(IDENTITY_VIEW);
   const viewOf = (s: SideKey): ViewTransform => (single ? singleView : s === 'a' ? views.a : views.b);
+  /* 코치에 물을 때 붙일 것(COACH-UX-135 4) — 두 칸의 이름 · 지금 시점 · 화면 변환만. 영상 · 장면은 보내지 않는다 */
+  useCoachAttach(
+    compareAttachOf(
+      aSrc ? { date: aSrc.date, t: times.a, view: single ? singleView : views.a } : null,
+      bSrc && !single ? { date: bSrc.date, t: times.b, view: views.b } : null
+    )
+  );
   const setView = (s: SideKey, v: ViewTransform) => {
     if (single) return setSingleView(v);
     const current = docRef.current;

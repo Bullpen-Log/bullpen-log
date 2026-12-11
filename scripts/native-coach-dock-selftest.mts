@@ -253,8 +253,8 @@ check('가로 안전 영역이 양쪽 다르면(다이내믹 아일랜드 왼쪽
 });
 check('본문 여유 = 들어올림 + 버튼(영상 비교 목록 · 동그라미가 줄 위에 설 때)', () => assert.equal(DOCK_CLEARANCE, 62));
 
-/* 2-1. 줄어듦(SINKER-TAB-GLASS r1) — 하단바와 S 가 같은 진행 값으로, 가운데 선 · 8pt 사이 · 원 모양을 지킨다 */
-check('compact 0.88 — 폭 · 높이 모두, S 는 고정된 62pt 원, 가운데 선과 사이 그대로', () => {
+/* 축소 중에도 하단바와 코치는 각각의 중심을 유지한다. */
+check('compact 0.88 — 하단바가 제자리에서 축소되고 코치는 62pt 원을 유지', () => {
   const g = dockGeometry(393, notch, 4);
   const a = dockBarFrames(g, 0);
   const b = dockBarFrames(g, 1);
@@ -269,7 +269,7 @@ check('compact 0.88 — 폭 · 높이 모두, S 는 고정된 62pt 원, 가운�
     assert.ok(Math.abs(mid(f.rail) - (g.barBottom + 31)) < 1e-9, 'rail centerline fixed');
     assert.ok(Math.abs(f.disc.bottom + f.disc.size / 2 - (g.barBottom + 31)) < 1e-9, 'disc centerline fixed');
     assert.ok(Math.abs(f.disc.left + f.disc.size / 2 - (g.barDiscLeft + 31)) < 1e-9, 'disc center x fixed');
-    assert.ok(Math.abs(f.disc.left - (f.rail.left + f.rail.width) - DOCK.gap) < 1e-9, 'visible gap stays 8');
+    assert.ok(Math.abs(f.rail.left + f.rail.width / 2 - (a.rail.left + a.rail.width / 2)) < 1e-9, 'rail center x fixed');
     assert.ok(f.layout.cell >= DOCK.minCell - 1e-9);
   }
 });
@@ -278,7 +278,8 @@ check('compact 중 접힘이 시작돼도 유리가 그 자리에서 이어진�
   for (const k of [0, 0.4, 1]) {
     const f = dockFrame(0, g, k);
     const bar = dockBarFrames(g, k);
-    assert.deepEqual(f.capsule, bar.rail);
+    assert.ok(Math.abs(f.capsule.width - bar.rail.width) < 1e-9);
+    assert.deepEqual({ ...f.capsule, width: bar.rail.width }, bar.rail);
     assert.deepEqual(f.disc, bar.disc);
     assert.ok(Math.abs(f.cells.left - (bar.rail.left + bar.layout.pad)) < 1e-9);
     assert.ok(Math.abs((f.cells.right - f.cells.left) / 4 - bar.layout.cell) < 1e-9);
@@ -646,7 +647,7 @@ check('하단바 옆 코치는 고정하고 시스템 탭 전환 때 마지막 �
     const magnification = 1 - .12*k;
     const pitch = (269-30)/4;
     const far = dockCellCenter(f.cells,3,4);
-    assert.ok(Math.abs(far-(20+269-(15+pitch/2)*magnification))<.01,'ghost joins the last UIKit glyph');
+    assert.ok(Math.abs(far-(20+269/2+(269/2-15-pitch/2)*magnification))<.01,'ghost joins the last UIKit glyph');
     assert.ok(f.capsule.left+f.capsule.width+18*magnification+4 <= g4.barDiscLeft,'held native lens clears Coach');
     assert.equal(f.disc.size,62);
     assert.deepEqual(dockPressTarget({x:far,y:800},'bar',g4,852,4,8,k,true),{kind:'tab',index:3});

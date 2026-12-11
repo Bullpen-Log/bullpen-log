@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AccessibilityInfo, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import { coachName } from '@/lib/coach/names';
 import { COACH_IDS, coachSwitchCopy, speechLabel, strongCopy, stylePreview, toughWarningCopy, type StylePatch } from '@/lib/coach/style';
 import { useAppCoachLocale } from '~/lib/app-language';
@@ -8,17 +8,24 @@ import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { coachCopy } from './i18n';
+import { uxCopy } from './i18n-ux';
 import {
   draftFrom,
   isDirty,
   isLegacyFirm,
+  outcomeAfter,
+  pickerStatus,
   previewStrength,
   saveKind,
+  settleSave,
   shownStrong,
   stepDraft,
   warningSpeech,
   type DraftEvent,
+  type PickerStatus,
+  type SaveOutcome,
   type StyleSave,
+  type StyleSaveResult,
   type StyleView,
 } from './style-draft';
 
@@ -28,28 +35,34 @@ import {
  * 거친 코칭 경고(toughWarningCopy — 지금 언어 · 고른 말투의 실제 미리보기)를 확인해야 켜진다. 취소 · 닫기면 이전 설정 그대로.
  * 예전 판의 단호한 말투 계정은 켜진 채 안내 한 줄과 같은 경고를 여는 단추. 이름은 화면 언어(lib/coach/names.ts), 글은 i18n.ts.
  * 저장하는 동안 단추를 막고(한 번에 하나), 서버가 돌려준 값을 그린다. 실패하면 마지막으로 저장된 코치를 그대로 보이고 [다시 시도].
+ * COACH-UX-135 1: 저장 중 · 실패 · 저장 전 · 적용됨은 맨 위 띠 바로 밑 한 줄(PickerStatusStrip — 스크롤 없이 보인다). 실패하면 이유 · 지금 코치 유지 ·
+ * [다시 시도](보낸 바꾸기 그대로)를 읽어 주고 초점을 옮긴다. 고른 코치 줄은 '저장 전' 표시. 다른 계정으로 바뀐 뒤 끝난 저장(stale)은 표시 없이 초안을 되돌린다.
  */
-export type StyleSaveResult = { ok: true } | { ok: false; error: string };
+export type { StyleSaveResult } from './style-draft';
 
 export function CoachStylePicker({
   c,
   saved,
   busy,
   onSave,
+  onStatus,
 }: {
   c: Palette;
   /** 마지막으로 저장된(서버가 확인한) 값 */
   saved: StyleView;
   busy: boolean;
   onSave: (patch: StylePatch, coachChanged: boolean, kind: ReturnType<typeof saveKind>) => Promise<StyleSaveResult>;
+  /** 저장을 보냈거나 실패했다 — 부르는 쪽이 맨 위(상태 줄)로 올린다 */
+  onStatus?: () => void;
 }) {
   const locale = useAppCoachLocale();
   const t = coachCopy(locale);
+  const u = uxCopy(locale);
   const [draft, setDraft] = useState(() => draftFrom(saved));
-  const [error, setError] = useState<string | null>(null);
-  /* 실패한 저장 — [다시 시도]가 같은 바꾸기를 다시 보낸다 */
-  const [failed, setFailed] = useState<StyleSave | null>(null);
+  /* 마지막 저장의 끝 — 실패면 보낸 저장 그대로([다시 시도]가 같은 바꾸기를 다시 보낸다) */
+  const [outcome, setOutcome] = useState<SaveOutcome>(null);
   const overlayTitle = useRef<ComponentRef<typeof View>>(null);
+  const statusRef = useRef<ComponentRef<typeof View>>(null);
 
   /* 경고 · 확인 창이 뜨면 화면 읽기 초점을 그 제목으로 */
   useEffect(() => {
@@ -61,22 +74,27 @@ export function CoachStylePicker({
   }, [draft.overlay]);
 
   async function run(save: StyleSave) {
-    setError(null);
+    onStatus?.();
     const r = await onSave(save.patch, save.coachChanged, saveKind(save));
-    setDraft((cur) => stepDraft(cur, saved, { type: 'settled', ok: r.ok }).state);
-    if (r.ok) {
-      setFailed(null);
-      return;
-    }
-    setFailed(save);
-    setError(r.error);
+    const done = settleSave(save, r.ok || 'stale' in r || r.error ? r : { ok: false, error: save.coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed });
+    setDraft((cur) => (done.reset ? draftFrom(saved) : stepDraft(cur, saved, { type: 'settled', ok: r.ok }).state));
+    setOutcome(done.outcome);
+    if (done.outcome?.kind !== 'failed') return;
+    /* 실패 — 이유와 지금 코치 유지를 읽어 주고 상태 줄로 초점(다시 시도가 바로 옆) */
+    onStatus?.();
+    AccessibilityInfo.announceForAccessibility(`${done.outcome.error} ${u.pickerKeeps(coachName(saved.coach, locale).full)}`);
+    setTimeout(() => {
+      if (statusRef.current) AccessibilityInfo.sendAccessibilityEvent?.(statusRef.current, 'focus');
+    }, 150);
   }
   function dispatch(e: DraftEvent) {
     const r = stepDraft(draft, saved, e);
     setDraft(r.state);
+    setOutcome((o) => outcomeAfter(o, e));
     if (r.save) void run(r.save);
   }
 
+  const status = pickerStatus(draft, saved, outcome);
   const savedName = coachName(saved.coach, locale);
   const draftName = coachName(draft.coach, locale);
   const strong = shownStrong(draft, saved);
@@ -130,18 +148,28 @@ export function CoachStylePicker({
         <Icon name="user-round" size={19} color={c.link} />
         <Text style={[TYPE.body, st.grow, { color: c.ink, fontWeight: '700' }]}>{t.pickerCurrent(savedName.full)}</Text>
       </View>
+      <PickerStatusStrip
+        c={c}
+        status={status}
+        savedName={savedName.full}
+        busy={busy}
+        viewRef={statusRef}
+        onRetry={(save) => dispatch({ type: 'resend', save })}
+      />
 
       <Text style={[TYPE.card, { color: c.muted }]}>{t.pickerChoose}</Text>
       <View accessibilityRole="radiogroup" style={[st.group, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15) }]}>
         {COACH_IDS.map((id, i) => {
           const on = id === draft.coach;
           const n = coachName(id, locale);
+          /* 골랐지만 아직 저장 안 한 코치 — 대화 · 위 띠는 저장된 코치 그대로라 줄에 따로 표시 */
+          const unsaved = on && id !== saved.coach;
           return (
             <Press
               key={id}
               accessibilityRole="radio"
               accessibilityState={{ checked: on, disabled: busy }}
-              accessibilityLabel={`${n.a11y}${id === saved.coach ? t.pickerCurrentMark : ''}`}
+              accessibilityLabel={`${n.a11y}${id === saved.coach ? t.pickerCurrentMark : ''}${unsaved ? u.pickerUnsavedMarkA11y : ''}`}
               accessibilityHint={n.blurb}
               disabled={busy}
               onPress={() => dispatch({ type: 'pickCoach', coach: id })}
@@ -149,7 +177,10 @@ export function CoachStylePicker({
             >
               <Icon name={on ? 'circle-dot' : 'circle'} size={20} color={on ? c.action : c.muted} />
               <View style={st.grow}>
-                <Text style={[TYPE.body, { color: c.ink, fontWeight: on ? '700' : '500' }]}>{n.full}</Text>
+                <Text style={[TYPE.body, { color: c.ink, fontWeight: on ? '700' : '500' }]}>
+                  {n.full}
+                  {unsaved ? <Text style={[TYPE.sub, { color: c.warn, fontWeight: '600' }]}>{u.pickerUnsavedMark}</Text> : null}
+                </Text>
                 {n.reading ? <Text style={[TYPE.sub, { color: c.muted }]}>{n.reading}</Text> : null}
                 <Text style={[TYPE.sub, { color: c.muted }]}>{n.blurb}</Text>
               </View>
@@ -209,16 +240,6 @@ export function CoachStylePicker({
         <Text style={[TYPE.body, { color: c.ink }]}>{preview}</Text>
       </View>
 
-      {!!error && (
-        <View style={[st.confirm, { backgroundColor: c.warnBg, borderColor: c.warnLine }]} accessibilityLiveRegion="polite">
-          <Text style={[TYPE.body, { color: c.ink }]}>{error}</Text>
-          <Text style={[TYPE.sub, { color: c.muted }]}>{t.pickerStillCurrent(savedName.full)}</Text>
-          {failed && (
-            <ActionButton compact tone="secondary" label={t.retry} busy={busy} disabled={busy} onPress={() => dispatch({ type: 'resend', save: failed })} />
-          )}
-        </View>
-      )}
-
       <ActionButton
         label={coachChanged ? t.pickerSwitch : t.save}
         busy={busy && draft.inFlight !== null && saveKind(draft.inFlight) === 'style'}
@@ -229,7 +250,62 @@ export function CoachStylePicker({
   );
 }
 
+/**
+ * 맨 위 상태 줄(COACH-UX-135 1) — 저장 중(돌개) · 실패(이유 · 지금 코치 유지 · [다시 시도]) · 저장 전 · 적용됨(메인 · 주제의 다음 답변과 알림부터, 이전 답변은 그대로).
+ * 실패는 경고 색 상자, 나머지는 한 줄. 화면 읽기 기능은 바뀔 때 읽는다(liveRegion — iOS 는 부르는 쪽이 읽어 준다).
+ */
+function PickerStatusStrip({
+  c,
+  status,
+  savedName,
+  busy,
+  viewRef,
+  onRetry,
+}: {
+  c: Palette;
+  status: PickerStatus;
+  savedName: string;
+  busy: boolean;
+  viewRef: Ref<ComponentRef<typeof View>>;
+  onRetry: (save: StyleSave) => void;
+}) {
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
+  const u = uxCopy(locale);
+  if (!status) return null;
+  if (status.tone === 'failed')
+    return (
+      <View ref={viewRef} style={[st.confirm, { backgroundColor: c.warnBg, borderColor: c.warnLine }]} accessibilityLiveRegion="assertive">
+        <View accessible accessibilityRole="alert" accessibilityLabel={`${u.pickerFailedTitle}. ${status.error} ${u.pickerKeeps(savedName)}`}>
+          <Text style={[TYPE.body, { color: c.ink, fontWeight: '700' }]}>{u.pickerFailedTitle}</Text>
+          <Text style={[TYPE.body, { color: c.ink }]}>{status.error}</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{u.pickerKeeps(savedName)}</Text>
+        </View>
+        <ActionButton compact tone="secondary" label={t.retry} busy={busy} disabled={busy} onPress={() => onRetry(status.retry)} />
+      </View>
+    );
+  const text =
+    status.tone === 'saving'
+      ? u.pickerSaving(savedName)
+      : status.tone === 'unsaved'
+        ? u.pickerUnsaved(savedName)
+        : status.what === 'tough-off'
+          ? u.pickerToughOffApplied()
+          : u.pickerApplied();
+  return (
+    <View ref={viewRef} style={st.status} accessible accessibilityLiveRegion="polite" accessibilityLabel={text}>
+      {status.tone === 'saving' ? (
+        <ActivityIndicator size="small" color={c.action} />
+      ) : (
+        <Icon name={status.tone === 'applied' ? 'check' : 'info'} size={16} color={status.tone === 'applied' ? c.link : c.muted} />
+      )}
+      <Text style={[TYPE.sub, st.grow, { color: status.tone === 'applied' ? c.ink : c.muted }]}>{text}</Text>
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
+  status: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 4 },
   wrap: { gap: 12 },
   current: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 14, borderRadius: 16 },
   group: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 24, overflow: 'hidden', borderCurve: 'continuous' },

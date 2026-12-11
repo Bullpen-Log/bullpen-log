@@ -397,32 +397,40 @@ if (run('armcare')) {
 }
 
 /* ─── 근력 프로그램 ─── */
+/*
+ * R2 C14: 코치 카드는 제안 때 본 그 프로그램 인스턴스(programId) · 일차(day)에 묶인다 — 묶음 없는 옛 카드 · 바뀐 프로그램 · 넘어간 일차는
+ * 아무것도 바꾸지 않고 '그새 바뀜'(programChanged). 트레이닝 화면(손으로 하는 길)은 묶지 않아 예전 글 그대로(coach-ux135-db 'apply' 가 본다)
+ */
 if (run('program')) {
+  const changed = (await import('@/lib/coach/server-copy')).copyOf('programChanged', 'ko');
   const u = await seedUser();
   const row = await raw.userTrainingProgram.create({ data: { userId: u.id, programKey: '531', status: 'active', season: 'off', pinned: {}, nextDay: 2 } });
+  await exercise({ label: '프로그램 그만두기 — 묶음 없는 옛 카드', user: u, tool: 'program_day', args: { kind: 'stop' }, prepareError: changed });
+  await exercise({ label: '프로그램 건너뛰기 — 묶음 없는 옛 카드', user: u, tool: 'program_day', args: { kind: 'skip', day: 2 }, prepareError: changed });
   await exercise({
     label: '프로그램 건너뛰기',
     user: u,
     tool: 'program_day',
-    args: { kind: 'skip', day: 2 },
+    args: { kind: 'skip', day: 2, programId: row.id },
     verify: async (db) => {
       const r = await db.userTrainingProgram.findUnique({ where: { id: row.id } });
       return r?.nextDay === 3 && r.skippedDays === 1;
     },
     paths: ['/training'],
   });
-  await exercise({ label: '프로그램 건너뛰기 — 지난 일차', user: u, tool: 'program_day', args: { kind: 'skip', day: 1 }, writeError: '이미 넘어간 날이에요. 화면을 새로 열어 주세요.' });
+  await exercise({ label: '프로그램 건너뛰기 — 지난 일차', user: u, tool: 'program_day', args: { kind: 'skip', day: 1, programId: row.id }, prepareError: changed });
+  await exercise({ label: '프로그램 그만두기 — 지난 일차', user: u, tool: 'program_day', args: { kind: 'stop', day: 2, programId: row.id }, writeError: changed });
   await exercise({
     label: '프로그램 그만두기',
     user: u,
     tool: 'program_day',
-    args: { kind: 'stop' },
+    args: { kind: 'stop', day: 3, programId: row.id },
     verify: async (db) => (await db.userTrainingProgram.findUnique({ where: { id: row.id } }))?.status === 'stopped',
     paths: ['/training'],
   });
   const none = await seedUser();
-  await exercise({ label: '프로그램 그만두기 — 없음', user: none, tool: 'program_day', args: { kind: 'stop' }, writeError: '진행 중인 프로그램이 없어요.' });
-  await exercise({ label: '프로그램 건너뛰기 — 없음', user: none, tool: 'program_day', args: { kind: 'skip', day: 1 }, prepareError: '진행 중인 프로그램이 없어요.' });
+  await exercise({ label: '프로그램 그만두기 — 없음', user: none, tool: 'program_day', args: { kind: 'stop', day: 1, programId: row.id }, writeError: changed });
+  await exercise({ label: '프로그램 건너뛰기 — 없음', user: none, tool: 'program_day', args: { kind: 'skip', day: 1, programId: row.id }, prepareError: changed });
 }
 
 /* ─── 오늘 운동: 빼기 · 더하기 · 바꾸기 ─── */

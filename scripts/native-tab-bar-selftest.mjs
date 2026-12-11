@@ -207,6 +207,14 @@ for (const [events, expected, retaps] of [
   const frame = h.call(system);
   const host = frame.props.children.props.children;
   check(h.flat(frame.props.style).width, 269, 'reserve room for the lifted UIKit rim beside Coach');
+  // A scale transform is centered by Reanimated. The unscaled host must stay put.
+  for (const k of [0.25, 0.5, 0.75, 1]) {
+    h.compactValue.set(k);
+    const painted = h.flat(frame.props.style);
+    check(Math.abs(painted.left) < 1e-9, true, 'UIKit rail compaction uses its own center');
+    check(Math.abs(painted.transform[0].scale - (1 - 0.12 * k)) < 1e-9, true, 'UIKit keeps the original scaling ratio');
+  }
+  h.compactValue.set(0);
   check(host.type, 'Host', 'renders UIKit on eligible iPhones');
   check(host.props.children.map(t => t.props.tabBarItemAccessibilityLabel).join(','), tabs.map(t => t.label).join(','), 'all tabs have accessibility labels');
   let selected = 0;
@@ -526,7 +534,10 @@ check(contentBarIntent(7, -9, true), null, 'a small drag is not a tap');
   check(Math.abs(compact.railWidth / rest.railWidth - 0.88) < 1e-9 && Math.abs(compact.railHeight / rest.railHeight - 0.88) < 1e-9, true, 'visible compaction is 88% in both directions (was 96% width only)');
   check(compact.discSize, 62, 'Coach never shrinks while scrolling');
   check(Math.abs((compact.discLeft + compact.discSize / 2) - (rest.discLeft + rest.discSize / 2)) < 1e-9, true, 'Coach keeps its center');
-  check(Math.abs(compact.discLeft - (compact.railLeft + compact.railWidth) - ICON_BAR.coachGap) < 1e-9, true, 'compact rail keeps the gap to Coach');
+  for (const k of [0.25, 0.5, 0.75, 1]) {
+    const frame = iconBarLayout(line, 4, true, k);
+    check(Math.abs(frame.railLeft + frame.railWidth / 2 - rest.railWidth / 2) < 1e-9, true, 'fallback rail compacts around its own center beside Coach');
+  }
   check(compact.cell >= 44 && compact.railHeight >= 44, true, 'compact tabs stay at least 44 pt');
   check(Math.abs((compact.railHeight - compact.selection) / 2 - compact.pad) < 1e-9, true, 'compact selection insets stay equal');
   check(compact.glyph > 0.9 && compact.glyph < 0.93 && rest.glyph === 1, true, 'artwork scales uniformly 26 -> 24 pt');

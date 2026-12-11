@@ -537,7 +537,7 @@ export function TabBar({
 
   /*
    * Sinker rail (SINKER-TAB-GLASS r1). Every frame comes from iconBarLayout, which the Coach disc also uses.
-   * Painted glass frame: compacts toward Coach and grows slightly while a tab is held (mostly away from Coach).
+   * 축소는 하단바 중심을 기준으로 한다. 길게 누를 때는 코치를 가리지 않도록 주로 왼쪽으로 커진다.
    */
   const railStyle = useAnimatedStyle(() => {
     const g = iconBarLayout(line, count, beside, cp.value);
@@ -570,7 +570,7 @@ export function TabBar({
     const cx = iconBarLensCenter(g, pos.value, w, beside);
     return { left: cx - w / 2, top: ICON_MID - h / 2 + dragY.value, width: w, height: h };
   });
-  /* Touch surface: the visible rail, plus half of the gap toward Coach (Coach's hit slop takes the other half) */
+  /* 터치 영역은 보이는 하단바를 따라가고 오른쪽에 4pt 여유를 둔다. */
   const iconSurfaceStyle = useAnimatedStyle(() => {
     const g = iconBarLayout(line, count, beside, cp.value);
     return {

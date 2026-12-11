@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { calendarAttachOf } from '~/coach/attach-model';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
@@ -63,6 +65,8 @@ export default function CalendarScreen() {
   const today = homeSnapshot()?.today ?? toDateKey(new Date());
   const requested = isCalendarDate(params.date) ? params.date : null;
   const [selected, setSelected] = useState(requested ?? today);
+  /* 코치에 물을 때 붙일 것(COACH-UX-135 4) — 고른 날짜 · 이 기기의 시간대만 */
+  useCoachAttach(calendarAttachOf(selected, Intl.DateTimeFormat().resolvedOptions().timeZone));
   const [month, setMonth] = useState((requested ?? today).slice(0, 7));
   const [expandedEvents, setExpandedEvents] = useState(false);
   const [expandedRecords, setExpandedRecords] = useState(false);

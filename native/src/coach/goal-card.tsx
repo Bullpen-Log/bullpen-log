@@ -22,6 +22,8 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
   const c = usePalette();
   const t = coachCopy(useAppCoachLocale());
   const [card, setCard] = useState<GoalCard | null>(null);
+  /* 카드가 보인 그 목표의 판(C15 후속) — 답에 그대로 실어, 그새 목표가 바뀌었으면 서버가 바꾸지 않고 다시 불러오게 한다 */
+  const [shown, setShown] = useState<string | null>(null);
   const [step, setStep] = useState<'ask' | 'feel' | 'missed'>('ask');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,6 +34,7 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
       (r) => {
         if (!live) return;
         setCard(r.ok ? r.card : null);
+        setShown(r.ok ? (r.goal ?? null) : null);
         setStep(r.ok && r.card?.kind === 'how' ? 'feel' : 'ask');
       },
       () => live && setCard(null)
@@ -46,8 +49,16 @@ export function GoalFollowCard({ refresh }: { refresh: unknown }) {
     if (busy) return;
     setBusy(true);
     try {
-      const r = await rpc<Awaited<ReturnType<typeof answerCoachGoal>>>('coach-chat.answerCoachGoal', a);
-      if ('error' in r) return toast(r.error);
+      const r = await rpc<Awaited<ReturnType<typeof answerCoachGoal>>>('coach-chat.answerCoachGoal', shown ? { ...a, goal: shown } : a);
+      if ('error' in r) {
+        toast(r.error);
+        /* 그새 바뀐 목표 — 카드를 지금 목표로 다시 불러온다(옛 카드로 다시 누르지 않게) */
+        if ('code' in r && r.code === 'stale') {
+          setText('');
+          setTick((t) => t + 1);
+        }
+        return;
+      }
       toast(done);
       setText('');
       setTick((t) => t + 1);

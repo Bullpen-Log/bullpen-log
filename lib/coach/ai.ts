@@ -1,6 +1,7 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
+import { internalLeak } from '@/lib/coach/prompt-leak';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
@@ -125,7 +126,7 @@ export type ChatLine = { role: 'user' | 'coach'; text: string };
 type TurnSpend = { spend: { model: string; usage: AiUsage }[]; unknownCalls: number };
 export type ChatTurn =
   | ({ ok: true; reply: string; model: string; usage: AiUsage; ms: number; rounds: number } & TurnSpend)
-  | ({ ok: false; why: 'refusal' | 'parse' | 'error' | 'consent' | 'profanity' | 'deadline' | 'locale'; model: string; usage: AiUsage; ms: number; stop?: string | null } & TurnSpend);
+  | ({ ok: false; why: 'refusal' | 'parse' | 'error' | 'consent' | 'profanity' | 'deadline' | 'locale' | 'leak'; model: string; usage: AiUsage; ms: number; stop?: string | null } & TurnSpend);
 
 const addUsage = (sum: AiUsage, u: AiUsage) => {
   for (const k of ['input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'] as const) sum[k] = (sum[k] ?? 0) + (u[k] ?? 0);
@@ -311,6 +312,11 @@ export async function chatTurn(
         retried = true;
         round--;
         continue;
+      }
+      /* 내부 지시문 · 코치 설정 글을 되풀이했다(R2 C35) — 다시 쓰게 하지 않고 바로 멈춘다. 화면 · 저장은 정해진 거절(app/actions/coach-chat.ts) */
+      if (reply && internalLeak(reply, [styleRule])) {
+        console.error(`[coach-ai] internal text echoed corr=${corr}`);
+        return { ok: false, why: 'leak', model, usage, ms: Date.now() - t0, ...spent };
       }
       if (reply && profanityIn(reply, locale).length) {
         if (cleaned || last) {

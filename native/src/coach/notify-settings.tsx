@@ -1,3 +1,4 @@
+import { notifyStatusOf, notifyStatusText } from '~/coach/notify-status';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { datePickerStyle } from '@expo/ui/swift-ui/modifiers';
 import { useIsFocused } from 'expo-router';
@@ -65,6 +66,8 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const locale = useAppCoachLocale();
+  /* 상태 한 줄의 기준 시각 — 화면을 연 때(그리는 동안 바뀌지 않게) */
+  const [openedAt] = useState(() => new Date());
   const t = coachCopy(locale);
   const [view, setView] = useState<CoachNotifyView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -178,8 +181,13 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
       );
     const name = coachName(view.coach, locale);
     const paused = pausedNow(view);
+    /* 지금 상태 한 줄(UX-135 7) — 정해진 시각 알림인지 기록에 반응하는 알림만인지, 다음 후보와 그 조건. 화면을 연 때 기준 */
+    const status = notifyStatusText(locale, notifyStatusOf(view, openedAt));
     return (
       <>
+        <View style={[st.card, { backgroundColor: c.skyTint }]} accessible accessibilityLiveRegion="polite">
+          <Text style={[TYPE.body, { color: c.ink }]}>{status}</Text>
+        </View>
         {!view.nudges && <Note c={c} tone="warn" text={t.notifyUmbrellaOff} />}
         {!view.hasPush && <Note c={c} tone="warn" text={t.notifyNoPush} />}
         <Group c={c}>

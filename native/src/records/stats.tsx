@@ -9,6 +9,9 @@ import { Press } from '~/shell/press';
 import { CoachGlassPair, SMALL_TAB_BAR_CELL } from '~/coach/coach-glass';
 import { GlassPress } from '~/shell/glass-press';
 import { RecordsRangeSheet } from './range-sheet';
+import { useCoachAttach } from '~/coach/attach-store';
+import { statsAttachOf } from '~/coach/attach-model';
+import { RECORDS_PATH } from '~/records/intent';
 import { StatsPicker } from './stats-picker';
 import { StatsPlot } from './stats-chart';
 import {
@@ -265,6 +268,8 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
   const reduceMotion = useReducedMotion();
   const [table, setTable] = useState(false);
   const active = validCompare(choice, compare);
+  /* 코치에 물을 때 붙일 통계(COACH-UX-135 4) — 고른 측정 · 거른 것 · 기간 · 날 수/세션 수만. 수치 · 화면 자료는 보내지 않는다 */
+  useCoachAttach(statsAttachOf(choice, recordsRange(period, today)), RECORDS_PATH);
   const chart = useMemo(() => buildStatsChart({
     items, priorItems, period, today, choice, compare: active, units, exercise: exercise.data, priorExercise: priorExercise.data,
   }), [items, priorItems, period, today, choice, active, units, exercise.data, priorExercise.data]);

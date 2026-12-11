@@ -3,10 +3,12 @@ import type {
   loadCoachStyle,
   loadCoachThread,
   loadCoachThreads,
+  searchCoachChats,
   sendCoachMessage,
   setCoachStyle,
 } from '@/app/actions/coach-chat';
 import type { loadCoachNotify, replyCoachNudge, setCoachNotify } from '@/app/actions/coach-notify';
+import { aiResetAt } from '@/lib/coach/ai-gate';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { coachName } from '@/lib/coach/names';
 import { ROUGH_PUSH_V, applyNotifyPatch, effectiveStarts, readNotifyPatch, readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
@@ -26,7 +28,9 @@ import {
   stylePreview,
   type CoachStyle,
 } from '@/lib/coach/style';
-import { readSource, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
+import { readAttach } from '@/lib/coach/attach';
+import { startersOf } from '@/lib/coach/starters';
+import { SEARCH_PAGE, readSource, searchQueryOf, snippetAround, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
 import { DEFAULT_TIME_ZONE, deviceTimeZone } from '@/lib/time-zone';
 import { fixtureConsent, onCoachLocalReset, type CoachLocal } from '~/coach/chat-fixture';
 import type { StyleView } from './style-draft';
@@ -275,7 +279,16 @@ onCoachLocalReset((f) => {
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const find = (id: unknown) => state.threads.find((t) => t.id === id) ?? null;
 const recordOf = (s: ThreadSource | null) => (s ? (s.kind === 'velocity' && s.id === RECORD_ID ? { ok: true as const, label: RECORD_LABEL } : { ok: false as const }) : null);
-const general = (locale: CoachLocale) => ({ consented: state.consented, consent: consentFor(locale), block: state.left > 0 ? null : SERVER_TEXT[locale].block, left: state.left, nudges: state.nudges });
+/* 하루 상한이면 서버처럼 다음 한국 자정을 다시 쓸 수 있는 때로(UX-135 2) */
+const general = (locale: CoachLocale) => ({
+  consented: state.consented,
+  consent: consentFor(locale),
+  block: state.left > 0 ? null : SERVER_TEXT[locale].block,
+  left: state.left,
+  resetAt: state.left > 0 ? null : (aiResetAt('daily', new Date())?.toISOString() ?? null),
+  blockWhy: state.left > 0 ? null : ('daily' as const),
+  nudges: state.nudges,
+});
 
 /** 서버 dropAllThreads 와 같다 — 모든 대화(메인까지) · 마디를 지우고 다음 메인은 새 번호 */
 function dropAll() {
@@ -366,6 +379,10 @@ export async function localCoachCall(action: string, args: unknown[], locale: Co
         ...general(locale),
         mainId: main.id,
         style: fixtureStyleView(state.style, locale),
+        /* 첫 화면 추천(UX-135 6) — 서버와 같은 규칙. 시험 코치의 사실: 통증 없음 · 시험 투구 기록 없음 · 이번 주 계획 있음 · 첫 대화인지는 남은 마디로 */
+        starters: startersOf({ armPainToday: false, lastThrow: null, hasWeek: true, firstChat: !state.threads.some((t) => t.messages.length > 0) }),
+        /* 새 서버와 같은 기능 표시(R2) */
+        features: { attach: true, search: true },
         /* 서버와 같은 규칙 — 메인 자리를 따로 남기고 200개까지(lib/coach/thread-rules.ts withMainSlot) */
         threads: withMainSlot(
           main,
@@ -383,6 +400,9 @@ export async function localCoachCall(action: string, args: unknown[], locale: Co
         console.warn(`[local coach] missing thread ${String(args[0]).slice(-4)} · load #${state.missingLoads}`);
         return { ok: false, error: text.gone, missing: true, mainId: main.id };
       }
+      /* 찾은 자리로 열기(UX-135 5) — 서버처럼 그 대화의 마디면 찾음(이 기기 코치는 늘 전부 보여 근처 창이 따로 없다) */
+      const around = (args[1] as { around?: unknown } | undefined)?.around;
+      const jump = typeof around === 'string' ? { messageId: around, found: t.messages.some((m) => m.id === around), partial: false } : undefined;
       return {
         ok: true,
         ...general(locale),
@@ -391,7 +411,24 @@ export async function localCoachCall(action: string, args: unknown[], locale: Co
         thread: { id: t.id, title: label(t), source: t.source, main: !!t.main },
         record: recordOf(t.source),
         savedRequests: [],
+        ...(jump ? { jump } : {}),
       } satisfies ThreadResult;
+    }
+    case 'searchCoachChats': {
+      /* 서버와 같은 규칙(lib/coach/thread-rules.ts) — 글자 그대로 · 최근 먼저, 메인 제목은 빼고 주제 제목 */
+      const q = searchQueryOf(args[0]);
+      if (!q) return { ok: false, error: text.empty, code: 'empty' } satisfies Awaited<ReturnType<typeof searchCoachChats>>;
+      const lower = q.toLocaleLowerCase();
+      const main = ensureMain();
+      const hits = state.threads
+        .flatMap((t) => t.messages.filter((m) => m.text.toLocaleLowerCase().includes(lower)).map((m, i) => ({ t, m, i })))
+        .sort((a, b) => b.t.lastActiveAt - a.t.lastActiveAt || b.i - a.i)
+        .slice(0, SEARCH_PAGE)
+        .map(({ t, m }) => ({ threadId: t.id, title: label(t), main: t === main, messageId: m.id, role: m.role === 'coach' ? ('coach' as const) : ('user' as const), snippet: snippetAround(m.text, q), at: new Date(t.lastActiveAt).toISOString() }));
+      const titles = state.threads
+        .filter((t) => !t.main && t.title.toLocaleLowerCase().includes(lower))
+        .map((t) => ({ threadId: t.id, title: t.title, main: false, messageId: null, role: null, snippet: '', at: new Date(t.lastActiveAt).toISOString() }));
+      return { ok: true, query: q, titles, hits, next: null, days: 30 } satisfies Awaited<ReturnType<typeof searchCoachChats>>;
     }
     case 'checkCoachRecord': {
       const s = readSource(args[0]);
@@ -486,8 +523,10 @@ function replyFor(style: CoachStyle, locale: CoachLocale): string {
 
 async function send(args: unknown[], locale: CoachLocale): Promise<SendResult> {
   const said = typeof args[0] === 'string' ? args[0].trim() : '';
-  const opts = (args[2] ?? {}) as { threadId?: string; requestId?: string; newThread?: boolean };
+  const opts = (args[2] ?? {}) as { threadId?: string; requestId?: string; newThread?: boolean; attach?: unknown };
   const text = SERVER_TEXT[locale];
+  /* 붙인 화면 자료(UX-135 4) — 서버와 같은 확인(lib/coach/attach.ts). 틀리면 저장 없이 '자료를 열 수 없음'(why source) */
+  if (opts.attach != null && !readAttach(opts.attach)) return { error: text.record, why: 'source' } as SendResult;
   /* 보내기를 시작할 때의 코치 · 말투 · 세기(서버와 같다 — 보내는 동안 바꿔도 이 답은 시작한 값) */
   const startStyle: CoachStyle = { ...state.style, speech: { ...state.style.speech } };
   if (!said) return { error: text.empty };
@@ -497,7 +536,7 @@ async function send(args: unknown[], locale: CoachLocale): Promise<SendResult> {
     state.failed.add(opts.requestId);
     throw new Error('network');
   }
-  if (state.left <= 0) return { ok: true, blocked: text.block };
+  if (state.left <= 0) return { ok: true, blocked: text.block, why: 'daily', resetAt: aiResetAt('daily', new Date())?.toISOString() ?? null };
   const now = Date.now();
   /* local-stale-main — 메인에 처음 보낼 때, 그 사이 다른 기기에서 AI 를 껐다 켠 것처럼 메인을 새 번호로 */
   const current = find(opts.threadId);
@@ -518,5 +557,7 @@ async function send(args: unknown[], locale: CoachLocale): Promise<SendResult> {
   t.messages = [...t.messages, msg(`${t.id}-u${state.seq}`, 'user', said), msg(messageId, 'coach', reply)];
   t.lastActiveAt = now;
   state.left = Math.max(0, state.left - 1);
-  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: [], messageId, left: state.left, threadId: t.id };
+  /* 서버처럼 마지막 마디를 쓰면 하루 상한의 까닭 · 다시 쓸 수 있는 때를 같이(UX-135 2 검토 02) */
+  const over = state.left === 0;
+  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: [], messageId, left: state.left, resetAt: over ? (aiResetAt('daily', new Date())?.toISOString() ?? null) : null, blockWhy: over ? 'daily' : null, threadId: t.id };
 }

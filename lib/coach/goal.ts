@@ -37,8 +37,11 @@ export type CoachGoalState = {
   answeredOn: string | null;
 };
 
-/** AI 제안(거른 뒤) — 정하기 · 지우기 */
-export type GoalProposal = { kind: 'set'; what: string; trigger: GoalTrigger | null; checkOn: string } | { kind: 'drop' };
+/**
+ * AI 제안(거른 뒤) — 정하기 · 지우기. 지우기의 setAt · what 은 서버가 제안할 때 읽은 그 목표(R2 C15) — AI 가 준 칸이 아니다.
+ * 옛 지우기 카드(묶음 없음)는 둘 다 없다
+ */
+export type GoalProposal = { kind: 'set'; what: string; trigger: GoalTrigger | null; checkOn: string } | { kind: 'drop'; setAt?: string; what?: string; checkOn?: string };
 /** 대화 마디에 두는 제안 + 선수가 눌렀나 */
 export type GoalOffer = GoalProposal & { applied?: boolean };
 

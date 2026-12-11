@@ -74,7 +74,7 @@ export function coachFixtureChat(kind: CoachFixture, locale: CoachLocale = 'ko')
           msg('fx-5', 'user', '요즘 나 어때?'),
           msg('fx-6', 'coach', '이번 주 투구 수는 지난주와 비슷하고, 체크인 컨디션은 조금 올랐어요. 지금 흐름이면 일정대로 가도 좋아요.'),
         ];
-  return { ok: true, consented: true, consent: fixtureConsent(locale), block: null, left: 20, messages, unreadIds: [], nudges: true } as CoachChatData;
+  return { ok: true, consented: true, consent: fixtureConsent(locale), block: null, left: 20, resetAt: null, blockWhy: null, messages, unreadIds: [], nudges: true } as CoachChatData;
 }
 
 /*

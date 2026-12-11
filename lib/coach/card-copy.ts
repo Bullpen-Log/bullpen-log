@@ -46,7 +46,7 @@ export type CardCopy = {
   /** 단추(짧게) */
   cta: { apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
   /** 되돌리기 어려운 카드에서 앱이 한 번 더 묻는 글 — 실제 질문 */
-  confirm: { deleteEvent: string; stopProgram: string };
+  confirm: { deleteEvent: string; stopProgram: string; dropGoal: string };
   week: {
     minutesTitle: (date: string, minutes: number) => string;
     skipTitle: (date: string) => string;
@@ -58,7 +58,7 @@ export type CardCopy = {
     clearTodayLine: string;
   };
   slot: SlotCopy;
-  goal: { dropTitle: string; setTitle: (what: string) => string; askLine: (date: string, trigger: string | null) => string };
+  goal: { dropTitle: string; setTitle: (what: string) => string; askLine: (date: string, trigger: string | null) => string; dropWhat: (what: string) => string; dropCheck: (date: string) => string };
   log: { title: (date: string, type: string, count: number | null) => string; reviewLine: string };
   today: {
     remakeLine: string;
@@ -123,7 +123,7 @@ const at = (time: string | null) => (time ? ` ${time}` : '');
 const KO: CardCopy = {
   day: (d) => `${monthOf(d)}월 ${dateOf(d)}일(${WEEKDAY_LABELS[weekday(d)]})`,
   cta: { apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
-  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?' },
+  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?' },
   week: {
     minutesTitle: (d, m) => `${d} 운동을 ${m}분으로`,
     skipTitle: (d) => `${d} 운동 쉬기`,
@@ -153,6 +153,8 @@ const KO: CardCopy = {
     dropTitle: '정한 목표 지우기',
     setTitle: (what) => `목표 정하기: ${what}`,
     askLine: (d, trigger) => `${d}${trigger ? ` ${trigger}` : ''}에 어땠는지 코치가 묻습니다`,
+    dropWhat: (what) => `지울 목표: ${what}`,
+    dropCheck: (d) => `확인할 날: ${d}`,
   },
   log: { title: (d, type, count) => `투구 기록 초안: ${d} ${type}${count ? ` ${count}구` : ''}`, reviewLine: '눌러서 확인한 뒤 저장해 주십시오' },
   today: {
@@ -223,7 +225,7 @@ const KO: CardCopy = {
 const EN: CardCopy = {
   day: (d) => `${EN_WEEKDAY[weekday(d)]}, ${EN_MONTH[monthOf(d) - 1]} ${dateOf(d)}`,
   cta: { apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
-  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?' },
+  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?' },
   week: {
     minutesTitle: (d, m) => `Set workout on ${d} to ${m} min`,
     skipTitle: (d) => `Skip workout on ${d}`,
@@ -253,6 +255,8 @@ const EN: CardCopy = {
     dropTitle: 'Remove your goal',
     setTitle: (what) => `Set goal: ${what}`,
     askLine: (d, trigger) => (trigger ? `Your coach will ask how your ${trigger} went on ${d}` : `Your coach will ask how it went on ${d}`),
+    dropWhat: (what) => `Goal to remove: ${what}`,
+    dropCheck: (d) => `Check date: ${d}`,
   },
   log: {
     title: (d, type, count) => `Pitch log draft: ${d} · ${type}${count ? ` · ${count} ${count === 1 ? 'pitch' : 'pitches'}` : ''}`,
@@ -333,7 +337,7 @@ const EN: CardCopy = {
 const JA: CardCopy = {
   day: (d) => `${monthOf(d)}月${dateOf(d)}日(${JA_WEEKDAY[weekday(d)]})`,
   cta: { apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
-  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？' },
+  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？' },
   week: {
     minutesTitle: (d, m) => `${d}のトレーニングを${m}分にする`,
     skipTitle: (d) => `${d}のトレーニングを休む`,
@@ -363,6 +367,8 @@ const JA: CardCopy = {
     dropTitle: '決めた目標を削除',
     setTitle: (what) => `目標を決める：${what}`,
     askLine: (d, trigger) => (trigger ? `${d}の${trigger}がどうだったか、コーチが確認します` : `${d}に、どうだったかをコーチが確認します`),
+    dropWhat: (what) => `削除する目標：${what}`,
+    dropCheck: (d) => `確認日：${d}`,
   },
   log: { title: (d, type, count) => `投球記録の下書き：${d} ${type}${count ? ` ${count}球` : ''}`, reviewLine: 'タップして内容を確認し、保存してください' },
   today: {

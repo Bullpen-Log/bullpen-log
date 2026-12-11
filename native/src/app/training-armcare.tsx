@@ -1,3 +1,5 @@
+import { useCoachAttach } from '~/coach/attach-store';
+import { workAttachOf } from '~/coach/attach-model';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
@@ -204,6 +206,14 @@ function TodayCard({
 }) {
   const custom = data.custom;
   const dateKey = data.dateKey;
+  /*
+   * 코치에 물을 때 붙일 것(COACH-UX-135 4) — 오늘 루틴 이름 · 끝냈는지만(통증 · 재활 · 쉬는 날은 붙이지 않는다). 장비는 이 화면이 모른다
+   */
+  useCoachAttach(
+    custom.kind === 'routine' && custom.routine && !custom.off && !custom.pain && custom.decision.kind !== 'pain' && custom.routine.kind !== 'pain'
+      ? workAttachOf('armcare', custom.decision.label, data.week.find((w) => w.key === dateKey)?.done ? 'done' : 'planned', [])
+      : null
+  );
   const [making, setMaking] = useState(false);
   const updatingRoutine = useRef(false);
   const [error, setError] = useState<string | null>(null);

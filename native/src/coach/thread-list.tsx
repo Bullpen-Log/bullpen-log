@@ -16,8 +16,11 @@ import { useCoachPanels } from './coach-panels';
 import { DrawerRows } from './drawer-focus';
 import { CoachMark } from './coach-mark';
 import { CoachGlassButton, CoachGlassFace, GLASS_PAIR_CELL } from './coach-glass';
+import { featuresOf } from './send-state';
 import { listRowsOf, useThreadStore } from './thread-store';
 import { coachCopy, type CoachCopy } from './i18n';
+import { uxCopy, type UxCopy } from './i18n-ux';
+import { ThreadSearch, type SearchHit } from './thread-search';
 
 type List = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type Row = List['threads'][number];
@@ -70,11 +73,15 @@ export function CoachThreadList({
   const store = useThreadStore(owner);
   const panels = useCoachPanels();
   const actions = useThreadActions();
-  const t = coachCopy(useAppCoachLocale());
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
+  const u = uxCopy(locale);
   const [list, setList] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  /* 서버 본문 찾기(searchCoachChats)를 받는 서버인가(R2) — 옛 서버는 없어서 예전처럼 제목만 앱에서 거른다 */
+  const [canSearch, setCanSearch] = useState(false);
 
   const load = useCallback(() => {
     coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').then(
@@ -82,6 +89,7 @@ export function CoachThreadList({
         if (r.ok) {
           setError(null);
           setList(r.threads);
+          setCanSearch(featuresOf(r).search);
         } else setError(r.error);
       },
       () => setError(WEAK)
@@ -91,14 +99,30 @@ export function CoachThreadList({
 
   const open = store.open();
   const q = query.trim().toLocaleLowerCase();
-  /* 메인 대화(2026-12-09)는 늘 맨 위에 고정 — 찾는 중에도 돌아갈 수 있게. 주제 대화는 그 밑에 서버가 준 차례(최근 순) · 찾기(coach/thread-store.ts listRowsOf) */
-  const { main: mainRow, rows: shown, noMatch } = listRowsOf(list, query);
-
+  /*
+   * 메인 대화(2026-12-09)는 늘 맨 위에 고정. 찾는 말이 있으면 서버 찾기(본문 · 제목, coach/thread-search.tsx — UX-135 5)로 바꾸고 목록 제목을 앱에서 거르지 않는다
+   * (서버가 못 찾을 때 앱에 남은 옛 제목으로 대신 보이지 않게). 찾지 않을 때는 서버가 준 차례(최근 순)
+   */
+  const searching = q.length > 0 && canSearch;
+  /* 서버 찾기가 없으면(옛 서버) 제목만 앱에서 거른다 */
+  const { main: mainRow, rows: shown } = listRowsOf(list, canSearch ? '' : query);
+  /* 이어서 쓰기(UX-135 5) — 지금 연 대화가 아닌 가장 최근 초안 하나(제목만, 글은 보이지 않는다) */
+  const resume = store.latestDraft(open);
+  const resumeRow = resume && !resume.unsaved ? (list?.find((r) => r.id === resume.key) ?? null) : null;
+  const resumeTitle = !resume ? null : resume.unsaved ? u.draftNewTitle : resumeRow ? (resumeRow.main ? t.mainTitle : resumeRow.title) : null;
+  /*
+   * 다른 대화로 옮겨도 쓰던 글은 지우지 않는다(검토 05) — 저장 전 새 대화도 저장소에 남아 '이어서 쓰기'로 돌아온다. 지우기는 그 줄의 따로 된 단추만
+   */
   const leaveDraft = (then: () => void) => {
     const cur = store.open();
-    if (!cur || !store.isBusyDraft(cur)) return then();
-    panels.show({ kind: 'form', title: t.unsentTitle, detail: t.unsentLeaveBody, submit: t.unsentLeave, danger: true,
-      apply: () => { store.forget(cur); then(); } });
+    if (cur && store.isBusyDraft(cur)) toast(u.draftKept);
+    then();
+  };
+  const discardResume = () => {
+    if (!resume) return;
+    const k = resume.key;
+    panels.show({ kind: 'form', title: u.discardDraftTitle, detail: u.discardDraftBody, submit: u.discardDraft, danger: true,
+      apply: () => store.discardDraft(k) });
   };
   const pick = (id: string) => {
     /* 지금 열린 대화를 다시 고르면 쓰던 글을 묻지 않고 그대로 돌아간다 */
@@ -109,6 +133,21 @@ export function CoachThreadList({
       onDone('pick');
     });
   };
+  const openResume = () => {
+    if (!resume) return;
+    if (resume.key === store.open()) return onDone('pick');
+    leaveDraft(() => {
+      if (!store.isDraft(resume.key)) store.markSaved(resume.key);
+      store.setOpen(resume.key);
+      onDone('pick');
+    });
+  };
+  /* 찾은 결과 — 그 대화의 그 마디로 연다(대화 화면이 그 자리를 읽는다) */
+  const pickHit = (hit: SearchHit) => {
+    if (hit.messageId) store.setJump(hit.threadId, hit.messageId);
+    pick(hit.threadId);
+  };
+
   const startNew = () =>
     leaveDraft(() => {
       store.newDraft();
@@ -162,9 +201,9 @@ export function CoachThreadList({
           ListEmptyComponent={
             <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{q ? t.listNoResults : t.listEmpty}</Text>
           }
+          ListHeaderComponent={resume && resumeTitle ? <ResumeDraft c={c} u={u} title={resumeTitle} onPress={openResume} onDiscard={discardResume} /> : undefined}
           ListFooterComponent={
             <>
-              {noMatch ? <Text style={[TYPE.body, { color: c.muted, paddingHorizontal: 8, paddingVertical: 16 }]}>{t.listNoResults}</Text> : null}
               {!drawer && list.length > 0 ? <Text style={[TYPE.sub, { color: c.muted, paddingHorizontal: 8, paddingTop: 16 }]}>{t.listKeep30}</Text> : null}
             </>
           }
@@ -177,12 +216,30 @@ export function CoachThreadList({
               unread={item.unread > 0 || store.unread(item.id)}
               compact={drawer}
               pinned={item === mainRow}
+              drafting={store.hasDraft(item.id) ? u.draftingTag : null}
               onPress={() => pick(item.id)}
               onMenu={item === mainRow ? undefined : () => menu(item)}
             />
           )}
         />
   ) : null;
+  /* 찾는 중 — 서버 결과만(메인은 결과와 따로 위에 고정) */
+  const searchRows = list ? (
+    <ThreadSearch
+      c={c}
+      query={query}
+      width={drawer ? listWidth : undefined}
+      bottom={drawer ? 0 : bottomInset + 12}
+      when={(iso) => activityLabel(t, iso)}
+      onPick={pickHit}
+      main={
+        mainRow ? (
+          <ThreadRow c={c} copy={t} row={mainRow} open={mainRow.id === open} unread={mainRow.unread > 0 || store.unread(mainRow.id)} compact={drawer} pinned drafting={store.hasDraft(mainRow.id) ? u.draftingTag : null} onPress={() => pick(mainRow.id)} />
+        ) : null
+      }
+    />
+  ) : null;
+  const body = searching ? searchRows : rows;
 
   return (
     <View pointerEvents="box-none" style={{ flex: 1 }}>
@@ -215,7 +272,7 @@ export function CoachThreadList({
           <ActionButton label={t.recheck} compact tone="secondary" onPress={() => { setError(null); load(); }} />
         </View>
       ) : null}
-      {rows ? (drawer ? <View pointerEvents="box-none" style={{ flex: 1, width: listWidth }}><DrawerRows c={c}>{rows}</DrawerRows></View> : rows) : <View pointerEvents="none" style={{ flex: 1 }} />}
+      {body ? (drawer ? <View pointerEvents="box-none" style={{ flex: 1, width: listWidth }}><DrawerRows c={c}>{body}</DrawerRows></View> : body) : <View pointerEvents="none" style={{ flex: 1 }} />}
       {/* 서랍 — '새 대화'는 굴리기와 떨어진 밑에 고정 */}
       {drawer ? (
         <View pointerEvents="box-none" style={[st.pinned, { paddingBottom: 12 + bottomInset }]}>
@@ -306,14 +363,34 @@ function DrawerSearch({ c, query, setQuery, open, onOpen, onClose, onCloseSearch
 }
 
 /** pinned — 메인 대화(맨 위 고정, 메뉴 없음: 비우기는 대화 화면 [⋯]에서). 메인 이름은 앱 언어로(서버에 남은 제목은 한국어) */
-function ThreadRow({ c, copy, row, open, unread, compact, pinned = false, onPress, onMenu }: { c: Palette; copy: CoachCopy; row: Row; open: boolean; unread: boolean; compact: boolean; pinned?: boolean; onPress: () => void; onMenu?: () => void }) {
+/** 이어서 쓰기(UX-135 5) — 제목만(쓰던 글은 보이지 않는다), 누르면 그 대화로(보내지 않는다) */
+function ResumeDraft({ c, u, title, onPress, onDiscard }: { c: Palette; u: UxCopy; title: string; onPress: () => void; onDiscard: () => void }) {
+  const label = u.resumeDraft(title);
+  return (
+    <View style={[st.resume, { borderColor: c.line, backgroundColor: c.skyTint }]}>
+      <Press accessibilityRole="button" accessibilityLabel={label} accessibilityHint={u.resumeDraftHint} onPress={onPress} style={st.resumeMain}>
+        <Icon name="pencil" size={16} color={c.link} />
+        <Text numberOfLines={1} style={[TYPE.body, { color: c.ink, fontWeight: '600', flex: 1 }]}>
+          {label}
+        </Text>
+      </Press>
+      {/* 지우기는 따로(묻고 지움) — 줄을 누르면 늘 이어서 쓰기 */}
+      <Press accessibilityRole="button" accessibilityLabel={u.discardDraftA11y(title)} onPress={onDiscard} style={st.resumeX} hitSlop={6}>
+        <Icon name="x" size={16} color={c.muted} />
+      </Press>
+    </View>
+  );
+}
+
+/** drafting — 이 대화에 보내지 않은 글이 있으면 '작성 중'(글은 보이지 않는다, UX-135 5) */
+function ThreadRow({ c, copy, row, open, unread, compact, pinned = false, drafting = null, onPress, onMenu }: { c: Palette; copy: CoachCopy; row: Row; open: boolean; unread: boolean; compact: boolean; pinned?: boolean; drafting?: string | null; onPress: () => void; onMenu?: () => void }) {
   const when = activityLabel(copy, row.lastActiveAt);
   const title = row.main ? copy.mainTitle : row.title;
   return (
     <View style={[st.row, open && !compact ? { backgroundColor: c.skyTint } : null, pinned ? [st.pinnedRow, { borderColor: c.line }] : null]}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={copy.listRowA11y(title, pinned, when, unread, row.record)}
+        accessibilityLabel={`${copy.listRowA11y(title, pinned, when, unread, row.record)}${drafting ? `, ${drafting}` : ''}`}
         accessibilityState={{ selected: open }}
         accessibilityHint={pinned ? copy.listRowHintMain : copy.listRowHint}
         onPress={onPress}
@@ -328,6 +405,7 @@ function ThreadRow({ c, copy, row, open, unread, compact, pinned = false, onPres
           </Text>
           <Text numberOfLines={1} style={[TYPE.sub, { color: c.muted }]}>
             {row.record ? `${when} · ${copy.listRecordChat}` : when}
+            {drafting ? <Text style={{ color: c.warn, fontWeight: '600' }}>{` · ${drafting}`}</Text> : null}
           </Text>
         </View>
       </Press>
@@ -345,6 +423,9 @@ function ThreadRow({ c, copy, row, open, unread, compact, pinned = false, onPres
 }
 
 const st = StyleSheet.create({
+  resume: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginHorizontal: 4, marginBottom: 6, paddingLeft: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  resumeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  resumeX: { width: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   drawerHead: { flex: 1, minHeight: GLASS_PAIR_CELL, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 2, paddingRight: GLASS_PAIR_CELL * 2 + 8 },
   searchTray: { minWidth: GLASS_PAIR_CELL * 2, height: GLASS_PAIR_CELL },
   searchTrigger: { position: 'absolute', right: GLASS_PAIR_CELL, top: 0 },
