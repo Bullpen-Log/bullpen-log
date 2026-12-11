@@ -135,8 +135,9 @@ const exerciseRows = unstable_cache(
      :v75 — 코어 인스타그램 일곱(scripts/library-core-instagram-2026-12-10.mjs).
      :v76 — 상체 스트렝스 인스타그램 둘 + 코어 하나(scripts/library-upper-instagram-2026-12-10.mjs).
      :v77 — 유산소 머신 셋(실내 자전거 · 로잉 머신 · 스텝밀, scripts/library-cardio-instagram-2026-12-10.mjs).
-     :v78 — 유산소 둘째 셋(일립티컬 · 경사 트레드밀 걷기 · 리컴번트 자전거, scripts/library-cardio-instagram-2-2026-12-10.mjs). */
-  ['library:exercises:v78'],
+     :v78 — 유산소 둘째 셋(일립티컬 · 경사 트레드밀 걷기 · 리컴번트 자전거, scripts/library-cardio-instagram-2-2026-12-10.mjs).
+     :v79 — 워밍업 일곱(토 터치 + 코브라 · 흉추 열기 + 햄스트링 스트레치 · 스쿼트 투 햄스트링 · 런지 투 햄스트링 · 밴드 어라운드 더 월드 · 루프 밴드 풀 어파트 + 오버헤드 리치 · 쿠반 프레스). */
+  ['library:exercises:v79'],
   { tags: [LIBRARY_TAG] }
 );
 
