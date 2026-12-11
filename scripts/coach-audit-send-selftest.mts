@@ -362,6 +362,40 @@ if (run('replay')) {
     check(replyOf(again) !== '옛 답.', `12a: 30일 지난 답은 다시 주지 않음 — ${JSON.stringify(again).slice(0, 160)}`);
     check(provider.requests.length === 1, `12a: AI 도 다시 부르지 않음 — ${provider.requests.length}`);
   }
+  /* 4e) 다시 주기를 만드는 도중 AI 를 끄고 다시 동의하면 옛 답을 주지 않는다(같은 판 동의라도 세대가 바뀐다) */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('en');
+    provider.reset();
+    provider.queue({ kind: 'text', text: 'Older reply.' });
+    const R = randomUUID();
+    await send('en', 'Synthetic', main, R);
+    provider.reset();
+    barriers.push({
+      model: 'coachLog',
+      op: 'aggregate',
+      run: async () => {
+        await inLang('en', () => A.revokeCoachAi());
+        await inLang('en', () => A.agreeCoachAi(COACH_AI_CONSENT_V, 'en'));
+      },
+    });
+    const stale = await send('en', 'Synthetic', main, R);
+    check(!replyOf(stale) && provider.requests.length === 0 && (await db.coachMessage.count({ where: { userId: id } })) === 0, `4e: 끄고 다시 동의한 뒤 옛 답 없음 — ${JSON.stringify(stale).slice(0, 160)}`);
+  }
+  /* 12d) 30일이 지나 답이 지워졌어도 끝난 자리가 남은 번호는 다시 보내지 않는다(멈춘 자리만 다시) */
+  {
+    const id = await seedAthlete();
+    const main = await mainOf('ko');
+    provider.reset();
+    provider.queue({ kind: 'text', text: '지워질 답.' });
+    const R = randomUUID();
+    await send('ko', '옛 말', main, R);
+    await db.coachMessage.deleteMany({ where: { userId: id, requestId: R } });
+    provider.reset();
+    provider.queue({ kind: 'text', text: '다시 부르면 안 되는 답.' });
+    const again = await send('ko', '옛 말', main, R);
+    check(!replyOf(again) && provider.requests.length === 0, `12d: 지워진 답의 끝난 번호는 다시 보내지 않음 — ${JSON.stringify(again).slice(0, 160)}`);
+  }
   /* 12b) 지우기가 고른 뒤 선수가 그 대화에 답하면 그 대화 · 마디는 남는다 */
   {
     const id = await seedAthlete();

@@ -5,6 +5,8 @@ import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record
 import {
   adoptLooseMessages,
   clearMarkOf,
+  clearedSince,
+  type ClearMark,
   clearThreads,
   deleteThread,
   dropAllThreads,
@@ -711,7 +713,7 @@ export async function sendCoachMessage(
   /* 연결이 끊긴 뒤 다시 보낸 것 — 이미 저장됐으면 AI 를 다시 부르지 않는다(값 · 마디 두 번 막기). 남은 마디 수는 그대로 */
   if (o) {
     const saved = await findReplay(prisma, user.id, o.requestId);
-    if (saved) return replayResult(user, saved);
+    if (saved) return replayResult(user, saved, startMark, o.requestId, locale);
     /* 지우기 전에 자리를 잡은 번호로 다시 보낸 것 — 기록 · AI 를 부르기 전에 막는다 */
     if (await requestCleared(prisma, user.id, o.requestId, startMark)) return { ok: true, blocked: copyOf('cleared', locale), cleared: true };
   }
@@ -762,7 +764,7 @@ export async function sendCoachMessage(
     },
     { maxWait: 10_000, timeout: 15_000 }
   );
-  if (seat.replay) return replayResult(user, seat.replay);
+  if (seat.replay) return replayResult(user, seat.replay, startMark, o?.requestId ?? null, locale);
   if (seat.cleared) return { ok: true, blocked: copyOf('cleared', locale), cleared: true };
   if (seat.busy) return { ok: true, blocked: copyOf('busy', locale), pending: true };
   if (seat.blocked) return { ok: true, blocked: aiBlockText(seat.blocked, locale) };
@@ -830,7 +832,7 @@ export async function sendCoachMessage(
   });
   if (!saved) return { ok: true, blocked: copyOf('consentMoved', locale) };
   if (saved.kind === 'cleared') return { ok: true, blocked: copyOf('cleared', locale), cleared: true };
-  if (saved.kind === 'replay') return replayResult(user, saved.replay);
+  if (saved.kind === 'replay') return replayResult(user, saved.replay, startMark, o?.requestId ?? null, locale);
   if (saved.kind !== 'saved') return { ok: true, blocked: copyOf('gone', locale), gone: true, mainId: (await findMain(prisma, user.id)) ?? mainNow };
   const [shown] = await markLogged(user.id, [{ act: null, cards: kept.map(shownCard) }]);
   revalidatePath('/coach');
@@ -838,8 +840,20 @@ export async function sendCoachMessage(
 }
 
 /** 이미 저장된 답을 보내기 결과 모양으로 — 남은 마디 수는 지금 값 그대로(이 마디는 이미 세어졌다) */
-async function replayResult(user: User, saved: { threadId: string; coachId: string; text: string; act: unknown }) {
+async function replayResult(user: User, saved: { threadId: string; coachId: string; text: string; act: unknown }, start: ClearMark, requestId: string | null, locale: CoachLocale) {
   const { gate } = await gateFor(user);
+  /*
+   * 다시 주기 울타리(2026-12-11 감사 4 · GPT 검수) — 남은 마디 수를 센 뒤 사용자 잠금 안에서 다시 본다: 보내기를 시작한 뒤 지우기 · AI 끄기(다시 동의해도
+   * 세대가 바뀐다)가 있었거나, 그 답이 없어졌거나, 지금 AI 동의가 없으면 옛 답을 주지 않는다
+   */
+  const fenced = await prisma.$transaction(async (tx) => {
+    await lockCoachChat(tx, user.id);
+    if (clearedSince(start, await clearMarkOf(tx, user.id, start.threadId))) return false;
+    if (!(await coachGrantFor(user.id, tx))) return false;
+    if (!requestId) return true;
+    return (await findReplay(tx, user.id, requestId, new Date()))?.coachId === saved.coachId;
+  });
+  if (!fenced) return { ok: true as const, blocked: copyOf('cleared', locale), cleared: true as const };
   const [shown] = await markLogged(user.id, [{ act: null, cards: (readCards(saved.act) ?? []).map(shownCard) }]);
   return {
     ok: true as const,

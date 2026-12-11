@@ -148,6 +148,11 @@ export async function pendingSeat(db: Db, userId: string, requestId: string, now
 }
 
 export type Replay = { threadId: string; coachId: string; text: string; act: unknown };
+
+/** 같은 번호로 끝난 자리(값을 적은 기록 — 답 저장과 같은 잠금에서 끝낸다)가 있나 */
+async function settledSeat(db: Db, userId: string, requestId: string): Promise<boolean> {
+  return (await db.coachLog.count({ where: { userId, requestId, kind: 'chat', ms: { gt: 0 } } })) > 0;
+}
 /**
  * 같은 보내기 번호로 이미 저장된 답 — 있으면 AI 를 다시 부르지 않고 이것을 돌려준다. 보이는 기록과 같은 30일 선(2026-12-11 감사 12) —
  * 30일이 지난 답은 돌려주지 않는다(매일 지우기 전이라 남아 있어도).
@@ -230,6 +235,8 @@ export async function seatBlock(db: Db, userId: string, a: { requestId: string |
     const again = await findReplay(db, userId, a.requestId, a.now);
     if (again) return { replay: again };
     if (await expiredReplay(db, userId, a.requestId, a.now)) return 'cleared';
+    /* 끝난 자리(값을 적은 기록)가 있는 번호 — 답이 30일이 지나 지워졌어도 그 번호로는 다시 보내지 않는다(멈춘 자리만 다시 보낼 수 있다) */
+    if (await settledSeat(db, userId, a.requestId)) return 'cleared';
     if (await pendingSeat(db, userId, a.requestId, a.now)) return 'busy';
   }
   return null;

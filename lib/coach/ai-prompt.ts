@@ -185,7 +185,7 @@ const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로
 /** 답이 카드를 만들었다고 말하나 — 도구를 안 부르고 '카드를 만들었어요'라고 글로만 쓰는 일(실제 호출 11-20 AP, 6단계 시험) */
 /* 반말('체크인 카드 만들었어 · 카드 눌러')도 본다 — 조사 '를'이 없어도(2026-12-10). '카드를 만들 수 없었어요' · '카드는 …'은 주장이 아니다 */
 /* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
-const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)/;
+const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
 /* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
 const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b/i;
 const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
@@ -212,7 +212,7 @@ const PROMISE_RE =
   /(?:바꿔|옮겨|줄여|늘려|빼|넣어|조정해|정리해|추가해|당겨|미뤄|저장해|등록해|지워|변경해|적용해)\s*(?:드릴게|줄게|둘게|놓을게|드리겠|주겠|두겠)|(?:그렇게|바로)\s*(?:할게|해\s*드릴게|하겠습니다|해\s*둘게)|\b(?:i['’]ll|i will|let me|i['’]m going to|i can go ahead and)\s+(?:go ahead and\s+)?(?:update|change|move|reschedule|shorten|cut|adjust|add|remove|delete|set|schedule|swap|replace|cancel|log|save|push|switch|modify|trim|take care of)\b|(?:変更|移動|追加|削除|調整|保存|登録|更新|短縮)(?:しておきます|しておくね|しとくね|しますね|しておく)|(?:変え|移し|入れ|消し|短くし|減らし|増やし)(?:ておきます|ておくね|とくね)/i;
 /** 선수가 한 일 · 전한 말 · 지난 날 이야기 — 코치가 바꿨다는 말이 아니다 */
 const HISTORY_RE =
-  /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b/i;
+  /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b|\bprevious (?:session|chat|conversation|message|turn)\b|\bin the transcript\b|지난\s*대화|앞\s*대화|前の会話|先ほど/i;
 const appliedIn = (x: string, topics: string[], locale: CoachLocale) =>
   APPLIED_KO.test(x) ||
   (topics.length > 0 && APPLIED_KO_PASSIVE.test(x)) ||

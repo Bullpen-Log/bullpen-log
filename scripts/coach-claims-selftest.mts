@@ -38,6 +38,10 @@ const WRONG: [Locale, ClaimCard[], string][] = [
   ['ja', [], '了解しました。予定を変更しておきます。'],
   ['ja', [], 'わかった、トレーニングを短くしておくね。'],
   ['en', [CHECKIN], 'I made a schedule card for you.'],
+  ['ko', [], '운동 카드를 열고 확인해 주세요.'],
+  ['ko', [], '카드를 확인해 봐.'],
+  ['ja', [], 'カードを開いて確認してください。'],
+  ['en', [], 'Open the card and check it.'],
 ];
 /** 맞는 말 — ok 여야 한다 */
 const RIGHT: [Locale, ClaimCard[], string][] = [
@@ -55,6 +59,8 @@ const RIGHT: [Locale, ClaimCard[], string][] = [
   ['en', [], 'Good idea. A shorter session sounds right for today.'],
   ['ja', [], 'いいですね。今日は短めにしましょう。'],
   ['ko', [WORKOUT], '아래 카드를 누르면 오늘 운동을 줄여 드릴게요.'],
+  ['ko', [WORKOUT], '운동 카드를 열고 확인해 주세요.'],
+  ['ko', [], '체크인 카드에 적힌 통증 정도를 알려 주세요.'],
 ];
 for (const [l, cards, text] of WRONG) check(cardClaimVerdict(text, cards, l) !== 'ok', `wrong · ${l} · [${cards.map((c) => c.tool).join(',')}]: ${text} → ${cardClaimVerdict(text, cards, l)}`);
 for (const [l, cards, text] of RIGHT) check(cardClaimVerdict(text, cards, l) === 'ok', `right · ${l} · [${cards.map((c) => c.tool).join(',')}]: ${text} → ${cardClaimVerdict(text, cards, l)}`);
