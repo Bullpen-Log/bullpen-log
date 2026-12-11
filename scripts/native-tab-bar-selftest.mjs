@@ -353,7 +353,7 @@ for (const reduce of [false, true]) {
   check(face.type === 'View' && face.props.style.flat().some(x => x && x.borderWidth === 1), true, 'Reduce Transparency uses the solid rail');
 }
 
-// r2: dark and navy held lens — one faint inset edge, no tint, no fill, no ring stack; resting selection flat.
+// Dark and navy held lens: stronger light at the upper edge, no fill or surrounding glow.
 for (const theme of ['dark', 'navy']) {
   const h = harness({ count: 4, width: 393, theme });
   h.render({ compact: false, trail: 70 });
@@ -363,7 +363,8 @@ for (const theme of ['dark', 'navy']) {
   h.fire('onResponderGrant', { x: 4 + 0.5 * ((283 - 8) / 4) });
   h.render();
   const held = h.flat(h.pieces()[2].props.style);
-  check(/^inset 0 0 0 1\.5px rgba\([^)]*\)$/.test(held.boxShadow ?? ''), true, `${theme}: held lens has one faint inner edge only`);
+  const edge = (held.boxShadow ?? '').match(/^inset 0 1px 1px rgba\(\d+,\d+,\d+,([\d.]+)\), inset 0 -1px 1px rgba\(\d+,\d+,\d+,([\d.]+)\)$/);
+  check(!!edge && Number(edge[1]) > Number(edge[2]) && Number(edge[2]) > 0, true, `${theme}: held lens has a stronger upper highlight and no surrounding glow`);
   check(held.backgroundColor, undefined, `${theme}: held lens adds no fill`);
   const gv = [h.pieces()[2].props.children].flat(Infinity).find(n => n && n.type === 'GlassView');
   check(gv.props.tintColor, undefined, `${theme}: held lens glass is untinted`);
