@@ -1,3 +1,5 @@
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
+
 /**
  * 코치가 대신 해 주기(docs/designs/ai-coach-knowledge-memory.md 8절 5단계) — 대화 마디 밑 단추 하나. 순수 파일.
  * - log: 선수가 말한 투구를 투구 기록 초안으로 — 기록 화면(퀵스텝)을 채워 열 뿐 저장은 선수가 그 화면에서 한다.
@@ -34,6 +36,39 @@ export const OPEN_LABEL: Record<OpenScreen, string> = {
   programs: '근력 프로그램 고르기',
   settings: '트레이닝 설정',
 };
+
+/**
+ * 화면 이름 — 언어마다(2026-12-11, docs/work-orders/coach-final-dec11.md 2절). 코치 카드 제목(화면 열기 카드)이 쓴다.
+ * 한국어는 위 OPEN_LABEL 그대로다 — 앱(native/src/app/coach-chat.tsx)이 옛 대신 해 주기 단추에서 그 표를 바로 읽는다.
+ */
+export const OPEN_LABELS: Readonly<Record<CoachLocale, Readonly<Record<OpenScreen, string>>>> = {
+  ko: OPEN_LABEL,
+  en: {
+    checkin: 'Today’s check-in',
+    training: 'Today’s workout',
+    armcare: 'Arm care',
+    mechanics: 'Mechanics drills',
+    lab: '3D motion analysis',
+    velocity: 'Velocity check',
+    calendar: 'Calendar',
+    programs: 'Choose a strength program',
+    settings: 'Training settings',
+  },
+  ja: {
+    checkin: '今日のチェックイン',
+    training: '今日のトレーニング',
+    armcare: 'アームケア',
+    mechanics: 'メカニクスドリル',
+    lab: '3D動作分析',
+    velocity: '球速測定',
+    calendar: 'カレンダー',
+    programs: '筋力プログラムを選ぶ',
+    settings: 'トレーニング設定',
+  },
+};
+
+/** 그 언어의 화면 이름 — 모르는 언어는 한국어 */
+export const openLabelOf = (screen: OpenScreen, locale: unknown): string => OPEN_LABELS[isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE][screen];
 
 export type CoachAct = { kind: 'log'; date: string; type: ActLogType; count: number | null; done?: boolean } | { kind: 'open'; screen: OpenScreen };
 

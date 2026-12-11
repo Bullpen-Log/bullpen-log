@@ -202,6 +202,8 @@ const schemaSql = (schemaPath: string) =>
     const vs = await db.velocitySession.create({ data: { userId: U, date: new Date('2026-12-06T00:00:00Z'), fovDeg: 60 } });
     for (const seq of [1, 2]) await db.velocityPitch.create({ data: { sessionId: vs.id, userId: U, seq, rawKmh: 100, kmh: 100 } });
     check((await L.velocityRecordLabel(db, U, vs.id)) === '12월 6일 구속 측정 · 2구', 'checkCoachRecord data: velocity label from DB');
+    /* 이름표는 요청 언어로(2026-12-11) — 같은 DB 값으로 영어 · 일본어 */
+    check((await L.velocityRecordLabel(db, U, vs.id, 'en')) === 'Dec 6 velocity · 2 pitches' && (await L.velocityRecordLabel(db, U, vs.id, 'ja')) === '12月6日の球速測定・2球', 'checkCoachRecord data: velocity label in the request locale');
     check((await L.velocityRecordLabel(db, U, uid())) === null, 'checkCoachRecord data: missing record → null');
     check((await L.velocityRecordLabel(db, V, vs.id)) === null, 'checkCoachRecord data: other user record → null');
     check((await L.velocityRecordLabel(db, U, 'not-a-uuid')) === null, 'checkCoachRecord data: bad id → null');
@@ -246,14 +248,17 @@ const schemaSql = (schemaPath: string) =>
   // 앱 rpc 는 빠진 인자를 null 로 보낸다 — 새 대화의 '기록 없음'이 잘못된 기록으로 막히면 안 된다
   check(/source == null \? undefined/.test(send), 'send treats a null record argument as no record');
   const list = src.slice(src.indexOf('export async function loadCoachThreads'), src.indexOf('export async function loadCoachThread('));
-  check(list.includes('consent: COACH_AI_CONSENT') && list.includes('left:'), 'thread list carries consent and limits so a draft can render');
+  check(list.includes('consent: coachAiConsentCopy(locale)') && list.includes('left:'), 'thread list carries consent (in the request locale, 2026-12-11) and limits so a draft can render');
 }
 
 // ── 4) 앱 코치 화면 약속(코드 읽기) ──────────────────────────────────────────
 {
   const ui = readFileSync('native/src/app/coach-chat.tsx', 'utf8');
-  const retry = ui.slice(ui.indexOf('label="다시 확인"') - 400, ui.indexOf('label="다시 확인"') + 400);
-  check(retry.includes('label="다시 확인"') && !retry.includes('router.back()'), "'다시 확인' retries loading instead of closing the coach");
+  /* 2026-12-11: 단추 이름은 언어 표(native/src/coach/i18n.ts recheck — '다시 확인' · 'Check again' · 'もう一度確認'). 약속은 그대로 — 누르면 닫지 않고 다시 불러온다 */
+  const i18n = readFileSync('native/src/coach/i18n.ts', 'utf8');
+  const at = ui.indexOf('label={t.recheck}');
+  const retry = ui.slice(at - 400, at + 400);
+  check(/recheck: '다시 확인'/.test(i18n) && at > 0 && !retry.includes('router.back()') && /void loadThread\(k\)|openInitial\(\)/.test(retry), "'다시 확인' retries loading instead of closing the coach");
   check(ui.includes('store.settle('), 'reloading a thread clears sends the server already saved');
   check(ui.includes('isBusyDraft('), 'leaving an unsent new conversation is guarded');
 }

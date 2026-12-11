@@ -62,10 +62,40 @@ check(!effectiveStyle(applyStylePatch(DEFAULT_STYLE, { coach: 'kang' })).strong,
 for (const other of ['ai', 'park', 'choi'] as const)
   check(!effectiveStyle(applyStylePatch(strongKang, { coach: other })).strong && !styleRule(applyStylePatch(strongKang, { coach: other })).includes('강한 표현'), `strong has no effect for ${other} even when saved on`);
 
-// ── 4) 모델에 보내는 규칙 — 기본은 지금과 같다 · 모든 조합에 같은 안전 규칙 ───────
-check(styleRule(DEFAULT_STYLE) === '', 'AI 코치 polite adds no rule (current behaviour)');
+// ── 3b) 거친 코칭(tough, 2026-12-11) — 경고를 확인한 판과 함께만 켠다 · 옛 계정은 firm 그대로 · 끄면 확인도 지운다 ─────────
+{
+  const S2 = await import('@/lib/coach/style');
+  const V = S2.TOUGH_WARNING_V;
+  for (const bad of [{ kangTough: true }, { kangTough: true, toughAck: 0 }, { kangTough: true, toughAck: V + 1 }, { toughAck: V }, { kangTough: 'yes', toughAck: V }, { kangTough: true, toughAck: V, kangStrong: false }])
+    check(readStylePatch(bad) === null, `tough patch rejected without the current warning ack: ${JSON.stringify(bad)}`);
+  const ok = readStylePatch({ kangTough: true, toughAck: V });
+  check(ok !== null && ok.kangTough === true && ok.toughAck === V, 'tough patch accepted with the current warning ack');
+  const t = applyStylePatch(applyStylePatch(DEFAULT_STYLE, { coach: 'kang' }), ok!, '2026-12-11T01:00:00.000Z');
+  check(S2.strengthOf(t) === 'tough' && t.kangStrong && t.toughAck?.at === '2026-12-11T01:00:00.000Z', 'confirming the warning turns tough on (strong on, ack recorded)');
+  check(JSON.stringify(readCoachStyle(styleJson(t))) === JSON.stringify(t), 'tough style round-trips through storage');
+  const off = applyStylePatch(t, { kangStrong: false });
+  check(S2.strengthOf(off) === 'normal' && !off.kangTough && off.toughAck === null, 'turning strong off clears tough and its ack');
+  check(S2.strengthOf(applyStylePatch(off, { kangStrong: true })) === 'firm', 'an old app re-enabling strong gets firm only (no tough without the warning)');
+  check(S2.strengthOf(readCoachStyle({ v: 1, coach: 'kang', speech: { kang: 'polite' }, kangStrong: true })) === 'firm', 'legacy stored strong = firm until the athlete consents');
+  check(S2.strengthOf(readCoachStyle({ v: 1, coach: 'kang', kangStrong: true, kangTough: true })) === 'firm', 'stored tough without a valid ack stays firm');
+  check(S2.strengthOf(readCoachStyle({ v: 1, coach: 'kang', kangStrong: true, kangTough: true, toughAck: { v: V - 1, at: 'x' } })) === 'firm', 'an ack for an older warning version stays firm');
+  check(S2.strengthOf(applyStylePatch(t, { coach: 'park' })) === 'normal' && !styleRule(applyStylePatch(t, { coach: 'park' })).includes('거친 코칭'), 'tough has no effect for other coaches');
+  const tp = styleRule(t);
+  const tc = styleRule(applyStylePatch(t, { speech: { coach: 'kang', value: 'casual' } }));
+  check(tp.includes('거친 코칭') && tp.includes('하십시오체') && tp.includes('핑계는 그만 대십시오') && !tp.includes('해요체로 끝낸다'), 'tough polite: formal imperatives (하십시오체) with a rough example');
+  check(tc.includes('거친 코칭') && tc.includes('반말 명령형') && tc.includes('핑계는 집어치워'), 'tough casual: rough plain imperatives');
+  for (const r of [tp, tc])
+    check(r.includes('욕 · 욕으로 들리는 말') && r.includes('초성') && r.includes('따라 하거나 인용하지') && r.includes('쉬라고 한 날') && r.includes('지금의 선택 · 행동'), 'tough keeps the profanity ban, rest protection and behavior-only criticism');
+  check(S2.stylePreview('kang', 'polite', 'tough') !== S2.stylePreview('kang', 'polite', 'normal') && S2.stylePreview('kang', 'polite', true) === S2.stylePreview('kang', 'polite', 'firm'), 'previews differ by strength; legacy boolean maps to firm');
+  const w = S2.toughWarningCopy('ko', 'polite');
+  check(w.title === '강한 표현을 켤까요?' && w.confirm === '강한 표현 켜기' && w.cancel === '취소' && w.body.includes('욕설과 욕처럼 들리는 표현은 사용하지 않습니다') && w.preview === '핑계는 그만 대십시오. 지금 첫 동작부터 시작하십시오.', 'Korean warning copy and its polite preview (spec table)');
+  check(S2.toughWarningCopy('ko', 'casual').preview === '핑계는 집어치워. 지금 첫 동작부터 해.', 'Korean warning preview follows the selected register');
+}
+
+// ── 4) 모델에 보내는 규칙 — 말투의 출처는 계정 덩이 하나(2026-12-10, 기본도) · 모든 조합에 같은 안전 규칙 ───────
+check(styleRule(DEFAULT_STYLE).includes('말투: 존댓말') && styleRule(DEFAULT_STYLE).includes("'AI 코치'"), 'AI 코치 polite: the account block sets the polite register (one register source)');
 const base = systemBlocks(COACH_SYSTEM_BLOCK, styleRule(DEFAULT_STYLE));
-check(base.length === 1 && base[0].text === COACH_SYSTEM_BLOCK && base[0].cache_control?.type === 'ephemeral', 'default request keeps the single cached system block');
+check(base.length === 2 && base[0].text === COACH_SYSTEM_BLOCK && base[0].cache_control?.type === 'ephemeral' && !base[1].cache_control, 'default request: cached shared block, then an uncached account block');
 const combos: CoachStyle[] = [];
 for (const coach of COACH_IDS)
   for (const speech of ['polite', 'casual'] as const)
@@ -79,35 +109,39 @@ for (const c of combos) {
   const rule = styleRule(c);
   const blocks = systemBlocks(COACH_SYSTEM_BLOCK, rule);
   check(blocks[0].text === COACH_SYSTEM_BLOCK && blocks[0].cache_control?.type === 'ephemeral', `${label}: shared cached system prompt first, unchanged`);
-  if (c.coach === 'ai' && e.speech === 'polite') continue;
   check(blocks.length === 2 && blocks[1].text === rule && !blocks[1].cache_control, `${label}: style rule is a separate uncached block`);
   check(SAFETY.every((w) => rule.includes(w)), `${label}: keeps safety, consent, evidence, rest, card and settings guidance`);
   check(BANNED.every((w) => rule.includes(w)), `${label}: names the banned pressure tactics as prohibited`);
   check(rule.includes('바꿔 달라고') && rule.includes('따른다'), `${label}: user requests for another persona do not override`);
-  check(e.speech === 'casual' ? rule.includes('해체') && !rule.includes('해요체로 쓴다') : rule.includes('해요체'), `${label}: register line matches saved speech`);
+  check(e.speech === 'casual' ? rule.includes('말투: 반말') && rule.includes('해체') && !rule.includes('말투: 존댓말') : rule.includes('말투: 존댓말') && rule.includes('해요체') && !rule.includes('말투: 반말'), `${label}: register line matches saved speech`);
   check(rule.includes(COACH_NAMES[c.coach]) || c.coach === 'ai', `${label}: names the persona`);
   check(!/[{}<>]|undefined|null/.test(rule), `${label}: rule is built from enums only, no stray client text`);
 }
 check(styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'park' })).includes('꾸준함'), '박응원: training count supports consistency, not performance');
 check(styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'choi' })).includes('불확실') && styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'choi' })).includes('3D'), '최분석: observation / uncertainty / 3D evidence');
 const strongCasual = styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'kang', speech: { coach: 'kang', value: 'casual' }, kangStrong: true }));
-check(strongCasual.includes('지금 오늘 운동을 열어. 첫 단계부터 시작해.') && strongCasual.includes('강한 표현'), '김강단 strong casual example in register');
+check(strongCasual.includes('강한 표현: 켜짐') && strongCasual.includes('명령형(~해)') && strongCasual.includes("'지금 오늘 운동 열고 첫 세트부터 해.'"), '김강단 strong casual: observable firmness and an example in register');
 const strongPolite = styleRule(applyStylePatch(DEFAULT_STYLE, { coach: 'kang', kangStrong: true }));
-check(strongPolite.includes('해요체') && !strongPolite.includes('지금 오늘 운동을 열어. 첫'), '김강단 strong keeps polite register when saved polite');
+check(strongPolite.includes('말투: 존댓말') && strongPolite.includes('명령형(~하세요)') && !strongPolite.includes('말투: 반말'), '김강단 strong keeps polite register when saved polite');
 
 // ── 5) 설정 화면 글 ─────────────────────────────────────────────────────
 const copy = coachSwitchCopy('kang');
 check(copy.title === '김강단 코치로 바꿀까요?', 'confirmation title');
+/* 앱 문구 격식체(2026-12-11, docs/designs/ui-direction-2026-10.md 0절) — 질문인 제목만 ~요 */
 check(
-  copy.body === '메인 대화와 모든 주제별 대화에서 다음 답변부터 김강단 코치가 이어서 이야기해요. 앞으로 받는 코치 알림에도 적용돼요. 이전 대화 내용은 그대로 볼 수 있어요.',
-  'confirmation body exact copy'
+  copy.body === '메인 대화와 모든 주제별 대화에서 다음 답변부터 김강단 코치가 이어서 답합니다. 앞으로 받는 코치 알림에도 적용됩니다. 이전 대화 내용은 그대로 볼 수 있습니다.',
+  'confirmation body exact copy (formal UI copy)'
 );
 check(copy.cancel === '취소' && copy.confirm === '코치 바꾸기', 'confirmation actions');
 check(coachSwitchCopy('ai').body.includes('AI 코치가'), 'confirmation inserts the selected name');
 for (const c of combos) {
   const e = effectiveStyle(c);
   const pv = stylePreview(c.coach, e.speech, e.strong);
-  check(pv.length > 5 && (e.speech === 'polite' ? /요\.$/.test(pv) : !/요\.$/.test(pv)), `preview matches register: ${COACH_NAMES[c.coach]} ${e.speech}${e.strong ? ' strong' : ''}`);
+  /* 존댓말 미리보기는 앱이 쓴 고정 예문이라 격식체(합쇼체) — ~요로 끝나는 문장이 없다. 반말은 고른 말투 그대로 */
+  check(
+    pv.length > 5 && !/요[.?!]/.test(pv) && (e.speech === 'polite' ? /(?:니다|시오|시다)\.$/.test(pv) : !/(?:니다|시오|시다)\.$/.test(pv)),
+    `preview matches register (formal polite UI copy): ${COACH_NAMES[c.coach]} ${e.speech}${e.strong ? ' strong' : ''} — '${pv}'`
+  );
 }
 
 // ── 6) 코치 알림 — 이름 · 정해진 본문 · 옛 알림과 같이 세기 ─────────────────────
@@ -188,8 +222,11 @@ for (const c of combos) {
   const { readFileSync } = await import('node:fs');
   const act = readFileSync('app/actions/coach-chat.ts', 'utf8');
   const send = act.slice(act.indexOf('export async function sendCoachMessage'), act.indexOf('async function replayResult'));
-  check((send.match(/loadStyle\(/g) ?? []).length === 1 && send.indexOf('loadStyle(') < send.indexOf('findReplay('), 'send reads account style once, at request start');
-  check(send.includes('chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart)'), 'send passes the start snapshot to every round of the turn');
+  /* 2026-12-11: 말투와 언어를 한 번에 읽는다(loadVoice — 코치 설정 + 남긴 언어). 이 마디의 언어도 시작할 때 한 번 정한다 */
+  check((send.match(/loadVoice\(/g) ?? []).length === 1 && !/loadStyle\(/.test(send) && send.indexOf('loadVoice(') < send.indexOf('findReplay('), 'send reads account style once, at request start');
+  check((send.match(/const locale = /g) ?? []).length === 1 && send.indexOf('const locale = ') < send.indexOf('findReplay('), 'send fixes the turn locale once, at request start');
+  check(send.includes('chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale)'), 'send passes the start snapshot (style + locale) to every round of the turn');
+  check(send.includes('fallbackReply(') && /fallbackReply\([^;]*voiceAtStart\.speech, locale\)/.test(send) && /guardPitchReply\(said0, context\.pitch, voiceAtStart\.speech, locale\)/.test(send), 'fixed replies and the pitch guard use the start speech and locale');
   check(!/styleRule\([^)]*(said|text|source|opts)/.test(send), 'style rule never built from client text');
   const ai = readFileSync('lib/coach/ai.ts', 'utf8');
   const loop = ai.slice(ai.indexOf('for (let round = 0'));

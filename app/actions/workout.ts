@@ -3,10 +3,12 @@
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { redirect, RedirectType } from 'next/navigation';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/dal';
+import { afterWorkoutNudges } from '@/lib/coach/proactive-plan';
 import { featureLocks, SETUP_PATH } from '@/lib/feature-locks';
 import { exercisesByIds, type CachedExercise } from '@/lib/library-cache';
 import { loadTodayCore } from '@/lib/report/today-data';
@@ -726,7 +728,11 @@ export async function finishWorkout(input: FinishInput): Promise<{ error: string
     await closeSession(user.id, any, note);
   }
   const closed = await prisma.trainingSession.findUnique({ where: { id: any.id } });
-  if (closed?.status === 'FINISHED') await recoverFollowUps(closed);
+  if (closed?.status === 'FINISHED') {
+    await recoverFollowUps(closed);
+    /* 코치 시간 알림(2026-12-11) — 그날 시작 재촉은 거두고 응원 · 저녁 요약 후보를 정한다. 응답 뒤에, 실패는 삼킨다(마치기를 막지 않는다) */
+    after(() => afterWorkoutNudges(user.id, closed.id));
+  }
   /* 홈 · 트레이닝 · 영양(소모) · 분석이 다 읽는다 — 레이아웃째 한 번(맨 위 설명) */
   revalidatePath('/', 'layout');
   /* 축하 화면으로 — 바꿔 넣는다(replace) · 뒤로 가기로 닫힌 운동 화면에 돌아가지 않게 */
@@ -765,6 +771,8 @@ export async function finishSession(
   const closed = await prisma.trainingSession.findUnique({ where: { id: session.id } });
   if (!closed || closed.status !== 'FINISHED') return { error: '운동을 마치지 못했어요. 다시 눌러 주세요.', state: 'active' };
   const receipt = await recoverFollowUps(closed);
+  /* 코치 시간 알림(2026-12-11) — 응답 뒤에, 실패는 삼킨다. 같은 운동을 다시 마쳐도 장부 열쇠로 한 번만 */
+  after(() => afterWorkoutNudges(user.id, closed.id));
   revalidatePath('/', 'layout');
   return { ok: true, receipt };
 }

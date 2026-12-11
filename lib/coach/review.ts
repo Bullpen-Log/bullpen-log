@@ -3,10 +3,13 @@ import { RATED_SESSION_TYPES } from '@/lib/pitch-satisfaction';
 import { toWeight, type WeightUnit } from '@/lib/units';
 import type { SlotState } from '@/lib/coach/status';
 import { weekdayOf, type DaySlot } from '@/lib/coach/week';
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 
 /**
  * 코치 주간 리뷰(docs/designs/ai-coach.md 10-5 U37) — 한 주 칸 + 기록 → 숫자 몇 개와 정해진 문장(AI 없이, 6단계에서 다듬을 수 있음). 진단은 하지 않는다.
  * 보이는 때: 일요일 18시(한국) ~ 월요일 — 일요일엔 이번 주, 월요일엔 지난주. [확인]하면 접힌다(CoachWeek.reviewAckAt). 순수 파일.
+ * 2026-12-11(docs/work-orders/coach-final-dec11.md 4 · 5절): 앱이 쓰는 글이라 한국어는 격식체, 영어 · 일본어 글을 둔다(locale — 기본 한국어).
+ * 기록이 없는 날을 '못 했다'고 단정하지 않는다 — 앱이 아는 것은 그날 기록이 없다는 것뿐이다(앱 밖 운동 · 늦은 동기화가 있을 수 있다).
  */
 export const REVIEW_FROM_HOUR = 18;
 
@@ -16,6 +19,42 @@ export function reviewWeekOf(todayKey: string, hour: number): string | null {
   if (wd === 6 && hour >= REVIEW_FROM_HOUR) return shiftDateKey(todayKey, -6);
   if (wd === 0) return shiftDateKey(todayKey, -7);
   return null;
+}
+
+/*
+ * 주간 알림이 연 그 주 리뷰(2026-12-11 최종 검수). 시간 알림은 선수가 고른 요일 · 시각(수요일이든)에 가는데 코치 탭은 위의 창(한국 일요일 저녁 ~ 월요일)에서만
+ * 리뷰를 보여, 창 밖에 온 알림을 누르면 약속한 리뷰가 없었다. 알림은 돌아보는 주의 월요일을 주소에 싣고(/coach?review=YYYY-MM-DD), 코치 탭은 그 값이
+ * 이 규칙을 지날 때만 창과 상관없이 그 주를 연다. 주소를 모르는 옛 앱은 그냥 /coach — 원래 창 그대로.
+ */
+/** 이만큼(주) 지난 주까지만 주소로 연다 — 알림이 버려지는 때보다 넉넉하게, 오래된 링크로 옛 주를 한없이 열지는 않게 */
+export const REVIEW_LINK_WEEKS = 4;
+
+/** 주간 알림의 주소 — 돌아보는 주의 월요일 */
+export const reviewLinkOf = (weekStart: string): string => `/coach?review=${weekStart}`;
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+/* 2026-13-01 처럼 모양만 맞는 값은 Date 가 Invalid 라 toISOString 이 던진다 — 먼저 수인지 본다 */
+const isRealDate = (k: string) => {
+  if (!DATE_KEY.test(k)) return false;
+  const d = new Date(`${k}T12:00:00Z`);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === k;
+};
+
+/** 주소에서 그 주를 꺼낸다 — 코치 탭(/coach)의 review 값이 날짜일 때만(앱 껍데기가 알림을 누를 때 쓴다) */
+export function reviewWeekOfHref(href: string | null | undefined): string | null {
+  if (typeof href !== 'string') return null;
+  const [path, query = ''] = href.split('?');
+  if (path !== '/coach') return null;
+  const v = new URLSearchParams(query).get('review');
+  return v && isRealDate(v) ? v : null;
+}
+
+/** 주소로 넘어온 주를 열어도 되나 — 월요일 · 이번 주를 넘지 않음 · REVIEW_LINK_WEEKS 주 안. 아니면 null(원래 창 그대로) */
+export function linkedReviewWeek(raw: unknown, todayKey: string): string | null {
+  if (typeof raw !== 'string' || !isRealDate(raw) || weekdayOf(raw) !== 0) return null;
+  const thisWeek = shiftDateKey(todayKey, -weekdayOf(todayKey));
+  if (raw > thisWeek || raw < shiftDateKey(thisWeek, -7 * REVIEW_LINK_WEEKS)) return null;
+  return raw;
 }
 
 /** 같은 움직임이 이만큼 넘게(날 수) 불편했으면 '전문가와 상의' 한 줄 — 설계 '두 번 넘게' */
@@ -36,6 +75,51 @@ export type WeekReview = {
 
 const PLANNED = new Set<DaySlot['items'][number]['kind']>(['train', 'program', 'mechanics']);
 
+const locOf = (l: unknown): CoachLocale => (isCoachLocale(l) ? l : DEFAULT_COACH_LOCALE);
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** 리뷰 줄 — 언어마다. 한국어는 격식체 · 줄표 없음 · '못 했다' 없음 */
+const REVIEW_COPY: Record<
+  CoachLocale,
+  {
+    planned: (planned: number, done: number) => string;
+    none: string;
+    extra: (n: number) => string;
+    effort: (avg: number, trend: 'harder' | 'easier' | null) => string;
+    effortOne: (avg: number) => string;
+    noRecord: (n: number) => string;
+    repeated: string;
+  }
+> = {
+  ko: {
+    planned: (p, d) => `계획한 ${p}일 중 ${d}일 운동을 기록했습니다.`,
+    none: '계획한 운동이 없었습니다.',
+    extra: (n) => `계획 밖에도 ${n}일 운동을 기록했습니다.`,
+    effort: (a, t) => (t === 'harder' ? `힘듦은 평균 ${a}/10이었고, 갈수록 힘들어졌습니다.` : t === 'easier' ? `힘듦은 평균 ${a}/10이었고, 갈수록 편해졌습니다.` : `힘듦은 평균 ${a}/10이었습니다.`),
+    effortOne: (a) => `힘듦은 ${a}/10이었습니다.`,
+    noRecord: (n) => `계획한 날 중 ${n}일은 운동 기록이 없습니다. 바쁜 주에는 [이번 주 일정 줄이기]로 계획을 줄일 수 있습니다.`,
+    repeated: '같은 동작이 여러 번 불편했습니다. 계속 불편하면 전문가와 상의해 주십시오.',
+  },
+  en: {
+    planned: (p, d) => `You logged ${d} of ${p} planned ${plural(p, 'day', 'days')}.`,
+    none: 'There were no planned workouts.',
+    extra: (n) => `You also logged ${n} unplanned ${plural(n, 'day', 'days')}.`,
+    effort: (a, t) => (t === 'harder' ? `Average effort was ${a}/10, and it got harder as the week went on.` : t === 'easier' ? `Average effort was ${a}/10, and it got easier as the week went on.` : `Average effort was ${a}/10.`),
+    effortOne: (a) => `Effort was ${a}/10.`,
+    noRecord: (n) => `${n} planned ${plural(n, 'day has', 'days have')} no workout record. In a busy week, you can scale back the plan.`,
+    repeated: 'The same movement was uncomfortable several times. If it continues, please talk to a professional.',
+  },
+  ja: {
+    planned: (p, d) => `計画した${p}日のうち${d}日のトレーニングを記録しました。`,
+    none: '計画したトレーニングはありませんでした。',
+    extra: (n) => `計画外にも${n}日のトレーニングを記録しました。`,
+    effort: (a, t) => (t === 'harder' ? `きつさは平均${a}/10で、だんだんきつくなりました。` : t === 'easier' ? `きつさは平均${a}/10で、だんだん楽になりました。` : `きつさは平均${a}/10でした。`),
+    effortOne: (a) => `きつさは${a}/10でした。`,
+    noRecord: (n) => `計画した日のうち${n}日はトレーニングの記録がありません。忙しい週は計画を減らせます。`,
+    repeated: '同じ動きで何度か違和感がありました。続く場合は専門家に相談してください。',
+  },
+};
+
 export function buildReview(input: {
   weekStart: string;
   slots: readonly DaySlot[];
@@ -46,6 +130,8 @@ export function buildReview(input: {
   discomfort: Readonly<Record<string, readonly string[]>>;
   /** 늘어난 것 한 줄(growthLineOf) — 없으면 안 싣는다 */
   growth?: string | null;
+  /** 글의 언어(기본 한국어) */
+  locale?: CoachLocale;
 }): WeekReview {
   const { slots, states } = input;
   /* 틀이 생기기 전에 지난 날(late)은 계획한 날로 세지 않는다 */
@@ -60,16 +146,18 @@ export function buildReview(input: {
   for (const s of slots) for (const k of new Set(input.discomfort[s.date] ?? [])) seen.set(k, (seen.get(k) ?? 0) + 1);
   const repeated = [...seen.values()].some((n) => n > REPEAT_DISCOMFORT_DAYS);
 
+  const t = REVIEW_COPY[locOf(input.locale)];
   const lines: string[] = [];
-  lines.push(planned ? `계획한 ${planned}일 중 ${done}일 했어요.` : '이번 주는 계획한 운동이 없었어요.');
+  lines.push(planned ? t.planned(planned, done) : t.none);
   if (input.growth) lines.push(input.growth);
-  if (extra) lines.push(`계획 밖에도 ${extra}일 했어요.`);
+  if (extra) lines.push(t.extra(extra));
   if (days.length >= 2) {
     const d = days[days.length - 1] - days[0];
-    lines.push(`힘듦은 평균 ${effortAvg}/10${d >= 2 ? ', 갈수록 힘들어졌어요' : d <= -2 ? ', 갈수록 편해졌어요' : ''}.`);
-  } else if (effortAvg != null) lines.push(`힘듦은 ${effortAvg}/10 이었어요.`);
-  if (missed >= 2) lines.push('못 한 날이 많았어요. 바쁘면 [이번 주 바빠요]로 줄여도 돼요.');
-  if (repeated) lines.push('같은 동작이 여러 번 불편했어요. 계속 그러면 전문가와 상의해 주세요.');
+    lines.push(t.effort(effortAvg as number, d >= 2 ? 'harder' : d <= -2 ? 'easier' : null));
+  } else if (effortAvg != null) lines.push(t.effortOne(effortAvg));
+  /* 기록이 없는 날만 말한다 — 운동을 안 했다고 단정하지 않는다 */
+  if (missed >= 2) lines.push(t.noRecord(missed));
+  if (repeated) lines.push(t.repeated);
   return { weekStart: input.weekStart, planned, done, extra, missed, effortAvg, repeated, lines };
 }
 
@@ -91,6 +179,33 @@ export type GrowthInput = {
   /** 그 주에 다시 잰 3D 를 처방 비교에 이었나 */
   rechecked: boolean;
   unit: WeightUnit;
+  /** 글의 언어(기본 한국어) */
+  locale?: CoachLocale;
+};
+
+/** 늘어난 것 한 줄 — 언어마다. 한국어는 격식체 · '이번 주' 없음(월요일엔 지난주 리뷰) */
+const GROWTH_COPY: Record<
+  CoachLocale,
+  { weight: (now: string, prev: string, diff: string) => string; reps: (now: string, n: number) => string; feel: (now: number, prior: number) => string; recheck: string }
+> = {
+  ko: {
+    weight: (now, prev, diff) => `${now}, 지난 기록 ${prev}보다 ${diff} 올렸습니다.`,
+    reps: (now, n) => `${now}, 지난 기록보다 ${n}회 더 했습니다.`,
+    feel: (a, b) => `투구 만족도 평균 ${a}, 그 전 3주 ${b}보다 올랐습니다.`,
+    recheck: '3D 동작 분석을 다시 재서 처방 비교에 이었습니다. 비교는 메커니즘 드릴 화면에서 확인할 수 있습니다.',
+  },
+  en: {
+    weight: (now, prev, diff) => `${now}, up ${diff} from your last record of ${prev}.`,
+    reps: (now, n) => `${now}, ${n} more ${n === 1 ? 'rep' : 'reps'} than your last record.`,
+    feel: (a, b) => `Average pitching satisfaction ${a}, up from ${b} over the previous 3 weeks.`,
+    recheck: 'You re-filmed a 3D motion analysis and linked it to your plan comparison. See the comparison on the mechanics drill screen.',
+  },
+  ja: {
+    weight: (now, prev, diff) => `${now}、前回の記録${prev}から${diff}上がりました。`,
+    reps: (now, n) => `${now}、前回の記録より${n}回多くできました。`,
+    feel: (a, b) => `投球の満足度は平均${a}で、その前の3週間の${b}より上がりました。`,
+    recheck: '3D動作分析を撮り直して、処方の比較につなげました。比較はメカニクスドリルの画面で確認できます。',
+  },
 };
 
 type Best = { w: number; r: number };
@@ -130,12 +245,11 @@ export function growthLineOf(x: GrowthInput): string | null {
       if (gw > pw || (gw === pw && gr > pr)) pick = { name, t, p };
     }
   }
+  const copy = GROWTH_COPY[locOf(x.locale)];
   if (pick) {
     const { name, t, p } = pick;
     const now = `${name} ${weightText(t.w, x.unit)}×${t.r}`;
-    return t.w > p.w
-      ? `${now}, 지난 기록 ${weightText(p.w, x.unit)}×${p.r}보다 ${weightText(t.w - p.w, x.unit)} 올렸어요.`
-      : `${now}, 지난 기록보다 ${t.r - p.r}회 더 했어요.`;
+    return t.w > p.w ? copy.weight(now, `${weightText(p.w, x.unit)}×${p.r}`, weightText(t.w - p.w, x.unit)) : copy.reps(now, t.r - p.r);
   }
   const from = shiftDateKey(x.weekStart, -7 * GROWTH_FEEL_WEEKS);
   const rated = x.pitches.filter((l) => l.satisfaction != null && (RATED_SESSION_TYPES as readonly string[]).includes(l.sessionType));
@@ -144,7 +258,7 @@ export function growthLineOf(x: GrowthInput): string | null {
   const prior = rated.filter((l) => l.date >= from && l.date < x.weekStart).map((l) => l.satisfaction!);
   if (now.length >= GROWTH_FEEL_MIN && prior.length >= GROWTH_FEEL_MIN && avg(now) - avg(prior) >= GROWTH_FEEL_STEP) {
     const r = (v: number) => Math.round(v * 10) / 10;
-    return `투구 만족도 평균 ${r(avg(now))}, 그 전 3주 ${r(avg(prior))}보다 올랐어요.`;
+    return copy.feel(r(avg(now)), r(avg(prior)));
   }
-  return x.rechecked ? '3D 동작 분석을 다시 재서 처방 비교에 이었어요. 비교는 메커니즘 드릴 화면에서 봐요.' : null;
+  return x.rechecked ? copy.recheck : null;
 }

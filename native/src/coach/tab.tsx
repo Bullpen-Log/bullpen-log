@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, type Href } from 'expo-router';
-import { REASON_TEXT, slotLine } from '@/lib/coach/answers';
+import { cardSlotLine } from '@/lib/coach/card-copy';
 import type { WeekReview } from '@/lib/coach/review';
 import { startsOf, type SlotState } from '@/lib/coach/status';
 import type { DaySlot } from '@/lib/coach/week';
+import { shiftDateKey } from '@/lib/pitch-stats';
 import { loadMe, resetMe } from '~/pitch/api';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { READABLE_WIDE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
@@ -20,8 +22,10 @@ import { pushOpen } from '~/shell/release';
 import { useFocusRefresh } from '~/shell/tab-pager';
 import { toast } from '~/shell/toast';
 import { openCheckin } from '~/shell/web-nav';
+import { onCoachReview } from './review-intent';
 import { FollowupCard, type FollowupData } from './followup';
 import { GoalFollowCard } from './goal-card';
+import { coachCopy, reasonTexts } from './i18n';
 
 /**
  * 코치 소개 — 2026-11-04 사용자 결정: 관리자 승인 유지, 앱 안 이용 문의와 권한 재확인 제공.
@@ -29,11 +33,12 @@ import { GoalFollowCard } from './goal-card';
  */
 export function CoachIntro({ onGranted }: { onGranted?: () => void }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   return (
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <View style={[st.introIcon, { backgroundColor: c.skyTint }]}><Icon name="clipboard-list" size={25} color={c.link} /></View>
-      <Text style={[TYPE.hero, { color: c.ink }]}>내 기록을 아는 투수 코치</Text>
-      <Text style={[TYPE.body, { color: c.muted }]}>체크인과 훈련 기록을 바탕으로 오늘 할 운동을 안내해요.</Text>
+      <Text style={[TYPE.hero, { color: c.ink }]}>{t.tabIntroTitle}</Text>
+      <Text style={[TYPE.body, { color: c.muted }]}>{t.tabIntroBody}</Text>
       <CoachAccessActions onGranted={onGranted} />
     </View>
   );
@@ -43,8 +48,8 @@ export function CoachIntro({ onGranted }: { onGranted?: () => void }) {
 export const COACH_PATH = '/coach';
 
 const REVIEWS = [
-  { view: 'pitch', label: '투구 분석' },
-  { view: 'training', label: '트레이닝 분석' },
+  { view: 'pitch', key: 'tabReviewPitch' },
+  { view: 'training', key: 'tabReviewTraining' },
 ] as const;
 
 type CoachPlanData = { today: string; weekStart?: string; week: DaySlot[] | null; states: SlotState[] | null; checkedIn: boolean; review?: WeekReview | null; followup?: FollowupData | null };
@@ -56,6 +61,7 @@ type CoachPlanData = { today: string; weekStart?: string; week: DaySlot[] | null
  */
 export function CoachMainTab({ bottom }: { bottom: number }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const inset = useSafeAreaInsets();
   const [access, setAccess] = useState<'loading' | 'paid' | 'free' | 'error'>('loading');
   const [data, setData] = useState<CoachPlanData | undefined>(undefined);
@@ -63,6 +69,8 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   const [weekError, setWeekError] = useState(false);
   const accessRequest = useRef(0);
   const weekRequest = useRef(0);
+  /* 주간 알림이 연 그 주(월요일, 2026-12-11) — 서버가 창 밖이어도 그 주 리뷰를 싣는다. [확인]하면 원래 창으로 돌아간다 */
+  const linkedWeek = useRef<string | null>(null);
   const checkAccess = useCallback(() => {
     const request = ++accessRequest.current;
     resetMe();
@@ -84,7 +92,7 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   }, [checkAccess]);
   const loadWeek = useCallback(() => {
     const request = ++weekRequest.current;
-    rpc<CoachPlanData>('coach.loadCoachWeek').then(
+    rpc<CoachPlanData>('coach.loadCoachWeek', ...(linkedWeek.current ? [linkedWeek.current] : [])).then(
       (next) => {
         if (request !== weekRequest.current) return;
         setData(next);
@@ -101,6 +109,19 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
   useEffect(() => {
     if (access === 'paid') loadWeek();
   }, [access, loadWeek]);
+  /* 알림을 누르면 껍데기(app/index.tsx)가 남긴 부탁 — 붙기 전에 온 것도 한 번. 유료가 확인되기 전이면 위의 첫 불러오기가 이 주로 받는다 */
+  const accessNow = useRef(access);
+  useEffect(() => {
+    accessNow.current = access;
+  }, [access]);
+  useEffect(
+    () =>
+      onCoachReview((week) => {
+        linkedWeek.current = week;
+        if (accessNow.current === 'paid') loadWeek();
+      }),
+    [loadWeek]
+  );
   useFocusRefresh(() => { if (access === 'paid') loadWeek(); else if (access === 'free') checkAccess(); });
   const retryAccess = () => { setAccess('loading'); checkAccess(); };
   const retryWeek = () => { setWeekLoading(true); setWeekError(false); loadWeek(); };
@@ -114,55 +135,64 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
         READABLE_WIDE,
       ]}
     >
-      <PageHead title="코치">
+      <PageHead title={t.tabTitle}>
         {access === 'paid' && week ? (
-          <Press accessibilityRole="button" accessibilityLabel="코치 설정" onPress={() => router.push('/coach-settings' as Href)} style={st.setting}>
+          <Press accessibilityRole="button" accessibilityLabel={t.tabSettingsA11y} onPress={() => router.push('/coach-settings' as Href)} style={st.setting}>
             <Icon name="settings" size={21} color={c.ink} />
           </Press>
         ) : null}
         <MenuButton />
       </PageHead>
       {access === 'loading' || (access === 'paid' && weekLoading && !data) ? <ActivityIndicator color={c.action} style={st.loading} /> : null}
-      {access === 'error' ? <ErrorState title="코치 이용 상태를 확인하지 못했어요" detail="네트워크를 확인하고 다시 시도해 주세요." onRetry={retryAccess} c={c} /> : null}
+      {access === 'error' ? <ErrorState title={t.tabAccessFailedTitle} detail={t.tabAccessFailedDetail} onRetry={retryAccess} c={c} /> : null}
       {access === 'free' ? <CoachIntro onGranted={retryAccess} /> : null}
       {access === 'paid' && weekError ? (
-        <ErrorState title={data ? '새 계획을 확인하지 못했어요' : '오늘 계획을 불러오지 못했어요'} detail={data ? '마지막으로 불러온 계획이 보여요.' : '다시 불러오면 이어서 볼 수 있어요.'} onRetry={retryWeek} c={c} />
+        <ErrorState title={data ? t.tabPlanFailedNewTitle : t.tabPlanFailedTodayTitle} detail={data ? t.tabPlanFailedNewDetail : t.tabPlanFailedTodayDetail} onRetry={retryWeek} c={c} />
       ) : null}
       {access === 'paid' && data && !week ? (
         <View style={[st.startCard, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
           <Text style={[st.kicker, { color: c.link }]}>PERSONAL COACH</Text>
-          <Text style={[TYPE.hero, { color: c.ink }]}>코치를 시작해 볼까요?</Text>
-          <Text style={[TYPE.body, { color: c.muted }]}>목표와 등판 일정, 운동할 수 있는 시간을 알려 주세요.</Text>
-          <ActionButton label="코치 시작하기" onPress={() => router.push('/coach-start' as Href)} style={{ minHeight: 52 }} />
+          <Text style={[TYPE.hero, { color: c.ink }]}>{t.tabStartTitle}</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>{t.tabStartBody}</Text>
+          <ActionButton label={t.tabStartButton} onPress={() => router.push('/coach-start' as Href)} style={{ minHeight: 52 }} />
         </View>
       ) : null}
       {access === 'paid' && data && week ? (
         <>
-          <Text accessibilityRole="header" style={[TYPE.hero, { color: c.ink }]}>오늘의 계획</Text>
+          <Text accessibilityRole="header" style={[TYPE.hero, { color: c.ink }]}>{t.tabTodayPlan}</Text>
           {data.followup ? <FollowupCard key={data.followup.date} ask={data.followup} onDone={loadWeek} /> : null}
           <GoalFollowCard refresh={data} />
           {todayAt >= 0 ? (
             <TodayCard slot={week[todayAt]} state={data.states?.[todayAt] ?? 'today'} checkedIn={data.checkedIn} onDone={loadWeek} />
           ) : (
-            <ErrorState title="오늘 계획을 확인할 수 없어요" detail="다시 불러와 주세요." onRetry={retryWeek} c={c} />
+            <ErrorState title={t.tabTodayMissingTitle} detail={t.tabTodayMissingDetail} onRetry={retryWeek} c={c} />
           )}
-          <NavRow label="코치에게 말하기" icon="chat" onPress={() => router.push('/coach-chat' as Href)} c={c} />
+          <NavRow label={t.tabTalk} icon="chat" onPress={() => router.push('/coach-chat' as Href)} c={c} />
         </>
       ) : null}
       {access === 'paid' && data ? (
         <>
-          <SectionHead title="리뷰" />
-          {data.review ? <ReviewCard review={data.review} thisWeek={data.review.weekStart === data.weekStart} onDone={loadWeek} /> : null}
+          <SectionHead title={t.tabReview} />
+          {data.review ? (
+            <ReviewCard
+              review={data.review}
+              which={data.review.weekStart === data.weekStart ? 'this' : !data.weekStart || data.review.weekStart === shiftDateKey(data.weekStart, -7) ? 'last' : 'older'}
+              onDone={() => {
+                linkedWeek.current = null;
+                loadWeek();
+              }}
+            />
+          ) : null}
           <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             {REVIEWS.map((r, i) => (
               <Press key={r.view} accessibilityRole="link" onPress={() => pushOpen(('/analysis?view=' + r.view) as Href)} style={[st.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
                 <Icon name="chart-no-axes-column" size={19} color={c.link} />
-                <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{r.label}</Text>
+                <Text style={[TYPE.body, { flex: 1, color: c.ink }]}>{t[r.key]}</Text>
                 <Icon name="chevron-right" size={17} color={c.muted} />
               </Press>
             ))}
           </View>
-          {week ? <NavRow label="답 고치기" icon="clipboard-list" onPress={() => router.push('/coach-start' as Href)} c={c} /> : null}
+          {week ? <NavRow label={t.tabEditAnswers} icon="clipboard-list" onPress={() => router.push('/coach-start' as Href)} c={c} /> : null}
         </>
       ) : null}
     </ScrollView>
@@ -170,7 +200,8 @@ export function CoachMainTab({ bottom }: { bottom: number }) {
 }
 
 function ErrorState({ title, detail, onRetry, c }: { title: string; detail: string; onRetry: () => void; c: Palette }) {
-  return <View style={[st.error, { backgroundColor: c.warnBg, borderColor: c.warnLine }]}><Text style={[TYPE.card, { color: c.ink }]}>{title}</Text><Text style={[TYPE.body, { color: c.muted }]}>{detail}</Text><Press accessibilityRole="button" onPress={onRetry} style={[st.retry, { backgroundColor: c.card, borderColor: c.line }]}><Icon name="rotate-ccw" size={16} color={c.link} /><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>다시 확인</Text></Press></View>;
+  const t = coachCopy(useAppCoachLocale());
+  return <View style={[st.error, { backgroundColor: c.warnBg, borderColor: c.warnLine }]}><Text style={[TYPE.card, { color: c.ink }]}>{title}</Text><Text style={[TYPE.body, { color: c.muted }]}>{detail}</Text><Press accessibilityRole="button" onPress={onRetry} style={[st.retry, { backgroundColor: c.card, borderColor: c.line }]}><Icon name="rotate-ccw" size={16} color={c.link} /><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{t.recheck}</Text></Press></View>;
 }
 
 function NavRow({ label, icon, onPress, c }: { label: string; icon: IconName; onPress: () => void; c: Palette }) {
@@ -178,26 +209,27 @@ function NavRow({ label, icon, onPress, c }: { label: string; icon: IconName; on
 }
 
 /** 주간 리뷰(U37) — 일요일 저녁 ~ 월요일, [확인]하면 접힌다. */
-function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek: boolean; onDone: () => void }) {
+function ReviewCard({ review, which, onDone }: { review: WeekReview; which: 'this' | 'last' | 'older'; onDone: () => void }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const [busy, setBusy] = useState(false);
   const ack = async () => {
     if (busy) return;
     setBusy(true);
     try {
       const r = await rpc<{ ok: true } | { error: string }>('coach.ackWeeklyReview', review.weekStart);
-      if ('error' in r) toast(r.error ?? '다시 눌러 주세요.');
+      if ('error' in r) toast(r.error || t.tryAgain);
       else onDone();
     } catch {
-      toast('신호가 약해요. 다시 눌러 주세요.');
+      toast(t.weakTap);
     } finally {
       setBusy(false);
     }
   };
   return (
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[st.kicker, { color: c.link }]}>{thisWeek ? '이번 주 돌아보기' : '지난주 돌아보기'}</Text>
-      <Text style={[TYPE.section, { color: c.ink }]}>{review.planned ? `${review.planned}일 중 ${review.done}일 완료` : '쉬어 간 주'}</Text>
+      <Text style={[st.kicker, { color: c.link }]}>{which === 'this' ? t.reviewThisWeek : which === 'last' ? t.reviewLastWeek : t.reviewWeekOf(Number(review.weekStart.slice(5, 7)), Number(review.weekStart.slice(8, 10)))}</Text>
+      <Text style={[TYPE.section, { color: c.ink }]}>{review.planned ? t.reviewDone(review.planned, review.done) : t.reviewRestWeek}</Text>
       <View style={{ gap: 4 }}>
         {review.lines.map((l) => (
           <Text key={l} style={[TYPE.body, { color: c.ink }]}>
@@ -206,7 +238,7 @@ function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek
         ))}
       </View>
       <Press accessibilityRole="button" disabled={busy} onPress={() => void ack()} style={[st.reviewAck, { backgroundColor: c.skyTint }]}>
-        <Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>리뷰 확인</Text>
+        <Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{t.reviewAck}</Text>
       </Press>
     </View>
   );
@@ -215,6 +247,8 @@ function ReviewCard({ review, thisWeek, onDone }: { review: WeekReview; thisWeek
 /** 오늘 계획(크게) — 무엇을 · 왜 · [시작]. 운동 날인데 체크인 전이면 체크인부터(오늘 상태를 알아야 맞춘다), 시작 단추는 밑에 그대로 */
 function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: SlotState; checkedIn: boolean; onDone: () => void }) {
   const c = usePalette();
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
   const [busy, setBusy] = useState(false);
   /* 하루의 주인(U38) — 사용자가 가져간 오늘을 코치에게 돌려준다 */
   const takeBack = async () => {
@@ -225,37 +259,38 @@ function TodayCard({ slot, state, checkedIn, onDone }: { slot: DaySlot; state: S
       if ('error' in r) toast(r.error);
       else onDone();
     } catch {
-      toast('신호가 약해요. 다시 눌러 주세요.');
+      toast(t.weakTap);
     } finally {
       setBusy(false);
     }
   };
   const starts = startsOf(slot);
   const needCheckin = !checkedIn && starts.some((x) => x.kind === 'train');
-  const why = slot.reasons.filter((r) => r !== 'rest').map((r) => REASON_TEXT[r]);
+  /* 칸 글 · 까닭 · 시작 단추는 서버 값(종류)에서 앱 언어로 — 한국어는 예전과 같은 글(lib/coach/card-copy.ts cardSlotLine · coach/i18n.ts reasonText) */
+  const why = reasonTexts(t, slot.reasons);
   const main = needCheckin
-    ? { label: '몸 상태 체크인', onPress: () => openCheckin() }
+    ? { label: t.todayCheckin, onPress: () => openCheckin() }
     : starts[0]
-      ? { label: starts[0].label, onPress: () => pushOpen(starts[0].path as Href) }
+      ? { label: t.startLabel[starts[0].kind], onPress: () => pushOpen(starts[0].path as Href) }
       : null;
   const more = needCheckin ? starts : starts.slice(1);
   return <>
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <Text style={[st.kicker, { color: c.link }]}>TODAY&apos;S FOCUS</Text>
-      <Text style={[TYPE.hero, { color: c.ink }]}>{slotLine(slot)}</Text>
-      <Text style={[TYPE.body, { color: c.muted }]}>{why.length ? why.join(' · ') : '오늘 일정과 기록에 맞춘 계획이에요.'}</Text>
-      {state === 'done' ? <Text style={[TYPE.buttonCompact, { color: c.ok }]}>✓ 오늘 한 것이 있어요</Text> : null}
-      {slot.owner === 'user' ? <Text style={[TYPE.body, { color: c.muted }]}>오늘은 고른 운동으로 해요.</Text> : null}
-      {needCheckin ? <Text style={[TYPE.body, { color: c.muted }]}>체크인하면 오늘 몸 상태에 맞춰 운동을 만들어요.</Text> : null}
+      <Text style={[TYPE.hero, { color: c.ink }]}>{cardSlotLine(slot, locale)}</Text>
+      <Text style={[TYPE.body, { color: c.muted }]}>{why.length ? why.join(' · ') : t.todayDefaultWhy}</Text>
+      {state === 'done' ? <Text style={[TYPE.buttonCompact, { color: c.ok }]}>{t.todayDidSome}</Text> : null}
+      {slot.owner === 'user' ? <Text style={[TYPE.body, { color: c.muted }]}>{t.todayUserOwned}</Text> : null}
+      {needCheckin ? <Text style={[TYPE.body, { color: c.muted }]}>{t.todayCheckinNeeded}</Text> : null}
       {main ? <ActionButton label={main.label} onPress={main.onPress} /> : null}
     </View>
     {more.length || slot.owner === 'user' ? <View style={st.extraActions}>
-      {more.map((x) => <Press key={x.kind} accessibilityRole="link" onPress={() => pushOpen(x.path as Href)} style={st.link}><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{x.label} →</Text></Press>)}
-      {slot.owner === 'user' ? <Press accessibilityRole="button" disabled={busy} onPress={() => void takeBack()} style={st.link}><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>오늘 다시 코치에게</Text></Press> : null}
+      {more.map((x) => <Press key={x.kind} accessibilityRole="link" onPress={() => pushOpen(x.path as Href)} style={st.link}><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{t.startLabel[x.kind]} →</Text></Press>)}
+      {slot.owner === 'user' ? <Press accessibilityRole="button" disabled={busy} onPress={() => void takeBack()} style={st.link}><Text style={[TYPE.body, { color: c.link, fontWeight: '600' }]}>{t.todayTakeBack}</Text></Press> : null}
     </View> : null}
-    <SectionHead title="오늘 이렇게 잡은 이유" />
+    <SectionHead title={t.todayWhyHeading} />
     <View style={[st.reasonCard, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <View style={st.reasonRow}><Icon name="calendar-days" size={20} color={c.link} /><View style={{ flex: 1, gap: 4 }}><Text style={[TYPE.card, { color: c.ink }]}>{why.length ? why.join(' · ') : '오늘의 기본 계획'}</Text><Text style={[TYPE.body, { color: c.muted }]}>오늘 일정과 기록을 반영했어요.</Text></View></View>
+      <View style={st.reasonRow}><Icon name="calendar-days" size={20} color={c.link} /><View style={{ flex: 1, gap: 4 }}><Text style={[TYPE.card, { color: c.ink }]}>{why.length ? why.join(' · ') : t.todayWhyDefault}</Text><Text style={[TYPE.body, { color: c.muted }]}>{t.todayWhySub}</Text></View></View>
     </View>
   </>;
 }

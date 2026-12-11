@@ -1,6 +1,7 @@
 import { withJosa } from '@/lib/korean';
 import { WEEKDAY_LABELS } from '@/lib/coach/answers';
 import { weekdayOf } from '@/lib/coach/week';
+import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 
 /**
  * 코치와 정한 목표 하나 · 이어 묻기(docs/designs/ai-coach-knowledge-memory.md 9절, 자비스 2단계) — 순수 파일.
@@ -71,16 +72,32 @@ export function goalFromProposal(p: Extract<GoalProposal, { kind: 'set' }>, toda
   return { what: p.what, trigger: p.trigger, checkOn: p.checkOn, watchFrom: today, status: 'open', feel: null, result: null, setOn: today, laterOn: null, answeredOn: null };
 }
 
-/** 날 말 — 오늘 · 어제 · 내일, 앞뒤 6일 안이면 요일, 그 밖은 '11월 21일' */
-export function dayWord(date: string, today: string): string {
+/** 날 말 — 오늘 · 어제 · 내일, 앞뒤 6일 안이면 요일, 그 밖은 '11월 21일'. 영어 · 일본어도 같은 갈래(2026-12-11) */
+const WEEKDAY_EN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const WEEKDAY_JA = ['月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日', '日曜日'];
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+type DayKind = 'today' | 'yesterday' | 'tomorrow' | 'weekday' | 'date';
+const dayKindOf = (date: string, today: string): DayKind => {
   const d = daysBetween(today, date);
-  if (d === 0) return '오늘';
-  if (d === -1) return '어제';
-  if (d === 1) return '내일';
-  if (Math.abs(d) <= 6) return `${WEEKDAY_LABELS[weekdayOf(date)]}요일`;
+  return d === 0 ? 'today' : d === -1 ? 'yesterday' : d === 1 ? 'tomorrow' : Math.abs(d) <= 6 ? 'weekday' : 'date';
+};
+export function dayWord(date: string, today: string, locale: CoachLocale = DEFAULT_COACH_LOCALE): string {
+  const k = dayKindOf(date, today);
   const [, m, day] = date.split('-').map(Number);
+  if (locale === 'en') return k === 'weekday' ? WEEKDAY_EN[weekdayOf(date)] : k === 'date' ? `${MONTH_EN[m - 1]} ${day}` : k;
+  if (locale === 'ja') return k === 'today' ? '今日' : k === 'yesterday' ? '昨日' : k === 'tomorrow' ? '明日' : k === 'weekday' ? WEEKDAY_JA[weekdayOf(date)] : `${m}月${day}日`;
+  if (k === 'today') return '오늘';
+  if (k === 'yesterday') return '어제';
+  if (k === 'tomorrow') return '내일';
+  if (k === 'weekday') return `${WEEKDAY_LABELS[weekdayOf(date)]}요일`;
   return `${m}월 ${day}일`;
 }
+
+/** 투구 종류 이름(카드 글) — 저장 값은 한국어 그대로(GOAL_TRIGGERS) */
+const TRIGGER_L10N: Record<'en' | 'ja', Record<GoalTrigger, string>> = {
+  en: { 불펜: 'bullpen', 라이브: 'live session', 경기: 'game' },
+  ja: { 불펜: 'ブルペン', 라이브: 'ライブ', 경기: '試合' },
+};
 
 /** 목표 줄 — 카드 · 맥락이 같이 쓴다('목요일 불펜에서 확인' · '목요일까지') */
 export function goalWhenText(g: Pick<CoachGoalState, 'trigger' | 'checkOn'>, today: string): string {
@@ -101,12 +118,56 @@ export type GoalCard =
   | { kind: 'did'; text: string; log?: { date: string; type: GoalTrigger } }
   | { kind: 'waiting'; text: string };
 
-export function goalCardOf(g: CoachGoalState | null, logs: readonly GoalLog[], today: string): GoalCard | null {
+/**
+ * 카드 글(2026-12-11) — 코치 탭 카드 · 알림 글이라 앱 문구다. 한국어는 격식체(질문만 ~요), 영어 · 일본어 글을 둔다. 정한 목표 글(what)은 그대로.
+ * 예전 '어제에 · 월요일에' 중 '어제에'는 어색해서 오늘 · 어제 · 내일에는 '에'를 붙이지 않는다.
+ */
+type CardCopy = {
+  waiting: (what: string, when: string) => string;
+  how: (what: string, setWhen: string, threw: string) => string;
+  didAt: (what: string, day: string, trigger: string) => string;
+  didBy: (what: string, day: string) => string;
+};
+const CARD_COPY: Record<CoachLocale, CardCopy> = {
+  ko: {
+    waiting: (what, when) => `정한 목표: ${what} · ${when} 확인합니다.`,
+    how: (what, setWhen, threw) => `${setWhen} ${withJosa(what, '을/를')} 확인해 보기로 했습니다. ${threw} 던져 보니 어땠어요?`,
+    didAt: (what, day, trigger) => `${day} ${trigger}에서 ${withJosa(what, '을/를')} 해 보기로 했는데, 했어요?`,
+    didBy: (what, day) => `${day}까지 ${withJosa(what, '을/를')} 해 보기로 했는데, 했어요?`,
+  },
+  en: {
+    waiting: (what, when) => `Your goal: ${what} · check it ${when}.`,
+    how: (what, _setWhen, threw) => `You planned to check ${what}. How did it go when you threw ${threw}?`,
+    didAt: (what, day, trigger) => `You planned to try ${what} at ${day} ${trigger}. Did you do it?`,
+    didBy: (what, day) => `You planned to try ${what} by ${day}. Did you do it?`,
+  },
+  ja: {
+    waiting: (what, when) => `決めた目標：${what}・${when}確認します。`,
+    how: (what, setWhen, threw) => `${setWhen}${what}を確かめると決めました。${threw}投げてみて、どうでしたか？`,
+    didAt: (what, day, trigger) => `${day}の${trigger}で${what}を試すと決めましたが、できましたか？`,
+    didBy: (what, day) => `${day}までに${what}を試すと決めましたが、できましたか？`,
+  },
+};
+/* 영어 날 말을 문장에 넣는 모양 — 'today' · 'on Monday' · 'on Nov 21', 소유격 'today's' · 'Monday's' · 'the Nov 21' */
+const onDayEn = (w: string, k: DayKind) => (k === 'weekday' || k === 'date' ? `on ${w}` : w);
+const dayPossEn = (w: string, k: DayKind) => (k === 'date' ? `the ${w}` : `${w}'s`);
+
+export function goalCardOf(g: CoachGoalState | null, logs: readonly GoalLog[], today: string, locale: unknown = DEFAULT_COACH_LOCALE): GoalCard | null {
   if (!g || g.status !== 'open') return null;
-  const what = withJosa(g.what, '을/를');
-  const waiting: GoalCard = { kind: 'waiting', text: `정한 목표: ${g.what} · ${goalWhenText(g, today)} 확인해요.` };
+  const loc: CoachLocale = isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE;
+  const t = CARD_COPY[loc];
+  const word = (date: string) => dayWord(date, today, loc);
+  const trig = (x: GoalTrigger) => (loc === 'ko' ? x : TRIGGER_L10N[loc][x]);
+  const whenOf = (): string => {
+    if (loc === 'ko') return goalWhenText(g, today);
+    const k = dayKindOf(g.checkOn, today);
+    if (loc === 'en') return g.trigger ? `at ${dayPossEn(word(g.checkOn), k)} ${trig(g.trigger)}` : `by ${word(g.checkOn)}`;
+    return g.trigger ? `${word(g.checkOn)}の${trig(g.trigger)}で` : `${word(g.checkOn)}までに`;
+  };
+  const waiting: GoalCard = { kind: 'waiting', text: t.waiting(g.what, whenOf()) };
   if (g.laterOn === today) return waiting;
-  const setWhen = g.setOn === today ? '오늘' : `${dayWord(g.setOn, today)}에`;
+  const setKind = dayKindOf(g.setOn, today);
+  const setWhen = loc === 'ko' ? (setKind === 'weekday' || setKind === 'date' ? `${word(g.setOn)}에` : word(g.setOn)) : loc === 'ja' ? `${word(g.setOn)}、` : word(g.setOn);
   if (g.trigger) {
     const hit = logs
       .filter((l) => l.date >= g.watchFrom && l.date <= today && l.pitchCount > 0 && l.sessionType === g.trigger)
@@ -114,13 +175,17 @@ export function goalCardOf(g: CoachGoalState | null, logs: readonly GoalLog[], t
       .sort()
       .at(-1);
     if (hit) {
-      const threw = hit === today ? '오늘' : dayWord(hit, today);
-      return { kind: 'how', text: `${setWhen} ${what} 확인해 보기로 했어요. ${threw} 던져 보니 어땠어요?`, logDate: hit };
+      const hk = dayKindOf(hit, today);
+      const threw = loc === 'en' ? onDayEn(word(hit), hk) : loc === 'ja' ? (hk === 'weekday' || hk === 'date' ? `${word(hit)}に` : word(hit)) : word(hit);
+      return { kind: 'how', text: t.how(g.what, setWhen, threw), logDate: hit };
     }
-    if (today > g.checkOn) return { kind: 'did', text: `${dayWord(g.checkOn, today)} ${g.trigger}에서 ${what} 해 보기로 했는데, 했어요?`, log: { date: g.checkOn, type: g.trigger } };
+    if (today > g.checkOn) {
+      const day = loc === 'en' ? dayPossEn(word(g.checkOn), dayKindOf(g.checkOn, today)) : word(g.checkOn);
+      return { kind: 'did', text: t.didAt(g.what, day, trig(g.trigger)), log: { date: g.checkOn, type: g.trigger } };
+    }
     return waiting;
   }
-  if (today >= g.checkOn) return { kind: 'did', text: `${dayWord(g.checkOn, today)}까지 ${what} 해 보기로 했는데, 했어요?` };
+  if (today >= g.checkOn) return { kind: 'did', text: t.didBy(g.what, word(g.checkOn)) };
   return waiting;
 }
 
@@ -141,8 +206,16 @@ export function readGoalAnswer(raw: unknown): GoalAnswer | null {
 }
 
 /** 답 → 바뀐 목표. 결과 글에 건강 낱말이 있으면 막는다(체크인에 적게) */
-export function applyGoalAnswer(g: CoachGoalState, a: GoalAnswer, today: string): { next: CoachGoalState } | { error: string } {
-  if (g.status !== 'open') return { error: '이미 끝난 목표예요.' };
+/** 목표 답 오류(앱 문구 — 한국어 격식체, 2026-12-11) */
+const ANSWER_ERROR: Record<CoachLocale, { ended: string; tooLong: (max: number) => string; health: string }> = {
+  ko: { ended: '이미 끝난 목표입니다.', tooLong: (max) => `${max}자 이내로 입력해 주십시오.`, health: '아픈 곳은 여기 말고 오늘 체크인에 적어 주십시오.' },
+  en: { ended: 'This goal has already ended.', tooLong: (max) => `Keep it within ${max} characters.`, health: 'Record pain in today’s check-in instead of here.' },
+  ja: { ended: 'この目標はすでに終わっています。', tooLong: (max) => `${max}文字以内で入力してください。`, health: '痛みはここではなく、今日のチェックインに書いてください。' },
+};
+
+export function applyGoalAnswer(g: CoachGoalState, a: GoalAnswer, today: string, locale: unknown = DEFAULT_COACH_LOCALE): { next: CoachGoalState } | { error: string } {
+  const err = ANSWER_ERROR[isCoachLocale(locale) ? locale : DEFAULT_COACH_LOCALE];
+  if (g.status !== 'open') return { error: err.ended };
   switch (a.kind) {
     case 'later':
       return { next: { ...g, laterOn: today } };
@@ -154,8 +227,8 @@ export function applyGoalAnswer(g: CoachGoalState, a: GoalAnswer, today: string)
     case 'how':
     case 'did-yes': {
       const text = a.text ? oneLine(a.text) : '';
-      if (text.length > GOAL_RESULT_MAX) return { error: `${GOAL_RESULT_MAX}자 안으로 적어 주세요.` };
-      if (text && hasHealthWords(text)) return { error: '아픈 곳은 여기 말고 오늘 체크인에 적어 주세요.' };
+      if (text.length > GOAL_RESULT_MAX) return { error: err.tooLong(GOAL_RESULT_MAX) };
+      if (text && hasHealthWords(text)) return { error: err.health };
       return { next: { ...g, status: 'done', feel: a.feel, result: text || null, answeredOn: today } };
     }
   }

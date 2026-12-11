@@ -13,10 +13,11 @@ import { decideAccess, type Capability } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
 import { CARDS_MAX, type CoachCard } from '@/lib/coach/card';
 import { notesText } from '@/lib/coach/notes';
-import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, norm, parseToolInput, propose, proposeToday, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
+import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, parseToolInput, propose, proposeToday, type ProposeCtx, type TodayWork } from '@/lib/coach/tool-defs';
 export type { TodayWork } from '@/lib/coach/tool-defs';
 import type { Toolbox } from '@/lib/coach/ai';
 import { ASSIST_TOOLS, proposeAssist } from '@/lib/coach/assist';
+import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
@@ -39,6 +40,11 @@ export type ToolSession = {
   cards: CoachCard[];
   /** 오늘 운동 바꾸기(change_today)의 확인 재료 — 없으면(옛 호출) 그 도구는 못 쓴다 */
   todayWork?: TodayWork;
+  /**
+   * 이 마디의 언어 — 바꾸기 도구가 만드는 카드 글(제목 · 줄 · 단추 · 되묻는 글)을 그 언어로(lib/coach/card-copy.ts). 저장된 카드는 만든 언어 그대로 보인다.
+   * 없으면 오늘 운동 재료의 언어, 그것도 없으면 한국어(옛 호출). 도구 결과 · 거절 글(모델에게 가는 글)은 언어와 상관없다.
+   */
+  locale?: CoachLocale;
 };
 
 
@@ -269,7 +275,11 @@ async function proposeTodayRaw(w: TodayWork | undefined, raw: unknown) {
 
 /** 한 답의 도구 실행기 — 읽기는 바로 읽어 돌려주고, 바꾸기는 확인을 통과한 것만 카드로 모은다(실행은 선수가 누를 때) */
 export function toolboxOf(s: ToolSession): Toolbox {
-  const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen };
+  /* 카드 글의 언어 — 마디 언어가 먼저(모든 카드 길이 같은 언어) */
+  const locale = s.locale ?? s.todayWork?.locale;
+  const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, locale };
+  /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
+  const todayWork: TodayWork | undefined = s.todayWork && { ...s.todayWork, locale, health: s.todayWork.health && s.health };
   return {
     async run(name, raw) {
       if (READ_NAMES.has(name)) {
@@ -278,12 +288,12 @@ export function toolboxOf(s: ToolSession): Toolbox {
         return READERS[name](s, input);
       }
       if (!WRITE_NAMES.has(name)) return { text: '모르는 도구예요.', error: true };
-      const p = name === 'change_today' ? await proposeTodayRaw(s.todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw) : propose(name, ctx, raw);
+      const p = name === 'change_today' ? await proposeTodayRaw(todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw, locale) : propose(name, ctx, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;
       const added = addCard(s.cards, card, CARDS_MAX);
       if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
-      return { text: `카드를 만들었어요(${card.title}). 사용자가 눌러야 바뀌어요 — 바꿨다고 말하지 마세요.` };
+      return { text: cardMadeText(card) };
     },
   };
 }

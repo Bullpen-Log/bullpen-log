@@ -1,5 +1,4 @@
 import type {
-  CoachStyleView,
   checkCoachRecord,
   loadCoachStyle,
   loadCoachThread,
@@ -7,40 +6,109 @@ import type {
   sendCoachMessage,
   setCoachStyle,
 } from '@/app/actions/coach-chat';
-import { COACH_IDS, COACH_NAMES, DEFAULT_STYLE, SPEECH_LABELS, applyStylePatch, effectiveStyle, readStylePatch, stylePreview, type CoachStyle } from '@/lib/coach/style';
+import type { loadCoachNotify, replyCoachNudge, setCoachNotify } from '@/app/actions/coach-notify';
+import type { CoachLocale } from '@/lib/coach/locale';
+import { coachName } from '@/lib/coach/names';
+import { ROUGH_PUSH_V, applyNotifyPatch, readNotifyPatch, readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
+import { NUDGE_KINDS_OF, type CoachNotifyView } from '@/lib/coach/notify-view';
+import { ROUGH_START } from '@/lib/coach/proactive-copy';
+import { localPartsOf } from '@/lib/coach/proactive-time';
+import {
+  COACH_IDS,
+  DEFAULT_STYLE,
+  TOUGH_WARNING_V,
+  applyStylePatch,
+  effectiveStyle,
+  readStylePatch,
+  speechLabel,
+  strengthOf,
+  strongCopy,
+  stylePreview,
+  type CoachStyle,
+} from '@/lib/coach/style';
 import { readSource, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
-import { onCoachLocalReset, type CoachLocal } from './chat-fixture';
+import { DEFAULT_TIME_ZONE, deviceTimeZone } from '@/lib/time-zone';
+import { fixtureConsent, onCoachLocalReset, type CoachLocal } from '~/coach/chat-fixture';
+import type { StyleView } from './style-draft';
 
 /**
- * 개발 빌드 전용 '이 기기 안의 코치'(2026-12-08 대화 화면 검수, coach/chat-fixture.ts CoachLocal) — coach-chat 서버 동작과 같은 모양으로 답한다.
+ * 개발 빌드 전용 '이 기기 안의 코치'(2026-12-08 대화 화면 검수, coach/chat-fixture.ts CoachLocal) — coach-chat · coach-notify 서버 동작과 같은 모양으로 답한다.
  * 이 기기 메모리에만 있고(앱을 끄면 사라진다) 공유 DB · AI 를 부르지 않는다. 진짜 대화 화면 · 목록 · 메뉴 · 기록 띠 · 보내기 · 다시 보내기가 그대로 돈다.
  * - 보낸 글에 '연결 끊김'이 있으면 첫 보내기를 신호 끊김처럼 실패시킨다(다시 보내기는 된다). 답은 약 2.4초 뒤(읽던 자리 시험).
  * - 기록: velocity · fx-velocity-1019 → '10월 19일 구속 측정 · 2구'(이 시험 기록의 값), 그 밖의 id → 확인할 수 없음.
- * - 2026-12-09 메인 대화 · 내 코치: 서버와 같은 규칙으로 메인을 고른다(가장 최근 그냥 대화, 없으면 빈 메인). 답은 보낼 때의 코치 · 말투로 만든
+ * - 2026-12-09 메인 대화 · 내 코치: 서버와 같은 규칙으로 메인을 고른다(가장 최근 그냥 대화, 없으면 빈 메인). 답은 보낼 때의 코치 · 말투 · 세기로 만든
  *   '[시험 답 · 코치 · 말투]' 한 줄(서버 미리보기 글 — AI 아님). local-save-fail 은 코치 설정 첫 저장만 실패한다.
  * - 2026-12-09 R2: AI 끄기는 서버처럼 모든 대화(메인까지)를 지운다 — 다음에 읽으면 새 번호의 빈 메인. 없는 대화를 읽거나 보내면 '없음' + 지금 메인 번호.
  *   local-stale-main: 메인에 처음 보낼 때 '다른 기기에서 AI 를 껐다 켠' 것처럼 메인을 새 번호로 바꾼다. local-many: 오래된 메인 + 더 새 주제 대화 205개(목록 상한 200).
+ * - 2026-12-11 COACH-FINAL-DEC11: 언어는 부르는 쪽이 넘긴다(앱 언어 — 서버가 머리글 x-bp-lang 으로 받는 것과 같다). 코치 이름 · 동의 글 · 시험 답이 그 언어.
+ *   내 코치 값은 약속 모양(kangTough · strength · toughWarningV · locale) — 거친 코칭은 서버와 같은 readStylePatch · applyStylePatch 로만 켜진다.
+ *   local-legacy: 김강단 + 예전 판의 단호한 말투(확인 전) · local-tough: 김강단 거친 코칭 확인함 + 시간 알림 켜짐(다른 시간대 · 거친 잠금 화면 문구 고를 수 있음).
+ *   coach-notify: loadCoachNotify · setCoachNotify(서버와 같은 readNotifyPatch · applyNotifyPatch — needs-tz · needs-tough · no-suggestion) · replyCoachNudge.
  */
 type ThreadsResult = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type ThreadResult = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: true }>;
 type Msg = ThreadResult['messages'][number];
 type Thread = { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: number; source: ThreadSource | null; messages: Msg[]; unreadIds: string[]; main?: boolean };
 
-const CONSENT = {
-  version: 'local-fixture',
-  title: 'AI 대화를 시작할까요?',
-  to: '시험용 — 이 기기 안의 코치(서버로 보내지 않아요)',
-  when: '보내기를 누를 때',
-  items: '적은 글',
-  notSent: '이름 · 연락처',
-  purpose: '시험 대화',
-  retention: '앱을 끄면 사라져요',
-  refusal: '대화를 쓸 수 없어요',
-} as unknown as ThreadsResult['consent'];
+const consentFor = (locale: CoachLocale) => fixtureConsent(locale, 'local-fixture');
+
+/** 서버 글 흉내(시험용) — 요청 언어로 */
+const SERVER_TEXT: Record<CoachLocale, { block: string; gone: string; mainRename: string; record: string; empty: string; long: string; invalidStyle: string; invalid: string; tz: string; tough: string; suggestion: string; inactive: string; reply: string; testReply: string; firm: string }> = {
+  ko: {
+    block: '오늘은 코치와 더 이야기할 수 없습니다. 내일 다시 이어서 하십시오.',
+    gone: '이 대화는 지워졌습니다.',
+    mainRename: '메인 대화는 이름을 바꿀 수 없습니다.',
+    record: '이 기록을 확인할 수 없습니다.',
+    empty: '할 말을 적어 주십시오.',
+    long: '500자 안으로 적어 주십시오.',
+    invalidStyle: '지원하지 않는 설정입니다. 다시 고르십시오.',
+    invalid: '이 설정은 저장할 수 없습니다.',
+    tz: '시간대를 먼저 확인하십시오.',
+    tough: '김강단 코치의 강한 표현을 먼저 켜야 합니다.',
+    suggestion: '지금은 제안할 시각이 없습니다.',
+    inactive: '지금 코치에게는 시작 알림이 없습니다.',
+    reply: '이 응답은 받을 수 없습니다.',
+    testReply: '시험 답',
+    firm: '이전 강한 표현',
+  },
+  en: {
+    block: 'You can’t talk with your coach any more today. Please continue tomorrow.',
+    gone: 'This chat was deleted.',
+    mainRename: 'The main chat can’t be renamed.',
+    record: 'This record can’t be verified.',
+    empty: 'Please type a message.',
+    long: 'Please keep it under 500 characters.',
+    invalidStyle: 'That setting isn’t supported. Please choose again.',
+    invalid: 'This setting can’t be saved.',
+    tz: 'Confirm your time zone first.',
+    tough: 'Turn on tough coaching for Frank Davis first.',
+    suggestion: 'There’s no time to suggest right now.',
+    inactive: 'Your current coach doesn’t send start reminders.',
+    reply: 'That answer can’t be saved.',
+    testReply: 'Test reply',
+    firm: 'earlier firm style',
+  },
+  ja: {
+    block: '今日はこれ以上コーチと話せません。明日また続けてください。',
+    gone: 'この会話は削除されました。',
+    mainRename: 'メインの会話は名前を変更できません。',
+    record: 'この記録を確認できません。',
+    empty: 'メッセージを入力してください。',
+    long: '500文字以内で入力してください。',
+    invalidStyle: 'その設定には対応していません。もう一度選んでください。',
+    invalid: 'この設定は保存できません。',
+    tz: '先にタイムゾーンを確認してください。',
+    tough: '先に佐藤 毅の強い口調をオンにしてください。',
+    suggestion: '今は提案できる時刻がありません。',
+    inactive: '現在のコーチには開始の通知がありません。',
+    reply: 'この回答は保存できません。',
+    testReply: 'テスト返信',
+    firm: '以前の強めの口調',
+  },
+};
 
 const RECORD_ID = 'fx-velocity-1019';
 const RECORD_LABEL = '10월 19일 구속 측정 · 2구';
-const BLOCK_LIMIT = '오늘은 코치와 더 이야기할 수 없어요. 내일 다시 이어서 해요.';
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const msg = (id: string, role: 'user' | 'coach', text: string, cards: Msg['cards'] = []): Msg =>
   ({ id, role, text, adjusts: [], goal: null, act: null, cards }) as Msg;
@@ -97,12 +165,29 @@ function manyTopics(now: number): Thread[] {
   }));
 }
 
+/** 시험 습관 시각 제안 — 평일 19:00(받거나 넘기면 다시 내밀지 않는다, 서버 lib/coach/habit.ts 와 같은 모양) */
+const HABIT = { key: 'fixture-weekday-1140', days: [1, 2, 3, 4, 5], minute: 19 * 60 };
+
+function styleOf(f: CoachLocal): CoachStyle {
+  const base: CoachStyle = { ...DEFAULT_STYLE, speech: { ...DEFAULT_STYLE.speech } };
+  if (f === 'local-legacy') return { ...base, coach: 'kang', kangStrong: true, kangTough: false, toughAck: null };
+  if (f === 'local-tough') return { ...base, coach: 'kang', speech: { ...base.speech, kang: 'casual' }, kangStrong: true, kangTough: true, toughAck: { v: TOUGH_WARNING_V, at: new Date(0).toISOString() } };
+  return base;
+}
+
+function notifyOf(f: CoachLocal): NotifyPrefs {
+  const p = readNotifyPrefs(null);
+  /* 거친 코칭 계정 — 시간 알림을 켜 둔 다른 시간대(이 기기 시간대로 바꾸기 단추가 보인다) · 화 · 목 저녁 7시 시작 */
+  if (f === 'local-tough') return { ...p, on: true, tz: deviceTimeZone() === 'America/Chicago' ? 'Asia/Seoul' : 'America/Chicago', start: [null, null, 19 * 60, null, 19 * 60, null, null] };
+  return p;
+}
+
 function scene(f: CoachLocal) {
   const now = Date.now();
   const threads: Thread[] =
     f === 'local-many'
       ? [{ ...longThread(now), lastActiveAt: now - 40 * 86_400_000, main: true }, ...manyTopics(now)]
-      : f === 'local' || f === 'local-save-fail' || f === 'local-stale-main'
+      : f === 'local' || f === 'local-save-fail' || f === 'local-stale-main' || f === 'local-legacy' || f === 'local-tough'
       ? [
           longThread(now),
           {
@@ -134,7 +219,7 @@ function scene(f: CoachLocal) {
     left: f === 'local-limit' ? 1 : 12,
     failed: new Set<string>(),
     seq: 0,
-    style: { ...DEFAULT_STYLE, speech: { ...DEFAULT_STYLE.speech } } as CoachStyle,
+    style: styleOf(f),
     failSave: f === 'local-save-fail',
     /** 다른 기기에서 AI 를 껐다 켤 차례(local-stale-main — 메인에 처음 보낼 때 한 번) */
     staleOnSend: f === 'local-stale-main',
@@ -142,6 +227,11 @@ function scene(f: CoachLocal) {
     mainGen: 0,
     /** 없는 대화를 읽은 횟수(진단 — 끝없이 다시 고르는지 Metro 로그로 본다) */
     missingLoads: 0,
+    /** 코치가 먼저 말 걸기(우산) · 시간 알림 설정 · 오늘 답 · 푸시 받을 기기 */
+    nudges: true,
+    notify: notifyOf(f),
+    todayReply: null as { date: string; kind: 'done' | 'skip' } | null,
+    hasPush: true,
   };
 }
 
@@ -159,10 +249,22 @@ function ensureMain(): Thread {
   state.threads.push(t);
   return t;
 }
+/* 서버처럼 메인 제목은 저장된 한국어 그대로 — 앱이 언어에 맞춰 다시 그린다(coach/i18n.ts mainTitle) */
 const label = (t: Thread) => (t.main ? MAIN_TITLE : t.title);
-const viewOf = (s: CoachStyle): CoachStyleView => {
+/** 내 코치 값 — 약속 모양(app/actions/coach-chat.ts CoachStyleView) */
+export const fixtureStyleView = (s: CoachStyle, locale: CoachLocale): StyleView => {
   const e = effectiveStyle(s);
-  return { coach: s.coach, name: e.name, speech: { ...s.speech }, kangStrong: s.kangStrong, strong: e.strong };
+  return {
+    coach: s.coach,
+    name: coachName(s.coach, locale).full,
+    speech: { ...s.speech },
+    kangStrong: s.kangStrong,
+    strong: e.strong,
+    strength: e.strength,
+    kangTough: s.kangStrong && s.kangTough === true && s.toughAck?.v === TOUGH_WARNING_V,
+    toughWarningV: TOUGH_WARNING_V,
+    locale,
+  };
 };
 
 let state = scene('local');
@@ -173,7 +275,7 @@ onCoachLocalReset((f) => {
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const find = (id: unknown) => state.threads.find((t) => t.id === id) ?? null;
 const recordOf = (s: ThreadSource | null) => (s ? (s.kind === 'velocity' && s.id === RECORD_ID ? { ok: true as const, label: RECORD_LABEL } : { ok: false as const }) : null);
-const general = () => ({ consented: state.consented, consent: CONSENT, block: state.left > 0 ? null : BLOCK_LIMIT, left: state.left, nudges: true });
+const general = (locale: CoachLocale) => ({ consented: state.consented, consent: consentFor(locale), block: state.left > 0 ? null : SERVER_TEXT[locale].block, left: state.left, nudges: state.nudges });
 
 /** 서버 dropAllThreads 와 같다 — 모든 대화(메인까지) · 마디를 지우고 다음 메인은 새 번호 */
 function dropAll() {
@@ -181,9 +283,76 @@ function dropAll() {
   state.mainGen++;
 }
 
-/** coach-chat 서버 동작 하나 — 같은 이름 · 같은 인자 · 같은 모양 */
-export async function localCoachCall(action: string, args: unknown[]): Promise<unknown> {
+/* ─── 코치 알림 시간(coach-notify) — 서버와 같은 바꾸기 규칙(lib/coach/notify-prefs.ts) ─── */
+const notifyTz = () => state.notify.tz ?? deviceTimeZone() ?? DEFAULT_TIME_ZONE;
+const todayKey = () => localPartsOf(new Date(), notifyTz()).date;
+const toughOn = () => strengthOf(state.style) === 'tough';
+/** 아직 받거나 넘기지 않은 습관 시각 제안 */
+const habitOffer = () => (state.notify.habit.taken.includes(HABIT.key) || state.notify.habit.dismissed.includes(HABIT.key) ? null : HABIT);
+
+function notifyView(locale: CoachLocale): CoachNotifyView {
+  const p = state.notify;
+  const today = todayKey();
+  return {
+    nudges: state.nudges,
+    on: p.on,
+    tz: p.tz,
+    deviceTz: deviceTimeZone(),
+    locale,
+    quiet: { ...p.quiet },
+    mode: p.mode,
+    pausedUntil: p.pausedUntil,
+    weekly: { ...p.weekly },
+    start: [...p.start],
+    evening: p.evening,
+    preview: p.preview,
+    roughPush: p.roughPush !== null && p.roughPush.v === ROUGH_PUSH_V,
+    roughAvailable: state.style.coach === 'kang' && toughOn(),
+    roughAckV: ROUGH_PUSH_V,
+    roughSample: ROUGH_START[locale],
+    habit: habitOffer(),
+    hasPush: state.hasPush,
+    coach: state.style.coach,
+    kinds: [...NUDGE_KINDS_OF[state.style.coach]],
+    todayReply: state.todayReply?.date === today ? state.todayReply.kind : null,
+    today,
+  };
+}
+
+async function localNotifyCall(name: string, args: unknown[], locale: CoachLocale): Promise<unknown> {
+  await wait(name === 'setCoachNotify' ? 350 : 180);
+  const text = SERVER_TEXT[locale];
+  switch (name) {
+    case 'loadCoachNotify':
+      return { ok: true, view: notifyView(locale) } satisfies Awaited<ReturnType<typeof loadCoachNotify>>;
+    case 'setCoachNotify': {
+      const p = readNotifyPatch(args[0]);
+      if (!p) return { ok: false, error: text.invalid, code: 'invalid' } satisfies Awaited<ReturnType<typeof setCoachNotify>>;
+      const r = applyNotifyPatch(state.notify, p, { today: todayKey(), toughOn: state.style.coach === 'kang' && toughOn(), now: new Date().toISOString(), habitPick: habitOffer() });
+      if (!r.ok) {
+        const error = r.error === 'needs-tz' ? text.tz : r.error === 'needs-tough' ? text.tough : text.suggestion;
+        return { ok: false, error, code: r.error } satisfies Awaited<ReturnType<typeof setCoachNotify>>;
+      }
+      state.notify = r.prefs;
+      return { ok: true, view: notifyView(locale) } satisfies Awaited<ReturnType<typeof setCoachNotify>>;
+    }
+    case 'replyCoachNudge': {
+      const kind = args[0];
+      if (kind !== 'done' && kind !== 'skip') return { ok: false, error: text.reply } satisfies Awaited<ReturnType<typeof replyCoachNudge>>;
+      if (state.style.coach !== 'kang') return { ok: false, error: text.inactive } satisfies Awaited<ReturnType<typeof replyCoachNudge>>;
+      state.todayReply = { date: todayKey(), kind };
+      return { ok: true } satisfies Awaited<ReturnType<typeof replyCoachNudge>>;
+    }
+    default:
+      throw new Error(`local coach: coach-notify.${name}`);
+  }
+}
+
+/** coach-chat · coach-notify 서버 동작 하나 — 같은 이름 · 같은 인자 · 같은 모양. locale 은 앱 언어(서버의 요청 언어와 같다) */
+export async function localCoachCall(action: string, args: unknown[], locale: CoachLocale = 'ko'): Promise<unknown> {
+  if (action.startsWith('coach-notify.')) return localNotifyCall(action.replace(/^coach-notify\./, ''), args, locale);
   const name = action.replace(/^coach-chat\./, '');
+  const text = SERVER_TEXT[locale];
   await wait(name === 'sendCoachMessage' ? 0 : 180);
   switch (name) {
     case 'loadCoachInboxStatus':
@@ -192,9 +361,9 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
       const main = ensureMain();
       return {
         ok: true,
-        ...general(),
+        ...general(locale),
         mainId: main.id,
-        style: viewOf(state.style),
+        style: fixtureStyleView(state.style, locale),
         /* 서버와 같은 규칙 — 메인 자리를 따로 남기고 200개까지(lib/coach/thread-rules.ts withMainSlot) */
         threads: withMainSlot(
           main,
@@ -210,11 +379,11 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
       if (!t) {
         state.missingLoads++;
         console.warn(`[local coach] missing thread ${String(args[0]).slice(-4)} · load #${state.missingLoads}`);
-        return { ok: false, error: '이 대화는 지워졌어요.', missing: true, mainId: main.id };
+        return { ok: false, error: text.gone, missing: true, mainId: main.id };
       }
       return {
         ok: true,
-        ...general(),
+        ...general(locale),
         messages: t.messages,
         unreadIds: t.unreadIds,
         thread: { id: t.id, title: label(t), source: t.source, main: !!t.main },
@@ -225,7 +394,7 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
     case 'checkCoachRecord': {
       const s = readSource(args[0]);
       const r = recordOf(s);
-      if (!r || !r.ok) return { ok: false, error: '이 기록을 확인할 수 없어요.' } satisfies Awaited<ReturnType<typeof checkCoachRecord>>;
+      if (!r || !r.ok) return { ok: false, error: text.record } satisfies Awaited<ReturnType<typeof checkCoachRecord>>;
       const t = state.threads.find((x) => x.source?.kind === s?.kind && x.source?.id === s?.id);
       return { ok: true, label: r.label, threadId: t?.id ?? null } satisfies Awaited<ReturnType<typeof checkCoachRecord>>;
     }
@@ -236,8 +405,8 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
     }
     case 'renameCoachThread': {
       const t = find(args[0]);
-      if (!t) return { error: '이 대화는 지워졌어요.' };
-      if (t.main) return { error: '메인 대화는 이름을 바꿀 수 없어요.' };
+      if (!t) return { error: text.gone };
+      if (t.main) return { error: text.mainRename };
       t.title = String(args[1]);
       return { ok: true };
     }
@@ -259,6 +428,8 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
       state.consented = true;
       return { ok: true };
     case 'setCoachNudges':
+      state.nudges = args[0] === true;
+      return { ok: true };
     case 'applyCoachCard':
     case 'applyCoachGoal':
       return { ok: true };
@@ -275,7 +446,14 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
       return { ok: true };
     }
     case 'loadCoachStyle':
-      return { ok: true, style: viewOf(state.style), coaches: COACH_IDS.map((id) => ({ id, name: COACH_NAMES[id] })) } satisfies Awaited<ReturnType<typeof loadCoachStyle>>;
+      return {
+        ok: true,
+        style: fixtureStyleView(state.style, locale),
+        coaches: COACH_IDS.map((id) => {
+          const n = coachName(id, locale);
+          return { id, name: n.full, short: n.short, a11y: n.a11y, blurb: n.blurb, ...(n.reading ? { reading: n.reading } : {}) };
+        }),
+      } satisfies Awaited<ReturnType<typeof loadCoachStyle>>;
     case 'setCoachStyle': {
       await wait(500);
       if (state.failSave) {
@@ -283,12 +461,12 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
         throw new Error('network');
       }
       const p = readStylePatch(args[0]);
-      if (!p) return { error: '지원하지 않는 설정이에요. 다시 골라 주세요.', style: viewOf(state.style) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
-      state.style = applyStylePatch(state.style, p);
-      return { ok: true, style: viewOf(state.style) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
+      if (!p) return { error: text.invalidStyle, style: fixtureStyleView(state.style, locale) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
+      state.style = applyStylePatch(state.style, p, new Date().toISOString());
+      return { ok: true, style: fixtureStyleView(state.style, locale) } satisfies Awaited<ReturnType<typeof setCoachStyle>>;
     }
     case 'sendCoachMessage':
-      return send(args);
+      return send(args, locale);
     default:
       throw new Error(`local coach: ${action}`);
   }
@@ -296,19 +474,28 @@ export async function localCoachCall(action: string, args: unknown[]): Promise<u
 
 type SendResult = Awaited<ReturnType<typeof sendCoachMessage>>;
 
-async function send(args: unknown[]): Promise<SendResult> {
+/** 시험 답 머리 — 보낼 때의 코치 · 말투 · 세기(서버 미리보기 글 그대로, AI 아님) */
+function replyFor(style: CoachStyle, locale: CoachLocale): string {
+  const e = effectiveStyle(style);
+  const text = SERVER_TEXT[locale];
+  const strength = e.strength === 'tough' ? ` · ${strongCopy(locale).label}` : e.strength === 'firm' ? ` · ${text.firm}` : '';
+  return `[${text.testReply} · ${coachName(e.coach, locale).full} · ${speechLabel(e.speech, locale)}${strength}] ${stylePreview(e.coach, e.speech, e.strength, locale)}`;
+}
+
+async function send(args: unknown[], locale: CoachLocale): Promise<SendResult> {
   const said = typeof args[0] === 'string' ? args[0].trim() : '';
   const opts = (args[2] ?? {}) as { threadId?: string; requestId?: string; newThread?: boolean };
-  /* 보내기를 시작할 때의 코치 · 말투(서버와 같다 — 보내는 동안 바꿔도 이 답은 시작한 값) */
-  const style = effectiveStyle(state.style);
-  if (!said) return { error: '할 말을 적어 주세요.' };
-  if (said.length > 500) return { error: '500자 안으로 적어 주세요.' };
+  const text = SERVER_TEXT[locale];
+  /* 보내기를 시작할 때의 코치 · 말투 · 세기(서버와 같다 — 보내는 동안 바꿔도 이 답은 시작한 값) */
+  const startStyle: CoachStyle = { ...state.style, speech: { ...state.style.speech } };
+  if (!said) return { error: text.empty };
+  if (said.length > 500) return { error: text.long };
   await wait(2400);
   if (said.includes('연결 끊김') && opts.requestId && !state.failed.has(opts.requestId)) {
     state.failed.add(opts.requestId);
     throw new Error('network');
   }
-  if (state.left <= 0) return { ok: true, blocked: BLOCK_LIMIT };
+  if (state.left <= 0) return { ok: true, blocked: text.block };
   const now = Date.now();
   /* local-stale-main — 메인에 처음 보낼 때, 그 사이 다른 기기에서 AI 를 껐다 켠 것처럼 메인을 새 번호로 */
   const current = find(opts.threadId);
@@ -318,12 +505,12 @@ async function send(args: unknown[]): Promise<SendResult> {
     ensureMain();
   }
   let t = find(opts.threadId);
-  if (!t && !opts.newThread) return { ok: true, blocked: '이 대화는 지워졌어요.', gone: true, mainId: ensureMain().id };
+  if (!t && !opts.newThread) return { ok: true, blocked: text.gone, gone: true, mainId: ensureMain().id };
   if (!t) {
     t = { id: opts.threadId ?? ids(900 + ++state.seq), title: titleFromText(said), kind: 'chat', lastActiveAt: now, source: readSource(args[1]), messages: [], unreadIds: [] };
     state.threads.push(t);
   }
-  const reply = `[시험 답 · ${style.name} · ${SPEECH_LABELS[style.speech]}${style.strong ? ' · 강한 표현' : ''}] ${stylePreview(style.coach, style.speech, style.strong)}`;
+  const reply = replyFor(startStyle, locale);
   state.seq++;
   const messageId = `${t.id}-r${state.seq}`;
   t.messages = [...t.messages, msg(`${t.id}-u${state.seq}`, 'user', said), msg(messageId, 'coach', reply)];

@@ -178,6 +178,7 @@ export default function RootLayout() {
         <Stack.Screen name="coach-chat" options={COACH_CHAT} />
         <Stack.Screen name="coach-chats" options={{ presentation: 'modal' }} />
         <Stack.Screen name="coach-settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="coach-notify" options={{ presentation: 'modal' }} />
         <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
         {/* 더보기 — 뒤를 덮는 막 + 가운데 유리 폴더(웹 휴대폰 폴더와 같다) */}
         <Stack.Screen name="more" options={{ presentation: 'transparentModal', animation: 'none' }} />

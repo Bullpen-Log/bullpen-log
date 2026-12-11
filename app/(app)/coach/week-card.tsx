@@ -10,8 +10,8 @@ import { Check } from '@/components/icon';
  * 이번 주 코치 틀 — PC 웹은 읽기만(docs/designs/ai-coach.md U33). 시작 · 조정은 앱(native/src/app/coach-start.tsx · 코치 탭)에서.
  * 칸 글은 앱 코치 탭과 같은 `slotLine`. 유료가 아니면 page.tsx 가 소개를 먼저 그려 여기 오지 않는다.
  */
-export async function CoachWeekCard() {
-  const { today, week, states, review } = await loadCoachWeek();
+export async function CoachWeekCard({ reviewWeek }: { reviewWeek?: string } = {}) {
+  const { today, week, states, review } = await loadCoachWeek(reviewWeek);
   return <CoachWeekView today={today} week={week} states={states} review={review} />;
 }
 

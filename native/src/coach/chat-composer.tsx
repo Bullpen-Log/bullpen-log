@@ -2,11 +2,13 @@ import { useEffect, useState, type Ref } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { RADIUS, TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { GLOW, composerGlow, sendButtonState } from './chat-follow';
 import { useQuietSurface } from './chat-empty';
+import { coachCopy } from './i18n';
 
 /** 입력 면 — 기본 글씨 약 52pt 로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다 */
 const MIN_H = 52;
@@ -46,6 +48,7 @@ export function ChatComposer({
   usage: string | null;
 }) {
   const [focused, setFocused] = useState(false);
+  const t = coachCopy(useAppCoachLocale());
   const state = sendButtonState({ text: value, busy, blocked });
   const outline = focused ? withAlpha(c.skyStrong, 0.6) : c.line;
   return (
@@ -65,14 +68,14 @@ export function ChatComposer({
           multiline
           maxLength={500}
           scrollEnabled
-          accessibilityLabel="코치에게 할 말"
+          accessibilityLabel={t.composerA11y}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           style={[st.input, { color: c.ink }]}
         />
         <Press
           accessibilityRole="button"
-          accessibilityLabel="보내기"
+          accessibilityLabel={t.composerSend}
           accessibilityState={{ disabled: state !== 'ready', busy: state === 'busy' }}
           disabled={state !== 'ready'}
           onPress={onSend}

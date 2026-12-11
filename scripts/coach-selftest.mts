@@ -14,7 +14,7 @@ import { limitedBy } from '@/lib/coach/limits';
 import { FOLLOWUP_NEXT, followupAskOf, followupLine, followupReasonText, readFollowupWhy } from '@/lib/coach/followup';
 import { COACH_CONDITIONING_MAX, COACH_MINUTES, coachMinutes } from '@/lib/coach/answers';
 import { CONDITIONING_GOAL, minutesChoicesFor } from '@/lib/report/theme';
-import { buildReview, growthLineOf, reviewWeekOf, type GrowthInput } from '@/lib/coach/review';
+import { buildReview, growthLineOf, linkedReviewWeek, reviewLinkOf, reviewWeekOf, reviewWeekOfHref, REVIEW_LINK_WEEKS, type GrowthInput } from '@/lib/coach/review';
 import { dayRuleOf, planWeek, suggestProgram, weekdayOf, type CoachAnswers, type DaySlot, type WeekInput, type Weekday } from '@/lib/coach/week';
 import { applyWeekAsk, askWeekStart, mergePicks, prefillPicks, readWeekPicks, weekAskFor, weekAskOutings, withWeekAsk, WEEK_ASK_OUTING_TITLE, type WeekAsk } from '@/lib/coach/week-ask';
 import { isOutingTitle } from '@/lib/calendar-event';
@@ -451,6 +451,22 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   check('⑦ 일요일 18시 → 이번 주', reviewWeekOf('2026-11-08', 18) === '2026-11-02');
   check('⑦ 월요일 → 지난주', reviewWeekOf('2026-11-09', 9) === '2026-11-02');
   check('⑦ 화요일 → 없음', reviewWeekOf('2026-11-10', 20) === null);
+  /* 2026-12-11 최종 검수: 주간 알림이 고른 요일에 가도 그 주 리뷰가 열리게 — 알림 주소에 돌아보는 주(월요일)를 싣고, 코치 탭은 창 밖이어도 그 주를 연다 */
+  check('⑦ 알림 주소: 그 주 월요일을 싣는다', reviewLinkOf('2026-12-14') === '/coach?review=2026-12-14' && reviewWeekOfHref('/coach?review=2026-12-14') === '2026-12-14');
+  check(
+    '⑦ 알림 주소: 코치 탭이 아니거나 · 값이 없거나 · 날짜가 아니면 없음',
+    [null, '/coach', '/coach?review=', '/coach?review=2026-12-1', '/coach?review=2026-13-01', '/coach?review=2026-02-30', '/records?review=2026-12-14', '/coach-chat?review=2026-12-14', '/coach?review=x'].every((h) => reviewWeekOfHref(h as string) === null)
+  );
+  check('⑦ 이어 보는 주: 수요일에 온 알림 → 그 주(창 밖이어도)', linkedReviewWeek('2026-12-14', '2026-12-16') === '2026-12-14' && reviewWeekOf('2026-12-16', 12) === null);
+  check('⑦ 이어 보는 주: 월요일에 온 알림 → 지난주', linkedReviewWeek('2026-12-14', '2026-12-21') === '2026-12-14');
+  check(
+    `⑦ 이어 보는 주: 월요일이 아님 · 앞으로 올 주 · ${REVIEW_LINK_WEEKS}주 넘게 지난 주 · 날짜가 아닌 값은 없음`,
+    linkedReviewWeek('2026-12-15', '2026-12-16') === null &&
+      linkedReviewWeek('2026-12-21', '2026-12-16') === null &&
+      linkedReviewWeek('2026-11-09', '2026-12-16') === null &&
+      linkedReviewWeek('2026-11-16', '2026-12-16') === '2026-11-16' &&
+      [undefined, null, 3, '2026-02-30', '2026-13-01', '2026-00-07', '2026-12-14T00:00', 'x'].every((v) => linkedReviewWeek(v, '2026-12-16') === null)
+  );
   const ws = '2026-11-02';
   const day = (i: number) => shiftDateKey(ws, i);
   const tr = (i: number): DaySlot => ({ date: day(i), items: [{ kind: 'train', fence: { minutes: 60, heavyLower: false, light: false } }], reasons: [], owner: 'coach', rule: 'none', rank: 'none' });
@@ -463,18 +479,18 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
     discomfort: { [day(0)]: ['hinge'], [day(1)]: ['hinge'], [day(4)]: ['hinge', 'hinge'] },
   });
   check('⑦ 계획 3 · 한 것 2 · 계획 밖 1 · 못 함 1', r.planned === 3 && r.done === 2 && r.extra === 1 && r.missed === 1, JSON.stringify(r));
-  check('⑦ 힘듦 평균 · 갈수록 힘들어짐', r.effortAvg === 6.3 && r.lines.some((l) => l.includes('갈수록 힘들어졌어요')), JSON.stringify(r.lines));
+  check('⑦ 힘듦 평균 · 갈수록 힘들어짐', r.effortAvg === 6.3 && r.lines.some((l) => l.includes('갈수록 힘들어졌습니다')), JSON.stringify(r.lines));
   check('⑦ 같은 동작 3일 → 전문가 한 줄(같은 날 두 번은 하루로)', r.repeated && r.lines.some((l) => l.includes('전문가')), JSON.stringify(r));
   const r2 = buildReview({ weekStart: ws, slots, states: ['missed', 'off', 'missed', 'off', 'done', 'off', 'off'], efforts: {}, discomfort: { [day(0)]: ['hinge'], [day(2)]: ['hinge'] } });
-  check('⑦ 이틀 불편은 아직 · 못 한 날 많음 한 줄', !r2.repeated && r2.lines.some((l) => l.includes('못 한 날이 많았어요')), JSON.stringify(r2));
+  check('⑦ 이틀 불편은 아직 · 못 한 날 많음 한 줄', /* 2026-12-11: 못 했다고 단정하지 않는다(기록이 없다는 사실만, 발주서 5절) */ !r2.repeated && r2.lines.some((l) => l.includes('2일은 운동 기록이 없습니다')) && r2.lines.every((l) => !/못 한|못 했/.test(l)), JSON.stringify(r2));
   check('⑦ 글에 줄표 없음', [...r.lines, ...r2.lines].every((l) => !l.includes('—')));
 
   /* 늘어난 것 한 줄(검토 4번) — 그 주를 그 전과 견준다 · 하나만 · 없으면 안 싣는다 */
   const L = (date: string, name: string, weightKg: number | null, reps: number | null) => ({ date, name, weightKg, reps });
   const base: GrowthInput = { weekStart: ws, lifts: [], pitches: [], rechecked: false, unit: 'kg' };
   const up = growthLineOf({ ...base, lifts: [L('2026-10-28', '백 스쿼트', 60, 5), L(day(0), '백 스쿼트', 62.5, 5), L(day(2), '백 스쿼트', 65, 5)] });
-  check('⑦ 늘어난 것: 그 주 가장 무거운 세트 vs 그 전 가장 최근 날 · 0.5 단위', up === '백 스쿼트 65kg×5, 지난 기록 60kg×5보다 5kg 올렸어요.', String(up));
-  check('⑦ 늘어난 것: 같은 무게 횟수 늘음', growthLineOf({ ...base, lifts: [L('2026-10-30', '벤치', 50, 5), L(day(1), '벤치', 50, 7)] }) === '벤치 50kg×7, 지난 기록보다 2회 더 했어요.');
+  check('⑦ 늘어난 것: 그 주 가장 무거운 세트 vs 그 전 가장 최근 날 · 0.5 단위', up === '백 스쿼트 65kg×5, 지난 기록 60kg×5보다 5kg 올렸습니다.', String(up));
+  check('⑦ 늘어난 것: 같은 무게 횟수 늘음', growthLineOf({ ...base, lifts: [L('2026-10-30', '벤치', 50, 5), L(day(1), '벤치', 50, 7)] }) === '벤치 50kg×7, 지난 기록보다 2회 더 했습니다.');
   check(
     '⑦ 늘어난 것: 횟수가 줄면 · 처음 한 운동 · 8주 넘은 기록 · 횟수 모름은 없음',
     [
@@ -487,11 +503,11 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   check(
     '⑦ 늘어난 것: 가장 크게 오른 운동 하나 · lb 나라는 lb',
     growthLineOf({ ...base, lifts: [L('2026-10-30', '벤치', 50, 5), L(day(1), '벤치', 52.5, 5), L('2026-10-30', '스쿼트', 60, 5), L(day(1), '스쿼트', 70, 5)] })?.startsWith('스쿼트 ') === true &&
-      growthLineOf({ ...base, unit: 'lb', lifts: [L('2026-10-30', '스쿼트', 60, 5), L(day(1), '스쿼트', 70, 5)] }) === '스쿼트 154.3lb×5, 지난 기록 132.3lb×5보다 22lb 올렸어요.'
+      growthLineOf({ ...base, unit: 'lb', lifts: [L('2026-10-30', '스쿼트', 60, 5), L(day(1), '스쿼트', 70, 5)] }) === '스쿼트 154.3lb×5, 지난 기록 132.3lb×5보다 22lb 올렸습니다.'
   );
   const P = (date: string, satisfaction: number, sessionType = '불펜') => ({ date, sessionType, satisfaction });
   const feel = { ...base, pitches: [P('2026-10-20', 3), P('2026-10-27', 3), P(day(1), 4), P(day(4), 3.5)] };
-  check('⑦ 늘어난 것: 무게 없으면 만족도(그 주 2번 넘게 · 앞 3주 2번 넘게 · 0.5 넘게)', growthLineOf(feel) === '투구 만족도 평균 3.8, 그 전 3주 3보다 올랐어요.', String(growthLineOf(feel)));
+  check('⑦ 늘어난 것: 무게 없으면 만족도(그 주 2번 넘게 · 앞 3주 2번 넘게 · 0.5 넘게)', growthLineOf(feel) === '투구 만족도 평균 3.8, 그 전 3주 3보다 올랐습니다.', String(growthLineOf(feel)));
   check(
     '⑦ 늘어난 것: 만족도 한 번 · 캐치볼 · 0.5 밑은 없음',
     growthLineOf({ ...feel, pitches: [P('2026-10-20', 3), P('2026-10-27', 3), P(day(1), 5)] }) === null &&
@@ -500,7 +516,7 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   );
   const re = growthLineOf({ ...base, rechecked: true });
   check('⑦ 늘어난 것: 3D 다시 재기는 사실만 · 무게가 먼저', !!re?.includes('3D') && !/좋아|나빠/.test(re!) && growthLineOf({ ...base, rechecked: true, lifts: [L('2026-10-30', '벤치', 50, 5), L(day(1), '벤치', 50, 6)] })!.startsWith('벤치'));
-  check('⑦ 늘어난 것: 아무것도 없으면 null · 리뷰 둘째 줄에 · 해요체 · \'이번 주\' 안 씀', growthLineOf(base) === null && buildReview({ weekStart: ws, slots, states: ['done', 'off', 'done', 'off', 'done', 'off', 'off'], efforts: {}, discomfort: {}, growth: up }).lines[1] === up && [up!, re!, growthLineOf(feel)!].every((t) => /요\.$/.test(t) && !t.includes('이번 주') && !t.includes('—')));
+  check('⑦ 늘어난 것: 아무것도 없으면 null · 리뷰 둘째 줄에 · 격식체(2026-12-11) · \'이번 주\' 안 씀', growthLineOf(base) === null && buildReview({ weekStart: ws, slots, states: ['done', 'off', 'done', 'off', 'done', 'off', 'off'], efforts: {}, discomfort: {}, growth: up }).lines[1] === up && [up!, re!, growthLineOf(feel)!].every((t) => /니다\.$/.test(t) && !t.includes('이번 주') && !t.includes('—')));
 }
 
 /* ─────────── ⑧ 주마다 일정 묻기(lib/coach/week-ask.ts) ─────────── */

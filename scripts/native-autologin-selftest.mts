@@ -41,6 +41,7 @@ function fixture(options: { sync?: () => Promise<unknown>; fetch?: (action: stri
   const rpc = evaluate('native/src/lib/rpc.ts', {
     '@/lib/app-api': { APP_API_HEADER: 'x-test', APP_API_LEVEL: 8 },
     '@/lib/time-zone': { deviceTimeZone: () => null },
+    '~/lib/app-language': { appLanguageTag: () => null },
     '@/lib/release-access': {}, '~/lib/site': { SITE_URL: 'https://example.invalid' },
     '../../modules/bullpen-native': { BullpenNative: native },
     './store': { cacheEpoch: () => epoch }, './read-share': { createReadShare },

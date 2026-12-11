@@ -1,3 +1,9 @@
+## Kim Min and Sinker release lead — 2026-12-11 · AI Coach
+
+- This release adds one nullable column, `CoachProfile.notify`, and the server-only `CoachNudge` ledger. The sole pending migration is `20261211120000_coach_proactive_nudges`, after `20261210130000_user_item_guide`. Existing profiles keep their preferences and must opt in to scheduled notifications. Run `npx prisma generate` after pulling. Never run `prisma migrate dev` against the shared database.
+- iOS and the server release together. The revised provider consent is versioned; existing users will be asked to confirm it before AI chat resumes. Account style and conversation history are retained. No background model calls are made for scheduled notices.
+- The weekly notice opens the linked week by date and checks access on the server. The release verification used local fixtures, an isolated restore and simulator evidence. Actual device push and live model output remain unverified.
+
 ## 김민과 싱커 전체 총괄에게 — 2026-12-10 · 첫 운동 가이드
 
 - 라이브러리에서 처음 여는 운동과 첫 세션의 가이드 진입을 연결했습니다. 화면은 운동별 ‘수행 방법’을 중심으로 보여 주며, 설정에서 숨긴 가이드를 다시 열 수 있습니다.

@@ -3,16 +3,19 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Href } from 'expo-router';
 import type { answerCoachFollowup } from '@/app/actions/coach';
-import { FOLLOWUP_NEXT, FOLLOWUP_WHYS, type FollowupWhy } from '@/lib/coach/followup';
+import { FOLLOWUP_WHYS, type FollowupWhy } from '@/lib/coach/followup';
+import { useAppCoachLocale } from '~/lib/app-language';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, CONTROL, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { toast } from '~/shell/toast';
 import { openCheckin } from '~/shell/web-nav';
+import { coachCopy, followupLineOf } from './i18n';
 
 export type FollowupData = { date: string; did: string[]; left: string[]; line: string };
-type Next = (typeof FOLLOWUP_NEXT)[FollowupWhy];
+/** 답 다음 걸음 — 글은 고른 까닭으로 앱 언어에서, 단추 종류는 서버가 준 그대로(lib/coach/followup.ts FOLLOWUP_NEXT) */
+type Next = { why: FollowupWhy; action: 'adjust' | 'checkin' | 'training' | null };
 
 /**
  * 어제 이어보기(lib/coach/followup.ts) — 어제 계획한 과제를 덜 한 날, 코치 탭 맨 위에 한 번. 한 번 누르면 답이 어제 칸에 남고(서버 answerCoachFollowup),
@@ -20,6 +23,7 @@ type Next = (typeof FOLLOWUP_NEXT)[FollowupWhy];
  */
 export function FollowupCard({ ask, onDone }: { ask: FollowupData; onDone: () => void }) {
   const c = usePalette();
+  const t = coachCopy(useAppCoachLocale());
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState<Next | null>(null);
   const answer = async (why: FollowupWhy | 'skip') => {
@@ -28,48 +32,48 @@ export function FollowupCard({ ask, onDone }: { ask: FollowupData; onDone: () =>
     try {
       const r = await rpc<Awaited<ReturnType<typeof answerCoachFollowup>>>('coach.answerCoachFollowup', ask.date, why);
       if ('error' in r) return toast(r.error);
-      if (r.next) setNext(r.next);
+      if (r.next && why !== 'skip') setNext({ why, action: r.next.action?.kind ?? null });
       else onDone();
     } catch {
-      toast('신호가 약해요. 다시 눌러 주세요.');
+      toast(t.weakTap);
     } finally {
       setBusy(false);
     }
   };
   const go = () => {
-    const kind = next?.action?.kind;
+    const kind = next?.action;
     onDone();
     if (kind === 'checkin') openCheckin();
     else if (kind === 'training') pushOpen('/training-today' as Href);
   };
   return (
     <View style={[SURFACE.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[st.kicker, { color: c.link }]}>어제 이어보기</Text>
-      <Text style={[TYPE.card, { color: c.ink }]}>{ask.line}</Text>
+      <Text style={[st.kicker, { color: c.link }]}>{t.followupKicker}</Text>
+      <Text style={[TYPE.card, { color: c.ink }]}>{followupLineOf(t, ask)}</Text>
       {next ? (
         <>
-          <Text style={[TYPE.body, { color: c.muted }]}>{next.action?.kind === 'adjust' ? '못 한 운동은 몰아서 하지 않아요. 오늘 할 수 있는 것부터 이어가요.' : next.text}</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>{t.followupNext[next.why].text}</Text>
           <View style={st.actions}>
-            {next.action && next.action.kind !== 'adjust' ? (
-              <ActionButton label={next.action.label} onPress={go} compact />
+            {next.action && next.action !== 'adjust' ? (
+              <ActionButton label={t.followupActionLabel[next.action]} onPress={go} compact />
             ) : null}
             <Press accessibilityRole="button" onPress={onDone} style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
-              <Text style={[TYPE.body, { color: c.ink }]}>확인</Text>
+              <Text style={[TYPE.body, { color: c.ink }]}>{t.confirm}</Text>
             </Press>
           </View>
         </>
       ) : (
         <>
-          <Text style={[TYPE.body, { color: c.muted }]}>무엇 때문이었어요?</Text>
+          <Text style={[TYPE.body, { color: c.muted }]}>{t.followupWhyTitle}</Text>
           <View style={st.chips}>
             {FOLLOWUP_WHYS.map((o) => (
               <Press key={o.value} accessibilityRole="button" disabled={busy} onPress={() => void answer(o.value)} style={[st.chip, { backgroundColor: c.card, borderColor: c.line }]}>
-                <Text style={[TYPE.body, { color: c.ink }]}>{o.label}</Text>
+                <Text style={[TYPE.body, { color: c.ink }]}>{t.followupWhy[o.value]}</Text>
               </Press>
             ))}
           </View>
           <Press accessibilityRole="button" disabled={busy} onPress={() => void answer('skip')} style={st.skip}>
-            <Text style={[TYPE.sub, { color: c.muted }]}>넘어가기</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>{t.followupSkip}</Text>
           </Press>
         </>
       )}

@@ -19,7 +19,7 @@ type Step = { kind: 'minutes' } | { kind: 'move'; from: string | null } | { kind
 const isMain = (s: DaySlot) => s.items.some((x) => x.kind === 'train' || x.kind === 'program' || x.kind === 'mechanics');
 
 /**
- * 코치 조정 단추(docs/designs/ai-coach.md 10-5 U35) — 오늘 시간 · 오늘 쉬기 · 날 바꾸기 · 이번 주 바빠요. 고르면 바뀐 칸 미리보기 → [적용].
+ * 코치 조정 단추(docs/designs/ai-coach.md 10-5 U35) — 오늘 시간 · 오늘 쉬기 · 날 바꾸기 · 이번 주 일정 줄이기. 고르면 바뀐 칸 미리보기 → [적용].
  * 계산 · 안전 규칙은 서버(lib/coach/adjust.ts). 여기는 고를 수 있는 단추만 보인다(지난 날 · 한 날은 못 고름 — 서버가 다시 막는다).
  */
 export function AdjustBar({ week, states, today, onDone }: { week: DaySlot[]; states: SlotState[]; today: string; onDone: () => void }) {
@@ -69,7 +69,7 @@ export function AdjustBar({ week, states, today, onDone }: { week: DaySlot[]; st
   if (todayOpen && t.items.some((x) => x.kind === 'train')) chips.push({ label: '오늘 시간', icon: 'history', onPress: () => setStep({ kind: 'minutes' }) });
   if (todayOpen && isMain(t)) chips.push({ label: '오늘 쉬기', icon: 'moon', onPress: () => preview({ kind: 'skip', date: today }) });
   if (movable.some(isMain)) chips.push({ label: '날 바꾸기', icon: 'move', onPress: () => setStep({ kind: 'move', from: null }) });
-  if (movable.some((s) => s.items.some((x) => x.kind === 'train' || x.kind === 'program'))) chips.push({ label: '이번 주 바빠요', icon: 'calendar-days', onPress: () => preview({ kind: 'busy' }) });
+  if (movable.some((s) => s.items.some((x) => x.kind === 'train' || x.kind === 'program'))) chips.push({ label: '이번 주 일정 줄이기', icon: 'calendar-days', onPress: () => preview({ kind: 'busy' }) });
   if (!chips.length) return null;
 
   const minutesNow = t?.items.find((x) => x.kind === 'train');

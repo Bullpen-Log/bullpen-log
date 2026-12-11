@@ -1,6 +1,8 @@
 'use server';
 
 import { slotsKey } from '@/lib/coach/tools';
+import { copyOf } from '@/lib/coach/server-copy';
+import { coachLocaleFor } from '@/lib/coach/locale-server';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
@@ -20,7 +22,7 @@ import { startProgram } from '@/app/actions/program';
 import { slotStateOf } from '@/lib/coach/status';
 import { applyAdjust, readAdjust } from '@/lib/coach/adjust';
 import { coachSlotOf, coachWeekBase } from '@/lib/coach/today';
-import { buildReview, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
+import { buildReview, linkedReviewWeek, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
 import { weekGrowthOf, type CoachRecordsUser } from '@/lib/coach/records';
 import { zonedFormat } from '@/lib/time-zone';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
@@ -80,9 +82,9 @@ export async function loadCoachStart() {
 /** 건강정보 동의(그 자리 동의, U15) — 코치 시작 화면에서 */
 export async function agreeHealthConsent(version: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (version !== HEALTH_CONSENT.version) return { error: '동의 내용이 바뀌었어요. 다시 읽고 동의해 주세요.' };
+  if (version !== HEALTH_CONSENT.version) return { error: copyOf('consentChanged', await coachLocaleFor(user.id)) };
   const age = ageOn(user.birthDate, appNow());
-  if (age != null && age < CONSENT_MIN_AGE) return { error: '만 14세 미만은 보호자의 동의가 필요해요.' };
+  if (age != null && age < CONSENT_MIN_AGE) return { error: copyOf('guardianNeeded', await coachLocaleFor(user.id)) };
   if ((await healthConsentFor(user.id)).valid) return { ok: true };
   await prisma.analysisConsent.create({ data: { userId: user.id, version: HEALTH_CONSENT.version, source: 'first_use', purpose: HEALTH_PURPOSE } });
   return { ok: true };
@@ -91,11 +93,11 @@ export async function agreeHealthConsent(version: unknown): Promise<{ ok: true }
 export async function saveCoachAnswer(step: unknown, value: unknown): Promise<{ ok: true; answers: CoachSaved } | { error: string }> {
   const user = await requireUser();
   const { gate, healthOk } = await gateOf(user);
-  if (gate === 'free' || gate === 'age') return { error: '코치를 시작할 수 없어요.' };
-  if (!(COACH_STEPS as readonly unknown[]).includes(step) || !value || typeof value !== 'object') return { error: '답을 다시 골라 주세요.' };
+  if (gate === 'free' || gate === 'age') return { error: copyOf('cannotStart', await coachLocaleFor(user.id)) };
+  if (!(COACH_STEPS as readonly unknown[]).includes(step) || !value || typeof value !== 'object') return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
   const prev = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true, status: true } });
   const next = mergeStep(savedOf(prev?.answers), step as CoachStep, value as Record<string, unknown>, healthOk);
-  if (!next) return { error: '답을 다시 골라 주세요.' };
+  if (!next) return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
   await prisma.coachProfile.upsert({
     where: { userId: user.id },
     create: { userId: user.id, answers: next, status: 'draft' },
@@ -123,10 +125,10 @@ const programPick = (user: Awaited<ReturnType<typeof requireUser>>, saved: Coach
 export async function previewCoachWeek() {
   const user = await requireUser();
   const { gate, healthOk } = await gateOf(user);
-  if (gate === 'free' || gate === 'age') return { error: '코치를 시작할 수 없어요.' } as const;
+  if (gate === 'free' || gate === 'age') return { error: copyOf('cannotStart', await coachLocaleFor(user.id)) } as const;
   const profile = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true } });
   const saved = savedOf(profile?.answers);
-  if (!saved.days?.length) return { error: '운동할 수 있는 요일부터 골라 주세요.' } as const;
+  if (!saved.days?.length) return { error: copyOf('pickDaysFirst', await coachLocaleFor(user.id)) } as const;
   const input = await weekInputOf(user, saved, healthOk);
   const suggested = programPick(user, saved, input.program != null);
   return {
@@ -143,14 +145,14 @@ export async function previewCoachWeek() {
 export async function startCoach(input: { program?: unknown }): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
   const { gate, healthOk } = await gateOf(user);
-  if (gate !== 'ready') return { error: gate === 'consent' ? '건강정보 동의가 필요해요.' : '코치를 시작할 수 없어요.' };
+  if (gate !== 'ready') return { error: gate === 'consent' ? copyOf('healthConsentNeeded', await coachLocaleFor(user.id)) : copyOf('cannotStart', await coachLocaleFor(user.id)) };
   const profile = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true, status: true } });
   const saved = savedOf(profile?.answers);
-  if (!saved.days?.length) return { error: '운동할 수 있는 요일부터 골라 주세요.' };
+  if (!saved.days?.length) return { error: copyOf('pickDaysFirst', await coachLocaleFor(user.id)) };
   let week = await weekInputOf(user, saved, healthOk);
   if (input?.program === true && week.program == null) {
     const pick = programPick(user, saved, false);
-    if (!pick) return { error: '맞는 프로그램이 없어요. 프로그램 없이 시작해 주세요.' };
+    if (!pick) return { error: copyOf('noProgramFit', await coachLocaleFor(user.id)) };
     const started = await startProgram({ programId: pick.id, perWeek: pick.perWeek });
     if ('error' in started) return { error: started.error };
     week = { ...week, program: { perWeek: pick.perWeek } };
@@ -165,8 +167,10 @@ export async function startCoach(input: { program?: unknown }): Promise<{ ok: tr
 /**
  * 이번 주 틀(코치 탭 · PC 읽기) + 칸 상태 · 오늘 체크인 했나. 열 때마다 지금 상태로 맞춘다(lib/coach/refresh.ts — 새 주면 짓고, 달력 · 체크인 ·
  * 통증이 바뀌었으면 고치지 않은 날만 다시 맞춘다). 건강 동의를 거둔 뒤에도 코치는 이어 간다 — 통증 · 피할 동작만 안 읽는다.
+ * reviewWeek(선택) — 주간 알림이 연 그 주(월요일). review.ts linkedReviewWeek 를 지나면 창과 [확인]에 상관없이 이 계정의 그 주 리뷰를 싣는다
+ * (2026-12-11 최종 검수: 수요일에 온 알림이 약속한 리뷰를 못 열었다). 값이 없거나 이상하거나 그 주 줄이 없으면 원래 창 그대로. 옛 앱은 안 넘긴다.
  */
-export async function loadCoachWeek() {
+export async function loadCoachWeek(reviewWeek?: unknown) {
   const user = await requireUser();
   if (!(await coachPaid(user))) return { ok: true as const, week: null, states: null, checkedIn: false, review: null };
   const now = appNow();
@@ -185,7 +189,7 @@ export async function loadCoachWeek() {
     week,
     states: week ? week.map((s) => slotStateOf(s, done[s.date], today)) : null,
     checkedIn: checkin != null,
-    review: active ? await reviewOf(user, today, hour) : null,
+    review: active ? await reviewFor(user, today, hour, linkedReviewWeek(reviewWeek, today)) : null,
     followup: active ? await followupFor(user.id, today, week, done) : null,
     weekAsk: active ? await weekAskOf(user.id, today, hour) : null,
   };
@@ -218,13 +222,13 @@ async function weekAskOf(userId: string, today: string, hour: number) {
  */
 export async function answerCoachWeekAsk(weekStart: unknown, raw: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: '코치를 쓸 수 없어요.' };
+  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) };
   const today = toDateKey(appNow());
   const thisWeek = shiftDateKey(today, -weekdayOf(today));
   const picks = raw === 'skip' ? {} : readWeekPicks(raw);
-  if (!picks || (weekStart !== thisWeek && weekStart !== shiftDateKey(thisWeek, 7))) return { error: '다시 골라 주세요.' };
+  if (!picks || (weekStart !== thisWeek && weekStart !== shiftDateKey(thisWeek, 7))) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) };
   const profile = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { status: true, answers: true } });
-  if (profile?.status !== 'active') return { error: '코치를 시작한 뒤에 쓸 수 있어요.' };
+  if (profile?.status !== 'active') return { error: copyOf('notStarted', await coachLocaleFor(user.id)) };
   const saved = savedOf(profile.answers);
   const old = weekAskFor(saved.weekAsks, weekStart);
   const merged = mergePicks(old && !old.skipped ? old.picks : null, picks, weekStart === thisWeek ? weekdayOf(today) : 0);
@@ -258,30 +262,37 @@ async function followupFor(userId: string, today: string, week: DaySlot[] | null
  */
 export async function answerCoachFollowup(date: unknown, why: unknown): Promise<{ ok: true; next: (typeof FOLLOWUP_NEXT)[FollowupWhy] | null } | { error: string }> {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: '코치를 쓸 수 없어요.' };
+  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) };
   const answer = readFollowupWhy(why);
   const yesterday = shiftDateKey(toDateKey(appNow()), -1);
-  if (!answer || date !== yesterday) return { error: '다시 골라 주세요.' };
+  if (!answer || date !== yesterday) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) };
   const weekStart = dbDate(shiftDateKey(yesterday, -weekdayOf(yesterday)));
   const [row, consent] = await Promise.all([
     prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart } }, select: { slots: true } }),
     healthConsentFor(user.id),
   ]);
-  if (!row || !(row.slots as unknown as DaySlot[]).some((s) => s.date === yesterday)) return { error: '어제 일정이 없어요.' };
+  if (!row || !(row.slots as unknown as DaySlot[]).some((s) => s.date === yesterday)) return { error: copyOf('noYesterday', await coachLocaleFor(user.id)) };
   const kept: FollowupAnswer = answer === 'pain' && !consent.valid ? 'skip' : answer;
   const slots = (row.slots as unknown as DaySlot[]).map((s) => (s.date === yesterday ? { ...s, followup: { why: kept, at: new Date().toISOString() } } : s));
   await prisma.coachWeek.update({ where: { userId_weekStart: { userId: user.id, weekStart } }, data: { slots: slots as unknown as object } });
   return { ok: true, next: answer === 'skip' ? null : FOLLOWUP_NEXT[answer] };
 }
 
-/** 주간 리뷰(U37) — 일요일 18시 ~ 월요일, [확인] 전까지. 칸 상태는 기록에서, 힘듦 · 불편 동작은 그날 기록 줄에서(불편은 건강 동의가 있을 때만) */
-async function reviewOf(user: CoachRecordsUser, today: string, hour: number): Promise<WeekReview | null> {
+/** 알림이 연 주가 있으면 그 주(없으면 창의 주), 그 주 줄이 없으면 창 그대로 */
+async function reviewFor(user: CoachRecordsUser, today: string, hour: number, linked: string | null): Promise<WeekReview | null> {
+  return (linked ? await reviewOf(user, today, linked, true) : null) ?? (await reviewOf(user, today, reviewWeekOf(today, hour), false));
+}
+
+/**
+ * 주간 리뷰(U37) — 일요일 18시 ~ 월요일, [확인] 전까지. 칸 상태는 기록에서, 힘듦 · 불편 동작은 그날 기록 줄에서(불편은 건강 동의가 있을 때만).
+ * linked = 알림을 눌러 그 주를 열었다 — [확인]한 주도 보인다(선수가 일부러 연 것). 글은 앱 언어(2026-12-11).
+ */
+async function reviewOf(user: CoachRecordsUser, today: string, ws: string | null, linked: boolean): Promise<WeekReview | null> {
   const userId = user.id;
-  const ws = reviewWeekOf(today, hour);
   if (!ws) return null;
   const end = shiftDateKey(ws, 6);
   const row = await prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId, weekStart: dbDate(ws) } }, select: { slots: true, reviewAckAt: true } });
-  if (!row || row.reviewAckAt) return null;
+  if (!row || (row.reviewAckAt && !linked)) return null;
   const slots = row.slots as unknown as DaySlot[];
   const [done, notes, consent, growth] = await Promise.all([
     loadTrainingDone(userId, ws, end),
@@ -297,13 +308,13 @@ async function reviewOf(user: CoachRecordsUser, today: string, hour: number): Pr
     if (consent.valid && Array.isArray(n.discomfort))
       discomfort[d] = (n.discomfort as { id?: unknown; move?: unknown }[]).map((x) => String(x.move ?? x.id ?? '')).filter(Boolean);
   }
-  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth });
+  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale: await coachLocaleFor(userId) });
 }
 
 /** 주간 리뷰 [확인] — 그 주 카드를 접는다 */
 export async function ackWeeklyReview(weekStart: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (typeof weekStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return { error: '다시 눌러 주세요.' };
+  if (typeof weekStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return { error: copyOf('tapAgain', await coachLocaleFor(user.id)) };
   await prisma.coachWeek.updateMany({ where: { userId: user.id, weekStart: dbDate(weekStart), reviewAckAt: null }, data: { reviewAckAt: new Date() } });
   revalidatePath('/coach');
   return { ok: true };
@@ -315,12 +326,12 @@ export async function ackWeeklyReview(weekStart: unknown): Promise<{ ok: true } 
 
 export async function previewCoachAdjust(raw: unknown) {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: '코치를 쓸 수 없어요.' } as const;
+  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) } as const;
   const adj = readAdjust(raw);
-  if (!adj) return { error: '다시 골라 주세요.' } as const;
+  if (!adj) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) } as const;
   const { slots, locked } = await coachWeekBase(user.id);
-  if (!slots) return { error: '이번 주 일정이 없어요.' } as const;
-  const r = applyAdjust(slots, adj, locked);
+  if (!slots) return { error: copyOf('noWeek', await coachLocaleFor(user.id)) } as const;
+  const r = applyAdjust(slots, adj, locked, await coachLocaleFor(user.id));
   if ('error' in r) return { error: r.error } as const;
   return {
     ok: true as const,
@@ -335,13 +346,13 @@ export async function previewCoachAdjust(raw: unknown) {
 
 export async function applyCoachAdjust(raw: unknown, token: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: '코치를 쓸 수 없어요.' };
+  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) };
   const adj = readAdjust(raw);
-  if (!adj) return { error: '다시 골라 주세요.' };
+  if (!adj) return { error: copyOf('chooseAgain', await coachLocaleFor(user.id)) };
   const { today, weekStart, slots, locked } = await coachWeekBase(user.id);
-  if (!slots) return { error: '이번 주 일정이 없어요.' };
-  if (token !== slotsKey(slots)) return { error: '그새 일정이 바뀌었어요. 다시 골라 주세요.' };
-  const r = applyAdjust(slots, adj, locked);
+  if (!slots) return { error: copyOf('noWeek', await coachLocaleFor(user.id)) };
+  if (token !== slotsKey(slots)) return { error: copyOf('weekChanged', await coachLocaleFor(user.id)) };
+  const r = applyAdjust(slots, adj, locked, await coachLocaleFor(user.id));
   if ('error' in r) return { error: r.error };
   /* ponytail: 토큰 확인과 저장 사이가 아주 짧아 한 사람의 겹친 요청만 걱정 — 잠금 없이 둔다, 여럿이 같은 틀을 고치게 되면 조건부 갱신으로 */
   await prisma.coachWeek.update({ where: { userId_weekStart: { userId: user.id, weekStart } }, data: { slots: r.week as unknown as object, generatedAt: new Date() } });
@@ -365,11 +376,11 @@ export async function loadCoachToday() {
 /** 코치 메인 [오늘 다시 코치에게] — 사용자가 가져간 오늘을 코치에게 돌려준다. 그날 이미 만든 운동은 그대로(다시 만들면 코치 시간) */
 export async function takeBackToday(): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  if (!(await coachPaid(user))) return { error: '코치를 쓸 수 없어요.' };
+  if (!(await coachPaid(user))) return { error: copyOf('coachUnavailable', await coachLocaleFor(user.id)) };
   const today = toDateKey(appNow());
   const weekStart = dbDate(shiftDateKey(today, -weekdayOf(today)));
   const row = await prisma.coachWeek.findUnique({ where: { userId_weekStart: { userId: user.id, weekStart } }, select: { slots: true } });
-  if (!row) return { error: '이번 주 일정이 없어요.' };
+  if (!row) return { error: copyOf('noWeek', await coachLocaleFor(user.id)) };
   const slots = (row.slots as unknown as DaySlot[]).map((s) => (s.date === today ? { ...s, owner: 'coach' as const } : s));
   await prisma.coachWeek.update({ where: { userId_weekStart: { userId: user.id, weekStart } }, data: { slots: slots as unknown as object } });
   revalidatePath('/coach');
@@ -411,15 +422,15 @@ export async function loadDiscomfortAsk(sessionId: unknown) {
 export async function saveDiscomfort(sessionId: unknown, ids: unknown): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
   const s = await discomfortSession(user, sessionId);
-  if (!s) return { error: '지금은 저장할 수 없어요.' };
+  if (!s) return { error: copyOf('cannotSaveNow', await coachLocaleFor(user.id)) };
   if (!Array.isArray(ids) || ids.length > 30 || !ids.every((x) => typeof x === 'string' && s.items.some((i) => i.id === x)))
-    return { error: '오늘 한 운동 중에서 골라 주세요.' };
+    return { error: copyOf('pickTodayWorkout', await coachLocaleFor(user.id)) };
   const lib = new Map((await visibleExercises()).map((e) => [e.id, e]));
   const list: Discomfort[] = [...new Set(ids as string[])].map((id) => {
     const ex = lib.get(id);
     return { id, move: ex ? movementKeyOf(ex) : null };
   });
   const done = await prisma.dailyTrainingNote.updateMany({ where: { userId: user.id, date: s.date }, data: { discomfort: list } });
-  if (done.count === 0) return { error: '힘듦부터 골라 주세요.' };
+  if (done.count === 0) return { error: copyOf('pickEffortFirst', await coachLocaleFor(user.id)) };
   return { ok: true };
 }

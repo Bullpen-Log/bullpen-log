@@ -442,7 +442,8 @@ export function RecordsTab({
       <RecordsSearchHeader
         c={c}
         active={active}
-        open={searchOpen}
+        searchable={showingCalendar}
+        open={searchOpen && showingCalendar}
         query={query}
         nextView={nextViewLabel}
         showMenu={!sharedHeader}
@@ -451,13 +452,12 @@ export function RecordsTab({
             onPeriod={(next) => { setPeriod(next); setExpandedRecord(null); }} />
         )}
         onToggleSearch={() => {
+          /* 찾기는 캘린더 안에서만 — 화면 · 고른 날짜는 그대로 둔다(통계에는 돋보기가 없다) */
+          if (!showingCalendar) return;
           setExpandedRecord(null);
           if (searchOpen) {
             Keyboard.dismiss();
             setQuery('');
-          } else {
-            // Search the calendar list while preserving the selected statistics settings.
-            setView('calendar');
           }
           setSearchOpen(!searchOpen);
         }}

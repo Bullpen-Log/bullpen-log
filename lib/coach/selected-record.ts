@@ -48,15 +48,16 @@ export async function selectedRecord(user: { id: string; heightCm: number | null
  * 기록 입구로 코치를 열 때 띠에 보이는 이름표(2026-12-07 대화 여러 개) — 지금도 그 기록을 볼 수 있을 때만, DB 값으로.
  * 리포트는 selectedRecord 와 같은 확인(지금 보이는 분석 번호 · 결과가 있음 · 마커 시험 아님)을 거친다. 확인 못 하면 null.
  */
-export async function selectedRecordLabel(user: { id: string }, source: unknown, week: DaySlot[], db: Db = prisma): Promise<string | null> {
+/** locale(2026-12-11) — 이름표는 앱 문구라 요청 언어로(안 주면 한국어). 자료 확인은 언어와 상관없다 */
+export async function selectedRecordLabel(user: { id: string }, source: unknown, week: DaySlot[], db: Db = prisma, locale?: unknown): Promise<string | null> {
   const s = readSource(source);
   if (!s) return null;
-  if (s.kind === 'week') return weekRecordLabel(s.id, week);
-  if (s.kind === 'velocity') return velocityRecordLabel(db, user.id, s.id);
+  if (s.kind === 'week') return weekRecordLabel(s.id, week, locale);
+  if (s.kind === 'velocity') return velocityRecordLabel(db, user.id, s.id, locale);
   if (!isLabId(s.id) || !isV2JobId(s.jobId)) return null;
   const [job, meta] = await Promise.all([loadLabJob(user.id, s.id), loadLabMetaRaw(user.id, s.id)]);
   if (!job || job.shownJobId !== s.jobId || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
   const result = readPitch3dV2Result(await loadV2Result(user.id, s.id, s.jobId));
   if (!result?.ok || result.jobId !== s.jobId) return null;
-  return reportRecordLabel(readLabMeta(meta, '').createdAt);
+  return reportRecordLabel(readLabMeta(meta, '').createdAt, locale);
 }

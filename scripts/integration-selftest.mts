@@ -368,6 +368,8 @@ console.log('\n[7] 서버 동작 · API — 모든 쓰기 입구가 로그인한
     'app/api/cron/daily/route.ts',
     /* 외부 접수의 지속 작업 — 위와 같다. CRON_SECRET 머리로만 열린다(lib/intake/job-handlers.ts cronAuthorized) */
     'app/api/cron/intake/route.ts',
+    /* 코치 시간 알림(2026-12-11) — 위와 같다. CRON_SECRET 머리로만 열린다(lib/coach/proactive-cron.ts coachCronAuthorized · 시간이 새지 않는 비교) */
+    'app/api/cron/coach/route.ts',
     /* 외부 접수의 공개 API — 받는 사람은 계정이 없다. 로그인 대신 초대 토큰 머리와 이름 · PIN 세션 쿠키를 처리기가 본다(아래 시험이 그 처리기를 쓰는지 본다) */
     ...routes.filter(isIntakePublicRoute),
   ]);

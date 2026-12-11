@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { recordsIntent, type RecordsIntent } from '~/records/intent';
+import { clearCoachReview } from '~/coach/review-intent';
 
 /**
  * 다른 탭의 날짜를 열어 달라는 부탁 — 웹은 주소(?date=)로 넘기지만 앱 탭은 판이 늘 붙어 있어 주소가 없다.
@@ -92,4 +93,5 @@ export function useRecordsIntent(cb: (intent: RecordsIntent, delivery: RecordsDe
 export function clearTabIntents() {
   pending.clear();
   recordsPending = null;
+  clearCoachReview();
 }

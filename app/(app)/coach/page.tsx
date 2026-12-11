@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { linkedReviewWeek } from '@/lib/coach/review';
 import { appNow } from '@/lib/clock';
 import { expoLevel } from '@/lib/app-env';
 import { requireUser } from '@/lib/dal';
@@ -49,7 +50,12 @@ export default async function CoachPage({
    * 새 아이폰 앱(Expo)이 분석 화면을 아는 판(BullpenNative/5 부터)이면 앱 화면으로 연다(native/src/app/analysis.tsx) — 카드 · 그래프 재료는
    * 같은 곳에서 읽는다(lib/report/analysis-data.ts). 오늘이면 date 를 빼고 넘긴다(앱이 오늘로 연다).
    */
-  if (expoLevel((await headers()).get('user-agent')) >= 5) {
+  /*
+   * 주간 알림의 '/coach?review=월요일'(2026-12-11) — 새 앱은 껍데기가 가로채 코치 탭에서 연다. 여기까지 온 앱은 그 주소를 모르는 옛 앱이라, 분석 화면으로
+   * 넘기지 않고 그 주 리뷰를 이 화면에서 보인다(서버가 이 계정 · 기간을 확인 — 아니면 원래대로 분석으로).
+   */
+  const linkedWeek = linkedReviewWeek(params.review, today);
+  if (expoLevel((await headers()).get('user-agent')) >= 5 && !linkedWeek) {
     return <OpenNative path={`/analysis?view=${view}${date !== today ? `&date=${date}` : ''}`} cover={true} />;
   }
 
@@ -63,7 +69,8 @@ export default async function CoachPage({
         <BackLink href="/videos">투구 기록</BackLink>
       )}
       <PageHeading title={view === 'training' ? '트레이닝 분석' : '투구 분석'} />
-      <CoachWeekCard />
+      {/* 주간 알림이 연 그 주(?review=월요일) — 서버가 이 계정 · 기간을 확인한다(lib/coach/review.ts linkedReviewWeek) */}
+      <CoachWeekCard reviewWeek={typeof params.review === 'string' ? params.review : undefined} />
       <AnalysisBody
         today={today}
         initialDate={date}

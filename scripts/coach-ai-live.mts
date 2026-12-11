@@ -11,7 +11,7 @@ import { costMicroOf } from '@/lib/coach/ai-price';
 import type { GoalProposal } from '@/lib/coach/goal';
 import { CARDS_MAX, type CoachCard } from '@/lib/coach/card';
 import type { CoachAct } from '@/lib/coach/act';
-import { READ_NAMES, addCard, armcareCard, calendarCard, parseToolInput, programCard, propose, proposeToday, settingsCard, throwPlanCard, type TodayWork } from '@/lib/coach/tool-defs';
+import { READ_NAMES, addCard, armcareCard, calendarCard, cardMadeText, parseToolInput, programCard, propose, proposeToday, settingsCard, throwPlanCard, type TodayWork } from '@/lib/coach/tool-defs';
 import { isOutingTitle } from '@/lib/calendar-event';
 import type { DaySlot } from '@/lib/coach/week';
 import type { CoachAiProgress } from '@/lib/coach/progress';
@@ -336,6 +336,8 @@ const FAKE_WORK: TodayWork = {
   rows: [{ id: 'e0', title: '밴드 풀어파트' }, { id: 'e1', title: '고블렛 스쿼트' }, { id: 'e2', title: '덤벨 로우' }, { id: 'e3', title: '데드버그' }],
   harderBlock: null,
   young: false,
+  /* 건강 동의 있음(2026-12-11 — 거절 글이 몸 상태 까닭을 말해도 되는 계정) */
+  health: true,
   picker: async () => [
     { id: 'p1', title: '불가리안 스플릿 스쿼트', category: '하체 스트렝스', bodyParts: ['하체'], prescription: '3세트 × 8회', inPlan: false, unsafe: false },
     { id: 'p2', title: '덤벨 로우', category: '상체 스트렝스', bodyParts: ['등'], prescription: '3세트 × 10회', inPlan: false, unsafe: false },
@@ -379,7 +381,7 @@ for (const c of picked) {
           : propose(name, { today: T, said: c.said, week, locked: (d) => d < T, goalOpen: c.ctx.goal != null && !/없음/.test(c.ctx.goal) }, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
       const added = addCard(cards, p.card, CARDS_MAX);
-      return 'refuse' in added ? { text: `카드를 못 만들었어요: ${added.refuse}`, error: true } : { text: `카드를 만들었어요(${p.card.title}). 사용자가 눌러야 바뀌어요 — 바꿨다고 말하지 마세요.` };
+      return 'refuse' in added ? { text: `카드를 못 만들었어요: ${added.refuse}`, error: true } : { text: cardMadeText(p.card) };
     },
   };
   const turn = await chatTurn(c.history ?? [], contextBlock(c.ctx), c.said, box);
