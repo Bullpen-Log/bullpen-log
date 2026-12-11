@@ -14,9 +14,15 @@
  * 움직임은 하나의 진행 값 p(0 = 하단바, 1 = 동그라미)로 그린다 — 접힘과 펼침이 같은 식을 거꾸로 지나 언제 끊겨도 제자리로 돌아간다.
  */
 
-import { ICON_BAR, ICON_BAR_RESERVE, TAB_MOTION, iconBarLayout, iconBarPaintedBottom } from '~/shell/tab-bar-motion';
+import { ICON_BAR, ICON_BAR_RESERVE, TAB_MOTION, iconBarLayout, iconBarPaintedBottom, systemTabLayout } from '~/shell/tab-bar-motion';
 
 export type DockPresentation = 'bar' | 'circle' | 'hidden';
+
+/** Keep the bar button and its artwork fixed. Only the standalone circle stretches. */
+export function dockFeedback(shown: DockPresentation, reduceMotion: boolean) {
+  const stretch = shown === 'circle' && !reduceMotion;
+  return { stretch, glow: shown !== 'hidden' && !stretch };
+}
 
 /** 뿌리 화면 묶음의 한 칸(expo-router 뿌리 Stack) — name 은 app/ 아래 파일 이름('index' · 'pitch/compare' · 'lab/[id]') */
 export type DockRoute = { name: string; key: string; params?: Record<string, unknown> };
@@ -205,12 +211,14 @@ export function dockGeometry(win: number, inset: { left: number; right: number; 
 }
 
 /**
- * Bar presentation frames at compact progress k (0 expanded, 1 compact) — the same iconBarLayout as the rail, so the
+ * Bar presentation frames at compact progress k (0 expanded, 1 compact) — the same layout as the visible rail, so the
  * Coach disc, the ghost rail of a fold and the live rail agree in every frame. Disc and rail keep one centerline.
  */
-export function dockBarFrames(g: DockGeometry, k: number) {
+export function dockBarFrames(g: DockGeometry, k: number, system = false) {
   'worklet';
-  const l = iconBarLayout(g.line, g.tabs, g.beside, k);
+  const l = system
+    ? systemTabLayout(g.line, g.tabs, g.beside, k)
+    : iconBarLayout(g.line, g.tabs, g.beside, k);
   const center = g.barBottom + DOCK.barHeight / 2;
   const railBottom = center - l.railHeight / 2;
   // The disc, S artwork, hit target and sheet anchor share a fixed frame throughout scrolling.
@@ -330,7 +338,7 @@ export function dockPaintedDisc(disc: { left: number; bottom: number; size: numb
  *   펼침은 같은 식을 거꾸로 — 유리가 왼쪽으로 펴지고, 고른 칸이 먼저 돌아온 뒤 나머지 칸이 벌어지며 돌아온다.
  * 모인 뒤 · 펴기 시작할 때 S 동그라미가 한 번 받아 주는 흔들림은 DOCK_SETTLE(따로 도는 값 squash) — 이 식은 손대지 않는다.
  */
-export function dockFrame(p: number, g: DockGeometry, k = 0) {
+export function dockFrame(p: number, g: DockGeometry, k = 0, system = false) {
   'worklet';
   const shape = seg(p, 0.3, 1);
   const lead = seg(p, 0.05, 0.65);
@@ -339,7 +347,7 @@ export function dockFrame(p: number, g: DockGeometry, k = 0) {
   const leadT = 1 - (1 - lead) * (1 - lead);
   const trailT = trail * trail * (1.35 - 0.35 * trail);
   /* All frames are painted: the bar end is the live rail at compact progress k, the circle end is the 56 pt disc */
-  const bar = dockBarFrames(g, k);
+  const bar = dockBarFrames(g, k, system);
   const circle = dockPaintedDisc({ left: g.circleLeft, bottom: g.circleBottom, size: DOCK.button });
   const barRight = bar.rail.left + bar.rail.width;
   const leftEdge = mix(bar.rail.left, circle.left, trailT);
@@ -496,11 +504,11 @@ export type DockPress = { kind: 'coach' } | { kind: 'tab'; index: number } | { k
  * - 하단바가 보이는데 막대 칸 안이면 그 칸(index — 셸이 탭 누름처럼 처리),
  * - 그 밖(옛 자리 · 숨김)은 아무 일도 하지 않는다.
  */
-export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0): DockPress {
+export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0, system = false): DockPress {
   if (shown === 'hidden') return { kind: 'none' };
   /* 하단바 칸이 먼저 — S 가 하단바 바로 옆(8pt)이라, 그 사이에서 S 의 여유(slop)가 막대 끝 칸을 먹지 않게 */
   if (shown === 'bar' && tabCount > 0) {
-    const bar = dockBarFrames({ ...g, tabs: tabCount }, k);
+    const bar = dockBarFrames({ ...g, tabs: tabCount }, k, system);
     const barTop = winH - bar.rail.bottom - bar.rail.height;
     if (pt.y >= barTop && pt.y <= barTop + bar.rail.height && pt.x >= bar.rail.left && pt.x <= bar.rail.left + bar.rail.width) {
       /* tab-bar.tsx 와 같은 칸 나눔 — 안쪽 여백(pad)을 뺀 폭을 칸 수로 */

@@ -4,8 +4,9 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 import { usePalette } from '~/lib/ui';
 import { lastWriteAt } from '~/lib/rpc';
 import { beginMotion, endMotion, whenStill } from '~/shell/transition';
+import { useTabReduceMotion } from './tab-motion-preference';
 import { pagerOffsets, pagerSlide, shouldSlide } from './tab-pager-motion';
-import Animated, { Easing, runOnJS, runOnUI, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, runOnUI, ReduceMotion, type SharedValue, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 /** Each mounted page keeps its scroll state. Only the selected page refreshes through useOnTabActive. */
 const ActiveCtx = createContext(true);
@@ -109,12 +110,11 @@ const EASE = Easing.bezier(0.36, 0.04, 0.36, 1);
 
 /** Adjacent and distant destinations both travel one viewport. Never pass through skipped screens. */
 const FADE_MS = 160;
-const endFade = () => endMotion('pager-fade');
 
 export function TabPager({ index, visible, slots }: { index: number; visible: boolean; slots: (ReactNode | null)[] }) {
   const { width } = useWindowDimensions();
   const c = usePalette();
-  const reduce = useReducedMotion();
+  const reduce = useTabReduceMotion();
   const count = slots.length;
   const offsets = useSharedValue(pagerOffsets(count, index));
   const shown = useSharedValue(visible ? 1 : 0);
@@ -123,39 +123,60 @@ export function TabPager({ index, visible, slots }: { index: number; visible: bo
   const finishSlide = useCallback((id: number) => {
     if (id === generation.current) endMotion('pager');
   }, []);
+  const fadeGeneration = useRef(0);
+  const finishFade = useCallback((id: number) => {
+    if (id === fadeGeneration.current) endMotion('pager-fade');
+  }, []);
   useLayoutEffect(() => {
     const previous = before.current;
     const next = { index, visible, width };
     before.current = next;
+    // Register a visibility transition before releasing a slide. endMotion wakes pending refreshes.
+    if (previous.visible !== visible && !reduce) {
+      const fadeId = ++fadeGeneration.current;
+      beginMotion('pager-fade');
+      shown.set(withTiming(visible ? 1 : 0, {
+        duration: FADE_MS, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never,
+      }, done => {
+        if (done) runOnJS(finishFade)(fadeId);
+      }));
+    } else if (reduce) {
+      fadeGeneration.current++;
+      shown.set(visible ? 1 : 0);
+      endMotion('pager-fade');
+    }
+
     const id = ++generation.current;
     if (shouldSlide(previous, next, reduce)) {
       beginMotion('pager');
       runOnUI((from: number, to: number, token: number) => {
         'worklet';
-        const { start, end } = pagerSlide(offsets.get(), from, to);
+        const { start, align, alignMs, end, duration } = pagerSlide(offsets.get(), from, to);
+        if (duration === 0) {
+          offsets.set(end);
+          runOnJS(finishSlide)(token);
+          return;
+        }
         offsets.set(start);
-        offsets.set(withTiming(end, { duration: 240, easing: EASE }, (done) => {
+        const slide = withTiming(end, { duration, easing: EASE, reduceMotion: ReduceMotion.Never }, done => {
           if (done) runOnJS(finishSlide)(token);
-        }));
+        });
+        offsets.set(align
+          ? withSequence(ReduceMotion.Never,
+              withTiming(align, { duration: alignMs, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never }),
+              slide)
+          : slide);
       })(previous.index, index, id);
     } else {
       offsets.set(pagerOffsets(count, index));
       endMotion('pager');
     }
-    if (previous.visible !== visible && !reduce) {
-      beginMotion('pager-fade');
-      shown.set(withTiming(visible ? 1 : 0, { duration: FADE_MS, easing: Easing.out(Easing.quad) }, (done) => {
-        if (done) runOnJS(endFade)();
-      }));
-    } else if (previous.visible !== visible || reduce) {
-      shown.set(visible ? 1 : 0);
-      endFade();
-    }
-  }, [index, visible, width, count, reduce, offsets, shown, finishSlide]);
-  useEffect(() => () => {
+  }, [index, visible, width, count, reduce, offsets, shown, finishSlide, finishFade]);
+  useLayoutEffect(() => () => {
     generation.current++;
+    fadeGeneration.current++;
     endMotion('pager');
-    endFade();
+    endMotion('pager-fade');
   }, []);
   const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
   return (

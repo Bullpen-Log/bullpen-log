@@ -9,6 +9,7 @@ import {
   DOCK_CLEARANCE,
   DOCK_MOTION,
   dockBarFrames,
+  dockFeedback,
   DOCK_RESERVE,
   dockBarClearance,
   dockBarReserve,
@@ -635,7 +636,23 @@ check('흔들리는 동그라미 — 오른쪽 끝은 그대로, 세로는 가�
   const w = dockDiscShape(d, -2.2);
   assert.ok(w.left < d.left && w.width > 52 && w.height < 52, '늘 때는 왼쪽으로');
 });
-check('길게 누르기 — 250ms 뒤 108% 로 부풀고 104% 에 머문다, 놓으면 한 번 되튀며 약 220ms 안에', () => {
+check('하단바 옆 코치는 고정하고 시스템 탭 전환 때 마지막 아이콘을 맞춘다', () => {
+  assert.deepEqual(dockFeedback('bar',false),{stretch:false,glow:true});
+  assert.deepEqual(dockFeedback('circle',false),{stretch:true,glow:false});
+  assert.deepEqual(dockFeedback('circle',true),{stretch:false,glow:true});
+  const g4 = dockGeometry(393,{left:0,right:0,bottom:34},4);
+  for (const k of [0,.5,1]) {
+    const f = dockFrame(0,g4,k,true);
+    const magnification = 1 - .12*k;
+    const pitch = (269-30)/4;
+    const far = dockCellCenter(f.cells,3,4);
+    assert.ok(Math.abs(far-(20+269-(15+pitch/2)*magnification))<.01,'ghost joins the last UIKit glyph');
+    assert.ok(f.capsule.left+f.capsule.width+18*magnification+4 <= g4.barDiscLeft,'held native lens clears Coach');
+    assert.equal(f.disc.size,62);
+    assert.deepEqual(dockPressTarget({x:far,y:800},'bar',g4,852,4,8,k,true),{kind:'tab',index:3});
+  }
+});
+check('독립 동그라미 길게 누르기 — 250ms 뒤 108% 로 부풀고 104% 에 머문다', () => {
   assert.equal(DOCK_HOLD.delayMs, 250);
   assert.equal(DOCK_HOLD.peak, 1.08);
   assert.equal(DOCK_HOLD.rest, 1.04);

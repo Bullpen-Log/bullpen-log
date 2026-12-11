@@ -93,6 +93,29 @@ export function iconBarOcclusion(insetBottom: number): number {
   return iconBarPaintedBottom(insetBottom) + ICON_BAR.painted + ICON_BAR.occlusionGap;
 }
 
+// UIKit's outer items have extra edge padding. Keep room for the raised right rim
+// (about 18 pt beyond the resting rail), even when Coach is next to the last tab.
+export function systemTabLayout(line: number, count: number, beside: boolean, k: number): IconBarLayout {
+  'worklet';
+  const full = Math.max(0, line - (beside ? ICON_BAR_RESERVE + 14 : 0));
+  const pitch = Math.max(1, full - 30) / Math.max(1, count);
+  const compact = Math.min(1, Math.max(ICON_BAR.compact, ICON_BAR.minCell / pitch));
+  const scale = 1 + (compact - 1) * Math.max(0, Math.min(1, k));
+  return {
+    railLeft: (full - full * scale) * (beside ? 1 : 0.5),
+    railWidth: full * scale,
+    railHeight: ICON_BAR.painted * scale,
+    discLeft: beside ? line - ICON_BAR.painted : line,
+    discSize: beside ? ICON_BAR.painted : 0,
+    pad: 15 * scale,
+    cell: pitch * scale,
+    selection: (ICON_BAR.painted - 2 * ICON_BAR.pad) * scale,
+    glyph: (28 / 26) * scale,
+    scaleX: scale,
+    scaleY: scale,
+  };
+}
+
 export type IconBarLayout = {
   /** Rail painted frame, relative to the line start (x) and the shared centerline (height). */
   railLeft: number;
