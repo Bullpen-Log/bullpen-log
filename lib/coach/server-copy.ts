@@ -21,6 +21,11 @@ const COPY = {
     en: 'The selected record isn’t available. Open it again from its screen.',
     ja: '選んだ記録を確認できません。元の画面からもう一度開いてください。',
   },
+  selectedTooOld: {
+    ko: '1년이 지났거나 날짜를 알 수 없는 기록은 코치에게 보내지 않습니다. 최근 1년 안의 기록을 골라 주십시오.',
+    en: 'Records older than 12 months, or without a known date, aren’t sent to your coach. Please choose one from the last 12 months.',
+    ja: '1年以上前の記録や日付が分からない記録はコーチに送りません。直近1年の記録を選んでください。',
+  },
   consentMoved: {
     ko: '대화 중 동의 상태가 바뀌었습니다. 설정을 확인한 뒤 다시 시도해 주십시오.',
     en: 'Your consent changed during the chat. Check your settings and try again.',

@@ -3,6 +3,7 @@ import { revalidateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { loadLatestReport } from '@/lib/pitch-lab';
+import { withinLookback } from '@/lib/coach/lookback';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 import { loadVelocityHistory } from '@/lib/velocity-load';
 import { loadArmcareHistory } from '@/lib/armcare/history';
@@ -70,9 +71,11 @@ async function labOf(userId: string): Promise<CoachAiRecords['lab']> {
   };
 }
 
-async function mechFocusOf(userId: string): Promise<CoachAiRecords['mechFocus']> {
-  const row = await prisma.mechanicsProgram.findUnique({ where: { userId }, select: { progress: true } });
-  const focus = row ? readProgramState(row.progress).focus : null;
+async function mechFocusOf(userId: string, today: string): Promise<CoachAiRecords['mechFocus']> {
+  const row = await prisma.mechanicsProgram.findUnique({ where: { userId }, select: { progress: true, lastSessionOn: true, startedAt: true } });
+  /* 마지막 세션(없으면 시작)이 최근 1년 안일 때만(동의 글 ④ · lib/coach/lookback.ts) */
+  if (!row || !withinLookback(row.lastSessionOn ? keyOfDbDate(row.lastSessionOn) : toDateKey(row.startedAt), today)) return 'none';
+  const focus = readProgramState(row.progress).focus;
   return focus?.rx[0] ? mechFocusFrom(focus) : 'none';
 }
 
@@ -98,8 +101,9 @@ async function foodOf(user: CoachRecordsUser, today: string, now: Date): Promise
 
 export async function coachRecordsOf(user: CoachRecordsUser, today: string, now: Date): Promise<CoachAiRecords> {
   const [lab, mechFocus, velo, armcare, food] = await Promise.all([
-    soft(cachedLab(user.id), LAB_WAIT_MS),
-    soft(mechFocusOf(user.id)),
+    /* 받아 둔 값의 날짜도 오늘 기준으로 다시 본다 — 1년이 지난 분석 · 날짜 모르는 분석은 보내지 않는다 */
+    soft(cachedLab(user.id).then((lab) => (lab && lab !== 'none' && !withinLookback(lab.date, today) ? ('none' as const) : lab)), LAB_WAIT_MS),
+    soft(mechFocusOf(user.id, today)),
     COACH_VELOCITY ? soft(veloOf(user.id, today)) : null,
     soft(armcareOf(user.id, today)),
     soft(foodOf(user, today, now)),
@@ -144,10 +148,17 @@ export async function coachProgressOf(user: CoachRecordsUser, today: string, hea
     soft(loadGoodDays(user.id, today), GOOD_DAYS_WAIT_MS),
     health.catch(() => false),
   ]);
+  /* 3D 다시 재기 — 가장 최근 날이 1년 안일 때만, 1년보다 앞선 기준 날짜는 보내지 않는다(lib/coach/lookback.ts) */
+  const recent =
+    recheck && recheck !== 'none'
+      ? withinLookback(recheck.last?.date ?? recheck.base, today)
+        ? { ...recheck, base: withinLookback(recheck.base, today) ? recheck.base : '1년보다 전' }
+        : ('none' as const)
+      : recheck;
   return {
     lifts: liftTrendsOf(lifts ?? []),
     pitch: pitchFeelOf((pitches ?? []).map((l) => ({ ...l, date: keyOfDbDate(l.date) })), today, h),
-    recheck,
+    recheck: recent,
     goodDays: good ? goodDayLinesOf(good, h, hasNutrition(countryOf(user.country))) : null,
   };
 }

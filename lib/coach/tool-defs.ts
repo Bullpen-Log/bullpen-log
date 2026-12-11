@@ -132,8 +132,8 @@ export const READ_DEFS = [
     description: '달력 일정과 팀 · 레슨 일정을 날짜 범위로 읽는다(최대 60일, 오늘부터 60일 뒤까지). 종류(경기 · 훈련 · 레슨 · 기타) · 날짜 · 시각.',
     input: RangeIn,
   },
-  { name: 'read_program', description: '근력 · 파워 프로그램 진행(이름 · 몇 번째 세션 · 마지막 한 날 · 지난 프로그램)과 메커니즘 처방 진행(요소 · 단계 · 한 세션 수).', input: NoIn },
-  { name: 'read_3d_history', description: '3D 동작 분석을 한 날들(최근 10개)과 가장 최근 판정.', input: NoIn },
+  { name: 'read_program', description: '최근 1년 안의 근력 · 파워 프로그램 진행(이름 · 몇 번째 세션 · 마지막 한 날 · 지난 프로그램)과 메커니즘 처방 진행(요소 · 단계 · 한 세션 수).', input: NoIn },
+  { name: 'read_3d_history', description: '3D 동작 분석을 한 날들(최근 1년 안, 최대 10개)과 가장 최근 판정.', input: NoIn },
   { name: 'read_settings', description: '앱 설정 — 던지는 손 · 하루 운동 시간 · 웨이트 경력 · 운동 목표 · 가진 장비.', input: NoIn },
   {
     name: 'read_exercise_info',

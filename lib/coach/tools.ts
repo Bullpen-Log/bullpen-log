@@ -8,6 +8,7 @@ import { EVENT_KINDS } from '@/lib/org/rules';
 import { parseProgram } from '@/lib/program/program';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 import { loadReportSummaries } from '@/lib/pitch-lab';
+import { lookbackFloor, recentReports, withinLookback } from '@/lib/coach/lookback';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { decideAccess, type Capability } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
@@ -150,19 +151,34 @@ const READERS: Record<string, Reader> = {
     return { text: [`일정 ${from} ~ ${to} (날짜 | 시각 | 종류 | 어디):`, ...rows.map((e) => `- ${e.d} | ${e.t ?? '시각 없음'} | ${e.k} | ${e.from}`)].join('\n') };
   },
   async read_program(s) {
+    /* 최근 1년 안에 시작했거나 한 프로그램만(동의 글 ④, lib/coach/lookback.ts) — 그보다 앞선 날짜는 보내지 않는다 */
+    const floor = dbDate(lookbackFloor(s.today));
     const [programs, mech] = await Promise.all([
-      prisma.userTrainingProgram.findMany({ where: { userId: s.user.id }, orderBy: { startedAt: 'desc' }, take: 4, select: { programKey: true, status: true, nextDay: true, lastDoneDate: true, startedAt: true, endReason: true } }),
-      prisma.mechanicsProgram.findUnique({ where: { userId: s.user.id }, select: { progress: true, sessionsDone: true, lastSessionOn: true } }),
+      prisma.userTrainingProgram.findMany({
+        where: { userId: s.user.id, OR: [{ startedAt: { gte: floor } }, { lastDoneDate: { gte: floor } }] },
+        orderBy: { startedAt: 'desc' },
+        take: 4,
+        select: { programKey: true, status: true, nextDay: true, lastDoneDate: true, startedAt: true, endReason: true },
+      }),
+      prisma.mechanicsProgram.findUnique({ where: { userId: s.user.id }, select: { progress: true, sessionsDone: true, lastSessionOn: true, startedAt: true } }),
     ]);
-    const prog = programs.map((p) => {
+    const inYear = (day: string | null) => (day && withinLookback(day, s.today) ? day : null);
+    const prog = programs.flatMap((p) => {
+      const started = inYear(toDateKey(p.startedAt));
+      const last = p.lastDoneDate ? inYear(keyOfDbDate(p.lastDoneDate)) : null;
+      if (!started && !last) return [];
       const plan = parseProgram(p.programKey);
-      return `- ${plan?.def.name ?? p.programKey} | ${PROGRAM_STATUS[p.status] ?? p.status} | ${p.nextDay}번째 세션 차례 | 마지막 한 날 ${p.lastDoneDate ? keyOfDbDate(p.lastDoneDate) : '없음'} | 시작 ${toDateKey(p.startedAt)}`;
+      return [`- ${plan?.def.name ?? p.programKey} | ${PROGRAM_STATUS[p.status] ?? p.status} | ${p.nextDay}번째 세션 차례 | 마지막 한 날 ${last ?? '없음(1년 안)'} | 시작 ${started ?? '1년보다 전'}`];
     });
+    const mechDay = mech ? inYear(mech.lastSessionOn ? keyOfDbDate(mech.lastSessionOn) : toDateKey(mech.startedAt)) : null;
+    if (mech && !mechDay) {
+      return { text: ['근력 · 파워 프로그램(최근 1년 · 최대 4개):', ...(prog.length ? prog : ['- 없음']), '메커니즘: 최근 1년 안 기록 없음'].join('\n') };
+    }
     const state = mech ? readProgramState(mech.progress) : null;
     const focus = state?.focus?.rx[0] ? mechFocusFrom(state.focus) : null;
     return {
       text: [
-        '근력 · 파워 프로그램(최근 4개):',
+        '근력 · 파워 프로그램(최근 1년 · 최대 4개):',
         ...(prog.length ? prog : ['- 없음']),
         `메커니즘: ${mech ? `세션 ${mech.sessionsDone}번 · 마지막 ${mech.lastSessionOn ? keyOfDbDate(mech.lastSessionOn) : '없음'}${focus ? ` | 처방 ${focusPointLabel(focus.element)} · ${focus.total == null ? `${focus.done}회` : `${focus.done}/${focus.total}회`}${focus.stage ? ` · 단계 ${focus.stage}` : ''}${focus.finished ? ' · 마침' : ''}` : ' | 처방 없음'}` : '시작 안 함'}`,
       ].join('\n'),
@@ -170,8 +186,10 @@ const READERS: Record<string, Reader> = {
   },
   async read_3d_history(s) {
     if (!canUse(s, 'pitch3d')) return { text: '이 사람은 지금 3D 동작 분석을 쓸 수 없어요.', error: true };
-    const list = (await loadReportSummaries(s.user.id)).slice(0, 10);
-    if (!list.length) return { text: '3D 동작 분석을 한 적이 없어요.' };
+    /* 최근 1년 안 · 날짜를 아는 분석만(동의 글 ④) */
+    const all = await loadReportSummaries(s.user.id);
+    const list = recentReports(all, s.today).slice(0, 10);
+    if (!list.length) return { text: all.length ? '최근 1년 안에 한 3D 동작 분석이 없어요.' : '3D 동작 분석을 한 적이 없어요.' };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
       !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {

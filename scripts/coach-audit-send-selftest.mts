@@ -223,6 +223,59 @@ if (run('claims')) {
   }
 }
 
+/* ─── 3) 코치에게 보내는 3D · 프로그램 기록은 최근 1년(365일)까지 — 고른 기록 · 날짜 모름도 ─── */
+if (run('lookback')) {
+  const L = (await import('@/lib/coach/lookback').catch(() => null)) as null | {
+    withinLookback(day: string | null | undefined, today: string): boolean;
+    recentReports<T extends { finishedAt: string | null }>(list: T[], today: string): T[];
+  };
+  check(!!L, '1년: lib/coach/lookback 이 있다');
+  if (L) {
+    const T = '2026-12-11';
+    check(L.withinLookback('2025-12-12', T), '1년: 364일 전은 안');
+    check(L.withinLookback('2025-12-11', T), '1년: 365일 전은 안(경계 포함)');
+    check(!L.withinLookback('2025-12-10', T), '1년: 366일 전은 밖');
+    check(!L.withinLookback(null, T) && !L.withinLookback('모름', T) && !L.withinLookback('2026-13-40', T), '1년: 날짜 모름 · 틀린 날짜는 밖');
+    check(!L.withinLookback('2026-12-12', T), '1년: 앞날은 밖');
+    const kept = L.recentReports(
+      [
+        { id: 'a', finishedAt: '2026-12-01T00:00:00Z' },
+        { id: 'b', finishedAt: '2025-12-09T00:00:00Z' },
+        { id: 'c', finishedAt: null },
+      ],
+      T
+    );
+    check(kept.length === 1 && (kept[0] as { id: string }).id === 'a', `1년: 3D 이력은 1년 안 · 날짜 있는 것만 — ${JSON.stringify(kept)}`);
+  }
+  /* read_program — 실제 도구를 실제 보내기로 부르고 제공자가 받은 도구 결과를 본다 */
+  const id = await seedAthlete();
+  const day = (n: number) => dbDate(shiftDateKey(today, -n));
+  const started = (n: number) => new Date(`${shiftDateKey(today, -n)}T03:00:00Z`);
+  await db.userTrainingProgram.createMany({
+    data: [
+      { userId: id, programKey: 'old-all', status: 'ended', season: 'off', pinned: {}, startedAt: started(500), lastDoneDate: day(400) },
+      { userId: id, programKey: 'old-start-recent-use', status: 'active', season: 'off', pinned: {}, startedAt: started(400), lastDoneDate: day(10) },
+      { userId: id, programKey: 'edge-364', status: 'done', season: 'off', pinned: {}, startedAt: started(364) },
+      { userId: id, programKey: 'edge-366', status: 'done', season: 'off', pinned: {}, startedAt: started(366) },
+    ],
+  });
+  await db.mechanicsProgram.create({ data: { userId: id, progress: {}, sessionsDone: 3, lastSessionOn: day(366), startedAt: started(420) } });
+  const main = await mainOf('ko');
+  provider.reset();
+  provider.queue({ kind: 'tool', name: 'read_program', input: {} }, { kind: 'text', text: '프로그램 기록을 봤어요.' });
+  await send('ko', '내 프로그램 어땠어?', main);
+  const body = provider.requests[1]?.body;
+  const content = JSON.stringify(body?.messages.at(-1)?.content ?? '');
+  check(/old-start-recent-use/.test(content) && /edge-364/.test(content), `1년: 1년 안에 쓴 프로그램은 실림 — ${content.slice(0, 400)}`);
+  check(!/old-all/.test(content) && !/edge-366/.test(content), '1년: 1년 넘게 안 쓴 프로그램은 안 실림');
+  for (const n of [400, 420, 500, 366]) check(!content.includes(shiftDateKey(today, -n)), `1년: ${n}일 전 날짜는 제공자에게 안 감`);
+  check(!/세션 3번/.test(content), '1년: 마지막 세션이 1년 넘은 메커니즘 처방은 안 실림');
+  const { copyOf } = await import('@/lib/coach/server-copy');
+  check(['en', 'ja'].every((l) => !/[가-힣]/.test(copyOf('selectedTooOld', l as 'en'))) && /1년/.test(copyOf('selectedTooOld', 'ko')), '1년: 고른 기록이 1년 밖이면 따로 알리는 글이 세 언어로');
+  const src = (await import('node:fs')).readFileSync('lib/coach/selected-record.ts', 'utf8');
+  check(/withinLookback\(dayOfIso\(setup\.createdAt\)/.test(src) && /'too-old'/.test(src), '1년: 고른 3D 리포트도 같은 1년 선을 지난다(저장소 기록이라 원문 확인)');
+}
+
 await raw.$disconnect();
 await server.stop();
 await provider.close();

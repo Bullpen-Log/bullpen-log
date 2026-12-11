@@ -733,6 +733,7 @@ export async function sendCoachMessage(
   const base = await coachWeekBase(user.id);
   if (!base.slots) return { error: copyOf('noWeek', locale) };
   const selected = src === undefined ? null : await selectedRecord(user, src, base.slots);
+  if (selected === 'too-old') return { error: copyOf('selectedTooOld', locale) };
   if (src !== undefined && !selected) return { error: copyOf('selectedMissing', locale) };
   const selectedReport = !!selected && typeof src === 'object' && src != null && 'kind' in src && src.kind === 'report';
   const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport);
