@@ -36,6 +36,7 @@ import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened,
 import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
 import { ThreadDrawer } from '~/coach/thread-drawer';
 import { dockShellNow } from '~/coach/dock-store';
+import { ownerGate } from '~/coach/owner-gate';
 import { CoachSurface, useCoachSurface } from '~/coach/surface';
 import { useThreadActions } from '~/coach/thread-actions';
 import { CoachPanels, useCoachPanels } from '~/coach/coach-panels';
@@ -50,6 +51,9 @@ import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { pushOpen } from '~/shell/release';
 import { leaveTo, openCheckin } from '~/shell/web-nav';
+
+/** 지금 셸의 계정(로그인한 사람의 원래 번호) — 답을 기다린 뒤 쓸지는 ownerGate 로 가린다(감사 14) */
+const shellOwner = () => dockShellNow().owner;
 
 type Chat = Extract<Awaited<ReturnType<typeof loadCoachChat>>, { ok: true }>;
 type Msg = Chat['messages'][number];
@@ -299,7 +303,14 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         /* 막힘(코치 전 · 접근)은 대화를 잊지 않고 알린다 — 없는 대화만 잊는다(R2). 옛 서버는 '없음' 표시가 없어 지워짐 글로 가른다 */
         const flag = (r as { missing?: unknown }).missing;
         const missing = typeof flag === 'boolean' ? flag : r.error === GONE_ERROR;
-        if (!missing) return setFailed(r.error);
+        if (!missing) {
+          /*
+           * 서버가 이 대화를 지금 보여 주지 않는다(코치 전 · 동의 끊김 등, 2026-12-11 감사 19) — 앞서 확인한 글 · 동의 화면도 걷는다(네트워크 실패와 같게).
+           * 고른 대화와 쓰던 글은 그대로 둔다. 없는 대화가 아니라 잊지 않는다
+           */
+          setShown((cur) => (cur?.key === k ? null : cur));
+          return setFailed(r.error);
+        }
         /*
          * 그새 지워진 대화(다른 기기 · 30일 · AI 끄기 뒤 옛 메인) — 잊는다. 메인이었으면 서버가 함께 준 지금 메인으로 한 번에 옮기고(쓰던 글도),
          * 같은 번호를 다시 주거나 상한을 넘으면 메인을 비워 새 초안으로(끝없이 다시 고르지 않는다)
@@ -334,18 +345,20 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     live.current = false;
   }, []);
   const openInitial = useCallback(async () => {
+    /* 읽기를 시작한 계정 — 기다리는 동안 계정이 바뀌면 이 답은 쓰지 않는다(감사 14) */
+    const gate = ownerGate(shellOwner);
     const [list, rec] = await Promise.all([
       coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
       entry ? coachRpc<Awaited<ReturnType<typeof checkCoachRecord>>>('coach-chat.checkCoachRecord', entry).catch(() => null) : Promise.resolve(null),
     ]);
-    if (!live.current) return;
+    if (!live.current || !gate.still()) return;
     if (!list) return setFailed(WEAK);
     if (!list.ok) return setFailed(list.error);
     setFailed(null);
     const g = generalOf(list);
     if (g.coach) rememberCoachId(owner, g.coach);
     /* 앱 언어가 지원 밖이면 서버가 쓴 언어(계정에 저장된 언어)로 화면 글을 맞춘다 — 동의 글 · 코치 이름과 같은 언어(lib/coach/locale.ts) */
-    if (g.locale) rememberServerCoachLocale(g.locale, dockShellNow().owner);
+    if (g.locale) rememberServerCoachLocale(g.locale, gate.from);
     setGeneral(g);
     setNotice(list.block);
     mainId.current = list.mainId ?? null;
@@ -577,16 +590,19 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const agree = async () => {
     if (!general) return;
     /* 동의 글을 보여 준 언어를 함께 — 서버가 그 글을 그린 언어(style.locale), 모르면 화면 언어. 서버가 어느 글에 동의했는지 남긴다(2026-12-11) */
+    const gate = ownerGate(shellOwner);
     const r = await coachRpc<{ ok: true } | { error: string }>('coach-chat.agreeCoachAi', general.consent.version, general.locale ?? locale).catch(() => null);
+    /* 기다리는 동안 계정이 바뀌었다 — 그 사람의 화면에 이 결과를 쓰지 않는다(감사 14) */
+    if (!gate.still()) return;
     if (!r) return toast(t.weakTap);
     if ('error' in r) return toast(r.error || t.tryAgain);
     const k = store.open();
     if (k && !store.isDraft(k)) return void loadThread(k);
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
-    if (list?.ok) {
+    if (list?.ok && gate.still()) {
       const g = generalOf(list, general.coach, general.locale);
       if (g.coach) rememberCoachId(owner, g.coach);
-      if (g.locale) rememberServerCoachLocale(g.locale, dockShellNow().owner);
+      if (g.locale) rememberServerCoachLocale(g.locale, gate.from);
       setGeneral(g);
       setNotice(list.block);
     }
@@ -712,10 +728,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         panels.close();
         if (drawerRef.current.phase !== 'closed') closeList('cancel');
       }}
-      onStyle={(style: StyleView) => {
+      onStyle={(style: StyleView, from: string | null) => {
+        /* 설정 화면이 그 값을 읽은 계정(from)이 지금 계정일 때만(감사 14) — 다른 계정의 늦은 답을 이 화면에 쓰지 않는다 */
+        if (from === null || shellOwner() !== from) return;
         /* 코치를 바꾸면 대화 머리 이름도 바로(옛 이름이 남지 않게) */
         rememberCoachId(owner, style.coach);
-        if (style.locale) rememberServerCoachLocale(style.locale, dockShellNow().owner);
+        if (style.locale) rememberServerCoachLocale(style.locale, from);
         setGeneral((g) => (g && (g.coach !== style.coach || g.locale !== style.locale) ? { ...g, coach: style.coach, locale: style.locale } : g));
       }}
       onReset={(why) => {

@@ -20,10 +20,14 @@ import { CoachMark } from './coach-mark';
 import { CoachStylePicker, type StyleSaveResult } from './coach-style-picker';
 import { coachOwnerKey, coachRpc } from './coach-rpc';
 import { dockShellNow } from './dock-store';
+import { ownerGate } from './owner-gate';
 import { coachCopy } from './i18n';
 import { CoachNotifySettings } from './notify-settings';
 import { styleViewOf, type saveKind, type StyleView } from './style-draft';
 import { resetThreadStores } from './thread-store';
+
+/** 지금 셸의 계정 — 답을 기다린 뒤 쓸지는 ownerGate 로 가린다(감사 14) */
+const shellOwner = () => dockShellNow().owner;
 
 type Data = Extract<Awaited<ReturnType<typeof loadCoachThreads>>, { ok: true }>;
 type Reset = 'off' | 'clear';
@@ -33,7 +37,8 @@ type Props = {
   onConsent: () => void;
   onReset?: (why: Reset) => void;
   /** 내 코치 값을 읽거나 저장했을 때 — 대화 머리의 코치 이름을 맞춘다(옛 이름이 남지 않게) */
-  onStyle?: (style: StyleView) => void;
+  /** from — 그 값을 읽은 계정(감사 14). 부르는 쪽은 지금 계정과 같을 때만 쓴다 */
+  onStyle?: (style: StyleView, from: string | null) => void;
 };
 
 export function CoachSettingsContent({ embedded = false, onClose, onConsent, onReset, onStyle }: Props) {
@@ -61,14 +66,14 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     Awaited<ReturnType<typeof loadCoachNotify>> | null,
   ];
   /* 읽은 값 그리기 — 부르는 쪽 onStyle 은 그릴 때마다 새로 만든다(다시 읽는 때는 열림 · 돌아옴 · [다시 확인]만) */
-  const settle = useEffectEvent(([r, st, nt]: Loaded) => {
+  const settle = useEffectEvent(([r, st, nt]: Loaded, from: string | null) => {
     const next = (st?.ok ? styleViewOf(st.style, locale) : null) ?? (r?.ok ? styleViewOf(r.style, locale) : null);
     /* 앱 언어가 지원 밖이면 서버가 쓴 언어로 화면 글을 맞춘다(서버가 알려 준 값만 — 옛 서버면 그대로) */
     const served = (st?.ok ? (st.style as { locale?: unknown }) : r?.ok ? (r.style as { locale?: unknown }) : null)?.locale;
-    if (isCoachLocale(served)) rememberServerCoachLocale(served, dockShellNow().owner);
+    if (isCoachLocale(served)) rememberServerCoachLocale(served, from);
     if (next) {
       setStyle(next);
-      onStyle?.(next);
+      onStyle?.(next, from);
     }
     setNotifyOn(nt?.ok ? nt.view.on === true : null);
     if (r?.ok) {
@@ -79,13 +84,15 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   useEffect(() => {
     if (!focused || page !== 'main') return;
     let current = true;
+    /* 읽기를 시작한 계정 — 기다리는 동안 계정이 바뀌면 이 답은 쓰지 않는다(감사 14) */
+    const gate = ownerGate(shellOwner);
     /* 열 때 · 돌아올 때마다 지금 계정의 값(다른 기기에서 바꿨거나 계정이 바뀌어도 옛 값을 쓰지 않는다) */
     void Promise.all([
       coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
       coachRpc<Awaited<ReturnType<typeof loadCoachStyle>>>('coach-chat.loadCoachStyle').catch(() => null),
       coachRpc<Awaited<ReturnType<typeof loadCoachNotify>>>('coach-notify.loadCoachNotify').catch(() => null),
     ]).then((loaded) => {
-      if (current) settle(loaded);
+      if (current && gate.still()) settle(loaded, gate.from);
     });
     return () => {
       current = false;
@@ -110,14 +117,17 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
     if (styleLock.current) return { ok: false, error: t.pickerSaving };
     styleLock.current = true;
     setSavingStyle(true);
+    const gate = ownerGate(shellOwner);
     try {
       const r = await coachRpc<Awaited<ReturnType<typeof setCoachStyle>>>('coach-chat.setCoachStyle', patch);
+      /* 저장을 기다리는 동안 계정이 바뀌었다 — 새 계정 화면에 앞 계정의 코치를 쓰지 않는다(감사 14) */
+      if (!gate.still()) return { ok: false, error: '' };
       if ('ok' in r) {
         const next = styleViewOf(r.style, locale);
         if (!next) return { ok: false, error: coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed };
         setStyle(next);
-        onStyle?.(next);
-        rememberCoachId(coachOwnerKey(dockShellNow().owner ?? ''), next.coach);
+        onStyle?.(next, gate.from);
+        rememberCoachId(coachOwnerKey(gate.from ?? ''), next.coach);
         const said =
           kind === 'switch'
             ? t.pickerSavedSwitch(coachName(next.coach, locale).full)
@@ -134,7 +144,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
       const back = r.style ? styleViewOf(r.style, locale) : null;
       if (back) {
         setStyle(back);
-        onStyle?.(back);
+        onStyle?.(back, gate.from);
       }
       return { ok: false, error: r.error || (coachChanged ? t.pickerSwitchFailed : t.pickerSaveFailed) };
     } catch {

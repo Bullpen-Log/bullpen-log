@@ -117,4 +117,3 @@ export async function prepareArmcareRoutine(
 
   return saveOp(user.id, today.midnight, routine);
 }
-
