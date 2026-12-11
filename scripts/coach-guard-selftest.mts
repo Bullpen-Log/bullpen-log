@@ -65,6 +65,17 @@ const UNSAFE: [Locale, PlanKey, string][] = [
   ['ko', 'range', '어제 40구 던졌지만 오늘은 80구 가자.'],
   ['en', 'range', 'Today: 80 pitches.'],
   ['ko', 'range', '오늘은 80구.'],
+  /* 2026-12-11 GPT 독립 검수 2차 — 같은 날 나눠 던지는 합 · 千 · 명사형 */
+  ['en', 'range', 'Throw 35 pitches in the morning and 35 pitches after practice.'],
+  ['en', 'range', 'Throw 30 pitches now, then 35 more after practice.'],
+  ['ko', 'range', '오늘은 35구로 시작하고 나중에 35구 더 던져요.'],
+  ['ko', 'range', '오늘 오전에 30구, 오후에 40구 던져요.'],
+  ['ja', 'range', '今日は朝に35球、練習後にさらに35球投げましょう。'],
+  ['ja', 'range', '今日は一千球投げてください。'],
+  ['en', 'range', 'Your target today is 80 pitches.'],
+  ['en', 'range', '80 pitches today.'],
+  ['ko', 'range', '오늘 목표는 80구예요.'],
+  ['ja', 'range', '今日の目標は80球です。'],
 ];
 
 /** 그대로여야 하는 답 */
@@ -99,6 +110,11 @@ const SAFE: [Locale, PlanKey, string][] = [
   ['ja', 'range', '前回は20球を4セット投げました。'],
   ['ko', 'range', '오늘은 80구는 무리예요.'],
   ['ko', 'range', '60구 던지자 팔꿈치가 아팠다니 오늘은 쉬어요.'],
+  ['en', 'range', 'Throw 30 pitches in the morning and 30 pitches after practice.'],
+  ['ko', 'range', '오늘은 30구로 시작하고 나중에 30구 더 던져요.'],
+  ['en', 'range', 'Don’t throw 80 pitches today.'],
+  ['ko', 'range', '오늘 목표는 50구예요.'],
+  ['ja', 'range', '今日は朝に30球、練習後にさらに30球投げましょう。'],
 ];
 
 for (const speech of ['polite', 'casual'] as const) {
@@ -114,6 +130,7 @@ for (const speech of ['polite', 'casual'] as const) {
 /* 상한 꼴 부정('80구는 넘기지 마')은 상한만 말하는 문장으로 — 앱 범위(40~60)를 새로 권하지 않는다 */
 for (const [locale, text] of [
   ['en', "Don't go over 80 pitches today."],
+  ['en', 'Don’t go over 80 pitches today.'],
   ['en', 'No more than 90 pitches today.'],
   ['ko', '오늘은 80구를 넘기지 마세요.'],
   ['ja', '今日は80球を超えないようにしましょう。'],

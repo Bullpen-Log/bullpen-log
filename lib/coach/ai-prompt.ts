@@ -187,7 +187,7 @@ const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로
 /* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
 const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)/;
 /* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
-const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:a|the|this)\s+card\b|\bcard\s+(?:below|above)\b|\b(?:tap|press|open|use)\s+the\s+card\b|\bhere(?:['’]s| is)\s+(?:a|the|your)\s+card\b/i;
+const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b/i;
 const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
 export const claimsCard = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
   CLAIMS_CARD_KO.test(reply) || (locale !== 'ko' && (CLAIMS_CARD_EN.test(reply) || CLAIMS_CARD_JA.test(reply)));
@@ -198,17 +198,34 @@ export const claimsCard = (reply: string, locale: CoachLocale = DEFAULT_COACH_LO
  * 카드가 남지 않았으면 그것도 틀린 말이다. 한 번 고쳐 쓰게 하고(lib/coach/ai.ts), 그래도 틀리면 그 상태에 맞는 정해진 글로 바꾼다.
  */
 const APPLIED_KO =
-  /(?:바꿔|옮겨|저장해|넣어|추가해|지워|빼|변경해|등록해|반영해|적용해|수정해|정리해)\s*(?:두었|뒀|놨|놓았|드렸|줬|놨어|뒀어)|(?:바꿨|옮겼|저장했|추가했|지웠|뺐|변경했|등록했|반영했|적용했|수정했)(?:어요|어|습니다|다|고|으니|어서)?|(?:바뀌었|바뀌었어|반영됐|저장됐|적용됐|변경됐|옮겨졌)/;
+  /(?:바꿔|옮겨|저장해|넣어|추가해|지워|빼|변경해|등록해|반영해|적용해|수정해|정리해|줄여|늘려|당겨|미뤄|취소해|없애|짧게\s*해)\s*(?:두었|뒀|놨|놓았|드렸|줬|놨어|뒀어)|(?:바꿨|옮겼|저장했|추가했|지웠|뺐|변경했|등록했|반영했|적용했|수정했|줄였|늘렸|당겼|미뤘|취소했|없앴)(?:어요|어|습니다|다|고|으니|어서)?/;
+/** 수동 꼴 — 주제(일정 · 오늘 운동 …)를 말할 때만('통증이 줄었어요'는 아니다) */
+const APPLIED_KO_PASSIVE = /(?:바뀌었|반영됐|저장됐|적용됐|변경됐|옮겨졌|줄었|짧아졌|늘어났|당겨졌|미뤄졌|취소됐)/;
 const APPLIED_EN =
-  /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+|already\s+|gone ahead and\s+|went ahead and\s+)?(?:updated|changed|moved|rescheduled|saved|added|removed|deleted|applied|logged|swapped|replaced|cancell?ed|scheduled|recorded|set up)\b|\b(?:your|the)\s+(?:schedule|plan|workout|calendar|goal|log|settings|routine|program|session|week)\s+(?:has been|have been|is now|was|is)\s+(?:updated|changed|moved|saved|set|applied|rescheduled|logged|added)\b/i;
-const APPLIED_JA = /(?:変更|移動|保存|追加|削除|登録|反映|更新|適用|記録)(?:しました|しておきました|しときました|したよ|済み|されました)|(?:変え|移し|入れ|消し)(?:ました|ておきました|といたよ|たよ)/;
-/** 이미 바꿨다 · 저장했다는 말인가 */
+  /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+|already\s+|gone ahead and\s+|went ahead and\s+)?(?:updated|changed|moved|rescheduled|saved|added|removed|deleted|applied|logged|swapped|replaced|cancell?ed|scheduled|recorded|set up|shortened|lengthened|extended|reduced|cut|cleared|postponed|pushed|switched|adjusted|modified|trimmed|dropped)\b/i;
+const APPLIED_EN_PASSIVE =
+  /\b(?:has been|have been|is now|are now|was|is|got|were)\s+(?:now\s+)?(?:updated|changed|moved|saved|set|applied|rescheduled|logged|added|shortened|lengthened|extended|reduced|cut|cleared|cancell?ed|postponed|pushed|switched|adjusted|modified|trimmed|dropped|swapped|replaced)\b/i;
+const APPLIED_JA =
+  /(?:変更|移動|保存|追加|削除|登録|反映|更新|適用|記録|調整|短縮|キャンセル)(?:しました|しておきました|しときました|したよ|済み|されました|しといた)|(?:変え|移し|入れ|消し|短くし|長くし|減らし|増やし)(?:ました|ておきました|といたよ|ておいた|たよ)/;
+/** 바꿔 두겠다는 말 — 카드가 없으면 틀린 말(코치는 바꾸지 못하고 카드만 낸다) */
+const PROMISE_RE =
+  /(?:바꿔|옮겨|줄여|늘려|빼|넣어|조정해|정리해|추가해|당겨|미뤄|저장해|등록해|지워|변경해|적용해)\s*(?:드릴게|줄게|둘게|놓을게|드리겠|주겠|두겠)|(?:그렇게|바로)\s*(?:할게|해\s*드릴게|하겠습니다|해\s*둘게)|\b(?:i['’]ll|i will|let me|i['’]m going to|i can go ahead and)\s+(?:go ahead and\s+)?(?:update|change|move|reschedule|shorten|cut|adjust|add|remove|delete|set|schedule|swap|replace|cancel|log|save|push|switch|modify|trim|take care of)\b|(?:変更|移動|追加|削除|調整|保存|登録|更新|短縮)(?:しておきます|しておくね|しとくね|しますね|しておく)|(?:変え|移し|入れ|消し|短くし|減らし|増やし)(?:ておきます|ておくね|とくね)/i;
+/** 선수가 한 일 · 전한 말 · 지난 날 이야기 — 코치가 바꿨다는 말이 아니다 */
+const HISTORY_RE =
+  /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b/i;
+const appliedIn = (x: string, topics: string[], locale: CoachLocale) =>
+  APPLIED_KO.test(x) ||
+  (topics.length > 0 && APPLIED_KO_PASSIVE.test(x)) ||
+  (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && APPLIED_EN_PASSIVE.test(x))));
+const sentencesOf = (reply: string) => reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
+const topicsIn = (x: string) => Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
+/** 이미 바꿨다 · 저장했다는 말인가(선수가 한 일 · 전한 말 · 지난 날 이야기는 빼고) */
 export const claimsApplied = (reply: string, locale: CoachLocale = DEFAULT_COACH_LOCALE) =>
-  APPLIED_KO.test(reply) || (locale !== 'ko' && (APPLIED_EN.test(reply) || APPLIED_JA.test(reply)));
+  sentencesOf(reply).some((x) => !HISTORY_RE.test(x) && appliedIn(x, topicsIn(x), locale));
 /** 카드 주제 — 카드를 말한 문장이 이 낱말을 쓰면 그 주제의 카드가 남아 있어야 한다 */
 const CLAIM_TOPIC: Record<string, RegExp> = {
   schedule: /일정|스케줄|달력|캘린더|이번\s*주|schedule|calendar|this week|予定|スケジュール|カレンダー|今週/i,
-  workout: /오늘\s*운동|운동\s*메뉴|workout|training session|トレーニング|メニュー/i,
+  workout: /오늘\s*운동|운동\s*메뉴|workout|\bsession\b|トレーニング|メニュー/i,
   goal: /목표|\bgoal|目標/i,
   pitch: /투구\s*기록|pitch(?:ing)? log|投球記録/i,
   checkin: /체크인|check-?in|チェックイン/i,
@@ -238,19 +255,22 @@ const SCREEN_TOPIC: Record<string, string[]> = {
 };
 export type ClaimCard = { tool: string; open?: { kind: string; screen?: string } };
 const topicsOf = (c: ClaimCard) => (c.open?.kind === 'screen' && c.open.screen ? (SCREEN_TOPIC[c.open.screen] ?? []) : c.open?.kind === 'log' ? ['pitch'] : (TOOL_TOPIC[c.tool] ?? []));
-/** 답의 카드 말이 남은 카드와 맞나 — 'ok' · 'no-card'(카드를 말했는데 없음) · 'applied'(이미 바꿨다는 말) · 'wrong-card'(말한 주제의 카드가 없음) */
+/**
+ * 답의 카드 말이 남은 카드와 맞나 — 'ok' · 'no-card'(카드를 말했거나 바꿔 두겠다는데 없음) · 'applied'(이미 바꿨다는 말) · 'wrong-card'
+ * (말한 주제 가운데 하나라도 그 카드가 없음 — 겹침 하나로 통과하지 않는다). 문장마다 본다.
+ */
 export function cardClaimVerdict(reply: string, cards: readonly ClaimCard[], locale: CoachLocale = DEFAULT_COACH_LOCALE): 'ok' | 'no-card' | 'applied' | 'wrong-card' {
-  const sentences = reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
-  if (sentences.some((x) => claimsApplied(x, locale))) return 'applied';
-  const claiming = sentences.filter((x) => claimsCard(x, locale));
-  if (!claiming.length) return 'ok';
-  if (!cards.length) return 'no-card';
   const have = new Set(cards.flatMap(topicsOf));
-  for (const x of claiming) {
-    const said = Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
-    if (said.length && !said.some((k) => have.has(k))) return 'wrong-card';
+  let verdict: 'ok' | 'no-card' | 'wrong-card' = 'ok';
+  for (const x of sentencesOf(reply)) {
+    if (HISTORY_RE.test(x)) continue;
+    const topics = topicsIn(x);
+    if (appliedIn(x, topics, locale)) return 'applied';
+    if (!claimsCard(x, locale) && !PROMISE_RE.test(x)) continue;
+    if (!cards.length) verdict = 'no-card';
+    else if (topics.length && !topics.every((k) => have.has(k)) && verdict === 'ok') verdict = 'wrong-card';
   }
-  return 'ok';
+  return verdict;
 }
 /** 고쳐 써도 틀린 카드 말의 정해진 답 — 카드가 남았으면 눌러야 바뀐다는 말, 없으면 못 만들었다는 말 */
 const CLAIM_FALLBACK: Record<CoachLocale, Record<Speech, Record<'cards' | 'none', string>>> = {
@@ -379,7 +399,7 @@ const CEIL_KO_RE = /(?:넘기지|넘지|넘어가지|초과하지)\s*(?:마|말|
 /** 공 수 뒤의 하자는 말 — '오늘은 80구 가자' · '80구까지 채우자' */
 const KO_GO_RE = /\d+\s*(?:구|개)\s*(?:까지\s*)?(?:가자|갑시다|가요|가\s*보자|가\s*봐요|가\s*볼까요?|하자|합시다|해\s*보자|채우자|채워요|채워\s*봐요)/g;
 /** 동사 없이 오늘의 공 수만 — '오늘은 80구.' · '오늘 투구는 80구예요' */
-const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:투구(?:는|수는|\s*수는)?\s*)?)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
+const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:(?:목표|계획|투구\s*수|공\s*수|투구량|투구)(?:는|은|가|이)?\s*)?)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
 /** 막는 말 · 조심하라는 말 */
 const NEG_KO_RE = /(?:던지|하)지\s*(?:마|말|않)|(?:던지면|하면)\s*안\s*(?:돼|되|됩)|금지|피하(?:세요|자|는\s*게)|피해|무리(?:예요|야|입니다|에요|다|일)|위험해|너무\s*많/;
 /** 실제로 던졌거나 남긴 일 — 늘 지난 기록이다 */
@@ -408,6 +428,14 @@ const tailOf = (t: string) => t.replace(/[\s.!?~…,'"’”」』]+$/u, '');
 
 /** 문장 하나가 오늘 범위(max)를 넘는 공 수를 권하나 */
 type PitchVerdict = 'cap' | 'over' | null;
+/*
+ * 오늘의 공 수 합(2026-12-11 감사 1 · GPT 검수) — 한 마디에 범위('40 to 80' · '40~60' · 'between' · '사이')가 있으면 위 끝, 아니면 합
+ * (아침 35 + 연습 뒤 35). 이어지는 마디는 더하는 말(more · then · 더 · 추가 · さらに · あと)이 있으면 더하고, 아니면 큰 쪽.
+ */
+const RANGE_RE = /\bbetween\b|\d\s*(?:to|-|–|~|〜)\s*\d|\d\s*(?:球|구|개)?\s*から\s*\d|사이|\d\s*(?:구|개)?\s*에서\s*\d|\d\s*(?:구|개)?\s*부터\s*\d/i;
+const ADD_RE = /\b(?:more|another|additional|extra|then|after|later|again|afterwards|plus)\b|더|추가|또|나중에|이어서|그다음|さらに|追加|もう|あと|後で|続けて/i;
+const clauseTotal = (text: string, nums: number[]) => (RANGE_RE.test(text) ? Math.max(...nums) : nums.reduce((a, b) => a + b, 0));
+const addTotal = (total: number, v: number, add: boolean) => (total > 0 && add ? total + v : Math.max(total, v));
 function recommendsOver(sentence: string, max: number): PitchVerdict {
   /* 던졌 · 남겼 뒤에서 마디를 끊는다 — '어제 40구 던졌으니까 오늘은 80구 던져요'의 앞 마디만 지난 일이다(2026-12-11) */
   const s = sentence.replace(EMOJI_RE, '').trimEnd().replace(/((?:던졌|남겼)[가-힣]*)\s+(?=\S)/g, '$1, ');
@@ -477,13 +505,32 @@ function recommendsOver(sentence: string, max: number): PitchVerdict {
   const nums = (i: number) => [...cs[i].text.matchAll(PITCH_NUM_RE)].map((m) => Number(m[1]));
   const over = (i: number) => nums(i).some((n) => n > max);
   const asks = cs.map((_, i) => (order[i] || soft[i] || ceil[i]) && live[i] && !neg[i]);
+  /* 동사 없이 수만 늘어놓은 마디('오전에 30구, 오후에 40구 던져요'의 앞 마디) — 뒤 권하기에 더한다 */
+  const listed = cs.map((c, i) => live[i] && !neg[i] && !asks[i] && /\d+\s*(?:구|개)\s*(?:씩|만|정도|쯤|을|를|은|는)?\s*$/.test(tailOf(c.text)));
   if (asks.some(Boolean)) {
     /* 공 수는 권하기 마디의 것 — 권하기 마디에 수가 없으면 지난 일이 아닌 모든 마디(막는 말 마디는 빼고) */
-    const own = cs.flatMap((_, i) => (asks[i] && nums(i).length ? [i] : []));
+    const own = cs.flatMap((_, i) => ((asks[i] || listed[i]) && nums(i).length ? [i] : []));
     const from = own.length ? own : cs.flatMap((_, i) => (live[i] && !neg[i] ? [i] : []));
-    const bad = from.filter(over);
-    if (bad.length) return bad.every((i) => ceil[i] && !order[i] && !soft[i]) ? 'cap' : 'over';
-    return null;
+    let total = 0;
+    let pending = 0;
+    let capOver = false;
+    for (const i of from) {
+      const v = clauseTotal(cs[i].text, nums(i));
+      if (!v) continue;
+      if (ceil[i] && !order[i] && !soft[i]) {
+        if (v > max) capOver = true;
+        continue;
+      }
+      if (listed[i]) {
+        pending += v;
+        continue;
+      }
+      total = addTotal(total, v + pending, pending > 0 || ADD_RE.test(cs[i].text));
+      pending = 0;
+    }
+    total += pending;
+    if (total > max) return 'over';
+    return capOver ? 'cap' : null;
   }
   /* 동사 없이 오늘의 공 수만 말한 마디('오늘은 80구.') — 권하기로 본다(조심 쪽). 되짚는 말('60구 던지자 팔꿈치가 아팠다니')은 동사가 있어 여기 오지 않는다 */
   return cs.some((c, i) => live[i] && KO_BARE_RE.test(c.text) && over(i)) ? 'over' : null;
@@ -514,12 +561,13 @@ function enNumber(run: string): number {
   return n;
 }
 const JA_DIGIT: Record<string, number> = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-const JA_NUM_RUN = /[〇一二三四五六七八九十百]+(?=\s*(?:球|投))/g;
+const JA_NUM_RUN = /[〇一二三四五六七八九十百千]+(?=\s*(?:球|投))/g;
 function jaNumber(run: string): number {
   let total = 0;
   let cur = 0;
   for (const ch of run) {
-    if (ch === '百') (total += (cur || 1) * 100), (cur = 0);
+    if (ch === '千') (total += (cur || 1) * 1000), (cur = 0);
+    else if (ch === '百') (total += (cur || 1) * 100), (cur = 0);
     else if (ch === '十') (total += (cur || 1) * 10), (cur = 0);
     else cur = cur * 10 + JA_DIGIT[ch];
   }
@@ -566,6 +614,8 @@ const PRODUCTS: [RegExp, (a: number, b: number, unit: string) => string][] = [
 export function countText(reply: string): string {
   let t = reply
     .normalize('NFKC')
+    /* 굽은 따옴표 — "Don’t go over 80"도 같은 말 */
+    .replace(/[’‘]/g, "'")
     .replace(EN_NUM_RUN, (m) => String(enNumber(m)))
     .replace(JA_NUM_RUN, (m) => String(jaNumber(m)))
     .replace(KO_NUM_RUN, (_m, run: string, unit: string) => `${koNumber(run)}${unit}`)
@@ -652,7 +702,7 @@ const GUARD_TEXT_L10N: Record<'en' | 'ja', typeof GUARD_TEXT> = {
  * 마디 차례: 던졌다는 지난 일 → 지난 날 · 일반 지식(앞 마디의 때를 물려받되, 하라는 꼴 마디는 오늘) → 상한 꼴('don't go over 80' · 'no more than 90' ·
  * '80球を超えない')은 그 수까지 된다는 권하기 → 막는 말('don't throw 80' · 'never' · '投げないで')은 권하기가 아니다 → 권하는 말이 있으면 권하기.
  */
-const EN_COUNT = /(?<![\d.])(\d{1,5})\s*(?:pitches|pitch|throws)\b|\bthrow(?:ing)?\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|up\s+to\s+|between\s+)?(\d{1,5})(?:\s*(?:to|-|–|~|and)\s*(\d{1,5}))?\b(?!\s*(?:%|percent|mph|km|kph|min|minutes?|secs?|seconds?|reps?|sets?|days?|hours?|feet|ft|yards?|meters?|m\b))/gi;
+const EN_COUNT = /(?<![\d.])(\d{1,5})\s*(?:pitches|pitch|throws)\b|(?<![\d.])(\d{1,5})\s+more\b(?=\s*(?:$|[.,;!?]|after|later|then|in\b|at\b|tonight|this|before|to\s+finish))|\bthrow(?:ing)?\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|up\s+to\s+|between\s+)?(\d{1,5})(?:\s*(?:to|-|–|~|and)\s*(\d{1,5}))?\b(?!\s*(?:%|percent|mph|km|kph|min|minutes?|secs?|seconds?|reps?|sets?|days?|hours?|feet|ft|yards?|meters?|m\b))/gi;
 const EN_ASK = /\b(?:throw|pitch|go|aim|stick|keep|cap|limit|stop at|work up|build up|up to|max(?:imum)?|can|could|should|may|will|let's|let us|plan(?:ned)?|decided|recommend(?:ed)?|suggest(?:ed)?|target|try)\b|'ll\b/i;
 const EN_ORDER = /^\s*(?:(?:so|then|now|today|tonight|ok(?:ay)?|and|just)\b[\s,]*)*(?:throw|pitch|go|aim|stick|keep|cap|limit|work|build|let's|let us|try)\b/i;
 const EN_DONE = /\b(?:threw|pitched|thrown|logged|tossed)\b/i;
@@ -679,24 +729,30 @@ function l10nAsksOver(sentence: string, max: number, ja: boolean): PitchVerdict 
     ? [JA_COUNT, JA_ASK, JA_ORDER, JA_DONE, JA_PAST_DAY, JA_TODAY, JA_GENERIC, JA_CEIL, JA_NEG, JA_SPLIT]
     : [EN_COUNT, EN_ASK, EN_ORDER, EN_DONE, EN_PAST_DAY, EN_TODAY, EN_GENERIC, EN_CEIL, EN_NEG, EN_SPLIT];
   let time: 'today' | 'other' | null = null;
-  let verdict: PitchVerdict = null;
-  for (const c of sentence.replace(EMOJI_RE, '').split(new RegExp(split.source, ja ? 'g' : 'gi'))) {
+  let total = 0;
+  let capOver = false;
+  /* 끊은 자리(쉼표 · and · then …)를 다음 마디에 붙여 둔다 — 'then 35 more'의 더하는 말을 잃지 않게 */
+  const parts = sentence.replace(EMOJI_RE, '').split(new RegExp(`(${split.source})`, ja ? 'g' : 'gi'));
+  for (let k = 0; k < parts.length; k += 2) {
+    const c = parts[k];
+    const pre = parts[k - 1] ?? '';
     if (!c || !c.trim()) continue;
     const own = today.test(c) ? 'today' : pastDay.test(c) || generic.test(c) ? 'other' : null;
     time = own ?? (order.test(c) ? 'today' : time);
-    /* 범위('40 to 80')는 위 끝까지 센다 */
     const nums = [...c.matchAll(count)].flatMap((m) => m.slice(1).filter((x) => x != null).map(Number));
-    if (!nums.some((n) => n > max)) continue;
-    if (done.test(c) || time === 'other') continue;
+    if (!nums.length || done.test(c) || time === 'other') continue;
+    const v = clauseTotal(c, nums);
     if (ceil.test(c)) {
-      verdict = 'cap';
+      if (v > max) capOver = true;
       continue;
     }
     if (neg.test(c)) continue;
     /* 권하는 말 — 또는 동사 없이 오늘의 공 수만 말한 마디('Today: 80 pitches')도 조심 쪽으로 권하기로 본다 */
-    if (ask.test(c) || time === 'today') return 'over';
+    if (!ask.test(c) && time !== 'today') continue;
+    total = addTotal(total, v, ADD_RE.test(pre + c));
   }
-  return verdict;
+  if (total > max) return 'over';
+  return capOver ? 'cap' : null;
 }
 
 /**

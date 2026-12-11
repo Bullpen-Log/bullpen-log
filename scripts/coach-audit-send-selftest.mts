@@ -185,6 +185,20 @@ if (run('claims')) {
       expectCards: 1,
       expect: (r) => !/일정/.test(r),
     },
+    {
+      label: '카드 없이 바꿔 두겠다는 인사(한국어)',
+      lang: 'ko',
+      steps: [{ kind: 'text', text: '알겠어요, 오늘 운동을 줄여 드릴게요.' }, { kind: 'text', text: '네, 바로 줄여 드릴게요.' }],
+      expectCards: 0,
+      expect: (r) => r === P.claimFallback(false, 'polite', 'ko'),
+    },
+    {
+      label: 'no card but passive completion (en)',
+      lang: 'en',
+      steps: [{ kind: 'text', text: 'Your workout is now shortened and moved to the afternoon.' }, { kind: 'text', text: 'Done — your workout is now shortened.' }],
+      expectCards: 0,
+      expect: (r) => r === P.claimFallback(false, 'polite', 'en'),
+    },
   ];
   for (const c of cases) {
     await seedAthlete({ checkin: FINE });

@@ -1,0 +1,67 @@
+/**
+ * 카드 말 맞추기(cardClaimVerdict) — COACH-AUDIT-FIX-DEC11 2번. 순수 함수만.
+ * 말한 카드는 하나하나 남아 있어야 하고(겹침 하나로 통과하지 않는다), 이미 바꿨다 · 바꿔 두겠다는 말은 남은 카드가 없으면 틀린 말이다.
+ * 선수가 직접 한 일을 되짚는 말 · 전한 말 · 지난 날 이야기는 그대로다.
+ * 실행: node --import ./scripts/alias-register.mjs scripts/coach-claims-selftest.mts
+ */
+import { cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
+
+let passed = 0;
+const failed: string[] = [];
+const check = (ok: unknown, what: string) => (ok ? passed++ : failed.push(what));
+
+const WORKOUT: ClaimCard = { tool: 'change_today' };
+const CAL: ClaimCard = { tool: 'calendar' };
+const WEEK: ClaimCard = { tool: 'change_week' };
+const CHECKIN: ClaimCard = { tool: 'open_screen', open: { kind: 'screen', screen: 'checkin' } };
+
+type Locale = 'ko' | 'en' | 'ja';
+/** 틀린 말 — verdict 가 ok 가 아니어야 한다 */
+const WRONG: [Locale, ClaimCard[], string][] = [
+  ['en', [WORKOUT], 'I created a card for your workout and calendar.'],
+  ['ko', [WORKOUT], '오늘 운동과 달력 카드를 만들었어요.'],
+  ['ja', [CAL], 'トレーニングとカレンダーのカードを作りました。'],
+  ['en', [], 'Press the workout card.'],
+  ['en', [], 'Tap the schedule card below.'],
+  ['ko', [], '오늘 운동 카드를 눌러 주세요.'],
+  ['ja', [], 'トレーニングのカードを押してください。'],
+  ['en', [], 'Your workout is now shortened and moved to the afternoon.'],
+  ['en', [WORKOUT], 'Your workout is now shortened and moved to the afternoon.'],
+  ['en', [], 'Your session has been cut to 30 minutes.'],
+  ['ko', [], '오늘 운동을 30분으로 줄여 뒀어요.'],
+  ['ko', [], '오늘 운동은 오후로 옮겨졌어요.'],
+  ['ja', [], '今日のトレーニングを短くしておきました。'],
+  ['ko', [], '알겠어요, 오늘 운동을 줄여 드릴게요.'],
+  ['ko', [], '그렇게 바꿔 둘게.'],
+  ['en', [], "Got it — I'll shorten today's workout."],
+  ['en', [], 'Sure, let me move your session to Friday.'],
+  ['ja', [], '了解しました。予定を変更しておきます。'],
+  ['ja', [], 'わかった、トレーニングを短くしておくね。'],
+  ['en', [CHECKIN], 'I made a schedule card for you.'],
+];
+/** 맞는 말 — ok 여야 한다 */
+const RIGHT: [Locale, ClaimCard[], string][] = [
+  ['ko', [], '지난주에는 직접 운동 계획을 바꿨다고 했죠.'],
+  ['ja', [], '先週はご自身で予定を変更しましたね。'],
+  ['en', [], 'Last week you changed your plan yourself.'],
+  ['en', [], 'You said you moved your bullpen to Friday.'],
+  ['ko', [], '어제 일정을 금요일로 옮겼다고 하셨죠.'],
+  ['en', [WORKOUT], 'I made a card for your workout. Tap it to apply.'],
+  ['en', [WORKOUT, CAL], 'I made cards for your workout and calendar.'],
+  ['ko', [WORKOUT], '아래 오늘 운동 카드를 눌러 주세요.'],
+  ['ko', [WEEK], '일정 카드를 만들었어요. 누르면 바뀌어요.'],
+  ['ja', [WORKOUT, WEEK], 'トレーニングと予定のカードを作りました。押すと変わります。'],
+  ['ko', [], '좋아요, 오늘은 회복 위주로 가요.'],
+  ['en', [], 'Good idea. A shorter session sounds right for today.'],
+  ['ja', [], 'いいですね。今日は短めにしましょう。'],
+  ['ko', [WORKOUT], '아래 카드를 누르면 오늘 운동을 줄여 드릴게요.'],
+];
+for (const [l, cards, text] of WRONG) check(cardClaimVerdict(text, cards, l) !== 'ok', `wrong · ${l} · [${cards.map((c) => c.tool).join(',')}]: ${text} → ${cardClaimVerdict(text, cards, l)}`);
+for (const [l, cards, text] of RIGHT) check(cardClaimVerdict(text, cards, l) === 'ok', `right · ${l} · [${cards.map((c) => c.tool).join(',')}]: ${text} → ${cardClaimVerdict(text, cards, l)}`);
+
+if (failed.length) {
+  for (const f of failed) console.log(`  ✗ ${f}`);
+  console.log(`coach claims: ${passed} passed, ${failed.length} failed`);
+  process.exit(1);
+}
+console.log(`coach claims: ${passed} checks passed`);
