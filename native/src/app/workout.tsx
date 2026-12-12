@@ -78,7 +78,7 @@ import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon, type IconName } from '~/shell/icon';
-import { SkyButton } from '~/training/today-start';
+import { SKY, SkyButton } from '~/training/today-start';
 import { DockRowSlot } from '~/coach/dock-room';
 import { useStartGuide } from '~/workout/guide/use-guide';
 import { exerciseGuideItem } from '~/workout/guide/items';
@@ -2615,7 +2615,7 @@ const s = StyleSheet.create({
   restLineRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   restLineTime: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
   restLineTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  restLineFill: { height: '100%', borderRadius: 3, backgroundColor: '#5aa9ea' },
+  restLineFill: { height: '100%', borderRadius: 3, backgroundColor: SKY.mid },
   roundBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },

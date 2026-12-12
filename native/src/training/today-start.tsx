@@ -11,7 +11,7 @@ import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data'
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
-import { GlassFill, GLASS_SHADOW, GLASS_TEXT } from '~/shell/glass-fill';
+import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useFocusRefresh } from '~/shell/tab-pager';
@@ -45,11 +45,8 @@ const BOLT = 'M36 5L12 36Q10 39 14 39H29L25 57Q24 61 28 58L52 27Q54 24 50 24H35L
 const LEAF = 'M14 52Q8 20 34 12Q50 7 56 8Q57 30 48 42Q36 58 14 52Z';
 const VEIN = 'M15 51Q30 36 45 21';
 const BAR = 'M23 32H41M9 24H8Q5 24 5 27V37Q5 40 8 40H9M55 24H56Q59 24 59 27V37Q59 40 56 40H55';
-/* 버튼 칸의 밝은 하늘(2026-12-07 김민: 파랑이 너무 진하다 → 옅은 하늘) */
-const SKY_TOP = '#63aff0';
-const SKY_BOTTOM = '#3f8cd8';
-const SKY_MID = '#4f9ee6';
-export const SKY = { top: SKY_TOP, bottom: SKY_BOTTOM, mid: SKY_MID };
+/* 단추 칸 색은 ~/shell/glass-fill 의 SKY 하나(트레이닝 · 암케어 · 메커니즘 같이) — 예전 이름으로도 받게 내보낸다 */
+export { SKY };
 
 export function KindIcon({ k, size = 30 }: { k: KindKey; size?: number }) {
   const id = `k${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -505,13 +502,13 @@ function Field({ label, c, children }: { label: string; c: Palette; children: Re
   );
 }
 
-/** 홈이 파인 한 줄 안의 고르기 — 고른 칸은 옅은 하늘 판이 뜬다. 첫 칸 '맞춤'에는 작은 반짝, '45분'은 숫자만 크게 */
+/** 홈이 파인 한 줄 안의 고르기 — 고른 칸은 다른 탭 고르개처럼 밝은 회색 판(색은 단추에만). 첫 칸 '맞춤'에는 작은 반짝, '45분'은 숫자만 크게 */
 function Seg<T>({ c, options, value, onChange }: { c: Palette; options: Opt<T>[]; value: T; onChange: (v: T) => void }) {
   return (
     <View style={[st.track, { backgroundColor: c.page, boxShadow: `inset 0 1px 2px rgba(0,0,0,0.35), inset 0 0 0 1px ${withAlpha(c.ink, 0.04)}` }]}>
       {options.map((o) => {
         const sel = o.value === value;
-        const color = sel ? '#ffffff' : withAlpha(c.ink, 0.62);
+        const color = sel ? c.ink : withAlpha(c.ink, 0.62);
         const unit = o.label.endsWith('분') ? o.label.slice(0, -1) : null;
         return (
           <Press
@@ -523,7 +520,7 @@ function Seg<T>({ c, options, value, onChange }: { c: Palette; options: Opt<T>[]
               void Haptics.selectionAsync();
               onChange(o.value);
             }}
-            style={[st.seg, sel && { backgroundColor: SKY_MID, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.3), 0 4px 12px -3px ${withAlpha(SKY_BOTTOM, 0.6)}` }]}
+            style={[st.seg, sel && { backgroundColor: c.raised, boxShadow: c.float }]}
           >
             {o.value == null ? (
               <Svg width={11} height={11} viewBox="0 0 64 64">
@@ -571,7 +568,7 @@ export function SkyButton({
   colors?: readonly [string, string];
 }) {
   const c = usePalette();
-  const [top, bottom] = colors ?? [SKY_TOP, SKY_BOTTOM];
+  const [top, bottom] = colors ?? [SKY.top, SKY.bottom];
   return (
     <Press
       accessibilityRole="button"

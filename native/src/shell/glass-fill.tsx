@@ -6,6 +6,11 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
  * 색 단추 채움 — 위아래 색 · 윗부분 유리 반사 · 위가 밝은 1px 빛 테두리.
  * 같은 색 그림자(빛 번짐)는 쓰지 않고 GLASS_SHADOW(검은 그림자)와 함께 쓴다(2026-12-11 김민 'B 글래스 테두리').
  */
+/*
+ * 트레이닝 쪽 단추 색 — 운동 · 암케어 · 메커니즘 단추와 고른 칸이 같이 쓴다(2026-12-12 김민: 트레이닝만 채도가 높아 보였다).
+ * 예전 옅은 하늘(#63aff0 → #3f8cd8, 12-07 '파랑이 너무 진하다')보다 채도를 25% · 밝기를 10% 낮춘 차분한 하늘. 다른 탭 단추(#0070c9)보다는 밝다.
+ */
+export const SKY = { top: '#5b93c9', bottom: '#3f7ab3', mid: '#4a84bd' };
 export const GLASS_SHADOW = '0 0 0 0.5px rgba(0,0,0,0.6), 0 1px 1px rgba(0,0,0,0.5), 0 16px 26px -16px rgba(0,0,0,1)';
 export const GLASS_TEXT = { textShadowColor: 'rgba(0,0,0,0.2)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 0 } as const;
 

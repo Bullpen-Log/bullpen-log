@@ -4,7 +4,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-s
 import type { TrainingCard } from '@/lib/report/training-home-data';
 import { ROUND_ICONS } from '@/lib/round-icons';
 import { RADIUS, usePalette, withAlpha } from '~/lib/ui';
-import { GlassFill, GLASS_SHADOW, GLASS_TEXT } from '~/shell/glass-fill';
+import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { Press } from '~/shell/press';
@@ -141,8 +141,9 @@ export function partRowStacked(windowWidth: number, fontScale: number, rowWidth:
  * 단추 — 누르면 늘 그 앱 화면(할 일은 그 화면이 고른다). 폭 · 높이를 못 박지 않고 글에 맞춰 자란다(최소 96 × 40 — 기본 글씨에서는 예전 모양).
  * 내린 줄(stacked)에서는 줄 왼쪽 끝에 맞춘 넓은 단추(높이 ≥ 44), 글이 길면 줄을 바꾼다.
  */
+/* 단추는 운동 단추와 같은 하늘(2026-12-12 — 보라 · 초록 단추가 채도를 키웠다). 앱 색은 그림 칸에만 */
 function Pill({ kind, label, stacked, onPress }: { kind: Kind; label: string; stacked: boolean; onPress: () => void }) {
-  const [top, bottom] = TONE[kind].pill;
+  const { top, bottom } = SKY;
   return (
     <Press
       accessibilityRole="button"

@@ -374,7 +374,7 @@ function TodayCard({
             disabled={making}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
-            style={[st.lenSeg, on && { backgroundColor: withAlpha(ARMCARE_TONE.glyph[1], 0.22), boxShadow: `inset 0 0 0 1px ${withAlpha(ARMCARE_TONE.pill[0], 0.55)}` }]}
+            style={[st.lenSeg, on && { backgroundColor: c.raised, boxShadow: c.float }]}
           >
             <Text style={[st.lenText, { color: on ? c.ink : c.muted }]}>{l === 'full' ? '보통' : '짧게'}</Text>
           </Press>
@@ -481,7 +481,8 @@ function TodayCard({
 
 /** 오늘 카드의 주 단추 — 트레이닝 탭 암케어 '시작하기'와 같은 보라 */
 function ArmButton({ label, onPress, play = false, busy = false, disabled = false }: { label: string; onPress: () => void; play?: boolean; busy?: boolean; disabled?: boolean }) {
-  return <SkyButton colors={ARMCARE_TONE.pill} label={label} play={play} busy={busy} disabled={disabled} onPress={onPress} />;
+  /* 단추는 운동 단추와 같은 하늘(2026-12-12 — 보라 단추가 트레이닝 채도를 키웠다). 암케어 색은 팔 그림 칸 · 진행 칸에만 */
+  return <SkyButton label={label} play={play} busy={busy} disabled={disabled} onPress={onPress} />;
 }
 
 type QuietLink = { label: string; onPress: () => void; danger?: boolean };
