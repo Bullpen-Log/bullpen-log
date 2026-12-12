@@ -5,7 +5,8 @@ import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CardAction, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
@@ -26,7 +27,7 @@ import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { PartRows } from './part-rows';
 import { ProgramCards } from './program-cards';
-import { CARD_MOVE, KindIcon, SKY, SkyButton, TodayStart, type KindKey } from './today-start';
+import { CARD_MOVE, KindIcon, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
 /**
@@ -245,6 +246,31 @@ function TodayHero({
   const narrow = width < 360 || fontScale >= 1.3;
   const state = stateOf(card);
   const [remake, setRemake] = useState(false);
+  /*
+   * 만든 일정 지우기(2026-12-12 김민 — '오늘 운동' 화면과 같은 plan-edit.clearTodayPlan). 못 보낸 세트를 먼저 보낸다 — 서버엔 세트 0개인 판은
+   * 지우기 검사(workingOutToday)가 걷어 그 세트가 붙을 곳을 잃는다(다시 만들기와 같은 가드). 지운 뒤 탭을 다시 받아 '오늘 뭐 할까요?'로
+   */
+  const clearing = useRef(false);
+  const clearPlan = async () => {
+    if (clearing.current) return;
+    clearing.current = true;
+    try {
+      if (!(await sendQueuedSets())) return toast('아직 보내지 못한 세트가 있어요. 신호가 잡힌 뒤 다시 눌러 주세요.', 'error');
+      const r = await rpc<{ ok: true } | { error: string }>('plan-edit.clearTodayPlan');
+      if ('error' in r) return toast(r.error, 'error');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await onCreated();
+    } catch {
+      toast('신호가 약해 지우지 못했어요.', 'error');
+    } finally {
+      clearing.current = false;
+    }
+  };
+  const confirmClear = () =>
+    Alert.alert('오늘 일정을 삭제할까요?', undefined, [
+      { text: '그대로 두기', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
+    ]);
   const plan = card.plan;
   const workout = card.action?.kind === 'workout' ? card.action : null;
   const program = card.steps != null;
@@ -356,13 +382,14 @@ function TodayHero({
         <>
           <SkyButton label="운동 시작" play onPress={() => onWorkout(workout)} />
           {!program ? (
-            <Press accessibilityRole="button" onPress={() => {
-                setRemake(true);
-              }}
-              style={styles.linkRow}
-            >
-              <Text style={[styles.linkText, { color: c.link }]}>다시 만들기</Text>
-            </Press>
+            <View style={styles.linkPair}>
+              <Press accessibilityRole="button" onPress={() => setRemake(true)} style={styles.linkBtn}>
+                <Text style={[styles.linkText, { color: c.link }]}>다시 만들기</Text>
+              </Press>
+              <Press accessibilityRole="button" accessibilityLabel="오늘 일정 삭제" onPress={confirmClear} style={styles.linkBtn}>
+                <Text style={[styles.linkText, { color: c.danger }]}>삭제</Text>
+              </Press>
+            </View>
           ) : null}
         </>
       ) : state === 'active' && workout ? (
@@ -432,6 +459,8 @@ const styles = StyleSheet.create({
   statCaption: { position: 'absolute', left: 0, right: 0, bottom: 6, textAlign: 'center', fontSize: 10, fontWeight: '700' },
   linkRow: { minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: -4 },
   linkText: { fontSize: 14, fontWeight: '600' },
+  linkPair: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginTop: -4 },
+  linkBtn: { minHeight: 40, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   library: { borderRadius: RADIUS.card },
   video: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 },
