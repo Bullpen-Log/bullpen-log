@@ -1,9 +1,9 @@
 import 'server-only';
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { analysisConsentReady, consentStateOf } from '@/lib/analysis-consent';
 import { consentRecordsOf } from '@/lib/analysis-consent-store';
 import { waitingOutcome } from '@/lib/notification-delivery';
-import { deliverNotification } from '@/lib/notify';
+import { persistNotification } from '@/lib/notify';
 
 /** The detail screen polls every five seconds while visible. Leave ample time for a slow response. */
 const AWAY_MS = 90_000;
@@ -33,20 +33,20 @@ export async function checkWaitingAnalyses(db: PrismaClient, now: Date) {
   const results = await Promise.all(
     rows.map(async ({ userId, sampleId, jobId, seenAt }) => {
       const where = { userId, sampleId, jobId, seenAt };
-      const claim = async () =>
-        (await db.notificationAnalysisWait.deleteMany({ where })).count === 1;
+      const claim = async (client: Prisma.TransactionClient = db) =>
+        (await client.notificationAnalysisWait.deleteMany({ where })).count === 1;
       const defer = async () => {
         await db.notificationAnalysisWait.updateMany({ where, data: { seenAt: now } });
         return false;
       };
       try {
-        const allowed = async () =>
-          !!(await db.user.findUnique({
+        const allowed = async (client: Prisma.TransactionClient = db) =>
+          !!(await client.user.findUnique({
             where: { id: userId },
             select: { id: true },
           })) &&
           (!analysisConsentReady() ||
-            consentStateOf(await consentRecordsOf(userId, 'pitch3d', db)).valid);
+            consentStateOf(await consentRecordsOf(userId, 'pitch3d', client)).valid);
         if (!(await allowed())) {
           await claim();
           return false;
@@ -75,7 +75,6 @@ export async function checkWaitingAnalyses(db: PrismaClient, now: Date) {
         if (outcome === 'wait') return defer();
         if (
           outcome === 'remove' ||
-          !(await allowed()) ||
           waitingOutcome(
             userId,
             jobId,
@@ -87,12 +86,14 @@ export async function checkWaitingAnalyses(db: PrismaClient, now: Date) {
           await claim();
           return false;
         }
-        if (!(await claim())) return false;
         const title =
           outcome === 'ready'
             ? '3D 분석 결과가 준비되었습니다.'
             : '분석을 완료하지 못했습니다. 원본과 재시도 방법을 확인해 주세요.';
-        await deliverNotification(db, userId, {
+        // Commit the exact wait claim and inbox insert together. A rollback leaves
+        // this job retryable. A concurrent foreground poll invalidates the claim.
+        return await persistNotification(db, userId, {
+          confirm: async (tx) => (await claim(tx)) && (await allowed(tx)),
           kind: 'mechanics',
           title,
           previewTitle:
@@ -103,7 +104,6 @@ export async function checkWaitingAnalyses(db: PrismaClient, now: Date) {
           revision: jobId,
           link: '/lab/' + sampleId,
         });
-        return true;
       } catch {
         return defer();
       }

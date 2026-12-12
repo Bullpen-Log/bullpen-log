@@ -356,10 +356,10 @@ try {
     '@/lib/analysis-consent':
       'export const analysisConsentReady = () => false;export const consentStateOf = ()=>({valid:false});',
     '@/lib/pitch-lab':
-      'export async function loadLabJob(user,id){return {jobId:id,status:"running",requestedBy:user,gpuCallId:id}};export const loadV2Result=async()=>null;',
+      'export async function loadLabJob(user,id){return {jobId:id,status:"running",requestedBy:user,gpuCallId:id}};export const loadV2Result=async(user,id,jobId)=>({jobId,ok:true});',
     '@/lib/pitch-3d/v2/gpu-client':
-      'export const getGpuStatus=async()=>({kind:"failed",code:"internal"});',
-    '@/lib/pitch-3d/v2/contract': 'export const readPitch3dV2Result=()=>null;',
+      'export const getGpuStatus=async(id)=>id==="old"?{kind:"done"}:{kind:"failed",code:"internal"};',
+    '@/lib/pitch-3d/v2/contract': 'export const readPitch3dV2Result=x=>x;',
   };
   register(
     'data:text/javascript,' +
@@ -377,7 +377,24 @@ try {
     sound?: string;
   }[] = [];
   globalThis.fetch = async (_url, init) => {
-    requests.push(...JSON.parse(String(init?.body)));
+    const messages = JSON.parse(String(init?.body));
+    if (messages[0]?.data?.link === '/lab/old') {
+      // A tap may arrive before the provider responds. A separate read must see the committed pair.
+      const id = messages[0].data.notificationId;
+      assert.equal(
+        await db.notification.count({
+          where: { id, userId: 'a', eventKey: 'lab:old' },
+        }),
+        1
+      );
+      assert.equal(
+        await db.notificationAnalysisWait.count({
+          where: { userId: 'a', sampleId: 'old' },
+        }),
+        0
+      );
+    }
+    requests.push(...messages);
     return new Response(
       JSON.stringify({ data: [{ status: 'ok', id: 'test-ticket' }] }),
       { status: 200 }
@@ -426,8 +443,105 @@ try {
       },
     ],
   });
-  await checkWaitingAnalyses(db, now);
-  await checkWaitingAnalyses(db, now);
+  // The wait must survive a failed inbox insert. A retry may race with another worker.
+  let failures = 0;
+  const transient = db.$extends({
+    query: {
+      notification: {
+        async create({ args, query }) {
+          if (args.data.eventKey === 'lab:old' && !failures) {
+            failures++;
+            throw new Error('simulated inbox write failure');
+          }
+          return query(args);
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+  const labWhere = { userId: 'a', eventKey: 'lab:old', revision: 'old' };
+  const waitWhere = { userId: 'a', sampleId: 'old', jobId: 'old' };
+  const first = await checkWaitingAnalyses(transient, now);
+  assert.deepEqual(
+    {
+      failures,
+      reported: first,
+      pending: await db.notificationAnalysisWait.count({ where: waitWhere }),
+      durable: await db.notification.count({ where: labWhere }),
+      pushes: requests.length - 1,
+    },
+    { failures: 1, reported: 0, pending: 1, durable: 0, pushes: 0 },
+    'rollback must preserve exactly one retryable analysis wait'
+  );
+  const retryAt = new Date(+now + 600_000);
+  await db.notificationAnalysisWait.updateMany({
+    where: { sampleId: 'open' },
+    data: { seenAt: retryAt },
+  });
+  const retries = await Promise.all([
+    checkWaitingAnalyses(db, retryAt),
+    checkWaitingAnalyses(db, retryAt),
+  ]);
+  assert.deepEqual(retries.sort(), [0, 1]);
+  assert.equal(await checkWaitingAnalyses(db, retryAt), 0);
+  assert.equal(await db.notification.count({ where: labWhere }), 1);
+  assert.equal(await db.notificationAnalysisWait.count({ where: waitWhere }), 0);
+  const savedLab = await db.notification.findFirstOrThrow({ where: labWhere });
+  assert.equal(savedLab.id, requests[1].data.notificationId);
+  assert.match(savedLab.title, /준비/);
+  // A duplicate signal must not send or count another delivery.
+  await db.notificationAnalysisWait.create({
+    data: { ...waitWhere, seenAt, requestedAt: seenAt },
+  });
+  assert.equal(await checkWaitingAnalyses(db, retryAt), 0);
+  assert.equal(await db.notification.count({ where: labWhere }), 1);
+  assert.equal(await db.notificationAnalysisWait.count({ where: waitWhere }), 0);
+  // User re-opened the analysis after the background poll had started.
+  const racing = { userId: 'a', sampleId: 'race', jobId: 'race' };
+  await db.notificationAnalysisWait.create({
+    data: { ...racing, seenAt, requestedAt: seenAt },
+  });
+  const reopened = db.$extends({
+    query: {
+      notificationAnalysisWait: {
+        async findMany({ args, query }) {
+          const polled = await query(args);
+          await db.notificationAnalysisWait.updateMany({
+            where: racing,
+            data: { seenAt: retryAt },
+          });
+          return polled;
+        },
+      },
+    },
+  }) as unknown as PrismaClient;
+  assert.equal(await checkWaitingAnalyses(reopened, retryAt), 0);
+  assert.equal(await db.notification.count({ where: { eventKey: 'lab:race' } }), 0);
+  assert.equal(await db.notificationAnalysisWait.count({ where: racing }), 1);
+  await db.notificationAnalysisWait.deleteMany({ where: racing });
+  for (const mode of ['inbox', 'off']) {
+    const job = 'failed-' + mode;
+    const where = { userId: 'a', sampleId: job, jobId: job };
+    await db.notificationPreference.update({
+      where: { userId: 'a' },
+      data: {
+        value: { ...prefs, quiet: false, modes: { ...prefs.modes, mechanics: mode } },
+      },
+    });
+    await db.notificationAnalysisWait.create({
+      data: { ...where, seenAt, requestedAt: seenAt },
+    });
+    assert.equal(await checkWaitingAnalyses(db, retryAt), mode === 'inbox' ? 1 : 0);
+    const failed = await db.notification.findMany({
+      where: { userId: 'a', eventKey: 'lab:' + job },
+    });
+    assert.equal(failed.length, mode === 'inbox' ? 1 : 0);
+    if (mode === 'inbox') assert.match(failed[0].title, /완료하지 못/);
+    assert.equal(await db.notificationAnalysisWait.count({ where }), 0);
+  }
+  await db.notificationPreference.update({
+    where: { userId: 'a' },
+    data: { value: { ...prefs, quiet: false, muted: ['post:post'] } },
+  });
   assert.equal(requests.length, 2);
   assert.equal(requests[1].data.link, '/lab/old');
   assert.equal(await db.notificationAnalysisWait.count(), 1);

@@ -31,10 +31,34 @@ export async function deliverNotification(
   userId: string,
   input: NotifyInput
 ): Promise<void> {
-  if (!userId) return;
   try {
-    const saved = await storeDelivery(db, userId, input);
-    if (!saved?.push) return;
+    await persistNotification(db, userId, input);
+  } catch {
+    console.warn('[notification] inbox write incomplete');
+  }
+}
+
+/** Queue workers must see storage failures. True means a new inbox row committed. */
+export async function persistNotification(
+  db: PrismaClient,
+  userId: string,
+  input: NotifyInput
+): Promise<boolean> {
+  if (!userId) return false;
+  const saved = await storeDelivery(db, userId, input);
+  if (!saved) return false;
+  if (saved.push) await sendStored(db, userId, input, saved);
+  return true;
+}
+
+// Push is best effort after commit. Never hold the inbox lock during a provider call.
+async function sendStored(
+  db: PrismaClient,
+  userId: string,
+  input: NotifyInput,
+  saved: NonNullable<Awaited<ReturnType<typeof storeDelivery>>>
+): Promise<void> {
+  try {
     const devices = await db.pushDevice.findMany({
       where: { userId },
       select: { token: true, app: true },
