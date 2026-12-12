@@ -13,6 +13,7 @@ import {
   anchorOffset,
   boxReadable,
   chatEdges,
+  composerFit,
   coachAvatar,
   dayLabel,
   headerLines,
@@ -37,7 +38,7 @@ const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 {
   check(DM.pillMin >= 44 && DM.pillMin <= 46, `one-line composer is 44–46pt (was 52): ${DM.pillMin}`);
   check(DM.pillRadiusMax === 22 && pillRadius(44) === 22 && pillRadius(120) === 22 && pillRadius(30) === 15, 'pill radius = half height, capped at 22 for multiline');
-  check(DM.gutter === 8, 'shared reading column keeps ~8pt outer margins');
+  check(DM.gutter === 4, '8pt sheet plus 4pt inner margin for composer and bubbles');
   const T = 500;
   const r = 22;
   check(near(pillTopAt(T, r, 0), T + r), 'occlusion boundary at the very end (d=0) is the pill center T + r');
@@ -109,6 +110,29 @@ const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
   check(!boxReadable({ y: 1678, height: 40 }, { top: 1088, bottom: 1678 }), 'touching the band edge is not reading');
   check(anchorOffset(1400, 88) === 1400 - 88 - 12, 'jump to a message places it 12pt below the header occlusion, not under the header');
   check(anchorOffset(50, 88) === 0, 'jump never scrolls above the top');
+}
+
+/* 같은 393pt 기기의 500자 + 전송 안내 + 접근성 글자 크기. 작은 창과 자판 위로 펼친 창 모두 검사한다. */
+{
+  const compact = { areaH: 377, headerH: 91, bottomPad: 12, pillH: 118, accessoriesH: 161 };
+  const normal = { ...compact, headerH: 71, accessoriesH: 0 };
+  check(!composerFit(normal, false).expand, 'multiline alone leaves room, stay compact');
+  check(!composerFit({ ...compact, areaH: 0 }, false).expand, 'no expansion during initial measurement');
+  check(composerFit(compact, false).expand, 'expand on actual compact keyboard + notices geometry');
+  check(!composerFit(compact, true).expand, 'never re-expand an expanded sheet');
+  for (const [areaH, headerH, accessoriesH] of [[449, 91, 161], [449, 124, 327], [377, 91, 161], [302, 83, 67]]) {
+    const i = { ...compact, areaH, headerH, accessoriesH };
+    const f = composerFit(i, true);
+    const pillH = Math.min(i.pillH, f.inputMaxH + 2);
+    const settled = composerFit({ ...i, pillH }, true);
+    const visible = Math.min(accessoriesH, settled.notesMaxH);
+    const layout = chatEdges({ ...i, pillH, accessoriesH: visible });
+    const room = areaH - layout.scrollBottom - layout.occTop - layout.occBottom;
+    check(room >= 60, 'keeps real chat space under keyboard and large text: ' + room);
+    check(f.inputMaxH === settled.inputMaxH && f.inputMaxH >= 60, 'stable input height after relayout');
+    check(visible >= 44, 'notice scroll target remains reachable');
+  }
+  check(composerFit(normal, true).inputMaxH === 116, 'ordinary input keeps its usual multiline cap');
 }
 
 /* ───────── 1 · 끝을 읽던 사람은 끝에 남는다(자판 · 알약이 자라 보이는 높이가 줄 때) ───────── */
@@ -292,6 +316,11 @@ const dividers = (rows: ReturnType<typeof timeline>) => rows.map((r) => r.divide
 /* ───────── 화면 원문 — 층 순서 · 한 구역 · 막힘 ───────── */
 {
   const screen = readFileSync('native/src/app/coach-chat.tsx', 'utf8');
+  check(/Math.min\(bar.accessoriesH, fit.notesMaxH\)/.test(screen), 'only the visible part of the accessory stack occludes the timeline');
+  check(/fit.expand[\s\S]*?moveDetent\(1, reduceMotion \? 0 :/.test(screen), 'automatic expansion respects reduced motion');
+  const veil = readFileSync('native/src/coach/chat-veil.tsx', 'utf8');
+  check(/quiet .*\[1, 1\].*blur .*\[0.94, 0.64\].*\[0.98, 0.94\]/.test(veil), 'translucent iOS header, opaque high contrast and dense fallback');
+  check(/paddingHorizontal: DM.headerGutter/.test(screen), 'header keeps its original touch clearance');
   const composer = readFileSync('native/src/coach/chat-composer.tsx', 'utf8');
   check(!/zIndex:\s*-1/.test(screen), 'the interactive composer bar is no longer stacked behind the list (no zIndex -1)');
   check(/chatEdges\(/.test(screen), 'screen derives its layout from the measured edges model');
@@ -302,6 +331,8 @@ const dividers = (rows: ReturnType<typeof timeline>) => rows.map((r) => r.divide
   check(/timeline\(/.test(screen) && /dayLabel\(/.test(screen), 'screen renders day dividers from the timeline model');
   check(/<ComposerGlow[^>]*\/>/.test(screen) && !/<ComposerGlow/.test(composer.replace(/export function ComposerGlow[\s\S]*$/, '')), 'composer glow is rendered behind the list, not inside the interactive bar');
   check(/pointerEvents="none"/.test(composer.slice(composer.indexOf('export function ComposerGlow'))), 'decorative glow never takes touches');
+  check(/scrollEnabled=\{stackH > notesMaxH\}/.test(composer), 'long notices remain reachable');
+  check(/st.noteBackdrop/.test(composer), 'the covered messages cannot leak between notices');
   check(/MIN_H = DM\.pillMin/.test(composer) && /pillRadius\(/.test(composer), 'composer height and radius come from the shared model');
   check(/hitSlop|sendHit/.test(composer) && /width: 44, height: 44/.test(composer), 'send keeps a 44×44 hit area');
   /* 알림이 사라지면 덧붙임 칸이 빠진다 — 마지막으로 잰 높이를 들고 있으면 대화가 빈 띠만큼 떠 있다(시뮬레이터에서 찾음) */

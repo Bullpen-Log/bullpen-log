@@ -34,7 +34,7 @@ export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
   const total = height + DM.feather;
   const blur = !quiet && BlurView;
   /* 바탕색 덮개의 진하기 — 맨 위 · 머리 밑 끝 · 띠 끝(0) */
-  const [a0, a1] = quiet ? [1, 1] : blur ? [0.97, 0.9] : [0.98, 0.94];
+  const [a0, a1] = quiet ? [1, 1] : blur ? [0.94, 0.64] : [0.98, 0.94];
   const solid = height / total;
   return (
     <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[st.veil, { height: total }]}>
