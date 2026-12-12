@@ -99,15 +99,9 @@ async function blockedBetween(a: string, b: string) {
   );
 }
 
-/** 같은 글 · 같은 말의 알림이 아직 안 읽힌 채 있으면 또 안 보낸다(댓글 · 대화가 잦아도 알림은 하나) */
+// Group only live, unread notifications. The delivery transaction serializes concurrent comments.
 async function notifyOnce(userIds: string[], input: NotifyInput) {
-  for (const id of new Set(userIds)) {
-    const waiting = await prisma.notification.findFirst({
-      where: { userId: id, link: input.link ?? null, title: input.title, readAt: null },
-      select: { id: true },
-    });
-    if (!waiting) await notify(id, input);
-  }
+  await notifyMany(userIds, { ...input, group: true });
 }
 
 // ── 글 ────────────────────────────────────────────────────────────────────
@@ -489,12 +483,14 @@ async function tryAddComment(formData: FormData): Promise<CommunityState> {
   if (!same) {
     const fast = await tooFast('comment', user.id);
     if (fast) return { error: fast };
-    await prisma.communityComment.create({ data: { postId, userId: user.id, body } });
+    const comment = await prisma.communityComment.create({ data: { postId, userId: user.id, body }, select: { id: true } });
     if (post.category === 'question') await refreshAnswerState(prisma, postId);
-    /* 글쓴이에게 알림(내 글에 내가 단 댓글은 빼고) — 질문이면 '답이 달렸어요'. 안 읽은 같은 알림이 있으면 또 안 보낸다 */
+    /* 같은 글의 연속 댓글은 10분 동안 묶는다. 내 글의 내 댓글은 제외한다. */
     if (post.userId !== user.id)
       await notifyOnce([post.userId], {
         kind: 'community',
+        eventKey: `comments:${postId}`,
+        revision: comment.id,
         title: post.category === 'question' ? '내 질문에 답이 달렸어요' : '내 글에 댓글이 달렸어요',
         body: post.title,
         link: `/community/${postId}`,

@@ -14,7 +14,9 @@ import { SITE_URL } from '~/lib/site';
 import { SPACE, CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { loadBundleInfo } from '~/shell/app-update';
-import { useRelease, useReleaseDecided } from '~/shell/release';
+import { canOpen, useRelease, useReleaseDecided } from '~/shell/release';
+import { useAppCoachLocale } from '~/lib/app-language';
+import { NotificationSettings } from '~/notifications/settings';
 
 type InfoSheet = 'credits' | 'app' | null;
 type BundleInfo = Awaited<ReturnType<typeof loadBundleInfo>>;
@@ -27,6 +29,8 @@ export default function SettingsScreen() {
   const [sheet, setSheet] = useState<InfoSheet>(null);
   const [bundle, setBundle] = useState<BundleInfo | null>(null);
   const release = useRelease();
+  const locale = useAppCoachLocale();
+  const [notifications, setNotifications] = useState(false);
   const decided = useReleaseDecided();
   const stageText = !release
     ? decided
@@ -65,6 +69,14 @@ export default function SettingsScreen() {
           <Text style={[st.note, { color: c.muted }]}>숫자를 보여주는 단위만 바뀌어요. 지난 기록은 그대로예요.</Text>
         </Section>
 
+        {canOpen('/notice', release) ? (
+          <Section title={locale === 'ja' ? '通知' : locale === 'en' ? 'Notifications' : '알림'} c={c}>
+            <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
+              <Row label={locale === 'ja' ? '通知設定' : locale === 'en' ? 'Notification settings' : '알림 설정'} onPress={() => setNotifications(true)} c={c} last />
+            </View>
+          </Section>
+        ) : null}
+
         <Section title="서비스 정보" c={c}>
           <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Row label="이용약관" onPress={() => open('/terms')} c={c} />
@@ -83,6 +95,7 @@ export default function SettingsScreen() {
         <Text style={[st.medical, { color: c.muted }]}>{MEDICAL_NOTICE}</Text>
       </ScrollView>
 
+      {notifications && canOpen('/notice', release) ? <NotificationSettings onClose={() => setNotifications(false)} /> : null}
       <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={() => setSheet(null)}>
         <View style={st.overlay}>
           <Pressable accessibilityRole="button" accessibilityLabel="정보 창 닫기" style={StyleSheet.absoluteFill} onPress={() => setSheet(null)} />

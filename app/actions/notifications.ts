@@ -1,20 +1,24 @@
 'use server';
 
+import { manageCenter } from '@/lib/notification-center-ops';
+import { parseRequest, type CenterResult } from '@/lib/notification-center';
 import { allowFeature } from '@/lib/release-gate';
 import { revalidatePath } from 'next/cache';
 import { getCurrentUser, requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
-import { readInboxPage, verifyInboxRead, writeInboxRead } from '@/lib/notification-inbox-ops';
+import {
+  markVisibleRead,
+  readInboxPage,
+  verifyInboxRead,
+  writeInboxRead,
+} from '@/lib/notification-inbox-ops';
 
 /** 알림함(2026-10-21 개편 5단계 5-2) — 읽음 표시. 하나 또는 전부 */
 export async function markNotificationsRead(formData: FormData): Promise<void> {
   allowFeature('notifications');
   const user = await requireUser();
   const id = String(formData.get('id') ?? '');
-  await prisma.notification.updateMany({
-    where: { userId: user.id, readAt: null, ...(id ? { id } : {}) },
-    data: { readAt: new Date() },
-  });
+  await markVisibleRead(prisma, user.id, id ? { id } : {});
   revalidatePath('/notifications');
   revalidatePath('/', 'layout');
 }
@@ -34,18 +38,31 @@ export type BellNotification = {
   at: string;
 };
 
-export async function loadBellNotifications(): Promise<{ items: BellNotification[]; unread: number }> {
+export async function loadBellNotifications(): Promise<{
+  items: BellNotification[];
+  unread: number;
+}> {
   allowFeature('notifications');
   const user = await getCurrentUser();
   if (!user) return { items: [], unread: 0 };
   const [rows, unread] = await Promise.all([
     prisma.notification.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, deletedAt: null, supersededAt: null },
       orderBy: { createdAt: 'desc' },
       take: 20,
-      select: { id: true, kind: true, title: true, body: true, link: true, readAt: true, createdAt: true },
+      select: {
+        id: true,
+        kind: true,
+        title: true,
+        body: true,
+        link: true,
+        readAt: true,
+        createdAt: true,
+      },
     }),
-    prisma.notification.count({ where: { userId: user.id, readAt: null } }),
+    prisma.notification.count({
+      where: { userId: user.id, deletedAt: null, supersededAt: null, readAt: null },
+    }),
   ]);
   return {
     items: rows.map((n) => ({
@@ -68,8 +85,19 @@ export async function countBellNotifications(scope?: 'general'): Promise<number>
   if (!user) return 0;
   return prisma.notification.count({
     where: {
-      userId: user.id, readAt: null,
-      ...(scope === 'general' ? { OR: [{ kind: { not: 'coach' } }, { link: null }, { link: { not: '/coach-chat' } }] } : {}),
+      userId: user.id,
+      deletedAt: null,
+      supersededAt: null,
+      readAt: null,
+      ...(scope === 'general'
+        ? {
+            OR: [
+              { kind: { not: 'coach' } },
+              { link: null },
+              { link: { not: '/coach-chat' } },
+            ],
+          }
+        : {}),
     },
   });
 }
@@ -78,11 +106,10 @@ export async function countBellNotifications(scope?: 'general'): Promise<number>
 export async function readBellNotifications(id?: string): Promise<number> {
   allowFeature('notifications');
   const user = await requireUser();
-  await prisma.notification.updateMany({
-    where: { userId: user.id, readAt: null, ...(id ? { id } : {}) },
-    data: { readAt: new Date() },
+  await markVisibleRead(prisma, user.id, id ? { id } : {});
+  return prisma.notification.count({
+    where: { userId: user.id, deletedAt: null, supersededAt: null, readAt: null },
   });
-  return prisma.notification.count({ where: { userId: user.id, readAt: null } });
 }
 
 /** Additive native inbox contract. The legacy bell/web contracts above remain unchanged. */
@@ -103,4 +130,21 @@ export async function loadAppInboxReadResult(command: unknown) {
   const user = await getCurrentUser();
   if (!user) return { ok: false as const, error: '로그인이 필요해요.' };
   return verifyInboxRead(prisma, user.id, command);
+}
+
+export async function manageAppInbox(
+  owner: string,
+  command: unknown
+): Promise<CenterResult> {
+  allowFeature('notifications');
+  const user = await getCurrentUser();
+  if (!user || user.id !== owner)
+    return { ok: false, error: '계정을 다시 확인해 주세요.' };
+  const request = parseRequest(command);
+  if (request?.op === 'syncFailure') {
+    const { notifySyncFailure } = await import('@/lib/notify');
+    await notifySyncFailure(prisma, user.id, request.source, request.requestId);
+    return { ok: true };
+  }
+  return manageCenter(prisma, user.id, request);
 }

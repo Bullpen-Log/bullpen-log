@@ -1,4 +1,5 @@
 import 'server-only';
+import { coachDelivery } from '@/lib/notification-delivery';
 import type { PrismaClient } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { coachPaid } from '@/lib/coach-access';
@@ -10,7 +11,7 @@ import { nudgeBody } from '@/lib/coach/proactive-copy';
 import { mondayOf } from '@/lib/coach/proactive-time';
 import { legacyReviewSent, lockNudges, MAX_ATTEMPTS, SENTISH, finish, withdrawClaim } from '@/lib/coach/nudge-ledger';
 import { coachPaidIn, nudgeShadow } from '@/lib/coach/proactive-plan';
-import { NUDGE_LINKS, expoPushSender, lastLook, pushOnce, type PushSender } from '@/lib/coach/proactive-send';
+import { NUDGE_LINKS, expoPushSender, lastLook, sendSavedNotice, type PushSender } from '@/lib/coach/proactive-send';
 import { dbDate } from '@/lib/nutrition/days';
 
 const KST = 'Asia/Seoul';
@@ -43,7 +44,7 @@ export async function sendWeeklyReviewNotices(o: { push?: PushSender; now?: Date
     if (!shadow && prefs.on && prefs.tz) continue;
     if (!(await coachPaid(user))) continue;
     try {
-      if (await sendOne(db, user, week, now, o.push ?? expoPushSender, shadow)) sent++;
+      if (await sendOne(db, user, week, now, o.push ?? expoPushSender, shadow, () => o.now ?? new Date())) sent++;
     } catch (e) {
       console.error('[coach weekly notice]', e instanceof Error ? e.message : 'unknown');
     }
@@ -59,7 +60,7 @@ export async function sendWeeklyReviewNotices(o: { push?: PushSender; now?: Date
  * 시도 수를 이어 센다. 시도를 다 쓴 줄(확실히 안 간 푸시 두 번)은 다시 밀지 않는다. 이어받은 푸시의 주소는 기존 크론 그대로 '/coach'(옛 앱도 연다) —
  * 새 길이 만든 알림함 줄은 그 주 주소('/coach?review=<주>') 그대로 둔다.
  */
-async function sendOne(db: PrismaClient, user: { id: string; role: string | null }, week: string, now: Date, push: PushSender, shadow: boolean): Promise<boolean> {
+async function sendOne(db: PrismaClient, user: { id: string; role: string | null }, week: string, now: Date, push: PushSender, shadow: boolean, tick: () => Date): Promise<boolean> {
   const userId = user.id;
   const eventKey = `weekly:${week}`;
   const done = await db.$transaction(async (tx) => {
@@ -111,18 +112,21 @@ async function sendOne(db: PrismaClient, user: { id: string; role: string | null
   const picked = devices.filter((d) => target.has(d.app as AppName) && isExpoToken(d.token));
   /*
    * 넘기기 바로 전 마지막 확인(2026-12-11 감사 28 · GPT 검수) — 기기를 읽는 동안 우산 끄기 · 새 길로 옮김 · 토큰 옮김이 있었으면 보내지 않는다.
-   * 알림함 줄도 보낸 뒤에(멈춘 시도는 알림함 · '보냄'을 남기지 않는다)
+   * 알림함을 저장한 뒤 푸시 직전에 기기와 설정을 다시 확인한다.
    */
   const tokens = picked.map((d) => d.token);
-  const look = await lastLook(db, userId, tokens);
-  const moved = !look || !look.active || (!shadow && look.prefs.on && look.prefs.tz) || JSON.stringify(look.style) !== JSON.stringify(done.style) || !sameTokens(look.owned, tokens);
+  const look = await lastLook(db, userId, tokens, done.attempts > 1 ? done.row.id : undefined);
+  const center = coachDelivery(look?.common ?? null, now);
+  const moved = !look || !look.active || look.hidden || center.mode === 'off' || (!shadow && look.prefs.on && look.prefs.tz) || JSON.stringify(look.style) !== JSON.stringify(done.style) || !sameTokens(look.owned, tokens);
   if (moved) {
     await withdrawClaim(db, done.row.id, done.attempts, { status: 'cancelled', reason: 'off' });
     return false;
   }
-  const r = await pushOnce(db, push, { userId, devices: picked }, { title: done.title, body: done.body, link: done.link, expiresAt: done.row.expiresAt });
-  /* 알림함은 그 사건의 첫 시도에만(한 주에 한 줄) */
-  if (done.attempts === 1) await db.notification.create({ data: { userId, kind: 'coach', title: done.title, body: done.body, link: done.link } });
+  const r = await sendSavedNotice(db, push, {
+    userId, id: done.row.id, attempts: done.attempts, tokens: center.mode === 'push' ? tokens : [],
+  }, {
+    title: done.title, body: done.body, link: done.link, expiresAt: done.row.expiresAt,
+  }, look, tick);
   await finish(db, { id: done.row.id, expiresAt: done.row.expiresAt, attempts: MAX_ATTEMPTS }, r.outcome, now, r.why);
   return true;
 }

@@ -118,6 +118,11 @@ type Db = typeof db;
 const pushes: PushMessage[][] = [];
 let pushMode: 'ok' | 'fail-certain' = 'ok';
 const push: PushSender = async (messages) => {
+  for (const m of messages) {
+    const note = m.data.notificationId && await db.notification.findUnique({ where: { id: m.data.notificationId } });
+    const device = await db.pushDevice.findFirst({ where: { token: m.to } });
+    check(note && note.userId === device?.userId && !note.deletedAt && !note.supersededAt, 'Expo 호출 시점에 수신 계정의 알림을 바로 열 수 있다 ' + m.data.link);
+  }
   pushes.push(messages);
   if (pushMode === 'fail-certain') return { ok: false, certain: true, why: 'http-400' };
   return { ok: true, tickets: messages.map(() => ({ status: 'ok' as const })) };
@@ -137,11 +142,22 @@ const rt = (now: string, shadow = false) => ({ db, now: new Date(now), push, sha
 
 /* ─────────── 장벽 — 고른 모델 · 동작만 감싼다(바깥 · 트랜잭션 안 모두). run 은 같은 층의 클라이언트로 쓴다 ─────────── */
 type Hook = { model: string; op: string; when?: (args: Record<string, unknown> | undefined) => boolean; before?: boolean; run: (client: Db) => Promise<void>; fired?: number; times?: number };
+const probe: string[] = [];
 function hooked(raw: Db, hooks: Hook[]): Db {
   const level = (client: Db): Db =>
     new Proxy(client as object, {
       get(t, p) {
         const v = Reflect.get(t, p);
+        if (p === '$executeRaw' && typeof v === 'function') return (q: TemplateStringsArray, ...args: unknown[]) => {
+          if (probe.at(-1) === 'lock' && String(args[0]).startsWith('coach-chat:')) probe.push('coach');
+          return v.call(t, q, ...args);
+        };
+        if (p === '$queryRaw' && typeof v === 'function') return (q: TemplateStringsArray, ...args: unknown[]) => {
+          const sql = Array.isArray(q) ? q.join('?') : '';
+          if (sql.includes("hashtext('notification-center')")) probe.push('lock');
+          if (sql.includes("clock_timestamp() AT TIME ZONE 'UTC'")) probe.push('clock');
+          return v.call(t, q, ...args);
+        };
         if (p === '$transaction' && typeof v === 'function')
           return (fn: unknown, opts?: unknown) => (typeof fn === 'function' ? v.call(t, (tx: Db) => (fn as (x: Db) => unknown)(level(tx)), opts) : v.call(t, fn, opts));
         const mine = hooks.filter((h) => h.model === p);
@@ -720,6 +736,53 @@ const actAs = async (id: string) => {
   const m = pushesTo(s)[0] as PushMessage & { data: { nudge?: string; date?: string } };
   const row = await rowOf(s, KEY);
   check(m?.data.link === '/training' && m.data.nudge === row?.id && m.data.date === WED, `10 푸시 data: 줄 번호 · 그 현지 날짜(주소는 '/training') — ${R(m?.data)}`);
+}
+
+// Legacy check-ins still post inside the Coach transaction. Take the center lock first.
+{
+  const { nudgeAfterCheckin } = await import('@/lib/coach/nudge-send');
+  const k = await seed({ on: false, tz: null });
+  const hook: Hook = { model: 'notification', op: 'create', before: true, run: async () => { probe.push('insert'); } };
+  probe.length = 0;
+  await db.$executeRawUnsafe("SET TIME ZONE 'Asia/Seoul'");
+  const before = Date.now();
+  try {
+    await nudgeAfterCheckin(k, ['어깨'], { db: hooked(db, [hook]), push, now: new Date('2026-12-16T09:30:00Z') });
+  } finally {
+    await db.$executeRawUnsafe("SET TIME ZONE 'UTC'");
+  }
+  const notes = await notesOf(k);
+  check(probe.join(',').endsWith('lock,coach,clock,insert') && notes.length === 1 &&
+    +notes[0].createdAt >= before && +notes[0].createdAt <= Date.now(),
+    '기존 체크인도 알림함, 코치 순으로 잠근 뒤 UTC 시각으로 저장한다 ' + probe.join(','));
+}
+
+// Two dispatchers race on a single due nudge. The winning insert shares the inbox lock and UTC clock.
+{
+  const k = await kangReady();
+  const nudge = (await rowOf(k, KEY))!;
+  const hook: Hook = { model: 'notification', op: 'create', before: true, run: async () => { probe.push('insert'); } };
+  const runtime = {db: hooked(db, [hook]), now: new Date('2026-12-17T00:21:00Z'), push, shadow: false};
+  probe.length = 0;
+  await db.$executeRawUnsafe("SET TIME ZONE 'Asia/Seoul'");
+  const before = Date.now();
+  await Promise.all([SD.dispatchRow(runtime,nudge), SD.dispatchRow(runtime,nudge)]);
+  await db.$executeRawUnsafe("SET TIME ZONE 'UTC'");
+  const notes = await notesOf(k);
+  check(notes.length === 1 && pushesTo(k).length === 1 && notes[0].id === nudge.id, '동시 코치 알림 하나만 저장하고 전송한다');
+  check(probe.join(',') === 'lock,clock,insert' && +notes[0]?.createdAt >= before && +notes[0]?.createdAt <= Date.now(), '센터 잠금 뒤 UTC 시각으로 코치 알림 저장 ' + probe.join(','));
+}
+
+// Change the permission, token owner, or read status in the gap before provider dispatch.
+for (const action of ['mute', 'read', 'transfer']) {
+  const k = await kangReady();
+  const hook: Hook = { model: 'notification', op: 'create', run: async (c) => {
+    if (action === 'mute') await c.notificationPreference.create({data: {userId: k, value: {modes: {coach: 'off'}}}});
+    if (action === 'read') await c.notification.updateMany({where: {userId: k}, data: {readAt: new Date()}});
+    if (action === 'transfer') await c.pushDevice.deleteMany({where: {userId: k}});
+  } };
+  await SD.dispatchRow({db: hooked(db, [hook]), now: new Date('2026-12-17T00:21:00Z'), push, shadow: false}, (await rowOf(k, KEY))!);
+  check(hook.fired === 1 && pushesTo(k).length === 0 && (await notesOf(k)).length === 1, '알림 생성 직후 변경을 감지해 푸시를 취소한다 ' + action);
 }
 
 check(netCalls.length === 0, `바깥 요청 0 — ${netCalls.join(', ')}`);

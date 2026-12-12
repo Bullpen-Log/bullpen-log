@@ -1,102 +1,180 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
+import type { PrismaClient } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { usesSinker } from '@/lib/brand';
+import { appsFor, isExpoToken, type AppName } from '@/lib/notify-rules';
 import {
-  appsFor,
-  isExpoToken,
-  type AppName,
-  type NotifyKind,
-} from '@/lib/notify-rules';
+  deliveryPolicy,
+  pushCopy,
+  storeDelivery,
+  ticketSummary,
+  type NotifyInput,
+} from '@/lib/notification-delivery';
 
-/**
- * 알림 보내기(2026-10-21 개편 5단계) — 기록 한 줄(Notification, 웹 알림함) + 앱 푸시(Expo push API, 등록된 기기가 있을 때만).
- * 보내는 쪽(채팅 · 예약 · 레슨 노트 …)은 이 함수 하나만 부른다. 푸시 실패는 삼킨다 — 알림 때문에 본 동작이 막히면 안 된다.
- */
-export type NotifyInput = {
-  kind: NotifyKind;
-  title: string;
-  body?: string;
-  link?: string;
-};
-
+export type { NotifyInput } from '@/lib/notification-delivery';
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
+/** Keep notification failures independent of the source transaction. */
 export async function notify(userId: string, input: NotifyInput): Promise<void> {
-  if (!userId) return;
-  try {
-    await prisma.notification.create({
-      data: {
-        userId,
-        kind: input.kind,
-        title: input.title,
-        body: input.body ?? null,
-        link: input.link ?? null,
-      },
-    });
-  } catch {
-    return;
-  }
-  try {
-    await pushTo(userId, input);
-  } catch {
-    /* 푸시는 덤 */
-  }
+  await deliverNotification(prisma, userId, input);
 }
 
 export async function notifyMany(userIds: string[], input: NotifyInput): Promise<void> {
-  await Promise.all([...new Set(userIds)].map((id) => notify(id, input)));
+  const ids = [...new Set(userIds)];
+  for (let i = 0; i < ids.length; i += 8)
+    await Promise.all(ids.slice(i, i + 8).map((id) => notify(id, input)));
 }
 
-async function pushTo(userId: string, input: NotifyInput) {
-  const devices = await prisma.pushDevice.findMany({
-    where: { userId },
-    select: { token: true, app: true },
-  });
-  if (devices.length === 0) return;
-  const has = new Set(devices.map((d) => d.app as AppName));
-  /* 두 앱을 다 가졌을 때만 누구인지 본다 — 선수면 선수 활동 알림도 싱커로(lib/notify-rules.ts) */
-  const player =
-    has.size > 1
-      ? await prisma.user
-          .findUnique({ where: { id: userId }, select: { accountType: true, sinkerStartedAt: true } })
-          .then((u) => (u ? usesSinker(u) : false))
-      : false;
-  const target = new Set(appsFor(input.kind, has, { player }));
-  const tokens = devices
-    .filter((d) => target.has(d.app as AppName) && isExpoToken(d.token))
-    .map((d) => d.token);
-  if (tokens.length === 0) return;
-  const res = await fetch(EXPO_PUSH_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(
-      tokens.map((to) => ({
-        to,
-        title: input.title,
-        body: input.body ?? '',
-        data: { link: input.link ?? '/', kind: input.kind },
-        sound: 'default',
-      }))
-    ),
-  });
-  /* 더는 안 받는 토큰(DeviceNotRegistered)은 지운다 */
-  if (res.ok) {
-    const json = (await res.json().catch(() => null)) as {
-      data?: { status: string; details?: { error?: string } }[];
-    } | null;
-    const dead = (json?.data ?? [])
-      .map((t, i) =>
-        t.status === 'error' && t.details?.error === 'DeviceNotRegistered'
-          ? tokens[i]
-          : null
-      )
-      .filter((t): t is string => !!t);
-    if (dead.length)
-      await prisma.pushDevice.deleteMany({ where: { token: { in: dead } } });
+export async function deliverNotification(
+  db: PrismaClient,
+  userId: string,
+  input: NotifyInput
+): Promise<void> {
+  if (!userId) return;
+  try {
+    const saved = await storeDelivery(db, userId, input);
+    if (!saved?.push) return;
+    const devices = await db.pushDevice.findMany({
+      where: { userId },
+      select: { token: true, app: true },
+    });
+    if (!devices.length) return;
+    const has = new Set(devices.map((d) => d.app as AppName));
+    const player =
+      has.size > 1
+        ? await db.user
+            .findUnique({
+              where: { id: userId },
+              select: { accountType: true, sinkerStartedAt: true },
+            })
+            .then((u) => (u ? usesSinker(u) : false))
+        : false;
+    const target = new Set(appsFor(input.kind, has, { player }));
+    const wanted = devices
+      .filter((d) => target.has(d.app as AppName) && isExpoToken(d.token))
+      .map((d) => d.token);
+    if (!wanted.length) return;
+    // Recheck ownership, mute settings and any superseding revision before sending.
+    // If comments arrived concurrently, the first sender owns the one push for the newest row.
+    const [current] = await db.$queryRaw<
+      {
+        id: string;
+        link: string | null;
+        tokens: string[] | null;
+        value: unknown;
+        focusUntil: Date | null;
+      }[]
+    >`
+      SELECT n.id, n.link, p."value", p."focusUntil",
+        (SELECT array_agg(d."token") FROM "PushDevice" d WHERE d."userId"=n."userId"
+          AND d."token"=ANY(${wanted}::text[]) AND d."app"=ANY(${[...target]}::text[])) AS tokens
+      FROM "Notification" first_note
+      JOIN "Notification" n ON n."userId"=first_note."userId" AND (
+        n.id=first_note.id OR (${!!input.group}::boolean AND n."eventKey"=first_note."eventKey"
+          AND first_note."supersededAt" IS NOT NULL AND n."createdAt">=first_note."createdAt"))
+      LEFT JOIN "NotificationPreference" p ON p."userId"=n."userId"
+      WHERE first_note."userId"=${userId} AND first_note.id=${saved.id}
+        AND first_note."readAt" IS NULL AND first_note."deletedAt" IS NULL
+        AND n."readAt" IS NULL AND n."deletedAt" IS NULL AND n."supersededAt" IS NULL
+      ORDER BY n."createdAt" DESC, n.id DESC LIMIT 1`;
+    const tokens = current?.tokens;
+    if (!tokens?.length) return;
+    const now = new Date();
+    const p = deliveryPolicy(
+      current,
+      saved.category,
+      now,
+      saved.topic,
+      input.urgentDate
+    );
+    if (p.mode !== 'push') return;
+    const copy = pushCopy(input, p.preview);
+    const messages = tokens.map((to) => ({
+      to,
+      ...copy,
+      data: {
+        notificationId: current.id,
+        link: current.link ?? '/notice',
+        kind: input.kind,
+        ...(p.urgent ? { urgent: true } : {}),
+        ...(!p.sound ? { sound: false } : {}),
+      },
+      ...(p.sound ? { sound: 'default' } : {}),
+      ...(input.eventKey ? { expiration: Math.floor(+now / 1000) + 3600 } : {}),
+    }));
+    const res = await fetch(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(messages),
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    const json = res?.ok
+      ? ((await res.json().catch(() => null)) as {
+          data?: { status?: string; details?: { error?: string } }[];
+        } | null)
+      : null;
+    const tickets = ticketSummary(json?.data, tokens.length, now);
+    if (Array.isArray(json?.data) && json.data.length === tokens.length) {
+      const dead = json.data.flatMap((t, i) =>
+        t?.status === 'error' && t.details?.error === 'DeviceNotRegistered'
+          ? [tokens[i]]
+          : []
+      );
+      if (dead.length)
+        await db.pushDevice.deleteMany({
+          where: { userId, token: { in: dead }, app: { in: [...target] } },
+        });
+    }
+    await db.notification.updateMany({
+      where: { id: current.id, userId },
+      data: { pushTickets: tickets },
+    });
+  } catch {
+    // Never log the message, user's identifiers, or token.
+    console.warn('[notification] delivery incomplete');
   }
 }
 
-/** 위 막대의 숫자 */
+// The authenticated sync RPC may only create this fixed, self-addressed recovery notice.
+export async function notifySyncFailure(
+  db: PrismaClient,
+  userId: string,
+  source: 'workout' | 'video',
+  requestId: string
+): Promise<void> {
+  if (
+    (source !== 'workout' && source !== 'video') ||
+    typeof requestId !== 'string' ||
+    !/^[a-zA-Z0-9-]{12,80}$/.test(requestId)
+  )
+    return;
+  const video = source === 'video';
+  await deliverNotification(db, userId, {
+    kind: video ? 'record' : 'training',
+    eventKey: 'sync:' + source,
+    revision: createHash('sha256').update(requestId).digest('hex'),
+    title: video
+      ? '저장하지 못한 영상이 있습니다.'
+      : '보내지 못한 운동 세트가 있습니다.',
+    body: '기록한 기기에서 상태를 확인하고 다시 보내 주세요.',
+    previewTitle: '저장 상태를 확인해 주세요.',
+    link: video ? '/my-videos' : '/workout-recovery',
+  });
+}
+
 export async function countUnreadNotifications(userId: string): Promise<number> {
-  return prisma.notification.count({ where: { userId, readAt: null } });
+  return prisma.notification.count({
+    where: {
+      userId,
+      readAt: null,
+      deletedAt: null,
+      supersededAt: null,
+      OR: [
+        { kind: { not: 'coach' } },
+        { link: null },
+        { link: { not: '/coach-chat' } },
+      ],
+    },
+  });
 }

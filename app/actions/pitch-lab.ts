@@ -1,5 +1,6 @@
 'use server';
 
+import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
 import { toDateKey } from '@/lib/pitch-stats';
 import { loadMyVideos } from '@/lib/my-videos-load';
@@ -222,6 +223,7 @@ export async function removeLabSample(input: { id: string }): Promise<Result> {
     const owner = await findLabOwner(input.id, user);
     if (owner) {
       await deleteLabSample(owner, input.id);
+      await prisma.notificationAnalysisWait.deleteMany({ where: { userId: owner, sampleId: input.id } }).catch(() => undefined);
       forgetCoachLab(owner);
     }
   } catch {
@@ -376,6 +378,15 @@ export async function requestPitch3dV2(input: {
     /* GPU 는 이미 돌고 있다 — 번호를 못 적었으면 다음 물음이 gpu 실패로 돌린다(검토 2절). 글은 한 줄 */
     return { error: STORAGE_ERROR };
   }
+  if (!staff && owner === user.id && job.gpuCallId && job.status !== 'failed') {
+    const key = { userId: owner, sampleId: input.id };
+    const requestedAt = new Date();
+    await prisma.notificationAnalysisWait.upsert({
+      where: { userId_sampleId: key },
+      create: { ...key, jobId: job.jobId, requestedAt, seenAt: requestedAt },
+      update: { jobId: job.jobId, requestedAt, seenAt: requestedAt },
+    }).catch(() => undefined);
+  }
   revalidatePath(LAB_PATH);
   return { ok: true, job: clientJob(job)! };
 }
@@ -415,6 +426,11 @@ async function refreshV2Job(
     return { error: '작업 상태를 읽지 못했어요.' };
   }
   if (!job || job.status === 'done' || job.status === 'failed') return { job };
+  if (user.id === owner && job.requestedBy === owner) {
+    await prisma.notificationAnalysisWait.updateMany({
+      where: { userId: owner, sampleId: id, jobId: job.jobId }, data: { seenAt: new Date() },
+    }).catch(() => undefined);
+  }
   const now = Date.now();
   let status: GpuStatus = job.gpuCallId
     ? await getGpuStatus(job.gpuCallId)
@@ -441,7 +457,12 @@ async function refreshV2Job(
     }
     /* 코치가 기억해 둔 3D 판정을 비운다(lib/coach/records.ts) — 다음 대화가 새 판정을 읽게 */
     if (next.status === 'done') forgetCoachLab(owner);
-    if (next.status === 'done' || next.status === 'failed') await settleGuard(owner, input.id, next, now);
+    if (next.status === 'done' || next.status === 'failed') {
+      await settleGuard(owner, input.id, next, now);
+      await prisma.notificationAnalysisWait.deleteMany({
+        where: { userId: owner, sampleId: id, jobId: job.jobId },
+      }).catch(() => undefined);
+    }
     revalidatePath(LAB_PATH);
   }
   return { job: next };

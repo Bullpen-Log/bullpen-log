@@ -4,6 +4,7 @@ import { allowFeature } from '@/lib/release-gate';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
+import { notify } from '@/lib/notify';
 import { getCurrentUser } from '@/lib/dal';
 import { withInput, type FormValues } from '@/lib/form-values';
 import {
@@ -163,7 +164,7 @@ async function tryReplyInquiry(formData: FormData): Promise<SupportState> {
   });
   if (same) return undefined;
 
-  await prisma.$transaction([
+  const [reply] = await prisma.$transaction([
     prisma.supportReply.create({
       data: { inquiryId: id, authorId: user.id, fromStaff, body },
     }),
@@ -173,6 +174,17 @@ async function tryReplyInquiry(formData: FormData): Promise<SupportState> {
     }),
   ]);
 
+  if (fromStaff) {
+    await notify(inquiry.userId, {
+      kind: 'service',
+      category: 'service',
+      title: '고객센터에서 문의에 답변했습니다.',
+      previewTitle: '문의하신 내용에 답변이 왔습니다.',
+      link: `/support/inquiries/${id}`,
+      eventKey: `support:${reply.id}`,
+      revision: '1',
+    });
+  }
   revalidateInquiries(id);
   return undefined;
 }

@@ -28,6 +28,22 @@ const queue = createVideoQueue({
   fault: (e) => (e instanceof RpcError && e.code === 'offline' ? 'offline' : 'server'),
   onSent: () => void refreshMyVideos(true),
 });
+// Restored, pending, offline, removed and retried rows never create failure notices.
+let priorRows: readonly QueueRow[] = queue.rows();
+queue.subscribe(() => {
+  const rows = queue.rows();
+  if (rows === priorRows) return;
+  const previous = priorRows;
+  priorRows = rows;
+  const account = outboxOwner();
+  if (!account) return;
+  const failed = rows.find((r) => r.owner === account && r.state === 'failed' && r.tries > 0 && !previous.includes(r));
+  if (failed) {
+    void import('~/notifications/recovery')
+      .then(({ reportRecovery }) => reportRecovery('video', account, () => outboxOwner() === account && queue.rows().includes(failed)))
+      .catch(() => undefined);
+  }
+});
 const drafts = createDraftStore(kv, 'bullpen-my-videos:drafts:v2', 'bullpen-my-videos:draft:v1');
 
 /** 담긴 영상을 보낸다 — 앱을 켤 때 · 로그인 뒤 · 앱이 앞에 올 때(index.tsx drainQueues) · 저장할 때 */

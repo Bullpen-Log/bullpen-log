@@ -131,6 +131,9 @@ export async function assignHomework(
     await notify(member.userId, {
       kind: 'lesson',
       title: '코치가 숙제를 냈어요',
+      previewTitle: '새 숙제가 도착했습니다.',
+      actionKey: `homework:${made.id}`,
+      eventKey: `homework:${made.id}`, revision: '1',
       body: `${items.length}가지`,
       link: orgOpenHref(orgId, 'p', 'homework', { kind: 'homework', id: made.id }),
     });
@@ -431,6 +434,7 @@ export async function addCoachComment(
     await notify(owner.userId, {
       kind: 'lesson',
       title: '코치가 답을 남겼어요',
+      previewTitle: '코치가 답변을 남겼습니다.',
       body: text.slice(0, 60),
       link: orgOpenHref(orgId, 'p', 'noteId' in t ? 'notes' : 'homework', recordOf(t)),
     });
@@ -484,6 +488,8 @@ export async function addMyComment(
   ]);
   await notifyMany([org?.ownerId, note?.authorId, hw?.assignedById].filter((x): x is string => !!x), {
     kind: 'lesson',
+    group: true,
+    eventKey: `member:${owner.orgId}:${r.m.id}:${kind}`,
     title: kind === 'fix' ? '회원이 정정을 요청했어요' : kind === 'submit' ? '회원이 숙제 영상을 보냈어요' : '회원이 질문을 남겼어요',
     body: text.slice(0, 60),
     link: orgOpenHref(owner.orgId, 'c', 'inbox', { ...recordOf(t), member: r.m.id }),

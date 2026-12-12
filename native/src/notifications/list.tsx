@@ -1,4 +1,3 @@
-import { RADIUS, SURFACE, SPACE, TYPE } from '~/lib/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -8,35 +7,63 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { InboxItem } from '@/lib/notification-inbox';
-import type { Palette } from '~/lib/ui';
+import type { CenterFilter, CenterItem } from '@/lib/notification-center';
+import { useAppCoachLocale } from '~/lib/app-language';
+import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { SwipeRow } from '~/shell/swipe-row';
 import { inboxIcon, inboxKind, inboxSections, inboxTime } from './model';
+import { inboxCopy } from './inbox-copy';
 import { INBOX_WIDTH, InboxLink, InboxNotice, InboxTile } from './parts';
 import { inboxStore, useInbox } from './store';
+
+type Props = {
+  c: Palette;
+  onOpen: (n: CenterItem) => void;
+  onMenu: (n: CenterItem) => void;
+  onFilter: (f: CenterFilter) => void;
+  selected: string[] | null;
+  onSelect: (id: string) => void;
+  onBulk: (target: 'all' | 'read') => void;
+  footer?: ReactNode;
+};
 
 export function InboxList({
   c,
   onOpen,
+  onMenu,
+  onFilter,
+  selected,
+  onSelect,
+  onBulk,
   footer,
-  permissionNotice,
-}: {
-  c: Palette;
-  onOpen: (n: InboxItem) => void;
-  footer?: ReactNode;
-  permissionNotice?: ReactNode;
-}) {
-  const s = useInbox();
+}: Props) {
+  const s = useInbox(),
+    lang = useAppCoachLocale(),
+    t = inboxCopy(lang);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const sections = useMemo(() => inboxSections(s.items ?? [], now), [s.items, now]);
-  const busy = s.writing || s.checking;
+  const sections = useMemo(
+    () => inboxSections(s.page?.items ?? [], now, lang),
+    [s.page?.items, now, lang]
+  );
+  const busy = s.writing || !!s.pending || !s.ready;
+  const bin = s.filter === 'trash';
+  const unread = s.page ? s.page.total - s.page.readCount : 0;
+  const reload = () => void inboxStore.load();
+  const newer =
+    !s.loading &&
+    s.page?.total === 0 &&
+    (s.unread ?? 0) > 0 &&
+    (s.filter === 'all' || s.filter === 'unread');
+  const filters: CenterFilter[] = bin ? ['all', 'trash'] : ['all', 'unread', 'action'];
   return (
-    <SectionList<InboxItem, { title: string; data: InboxItem[] }>
+    <SectionList<CenterItem, { title: string; data: CenterItem[] }>
+      key={s.filter}
       sections={sections}
       keyExtractor={(n) => n.id}
       stickySectionHeadersEnabled={false}
@@ -47,8 +74,8 @@ export function InboxList({
       ]}
       refreshControl={
         <RefreshControl
-          refreshing={s.refreshing}
-          onRefresh={() => void inboxStore.load(true)}
+          refreshing={!!s.page && s.loading}
+          onRefresh={reload}
           tintColor={c.link}
         />
       }
@@ -60,152 +87,138 @@ export function InboxList({
           <View
             style={{
               flexDirection: 'row',
-              alignItems: 'center',
-              /* 줄바꿈 줄도 가운데 — '모두 읽음'이 사라지면 글만 남은 줄이 44 칸 맨 위로 붙어 '안 읽음'이 11pt 뛰었다 */
-              alignContent: 'center',
-              justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: 8,
-              minHeight: 44,
-              marginBottom: 10,
+              gap: 6,
+              paddingVertical: 6,
             }}
           >
-            <Text style={{ fontSize: 13, color: c.muted }}>
-              {s.writing ? (
-                '읽음 처리 중…'
-              ) : s.pending ? (
-                '읽음 확인 필요'
-              ) : s.unread == null ? (
-                '받은 알림'
-              ) : (
-                <>
-                  안 읽음{' '}
-                  <Text
-                    style={{
-                      color: c.link,
-                      fontSize: 16,
-                      fontWeight: '700',
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {s.unread}
-                  </Text>
-                </>
-              )}
-            </Text>
-            {(s.unread ?? 0) > 0 && !s.pending && s.before ? (
-              <InboxLink
-                label={s.writing ? '처리 중…' : '모두 읽음'}
-                disabled={busy || !s.ready || s.newer}
-                onPress={() => {
-                  if (s.before)
-                    void inboxStore.mark({ scope: 'all', before: s.before });
+            {filters.map((f) => (
+              <Press
+                key={f}
+                select
+                selected={f === s.filter}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: f === s.filter }}
+                disabled={s.writing}
+                onPress={() => onFilter(f)}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  borderRadius: 22,
+                  paddingHorizontal: 12,
+                  backgroundColor: s.filter === f ? c.skyTint : c.chip,
                 }}
-                c={c}
-              />
-            ) : null}
+              >
+                <Text
+                  style={{
+                    ...TYPE.buttonCompact,
+                    color: s.filter === f ? c.link : c.muted,
+                  }}
+                >
+                  {t[f]}
+                </Text>
+              </Press>
+            ))}
           </View>
-          {permissionNotice}
-          {s.items != null && s.error ? (
+          {bin ? (
+            <Text style={{ ...TYPE.sub, color: c.muted, marginTop: 8 }}>
+              {t.trashHelp}
+            </Text>
+          ) : (
+            <View style={styles.tools}>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ ...TYPE.sub, color: c.muted }}
+              >
+                {s.writing ? (
+                  t.saving
+                ) : selected ? (
+                  t.selected(selected.length)
+                ) : s.unread == null ? (
+                  ''
+                ) : (
+                  <>
+                    {t.unread}{' '}
+                    <Text
+                      style={{
+                        fontWeight: '700',
+                        fontSize: 16,
+                        color: c.link,
+                        fontVariant: ['tabular-nums'],
+                      }}
+                    >
+                      {s.unread}
+                    </Text>
+                  </>
+                )}
+              </Text>
+              {selected ? (
+                <>
+                  <InboxLink
+                    c={c}
+                    label={t.removeRead}
+                    onPress={() => onBulk('read')}
+                    disabled={busy || !s.page?.readCount}
+                  />
+                  <InboxLink
+                    c={c}
+                    label={t.removeAll}
+                    onPress={() => onBulk('all')}
+                    disabled={busy || !s.page?.total}
+                  />
+                </>
+              ) : unread > 0 ? (
+                <InboxLink
+                  c={c}
+                  label={s.filter === 'action' ? t.markFilter : t.markAll}
+                  disabled={busy}
+                  onPress={() => void inboxStore.change('read', 'all')}
+                />
+              ) : null}
+            </View>
+          )}
+          {s.page && s.error ? (
             <InboxNotice
-              text="새로 불러오지 못했어요. 이전 알림을 보여드려요."
-              action="다시 불러오기"
-              onPress={() => void inboxStore.load(true)}
               c={c}
-              busy={s.refreshing}
+              text={t.stale}
+              action={t.refresh}
+              onPress={reload}
+              busy={s.loading}
             />
           ) : null}
-          {s.pending && !s.writing ? (
+          {newer ? (
             <InboxNotice
-              text={s.readError ?? '읽음 처리 여부를 확인하지 못했어요.'}
-              action={s.checking ? '확인 중…' : '읽음 여부 확인'}
-              onPress={() => void inboxStore.verify()}
-              busy={busy}
               c={c}
-            />
-          ) : s.readError ? (
-            <InboxNotice
-              text={s.readError}
-              action="다시 시도"
-              onPress={() => void inboxStore.retry()}
-              busy={busy}
-              c={c}
-            />
-          ) : null}
-          {s.newer ? (
-            <InboxNotice
-              text="새 알림이 있어요."
-              action="새로 보기"
-              onPress={() => void inboxStore.load(true)}
-              busy={s.refreshing}
+              text={t.newer}
+              action={t.refresh}
+              onPress={reload}
               info
-              c={c}
             />
           ) : null}
         </>
       }
       ListEmptyComponent={
-        s.newer ? undefined : s.items == null && !s.error ? (
-          <View
-            accessibilityLabel="알림 불러오는 중"
-            accessibilityState={{ busy: true }}
-            style={{ ...SURFACE.card, backgroundColor: c.card, boxShadow: c.float }}
-          >
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={{ flexDirection: 'row', gap: 12 }}>
-                <View
-                  style={{
-                    width: 38,
-                    height: 40,
-                    borderRadius: 14,
-                    backgroundColor: c.page,
-                  }}
+        newer ? undefined : (
+          <View style={{ paddingVertical: 44, alignItems: 'center', gap: 16 }}>
+            {s.loading || s.writing ? (
+              <ActivityIndicator accessibilityLabel={t.fetching} color={c.link} />
+            ) : s.pending ? null : (
+              <>
+                <InboxTile
+                  name={s.error ? 'info' : bin ? 'trash2' : 'bell'}
+                  large
+                  c={c}
                 />
-                <View style={{ flex: 1, gap: 10 }}>
-                  <View
-                    style={{
-                      width: '40%',
-                      height: 9,
-                      borderRadius: 5,
-                      backgroundColor: c.page,
-                    }}
-                  />
-                  <View
-                    style={{ height: 12, borderRadius: 6, backgroundColor: c.page }}
-                  />
-                  <View
-                    style={{
-                      width: '70%',
-                      height: 12,
-                      borderRadius: 6,
-                      backgroundColor: c.page,
-                    }}
-                  />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={{ paddingVertical: 70, alignItems: 'center', gap: 16 }}>
-            <InboxTile name={s.error ? 'info' : 'bell'} large c={c} />
-            <Text
-              accessibilityRole={s.error ? 'alert' : 'header'}
-              style={{
-                color: c.ink,
-                fontSize: 18,
-                fontWeight: '700',
-                textAlign: 'center',
-              }}
-            >
-              {s.error ? '알림을 불러오지 못했어요' : '받은 알림이 없어요'}
-            </Text>
-            {s.error ? (
-              <InboxLink
-                label="다시 불러오기"
-                onPress={() => void inboxStore.load(true)}
-                c={c}
-              />
-            ) : null}
+                <Text
+                  accessibilityRole={s.error ? 'alert' : 'header'}
+                  style={{ color: c.ink, ...TYPE.card, textAlign: 'center' }}
+                >
+                  {s.error ? t.loadError : t.empty[s.filter]}
+                </Text>
+                {s.error ? <InboxLink label={t.retry} onPress={reload} c={c} /> : null}
+              </>
+            )}
           </View>
         )
       }
@@ -216,7 +229,7 @@ export function InboxList({
             color: c.muted,
             ...TYPE.sub,
             fontWeight: '600',
-            paddingTop: 20,
+            paddingTop: 16,
             paddingBottom: 10,
             paddingLeft: 4,
           }}
@@ -224,122 +237,207 @@ export function InboxList({
           {section.title}
         </Text>
       )}
-      renderItem={({ item: n, index, section }) => (
-        <View
-          style={{
-            backgroundColor: c.card,
-            paddingHorizontal: SPACE.pad,
-            borderTopLeftRadius: index === 0 ? RADIUS.card : 0,
-            borderTopRightRadius: index === 0 ? RADIUS.card : 0,
-            borderBottomLeftRadius: index === section.data.length - 1 ? RADIUS.card : 0,
-            borderBottomRightRadius: index === section.data.length - 1 ? RADIUS.card : 0,
-          }}
-        >
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={`${n.read ? '읽음' : '안 읽음'}, ${inboxKind(n.kind)}, ${n.title}`}
-            onPress={() => onOpen(n)}
+      renderItem={({ item: n, index, section }) => {
+        const checked = !!selected?.includes(n.id);
+        const time = inboxTime(n.at, now, lang),
+          kind = inboxKind(n.kind, lang);
+        const toggle = () => onSelect(n.id);
+        const change = () => void inboxStore.change(bin ? 'restore' : 'delete', [n.id]);
+        const face = (
+          <View
             style={{
-              paddingVertical: 17,
+              backgroundColor: checked ? c.skyTint : c.card,
+              paddingLeft: 14,
+              paddingRight: 6,
+              flexDirection: 'row',
+              alignItems: 'center',
               borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
               borderTopColor: c.line,
-              flexDirection: 'row',
-              alignItems: 'flex-start',
-              gap: 12,
             }}
           >
-            <InboxTile name={inboxIcon(n.kind)} c={c} />
-            <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 4,
-                }}
-              >
-                <Text style={{ color: c.muted, fontSize: 11 }}>
-                  {inboxKind(n.kind)}
-                </Text>
-                <Text
+            <Press
+              accessibilityRole={selected ? 'checkbox' : 'button'}
+              accessibilityState={selected ? { checked } : {}}
+              accessibilityLabel={[
+                n.read ? t.read : t.unread,
+                n.action ? t.action : null,
+                kind,
+                n.title,
+                n.body,
+                time,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+              onPress={selected ? toggle : () => onOpen(n)}
+              style={{
+                flex: 1,
+                paddingVertical: 16,
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                gap: 10,
+              }}
+            >
+              {selected ? (
+                <Icon
+                  name={checked ? 'circle-check' : 'circle'}
+                  size={23}
+                  color={checked ? c.link : c.muted}
+                />
+              ) : (
+                <InboxTile c={c} name={inboxIcon(n.kind)} />
+              )}
+              <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                <View
                   style={{
-                    color: c.muted,
-                    fontSize: 11,
-                    fontVariant: ['tabular-nums'],
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                    flexWrap: 'wrap',
                   }}
                 >
-                  {inboxTime(n.at, now)}
+                  {!n.read && !bin ? (
+                    <View
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 4,
+                        backgroundColor: c.link,
+                      }}
+                    />
+                  ) : null}
+                  <Text style={{ ...TYPE.sub, color: c.muted }}>{kind}</Text>
+                  {n.action && !bin ? (
+                    <Text style={{ ...TYPE.sub, fontWeight: '600', color: c.link }}>
+                      {t.action}
+                    </Text>
+                  ) : null}
+                  <Text
+                    style={{
+                      ...TYPE.sub,
+                      color: c.muted,
+                      fontVariant: ['tabular-nums'],
+                      marginLeft: 'auto',
+                    }}
+                  >
+                    {time}
+                  </Text>
+                </View>
+                <Text
+                  lineBreakStrategyIOS="hangul-word"
+                  style={{
+                    color: c.ink,
+                    fontSize: 16,
+                    lineHeight: 24,
+                    fontWeight: n.read ? '400' : '600',
+                  }}
+                >
+                  {n.title}
                 </Text>
+                {n.body ? (
+                  <Text
+                    lineBreakStrategyIOS="hangul-word"
+                    numberOfLines={2}
+                    style={{ ...TYPE.sub, color: c.muted }}
+                  >
+                    {n.body}
+                  </Text>
+                ) : null}
               </View>
-              <Text
-                lineBreakStrategyIOS="hangul-word"
+            </Press>
+            {selected ? null : bin ? (
+              <InboxLink label={t.restore} disabled={busy} c={c} onPress={change} />
+            ) : (
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={n.title + ', ' + t.more}
+                onPress={() => onMenu(n)}
                 style={{
-                  color: c.ink,
-                  fontSize: 16,
-                  lineHeight: 24,
-                  fontWeight: n.read ? '400' : '600',
+                  width: 44,
+                  minHeight: 44,
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
-                {n.title}
-              </Text>
-              {n.body ? (
-                <Text
-                  numberOfLines={2}
-                  lineBreakStrategyIOS="hangul-word"
-                  style={{ color: c.muted, fontSize: 13, lineHeight: 21 }}
-                >
-                  {n.body}
-                </Text>
-              ) : null}
-            </View>
-            <View style={{ width: 9, paddingTop: 5, alignItems: 'center', gap: 15 }}>
-              <View
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 4,
-                  backgroundColor: n.read ? 'transparent' : c.link,
-                }}
-              />
-              <Icon name="chevron-right" size={10} color={c.muted} />
-            </View>
-          </Press>
-        </View>
-      )}
+                <Icon name="ellipsis" size={21} color={c.muted} />
+              </Press>
+            )}
+          </View>
+        );
+        const first = index === 0 ? RADIUS.card : 0,
+          last = index === section.data.length - 1 ? RADIUS.card : 0;
+        return (
+          <View
+            style={{
+              borderTopLeftRadius: first,
+              borderTopRightRadius: first,
+              borderBottomLeftRadius: last,
+              borderBottomRightRadius: last,
+              overflow: 'hidden',
+            }}
+          >
+            {selected || busy || bin ? (
+              face
+            ) : (
+              <SwipeRow
+                actions={[{ label: t.remove, color: '#c8001a', onPress: change }]}
+              >
+                {face}
+              </SwipeRow>
+            )}
+          </View>
+        );
+      }}
       ListFooterComponent={
         <>
           {s.moreError ? (
-            <View style={{ marginTop: 10 }}>
-              <InboxNotice
-                text={s.moreError}
-                action="다시 불러오기"
-                onPress={() => void inboxStore.more()}
+            <InboxNotice
+              text={t.loadError}
+              action={t.retry}
+              onPress={() => void inboxStore.more()}
+              c={c}
+            />
+          ) : null}
+          {s.page?.next && !s.moreError ? (
+            <View style={{ alignItems: 'center', marginTop: 8 }}>
+              <InboxLink
                 c={c}
+                label={s.more ? t.fetching : t.moreRows}
+                disabled={s.more || s.loading || busy}
+                onPress={() => void inboxStore.more()}
               />
             </View>
           ) : null}
-          {s.next ? (
-            <Press
-              accessibilityRole="button"
-              disabled={s.more || s.refreshing}
-              onPress={() => void inboxStore.more()}
-              style={{
-                minHeight: 52,
-                justifyContent: 'center',
-                alignItems: 'center',
-                flexDirection: 'row',
-                gap: 8,
-              }}
-            >
-              {s.more ? <ActivityIndicator color={c.link} size="small" /> : null}
-              <Text style={{ color: c.link, fontSize: 13 }}>
-                {s.more ? '불러오는 중…' : '이전 알림 보기'}
-              </Text>
-            </Press>
+          {!bin && !selected ? (
+            <View style={styles.tools}>
+              <InboxLink
+                label={t.trash}
+                disabled={s.writing}
+                c={c}
+                onPress={() => onFilter('trash')}
+              />
+              <InboxLink
+                label={t.refresh}
+                disabled={s.loading || s.writing}
+                c={c}
+                onPress={reload}
+              />
+            </View>
           ) : null}
-          {s.items != null ? footer : null}
+          {s.filter === 'all' && !selected ? footer : null}
         </>
       }
     />
   );
 }
+const styles = StyleSheet.create({
+  tools: {
+    flexDirection: 'row',
+    minHeight: 44,
+    alignItems: 'center',
+    alignContent: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+});

@@ -12,6 +12,8 @@ import {
 } from '@/lib/calendar-event';
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc } from '~/lib/rpc';
+import { appCoachLocale } from '~/lib/app-language';
+import { getPermissionsAsync } from 'expo-notifications';
 import { cacheEpoch, loadJson, saveJson } from '~/lib/store';
 import { usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
@@ -70,6 +72,7 @@ const markArmed = async (id: string, on: boolean, epoch: number) => {
 const alarms = createEventAlarmQueue({
   epoch: cacheEpoch,
   now: Date.now,
+  locale: appCoachLocale,
   cancel: (id) => BullpenNative.cancelAlarm(`event-${id}`),
   schedule: (id, at, title, body) =>
     BullpenNative.scheduleAlarm(`event-${id}`, at, title, body),
@@ -158,7 +161,15 @@ export function reloadEvents(): Promise<void> {
       if (epoch !== cacheEpoch() || from !== version) return;
       for (const id of alarmIdsToRemove(armed, r.events, r.complete ?? r.events.length < 3000))
         cancelEventAlarm(id);
-      for (const e of r.events) if (e.owner === undefined) syncAlarm(e);
+      // Background refresh may remove obsolete alarms. Only an explicit save or
+      // the notifications screen may trigger the first iOS permission request.
+      const perm = await getPermissionsAsync().catch(() => null);
+      if (epoch !== cacheEpoch() || from !== version) return;
+      for (const e of r.events) {
+        if (e.owner !== undefined) continue;
+        if (e.remindMin !== null && (!perm || perm.status === 'undetermined')) continue;
+        syncAlarm(e);
+      }
     })
     .catch(() => undefined)
     .finally(() => {

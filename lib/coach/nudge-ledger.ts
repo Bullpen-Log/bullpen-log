@@ -106,7 +106,12 @@ export async function sentTimes(db: Db, userId: string, since: Date, shadow = fa
     },
     select: { sentAt: true },
   });
-  return rows.flatMap((r) => (r.sentAt ? [r.sentAt] : []));
+  // A reminder sent by the inbox uses the same allowance even if the user later deletes it.
+  const habits = await db.notification.findMany({
+    where: { userId, eventKey: { startsWith: 'habit:' }, createdAt: { gte: since } },
+    select: { createdAt: true },
+  });
+  return [...rows.flatMap((r) => (r.sentAt ? [r.sentAt] : [])), ...habits.map((r) => r.createdAt)];
 }
 
 /** 그 현지 날짜(그 시간대)에 이미 간 기존 코치 알림(목표 · 다시 재기 · 통증)이 있나 — 있으면 새 행동 알림을 더 밀어 넣지 않는다(설계 2절) */

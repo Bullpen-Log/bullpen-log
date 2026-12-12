@@ -6,6 +6,7 @@ import { Wordmark } from '~/shell/wordmark';
 import { MenuButton } from '~/shell/menu-button';
 import { Icon } from '~/shell/icon';
 import { usePalette } from '~/lib/ui';
+import { onInboxChange } from '~/notifications/client';
 import { rpc } from '~/lib/rpc';
 import { useSpace } from '~/org/space-store';
 
@@ -32,9 +33,11 @@ export function CoachHeader({ onNotice }: { onNotice: () => void }) {
       refresh();
 
       const sub = AppState.addEventListener('change', refresh);
+      const stop = onInboxChange(refresh);
       const timer = setInterval(refresh, 30000);
       return () => {
         live = false;
+        stop();
         clearInterval(timer);
         sub.remove();
       };
