@@ -11,7 +11,8 @@ import type { SentAttach } from '~/coach/attach-model';
  * - 보낸 마디의 답은 보낸 대화로만 돌아간다(그새 다른 대화를 열었으면 그 대화에 '새 답' 표시만).
  */
 export type ThreadKey = string;
-export type Pending = { requestId: string; text: string; state: 'sending' | 'failed' };
+/** at — 보내기를 처음 누른 때(COACH-DM-1212 날짜 줄, 보내는 중 · 못 보냄 줄에만 — 다시 보내도 그대로, 저장되면 서버 시각으로 바뀐다) */
+export type Pending = { requestId: string; text: string; state: 'sending' | 'failed'; at?: string };
 
 /** attach — 그 보내기에 실은 자료(R2): 다시 보내기는 늘 이것만 싣는다(같은 보내기 번호에 다른 자료를 싣지 않는다) */
 type Send = Pending & { key: ThreadKey; attach: SentAttach | null };
@@ -135,7 +136,7 @@ function makeStore() {
     /** 보내기 시작 — 글은 쓰던 칸에서 빠져 '보내는 중'으로 그 대화 밑에 남는다 */
     startSend(k: ThreadKey, text: string, attach: SentAttach | null = null): { requestId: string; newThread: boolean } {
       const requestId = newEventId();
-      sends.set(requestId, { requestId, key: k, text, state: 'sending', attach });
+      sends.set(requestId, { requestId, key: k, text, state: 'sending', attach, at: new Date().toISOString() });
       drafts.delete(k);
       draftAt.delete(k);
       changed();
@@ -158,7 +159,7 @@ function makeStore() {
       changed();
     },
     pending: (k: ThreadKey): Pending[] =>
-      [...sends.values()].filter((s) => s.key === k).map(({ requestId, text, state }) => ({ requestId, text, state })),
+      [...sends.values()].filter((s) => s.key === k).map(({ requestId, text, state, at }) => ({ requestId, text, state, at })),
     /** [다시 보내기] — 같은 보내기 번호로(서버가 이미 저장했으면 AI 를 다시 부르지 않는다). 실패한 것만 */
     /* 그 보내기 줄의 대화 · 글 · 자료를 그대로 돌려준다 — 부르는 쪽이 지금 열린 대화나 다른 글로 바꿔 보내지 않게(R2) */
     /**

@@ -6,7 +6,8 @@ import { useAppCoachLocale } from '~/lib/app-language';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
 import { CoachGlassButton, CoachGlassPair } from './coach-glass';
-import { CoachMark } from './coach-mark';
+import { DM, headerLines } from './chat-edges';
+import { CoachAvatarView } from './chat-veil';
 import { coachCopy } from './i18n';
 
 /**
@@ -14,6 +15,8 @@ import { coachCopy } from './i18n';
  * 제목은 글(단추 아님): 초안은 지금 코치 이름, 저장된 대화는 그 제목. 두 줄까지 보이고, 화면 읽기는 제목 전체를 읽는다.
  * 새 대화 · 코치 설정 · 이름 바꾸기 · 지우기는 [⋯] 안(부르는 쪽 overflowMenu). 낮은 창이면 '크게 보기' 동작을 함께 읽어 준다.
  * 2026-12-11: 저장된 대화는 제목 밑에 지금 코치 이름(낮은 창은 짧은 이름) — 화면 읽기는 제목과 함께 전체 이름을 한 번 읽는다. 코치를 모르면 그리지 않는다.
+ * COACH-DM-1212: DM 처럼 지금 코치가 첫 줄(둥근 얼굴 32pt — 기본 코치는 S), 메인 · 주제 제목은 밑줄. 초안의 제목이 곧 코치 이름이면 다시 쓰지 않는다.
+ * 코치를 바꾸면 바로 그 코치로(부르는 쪽이 지금 코치를 넘긴다). 코치를 모르면 중립 얼굴에 제목만. 화면 읽기 이름 · 단추 · 손잡이는 그대로.
  */
 export function ThreadHeader({
   c,
@@ -51,8 +54,7 @@ export function ThreadHeader({
   const locale = useAppCoachLocale();
   const t = coachCopy(locale);
   const name = coach ? coachName(coach, locale) : null;
-  /* 초안의 제목이 곧 코치 이름이면 밑줄을 다시 쓰지 않는다 */
-  const sub = !isDraft && name ? (expanded ? name.full : name.short) : null;
+  const lines = headerLines({ coach, title, isDraft, main, locale });
   const label = isDraft ? `${name && title === name.full ? name.a11y : title}${t.headerNewChatMark}` : name ? t.headerTitleA11y(title, name.a11y) : title;
   return (
     <View
@@ -64,22 +66,22 @@ export function ThreadHeader({
     >
       <CoachGlassButton c={c} icon="menu" label={t.headerList} onPress={onList} pressRef={listRef} />
       <View style={st.title}>
-        {isDraft && <CoachMark size={20} />}
+        <CoachAvatarView avatar={lines.avatar} size={DM.headerAvatar} c={c} />
         <View style={st.titleStack}>
           <Text
             ref={titleRef}
             accessibilityRole="header"
             accessibilityLabel={label}
-            numberOfLines={sub ? 1 : 2}
+            numberOfLines={lines.secondary ? 1 : 2}
             lineBreakStrategyIOS="hangul-word"
             ellipsizeMode="tail"
             style={[st.titleText, { color: c.ink }]}
           >
-            {title}
+            {lines.primary}
           </Text>
-          {sub ? (
+          {lines.secondary ? (
             <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={[st.coachText, { color: c.muted }]}>
-              {sub}
+              {lines.secondary}
             </Text>
           ) : null}
         </View>
