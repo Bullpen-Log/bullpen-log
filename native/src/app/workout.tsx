@@ -950,6 +950,8 @@ function Run({
     setPad(true);
     padFresh.current = true;
   };
+  /* 남긴 세트 칸 누름 — 줄마다 그 세트 · 칸을 고친다(그리는 동안 만들기만, 부르는 것은 누를 때) */
+  const editOf = (x: ShownSet, which: 'weight' | 'count') => () => startEdit(x, which);
   const tapWeight = () => tapCell('weight');
   const tapCount = () => tapCell('count');
 
@@ -1640,10 +1642,21 @@ function Run({
   const padWhat =
     activeField === 'weight' ? `${kgLabel(contract, alt ? 'mass' : loadDraft.variant)} ${wUnit}` : ex.isHold ? timeLabel : '횟수';
   const padRow = editIndex >= 0 ? editIndex + 1 : mine.length + 1;
+  /* 세트 번호를 잇는 세로 줄 — 줄(밑의 여유 · 지난번 칩까지) 전체에 긋고, 첫 줄은 번호 가운데(center)부터 · 마지막 줄은 번호 가운데까지 */
+  const rowCount = (nowRow != null ? nowRow + 1 : mine.length) + nextRows.length;
+  const railOf = (i: number, center: number) =>
+    rowCount < 2 ? null : (
+      <View
+        pointerEvents="none"
+        style={[s.railLine, { backgroundColor: c.line }, i === 0 ? { top: center } : null, i === rowCount - 1 ? { bottom: undefined, height: center } : null]}
+      />
+    );
   const padOpen = pad && !noInput;
-  /* 값 칸 — 고르면 하늘색 테두리와 옅은 빛(숫자판이 이 칸에 적는다) */
-  const pillLook = (on: boolean) =>
-    on ? { borderWidth: 2, borderColor: c.sky, backgroundColor: c.page, boxShadow: `0 0 0 4px ${withAlpha(c.sky, 0.18)}` } : { borderWidth: 1, borderColor: c.line, backgroundColor: c.page };
+  /* 지금 · 고치는 세트의 값 칸 — 고르면 하늘색 테두리와 옅은 빛(숫자판이 이 칸에 적는다) */
+  const boxLook = (on: boolean) =>
+    on
+      ? { borderWidth: 2, borderColor: c.sky, backgroundColor: c.page, boxShadow: `0 0 0 4px ${withAlpha(c.sky, 0.18)}` }
+      : { borderWidth: 1, borderColor: c.lineStrong, backgroundColor: c.page };
   const activeRow = padOpen ? (editIndex >= 0 ? editIndex : mine.length) : null;
   /* 판이 올라오면 스크롤 칸이 줄어든다 — 그 줄어든 높이(onLayout)를 받은 뒤에 연 줄을 판 위로 맞춘다. 높이가 안 바뀌면(이미 열린 판) 바로 */
   const reveal = useRef<number | null>(null);
@@ -1839,8 +1852,9 @@ function Run({
 
 
           {/*
-            세트 표(2026-12-12 김민 — 칸에서 바로 적고 고친다): 남긴 세트(✓ · 값을 누르면 그 값만 고침 · 끝의 휴지통), 지금 세트(값 칸이 곧 입력,
-            밑에 지난번 넣기), 남은 세트(흐린 목표), 끝에 '세트 추가'. 표 머리 없이 값에 단위를 붙여 읽히게(앱의 '80kg × 8회' 글꼴 그대로).
+            세트 표(2026-12-12 김민 — 유명 기록 앱과 견줘): 모든 줄이 같은 자리에 무게 칸 · 횟수 칸을 두어 값이 세로로 맞는다(Hevy · Strong · Fitbod ·
+            Alpha Progression 공통). 상태는 칸 모양으로 — 남긴 세트는 채운 칸(누르면 그 값만 고침 · 끝에 휴지통), 지금 세트는 이름표 달린 테두리 칸
+            (누르면 숫자판), 남은 세트는 옅은 테두리 칸. 세트 번호는 세로 줄로 잇는다(Fitbod). 끝에 '세트 추가'.
           */}
           <View
             onLayout={(e) => {
@@ -1862,93 +1876,71 @@ function Run({
               const lt = setLoadText(x, contract, wUnit);
               const kgText = kgCellText(x);
               const nText = numText(x.holdSeconds ?? x.reps);
+              const extras = record?.setNo === x.setNo || x.rir != null || x.held || x.pending || lt.detail || lt.excludedKg != null;
               return (
-                <View
-                  key={x.setNo}
-                  onLayout={(e) => rowBox.current.set(i, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
-                  style={fixingThis ? { backgroundColor: c.action + '1a' } : null}
-                >
-                  {i > 0 || warmText ? <View style={[s.sep, { backgroundColor: c.line }]} /> : null}
+                <View key={x.setNo} onLayout={(e) => rowBox.current.set(i, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}>
+                  {railOf(i, 30)}
                   <View style={s.row}>
-                    <View accessible accessibilityLabel={`${i + 1}세트 끝냄`} style={[s.setNo, { backgroundColor: c.ok + '2e' }]}>
-                      <Icon name="check" size={15} color={c.ok} strokeWidth={3} />
+                    <View style={s.rail}>
+                      <View accessible accessibilityLabel={`${i + 1}세트 끝냄`} style={[s.setNo, { backgroundColor: c.ok }]}>
+                        <Icon name="check" size={15} color={c.page} strokeWidth={3.2} />
+                      </View>
                     </View>
-                    <View style={s.rowMain}>
-                      {noInput ? (
-                        <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
+                    {noInput ? (
+                      <View style={[s.box, s.boxDone, { backgroundColor: withAlpha(c.ok, 0.1) }]}>
+                        <Text numberOfLines={1} style={[s.boxNum, { color: c.ink }]}>
                           {x.holdSeconds != null ? formatSeconds(x.holdSeconds) : `${x.reps}회`}
                         </Text>
-                      ) : fixingThis ? (
-                        <View style={s.pills}>
-                          {fields.map((f, k) => (
-                            <Fragment key={f.key}>
-                              {k > 0 ? <Text style={[s.times, { color: c.muted }]}>×</Text> : null}
-                              <Press
-                                onPress={() => startEdit(x, f.key)}
-                                accessibilityRole="button"
-                                accessibilityLabel={`${i + 1}세트 ${f.label} ${f.value || '비어 있음'} 고치는 중`}
-                                style={[s.valPill, f.key === 'weight' ? s.pillKg : s.pillN, pillLook(padOpen && activeField === f.key)]}
-                              >
-                                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.pillNum, { color: c.ink }]}>
-                                  {f.value || '—'}
-                                  <Text style={[s.unit, { color: c.muted }]}> {f.unit}</Text>
-                                </Text>
-                              </Press>
-                            </Fragment>
-                          ))}
-                        </View>
-                      ) : (
-                        <View style={s.valueLine}>
-                          {/* 무게 없이 한 세트(맨몸 · 덧단 무게 선택)는 무게 칸을 비우지 않고 뺀다 */}
-                          {kgShown && kgText !== '—' ? (
-                            <>
-                              <Press onPress={() => startEdit(x, 'weight')} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 무게 ${kgText}${wUnit} 고치기`} hitSlop={8}>
-                                <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
-                                  {kgText}
-                                  {kgText !== '—' && !kgText.includes('·') ? <Text style={[s.unit, { color: c.muted }]}>{wUnit}</Text> : null}
-                                </Text>
-                              </Press>
-                              <Text style={[s.times, { color: c.muted }]}>×</Text>
-                            </>
-                          ) : null}
-                          <Press onPress={() => startEdit(x, 'count')} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 ${ex.isHold ? timeLabel : '횟수'} ${nText}${countLabel} 고치기`} hitSlop={8}>
-                            <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
-                              {nText}
-                              <Text style={[s.unit, { color: c.muted }]}>{countLabel}</Text>
+                      </View>
+                    ) : (
+                      fields.map((f) => {
+                        const on = fixingThis && padOpen && activeField === f.key;
+                        const v = fixingThis ? f.value : f.key === 'weight' ? (kgText === '—' ? '' : kgText) : nText;
+                        return (
+                          <Press
+                            key={f.key}
+                            onPress={editOf(x, f.key)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${i + 1}세트 ${f.label} ${v || '없음'}${v && !v.includes('·') ? f.unit : ''} 고치기`}
+                            style={[s.box, fixingThis ? boxLook(on) : [s.boxDone, { backgroundColor: withAlpha(c.ok, 0.1) }]]}
+                          >
+                            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.boxNum, { color: v ? c.ink : withAlpha(c.muted, 0.5) }]}>
+                              {v || '—'}
+                              {v && !v.includes('·') ? <Text style={[s.unit, { color: c.muted }]}> {f.unit}</Text> : null}
                             </Text>
                           </Press>
-                        </View>
-                      )}
-                      {record?.setNo === x.setNo || x.rir != null || x.held || x.pending || lt.detail || lt.excludedKg != null ? (
-                        <View style={s.badges}>
-                          {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
-                          {x.rir != null ? <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text> : null}
-                          {x.held ? (
-                            <View accessibilityLabel="확인이 필요한 세트" style={s.badgeIcon}>
-                              <SymbolView name="exclamationmark.triangle" size={11} tintColor={c.danger} />
-                              <Text style={[s.tinyBold, { color: c.danger }]}>확인</Text>
-                            </View>
-                          ) : x.pending ? (
-                            <View accessibilityLabel="아직 서버에 안 간 세트" style={s.badgeIcon}>
-                              <SymbolView name="icloud.slash" size={11} tintColor={c.warn} />
-                              <Text style={[s.tinyBold, { color: c.warn }]}>대기</Text>
-                            </View>
-                          ) : null}
-                          {lt.detail ? (
-                            <Text numberOfLines={2} style={[s.tiny, { color: c.muted, flexShrink: 1 }]}>
-                              {lt.detail}
-                            </Text>
-                          ) : null}
-                          {lt.excludedKg != null ? (
-                            <Text style={[s.tiny, { color: c.muted, flexShrink: 1 }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
-                          ) : null}
-                        </View>
-                      ) : null}
-                    </View>
-                    <Press onPress={() => void trashSet(x, i + 1)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 지우기`} style={s.trashBtn}>
-                      <Icon name="trash2" size={18} color={withAlpha(c.muted, 0.8)} />
+                        );
+                      })
+                    )}
+                    <Press onPress={() => void trashSet(x, i + 1)} accessibilityRole="button" accessibilityLabel={`${i + 1}세트 지우기`} style={s.endBtn}>
+                      <Icon name="trash2" size={17} color={withAlpha(c.muted, 0.75)} />
                     </Press>
                   </View>
+                  {extras ? (
+                    <View style={s.extras}>
+                      {record?.setNo === x.setNo ? <Text style={[s.badge, { backgroundColor: c.action, color: c.onAction }]}>새 최고</Text> : null}
+                      {x.rir != null ? <Text style={[s.badge, { backgroundColor: c.chip, color: c.muted }]}>여유 {x.rir >= 4 ? '4+' : x.rir}</Text> : null}
+                      {x.held ? (
+                        <View accessibilityLabel="확인이 필요한 세트" style={s.badgeIcon}>
+                          <SymbolView name="exclamationmark.triangle" size={11} tintColor={c.danger} />
+                          <Text style={[s.tinyBold, { color: c.danger }]}>확인</Text>
+                        </View>
+                      ) : x.pending ? (
+                        <View accessibilityLabel="아직 서버에 안 간 세트" style={s.badgeIcon}>
+                          <SymbolView name="icloud.slash" size={11} tintColor={c.warn} />
+                          <Text style={[s.tinyBold, { color: c.warn }]}>대기</Text>
+                        </View>
+                      ) : null}
+                      {lt.detail ? (
+                        <Text numberOfLines={2} style={[s.tiny, { color: c.muted, flexShrink: 1 }]}>
+                          {lt.detail}
+                        </Text>
+                      ) : null}
+                      {lt.excludedKg != null ? (
+                        <Text style={[s.tiny, { color: c.muted, flexShrink: 1 }]}>기록된 무게 {formatWeight(lt.excludedKg, wUnit)} · 이 운동은 무게 없이 기록해 계산에서 뺐어요</Text>
+                      ) : null}
+                    </View>
+                  ) : null}
                   {/*
                     EX-LOAD01 — 붙든 세트: 서버가 받지 않았거나 저장했다는 확인이 없다. 지우지 않고 까닭을 보이고, [고치기](다시 담으면 다시 보냄) ·
                     [버리기](폰에서만 뺀다, 묻고 나서). 계정을 모르는 세트는 고치면 지금 계정 것이 되므로 버리기만.
@@ -1977,79 +1969,99 @@ function Run({
               const pt = prevShort(i);
               const addedRow = planned != null && i >= planned && (added.get(ex.id) ?? 0) > 0;
               return (
-                <View
-                  key={`now${i}`}
-                  onLayout={(e) => rowBox.current.set(i, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}
-                  style={live ? { backgroundColor: c.sky + '14' } : null}
-                >
-                  {mine.length > 0 || warmText ? <View style={[s.sep, { backgroundColor: c.line }]} /> : null}
-                  <View style={[s.row, noInput ? null : s.rowLive]}>
-                    <View style={[s.setNo, noInput ? null : s.setNoLive, { backgroundColor: live ? c.action : c.chip }]}>
-                      <Text style={[s.noText, { color: live ? c.onAction : c.muted }]}>{i + 1}</Text>
+                <View key={`now${i}`} onLayout={(e) => rowBox.current.set(i, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height })}>
+                  {railOf(i, noInput ? 30 : 35)}
+                  <View style={s.row}>
+                    <View style={s.rail}>
+                      <View style={[s.setNo, { backgroundColor: live ? c.action : c.chip }]}>
+                        <Text style={[s.noText, { color: live ? c.onAction : c.muted }]}>{i + 1}</Text>
+                      </View>
                     </View>
-                    <View style={s.rowMain}>
-                      {noInput ? (
-                        <Text numberOfLines={1} style={[s.setLine, { color: c.ink }]}>
+                    {noInput ? (
+                      <View style={[s.box, boxLook(false)]}>
+                        <Text numberOfLines={1} style={[s.boxNum, { color: c.ink }]}>
                           {plannedText}
                         </Text>
-                      ) : (
-                        <View style={s.pills}>
-                          {fields.map((f, k) => {
-                            const on = padOpen && live && activeField === f.key;
-                            const v = f.key === 'weight' ? liveW : liveC;
-                            return (
-                              <Fragment key={f.key}>
-                                {k > 0 ? <Text style={[s.times, { color: c.muted }]}>×</Text> : null}
-                                <Press
-                                  onPress={f.key === 'weight' ? tapWeight : tapCount}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`${i + 1}세트 ${f.label} ${v || '비어 있음'}${!v && f.hint ? `, 권장 ${f.hint}` : ''}`}
-                                  style={[s.valPill, f.key === 'weight' ? s.pillKg : s.pillN, pillLook(on)]}
-                                >
-                                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.pillNum, { color: v === '' ? withAlpha(c.muted, 0.55) : c.ink }]}>
-                                    {v === '' ? (f.hint ?? '—') : v}
-                                    <Text style={[s.unit, { color: c.muted }]}> {f.unit}</Text>
-                                  </Text>
-                                </Press>
-                              </Fragment>
-                            );
-                          })}
-                        </View>
-                      )}
-                      {/* 지난번 같은 세트 — 누르면 그 값 그대로(Hevy 의 PREVIOUS 처럼) */}
-                      {!noInput && pt && p ? (
-                        <Press onPress={() => fillPrev(p)} accessibilityRole="button" accessibilityLabel={`지난번 ${pt} 그대로 넣기`} hitSlop={6} style={[s.prevChip, { backgroundColor: c.chip }]}>
-                          <Icon name="history" size={13} color={c.link} />
-                          <Text style={[s.prevText, { color: c.link }]}>
-                            지난번 {kgShown && p.weightKg != null ? `${formatWeight(p.weightKg, wUnit)} × ` : ''}
-                            {numText(ex.isHold ? p.holdSeconds : p.reps)}
-                            {countLabel}
-                          </Text>
+                      </View>
+                    ) : (
+                      fields.map((f) => {
+                        const on = padOpen && live && activeField === f.key;
+                        const v = f.key === 'weight' ? liveW : liveC;
+                        return (
+                          <Press
+                            key={f.key}
+                            onPress={f.key === 'weight' ? tapWeight : tapCount}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${i + 1}세트 ${f.label} ${v || '비어 있음'}${!v && f.hint ? `, 권장 ${f.hint}` : ''}`}
+                            style={[s.box, s.boxLive, boxLook(on)]}
+                          >
+                            {/* 칸 이름표 — 무게는 계약이 말하는 이름('무게(봉 포함)' · '무게(한 손 · 한 개)' …) */}
+                            <Text numberOfLines={1} style={[s.boxLabel, { color: on ? c.link : c.muted }]}>
+                              {f.label}
+                            </Text>
+                            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[s.boxNum, { color: v === '' ? withAlpha(c.muted, 0.55) : c.ink }]}>
+                              {v === '' ? (f.hint ?? '—') : v}
+                              <Text style={[s.unit, { color: c.muted }]}> {f.unit}</Text>
+                            </Text>
+                          </Press>
+                        );
+                      })
+                    )}
+                    <View style={s.endBtn}>
+                      {/* 표 끝 '세트 추가'로 붙인 줄은 남기기 전이면 뺄 수 있다 */}
+                      {addedRow && live ? (
+                        <Press onPress={removeAdded} accessibilityRole="button" accessibilityLabel="더한 세트 빼기" style={s.endBtn}>
+                          <Icon name="x" size={17} color={c.muted} />
                         </Press>
                       ) : null}
                     </View>
-                    {/* 표 끝 '세트 추가'로 붙인 줄은 남기기 전이면 뺄 수 있다 */}
-                    {addedRow && live ? (
-                      <Press onPress={removeAdded} accessibilityRole="button" accessibilityLabel="더한 세트 빼기" style={s.trashBtn}>
-                        <Icon name="x" size={17} color={c.muted} />
-                      </Press>
-                    ) : null}
                   </View>
+                  {/* 지난번 같은 세트 — 누르면 그 값 그대로(Hevy 의 PREVIOUS 처럼) */}
+                  {!noInput && pt && p ? (
+                    <View style={s.extras}>
+                      <Press onPress={() => fillPrev(p)} accessibilityRole="button" accessibilityLabel={`지난번 ${pt} 그대로 넣기`} hitSlop={6} style={[s.prevChip, { backgroundColor: c.chip }]}>
+                        <Icon name="history" size={13} color={c.link} />
+                        <Text style={[s.prevText, { color: c.link }]}>
+                          지난번 {kgShown && p.weightKg != null ? `${formatWeight(p.weightKg, wUnit)} × ` : ''}
+                          {numText(ex.isHold ? p.holdSeconds : p.reps)}
+                          {countLabel}
+                        </Text>
+                      </Press>
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
             {nextRows.map((r) => (
-              <View key={`n${r.i}`}>
-                <View style={[s.sep, { backgroundColor: c.line }]} />
-                <View style={s.row}>
-                  <View style={[s.setNo, { backgroundColor: c.chip }]}>
+              <View key={`n${r.i}`} style={s.row}>
+                {railOf(r.i, 30)}
+                <View style={s.rail}>
+                  <View style={[s.setNo, { backgroundColor: c.card, borderWidth: 1.5, borderColor: c.lineStrong }]}>
                     <Text style={[s.noText, { color: c.muted }]}>{r.i + 1}</Text>
                   </View>
-                  <Text numberOfLines={1} style={[s.setLine, s.rowMain, { color: withAlpha(c.muted, 0.6) }]}>
-                    {noInput ? r.n : `${kgShown && r.kg ? `${r.kg}${wUnit} × ` : ''}${r.n || '—'}${countLabel}`}
-                  </Text>
+                </View>
+                {noInput ? (
+                  <View style={[s.box, s.boxNext, { borderColor: c.line }]}>
+                    <Text numberOfLines={1} style={[s.boxNum, { color: withAlpha(c.muted, 0.6) }]}>
+                      {r.n}
+                    </Text>
+                  </View>
+                ) : (
+                  fields.map((f) => {
+                    const v = f.key === 'weight' ? r.kg : r.n;
+                    return (
+                      <View key={f.key} style={[s.box, s.boxNext, { borderColor: c.line }]}>
+                        <Text numberOfLines={1} style={[s.boxNum, { color: withAlpha(c.muted, 0.6) }]}>
+                          {v || '—'}
+                          {v ? <Text style={[s.unit, { color: withAlpha(c.muted, 0.6) }]}> {f.unit}</Text> : null}
+                        </Text>
+                      </View>
+                    );
+                  })
+                )}
+                <View style={s.endBtn}>
                   {r.added ? (
-                    <Press onPress={removeAdded} accessibilityRole="button" accessibilityLabel="더한 세트 빼기" style={s.trashBtn}>
+                    <Press onPress={removeAdded} accessibilityRole="button" accessibilityLabel="더한 세트 빼기" style={s.endBtn}>
                       <Icon name="x" size={17} color={c.muted} />
                     </Press>
                   ) : null}
@@ -2057,8 +2069,12 @@ function Run({
               </View>
             ))}
             {planned != null ? (
-              <Press onPress={addSet} accessibilityRole="button" style={[s.moreRow, { borderTopColor: c.line }]}>
-                <Icon name="plus" size={16} color={c.link} strokeWidth={2.6} />
+              <Press onPress={addSet} accessibilityRole="button" style={s.addRow}>
+                <View style={s.rail}>
+                  <View style={[s.setNo, { borderWidth: 1.5, borderColor: c.link, borderStyle: 'dashed' }]}>
+                    <Icon name="plus" size={15} color={c.link} strokeWidth={2.6} />
+                  </View>
+                </View>
                 <Text style={[s.bodyBold, { color: c.link }]}>세트 추가</Text>
               </Press>
             ) : null}
@@ -2441,25 +2457,24 @@ const s = StyleSheet.create({
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   textBtn: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   formBox: { ...SURFACE.inset, marginTop: 8 },
-  setList: { borderRadius: 20, overflow: 'hidden' },
-  sep: { height: StyleSheet.hairlineWidth, marginLeft: 58 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingLeft: 16, paddingRight: 6, paddingVertical: 8 },
-  rowMain: { flex: 1, minWidth: 0, gap: 6 },
-  /* 지금 줄 — 번호를 값 칸 높이에 맞춰 위에 붙인다(밑의 지난번 칩까지 두 줄이라 가운데면 칸과 어긋났다) */
-  rowLive: { alignItems: 'flex-start', paddingVertical: 12 },
-  setNoLive: { marginTop: 9 },
+  setList: { borderRadius: 20, overflow: 'hidden', paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 14, paddingRight: 4, paddingVertical: 6 },
+  /* 세트 번호 자리 — 위아래로 세로 줄을 이어 번호를 하나의 흐름으로(Fitbod) */
+  rail: { width: 30, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', marginRight: 4 },
+  railLine: { position: 'absolute', left: 28, top: 0, bottom: 0, width: 2, borderRadius: 1 },
   noText: { fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  valueLine: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
-  unit: { fontSize: 14, fontWeight: '600', letterSpacing: 0 },
-  times: { fontSize: 15, fontWeight: '700' },
-  pills: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  valPill: { height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  pillKg: { minWidth: 104 },
-  pillN: { minWidth: 84 },
-  pillNum: { fontSize: 22, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  prevChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15 },
+  box: { flex: 1, minWidth: 0, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  boxDone: { borderWidth: 0 },
+  boxLive: { height: 58, gap: 1 },
+  boxNext: { borderWidth: 1, borderStyle: 'dashed', backgroundColor: 'transparent' },
+  boxLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0 },
+  boxNum: { fontSize: 20, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  unit: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
+  endBtn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  extras: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingLeft: 56, paddingRight: 48, marginTop: -2, paddingBottom: 6 },
+  prevChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15 },
   prevText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  trashBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingLeft: 14, paddingRight: 16 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   badgeIcon: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   padHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -2470,7 +2485,7 @@ const s = StyleSheet.create({
   setNo: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   /* 세트 줄의 첫 줄(무게 × 횟수) — 밑에 밴드 · 기구 이름 줄이 붙을 수 있어 세로 칸 안에 둔다 */
   setLine: { fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  held: { paddingLeft: 58, paddingRight: 8, paddingBottom: 8, gap: 2 },
+  held: { marginLeft: 56, marginRight: 12, marginBottom: 8, padding: 10, borderRadius: 12, gap: 2 },
   badge: { fontSize: 11, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
   bottom: { paddingHorizontal: 12, paddingTop: 8, gap: 10 },
   error: { fontSize: 13, textAlign: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, overflow: 'hidden' },
