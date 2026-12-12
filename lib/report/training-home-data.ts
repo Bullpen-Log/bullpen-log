@@ -9,9 +9,8 @@ import { activeProgram, buildProgramDay, hasFinishedBasics, programTodayOf } fro
 import { ageFromBirthDate } from '@/lib/profile';
 import { loadArmcareToday, type UserForArmcare } from '@/lib/armcare/today';
 import { ARMCARE_KIND_TEXT } from '@/lib/armcare/routine';
-import { ARMCARE_AREAS } from '@/lib/armcare/anatomy';
-import { loadArmcareCoverage } from '@/lib/armcare/coverage-load';
-import { visibleExercises } from '@/lib/library-cache';
+
+
 import { loadMechanicsProgram } from '@/lib/mechanics/load';
 import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, foldSession, type DrillThrowNote } from '@/lib/mechanics/program';
@@ -46,7 +45,6 @@ export type TrainingCard = {
   /** 오른쪽 단추 — 없으면 › (카드를 누르면 그 앱) */
   action: CardAction | null;
   /** 암케어 — 내 팔 지도의 '2주째 안 한 곳' 한 줄(누르면 부위별 보강) */
-  gap?: { text: string; href: string } | null;
   /** 메카닉 — 수준의 세션 칸(마친 수 · 모두) */
   bars?: { index: number; total: number; label: string } | null;
   /** 메카닉 — 드릴로 던진 공을 투구 기록에 남기라는 한 줄 */
@@ -266,39 +264,22 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
  * 띄우고 누르면 부위별 보강(내 팔 지도)으로 간다(lib/armcare/coverage-load.ts — 아픈 곳은 뺀다).
  */
 export async function armcareCardData(user: HomeUser, today: Date): Promise<TrainingCard> {
-  /* 오늘 루틴과 내 팔 지도를 같이 읽는다(예전엔 루틴을 기다린 뒤 지도를 읽었다 — 2026-10-15 탭 전환 속도) */
-  const [data, map] = await Promise.all([
-    loadArmcareToday(user, today),
-    visibleExercises().then((lib) => loadArmcareCoverage(user.id, toDateKey(today), lib)),
-  ]);
-  const gap =
-    map.gaps.length > 0 && data.decision.kind !== 'rest'
-      ? {
-          text: `${map.coverage.total === 0 ? '여기부터 해 보세요' : '2주째 안 한 곳'}: ${map.gaps
-            .map((key) => ARMCARE_AREAS.find((a) => a.key === key)?.label ?? key)
-            .join(' · ')}`,
-          href: '/training?view=armcare&tab=guide',
-        }
-      : null;
-
-  if (data.rehab) return card('armcare', '재활 중이에요 · 오늘 재활 보기');
+  const data = await loadArmcareToday(user, today);
   if (!data.hasCheckinToday) {
     return card('armcare', '체크인을 남기면 오늘 루틴을 짜요', {
       action: { kind: 'checkin', label: '체크인' },
-      gap,
     });
   }
   if (data.decision.kind === 'rest') return card('armcare', '오늘은 팔을 쉬는 날이에요', { tone: 'warn' });
-  if (!data.routine) return card('armcare', '오늘 루틴을 아직 안 만들었어요', { gap });
+  if (!data.routine) return card('armcare', '오늘 루틴을 아직 안 만들었어요');
   const items = data.routine.items;
   const done = items.filter((it) => data.doneToday.has(it.exerciseId)).length;
   const label = ARMCARE_KIND_TEXT[data.routine.kind].label;
   if (items.length > 0 && done >= items.length) {
-    return card('armcare', `오늘 ${withJosa(label, '을/를')} 마쳤어요`, { tone: 'done', gap });
+    return card('armcare', `오늘 ${withJosa(label, '을/를')} 마쳤어요`, { tone: 'done' });
   }
   return card('armcare', `${label} · ${items.length}개 · 약 ${data.routine.estimatedMinutes}분`, {
     action: { kind: 'link', href: `/armcare/play/today?d=${data.todayKey}`, label: done > 0 ? '이어서' : '시작' },
-    gap,
     row: { total: items.length, done },
   });
 }

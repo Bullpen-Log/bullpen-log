@@ -16,9 +16,8 @@ import { COACH_CONDITIONING_MAX, COACH_MINUTES, coachMinutes } from '@/lib/coach
 import { CONDITIONING_GOAL, minutesChoicesFor } from '@/lib/report/theme';
 import { buildReview, growthLineOf, linkedReviewWeek, reviewLinkOf, reviewWeekOf, reviewWeekOfHref, REVIEW_LINK_WEEKS, type GrowthInput } from '@/lib/coach/review';
 import { dayRuleOf, planWeek, suggestProgram, weekdayOf, type CoachAnswers, type DaySlot, type WeekInput, type Weekday } from '@/lib/coach/week';
-import { applyWeekAsk, askWeekStart, mergePicks, prefillPicks, readWeekPicks, weekAskFor, weekAskOutings, withWeekAsk, WEEK_ASK_OUTING_TITLE, type WeekAsk } from '@/lib/coach/week-ask';
-import { isOutingTitle } from '@/lib/calendar-event';
-import { REASON_TEXT, slotLine } from '@/lib/coach/answers';
+
+import { slotLine } from '@/lib/coach/answers';
 
 let pass = 0;
 const fails: string[] = [];
@@ -519,47 +518,7 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   check('⑦ 늘어난 것: 아무것도 없으면 null · 리뷰 둘째 줄에 · 격식체(2026-12-11) · \'이번 주\' 안 씀', growthLineOf(base) === null && buildReview({ weekStart: ws, slots, states: ['done', 'off', 'done', 'off', 'done', 'off', 'off'], efforts: {}, discomfort: {}, growth: up }).lines[1] === up && [up!, re!, growthLineOf(feel)!].every((t) => /니다\.$/.test(t) && !t.includes('이번 주') && !t.includes('—')));
 }
 
-/* ─────────── ⑧ 주마다 일정 묻기(lib/coach/week-ask.ts) ─────────── */
 {
-  /* 2026-11-08 은 일요일 */
-  check('⑧ 물을 주 · 수요일은 이번 주', askWeekStart('2026-11-04', 20) === MON);
-  check('⑧ 물을 주 · 일요일 17시는 이번 주 · 18시부터 다음 주', askWeekStart('2026-11-08', 17) === MON && askWeekStart('2026-11-08', 18) === shiftDateKey(MON, 7));
-  check('⑧ 답 검사 · 요일 0~6 과 넷 중 하나만', JSON.stringify(readWeekPicks({ 1: 'relief', 3: 'start' })) === JSON.stringify({ 1: 'relief', 3: 'start' }));
-  check('⑧ 답 검사 · 틀린 모양은 null', [{ 7: 'start' }, { 1: 'game' }, ['start'], 'start', null].every((v) => readWeekPicks(v) === null));
-  const a1: WeekAsk = { weekStart: shiftDateKey(MON, -7), picks: { 1: 'relief', 5: 'team' } };
-  const a2: WeekAsk = { weekStart: MON, picks: { 3: 'start' } };
-  const a3: WeekAsk = { weekStart: shiftDateKey(MON, 7), picks: {}, skipped: true };
-  const kept = withWeekAsk(withWeekAsk([a1], a2), a3);
-  check('⑧ 최근 두 주만 남긴다 · 같은 주는 바꿔 끼움', kept.length === 2 && kept[0].weekStart === MON && withWeekAsk([a2], { ...a2, picks: {} })[0].picks[3] === undefined, JSON.stringify(kept));
-  check('⑧ 저장된 것이 엉망이어도 죽지 않는다', weekAskFor('x', MON) === null && weekAskFor([{ weekStart: MON, picks: { 9: 'start' } }], MON) === null);
-  const known = { games: [3] as Weekday[], teamDays: [5] as Weekday[] };
-  check('⑧ 미리 채움 · 그 주 답이 먼저', JSON.stringify(prefillPicks([a1, a2], MON, known)) === JSON.stringify({ picks: { 3: 'start' }, same: false }));
-  check('⑧ 미리 채움 · 지난주 답(지난주와 같아요)', JSON.stringify(prefillPicks([a1], MON, known)) === JSON.stringify({ picks: { 1: 'relief', 5: 'team' }, same: true }));
-  check('⑧ 미리 채움 · 없으면 달력 경기(선발) · 되풀이 팀 훈련', JSON.stringify(prefillPicks([], MON, known)) === JSON.stringify({ picks: { 3: 'start', 5: 'team' }, same: false }));
-  check('⑧ 건너뛴 지난주는 미리 채움에 안 쓴다', prefillPicks([{ ...a1, skipped: true }], MON, known).same === false);
-  check('⑧ 지난 날의 답은 지킨다(오늘 수요일)', JSON.stringify(mergePicks({ 1: 'start', 4: 'team' }, { 0: 'off', 5: 'relief' }, 2)) === JSON.stringify({ 1: 'start', 5: 'relief' }));
-
-  const base = { days: [0, 1, 2, 3, 4, 5] as Weekday[], fixed: [{ date: shiftDateKey(MON, 1), kind: 'game' as const }] };
-  check('⑧ 건너뛴 주 · 답 없는 주는 짐작 그대로(null)', applyWeekAsk(null, base) === null && applyWeekAsk(a3, base) === null);
-  /* 화 불펜 대기(달력에도 경기) · 목 선발 · 금 팀 훈련 · 토 못 하는 날 */
-  const ap = applyWeekAsk({ weekStart: MON, picks: { 1: 'relief', 3: 'start', 4: 'team', 5: 'off' } }, base)!;
-  check('⑧ 달력 경기를 불펜 대기로 골랐으면 불펜 대기', ap.fixed.filter((f) => f.date === shiftDateKey(MON, 1)).length === 1 && ap.fixed[0].relief === true, JSON.stringify(ap.fixed));
-  check('⑧ 선발은 확실한 경기 · 팀 훈련 요일 · 못 하는 날 빼기', ap.fixed.some((f) => f.date === shiftDateKey(MON, 3) && !f.relief) && JSON.stringify(ap.teamDays) === '[4]' && !ap.days.includes(5), JSON.stringify(ap));
-
-  const w = planWeek(input({ answers: answers({ days: ap.days, teamDays: ap.teamDays }), fixed: ap.fixed }));
-  const [mon, tue, wed, thu, fri, sat] = w;
-  check('⑧ 불펜 대기 날 · 경기 칸 · 운동 없음 · 까닭 불펜 대기', kinds(tue).includes('fixed') && workouts([tue]).length === 0 && tue.reasons.includes('standby') && !tue.reasons.includes('outing-soft'), JSON.stringify(tue));
-  check('⑧ 불펜 대기 전날 · 가볍게 · 까닭 내일 불펜 대기', mon.reasons.includes('standby-tomorrow') && !heavy(mon) && mon.items.every((x) => x.kind !== 'train' || x.fence.light), JSON.stringify(mon));
-  check('⑧ 불펜 대기 다음 날은 등판 다음 날로 못 박지 않는다(던졌는지는 기록으로)', wed.rule !== 'afterOuting' && !wed.reasons.includes('after-outing'), wed.rule);
-  check('⑧ 선발 날 · 경기 칸 · 등판', kinds(thu).includes('fixed') && thu.rule === 'outingToday', JSON.stringify(thu));
-  check('⑧ 선발 다음 날(팀 훈련 날) · 등판 다음 날 · 팀 훈련이 있어 운동은 안 얹는다 · 회복 암케어', fri.rule === 'afterOuting' && fri.reasons.includes('after-outing') && workouts([fri]).length === 0 && fri.items.some((x) => x.kind === 'armcare' && x.mode === 'recovery'), JSON.stringify(fri));
-  check('⑧ 못 하는 날 · 운동 없음 · 까닭 못 하는 날', workouts([sat]).length === 0 && sat.reasons.includes('not-available'), JSON.stringify(sat));
-  check('⑧ 새 까닭 글', REASON_TEXT.standby === '불펜 대기' && REASON_TEXT['standby-tomorrow'] === '내일 불펜 대기');
-
-  /* 불펜 대기 날 실제로 세게 던졌으면(기록) 다음 날은 등판 다음 날 — 기록이 이긴다. 그날이 선발 전날이면 가볍게(내일 등판)가 먼저다 */
-  const threw = planWeek(input({ answers: answers({ days: ap.days }), fixed: ap.fixed, lastOuting: shiftDateKey(MON, 1), today: shiftDateKey(MON, 2) }));
-  check('⑧ 불펜 대기 날 세게 던진 기록이 있으면 다음 날은 등판 다음 날(회복 암케어) · 선발 전날이라 가볍게', threw[2].reasons.includes('after-outing') && threw[2].rule === 'outingTomorrow' && !heavy(threw[2]) && threw[2].items.some((x) => x.kind === 'armcare' && x.mode === 'recovery'), JSON.stringify(threw[2]));
-
   /* 선발 다음 날 — 2026-11-16(김민 결정)부터 쉬는 날이 아니라 운동 날: 운동을 여기 먼저 놓고(큰 하체), 회복 암케어를 같이 제안한다 */
   /* 메커니즘 진행 중 — 없으면 '메커니즘을 안 넣는다' 검사가 늘 참이다(검토 [12]) */
   const st = planWeek(input({ fixed: [{ date: shiftDateKey(MON, 2), kind: 'game' }], mechanics: { perWeek: 2 } }));
@@ -575,27 +534,6 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
 
 /* ─────────── ⑨ 안전 쪽 검토 반영(2026-11-16) ─────────── */
 {
-  /* 주마다 답한 선발 · 불펜 대기를 엔진도 안다 — 코치 칸이 '등판 전날 · 가볍게'면 그날 엔진도 무게 없는 날(달력 일정처럼 짐작한 등판) */
-  const asks: WeekAsk[] = [
-    { weekStart: '2026-11-02', picks: { 3: 'start', 5: 'relief', 1: 'team' } },
-    { weekStart: '2026-10-26', picks: { 2: 'start' }, skipped: true },
-  ];
-  const ev = weekAskOutings(asks);
-  check('⑨ 답한 주의 선발 · 불펜 대기만 날짜로 · 건너뛴 주 빼고 · 엔진이 등판으로 읽는 이름', JSON.stringify(ev.map((e) => e.date)) === JSON.stringify(['2026-11-05', '2026-11-07']) && ev.every((e) => isOutingTitle(e.title)) && isOutingTitle(WEEK_ASK_OUTING_TITLE.relief), JSON.stringify(ev));
-  check('⑨ 엉망인 저장값은 빈 목록', weekAskOutings('x').length === 0 && weekAskOutings([{ weekStart: MON, picks: { 9: 'start' } }]).length === 0);
-  const withAsk = (picks: WeekAsk['picks']) =>
-    buildFacts({
-      nickname: '시험', age: 22, heightCm: 180, baselineDailyLoad: 100, today: TODAY, logs: [], checkins: [], memos: [],
-      calendarEvents: weekAskOutings([{ weekStart: MON, picks }]),
-    });
-  /* TODAY = 11-04(수) — 목 선발이면 오늘은 등판 전날, 토 불펜 대기면 3일 안 */
-  const eve = dayKindOf(withAsk({ 3: 'start' }));
-  const soon = dayKindOf(withAsk({ 5: 'relief' }));
-  const none = dayKindOf(withAsk({ 3: 'team' }));
-  check('⑨ 내일 선발로 답했으면 엔진도 무게 없는 날 · 큰 하체 없음', eve.rank === 'light' && !eve.heavyLowerAllowed, `${eve.rule} · ${eve.heavyLowerAllowed}`);
-  check('⑨ 3일 뒤 불펜 대기면 엔진도 큰 하체 없음', soon.rule === 'outingSoon' && !soon.heavyLowerAllowed, `${soon.rule}`);
-  check('⑨ 팀 훈련만 답한 날은 엔진이 등판으로 안 본다', none.rule === 'none', none.rule);
-
   /* 날 바꾸기 — 메커니즘(던지기) 드릴은 등판 다음 날 · 등판 전날로 옮기지 않는다 */
   const wk = planWeek(input({ fixed: [{ date: shiftDateKey(MON, 1), kind: 'game' }], mechanics: { perWeek: 2 } }));
   const afterDay = wk[2];
@@ -623,7 +561,7 @@ check('⑤ 쉬는 날 · 팀 훈련 → 시작 없음', startsOf(slotOf(T, [{ ki
   const c = cond(w);
   check('⑩ 체력이면 운동 날 둘 넘는 주에 컨디셔닝 날 하나 · 까닭 체력 날 · 큰 하체 없음', workouts(w).length >= 2 && c.length === 1 && c[0].reasons.includes('stamina') && !heavy(c[0]), JSON.stringify(w.map((s) => [s.date, kinds(s), s.reasons])));
   check('⑩ 컨디셔닝 칸 글은 실제로 짤 시간(엔진 컨디셔닝 위 끝)', !!c[0] && slotLine(c[0]).startsWith(`컨디셔닝 ${COACH_CONDITIONING_MAX}분`) && COACH_CONDITIONING_MAX === Math.max(...minutesChoicesFor(CONDITIONING_GOAL)), c[0] ? slotLine(c[0]) : '');
-  const others = (['velocity', 'control', 'health', null] as const).every((p) => cond(planWeek(input({ priority: p }))).length === 0);
+  const others = (['velocity', 'health', null] as const).every((p) => cond(planWeek(input({ priority: p }))).length === 0);
   check('⑩ 다른 우선순위 · 없음은 계획이 그대로(컨디셔닝 날 없음)', others && JSON.stringify(planWeek(input({ priority: 'health' }))) === JSON.stringify(planWeek(input())));
   check('⑩ 프로그램 주 · 운동 날이 하나뿐인 주에는 안 바꾼다', cond(planWeek(input({ priority: 'stamina', program: { perWeek: 3 } }))).length === 0 && cond(planWeek(input({ priority: 'stamina', answers: answers({ days: [2] }) }))).length === 0);
   const later = shiftDateKey(MON, 3);

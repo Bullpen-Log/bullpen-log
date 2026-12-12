@@ -1,4 +1,4 @@
-import { ActionButton } from '~/shell/action-button';
+
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
@@ -8,13 +8,13 @@ import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { type ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import type { ArmcareExerciseView } from '@/app/(app)/training/armcare-media';
-import type { AppArmcareItem, AppMyRoutine, AppRehabSummary } from '@/lib/armcare/today-load';
+import type { AppArmcareItem, AppMyRoutine } from '@/lib/armcare/today-load';
 import type { ArmPainLine } from '@/lib/armcare/coverage-load';
 import { checkOutbox, drainChecks, type NativeCheck } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { Week } from '~/armcare/done';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
-import { act, leave, offlineAs } from '~/mechanics/parts';
+import { act, offlineAs } from '~/mechanics/parts';
 import { SPACE, withAlpha, type Palette } from '~/lib/ui';
 import { ARMCARE_TONE, ArmGlyph } from './part-rows';
 import { s } from './screen';
@@ -325,69 +325,6 @@ export function RoutineRow({ routine: r, dateKey, onDeleted, c }: { routine: App
   );
 }
 
-/** 오늘 재활 겉 모습(웹 rehab-card.tsx 접힌 카드) — 시작은 앱 따라 하기(/armcare/rehab), 자세히는 앱 화면(/rehab — 시험 · 매주 확인은 거기서 웹으로) */
-/**
- * 재활 카드 위 한 줄(진료 > 쉬는 날 > 낮추기 > 단계 시험 > 매주 확인 > 정도 낮아짐) — 웹 rehab-card.tsx 의 TopLine 처럼 단계 시험 · 매주 확인 줄에는
- * 오른쪽 [시험하기] · [확인하기](앱 화면 rehab-test · rehab-weekly). 진료 줄은 경고색.
- */
-export function RehabLine({ line, bg, c }: { line: NonNullable<AppRehabSummary['line']>; bg: string; c: Palette }) {
-  if (line.kind === 'refer') return <Text style={[s.body, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>{line.text}</Text>;
-  const action =
-    line.kind === 'stage-test' ? { label: '시험하기', href: '/rehab-test' } : line.kind === 'weekly' ? { label: '확인하기', href: '/rehab-weekly' } : null;
-  return (
-    <View style={[s.box, { backgroundColor: bg, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
-      <Text style={[s.body, { color: c.ink, flex: 1 }]}>{line.text}</Text>
-      {action ? (
-        <Press onPress={() => router.push(action.href as Href)} accessibilityRole="button" style={[s.textBtn, { minHeight: 44, justifyContent: 'center' }]}>
-          <Text style={[s.smallBold, { color: c.link }]}>{action.label}</Text>
-        </Press>
-      ) : null}
-    </View>
-  );
-}
-
-export function RehabCard({ rehab, dateKey, c }: { rehab: AppRehabSummary; dateKey: string; c: Palette }) {
-  return (
-    <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, borderWidth: 1, borderColor: c.sky + '40' }]}>
-      <View style={{ gap: 2 }}>
-        <Text style={[s.smallBold, { color: c.muted }]}>재활 프로그램 · {rehab.day}일째</Text>
-        <Text style={[s.title, { color: c.ink }]}>{rehab.title}</Text>
-      </View>
-      {rehab.line ? <RehabLine line={rehab.line} bg={c.page} c={c} /> : null}
-      {rehab.today ? (
-        <View style={[st.todayBox, { backgroundColor: rehab.today.warn ? c.warnBg : c.sky + '14' }]}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[s.bodyBold, { color: rehab.today.warn ? c.warn : c.ink }]}>오늘 재활 끝 · {rehab.today.resultLabel}</Text>
-            <Text style={[s.small, { color: c.muted }]}>{rehab.today.text}</Text>
-          </View>
-          <Press onPress={() => openPlay('rehab', `d=${dateKey}`)} accessibilityRole="button" style={s.textBtn}>
-            <Text style={[s.smallBold, { color: c.link }]}>다시 답하기</Text>
-          </Press>
-        </View>
-      ) : !rehab.rest ? (
-        <View style={s.row}>
-          <Text style={[s.body, { color: c.muted, flex: 1 }]}>
-            오늘 <Text style={[s.bodyBold, { color: c.ink }]}>{rehab.count}</Text>개 · 약{' '}
-            <Text style={[s.bodyBold, { color: c.ink }]}>{rehab.estimatedMinutes}</Text>분{rehab.done > 0 ? ` · ${rehab.done}개 함` : ''}
-          </Text>
-          <ActionButton compact icon="play" label="시작" onPress={() => openPlay('rehab', `d=${dateKey}`)} />
-        </View>
-      ) : null}
-      <Text style={[s.small, { color: c.muted }]}>{rehab.progress}</Text>
-      <Press
-        onPress={() => (rehab.detail ? router.push('/rehab' as Href) : leave('/training?view=armcare'))}
-        accessibilityRole={rehab.detail ? 'button' : 'link'}
-        style={[st.disclose, { borderTopColor: c.line, paddingHorizontal: 0 }]}
-      >
-        <Text style={[s.smallBold, { color: c.link, flex: 1 }]}>{rehab.detail ? '자세히' : '자세히 · 단계 시험 · 매주 확인은 웹에서'}</Text>
-        <SymbolView name={rehab.detail ? 'chevron.right' : 'arrow.up.right'} size={12} tintColor={c.link} />
-      </Press>
-    </View>
-  );
-}
-
-/* ----------------------------- 부위별 보강(웹 armcare-guide.tsx) ----------------------------- */
-
 /** 체크인에 남긴 팔 통증 — 누르면 그 부위 카드로. 정도 2 이상이면 진료가 먼저라고 */
 export function PainNote({ pain, onArea, c }: { pain: ArmPainLine; onArea: (key: ArmcareAreaKey) => void; c: Palette }) {
   return (
@@ -404,7 +341,7 @@ export function PainNote({ pain, onArea, c }: { pain: ArmPainLine; onArea: (key:
         ))}
       </View>
       {pain.level != null && pain.level >= 2 ? (
-        <Text style={[s.small, { color: c.warn }]}>평소에도 아프면 보강보다 진료가 먼저예요. 아픈 곳은 빈 곳 보강에서 뺐어요.</Text>
+        <Text style={[s.small, { color: c.warn }]}>평소에도 아프면 보강보다 진료가 먼저예요.</Text>
       ) : null}
     </View>
   );

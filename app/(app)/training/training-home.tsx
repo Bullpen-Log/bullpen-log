@@ -278,21 +278,11 @@ function CardView({ card }: { card: TrainingCard }) {
       ))}
     </div>
   ) : null;
-  const gap = card.gap ? (
-    <Link
-      href={card.gap.href}
-      className={`relative z-10 -my-1 inline-flex min-h-10 items-center gap-0.5 text-xs font-semibold ${APPS[app].ink}`}
-    >
-      {card.gap.text}
-      <ChevronRight aria-hidden className="h-3.5 w-3.5" />
-    </Link>
-  ) : null;
   /* 드릴로 던진 공을 투구 기록에 남기라는 한 줄(2026-10-16) — 남기거나 닫으면 사라진다 */
   const throwLine = card.throwNote ? <DrillThrowNoteCard note={card.throwNote} className="mt-3" /> : null;
-  const below = bars || gap || throwLine ? (
+  const below = bars || throwLine ? (
     <>
       {bars}
-      {gap}
       {throwLine}
     </>
   ) : undefined;

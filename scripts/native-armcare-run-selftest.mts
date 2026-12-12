@@ -197,7 +197,7 @@ const D = '2026-10-30';
       gate.push(() => real.set(k, v).then(resolve));
     });
   void checkOutbox.add({ exerciseId: 'G', dateKey: D, recordedAt: new Date(Date.now() - 8_000).toISOString() });
-  void checkOutbox.add({ exerciseId: 'H', dateKey: D, recordedAt: new Date(Date.now() - 7_000).toISOString() });
+  void checkOutbox.add({ exerciseId: 'H', dateKey: D, setsDone: 2, recordedAt: new Date(Date.now() - 7_000).toISOString() });
   await new Promise((r) => setTimeout(r, 5));
   eq(gate.length, 1, '둘째 쓰기는 첫 쓰기가 끝나기를 기다림');
   gate.shift()!();
@@ -227,7 +227,11 @@ const D = '2026-10-30';
   eq([checkOutbox.receipt({ exerciseId: 'H', dateKey: D }), checkOutbox.entry({ exerciseId: 'H', dateKey: D })?.tried], [null, true], '신호 없음 — 영수증 없음, 줄은 남고 보냈다는 표시');
   /* 같은 체크를 다시 보내도 줄 · 결과가 늘지 않음 */
   const sent: string[] = [];
-  await drainChecks(async (p) => (sent.push(p.exerciseId), { ok: true }), () => undefined);
+  await drainChecks(async (p) => {
+    eq(p.setsDone, 2, '연결 복구 후에도 실제 세트 수 유지');
+    sent.push(p.exerciseId);
+    return { ok: true };
+  }, () => undefined);
   eq(sent, ['H'], '남은 한 줄만 같은 키로');
   eq(checkOutbox.visible().length, 0, '대기열 비움');
 }

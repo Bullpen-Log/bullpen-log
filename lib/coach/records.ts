@@ -6,14 +6,12 @@ import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { loadReportSummaries } from '@/lib/pitch-lab';
 import { recentReports, withinLookback } from '@/lib/coach/lookback';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
-import { loadVelocityHistory } from '@/lib/velocity-load';
 import { loadArmcareHistory } from '@/lib/armcare/history';
-import { loadAdvice } from '@/lib/nutrition/advice-load';
-import { serviceHour } from '@/lib/nutrition/advice-input';
+
+
 import { countryOf, hasNutrition } from '@/lib/country';
 import type { DayDetailUser } from '@/lib/day-detail';
-import { veloRowsOf, type CoachAiRecords } from '@/lib/coach/ai-prompt';
-import { COACH_VELOCITY } from '@/lib/coach/act';
+import type { CoachAiRecords } from '@/lib/coach/ai-prompt';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { loadGoodDays } from '@/lib/report/good-days-load';
 import { PROGRESS_DAYS, goodDayLinesOf, liftTrendsOf, pitchFeelOf, recheckOf, type CoachAiProgress } from '@/lib/coach/progress';
@@ -34,7 +32,6 @@ export type CoachRecordsUser = DayDetailUser & { country: string | null };
 const LAB_WAIT_MS = 3000;
 const LAB_KEEP_S = 600;
 const labTag = (userId: string) => `coach-lab:${userId}`;
-const VELO_DAYS = 60;
 
 /* ponytail: 실패 · 늦음을 모두 null 로 — 3D 요약을 대화마다 저장소에서 읽는다. 늦은 사람이 늘면 요약을 DB 칸이나 짧은 기억에 두기 */
 async function soft<T>(p: Promise<T>, ms?: number): Promise<T | null> {
@@ -82,11 +79,6 @@ async function mechFocusOf(userId: string, today: string): Promise<CoachAiRecord
   return focus?.rx[0] ? mechFocusFrom(focus) : 'none';
 }
 
-/** 최근 60일 구속 측정 — 날짜 · 종류별 한 줄(같은 종류 여러 세션은 구수로 무게, lib/coach/ai-prompt.ts veloRowsOf) */
-async function veloOf(userId: string, today: string): Promise<CoachAiRecords['velo']> {
-  return veloRowsOf(await loadVelocityHistory(userId, dbDate(shiftDateKey(today, -VELO_DAYS))));
-}
-
 /** 최근 14일(loadArmcareHistory 의 창) 암케어를 한 날 수 · 마지막 날 */
 async function armcareOf(userId: string, today: string): Promise<CoachAiRecords['armcare']> {
   const rows = await loadArmcareHistory(userId, today);
@@ -94,24 +86,14 @@ async function armcareOf(userId: string, today: string): Promise<CoachAiRecords[
   return { days: days.length, last: days.at(-1) ?? null };
 }
 
-async function foodOf(user: CoachRecordsUser, today: string, now: Date): Promise<CoachAiRecords['food']> {
-  if (!hasNutrition(countryOf(user.country))) return 'off';
-  const profile = await prisma.nutritionProfile.findUnique({ where: { userId: user.id }, select: { id: true } });
-  if (!profile) return 'unset';
-  const a = await loadAdvice(user, today, today, serviceHour(now));
-  return { headline: a.headline, more: a.more, score: a.score };
-}
-
-export async function coachRecordsOf(user: CoachRecordsUser, today: string, now: Date): Promise<CoachAiRecords> {
-  const [lab, mechFocus, velo, armcare, food] = await Promise.all([
+export async function coachRecordsOf(user: CoachRecordsUser, today: string): Promise<CoachAiRecords> {
+  const [lab, mechFocus, armcare] = await Promise.all([
     /* 받아 둔 값의 날짜도 오늘 기준으로 다시 본다 — 1년이 지난 분석 · 날짜 모르는 분석은 보내지 않는다 */
     soft(cachedLab(user.id).then((lab) => (lab && lab !== 'none' && !withinLookback(lab.date, today) ? ('none' as const) : lab)), LAB_WAIT_MS),
     soft(mechFocusOf(user.id, today)),
-    COACH_VELOCITY ? soft(veloOf(user.id, today)) : null,
     soft(armcareOf(user.id, today)),
-    soft(foodOf(user, today, now)),
   ]);
-  return { lab, mechFocus, velo, armcare, food };
+  return { lab, mechFocus, armcare };
 }
 
 /** 잘 던진 날은 180일을 읽고 순열을 돌려 늦을 수 있다 — 이만큼만 기다리고 '모름' */

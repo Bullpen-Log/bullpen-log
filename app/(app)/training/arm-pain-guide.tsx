@@ -47,19 +47,10 @@ export type ArmPainView = {
  */
 export function ArmPainGuideButton({
   pain,
-  routineHref,
-  onGo,
   className,
   children,
 }: {
   pain: ArmPainView;
-  /**
-   * '오늘은'의 [통증 루틴 하기]가 갈 곳. 주지 않으면 단추를 내지 않는다 — 암케어 탭은 바로 그 자리에
-   * 루틴이 있어서 단추가 필요 없다.
-   */
-  routineHref?: string;
-  /** [통증 루틴 하기]로 떠날 때 — 감싸는 창(체크인 창)을 닫는 데 쓴다 */
-  onGo?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -85,11 +76,6 @@ export function ArmPainGuideButton({
           {modal.content && (
             <ArmPainGuideBody
               pain={pain}
-              routineHref={routineHref}
-              onGo={() => {
-                modal.close();
-                onGo?.();
-              }}
             />
           )}
         </ModalBodyBoundary>

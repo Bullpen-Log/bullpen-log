@@ -105,7 +105,7 @@ async function call<T>(action: string, payload: string | FormData, headers: Reco
   const session = syncSession();
   // Bound startup validation, account transitions and the existing admin-list read,
   // including hydration and body waiting. Mutations are never automatically retried.
-  if (action === 'swing-lab.loadAppSwingList' || action === 'app.loadAppMe' || action.startsWith('auth.') || action === 'push.unregisterPushDevice') {
+  if (action === 'app.loadAppMe' || action.startsWith('auth.') || action === 'push.unregisterPushDevice') {
     return readDeadline(async (signal) => {
       await session;
       if (!action.startsWith('auth.') && action !== 'push.unregisterPushDevice') await sessions.idle();
@@ -113,7 +113,7 @@ async function call<T>(action: string, payload: string | FormData, headers: Reco
       if (signal.aborted) throw new RpcError('요청 시간이 초과됐어요.', 'timeout');
       return request<T>(action, payload, headers, current, signal);
     }, 20_000, () => new RpcError('요청 시간이 초과됐어요. 다시 시도해 주세요.', 'timeout'), () => {
-      if (action === 'swing-lab.loadAppSwingList' || action === 'app.loadAppMe') sessions.retryHydration();
+      if (action === 'app.loadAppMe') sessions.retryHydration();
     });
   }
   await session;

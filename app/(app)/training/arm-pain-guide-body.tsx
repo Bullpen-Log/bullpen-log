@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { ChevronDown, ChevronRight, Play, TriangleAlert } from '@/components/icon';
+
+import { ChevronDown, TriangleAlert } from '@/components/icon';
 import {
   DISCLAIMER,
   RED_FLAGS,
@@ -10,9 +10,8 @@ import {
   levelAdvice,
   type PainGuide,
 } from '@/lib/armcare/pain-guide';
-import { REHAB_ENABLED } from '@/lib/armcare/rehab';
 import type { ArmPainView } from './arm-pain-guide';
-import { ButtonLink } from '@/components/ui';
+
 
 /**
  * 팔 통증 안내 시트의 본문 — 시트를 처음 열 때 받아 온다(arm-pain-guide.tsx 의 dynamic).
@@ -23,14 +22,8 @@ import { ButtonLink } from '@/components/ui';
  */
 export function ArmPainGuideBody({
   pain,
-  routineHref,
-  onGo,
 }: {
   pain: ArmPainView;
-  /** [통증 루틴 하기]가 갈 곳. 없으면 단추를 내지 않는다 */
-  routineHref?: string;
-  /** [통증 루틴 하기]를 눌러 떠날 때 */
-  onGo?: () => void;
 }) {
   const guides = pain.spots.map(guideFor);
   const advice = levelAdvice(pain.level, { spots: pain.spots, age: pain.age });
@@ -51,38 +44,10 @@ export function ArmPainGuideBody({
       <section className="space-y-2.5 rounded-2xl bg-surface-2 p-(--block-pad)">
         <h3 className="text-xs font-bold text-sky-strong">오늘은</h3>
         <p className="text-ink">{advice.text}</p>
-        {advice.routine && routineHref && (
-          <ButtonLink
-            href={routineHref}
-            onClick={onGo}
-          >
-            <Play aria-hidden className="h-4 w-4" />
-            통증 루틴 하기
-          </ButtonLink>
-        )}
       </section>
 
       <p className="border-t border-line pt-3 text-xs text-muted">{DISCLAIMER}</p>
 
-      {/*
-        재활 2편 — 몇 주에 걸친 단계별 재활로 가는 줄. 암케어 [루틴] 칸에서 시작 시트가 열린다(?rehab=start —
-        재활 중이면 그 카드로). 체크인 창 안에서 열었으면 그 창까지 닫는다(onGo).
-      */}
-      {REHAB_ENABLED && (
-        <Link
-          href="/training?view=armcare&rehab=start"
-          onClick={onGo}
-          className="flex min-h-11 items-center gap-2 rounded-2xl bg-surface-2 px-4 py-2.5 text-sm text-ink transition-colors hover:bg-sky-tint"
-        >
-          <span className="min-w-0 flex-1">
-            <b className="block font-semibold">재활 프로그램</b>
-            <span className="block text-xs text-muted">
-              아픈 곳과 정도에 맞춰 몇 주에 걸쳐 단계별로 해요
-            </span>
-          </span>
-          <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted" />
-        </Link>
-      )}
     </div>
   );
 }

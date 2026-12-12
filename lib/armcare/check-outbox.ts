@@ -18,6 +18,8 @@ export type PendingCheck = {
   dateKey: string;
   /** 마친 순간(ISO) — 보내는 차례 */
   recordedAt: string;
+  /** 플레이어에서 양쪽 모두 마친 세트 수. 예전 체크와 목록 체크에는 없다. */
+  setsDone?: number;
 };
 
 type CheckKey = Pick<PendingCheck, 'exerciseId' | 'dateKey'>;

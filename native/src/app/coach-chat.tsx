@@ -1367,7 +1367,6 @@ const SCREEN_HREF: Record<Exclude<OpenScreen, 'checkin'>, string> = {
   armcare: '/training-armcare',
   mechanics: '/training-mechanics',
   lab: '/lab',
-  velocity: '/velocity',
   calendar: '/calendar',
   programs: '/training/programs',
   settings: '/training/settings',

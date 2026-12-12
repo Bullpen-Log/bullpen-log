@@ -1,5 +1,4 @@
 import type { DaySlot, ReasonCode, SlotItem, Weekday } from '@/lib/coach/week';
-import type { WeekAsk } from '@/lib/coach/week-ask';
 import { shortenedMinutes } from '@/lib/engine/shorten';
 
 /**
@@ -22,21 +21,14 @@ export type CoachSaved = {
   place?: CoachPlace;
   /** 피해야 할 동작 — 건강정보라 동의가 있을 때만 저장(U18). 계획기(큰 하체 · 메커니즘)와 오늘 운동 만들기(lib/coach/limits.ts)가 읽는다 */
   limits?: CoachLimit[];
-  /** 주마다 일정 묻기의 답 — 최근 두 주(lib/coach/week-ask.ts). 답한 주는 등판을 짐작하지 않는다 */
-  weekAsks?: WeekAsk[];
 };
 
 export const COACH_PRIORITIES = [
   { value: 'velocity', label: '구속' },
-  { value: 'control', label: '제구' },
   { value: 'stamina', label: '체력' },
   { value: 'health', label: '부상 예방' },
 ] as const;
-/**
- * 코치 시작 질문에 보이는 선택지 — '제구'는 숨긴다(2026-11-21 김민: 싱커에 제구를 키우는 드릴도, 제구를 재는 기능도 없어 고르게 하면 빈 약속).
- * 서버는 옛 앱 · 저장된 답 때문에 'control' 을 계속 받는다. 제구 드릴 · ABS(구속 측정 안)가 생기면 이 거름을 지운다.
- */
-export const COACH_PRIORITY_CHOICES = COACH_PRIORITIES.filter((p) => p.value !== 'control');
+export const COACH_PRIORITY_CHOICES = COACH_PRIORITIES;
 export const COACH_ROLES = [
   { value: 'starter', label: '선발' },
   { value: 'reliever', label: '불펜' },

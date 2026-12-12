@@ -44,6 +44,7 @@ import { isCoachLocale, resolveCoachLocale, type CoachLocale } from '@/lib/coach
 import { requestAppLanguage } from '@/lib/coach/locale-server';
 import { copyOf, tooLongText } from '@/lib/coach/server-copy';
 import { loadStyle, loadVoice, rememberLocale, savedLocaleOf, saveStylePatch } from '@/lib/coach/style-db';
+import { unavailableTurn, visibleCoachCard } from '@/lib/coach/feature-visibility';
 import { cardDayOk } from '@/lib/coach/tool-defs';
 import { revalidatePath } from 'next/cache';
 import { unreadNudge, unreadMessagesOf } from '@/lib/coach/unread';
@@ -62,7 +63,7 @@ import { AI_MIN_AGE, aiBlockText, aiGate, aiResetAt, capUsdOf, type AiBlock, typ
 import { settleMicro, turnReserveMicro } from '@/lib/coach/ai-budget';
 import { internalLeak, leakRefusal } from '@/lib/coach/prompt-leak';
 import type { ActiveGoal } from '@/lib/coach/tool-defs';
-import { ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
+import { mentionsUnavailableFeature, unavailableFeatureReply, ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
@@ -276,21 +277,24 @@ async function markLogged<T extends { act: CoachAct | null; cards: ShownCard[] }
 
 /** 마디 줄 → 화면 모양(바꿀 거리 · 목표 · 옛 대신 해 주기 · 카드) */
 const isCoachId = (v: unknown): v is CoachId => typeof v === 'string' && (COACH_IDS as readonly string[]).includes(v);
-const shownOf = (rows: ThreadMessageRow[]): ShownMessage[] =>
-  rows.map((m) => ({
-    id: m.id,
-    role: m.role === 'user' ? 'user' : 'coach',
-    text: m.text,
-    adjusts: Array.isArray(m.adjusts) ? (m.adjusts as CoachAdjust[]) : [],
-    goal: m.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null,
-    /* act 칸에는 옛 대신 해 주기 하나 또는 카드들({ cards }, 개인 비서 1단계)이 있다 */
-    act: readCards(m.act) ? null : readAct(m.act),
-    cards: (readCards(m.act) ?? []).map(shownCard),
-    /* 이 답을 쓴 코치(감사 9) — 없으면 옛 답(앱은 지금 코치 이름을 붙이지 않는다) */
-    author: m.role === 'user' ? null : isCoachId(m.author) ? m.author : null,
-    /* 저장된 그 마디의 만든 때(COACH-DM-1212) — 대화의 마지막 활동 · 요청 번호 · 읽은 시각으로 지어내지 않는다 */
-    at: m.createdAt.toISOString(),
-  }));
+const shownOf = (rows: ThreadMessageRow[], locale: CoachLocale): ShownMessage[] =>
+  rows.map((m) => {
+    const hidden = m.role !== 'user' && unavailableTurn(m);
+    return {
+      id: m.id,
+      role: m.role === 'user' ? 'user' : 'coach',
+      text: hidden ? unavailableFeatureReply(locale) : m.text,
+      adjusts: !hidden && Array.isArray(m.adjusts) ? (m.adjusts as CoachAdjust[]) : [],
+      goal: !hidden && m.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null,
+      /* act 칸에는 옛 대신 해 주기 하나 또는 카드들({ cards }, 개인 비서 1단계)이 있다 */
+      act: hidden || readCards(m.act) ? null : readAct(m.act),
+      cards: hidden ? [] : (readCards(m.act) ?? []).map(shownCard),
+      /* 이 답을 쓴 코치(감사 9) — 없으면 옛 답(앱은 지금 코치 이름을 붙이지 않는다) */
+      author: m.role === 'user' ? null : isCoachId(m.author) ? m.author : null,
+      /* 저장된 그 마디의 만든 때(COACH-DM-1212) — 대화의 마지막 활동 · 요청 번호 · 읽은 시각으로 지어내지 않는다 */
+      at: m.createdAt.toISOString(),
+    };
+  });
 
 /**
  * 옛 앱 · 옛 서버가 번호 없이 쓴 마디를 그냥 대화로 옮기고(2026-12-07 대화 여러 개), 메인 대화를 고르거나 만든다(2026-12-09) — 읽기 · 보내기 전에,
@@ -404,7 +408,7 @@ async function loadCoachChatOnce(attempt: number): Promise<
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true, notify: true } }),
   ]);
   const locale = localeOfSaved(profile?.notify);
-  const messages = await markLogged(user.id, shownOf(timeline));
+  const messages = await markLogged(user.id, shownOf(timeline, locale));
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(그래도 바뀌면 빈 대화) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachChatOnce(1);
@@ -552,16 +556,19 @@ export async function searchCoachChats(
     if (clearedSince(startMark, await clearMarkOf(tx, user.id, null))) return null;
     if ((await coachGrantFor(user.id, tx)) !== startGrant) return null;
     const threads = threadIds.length ? await tx.coachThread.findMany({ where: { id: { in: threadIds }, userId: user.id }, select: { id: true, title: true, mainOf: true, lastActiveAt: true } }) : [];
-    const liveMsgs = page.length ? await tx.coachMessage.findMany({ where: { id: { in: page.map((r) => r.id) }, userId: user.id }, select: { id: true } }) : [];
+    const liveMsgs = page.length ? await tx.coachMessage.findMany({ where: { id: { in: page.map((r) => r.id) }, userId: user.id }, select: { id: true, act: true, goal: true, adjusts: true } }) : [];
     return { threads, liveMsgs };
   });
   if (!fenced) return { ok: false, error: copyOf('searchStale', locale), code: 'stale' };
   const { threads, liveMsgs } = fenced;
-  const live = new Set(liveMsgs.map((m) => m.id));
+  const live = new Map(liveMsgs.map((m) => [m.id, m]));
   const titleOf = new Map(threads.map((t) => [t.id, t.mainOf ? copyOf('mainTitle', locale) : t.title]));
   const liveTopic = new Map(threads.filter((t) => !t.mainOf).map((t) => [t.id, t]));
   const hits: SearchHit[] = page
-    .filter((r) => titleOf.has(r.threadId) && live.has(r.id))
+    .filter((r) => {
+      const saved = live.get(r.id);
+      return saved && titleOf.has(r.threadId) && (r.role === 'user' || !unavailableTurn({ ...saved, text: r.text }));
+    })
     .map((r) => ({
       threadId: r.threadId,
       title: titleOf.get(r.threadId) ?? '',
@@ -611,7 +618,7 @@ async function loadCoachThreadOnce(id: unknown, attempt: number, around: string 
   const timeline = windowed?.rows ?? timeline0;
   const jump = around ? { messageId: around, found: !!windowed, partial: windowed?.partial ?? false } : undefined;
   const locale = localeOfSaved(profile?.notify);
-  const messages = await markLogged(user.id, shownOf(timeline));
+  const messages = await markLogged(user.id, shownOf(timeline, locale));
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(지운 대화면 '없음'으로) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachThreadOnce(id, 1, around);
@@ -795,8 +802,7 @@ async function contextOf(
       select: { date: true, sessionType: true, pitchCount: true, intensity: true, effortPct: true },
     }),
     prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: user.id, date: dbDate(today) } }, select: { plan: true } }),
-    /* 일정 밖 기록(자비스 1단계) — 건강 동의와 같이 읽으려고 늘 읽고, 영양 할 일 한 줄만 아래에서 동의로 거른다 */
-    coachRecordsOf(user, today, appNow()),
+    coachRecordsOf(user, today),
     prisma.coachGoal.findUnique({ where: { userId: user.id } }),
     /* 오늘 운동 화면과 같은 목록(개인 비서 2단계) — 못 읽으면 그 줄만 빠진다 */
     loadTrainingToday(user, appNow()).catch(() => null),
@@ -850,7 +856,7 @@ async function contextOf(
       why: s.followup?.why === 'pain' && !health.valid ? null : followupReasonText(s.followup?.why),
       locked: locked(s.date),
     })),
-    records: health.valid || typeof records.food !== 'object' || records.food == null ? records : { ...records, food: { ...records.food, headline: null } },
+    records,
     progress,
     goal: goalLine(goalStateOf(goalRow), today),
     workout: workoutOf(todayScreen, health.valid),
@@ -859,7 +865,7 @@ async function contextOf(
   };
   /* 오늘 운동 바꾸기의 확인 재료 — 맥락과 같은 값(양 늘리기는 몸 신호 · 통증 확인 전 · 멈춘 계획이면 막는다, 몸 신호가 먼저) */
   const body = decideVolume(state);
-  const harderWhy = pitch.halted ? '통증 · 재활로 멈춘 계획이에요.' : pitch.needsPainCheck ? '오늘 통증 확인이 먼저예요.' : body ? body.why.join(' ') : null;
+  const harderWhy = pitch.halted ? '몸 상태에 따라 멈춘 계획이에요.' : pitch.needsPainCheck ? '오늘 통증 확인이 먼저예요.' : body ? body.why.join(' ') : null;
   const work = {
     checkedIn: facts.condition.today != null,
     rows: todayScreen?.body.kind === 'plan' ? todayScreen.body.plan.groups.flatMap((g) => g.items.map((i) => ({ id: i.id, title: i.title }))) : [],
@@ -880,7 +886,7 @@ async function contextOf(
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
 function pitchPlanOf(pitch: Awaited<ReturnType<typeof gatherFactsAndPlan>>['plan'], age: number): CoachAiPitchPlan {
   const t = pitch.today;
-  const stop = pitch.halted ? (pitch.haltReason ?? '통증 · 재활로 멈춘 계획') : pitch.needsPainCheck ? '통증 확인 전(오늘 체크인 먼저)' : !t ? '오늘 계획 없음' : null;
+  const stop = pitch.halted ? (pitch.haltReason ?? '몸 상태에 따라 멈춘 계획') : pitch.needsPainCheck ? '통증 확인 전(오늘 체크인 먼저)' : !t ? '오늘 계획 없음' : null;
   return {
     throwing: t?.throwing ?? false,
     min: t?.minPitches ?? null,
@@ -1040,7 +1046,8 @@ export async function sendCoachMessage(
   /* 건강 동의가 없어졌으면 그 앞의 대화는 안 보낸다(앱이 건넨 건강정보가 섞여 있다 — lib/health-consent.ts healthCutoffOf) */
   const floor = historyFloorOf(new Date(Date.now() - KEEP_DAYS * 86_400_000), healthCutoffOf(await consentRecordsOf(user.id, HEALTH_PURPOSE)));
   /* AI 기억은 이 대화의 마디만(다른 대화 · 늦게 온 다른 대화 답은 섞이지 않는다) */
-  const lines = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
+  const history = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
+  const lines = history.filter((line) => !mentionsUnavailableFeature(line.text));
   /* 도구 — 읽기는 바로, 바꾸기는 카드만 모은다(lib/coach/tools.ts). 실행은 선수가 카드를 누를 때(applyCoachCard) */
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
@@ -1083,7 +1090,10 @@ export async function sendCoachMessage(
    */
   const leak = turn.ok ? internalLeak(turn.reply, [styleAtStart]) || internalLeak(said0, [styleAtStart]) : turn.why === 'leak';
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
-  const safeReply = turn.ok && !leak ? guardPitchReply(said0, context.pitch, voiceAtStart.speech, locale) : null;
+  const pitchReply = turn.ok && !leak ? guardPitchReply(said0, context.pitch, voiceAtStart.speech, locale) : null;
+  const unavailable = turn.ok && (mentionsUnavailableFeature(said0) ||
+    cards.some((card) => !visibleCoachCard(card)));
+  const safeReply = pitchReply ?? (unavailable ? unavailableFeatureReply(locale) : null);
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply && !leak ? cards : [];
   /* 카드 말은 실제로 남은 카드와 맞아야 한다(감사 2) — 고쳐 쓰게 해도 틀리면 그 상태에 맞는 정해진 글(이 마디의 말투 · 언어) */
@@ -1155,7 +1165,8 @@ async function replayResult(
   if (expect && (saved.threadId !== expect.threadId || saved.said !== expect.said)) return { error: copyOf('sendAgain', locale) };
   /* 답 꾸미기(남은 마디 수 · 기록 표시)는 울타리 앞에서 — 울타리를 지난 뒤에는 더 읽지 않고 바로 돌려준다 */
   const { gate } = await gateFor(user);
-  const [shown] = await markLogged(user.id, [{ act: null, cards: (readCards(saved.act) ?? []).map(shownCard) }]);
+  const hidden = unavailableTurn({ text: saved.text, act: saved.act });
+  const [shown] = await markLogged(user.id, [{ act: null, cards: hidden ? [] : (readCards(saved.act) ?? []).map(shownCard) }]);
   /*
    * 다시 주기 울타리(2026-12-11 감사 4 · GPT 검수) — 사용자 잠금 안에서 마지막으로 본다: 보내기를 시작한 뒤 지우기 · AI 끄기(다시 동의해도
    * 세대가 바뀐다)가 있었거나, 그 답이 없어졌거나, 지금 AI 동의가 없으면 옛 답을 주지 않는다
@@ -1170,7 +1181,7 @@ async function replayResult(
   if (!fenced) return { ok: true as const, blocked: copyOf('cleared', locale), cleared: true as const };
   return {
     ok: true as const,
-    reply: saved.text,
+    reply: hidden ? unavailableFeatureReply(locale) : saved.text,
     adjusts: [] as CoachAdjust[],
     goal: null,
     act: null,
@@ -1260,9 +1271,9 @@ export async function applyCoachGoal(messageId: unknown): Promise<{ ok: true } |
      끄기가 먼저면 마디가 없어 막히고, 이것이 먼저면 끄기가 뒤에 목표를 지운다 — 끈 뒤에 목표가 되살아나지 않는다 */
   const r = await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
-    const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { goal: true, createdAt: true } });
+    const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { goal: true, createdAt: true, text: true, act: true } });
     const offer = m?.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null;
-    if (!m || !offer) return { error: copyOf('offerMissing', locale) };
+    if (!m || !offer || unavailableTurn(m)) return { error: copyOf('offerMissing', locale) };
     if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale) };
     if (offer.applied) return { ok: true as const };
     const done = await applyGoalOffer(tx, user.id, offer, m.createdAt, locale);
@@ -1290,9 +1301,9 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
   const locale = await localeFor(user.id);
   if (!(await activeCoach(user))) return { error: copyOf('notStarted', locale), code: 'unavailable' };
   if (typeof messageId !== 'string' || typeof cardId !== 'string') return { error: copyOf('tapAgain', locale), code: 'retry' };
-  const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true, createdAt: true } });
+  const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
   const preCard = readCards(pre?.act)?.find((c) => c.id === cardId);
-  if (!pre || !preCard) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
+  if (!pre || !preCard || unavailableTurn(pre)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
   if (preCard.done) return { ok: true };
   if (preCard.open) return { error: copyOf('openCardInApp', locale), code: 'retry' };
   if (!cardDayOk(preCard.tool, toDateKey(pre.createdAt), toDateKey(appNow()))) return { error: copyOf('pastCard', locale), code: 'stale' };
@@ -1317,10 +1328,10 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
     .$transaction(
       async (tx): Promise<{ ok: true; ran: boolean } | { error: string; code?: CardFailCode }> => {
         await lockCoachChat(tx, user.id);
-        const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true, createdAt: true } });
+        const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
         const cards = readCards(m?.act);
         const card = cards?.find((c) => c.id === cardId);
-        if (!m || !cards || !card) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
+        if (!m || !cards || !card || unavailableTurn(m)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
         if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale), code: 'consent' };
         if (card.done) return { ok: true, ran: false };
         /* 미리 준비한 카드와 같은 카드인가(도구 · 인자) — 아니면 실행하지 않는다 */

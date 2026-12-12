@@ -6,8 +6,7 @@
  * 실제 아이폰의 그림 · 손가락은 이 시험이 보지 못한다(폰에서 확인).
  */
 import assert from 'node:assert/strict';
-import { ballFrame, GRAIN_POINTS, logoRings, rotation, SEAM, START_ROTATION, STITCH, TILT_Z } from '~/home/ball/geometry';
-import { MARK_PATH } from '~/shell/mark-path';
+
 import { buildHomeBoard, type HomeBoardInput } from '@/lib/report/home-board';
 import { nextAction, pitchCard, todayCount, workoutCard } from '~/home/plan-model';
 import type { RecordItem } from '@/lib/records/day-records';
@@ -24,47 +23,6 @@ const eq = (a: unknown, b: unknown, m: string) => {
   assert.deepEqual(a, b, m);
   n++;
 };
-
-/* ── 1. 입체 공 ── */
-{
-  const LOGO = logoRings(MARK_PATH);
-  eq(LOGO.rings.length, 2, '로고는 고리 둘(S 몸통 · 아래 막대)');
-  ok(LOGO.points.length / 3 === LOGO.rings.reduce((a, b) => a + b, 0), '로고 꼭짓점 수 = 고리 길이 합');
-  eq(STITCH.length, 2 * 48 * 9, '바늘땀 두 줄 × 48 · 한 땀 세 점');
-  for (let i = 0; i < SEAM.length; i += 3) assert.ok(Math.abs(Math.hypot(SEAM[i], SEAM[i + 1], SEAM[i + 2]) - 1.004) < 1e-9);
-  n++;
-  /* 돌림 행렬은 길이를 지킨다(행렬식 1) */
-  const m = rotation(0.7, -1.1, 0.15);
-  const det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
-  ok(Math.abs(det - 1) < 1e-12, '돌림 행렬식 1');
-  /* three Ry(90°): 앞(0,0,1) → 오른쪽(1,0,0) */
-  const r = rotation(0, Math.PI / 2, 0);
-  ok(Math.abs(r[2] - 1) < 1e-12 && Math.abs(r[8]) < 1e-12, 'Ry 90° 면 앞이 오른쪽으로');
-  const frame = (rx: number, ry: number, rz = TILT_Z, cx = 100, cy = 100, R = 80) =>
-    ballFrame(rx, ry, rz, cx, cy, R, SEAM, STITCH, GRAIN_POINTS, LOGO.points, LOGO.rings);
-  const f0 = frame(START_ROTATION.rx, START_ROTATION.ry);
-  ok(f0.logo.length > 0 && f0.logoOpacity > 0.9, '처음 돌림이면 로고가 앞에 또렷이');
-  ok(f0.near.length > 0 && f0.seam.length > 0, '처음 돌림이면 실밥이 보임');
-  const back = frame(0, Math.PI, 0);
-  eq([back.logo, back.logoOpacity], ['', 0], '반 바퀴 돌면 로고는 뒤로 숨는다(그리지 않음)');
-  /* 비춘 점은 모두 공 둘레(반지름 × 1.03) 안 */
-  const nums = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-  const pts = nums(f0.near + f0.mid + f0.far + f0.seam + f0.logo);
-  let inside = true;
-  for (let i = 0; i + 1 < pts.length; i += 2) if (Math.hypot(pts[i] - 100, pts[i + 1] - 100) > 80 * 1.03) inside = false;
-  ok(inside, '그린 점은 모두 공 안(뒤쪽 점을 비추지 않음)');
-  /* 옆으로 돌면 로고가 원근대로 좁아진다(평면 그림 돌리기가 아님) */
-  const widthOf = (ry: number) => {
-    const xs = nums(frame(0, ry, 0, 0, 0, 100).logo).filter((_, i) => i % 2 === 0);
-    return Math.max(...xs) - Math.min(...xs);
-  };
-  ok(widthOf(1.1) < widthOf(0) * 0.6, '옆으로 돌린 로고는 가로가 줄어든다');
-  const t = performance.now();
-  for (let i = 0; i < 300; i++) frame(0.25, i * 0.05, TILT_Z, 120, 120, 100);
-  const per = (performance.now() - t) / 300;
-  console.log(`  (참고) 한 장면 계산 ${per.toFixed(3)}ms — node 기준, 폰 UI 스레드와 다름`);
-  ok(per < 4, '한 장면 계산이 4ms 안(node)');
-}
 
 /* ── 2. 주간 보드 ── */
 const base: HomeBoardInput = {

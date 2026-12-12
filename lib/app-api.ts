@@ -14,7 +14,7 @@
 export const APP_API_HEADER = 'x-bullpen-app';
 
 /** 이 코드가 말하는 약속 번호 — 앱은 이 값을 보낸다 */
-export const APP_API_LEVEL = 8; // 출시 전 베타 정책(loadAppMe access · FEATURE_LOCKED_BETA 403)을 아는 앱
+export const APP_API_LEVEL = 9; // 오늘 암케어를 만들 때 선택한 단계와 장비를 보낸다.
 
 /**
  * 출시 전 베타(2026-10-29, lib/release-gate.ts)를 아는 가장 낮은 번호 — 베타 제한을 받는 사람의 앱이 이보다 낮으면 RPC 가 426(업데이트)으로 답한다.
@@ -33,6 +33,8 @@ export function appApiLevelOf(header: string | null | undefined): number {
 
 /** 변경된 기능의 화면에서만 업데이트를 안내한다. */
 export function minAppApiForAction(action: string): number {
+  // 예전 앱은 장비를 선택할 수 없다. 새로 만드는 요청에만 업데이트를 안내한다.
+  if (action === 'armcare.makeArmcareRoutine') return 9;
   /* 팀 훈련 개정(계약 11절) — 참석 동작을 걷고 일정 · 오늘 화면 모양이 바뀌었다 */
   if (action.startsWith('app-team.') || action === 'app-org.loadOrgToday') return 7;
   if (

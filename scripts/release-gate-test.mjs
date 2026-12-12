@@ -119,7 +119,6 @@ const REGISTRY = `import * as pitchLab from '${abs('app/actions/pitch-lab.ts')}'
 import * as analysisConsent from '${abs('app/actions/analysis-consent.ts')}';
 import * as app from '${abs('app/actions/app.ts')}';
 import * as nutrition from '${abs('app/actions/nutrition.ts')}';
-import * as swingLab from '${abs('app/actions/swing-lab.ts')}';
 import * as velocity from '${abs('app/actions/velocity.ts')}';
 import * as velocityAdmin from '${abs('app/actions/velocity-admin.ts')}';
 import * as appAdmin from '${abs('app/actions/app-admin.ts')}';
@@ -130,7 +129,6 @@ export const RPC_MODULES = {
   'analysis-consent': analysisConsent,
   app,
   nutrition,
-  'swing-lab': swingLab,
   velocity,
   'velocity-admin': velocityAdmin,
   'app-admin': appAdmin,
@@ -257,7 +255,7 @@ const onlyUserRead = () => g.db.every((k) => k === 'user.findUnique');
 
 /* ───────── 1. 앱 RPC — 일반 사용자 ───────── */
 as('USER');
-let r = await rpc('nutrition.setWeight', ['2026-10-29', 80]);
+let r = await rpc('nutrition.saveUserFood', ['2026-10-29', 80]);
 check(locked(r), '일반: 영양 쓰기 RPC 는 403 FEATURE_LOCKED_BETA');
 check(sideEffects() === 0 && onlyUserRead(), '일반: 막힌 영양 RPC 는 DB 쓰기 · 읽기 0');
 check(r.body.policyVersion && r.body.capability === 'nutrition', '403 에 기능 · 정책 판');
@@ -267,13 +265,11 @@ check(locked(r) && onlyUserRead(), '일반: 영양 읽기 RPC 막힘 · 조회 0
 r = await rpc('app.loadAppHome');
 check(!locked(r), '일반: 홈 읽기 RPC 는 베타에도 열림');
 check(r.status === 200 && r.body.result && r.body.result.ok === true, '일반: 홈 읽기가 실제로 성공 답(ok)을 돌려준다 — 모의 DB 오류 없음');
-r = await rpc('swing-lab.saveSwingSample', [{ id: '0b7b1a4e-0000-4000-8000-000000000000', meta: {} }]);
-check(locked(r) && sideEffects() === 0, '일반: 스윙 3D 저장 막힘 · 저장소 0');
 r = await rpc('velocity.saveVelocitySession', [{}]);
 check(locked(r) && sideEffects() === 0, '일반: 구속 측정 저장 막힘');
 r = await rpc('app-admin.loadAppAdmin');
 check(locked(r) && sideEffects() === 0, '일반: 관리 첫 화면은 베타 잠금');
-r = await rpc('nutrition.setWeight', ['2026-10-29', 80]);
+r = await rpc('nutrition.saveUserFood', ['2026-10-29', 80]);
 check(locked(r) && g.ran === null && sideEffects() === 0, '일반: 잠긴 기능은 함수를 부르지 않음');
 r = await rpc('brand-new.go');
 check(locked(r) && g.ran === null && sideEffects() === 0, '표에 없는 모듈은 부르지도 않고 막힘(기본 거부)');
@@ -300,15 +296,14 @@ check(r.body.result.access.allowed.includes('pitch3d') && !r.body.result.access.
 
 /* ───────── 2. 계정 종류 MASTER — 대표 예외가 아니다 ───────── */
 as('USER', 'MASTER');
-check(locked(await rpc('nutrition.setWeight', ['2026-10-29', 80])), 'USER + MASTER: 영양 막힘');
+check(locked(await rpc('nutrition.saveUserFood', ['2026-10-29', 80])), 'USER + MASTER: 영양 막힘');
 check((await rpc('pitch-lab.loadAppLabList', ['mine'])).status === 200, 'USER + MASTER: 투구 3D 열림(계정 종류 그대로)');
 check(g.user.accountType === 'MASTER' && g.writes.length === 0, '계정 종류를 바꾸지 않는다');
 
 /* ───────── 3. 준관리자 — 일반과 같다(관리 업무 · 구속 측정 · ABS 도 베타 동안 잠김, 2026-10-29 금윤호) ───────── */
 for (const acct of ['PLAYER', 'MASTER']) {
   as('MANAGER', acct);
-  check(locked(await rpc('nutrition.setWeight', ['2026-10-29', 80])), `준관리자(${acct}): 영양 막힘`);
-  check(locked(await rpc('swing-lab.saveSwingSample', [{}])), `준관리자(${acct}): 스윙 막힘`);
+  check(locked(await rpc('nutrition.saveUserFood', ['2026-10-29', 80])), `준관리자(${acct}): 영양 막힘`);
   check((await rpc('pitch-lab.loadAppLabList', ['mine'])).status === 200, `준관리자(${acct}): 투구 3D 열림`);
   r = await rpc('app-admin.loadAppAdmin');
   check(locked(r) && sideEffects() === 0, `준관리자(${acct}): 관리 첫 화면 베타 잠금`);
@@ -331,7 +326,7 @@ for (const acct of ['PLAYER', 'MASTER']) {
 /* ───────── 4. 대표관리자 · 정식 출시 ───────── */
 /* ───────── 코치 파일럿(2026-11-16) — 코치 권한이 켜진 일반 사용자는 베타 잠금 밖, 관리 업무는 권한이 없어 그대로 거부 ───────── */
 as('USER', 'PLAYER', true);
-r = await rpc('nutrition.setWeight', ['2026-10-29', 80]);
+r = await rpc('nutrition.saveUserFood', ['2026-10-29', 80]);
 check(!locked(r), '파일럿: 잠겼던 영양 RPC 가 베타 잠금에 안 걸린다');
 r = await rpc('app.loadAppCheckin');
 check(!locked(r), '파일럿: 체크인 읽기 RPC 열림');
@@ -345,7 +340,7 @@ r = await rpc('app.loadAppCheckin');
 check(!locked(r), '일반 사용자: 체크인 읽기 열림');
 
 as('ADMIN');
-for (const a of ['nutrition.setWeight', 'swing-lab.saveSwingSample', 'app.loadAppHome', 'velocity.loadVelocityStart'])
+for (const a of ['nutrition.saveUserFood', 'app.loadAppHome', 'velocity.loadVelocityStart'])
   check(!locked(await rpc(a, [])), `대표관리자: ${a} 는 베타 잠금 없음`);
 r = await rpc('app.loadAppHome');
 check(r.status === 200 && r.body.result?.ok === true, '대표관리자: 홈 읽기 성공 답(ok)');
@@ -353,7 +348,7 @@ r = await rpc('app.loadAppMe');
 check(r.body.result.access.restricted === false, '대표 요약은 제한 없음');
 setStage('released');
 as('USER');
-check(!locked(await rpc('nutrition.setWeight', ['2026-10-29', 80])), '정식 출시: 일반 영양 RPC 잠금 없음');
+check(!locked(await rpc('nutrition.saveUserFood', ['2026-10-29', 80])), '정식 출시: 일반 영양 RPC 잠금 없음');
 check(!locked(await rpc('brand-new.go')), '정식 출시: 관문은 아무것도 안 막는다');
 check((await rpc('pitch-lab.loadAppLabList', ['mine'], 7)).status !== 426, '정식 출시: 옛 앱 426 없음');
 r = await rpc('pitch-lab.loadAppLabList', ['mine']);
@@ -374,15 +369,15 @@ const direct = async (headers, fn) => {
 };
 const isLocked = (x) => !x.ok && x.e instanceof FeatureLockedError;
 as('USER');
-let x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/nutrition' }, () => nutrition.setWeight('2026-10-29', 80));
+let x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/nutrition' }, () => nutrition.saveUserFood('2026-10-29', 80));
 check(isLocked(x) && g.writes.length === 0, '웹 동작 직접 호출: 영양 쓰기 막힘 · 쓰기 0');
-x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/videos/lab' }, () => nutrition.setWeight('2026-10-29', 80));
+x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/videos/lab' }, () => nutrition.saveUserFood('2026-10-29', 80));
 check(isLocked(x) && g.writes.length === 0, '열린 화면 주소로 잠긴 동작을 보내도 막힘');
 x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/videos/lab' }, () => pitchLab.loadAppLabList('mine'));
 check(x.ok && x.value.ok === true, '열린 화면에서 투구 3D 동작');
 x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/nutrition' }, () => pitchLab.loadAppLabList('mine'));
 check(isLocked(x), '잠긴 화면 주소로 보낸 투구 3D 동작도 막힘(동작 뒤 다시 그리는 화면이 잠긴 것)');
-x = await direct({}, () => nutrition.setWeight('2026-10-29', 80));
+x = await direct({}, () => nutrition.saveUserFood('2026-10-29', 80));
 check(isLocked(x) && g.writes.length === 0, 'proxy 머리가 없으면 동작 취급 — 밝힘 없는 것은 막힘');
 x = await direct({ 'x-bp-entry': 'action', 'x-bp-path': '/admin/velocity' }, () => velocityAdmin.adminDeleteVelocityPitch('p1'));
 check(isLocked(x) || (x.ok && x.value.ok === false), '일반: 구속 관리 동작 거부');
@@ -414,7 +409,7 @@ check(!(await direct({ 'x-bp-entry': 'page', 'x-bp-path': '/admin/users' }, () =
 g.session = null;
 check((await direct({ 'x-bp-entry': 'page', 'x-bp-path': '/market' }, () => dal.getCurrentUser())).value === null, '비로그인은 사람 없음 — 관문이 막지 않는다');
 
-/* 판 넘기기 자리(@videos · @hitting — 홈 판은 베타에도 그린다) — Next 는 병렬 경로를 따로 그려 보낸다. 잠긴 판이 스스로 빠지는지 */
+/* 판 넘기기 자리(@videos — 홈 판은 베타에도 그린다) — Next 는 병렬 경로를 따로 그려 보낸다. 잠긴 판이 스스로 빠지는지 */
 const hidden = async () => {
   reset();
   g.headers = { 'x-bp-entry': 'page', 'x-bp-path': '/today' };
@@ -437,7 +432,7 @@ as('USER');
 check((await hidden()).v === false, '정식 출시: 판 그대로');
 setStage('restricted_beta');
 
-/* ───────── 7. 업로드 처리기 — 같은 주소가 투구 · 스윙을 받는다 ───────── */
+/* 7. 투구 전용 업로드 */
 as('USER');
 const upload = async (q) => {
   reset();
@@ -459,12 +454,12 @@ const pair = '0b7b1a4e-0000-4000-8000-000000000000';
 let u = await upload(`?pair=${pair}&view=side`);
 check(u.res?.status === 200 && g.storage.includes('createSignedUploadUrl'), '투구 3D 업로드 주소 발급');
 u = await upload(`?pair=${pair}&view=side&sport=hit`);
-check(u.e instanceof FeatureLockedError && g.storage.length === 0 && g.lab.length === 0, 'sport=hit 은 막힘 · 서명 0');
+check(u.res?.status === 400 && g.storage.length === 0 && g.lab.length === 0, 'sport=hit 거부');
 u = await upload(`?pair=${pair}&view=side&sport=pitch%00hit`);
-check(u.e instanceof FeatureLockedError && g.storage.length === 0, '이상한 sport 값은 잠긴 쪽(스윙)으로 · 서명 0');
+check(u.res?.status === 400 && g.storage.length === 0, '잘못된 종목 거부');
 as('ADMIN');
 u = await upload(`?pair=${pair}&view=side&sport=hit`);
-check(!u.e, '대표관리자는 스윙 업로드 그대로');
+check(u.res?.status === 400 && g.storage.length === 0, '관리자도 타격 업로드 불가');
 
 /* ───────── 환경변수 값 읽기 — 대시보드에 붙여 넣다 생긴 빈칸 · 따옴표 · 대문자도 베타로(2026-10-30) ───────── */
 for (const v of ['restricted_beta', ' restricted_beta ', '"restricted_beta"', "'restricted_beta'", 'RESTRICTED_BETA', 'restricted-beta', 'restricted_beta\n', 'beta', 'BETA'])

@@ -3,6 +3,9 @@
 import { forSummary, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { currentContracts, readSetLoads } from '@/lib/workout/load/server';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
+import { MY_ROUTINE_SETS_MAX } from '@/lib/armcare/my-routines';
+import { ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
+import { isPostThrowMobility } from '@/lib/armcare/routine';
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { revalidatePath } from 'next/cache';
@@ -79,11 +82,14 @@ export async function setExerciseDone(
  */
 export async function markExerciseDone(
   exerciseId: string,
-  dateKey: string
+  dateKey: string,
+  setsDone?: number | null
 ): Promise<{ ok: true } | { error: string }> {
   allowFeature('training');
   const user = await requireUser();
-  return saveDone(user.id, exerciseId, true, dateKey);
+  if (setsDone != null && (!Number.isInteger(setsDone) || setsDone < 1 || setsDone > MY_ROUTINE_SETS_MAX))
+    return { error: '완료한 세트 수를 확인해 주세요.' };
+  return saveDone(user.id, exerciseId, true, dateKey, setsDone);
 }
 
 /** 따라하기를 마쳤다 — 조용히 남긴 체크가 목록·홈에 보이게 한 번 새로 그린다 */
@@ -98,7 +104,8 @@ async function saveDone(
   userId: string,
   exerciseId: string,
   done: boolean,
-  dateKey?: string
+  dateKey?: string,
+  playerSets?: number | null
 ): Promise<{ ok: true } | { error: string }> {
   if (typeof exerciseId !== 'string' || !exerciseId) {
     return { error: '잘못된 요청이에요.' };
@@ -106,7 +113,7 @@ async function saveDone(
 
   const exercise = await prisma.exerciseVideo.findUnique({
     where: { id: exerciseId },
-    select: { id: true },
+    select: { id: true, category: true, title: true },
   });
   if (!exercise) return { error: '운동을 찾을 수 없어요.' };
 
@@ -162,11 +169,21 @@ async function saveDone(
         }
       : {};
 
-    await prisma.userExerciseLog.upsert({
+    // 실시간 웨이트의 상세 기록을 우선한다. 뒤늦은 재전송은 이미 적힌 세트 수를 덮지 않는다.
+    const confirmed = !summary && playerSets != null &&
+      (exercise.category === ARMCARE_CATEGORY || isPostThrowMobility(exercise)) ? playerSets : null;
+    const saved = await prisma.userExerciseLog.upsert({
       where: { userId_exerciseId_date: key },
-      create: { ...key, completed: true, ...amounts },
+      create: { ...key, completed: true, setsDone: confirmed, ...amounts },
       update: { completed: true, ...amounts },
+      select: { setsDone: true },
     });
+    if (confirmed != null && saved.setsDone == null) {
+      await prisma.userExerciseLog.updateMany({
+        where: { ...key, completed: true, setsDone: null },
+        data: { setsDone: confirmed },
+      });
+    }
   } else {
     // 취소는 흔적을 남기지 않는다 — "안 했다"와 "표시를 지웠다"를 구분할 필요가 없다.
     await prisma.userExerciseLog.deleteMany({ where: key });

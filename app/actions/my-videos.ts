@@ -154,8 +154,7 @@ export async function loadMyVideoLinkTargets(
         userId: user.id,
         date: { gte: new Date(appNow().getTime() - 14 * 86_400_000) },
       };
-  const [pitch, hit] = await Promise.all([
-    prisma.pitchLog.findMany({
+  const pitch = await prisma.pitchLog.findMany({
       where,
       orderBy: { date: 'desc' },
       take: 30,
@@ -166,20 +165,7 @@ export async function loadMyVideoLinkTargets(
         pitchCount: true,
         videoPaths: true,
       },
-    }),
-    prisma.hittingLog.findMany({
-      where,
-      orderBy: { date: 'desc' },
-      take: 30,
-      select: {
-        id: true,
-        date: true,
-        sessionType: true,
-        swings: true,
-        videoPaths: true,
-      },
-    }),
-  ]);
+  });
   const key = (d: Date) => d.toISOString().slice(0, 10);
   return {
     ok: true,
@@ -190,14 +176,6 @@ export async function loadMyVideoLinkTargets(
         date: key(l.date),
         type: l.sessionType,
         count: l.pitchCount,
-        videos: l.videoPaths.length,
-      })),
-      ...hit.map((l) => ({
-        kind: 'hit' as const,
-        id: l.id,
-        date: key(l.date),
-        type: l.sessionType,
-        count: l.swings,
         videos: l.videoPaths.length,
       })),
     ].sort((a, b) => b.date.localeCompare(a.date)),
@@ -260,10 +238,8 @@ export async function linkMyVideo(
   if (item.logs.some((l) => l.kind === target?.kind && l.id === target.id))
     return { ok: true };
   const where = { id: String(target?.id ?? ''), userId: user.id };
-  const log =
-    target?.kind === 'hit'
-      ? await prisma.hittingLog.findFirst({ where, select: { videoPaths: true } })
-      : await prisma.pitchLog.findFirst({ where, select: { videoPaths: true } });
+  if (target?.kind !== 'pitch') return { ok: false, error: '투구 기록만 연결할 수 있어요.' };
+  const log = await prisma.pitchLog.findFirst({ where, select: { videoPaths: true } });
   if (!log) return { ok: false, error: '기록을 찾지 못했어요.' };
   if (log.videoPaths.length >= LOG_VIDEO_MAX)
     return {
@@ -272,9 +248,7 @@ export async function linkMyVideo(
     };
   await keepRow(user.id, item);
   const data = { videoPaths: { push: path } };
-  if (target.kind === 'hit')
-    await prisma.hittingLog.update({ where: { id: where.id }, data });
-  else await prisma.pitchLog.update({ where: { id: where.id }, data });
+  await prisma.pitchLog.update({ where: { id: where.id }, data });
   revalidatePath('/', 'layout');
   return { ok: true };
 }

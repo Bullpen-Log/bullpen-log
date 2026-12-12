@@ -1,6 +1,5 @@
 import 'server-only';
 import { confirmedOutingEvents } from '@/lib/org/team-load';
-import { weekAskOutings } from '@/lib/coach/week-ask';
 import { requestCache as cache } from '@/lib/request-cache';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -31,8 +30,7 @@ import {
 import { buildDayState } from '@/lib/engine/day-state';
 import { RECENT_DAYS } from '@/lib/report/today-pick';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
-import { loadRehabFacts, loadRehabPeriods } from '@/lib/armcare/rehab-store';
-import { isRehabCheck } from '@/lib/armcare/rehab';
+import { loadRehabFacts } from '@/lib/armcare/rehab-store';
 
 /** 부하 계산에 필요한 기간. 4주 만성 부하에 여유를 둔다. */
 export const LOOKBACK_DAYS = 45;
@@ -85,7 +83,6 @@ const recentRecords = cache(async (userId: string, sinceIso: string, asOf: strin
      * 안 된다. 등판으로 읽는 이름인지는 buildFacts 가 가린다(lib/calendar-event.ts isOutingTitle).
      */
     /* 팀이 확정한 등판도 같은 출처로 더한다(2026-10-26 팀 3단계, lib/org/team-load.ts) — 체크인 답이 먼저라 덮지 않는다 */
-    /* 코치 주마다 일정 묻기에 답한 선발 · 불펜 대기 날도 같은 출처로(2026-11-16 검토, lib/coach/week-ask.ts weekAskOutings) */
     Promise.all([
       prisma.calendarEvent.findMany({
         where: { userId, date: { gte: calendarFrom, lte: calendarTo } },
@@ -93,15 +90,8 @@ const recentRecords = cache(async (userId: string, sinceIso: string, asOf: strin
         orderBy: { date: 'asc' },
       }),
       confirmedOutingEvents(userId, calendarFrom, calendarTo),
-      prisma.coachProfile
-        .findUnique({ where: { userId }, select: { answers: true } })
-        .then((p) =>
-          weekAskOutings((p?.answers as { weekAsks?: unknown } | null)?.weekAsks)
-            .map((e) => ({ date: new Date(`${e.date}T00:00:00.000Z`), title: e.title }))
-            .filter((e) => e.date >= calendarFrom && e.date <= calendarTo)
-        ),
-    ]).then(([mine, team, coach]) =>
-      [...mine, ...team, ...coach].sort((a, b) => a.date.getTime() - b.date.getTime())
+    ]).then(([mine, team]) =>
+      [...mine, ...team].sort((a, b) => a.date.getTime() - b.date.getTime())
     ),
     /*
      * 트레이닝 탭 카드의 답(체크인 3판, 2026-10-13 — 오늘 하고 싶은 운동 종류 · 부위). 체크인 줄의 같은 칸은 2판까지의 기록이라,
@@ -158,7 +148,7 @@ export async function gatherFactsAndPlan(
 
   /*
    * 진행 중인 재활(재활 2편) — 투구 계획이 멈추고 웨이트가 그 관절의 무거운 운동을 뺀다(facts.condition.rehab).
-   * 스위치(REHAB_ENABLED)를 끄면 읽지 않아 null 이다.
+   * 기존 기록으로 인한 운동 제한은 유지한다.
    */
   const [[logs, checkins, notes, events, setups], rehab] = await Promise.all([
     recentRecords(user.id, since.toISOString(), todayKey),
@@ -339,8 +329,7 @@ export async function exerciseSessionsAgo(
 ): Promise<Map<string, number>> {
   const todayKey = toDateKey(today);
   const sinceKey = shiftDateKey(todayKey, -HISTORY_DAYS);
-  const [all, rehab] = await Promise.all([
-    prisma.userExerciseLog.findMany({
+  const logs = await prisma.userExerciseLog.findMany({
       where: {
         userId,
         completed: true,
@@ -355,18 +344,9 @@ export async function exerciseSessionsAgo(
          */
         exercise: { category: { not: '암케어' } },
       },
-      select: { exerciseId: true, date: true, exercise: { select: { title: true } } },
+    select: { exerciseId: true, date: true },
       orderBy: { date: 'desc' },
-    }),
-    loadRehabPeriods(userId, sinceKey),
-  ]);
-  /*
-   * 재활(재활 2편)에서 한 체크도 같은 까닭으로 뺀다 — 재활 운동은 카테고리가 여럿이라(모빌리티 크로스바디 스트레칭 ·
-   * 파워 메디신볼 던지기) 암케어 거름에 안 걸려, 1단계(매일)에는 스트레칭 하나로 날마다 '세션'이 됐다.
-   */
-  const logs = all.filter(
-    (l) => !isRehabCheck(l.exercise.title, toDateKey(l.date), rehab)
-  );
+  });
 
   /*
    * 운동한 날을 최근 순으로 늘어놓고 번호를 매긴다.
@@ -415,7 +395,7 @@ export async function lastStrengthDates(
     gte: new Date(`${sinceKey}T00:00:00.000Z`),
     lt: new Date(`${todayKey}T00:00:00.000Z`),
   };
-  const [logs, rehab, setups] = await Promise.all([
+  const [logs, setups] = await Promise.all([
     prisma.userExerciseLog.findMany({
       where: { userId, completed: true, date: range },
       select: {
@@ -423,7 +403,6 @@ export async function lastStrengthDates(
         exercise: { select: { category: true, title: true, movementPattern: true } },
       },
     }),
-    loadRehabPeriods(userId, sinceKey),
     /* 그날 저장돼 있던 마지막 일정 — '다시 만들기'를 했으면 마지막 것만 남아 있다(userId_date 하나) */
     prisma.dailyTrainingSetup.findMany({
       where: { userId, date: range, plan: { not: Prisma.DbNull } },
@@ -433,11 +412,6 @@ export async function lastStrengthDates(
 
   const done = logs
     .map((log) => ({ date: toDateKey(log.date), log }))
-    /*
-     * 재활에서 한 컬(조트만 컬 — 상체 스트렝스)이 '상체 날을 했다'로 테마를 뒤집지 않게. 동작 계열도 같은 까닭으로 뺀다 —
-     * 재활 단계의 밴드 당기기가 '당기기를 한 날'이 되면 점수가 당기기를 뒤로 민다(patternsDoneFrom 주석).
-     */
-    .filter(({ date, log }) => !isRehabCheck(log.exercise.title, date, rehab))
     .map(({ date, log }) => ({
       date,
       category: log.exercise.category,

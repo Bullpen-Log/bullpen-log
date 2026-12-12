@@ -38,7 +38,6 @@ import {
   type HardOuting,
   type UsualCondition,
 } from '../lib/report/facts.ts';
-import { throwIntensity, throwMemo } from '../lib/armcare/rehab-progress.ts';
 import {
   EFFORT_CHIPS,
   EFFORT_MISSING_ERROR,
@@ -74,17 +73,13 @@ import {
   armPainJointsToday,
   armPainSpotsFor,
   exactOutingDay,
-  hasDetail,
   isShortSleep,
   nextOutingDays,
   parseArmPain,
-  parseCheckinBody,
-  parseCheckinDetail,
   parseThrowPlan,
   mealSummary,
   pickArmPain,
   pickCheckinBody,
-  pickCheckinDetail,
   sleepLevelFromHours,
   CONDITION_BANDS,
   PAIN_FORCED_CONDITION,
@@ -405,7 +400,6 @@ import {
   pairRoles,
   pairTitleOf,
   routineFits,
-  strengthWeekOf,
   readArmcareRoutine,
   type ArmcareKind,
 } from '../lib/armcare/routine.ts';
@@ -418,58 +412,7 @@ import {
   guideFor,
   levelAdvice,
 } from '../lib/armcare/pain-guide.ts';
-import {
-  REHAB_AREAS,
-  THROWING_PAIN_RULES,
-  THROWING_STEPS,
-  afterBadSession,
-  allRehabExerciseNames,
-  atLeastConditionSeverity,
-  buildRehabSession,
-  conditionsFor,
-  firstCkcRecord,
-  isRehabCheck,
-  judgeSession,
-  judgeStageTest,
-  judgeThrowingOpen,
-  painFreeBallDays,
-  readRehabWeeklyTest,
-  rehabCardLine,
-  rehabEstimateDays,
-  rehabExerciseNames,
-  rehabFacts,
-  rehabSeverity,
-  rehabStartBlock,
-  rehabStartNotice,
-  rehabStatus,
-  stageExercises,
-  stageMinDays,
-  stageTestFor,
-  startStage,
-  throwingFrequency,
-  throwingOpenedOn,
-  weeklyDueState,
-  weeklyImproved,
-  weeklyOutcome,
-  weeksText,
-  type RehabWeeklyLike,
-  type RehabWeeklyTest,
-  type WeeklyOutcome,
-  type RehabCheckinLike,
-  type RehabConditionKey,
-  type RehabFacts,
-  type RehabFeel,
-  type RehabLeftover,
-  type RehabLibraryExercise,
-  type RehabProgramLike,
-  type RehabResult,
-  type RehabSession,
-  type RehabSessionLike,
-  type RehabSeverity,
-  type RehabStage,
-  type StageTest,
-  type StageTestInput,
-} from '../lib/armcare/rehab.ts';
+import { type RehabSeverity, type RehabStage, rehabFacts, allRehabExerciseNames, type RehabProgramLike, type RehabFacts } from '../lib/armcare/rehab.ts';
 import { BODY_PART_MAP } from '../lib/body-map.ts';
 import {
   MY_ROUTINE_MAX_ITEMS,
@@ -1535,39 +1478,6 @@ console.log('\n[안전] 몸이 안 좋은 날 무거운 운동이 섞이지 않�
 console.log('\n[체크인 해석] 근육통 · 잔 시간을 오류 없이 읽는가');
 {
   /*
-   * 두 칸은 고르는 칸이라 잘못 칠 수 없다. 범위 밖 값(예전 0~16 기록, 손으로 만든 요청)이
-   * 와도 오류를 내지 않는다 — 손도 안 댄 칸 때문에 체크인 저장이 막히면 안 된다.
-   */
-  const body = (sleepHours: string, soreness: string) =>
-    parseCheckinBody((name) => ({ sleepHours, soreness })[name] ?? '');
-
-  const hourCases: [string, number | null][] = [
-    ['', null],
-    ['7.3', 7.5],
-    ['2', 3],
-    ['13', 12],
-    ['abc', null],
-  ];
-  const hourResults = hourCases.map(([raw]) => body(raw, '').sleepHours);
-  check(
-    "잔 시간: '' → 안 적음 · '7.3' → 7.5 · '2' → 3 · '13' → 12 · 'abc' → 안 적음",
-    hourCases.every(([, want], i) => hourResults[i] === want),
-    JSON.stringify(hourResults)
-  );
-  const soreCases: [string, number | null][] = [
-    ['4', 4],
-    ['6', null],
-    ['', null],
-    ['abc', null],
-  ];
-  const soreResults = soreCases.map(([raw]) => body('', raw).soreness);
-  check(
-    "근육통: '4' → 4 · '6' → 안 적음 · '' → 안 적음 · 'abc' → 안 적음",
-    soreCases.every(([, want], i) => soreResults[i] === want),
-    JSON.stringify(soreResults)
-  );
-
-  /*
    * P3 로 바뀜 — 2026-10-12 D1 폼: 던지는 일정(throwPlan)이 상세에서 간편 칸(CheckinBody)으로 옮겨 와 뽑은 모양에
    * 다섯째 칸이 붙었다(글자 비교라 기대 객체에도 더한다). 옛 넷 칸의 값 · 차례는 그대로다.
    */
@@ -1609,20 +1519,6 @@ console.log('\n[체크인 해석] 근육통 · 잔 시간을 오류 없이 읽�
       pickCheckinBody({ throwPlan: null }).throwPlan === null
   );
 
-  /* 식사 두 칸(2026-10-07) — 영양 조언이 읽는다. 목록 밖 · 간식 · 중복은 거르고 오류는 내지 않는다 */
-  const meals = (amount: string, skipped: string[]) =>
-    parseCheckinBody(
-      (name) => ({ mealAmount: amount })[name] ?? '',
-      (name) => (name === 'skippedMeals' ? skipped : [])
-    );
-  check(
-    "식사: '부족' + 아침 → 그대로 · 목록 밖 '많이' → 안 적음 · 간식 · 중복은 거른다 · getAll 없이 부르면 []",
-    meals('부족', ['breakfast']).nutrition === '부족' &&
-      meals('부족', ['breakfast']).skippedMeals.join() === 'breakfast' &&
-      meals('많이', []).nutrition === null &&
-      meals('', ['snack', 'lunch', 'lunch']).skippedMeals.join() === 'lunch' &&
-      parseCheckinBody(() => '').skippedMeals.length === 0
-  );
   check(
     "DB 행의 식사: 목록 밖 '먹음' → null · 걸른 끼니의 모르는 값은 거른다 · 요약은 '부족 · 아침 · 저녁 걸름'",
     pickCheckinBody({ nutrition: '먹음' }).nutrition === null &&
@@ -5862,8 +5758,8 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   /* 짝 운동(2026-12-08)은 한 자리 — 외회전이 들어가면 내회전이 어깨 앞쪽 자리를 채운다. 자리 수 = 혼자 하는 운동 + 짝 묶음 */
   const units = (r: typeof strength) => r.items.length - r.items.filter((it) => it.pair).length / 2;
   check(
-    '강화는 열한 · 회복은 열 자리 이내(짝은 한 자리), 회복도 여덟 부위를 채운다',
-    units(strength) <= 11 && units(build('recovery')) <= 10 && filled(build('recovery'), 'recovery') === 8,
+    '강화는 열한 자리 이내, 회복은 짝도 한 동작씩 세어 여덟 부위를 한 번씩 채운다',
+    units(strength) <= 11 && build('recovery').items.length <= 8 && filled(build('recovery'), 'recovery') === 8,
     `${ratio(strength)} · ${ratio(build('recovery'))}`
   );
   /* 컬 · 푸시다운(이두 · 삼두)은 팔꿈치 앞쪽 · 뒤쪽 자리에만, 해머컬(완요골근)은 안 넣는다 */
@@ -5898,11 +5794,10 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     lightBad.slice(0, 4).join(' · ') || ratio(build('light'))
   );
   check(
-    '고를 수 있는 것 — 강화 → 보통 · 회복 · 쉬기, 보통 → 회복 · 쉬기, 회복 · 통증 → 쉬기만(더 무거운 쪽은 없음)',
+    '고를 수 있는 것 — 강화 → 보통 · 회복 · 쉬기, 보통 → 회복 · 쉬기, 회복 → 쉬기만(더 무거운 쪽은 없음)',
     JSON.stringify(armcareChoices('strength')) === JSON.stringify(['light', 'recovery', 'off']) &&
       JSON.stringify(armcareChoices('light')) === JSON.stringify(['recovery', 'off']) &&
-      JSON.stringify(armcareChoices('recovery')) === JSON.stringify(['off']) &&
-      JSON.stringify(armcareChoices('pain')) === JSON.stringify(['off'])
+      JSON.stringify(armcareChoices('recovery')) === JSON.stringify(['off'])
   );
   /* 2026-12-12 김민 — 단계(강화 · 보통 · 회복). 운동마다 적은 단계가 맞춤 루틴을 정한다 */
   {
@@ -5999,49 +5894,10 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       `${mobility.map((m) => m.title)} / ${r1.items.map((it) => exOfAll.get(it.exerciseId)?.title)}`
     );
     check(
-      '던진 뒤 어깨 뒤 풀기 — 4일 전 · 가벼운 캐치볼(환산 20) · 통증 루틴 · 운동을 안 넘기면 안 넣는다',
+      '던진 뒤 어깨 뒤 풀기 — 4일 전 · 가벼운 캐치볼(환산 20) · 운동을 안 넘기면 안 넣는다',
       !has(build('strength', { facts: thrown(4, 60), mobility })) &&
         !has(build('strength', { facts: thrown(1, 20), mobility })) &&
-        !has(build('pain', { facts: thrown(1, 60), mobility, painSpots: ['shoulder-back'] })) &&
         !has(build('strength', { facts: thrown(1, 60) }))
-    );
-  }
-  /* 2026-11-24 짧게(ArmCare 의 Quick) — 앞 자리만 · 보통보다 짧게, 통증 루틴은 그대로 */
-  const quickBad: string[] = [];
-  for (let d = 1; d <= 30; d++) {
-    const seed = `2026-06-${String(d).padStart(2, '0')}`;
-    for (const [kind, max, areas] of [
-      ['strength', 3, ['shoulder-back', 'scapula', 'elbow-inner']],
-      ['light', 2, ['shoulder-back', 'scapula']],
-      ['recovery', 2, ['scapula', 'shoulder-back']],
-    ] as const) {
-      const full = build(kind, { seed });
-      const q = build(kind, { seed, length: 'quick' });
-      if (q.length !== 'quick' || full.length != null) quickBad.push(`${d}일 ${kind}: 길이 표시`);
-      const qUnits = q.items.length - q.items.filter((it) => it.pair).length / 2;
-      if (q.items.length === 0 || qUnits > max) quickBad.push(`${d}일 ${kind}: ${qUnits}자리`);
-      /* 짝은 제 부위(어깨 앞쪽 · 팔꿈치 밖)로 함께 들어온다 */
-      if (q.items.some((it) => !it.pair && !(areas as readonly string[]).includes(it.area))) quickBad.push(`${d}일 ${kind}: 자리 ${q.items.map((it) => it.area)}`);
-      if (q.estimatedMinutes > full.estimatedMinutes) quickBad.push(`${d}일 ${kind}: ${q.estimatedMinutes}분 > ${full.estimatedMinutes}분`);
-    }
-  }
-  check(
-    '짧게 — 30일 · 세 종류 모두 앞 자리만(강화 3 · 가벼운 강화 2 · 회복 2, 짝은 한 자리) · 보통보다 길지 않음 · 길이 표시',
-    quickBad.length === 0,
-    quickBad.slice(0, 4).join(' · ')
-  );
-  {
-    /* 2026-11-25(수) — 이번 주 월요일 11-23. 지난주(11-16~22) 둘, 그 전 주 하나 */
-    const past = ['2026-11-16', '2026-11-18', '2026-11-10'];
-    const w1 = strengthWeekOf([...past, '2026-11-23'], '2026-11-25');
-    const w2 = strengthWeekOf([...past, '2026-11-23', '2026-11-25', '2026-11-25'], '2026-11-25');
-    const w0 = strengthWeekOf(['2026-11-22'], '2026-11-25');
-    check(
-      '이번 주 강화 — 월요일부터 센다 · 목표 3 · 연속 주는 2번 넘은 주가 지난주부터 이어진 수(이번 주가 2번이면 이번 주도) · 같은 날은 한 번',
-      w1.done === 1 && w1.target === 3 && w1.streak === 1 &&
-        w2.done === 2 && w2.streak === 2 &&
-        w0.done === 0 && w0.streak === 0,
-      `${JSON.stringify(w1)} ${JSON.stringify(w2)} ${JSON.stringify(w0)}`
     );
   }
   check(
@@ -6124,8 +5980,8 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     heavyIn.map((it) => titleOf(it.exerciseId)).join(', ')
   );
   check(
-    '회복 — 각 한 세트 · 25분 이내',
-    recovery.items.every((it) => it.sets === 1) && recovery.estimatedMinutes <= 25,
+    '회복 — 각 한 세트 · 18분 이내',
+    recovery.items.every((it) => it.sets === 1) && recovery.estimatedMinutes <= 18,
     `${recovery.items.length}개 · ${recovery.estimatedMinutes}분 · ` +
       recovery.items.map((it) => titleOf(it.exerciseId)).join(' / ')
   );
@@ -6162,14 +6018,13 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     for (let d = 1; d <= 30; d++) {
       const seed = `2026-07-${String(d).padStart(2, '0')}`;
       for (const kind of ['strength', 'light', 'recovery'] as const) {
-        for (const length of ['full', 'quick'] as const) {
-          const r = build(kind, { seed, length });
+          const r = build(kind, { seed });
           const roles = pairRoles(r.items);
           r.items.forEach((it, i) => {
             if (!it.pair) return;
             const role = roles[i];
             const mate = role === 'first' ? r.items[i + 1] : role === 'second' ? r.items[i - 1] : null;
-            if (!mate || mate.exerciseId !== it.pair) pairBad.push(`${d}일 ${kind} ${length}: ${titleOf(it.exerciseId)} 짝이 붙어 있지 않음`);
+            if (!mate || mate.exerciseId !== it.pair) pairBad.push(`${d}일 ${kind}: ${titleOf(it.exerciseId)} 짝이 붙어 있지 않음`);
             else if (pairTitleOf(titleOf(it.exerciseId)) !== titleOf(mate.exerciseId)) pairBad.push(`${d}일 ${kind}: 이름 규칙 밖 짝`);
             else if (mate.sets !== it.sets) pairBad.push(`${d}일 ${kind}: 짝 세트 다름`);
           });
@@ -6178,17 +6033,14 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
             const t = pairTitleOf(titleOf(it.exerciseId));
             if (!it.pair && t && titles.has(t) && !r.items.some((x) => titleOf(x.exerciseId) === t)) {
               const mate = armcareLib.find((ex) => ex.title === t)!;
-              if (armcareBlock(mate, kind, factsCalm.condition.today) == null) pairBad.push(`${d}일 ${kind} ${length}: ${titleOf(it.exerciseId)} 혼자`);
+              if (armcareBlock(mate, kind, factsCalm.condition.today) == null) pairBad.push(`${d}일 ${kind}: ${titleOf(it.exerciseId)} 혼자`);
             }
           }
-        }
       }
     }
     check('짝 — 30일 × 세 종류 × 보통 · 짧게: 짝은 늘 붙어 있고 세트가 같으며, 넣을 수 있는 짝을 혼자 두지 않는다', pairBad.length === 0, pairBad.slice(0, 4).join(' · '));
     const some = build('strength');
     check('짝 — 강화에 짝이 하나 이상 들어간다', some.items.some((it) => it.pair), some.items.map((it) => titleOf(it.exerciseId)).join(' / '));
-    const painR = build('pain', { painSpots: ['shoulder-back', 'elbow-inner'] });
-    check('짝 — 통증 루틴은 묶지 않는다', painR.items.every((it) => !it.pair));
 
     const ids = new Map(armcareLib.map((ex) => [ex.title, ex.id]));
     const er = ids.get('튜빙 외회전 0도')!;
@@ -6432,7 +6284,6 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
 
   /*
    * 7) 팔 통증 안내(2026-10-03, 재활 1편) — 체크인에서 어깨 · 팔꿈치 '통증'인 날 아픈 자리 · 정도를 받아,
-   * 정도 1(던질 때만) + 자리 있음 + 만 15세 이상이면 '통증 루틴', 그 밖은 지금처럼 쉬기.
    */
 
   /* 7-1) 폼에서 온 두 칸을 거른다(lib/checkin.ts 의 parseArmPain · pickArmPain) */
@@ -6514,7 +6365,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   };
   const inner1 = decidePain(elbowPain, { spots: ['elbow-inner'], level: 1 });
   check(
-    '팔 통증 — 팔꿈치 안쪽 · 던질 때만 → 통증 루틴, 까닭에 자리 · 정도를 적는다',
+    '팔 통증 — 던질 때만 아파도 쉬기',
     inner1.kind === 'rest' && inner1.reason.includes('통증'),
     `${inner1.kind} — ${inner1.reason}`
   );
@@ -6544,7 +6395,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       decidePain({ ...elbowPain, age }, { spots: ['elbow-inner'], level: 1 }).kind
   );
   check(
-    '팔 통증 — 만 14 · 15세는 쉬기(성장판), 16세 · 나이 모름은 통증 루틴',
+    '팔 통증 — 나이에 관계없이 쉬기',
     ageKinds.join(',') === 'rest,rest,rest,rest',
     ageKinds.join(',')
   );
@@ -6558,121 +6409,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     backOnly.kind
   );
 
-  /* 7-3) 통증 루틴 — 여러 자리 · 여러 날로 돌려 본다(실제 라이브러리) */
-  const painFacts = factsFor(elbowPain);
-  const buildPain = (
-    spots: ArmcareAreaKey[],
-    over: Partial<Parameters<typeof buildArmcareRoutine>[0]> = {}
-  ) =>
-    buildArmcareRoutine({
-      decision: { kind: 'pain', reason: '시험' },
-      candidates: armcareLib,
-      facts: painFacts,
-      seed: '2026-06-15',
-      painSpots: spots,
-      ...over,
-    });
-  const SPOT_SETS: ArmcareAreaKey[][] = [
-    ['elbow-inner'],
-    ['elbow-outer'],
-    ['shoulder-back'],
-    ['shoulder-front', 'shoulder-top'],
-    ['scapula'],
-    ['shoulder-back', 'elbow-inner'],
-    ['elbow-back', 'elbow-front'],
-  ];
-  const painRuns = SPOT_SETS.flatMap((spots) =>
-    Array.from({ length: 10 }, (_, d) => ({
-      spots,
-      routine: buildPain(spots, { seed: `2026-06-${String(d + 1).padStart(2, '0')}` }),
-    }))
-  );
-  const painItems = painRuns.flatMap((run) => run.routine.items);
-  check(
-    '통증 루틴 — 모두 1세트',
-    painItems.length > 0 && painItems.every((it) => it.sets === 1),
-    `${painItems.length}개`
-  );
-  const notLight = painItems.filter((it) => {
-    const ex = exOf.get(it.exerciseId)!;
-    const level = intensityLevel(ex.intensity);
-    const hold = ex.holdSeconds != null && ex.reps == null;
-    return !(
-      level <= intensityLevel('낮음') ||
-      (hold && level <= intensityLevel('중간'))
-    );
-  });
-  check(
-    "통증 루틴 — 버티기('중간'까지)이거나 '낮음' 이하만",
-    notLight.length === 0,
-    [...new Set(notLight.map((it) => titleOf(it.exerciseId)))].join(', ')
-  );
-  const PAIN_HEAVY = ['덤벨', '바벨', '케틀벨', '원판', '케이블', '철봉'];
-  const heavyOrStretch = painItems.filter((it) => {
-    const ex = exOf.get(it.exerciseId)!;
-    return (
-      ex.equipment.some((q) => PAIN_HEAVY.includes(q)) ||
-      ex.category !== ARMCARE_CATEGORY ||
-      /스트레칭|스트레치/.test(ex.title)
-    );
-  });
-  check(
-    '통증 루틴 — 무게 장비(철봉 포함) 0 · 스트레칭 없음',
-    heavyOrStretch.length === 0,
-    [...new Set(heavyOrStretch.map((it) => titleOf(it.exerciseId)))].join(', ')
-  );
-  const noScapula = painRuns.filter(
-    (run) => !run.routine.items.some((it) => it.area === 'scapula')
-  );
-  check(
-    '통증 루틴 — 견갑 운동이 늘 1개 이상',
-    noScapula.length === 0,
-    noScapula.map((run) => run.spots.join('+')).join(', ')
-  );
-  const overTwo = painRuns.filter((run) =>
-    run.spots.some(
-      (spot) => run.routine.items.filter((it) => it.area === spot).length > 2
-    )
-  );
-  check(
-    '통증 루틴 — 아픈 자리마다 운동은 2개까지',
-    overTwo.length === 0,
-    overTwo.map((run) => run.spots.join('+')).join(', ')
-  );
-  /* 운동이 모자라면 있는 만큼만 — 무거운 것 · 철봉 · 버티기 아닌 '중간'으로 채우지 않는다 */
-  const fakeEx = (
-    id: string,
-    muscle: string,
-    intensity: string,
-    equipment: string[],
-    hold = false
-  ) => ({
-    id,
-    category: ARMCARE_CATEGORY,
-    intensity,
-    equipment,
-    targetMuscles: [muscle],
-    sets: 2,
-    reps: hold ? null : 10,
-    holdSeconds: hold ? 20 : null,
-    restSeconds: 30,
-    perSide: false,
-  });
-  const scarce = buildPain(['elbow-inner'], {
-    candidates: [
-      fakeEx('heavy-curl', '손목 굴곡근', '낮음', ['덤벨']),
-      fakeEx('mid-band', '손목 굴곡근', '중간', ['밴드']),
-      fakeEx('dead-hang', '얕은 손가락 굴곡근', '낮음', ['철봉'], true),
-      fakeEx('scap-light', '하부 승모근', '낮음', ['밴드']),
-    ],
-  });
-  check(
-    '통증 루틴 — 운동이 모자라면 있는 만큼만(무거운 것으로 안 채움), 빠진 자리를 알린다',
-    scarce.items.map((it) => it.exerciseId).join(',') === 'scap-light' &&
-      scarce.notes.some((n) => n.includes('팔꿈치 안쪽')),
-    `${scarce.items.map((it) => it.exerciseId).join(',')} / ${scarce.notes.join(' / ')}`
-  );
-
+  check('이전 통증 전용 루틴은 재생하지 않는다', readArmcareRoutine({ version: 2, kind: 'pain', items: [] }) === null);
   /* 7-4) 안내 시트의 글(lib/armcare/pain-guide.ts) */
   const thinGuides = ARMCARE_AREAS.filter((a) => {
     const g = guideFor(a.key);
@@ -6785,195 +6522,9 @@ console.log('\n[목표별 횟수] 목표에 맞는 세트 · 횟수가 나오는
 }
 
 console.log(
-  '\n[재활 2편] 부위 · 병명 재활 — 정도 · 기간 · 판정 · 단계 · 세션 · 웨이트 · 투구 계획'
+  '\n[기존 재활 기록] 투구와 훈련 제한'
 );
 {
-  /*
-   * 2026-10-04 재활 2편 ①(lib/armcare/rehab.ts) — 규칙의 근거와 숫자는 docs/rehab-guideline.md.
-   * 매주 확인 · 투구 복귀표 화면은 ②번이라 여기서는 그 판정 함수만 본다.
-   */
-
-  /* 1) 정도(가이드라인 3절) — 1편의 세 질문과 지난 일주일 가장 아팠을 때 중 더 심한 쪽 */
-  const sev = (
-    level: 1 | 2 | 3,
-    worst: number,
-    condition: RehabConditionKey | null = null
-  ) => rehabSeverity({ level, worst, condition });
-  check(
-    '정도 — 던질 때만 · 3 → 가벼움, 4 → 보통 (경계 3/4)',
-    sev(1, 3) === 'mild' && sev(1, 4) === 'moderate',
-    `${sev(1, 3)} · ${sev(1, 4)}`
-  );
-  check(
-    '정도 — 6 → 보통, 7 → 심함 (경계 6/7)',
-    sev(1, 6) === 'moderate' && sev(1, 7) === 'severe',
-    `${sev(1, 6)} · ${sev(1, 7)}`
-  );
-  check(
-    '정도 — 세 질문 조합: 평소에도 · 0 → 보통, 밤에도 · 0 → 심함, 평소에도 · 7 → 심함',
-    sev(2, 0) === 'moderate' && sev(3, 0) === 'severe' && sev(2, 7) === 'severe'
-  );
-  check(
-    'UCL 은 보통 이상 — 가벼움으로 나와도 보통(가벼운 캐치볼 없음)',
-    sev(1, 2, 'ucl') === 'moderate' &&
-      sev(3, 2, 'ucl') === 'severe' &&
-      atLeastConditionSeverity('mild', 'ucl') === 'moderate' &&
-      atLeastConditionSeverity('mild', 'slap') === 'mild'
-  );
-  check(
-    '시작 단계 — 가벼움 3 · 보통 2 · 심함 1',
-    startStage('mild') === 3 &&
-      startStage('moderate') === 2 &&
-      startStage('severe') === 1
-  );
-
-  /* 2) 기간 — 2026-10-04 다시 맞춘 표, 병명 바닥, 앞당기기 */
-  const minD = (
-    severity: RehabSeverity,
-    stage: RehabStage,
-    condition: RehabConditionKey | null = null,
-    shorten = 0
-  ) => stageMinDays({ severity, stage, condition, stageShortenDays: shorten });
-  const stages = [1, 2, 3, 4] as const;
-  const daysOf = (s: RehabSeverity) => stages.map((st) => minD(s, st)).join(',');
-  check(
-    '단계별 최소 기간 — 가벼움 –·–·3·4 · 보통 –·7·5·5 · 심함 7·10·7·7',
-    daysOf('mild') === '0,0,3,4' &&
-      daysOf('moderate') === '0,7,5,5' &&
-      daysOf('severe') === '7,10,7,7',
-    `${daysOf('mild')} / ${daysOf('moderate')} / ${daysOf('severe')}`
-  );
-  const est = (s: RehabSeverity, c: RehabConditionKey | null = null) =>
-    weeksText(rehabEstimateDays(s, c));
-  check(
-    '투구 복귀표까지 — 가벼움 약 1주 · 보통 약 2.5주 · 심함 약 4.5주',
-    est('mild') === '약 1주' &&
-      est('moderate') === '약 2.5주' &&
-      est('severe') === '약 4.5주',
-    `${est('mild')} · ${est('moderate')} · ${est('severe')}`
-  );
-  check(
-    '병명 바닥 — UCL 6주 · SLAP 8주 · 굴곡-회내근 2주 · 후방 충돌 2주(정도의 기간이 더 길면 그쪽)',
-    rehabEstimateDays('moderate', 'ucl') === 42 &&
-      rehabEstimateDays('mild', 'slap') === 56 &&
-      rehabEstimateDays('mild', 'flexor-pronator') === 14 &&
-      rehabEstimateDays('moderate', 'posterior-impingement') === 17 &&
-      rehabEstimateDays('severe', 'posterior-impingement') === 31
-  );
-  const uclDays = ([2, 3, 4] as const).map((st) => minD('moderate', st, 'ucl'));
-  check(
-    '병명 바닥 — 보통 UCL 은 2 · 3 · 4단계 최소 기간 합이 42일(단계 비율대로, 어느 단계도 정도의 기간보다 짧지 않다)',
-    uclDays.reduce((a, b) => a + b, 0) === 42 &&
-      uclDays.every((d, i) => d >= [7, 5, 5][i]),
-    uclDays.join(' · ')
-  );
-  check(
-    '기간 줄이기 — 그 단계 기간의 절반까지만(보통 2단계 7일: 2일 → 5일, 3일 → 4일, 10일 → 4일)',
-    minD('moderate', 2, null, 2) === 5 &&
-      minD('moderate', 2, null, 3) === 4 &&
-      minD('moderate', 2, null, 10) === 4
-  );
-  check(
-    '기간 줄이기 — 병명 바닥은 줄지 않는다(UCL 은 줄여도 그대로)',
-    minD('moderate', 2, 'ucl', 3) === minD('moderate', 2, 'ucl', 0)
-  );
-
-  /* 3) 시작 막기(가이드라인 2절) */
-  const block = (
-    age: number | null,
-    area: ArmcareAreaKey,
-    condition: RehabConditionKey | null = null
-  ) => rehabStartBlock({ age, area, condition })?.kind ?? null;
-  /* Y(2026-10-12, D4) 로 바뀜 — 15세도 막는다(성장기 선 16) */
-  check(
-    '시작 — 만 14 · 15세는 막음(진료 먼저), 16세 · 나이 모름은 연다',
-    block(14, 'shoulder-back') === 'young' &&
-      block(15, 'shoulder-back') === 'young' &&
-      block(16, 'shoulder-back') === null &&
-      block(null, 'elbow-outer') === null
-  );
-  /* 2026-10-18 김민: 팔꿈치 바깥쪽은 고를 병명이 없어 영영 못 열었다 — 진료 먼저 안내하고 연다(rehabStartNotice) */
-  check(
-    '시작 — 18세 미만 팔꿈치 뒤쪽은 진단 없이 막음(X-ray), 바깥쪽은 열고 진료 먼저 안내, 진단이 있으면 · 18세 · 안쪽은 연다',
-    block(17, 'elbow-outer') === null &&
-      (rehabStartNotice({ age: 17, area: 'elbow-outer', condition: null }) ?? '').includes('진료를 먼저') &&
-      rehabStartNotice({ age: 18, area: 'elbow-outer', condition: null }) === null &&
-      rehabStartNotice({ age: 17, area: 'elbow-inner', condition: null }) === null &&
-      block(17, 'elbow-back') === 'xray' &&
-      block(17, 'elbow-back', 'posterior-impingement') === null &&
-      block(18, 'elbow-outer') === null &&
-      block(17, 'elbow-inner') === null
-  );
-
-  /* 4) 세션 판정(가이드라인 7절) — 허용 통증이 단계 · 부위 · 병명별 */
-  const judge = (
-    leftover: RehabLeftover,
-    pain: number,
-    feel: RehabFeel,
-    stage: RehabStage,
-    area: ArmcareAreaKey = 'shoulder-back',
-    condition: RehabConditionKey | null = null
-  ) => judgeSession({ leftover, pain, feel, stage, area, condition });
-  check(
-    '판정 — 어깨 뒤쪽 1 · 2단계 허용 3: 3 초록 · 4 노랑 · 5 빨강',
-    judge(0, 3, 'muscle', 2) === 'green' &&
-      judge(0, 4, 'muscle', 2) === 'yellow' &&
-      judge(0, 5, 'muscle', 2) === 'red'
-  );
-  check(
-    '판정 — 팔꿈치 안쪽(인대형) 1 · 2단계 허용 2: 2 초록 · 3 노랑',
-    judge(0, 2, 'muscle', 1, 'elbow-inner') === 'green' &&
-      judge(0, 3, 'muscle', 1, 'elbow-inner') === 'yellow'
-  );
-  check(
-    '판정 — 3 · 4단계는 어디든 2까지: 2 초록 · 3 노랑',
-    judge(0, 2, 'muscle', 3) === 'green' &&
-      judge(0, 3, 'muscle', 3) === 'yellow' &&
-      judge(0, 3, 'muscle', 4) === 'yellow'
-  );
-  check(
-    '판정 — 병명이 허용을 바꾼다: 회전근개 3 · SLAP 2 · 굴곡-회내근 3(팔꿈치 안쪽인데) · UCL 2',
-    judge(0, 3, 'muscle', 2, 'shoulder-top', 'cuff-tendinopathy') === 'green' &&
-      judge(0, 3, 'muscle', 2, 'shoulder-front', 'slap') === 'yellow' &&
-      judge(0, 3, 'muscle', 2, 'elbow-inner', 'flexor-pronator') === 'green' &&
-      judge(0, 3, 'muscle', 2, 'elbow-inner', 'ucl') === 'yellow'
-  );
-  check(
-    '판정 — 남은 통증: 하다 보니 사라짐 → 노랑, 계속 → 빨강',
-    judge(1, 0, 'muscle', 2) === 'yellow' && judge(2, 0, 'muscle', 2) === 'red'
-  );
-  check(
-    '판정 — 느낌: 찌르듯은 1 · 2단계 노랑 · 3 · 4단계 빨강, 저림 · 빠질 듯은 진료',
-    judge(0, 1, 'sharp', 2) === 'yellow' &&
-      judge(0, 1, 'sharp', 3) === 'red' &&
-      judge(0, 0, 'tingle', 1) === 'refer' &&
-      judge(0, 0, 'slip', 4) === 'refer'
-  );
-
-  /* 5) 빨강 뒤 — 남은 통증만이면 하루 쉬고 같은 것, 그 밖은 이틀 쉬고 한 칸 낮춤 */
-  const after = (
-    s: Pick<RehabSessionLike, 'result' | 'leftover' | 'pain' | 'feel' | 'stage'>
-  ) => {
-    const a = afterBadSession(s);
-    return a ? `${a.restDays}${a.lower ? '낮춤' : '같은것'}` : 'null';
-  };
-  check(
-    '빨강 뒤 — 남은 통증만 1일 · 5 이상 2일 낮춤 · 찌르듯(3단계) 2일 낮춤 · 진료 2일 낮춤 · 초록 없음',
-    after({ result: 'red', leftover: 2, pain: 2, feel: 'muscle', stage: 2 }) ===
-      '1같은것' &&
-      after({ result: 'red', leftover: 0, pain: 5, feel: 'muscle', stage: 2 }) ===
-        '2낮춤' &&
-      after({ result: 'red', leftover: 2, pain: 6, feel: 'muscle', stage: 2 }) ===
-        '2낮춤' &&
-      after({ result: 'red', leftover: 0, pain: 1, feel: 'sharp', stage: 3 }) ===
-        '2낮춤' &&
-      after({ result: 'refer', leftover: 0, pain: 0, feel: 'tingle', stage: 1 }) ===
-        '2낮춤' &&
-      after({ result: 'green', leftover: 0, pain: 0, feel: 'muscle', stage: 1 }) ===
-        'null'
-  );
-
-  /* 6) 지금 상태 — 쉬는 날 · 한 칸 낮춤과 복귀 · 하루 걸러 · 진료 · 체크인 연결 */
   const prog = (over: Partial<RehabProgramLike> = {}): RehabProgramLike => ({
     area: 'shoulder-back',
     condition: null,
@@ -6984,1119 +6535,6 @@ console.log(
     startedOn: '2026-06-01',
     ...over,
   });
-  const ses = (
-    date: string,
-    result: RehabResult,
-    extra: Partial<RehabSessionLike> = {}
-  ): RehabSessionLike => ({
-    date,
-    stage: 2,
-    leftover: 0,
-    pain: result === 'green' ? 1 : result === 'yellow' ? 3 : 6,
-    feel: 'muscle',
-    result,
-    lowered: false,
-    ...extra,
-  });
-  const status = (
-    sessions: RehabSessionLike[],
-    todayKey: string,
-    over: Partial<RehabProgramLike> = {},
-    checkins: RehabCheckinLike[] = []
-  ) => rehabStatus({ program: prog(over), sessions, checkins, todayKey });
-
-  const afterRed = [ses('2026-06-08', 'green'), ses('2026-06-10', 'red')];
-  check(
-    '쉬는 날 — 빨강(5 이상) 뒤 이틀 쉬고, 사흘째부터 한 칸 낮춘 운동',
-    status(afterRed, '2026-06-11').rest != null &&
-      status(afterRed, '2026-06-12').rest != null &&
-      status(afterRed, '2026-06-13').rest === null &&
-      status(afterRed, '2026-06-13').lowered,
-    `${status(afterRed, '2026-06-11').line?.text}`
-  );
-  const leftoverRed = [ses('2026-06-10', 'red', { leftover: 2, pain: 2 })];
-  check(
-    '쉬는 날 — 남은 통증만의 빨강은 하루만 쉬고 낮추지 않는다',
-    status(leftoverRed, '2026-06-11').rest != null &&
-      status(leftoverRed, '2026-06-12').rest === null &&
-      !status(leftoverRed, '2026-06-12').lowered
-  );
-  const lowSessions = [
-    ses('2026-06-10', 'red'),
-    ses('2026-06-13', 'green', { lowered: true }),
-    ses('2026-06-15', 'green', { lowered: true }),
-  ];
-  const backUp = [...lowSessions, ses('2026-06-17', 'green', { lowered: true })];
-  check(
-    '한 칸 낮춤 — 초록 둘이면 아직 낮춤, 셋이면 원래 단계로',
-    status(lowSessions, '2026-06-17').lowered && !status(backUp, '2026-06-19').lowered
-  );
-  check(
-    '한 칸 낮춤 — 낮춘 날의 초록은 깨끗한 세션으로 세지 않는다',
-    status(backUp, '2026-06-19').gate.clean === 0
-  );
-  check(
-    '하루 걸러 — 2단계는 어제 했으면 오늘 쉬는 날, 1단계는 매일',
-    (status([ses('2026-06-10', 'green')], '2026-06-11').rest ?? '').includes(
-      '하루 걸러'
-    ) &&
-      status([ses('2026-06-10', 'green', { stage: 1 })], '2026-06-11', {
-        stage: 1,
-        severity: 'severe',
-      }).rest === null
-  );
-  const threeReds = [
-    ses('2026-06-01', 'red'),
-    ses('2026-06-05', 'red'),
-    ses('2026-06-09', 'red'),
-  ];
-  check(
-    '진료 — 14일 안에 빨강 셋이면 진료 권유가 카드 맨 위',
-    status(threeReds, '2026-06-14').line?.kind === 'refer' &&
-      (status(threeReds, '2026-06-14').refer ?? '').includes('빨강이 세 번')
-  );
-  check(
-    '진료 — 빨강 셋이 14일을 넘겨 흩어지면 진료 아님',
-    status(
-      [ses('2026-05-25', 'red'), ses('2026-06-05', 'red'), ses('2026-06-09', 'red')],
-      '2026-06-14'
-    ).refer === null
-  );
-  check(
-    '진료 — 저림 · 빠질 듯 판정이 14일 안에 있으면 진료',
-    (
-      status([ses('2026-06-10', 'refer', { feel: 'tingle' })], '2026-06-20').refer ?? ''
-    ).includes('저리거나') &&
-      status([ses('2026-06-01', 'refer', { feel: 'tingle' })], '2026-06-20').refer ===
-        null
-  );
-  check(
-    '진료 — 1단계에서 낮추기 조건(빨강)이 오면 진료',
-    (
-      status([ses('2026-06-10', 'red', { stage: 1 })], '2026-06-13', {
-        stage: 1,
-        severity: 'severe',
-      }).refer ?? ''
-    ).includes('1단계')
-  );
-  const checkin = (
-    level: number | null,
-    shoulder = '통증',
-    elbow = '정상'
-  ): RehabCheckinLike[] => [
-    { date: '2026-06-15', shoulder, elbow, armPainLevel: level },
-  ];
-  const byCheckin = (level: number | null, over: Partial<RehabProgramLike> = {}) =>
-    status([], '2026-06-15', over, checkin(level));
-  const plainDay = (s: ReturnType<typeof byCheckin>) =>
-    !s.lowered && s.rest === null && s.refer === null;
-  const worseDay = (s: ReturnType<typeof byCheckin>) => s.rest != null && s.refer != null;
-  /* 2026-10-16 김민: 체크인 통증은 재활을 시작한 정도와 견준다 — 같거나 덜하면 평소 날, 더 아프거나 모르면 쉬기 + 진료 */
-  check(
-    "체크인 — 시작 정도(보통)와 같거나 덜 아프면 평소 날, 더 아프거나(밤에도) 정도를 모르면 쉬기 + 진료",
-    plainDay(byCheckin(1)) &&
-      plainDay(byCheckin(2)) &&
-      worseDay(byCheckin(3)) &&
-      worseDay(byCheckin(null))
-  );
-  check(
-    "체크인 — 가벼움으로 시작했으면 '평소에도'는 더 아픈 날, 심함으로 시작했으면 '밤에도'도 평소 날",
-    plainDay(byCheckin(1, { severity: 'mild', stage: 3 })) &&
-      worseDay(byCheckin(2, { severity: 'mild', stage: 3 })) &&
-      plainDay(byCheckin(3, { severity: 'severe', stage: 1 }))
-  );
-  {
-    /* 서버 동작(DB)은 여기서 못 돌려 소스로 지킨다 — 앱 · 웹이 같은 동작을 쓴다(2026-10-16 김민) */
-    const src = readFileSync(new URL('../app/actions/rehab.ts', import.meta.url), 'utf8');
-    check(
-      '재활 서버 — 쉬는 날 세션 저장을 막고, 단계는 한 칸씩 · 진료 권유 · 밤 통증 중엔 못 올리고, 끝내기는 투구 복귀표를 연 뒤',
-      src.includes('if (before.rest) return { error: before.rest };') &&
-        src.includes("if (to !== program.stage + 1) return { error: '단계는 한 칸씩 올려요.' };") &&
-        src.includes('if (status.refer) return') &&
-        src.includes('if (status.nightHold)') &&
-        /reason === 'done'[\s\S]{0,300}throwingOpenedOn\(active\.program, weeklies\)/.test(src)
-    );
-    check(
-      '재활 서버 — 투구 복귀표 열기 · 던진 것 남기기는 쉬는 날 · 진료 권유 · 밤 통증이면 막는다(같은 throwBlock)',
-      (src.match(/const notToday = throwBlock\(/g) ?? []).length === 2 &&
-        src.includes('if (status.refer) return `오늘은 던지지 않아요.') &&
-        src.includes('if (!status.nightPainFree)')
-    );
-  }
-  check(
-    '체크인 — 다른 관절(팔꿈치) 통증은 어깨 재활을 바꾸지 않는다',
-    status([], '2026-06-15', {}, checkin(2, '정상', '통증')).rest === null &&
-      !status([], '2026-06-15', {}, checkin(1, '정상', '통증')).lowered
-  );
-
-  /* 7) 단계 올리기 — 최소 기간 + 깨끗한 세션 수 + 최근 세 초록 (+ 심함 1단계 밤 통증 7일 없음) */
-  const greens = (
-    from: string,
-    n: number,
-    step = 2,
-    extra: Partial<RehabSessionLike> = {}
-  ) =>
-    Array.from({ length: n }, (_, i) =>
-      ses(shiftDateKey(from, i * step), 'green', extra)
-    );
-  const ready = status(greens('2026-06-01', 6), '2026-06-13');
-  check(
-    '단계 올리기 — 7일 지남 + 깨끗한 6 + 최근 셋 초록이면 시험 가능, 카드에 단계 시험 줄(쉬는 날이 아닐 때)',
-    ready.gate.ready &&
-      ready.line?.kind === 'stage-test' &&
-      status(greens('2026-06-01', 6), '2026-06-12').line?.kind === 'rest',
-    ready.gate.checks.map((c) => `${c.ok ? '✓' : '·'}${c.label}`).join(' / ')
-  );
-  check(
-    '단계 올리기 — 깨끗한 세션 수는 최소 기간 안에 할 수 있는 만큼: 보통 2단계(7일 · 하루 걸러) 4번, 3개면 아직',
-    status(greens('2026-06-01', 6), '2026-06-13').gate.cleanNeeded === 4 &&
-      !status(greens('2026-06-05', 3), '2026-06-12').gate.ready
-  );
-  check(
-    '단계 올리기 — 가벼움 3단계(3일)는 깨끗한 2번 · 최근 2번 초록, 심함 1단계(7일 · 매일)는 5번',
-    status(greens('2026-06-01', 2, 2, { stage: 3 }), '2026-06-04', {
-      severity: 'mild',
-      stage: 3,
-    }).gate.ready &&
-      status(greens('2026-06-01', 2, 1, { stage: 1 }), '2026-06-08', {
-        severity: 'severe',
-        stage: 1,
-      }).gate.cleanNeeded === 5
-  );
-  check(
-    '단계 올리기 — 최소 기간 전이면 아직(보통 2단계 7일, 6일째)',
-    !status(greens('2026-06-06', 6, 1), '2026-06-12', { stageStartedOn: '2026-06-06' })
-      .gate.ready
-  );
-  check(
-    '단계 올리기 — 최근 셋에 노랑이 있으면 아직, 빨강이 끼면 깨끗한 세션이 0부터',
-    !status([...greens('2026-06-01', 6), ses('2026-06-13', 'yellow')], '2026-06-15')
-      .gate.ready &&
-      status(
-        [
-          ...greens('2026-06-01', 6),
-          ses('2026-06-13', 'red'),
-          ...greens('2026-06-16', 3),
-        ],
-        '2026-06-22'
-      ).gate.clean === 3
-  );
-  check(
-    '단계 올리기 — 다른 단계의 세션은 세지 않는다(단계를 올리면 새로 센다)',
-    status(greens('2026-06-01', 6), '2026-06-14', {
-      stage: 3,
-      stageStartedOn: '2026-06-12',
-    }).gate.clean === 0
-  );
-  const nightPain: RehabCheckinLike[] = [
-    { date: '2026-06-10', shoulder: '통증', elbow: '정상', armPainLevel: 3 },
-  ];
-  const severe1 = (today: string) =>
-    status(
-      greens('2026-06-01', 5, 1, { stage: 1 }),
-      today,
-      { stage: 1, severity: 'severe' },
-      nightPain
-    );
-  check(
-    '심함 — 7일 안에 밤 · 쉴 때 통증(체크인 정도 3)이 있으면 1단계에 머묾, 7일 지나면 풀림',
-    !severe1('2026-06-12').gate.ready &&
-      severe1('2026-06-12').nightHold &&
-      severe1('2026-06-17').gate.ready &&
-      !severe1('2026-06-17').nightHold,
-    severe1('2026-06-12')
-      .gate.checks.map((c) => `${c.ok ? '✓' : '·'}${c.label}`)
-      .join(' / ')
-  );
-  const line = (input: Parameters<typeof rehabCardLine>[0]) =>
-    rehabCardLine(input)?.kind;
-  check(
-    '카드 한 줄 — 진료 > 쉬는 날 > 낮추기 > 단계 시험 > 매주 확인 > 정도 낮아짐',
-    line({ refer: '진료', rest: '쉬기', lowered: '낮춤', stageTest: true }) ===
-      'refer' &&
-      line({ refer: null, rest: '쉬기', lowered: '낮춤', stageTest: true }) ===
-        'rest' &&
-      line({ refer: null, rest: null, lowered: '낮춤', stageTest: true }) ===
-        'lowered' &&
-      line({
-        refer: null,
-        rest: null,
-        lowered: null,
-        stageTest: true,
-        weeklyDue: true,
-      }) === 'stage-test' &&
-      line({
-        refer: null,
-        rest: null,
-        lowered: null,
-        stageTest: false,
-        weeklyDue: true,
-        eased: true,
-      }) === 'weekly' &&
-      line({
-        refer: null,
-        rest: null,
-        lowered: null,
-        stageTest: false,
-        eased: true,
-      }) === 'eased'
-  );
-
-  /* 8) 단계 시험(가이드라인 9절 — 던지는 팔 기준) */
-  const t2 = stageTestFor('elbow-inner', 2)!;
-  const t3elbow = stageTestFor('elbow-inner', 3)!;
-  const t3shoulder = stageTestFor('shoulder-back', 3)!;
-  const pass = (t: StageTest, input: StageTestInput) => judgeStageTest(t, input).pass;
-  check(
-    '단계 시험 2→3 — 반대쪽 90%(89 실패 · 90 통과), 시험 중 통증 3이면 실패',
-    !pass(t2, { injured: 89, other: 100, pain: 0 }) &&
-      pass(t2, { injured: 90, other: 100, pain: 0 }) &&
-      pass(t2, { injured: 9, other: 10, pain: 2 }) &&
-      !pass(t2, { injured: 90, other: 100, pain: 3 })
-  );
-  check(
-    '단계 시험 3→4 팔꿈치 — 100%(99 실패 · 100 통과), 팔굽혀 터치는 안 봄',
-    !pass(t3elbow, { injured: 99, other: 100, pain: 0 }) &&
-      pass(t3elbow, { injured: 100, other: 100, pain: 0 }) &&
-      t3elbow.kind === 'strength' &&
-      !t3elbow.ckc
-  );
-  check(
-    '단계 시험 3→4 어깨 — 바깥 돌리기 95%(94 실패 · 95 통과) + 팔굽혀 터치가 첫 기록보다 늘어야',
-    t3shoulder.kind === 'strength' &&
-      t3shoulder.ckc &&
-      !pass(t3shoulder, {
-        injured: 94,
-        other: 100,
-        pain: 0,
-        ckcNow: 20,
-        ckcFirst: 18,
-      }) &&
-      pass(t3shoulder, {
-        injured: 95,
-        other: 100,
-        pain: 0,
-        ckcNow: 20,
-        ckcFirst: 18,
-      }) &&
-      !pass(t3shoulder, {
-        injured: 95,
-        other: 100,
-        pain: 0,
-        ckcNow: 18,
-        ckcFirst: 18,
-      }) &&
-      !pass(t3shoulder, {
-        injured: 95,
-        other: 100,
-        pain: 0,
-        ckcNow: 20,
-        ckcFirst: null,
-      })
-  );
-  const rom = stageTestFor('shoulder-top', 1)!;
-  check(
-    '단계 시험 1→2 — 아프지 않고 반대쪽과 비슷해야 통과',
-    rom.kind === 'rom' &&
-      pass(rom, { painFree: true, similar: true }) &&
-      !pass(rom, { painFree: true, similar: false }) &&
-      !pass(rom, { painFree: false, similar: true })
-  );
-  const exerciseOf = (area: ArmcareAreaKey) => {
-    const t = stageTestFor(area, 2);
-    return t?.kind === 'strength' ? t.exercise : '';
-  };
-  check(
-    '단계 시험 — 힘 비교 운동: 어깨 넷 사이드라잉 외회전 · 안쪽 · 뒤쪽 덤벨 전완 굴곡 · 바깥쪽 덤벨 전완 신전 · 앞쪽 덤벨 해머컬, 4단계는 없음',
-    (['shoulder-back', 'shoulder-front', 'shoulder-top', 'scapula'] as const).every(
-      (a) => exerciseOf(a) === '사이드라잉 외회전'
-    ) &&
-      exerciseOf('elbow-inner') === '덤벨 리스트 플렉션' &&
-      exerciseOf('elbow-back') === '덤벨 리스트 플렉션' &&
-      exerciseOf('elbow-outer') === '덤벨 리스트 익스텐션' &&
-      exerciseOf('elbow-front') === '덤벨 해머 컬' &&
-      stageTestFor('elbow-inner', 4) === null
-  );
-  const open = (over: Partial<Parameters<typeof judgeThrowingOpen>[0]> = {}) =>
-    judgeThrowingOpen({
-      severity: 'severe',
-      painFreeBallDays: 7,
-      daysSinceStart: 30,
-      condition: null,
-      hasPlyo: true,
-      push: { injured: 100, other: 100 },
-      drop: { injured: 110, other: 100 },
-      wall: { injured: 115, other: 100 },
-      pain: 0,
-      normalPct: 90,
-      confidence: 7,
-      ...over,
-    }).pass;
-  check(
-    '투구 복귀표 열기 — 기준선 통과, 볼 드롭 109%(110 필요) · 벽 던지기 114%(115 필요) · 밀기 99% · 심함 6일(7 필요) · 정상 89% · 자신감 6 은 각각 실패, 가벼움은 4일이면 됨',
-    open() &&
-      !open({ drop: { injured: 109, other: 100 } }) &&
-      !open({ wall: { injured: 114, other: 100 } }) &&
-      !open({ push: { injured: 99, other: 100 } }) &&
-      !open({ painFreeBallDays: 6 }) &&
-      open({ severity: 'mild', painFreeBallDays: 4 }) &&
-      !open({ severity: 'mild', painFreeBallDays: 3 }) &&
-      !open({ normalPct: 89 }) &&
-      !open({ confidence: 6 })
-  );
-  check(
-    '투구 복귀표 열기 — 플라이오볼이 없으면 볼 드롭 · 벽 던지기는 건너뛰고 밀기로',
-    open({ hasPlyo: false, drop: null, wall: null }) &&
-      !open({
-        hasPlyo: false,
-        drop: null,
-        wall: null,
-        push: { injured: 99, other: 100 },
-      })
-  );
-  check(
-    '투구 복귀표 열기 — UCL 은 시작하고 6주(42일) 전이면 안 열림',
-    !open({ condition: 'ucl', daysSinceStart: 41 }) &&
-      open({ condition: 'ucl', daysSinceStart: 42 })
-  );
-
-  /* 9) 단계별 운동 · 병명 차이 */
-  check(
-    '부위 8곳 × 4단계 — 단계마다 운동 5개 이상',
-    REHAB_AREAS.length === 8 &&
-      REHAB_AREAS.every((a) =>
-        stages.every((st) => stageExercises(a, null, st).length >= 5)
-      )
-  );
-  check(
-    '병명 — 회전근개 건염 2단계에 시티드 외회전 과부하 내리기(가볍게)',
-    stageExercises('shoulder-top', 'cuff-tendinopathy', 2).some(
-      (m) => m.name === '시티드 외회전 에센트릭 오버로드' && m.note === '가볍게'
-    ) &&
-      !stageExercises('shoulder-top', null, 2).some(
-        (m) => m.name === '시티드 외회전 에센트릭 오버로드'
-      )
-  );
-  const slap2 = stageExercises('shoulder-front', 'slap', 2).map((m) => m.name);
-  check(
-    'SLAP — 2단계: 프론 로우 + 외회전(90/90 끝) 빼고 크로스바디, 3단계 밴드 하이 이두컬(가볍게)',
-    !slap2.includes('프론 로우 + 외회전') &&
-      slap2.includes('크로스바디 스트레치') &&
-      stageExercises('shoulder-front', 'slap', 3).some(
-        (m) => m.name === '밴드 하이 바이셉스 컬' && m.note === '가볍게'
-      ),
-    slap2.join(' · ')
-  );
-  check(
-    '병명 — 고른 부위에 맞는 것만(팔꿈치 안쪽 → UCL · 굴곡-회내근, 바깥쪽 → 없음)',
-    conditionsFor('elbow-inner').join(',') === 'ucl,flexor-pronator' &&
-      conditionsFor('shoulder-top').join(',') === 'impingement,cuff-tendinopathy' &&
-      conditionsFor('elbow-outer').length === 0
-  );
-
-  /* 10) 오늘 세션 짜기 — 카테고리 상관없이 이름으로, 장비 바꿔 넣기 · 플라이오볼 · 심함 세트 */
-  const mk = (
-    title: string,
-    over: Partial<RehabLibraryExercise> = {}
-  ): RehabLibraryExercise => ({
-    id: title,
-    title,
-    category: '암케어',
-    intensity: '낮음',
-    equipment: ['밴드'],
-    targetMuscles: ['극하근'],
-    sets: 2,
-    reps: 10,
-    holdSeconds: null,
-    restSeconds: 30,
-    perSide: true,
-    ...over,
-  });
-  const ballOf = (title: string) =>
-    mk(title, {
-      category: '파워',
-      equipment: ['메디신볼'],
-      intensity: '중간',
-      targetMuscles: [],
-    });
-  const lib4 = [
-    mk('사이드라잉 외회전 리바운드', { equipment: ['덤벨'], intensity: '중간' }),
-    ballOf('톨닐링 메디신볼 오버헤드 스로우'),
-    ballOf('톨닐링 메디신볼 체스트 패스'),
-    mk('90/90 플라이오볼 벽 드리블', { equipment: ['플라이오볼'], intensity: '중간' }),
-    mk('프론 90/90 플라이오볼 드롭', { equipment: ['플라이오볼'], intensity: '중간' }),
-    mk('싱글암 90/90 플라이오볼 벽 던지기', {
-      equipment: ['플라이오볼'],
-      intensity: '중간',
-    }),
-    mk('튜빙 리버스 스로우'),
-    mk('밴드 외회전 0도'),
-    mk('케이블 외회전', { equipment: ['케이블'] }),
-    mk('밴드 외회전 무겁게', { intensity: '높음' }),
-    mk('상체 외회전 고립', { category: '상체 스트렝스' }),
-  ];
-  const session4 = (owned: string[]) =>
-    buildRehabSession({
-      area: 'shoulder-back',
-      condition: null,
-      severity: 'mild',
-      stage: 4,
-      lowered: false,
-      library: lib4,
-      ownedEquipment: owned,
-    });
-  const titles = (s: RehabSession) => s.items.map((it) => it.title);
-  const noPlyo = session4(['밴드', '메디신볼']);
-  check(
-    '세션 — 플라이오볼이 없으면 한 팔 공 운동을 두 손 메디신볼로(이미 든 오버헤드는 빼고 체스트 패스 하나), 남은 둘은 빼고 한 줄',
-    titles(noPlyo).includes('톨닐링 메디신볼 체스트 패스') &&
-      noPlyo.items.find((it) => it.title === '톨닐링 메디신볼 체스트 패스')
-        ?.replaces === '90/90 플라이오볼 벽 드리블' &&
-      !titles(noPlyo).some((t) => t.includes('플라이오볼')) &&
-      noPlyo.notes.some(
-        (n) =>
-          n.includes('프론 90/90 플라이오볼 드롭') &&
-          n.includes('싱글암 90/90 플라이오볼 벽 던지기')
-      ),
-    `${titles(noPlyo).join(' · ')} / ${noPlyo.notes.join(' / ')}`
-  );
-  check(
-    '세션 — 장비가 없으면 같은 주 근육 · 같거나 낮은 강도의 암케어 운동으로(덤벨 리바운드 → 밴드 외회전 0도 — 높음 · 케이블 · 다른 카테고리는 안 고름)',
-    noPlyo.items.find((it) => it.replaces === '사이드라잉 외회전 리바운드')?.title ===
-      '밴드 외회전 0도'
-  );
-  const bandOnly = session4(['밴드']);
-  check(
-    '세션 — 플라이오볼 · 메디신볼 둘 다 없으면 공 운동은 빼고 빠진 이름을 한 줄로',
-    titles(bandOnly).join(',') === '밴드 외회전 0도,튜빙 리버스 스로우' &&
-      bandOnly.notes.some(
-        (n) => n.includes('톨닐링 메디신볼 오버헤드 스로우') && n.includes('뺐어요')
-      ),
-    `${titles(bandOnly).join(' · ')} / ${bandOnly.notes.join(' / ')}`
-  );
-  check(
-    '세션 — 카테고리와 상관없이 이름으로 찾는다(파워의 오버헤드 던지기), 장비를 안 골랐으면 아무것도 빼지 않는다',
-    session4([]).items.length === 6 &&
-      titles(session4([])).includes('톨닐링 메디신볼 오버헤드 스로우')
-  );
-  const lib1 = stageExercises('shoulder-back', null, 1).map((m, i) =>
-    mk(m.name, { sets: i === 0 ? 1 : 3 })
-  );
-  const s1 = (severity: RehabSeverity) =>
-    buildRehabSession({
-      area: 'shoulder-back',
-      condition: null,
-      severity,
-      stage: 1,
-      lowered: false,
-      library: lib1,
-      ownedEquipment: [],
-    });
-  check(
-    '세션 — 심함은 1 · 2단계 세트 −1(최소 1), 보통은 라이브러리 그대로',
-    s1('severe')
-      .items.map((it) => it.sets)
-      .join(',') === '1,2,2,2,2' &&
-      s1('moderate')
-        .items.map((it) => it.sets)
-        .join(',') === '1,3,3,3,3'
-  );
-  const lib23 = [
-    ...stageExercises('shoulder-back', null, 2),
-    ...stageExercises('shoulder-back', null, 3),
-  ]
-    .map((m) => m.name)
-    .filter((name, i, all) => all.indexOf(name) === i)
-    .map((name) => mk(name));
-  const lowered = buildRehabSession({
-    area: 'shoulder-back',
-    condition: null,
-    severity: 'moderate',
-    stage: 3,
-    lowered: true,
-    library: lib23,
-    ownedEquipment: [],
-  });
-  check(
-    '세션 — 한 칸 낮춘 날은 아래 단계 운동(3단계 → 2단계) · 알림 한 줄',
-    lowered.stage === 2 &&
-      titles(lowered).join(',') ===
-        stageExercises('shoulder-back', null, 2)
-          .map((m) => m.name)
-          .join(',') &&
-      lowered.notes.some((n) => n.includes('한 칸 낮춰'))
-  );
-  check(
-    '세션 — 라이브러리에 없는 이름은 빼고 한 줄로 알린다',
-    buildRehabSession({
-      area: 'elbow-front',
-      condition: null,
-      severity: 'moderate',
-      stage: 2,
-      lowered: false,
-      library: lib23,
-      ownedEquipment: [],
-    }).notes.some(
-      (n) => n.includes('라이브러리에 아직 없어') && n.includes('덤벨 해머 컬')
-    )
-  );
-
-  /* 10-2) 매주 확인 · 매주 결과 · 투구 복귀표(재활 2편 ② — 가이드라인 8 · 10 · 11절) */
-  const wk = (date: string, over: Partial<RehabWeeklyLike> = {}): RehabWeeklyLike => ({
-    date,
-    stage: 2,
-    normalPct: 50,
-    worstPain: 2,
-    nightPain: false,
-    activities: [5, 5],
-    confidence: 5,
-    test: null,
-    ...over,
-  });
-  /** 서버(saveRehabWeekly)처럼 한 줄씩 결과를 그 줄에 붙이고 프로그램을 고쳐 간다 */
-  const runWeeklies = (
-    start: RehabProgramLike,
-    list: RehabWeeklyLike[],
-    sessions: RehabSessionLike[] = [],
-    checkins: RehabCheckinLike[] = []
-  ) => {
-    let program = start;
-    const done: RehabWeeklyLike[] = [];
-    const outcomes: WeeklyOutcome[] = [];
-    for (const w of list) {
-      const weekly = { ...w, stage: program.stage };
-      const out = weeklyOutcome({
-        program,
-        weekly,
-        previous: done,
-        sessions,
-        checkins,
-      });
-      done.push({
-        ...weekly,
-        test: { ...(weekly.test ?? { kind: null, pass: false }), outcome: out.record },
-      });
-      outcomes.push(out);
-      program = {
-        ...program,
-        stage: out.next.stage,
-        severity: out.next.severity,
-        stageShortenDays: out.next.stageShortenDays,
-        ...(out.next.stageChanged ? { stageStartedOn: w.date } : {}),
-      };
-    }
-    return { program, outcomes, weeklies: done };
-  };
-  const statusW = (
-    sessions: RehabSessionLike[],
-    todayKey: string,
-    weeklies: RehabWeeklyLike[],
-    over: Partial<RehabProgramLike> = {}
-  ) => rehabStatus({ program: prog(over), sessions, weeklies, todayKey });
-
-  const dueOf = (last: string | null, today: string, stage = 2) =>
-    weeklyDueState({
-      startedOn: '2026-06-01',
-      lastWeeklyOn: last,
-      stage,
-      todayKey: today,
-    });
-  check(
-    '매주 확인 때 — 시작 7일 뒤(06-08)부터 · 마지막 확인 7일 뒤부터, 미리는 안 받음(4단계에서 한 번도 안 했으면 언제든)',
-    !dueOf(null, '2026-06-07').due &&
-      dueOf(null, '2026-06-08').due &&
-      !dueOf('2026-06-08', '2026-06-14').due &&
-      dueOf('2026-06-08', '2026-06-15').due &&
-      !dueOf(null, '2026-06-03').allowed &&
-      dueOf(null, '2026-06-03', 4).allowed &&
-      !dueOf('2026-06-02', '2026-06-05', 4).allowed
-  );
-  const imp = (a: [number, number[]], b: [number, number[]]) =>
-    weeklyImproved(
-      { normalPct: a[0], activities: a[1] },
-      { normalPct: b[0], activities: b[1] }
-    );
-  check(
-    '나아짐(흔들림 선) — 정상 대비 9점은 흔들림 · 10점은 나아짐, 내 활동 평균 1.1은 흔들림 · 1.2는 나아짐',
-    !imp([50, [5, 5]], [59, [5, 5]]) &&
-      imp([50, [5, 5]], [60, [5, 5]]) &&
-      !imp([50, [5, 5]], [50, [6.1, 6.1]]) &&
-      imp([50, [5, 5]], [50, [6.2, 6.2]]) &&
-      imp([50, [5, 5]], [50, [5, 7.4]])
-  );
-
-  /* 정도 낮추기 — 두 번 이어서(경계 3/4) · 밤 통증 · 생활 통증 · 병명 바닥 · 이어진 간격 */
-  const P2 = prog();
-  const calm2 = runWeeklies(P2, [
-    wk('2026-06-08', { worstPain: 3 }),
-    wk('2026-06-15', { worstPain: 3, normalPct: 60 }),
-  ]);
-  check(
-    '정도 낮추기 — 두 번 이어 최고 통증 3 이하면 보통 → 가벼움(첫 번만으로는 안 함), 낮추면 이어진 수를 0으로',
-    calm2.outcomes[0].next.severity === 'moderate' &&
-      calm2.outcomes[0].record.calmStreak === 1 &&
-      calm2.outcomes[1].next.severity === 'mild' &&
-      calm2.outcomes[1].record.eased &&
-      calm2.outcomes[1].record.calmStreak === 0 &&
-      !calm2.outcomes[1].next.stageChanged,
-    calm2.outcomes.map((o) => o.lines.join(' ')).join(' / ')
-  );
-  check(
-    '정도 낮추기 — 둘째 주 최고 통증 4 면 안 함(경계 3/4)',
-    runWeeklies(P2, [
-      wk('2026-06-08', { worstPain: 3 }),
-      wk('2026-06-15', { worstPain: 4, normalPct: 60 }),
-    ]).program.severity === 'moderate'
-  );
-  const pain2 = (date: string, level: number, elbow = '정상'): RehabCheckinLike => ({
-    date,
-    shoulder: elbow === '정상' ? '통증' : '정상',
-    elbow,
-    armPainLevel: level,
-  });
-  const easeWith = (checkins: RehabCheckinLike[], night = false) =>
-    runWeeklies(
-      P2,
-      [wk('2026-06-08'), wk('2026-06-15', { normalPct: 60, nightPain: night })],
-      [],
-      checkins
-    ).program.severity;
-  check(
-    '정도 낮추기 — 밤 · 쉴 때 통증, 그 주 체크인의 생활 통증(정도 2 · 3)이 있으면 안 함 · 던질 때만(1) · 그 주 밖 체크인은 상관없음',
-    easeWith([], true) === 'moderate' &&
-      easeWith([pain2('2026-06-12', 2)]) === 'moderate' &&
-      easeWith([pain2('2026-06-12', 3, '통증')]) === 'moderate' &&
-      easeWith([pain2('2026-06-12', 1)]) === 'mild' &&
-      easeWith([pain2('2026-06-01', 3)]) === 'mild'
-  );
-  const severeChain = runWeeklies(prog({ severity: 'severe', stage: 1 }), [
-    wk('2026-06-08', { normalPct: 40 }),
-    wk('2026-06-15', { normalPct: 50 }),
-    wk('2026-06-22', { normalPct: 60 }),
-    wk('2026-06-29', { normalPct: 70 }),
-  ]);
-  check(
-    '정도 낮추기 — 낮춘 뒤엔 두 번을 다시 센다(심함 → 2주째 보통 → 3주째 그대로 → 4주째 가벼움)',
-    severeChain.outcomes.map((o) => o.next.severity).join(',') ===
-      'severe,moderate,moderate,mild',
-    severeChain.outcomes.map((o) => o.next.severity).join(',')
-  );
-  check(
-    '정도 낮추기 — UCL 은 보통 아래로 안 간다',
-    runWeeklies(prog({ area: 'elbow-inner', condition: 'ucl' }), [
-      wk('2026-06-08', { normalPct: 40 }),
-      wk('2026-06-15', { normalPct: 50 }),
-    ]).program.severity === 'moderate'
-  );
-  check(
-    '정도 낮추기 — 두 확인이 14일 넘게 떨어지면 이어진 것으로 안 본다(14일은 이어짐)',
-    runWeeklies(P2, [wk('2026-06-08'), wk('2026-06-23', { normalPct: 60 })]).program
-      .severity === 'moderate' &&
-      runWeeklies(P2, [wk('2026-06-08'), wk('2026-06-22', { normalPct: 60 })]).program
-        .severity === 'mild'
-  );
-
-  /* 낮추기 · 한 단계 내림 */
-  const low = runWeeklies(P2, [wk('2026-06-08', { worstPain: 5 })]);
-  check(
-    '한 칸 낮춤 — 이번 주 최고 통증 5 이상이면 기록에 낮춤 · 프로그램은 그대로(4 는 아님)',
-    low.outcomes[0].record.lowered &&
-      !low.outcomes[0].next.stageChanged &&
-      low.program.stage === 2 &&
-      !runWeeklies(P2, [wk('2026-06-08', { worstPain: 4 })]).outcomes[0].record.lowered,
-    low.outcomes[0].lines.join(' ')
-  );
-  const beforeLow = [
-    ses('2026-06-02', 'green'),
-    ses('2026-06-04', 'green'),
-    ses('2026-06-06', 'green'),
-  ];
-  const afterLow = [...beforeLow, ...greens('2026-06-10', 3, 2, { lowered: true })];
-  check(
-    '한 칸 낮춤 — 그 확인 뒤 초록 셋 전까지 아래 단계 운동(①의 낮춤과 같게), 그날까지의 깨끗한 세션은 새로 센다',
-    statusW(beforeLow, '2026-06-10', low.weeklies).lowered &&
-      statusW(beforeLow, '2026-06-10', low.weeklies).gate.clean === 0 &&
-      statusW(beforeLow, '2026-06-10', []).gate.clean === 3 &&
-      statusW(afterLow.slice(0, 5), '2026-06-14', low.weeklies).lowered &&
-      !statusW(afterLow, '2026-06-16', low.weeklies).lowered
-  );
-  const P3 = prog({ stage: 3 });
-  const step = runWeeklies(
-    P3,
-    [wk('2026-06-08', { worstPain: 5 })],
-    [ses('2026-06-05', 'red', { stage: 3 })]
-  );
-  /* 2026-10-16 김민: 같은 주(확인 앞 7일)의 빨강 세션과 그 주 '최고 통증 5 이상'은 한 번 아픈 것 — 한 번만 센다 */
-  check(
-    '한 칸 낮춤 — 같은 주의 빨강 세션 + 최고 통증 5 는 한 번으로 센다(단계 · 정도 그대로)',
-    step.program.stage === 3 &&
-      step.program.severity === 'moderate' &&
-      !step.outcomes[0].record.steppedDown,
-    step.outcomes[0].lines.join(' / ')
-  );
-  const step2 = runWeeklies(
-    P3,
-    [wk('2026-06-15', { worstPain: 5 })],
-    [ses('2026-06-05', 'red', { stage: 3 })]
-  );
-  check(
-    '한 단계 내림 — 14일 안에 따로 아픈 두 번(빨강 + 7일 넘어 최고 통증 5) → 3단계 → 2단계 · 보통 → 심함, 그 단계 날은 오늘 · 줄인 날 0',
-    step2.program.stage === 2 &&
-      step2.program.severity === 'severe' &&
-      step2.program.stageStartedOn === '2026-06-15' &&
-      step2.program.stageShortenDays === 0 &&
-      step2.outcomes[0].record.steppedDown &&
-      !step2.outcomes[0].record.lowered,
-    step2.outcomes[0].lines.join(' / ')
-  );
-  const stepWith = (redOn: string) =>
-    runWeeklies(
-      prog({ stage: 3, stageStartedOn: '2026-05-20', startedOn: '2026-05-20' }),
-      [wk('2026-06-08', { worstPain: 5 })],
-      [ses(redOn, 'red', { stage: 3 })]
-    ).program.stage;
-  check(
-    '한 단계 내림 — 빨강이 13일 전이면 내림, 14일 전이면 한 칸 낮춤만 · 남은 통증만의 빨강(낮추지 않음)은 세지 않음',
-    stepWith('2026-05-26') === 2 &&
-      stepWith('2026-05-25') === 3 &&
-      runWeeklies(
-        P3,
-        [wk('2026-06-08', { worstPain: 5 })],
-        [ses('2026-06-05', 'red', { stage: 3, leftover: 2, pain: 2 })]
-      ).program.stage === 3
-  );
-  const dropBy = (n: number) =>
-    runWeeklies(P3, [
-      wk('2026-06-08', { normalPct: 70 }),
-      wk('2026-06-15', { normalPct: 70 - n }),
-    ]).program.stage;
-  check(
-    '한 단계 내림 — 정상 대비 %가 지난 확인보다 15점 떨어지면(14점은 아님)',
-    dropBy(15) === 2 && dropBy(14) === 3
-  );
-  const s1Low = runWeeklies(prog({ stage: 1, severity: 'moderate' }), [
-    wk('2026-06-08', { worstPain: 6 }),
-  ]);
-  const s1Step = runWeeklies(
-    prog({ stage: 1, severity: 'moderate' }),
-    [wk('2026-06-08', { worstPain: 6 })],
-    /* 같은 주가 아닌 빨강(7일 앞) — 같은 주면 한 번으로 센다 */
-    [ses('2026-06-01', 'red', { stage: 1 })]
-  );
-  check(
-    '1단계 — 낮추기 조건이면 진료 권유, 한 단계 내림 조건이면 정도만 한 칸 올림(단계는 1 그대로)',
-    (s1Low.outcomes[0].record.refer ?? '').includes('1단계') &&
-      s1Low.program.severity === 'moderate' &&
-      s1Step.program.stage === 1 &&
-      s1Step.program.severity === 'severe' &&
-      (s1Step.outcomes[0].record.refer ?? '').includes('1단계')
-  );
-
-  /* 진료 권유 — 2주째 · 6주째 · 세 번 이어 · 밤 통증이 새로 */
-  const twoWeeks = (n: number, acts = [5, 5], d = '2026-06-15', first = 50) =>
-    runWeeklies(P2, [
-      wk('2026-06-08', { normalPct: first }),
-      wk(d, { normalPct: n, activities: acts, worstPain: 4 }),
-    ]).outcomes[1].record.refer ?? '';
-  check(
-    '진료 — 2주째(14일 뒤 첫 확인)에 전혀 나아지지 않음: 같거나 낮으면 권유, 조금이라도 오르면 아님, 13일째는 아직',
-    twoWeeks(50).includes('2주') &&
-      twoWeeks(45).includes('2주') &&
-      twoWeeks(51) === '' &&
-      twoWeeks(50, [6, 5]) === '' &&
-      twoWeeks(50, [5, 5], '2026-06-14') === ''
-  );
-  check(
-    '진료 — 이미 다치기 전의 90% 이상이면 나아짐 없음으로 권하지 않는다',
-    twoWeeks(90, [5, 5], '2026-06-15', 90) === ''
-  );
-  const sixWeeks = (n: number) =>
-    runWeeklies(P2, [
-      wk('2026-06-08', { normalPct: 50 }),
-      wk('2026-06-30', { normalPct: 55, worstPain: 4 }),
-      wk('2026-07-13', { normalPct: n, worstPain: 4 }),
-    ]).outcomes[2].record.refer ?? '';
-  check(
-    '진료 — 6주째(42일 뒤 첫 확인)에 뚜렷이 나아지지 않음: 첫 확인보다 9점이면 권유, 10점이면 아님',
-    sixWeeks(59).includes('6주') && sixWeeks(60) === '',
-    `${sixWeeks(59)} | ${sixWeeks(60)}`
-  );
-  const stall = (values: number[]) =>
-    runWeeklies(
-      P2,
-      values.map((n, i) =>
-        wk(shiftDateKey('2026-06-08', i * 7), { normalPct: n, worstPain: 4 })
-      )
-    ).outcomes.at(-1)!.record.refer ?? '';
-  check(
-    '진료 — 매주 확인 세 번 이어 나아짐 없음(세 번 전보다 9점 · 올랐다 내림) → 권유, 10점 오르면 아님, 세 번이 안 됐으면 아직',
-    stall([50, 55, 58, 59]).includes('세 번') &&
-      stall([50, 65, 52, 55]).includes('세 번') &&
-      stall([50, 55, 58, 60]) === '' &&
-      stall([50, 55, 56]) === ''
-  );
-  check(
-    '진료 — 밤 · 쉴 때 통증이 새로 생김(지난 확인엔 없음), 심함으로 시작한 첫 확인의 밤 통증은 새것이 아님',
-    (
-      runWeeklies(P2, [
-        wk('2026-06-08'),
-        wk('2026-06-15', { nightPain: true, normalPct: 60 }),
-      ]).outcomes[1].record.refer ?? ''
-    ).includes('밤') &&
-      (
-        runWeeklies(P2, [wk('2026-06-08', { nightPain: true })]).outcomes[0].record
-          .refer ?? ''
-      ).includes('밤') &&
-      runWeeklies(prog({ severity: 'severe', stage: 1 }), [
-        wk('2026-06-08', { nightPain: true }),
-      ]).outcomes[0].record.refer === null
-  );
-  check(
-    '진료를 권하는 주에는 정도를 낮추지 않는다',
-    runWeeklies(P2, [wk('2026-06-08'), wk('2026-06-15')]).program.severity ===
-      'moderate'
-  );
-
-  /* 단계 기간 줄이기 — 깨끗한 세션 이어서 + 두 번 이어 그 단계 시험 통과, 절반까지, 병명 바닥은 그대로 */
-  const PS = prog({ severity: 'severe' });
-  const pass2: RehabWeeklyTest = {
-    kind: 'strength',
-    pass: true,
-    injured: 9,
-    other: 10,
-    pain: 0,
-  };
-  const fail2: RehabWeeklyTest = { ...pass2, pass: false, injured: 8 };
-  const shortenRun = (
-    tests: [RehabWeeklyTest, RehabWeeklyTest],
-    sessions: RehabSessionLike[] = greens('2026-06-01', 5),
-    start = PS
-  ) =>
-    runWeeklies(
-      start,
-      [
-        wk('2026-06-03', { test: tests[0], worstPain: 4 }),
-        wk('2026-06-10', { test: tests[1], worstPain: 4, normalPct: 60 }),
-      ],
-      sessions
-    );
-  const shortened = shortenRun([pass2, pass2]);
-  check(
-    '기간 줄이기 — 심함 2단계(10일): 깨끗한 5번 이어서 + 두 번 이어 시험 통과 → 절반(5일)까지',
-    shortened.program.stageShortenDays === 5 &&
-      shortened.outcomes[1].record.shortened &&
-      stageMinDays(shortened.program) === 5,
-    shortened.outcomes[1].lines.join(' ')
-  );
-  check(
-    '기간 줄이기 — 한 번만 통과 · 마지막 세션이 노랑 · 깨끗한 세션이 모자라면 안 함',
-    shortenRun([fail2, pass2]).program.stageShortenDays === 0 &&
-      shortenRun(
-        [pass2, pass2],
-        [...greens('2026-06-01', 4), ses('2026-06-09', 'yellow')]
-      ).program.stageShortenDays === 0 &&
-      shortenRun([pass2, pass2], greens('2026-06-03', 4)).program.stageShortenDays === 0
-  );
-  const uclShort = shortenRun(
-    [pass2, pass2],
-    greens('2026-06-01', 5),
-    prog({ area: 'elbow-inner', condition: 'ucl' })
-  );
-  check(
-    '기간 줄이기 — 병명 바닥은 줄지 않는다(보통 UCL 2단계: 줄인 날 3 이 남아도 최소 기간 그대로)',
-    uclShort.program.stageShortenDays === 3 &&
-      stageMinDays(uclShort.program) ===
-        stageMinDays({ ...uclShort.program, stageShortenDays: 0 }),
-    `${uclShort.program.stageShortenDays}일 · 최소 ${stageMinDays(uclShort.program)}일`
-  );
-  check(
-    '기간 줄이기 — 4단계는 줄이지 않는다(다음은 투구 복귀표)',
-    shortenRun(
-      [pass2, pass2],
-      greens('2026-06-01', 5, 2, { stage: 4 }),
-      prog({ stage: 4 })
-    ).program.stageShortenDays === 0
-  );
-
-  /* 공 운동을 통증 없이 한 날 · 투구 복귀표 연 날 */
-  const P4 = { stage: 4 as const, stageStartedOn: '2026-06-01' };
-  const g4 = (d: string, extra: Partial<RehabSessionLike> = {}) =>
-    ses(d, 'green', { stage: 4, ...extra });
-  const ball = (list: RehabSessionLike[], today: string) =>
-    painFreeBallDays({ program: P4, sessions: list, todayKey: today });
-  check(
-    '공 운동 날 수 — 4단계 초록이 이어진 첫날부터 오늘까지(06-01 · 03 · 05 → 06-05 에 4일), 노랑 · 빨강 · 낮춘 초록이 끼면 새로',
-    ball([g4('2026-06-01'), g4('2026-06-03'), g4('2026-06-05')], '2026-06-05') === 4 &&
-      ball(
-        [g4('2026-06-01'), ses('2026-06-03', 'yellow', { stage: 4 }), g4('2026-06-05')],
-        '2026-06-07'
-      ) === 2 &&
-      ball(
-        [g4('2026-06-01'), g4('2026-06-03', { lowered: true }), g4('2026-06-05')],
-        '2026-06-05'
-      ) === 0 &&
-      ball([g4('2026-06-01'), ses('2026-06-03', 'red', { stage: 4 })], '2026-06-09') ===
-        0 &&
-      ball(
-        [ses('2026-05-28', 'green', { stage: 3 }), g4('2026-06-03')],
-        '2026-06-05'
-      ) === 2 &&
-      painFreeBallDays({
-        program: { stage: 3, stageStartedOn: '2026-06-01' },
-        sessions: [g4('2026-06-01')],
-        todayKey: '2026-06-09',
-      }) === 0
-  );
-  check(
-    '공 운동 날 수 → 투구 복귀표 열기 — 가벼움은 4일째에 열림 · 3일째는 아직',
-    judgeThrowingOpen({
-      severity: 'mild',
-      painFreeBallDays: ball([g4('2026-06-01'), g4('2026-06-03')], '2026-06-05'),
-      daysSinceStart: 10,
-      condition: null,
-      hasPlyo: false,
-      push: { injured: 3, other: 3 },
-      pain: 0,
-      normalPct: 90,
-      confidence: 7,
-    }).pass &&
-      !judgeThrowingOpen({
-        severity: 'mild',
-        painFreeBallDays: ball([g4('2026-06-01'), g4('2026-06-03')], '2026-06-04'),
-        daysSinceStart: 10,
-        condition: null,
-        hasPlyo: false,
-        push: { injured: 3, other: 3 },
-        pain: 0,
-        normalPct: 90,
-        confidence: 7,
-      }).pass
-  );
-  const thr = (on: string, passed = true): RehabWeeklyTest => ({
-    kind: 'throwing',
-    pass: passed,
-    throwing: {
-      pass: passed,
-      push: { injured: 3, other: 3 },
-      drop: null,
-      wall: null,
-      pain: 0,
-      on,
-    },
-  });
-  check(
-    '투구 복귀표 연 날 — 이 4단계에서 통과한 열기 시험의 가장 이른 날, 실패 · 4단계 전 · 4단계가 아니면 없음',
-    throwingOpenedOn(P4, [
-      wk('2026-06-06', { test: thr('2026-06-06') }),
-      wk('2026-06-13', { test: thr('2026-06-13') }),
-    ]) === '2026-06-06' &&
-      throwingOpenedOn(P4, [wk('2026-06-06', { test: thr('2026-06-06', false) })]) ===
-        null &&
-      throwingOpenedOn(P4, [wk('2026-05-30', { test: thr('2026-05-30') })]) === null &&
-      throwingOpenedOn({ stage: 3, stageStartedOn: '2026-06-01' }, [
-        wk('2026-06-06', { test: thr('2026-06-06') }),
-      ]) === null
-  );
-
-  /* 지금 상태에 이어진 것 — 카드 한 줄 · 밤 통증 · 4단계 */
-  const referW = runWeeklies(P2, [
-    wk('2026-06-08'),
-    wk('2026-06-15', { worstPain: 4 }),
-  ]).weeklies;
-  check(
-    '카드 한 줄 — 시작 7일 뒤 다른 줄이 없으면 이번 주 확인, 정도를 낮춘 확인 뒤 7일은 정도 낮아짐, 진료를 권한 확인 뒤 7일은 진료',
-    statusW([], '2026-06-07', []).line === null &&
-      statusW([], '2026-06-08', []).line?.kind === 'weekly' &&
-      statusW([], '2026-06-16', calm2.weeklies).line?.kind === 'eased' &&
-      statusW([], '2026-06-22', calm2.weeklies).line?.kind === 'weekly' &&
-      statusW([], '2026-06-16', referW).line?.kind === 'refer' &&
-      statusW([], '2026-06-22', referW).refer === null
-  );
-  const severe1W = (today: string) =>
-    statusW(
-      greens('2026-06-01', 5, 1, { stage: 1 }),
-      today,
-      [wk('2026-06-08', { nightPain: true, stage: 1 })],
-      { stage: 1, severity: 'severe' }
-    ).nightHold;
-  check(
-    '심함 1단계 — 지난 7일 안의 확인에서 밤 · 쉴 때 아팠으면 머묾, 8일 뒤엔 풀림',
-    severe1W('2026-06-12') && !severe1W('2026-06-16')
-  );
-  const st4 = statusW(
-    [g4('2026-06-01'), g4('2026-06-03')],
-    '2026-06-05',
-    [wk('2026-06-04', { stage: 4, test: thr('2026-06-04') })],
-    { stage: 4, severity: 'mild' }
-  );
-  check(
-    '4단계 상태 — 공 운동 날 수 · 필요한 날(가벼움 4) · 연 날, 4단계가 아니면 없음',
-    st4.throwing?.painFreeBallDays === 4 &&
-      st4.throwing.needed === 4 &&
-      st4.throwing.openedOn === '2026-06-04' &&
-      statusW([], '2026-06-05', []).throwing === null
-  );
-
-  /* 기록 읽기 · 팔굽혀 터치 첫 기록 · 투구 복귀표 글 */
-  check(
-    '확인 줄 읽기 — 모르는 모양은 null · 숫자가 아닌 칸은 버림 · kind 가 없으면 pass 는 false',
-    readRehabWeeklyTest(null) === null &&
-      readRehabWeeklyTest('x') === null &&
-      readRehabWeeklyTest({ kind: 'strength', pass: true, injured: '9', other: 10 })
-        ?.injured === undefined &&
-      readRehabWeeklyTest({ pass: true })?.pass === false &&
-      readRehabWeeklyTest({
-        kind: 'rom',
-        pass: true,
-        outcome: { calmStreak: 2, refer: 1 },
-      })?.outcome?.refer === null &&
-      readRehabWeeklyTest({
-        kind: 'throwing',
-        pass: true,
-        throwing: {
-          pass: true,
-          push: { injured: 3, other: 3 },
-          pain: 0,
-          on: '2026-06-04',
-        },
-      })?.throwing?.drop === null
-  );
-  check(
-    '팔굽혀 터치 첫 기록 — 가장 이른 확인의 기록(없는 확인은 건너뜀)',
-    firstCkcRecord([
-      wk('2026-06-15', { test: { kind: 'strength', pass: false, ckc: 20 } }),
-      wk('2026-06-01'),
-      wk('2026-06-08', { test: { kind: 'strength', pass: false, ckc: 18 } }),
-    ]) === 18 && firstCkcRecord([wk('2026-06-01')]) === null
-  );
-  check(
-    '투구 복귀표 — 여섯 칸(14 · 18 · 27 · 37 · 46m · 마운드) · 정도별 빈도 · 던지기 통증 규칙 넷',
-    THROWING_STEPS.map((s) => s.distance).join(',') === '14m,18m,27m,37m,46m,마운드' &&
-      throwingFrequency('mild').includes('한 번') &&
-      throwingFrequency('moderate').includes('두 번') &&
-      throwingFrequency('severe').includes('사흘') &&
-      THROWING_PAIN_RULES.length === 4
-  );
-
-  /* 재활 체크 가려내기 — 트레이닝 회전 · 운동 부하가 뺀다 */
-  const shoulderNames = rehabExerciseNames('shoulder-back', null);
-  const periods = [
-    { from: '2026-06-01', to: '2026-06-20', names: shoulderNames },
-    { from: '2026-07-01', to: null, names: rehabExerciseNames('elbow-front', null) },
-  ];
-  check(
-    '재활 체크 — 재활 기간 안의 그 재활 운동 이름만(모빌리티 크로스바디 · 파워 메디신볼 · 상체 조트만 컬), 기간 밖 · 다른 운동은 아님',
-    shoulderNames.has('크로스바디 스트레치') &&
-      shoulderNames.has('톨닐링 메디신볼 체스트 패스') &&
-      isRehabCheck('크로스바디 스트레치', '2026-06-10', periods) &&
-      isRehabCheck('크로스바디 스트레치', '2026-06-20', periods) &&
-      !isRehabCheck('크로스바디 스트레치', '2026-06-21', periods) &&
-      !isRehabCheck('크로스바디 스트레치', '2026-05-31', periods) &&
-      !isRehabCheck('바벨 백스쿼트', '2026-06-10', periods) &&
-      isRehabCheck('조트만 컬', '2026-08-01', periods) &&
-      !isRehabCheck('조트만 컬', '2026-06-10', periods)
-  );
-
   /* 11) 앱의 다른 곳 — 웨이트 · 투구 계획 · 암케어 */
   const TODAY_KEY = toDateKey(TODAY);
   const rf = (over: Partial<RehabProgramLike> = {}) =>
@@ -8113,39 +6551,7 @@ console.log(
   const mildPlan = buildPitchPlan(
     factsFor({ condition: 7, rehab: rf({ severity: 'mild', stage: 3 }) })
   );
-  check(
-    '투구 계획 — 가벼움은 가벼운 캐치볼만(18m 안 · 25개 · 통증 2 이하)',
-    mildPlan.rehab?.throwing === 'light' &&
-      (mildPlan.haltReason ?? '').includes(
-        '가벼운 캐치볼만 해요(18m 안 · 25개 · 통증 2 이하)'
-      ),
-    mildPlan.haltReason ?? ''
-  );
-  const firstWeek = buildPitchPlan(
-    factsFor({
-      condition: 7,
-      rehab: rf({
-        severity: 'mild',
-        stage: 3,
-        area: 'elbow-inner',
-        startedOn: shiftDateKey(TODAY_KEY, -3),
-      }),
-    })
-  );
-  check(
-    '투구 계획 — 가벼워도 팔꿈치 안쪽 · 뒤쪽은 첫 주 던지지 않음, 7일째부터 캐치볼(어깨는 첫날부터)',
-    firstWeek.rehab?.throwing === 'none' &&
-      (firstWeek.haltReason ?? '').includes('첫 주') &&
-      rf({
-        severity: 'mild',
-        stage: 3,
-        area: 'elbow-back',
-        startedOn: shiftDateKey(TODAY_KEY, -7),
-      }).throwing === 'light' &&
-      rf({ severity: 'mild', stage: 3, area: 'shoulder-top', startedOn: TODAY_KEY })
-        .throwing === 'light',
-    firstWeek.haltReason ?? ''
-  );
+  check('기존 기록에서 자동 복귀를 허용하지 않음', mildPlan.halted && mildPlan.rehab?.throwing === 'none');
   const painDay = buildPitchPlan(factsFor({ condition: 7, pain: true, rehab: rf() }));
   check(
     '투구 계획 — 오늘 통증이면 통증 멈춤이 먼저(재활 표시 없음 — 자동 맞춤도 예전처럼 정하지 않는다)',
@@ -10488,7 +8894,7 @@ console.log(
         theme: decideTheme({ facts, plan, lastLowerKey: null, lastUpperKey: null }).key,
       };
     };
-    const tagNone = throwMemo(2, 'none');
+    const tagNone = '재활 투구 복귀표 2칸 · 18m · 통증 없음';
     const clean = memoRead([tagNone]);
     check(
       `P1 ④ 꼬리표만('${tagNone}') → 통증 말 없음 · 투구 계획 안 멈춤 · 날은 근력`,
@@ -10513,9 +8919,9 @@ console.log(
       JSON.stringify(plain)
     );
     for (const [label, memo] of [
-      ['몸 풀 때 통증', throwMemo(3, 'faded')],
-      ['통증 계속', throwMemo(3, 'stayed')],
-      ['던진 뒤 통증', throwMemo(3, 'none', true)],
+      ['몸 풀 때 통증', '재활 투구 복귀표 3칸 · 27m · 몸 풀 때 통증(15개 안에 사라짐)'],
+      ['통증 계속', '재활 투구 복귀표 3칸 · 27m · 통증 계속'],
+      ['던진 뒤 통증', '재활 투구 복귀표 3칸 · 27m · 통증 없음 · 던진 뒤 통증'],
     ] as const) {
       const r = memoRead([memo]);
       check(
@@ -11309,7 +9715,7 @@ console.log(
       fingerprintOf(
         fpFacts({
           today: null,
-          memos: [{ date: yesterdayKey, text: throwMemo(2, 'none') }],
+          memos: [{ date: yesterdayKey, text: '재활 투구 복귀표 2칸 · 18m · 통증 없음' }],
         })
       )
     ).length === 0
@@ -11790,26 +10196,6 @@ console.log(
       parseThrowPlan('오늘등판'),
     ].every((v) => v === null)
   );
-  /*
-   * P3 로 바뀜 — D1 폼(같은 날 다음 커밋)이 던지는 일정을 상세 파서(parseCheckinDetail)에서 간편 파서(parseCheckinBody)로
-   * 옮겼다. 묻는 것은 같다: 폼 글자를 읽는 파서가 parseThrowPlan 과 같은 규칙인가. 상세 파서에 칸이 없다는 것은 아래
-   * '[2판 오늘 상태(P3)] D1 폼' 절이 본다.
-   */
-  check(
-    'D1 (파서) parseCheckinBody 가 같은 파서를 쓴다 — 새 답은 살고, 목록 밖 글자는 null',
-    (() => {
-      const got = (throwPlan: string) =>
-        parseCheckinBody((name) => (name === 'throwPlan' ? throwPlan : '')).throwPlan;
-      return (
-        got('2~3일 뒤') === '2~3일 뒤' &&
-        got(' 4일 이상 뒤 ') === '4일 이상 뒤' &&
-        got('없음') === '없음' &&
-        got('모레') === null &&
-        got('') === null
-      );
-    })()
-  );
-
   /* ── nextOutingDays — 답 → 다음 등판까지 남은 날 범위(규칙은 이 한 곳) ── */
   const expected: Record<ThrowPlan, { min: number; max: number | null } | null> = {
     '오늘 등판': { min: 0, max: 0 },
@@ -11897,119 +10283,6 @@ console.log(
   check(
     'D1 (위임) 모르는 글자가 오늘 답으로 들어와도 null(어제 이월도 막는다 — 오늘 적은 것이 있으니)',
     plannedOuting(d1Facts('모레', '내일 등판')) === null
-  );
-}
-
-/* ═══════════════════ [2판 오늘 상태(P3)] D1 폼 — 던지는 일정은 간편 칸 하나 · 파서 하나 (2026-10-12) ═══════════════════ */
-console.log(
-  '\n[2판 오늘 상태(P3)] D1 폼 — 던지는 일정은 간편 칸(CheckinBody) 하나, 상세 파서 · 요약 판정에는 없다(2026-10-12)'
-);
-{
-  /*
-   * 던지는 일정이 상세에만 있어 답이 거의 없었다(P0 사용 통계 체크인 30줄에 1). 간편으로 옮기며 지킬 것:
-   *   ① 간편 파서가 읽는다(body=1 이면 간편 · 상세 어느 쪽 저장이든)
-   *   ② 상세 파서는 그 칸을 돌려주지 않는다 — app/actions/checkin.ts 가 상세 값을 간편 값 뒤에 펼쳐서, 상세에 칸이
-   *      남아 있으면 같은 값을 한 번 더 쓰고 칸이 비었을 때 간편 답을 null 로 덮는다
-   *   ③ 요약의 '상세 줄'(hasDetail)은 간편에서 적는 칸(던지는 일정 · 팔 피로)으로 켜지지 않는다
-   *   ④ 화면으로 넘기는 자료(app/(app)/layout.tsx 의 pickCheckinBody + pickCheckinDetail)에는 그대로 실린다
-   */
-  const formOf =
-    (values: Record<string, string>) =>
-    (name: string): string =>
-      values[name] ?? '';
-  /* 서버 동작의 합치기 차례 그대로 — upsert 의 { ...quick, ...body, ...armPain, ...detail } 에서 두 조각만 */
-  const savedThrowPlan = (values: Record<string, string>, detailForm: boolean) => {
-    const get = formOf(values);
-    const body = parseCheckinBody(get);
-    const parsed = detailForm ? parseCheckinDetail(get) : null;
-    const detail = parsed && 'value' in parsed ? parsed.value : {};
-    return ({ ...body, ...detail } as { throwPlan?: unknown }).throwPlan;
-  };
-
-  check(
-    'D1 폼 (간편 파서) 여섯 답을 그대로 읽고, 다른 간편 칸은 그대로 — 근육통 · 끼니 양과 같이 와도',
-    THROW_PLANS.every((a) => {
-      const r = parseCheckinBody(
-        formOf({ throwPlan: a, soreness: '3', mealAmount: '보통' })
-      );
-      return r.throwPlan === a && r.soreness === 3 && r.nutrition === '보통';
-    })
-  );
-  check(
-    'D1 폼 (간편 파서) 안 고름(빈 칸) · 목록 밖 글자 → null, 오류 없이',
-    parseCheckinBody(formOf({})).throwPlan === null &&
-      parseCheckinBody(formOf({ throwPlan: '' })).throwPlan === null &&
-      parseCheckinBody(formOf({ throwPlan: '다음 주' })).throwPlan === null
-  );
-  {
-    const r = parseCheckinDetail(
-      formOf({ throwPlan: '오늘 등판', appetite: '3', note: '메모' })
-    );
-    const keys = 'value' in r ? Object.keys(r.value).sort().join() : `error:${r.error}`;
-    check(
-      'D1 폼 (상세 파서) 폼에 던지는 일정이 있어도 돌려주는 값에 그 칸이 없다 — 칸은 armFatigue · appetite · bodyWeightKg · note 넷',
-      keys === 'appetite,armFatigue,bodyWeightKg,note',
-      keys
-    );
-  }
-  check(
-    'D1 폼 (저장 합치기) 상세로 저장해도 간편 파서가 읽은 답이 남는다 — 여섯 답 모두, 간편 · 상세 저장이 같다',
-    THROW_PLANS.every(
-      (a) =>
-        savedThrowPlan({ throwPlan: a, appetite: '4' }, true) === a &&
-        savedThrowPlan({ throwPlan: a }, false) === a
-    )
-  );
-  check(
-    'D1 폼 (저장 합치기) 고른 답을 다시 눌러 풀고 저장하면 null 로 지워진다(상세 저장이 옛 값을 되살리지 않는다)',
-    savedThrowPlan({ throwPlan: '', appetite: '4' }, true) === null &&
-      savedThrowPlan({}, false) === null
-  );
-  check(
-    'D1 폼 (요약 판정) hasDetail — 던지는 일정 · 팔 피로만 적은 날은 상세 줄이 없고, 몸무게 · 식욕 · 메모는 상세 줄',
-    (() => {
-      const onlyPlan = { throwPlan: '오늘 등판', note: null };
-      const onlyArm = { armFatigue: 3, note: null };
-      return (
-        hasDetail(onlyPlan) === false &&
-        hasDetail(onlyArm) === false &&
-        hasDetail({}) === false &&
-        hasDetail({ note: '' }) === false &&
-        hasDetail({ bodyWeightKg: 72.5 }) === true &&
-        hasDetail({ appetite: 2 }) === true &&
-        hasDetail({ note: '팔이 무거움' }) === true
-      );
-    })()
-  );
-  {
-    /* DB 행 그대로(칸이 다 있는 줄) — layout.tsx 가 두 조각을 펼쳐 체크인 창 자료를 만든다 */
-    const rowOf = (throwPlan: string | null) => ({
-      sleepHours: null,
-      soreness: null,
-      nutrition: null,
-      skippedMeals: [],
-      armFatigue: 2,
-      bodyWeightKg: null,
-      appetite: null,
-      note: null,
-      throwPlan,
-    });
-    check(
-      'D1 폼 (화면 자료) pickCheckinDetail 은 던지는 일정을 싣지 않고, 두 조각을 펼치면 간편 쪽 값이 실린다',
-      THROW_PLANS.every((a) => {
-        const row = rowOf(a);
-        const detail = pickCheckinDetail(row);
-        const merged = { ...pickCheckinBody(row), ...detail };
-        return !Object.keys(detail).includes('throwPlan') && merged.throwPlan === a;
-      }) &&
-        { ...pickCheckinBody(rowOf('모레')), ...pickCheckinDetail(rowOf('모레')) }
-          .throwPlan === null &&
-        pickCheckinDetail(rowOf(null)).armFatigue === 2
-    );
-  }
-  check(
-    'D1 폼 (알려진 하루 영향) 배포 전에 열린 옛 간편 화면은 칸을 안 보낸다 — body=1 만으로 던지는 일정이 null 이 된다(팔 피로와 같은 선택)',
-    savedThrowPlan({ soreness: '2' }, false) === null
   );
 }
 
@@ -12869,22 +11142,6 @@ console.log(
     `${walk} · ${up}`
   );
 
-  /* 재활 복귀표 — 1~10 은 예전 그대로, % 는 그 ×10 */
-  const rehabBad: string[] = [];
-  for (let step = 1; step <= THROWING_STEPS.length; step++) {
-    for (let pitches = 1; pitches <= 150; pitches++) {
-      const old = throwIntensity(step, pitches);
-      const fields = effortFields(old * 10);
-      if (fields.intensity !== old || fields.effortPct !== old * 10) {
-        rehabBad.push(`${step}칸 ${pitches}개: ${old} → ${JSON.stringify(fields)}`);
-      }
-    }
-  }
-  check(
-    `D2 쓰기 (재활 복귀표) ${THROWING_STEPS.length}칸 × 1~150개 모두 강도는 예전 그대로(5 · 7 · 9), % 는 ×10`,
-    rehabBad.length === 0,
-    rehabBad.slice(0, 3).join(' / ')
-  );
 }
 
 console.log(
@@ -24382,12 +22639,11 @@ console.log(
       gather.indexOf('export async function swappedOutRecently(')
     );
     check(
-      'P5 주당 (마) 2주 기록 조회 하나 — lastStrengthDates 는 조회 둘(완료 기록 · 일정) 그대로에 완료 기록의 동작 계열 칸만 더 읽고, 재활 체크를 뺀 같은 줄로 차례 · 계열을, 같은 일정 줄로 위 끝을 낸다',
+      'P5 주당 (마) 2주 기록 조회 하나 — lastStrengthDates 는 조회 둘(완료 기록 · 일정) 그대로에 완료 기록의 동작 계열 칸만 더 읽고, 같은 완료 기록으로 차례 · 계열을, 같은 일정 줄로 위 끝을 낸다',
       fn.length > 0 &&
         fn.split('prisma.').length - 1 === 2 &&
         /movementPattern: true/.test(fn) &&
         /Promise<StrengthHistory>/.test(fn) &&
-        /\.filter\(\(\{ date, log \}\) => !isRehabCheck\(/.test(fn) &&
         /strengthDatesFrom\(\{ done, planned, todayKey \}\)/.test(fn) &&
         /patternsDone14d: patternsDoneFrom\(\{ done, todayKey \}\)/.test(fn) &&
         /weeklyMinutesCap: weeklyMinutesCap\(\{ planned, todayKey \}\)/.test(fn) &&

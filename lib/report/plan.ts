@@ -463,27 +463,17 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
   if (condition.rehab) {
     const rehab = condition.rehab;
     const head = `재활 중이에요(${rehab.label} · ${rehab.stage}단계). 재활을 마칠 때까지 투구 계획은 쉬어요.`;
-    const tail =
-      rehab.throwing === 'light'
-        ? ' 가벼운 캐치볼만 해요(18m 안 · 25개 · 통증 2 이하).'
-        : rehab.firstWeekNoThrow
-          ? ' 팔꿈치 안쪽 · 뒤쪽은 첫 주에 던지지 않아요.'
-          : '';
     return {
       halted: true,
-      haltReason: head + tail,
-      today: restDay(
-        facts.asOf,
-        TODAY_LABEL,
-        rehab.throwing === 'light' ? '재활 중 · 가벼운 캐치볼만' : '재활 중'
-      ),
+      haltReason: head,
+      today: restDay(facts.asOf, TODAY_LABEL, '재활 중'),
       tomorrow: null,
       threwToday: false,
       recovering: false,
       needsPainCheck: false,
       basis: [`재활 중(${rehab.label} · ${rehab.stage}단계) → 투구 계획 중단`],
       youthNote,
-      rehab: { area: rehab.area, stage: rehab.stage, throwing: rehab.throwing },
+      rehab: { area: rehab.area, stage: rehab.stage, throwing: 'none' },
     };
   }
 

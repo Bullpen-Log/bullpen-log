@@ -1,3 +1,5 @@
+import { ARMCARE_GEAR, gearHint, selectable, toggleGear } from '@/lib/armcare/gear';
+import type { ArmcareChoice, ArmcareKind } from '@/lib/armcare/routine';
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
@@ -15,7 +17,7 @@ import { act, leave, offlineAs } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
-import { Checklist, RehabCard, RoutineRow, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
+import { Checklist, RoutineRow, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
 import { FavButton, HeadIconButton } from '~/training/fav-button';
 import { ARMCARE_TONE, ArmGlyph } from '~/training/part-rows';
 import { MoreButton, SkyButton } from '~/training/today-start';
@@ -29,8 +31,6 @@ import { Press } from '~/shell/press';
  * 암케어(앱 화면) — 웹 /training?view=armcare(&tab=guide)(app/(app)/training/training-page.tsx 의 armcare 칸 · armcare-section.tsx)를 옮겼다.
  * 자료는 웹과 같은 함수로 모은다(app/actions/app-training-parts.ts → lib/armcare/today-load.ts). 트레이닝 탭의 암케어 카드에서 들어온다.
  *
- * [루틴] 맞춤 루틴(재활 중이면 오늘 재활) · 내 루틴 · 이번 주, [부위별 보강] 빈 곳 보강 · 부위 카드. 따라 하기는 앱 화면(/armcare/<id>?d=…),
- * 루틴 만들기 · 고치기도 앱 화면(/training/routine/<id>), 체크는 웹 목록과 같은 기록. 팔 통증 안내는 앱 시트(~/armcare/pain-guide-sheet — 웹 arm-pain-guide-body 와 같은 글), 루틴에 담기는 앱 창(~/armcare/add-to-routine), 3D 근육 지도는 웹으로 보낸다(leave).
  */
 const TABS = [
   { value: 'today', label: '루틴' },
@@ -110,19 +110,13 @@ export default function TrainingArmcareScreen() {
  * 열기만으로는 읽기다 — 루틴 만들기 · 다시 만들기 · 체크는 누를 때만. 받아 둔 값(fresh 아님)이거나 다른 날 것이면 시작 · 만들기 · 체크를 막는다.
  */
 function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab; fresh: boolean; failed: boolean; reload: () => Promise<void>; c: Palette }) {
-  const { custom } = data;
   /* 이 폰의 오늘과 다른 날의 값(밤새 열어 둔 화면 · 어제 받아 둔 값) — 새로 받기 전에는 오늘 것으로 확정하지 않는다 */
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
   const canAdd = data.routines.length < data.routineMax;
   return (
     <View style={{ gap: 16 }}>
-      {custom.kind === 'rehab' ? (
-        <RehabCard rehab={custom.rehab} dateKey={data.dateKey} c={c} />
-      ) : (
-        <TodayCard data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
-      )}
-      {data.rehabStart ? <RehabStartRow start={data.rehabStart} c={c} /> : null}
+        <TodayCard key={data.dateKey} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
 
       {/* 내 루틴 — 한 카드에 줄로(2026-12-09 시안). 줄을 누르면 고치기, 오른쪽 재생은 따라 하기 */}
       <View style={{ gap: 10 }}>
@@ -160,7 +154,8 @@ function ArmcareGuideSheet({ open, onClose, c }: { open: boolean; onClose: () =>
   return (
     <Sheet open={open} onClose={onClose} title="암케어 안내" fit c={c}>
       <View style={{ gap: 10, paddingBottom: 8 }}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>회복 · 강화</Text>
+        <Text style={[s.bodyBold, { color: c.ink }]}>강화 · 보통 · 회복</Text>
+        <Text style={[s.small, { color: c.muted }]}>보통은 밴드와 덤벨로 보통 단계 운동을 중심으로 구성해요. 강화에는 케이블과 벤치도 필요해요.</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.cooldown}</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.strength}</Text>
         <Press
@@ -184,15 +179,7 @@ const TIERS = [
   ['light', '보통'],
   ['recovery', '회복'],
 ] as const;
-const TIER_KEYS = new Set<string>(TIERS.map(([kind]) => kind));
 const TIER_LABEL: Record<string, string> = { strength: '강화 루틴', light: '보통 루틴', recovery: '회복 루틴' };
-const TIER_SWITCH: Record<string, string> = { strength: '강화로 바꾸기', light: '보통으로 바꾸기', recovery: '회복으로 바꾸기' };
-
-/** 오늘 루틴 카드가 보는 루틴 종류 — 루틴 칸이 아니면 null */
-function decisionKindOf(custom: AppArmcareTodayTab['custom']) {
-  return custom.kind === 'routine' ? custom.decision.kind : null;
-}
-
 /**
  * 오늘 루틴 카드 — 상태마다 주 단추 하나:
  *   체크인 전 → 체크인하기 · 만들기 전 → 오늘 루틴 만들기(운동 수 · 시간 없음) · 준비 → 시작하기 · 일부 → 이어하기 · 모두 → 기록 확인 ·
@@ -220,7 +207,7 @@ function TodayCard({
    * 코치에 물을 때 붙일 것(COACH-UX-135 4) — 오늘 루틴 이름 · 끝냈는지만(통증 · 재활 · 쉬는 날은 붙이지 않는다). 장비는 이 화면이 모른다
    */
   useCoachAttach(
-    custom.kind === 'routine' && custom.routine && !custom.off && !custom.pain && custom.decision.kind !== 'pain' && custom.routine.kind !== 'pain'
+    custom.kind === 'routine' && custom.routine && !custom.off && !custom.pain
       ? workAttachOf('armcare', custom.decision.label, data.week.find((w) => w.key === dateKey)?.done ? 'done' : 'planned', [])
       : null
   );
@@ -228,40 +215,37 @@ function TodayCard({
   const updatingRoutine = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const intents = useCheckIntents(dateKey);
-  /*
-   * 지금 고른 것 — 직접 고른 날(decision 이 권한 것과 다름 · 쉬는 날)엔 그것, 아니면 권한 것. 안 주고 만들면(다시 만들기) 이것 그대로라
-   * 직접 고른 날의 다시 만들기가 권한 대로 돌아가지 않는다. 권한 것은 recommended(옛 서버엔 없음 — 그때는 decision).
-   */
-  const rec = custom.kind === 'routine' ? (custom.recommended?.kind ?? custom.decision.kind) : null;
-  const current = custom.kind !== 'routine' ? null : custom.off ? 'off' : custom.decision.kind;
-  /*
-   * 단계(2026-12-12 김민) — [강화 | 보통 | 회복]을 사용자가 고른다(예전 보통 · 짧게 자리). 만들기 전에 고른 것으로 만들고, 만든 뒤에는 ⋯ 에서
-   * 바꾼다. 권한 것보다 센 단계는 고를 수 없다(서버 choices — 옛 서버엔 없어 권한 것만). 길이는 고르지 않는다(늘 보통).
-   */
-  const [picked, setPicked] = useState<string | null>(null);
-  const allowed = new Set<string>([
-    ...(rec ? [rec] : []),
-    ...(current && current !== 'off' ? [current] : []),
-    ...(custom.kind === 'routine' ? (custom.choices ?? []).map((o) => o.choice) : []),
-  ]);
-  const pick = picked && allowed.has(picked) ? picked : current && current !== 'off' ? current : rec;
+  const [picked, setPicked] = useState<ArmcareKind | null>(null);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const gear = draft ?? data.equipment ?? [];
+  const syncing = intents.size > 0;
   const updateRoutine = async (request: () => Promise<{ ok: true } | { error: string }>, failure: string) => {
     if (!ready || updatingRoutine.current) return;
+    if (syncing) {
+      setError('운동 기록을 저장하고 있어요. 저장한 뒤 다시 시도해 주세요.');
+      return;
+    }
     updatingRoutine.current = true;
     setMaking(true);
     setError(null);
     try {
       const res = await request();
       if ('error' in res) setError(offlineAs(res.error, failure));
-      else await reload();
+      else {
+        await reload();
+        setPicked(null);
+        setDraft(null);
+        setEditing(false);
+      }
     } finally {
       updatingRoutine.current = false;
       setMaking(false);
     }
   };
-  const make = (choice: string | null = current) =>
+  const make = (choice: ArmcareChoice) =>
     updateRoutine(
-      () => act<{ ok: true }>('armcare.makeArmcareRoutine', choice != null && choice !== rec ? { choice } : null),
+      () => act<{ ok: true }>('armcare.makeArmcareRoutine', { choice, equipment: gear, dateKey }),
       '루틴을 만들지 못했어요.'
     );
   /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
@@ -327,7 +311,7 @@ function TodayCard({
   if (custom.kind === 'checkin')
     return shell(
       <>
-        {head('오늘 암케어', '오늘 상태부터', '체크인을 남기면 오늘 루틴을 정해요.')}
+        {head('오늘 암케어', '오늘 상태부터', '체크인을 남긴 뒤 단계와 장비를 골라 주세요.')}
         <ArmButton label="체크인하기" onPress={() => openCheckin()} busy={making} />
       </>
     );
@@ -365,27 +349,26 @@ function TodayCard({
     </>
   );
   const errorLine = error ? <Text style={[s.small, st.errorBox, { color: c.danger, backgroundColor: c.dangerBg }]}>{error}</Text> : null;
-  /* 다른 걸 할까요(2026-11-24) — 권한 것보다 가벼운 루틴 · 쉬기, 직접 고른 날엔 '추천대로'. 옛 서버엔 choices 가 없어 안 그린다 */
-  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '보통으로 하기', recovery: '회복하기', off: '오늘은 쉬기' };
-  const linkOf = (o: { choice: string; label: string; recommended: boolean }): QuietLink => ({
-    label: o.recommended ? '추천대로 하기' : (CHOICE_LABEL[o.choice] ?? o.label),
-    onPress: () => void make(o.choice),
-  });
-  const choiceLinks: QuietLink[] = ready ? (custom.choices ?? []).map(linkOf) : [];
-  /* 만들기 전 ⋯ — 단계는 위 칸에서 고르니 쉬기 · 추천대로만 */
-  const restLinks: QuietLink[] = ready ? (custom.choices ?? []).filter((o) => !TIER_KEYS.has(o.choice)).map(linkOf) : [];
-  const canPick = ready && decisionKindOf(custom) !== 'pain';
-  /* 강화 · 보통 · 회복 — 만들기 전에 고른다. 통증 루틴 날은 없다(고를 것이 쉬기뿐) */
-  const tierSeg = canPick ? (
+  const limit = data.creation ?? custom.recommended ?? decision;
+  const can = (k: ArmcareKind) => selectable(k, limit.kind, gear);
+  const pick = picked && can(picked) ? picked : null;
+  const hint = gearHint(gear, limit.kind === 'strength');
+  const chooseGear = (g: string) => {
+    const next = toggleGear(gear, g);
+    if (picked && !selectable(picked, limit.kind, next)) setPicked(null);
+    setDraft(next);
+    setError(null);
+  };
+  const tierSeg = (
     <View style={[st.len, { backgroundColor: withAlpha(c.ink, 0.05) }]} accessibilityRole="radiogroup">
       {TIERS.map(([kind, name]) => {
         const on = pick === kind;
-        const ok = allowed.has(kind);
+        const ok = can(kind);
         return (
           <Press
             key={kind}
-            onPress={() => setPicked(kind)}
-            disabled={making || on || !ok}
+            onPress={() => { setError(null); setPicked(kind); }}
+            disabled={!ready || making || on || !ok}
             accessibilityRole="radio"
             accessibilityLabel={name}
             accessibilityState={{ checked: on, disabled: !ok }}
@@ -396,32 +379,39 @@ function TodayCard({
         );
       })}
     </View>
-  ) : null;
+  );
 
-  if (custom.off)
+  if (!routine || editing)
     return shell(
       <>
-        {head('오늘 암케어', `오늘은 ${custom.off.label}`, custom.off.reason)}
-        {staleLine}
-        <QuietLinks links={choiceLinks} disabled={making} c={c} />
-        {errorLine}
-      </>
-    );
-
-  if (!routine)
-    return shell(
-      <>
-        {head('오늘 암케어', TIER_LABEL[pick ?? ''] ?? decision.label, pick === decision.kind ? decision.reason : null)}
+        {head('오늘 암케어', pick ? TIER_LABEL[pick] : '단계를 선택해 주세요', limit.kind === 'strength' ? null : limit.reason)}
         {extras}
         {staleLine}
         {tierSeg}
-        {/* 단계는 위 칸에서, 쉬기 · 추천대로는 ⋯ 하나로(2026-12-12 김민) */}
-        <View style={st.mainRow}>
-          <View style={{ flex: 1 }}>
-            <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(pick)} busy={making} disabled={!ready} />
+        {syncing ? sub('운동 기록을 저장한 뒤 루틴을 만들 수 있어요.') : null}
+        <View style={{ gap: 8 }}>
+          <Text style={[s.bodyBold, { color: c.ink }]}>오늘 사용 가능한 장비</Text>
+          <Text style={[s.small, { color: c.muted }]}>기본은 밴드와 덤벨, 강화는 케이블과 벤치도 필요해요.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {ARMCARE_GEAR.map((g) => {
+              const on = gear.includes(g);
+              return (
+                <Press key={g} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                  accessibilityLabel={g} disabled={making || !ready} onPress={() => chooseGear(g)}
+                  style={[s.chip, { minHeight: 40, justifyContent: 'center', backgroundColor: on ? withAlpha(c.link, 0.12) : c.card }]}>
+                  <Text style={[s.smallBold, { color: on ? c.link : c.muted }]}>{on ? '✓ ' : ''}{g}</Text>
+                </Press>
+              );
+            })}
           </View>
-          <MoreButton label="쉬기" items={canPick ? restLinks : choiceLinks} disabled={making} />
+          {hint ? <Text style={[s.small, { color: c.muted }]}>{hint}</Text> : null}
         </View>
+        <ArmButton label={making ? '만드는 중…' : routine ? '선택한 단계로 다시 만들기' : '오늘 루틴 만들기'}
+          onPress={() => { if (pick) void make(pick); }} busy={making} disabled={!ready || !pick || syncing} />
+        {routine ? (
+          <QuietLinks links={[{ label: '변경 취소', onPress: () => { setEditing(false); setDraft(null); setPicked(null); setError(null); } }]} disabled={making} c={c} />
+        ) : custom.off ? <Text style={[s.small, { color: c.muted }]}>오늘은 쉬는 날이에요. 다시 만들면 쉬기가 해제돼요.</Text>
+          : ready ? <QuietLinks links={[{ label: '오늘은 쉬기', onPress: () => void make('off') }]} disabled={making} c={c} /> : null}
         {errorLine}
       </>
     );
@@ -442,10 +432,9 @@ function TodayCard({
     !ready || allDone
       ? []
       : [
-          { label: changed ? '이대로 시작' : '다시 만들기', onPress: changed ? start : () => void make() },
-          ...(canPick && !changed
-            ? TIERS.filter(([kind]) => kind !== routine.kind && allowed.has(kind)).map(([kind]) => ({ label: TIER_SWITCH[kind], onPress: () => void make(kind) }))
-            : []),
+          ...(changed ? [{ label: '이대로 시작', onPress: start }] : []),
+          ...(!changed && can(routine.kind) ? [{ label: '다시 만들기', onPress: () => void make(routine.kind) }] : []),
+          ...(!changed ? [{ label: '단계 · 장비 변경', onPress: () => setEditing(true) }] : []),
           ...(done === 0 ? [{ label: '루틴 취소', onPress: cancel, danger: true }] : []),
         ];
 
@@ -456,6 +445,12 @@ function TodayCard({
           {head(label, routine.label, `운동 ${n}개 · 약 ${routine.estimatedMinutes}분`, done > 0 && !allDone)}
           {changed ? sub(routine.kind !== decision.kind ? `체크인이 바뀌어 구성을 다시 확인해요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
           {extras}
+          {!allDone && ready && !changed ? (
+            <Press accessibilityRole="button" onPress={() => setEditing(true)} disabled={making} style={[s.between, { minHeight: 40 }]}>
+              <Text numberOfLines={2} style={[s.small, { flex: 1, color: c.muted }]}>{gear.join(' · ') || '오늘 사용 가능한 장비'}</Text>
+              <Text style={[s.smallBold, { color: c.link }]}>단계 · 장비 변경 ›</Text>
+            </Press>
+          ) : null}
           <View style={{ gap: 8 }} accessible accessibilityLabel={`${n}개 중 ${done}개 수행${waiting ? `, ${waiting}개 전송 대기` : ''}`}>
             <View style={s.between}>
               <Text style={[s.smallBold, { color: c.ink }]}>
@@ -476,13 +471,13 @@ function TodayCard({
           {allDone ? (
             <ArmButton label="기록 확인" onPress={() => leave(recordsHref({ date: dateKey, category: 'training', recordId: `armcare:${dateKey}` }))} busy={making} disabled={!ready} />
           ) : changed ? (
-            <ArmButton label={making ? '만드는 중…' : '구성 다시 만들기'} onPress={() => void make()} busy={making} disabled={!ready} />
+            <ArmButton label="단계 · 장비 다시 선택" onPress={() => setEditing(true)} busy={making} disabled={!ready} />
           ) : (
             <View style={st.mainRow}>
               <View style={{ flex: 1 }}>
                 <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
               </View>
-              <MoreButton label="다시 만들기 · 단계 · 취소" items={madeLinks} disabled={making} />
+              <MoreButton label="다시 만들기 · 단계 · 장비 · 취소" items={madeLinks} disabled={making} />
             </View>
           )}
           {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.</Text> : null}
@@ -566,22 +561,6 @@ function Composition({
 }
 
 /* ----------------------------- 부위별 보강 칸 ----------------------------- */
-
-/** '팔이 아프면 · 재활 프로그램' 줄 — 앱 시작 화면(rehab-start.tsx)으로. 오늘 체크인의 아픈 자리 · 정도 · 나이를 미리 넘긴다 */
-function RehabStartRow({ start, c }: { start: NonNullable<AppArmcareTodayTab['rehabStart']>; c: Palette }) {
-  const q = new URLSearchParams();
-  if (start.age != null) q.set('age', String(start.age));
-  if (start.area) q.set('area', start.area);
-  if (start.level) q.set('level', String(start.level));
-  return (
-    <Press onPress={() => router.push(`/rehab-start?${q}` as Href)} accessibilityRole="button" style={[s.webRow, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[s.body, { color: c.ink, flex: 1 }]}>
-        팔이 아프면 · <Text style={{ color: c.link, fontWeight: '600' }}>재활 프로그램</Text>
-      </Text>
-      <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={c.muted} />
-    </Press>
-  );
-}
 
 const st = StyleSheet.create({
   /* overflow hidden — 카드 빛(HomeCardLight)이 둥근 모서리 밖으로 안 나가게. 바깥 그림자는 그대로 */

@@ -73,9 +73,7 @@ export default function AdminScreen() {
             {/* 참고자료(EX-REF02) — 대표관리자만. 앱 화면 없이 웹 화면으로(leaveTo). 막기는 웹 화면이 한다 */}
             <MenuRow icon="book-open" label="참고자료" detail="비공개 훈련 자료 · 근거" onPress={() => leaveTo('/admin/references')} web c={c} />
             </>) : null}
-            {data.perms.velocityAdmin ? <MenuRow icon="gauge" label="구속 측정 관리자" detail="지난 영상 · 영상 올리기" onPress={() => router.push('/admin/velocity' as Href)} last={!data.perms.shoot && !data.perms.dev3d && !data.perms.intake} c={c} /> : null}
-            {/* 3D 개발 관리자(2026-10-21) — 3D 스윙 분석 모델링용 타자 샘플 · 마커 샘플. 옛 서버 답에는 dev3d 칸이 없다 */}
-            {data.perms.dev3d ? <MenuRow icon="batter" label="3D 개발 관리자" detail="타자 샘플 · 마커 샘플 올리기" onPress={() => router.push('/swing/samples' as Href)} last={!data.perms.shoot && !data.perms.intake} c={c} /> : null}
+            {data.perms.velocityAdmin ? <MenuRow icon="gauge" label="구속 측정 관리자" detail="지난 영상 · 영상 올리기" onPress={() => router.push('/admin/velocity' as Href)} last={!data.perms.shoot && !data.perms.intake} c={c} /> : null}
             {/* 외부 영상 접수(2026-11-09) — 웹 접수함을 앱 화면의 웹뷰로(admin/intake.tsx). 옛 서버 답에는 intake 칸이 없어 숨는다. 막기는 웹 화면 · 동작이 한다 */}
             {data.perms.intake ? <MenuRow icon="film" label="외부 영상 접수" detail="받은 영상 · 초대 만들기" onPress={() => router.push('/admin/intake' as Href)} last={!data.perms.shoot} c={c} /> : null}
             {data.perms.shoot ? <MenuRow icon="clapperboard" label="촬영 관리자" detail="주차 시간표 · 찍음 체크" last onPress={() => router.push('/admin/shoot' as Href)} c={c} /> : null}
@@ -160,7 +158,7 @@ function CountryRow({ c }: { c: Palette }) {
       r.ok ? done(r.country) : toast(`바꾸지 못했어요. ${r.error}`, 'error')
     );
   const menu = () =>
-    Alert.alert('나라 바꾸기', '내 계정만 바뀌어요. 미국 · 일본은 투수 전용이라 타격 · 영양이 빠져요. 일반 사용자는 앱스토어 계정 나라를 따라요.', [
+    Alert.alert('나라 바꾸기', '내 계정만 바뀌어요. 일반 사용자는 앱스토어 계정 나라를 따라요.', [
       ...(storeCountry && storeCountry !== now ? [{ text: `앱스토어 나라로(${COUNTRY_LABEL[storeCountry]})`, onPress: follow }] : []),
       ...COUNTRIES.filter((k) => k !== now).map((k) => ({ text: `${COUNTRY_LABEL[k]} 싱커`, onPress: () => pick(k) })),
       { text: '닫기', style: 'cancel' as const },

@@ -139,7 +139,6 @@ export function DoneView({ done, intensity, canResume, c, a }: {
 
 /* ----------------------------- 한 줄들 ----------------------------- */
 
-/** 다음 등판 한 줄(웹 OutingLine) — 짐작이면 '바꾸기'가 체크인을 연다 */
 export function OutingRow({ line, c, a }: { line: OutingLineText; c: Palette; a: TodayActions }) {
   return (
     <View style={[st.lineCard, { backgroundColor: c.card, boxShadow: c.float }]}>
@@ -148,11 +147,6 @@ export function OutingRow({ line, c, a }: { line: OutingLineText; c: Palette; a:
         <Text style={[s.bodyBold, { color: c.ink }]}>{line.main}</Text>
         {line.guess ? <Text style={[s.tiny, { color: c.muted }]}>{line.guess}</Text> : null}
       </View>
-      {line.guess ? (
-        <Press accessibilityRole="button" onPress={a.checkin} style={st.lineBtn}>
-          <Text style={[s.bodyBold, { color: c.link }]}>바꾸기</Text>
-        </Press>
-      ) : null}
     </View>
   );
 }

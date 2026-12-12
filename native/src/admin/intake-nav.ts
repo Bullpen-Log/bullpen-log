@@ -21,7 +21,6 @@ export type IntakeWebMove =
  * 껍데기의 웹 → 앱 짝(app/index.tsx nativeOfWeb)에는 없어 메뉴가 직접 연다. 쿼리는 보지 않는다.
  */
 const NATIVE_MANAGE: ReadonlyMap<string, string> = new Map([
-  ['/admin/dev3d', '/swing/samples'],
   [INTAKE_WEB_PATH, INTAKE_WEB_PATH],
 ]);
 export const nativeManageScreen = (href: string): string | null => NATIVE_MANAGE.get(href.split('?')[0]) ?? null;

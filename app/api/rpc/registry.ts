@@ -63,14 +63,11 @@ import * as orgRecord from '@/app/actions/org-record';
 import * as orgReport from '@/app/actions/org-report';
 import * as patchNote from '@/app/actions/patch-note';
 import * as pitchLab from '@/app/actions/pitch-lab';
-import * as swingLab from '@/app/actions/swing-lab';
 import * as pitchSetup from '@/app/actions/pitch-setup';
-import * as hittingLog from '@/app/actions/hitting-log';
 import * as myVideos from '@/app/actions/my-videos';
 import * as planEdit from '@/app/actions/plan-edit';
 import * as profile from '@/app/actions/profile';
 import * as program from '@/app/actions/program';
-import * as rehab from '@/app/actions/rehab';
 import * as shoot from '@/app/actions/shoot';
 import * as support from '@/app/actions/support';
 import * as trainingDays from '@/app/actions/training-days';
@@ -141,16 +138,13 @@ export const RPC_MODULES: Record<string, Record<string, unknown>> = {
   'patch-note': patchNote,
   'pitch-lab': pitchLab,
   'mechanics-review': mechanicsReview,
-  'swing-lab': swingLab,
   'pitch-setup': pitchSetup,
   /* 타격 1단계(2026-10-20) — 새 앱이 웹 화면 대신 부를 때를 위해 같이 연다 */
-  'hitting-log': hittingLog,
   /* '내 영상' 갤러리(2026-10-26) */
   'my-videos': myVideos,
   'plan-edit': planEdit,
   profile: profile,
   program: program,
-  rehab: rehab,
   shoot: shoot,
   support: support,
   'training-days': trainingDays,

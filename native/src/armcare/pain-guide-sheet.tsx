@@ -1,11 +1,10 @@
-import { Icon } from '~/shell/icon';
+
 import { SymbolView } from 'expo-symbols';
-import { type Href, router } from 'expo-router';
+
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import { DISCLAIMER, RED_FLAGS, RED_FLAGS_LINE, guideFor, levelAdvice, type PainGuide } from '@/lib/armcare/pain-guide';
-import { REHAB_ENABLED } from '@/lib/armcare/rehab-regions';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
 import { Press } from '~/shell/press';
@@ -15,7 +14,6 @@ export type PainView = { spots: ArmcareAreaKey[]; level: number | null; age: num
 /**
  * 팔 통증 안내 시트(앱) — 웹 app/(app)/training/arm-pain-guide-body.tsx 와 같은 차례 · 같은 글(lib/armcare/pain-guide.ts):
  * 자리마다 [제목 · 이럴 수 있어요(참고, 누르면 설명) · 확인해 볼 증상] → 바로 진료(빨간 상자, 누르면 다섯 줄) → 오늘은 → 맺음 한 줄 → 재활 프로그램.
- * 암케어 탭 안이라 웹처럼 [통증 루틴 하기] 단추는 없다(루틴이 바로 밑에 있다).
  */
 export function PainGuideButton({ pain, c, tone }: { pain: PainView; c: Palette; tone: 'sky' | 'warn' }) {
   const [open, setOpen] = useState(false);
@@ -33,21 +31,13 @@ export function PainGuideButton({ pain, c, tone }: { pain: PainView; c: Palette;
         <PainGuideBody
           pain={pain}
           c={c}
-          onRehab={() => {
-            setOpen(false);
-            const q = new URLSearchParams();
-            if (pain.age != null) q.set('age', String(pain.age));
-            if (pain.spots[0]) q.set('area', pain.spots[0]);
-            if (pain.level) q.set('level', String(pain.level));
-            router.push(`/rehab-start?${q}` as Href);
-          }}
         />
       </Sheet>
     </>
   );
 }
 
-function PainGuideBody({ pain, c, onRehab }: { pain: PainView; c: Palette; onRehab: () => void }) {
+function PainGuideBody({ pain, c }: { pain: PainView; c: Palette }) {
   const guides = pain.spots.map(guideFor);
   const advice = levelAdvice(pain.level, { spots: pain.spots, age: pain.age });
   return (
@@ -65,15 +55,6 @@ function PainGuideBody({ pain, c, onRehab }: { pain: PainView; c: Palette; onReh
         <Text style={[st.body, { color: c.ink }]}>{advice.text}</Text>
       </View>
       <Text style={[st.small, { color: c.muted, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line, paddingTop: 12 }]}>{DISCLAIMER}</Text>
-      {REHAB_ENABLED ? (
-        <Press onPress={onRehab} accessibilityRole="button" style={[st.row, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[st.body, { color: c.ink, fontWeight: '600' }]}>재활 프로그램</Text>
-            <Text style={[st.small, { color: c.muted }]}>아픈 곳과 정도에 맞춰 몇 주에 걸쳐 단계별로 해요</Text>
-          </View>
-          <Icon name="chevron-right" size={13} color={c.muted} />
-        </Press>
-      ) : null}
     </View>
   );
 }

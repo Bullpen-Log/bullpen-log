@@ -33,6 +33,6 @@ export async function loadArmcareHistory(
     amount:
       r.setsDone != null && (r.repsDone != null || r.holdSecondsDone != null)
         ? `${r.setsDone}세트 × ${r.repsDone != null ? `${r.repsDone}회` : `${r.holdSecondsDone}초`}`
-        : '수행 체크 · 실제 양 미기록',
+        : r.setsDone != null ? r.setsDone + '세트 완료' : '수행 체크 · 실제 양 미기록',
   }));
 }

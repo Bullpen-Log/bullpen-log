@@ -9,6 +9,7 @@ import {
   pitchLoadByDay,
   findFatigueWindows,
   groupByDay,
+  effortPctOf,
   intensityOf,
   longestThrowStreak,
   countMissingDays,
@@ -257,6 +258,8 @@ export type ReportFacts = {
      * 이 칸이 아예 생기기 전에 저장된 facts 에는 없다 — 읽는 쪽은 없으면 빈 목록으로 본다.
      */
     hardOutings?: HardOuting[];
+    /** 오늘 1구 이상 던진 기록 중 최고 강도(%). 여러 세션의 평균에 고강도 기록이 묻히지 않게 한다. */
+    todayPeakEffortPct?: number;
     /**
      * 최근 4주(어제부터 GAME_DATES_DAYS 일 전까지) 경기 기록이 있는 날(세션 종류 '경기' · 1구 이상), 중복 없이 오름차순 — 같은 요일
      * 짐작(lib/engine/outing.ts — 같은 요일 3번 이상이면 다음 그 요일을 등판으로 짐작)의 재료(2판 P4 커밋 G). buildFacts 에 calendarEvents 를
@@ -689,8 +692,10 @@ export function buildFacts({
    * 날짜는 groupByDay 와 같은 방식(앞 10자리)으로 센다.
    */
   const outingByDay = new Map<string, OutingTotals>();
+  let todayPeakEffortPct = 0;
   for (const log of logs) {
     const key = log.date.slice(0, 10);
+    if (key === asOf && log.pitchCount > 0) todayPeakEffortPct = Math.max(todayPeakEffortPct, effortPctOf(log));
     const next = addOutingLog(outingByDay.get(key) ?? null, log);
     if (next) outingByDay.set(key, next);
   }
@@ -762,6 +767,7 @@ export function buildFacts({
         }))
         .filter((o) => o.daysAgo >= 0 && o.daysAgo <= OUTING_MEMORY_DAYS)
         .sort((a, b) => a.daysAgo - b.daysAgo),
+      ...(todayPeakEffortPct > 0 ? { todayPeakEffortPct } : {}),
       hardOutings: [...outingByDay]
         .map(([key, o]) => ({
           daysAgo: daysBetween(key, asOf),

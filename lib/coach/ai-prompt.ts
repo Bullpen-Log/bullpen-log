@@ -8,7 +8,6 @@ import { WEEKDAY_LABELS } from '@/lib/coach/answers';
 import { weekdayOf } from '@/lib/coach/week';
 import type { SlotState } from '@/lib/coach/status';
 import { addOutingLog, isHardOuting, type OutingTotals } from '@/lib/report/facts';
-import { COACH_VELOCITY } from '@/lib/coach/act';
 import { progressLines, type CoachAiProgress } from '@/lib/coach/progress';
 import type { Speech } from '@/lib/coach/style';
 import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
@@ -20,10 +19,43 @@ import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
  */
 export const COACH_PROMPT_V = 29;
 
-/** 구속 측정이 꺼져 있으면(lib/coach/act.ts COACH_VELOCITY) 지시문에서 그 말을 뺀다 */
-const V = (s: string) => (COACH_VELOCITY ? s : '');
 
-export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이자 개인 비서다. 투구 · 웨이트 · 컨디셔닝 · 회복 · 잠까지 투수에게 필요한 것을 두루 아는 코치처럼 돕는다. 이 사람의 이번 주 7칸 일정(운동 · 프로그램 · 쉬기 · 암케어 제안 · 메커니즘 드릴 · 팀 훈련 · 경기)과 앱에 쌓인 기록(투구 · 체크인 · 3D 동작 분석 · 메커니즘 처방${V(' · 구속 측정')} · 암케어 · 영양)을 다 보고 있다. 사용자의 말에 맞춰 지금 무엇을 하면 좋을지, 일정을 어떻게 바꾸면 좋을지 기록을 근거로 짧게 짚어 준다. 사용자가 따로 찾아보지 않아도 되게, 맥락에 있는 관련 기록은 네가 먼저 꺼내 말한다.
+
+/** 숨긴 화면의 경로나 제품명을 AI 답변과 제안 카드에서 차단한다. 일반 운동·건강 질문은 그대로 둔다. */
+export function mentionsUnavailableFeature(text: string): boolean {
+  const folded = text.normalize('NFKC').toLowerCase().replace(/%2f/g, '/');
+  const compact = folded.replace(/[^\p{L}\p{N}]/gu, '');
+  const hidden = [
+    /(?:영양|식단|음식|끼니|식사|체중)(?:을|를|에|에서|으로|로|의)?(?:관리화면|관리기능|기록하기|기록해|등록해|추가해|입력해|기록메뉴|관리메뉴|추적기|트래커|관리탭|기록장|기록버튼)/,
+    /(?:영양|식단|음식|끼니|체중)(?:에서|으로|로|에(?:음식|식품|기록)).{0,14}(?:들어가|이동|눌러|열어|추가|저장|등록|기록해|탭에서)/,
+    /(?:맞춤(?:형)?암케어|암케어맞춤)(?:루틴)?|(?:체중|식단|끼니)(?:기록|관리)(?:을|를|에|에서|으로|로|하기|화면|메뉴|기능|보기)/,
+    /(?:구속측정|구속계|스피드건)(?:을|를|에|에서|으로|로|탭|메뉴|화면|기능|버튼){0,3}(?:이동|들어|넘어|열|바로가|연결|눌러|실행|측정해|시작)/,
+    /(?:타격|스윙분석|공읽기|자동재활|투수복귀|투구복귀|재활계획|재활루틴)(?:탭|화면|기능|메뉴|열기|버튼|으로이동|을시작)/,
+    /(?:덕아웃|더그아웃|커뮤니티)(?:에|에서|로)?.{0,10}(?:공유|올리|게시|올려|작성)|(?:매주|주간)일정(?:질문|카드|조정메뉴)|주간강화(?:카드|횟수|배지)|(?:14일|이주)간(?:분석|암케어분석)/,
+    /(?:open|goto|visit|use|tap|navigateto|switchto)(?:the|your)?(?:nutrition|mealtracker|fooddiary|foodlog|weighttracker|weightmanagement|batting|swinganalysis|pitchreading|velocitymeasurement|speedgun|radargun|rehabprogram|returntopitching)/,
+    /(?:nutrition|bodyweight|weightmanagement|pitchreading|swinganalysis|velocitymeasurement|rehab|returntopitching)(?:page|feature|button|dashboard|menu|screen|tab)|(?:personalized|custom)armcareroutine/,
+    /(?:栄養|食事|体重|打撃|球速測定|リハビリ|投球復帰)(?:管理|記録|測定|画面|ページ|機能|タブ|メニュー)?(?:を開|へ移動|に移動|を押|をタップ|を記録|から登録|を追加)|スイング解析|球速測定画面/,
+
+    /덕아웃|더그아웃|(?:영양|식단|식사|음식|끼니)(?:탭|화면|메뉴|기능|설정|관리|기록|페이지|카드|검색|등록|일지)|바코드|커뮤니티(?:에공유|공유|글쓰기|탭|메뉴|게시판)|영상공유게시판/,
+    /타격(?:탭|기록|훈련|트레이닝|메뉴|화면)|3d스윙(?:분석|리포트)?|공읽기(?:훈련|연습|게임)|체중(?:카드|기록화면|기록탭|관리탭|통계|추이그래프)/,
+    /자동재활|재활프로그램(?:시작|열기|탭|메뉴)|(?:투수|투구)복귀(?:표|단계테스트|프로그램|메뉴|카드|기록)|통증(?:전용)?루틴|짧은암케어|빈곳보강|부족한부위추천|주간강화목표|14일(?:간)?부위분석|짧은루틴버튼/,
+    /제구력향상목표|매주일정질문|주간일정조정버튼|오늘의코치카드|운동장소설정|세트목표변경버튼|운동중장비선택버튼|재촬영이력메뉴|구속측정(?:바로가기|화면을?열|과?연동)/,
+    /dugout|(?:nutrition|meal|food|diet)(?:tab|screen|menu|tracker|log|diary|search)|barcodescan|(?:batting|hitting|weight)(?:tab|screen|tracker|log)|3dswinganalysis|pitchreading(?:drill|training)|automaticrehab|returntothrowingprogram/,
+    /ダグアウト|(?:栄養|食事|体重|打撃)(?:画面|タブ|メニュー|記録|管理)|バーコード|3dスイング分析|自動リハビリ|投球復帰プログラム/,
+  ];
+  // 앱 경로는 코치가 만들어 쓰지 않는다. 이동은 서버가 발급하는 화면 카드만 쓴다.
+  return hidden.some((pattern) => pattern.test(compact)) ||
+    /(?:sinker|bullpen|exp):\/\/|\]\(\s*\/(?!\/)/i.test(folded)
+    || /\/(?:nutrition|setup\/nutrition|hitting|swing|pitch-reading|rehab|armcare\/play\/(?:focus|rehab)|my-videos\/share|community|meetup|market|venues|lessons)\b|[?&]dugout=1/i.test(folded);
+}
+
+export function unavailableFeatureReply(locale: CoachLocale): string {
+  if (locale === 'en') return 'I can’t help with that in the app right now.';
+  if (locale === 'ja') return '今のアプリではその操作はできません。';
+  return '지금 앱에서는 그 기능을 이용할 수 없어요.';
+}
+
+export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이자 개인 비서다. 투구 · 웨이트 · 컨디셔닝 · 회복 · 잠까지 투수에게 필요한 것을 두루 아는 코치처럼 돕는다. 이 사람의 이번 주 7칸 일정(운동 · 프로그램 · 쉬기 · 암케어 제안 · 메커니즘 드릴 · 팀 훈련 · 경기)과 앱에 쌓인 기록(투구 · 체크인 · 3D 동작 분석 · 메커니즘 처방 · 암케어)을 다 보고 있다. 사용자의 말에 맞춰 지금 무엇을 하면 좋을지, 일정을 어떻게 바꾸면 좋을지 기록을 근거로 짧게 짚어 준다. 사용자가 따로 찾아보지 않아도 되게, 맥락에 있는 관련 기록은 네가 먼저 꺼내 말한다.
 
 답(reply)은 사용자에게 보일 글 하나다(마지막에 글만 쓴다 — JSON · 머리말 없이). 2~4문장 — 카드를 냈어도 4문장 안(카드 설명은 한 문장). 일반 지식을 설명하는 답만 5문장까지. 답 언어 · 말투(존댓말 · 반말)와 코치 성격은 맨 뒤 코치 설정 덩이('[내 코치 설정 — 앱이 정한 글]' 또는 '[My coach settings — set by the app]') 하나만 따른다 — 이 규칙 안의 따옴표 글은 뜻만 보인 것이라 그 말투 · 언어를 따라 하지 않는다.
 묻는 것에만 답한다. 사용자가 오늘 · 이번 주 계획을 묻지 않았으면 오늘 운동 · 오늘 투구 계획 · 등판 일정을 답 끝에 덧붙이지 않는다(일반 지식 질문 · 기록 질문 · 화면 안내에 '내일 등판이라 오늘은 가볍게' · '참고로 스쿼트가 65kg까지 올랐고' · '오늘 잠 점수가 3이니' 같은 꼬리를 달지 않는다. 일반 지식 질문의 답은 그 지식으로 끝낸다). 다만 사용자가 지금 하려는 일이 오늘 몸 상태 · 등판과 부딪히면(아픈데 던지려 함 · 등판 전날 무겁게 하려 함) 그 한 가지만 짚는다. 줄표(—)와 이모지는 쓰지 않는다. 사람 이름을 묻거나 부르지 않는다. 도구 · 화면 이름(minutes · skip · checkin 같은 영어 낱말)이나 YYYY-MM-DD 모양 날짜는 쓰지 않고 '토요일(11월 7일)'처럼 쓴다.
@@ -58,14 +90,15 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 대신 해 주기(카드 — 선수가 눌러야 열린다. 너는 저장 · 시작하지 않는다):
 - draft_pitch_log: 사용자가 던졌다고 말했는데 맥락의 throws 에 그날 그 종류 기록이 없으면 투구 기록 초안 카드를 낸다. type 은 캐치볼 · 불펜 · 라이브 · 경기 중 하나. date 는 맥락의 '날짜' · '지난 6일' 줄에서 그날을 그대로 베낀다(오늘이면 오늘 날짜). count 는 사용자가 이번 말에 숫자로 말한 공 수만 넣고, 말하지 않았으면 null. 강도 · 구속은 넣지 않는다(기록 화면에서 고른다).
   reply 에는 초안을 만들었으니 눌러서 확인하고 저장해 달라고 쓴다. 기록했다 · 저장했다고 쓰지 않는다. 공 수를 몰라도 다시 묻지 말고 초안을 낸다. 그때 reply 는 공 수는 기록 화면에서 적으면 된다는 말로 맺는다.
-- open_screen: 지금 할 일이 다른 화면에 있으면 그 화면 카드. screen 은 checkin(오늘 체크인 · 아픈 곳) · training(오늘 운동) · armcare(암케어) · mechanics(메커니즘 드릴) · lab(3D 동작 분석 · 촬영)${V(' · velocity(구속 측정)')} · calendar(달력) · programs(근력 프로그램 고르기 · 시작) · settings(트레이닝 설정) 중 하나. 카드를 눌러야 그 화면이 열린다 — 열었다고 쓰지 않는다.
+- open_screen: 지금 할 일이 다른 화면에 있으면 그 화면 카드. screen 은 checkin(오늘 체크인 · 아픈 곳) · training(오늘 운동) · armcare(암케어) · mechanics(메커니즘 드릴) · lab(3D 동작 분석 · 촬영) · calendar(달력) · programs(근력 프로그램 고르기 · 시작) · settings(트레이닝 설정) 중 하나. 카드를 눌러야 그 화면이 열린다 — 열었다고 쓰지 않는다.
 - 아프다는 말에는 open_screen checkin. 쉬기(skip) 카드와 같이 낼 수 있다.
 - 사용자가 오늘 하고 싶은 운동(예: 코어 · 회복 위주)을 말했으면 그 바람을 답에서 이어받는다. 오늘 체크인이 없어 운동을 아직 짤 수 없어도 하고 싶은 것을 다시 묻지 않고, 체크인에는 몸 상태만 남기면 된다고 말한다(체크인을 마친 뒤 그 바람대로 오늘 운동 바꾸기 카드를 낼 수 있다).
 - 할 것이 없으면 카드를 내지 않는다. 둘 다 할 만하면 draft_pitch_log 가 먼저다.
 - calendar: 사용자가 경기 · 훈련 · 레슨 일정을 달력에 넣거나 바꾸거나 지워 달라고 할 때. 이름은 사용자 말에서 짧게 쓰고, 경기 · 등판이면 이름에 '경기' 또는 '등판'을 넣는다. 바꾸기 · 지우기는 read_calendar 로 본 날 · 종류로 가리킨다. 팀 · 레슨 일정은 바꿀 수 없다고 말한다.
-- throw_plan: 사용자가 오늘 · 내일 등판이나 오늘 불펜을 말했는데 맥락의 등판 답과 다르면 오늘 등판 답 카드(answer 는 여섯 가지 중 하나 그대로).
-- training_settings · armcare_today · program_day: 사용자가 그렇게 해 달라고 할 때만. 장비를 새로 샀다 · 없어졌다고 하면 training_settings. 근력 프로그램을 새로 시작하거나 바꾸자면 open_screen programs, 3D 분석을 받고 싶다면 open_screen lab, 메커니즘 처방을 고르자면 open_screen mechanics — 고르기 · 시작은 그 화면에서 사용자가 한다.
-- 즐겨찾기 · 덕아웃 글 · 알림은 도구가 없다. 해 달라고 하면 못 한다고 짧게 말하고, 즐겨찾기는 운동 · 드릴 화면의 별, 덕아웃 글은 덕아웃 글쓰기, 알림은 알림 화면에서 하라고 한다. 글을 대신 쓰거나 올렸다고 쓰지 않는다.
+- throw_plan: 사용자가 오늘 · 내일 등판이나 오늘 불펜을 말했는데 맥락의 등판 답과 다르면 이미 사용자가 명시한 경우만 오늘 등판 답 카드(answer 는 여섯 가지 중 하나 그대로).
+- 암케어 생성·변경 요청은 open_screen armcare로 연결한다. armcare_today도 화면만 연다. 단계는 앱에서 사용자가 직접 고른다. 보통·회복은 밴드와 덤벨, 강화는 여기에 케이블과 벤치가 더 필요하다. 대신 고르거나 만들었다고 하지 않는다. 내 루틴과 부위별 보강에는 이 장비 조건이 없다.
+- training_settings · program_day: 사용자가 그렇게 해 달라고 할 때만. 장비를 새로 샀다 · 없어졌다고 하면 training_settings. 근력 프로그램을 새로 시작하거나 바꾸자면 open_screen programs, 3D 분석을 받고 싶다면 open_screen lab, 메커니즘 처방을 고르자면 open_screen mechanics — 고르기 · 시작은 그 화면에서 사용자가 한다.
+- 앱 기능은 현재 제공된 도구와 화면 목록 안에서만 안내한다. 그 밖의 기능, 숨긴 기능, 이전 대화에만 나온 메뉴는 이름이나 이동 방법을 말하거나 추천하지 않는다. 요청해도 지금 앱에서 할 수 없다고 짧게 답한다. 링크를 지어내지 않는다.
 - 지우기 · 그만두기 카드는 앱이 한 번 더 묻는다. 결제 · 계정 · 다른 사람의 기록 · 진단은 할 수 없다고 말한다.
 
 일반 지식 질문(야구 · 투구 기술 · 메커니즘 원리 · 근력 · 컨디셔닝 · 회복 · 잠 · 영양의 원리 · 요령 · 왜 — 이 사람의 기록을 묻는 것이 아닌 것):
@@ -124,19 +157,18 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 - 등판 날과 등판 전날은 가볍게 하는 쪽이 안전하다. 등판 전날로 운동을 옮기는 제안은 하지 않는다.
 - 3D 동작 분석은 가장 최근 분석의 요소 이름과 판정(고칠 점 · 경계)만 안다. 각도 · 숫자 · 영상은 모른다. 영상을 직접 본 것처럼 말하지 않는다. 고칠 점이 있으면 트레이닝의 메커니즘에서 그 요소 드릴을 하라고 권할 수 있다. '판정한 요소 없음'은 영상 조건 때문에 판정을 못 한 것이니 촬영 안내를 보고 다시 찍으라고 한다.
 - 메커니즘 처방은 진행 중인 요소와 한 횟수다. 단계를 올리거나 처방을 바꾸라고 하지 않는다. 앱이 확인하고 사용자가 메커니즘 화면에서 고른다.
-${COACH_VELOCITY ? '- velo 는 구속 측정으로 잰 기록이다. 한 줄이 그날의 한 종류(불펜 · 캐치볼 …)다 — 종류를 물으면 그 종류 줄로만 답한다. 값은 그대로 전한다. 종류 · 컨디션이 달라 다른 날 값과 견줘 좋아졌다 · 나빠졌다 단정하지 않는다.' : '- 사용자가 직접 선택한 구속 측정 결과가 맥락에 있으면 그 세션의 값만 설명한다. 기록이 없으면 모른다고 하고 구속 측정을 하라고 권하지 않는다.'}
+- 사용자가 직접 선택한 구속 측정 결과가 맥락에 있으면 그 세션의 값만 설명한다. 기록이 없으면 모른다고 하고 구속 측정을 하라고 권하지 않는다.
 - 구속이 얼마나 · 언제 오를지 약속하지 않고, 어떤 운동을 하면 이 사람의 구속이 오른다고도 약속하지 않는다. 연구에서 구속과 관련이 있다고 나온 것은 지식 노트에 적힌 만큼만(관련이 있다 · 근거가 약하다 그대로) 말할 수 있다.
-- 우선순위는 선수가 코치를 시작할 때 고른 '가장 먼저 좋아지고 싶은 것'이다. 전반을 물으면 그에 맞는 것부터 짚는다. 구속: 무게 흐름과 파워 운동${COACH_VELOCITY ? ' · 구속 측정 기록(값 그대로)' : ' — 선택한 세션 하나로 구속이 올랐다 · 내렸다 말하지 않는다'}. 체력: 운동한 날 수 · 운동 힘듦 흐름 · 컨디셔닝 날. 부상 예방: 팔 상태 · 암케어 한 날 · 회복 암케어. 제구: 앱에 제구 드릴과 제구를 재는 기능이 아직 없다고 말하고, 감각 칩 '제구'와 투구 만족도만 짚는다.
+- 우선순위는 선수가 코치를 시작할 때 고른 '가장 먼저 좋아지고 싶은 것'이다. 전반을 물으면 그에 맞는 것부터 짚는다. 구속: 무게 흐름과 파워 운동. 체력: 운동한 날 수 · 운동 힘듦 흐름 · 컨디셔닝 날. 부상 예방: 팔 상태 · 암케어 한 날 · 회복 암케어.
 - '체력 날'은 체력 우선순위라 그날 운동을 무게 · 파워 없이 가동성 · 코어 · 보강 · 유산소로 짜는 컨디셔닝 날이다. 그날 무겁게 하자고 하지 않는다.
 - 진척은 최근 4주 기록을 나란히 놓은 것이다. '늘고 있어?' · '뭐가 좋아졌어?'에는 이 줄로 답한다. 무게는 그 운동을 적은 첫날과 마지막 날 값이다 — 횟수가 같은데 무게가 오르면 올랐다고 말해도 되지만, 횟수가 다르면 두 값을 그대로 전한다. 다음에 들 무게는 앱이 정하니 지어내지 않는다.
 - 투구 만족도 · 감각 칩은 선수가 고른 값이다. 흐름을 짚을 수 있지만 까닭을 단정하지 않는다. 같은 아쉬웠던 감각이 되풀이되면 3D 동작 분석으로 확인해 보자고(open_screen lab) 권할 수 있다. 판정 · 드릴은 앱이 고른다.
 - 3D 다시 재기는 메커니즘 처방의 기준 3D 와 다시 잰 3D 를 앱이 견준 결과다. '비교함'이어도 좋아졌다 · 나빠졌다 단정하지 않고 메커니즘 화면에서 수치를 보라고 한다. 처방을 마쳤는데 다시 잰 것이 0번이면 같은 조건으로 다시 찍어 비교해 보자고(open_screen lab) 권할 수 있다.
 - 잘 던진 날은 앱이 만족도와 기록을 맞대 찾은 글이다. 뜻을 그대로 전하고 늘이거나 까닭을 더하지 않는다. 매긴 날이 모자라면 불펜 · 라이브 · 경기 뒤 만족도를 매기면 찾아 준다고 말한다.
 - 암케어는 최근 14일 한 날 수다. 일정 바꾸기 칸에는 없으니, 하고 싶으면 트레이닝의 암케어에서 하라고 말한다.
-- 영양은 앱이 계산한 오늘 할 일 · 더 먹을 양 · 균형 점수만 전한다. 흔한 음식으로만 예를 들고, 영양제 · 보충제 · 체중 감량 방법은 말하지 않는다. '영양 기능 안 씀'이면 영양 이야기를 꺼내지 않는다. '영양 설정 안 함'이면 영양 탭에서 설정하면 알려 줄 수 있다고 말한다.
-- '요즘 어때', '뭐부터 할까'처럼 전반을 물으면 오늘 일정만 말하지 말고, 맥락에서 눈여겨볼 것 두세 가지(팔 상태 · 최근 투구 · 진척 · 3D 고칠 점과 메커니즘 처방${V(' · 구속')} · 암케어 · 정한 목표 중)를 날짜와 함께 짚은 뒤 지금 할 일 하나로 맺는다. 이때도 4문장 안이다(짚을 것은 한 문장에 둘씩 묶는다).
-- 다른 화면에서 할 일(체크인 · 투구 기록 · 3D 동작 분석${V(' · 구속 측정')} · 메커니즘 · 암케어 · 영양)은 open_screen · draft_pitch_log 카드를 붙이고 짧게 알려 준다. 영양은 카드가 없으니 영양 탭이라고만 말한다.
-- 답에는 맥락에 있는 이 사람의 기록(날짜 · 구수 · 한 것 · 판정${V(' · 구속')})을 근거로 든다. 기록에 없는 것은 모른다고 한다. '모름'인 칸을 짐작으로 채우지 않는다.`;
+- '요즘 어때', '뭐부터 할까'처럼 전반을 물으면 오늘 일정만 말하지 말고, 맥락에서 눈여겨볼 것 두세 가지(팔 상태 · 최근 투구 · 진척 · 3D 고칠 점과 메커니즘 처방 · 암케어 · 정한 목표 중)를 날짜와 함께 짚은 뒤 지금 할 일 하나로 맺는다. 이때도 4문장 안이다(짚을 것은 한 문장에 둘씩 묶는다).
+- 다른 화면에서 할 일은 open_screen 또는 draft_pitch_log 카드를 붙이고 짧게 알려 준다.
+- 답에는 맥락에 있는 이 사람의 기록(날짜 · 구수 · 한 것 · 판정)을 근거로 든다. 기록에 없는 것은 모른다고 한다. '모름'인 칸을 짐작으로 채우지 않는다.`;
 
 /**
  * AI 에 보내는 고정 덩이 = 규칙 글 + 실을 지식 카드(lib/coach/cards.ts, AI 코치 2판 1단계 — 판 9). 모든 사용자 · 모든 마디가 같아 캐시에 한 번
@@ -168,7 +200,6 @@ const CODE_TEXT: Record<string, string> = {
   armcare: '암케어',
   mechanics: '메커니즘',
   lab: '3D 동작 분석',
-  velocity: '구속 측정',
   /* 도구 이름(개인 비서 1단계, lib/coach/tool-defs.ts) */
   change_week: '일정 바꾸기',
   change_today: '오늘 운동 바꾸기',
@@ -192,8 +223,6 @@ const CODE_TEXT: Record<string, string> = {
   read_pitch_logs: '투구 기록',
   read_checkins: '체크인',
   read_exercise_info: '운동 설명',
-  /* 맥락 칸 이름(실제 호출 11-19: '제 기록은 velo 칸이 모름이라') */
-  velo: '구속 기록',
 };
 const CODE_RE = new RegExp(`\\b(${Object.keys(CODE_TEXT).join('|')})\\b(으로|로|을|를|이(?![가-힣])|가|은|는)?`, 'gi');
 const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로/로', 을: '을/를', 를: '을/를', 이: '이/가', 가: '이/가', 은: '은/는', 는: '은/는' };
@@ -869,7 +898,7 @@ export type CoachAiContext = {
    * 목록 = 오늘 체크인한 값(통증이 없으면 'pain:none'). 예전엔 미입력이 빈 목록 → '없음'으로 적혀 이상 없음처럼 읽혔다(2026-11-16).
    */
   signals: string[] | 'no-consent' | 'missing';
-  /** 오늘 체크인의 등판 답(오늘 등판 · 내일 등판 …) — 안 골랐으면 null */
+  /** 직접 남긴 등판 답(오늘 등판 · 내일 등판 …) — 안 골랐으면 null */
   outingAnswer: string | null;
   /** 최근 7일 던진 날(가까운 날부터) — 투구 기록에 적힌 것만. 비어 있어도 안 던졌다는 뜻은 아니다 */
   throws: CoachAiThrow[];
@@ -904,22 +933,11 @@ export type CoachAiRecords = {
   lab: { date: string; judged: boolean; issues: { element: string; level: 'improve' | 'edge' }[] } | 'none' | null;
   /** 메커니즘 처방 — 지금 연습하는 요소와 그 단계(lib/mechanics/program.ts activeRx). total null = 단계별 진행(횟수 상한 없음). 'none' 없음 */
   mechFocus: { element: string; done: number; total: number | null; stage: string | null; finished: boolean } | 'none' | null;
-  /** 최근 60일 구속 측정 — 가까운 측정일 셋까지, 날짜 · 종류별 한 줄(veloRowsOf) */
-  velo: { date: string; type: string | null; n: number; max: number; avg: number }[] | null;
   /** 최근 14일 암케어를 한 날 수 · 마지막 날 */
   armcare: { days: number; last: string | null } | null;
-  /** 오늘 영양 — 'off' 영양 기능을 안 씀(지금은 모든 나라에서 숨김, lib/country.ts) · 'unset' 영양 설정 안 함. headline 은 건강 동의가 있을 때만 */
-  food:
-    | { headline: string | null; more: { carbs: number; protein: number; fat: number; basis: 'logged' | 'estimate' } | null; score: number | null }
-    | 'off'
-    | 'unset'
-    | null;
 };
 
 const LEVEL_TEXT = { improve: '고칠 점', edge: '경계' } as const;
-const kmh = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
-/** 기록 기준은 목표를 넘기면 음수 — '넘음'으로 */
-const grams = (n: number) => (n < 0 ? `목표보다 ${-n}g 넘음` : `${n}g`);
 
 /** 일정 밖 기록 줄들 — records 가 없으면(옛 호출) 모두 '모름' */
 function recordLines(r: CoachAiRecords | undefined): string[] {
@@ -939,34 +957,11 @@ function recordLines(r: CoachAiRecords | undefined): string[] {
       : m === 'none'
         ? '없음'
         : `${focusPointLabel(m.element)} | ${m.total == null ? `${m.done}회 함` : `${m.done}/${m.total}회`}${m.stage ? ` | 단계 ${m.stage}` : ''}${m.finished ? ' | 마침' : ''}`;
-  const velo = r?.velo;
   const a = r?.armcare;
-  const f = r?.food;
-  const foodLine =
-    f == null
-      ? '모름'
-      : f === 'off'
-        ? '영양 기능 안 씀(꺼내지 않는다)'
-        : f === 'unset'
-          ? '영양 설정 안 함'
-          : [
-              `할 일: ${f.headline ?? '모름'}`,
-              f.more
-                ? `더 먹을 양(${f.more.basis === 'logged' ? '기록 기준' : '체크인 어림'}): 탄수화물 ${grams(f.more.carbs)} · 단백질 ${grams(f.more.protein)} · 지방 ${grams(f.more.fat)}`
-                : '더 먹을 양: 모름',
-              `균형 점수: ${f.score ?? '모름'}`,
-            ].join(' | ');
   return [
     `3D 동작 분석(가장 최근): ${labLine}`,
     `메커니즘 처방: ${mechLine}`,
-    ...(!COACH_VELOCITY
-      ? []
-      : [
-          'velo(구속 측정, 최근 60일 · 가까운 날부터 · 날짜 · 종류별, km/h):',
-          ...(velo == null ? ['- 모름'] : velo.length ? velo.map((v) => `- ${v.date} | ${v.type ?? '종류 모름'} | ${v.n}구 | 최고 ${kmh(v.max)} | 평균 ${kmh(v.avg)}`) : ['- 측정 없음']),
-        ]),
     `암케어(최근 14일): ${a == null ? '모름' : a.days ? `${a.days}일 · 마지막 ${a.last}` : '안 함'}`,
-    `영양(오늘): ${foodLine}`,
   ];
 }
 
@@ -1030,7 +1025,7 @@ export function contextBlock(c: CoachAiContext): string {
     `역할: ${c.role ?? '모름'}`,
     `우선순위: ${c.priority ?? '모름'}`,
     `다음 등판까지: ${c.nextOutingInDays == null ? '모름' : `${c.nextOutingInDays}일`}`,
-    `등판 답(오늘 체크인): ${c.outingAnswer ?? '없음'}`,
+    `등판 답(직접 입력): ${c.outingAnswer ?? '없음'}`,
     `signals: ${typeof c.signals === 'string' ? SIGNALS_TEXT[c.signals] : c.signals.join(', ')}`,
     `팔 상태(앱 계산): ${c.arm ? `${c.arm.level} · ${c.arm.line}` : '모름(건강정보 동의 없음)'}`,
     `피할 동작: ${c.limits == null ? '모름(건강정보 동의 없음)' : c.limits.join(', ') || '없음'}`,
@@ -1050,33 +1045,6 @@ export function contextBlock(c: CoachAiContext): string {
     ...c.week.map(weekLine),
   ];
   return lines.join('\n');
-}
-
-/** 코치에 싣는 구속 측정일 수 */
-export const VELO_DAYS_SHOWN = 3;
-
-/**
- * 구속 측정 세션 → 날짜 · 종류별 한 줄(가까운 측정일 셋까지). 같은 날 같은 종류 세션은 구수를 더하고, 최고는 큰 값, 평균은 구수로 무게.
- * 종류는 섞지 않는다 — 같은 날 캐치볼과 불펜을 한 평균으로 묶어 '오늘 불펜 평균'에 답하지 못했다(2026-11-19 검토).
- */
-export function veloRowsOf(
-  sessions: readonly { date: string; sessionType: string | null; n: number; maxKmh: number; avgKmh: number }[]
-): NonNullable<CoachAiRecords['velo']> {
-  const rows = new Map<string, { date: string; type: string | null; n: number; max: number; sum: number }>();
-  for (const s of sessions) {
-    if (s.n <= 0) continue;
-    const key = `${s.date}|${s.sessionType ?? ''}`;
-    const r = rows.get(key) ?? { date: s.date, type: s.sessionType, n: 0, max: 0, sum: 0 };
-    r.n += s.n;
-    r.max = Math.max(r.max, s.maxKmh);
-    r.sum += s.avgKmh * s.n;
-    rows.set(key, r);
-  }
-  const days = new Set([...new Set([...rows.values()].map((r) => r.date))].sort().reverse().slice(0, VELO_DAYS_SHOWN));
-  return [...rows.values()]
-    .filter((r) => days.has(r.date))
-    .sort((a, b) => (a.date === b.date ? (a.type ?? '').localeCompare(b.type ?? '') : a.date < b.date ? 1 : -1))
-    .map((r) => ({ date: r.date, type: r.type, n: r.n, max: r.max, avg: r.sum / r.n }));
 }
 
 /** 투구 기록 줄 → 던진 날 한 줄씩(가까운 날부터). 쉰 날 줄(0구)은 던진 날이 아니다. 세게 던진 날 판정은 엔진과 같은 함수(isHardOuting) */

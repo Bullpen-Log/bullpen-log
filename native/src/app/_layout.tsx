@@ -102,8 +102,8 @@ export default function RootLayout() {
   const lockPath = coachOnCompare ? '/pitch/compare' : path;
   const previousPath = useRef(lockPath);
   useEffect(() => {
-    const { DEFAULT, LANDSCAPE, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
-    const lock = lockPath === '/pitch/compare' ? DEFAULT : lockPath === '/pitch-reading' ? LANDSCAPE : PORTRAIT_UP;
+    const { DEFAULT, PORTRAIT_UP } = ScreenOrientation.OrientationLock;
+    const lock = lockPath === '/pitch/compare' ? DEFAULT : PORTRAIT_UP;
     const leavingCompare = previousPath.current === '/pitch/compare' && lockPath !== '/pitch/compare';
     previousPath.current = lockPath;
     const apply = () => { void ScreenOrientation.lockAsync(lock).catch(() => undefined); };

@@ -45,10 +45,10 @@ export const DUGOUT_TAB_HREF = '/?dugout=1';
 export const withoutDugout = <T extends { href: string }>(items: T[]): T[] => items.filter((i) => i.href !== DUGOUT_TAB_HREF);
 
 /**
- * 투구 · 타격을 누르면 갈아 끼우는 종목 바(웹 lib/nav.ts SPORT_BARS — ‹ 는 TabBar back 이 따로 그린다). 사이트가 잠금을 입혀 보내 주고({ t: 'tabs', sports }),
+ * 투구을 누르면 갈아 끼우는 종목 바(웹 lib/nav.ts SPORT_BARS — ‹ 는 TabBar back 이 따로 그린다). 사이트가 잠금을 입혀 보내 주고({ t: 'tabs', sports }),
  * 이것은 그 전에 쓰는 기본값이다.
  */
-export type SportKey = 'pitch' | 'hit';
+export type SportKey = 'pitch';
 export const DEFAULT_SPORT_BARS: Record<SportKey, ShellTab[]> = {
   /* 첫 칸 = 종목 홈(이름은 종목 이름, 2026-10-20 김민), 기록은 ?view=log — 웹 lib/nav.ts SPORT_BARS */
   pitch: [
@@ -58,24 +58,17 @@ export const DEFAULT_SPORT_BARS: Record<SportKey, ShellTab[]> = {
     { href: '/training?view=armcare', label: '암케어', icon: 'heart' },
     { href: '/training?view=mechanics', label: '메카닉', icon: 'target' },
   ],
-  hit: [
-    { href: '/hitting', label: '타격', icon: 'bat' },
-    { href: '/hitting?view=log', label: '기록', icon: 'calendar' },
-    { href: '/training?sport=hit', label: '트레이닝', icon: 'dumbbell' },
-  ],
 };
 
 /** 지금 주소가 어느 종목 안인지(null = 기본 막대) — 웹 lib/nav.ts sportOf 와 같은 규칙 */
 export function sportOfPath(path: string, search: string): SportKey | null {
-  if (path === '/hitting' || path.startsWith('/hitting/')) return 'hit';
   if (path === '/videos' || path.startsWith('/videos/') || path.startsWith('/pitch-log/')) return 'pitch';
   if (path === '/training') {
     const sp = new URLSearchParams(search);
     const view = sp.get('view');
     if (view === 'home' || view === 'last') return null;
     if (view === 'armcare' || view === 'mechanics') return 'pitch';
-    const sport = sp.get('sport');
-    return sport === 'hit' ? 'hit' : 'pitch';
+    return 'pitch';
   }
   if (path === '/training/setup') return 'pitch';
   return null;
@@ -208,7 +201,7 @@ export function TabBar({
   onPress: (t: ShellTab) => void;
   /**
    * 이 탭의 하위 화면에 있으면 그 탭 href — 그 탭을 다시 누르면 맨 위로 굴리는 대신 첫 화면으로 돌아간다(아이폰 하단바와 같다,
-   * 2026-10-27 투구 · 타격 하위 화면이 종목 바 대신 하단바를 그대로 쓰게 되면서)
+   * 2026-10-27 투구 하위 화면이 종목 바 대신 하단바를 그대로 쓰게 되면서)
    */
   popTo?: string | null;
   /** 왼쪽에 따로 떨어진 동그란 ← (딴 하단바에서 앞 화면으로) */

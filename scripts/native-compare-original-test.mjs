@@ -209,7 +209,7 @@ test('iOS restores the destination orientation after leaving comparison and canc
   const render = appModule('app/_layout.tsx', mocks).default;
   const visit = next => { hook = 0; path = next; render(); };
   visit('/pitch/compare');
-  visit('/pitch-reading');
+  visit('/my-videos/view');
   assert.deepEqual(applied, [0]);
   assert.equal(quiet.size, 1);
   visit('/pitch/compare');
@@ -217,8 +217,7 @@ test('iOS restores the destination orientation after leaving comparison and canc
   visit('/my-videos/view');
   assert.deepEqual(applied, [0, 0]);
   for (const apply of quiet) apply();
-  visit('/pitch-reading');
-  assert.deepEqual(applied, [0, 0, 3, 5]);
+  assert.deepEqual(applied, [0, 0, 3]);
 });
 
 test('iOS keeps the comparison orientation while AI Coach is open over it (2026-12-06)', () => {

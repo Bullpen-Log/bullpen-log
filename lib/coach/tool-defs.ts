@@ -193,7 +193,7 @@ export const WRITE_DEFS = [
     description: `트레이닝 설정 카드 — 웨이트 경력(${TRAINING_LEVEL_NAMES.join(' · ')}) 또는 가진 장비 더하기 · 빼기(${SELECTABLE_EQUIPMENT.join(' · ')}). 다음에 만드는 운동부터 바뀐다.`,
     input: SettingsIn,
   },
-  { name: 'armcare_today', description: '오늘 암케어 루틴 만들기 카드(오늘 몸 상태로 앱이 짠다, 있으면 새로). 오늘 체크인이 있어야 한다.', input: NoIn },
+  { name: 'armcare_today', description: '암케어 화면 열기 전용. 오늘 체크인 후 사용자가 단계와 장비를 직접 선택한다. 루틴을 생성하거나 변경하지 않는다.', input: NoIn },
   { name: 'program_day', description: '진행 중인 근력 프로그램의 이번 세션 건너뛰기 · 그만두기 카드(그만두기는 앱이 한 번 더 묻는다, 기록은 남는다). 새 프로그램 시작은 open_screen programs.', input: ProgramIn },
 ] as const satisfies readonly Def[];
 
@@ -543,7 +543,7 @@ export function nextEquipment(owned: readonly string[], kind: 'add_equipment' | 
 export function armcareCard(checkedIn: boolean, locale?: CoachLocale): Proposed {
   if (!checkedIn) return { refuse: '오늘 체크인을 먼저 해야 암케어를 짤 수 있어요(open_screen checkin).' };
   const L = cardCopyOf(locale);
-  return { card: { tool: 'armcare_today', title: L.armcare.title, lines: [L.armcare.buildLine], cta: L.cta.make, args: {} } };
+  return { card: { tool: 'open_screen', title: openLabelOf('armcare', locale), lines: [], cta: L.cta.open, open: { kind: 'screen', screen: 'armcare' } } };
 }
 
 /** 근력 프로그램 카드 — 이름은 프로그램 자료 그대로, 모르면(null) 그 언어의 '근력 프로그램' */

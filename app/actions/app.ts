@@ -16,7 +16,7 @@ import { countryOf, countryOfStorefront, isCountry, type Country } from '@/lib/c
 import { revalidatePath } from 'next/cache';
 import { dbDate, isNutritionDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { prisma } from '@/lib/prisma';
-import { isOutingTitle, sortEvents, type CalendarEventView } from '@/lib/calendar-event';
+import { sortEvents, type CalendarEventView } from '@/lib/calendar-event';
 import { calendarReadRange } from '@/lib/calendar-month';
 import { readCalendarEvents } from '@/lib/calendar-load';
 import { gatherFactsAndPlan } from '@/lib/report/gather';
@@ -30,7 +30,7 @@ import type { MealComboView } from '@/lib/nutrition/combos';
 import type { PlanContext, PlanItem } from '@/lib/nutrition/meal-plan';
 import type { AgeBand } from '@/lib/nutrition/age';
 import { DIET_STYLES, MEAL_PATTERNS, type AvoidKey } from '@/lib/nutrition/diet-prefs';
-import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
+import { toDateKey } from '@/lib/pitch-stats';
 import { loadHomeFeedAndBoard, loadHomeRings, type HomeRing } from '@/lib/report/home-today';
 import type { HomeBoard } from '@/lib/report/home-board';
 import { readPlanFingerprint } from '@/lib/report/plan-fingerprint';
@@ -234,7 +234,6 @@ export async function loadAppNutrition(date: string): Promise<
       today: string;
       targets: { kcal: number; protein: number; carbs: number; fat: number; burn: number; base: number };
       entries: MealEntryView[];
-      weightKg: number | null;
       recent: Food[];
       mine: Food[];
       mfds: boolean;
@@ -266,8 +265,6 @@ export async function loadAppNutrition(date: string): Promise<
       /** ★ 내 음식에 둔 기본 · 식약처 · 바코드 음식의 열쇠('source:id') — 담기 화면의 '내 음식에 두기' */
       favorites: string[];
       planState: string[];
-      /** 체중 흐름 권유가 선 날의 다음 조정값(웹 TodayCard nudge — 통계 화면의 체중 카드와 같은 plan.suggestion). 없으면 null */
-      suggestAdjust: number | null;
     }
   | { ok: false; error: string; to?: string }
 > {
@@ -287,7 +284,6 @@ export async function loadAppNutrition(date: string): Promise<
     today,
     targets: { kcal: t.kcal, protein: t.protein, carbs: t.carbs, fat: t.fat, burn: t.burn, base: t.base },
     entries: day.entries,
-    weightKg: day.weightKg,
     recent: day.recent,
     mine: day.mine,
     mfds: day.mfds,
@@ -315,7 +311,6 @@ export async function loadAppNutrition(date: string): Promise<
       DIET_STYLES.find((x) => x.key === day.prefs.dietStyle)?.label ?? null,
       MEAL_PATTERNS.find((x) => x.key === day.prefs.mealPattern)?.label ?? null,
     ].filter((x): x is string => x != null),
-    suggestAdjust: day.plan.suggestion?.nextAdjust ?? null,
   };
 }
 
@@ -579,7 +574,6 @@ export async function loadAppPitchToday(): Promise<
       status: ArmStatus;
       logged: { pitches: number } | null;
       unloggedVelocity: number | null;
-      throwCard: { plan: string | null; hasCheckin: boolean; hint: string | null };
       /** 던진 뒤 회복식 한 줄 — 오늘 불펜 · 라이브 · 경기 기록이 있을 때만(웹 그날 화면 NutritionLineNote, lib/nutrition/nudge.ts) */
       nutritionLine: NutritionLine | null;
     }
@@ -592,24 +586,15 @@ export async function loadAppPitchToday(): Promise<
   const now = appNow();
   const todayKey = toDateKey(now);
   const todayAt = dbDate(todayKey);
-  const [gathered, todayLogs, velocityToday, checkinToday, calendarRows, nutritionLine] = await Promise.all([
+  const [gathered, todayLogs, velocityToday, nutritionLine] = await Promise.all([
     gatherFactsAndPlan(user, now),
     prisma.pitchLog.findMany({ where: { userId: user.id, date: todayAt }, select: { pitchCount: true, createdAt: true } }),
     prisma.velocitySession.findMany({
       where: { userId: user.id, date: todayAt, pitchLogId: null },
       select: { createdAt: true, _count: { select: { pitches: true } } },
     }),
-    prisma.dailyCheckin.findUnique({
-      where: { userId_date: { userId: user.id, date: todayAt } },
-      select: { throwPlan: true },
-    }),
-    prisma.calendarEvent.findMany({
-      where: { userId: user.id, date: { gte: todayAt, lte: dbDate(shiftDateKey(todayKey, 1)) } },
-      select: { date: true, title: true },
-    }),
     pitchNutritionLine(user, todayKey, todayKey),
   ]);
-  const outingOn = (day: string) => calendarRows.some((e) => keyOfDbDate(e.date) === day && isOutingTitle(e.title));
   return {
     ok: true,
     today: todayKey,
@@ -620,11 +605,6 @@ export async function loadAppPitchToday(): Promise<
         velocityToday.map((s) => ({ pitchLogId: null, createdAt: s.createdAt.toISOString(), n: s._count.pitches })),
         todayLogs.map((l) => l.createdAt.toISOString())
       ).reduce((n, s) => n + s.n, 0) || null,
-    throwCard: {
-      plan: checkinToday?.throwPlan ?? null,
-      hasCheckin: checkinToday != null,
-      hint: outingOn(todayKey) ? '오늘 등판' : outingOn(shiftDateKey(todayKey, 1)) ? '내일 등판' : null,
-    },
     nutritionLine,
   };
 }

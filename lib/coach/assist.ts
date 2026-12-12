@@ -13,7 +13,6 @@ import type { CoachLocale } from '@/lib/coach/locale';
 import { prepareDeleteEvent, prepareSaveEvent } from '@/lib/calendar-event-op';
 import { prepareThrowPlan } from '@/lib/day-card-ops';
 import { afterTrainingSettings, ownedEquipmentOp, prepareTrainingLevel } from '@/lib/training/settings-ops';
-import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
 import { PROGRAM_CHANGED, prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
 import { copyOf } from '@/lib/coach/server-copy';
 import { runTxOp, type TxOp } from '@/lib/tx-op';
@@ -152,7 +151,8 @@ async function prepareRun(who: AssistUser, tool: string, a: Record<string, unkno
       };
     }
     case 'armcare_today':
-      return prepareArmcareRoutine(who);
+      // 옛 쓰기 카드는 단계·장비를 확인할 수 없다.
+      return { error: E.cannotRun };
     case 'program_day': {
       /* 그 인스턴스 · 일차에 묶인 카드만(R2 C14) — 묶음이 없는 옛 카드는 끝내거나 넘기지 않는다(같은 키 · 같은 일차의 새 프로그램을 건드릴 수 있어서) */
       if (typeof a.programId !== 'string' || typeof a.day !== 'number') return { error: PROGRAM_CHANGED };

@@ -4,15 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { burnMixesInRange } from '@/lib/nutrition/burn-load';
 import type { AgeBand } from '@/lib/nutrition/age';
 import { trainingDay, type TrainingDayDetail } from '@/lib/report/training-history';
-import {
-  APPETITE_LEVELS,
-  CHECKIN_PARTS,
-  DETAIL_SCALES,
-  formatSleepHours,
-  mealSummary,
-  pickCheckinParts,
-  sorenessWord,
-} from '@/lib/checkin';
+import { CHECKIN_PARTS, pickCheckinParts } from '@/lib/checkin';
 import { dbDate } from '@/lib/nutrition/days';
 import {
   MEALS,
@@ -125,7 +117,6 @@ export async function loadDayDetail(
     pitches,
     recentKg,
     clips,
-    mealRow,
     mixes,
   ] = await Promise.all([
     trainingDay(user.id, date),
@@ -145,16 +136,6 @@ export async function loadDayDetail(
     /* 목표의 체중 — 영양 탭과 같은 규칙(그날 → 30일 안 가장 최근 → 가입 때) */
     recentWeightKg(user.id, date),
     opts.clips ? loadVelocityClipsDay(user.id, day) : Promise.resolve([]),
-    /* 영양 탭 카드의 답(체크인 3판 — 식욕 · 끼니). 답했으면 체크인 줄의 옛 칸보다 앞선다 */
-    prisma.dailyNutrition.findUnique({
-      where: { userId_date: { userId: user.id, date: day } },
-      select: {
-        appetite: true,
-        mealAmount: true,
-        skippedMeals: true,
-        answeredAt: true,
-      },
-    }),
     /* 운동마다의 강도 · 세트 — 판 조회와 같이(판을 기다렸다 읽으면 왕복이 하나 더 쌓였다) */
     burnMixesInRange(user.id, day, day),
   ]);
@@ -217,32 +198,6 @@ export async function loadDayDetail(
      * 잔 시간 · 근육통을 맨 앞에 둔다 — 간편 쪽에서 적는 칸이고 트레이닝 추천이 읽는 값이라,
      * 그날 운동이 왜 가벼웠는지 돌아볼 때 먼저 찾는다. 안 적은 날은 줄을 만들지 않는다.
      */
-    /* 3판(2026-10-13)부터는 수면의 질 1~5 — 잔 시간 · 근육통은 옛 기록에만 있다 */
-    /* 수면의 질은 위 줄(컨디션 옆 '수면' 칸)이 이미 보인다 — 여기 또 넣으면 두 번 나왔다(2026-10-18) */
-    if (checkin.sleepHours != null)
-      details.push({ label: '잔 시간', value: formatSleepHours(checkin.sleepHours) });
-    const soreness = sorenessWord(checkin.soreness);
-    if (soreness) details.push({ label: '근육통', value: soreness });
-    /* 식사(끼니 양 · 걸른 끼니) · 식욕 — 3판은 영양 탭 카드(DailyNutrition)가 묻는다. 답했으면 그것, 아니면 체크인 줄의 옛 칸 */
-    const answered = mealRow?.answeredAt != null;
-    const meals = mealSummary(
-      answered ? mealRow.mealAmount : checkin.nutrition,
-      answered ? mealRow.skippedMeals : checkin.skippedMeals
-    );
-    if (meals) details.push({ label: '식사', value: meals });
-    for (const s of DETAIL_SCALES) {
-      const v = checkin[s.key];
-      if (v != null && v >= 1 && v <= s.options.length) {
-        details.push({ label: s.label, value: s.options[v - 1] });
-      }
-    }
-    if (checkin.bodyWeightKg != null)
-      details.push({ label: '체중', value: `${checkin.bodyWeightKg}kg` });
-    const appetite = answered ? mealRow.appetite : checkin.appetite;
-    if (appetite != null && appetite >= 1 && appetite <= APPETITE_LEVELS.length)
-      details.push({ label: '식욕', value: APPETITE_LEVELS[appetite - 1] });
-    if (checkin.throwPlan)
-      details.push({ label: '던지는 일정', value: checkin.throwPlan });
     checkinOut = {
       condition: checkin.condition,
       sleep: checkin.sleep,

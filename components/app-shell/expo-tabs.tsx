@@ -114,7 +114,6 @@ export function ExpoTabBridge({
         /* ‹ 는 앱 막대가 따로 그린다(TabBar back) — 칸으로는 안 보낸다. 옛 앱은 이 칸을 모르고 지나간다 */
         sports: {
           pitch: sportBars.pitch.filter((t) => t.icon !== 'back').map(shell),
-          hit: sportBars.hit.filter((t) => t.icon !== 'back').map(shell),
         },
       })
     );

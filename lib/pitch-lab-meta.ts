@@ -12,13 +12,8 @@
 export const LAB_MAX_VIDEO_MB = 150;
 export const LAB_MAX_VIDEO_BYTES = LAB_MAX_VIDEO_MB * 1024 * 1024;
 
-/**
- * 종목 — 'pitch' 3D 동작 분석(투구) · 'hit' 3D 스윙 분석(타자, 2026-10-21 금윤호: "투구에서 만든 그대로 타자 버전을"). 저장 폴더만 다르다
- * (lib/pitch-lab.ts labDir — 투구 pitch-lab · 타자 swing-lab). 타자의 두 카메라는 같은 열쇠(side · back)에 이름만 다르다 — 정면(가슴 쪽) · 포수 뒤
- * (lib/swing-lab-meta.ts swingViewLabel).
- */
-export type LabSport = 'pitch' | 'hit';
-export const isLabSport = (v: unknown): v is LabSport => v === 'pitch' || v === 'hit';
+export type LabSport = 'pitch';
+export const isLabSport = (v: unknown): v is LabSport => v === 'pitch';
 
 export const LAB_VIEWS = ['side', 'back'] as const;
 export type LabView = (typeof LAB_VIEWS)[number];

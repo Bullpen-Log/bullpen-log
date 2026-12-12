@@ -442,7 +442,7 @@ export type ProgramPickInput = {
   /** 기본기 4주를 마쳤나 */
   basicsDone: boolean;
   /** 코치 질문의 우선순위 맨 앞(U30) */
-  priority: 'velocity' | 'control' | 'stamina' | 'health' | null;
+  priority: 'velocity' | 'stamina' | 'health' | null;
   /** 한 주 운동할 수 있는 날 수 */
   trainingDays: number;
 };

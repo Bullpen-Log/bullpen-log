@@ -18,7 +18,7 @@ import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-playe
 import { BullpenNative } from '../../../modules/bullpen-native';
 import { checkOutbox, drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
-import { ExerciseMedia, HowTo, RehabCheck } from '~/armcare/parts';
+import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { ArmcareDone, type SaveState } from '~/armcare/done';
 import { initState, nextUndone, reduce, twoSides, type Action, type Clock, type State } from '~/armcare/run-state';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -28,7 +28,7 @@ import { clockText, SetDots } from '~/workout/parts';
 import { Sheet } from '~/workout/sheets';
 import { READABLE, useBarSide } from '~/lib/layout';
 import { Press } from '~/shell/press';
-import { useDockBottom, useDockGutter } from '~/coach/dock-room';
+import { useDockGutter } from '~/coach/dock-room';
 
 /**
  * 암케어 따라 하기(앱 화면) — 웹 app/(session)/armcare/play/[id]/armcare-player.tsx 를 옮겼다. 사이트의 따라 하기가 앱(BullpenNative/3 부터)이면
@@ -47,14 +47,14 @@ const leave = leaveTo;
 
 export default function ArmcarePlayScreen() {
   const c = usePalette();
-  const { id, d, areas, from } = useLocalSearchParams<{ id: string; d?: string; areas?: string; from?: string }>();
+  const { id, d, from } = useLocalSearchParams<{ id: string; d?: string; from?: string }>();
   const [data, setData] = useState<ArmcarePlay | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    rpc<LoadResult>('app-armcare.loadAppArmcarePlay', id, d ?? null, areas ?? null).then(
+    rpc<LoadResult>('app-armcare.loadAppArmcarePlay', id, d ?? null).then(
       (r) => {
         if (!alive) return;
         if (r.ok) setData(r);
@@ -69,9 +69,9 @@ export default function ArmcarePlayScreen() {
     return () => {
       alive = false;
     };
-  }, [id, d, areas, tries]);
+  }, [id, d, tries]);
 
-  if (data) return <Player {...data} query={{ id, areas: areas ?? null }} inApp={from === 'app'} c={c} />;
+  if (data) return <Player {...data} query={{ id }} inApp={from === 'app'} c={c} />;
   return (
     <View style={[s.fill, s.centerBox, { backgroundColor: c.page, gap: 12 }]}>
       <Stack.Screen options={{ gestureEnabled: false }} />
@@ -137,13 +137,12 @@ function Player({
   dateKey,
   notice,
   items: initialItems,
-  rehabCheck,
   week,
   replacePlanIds,
   query,
   inApp,
   c,
-}: ArmcarePlay & { query: { id: string; areas: string | null }; inApp: boolean; c: Palette }) {
+}: ArmcarePlay & { query: { id: string }; inApp: boolean; c: Palette }) {
   /* 앱 화면에서 열었으면 그냥 뒤로(그 화면이 다시 보인다) — 웹에서 넘어왔으면 웹을 돌아갈 칸으로(~/shell/web-nav fromApp) */
   const leaveNow = () => (inApp ? router.back() : leave(backHref));
   const inset = useSafeAreaInsets();
@@ -151,7 +150,6 @@ function Player({
   const barSide = useBarSide(12);
   /* 바닥 막대 오른쪽에 코치 버튼 자리 — 동그라미가 막대 안 오른쪽 아래에 선다(좁으면 막대 오른쪽 위, 코치를 못 쓰면 0) */
   const dockGutter = useDockGutter(barSide, barSide, Math.max(12, inset.bottom));
-  const doneBottom = useDockBottom(Math.max(16, inset.bottom));
   const [items, setItems] = useState(initialItems);
   const [planIds, setPlanIds] = useState(replacePlanIds);
   const [swapRequest, setSwapRequest] = useState<ArmcareSwapRequest | null>(null);
@@ -215,11 +213,11 @@ function Player({
       const eid = it.exercise.id;
       if (!state.done[i] || before[i] || queued.current.has(eid)) return;
       queued.current.add(eid);
-      void checkOutbox.add({ exerciseId: eid, dateKey, recordedAt: new Date().toISOString() });
+      void checkOutbox.add({ exerciseId: eid, dateKey, setsDone: state.sets[i], recordedAt: new Date().toISOString() });
       added = true;
     });
     if (added) void flush();
-  }, [items, state.done, before, dateKey, flush]);
+  }, [items, state.done, state.sets, before, dateKey, flush]);
 
   /* 다시 보내는 때 — 앱으로 돌아올 때, 15초마다, 처음 열 때(지난번 것) */
   useEffect(() => {
@@ -272,7 +270,7 @@ function Player({
     setBusy('verify');
     setDoneNote(null);
     try {
-      const r = await rpc<LoadResult>('app-armcare.loadAppArmcarePlay', query.id, dateKey, query.areas);
+      const r = await rpc<LoadResult>('app-armcare.loadAppArmcarePlay', query.id, dateKey);
       if (!r.ok) setDoneNote('지금은 저장 상태를 확인하지 못했어요. 암케어 목록에서 체크를 확인해 주세요.');
       else {
         let readd = 0;
@@ -438,12 +436,6 @@ function Player({
           note={doneNote}
           c={c}
         />
-        {/* 재활 따라 하기의 3문항(재활 2편) — 재활이 켜진 계정에서만 서버가 준다(REHAB_ENABLED). 일반 암케어에는 없다 */}
-        {rehabCheck && doneCount > 0 ? (
-          <View style={{ paddingHorizontal: 16, paddingBottom: doneBottom }}>
-            <RehabCheck dateKey={dateKey} settled={unsaved === 0} initial={rehabCheck.initial} c={c} />
-          </View>
-        ) : null}
       </View>
     );
   }

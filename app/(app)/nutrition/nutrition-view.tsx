@@ -1,16 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import {
-  useEffect,
-  useOptimistic,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  useTransition,
-  type CSSProperties,
-  type MouseEvent,
-} from 'react';
+import { useEffect, useOptimistic, useRef, useState, useTransition, type CSSProperties, type MouseEvent } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ArrowRightLeft,
@@ -28,11 +19,11 @@ import { CountUp } from '@/components/onboarding/count-up';
 import { DateScrollStrip } from '@/components/date-scroll-strip';
 import { useWeightUnit } from '@/components/use-units';
 import { Segmented } from '@/components/segmented';
-import { PAGE_TITLE_LINE, Button, ButtonLink } from '@/components/ui';
+import { PAGE_TITLE_LINE, ButtonLink } from '@/components/ui';
 import { NavTitle } from '@/components/nav-title';
 import { MyPlanCard } from '@/components/nutrition/my-plan-card';
 import { useLocalChoice } from '@/components/nutrition/use-local-choice';
-import { fromWeight, toWeight } from '@/lib/units';
+
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { NUTRITION_BACK_DAYS } from '@/lib/nutrition/days';
 import {
@@ -66,26 +57,13 @@ import {
 import { mealProtein, type MealProtein } from '@/lib/nutrition/meal-protein';
 import type { PlanItem } from '@/lib/nutrition/meal-plan';
 import type { Place } from '@/lib/nutrition/meal-templates';
-import { computeTargets } from '@/lib/nutrition/targets';
-import { STEP_KCAL, goalCopy, planOnSave } from '@/lib/nutrition/weight-goal';
-import {
-  addMealEntries,
-  applyWeightStep,
-  clearMealPlan,
-  eatPlanItems,
-  editMealEntries,
-  editPlanItems,
-  makeMealPlan,
-  replaceMealEntry,
-  replacePlanItem,
-  saveNutritionProfile,
-  setWeight,
-  type NutritionResult,
-} from '@/app/actions/nutrition';
+
+
+import { addMealEntries, clearMealPlan, eatPlanItems, editMealEntries, editPlanItems, makeMealPlan, replaceMealEntry, replacePlanItem, type NutritionResult } from '@/app/actions/nutrition';
 import { OFFLINE_MESSAGE, orOffline } from '@/lib/action-offline';
 import { FoodSheet } from './food-sheet';
 import { GoalSheet } from './goal-sheet';
-import { WeekChart, WeightTrend } from './charts';
+import { WeekChart } from './charts';
 import { PlanBlock, PlanCard, PlanEditRow, type PlanEdit } from './plan-parts';
 import { NutritionCheckinCard } from './nutrition-checkin-card';
 import { EASE, originOf, toFoodInput, type Origin } from './shared';
@@ -528,7 +506,6 @@ export function NutritionView({
                 />
               ) : null
             }
-            onShowStats={() => setTab('stats')}
           />
 
           {/* 오늘 식단 짜기 — 짠 식단은 아래 끼니 칸에 '식단' 줄로 들어간다(먹으면 체크) */}
@@ -603,8 +580,6 @@ export function NutritionView({
         </div>
 
         <div className={`stack-block ${tab === 'log' ? 'max-lg:hidden' : ''}`}>
-          {/* 통계(2026-10-14 김민 — 핵심만): 체중 → 최근 7일 → 내 계획 한 줄. 운동으로 쓴 칼로리는 오늘 영양 카드의 한 줄로 옮겼다 */}
-          <WeightCard day={day} today={today} onOpenGoal={openGoal} />
           <section className={`${PANEL} space-y-3`}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-bold text-ink">최근 7일</h2>
@@ -1080,7 +1055,6 @@ function TodayCard({
   today,
   advice,
   guide = null,
-  onShowStats,
 }: {
   eaten: Macros;
   gaps: MacroGaps;
@@ -1090,17 +1064,9 @@ function TodayCard({
   advice: Advice | null;
   /** 던지는 날 가이드(GuideCard bare) — 그날은 할 일 한 줄 대신 이것이 선다 */
   guide?: React.ReactNode;
-  /** 휴대폰에서 체중 카드로 가려면 통계 쪽을 먼저 펴야 한다 */
-  onShowStats: () => void;
 }) {
   const t = day.targets;
   const isToday = day.date === today;
-  /*
-   * 체중 카드의 권유를 여기서 한 줄로 알린다 — 휴대폰에서 체중 카드는 통계 쪽이라 안 보인다.
-   * 단추는 체중 카드에만 있다(까닭을 읽고 누르게). 던지는 날 가이드가 뜬 날은 알림을 겹치지 않는다.
-   */
-  const snoozed = useSuggestionSnoozed(day, today);
-  const nudge = day.plan.suggestion !== null && !day.guide && !snoozed;
   const left = t.kcal - eaten.kcal;
   const over = left < 0;
   /* 먹은 만큼 차는 링 — 0~100. 넘치면 링은 한 바퀴, 색은 경고 */
@@ -1222,30 +1188,6 @@ function TodayCard({
         </p>
       )}
 
-      {nudge && (
-        <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-          체중 흐름을 보고 목표를 조금 바꿔 볼까요?
-          <a
-            href="#weight-card"
-            onClick={(e) => {
-              e.preventDefault();
-              /* 휴대폰은 통계 쪽을 먼저 펴고(숨은 카드로는 못 간다), 그려진 뒤 굴린다 */
-              onShowStats();
-              requestAnimationFrame(() => {
-                document.getElementById('weight-card')?.scrollIntoView({
-                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                    ? 'auto'
-                    : 'smooth',
-                  block: 'center',
-                });
-              });
-            }}
-            className="-my-2 inline-flex min-h-10 items-center rounded-lg px-1 font-semibold text-sky-strong underline-offset-2 hover:underline"
-          >
-            보기
-          </a>
-        </p>
-      )}
 
       {/* 비어서 짐작으로 셈한 것 — 내 정보를 채우면 목표가 더 정확해진다 */}
       {day.hasProfile && t.assumed.length > 0 && (
@@ -1818,306 +1760,5 @@ function EditRow({
         </>
       )}
     </li>
-  );
-}
-
-/* ─────────────────────────── 체중 ─────────────────────────── */
-
-/*
- * '그대로 둘게요' — 권유를 접어 둔다. 이 기기에만 남긴다(단위 · 테마와 같은 까닭: DB 칸을 늘릴 일이 아니다).
- * 다른 기기에서는 다시 보인다. 같은 권유(같은 다음 조정값)를 14일 동안 접고, 그 뒤에는 다시 묻는다.
- *
- * useSyncExternalStore 로 읽는다 — 서버가 그릴 때는 '안 접음'이고 화면에 붙은 뒤 진짜 값으로 바꿔 그린다
- * (components/use-units.ts 와 같은 방식).
- */
-const SNOOZE_KEY = 'bullpen-weight-suggest-snooze';
-const SNOOZE_DAYS = 14;
-const snoozeListeners = new Set<() => void>();
-
-function subscribeSnooze(onChange: () => void) {
-  snoozeListeners.add(onChange);
-  window.addEventListener('storage', onChange);
-  return () => {
-    snoozeListeners.delete(onChange);
-    window.removeEventListener('storage', onChange);
-  };
-}
-
-function readSnooze() {
-  try {
-    return window.localStorage.getItem(SNOOZE_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeSnooze(value: string | null) {
-  try {
-    if (value === null) window.localStorage.removeItem(SNOOZE_KEY);
-    else window.localStorage.setItem(SNOOZE_KEY, value);
-  } catch {
-    /* 저장소를 못 쓰는 브라우저(사생활 보호 창) — 접히지 않을 뿐이다 */
-  }
-  snoozeListeners.forEach((notify) => notify());
-}
-
-/** 오늘의 권유를 접어 두었나 */
-function useSuggestionSnoozed(day: NutritionDay, today: string) {
-  const stored = useSyncExternalStore(subscribeSnooze, readSnooze, () => '');
-  const suggestion = day.plan.suggestion;
-  if (!suggestion || !stored) return false;
-  const [since, next] = stored.split(':');
-  const days = Math.round(
-    (Date.parse(`${today}T00:00:00.000Z`) - Date.parse(`${since}T00:00:00.000Z`)) /
-      86_400_000
-  );
-  return Number(next) === suggestion.nextAdjust && days >= 0 && days < SNOOZE_DAYS;
-}
-
-const STEP_LABEL = {
-  raise: `하루 +${STEP_KCAL}kcal 올리기`,
-  lower: `하루 −${STEP_KCAL}kcal 내리기`,
-  maintain: '유지로 바꾸기',
-} as const;
-
-function WeightCard({
-  day,
-  today,
-  onOpenGoal,
-}: {
-  day: NutritionDay;
-  today: string;
-  onOpenGoal: (e: MouseEvent<HTMLElement>) => void;
-}) {
-  const unit = useWeightUnit();
-  const saved = day.weightKg;
-  const shown = (kg: number | null) =>
-    kg === null ? '' : String(Math.round(toWeight(kg, unit) * 10) / 10);
-  /*
-   * 적는 칸의 글자. 저장된 값이 바뀌면(다른 날로 옮기거나 저장이 끝나면) 그 값으로
-   * 다시 맞춘다 — 그리는 동안 맞추는 방식(이펙트 없이).
-   */
-  const [text, setText] = useState(shown(saved));
-  const [base, setBase] = useState({ saved, unit });
-  if (base.saved !== saved || base.unit !== unit) {
-    setBase({ saved, unit });
-    setText(shown(saved));
-  }
-  const [pending, startTransition] = useTransition();
-  const [stepping, startStep] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-
-  const parsed = text.trim() === '' ? null : Number(text);
-  const valid = parsed === null || (Number.isFinite(parsed) && parsed > 0);
-  const nextKg = parsed === null ? null : fromWeight(parsed, unit);
-  const changed = valid && shown(nextKg) !== shown(saved);
-
-  function save() {
-    if (!changed) return;
-    setError(null);
-    startTransition(async () => {
-      const res = await orOffline(setWeight(day.date, nextKg), OFFLINE);
-      if (!res.ok) setError(res.error);
-    });
-  }
-
-  /* ── 체중 목표: 흐름과 계획을 견준 글(lib/nutrition/weight-goal.ts) ── */
-  const t = day.targets;
-  const plan = day.plan;
-  const copy = goalCopy(plan, {
-    goal: t.goal,
-    band: t.ageBand,
-    ageKnown: day.body.age !== null,
-    hasProfile: day.hasProfile,
-    unit,
-    isToday: day.date === today,
-  });
-  const snoozed = useSuggestionSnoozed(day, today);
-
-  /* '유지로 바꾸기'를 누르면 하루 목표가 얼마가 되나 — 목표 창과 같은 규칙으로 미리 셈한다 */
-  const keepProfile = {
-    goal: 'maintain' as const,
-    activity: day.profile.activity,
-    weeklyRateKg: null,
-    kcalTarget: day.profile.kcalTarget,
-  };
-  const keepBase =
-    copy.action === 'maintain'
-      ? computeTargets(
-          {
-            ...day.profile,
-            ...keepProfile,
-            targetWeightKg: null,
-            kcalAdjust: planOnSave(day.profile, keepProfile, day.body.age).kcalAdjust,
-          },
-          day.body,
-          0
-        ).base
-      : t.base;
-
-  function act() {
-    const action = copy.action;
-    if (!action) return;
-    setError(null);
-    startStep(async () => {
-      const res =
-        action === 'maintain'
-          ? await orOffline(
-              saveNutritionProfile({
-                ...keepProfile,
-                proteinPerKg: t.proteinPerKg,
-                targetWeightKg: null,
-              }),
-              OFFLINE
-            )
-          : await orOffline(
-              applyWeightStep(action === 'raise' ? STEP_KCAL : -STEP_KCAL),
-              OFFLINE
-            );
-      if (!res.ok) setError(res.error);
-    });
-  }
-
-  const hasStatus = copy.label !== null || copy.sentence !== null;
-
-  return (
-    <section id="weight-card" className={`${PANEL} scroll-mt-20 space-y-3`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold text-ink">체중</h2>
-        {day.weightFrom === 'checkin' && (
-          <p className="text-xs text-muted">체크인에 적은 값</p>
-        )}
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        className="flex items-center gap-2"
-      >
-        <label className="relative flex-1">
-          <span className="sr-only">체중({unit})</span>
-          <input
-            inputMode="decimal"
-            value={text}
-            /* 쉼표를 소수점으로 쓰는 자판(유럽 등)은 '72,5' 를 보낸다 — 쉼표를 지우면 725 가 됐다(2026-10-03) */
-            onChange={(e) =>
-              setText(e.target.value.replace(/,/g, '.').replace(/[^\d.]/g, ''))
-            }
-            placeholder={
-              day.targets.weightKg ? shown(day.targets.weightKg) : '예) 78.5'
-            }
-            className="w-full rounded-xl border border-line bg-surface-2 px-4 py-2.5 pr-12 text-sm tabular-nums text-ink placeholder:text-muted/60 transition-colors focus:border-sky focus:outline-none"
-          />
-          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs text-muted">
-            {unit}
-          </span>
-        </label>
-        <Button
-          type="submit"
-          disabled={!changed || pending}
-          size="sm"
-        >
-          {pending ? '저장 중…' : '저장'}
-        </Button>
-      </form>
-      {error && (
-        <p role="alert" className="text-xs text-danger">
-          {error}
-        </p>
-      )}
-
-      {/*
-        흐름과 계획 — 숫자 하나 · 문장 하나 · 단추 하나. 숫자에 색을 입히지 않는다(체중은 성적이 아니다).
-        상태가 바뀌면(저장 · 단추) 통째로 다시 떠오른다.
-      */}
-      {hasStatus && (
-        <div
-          key={`${plan.status}-${plan.hold}-${copy.action}`}
-          className="motion-safe:animate-fade-in space-y-1.5 break-keep"
-        >
-          {copy.label && <p className="text-xs text-muted">{copy.label}</p>}
-          {copy.number && (
-            <p className="text-3xl font-bold leading-tight tabular-nums text-ink">
-              {copy.number}
-            </p>
-          )}
-          {copy.sub && <p className="text-xs text-muted tabular-nums">{copy.sub}</p>}
-          {copy.sentence && (
-            <p className="pt-0.5 text-sm leading-relaxed text-ink">{copy.sentence}</p>
-          )}
-          {copy.note && (
-            <p className="text-xs leading-relaxed text-muted">{copy.note}</p>
-          )}
-
-          {copy.action &&
-            (snoozed ? (
-              <p
-                key="snoozed"
-                className="motion-safe:animate-fade-in flex flex-wrap items-center gap-x-2 text-xs text-muted"
-              >
-                그대로 두기로 했어요.
-                <button
-                  type="button"
-                  onClick={() => writeSnooze(null)}
-                  className="-my-2 min-h-10 rounded-lg px-1 font-semibold text-sky-strong underline-offset-2 hover:underline"
-                >
-                  다시 보기
-                </button>
-              </p>
-            ) : (
-              <div
-                key="actions"
-                className="motion-safe:animate-fade-in space-y-1.5 pt-1.5"
-              >
-                <Button
-                  type="button"
-                  onClick={act}
-                  disabled={stepping}
-                  className="w-full"
-                >
-                  {stepping ? '바꾸는 중…' : STEP_LABEL[copy.action]}
-                </Button>
-                {copy.action === 'maintain' && keepBase !== t.base && (
-                  <p className="text-center text-xs text-muted tabular-nums">
-                    하루 목표가 {kcalText(t.base)} → {kcalText(keepBase)}kcal로 바뀌어요
-                  </p>
-                )}
-                {copy.actionNote && (
-                  <p className="text-center text-xs text-muted">{copy.actionNote}</p>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    if (copy.action === 'maintain') onOpenGoal(e);
-                    else if (plan.suggestion) {
-                      writeSnooze(`${today}:${plan.suggestion.nextAdjust}`);
-                    }
-                  }}
-                  disabled={stepping}
-                  className="min-h-10 w-full rounded-xl text-sm font-medium text-muted transition-colors hover:text-ink disabled:opacity-60"
-                >
-                  {copy.action === 'maintain' ? '새 목표 정하기' : '그대로 둘게요'}
-                </button>
-              </div>
-            ))}
-        </div>
-      )}
-      {copy.minor && (
-        <p className="motion-safe:animate-fade-in break-keep text-xs leading-relaxed text-muted">
-          {copy.minor}
-        </p>
-      )}
-
-      <WeightTrend
-        weights={day.weights}
-        unit={unit}
-        trend={plan.trend}
-        targetKg={plan.targetKg}
-      />
-      {hasStatus && (
-        <p className="break-keep text-caption leading-relaxed text-muted">{copy.foot}</p>
-      )}
-    </section>
   );
 }

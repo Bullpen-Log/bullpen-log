@@ -320,7 +320,7 @@ export function filterVideos(
       ['cue', norm(cueText), cueText],
       [
         'other',
-        norm([dateWords(item.date), ...item.logs.map((l) => l.type), item.sport === 'hit' ? '타격' : '투구'].join(' ')),
+        norm([dateWords(item.date), ...item.logs.map((l) => l.type), item.sport === 'hit' ? '' : '투구'].join(' ')),
         '',
       ],
     ];
@@ -473,6 +473,7 @@ const numIn = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && 
  */
 export function checkNewVideo(raw: unknown, userId: string, today: string): { value: NewVideo } | { error: string } {
   const r = (raw ?? {}) as Record<string, unknown>;
+  if (r.sport === 'hit') return { error: '투구 영상만 추가할 수 있어요.' };
   const clientId = typeof r.clientId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(r.clientId) ? r.clientId : null;
   if (!clientId) return { error: '영상 번호가 올바르지 않아요.' };
   const path = typeof r.path === 'string' ? r.path : '';
@@ -489,7 +490,7 @@ export function checkNewVideo(raw: unknown, userId: string, today: string): { va
     value: {
       clientId,
       path,
-      sport: r.sport === 'hit' ? 'hit' : 'pitch',
+      sport: 'pitch',
       origin: r.origin === 'camera' ? 'camera' : 'album',
       capturedAt: at,
       capturedDate: date,

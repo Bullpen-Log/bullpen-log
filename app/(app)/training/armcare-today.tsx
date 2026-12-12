@@ -13,7 +13,6 @@ import {
   AFTER_THROWING_TEXT,
   ARMCARE_KIND_TEXT,
   ARMCARE_OFF_TEXT,
-  armcareChoices,
   routineFits,
   type ArmcareChoice,
   type ArmcareKind,
@@ -23,7 +22,7 @@ import { ExerciseMedia, type ArmcareExerciseView } from './armcare-media';
 import { ArmPainGuideButton, type ArmPainView } from './arm-pain-guide';
 import { CheckRow } from './check-row';
 import { buzz } from '@/lib/haptics';
-import { withJosa } from '@/lib/korean';
+import { ARMCARE_GEAR, gearHint, selectable, toggleGear } from '@/lib/armcare/gear';
 import { Button, ButtonLink } from '@/components/ui';
 
 export type ArmcareTodayItem = {
@@ -50,11 +49,15 @@ export type ArmcareTodayItem = {
 export function ArmcareToday({
   dateKey,
   decision,
+  creation,
+  equipment,
   routine,
   painGuide = null,
 }: {
   /** 이 화면이 보여 주는 날(YYYY-MM-DD) — 체크와 따라하기가 이 날에 남긴다 */
   dateKey: string;
+  creation: { kind: ArmcareKind | 'rest'; reason: string };
+  equipment: string[];
   /** 지금 몸 상태로 권하는 루틴과 그 까닭 */
   decision: { kind: ArmcareKind; reason: string; afterThrowing?: true };
   /** 오늘 만들어 둔 루틴. 없으면 아직 안 만든 날 */
@@ -66,8 +69,6 @@ export function ArmcareToday({
     recommended?: ArmcareKind;
     /** 쉬는 날로 고른 날 */
     off?: true;
-    /** 짧게 짠 루틴 */
-    length?: 'quick';
   } | null;
   /**
    * 오늘 팔 통증(어깨 · 팔꿈치가 '통증'인 날) — 통증 루틴 카드에 [통증 안내 보기]를 붙인다. 없으면 null.
@@ -99,7 +100,7 @@ export function ArmcareToday({
    * 내지 않는다 — 루틴이 바로 이 카드에 있다.
    */
   const guide =
-    painGuide && (decision.kind === 'pain' || routine?.kind === 'pain') ? (
+    painGuide ? (
       <div>
         <ArmPainGuideButton pain={painGuide} className={PAIN_GUIDE_PILL}>
           통증 안내 보기
@@ -113,25 +114,28 @@ export function ArmcareToday({
     <p className="text-sm font-semibold break-keep text-ink">{AFTER_THROWING_TEXT}</p>
   ) : null;
 
-  /* choice 를 안 주면 지금 고른 것 그대로 다시 만든다(직접 고른 날의 '다시 만들기'가 권한 대로 돌아가지 않게) */
   const fits = routine != null && routineFits(routine, decision.kind);
-  const current: ArmcareChoice | ArmcareKind =
-    routine && fits && routine.recommended != null ? (routine.off ? 'off' : routine.kind) : decision.kind;
-  /*
-   * 단계(2026-12-12 김민) — [강화 | 보통 | 회복]을 고른다(예전 보통 · 짧게 자리). 만들기 전엔 고른 것으로 만들고, 만든 뒤에 누르면 그 단계로
-   * 다시 짠다(체크한 것은 남는다). 권한 것보다 센 단계는 고를 수 없다(armcareChoices). 길이는 고르지 않는다(늘 보통).
-   */
   const [picked, setPicked] = useState<ArmcareKind | null>(null);
-  const allowedKinds = new Set<string>([decision.kind, ...armcareChoices(decision.kind)]);
-  const made = routine && !routine.off && fits ? routine.kind : null;
-  const pick: ArmcareChoice | ArmcareKind = made ?? (picked && allowedKinds.has(picked) ? picked : current === 'off' ? decision.kind : current);
-  const make = (choice: ArmcareChoice | ArmcareKind = current) => {
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState(false);
+  const gear = draft ?? equipment;
+  const can = (kind: ArmcareKind) => selectable(kind, creation.kind, gear);
+  const pick = picked && can(picked) ? picked : null;
+  const hint = gearHint(gear, creation.kind === 'strength');
+  const reset = () => {
+    setPicked(null);
+    setEditing(false);
+    setDraft(null);
+    setError(undefined);
+  };
+  const make = (choice: ArmcareChoice) => {
     setError(undefined);
     startMaking(async () => {
       /* 신호가 끊겨 못 보냈으면 알리기만 한다 — 오류가 화면 전체로 번지지 않게(2026-09-27 검토) */
       try {
-        const res = await makeArmcareRoutine(choice === decision.kind ? null : { choice: choice as ArmcareChoice });
+        const res = await makeArmcareRoutine({ choice, equipment: gear, dateKey });
         if ('error' in res) setError(res.error);
+        else reset();
       } catch (err) {
         unstable_rethrow(err);
         setError(`루틴을 만들지 못했어요. ${CHECK_CONNECTION}`);
@@ -139,38 +143,28 @@ export function ArmcareToday({
     });
   };
 
-  const suggested = ARMCARE_KIND_TEXT[decision.kind];
-
-  /*
-   * 다른 걸 할까요(2026-11-24, ArmCare 의 '추천 하나 + 다른 선택') — 권한 것보다 가벼운 루틴과 쉬기, 직접 고른 날엔 '권한 대로'.
-   * 몸 상태가 회복을 말하는 날에 강화를 고를 수는 없다(armcareChoices).
-   */
-  const others: { choice: ArmcareChoice | ArmcareKind; label: string }[] = [
-    ...(current !== decision.kind ? [{ choice: decision.kind, label: `권한 대로(${suggested.label})` }] : []),
-    ...armcareChoices(decision.kind)
-      /* 단계는 단계 칸에서 고른다 — 여기는 쉬기뿐 */
-      .filter((c) => c !== current && c === 'off')
-      .map((c) => ({ choice: c, label: c === 'off' ? ARMCARE_OFF_TEXT.label : ARMCARE_KIND_TEXT[c].label })),
-  ];
-  const choiceRow = others.length > 0 && (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs font-semibold text-muted">다른 걸 할까요?</span>
-      {others.map((o) => (
-        <button
-          key={o.choice}
-          type="button"
-          onClick={() => make(o.choice)}
-          disabled={making}
-          className="inline-flex min-h-10 items-center rounded-full border border-line-strong px-3 text-xs font-semibold text-ink transition-colors hover:border-sky hover:text-sky disabled:opacity-60"
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+  const gearRow = (
+    <fieldset className="space-y-2" disabled={making}>
+      <legend className="text-sm font-semibold text-ink">오늘 사용 가능한 장비</legend>
+      <p className="text-xs text-muted">기본은 밴드와 덤벨, 강화는 케이블과 벤치도 필요해요.</p>
+      <div className="flex flex-wrap gap-2">
+        {ARMCARE_GEAR.map((g) => (
+          <button type="button" key={g} aria-pressed={gear.includes(g)}
+            className="min-h-10 rounded-full border border-line-strong px-3 text-sm text-ink aria-pressed:border-sky aria-pressed:bg-sky/10 aria-pressed:text-sky"
+            onClick={() => {
+              const next = toggleGear(gear, g);
+              if (picked && !selectable(picked, creation.kind, next)) setPicked(null);
+              setDraft(next);
+              setError(undefined);
+            }}>
+            {gear.includes(g) && '✓ '}{g}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="text-xs text-muted">{hint}</p>}
+    </fieldset>
   );
-
-  /* 강화 · 보통 · 회복 — 통증 루틴 날은 없다 */
-  const tierRow = decision.kind !== 'pain' && (
+  const tierRow = (
     <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="단계">
       <span className="text-xs font-semibold text-muted">단계</span>
       {(
@@ -185,11 +179,11 @@ export function ArmcareToday({
           type="button"
           role="radio"
           aria-checked={pick === kind}
-          disabled={making || !allowedKinds.has(kind)}
+          disabled={making || !can(kind)}
           onClick={() => {
             if (pick === kind) return;
-            if (made) make(kind);
-            else setPicked(kind);
+            setError(undefined);
+            setPicked(kind);
           }}
           className={`inline-flex min-h-10 items-center rounded-full border px-3 text-xs font-semibold transition-colors disabled:opacity-40 ${
             pick === kind ? 'border-sky bg-sky text-white' : 'border-line-strong text-ink hover:border-sky hover:text-sky'
@@ -201,35 +195,30 @@ export function ArmcareToday({
     </div>
   );
 
-  if (routine?.off && fits) {
-    return (
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-(--block-pad)">
-        <p className="text-heading text-xl text-ink">오늘은 {ARMCARE_OFF_TEXT.label}</p>
-        <p className="text-sm break-keep text-muted">{ARMCARE_OFF_TEXT.reason}</p>
-        {choiceRow}
-        {error && <p className="text-sm text-danger">{error}</p>}
-      </section>
-    );
-  }
-
-  if (!routine || routine.off) {
+  if (!routine || routine.off || editing) {
     return (
       <div className="space-y-3">
         <section className="space-y-3 rounded-2xl border border-sky-soft/40 bg-gradient-to-br from-sky/[0.07] via-surface to-surface p-(--block-pad)">
           <p className="text-heading text-xl text-ink">
-            오늘은 {withJosa(suggested.label, '을/를')} 권해요
+            {routine?.off ? ARMCARE_OFF_TEXT.label : '오늘 암케어 단계를 선택해 주세요'}
           </p>
           {afterThrowing}
           {guide}
+          {creation.kind !== 'strength' && <p className="text-sm text-muted">{creation.reason}</p>}
           {tierRow}
+          {gearRow}
           <Button
             type="button"
-            onClick={() => make(pick)}
-            disabled={making}
+            onClick={() => { if (pick) make(pick); }}
+            disabled={making || !pick}
           >
-            {making ? '만드는 중…' : '맞춤 루틴 만들기'}
+            {making ? '만드는 중…' : '선택한 단계로 만들기'}
           </Button>
-          {choiceRow}
+          {editing ? (
+            <button type="button" onClick={reset} disabled={making} className="p-2 text-sm text-muted">변경 취소</button>
+          ) : !routine?.off && (
+            <button type="button" onClick={() => make('off')} disabled={making} className="p-2 text-sm text-muted">오늘은 쉬기</button>
+          )}
           {error && <p className="text-sm text-danger">{error}</p>}
         </section>
       </div>
@@ -297,8 +286,8 @@ export function ArmcareToday({
           </ButtonLink>
           <button
             type="button"
-            onClick={() => make()}
-            disabled={making}
+            onClick={() => make(routine.kind)}
+            disabled={making || !can(routine.kind) || routine.items.every((it) => it.done)}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-xs font-semibold text-ink transition-colors hover:border-sky hover:text-sky disabled:opacity-60"
           >
             <RefreshCw aria-hidden className="h-3.5 w-3.5" />
@@ -316,8 +305,11 @@ export function ArmcareToday({
           )}
           {error && <p className="text-xs text-danger">{error}</p>}
         </div>
-        {!routine.items.every((it) => it.done) && tierRow}
-        {!routine.items.every((it) => it.done) && choiceRow}
+        {!routine.items.every((it) => it.done) && (
+          <button type="button" disabled={making} className="min-h-10 text-sm text-sky" onClick={() => setEditing(true)}>
+            {equipment.join(' · ')}　단계 · 장비 변경 ›
+          </button>
+        )}
       </section>
 
       <Checklist items={routine.items} dateKey={dateKey} />

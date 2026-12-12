@@ -1,6 +1,6 @@
 import { ActionButton } from '~/shell/action-button';
-import { type Href, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Href, router } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,8 +19,7 @@ import { DateNavButton } from '~/shell/mini-calendar';
 import { useTabIntent } from '~/shell/tab-intent';
 import { PLAN_PLACES, type PlanItem } from '@/lib/nutrition/meal-plan';
 import type { Place } from '@/lib/nutrition/meal-templates';
-import { SNOOZE_KEY, clearPlan, eatPlan, editEntries, isSnoozed, makePlan, useNutritionDay } from './api';
-import { cacheGet } from '~/lib/store';
+import { clearPlan, eatPlan, editEntries, makePlan, useNutritionDay } from './api';
 import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/lib/layout';
 import { NutritionCheckinCard } from './checkin-card';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
@@ -84,13 +83,6 @@ export function NutritionTab({ today, bottom, onWebNutrition }: { today: string;
   const running = useRef(false);
   /* 펴 둔 끼니(휴대폰 웹처럼 한 줄로 접어 두고 누르면 편다) */
   const [openMeals, setOpenMeals] = useState<MealKey[]>([]);
-  /* 체중 권유 '그대로 둘게요'(통계 화면이 폰에 남김) — 통계에서 돌아올 때마다 다시 읽는다 */
-  const [snooze, setSnooze] = useState<string | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      void cacheGet(SNOOZE_KEY).then((v) => setSnooze(typeof v === 'string' ? v : null));
-    }, [])
-  );
 
   if (to)
     return (
@@ -111,8 +103,6 @@ export function NutritionTab({ today, bottom, onWebNutrition }: { today: string;
   const gaps = macroGaps(day?.entries ?? []);
   const t = day?.targets;
   const left = t ? t.kcal - eaten.kcal : 0;
-  /* 체중 흐름을 보고 목표를 바꿔 볼까요 — 던지는 날 가이드와 겹치지 않게(웹 TodayCard nudge) */
-  const nudge = date === today && day?.suggestAdjust != null && !day.guide && !isSnoozed(snooze, today, day.suggestAdjust);
   const oldest = shiftDateKey(today, -BACK_DAYS);
   const [, m, d] = date.split('-').map(Number);
 
@@ -322,18 +312,6 @@ export function NutritionTab({ today, bottom, onWebNutrition }: { today: string;
             <Text style={{ color: c.muted, fontSize: 13 }}>
               {gapNames(gaps)} 정보가 없는 음식이 {gaps.foods}개라, <Text style={{ color: c.warn, fontWeight: '600' }}>+</Text> 표시한 양은 실제보다 적게 잡혔어요.
             </Text>
-          ) : null}
-          {nudge ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8 }}>
-              <Text style={{ color: c.ink, fontSize: 15, lineHeight: 22 }}>체중 변화에 따른 목표 검토</Text>
-              <Press
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/nutrition/stats' as Href as never, params: { date } })}
-                style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 4 }}
-              >
-                <Text style={{ color: c.skyStrong, fontSize: 15, fontWeight: '600' }}>목표 확인</Text>
-              </Press>
-            </View>
           ) : null}
           {day?.hasProfile && day.assumed?.length ? (
             <Text style={{ color: c.muted, fontSize: 13 }}>

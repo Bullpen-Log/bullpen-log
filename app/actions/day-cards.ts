@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/dal';
 import { APPETITE_LEVELS, MEAL_AMOUNTS, SKIPPABLE_MEALS, validateCheckinDate } from '@/lib/checkin';
-import { BAD_DATE, prepareThrowPlan, prepareTrainingPrefs, type DayCardResult as OpDayCardResult } from '@/lib/day-card-ops';
+import { BAD_DATE, prepareTrainingPrefs, type DayCardResult as OpDayCardResult } from '@/lib/day-card-ops';
 import { runTxOp } from '@/lib/tx-op';
 
 /**
@@ -94,22 +94,4 @@ export async function saveNutritionCheckin(input: {
   revalidatePath('/nutrition');
   revalidatePath('/');
   return { ok: true };
-}
-
-/**
- * 투구 기록 탭 — 오늘 던지는 일정(lib/checkin.ts THROW_PLANS). null 은 지우기('모름').
- *
- * 칸은 체크인 줄(DailyCheckin.throwPlan)에 그대로 있다 — 매일 일정 · 투구 계획 · 프로그램 · 영양 · 암케어가 모두 그 줄을
- * 읽는다. 체크인 줄은 컨디션 없이 만들 수 없어, 오늘 체크인이 없으면 저장하지 않고 '먼저 체크인'을 돌려준다(needCheckin).
- */
-export async function setThrowPlan(input: {
-  date: string;
-  plan: string | null;
-}): Promise<DayCardResult> {
-  const user = await getCurrentUser();
-  if (!user) return NEED_LOGIN;
-  /* 검사 · 쓰기는 코치 카드와 같은 것(lib/day-card-ops.ts) — 체크인 줄이 없으면 쓰지 않고 '먼저 체크인' */
-  const op = prepareThrowPlan(user.id, input);
-  if (!('write' in op)) return op;
-  return runTxOp(op, (r) => !r.ok);
 }

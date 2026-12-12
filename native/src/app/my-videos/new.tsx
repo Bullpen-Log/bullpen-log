@@ -4,14 +4,14 @@ import { File, Paths } from 'expo-file-system';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { cleanFeelNote, FEEL_NOTE_MAX, type NewVideo, type VideoSport } from '@/lib/my-videos';
+import { cleanFeelNote, FEEL_NOTE_MAX, type NewVideo } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId, phoneVideoPath } from '@/lib/phone-video-path';
 import { toDateKey } from '@/lib/pitch-stats';
 import { READABLE } from '~/lib/layout';
 import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { discardServerVideo, loadMe } from '~/pitch/api';
 import { PICK_ORIGINAL, attach, attachErrorText, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pitch/attach';
-import { Segmented } from '~/shell/heading';
+
 import { Icon } from '~/shell/icon';
 import { DateNavButton } from '~/shell/mini-calendar';
 import { Press } from '~/shell/press';
@@ -55,10 +55,6 @@ type Stage =
   | { k: 'problem'; title: string; text: string; name: string | null }
   | { k: 'loading' };
 
-const SPORTS: { value: VideoSport; label: string }[] = [
-  { value: 'pitch', label: '투구' },
-  { value: 'hit', label: '타격' },
-];
 const SOURCE_TEXT: Record<NewVideo['capturedSource'], string> = {
   header: '파일에서 읽은 날짜',
   camera: '촬영한 날',
@@ -198,7 +194,6 @@ export default function NewVideoScreen() {
   const [owner, setOwner] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const [extra, setExtra] = useState(params.sport === 'hit');
   const [formError, setFormError] = useState<string | null>(null);
   const [draftWarn, setDraftWarn] = useState(false);
   const [syncNote, setSyncNote] = useState<string | null>(null);
@@ -269,9 +264,9 @@ export default function NewVideoScreen() {
             } else setStage({ k: 'problem', title: p.title, text: p.text, name: p.name });
             return;
           }
-          const old = video;
           /* 바꾸기 — 메모 · 종류는 그대로, 날짜 · 길이는 새 파일 것. 번호는 새로(새 영상은 새 번호) */
-          const next: NewVideo = old ? { ...p.input, sport: old.sport } : { ...p.input, sport: params.sport === 'hit' ? 'hit' : 'pitch' };
+          const old = video;
+          const next: NewVideo = { ...p.input, sport: 'pitch' };
           const d: VideoDraft = { owner: p.owner, input: { ...next, feelNote: note || null }, fileName: p.fileName, updatedAt: Date.now() };
           /* 새 초안을 먼저 남기고 → 그다음 옛 사본을 지운다(사이에 앱이 죽어도 초안이 지운 파일을 가리키지 않게) */
           return keepVideoDraft(d)
@@ -304,11 +299,11 @@ export default function NewVideoScreen() {
     void loadVideoDraft(me).then(
       (d) => {
         if (!d) return setStage({ k: 'problem', title: '작성 중인 영상이 없어요', text: '이미 저장했거나 취소한 영상이에요.', name: null });
+        if (d.input.sport !== 'pitch') return setStage({ k: 'problem', title: '작성 중인 투구 영상이 없어요', text: '새 영상을 선택해 주세요.', name: null });
         setOwner(d.owner);
         setVideo(d.input);
         setNote(d.input.feelNote ?? '');
         setFileName(d.fileName);
-        setExtra(d.input.sport === 'hit');
         if (!isPhoneVideoPath(d.input.path)) return setStage({ k: 'form' });
         return LocalVideo.exists({ ids: [phoneAssetId(d.input.path)] }).then(
           ({ found }) => {
@@ -608,13 +603,6 @@ export default function NewVideoScreen() {
                 {[...note].length}/{FEEL_NOTE_MAX}
               </Text>
             ) : null}
-          </View>
-          <View style={{ gap: 10 }}>
-            <Press accessibilityRole="button" accessibilityState={{ expanded: extra }} onPress={() => setExtra((x) => !x)} style={styles.extraToggle}>
-              <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>추가 정보</Text>
-              <Icon name={extra ? 'chevron-up' : 'chevron-down'} size={18} color={c.muted} />
-            </Press>
-            {extra ? <Segmented options={SPORTS} value={video.sport} onChange={(sport) => setVideo((v) => (v ? { ...v, sport } : v))} label="영상 종류" /> : null}
           </View>
           <Text style={[TYPE.sub, { color: c.muted }]}>투구수 · 강도는 묻지 않아요. 운동량 · 부하에 더해지지 않아요.</Text>
           {draftWarn ? (

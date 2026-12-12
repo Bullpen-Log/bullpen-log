@@ -40,10 +40,6 @@ export type CheckinParts = Record<CheckinPartKey, string>;
 export type CheckinInput = CheckinParts & {
   condition: number;
   sleep: string;
-  /** 오늘 하고 싶은 운동 부위. 안 고르면 빈 배열이다. */
-  preferredParts: string[];
-  /** 오늘 하고 싶은 운동 종류. 안 고르면 null('추천대로'). */
-  preferredWorkout?: string | null;
 };
 
 /**
@@ -141,8 +137,6 @@ export function summarizeParts(checkin: Partial<CheckinParts>): string {
 /** 폼에서 온 체크인 값을 검사한다. */
 export function validateCheckin(
   raw: { condition: string; sleep: string } & Partial<Record<CheckinPartKey, string>>,
-  /** 오늘 하고 싶은 부위 (선택). 라이브러리에 있는 것만 남긴다. */
-  preferred: { raw: string[]; available: string[] } = { raw: [], available: [] }
 ): { error: string } | { value: CheckinInput } {
   const parts = {} as CheckinParts;
 
@@ -180,7 +174,6 @@ export function validateCheckin(
       ...parts,
       condition,
       sleep,
-      preferredParts: normalizePreferredParts(preferred.raw, preferred.available),
     },
   };
 }
@@ -231,10 +224,6 @@ export const HIGH_SORENESS = 4;
 /** '심함' — 그날은 회복 위주. 가만히 쉬는 것보다 가볍게 움직이는 편이 낫다 */
 export const SEVERE_SORENESS = 5;
 
-/** 잔 시간을 고르는 범위(시간) — 30분 단위 */
-export const SLEEP_HOURS_MIN = 3;
-export const SLEEP_HOURS_MAX = 12;
-export const SLEEP_HOURS_STEP = 0.5;
 /**
  * 이보다 적게 잤으면 '짧은 밤'. 연구들이 '수면 손실'로 치는 선과 거의 같다(하룻밤 6시간 이하면
  * 다음 날 기술 · 순발력이 먼저 떨어진다). 더 올리면 학생 선수 대부분이 매일 걸린다
@@ -243,24 +232,6 @@ export const SLEEP_HOURS_STEP = 0.5;
 export const SHORT_SLEEP_HOURS = 6;
 /** 이만큼 잤으면 '충분'(성인 권고의 아래쪽) */
 export const ENOUGH_SLEEP_HOURS = 7;
-
-/** 30분 단위 · 고르는 범위 안으로 맞춘다 */
-export function clampSleepHours(n: number) {
-  const stepped = Math.round(n / SLEEP_HOURS_STEP) * SLEEP_HOURS_STEP;
-  return Math.min(SLEEP_HOURS_MAX, Math.max(SLEEP_HOURS_MIN, stepped));
-}
-
-/**
- * 폼에서 온 잔 시간. 비었거나 숫자가 아니면 null(안 적음).
- * 범위 밖이어도 오류를 내지 않고 맞춘다 — 고르는 칸이라 잘못 칠 수 없고, 손도 안 댄 칸 때문에
- * 체크인 저장이 막히면 안 된다(예전에 0~16 으로 적은 기록이 돌아올 수도 있다).
- */
-export function parseSleepHours(raw: string): number | null {
-  const text = raw.trim();
-  if (text === '') return null;
-  const n = Number(text);
-  return Number.isFinite(n) ? clampSleepHours(n) : null;
-}
 
 /** 잔 시간 → 잔 느낌. 화면이 시간을 고르면 충분/보통/부족을 따라 골라 준다 */
 export function sleepLevelFromHours(hours: number): (typeof SLEEP_LEVELS)[number] {
@@ -342,28 +313,6 @@ const isMealAmount = (v: unknown): v is MealAmount =>
   typeof v === 'string' && (MEAL_AMOUNTS as readonly string[]).includes(v);
 const isSkippable = (v: unknown): v is SkippableMeal =>
   typeof v === 'string' && SKIPPABLE_MEALS.some((m) => m.key === v);
-
-/**
- * 폼에서 온 다섯 칸 — 어느 것도 오류를 내지 않는다(목록 · 범위 밖은 안 적은 것으로).
- * 걸른 끼니는 여러 개라 getAll 로 받는다(옛 호출처럼 안 넘기면 빈 것으로).
- */
-export function parseCheckinBody(
-  get: (name: string) => string,
-  getAll: (name: string) => string[] = () => []
-): CheckinBody {
-  const s = Number(get('soreness'));
-  const amount = get('mealAmount').trim();
-  const skipped = [...new Set(getAll('skippedMeals').map((v) => v.trim()))].filter(
-    isSkippable
-  );
-  return {
-    sleepHours: parseSleepHours(get('sleepHours')),
-    soreness: Number.isInteger(s) && s >= 1 && s <= SORENESS_LEVELS.length ? s : null,
-    nutrition: isMealAmount(amount) ? amount : null,
-    skippedMeals: skipped,
-    throwPlan: parseThrowPlan(get('throwPlan')),
-  };
-}
 
 /**
  * DB 행에서 다섯 칸만 뽑는다. 예전 기록처럼 비어 있으면 null · []. 목록 밖 값(옛 자료)은 안 적은 것으로.
@@ -544,46 +493,6 @@ export function pickArmPain(row: {
   };
 }
 
-/**
- * 오늘 통증 루틴을 해도 되는가 — 자리를 하나 이상 골랐고, 정도가 1(던질 때만)이고, 나이를 알면 만 15세 이상.
- *
- * 암케어의 결정(decideArmcare)과 안내 시트의 '오늘은'이 이 함수 하나를 본다. 둘이 따로 따지면 시트는
- * '가벼운 루틴을 해요'라는데 암케어 탭은 쉬라고 하는 날이 생긴다. 나이를 모르면 막지 않는다(대상이 고등학생
- * 이상이고, 생년월일은 안 적어도 되는 칸이다).
- */
-/** 통증 위치·자가 점수만으로 운동 가능 여부를 승인하지 않는다. */
-export function canDoPainRoutine(input: {
-  spots: readonly string[];
-  level: number | null;
-  age: number | null;
-}): boolean {
-  void input;
-  return false;
-}
-
-/* ─────────────────────────── 상세 체크인 ─────────────────────────── */
-
-/*
- * 간편 체크인은 위의 몸 상태·컨디션(과 선택 칸인 던지는 일정 · 팔 피로 · 끼니 양 · 걸른 끼니)만 받는다. 매일 쓰는
- * 것이라 몇 초 안에 끝나야 한다 — 길어지면 건너뛰기만 누르게 된다.
- *
- * 상세는 더 적고 싶은 날에만 채운다. 전부 고르지 않아도 되고, 비어 있으면 그날은
- * 안 적은 것이다(0 이나 '보통'으로 채우지 않는다 — 안 적은 것과 보통인 것은 다르다).
- *
- * 무엇을 묻는지: **앱이 실제로 쓰는 것만.** 몸무게(영양 목표 · 홈 그래프), 식욕(영양 가이드), 그리고 메모.
- *
- * 2026-10-12 에 둘을 간편으로 옮겼다 — 팔 피로(암케어 루틴이 본다, 김민)와 던지는 일정(트레이닝 추천 2판 D1 —
- * 매일 운동 계획 · 근력 프로그램 · 영양 가이드가 읽는다). 던지는 일정은 칸 · 파서까지 CheckinBody 로 옮겼고,
- * 팔 피로는 아직 아래 DETAIL_SCALES · CheckinDetail 에 남아 있다(간편 폼이 그리고 서버가 body=1 로 받는다 —
- * 칸을 옮기는 것은 다음에: DETAIL_SCALES 를 그날 상세 · 폼이 같이 쓴다). 그래서 hasDetail 은 둘 다 세지 않는다.
- *
- * 2026-09-30 에 뺐다(사용자: "사용하지 않는 굳이 필요없는 건 빼줘") — 전신 피로 · 스트레스 · 기분 ·
- * 아침 심박 · 수분 · 식사. 어느 계산도 읽지 않고 홈 달력에 보이기만 하던 칸들이다(먹은 것은 영양 탭이
- * 끼니별로 받는다). 잔 시간 · 근육통도 같이 뺐다가 같은 날 되살렸다 — 트레이닝 추천이 읽게 연결해서
- * (위 구간). DB 칸(DailyCheckin 의 nutrition — fatigue · stress · mood · restingHr · hydration 은 2026-10-16 에 지웠다)과 그동안
- * 적은 값은 그대로 있다 — 여기서 읽지도 쓰지도 않을 뿐이라, 저장해도 예전 값이 지워지지 않는다.
- * 다시 쓰려면 아래 목록과 폼(components/checkin-form.tsx)에 칸을 되살리면 된다.
- */
 
 /**
  * 1~5 로 고르는 것들.
@@ -790,99 +699,6 @@ export function todayOutingRole(
 }
 
 export const CHECKIN_NOTE_MAX = 500;
-/* 몸무게 범위는 내 정보의 몸무게와 같다 */
-export const CHECKIN_WEIGHT_MIN_KG = 20;
-export const CHECKIN_WEIGHT_MAX_KG = 200;
-
-/*
- * 던지는 일정(throwPlan)은 없다 — 2026-10-12 간편 칸(CheckinBody)으로 옮겼다. 여기 남겨 두면 상세 저장
- * (app/actions/checkin.ts 의 detail=1, 간편 칸 뒤에 펼친다)이 같은 값을 한 번 더 쓰고, 칸이 비면 간편에서 고른 답을
- * null 로 덮는다.
- */
-export type CheckinDetail = Record<DetailScaleKey, number | null> & {
-  bodyWeightKg: number | null;
-  appetite: number | null;
-  note: string | null;
-};
-
-/**
- * 상세에서만 적는 칸이 하나라도 채워졌는가 — 체크인 요약이 상세 줄(몸무게 · 식욕 · 메모)을 따로 보일지 정한다.
- * 간편에서 적는 팔 피로(DETAIL_SCALES)와 던지는 일정은 세지 않는다 — 요약의 첫 줄에 간편 칸과 같이 보인다.
- */
-export function hasDetail(d: Partial<CheckinDetail>) {
-  return d.bodyWeightKg != null || d.appetite != null || Boolean(d.note);
-}
-
-/**
- * 폼에서 온 상세 값을 정리한다.
- *
- * 비어 있으면 null. 고르는 칸(척도 · 식욕)에 목록에 없는 값이 오면 안 고른
- * 것으로 본다 — 화면에서는 나올 수 없는 값이고, 그것 때문에 체크인 전체를 막을
- * 일이 아니다. 숫자는 범위를 벗어나면 알려 준다. 사람이 직접 친 값이라 잘못 친
- * 것일 수 있다.
- */
-export function parseCheckinDetail(
-  get: (name: string) => string
-): { error: string } | { value: CheckinDetail } {
-  const scales = {} as Record<DetailScaleKey, number | null>;
-  for (const s of DETAIL_SCALES) {
-    const n = Number(get(s.key));
-    scales[s.key] = Number.isInteger(n) && n >= 1 && n <= s.options.length ? n : null;
-  }
-
-  const num = (name: string) => {
-    const raw = get(name).trim();
-    if (raw === '') return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : NaN;
-  };
-
-  const bodyWeightKg = num('bodyWeightKg');
-  if (
-    bodyWeightKg !== null &&
-    (Number.isNaN(bodyWeightKg) ||
-      bodyWeightKg < CHECKIN_WEIGHT_MIN_KG ||
-      bodyWeightKg > CHECKIN_WEIGHT_MAX_KG)
-  ) {
-    return { error: '몸무게를 다시 확인해 주세요.' };
-  }
-
-  const appetiteNum = Number(get('appetite'));
-  const appetite =
-    Number.isInteger(appetiteNum) &&
-    appetiteNum >= 1 &&
-    appetiteNum <= APPETITE_LEVELS.length
-      ? appetiteNum
-      : null;
-
-  const note = get('note').trim();
-  if (note.length > CHECKIN_NOTE_MAX) {
-    return { error: `메모는 ${CHECKIN_NOTE_MAX}자까지 적을 수 있어요.` };
-  }
-
-  return {
-    value: {
-      ...scales,
-      bodyWeightKg: bodyWeightKg === null ? null : Math.round(bodyWeightKg * 10) / 10,
-      appetite,
-      note: note || null,
-    },
-  };
-}
-
-/**
- * DB 행에서 상세 값만 뽑는다. 화면(체크인 창·관문)으로 넘길 때 쓴다.
- * 예전 기록처럼 칸이 비어 있으면 null — 안 적은 것이다. 던지는 일정은 pickCheckinBody 가 뽑는다.
- */
-export function pickCheckinDetail(row: Partial<CheckinDetail>): CheckinDetail {
-  return {
-    armFatigue: row.armFatigue ?? null,
-    bodyWeightKg: row.bodyWeightKg ?? null,
-    appetite: row.appetite ?? null,
-    note: row.note ?? null,
-  };
-}
-
 /* ─────────────────────── 체크인 3판 — 신호 셋(컨디션 · 수면 · 통증), 2026-10-13 ─────────────────────── */
 
 /*

@@ -160,12 +160,11 @@ export async function uploadLabVideo(
   asset: ImagePicker.ImagePickerAsset,
   /** 퍼센트 + 보낸 · 전체 바이트(진행 화면이 두 파일을 합쳐 센다) */
   onProgress: (percent: number, sent?: number, total?: number) => void,
-  /** 'hit' = 3D 스윙 분석(타자) 폴더 — ③ · ④ 카메라는 그때 3D 개발 관리자만 */
   sport: LabSport = 'pitch'
 ): Promise<void> {
   await syncSession();
   const type = asset.mimeType ?? 'video/quicktime';
-  const res = await fetch(`${SITE_URL}/api/pitch-lab/upload-url?pair=${id}&view=${view}${sport === 'hit' ? '&sport=hit' : ''}`, {
+  const res = await fetch(`${SITE_URL}/api/pitch-lab/upload-url?pair=${id}&view=${view}`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },

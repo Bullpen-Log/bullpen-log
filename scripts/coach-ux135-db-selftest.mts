@@ -9,7 +9,7 @@ import { register } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { startMockProvider, routeSdkToMock, type MockStep } from './coach-first-reply-mock-provider.mts';
+import { startMockProvider, routeSdkToMock } from './coach-first-reply-mock-provider.mts';
 
 (globalThis as Record<string, unknown>).AsyncLocalStorage = AsyncLocalStorage;
 
@@ -197,11 +197,8 @@ type SendResult = Awaited<ReturnType<typeof A.sendCoachMessage>>;
 const send = (lang: string | null, text: string, threadId: string, requestId = randomUUID(), newThread = false) =>
   inLang(lang, () => A.sendCoachMessage(text, null, { threadId, requestId, newThread }));
 const replyOf = (r: SendResult) => ('reply' in r ? r.reply : null);
-const blockedOf = (r: SendResult) => ('blocked' in r ? r.blocked : null);
 const cardsOf = (r: SendResult) => ('cards' in r ? r.cards : []);
 const FINE = { shoulder: '정상', elbow: '정상', condition: 7, sleepQuality: 4, throwPlan: null };
-const { CALENDAR_KINDS } = await import('@/lib/coach/tool-defs');
-const CAL_KIND = (CALENDAR_KINDS as readonly string[])[0];
 
 
 /* ═════════════ 2) 보내기 막힘 — 까닭 코드 · 하루 상한의 다시 쓸 수 있는 때(제공자 부르기 전, 값 기록 없이) ═════════════ */
@@ -706,6 +703,34 @@ if (run('race')) {
   barrier.afterLiveThreads = null;
 }
 
+if (run('visibility')) {
+  const uid = await seedAthlete({ checkin: FINE });
+  const main = await mainOf('ko');
+  const request = randomUUID();
+  const asked = '내 기록은 어디서 봐요?';
+  provider.reset();
+  provider.queue({ kind: 'text', text: '영양에서 음식을 추가하세요.' });
+  const r = await send('ko', asked, main, request);
+  check(replyOf(r) === '지금 앱에서는 그 기능을 이용할 수 없어요.' && !cardsOf(r).length, '새 답변에서 숨긴 화면 안내 차단');
+  if (!('messageId' in r)) throw new Error('missing coach message');
+  const old = '체중 관리 화면에서 확인하세요';
+  const card = { id: 'c0', tool: 'open_screen', title: '예전 메뉴', cta: '열기', lines: [], open: { kind: 'screen', screen: 'nutrition' } };
+  const msg = await raw.coachMessage.update({ where: { id: r.messageId }, data: { text: old, act: { cards: [card] } } });
+  provider.reset();
+  const replay = await send('ko', asked, main, request);
+  check(replyOf(replay) === replyOf(r) && !cardsOf(replay).length && provider.requests.length === 0, '재전송에서 예전 답변과 카드 숨김');
+  const th = await inLang('ko', () => A.loadCoachThread(main));
+  check(th.ok && th.messages.some(m => m.id === msg.id && m.text === replyOf(r) && !m.cards.length), '대화 내역에서 숨김');
+  const result = await inLang('ko', () => A.searchCoachChats('체중 관리 화면'));
+  check(result.ok && result.hits.length === 0, '검색 미리보기에서 숨김');
+  check(await raw.coachMessage.count({ where: { userId: uid, id: msg.id, text: old } }) === 1, '원본 대화 보존');
+  await raw.coachMessage.update({ where: { id: msg.id }, data: { text: '이전 안내를 확인하세요' } });
+  const cardOnly = await inLang('ko', () => A.searchCoachChats('이전 안내'));
+  check(cardOnly.ok && cardOnly.hits.length === 0, '본문에 숨긴 이름이 없는 옛 카드도 검색에서 숨김');
+  const applied = await inLang('ko', () => A.applyCoachCard(msg.id, 'c0'));
+  check('code' in applied && applied.code === 'unavailable', '예전 카드 직접 실행 차단');
+}
+
 /* ═════════════ C35) 답에 내부 지시문 · 코치 설정 글이 나오면 보이거나 저장되기 전에 막는다(R2) ═════════════ */
 if (run('leak')) {
   const { styleRule, DEFAULT_STYLE } = await import('@/lib/coach/style');
@@ -1003,17 +1028,27 @@ if (run('apply')) {
   };
   const isDone = async (id: string) => !!((await raw.coachMessage.findUniqueOrThrow({ where: { id } })).act as { cards?: { done?: boolean }[] } | null)?.cards?.[0]?.done;
   const arm = (id: string) => raw.dailyArmcare.findFirst({ where: { userId: id } });
-  const setupArm = async (id: string) => {
-    const first = await proposeQA(id, 'armcare_today', {}, '오늘 암케어 만들어 줘');
-    const r = await first.run();
-    if (!('ok' in r)) throw new Error('arm first ' + JSON.stringify(r));
-    const old = await arm(id);
-    const next = await proposeQA(id, 'armcare_today', {}, '오늘 암케어 다시 만들어 줘');
+  {
+    const id = await qaSeed();
+    const open = await proposeQA(id, 'armcare_today', {}, '오늘 암케어 만들어 줘');
+    const card = open.card as { tool?: string; open?: { screen?: string } };
+    check(card.tool === 'open_screen' && card.open?.screen === 'armcare' && !(await arm(id)),
+      'C12: coach opens the tier picker without writing a routine');
+  }
+  // 건강 동의·체크인 잠금 검사는 계속 쓰기를 수행하는 오늘 운동 시간 변경으로 확인한다.
+  const changeMinutes = (id: string, minutes: number) =>
+    proposeQA(id, 'change_week', { kind: 'minutes', date: today, minutes, from: null, to: null }, '오늘 ' + minutes + '분으로 늘려 줘');
+  const todayPlan = (id: string) => raw.dailyTrainingSetup.findFirst({ where: { userId: id, date: dbDate(today) } });
+  const setupChange = async (id: string) => {
+    const ex = await raw.exerciseVideo.findFirstOrThrow({ where: { category: '하체 스트렝스' } });
+    await raw.dailyTrainingSetup.create({ data: { userId: id, date: dbDate(today), plan: { version: 1, theme: { key: 'lower', label: '시험', reason: '시험' }, goal: null, picks: [{ exerciseId: ex.id, slot: 'main' }], requestedMinutes: 45, minutes: 45, estimatedMinutes: 35 } } as never });
+    const old = await todayPlan(id);
+    const next = await changeMinutes(id, 90);
     return { old, next };
   };
   {
     const id = await qaSeed();
-    const { old, next } = await setupArm(id);
+    const { old, next } = await setupChange(id);
     let fired = false;
     barrier.beforeTx = async () => {
       fired = true;
@@ -1021,21 +1056,21 @@ if (run('apply')) {
     };
     const applied = await next.run();
     barrier.beforeTx = null;
-    const current = await arm(id);
+    const current = await todayPlan(id);
     check(fired && 'error' in applied && JSON.stringify(current) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: check-in changed to pain after prepare, before the lock — nothing written, card not done ${JSON.stringify({ fired, applied })}`);
     check('error' in applied && (applied as { code?: string }).code === 'stale', `C12: answered as stale (ask again), not as a retryable failure ${JSON.stringify(applied)}`);
   }
   {
     const id = await qaSeed();
-    const { old, next } = await setupArm(id);
+    const { old, next } = await setupChange(id);
     await raw.analysisConsent.updateMany({ where: { userId: id, purpose: 'health' }, data: { revokedAt: new Date() } });
     const applied = await next.run();
-    const current = await arm(id);
-    check('error' in applied && JSON.stringify(current) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: health consent withdrawn before the tap — armcare not written ${JSON.stringify(applied)}`);
+    const current = await todayPlan(id);
+    check('error' in applied && JSON.stringify(current) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: health consent withdrawn before the tap — training not written ${JSON.stringify(applied)}`);
   }
   {
     const id = await qaSeed();
-    const { old, next } = await setupArm(id);
+    const { old, next } = await setupChange(id);
     let fired = false;
     barrier.beforeTx = async () => {
       fired = true;
@@ -1043,16 +1078,16 @@ if (run('apply')) {
     };
     const applied = await next.run();
     barrier.beforeTx = null;
-    check(fired && 'error' in applied && JSON.stringify(await arm(id)) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: health consent withdrawn after prepare, before the lock — not written ${JSON.stringify(applied)}`);
+    check(fired && 'error' in applied && JSON.stringify(await todayPlan(id)) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: health consent withdrawn after prepare, before the lock — not written ${JSON.stringify(applied)}`);
   }
   {
     /* 대조군 — 아무것도 안 바뀌면 적용된다 */
     const id = await qaSeed();
-    const { next } = await setupArm(id);
+    const { next } = await setupChange(id);
     const applied = await next.run();
-    check('ok' in applied && (await isDone(next.messageId)), `C12 control: unchanged inputs — the armcare card applies ${JSON.stringify(applied)}`);
+    check('ok' in applied && (await isDone(next.messageId)), `C12 control: unchanged inputs — the schedule card applies ${JSON.stringify(applied)}`);
     /* 다른 칸(던질 계획)만 바뀌면 몸 상태 입력은 그대로라 적용된다 */
-    const again = await proposeQA(id, 'armcare_today', {}, '오늘 암케어 한 번 더');
+    const again = await changeMinutes(id, 75);
     barrier.beforeTx = async () => {
       await raw.dailyCheckin.updateMany({ where: { userId: id }, data: { throwPlan: '오늘 불펜' } });
     };
@@ -1063,7 +1098,7 @@ if (run('apply')) {
   {
     /* 다시 동의한 같은 시각의 새 동의(거두고 다시 동의) — 동의 기록이 바뀌었으면 시각이 같아도 막는다 */
     const id = await qaSeed();
-    const { old, next } = await setupArm(id);
+    const { old, next } = await setupChange(id);
     barrier.beforeTx = async () => {
       const cur = await raw.analysisConsent.findFirstOrThrow({ where: { userId: id, purpose: 'health', revokedAt: null } });
       await raw.analysisConsent.update({ where: { id: cur.id }, data: { revokedAt: new Date() } });
@@ -1071,7 +1106,7 @@ if (run('apply')) {
     };
     const applied = await next.run();
     barrier.beforeTx = null;
-    check('error' in applied && JSON.stringify(await arm(id)) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: revoke + regrant with the same timestamp between prepare and write is caught ${JSON.stringify(applied)}`);
+    check('error' in applied && JSON.stringify(await todayPlan(id)) === JSON.stringify(old) && !(await isDone(next.messageId)), `C12: revoke + regrant with the same timestamp between prepare and write is caught ${JSON.stringify(applied)}`);
   }
   {
     /* 주간 바꾸기 · 건강 동의 철회 — 오늘을 다시 짜는 바꾸기는 몸 상태를 읽기 전에 막고, 다른 날 바꾸기는 몸 상태를 읽지 않고 적용한다 */

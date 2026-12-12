@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { prisma } from '@/lib/prisma';
 import { requireUser } from '@/lib/dal';
 import { featureLocks, SETUP_PATH } from '@/lib/feature-locks';
-import { countryOf, hasHitting } from '@/lib/country';
+
 import { ChevronDown } from '@/components/icon';
 import { createPlaybackUrls } from '@/lib/storage';
 import { referenceThumbUrl } from '@/lib/reference-video';
@@ -186,18 +186,8 @@ export default async function TrainingPage({
   const today = now();
 
   const params = await searchParams;
-  /*
-   * 어느 종목 바에서 열었나(2026-10-20 타격 1단계, lib/nav.ts SPORT_BARS ?sport=). 운동 판 · 일정은 종목과 상관없이 하루 하나다(D3) —
-   * 이 값은 투구 전용 줄을 숨기는 데만 쓴다. ?sport= 가 없으면 투구 쪽(포지션은 묻지 않는다, 2026-10-20).
-   */
-  const hitSide = params.sport === 'hit';
-  /* 타격이 없는 나라(미국 · 일본, lib/country.ts)는 투구 쪽으로 */
-  if (hitSide && !hasHitting(countryOf(user.country))) redirect('/training?sport=pitch');
-  /* 휴대폰(앱)에서 돌아갈 곳 — 투구 · 타격 첫 화면의 칸에서 들어오면 ?sport= 가 붙는다(앱 pitch/tab.tsx PITCH_SECTIONS · 타격 첫 화면), 아니면 트레이닝 홈 */
   const back =
-    params.sport === 'hit'
-      ? { href: '/hitting', label: '타격' }
-      : params.sport === 'pitch'
+    params.sport === 'pitch'
         ? { href: '/videos', label: '투구' }
         : { href: TRAINING_HOME_HREF, label: '트레이닝' };
   /* 예전 [기록] 칸의 주소 — 지난 기록은 이제 홈 캘린더에 있다 */
@@ -244,7 +234,6 @@ export default async function TrainingPage({
           tab={tab}
           today={today}
           focusMuscle={typeof params.muscle === 'string' ? params.muscle : null}
-          openRehab={params.rehab === 'start'}
         />
       </div>
     );
@@ -666,9 +655,8 @@ export default async function TrainingPage({
 
         {/*
           다음 등판 한 줄(2판 P4) — 일정 카드 위. 짐작한 등판이면 '바꾸기'가 체크인을 연다(components/outing-line.tsx).
-          타격 바에서 연 트레이닝 · 타자만 하는 사람은 안 보인다 — 투구 전용 줄이다(2026-10-20 타격 1단계 T4, CEO WARNING).
         */}
-        {!hitSide && <OutingLine outing={core.state.outing} />}
+        <OutingLine outing={core.state.outing} />
 
         {picked.halted ? (
           <Card className="space-y-2 border-warn-line bg-warn-bg">

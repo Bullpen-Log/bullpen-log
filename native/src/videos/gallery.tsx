@@ -384,7 +384,7 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
     },
     [pick, blockedOf, pendingPaths]
   );
-  const kind = filter.sport === 'hit' ? 'hit' : 'pitch';
+  const kind = 'pitch';
   /* 빈 목록의 단추도 + 시트와 같은 화면으로 바로(시트의 두 길과 같음) */
   const addFrom = (source: 'camera' | 'album') => router.push({ pathname: '/my-videos/new' as never, params: { source, sport: kind } });
   /* + → 추가 방법 시트(앨범 · 촬영이 먼저, 구속 측정 · ABS 는 그 밑 '측정 도구') */

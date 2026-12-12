@@ -472,18 +472,7 @@ console.log('\n[9] 정한 기준 — 나이 띠(D3 그대로) · 컨디션 4(D4)
       (n) => (conditionBand(n) === 'sick') === n <= LOW_CONDITION_THRESHOLD
     )
   );
-  /* D5 — 가장 최근 기록 하나: 프로필에서 고치면 오늘 체중 기록에도, 영양 탭에서 오늘 적으면 프로필 몸무게에도(DB 를 거쳐 소스로 본다) */
-  const nutritionSrc = src('app/actions/nutrition.ts');
-  const setWeightSrc = nutritionSrc.slice(
-    nutritionSrc.indexOf('export async function setWeight')
-  );
-  check(
-    '체중 — 프로필 수정이 오늘 체중 기록을, 영양 탭의 오늘 체중이 프로필 몸무게를 같이 쓴다(D5)',
-    /dailyNutrition\.upsert/.test(src('app/actions/profile.ts')) &&
-      setWeightSrc
-        .slice(0, setWeightSrc.indexOf('\nexport '))
-        .includes('prisma.user.update({ where: { id: user.id }, data: { weightKg } })')
-  );
+  check('체중 카드 저장 동작 삭제', !src('app/actions/nutrition.ts').includes('export async function setWeight('));
 }
 
 /* ─────────────────────── 10. 다시 보낸 저장 — 두 번 남지 않기 ─────────────────────── */

@@ -22,7 +22,7 @@ export function SendPendingChecks() {
       let sent = false;
       await checkOutbox.drain(
         () => true,
-        (p) => markExerciseDone(p.exerciseId, p.dateKey),
+        (p) => markExerciseDone(p.exerciseId, p.dateKey, p.setsDone),
         (_p, res) => {
           if (!('error' in res)) sent = true;
         },

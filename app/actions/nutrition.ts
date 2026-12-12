@@ -9,7 +9,6 @@ import { getCurrentUser } from '@/lib/dal';
 import { toDateKey } from '@/lib/pitch-stats';
 import { dbDate, isNutritionDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { loadNutritionDay, recentWeightKg, toProfile } from '@/lib/nutrition/load';
-import { STEP_KCAL } from '@/lib/nutrition/weight-goal';
 import { cleanDietPrefs, toDietPrefs, type DietPrefs } from '@/lib/nutrition/diet-prefs';
 import {
   MAX_HEIGHT_CM,
@@ -289,41 +288,6 @@ export async function deleteMealEntry(id: string): Promise<NutritionResult> {
   const user = await getCurrentUser();
   if (!user) return NEED_LOGIN;
   await prisma.mealEntry.deleteMany({ where: { id: String(id), userId: user.id } });
-  revalidatePath(PATH);
-  return { ok: true };
-}
-
-/** 체중(kg). null 이면 그날 적은 것을 지운다. */
-export async function setWeight(
-  date: string,
-  kg: number | null
-): Promise<NutritionResult> {
-  const user = await getCurrentUser();
-  if (!user) return NEED_LOGIN;
-  if (!isNutritionDate(date)) return BAD_DATE;
-  let weightKg: number | null = null;
-  if (kg !== null) {
-    if (!isNum(kg) || kg < MIN_WEIGHT_KG || kg > MAX_WEIGHT_KG) {
-      return {
-        ok: false,
-        error: `체중은 ${MIN_WEIGHT_KG}~${MAX_WEIGHT_KG}kg 사이로 적어 주세요.`,
-      };
-    }
-    weightKg = Math.round(kg * 10) / 10;
-  }
-
-  await prisma.dailyNutrition.upsert({
-    where: { userId_date: { userId: user.id, date: dbDate(date) } },
-    update: { weightKg },
-    create: { userId: user.id, date: dbDate(date), weightKg },
-  });
-  /*
-   * 오늘 적은 체중은 프로필 몸무게(User.weightKg)에도 — 내 정보 · 트레이닝(체중을 쓰는 운동) · 기록이 30일 넘게 없을 때의 영양 목표가 그 칸을
-   * 읽는다(2026-10-16 통합 검토 D5: 가장 최근 기록 하나). 지난 날을 고친 것 · 지운 것은 건드리지 않는다.
-   */
-  if (weightKg != null && date === toDateKey(appNow())) {
-    await prisma.user.update({ where: { id: user.id }, data: { weightKg } });
-  }
   revalidatePath(PATH);
   return { ok: true };
 }
@@ -850,35 +814,6 @@ export async function saveNutritionProfile(
     revalidatePath('/', 'layout');
   }
 
-  revalidatePath(PATH);
-  return { ok: true };
-}
-
-/**
- * 체중 흐름을 보고 권한 한 걸음(하루 ±100kcal)을 받아들인다 — 체중 카드의 단추.
- *
- * 화면이 보낸 숫자를 믿지 않는다. 서버가 오늘의 권유를 다시 셈해 같은 걸음일 때만 저장한다: 그래야 한도를
- * 넘는 값이나 권하지 않은 걸음이 들어오지 못하고, 두 번 눌러도 한 번만 움직인다(저장하면 계획이 오늘부터
- * 새로 시작되어 권유가 사라진다).
- */
-export async function applyWeightStep(step: number): Promise<NutritionResult> {
-  const user = await getCurrentUser();
-  if (!user) return NEED_LOGIN;
-  if (step !== STEP_KCAL && step !== -STEP_KCAL) {
-    return { ok: false, error: '잘못된 요청이에요.' };
-  }
-  const today = toDateKey(appNow());
-  const day = await loadNutritionDay(user, today);
-  const suggestion = day.plan.suggestion;
-  if (!suggestion || suggestion.step !== step) {
-    return { ok: false, error: '이미 반영됐어요. 새로고침해 주세요.' };
-  }
-  /* 권유는 목표를 저장한 사람에게만 나온다 — 줄이 늘 있다. 그사이 지워졌으면 아무것도 바꾸지 않는다 */
-  const { count } = await prisma.nutritionProfile.updateMany({
-    where: { userId: user.id },
-    data: { kcalAdjust: suggestion.nextAdjust, planSince: dbDate(today) },
-  });
-  if (count === 0) return { ok: false, error: '목표를 먼저 저장해 주세요.' };
   revalidatePath(PATH);
   return { ok: true };
 }

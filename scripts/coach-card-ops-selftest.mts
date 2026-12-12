@@ -384,16 +384,110 @@ if (run('settings')) {
 /* ─── 암케어 ─── */
 if (run('armcare')) {
   const u = await seedUser();
+  for (const [suffix, m] of [['외회전', '극하근'], ['견갑', '하부 승모근'], ['전완', '손목 굴곡근'], ['내회전', '견갑하근']]) {
+    for (const tier of ['강화', '보통', '회복']) {
+      await lib(tier + ' 시험 ' + suffix, '암케어', {
+        targetMuscles: [m], armcareTier: tier,
+        intensity: tier === '회복' ? '낮음' : '중간', equipment: tier === '강화' ? ['케이블'] : ['밴드'],
+      });
+    }
+  }
   await exercise({
-    label: '암케어 만들기',
-    user: u,
-    tool: 'armcare_today',
-    args: {},
-    verify: async (db) => (await db.dailyArmcare.count({ where: { userId: u.id, date: dbDate(today) } })) === 1,
-    paths: ['/training'],
+    label: '옛 암케어 생성 카드 차단',
+    user: u, tool: 'armcare_today', args: {}, prepareError: E.cannotRun,
   });
+  const slow = await lib('긴 회복 시험', '암케어', {
+    targetMuscles: ['극하근'], armcareTier: '회복', intensity: '낮음', equipment: ['밴드'], reps: null, holdSeconds: 1080,
+  });
+  const { prepareArmcareRoutine } = await import('@/lib/armcare/routine-op');
+  const { loadArmcareToday } = await import('@/lib/armcare/today');
+  const { loadArmcarePlay } = await import('@/lib/armcare/play-load');
+  const { runTxOp } = await import('@/lib/tx-op');
+  const gear = ['밴드', '덤벨', '케이블', '벤치'];
+  const build = (choice: 'strength' | 'light' | 'recovery', equipment = gear) =>
+    prepareArmcareRoutine(u, { choice, equipment, dateKey: today });
+  check('error' in await prepareArmcareRoutine(u, null), '코치나 옛 앱이 단계를 생략할 수 없음');
+  check('error' in await build('light', []), '장비 미등록 차단');
+  check('error' in await build('strength', gear.slice(0, 3)), '벤치 누락 차단');
+  check('error' in await build('strength', gear.filter((g) => g !== '케이블')), '케이블 누락 차단');
+  check('error' in await build('recovery', ['밴드']), '회복 덤벨 누락 차단');
+  check('error' in await prepareArmcareRoutine(u, { choice: 'light', equipment: gear, dateKey: '2000-01-01' }), '지난 날짜의 요청 차단');
+  const checkinKey = { userId: u.id, date: dbDate(today) };
+  const updateCondition = (condition: number) => raw.dailyCheckin.updateMany({ where: checkinKey, data: { condition } });
+  const addPitch = (pitchCount: number, intensity: number) =>
+    raw.pitchLog.create({ data: { ...checkinKey, pitchCount, intensity, effortPct: intensity * 10, sessionType: '캐치볼' } });
+  await updateCondition(3);
+  check('error' in await build('light') && !('error' in await build('recovery')), '3점은 회복만');
+  await updateCondition(4);
+  const lightThrow = await addPitch(25, 6);
+  check('error' in await build('strength') && !('error' in await build('light', gear.slice(0, 2))), '4점은 중간 투구 후에도 보통 가능');
+  await updateCondition(5);
+  check(!('error' in await build('strength')), '5점은 중간 투구 후에도 강화 가능');
+  const hardThrow = await addPitch(3, 8);
+  check('error' in await build('strength') && 'error' in await build('light'), '고강도 투구 기록이 섞이면 회복만');
+  await raw.pitchLog.deleteMany({ where: { id: { in: [lightThrow.id, hardThrow.id] } } });
+  await updateCondition(7);
+  const first35 = await addPitch(35, 7);
+  const at35 = await loadArmcareToday(u, appNow());
+  check(at35.creation.kind === 'strength' && !('error' in await build('strength')) &&
+    !('error' in await build('light')) && !('error' in await build('recovery')), '성인 7점·강도 7·35구는 세 단계 모두 허용');
+  const oneMore = await addPitch(1, 7);
+  const at36 = await loadArmcareToday(u, appNow());
+  check(at36.creation.kind === 'recovery' && 'error' in await build('strength') &&
+    'error' in await build('light') && !('error' in await build('recovery')), '같은 날 강도 7로 1구 추가하면 합계 36구라 회복만 허용');
+  await raw.pitchLog.deleteMany({ where: { id: { in: [first35.id, oneMore.id] } } });
+  for (const choice of ['light', 'recovery', 'strength'] as const) {
+    const op = await build(choice, choice === 'strength' ? gear : gear.slice(0, 2));
+    if ('error' in op) throw new Error(choice + ' ' + op.error);
+    await runTxOp(op);
+    const saved = await loadArmcareToday(u, appNow());
+    if (choice === 'recovery' && saved.routine) {
+      const planIds = saved.routine.items.map(it => it.exerciseId);
+      check(saved.routine.estimatedMinutes <= 18 && !planIds.includes(slow.id), '남은 시간보다 긴 운동 제외');
+      const { armcareSwapOptions, replaceArmcareExercise } = await import('@/app/actions/armcare');
+      const input = { dateKey: today, planIds, fromId: planIds[0] };
+      const options = await armcareSwapOptions(input);
+      check('picks' in options && options.picks.length > 0 && !options.picks.some(p => p.id === slow.id), '회복 시간 초과 교체 후보 제외');
+      check('error' in await replaceArmcareExercise({ ...input, toId: slow.id }), '교체 직접 요청도 시간 초과 차단');
+      if ('picks' in options && options.picks.length) {
+        const swap = { ...input, toId: options.picks[0].id };
+        check('item' in await replaceArmcareExercise(swap) && 'item' in await replaceArmcareExercise(swap), '시간 안에 드는 운동 교체와 재전송');
+      }
+    }
+    check(saved.routine?.kind === choice && saved.equipment.length === (choice === 'strength' ? 4 : 2), choice + ' 선택과 장비 저장');
+  }
+  const before = await loadArmcarePlay(u, 'today', today);
+  if (!before.ok || !before.items.length) throw new Error('강화 루틴 첫 재생 실패');
+  const key = { userId: u.id, date: dbDate(today) };
+  const done = before.items.find((it) => it.exercise.title === '강화 시험 외회전');
+  if (!done) throw new Error('강화 후보 미선정');
+  const { markExerciseDone } = await import('@/app/actions/exercise-log');
+  check('error' in await markExerciseDone(done.exercise.id, today, -1), '잘못된 세트 거부');
+  await markExerciseDone(done.exercise.id, today);
+  await markExerciseDone(done.exercise.id, today, 2);
+  await markExerciseDone(done.exercise.id, today, 1);
+  const recorded = await raw.userExerciseLog.findMany({ where: { ...key, exerciseId: done.exercise.id } });
+  check(recorded.length === 1 && recorded[0].setsDone === 2 && recorded[0].repsDone == null && recorded[0].weightKg == null,
+    '세트 없는 체크만 보완하고 중복 전송은 기존 수치 보존. 횟수와 중량은 추정하지 않음');
+  const { loadAppArmcareTab } = await import('@/lib/armcare/today-load');
+  const tab = await loadAppArmcareTab(u, 'today', appNow());
+  check(tab.tab === 'today' && tab.custom.kind === 'routine' && tab.custom.decision.kind === 'strength' &&
+    tab.creation?.kind === 'recovery' && !tab.custom.routine?.items.some((i) => i.unsafe), '앱 진행 목록과 새 생성 상한 분리');
+  const again = await loadArmcarePlay(u, 'today', today);
+  check(again.ok && again.items.some((it) => it.doneBefore) && again.items.length === before.items.length && !again.notice,
+    '진행 중 강화 운동 완료 후 재입장해도 남은 목록 유지');
+  check('error' in await build('strength'), '강화 수행 후 추가 생성 차단');
+  const recovery = await build('recovery');
+  if ('error' in recovery) throw new Error(recovery.error);
+  await runTxOp(recovery);
+  const rebuilt = await loadArmcareToday(u, appNow());
+  check(rebuilt.routine?.carriedIds?.includes(done.exercise.id) && rebuilt.decision.kind === 'recovery',
+    '이전 운동은 새 루틴 진행분으로 다시 세지 않음');
+  check(rebuilt.routine?.items.find((it) => it.exerciseId === done.exercise.id)?.sets === 2, '회복으로 변경해도 완료 세트 유지');
+  await raw.dailyCheckin.updateMany({ where: key, data: { elbow: '통증', condition: 2 } });
+  check(!(await loadArmcarePlay(u, 'today', today)).ok && 'error' in await build('recovery'), '새 통증은 재생과 생성 모두 중단');
   const none = await seedUser({ checkin: false });
-  await exercise({ label: '암케어 — 체크인 없음', user: none, tool: 'armcare_today', args: {}, prepareError: '오늘 체크인을 먼저 남겨 주세요. 몸 상태를 보고 루틴을 짜요.' });
+  check('error' in await prepareArmcareRoutine(none, { choice: 'light', equipment: gear }), '체크인 없는 날 생성 차단');
 }
 
 /* ─── 근력 프로그램 ─── */

@@ -1,3 +1,10 @@
+## Sinker team — 2026-12-13 · Kim Min (Codex) · Arm care and feature cleanup
+
+- Arm care requires a chosen tier and equipment. App API 9 sends both. Older clients receive the update prompt on generation only. This is a main-only change. Hold TestFlight for the combined release. Coordinate the next web deployment with the API 9 app update because older clients cannot select equipment.
+- Recovery is capped at eight sets and 18 estimated minutes including carried sets. With no other limits, condition 4 permits normal, and 3 or below permits recovery. At condition 7 and effort 7 the adult boundary is 35 versus 36 pitches.
+- The retired screens and coach actions are removed. Existing records are retained. No new migration or dependency is required.
+- Checked web and iOS builds, isolated arm care and coach scenarios, and RPC shapes. Verify equipment selection, offline completion and relaunch on an updated device.
+
 ## 금윤호에게 — 2026-12-12 · 김민(Claude) — 암케어 단계(강화 · 보통 · 회복) · **받으면 `npx prisma generate`**
 
 - 공유 DB 에 `ExerciseVideo.armcareTier`(비워 둘 수 있는 TEXT) 하나를 더했다 — 마이그레이션 `20261212180000_armcare_tier`, 백업 `db-2026-12-12-13-50.json` 뒤, 사전 공유 [#43](https://github.com/Bullpen-Log/bullpen-log/issues/43). 암케어 119개에 단계 값을 넣고, 검토로 확인한 29개의 근육 목록(부위 칩)을 고쳤다(`scripts/armcare-tier-2026-12-12.mjs`, 캐시 `library:exercises:v85`).

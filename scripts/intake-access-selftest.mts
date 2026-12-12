@@ -113,12 +113,9 @@ const adminScreen = read('native/src/app/admin/index.tsx');
 ok(/data\.perms\.intake \? <MenuRow[^\n]*label="외부 영상 접수"[^\n]*detail="받은 영상 · 초대 만들기"[^\n]*router\.push\('\/admin\/intake'/.test(adminScreen), '앱 관리자 화면은 perms.intake 일 때만 접수 줄');
 const menu = read('native/src/shell/menu-button.tsx');
 const navTable = read('native/src/admin/intake-nav.ts');
-ok(navTable.includes("['/admin/dev3d', '/swing/samples']"), '관리 짝 표: 3D 개발 관리자는 그대로 앱 화면 /swing/samples(6b829da4)');
 ok(navTable.includes('[INTAKE_WEB_PATH, INTAKE_WEB_PATH]'), '관리 짝 표: 외부 영상 접수는 앱 화면 /admin/intake');
 ok(menu.includes("from '~/admin/intake-nav'") && /nativeManageScreen\(href\)/.test(menu), '위 메뉴는 같은 짝 표(nativeManageScreen)를 쓴다');
 ok(/manage\.map[\s\S]{0,400}close\(manageGo\(it\.href\)\)/.test(menu), '관리 줄은 manageGo 로(나머지는 껍데기 웹)');
-const samples = read('native/src/app/swing/samples.tsx');
-ok(/intake \? <LinkRow label="외부 영상 접수"/.test(samples) && samples.includes('INTAKE_WEB_PATH'), '3D 개발 관리자의 접수 링크는 사이트 관리 메뉴에 있을 때만');
 const screen = read('native/src/app/admin/intake.tsx');
 ok(screen.includes('applicationNameForUserAgent={APP_UA}'), '접수 웹뷰는 APP_UA 를 단다(휴대폰 막기 /phone 을 피함)');
 ok(screen.includes('sharedCookiesEnabled'), '접수 웹뷰는 앱 로그인 쿠키를 같이 쓴다');
@@ -129,7 +126,7 @@ const more = read('native/src/app/more.tsx');
 ok(/const screen = nativeManageScreen\(href\);[\s\S]{0,120}router\.push\(screen as Href\)/.test(more), '더보기의 관리 줄은 nativeManageScreen 으로 앱 화면을 먼저 본다');
 eq(nativeManageScreen(INTAKE_WEB_PATH), INTAKE_WEB_PATH, '외부 영상 접수 → 앱 화면 /admin/intake');
 eq(nativeManageScreen(`${INTAKE_WEB_PATH}?status=received`), INTAKE_WEB_PATH, '쿼리가 붙어도 같은 앱 화면');
-eq(nativeManageScreen('/admin/dev3d'), '/swing/samples', '3D 개발 관리자 → 앱 화면 /swing/samples(6b829da4)');
+ok(!nativeManageScreen('/admin/dev3d'), '삭제한 관리자 화면으로 이동하지 않음');
 for (const href of ['/admin', '/admin/intakes', '/admin/velocity', DETAIL]) eq(nativeManageScreen(href), null, `${href} 는 메뉴 짝이 아니다(껍데기가 가른다)`);
 
 /* ── 8. 접수 웹뷰가 어디로 가나(native/src/admin/intake-nav.ts) ── */

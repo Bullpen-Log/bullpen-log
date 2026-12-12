@@ -1,18 +1,15 @@
-import { ActionButton } from '~/shell/action-button';
+
 import { Icon } from '~/shell/icon';
-import * as Haptics from 'expo-haptics';
+
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Thumb } from '~/lib/thumb';
 import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
-import { REHAB_FEEL_OPTIONS, REHAB_LEFTOVER_OPTIONS } from '@/lib/armcare/rehab-regions';
-import type { RehabFeel, RehabLeftover, RehabResult } from '@/lib/armcare/rehab-regions';
-import type { RehabCheckInitial } from '@/app/(session)/armcare/play/[id]/rehab-check';
-import { rpc, RpcError } from '~/lib/rpc';
-import { leaveTo } from '~/shell/web-nav';
-import { SURFACE, type Palette } from '~/lib/ui';
+import { rpc } from '~/lib/rpc';
+
+import { type Palette } from '~/lib/ui';
 import { ExerciseVideo } from '~/workout/parts';
 import { Press } from '~/shell/press';
 import { InstructionText } from '~/shell/instruction-text';
@@ -288,127 +285,6 @@ export function HowTo({
   );
 }
 
-/** 고르는 칩 하나 — 고른 것은 하늘색. 누르는 자리 44px */
-function Chip({ label, on, onPress, c }: { label: string; on: boolean; onPress: () => void; c: Palette }) {
-  return (
-    <Press
-      select
-      selected={on}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
-      style={[s.chip, { backgroundColor: on ? c.skyTint : c.chip, borderColor: on ? c.action : 'transparent' }]}
-    >
-      <Text style={[s.small, { color: on ? c.link : c.ink, fontWeight: on ? '700' : '400' }]}>{label}</Text>
-    </Press>
-  );
-}
-
-const PAIN_OPTIONS = Array.from({ length: 11 }, (_, i) => i);
-
-/**
- * 재활 따라 하기 끝의 3문항(웹 rehab-check.tsx) — 남은 통증 · 오늘 가장 아팠던 정도(0~10) · 느낌 → 판정 한 줄.
- * 마친 운동의 체크가 아직 서버에 가는 중이면(settled 아님) 기다린다 — 한 비율을 그날 체크로 센다(app/actions/rehab.ts saveRehabSession).
- * 다시 답하면 그날 줄을 고친다.
- */
-export function RehabCheck({
-  dateKey,
-  settled,
-  initial,
-  c,
-}: {
-  dateKey: string;
-  settled: boolean;
-  initial: RehabCheckInitial;
-  c: Palette;
-}) {
-  const [leftover, setLeftover] = useState<RehabLeftover | null>(initial?.leftover ?? null);
-  const [pain, setPain] = useState<number | null>(initial?.pain ?? null);
-  const [feel, setFeel] = useState<RehabFeel | null>(initial?.feel ?? null);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ result: RehabResult; text: string } | null>(null);
-  const ready = leftover != null && pain != null && feel != null;
-
-  const submit = async () => {
-    if (leftover == null || pain == null || feel == null) return;
-    setError(null);
-    setPending(true);
-    try {
-      const res = await rpc<{ ok: true; result: RehabResult; text: string } | { error: string }>('rehab.saveRehabSession', {
-        dateKey,
-        leftover,
-        pain,
-        feel,
-      });
-      if ('error' in res) setError(res.error);
-      else {
-        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setResult({ result: res.result, text: res.text });
-      }
-    } catch (e) {
-      /* 로그인이 풀렸으면 신호 탓이 아니다 — 화면을 닫고 웹을 로그인으로 */
-      if (e instanceof RpcError && e.code === 'redirect') {
-        leaveTo(e.to ?? '/login');
-        return;
-      }
-      setError('인터넷 연결을 확인한 뒤 다시 해 주세요.');
-    } finally {
-      setPending(false);
-    }
-  };
-
-  if (result) {
-    const warn = result.result === 'red' || result.result === 'refer';
-    return (
-      <Text
-        accessibilityRole="alert"
-        style={[s.result, warn ? { color: c.warn, backgroundColor: c.warnBg } : { color: c.ink, backgroundColor: c.action + '14' }]}
-      >
-        {result.text}
-      </Text>
-    );
-  }
-
-  return (
-    <View style={[s.rehab, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <Text style={[s.rehabTitle, { color: c.ink }]}>오늘 어땠어요?</Text>
-      <View style={{ gap: 6 }}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>시작할 때 지난번 운동 뒤 통증이 남아 있었어요?</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="남은 통증" style={s.stack}>
-          {REHAB_LEFTOVER_OPTIONS.map((o) => (
-            <Chip key={o.value} label={o.label} on={leftover === o.value} onPress={() => setLeftover(o.value)} c={c} />
-          ))}
-        </View>
-      </View>
-      <View style={{ gap: 6 }}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>
-          오늘 운동 중 가장 아팠던 정도 <Text style={{ color: c.muted, fontWeight: '400' }}>(0~10)</Text>
-        </Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="가장 아팠던 정도" style={s.wrap}>
-          {PAIN_OPTIONS.map((n) => (
-            <Chip key={n} label={String(n)} on={pain === n} onPress={() => setPain(n)} c={c} />
-          ))}
-        </View>
-      </View>
-      <View style={{ gap: 6 }}>
-        <Text style={[s.bodyBold, { color: c.ink }]}>어떤 느낌이었어요?</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="느낌" style={s.stack}>
-          {REHAB_FEEL_OPTIONS.map((o) => (
-            <Chip key={o.value} label={o.label} on={feel === o.value} onPress={() => setFeel(o.value)} c={c} />
-          ))}
-        </View>
-      </View>
-      {error ? <Text style={[s.small, s.warnBox, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
-      <ActionButton
-        label={pending ? '남기는 중…' : !settled ? '체크를 남기는 중…' : '남기기'}
-        onPress={() => void submit()}
-        disabled={!ready || !settled || pending}
-      />
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   media: { width: '100%', maxHeight: 420, borderRadius: 16, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   strip: { minHeight: 112, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden' },
@@ -423,8 +299,6 @@ const s = StyleSheet.create({
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },
   stack: { alignItems: 'flex-start', gap: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  rehab: { ...SURFACE.card, alignSelf: 'stretch' },
-  rehabTitle: TYPE.section,
   result: { fontSize: 15, lineHeight: 22, fontWeight: '600', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 12, overflow: 'hidden', alignSelf: 'stretch' },
   small: TYPE.sub,
   smallBold: { fontSize: 13, fontWeight: '600' },

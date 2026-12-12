@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "pitch-reading:build": "npm --prefix packages/pitch-reading run package && node packages/pitch-reading/scripts/sync-sinker.mjs .",
     "dev": "next dev",
     "build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
@@ -63,7 +62,6 @@
     "highlights:test": "node --import ./scripts/alias-register.mjs scripts/highlights-selftest.mts",
     "pitch-find:test": "node --import ./scripts/alias-register.mjs scripts/pitch-find-selftest.mts",
     "my-videos:test": "node --import ./scripts/alias-register.mjs scripts/my-videos-selftest.mts && node --import ./scripts/alias-register.mjs scripts/my-videos-flow-selftest.mts",
-    "hitting:test": "node --import ./scripts/alias-register.mjs scripts/hitting-log-selftest.mts",
     "pitch-import:test": "node --import ./scripts/alias-register.mjs scripts/pitch-import-selftest.mts",
     "arm-status:test": "node --import ./scripts/alias-register.mjs scripts/arm-status-selftest.mts",
     "calendar:test": "node --import ./scripts/alias-register.mjs scripts/calendar-event-selftest.mts",
@@ -87,7 +85,6 @@
     "armcare-routine:db-test": "node --import ./scripts/alias-register.mjs scripts/armcare-routine-db-selftest.mts",
     "good-days:test": "node --import ./scripts/alias-register.mjs scripts/good-days-selftest.mts",
     "mechanics:test": "node --env-file=.env --import ./scripts/alias-register.mjs scripts/mechanics-selftest.mts",
-    "armcare-map:test": "node --env-file=.env --import ./scripts/alias-register.mjs scripts/armcare-map-selftest.mts",
     "velocity:test": "node scripts/velocity-selftest.mts",
     "velocity:engine2-test": "node scripts/velocity-engine2-test.mts",
     "velocity:bench": "node --import ./scripts/alias-register.mjs scripts/velocity-bench/run.mjs",

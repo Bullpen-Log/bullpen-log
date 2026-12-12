@@ -1,4 +1,4 @@
-import { router, type Href, useLocalSearchParams } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
@@ -15,7 +15,6 @@ import { useVideoDraft } from '~/videos/outbox';
 export default function AddVideoSheet() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  const { sport } = useLocalSearchParams<{ sport?: string }>();
   const draft = useVideoDraft();
   const menu = useMenu();
   const canAbs =
@@ -27,7 +26,7 @@ export default function AddVideoSheet() {
       params:
         source === 'resume'
           ? { resume: '1' }
-          : { source, sport: sport === 'hit' ? 'hit' : 'pitch' },
+          : { source, sport: 'pitch' },
     });
   const tool = (href: string) => router.replace(href as Href);
 

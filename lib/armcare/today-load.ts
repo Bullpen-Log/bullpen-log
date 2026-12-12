@@ -3,8 +3,8 @@ import { loadArmcareHistory, type ArmcareHistoryItem } from '@/lib/armcare/histo
 import type { getCurrentUser } from '@/lib/dal';
 import { toDateKey } from '@/lib/pitch-stats';
 import { visibleExercises, type CachedExercise } from '@/lib/library-cache';
-import { ARMCARE_AREAS, areasOf, ARMCARE_CATEGORY, findArmcareArea, primaryArea, type ArmcareAreaKey } from '@/lib/armcare/anatomy';
-import { loadArmcareToday, notAdvised, type ArmcareTodayData } from '@/lib/armcare/today';
+import { areasOf, ARMCARE_CATEGORY, findArmcareArea, primaryArea, type ArmcareAreaKey } from '@/lib/armcare/anatomy';
+import { loadArmcareToday, notAdvised } from '@/lib/armcare/today';
 import {
   AFTER_THROWING_TEXT,
   ARMCARE_KIND_TEXT,
@@ -16,44 +16,17 @@ import {
   type ArmcareChoice,
   type ArmcareKind,
 } from '@/lib/armcare/routine';
-import { loadArmcareCoverage, type ArmPainLine } from '@/lib/armcare/coverage-load';
+import { loadArmPain, type ArmPainLine } from '@/lib/armcare/coverage-load';
 import { loadMyRoutines } from '@/lib/armcare/my-routines-store';
 import { MY_ROUTINE_MAX } from '@/lib/armcare/my-routines';
 import { favoriteExerciseIds } from '@/lib/favorites';
-import {
-  REHAB_CONDITIONS,
-  REHAB_ENABLED,
-  REHAB_STAGES,
-  WEEKLY_EVERY_DAYS,
-  conditionsFor,
-  firstCkcRecord,
-  rehabAvoid,
-  rehabNotes,
-  rehabTitle,
-  sessionResultText,
-  severityLabel,
-  stageTestFor,
-  type RehabResult,
-  daysBetween,
-  hasPlyoBall,
-  throwingNext,
-  type RehabConditionKey,
-  type RehabSeverity,
-  type RehabStage,
-  type StageTest,
-  type ThrowRecord,
-  type ThrowingNext,
-} from '@/lib/armcare/rehab';
-import { loadRehabThrows } from '@/lib/armcare/rehab-store';
-import { shiftDateKey } from '@/lib/pitch-stats';
+
 import { toArmcareViews } from '@/app/(app)/training/armcare-views';
 import type { ArmcareExerciseView } from '@/app/(app)/training/armcare-media';
 
 /**
  * 아이폰 앱 암케어 화면(native/src/app/training-armcare.tsx)이 그릴 것 — 웹 암케어 칸(app/(app)/training/armcare-section.tsx)이 서버에서
- * 모으는 것과 같은 함수 · 같은 규칙(loadArmcareToday · notAdvised · toArmcareViews · loadArmcareCoverage)으로, 화면 모양 대신 평범한 JSON 으로.
- * 웹 칸은 그대로 두고 여기서 같은 셈을 한 번 더 한다 — 웹 칸을 고치면 여기도 같이 본다(맞춤 루틴 · 내 루틴 · 재활 겉 한 줄 · 부위별 보강).
- * 재활 시작 · 단계 시험 · 매주 확인 · 루틴 만들기 · 3D 근육 지도는 앱이 웹으로 보낸다.
+ * 모으는 것과 같은 함수 · 같은 규칙(loadArmcareToday · notAdvised · toArmcareViews · loadArmPain)으로, 화면 모양 대신 평범한 JSON 으로.
  * 'use server' 파일에 두지 않는다 — user 를 받는 함수가 거기 있으면 누구나 부를 수 있는 입구가 된다.
  */
 
@@ -73,60 +46,7 @@ export type AppArmcareItem = {
   pair?: 'first' | 'second';
 };
 
-/** 오늘 재활 겉 세 줄(웹 rehab-card.tsx 의 접힌 모습) — 자세히 · 단계 시험 · 매주 확인 · 투구 복귀표는 앱 화면(native/src/app/rehab*.tsx, detail 칸) */
-export type AppRehabSummary = {
-  title: string;
-  day: number;
-  line: { kind: string; text: string } | null;
-  rest: boolean;
-  today: { resultLabel: string; text: string; warn: boolean } | null;
-  count: number;
-  done: number;
-  estimatedMinutes: number;
-  /** 진행 한 줄 — '깨끗한 세션 2/3 · 이 단계 5/14일' · 4단계는 공 운동 날 수 */
-  progress: string;
-  items: AppArmcareItem[];
-  /** 앱 재활 자세히(native/src/app/rehab.tsx) — 웹 rehab-card.tsx 의 [자세히]에 그리는 것. 옛 앱은 안 읽는다 */
-  detail?: AppRehabDetail;
-};
-
-export type AppRehabDetail = {
-  stage: RehabStage;
-  goal: string;
-  notes: string[];
-  avoid: string[];
-  gate: { ready: boolean; checks: { label: string; ok: boolean }[] };
-  hasStageTest: boolean;
-  /** 이 단계에서 다음으로 가는 시험(1~3단계) — 앱 단계 시험 · 매주 확인 ⑤가 적는다 */
-  stageTest: StageTest | null;
-  /** 시작 때 고른 내 활동 — 매주 확인 ③ */
-  activities: string[];
-  /** 팔굽혀 터치 내 첫 기록 */
-  ckcFirst: number | null;
-  conditionChoices: { key: string; label: string }[];
-  /** 매주 확인 — 지난 확인(날짜 · 다치기 전의 %) · 다음 확인 날(지금 할 수 있으면 null) */
-  weekly: { allowed: boolean; last: { date: string; normalPct: number } | null; nextOn: string | null };
-  /** 4단계 — 투구 복귀표(웹 rehab-throwing.tsx RehabThrowingView 와 같은 칸) */
-  throwing: AppRehabThrowing | null;
-  /** 지난 7일 안의 매주 확인 — 투구 복귀표 열기가 이 % · 자신감을 쓴다(없으면 매주 확인부터) */
-  weeklyRecent: { normalPct: number; confidence: number } | null;
-};
-
-export type AppRehabThrowing = {
-  opened: boolean;
-  painFreeBallDays: number;
-  needed: number;
-  hasPlyo: boolean;
-  severity: RehabSeverity;
-  condition: RehabConditionKey | null;
-  daysSinceStart: number;
-  throws: ThrowRecord[];
-  next: ThrowingNext | null;
-  todayKey: string;
-};
-
 export type AppArmcareCustom =
-  | { kind: 'rehab'; rehab: AppRehabSummary }
   | { kind: 'checkin' }
   | { kind: 'rest'; reason: string; pain: boolean }
   | {
@@ -151,8 +71,6 @@ export type AppArmcareCustom =
         notes: string[];
         estimatedMinutes: number;
         items: AppArmcareItem[];
-        /** 짧게 짠 루틴이면 'quick'(2026-11-24). 옛 앱은 안 읽는다 */
-        length?: 'quick';
       } | null;
     };
 
@@ -165,15 +83,11 @@ export type AppMyRoutine = {
 };
 
 export type AppArmcareTodayTab = {
-  rehabPaused?: boolean;
   tab: 'today';
+  equipment?: string[];
+  creation?: { kind: ArmcareKind | 'rest'; reason: string };
   dateKey: string;
   custom: AppArmcareCustom;
-  /**
-   * '팔이 아프면 · 재활 프로그램' 줄 — 재활 중이 아닐 때만(웹과 같다). 시작 화면이 미리 골라 둘 오늘 체크인의 아픈 자리 · 정도와 나이
-   * (웹 armcare-section.tsx 의 RehabStartLine 과 같은 값). 옛 앱은 참 · 거짓으로만 본다.
-   */
-  rehabStart: { age: number | null; area: ArmcareAreaKey | null; level: 1 | 2 | 3 | null } | null;
   /**
    * 팔 통증 안내 시트(웹 arm-pain-guide.tsx 의 ArmPainView)에 넣을 오늘 아픈 자리 · 정도 · 나이 — '통증 안내 보기'가 앱 시트로 연다.
    * 오늘 아픈 팔이 없으면 null. 옛 앱은 이 칸을 모르고 custom.pain(참 · 거짓)만 본다.
@@ -183,8 +97,6 @@ export type AppArmcareTodayTab = {
   routineMax: number;
   painToday: boolean;
   week: { key: string; done: boolean }[];
-  /** 이번 주 강화 n/3 · 연속 주(2026-11-24, lib/armcare/routine.ts strengthWeekOf). 옛 앱은 안 읽는다 */
-  strengthWeek?: { done: number; target: number; streak: number };
 };
 
 export type AppArmcareGuideTab = {
@@ -193,8 +105,7 @@ export type AppArmcareGuideTab = {
   auxiliary?: { pain: boolean; routines: boolean; favorites: boolean; history: boolean; media: boolean };
   dateKey: string;
   exercises: ArmcareExerciseView[];
-  /** 내 팔 지도의 글 몫 — 3D 그림은 웹 */
-  coverage: { gaps: { key: ArmcareAreaKey; label: string }[]; allCovered: boolean; total: number; pain: ArmPainLine | null };
+  coverage: { pain: ArmPainLine | null };
   untagged: number;
   /**
    * '내 루틴에 담기' 창의 루틴 목록(웹 armcare-section.tsx 의 routines 와 같은 값) — 부위 카드의 운동 줄 [담기]. 옛 앱은 안 읽는다.
@@ -204,7 +115,6 @@ export type AppArmcareGuideTab = {
   favoriteIds?: string[];
 };
 
-const RESULT_LABEL: Record<RehabResult, string> = { green: '초록', yellow: '노랑', red: '빨강', refer: '진료' };
 
 export async function loadAppArmcareTab(
   user: AppUser,
@@ -217,25 +127,20 @@ export async function loadAppArmcareTab(
     const armcareLib = library.filter((ex) => ex.category === ARMCARE_CATEGORY);
     const dateKey = toDateKey(today);
     // Authentication/setup are checked by the action before these independent reads.
-    const [media, coverage, mine, favorites, history] = await Promise.allSettled([
+    const [media, painResult, mine, favorites, history] = await Promise.allSettled([
       toArmcareViews(armcareLib),
-      loadArmcareCoverage(user.id, dateKey, library),
+      loadArmPain(user.id, dateKey),
       loadMyRoutines(user.id),
       favoriteExerciseIds(user.id),
       loadArmcareHistory(user.id, dateKey),
     ]);
     const exercises = media.status === 'fulfilled' ? media.value : await toArmcareViews(armcareLib, undefined, true);
-    const map = coverage.status === 'fulfilled' ? coverage.value : null;
+    const map = painResult.status === 'fulfilled' ? painResult.value : null;
     return {
       tab: 'guide', dateKey, exercises,
       auxiliary: { pain: !!map, routines: mine.status === 'fulfilled', favorites: favorites.status === 'fulfilled', history: history.status === 'fulfilled', media: media.status === 'fulfilled' },
       history: history.status === 'fulfilled' ? history.value : undefined,
-      coverage: {
-        gaps: map?.gaps.map((key) => ({ key, label: ARMCARE_AREAS.find((a) => a.key === key)?.label ?? key })) ?? [],
-        allCovered: map?.allCovered ?? false,
-        total: map?.coverage.total ?? 0,
-        pain: map?.pain ?? null,
-      },
+      coverage: { pain: map?.pain ?? null },
       untagged: exercises.filter((ex) => areasOf(ex.targetMuscles).length === 0).length,
       routines: mine.status === 'fulfilled' ? mine.value.map((r) => ({ id: r.id, name: r.name, exerciseIds: r.items.map((it) => it.exerciseId) })) : undefined,
       favoriteIds: favorites.status === 'fulfilled' ? exercises.filter((ex) => favorites.value.has(ex.id)).map((ex) => ex.id) : undefined,
@@ -275,9 +180,7 @@ export async function loadAppArmcareTab(
   };
 
   let custom: AppArmcareCustom;
-  if (data.rehab) {
-    custom = { kind: 'rehab', rehab: await rehabSummary(data.rehab, (picks) => toItems(picks, () => false, data.rehab!.doneToday, data.rehab!.program.area), user, data.todayKey) };
-  } else if (!data.hasCheckinToday) {
+  if (!data.hasCheckinToday) {
     custom = { kind: 'checkin' };
   } else if (data.decision.kind === 'rest') {
     custom = { kind: 'rest', reason: data.decision.reason, pain: data.armPain != null };
@@ -305,7 +208,6 @@ export async function loadAppArmcareTab(
           reason: data.routine.reason,
           notes: data.routine.notes,
           estimatedMinutes: data.routine.estimatedMinutes,
-          ...(data.routine.length ? { length: data.routine.length } : {}),
           items: await toItems(
             data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, area: it.area, pair: it.pair })),
             (ex) => notAdvised(data, ex, false),
@@ -322,7 +224,7 @@ export async function loadAppArmcareTab(
         reason: doing === decision.kind ? decision.reason : (saved?.reason ?? decision.reason),
       },
       afterThrowing: decision.afterThrowing ? AFTER_THROWING_TEXT : null,
-      pain: data.armPain != null && (decision.kind === 'pain' || data.routine?.kind === 'pain'),
+      pain: data.armPain != null,
       routine,
       choices,
       recommended: { kind: decision.kind, label: ARMCARE_KIND_TEXT[decision.kind].label, reason: decision.reason },
@@ -351,99 +253,14 @@ export async function loadAppArmcareTab(
 
   return {
     tab: 'today',
-    rehabPaused: !REHAB_ENABLED && data.facts.condition.rehab != null,
     dateKey: data.todayKey,
+    equipment: data.equipment,
+    creation: data.creation,
     custom,
     painView: data.armPain ? { spots: [...data.armPain.spots], level: data.armPain.level ?? null, age: data.facts.profile.age } : null,
-    rehabStart:
-      REHAB_ENABLED && !data.rehab
-        ? {
-            age: data.facts.profile.age,
-            area: data.armPain?.spots[0] ?? null,
-            level: data.armPain?.level === 1 || data.armPain?.level === 2 || data.armPain?.level === 3 ? data.armPain.level : null,
-          }
-        : null,
     routines,
     routineMax: MY_ROUTINE_MAX,
     painToday: data.decision.kind === 'rest',
     week: data.week,
-    strengthWeek: data.strengthWeek,
-  };
-}
-
-/** 오늘 재활 겉 모습 — 웹 rehab-card.tsx 머리 · 위 한 줄 · 오늘 · 진행(Progress)과 같은 글 */
-async function rehabSummary(
-  rehab: NonNullable<ArmcareTodayData['rehab']>,
-  toItems: (picks: { exerciseId: string; sets: number; note?: string | null }[]) => Promise<AppArmcareItem[]>,
-  user: AppUser,
-  dateKey: string
-): Promise<AppRehabSummary> {
-  const { program, status, session } = rehab;
-  /* 4단계 — 복귀표에 던진 날(투구 기록의 꼬리표)과 다음 칸(웹 armcare-section.tsx rehabCardView 와 같다) */
-  const throws = status.throwing ? await loadRehabThrows(user.id, program.startedOn) : [];
-  const recent = status.weekly.last && daysBetween(status.weekly.last.date, dateKey) < WEEKLY_EVERY_DAYS ? status.weekly.last : null;
-  const items = await toItems(
-    session.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, note: it.note ?? (it.replaces ? `${it.replaces} 대신` : null) }))
-  );
-  const today = status.today;
-  const t = status.throwing;
-  const shown = Math.min(status.gate.clean, status.gate.cleanNeeded);
-  const progress =
-    program.stage === 4
-      ? `4단계 ${status.elapsed + 1}일째 · ${
-          !t
-            ? '던지기 준비'
-            : t.openedOn
-              ? '투구 복귀표를 열었어요. 자세히에서 봐요'
-              : `공 운동 통증 없이 ${Math.min(t.painFreeBallDays, t.needed)}/${t.needed}일`
-        }`
-      : `깨끗한 세션 ${shown}/${status.gate.cleanNeeded}${
-          status.minDays > 0 ? ` · 이 단계 ${Math.min(status.elapsed, status.minDays)}/${status.minDays}일` : ''
-        }`;
-  return {
-    title: `${rehabTitle(program.area, program.condition)} · ${program.stage}단계 ${REHAB_STAGES[program.stage].name} · ${severityLabel(program.severity)}`,
-    day: status.day,
-    line: status.line,
-    rest: status.rest != null && !today,
-    today: today
-      ? { resultLabel: RESULT_LABEL[today.result], text: sessionResultText(today), warn: today.result === 'red' || today.result === 'refer' }
-      : null,
-    count: items.length,
-    done: items.filter((it) => it.done).length,
-    estimatedMinutes: session.estimatedMinutes,
-    progress,
-    items,
-    detail: {
-      stage: program.stage,
-      goal: REHAB_STAGES[program.stage].goal,
-      notes: [...rehabNotes(program.area, program.condition), ...session.notes],
-      avoid: rehabAvoid(program.area, program.condition),
-      gate: { ready: status.gate.ready, checks: status.gate.checks },
-      hasStageTest: stageTestFor(program.area, program.stage) != null,
-      stageTest: stageTestFor(program.area, program.stage),
-      activities: rehab.activities,
-      ckcFirst: firstCkcRecord(rehab.weeklies),
-      conditionChoices: program.condition ? [] : conditionsFor(program.area).map((key) => ({ key, label: REHAB_CONDITIONS[key].label })),
-      weekly: {
-        allowed: status.weekly.allowed,
-        last: status.weekly.last ? { date: status.weekly.last.date, normalPct: status.weekly.last.normalPct } : null,
-        nextOn: status.weekly.allowed ? null : shiftDateKey(status.weekly.last?.date ?? program.startedOn, WEEKLY_EVERY_DAYS),
-      },
-      throwing: t
-        ? {
-            opened: t.openedOn != null,
-            painFreeBallDays: t.painFreeBallDays,
-            needed: t.needed,
-            hasPlyo: hasPlyoBall(user.ownedEquipment),
-            severity: program.severity,
-            condition: program.condition,
-            daysSinceStart: daysBetween(program.startedOn, dateKey),
-            throws,
-            next: t.openedOn ? throwingNext({ records: throws, severity: program.severity, todayKey: dateKey }) : null,
-            todayKey: dateKey,
-          }
-        : null,
-      weeklyRecent: recent ? { normalPct: recent.normalPct, confidence: recent.confidence } : null,
-    },
   };
 }

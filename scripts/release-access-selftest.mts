@@ -233,7 +233,7 @@ eq(rpcAccessOf('app.loadAppTraining').cap, 'training', '트레이닝 읽기는 t
 eq(rpcAccessOf('app.loadAppNutrition').cap, 'nutrition', '영양 읽기는 잠김');
 eq(rpcAccessOf('notifications.readBellNotifications').cap, 'notifications', '종 읽음 표시는 알림(열림)');
 eq(rpcAccessOf('app-analysis.loadAppAnalysis').cap, 'analysis', '투구량 통계는 투구 3D 가 아니다');
-eq(rpcAccessOf('swing-lab.saveSwingSample').cap, 'swing3d', '스윙 저장 잠김');
+eq(rpcAccessOf('swing-lab.saveSwingSample').cap, 'unclassified', '스윙 저장 동작 삭제');
 eq(rpcAccessOf('app-admin.loadAppAdmin'), { cap: 'admin', perm: 'adminHome' }, '관리 첫 화면');
 eq(rpcAccessOf('app-admin.setAppUserRole'), { cap: 'admin' }, '역할 바꾸기는 대표만');
 /* 외부 영상 접수 관리(2026-11-06) — 대표관리자 업무. 준관리자는 베타가 아니어도 못 쓴다 */
@@ -333,17 +333,14 @@ for (const fn of exportsOf('app/actions/calendar-event.ts')) {
   const declared = ['loadAppCalendarEvent', 'saveAppCalendarEvent', 'loadAppCalendarEventResult'].includes(fn);
   ok(declared ? body.includes("allowFeature('calendar')") : !/allowFeature\(/.test(body), `calendar-event.${fn} calendar 범위만 밝힘`);
 }
-/* 같은 업로드 주소가 투구 · 스윙을 같이 받는다 — sport 로 가르고, 모르는 값은 잠긴 쪽 */
 const upload = readFileSync('app/api/pitch-lab/upload-url/route.ts', 'utf8');
-ok(/allowFeature\(sportParam == null \|\| sportParam === 'pitch' \? 'pitch3d' : 'swing3d'\)/.test(upload), 'upload-url 은 sport 로 가름');
+ok(upload.includes("allowFeature('pitch3d')") && upload.includes('!isLabSport(sport)') && !upload.includes('swing3d'), '투구만 업로드 허용');
 ok(upload.indexOf('allowFeature(') < upload.indexOf('await getCurrentUser()'), 'upload-url 은 사람을 읽기 전에 밝힘');
 
 /* 판 넘기기 자리 — 베타면 맨 앞에서 빠진다(Next 가 병렬 경로를 따로 그려 보내므로 틀이 안 놓는 것만으로는 조회가 돈다) */
 for (const file of [
   'app/(app)/@videos/default.tsx',
   'app/(app)/@videos/videos/page.tsx',
-  'app/(app)/@hitting/default.tsx',
-  'app/(app)/@hitting/hitting/page.tsx',
 ]) {
   const src = readFileSync(file, 'utf8');
   const body = src.slice(src.indexOf('export default async function'));

@@ -57,11 +57,10 @@ async function labFolderFiles(dir: string) {
   }
 }
 
-/**
- * 종목별 폴더 — 투구 `pitch-lab`, 타자 3D 스윙 분석 `swing-lab`(2026-10-21). 아래 함수들의 끝 인자 sport 가 정하고, 안 주면 투구라 예전 그대로다.
- * v2 GPU(작업 · 결과 · 비용 지키기)는 투구만 — 타자 모델은 샘플을 모은 뒤에 만든다.
- */
-const labDir = (sport: LabSport = 'pitch') => (sport === 'hit' ? 'swing-lab' : LAB_DIR);
+const labDir = (sport: LabSport) => {
+  if (sport !== 'pitch') throw new Error('지원하지 않는 분석입니다.');
+  return LAB_DIR;
+};
 const folder = (userId: string, id: string, sport: LabSport = 'pitch') => `${userId}/${labDir(sport)}/${id}`;
 
 /** 올릴 수 있는 영상 자리 — 짝 둘(side · back) + 마커 샘플의 ③ · ④ 카메라(타자 마커 샘플은 앱 · 웹에서 올린다) */
@@ -431,7 +430,6 @@ async function ownerIds(viewer: LabViewer): Promise<string[]> {
 const MARKER_VIEWER_ID = 'e0418384-8334-4c4b-85e3-b042cad362c5';
 export const seesMarkerSamples = (viewer: LabViewer) => viewer.id === MARKER_VIEWER_ID;
 /** 그 종목의 마커 샘플을 보는가 — 타자 마커 샘플은 3D 개발 관리자(대표관리자)끼리 같이 본다 */
-const seesMarkers = (viewer: LabViewer, sport: LabSport) => (sport === 'hit' ? viewer.role === 'ADMIN' : seesMarkerSamples(viewer));
 
 async function isMarkerFolder(uid: string, id: string, sport: LabSport = 'pitch'): Promise<boolean> {
   const raw = (await getJson(`${folder(uid, id, sport)}/meta.json`)) as { kind?: unknown } | null;
@@ -449,7 +447,7 @@ export async function findLabOwner(id: string, viewer: LabViewer, sport: LabSpor
   for (const uid of order) {
     const { data, error } = await videoBucket().list(folder(uid, id, sport), { limit: 1 });
     if (!error && (data ?? []).length > 0) {
-      if (!seesMarkers(viewer, sport) && (await isMarkerFolder(uid, id, sport))) return null;
+      if (!seesMarkerSamples(viewer) && (await isMarkerFolder(uid, id, sport))) return null;
       /* 다른 계정에 넣은 '내 리포트 전용' 사본(meta.personal)은 그 사람만 — 목록에서 빼는 것만으로는 번호를 아는 관리자가 열 수 있었다(2026-10-22 검토) */
       if (uid !== viewer.id && (await isPersonalFolder(uid, id, sport))) return null;
       return uid;
@@ -481,7 +479,7 @@ export async function listLabSamples(viewer: LabViewer, sport: LabSport = 'pitch
       return Promise.all(ids.map((id) => readSample(uid, id, sport)));
     })
   );
-  const samples = per.flat().filter((s) => s.meta?.kind !== 'marker' || seesMarkers(viewer, sport));
+  const samples = per.flat().filter((s) => s.meta?.kind !== 'marker' || seesMarkerSamples(viewer));
   if (options?.playbackUrls !== false) await attachUrls(samples);
   return samples.sort((a, b) => (b.meta?.createdAt ?? '').localeCompare(a.meta?.createdAt ?? ''));
 }

@@ -37,7 +37,7 @@ import { TAB_CHOSEN_EVENT } from '@/components/tab-lens';
  * 셋째 판 — 트레이닝 → 타격(같은 날, docs/designs/hitting-restructure.md). 트레이닝은 투구 · 타격 종목 하단바 안의 하위 화면이다.
  */
 /* 2026-10-21 커뮤니티 판을 걷었다 — 덕아웃 탭은 판이 아니라 덕아웃으로 넘어가는 길(lib/nav.ts DUGOUT_HREF) */
-const TAB_ORDER = ['/today', '/videos', '/hitting'];
+const TAB_ORDER = ['/today', '/videos'];
 const base = (href: string) => href.split('?')[0];
 
 /** 놓았을 때 넘어가는 기준 — 폭의 이만큼 */

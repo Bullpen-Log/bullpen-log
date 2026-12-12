@@ -5,18 +5,15 @@ import type { getCurrentUser } from '@/lib/dal';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { visibleExercises, type CachedExercise } from '@/lib/library-cache';
 import { FALLBACK_REST_SECONDS } from '@/lib/exercise-meta';
-import { ARMCARE_AREAS, ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
-import { buildFocusRoutine, parseAreas } from '@/lib/armcare/coverage';
-import { filterByEquipment } from '@/lib/report/equipment';
-import { prisma } from '@/lib/prisma';
+import { ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
+
+
 import { AFTER_THROWING_TEXT, ARMCARE_KIND_TEXT, pairRoles, routineFits } from '@/lib/armcare/routine';
-import { REHAB_ENABLED, REHAB_STAGES } from '@/lib/armcare/rehab';
 import { loadArmcareToday, notAdvised } from '@/lib/armcare/today';
 import { isRoutineId } from '@/lib/armcare/my-routines';
 import { loadMyRoutine } from '@/lib/armcare/my-routines-store';
 import { toArmcareViews } from '@/app/(app)/training/armcare-views';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
-import type { RehabCheckInitial } from '@/app/(session)/armcare/play/[id]/rehab-check';
 
 /**
  * 루틴 따라하기에 무엇을 띄울지 — 웹 화면(app/(session)/armcare/play/[id]/page.tsx)과 아이폰 앱 화면(app/actions/app-armcare.ts →
@@ -27,8 +24,6 @@ import type { RehabCheckInitial } from '@/app/(session)/armcare/play/[id]/rehab-
  */
 
 export const ARMCARE_BACK = '/training?view=armcare';
-/** 빈 곳 보강(/armcare/play/focus)은 내 팔 지도에서 들어온다 — 끝나면 그리로 */
-const FOCUS_BACK = '/training?view=armcare&tab=guide';
 
 type PlayUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
@@ -39,7 +34,6 @@ export type ArmcarePlay = {
   dateKey: string;
   notice: string | null;
   items: PlayerItem[];
-  rehabCheck: { initial: RehabCheckInitial } | null;
   /** 교체 가능한 오늘 맞춤 루틴의 원래 순서(숨겨진 운동도 포함). */
   replacePlanIds?: string[];
   /**
@@ -64,8 +58,7 @@ function playDay(d: unknown, todayKey: string): string {
 }
 
 /**
- * 루틴 따라하기 — today (그날의 맞춤 루틴), <내 루틴 id>, rehab (오늘 재활 — 재활 2편: 위에 '아프면 바로 멈추세요', 끝에 3문항),
- * focus (빈 곳 보강, ?areas=).
+ * 오늘 루틴 또는 저장한 내 루틴을 재생한다.
  *
  * 목록이 보여 주는 것과 같게 한다 — 같은 운동, 같은 체크, 같은 경고:
  *   맞춤 루틴  숨긴 운동만 뺀다(armcare-section.tsx 와 같다)
@@ -77,23 +70,11 @@ export async function loadArmcarePlay(
   user: PlayUser,
   id: string,
   d: unknown,
-  areasParam: unknown
 ): Promise<({ ok: true } & ArmcarePlay) | { ok: false; to: string; missing?: true }> {
   /* missing — 없는 루틴. 웹은 예전처럼 404, 앱은 암케어 목록으로 */
-  if (id !== 'today' && id !== 'rehab' && id !== 'focus' && !isRoutineId(id))
+  if (id !== 'today' && !isRoutineId(id))
     return { ok: false, to: ARMCARE_BACK, missing: true };
-  const rehabPlay = id === 'rehab';
-  if (rehabPlay && !REHAB_ENABLED) return { ok: false, to: ARMCARE_BACK };
-  /*
-   * 빈 곳 보강 — 내 팔 지도의 '2주째 비어 있어요'에서 고른 부위(?areas=)로 그 자리에서 짠 10분 루틴(2026-10-04,
-   * lib/armcare/coverage.ts). 저장하지 않는다 — 열 때마다 오래 안 한 운동부터 다시 고른다.
-   */
-  const focusPlay = id === 'focus';
-  // 기록이 적다는 이유만으로 추가 보강을 자동 편성하지 않는다.
-  if (focusPlay) return { ok: false, to: FOCUS_BACK };
-  const focusAreas = focusPlay ? parseAreas(areasParam) : [];
-  if (focusPlay && focusAreas.length === 0) return { ok: false, to: FOCUS_BACK };
-  const mine = id !== 'today' && !rehabPlay && !focusPlay;
+  const mine = id !== 'today';
 
   const now = appNow();
   const todayKey = toDateKey(now);
@@ -114,76 +95,9 @@ export async function loadArmcarePlay(
   let title: string;
   let picks: { exerciseId: string; sets: number; note?: string | null; pair?: string }[];
   let notice: string | null = null;
-  /* 그날 이미 체크한 것 — 재활 운동은 카테고리가 여럿이라 따로 읽어 둔 것(lib/armcare/today.ts) */
-  let doneBeforeIds = data.doneToday;
-  let rehabCheck: { initial: RehabCheckInitial } | null = null;
+  const doneBeforeIds = data.doneToday;
 
-  if (rehabPlay) {
-    /*
-     * 재활 — 진행 중인 재활이 없거나 쉬는 날(아직 세션을 안 남긴 날)이면 카드가 그 까닭을 보여 준다. 오늘 이미 남겼으면
-     * 다시 답할 수 있게 연다(3문항을 미리 골라 둔다). 운동은 카테고리와 상관없이 세션에 든 그대로.
-     */
-    const rehab = data.rehab;
-    if (!rehab || (rehab.status.rest && !rehab.status.today))
-      return { ok: false, to: ARMCARE_BACK };
-    title = `오늘 재활 · ${rehab.session.stage}단계 ${REHAB_STAGES[rehab.session.stage].name}`;
-    picks = rehab.session.items.map((it) => ({
-      exerciseId: it.exerciseId,
-      sets: it.sets,
-      note: it.note ?? (it.replaces ? `${it.replaces} 대신` : null),
-    }));
-    notice = '아프면 바로 멈추세요(통증 5 이상).';
-    doneBeforeIds = rehab.doneToday;
-    const saved = rehab.status.today;
-    rehabCheck = {
-      initial: saved
-        ? {
-            leftover: saved.leftover === 1 || saved.leftover === 2 ? saved.leftover : 0,
-            pain: saved.pain,
-            feel:
-              saved.feel === 'sharp' || saved.feel === 'tingle' || saved.feel === 'slip'
-                ? saved.feel
-                : 'muscle',
-          }
-        : null,
-    };
-  } else if (focusPlay) {
-    const armcare = library
-      .filter((ex) => ex.category === ARMCARE_CATEGORY)
-      .map((ex) => ({ ...ex, targetMuscles: ex.targetMuscles ?? [] }));
-    /*
-     * 오래 안 한 것부터 — 최근 45일 기록에서 운동마다 마지막 날(맞춤 루틴과 같은 기간). 그날 기록은 빼고 본다: 따라 하기는
-     * 체크할 때마다 이 화면을 다시 그리는데, 방금 한 운동이 '최근'이 되면 루틴 차례가 도중에 바뀐다.
-     */
-    const recent = await prisma.userExerciseLog.findMany({
-      where: {
-        userId: user.id,
-        completed: true,
-        date: {
-          gte: new Date(`${shiftDateKey(dateKey, -45)}T00:00:00.000Z`),
-          lt: new Date(`${dateKey}T00:00:00.000Z`),
-        },
-        exerciseId: { in: armcare.map((ex) => ex.id) },
-      },
-      orderBy: { date: 'desc' },
-      select: { exerciseId: true, date: true },
-    });
-    const lastDone = new Map<string, string>();
-    for (const log of recent) {
-      if (!lastDone.has(log.exerciseId)) lastDone.set(log.exerciseId, toDateKey(log.date));
-    }
-    const focusItems = buildFocusRoutine({
-      areas: focusAreas,
-      candidates: filterByEquipment(armcare, user.ownedEquipment).pool,
-      lastDone,
-    });
-    if (focusItems.length === 0) return { ok: false, to: FOCUS_BACK };
-    title = `빈 곳 보강 · ${focusAreas
-      .map((key) => ARMCARE_AREAS.find((a) => a.key === key)?.label ?? key)
-      .join(' · ')}`;
-    picks = focusItems.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets }));
-    if (data.decision.kind === 'rest') notice = '오늘 통증을 남기셨어요. 쉬는 걸 권해요.';
-  } else if (!mine) {
+  if (!mine) {
     /* 아직 안 만들었거나 통증인 날 — 루틴 칸이 그 까닭을 보여 준다 */
     if (!data.routine || data.routine.off || data.decision.kind === 'rest') return { ok: false, to: ARMCARE_BACK };
     title = `오늘의 ${ARMCARE_KIND_TEXT[data.routine.kind].label}`;
@@ -198,15 +112,17 @@ export async function loadArmcarePlay(
     /* 내 루틴은 막지 않는다 — 내가 짠 루틴이다. 목록처럼 위에 한 번 알린다 */
     if (data.decision.kind === 'rest') notice = '오늘 통증을 남기셨어요. 쉬는 걸 권해요.';
   }
-  /* 등판 날(아직 안 던짐) — 루틴은 그대로, 던진 뒤에 하라고 한 줄(재활은 제 알림이 있다) */
-  if (!rehabPlay && data.decision.kind !== 'rest' && data.decision.afterThrowing) {
+  /* 등판 날(아직 안 던짐) — 루틴은 그대로, 던진 뒤에 하라고 한 줄 */
+  if (data.decision.kind !== 'rest' && data.decision.afterThrowing) {
     notice = notice ? `${notice} ${AFTER_THROWING_TEXT}` : AFTER_THROWING_TEXT;
   }
 
   const byId = new Map(library.map((ex) => [ex.id, ex]));
+  // 어제의 루틴을 열 때는 오늘 진행 중인 별개 루틴의 부하를 제외하지 않는다.
+  const state = dateKey === todayKey ? current : { ...current, decision: current.creation };
   const usable = picks.filter((p) => {
     const ex = byId.get(p.exerciseId);
-    return ex != null && (!(mine || focusPlay) || ex.category === ARMCARE_CATEGORY) && !notAdvised(current, ex, mine || focusPlay);
+    return ex != null && (!mine || ex.category === ARMCARE_CATEGORY) && !notAdvised(state, ex, mine);
   });
   /* 짝 운동 — 거른 뒤에도 둘이 붙어 남았을 때만 번갈아 한다 */
   const roles = pairRoles(usable);
@@ -218,8 +134,7 @@ export async function loadArmcarePlay(
       sets: p.sets,
       ...(roles[i] ? { pair: roles[i] } : {}),
       doneBefore,
-      /* 재활은 그 단계 규칙으로 골라 몸 상태 표시를 달지 않는다 */
-      unsafe: !doneBefore && !rehabPlay && notAdvised(data, ex, mine || focusPlay),
+      unsafe: !doneBefore && notAdvised(data, ex, mine),
       note: p.note ?? null,
     };
   }));
@@ -227,12 +142,11 @@ export async function loadArmcarePlay(
   return {
     ok: true,
     title,
-    backHref: focusPlay ? FOCUS_BACK : ARMCARE_BACK,
+    backHref: ARMCARE_BACK,
     dateKey,
     notice,
     items,
-    rehabCheck,
-    replacePlanIds: id === 'today' && dateKey === todayKey && data.routine && !data.rehab
+    replacePlanIds: id === 'today' && dateKey === todayKey && data.routine
       ? data.routine.items.map((item) => item.exerciseId)
       : undefined,
     week: data.week,

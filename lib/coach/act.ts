@@ -4,7 +4,7 @@ import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coa
  * 코치가 대신 해 주기(docs/designs/ai-coach-knowledge-memory.md 8절 5단계) — 대화 마디 밑 단추 하나. 순수 파일.
  * - log: 선수가 말한 투구를 투구 기록 초안으로 — 기록 화면(퀵스텝)을 채워 열 뿐 저장은 선수가 그 화면에서 한다.
  *   공 수는 선수가 이번 말에 숫자로 적은 것만(AI 가 지어낸 숫자는 버린다). 강도 · 구속은 싣지 않는다(기록 화면에서 선수가 고른다).
- * - open: 할 일 화면 하나 열기(체크인 · 오늘 운동 · 암케어 · 메커니즘 · 3D 동작 분석 · 구속 측정 — 구속은 COACH_VELOCITY 일 때만).
+ * - open: 할 일 화면 하나 열기(체크인 · 오늘 운동 · 암케어 · 메커니즘 · 3D 동작 분석).
  * AI 가 저장 · 시작하지 않는다 — 선수가 눌러야 열린다.
  */
 export const ACT_LOG_TYPES = ['캐치볼', '불펜', '라이브', '경기'] as const;
@@ -14,24 +14,16 @@ export const ACT_LOG_DAYS_BACK = 6;
 /** 기록 화면의 투구 수 상한과 같다(native/src/pitch/entry-model.ts MAX_PITCH_COUNT) */
 export const ACT_MAX_COUNT = 200;
 
-/**
- * 구속 측정을 코치에 싣나 — 아직 미완성이라 끔(2026-11-20 김민: "우선 빼고 구속측정 기능이 완성되면 그때 넣자").
- * 끄면 구속 기록을 안 읽고(lib/coach/records.ts) · 지시문 · 맥락에서 빠지고(lib/coach/ai-prompt.ts) · '구속 측정' 단추를 안 낸다(옛 대화의 단추도 안 그린다).
- * 다시 넣을 때는 이 값만 true 로.
- */
-export const COACH_VELOCITY = false;
-
-export const OPEN_SCREENS = ['checkin', 'training', 'armcare', 'mechanics', 'lab', 'velocity', 'calendar', 'programs', 'settings'] as const;
+export const OPEN_SCREENS = ['checkin', 'training', 'armcare', 'mechanics', 'lab', 'calendar', 'programs', 'settings'] as const;
 export type OpenScreen = (typeof OPEN_SCREENS)[number];
 /** 지금 단추로 낼 수 있는 화면 */
-const SHOWN_SCREENS: readonly unknown[] = COACH_VELOCITY ? OPEN_SCREENS : OPEN_SCREENS.filter((s) => s !== 'velocity');
+const SHOWN_SCREENS: readonly unknown[] = OPEN_SCREENS;
 export const OPEN_LABEL: Record<OpenScreen, string> = {
   checkin: '오늘 체크인',
   training: '오늘 운동',
   armcare: '암케어',
   mechanics: '메커니즘 드릴',
   lab: '3D 동작 분석',
-  velocity: '구속 측정',
   calendar: '달력',
   programs: '근력 프로그램 고르기',
   settings: '트레이닝 설정',
@@ -49,7 +41,6 @@ export const OPEN_LABELS: Readonly<Record<CoachLocale, Readonly<Record<OpenScree
     armcare: 'Arm care',
     mechanics: 'Mechanics drills',
     lab: '3D motion analysis',
-    velocity: 'Velocity check',
     calendar: 'Calendar',
     programs: 'Choose a strength program',
     settings: 'Training settings',
@@ -60,7 +51,6 @@ export const OPEN_LABELS: Readonly<Record<CoachLocale, Readonly<Record<OpenScree
     armcare: 'アームケア',
     mechanics: 'メカニクスドリル',
     lab: '3D動作分析',
-    velocity: '球速測定',
     calendar: 'カレンダー',
     programs: '筋力プログラムを選ぶ',
     settings: 'トレーニング設定',

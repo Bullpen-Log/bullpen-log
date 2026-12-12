@@ -13,7 +13,6 @@ import {
  *   ② 확인해 볼 증상 — lib/armcare/details.ts 의 signs
  * 를 모으고, 자리와 상관없이 늘
  *   ③ 이런 게 있으면 바로 진료(RED_FLAGS) — 체크 칸 없이 글로만(D4)
- *   ④ 오늘은(levelAdvice) — 정도 1이면 가벼운 통증 루틴, 그 밖은 쉬고 진료
  *   ⑤ 맺음 한 줄(DISCLAIMER)
  * 을 보인다.
  *
@@ -45,25 +44,11 @@ export const RED_FLAGS_LINE = "저림 · 붓기나 멍 · '뚝' 소리 · 힘 �
 export const DISCLAIMER = '이 안내는 참고용이에요. 정확한 진단은 병원에서 받으세요.';
 
 export type PainAdvice = {
-  /** 통증 루틴을 해도 되는 날인가 — 암케어의 결정과 같은 함수(canDoPainRoutine) */
   routine: boolean;
   /** '오늘은' 칸의 글 */
   text: string;
 };
 
-/**
- * '오늘은' — 정도로 가르되, 루틴을 줄지는 암케어와 같은 함수(lib/checkin.ts 의 canDoPainRoutine)로 정한다.
- * 시트는 '가벼운 루틴을 해요'라는데 암케어 탭은 쉬라고 하는 날이 없게.
- *
- *   루틴 되는 날(정도 1 + 자리 + 만 15세 이상)  가벼운 루틴 — 아프면 바로 멈추기
- *   만 15세 미만                                 진료가 먼저(성장판)
- *   정도 3                                       미루지 말고 진료(더 강하게)
- *   정도 2                                       쉬고 진료
- *   정도 1인데 자리를 안 고름                    쉬고, 이어지면 진료
- *   정도를 안 고름                               모르면 쉬는 게 안전 — 이어지면 진료
- *
- * 루틴이 아닌 날의 글에는 모두 '진료'가 들어간다(자가 시험이 본다).
- */
 export function levelAdvice(
   level: number | null,
   { age = null }: { spots?: readonly string[]; age?: number | null } = {}

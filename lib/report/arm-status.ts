@@ -104,10 +104,7 @@ export function armStatusOf(facts: ReportFacts): ArmStatus {
     const r = condition.rehab;
     signals.push({
       level: 'danger',
-      text:
-        r.throwing === 'light'
-          ? `재활 중이에요(${r.label} · ${r.stage}단계). 가벼운 캐치볼만 해요.`
-          : `재활 중이에요(${r.label} · ${r.stage}단계). 재활을 마칠 때까지 던지지 않아요.`,
+      text: `재활 중이에요(${r.label} · ${r.stage}단계). 재활을 마칠 때까지 던지지 않아요.`,
     });
   }
   if (!condition.painToday && condition.painRecently) {

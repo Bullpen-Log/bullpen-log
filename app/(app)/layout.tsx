@@ -30,7 +30,7 @@ import {
   withoutDugoutTabGroups,
 } from '@/lib/nav';
 import { featureLocks } from '@/lib/feature-locks';
-import { countryOf, forCountry, forCountryGroups, hasHitting } from '@/lib/country';
+import { countryOf, forCountry, forCountryGroups } from '@/lib/country';
 import { AppNav } from '@/components/app-shell';
 import { CheckinGate } from '@/components/checkin-gate';
 import { RefreshOnReturn } from '@/components/refresh-on-return';
@@ -74,7 +74,6 @@ export default async function AppLayout({
   modal,
   home,
   videos,
-  hitting,
 }: {
   children: React.ReactNode;
   /** 팝업 자리 — 앱 안에서 날짜 화면으로 가면 여기에 투구 기록 팝업이 뜬다(@modal) */
@@ -86,7 +85,6 @@ export default async function AppLayout({
   home: React.ReactNode;
   videos: React.ReactNode;
   /** 셋째 판 — 트레이닝 → 타격(2026-10-20). 트레이닝은 이제 종목 하단바 안의 하위 화면이다 */
-  hitting: React.ReactNode;
 }) {
   // 이 레이아웃 아래의 모든 페이지는 로그인이 필요하다.
   const user = await requireUser();
@@ -115,9 +113,9 @@ export default async function AppLayout({
   /* 나라(lib/country.ts) — 미국 · 일본은 투수 전용이라 타격 탭 · 메뉴가 빠진다 */
   const country = countryOf(user.country);
   const tabsOf = <T extends { href: string }>(items: T[]) =>
-    forCountry(isNative ? items : withoutDugoutTab(items), country);
+    forCountry(withoutDugoutTab(items), country);
   const groupsOf = <G extends { items: { href: string }[] }>(groups: G[]) =>
-    forCountryGroups(isNative ? groups : withoutDugoutTabGroups(groups), country);
+    forCountryGroups(withoutDugoutTabGroups(groups), country);
   /*
    * 베타면 잠긴 탭 · 메뉴에 잠김 까닭('beta')을 단다 — 앱(웹뷰)에 보내는 것은 앱 껍데기가 회색 + 자물쇠로, 웹 막대 · 메뉴는 흐리게 + 자물쇠로 그린다
    * (2026-11-01 금윤호: "막힌 기능들은 ABS 처럼 자물쇠로"). 주소는 그대로 — 누르면 앱은 껍데기가, 웹은 링크 지킴이가 안내만 한다
@@ -210,7 +208,6 @@ export default async function AppLayout({
         back={back}
         sportBars={{
           pitch: forWeb(SPORT_BARS.pitch),
-          hit: forWeb(SPORT_BARS.hit),
         }}
         nickname={user.nickname}
         avatarUrl={avatarUrl}
@@ -313,8 +310,7 @@ export default async function AppLayout({
                 .find((i) => i.icon === 'radar' && !i.locked) ?? null
             }
             /* 타격이 없는 나라는 판 둘 — 차례(order)도 같이 줄인다 */
-            panels={hasHitting(country) ? [home, videos, hitting] : [home, videos]}
-            order={hasHitting(country) ? undefined : ['/today', '/videos']}
+            panels={[home, videos]}
           >
             <MainTransition>{children}</MainTransition>
           </TabPager>

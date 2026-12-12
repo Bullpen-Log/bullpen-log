@@ -16,19 +16,13 @@ export type AppNutritionStats = Pick<
   | 'hasProfile'
   | 'onboarded'
   | 'targets'
-  | 'weightKg'
-  | 'weightFrom'
   | 'week'
-  | 'weights'
-  | 'plan'
   | 'body'
   | 'todayBody'
 > & { today: string };
 
 /**
  * 아이폰 앱 영양 '목표 · 통계'(native/src/app/nutrition/stats.tsx) — 웹 영양 탭과 같은 그날 자료(lib/nutrition/load.ts loadNutritionDay)에서
- * 통계 열 · 목표 창이 쓰는 칸만. 목표 저장 · 체중 권유 단추는 웹과 같은 서버 동작(nutrition.saveNutritionProfile · saveDietPrefs ·
- * applyWeightStep)을 앱이 바로 부른다. date 가 없거나 틀리거나 오늘 뒤면 오늘. 로그인 · 첫 설정 전이면 { ok: false, to }.
  * /api/rpc/app-nutrition.loadAppNutritionStats 로 부른다.
  */
 export async function loadAppNutritionStats(
@@ -48,11 +42,7 @@ export async function loadAppNutritionStats(
     hasProfile: day.hasProfile,
     onboarded: day.onboarded,
     targets: day.targets,
-    weightKg: day.weightKg,
-    weightFrom: day.weightFrom,
     week: day.week,
-    weights: day.weights,
-    plan: day.plan,
     body: day.body,
     todayBody: day.todayBody,
   };

@@ -12,12 +12,11 @@ import { loadArmcarePlay, type ArmcarePlay } from '@/lib/armcare/play-load';
 export async function loadAppArmcarePlay(
   id: string,
   d: string | null,
-  areas: string | null
 ): Promise<({ ok: true } & ArmcarePlay) | { ok: false; to: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, to: '/login' };
   if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
   if (typeof id !== 'string') return { ok: false, to: '/training?view=armcare' };
-  const play = await loadArmcarePlay(user, id, d, areas);
+  const play = await loadArmcarePlay(user, id, d);
   return play.ok ? play : { ok: false, to: play.to };
 }

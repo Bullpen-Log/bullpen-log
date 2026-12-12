@@ -4,6 +4,7 @@ import {
   BETA_LOCK_TITLE,
   RELEASE_POLICY_VERSION,
   accessAllowsPath,
+  capabilityOfPath,
   type ReleaseAccess,
 } from '@/lib/release-access';
 import { loadJson, saveJson } from '~/lib/store';
@@ -99,7 +100,12 @@ export const useReleaseDecided = () => useSyncExternalStore(subscribe, decidedNo
 export const isBetaView = (a: ReleaseAccess | null = releaseNow()) => !a || a.restricted;
 
 /** 이 앱 주소를 열 수 있나(그리기용 — 서버가 다시 판정한다) */
-export const canOpen = (href: string, a: ReleaseAccess | null = releaseNow()) => accessAllowsPath(a, href, 'native');
+export const canOpen = (href: string, a: ReleaseAccess | null = releaseNow()) => {
+  const { capability } = capabilityOfPath(href, 'native');
+  if (['nutrition', 'dugout', 'hitting', 'swing3d', 'pitchReading'].includes(capability)) return false;
+  if (/^\/(?:my-videos\/share|admin\/dev3d|rehab(?:-[a-z-]+)?|armcare\/(?:play\/)?(?:focus|rehab))(?:[/?#]|$)/.test(href)) return false;
+  return accessAllowsPath(a, href, 'native');
+};
 
 /** 잠긴 기능을 눌렀을 때 — '준비 중인 기능입니다.' 작은 안내 한 번(되풀이 누름은 잇달아 띄우지 않는다). 그 화면으로는 들어가지 않는다 */
 let lastNotice = 0;

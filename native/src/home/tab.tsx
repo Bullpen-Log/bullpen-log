@@ -325,7 +325,7 @@ export function HomeTab({
       detail: mechanics?.detail, action: mechanics?.action ?? '난이도 고르기',
       onPress: () => enter('/training-mechanics', home?.trainingLocked ? '/setup/training' : '/training-mechanics'),
     }, {
-      key: 'armcare', label: '암케어', title: '오늘의 맞춤\n암케어 루틴',
+      key: 'armcare', label: '암케어', title: '오늘의\n암케어 루틴',
       detail: armcare?.detail, action: armcare?.action ?? '루틴 보기',
       onPress: () => enter('/training-armcare', home?.trainingLocked ? '/setup/training' : '/training-armcare'),
     }, {

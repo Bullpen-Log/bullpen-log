@@ -34,17 +34,10 @@ import {
   trainingBurn,
   type BurnItem,
 } from '@/lib/nutrition/burn';
-import { ageBand } from '@/lib/nutrition/age';
+
 import { mfdsEnabled } from '@/lib/nutrition/mfds-key';
 import { mfdsSubCounts } from '@/lib/nutrition/mfds-browse';
 import { throwDayGuide, type ThrowGuide } from '@/lib/nutrition/guide';
-import {
-  INTAKE_DAYS,
-  TREND_DAYS,
-  weightGoal,
-  type WeightGoal,
-  type WeightPoint,
-} from '@/lib/nutrition/weight-goal';
 import { mergeDayWeights } from '@/lib/nutrition/fuel-check';
 import { popularFoods } from '@/lib/nutrition/popular';
 import { COMBO_MAX, comboView, type MealComboView } from '@/lib/nutrition/combos';
@@ -72,7 +65,6 @@ export type DaySummary = {
   target: number;
 };
 
-export type { WeightPoint };
 
 export type NutritionDay = {
   date: string;
@@ -86,19 +78,12 @@ export type NutritionDay = {
   targets: Targets;
   burnItems: BurnItem[];
   entries: MealEntryView[];
-  /** 그날 적은 체중과 어디서 왔나 */
-  weightKg: number | null;
-  weightFrom: 'nutrition' | 'checkin' | null;
   /** 고른 날까지 7일 — 아래 '최근 7일' 그래프 */
   week: DaySummary[];
   /**
    * 위쪽 날짜 띠 — 최근 6주(옛 날 → 오늘, lib/date-strip.ts). 옆으로 굴려 본다. 오늘 뒤의 날은 없다.
    */
   strip: DaySummary[];
-  /** 고른 날까지 56일의 체중 — 그래프와 추세가 읽는다(목표 계산의 체중은 여전히 30일 안에서 고른다) */
-  weights: WeightPoint[];
-  /** 체중 목표 — 흐름과 계획을 견준 결과(lib/nutrition/weight-goal.ts) */
-  plan: WeightGoal;
   /** 최근 먹은 것 — 같은 음식은 한 번만 */
   recent: Food[];
   mine: Food[];
@@ -256,8 +241,6 @@ export async function loadNutritionDay(
 ): Promise<NutritionDay> {
   const weekStart = shiftDateKey(date, -(WEEK_DAYS - 1));
   const weightStart = shiftDateKey(date, -(WEIGHT_DAYS - 1));
-  /* 체중은 추세 창(56일)만큼 읽는다 — 목표 계산의 체중은 그 가운데 최근 30일에서 고른다(아래 recent30) */
-  const trendStart = shiftDateKey(date, -(TREND_DAYS - 1));
   const recentStart = shiftDateKey(date, -RECENT_DAYS);
   /*
    * 날짜 띠(최근 6주를 옆으로 굴리는 한 줄, lib/date-strip.ts — 2026-10-15 사용자 "좌우로 긴 것 스크롤 가능하게")와 7일 그래프를
@@ -273,9 +256,6 @@ export async function loadNutritionDay(
   const stripEnd = stripKeys[stripKeys.length - 1];
   const rangeStart = weekStart < stripStart ? weekStart : stripStart;
   const rangeEnd = date > stripEnd ? date : stripEnd;
-  /* 운동 기록은 식사 확인의 14일까지 — 그날그날의 목표(운동한 만큼 더한 것)를 알아야 '목표만큼 먹었나'를 본다 */
-  const intakeStart = shiftDateKey(date, -INTAKE_DAYS);
-  const burnStart = intakeStart < rangeStart ? intakeStart : rangeStart;
   const userId = user.id;
   /* 던지는 날 가이드는 오늘에만 뜬다 — 지난 날을 볼 때는 그 몫의 체크인을 읽지 않는다 */
   const isToday = date === todayKey;
@@ -303,23 +283,23 @@ export async function loadNutritionDay(
       orderBy: { createdAt: 'asc' },
     }),
     prisma.dailyNutrition.findMany({
-      where: { userId, date: { gte: dbDate(trendStart), lte: dbDate(date) } },
+      where: { userId, date: { gte: dbDate(weightStart), lte: dbDate(date) } },
       select: { date: true, weightKg: true },
     }),
     prisma.dailyCheckin.findMany({
       where: {
         userId,
-        date: { gte: dbDate(trendStart), lte: dbDate(date) },
+        date: { gte: dbDate(weightStart), lte: dbDate(date) },
         bodyWeightKg: { not: null },
       },
       select: { date: true, bodyWeightKg: true },
     }),
     prisma.trainingSession.findMany({
-      where: { userId, date: { gte: dbDate(burnStart), lte: dbDate(rangeEnd) } },
+      where: { userId, date: { gte: dbDate(rangeStart), lte: dbDate(rangeEnd) } },
       select: { id: true, date: true, activeSeconds: true },
     }),
     prisma.pitchLog.findMany({
-      where: { userId, date: { gte: dbDate(burnStart), lte: dbDate(rangeEnd) } },
+      where: { userId, date: { gte: dbDate(rangeStart), lte: dbDate(rangeEnd) } },
       select: {
         date: true,
         sessionType: true,
@@ -399,7 +379,7 @@ export async function loadNutritionDay(
         })
       : null,
     /* 판마다 운동 강도 · 세트 — 판 조회와 같이(판을 기다렸다 읽으면 왕복이 하나 더 쌓였다) */
-    burnMixesInRange(userId, dbDate(burnStart), dbDate(rangeEnd)),
+    burnMixesInRange(userId, dbDate(rangeStart), dbDate(rangeEnd)),
   ]);
 
   const calendar: Record<string, number> = {};
@@ -469,45 +449,6 @@ export async function loadNutritionDay(
   const burnItems = burnByDay.get(date) ?? [];
   const targets = computeTargets(profile, body, totalBurn(burnItems));
 
-  /* ── 체중 목표: 흐름을 계획과 견준다 ── */
-  const intake = Array.from({ length: INTAKE_DAYS }, (_, i) => {
-    const day = shiftDateKey(date, -(i + 1));
-    return {
-      kcal: calendar[day] ?? 0,
-      target: computeTargets(
-        profile,
-        { ...body, age: ageOn(user.birthDate, day) },
-        totalBurn(burnByDay.get(day) ?? [])
-      ).kcal,
-    };
-  });
-  /*
-   * 생일이 지나 나이 칸이 바뀌면(만 13세 · 18세) 속도와 하루 칼로리가 그날부터 달라진다 — 저장은 안 했어도
-   * 계획이 바뀐 것이다. 추세 창 안에 그런 날이 있으면 그날을 계획 시작일로 쳐서, 옛 계획의 체중으로 새 계획을
-   * 판정하지 않는다(생일날 목표가 내려간 선수에게 곧바로 "100 더 줄여 볼까요?"가 뜨던 자리).
-   */
-  let bandSince: string | null = null;
-  for (let i = 1; i < TREND_DAYS; i++) {
-    const day = shiftDateKey(date, -i);
-    if (ageBand(ageOn(user.birthDate, day)) !== ageBand(body.age)) {
-      bandSince = shiftDateKey(day, 1);
-      break;
-    }
-  }
-  const planProfile =
-    bandSince && (!profile.planSince || bandSince > profile.planSince)
-      ? { ...profile, planSince: bandSince }
-      : profile;
-  const plan = weightGoal({
-    date,
-    isToday,
-    hasProfile: profileRow !== null,
-    points: weights,
-    profile: planProfile,
-    targets,
-    age: body.age,
-    intake,
-  });
 
   /* ── 기록 ── */
   const toView = (e: (typeof weekEntries)[number]): MealEntryView => ({
@@ -635,12 +576,8 @@ export async function loadNutritionDay(
     targets,
     burnItems,
     entries,
-    weightKg: today?.kg ?? null,
-    weightFrom: today?.from ?? null,
     week,
     strip,
-    weights,
-    plan,
     recent,
     mine,
     favorites: foodRows

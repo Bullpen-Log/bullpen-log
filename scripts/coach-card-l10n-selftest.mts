@@ -12,7 +12,7 @@
  */
 import { register } from 'node:module';
 import { COACH_LOCALES, type CoachLocale } from '@/lib/coach/locale';
-import { COACH_VELOCITY, OPEN_LABEL, OPEN_SCREENS, ACT_LOG_TYPES, openLabelOf, type OpenScreen } from '@/lib/coach/act';
+import { OPEN_LABEL, OPEN_SCREENS, ACT_LOG_TYPES, openLabelOf, type OpenScreen } from '@/lib/coach/act';
 import { readCards, type CoachCard } from '@/lib/coach/card';
 import { slotLine } from '@/lib/coach/answers';
 import { GOAL_FOCUSES, TRAINING_LEVEL_NAMES } from '@/lib/report/personalize';
@@ -103,8 +103,8 @@ const leafText = (v: unknown): string | null => (typeof v === 'string' ? v : typ
   check('날짜: ko · en · ja', TD.dayText('2026-11-06', 'ko') === '11월 6일(금)' && TD.dayText('2026-11-06', 'en') === 'Fri, Nov 6' && TD.dayText('2026-11-06', 'ja') === '11月6日(金)', ['ko', 'en', 'ja'].map((l) => TD.dayText('2026-11-06', l as CoachLocale)).join(' / '));
   check('날짜: en · ja 일요일 · 해 넘김', TD.dayText('2026-11-08', 'en') === 'Sun, Nov 8' && TD.dayText('2027-01-01', 'ja') === '1月1日(金)');
 
-  const shown = OPEN_SCREENS.filter((s) => COACH_VELOCITY || s !== 'velocity');
-  const OLD_OPEN: Record<OpenScreen, string> = { checkin: '오늘 체크인', training: '오늘 운동', armcare: '암케어', mechanics: '메커니즘 드릴', lab: '3D 동작 분석', velocity: '구속 측정', calendar: '달력', programs: '근력 프로그램 고르기', settings: '트레이닝 설정' };
+  const shown = OPEN_SCREENS;
+  const OLD_OPEN: Record<OpenScreen, string> = { checkin: '오늘 체크인', training: '오늘 운동', armcare: '암케어', mechanics: '메커니즘 드릴', lab: '3D 동작 분석', calendar: '달력', programs: '근력 프로그램 고르기', settings: '트레이닝 설정' };
   check('화면 이름: 옛 표(OPEN_LABEL — 앱이 그대로 읽는다)는 그대로', JSON.stringify(OPEN_LABEL) === JSON.stringify(OLD_OPEN));
   check('화면 이름: openLabelOf ko = 옛 표', OPEN_SCREENS.every((s) => openLabelOf(s, 'ko') === OPEN_LABEL[s]));
   check('화면 이름: en · ja 는 한글 없이 · 화면마다 다르게', (['en', 'ja'] as const).every((l) => OPEN_SCREENS.every((s) => openLabelOf(s, l) && !HANGUL.test(openLabelOf(s, l))) && new Set(OPEN_SCREENS.map((s) => openLabelOf(s, l))).size === OPEN_SCREENS.length));
@@ -181,7 +181,7 @@ const FIXTURES: [string, Make][] = [
   ['goal 정하기(날짜만)', (l) => TD.propose('goal', ctxOf(l), { kind: 'set', what: 'front side', trigger: null, checkOn: '2026-11-06' })],
   ['goal 지우기', (l) => TD.propose('goal', ctxOf(l, true), { kind: 'drop', what: null, trigger: null, checkOn: null })],
   ...ACT_LOG_TYPES.map((type): [string, Make] => [`draft_pitch_log ${type}`, (l) => TD.propose('draft_pitch_log', ctxOf(l), { date: null, type, count: type === '불펜' ? 40 : null })]),
-  ...OPEN_SCREENS.filter((s) => COACH_VELOCITY || s !== 'velocity').map((screen): [string, Make] => [`open_screen ${screen}`, (l) => TD.propose('open_screen', ctxOf(l), { screen })]),
+  ...OPEN_SCREENS.map((screen): [string, Make] => [`open_screen ${screen}`, (l) => TD.propose('open_screen', ctxOf(l), { screen })]),
   ['change_today 가볍게', today({ kind: 'lighter' })],
   ['change_today 양 늘리기', today({ kind: 'harder' })],
   ...GOAL_FOCUSES.map((f): [string, Make] => [`change_today 부위 ${f.key}`, today({ kind: 'focus', focus: f.key })]),

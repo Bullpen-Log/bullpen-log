@@ -1,8 +1,8 @@
 import { ActionButton } from '~/shell/action-button';
-import * as Haptics from 'expo-haptics';
+
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppNutritionStats } from '@/app/actions/app-nutrition';
 import { ageRule } from '@/lib/nutrition/age';
@@ -10,15 +10,15 @@ import { SEASON_PHASES } from '@/lib/nutrition/diet-prefs';
 import { ACTIVITIES, GOAL_KINDS, MACRO_PRESETS, kcalText } from '@/lib/nutrition/meta';
 import { answersOfProfile, periodDate, previewOfProfile, type OnboardingBody } from '@/lib/nutrition/onboarding-answers';
 import { dateText } from '@/lib/nutrition/period';
-import { computeTargets } from '@/lib/nutrition/targets';
-import { STEP_KCAL, goalCopy, planOnSave } from '@/lib/nutrition/weight-goal';
-import { fromWeight, round1, toWeight, type WeightUnit } from '@/lib/units';
-import { Bar, BarButton, LoadState, call, useLoad } from '~/community/parts';
-import { SNOOZE_KEY, isSnoozed, refreshNutritionDays } from '~/nutrition/api';
-import { WeekChart, WeightTrend } from '~/nutrition/stats/charts';
+
+
+import { type WeightUnit } from '@/lib/units';
+import { Bar, BarButton, LoadState, useLoad } from '~/community/parts';
+import { refreshNutritionDays } from '~/nutrition/api';
+import { WeekChart } from '~/nutrition/stats/charts';
 import { GoalSheet, kgText, paceText } from '~/nutrition/stats/goal-sheet';
-import { cacheGet, cacheSet } from '~/lib/store';
-import { SURFACE, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+
+import { SURFACE, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { READABLE } from '~/lib/layout';
 import { WeightForecast } from '~/shell/weight-forecast';
@@ -26,24 +26,9 @@ import { MacroBar } from '~/setup/nutrition-steps';
 import { Press } from '~/shell/press';
 import { useDockBottom } from '~/coach/dock-room';
 
-/**
- * 영양 목표 · 통계(앱 화면) — 웹 영양 탭의 통계 열(app/(app)/nutrition/nutrition-view.tsx: 체중 카드 → 최근 7일 → 내 계획)과 목표 창을 옮겼다.
- * 읽기는 웹과 같은 그날 자료(app-nutrition.loadAppNutritionStats → lib/nutrition/load.ts), 체중 흐름의 글은 같은 goalCopy, 권유 단추는 같은
- * 서버 동작(nutrition.applyWeightStep — 서버가 오늘의 권유를 다시 셈해 같을 때만 저장). 체중 적기는 영양 탭(앱)에 있어 여기는 흐름만.
- * 목표를 바꾸면 영양 탭이 받아 둔 날을 다시 받는다(그날 칸마다 목표가 들어 있다). ?date= 로 그날까지의 통계(없으면 오늘).
- */
 type Load = Awaited<ReturnType<typeof loadAppNutritionStats>>;
 type Stats = Extract<Load, { ok: true }>;
-type Result = { ok: true } | { ok: false; error: string };
 
-
-/* '그대로 둘게요' — 웹은 그 브라우저 localStorage 에 14일, 앱은 받아 둔 값 칸에 같은 꼴('오늘:다음 조정')로(로그아웃하면 지워져 다음 사람에게 안 남는다) */
-
-const STEP_LABEL = {
-  raise: `하루 +${STEP_KCAL}kcal 올리기`,
-  lower: `하루 −${STEP_KCAL}kcal 내리기`,
-  maintain: '유지로 바꾸기',
-} as const;
 
 export default function NutritionStatsScreen() {
   const c = usePalette();
@@ -95,7 +80,6 @@ export default function NutritionStatsScreen() {
             </View>
           ) : null}
 
-          <WeightCard day={data} unit={unit} onOpenGoal={() => setGoalOpen(true)} onChanged={changed} c={c} />
 
           <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <View style={st.cardHead}>
@@ -123,184 +107,6 @@ export default function NutritionStatsScreen() {
           c={c}
         />
       ) : null}
-    </View>
-  );
-}
-
-/**
- * 체중 카드 — 웹 WeightCard 의 흐름 쪽: 숫자 하나 · 문장 하나 · 단추 하나(lib/nutrition/weight-goal.ts goalCopy) + 8주 그래프.
- * 숫자에 색을 입히지 않는다(체중은 성적이 아니다).
- */
-function WeightCard({
-  day,
-  unit,
-  onOpenGoal,
-  onChanged,
-  c,
-}: {
-  day: Stats;
-  unit: WeightUnit;
-  onOpenGoal: () => void;
-  onChanged: () => void;
-  c: Palette;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [snooze, setSnooze] = useState<string | null>(null);
-  useEffect(() => {
-    void cacheGet(SNOOZE_KEY).then((v) => setSnooze(typeof v === 'string' ? v : null));
-  }, []);
-  const writeSnooze = (value: string | null) => {
-    setSnooze(value);
-    void cacheSet(SNOOZE_KEY, value);
-  };
-
-  const t = day.targets;
-  const plan = day.plan;
-  const copy = goalCopy(plan, {
-    goal: t.goal,
-    band: t.ageBand,
-    ageKnown: day.body.age !== null,
-    hasProfile: day.hasProfile,
-    unit,
-    isToday: day.date === day.today,
-  });
-  const snoozed = isSnoozed(snooze, day.today, plan.suggestion?.nextAdjust);
-
-  /* '유지로 바꾸기'를 누르면 하루 목표가 얼마가 되나 — 목표 창과 같은 규칙으로 미리 셈한다(웹과 같다) */
-  const keepProfile = { goal: 'maintain' as const, activity: day.profile.activity, weeklyRateKg: null, kcalTarget: day.profile.kcalTarget };
-  const keepBase =
-    copy.action === 'maintain'
-      ? computeTargets(
-          {
-            ...day.profile,
-            ...keepProfile,
-            targetWeightKg: null,
-            kcalAdjust: planOnSave(day.profile, keepProfile, day.body.age).kcalAdjust,
-          },
-          day.body,
-          0
-        ).base
-      : t.base;
-
-  async function act() {
-    const action = copy.action;
-    if (!action || busy) return;
-    setError(null);
-    setBusy(true);
-    const res =
-      action === 'maintain'
-        ? await call<Result>('nutrition.saveNutritionProfile', { ...keepProfile, proteinPerKg: t.proteinPerKg, targetWeightKg: null })
-        : await call<Result>('nutrition.applyWeightStep', action === 'raise' ? STEP_KCAL : -STEP_KCAL);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onChanged();
-  }
-
-  const hasStatus = copy.label !== null || copy.sentence !== null;
-  const latest = day.weightKg ?? day.weights.at(-1)?.kg ?? null;
-
-  /* 체중 적기 — 웹 WeightCard 처럼 이 카드 맨 위(설정 단위로 적고 저장은 kg). 저장된 값과 같으면 [저장]을 숨긴다 */
-  const shown = (kg: number | null) => (kg === null ? '' : String(round1(toWeight(kg, unit))));
-  const [text, setText] = useState(shown(day.weightKg));
-  const [base, setBase] = useState({ saved: day.weightKg, unit });
-  if (base.saved !== day.weightKg || base.unit !== unit) {
-    setBase({ saved: day.weightKg, unit });
-    setText(shown(day.weightKg));
-  }
-  const parsed = text.trim() === '' ? null : Number(text);
-  const valid = parsed === null || (Number.isFinite(parsed) && parsed > 0);
-  const nextKg = parsed === null ? null : Math.round(fromWeight(parsed, unit) * 10) / 10;
-  const changed = valid && shown(nextKg) !== shown(day.weightKg);
-  async function saveWeightNow() {
-    if (!changed || busy) return;
-    setError(null);
-    setBusy(true);
-    const res = await call<Result>('nutrition.setWeight', day.date, nextKg);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    refreshNutritionDays(day.date);
-    onChanged();
-  }
-
-  return (
-    <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <View style={st.cardHead}>
-        <Text style={[st.cardTitle, { color: c.ink }]}>체중</Text>
-        <Text style={{ color: c.muted, fontSize: 13 }}>
-          {latest !== null ? `${day.weightKg === null ? '최근' : day.date === day.today ? '오늘' : '이날'} ${kgText(latest, unit)}` : ''}
-          {day.weightFrom === 'checkin' ? ' · 체크인에 적은 값' : ''}
-        </Text>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 12, borderWidth: 1, borderColor: c.line, backgroundColor: withAlpha(c.ink, 0.03), paddingHorizontal: 14 }}>
-          <TextInput
-            value={text}
-            onChangeText={(v) => setText(v.replace(/,/g, '.').replace(/[^\d.]/g, ''))}
-            keyboardType="decimal-pad"
-            accessibilityLabel={`체중(${unit})`}
-            placeholder={t.weightKg ? shown(t.weightKg) : '예) 78.5'}
-            placeholderTextColor={withAlpha(c.muted, 0.6)}
-            returnKeyType="done"
-            onSubmitEditing={() => void saveWeightNow()}
-            style={{ flex: 1, height: 44, fontSize: 15, color: c.ink, fontVariant: ['tabular-nums'] }}
-          />
-          <Text style={{ color: c.muted, fontSize: 15 }}>{unit}</Text>
-        </View>
-        {changed ? (
-          <ActionButton label={busy ? '저장 중' : '저장'} onPress={() => void saveWeightNow()} compact busy={busy} />
-        ) : null}
-      </View>
-
-      {hasStatus ? (
-        <View style={{ gap: 6 }}>
-          {copy.label ? <Text style={[st.small, { color: c.muted }]}>{copy.label}</Text> : null}
-          {copy.number ? <Text style={[st.big, { color: c.ink }]}>{copy.number}</Text> : null}
-          {copy.sub ? <Text style={[st.small, { color: c.muted }]}>{copy.sub}</Text> : null}
-          {copy.sentence ? <Text style={{ color: c.ink, fontSize: 15, lineHeight: 22 }}>{copy.sentence}</Text> : null}
-          {copy.note ? <Text style={[st.small, { color: c.muted }]}>{copy.note}</Text> : null}
-          {copy.action ? (
-            snoozed ? (
-              <View style={st.row}>
-                <Text style={[st.small, { color: c.muted }]}>그대로 두기로 했어요.</Text>
-                <Press accessibilityRole="button" onPress={() => writeSnooze(null)} hitSlop={8} style={st.link}>
-                  <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>다시 보기</Text>
-                </Press>
-              </View>
-            ) : (
-              <View style={{ gap: 6, paddingTop: 4 }}>
-                <ActionButton label={busy ? '바꾸는 중' : STEP_LABEL[copy.action]} onPress={() => void act()} busy={busy} />
-                {copy.action === 'maintain' && keepBase !== t.base ? (
-                  <Text style={[st.small, st.center, { color: c.muted }]}>
-                    하루 목표가 {kcalText(t.base)} → {kcalText(keepBase)}kcal로 바뀌어요
-                  </Text>
-                ) : null}
-                {copy.actionNote ? <Text style={[st.small, st.center, { color: c.muted }]}>{copy.actionNote}</Text> : null}
-                <Press
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => {
-                    if (copy.action === 'maintain') onOpenGoal();
-                    else if (plan.suggestion) writeSnooze(`${day.today}:${plan.suggestion.nextAdjust}`);
-                  }}
-                  style={st.ghost}
-                >
-                  <Text style={{ color: c.muted, fontSize: 15, fontWeight: '400' }}>
-                    {copy.action === 'maintain' ? '새 목표 정하기' : '그대로 둘게요'}
-                  </Text>
-                </Press>
-              </View>
-            )
-          ) : null}
-        </View>
-      ) : null}
-      {copy.minor ? <Text style={[st.small, { color: c.muted }]}>{copy.minor}</Text> : null}
-      {error ? <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text> : null}
-
-      <WeightTrend weights={day.weights} unit={unit} trend={plan.trend} targetKg={plan.targetKg} c={c} />
-      {hasStatus ? <Text style={{ color: c.muted, fontSize: 13, lineHeight: 17 }}>{copy.foot}</Text> : null}
     </View>
   );
 }

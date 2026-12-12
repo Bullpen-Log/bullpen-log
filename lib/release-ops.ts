@@ -43,7 +43,6 @@ export const RPC_MODULE_CAPABILITY: Record<string, OpAccess> = {
   abs: { cap: 'abs' },
 
   /* 잠긴 것 */
-  'swing-lab': { cap: 'swing3d' },
   app: { cap: 'records' },
   'app-analysis': { cap: 'analysis' },
   /* 코치(2026-11-01) — /coach 와 같은 능력. 유료 · 나이 · 건강 동의는 서버 동작 안에서 본다 */
@@ -53,7 +52,6 @@ export const RPC_MODULE_CAPABILITY: Record<string, OpAccess> = {
   'coach-notify': { cap: 'analysis' },
   'app-armcare': { cap: 'armcare' },
   armcare: { cap: 'armcare' },
-  rehab: { cap: 'armcare' },
   'app-library': { cap: 'library' },
   favorite: { cap: 'library' },
   'featured-video': { cap: 'pitchLog' },
@@ -77,7 +75,6 @@ export const RPC_MODULE_CAPABILITY: Record<string, OpAccess> = {
   'exercise-note': { cap: 'training' },
   'pitch-setup': { cap: 'pitchLog' },
   'sinker-log': { cap: 'records' },
-  'hitting-log': { cap: 'hitting' },
   'my-videos': { cap: 'myVideos' },
   checkin: { cap: 'checkin' },
   'day-cards': { cap: 'checkin' },

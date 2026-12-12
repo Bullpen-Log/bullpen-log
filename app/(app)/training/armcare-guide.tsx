@@ -177,7 +177,7 @@ function PainNote({ pain, onArea }: { pain: PainLine; onArea: (key: ArmcareAreaK
       </div>
       {pain.level != null && pain.level >= 2 && (
         <p className="text-xs leading-relaxed break-keep text-warn">
-          평소에도 아프면 보강보다 진료가 먼저예요. 아픈 곳은 빈 곳 보강에서 뺐어요.
+          평소에도 아프면 보강보다 진료가 먼저예요.
         </p>
       )}
     </div>

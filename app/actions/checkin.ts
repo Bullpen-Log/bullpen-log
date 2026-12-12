@@ -89,8 +89,6 @@ async function trySaveCheckin(formData: FormData): Promise<CheckinState> {
       condition: String(formData.get('condition') ?? ''),
       sleep: String(formData.get('sleep') ?? ''),
     },
-    /* 하고 싶은 부위는 3판부터 체크인이 묻지 않는다(트레이닝 탭 카드) — 늘 빈 목록 */
-    { raw: [], available: [] }
   );
   if ('error' in checked) return checked;
 
@@ -122,7 +120,6 @@ async function trySaveCheckin(formData: FormData): Promise<CheckinState> {
   );
   /* 어깨 · 팔꿈치가 '통증'이면 정도는 꼭 — 안 고른 날을 '심함'으로 어림하던 것을 없앴다(2026-10-18 사용자: "통증 표시하면 필수로") */
   if (checked.value.shoulder === '통증' || checked.value.elbow === '통증') {
-    /* 아픈 자리도 꼭 — 자리가 없으면 '던질 때만'이어도 가벼운 통증 루틴 대신 쉬기가 나왔다(canDoPainRoutine) */
     if (armPain.armPainSpots.length === 0) return { error: '어깨 · 팔꿈치 어디가 아픈지 골라 주세요.' };
     if (armPain.armPainLevel == null) return { error: '어깨 · 팔꿈치가 얼마나 아픈지 골라 주세요.' };
   }

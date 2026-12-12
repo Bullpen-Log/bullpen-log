@@ -2,20 +2,7 @@ import { FIND_CUES, cycleCue } from '@/lib/pitch-find';
 import { Image } from 'expo-image';
 import { memo, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import {
-  EMPTY_VIDEO_FILTER,
-  MATCH_LABEL,
-  PERIOD_LABEL,
-  filterVideos,
-  recordTypes,
-  type FilteredRow,
-  type LinkedFilter,
-  type MyVideoItem,
-  type PeriodKind,
-  type VideoFilter,
-  type VideoOrder,
-  type VideoSport,
-} from '@/lib/my-videos';
+import { EMPTY_VIDEO_FILTER, MATCH_LABEL, PERIOD_LABEL, filterVideos, recordTypes, type FilteredRow, type LinkedFilter, type MyVideoItem, type PeriodKind, type VideoFilter, type VideoOrder } from '@/lib/my-videos';
 import { CONTROL, RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, type Thumb } from '~/pitch/store';
 import { Segmented } from '~/shell/heading';
@@ -62,7 +49,6 @@ function linesOf(row: FilteredRow, cell: CellState, showWhere: boolean, showDate
     showDate && v.date ? `${Number(v.date.slice(5, 7))}.${Number(v.date.slice(8))}` : null,
     snippet || v.note ? videoCaption(v) : null,
     showWhere && row.where ? MATCH_LABEL[row.where] : null,
-    v.sport === 'hit' ? '타격' : null,
     v.dateSource === 'log' ? '기록 날짜' : null,
     cell.unstarred ? '즐겨찾기 해제됨' : null,
     cell.blocked ?? (cell.failed ? '저장 실패 · 눌러서 다시 보내기' : cell.pending ? '동기화 대기' : cell.missing ? '이 기기에 없음' : null),
@@ -240,17 +226,12 @@ const THUMB_BG = '#1b2b3b';
 /* ───────────────────────── 시트 ───────────────────────── */
 
 const PERIODS: PeriodKind[] = ['all', '7d', 'thisMonth', 'lastMonth', 'custom', 'unknown'];
-const SPORTS: { value: 'all' | VideoSport; label: string }[] = [
-  { value: 'all', label: '전체' },
-  { value: 'pitch', label: '투구' },
-  { value: 'hit', label: '타격' },
-];
 const LINKED: { value: LinkedFilter; label: string }[] = [
   { value: 'any', label: '전체' },
   { value: 'linked', label: '연결됨' },
   { value: 'unlinked', label: '연결 없음' },
 ];
-const SECTIONS = ['sport', 'period', 'linked', 'feeling', 'order'] as const;
+const SECTIONS = ['period', 'linked', 'feeling', 'order'] as const;
 const PAGED_SECTIONS = ['sport', 'period', 'linked', 'feeling', 'cues1', 'cues2', 'order'] as const;
 const ORDERS: { value: VideoOrder; label: string }[] = [
   { value: 'new', label: '최신순' },
@@ -377,8 +358,7 @@ export function FilterSheet({
       {(paged ? [sections[pg]] : sections).map((k) => (
         <View key={k} style={{ gap: 18 }}>
           {k === 'sport' ? (
-            <Section title={paged ? '종목 · 즐겨찾기' : '종목'}>
-              <Segmented options={SPORTS} value={f.sport ?? 'all'} onChange={(v) => setF({ ...f, sport: v === 'all' ? null : v })} label="종목" />
+            <Section title="즐겨찾기">
               {paged ? (
                 <View style={styles.chipWrap}>
                   <Chip on={f.favoriteOnly} label="즐겨찾기만 보기" onPress={() => setF({ ...f, favoriteOnly: !f.favoriteOnly })} />

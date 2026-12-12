@@ -132,8 +132,8 @@ export type NavItem = {
    */
   lockReason?: 'setup' | 'beta';
   /**
-   * 앱 더보기에서 뺀다 — 투구 · 타격 화면 안에서 들어가는 것(2026-10-21 김민: "더보기에 너무 많다 — 구속 측정 · ABS · 3D 는 투구 페이지에서,
-   * 운동 영상 · 드릴은 투구 · 타격 카테고리에서"). 항목은 남긴다 — 앱 투구 탭의 ABS 칸 · 홈에서 쓸어 여는 카메라가 이 목록을 본다.
+   * 앱 더보기에서 뺀다 — 투구 화면 안에서 들어가는 것(2026-10-21 김민: "더보기에 너무 많다 — 구속 측정 · ABS · 3D 는 투구 페이지에서,
+   * 운동 영상 · 드릴은 투구 카테고리에서"). 항목은 남긴다 — 앱 투구 탭의 ABS 칸 · 홈에서 쓸어 여는 카메라가 이 목록을 본다.
    * PC 웹 메뉴는 그대로 보인다(PC 에는 종목 홈이 없다).
    */
   appMoreHidden?: boolean;
@@ -199,7 +199,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [{ href: '/today', label: '홈', icon: 'home' }],
   },
   /*
-   * 덕아웃(커뮤니티)은 하단 탭 둘째(2026-10-21 김민: 홈 · 덕아웃 · 투구 · 타격 · 더보기 — 도크 첫 줄도 이 차례).
+   * 덕아웃(커뮤니티)은 하단 탭 둘째(2026-10-21 김민: 홈 · 덕아웃 · 투구 · 더보기 — 도크 첫 줄도 이 차례).
    * 잠금 없음 — 가입하면 바로 열린다. 고객센터는 아래 '소통'에 남는다.
    */
   {
@@ -210,13 +210,9 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     items: [{ href: '/videos', label: '투구', icon: 'baseball', lock: 'pitch' }],
   },
-  /* 타격 — 하단 탭 넷째(2026-10-20 김민, docs/designs/hitting-restructure.md). 도크 첫 줄이 막대의 넷(홈 · 덕아웃 · 투구 · 타격)이라 투구 바로 뒤 */
-  {
-    items: [{ href: '/hitting', label: '타격', icon: 'bat' }],
-  },
   {
     /*
-     * 트레이닝 홈 — 트레이닝 · 암케어 · 메카닉 앱 카드(lib/training-part.ts). 휴대폰은 투구 · 타격 종목 하단바가 대신한다(2026-10-20) —
+     * 트레이닝 홈 — 트레이닝 · 암케어 · 메카닉 앱 카드(lib/training-part.ts). 휴대폰은 투구 종목 하단바가 대신한다(2026-10-20) —
      * 하단 탭에서 빠져 더보기 · PC 메뉴에만 남는다.
      */
     items: [
@@ -274,13 +270,6 @@ export const NAV_GROUPS: NavGroup[] = [
         label: '3D 동작 분석',
         icon: 'body',
         lock: 'pitch',
-        appMoreHidden: true,
-      },
-      /* 3D 스윙 분석(타자, 베타 2026-10-21) — 타격 탭 안에서 들어간다. 모델을 만들기 전이라 리포트는 '준비 중' */
-      {
-        href: '/hitting/lab',
-        label: '3D 스윙 분석',
-        icon: 'batter',
         appMoreHidden: true,
       },
     ],
@@ -342,15 +331,6 @@ export const NAV_GROUPS: NavGroup[] = [
         adminOnly: true,
         perm: 'shoot',
       },
-      /* 3D 스윙 분석 모델링용 타자 샘플 · 마커 샘플 올리기(2026-10-21, 대표관리자만 — lib/permissions.ts 'dev3d') */
-      {
-        href: '/admin/dev3d',
-        label: '3D 개발 관리자',
-        icon: 'batter',
-        tone: 'armcare',
-        adminOnly: true,
-        perm: 'dev3d',
-      },
       /*
        * 외부 영상 접수(2026-11-06) — 초대 링크로 받은 옆 · 뒤 원본. 3D 개발 관리자 화면은 앱에서 앱 화면으로 넘어가서, 웹 입구를 메뉴에 따로 둔다.
        * 아이콘은 앱(native/src/app/more.tsx)도 아는 이름으로
@@ -397,16 +377,16 @@ export const NAV_GROUPS: NavGroup[] = [
  * 라이브러리는 매일 열지 않으므로 '더보기'로 보낸다.
  */
 /**
- * 종목 하단바(2026-10-20 김민 D1 · E1 · E2, docs/designs/hitting-restructure.md) — 투구 · 타격 화면에 들어가면 하단바가 그 종목 것으로
+ * 종목 하단바(2026-10-20 김민 D1 · E1 · E2, docs/designs/hitting-restructure.md) — 투구 화면에 들어가면 하단바가 그 종목 것으로
  * 바뀐다. 첫 칸 ‹ 는 평소 하단바(홈)로. 칸끼리는 누르기만(판 넘기기 없음 — E2). 주소는 지금 것 그대로(E1), 같이 쓰는 트레이닝은
  * ?sport= 로 어느 바인지 붙인다. 운동 판은 종목과 상관없이 하루 하나(TrainingSession userId · date).
  */
-export type SportKey = 'pitch' | 'hit';
+export type SportKey = 'pitch';
 
 export const SPORT_BACK: NavItem = { href: '/today', label: '뒤로', icon: 'back' };
 
 /**
- * 종목 홈(2026-10-20 김민: "투구 · 타격 각 카테고리에도 홈, 이름은 투구 · 타격") — 홈은 오늘 카드 · 바로가기 · 이번 주 요약,
+ * 종목 홈(2026-10-20 김민: "투구 각 카테고리에도 홈, 이름은 투구") — 홈은 오늘 카드 · 바로가기 · 이번 주 요약,
  * 기록(달력 · 목록)은 ?view=log 로 가른다(같은 판 · 같은 자료). 기록 칸에 lock 을 안 다는 것은 applyLocks 가 홈과 같은 설정 주소로 바꿔
  * key 가 겹치기 때문 — 잠겨 있으면 그 화면이 첫 설정으로 보낸다.
  */
@@ -436,17 +416,6 @@ export const SPORT_BARS: Record<SportKey, NavItem[]> = {
       lock: 'training',
     },
   ],
-  hit: [
-    SPORT_BACK,
-    { href: '/hitting', label: '타격', icon: 'bat' },
-    { href: '/hitting?view=log', label: '기록', icon: 'calendar' },
-    {
-      href: '/training?sport=hit',
-      label: '트레이닝',
-      icon: 'dumbbell',
-      lock: 'training',
-    },
-  ],
 };
 
 /**
@@ -457,7 +426,6 @@ export function sportOf(
   pathname: string,
   params: { get(name: string): string | null }
 ): SportKey | null {
-  if (pathname === '/hitting' || pathname.startsWith('/hitting/')) return 'hit';
   if (
     pathname === '/videos' ||
     pathname.startsWith('/videos/') ||
@@ -468,8 +436,7 @@ export function sportOf(
     const view = params.get('view');
     if (view === 'home' || view === 'last') return null;
     if (view === 'armcare' || view === 'mechanics') return 'pitch';
-    const sport = params.get('sport');
-    return sport === 'hit' ? 'hit' : 'pitch';
+    return 'pitch';
   }
   if (pathname === SETUP_PATH.training) return 'pitch';
   return null;
@@ -487,7 +454,7 @@ export function sportActiveHref(
     if (sport === 'pitch' && view === 'mechanics') return '/training?view=mechanics';
     return `/training?sport=${sport}`;
   }
-  const home = sport === 'pitch' ? '/videos' : '/hitting';
+  const home = '/videos';
   const log =
     params.get('view') === SPORT_LOG_VIEW || pathname.startsWith('/pitch-log/');
   return log ? `${home}?view=${SPORT_LOG_VIEW}` : home;
@@ -540,7 +507,7 @@ export const NAV_ALSO: Record<string, readonly string[]> = {
   '/today': ['/coach'],
 };
 
-/** 차례 홈 · 덕아웃 · 투구 · 타격 · 더보기(2026-10-21 김민). 트레이닝은 투구 · 타격 종목 하단바 안(아래 SPORT_BARS), 영양은 더보기 */
+/** 차례 홈 · 덕아웃 · 투구 · 더보기(2026-10-21 김민). 트레이닝은 투구 종목 하단바 안(아래 SPORT_BARS), 영양은 더보기 */
 export const MOBILE_TABS: NavItem[] = [
   { href: '/today', label: '홈', icon: 'home' },
   { href: DUGOUT_HREF, label: '덕아웃', icon: 'community' },
@@ -550,7 +517,6 @@ export const MOBILE_TABS: NavItem[] = [
     icon: 'baseball',
     lock: 'pitch',
   },
-  { href: '/hitting', label: '타격', icon: 'bat' },
   { href: MORE_HREF, label: '더보기', icon: 'menu' },
 ];
 

@@ -10,22 +10,19 @@ import {
   LAB_MAX_VIDEO_MB,
   LAB_VIEWS,
   labViewLabel,
-  type LabBat,
   type LabGround,
   type LabHand,
   type LabMeta,
   type LabSport,
   type LabView,
 } from '@/lib/pitch-lab-meta';
-import { swingViewLabel } from '@/lib/swing-lab-meta';
 import { probeLabAsset, uploadLabVideo } from '~/lab/upload';
 import { PICK_ORIGINAL, dropPickerTemp } from '~/pitch/attach';
 import { rpc } from '~/lib/rpc';
 
 /**
- * 옆 · 뒤 영상 짝 고르기 · 검사 · 올리기 — 관리자 샘플 화면(app/lab/samples.tsx · swing/samples.tsx)의 올리기 카드와 사용자 새 분석 흐름(app/lab/new.tsx)이 같이 쓴다.
+ * 옆 · 뒤 영상 짝 고르기 · 검사 · 올리기 — 관리자 샘플 화면(app/lab/samples.tsx)의 올리기 카드와 사용자 새 분석 흐름(app/lab/new.tsx)이 같이 쓴다.
  * 올리기 전 검사 · 짝 검사 · 지문은 웹과 같은 lib(pitch-lab-guard), 서버 saveLabSample 이 한 번 더 본다.
- * sport 'hit' = 3D 스윙 분석(타자, 2026-10-21) — 칸 이름이 정면 · 포수 뒤, 저장은 swing-lab.saveSwingSample, 마커 샘플이면 ③ · ④ 카메라(extras)도 올린다.
  *
  * 2026-10-29 새 분석 화면(한 화면 두 칸): 칸마다 검사 중 · 문제를 따로 쥐고, 칸마다 차례표(token)로 늦게 끝난 검사가 바꾼 · 지운 칸을 덮지 않게 한다.
  * 옆 · 뒤 바꾸기는 파일 · 검사 결과 · 장면 그림을 통째로 맞바꾸고 올릴 곳(샘플 번호)을 새로 잡는다. 올리기는 두 파일의 실제 보낸 바이트를 합쳐 세고,
@@ -52,12 +49,6 @@ export type LabUploadInfo = {
   memo: string | null;
   /** 누구 투구 — 관리자 샘플 목록이 사람별로 묶는다(비면 '기타') */
   subject?: string | null;
-  /** 타자 배트(sport 'hit') */
-  bat?: LabBat;
-  /** 마커 샘플(3D 개발 관리자, sport 'hit') */
-  kind?: 'sample' | 'marker';
-  /** 마커 샘플의 ③ · ④ 카메라(고른 것만) */
-  extras?: Partial<Record<'cam3' | 'cam4', ImagePicker.ImagePickerAsset>>;
 };
 /** 칸 하나의 파일 문제 — blocked 면 촬영 안내로 보내는 줄을 띄운다 */
 export type LabSlotError = { text: string; blocked: boolean };
@@ -85,7 +76,7 @@ async function thumbOf(uri: string): Promise<VideoThumbnail | null> {
 }
 
 export function useLabUpload(hand: LabHand, sport: LabSport = 'pitch') {
-  const viewLabel = (view: LabView) => (sport === 'hit' ? swingViewLabel(view, hand) : labViewLabel(view, hand));
+  const viewLabel = (view: LabView) => labViewLabel(view, hand);
   const [picked, setPicked] = useState<Partial<Record<LabView, LabPicked>>>({});
   const [checkingOf, setCheckingOf] = useState<Partial<Record<LabView, boolean>>>({});
   const [slotError, setSlotError] = useState<Partial<Record<LabView, LabSlotError>>>({});
@@ -253,13 +244,6 @@ export function useLabUpload(hand: LabHand, sport: LabSport = 'pitch') {
         uploaded.current.add(view);
         setSending((s) => ({ ...s, [view]: { sent: s[view]?.total ?? sizeOf(view), total: s[view]?.total ?? sizeOf(view), done: true } }));
       }
-      for (const key of ['cam3', 'cam4'] as const) {
-        const extra = info.extras?.[key];
-        if (extra && !uploaded.current.has(key)) {
-          await uploadLabVideo(id, key, extra, () => undefined, sport);
-          uploaded.current.add(key);
-        }
-      }
       setProgress(null);
       const meta: Omit<LabMeta, 'createdAt'> = {
         /* 늘 두 폰 동시 촬영 · 원본(2026-10-15) — 서버도 다르면 받지 않는다 */
@@ -275,8 +259,7 @@ export function useLabUpload(hand: LabHand, sport: LabSport = 'pitch') {
         sourcePaths: Object.fromEntries(LAB_VIEWS.flatMap((v) => picked[v]?.sourcePath ? [[v, picked[v]!.sourcePath]] : [])),
         ...(info.previousReportId ? { previousReportId: info.previousReportId } : {}),
         ...(info.subject ? { subject: info.subject } : {}),
-        kind: info.kind ?? 'sample',
-        ...(info.bat ? { bat: info.bat } : {}),
+        kind: 'sample',
         files: Object.fromEntries(
           LAB_VIEWS.map((v) => {
             const p = picked[v]!;
@@ -294,7 +277,7 @@ export function useLabUpload(hand: LabHand, sport: LabSport = 'pitch') {
         ),
       };
       if (!current()) return null;
-      const r = await rpc<{ ok: true } | { error: string }>(sport === 'hit' ? 'swing-lab.saveSwingSample' : 'pitch-lab.saveLabSample', { id, meta });
+      const r = await rpc<{ ok: true } | { error: string }>('pitch-lab.saveLabSample', { id, meta });
       if (!current()) return null;
       if ('error' in r) {
         setError(r.error);
@@ -303,7 +286,6 @@ export function useLabUpload(hand: LabHand, sport: LabSport = 'pitch') {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       /* 올렸으니 선택기가 앱 캐시에 복사해 둔 원본은 지운다 */
       LAB_VIEWS.forEach((v) => dropPickerTemp(picked[v]!.asset.uri));
-      Object.values(info.extras ?? {}).forEach((a) => a && dropPickerTemp(a.uri));
       resetTarget();
       setPicked({});
       return id;

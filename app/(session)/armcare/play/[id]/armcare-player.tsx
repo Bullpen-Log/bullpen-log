@@ -35,7 +35,6 @@ import {
 } from '@/app/(app)/training/armcare-media';
 import { useAlarm } from '@/components/use-alarm';
 import { nativeCancelAlarm, nativeScheduleAlarm } from '@/lib/native-bridge';
-import { RehabSessionCheck, type RehabCheckInitial } from './rehab-check';
 import type { ArmcareSwapRequest } from '@/lib/armcare/swap';
 import { ArmcareSwapSheet } from './swap-sheet';
 
@@ -189,7 +188,6 @@ export function ArmcarePlayer({
   notice,
   items: initialItems,
   replacePlanIds,
-  rehabCheck = null,
 }: {
   title: string;
   backHref: string;
@@ -199,11 +197,6 @@ export function ArmcarePlayer({
   notice: string | null;
   items: PlayerItem[];
   replacePlanIds?: string[];
-  /**
-   * 재활 따라하기(/armcare/play/rehab)면 끝에 3문항을 묻는다(재활 2편 — rehab-check.tsx). 이미 남긴 답이 있으면
-   * initial 로 미리 골라 둔다. 맞춤 · 내 루틴은 null.
-   */
-  rehabCheck?: { initial: RehabCheckInitial } | null;
 }) {
   /*
    * 목록은 이 화면에서 확인한 교체만 반영한다. 서버에서 다시 그려질 때(마친 목록을
@@ -271,7 +264,7 @@ export function ArmcarePlayer({
   const flush = useCallback(async () => {
     const outcome = await checkOutbox.drain(
       () => true,
-      (p) => markExerciseDone(p.exerciseId, p.dateKey),
+      (p) => markExerciseDone(p.exerciseId, p.dateKey, p.setsDone),
       (p, res) => {
         const id = checkId(p);
         if ('error' in res) {
@@ -296,11 +289,11 @@ export function ArmcarePlayer({
       const id = it.exercise.id;
       if (!state.done[i] || it.doneBefore || queued.current.has(id)) return;
       queued.current.add(id);
-      checkOutbox.add({ exerciseId: id, dateKey, recordedAt: new Date().toISOString() });
+      checkOutbox.add({ exerciseId: id, dateKey, setsDone: state.sets[i], recordedAt: new Date().toISOString() });
       added = true;
     });
     if (added) void flush();
-  }, [items, state.done, dateKey, flush]);
+  }, [items, state.done, state.sets, dateKey, flush]);
 
   /* 다시 보내는 때 — 신호가 돌아올 때, 앱으로 돌아올 때, 15초마다, 처음 열 때(지난번 것) */
   useEffect(() => {
@@ -434,13 +427,9 @@ export function ArmcarePlayer({
       <Shell {...shell}>
         {/* 재활은 밑에 3문항이 붙어 길어진다 — 가운데 맞춤 대신 위에서부터 굴러가게 */}
         <div
-          className={
-            rehabCheck
-              ? 'flex-1 overflow-y-auto px-5 py-8 text-center'
-              : 'grid flex-1 place-items-center px-6 text-center'
-          }
+          className="grid flex-1 place-items-center px-6 text-center"
         >
-          <div className={rehabCheck ? 'mx-auto max-w-md space-y-4' : 'space-y-4'}>
+          <div className="space-y-4">
             {count > 0 && (
               <span className="finish-pop mx-auto grid h-20 w-20 place-items-center rounded-full bg-sky text-white">
                 <Check className="h-10 w-10" />
@@ -460,13 +449,6 @@ export function ArmcarePlayer({
               {unsaved.length > 0 && unsent === 0 && ' · 기록에 남기는 중…'}
             </p>
             {notSaved}
-            {rehabCheck && count > 0 && (
-              <RehabSessionCheck
-                dateKey={dateKey}
-                settled={unsaved.length === 0}
-                initial={rehabCheck.initial}
-              />
-            )}
             {/*
               앞으로 가는 링크(push)면 기록이 트레이닝 → 암케어 → 따라하기(완료) → 암케어로 쌓여, 암케어의 '‹ 트레이닝'이 뒤로
               가며 이 완료 화면을 다시 띄웠다(2026-10-12 사용자). 뒤로 가거나(앞이 암케어면) 갈아 끼운다(goBack).

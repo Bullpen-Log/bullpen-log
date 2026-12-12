@@ -261,7 +261,7 @@ console.log('\n[4-4] 즐겨찾기 — 연타 · 실패 · 새로고침이 되돌
   await flush();
   check('보내는 사이 바뀐 뜻이 첫 보냄과 같으면 끝', calls.length === 2 && shown.at(-1) === false);
   cur = q.toggle('a', false); // true 보냄
-  cur = q.toggle('a', cur); // false 로 바꿈
+  q.toggle('a', cur); // false 로 바꿈
   calls[2].resolve({ ok: true, revisit: true });
   await flush();
   check('보내는 사이 뜻이 바뀌면 끝난 뒤 마지막 뜻을 한 번 더', calls.length === 4 && calls[3].want === false);
@@ -287,9 +287,10 @@ check(`${FEEL_NOTE_MAX}자에서 자른다(한글 기준)`, [...(cleanFeelNote('
 console.log('\n[5-2] 영상만 저장 — 폰이 보낸 칸 다듬기');
 {
   const ok = (raw: unknown) => checkNewVideo(raw, U, '2026-10-26');
-  const base = { clientId: 'abcd1234-ef', path: phone(1), sport: 'hit', origin: 'camera', capturedDate: '2026-10-25', capturedSource: 'camera', feelNote: '  좋았다 ' };
+  const base = { clientId: 'abcd1234-ef', path: phone(1), sport: 'pitch', origin: 'camera', capturedDate: '2026-10-25', capturedSource: 'camera', feelNote: '  좋았다 ' };
   const good = ok(base);
-  check('맞는 칸은 그대로', 'value' in good && good.value.sport === 'hit' && good.value.capturedDate === '2026-10-25' && good.value.feelNote === '좋았다' && good.value.capturedSource === 'camera');
+  check('맞는 칸은 그대로', 'value' in good && good.value.sport === 'pitch' && good.value.capturedDate === '2026-10-25' && good.value.feelNote === '좋았다' && good.value.capturedSource === 'camera');
+  check('타격 영상 신규 등록 불가', 'error' in checkNewVideo({ ...base, sport: 'hit' }, U, '2026-10-30'));
   check('남의 폴더 경로는 막는다', 'error' in ok({ ...base, path: `u2/local-1234` }));
   check('.. · 3D 샘플 폴더는 막는다', 'error' in ok({ ...base, path: `${U}/../x` }) && 'error' in ok({ ...base, path: `${U}/pitch-lab/1/a.mov` }));
   check('번호가 없거나 이상하면 막는다', 'error' in ok({ ...base, clientId: '' }) && 'error' in ok({ ...base, clientId: 'a b' }));

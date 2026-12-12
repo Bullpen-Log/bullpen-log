@@ -5,12 +5,9 @@ import { appNow } from '@/lib/clock';
 import { prisma } from '@/lib/prisma';
 import { buildTrainingLoad, type TrainingLoad } from '@/lib/training-load';
 import { estimateTrainingDailyLoad } from '@/lib/baseline';
-import { ACWR_ZONES, toDateKey } from '@/lib/pitch-stats';
-import { ARM_CARE_CATEGORY } from '@/lib/training-volume';
-import { isRehabCheck } from '@/lib/armcare/rehab';
+import { ACWR_ZONES } from '@/lib/pitch-stats';
 import type { ReportFacts } from '@/lib/report/facts';
 import { loadAskReasons } from '@/lib/report/load-ask';
-import { loadRehabPeriods } from '@/lib/armcare/rehab-store';
 
 /**
  * 운동 부하 지수.
@@ -59,7 +56,7 @@ export async function trainingLoad(
   const since = new Date(today);
   since.setDate(since.getDate() - LOOKBACK_DAYS);
 
-  const [all, notes, rehab] = await Promise.all([
+  const [all, notes] = await Promise.all([
     prisma.userExerciseLog.findMany({
       where: { userId, completed: true, date: { gte: since } },
       select: {
@@ -88,12 +85,7 @@ export async function trainingLoad(
       where: { userId, date: { gte: since } },
       select: { date: true, intensity: true },
     }),
-    loadRehabPeriods(userId, toDateKey(since)),
   ]);
-  /*
-   * 재활(재활 2편)에서 한 체크 중 암케어가 아닌 것(모빌리티 스트레칭 · 파워 메디신볼 던지기 · 상체 스트렝스 컬)은 뺀다 —
-   * 암케어를 부하에서 빼는 것과 같은 까닭(lib/training-load.ts). 재활의 암케어 운동은 그대로 두어 암케어 세트로 센다.
-   */
   /*
    * EX-LOAD01 — 무게 배수(평소보다 무겁게 들었나)는 견줄 수 있는 무게만으로(lib/workout/load/server.ts logViewReader). 맨몸 운동에
    * 옛 앱이 보낸 kg · 판이 없는 날의 확인 전 kg · 기구 정체 없는 케이블 설정값은 배수에 안 들어간다(세트 수는 그대로 센다).
@@ -107,11 +99,7 @@ export async function trainingLoad(
    */
   /* 열쇠가 다른 줄은 다른 '운동'으로 본다 — buildTrainingLoad 는 exerciseId 를 평소 무게 묶음 열쇠로만 쓴다(부위 · 세트는 exercise 칸) */
   const { rows: logs, compared, withheld } = compatibleLoadRows(
-    all.filter(
-      (l) =>
-        l.exercise.category === ARM_CARE_CATEGORY ||
-        !isRehabCheck(l.exercise.title, toDateKey(l.date), rehab)
-    ),
+    all,
     viewOf
   );
 

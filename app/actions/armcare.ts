@@ -17,7 +17,7 @@ import { equipmentLabel, similarExercises } from '@/lib/workout/swap';
 import { armcarePlayerItems } from '@/lib/armcare/play-load';
 import { armcareSwapPosition, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
-import { armcareBlock, armcareMinutes, type ArmcareChoice, type ArmcareLength } from '@/lib/armcare/routine';
+import { armcareBlock, armcareMinutes, fitsRecoveryBudget, tierIssue, type ArmcareChoice } from '@/lib/armcare/routine';
 import { ARMCARE_AREAS, ARMCARE_CATEGORY, areasOf, primaryArea } from '@/lib/armcare/anatomy';
 import { visibleExercises } from '@/lib/library-cache';
 import {
@@ -28,25 +28,11 @@ import { createRoutineOnce, updateRoutine, type RoutineRefused, type RoutineSave
 import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
 import { runTxOp } from '@/lib/tx-op';
 
-/**
- * 오늘의 암케어를 만든다 — 처음 만들 때와 '다시 만들기'가 같은 동작이다.
- *
- * 운동 일정과 같은 규칙을 지킨다(app/actions/training-setup.ts).
- *   - 오늘 체크인이 있어야 만든다. 몸 상태를 모른 채 짜면 통증이 있어도 못 멈춘다.
- *   - 통증인 날은 만들지 않는다. 화면이 쉬라고 말한다.
- *
- * 다시 만들면 순서를 섞는 씨앗에 지금 목록을 넣는다. 날짜만 씨앗으로 쓰면 같은
- * 날에는 몇 번을 눌러도 똑같은 루틴이 나와, 누른 보람이 없다.
- *
- * choice(2026-11-24) — 권한 것 대신 고른 것. 권한 것보다 가벼운 쪽만 받는다(armcareChoices). 안 주면 권한 대로(옛 화면 · 옛 앱).
- * 'off' 는 쉬는 날로 남긴다(루틴 없음 — 다시 고르면 바뀐다).
- * length(2026-11-24) — 'quick' 이면 짧게(앞 자리만, lib/armcare/routine.ts QUICK_SLOTS). 안 주면 보통.
- */
 export async function makeArmcareRoutine(
-  input?: { choice?: ArmcareChoice; length?: ArmcareLength } | null
+  input?: { choice?: ArmcareChoice; equipment?: string[]; dateKey?: string } | null
 ): Promise<{ ok: true } | { error: string }> {
   const user = await requireUser();
-  /* 검사 · 계산 · 쓰기는 코치 카드와 같은 것(lib/armcare/routine-op.ts) — 트랜잭션 하나로 쓰고, 화면 다시 그리기는 커밋 뒤 */
+  if (featureLocks(user).training) return { error: '트레이닝 설정을 먼저 마쳐 주세요.' };
   const op = await prepareArmcareRoutine(user, input);
   if ('error' in op) return op;
   return runTxOp(op);
@@ -81,7 +67,7 @@ async function armcareSwapContext(user: ArmcareUser, input: ArmcareSwapRequest, 
 
   const today = await loadArmcareToday(user, now);
   const routine = today.routine;
-  if (!routine || routine.off || today.rehab || !today.hasCheckinToday || today.decision.kind === 'rest') {
+  if (!routine || routine.off || !today.hasCheckinToday || today.decision.kind === 'rest') {
     return { ok: false as const, error: '지금은 오늘 암케어 루틴을 바꿀 수 없어요.' };
   }
   const ids = routine.items.map((item) => item.exerciseId);
@@ -94,17 +80,32 @@ async function armcareSwapContext(user: ArmcareUser, input: ArmcareSwapRequest, 
   const from = today.library.find((ex) => ex.id === input.fromId);
   if (!from) return { ok: false as const, error: '바꿀 수 없는 운동이에요.' };
   const original = routine.items[position.index];
+  // 다시 만들기 전에 마친 운동은 새 구성의 단계 비율에 들어가지 않는다.
+  const carried = new Set(routine.carriedIds ?? []);
+  const remaining = today.library.filter((ex) => ex.id !== from.id && ids.includes(ex.id) && !carried.has(ex.id));
+  // 회복은 누적 반올림 오차 없이 교체 뒤 전체 시간을 계산한다. 완료한 세트와 스트레칭도 포함한다.
+  const totalSets = routine.items.reduce((sum, item) => sum + item.sets, 0);
+  const byId = new Map([...today.library, ...today.mobility].map((ex) => [ex.id, ex]));
+  const otherMinutes = routine.kind === 'recovery' && !position.applied
+    ? routine.items.reduce((sum, item, i) => {
+        if (i === position.index) return sum;
+        const ex = byId.get(item.exerciseId);
+        return ex ? sum + armcareMinutes(ex, item.sets) : Infinity;
+      }, 0)
+    : routine.estimatedMinutes - armcareMinutes(from, original.sets);
   const pool = today.candidates.flatMap((ex) => {
     if (ex.id === input.fromId || today.doneToday.has(ex.id) ||
       (ids.includes(ex.id) && !(position.applied && ex.id === toId)) ||
       notAdvised(today, ex, false) || armcareBlock(ex, routine.kind, today.facts.condition.today)) return [];
+    if (!position.applied && routine.kind === 'recovery' &&
+        !fitsRecoveryBudget(totalSets, otherMinutes + armcareMinutes(ex, original.sets))) return [];
+    if (!position.applied && tierIssue(routine.kind, [...remaining, ex])) return [];
     const areas = areasOf(ex.targetMuscles);
     const sameArea = areas.find((area) => area.key === original.area);
-    if (routine.kind === 'pain' && !sameArea) return [];
     const area = sameArea ?? primaryArea(ex.targetMuscles);
     return area ? [{ ...ex, area, bodyParts: areas.map((known) => known.label), similar: !!sameArea }] : [];
   });
-  return { ok: true as const, today, routine, original, position, from, pool };
+  return { ok: true as const, today, routine, original, position, from, pool, otherMinutes };
 }
 
 /** 트레이닝 교체의 비슷한 운동 정렬을 암케어 부위 기준으로 사용한다. */
@@ -140,7 +141,7 @@ export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId:
   if (typeof input?.toId !== 'string' || !input.toId || input.toId === input.fromId) return { error: '바꿀 운동을 골라 주세요.' };
   const context = await armcareSwapContext(user, input, input.toId);
   if (!context.ok) return { error: context.error };
-  const { today, routine, original, position, from, pool } = context;
+  const { today, routine, original, position, from, pool, otherMinutes } = context;
   const to = pool.find((ex) => ex.id === input.toId);
   if (!to) return { error: '지금 루틴에 넣을 수 없는 운동이에요.' };
 
@@ -152,12 +153,12 @@ export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId:
     index === position.index
       ? { ...entry, exerciseId: to.id, area: to.area.key }
       : pair && pair !== original.exerciseId ? { ...entry, pair } : entry);
-  const estimatedMinutes = Math.max(1, Math.round(
-    routine.estimatedMinutes - armcareMinutes(from, original.sets) + armcareMinutes(to, original.sets)
-  ));
+  const estimatedMinutes = Math.max(1, Math.round(otherMinutes + armcareMinutes(to, original.sets)));
+  const carriedAfterSwap = new Set(routine.carriedIds ?? []);
+  carriedAfterSwap.delete(from.id);
   const result = await prisma.dailyArmcare.updateMany({
     where: { userId: user.id, date: today.midnight, plan: { equals: routine as unknown as Prisma.InputJsonValue } },
-    data: { plan: { ...routine, items, estimatedMinutes } as unknown as Prisma.InputJsonValue },
+    data: { plan: { ...routine, carriedIds: [...carriedAfterSwap], items, estimatedMinutes } as unknown as Prisma.InputJsonValue },
   });
   if (result.count === 0) return { error: ROUTINE_CHANGED };
   revalidatePath('/training');
