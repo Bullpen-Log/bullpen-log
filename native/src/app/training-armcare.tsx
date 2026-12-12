@@ -133,7 +133,7 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
         <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
           {data.routines.map((r, i) => (
             <View key={r.id} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null}>
-              <RoutineRow routine={r} dateKey={data.dateKey} c={c} />
+              <RoutineRow routine={r} dateKey={data.dateKey} onDeleted={() => void reload()} c={c} />
             </View>
           ))}
           {canAdd ? (

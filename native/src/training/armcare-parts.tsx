@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { AddToRoutine } from '~/armcare/add-to-routine';
 import { useRef, useState, useSyncExternalStore } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { type ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import type { ArmcareExerciseView } from '@/app/(app)/training/armcare-media';
@@ -22,6 +22,8 @@ import { fromApp } from '~/shell/web-nav';
 import { Star } from './fav-button';
 import { AreaChips } from '~/armcare/area-art';
 import { Press } from '~/shell/press';
+import { Icon } from '~/shell/icon';
+import { toast } from '~/shell/toast';
 import { TYPE } from '~/lib/ui';
 
 /**
@@ -265,13 +267,29 @@ export function WeekDots({ week, c }: { week: { key: string; done: boolean }[]; 
 /** 내 루틴 하나 — 이름 · 운동 수 · 오늘 몇 개, 펼치면 체크 목록. ▶ 따라 하기(앱), 연필 고치기(앱 화면 /training/routine/<id>) */
 /**
  * 내 루틴 한 줄(2026-12-09 시안) — 줄을 누르면 고치기, 오른쪽 재생은 따라 하기. 운동 수 · 시간 · 오늘 한 수를 이름 밑 한 줄로.
- * 체크는 따라 하기 화면에서 한다(예전엔 줄을 펴서 목록을 체크했다).
+ * 체크는 따라 하기 화면에서 한다(예전엔 줄을 펴서 목록을 체크했다). 맨 오른쪽 휴지통은 삭제(2026-12-12 김민: 지우기가 고치기 화면 맨 밑에만 있어 못 찾았다).
  */
-export function RoutineRow({ routine: r, dateKey, c }: { routine: AppMyRoutine; dateKey: string; c: Palette }) {
+export function RoutineRow({ routine: r, dateKey, onDeleted, c }: { routine: AppMyRoutine; dateKey: string; onDeleted: () => void; c: Palette }) {
   const intents = useCheckIntents(dateKey);
   const all = r.items.length;
   /* 폰에 담긴 체크도 한 것으로(체크 목록과 같은 셈) */
   const done = r.items.filter((it) => doneWith(it, intents)).length;
+  const busy = useRef(false);
+  const remove = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    const res = await act<{ ok: true }>('armcare.deleteMyArmcareRoutine', r.id);
+    busy.current = false;
+    if ('error' in res) return Alert.alert('지우지 못했어요', res.error);
+    toast('루틴을 지웠어요');
+    onDeleted();
+  };
+  /* 한 번 묻는다 — 시트의 빨간 '삭제'가 확인. 체크한 운동 기록은 남는다 */
+  const askRemove = () =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: r.name, message: '지워도 체크한 운동 기록은 남아요.', options: ['삭제', '취소'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+      (i) => (i === 0 ? void remove() : undefined)
+    );
   return (
     <View style={st.rRow}>
       <Press
@@ -300,6 +318,9 @@ export function RoutineRow({ routine: r, dateKey, c }: { routine: AppMyRoutine; 
           </View>
         </Press>
       ) : null}
+      <Press onPress={askRemove} accessibilityRole="button" accessibilityLabel={`${r.name} 삭제`} style={st.moreHit}>
+        <Icon name="trash2" size={18} color={c.muted} />
+      </Press>
     </View>
   );
 }
@@ -404,6 +425,7 @@ const st = StyleSheet.create({
   rMain: { flex: 1, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   rIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   circleHit: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
+  moreHit: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   todayBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 8 },
 });
