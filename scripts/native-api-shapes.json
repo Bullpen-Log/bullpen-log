@@ -293,6 +293,7 @@
  "pitch-setup.finishPitchSetup": "(fields: [string, string][]) => Promise<{ error: string; field?: string | undefined; ok: false } | { ok: true }>",
  "pitch-setup.loadAppPitchSetup": "() => Promise<{ age: null | number; done: boolean; initial: { mixBullpen: null | string; mixCatch: null | string; mixGame: null | string; throwingHand: null | string }; name: string; ok: true } | { ok: false; to: string }>",
  "plan-edit.addToTodayPlan": "(exerciseId: string) => Promise<{ error: string } | { ok: true }>",
+ "plan-edit.clearTodayPlan": "() => Promise<{ error: string } | { ok: true }>",
  "plan-edit.removeFromTodayPlan": "(exerciseId: string) => Promise<{ error: string } | { ok: true }>",
  "plan-edit.swapInTodayPlan": "(fromId: string, toId: string) => Promise<{ error: string } | { ok: true }>",
  "profile.loadAppProfile": "() => Promise<{ avatarUrl: null | string; birthDate: string; email: string; heightCm: null | number; isAdmin: boolean; nickname: string; ok: true; sex: \"F\" | \"M\" | null; today: string; weightKg: null | number } | { ok: false; to: string }>",

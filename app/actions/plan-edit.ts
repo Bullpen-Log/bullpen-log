@@ -2,6 +2,7 @@
 
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getCurrentUser } from '@/lib/dal';
 import { withSwaps } from '@/lib/report/plan-swaps';
@@ -40,6 +41,26 @@ export async function removeFromTodayPlan(exerciseId: string): Promise<Result> {
   const user = await getCurrentUser();
   if (!user) return { error: '로그인이 필요해요.' };
   return runTxOp({ write: (tx) => removeFromTodayPlanTx(tx, user.id, exerciseId), after: afterPlanEdit });
+}
+
+/**
+ * 만들어 둔 오늘 일정을 지운다(2026-12-12 김민) — 일정만 비우고(트레이닝 탭은 다시 '오늘 뭐 할까요?'), 고른 장비 · 하고 싶은 운동 답은 둔다.
+ * 운동 중(세트를 남긴 열린 판)에는 막는다 — 운동 화면은 시작할 때 얼린 목록을 써서 지워도 운동과 어긋나기만 한다. 이미 한 체크 · 마친 기록은 그대로.
+ */
+export async function clearTodayPlan(): Promise<Result> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  if (!user) return { error: '로그인이 필요해요.' };
+  return runTxOp({
+    write: async (tx) => {
+      const { date, plan, working } = await loadTodayPlan(tx, user.id);
+      if (working) return { error: WORKING_OUT_ERROR };
+      if (!plan) return { error: '오늘 만들어 둔 일정이 없어요.' };
+      await tx.dailyTrainingSetup.update({ where: { userId_date: { userId: user.id, date } }, data: { plan: Prisma.DbNull, generatedAt: null } });
+      return { ok: true as const };
+    },
+    after: afterPlanEdit,
+  });
 }
 
 /**

@@ -287,6 +287,24 @@ export function PlanBody({
       { text: '삭제', style: 'destructive', onPress: () => void remove(r) },
     ]);
 
+  /* 만든 일정 지우기(2026-12-12 김민) — 일정만 비우고 '오늘 뭐 할까요?'로. 운동 중이면 서버가 막는다. 체크해 둔 완료는 남는다 */
+  const clearing = useRef(false);
+  const clearPlan = async () => {
+    if (clearing.current) return;
+    clearing.current = true;
+    setError(null);
+    const res = await act<{ ok: true }>('plan-edit.clearTodayPlan');
+    clearing.current = false;
+    if ('error' in res) return setError(offlineAs(res.error, '지우지 못했어요.'));
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await a.reload();
+  };
+  const confirmClear = () =>
+    Alert.alert('오늘 일정을 삭제할까요?', doneCount > 0 ? '완료 체크는 남아요.' : undefined, [
+      { text: '그대로 두기', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
+    ]);
+
   const [menu, setMenu] = useState<TodayRow | null>(null);
   /* 줄을 누르면 운동 상세 — 운동 영상 목록 · 운동 중과 같은 화면(2026-12-08 김민). 뒤로는 이 화면으로 */
   const openDetail = (r: TodayRow) => router.push({ pathname: '/library/exercise/[id]', params: { id: r.id, from: 'today' } } as Href);
@@ -399,14 +417,25 @@ export function PlanBody({
           </View>
         ) : null}
         {data.resume || data.done || queued.size > 0 ? null : (
-          <Press
-            accessibilityRole="button"
-            onPress={() => setRemake(true)}
-            style={[st.remake, { backgroundColor: withAlpha(c.link, 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha(c.link, 0.25)}` }]}
-          >
-            <Icon name="refresh-cw" size={13} color={c.link} strokeWidth={2.6} />
-            <Text style={[st.remakeText, { color: c.link }]}>다시 만들기</Text>
-          </Press>
+          <View style={st.heroBtns}>
+            <Press
+              accessibilityRole="button"
+              onPress={() => setRemake(true)}
+              style={[st.remake, { backgroundColor: withAlpha(c.link, 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha(c.link, 0.25)}` }]}
+            >
+              <Icon name="refresh-cw" size={13} color={c.link} strokeWidth={2.6} />
+              <Text style={[st.remakeText, { color: c.link }]}>다시 만들기</Text>
+            </Press>
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel="오늘 일정 삭제"
+              onPress={confirmClear}
+              style={[st.remake, { backgroundColor: withAlpha(c.danger, 0.1), boxShadow: `inset 0 0 0 1px ${withAlpha(c.danger, 0.25)}` }]}
+            >
+              <Icon name="trash2" size={13} color={c.danger} strokeWidth={2.6} />
+              <Text style={[st.remakeText, { color: c.danger }]}>삭제</Text>
+            </Press>
+          </View>
         )}
       </View>
       {plan.autoPain || plan.cut || plan.droppedForSafety > 0 ? (
@@ -708,6 +737,7 @@ const st = StyleSheet.create({
   heroBar: { height: 8, borderRadius: 4, overflow: 'hidden' },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  heroBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   remake: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 13, borderRadius: 17 },
   remakeText: { fontSize: 13, fontWeight: '700' },
   section: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4, marginHorizontal: 2 },
