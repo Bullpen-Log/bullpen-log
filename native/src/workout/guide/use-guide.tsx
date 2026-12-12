@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import { AccessibilityInfo, type View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { buildGuidePlan } from '@/lib/workout/guide/plan';
-import { numericInputFor } from '@/lib/workout/guide/intensity';
+import { guideAutoDisplay } from './auto-display';
 import { GUIDE_MESSAGES } from '@/lib/workout/guide/copy';
-import { guideKeyString, type GuideIntensityContext, type GuideItemInput, type GuideItemKey, type GuideMode } from '@/lib/workout/guide/contract';
+import { guideKeyString, type GuideItemInput, type GuideItemKey, type GuideMode } from '@/lib/workout/guide/contract';
 import { rpc } from '~/lib/rpc';
-import { useWeightUnit } from '~/lib/weight-unit';
 import { toast } from '~/shell/toast';
 import { outboxOwner, subscribeOutboxOwner } from '~/workout/outbox';
 import { createGuideGate, type GuideGate } from './gate';
@@ -61,7 +60,7 @@ function dropContinuationsSince(seq: number) {
 }
 export function guideGate(): GuideGate {
   if (!shared) {
-    shared = createGuideGate({ rpc: (action, ...args) => rpc(action, ...args), account: outboxOwner, newId: randomId });
+    shared = createGuideGate({ rpc: (action, ...args) => rpc(action, ...args), account: outboxOwner, newId: randomId, autoDisplay: guideAutoDisplay });
     sharedOwner = outboxOwner();
     /* 계정이 바뀌면(로그아웃 → 다른 계정) 받아 둔 상태 · 진행 중인 요청을 모두 버린다 */
     subscribeOutboxOwner(() => {
@@ -87,9 +86,8 @@ export function useVisitScope(prefix: string): string {
 export type GuideOpen = {
   item: GuideItemInput;
   mode: GuideMode;
-  /** 마지막 단계에 '운동 시작'을 보이나 */
+  /** 목적 아래에 '운동 시작'을 보이나 */
   canStart: boolean;
-  intensity?: GuideIntensityContext | null;
   onStart?: () => void;
   /** 그냥 닫았을 때(시작은 하지 않는다) */
   onClose?: () => void;
@@ -102,9 +100,7 @@ export type GuideOpen = {
 };
 
 export function useGuideHost() {
-  const unit = useWeightUnit();
   const [open, setOpen] = useState<GuideOpen | null>(null);
-  const [manualKg, setManualKg] = useState<number | null>(null);
   const [hideBusy, setHideBusy] = useState(false);
   const [hideError, setHideError] = useState<string | null>(null);
   const hideRequest = useRef<string | null>(null);
@@ -128,14 +124,13 @@ export function useGuideHost() {
   const show = useCallback((o: GuideOpen) => {
     dropClaim();
     claim.current = o.claimId ? { id: o.claimId, shown: false } : null;
-    setManualKg(null);
     setHideBusy(false);
     setHideError(null);
     hideRequest.current = null;
     returnFocus.current = o.opener ?? null;
     setOpen(o);
     /*
-     * 서버가 같은 열쇠의 항목(동작 유형 · 영상)과 강도 정보를 채워 주면 바꿔 쓴다 — 못 받으면 화면 값 그대로. 그새 다른 가이드를 열었거나
+     * 서버가 같은 열쇠의 항목(동작 유형 · 목적) 정보를 채워 주면 바꿔 쓴다 — 못 받으면 화면 값 그대로. 그새 다른 가이드를 열었거나
      * 닫았거나 계정이 바뀌었으면 버린다.
      */
     const seq = ++openSeq.current;
@@ -144,7 +139,7 @@ export function useGuideHost() {
       .loadItem(o.item.key)
       .then((r) => {
         if (!r.ok || !alive.current || openSeq.current !== seq || outboxOwner() !== account) return;
-        setOpen((cur) => (cur && cur.item.key.id === o.item.key.id && cur.item.key.kind === o.item.key.kind ? { ...cur, item: mergeGuideItem(cur.item, r.item), intensity: cur.intensity ?? r.intensity } : cur));
+        setOpen((cur) => (cur && cur.item.key.id === o.item.key.id && cur.item.key.kind === o.item.key.kind ? { ...cur, item: mergeGuideItem(cur.item, r.item) } : cur));
       });
   }, [dropClaim]);
 
@@ -184,10 +179,7 @@ export function useGuideHost() {
     open?.onShown?.();
   }, [open]);
 
-  const ctx = open ? (open.intensity ?? guideGate().intensity()) : null;
-  const plan = useMemo(() => (open ? buildGuidePlan(open.item, ctx, { manualReferenceKg: manualKg, unit }) : null), [open, ctx, manualKg, unit]);
-  /* 숫자 강도의 기준값 칸 — 승인된 정책이 있고 기준값이 필요하거나(없음 · 오래됨 · 잘못 넣음) 준비됐을 때만 연다 */
-  const referenceInput = useMemo(() => (open ? numericInputFor(open.item, ctx, { manualReferenceKg: manualKg, unit }) : null), [open, ctx, manualKg, unit]);
+  const plan = useMemo(() => (open ? buildGuidePlan(open.item) : null), [open]);
   const state = open ? guideGate().stateOf(open.item.key) : null;
   const canHide = !!open && open.mode !== 'preview' && guideGate().storeOf() !== 'unavailable' && !state?.hidden;
 
@@ -233,9 +225,6 @@ export function useGuideHost() {
       onClose={() => finish(open.onClose)}
       onStart={() => finish(open.onStart)}
       onHide={() => void onHide()}
-      referenceInput={referenceInput}
-      unit={unit}
-      onManualReference={setManualKg}
       onShown={onShown}
     />
   ) : null;
