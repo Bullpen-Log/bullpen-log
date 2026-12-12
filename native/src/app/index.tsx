@@ -1,4 +1,5 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSystemTabs } from '~/shell/tab-bar-compact';
 import { contentBarIntent, iconBarOcclusion } from '~/shell/tab-bar-motion';
 import { CoachHeader } from '~/coach/fixed-header';
 import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
@@ -1111,6 +1112,7 @@ export default function SiteScreen() {
   const dockOpen = meOk && !!today && open(COACH_PATH);
   const dockBar = dockOpen && barShown && !inOrg && !showCoach;
   const dockHeld = useDockHeld();
+  const systemTabs = useSystemTabs();
   const dockBarTouch = useDockBarTouchable();
   /*
    * S 는 하단바 오른쪽 끝 옆(2026-12-07 R3) — 하단바가 그만큼 오른쪽을 비운다. 코치를 쓰는 계정이면 탭을 옮겨도 늘 같은 폭(코치 탭에서 하단바가 늘었다
@@ -1300,16 +1302,15 @@ export default function SiteScreen() {
         ) : null
       ) : barShown ? (
         /*
-         * AI 코치 하단 버튼이 하단바를 동그라미로 접었거나 접고 펴는 동안(dockHeld)은 그 층이 같은 그림을 대신 그린다 — 진짜 하단바는 보이지도
-         * VoiceOver 에 읽히지도 않게 둔다(같은 칸이 두 번 잡히지 않게). 누름은 펼치는 0.4초 동안만 받는다(dockBarTouch) — 그 사이 누른 탭이
-         * 그 탭으로 가게(대신 그린 그림과 칸 자리가 같다). 접히는 동안 · 다 접힌 동안은 받지 않는다
+         * UIKit은 실제 하단바를 접고 펼친다. 사용자 정의 하단바만 코치 층이 대신 그린다.
+         * 전환 중 누름과 VoiceOver는 한 층만 담당한다.
          */
         <View
           key="main"
           pointerEvents={dockHeld && !dockBarTouch ? 'none' : 'box-none'}
           accessibilityElementsHidden={dockHeld}
           importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
-          style={[StyleSheet.absoluteFill, dockHeld && styles.held]}
+          style={[StyleSheet.absoluteFill, dockHeld && !systemTabs && styles.held]}
         >
           <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab}
             compact={barCompact} onExpand={() => setBarCompact(false)}

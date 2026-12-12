@@ -93,16 +93,27 @@ export function iconBarOcclusion(insetBottom: number): number {
   return iconBarPaintedBottom(insetBottom) + ICON_BAR.painted + ICON_BAR.occlusionGap;
 }
 
-// UIKit's outer items have extra edge padding. Keep room for the raised right rim
-// (about 18 pt beyond the resting rail), even when Coach is next to the last tab.
-export function systemTabLayout(line: number, count: number, beside: boolean, k: number): IconBarLayout {
+// The lifted UIKit rim extends up to 18pt past the rail. Only make room when it reaches Coach.
+export function systemTabLiftOffset(gap: number, scale: number) {
   'worklet';
-  const full = Math.max(0, line - (beside ? ICON_BAR_RESERVE + 14 : 0));
+  return Math.max(0, 18 * scale + 4 - gap);
+}
+
+export function systemTabLayout(line: number, count: number, beside: boolean, k: number, fold = 0, lift = 0): IconBarLayout {
+  'worklet';
+  const full = Math.max(0, line - (beside ? ICON_BAR_RESERVE : 0));
   const pitch = Math.max(1, full - 30) / Math.max(1, count);
   const compact = Math.min(1, Math.max(ICON_BAR.compact, ICON_BAR.minCell / pitch));
-  const scale = 1 + (compact - 1) * Math.max(0, Math.min(1, k));
+  const scrollScale = 1 + (compact - 1) * Math.max(0, Math.min(1, k));
+  const margin = (full - full * scrollScale) / 2;
+  const inset = beside ? lift * systemTabLiftOffset(ICON_BAR.coachGap + margin, scrollScale) : 0;
+  // Both UIKit and the return touch layer use this painted frame. Folding anchors at the right.
+  // A pure translation clips the opposite rim during a last-tab hold. Limit left travel
+  // to 4pt and absorb the rest uniformly, keeping the right edge clear of Coach.
+  const travel = Math.min(4, inset);
+  const scale = (scrollScale - (inset - travel) / Math.max(1, full)) * (1 - fold);
   return {
-    railLeft: (full - full * scale) / 2,
+    railLeft: margin + full * scrollScale * fold - travel * (1 - fold),
     railWidth: full * scale,
     railHeight: ICON_BAR.painted * scale,
     discLeft: beside ? line - ICON_BAR.painted : line,

@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import Animated, { useAnimatedStyle, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Tabs, type TabsScreenIconIOS } from 'react-native-screens';
 import type { ShellTab } from './tab-bar';
+import { sinkerDockProgress, sinkerTabLift } from './tab-bar-compact';
 import { ICON_BAR, systemTabLayout } from './tab-bar-motion';
 import { userTabIndex } from './system-tab-model';
 
@@ -32,18 +33,38 @@ export function SystemTabBar({ tabs, active, line, beside, compact, gap, light, 
   const last = useRef(0);
   const [base, setBase] = useState(0);
   const count = tabs.length;
+  const { width } = useWindowDimensions();
+  const lift = sinkerTabLift;
+  useEffect(() => () => { lift.set(0); }, [lift]);
+  const nearCoach = useRef(false);
+  const reserveRim = (next: boolean, initial = false) => {
+    if (next === nearCoach.current) return;
+    nearCoach.current = next;
+    // A quick tap should select the tab without shifting the entire rail.
+    const motion = withTiming(next ? 1 : 0, { duration: next ? 105 : 210 });
+    lift.set(next && initial ? withDelay(100, motion) : motion);
+  };
+  const trackRim = ({ nativeEvent }: GestureResponderEvent, initial = false) => {
+    const g = systemTabLayout(line, count, beside, compact.get());
+    const right = (width - line) / 2 + g.railLeft + g.railWidth;
+    reserveRim(beside && nativeEvent.pageX >= right - g.cell - g.pad, initial);
+  };
   const frame = useAnimatedStyle(() => {
-    const g = systemTabLayout(line, count, beside, compact.value);
+    const fold = sinkerDockProgress.value;
+    const g = systemTabLayout(line, count, beside, compact.value, Math.min(0.999, fold), lift.value);
     const full = systemTabLayout(line, count, beside, 0);
     return {
-      left: g.railLeft + (g.railWidth - full.railWidth) / 2,
+      left: g.railLeft - (full.railWidth - g.railWidth) / 2,
       width: full.railWidth,
+      opacity: fold >= 1 ? 0 : 1,
       transform: [{ scale: g.scaleY }],
     };
   });
 
   return (
-    <Animated.View style={[styles.frame, frame]} pointerEvents="box-none">
+    <Animated.View style={[styles.frame, frame]} pointerEvents="box-none"
+      onTouchStart={event => trackRim(event, true)} onTouchMove={trackRim}
+      onTouchEnd={() => reserveRim(false)} onTouchCancel={() => reserveRim(false)}>
       {/* UIKit adds horizontal margins and bottom safe space. Restrict taps without clipping the lifted lens. */}
       <View style={[styles.host, { bottom: -gap }]} collapsable={false}
         hitSlop={{ left: -16, right: -16, top: 0, bottom: -gap }}>
