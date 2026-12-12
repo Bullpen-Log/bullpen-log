@@ -8,6 +8,7 @@
  *
  * 좌표는 창(window) 왼쪽 위 기준 pt.
  */
+import { DOCK } from '~/coach/dock-model';
 import { COACH_COMPACT } from '~/coach/chat-size';
 
 export type Rect = { x: number; y: number; width: number; height: number };
@@ -143,6 +144,19 @@ export const markOnClose = (u: number): number => {
   'worklet';
   return band(u, COACH_SURFACE.markIn[0], COACH_SURFACE.markIn[1]);
 };
+
+/** 하단 버튼과 같은 원본 크기로 그린 뒤, 실제 원의 중심을 기준으로 확대 · 축소한다. */
+export function surfaceMarkStyle(at: Rect | null, closing: boolean, progress: number) {
+  'worklet';
+  if (!at) return { opacity: 0, left: -100, top: -100, transform: [{ scale: 1 }] };
+  const base = DOCK.barHeight;
+  return {
+    opacity: closing ? markOnClose(progress) : markOnOpen(progress),
+    left: at.x + (at.width - base) / 2,
+    top: at.y + (at.height - base) / 2,
+    transform: [{ scale: at.width / base }],
+  };
+}
 
 /** S 가 없을 때 판이 오가는 자리 — 창과 같은 크기로 화면 밑 */
 export const belowScreen = (to: Rect, winHeight: number): Rect => ({ x: to.x, y: winHeight + 8, width: to.width, height: to.height });
