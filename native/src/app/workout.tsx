@@ -755,7 +755,7 @@ function Run({
   /*
    * 첫 운동 가이드(FIRST-EXERCISE-GUIDE r2) — 수행 기록이 없는 운동을 처음 할 때, 그 운동을 하기 전에(세트 · 시계보다 먼저) 가이드를 띄운다.
    *  - 운동 화면을 처음 열 때(일반 · 프로그램 · 이어 하기 · 앱을 막 켬)와 바꿔 넣은 운동: 그 운동이 지금 할 운동이 된 순간 서버에 묻는다(arrive).
-   *    '운동 시작'은 그대로 이어 하기(세트를 남기지 않는다). 처음 연 운동의 가이드를 닫으면 들어온 화면으로(✕ 와 같다), 바꿔 넣은 운동은 그대로.
+   *    '운동 시작'은 그대로 이어 하기(세트를 남기지 않는다). 닫아도 운동 화면 그대로(2026-12-12 김민: 첫 운동에서 ✕ 를 누르면 트레이닝 탭으로 튕겼다).
    *  - 다음 운동 · 목록 · 건너뛰기: 옮기기 전에 묻는다(advance). '운동 시작'이면 옮기고, 닫으면 보던 운동 그대로.
    *  - 세트 완료 · 버티기 시계는 가이드를 띄우지 않는다 — 그 운동의 판정이 아직 오는 중이면 기다렸다(defer) 가이드가 뜨면 하지 않고, 안 뜨면 한 번.
    *  - 이 판에 이미 세트가 있는 운동은 시작한 운동이라 묻지 않는다. 모르면(연결 없음 · 시간 초과) 막지 않는다. 카드마다 묻지 않는다.
@@ -773,26 +773,10 @@ function Run({
     guideAt.current = ex.id;
   });
   const hasSetsFor = (id: string) => sets.some((x) => x.exerciseId === id);
-  /*
-   * 이 화면에 들어온 뒤 첫 도착의 판정이 끝났나 — 끝나기 전의 도착(처음 열기 · 이어 하기 · 가려져 버린 뒤 다시 묻기)의 가이드를 닫으면 들어온
-   * 화면으로(✕ 와 같다). 그 뒤 도착(바꿔 넣기)의 가이드를 닫으면 그 운동 그대로.
-   */
-  const entrySettled = useRef(false);
   useEffect(() => {
-    if (!restored) return;
-    if (hasSetsFor(ex.id)) {
-      entrySettled.current = true;
-      return;
-    }
-    const entry = !entrySettled.current;
+    if (!restored || hasSetsFor(ex.id)) return;
     const here = ex.id;
-    startGuide.arrive(exerciseGuideItem(ex), {
-      isStillValid: () => guideAt.current === here,
-      onCancel: entry ? () => consumeOrgReturn() || leave(TRAINING_HOME_HREF) : undefined,
-      onSettled: () => {
-        entrySettled.current = true;
-      },
-    });
+    startGuide.arrive(exerciseGuideItem(ex), { isStillValid: () => guideAt.current === here });
     // 지금 할 운동이 바뀔 때 · 보던 운동을 되살린 뒤 · 화면이 다시 앞에 올 때만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ex.id, restored, startGuide.focusGen]);

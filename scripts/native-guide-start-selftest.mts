@@ -327,9 +327,9 @@ await kase('연결 확인(생산 소스 읽기 — 화면을 띄우지 않는다
   const m = readFileSync('native/src/app/mechanics.tsx', 'utf8');
   const h = readFileSync('native/src/workout/guide/use-guide.tsx', 'utf8');
   const has = (src: string, re: RegExp, what: string) => assert.ok(re.test(src), what);
-  has(w, /if \(!restored\) return;\s*if \(hasSetsFor\(ex\.id\)\)/, 'workout: 보던 운동을 되살린 뒤 · 세트가 있는 운동은 묻지 않는다');
+  has(w, /if \(!restored \|\| hasSetsFor\(ex\.id\)\) return;/, 'workout: 보던 운동을 되살린 뒤 · 세트가 있는 운동은 묻지 않는다');
   has(w, /\[ex\.id, restored, startGuide\.focusGen\]/, 'workout: 운동이 바뀔 때 · 되살린 뒤 · 돌아올 때 다시 도착');
-  has(w, /onCancel: entry \? \(\) => consumeOrgReturn\(\) \|\| leave\(TRAINING_HOME_HREF\) : undefined/, 'workout: 첫 도착 닫기는 ✕ 와 같은 길');
+  has(w, /startGuide\.arrive\(exerciseGuideItem\(ex\), \{ isStillValid: \(\) => guideAt\.current === here \}\)/, 'workout: 첫 도착 닫기는 운동 화면 그대로(트레이닝으로 나가지 않는다)');
   has(w, /!hasSetsFor\(target\.id\)[\s\S]{0,200}startGuide\.advance\(/, 'workout: 옮기기는 세트가 없는 운동만 묻는다');
   has(w, /const afterGuide = \(act: \(\) => void\) => !hasSetsFor\(ex\.id\) && startGuide\.defer\(/, 'workout: 수행 동작은 미루기만');
   has(w, /if \(!editing && afterGuide\(save\)\) return;/, 'workout: 세트 저장은 판정 뒤로만(가이드를 띄우지 않는다)');
