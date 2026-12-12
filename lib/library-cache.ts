@@ -141,8 +141,9 @@ const exerciseRows = unstable_cache(
      :v81 — 인스타그램 링크 운동 93개에 썸네일(scripts/library-instagram-thumbs-2026-12-11.mjs).
      :v82 — 수행 방법의 공통 문장(정해진 횟수 · 세트 사이 휴식 · 통증이 생기면 중단) 정리(scripts/library-method-generic-lines-2026-12-11.mjs).
      :v83 — 수행 방법이 긴 운동 55개를 3~5단계로 짧게(scripts/library-method-short-2026-12-11.mjs).
-     :v84 — 윈도 줄바꿈으로 빠졌던 40여 개도 같게(scripts/library-method-short-crlf-2026-12-11.mjs). */
-  ['library:exercises:v84'],
+     :v84 — 윈도 줄바꿈으로 빠졌던 40여 개도 같게(scripts/library-method-short-crlf-2026-12-11.mjs).
+     :v85 — 암케어 단계(armcareTier) 칸 · 단계 값 119개 · 부위 칩 29개(scripts/armcare-tier-2026-12-12.mjs). */
+  ['library:exercises:v85'],
   { tags: [LIBRARY_TAG] }
 );
 

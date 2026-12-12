@@ -178,6 +178,16 @@ function ArmcareGuideSheet({ open, onClose, c }: { open: boolean; onClose: () =>
   );
 }
 
+/** 단계 고르는 칸(2026-12-12 김민) — 루틴 종류와 짝: strength 강화 · light 보통 · recovery 회복 */
+const TIERS = [
+  ['strength', '강화'],
+  ['light', '보통'],
+  ['recovery', '회복'],
+] as const;
+const TIER_KEYS = new Set<string>(TIERS.map(([kind]) => kind));
+const TIER_LABEL: Record<string, string> = { strength: '강화 루틴', light: '보통 루틴', recovery: '회복 루틴' };
+const TIER_SWITCH: Record<string, string> = { strength: '강화로 바꾸기', light: '보통으로 바꾸기', recovery: '회복으로 바꾸기' };
+
 /** 오늘 루틴 카드가 보는 루틴 종류 — 루틴 칸이 아니면 null */
 function decisionKindOf(custom: AppArmcareTodayTab['custom']) {
   return custom.kind === 'routine' ? custom.decision.kind : null;
@@ -224,10 +234,17 @@ function TodayCard({
    */
   const rec = custom.kind === 'routine' ? (custom.recommended?.kind ?? custom.decision.kind) : null;
   const current = custom.kind !== 'routine' ? null : custom.off ? 'off' : custom.decision.kind;
-  /* 길이(2026-11-24) — 만든 루틴이 있으면 그 길이, 아직이면 고른 것(만들 때 보낸다). 다시 만들기도 이 길이 그대로 */
-  const [pickedLen, setPickedLen] = useState<'full' | 'quick'>('full');
-  const madeLen = custom.kind === 'routine' && custom.routine ? (custom.routine.length ?? 'full') : null;
-  const len = madeLen ?? pickedLen;
+  /*
+   * 단계(2026-12-12 김민) — [강화 | 보통 | 회복]을 사용자가 고른다(예전 보통 · 짧게 자리). 만들기 전에 고른 것으로 만들고, 만든 뒤에는 ⋯ 에서
+   * 바꾼다. 권한 것보다 센 단계는 고를 수 없다(서버 choices — 옛 서버엔 없어 권한 것만). 길이는 고르지 않는다(늘 보통).
+   */
+  const [picked, setPicked] = useState<string | null>(null);
+  const allowed = new Set<string>([
+    ...(rec ? [rec] : []),
+    ...(current && current !== 'off' ? [current] : []),
+    ...(custom.kind === 'routine' ? (custom.choices ?? []).map((o) => o.choice) : []),
+  ]);
+  const pick = picked && allowed.has(picked) ? picked : current && current !== 'off' ? current : rec;
   const updateRoutine = async (request: () => Promise<{ ok: true } | { error: string }>, failure: string) => {
     if (!ready || updatingRoutine.current) return;
     updatingRoutine.current = true;
@@ -242,15 +259,11 @@ function TodayCard({
       setMaking(false);
     }
   };
-  const make = (choice: string | null = current, length: 'full' | 'quick' = len) => {
-    const payload: { choice?: string; length?: 'quick' } = {};
-    if (choice != null && choice !== rec) payload.choice = choice;
-    if (length === 'quick') payload.length = 'quick';
-    return updateRoutine(
-      () => act<{ ok: true }>('armcare.makeArmcareRoutine', Object.keys(payload).length > 0 ? payload : null),
+  const make = (choice: string | null = current) =>
+    updateRoutine(
+      () => act<{ ok: true }>('armcare.makeArmcareRoutine', choice != null && choice !== rec ? { choice } : null),
       '루틴을 만들지 못했어요.'
     );
-  };
   /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
   const cancel = () => {
     if (!ready || updatingRoutine.current) return;
@@ -353,30 +366,32 @@ function TodayCard({
   );
   const errorLine = error ? <Text style={[s.small, st.errorBox, { color: c.danger, backgroundColor: c.dangerBg }]}>{error}</Text> : null;
   /* 다른 걸 할까요(2026-11-24) — 권한 것보다 가벼운 루틴 · 쉬기, 직접 고른 날엔 '추천대로'. 옛 서버엔 choices 가 없어 안 그린다 */
-  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '가볍게 하기', recovery: '회복하기', off: '오늘은 쉬기' };
-  const choiceLinks: QuietLink[] = ready
-    ? (custom.choices ?? []).map((o) => ({ label: o.recommended ? '추천대로 하기' : (CHOICE_LABEL[o.choice] ?? o.label), onPress: () => void make(o.choice) }))
-    : [];
-  const canLength = ready && decisionKindOf(custom) !== 'pain';
-  /* 보통 · 짧게 — 만들기 전에 고른다(만든 뒤에는 아래 글 단추로 바꾼다). 통증 루틴은 이미 짧아 없다 */
-  const lengthSeg = canLength ? (
+  const CHOICE_LABEL: Record<string, string> = { strength: '강화하기', light: '보통으로 하기', recovery: '회복하기', off: '오늘은 쉬기' };
+  const linkOf = (o: { choice: string; label: string; recommended: boolean }): QuietLink => ({
+    label: o.recommended ? '추천대로 하기' : (CHOICE_LABEL[o.choice] ?? o.label),
+    onPress: () => void make(o.choice),
+  });
+  const choiceLinks: QuietLink[] = ready ? (custom.choices ?? []).map(linkOf) : [];
+  /* 만들기 전 ⋯ — 단계는 위 칸에서 고르니 쉬기 · 추천대로만 */
+  const restLinks: QuietLink[] = ready ? (custom.choices ?? []).filter((o) => !TIER_KEYS.has(o.choice)).map(linkOf) : [];
+  const canPick = ready && decisionKindOf(custom) !== 'pain';
+  /* 강화 · 보통 · 회복 — 만들기 전에 고른다. 통증 루틴 날은 없다(고를 것이 쉬기뿐) */
+  const tierSeg = canPick ? (
     <View style={[st.len, { backgroundColor: withAlpha(c.ink, 0.05) }]} accessibilityRole="radiogroup">
-      {(['full', 'quick'] as const).map((l) => {
-        const on = len === l;
+      {TIERS.map(([kind, name]) => {
+        const on = pick === kind;
+        const ok = allowed.has(kind);
         return (
           <Press
-            key={l}
-            onPress={() => {
-              if (on) return;
-              if (madeLen) void make(current, l);
-              else setPickedLen(l);
-            }}
-            disabled={making}
+            key={kind}
+            onPress={() => setPicked(kind)}
+            disabled={making || on || !ok}
             accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
+            accessibilityLabel={name}
+            accessibilityState={{ checked: on, disabled: !ok }}
             style={[st.lenSeg, on && { backgroundColor: c.raised, boxShadow: c.float }]}
           >
-            <Text style={[st.lenText, { color: on ? c.ink : c.muted }]}>{l === 'full' ? '보통' : '짧게'}</Text>
+            <Text style={[st.lenText, { color: on ? c.ink : ok ? c.muted : withAlpha(c.muted, 0.35) }]}>{name}</Text>
           </Press>
         );
       })}
@@ -396,16 +411,16 @@ function TodayCard({
   if (!routine)
     return shell(
       <>
-        {head('오늘 암케어', decision.label, decision.reason)}
+        {head('오늘 암케어', TIER_LABEL[pick ?? ''] ?? decision.label, pick === decision.kind ? decision.reason : null)}
         {extras}
         {staleLine}
-        {lengthSeg}
-        {/* 가볍게 · 쉬기 · 추천대로는 ⋯ 하나로(2026-12-12 김민 — 만들기 밑 글 단추가 너무 컸다) */}
+        {tierSeg}
+        {/* 단계는 위 칸에서, 쉬기 · 추천대로는 ⋯ 하나로(2026-12-12 김민) */}
         <View style={st.mainRow}>
           <View style={{ flex: 1 }}>
-            <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(rec)} busy={making} disabled={!ready} />
+            <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(pick)} busy={making} disabled={!ready} />
           </View>
-          <MoreButton label="다른 루틴 · 쉬기" items={choiceLinks} disabled={making} />
+          <MoreButton label="쉬기" items={canPick ? restLinks : choiceLinks} disabled={making} />
         </View>
         {errorLine}
       </>
@@ -428,7 +443,9 @@ function TodayCard({
       ? []
       : [
           { label: changed ? '이대로 시작' : '다시 만들기', onPress: changed ? start : () => void make() },
-          ...(canLength && !changed ? [{ label: len === 'full' ? '짧게 바꾸기' : '보통으로 바꾸기', onPress: () => void make(current, len === 'full' ? 'quick' : 'full') }] : []),
+          ...(canPick && !changed
+            ? TIERS.filter(([kind]) => kind !== routine.kind && allowed.has(kind)).map(([kind]) => ({ label: TIER_SWITCH[kind], onPress: () => void make(kind) }))
+            : []),
           ...(done === 0 ? [{ label: '루틴 취소', onPress: cancel, danger: true }] : []),
         ];
 
@@ -465,7 +482,7 @@ function TodayCard({
               <View style={{ flex: 1 }}>
                 <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
               </View>
-              <MoreButton label="다시 만들기 · 길이 · 취소" items={madeLinks} disabled={making} />
+              <MoreButton label="다시 만들기 · 단계 · 취소" items={madeLinks} disabled={making} />
             </View>
           )}
           {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.</Text> : null}

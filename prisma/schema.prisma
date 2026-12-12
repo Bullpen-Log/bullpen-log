@@ -1310,6 +1310,9 @@ model ExerciseVideo {
    * 쓰는 근육이다. 비어 있으면 아직 안 채운 운동이다.
    */
   targetMuscles    String[]               @default([])
+  /// 암케어 단계 — 강화 / 보통 / 회복 (lib/armcare/routine.ts ArmcareTier, 2026-12-12). 맞춤 루틴이 단계마다 운동을 고른다.
+  /// 비어 있으면 강도로 어림한다(암케어가 아닌 운동은 늘 비어 있다).
+  armcareTier      String?
   /**
    * 처방 단위 — 몇 세트를 몇 번(또는 몇 초) 하고 얼마나 쉬는가.
    * 이것이 없으면 "데드버그 하세요"까지만 알려주는 셈이라, 초보~중급자가

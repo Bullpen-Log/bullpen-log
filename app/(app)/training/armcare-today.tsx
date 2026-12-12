@@ -117,23 +117,20 @@ export function ArmcareToday({
   const fits = routine != null && routineFits(routine, decision.kind);
   const current: ArmcareChoice | ArmcareKind =
     routine && fits && routine.recommended != null ? (routine.off ? 'off' : routine.kind) : decision.kind;
-  /* 길이(2026-11-24) — 만든 루틴이 있으면 그 길이, 아직이면 고른 것. 다시 만들기도 이 길이 그대로 */
-  const [pickedLen, setPickedLen] = useState<'full' | 'quick'>('full');
-  const madeLen = routine && !routine.off ? (routine.length ?? 'full') : null;
-  const len = madeLen ?? pickedLen;
-  const make = (choice: ArmcareChoice | ArmcareKind = current, length: 'full' | 'quick' = len) => {
+  /*
+   * 단계(2026-12-12 김민) — [강화 | 보통 | 회복]을 고른다(예전 보통 · 짧게 자리). 만들기 전엔 고른 것으로 만들고, 만든 뒤에 누르면 그 단계로
+   * 다시 짠다(체크한 것은 남는다). 권한 것보다 센 단계는 고를 수 없다(armcareChoices). 길이는 고르지 않는다(늘 보통).
+   */
+  const [picked, setPicked] = useState<ArmcareKind | null>(null);
+  const allowedKinds = new Set<string>([decision.kind, ...armcareChoices(decision.kind)]);
+  const made = routine && !routine.off && fits ? routine.kind : null;
+  const pick: ArmcareChoice | ArmcareKind = made ?? (picked && allowedKinds.has(picked) ? picked : current === 'off' ? decision.kind : current);
+  const make = (choice: ArmcareChoice | ArmcareKind = current) => {
     setError(undefined);
     startMaking(async () => {
       /* 신호가 끊겨 못 보냈으면 알리기만 한다 — 오류가 화면 전체로 번지지 않게(2026-09-27 검토) */
       try {
-        const res = await makeArmcareRoutine(
-          choice === decision.kind && length === 'full'
-            ? null
-            : {
-                ...(choice === decision.kind ? {} : { choice: choice as ArmcareChoice }),
-                ...(length === 'quick' ? { length } : {}),
-              }
-        );
+        const res = await makeArmcareRoutine(choice === decision.kind ? null : { choice: choice as ArmcareChoice });
         if ('error' in res) setError(res.error);
       } catch (err) {
         unstable_rethrow(err);
@@ -151,7 +148,8 @@ export function ArmcareToday({
   const others: { choice: ArmcareChoice | ArmcareKind; label: string }[] = [
     ...(current !== decision.kind ? [{ choice: decision.kind, label: `권한 대로(${suggested.label})` }] : []),
     ...armcareChoices(decision.kind)
-      .filter((c) => c !== current)
+      /* 단계는 단계 칸에서 고른다 — 여기는 쉬기뿐 */
+      .filter((c) => c !== current && c === 'off')
       .map((c) => ({ choice: c, label: c === 'off' ? ARMCARE_OFF_TEXT.label : ARMCARE_KIND_TEXT[c].label })),
   ];
   const choiceRow = others.length > 0 && (
@@ -171,27 +169,33 @@ export function ArmcareToday({
     </div>
   );
 
-  /* 보통 · 짧게 — 만든 뒤에 바꾸면 그 길이로 다시 짠다(체크한 것은 남는다). 통증 루틴은 이미 짧아 없다 */
-  const lengthRow = decision.kind !== 'pain' && (
-    <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="루틴 길이">
-      <span className="text-xs font-semibold text-muted">길이</span>
-      {(['full', 'quick'] as const).map((l) => (
+  /* 강화 · 보통 · 회복 — 통증 루틴 날은 없다 */
+  const tierRow = decision.kind !== 'pain' && (
+    <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="단계">
+      <span className="text-xs font-semibold text-muted">단계</span>
+      {(
+        [
+          ['strength', '강화'],
+          ['light', '보통'],
+          ['recovery', '회복'],
+        ] as const
+      ).map(([kind, name]) => (
         <button
-          key={l}
+          key={kind}
           type="button"
           role="radio"
-          aria-checked={len === l}
-          disabled={making}
+          aria-checked={pick === kind}
+          disabled={making || !allowedKinds.has(kind)}
           onClick={() => {
-            if (len === l) return;
-            if (madeLen) make(current, l);
-            else setPickedLen(l);
+            if (pick === kind) return;
+            if (made) make(kind);
+            else setPicked(kind);
           }}
-          className={`inline-flex min-h-10 items-center rounded-full border px-3 text-xs font-semibold transition-colors disabled:opacity-60 ${
-            len === l ? 'border-sky bg-sky text-white' : 'border-line-strong text-ink hover:border-sky hover:text-sky'
+          className={`inline-flex min-h-10 items-center rounded-full border px-3 text-xs font-semibold transition-colors disabled:opacity-40 ${
+            pick === kind ? 'border-sky bg-sky text-white' : 'border-line-strong text-ink hover:border-sky hover:text-sky'
           }`}
         >
-          {l === 'full' ? '보통' : '짧게'}
+          {name}
         </button>
       ))}
     </div>
@@ -217,10 +221,10 @@ export function ArmcareToday({
           </p>
           {afterThrowing}
           {guide}
-          {lengthRow}
+          {tierRow}
           <Button
             type="button"
-            onClick={() => make(decision.kind)}
+            onClick={() => make(pick)}
             disabled={making}
           >
             {making ? '만드는 중…' : '맞춤 루틴 만들기'}
@@ -312,7 +316,7 @@ export function ArmcareToday({
           )}
           {error && <p className="text-xs text-danger">{error}</p>}
         </div>
-        {!routine.items.every((it) => it.done) && lengthRow}
+        {!routine.items.every((it) => it.done) && tierRow}
         {!routine.items.every((it) => it.done) && choiceRow}
       </section>
 

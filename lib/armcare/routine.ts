@@ -29,8 +29,8 @@ import {
  */
 
 /**
- * 루틴 종류 — 'light'(가벼운 강화)는 2026-11-24 더함: ArmCare 의 Hybrid(근력과 회복 사이의 가벼운 날)를 옮겼다. 강화 자리를 1세트씩,
- * 버티기는 '중간'까지 · 나머지는 '낮음'까지만 넣는다. 날 종류(lib/engine/microcycle.ts)의 'light' 날(내일 등판)에 권한다.
+ * 루틴 종류 — 'light'는 2026-11-24 더함: ArmCare 의 Hybrid(근력과 회복 사이)를 옮겼다. 날 종류(lib/engine/microcycle.ts)의 'light' 날(내일 등판)에 권한다.
+ * 2026-12-12 김민: 사용자가 [강화 | 보통 | 회복]을 고른다 — strength 강화 · light 보통 · recovery 회복. 무엇을 넣는지는 운동마다 적은 단계(ArmcareTier)가 정한다.
  */
 export type ArmcareKind = 'recovery' | 'light' | 'strength' | 'pain';
 
@@ -41,12 +41,28 @@ export type ArmcareKind = 'recovery' | 'light' | 'strength' | 'pain';
 export type ArmcareChoice = 'strength' | 'light' | 'recovery' | 'off';
 
 /**
- * 권한 루틴 말고 고를 수 있는 것 — 한 단계 가벼운 루틴과 쉬기. 통증 루틴 날은 쉬기만, 쉬는 날(rest)은 고를 것이 없다.
+ * 권한 루틴 말고 고를 수 있는 것 — 더 가벼운 루틴과 쉬기. 통증 루틴 날은 쉬기만, 쉬는 날(rest)은 고를 것이 없다.
  */
 export function armcareChoices(kind: ArmcareKind): ArmcareChoice[] {
-  if (kind === 'strength') return ['light', 'off'];
+  if (kind === 'strength') return ['light', 'recovery', 'off'];
   if (kind === 'light') return ['recovery', 'off'];
   return ['off'];
+}
+
+/**
+ * 암케어 단계(2026-12-12 김민) — 운동마다 DB 에 적는다(ExerciseVideo.armcareTier).
+ *   강화  덤벨 · 케이블처럼 부하가 큰 운동      강화 루틴의 몫 — 강화 운동이 모자란 부위는 보통에서 채운다
+ *   보통  그 사이                             보통 루틴은 세 단계를 섞는다(하이브리드)
+ *   회복  가벼운 덤벨 · 밴드 · 버티기 같은 활성화  회복 루틴은 이것만
+ * 안 적힌 운동(새로 넣은 운동 · 숨긴 운동)은 강도로 어림한다 — '높음' 이상 강화, '중간' 보통, '낮음' 이하 회복.
+ */
+export type ArmcareTier = '강화' | '보통' | '회복';
+
+export function armcareTierOf(ex: { armcareTier?: string | null; intensity: string }): ArmcareTier {
+  const tier = ex.armcareTier;
+  if (tier === '강화' || tier === '보통' || tier === '회복') return tier;
+  const level = intensityLevel(ex.intensity);
+  return level >= intensityLevel('높음') ? '강화' : level >= intensityLevel('중간') ? '보통' : '회복';
 }
 
 /**
@@ -197,7 +213,7 @@ export function decideArmcare({
   if (afterThrowing) signals.push('오늘 등판');
   /*
    * 내일 등판(못 박힌 날만 — 짐작한 날은 nextDay 가 null) — 등판 전날 회전근개를 세게 지치게 하지 않는다(2026-11-24, ArmCare 의
-   * '내일 등판이면 무거운 회전근개 운동 없음'). 날 종류(lib/engine/microcycle.ts)도 outingTomorrow 는 'light' 라 가벼운 강화를 권한다.
+   * '내일 등판이면 무거운 회전근개 운동 없음'). 날 종류(lib/engine/microcycle.ts)도 outingTomorrow 는 'light' 라 보통 루틴을 권한다.
    * 회복 까닭이 따로 있으면 회복이 이긴다(아래).
    */
   const tomorrowOuting = state?.outing.nextDay === 1;
@@ -272,7 +288,7 @@ export function decideArmcare({
       ...(afterThrowing ? { afterThrowing: true as const } : {}),
     };
   }
-  if (tomorrowOuting) return { kind: 'light', reason: '내일 등판 → 가벼운 강화' };
+  if (tomorrowOuting) return { kind: 'light', reason: '내일 등판 → 보통 루틴' };
   return {
     kind: 'strength',
     reason:
@@ -317,6 +333,8 @@ export type ArmcareCandidate = {
   /** 이름 — 던진 뒤 어깨 뒤 풀기(isPostThrowMobility)를 알아볼 때만 본다 */
   title?: string;
   intensity: string;
+  /** 암케어 단계(ArmcareTier) — 안 적혔으면 강도로 어림한다(armcareTierOf) */
+  armcareTier?: string | null;
   equipment: string[];
   /** 키우는 근육, 크게 쓰는 차례로 (lib/armcare/anatomy.ts) */
   targetMuscles: string[];
@@ -380,13 +398,29 @@ export type ArmcareRoutine = {
   estimatedMinutes: number;
 };
 
-/** 싱커의 짧은 시작 예시. 근력은 웨이트와 합쳐 조절하고, 매번 모든 부위를 채우지 않는다. */
+/**
+ * 채우는 자리(2026-12-12 김민 '전체적으로 너무 적어 · 부위가 골고루') — 첫 바퀴에 여덟 부위를 하나씩 모두 채우고, 시간이 남으면 투수에게 가장
+ * 중요한 부위(어깨 뒤쪽 · 견갑 · 팔꿈치 안쪽)를 하나씩 더 넣는다. 시간 한도(BUDGET_MINUTES)를 넘는 뒤 자리는 넣지 않는다.
+ */
+const ALL_AREAS: readonly ArmcareAreaKey[] = [
+  'shoulder-back',
+  'scapula',
+  'elbow-inner',
+  'shoulder-front',
+  'elbow-outer',
+  'shoulder-top',
+  'elbow-front',
+  'elbow-back',
+];
 const SLOTS: Record<FixedKind, readonly ArmcareAreaKey[]> = {
-  strength: ['shoulder-back', 'scapula', 'elbow-inner', 'shoulder-front', 'elbow-outer'],
-  recovery: ['scapula', 'shoulder-back', 'elbow-inner'],
-  /* 가벼운 강화 — 강화의 앞 넷을 1세트씩. 팔꿈치 외측은 강화날에만 */
-  light: ['shoulder-back', 'scapula', 'elbow-inner', 'shoulder-front'],
+  strength: [...ALL_AREAS, 'shoulder-back', 'scapula', 'elbow-inner'],
+  /* 회복 — 견갑부터(던진 다음 날 어깨 뒤보다 견갑을 먼저 깨운다) */
+  recovery: ['scapula', 'shoulder-back', ...ALL_AREAS.slice(2), 'scapula', 'shoulder-back'],
+  light: [...ALL_AREAS, 'shoulder-back', 'scapula', 'elbow-inner'],
 };
+
+/** 강화 루틴 — 한 부위에 강화 단계 운동이 이만큼 안 되면 보통 단계까지 같이 돌려 쓴다(2026-12-12 김민 '부족한 부위는 보통에서') */
+const STRONG_MIN = 3;
 
 /**
  * 자리의 뜻에 맞는 주 근육 — 어깨 전방 자리는 외회전과 짝을 이루는 내회전(견갑하근) 자리다.
@@ -400,31 +434,32 @@ const SLOT_MUSCLES: Partial<Record<ArmcareAreaKey, readonly string[]>> = {
   'shoulder-front': ['견갑하근'],
 };
 
-/** 강화의 기본 세 자리만 여유를 주고, 정리는 시간 한도 안에서만 한다. */
-const CORE_SLOTS: Record<FixedKind, number> = { strength: 3, light: 2, recovery: 0 };
+/** 첫 바퀴(여덟 부위) — 시간과 상관없이 채운다(부위가 골고루, 2026-12-12). 두 바퀴째는 시간 한도 안에서만 */
+const CORE_SLOTS: Record<FixedKind, number> = { strength: 8, light: 8, recovery: 8 };
 
 /** 개별 기관의 검증된 처방이 아닌 시작 예시. 정리는 한 세트씩만. */
 const SLOT_SETS: Record<FixedKind, readonly number[]> = {
-  strength: [2, 2, 2, 1, 1],
-  recovery: [1, 1, 1],
-  light: [1, 1, 1, 1],
+  /* 강화 — 어깨 뒤쪽 · 견갑 · 팔꿈치 안쪽 · 어깨 앞쪽은 2세트, 나머지 부위와 두 바퀴째는 1세트 */
+  strength: [2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1],
+  recovery: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  light: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 };
 /** 필수 자리가 넘겨도 되는 시간 */
 const CORE_SLACK_MINUTES = 5;
 
 /**
  * 짧게(2026-11-24, ArmCare 의 Full 30분 / Quick 15분) — 앞 자리만 남기고 시간 한도를 줄인다. 강화는 기본 세 자리(어깨 뒤 · 견갑 ·
- * 팔꿈치 안), 가벼운 강화 · 정리는 앞 둘. 통증 루틴은 이미 짧아 그대로다.
+ * 팔꿈치 안), 보통 · 회복은 앞 둘. 통증 루틴은 이미 짧아 그대로다.
  */
 export type ArmcareLength = 'full' | 'quick';
 const QUICK_SLOTS: Record<FixedKind, number> = { strength: 3, light: 2, recovery: 2 };
 const QUICK_BUDGET_MINUTES: Record<FixedKind, number> = { strength: 9, light: 5, recovery: 5 };
 
-/** 짧은 정리와 강화의 시간 상한. 수행 완료를 위해 억지로 채우지 않는다. */
+/** 시간 상한 — 2026-12-12 김민: 코스마다 10분씩 더(강화 15 → 25 · 보통 10 → 20 · 회복 8 → 18). 수행 완료를 위해 억지로 채우지 않는다. */
 const BUDGET_MINUTES: Record<ArmcareKind, number> = {
-  strength: 15,
-  light: 10,
-  recovery: 8,
+  strength: 25,
+  light: 20,
+  recovery: 18,
   pain: 10,
 };
 const SETS: Record<ArmcareKind, number> = { strength: 2, light: 1, recovery: 1, pain: 1 };
@@ -451,13 +486,12 @@ function isHold(ex: { holdSeconds?: number | null; reps?: number | null }) {
 }
 
 /**
- * 루틴에 넣지 않는 운동 — 주 근육이 이 셋이면 컬·푸시다운 같은 팔 근력 운동이다.
+ * 루틴에 넣지 않는 운동 — 주 근육이 완요골근이면 해머컬 계열이다. 빼지 않았더니 해머컬이 '팔꿈치 외측' 자리(완요골근의 부위)로
+ * 들어왔다 — 그 자리는 손목 젖히기·아래팔 돌리기의 몫이다. 부위별 보강에서는 그대로 보인다.
  *
- * 완요골근을 주로 쓰는 운동은 해머컬 계열뿐이라 함께 뺀다. 빼지 않았더니 해머컬이
- * '팔꿈치 외측' 자리(완요골근의 부위)로 들어왔다 — 그 자리는 손목 젖히기·아래팔
- * 돌리기의 몫이다. 부위별 보강에서는 그대로 보인다.
+ * 이두 · 삼두(컬 · 푸시다운)는 2026-12-12 부터 넣는다(김민 '부위가 골고루') — 팔꿈치 앞쪽 · 뒤쪽 자리에만 들어간다(주 근육의 부위).
  */
-const ARM_STRENGTH_MUSCLES = ['이두근', '삼두근', '완요골근', '상완근'];
+const ARM_STRENGTH_MUSCLES = ['완요골근'];
 
 const SHOULDER_AREAS: readonly ArmcareAreaKey[] = [
   'shoulder-back',
@@ -477,8 +511,9 @@ type TodayParts =
  * 암케어 화면) 같은 규칙을 쓴다. 따로 두면 언젠가 어긋난다 — 만들 때라면 뺐을
  * 운동이 몸 상태가 바뀐 뒤에도 말없이 남는다.
  *
- *   arm-strength  컬·푸시다운 같은 팔 근력 운동 (ARM_STRENGTH_MUSCLES)
- *   intensity     강화는 '중간'까지, 회복은 '낮음'까지, 통증은 버티기면 '중간'까지 · 아니면 '낮음'까지
+ *   arm-strength  해머컬 같은 완요골근 운동 (ARM_STRENGTH_MUSCLES)
+ *   tier          회복 루틴에 강화 · 보통 단계(ArmcareTier)
+ *   intensity     강화 · 보통은 '중간'까지, 회복은 '낮음'까지, 통증은 버티기면 '중간'까지 · 아니면 '낮음'까지
  *   heavy         회복날에 덤벨·케이블처럼 무게를 싣는 장비 — 90구를 던진 다음 날
  *                 팔꿈치에 덤벨을 드는 운동이 나오면 안 된다. 통증 루틴은 철봉까지 뺀다
  *   stiff         뻐근한 관절을 쓰는, '낮음'을 넘는 운동
@@ -491,10 +526,15 @@ export function armcareBlock(
   ex: ArmcareCandidate,
   kind: ArmcareKind,
   today: TodayParts
-): 'not-armcare' | 'arm-strength' | 'intensity' | 'heavy' | 'stiff' | null {
+): 'not-armcare' | 'arm-strength' | 'tier' | 'intensity' | 'heavy' | 'stiff' | null {
   if (ex.category !== ARMCARE_CATEGORY && !isPostThrowMobility(ex)) return 'not-armcare';
   if (ARM_STRENGTH_MUSCLES.includes(ex.targetMuscles[0] ?? '')) return 'arm-strength';
-  /* 강화날에도 '높음'은 넣지 않는다 — 몸 상태가 아니라 맞춤 루틴이 정한 한도다 */
+  /*
+   * 단계(ArmcareTier) — 회복 루틴은 회복 단계만(던진 다음 날 같은 날이라 막는다). 강화 · 보통은 막지 않고 자리마다 고른다(tierPool) —
+   * 강화 운동이 없으면 보통, 그것도 없으면 회복으로 채워 루틴이 비지 않게. 던진 뒤 어깨 뒤 풀기는 단계와 상관없이 넣는다.
+   */
+  if (kind === 'recovery' && !isPostThrowMobility(ex) && armcareTierOf(ex) !== '회복') return 'tier';
+  /* 강화날에도 '높음'은 넣지 않는다 — 과부하 내리기는 보조가 받아 줘야 하는 방식이라 맞춤 루틴이 저절로 넣지 않는다(lib/armcare/methods.ts) */
   if (kind !== 'recovery' && intensityLevel(ex.intensity) > intensityLevel('중간')) {
     return 'intensity';
   }
@@ -525,12 +565,7 @@ export function bodyStateBlock(
 ): 'intensity' | 'heavy' | 'stiff' | null {
   const level = intensityLevel(ex.intensity);
   const light = intensityLevel('낮음');
-  if (kind === 'recovery') {
-    if (level > light) return 'intensity';
-
-  }
-  /* 가벼운 강화 — 버티기는 '중간'까지(armcareBlock 의 강화 한도), 움직이는 운동은 '낮음'까지 */
-  if (kind === 'light' && level > light && !isHold(ex)) return 'intensity';
+  if (kind === 'recovery' && level > light) return 'intensity';
   /*
    * 통증 루틴 — 버티기이거나 '낮음' 이하, 그리고 무게를 싣는 장비 없음(2026-10-03 정함). 버티기의 위 한도
    * ('중간')는 armcareBlock 이 강화날과 같이 막는다.
@@ -702,24 +737,60 @@ export function buildArmcareRoutine({
     const p = title ? byTitle.get(title) : undefined;
     return p && !taken.has(p.id) && allowed(p) && areaOf(p) ? p : null;
   };
-  const order =
-    (area: ArmcareAreaKey) => (a: ArmcareCandidate, b: ArmcareCandidate) => {
-      /* 짝이 있는 운동 먼저 — 짝으로 넣을 수 있으면 짝으로(2026-12-08 김민) */
-      if (pairsAt(area)) {
-        const pairA = partnerOf(a) ? 0 : 1;
-        const pairB = partnerOf(b) ? 0 : 1;
-        if (pairA !== pairB) return pairA - pairB;
-      }
-      if (preferHold(area)) {
-        const holdA = holds(a) ? 0 : 1;
-        const holdB = holds(b) ? 0 : 1;
-        if (holdA !== holdB) return holdA - holdB;
-      }
-      const lastA = lastDone.get(a.id) ?? '';
-      const lastB = lastDone.get(b.id) ?? '';
-      if (lastA !== lastB) return lastA < lastB ? -1 : 1;
-      return mix(a.id, seed) - mix(b.id, seed);
-    };
+  /*
+   * 오래 안 한 차례가 먼저 — 짝은 둘 중 늦게 한 날로 본다(2026-12-12: 짝이 늘 앞서 같은 운동만 나오고 혼자 하는 운동은 차례가 안 왔다).
+   * 같으면 짝 먼저(2026-12-08 김민), 그다음 버티기. 아픈 날 · 어깨가 뻐근한 날의 버티기 먼저는 몸 상태라 차례보다 앞선다.
+   */
+  const recency = (area: ArmcareAreaKey, ex: ArmcareCandidate) => {
+    const own = lastDone.get(ex.id) ?? '';
+    const mate = pairsAt(area) ? partnerOf(ex) : null;
+    const other = mate ? (lastDone.get(mate.id) ?? '') : '';
+    return own > other ? own : other;
+  };
+  const order = (area: ArmcareAreaKey) => (a: ArmcareCandidate, b: ArmcareCandidate) => {
+    const bodyHold = kind === 'pain' || (stiffShoulder && SHOULDER_AREAS.includes(area));
+    if (bodyHold) {
+      const holdA = holds(a) ? 0 : 1;
+      const holdB = holds(b) ? 0 : 1;
+      if (holdA !== holdB) return holdA - holdB;
+    }
+    const lastA = recency(area, a);
+    const lastB = recency(area, b);
+    if (lastA !== lastB) return lastA < lastB ? -1 : 1;
+    if (pairsAt(area)) {
+      const pairA = partnerOf(a) ? 0 : 1;
+      const pairB = partnerOf(b) ? 0 : 1;
+      if (pairA !== pairB) return pairA - pairB;
+    }
+    if (!bodyHold && preferHold(area)) {
+      const holdA = holds(a) ? 0 : 1;
+      const holdB = holds(b) ? 0 : 1;
+      if (holdA !== holdB) return holdA - holdB;
+    }
+    return mix(a.id, seed) - mix(b.id, seed);
+  };
+  /*
+   * 자리마다 넣을 단계(2026-12-12) — 강화는 강화 단계로 채우고, 강화 단계가 STRONG_MIN 개 안 되는 부위는 보통까지 같이 돌린다
+   * (밴드만 가진 사람 · 견갑처럼 강화 운동이 적은 부위). 그것도 없으면 회복 단계로라도 채운다. 보통은 자리마다 센 쪽(강화 · 보통) ·
+   * 가벼운 쪽(회복 · 보통)을 번갈아 섞는다. 회복은 armcareBlock 이 이미 회복 단계만 남긴다.
+   */
+  const tierPool = (pool: ArmcareCandidate[], unit: number, area: ArmcareAreaKey) => {
+    if (kind === 'strength') {
+      /* 부위가 넉넉한가는 오늘 이미 넣은 것까지 센다 — 두 바퀴째 자리가 남은 수만 보고 보통으로 내려가지 않게 */
+      const rich =
+        candidates.filter((ex) => areaOf(ex) === area && fitsSlot(ex, area) && allowed(ex) && armcareTierOf(ex) === '강화').length >= STRONG_MIN;
+      const strong = pool.filter((ex) => armcareTierOf(ex) === '강화');
+      if (rich && strong.length > 0) return strong;
+      const notLight = pool.filter((ex) => armcareTierOf(ex) !== '회복');
+      return notLight.length > 0 ? notLight : pool;
+    }
+    if (kind === 'light') {
+      const skip: ArmcareTier = unit % 2 === 0 ? '회복' : '강화';
+      const half = pool.filter((ex) => armcareTierOf(ex) !== skip);
+      return half.length > 0 ? half : pool;
+    }
+    return pool;
+  };
 
   const sets = SETS[kind];
   const quick = length === 'quick' && kind !== 'pain';
@@ -798,7 +869,7 @@ export function buildArmcareRoutine({
   const byRule = new Set<ArmcareAreaKey>();
   /* 짝이 채운 자리 — 그 부위의 다음 자리 하나를 건너뛴다(외회전을 넣으면 내회전이 어깨 앞쪽 자리를 채운다) */
   const claimed: ArmcareAreaKey[] = [];
-  for (const { area, core, lightOnly, sets: slotSets = sets } of slots) {
+  for (const [unit, { area, core, lightOnly, sets: slotSets = sets }] of slots.entries()) {
     const filled = claimed.indexOf(area);
     if (filled >= 0) {
       claimed.splice(filled, 1);
@@ -811,13 +882,15 @@ export function buildArmcareRoutine({
       (ex) => !taken.has(ex.id) && areaOf(ex) === area && fitsSlot(ex, area)
     );
     /* 통증 루틴의 견갑 · 주변 자리는 버티기여도 '낮음' 이하만(painSlots) */
-    const pool = inArea
-      .filter(
+    const pool = tierPool(
+      inArea.filter(
         (ex) =>
           allowed(ex) &&
           (!lightOnly || intensityLevel(ex.intensity) <= intensityLevel('낮음'))
-      )
-      .sort(order(area));
+      ),
+      unit,
+      area
+    ).sort(order(area));
     if (pool.length === 0) {
       (inArea.length === 0 ? noGear : byRule).add(area);
       continue;
@@ -827,7 +900,8 @@ export function buildArmcareRoutine({
      * (하부 승모근)이면 전거근이 빠진다. 겹치지 않는 것이 없으면 겹쳐도 넣는다.
      */
     const fresh = pool.filter((ex) => !usedMuscles.has(ex.targetMuscles[0] ?? ''));
-    const cap = budget + (core ? CORE_SLACK_MINUTES : SLACK_MINUTES);
+    /* 첫 바퀴(여덟 부위)는 시간과 상관없이 하나씩 꼭 넣는다 — 부위가 골고루(2026-12-12). 통증 루틴은 약 10분 그대로(아픈 자리를 많이 고르면 뒤부터 빠진다) */
+    const cap = core && kind !== 'pain' ? Infinity : budget + (core ? CORE_SLACK_MINUTES : SLACK_MINUTES);
     /* 짝이 있으면 둘의 시간을 함께 본다 — 둘이 넘치면 짝 없이 하나만 들어갈 운동을 찾는다 */
     const partnerFor = (ex: ArmcareCandidate) => (pairsAt(area) ? partnerOf(ex) : null);
     const cost = (ex: ArmcareCandidate, partner: ArmcareCandidate | null) =>
@@ -881,13 +955,9 @@ export function buildArmcareRoutine({
   if (ruleGaps.length > 0) {
     const list = withJosa(ruleGaps.join('·'), '은/는');
     notes.push(
-      kind === 'recovery'
-        ? `회복에는 낮은 강도의 운동만 넣어서 ${list} 뺐어요.`
-        : kind === 'light'
-          ? `가벼운 강화에는 버티기와 낮은 강도의 운동만 넣어서 ${list} 뺐어요.`
-        : kind === 'pain'
-          ? `아픈 날에 맞는 버티기 · 가벼운 운동이 없어 ${list} 뺐어요.`
-          : `오늘 몸 상태에 맞는 가벼운 운동이 없어 ${list} 뺐어요.`
+      kind === 'pain'
+        ? `아픈 날에 맞는 버티기 · 가벼운 운동이 없어 ${list} 뺐어요.`
+        : `${ARMCARE_KIND_TEXT[kind].label}에 맞는 운동이 없어 ${list} 뺐어요.`
     );
   }
 
@@ -992,8 +1062,8 @@ export function readArmcareRoutine(value: unknown): ArmcareRoutine | null {
  * 루틴인지는 그날의 까닭(decision.reason)이 말한다.
  */
 export const ARMCARE_KIND_TEXT: Record<ArmcareKind, { label: string }> = {
-  recovery: { label: '회복' },
-  light: { label: '가벼운 강화' },
-  strength: { label: '어깨·팔 강화' },
+  recovery: { label: '회복 루틴' },
+  light: { label: '보통 루틴' },
+  strength: { label: '강화 루틴' },
   pain: { label: '통증 루틴' },
 };

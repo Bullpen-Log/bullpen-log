@@ -459,7 +459,7 @@ await section('M goal follow card answers carry the displayed goal version and r
 
 await section('N armcare chips only for safe routine names (never the pain routine)', async () => {
   for (const title of ['통증 루틴', '팔꿈치 통증 관리', '재활 루틴']) check(M.workAttachOf('armcare', title, 'planned', []) === null, `N: no armcare chip for "${title}"`);
-  check(M.workAttachOf('armcare', '가벼운 강화', 'planned', [])?.kind === 'armcare', 'N control: a safe routine name still makes a chip');
+  check(M.workAttachOf('armcare', '보통 루틴', 'planned', [])?.kind === 'armcare', 'N control: a safe routine name still makes a chip');
   check(M.workAttachOf('workout', '통증 없는 하체 날', 'planned', [])?.kind === 'workout', 'N control: workout chips are unaffected');
   const src = readFileSync('native/src/app/training-armcare.tsx', 'utf8');
   check(/!custom\.pain && custom\.decision\.kind !== 'pain' && custom\.routine\.kind !== 'pain'/.test(src), 'N: the armcare screen does not offer a chip on a pain day');

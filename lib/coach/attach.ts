@@ -25,7 +25,7 @@ export type Attach = AttachStats | AttachCompare | AttachCalendar | AttachHome |
  * 붙일 수 있는 암케어 루틴 이름(R2 첨부 안전) — 오늘 루틴의 안전한 종류 이름만(lib/armcare/routine.ts ARMCARE_KIND_TEXT 에서 통증 루틴을 뺀 것, 시험이 맞춘다).
  * 통증 · 재활처럼 몸 상태를 드러내는 이름은 받지 않는다(앱도 붙이지 않고, 서버도 이 목록 밖이면 버린다)
  */
-export const ARMCARE_ATTACH_TITLES: readonly string[] = ['회복', '가벼운 강화', '어깨·팔 강화'];
+export const ARMCARE_ATTACH_TITLES: readonly string[] = ['회복 루틴', '보통 루틴', '강화 루틴'];
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

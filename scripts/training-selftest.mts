@@ -397,6 +397,7 @@ import {
   bodyStateBlock,
   POST_THROW_MOBILITY_TITLES,
   armcareChoices,
+  armcareTierOf,
   buildArmcareRoutine,
   decideArmcare,
   isPostThrowMobility,
@@ -5251,10 +5252,12 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     'strength',
     null
   );
+  /* 2026-12-12 김민 '부위가 골고루' — 이두 · 삼두 컬은 팔꿈치 앞쪽 · 뒤쪽 자리로 들어간다(완요골근이 앞인 해머컬만 뺀다) */
+  const brachioFirst = armcareBlock({ ...armcareLib[0], targetMuscles: ['완요골근', '이두근'], intensity: '낮음', equipment: ['밴드'] }, 'strength', null);
   check(
-    '상완근이 앞인 컬도 팔 근력 운동이라 루틴에 안 들어간다',
-    brachialisFirst === 'arm-strength',
-    String(brachialisFirst)
+    '상완근이 앞인 컬은 루틴에 들어가고(팔꿈치 앞쪽), 완요골근이 앞인 해머컬은 안 들어간다',
+    brachialisFirst === null && brachioFirst === 'arm-strength',
+    `${brachialisFirst} · ${brachioFirst}`
   );
   const noteless = ARMCARE_AREAS.filter((a) => a.notes.length === 0);
   check(
@@ -5603,7 +5606,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     bodyStateBlock(eccentric, 'strength', { elbow: '뻐근' }) === 'stiff'
   );
   check(
-    '맞춤 루틴 규칙은 그대로 — 강화날에도 높음은 넣지 않고, 컬은 넣지 않는다',
+    '맞춤 루틴 규칙 — 강화날에도 높음은 넣지 않고, 회복날 무거운 컬은 단계(강화)로 막는다',
     armcareBlock(
       {
         ...eccentric,
@@ -5631,7 +5634,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
         },
         'recovery',
         null
-      ) === 'arm-strength'
+      ) === 'tier'
   );
   check(
     '루틴 id 는 uuid 모양만 · 세트는 1~5',
@@ -5820,25 +5823,24 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       seed: '2026-06-15',
       ...over,
     });
-  const SIX: ArmcareAreaKey[] = [
-    'shoulder-back',
-    'scapula',
-    'elbow-inner',
-    'shoulder-front',
-    'shoulder-top',
-    'elbow-outer',
-  ];
 
   const strength = build('strength');
-  const hit = new Set(strength.items.map((it) => it.area));
+  /* 2026-12-12 김민 '전체적으로 너무 적어 · 부위가 골고루' — 여덟 부위를 모두 채우고, 강화는 25분 남짓(첫 바퀴는 시간을 넘겨도 채운다) */
+  const ALL8: ArmcareAreaKey[] = ['shoulder-back', 'shoulder-front', 'shoulder-top', 'scapula', 'elbow-inner', 'elbow-outer', 'elbow-back', 'elbow-front'];
+  const filled = (r: typeof strength, kind: ArmcareKind) =>
+    ALL8.filter(
+      (a) =>
+        r.items.some((it) => it.area === a) ||
+        !armcareLib.some((ex) => primaryArea(ex.targetMuscles ?? [])?.key === a && armcareBlock({ ...ex, targetMuscles: ex.targetMuscles ?? [] }, kind, null) == null)
+    ).length;
   check(
-    '강화 — 기본 부위를 포함하되 다섯 운동 이내',
-    (['shoulder-back', 'scapula', 'elbow-inner'] as const).every((a) => hit.has(a)) && strength.items.length <= 5,
+    '강화 — 넣을 운동이 있는 부위는 여덟 곳 모두 채운다',
+    filled(strength, 'strength') === 8,
     strength.items.map((it) => `${it.area}:${titleOf(it.exerciseId)}`).join(' / ')
   );
   check(
-    '강화 — 20분 이내의 짧은 시작 예시',
-    strength.estimatedMinutes > 0 && strength.estimatedMinutes <= 20,
+    '강화 — 30분 이내',
+    strength.estimatedMinutes >= 20 && strength.estimatedMinutes <= 30,
     `${strength.items.length}개 · ${strength.estimatedMinutes}분`
   );
   check(
@@ -5860,16 +5862,17 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   /* 짝 운동(2026-12-08)은 한 자리 — 외회전이 들어가면 내회전이 어깨 앞쪽 자리를 채운다. 자리 수 = 혼자 하는 운동 + 짝 묶음 */
   const units = (r: typeof strength) => r.items.length - r.items.filter((it) => it.pair).length / 2;
   check(
-    '강화는 다섯·회복은 세 자리 이내(짝은 한 자리)',
-    units(strength) <= 5 && units(build('recovery')) <= 3,
+    '강화는 열한 · 회복은 열 자리 이내(짝은 한 자리), 회복도 여덟 부위를 채운다',
+    units(strength) <= 11 && units(build('recovery')) <= 10 && filled(build('recovery'), 'recovery') === 8,
     `${ratio(strength)} · ${ratio(build('recovery'))}`
   );
-  /* 완요골근이 주 근육인 운동은 해머컬 계열이다 — 함께 뺀다 */
-  const armStrength = [...strength.items, ...build('recovery').items].filter((it) =>
-    ['이두근', '삼두근', '완요골근'].includes(exOf.get(it.exerciseId)!.targetMuscles[0])
-  );
+  /* 컬 · 푸시다운(이두 · 삼두)은 팔꿈치 앞쪽 · 뒤쪽 자리에만, 해머컬(완요골근)은 안 넣는다 */
+  const armStrength = [...strength.items, ...build('recovery').items].filter((it) => {
+    const first = exOf.get(it.exerciseId)!.targetMuscles[0];
+    return first === '완요골근' || (['이두근', '삼두근', '상완근'].includes(first) && !['elbow-front', 'elbow-back'].includes(it.area));
+  });
   check(
-    '루틴에 컬·푸시다운 같은 팔 근력 운동은 넣지 않는다',
+    '컬·푸시다운은 팔꿈치 앞쪽 · 뒤쪽 자리에만 들어가고 해머컬은 안 들어간다',
     armStrength.length === 0,
     armStrength.map((it) => titleOf(it.exerciseId)).join(', ')
   );
@@ -5877,34 +5880,101 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     '강화 — 같은 운동이 두 번 안 나온다',
     new Set(strength.items.map((it) => it.exerciseId)).size === strength.items.length
   );
-  /* 2026-11-24 가벼운 강화(ArmCare 의 Hybrid) — 1세트씩, 버티기는 '중간'까지 · 움직이는 운동은 '낮음'까지, 강화보다 짧다 */
+  /* 보통(2026-12-12, ArmCare 의 Hybrid) — 1세트씩, '중간'까지, 여덟 부위를 모두 채우고 25분 이내 */
   const lightBad: string[] = [];
   for (let d = 1; d <= 30; d++) {
     const r = build('light', { seed: `2026-06-${String(d).padStart(2, '0')}` });
-    /* 짝은 한 자리(2026-12-08) — 네 자리 이내 */
-    const lightUnits = r.items.length - r.items.filter((it) => it.pair).length / 2;
-    if (r.items.length === 0 || lightUnits > 4) lightBad.push(`${d}일: ${lightUnits}자리`);
-    if (r.estimatedMinutes > 14) lightBad.push(`${d}일: ${r.estimatedMinutes}분`);
+    if (filled(r, 'light') !== 8) lightBad.push(`${d}일: 부위 ${filled(r, 'light')}곳`);
+    if (r.estimatedMinutes > 25) lightBad.push(`${d}일: ${r.estimatedMinutes}분`);
     for (const it of r.items) {
       const ex = exOf.get(it.exerciseId)!;
-      const lv = intensityLevel(ex.intensity);
-      const hold = ex.holdSeconds != null && ex.reps == null;
       if (it.sets !== 1) lightBad.push(`${titleOf(it.exerciseId)} ${it.sets}세트`);
-      if (lv > intensityLevel(hold ? '중간' : '낮음')) lightBad.push(`${titleOf(it.exerciseId)} ${ex.intensity}`);
+      if (intensityLevel(ex.intensity) > intensityLevel('중간')) lightBad.push(`${titleOf(it.exerciseId)} ${ex.intensity}`);
     }
   }
   check(
-    '가벼운 강화 — 30일 모두 1~4자리(짝은 한 자리) · 14분 이내 · 1세트 · 버티기 중간까지 / 움직임 낮음까지',
+    '보통 — 30일 모두 여덟 부위 · 25분 이내 · 1세트 · 중간까지',
     lightBad.length === 0,
     lightBad.slice(0, 4).join(' · ') || ratio(build('light'))
   );
   check(
-    '고를 수 있는 것 — 강화 → 가벼운 강화 · 쉬기, 가벼운 강화 → 정리 · 쉬기, 정리 · 통증 → 쉬기만(더 무거운 쪽은 없음)',
-    JSON.stringify(armcareChoices('strength')) === JSON.stringify(['light', 'off']) &&
+    '고를 수 있는 것 — 강화 → 보통 · 회복 · 쉬기, 보통 → 회복 · 쉬기, 회복 · 통증 → 쉬기만(더 무거운 쪽은 없음)',
+    JSON.stringify(armcareChoices('strength')) === JSON.stringify(['light', 'recovery', 'off']) &&
       JSON.stringify(armcareChoices('light')) === JSON.stringify(['recovery', 'off']) &&
       JSON.stringify(armcareChoices('recovery')) === JSON.stringify(['off']) &&
       JSON.stringify(armcareChoices('pain')) === JSON.stringify(['off'])
   );
+  /* 2026-12-12 김민 — 단계(강화 · 보통 · 회복). 운동마다 적은 단계가 맞춤 루틴을 정한다 */
+  {
+    const tierEx = (id: string, tier: string | null, muscle: string, intensity = '낮음') => ({
+      id, category: '암케어', title: id, intensity, armcareTier: tier, equipment: ['밴드'], targetMuscles: [muscle],
+      sets: 2, reps: 12, holdSeconds: null, restSeconds: 30, perSide: false,
+    });
+    check(
+      '단계 — 안 적힌 운동은 강도로 어림(높음 강화 · 중간 보통 · 낮음 이하 회복), 적힌 값이 이긴다',
+      armcareTierOf({ intensity: '높음' }) === '강화' && armcareTierOf({ intensity: '중간' }) === '보통' &&
+        armcareTierOf({ intensity: '낮음' }) === '회복' && armcareTierOf({ intensity: '매우 낮음' }) === '회복' &&
+        armcareTierOf({ armcareTier: '회복', intensity: '중간' }) === '회복' &&
+        armcareTierOf({ armcareTier: '이상한 값', intensity: '중간' }) === '보통'
+    );
+    const rec = tierEx('r', '회복', '극하근');
+    const mid = tierEx('m', '보통', '극하근');
+    const str = tierEx('s', '강화', '극하근', '중간');
+    check(
+      '단계 — 회복은 회복 단계만 넣고, 강화 · 보통은 단계로 막지 않는다(자리마다 고른다)',
+      armcareBlock(rec, 'recovery', null) == null && armcareBlock(mid, 'recovery', null) === 'tier' &&
+        armcareBlock(str, 'recovery', null) === 'tier' &&
+        [rec, mid, str].every((ex) => armcareBlock(ex, 'strength', null) == null && armcareBlock(ex, 'light', null) == null)
+    );
+    /* 회복 단계 운동만 가진 사람이 강화를 골라도 루틴이 비지 않는다 — 강화 → 보통 → 회복 차례로 채운다 */
+    const onlyLight = [tierEx('ol1', '회복', '극하근'), tierEx('ol2', '회복', '하부 승모근')];
+    const strongEmpty = buildArmcareRoutine({ decision: { kind: 'strength', reason: '시험' }, candidates: onlyLight, facts: factsCalm, seed: '2026-06-15' });
+    check('단계 — 회복 단계 운동만 있으면 강화 루틴도 그것으로 채운다(빈 루틴 없음)', strongEmpty.items.length === 2, strongEmpty.items.map((it) => it.exerciseId).join(' · '));
+    /* 어깨 뒤쪽은 강화 셋(넉넉) — 강화만. 견갑은 강화 하나(모자람) — 보통까지 돌려 쓴다. 30일 동안 한 운동을 체크했다고 치고 돌린다 */
+    const strongPool = [
+      ...['s1', 's2', 's3'].map((id) => tierEx(id, '강화', '극하근', '중간')),
+      ...['b1', 'b2', 'b3'].map((id) => tierEx(id, '보통', '극하근')),
+      tierEx('sc1', '강화', '하부 승모근', '중간'),
+      ...['sm1', 'sm2', 'sm3'].map((id) => tierEx(id, '보통', '하부 승모근')),
+      tierEx('sr1', '회복', '하부 승모근'),
+    ];
+    const done = new Map<string, string>();
+    const got = new Set<string>();
+    for (let d = 1; d <= 30; d++) {
+      const day = `2026-06-${String(d).padStart(2, '0')}`;
+      const r = buildArmcareRoutine({ decision: { kind: 'strength', reason: '시험' }, candidates: strongPool, facts: factsCalm, seed: day, lastDone: done });
+      for (const it of r.items) {
+        got.add(it.exerciseId);
+        done.set(it.exerciseId, day);
+      }
+    }
+    check(
+      '단계 — 강화 루틴: 강화 운동이 셋 이상인 부위는 강화만, 모자란 부위는 보통에서 채운다(회복 단계는 안 씀)',
+      ['s1', 's2', 's3', 'sc1', 'sm1'].every((id) => got.has(id)) && !['b1', 'b2', 'b3', 'sr1'].some((id) => got.has(id)),
+      [...got].join(' · ')
+    );
+    /* 보통 — 자리마다 센 쪽 · 가벼운 쪽을 번갈아: 한 루틴에 강화 · 회복이 같이 든다 */
+    const hybridPool = (['극하근', '하부 승모근', '손목 굴곡근', '견갑하근'] as const).flatMap((m, i) => [
+      tierEx(`h-s${i}`, '강화', m, '중간'),
+      tierEx(`h-r${i}`, '회복', m),
+    ]);
+    const hybrid = buildArmcareRoutine({ decision: { kind: 'light', reason: '시험' }, candidates: hybridPool, facts: factsCalm, seed: '2026-06-15' });
+    const hybridTiers = hybrid.items.map((it) => armcareTierOf(hybridPool.find((ex) => ex.id === it.exerciseId)!));
+    check(
+      '단계 — 보통 루틴은 강화 · 회복 단계를 섞는다(하이브리드)',
+      hybridTiers.includes('강화') && hybridTiers.includes('회복'),
+      hybridTiers.join(' · ')
+    );
+    /* 어깨 위쪽 — 가벼운 덤벨 운동도 회복 루틴에 들어온다(덤벨 어라운드 더 월드, 2026-12-12) */
+    const aroundWorld = { ...tierEx('aw', '회복', '극상근'), equipment: ['덤벨'] };
+    const recPool = [tierEx('ra', '회복', '하부 승모근'), tierEx('rb', '회복', '극하근'), tierEx('rc', '회복', '손목 굴곡근'), aroundWorld];
+    const recR = buildArmcareRoutine({ decision: { kind: 'recovery', reason: '시험' }, candidates: recPool, facts: factsCalm, seed: '2026-06-15' });
+    check(
+      '단계 — 회복 루틴의 어깨 위쪽 자리에 가벼운 덤벨 운동이 들어온다',
+      recR.items.some((it) => it.exerciseId === 'aw' && it.area === 'shoulder-top'),
+      recR.items.map((it) => `${it.exerciseId}:${it.area}`).join(' · ')
+    );
+  }
   /* 2026-11-24 던진 뒤 며칠 어깨 뒤 풀기 — 모빌리티 분류의 크로스바디 스트레치를 맨 앞에(1세트), 통증 루틴 · 4일 넘음 · 가벼운 캐치볼은 안 넣음 */
   {
     const mobility = library
@@ -6034,8 +6104,8 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     }
   }
   check(
-    '이미 수행한 운동이 있어도 보강량을 늘리지 않는다',
-    frontDone.length > 0 && build('strength').items.length <= 5,
+    '이미 수행한 운동이 있어도 내회전 자리를 지키고 체크한 운동을 남긴다',
+    frontDone.length > 0 && frontDoneMisses.length === 0,
     frontDone.length === 0
       ? '전면 삼각근·대흉근이 주 근육인 운동이 없다'
       : frontDoneMisses.slice(0, 6).join(', ')
@@ -6054,9 +6124,8 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
     heavyIn.map((it) => titleOf(it.exerciseId)).join(', ')
   );
   check(
-    '회복 — 세 자리 이내(짝은 한 자리)·각 한 세트·10분 이내',
-    recovery.items.every((it) => it.sets === 1) &&
-      recovery.items.length - recovery.items.filter((it) => it.pair).length / 2 <= 3 && recovery.estimatedMinutes <= 10,
+    '회복 — 각 한 세트 · 25분 이내',
+    recovery.items.every((it) => it.sets === 1) && recovery.estimatedMinutes <= 25,
     `${recovery.items.length}개 · ${recovery.estimatedMinutes}분 · ` +
       recovery.items.map((it) => titleOf(it.exerciseId)).join(' / ')
   );
@@ -6264,7 +6333,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   });
   check(
     '덤벨을 가진 사람의 회복날 — 장비 탓이 아니라 회복날 규칙이라고 말한다',
-    dumbbellRecovery.notes.some((n) => n.startsWith('회복에는')) &&
+    dumbbellRecovery.notes.some((n) => n.startsWith('회복 루틴에 맞는 운동이 없어')) &&
       !dumbbellRecovery.notes.some((n) => n.startsWith('가진 장비로')),
     dumbbellRecovery.notes.join(' / ')
   );
@@ -14374,9 +14443,9 @@ console.log(
   const armTomorrow = armOf({ today: { throwPlan: '내일 등판' } });
   const armTomorrowFar = armOf({ today: { throwPlan: '2~3일 뒤' } });
   check(
-    "암케어 (2026-11-24) 오늘 '내일 등판' → 강화 없이 '내일 등판 → 가벼운 강화', '2~3일 뒤'는 그대로 강화",
+    "암케어 (2026-11-24) 오늘 '내일 등판' → 강화 없이 '내일 등판 → 보통 루틴', '2~3일 뒤'는 그대로 강화",
     armTomorrow.kind === 'light' &&
-      armTomorrow.reason === '내일 등판 → 가벼운 강화' &&
+      armTomorrow.reason === '내일 등판 → 보통 루틴' &&
       armTomorrowFar.kind === 'strength',
     `${armTomorrow.kind} · ${armTomorrow.reason} / ${armTomorrowFar.kind}`
   );

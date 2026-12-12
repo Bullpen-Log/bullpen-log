@@ -1,3 +1,9 @@
+## 금윤호에게 — 2026-12-12 · 김민(Claude) — 암케어 단계(강화 · 보통 · 회복) · **받으면 `npx prisma generate`**
+
+- 공유 DB 에 `ExerciseVideo.armcareTier`(비워 둘 수 있는 TEXT) 하나를 더했다 — 마이그레이션 `20261212180000_armcare_tier`, 백업 `db-2026-12-12-13-50.json` 뒤, 사전 공유 [#43](https://github.com/Bullpen-Log/bullpen-log/issues/43). 암케어 119개에 단계 값을 넣고, 검토로 확인한 29개의 근육 목록(부위 칩)을 고쳤다(`scripts/armcare-tier-2026-12-12.mjs`, 캐시 `library:exercises:v85`).
+- 오늘 암케어는 사용자가 [강화 | 보통 | 회복]을 고른다(예전 보통 · 짧게 자리, 권한 것보다 센 단계는 잠김). 루틴 이름은 강화 루틴 · 보통 루틴 · 회복 루틴(코치 첨부 이름도 같다). 첫 바퀴에 여덟 부위를 하나씩 꼭 넣고 남는 시간에 어깨 뒤쪽 · 견갑 · 팔꿈치 안쪽을 더한다. 시간은 강화 25 · 보통 20 · 회복 18분. 컬 · 푸시다운도 팔꿈치 앞쪽 · 뒤쪽 자리에 들어간다(해머컬만 뺀다). 규칙은 `lib/armcare/routine.ts`(armcareTierOf · tierPool · SLOTS).
+- 새 암케어 운동을 넣을 때 `armcareTier` 를 적어 주면 된다. 비우면 강도로 어림한다(높음 강화 · 중간 보통 · 낮음 이하 회복).
+
 ## Kim Min and Sinker release lead — 2026-12-12 · Notification Center
 
 - [Notification Center coordination](https://github.com/Bullpen-Log/bullpen-log/issues/41) covers only `20261212121500_notification_center`. It extends Notification and adds NotificationPreference, NotificationOperation and NotificationAnalysisWait. Access all four through authenticated server actions or server jobs. Original records and calendar data are preserved.

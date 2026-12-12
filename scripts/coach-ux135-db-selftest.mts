@@ -609,11 +609,11 @@ if (run('attach-safety')) {
     }
     provider.reset();
     provider.queue({ kind: 'text', text: '좋습니다.' });
-    const ok = await sendA('이거 해도 돼?', main, { kind: 'armcare', title: '가벼운 강화', status: 'planned', equipment: [] });
-    check('ok' in ok && JSON.stringify(provider.requests[0] ?? '').includes('암케어: 가벼운 강화'), `att-arm control: a safe routine name still attaches ${JSON.stringify(ok).slice(0, 100)}`);
+    const ok = await sendA('이거 해도 돼?', main, { kind: 'armcare', title: '보통 루틴', status: 'planned', equipment: [] });
+    check('ok' in ok && JSON.stringify(provider.requests[0] ?? '').includes('암케어: 보통 루틴'), `att-arm control: a safe routine name still attaches ${JSON.stringify(ok).slice(0, 100)}`);
     await raw.analysisConsent.updateMany({ where: { userId: id, purpose: 'health' }, data: { revokedAt: new Date() } });
     provider.reset();
-    const no = await sendA('이거 해도 돼?', main, { kind: 'armcare', title: '가벼운 강화', status: 'planned', equipment: [] });
+    const no = await sendA('이거 해도 돼?', main, { kind: 'armcare', title: '보통 루틴', status: 'planned', equipment: [] });
     check('error' in no && provider.requests.length === 0, `att-arm: with health consent withdrawn even a safe armcare chip is not sent ${JSON.stringify(no)}`);
     provider.reset();
     provider.queue({ kind: 'text', text: '좋습니다.' });
