@@ -873,13 +873,8 @@ export async function buildProgramDay(
       substituteFor: c.substituteFor,
       repinned: c.repinned,
       suggestion,
-      tag: lighter
-        ? rx.sets.length < c.rx.sets.length
-          ? '−10% · −1세트'
-          : '−10%'
-        : suggestion
-          ? weightTag(suggestion)
-          : null,
+      /* 가볍게 하는 날의 '−10% · −1세트' 꼬리표는 뺐다(2026-12-12 김민) — 까닭은 위 한 줄('어제가 하체 날이라 …')이, 양은 처방 줄이 이미 말한다 */
+      tag: lighter ? null : suggestion ? weightTag(suggestion) : null,
       reason: suggestion ? reasonText(suggestion) : null,
       /* 준비 세트는 첫 세트 무게까지(5/3/1 처럼 세트마다 오르면 그 첫 세트) */
       warmup:
