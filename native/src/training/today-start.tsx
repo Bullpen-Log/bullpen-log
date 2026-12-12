@@ -552,10 +552,13 @@ export function SkyButton({
   style,
   disabled = false,
   colors,
+  animateLabel = false,
 }: {
   label: string;
   onPress: () => void;
   busy?: boolean;
+  /** 글이 바뀌면 옅게 바꿔 든다(운동 중 '3세트 완료' → '4세트 완료') — 글 · 그림이 툭 바뀌지 않게 */
+  animateLabel?: boolean;
   /** 흐리게 · 누를 수 없게(운동 완료 화면 — 강도를 고르기 전) */
   disabled?: boolean;
   tone?: 'main' | 'sub';
@@ -588,16 +591,22 @@ export function SkyButton({
       {tone === 'main' ? <GlassFill top={top} bottom={bottom} radius={16} /> : null}
       {busy ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
       {icon && !busy ? (
-        <View>
+        <Animated.View key={animateLabel ? icon : undefined} entering={animateLabel ? FadeIn.duration(180) : undefined}>
           <Icon name={icon} size={18} color="#ffffff" strokeWidth={3} />
-        </View>
+        </Animated.View>
       ) : null}
       {play && !busy ? (
         <View>
           <Icon name="play" size={15} color="#ffffff" fill="#ffffff" strokeWidth={0} />
         </View>
       ) : null}
-      <Text style={[st.buttonText, tone === 'main' ? [GLASS_TEXT, { color: '#ffffff' }] : { color: c.link }]}>{label}</Text>
+      <Animated.Text
+        key={animateLabel ? label : undefined}
+        entering={animateLabel ? FadeIn.duration(180) : undefined}
+        style={[st.buttonText, tone === 'main' ? [GLASS_TEXT, { color: '#ffffff' }] : { color: c.link }]}
+      >
+        {label}
+      </Animated.Text>
     </Press>
   );
 }
