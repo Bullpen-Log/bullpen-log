@@ -5,7 +5,7 @@ import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +27,7 @@ import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { PartRows } from './part-rows';
 import { ProgramCards } from './program-cards';
-import { CARD_MOVE, KindIcon, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
+import { CARD_MOVE, KindIcon, MoreButton, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
 /**
@@ -266,11 +266,6 @@ function TodayHero({
       clearing.current = false;
     }
   };
-  const confirmClear = () =>
-    Alert.alert('오늘 일정을 삭제할까요?', undefined, [
-      { text: '그대로 두기', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
-    ]);
   const plan = card.plan;
   const workout = card.action?.kind === 'workout' ? card.action : null;
   const program = card.steps != null;
@@ -280,7 +275,7 @@ function TodayHero({
   if (state === 'none' || (remake && state === 'planned'))
     return (
       <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} />
+        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
         <TodayStart
           today={today}
           onCreated={async () => {
@@ -316,7 +311,7 @@ function TodayHero({
 
   return (
     <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-      <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} />
+      <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
       {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다 */}
       <View style={styles.heroHead}>
         <Press
@@ -379,19 +374,19 @@ function TodayHero({
       ) : null}
 
       {state === 'planned' && workout ? (
-        <>
-          <SkyButton label="운동 시작" play onPress={() => onWorkout(workout)} />
+        <View style={styles.startRow}>
+          <SkyButton style={{ flex: 1 }} label="운동 시작" play onPress={() => onWorkout(workout)} />
+          {/* 다시 만들기 · 삭제는 ⋯ 하나로(2026-12-12 김민 — 글자 단추 둘이 시작 단추 밑에서 너무 컸다). 프로그램 날은 둘 다 없다 */}
           {!program ? (
-            <View style={styles.linkPair}>
-              <Press accessibilityRole="button" onPress={() => setRemake(true)} style={styles.linkBtn}>
-                <Text style={[styles.linkText, { color: c.link }]}>다시 만들기</Text>
-              </Press>
-              <Press accessibilityRole="button" accessibilityLabel="오늘 일정 삭제" onPress={confirmClear} style={styles.linkBtn}>
-                <Text style={[styles.linkText, { color: c.danger }]}>삭제</Text>
-              </Press>
-            </View>
+            <MoreButton
+              label="일정 다시 만들기 · 삭제"
+              items={[
+                { label: '다시 만들기', onPress: () => setRemake(true) },
+                { label: '일정 삭제', onPress: () => void clearPlan(), danger: true },
+              ]}
+            />
           ) : null}
-        </>
+        </View>
       ) : state === 'active' && workout ? (
         <SkyButton label="이어서 하기" play onPress={() => onWorkout(workout)} />
       ) : state === 'rest' || (state !== 'done' && !workout) ? (
@@ -459,8 +454,7 @@ const styles = StyleSheet.create({
   statCaption: { position: 'absolute', left: 0, right: 0, bottom: 6, textAlign: 'center', fontSize: 10, fontWeight: '700' },
   linkRow: { minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: -4 },
   linkText: { fontSize: 14, fontWeight: '600' },
-  linkPair: { flexDirection: 'row', justifyContent: 'center', gap: 24, marginTop: -4 },
-  linkBtn: { minHeight: 40, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  startRow: { flexDirection: 'row', gap: 8 },
   warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },
   library: { borderRadius: RADIUS.card },
   video: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 },

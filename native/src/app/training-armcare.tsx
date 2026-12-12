@@ -18,7 +18,7 @@ import { recordsHref } from '~/records/intent';
 import { Checklist, RehabCard, RoutineRow, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
 import { FavButton, HeadIconButton } from '~/training/fav-button';
 import { ARMCARE_TONE, ArmGlyph } from '~/training/part-rows';
-import { SkyButton } from '~/training/today-start';
+import { MoreButton, SkyButton } from '~/training/today-start';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Sheet } from '~/workout/sheets';
 import { Fold, Screen, SectionHead, s, useScreenData } from '~/training/screen';
@@ -267,7 +267,7 @@ function TodayCard({
   /* 카드 면 — 트레이닝 탭 오늘 카드와 같은 빛 · 그림자(2026-12-09 시안). 쉬는 날만 경고색 */
   const shell = (body: ReactNode, tone: 'hero' | 'warn' = 'hero') => (
     <View style={[st.today, tone === 'hero' ? { backgroundColor: c.card, boxShadow: c.floatHero } : { backgroundColor: c.warnBg }]}>
-      {tone === 'hero' ? <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} /> : null}
+      {tone === 'hero' ? <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} /> : null}
       {body}
     </View>
   );
@@ -400,8 +400,13 @@ function TodayCard({
         {extras}
         {staleLine}
         {lengthSeg}
-        <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(rec)} busy={making} disabled={!ready} />
-        <QuietLinks links={choiceLinks} disabled={making} c={c} />
+        {/* 가볍게 · 쉬기 · 추천대로는 ⋯ 하나로(2026-12-12 김민 — 만들기 밑 글 단추가 너무 컸다) */}
+        <View style={st.mainRow}>
+          <View style={{ flex: 1 }}>
+            <ArmButton label={making ? '만드는 중…' : '오늘 루틴 만들기'} onPress={() => void make(rec)} busy={making} disabled={!ready} />
+          </View>
+          <MoreButton label="다른 루틴 · 쉬기" items={choiceLinks} disabled={making} />
+        </View>
         {errorLine}
       </>
     );
@@ -456,10 +461,16 @@ function TodayCard({
           ) : changed ? (
             <ArmButton label={making ? '만드는 중…' : '구성 다시 만들기'} onPress={() => void make()} busy={making} disabled={!ready} />
           ) : (
-            <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
+            <View style={st.mainRow}>
+              <View style={{ flex: 1 }}>
+                <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
+              </View>
+              <MoreButton label="다시 만들기 · 길이 · 취소" items={madeLinks} disabled={making} />
+            </View>
           )}
           {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.</Text> : null}
-          <QuietLinks links={madeLinks} disabled={making} c={c} />
+          {/* 구성이 바뀐 날만 글 단추로 — '이대로 시작'이 주 단추와 나란한 선택이라 숨기지 않는다 */}
+          {changed ? <QuietLinks links={madeLinks} disabled={making} c={c} /> : null}
           {errorLine}
         </>
       )}
@@ -568,6 +579,7 @@ const st = StyleSheet.create({
   len: { flexDirection: 'row', borderRadius: 12, padding: 3 },
   lenSeg: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   lenText: { fontSize: 14, fontWeight: '600' },
+  mainRow: { flexDirection: 'row', gap: 8 },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', marginTop: -6 },
   quietBtn: { minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' },
   quietText: { fontSize: 14, fontWeight: '600' },

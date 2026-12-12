@@ -212,7 +212,7 @@ export function PartRows({
   const stacked = partRowStacked(windowWidth, fontScale, rowWidth, longest);
   return (
     <View onLayout={onLayout} style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <HomeCardLight c={c} radius={RADIUS.card} />
+      <HomeCardLight c={c} radius={RADIUS.card} leftEdge={false} />
       {rows.map(([kind, card, locked], i) => (
         <LockCover key={kind} locked={locked} label={TONE[kind].name} radius={0}>
           <Row kind={kind} card={card} first={i === 0} stacked={stacked} onOpen={() => onOpen(kind)} />

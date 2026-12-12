@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
@@ -602,6 +602,34 @@ export function SkyButton({
   );
 }
 
+/**
+ * 주 단추 옆 ⋯ — 다시 만들기 · 삭제 · 쉬기 같은 덜 쓰는 일을 iOS 동작 시트 하나로(2026-12-12 김민: 주 단추 밑 글 단추들이 너무 컸다).
+ * danger 인 줄은 빨간 줄로. 시트의 줄을 누르는 것이 곧 확인이다.
+ */
+export function MoreButton({ label, items, disabled = false }: { label: string; items: { label: string; onPress: () => void; danger?: boolean }[]; disabled?: boolean }) {
+  const c = usePalette();
+  if (items.length === 0) return null;
+  const open = () => {
+    const danger = items.findIndex((x) => x.danger);
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options: [...items.map((x) => x.label), '취소'], cancelButtonIndex: items.length, destructiveButtonIndex: danger >= 0 ? danger : undefined },
+      (i) => items[i]?.onPress()
+    );
+  };
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={open}
+      disabled={disabled}
+      accessibilityState={{ disabled }}
+      style={[st.more, disabled && { opacity: 0.45 }, { backgroundColor: withAlpha(c.ink, 0.06), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}
+    >
+      <Icon name="ellipsis" size={20} color={c.muted} />
+    </Press>
+  );
+}
+
 const st = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -631,6 +659,7 @@ const st = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingHorizontal: 12, paddingBottom: 12 },
   chip: { minHeight: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13 },
   chipText: { fontSize: 13, fontWeight: '700' },
+  more: { width: 54, minHeight: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
   buttonText: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
   warn: { borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
