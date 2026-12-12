@@ -1144,6 +1144,37 @@ if (run('apply')) {
   }
 }
 
+/* ═════════════ COACH-DM-1212) 마디마다 저장된 시각 — 대화 · 보내기 · 다시 주기가 같은 값을 싣고, AI 에는 보내지 않는다 ═════════════ */
+if (run('dm-times')) {
+  await seedAthlete();
+  const main = await mainOf('ko');
+  provider.reset();
+  provider.queue({ kind: 'text', text: '오늘은 가볍게 회복 운동만 하겠습니다.' });
+  const requestId = randomUUID();
+  const r = await send('ko', '오늘 몸이 좀 무거워', main, requestId);
+  const rows = await raw.coachMessage.findMany({ where: { requestId }, orderBy: { createdAt: 'asc' }, select: { id: true, role: true, createdAt: true } });
+  const mine = rows.find((m) => m.role === 'user');
+  const coach = rows.find((m) => m.role === 'coach');
+  const got = r as { at?: unknown; saidAt?: unknown; messageId?: string };
+  check(!!mine && !!coach && got.messageId === coach.id, 'DM times: the turn was saved (user + coach rows)');
+  check(got.at === coach?.createdAt.toISOString() && got.saidAt === mine?.createdAt.toISOString(), `DM times: send result carries the persisted creation times ${JSON.stringify({ at: got.at, saidAt: got.saidAt })}`);
+  const th = await inLang('ko', () => A.loadCoachThread(main));
+  const shown = th.ok ? th.messages : [];
+  const byId = new Map(rows.map((m) => [m.id, m.createdAt.toISOString()]));
+  check(shown.length === 2 && shown.every((m) => (m as { at?: unknown }).at === byId.get(m.id)), 'DM times: every loaded message carries its own stored creation time (ISO)');
+  check(shown[0].role === 'user' && shown[1].role === 'coach', 'DM times: server ordering unchanged');
+  /* 같은 번호로 다시 보내면 저장된 답 그대로 — 시각도 저장된 그 값(지금 시각을 지어내지 않는다) */
+  provider.reset();
+  const again = await send('ko', '오늘 몸이 좀 무거워', main, requestId);
+  const g2 = again as { at?: unknown; saidAt?: unknown; messageId?: string };
+  check(provider.requests.length === 0 && typeof g2.at === 'string' && g2.messageId === coach?.id && g2.at === got.at && g2.saidAt === got.saidAt, `DM times: replay returns the same persisted times without calling the provider ${JSON.stringify({ at: g2.at, saidAt: g2.saidAt })}`);
+  /* 시각은 AI 에게 보내지 않는다(다음 마디의 제공자 요청에 저장 시각 글자가 없다) */
+  provider.queue({ kind: 'text', text: '좋습니다. 내일 다시 보겠습니다.' });
+  await send('ko', '알겠어', main);
+  const payload = JSON.stringify(provider.requests);
+  check(provider.requests.length > 0 && !payload.includes(String(got.at)) && !payload.includes(String(got.saidAt)), 'DM times: stored timestamps are not added to the model request');
+}
+
 await raw.$disconnect();
 await stopDb();
 await provider.close();
