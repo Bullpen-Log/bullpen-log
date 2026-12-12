@@ -12,7 +12,7 @@ import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
 import { enabledMotion, glassTapPulse } from './glass-feedback';
 import { useReduceTransparency, useTabReduceMotion } from './tab-motion-preference';
-import { sinkerBarCompact, sinkerSystemTabs } from './tab-bar-compact';
+import { sinkerBarCompact, setSystemTabs } from './tab-bar-compact';
 import { ICON_BAR, TAB_MOTION, iconBarHoldGrowth, iconBarLayout, iconBarLensCenter, iconBarPaintedBottom, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
 
 /** Sinker rail centerline inside its 62 pt box. */
@@ -346,7 +346,7 @@ export function TabBar({
     ios: Platform.OS === 'ios', phone: Platform.OS === 'ios' && !Platform.isPad, portrait: winH > win, glass, width, tabs, active,
   });
   useEffect(() => {
-    if (iconOnly) sinkerSystemTabs.set(systemTabs);
+    if (iconOnly) setSystemTabs(systemTabs);
   }, [iconOnly, systemTabs]);
   const choose = (href: string, retap: boolean) => {
     const now = latest.current;

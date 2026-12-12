@@ -49,7 +49,7 @@ import {
   type DockRoute,
   isCoachSheet,
 } from '~/coach/dock-model';
-import { ICON_BAR, TAB_MOTION, iconBarPaintedBottom } from '~/shell/tab-bar-motion';
+import { ICON_BAR, TAB_MOTION, iconBarPaintedBottom, systemTabLiftOffset } from '~/shell/tab-bar-motion';
 import {
   COACH_COMPACT,
   COACH_COMPACT_MIN_WINDOW,
@@ -637,6 +637,30 @@ check('흔들리는 동그라미 — 오른쪽 끝은 그대로, 세로는 가�
   const w = dockDiscShape(d, -2.2);
   assert.ok(w.left < d.left && w.width > 52 && w.height < 52, '늘 때는 왼쪽으로');
 });
+check('펼치는 시스템 탭은 누르기 시작한 위치의 아이콘과 일치하고 빈 공간은 무시한다', () => {
+  for (const w of [390,393,430]) {
+    const g = dockGeometry(w,{left:0,right:0,bottom:34},4);
+    for (const k of [0,.5,1]) {
+      const bar = dockFrame(0,g,k,true);
+      const right = bar.capsule.left + bar.capsule.width;
+      const y = 844 - g.barBottom - DOCK.barHeight / 2;
+      for (const fold of [.50,.25,.8,.05,0,1]) for (const lift of [0,.5,1]) {
+        const offset = lift * systemTabLiftOffset(g.barDiscLeft - right,1-.12*k);
+        const hit = (x:number, py=y) => dockPressTarget({x,y:py},'bar',g,844,4,8,k,true,fold,lift);
+        for (let index=0;index<4;index++) {
+          const ratio = 1 - Math.max(0,offset-4)/bar.capsule.width;
+          const x = right + ((dockCellCenter(bar.cells,index,4)-right)*ratio-offset)*(1-fold);
+          assert.deepEqual(hit(x),fold===1?{kind:'none'}:{kind:'tab',index},JSON.stringify({w,k,fold,lift,index}));
+          assert.deepEqual(hit(x,y+32*(1-fold)+1),{kind:'none'});
+        }
+        assert.deepEqual(hit(g.barDiscLeft-5),{kind:'none'});
+        assert.deepEqual(hit(g.barDiscLeft-4),{kind:'coach'});
+        assert.deepEqual(hit(g.barDiscLeft+31),{kind:'coach'});
+        if(fold>=.25) assert.deepEqual(hit(bar.capsule.left+1),{kind:'none'});
+      }
+    }
+  }
+});
 check('하단바 옆 코치는 고정하고 시스템 탭 전환 때 마지막 아이콘을 맞춘다', () => {
   assert.deepEqual(dockFeedback('bar',false),{stretch:false,glow:true});
   assert.deepEqual(dockFeedback('circle',false),{stretch:true,glow:false});
@@ -645,10 +669,14 @@ check('하단바 옆 코치는 고정하고 시스템 탭 전환 때 마지막 �
   for (const k of [0,.5,1]) {
     const f = dockFrame(0,g4,k,true);
     const magnification = 1 - .12*k;
-    const pitch = (269-30)/4;
+    const pitch = (283-30)/4;
     const far = dockCellCenter(f.cells,3,4);
-    assert.ok(Math.abs(far-(20+269/2+(269/2-15-pitch/2)*magnification))<.01,'ghost joins the last UIKit glyph');
-    assert.ok(f.capsule.left+f.capsule.width+18*magnification+4 <= g4.barDiscLeft,'held native lens clears Coach');
+    assert.ok(Math.abs(far-(20+283/2+(283/2-15-pitch/2)*magnification))<.01,'return touch region follows the last UIKit glyph');
+    const gap = g4.barDiscLeft - f.capsule.left - f.capsule.width;
+    if (k === 0) assert.equal(gap, 8);
+    const shift = systemTabLiftOffset(gap, magnification);
+    assert.ok(gap + shift >= 18 * magnification + 4, 'held native lens clears Coach');
+    if (k === 1) assert.equal(shift, 0);
     assert.equal(f.disc.size,62);
     assert.deepEqual(dockPressTarget({x:far,y:800},'bar',g4,852,4,8,k,true),{kind:'tab',index:3});
   }

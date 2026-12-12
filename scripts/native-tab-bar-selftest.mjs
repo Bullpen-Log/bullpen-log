@@ -57,7 +57,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     react: React,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' },
     'react-native': native,
-    'react-native-reanimated': { __esModule: true, default: Animated, ReduceMotion: {Never:'never'}, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, makeMutable, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withSequence: (...steps) => { if (steps[0] === 'never') steps.shift(); else if (reduce) return steps.at(-1); pulses.push(steps); return steps.at(-1); }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
+    'react-native-reanimated': { __esModule: true, default: Animated, ReduceMotion: {Never:'never'}, Easing: { bezier: () => 0 }, Extrapolation: { CLAMP: 'clamp' }, interpolate, useAnimatedStyle: fn => ({ sample: fn }), useReducedMotion: () => reduce, useSharedValue: shared, makeMutable, withDelay: (_, animation) => animation, withSpring: (v, c, cb) => { cb?.(true); return deferSpring ? { deferredSpring: true, target: v } : v; }, withSequence: (...steps) => { if (steps[0] === 'never') steps.shift(); else if (reduce) return steps.at(-1); pulses.push(steps); return steps.at(-1); }, withTiming: (v, c, cb) => { cb?.(true); return v; }, runOnJS: fn => fn },
     'expo-haptics': { selectionAsync: () => {} },
     'expo-glass-effect': { GlassContainer: 'GlassContainer', GlassView: 'GlassView', isLiquidGlassAvailable: () => glass },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34, left: 0, right: 0 }) },
@@ -78,6 +78,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     return exports;
   }
   const { TabBar } = load(path.join(root, 'native/src/shell/tab-bar.tsx'));
+  const dockProgress = load(path.join(root, 'native/src/shell/tab-bar-compact.ts')).sinkerDockProgress;
   const compactValue = load(path.join(root, 'native/src/shell/tab-bar-compact.ts')).sinkerBarCompact;
   function render(next = {}) { props = { ...props, ...next }; cursor = 0; effects = []; tree = TabBar(props); for (const effect of effects) effect(); return tree; }
   const visit = (node, predicate) => {
@@ -110,7 +111,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     .flatMap(n => (n.type === 'GlassContainer' ? [n.props.children].flat(Infinity).filter(Boolean) : [n]));
   const container = () => [box().props.children].flat(Infinity).find(n => n && n.type === 'GlassContainer');
   const call = node => node.type(node.props);
-  return { listeners, initialMotion: v => resolveMotion(v), render, fire, press, calls, pulses, preview, timers, surface, flat, box, pieces, container, shadowPiece, call, visit: p => visit(tree, p), compactValue, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
+  return { listeners, dockProgress, initialMotion: v => resolveMotion(v), render, fire, press, calls, pulses, preview, timers, surface, flat, box, pieces, container, shadowPiece, call, visit: p => visit(tree, p), compactValue, get retaps() { return retaps; }, expire: () => { for (const fn of [...timers.values()]) fn(); timers.clear(); }, cloneTabs: () => tabs.map(t => ({ ...t })) };
 
 }
 function mountedIPhone() {
@@ -206,7 +207,7 @@ for (const [events, expected, retaps] of [
   const system = h.visit(n => n.type?.name === 'SystemTabBar');
   const frame = h.call(system);
   const host = frame.props.children.props.children;
-  check(h.flat(frame.props.style).width, 269, 'reserve room for the lifted UIKit rim beside Coach');
+  check(h.flat(frame.props.style).width, 283, '8pt at rest between UIKit and the fixed Coach disc');
   // A scale transform is centered by Reanimated. The unscaled host must stay put.
   for (const k of [0.25, 0.5, 0.75, 1]) {
     h.compactValue.set(k);
@@ -216,6 +217,30 @@ for (const [events, expected, retaps] of [
   }
   h.compactValue.set(0);
   check(host.type, 'Host', 'renders UIKit on eligible iPhones');
+  for (const p of [0, 0.12, 0.5, 0.78, 0.96, 1, 0.85, 0.4, 0]) {
+    h.dockProgress.set(p);
+    const painted = h.flat(frame.props.style);
+    const right = painted.left + painted.width * (1 + painted.transform[0].scale) / 2;
+    check(right <= 283.001, true, 'folding rail never enters the Coach gap');
+    check(painted.opacity, p === 1 ? 0 : 1, 'native rail keeps its material until folded');
+    check(painted.transform[0].scale > 0 && painted.transform[0].scale <= 1, true, 'uniform folding scale');
+    check(host.props.ios.tabBarTintColor, '#0070c9', 'same selected tint through return');
+  }
+  check(h.flat(frame.props.style).left, 0, 'native rail returns to its exact origin');
+  frame.props.onTouchStart({nativeEvent:{pageX:256}});
+  const checkRim = () => {
+    const style = h.flat(frame.props.style);
+    const halfTrim = style.width * (1 - style.transform[0].scale) / 2;
+    check(style.left + halfTrim >= -4.001, true, 'keep the expanded left rim inside the viewport');
+    check(Math.abs(style.left - halfTrim + 14) < 1e-6, true, 'keep full clearance for the right lens');
+  };
+  checkRim();
+  frame.props.onTouchCancel();
+  check(h.flat(frame.props.style).left, 0, 'cancel restores the resting gap');
+  frame.props.onTouchMove({nativeEvent:{pageX:290}});
+  checkRim();
+  frame.props.onTouchEnd();
+  check(h.flat(frame.props.style).left, 0, 'release restores the resting gap');
   check(host.props.children.map(t => t.props.tabBarItemAccessibilityLabel).join(','), tabs.map(t => t.label).join(','), 'all tabs have accessibility labels');
   let selected = 0;
   events.forEach((i, n) => {
