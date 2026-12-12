@@ -68,14 +68,15 @@ CREATE UNIQUE INDEX "Notification_userId_eventKey_revision_key" ON "Notification
 ALTER TABLE "NotificationPreference" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "NotificationOperation" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "NotificationAnalysisWait" ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait" FROM PUBLIC;
+ALTER TABLE "Notification" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait", "Notification" FROM PUBLIC;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait" FROM anon;
+    REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait", "Notification" FROM anon;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait" FROM authenticated;
+    REVOKE ALL ON TABLE "NotificationPreference", "NotificationOperation", "NotificationAnalysisWait", "Notification" FROM authenticated;
   END IF;
 END $$;
 COMMIT;

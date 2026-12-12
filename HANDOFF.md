@@ -1,7 +1,7 @@
 ## Kim Min and Sinker release lead — 2026-12-12 · Notification Center
 
-- Advance schema coordination. Please keep the shared migration slot clear during this rollout. The additive changes extend Notification and add NotificationPreference, NotificationOperation and NotificationAnalysisWait. No member data rewrite or reset. Backup and isolated acceptance precede migration. Report any conflicting migration before proceeding.
-- After receiving the schema update, run `npx prisma generate` and restart the local server before working on notification producers. Existing bell and app read actions stay supported. Never send test pushes to members.
+- [Notification Center coordination](https://github.com/Bullpen-Log/bullpen-log/issues/41) covers only `20261212121500_notification_center`. It extends Notification and adds NotificationPreference, NotificationOperation and NotificationAnalysisWait. Access all four through authenticated server actions or server jobs. Original records and calendar data are preserved.
+- After pulling, run `npx prisma generate` and restart the local server. Existing bell and app read actions remain supported. Run notification tests on isolated fixtures only. Never send test pushes to members.
 
 ## Kim Min — 2026-12-12 · First exercise guide
 
