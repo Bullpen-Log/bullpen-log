@@ -27,6 +27,7 @@ const URLS = Object.fromEntries(['react', 'react/jsx-runtime', 'react-dom/client
 const REAL = new Set(
   [
     'native/src/workout/guide/guide-card.tsx',
+    'native/src/workout/guide/guide-reference.tsx',
     'native/src/workout/guide/card-frame.ts',
     'native/src/workout/parts.tsx',
     'native/src/workout/exercise-video-youtube.tsx',
@@ -57,13 +58,13 @@ export const TextInput=({value,accessibilityLabel})=>h('input',{value,'aria-labe
 export const ActivityIndicator=({accessibilityLabel})=>h('i',{'aria-label':accessibilityLabel??'spinner'});
 export const StatusBar=()=>null;
 export const StyleSheet={create:(x)=>x,hairlineWidth:1,absoluteFill:{},absoluteFillObject:{},flatten:(x)=>x};
-export const Platform={OS:'ios',select:(o)=>o.ios??o.default};
+export const Linking={openURL:async()=>{}};export const Platform={OS:'ios',select:(o)=>o.ios??o.default};
 export const Keyboard={addListener:()=>({remove(){}})};
 export const Alert={alert(){}};
 export const AppState={currentState:'active',addEventListener:()=>({remove(){}})};
 export const Dimensions={get:()=>globalThis.__win};
 class AV{constructor(v){this.v=v}setValue(v){this.v=v}interpolate(){return this}}
-export const Animated={Value:AV,View:host('div'),timing:()=>({start(){}}),spring:()=>({start(){}})};
+export const Animated={Value:AV,View:host('div'),timing:(_value,options)=>({start(done){if(done)globalThis.__anim={done,...options,stopped:false}},stop(){if(globalThis.__anim)globalThis.__anim.stopped=true}}),spring:()=>({start(){}})};
 export const AccessibilityInfo={isReduceMotionEnabled:()=>Promise.resolve(globalThis.__reduce),addEventListener:()=>({remove(){}}),announceForAccessibility:()=>{},sendAccessibilityEvent:()=>{}};
 export const useWindowDimensions=()=>globalThis.__win;`;
 const ENTRY = `${H}
@@ -90,7 +91,7 @@ export const useEvent=(em,name,init)=>{const [v,set]=R.useState(init);R.useEffec
 export const useEventListener=(em,name,fn)=>{const r=R.useRef(fn);r.current=fn;R.useEffect(()=>{const s=em.addListener(name,(p)=>r.current(p));return()=>s.remove();},[em,name]);};`;
 const WEB = `${H}export const WebView=(p)=>{globalThis.__web=p;return h('iframe',null);};`;
 const CONTROLS = `${H}export const EXERCISE_VIDEO_RATES=[0.25,0.5,1,1.25];export const ExerciseVideoControls=(p)=>{globalThis.__ctl=p;return h('div',{'data-controls':'1','data-playing':String(p.playing)},p.status?h('span',null,p.status):null);};`;
-const VIS = `export const useExerciseVideoLifecycle=()=>{};export const useExerciseVideoNavigationGuard=()=>{};export const useOffscreenPause=()=>{};export const visibleFraction=()=>1;`;
+const VIS = `export const useExerciseVideoLifecycle=(fn)=>{(globalThis.__leaves??=[]).push(fn);};export const useExerciseVideoNavigationGuard=()=>{};export const useOffscreenPause=()=>{};export const visibleFraction=()=>1;`;
 const STUBS = {
   'react-native': RN,
   'react-native-safe-area-context': `const R=globalThis.__R;export const useSafeAreaInsets=()=>({top:59,bottom:34,left:0,right:0});export const SafeAreaProvider=({children})=>children;`,
@@ -116,6 +117,7 @@ const STUBS = {
   '~/lib/site': `export const SITE_URL='https://example.test';`,
   './exercise-video-controls': CONTROLS,
   './exercise-video-visibility': VIS,
+  '../exercise-video-visibility': VIS,
 };
 registerHooks({
   resolve(s, c, next) {

@@ -30,7 +30,7 @@ import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
 import { CoachBubble, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
-import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, dayLabel, dayOfKey, keepsEnd, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
+import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dayLabel, dayOfKey, keepsEnd, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
@@ -643,7 +643,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   }, [fixture, focused, resetAt, store, owner]);
   /* 알약 밑 여백 — 높은 창이 화면 바닥에 닿을 때만 홈 막대 자리를 한 번 비운다(자판이 올라오면 창이 자판 위라 비우지 않는다) */
   const bottomPad = expanded && !kbShown ? Math.max(12, inset.bottom - COACH_SURFACE.bottom) : 12;
-  const edges = chatEdges({ areaH, headerH, pillH: bar.pillH, bottomPad, accessoriesH: bar.accessoriesH });
+  const measured = { areaH, headerH, bottomPad, ...bar };
+  const fit = composerFit(measured, expanded);
+  // 읽음과 스크롤은 실제로 가려진 높이만 사용한다.
+  const edges = chatEdges({ ...measured, accessoriesH: Math.min(bar.accessoriesH, fit.notesMaxH) });
   const { occTop, occBottom } = edges;
   const boxes = useRef(new Map<string, { y: number; height: number }>());
   const viewport = useRef({ y: 0, height: 0 });
@@ -976,6 +979,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   );
   const today = new Date();
   const chatOn = !!shown && !!general && general.consented;
+  // 처음 배치하거나 자판이 전환되는 동안의 순간적인 높이 변화는 무시한다. 입력이 짧아져도 자동으로 접지 않는다.
+  useEffect(() => {
+    if (!fit.expand || !surface || !chatOn || !focused || drawerOpen || panels.active) return;
+    const timer = setTimeout(() => surface.moveDetent(1, reduceMotion ? 0 : 240), 100);
+    return () => clearTimeout(timer);
+  }, [fit.expand, surface, chatOn, focused, drawerOpen, panels.active, reduceMotion]);
 
   return (
     // 자판은 창이 비킨다(낮은 창은 자판 위로 통째로, 높은 창은 바닥만 — coach/surface-model.ts coachSheetRect). 창 좌우는 이미 안전 영역 안.
@@ -1111,6 +1120,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 blocked={sendGate?.kind !== 'ready'}
                 notice={notice ?? (sendGate?.kind === 'quota' || sendGate?.kind === 'blocked' ? gateNotice(sendGate) : null)}
                 usage={sendGate?.kind === 'ready' && general.left <= 5 ? t.composerUsage(general.left) : null}
+                inputMaxH={fit.inputMaxH}
+                notesMaxH={fit.notesMaxH}
                 onMetrics={onBarMetrics}
                 onFocusChange={setComposerFocused}
                 accessory={
@@ -1159,7 +1170,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         {chatOn ? <HeaderVeil c={c} height={headerH} /> : null}
         {/* 떠 있는 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <View pointerEvents="box-none" style={st.head} onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
-          <View style={{ paddingHorizontal: DM.gutter, paddingTop: 23 }}>
+          <View style={{ paddingHorizontal: DM.headerGutter, paddingTop: 23 }}>
             <ThreadHeader
               c={c}
               title={headTitle}

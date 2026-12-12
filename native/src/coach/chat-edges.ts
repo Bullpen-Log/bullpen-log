@@ -7,11 +7,12 @@ import type { CoachId } from '@/lib/coach/style';
  *
  * 층: 대화 목록 한 장이 창 맨 위부터 입력 알약의 다 덮인 줄(T + r)까지 이어지고, 머리는 그 위에 떠 있다(밑으로 흐려지며 녹아든다).
  * 입력 알약은 대화보다 앞에 있고, 알약의 둥근 윗변 자체가 대화를 가린다 — 목록의 직선 끝은 알약의 다 덮인 줄에 숨는다.
- * 대화 잉크(말풍선 · 얼굴 · 카드 · 날짜 줄)는 알약과 같은 읽기 열(바깥 약 8pt) 안에만 그린다.
+ * 대화 잉크(말풍선 · 얼굴 · 카드 · 날짜 줄)는 알약과 같은 읽기 열(시트 안 4pt) 안에만 그린다.
  */
 export const DM = {
   /** 읽기 열의 바깥 여백 — 알약 양 끝 · 가장 넓은 말풍선의 바깥 끝이 같은 X */
-  gutter: 8,
+  gutter: 4,
+  headerGutter: 8,
   /** 한 줄 입력 알약 높이(기본 글씨) — 예전 52pt */
   pillMin: 44,
   /** 알약 끝 반지름 — 여러 줄이어도 22 를 넘지 않는다 */
@@ -68,6 +69,18 @@ export type EdgeInput = {
   /** 알약 위에 쌓인 덧붙임의 잰 높이(없으면 0) */
   accessoriesH: number;
 };
+/** 입력과 안내를 제외하고 답변 두 줄 정도는 남긴다. 안내는 잘리기 전의 자연 높이로 판단한다. */
+export function composerFit(i: EdgeInput, expanded: boolean) {
+  const reserve = 80;
+  const gap = i.accessoriesH > 0 ? DM.stackGap : 0;
+  const room = i.areaH - i.headerH - DM.feather - i.bottomPad - gap;
+  const expand = !expanded && i.areaH > 0 && room - i.pillH - i.accessoriesH < reserve;
+  // 입력 높이의 상한은 실제 입력 높이와 독립적으로 계산해 재측정이 반복되지 않게 한다. 테두리는 최대 2pt.
+  const inputMaxH = expanded ? Math.min(116, Math.max(64, room - reserve - i.accessoriesH - 2)) : 116;
+  const notesMaxH = Math.max(44, room - reserve - i.pillH);
+  return { expand, inputMaxH, notesMaxH };
+}
+
 export type EdgeLayout = {
   /** 칸 바닥에서 목록 끝까지 — 목록은 알약의 다 덮인 줄(T + r)에서 끝난다 */
   scrollBottom: number;

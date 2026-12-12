@@ -100,7 +100,7 @@ export type GuideOpen = {
 };
 
 export function useGuideHost() {
-  const [open, setOpen] = useState<GuideOpen | null>(null);
+  const [open, setOpen] = useState<(GuideOpen & { visit: number }) | null>(null);
   const [hideBusy, setHideBusy] = useState(false);
   const [hideError, setHideError] = useState<string | null>(null);
   const hideRequest = useRef<string | null>(null);
@@ -128,12 +128,12 @@ export function useGuideHost() {
     setHideError(null);
     hideRequest.current = null;
     returnFocus.current = o.opener ?? null;
-    setOpen(o);
+    const seq = ++openSeq.current;
+    setOpen({ ...o, visit: seq });
     /*
      * 서버가 같은 열쇠의 항목(동작 유형 · 목적) 정보를 채워 주면 바꿔 쓴다 — 못 받으면 화면 값 그대로. 그새 다른 가이드를 열었거나
      * 닫았거나 계정이 바뀌었으면 버린다.
      */
-    const seq = ++openSeq.current;
     const account = outboxOwner();
     void guideGate()
       .loadItem(o.item.key)
@@ -161,6 +161,7 @@ export function useGuideHost() {
   useEffect(
     () =>
       subscribeOutboxOwner(() => {
+        openSeq.current++;
         claim.current = null;
         setOpen(null);
       }),
@@ -213,8 +214,10 @@ export function useGuideHost() {
     setHideError(res.error === 'offline' ? GUIDE_MESSAGES.saveOffline : res.error === 'unavailable' ? GUIDE_MESSAGES.storeUnavailable : GUIDE_MESSAGES.saveFailed);
   }, [open, finish]);
 
+  // 시작 애니메이션이 끝나기 전에 다른 카드가 열리면 이전 요청은 무시한다.
   const element = plan && open ? (
     <GuideCard
+      key={open.visit}
       visible
       plan={plan}
       mode={open.mode}
@@ -223,13 +226,13 @@ export function useGuideHost() {
       hideBusy={hideBusy}
       hideError={hideError}
       onClose={() => finish(open.onClose)}
-      onStart={() => finish(open.onStart)}
+      onStart={() => { if (alive.current && open.visit === openSeq.current) finish(open.onStart); }}
       onHide={() => void onHide()}
       onShown={onShown}
     />
   ) : null;
 
-  return { open: show, close: () => setOpen(null), isOpen: open != null, openKey: open ? guideKeyString(open.item.key) : null, element };
+  return { open: show, close: () => { openSeq.current++; setOpen(null); }, isOpen: open != null, openKey: open ? guideKeyString(open.item.key) : null, element };
 }
 
 /* ------------------------------------------ 상세 ------------------------------------------ */

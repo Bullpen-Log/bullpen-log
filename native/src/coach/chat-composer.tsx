@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useAppCoachLocale } from '~/lib/app-language';
@@ -14,7 +14,6 @@ import { coachCopy } from './i18n';
 
 /** 입력 알약 — 기본 글씨 44pt(COACH-DM-1212, 예전 52)로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다. 끝 반지름은 22 를 넘지 않는다 */
 const MIN_H = DM.pillMin;
-const MAX_H = 116;
 /** 읽기 폭 — 넓은 화면에서도 답 · 입력은 약 660pt 안(sinker-coach-chat-design 치수와 색) */
 export const READ_MAX = 660;
 
@@ -35,6 +34,8 @@ export function ChatComposer({
   notice,
   usage,
   accessory,
+  inputMaxH,
+  notesMaxH,
   onMetrics,
   onFocusChange,
 }: {
@@ -53,7 +54,9 @@ export function ChatComposer({
   usage: string | null;
   /** 알약 위에 쌓을 덧붙임(붙인 자료 칩) — 알림 · 한도와 같은 쌓임 안 */
   accessory?: ReactNode;
-  /** 잰 알약 높이 · 덧붙임 높이(COACH-DM-1212 — 목록의 가려진 몫 · 쉬는 자리) */
+  inputMaxH: number;
+  notesMaxH: number;
+  /** 잰 알약 높이 · 덧붙임 자연 높이(COACH-DM-1212 — 목록의 가려진 몫 · 쉬는 자리) */
   onMetrics?: (m: { pillH: number; accessoriesH: number }) => void;
   /** 입력 초점 — 대화 뒤 빛(ComposerGlow)이 따라 밝아진다 */
   onFocusChange?: (focused: boolean) => void;
@@ -96,10 +99,20 @@ export function ChatComposer({
   }, [pillH, stackH, noteCount, onMetrics]);
   return (
     <View style={st.wrap}>
+      {/* 안내가 있을 때만 안내 사이와 입력창 위의 작은 틈을 가린다. */}
+      {noteCount > 0 && (
+        <View pointerEvents="none" style={[st.noteBackdrop, { bottom: pillH - pillRadius(pillH), backgroundColor: c.page }]} />
+      )}
       {notes.length ? (
-        <View style={st.notes} onLayout={(e) => setStackH(Math.round(e.nativeEvent.layout.height))}>
-          {notes}
-        </View>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          bounces={false}
+          scrollEnabled={stackH > notesMaxH}
+          style={{ maxHeight: notesMaxH, flexGrow: 0 }}>
+          <View style={st.notes} onLayout={(e) => setStackH(Math.ceil(e.nativeEvent.layout.height))}>
+            {notes}
+          </View>
+        </ScrollView>
       ) : null}
       <View
         onLayout={(e) => setPillH(Math.max(MIN_H, Math.round(e.nativeEvent.layout.height)))}
@@ -121,7 +134,7 @@ export function ChatComposer({
           accessibilityHint={u.composerLimitHint}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[st.input, { color: c.ink }]}
+          style={[st.input, { color: c.ink, maxHeight: inputMaxH }]}
         />
         <Press
           accessibilityRole="button"
@@ -199,10 +212,11 @@ export function ComposerGlow({ c, focused, style: place }: { c: Palette; focused
 const st = StyleSheet.create({
   glow: { position: 'absolute', height: BOX },
   wrap: { width: '100%', maxWidth: READ_MAX, alignSelf: 'center', gap: DM.stackGap },
+  noteBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   notes: { gap: 4, alignItems: 'flex-start' },
   note: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 5, borderCurve: 'continuous' },
   surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, paddingLeft: 16, paddingRight: 0, borderCurve: 'continuous' },
-  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 16, paddingTop: 11, paddingBottom: 11, paddingRight: 4 },
+  input: { flex: 1, minHeight: MIN_H, fontSize: 16, paddingTop: 11, paddingBottom: 11, paddingRight: 4 },
   sendHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

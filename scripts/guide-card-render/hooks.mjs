@@ -39,6 +39,7 @@ export const Modal=({visible,children})=>visible?h('div',{role:'dialog'},childre
 export const Image=({accessibilityLabel})=>h('img',{alt:accessibilityLabel});
 export const TextInput=({value,accessibilityLabel})=>h('input',{value,'aria-label':accessibilityLabel,readOnly:true});
 export const Pressable=View;
+export const Animated={View,Value:class {interpolate(){return 0}}};
 export const StyleSheet={create:(x)=>x,hairlineWidth:1,absoluteFill:{},absoluteFillObject:{},flatten:(x)=>x};
 export const Platform={OS:'ios',select:(o)=>o.ios??o.default};
 export const Keyboard={addListener:()=>({remove(){}})};
@@ -66,6 +67,8 @@ registerHooks({
     if (s === '~/lib/ui') return data(UI);
     if (s === '~/shell/action-button') return data(BUTTON);
     if (s === '~/workout/parts') return data(VIDEO);
+    if (s === '../exercise-video-visibility') return data('export const useExerciseVideoLifecycle=()=>{};');
+    if (s === './guide-reference') return data("export const GuideReferencePlayer=({segment})=>globalThis.__R.createElement('iframe',{'data-purpose':segment.purpose});");
     if (s === './guide-clip') return data(CLIP);
     const parent = c.parentURL?.startsWith('file:') ? fileURLToPath(c.parentURL) : '';
     if ((s.startsWith('./') || s.startsWith('../')) && (!parent.startsWith(REPO) || parent.includes(`${path.sep}node_modules${path.sep}`))) return next(s, c);

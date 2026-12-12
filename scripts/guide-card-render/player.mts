@@ -12,6 +12,8 @@ const G = globalThis as unknown as {
   __R: typeof import('react');
   __presses: Press[];
   __reduce: boolean;
+  __leaves: (() => void)[];
+  __anim: { done: (value: { finished: boolean }) => void; duration: number; useNativeDriver: boolean; stopped: boolean } | null;
   __players: FakePlayer[];
   __web: { onMessage: (e: unknown) => void; source: { html: string } } | null;
   __ctl: { playing: boolean; status?: string | null } | null;
@@ -32,7 +34,8 @@ const REF = { ...OWNED, key: { kind: 'drill', id: 'fixture-ref' }, media: { kind
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function mount(el: unknown) {
-  G.__presses = [];
+  G.__presses = []; G.__leaves=[];
+  G.__anim = null;
   G.__players = [];
   G.__web = null;
   G.__ctl = null;
@@ -84,8 +87,16 @@ await kase('소유 영상 · 유튜브 모두 목적 카드에서 운동 소개 
   for (const item of [OWNED, REF]) {
     const v = await mount(card(item));
     assert.equal(G.__players.length, 0);
-    assert.equal(G.__web, null);
-    assert.match(v.text(), /왜 필요한가/);
+    assert.ok(G.__web);
+    assert.ok(G.__web.source.html.includes('07Zzfa5kZAA'));
+    assert.ok(!G.__web?.source.html.includes(REF.media.referenceVideoId));
+    assert.ok(G.__web.source.html.includes('controls:0'));
+    assert.ok(v.text().includes('재생'));
+    const stage=G.__web;
+    await v.act(()=>stage.onMessage({nativeEvent:{data:'error'}}));
+    assert.ok(v.text().includes('YouTube에서 보기'));
+    assert.ok(v.text().includes('확인'));
+    assert.match(v.text(), /이 운동을 하는 이유/);
     assert.doesNotMatch(v.text(), /어떤 운동|강도 선택|다음|3순위/);
     await v.unmount();
   }
@@ -106,9 +117,51 @@ await kase('1순위 → 2순위 → 1순위 전환은 시작하지 않는다. �
     assert.equal(starts, 0);
     const start = v.press('운동 시작');
     await v.act(() => { start(); start(); });
+    assert.equal(starts, 0, '가이드가 이동하는 동안은 시작하지 않는다');
+    assert.ok(G.__anim?.useNativeDriver && G.__anim.duration === 180);
+    await v.act(v.press('닫기'));
+    const end = G.__anim.done;
+    await v.act(() => { end({ finished: true }); end({ finished: true }); });
     assert.equal(starts, 1);
     await v.unmount();
   }
+});
+
+await kase('화면 이탈로 전환이 취소되면 뒤늦은 시작도 무시한다', async () => {
+  let starts = 0;
+  const v = await mount(card(OWNED, () => starts++));
+  await v.act(v.press('운동 시작'));
+  const out = G.__anim!;
+  await v.unmount();
+  assert.equal(out.stopped, true);
+  out.done({ finished: true });
+  assert.equal(starts, 0);
+});
+
+await kase('화면을 벗어나면 이동을 취소하고 복귀한 뒤 다시 시작할 수 있다', async () => {
+  let starts = 0;
+  const v = await mount(card(OWNED, () => starts++));
+  await v.act(v.press('운동 시작'));
+  const out = G.__anim!;
+  await v.act(() => G.__leaves.forEach((fn) => fn()));
+  out.done({ finished:true });
+  assert.equal(starts,0);
+  await v.act(v.press('운동 시작'));
+  await v.act(() => G.__anim!.done({finished:true}));
+  assert.equal(starts,1);
+  await v.unmount();
+});
+
+await kase('동작 줄이기에서는 즉시 한 번만 시작한다', async () => {
+  G.__reduce = true;
+  let starts = 0;
+  const v = await mount(card(OWNED, () => starts++));
+  const start = v.press('운동 시작');
+  await v.act(() => { start(); start(); });
+  assert.equal(starts, 1);
+  assert.equal(G.__anim, null);
+  await v.unmount();
+  G.__reduce = false;
 });
 
 await kase('공용 크게 보기 오류 글은 전달한 문구와 기본 문구를 각각 유지', async () => {

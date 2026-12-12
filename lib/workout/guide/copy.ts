@@ -10,7 +10,7 @@ import { INTENSITY_FOOTNOTE } from '@/lib/workout/guide/contract';
 
 export const GUIDE_LABELS = {
   stepWhat: '어떤 운동인가요?',
-  stepWhy: '왜 필요한가',
+  stepWhy: '이 운동을 하는 이유',
   autoDisplay: '첫 운동 가이드 자동 표시',
   autoHint: '이 기기에서 처음 하는 운동과 드릴의 목적을 보여준다.',
   autoOffHint: '처음 하는 운동도 바로 시작한다. 상세에서 가이드를 직접 볼 수 있다.',
