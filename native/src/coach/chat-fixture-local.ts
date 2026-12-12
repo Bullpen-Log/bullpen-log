@@ -114,14 +114,31 @@ const SERVER_TEXT: Record<CoachLocale, { block: string; gone: string; mainRename
 const RECORD_ID = 'fx-velocity-1019';
 const RECORD_LABEL = '10월 19일 구속 측정 · 2구';
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const msg = (id: string, role: 'user' | 'coach', text: string, cards: Msg['cards'] = []): Msg =>
-  ({ id, role, text, adjusts: [], goal: null, act: null, cards }) as Msg;
+/** more — 저장된 만든 때 · 쓴 코치(COACH-DM-1212 날짜 줄 · 묶음 · 작은 얼굴 확인용, 서버처럼 마디마다) */
+const msg = (id: string, role: 'user' | 'coach', text: string, cards: Msg['cards'] = [], more: { at?: number; author?: Msg['author'] } = {}): Msg =>
+  ({ id, role, text, adjusts: [], goal: null, act: null, cards, author: role === 'coach' ? (more.author === undefined ? 'ai' : more.author) : null, ...(more.at ? { at: new Date(more.at).toISOString() } : {}) }) as Msg;
+/** 이 기기 시간대로 며칠 전 몇 시 몇 분(시험 대화의 날짜 줄) — 오늘이면 지금보다 앞이 되게 지금에서 뺀다 */
+const dayAt = (now: number, daysAgo: number, h: number, m: number, sec = 0): number => {
+  if (daysAgo === 0) return Math.min(now - 60_000, new Date(new Date(now).setHours(h, m, sec, 0)).getTime());
+  const d = new Date(now);
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(h, m, sec, 0);
+  return d.getTime();
+};
 
 const LONG_TITLE = '목요일 불펜에서 착지 균형 잡기와 다음 주 투구 수 조절 이야기';
 
 function longThread(now: number): Thread {
   const id = ids(1);
-  const m = (k: number, role: 'user' | 'coach', text: string, cards?: Msg['cards']) => msg(`${id}-m${k}`, role, text, cards);
+  /* 사흘에 걸친 대화(COACH-DM-1212) — 그제 저녁 · 어제 밤 · 오늘. 둘째 답은 다른 코치(강단)가, 넷째 답은 누가 썼는지 모르는 옛 답 */
+  const when: Record<number, [number, number, number]> = { 1: [2, 19, 5], 2: [2, 19, 6], 3: [2, 19, 40], 4: [2, 19, 41], 5: [1, 22, 10], 6: [1, 22, 11], 7: [0, 0, 5], 8: [0, 0, 6], 9: [0, 0, 20], 10: [0, 0, 21], 11: [0, 0, 22] };
+  const who: Record<number, Msg['author']> = { 2: 'kang', 4: null };
+  const m = (k: number, role: 'user' | 'coach', text: string, cards?: Msg['cards']) => {
+    const [d, h, mm] = when[k];
+    /* 오늘 마디는 지금부터 거꾸로(자정 직후에 열어도 오늘 안) */
+    const at = d === 0 ? now - (12 - k) * 60_000 : dayAt(now, d, h, mm);
+    return msg(`${id}-m${k}`, role, text, cards, { at, ...(k in who ? { author: who[k] } : {}) });
+  };
   return {
     id,
     title: LONG_TITLE,
@@ -153,6 +170,7 @@ function longThread(now: number): Thread {
       ),
       m(9, 'user', '좋아 그렇게 하자'),
       m(10, 'coach', '정리해 둘게요. 화요일 아침에 오늘 불펜 이야기를 다시 꺼낼게요. 오늘은 가볍게 쉬어요.'),
+      m(11, 'coach', '참, 오늘 체크인을 아직 안 했다면 자기 전에 한 줄만 남겨 주세요.'),
     ],
   };
 }
@@ -554,10 +572,12 @@ async function send(args: unknown[], locale: CoachLocale): Promise<SendResult> {
   const reply = replyFor(startStyle, locale);
   state.seq++;
   const messageId = `${t.id}-r${state.seq}`;
-  t.messages = [...t.messages, msg(`${t.id}-u${state.seq}`, 'user', said), msg(messageId, 'coach', reply)];
+  /* 서버처럼 내 말은 지금, 답은 지금 + 1ms(COACH-DM-1212 — 저장된 만든 때를 함께 돌려준다) */
+  const saidAt = Date.now();
+  t.messages = [...t.messages, msg(`${t.id}-u${state.seq}`, 'user', said, [], { at: saidAt }), msg(messageId, 'coach', reply, [], { at: saidAt + 1, author: startStyle.coach })];
   t.lastActiveAt = now;
   state.left = Math.max(0, state.left - 1);
   /* 서버처럼 마지막 마디를 쓰면 하루 상한의 까닭 · 다시 쓸 수 있는 때를 같이(UX-135 2 검토 02) */
   const over = state.left === 0;
-  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: [], messageId, left: state.left, resetAt: over ? (aiResetAt('daily', new Date())?.toISOString() ?? null) : null, blockWhy: over ? 'daily' : null, threadId: t.id };
+  return { ok: true, reply, adjusts: [], goal: null, act: null, cards: [], messageId, left: state.left, resetAt: over ? (aiResetAt('daily', new Date())?.toISOString() ?? null) : null, blockWhy: over ? 'daily' : null, threadId: t.id, author: startStyle.coach, at: new Date(saidAt + 1).toISOString(), saidAt: new Date(saidAt).toISOString() };
 }

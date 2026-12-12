@@ -257,7 +257,8 @@ type ShownCard = Omit<CoachCard, 'args'>;
 /** 카드들 → act 칸(JSON) */
 const cardsJson = (cards: CoachCard[]) => ({ cards }) as unknown as Prisma.InputJsonObject;
 /** author — 이 답을 쓴 코치(감사 9, 선택 칸 — 옛 앱은 모른다). 내 말 · 옛 답은 null */
-type ShownMessage = { id: string; role: 'user' | 'coach'; text: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; author?: CoachId | null };
+/** at — 이 마디가 저장된 때(ISO, COACH-DM-1212 선택 칸 — 옛 앱은 모른다). 화면의 날짜 줄만 쓴다(AI 에는 보내지 않는다) */
+type ShownMessage = { id: string; role: 'user' | 'coach'; text: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; author?: CoachId | null; at?: string };
 
 /** 투구 기록 초안(옛 대신 해 주기 · 카드)은 그날 그 종류 기록이 이미 있으면 '기록함'으로(남긴 뒤 · 다른 데서 먼저 남긴 것 모두) — 조회 한 번 */
 async function markLogged<T extends { act: CoachAct | null; cards: ShownCard[] }>(userId: string, items: T[]): Promise<T[]> {
@@ -287,6 +288,8 @@ const shownOf = (rows: ThreadMessageRow[]): ShownMessage[] =>
     cards: (readCards(m.act) ?? []).map(shownCard),
     /* 이 답을 쓴 코치(감사 9) — 없으면 옛 답(앱은 지금 코치 이름을 붙이지 않는다) */
     author: m.role === 'user' ? null : isCoachId(m.author) ? m.author : null,
+    /* 저장된 그 마디의 만든 때(COACH-DM-1212) — 대화의 마지막 활동 · 요청 번호 · 읽은 시각으로 지어내지 않는다 */
+    at: m.createdAt.toISOString(),
   }));
 
 /**
@@ -930,7 +933,7 @@ export async function sendCoachMessage(
   text: unknown, source?: unknown, opts?: unknown
 ): Promise<
   | { ok: true; blocked: string; why?: SendWhy; resetAt?: string | null; pending?: true; cleared?: true; gone?: true; mainId?: string }
-  | { ok: true; reply: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; messageId: string; left: number; resetAt?: string | null; blockWhy?: AiBlock | null; threadId?: string; author?: CoachId | null }
+  | { ok: true; reply: string; adjusts: CoachAdjust[]; goal: GoalOffer | null; act: CoachAct | null; cards: ShownCard[]; messageId: string; left: number; resetAt?: string | null; blockWhy?: AiBlock | null; threadId?: string; author?: CoachId | null; at?: string; saidAt?: string | null }
   | { error: string; why?: 'source' }
 > {
   const sendStart = Date.now();
@@ -1133,6 +1136,9 @@ export async function sendCoachMessage(
     blockWhy: limitAfter.ok ? null : limitAfter.why,
     threadId: saved.threadId,
     author: voiceAtStart.coach as CoachId | null,
+    /* 저장된 두 마디의 만든 때(COACH-DM-1212) — 앱이 붙이는 내 말 · 답의 날짜 줄 */
+    at: saved.at.toISOString(),
+    saidAt: saved.saidAt.toISOString(),
   };
 }
 
@@ -1176,6 +1182,9 @@ async function replayResult(
     threadId: saved.threadId,
     /* 저장된 그 답의 코치(감사 9) — 옛 답이면 null */
     author: isCoachId(saved.author) ? saved.author : null,
+    /* 저장된 그 마디들의 만든 때(COACH-DM-1212) — 다시 받아도 처음 저장한 시각 그대로 */
+    at: saved.at.toISOString(),
+    saidAt: saved.saidAt ? saved.saidAt.toISOString() : null,
   };
 }
 

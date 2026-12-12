@@ -1,5 +1,5 @@
-import { useEffect, useState, type Ref } from 'react';
-import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputInstance, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useAppCoachLocale } from '~/lib/app-language';
@@ -7,12 +7,13 @@ import { RADIUS, TYPE, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { COMPOSER_MAX, GLOW, boundComposerText, composerGlow, composerLimitOf, sendButtonState } from './chat-follow';
+import { DM, pillRadius } from './chat-edges';
 import { uxCopy } from './i18n-ux';
 import { useQuietSurface } from './chat-empty';
 import { coachCopy } from './i18n';
 
-/** 입력 면 — 기본 글씨 약 52pt 로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다 */
-const MIN_H = 52;
+/** 입력 알약 — 기본 글씨 44pt(COACH-DM-1212, 예전 52)로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다. 끝 반지름은 22 를 넘지 않는다 */
+const MIN_H = DM.pillMin;
 const MAX_H = 116;
 /** 읽기 폭 — 넓은 화면에서도 답 · 입력은 약 660pt 안(sinker-coach-chat-design 치수와 색) */
 export const READ_MAX = 660;
@@ -33,6 +34,9 @@ export function ChatComposer({
   blocked,
   notice,
   usage,
+  accessory,
+  onMetrics,
+  onFocusChange,
 }: {
   c: Palette;
   inputRef: Ref<TextInputInstance>;
@@ -47,8 +51,20 @@ export function ChatComposer({
   notice: string | null;
   /** 남은 마디 알림(주의 색) */
   usage: string | null;
+  /** 알약 위에 쌓을 덧붙임(붙인 자료 칩) — 알림 · 한도와 같은 쌓임 안 */
+  accessory?: ReactNode;
+  /** 잰 알약 높이 · 덧붙임 높이(COACH-DM-1212 — 목록의 가려진 몫 · 쉬는 자리) */
+  onMetrics?: (m: { pillH: number; accessoriesH: number }) => void;
+  /** 입력 초점 — 대화 뒤 빛(ComposerGlow)이 따라 밝아진다 */
+  onFocusChange?: (focused: boolean) => void;
 }) {
-  const [focused, setFocused] = useState(false);
+  const [focused, setFocusedState] = useState(false);
+  const setFocused = (f: boolean) => {
+    setFocusedState(f);
+    onFocusChange?.(f);
+  };
+  const [pillH, setPillH] = useState<number>(MIN_H);
+  const [stackH, setStackH] = useState(0);
   /* 방금 붙인 글이 한도에서 잘렸는가 — 500자 밑으로 끝나도(이모지 등) 안내한다. 다음 입력에서 걷힌다 */
   const [clipped, setClipped] = useState(false);
   const locale = useAppCoachLocale();
@@ -66,15 +82,28 @@ export function ChatComposer({
   }, [notice]);
   const state = sendButtonState({ text: value, busy, blocked });
   const outline = focused ? withAlpha(c.skyStrong, 0.6) : c.line;
+  /* 알약 위 덧붙임 — 각자 불투명한 작은 판(지나가는 대화 위에서도 읽히게, 큰 빈 사각형 없이). 하나도 없으면 칸도 없다 */
+  const notes: ReactNode[] = [];
+  if (accessory) notes.push(<View key="accessory">{accessory}</View>);
+  if (notice) notes.push(<Note key="notice" c={c} color={c.danger} live text={notice} />);
+  if (usage && !notice) notes.push(<Note key="usage" c={c} color={c.warn} text={usage} />);
+  if (full) notes.push(<Note key="full" c={c} color={c.warn} text={full} />);
+  else if (limit) notes.push(<Note key="limit" c={c} color={c.muted} text={u.composerNear(limit.len)} />);
+  /* 잰 높이 알리기 — 마지막 알림이 사라지면 칸이 빠져 onLayout 이 0 을 알리지 않으므로 여기서 0 으로(대화가 빈 띠만큼 떠 있지 않게) */
+  const noteCount = notes.length;
+  useEffect(() => {
+    onMetrics?.({ pillH, accessoriesH: noteCount ? stackH : 0 });
+  }, [pillH, stackH, noteCount, onMetrics]);
   return (
     <View style={st.wrap}>
-      {notice ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>{notice}</Text> : null}
-      {usage && !notice ? <Text style={[TYPE.sub, { color: c.warn }]}>{usage}</Text> : null}
-      {full ? <Text style={[TYPE.sub, { color: c.warn }]}>{full}</Text> : limit ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.composerNear(limit.len)}</Text> : null}
-      <View>
-      {/* 빛은 입력 면 뒤 — 면 밑에 기준을 두고 위로 옅어진다. 입력과 같은 틀 안이라 자판이 오르내릴 때 한 몸으로 움직인다 */}
-      <ComposerGlow c={c} focused={focused} />
-      <View style={[st.surface, { backgroundColor: c.card, borderColor: outline, borderWidth: focused ? 1 : StyleSheet.hairlineWidth, boxShadow: c.float }]}>
+      {notes.length ? (
+        <View style={st.notes} onLayout={(e) => setStackH(Math.round(e.nativeEvent.layout.height))}>
+          {notes}
+        </View>
+      ) : null}
+      <View
+        onLayout={(e) => setPillH(Math.max(MIN_H, Math.round(e.nativeEvent.layout.height)))}
+        style={[st.surface, { borderRadius: pillRadius(pillH), backgroundColor: c.card, borderColor: outline, borderWidth: focused ? 1 : StyleSheet.hairlineWidth, boxShadow: c.float }]}>
         <TextInput
           ref={inputRef}
           value={value}
@@ -106,7 +135,17 @@ export function ChatComposer({
           </View>
         </Press>
       </View>
-      </View>
+    </View>
+  );
+}
+
+/** 알약 위 한 줄 알림 — 불투명한 작은 판 */
+function Note({ c, color, text, live }: { c: Palette; color: string; text: string; live?: boolean }) {
+  return (
+    <View style={[st.note, { backgroundColor: c.card, borderColor: c.line }]}>
+      <Text accessibilityLiveRegion={live ? 'polite' : undefined} style={[TYPE.sub, { color }]}>
+        {text}
+      </Text>
     </View>
   );
 }
@@ -115,10 +154,11 @@ export function ChatComposer({
 const BOX = GLOW.height * 2;
 
 /**
+ * 입력창 뒤 빛(12-09 → COACH-DM-1212: 대화 목록 뒤 층으로) — 꾸밈이라 누름을 받지 않고, 대화 글 뒤에 깔린다(입력 알약 · 쓰던 글 위로 번지지 않는다).
  * 입력창 뒤 빛(12-09) — 싱커 파랑 · 시안이 중심, 보라는 오른쪽에 약하게. 평상 14% / 6%, 입력에 초점이 있으면 22% / 10%(약 220ms, 움직임 줄이기면 바로).
  * 계속 움직이지 않는다. 투명도 줄이기 · 대비 높이기면 그리지 않는다(불투명한 입력 면 먼저). 라이트는 같은 색을 조금 옅게.
  */
-function ComposerGlow({ c, focused }: { c: Palette; focused: boolean }) {
+export function ComposerGlow({ c, focused, style: place }: { c: Palette; focused: boolean; style?: StyleProp<ViewStyle> }) {
   const quiet = useQuietSurface(c);
   const light = useTheme() === 'light';
   const reduceMotion = useReducedMotion();
@@ -135,7 +175,7 @@ function ComposerGlow({ c, focused }: { c: Palette; focused: boolean }) {
   if (quiet) return null;
   const scale = light ? 0.7 : 1;
   return (
-    <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[st.glow, style]}>
+    <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[st.glow, place, style]}>
       <Svg width="100%" height={BOX}>
         <Defs>
           <RadialGradient id="composer-blue" cx="50%" cy="50%" rx="50%" ry="50%">
@@ -157,10 +197,12 @@ function ComposerGlow({ c, focused }: { c: Palette; focused: boolean }) {
 }
 
 const st = StyleSheet.create({
-  glow: { position: 'absolute', left: -48, right: -48, bottom: -(GLOW.below + GLOW.height), height: BOX },
-  wrap: { width: '100%', maxWidth: READ_MAX, alignSelf: 'center', gap: 6 },
-  surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, borderRadius: 24, paddingLeft: 16, paddingRight: 4 },
-  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 16, paddingTop: 15, paddingBottom: 15, paddingRight: 6 },
-  sendHit: { width: 44, height: 44, marginBottom: 4, alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute', height: BOX },
+  wrap: { width: '100%', maxWidth: READ_MAX, alignSelf: 'center', gap: DM.stackGap },
+  notes: { gap: 4, alignItems: 'flex-start' },
+  note: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 5, borderCurve: 'continuous' },
+  surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, paddingLeft: 16, paddingRight: 0, borderCurve: 'continuous' },
+  input: { flex: 1, minHeight: MIN_H, maxHeight: MAX_H, fontSize: 16, paddingTop: 11, paddingBottom: 11, paddingRight: 4 },
+  sendHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   send: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

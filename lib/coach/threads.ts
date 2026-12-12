@@ -150,7 +150,8 @@ export async function pendingSeat(db: Db, userId: string, requestId: string, now
   return n > 0;
 }
 
-export type Replay = { threadId: string; coachId: string; text: string; act: unknown; said: string | null; author: string | null };
+/** at · saidAt — 저장된 답 · 같은 번호 내 말의 만든 때(COACH-DM-1212 날짜 줄, 화면 표시만 — AI 에 보내지 않는다). 내 말이 다른 대화면 saidAt null */
+export type Replay = { threadId: string; coachId: string; text: string; act: unknown; said: string | null; author: string | null; at: Date; saidAt: Date | null };
 
 /** 답하지 못한 실패 · 멈춘 자리를 같은 번호로 다시 보낼 수 있는 동안(감사 4) — 그 뒤에는 그 번호로 다시 보내지 않는다 */
 export const RETRY_MS = 24 * 3_600_000;
@@ -172,11 +173,12 @@ async function terminalSeat(db: Db, userId: string, a: { requestId: string; gran
  * 30일이 지난 답은 돌려주지 않는다(매일 지우기 전이라 남아 있어도).
  */
 export async function findReplay(db: Db, userId: string, requestId: string, now: Date = new Date()): Promise<Replay | null> {
-  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach', createdAt: { gte: keepFrom(now) } }, select: { id: true, threadId: true, text: true, act: true, author: true } });
+  const m = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'coach', createdAt: { gte: keepFrom(now) } }, select: { id: true, threadId: true, text: true, act: true, author: true, createdAt: true } });
   if (!m || !m.threadId) return null;
   /* 같은 번호의 내 말 — 다시 보낸 것이 같은 대화 · 같은 글인지 본다(감사 4: 번호만 같고 다른 대화 · 고친 글이면 옛 답을 주지 않는다) */
-  const u = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'user' }, select: { text: true, threadId: true } });
-  return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act, said: u && u.threadId === m.threadId ? u.text : null, author: m.author };
+  const u = await db.coachMessage.findFirst({ where: { userId, requestId, role: 'user' }, select: { text: true, threadId: true, createdAt: true } });
+  const same = !!u && u.threadId === m.threadId;
+  return { threadId: m.threadId, coachId: m.id, text: m.text, act: m.act, said: same ? u.text : null, author: m.author, at: m.createdAt, saidAt: same ? u.createdAt : null };
 }
 
 /** 같은 번호의 답이 30일 넘게 지나 남아 있나(아직 매일 지우기 전) — 그 번호로는 다시 보내지 않는다 */
@@ -309,7 +311,7 @@ export type PersistTurn = {
  * 같은 requestId 로 두 번 저장하면 유일 열쇠가 막는다(부르는 쪽이 findReplay 를 먼저 본다).
  * 부르는 쪽이 사용자 잠금 트랜잭션 안에서 부른다 — 막히면 앞서 바꾼 lastActiveAt 도 함께 되돌아가야 한다.
  */
-export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promise<{ ok: true; coachId: string } | { ok: false; reason: 'not-owner' | 'gone' }> {
+export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promise<{ ok: true; coachId: string; at: Date; saidAt: Date } | { ok: false; reason: 'not-owner' | 'gone' }> {
   const thread = await db.coachThread.findUnique({ where: { id: t.threadId }, select: { userId: true } });
   if (thread && thread.userId !== userId) return { ok: false, reason: 'not-owner' };
   if (!thread) {
@@ -328,9 +330,9 @@ export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promi
   } else {
     await db.coachThread.update({ where: { id: t.threadId }, data: { lastActiveAt: t.now } });
   }
-  await db.coachMessage.create({
+  const mine = await db.coachMessage.create({
     data: { userId, threadId: t.threadId, role: 'user', text: t.said, requestId: t.requestId, createdAt: t.now },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
   const coach = await db.coachMessage.create({
     data: {
@@ -345,15 +347,16 @@ export async function persistTurn(db: Db, userId: string, t: PersistTurn): Promi
       locale: t.voice?.locale ?? null,
       register: t.voice?.register ?? null,
     },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
-  return { ok: true, coachId: coach.id };
+  /* 저장된 두 마디의 만든 때(COACH-DM-1212) — 앱의 날짜 줄이 지어낸 시각 대신 이 값을 쓴다 */
+  return { ok: true, coachId: coach.id, at: coach.createdAt, saidAt: mine.createdAt };
 }
 
 export type SaveResult =
   | { kind: 'cleared' }
   | { kind: 'replay'; replay: Replay }
-  | { kind: 'saved'; coachId: string; threadId: string }
+  | { kind: 'saved'; coachId: string; threadId: string; at: Date; saidAt: Date }
   | { kind: 'gone' }
   | { kind: 'not-owner' };
 
@@ -387,7 +390,7 @@ export async function saveTurnChecked(
     now: a.now,
     voice: a.voice,
   });
-  return r.ok ? { kind: 'saved', coachId: r.coachId, threadId } : { kind: r.reason };
+  return r.ok ? { kind: 'saved', coachId: r.coachId, threadId, at: r.at, saidAt: r.saidAt } : { kind: r.reason };
 }
 
 /** 대화에 붙은 기록. 대화가 없거나 남의 것이면 'missing' */
