@@ -87,7 +87,7 @@ const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
   const m = chatEdges({ areaH: 800, headerH: 60, pillH: 104, bottomPad: 12, accessoriesH: 0 });
   check(m.pillTop === 800 - 12 - 104 && near(800 - m.scrollBottom, m.pillTop + 22), 'multiline pill keeps radius 22 and the list end at T + 22');
   /* 머리 — 목록은 맨 위부터(머리 뒤로), 내용은 머리 밑에서 시작 */
-  check(e.padTop >= 60 && e.padTop <= 60 + 12, `content starts just below the floating header (${e.padTop})`);
+  check(e.padTop >= e.occTop && e.padTop <= e.occTop + 8, 'the first message rests clear of the full header blur');
   check(e.occTop === 60 + DM.feather, 'header occlusion includes the blur transition (content there is not readable)');
   check(DM.feather >= 24 && DM.feather <= 36, `header transition is ~24–36pt (${DM.feather})`);
   check(e.latestBottom > e.occBottom && e.latestBottom <= e.occBottom + 12, 'latest control sits just above the controls, not under the pill');
@@ -95,6 +95,11 @@ const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 /* ───────── 1 · 한 '보이는 구역' ───────── */
 {
+  const compact = chatEdges({ areaH: 302, headerH: 83, pillH: 116, bottomPad: 12, accessoriesH: 67 });
+  const obscured = readableBand({ y: 0, viewport: 302 - compact.scrollBottom }, compact);
+  check(!boxReadable({ y: 61, height: 120 }, obscured), 'a multiline composer and notices leave no readable area');
+  check(!boxReadable({ y: 61, height: 120 }, { top: 100, bottom: 100 }), 'zero visible height cannot count as read');
+  check(!boxReadable({ y: 120, height: 0 }, { top: 100, bottom: 150 }), 'unmeasured message cannot count as read');
   const occ = { occTop: 88, occBottom: 22 };
   const band = readableBand({ y: 1000, viewport: 700 }, occ);
   check(band.top === 1088 && band.bottom === 1000 + 700 - 22, 'readable band = offset + header occlusion … offset + viewport - footer occlusion');

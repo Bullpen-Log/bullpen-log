@@ -88,13 +88,14 @@ export function chatEdges(i: EdgeInput): EdgeLayout {
   const r = pillRadius(i.pillH);
   const pillTop = i.areaH - i.bottomPad - i.pillH;
   const scrollBottom = i.bottomPad + i.pillH - r;
+  const occTop = i.headerH + DM.feather;
   const occBottom = r + (i.accessoriesH > 0 ? i.accessoriesH + DM.stackGap : 0);
   return {
     scrollBottom,
     pillTop,
-    occTop: i.headerH + DM.feather,
+    occTop,
     occBottom,
-    padTop: i.headerH + 8,
+    padTop: occTop,
     padBottom: occBottom + DM.restGap,
     latestBottom: occBottom + 6,
   };
@@ -107,7 +108,7 @@ export const readableBand = (m: { y: number; viewport: number }, e: Pick<EdgeLay
 });
 /** 보이는 구역에 실제로 들어온 마디만(가장자리에 닿기만 한 것은 아니다) — 가려진 마디는 읽음이 되지 않는다 */
 export const boxReadable = (box: { y: number; height: number }, band: { top: number; bottom: number }): boolean =>
-  box.y < band.bottom && box.y + box.height > band.top;
+  band.bottom > band.top && box.height > 0 && box.y < band.bottom && box.y + box.height > band.top;
 /** 그 마디로 갈 때의 굴림 자리 — 머리에 가려지지 않게 그 밑 12pt */
 export const anchorOffset = (boxY: number, occTop: number, pad = 12): number => Math.max(0, boxY - occTop - pad);
 
