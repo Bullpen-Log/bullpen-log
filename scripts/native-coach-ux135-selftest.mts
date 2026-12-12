@@ -76,7 +76,6 @@ function runFn(file: ts.SourceFile, name: string, scope: Record<string, unknown>
 
 /* ═════════════ 1. 코치 설정 — 저장 중 · 실패 · 적용을 위에서 바로, 다시 시도는 같은 바꾸기 ═════════════ */
 const draftMod = await import('~/coach/style-draft');
-const styleMod = await import('@/lib/coach/style');
 
 const savedAi = draftMod.styleViewOf({ coach: 'ai', name: '', speech: { ai: 'polite', kang: 'polite', park: 'polite', choi: 'polite' }, kangStrong: false, locale: 'ko' }, 'ko')!;
 
@@ -743,7 +742,7 @@ await section('4c compare note + home/armcare/3D adapters', async () => {
   /* R2(GPT P0): 메모만인데 메모를 비우면 시점까지 넓혀 보내던 것을 뒤집었다 — 꺼 두고 다시 '붙이기'를 기다린다 */
   check(M.attachToSend(M.chipAfter(s2, { note: '  ' }), 't') === null && M.chipAfter(s2, { note: '  ' })?.on === false, '4c: clearing the note in note-only turns inclusion off (never widens to positions)');
   check(M.chipAfter({ a: M.homeAttachOf('2026-12-11', true), on: false }, { note: 'x' })?.note === undefined, '4c: only the compare chip has a note field');
-  for (const a of [sent1, sent2, M.homeAttachOf('2026-12-11', null), M.reportAttachOf('lab_1', 'job_1'), M.workAttachOf('armcare', '회복', 'planned', [])])
+  for (const a of [sent1, sent2, M.homeAttachOf('2026-12-11', null), M.reportAttachOf('lab_1', 'job_1'), ...['회복 루틴', '보통 루틴', '강화 루틴'].map(title => M.workAttachOf('armcare', title, 'planned', []))])
     check(!!a && server.readAttach(a) !== null, `4c: server accepts what the app builds (${a?.kind})`);
   check(M.reportAttachOf(null, 'job') === null && M.reportAttachOf('lab', null) === null, '4c: no 3D chip without both the report and the shown analysis');
   check(server.readAttach({ kind: 'report', id: 'lab_1', jobId: 'job_1', text: 'injected' }) !== null && (server.readAttach({ kind: 'report', id: 'lab_1', jobId: 'job_1', text: 'injected' }) as { text?: string }).text === undefined, '4c: app-supplied report text is dropped (server reads it)');

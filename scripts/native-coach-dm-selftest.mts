@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   DM,
+  dmBubbleWidth,
   anchorOffset,
   boxReadable,
   chatEdges,
@@ -33,6 +34,16 @@ const check = (v: unknown, label: string) => {
   passed++;
 };
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+{
+  check(DM.body === 16 && DM.line + 2 * DM.padY === 40 && DM.padX === 12, '16pt type in a 40pt bubble, 12pt horizontal padding');
+  check(8 + DM.gutter + DM.avatarInset === 16 && DM.inlineAvatar === 28 && DM.avatarGap === 12, 'avatar starts at 16pt, text bubble at 56pt');
+  for (const sheet of [304, 359, 377, 414, 700, 1024]) {
+    const w = dmBubbleWidth(sheet);
+    check(w !== undefined && w <= Math.min(660, sheet - 2 * DM.gutter) - 44 && w >= 200, 'one readable maximum for both sides including the avatar lane');
+  }
+  check(dmBubbleWidth(0) === undefined, 'first render before measurement has no zero width cap');
+}
 
 /* ───────── 1 · 알약 모양이 가린다 ───────── */
 {
@@ -245,8 +256,8 @@ const dividers = (rows: ReturnType<typeof timeline>) => rows.map((r) => r.divide
     { id: 'p', role: 'user', at: s(3), failed: true },
   ]);
   check(rows[0].last && rows[1].first, 'a failed send stands alone (retry row below it)');
-  check(DM.innerGap >= 2 && DM.innerGap <= 4 && DM.groupGap >= 10 && DM.groupGap <= 14, 'spacing: 2–4 within a group, 10–14 between groups');
-  check(DM.outerRadius >= 18 && DM.outerRadius <= 20 && DM.innerRadius >= 5 && DM.innerRadius <= 7, 'corners: outside 18–20, connected inside 5–7');
+  check(DM.innerGap === 2 && DM.groupGap === 12, '2pt between bubbles and 12pt between turns');
+  check(DM.outerRadius === 20 && DM.innerRadius === 4, '20pt outer arc and 4pt join');
 }
 
 /* ───────── 2 · 얼굴 · 머리 글 ───────── */

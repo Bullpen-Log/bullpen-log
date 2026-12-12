@@ -15,7 +15,7 @@ import { coachCopy } from './i18n';
 /** 입력 알약 — 기본 글씨 44pt(COACH-DM-1212, 예전 52)로 시작해 약 116pt 까지 자라고, 넘으면 면 안에서 굴린다. 끝 반지름은 22 를 넘지 않는다 */
 const MIN_H = DM.pillMin;
 /** 읽기 폭 — 넓은 화면에서도 답 · 입력은 약 660pt 안(sinker-coach-chat-design 치수와 색) */
-export const READ_MAX = 660;
+export const READ_MAX = DM.readMax;
 
 /**
  * 코치 대화 입력부(2026-12-08 대화 화면 다시 그리기) — 한 장의 떠 있는 면 안에 글과 보내기 화살표. 보낼 수 있을 때만 행동 색,
@@ -29,6 +29,7 @@ export function ChatComposer({
   onChange,
   placeholder,
   onSend,
+  wallpaper,
   busy,
   blocked,
   notice,
@@ -45,6 +46,7 @@ export function ChatComposer({
   onChange: (v: string) => void;
   placeholder: string;
   onSend: () => void;
+  wallpaper?: { label: string; open: () => void };
   busy: boolean;
   /** 확인되지 않은 기록 · 막힘 — 보내기를 막는다 */
   blocked: boolean;
@@ -84,7 +86,7 @@ export function ChatComposer({
     if (notice) AccessibilityInfo.announceForAccessibility(notice);
   }, [notice]);
   const state = sendButtonState({ text: value, busy, blocked });
-  const outline = focused ? withAlpha(c.skyStrong, 0.6) : c.line;
+  const outline = focused ? withAlpha(c.skyStrong, 0.6) : 'transparent';
   /* 알약 위 덧붙임 — 각자 불투명한 작은 판(지나가는 대화 위에서도 읽히게, 큰 빈 사각형 없이). 하나도 없으면 칸도 없다 */
   const notes: ReactNode[] = [];
   if (accessory) notes.push(<View key="accessory">{accessory}</View>);
@@ -116,7 +118,12 @@ export function ChatComposer({
       ) : null}
       <View
         onLayout={(e) => setPillH(Math.max(MIN_H, Math.round(e.nativeEvent.layout.height)))}
-        style={[st.surface, { borderRadius: pillRadius(pillH), backgroundColor: c.card, borderColor: outline, borderWidth: focused ? 1 : StyleSheet.hairlineWidth, boxShadow: c.float }]}>
+        style={[st.surface, { borderRadius: pillRadius(pillH), backgroundColor: c.chip, borderColor: outline, borderWidth: StyleSheet.hairlineWidth }]}>
+        {wallpaper ? (
+          <Press accessibilityRole="button" accessibilityLabel={wallpaper.label} onPress={wallpaper.open} style={st.sendHit}>
+            <View style={[st.send, { backgroundColor: c.action }]}><Icon name="image-plus" size={20} color={c.onAction} /></View>
+          </Press>
+        ) : null}
         <TextInput
           ref={inputRef}
           value={value}
@@ -134,7 +141,7 @@ export function ChatComposer({
           accessibilityHint={u.composerLimitHint}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[st.input, { color: c.ink, maxHeight: inputMaxH }]}
+          style={[st.input, { color: c.ink, paddingLeft: wallpaper ? 4 : 16, maxHeight: inputMaxH }]}
         />
         <Press
           accessibilityRole="button"
@@ -215,8 +222,8 @@ const st = StyleSheet.create({
   noteBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   notes: { gap: 4, alignItems: 'flex-start' },
   note: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 5, borderCurve: 'continuous' },
-  surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, paddingLeft: 16, paddingRight: 0, borderCurve: 'continuous' },
+  surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, borderCurve: 'circular' },
   input: { flex: 1, minHeight: MIN_H, fontSize: 16, paddingTop: 11, paddingBottom: 11, paddingRight: 4 },
   sendHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  send: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 34, height: 34, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

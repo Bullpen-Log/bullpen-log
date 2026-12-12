@@ -17,15 +17,10 @@ const BlurView: typeof NativeBlur | null =
 
 /**
  * 머리 밑 점점 흐려지기(COACH-DM-1212) — 떠 있는 머리 뒤로 지나가는 대화는 머리 밑 약 28pt 띠에서부터 흐려지고 위로 갈수록 창 바탕색에 녹아든다.
- * 조작 밑은 진한 흐림 한 장, 그 밑 띠는 얇은 흐림 판 여덟을 위에서부터 겹쳐(맨 아래 끝일수록 약하다) 한 번에 바뀌는 선이 없게 하고,
- * 바탕색 그라데이션이 그 끝을 다시 부드럽게 덮는다.
- * 움직이지 않는다(굴릴 때 JS 로 흐림을 바꾸지 않는다). 투명도 줄이기 · 대비 높이기는 불투명한 바탕 + 짧은 페이드, 흐림이 없으면 진한 색 판.
- * 머리의 단추 · 이름은 이 위에 그려져 늘 또렷하다. 누름 · 화면 읽기는 받지 않는다.
+ * 강한 한 장의 끝이 보이지 않도록 같은 수의 흐림 판을 긴 쪽부터 약하게 겹친다.
+ * 글 · 단추는 항상 이 위에 그린다. 투명도 줄이기와 대비 높이기에서는 불투명한 판으로 바꾼다.
  */
-/* 띠의 얇은 흐림 판 여덟 — i = 0 이 가장 길고 가장 약하다(맨 아래 끝선이 보이지 않게). 큰 글씨에서도 끝선이 덜 보이도록 세기를 점점 */
-const FEATHER_STEPS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5] as const;
-/* 조작 밑(머리 높이 - 10pt 까지)은 한 장 더 — 지나가는 글이 비쳐 읽히지 않게 */
-const UNDER_CONTROLS = 28;
+const FEATHER_STEPS = [1, 2, 3, 4, 5, 6, 7, 9, 11] as const;
 
 export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
   const quiet = useQuietSurface(c);
@@ -46,9 +41,8 @@ export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
               <>
                 {FEATHER_STEPS.map((k, i) => (
                   /* i = 0 이 가장 길다(띠 끝 가까이까지), 갈수록 머리 쪽에서 끝난다 */
-                  <B key={i} tint={tint} intensity={k} style={[st.fill, { height: height - 4 + DM.feather * 0.9 * (1 - i / FEATHER_STEPS.length) }]} />
+                  <B key={i} tint={tint} intensity={k} style={[st.fill, { height: Math.max(0, height + DM.feather * 0.7 - i * 5) }]} />
                 ))}
-                <B tint={tint} intensity={UNDER_CONTROLS} style={[st.fill, { height: Math.max(0, height - 10) }]} />
               </>
             );
           })()
@@ -100,9 +94,9 @@ export function CoachAvatarView({ avatar, size, c }: { avatar: CoachAvatar; size
 }
 
 /** 날짜 줄 — 가운데 · 옅은 글 · 틀 · 선 없음. 글씨 크기는 따라 커진다 */
-export function DayDivider({ c, label }: { c: Palette; label: string }) {
+export function DayDivider({ c, label, photo }: { c: Palette; label: string; photo?: boolean }) {
   return (
-    <Text accessibilityRole="text" style={[st.day, { color: c.muted }]}>
+    <Text accessibilityRole="text" style={[st.day, { color: c.muted }, photo && [st.pill, { backgroundColor: c.page }]]}>
       {label}
     </Text>
   );
@@ -112,5 +106,6 @@ const st = StyleSheet.create({
   veil: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0 },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  day: { fontSize: 12.5, lineHeight: 17, fontWeight: '600', textAlign: 'center', marginTop: 18, marginBottom: 10 },
+  pill: { alignSelf: 'center', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 },
+  day: { fontSize: 12, lineHeight: 16, fontWeight: '500', textAlign: 'center', marginTop: 18, marginBottom: 10 },
 });

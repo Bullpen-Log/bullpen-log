@@ -29,15 +29,16 @@ import { coachFixtureChat, coachFixtureOf, coachFixtureReply, coachLocalOf, reme
 import { coachOwnerKey, coachRpc } from '~/coach/coach-rpc';
 import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } from '~/coach/chat-size';
 import { CoachBubble, FailedRow, MineBubble } from '~/coach/chat-bubbles';
+import { PhotoBackdrop, useChatWallpaper } from '~/coach/chat-wallpaper';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
-import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dayLabel, dayOfKey, keepsEnd, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
+import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
 import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
 import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
 import { ThreadDrawer } from '~/coach/thread-drawer';
-import { dockShellNow } from '~/coach/dock-store';
+import { dockShellNow, useDockShell } from '~/coach/dock-store';
 import { ownerGate } from '~/coach/owner-gate';
 import { CoachSurface, useCoachSurface } from '~/coach/surface';
 import { useThreadActions } from '~/coach/thread-actions';
@@ -181,11 +182,14 @@ export default function CoachChatScreen() {
   });
   /* 개발 빌드 — ?lang=en|ja|ko|device 로 코치 화면 언어를 바꿔 본다(실제 앱에서는 무시, lib/app-language.ts). 그리는 중에 바꾸지 않게 효과에서 */
   useEffect(() => applyDevLanguageParam(source.lang), [source.lang]);
+  // 계정이 바뀌면 이전 대화와 미리보기까지 함께 비운다.
+  const account = useDockShell().owner;
   const listP = useSharedValue(0);
+  useEffect(() => { listP.set(0); }, [account, listP]);
   const [detent, setDetent] = useState<0 | 1>(opened === 'full' ? 1 : 0);
   return (
     <CoachSurface drawerProgress={listP} opened={opened} onDetent={setDetent}>
-      <CoachPanels embedded><CoachChatBody listP={listP} source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
+      <CoachPanels key={account} embedded><CoachChatBody listP={listP} source={source} opened={opened} expanded={detent === 1} /></CoachPanels>
     </CoachSurface>
   );
 }
@@ -977,8 +981,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         : { id: e.p.requestId, role: 'user', at: e.p.at ?? null, failed: e.p.state === 'failed' }
     )
   );
+  const bubbleWidth = dmBubbleWidth(sheetW);
   const today = new Date();
   const chatOn = !!shown && !!general && general.consented;
+  const wallpaper = useChatWallpaper(chatOn && !fixture, locale, coachId);
+  const photo = !!wallpaper.uri;
   // 처음 배치하거나 자판이 전환되는 동안의 순간적인 높이 변화는 무시한다. 입력이 짧아져도 자동으로 접지 않는다.
   useEffect(() => {
     if (!fit.expand || !surface || !chatOn || !focused || drawerOpen || panels.active) return;
@@ -998,14 +1005,15 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         {chatOn && shown && general ? (
           <View style={{ flex: 1 }} onLayout={(e) => setAreaH(Math.round(e.nativeEvent.layout.height))}>
             {/* 입력 뒤 빛 — 대화 글 뒤 층(꾸밈, 누름 없음). 알약 밑 GLOW.below 에 기준 */}
-            <ComposerGlow c={c} focused={composerFocused} style={{ left: -40, right: -40, bottom: bottomPad - GLOW.below - GLOW.height }} />
+            {wallpaper.uri ? <PhotoBackdrop uri={wallpaper.uri} c={c} /> :
+              <ComposerGlow c={c} focused={composerFocused} style={{ left: -40, right: -40, bottom: bottomPad - GLOW.below - GLOW.height }} />}
             {/* 굴리기는 창 끌기와 같이 알아본다 — 맨 위에서 아래로 끌면 창이 내려가고, 굴러가 있으면 굴리기가 먼저(coach/surface.tsx). 낮은 창은 굴리지 않고 창을 끈다 */}
             <GestureDetector gesture={surface?.scrollGesture ?? NO_GESTURE}>
               {/* 목록 한 장 — 창 맨 위(떠 있는 머리 뒤)부터 알약의 다 덮인 줄(T + r)까지. 직선 끝은 알약 뒤에 숨는다 */}
               <ScrollView
                 ref={scroll}
                 style={[StyleSheet.absoluteFill, { bottom: edges.scrollBottom }]}
-                contentContainerStyle={[{ alignItems: 'center', paddingTop: edges.padTop, paddingBottom: edges.padBottom }, empty && { flexGrow: 1, justifyContent: 'center' }]}
+                contentContainerStyle={[{ alignItems: 'center', paddingTop: edges.padTop, paddingBottom: edges.padBottom, flexGrow: 1 }, empty && { justifyContent: 'center' }]}
                 scrollIndicatorInsets={{ top: headerH, bottom: occBottom }}
                 onLayout={e => {
                   const h = e.nativeEvent.layout.height;
@@ -1028,10 +1036,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 onMomentumScrollBegin={() => { userScroll.current = true; }}
                 onMomentumScrollEnd={onUserScrollEnd}
                 onContentSizeChange={(_w, h) => onGrow(h)}>
+                {/* 말풍선과 조작 뒤의 빈 공간만 길게 누른다. 글 선택과 스크롤은 원래 뷰가 받는다. */}
+                {wallpaper.hold ? <Pressable style={StyleSheet.absoluteFill} accessible={false} delayLongPress={480} onLongPress={wallpaper.hold} /> : null}
                 {/* 읽기 열 — 알약과 같은 X(바깥 약 8pt), 넓은 화면에서도 약 660pt 안 */}
-                <View style={st.read} onLayout={(e) => { readY.current = e.nativeEvent.layout.y; }}>
+                <View pointerEvents="box-none" style={st.read} onLayout={(e) => { readY.current = e.nativeEvent.layout.y; }}>
                 {jumpNote ? (
-                  <View style={[st.jumpNote, { borderColor: c.line }]} accessible accessibilityLiveRegion="polite">
+                  <View style={[st.jumpNote, { borderColor: c.line, backgroundColor: c.page }]} accessible accessibilityLiveRegion="polite">
                     <Text style={[TYPE.sub, { color: c.muted, flex: 1 }]}>{jumpNote === 'partial' ? ux.jumpPartial : ux.jumpMissing}</Text>
                     {jumpNote === 'partial' ? (
                       <ActionButton
@@ -1048,20 +1058,22 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   </View>
                 ) : null}
                 {empty ? (
-                  <ChatEmpty c={c} compact={!expanded} topics={topics} intro={starters?.intro ? ux.starterIntro : null} onPick={suggest} />
+                  <Pressable accessible={false} onLongPress={wallpaper.hold} delayLongPress={480} style={photo ? [st.photoEmpty, { backgroundColor: c.page }] : null}>
+                    <ChatEmpty c={c} compact={!expanded} topics={topics} intro={starters?.intro ? ux.starterIntro : null} onPick={suggest} />
+                  </Pressable>
                 ) : null}
                 {entries.map((e, i) => {
                   const row = rows[i];
                   /* 묶음 안 3pt · 묶음 사이 12pt. 날짜 줄이 있으면 그 줄이 위 여백을 맡는다 */
                   const gap = i === 0 || row.divider ? 0 : row.first ? DM.groupGap : DM.innerGap;
-                  const divider = row.divider ? <DayDivider c={c} label={dayLabel(dayOfKey(row.divider), locale, today)} /> : null;
+                  const divider = row.divider ? <DayDivider photo={photo} c={c} label={dayLabel(dayOfKey(row.divider), locale, today)} /> : null;
                   if (e.kind === 'pending') {
                     const p = e.p;
                     return (
                       <Fragment key={p.requestId}>
                         {divider}
-                        <View style={{ gap: 8, marginTop: gap }}>
-                          <MineBubble c={c} text={p.text} state={p.state} first={row.first} last={row.last} />
+                        <View pointerEvents="box-none" style={{ gap: 8, marginTop: gap }}>
+                          <MineBubble maxWidth={bubbleWidth} c={c} text={p.text} state={p.state} first={row.first} last={row.last} />
                           {p.state === 'failed' ? <FailedRow c={c} onRetry={() => retry(p.requestId, p.text)} onEdit={() => {
                                 if (store.takeBack(p.requestId) === null) setNotice(ux.editKeepsDraft);
                                 input.current?.focus();
@@ -1075,7 +1087,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                     <Fragment key={m.id}>
                       {divider}
                       {/* 마디 자리는 말풍선 몸(날짜 줄 밑)부터 — 읽음 · 찾기는 이 자리에 읽기 열의 자리를 더해 쓴다 */}
-                      <View style={{ marginTop: gap }} onLayout={ev => {
+                      <View pointerEvents="box-none" style={{ marginTop: gap }} onLayout={ev => {
                         const { y, height } = ev.nativeEvent.layout;
                         boxes.current.set(m.id, { y, height });
                         if (!positioned.current && m.id === (jumpTo.current ?? shown.unreadIds[0])) {
@@ -1085,14 +1097,14 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                           scroll.current?.scrollTo({ y: anchorOffset(readY.current + y, occTop), animated: false });
                         }
                       }}>
-                        <View style={m.id === hilite ? [st.hilite, { backgroundColor: c.skyTint }] : null}>
-                          <Bubble m={m} c={c} coach={coachId} locale={locale} row={row} />
+                        <View pointerEvents="box-none" style={m.id === hilite ? [st.hilite, { backgroundColor: c.skyTint }] : null}>
+                          <Bubble photo={photo} maxWidth={bubbleWidth} m={m} c={c} coach={coachId} locale={locale} row={row} />
                         </View>
                       </View>
                     </Fragment>
                   );
                 })}
-                {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, st.thinking, { color: c.muted }]}>{t.chatThinking}</Text> : null}
+                {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, st.thinking, { color: c.muted }, photo && [st.photoThinking, { backgroundColor: c.page }]]}>{t.chatThinking}</Text> : null}
                 </View>
               </ScrollView>
             </GestureDetector>
@@ -1111,6 +1123,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
             <View pointerEvents="box-none" style={[st.bar, { paddingBottom: bottomPad }]}>
               <ChatComposer
                 c={c}
+                wallpaper={wallpaper.button}
                 inputRef={input}
                 value={text}
                 onChange={(v) => store.setDraft(shown.key, v)}
@@ -1238,21 +1251,21 @@ function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; 
 }
 
 /**
- * 마디 하나(COACH-DM-1212) — 내 말은 오른쪽 옅은 하늘 말풍선, 코치 답은 왼쪽 중립 말풍선과 그 묶음 마지막 말풍선 옆 작은 얼굴(쓴 코치 — 모르면 중립,
+ * 마디 하나(COACH-DM-1212) — 내 말은 오른쪽 파란 말풍선, 코치 답은 왼쪽 중립 말풍선과 그 묶음 마지막 말풍선 옆 작은 얼굴(쓴 코치 — 모르면 중립,
  * 지금 코치로 붙이지 않는다). 카드 · 목표 · 기록 초안은 말풍선 밖 바로 밑(말풍선과 같은 왼쪽 줄)
  */
-function Bubble({ m, c, coach, locale, row }: { m: Msg; c: Palette; coach: CoachId | null; locale: CoachLocale; row: TimelineRow }) {
-  if (m.role === 'user') return <MineBubble c={c} text={m.text} first={row.first} last={row.last} />;
+function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean; maxWidth?: number; m: Msg; c: Palette; coach: CoachId | null; locale: CoachLocale; row: TimelineRow }) {
+  if (m.role === 'user') return <MineBubble maxWidth={maxWidth} c={c} text={m.text} first={row.first} last={row.last} />;
   /* 이 답을 쓴 코치가 지금 코치와 다르면 그 이름 · 누가 썼는지 모르는 옛 답은 지금 코치가 AI 코치가 아닐 때 중립 이름표(감사 9) — 묶음 첫 말풍선 위에만 */
   const author = m.author ?? null;
   const by = !row.first ? null : author ? (author !== coach ? coachName(author, locale).short : null) : coach && coach !== 'ai' ? coachCopy(locale).coachLegacyLabel : null;
   const extras = m.adjusts.length > 0 || !!m.goal || !!m.act || m.cards.length > 0;
   return (
-    <View style={{ gap: 10 }}>
-      <View style={st.incoming}>
+    <View pointerEvents="box-none" style={{ gap: 10 }}>
+      <View pointerEvents="box-none" style={st.incoming}>
         <View style={st.avatarSlot}>{row.avatar ? <CoachAvatarView avatar={coachAvatar(author, locale)} size={DM.inlineAvatar} c={c} /> : null}</View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <CoachBubble c={c} text={m.text} by={by} first={row.first} last={row.last} />
+        <View pointerEvents="box-none" style={{ flex: 1, minWidth: 0 }}>
+          <CoachBubble photo={photo} maxWidth={maxWidth} c={c} text={m.text} by={by} first={row.first} last={row.last} />
         </View>
       </View>
       {extras ? (
@@ -1500,10 +1513,12 @@ const st = StyleSheet.create({
   read: { width: '100%', maxWidth: READ_MAX + DM.gutter * 2, paddingHorizontal: DM.gutter },
   head: { position: 'absolute', top: 0, left: 0, right: 0 },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: DM.gutter },
-  incoming: { flexDirection: 'row', alignItems: 'flex-end', gap: DM.avatarGap },
+  incoming: { paddingLeft: DM.avatarInset, flexDirection: 'row', alignItems: 'flex-end', gap: DM.avatarGap },
   avatarSlot: { width: DM.inlineAvatar },
-  extras: { marginLeft: DM.inlineAvatar + DM.avatarGap, marginRight: '8%', gap: 12 },
-  thinking: { marginTop: DM.groupGap, marginLeft: DM.inlineAvatar + DM.avatarGap },
+  extras: { marginLeft: DM.avatarInset + DM.inlineAvatar + DM.avatarGap, marginRight: '8%', gap: 12 },
+  photoEmpty: { padding: 12, borderRadius: 22 },
+  photoThinking: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden', borderRadius: 12 },
+  thinking: { marginTop: DM.groupGap, marginLeft: DM.avatarInset + DM.inlineAvatar + DM.avatarGap },
   latestWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   hilite: { borderRadius: 16, padding: 4, margin: -4 },
   jumpNote: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12 },

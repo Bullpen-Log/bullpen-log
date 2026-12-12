@@ -5,7 +5,7 @@ import type { CoachId } from '@/lib/coach/style';
 import { useAppCoachLocale } from '~/lib/app-language';
 import { TYPE, type Palette } from '~/lib/ui';
 import { Press } from '~/shell/press';
-import { CoachGlassButton, CoachGlassPair } from './coach-glass';
+import { CoachGlassButton } from './coach-glass';
 import { DM, headerLines } from './chat-edges';
 import { CoachAvatarView } from './chat-veil';
 import { coachCopy } from './i18n';
@@ -86,10 +86,10 @@ export function ThreadHeader({
           ) : null}
         </View>
       </View>
-      <CoachGlassPair c={c}>
-        <CoachGlassButton c={c} joined icon="ellipsis" label={t.headerMore} hint={isDraft ? t.headerMoreHintDraft : main ? t.headerMoreHintMain : t.headerMoreHintSaved} onPress={onMore} pressRef={moreRef} />
-        <CoachGlassButton c={c} joined icon="x" label={t.close} onPress={onClose} />
-      </CoachGlassPair>
+      <View style={st.actions}>
+        <CoachGlassButton c={c} icon="ellipsis" label={t.headerMore} hint={isDraft ? t.headerMoreHintDraft : main ? t.headerMoreHintMain : t.headerMoreHintSaved} onPress={onMore} pressRef={moreRef} />
+        <CoachGlassButton c={c} icon="x" label={t.close} onPress={onClose} />
+      </View>
     </View>
   );
 }
@@ -136,10 +136,11 @@ export function RecordBand({
 
 const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
-  title: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  actions: { flexDirection: 'row', gap: 12 },
+  title: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 10, paddingRight: 4 },
   titleStack: { flexShrink: 1, minWidth: 0 },
-  titleText: { flexShrink: 1, fontSize: 16, lineHeight: 21, fontWeight: '600', letterSpacing: -0.2 },
-  coachText: { fontSize: 13, lineHeight: 17 },
+  titleText: { flexShrink: 1, fontSize: 16, lineHeight: 20, fontWeight: '600', letterSpacing: -0.2 },
+  coachText: { fontSize: 12, lineHeight: 16 },
   band: { marginHorizontal: 16, marginTop: 4, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   bandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bandButton: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

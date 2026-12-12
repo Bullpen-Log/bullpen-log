@@ -25,14 +25,27 @@ export const DM = {
   feather: 28,
   headerAvatar: 32,
   inlineAvatar: 28,
-  avatarGap: 8,
+  avatarInset: 4,
+  avatarGap: 12,
+  body: 16,
+  line: 20,
+  padX: 12,
+  padY: 10,
+  readMax: 660,
   /** 묶음 안 · 묶음 사이 */
-  innerGap: 3,
+  innerGap: 2,
   groupGap: 12,
   /** 말풍선 바깥 모서리 · 이어진 안쪽 모서리 */
-  outerRadius: 19,
-  innerRadius: 6,
+  outerRadius: 20,
+  innerRadius: 4,
 } as const;
+
+/** 얼굴 자리를 빼기 전의 같은 열을 기준으로 양쪽 말풍선의 폭을 제한한다. */
+export function dmBubbleWidth(sheet: number) {
+  if (sheet <= 0) return undefined;
+  const column = Math.min(DM.readMax, sheet - DM.gutter * 2);
+  return Math.max(0, Math.min(Math.round(column * 0.74), column - DM.avatarInset - DM.inlineAvatar - DM.avatarGap));
+}
 
 export const pillRadius = (h: number): number => Math.min(DM.pillRadiusMax, h / 2);
 
