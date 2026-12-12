@@ -122,9 +122,10 @@ const benchPlan = buildGuidePlan(bench as never, adult as never, { policies: [FI
 
 kase('목적 하나만 펼친 상태에서 바로 운동 시작', () => {
   const html = keep(render(drillPlan));
-  assert.ok(has(html, '왜 필요한가'), text(html));
+  assert.ok(has(html, '이 운동을 하는 이유'), text(html));
   assert.ok(has(html, '1순위 · 탑 포지션') && has(html, '2순위 · 블록'));
   assert.ok(has(html, drillPlan.steps[0].text) && !has(html, drillPlan.steps[1].text));
+  assert.ok(!html.includes('<iframe'));
   assert.ok(html.includes(FIXTURE_CLIP.mediaId) && has(html, FIXTURE_CLIP.observation));
   assert.ok(!html.includes('fixture-small.mp4') && !has(html, '다음') && !has(html, '어떤 운동인가요?'));
   assert.deepEqual(buttons(), [GUIDE_LABELS.hide, GUIDE_LABELS.start]);
@@ -132,16 +133,30 @@ kase('목적 하나만 펼친 상태에서 바로 운동 시작', () => {
 });
 kase('무게 정책이 있는 일반 운동도 목적 설명만 표시', () => {
   const html = keep(render(benchPlan));
-  assert.ok(has(html, '왜 필요한가') && has(html, benchPlan.steps[0].text));
+  assert.ok(has(html, '이 운동을 하는 이유') && has(html, benchPlan.steps[0].text));
   assert.ok(!/순위|강도 선택|어떤 운동|기준 무게|<input|<video|단계| kg/.test(html));
   return '이유만 표시';
 });
-kase('2순위나 승인된 클립이 없는 드릴은 빈 자리 없이 글만 표시', () => {
+kase('1순위만 있는 드릴은 그 순위의 참고 장면만 표시', () => {
   const plan = buildGuidePlan(drill({ focusPoints: ['드리프트'] }) as never, null);
   const html = keep(render(plan));
   assert.ok(has(html, '1순위 · 드리프트') && !has(html, '2순위'));
   assert.ok(!html.includes('<video') && !has(html, GUIDE_MESSAGES.clipMissing));
+  assert.ok(html.includes('data-purpose="드리프트"'));
+  assert.ok(!html.includes('data-purpose="드롭"'));
   return '1순위만 표시';
+});
+kase('작은 화면 또는 큰 글씨에서 목적 설명은 영상 위에 둔다', () => {
+  const plan = buildGuidePlan(drill({ focusPoints: ['드리프트'] }) as never, null);
+  const normal = G.__win;
+  try {
+    for (const [height,fontScale] of [[844,1.65],[600,1]]) {
+      G.__win={width:390,height,fontScale,scale:3};
+      const html=render(plan);
+      assert.ok(html.indexOf(plan.steps[0].text)>=0 && html.indexOf(plan.steps[0].text)<html.indexOf('<iframe'));
+    }
+  } finally { G.__win=normal; }
+  return '이유 먼저';
 });
 kase('마지막 단계(시작할 수 있음): 왼쪽 다시 보지 않기 · 오른쪽 운동 시작', () => {
   keep(render(drillPlan));

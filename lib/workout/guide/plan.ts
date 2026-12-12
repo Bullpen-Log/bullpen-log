@@ -3,6 +3,7 @@ import { FOCUS_POINTS, focusPointLabel, MOVEMENT_PATTERNS } from '@/lib/exercise
 import type { GuideIntensityContext, GuideItemInput, GuidePlan, GuideStep } from '@/lib/workout/guide/contract';
 import { drillPurposeCopy, exercisePurposeCopy, GUIDE_LABELS } from '@/lib/workout/guide/copy';
 import { itemCopyFor, type ItemCopy } from '@/lib/workout/guide/item-copy';
+import { referenceFor } from '@/lib/workout/guide/reference';
 import { clipFor, type ApprovedClip } from '@/lib/workout/guide/assets';
 import type { GuidanceOptions } from '@/lib/workout/guide/intensity';
 
@@ -70,6 +71,7 @@ export function buildGuidePlan(item: GuideItemInput, _ctx?: GuideIntensityContex
     observation: own?.observation ?? first.copy.observation,
     clip: mismatch ? null : clipFor(item.key, first.purpose, opts.clips),
   };
+  if (primary.purposeLabel && !primary.clip) primary.reference = referenceFor(first.purpose);
   const second = primary.purposeLabel ? rankedPurpose(item.focusPoints?.[1]) : null;
   if (!second || second.purpose === first.purpose) return { key: item.key, title: item.title, steps: [primary] };
   const secondary: GuideStep = {
@@ -80,6 +82,7 @@ export function buildGuidePlan(item: GuideItemInput, _ctx?: GuideIntensityContex
     observation: second.copy.observation,
     clip: clipFor(item.key, second.purpose, opts.clips),
   };
+  if (!secondary.clip) secondary.reference = referenceFor(second.purpose);
   return { key: item.key, title: item.title, steps: [primary, secondary] };
 }
 

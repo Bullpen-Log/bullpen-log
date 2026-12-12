@@ -109,11 +109,11 @@ const EXPECTED_LABEL: Record<(typeof FOCUS_POINTS)[number], string> = {
   스로잉: '탑 포지션',
 };
 
-check('첫 가이드는 왜 필요한가만, 훈련 목적은 저장한 순서대로 두 개까지', () => {
+check('첫 가이드는 이 운동을 하는 이유만, 훈련 목적은 저장한 순서대로 두 개까지', () => {
   const item = drill('rank', { focusPoints: ['몸통 회전', '상하체 분리', '드리프트'], equipment: ['메디신볼'] });
   const { steps } = buildGuidePlan(item, adult());
   assert.deepEqual(steps.map((s) => s.id), ['why', 'why']);
-  assert.deepEqual(steps.map((s) => s.title), ['왜 필요한가', '왜 필요한가']);
+  assert.deepEqual(steps.map((s) => s.title), ['이 운동을 하는 이유', '이 운동을 하는 이유']);
   assert.deepEqual(steps.map((s) => s.id === 'why' && s.purposeLabel), ['로테이션', '세퍼레이션']);
 });
 
@@ -133,6 +133,8 @@ for (const fp of FOCUS_POINTS) {
         assert.equal(why.text, c.why);
         assert.equal(why.observation, c.observation);
         assert.equal(why.title, GUIDE_LABELS.stepWhy);
+        assert.equal(why.reference?.purpose, purpose);
+        assert.ok(why.reference && why.reference.end > why.reference.start);
       }
       assert.equal(guidePurposeOf(item).purpose, fp);
     }
@@ -216,7 +218,7 @@ check('운동 목적 — 동작 유형 → 분류 → 기본, 저장 목록 밖 
 
 /* --------------------------------- 3. 클립 · 사진 --------------------------------- */
 
-check('운영 클립 · 사진 · 정책 목록은 비어 있다(야마모토 후보 없음)', () => {
+check('자체 영상 목록에는 외부 참고 영상을 등록하지 않는다', () => {
   assert.equal(APPROVED_CLIPS.length, 0);
   assert.equal(Object.keys(EQUIPMENT_PHOTOS).length, 0);
   assert.equal(INTENSITY_POLICIES.length, 0);
@@ -736,7 +738,7 @@ check('copy.ts 의 모든 글 · 만든 계획의 모든 글이 말투를 지킨
   ];
   const texts = new Set<string>();
   for (const item of TEST_ITEMS) for (const ctx of ctxs) for (const o of optsList) planStrings(buildGuidePlan(item, ctx, o)).forEach((t) => texts.add(t));
-  assert.ok(texts.has('왜 필요한가'));
+  assert.ok(texts.has('이 운동을 하는 이유'));
   for (const excluded of [INTENSITY_FOOTNOTE, GUIDE_MESSAGES.staleReference, GUIDE_LABELS.noOfferedWeight, '통합 단계', '어떤 운동인가요?', '강도 선택']) {
     assert.ok(!texts.has(excluded), excluded);
   }
