@@ -12,7 +12,7 @@ import {
   buildStatsChart, compareOptions, DEFAULT_CHOICE, exerciseModes, exerciseRanking, latestThrowing, longestStreak, nearestSlot, partialBucket,
   presentScopes, restoreStatsPrefs, scopeOfSession, setDetail, statsPrefsOf, validCompare, type StatsChoice, type StatsInput,
   bucketWord, chartFiltered, choiceForGroup, heldIndex, liftComparison, mixSeries, plotIdentity, presentSources, scopeTotals, selectionKey,
-  tablePageFor, tableRowsFor, xTickIndices, yGrid,
+  routinePair, secondaryControl, tablePageFor, tableRowsFor, xTickIndices, yGrid,
 } from '~/records/pitcher-stats';
 import { statsOverview } from '~/records/model';
 
@@ -192,13 +192,13 @@ const range: ExerciseRange = projectExerciseRange({
   eq(p.delta, '+50구', 'signed absolute delta');
   eq(p.layout, 'overlay', 'prior on the same plot');
   const pm = buildStatsChart({ items: cur, priorItems: [], period: '30', today: TODAY, choice: DEFAULT_CHOICE, compare: 'prior', units });
-  eq(pm.delta, '—', 'absent prior → —');
+  eq(pm.delta, null, 'absent prior → no difference');
   const eff = buildStatsChart({ items: cur, priorItems: [pitch('q', '2026-11-01', '불펜', 30, 70)], period: '30', today: TODAY, choice: choice({ metric: 'effort' }), compare: 'prior', units });
   eq(eff.delta, '+10%p', 'effort in percentage points');
   const feb = buildStatsChart({ items: [], priorItems: [], period: { from: '2026-03-01', to: '2026-03-31' }, today: TODAY, choice: DEFAULT_CHOICE, compare: 'prior', units });
   eq(feb.priorRange, { from: '2026-01-29', to: '2026-02-28' }, 'unequal month lengths: same 31 days before, not "last month"');
-  const i = p.slots.findIndex((s) => s.from === '2026-12-05');
-  ok(p.readout(i).lines.some((l) => l.text.startsWith('이전 ')), 'readout names the exact compared slot');
+  const i = p.slots.findIndex((s) => s.from <= '2026-12-05' && s.to >= '2026-12-05');
+  ok(p.readout(i).lines.some((l) => l.text.startsWith('직전 ')), 'readout names the exact compared slot');
 }
 
 /* ---- 6. comparisons limited to meaningful pairs ---- */
@@ -215,7 +215,7 @@ const range: ExerciseRange = projectExerciseRange({
 {
   const items = [pitch('a', '2026-12-09', '불펜', 20, 60), pitch('b', '2026-12-10', '경기', 30, 90), pitch('c', '2026-12-11', '캐치볼', 15, 40), pitch('d', '2026-12-05', '불펜', 9, 50)];
   const seven = buildStatsChart({ items, priorItems: null, period: '7', today: TODAY, choice: choice({ metric: 'frequency' }), compare: null, units });
-  eq(seven.primary.mark, 'strip', '7 days → day strip');
+  eq(seven.primary.mark, 'bar', 'session totals need proportional bars even in a week');
   eq(seven.context, '최근 3일 65구 · 마지막 투구 12.11', 'trailing three-day total + last throwing date');
   eq(longestStreak(items, { from: '2026-12-05', to: TODAY }).days, 3, 'longest consecutive recorded throwing days');
   eq(longestStreak([...items, rest('r', '2026-12-06')], { from: '2026-12-05', to: TODAY }).days, 3, 'a rest entry is not a throwing day');
@@ -308,6 +308,9 @@ const range: ExerciseRange = projectExerciseRange({
   const spPrior = seven({ metric: 'speed', source: 'game' }, { priorItems: priorFx, compare: 'prior' });
   eq(spPrior.secondary?.total, 138, 'prior comparison uses the same source eligibility');
   eq(spPrior.delta, '+2km/h', 'delta from the same eligibility');
+  ok(spPrior.spoken.includes('경기'), 'spoken period includes active speed source');
+  const voice = spPrior.readout(at('2026-12-09')).spoken;
+  ok(/직전 12\.2.*138km\/h.*선택 12월 9일.*140km\/h.*차이 \+2km\/h/.test(voice), 'VoiceOver follows the visible prior, selection, change order');
 
   /* y grid: nonzero bounds for speed, fixed 0–100% for effort, zero-based bars */
   eq([yGrid(sp.primary).top, yGrid(sp.primary).bottom], ['150km/h', '125km/h'], 'speed bounds labelled with unit');
@@ -341,8 +344,8 @@ const range: ExerciseRange = projectExerciseRange({
   /* compare: both actual periods, aligned dates in readout and table, missing prior distinct, loading never shows zeros */
   const cmp = seven({}, { priorItems: priorFx, compare: 'prior' });
   eq(cmp.priorRange, { from: '2026-11-28', to: '2026-12-04' }, 'equal adjacent inclusive prior period');
-  eq(cmp.readout(at('2026-12-09')).lines.map((l) => l.text), ['60구', '이전 12.2 · 40구'], 'readout names the matching prior date');
-  eq(cmp.readout(at('2026-12-11')).lines.map((l) => l.text), ['기록 없음', '이전 12.4 · 기록 없음'], 'missing current and missing prior stay missing');
+  eq(cmp.readout(at('2026-12-09')).lines.map((l) => l.text), ['60구', '직전 12.2 · 40구'], 'readout names the matching prior date');
+  eq(cmp.readout(at('2026-12-11')).lines.map((l) => l.text), ['기록 없음', '직전 12.4 · 기록 없음'], 'missing current and missing prior stay missing');
   const cmpRows = tableRowsFor(cmp, null);
   eq(cmpRows.map((r) => [r.label, r.primary, r.secondary, r.secondaryDate]), [
     ['12월 10일 목', '휴식 기록', '—', '12.3'], ['12월 9일 수', '60구', '40구', '12.2'], ['12월 8일 화', '20구', '—', '12.1'],
@@ -391,6 +394,195 @@ const range: ExerciseRange = projectExerciseRange({
   eq(liftComparison(lr([setRow('n1', '2026-12-09', 'sq', 1, null, view(60, 'bar')), setRow('n2', '2026-12-02', 'sq', 1, null, view(57.5, 'bar'))])).reason, 'noReps', 'missing reps are never assumed');
   eq(liftComparison(lr([setRow('w1', '2026-12-09', 'sq', 1, 5)])).reason, 'none', 'no comparable load');
   eq(liftComparison(lr([setRow('s1', '2026-12-09', 'sq', 1, 5, view(60, 'bar')), setRow('s2', '2026-12-09', 'sq', 2, 5, view(60, 'bar'))])).prior, null, 'same performed date is never its own prior');
+}
+
+/* ---- 11. compare quantities vs activity days, including a game and bullpen on the same date ---- */
+{
+  const items = [...sameDay, pitch('b2', '2026-12-08', '불펜', 65, 80), pitch('o', TODAY, '캐치볼', 55, null)];
+  const priorItems = [pitch('pg', '2026-12-01', '경기', 60, 92), pitch('pb', '2026-12-03', '불펜', 70, 60), pitch('po', '2026-12-04', '캐치볼', 50, 79)];
+  const cmp = (c: Partial<StatsChoice>) => chart(items, c, { period: '7', priorItems, compare: 'prior' });
+  const count = cmp({ metric: 'frequency' });
+  eq([count.primary.mark, count.secondary?.mark, count.primary.total, count.secondary?.total, count.delta], ['bar', 'bar', 4, 3, '+1회'], 'counts: 4 vs 3 sessions');
+  eq([count.primary.values[5], count.secondary?.values[5], count.rows.find((r) => r.index === 5)?.delta], [2, 1, '+1회'], 'multiple sessions on one date are visible');
+  const days = cmp({ metric: 'frequency', frequency: 'days' });
+  eq([days.primary.mark, days.secondary?.mark, days.primary.total, days.secondary?.total, days.delta], ['strip', 'strip', 3, 3, '같음'], 'same number of distinct days');
+  const game = cmp({ metric: 'frequency', scope: 'game' });
+  eq([game.primary.total, game.secondary?.total, game.context, game.summary], [1, 1, '경기 · 최근 3일 60구 · 마지막 투구 12.10', '최장 연속 투구 1일'], 'scope applies to count, context, streak, and both series');
+  ok(chartFiltered(choice({ metric: 'frequency', scope: 'game' })), 'frequency can have a narrower scope than overview');
+  const avg = cmp({ metric: 'effort' });
+  eq([avg.primary.total, avg.secondary?.total, avg.delta, avg.context], [80, 77, '+3%p', '평균 80% · 3회'], 'mean of actual effort observations only');
+  ok(avg.spoken.includes('3회') && avg.rows.find((r) => r.index === 5)?.spoken.includes('2회'), 'sample counts named for period and slot');
+  const gameAvg = cmp({ metric: 'effort', scope: 'game' });
+  eq([gameAvg.primary.total, gameAvg.secondary?.total, gameAvg.delta, gameAvg.context], [90, 92, '−2%p', '경기 · 평균 90% · 1회'], 'scope changes direction and is visible');
+  const activities: RecordItem[] = [
+    { kind: 'armcare', id: 'a', date: TODAY, count: 3, at: null },
+    { kind: 'drill', id: 'd', date: TODAY, count: 1, at: null },
+    { kind: 'drill', id: 'd2', date: TODAY, count: 1, at: null },
+  ];
+  for (const recovery of ['armcare', 'drill'] as const) {
+    const rec = chart(activities, { metric: 'recovery', recovery }, { period: '7', priorItems: [], compare: 'prior' });
+    eq([rec.primary.mark, rec.primary.total, rec.delta], ['strip', 1, null], 'a day for each activity, no delta without prior');
+  }
+}
+
+/* ---- 12. six aligned pairs vs daily detail, aggregation and actual dates ---- */
+{
+  const items = [pitch('g', '2026-11-12', '경기', 265, 90), pitch('b', '2026-11-12', '불펜', 45, 70), pitch('b2', '2026-11-16', '불펜', 50, 65), pitch('b3', TODAY, '불펜', 100, 99)];
+  const priorItems = [pitch('pg', '2026-10-13', '경기', 265, 91), pitch('pb', '2026-10-17', '불펜', 60, 75), pitch('pb2', '2026-11-11', '불펜', 75, 97)];
+  const cmp = (c: Partial<StatsChoice> = {}, extra: Partial<StatsInput> = {}) => chart(items, c, { priorItems, compare: 'prior', ...extra });
+  const g = cmp();
+  eq([g.grouped, g.size, g.slots.length, g.recordIds], [true, 'day', 6, null], 'six five-day pairs, no false day link');
+  eq([g.slots[0], g.priorSlots?.[0], g.slots[5], g.priorSlots?.[5]], [
+    { from: '2026-11-12', to: '2026-11-16' }, { from: '2026-10-13', to: '2026-10-17' },
+    { from: '2026-12-07', to: '2026-12-11' }, { from: '2026-11-07', to: '2026-11-11' },
+  ], 'actual aligned start and end dates');
+  eq([g.primary.mark, g.primary.stacks, g.primary.total, g.secondary?.total, g.delta], ['bar', null, 460, 400, '+60구'], 'comparison uses paired totals, never stacked');
+  eq([cmp({ scope: 'game' }).delta, cmp({ scope: 'bullpen' }).delta], ['같음', '+60구'], 'identifies change by type');
+  const first = g.rows.find((r) => r.index === 0);
+  eq([first?.primary, first?.secondary, first?.delta, first?.secondaryDate], ['360구', '325구', '+35구', '10.13 – 10.17'], 'paired values and signed difference');
+  ok(first?.label.includes('16일') && first.spoken.includes('+35구') && first.spoken.includes('10.17'), 'readout and table describe the full paired periods');
+  eq(cmp({ metric: 'frequency', frequency: 'days' }).primary.mark, 'bar', 'five-day count can exceed one day');
+  const avg = cmp({ metric: 'effort' });
+  eq([avg.primary.values[0], avg.primary.total, avg.secondary?.values[0], avg.rows.find((r) => r.index === 0)?.delta], [75, 81, 83, '−8%p'], 'effort uses raw individual sessions for slot and period');
+  const d = cmp({}, { daily: true });
+  eq([d.grouped, d.slots.length, d.primary.total, d.delta, d.recordIds?.[29]], [false, 30, 460, '+60구', ['b3']], 'drill into days without changing totals');
+  eq([cmp({}, { compare: null }).slots.length, cmp({}, { period: { from: '2026-11-12', to: TODAY } }).slots.length], [30, 30], 'no implicit grouping for single or custom ranges');
+  const wk = cmp({}, { period: '90' });
+  eq([wk.size, wk.grouped, wk.priorSlots?.at(-1)], ['week', false, { from: '2026-09-07', to: '2026-09-12' }], 'aligned partial weeks use equal lengths');
+}
+
+/* ---- 13. absent and rest-only periods do not invent zero, collapse axes or duplicate effort ---- */
+{
+  const cur = [pitch('cur', day, '경기', 60, 96, { maxKmh: 145 })];
+  const pair = chart(cur, { metric: 'speed' }, { compare: 'effort' });
+  eq([pair.readout(28).spoken.match(/96%/g)?.length, pair.spoken.includes('평균')], [1, false], 'peak effort occurs once and is not an average');
+  const speed = chart(cur, { metric: 'speed' }, { compare: 'prior', priorItems: [], period: '90' });
+  eq([speed.primary.bottom, speed.primary.top, speed.delta], [140, 150, null], 'empty prior cannot compress speed domain');
+  const older = chart([], { metric: 'speed' }, { compare: 'prior', period: '7', priorItems: [measure('m', '2026-12-04', 145)] });
+  eq([older.primary.bottom, older.primary.top, older.delta], [140, 150, null], 'prior-only speed controls the scale');
+  const weight = chart([], { metric: 'exercise', exercise: 'sq' }, { compare: 'prior', exercise: range, priorExercise: { ...range, sets: [] } });
+  eq([weight.primary.bottom, weight.primary.top, weight.delta], [75, 85, null], 'empty prior cannot compress weight domain');
+  const rested = chart([], {}, { period: '7', compare: 'prior', priorItems: [rest('r', '2026-12-04')] });
+  eq([rested.empty, rested.rows[0]?.secondary, rested.delta, rested.rows[0]?.delta], [null, '휴식 기록', null, null], 'a prior-only rest is an observation in chart and table');
+  ok(rested.spoken.includes('휴식 기록'), 'prior rest in VoiceOver');
+  const zero = chart([pitch('a', day, '경기', 0, null)], {}, { period: '7', compare: 'prior', priorItems: [pitch('b', '2026-12-03', '경기', 5, null)] });
+  eq([zero.delta, zero.rows[0]?.delta, zero.rows[0]?.primary], ['−5구', '−5구', '0구'], 'zero stays numeric in the table and the chart');
+}
+
+/* ---- 14. two distinct activities, same dates. A period comparison always takes priority ---- */
+{
+  const arm: RecordItem = { kind: 'armcare', id: 'arm', date: TODAY, count: 3, at: null };
+  const drill: RecordItem = { kind: 'drill', id: 'drill', date: TODAY, count: 2, at: null };
+  const input: StatsInput = {
+    items: [arm, drill, { ...drill, id: 'extra', date: day }], period: '7', today: TODAY,
+    priorItems: null, compare: null, choice: choice({ metric: 'recovery', recovery: 'armcare' }), units,
+  };
+  const pair = routinePair(input);
+  eq([pair.primary.mark, pair.secondary?.mark, pair.layout], ['strip', 'strip', 'overlay'], 'two aligned routine strips');
+  eq([pair.primary.total, pair.secondary?.total, pair.delta], [1, 2, null], 'distinct days for each activity, never subtracted');
+  eq([pair.secondaryKind, pair.priorSlots, pair.priorDates, pair.priorRange], [null, null, null, null], 'no previous-period labels on same dates');
+  eq([pair.rows[0].primary, pair.rows[0].secondary, pair.rows[1].primary, pair.rows[1].secondary], ['1일', '1일', '기록 없음', '1일'], 'same-day rows, including days with only one activity');
+  eq(pair.context, '암케어 1일 · 드릴 2일', 'both activity totals');
+  for (const str of [pair.rows[0].spoken, pair.readout(5).spoken, pair.spoken]) ok(str.includes('암케어') && str.includes('드릴') && !str.includes('직전'), 'both activities identified');
+  eq([pair.recordIds?.[6], pair.recordIds?.[5]], [['arm'], []], 'selected routine links only');
+  const only = routinePair({ ...input, items: [drill] });
+  eq([only.empty, only.primary.total, only.secondary?.total], [null, null, 1], 'show the recorded activity when the selected one is missing');
+  const reverse = routinePair({ ...input, choice: choice({ metric: 'recovery', recovery: 'drill' }) });
+  eq([reverse.primary.total, reverse.secondary?.total, reverse.recordIds?.[6]], [2, 1, ['drill']], 'can put the other activity first');
+  eq(routinePair({ ...input, compare: 'prior', priorItems: [] }).secondaryKind, 'prior', 'prior comparison is always a single activity');
+  eq(routinePair({ ...input, period: '30' }).secondary, null, 'no overlaid activity strips on multi-day summary grids');
+  eq([secondaryControl(choice({ metric: 'effort' })), secondaryControl(choice({ metric: 'frequency' }))], ['scope', 'scope'], 'both filtered metrics can reset scope');
+}
+
+/* ---- 15. compare at the precision of saved timestamps, including durations below a minute ---- */
+{
+  const minutes = (now: number, before: number) => chart([workout('cur', TODAY, { seconds: now })], { metric: 'workload', workload: 'minutes' },
+    { period: '7', compare: 'prior', priorItems: [workout('prev', '2026-12-04', { seconds: before })] });
+  const one = minutes(90, 89);
+  eq([one.rows[0].primary, one.rows[0].secondary, one.rows[0].delta, one.delta], ['1분 30초', '1분 29초', '+1초', '+1초'], 'no +0 minutes after crossing a rounding boundary');
+  eq([minutes(31, 60).delta, minutes(8, 4).delta, minutes(60, 60).delta, minutes(120, 60).delta],
+    ['−29초', '+4초', '같음', '+1분'], 'second differences remain visible and whole minutes stay compact');
+}
+
+/* ---- 16. changing resolution must not change any underlying period total or sample count ---- */
+{
+  const activity = (date: string, id: string): RecordItem[] => [
+    pitch(id + 'g', date, '경기', 55, 90, { maxKmh: 142 }), pitch(id + 'b', date, '불펜', 13, null, { maxKmh: 135 }),
+    workout(id + 'w', date, { seconds: 199, setCount: 3 }),
+    { kind: 'armcare', id: id + 'a', date, count: 4, at: null },
+    { kind: 'drill', id: id + 'd', date, count: 1, at: null },
+  ];
+  const items = [...activity('2026-11-12', 'f'), ...activity('2026-11-16', 's'), ...activity(TODAY, 'l')];
+  const priorItems = [...activity('2026-10-13', 'p'), ...activity('2026-11-11', 'q')];
+  const priorExercise = projectExerciseRange({ from: '2026-10-13', to: '2026-11-11', exercises, checks: [],
+    sets: [setRow('q', '2026-11-10', 'sq', 1, 4, view(75, 'bar')), setRow('p', '2026-11-11', 'plank', 1, null, view(null, null), 90)] });
+  const types: Partial<StatsChoice>[] = [
+    {}, { metric: 'speed' }, { metric: 'effort' }, { metric: 'frequency' }, { metric: 'frequency', frequency: 'days' },
+    { metric: 'workload' }, { metric: 'workload', workload: 'minutes' }, { metric: 'workload', workload: 'sets' },
+    { metric: 'recovery' }, { metric: 'recovery', recovery: 'drill' }, { metric: 'exercise', exercise: 'sq' },
+    { metric: 'exercise', exercise: 'sq', exerciseMode: 'sets' }, { metric: 'exercise', exercise: 'sq', exerciseMode: 'reps' },
+    { metric: 'exercise', exercise: 'plank', exerciseMode: 'hold' },
+  ];
+  for (const c of types) {
+    const view = (daily: boolean) => chart(items, c, { daily, compare: 'prior', priorItems, exercise: range, priorExercise });
+    const daily = view(true);
+    const grouped = view(false);
+    eq([grouped.primary.total, grouped.secondary?.total, grouped.delta], [daily.primary.total, daily.secondary?.total, daily.delta], 'same totals ' + JSON.stringify(c));
+    for (const side of ['primary', 'secondary'] as const) {
+      const samples = daily[side]!.samples;
+      eq(grouped[side]!.samples, grouped.slots.map((_, i) => samples.slice(5 * i, 5 * (i + 1)).reduce((a, b) => a + b, 0)), 'same samples per slot ' + side + JSON.stringify(c));
+    }
+  }
+}
+
+/* ---- 17. prior-only exercise metadata and comparison key; incomplete results never yield differences ---- */
+{
+  const exerciseRange = (current: boolean, sets: ReturnType<typeof setRow>[]) => projectExerciseRange({
+    from: current ? '2026-12-05' : '2026-11-28', to: current ? TODAY : '2026-12-04', exercises, checks: [], sets,
+  });
+  const prior = exerciseRange(false, [
+    setRow('sq90', '2026-12-02', 'sq', 1, 5, view(90, 'bar')),
+    setRow('row25', '2026-12-02', 'row', 1, 5, view(25, 'db')),
+    setRow('row30', '2026-12-03', 'row', 2, 5, view(30, 'db')),
+  ]);
+  const current = exerciseRange(true, [setRow('sq100', '2026-12-09', 'sq', 1, 5, view(100, 'bar'))]);
+  const compare = (exercise: ExerciseRange, priorExercise = prior, id = 'sq') => chart([], { metric: 'exercise', exercise: id },
+    { period: '7', exercise, priorExercise, compare: 'prior' });
+  const empty = exerciseRange(true, []);
+  const previousOnly = compare(empty);
+  eq([previousOnly.primary.total, previousOnly.secondary?.total, previousOnly.delta, previousOnly.empty],
+    [null, 90, null, null], 'previous squat remains visible after a period switch, despite no current sets');
+  eq([previousOnly.rows[0].primary, previousOnly.rows[0].secondary, previousOnly.rows[0].delta, previousOnly.rows[0].secondaryDate],
+    ['기록 없음', '90 kg', null, '12.2'], 'prior-only weight and date, no difference');
+  eq([previousOnly.primary.bottom, previousOnly.primary.top], [85, 95], 'scale uses the previous weight alone');
+  eq(compare(empty, prior, 'row').primary.label, '최고 중량 (한 손)', 'prior-only equipment metadata retained');
+  const machine = exerciseRange(true, [setRow('machine', '2026-12-09', 'sq', 1, 5, view(100, 'machine:A'))]);
+  eq([compare(machine).secondary?.total, compare(machine).delta], [null, null], 'never borrow a previous load from a different setup');
+  const unverified = exerciseRange(false, [setRow('display', '2026-12-02', 'sq', 1, 5, view(null, null, 90))]);
+  eq(compare(empty, unverified).secondary?.total, null, 'an unverified display load remains unverified');
+  const full = compare(current);
+  eq([full.delta, full.rows[0].delta], ['+10 kg', '+10 kg'], 'complete same-equipment comparison still works');
+  for (const side of ['current', 'prior'] as const) {
+    const partial = compare({ ...current, truncated: side === 'current' }, { ...prior, truncated: side === 'prior' });
+    eq([partial.primary.total, partial.secondary?.total, partial.delta, partial.rows[0].delta], [100, 90, null, null], side + ' truncated: show observations only');
+    ok(!partial.spoken.includes('차이') && !partial.rows[0].spoken.includes('차이'), side + ' truncated: no spoken comparison');
+  }
+}
+
+/* ---- 18. keep both sides on one scale and avoid empty space above count bars ---- */
+{
+  const counts = (now: number, before?: number | null) => chart([pitch('n', TODAY, '경기', now, 90)], {}, {
+    period: '7', compare: before === undefined ? null : 'prior',
+    priorItems: before == null ? [] : [pitch('p', '2026-12-04', '경기', before, 90)],
+  });
+  const compared = counts(180, 210);
+  ok([250, 300].includes(compared.primary.top), '210 pitches should not use a 500-pitch scale');
+  eq([compared.primary.bottom, compared.secondary?.bottom, compared.secondary?.top], [0, 0, compared.primary.top], 'one zero baseline and one upper bound');
+  eq([counts(210).primary.top, counts(210, null).primary.top], [compared.primary.top, compared.primary.top], 'no scale jump for missing previous data');
+  for (const peak of [1, 2, 3, 11, 21, 29, 51, 60, 101, 210, 500, 501, 2001]) {
+    const top = counts(peak, 0).primary.top;
+    ok(top >= peak && peak >= 0.6 * top, 'count bars use at least 60% of the plot and remain unclipped at ' + peak);
+  }
 }
 
 console.log(`native-records-pitcher-stats: ${n} checks passed`);
