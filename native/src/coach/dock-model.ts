@@ -214,10 +214,10 @@ export function dockGeometry(win: number, inset: { left: number; right: number; 
  * Bar presentation frames at compact progress k (0 expanded, 1 compact) — the same layout as the visible rail, so the
  * Coach disc, the ghost rail of a fold and the live rail agree in every frame. Disc and rail keep one centerline.
  */
-export function dockBarFrames(g: DockGeometry, k: number, system = false) {
+export function dockBarFrames(g: DockGeometry, k: number, system = false, fold = 0, lift = 0) {
   'worklet';
   const l = system
-    ? systemTabLayout(g.line, g.tabs, g.beside, k)
+    ? systemTabLayout(g.line, g.tabs, g.beside, k, fold, lift)
     : iconBarLayout(g.line, g.tabs, g.beside, k);
   const center = g.barBottom + DOCK.barHeight / 2;
   const railBottom = center - l.railHeight / 2;
@@ -504,22 +504,24 @@ export type DockPress = { kind: 'coach' } | { kind: 'tab'; index: number } | { k
  * - 하단바가 보이는데 막대 칸 안이면 그 칸(index — 셸이 탭 누름처럼 처리),
  * - 그 밖(옛 자리 · 숨김)은 아무 일도 하지 않는다.
  */
-export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0, system = false): DockPress {
+export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0, system = false, fold = 0, lift = 0): DockPress {
   if (shown === 'hidden') return { kind: 'none' };
   /* 하단바 칸이 먼저 — S 가 하단바 바로 옆(8pt)이라, 그 사이에서 S 의 여유(slop)가 막대 끝 칸을 먹지 않게 */
-  if (shown === 'bar' && tabCount > 0) {
-    const bar = dockBarFrames({ ...g, tabs: tabCount }, k, system);
+  if (shown === 'bar' && tabCount > 0 && (!system || fold < 1)) {
+    const bar = dockBarFrames({ ...g, tabs: tabCount }, k, system, fold, lift);
     const barTop = winH - bar.rail.bottom - bar.rail.height;
     if (pt.y >= barTop && pt.y <= barTop + bar.rail.height && pt.x >= bar.rail.left && pt.x <= bar.rail.left + bar.rail.width) {
       /* tab-bar.tsx 와 같은 칸 나눔 — 안쪽 여백(pad)을 뺀 폭을 칸 수로 */
       const cell = bar.layout.cell;
-      const index = Math.min(tabCount - 1, Math.max(0, Math.floor((pt.x - bar.rail.left - bar.layout.pad) / Math.max(1, cell))));
+      const index = Math.min(tabCount - 1, Math.max(0, Math.floor((pt.x - bar.rail.left - bar.layout.pad) / Math.max(0.001, cell))));
       return { kind: 'tab', index };
     }
   }
   const d = dockHitFrame(shown === 'circle' ? 1 : 0, g, k);
   const top = winH - d.bottom - d.size;
-  if (pt.x >= d.left - slop && pt.x <= d.left + d.size + slop && pt.y >= top - slop && pt.y <= top + d.size + slop) return { kind: 'coach' };
+  // Match the Coach pressable on the rail side, even at the fully folded endpoint.
+  const leftSlop = system && shown === 'bar' && g.beside ? Math.min(slop, ICON_BAR.coachGap / 2) : slop;
+  if (pt.x >= d.left - leftSlop && pt.x <= d.left + d.size + slop && pt.y >= top - slop && pt.y <= top + d.size + slop) return { kind: 'coach' };
   return { kind: 'none' };
 }
 
