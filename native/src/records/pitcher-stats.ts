@@ -70,8 +70,9 @@ export const SOURCE_LABEL: Record<SpeedSource, string> = { all: '전체', game: 
 /** The short visible bucket policy label (7/30일 day, 90일 week, long custom month). */
 export const bucketWord = (size: BucketSize) => (size === 'day' ? '일별' : size === 'week' ? '주별' : '월별');
 /** The chart is narrower than the overview totals — the overview then says 전체 so the two never read as the same scope. */
+const usesScope = (metric: StatsKey) => metric === 'volume' || metric === 'effort' || metric === 'frequency';
 export const chartFiltered = (c: StatsChoice) =>
-  ((c.metric === 'volume' || c.metric === 'effort') && c.scope !== 'all') || (c.metric === 'speed' && (c.band !== 'all' || c.source !== 'all'));
+  (usesScope(c.metric) && c.scope !== 'all') || (c.metric === 'speed' && (c.band !== 'all' || c.source !== 'all'));
 /** One tap on an overview total opens its chart: 투구 → 투구량, 운동 → 운동량 (period, submetric choices and scroll untouched). */
 export const choiceForGroup = (group: StatsGroup, c: StatsChoice): StatsChoice => ({ ...c, metric: group === 'pitch' ? 'volume' : 'workload', exercise: null });
 export const BAND_OPTIONS: readonly { value: EffortBand; label: string }[] = [
@@ -150,7 +151,7 @@ export const shortDay = (key: string) => `${Number(key.slice(5, 7))}.${Number(ke
 /** Bucket name — year added when not this year; whole months as 'YYYY년 M월', clipped weeks/months as a date span. */
 export function bucketLabel(b: { from: string; to: string }, size: BucketSize, today: string): string {
   const year = yearOf(b.from) !== yearOf(today) || yearOf(b.to) !== yearOf(today) ? `${yearOf(b.from)}년 ` : '';
-  if (size === 'day' || b.from === b.to) return `${year}${korDay(b.from)} ${weekdayKo(b.from)}`;
+  if (b.from === b.to) return `${year}${korDay(b.from)} ${weekdayKo(b.from)}`;
   const sameMonth = b.from.slice(0, 7) === b.to.slice(0, 7);
   if (size === 'month' && sameMonth && b.from.endsWith('-01') && Number(b.to.slice(8)) === lastDayOf(b.to)) {
     return `${yearOf(b.from)}년 ${Number(b.from.slice(5, 7))}월`;
@@ -181,7 +182,7 @@ const sign = (v: number, text: string) => (v > 0 ? `+${text}` : v < 0 ? `−${te
 export type Units = { speed: SpeedUnit; weight: WeightUnit };
 export type Mark = 'bar' | 'stack' | 'dot' | 'strip';
 export type ChartSeries = {
-  key: 'primary' | Companion;
+  key: 'primary' | Companion | RecoveryMode;
   label: string;
   /** Unit beside the series (the canonical value is converted only by format). */
   unit: string;
@@ -210,6 +211,8 @@ export type TableRow = {
   index: number; label: string; primary: string; secondary: string | null; spoken: string;
   /** The matching prior period date(s) for a compact value (comparison only). */
   secondaryDate?: string;
+  /** Current minus prior in this slot, never a difference between unlike units. */
+  delta?: string | null;
   /** A selected missing slot kept identifiable in the table (no list of missing days). */
   missing?: boolean;
 };
@@ -217,6 +220,8 @@ export type TableRow = {
 export type StatsChart = {
   key: StatsKey;
   size: BucketSize;
+  /** Only the preset 30-day comparison starts with six pairs of five-day aggregates. */
+  grouped: boolean;
   slots: RecordsRange[];
   /** Prior-period slots (aligned i-th to i-th), when comparing with the prior period. */
   priorSlots: RecordsRange[] | null;
@@ -229,12 +234,12 @@ export type StatsChart = {
   ownBottom: number;
   secondary: ChartSeries | null;
   secondaryKind: Companion | null;
-  /** prior: same plot, current bars + muted markers. pair: two aligned mini plots with one time axis. */
+  /** prior: two periods on the same scale. pair: two aligned mini plots with one time axis. */
   layout: 'single' | 'overlay' | 'pair';
   /** Line under the header when nothing is selected. */
   context: string;
   contextSpoken: string;
-  /** Signed absolute difference against the prior period (pp for effort), '—' when the prior is absent. */
+  /** Current minus prior (%p for effort), null unless both periods have a numeric observation. */
   delta: string | null;
   /** No observation at all in the current range for this metric (and no comparison data). */
   empty: string | null;
@@ -255,6 +260,8 @@ export type StatsInput = {
   today: string;
   choice: StatsChoice;
   compare: Companion | null;
+  /** Reveal the underlying days of a 30-day comparison, without changing the period totals. */
+  daily?: boolean;
   units: Units;
   exercise?: ExerciseRange | null;
   priorExercise?: ExerciseRange | null;
@@ -354,7 +361,7 @@ function speedSeries(items: readonly RecordItem[], range: RecordsRange, slots: R
 }
 
 /** 투구 빈도 — distinct throwing sessions, or distinct throwing dates. */
-function frequencySeries(items: readonly RecordItem[], range: RecordsRange, slots: RecordsRange[], mode: FrequencyMode): Built {
+function frequencySeries(items: readonly RecordItem[], range: RecordsRange, slots: RecordsRange[], mode: FrequencyMode, scope: SessionScope): Built {
   const at = slotIndex(slots);
   const acc = fresh(slots.length);
   const dates = new Set<string>();
@@ -363,7 +370,7 @@ function frequencySeries(items: readonly RecordItem[], range: RecordsRange, slot
     const i = at(r.date);
     if (i < 0) continue;
     if (r.kind === 'pitch' && r.rested) { acc[i].rest = true; acc[i].restIds.push(r.id); continue; }
-    if (!isThrowingSession(r)) continue;
+    if (!isThrowingSession(r) || !inScope(r, scope)) continue;
     sessions++;
     acc[i].ids.push(r.id);
     if (mode === 'sessions') {
@@ -512,7 +519,7 @@ function exerciseSeries(data: ExerciseRange | null | undefined, exerciseId: stri
     const a = acc[i];
     (a.sets ??= []).push(s);
     if (mode === 'weight') {
-      if (s.metricKg == null || s.key !== key) continue;
+      if (!key || s.metricKg == null || s.key !== key) continue;
       a.value = Math.max(a.value ?? 0, s.metricKg);
       a.samples++;
       total = Math.max(total ?? 0, s.metricKg);
@@ -557,6 +564,14 @@ export function setDetail(sets: readonly ExerciseRangeSet[], ex: ExerciseRangeEx
 
 /* ---------------- assembling ---------------- */
 
+function durationText(seconds: number) {
+  const whole = Math.round(seconds);
+  const minutes = Math.floor(whole / 60);
+  const rest = whole % 60;
+  if (!rest) return `${num(minutes)}분`;
+  return minutes ? `${num(minutes)}분 ${rest}초` : `${rest}초`;
+}
+
 type Spec = { label: string; unit: string; mark: Mark; format: (v: number) => string; totalWord: string; bounds?: (values: (number | null)[]) => [number, number] };
 
 function specOf(key: StatsKey | 'effortCompanion' | 'volumeCompanion', choice: StatsChoice, units: Units, strip: boolean, ex?: ExerciseRangeExercise): Spec {
@@ -582,20 +597,21 @@ function specOf(key: StatsKey | 'effortCompanion' | 'volumeCompanion', choice: S
     case 'effortCompanion':
       return {
         label: key === 'effortCompanion' && choice.metric === 'speed' ? '최고 구속 시 강도' : '투구 강도',
-        unit: '%', mark: 'dot', totalWord: '평균', format: (v) => `${Math.round(v)}%`, bounds: () => [0, 100],
+        unit: '%', mark: 'dot', totalWord: key === 'effortCompanion' && choice.metric === 'speed' ? '' : '평균',
+        format: (v) => `${round1(v)}%`, bounds: () => [0, 100],
       };
     case 'frequency':
       return choice.frequency === 'sessions'
-        ? { label: '투구 횟수', unit: '회', mark: strip ? 'strip' : 'bar', format: (v) => `${num(v)}회`, totalWord: '합계' }
+        ? { label: '투구 횟수', unit: '회', mark: 'bar', format: (v) => `${num(v)}회`, totalWord: '합계' }
         : { label: '투구한 날', unit: '일', mark: strip ? 'strip' : 'bar', format: (v) => `${num(v)}일`, totalWord: '합계' };
     case 'workload':
       return choice.workload === 'days'
         ? { label: '운동 일수', unit: '일', mark: 'bar', format: (v) => `${num(v)}일`, totalWord: '합계' }
         : choice.workload === 'minutes'
-          ? { label: '운동 시간', unit: '분', mark: 'bar', format: (v) => `${num(v)}분`, totalWord: '합계' }
+          ? { label: '운동 시간', unit: '분', mark: 'bar', format: (v) => durationText(v * 60), totalWord: '합계' }
           : { label: '운동 세트', unit: '세트', mark: 'bar', format: (v) => `${num(v)}세트`, totalWord: '합계' };
     case 'recovery':
-      return { label: choice.recovery === 'armcare' ? '암케어' : '드릴', unit: '일', mark: 'bar', format: (v) => `${num(v)}일`, totalWord: '합계' };
+      return { label: choice.recovery === 'armcare' ? '암케어 실시일' : '드릴 실시일', unit: '일', mark: strip ? 'strip' : 'bar', format: (v) => `${num(v)}일`, totalWord: '합계' };
     case 'exercise': {
       const m = choice.exerciseMode;
       if (m === 'weight') {
@@ -616,15 +632,23 @@ function specOf(key: StatsKey | 'effortCompanion' | 'volumeCompanion', choice: S
       if (m === 'sets') return { label: '세트', unit: '세트', mark: 'bar', format: (v) => `${num(v)}세트`, totalWord: '합계' };
       if (m === 'reps') return { label: '반복', unit: '회', mark: 'bar', format: (v) => `${num(v)}회`, totalWord: '합계' };
       return ex?.inMinutes
-        ? { label: '시간', unit: '분', mark: 'bar', format: (v) => `${num(v / 60)}분`, totalWord: '합계' }
+        ? { label: '시간', unit: '분', mark: 'bar', format: durationText, totalWord: '합계' }
         : { label: '시간', unit: '초', mark: 'bar', format: (v) => `${num(v)}초`, totalWord: '합계' };
     }
   }
 }
 
+/* Keep the usual count ticks unless they leave more than 40% of the plot empty. */
+function countCeiling(peak: number) {
+  const top = niceMax(peak);
+  if (top <= 1 || peak >= top * 0.6) return top;
+  const step = Math.max(1, top / 5);
+  return Math.ceil(peak / step) * step;
+}
+
 function seriesOf(b: Built, spec: Spec, key: ChartSeries['key']): ChartSeries {
   const peakVal = Math.max(0, ...b.values.map((v) => v ?? 0), ...(b.stacks ?? []).map((s) => s[0] + s[1] + s[2]));
-  const [bottom, top] = spec.bounds ? spec.bounds(b.values) : [0, niceMax(peakVal)];
+  const [bottom, top] = spec.bounds ? spec.bounds(b.values) : [0, countCeiling(peakVal)];
   return {
     key, label: spec.label, unit: spec.unit, mark: spec.mark, values: b.values, stacks: spec.mark === 'stack' ? b.stacks : null,
     samples: b.samples, rest: b.rest, top, bottom, format: spec.format, total: b.total, totalWord: spec.totalWord, bounded: !!spec.bounds,
@@ -632,8 +656,8 @@ function seriesOf(b: Built, spec: Spec, key: ChartSeries['key']): ChartSeries {
 }
 
 /** Longest run of consecutive throwing dates inside the range. An unrecorded day breaks the run. */
-export function longestStreak(items: readonly RecordItem[], range: RecordsRange): { days: number; from: string | null; to: string | null } {
-  const dates = [...new Set(unique(items, range).filter(isThrowingSession).map((r) => r.date))].sort();
+export function longestStreak(items: readonly RecordItem[], range: RecordsRange, scope: SessionScope = 'all'): { days: number; from: string | null; to: string | null } {
+  const dates = [...new Set(unique(items, range).filter(isThrowingSession).filter((r) => inScope(r, scope)).map((r) => r.date))].sort();
   let best = { days: 0, from: null as string | null, to: null as string | null };
   let start = 0;
   for (let i = 0; i < dates.length; i++) {
@@ -707,25 +731,60 @@ const emptyText: Record<StatsKey, string> = {
   workload: '운동 기록 없음', exercise: '세트 기록 없음', recovery: '기록 없음',
 };
 
+function fiveDayGroups(days: RecordsRange[]): RecordsRange[] {
+  const groups: RecordsRange[] = [];
+  for (let i = 0; i < days.length; i += 5) groups.push({ from: days[i].from, to: days[i + 4].to });
+  return groups;
+}
+
+/** The same signed change for chart totals, selected buckets, table and VoiceOver. */
+function difference(current: number | null, prior: number | null, spec: Spec): string | null {
+  if (current == null || prior == null) return null;
+  const d = current - prior;
+  if (d === 0) return '같음';
+  const value = spec.format(Math.abs(d));
+  if (value === spec.format(0)) return sign(d, `0.1${spec.unit === '%' ? '%p' : spec.unit} 미만`);
+  return sign(d, spec.unit === '%' ? `${value}p` : value);
+}
+
 export function buildStatsChart(input: StatsInput): StatsChart {
+  return assembleStatsChart(input, false);
+}
+
+/** The selected routine keeps its own links. Show the other routine on the same dates, never as a prior period. */
+export function routinePair(input: StatsInput): StatsChart {
+  return assembleStatsChart(input, true);
+}
+
+function assembleStatsChart(input: StatsInput, pairRoutines: boolean): StatsChart {
   const { items, priorItems, period, today, units } = input;
   const choice = input.choice;
   const compare = validCompare(choice, input.compare);
   const range = recordsRange(period, today);
   const size = bucketSizeOf(period, range);
-  const slots = statsBuckets(range, size);
+  const grouped = period === '30' && compare === 'prior' && !input.daily;
+  const daily = size === 'day' && !grouped;
+  const currentBuckets = statsBuckets(range, size);
+  const previousBuckets = priorBuckets(range, size);
+  const slots = grouped ? fiveDayGroups(currentBuckets) : currentBuckets;
+  const pslots = grouped ? fiveDayGroups(previousBuckets) : previousBuckets;
   const pr = priorRange(range);
-  const pslots = priorBuckets(range, size);
-  const exInfo = choice.metric === 'exercise' && choice.exercise ? input.exercise?.exercises.find((e) => e.id === choice.exercise) : undefined;
-  const exSets = exInfo && input.exercise ? input.exercise.sets.filter((s) => s.exerciseId === exInfo.id) : [];
-  const weightKey = exerciseWeightKey(exSets);
+  const exerciseId = choice.metric === 'exercise' ? choice.exercise : null;
+  const priorExercise = exerciseId && compare === 'prior' ? input.priorExercise : null;
+  const exInfo = exerciseId ? input.exercise?.exercises.find((e) => e.id === exerciseId)
+    ?? priorExercise?.exercises.find((e) => e.id === exerciseId) : undefined;
+  const exSets = exerciseId && input.exercise ? input.exercise.sets.filter((s) => s.exerciseId === exerciseId && s.date >= range.from && s.date <= range.to) : [];
+  /* The selected period decides the equipment. A prior-only exercise can still supply its own verified load. */
+  const weightKey = exerciseWeightKey(exSets) ?? (priorExercise
+    ? exerciseWeightKey(priorExercise.sets.filter((s) => s.exerciseId === exerciseId && s.date >= pr.from && s.date <= pr.to))
+    : null);
 
   const build = (list: readonly RecordItem[], r: RecordsRange, s: RecordsRange[], what: StatsKey, ex?: ExerciseRange | null): Built => {
     switch (what) {
       case 'volume': return volumeOf(list, r, s, choice.scope);
       case 'effort': return effortSeries(list, r, s, choice.scope);
       case 'speed': return speedSeries(list, r, s, choice.band, choice.source);
-      case 'frequency': return frequencySeries(list, r, s, choice.frequency);
+      case 'frequency': return frequencySeries(list, r, s, choice.frequency, choice.scope);
       case 'workload': return workloadSeries(list, r, s, choice.workload);
       case 'recovery': return recoverySeries(list, r, s, choice.recovery);
       case 'exercise': return exerciseSeries(ex, choice.exercise ?? '', choice.exerciseMode, r, s, weightKey);
@@ -733,28 +792,32 @@ export function buildStatsChart(input: StatsInput): StatsChart {
   };
 
   const mainB = build(items, range, slots, choice.metric, input.exercise);
-  /* 7 days: a day strip for 투구 빈도 */
-  const strip = size === 'day' && slots.length <= 7;
+  /* Only daily presence is binary. Multiple sessions or multiple days in one bucket need bars. */
+  const strip = daily && slots.length <= 7;
   const spec = specOf(choice.metric, choice, units, strip, exInfo);
+  if (compare === 'prior' && spec.mark === 'stack') spec.mark = 'bar';
   const primary = seriesOf(mainB, spec, 'primary');
   const ownTop = primary.top;
   const ownBottom = primary.bottom;
 
+  const otherKind = choice.recovery === 'armcare' ? 'drill' : 'armcare';
+  const otherRoutine = choice.metric === 'recovery' ? recoverySeries(items, range, slots, otherKind) : null;
+  const showRoutines = pairRoutines && strip && !compare && !!otherRoutine;
   let secondary: ChartSeries | null = null;
   let secB: Built | null = null;
   if (compare === 'prior' && (choice.metric !== 'exercise' || input.priorExercise)) {
     const list = choice.metric === 'exercise' ? [] : priorItems;
     if (list) {
       secB = build(list, pr, pslots, choice.metric, input.priorExercise);
-      secondary = { ...seriesOf(secB, spec, 'prior'), label: '이전 기간', stacks: null, mark: spec.mark === 'stack' ? 'bar' : spec.mark };
-      /* one scale for both periods */
-      const top = spec.bounds
-        ? Math.max(primary.top, secondary.top)
-        : niceMax(Math.max(0, ...[...mainB.values, ...secB.values].map((v) => v ?? 0), ...(mainB.stacks ?? []).map((x) => x[0] + x[1] + x[2])));
-      const bottom = Math.min(primary.bottom, secondary.bottom);
+      secondary = { ...seriesOf(secB, spec, 'prior'), label: '직전 기간' };
+      /* A missing period's fallback bounds must never compress the observed period. */
+      const values = [...mainB.values, ...secB.values];
+      const [bottom, top] = spec.bounds ? spec.bounds(values) : [0, Math.max(primary.top, secondary.top)];
       primary.top = secondary.top = top;
       primary.bottom = secondary.bottom = bottom;
     }
+  } else if (showRoutines && otherRoutine) {
+    secondary = seriesOf(otherRoutine, specOf('recovery', { ...choice, recovery: otherKind }, units, true), otherKind);
   } else if (compare === 'effort') {
     secB = choice.metric === 'speed' ? peakEffortOf(mainB) : effortSeries(items, range, slots, choice.scope);
     secondary = seriesOf(secB, specOf('effortCompanion', choice, units, false), 'effort');
@@ -762,11 +825,13 @@ export function buildStatsChart(input: StatsInput): StatsChart {
     secB = volumeOf(items, range, slots, 'all');
     secondary = { ...seriesOf(secB, specOf('volumeCompanion', choice, units, false), 'volume'), mark: 'bar', stacks: null };
   }
-  const layout: StatsChart['layout'] = !secondary ? 'single' : compare === 'prior' ? 'overlay' : 'pair';
+  const layout: StatsChart['layout'] = !secondary ? 'single' : compare === 'prior' || showRoutines ? 'overlay' : 'pair';
 
   /* ---- context line ---- */
-  const scopePrefix = choice.metric === 'volume' && choice.scope !== 'all' ? `${SCOPE_LABEL[choice.scope]} · ` : '';
+  const scopePrefix = usesScope(choice.metric) && choice.scope !== 'all' ? `${SCOPE_LABEL[choice.scope]} · ` : '';
   const bandPrefix = choice.metric === 'speed' && choice.band !== 'all' ? `강도 ${BAND_OPTIONS.find((b) => b.value === choice.band)?.label} · ` : '';
+  const sourcePrefix = choice.metric === 'speed' && choice.source !== 'all' ? `${SOURCE_LABEL[choice.source]} · ` : '';
+  const spokenFilter = scopePrefix + sourcePrefix + bandPrefix;
   let context = '';
   let contextSpoken = '';
   if (choice.metric === 'volume') {
@@ -783,27 +848,24 @@ export function buildStatsChart(input: StatsInput): StatsChart {
     contextSpoken = context;
   } else if (choice.metric === 'frequency') {
     if (period === '7') {
-      const recent = latestThrowing(items, range, 'all');
-      const from3 = shiftDateKey(range.to, -2);
-      const three = unique(items, { from: from3, to: range.to }).filter(isThrowingSession).reduce((s, r) => s + r.pitches, 0);
-      const anyThree = unique(items, { from: from3, to: range.to }).some(isThrowingSession);
-      context = recent
-        ? `최근 3일 ${anyThree ? `${num(three)}구` : '기록 없음'} · 마지막 투구 ${shortDay(recent.date)}`
-        : emptyText.frequency;
-      contextSpoken = recent ? `최근 3일 ${anyThree ? `${three}구` : '기록 없음'}, 마지막 투구 ${korDay(recent.date)}` : context;
+      const recent = recentPitching(items, range, today, choice.scope);
+      context = scopePrefix + (recent?.text ?? emptyText.frequency);
+      contextSpoken = scopePrefix + (recent?.spoken ?? emptyText.frequency);
     } else {
-      const dates = frequencySeries(items, range, slots, 'days').total;
-      const sessions = frequencySeries(items, range, slots, 'sessions').total;
-      context = sessions ? `${num(sessions)}회 · 투구한 날 ${num(dates ?? 0)}일` : emptyText.frequency;
+      const dates = frequencySeries(items, range, slots, 'days', choice.scope).total;
+      const sessions = frequencySeries(items, range, slots, 'sessions', choice.scope).total;
+      context = scopePrefix + (sessions ? `${num(sessions)}회 · 투구한 날 ${num(dates ?? 0)}일` : emptyText.frequency);
       contextSpoken = context;
     }
   } else if (choice.metric === 'workload') {
     context = primary.total != null ? `${spec.label} ${spec.format(primary.total)}` : emptyText.workload;
     contextSpoken = context;
-  } else if (choice.metric === 'recovery') {
-    const arm = recoverySeries(items, range, slots, 'armcare').total;
-    const drill = recoverySeries(items, range, slots, 'drill').total;
-    context = arm || drill ? [arm ? `암케어 ${arm}일` : null, drill ? `드릴 ${drill}일` : null].filter(Boolean).join(' · ') : '암케어·드릴 기록 없음';
+  } else if (otherRoutine) {
+    const arm = choice.recovery === 'armcare' ? primary.total : otherRoutine.total;
+    const drill = choice.recovery === 'drill' ? primary.total : otherRoutine.total;
+    const daysText = (name: string, days: number | null) =>
+      days ? `${name} ${days}일` : showRoutines ? `${name} 기록 없음` : null;
+    context = [daysText('암케어', arm), daysText('드릴', drill)].filter(Boolean).join(' · ') || '암케어·드릴 기록 없음';
     contextSpoken = context;
   } else if (exInfo) {
     const excluded = choice.exerciseMode === 'weight' ? exSets.filter((s) => s.metricKg != null && s.key !== weightKey).length : 0;
@@ -816,22 +878,13 @@ export function buildStatsChart(input: StatsInput): StatsChart {
     contextSpoken = context;
   }
 
-  /* ---- delta (prior) ---- */
-  let delta: string | null = null;
-  if (compare === 'prior' && secondary) {
-    if (primary.total == null || secondary.total == null) delta = '—';
-    else {
-      const d = primary.total - secondary.total;
-      if (choice.metric === 'effort') delta = sign(Math.round(d), `${Math.abs(Math.round(d))}%p`);
-      else if (choice.metric === 'speed' || (choice.metric === 'exercise' && choice.exerciseMode === 'weight')) {
-        const conv = choice.metric === 'speed' ? round1(toSpeed(Math.abs(d), units.speed)) : round1(toWeight(Math.abs(d), units.weight));
-        delta = sign(d, `${conv}${choice.metric === 'speed' ? spec.unit : ` ${spec.unit}`}`);
-      } else delta = sign(d, spec.format(Math.abs(d)));
-    }
-  }
+  const previous = secondary?.key === 'prior' ? secondary : null;
+  const partialExercise = choice.metric === 'exercise' && (input.exercise?.truncated || priorExercise?.truncated);
+  const delta = previous && !partialExercise ? difference(primary.total, previous.total, spec) : null;
+  const slotDelta = (i: number) => previous && !partialExercise ? difference(primary.values[i], previous.values[i], spec) : null;
 
   const observed = primary.values.some((v) => v != null) || primary.rest.some(Boolean);
-  const secondaryObserved = !!secondary && secondary.values.some((v) => v != null);
+  const secondaryObserved = !!secondary && (secondary.values.some((v) => v != null) || secondary.rest.some(Boolean));
   const empty = observed || secondaryObserved ? null : emptyText[choice.metric];
 
   /* ---- readout & table ---- */
@@ -846,29 +899,35 @@ export function buildStatsChart(input: StatsInput): StatsChart {
     if (choice.metric === 'speed' && mainB.slotsAcc[i]?.peak) {
       const p = mainB.slotsAcc[i].peak as Peak;
       lines.push({ text: `최고 ${spec.format(p.kmh)} · ${SOURCE_LABEL[p.source]}` });
-      lines.push({ text: `강도 ${p.effort != null ? `${Math.round(p.effort)}%` : '—'}${size !== 'day' ? ` · ${shortDay(p.date)}` : ''}`, muted: true });
+      lines.push({ text: `강도 ${p.effort != null ? `${Math.round(p.effort)}%` : '—'}${!daily ? ` · ${shortDay(p.date)}` : ''}`, muted: true });
     } else if (choice.metric === 'effort' && v != null) {
       lines.push({ text: `평균 ${spec.format(v)}` });
       lines.push({ text: `${primary.samples[i]}회`, muted: true });
     } else {
-      lines.push({ text: valueText(primary, i) });
+      lines.push({ text: showRoutines ? `${primary.label} ${valueText(primary, i)}` : valueText(primary, i) });
       if (choice.metric === 'volume' && primary.stacks && v != null) {
         const parts = primary.stacks[i].map((n, k) => (n ? `${['경기', '불펜', '기타'][k]} ${num(n)}` : null)).filter(Boolean);
         if (parts.length > 1) lines.push({ text: parts.join(' · '), muted: true });
       }
-      if (choice.metric === 'exercise' && exInfo && size === 'day' && mainB.slotsAcc[i]?.sets?.length) {
+      if (choice.metric === 'exercise' && exInfo && daily && mainB.slotsAcc[i]?.sets?.length) {
         lines.push({ text: setDetail(mainB.slotsAcc[i].sets as ExerciseRangeSet[], exInfo, units).text, muted: true });
       }
     }
-    if (secondary) {
-      if (compare === 'prior' && pslots) {
-        lines.push({ text: `이전 ${spanText(pslots[i], today)} · ${valueText(secondary, i)}`, muted: true });
-      } else {
-        lines.push({ text: `${secondary.label} ${secondary.values[i] != null ? secondary.format(secondary.values[i] as number) : '—'}`, muted: true });
-      }
+    let previousText = '';
+    if (previous) {
+      const count = choice.metric === 'effort' && previous.samples[i] ? ` · ${previous.samples[i]}회` : '';
+      previousText = `직전 ${spanText(pslots[i], today)} · ${valueText(previous, i)}${count}`;
+      lines.push({ text: previousText, muted: true });
+    } else if (secondary && showRoutines) {
+      lines.push({ text: `${secondary.label} ${valueText(secondary, i)}`, muted: true });
+    } else if (secondary && !(choice.metric === 'speed' && secondary.key === 'effort')) {
+      lines.push({ text: `${secondary.label} ${secondary.values[i] != null ? secondary.format(secondary.values[i] as number) : '—'}`, muted: true });
     }
     if (partial) lines.push({ text: '기간 일부', muted: true });
-    const spoken = `${title}${partial ? ', 기간 일부' : ''}. ${lines.map((l) => l.text).join(', ')}`;
+    const change = slotDelta(i);
+    const selectedText = lines.map((l) => l.text).filter((text) => text !== previousText).join(', ');
+    const spoken = spokenFilter + (previousText ? `${previousText}, 선택 ` : '') + `${title}. ${selectedText}`
+      + (change ? `, 차이 ${change}` : '');
     return { title, lines, spoken, partial };
   };
 
@@ -876,35 +935,42 @@ export function buildStatsChart(input: StatsInput): StatsChart {
   for (let i = slots.length - 1; i >= 0; i--) {
     const pv = primary.values[i];
     const sv = secondary?.values[i] ?? null;
-    if (pv == null && !primary.rest[i] && sv == null) continue;
+    if (pv == null && !primary.rest[i] && sv == null && !secondary?.rest[i]) continue;
     const r = readout(i);
     rows.push({
       index: i,
       label: r.title + (r.partial ? ' *' : ''),
-      primary: choice.metric === 'speed' && pv != null ? spec.format(pv) : valueText(primary, i),
-      secondary: secondary ? (sv != null ? secondary.format(sv) : '—') : null,
-      ...(compare === 'prior' && secondary ? { secondaryDate: spanText(pslots[i], today) } : {}),
+      primary: valueText(primary, i),
+      secondary: secondary ? (sv != null || secondary.rest[i] ? valueText(secondary, i) : '—') : null,
+      ...(previous ? { secondaryDate: spanText(pslots[i], today), delta: slotDelta(i) } : {}),
       spoken: r.spoken,
     });
   }
 
   let summary: string | null = null;
   if (choice.metric === 'frequency') {
-    const st = longestStreak(items, range);
+    const st = longestStreak(items, range, choice.scope);
     summary = st.days ? `최장 연속 투구 ${st.days}일${st.days > 1 && st.from && st.to ? ` (${spanText({ from: st.from, to: st.to }, today)})` : ''}` : null;
   }
   if (rows.some((r) => r.label.endsWith(' *'))) summary = [summary, '* 기간 일부'].filter(Boolean).join(' · ');
 
-  const totalWord = primary.total == null ? emptyText[choice.metric] : `${spec.totalWord} ${spec.format(primary.total)}`;
-  const spoken = `${spec.label} 그래프, ${spanText(range, today)}, ${slots.length}칸, ${totalWord}`
-    + (secondary ? `, ${secondary.label} ${secondary.total != null ? `${secondary.totalWord} ${secondary.format(secondary.total)}` : '기록 없음'}` : '')
+  const describeTotal = (s: ChartSeries) => {
+    if (s.total == null) return s.rest.some(Boolean) ? '휴식 기록' : '기록 없음';
+    const count = s.totalWord === '평균' ? `, ${s.samples.reduce((a, b) => a + b, 0)}회` : '';
+    return `${s.totalWord ? `${s.totalWord} ` : ''}${s.format(s.total)}${count}`;
+  };
+  const spoken = `${spokenFilter}${spec.label} 그래프, ${grouped ? '5일씩 ' : ''}${slots.length}칸, `
+    + (previous ? `직전 ${spanText(pr, today)}, ${describeTotal(previous)}, 선택 ` : '')
+    + `${spanText(range, today)}, ${describeTotal(primary)}`
+    + (secondary && !previous ? `, ${secondary.label} ${describeTotal(secondary)}` : '')
+    + (delta ? `, 차이 ${delta}` : '')
     + '. 옆으로 쓸어 칸을 고르세요';
 
   return {
-    key: choice.metric, size, slots, priorSlots: compare === 'prior' ? pslots : null, priorRange: compare === 'prior' ? pr : null,
+    key: choice.metric, size, grouped, slots, priorSlots: compare === 'prior' ? pslots : null, priorRange: compare === 'prior' ? pr : null,
     priorDates: compare === 'prior' && secondary ? pslots.map((b) => spanText(b, today)) : null,
     primary, ownTop, ownBottom, secondary, secondaryKind: secondary ? compare : null, layout, context, contextSpoken, delta, empty, summary, readout, rows, spoken,
-    recordIds: size === 'day' ? mainB.slotsAcc.map((a) => (a.ids.length ? a.ids : a.value == null ? a.restIds : [])) : null,
+    recordIds: daily ? mainB.slotsAcc.map((a) => (a.ids.length ? a.ids : a.value == null ? a.restIds : [])) : null,
   };
 }
 
@@ -968,9 +1034,10 @@ export const statsPrefsOf = (period: RecordsPeriod, choice: StatsChoice): StatsP
 /** The secondary control on the reserved line — only the current metric's own one. */
 export function secondaryControl(choice: StatsChoice): 'scope' | 'band' | 'frequency' | 'workload' | 'recovery' | 'exerciseMode' | null {
   switch (choice.metric) {
-    case 'volume': return 'scope';
+    case 'volume':
+    case 'effort':
+    case 'frequency': return 'scope';
     case 'speed': return 'band';
-    case 'frequency': return 'frequency';
     case 'workload': return 'workload';
     case 'recovery': return 'recovery';
     case 'exercise': return choice.exercise ? 'exerciseMode' : null;
@@ -1023,7 +1090,7 @@ export function tableRowsFor(chart: StatsChart, selected: number | null): TableR
   const row: TableRow = {
     index: selected, label: r.title + (r.partial ? ' *' : ''), primary: '기록 없음', missing: true, spoken: r.spoken,
     secondary: chart.secondary ? (chart.secondary.values[selected] != null ? chart.secondary.format(chart.secondary.values[selected] as number) : '—') : null,
-    ...(chart.priorDates ? { secondaryDate: chart.priorDates[selected] } : {}),
+    ...(chart.priorDates ? { secondaryDate: chart.priorDates[selected], delta: null } : {}),
   };
   const out = [...chart.rows];
   const at = out.findIndex((x) => x.index < selected);
@@ -1048,9 +1115,9 @@ export function plotIdentity(chart: StatsChart, table: boolean): string {
   const p = chart.primary;
   const first = chart.slots[0];
   const last = chart.slots[chart.slots.length - 1];
-  const sameScale = chart.layout === 'overlay' && p.top === chart.ownTop && p.bottom === chart.ownBottom;
+  const sameScale = chart.secondaryKind === 'prior' && p.top === chart.ownTop && p.bottom === chart.ownBottom;
   const layout = sameScale ? 'single' : chart.layout;
-  const second = chart.layout === 'pair' && chart.secondary ? `${chart.secondary.label}/${chart.secondary.unit}/${chart.secondary.bottom}/${chart.secondary.top}` : '';
+  const second = chart.secondary && chart.secondaryKind !== 'prior' ? `${chart.secondary.label}/${chart.secondary.unit}/${chart.secondary.bottom}/${chart.secondary.top}` : '';
   return [table ? 'table' : 'plot', chart.key, p.label, p.unit, p.mark === 'stack' ? 'bar' : p.mark, chart.size, first?.from, last?.to, chart.slots.length,
     layout, `${p.bottom}/${p.top}`, second].join('|');
 }

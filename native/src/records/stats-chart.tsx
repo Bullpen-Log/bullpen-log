@@ -3,8 +3,10 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, useReducedMotion, useSharedValue } from 'react-native-reanimated';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { withAlpha, type Palette } from '~/lib/ui';
+import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
 import { axisLabel, mixSeries, nearestSlot, xTickIndices, yGrid, type ChartSeries, type StatsChart, type Tweenable } from './pitcher-stats';
 
 export const PLOT_HEIGHT = 132;
@@ -13,6 +15,7 @@ const PAD_TOP = 10;
 const PAD_BOTTOM = 6;
 const PRIOR_DASH = [5, 4];
 const AXIS_FONT = 11;
+const stripCenter = (height: number, previous: boolean) => height * (previous ? 0.25 : 0.75) - 7;
 /** In-place value updates (same grid, same unit): old → new marks. */
 const TWEEN_MS = 200;
 /** The comparison series draws in over the unchanged axis. */
@@ -20,10 +23,11 @@ const secondIn = FadeIn.duration(165).easing(Easing.out(Easing.quad));
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
 /** The plot's y for a canonical value inside one range. */
-const yOf = (range: { top: number; bottom: number }, h: number) => (v: number) => {
+const topInset = (s: ChartSeries) => s.mark === 'bar' && s.unit === '회' ? 17 : PAD_TOP;
+const yOf = (range: { top: number; bottom: number }, h: number, pad: number) => (v: number) => {
   const span = range.top - range.bottom || 1;
   const t = (Math.min(Math.max(v, range.bottom), range.top) - range.bottom) / span;
-  return PAD_TOP + (h - PAD_TOP - PAD_BOTTOM) * (1 - t);
+  return pad + (h - pad - PAD_BOTTOM) * (1 - t);
 };
 
 /** Dots joined only between adjacent observed slots — a missing slot breaks the line. */
@@ -65,26 +69,33 @@ function useTween(target: Tweenable, identity: string, off: boolean): Tweenable 
 
 const STACK_ALPHA = [1, 0.58, 0.3];
 
-function SeriesMarks({ s, shown, width, height, selected, prior, c }: {
-  s: ChartSeries; shown: Tweenable; width: number; height: number; selected: number | null; prior?: boolean; c: Palette;
+function SeriesMarks({ s, shown, width, height, selected, prior, comparing, c }: {
+  s: ChartSeries; shown: Tweenable; width: number; height: number; selected: number | null; prior?: boolean; comparing: boolean; c: Palette;
 }) {
   const values = shown.values;
   const n = values.length;
   const slot = n ? width / n : 0;
   const x = (i: number) => slot * i + slot / 2;
-  const y = yOf(shown, height);
+  const y = yOf(shown, height, topInset(s));
   const base = height - PAD_BOTTOM;
   const dim = (i: number) => (selected != null && selected !== i ? 0.42 : 1);
-  const barW = Math.max(2, Math.min(26, slot * 0.62));
+  const barW = comparing ? Math.min(17, slot * 0.31) : Math.min(26, slot * 0.62);
+  const offset = comparing ? (prior ? -1 : 1) * (barW / 2 + Math.min(1.5, slot * 0.05)) : 0;
   const color = prior ? c.muted : c.link;
   if (s.mark === 'strip') {
-    const r = Math.max(5, Math.min(13, slot * 0.32));
-    const cy = height / 2;
+    const r = Math.min(11, slot * 0.32);
+    const cy = comparing ? stripCenter(height, !!prior) : height / 2;
     return (
       <>
         {values.map((v, i) => {
           const cx = x(i);
-          if (v != null && v > 0) return <Circle key={i} cx={cx} cy={cy} r={r} fill={color} opacity={dim(i)} />;
+          if (v != null && v > 0) return (
+            <G key={i} opacity={dim(i)}>
+              <Rect x={cx - r} y={cy - r} width={2 * r} height={2 * r} rx={r * 0.55} fill={color} />
+              <Path d={`M${cx - r * 0.46} ${cy}l${r * 0.32} ${r * 0.32}l${r * 0.6} ${-r * 0.65}`}
+                fill="none" stroke={c.card} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </G>
+          );
           if (v === 0) return <Circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={1.5} opacity={dim(i)} />;
           if (s.rest[i]) return <Circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={c.muted} strokeWidth={1.5} strokeDasharray={[2, 2]} opacity={dim(i)} />;
           return <Circle key={i} cx={cx} cy={cy} r={2} fill={c.lineStrong} opacity={dim(i)} />;
@@ -105,29 +116,17 @@ function SeriesMarks({ s, shown, width, height, selected, prior, c }: {
       </>
     );
   }
-  if (prior) {
-    /* prior period: a dashed level marker per slot on the same scale */
-    const tick = Math.max(5, Math.min(slot * 0.92, barW + 10));
-    return (
-      <>
-        {values.map((v, i) => {
-          if (v == null) return null;
-          const ty = v === 0 ? base - 3 : y(v);
-          return <Line key={i} x1={x(i) - tick / 2} x2={x(i) + tick / 2} y1={ty} y2={ty} stroke={c.ink} strokeWidth={2.25} strokeDasharray={[2.5, 1.5]} opacity={dim(i) * 0.85} />;
-        })}
-      </>
-    );
-  }
   return (
     <>
       {values.map((v, i) => {
-        const left = x(i) - barW / 2;
+        const center = x(i) + offset;
+        const left = center - barW / 2;
         if (v == null) {
           /* a saved rest: a short dashed floor mark — distinct from 0 (solid floor) and missing (nothing) */
           return s.rest[i] ? <Line key={i} x1={left} x2={left + barW} y1={base - 1} y2={base - 1} stroke={c.muted} strokeWidth={2} strokeDasharray={[2, 2]} opacity={dim(i)} /> : null;
         }
-        if (v === 0) return <Rect key={i} x={left} y={base - 2} width={barW} height={2} fill={c.muted} opacity={dim(i)} />;
-        if (s.mark === 'stack' && s.stacks) {
+        if (v === 0) return <Rect key={i} x={left} y={base - 2} width={barW} height={2} fill={color} opacity={dim(i)} />;
+        if (!comparing && s.mark === 'stack' && s.stacks) {
           const parts = s.stacks[i];
           const sum = parts[0] + parts[1] + parts[2];
           /* while values move in place the stack keeps its proportions */
@@ -145,7 +144,15 @@ function SeriesMarks({ s, shown, width, height, selected, prior, c }: {
           });
         }
         const t = y(v);
-        return <Rect key={i} x={left} y={t} width={barW} height={Math.max(2, base - t)} rx={Math.min(4, barW / 3)} fill={color} opacity={dim(i)} />;
+        const bar = <Rect key={i} x={left} y={t} width={barW} height={Math.max(2, base - t)} rx={Math.min(4, barW / 3)} fill={color} opacity={dim(i)} />;
+        // Session counts over the bars when there is room. Never label a tween as a recorded count.
+        if (s.unit !== '회' || s.values[i] !== v || String(v).length * 7 > barW) return bar;
+        return (
+          <G key={i}>
+            {bar}
+            <SvgText textAnchor="middle" x={center} y={t - 4} fill={color} fontSize={AXIS_FONT} fontWeight="600" opacity={dim(i)}>{String(v)}</SvgText>
+          </G>
+        );
       })}
     </>
   );
@@ -159,7 +166,7 @@ function Plot({ series, shown, prior, height, width, gutter, selected, reduceMot
   const slot = n ? width / n : 0;
   const guideX = selected != null ? slot * selected + slot / 2 : null;
   const grid = yGrid(series);
-  const y = yOf(shown, height);
+  const y = yOf(shown, height, topInset(series));
   return (
     <View style={{ height, flexDirection: 'row' }}>
       <View style={{ width, height }}>
@@ -169,20 +176,20 @@ function Plot({ series, shown, prior, height, width, gutter, selected, reduceMot
               strokeWidth={k === 0 ? 1 : StyleSheet.hairlineWidth} strokeDasharray={k === 0 ? undefined : [3, 4]} />
           ))}
           {guideX != null ? <Line x1={guideX} x2={guideX} y1={2} y2={height - 2} stroke={c.ink} strokeOpacity={0.5} strokeWidth={1} /> : null}
-          <SeriesMarks s={series} shown={shown} width={width} height={height} selected={selected} c={c} />
+          <SeriesMarks s={series} shown={shown} width={width} height={height} selected={selected} comparing={!!prior} c={c} />
         </Svg>
         {prior ? (
           <Animated.View entering={reduceMotion ? undefined : secondIn} pointerEvents="none" style={StyleSheet.absoluteFill}>
             <Svg width={width} height={height}>
-              <SeriesMarks s={prior} shown={{ values: prior.values, top: shown.top, bottom: shown.bottom }} width={width} height={height} selected={selected} prior c={c} />
+              <SeriesMarks s={prior} shown={{ values: prior.values, top: shown.top, bottom: shown.bottom }} width={width} height={height} selected={selected} comparing prior c={c} />
             </Svg>
           </Animated.View>
         ) : null}
       </View>
       {gutter > 0 && grid.lines.length ? (
         <View style={{ width: gutter, height }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.yLabel, { top: Math.max(0, PAD_TOP - 8), color: c.muted }]}>{grid.top}</Text>
-          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.yLabel, { top: height - PAD_BOTTOM - 15, color: c.muted }]}>{grid.bottom}</Text>
+          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={[styles.yLabel, { top: topInset(series) - 8, color: c.muted }]}>{grid.top}</Text>
+          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit style={[styles.yLabel, { top: height - PAD_BOTTOM - 15, color: c.muted }]}>{grid.bottom}</Text>
         </View>
       ) : null}
     </View>
@@ -195,15 +202,22 @@ function Plot({ series, shown, prior, height, width, gutter, selected, reduceMot
  * vertical movement is left to scrolling. One selection haptic per changed slot. VoiceOver: adjustable — swipe up/down moves the selection
  * and reads the same readout the screen shows.
  */
-export function StatsPlot({ chart, identity, selected, onSelect, c }: {
+export function StatsPlot({ chart, identity, selected, onSelect, routineLabels, onRoutineSelect, c }: {
   chart: StatsChart; identity: string; selected: number | null; onSelect: (i: number | null) => void; c: Palette;
+  /** Same dates, two activities. First label is the secondary series, second is the primary. */
+  routineLabels?: readonly [string, string];
+  onRoutineSelect?: (series: 'primary' | 'secondary') => void;
 }) {
   const [box, setBox] = useState(0);
   const { fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const n = chart.slots.length;
   const strip = chart.primary.mark === 'strip';
-  const gutter = strip ? 0 : Math.ceil(50 * Math.min(Math.max(fontScale, 1), 1.3));
+  const second = chart.layout === 'overlay' ? chart.secondary : null;
+  const overlay = second && (routineLabels || second.values.some((v) => v != null) || second.rest.some(Boolean)) ? second : null;
+  const priorDates = overlay && !routineLabels ? chart.priorSlots : null;
+  const axisScale = Math.min(Math.max(fontScale, 1), 1.3);
+  const gutter = strip && !overlay ? 0 : Math.ceil((routineLabels ? 56 : 50) * axisScale);
   const width = Math.max(0, box - gutter);
   const pair = chart.layout === 'pair' && chart.secondary ? chart.secondary : null;
   const pairSeries = useMemo(() => (pair ? { ...pair, mark: pair.mark === 'stack' ? 'bar' as const : pair.mark } : null), [pair]);
@@ -240,11 +254,37 @@ export function StatsPlot({ chart, identity, selected, onSelect, c }: {
     const next = selected == null ? (d > 0 ? 0 : n - 1) : Math.max(0, Math.min(n - 1, selected + d));
     onSelect(next);
   };
-  /* 3–4 x labels when the width allows, both endpoints always, two at the largest text sizes */
-  const maxTicks = fontScale >= 1.6 ? 2 : Math.max(2, Math.min(4, Math.floor(width / (64 * Math.min(fontScale, 1.3)))));
-  const ticks = width > 0 ? xTickIndices(n, maxTicks) : [];
+  /* Both periods use exactly the same tick positions. Thin both rows together on compact screens. */
   const slotW = n ? width / n : 0;
-  return (
+  const tickW = Math.min(width, Math.ceil(36 * axisScale));
+  const maxTicks = slotW >= tickW ? Math.min(n, 7) : Math.min(4, Math.floor(width / (tickW * 1.5)), Math.ceil(n / 2));
+  const ticks = width > 0 ? xTickIndices(n, maxTicks) : [];
+  const rowHeight = Math.ceil(16 * axisScale);
+  // Two shifted month buckets can start in the same month. Use M.D on both rows.
+  const axisSize = priorDates && chart.size === 'month' ? 'day' : chart.size;
+  const axisRow = (slots: StatsChart['slots'], previous: boolean) => {
+    const color = previous || !priorDates ? c.muted : c.link;
+    const label = previous ? '직전' : '선택';
+    const rowTop = stripCenter(PLOT_HEIGHT, previous) + 15;
+    return (
+      <View style={[{ height: rowHeight }, strip && priorDates ? { position: 'absolute', left: 0, right: 0, top: rowTop } : null]}>
+        {ticks.map((i) => {
+          const slot = slots[i];
+          const left = Math.max(0, Math.min(width - tickW, slotW * (i + 0.5) - tickW / 2));
+          return (
+            <Text key={i} maxFontSizeMultiplier={1.3} numberOfLines={1}
+              style={[styles.tick, { left, width: tickW, color: selected === i ? c.ink : color, fontWeight: selected === i ? '700' : '400' }]}>
+              {axisLabel(chart.grouped ? { from: slot.to } : slot, axisSize)}
+            </Text>
+          );
+        })}
+        {priorDates ? (
+          <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.yLabel, { left: width + 6, color }]}>{label}</Text>
+        ) : null}
+      </View>
+    );
+  };
+  const plot = (
     <View
       accessible
       accessibilityRole="adjustable"
@@ -261,7 +301,7 @@ export function StatsPlot({ chart, identity, selected, onSelect, c }: {
               {pair ? (
                 <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.seriesLabel, { color: c.muted }]}>{chart.primary.label}</Text>
               ) : null}
-              <Plot series={chart.primary} shown={shown} prior={chart.layout === 'overlay' ? chart.secondary : null} height={heights[0]} width={width} gutter={gutter} selected={selected} reduceMotion={!!reduceMotion} c={c} />
+              <Plot series={chart.primary} shown={shown} prior={overlay} height={heights[0]} width={width} gutter={gutter} selected={selected} reduceMotion={!!reduceMotion} c={c} />
               {pairSeries ? (
                 <>
                   <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={[styles.seriesLabel, { color: c.muted }]}>{pairSeries.label}</Text>
@@ -272,19 +312,30 @@ export function StatsPlot({ chart, identity, selected, onSelect, c }: {
           ) : <View style={{ height: heights.reduce((a, b) => a + b + (pair ? 18 : 0), 0) }} />}
         </View>
       </GestureDetector>
-      <View style={[styles.axisBottom, { width: width || undefined }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {ticks.map((i, k) => {
-          const edge = k === 0 ? 'left' : k === ticks.length - 1 ? 'right' : 'center';
-          const center = slotW * i + slotW / 2;
-          const pos = edge === 'left' ? { left: 0 } : edge === 'right' ? { right: 0 } : { left: center - 40 };
-          return (
-            <Text key={i} maxFontSizeMultiplier={1.3} numberOfLines={1}
-              style={[styles.axis, styles.tick, pos, { color: c.muted, textAlign: edge, width: edge === 'center' ? 80 : undefined }]}>
-              {axisLabel(chart.slots[i], chart.size)}
-            </Text>
-          );
-        })}
+      <View pointerEvents="none" style={strip && priorDates ? StyleSheet.absoluteFill : null} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        {priorDates ? axisRow(priorDates, true) : null}
+        {axisRow(chart.slots, false)}
       </View>
+    </View>
+  );
+  if (!routineLabels || !overlay || !strip) return plot;
+  // Keep each routine shortcut outside the adjustable graph's VoiceOver group and gesture detector.
+  return (
+    <View>
+      {plot}
+      {routineLabels.map((label, i) => {
+        const color = i ? c.link : c.muted;
+        const style = [styles.routine, { width: gutter, top: stripCenter(PLOT_HEIGHT, !i) - 22 }];
+        const title = <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={{ color, fontSize: 12, fontWeight: '600' }}>{label}</Text>;
+        if (!onRoutineSelect) return <View key={label} style={style}>{title}</View>;
+        return (
+          <Press key={label} select accessibilityRole="button" accessibilityLabel={`${label} 직전 기간 비교`}
+            onPress={() => onRoutineSelect(i ? 'primary' : 'secondary')} style={style}>
+            {title}
+            <Icon name="chevron-right" size={12} color={color} />
+          </Press>
+        );
+      })}
     </View>
   );
 }
@@ -292,9 +343,8 @@ export function StatsPlot({ chart, identity, selected, onSelect, c }: {
 const styles = StyleSheet.create({
   wrap: { gap: 4 },
   plots: { gap: 2 },
+  routine: { position: 'absolute', right: 0, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   seriesLabel: { fontSize: AXIS_FONT, marginTop: 2 },
   yLabel: { position: 'absolute', left: 6, right: 0, fontSize: AXIS_FONT, fontVariant: ['tabular-nums'] },
-  axisBottom: { height: 18, position: 'relative' },
-  axis: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  tick: { position: 'absolute', top: 0 },
+  tick: { position: 'absolute', top: 0, fontSize: AXIS_FONT, textAlign: 'center', fontVariant: ['tabular-nums'] },
 });

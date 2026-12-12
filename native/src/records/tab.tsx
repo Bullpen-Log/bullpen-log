@@ -175,6 +175,7 @@ export function RecordsTab({
     statsTouched.current = true;
     setPeriod(nextPeriod);
     setChoice(nextChoice);
+    setCompare((previous) => validCompare(nextChoice, previous));
     if (statsOwner.current) saveStatsPrefs(statsOwner.current, nextPeriod, nextChoice);
   };
   /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
@@ -284,6 +285,7 @@ export function RecordsTab({
     setQuery('');
     setLinkSeq((n) => n + 1);
     if (i.view === 'stats') {
+      setCompare(null);
       /* '지난 운동' 같은 통계 링크는 그 묶음에 맞는 추세로 연다(통계에는 기록 목록 · 묶음이 없다 — 컨디션은 요약의 체크인 날 수로만) */
       if (i.category === 'pitch') setChoice((cur) => ({ ...cur, metric: 'volume', scope: 'all', exercise: null }));
       else if (i.category === 'training') setChoice((cur) => ({ ...cur, metric: 'workload', workload: 'days', exercise: null }));
@@ -583,6 +585,7 @@ export function RecordsTab({
                 onChoice={(next) => commitStats(period, next)}
                 compare={compare}
                 onCompare={setCompare}
+                onFocusComparison={(y) => scroll.current?.scrollTo({ y: Math.max(0, y - 4), animated: !reduceMotion })}
                 priorItems={priorItems}
                 priorError={prior.archiveError}
                 onPriorRetry={() => setPriorRetry((n) => n + 1)}
