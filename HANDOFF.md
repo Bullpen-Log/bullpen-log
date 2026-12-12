@@ -1,3 +1,9 @@
+## Kim Min — 2026-12-12 · First exercise guide
+
+- Training now links to its settings before a workout. The automatic guide switch defaults on and is stored per signed-in account on this device. It controls both first detail and first start. Explicit previews and server-managed per-item hides remain available.
+- The guide shows only the training rationale. Use each video's stored priority order. A second valid purpose is optional and starting never requires opening it. Preserve the settings shortcut when integrating other Training tab changes.
+- No migration, new package, changes to exercise records, source media or API rollout are required. Tests use synthetic training sessions and an iOS Simulator.
+
 ## Kim Min and Sinker release lead — 2026-12-11 · AI Coach UX
 
 - Coach now offers a one-message attachment from supported app screens. Keep ownership and opt-in checks in both the native entry point and the chat action. The training, pitch, statistics and video screens supply optional context. No video file is uploaded.

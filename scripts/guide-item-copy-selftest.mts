@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { drillPurposeCopy, guideRegisterViolations } from '@/lib/workout/guide/copy';
-import type { GuideItemInput, GuideStep } from '@/lib/workout/guide/contract';
+import type { GuideItemInput } from '@/lib/workout/guide/contract';
 import { ITEM_COPY_FILE, itemCopyFor, plainSentences, usableItemCopy, type ItemCopy } from '@/lib/workout/guide/item-copy';
 import { buildGuidePlan, guidePurposeOf, shownObservation } from '@/lib/workout/guide/plan';
 import type { ApprovedClip } from '@/lib/workout/guide/assets';
@@ -43,8 +43,11 @@ const drillOf = (c: ItemCopy, focusPoints: string[] = c.purpose ? [c.purpose] : 
   stage: null,
   media: null,
 });
-const whyOf = (plan: ReturnType<typeof buildGuidePlan>) => plan.steps.find((s) => s.id === 'why') as Extract<GuideStep, { id: 'why' }>;
-const whatOf = (plan: ReturnType<typeof buildGuidePlan>) => plan.steps.find((s) => s.id === 'what') as Extract<GuideStep, { id: 'what' }>;
+const whyOf = (plan: ReturnType<typeof buildGuidePlan>, index = 0) => {
+  const step = plan.steps[index];
+  assert.ok(step?.id === 'why', `${plan.title}: ${index + 1}순위 이유`);
+  return step;
+};
 
 kase('목록 모양: 모든 줄을 쓸 수 있고 열쇠가 겹치지 않으며 빠진 목록과 겹치지 않는다', () => {
   assert.ok(items.length > 0);
@@ -89,6 +92,16 @@ kase('말투 · 길이: 평서문(…다.)만, 기관 이름 없음, 짧게, 볼
   assert.equal(plainSentences('본다?'), false);
 });
 
+kase('원문 동작 설명은 목록에만 보관하고 가이드에는 해당 영상의 이유만 남긴다', () => {
+  for (const c of items) {
+    const item = drillOf(c);
+    assert.equal(itemCopyFor(item)?.copy.what, c.what);
+    const plan = buildGuidePlan(item, null);
+    assert.deepEqual(plan.steps.map((s) => s.id), ['why'], c.title);
+    if (c.why) assert.equal(whyOf(plan).text, c.why, c.title);
+  }
+});
+
 kase('실제 근거 — 같은 목적의 다른 드릴(레그 리프트 · 스텝백): r1 은 같은 글, r2 는 그 동작의 글', () => {
   const lift = byTitle('워터백 레그 리프트 플로우');
   const step = byTitle('스텝백 스로우 드릴');
@@ -96,14 +109,12 @@ kase('실제 근거 — 같은 목적의 다른 드릴(레그 리프트 · 스�
   /* r1 재현: 항목별 설명이 없으면(목적 글만) 둘이 같다 */
   const r1Lift = buildGuidePlan(drillOf(lift), null, { itemCopy: [] });
   const r1Step = buildGuidePlan(drillOf(step), null, { itemCopy: [] });
-  assert.equal(whatOf(r1Lift).text, whatOf(r1Step).text, 'r1: 같은 어떤 운동');
   assert.equal(whyOf(r1Lift).text, whyOf(r1Step).text, 'r1: 같은 왜');
   /* r2 */
   const a = buildGuidePlan(drillOf(lift), null);
   const b = buildGuidePlan(drillOf(step), null);
-  assert.notEqual(whatOf(a).text, whatOf(b).text);
   assert.notEqual(whyOf(a).text, whyOf(b).text);
-  assert.equal(whatOf(a).text, lift.what);
+  assert.equal(whyOf(a).text, lift.why);
   assert.equal(whyOf(b).text, step.why);
   assert.equal(whyOf(a).purposeLabel, whyOf(b).purposeLabel, '목적 이름표는 그대로 같은 목적');
 });
@@ -124,7 +135,9 @@ kase('실제 근거 — 공 크기 변형: 작은 공 · 큰 공은 열쇠가 �
     assert.ok(x.what.includes(x.title.includes('작은 공') ? '작은' : '큰'), `${x.title}: 그 공을 말한다`);
     const px = buildGuidePlan(drillOf(x), null);
     const py = buildGuidePlan(drillOf(y), null);
-    assert.notEqual(whatOf(px).text, whatOf(py).text);
+    assert.notDeepEqual(px.key, py.key);
+    assert.equal(itemCopyFor(drillOf(x))?.copy.what, x.what);
+    assert.equal(itemCopyFor(drillOf(y))?.copy.what, y.what);
   }
   assert.ok(both >= 5, `두 변형이 모두 있는 묶음 ${both}개`);
 });
@@ -133,7 +146,7 @@ kase('영상의 1순위 목적과 글의 목적이 다르면 왜만 목적 글�
   const c = items.find((x) => x.kind === 'drill' && x.purpose === '드리프트' && x.observation);
   assert.ok(c);
   const plan = buildGuidePlan(drillOf(c, ['브레이크']), null);
-  assert.equal(whatOf(plan).text, c.what);
+  assert.equal(itemCopyFor(drillOf(c, ['브레이크']))?.copy.what, c.what);
   assert.equal(whyOf(plan).text, drillPurposeCopy('브레이크')?.why);
   assert.equal(whyOf(plan).observation, c.observation, '볼 점은 그 영상의 동작이라 목적과 상관없이 그 항목의 것');
   assert.equal(itemCopyFor(drillOf(c, ['브레이크']))?.why, null);
@@ -203,7 +216,9 @@ kase('분류와 원문 이유가 맞지 않는 항목(labelFits false)은 그 �
   const flagged = items.filter((c) => c.labelFits === false);
   assert.deepEqual(flagged.map((c) => c.title).sort(), ['리버스 스로우', '스플릿 스탠스 피니시 스로우']);
   for (const c of flagged) {
-    const why = whyOf(buildGuidePlan(drillOf(c, [c.purpose!]), null));
+    const plan = buildGuidePlan(drillOf(c, [c.purpose!, '브레이크']), null);
+    assert.equal(plan.steps.length, 1, `${c.title}: 분류가 맞지 않으면 2순위도 붙이지 않는다`);
+    const why = whyOf(plan);
     assert.equal(why.text, c.why, `${c.title}: 그 영상의 이유`);
     assert.equal(why.purposeLabel, null, `${c.title}: 맞지 않는 목적 이름표 없음`);
   }
@@ -214,7 +229,7 @@ kase('분류와 원문 이유가 맞지 않는 항목(labelFits false)은 그 �
 kase('없는 항목은 검증된 짧은 대체 글(목적 · 분류)', () => {
   const item: GuideItemInput = { key: { kind: 'drill', id: '00000000-0000-4000-8000-000000000000' }, title: '없는 드릴', category: '무브먼트', equipment: [], focusPoints: ['드롭'], media: null };
   const plan = buildGuidePlan(item, null);
-  assert.equal(whatOf(plan).text, guidePurposeOf(item).copy.what);
+  assert.equal(itemCopyFor(item), null);
   assert.equal(whyOf(plan).text, guidePurposeOf(item).copy.why);
 });
 
@@ -249,9 +264,29 @@ kase('픽스처 — 같은 목적의 두 드릴: 열쇠별 글이 각자 쓰인�
   const reg = [FIXTURE_LIFT, FIXTURE_STEP];
   const a = buildGuidePlan(drillOf(FIXTURE_LIFT), null, { itemCopy: reg });
   const b = buildGuidePlan(drillOf(FIXTURE_STEP), null, { itemCopy: reg });
-  assert.equal(whatOf(a).text, FIXTURE_LIFT.what);
-  assert.equal(whatOf(b).text, FIXTURE_STEP.what);
+  assert.equal(whyOf(a).text, FIXTURE_LIFT.why);
+  assert.equal(whyOf(b).text, FIXTURE_STEP.why);
   assert.equal(whyOf(b).observation, drillPurposeCopy('드리프트')?.observation, '볼 점이 없으면 목적의 볼 점');
+});
+
+kase('픽스처 — 2순위는 첫 이유 · 볼 점 · 구간 영상을 가져오지 않는다', () => {
+  const item = drillOf(FIXTURE_LIFT, ['드리프트', '브레이크']);
+  const firstClip = FIXTURE_CLIP(item.key);
+  const secondClip = { ...firstClip, purpose: '브레이크', mediaId: 'fixture-block', observation: '앞발을 디디는 장면을 본다.' };
+  const opts = { itemCopy: [FIXTURE_LIFT], clips: [firstClip] };
+  const plan = buildGuidePlan(item, null, opts);
+  assert.equal(plan.steps.length, 2);
+  assert.equal(whyOf(plan).text, FIXTURE_LIFT.why);
+  assert.equal(whyOf(plan).clip?.mediaId, firstClip.mediaId);
+  const second = whyOf(plan, 1);
+  assert.equal(second.purposeLabel, '블록');
+  assert.equal(second.text, drillPurposeCopy('브레이크')?.why);
+  assert.equal(second.observation, drillPurposeCopy('브레이크')?.observation);
+  assert.equal(second.clip, null);
+  const withClip = whyOf(buildGuidePlan(item, null, { ...opts, clips: [firstClip, secondClip] }), 1);
+  assert.equal(withClip.clip?.mediaId, secondClip.mediaId);
+  assert.equal(shownObservation(withClip, false), secondClip.observation);
+  assert.equal(shownObservation(withClip, true), second.observation);
 });
 
 kase('픽스처 — 승인된 구간 클립이 재생되면 그 클립의 볼 점(일반 볼 점과 다르다), 못 틀면 항목 · 목적의 볼 점', () => {

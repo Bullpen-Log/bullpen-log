@@ -10,7 +10,10 @@ import { INTENSITY_FOOTNOTE } from '@/lib/workout/guide/contract';
 
 export const GUIDE_LABELS = {
   stepWhat: '어떤 운동인가요?',
-  stepWhy: '왜 하나요?',
+  stepWhy: '왜 필요한가',
+  autoDisplay: '첫 운동 가이드 자동 표시',
+  autoHint: '이 기기에서 처음 하는 운동과 드릴의 목적을 보여준다.',
+  autoOffHint: '처음 하는 운동도 바로 시작한다. 상세에서 가이드를 직접 볼 수 있다.',
   stepIntensity: '강도 선택',
   prev: '이전',
   next: '다음',
@@ -48,7 +51,7 @@ export const GUIDE_LABELS = {
 
 export const GUIDE_MESSAGES = {
   hideSaved: '이 운동의 자동 가이드를 숨겼다.',
-  rearmSaved: '다음 한 번은 가이드를 다시 자동으로 띄운다.',
+  rearmSaved: '자동 표시가 켜져 있을 때 한 번 다시 보여준다.',
   /* 재전송한 숨김 · 다시 표시가 그 사이 다른 기기의 반대 설정에 졌다 — 저장됐다고 하지 않는다 */
   rearmedElsewhere: '다른 기기에서 다시 자동으로 띄우게 바꿔 두었다.',
   hiddenElsewhere: '다른 기기에서 이 운동의 자동 가이드를 숨겨 두었다.',
@@ -69,6 +72,7 @@ export const GUIDE_MESSAGES = {
 
 export const GUIDE_A11Y = {
   card: (title: string) => `${title} 가이드`,
+  rank: (order: number, purpose: string) => `${order}순위 · ${purpose}`,
   step: (index: number, total: number, title: string) => `${total}단계 중 ${index}단계, ${title}`,
   media: (title: string) => `${title} 시범 영상, 소리 없음`,
   clip: (label: string, rateText: string, rep: number) => `${label} 구간 영상, ${rateText}, ${rep}번째 반복`,
@@ -76,7 +80,7 @@ export const GUIDE_A11Y = {
   closeHint: '가이드를 닫고 이전 화면으로 간다.',
   startHint: '가이드를 닫고 운동을 시작한다.',
   hideHint: '이 운동의 가이드를 자동으로 띄우지 않는다.',
-  rearmHint: '다음에 상세를 열거나 운동을 시작할 때 한 번 다시 띄운다.',
+  rearmHint: '첫 운동 가이드 자동 표시가 켜져 있을 때 한 번 다시 보여준다.',
   previewHint: '가이드를 본다. 운동은 시작하지 않는다.',
   photo: (equipment: string) => `${equipment} 사진`,
 } as const;
@@ -84,7 +88,7 @@ export const GUIDE_A11Y = {
 /* --------------------------------- 드릴: 훈련 목적별 --------------------------------- */
 
 /**
- * 드릴의 1순위 목적(focusPoints[0])마다 — 무엇을 익히나(FOCUS_POINT_DESC, 앱에서 이미 쓰는 문구) · 왜 · 시범에서 볼 장면 하나.
+ * 드릴의 훈련 목적마다 — 무엇을 익히나(FOCUS_POINT_DESC, 앱에서 이미 쓰는 문구) · 왜 · 시범에서 볼 장면 하나.
  * 목적 이름은 저장된 열쇠 그대로 받고 화면에는 앱 이름표(focusPointLabel)로 보인다.
  */
 const DRILL_PURPOSE: Record<keyof typeof FOCUS_POINT_DESC, { why: string; observation: string }> = {
@@ -93,7 +97,7 @@ const DRILL_PURPOSE: Record<keyof typeof FOCUS_POINT_DESC, { why: string; observ
     observation: '다리를 든 높이에서 엉덩이가 먼저 홈 쪽으로 나가는지 본다.',
   },
   드롭: {
-    why: '엉덩이를 접어 뒷다리에 힘을 싣고 낮게 나간다.',
+    why: '몸의 중심을 낮추며 앞쪽으로 이동해 골반이 회전할 준비를 한다.',
     observation: '내려갈 때 엉덩이가 뒤로 접히고 뒷무릎이 앞으로 쏠리지 않는지 본다.',
   },
   '상하체 분리': {
@@ -101,11 +105,11 @@ const DRILL_PURPOSE: Record<keyof typeof FOCUS_POINT_DESC, { why: string; observ
     observation: '앞발이 닿을 때 골반은 돌고 가슴은 아직 옆을 보는지 본다.',
   },
   브레이크: {
-    why: '앞다리가 딛고 버텨 앞으로 가던 몸을 멈추고 힘을 위로 넘긴다.',
+    why: '앞발이 닿을 때 앞다리로 몸을 지탱해 앞으로 가던 힘을 회전으로 연결한다.',
     observation: '앞발이 닿은 뒤 앞무릎이 더 굽지 않고 버티는지 본다.',
   },
   '몸통 회전': {
-    why: '앞다리가 멈춘 힘을 몸통이 돌려 팔로 넘긴다.',
+    why: '골반에 이어 몸통을 돌려 하체에서 만든 힘을 팔로 전달한다.',
     observation: '앞다리가 버틴 뒤 몸통이 빠르게 돌아 나오는지 본다.',
   },
   스로잉: {

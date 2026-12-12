@@ -193,6 +193,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
           [
             { href: '/library/training', title: '운동 영상', icon: 'clapperboard' },
             { href: '/library/mechanics', title: '투구 드릴', icon: 'target' },
+            { href: '/training/settings', title: '트레이닝 설정', icon: 'settings' },
           ] as const
         ).map((it, i) => (
           <LockCover key={it.href} locked={!canOpen(it.href, release)} label={it.title} radius={0}>

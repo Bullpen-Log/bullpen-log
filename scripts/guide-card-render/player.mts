@@ -1,9 +1,5 @@
-/**
- * 첫 운동 가이드 — 진짜 공용 재생기(ExerciseVideo)를 진짜 가이드 카드 안 · 밖에서 그려 본다(FIRST-EXERCISE-GUIDE r2, AC3).
- * 실행: node --import ./scripts/guide-card-render/player-hooks.mjs scripts/guide-card-render/player.mts
- *
- * 본다: 가이드 안의 불러오기 · 재생 오류 글(자체 영상 · 유튜브 · 크게 보기) · 동작 줄이기면 멈춘 채 시작 → 재생 단추로 튼다 ·
- * 가이드 밖(다른 화면)은 지금까지의 글 · 저절로 재생 그대로. 가짜 DOM · 가짜 재생기 위 — 실제 기기 · 영상 · 유튜브 확인이 아니다.
+/** 실제 안내 카드 선택과 공용 재생기를 가짜 DOM에서 확인한다. 운동 소개 영상은 카드에 넣지 않는다.
+ * node --import ./scripts/guide-card-render/player-hooks.mjs scripts/guide-card-render/player.mts
  */
 import assert from 'node:assert/strict';
 import { installFakeDom, find } from './fake-dom.mjs';
@@ -28,10 +24,10 @@ const { ExerciseVideo } = await import(REPO + '/native/src/workout/parts.tsx');
 const { ExerciseVideoFullscreen } = await import(REPO + '/native/src/workout/exercise-video-fullscreen.tsx');
 const { ExerciseVideoOptionsContext, DEFAULT_EXERCISE_VIDEO_COPY } = await import(REPO + '/native/src/workout/exercise-video-copy.ts');
 const { buildGuidePlan } = await import(REPO + '/lib/workout/guide/plan.ts');
-const { GUIDE_MESSAGES, GUIDE_PLAYER_COPY, guideYoutubeErrorText } = await import(REPO + '/lib/workout/guide/copy.ts');
+const { GUIDE_PLAYER_COPY, guideYoutubeErrorText } = await import(REPO + '/lib/workout/guide/copy.ts');
 const { youtubeErrorText } = await import(REPO + '/lib/exercise-video-state.ts');
 
-const OWNED = { key: { kind: 'drill', id: 'fixture-owned' }, title: '픽스처 드릴', category: '무브먼트', equipment: [], focusPoints: ['드리프트'], media: { kind: 'owned', path: 'library/fixture-owned.mp4', aspectRatio: 0.5625 } };
+const OWNED = { key: { kind: 'drill', id: 'fixture-owned' }, title: '픽스처 드릴', category: '무브먼트', equipment: [], focusPoints: ['드리프트', '몸통 회전', '브레이크'], media: { kind: 'owned', path: 'library/fixture-owned.mp4', aspectRatio: 0.5625 } };
 const REF = { ...OWNED, key: { kind: 'drill', id: 'fixture-ref' }, media: { kind: 'reference', referenceVideoId: 'AAAAAAAAAAA', aspectRatio: null } };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -66,8 +62,8 @@ async function mount(el: unknown) {
     unmount: () => React.act(async () => root.unmount()),
   };
 }
-const card = (item: unknown) =>
-  React.createElement(GuideCard, { visible: true, plan: buildGuidePlan(item as never, null), mode: 'auto', canStart: false, canHide: false, onClose() {}, onStart() {}, onHide() {} } as never);
+const card = (item: unknown, onStart?: () => void) =>
+  React.createElement(GuideCard, { visible: true, plan: buildGuidePlan(item as never, null), mode: 'auto', canStart: !!onStart, canHide: false, onClose() {}, onStart, onHide() {} } as never);
 const okUrl = (path: string) => async () => ({ urls: { [path]: 'https://example.test/v.mp4' } });
 const ytMsg = (o: Record<string, unknown>) => {
   const pid = /"pid":"(yt-\d+)"/.exec(G.__web!.source.html)?.[1];
@@ -84,77 +80,38 @@ const kase = async (name: string, fn: () => Promise<void>) => {
 
 /* ------------------------------------------ 가이드 안 ------------------------------------------ */
 
-await kase('가이드 안 · 자체 영상 주소를 못 받음: 평서문 "영상을 불러올 수 없다." (공용 글이 아님)', async () => {
-  G.__reduce = false;
-  G.__call = () => Promise.reject(new Error('offline'));
-  const v = await mount(card(OWNED));
-  assert.ok(v.text().includes(GUIDE_PLAYER_COPY.loadFailed), v.text());
-  assert.ok(!v.text().includes(DEFAULT_EXERCISE_VIDEO_COPY.loadFailed));
-  assert.ok(v.labels().includes('다시 불러오기') || v.text().includes('다시 불러오기'), '다시 불러오기 이름표는 그대로');
-  await v.unmount();
+await kase('소유 영상 · 유튜브 모두 목적 카드에서 운동 소개 재생기를 만들지 않는다', async () => {
+  for (const item of [OWNED, REF]) {
+    const v = await mount(card(item));
+    assert.equal(G.__players.length, 0);
+    assert.equal(G.__web, null);
+    assert.match(v.text(), /왜 필요한가/);
+    assert.doesNotMatch(v.text(), /어떤 운동|강도 선택|다음|3순위/);
+    await v.unmount();
+  }
 });
 
-await kase('가이드 안 · 자체 영상 재생 오류: 평서문 "영상을 재생할 수 없다."', async () => {
-  G.__reduce = false;
-  G.__call = okUrl(OWNED.media.path);
-  const v = await mount(card(OWNED));
-  assert.equal(G.__players.length, 1, '진짜 ClipPlayer 가 재생기를 만들었다');
-  await v.act(() => G.__players[0].emit('statusChange', { status: 'error' }));
-  assert.ok(v.text().includes(GUIDE_PLAYER_COPY.playFailed), v.text());
-  assert.ok(!v.text().includes(DEFAULT_EXERCISE_VIDEO_COPY.playFailed));
-  await v.unmount();
+await kase('1순위 → 2순위 → 1순위 전환은 시작하지 않는다. 어느 쪽에서나 한 번만 시작한다', async () => {
+  for (const startFromSecond of [true, false]) {
+    let starts = 0;
+    const plan = buildGuidePlan(OWNED as never);
+    const v = await mount(card(OWNED, () => { starts++; }));
+    assert.ok(v.text().includes(plan.steps[0].text) && !v.text().includes(plan.steps[1].text));
+    await v.act(v.press('2순위 · 로테이션'));
+    assert.ok(!v.text().includes(plan.steps[0].text) && v.text().includes(plan.steps[1].text));
+    if (!startFromSecond) {
+      await v.act(v.press('1순위 · 드리프트'));
+      assert.ok(v.text().includes(plan.steps[0].text) && !v.text().includes(plan.steps[1].text));
+    }
+    assert.equal(starts, 0);
+    const start = v.press('운동 시작');
+    await v.act(() => { start(); start(); });
+    assert.equal(starts, 1);
+    await v.unmount();
+  }
 });
 
-await kase('가이드 안 · 동작 줄이기 꺼짐: 붙을 때 저절로 재생(지금과 같음)', async () => {
-  G.__reduce = false;
-  G.__call = okUrl(OWNED.media.path);
-  const v = await mount(card(OWNED));
-  assert.equal(G.__players[0].plays, 1);
-  assert.equal(G.__ctl?.playing, true);
-  assert.ok(!v.text().includes(GUIDE_MESSAGES.reduceMotion));
-  await v.unmount();
-});
-
-await kase('가이드 안 · 동작 줄이기 켜짐: 멈춘 채 시작 + 안내, 재생 단추를 눌러야 튼다', async () => {
-  G.__reduce = true;
-  G.__call = okUrl(OWNED.media.path);
-  const v = await mount(card(OWNED));
-  assert.equal(G.__players.length, 1);
-  assert.equal(G.__players[0].plays, 0, '저절로 틀지 않는다');
-  assert.equal(G.__ctl?.playing, false);
-  assert.ok(v.text().includes(GUIDE_MESSAGES.reduceMotion));
-  await v.act(() => v.press('영상 재생')());
-  assert.equal(G.__players[0].plays, 1, '사람이 누른 재생은 튼다');
-  assert.equal(G.__ctl?.playing, true);
-  await v.unmount();
-  G.__reduce = false;
-});
-
-await kase('가이드 안 · 유튜브 오류: 평서문 오류 글 · 유튜브에서 보기 · 유튜브 재생기 안은 유튜브의 것이라는 안내', async () => {
-  G.__reduce = false;
-  const v = await mount(card(REF));
-  assert.ok(G.__web, '진짜 유튜브 재생기가 WebView 를 붙였다');
-  assert.ok(v.text().includes(GUIDE_MESSAGES.thirdPartyPlayer));
-  await v.act(() => ytMsg({ t: 'error', code: 150 }));
-  assert.ok(v.text().includes(guideYoutubeErrorText(150)), v.text());
-  assert.ok(!v.text().includes(youtubeErrorText(150)));
-  assert.ok(v.text().includes('유튜브에서 보기'));
-  await v.unmount();
-  const w = await mount(card(REF));
-  await w.act(() => ytMsg({ t: 'error', code: 0 }));
-  assert.ok(w.text().includes(GUIDE_PLAYER_COPY.youtubeLoadFailed), w.text());
-  await w.unmount();
-});
-
-await kase('가이드 안 · 유튜브도 동작 줄이기면 멈춘 채 시작(재생 의도 없음)', async () => {
-  G.__reduce = true;
-  const v = await mount(card(REF));
-  assert.equal(G.__ctl?.playing, false);
-  await v.unmount();
-  G.__reduce = false;
-});
-
-await kase('크게 보기 오류 글: 가이드 안은 평서문, 밖은 지금 글', async () => {
+await kase('공용 크게 보기 오류 글은 전달한 문구와 기본 문구를 각각 유지', async () => {
   const props = { player: { status: 'error' }, aspectRatio: 0.5625, onClose() {}, onStageTap() {}, status: 'error', isPlaying: false, retry: null, controls: null };
   const inGuide = await mount(
     React.createElement(ExerciseVideoOptionsContext.Provider, {

@@ -53,7 +53,8 @@ export function drillGuideItem(x: {
     title: x.title,
     category: x.category,
     equipment: strings(x.equipment),
-    focusPoints: strings(x.focusPoints),
+    /* 깨진 값이 있어도 뒤 순위를 앞으로 당기지 않는다. */
+    focusPoints: Array.isArray(x.focusPoints) ? x.focusPoints.map((point) => (typeof point === 'string' ? point : '')) : [],
     stage: x.stage ?? null,
     media: mediaOf(x.videoPath, x.referenceVideoId, x.aspectRatio),
   };

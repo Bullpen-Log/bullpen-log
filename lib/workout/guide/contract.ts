@@ -126,12 +126,9 @@ export type GuideClip = {
 
 export const CLIP_RATES = [1, 1, 1, 0.5] as const;
 
-export type GuideStep =
-  | { id: 'what'; title: string; media: GuideMedia | null; text: string; facts: string[] }
-  | { id: 'why'; title: string; purposeLabel: string | null; text: string; observation: string; clip: GuideClip | null }
-  | { id: 'intensity'; title: string; guidance: IntensityGuidance };
-
-export type GuidePlan = { key: GuideItemKey; title: string; steps: GuideStep[] };
+/* 첫 운동 가이드는 목적 설명 한 장이다. 두 번째 목적은 사용자가 고를 때만 펼친다. */
+export type GuideStep = { id: 'why'; title: string; purposeLabel: string | null; text: string; observation: string; clip: GuideClip | null };
+export type GuidePlan = { key: GuideItemKey; title: string; steps: [GuideStep] | [GuideStep, GuideStep] };
 
 /* ------------------------------------- 강도 ------------------------------------- */
 

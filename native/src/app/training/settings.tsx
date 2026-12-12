@@ -1,14 +1,17 @@
 import { type Href, router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TrainingSetupAnswers, TrainingStepKey } from '@/lib/training/setup-answers';
 import { Bar, LoadState, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
-import { SPACE, SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useDockBottom } from '~/coach/dock-room';
-import { GUIDE_LABELS } from '@/lib/workout/guide/copy';
+import { guideAutoDisplay } from '~/workout/guide/auto-display';
+import { outboxOwner, subscribeOutboxOwner } from '~/workout/outbox';
+import { GUIDE_LABELS, GUIDE_MESSAGES } from '@/lib/workout/guide/copy';
 
 /** 설정 목록은 현재 값을 보여 주고, 각 항목은 첫 설정과 같은 질문→요약→저장 흐름으로 고친다. */
 type Loaded = { ok: true; initial: TrainingSetupAnswers; hasSetup: boolean; askHand: boolean } | { ok: false; to: string };
@@ -23,18 +26,98 @@ const HAND_ROW: (typeof ROWS)[number] = { key: 'hand', label: '던지는 손', h
 export default function TrainingSettingsScreen() {
   const c = usePalette();
   const { data, error, reload } = useLoad<Loaded>('training-setup.loadAppTrainingSetup');
+  const inset = useSafeAreaInsets();
+  const owner = useSyncExternalStore(subscribeOutboxOwner, outboxOwner);
+  const dockPad = useDockBottom(inset.bottom + 32);
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <Bar back="트레이닝" title="트레이닝 설정" c={c} />
-      {data ? <Body initial={data.initial} askHand={data.askHand} /> : <LoadState error={error} onRetry={() => void reload()} c={c} />}
+      <ScrollView contentContainerStyle={[st.content, { paddingBottom: dockPad }, READABLE]}>
+        {/* 첫 운동 가이드 — 숨긴 가이드를 다시 보거나 자동 표시를 되살린다(FIRST-EXERCISE-GUIDE r1) */}
+        <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
+          {owner ? <GuideSwitch key={owner} account={owner} /> : null}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={GUIDE_LABELS.settingsRow}
+            accessibilityHint={GUIDE_LABELS.settingsHint}
+            onPress={() => router.push('/training/guides' as Href)}
+            style={st.row}
+          >
+            <Icon name="book-open" size={17} color={c.link} />
+            <View style={st.rowCopy}>
+              <Text style={[st.rowLabel, { color: c.ink }]}>{GUIDE_LABELS.settingsRow}</Text>
+              <Text style={[st.rowHint, { color: c.muted }]}>{GUIDE_LABELS.settingsHint}</Text>
+            </View>
+            <Icon name="chevron-right" size={16} color={c.muted} />
+          </Press>
+        </View>
+        {data ? <Body initial={data.initial} askHand={data.askHand} /> : <LoadState error={error} onRetry={() => void reload()} c={c} />}
+      </ScrollView>
+    </View>
+  );
+}
+
+function GuideSwitch({ account }: { account: string }) {
+  const c = usePalette();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const writing = useRef(false);
+  useEffect(() => {
+    let live = true;
+    void guideAutoDisplay.read(account).then((value) => {
+      if (!live) return;
+      setEnabled(value);
+      setError(value === null);
+    });
+    return () => { live = false; };
+  }, [account, retry]);
+
+  const change = async (next: boolean) => {
+    if (enabled === null || writing.current || outboxOwner() !== account) return;
+    writing.current = true;
+    setBusy(true);
+    setError(false);
+    setEnabled(next);
+    const saved = await guideAutoDisplay.set(account, next);
+    writing.current = false;
+    if (!saved) {
+      setEnabled(enabled);
+      setError(true);
+    }
+    setBusy(false);
+  };
+
+  return (
+    <View style={[st.row, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line }]}>
+      <Icon name="settings2" size={17} color={c.link} />
+      <View style={st.rowCopy}>
+        <Text style={[st.rowLabel, { color: c.ink }]}>{GUIDE_LABELS.autoDisplay}</Text>
+        {enabled !== null ? <Text style={[st.rowHint, { color: c.muted }]}>{enabled ? GUIDE_LABELS.autoHint : GUIDE_LABELS.autoOffHint}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[TYPE.sub, { color: c.danger }]}>{enabled === null ? GUIDE_MESSAGES.listFailed : GUIDE_MESSAGES.saveFailed}</Text> : null}
+      </View>
+      {enabled !== null ? (
+        <Switch
+          accessibilityLabel={GUIDE_LABELS.autoDisplay}
+          accessibilityHint={enabled ? GUIDE_LABELS.autoHint : GUIDE_LABELS.autoOffHint}
+          disabled={busy}
+          value={enabled}
+          onValueChange={(value) => void change(value)}
+          trackColor={{ true: c.action }}
+          hitSlop={7}
+        />
+      ) : error ? (
+        <Press accessibilityRole="button" onPress={() => { setError(false); setRetry((n) => n + 1); }} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={[TYPE.card, { color: c.link }]}>{GUIDE_LABELS.retry}</Text>
+        </Press>
+      ) : <ActivityIndicator />}
     </View>
   );
 }
 
 function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: boolean }) {
   const c = usePalette();
-  const inset = useSafeAreaInsets();
-  const dockPad = useDockBottom(inset.bottom + 32);
   const values: Record<string, string> = {
     level: initial.trainingLevel ?? '선택 전',
     workoutFreq: initial.baselineWorkoutFreq ?? '선택 전',
@@ -42,16 +125,11 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
     hand: initial.throwingHand ?? '선택 전',
   };
   return (
-    <ScrollView contentContainerStyle={[st.content, { paddingBottom: dockPad }, READABLE]}>
+    <>
       <View style={st.heading}>
         <Text style={[st.kicker, { color: c.link }]}>MY TRAINING BASE</Text>
         <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>내 운동 기준</Text>
-        <Text style={[st.body, { color: c.muted }]}>운동을 고르고 새 일정을 만들 때 참고해요.</Text>
-      </View>
-      <View style={[st.intro, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-        <Text style={[TYPE.sub, { color: c.muted }]}>트레이닝 설정</Text>
-        <Text style={[TYPE.section, { color: c.ink }]}>다음 운동을 나에게 맞게</Text>
-        <Text style={[TYPE.body, { color: c.muted }]}>바꾼 설정은 새 운동 계획을 만들 때 반영돼요.</Text>
+        <Text style={[st.body, { color: c.muted }]}>새 운동 계획을 만들 때 적용한다.</Text>
       </View>
       <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
         {[...ROWS, ...(askHand ? [HAND_ROW] : [])].map((row, i) => (
@@ -72,28 +150,11 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
           </Press>
         ))}
       </View>
-      {/* 첫 운동 가이드 — 숨긴 가이드를 다시 보거나 자동 표시를 되살린다(FIRST-EXERCISE-GUIDE r1) */}
-      <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel={GUIDE_LABELS.settingsRow}
-          accessibilityHint={GUIDE_LABELS.settingsHint}
-          onPress={() => router.push('/training/guides' as Href)}
-          style={st.row}
-        >
-          <Icon name="book-open" size={17} color={c.link} />
-          <View style={st.rowCopy}>
-            <Text style={[st.rowLabel, { color: c.ink }]}>{GUIDE_LABELS.settingsRow}</Text>
-            <Text style={[st.rowHint, { color: c.muted }]}>{GUIDE_LABELS.settingsHint}</Text>
-          </View>
-          <Icon name="chevron-right" size={16} color={c.muted} />
-        </Press>
-      </View>
       <View style={[st.note, { backgroundColor: c.skyTint }]}>
         <Icon name="info" size={17} color={c.link} />
-        <Text style={[st.noteText, { color: c.ink }]}>이미 만든 오늘 일정은 그대로예요. 장비는 운동을 만들 때 고를 수 있어요.</Text>
+        <Text style={[st.noteText, { color: c.ink }]}>오늘 일정은 그대로 유지한다. 장비는 운동을 만들 때 고른다.</Text>
       </View>
-    </ScrollView>
+    </>
   );
 }
 
@@ -103,7 +164,6 @@ const st = StyleSheet.create({
   kicker: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
   title: TYPE.hero,
   body: TYPE.body,
-  intro: SURFACE.card,
   group: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 17, paddingHorizontal: 15, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 70, paddingVertical: 12 },
   rowCopy: { flex: 1, gap: 3 },

@@ -1,5 +1,5 @@
 /**
- * FIRST-EXERCISE-GUIDE r1 — 가이드 내용(plan) · 승인 자료 목록(assets) · 강도 안내와 시작 무게 계산(intensity) 시험. 순수 — DB · 네트워크 없음.
+ * 첫 가이드의 훈련 목적(plan) · 승인 자료 목록(assets) · 별도 강도 정책(intensity) 시험. 순수 — DB · 네트워크 없음.
  *
  * 숫자 길은 이 파일 안의 '시험용 견본(FIXTURE)' 정책 · 클립으로만 확인한다. 견본은 검토한 정책이 아니다 — 운영 목록은 비어 있어야 한다.
  *
@@ -21,7 +21,7 @@ import {
   REFERENCE_STALE_DAYS,
   type IntensityPolicy,
 } from '@/lib/workout/guide/intensity';
-import { buildGuidePlan, guidePurposeOf, stageFact } from '@/lib/workout/guide/plan';
+import { buildGuidePlan, guidePurposeOf } from '@/lib/workout/guide/plan';
 import { FOCUS_POINTS, focusPointLabel, MOVEMENT_PATTERNS } from '@/lib/exercise-meta';
 import { MECHANICS_CATEGORY_NAMES, TRAINING_CATEGORY_NAMES } from '@/lib/categories';
 import { fromWeight, toWeight } from '@/lib/units';
@@ -109,35 +109,51 @@ const EXPECTED_LABEL: Record<(typeof FOCUS_POINTS)[number], string> = {
   스로잉: '탑 포지션',
 };
 
+check('첫 가이드는 왜 필요한가만, 훈련 목적은 저장한 순서대로 두 개까지', () => {
+  const item = drill('rank', { focusPoints: ['몸통 회전', '상하체 분리', '드리프트'], equipment: ['메디신볼'] });
+  const { steps } = buildGuidePlan(item, adult());
+  assert.deepEqual(steps.map((s) => s.id), ['why', 'why']);
+  assert.deepEqual(steps.map((s) => s.title), ['왜 필요한가', '왜 필요한가']);
+  assert.deepEqual(steps.map((s) => s.id === 'why' && s.purposeLabel), ['로테이션', '세퍼레이션']);
+});
+
 for (const fp of FOCUS_POINTS) {
-  check(`드릴 1순위 목적 ${fp} → ${EXPECTED_LABEL[fp]}`, () => {
-    const other = FOCUS_POINTS.find((p) => p !== fp)!;
-    const item = drill(`fp-${FOCUS_POINTS.indexOf(fp)}`, { focusPoints: [fp, other] });
-    const plan = buildGuidePlan(item, null);
-    const [what, why] = plan.steps;
-    assert.equal(what.id, 'what');
-    assert.equal(why.id, 'why');
-    if (what.id !== 'what' || why.id !== 'why') return;
-    const c = drillPurposeCopy(fp)!;
-    assert.equal(why.purposeLabel, EXPECTED_LABEL[fp]);
-    assert.equal(why.purposeLabel, focusPointLabel(fp));
-    assert.equal(what.text, c.what);
-    assert.equal(why.text, c.why);
-    assert.equal(why.observation, c.observation);
-    assert.equal(what.title, GUIDE_LABELS.stepWhat);
-    assert.equal(why.title, GUIDE_LABELS.stepWhy);
-    assert.equal(guidePurposeOf(item).purpose, fp);
+  check(`드릴 1·2순위의 이름표와 글 확인 — ${fp} → ${EXPECTED_LABEL[fp]}`, () => {
+    for (const other of FOCUS_POINTS) {
+      if (other === fp) continue;
+      const item = drill(`fp-${FOCUS_POINTS.indexOf(fp)}`, { focusPoints: [fp, other] });
+      const { steps } = buildGuidePlan(item, null);
+      assert.deepEqual(steps.map((s) => s.id), ['why', 'why']);
+      for (const [i, purpose] of [fp, other].entries()) {
+        const why = steps[i];
+        assert.ok(why.id === 'why');
+        const c = drillPurposeCopy(purpose)!;
+        assert.equal(why.purposeLabel, EXPECTED_LABEL[purpose]);
+        assert.equal(why.purposeLabel, focusPointLabel(purpose));
+        assert.equal(why.text, c.why);
+        assert.equal(why.observation, c.observation);
+        assert.equal(why.title, GUIDE_LABELS.stepWhy);
+      }
+      assert.equal(guidePurposeOf(item).purpose, fp);
+    }
   });
 }
 
 check('드릴 — 맨 앞 목적을 모르면 다음 목적으로 건너뛰지 않고 운동처럼 말한다', () => {
-  for (const fps of [['모르는 목적', '드롭'], [], ['constructor', '드롭'], ['__proto__']]) {
-    const p = buildGuidePlan(drill('fp-unknown', { focusPoints: fps }), null);
-    const why = p.steps[1];
+  for (const fps of [['모르는 목적', '드롭'], [], ['constructor', '드롭'], ['__proto__'], ['', '브레이크', '드리프트'], [null as never, '드리프트', '드롭']]) {
+    const { steps } = buildGuidePlan(drill('fp-unknown', { focusPoints: fps }), null);
+    assert.equal(steps.length, 1);
+    const [why] = steps;
     assert.ok(why.id === 'why' && why.purposeLabel === null, `focusPoints=${JSON.stringify(fps)}`);
-    if (why.id === 'why') assert.equal(why.text, exercisePurposeCopy(null, '스로잉 드릴').why);
-    const what = p.steps[0];
-    if (what.id === 'what') assert.equal(what.text, exercisePurposeCopy(null, null).what);
+    assert.equal(why.text, exercisePurposeCopy(null, '스로잉 드릴').why);
+  }
+});
+
+check('2순위가 없거나 중복 · 미등록이면 3순위를 올리지 않는다', () => {
+  for (const fps of [['드롭'], ['드롭', '드롭', '브레이크'], ['드롭', '모르는 목적', '드리프트'], ['드롭', '', '스로잉'], ['드롭', '__proto__', '스로잉'], ['드롭', 4 as never, '브레이크']]) {
+    const { steps } = buildGuidePlan(drill('fp-invalid-second', { focusPoints: fps }), null);
+    assert.equal(steps.length, 1, JSON.stringify(fps));
+    assert.ok(steps[0].id === 'why' && steps[0].purposeLabel === '드롭');
   }
 });
 
@@ -156,41 +172,25 @@ const LARGE = drill('medball-large', {
   media: { kind: 'reference', referenceVideoId: 'ref-large', aspectRatio: 1.7778 },
 });
 
-check('작은 공 · 큰 공 — 같은 제목이어도 각자의 영상 · 각자의 1순위 목적', () => {
+check('작은 공 · 큰 공 — 제목이 같아도 해당 영상의 열쇠와 훈련 순위를 지킨다', () => {
   const s = buildGuidePlan(SMALL, null);
   const l = buildGuidePlan(LARGE, null);
-  const sw = s.steps[0];
-  const lw = l.steps[0];
-  assert.ok(sw.id === 'what' && lw.id === 'what');
-  if (sw.id !== 'what' || lw.id !== 'what') return;
-  assert.equal(sw.media, SMALL.media, '작은 공 영상 그대로(같은 객체)');
-  assert.equal(lw.media, LARGE.media, '큰 공 영상 그대로(같은 객체)');
-  assert.notDeepEqual(sw.media, lw.media);
-  const sy = s.steps[1];
-  const ly = l.steps[1];
-  assert.ok(sy.id === 'why' && ly.id === 'why');
-  if (sy.id === 'why' && ly.id === 'why') {
-    assert.equal(sy.purposeLabel, '탑 포지션');
-    assert.equal(ly.purposeLabel, '로테이션');
-  }
+  assert.deepEqual(s.steps.map((step) => step.id === 'why' && step.purposeLabel), ['탑 포지션', '로테이션']);
+  assert.deepEqual(l.steps.map((step) => step.id === 'why' && step.purposeLabel), ['로테이션', '탑 포지션']);
   assert.deepEqual(s.key, SMALL.key);
+  assert.deepEqual(l.key, LARGE.key);
   assert.equal(s.title, SMALL.title);
+  assert.equal(l.title, LARGE.title);
 });
 
-check('영상이 없으면 null — 다른 항목 영상으로 채우지 않는다', () => {
-  const p = buildGuidePlan({ ...SMALL, key: dr('medball-nomedia'), media: null }, null);
-  const w = p.steps[0];
-  assert.ok(w.id === 'what' && w.media === null);
-});
-
-check('장비 · 단계 이름표', () => {
-  const w = buildGuidePlan({ ...SMALL, stage: '연결' }, null).steps[0];
-  assert.ok(w.id === 'what');
-  if (w.id === 'what') assert.deepEqual(w.facts, ['메디신볼', stageFact('연결')]);
-  const w2 = buildGuidePlan({ ...SMALL, stage: '모르는 단계' }, null).steps[0];
-  if (w2.id === 'what') assert.deepEqual(w2.facts, ['메디신볼']);
-  const w3 = buildGuidePlan(exercise('facts', { equipment: ['박스', '케이블', '박스', ''], stage: '기초' }), null).steps[0];
-  if (w3.id === 'what') assert.deepEqual(w3.facts, ['박스 (점프용)', '케이블 머신'], '운동에는 단계가 없다');
+check('시범 영상 · 장비 · 단계 유무에 따라 다른 안내를 추가하지 않는다', () => {
+  const base = buildGuidePlan(SMALL, null);
+  const without = buildGuidePlan({ ...SMALL, media: null, stage: null, equipment: [] }, null);
+  assert.deepEqual(base, without);
+  for (const step of base.steps) {
+    assert.ok(step.id === 'why' && step.clip === null);
+    assert.ok(!('facts' in step || 'media' in step || 'guidance' in step));
+  }
 });
 
 check('운동 목적 — 동작 유형 → 분류 → 기본, 저장 목록 밖 이름은 쓰지 않는다', () => {
@@ -208,7 +208,9 @@ check('운동 목적 — 동작 유형 → 분류 → 기본, 저장 목록 밖 
     assert.equal(g.purpose, 'exercise', bad);
     assert.equal(typeof g.copy.why, 'string');
   }
-  const why = buildGuidePlan(exercise('p5', { movementPattern: '힌지' }), null).steps[1];
+  const { steps } = buildGuidePlan(exercise('p5', { movementPattern: '힌지', focusPoints: ['드롭', '드리프트'] }), null);
+  assert.equal(steps.length, 1);
+  const [why] = steps;
   assert.ok(why.id === 'why' && why.purposeLabel === null && why.clip === null);
 });
 
@@ -281,16 +283,25 @@ check('클립 — 열쇠 그대로 · 목적 그대로만', () => {
 });
 
 check('계획 — 작은 공에만 클립, 큰 공 · 운영 목록은 없음, 운동은 목적 열쇠로', () => {
-  const s = buildGuidePlan(SMALL, null, { clips: FIXTURE_CLIPS }).steps[1];
-  const l = buildGuidePlan(LARGE, null, { clips: FIXTURE_CLIPS }).steps[1];
-  const p = buildGuidePlan(SMALL, null).steps[1];
+  const s = buildGuidePlan(SMALL, null, { clips: FIXTURE_CLIPS }).steps[0];
+  const l = buildGuidePlan(LARGE, null, { clips: FIXTURE_CLIPS }).steps[0];
+  const p = buildGuidePlan(SMALL, null).steps[0];
   assert.ok(s.id === 'why' && s.clip?.mediaId === 'FIXTURE-clip-small-top');
   assert.ok(l.id === 'why' && l.clip === null);
   assert.ok(p.id === 'why' && p.clip === null);
-  const rdl = buildGuidePlan(exercise('fixture-rdl', { movementPattern: '힌지', equipment: ['바벨'] }), null, { clips: FIXTURE_CLIPS }).steps[1];
+  const rdl = buildGuidePlan(exercise('fixture-rdl', { movementPattern: '힌지', equipment: ['바벨'] }), null, { clips: FIXTURE_CLIPS }).steps[0];
   assert.ok(rdl.id === 'why' && rdl.clip?.mediaId === 'FIXTURE-clip-hinge');
-  const otherRdl = buildGuidePlan(exercise('fixture-rdl-2', { movementPattern: '힌지', equipment: ['바벨'] }), null, { clips: FIXTURE_CLIPS }).steps[1];
+  const otherRdl = buildGuidePlan(exercise('fixture-rdl-2', { movementPattern: '힌지', equipment: ['바벨'] }), null, { clips: FIXTURE_CLIPS }).steps[0];
   assert.ok(otherRdl.id === 'why' && otherRdl.clip === null, '같은 목적이어도 다른 운동의 클립은 쓰지 않는다');
+});
+
+check('2순위 클립도 그 영상의 열쇠와 해당 순위의 목적이 모두 맞아야 한다', () => {
+  const second = { ...FIXTURE_CLIPS[0], mediaId: 'FIXTURE-clip-small-rotation', purpose: '몸통 회전' };
+  const clips = [second, ...FIXTURE_CLIPS];
+  const ids = (item: GuideItemInput) => buildGuidePlan(item, null, { clips }).steps.map((s) => s.id === 'why' && s.clip?.mediaId);
+  assert.deepEqual(ids(SMALL), [FIXTURE_CLIPS[0].mediaId, second.mediaId]);
+  assert.deepEqual(ids(LARGE), [undefined, undefined]);
+  assert.deepEqual(ids({ ...SMALL, focusPoints: ['브레이크', '몸통 회전'] }), [undefined, second.mediaId]);
 });
 
 check('장비 사진 — 그 이름 그대로만', () => {
@@ -320,10 +331,14 @@ check('기록 기준값 → 구간 · 실제 무게(내림)', () => {
   assert.equal(g.unit, 'kg');
   assert.equal(g.footnote, '시작 강도 참고값이다. 실제 강도는 코치 또는 운동 전문가와 함께 정한다.');
   assert.equal(g.text, INTENSITY_COPY.numeric);
-  const plan = buildGuidePlan(BENCH_ITEM, ctx, { policies: P, now: NOW });
-  assert.deepEqual(plan.steps.map((s) => s.id), ['what', 'why', 'intensity']);
-  const st = plan.steps[2];
-  assert.ok(st.id === 'intensity' && st.title === GUIDE_LABELS.stepIntensity && st.guidance.kind === 'numeric');
+});
+
+check('기록이나 입력값으로 강도를 계산할 수 있어도 첫 가이드는 달라지지 않는다', () => {
+  const base = buildGuidePlan(BENCH_ITEM, null);
+  const ctx = adult([{ key: BENCH, valueKg: 80, reps: 5, on: '2026-12-01' }]);
+  assert.deepEqual(base.steps.map((s) => s.id), ['why']);
+  assert.deepEqual(buildGuidePlan(BENCH_ITEM, ctx, { policies: P, now: NOW }), base);
+  assert.deepEqual(buildGuidePlan(BENCH_ITEM, adult(), { policies: P, manualReferenceKg: 100 }), base);
 });
 
 check('가장 최근 기록 · 같은 날이면 큰 값 · 다른 열쇠 기록은 안 씀', () => {
@@ -590,13 +605,12 @@ check('맨몸 근력 · 파워 · 코어 — 힘든 정도 안내', () => {
   assert.deepEqual(guidanceFor(exercise('arm-mid', { equipment: ['맨몸'], category: '암케어', intensity: '중간' }), adult()), effort);
   assert.equal(guidanceFor(exercise('arm-low', { equipment: ['맨몸'], category: '암케어', intensity: '낮음' }), adult()), null);
   assert.equal(guidanceFor(exercise('arm-none', { equipment: ['맨몸'], category: '암케어', intensity: null }), adult()), null);
-  const plan = buildGuidePlan(exercise('pushup2', { equipment: ['맨몸'], category: '하체 스트렝스', movementPattern: '스쿼트' }), adult());
-  assert.deepEqual(plan.steps.map((s) => s.id), ['what', 'why', 'intensity']);
-  const st = plan.steps[2];
-  assert.ok(st.id === 'intensity' && st.guidance.kind === 'effort');
+  const squat = exercise('squat', { equipment: ['맨몸'], category: '하체 스트렝스', movementPattern: '스쿼트' });
+  assert.deepEqual(guidanceFor(squat, adult()), effort);
+  assert.deepEqual(buildGuidePlan(squat, adult()).steps.map((s) => s.id), ['why']);
 });
 
-check('강도 판단이 없으면 단계를 뺀다', () => {
+check('강도 판단을 하지 않는 항목도 이유만 표시한다', () => {
   const omitted: GuideItemInput[] = [
     exercise('mob', { equipment: ['맨몸'], category: '모빌리티', intensity: '매우 낮음' }),
     exercise('warm', { equipment: ['맨몸', '박스'], category: '워밍업', intensity: '중간' }),
@@ -613,7 +627,7 @@ check('강도 판단이 없으면 단계를 뺀다', () => {
   for (const item of omitted) {
     assert.equal(guidanceFor(item, adult(), { policies: P, manualReferenceKg: 100 }), null, item.key.id);
     const plan = buildGuidePlan(item, adult(), { policies: P, manualReferenceKg: 100 });
-    assert.deepEqual(plan.steps.map((s) => s.id), ['what', 'why'], item.key.id);
+    assert.deepEqual(plan.steps.map((s) => s.id), ['why'], item.key.id);
   }
 });
 
@@ -658,7 +672,7 @@ function copyStrings(): { path: string; text: string }[] {
     drillPurposeCopy: [...FOCUS_POINTS.map((p) => [p]), [null], ['모르는 목적']],
     exercisePurposeCopy: [...movements.flatMap((m) => categories.map((c) => [m, c]))],
     'GUIDE_A11Y.card': [['메디신볼 회전 스로우']],
-    'GUIDE_A11Y.step': [[1, 3, GUIDE_LABELS.stepWhat], [3, 3, GUIDE_LABELS.stepIntensity]],
+    'GUIDE_A11Y.step': [[1, 1, GUIDE_LABELS.stepWhy], [2, 2, GUIDE_LABELS.stepWhy]],
     'GUIDE_A11Y.media': [['메디신볼 회전 스로우']],
     'GUIDE_A11Y.clip': [['탑 포지션', GUIDE_LABELS.rateNormal, 1], ['탑 포지션', GUIDE_LABELS.rateHalf, 4]],
     'GUIDE_A11Y.clipPaused': [['탑 포지션']],
@@ -695,13 +709,8 @@ const TEST_ITEMS: GuideItemInput[] = [
 function planStrings(plan: GuidePlan): string[] {
   const out: string[] = [];
   for (const s of plan.steps) {
-    out.push(s.title);
-    if (s.id === 'what') out.push(s.text, ...s.facts);
-    if (s.id === 'why') out.push(s.text, s.observation, ...(s.purposeLabel ? [s.purposeLabel] : []), ...(s.clip ? [s.clip.observation] : []));
-    if (s.id === 'intensity') {
-      const g = s.guidance;
-      out.push(g.text, ...(g.kind === 'numeric' ? [g.footnote] : g.points));
-    }
+    assert.equal(s.id, 'why');
+    out.push(s.title, s.text, s.observation, ...(s.purposeLabel ? [s.purposeLabel] : []), ...(s.clip ? [s.clip.observation] : []));
   }
   return out;
 }
@@ -727,8 +736,10 @@ check('copy.ts 의 모든 글 · 만든 계획의 모든 글이 말투를 지킨
   ];
   const texts = new Set<string>();
   for (const item of TEST_ITEMS) for (const ctx of ctxs) for (const o of optsList) planStrings(buildGuidePlan(item, ctx, o)).forEach((t) => texts.add(t));
-  assert.ok(texts.has(INTENSITY_FOOTNOTE) && texts.has(GUIDE_MESSAGES.staleReference) && texts.has(GUIDE_LABELS.noOfferedWeight));
-  assert.ok(texts.has(stageFact('통합')));
+  assert.ok(texts.has('왜 필요한가'));
+  for (const excluded of [INTENSITY_FOOTNOTE, GUIDE_MESSAGES.staleReference, GUIDE_LABELS.noOfferedWeight, '통합 단계', '어떤 운동인가요?', '강도 선택']) {
+    assert.ok(!texts.has(excluded), excluded);
+  }
   const badPlan = [...texts].filter((t) => guideRegisterViolations(t).length > 0);
   assert.deepEqual(badPlan, []);
 });

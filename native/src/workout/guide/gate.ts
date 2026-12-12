@@ -40,6 +40,8 @@ export type GuideRpc = (action: string, ...args: unknown[]) => Promise<unknown>;
 
 export type GuideGateDeps = {
   rpc: GuideRpc;
+  /** 기기의 계정별 자동 표시 선택. 수동 보기와 숨김 설정에는 쓰지 않는다. */
+  autoDisplay?: { read: (account: string) => Promise<boolean | null>; current: (account: string) => boolean };
   /** 지금 로그인한 계정 — 없으면 null */
   account: () => string | null;
   /** claimId · requestId — 서버가 [A-Za-z0-9_-] 8~64자만 받는다(UUID 그대로 쓴다) */
@@ -55,6 +57,7 @@ export type GuideGateDeps = {
 
 export type GuideAutoSkip =
   | Exclude<GuideDecisionReason, 'first' | 'rearm'>
+  | 'disabled'
   | 'superseded'
   | 'stale'
   | 'shown'
@@ -344,7 +347,7 @@ export function createGuideGate(deps: GuideGateDeps) {
     return null;
   }
 
-  function requestAuto(req: GuideAutoRequest): Promise<GuideAutoResult> {
+  async function requestAuto(req: GuideAutoRequest): Promise<GuideAutoResult> {
     const scope = req.scope;
     autos.get(scope)?.cancel('superseded');
     const k = parseGuideKey(req.key);
@@ -360,6 +363,19 @@ export function createGuideGate(deps: GuideGateDeps) {
     if (!still(req)) return Promise.resolve(skip('stale'));
 
     const g = gen;
+    /* 설정 읽기도 같은 방문 · 취소 규칙을 따른다. 꺼 둔 동안에는 서버 허락을 요청하지 않는다. */
+    if (deps.autoDisplay) {
+      const pref = within(deps.autoDisplay.read(acc), Math.min(timeoutMs, 500));
+      let reason: GuideAutoSkip = 'stale';
+      const check = { cancel: (why: GuideAutoSkip) => { reason = why; pref.cancel(); } };
+      autos.set(scope, check);
+      const state = await pref.outcome;
+      if (autos.get(scope) !== check || state.kind === 'aborted') return skip(reason);
+      autos.delete(scope);
+      if (g !== gen || deps.account() !== acc || !still(req)) return skip('stale');
+      if (state.kind !== 'value' || state.value == null) return skip('unknown');
+      if (!state.value || !deps.autoDisplay.current(acc)) return skip('disabled');
+    }
     const sent = deps.newId();
     const grantOf = (resp: unknown) => {
       const r = obj(resp);
@@ -394,6 +410,10 @@ export function createGuideGate(deps: GuideGateDeps) {
       if (g !== gen || deps.account() !== acc || !still(req)) {
         if (id) releaseLate(acc, k, id);
         return skip('stale');
+      }
+      if (deps.autoDisplay && !deps.autoDisplay.current(acc)) {
+        if (id) releaseLate(acc, k, id);
+        return skip('disabled');
       }
       if (!r || r.ok !== true) return skip(r?.error === 'unavailable' ? 'unavailable' : r?.error === 'forbidden' || r?.error === 'invalid' ? 'invalid' : 'unknown');
       const reason = typeof r.reason === 'string' ? (r.reason as GuideDecisionReason) : 'unknown';
