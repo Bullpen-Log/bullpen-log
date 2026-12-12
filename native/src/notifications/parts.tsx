@@ -1,3 +1,5 @@
+import { useAppCoachLocale } from '~/lib/app-language';
+import { inboxCopy } from './inbox-copy';
 import { type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -54,6 +56,8 @@ export function InboxLink({
       onPress={onPress}
       style={{
         minHeight: CONTROL.compact,
+        minWidth: CONTROL.compact,
+        alignItems: 'center',
         justifyContent: 'center',
         /* 놓을 자리는 부모가 정한다 — 늘 왼쪽(flex-start)이면 가운데 정렬 창('이 내용을 열 수 없어요' · 불러오기 실패)에서 이 단추만 왼쪽에 붙었다 */
         paddingHorizontal: 2,
@@ -125,6 +129,7 @@ export function InboxSheet({
   children: ReactNode;
   c: Palette;
 }) {
+  const close = inboxCopy(useAppCoachLocale()).close;
   const reduce = useReducedMotion(),
     inset = useSafeAreaInsets();
   return (
@@ -144,7 +149,7 @@ export function InboxSheet({
       >
         <Press
           accessibilityRole="button"
-          accessibilityLabel="창 닫기"
+          accessibilityLabel={close}
           onPress={onClose}
           style={[
             StyleSheet.absoluteFill,
@@ -174,7 +179,7 @@ export function InboxSheet({
             </Text>
             <Press
               accessibilityRole="button"
-              accessibilityLabel="닫기"
+              accessibilityLabel={close}
               onPress={onClose}
               style={{
                 width: 44,

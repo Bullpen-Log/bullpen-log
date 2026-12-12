@@ -1,3 +1,8 @@
+## Kim Min and Sinker release lead — 2026-12-12 · Notification Center
+
+- [Notification Center coordination](https://github.com/Bullpen-Log/bullpen-log/issues/41) covers only `20261212121500_notification_center`. It extends Notification and adds NotificationPreference, NotificationOperation and NotificationAnalysisWait. Access all four through authenticated server actions or server jobs. Original records and calendar data are preserved.
+- After pulling, run `npx prisma generate` and restart the local server. Existing bell and app read actions remain supported. Run notification tests on isolated fixtures only. Never send test pushes to members.
+
 ## Kim Min — 2026-12-12 · First exercise guide
 
 - Training now links to its settings before a workout. The automatic guide switch defaults on and is stored per signed-in account on this device. It controls both first detail and first start. Explicit previews and server-managed per-item hides remain available.

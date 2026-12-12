@@ -1,6 +1,8 @@
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
+import { foregroundPush } from '~/notifications/push-context';
+import { isPushEnabled, pushTarget, type TapPayload } from '~/notifications/push-model';
 import { rpc } from '~/lib/rpc';
 import { loadJson, saveJson } from '~/lib/store';
 import { createPushQueue, pushPlan, type PushReg } from '~/shell/push-intent';
@@ -21,9 +23,8 @@ const projectId: string | undefined =
  */
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
-    const id = n.request.identifier;
-    const show = !id.startsWith('bullpen.') || id.startsWith('bullpen.event-');
-    return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+    const {show,sound}=foregroundPush(n.request.identifier, n.request.content.data);
+    return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: sound, shouldSetBadge: false };
   },
 });
 
@@ -48,7 +49,7 @@ const setLast = (v: PushReg | null) => {
 const queue = createPushQueue();
 
 /**
- * 앱을 켤 때 · 다시 볼 때마다 — 허락(처음만 묻는다) · 토큰을 보고 서버와 맞춘다(2026-12-11 감사 25, 판정은 push-intent.ts pushPlan).
+ * 앱을 켤 때 · 다시 볼 때마다 — 허락(알림 설정이나 일정 저장 때만 묻는다) · 토큰을 보고 서버와 맞춘다(2026-12-11 감사 25, 판정은 push-intent.ts pushPlan).
  * 허락을 거뒀으면 서버의 그 토큰을 지운다. 토큰이 바뀌면 새 것을 등록하고 옛 것은 지운다. 실패하면(꺼진 망) 그대로 두고 다음에.
  * 토큰을 받은 뒤 허락을 한 번 더 보고, 서버를 부르기 바로 전에 더 새 작업(다시 보기 · 로그아웃)이 왔는지 본다 — 왔으면 그만둔다.
  */
@@ -85,19 +86,23 @@ const keepForCleanup = async (owner: string, token: string) => {
 const deviceToken = async (): Promise<string | null> =>
   ((await Promise.race([Notifications.getExpoPushTokenAsync({ projectId: projectId as string }).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 15_000))]))?.data ?? null);
 
+export async function registrationKnown(userId: string) {
+  return !!projectId && (await loadLast())?.user === userId;
+}
+
 export function registerPush(userId: string): Promise<void> {
   if (!projectId) return Promise.resolve();
   return queue.run(async (stale) => {
     try {
       await retryCleanup(userId, stale);
-      let perm = await Notifications.getPermissionsAsync();
-      if (!perm.granted && perm.canAskAgain && !stale()) perm = await Notifications.requestPermissionsAsync();
+      const perm = await Notifications.getPermissionsAsync();
+      if (perm.status === 'undetermined' || stale()) return;
       const prev = await loadLast();
       /* 허락이 없어도 토큰은 받아 본다(남긴 기록이 없으면 — 옛 앱이 기록 전에 등록한 토큰을 지우려고) */
-      const t = perm.granted || !prev ? await deviceToken() : null;
+      const t = isPushEnabled(perm) || !prev ? await deviceToken() : null;
       if (stale()) return;
       /* 토큰을 기다리는 동안 허락을 거뒀을 수 있다 — 지금 허락으로 다시 */
-      const granted = perm.granted && (await Notifications.getPermissionsAsync()).granted;
+      const granted = isPushEnabled(perm) && isPushEnabled(await Notifications.getPermissionsAsync());
       const plan = pushPlan({ user: userId, granted, token: t, last: prev });
       if (plan.kind === 'keep' || stale()) return;
       if (plan.kind === 'unregister') {
@@ -129,18 +134,27 @@ export function unregisterPush(): Promise<void> {
 }
 
 /** 알림을 누르면 그 주소로 — 앱이 꺼져 있다가 알림으로 켜진 때(마지막 응답)도. id 는 그 알림의 번호(같은 알림의 두 응답을 한 번으로 — push-intent.ts) */
-export function usePushTaps(open: (link: string, id: string, data: unknown) => void) {
+export function usePushTaps(open: (link: string, id: string, payload: TapPayload) => void) {
   useEffect(() => {
+    let active = true;
+    let heard = false;
     const go = (r: Notifications.NotificationResponse | null) => {
-      if (!r || r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-      const link = (r.notification.request.content.data as { link?: unknown } | undefined)?.link;
-      if (typeof link === 'string' && link.startsWith('/')) open(link, r.notification.request.identifier, r.notification.request.content.data);
+      if (!active || !r || r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+      const { identifier, content: { data } } = r.notification.request;
+      const target = pushTarget(identifier, data);
+      if (target) {
+        const link = target.kind === 'legacy' ? target.href : target.kind === 'calendar' ? '/calendar' : '/notice';
+        open(link, identifier, { target, data });
+      }
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
-    void Notifications.getLastNotificationResponseAsync().then((r) => {
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => {
+      heard = true;
       go(r);
-      if (r) void Notifications.clearLastNotificationResponseAsync();
     });
-    const sub = Notifications.addNotificationResponseReceivedListener(go);
-    return () => sub.remove();
+    void Notifications.getLastNotificationResponseAsync().then((r) => {
+      if (!heard) go(r);
+    }).catch(() => undefined);
+    return () => { active = false; sub.remove(); };
   }, [open]);
 }

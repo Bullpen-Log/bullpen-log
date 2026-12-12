@@ -33,6 +33,9 @@ import { loadMe, resetMe } from '~/pitch/api';
 import { forCountry, hasNutrition, hiddenIn } from '@/lib/country';
 import { countryNow, followStorefront, useCountry } from '~/lib/country-store';
 import { registerPush, usePushTaps } from '~/shell/push';
+import { openDelivered, syncDelivered } from '~/notifications/delivered';
+import { notificationRoutes, type TapPayload } from '~/notifications/push-model';
+import { PushContext } from '~/notifications/push-context';
 import { resetPitchStore } from '~/pitch/store';
 import { dropPitchDraftsNotOf, resetLinkNotes } from '~/pitch/entry-save';
 import { resetCompare } from '~/pitch/log-list';
@@ -396,14 +399,15 @@ export default function SiteScreen() {
   const pendingRecords = useRef<string | null>(null);
   /* 알림 누름 붙잡기 — 같은 알림 두 응답은 한 번 · 켜는 중 누름은 정해질 때까지(shell/push-intent.ts) */
   const pushTaps = useRef(createTapGate());
-  const heldTapData = useRef<unknown>(null);
+  const heldTapData = useRef<TapPayload | null>(null);
   /*
    * 알림이 가리킨 곳을 연다 — 정책상 열 수 있을 때만 김강단 시작 알림의 띠를 그 계정 · 그날로 단다(감사 10). 막혔으면 안내만(navTo) · 띠 없음
    */
-  const openTap = useRef((href: string, data: unknown) => {
-    const opens = !href.startsWith('#') && canOpen(href);
-    navTo.current(href);
-    if (opens && href.startsWith('/training')) setKangIntent(data, releaseOwnerNow());
+  const openTap = useRef((payload: TapPayload) => {
+    void openDelivered(payload, (href) => !hiddenIn(countryNow(), href), (href, data) => {
+      navTo.current(href);
+      if (href.startsWith('/training')) setKangIntent(data, releaseOwnerNow());
+    });
   });
   const recordsOwnPath = useRef(false);
   const beta = isBetaView(release);
@@ -464,6 +468,7 @@ export default function SiteScreen() {
         setToday(m.today);
         /* 나라 = 앱스토어 계정 나라 — 바뀌었으면 웹 틀(탭 · 메뉴)을 다시 받는다 */
         void registerPush(m.userId);
+        void syncDelivered(m.userId);
         setCoachLocaleOwner(m.userId);
         void followStorefront(m.userId, () => {
           resetMe();
@@ -851,7 +856,8 @@ export default function SiteScreen() {
       } else if (href === '#settings' || href === '#profile') {
         /* 앞으로 내는 것은 웹이 창을 연 뒤 알린다(webfront true) — 연결이 없는 웹 화면이면 아무 일도 안 일어나고 갇히지 않는다 */
         web.current?.injectJavaScript(`window.__bpOpen && window.__bpOpen('${href.slice(1)}');true;`);
-      } else if (isNativePath(href)) openNative(href);
+      } else if (notificationRoutes.some((pattern) => pattern.test(href))) pushOpen(href as Href);
+      else if (isNativePath(href)) openNative(href);
       else if (reviewWeekOfHref(href)) {
         /* 주간 알림 · 알림함의 '/coach?review=월요일'(2026-12-11) — 웹으로 보내지 않고 코치 탭이 그 주 리뷰를 연다(옛 앱은 웹 /coach 가 받는다) */
         openCoachReview(reviewWeekOfHref(href) as string);
@@ -866,13 +872,13 @@ export default function SiteScreen() {
     const tapped = releaseDecided ? pushTaps.current.resolve(releaseOwnerNow()) : null;
     const data = heldTapData.current;
     if (releaseDecided) heldTapData.current = null;
-    if (tapped) openTap.current(tapped, data);
+    if (tapped && data) openTap.current(data);
     keepKangFor(releaseOwnerNow());
   }, [releaseDecided]);
   useWebNav(useCallback((href: string) => navTo.current(href), []));
   /* 휴대폰 푸시를 누르면 그 주소로(native/src/shell/push.ts) */
   usePushTaps(
-    useCallback((href: string, id: string, data: unknown) => {
+    useCallback((href: string, id: string, data: TapPayload) => {
       void (async () => {
         /* 정책을 아직 모르면(꺼진 앱을 알림으로 켬) 막지 않고 붙잡는다 — 믿을 계정은 이 폰에 남은 앞 계정. 정해지면 위에서 연다 */
         const decidedAtTap = decidedNow();
@@ -885,7 +891,7 @@ export default function SiteScreen() {
         /* 앞 계정을 읽는 동안 다른 계정으로 정해졌으면 열지 않는다 — 바로 여는 길도 지금 계정을 본다(보통 A → A 는 연다) */
         const live = releaseOwnerNow();
         if (owner !== null && live !== null && live !== owner) return;
-        openTap.current(href, data);
+        openTap.current(data);
       })();
     }, [])
   );
@@ -1191,6 +1197,7 @@ export default function SiteScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ statusBarStyle: page === PALETTES.light.page ? 'dark' : 'light' }} />
+      <PushContext owner={meId} webPath={path} />
       <ShellContent onCompact={setBarCompact}>
       <RefWebView
         key={load}

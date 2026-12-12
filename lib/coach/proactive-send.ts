@@ -1,4 +1,5 @@
 import 'server-only';
+import { coachDelivery, lockNotificationOwner, notificationClock, ticketSummary, type DeliveryPreference } from '@/lib/notification-delivery';
 import { reviewLinkOf } from '@/lib/coach/review';
 import type { CoachNudge } from '@prisma/client';
 import { coachName } from '@/lib/coach/names';
@@ -46,8 +47,8 @@ export type PushMessage = {
    * 누르면 갈 곳 · 종류. 김강단 시작 알림은 그 장부 줄 번호(nudge) · 그 현지 날짜(date)를 더 싣는다 — 받은 화면이 '이미 했음 · 오늘 건너뛰기'를
    * 그 알림의 계정 · 그 날짜에만 쓰게(app/actions/coach-notify.ts replyCoachNudge · 2026-12-11 감사 10). 옛 앱은 link · kind 만 읽는다.
    */
-  data: { link: string; kind: 'coach'; nudge?: string; date?: string };
-  sound: 'default';
+  data: { link: string; kind: 'coach'; nudge?: string; date?: string; notificationId?: string; sound?: false };
+  sound?: 'default';
   /** 이때(UNIX 초)가 지나면 제공자가 전달하지 않는다 — 버릴 때 */
   expiration?: number;
 };
@@ -98,7 +99,7 @@ export const expoPushSender: PushSender = async (messages) => {
  */
 export const RETRYABLE_TICKET_ERRORS: ReadonlySet<string> = new Set(['MessageRateExceeded']);
 
-export type PushDelivery = { outcome: PushOutcome; why?: string; retry?: boolean };
+export type PushDelivery = { outcome: PushOutcome; why?: string; retry?: boolean; tickets?: ReturnType<typeof ticketSummary> };
 
 /**
  * 제공자 답 → 장부(2026-12-11 감사 23). 답의 수 · 자리를 먼저 본다 — 비었거나(data: []) · 모자라거나 · 남거나 · 모르는 상태 · 같은 영수증 번호가 둘이면
@@ -137,7 +138,7 @@ async function ownedTokens(db: Db, target: PushTarget): Promise<string[]> {
   return wanted.filter((d) => owned.has(`${d.app}\u0000${d.token}`)).map((d) => d.token);
 }
 
-type Outgoing = { title: string; body: string; link: string; expiresAt?: Date; data?: { nudge?: string; date?: string } };
+type Outgoing = { title: string; body: string; link: string; expiresAt?: Date; data?: { nudge?: string; date?: string; notificationId?: string }; sound?: boolean };
 
 /** 그 토큰들에 한 번 — 결과를 가르고, 자리가 맞는 DeviceNotRegistered 토큰은 그 계정의 줄만 지운다. 보내는 길이 던지면 '모름' */
 async function transport(db: Db, sender: PushSender, userId: string, tokens: readonly string[], m: Outgoing): Promise<PushDelivery> {
@@ -145,8 +146,8 @@ async function transport(db: Db, sender: PushSender, userId: string, tokens: rea
     to,
     title: m.title,
     body: m.body,
-    data: { link: m.link, kind: 'coach', ...(m.data ?? {}) },
-    sound: 'default',
+    data: { link: m.link, kind: 'coach', ...(m.data ?? {}), ...(m.sound === false ? { sound: false as const } : {}) },
+    ...(m.sound === false ? {} : { sound: 'default' as const }),
     ...(m.expiresAt ? { expiration: Math.floor(m.expiresAt.getTime() / 1000) } : {}),
   }));
   let r: PushResult;
@@ -158,7 +159,7 @@ async function transport(db: Db, sender: PushSender, userId: string, tokens: rea
   const v = classifyPush(messages.length, r);
   const dead = v.dead.map((i) => tokens[i]).filter((x): x is string => !!x);
   if (dead.length) await db.pushDevice.deleteMany({ where: { token: { in: dead }, userId } }).catch(() => undefined);
-  return { outcome: v.outcome, why: v.why, retry: v.retry };
+  return { outcome: v.outcome, why: v.why, retry: v.retry, tickets: ticketSummary(r.ok ? r.tickets : null, tokens.length, new Date()) };
 }
 
 /**
@@ -175,18 +176,60 @@ export async function pushOnce(db: Db, sender: PushSender, target: PushTarget, m
  * 함께 읽는다(문장 하나라 그 사이에 바뀔 틈이 없다). 판정에 쓴 값과 하나라도 다르면 보내지 않는다 — 앞선 사실 · 기기 읽기를 기다리는 동안 끄기 · 순한 말 ·
  * 토큰이 다른 계정으로 옮겨진 것을 여기서 잡는다. 이 뒤에는 기다림 없이 곧바로 넘긴다(넘긴 푸시는 거둘 수 없다).
  */
-export type LastLook = { active: boolean; prefs: ReturnType<typeof readNotifyPrefs>; style: ReturnType<typeof readCoachStyle>; owned: string[] };
-export async function lastLook(db: Db, userId: string, tokens: readonly string[]): Promise<LastLook | null> {
+export type LastLook = { common: DeliveryPreference | null; hidden: boolean; active: boolean; prefs: ReturnType<typeof readNotifyPrefs>; style: ReturnType<typeof readCoachStyle>; owned: string[] };
+export async function lastLook(db: Db, userId: string, tokens: readonly string[], noticeId?: string): Promise<LastLook | null> {
   const rows = await (db as unknown as { $queryRaw: <T>(q: TemplateStringsArray, ...v: unknown[]) => Promise<T> }).$queryRaw<
-    { notify: unknown; style: unknown; status: string; nudges: boolean; owned: string[] | null }[]
-  >`SELECT p."notify", p."style", p."status", p."nudges",
+    (DeliveryPreference & { hidden: boolean; notify: unknown; style: unknown; status: string; nudges: boolean; owned: string[] | null })[]
+  >`SELECT p."notify", p."style", p."status", p."nudges", c."value", c."focusUntil",
+      (${!!noticeId}::boolean AND NOT EXISTS(SELECT 1 FROM "Notification" n WHERE n."userId" = p."userId" AND n.id = ${noticeId ?? ''}
+        AND n."deletedAt" IS NULL AND n."supersededAt" IS NULL AND n."readAt" IS NULL)) AS "hidden",
       (SELECT array_agg(d."token") FROM "PushDevice" d WHERE d."userId" = p."userId" AND d."token" = ANY(${[...tokens]}::text[])) AS "owned"
-    FROM "CoachProfile" p WHERE p."userId" = ${userId}`;
+    FROM "CoachProfile" p LEFT JOIN "NotificationPreference" c ON c."userId" = p."userId" WHERE p."userId" = ${userId}`;
   const r = rows[0];
   if (!r) return null;
-  return { active: r.status === 'active' && r.nudges === true, prefs: readNotifyPrefs(r.notify), style: readCoachStyle(r.style), owned: r.owned ?? [] };
+  return { common: r.value == null ? null : { value: r.value, focusUntil: r.focusUntil }, hidden: r.hidden, active: r.status === 'active' && r.nudges === true, prefs: readNotifyPrefs(r.notify), style: readCoachStyle(r.style), owned: r.owned ?? [] };
 }
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Commit the inbox row before the provider call. A tap can arrive before Expo replies.
+ * Re-check consent, ownership, row visibility and the clock after that write. If the
+ * user has already read the new row or closed push, count only the inbox delivery.
+ */
+export async function sendSavedNotice(
+  db: Extract<Db, { $transaction: unknown }>, sender: PushSender,
+  target: { userId: string; tokens: readonly string[]; id: string; attempts: number },
+  m: Outgoing, before: LastLook, tick: () => Date,
+  options: { privateBody?: string; deadline?: Date } = {}
+): Promise<PushDelivery> {
+  const { userId, tokens, id, attempts } = target;
+  if (attempts === 1) {
+    // The Coach claim transaction has already committed. Never nest a center lock inside that transaction.
+    await db.$transaction(async (tx) => {
+      await lockNotificationOwner(tx, userId);
+      const createdAt = await notificationClock(tx);
+      await tx.notification.create({
+        data: { id, userId, kind: 'coach', category: 'coach', title: m.title, body: m.body, link: m.link, createdAt },
+      });
+    });
+  }
+  const inboxOnly = { outcome: 'inbox-only' as const };
+  if (!tokens.length) return inboxOnly;
+  const after = await lastLook(db, userId, tokens, id);
+  const now = tick();
+  if (!after?.active || after.hidden || !sameSet(after.owned, tokens)
+    || JSON.stringify(before.prefs) !== JSON.stringify(after.prefs)
+    || JSON.stringify(before.style) !== JSON.stringify(after.style)
+    || (m.expiresAt && now >= m.expiresAt) || (options.deadline && now >= options.deadline)) return inboxOnly;
+  const center = coachDelivery(after.common, now);
+  if (center.mode !== 'push') return inboxOnly;
+  const body = after.common && !center.preview && options.privateBody ? options.privateBody : m.body;
+  const result = await transport(db, sender, userId, tokens, {
+    ...m, body, sound: center.sound, data: { ...m.data, notificationId: id },
+  });
+  if (result.tickets) await db.notification.updateMany({ where: { id, userId }, data: { pushTickets: result.tickets } }).catch(() => undefined);
+  return result;
+}
 
 /* ─────────── 누르면 가는 곳 · 본문 ─────────── */
 
@@ -392,7 +435,7 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
   /*
    * 보내기 전 준비(지금 이 계정의 기기 토큰)를 먼저 끝내고, 그 뒤에 마지막 확인(설정 · 코치 · 권리 · 사실 · 시계)을 한다(2026-12-11 감사 15 · GPT 검수) —
    * 예전에는 확인 뒤에 토큰 · 알림함을 기다리는 동안 끄기 · 순한 말 바꾸기 · 끝 시각이 지나도 옛 판정대로 보냈다.
-   * 확인을 지난 뒤에는 시계만 한 번 더 보고(기다림 없이) 곧바로 보낸다. 알림함 한 줄은 보낸 뒤에(확인에서 멈춘 시도는 알림함 · '보냄'을 남기지 않는다).
+   * 알림함 저장 후 설정 · 기기 · 읽음 · 시계를 다시 확인하고 바로 보낸다.
    */
   let g: Gate;
   let prepared: string[];
@@ -427,8 +470,9 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
     return { id: row.id, result: 'deferred' };
   }
   /* 마지막 확인(한 문장) — 판정에 쓴 설정 · 코치 · 기기와 다르면 이번에는 보내지 않고 다음 실행에 새로 본다 */
-  const look = await lastLook(rt.db, row.userId, tokens);
-  if (!look || !look.active) {
+  const look = await lastLook(rt.db, row.userId, tokens, step.attempts > 1 ? row.id : undefined);
+  const center = coachDelivery(look?.common ?? null, at);
+  if (!look || !look.active || look.hidden || center.mode === 'off') {
     await withdrawClaim(rt.db, row.id, step.attempts, { status: 'cancelled', reason: 'off' });
     return { id: row.id, result: 'blocked', block: 'off' };
   }
@@ -437,11 +481,12 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
     return { id: row.id, result: 'deferred' };
   }
   const extra = claimed.kind === 'kang-start' ? { nudge: claimed.id, date: keyOfDbDate(claimed.localDate) } : undefined;
-  const r: PushDelivery = tokens.length
-    ? await transport(rt.db, rt.push, row.userId, tokens, { ...g.payload, expiresAt: claimed.expiresAt, data: extra })
-    : { outcome: 'inbox-only' };
-  /* 알림함은 그 사건의 첫 시도에만 — 확실히 안 간 푸시를 다시 해 볼 때는 다시 만들지 않는다 */
-  if (step.attempts === 1) await rt.db.notification.create({ data: { userId: row.userId, kind: 'coach', title: g.payload.title, body: g.payload.body, link: g.payload.link } });
+  const r = await sendSavedNotice(db, rt.push, {
+    userId: row.userId, id: row.id, attempts: step.attempts, tokens: center.mode === 'push' ? tokens : [],
+  }, { ...g.payload, expiresAt: claimed.expiresAt, data: extra }, look, tick, {
+    deadline: rt.deadline,
+    privateBody: g.payload.variant === 'default' ? undefined : nudgeBody(claimed.kind as NudgeKind, g.prefs.locale ?? 'ko').body,
+  });
   const status = await finish(rt.db, { id: row.id, expiresAt: claimed.expiresAt, attempts: step.attempts }, r.outcome, tick(), r.why, r.retry !== false);
   return { id: row.id, result: status === 'pending' ? 'retry' : r.outcome };
 }

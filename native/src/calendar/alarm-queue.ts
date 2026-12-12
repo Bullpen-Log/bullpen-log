@@ -15,6 +15,7 @@ export function alarmIdsToRemove(
 export function createEventAlarmQueue(deps: {
   epoch: () => number;
   now: () => number;
+  locale?: () => string;
   cancel: (id: string) => Promise<unknown>;
   schedule: (
     id: string,
@@ -38,12 +39,11 @@ export function createEventAlarmQueue(deps: {
             await deps.armed(event.id, false, epoch);
             return at == null ? 'off' : 'past';
           }
-          const result = await deps.schedule(
-            event.id,
-            at,
-            event.title,
-            [event.time, event.memo?.split('\n')[0]].filter(Boolean).join(' · ')
-          );
+          // Device notifications can appear while locked, including before login.
+          const lang = deps.locale?.();
+          const body = lang === 'en' ? 'You have a calendar reminder.' :
+            lang === 'ja' ? '予定のリマインダーです。' : '등록한 일정이 있어요.';
+          const result = await deps.schedule(event.id, at, 'Sinker', body);
           if (epoch !== deps.epoch()) {
             await deps.cancel(event.id);
             return 'failed';

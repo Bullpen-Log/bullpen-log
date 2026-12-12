@@ -10,10 +10,10 @@ import {
 const BAD = { ok: false as const, error: '알림 정보를 다시 확인해주세요.' };
 
 /** Strict millisecond boundary on the database clock also excludes same-ms arrivals after the snapshot. */
-async function dbNow(db: PrismaClient) {
+async function dbNow(db: Prisma.TransactionClient) {
   const [row] = await db.$queryRaw<
     { now: Date }[]
-  >`SELECT date_trunc('milliseconds', clock_timestamp()) AS "now"`;
+  >`SELECT date_trunc('milliseconds', clock_timestamp() AT TIME ZONE 'UTC') AS "now"`;
   return row.now;
 }
 export async function readInboxPage(
@@ -30,6 +30,8 @@ export async function readInboxPage(
   const rows = await db.notification.findMany({
     where: {
       userId,
+      deletedAt: null,
+      supersededAt: null,
       createdAt: { lt: before },
       ...(cursor
         ? {
@@ -61,7 +63,9 @@ export async function readInboxPage(
       at: createdAt.toISOString(),
       read: !!readAt,
     })),
-    unread: await db.notification.count({ where: { userId, readAt: null } }),
+    unread: await db.notification.count({
+      where: { userId, deletedAt: null, supersededAt: null, readAt: null },
+    }),
     before: before.toISOString(),
     next:
       rows.length > INBOX_PAGE_SIZE && last
@@ -76,10 +80,23 @@ async function readWhere(
 ): Promise<Prisma.NotificationWhereInput | null> {
   const command = inboxRead(raw);
   if (!command) return null;
-  if (command.scope === 'one') return { userId, id: command.id, readAt: null };
+  if (command.scope === 'one')
+    return {
+      userId,
+      deletedAt: null,
+      supersededAt: null,
+      id: command.id,
+      readAt: null,
+    };
   const now = await dbNow(db);
   if (new Date(command.before) > now) return null;
-  return { userId, createdAt: { lt: new Date(command.before) }, readAt: null };
+  return {
+    userId,
+    deletedAt: null,
+    supersededAt: null,
+    createdAt: { lt: new Date(command.before) },
+    readAt: null,
+  };
 }
 export async function writeInboxRead(
   db: PrismaClient,
@@ -88,10 +105,12 @@ export async function writeInboxRead(
 ): Promise<InboxResult> {
   const where = await readWhere(db, userId, raw);
   if (!where) return BAD;
-  await db.notification.updateMany({ where, data: { readAt: new Date() } });
+  await markVisibleRead(db, userId, where);
   return {
     ok: true,
-    unread: await db.notification.count({ where: { userId, readAt: null } }),
+    unread: await db.notification.count({
+      where: { userId, deletedAt: null, supersededAt: null, readAt: null },
+    }),
   };
 }
 /** Verification only reads; a lost acknowledgment never causes an implicit second write. */
@@ -106,6 +125,23 @@ export async function verifyInboxRead(
   return {
     ok: true,
     state: left ? 'not-applied' : 'applied',
-    unread: await db.notification.count({ where: { userId, readAt: null } }),
+    unread: await db.notification.count({
+      where: { userId, deletedAt: null, supersededAt: null, readAt: null },
+    }),
   };
+}
+
+export async function markVisibleRead(
+  db: PrismaClient,
+  userId: string,
+  where: Prisma.NotificationWhereInput
+) {
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}),hashtext('notification-center'))::text`;
+    const now = await dbNow(tx);
+    await tx.notification.updateMany({
+      where: { ...where, userId, readAt: null, deletedAt: null, supersededAt: null },
+      data: { readAt: now, stateAt: now },
+    });
+  });
 }

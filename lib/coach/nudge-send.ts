@@ -1,4 +1,5 @@
 import 'server-only';
+import { coachDelivery, lockNotificationOwner, notificationClock } from '@/lib/notification-delivery';
 import type { PrismaClient } from '@prisma/client';
 import { lockCoachChat, postToMain } from '@/lib/coach/threads';
 import { readCoachStyle } from '@/lib/coach/style';
@@ -29,7 +30,7 @@ import {
 } from '@/lib/coach/nudge';
 import { LEGACY_DAILY_CAP, MAX_ATTEMPTS, SENTISH, finish, legacySentOn } from '@/lib/coach/nudge-ledger';
 import { afterRecordNudges, afterRestSignalNudges } from '@/lib/coach/proactive-plan';
-import { expoPushSender, pushOnce, type PushSender } from '@/lib/coach/proactive-send';
+import { expoPushSender, lastLook, pushOnce, type PushSender } from '@/lib/coach/proactive-send';
 import { mechFocusFrom, readProgramState } from '@/lib/mechanics/program';
 
 /**
@@ -62,11 +63,15 @@ async function send(userId: string, n: Nudge, c: SendCtx): Promise<boolean> {
   if (!user || pre?.status !== 'active' || !pre.nudges || !(await coachPaid(user))) return false;
   const dayStart = new Date(`${c.localDate}T00:00:00+09:00`);
   const done = await db.$transaction(async (tx) => {
+    // Same order as reminder eligibility checks. The page snapshot cannot overtake this write.
+    await lockNotificationOwner(tx, userId);
     await lockCoachChat(tx, userId);
     /* 같은 사건 열쇠 — 동시 실행 · 다시 돌기는 여기서 멈춘다 */
     if (await tx.coachNudge.findUnique({ where: { userId_eventKey: { userId, eventKey: c.eventKey } }, select: { id: true } })) return null;
     const prof = await tx.coachProfile.findUnique({ where: { userId }, select: { status: true, nudges: true, style: true, notify: true } });
     if (prof?.status !== 'active' || !prof.nudges) return null;
+    const center = coachDelivery(await tx.notificationPreference.findUnique({ where: { userId } }), c.now);
+    if (center.mode === 'off') return null;
     /* 배포 날의 전환 — 이 장부가 생기기 전에 오늘 보낸 옛 알림: 같은 옛 본문이면 이미 보낸 것, 수는 하루 상한에 더한다 */
     const first = await tx.coachNudge.findFirst({ where: { userId }, orderBy: { createdAt: 'asc' }, select: { createdAt: true } });
     const old = await tx.notification.findMany({
@@ -103,15 +108,22 @@ async function send(userId: string, n: Nudge, c: SendCtx): Promise<boolean> {
     });
     /* 메인 대화에 코치 말 한 마디(2026-12-09) — 안 읽음 표시 · 메인이 없으면 사용자 잠금 안에서 고르거나 만든다 */
     if (chatOk && n.chat) await postToMain(tx, userId, { text: nudgeChatText(n.chat, style, locale), act: n.chat.act ?? null, now: c.now });
-    await tx.notification.create({ data: { userId, kind: 'coach', title, body: text.body, link: text.link } });
-    return { row, title, ...text };
+    await tx.notification.create({ data: { id: row.id, userId, kind: 'coach', category: 'coach', title, body: text.body, link: text.link, createdAt: await notificationClock(tx) } });
+    return { row, title, ...text, push: center.mode === 'push' };
   });
   if (!done) return false;
   /* 폰 알림 — 싱커가 먼저(없으면 덕아웃 앱, lib/notify-rules.ts). 기기가 없으면 알림함만 */
   const devices = await db.pushDevice.findMany({ where: { userId }, select: { token: true, app: true } });
   const target = new Set(appsFor('coach', new Set(devices.map((d) => d.app as AppName))));
   const picked = devices.filter((d) => target.has(d.app as AppName) && isExpoToken(d.token));
-  const r = await pushOnce(db, c.push, { userId, devices: picked }, { title: done.title, body: done.body, link: done.link, expiresAt: done.row.expiresAt });
+  const look = await lastLook(db, userId, picked.map((d) => d.token), done.row.id);
+  const center = coachDelivery(look?.common ?? null, c.now);
+  const allowed = done.push && look?.active && !look.hidden && center.mode === 'push';
+  const r = await pushOnce(db, c.push, { userId, devices: allowed ? picked : [] }, {
+    title: done.title, body: done.body, link: done.link, expiresAt: done.row.expiresAt,
+    sound: center.sound, data: { notificationId: done.row.id },
+  });
+  if (r.tickets) await db.notification.updateMany({ where: { userId, id: done.row.id }, data: { pushTickets: r.tickets } }).catch(() => undefined);
   await finish(db, { id: done.row.id, expiresAt: done.row.expiresAt, attempts: MAX_ATTEMPTS }, r.outcome, c.now, r.why);
   return true;
 }

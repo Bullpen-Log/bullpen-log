@@ -10,17 +10,18 @@ import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { toast } from '~/shell/toast';
 import { Box, DangerLink, Field, formCall } from '~/org/forms';
 import { Card, Primary } from '~/org/parts';
-import { useDraftGuard } from '~/org/space-store';
+import { useDraftGuard, useSpace } from '~/org/space-store';
 
 /** 조직 공지 쓰기 · 고치기 · 지우기(앱 화면, 1.5단계) — 웹과 같은 org-notices.saveOrgNotice · deleteOrgNotice(폼) */
 type Loaded = Awaited<ReturnType<typeof loadOrgNotices>>;
-type Draft = { title: string; body: string; pinned: boolean };
+type Draft = { title: string; body: string; pinned: boolean; requestRead?: boolean };
 
 export default function OrgNoticeScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const p = useLocalSearchParams<{ org: string; id?: string }>();
   const { data, error, reload } = useLoad<Loaded>('app-org.loadOrgNotices', p.org ?? '');
+  const team = useSpace().spaces.some((space) => space.orgId === p.org && space.kind === 'TEAM' && !space.left);
   const [edited, setDraft] = useState<Draft | null>(null);
   const { busy, error: sendError, run } = useBusy();
   /* 쓰던 글 — 다른 조직 알림으로 옮기거나 권한을 잃을 때 묻는다(계약 8-5) */
@@ -40,6 +41,7 @@ export default function OrgNoticeScreen() {
         title: draft.title,
         body: draft.body,
         pinned: draft.pinned ? 'on' : null,
+        requestRead: team && !p.id && draft.requestRead ? 'on' : null,
       });
       if (r.error) return r.error;
       toast(r.success ?? '올렸어요');
@@ -83,6 +85,15 @@ export default function OrgNoticeScreen() {
             </View>
             <Switch accessibilityLabel="맨 위에 고정" value={draft.pinned} onValueChange={(pinned) => set({ pinned })} />
           </Card>
+          {team && !p.id ? (
+            <Card c={c} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[TYPE.card, { color: c.ink }]}>선수에게 확인 요청</Text>
+                <Text style={[TYPE.sub, { color: c.muted }]}>현재 팀에 연결된 선수에게만 알립니다. 선수가 공지를 열면 확인 처리됩니다.</Text>
+              </View>
+              <Switch accessibilityLabel="선수에게 확인 요청" value={!!draft.requestRead} onValueChange={(requestRead) => set({ requestRead })} />
+            </Card>
+          ) : null}
           {sendError ? <Text style={[TYPE.body, { color: c.danger }]}>{sendError}</Text> : null}
           <Primary label={busy ? '올리는 중…' : found ? '저장' : '올리기'} onPress={() => void save()} disabled={busy} c={c} />
           {found ? <DangerLink label="공지 지우기" onPress={remove} disabled={busy} c={c} /> : null}

@@ -14,7 +14,7 @@ export default async function NotificationsPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login?next=/notifications');
   const items = await prisma.notification.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, deletedAt: null, supersededAt: null },
     orderBy: { createdAt: 'desc' },
     take: NOTIFY_PAGE_SIZE,
     select: {

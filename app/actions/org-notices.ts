@@ -2,6 +2,9 @@
 
 import { requireOperator, requireOrgCan } from '@/lib/org/access';
 import { revalidatePath } from 'next/cache';
+import { canRequestNotice, noticeRecipients, noticeStillDue } from '@/lib/notification-delivery';
+import { notify } from '@/lib/notify';
+import { after } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@/lib/org/rules';
 
@@ -23,7 +26,23 @@ export async function saveOrgNotice(_prev: OrgActionState, formData: FormData): 
     if (!found) return { error: '공지를 찾을 수 없어요.' };
     await prisma.orgNotice.update({ where: { id }, data: { title, body, pinned } });
   } else {
-    await prisma.orgNotice.create({ data: { orgId: org.id, title, body, pinned, authorId: user.id } });
+    const notice = await prisma.orgNotice.create({ data: { orgId: org.id, title, body, pinned, authorId: user.id } });
+    if (canRequestNotice(org.kind, id, formData.get('requestRead'))) {
+      after(async () => {
+        const recipients = await noticeRecipients(prisma, org.id, notice.id, user.id);
+        for (let i = 0; i < recipients.length; i += 8) {
+          await Promise.all(recipients.slice(i, i + 8).map(({ userId, memberId }) =>
+            notify(userId, {
+              kind: 'team', topic: `team:${org.id}`, actionKey: `notice:${notice.id}`,
+              eventKey: `notice:${notice.id}`, revision: '1',
+              confirm: (tx) => noticeStillDue(tx, { orgId: org.id, noticeId: notice.id, authorId: user.id, userId, memberId }),
+              title: '팀 공지를 확인해 주세요.', previewTitle: '팀 공지 확인 요청이 왔습니다.',
+              link: `/org/notice-view?member=${memberId}&id=${notice.id}`,
+            })
+          ));
+        }
+      });
+    }
   }
   revalidatePath('/manage/notices');
   revalidatePath('/manage');

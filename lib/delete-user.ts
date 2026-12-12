@@ -55,6 +55,9 @@ export async function deleteUserCompletely(userId: string) {
       : []),
     prisma.velocityRecording.deleteMany({ where: { userId } }),
     prisma.pushDevice.deleteMany({ where: { userId } }),
+    prisma.notificationOperation.deleteMany({ where: { userId } }),
+    prisma.notificationPreference.deleteMany({ where: { userId } }),
+    prisma.notificationAnalysisWait.deleteMany({ where: { userId } }),
     prisma.notification.deleteMany({ where: { userId } }),
     prisma.loginTicket.deleteMany({ where: { userId } }),
     /* EX-LOAD01 R1-04 — 회원 줄을 지우기 바로 앞, 같은 거래에서(스위치가 꺼져 있으면 아무 문장도 없다) */

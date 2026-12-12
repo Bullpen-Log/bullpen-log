@@ -377,6 +377,12 @@ function hold(sentItem: Stored, code: string, message: string) {
   if (code === 'OWNER_UNKNOWN' && owner) held.heldUnder = owner;
   else delete held.heldUnder;
   set(items.map((x) => (x === now ? held : x)));
+  const account = held.owner;
+  if (account && account === owner && code !== 'OWNER_UNKNOWN') {
+    void import('~/notifications/recovery')
+      .then(({ reportRecovery }) => reportRecovery('workout', account, () => owner === account && items.includes(held)))
+      .catch(() => undefined);
+  }
 }
 /** 보낸 결과를 듣는 곳(운동 화면) — 누가 보냈든 같은 답이 간다 */
 const sentSubs = new Set<(p: PendingSet, result: unknown) => void>();

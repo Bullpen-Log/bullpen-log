@@ -2924,8 +2924,55 @@ model Notification {
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
+  deletedAt    DateTime?
+  deletedBy    String?
+  supersededAt DateTime?
+  eventKey     String?
+  revision     String?
+  topic        String?
+  actionKey    String?
+  category     String?
+  pushTickets  Json?
+  openedAt     DateTime?
+  stateAt      DateTime?
+
+  @@unique([userId, eventKey, revision])
+  @@index([userId, deletedAt, createdAt])
   @@index([userId, readAt])
   @@index([userId, createdAt])
+}
+
+/// Notification controls never grant Coach permissions. Workout activity has its own expiry.
+model NotificationPreference {
+  userId      String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  editedAt    DateTime?
+  focusFrom   DateTime?
+  focusUntil  DateTime?
+  checkedAt   DateTime?
+  @@index([checkedAt])
+}
+
+/// Request receipts contain no notification copy, links, device identifiers or push tokens.
+model NotificationOperation {
+  userId     String
+  requestId  String
+  digest     String
+  changed    Int
+  createdAt  DateTime @default(now())
+  @@id([userId, requestId])
+  @@index([createdAt])
+}
+
+model NotificationAnalysisWait {
+  userId      String
+  sampleId    String
+  jobId       String
+  requestedAt DateTime @default(now())
+  seenAt      DateTime @default(now())
+  @@id([userId, sampleId])
+  @@index([seenAt])
 }
 
 /// 코드 · QR 로그인(2026-10-21 개편 7단계 7-3, docs/designs/sinker-dugout.md 8절 E) — PC 가 코드를 만들고(/login/qr), 로그인된 폰(싱커 앱 · 웹)이 /link/<code> 에서 승인하면 PC 가 세션을 받는다. 2분, 한 번

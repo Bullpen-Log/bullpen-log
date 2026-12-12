@@ -8,8 +8,7 @@ import { dbDate } from '@/lib/nutrition/days';
 import { appNow } from '@/lib/clock';
 import { EVENT_STATUS_LABEL, isEventStatus } from '@/lib/org/lesson-pitch';
 import { clearTeamWork } from '@/lib/org/team-session-store';
-import { eventLine, eventPlayerUsers, notifyEventPlayers } from '@/lib/org/notify-org';
-import { notifyMany } from '@/lib/notify';
+import { eventLine, eventPlayerUsers, notifyEventPlayers, notifyRemovedEventPlayers, retireEventNotifications } from '@/lib/org/notify-org';
 import { orgOpenHref } from '@/lib/org/space-nav';
 import { toDateKey } from '@/lib/pitch-stats';
 
@@ -50,14 +49,24 @@ export async function saveOrgEvent(_prev: OrgActionState, formData: FormData): P
   if (id) {
     const found = await prisma.orgEvent.findFirst({ where: { id, orgId: org.id }, select: { id: true, date: true, time: true, kind: true, title: true, memberId: true, status: true } });
     if (!found) return { error: '일정을 찾을 수 없어요.' };
-    await prisma.orgEvent.update({ where: { id }, data });
+    const saved = await prisma.orgEvent.update({ where: { id }, data, select: { updatedAt: true } });
     const changed = toDateKey(found.date) !== date || found.time !== data.time || found.kind !== kind || found.title !== title || found.memberId !== memberId;
     if (changed && date >= today && found.status !== 'canceled')
-      await notifyEventPlayers(org.id, data, { kind: 'team', title: '일정이 바뀌었어요', body: eventLine(data), link: orgOpenHref(org.id, 'p', 'schedule', { kind: 'event', id }) });
+      await notifyEventPlayers(org.id, { id, memberId }, {
+        kind: 'team', title: '일정이 바뀌었어요', previewTitle: '팀 일정이 변경되었습니다.',
+        body: eventLine(data), link: orgOpenHref(org.id, 'p', 'schedule', { kind: 'event', id }),
+        eventKey: `event:${id}`, revision: saved.updatedAt.toISOString(),
+        urgentDate: toDateKey(found.date) === today ? today : date,
+      });
+    else if (found.memberId !== memberId) await retireEventNotifications(id, saved.updatedAt.toISOString());
   } else {
-    const made = await prisma.orgEvent.create({ data: { ...data, orgId: org.id, createdById: user.id }, select: { id: true } });
+    const made = await prisma.orgEvent.create({ data: { ...data, orgId: org.id, createdById: user.id }, select: { id: true, updatedAt: true } });
     if (date >= today)
-      await notifyEventPlayers(org.id, data, { kind: 'team', title: '새 일정이 잡혔어요', body: eventLine(data), link: orgOpenHref(org.id, 'p', 'schedule', { kind: 'event', id: made.id }) });
+      await notifyEventPlayers(org.id, { id: made.id, memberId }, {
+        kind: 'team', title: '새 일정이 잡혔어요', body: eventLine(data),
+        link: orgOpenHref(org.id, 'p', 'schedule', { kind: 'event', id: made.id }),
+        eventKey: `event:${made.id}`, revision: made.updatedAt.toISOString(),
+      });
   }
   revalidatePath('/manage/calendar');
   revalidatePath('/manage');
@@ -68,12 +77,12 @@ export async function deleteOrgEvent(formData: FormData) {
   const user = await requireOperator();
   const ev = await prisma.orgEvent.findUnique({
     where: { id: String(formData.get('id') ?? '') },
-    select: { id: true, orgId: true, date: true, time: true, title: true, memberId: true, status: true },
+    select: { id: true, orgId: true, date: true, time: true, title: true, memberId: true, status: true, updatedAt: true },
   });
   if (!ev) return;
   await requireOrgCan(user, ev.orgId, 'schedule.manage');
   /* 알릴 사람은 지우기 전에(계약 9-6 ③-1) — 오늘 · 앞으로의 살아 있는 일정만. 지운 일정은 열 곳이 없어 일정 탭으로 */
-  const tell = toDateKey(ev.date) >= toDateKey(appNow()) && ev.status !== 'canceled' ? await eventPlayerUsers(ev.orgId, ev) : [];
+  const tell = toDateKey(ev.date) >= toDateKey(appNow()) && ev.status !== 'canceled' ? await eventPlayerUsers(ev.orgId, ev, undefined, ev.updatedAt.toISOString()) : [];
   /* 3단계 참석 · 메뉴 · 등판도 같이 지운다. 남긴 수행일지(선수 운동 세트)는 실제로 한 운동일 수 있어 기본은 그대로 —
      화면이 물어 '같이 빼기'(work=remove)를 고르면 뺀다(계약 9-6 ①-6 F, 결정 4) */
   if (formData.get('work') === 'remove') await clearTeamWork(ev.id, user.id);
@@ -84,7 +93,11 @@ export async function deleteOrgEvent(formData: FormData) {
     prisma.orgComment.deleteMany({ where: { eventId: ev.id } }),
     prisma.orgEvent.delete({ where: { id: ev.id } }),
   ]);
-  await notifyMany(tell, { kind: 'team', title: '일정이 빠졌어요', body: eventLine(ev), link: orgOpenHref(ev.orgId, 'p', 'schedule') });
+  await notifyRemovedEventPlayers(ev.orgId, ev.id, tell, {
+    kind: 'team', title: '일정이 빠졌어요', previewTitle: '팀 일정이 삭제되었습니다.',
+    body: eventLine(ev), link: orgOpenHref(ev.orgId, 'p', 'schedule'),
+    eventKey: `event:${ev.id}`, revision: 'removed', urgentDate: toDateKey(ev.date),
+  });
   revalidatePath('/manage/calendar');
   revalidatePath('/manage');
 }
@@ -103,13 +116,16 @@ export async function setOrgEventStatus(formData: FormData): Promise<OrgActionSt
   /* 취소하며 '남긴 수행일지도 빼기'를 고른 때(결정 4) */
   if (status === 'canceled' && formData.get('work') === 'remove') await clearTeamWork(ev.id, user.id);
   if (ev.status !== status) {
-    await prisma.orgEvent.update({ where: { id: ev.id }, data: { status, doneAt: status === 'done' ? appNow() : null } });
+    const saved = await prisma.orgEvent.update({ where: { id: ev.id }, data: { status, doneAt: status === 'done' ? appNow() : null }, select: { updatedAt: true, date: true, time: true, title: true, memberId: true, id: true } });
     /* 취소 · 되살림은 선수에게(계약 9-6 ③-1) — 오늘 · 앞으로의 일정만 */
-    if ((status === 'canceled' || ev.status === 'canceled') && toDateKey(ev.date) >= toDateKey(appNow()))
-      await notifyEventPlayers(ev.orgId, ev, {
+    if ((status === 'canceled' || ev.status === 'canceled') && toDateKey(saved.date) >= toDateKey(appNow()))
+      await notifyEventPlayers(ev.orgId, saved, {
         kind: 'team',
+        eventKey: `event:${ev.id}`, revision: saved.updatedAt.toISOString(),
+        urgentDate: toDateKey(saved.date),
+        previewTitle: status === 'canceled' ? '팀 일정이 취소되었습니다.' : '팀 일정이 복구되었습니다.',
         title: status === 'canceled' ? '일정이 취소됐어요' : '취소한 일정을 다시 잡았어요',
-        body: eventLine(ev),
+        body: eventLine(saved),
         link: orgOpenHref(ev.orgId, 'p', 'schedule', { kind: 'event', id: ev.id }),
       });
   }

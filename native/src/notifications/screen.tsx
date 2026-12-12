@@ -1,9 +1,21 @@
-import * as Notifications from 'expo-notifications';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { AppState, Linking, StyleSheet, Text, View } from 'react-native';
+import { sessionRevision, subscribeToSession, sessionChanging } from '~/lib/rpc';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  AccessibilityInfo,
+  Alert,
+  type AlertButton,
+  AppState,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { InboxItem } from '@/lib/notification-inbox';
+import type { CenterItem, Category } from '@/lib/notification-center';
+import { useAppCoachLocale } from '~/lib/app-language';
+import { center, onInboxChange } from './client';
+import { NotificationSettings } from './settings';
+import { inboxCopy } from './inbox-copy';
 import { isCalendarDate } from '@/lib/calendar-month';
 import { toDateKey } from '@/lib/pitch-stats';
 import { calendarDateLabel } from '~/calendar/parts';
@@ -12,7 +24,7 @@ import { cacheEpoch } from '~/lib/store';
 import { SITE_URL } from '~/lib/site';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
 import { Icon, type IconName } from '~/shell/icon';
-import { canOpen, useRelease } from '~/shell/release';
+import { canOpen, useRelease, releaseOwnerNow } from '~/shell/release';
 import { Press } from '~/shell/press';
 import { leaveTo, openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
@@ -22,10 +34,17 @@ import { INBOX_WIDTH, InboxLink, InboxNotice, InboxSheet, InboxTile } from './pa
 import { inboxStore, useInbox } from './store';
 
 export default function NoticeScreen() {
+  // Drop the selection and any private detail modal as soon as the session changes.
+  const revision = useSyncExternalStore(subscribeToSession, sessionRevision);
+  return sessionChanging() ? null : <InboxContent key={revision} />;
+}
+function InboxContent() {
   const c = usePalette(),
     inset = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     date?: string;
+    settings?: string;
+    notificationId?: string;
     checkin?: string;
     pitch?: string;
     locked?: string;
@@ -44,38 +63,145 @@ export default function NoticeScreen() {
   const pitchPending = !pitchDone && canOpen(pitchHref, release);
   const remaining = Number(!checkinDone) + Number(pitchPending);
   const s = useInbox();
-  const [sheet, setSheet] = useState<'tasks' | 'blocked' | InboxItem | null>(null);
-  const [denied, setDenied] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const lang = useAppCoachLocale(),
+    t = inboxCopy(lang);
+  const [sheet, setSheet] = useState<'tasks' | 'blocked' | CenterItem | null>(null);
+  const [settings, setSettings] = useState<{
+    topic?: string;
+    category?: Category;
+  } | null>(params.settings === '1' ? {} : null);
+  const [selection, setSelection] = useState<{ ids: string[]; before: string } | null>(
+    null
+  );
+  const selected =
+    selection && selection.before === s.page?.before ? selection.ids : null;
+  const busy = s.writing || !!s.pending || !s.ready;
+  const epoch = cacheEpoch();
+  const bulk = (target: 'all' | 'read' | string[]) => {
+    if (!s.page || busy) return;
+    const { before, total, readCount, items } = s.page;
+    const size = Array.isArray(target)
+      ? target.length
+      : target === 'all'
+        ? total
+        : readCount;
+    const unread = Array.isArray(target)
+      ? items.filter((n) => target.includes(n.id) && !n.read).length
+      : target === 'read'
+        ? 0
+        : total - readCount;
+    if (!size) return;
+    Alert.alert(t.confirm(size, unread), t.confirmHelp, [
+      { text: t.cancel, style: 'cancel' },
+      {
+        text: t.remove,
+        style: 'destructive',
+        onPress: () => {
+          if (cacheEpoch() !== epoch) return;
+          setSelection(null);
+          void inboxStore.change('delete', target, { before, filter: s.filter });
+        },
+      },
+    ]);
+  };
+  const select = (id: string) => {
+    if (!s.page || !selected) return;
+    if (selected.length >= 200 && !selected.includes(id)) return Alert.alert(t.limit);
+    setSelection({
+      before: s.page.before,
+      ids: selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id],
+    });
+  };
+  const menu = (n: CenterItem) => {
+    if (!s.page) return;
+    const scope = { before: s.page.before, filter: s.filter };
+    const action = (kind: 'delete' | 'read' | 'unread') => {
+      if (cacheEpoch() === epoch) void inboxStore.change(kind, [n.id], scope);
+    };
+    const choices: AlertButton[] = [];
+    if (!busy && n.pitchReminder === true)
+      choices.push({ text: t.skipPitch, onPress: () => action('delete') });
+    if (!busy)
+      choices.push({
+        text: n.read ? t.markUnread : t.markRead,
+        onPress: () => action(n.read ? 'unread' : 'read'),
+      });
+    choices.push({
+      text: n.topic ? t.topic : t.category,
+      onPress: () => {
+        if (cacheEpoch() === epoch)
+          setSettings({ topic: n.topic ?? undefined, category: n.category });
+      },
+    });
+    if (!busy)
+      choices.push({
+        text: t.remove,
+        style: 'destructive',
+        onPress: () => action('delete'),
+      });
+    choices.push({ text: t.cancel, style: 'cancel' });
+    Alert.alert(n.title, n.pitchReminder === true ? t.skipHint : undefined, choices);
+  };
+  const { undo } = s;
+  useEffect(() => {
+    if (!undo) return;
+    AccessibilityInfo.announceForAccessibility(inboxCopy(lang).removed(undo.count));
+    const timer = setTimeout(
+      () => inboxStore.clearUndo(undo.until),
+      Math.max(0, undo.until - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [undo, lang]);
+  const id = params.notificationId;
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    const owner = releaseOwnerNow();
+    if (!owner) return;
+    const current = () =>
+      active && cacheEpoch() === epoch && owner === releaseOwnerNow();
+    void center({ op: 'lookup', ids: [id] }, owner)
+      .then((r) => {
+        if (current())
+          setSheet(
+            r.ok
+              ? (r.items?.find((n) => n.id === id) ?? r.latest ?? 'blocked')
+              : 'blocked'
+          );
+      })
+      .catch(() => {
+        if (current()) setSheet('blocked');
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, epoch]);
+
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      const epoch = cacheEpoch();
-      const check = () =>
-        void Notifications.getPermissionsAsync()
-          .then((p) => {
-            if (active && epoch === cacheEpoch()) setDenied(p.status === 'denied');
-          })
-          .catch(() => undefined);
-      check();
-      void inboxStore.load();
+      void inboxStore.load('all');
+      const reload = () => {
+        if (!inboxStore.snapshot().writing) void inboxStore.load();
+      };
+      const stop = onInboxChange(reload);
       const subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') {
-          check();
-          void inboxStore.load(true);
-        }
+        if (state === 'active') reload();
       });
       return () => {
-        active = false;
+        stop();
         subscription.remove();
       };
     }, [])
   );
   const close = () => (router.canGoBack() ? router.back() : leaveTo('/today'));
-  const open = (n: InboxItem) => {
+  const open = (n: CenterItem) => {
+    if (n.deletedAt) {
+      setSheet(n);
+      return;
+    }
     if (!n.link) {
       setSheet(n);
-      if (!n.read) void inboxStore.mark({ scope: 'one', id: n.id });
+      if (!n.read) void inboxStore.change('read', [n.id]);
       return;
     }
     const path = safeInboxPath(n.link, SITE_URL);
@@ -83,7 +209,7 @@ export default function NoticeScreen() {
       setSheet('blocked');
       return;
     }
-    if (!n.read) void inboxStore.mark({ scope: 'one', id: n.id });
+    if (!n.read) void inboxStore.change('read', [n.id]);
     leaveTo(path);
   };
   const go = (path: string) => {
@@ -116,7 +242,7 @@ export default function NoticeScreen() {
     params.only !== '1' && remaining > 0 ? (
       <Press
         accessibilityRole="button"
-        accessibilityLabel={`오늘 할 일 ${remaining}개`}
+        accessibilityLabel={t.tasks + ' ' + remaining}
         onPress={() => setSheet('tasks')}
         style={{
           backgroundColor: c.skyTint,
@@ -139,9 +265,7 @@ export default function NoticeScreen() {
               flexWrap: 'wrap',
             }}
           >
-            <Text style={{ ...TYPE.card, color: c.ink }}>
-              오늘 할 일
-            </Text>
+            <Text style={{ ...TYPE.card, color: c.ink }}>{t.tasks}</Text>
             <Text
               style={{
                 color: c.link,
@@ -158,8 +282,8 @@ export default function NoticeScreen() {
           </View>
           <Text style={{ color: c.muted, fontSize: 13 }}>
             {[
-              !checkinDone ? '체크인' : null,
-              pitchPending ? (locked ? '투구 기록 설정' : '투구 기록') : null,
+              !checkinDone ? t.checkin : null,
+              pitchPending ? (locked ? t.pitchSetup : t.pitch) : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -181,8 +305,8 @@ export default function NoticeScreen() {
        * 겹쳐 누름을 가로챘다 — X 를 누르면 '모두 읽음'이 눌려 안 읽음 3 → 0. 이 틀이 남으면 목록은 머리 밑 제자리(flex)에 놓인다 */}
       <View
         collapsable={false}
-        accessibilityElementsHidden={!!sheet}
-        importantForAccessibility={sheet ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={!!sheet || !!settings}
+        importantForAccessibility={sheet || settings ? 'no-hide-descendants' : 'auto'}
         style={{ flex: 1 }}
       >
         <View
@@ -191,80 +315,147 @@ export default function NoticeScreen() {
             {
               paddingHorizontal: SPACE.side,
               paddingTop: 16,
-              paddingBottom: 10,
+              paddingBottom: 8,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 10,
+              flexWrap: 'wrap',
+              gap: 6,
             },
           ]}
         >
           <Text
             accessibilityRole="header"
+            style={{ flexGrow: 1, flexShrink: 1, color: c.ink, ...TYPE.hero }}
+          >
+            {t.title}
+          </Text>
+          <View
             style={{
-              flex: 1,
-              color: c.ink,
-              ...TYPE.hero,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              marginLeft: 'auto',
             }}
           >
-            알림
-          </Text>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel="알림 새로고침"
-            disabled={s.loading || s.refreshing}
-            onPress={() => void inboxStore.load(true)}
-            style={styles.icon}
-          >
-            <Icon name="rotate-cw" color={c.muted} size={21} />
-          </Press>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel="알림 닫기"
-            onPress={close}
-            style={[styles.icon, { backgroundColor: c.chip, borderRadius: 22 }]}
-          >
-            <Icon name="x" color={c.muted} size={20} />
-          </Press>
+            {s.filter !== 'trash' ? (
+              <InboxLink
+                c={c}
+                label={selected ? t.done : t.edit}
+                disabled={!selected && (busy || !s.page)}
+                onPress={() =>
+                  setSelection(
+                    !selected && s.page ? { ids: [], before: s.page.before } : null
+                  )
+                }
+              />
+            ) : null}
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={t.settings}
+              onPress={() => setSettings({})}
+              style={styles.icon}
+            >
+              <Icon name="settings" color={c.muted} size={21} />
+            </Press>
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={t.close}
+              onPress={close}
+              style={[styles.icon, { backgroundColor: c.chip, borderRadius: 22 }]}
+            >
+              <Icon name="x" color={c.muted} size={20} />
+            </Press>
+          </View>
         </View>
+        {(s.pending && !s.writing) || s.retry || (!s.ready && s.page) ? (
+          <View style={[INBOX_WIDTH, { paddingHorizontal: SPACE.side }]}>
+            <InboxNotice
+              c={c}
+              text={s.pending ? t.pending : s.retry ? t.error : t.unsafe}
+              action={s.pending ? t.sync : t.retry}
+              onPress={() => void inboxStore.retry()}
+              busy={s.writing}
+            />
+          </View>
+        ) : null}
         <InboxList
           c={c}
           onOpen={open}
+          onMenu={menu}
+          onSelect={select}
+          selected={selected}
+          onBulk={bulk}
+          onFilter={(f) => {
+            setSelection(null);
+            void inboxStore.load(f);
+          }}
           footer={todo}
-          permissionNotice={
-            denied ? (
-              <>
-                <InboxNotice
-                  text="기기 알림이 꺼져 있어요."
-                  action="설정 열기"
-                  onPress={() => {
-                    setSettingsError(null);
-                    void Linking.openSettings().catch(() =>
-                      setSettingsError('설정을 열지 못했어요. 다시 시도해주세요.')
-                    );
-                  }}
-                  c={c}
-                />
-                {settingsError ? (
-                  <Text
-                    accessibilityRole="alert"
-                    style={{ color: c.warn, fontSize: 13, marginBottom: 12 }}
-                  >
-                    {settingsError}
-                  </Text>
-                ) : null}
-              </>
-            ) : null
-          }
         />
+        {selected && selected.length > 0 ? (
+          <View style={[INBOX_WIDTH, { paddingHorizontal: SPACE.side }]}>
+            <Press
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => bulk(selected)}
+              style={{
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 12,
+                borderRadius: 16,
+                minHeight: 48,
+                backgroundColor: c.dangerBg,
+              }}
+            >
+              <Text style={{ ...TYPE.buttonCompact, color: c.danger }}>
+                {t.remove} ({selected.length})
+              </Text>
+            </Press>
+          </View>
+        ) : null}
+        {undo ? (
+          <View style={[INBOX_WIDTH, { paddingHorizontal: SPACE.side }]}>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                backgroundColor: c.card,
+                borderRadius: 16,
+                paddingHorizontal: 16,
+                paddingVertical: 6,
+                gap: 8,
+              }}
+            >
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ flexGrow: 1, color: c.ink, ...TYPE.body }}
+              >
+                {t.removed(undo.count)}
+              </Text>
+              <InboxLink
+                label={t.undo}
+                c={c}
+                disabled={busy}
+                onPress={() => void inboxStore.undo()}
+              />
+            </View>
+          </View>
+        ) : null}
       </View>
+      {settings ? (
+        <NotificationSettings
+          onClose={() => {
+            setSettings(null);
+            if (params.settings === '1') close();
+          }}
+          category={settings.category}
+          topic={settings.topic}
+        />
+      ) : null}
       {sheet ? (
         <InboxSheet
           title={
-            sheet === 'tasks'
-              ? '오늘 할 일'
-              : sheet === 'blocked'
-                ? '알림'
-                : '알림 내용'
+            sheet === 'tasks' ? t.tasks : sheet === 'blocked' ? t.title : t.details
           }
           onClose={() => setSheet(null)}
           c={c}
@@ -272,18 +463,18 @@ export default function NoticeScreen() {
           {sheet === 'tasks' ? (
             <>
               <Text style={{ color: c.muted, fontSize: 13, marginBottom: 12 }}>
-                {calendarDateLabel(date)}
+                {lang === 'ko' ? calendarDateLabel(date) : date}
               </Text>
               {!checkinDone
-                ? task('체크인', '오늘 컨디션 남기기', 'heart-pulse', () => {
+                ? task(t.checkin, t.checkinInfo, 'heart-pulse', () => {
                     setSheet(null);
                     openCheckin();
                   })
                 : null}
               {pitchPending
                 ? task(
-                    locked ? '투구 기록 설정' : '투구 기록',
-                    locked ? '기본 정보 확인' : '기록 · 휴식',
+                    locked ? t.pitchSetup : t.pitch,
+                    locked ? t.basicInfo : t.pitchRest,
                     'circle-dot',
                     () => go(pitchHref)
                   )
@@ -298,7 +489,7 @@ export default function NoticeScreen() {
               >
                 {checkinDone ? (
                   <InboxLink
-                    label="체크인 보기"
+                    label={t.checkinView}
                     onPress={() => {
                       setSheet(null);
                       leaveTo(recordsHref({ date, category: 'condition' }));
@@ -308,7 +499,7 @@ export default function NoticeScreen() {
                 ) : null}
                 {pitchDone ? (
                   <InboxLink
-                    label="투구 기록 보기"
+                    label={t.pitchView}
                     onPress={() => {
                       /* 남긴 투구 읽기 — 기록 탭 그날 · 투구로(PITCH-RECORDS-MINIMAL01 R2) */
                       setSheet(null);
@@ -330,23 +521,17 @@ export default function NoticeScreen() {
                   textAlign: 'center',
                 }}
               >
-                이 내용을 열 수 없어요
+                {t.missing}
               </Text>
-              <Text style={{ color: c.muted, fontSize: 14, textAlign: 'center' }}>
-                지금은 볼 수 없는 내용이에요.
-              </Text>
-              <InboxLink
-                label="알림으로 돌아가기"
-                onPress={() => setSheet(null)}
-                c={c}
-              />
+
+              <InboxLink label={t.returnToList} onPress={() => setSheet(null)} c={c} />
             </View>
           ) : (
             <View style={{ gap: 18, paddingTop: 8, paddingBottom: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
                 <Icon name={inboxIcon(sheet.kind)} color={c.muted} size={18} />
                 <Text style={{ color: c.muted, fontSize: 13 }}>
-                  {inboxKind(sheet.kind)}
+                  {inboxKind(sheet.kind, lang)}
                 </Text>
               </View>
               <Text
