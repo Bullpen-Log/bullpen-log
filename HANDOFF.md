@@ -1,3 +1,8 @@
+## Kim Min and Sinker release lead — 2026-12-12 · Notification Center
+
+- Advance schema coordination. Please keep the shared migration slot clear during this rollout. The additive changes extend Notification and add NotificationPreference, NotificationOperation and NotificationAnalysisWait. No member data rewrite or reset. Backup and isolated acceptance precede migration. Report any conflicting migration before proceeding.
+- After receiving the schema update, run `npx prisma generate` and restart the local server before working on notification producers. Existing bell and app read actions stay supported. Never send test pushes to members.
+
 ## Kim Min and Sinker release lead — 2026-12-11 · AI Coach UX
 
 - Coach now offers a one-message attachment from supported app screens. Keep ownership and opt-in checks in both the native entry point and the chat action. The training, pitch, statistics and video screens supply optional context. No video file is uploaded.
