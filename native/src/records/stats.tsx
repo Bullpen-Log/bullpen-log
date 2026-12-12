@@ -216,7 +216,7 @@ function ExercisePicker({ rank, data, previous, choice, onChoice, c }: { rank: E
 }
 
 function SummaryPair({ chart, today, c }: { chart: StatsChart; today: string; c: Palette }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   if (!chart.secondary || !chart.priorRange) return null;
   const range = { from: chart.slots[0].from, to: chart.slots[chart.slots.length - 1].to };
   const before = chart.secondary;
@@ -224,6 +224,7 @@ function SummaryPair({ chart, today, c }: { chart: StatsChart; today: string; c:
   const show = (s: ChartSeries) => s.total == null ? (s.rest.some(Boolean) ? '휴식 기록' : '기록 없음') : s.format(s.total);
   const long = Math.max(show(before).length, show(after).length, chart.delta?.length ?? 0) > 7;
   const rows = fontScale >= 1.25 || width < 355 || long || spanLabel(chart.priorRange, today).length > 11;
+  const compactRows = rows && height <= 720 && width >= 355 && !long && spanLabel(chart.priorRange, today).length <= 11;
   const item = (s: ChartSeries, dates: RecordsRange, label: string, color: string) => {
     const n = s.totalWord === '평균' && s.total != null ? ` · ${s.samples.reduce((a, b) => a + b, 0)}회` : '';
     return (
@@ -231,7 +232,7 @@ function SummaryPair({ chart, today, c }: { chart: StatsChart; today: string; c:
         <View style={styles.labelLine}>
           {s.mark === 'dot' ? <View style={[styles.legendLine, { borderColor: color, borderStyle: s === before ? 'dashed' : 'solid' }]} />
             : <View style={[styles.swatch, { backgroundColor: color }]} />}
-          <Text maxFontSizeMultiplier={1.4} style={[TYPE.sub, { color }]}>{label + n}</Text>
+          <Text maxFontSizeMultiplier={compactRows ? 1.2 : 1.4} style={[TYPE.sub, { color }]}>{label + n}</Text>
         </View>
         {rows ? <Text maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.sub, TYPE.numInline, styles.summaryDate, { color: c.muted }]}>{spanLabel(dates, today)}</Text> : null}
         <Text maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit style={[TYPE.numInline, styles.summaryValue, { color: c.ink }, rows && styles.summaryEnd]}>{show(s)}</Text>
@@ -239,13 +240,13 @@ function SummaryPair({ chart, today, c }: { chart: StatsChart; today: string; c:
       </View>
     );
   };
+  const totals = <>{item(before, chart.priorRange, '직전', c.muted)}{item(after, range, '선택', c.link)}</>;
   return (
-    <View style={rows ? styles.summaryStack : styles.summaryPair}>
-      {item(before, chart.priorRange, '직전', c.muted)}
-      {item(after, range, '선택', c.link)}
+    <View style={rows && !compactRows ? styles.summaryStack : styles.summaryPair}>
+      {compactRows ? <View style={styles.summaryCol}>{totals}</View> : totals}
       {chart.delta ? (
-        <View style={[styles.difference, { backgroundColor: c.skyTint }, rows && { alignSelf: 'flex-end' }]}>
-          <Text accessibilityLabel={'차이 ' + chart.delta} maxFontSizeMultiplier={1.4} style={[TYPE.buttonCompact, TYPE.numInline, { color: c.link }]}>{chart.delta}</Text>
+        <View style={[styles.difference, { backgroundColor: c.skyTint }, rows && !compactRows && { alignSelf: 'flex-end' }]}>
+          <Text accessibilityLabel={'차이 ' + chart.delta} maxFontSizeMultiplier={compactRows ? 1.2 : 1.4} style={[TYPE.buttonCompact, TYPE.numInline, { color: c.link }]}>{chart.delta}</Text>
         </View>
       ) : null}
     </View>
@@ -363,7 +364,7 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
   c: Palette;
 }) {
   const reduceMotion = useReducedMotion();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const [table, setTable] = useState(false);
   const active = validCompare(choice, compare);
   /* 코치에 물을 때 붙일 통계(COACH-UX-135 4) — 고른 측정 · 거른 것 · 기간 · 날 수/세션 수만. 수치 · 화면 자료는 보내지 않는다 */
@@ -377,6 +378,7 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
     onCompare('prior');
   };
   const comparing = active === 'prior';
+  const compact = comparing && height <= 720;
   const range = recordsRange(period, today);
   const days = rangeDays(range);
   const showRoutines = !active && choice.metric === 'recovery' && days <= 7;
@@ -428,7 +430,7 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
   const displayKey = `${ranking ? 'rank' : ''}|${identity}|${exerciseNeeded ? `${exercise.closed}|${!!exercise.error}|${exerciseLoading}` : ''}|${chart.empty ?? ''}`;
 
   return (
-    <View style={[styles.card, comparing && styles.comparing, { backgroundColor: c.card, boxShadow: c.float }]}
+    <View style={[styles.card, comparing && styles.comparing, compact && { gap: 4, paddingTop: 6 }, { backgroundColor: c.card, boxShadow: c.float }]}
       onLayout={event => {
         if (!focusPending.current || !comparing || priorLoading) return;
         focusPending.current = false;
@@ -518,7 +520,7 @@ function ChartCard({ rank, items, priorItems, priorError, onPriorRetry, today, p
           ) : null}
         </Animated.View>
       ) : null}
-      <View collapsable={false} style={[styles.display, { minHeight: DISPLAY_HEIGHT }]}>
+      <View collapsable={false} style={[styles.display, { minHeight: compact && !table && !chart.empty ? 0 : DISPLAY_HEIGHT }]}>
         <Animated.View key={displayKey} entering={reduceMotion ? undefined : swapIn}>
           {exerciseNeeded && exercise.closed ? (
             <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>트레이닝 첫 설정 뒤 볼 수 있어요</Text>

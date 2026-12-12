@@ -209,7 +209,7 @@ export function StatsPlot({ chart, identity, selected, onSelect, routineLabels, 
   onRoutineSelect?: (series: 'primary' | 'secondary') => void;
 }) {
   const [box, setBox] = useState(0);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const n = chart.slots.length;
   const strip = chart.primary.mark === 'strip';
@@ -249,7 +249,10 @@ export function StatsPlot({ chart, identity, selected, onSelect, routineLabels, 
   const tap = Gesture.Tap().runOnJS(true).maxDistance(8).onEnd((e, done) => { if (done) pick(e.x, true); });
   const gesture = Gesture.Race(pan, tap);
 
-  const heights = pair ? [MINI_HEIGHT, MINI_HEIGHT] : [PLOT_HEIGHT];
+  // Reserve both date rows above the floating tab bar on short phones. Keep the activity rows full height.
+  const shortComparison = windowHeight <= 720 && chart.secondaryKind === 'prior' && !strip;
+  const plotHeight = shortComparison ? (fontScale >= 1.25 ? 88 : 108) : PLOT_HEIGHT;
+  const heights = pair ? [MINI_HEIGHT, MINI_HEIGHT] : [plotHeight];
   const move = (d: number) => {
     const next = selected == null ? (d > 0 ? 0 : n - 1) : Math.max(0, Math.min(n - 1, selected + d));
     onSelect(next);
