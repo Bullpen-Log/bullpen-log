@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PALETTES, usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { useReduceTransparency } from './chat-empty';
 import { CoachMark } from './coach-mark';
+import { DOCK } from './dock-model';
 import { GROW_CURVE } from './drawer-model';
 import {
   COACH_SURFACE,
@@ -35,11 +36,10 @@ import {
   dragSheet,
   hostDimFor,
   lerp,
-  markOnClose,
-  markOnOpen,
   releaseSheet,
   sheetDragOwner,
   sheetBetween,
+  surfaceMarkStyle,
   surfaceRect,
   takeCoachLaunch,
   type Rect,
@@ -285,9 +285,9 @@ export function CoachSurface({
   });
   /* S 그림 — 판 위, S 자리 그대로(열릴 때 녹아들고 닫힐 때 다시 선다). S 를 거치지 않으면 없다 */
   const markStyle = useAnimatedStyle(() => {
-    const at = closing.value ? closeTo.value : fromRect.value;
-    if (!at) return { opacity: 0, left: -100, top: -100 };
-    return { opacity: closing.value ? markOnClose(u.value) : markOnOpen(t.value), left: at.x, top: at.y };
+    return closing.value
+      ? surfaceMarkStyle(closeTo.value, true, u.value)
+      : surfaceMarkStyle(fromRect.value, false, t.value);
   });
   const blurOn = !!AnimatedBlur && !reduceTransparency;
   const dimStyle = useAnimatedStyle(() => {
@@ -389,7 +389,7 @@ export function CoachSurface({
         </GestureDetector>
         {/* S 그림 — 판 위에서 녹아들고(열림) 다시 선다(닫힘) */}
         <Animated.View pointerEvents="none" style={[styles.mark, markStyle]}>
-          <CoachMark size={52} />
+          <CoachMark size={DOCK.barHeight} />
         </Animated.View>
       </View>
     </SurfaceContext>
@@ -400,5 +400,5 @@ const styles = StyleSheet.create({
   surface: { position: 'absolute', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderCurve: 'continuous' },
   content: { position: 'absolute' },
   grabber: { position: 'absolute', top: 6, alignSelf: 'center', width: 36, height: 5, borderRadius: 3 },
-  mark: { position: 'absolute', width: 52, height: 52 },
+  mark: { position: 'absolute', width: DOCK.barHeight, height: DOCK.barHeight },
 });

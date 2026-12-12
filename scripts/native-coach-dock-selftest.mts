@@ -77,6 +77,7 @@ import {
   rectContains,
   releaseSheet,
   setCoachSourceProvider,
+  surfaceMarkStyle,
   surfaceRect,
   takeCoachLaunch,
 } from '~/coach/surface-model';
@@ -715,6 +716,26 @@ check('S 칸 → 창 좌표', () => {
   const gg = dockGeometry(402, notch);
   const barS = dockDiscRect(dockFrame(0, gg).disc, 874);
   const circleS = dockDiscRect(dockFrame(1, gg).disc, 874);
+  check('열고 닫는 S는 하단바 · 단독 · 접히는 도중 모두 실제 버튼 크기와 중심을 유지한다', () => {
+    const base = DOCK.barHeight;
+    for (const at of [barS, circleS, dockDiscRect(dockFrame(0.41, gg).disc, 874)]) {
+      for (const closing of [false, true]) {
+        for (const progress of [0, 0.12, 0.9, 1]) {
+          const style = surfaceMarkStyle(at, closing, progress);
+          assert.equal(style.opacity, closing ? markOnClose(progress) : markOnOpen(progress));
+          assert.ok(Math.abs(base * style.transform[0].scale - at.width) < 1e-6);
+          assert.ok(Math.abs(style.left + base / 2 - (at.x + at.width / 2)) < 1e-6);
+          assert.ok(Math.abs(style.top + base / 2 - (at.y + at.height / 2)) < 1e-6);
+        }
+      }
+    }
+  });
+  check('동작 줄이기와 버튼 없는 진입에서는 전환용 S를 보이지 않는다', () => {
+    assert.equal(surfaceMarkStyle(barS, false, 1).opacity, 0);
+    assert.equal(surfaceMarkStyle(circleS, true, 0).opacity, 0);
+    assert.equal(surfaceMarkStyle(null, false, 0).opacity, 0);
+    assert.equal(surfaceMarkStyle(null, true, 1).opacity, 0);
+  });
   check('높은 창은 안전 영역 아래 8pt, 양옆 · 바닥 8pt, 둥글기 30pt', () => {
     assert.equal(full.y, inset.top + 8);
     assert.equal(full.radius, 30);
