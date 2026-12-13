@@ -1737,7 +1737,13 @@ export function slotForTheme(ex: ThemedExercise, theme: ThemeKey): SlotKey {
    * 외회전이 끼면 순서가 뜻을 잃는다.
    */
   if (ex.category === '암케어') return 'armcare';
-  return slotOf(ex, COMPOSITIONS[theme]);
+  const specs = COMPOSITIONS[theme];
+  /*
+   * 코어는 만들 때만 생기는 칸이라(shapeToSpecs) 날의 구성에 없다 — 직접 더한 데드버그가 본운동 밑으로 갔다.
+   * 구성이 코어를 받는 날(보조 날은 코어가 본운동이다)이 아니면 코어 칸에 둔다
+   */
+  if (ex.category === '코어' && !specs.some((spec) => inSlotCategory(ex, spec))) return 'core';
+  return slotOf(ex, specs);
 }
 
 /**

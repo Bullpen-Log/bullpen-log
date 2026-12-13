@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -10,6 +10,9 @@ import { type Href, router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import type { loadAppTrainingRecord } from '@/app/actions/app-training-parts';
+import type { RecordItem } from '@/lib/records/day-records';
+import { rpc } from '~/lib/rpc';
+import { cachedRecordsRange } from '~/records/store';
 import {
   validRecordDate,
   type RecordExercise,
@@ -69,6 +72,29 @@ export function TrainingRecordScreen({
   const current = record?.date === date && record.kind === kind ? record : null;
   /* 오늘 뒤의 날은 고를 수 없다 — 서버가 준 오늘(다른 날 기록이어도 같다), 아직 없으면 이 폰의 오늘 */
   const today = record?.today ?? toDateKey(new Date());
+  /*
+   * 고르는 달에서 이 종류 기록이 남은 날 — 칸 밑 점으로. 기록 탭이 받아 둔 값이 있으면 그것, 없으면 창을 연 동안 그 달만 읽는다(app.loadAppRecords,
+   * 기록 탭 · 캘린더와 같은 읽기). 못 읽으면 점 없이 고르기만 된다
+   */
+  const monthDays = validRecordDate(`${month}-01`) ? monthCells(month).filter((d): d is string => d != null) : [];
+  const [monthFrom, monthTo] = [monthDays[0] ?? '', monthDays[monthDays.length - 1] ?? ''];
+  const cached = calendar && monthFrom ? cachedRecordsRange(monthFrom, monthTo) : null;
+  const [fetched, setFetched] = useState<{ month: string; items: RecordItem[] } | null>(null);
+  const needFetch = calendar && !!monthFrom && cached == null;
+  useEffect(() => {
+    if (!needFetch) return;
+    let on = true;
+    rpc<{ ok: true; items: RecordItem[] } | { ok: false; error: string }>('app.loadAppRecords', monthFrom, monthTo)
+      .then((r) => {
+        if (on && r.ok) setFetched({ month, items: r.items });
+      })
+      .catch(() => undefined);
+    return () => {
+      on = false;
+    };
+  }, [needFetch, month, monthFrom, monthTo]);
+  const monthItems = cached ?? (fetched?.month === month ? fetched.items : []);
+  const marked = new Set(monthItems.filter((r) => r.kind === kind).map((r) => r.date));
   const reload = async () => {
     setRefreshing(true);
     try {
@@ -280,7 +306,7 @@ export function TrainingRecordScreen({
                   <Press
                     key={d}
                     accessibilityRole="button"
-                    accessibilityLabel={dateLabel(d)}
+                    accessibilityLabel={marked.has(d) ? `${dateLabel(d)}, 기록 있음` : dateLabel(d)}
                     accessibilityState={{ selected: d === date, disabled: d > today }}
                     disabled={d > today}
                     onPress={() => pick(d)}
@@ -297,6 +323,8 @@ export function TrainingRecordScreen({
                     <Text style={[rs.body, { color: d === date ? c.onAction : c.ink }]}>
                       {Number(d.slice(-2))}
                     </Text>
+                    {/* 기록 남은 날 — 자리를 늘 비워 두어 점이 생겨도 숫자가 안 움직인다 */}
+                    <View style={{ width: 5, height: 5, borderRadius: 2.5, marginTop: 3, backgroundColor: marked.has(d) ? (d === date ? c.onAction : c.link) : 'transparent' }} />
                   </Press>
                 ) : (
                   <View key={i} style={{ width: '14.2857%' }} />

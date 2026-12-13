@@ -59,6 +59,8 @@ export type TrainingCard = {
    * none 일정 없음 · planned 할 운동 있음 · active 운동 중 · done 마침 · rest 쉬는 날(멈춤 · 남은 운동 없음)
    */
   state?: 'none' | 'planned' | 'active' | 'done' | 'rest';
+  /** 일정 없음(none) — 만든 일정이 사라진 까닭. 그냥 안 만든 날은 null(앱은 status 대신 이것만 보인다 — 기본 글은 제목과 겹친다) */
+  why?: string | null;
   /** 오늘 운동 — 그날 일정의 실제 값만(이름 · 종목 수 · 예상 분). 프로그램 날은 프로그램 이름 · 회차 */
   plan?: { title: string; sub: string | null; count: number | null; minutes: number | null } | null;
   /** 오늘 운동 — 그림 종류(2026-12-07 김민 시안): weight 아령 · power 번개(파워를 고른 날) · recovery 잎. 옛 앱은 안 읽는다 */
@@ -220,7 +222,10 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     });
   }
   if (!screen.usesPlan || !core.savedPlan) {
-    return card('today', screen.stalePlan ? TRAINING_SCREEN_TEXT.stalePlanHome : '오늘 일정을 아직 안 만들었어요', { state: 'none' });
+    return card('today', screen.stalePlan ? TRAINING_SCREEN_TEXT.stalePlanHome : '오늘 일정을 아직 안 만들었어요', {
+      state: 'none',
+      why: screen.stalePlan ? TRAINING_SCREEN_TEXT.stalePlanHome : null,
+    });
   }
   const savedPlan = { title: core.savedPlan.theme.label, sub: null, count, minutes: core.shownMinutes };
   /*
@@ -244,7 +249,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
   }
   /* 운동을 다 뺀 날은 일정 없는 날처럼 '오늘 뭐 할까요?'로 다시 만든다(2026-12-07 김민 — 예전엔 쉬는 날 카드). 운동 중이면 위에서 이어서 한다 */
   if (count === 0)
-    return card('today', '일정에 남은 운동이 없어요', { state: 'none', plan: savedPlan });
+    return card('today', '일정에 남은 운동이 없어요', { state: 'none', why: '일정에 남은 운동이 없어요', plan: savedPlan });
   /*
    * 운동 중(세트를 남긴 판)은 위에서 돌려줬다 — 여기는 시작 전. 워밍업만 열었다 나온 빈 판도 시작 전이고 [운동 시작]이 그 판을 다시 연다. 그 판의 목록이
    * 오늘 목록이라(운동 일정 화면과 같다) 종목 수도 그 판으로 센다(최종 검토 B17).

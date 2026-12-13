@@ -45,7 +45,7 @@ export const resetTrainingCache = () => {
 };
 
 type TodayState = NonNullable<TrainingCard['state']>;
-/** 안 만든 날 카드의 기본 글(lib/report/training-home-data.ts) — 사라진 일정의 까닭과 가른다 */
+/** 옛 서버(why 칸 없음)의 안 만든 날 기본 글 — 사라진 일정의 까닭과 가른다 */
 const NOT_MADE = '오늘 일정을 아직 안 만들었어요';
 /** 옛 서버(state 칸 없음)의 카드 — action · tone 으로 짐작 */
 const stateOf = (card: TrainingCard): TodayState =>
@@ -296,7 +296,7 @@ function TodayHero({
   /* 일정 없음 · 다시 만들기 — 칸 넷. 다시 만들기는 '취소'로 원래 카드로 */
   if (state === 'none' || (remake && state === 'planned')) {
     /* 만든 일정이 사라진 까닭('일정에 남은 운동이 없어요' · '오늘 일정을 다시 만들어 주세요') — 안 만든 날의 기본 글은 제목과 겹쳐 뺀다 */
-    const why = state === 'none' && card.status !== NOT_MADE ? card.status : null;
+    const why = state !== 'none' ? null : card.why !== undefined ? card.why : card.status !== NOT_MADE ? card.status : null;
     return (
       <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
         <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />

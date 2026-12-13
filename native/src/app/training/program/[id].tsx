@@ -385,7 +385,7 @@ export default function ProgramDetailScreen() {
           </Animated.View>
         ) : null}
       </ScrollView>
-      <ProgramFooter primary={primary} note={note} locked={pending != null} />
+      <ProgramFooter primary={primary} note={note} noteTone={!pending && error ? 'danger' : undefined} locked={pending != null} />
       {repin && card ? (
         <RepinSheet pinned={card.pinned} onClose={() => setRepin(false)} c={c} a={{ reload: async () => void (await reload()), start: () => undefined, starting: false, checkin: () => undefined, generate: async () => null, web: () => undefined }} />
       ) : null}
@@ -400,7 +400,17 @@ export default function ProgramDetailScreen() {
  * 단추 줄이 좁아 동그라미가 줄 위로 가는 폭(줄 칸이 안 맞음)에서도 그 동그라미가 안내를 덮으므로, 같은 방법으로 단추 · 안내를 함께 올린다.
  * 줄 칸 판정은 공용 막대의 칸(DockRowSlot: 양옆 readableLeft(창, 16) · 사이 4 · 최소 160)과 같게 본다.
  */
-export function ProgramFooter({ primary: action, note, locked = false }: { primary: FooterAction | null; note: string | null; locked?: boolean }) {
+export function ProgramFooter({
+  primary: action,
+  note,
+  noteTone,
+  locked = false,
+}: {
+  primary: FooterAction | null;
+  note: string | null;
+  noteTone?: 'danger';
+  locked?: boolean;
+}) {
   /* locked — 그만두는 중이라 단추를 막는다 */
   const primary = action && locked ? { ...action, disabled: true } : action;
   const c = usePalette();
@@ -410,10 +420,10 @@ export function ProgramFooter({ primary: action, note, locked = false }: { prima
   const bottom = useDockBottom(Math.max(inset.bottom, 12));
   const side = readableLeft(win, 16, CONTENT_MAX);
   const rowSlot = dockRowFits(win, side, side, 4, 160);
-  if (!note || (primary && (!here || rowSlot))) return <FooterActions primary={primary} note={note} />;
+  if (!note || (primary && (!here || rowSlot))) return <FooterActions primary={primary} note={note} noteTone={noteTone} />;
   return (
     <View style={[st.footer, { paddingBottom: bottom, backgroundColor: c.page, borderTopColor: c.line }, READABLE]}>
-      <FooterActions inline primary={primary} note={note} />
+      <FooterActions inline primary={primary} note={note} noteTone={noteTone} />
     </View>
   );
 }

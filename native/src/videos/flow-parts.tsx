@@ -161,11 +161,14 @@ export function FooterActions({
   primary,
   secondary,
   note,
+  noteTone,
   inline = false,
 }: {
   primary?: FooterAction | null;
   secondary?: FooterAction | null;
   note?: string | null;
+  /** 'danger' — 안내가 실패 까닭이면 빨간 글로 */
+  noteTone?: 'danger';
   /** 바닥에 붙이지 않고 본문 끝에 이어서(내용이 짧은 화면 — 카드와 단추 사이가 비지 않게) */
   inline?: boolean;
 }) {
@@ -189,7 +192,12 @@ export function FooterActions({
       }
     >
       {note ? (
-        <Text style={[TYPE.sub, { color: c.muted, textAlign: 'center' }]}>{note}</Text>
+        <Text
+          accessibilityRole={noteTone ? 'alert' : undefined}
+          style={[TYPE.sub, { color: noteTone === 'danger' ? c.danger : c.muted, textAlign: 'center' }]}
+        >
+          {note}
+        </Text>
       ) : null}
       {primary ? (
         <View style={styles.primaryRow}>
