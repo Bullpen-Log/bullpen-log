@@ -175,7 +175,7 @@ export function stateNoticeOf(
  * '지금 상태로 다시 만들기'가 일정 만들기(app/actions/training-setup.ts generateTodayPlan)에 보낼 숨은 칸 — 만들 때 고른 조건 그대로.
  * 펼쳐서 조건을 다시 고르는 길('조건 바꿔 다시 만들기')은 그대로 남는다. 이것은 조건은 그대로, 상태만 지금 것으로 다시 짜는 길이다.
  *
- *   mode       자동 맞춤으로 만들었으면(auto 칸) 'auto' — 목표 · 시간을 지금 상태로 다시 정한다. 아니면 'manual'.
+ *   mode       운동 종류를 골랐거나 자동 맞춤·프로그램이면 'auto' — 목표 · 시간을 지금 상태로 다시 정한다. 아니면 'manual'.
  *              프로그램 날 일정(program 칸)은 자동 맞춤으로(트레이닝 화면의 다시 만들기 폼과 같은 규칙 — 그날은 auto 칸이 없다).
  *   minutes    고른 시간(requestedMinutes — 회복 데이로 줄인 minutes 가 아니라). 직접 고르기만 읽는다.
  *   trainingGoal · trainingFocus  고른 목표 · 부위(없으면 안 보낸다 — 서버가 저장해 둔 값으로). 직접 고르기만 읽는다.
@@ -188,7 +188,7 @@ export function stateNoticeOf(
 export function remakeFieldsOf(
   savedPlan: Pick<
     DailyPlan,
-    'auto' | 'program' | 'requestedMinutes' | 'goal' | 'focus' | 'equipment' | 'coachVolume'
+    'auto' | 'program' | 'requestedMinutes' | 'goal' | 'focus' | 'equipment' | 'coachVolume' | 'sourceKind' | 'sourceFocus'
   >,
   {
     returnTo,
@@ -200,8 +200,13 @@ export function remakeFieldsOf(
     : (savedPlan.equipment?.available ?? []);
   return [
     ['returnTo', returnTo],
-    ['mode', savedPlan.auto || savedPlan.program ? 'auto' : 'manual'],
+    // 통증으로 자동 판단을 건너뛰어 auto가 비어도, 원래 고른 운동 종류로 다시 만든다.
+    ['mode', savedPlan.sourceKind || savedPlan.auto || savedPlan.program ? 'auto' : 'manual'],
     ['minutes', String(savedPlan.requestedMinutes)],
+    ...(savedPlan.sourceKind ? [
+      ['sourceKind', savedPlan.sourceKind] as [string, string],
+      ['sourceFocus', savedPlan.sourceFocus ?? ''] as [string, string],
+    ] : []),
     ...(savedPlan.goal ? [['trainingGoal', savedPlan.goal] as [string, string]] : []),
     ...(savedPlan.focus
       ? [['trainingFocus', savedPlan.focus] as [string, string]]

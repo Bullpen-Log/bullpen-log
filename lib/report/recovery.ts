@@ -20,6 +20,9 @@ import { intensityLevel } from '@/lib/exercise-meta';
 
 /** 세트 하나의 피로 — 강도 단계(1~5)마다 */
 const SET_FATIGUE: readonly number[] = [0, 0.25, 0.5, 1, 1.5, 2];
+export function setFatigue(intensity: string): number {
+  return SET_FATIGUE[intensityLevel(intensity)] ?? 1;
+}
 /** 보조 부위(맨 앞이 아닌 부위)가 받는 몫 */
 export const SECONDARY_SHARE = 0.5;
 /** 하루에 이만큼 받으면 그 부위를 다 쓴 날 */
@@ -38,6 +41,8 @@ export type RecoveryItem = {
   intensity: string;
   /** 그날 그 운동을 한 세트 수 */
   sets: number;
+  /** 실제 응답을 남긴 세트의 주동 기여량만 보정한다. */
+  primaryFactor?: number;
 };
 
 /** 하루치 — daysAgo 0 은 오늘(이미 한 운동) */
@@ -50,10 +55,10 @@ export function partRecovery(days: readonly RecoveryDay[]): Map<string, number> 
     if (day.daysAgo < 0 || day.daysAgo > RECOVERY_WINDOW_DAYS) continue;
     const got = new Map<string, number>();
     for (const item of day.items) {
-      const perSet = SET_FATIGUE[intensityLevel(item.intensity)] ?? 1;
+      const perSet = setFatigue(item.intensity);
       item.bodyParts.forEach((part, i) => {
         if (part === WHOLE_BODY) return;
-        const share = i === 0 ? 1 : SECONDARY_SHARE;
+        const share = i === 0 ? (item.primaryFactor ?? 1) : SECONDARY_SHARE;
         got.set(part, (got.get(part) ?? 0) + item.sets * perSet * share);
       });
     }

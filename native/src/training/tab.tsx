@@ -28,6 +28,8 @@ import { Press } from '~/shell/press';
 import { PartRows } from './part-rows';
 import { ProgramCards } from './program-cards';
 import { CARD_MOVE, KindIcon, MoreButton, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
+import { TrainingLoadButton } from './load-report';
+import type { TrainingLoadReport } from '@/lib/report/training-load-report';
 import { RecoveryNotice } from '~/workout/recovery-notice';
 
 /**
@@ -36,7 +38,7 @@ import { RecoveryNotice } from '~/workout/recovery-notice';
  * 그날 일정의 실제 값만(state · plan 칸, 옛 서버면 action · tone 으로 짐작). [시작]은 운동 화면(/workout)을 바로 밀고, 암케어 · 메카닉 따라 하기 ·
  * 각 앱의 전체 화면도 앱 화면이다. 지난날 트레이닝 기록은 기록 탭(날짜별)에서 본다 — 예전 날짜 띠 · 이번 주 한 줄은 걷었다.
  */
-type Loaded = { today: string; cards: TrainingCard[]; programs?: ProgramShelf | null };
+type Loaded = { loadReport?: TrainingLoadReport | null; today: string; cards: TrainingCard[]; programs?: ProgramShelf | null };
 let cached: Loaded | null = null;
 export const resetTrainingCache = () => {
   cached = null;
@@ -64,7 +66,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
 
   const load = useCallback(() => {
     const e = cacheEpoch();
-    return rpc<({ ok: true } & Loaded) | { ok: false; error: string; to?: string }>('app.loadAppTraining').then(
+    return rpc<({ ok: true } & Loaded) | { ok: false; error: string; to?: string }>('app.loadAppTraining', true).then(
       (r) => {
         if (e !== cacheEpoch()) return;
         if (!r.ok) {
@@ -157,6 +159,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {todayCard ? (
         <TodayHero
           card={todayCard}
+          loadButton={<TrainingLoadButton report={data?.today === today && !error ? data.loadReport : null} refresh={() => void load()} />}
           today={day}
           onOpen={() => openPart('today')}
           onWorkout={startWorkout}
@@ -223,6 +226,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
  * 마침 시간 · 세트 · 볼륨 칸 + 오른쪽 위 '기록 ›' · 쉬는 날 까닭 한 줄 + '일정 보기' · 프로그램 날 세션 칸 막대 + '운동 시작'.
  */
 function TodayHero({
+  loadButton,
   card,
   today,
   onOpen,
@@ -231,6 +235,7 @@ function TodayHero({
   onCreated,
   onWeb,
 }: {
+  loadButton: React.ReactNode;
   card: TrainingCard;
   today: string;
   onOpen: () => void;
@@ -278,6 +283,7 @@ function TodayHero({
       <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
         <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
         <TodayStart
+          loadButton={loadButton}
           today={today}
           onCreated={async () => {
             setRemake(false);
@@ -314,6 +320,16 @@ function TodayHero({
     <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
       {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다 */}
+      <View style={{flexDirection:'row', alignItems:'center', flexWrap:'wrap', gap:6, justifyContent:'space-between', marginBottom:-8}}>
+        <Press onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} style={{minHeight:44,justifyContent:'center',flexGrow:1}}>
+          <View style={styles.heroLabel}>
+            {state === 'done' ? <Icon name="check" size={14} color={c.ok} strokeWidth={3} /> : null}
+            {state === 'active' ? <View style={[styles.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
+            <Text style={[styles.heroLabelText, { color: labelColor }]}>{label}</Text>
+          </View>
+        </Press>
+        {loadButton}
+      </View>
       <View style={styles.heroHead}>
         <Press
           accessibilityRole="button"
@@ -321,11 +337,6 @@ function TodayHero({
           onPress={onOpen}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <View style={styles.heroLabel}>
-            {state === 'done' ? <Icon name="check" size={14} color={c.ok} strokeWidth={3} /> : null}
-            {state === 'active' ? <View style={[styles.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
-            <Text style={[styles.heroLabelText, { color: labelColor }]}>{label}</Text>
-          </View>
           <Text style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? 2 : 1} adjustsFontSizeToFit={!narrow}>
             {title}
           </Text>

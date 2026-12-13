@@ -12,7 +12,8 @@ import { peekCoachWeek, saveWeek } from '@/lib/coach/refresh';
 import type { DaySlot } from '@/lib/coach/week';
 import { limitedBy } from '@/lib/coach/limits';
 import { pickMany } from '@/lib/exercise-meta';
-import { ALWAYS_OWNED, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { readArmcareRoutine } from '@/lib/armcare/routine';
+import { ALWAYS_OWNED, DAILY_EQUIPMENT } from '@/lib/report/equipment';
 import { readTrainingFocus, readTrainingGoal } from '@/lib/report/personalize';
 import {
   armOnlyBudgetOf,
@@ -27,7 +28,8 @@ import { painStateUnknown } from '@/lib/report/prescription';
 import { carrySwaps, swappedOutOf } from '@/lib/report/plan-swaps';
 import { fingerprintOf } from '@/lib/report/plan-fingerprint';
 import { visibleExercises, type CachedExercise } from '@/lib/library-cache';
-import { loadPartRecovery } from '@/lib/report/recovery-load';
+import { heavyPitch } from '@/lib/report/custom-workout';
+import { loadRecoveryEvidence } from '@/lib/report/recovery-load';
 import { exercisePrefs } from '@/lib/exercise-prefs';
 import {
   gatherFactsAndPlan,
@@ -40,7 +42,6 @@ import { favoriteExerciseIds } from '@/lib/favorites';
 import {
   activeProgram,
   buildProgramDay,
-  pitchTypesToday,
   programTodayOf,
   type ProgramRow,
 } from '@/lib/program/load';
@@ -66,7 +67,7 @@ import {
   type AutoCaution,
   type AutoRecord,
 } from '@/lib/report/auto-setup';
-import { trainingLoad } from '@/lib/report/training-acwr';
+import { readDailyIntent, selectionFacts } from '@/lib/report/daily-intent';
 import type { ReportFacts } from '@/lib/report/facts';
 import type { PitchPlan } from '@/lib/report/plan';
 import { workingOutToday } from '@/lib/workout/open-session';
@@ -88,7 +89,7 @@ export type TodayPlanOptions = {
   /** 조정 카드가 같은 트랜잭션에서 먼저 바꾸는 이번 주 코치 칸 — 저장된 칸 대신 이것으로 본다 */
   coachSlots?: DaySlot[] | null;
 };
-export type TodayPlanWritten = { ok: true } | { error: string };
+export type TodayPlanWritten = { ok: true; reviewGeneratedAt?: Date } | { error: string };
 export type TodayPlanOp =
   /** 오늘 체크인이 없다 — 만들지 않고 돌아간다(예전 redirect 그대로) */
   | { kind: 'noCheckin'; back: string }
@@ -167,7 +168,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    */
   const chosen = pickMany(
     formData.getAll('availableEquipment').map(String),
-    SELECTABLE_EQUIPMENT
+    DAILY_EQUIPMENT
   );
   /*
    * 고른 그대로 지킨다. 하나도 안 고른 것은 '맨몸만'이라는 뜻이다.
@@ -227,13 +228,10 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
   const gatheredAll = await gatherFactsAndPlan(user, today);
   /* 같은 트랜잭션에서 먼저 저장할 오늘 하고 싶은 운동(코치 카드 — opts.prefs)이 있으면 저장한 뒤 읽은 것처럼 고친다(withTodayPrefs) */
   if (opts.prefs) Object.assign(gatheredAll, withTodayPrefs(gatheredAll, opts.prefs));
-  /*
-   * 부하가 높다는 물음에 '그대로'(keepWorkout — 2026-11-26 의 웨이트 · 파워 창과 같은 칸, 2026-12-07 부터 맞춤도 묻는다). 부하로는 강도를 안
-   * 낮춘다 — 정하는 것은 사용자다(2026-12-07 김민). 저장한 일정에도 실어 볼 때 · 운동 중 바꾸기도 같은 뜻으로 읽는다(today-data.ts).
-   */
-  const keepLoad = formData.get('keepWorkout') === '1';
+  const intent = readDailyIntent(formData, gatheredAll.facts, !!opts.prefs);
+  const custom = auto && intent.sourceKind === 'custom';
   const { plan, state: gathered } = gatheredAll;
-  const facts = keepLoad ? { ...gatheredAll.facts, keepLoad: true } : gatheredAll.facts;
+  const rawFacts = gatheredAll.facts;
 
   /*
    * 오늘 체크인을 남긴 날에만 만든다 (2026-09-23 사용자분과 정함).
@@ -242,7 +240,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 모른 채 짜게 되고, 무엇보다 오늘 통증이 있어도 멈추지 못한다. 화면도 폼
    * 대신 '체크인 먼저'를 내지만, 폼은 누구나 보낼 수 있어 여기서 한 번 더 막는다.
    */
-  if (!facts.condition.today) return { kind: 'noCheckin', back: returnPath(formData) };
+  if (!rawFacts.condition.today) return { kind: 'noCheckin', back: returnPath(formData) };
 
   const [
     library,
@@ -253,9 +251,10 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
     swappedOut,
     favoriteIds,
     programRow,
-    typesToday,
-    recovery,
+    evidence,
     prefs,
+    armRoutine,
+    completed,
     coach,
   ] = await Promise.all([
     /* 누가 보든 같은 목록이라 캐시에서 꺼낸다 (lib/library-cache.ts) */
@@ -280,21 +279,23 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
     swappedOutRecently(user.id, today),
     favoriteExerciseIds(user.id),
     activeProgram(user.id),
-    /*
-     * 오늘 투구 기록의 세션 종류 — 프로그램이 없는 사람의 팔 예산(오늘 경기 기록이면 팔 플라이오를 뺀다, 2판 P6 검토). 프로그램이 있으면
-     * buildProgramDay 가 같은 조회를 한 번 더 하지만, 프로그램 줄을 받기 전이라 갈라 묻지 않는다(같은 Promise.all 이라 왕복은 안 는다).
-     */
-    pitchTypesToday(user.id, toDateKey(today)),
-    /* 부위별 회복도(2026-11-23, lib/report/recovery.ts) — 덜 회복된 부위가 주 부위인 운동을 뒤로 미는 점수 재료 */
-    loadPartRecovery(user.id, today),
+    custom ? loadRecoveryEvidence(user.id, today) : null,
     /* 운동 선호(2026-11-23) — '다시 추천 안 함'은 후보에서 빼고, '덜 추천'은 뒤로 민다 */
     exercisePrefs(user.id),
+    prisma.dailyArmcare.findUnique({
+      where: { userId_date: { userId: user.id, date: dateOnly(today) } },
+      select: { plan: true },
+    }),
+    prisma.userExerciseLog.findMany({
+      where: {userId:user.id, date:dateOnly(today), completed:true},
+      select:{exerciseId:true},
+    }),
     /*
      * 유료 코치 진행 중이면 이번 주 틀을 지금 상태로 맞춘 뒤 그날 칸(docs/designs/ai-coach.md 10-5) — 자동 맞춤의 기본 시간만 바꾼다(엔진 판정 · 줄이기는 그대로).
      * 위에서 읽은 facts 를 넘겨 같은 계산을 다시 안 한다. 맞춘 틀의 저장은 아래 write 가 같은 트랜잭션에서 한다(peekCoachWeek 는 쓰지 않는다).
      * opts.coachSlots — 같은 트랜잭션에서 먼저 바꿀 이번 주 칸(조정 카드).
      */
-    peekCoachWeek(user, facts, opts.coachSlots),
+    peekCoachWeek(user, rawFacts, opts.coachSlots),
   ]);
   const coachSlot = coach.active ? (coach.slots?.find((s) => s.date === toDateKey(today)) ?? null) : null;
   /* 코치 질문의 '피할 동작'(전문가가 정해 준 것) — 매일 일정에서 그 운동을 뺀다. 프로그램 날은 프로그램이 정한 운동 그대로(코치는 피할 동작이 있으면 프로그램을 권하지 않는다) */
@@ -305,7 +306,6 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 읽는다(score.ts programNextOf). 장을 만드는 gather.ts 는 화면마다 불려 프로그램 줄을 안 읽는다.
    */
   const program = programScoreInputOf(programRow, library);
-  const state = withProgramCommitment(gathered, program.commitment);
 
   /*
    * 근력 프로그램이 있으면 오늘 프로그램 날을 카드와 같은 길로 정한다(2판 P6-3, lib/program/load.ts buildProgramDay — 판정 · 오늘 판 · 중재).
@@ -320,12 +320,12 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
           {
             todayKey: toDateKey(today),
             midnight: dateOnly(today),
-            facts,
+            facts: rawFacts,
             plan,
             state: gathered,
             library,
-            hasCheckinToday: facts.condition.today != null,
-            picked: { halted: painStateUnknown(facts) },
+            hasCheckinToday: rawFacts.condition.today != null,
+            picked: { halted: painStateUnknown(rawFacts) },
             /* 오늘 고른 장비 — 프로그램 날도 오늘 쓸 수 있는 장비로 짠다(2026-10-16 점검 15번, 카드 · 운동 시작과 같은 값) */
             todaySetup: { availableEquipment },
           },
@@ -349,6 +349,11 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 시간이 같은 두 사람은 같은 날 글자 하나 안 다른 목록을 받았다(가상 선수 기준선 ④ 168/168일). 맨 앞인
    * 까닭은 theme.ts 의 mix 주석 — 씨앗은 앞에 붙어야 차이가 뒤따르는 계산 전체로 퍼진다.
    */
+  // 별도 프로그램에서 쓰는 원본, 투구 계획과 통증 판정은 변형하지 않는다.
+  const facts = programToday ? rawFacts : selectionFacts(rawFacts, auto ? intent : undefined);
+  const state = withProgramCommitment(
+    programToday ? gathered : buildDayState({ facts, plan }), program.commitment
+  );
   const previousIds = readPlanExerciseIds(before?.plan);
   const rotationSeed = [user.id, toDateKey(today), ...previousIds].join('|');
 
@@ -369,7 +374,12 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
   const pickedMinutes = auto && (WORKOUT_MINUTES_CHOICES as readonly number[]).includes(rawMinutes) ? rawMinutes : null;
   const made =
     auto && !programToday && (!plan.halted || plan.rehab)
-      ? await decideAutoSetup({ user, facts, plan, today, strengthDates, pickedMinutes, keepPreferred: keepLoad, coachMinutes: coachMinutesOf(coachSlot), coachConditioning: coachConditioningOf(coachSlot) })
+      ? await decideAutoSetup({
+          user, facts, plan, strengthDates, pickedMinutes, custom,
+          // 과거 투구를 반영한 자동 주간 칸이 부위·목표·시간을 다시 바꾸지 않도록 명시적 조정만 허용한다.
+          coachMinutes: custom && coachSlot?.adjusted ? coachMinutesOf(coachSlot) : null,
+          coachConditioning: custom && !!coachSlot?.adjusted && coachConditioningOf(coachSlot),
+        })
       : null;
   const choice: {
     goal: string | null;
@@ -389,7 +399,12 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         minutes: requestedMinutes,
         caution: [],
       };
+  const routine = readArmcareRoutine(armRoutine?.plan);
   const built = buildDailyPlan({
+    armUse: {
+      planned: routine && !routine.off ? routine.items.map(x=>x.exerciseId) : [],
+      completed: completed.map(x=>x.exerciseId),
+    },
     user,
     facts,
     plan,
@@ -418,16 +433,16 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
       swappedOut,
       swappedOutToday: swappedOutOf(before?.plan),
       favoriteIds,
-      recovery,
+      recovery: evidence?.scores ?? null,
       lessIds: new Set([...prefs].flatMap(([id, pref]) => (pref === 'less' ? [id] : []))),
     },
-    /*
-     * 최근 운동 힘듦 급증(2판 P5-e) — 직접 고르기는 본운동 세트를 한 개씩 줄이고, 폼의 '그래도 고른 대로'(overrideEffort)면 그 몫만
-     * 되돌린다. 급증인지는 buildDailyPlan 이 오늘 상태(state.load.effortSpike)로 다시 본다 — 폼이 보낸 체크는 급증인 날에만 뜻이 있다.
-     * 자동 맞춤은 세트 대신 시간을 한 단계 줄인다(decideAutoFence) — 두 번 줄이지 않게 여기는 끈다. override 처럼 저장하지 않는다.
-     */
-    reduceForEffort: !auto,
-    overrideEffort: !auto && formData.get('overrideEffort') === 'on',
+    // 최근 운동 이력으로 인한 국소 조정은 맞춤의 finishCustom에서만 한다.
+    sourceKind: auto ? intent.sourceKind
+      : trainingGoal === '파워 향상' ? 'power' : trainingGoal === '컨디셔닝' ? 'recovery' : 'weight',
+    workoutSignals: custom && evidence && !programToday
+      ? { evidence, highPitch: heavyPitch(rawFacts.patterns.hardOutings) } : undefined,
+    reduceForEffort: false,
+    overrideEffort: false,
     /* 코치와 정한 오늘 운동량(개인 비서 2단계) — 코치 카드 · 다시 만들기가 보낸다. 몸 신호가 먼저다(coachVolumeDecision) */
     coachVolume: readCoachVolume(formData.get('coachVolume')),
     /*
@@ -442,16 +457,11 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
     override: !auto && formData.get('overrideCondition') === 'on',
     /* 오늘 상태 한 장 — 같은 facts · plan 으로 만든 것. 양 조절(본운동 세트 −1, 2판 P5-d · e)이 body · 힘듦 급증을 읽는다 */
     state,
-    /*
-     * 프로그램 날이면 그날 프로그램 운동 그대로(2판 P6-3 · D6). 프로그램이 있는 사람은 중재의 하체 · 팔 예산을 넘긴다 — 프로그램 날이 아닌 날,
-     * 그리고 프로그램 날인데 그날 운동이 모두 안전 거르기에 걸려 매일 일정 길로 갈 때 지킨다(프로그램 날 길에서는 안 읽는다). 프로그램이 없는
-     * 사람은 팔 예산만(armOnlyBudgetOf, 2판 P6 검토) — 등판 보호 층(오늘 등판 · 경기 기록 · 세게 던진 날의 팔 플라이오 빼기)은 '그래도 하기'로도
-     * 안 풀리는데, 예전에는 프로그램이 있는 사람에게만 걸렸다. 팔을 안 쓴 날은 예전과 글자까지 같은 일정이다.
-     */
+    // 실제 프로그램은 기존 중재를 따른다. 일일 운동은 과거 투구를 제외한 오늘 상태로 결정한다.
     programToday,
-    budget: programDay
+    budget: programToday && programDay
       ? planBudgetOf(programDay.arbitration)
-      : armOnlyBudgetOf(armBudget({ state, typesToday })),
+      : armOnlyBudgetOf(armBudget({ state })),
   });
 
   const date = dateOnly(today);
@@ -460,9 +470,11 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 트랜잭션, 손으로 만드는 길은 runTxOp 의 트랜잭션). 화면 다시 그리기는 커밋 뒤 after.
    */
   const write = async (tx: Prisma.TransactionClient): Promise<TodayPlanWritten> => {
+    let reviewGeneratedAt: Date | undefined;
     /* 운동 중에는 다시 만들지 않는다 — 준비와 커밋 사이에 세트를 남겼으면 여기서 막는다(같은 판정을 tx 로, 세트 없이 열린 판은 지운다) */
     if (await workingOutToday(user.id, date, tx)) return { error: WORKING_OUT_ERROR };
     /* 코치 이번 주 틀을 지금 상태로 맞춘 것이 있으면 같이 저장 — 예전에는 읽는 길(currentCoachWeek)이 바로 저장했다 */
+    if (!isHalted(built) && built.unavailable) return { error: built.unavailable };
     if (coach.stale) await saveWeek(user.id, coach.stale.input, {}, tx);
     if (isHalted(built)) {
       // 만들 수 없는 날. 고른 장비만 남기고 일정은 비워 둔다.
@@ -490,12 +502,20 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
        * 만들 때 본 오늘 상태의 지문(P2, lib/report/plan-fingerprint.ts) — 위에서 일정을 만든 바로 그 facts 로 찍는다. 읽을 때
        * (today-data.ts)가 지금 facts 로 다시 찍어 견준다. buildDailyPlan 안이 아니라 여기서 넣는 까닭은 daily-plan.ts 주석.
        */
-      const toSave: DailyPlan = { ...withAuto, fingerprint: fingerprintOf(facts), ...(keepLoad ? { keepLoad: true as const } : {}) };
+      const toSave: DailyPlan = {
+        ...withAuto, fingerprint: fingerprintOf(facts),
+        ...(programToday || !auto ? {} : intent),
+      };
       const saved = {
         availableEquipment,
         plan: toSave as unknown as Prisma.InputJsonValue,
         generatedAt: appNow(),
       };
+      if (
+        coach.active && auto && !custom && !programToday && !plan.halted &&
+        !facts.condition.painToday && !facts.condition.rehab &&
+        (intent.sourceKind === 'weight' || intent.sourceKind === 'power')
+      ) reviewGeneratedAt = saved.generatedAt;
       await tx.dailyTrainingSetup.upsert({
         where: { userId_date: { userId: user.id, date } },
         update: saved,
@@ -537,7 +557,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         data: { trainingGoal, trainingFocus },
       });
     }
-    return { ok: true };
+    return reviewGeneratedAt ? { ok: true, reviewGeneratedAt } : { ok: true };
   };
 
   return {
@@ -562,10 +582,9 @@ async function decideAutoSetup({
   user,
   facts,
   plan,
-  today,
   strengthDates,
+  custom,
   pickedMinutes = null,
-  keepPreferred = false,
   coachMinutes = null,
   coachConditioning = false,
 }: {
@@ -576,18 +595,17 @@ async function decideAutoSetup({
   };
   facts: ReportFacts;
   plan: PitchPlan;
-  today: Date;
   strengthDates: StrengthHistory;
+  custom: boolean;
   /** 오늘 고른 시간 — 있으면 코치 분 · 기본 시간 대신 바탕이고 한 주 위 끝을 안 건다 */
   pickedMinutes?: number | null;
-  /** 부하가 높다는 창에서 고른 운동 그대로를 눌렀다 */
-  keepPreferred?: boolean;
   /** 코치 칸의 분 — 있으면 저장해 둔 기본 시간 대신 이것이 바탕(넘지 않고 줄이기만) */
   coachMinutes?: number | null;
   /** 코치의 체력 날 — 몸 상태 · 고른 운동이 목표를 안 정한 근력 날이면 컨디셔닝(lib/report/auto-setup.ts) */
   coachConditioning?: boolean;
 }): Promise<AutoRecord> {
-  const workout = await trainingLoad(user, today);
+  // 최근/장기 운동량의 비율 하나로 하루 전체를 컨디셔닝으로 전환하지 않는다.
+  const workout = null;
   const fence = decideAutoFence({
     facts,
     plan,
@@ -595,9 +613,8 @@ async function decideAutoSetup({
     defaultMinutes: pickedMinutes ?? coachMinutes ?? user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES,
     lastLowerKey: strengthDates.lower,
     lastUpperKey: strengthDates.upper,
-    weeklyCap: pickedMinutes != null ? null : strengthDates.weeklyMinutesCap,
+    weeklyCap: !custom || pickedMinutes != null ? null : strengthDates.weeklyMinutesCap,
     coachConditioning,
-    keepPreferred,
   });
   return {
     ...fence.draft,

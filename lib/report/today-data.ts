@@ -1,3 +1,6 @@
+import { todayPrefsOf } from '@/lib/report/facts';
+import { dailySource, selectionFacts } from '@/lib/report/daily-intent';
+import { dailyExercise } from '@/lib/report/daily-roles';
 import 'server-only';
 import { requestCache as cache } from '@/lib/request-cache';
 import { appNow } from '@/lib/clock';
@@ -6,8 +9,10 @@ import { pickWorkoutKind } from '@/lib/checkin';
 import { toDateKey } from '@/lib/pitch-stats';
 import { gatherFactsAndPlan } from '@/lib/report/gather';
 import { selectCandidates } from '@/lib/report/prescription';
-import { equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
+import { dailyEquipmentPool, equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
 import { filterByLevel } from '@/lib/report/personalize';
+import { dailyEligibility, dailyPosture } from '@/lib/report/daily-selection';
+import { movement } from '@/lib/report/daily-movements';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { stateChangesOf } from '@/lib/report/plan-fingerprint';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
@@ -168,7 +173,14 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 부하 물음에 '그대로'를 골라 만든 일정 — 볼 때도 같은 뜻으로 읽는다(안전 다시 보기 · 운동 중 바꾸기 · 상태 바뀜). 안 그러면 만들 때 남긴
    * 무거운 운동을 화면이 부하 구간으로 다시 빼 버린다(2026-12-07 김민 — 부하로는 강도를 묻기만 한다).
    */
-  const facts = savedPlan?.keepLoad === true ? { ...gatheredFacts, keepLoad: true } : gatheredFacts;
+  const { preferredWorkout } = todayPrefsOf(gatheredFacts);
+  const savedSource = savedPlan?.sourceKind ??
+    (savedPlan?.auto ? dailySource(null, preferredWorkout) : null);
+  const currentFacts = selectionFacts(gatheredFacts);
+  // 생성 후 선호 답만 바꿔도 이전 직접 선택 일정의 필터가 바뀌지 않아야 한다.
+  const facts = savedPlan?.program || (savedSource === 'custom' && savedPlan?.customLoadVersion !== 1)
+    ? (savedPlan?.keepLoad ? { ...gatheredFacts, keepLoad: true } : gatheredFacts)
+    : currentFacts;
 
   const todayEquipment = equipmentForToday(
     user.ownedEquipment,
@@ -186,7 +198,7 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 뒤에 두면 "안전 규칙을 통과한 20개 중 18개가 장비가 없어 빠졌다" 같은
    * 상태가 되어, 안전 필터가 얼마나 걸렀는지가 실제보다 커 보인다.
    */
-  const usable = filterByEquipment(
+  const usable = (savedPlan?.program ? filterByEquipment : dailyEquipmentPool)(
     library,
     todayEquipment,
     narrowedToday ? user.ownedEquipment : undefined
@@ -196,7 +208,8 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 위험해서가 아니라 아직 할 만한 것이 아니라서 빼는 것이다.
    */
   const leveled = filterByLevel(usable.pool, user.trainingLevel);
-  const picked = selectCandidates({ facts, plan, library: leveled.pool });
+  const dailyPool = leveled.pool.map(dailyExercise).filter(dailyEligibility(facts, user.trainingLevel, todayEquipment));
+  const picked = selectCandidates({ facts, plan, library: savedPlan?.program ? leveled.pool : dailyPool });
 
   /*
    * 일정을 만든 뒤 '판단 입력'이 바뀌었는가(P2 일정 지문, lib/report/plan-fingerprint.ts).
@@ -221,10 +234,9 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 무엇을 눌러도 회복이라, 되돌릴 수 있는 것처럼 보이면 거짓말이 된다
    * (theme.ts 의 painRecoveryReason — 아픈 곳을 피해서 짜는 날은 여기 안 걸린다).
    */
-  const preferredWorkout = facts.condition.today?.preferredWorkout ?? null;
-  const conflict = painRecoveryReason(facts, plan)
+  const conflict = painRecoveryReason(currentFacts, plan)
     ? null
-    : workoutConflict({ facts, preferredWorkout });
+    : workoutConflict({ facts: currentFacts, preferredWorkout });
   const workoutClash =
     conflict && preferredWorkout
       ? {
@@ -247,17 +259,33 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    *                   빼면 방금 넣은 운동이 사라지는 셈이라, 대신 표시만 한다.
    */
   const doneIds = new Set(doneLogs.map((d) => d.exerciseId));
+  const routine = readArmcareRoutine(armcareToday?.plan);
+  const armUse = {
+    planned: routine && !routine.off ? routine.items.map(item => item.exerciseId) : [],
+    completed: [...doneIds],
+  };
+  const armWork = new Set(armUse.planned.map(id=>movement(id).arm));
+  for (const id of doneIds) {
+    if (!savedPlan?.picks.some(p=>p.exerciseId===id)) armWork.add(movement(id).arm);
+  }
   /*
    * 몸 상태로만 가른 '안전' — 장비 · 경력으로 거르기 전의 전체 목록에서 본다. 위의 picked 는 오늘 장비 · 경력으로 거른
    * 목록이라, 그것으로 가르면 장비를 바꾸거나 경력을 올린 것만으로 이미 만든 일정의 운동이 '몸 상태가 바뀌어 무리인 운동'
    * 으로 빠지고, '운동 추가' 창에서는 가진 장비 운동이 '오늘 몸 상태에는 권하지 않는 운동'으로 보였다(틀린 말). 설정 창은
    * 오늘 일정은 그대로라고 약속한다.
    */
+  const posture = dailyPosture(facts);
   const safeIds = new Set(
-    selectCandidates({ facts, plan, library }).candidates.map((ex) => ex.id)
+    selectCandidates({ facts, plan, library: savedPlan?.program ? library : library.map(dailyExercise) }).candidates
+      .filter(ex=>savedPlan?.program || posture(ex)).map(ex=>ex.id)
   );
+  // 일정 생성 후 암케어를 추가한 경우도 확인한다. 완료한 종목과 수동 선택은 보존한다.
+  const alreadyCovered = (id:string) => {
+    const arm = movement(id).arm;
+    return !!arm && !savedPlan?.program && armWork.has(arm);
+  };
   const planned = (savedPlan?.picks ?? [])
-    .filter((p) => safeIds.has(p.exerciseId) || doneIds.has(p.exerciseId) || p.manual)
+    .filter((p) => (safeIds.has(p.exerciseId) && !alreadyCovered(p.exerciseId)) || doneIds.has(p.exerciseId) || p.manual)
     .map((p) => ({
       ...p,
       /** 지금 몸 상태 기준으로는 권하지 않는 운동인가 */
@@ -289,7 +317,7 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * '직접 넣음'으로 끼고 [운동 시작]에서 세션에까지 얼어붙었다.
    */
   const armcareIds = new Set([
-    ...(readArmcareRoutine(armcareToday?.plan)?.items.map((it) => it.exerciseId) ?? []),
+    ...(routine?.items.map((it) => it.exerciseId) ?? []),
     ...myRoutines.flatMap((r) => readRoutineItems(r.items).map((it) => it.exerciseId)),
   ]);
   /*
@@ -344,7 +372,8 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
     midnight,
     /** 이번에 닫은 지난 판 수 — 0 이 아니면 그 판이 넘긴 프로그램 차례를 다시 읽어야 한다(트레이닝 홈 WorkoutCard) */
     closedSessions,
-    facts,
+    facts: gatheredFacts,
+    selectionFacts: facts,
     plan,
     /**
      * 오늘 상태 한 장(2판 P3, lib/engine/day-state.ts) — facts · plan 을 한 번 읽어 모은 신호. 2026-10-12 에는 넘기기만 하고 이
@@ -360,6 +389,7 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
     savedPlan,
     picked,
     doneIds,
+    armUse,
     /** 오늘 실제로 보여줄 운동 (안전 재확인을 통과했거나 이미 마친 것) */
     shownPicks,
     /**
@@ -396,12 +426,8 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
         : null,
     /** 고른 종류가 몸 상태와 부딪히는가. 안 부딪히면 null */
     workoutClash,
-    /**
-     * 최근 운동 힘듦 급증인가(오늘 상태 한 장의 load.effortSpike — 2판 P5-e). 일정 만들기 폼의 '직접 고르기'가 경고 한 줄과 '그래도
-     * 고른 대로'를 그린다(components/training-forms.tsx) — 안 고르면 본운동 세트를 한 개씩 줄인다(lib/report/volume.ts). 멈춘 날
-     * (picked.halted)은 만들 일정이 없으니 거짓. 급증인지는 서버(buildDailyPlan)가 만들 때 다시 본다 — 이 값은 보이기만 한다.
-     */
-    effortSpike: !picked.halted && state.load.effortSpike,
+    // 일반 일정에서는 운동 기록만으로 사전 경고를 띄우거나 세트를 줄이지 않는다.
+    effortSpike: !!savedPlan?.program && !picked.halted && state.load.effortSpike,
     /**
      * 일정을 만든 뒤 바뀐 상태 항목 — 사용자에게 보일 한 줄씩(P2 지문, 위 주석). 비어 있으면 바뀐 것이 없거나 견줄 것이 없다.
      * 화면(트레이닝 띠 · 홈 카드)은 stateChanges 를 stateNoticeOf 로 거쳐 띄운다(2판 P6-6).

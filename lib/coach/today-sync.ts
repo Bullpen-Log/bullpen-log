@@ -40,7 +40,7 @@ export async function prepareRemakeToday(user: TodayPlanUser, today: string, opt
   const base = saved
     ? remakeFieldsOf(saved, { returnTo: '/training', availableToday: row?.availableEquipment })
     : [['mode', 'auto'] as [string, string], ...(row?.availableEquipment ?? []).map((n) => ['availableEquipment', n] as [string, string])];
-  const fields = base.filter(([k]) => k !== 'coachVolume' && !(opts.auto && k === 'mode'));
+  const fields = base.filter(([k]) => k !== 'coachVolume' && !(opts.auto && ['mode', 'sourceKind', 'sourceFocus'].includes(k)));
   if (opts.auto) fields.push(['mode', 'auto']);
   const volume = opts.coachVolume === undefined ? saved?.coachVolume : opts.coachVolume;
   if (volume) fields.push(['coachVolume', volume]);

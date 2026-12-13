@@ -1,6 +1,4 @@
 import 'server-only';
-import { loadAskOf, loadHighWarnOf } from '@/lib/report/training-acwr';
-import { workoutConflict } from '@/lib/report/theme';
 import { missingEquipment, requirementLabel } from '@/lib/equipment-requirements';
 import { forSummary, forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { readSetLoads } from '@/lib/workout/load/server';
@@ -13,7 +11,7 @@ import { formatPrescription } from '@/lib/exercise-meta';
 import { planPrescription } from '@/lib/report/volume';
 import { planReasonLines } from '@/lib/report/daily-plan';
 import { pickReasonLineOf } from '@/lib/report/score';
-import { FALLBACK_LABEL, loadTodayCore } from '@/lib/report/today-data';
+import { loadTodayCore } from '@/lib/report/today-data';
 import { toDateKey } from '@/lib/pitch-stats';
 import { TRAINING_SCREEN_TEXT, trainingScreenOf, type TrainingScreen } from '@/lib/report/training-screen';
 import { remakeFieldsOf, stateNoticeOf, type StateNotice } from '@/lib/report/state-notice';
@@ -34,7 +32,7 @@ import { availableParts } from '@/lib/report/today-pick';
 import { exercisesByIds } from '@/lib/library-cache';
 import { cautionLabel } from '@/lib/report/auto-setup';
 import { GOAL_FOCUSES, TRAINING_LEVELS } from '@/lib/report/personalize';
-import { SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { DAILY_EQUIPMENT, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { ageFromBirthDate } from '@/lib/profile';
 import { outingLineOf, type OutingLineText } from '@/lib/outing-line';
 import {
@@ -252,13 +250,6 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   ]);
   const { savedPlan, picked, doneIds, shownPicks, droppedForSafety } = core;
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
-  const loadWarnP = core.workoutClash ? Promise.resolve(null) : loadHighWarnOf(user, today, core.preferredWorkout);
-  loadWarnP.catch(() => {});
-  const loadAskP = loadAskOf(user, today, core.facts, core.preferredWorkout);
-  /*
-   * 오늘 아직 장비를 안 골랐으면 마지막으로 고른 장비를 미리 켠다 — 맨몸만 하는 사람이 날마다 '모두'에서 다시 꺼야 했다(최종 검토 B12). 고른 날 것만
-   * 기억하고(빈 줄은 '모두'), 만들 때 다시 고를 수 있다. 일정 판정은 그대로 오늘 칸이 정한다.
-   */
   const lastEquipP = core.todaySetup?.availableEquipment.length
     ? Promise.resolve(core.todaySetup.availableEquipment)
     : prisma.dailyTrainingSetup
@@ -269,16 +260,6 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
         })
         .then((r) => r?.availableEquipment ?? []);
   lastEquipP.catch(() => {});
-  loadAskP.catch(() => {});
-  /* 부딪힘 가운데 부하가 아닌 것만(등판 일정 · 몸 상태) — 부하는 loadAsk 로 묻는다 */
-  const bodyConflict =
-    core.workoutClash && core.preferredWorkout
-      ? workoutConflict({ facts: { ...core.facts, keepLoad: true }, preferredWorkout: core.preferredWorkout })
-      : null;
-  const bodyClash =
-    bodyConflict && core.workoutClash
-      ? { kind: core.workoutClash.kind, reason: bodyConflict.reason, fallbackLabel: FALLBACK_LABEL[bodyConflict.fallback] }
-      : null;
   /*
    * 그릴 운동만 자세히 — 일정에 담긴 것과 오늘 마친 것(웹과 같은 까닭). 지난 양 · 오늘 마친 세트는 프로그램과 상관없어 여기서 바로
    * 읽기 시작한다(예전엔 프로그램 줄 → 프로그램 하루를 다 기다린 뒤 읽어 왕복이 하나 더 쌓였다, 2026-10-18 앱 화면 속도).
@@ -442,25 +423,24 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   })).filter((g) => g.items.length > 0);
 
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
-  const loadWarn = await loadWarnP;
-  const loadAsk = await loadAskP;
   const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
     checkedIn: core.hasCheckinToday,
-    /* 가진 장비 설정을 없앴다(2026-10-20) — 묻지 않고, 오늘 칸에 모든 장비를 켜고 시작한다(앱 PlanForm) */
+    // 앱은 빈 selected를 전체 선택으로 해석한다. 특수 장비는 직접 고른 경우에만 켠다.
     needsEquipment: false,
-    equipment: [...SELECTABLE_EQUIPMENT],
-    selected: lastEquip,
-    clash: bodyClash,
-    loadWarn,
-    loadAsk,
+    equipment: [...DAILY_EQUIPMENT],
+    selected: lastEquip.length ? lastEquip : [...SELECTABLE_EQUIPMENT],
+    clash: core.workoutClash,
+    // 구버전 앱에도 생성 전 부하 팝업을 띄우지 않는다.
+    loadWarn: null,
+    loadAsk: null,
     minutes,
     defaultMinutes: savedMinutes,
     goal: user.trainingGoal,
     focus: user.trainingFocus,
     preferredWorkout: core.preferredWorkout,
     effortSpike: core.effortSpike,
-    manual: savedPlan != null && !savedPlan.auto && !savedPlan.program,
+    manual: savedPlan != null && !savedPlan.sourceKind && !savedPlan.auto && !savedPlan.program,
   });
 
   /* 프로그램 고르기 — 웹 페이지의 programStart 와 같은 셈(오늘 일정을 만든 날은 숨긴다) */

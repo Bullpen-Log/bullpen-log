@@ -204,7 +204,8 @@ export function decideAutoFence({
 }: {
   facts: ReportFacts;
   plan: PitchPlan;
-  workout: WorkoutSignals;
+  /** 직접 선택에는 운동 부하를 전달하지 않는다. */
+  workout: WorkoutSignals | null;
   /** 저장해 둔 기본 시간(분). 없으면 60분 */
   defaultMinutes: number;
   lastLowerKey: string | null;
@@ -275,7 +276,7 @@ export function decideAutoFence({
   const clash =
     conflict && preferred ? { kind: preferred, reason: conflict.reason } : null;
 
-  const loadZoneHigh = workout.zone === 'caution' || workout.zone === 'danger';
+  const loadZoneHigh = workout?.zone === 'caution' || workout?.zone === 'danger';
   /*
    * 부하 물음에 '그대로'를 고른 날 — 부하는 묻기만 했고(만들기 전 창), 목표 · 시간을 바꾸는 신호로 안 쓴다. 2026-12-07 김민: 맞춤에서도
    * 묻는다(예전엔 웨이트 · 파워만). 일정이 facts.keepLoad 로 만들어지면 그것도 같은 뜻이다.
@@ -320,7 +321,7 @@ export function decideAutoFence({
     const tail = shorten
       ? `${CONDITIONING_GOAL}, 시간 한 단계 줄임`
       : CONDITIONING_GOAL;
-    if (loadHigh && workout.zone) {
+    if (loadHigh && workout?.zone) {
       const zone = ACWR_ZONES[workout.zone];
       const ratio = workout.ratio != null ? ` ${workout.ratio.toFixed(2)}` : '';
       rules.push(`운동 부하 지수${ratio}(${zone.label}) → ${tail}`);
@@ -336,11 +337,11 @@ export function decideAutoFence({
         `${lastNight}최근 7일 중 잠이 부족한 날 ${facts.condition.poorSleepDays}일(오늘 포함) → ${tail}`
       );
     }
-  } else if (loadKept && workout.zone && preferred == null) {
+  } else if (loadKept && workout?.zone && preferred == null) {
     const ratio = workout.ratio != null ? ` ${workout.ratio.toFixed(2)}` : '';
     rules.push(`운동 부하 지수${ratio}(${ACWR_ZONES[workout.zone].label}) → 그대로(직접 고름)`);
   } else if (strengthDay && (preferred === '파워' || preferred === '웨이트')) {
-    if (loadKept && workout.zone) {
+    if (loadKept && workout?.zone) {
       const ratio = workout.ratio != null ? ` ${workout.ratio.toFixed(2)}` : '';
       rules.push(`운동 부하 지수${ratio}(${ACWR_ZONES[workout.zone].label}) → 그래도 ${preferred}(직접 고름)`);
     }
@@ -521,7 +522,7 @@ export function decideAutoFence({
         effortShort: shortByEffort,
         weeklyLimited,
         preferred,
-        hasHistory: workout.recentDays > 0,
+        hasHistory: workout ? workout.recentDays > 0 : !!(lastLowerKey || lastUpperKey),
         /* 회복날 · 등판 다음 날은 고른 시간보다 짧게 한다 — 이유에는 실제로 할 시간을 적는다(일정 만들기와 같은 셈) */
         actualMinutes: engineShort
           ? shortenedMinutes(draftMinutes)

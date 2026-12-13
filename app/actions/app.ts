@@ -34,6 +34,8 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { loadHomeFeedAndBoard, loadHomeRings, type HomeRing } from '@/lib/report/home-today';
 import type { HomeBoard } from '@/lib/report/home-board';
 import { readPlanFingerprint } from '@/lib/report/plan-fingerprint';
+import { prepareTrainingLoad } from '@/lib/report/training-load-reader';
+import type { TrainingLoadReport } from '@/lib/report/training-load-report';
 import { loadTodayCoreCached } from '@/lib/report/today-data';
 import { armStatusOf, type ArmStatus } from '@/lib/report/arm-status';
 import { pitchNutritionLine, type NutritionLine } from '@/lib/nutrition/nudge';
@@ -318,11 +320,12 @@ export async function loadAppNutrition(date: string): Promise<
  * 앱 트레이닝 탭 첫 화면 — 웹 트레이닝 홈(app/(app)/training/training-home.tsx)과 같은 앱 카드 셋(lib/report/training-home-data.ts).
  * 카드 하나가 실패해도 나머지는 보인다(웹 SafeCard 와 같다). 마지막으로 쓴 앱(쿠키)이 맨 위.
  */
-export async function loadAppTraining(): Promise<
+export async function loadAppTraining(includeLoad?: unknown): Promise<
   | {
       ok: true;
       today: string;
       cards: TrainingCard[];
+      loadReport?: TrainingLoadReport | null;
       /** 제목 밑 날짜 띠(최근 6주, 웹 트레이닝 홈과 같은 lib/training-week.ts loadTrainingStrip) */
       strip: TrainingStripDay[];
       /** '이번 주 운동 N일 · 암케어 N일 · 메카닉 N일'(lib/report/training-week-counts.ts) */
@@ -347,7 +350,7 @@ export async function loadAppTraining(): Promise<
     }
   };
   const todayKey = toDateKey(now);
-  const [cards, strip, week, programs] = await Promise.all([
+  const [cards, strip, week, programs, report] = await Promise.all([
     Promise.all([
       safe('today', () => workoutCardData(user, now)),
       safe('armcare', () => armcareCardData(user, now)),
@@ -360,10 +363,16 @@ export async function loadAppTraining(): Promise<
       console.error('[앱 트레이닝] 프로그램 카드', err);
       return null;
     }),
+    includeLoad === true ? prepareTrainingLoad(user, todayKey).catch((err: unknown) => {
+      unstable_rethrow(err);
+      console.error('[앱 트레이닝] 훈련 부하 조회 실패');
+      return null;
+    }) : null,
   ]);
   const last = readTrainingPart((await cookies()).get(TRAINING_PART_COOKIE)?.value);
   if (last) cards.sort((a, b) => Number(b.app === last) - Number(a.app === last));
-  return { ok: true, today: todayKey, cards, strip, week, programs };
+  return { ok: true, today: todayKey, cards, strip, week, programs,
+    ...(includeLoad === true ? { loadReport: report?.(cards.find(c => c.app === 'today')) ?? null } : {}) };
 }
 
 /**

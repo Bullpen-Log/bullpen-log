@@ -126,10 +126,10 @@ export async function writeSetLoad(
 }
 
 /** 세트들의 무게 스냅샷을 읽는다 — 꺼져 있으면 빈 지도(새 칸을 묻지 않는다). 계약까지 그대로 돌려준다(읽는 쪽의 권위) */
-export async function readSetLoads(setIds: readonly string[]): Promise<Map<string, LoadSnapshot>> {
+export async function readSetLoads(setIds: readonly string[], db: Tx = prisma): Promise<Map<string, LoadSnapshot>> {
   const out = new Map<string, LoadSnapshot>();
   if (!loadStructured() || setIds.length === 0) return out;
-  const rows = await prisma.$queryRaw<{ id: string; load: unknown }[]>`SELECT "id", "load" FROM "UserExerciseSet" WHERE "id" IN (${Prisma.join([...new Set(setIds)])}) AND "load" IS NOT NULL`;
+  const rows = await db.$queryRaw<{ id: string; load: unknown }[]>`SELECT "id", "load" FROM "UserExerciseSet" WHERE "id" IN (${Prisma.join([...new Set(setIds)])}) AND "load" IS NOT NULL`;
   for (const r of rows) {
     const snap = readSnapshot(r.load);
     if (snap) out.set(r.id, snap);
@@ -159,12 +159,18 @@ export async function insertLoadRecovery(tx: Tx, r: LoadRecoveryRow): Promise<vo
  */
 export async function historyKgReader(
   rows: readonly { id?: string; sessionId: string | null; exerciseId: string }[],
-  mode: 'metric' | 'e1rm'
+  mode: 'metric' | 'e1rm',
+  // 코치 동의 확인 중에는 잠근 판과 같은 트랜잭션에서 읽는다.
+  prepared?: {
+    db: Tx;
+    current: Map<string, RecordingContract>;
+    ctxOf: (exerciseId: string, sessionId: string | null) => LoadReadContext;
+  }
 ): Promise<(row: { id?: string; sessionId: string | null; exerciseId: string; weightKg: number | null }) => number | null> {
   const [ctxOf, current, snaps] = await Promise.all([
-    readContextsFor(rows.map((r) => ({ exerciseId: r.exerciseId, sessionId: r.sessionId }))),
-    currentContracts(rows.map((r) => r.exerciseId)),
-    readSetLoads(rows.map((r) => r.id).filter((x): x is string => typeof x === 'string')),
+    prepared?.ctxOf ?? readContextsFor(rows.map((r) => ({ exerciseId: r.exerciseId, sessionId: r.sessionId }))),
+    prepared?.current ?? currentContracts(rows.map((r) => r.exerciseId)),
+    readSetLoads(rows.map((r) => r.id).filter((x): x is string => typeof x === 'string'), prepared?.db),
   ]);
   return (row) => {
     const v = viewSetLoad(ctxOf(row.exerciseId, row.sessionId), { weightKg: row.weightKg, snapshot: row.id ? (snaps.get(row.id) ?? null) : null });

@@ -13,6 +13,8 @@ import { featureLocks, SETUP_PATH } from '@/lib/feature-locks';
 import { exercisesByIds, type CachedExercise } from '@/lib/library-cache';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { readDailyPlan } from '@/lib/report/daily-plan';
+import { exercisePrefs } from '@/lib/exercise-prefs';
+import { dailyAlternatives, dailyPosture } from '@/lib/report/daily-selection';
 import { withSwaps, type PlanSwap } from '@/lib/report/plan-swaps';
 import { selectCandidates } from '@/lib/report/prescription';
 import { holdsWeight, planPrescription } from '@/lib/report/volume';
@@ -149,7 +151,7 @@ export async function startWorkout() {
   const weighed = {
     ...plan,
     exercises: await withFreeWeights(user.id, plan.exercises, core.midnight, {
-      hold: holdsWeight(plan),
+      hold: holdsWeight(plan), holdOnly: plan.volume?.exerciseId,
       cautious: liftCautious(core.facts.profile),
       holdProgress: await loadHoldProgress(user.id, core.todayKey),
     }),
@@ -1070,19 +1072,20 @@ export async function swapChoices(input: {
   if (!plan || !target) return { error: '오늘 목록에 없는 운동이에요.' };
 
   const now = appNow();
-  const [core, favorites, recentIds] = await Promise.all([
+  const [core, favorites, recentIds, prefs] = await Promise.all([
     loadTodayCore(user, now),
     favoriteExerciseIds(user.id),
     recentExerciseIds(user.id, now),
+    exercisePrefs(user.id),
   ]);
 
   /* 몸 상태만 본 목록 — 장비·경력으로 거르기 전의 전체에 안전 규칙만 댄다 */
   const safety = selectCandidates({
-    facts: core.facts,
+    facts: core.selectionFacts,
     plan: core.plan,
     library: core.library,
   });
-  const safeIds = new Set(safety.candidates.map((ex) => ex.id));
+  const safeIds = new Set(safety.candidates.filter(dailyPosture(core.facts)).map((ex) => ex.id));
 
   /* 동작 계열은 찍어 둔 목록에 없어서 라이브러리에서 읽는다(숨긴 운동이면 없음) */
   const pattern =
@@ -1098,7 +1101,10 @@ export async function swapChoices(input: {
           intensity: target.intensity,
           movementPattern: pattern,
         },
-        core.picked.candidates,
+        plan.program || plan.themeKey === 'org' ? core.picked.candidates : dailyAlternatives(
+          core.picked.candidates, core.library, plan.exercises.map(e=>e.id),
+          target.id, core.savedPlan, core.selectionFacts, core.armUse, prefs
+        ),
         new Set(plan.exercises.map((e) => e.id))
       );
   /* 목록의 처방은 넣을 때 찍는 처방과 같은 기준으로(sessionRxBasis — 목표는 판, 옛 판은 오늘 일정 · 양 조절은 판의 것만) */
@@ -1134,16 +1140,17 @@ export async function planSwapChoices(input: {
   allowFeature('training');
   const user = await requireUser();
   const now = appNow();
-  const [core, favorites, recentIds] = await Promise.all([
+  const [core, favorites, recentIds, prefs] = await Promise.all([
     loadTodayCore(user, now),
     favoriteExerciseIds(user.id),
     recentExerciseIds(user.id, now),
+    exercisePrefs(user.id),
   ]);
   const saved = core.savedPlan;
   const target = core.library.find((ex) => ex.id === input.exerciseId);
   if (!saved || !target || !saved.picks.some((p) => p.exerciseId === target.id)) return { error: '오늘 목록에 없는 운동이에요.' };
-  const safety = selectCandidates({ facts: core.facts, plan: core.plan, library: core.library });
-  const safeIds = new Set(safety.candidates.map((ex) => ex.id));
+  const safety = selectCandidates({ facts: core.selectionFacts, plan: core.plan, library: core.library });
+  const safeIds = new Set(safety.candidates.filter(dailyPosture(core.facts)).map((ex) => ex.id));
   const similar = safety.halted
     ? []
     : similarExercises(
@@ -1155,7 +1162,10 @@ export async function planSwapChoices(input: {
           intensity: target.intensity,
           movementPattern: target.movementPattern,
         },
-        core.picked.candidates,
+        dailyAlternatives(
+          core.picked.candidates, core.library, saved.picks.map(p=>p.exerciseId),
+          target.id, saved, core.selectionFacts, core.armUse, prefs
+        ),
         new Set(saved.picks.map((p) => p.exerciseId))
       );
   const thumbs = input.withLibrary ? await swapThumbs(core.library) : {};
@@ -1207,7 +1217,7 @@ export async function changeSessionExercise(input: {
 
   /* 몸 상태는 서버가 다시 본다 — 창을 연 뒤에 체크인을 고쳤을 수 있다 */
   const safety = selectCandidates({
-    facts: core.facts,
+    facts: core.selectionFacts,
     plan: core.plan,
     library: [to],
   });
@@ -1275,7 +1285,7 @@ export async function changeSessionExercise(input: {
         session.date,
         /* 판이 양을 줄였으면 바꿔 넣는 운동도 무게를 올리지 않는다 — 처음 찍은 운동과 같은 규칙(holdsWeight, 2판 P5-d · liftCautious P5-g) */
         {
-          hold: holdsWeight(plan),
+          hold: holdsWeight(plan), holdOnly: plan.volume?.exerciseId,
           cautious: liftCautious(core.facts.profile),
           /* 영양 추세 깃발의 올림 멈춤도 처음 찍은 운동과 같이(2판 P6-7) */
           holdProgress: await loadHoldProgress(user.id, toDateKey(session.date)),

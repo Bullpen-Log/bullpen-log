@@ -1,5 +1,14 @@
+import type { GoalFocusKey } from '@/lib/report/personalize';
+import { finishCustom, type WorkoutSignals } from '@/lib/report/custom-workout';
+import type { DailySource } from '@/lib/report/daily-intent';
+import { dailyExercise } from '@/lib/report/daily-roles';
+import { armOptions, dailyEligibility, availabilityNotice, missingDirection, type ArmUse } from '@/lib/report/daily-selection';
+import { HIGH_ARM_FATIGUE } from '@/lib/checkin';
+import { missedCore, type CoreDose } from '@/lib/report/core-roles';
+import { weeklyPenalty } from '@/lib/report/weekly-balance';
+import { TIRED_BELOW } from '@/lib/report/recovery';
 import { isPrehab } from '@/lib/exercise-meta';
-import { equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
+import { dailyEquipmentPool, equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
 import {
   filterByLevel,
   findFocus,
@@ -7,7 +16,7 @@ import {
   goalForUnchosen,
   validFocus,
 } from '@/lib/report/personalize';
-import { selectCandidates, type ExerciseLike } from '@/lib/report/prescription';
+import { selectCandidates, easedJointsOf, type ExerciseLike } from '@/lib/report/prescription';
 import {
   applyVolume,
   coachVolumeDecision,
@@ -91,8 +100,16 @@ import type { PlanFingerprint } from '@/lib/report/plan-fingerprint';
 
 /** 저장해 두는 하루치 일정. DailyTrainingSetup.plan 에 그대로 들어간다. */
 export type DailyPlan = {
+  /** 시간 자동 선택과 구별하는 원래의 운동 종류·부위. 옛 일정과 장기 프로그램에는 없다. */
+  sourceKind?: DailySource;
+  sourceFocus?: GoalFocusKey | null;
+  customLoadVersion?: 1;
+  omitOverhead?: true;
   /** 모양이 바뀌면 올린다. 옛 기록은 못 읽는 것으로 보고 다시 만들게 한다. */
   version: 1;
+  /** 목표를 만들 수 없는 경우 저장 전에 사용자에게 사유를 돌려준다. */
+  unavailable?: string;
+  partialReason?: string;
   /**
    * heavyLowerAllowed 는 2판 P4 커밋 E 에서 더한 선택 칸 — 등판 창이 무거운 하체를 뺀 날에만 false 가 실린다(theme.ts finishDayTheme).
    * 없으면 든다고 읽는다(옛 줄과 같은 뜻이라 version 은 그대로 — focus 와 같은 까닭).
@@ -414,32 +431,7 @@ type UserForPlan = {
   trainingLevel: string | null;
 };
 
-export function buildDailyPlan<T extends ExerciseLike>({
-  user,
-  facts,
-  plan,
-  library,
-  availableToday,
-  requestedMinutes,
-  trainingGoal = null,
-  trainingFocus = null,
-  recentIds,
-  sessionsAgo,
-  rotationSeed,
-  lastLowerKey,
-  lastUpperKey,
-  override = false,
-  reduceForEffort = false,
-  overrideEffort = false,
-  coachVolume = null,
-  caution = [],
-  state,
-  score,
-  programToday = null,
-  budget = null,
-  pin = false,
-  neverIds = null,
-}: {
+export function buildDailyPlan<T extends ExerciseLike>(input: {
   user: UserForPlan;
   facts: ReportFacts;
   plan: PitchPlan;
@@ -508,6 +500,8 @@ export function buildDailyPlan<T extends ExerciseLike>({
    * 의 무리 안 첫째 키 — 빼지는 않는다), 뽑힌 운동에 picks[].score, 일정에 reasons 를 싣는다. 안 넘기면 예전과 글자까지 같다.
    */
   score?: PlanScoreInput;
+  workoutSignals?: WorkoutSignals;
+  sourceKind?: DailySource;
   /**
    * 오늘이 근력 프로그램 날이면 그날 운동(ProgramTodayInput, 2판 P6-3 · D6). 주면 매일 일정의 고르기를 건너뛰고 그 운동을 그대로 싣는다
    * (안전 거르기를 지난 것만 — 무리인 것은 빼고 알린다). 안 주면(null) 예전과 글자까지 같다.
@@ -523,6 +517,7 @@ export function buildDailyPlan<T extends ExerciseLike>({
    * 막지 않는다(위 programToday 길은 이 칸을 안 본다 — 프로그램은 사용자가 고른 약속이다). 안 주면 예전과 같다.
    */
   neverIds?: ReadonlySet<string> | null;
+  armUse?: ArmUse;
   /**
    * 중재의 하체 · 팔 예산(PlanBudgetInput, 2판 P6-3) — 프로그램이 있는 사람(매일 일정 길에서만 읽는다). 무거운 하체가 막혔으면 후보에서 빼고
    * 하체 날을 상체(되면) · 보조로 바꾼다('그래도 하기'면 그대로 두고 한 줄), 팔 예산을 다 썼으면 팔 플라이오를 뺀다('그래도 하기'로도).
@@ -530,6 +525,35 @@ export function buildDailyPlan<T extends ExerciseLike>({
    */
   budget?: PlanBudgetInput | null;
 }): BuildResult {
+  const {
+    sourceKind,
+    workoutSignals,
+    user,
+    facts,
+    plan,
+    library,
+    availableToday,
+    requestedMinutes,
+    trainingGoal = null,
+    trainingFocus = null,
+    recentIds,
+    sessionsAgo,
+    rotationSeed,
+    lastLowerKey,
+    lastUpperKey,
+    override = false,
+    reduceForEffort = false,
+    overrideEffort = false,
+    coachVolume = null,
+    caution = [],
+    state,
+    score,
+    programToday = null,
+    budget = null,
+    pin = false,
+    neverIds = null,
+    armUse,
+  } = input;
   /*
    * 오늘 쓸 수 있는 장비 → 경력 → 안전 순서로 거른다.
    *
@@ -539,13 +563,13 @@ export function buildDailyPlan<T extends ExerciseLike>({
    */
   const available = equipmentForToday(user.ownedEquipment, availableToday);
   const narrowed = available.length < user.ownedEquipment.length;
-  const usable = filterByEquipment(
+  const usable = dailyEquipmentPool(
     library,
     available,
     narrowed ? user.ownedEquipment : undefined
   );
   const leveled = filterByLevel(usable.pool, user.trainingLevel);
-  const picked = selectCandidates({ facts, plan, library: leveled.pool, caution });
+  const picked = selectCandidates({ facts, plan, library: programToday ? leveled.pool : leveled.pool.map(dailyExercise), caution });
 
   if (picked.halted) {
     return { halted: true, reason: picked.haltReason };
@@ -558,6 +582,9 @@ export function buildDailyPlan<T extends ExerciseLike>({
    * 할 수 있는 프로그램 운동이 없으니 프로그램 날이 아니다(같은 안전 거르기를 지난 운동으로 짠다).
    */
   if (programToday) {
+    // 프로그램이 실제로 채택될 때만 원래 프로그램의 장비·경력 집계를 사용한다.
+    // 전부 제외된 경우에는 일일 추천과 동일한 조건으로 돌아간다.
+    const programGear = filterByEquipment(library, available, narrowed ? user.ownedEquipment : undefined);
     const programDay = programDayPlan({
       programToday,
       facts,
@@ -568,11 +595,11 @@ export function buildDailyPlan<T extends ExerciseLike>({
       basis: picked.basis,
       equipment: {
         available,
-        excludedCount: usable.excludedCount,
+        excludedCount: programGear.excludedCount,
         narrowed,
-        bestAddition: usable.bestAddition,
+        bestAddition: programGear.bestAddition,
       },
-      levelExcludedCount: leveled.excludedCount,
+      levelExcludedCount: filterByLevel(programGear.pool, user.trainingLevel).excludedCount,
     });
     if (programDay) return programDay;
   }
@@ -587,7 +614,7 @@ export function buildDailyPlan<T extends ExerciseLike>({
   const dk = dayKindOf(facts);
   const dropArm = (budget != null && !budget.armPlyo) || dk.afterOuting;
   const dropNever = neverIds != null && neverIds.size > 0;
-  const pool =
+  const budgetPool =
     dropLower || dropArm || dropNever
       ? picked.candidates.filter(
           (ex) =>
@@ -596,7 +623,11 @@ export function buildDailyPlan<T extends ExerciseLike>({
             !(dropNever && neverIds.has(ex.id))
         )
       : picked.candidates;
+  const pool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available));
   const budgetExcluded: { rule: string; count: number }[] = [];
+  if (pool.length < budgetPool.length) {
+    budgetExcluded.push({rule:'필수 장비·지지 자세·기술 난도', count:budgetPool.length-pool.length});
+  }
   if (dropLower) {
     const count = picked.candidates.filter(isHeavyLower).length;
     if (count > 0) budgetExcluded.push({ rule: '하체 예산 → 무거운 하체 제외', count });
@@ -761,7 +792,27 @@ export function buildDailyPlan<T extends ExerciseLike>({
         })
       : null;
 
+  // 운동 시간을 줄인 날, 통증·등판·피로 신호가 있는 날에는 코어 분량을 늘리지 않는다.
+  const checkin = facts.condition.today;
+  const protectedDay =
+    !checkin || plan.halted || facts.condition.painToday || facts.condition.rehab != null ||
+    easedJointsOf(facts, caution).length > 0 || (checkin.armFatigue ?? 0) >= HIGH_ARM_FATIGUE ||
+    dk.shorten || dropArm || lowerBlocked || (dk.rule !== 'none' && dk.rule !== 'outingFar') ||
+    facts.load.zone === 'caution' || facts.load.zone === 'danger' || facts.keepLoad === true ||
+    (score?.recovery?.get('코어') ?? 100) < TIRED_BELOW ||
+    decideVolume(dayState, { reduceForEffort: true }) != null || coachVolume === 'lighter';
+  const extraCore = (sourceKind == null || sourceKind === 'custom') && !protectedDay && goal.name === '근력 향상' && minutes === 90 &&
+    (facts.profile.age ?? 0) >= 18 && (user.trainingLevel === '중급' || user.trainingLevel === '상급') &&
+    checkin.condition >= 8 && !dayState.commitments?.program && missedCore(library, sessionsAgo);
+  const coreDose: CoreDose = protectedDay ? 'protect' : extraCore ? 'extra' : 'normal';
+  // 회복도와 별도인 7일 편중은 맞춤 근력 후보의 같은 우선순위 안에서만 쓴다.
+  const week = sourceKind === 'custom' && goal.name === '근력 향상' && !programToday &&
+    !facts.condition.painToday && !facts.condition.rehab ? workoutSignals?.evidence.week : undefined;
   const themed = pickForTheme({
+    coreDose,
+    arms: armOptions(facts, armUse, dropArm || dk.shorten || plan.halted ||
+      (dk.rule !== 'none' && dk.rule !== 'outingFar') ||
+      easedJointsOf(facts, caution).some(x => ['shoulder','elbow','wrist'].includes(x.key))),
     /*
      * 목표에 맞춘 횟수로 시간을 센다 — 화면 · 운동 화면도 같은 값을 쓴다(처방 한 길, lib/report/volume.ts planPrescription).
      * 양 조절(volume)은 여기 일부러 안 넘긴다 — 고르는 목록은 줄이지 않은 날과 같아야 한다. 줄인 세트만큼 남는 시간을
@@ -789,7 +840,7 @@ export function buildDailyPlan<T extends ExerciseLike>({
      * 후보(와 아래에서 더하는 오늘 뺀 운동)뿐이고, 뽑힌 운동의 score · 일정 까닭도 그것만 읽는다(점수로 안 움직인 운동을 '뒤로 · 앞에
      * 뒀어요'라고 말하지 않게).
      */
-    ...(scoreCtx ? { scoreOf: (ex: T) => scoreFor(ex, scoreCtx).total } : {}),
+    ...(scoreCtx ? { scoreOf: (ex: T) => scoreFor(ex, scoreCtx).total - weeklyPenalty(ex.id, week) } : {}),
     ...(pins ? { pinnedIds: pins.ids } : {}),
   });
   if (scoreCtx) {
@@ -803,6 +854,19 @@ export function buildDailyPlan<T extends ExerciseLike>({
    * 운동이 하나도 없는데 '하체 스트렝스 데이'라고 적혀 있으면 안 된다. 이유는
    * 실제로 뽑힌 구간으로 적는다 — 유산소는 영상이 있는 날에만 들어간다.
    */
+  const main = themed.picks.filter(p=>p.slot==='main').map(p=>p.exercise);
+  const unavailable = availabilityNotice(main,theme.key,goal.name,focus);
+  const missing = missingDirection(main,theme.key,goal.name,focus);
+  const shortMain = (theme.key === 'upper' || theme.key === 'lower') &&
+    goal.name === '근력 향상' && themed.estimatedMinutes < minutes * 0.75;
+  const partialReason = unavailable ? undefined : missing
+    ? `지금 조건에서 ${missing} 운동을 넣지 못했어요. 가능한 운동만 진행하거나 장비를 추가해 보세요.`
+    : shortMain ? '가능한 운동만 담아 시간이 짧아졌어요. 그대로 진행하거나 장비를 추가해 보세요.' : undefined;
+  if (unavailable) {
+    themed.picks = [];
+    themed.estimatedMinutes = 0;
+    themed.notes = [unavailable];
+  } else if (partialReason) themed.notes.unshift(partialReason);
   const conditioning = goal.name === CONDITIONING_GOAL;
   /*
    * 날을 다 정한 뒤 표시를 붙인다(theme.ts finishDayTheme — 등판 창의 하체 날 한 줄 · 짧게 한 줄 · heavyLowerAllowed). 날을 바꾸는 함수가
@@ -875,8 +939,10 @@ export function buildDailyPlan<T extends ExerciseLike>({
       : {};
   };
 
-  return {
+  const daily: DailyPlan = {
     version: 1,
+    ...(unavailable ? { unavailable } : {}),
+    ...(partialReason ? { partialReason } : {}),
     theme: {
       key: shownTheme.key,
       label: shownTheme.label,
@@ -920,6 +986,16 @@ export function buildDailyPlan<T extends ExerciseLike>({
     /* 프로그램 날이었는데 그날 프로그램 운동이 다 빠져 매일 일정으로 짰다 — 화면이 이 일정을 일정 카드로 쓴다(DailyPlan.programFallback) */
     ...(programToday ? { programFallback: true as const } : {}),
   };
+  if (sourceKind !== 'custom' || !workoutSignals) return daily;
+  // 같은 후보·순환·시간·안전 조건으로만 비교한다. 신호를 빼므로 재검사가 재귀하지 않는다.
+  return finishCustom(daily, pool, workoutSignals, facts, armUse, () => {
+    const base = buildDailyPlan({
+      ...input,
+      workoutSignals: undefined,
+      score: score ? { ...score, recovery: null } : undefined,
+    });
+    return isHalted(base) ? null : base;
+  });
 }
 
 /**
@@ -1067,7 +1143,7 @@ export function readDailyPlan(value: unknown): DailyPlan | null {
  * (검토 전 일정)은 세지 않는다 — 운동 줄도 그런 운동엔 이유를 안 단다. 글만 저장한 옛 줄(string)은 거를 항목을 몰라 그대로 둔다.
  */
 export function planReasonLines(
-  plan: Pick<DailyPlan, 'reasons' | 'volume' | 'overrodeEffort' | 'pinned'> & {
+  plan: Pick<DailyPlan, 'reasons' | 'volume' | 'overrodeEffort' | 'pinned' | 'partialReason'> & {
     picks?: readonly ReasonPick[];
   },
   {
@@ -1080,12 +1156,18 @@ export function planReasonLines(
    * (바꾸거나 뺀 날) 말하지 않는다. 저장된 JSON 이라 모양을 본다.
    */
   const withPin = (lines: string[]): string[] => {
+    if (typeof plan.partialReason === 'string') lines=[plan.partialReason,...lines].slice(0,PLAN_REASONS_MAX);
     const pinned = plan.pinned;
     if (!pinned || typeof pinned.line !== 'string' || !Array.isArray(pinned.ids)) return lines;
     const list = shown ?? plan.picks;
     if (list && !list.some((p) => pinned.ids.includes(p.exerciseId))) return lines;
     return lines.length < PLAN_REASONS_MAX ? [...lines, pinned.line] : lines;
   };
+  // 나중에 한 종목만 조정한 경우 기존 이유보다 앞에 둔다. 그 종목을 뺐다면 이유도 숨긴다.
+  const volume = readPlanVolume(plan.volume);
+  const target = volume?.exerciseId;
+  const visibleVolume = target && !(shown ?? plan.picks)?.some((p) => p.exerciseId === target)
+    ? null : volume;
   if (Array.isArray(plan.reasons)) {
     const now = shown ?? plan.picks ?? [];
     const stillAhead = (key: ScoreKey) =>
@@ -1099,7 +1181,7 @@ export function planReasonLines(
           (key !== 'favorite' || !favoriteIds || favoriteIds.has(p.exerciseId))
         );
       });
-    const out: string[] = [];
+    const out: string[] = visibleVolume?.exerciseId ? [visibleVolume.why] : [];
     for (const raw of plan.reasons as unknown[]) {
       const line: Partial<PlanReason> | null =
         typeof raw === 'string'
@@ -1122,7 +1204,7 @@ export function planReasonLines(
   return withPin(
     planReasonItemsOf({
       scored: [],
-      volume: readPlanVolume(plan.volume),
+      volume: visibleVolume,
       overrodeEffort: plan.overrodeEffort === true,
     }).map((r) => r.text)
   );

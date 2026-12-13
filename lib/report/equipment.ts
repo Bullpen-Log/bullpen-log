@@ -1,3 +1,4 @@
+import { movement } from '@/lib/report/daily-movements';
 import { EXERCISE_EQUIPMENT } from '@/lib/exercise-meta';
 import { canUseEquipment, primaryEquipment, type EquipmentSource } from '@/lib/equipment-requirements';
 
@@ -20,6 +21,11 @@ export const SELECTABLE_EQUIPMENT = EXERCISE_EQUIPMENT.filter(
   (name) => name !== ALWAYS_OWNED
 );
 
+// 사용자가 확인하기 전에는 특수 장비를 기본 선택하지 않는다. 장기 프로그램 선택지는 유지한다.
+export const DAILY_EQUIPMENT = [
+  ...SELECTABLE_EQUIPMENT, '랙', '안전핀', '보수볼', '트랩바', '랜드마인 거치대', '슬라이더', '각도 조절 벤치',
+];
+
 /**
  * 오늘 실제로 쓸 수 있는 장비를 정한다.
  *
@@ -39,10 +45,32 @@ export function equipmentForToday(
   availableToday: string[] | null | undefined
 ): string[] {
   if (!availableToday || availableToday.length === 0) return owned; // 비어 있으면 아무것도 안 거른다
-  return [ALWAYS_OWNED, ...availableToday.filter((name) => name !== ALWAYS_OWNED)];
+  return withBench([ALWAYS_OWNED, ...availableToday.filter((name) => name !== ALWAYS_OWNED)]);
+}
+
+function withBench(list: string[]) {
+  return list.includes('각도 조절 벤치') && !list.includes('벤치') ? [...list, '벤치'] : list;
 }
 
 type WithEquipment = EquipmentSource;
+
+/** 운동 기록에서 트랩바는 바벨 중량으로 저장하지만 실제 선택 장비는 트랩바다. */
+export function dailyEquipmentPool<T extends WithEquipment>(
+  library: T[], owned: string[], suggestFrom?: readonly string[]
+): EquipmentFilterResult<T> {
+  // 미설정은 일반 장비만 허용한다. 선택을 전부 끈 날은 '맨몸' 하나가 온다.
+  const available = owned.length ? withBench(owned) : [...SELECTABLE_EQUIPMENT];
+  const options = library.map(ex => {
+    const { gear = [], step } = movement(ex.id);
+    const normal = gear.includes('트랩바') ? ex.equipment.filter(e => e !== '바벨') : ex.equipment;
+    return {
+      id: ex.id, ex,
+      equipment: [...normal, ...gear, ...(step && !available.includes('박스') ? ['스텝박스'] : [])],
+    };
+  });
+  const result = filterByEquipment(options, available, suggestFrom ?? DAILY_EQUIPMENT);
+  return { ...result, pool: result.pool.map(item=>item.ex) };
+}
 
 /** 이 운동을 가진 장비로 할 수 있는가 — 재활 세션의 장비 바꿔 넣기(lib/armcare/rehab.ts)도 쓴다 */
 export function canDo(ex: WithEquipment, owned: Set<string>): boolean {

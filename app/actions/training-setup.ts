@@ -1,5 +1,6 @@
 'use server';
 
+import { postWorkoutOffer } from '@/lib/coach/workout-offer-store';
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { revalidatePath } from 'next/cache';
@@ -147,6 +148,12 @@ export async function generateTodayPlan(formData: FormData) {
   if (op.kind === 'noCheckin') redirect(op.back, RedirectType.replace);
   const saved = await runTxOp(op);
   if ('error' in saved) return { ok: false as const, error: saved.error };
+  // 채팅이 실패해도 이미 저장한 직접 선택 일정은 성공이다. 코치의 재생성에서는 새 제안을 보내지 않는다.
+  if (saved.reviewGeneratedAt) {
+    await postWorkoutOffer(user, saved.reviewGeneratedAt).catch(() => {
+      console.warn('[coach] workout offer skipped');
+    });
+  }
   /* 누른 화면으로 돌아간다 — 같은 주소라 기록(뒤로 가기)에 한 칸 더 쌓지 않는다 */
   redirect(op.back, RedirectType.replace);
 }

@@ -1,3 +1,4 @@
+import { dailyExercise } from '@/lib/report/daily-roles';
 import { SHORT_SLEEP_HOURS, formatSleepHours, sorenessWord } from '@/lib/checkin';
 import type { DayState } from '@/lib/engine/day-state';
 import { HEAVY_CATEGORIES } from '@/lib/engine/exercise-class';
@@ -32,6 +33,8 @@ export const VOLUME_MAX_SETS = 5;
  * 줄인 것이 없는 날은 칸 자체가 없다(옛 줄과 같은 모양 — 그래서 DailyPlan.version 은 그대로).
  */
 export type PlanVolume = {
+  /** 부위별 조절은 이 운동 하나에만 적용한다. */
+  exerciseId?: string;
   /** 본운동(무게 드는 카테고리) 세트를 몇 개 바꿨나 — 줄일 때 −1, 코치와 정해 늘린 날만 +1(개인 비서 2단계, coachVolumeDecision) */
   setDelta: -1 | 0 | 1;
   /**
@@ -46,6 +49,7 @@ export type PlanVolume = {
 
 /** 판정에 필요한 칸 — 라이브러리 줄 · 캐시 · 목표 처방을 거친 운동이 모두 넘길 수 있게 좁게 둔다(goal-prescription 의 Prescribed 와 같은 칸) */
 type Prescribed = {
+  id?: string;
   category: string;
   intensity: string;
   movementPattern?: string | null;
@@ -71,6 +75,10 @@ export function readPlanVolume(value: unknown): PlanVolume | null {
   if (setDelta === 0 && intensityStep === 0) return null;
   /* 늘린 날(+1)은 코치와 정한 세게뿐이라 강도는 그대로(coachVolumeDecision) — 늘리며 강도를 내린 모양은 만드는 쪽이 없다 */
   if (setDelta === 1 && intensityStep !== 0) return null;
+  if (v.exerciseId !== undefined) {
+    if (typeof v.exerciseId !== 'string' || !v.exerciseId.trim() || setDelta !== -1 || intensityStep !== 0) return null;
+    return { setDelta, intensityStep, why:v.why, exerciseId:v.exerciseId };
+  }
   return { setDelta, intensityStep, why: v.why };
 }
 
@@ -87,7 +95,7 @@ export function applyVolume<T extends Prescribed>(
   ex: T,
   volume: PlanVolume | null | undefined
 ): T {
-  if (!volume || volume.setDelta === 0) return ex;
+  if (!volume || volume.setDelta === 0 || (volume.exerciseId && volume.exerciseId !== ex.id)) return ex;
   if (!HEAVY_CATEGORIES.includes(ex.category) || isPrehab(ex)) return ex;
   if (ex.sets == null) return ex;
   const sets = ex.sets + volume.setDelta;
@@ -110,7 +118,8 @@ export function planPrescription<T extends Prescribed>(
   ex: T,
   plan: { goal?: string | null; volume?: unknown } | null | undefined
 ): T {
-  return applyVolume(goalPrescription(ex, plan?.goal), readPlanVolume(plan?.volume));
+  const source = plan?.goal === '파워 향상' ? dailyExercise(ex) : ex;
+  return applyVolume(goalPrescription(source, plan?.goal), readPlanVolume(plan?.volume));
 }
 
 /* ─────────────────────────── 언제 줄이나(2판 P5-d) ─────────────────────────── */

@@ -14,6 +14,9 @@
  * 지어낸다. 실제 사용자 기록에 기대면 그 사람이 기록을 지웠을 때 시험이 깨지는데,
  * 그건 코드가 잘못된 것이 아니다.
  */
+import { DAILY_EQUIPMENT } from '../lib/report/equipment.ts';
+import { dailyEligibility } from '../lib/report/daily-selection.ts';
+import { movement } from '../lib/report/daily-movements.ts';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
@@ -6501,7 +6504,8 @@ console.log('\n[목표별 횟수] 목표에 맞는 세트 · 횟수가 나오는
       goalPrescription(heavy, '없는 목표') === heavy
   );
 
-  /* 실제 라이브러리 — 근력 향상이면 일정에 담길 무거운 근력 운동은 모두 5회다 */
+  /* 고강도 근력 본운동과 복합·하체 보조, 푸시 프레스의 처방을 구분한다. */
+  const { dailyRole } = await import('@/lib/report/daily-roles');
   const heavyLifts = library.filter(
     (ex) =>
       (ex.category === '하체 스트렝스' || ex.category === '상체 스트렝스') &&
@@ -6510,9 +6514,16 @@ console.log('\n[목표별 횟수] 목표에 맞는 세트 · 횟수가 나오는
   );
   const off = heavyLifts
     .map((ex) => goalPrescription(ex, '근력 향상'))
-    .filter((ex) => ex.reps !== 5 || ex.sets !== 4);
+    .filter((ex) => {
+      switch (dailyRole(ex.id)?.role) {
+        case '복합 보조': return ex.sets !== 3 || ex.reps !== 8;
+        case '하체 보조': return ex.sets !== 2 || ex.reps !== 5;
+        case '파워': return ex.sets !== 3 || ex.reps !== 3;
+        default: return ex.reps !== 5 || ex.sets !== 4;
+      }
+    });
   check(
-    `근력 향상 · 라이브러리의 무거운 근력 운동 ${heavyLifts.length}개가 모두 4세트 × 5회`,
+    `근력 향상 · 라이브러리의 고강도 운동 ${heavyLifts.length}개가 각각 역할에 맞는 세트와 반복 수`,
     heavyLifts.length > 0 && off.length === 0,
     off
       .slice(0, 3)
@@ -6638,7 +6649,7 @@ console.log(
   check(
     '본운동 — 파워(가벼운 것 → 센 것) → 본 운동(센 것 → 가벼운 것, 같으면 양발 먼저) → 보조',
     main.join(',') ===
-      '스냅다운,박스 점프,뎁스 드롭,바벨 백 스쿼트,바벨 RDL,리버스 런지,싱글렉 RDL,고블렛 스쿼트,덤벨 컬,막대 RDL,카프 레이즈',
+      '스냅다운,박스 점프,뎁스 드롭,바벨 백 스쿼트,바벨 RDL,리버스 런지,싱글렉 RDL,고블렛 스쿼트,막대 RDL,카프 레이즈,덤벨 컬',
     main.join(' → ')
   );
   /*
@@ -6862,6 +6873,7 @@ console.log(
             .filter(
               (e) =>
                 e.category.endsWith('스트렝스') &&
+                !movement(e.id).compoundArm &&
                 ['스쿼트', '힌지', '밀기', '당기기', '런지', '회전', '운반'].includes(
                   e.movementPattern ?? ''
                 )
@@ -8495,6 +8507,7 @@ console.log(
       switched: boolean;
       /** 대비책 알림이 들었나 */
       fallbackNote: boolean;
+      unavailable: boolean;
     }[] = [];
     const goal = '근력 향상';
     for (let d = 0; d < 7; d++) {
@@ -8554,6 +8567,7 @@ console.log(
         mainCount: main.length,
         fallback: main.some((e) => !fitsMain(e)),
         switched: /운동이 (모두 )?없/.test(built.theme.reason),
+        unavailable: !!built.unavailable && built.picks.length === 0 && built.estimatedMinutes === 0,
         fallbackNote: built.notes.some((n) => n.includes('부족해')),
       });
     }
@@ -8619,15 +8633,13 @@ console.log(
       noUpper.length < library.length,
     `바꾼 날 ${stuck.seq.filter((s) => s.switched).length}일 · 부분집합 ${noUpper.length}/${library.length}개`
   );
-  /* 부위를 좁힌 날은 바꾸지 않는다 — 상체 밀기를 고른 채 상체 후보 0: 상체 날 그대로, 대비책 두 개까지 + 알림 */
+  // 부위가 명시되면 대체 불가를 알리고 새 일정을 저장하지 않는다.
   const focused = runWeek(noUpper, 'upperPush');
   check(
-    `한쪽 갇힘 — 상체 밀기를 고른 날은 날을 바꾸지 않고 대비책 두 개까지 + 알림(7일 중 상체 날 ${focused.upperDays}일 · 대비책 ${focused.fallbackDays}일)`,
+    '한쪽 갇힘 — 밀기 후보가 없는 7일 모두 안내하고 반대 동작이나 코어로 채우지 않는다',
     focused.upperDays === 7 &&
-      focused.fallbackDays === 7 &&
-      focused.seq.every(
-        (s) => !s.switched && s.fallbackNote && s.mainCount >= 1 && s.mainCount <= 2
-      ),
+      focused.fallbackDays === 0 &&
+      focused.seq.every(s => !s.switched && s.unavailable && s.mainCount === 0),
     focused.text
   );
   /*
@@ -22997,7 +23009,7 @@ console.log(
       json([gap(7), gap(8), gap(15), gap(28), gap(29)])
     );
     check(
-      "P5 무게 (바) 추천 없음 — 맨몸 · 밴드 · 메디신볼, 기록 없음, 무게를 적은 세트가 없는 날은 null · 처방 횟수 모름은 '지난번 60kg 그대로예요' · 처방 세트 모름은 1세트로",
+      "P5 무게 (바) 추천 없음 — 맨몸 · 밴드 · 메디신볼, 기록 없음, 무게를 적은 세트가 없는 날은 null · 처방 횟수 모름은 '지난번 60kg 그대로예요' · 처방 세트를 모르면 증량 보류",
       ask({ equipment: ['맨몸'], last: full60(ago(3)) }) === null &&
         ask({ equipment: ['밴드'], last: full60(ago(3)) }) === null &&
         ask({ equipment: ['메디신볼'], last: full60(ago(3)) }) === null &&
@@ -23017,7 +23029,7 @@ console.log(
           plannedSets: null,
           last: day(ago(3), 60, [8]),
           prev: day(ago(5), 60, [8]),
-        })?.kg === 62.5
+        })?.kg === 60
     );
   }
 
@@ -23222,7 +23234,9 @@ console.log(
         !/take:/.test(load) &&
         load.includes('last: days[0] ?? null,') &&
         load.includes('prev: days[1] ?? null,') &&
-        load.includes('hold: opts.hold === true,') &&
+        load.includes('hold: opts.hold === true && (!opts.holdOnly || opts.holdOnly === e.id),') &&
+        load.includes('plannedSets: planned?.plannedSets ?? null,') &&
+        load.includes('plannedReps: planned?.plannedReps ?? null,') &&
         load.includes('cautious: opts.cautious === true,') &&
         load.includes('cautiousPrescription(e.prescription)') &&
         /readFrozenPlan\(s\.plan\)/.test(load)
@@ -25198,6 +25212,7 @@ console.log(
     );
     const pickedIds = new Set(built.picks.map((p) => p.exerciseId));
     const scored: ScoredCandidate[] = s.cands
+      .filter(dailyEligibility(s.args.facts, s.args.user.trainingLevel, s.args.user.ownedEquipment))
       .filter((e) => !s.recentIds.has(e.id) && competes(e))
       .map((e) => ({ score: scoreOf(e, ctx), picked: pickedIds.has(e.id) }));
     /* P5 검토로 바뀜(2026-10-13) — 저장하는 까닭이 줄마다 항목 · 쪽을 실은 PlanReason 이라 그 모양으로 다시 센다 */
@@ -32096,7 +32111,8 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
       facts,
       plan,
       library,
-      availableToday: null,
+      // 고정 운동 시험은 랙까지 갖춘 조건이다.
+      availableToday: DAILY_EQUIPMENT,
       requestedMinutes: 60,
       trainingGoal: '근력 향상',
       recentIds: new Set(recent),
@@ -32364,33 +32380,12 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
   );
 }
 
-/*
- * ── [처음 하는 운동 시작 무게] (2026-11-23, free-weight.ts suggestFirstWeight) — 같은 동작의 다른 바벨 운동 무게의 70%, 바벨끼리만.
- */
+/* 검증된 운동 간 중량 환산 조합이 없다. 운동 시작과 교체는 같은 운동 기록만 읽는다. */
 {
-  const { suggestFirstWeight, FIRST_WEIGHT_RATIO } = await import('@/lib/workout/free-weight');
-  const src = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf-8');
-  const first = suggestFirstWeight({ equipment: ['바벨'], relative: { title: '바벨 백 스쿼트', kg: 100 } });
-  check(
-    '[처음 하는 운동 시작 무게] 바벨 100kg 을 본 운동은 70kg 에서 시작(까닭 한 줄) · 빈 바 밑으로 안 내려감 · 바벨이 아니거나 볼 운동이 없으면 없음',
-    FIRST_WEIGHT_RATIO === 0.7 &&
-      first?.kg === 70 &&
-      first.note === '처음 하는 운동이라 바벨 백 스쿼트 100kg 을 보고 가볍게 잡았어요. 쉬우면 올려 주세요' &&
-      suggestFirstWeight({ equipment: ['바벨'], relative: { title: '벤치 프레스', kg: 22.5 } })?.kg === 20 &&
-      suggestFirstWeight({ equipment: ['덤벨'], relative: { title: '벤치 프레스', kg: 60 } }) === null &&
-      suggestFirstWeight({ equipment: ['바벨'], relative: null }) === null,
-    `${first?.kg} ${first?.note}`
-  );
-  check(
-    '[처음 하는 운동 시작 무게] 배선 — 내 기록이 없을 때만(추천이 없을 때), 근력 본운동 · 바벨끼리 · 같은 분류 · 같은 동작 · 최근 60일',
-    /\}\) \?\? suggestFirstWeight\(\{ equipment: e\.equipment, relative: relatives\.get\(e\.id\) \?\? null \}\)/.test(
-      src('lib/workout/free-weight-load.ts')
-    ) &&
-      src('lib/workout/free-weight-load.ts').includes('const RELATIVE_WINDOW_DAYS = 60;') &&
-      src('lib/workout/free-weight-load.ts').includes("weightKindOf(ex.equipment) === 'barbell'")
-  );
+  const source = readFileSync(new URL('../lib/workout/free-weight-load.ts', import.meta.url), 'utf-8');
+  check('[처음 하는 운동 시작 무게] 같은 ID 이력만 사용하고 다른 종목의 중량을 옮기지 않는다',
+    source.includes('recent.get(e.id)') && !source.includes('relativeTops') && !source.includes('suggestFirstWeight'));
 }
-
 
 console.log(`\n${passed}개 통과, ${failed}개 실패`);
 process.exit(failed === 0 ? 0 : 1);

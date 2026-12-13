@@ -163,7 +163,8 @@ export async function runExercises(
       baseline,
       basisOf({
         suggestNote: e.suggestNote,
-        volumeWhy: plan?.volume?.setDelta ? plan.volume.why : null,
+        volumeWhy: plan?.volume?.setDelta && (!plan.volume.exerciseId || plan.volume.exerciseId === e.id)
+          ? plan.volume.why : null,
         programLine: !!e.programSlot,
         goal: plan?.goal ?? null,
         cautious: !e.programSlot && /\d+개 남기고/.test(e.prescription ?? ''),

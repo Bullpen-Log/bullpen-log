@@ -1,3 +1,7 @@
+import { armCandidates, primaryLift } from '@/lib/report/daily-selection';
+import { dailyExercise, dailyRole, dailyTaken } from '@/lib/report/daily-roles';
+import { movement, type Arm } from '@/lib/report/daily-movements';
+import { coreAllowed, coreAllowedPower, corePriority, type CoreDose } from '@/lib/report/core-roles';
 import { orderWithinSlot } from '@/lib/report/exercise-order';
 import {
   LOW_CONDITION_THRESHOLD,
@@ -1430,7 +1434,10 @@ export function mainCandidateCount(
 ): number | null {
   const spec = compositionFor(theme, goalName, focus).find((sp) => sp.slot === 'main');
   if (!spec) return null;
-  return candidates.filter((ex) => fitsSlot(ex, spec)).length;
+  return candidates.filter((ex) => fitsSlot(ex, spec) &&
+    (goalName !== '근력 향상' || primaryLift(ex)) &&
+    (goalName !== '파워 향상' || ex.category === '파워')
+  ).length;
 }
 
 /**
@@ -1937,7 +1944,11 @@ export function pickForTheme<T extends ThemedExercise>({
   focus = null,
   scoreOf,
   pinnedIds,
+  coreDose,
+  arms = [],
 }: {
+  arms?: readonly Arm[];
+  coreDose?: CoreDose;
   candidates: T[];
   theme: ThemeKey;
   /** 오늘 쓸 운동 시간(분). effectiveMinutes 를 거친 값을 넣는다. */
@@ -2009,11 +2020,25 @@ export function pickForTheme<T extends ThemedExercise>({
    */
   const goalName = goal ?? goalForUnchosen(preferredWorkout);
   /* 회복날에는 가벼운 것만 새로 고른다 (isRecoveryLight) */
+  if (goalName === '파워 향상' || goalName === '근력 향상') candidates = candidates.map(dailyExercise);
   const eligible = (ex: T) => theme !== 'recovery' || isRecoveryLight(ex);
   const specs = dropEmptySlots(
     compositionFor(theme, goalName, focus),
     candidates.filter(eligible)
   );
+  const dailySplit = (theme === 'upper' || theme === 'lower') &&
+    (goalName === '근력 향상' || goalName === '파워 향상');
+  const longDay = dailySplit && minutes >= 75;
+  const extension = longDay && coreDose != null && coreDose !== 'protect' && specs.length === 2 &&
+    specs.some(s => s.slot === 'main') && specs.some(s => s.slot === 'core');
+  if (extension && goalName === '근력 향상') {
+    const extra = minutes === 90 && coreDose === 'extra';
+    const coreMinutes = extra ? 19 : minutes === 90 ? 15 : 13;
+    for (const spec of specs) {
+      spec.share = (spec.slot === 'core' ? coreMinutes : minutes - coreMinutes) / minutes;
+      if (spec.slot === 'core') spec.maxCount = extra ? 3 : 2;
+    }
+  }
   const goalPrefer: readonly string[] = findGoal(goalName).prefer;
   /*
    * 목표가 정한 본운동의 섞임. 회복 데이에는 본운동이 없어 쓰이지 않는다.
@@ -2046,6 +2071,17 @@ export function pickForTheme<T extends ThemedExercise>({
     scoreOf,
   });
 
+  // 팔 보조는 본운동과 별도로 고른다. 고립 전체를 허용하면 밀기 날에 컬이 들어올 수 있다.
+  const upperStrength = dailySplit && theme === 'upper' && goalName === '근력 향상';
+  const armPool = upperStrength && minutes >= 60
+    ? armCandidates(ordered, focus, arms, sessionsAgo)
+    : [];
+  const armFits = (exercise: T, main: readonly T[]) => {
+    const role = movement(exercise.id).arm;
+    if (!role || main.some(x => movement(x.id).arm)) return false;
+    return main.some(x => primaryLift(x) &&
+      x.movementPattern === (role === '이두' ? '당기기' : '밀기'));
+  };
   const taken = new Set<string>();
   const bySlot = new Map<SlotKey, T[]>(specs.map((s) => [s.slot, []]));
   /* 본운동 후보를 순서까지 정한 채로 들고 있는다 — 남는 시간을 여기서 더 쓴다 */
@@ -2078,7 +2114,17 @@ export function pickForTheme<T extends ThemedExercise>({
      * 지금 그 거르개를 그대로 두면, '매우 낮음' 회복 운동이 어느 구간에도
      * 못 들어가 영영 안 나온다.
      */
-    let pool = ordered.filter((ex) => fitsSlot(ex, spec) && eligible(ex));
+    // 측면 어깨는 밀기의 유일한 고립 보조 예외다. 팔 운동은 별도로 선정한다.
+    const lateral = (ex: T) => upperStrength && spec.slot === 'main' &&
+      focus !== 'upperPull' && dailyRole(ex.id)?.slot === '측면 어깨';
+    let pool = ordered.filter((ex) => (fitsSlot(ex, spec) || lateral(ex)) && eligible(ex));
+    if (dailySplit && spec.slot === 'main') {
+      pool = pool.filter(ex =>
+        !movement(ex.id).arm &&
+        (goalName !== '근력 향상' || ex.category !== '파워') &&
+        (lateral(ex) || !spec.strengthPatterns || (ex.movementPattern != null && spec.strengthPatterns.includes(ex.movementPattern)))
+      );
+    }
 
     /*
      * 이 구간에서 이 운동이 걸리는 시간.
@@ -2258,11 +2304,29 @@ export function pickForTheme<T extends ThemedExercise>({
       chosen.filter((ex) => !isPower(ex)).length < goalMix.minStrength;
     const mixAllows = (ex: T) => !(isPower(ex) && powerFull());
 
-    const remaining = pool.filter((ex) => !taken.has(ex.id));
+    const primary = bySlot.get('main') ?? [];
+    const structured = dailySplit && spec.slot === 'core';
+    if (structured && (!primary.length || minutes < 60)) spec.maxCount = 1;
+    if (structured && extension && coreDose === 'extra') {
+      pool.sort((a, b) => corePriority(a) - corePriority(b));
+    } else if (structured && longDay) {
+      // 첫 동작은 안정화를 우선하되, 다른 역할은 개인별 선호와 최근 기록의 순서를 유지한다.
+      const first = pool.find(x => corePriority(x) <= 1 && coreAllowed(x, chosen, primary, focus));
+      if (first) pool = [first, ...pool.filter(x => x !== first)];
+    }
+    const mainFree = (ex: T) =>
+      !dailyTaken(ex.id, taken) &&
+      (!lateral(ex) || chosen.some(x => primaryLift(x) && x.movementPattern === '밀기')) &&
+      (chosen.length === 0 || !!dailyRole(ex.id));
+    const available = (ex: T) => !taken.has(ex.id) &&
+      (!dailySplit || spec.slot !== 'main' || mainFree(ex)) &&
+      (!structured || coreAllowed(ex, chosen, primary, focus)) &&
+      (!structured || chosen.length < 2 || totalUsed + costOf(ex) <= minutes);
+    const remaining = pool.filter(available);
     while (chosen.length < spec.maxCount) {
-      const free = (ex: T) => !taken.has(ex.id);
+      const free = available;
       const canTake = (ex: T) =>
-        free(ex) && fits(costOf(ex)) && mixAllows(ex) && !onceTaken(ex, usedPatterns);
+        free(ex) && fits(costOf(ex)) && mixAllows(ex) && (lateral(ex) || !onceTaken(ex, usedPatterns));
       /*
        * 시간 안에 드는 것 중에서 계열이 안 겹치는 것 → 시간 안에 드는 것 →
        * (구간이 비었을 때만) 시간을 넘겨서라도 하나.
@@ -2285,7 +2349,46 @@ export function pickForTheme<T extends ThemedExercise>({
             undefined
           );
 
-      const next =
+      if (structured && chosen.length > 0 && !primary.some(x =>
+        x.category.endsWith('스트렝스') || (goalName === '파워 향상' && x.category === '파워')
+      )) break;
+      const compound = chosen.filter(primaryLift);
+      const paired = focus !== 'upperPull' && focus !== 'upperPush';
+      // 먼저 양 방향 주 운동을 확보한다. 한 방향만 가능한 날에도 고립 운동으로 본운동을 대신하지 않는다.
+      const priority = () => {
+        if (!dailySplit || spec.slot !== 'main' || goalName !== '근력 향상') return;
+        const lifts = remaining.filter(x => primaryLift(x) && canTake(x));
+        const firstOf = (...slots: string[]) =>
+          lifts.find(x => slots.includes(dailyRole(x.id)?.slot ?? ''));
+        if (!upperStrength) {
+          if (!compound.length) return lifts[0];
+          return firstOf('스쿼트', '힌지') ?? lifts[0];
+        }
+        if (!compound.length) {
+          // 핀·최근 이력 순서를 유지하며 벤치 또는 플로어 프레스를 가슴 중심으로 삼는다.
+          if (focus === 'upperPush') {
+            const chest = lifts.filter(x => dailyRole(x.id)?.slot === '수평 밀기');
+            return chest.find(x => movement(x.id).family === '평벤치') ??
+              chest.find(x => movement(x.id).family === '플랫 덤벨 프레스') ??
+              chest[0] ?? lifts[0];
+          }
+          return lifts[0];
+        }
+        const opposite = paired && lifts.find(x => !clashes(x));
+        if (opposite) return opposite;
+        const distinct = focus === 'upperPush'
+          ? lifts.find(x => movement(x.id).family === '수직 프레스') ??
+            firstOf('대각선 밀기', '수직 밀기') ?? firstOf('경사 밀기')
+          : focus === 'upperPull'
+            ? firstOf('수평 당기기', '수직 당기기') ?? firstOf('대각선 당기기')
+            : lifts.find(x => movement(x.id).direction &&
+                !compound.some(y => movement(x.id).direction === movement(y.id).direction));
+        if (compound.length === 1 && distinct) return distinct;
+        const arm = armPool.find(x => free(x) && fits(costOf(x)) && armFits(x, chosen));
+        if (arm) return arm;
+        return distinct ?? lifts[0];
+      };
+      const next = priority() ??
         /*
          * 스트렝스가 모자란 동안에는 스트렝스부터 본다. 파워 향상 날에도
          * 무게 드는 운동 하나는 이렇게 확보된다.
@@ -2310,7 +2413,7 @@ export function pickForTheme<T extends ThemedExercise>({
         (chosen.length === 0 && !spec.optional
           ? (cheapest((ex) => free(ex) && mixAllows(ex) && !clashes(ex)) ??
             cheapest((ex) => free(ex) && mixAllows(ex)) ??
-            cheapest(free))
+            (dailySplit ? undefined : cheapest(free)))
           : undefined);
       if (next == null) break;
       chosen.push(next);
@@ -2324,15 +2427,9 @@ export function pickForTheme<T extends ThemedExercise>({
     }
 
     /*
-     * 본운동에 넣을 것이 하나도 없으면 다른 운동으로라도 채운다.
-     * 그리고 그 사실을 적어둔다 — 조용히 빈약해지는 것이 최악이다.
-     *
-     * 2026-10-11 (P1 '대비책 상한') 부터 두 개까지만 채운다(FALLBACK_MAX_COUNT). 예전에는 구간 상한(여덟)까지 채워,
-     * 상체 후보가 없는 날이 사실상 하체 날이 됐다. 날 자체는 이제 daily-plan.ts 가 steerFromEmptyMain 으로 먼저
-     * 바꾸므로 여기까지 오는 날은 사용자가 부위를 좁힌 날, 그리고 보조 날에 코어 후보가 없는 날이다 — 고른 뜻을
-     * 지키고(또는 보조 날을 보조 날로 두고) 알림만 남긴다.
+     * 근력·파워 일정은 대체 동작으로 목표를 바꾸지 않는다. 보조일의 기존 대비책만 유지한다.
      */
-    if (chosen.length === 0 && spec.slot === 'main') {
+    if (!dailySplit && chosen.length === 0 && spec.slot === 'main') {
       const label = SLOT_LABELS[spec.slot].label;
       const cap = Math.min(spec.maxCount, FALLBACK_MAX_COUNT);
       for (const ex of ordered) {
@@ -2343,7 +2440,7 @@ export function pickForTheme<T extends ThemedExercise>({
          * 빈자리로 쿼드 T 같은 암케어가 들어왔다.
          */
         if (
-          taken.has(ex.id) ||
+          !available(ex) ||
           ex.category === '모빌리티' ||
           ex.category === '암케어'
         ) {
@@ -2411,7 +2508,8 @@ export function pickForTheme<T extends ThemedExercise>({
         .filter((p): p is string => !!p)
     );
     while (mainPicks.length < mainSpec.maxCount) {
-      const room = minutes + totalSlack(minutes) - totalUsed;
+      const slack = coreDose === 'extra' && (bySlot.get('core')?.length ?? 0) >= 3 ? 0 : totalSlack(minutes);
+      const room = minutes + slack - totalUsed;
       /*
        * 남은 시간을 채울 때도 목표의 파워 상한을 지킨다 — 예전에는 파워가 한 자리 14분 남짓이라 남는 틈에 안 들어갔는데,
        * 짧은 파워(10초 버티기 · 2026-10-09 '스플릿 스탠스 발목 아이소메트릭 프레스')가 생기자 근력 향상 날에 끼어들었다.
@@ -2423,17 +2521,27 @@ export function pickForTheme<T extends ThemedExercise>({
       const free = pool.filter(
         (ex) =>
           !taken.has(ex.id) &&
+          !(dailySplit && (dailyTaken(ex.id, taken) || !dailyRole(ex.id))) &&
+          (dailyRole(ex.id)?.slot !== '측면 어깨' ||
+            mainPicks.some(x => primaryLift(x) && x.movementPattern === '밀기')) &&
+          !(dailySplit && ex.category === '파워' && ex.movementPattern === '회전' &&
+            !coreAllowedPower(bySlot.get('core') ?? [])) &&
           estimateMinutes(ex) <= room &&
           !(powerCapped && ex.category === '파워')
       );
-      if (free.length === 0) break;
-      const next =
+
+      // 코어를 확보한 뒤 남은 시간에도 같은 팔·부위·중복 조건을 적용한다.
+      const arm = mainSpec.slot === 'main'
+        ? armPool.find(x => !dailyTaken(x.id, taken) &&
+            estimateMinutes(x) <= room && armFits(x, mainPicks))
+        : undefined;
+      const next = arm ??
         free.find(
           (ex) =>
             ex.category === '파워' ||
             ex.movementPattern == null ||
             !usedPatterns.has(ex.movementPattern)
-        ) ?? free.find((ex) => !onceTaken(ex, usedPatterns));
+        ) ?? free.find((ex) => dailyRole(ex.id)?.slot === '측면 어깨' || !onceTaken(ex, usedPatterns));
       if (next == null) break;
       mainPicks.push(next);
       taken.add(next.id);
@@ -2441,6 +2549,20 @@ export function pickForTheme<T extends ThemedExercise>({
       if (next.movementPattern && next.category !== '파워') {
         usedPatterns.add(next.movementPattern);
       }
+    }
+  }
+
+  // 60분은 이미 정한 주운동을 빼지 않고, 남은 시간 안에서만 두 번째 역할을 허용한다.
+  const core = bySlot.get('core');
+  if (dailySplit && coreDose === 'normal' && minutes === 60 && core?.length === 1 &&
+      mainPicks.some(x => x.category.endsWith('스트렝스'))) {
+    const extra = topUpPool.get('core')?.find(x =>
+      !taken.has(x.id) && coreAllowed(x, core, mainPicks, focus) && totalUsed + estimateMinutes(x) <= minutes
+    );
+    if (extra) {
+      core.push(extra);
+      totalUsed += estimateMinutes(extra);
+      taken.add(extra.id);
     }
   }
 

@@ -1,23 +1,13 @@
 import { intensityLevel, isPrehab } from '@/lib/exercise-meta';
 import { TRAINING_GOAL_NAMES } from '@/lib/report/personalize';
+import { dailyRole } from '@/lib/report/daily-roles';
 
 /**
- * 목표에 맞춘 횟수 — 2026-10-03 사용자 결정("목표별로 그에 맞는 걸 달성하기 위한 적당한 횟수", 화면에는 숫자 하나).
- *
- * 라이브러리의 세트 · 횟수는 운동마다 하나다. 처음 채울 때 파워는 5회, 나머지는 모두 10회로 넣었다
- * (scripts/prescription-rules.mjs) — 강도가 '매우 높음'인 운동도 10회라, 근력 향상을 골라도 근육 키우는
- * 쪽 횟수가 나왔다. 그래서 일정에 담을 때 목표를 보고 바꾼다. 라이브러리 값은 그대로 둔다.
- *
- * 근거는 흔히 쓰는 저항 훈련 지침(NSCA)이다 — 근력 2~6회, 근비대 6~12회, 근지구력 12회 이상, 파워 1~5회.
- *
- *   근력 향상  무거운 운동(강도 '높음' 이상) 4세트 × 5회, '중간'은 8회
- *   파워 향상  무거운 운동 3세트 × 4회 — 파워 운동에 힘을 남긴다. '중간'은 6회. 파워 운동은 그대로(3세트 × 5회)
- *   컨디셔닝   무게 드는 운동이 안 나오는 날이다. 코어 · 보강(횟수로 하는 것)을 15회
- *
- * 강도 '낮음' 이하의 근력 운동, 버티기(초로 하는 운동), 아직 세트 · 횟수를 안 채운 운동은 그대로다.
- * 가벼운 운동을 5회만 하는 것은 뜻이 없다. 암케어 · 가동성도 그대로다.
+ * 일일 처방. 세트·횟수·휴식은 후보의 시간 계산부터 운동 시작 시 저장까지 같은 값으로 쓴다.
+ * 근력 본운동은 고강도 4×5, 중강도 8회. 파워 날의 보조 근력은 3×4 또는 2×6.
+ * 폭발 동작, 팔·하체 보조, 복합 보조는 아래에서 분리한다. 초 단위·암케어·가동성은 보존.
+ * 숫자는 싱커의 운영 초기값이며 라이브러리 원본과 프로그램 처방은 변경하지 않는다.
  */
-
 const STRENGTH_CATEGORIES = ['하체 스트렝스', '상체 스트렝스'];
 /* 보강(하체 스트렝스의 계열 '보강' — isPrehab)도 여기 든다. 2026-12-09 전에는 '회복 및 보강' 카테고리였다 */
 const SUPPORT_CATEGORIES = ['코어'];
@@ -25,9 +15,9 @@ const SUPPORT_CATEGORIES = ['코어'];
 type GoalReps = {
   /** 강도 '높음' 이상인 근력 운동 */
   heavy?: { sets: number; reps: number };
-  /** 강도 '중간'인 근력 운동 — 세트는 그대로 */
+  /** 강도 '중간'인 근력 본운동 */
   moderate?: { reps: number };
-  /** 코어 · 보강 — 세트는 그대로 */
+  /** 횟수로 하는 코어 */
   support?: { reps: number };
 };
 
@@ -46,6 +36,10 @@ for (const name of Object.keys(GOAL_REPS)) {
 
 /* 세트 · 횟수가 없는 모양(일정을 짤 때 거르는 후보)도 받는다 — 그때는 그대로 돌려준다 */
 type Prescribed = {
+  id?: string;
+  holdSeconds?: number | null;
+  restSeconds?: number | null;
+  perSide?: boolean;
   category: string;
   intensity: string;
   movementPattern?: string | null;
@@ -68,19 +62,83 @@ export function goalPrescription<T extends Prescribed>(
   goalName: string | null | undefined
 ): T {
   const spec = goalName ? GOAL_REPS[goalName] : undefined;
-  if (!spec || ex.reps == null) return ex;
+  if (
+    !spec ||
+    ex.reps == null ||
+    ex.reps <= 0 ||
+    !ex.sets ||
+    ex.sets < 1 ||
+    ex.holdSeconds
+  )
+    return ex;
+  const role = dailyRole(ex.id)?.role;
+  const level = intensityLevel(ex.intensity);
+  const power = goalName === '파워 향상';
+  // 긴 휴식이 지정된 종목은 줄이지 않는다. 편측 파워는 양쪽 수행량을 고려한다.
+  const rest = (min: number) => Math.max(ex.restSeconds ?? 0, min);
+  if (
+    role === '파워' &&
+    (power || (spec.heavy && STRENGTH_CATEGORIES.includes(ex.category)))
+  ) {
+    const intense = level >= 4;
+    return {
+      ...ex,
+      sets: Math.min(3, ex.sets),
+      reps: Math.min(ex.reps, intense || ex.perSide ? 3 : 4),
+      restSeconds: rest(intense ? 180 : 120),
+    };
+  }
 
   const prehab = isPrehab(ex);
   if (STRENGTH_CATEGORIES.includes(ex.category) && !prehab) {
-    const level = intensityLevel(ex.intensity);
-    if (level >= 4 && spec.heavy) {
-      return { ...ex, sets: spec.heavy.sets, reps: spec.heavy.reps };
+    if (spec.heavy && role === '복합 보조') {
+      return {
+        ...ex,
+        sets: Math.min(3, ex.sets),
+        reps: power ? 6 : 8,
+        restSeconds: rest(120),
+      };
     }
-    if (level === 3 && spec.moderate) return { ...ex, reps: spec.moderate.reps };
+    if (spec.heavy && role && role !== '근력 본운동') {
+      if (role === '등척성 보조' || level < 3) return ex;
+      if (level >= 4)
+        return {
+          ...ex,
+          sets: Math.min(2, ex.sets),
+          reps: Math.min(5, ex.reps),
+          restSeconds: rest(180),
+        };
+      // 보조 운동을 고중량 본운동의 4×5로 올리지 않는다.
+      const isolated = role === '팔 보조' || role === '고립 보조';
+      // 중간 강도 하체 보조는 원래 3세트인 종목까지 일괄 감량하지 않는다.
+      const lowerSupport = role === '하체 보조' && !power;
+      return {
+        ...ex,
+        sets: Math.min(lowerSupport ? 3 : 2, ex.sets),
+        reps: Math.min(ex.reps, isolated || lowerSupport ? 10 : 12),
+        restSeconds: rest(isolated ? 75 : 90),
+      };
+    }
+    if (level >= 4 && spec.heavy) {
+      return { ...ex, ...spec.heavy, restSeconds: rest(180) };
+    }
+    if (level === 3 && spec.moderate) {
+      return {
+        ...ex,
+        sets: Math.min(power ? 2 : 3, ex.sets),
+        reps: spec.moderate.reps,
+        restSeconds: rest(120),
+      };
+    }
     return ex;
   }
-  if ((prehab || SUPPORT_CATEGORIES.includes(ex.category)) && spec.support) {
-    return { ...ex, reps: spec.support.reps };
+  if (!prehab && SUPPORT_CATEGORIES.includes(ex.category) && spec.support) {
+    // 회복용 보강은 원래 운동량을 지키고 편측 코어를 양쪽 15회씩으로 늘리지 않는다.
+    return {
+      ...ex,
+      reps: ex.perSide ? Math.min(10, ex.reps) : spec.support.reps,
+      restSeconds: rest(60),
+    };
   }
   return ex;
 }

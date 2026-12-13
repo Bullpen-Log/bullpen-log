@@ -1,3 +1,5 @@
+import { dailyRole } from '@/lib/report/daily-roles';
+import { movement } from '@/lib/report/daily-movements';
 import {
   INTENSITY_CAP,
   intensityLevel,
@@ -33,6 +35,7 @@ import type { SlotKey } from '@/lib/report/theme';
 
 /** 차례를 정하는 데 보는 것 — 라이브러리 운동이면 다 있다 */
 export type OrderableExercise = {
+  id?: string;
   category: string;
   intensity: string;
   movementPattern?: string | null;
@@ -57,24 +60,29 @@ const WORK_MIN_LEVEL = INTENSITY_CAP.MODERATE;
  * 본운동 안의 묶음(작을수록 먼저).
  *   0 파워 — 점프 · 메디신볼 던지기
  *   1 본 운동 — 스트렝스 중 여러 관절을 쓰는 '중간' 이상(스쿼트 · 힌지 · 밀기 · 당기기 · 런지 · 회전 · 운반)
- *   2 보조 — 한 근육(고립 · 카프) · 계열 없음 · 가벼운 드릴 · 스트렝스가 아닌 운동
- *
- * 스트렝스가 아닌 운동이 본운동에 오는 것은 보조 데이(코어만이라 모두 2 — 강도로만 선다)이거나, 하체 · 상체 날에
- * 코어 · 스트레칭을 직접 더한 때다(slotForTheme 은 목표와 상관없는 기본 구성을 봐서 하체 · 상체 날의 코어 · 스트레칭을 본운동에 둔다) — 그때는 스트렝스 운동을 다 한 뒤에 온다.
+ *   2 복합 보조 — 클로즈그립 벤치프레스와 낮은 강도의 여러 관절 드릴
+ *   3 그 밖의 보조 운동
+ *   4 고립 운동 — 이두·삼두 포함
+ *   5 사용자가 본운동에 직접 더한 코어·모빌리티 등
  */
 function mainGroup(ex: OrderableExercise): number {
-  if (ex.category === '파워') return 0;
+  const role = dailyRole(ex.id)?.role;
+  if (ex.category === '파워' || role === '파워') return 0;
+  if (role === '안정성 보조' || role === '등척성 보조' || role === '당기기 보조') return 2;
+  const profile = movement(ex.id);
+  if (profile.compoundArm) return 2;
+  if (!ex.category.endsWith('스트렝스')) return 5;
+  if (profile.arm || ex.movementPattern === '고립') return 4;
   const multiJoint =
     isPattern(BILATERAL_PATTERNS, ex.movementPattern) ||
     isPattern(UNILATERAL_PATTERNS, ex.movementPattern);
   if (
-    ex.category.endsWith('스트렝스') &&
     multiJoint &&
     intensityLevel(ex.intensity) >= WORK_MIN_LEVEL
   ) {
     return 1;
   }
-  return 2;
+  return multiJoint ? 2 : 3;
 }
 
 /** 같은 강도의 본 운동끼리 — 양발 · 양팔(0)이 한쪽씩(1)보다 먼저 */
@@ -116,6 +124,9 @@ export function orderWithinSlot<T>(
       item,
       i,
       group: mainGroup(ex),
+      seat: dailyRole(ex.id)?.slot,
+      family: movement(ex.id).family,
+      technical: movement(ex.id).technical ? 1 : 0,
       side: sideRank(ex),
       level: intensityLevel(ex.intensity),
     };
@@ -124,11 +135,28 @@ export function orderWithinSlot<T>(
     if (warming) return a.level - b.level || a.i - b.i;
     if (slot === 'main') {
       if (a.group !== b.group) return a.group - b.group;
-      if (a.group === 0) return a.level - b.level || a.i - b.i;
+      if (a.group === 0) return a.level - b.level || b.technical - a.technical || a.i - b.i;
+      if (a.group === 4 && a.seat !== b.seat) {
+        if (a.seat === '측면 어깨') return -1;
+        if (b.seat === '측면 어깨') return 1;
+      }
       return b.level - a.level || (a.group === 1 ? a.side - b.side : 0) || a.i - b.i;
     }
     return b.level - a.level || a.i - b.i;
   });
+  // 가슴 우선. 같은 벤치에서 이어 할 두 종목을 하나의 묶음으로 이동한다.
+  // 이미 정렬된 목록에 다시 적용해도 결과가 달라지지 않아야 한다.
+  if (slot === 'main') {
+    const flat = ranked.find(x => x.family === '평벤치' && x.group === 1);
+    const incline = ranked.find(x => x.seat === '경사 밀기' && x.group === 1);
+    if (flat && incline) {
+      const first = ranked.findIndex(x => x === flat || x === incline ||
+        (x.group === 1 && (x.seat === '수직 밀기' || x.seat === '대각선 밀기')));
+      const rest = ranked.filter(x => x !== flat && x !== incline);
+      rest.splice(first, 0, flat, incline);
+      return rest.map(r => r.item);
+    }
+  }
   return ranked.map((r) => r.item);
 }
 

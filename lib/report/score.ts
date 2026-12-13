@@ -67,6 +67,7 @@ import {
   type MOVEMENT_PATTERNS,
 } from '@/lib/exercise-meta';
 import type { ReportFacts } from '@/lib/report/facts';
+import { fatigueGroups } from '@/lib/report/fatigue-groups';
 import { tiredPartOf } from '@/lib/report/recovery';
 import {
   checkinPartLabel,
@@ -460,7 +461,7 @@ export function scoreOf(ex: ScorableExercise, ctx: ScoreContext): ExerciseScore 
 
   /* tired — 주 부위가 덜 회복됐는데 무게가 실리는 운동. 푸는 운동 · 가벼운 운동은 그대로 둔다(덜 회복된 날 오히려 좋다) */
   if (ctx.recovery && loads) {
-    const tired = tiredPartOf(ex.bodyParts, ctx.recovery);
+    const tired = tiredPartOf(fatigueGroups(ex.id), ctx.recovery);
     if (tired) {
       parts.tired = SCORE_POINTS.tired;
       detail.tired = tired;
