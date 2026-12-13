@@ -147,8 +147,9 @@ export function NumberPad({
 }
 
 /**
- * '몇 개 더 할 수 있었나요?'(설계 §13-7) — 0 = 더는 못 함, 4+ = 넉넉. 건너뛰기도 있다.
- * 다음 무게 추천에 쓴다(lib/program/next-weight.ts — 목표보다 하나라도 더 남으면 올린다).
+ * '몇 개 더 할 수 있었나요?'(설계 §13-7) — 0 = 더는 못 함, 4+ = 넉넉. 다음 무게 추천에 쓴다(lib/program/next-weight.ts — 목표보다 하나라도 더 남으면 올린다).
+ * 그 세트 줄 바로 밑에 작게 묻는다(2026-12-13 김민 — 아래 판을 물음으로 갈아 끼우면 세트 추가 뒤 기록 단추 · 숫자판이 숨어 헷갈렸다).
+ * 안 답해도 된다 — 안 답한 것은 마치기 창이 모아 묻는다.
  */
 export function RirQuestion({
   setNo,
@@ -158,39 +159,29 @@ export function RirQuestion({
 }: {
   setNo: number;
   reserve: number | null;
-  onAnswer: (n: number | null) => void;
+  onAnswer: (n: number) => void;
   c: Palette;
 }) {
-  const options = [
-    { n: 0, label: '0', hint: '더는 못 함' },
-    { n: 1, label: '1', hint: '' },
-    { n: 2, label: '2', hint: '' },
-    { n: 3, label: '3', hint: '' },
-    { n: 4, label: '4+', hint: '넉넉' },
-  ];
   return (
     <View style={{ gap: 8 }}>
-      <Text style={[s.rirTitle, { color: c.ink }]}>{setNo}세트, 몇 개 더 할 수 있었나요?</Text>
-      {reserve != null ? (
-        <Text style={[s.small, s.center, { color: c.muted }]}>목표는 {reserve}개 남기기예요. 다음 무게에 써요.</Text>
-      ) : null}
+      <Text style={[s.small, { color: c.muted }]}>
+        <Text style={{ color: c.ink, fontWeight: '700' }}>몇 개 더 할 수 있었나요?</Text>
+        {reserve != null ? `  목표 ${reserve}개` : ''}
+      </Text>
       <View style={s.rirRow}>
-        {options.map((o) => (
+        {[0, 1, 2, 3, 4].map((n) => (
           <Pressable
-            key={o.n}
-            onPress={() => onAnswer(o.n)}
+            key={n}
+            onPress={() => onAnswer(n)}
+            hitSlop={{ top: 2, bottom: 2 }}
             accessibilityRole="button"
-            accessibilityLabel={o.hint ? `${o.label}개, ${o.hint}` : `${o.label}개`}
+            accessibilityLabel={`${setNo}세트, ${n === 0 ? '더는 못 함' : n === 4 ? '4개 이상 더 할 수 있었음' : `${n}개 더 할 수 있었음`}`}
             style={({ pressed }) => [s.rirKey, { backgroundColor: pressed ? c.skyTint : c.chip }]}
           >
-            <Text style={[s.rirNum, { color: c.ink }]}>{o.label}</Text>
-            <Text style={[s.tiny, { color: c.muted }]}>{o.hint}</Text>
+            <Text style={[s.rirNum, { color: c.ink }]}>{n === 4 ? '4+' : n}</Text>
           </Pressable>
         ))}
       </View>
-      <Press onPress={() => onAnswer(null)} accessibilityRole="button" style={s.skip}>
-        <Text style={[s.bodyBold, { color: c.muted }]}>건너뛰기</Text>
-      </Press>
     </View>
   );
 }
@@ -791,11 +782,9 @@ const s = StyleSheet.create({
   pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   key: { width: '31.9%', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   keyText: { fontSize: 22, fontWeight: '400' },
-  rirTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
   rirRow: { flexDirection: 'row', gap: 6 },
-  rirKey: { flex: 1, minHeight: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  rirNum: { fontSize: 20, fontWeight: '700' },
-  skip: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  rirKey: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rirNum: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
   noteAdd: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   noteBox: { ...SURFACE.inset, marginTop: 12, borderWidth: 1 },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },

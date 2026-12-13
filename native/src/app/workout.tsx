@@ -1237,11 +1237,11 @@ function Run({
     void flush();
   };
 
-  /** '몇 개 더?' 답 — 그 세트를 같은 번호로 다시 담아 붙인다. 건너뛰면 묻기만 닫는다(안 답한 것은 마치기 창이 모아 보인다) */
-  const answerRir = (n: number | null) => {
+  /** '몇 개 더?' 답 — 그 세트를 같은 번호로 다시 담아 붙인다(안 답한 것은 마치기 창이 모아 보인다) */
+  const answerRir = (n: number) => {
     const q = askRir;
     setAskRir(null);
-    if (!q || n == null) return;
+    if (!q) return;
     answerRirFor(q.exerciseId, q.setNo, n);
   };
   /** 같은 세트(판 · 운동 · 번호)를 무게 · 횟수 · 시각 그대로 '몇 개 더?'만 붙여 다시 담는다 — 0 도 답이다(null 은 미응답) */
@@ -2044,6 +2044,8 @@ function Run({
               const pt = p ? prevShort(i) : null;
               const chip = kind === 'now' && !noInput && !!pt && !!p;
               const removable = kind === 'now' ? live && planned != null && i >= planned && (added.get(ex.id) ?? 0) > 0 : kind === 'next' && !!row.r?.added;
+              /* '몇 개 더?' — 그 세트 줄 바로 밑에 묻는다. 아래 단추 · 쉬는 시계 · 숫자판은 그대로라 세트 추가 · 다음 운동을 막지 않는다 */
+              const asking = kind === 'done' && live && !!x && askRir?.exerciseId === ex.id && askRir.setNo === x.setNo;
               const cellLook = (on: boolean) =>
                 kind === 'done' && !fixingThis
                   ? { borderWidth: 1, borderColor: doneFill, backgroundColor: doneFill }
@@ -2057,7 +2059,7 @@ function Run({
                     <View style={s.rail}>
                       <View style={[s.railHalf, { backgroundColor: i === 0 || rowCount < 2 ? 'transparent' : c.line }]} />
                       <SetBadge kind={kind} n={i + 1} lit={lit} label={kind === 'done' ? `${i + 1}세트 끝냄` : undefined} c={c} />
-                      <View style={[s.railHalf, { backgroundColor: i === rowCount - 1 || rowCount < 2 ? 'transparent' : c.line }]} />
+                      <View style={[s.railHalf, { backgroundColor: i === rowCount - 1 && planned == null ? 'transparent' : c.line }]} />
                     </View>
                     {noInput ? (
                       <SetCell key="one" look={cellLook(false)} tall={false}>
@@ -2144,8 +2146,8 @@ function Run({
                       ) : null}
                     </View>
                   </View>
-                  <Collapse open={chip || doneExtras}>
-                    {i < rowCount - 1 ? <View pointerEvents="none" style={[s.railLine, { backgroundColor: c.line }]} /> : null}
+                  <Collapse open={chip || doneExtras || asking}>
+                    {i < rowCount - 1 || planned != null ? <View pointerEvents="none" style={[s.railLine, { backgroundColor: c.line }]} /> : null}
                     {chip && p && pt ? (
                       /* 지난번 같은 세트 — 누르면 그 값 그대로(Hevy 의 PREVIOUS 처럼) */
                       <View style={s.extras}>
@@ -2204,6 +2206,11 @@ function Run({
                         ) : null}
                       </>
                     ) : null}
+                    {asking && x ? (
+                      <View style={s.rirAsk}>
+                        <RirQuestion setNo={x.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={answerRir} c={c} />
+                      </View>
+                    ) : null}
                   </Collapse>
                 </View>
               );
@@ -2211,10 +2218,13 @@ function Run({
             </LayoutAnimationConfig>
             {planned != null ? (
               <Press onPress={addSet} accessibilityRole="button" style={s.addRow}>
+                {/* 세트 줄과 같은 번호 칸 — 위 반쪽 세로 줄이 마지막 세트에서 + 까지 잇고, + 는 글자와 같은 높이 가운데(예전엔 칸 위에 붙어 17pt 떠 보였다) */}
                 <View style={s.rail}>
+                  <View style={[s.railHalf, { backgroundColor: rowCount > 0 ? c.line : 'transparent' }]} />
                   <View style={[s.setNo, { borderWidth: 1.5, borderColor: c.link, borderStyle: 'dashed' }]}>
                     <Icon name="plus" size={15} color={c.link} strokeWidth={2.6} />
                   </View>
+                  <View style={s.railHalf} />
                 </View>
                 <Text style={[s.bodyBold, { color: c.link }]}>세트 추가</Text>
               </Press>
@@ -2244,12 +2254,8 @@ function Run({
               </Animated.Text>
             ) : null}
 
-            {askRir && askRir.exerciseId === ex.id && editIndex < 0 ? (
-              <Animated.View entering={FadeIn.duration(220)}>
-                <RirQuestion setNo={askRir.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={answerRir} c={c} />
-              </Animated.View>
-            ) : (
-              <>
+            {/* '몇 개 더?'는 세트 줄 밑에서 묻는다 — 예전엔 이 판 전체를 물음으로 갈아 끼워 세트 추가 뒤 기록 · 숫자판 · 쉬는 시계가 숨었다 */}
+            <>
                 {editIndex >= 0 && editingExcludedKg != null ? (
                   <Text style={[s.small, s.center, { color: c.link }]}>기록된 무게({formatWeight(editingExcludedKg, wUnit)})는 이 운동에서 쓰지 않아 고치면 빠져요</Text>
                 ) : null}
@@ -2398,8 +2404,7 @@ function Run({
                   {/* 고치는 동안에도 코치 칸을 둔다 — 칸이 빠지면 버튼이 제자리로 돌아가 ✕ 를 덮었다(2026-12-08 점검) */}
                   <DockRowSlot left={barSide} right={barSide} minRow={220} />
                 </View>
-              </>
-            )}
+            </>
           </View>
         ) : null}
       </KeyboardAvoidingView>
@@ -2622,9 +2627,10 @@ const s = StyleSheet.create({
   unit: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
   endBtn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
   extras: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingLeft: 56, paddingRight: 48, marginTop: -2, paddingBottom: 6 },
+  rirAsk: { paddingLeft: 56, paddingRight: 16, paddingTop: 2, paddingBottom: 10 },
   prevChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15 },
   prevText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingLeft: 14, paddingRight: 16 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingLeft: 14, paddingRight: 16, paddingVertical: 6 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
   badgeIcon: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   padHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
