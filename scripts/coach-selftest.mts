@@ -6,7 +6,6 @@
 import { buildFacts, type CheckinLike } from '@/lib/report/facts';
 import { dayKindOf } from '@/lib/engine/microcycle';
 import { PROGRAMS, REQUIRED_EQUIPMENT, BASICS_REQUIRED_EQUIPMENT } from '@/lib/program/program';
-import { STRENGTH_PER_WEEK } from '@/lib/armcare/routine';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { slotStateOf, startsOf } from '@/lib/coach/status';
 import { applyAdjust, readAdjust, ADJUST_MINUTES } from '@/lib/coach/adjust';
@@ -326,7 +325,7 @@ for (const days of DAY_SETS)
             check('③ 쉬는 날 ≥ 1', w.some((s) => !s.items.some((x) => x.kind === 'train' || x.kind === 'program' || (x.kind === 'fixed' && x.what !== 'game'))), tag);
             check('③ 가능 요일 밖 운동 0', workouts(w).every((s) => days.includes(weekdayOf(s.date))), tag);
             const str = w.map((s, i) => (s.items.some((x) => x.kind === 'armcare' && x.mode === 'strength') ? i : -1)).filter((i) => i >= 0);
-            check('③ 강화 암케어 ≤ 주 3 · 잇지 않음 · 모두 제안', str.length <= STRENGTH_PER_WEEK && str.every((x, k) => k === 0 || x - str[k - 1] > 1) && w.every((s) => s.items.every((x) => x.kind !== 'armcare' || x.suggested)), tag);
+            check('③ 강화 암케어 ≤ 주 3 · 잇지 않음 · 모두 제안', str.length <= 3 && str.every((x, k) => k === 0 || x - str[k - 1] > 1) && w.every((s) => s.items.every((x) => x.kind !== 'armcare' || x.suggested)), tag);
             check('③ 메커니즘은 팔 쓴 날 · 등판 전날 · 다음 날 밖', w.every((s) => !s.items.some((x) => x.kind === 'mechanics') || (s.rank !== 'recovery' && s.rule !== 'outingTomorrow' && !s.reasons.includes('after-outing'))), tag);
             check('③ 성장기 큰 하체 0', !inp.youth || w.every((s) => !heavy(s)), tag);
             check('③ 칸 7 · 날짜 차례', w.length === 7 && w.every((s, i) => s.date === shiftDateKey(MON, i)), tag);

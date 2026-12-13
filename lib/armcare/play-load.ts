@@ -100,11 +100,13 @@ export async function loadArmcarePlay(
   if (!mine) {
     /* 아직 안 만들었거나 통증인 날 — 루틴 칸이 그 까닭을 보여 준다 */
     if (!data.routine || data.routine.off || data.decision.kind === 'rest') return { ok: false, to: ARMCARE_BACK };
+    // 단계를 넘은 루틴은 일부만 남겨도 세트·구성 비율이 맞지 않는다. 어제 링크도 오늘 상태를 적용한다.
+    if (!routineFits(data.routine, data.decision.kind) ||
+        (dateKey !== todayKey && (current.creation.kind === 'rest' || !routineFits(data.routine, current.creation.kind)))) {
+      return { ok: false, to: ARMCARE_BACK };
+    }
     title = `오늘의 ${ARMCARE_KIND_TEXT[data.routine.kind].label}`;
     picks = data.routine.items.map((it) => ({ exerciseId: it.exerciseId, sets: it.sets, pair: it.pair }));
-    if (!routineFits(data.routine, data.decision.kind)) {
-      notice = `몸 상태가 바뀌었어요. ${data.decision.reason}`;
-    }
   } else {
     if (!routine) return { ok: false, to: ARMCARE_BACK, missing: true };
     title = routine.name;

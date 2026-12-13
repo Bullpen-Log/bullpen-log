@@ -5,7 +5,7 @@ import { armcareGear, selectable, STRENGTH_GEAR, toggleGear } from '@/lib/armcar
 import { armcareWorkload } from '@/lib/armcare/workload';
 import { buildFacts } from '@/lib/report/facts';
 import { buildPitchPlan } from '@/lib/report/plan';
-import { armcareMinutes, buildArmcareRoutine, decideArmcare, tierIssue, type ArmcareCandidate, type ArmcareRoutine } from '@/lib/armcare/routine';
+import { armcareMinutes, buildArmcareRoutine, decideArmcare, tierIssue, type ArmcareCandidate, type ArmcareRoutine, type RecentStrength } from '@/lib/armcare/routine';
 
 assert.equal(minAppApiForAction('armcare.makeArmcareRoutine'), 9);
 assert.ok(APP_API_LEVEL >= minAppApiForAction('armcare.makeArmcareRoutine'));
@@ -41,7 +41,7 @@ assert.ok(tierIssue('recovery', [rest, strong]));
 assert.equal(tierIssue('recovery', [rest]), null);
 
 const day = '2026-12-13';
-function limit(condition: number, sessions: [number, number, number?][] = [], age = 22, shoulder = '정상') {
+function limit(condition: number, sessions: [number, number, number?][] = [], age = 22, shoulder = '정상', recentStrength?: RecentStrength, armFatigue: number | null = null) {
   const facts = buildFacts({
     nickname: '시험', age, heightCm: 180, today: new Date(day + 'T03:00:00Z'), memos: [],
     checkins: [{ date: day, condition, shoulder, elbow: '정상', wrist: '정상', lowerBack: '정상', lowerBody: '정상',
@@ -51,7 +51,7 @@ function limit(condition: number, sessions: [number, number, number?][] = [], ag
       sessionType: '캐치볼', maxVelocity: null, avgVelocity: null,
     })),
   });
-  return decideArmcare({ facts, plan: buildPitchPlan(facts), armFatigue: null });
+  return decideArmcare({ facts, plan: buildPitchPlan(facts), armFatigue, recentStrength });
 }
 for (let score = 1; score <= 10; score++) {
   const expected = score <= 3 ? 'recovery' : score === 4 ? 'light' : 'strength';
@@ -140,6 +140,18 @@ const limitedLight = buildArmcareRoutine({
 assert.equal(limitedLight.items.length, 9);
 assert.equal(limitedLight.items.filter((item) => sparse.some((ex) => ex.id === item.exerciseId && ex.armcareTier === '보통')).length, 5);
 assert.equal(new Set(limitedLight.items.map(i => i.area)).size, 8);
+// 팔꿈치 안쪽에 회복을 먼저 넣으면 보통 4·회복 4로 실패한다. 같은 부위 보통 후보로 5·3을 채울 수 있다.
+const limitedPool = muscles.map((m, i) => ({
+  ...([3, 5, 7].includes(i) ? rest : more), id: 'slot-' + i, targetMuscles: [m], reps: null, holdSeconds: 120,
+}));
+const alternatePool = [...limitedPool, { ...limitedPool[2], id: 'optional', armcareTier: '회복' }];
+const retryLight = buildArmcareRoutine({
+  decision: { kind: 'light', reason: '' }, facts, seed: day, candidates: alternatePool,
+});
+assert.equal(retryLight.items.length, 8);
+assert.equal(new Set(retryLight.items.map(it => it.area)).size, 8);
+assert.ok(retryLight.items.some(it => it.exerciseId === 'slot-2'));
+assert.equal(tierIssue('light', retryLight.items.map(it => alternatePool.find(e => e.id === it.exerciseId)!)), null);
 const active: ArmcareRoutine = {
   version: 2, kind: 'strength', reason: '', notes: [], estimatedMinutes: 10,
   items: [{ exerciseId: 's', area: 'shoulder-back', sets: 2 }],
@@ -159,7 +171,36 @@ assert.equal(armcareWorkload(day, [done({ ...strong, id: 'separate' })], active)
 const history = armcareWorkload(day, [
   done(strong, '2026-12-05'), done(strong, '2026-12-06'), done(strong, '2026-12-12'), done(strong, '2026-12-12'),
 ], null);
-assert.deepEqual(history.recent, { today: false, yesterday: true, last7: 2 });
+assert.deepEqual(history.recent, { today: false, yesterday: true, dayBeforeYesterday: false, last7: 1 });
+assert.equal(history.strengthDays, 1);
+assert.equal(history.recentWork.get('s'), 4); // 7일 전 기록은 후보 순서에만 남는다.
+const prior = ['2026-12-06', '2026-12-07', '2026-12-09', '2026-12-11'].map(d => done(strong, d));
+const fourth = armcareWorkload(day, [...prior, done(strong)], active);
+assert.equal(fourth.recent.last7, 3);
+assert.equal(fourth.strengthDays, 3);
+assert.equal(limit(7, [], 22, '정상', fourth.resume).kind, 'strength');
+assert.equal(limit(7, [], 22, '정상', fourth.recent).kind, 'recovery');
+const fullWeek = armcareWorkload(day, [...prior, done(strong, '2026-12-12')], null);
+assert.equal(fullWeek.recent.last7, 4);
+assert.equal(fullWeek.strengthDays, 4);
+const capped = limit(7, [], 22, '정상', fullWeek.recent);
+assert.ok(capped.kind === 'light' && capped.excludeStrength && capped.reason.includes('4번'));
+const consecutive = armcareWorkload(day, [done(strong, '2026-12-11'), done(strong, '2026-12-12')], null);
+for (const score of [7, 8, 9, 10]) {
+  assert.equal(limit(score, [], 22, '정상', history.recent).kind, 'strength');
+  const third = limit(score, [], 22, '정상', consecutive.recent);
+  assert.ok(third.kind === 'light' && third.excludeStrength);
+  assert.equal(limit(score, [], 22, '정상', { ...history.recent, last7: 3 }).kind, 'strength');
+  assert.equal(limit(score, [], 22, '정상', { ...history.recent, last7: 4 }).kind, 'light');
+}
+assert.equal(limit(6, [], 22, '정상', history.recent).kind, 'recovery');
+assert.equal(limit(7, [[35, 7]], 22, '정상', history.recent).kind, 'strength');
+assert.equal(limit(7, [[36, 7]], 22, '정상', history.recent).kind, 'recovery');
+assert.equal(limit(9, [[1, 8]], 22, '정상', history.recent).kind, 'recovery');
+assert.equal(limit(9, [], 22, '정상', history.recent, 4).kind, 'recovery');
+assert.equal(limit(9, [], 22, '통증', history.recent).kind, 'rest');
+assert.equal(limit(9, [], 22, '정상', { ...history.recent, today: true }).kind, 'recovery');
+assert.equal(limit(9, [[36, 7]], 22, '정상', consecutive.recent).kind, 'recovery');
 const separate = armcareWorkload(day, [
   done(strong, '2026-12-11'), done(strong, '2026-12-11'),
   { ...done(strong, '2026-12-10'), setsDone: null },
@@ -167,6 +208,7 @@ const separate = armcareWorkload(day, [
 ], null);
 assert.equal(separate.strengthDays, 2);
 assert.equal(separate.recent.last7, 3);
+assert.equal(limit(7, [], 22, '정상', separate.recent).kind, 'strength');
 assert.equal(separate.recentWork.get('s'), 2);
 const historyLoad = armcareWorkload(day, [
   { ...done(normal, '2026-12-11'), repsDone: 12, weightKg: 3 },

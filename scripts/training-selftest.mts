@@ -5616,7 +5616,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   );
   const calm = decide({ condition: 8, pitches: rested });
   check('일주일 넘게 안 던짐 → 강화', calm.kind === 'strength', calm.reason);
-  /* 강화는 7일에 3번까지 · 이틀 연속 안 함(2026-10-16 김민) — 나머지 날은 회복 */
+  /* 좋은 컨디션이면 이틀 연속 강화가 가능하고 주간 한도에 도달하면 보통까지 선택한다. */
   const withStrength = (yesterday: boolean, last7: number) => {
     const f = factsFor({ condition: 8, pitches: rested });
     return decideArmcare({
@@ -5628,19 +5628,19 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
   };
   const afterStrength = withStrength(true, 1);
   check(
-    '어제 강화 루틴 → 오늘은 회복',
-    afterStrength.kind === 'recovery' && afterStrength.reason === '어제 강화 루틴 → 회복 루틴',
+    '어제 강화 루틴 · 컨디션 8 → 오늘도 강화 가능',
+    afterStrength.kind === 'strength',
     afterStrength.reason
   );
-  const weekFull = withStrength(false, 3);
+  const weekFull = withStrength(false, 4);
   check(
-    '최근 7일 강화 3번 → 회복',
-    weekFull.kind === 'recovery' && weekFull.reason.includes('최근 7일 강화 3번'),
+    '최근 7일 강화 4번 → 보통까지',
+    weekFull.kind === 'light' && weekFull.reason.includes('최근 7일 강화 4번'),
     weekFull.reason
   );
   check(
-    '최근 7일 강화 2번 · 어제는 안 함 → 강화',
-    withStrength(false, 2).kind === 'strength'
+    '직전 6일 강화 3번 · 어제는 안 함 → 네 번째 강화 가능',
+    withStrength(false, 3).kind === 'strength'
   );
   check(
     '강화 횟수보다 몸 상태 까닭이 먼저 읽힌다',
@@ -5650,7 +5650,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
         facts: f,
         plan: buildPitchPlan(f),
         armFatigue: 4,
-        recentStrength: { yesterday: true, last7: 3 },
+        recentStrength: { yesterday: true, last7: 4 },
       });
       return d.kind === 'recovery' && d.reason.startsWith("팔 피로");
     })()

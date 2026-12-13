@@ -37,7 +37,9 @@ function recentWorkOf(rows: Completion[]) {
 export function armcareWorkload(today: string, rows: Completion[], active: ArmcareRoutine | null) {
   const carried = new Set(active?.carriedIds ?? []);
   const activeIds = new Set(active?.off ? [] : active?.items.filter((it) => !carried.has(it.exerciseId)).map((it) => it.exerciseId));
+  // 운동 순서에는 이전 7일 기록을 유지한다. 강화 한도는 오늘과 직전 6일만 센다.
   const from = shiftDateKey(today, -7);
+  const weekStart = shiftDateKey(today, -6);
   // 한 운동의 같은 날짜 기록을 한 번만 센다. 완료 체크만 있어도 노출일 제한은 유지한다.
   const unique = new Map<string, Completion>();
   for (const row of rows) {
@@ -51,6 +53,7 @@ export function armcareWorkload(today: string, rows: Completion[], active: Armca
   const setsToday = new Map<string, number>();
   let otherStrength = false;
   for (const { day, exerciseId, setsDone, exercise: ex } of unique.values()) {
+    if (day < weekStart) continue;
     if (day === today && setsDone != null) setsToday.set(exerciseId, setsDone);
     const armcare = ex.category === ARMCARE_CATEGORY;
     const strong = armcare
@@ -67,6 +70,7 @@ export function armcareWorkload(today: string, rows: Completion[], active: Armca
   const recent: RecentStrength = {
     today: days.has(today),
     yesterday: days.has(shiftDateKey(today, -1)),
+    dayBeforeYesterday: days.has(shiftDateKey(today, -2)),
     last7: days.size - Number(days.has(today)),
   };
   // 이어하기만 현재 목록의 완료분을 뺀다. 추가 생성과 내 루틴은 전체 수행량을 본다.

@@ -1,3 +1,10 @@
+## Sinker team — 2026-12-13 · Arm care QA follow-up (main only)
+
+- The daily plan now requires a new tier selection when the saved tier exceeds the current limit, including on deep links. Completed sets survive regeneration. A normal plan that misses the required majority gets a second pass with the same eligibility rules.
+- Generation and cancellation check the displayed plan revision. Generation rechecks check-ins, throws, workout preference and recent completions inside the write transaction. No schema change.
+- Manual arm care now permits back-to-back strength at condition 7+ when other checks pass. Manual selection allows up to four shoulder/arm load days in any seven-day window including today. Two consecutive days or four load days in the preceding six cap these users at normal without strength moves. Same-day load, symptoms, throwing, equipment and coach scheduling are unchanged.
+- Tested with synthetic accounts in PGlite and the 119-exercise fixture. Time rounding remains unchanged. Verify on device at the combined release. Hold TestFlight, app updates and the web deployment for the combined release.
+
 ## Sinker team — 2026-12-13 · Kim Min (Codex) · Arm care and feature cleanup
 
 - Arm care requires a chosen tier and equipment. App API 9 sends both. Older clients receive the update prompt on generation only. This is a main-only change. Hold TestFlight for the combined release. Coordinate the next web deployment with the API 9 app update because older clients cannot select equipment.

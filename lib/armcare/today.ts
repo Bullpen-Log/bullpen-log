@@ -1,4 +1,5 @@
 import 'server-only';
+import { keyOfDbDate } from '@/lib/nutrition/days';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { gatherFactsAndPlan } from '@/lib/report/gather';
@@ -10,6 +11,7 @@ import { visibleExercises, type CachedExercise } from '@/lib/library-cache';
 import { ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
 import {
   armcareBlock,
+  armcareTierOf,
   bodyStateBlock,
   decideArmcare,
   readArmcareRoutine,
@@ -60,7 +62,7 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
         },
       },
       orderBy: { date: 'desc' },
-      select: { date: true, plan: true },
+      select: { id: true, date: true, updatedAt: true, plan: true },
     }),
     prisma.userExerciseLog.findMany({
       where: {
@@ -95,7 +97,7 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
   const armcare = library
     .filter((ex) => ex.category === ARMCARE_CATEGORY)
     .map((ex) => ({ ...ex, targetMuscles: ex.targetMuscles ?? [] }));
-  const saved = routines.find((r) => toDateKey(r.date) === todayKey);
+  const saved = routines.find((r) => keyOfDbDate(r.date) === todayKey);
   const savedRoutine = readArmcareRoutine(saved?.plan);
   const routine = savedRoutine?.version === 2 && !('length' in savedRoutine) ? savedRoutine : null;
   const lastGear = routines.map((r) => readArmcareRoutine(r.plan)?.equipment).find(Array.isArray);
@@ -109,13 +111,13 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
   const lastDone = new Map<string, string>();
   for (const log of logs) {
     if (!lastDone.has(log.exerciseId))
-      lastDone.set(log.exerciseId, toDateKey(log.date));
+      lastDone.set(log.exerciseId, keyOfDbDate(log.date));
   }
   const doneToday = new Set(
-    logs.filter((log) => toDateKey(log.date) === todayKey).map((log) => log.exerciseId)
+    logs.filter((log) => keyOfDbDate(log.date) === todayKey).map((log) => log.exerciseId)
   );
   /* 최근 7일(오늘 포함) — 날마다 암케어를 했는가. 루틴 칸 맨 아래 점 7개가 된다 */
-  const doneDates = new Set(logs.map((log) => toDateKey(log.date)));
+  const doneDates = new Set(logs.map((log) => keyOfDbDate(log.date)));
   const week = Array.from({ length: 7 }, (_, i) => {
     const key = shiftDateKey(todayKey, i - 6);
     return { key, done: doneDates.has(key) };
@@ -127,7 +129,7 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
    */
   const armPain = state.arm.pain;
 
-  const load = armcareWorkload(todayKey, strengthLogs.map((l) => ({ ...l, day: toDateKey(l.date) })), routine);
+  const load = armcareWorkload(todayKey, strengthLogs.map((l) => ({ ...l, day: keyOfDbDate(l.date) })), routine);
   const context = { facts, plan, strengthDays: load.strengthDays, armFatigue: state.arm.fatigue, armPain, state };
   const decision = decideArmcare({ ...context, recentStrength: load.resume });
   const creation = decideArmcare({ ...context, recentStrength: load.recent });
@@ -152,8 +154,14 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
     armPain,
     /** 오늘 만들어 둔 루틴. 없으면 아직 안 만든 날이다. */
     routine,
+    // 생성·취소 화면에서 본 행과 저장 직전에 비교할 버전. 없던 루틴도 null로 구분한다.
+    revision: saved ? saved.id + '/' + saved.updatedAt.toISOString() : null,
+    savedRow: saved ? { id: saved.id, updatedAt: saved.updatedAt } : null,
     /** 루틴에 넣을 수 있는 것 — 장비·경력을 통과한 암케어 운동 */
-    candidates: leveled.pool.filter((ex) => !(ex.targetMuscles ?? []).some((m) => load.trainedToday.has(m))),
+    candidates: leveled.pool.filter((ex) =>
+      !(decision.kind === 'light' && decision.excludeStrength && armcareTierOf(ex) === '강화') &&
+      !(ex.targetMuscles ?? []).some((m) => load.trainedToday.has(m))
+    ),
     /** 보이는 암케어 운동 전체 — 오늘 체크한 것을 찾을 때 (장비가 바뀌었어도) */
     library: armcare,
     /** 던진 뒤 어깨 뒤 풀기(POST_THROW_MOBILITY_TITLES 차례) — 보이는 것만, 가진 장비로 할 수 있는 것만 */
@@ -191,6 +199,7 @@ export function notAdvised(
 ): boolean {
   const decision = forMine ? data.creation : data.decision;
   if (!data.hasCheckinToday || decision.kind === 'rest') return false;
+  if (!forMine && decision.excludeStrength && armcareTierOf(ex) === '강화') return true;
   const candidate = { ...ex, targetMuscles: ex.targetMuscles ?? [] };
   const today = data.facts.condition.today;
   return forMine

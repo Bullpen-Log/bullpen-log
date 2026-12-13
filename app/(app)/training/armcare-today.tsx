@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { unstable_rethrow } from 'next/navigation';
+import { unstable_rethrow, useRouter } from 'next/navigation';
 import { Check, ChevronRight, Play, RefreshCw } from '@/components/icon';
 import { setExerciseDone } from '@/app/actions/exercise-log';
 import { cancelArmcareRoutine, makeArmcareRoutine } from '@/app/actions/armcare';
@@ -50,12 +50,14 @@ export function ArmcareToday({
   dateKey,
   decision,
   creation,
+  revision,
   equipment,
   routine,
   painGuide = null,
 }: {
   /** 이 화면이 보여 주는 날(YYYY-MM-DD) — 체크와 따라하기가 이 날에 남긴다 */
   dateKey: string;
+  revision: string | null;
   creation: { kind: ArmcareKind | 'rest'; reason: string };
   equipment: string[];
   /** 지금 몸 상태로 권하는 루틴과 그 까닭 */
@@ -76,25 +78,9 @@ export function ArmcareToday({
    */
   painGuide?: ArmPainView | null;
 }) {
+  const router = useRouter();
   const [making, startMaking] = useTransition();
   const [error, setError] = useState<string>();
-  /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 체크했으면 서버가 막는다(그때는 다시 만들기) */
-  const [asking, setAsking] = useState(false);
-  const cancel = () => {
-    setError(undefined);
-    startMaking(async () => {
-      try {
-        const res = await cancelArmcareRoutine();
-        if ('error' in res) setError(res.error);
-        setAsking(false);
-      } catch (err) {
-        unstable_rethrow(err);
-        setAsking(false);
-        setError(`루틴을 취소하지 못했어요. ${CHECK_CONNECTION}`);
-      }
-    });
-  };
-
   /*
    * 통증 루틴 날 — 팔 통증 안내를 연다(참고 부상 · 위험 신호 · 오늘 할 일). [통증 루틴 하기]는
    * 내지 않는다 — 루틴이 바로 이 카드에 있다.
@@ -128,14 +114,42 @@ export function ArmcareToday({
     setDraft(null);
     setError(undefined);
   };
+  /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 체크했으면 서버가 막는다(그때는 다시 만들기) */
+  const [asking, setAsking] = useState(false);
+  const cancel = () => {
+    setError(undefined);
+    startMaking(async () => {
+      try {
+        const res = await cancelArmcareRoutine({ dateKey, revision });
+        if ('error' in res) {
+          if (res.stale) {
+            reset();
+            router.refresh();
+          }
+          setError(res.error);
+        }
+        setAsking(false);
+      } catch (err) {
+        unstable_rethrow(err);
+        setAsking(false);
+        setError(`루틴을 취소하지 못했어요. ${CHECK_CONNECTION}`);
+      }
+    });
+  };
+
   const make = (choice: ArmcareChoice) => {
     setError(undefined);
     startMaking(async () => {
       /* 신호가 끊겨 못 보냈으면 알리기만 한다 — 오류가 화면 전체로 번지지 않게(2026-09-27 검토) */
       try {
-        const res = await makeArmcareRoutine({ choice, equipment: gear, dateKey });
-        if ('error' in res) setError(res.error);
-        else reset();
+        const res = await makeArmcareRoutine({ choice, equipment: gear, dateKey, revision });
+        if ('error' in res) {
+          if (res.stale) {
+            reset();
+            router.refresh();
+          }
+          setError(res.error);
+        } else reset();
       } catch (err) {
         unstable_rethrow(err);
         setError(`루틴을 만들지 못했어요. ${CHECK_CONNECTION}`);
@@ -272,18 +286,17 @@ export function ArmcareToday({
             {kindChanged
               ? `몸 상태가 바뀌었어요. ${decision.reason}.`
               : `몸 상태가 바뀌어 무리인 운동이 ${unsafeCount}개 있어요.`}{' '}
-            다시 만들어도 체크한 것은 남아요.
+            {kindChanged ? '지금 가능한 단계로 다시 만들어 주세요. ' : ''}완료한 운동은 남아요.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3 border-t border-sky-soft/30 pt-3">
           {/* 한 운동씩 크게 따라 하기 — 목록을 읽지 않아도 된다 (armcare/play) */}
-          <ButtonLink
-            href={`/armcare/play/today?d=${dateKey}`}
-            size="sm"
-          >
-            <Play aria-hidden className="h-4 w-4" />
-            따라하기
-          </ButtonLink>
+          {!kindChanged && (
+            <ButtonLink href={`/armcare/play/today?d=${dateKey}`} size="sm">
+              <Play aria-hidden className="h-4 w-4" />
+              따라하기
+            </ButtonLink>
+          )}
           <button
             type="button"
             onClick={() => make(routine.kind)}
@@ -312,7 +325,13 @@ export function ArmcareToday({
         )}
       </section>
 
-      <Checklist items={routine.items} dateKey={dateKey} />
+      {kindChanged ? (
+        routine.items.some((it) => it.done) && (
+          <Checklist items={routine.items.filter((it) => it.done)} dateKey={dateKey} doneLabel="이미 완료한 운동" />
+        )
+      ) : (
+        <Checklist items={routine.items} dateKey={dateKey} />
+      )}
       <ConfirmDialog
         open={asking}
         onClose={() => setAsking(false)}

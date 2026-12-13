@@ -106,6 +106,8 @@ export type ArmcareDecision =
       reason: string;
       /** 오늘 등판인데 아직 안 던진 날 — 루틴은 그대로, 화면에 AFTER_THROWING_TEXT 한 줄 */
       afterThrowing?: true;
+      /** 연속·주간 부하 때문에 보통까지만 열릴 때는 강화 동작도 섞지 않는다. */
+      excludeStrength?: true;
     };
 
 /**
@@ -125,14 +127,17 @@ export { HIGH_ARM_FATIGUE, SEVERE_ARM_FATIGUE };
 /** 암케어만 4점까지 보통을 허용한다. 일반 운동의 컨디션 기준은 별도로 유지한다. */
 const NORMAL_CONDITION_MIN = 4;
 
-/**
- * 강화 루틴은 최근 7일(오늘 빼고)에 이만큼까지, 어제 했으면 오늘은 회복 — 2026-10-16 김민: "강화는 주 2~3번, 이틀 연속 금지,
- * 나머지 날은 회복 루틴으로". 회전근개 근력 운동은 48시간 쉬어야 다시 세게 할 수 있다(투수 표준 프로그램도 주 3번).
- */
-export const STRENGTH_PER_WEEK = 3;
+// 직접 선택하는 암케어는 컨디션 7점부터 이틀 연속 강화 가능. 코치 주간 제안의 배치는 별도다.
+const CONSECUTIVE_STRENGTH_MIN = 7;
+export const STRENGTH_PER_WEEK = 4;
 
-/** 실제 강화 수행일. 오늘의 루틴 재개와 추가 생성은 lib/armcare/workload.ts에서 구분한다. */
-export type RecentStrength = { yesterday: boolean; last7: number; today?: boolean };
+/** 오늘 포함 최근 7일. last7은 오늘 선택 전의 6일간 부하 일수이고 오늘은 이어하기와 추가 생성을 구분한다. */
+export type RecentStrength = {
+  yesterday: boolean;
+  dayBeforeYesterday?: boolean;
+  last7: number;
+  today?: boolean;
+};
 
 /**
  * 몸 상태가 허용하는 가장 높은 단계를 정한다. 실제 단계는 사용자가 선택한다.
@@ -237,14 +242,8 @@ export function decideArmcare({
   if (todayPrefsOf(facts).preferredWorkout === '회복') {
     signals.push('오늘은 회복을 고르심');
   }
-  /* 강화 횟수는 맨 뒤 — 몸 상태 까닭이 있으면 그것이 먼저 읽힌다 */
+  // 오늘 이미 수행한 부하와 투구·통증·피로 제한은 컨디션이 좋아도 그대로 적용한다.
   if (recentStrength?.today) signals.push('오늘 어깨·팔 강화를 이미 수행');
-  else if (recentStrength?.yesterday) signals.push(strengthDays == null ? '어제 강화 루틴' : '어제 어깨·팔 운동 수행');
-  else if (recentStrength && recentStrength.last7 >= STRENGTH_PER_WEEK) {
-    signals.push(strengthDays == null
-      ? '최근 7일 강화 ' + recentStrength.last7 + '번'
-      : '최근 7일 어깨·팔 부하 ' + recentStrength.last7 + '일 중 암케어 강화 ' + strengthDays + '일');
-  }
 
   if (signals.length > 0) {
     return {
@@ -253,8 +252,25 @@ export function decideArmcare({
       ...(afterThrowing ? { afterThrowing: true as const } : {}),
     };
   }
+  if (recentStrength) {
+    const { yesterday, dayBeforeYesterday, last7 } = recentStrength;
+    const good = condition != null && condition >= CONSECUTIVE_STRENGTH_MIN;
+    const weekFull = last7 >= STRENGTH_PER_WEEK;
+    // 어제 하루만 했다면 주간 한도 안에서 오늘도 강화할 수 있다.
+    if (weekFull || (yesterday && (!good || dayBeforeYesterday))) {
+      const reason = weekFull
+        ? strengthDays == null
+          ? `최근 7일 강화 ${last7}번`
+          : `최근 7일 어깨·팔 부하 ${last7}일 중 암케어 강화 ${strengthDays}일`
+        : dayBeforeYesterday ? '이틀 연속 어깨·팔 운동 수행' : '어제 어깨·팔 운동 수행';
+      return good
+        ? { kind: 'light', reason: reason + ' → 보통까지 선택 가능', excludeStrength: true }
+        : { kind: 'recovery', reason: reason + ' → 회복 루틴' };
+    }
+  }
   if (condition === NORMAL_CONDITION_MIN) return { kind: 'light', reason: '컨디션 ' + condition + '/10 → 보통 루틴' };
   if (tomorrowOuting) return { kind: 'light', reason: '내일 등판 → 보통 루틴' };
+  if (recentStrength?.yesterday) return { kind: 'strength', reason: `컨디션 ${condition}/10 · 이틀 연속 강화 선택 가능` };
   if (threwToday) return { kind: 'strength', reason: '오늘 ' + pitches + '구 · 강화까지 선택 가능' };
   return {
     kind: 'strength',
@@ -551,19 +567,22 @@ type Slot = {
   sets?: number;
 };
 
-export function buildArmcareRoutine({
-  decision,
-  candidates,
-  facts,
-  lastDone = new Map(),
-  doneToday = new Set(),
-  setsToday = new Map(),
-  recentWork = new Map(),
-  known,
-  previous = null,
-  seed,
-  mobility = [],
-}: {
+export function buildArmcareRoutine(input: ArmcareBuildInput): ArmcareRoutine {
+  const first = assembleRoutine(input, false);
+  if (first.kind !== 'light') return first;
+
+  // 보통 과반을 못 채웠을 때만 섞기보다 보통 후보를 먼저 쓴다.
+  // 동일한 부위·장비·몸 상태·완료 이력·시간 규칙을 적용하고, 실패하면 저장 단계에서 거절한다.
+  const valid = (routine: ArmcareRoutine) => {
+    const fresh = new Set(routine.items.filter((it) => !input.doneToday?.has(it.exerciseId)).map((it) => it.exerciseId));
+    return !tierIssue('light', input.candidates.filter((ex) => fresh.has(ex.id)));
+  };
+  if (valid(first)) return first;
+  const retry = assembleRoutine(input, true);
+  return valid(retry) ? retry : first;
+}
+
+type ArmcareBuildInput = {
   decision: Extract<ArmcareDecision, { kind: ArmcareKind }>;
   /** 장비·경력을 거른 암케어 운동 */
   candidates: ArmcareCandidate[];
@@ -588,7 +607,21 @@ export function buildArmcareRoutine({
   seed: string;
   /** 던진 뒤 어깨 뒤 풀기 운동(POST_THROW_MOBILITY_TITLES 차례). 던진 지 3일 안이면 하나를 맨 앞에 넣는다 */
   mobility?: ArmcareCandidate[];
-}): ArmcareRoutine {
+};
+
+function assembleRoutine({
+  decision,
+  candidates,
+  facts,
+  lastDone = new Map(),
+  doneToday = new Set(),
+  setsToday = new Map(),
+  recentWork = new Map(),
+  known,
+  previous = null,
+  seed,
+  mobility = [],
+}: ArmcareBuildInput, preferNormal: boolean): ArmcareRoutine {
   const kind = decision.kind;
   const notes: string[] = [];
   const today = facts.condition.today;
@@ -681,6 +714,7 @@ export function buildArmcareRoutine({
       return strong.length ? strong : recovery;
     }
     // 보통은 기본 한 바퀴에 두 번 가벼운 동작을 섞고, 추가 자리에 한 번 더 넣는다.
+    if (preferNormal && normal.length) return normal;
     const lightTarget = core ? Math.min(2, Math.floor(counts.보통 / 2)) : 3;
     if (recovery.length && counts.회복 < lightTarget) return recovery;
     if (normal.length) return normal;

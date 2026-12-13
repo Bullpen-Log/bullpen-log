@@ -431,11 +431,30 @@ if (run('armcare')) {
   const at35 = await loadArmcareToday(u, appNow());
   check(at35.creation.kind === 'strength' && !('error' in await build('strength')) &&
     !('error' in await build('light')) && !('error' in await build('recovery')), '성인 7점·강도 7·35구는 세 단계 모두 허용');
+  const prepared = async (kind: 'strength' | 'light' | 'recovery') => {
+    const op = await build(kind);
+    if ('error' in op) throw new Error(op.error);
+    return op;
+  };
+  const delayedPitch = await prepared('strength');
   const oneMore = await addPitch(1, 7);
+  check('error' in await runTxOp(delayedPitch), '강화 준비 후 36구가 되면 늦은 저장 차단');
   const at36 = await loadArmcareToday(u, appNow());
   check(at36.creation.kind === 'recovery' && 'error' in await build('strength') &&
     'error' in await build('light') && !('error' in await build('recovery')), '같은 날 강도 7로 1구 추가하면 합계 36구라 회복만 허용');
   await raw.pitchLog.deleteMany({ where: { id: { in: [first35.id, oneMore.id] } } });
+  const early = await prepared('strength');
+  const later = await prepared('light');
+  check('ok' in await runTxOp(later) && 'error' in await runTxOp(early) &&
+    (await loadArmcareToday(u, appNow())).routine?.kind === 'light', '첫 생성이 겹쳐도 늦은 저장은 실패');
+  const oldRevision = (await loadArmcareToday(u, appNow())).revision;
+  const delayed = await prepared('strength');
+  check('ok' in await runTxOp(await prepared('recovery')) && 'error' in await runTxOp(delayed) &&
+    (await loadArmcareToday(u, appNow())).routine?.kind === 'recovery', '기존 루틴 늦은 저장은 최신 회복 선택 보존');
+  check('error' in await prepareArmcareRoutine(u, { choice: 'light', equipment: gear, dateKey: today, revision: oldRevision }),
+    '이전 화면에서 보낸 재생성 거절');
+  const { cancelArmcareRoutine } = await import('@/app/actions/armcare');
+  check('error' in await cancelArmcareRoutine({ dateKey: today, revision: oldRevision }), '오래된 취소 요청 차단');
   for (const choice of ['light', 'recovery', 'strength'] as const) {
     const op = await build(choice, choice === 'strength' ? gear : gear.slice(0, 2));
     if ('error' in op) throw new Error(choice + ' ' + op.error);
@@ -458,6 +477,45 @@ if (run('armcare')) {
   }
   const before = await loadArmcarePlay(u, 'today', today);
   if (!before.ok || !before.items.length) throw new Error('강화 루틴 첫 재생 실패');
+  const priorExercise = before.items.find(it => it.exercise.title === '강화 시험 외회전')!.exercise.id;
+  const priorLoad = (offset: number) => raw.userExerciseLog.create({ data: {
+    userId: u.id, exerciseId: priorExercise, date: dbDate(shiftDateKey(today, -offset)), completed: true, setsDone: 2,
+  } });
+  await priorLoad(1);
+  const secondDay = await loadArmcareToday(u, appNow());
+  check(secondDay.creation.kind === 'strength' && 'ok' in await runTxOp(await prepared('strength')) &&
+    (await loadArmcarePlay(u, 'today', today)).ok, '7점이면 전날 강화 후에도 강화 저장과 재생 허용');
+  const pendingSecond = await prepared('strength');
+  await priorLoad(2);
+  const thirdDay = await loadArmcareToday(u, appNow());
+  check(thirdDay.creation.kind === 'light' && !thirdDay.candidates.some(ex => ex.armcareTier === '강화') &&
+    'error' in await build('strength') && 'error' in await runTxOp(pendingSecond) &&
+    !(await loadArmcarePlay(u, 'today', today)).ok, '이틀 연속 기록이 들어오면 강화 생성·지연 저장·재생 차단');
+  check('ok' in await runTxOp(await prepared('light')), '이틀 연속 강화 후 보통 저장 가능');
+  const normalPlay = await loadArmcarePlay(u, 'today', today);
+  check(normalPlay.ok && normalPlay.items.length > 0 && normalPlay.items.every(it => !it.exercise.title.startsWith('강화 시험')),
+    '이력이 상한인 날 보통 루틴에서 강화 동작 제외');
+  await raw.userExerciseLog.deleteMany({ where: { userId: u.id, exerciseId: priorExercise, date: { lt: dbDate(today) } } });
+  // 7일 전은 한도에서 빠지고 직전 6일만 오늘과 합산한다. 어제와 그제의 연속 제한과 분리해 검증한다.
+  for (const offset of [7, 6, 4, 2, 1]) await priorLoad(offset);
+  const atLimit = await loadArmcareToday(u, appNow());
+  check(atLimit.creation.kind === 'light' && atLimit.creation.reason.includes('부하 4일') &&
+    'error' in await build('strength') && !('error' in await build('light')) && !('error' in await build('recovery')),
+    '직전 6일 중 부하 4일이면 보통·회복만 허용');
+  await raw.userExerciseLog.deleteMany({ where: { userId: u.id, exerciseId: priorExercise, date: dbDate(shiftDateKey(today, -1)) } });
+  check('ok' in await runTxOp(await prepared('strength')), '7일 전을 제외한 3일에 오늘 네 번째 강화 저장');
+  const delayedCheckin = await prepared('strength');
+  await updateCondition(4);
+  check('error' in await runTxOp(delayedCheckin), '저장 전에 컨디션이 바뀌면 이전 강화 요청 거절');
+  check(!(await loadArmcarePlay(u, 'today', today)).ok, '4점으로 변경 후 기존 강화 재생 차단');
+  const { armcareSwapOptions } = await import('@/app/actions/armcare');
+  check('error' in await armcareSwapOptions({ dateKey: today, planIds: before.items.map(it => it.exercise.id), fromId: before.items[0].exercise.id }),
+    '단계 상한을 넘는 루틴의 교체도 차단');
+  await updateCondition(7);
+  const newPitch = await addPitch(36, 7);
+  check(!(await loadArmcarePlay(u, 'today', today)).ok, '고부하 투구 후 강화 루틴 일부만 재생하지 않음');
+  await raw.pitchLog.deleteMany({ where: { id: newPitch.id } });
+  const delayedDone = await prepared('light');
   const key = { userId: u.id, date: dbDate(today) };
   const done = before.items.find((it) => it.exercise.title === '강화 시험 외회전');
   if (!done) throw new Error('강화 후보 미선정');
@@ -466,6 +524,7 @@ if (run('armcare')) {
   await markExerciseDone(done.exercise.id, today);
   await markExerciseDone(done.exercise.id, today, 2);
   await markExerciseDone(done.exercise.id, today, 1);
+  check('error' in await runTxOp(delayedDone), '완료 기록이 들어오면 이전 저장 요청 거절');
   const recorded = await raw.userExerciseLog.findMany({ where: { ...key, exerciseId: done.exercise.id } });
   check(recorded.length === 1 && recorded[0].setsDone === 2 && recorded[0].repsDone == null && recorded[0].weightKg == null,
     '세트 없는 체크만 보완하고 중복 전송은 기존 수치 보존. 횟수와 중량은 추정하지 않음');
@@ -475,7 +534,7 @@ if (run('armcare')) {
     tab.creation?.kind === 'recovery' && !tab.custom.routine?.items.some((i) => i.unsafe), '앱 진행 목록과 새 생성 상한 분리');
   const again = await loadArmcarePlay(u, 'today', today);
   check(again.ok && again.items.some((it) => it.doneBefore) && again.items.length === before.items.length && !again.notice,
-    '진행 중 강화 운동 완료 후 재입장해도 남은 목록 유지');
+    '최근 7일 중 네 번째 강화에서 일부 완료 후 재입장해도 남은 목록 유지');
   check('error' in await build('strength'), '강화 수행 후 추가 생성 차단');
   const recovery = await build('recovery');
   if ('error' in recovery) throw new Error(recovery.error);

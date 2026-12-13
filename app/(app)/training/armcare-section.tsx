@@ -171,6 +171,7 @@ export async function ArmcareSection({
         key={data.todayKey}
         decision={data.decision}
         creation={data.creation}
+        revision={data.revision}
         equipment={data.equipment}
         painGuide={painGuide}
         routine={

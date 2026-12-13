@@ -90,6 +90,9 @@ async function readHighlightProgress(key: ProgressKey, day: string): Promise<Pro
       const items = data.custom.routine?.items;
       if (!items?.length) return null;
       const done = items.filter(item => item.done).length;
+      if (done < items.length && data.custom.routine?.kind !== data.custom.decision.kind) {
+        return { detail: '오늘 상태가 바뀌었어요', action: '단계 다시 선택' };
+      }
       return { detail: String(done) + ' / ' + items.length + ' 완료', action: done === items.length ? '완료 루틴 보기' : '이어서 하기' };
     }
     case 'program': {

@@ -1,8 +1,12 @@
 import 'server-only';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
+import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
+import { prisma } from '@/lib/prisma';
+import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { armcareGear, missingGear } from '@/lib/armcare/gear';
 import { appNow } from '@/lib/clock';
+import { LOOKBACK_DAYS } from '@/lib/report/gather';
 import { withJosa } from '@/lib/korean';
 import { loadArmcareToday, type UserForArmcare } from '@/lib/armcare/today';
 import {
@@ -17,19 +21,49 @@ import {
 } from '@/lib/armcare/routine';
 import type { TxOp } from '@/lib/tx-op';
 
-type Result = { ok: true } | { error: string };
+type Refusal = { error: string; stale?: true };
+type Result = { ok: true } | Refusal;
 
-/** 오늘 루틴 저장 — 받은 tx 로만, 트레이닝 다시 그리기는 커밋 뒤 */
-function saveOp(userId: string, date: Date, routine: ArmcareRoutine): TxOp<Result> {
+const CHANGED = { error: '오늘 기록이나 루틴이 바뀌었어요. 단계를 다시 확인해 주세요.', stale: true } as const;
+
+// 생성하는 동안 바뀔 수 있는 원본을 비교한다. 투구 기록은 수정 시각이 없어 실제 값과 삭제도 확인한다.
+// 쓰기에서는 요청 캐시나 전역 연결을 쓰지 않고 전달받은 트랜잭션으로만 읽는다.
+async function generationInputs(db: Prisma.TransactionClient, userId: string, date: Date) {
+  const day = keyOfDbDate(date);
+  const recent = { userId, date: { gte: dbDate(shiftDateKey(day, -LOOKBACK_DAYS)), lte: date } };
+  return JSON.stringify(await Promise.all([
+    db.dailyCheckin.findMany({
+      where: recent, orderBy: { date: 'asc' },
+      select: { id: true, updatedAt: true, condition: true, shoulder: true, elbow: true, wrist: true, armFatigue: true, soreness: true },
+    }),
+    db.pitchLog.findMany({
+      where: recent, orderBy: { id: 'asc' },
+      select: { id: true, date: true, pitchCount: true, intensity: true, effortPct: true, sessionType: true },
+    }),
+    db.dailyTrainingSetup.findUnique({
+      where: { userId_date: { userId, date } }, select: { preferredWorkout: true },
+    }),
+    db.userExerciseLog.findMany({
+      where: { userId, completed: true, date: { gte: dbDate(shiftDateKey(day, -7)), lte: date } },
+      orderBy: [{ date: 'asc' }, { exerciseId: 'asc' }],
+      select: { date: true, exerciseId: true, setsDone: true, repsDone: true, holdSecondsDone: true, weightKg: true },
+    }),
+  ]));
+}
+
+function saveOp(
+  userId: string, today: Awaited<ReturnType<typeof loadArmcareToday>>, inputs: string, routine: ArmcareRoutine
+): TxOp<Result> {
+  const { midnight: date, savedRow, todayKey } = today;
   const plan = routine as unknown as Prisma.InputJsonValue;
   return {
     write: async (tx) => {
-      await tx.dailyArmcare.upsert({
-        where: { userId_date: { userId, date } },
-        create: { userId, date, plan },
-        update: { plan },
-      });
-      return { ok: true };
+      if (toDateKey(appNow()) !== todayKey || await generationInputs(tx, userId, date) !== inputs) return CHANGED;
+      // 첫 두 요청이 동시에 도착해도 한 쪽만 삽입한다. 기존 행은 읽었던 버전일 때만 변경한다.
+      const result = savedRow
+        ? await tx.dailyArmcare.updateMany({ where: { userId, date, ...savedRow }, data: { plan } })
+        : await tx.dailyArmcare.createMany({ data: [{ userId, date, plan }], skipDuplicates: true });
+      return result.count === 1 ? { ok: true } : CHANGED;
     },
     after: async () => revalidatePath('/training'),
   };
@@ -38,8 +72,8 @@ function saveOp(userId: string, date: Date, routine: ArmcareRoutine): TxOp<Resul
 // 이어하기가 아닌 생성 요청은 오늘 누적 부하를 전부 반영한다.
 export async function prepareArmcareRoutine(
   user: UserForArmcare,
-  input?: { choice?: ArmcareChoice; equipment?: string[]; dateKey?: string } | null
-): Promise<TxOp<Result> | { error: string }> {
+  input?: { choice?: ArmcareChoice; equipment?: string[]; dateKey?: string; revision?: string | null } | null
+): Promise<TxOp<Result> | Refusal> {
   const choice = input?.choice;
   if (choice !== 'strength' && choice !== 'light' && choice !== 'recovery' && choice !== 'off') {
     return { error: '강화, 보통, 회복 중 한 단계를 직접 골라 주세요.' };
@@ -49,19 +83,22 @@ export async function prepareArmcareRoutine(
     const missing = missingGear(choice, equipment);
     if (missing.length) return { error: '오늘 사용할 필수 장비를 확인해 주세요. ' + missing.join(' · ') };
   }
-  const today = await loadArmcareToday(user, appNow(), equipment);
-  if (input?.dateKey && input.dateKey !== today.todayKey) return { error: '날짜가 바뀌었어요. 오늘 암케어를 다시 열어 주세요.' };
+  const now = appNow();
+  const inputs = await generationInputs(prisma, user.id, dbDate(toDateKey(now)));
+  const today = await loadArmcareToday(user, now, equipment);
+  if (input?.revision !== undefined && input.revision !== today.revision) return CHANGED;
+  if (input?.dateKey && input.dateKey !== today.todayKey) return { error: '날짜가 바뀌었어요. 오늘 암케어를 다시 열어 주세요.', stale: true };
 
   if (!today.hasCheckinToday) {
-    return { error: '오늘 체크인을 먼저 남겨 주세요. 몸 상태를 보고 루틴을 짜요.' };
+    return { error: '오늘 체크인을 먼저 남겨 주세요. 몸 상태를 보고 루틴을 짜요.', stale: true };
   }
   if (today.creation.kind === 'rest') {
-    return { error: today.creation.reason };
+    return { error: today.creation.reason, stale: true };
   }
 
   const recommended = today.creation.kind;
   if (choice !== recommended && !armcareChoices(recommended).some((c) => c === choice)) {
-    return { error: '지금 몸 상태로는 고를 수 없는 루틴이에요. 화면을 새로 불러와 주세요.' };
+    return { error: '지금 몸 상태로는 고를 수 없는 루틴이에요. 단계를 다시 확인해 주세요.', stale: true };
   }
   if (choice === 'off') {
     const off: ArmcareRoutine = {
@@ -75,7 +112,7 @@ export async function prepareArmcareRoutine(
       off: true,
       equipment,
     };
-    return saveOp(user.id, today.midnight, off);
+    return saveOp(user.id, today, inputs, off);
   }
 
   const built = buildArmcareRoutine({
@@ -112,5 +149,5 @@ export async function prepareArmcareRoutine(
   }
   const issue = tierIssue(choice, today.candidates.filter((ex) => fresh.has(ex.id)));
   if (issue) return { error: issue };
-  return saveOp(user.id, today.midnight, routine);
+  return saveOp(user.id, today, inputs, routine);
 }

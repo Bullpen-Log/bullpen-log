@@ -207,7 +207,7 @@ function TodayCard({
    * 코치에 물을 때 붙일 것(COACH-UX-135 4) — 오늘 루틴 이름 · 끝냈는지만(통증 · 재활 · 쉬는 날은 붙이지 않는다). 장비는 이 화면이 모른다
    */
   useCoachAttach(
-    custom.kind === 'routine' && custom.routine && !custom.off && !custom.pain
+    custom.kind === 'routine' && custom.routine && custom.routine.kind === custom.decision.kind && !custom.off && !custom.pain
       ? workAttachOf('armcare', custom.decision.label, data.week.find((w) => w.key === dateKey)?.done ? 'done' : 'planned', [])
       : null
   );
@@ -231,8 +231,15 @@ function TodayCard({
     setError(null);
     try {
       const res = await request();
-      if ('error' in res) setError(offlineAs(res.error, failure));
-      else {
+      if ('error' in res) {
+        if ('stale' in res && res.stale) {
+          setPicked(null);
+          setDraft(null);
+          setEditing(false);
+          await reload();
+        }
+        setError(offlineAs(res.error, failure));
+      } else {
         await reload();
         setPicked(null);
         setDraft(null);
@@ -245,7 +252,7 @@ function TodayCard({
   };
   const make = (choice: ArmcareChoice) =>
     updateRoutine(
-      () => act<{ ok: true }>('armcare.makeArmcareRoutine', { choice, equipment: gear, dateKey }),
+      () => act<{ ok: true }>('armcare.makeArmcareRoutine', { choice, equipment: gear, dateKey, revision: data.revision }),
       '루틴을 만들지 못했어요.'
     );
   /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
@@ -256,7 +263,7 @@ function TodayCard({
       {
         text: '루틴 취소',
         style: 'destructive',
-        onPress: () => updateRoutine(() => act<{ ok: true }>('armcare.cancelArmcareRoutine'), '루틴을 취소하지 못했어요.'),
+        onPress: () => updateRoutine(() => act<{ ok: true }>('armcare.cancelArmcareRoutine', { dateKey, revision: data.revision }), '루틴을 취소하지 못했어요.'),
       },
     ]);
   };
@@ -421,10 +428,11 @@ function TodayCard({
   const waiting = routine.items.filter((it) => intents.get(it.exercise.id) === 'done').length;
   const allDone = n > 0 && done === n;
   const unsafeCount = routine.items.filter((it) => it.unsafe && !doneWith(it, intents)).length;
-  const changed = !allDone && (routine.kind !== decision.kind || unsafeCount > 0);
+  const needsTier = !allDone && routine.kind !== decision.kind;
+  const changed = needsTier || (!allDone && unsafeCount > 0);
   const startQuery = `d=${dateKey}`;
   const start = () => {
-    if (!ready || updatingRoutine.current) return;
+    if (!ready || needsTier || updatingRoutine.current) return;
     openPlay('today', startQuery);
   };
   const label = allDone ? '오늘 완료' : done > 0 ? '하는 중' : '오늘 암케어';
@@ -432,7 +440,7 @@ function TodayCard({
     !ready || allDone
       ? []
       : [
-          ...(changed ? [{ label: '이대로 시작', onPress: start }] : []),
+          ...(changed && !needsTier ? [{ label: '이대로 시작', onPress: start }] : []),
           ...(!changed && can(routine.kind) ? [{ label: '다시 만들기', onPress: () => void make(routine.kind) }] : []),
           ...(!changed ? [{ label: '단계 · 장비 변경', onPress: () => setEditing(true) }] : []),
           ...(done === 0 ? [{ label: '루틴 취소', onPress: cancel, danger: true }] : []),
@@ -443,7 +451,7 @@ function TodayCard({
       {shell(
         <>
           {head(label, routine.label, `운동 ${n}개 · 약 ${routine.estimatedMinutes}분`, done > 0 && !allDone)}
-          {changed ? sub(routine.kind !== decision.kind ? `체크인이 바뀌어 구성을 다시 확인해요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
+          {changed ? sub(routine.kind !== decision.kind ? `오늘 상태가 바뀌었어요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
           {extras}
           {!allDone && ready && !changed ? (
             <Press accessibilityRole="button" onPress={() => setEditing(true)} disabled={making} style={[s.between, { minHeight: 40 }]}>
@@ -480,13 +488,16 @@ function TodayCard({
               <MoreButton label="다시 만들기 · 단계 · 장비 · 취소" items={madeLinks} disabled={making} />
             </View>
           )}
-          {changed ? <Text style={[s.small, { color: c.muted }]}>이미 수행한 {done}개 운동은 그대로 남아요. 이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.</Text> : null}
+          {changed ? <Text style={[s.small, { color: c.muted }]}>{done > 0 ? `완료한 운동 ${done}개는 그대로 남아요. ` : ''}{needsTier ? '지금 가능한 단계로 다시 만들어 주세요.' : '이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.'}</Text> : null}
           {/* 구성이 바뀐 날만 글 단추로 — '이대로 시작'이 주 단추와 나란한 선택이라 숨기지 않는다 */}
           {changed ? <QuietLinks links={madeLinks} disabled={making} c={c} /> : null}
           {errorLine}
         </>
       )}
-      <Composition items={routine.items} notes={routine.notes} dateKey={dateKey} ready={ready} reload={reload} c={c} />
+      {!needsTier || done > 0 ? (
+        <Composition items={needsTier ? routine.items.filter((it) => doneWith(it, intents)) : routine.items}
+          notes={needsTier ? [] : routine.notes} completedOnly={needsTier} dateKey={dateKey} ready={ready} reload={reload} c={c} />
+      ) : null}
     </View>
   );
 }
@@ -520,6 +531,7 @@ function QuietLinks({ links, disabled, c }: { links: QuietLink[]; disabled: bool
  * 구성이 바뀐 날의 다시 만들기 · 이대로 시작은 위 오늘 카드가 맡는다.
  */
 function Composition({
+  completedOnly,
   items,
   notes,
   dateKey,
@@ -527,6 +539,7 @@ function Composition({
   reload,
   c,
 }: {
+  completedOnly: boolean;
   items: AppArmcareItem[];
   notes: string[];
   dateKey: string;
@@ -538,7 +551,7 @@ function Composition({
   return (
     <View style={[st.compo, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Press onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={st.compoHead}>
-        <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>오늘 운동</Text>
+        <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>{completedOnly ? '이미 완료한 운동' : '오늘 운동'}</Text>
         <Text style={[s.small, { color: c.muted }]}>{items.length}개</Text>
         <SymbolView name={open ? 'chevron.up' : 'chevron.down'} size={12} tintColor={c.muted} />
       </Press>
@@ -553,7 +566,7 @@ function Composition({
               ))}
             </Fold>
           ) : null}
-          <Checklist items={items} dateKey={dateKey} fresh={ready} compact onChanged={() => void reload()} c={c} />
+          <Checklist items={items} dateKey={dateKey} fresh={ready} doneLabel={completedOnly ? '기록 유지' : undefined} compact onChanged={() => void reload()} c={c} />
         </View>
       ) : null}
     </View>

@@ -1,4 +1,3 @@
-import { STRENGTH_PER_WEEK } from '@/lib/armcare/routine';
 import { DAY_RULE_RANK, FAR_OUTING_MIN_DAYS, type DayRank, type DayRule } from '@/lib/engine/microcycle';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { HEAVY_LOWER_BLOCK_WITHIN_DAYS } from '@/lib/report/prescription';
@@ -383,13 +382,14 @@ export function planWeek(input: WeekInput): DaySlot[] {
     }
   }
 
-  /* 암케어 제안(U23) — 던져서 쉬는 날(등판 날 · 오늘 세게 던짐 · 힘듦 급증) · 다음 날은 회복, 강화는 주 STRENGTH_PER_WEEK 번 · 이어서 안 함 · 통증이면 빼고. '제안'이라 안 해도 못 함이 아니다 */
+  // 사용자가 직접 고르는 암케어 상한과 별도로 코치의 주간 강화 제안은 최대 3일로 유지한다.
+  const suggestedStrengthDays = 3;
   for (const i of free) if (slots[i].rank === 'recovery' || after(i)) slots[i].items.push({ kind: 'armcare', mode: 'recovery', suggested: true });
   if (!input.painArm) {
     const keptStrength = [...kept.entries()].filter(([, s]) => s.items.some((x) => x.kind === 'armcare' && x.mode === 'strength'));
     const ok = free.filter((i) => (slots[i].rank === 'strength' || slots[i].rank === 'none') && !after(i));
     const order = [...ok.filter((i) => isWorkoutDay(slots[i])), ...ok.filter((i) => !isWorkoutDay(slots[i]))];
-    const n = Math.max(0, STRENGTH_PER_WEEK - keptStrength.length);
+    const n = Math.max(0, suggestedStrengthDays - keptStrength.length);
     for (const i of spreadStrict(order, n, new Set(keptStrength.map(([i]) => i)))) slots[i].items.push({ kind: 'armcare', mode: 'strength', suggested: true });
   }
 
@@ -415,7 +415,7 @@ export function planWeek(input: WeekInput): DaySlot[] {
   return slots;
 }
 
-/** 주어진 차례대로, 이어지지 않게만 — 강화 암케어는 이틀 잇지 않는다(STRENGTH_PER_WEEK 주석). 모자라도 억지로 잇지 않는다 */
+/** 주어진 차례대로, 이어지지 않게만 — 코치가 강화 암케어를 이틀 연속 제안하지 않는다. 모자라도 억지로 잇지 않는다 */
 function spreadStrict(candidates: readonly number[], count: number, taken: ReadonlySet<number>): number[] {
   const picked: number[] = [];
   for (const i of candidates) {

@@ -8,7 +8,7 @@ import { PROGRAMS, PROGRAMS_ENABLED, audienceOf, parseProgram, profileBlock } fr
 import { activeProgram, buildProgramDay, hasFinishedBasics, programTodayOf } from '@/lib/program/load';
 import { ageFromBirthDate } from '@/lib/profile';
 import { loadArmcareToday, type UserForArmcare } from '@/lib/armcare/today';
-import { ARMCARE_KIND_TEXT } from '@/lib/armcare/routine';
+import { ARMCARE_KIND_TEXT, routineFits } from '@/lib/armcare/routine';
 
 
 import { loadMechanicsProgram } from '@/lib/mechanics/load';
@@ -272,11 +272,15 @@ export async function armcareCardData(user: HomeUser, today: Date): Promise<Trai
   }
   if (data.decision.kind === 'rest') return card('armcare', '오늘은 팔을 쉬는 날이에요', { tone: 'warn' });
   if (!data.routine) return card('armcare', '오늘 루틴을 아직 안 만들었어요');
+  if (data.routine.off) return card('armcare', '오늘은 쉬는 날이에요');
   const items = data.routine.items;
   const done = items.filter((it) => data.doneToday.has(it.exerciseId)).length;
   const label = ARMCARE_KIND_TEXT[data.routine.kind].label;
   if (items.length > 0 && done >= items.length) {
     return card('armcare', `오늘 ${withJosa(label, '을/를')} 마쳤어요`, { tone: 'done' });
+  }
+  if (!routineFits(data.routine, data.decision.kind)) {
+    return card('armcare', '오늘 상태에 맞게 단계를 다시 선택해 주세요', { tone: 'warn' });
   }
   return card('armcare', `${label} · ${items.length}개 · 약 ${data.routine.estimatedMinutes}분`, {
     action: { kind: 'link', href: `/armcare/play/today?d=${data.todayKey}`, label: done > 0 ? '이어서' : '시작' },

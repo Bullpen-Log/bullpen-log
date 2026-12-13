@@ -84,6 +84,7 @@ export type AppMyRoutine = {
 
 export type AppArmcareTodayTab = {
   tab: 'today';
+  revision?: string | null;
   equipment?: string[];
   creation?: { kind: ArmcareKind | 'rest'; reason: string };
   dateKey: string;
@@ -255,6 +256,7 @@ export async function loadAppArmcareTab(
     tab: 'today',
     dateKey: data.todayKey,
     equipment: data.equipment,
+    revision: data.revision,
     creation: data.creation,
     custom,
     painView: data.armPain ? { spots: [...data.armPain.spots], level: data.armPain.level ?? null, age: data.facts.profile.age } : null,

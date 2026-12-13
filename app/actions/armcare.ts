@@ -17,7 +17,7 @@ import { equipmentLabel, similarExercises } from '@/lib/workout/swap';
 import { armcarePlayerItems } from '@/lib/armcare/play-load';
 import { armcareSwapPosition, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
-import { armcareBlock, armcareMinutes, fitsRecoveryBudget, tierIssue, type ArmcareChoice } from '@/lib/armcare/routine';
+import { armcareBlock, armcareMinutes, fitsRecoveryBudget, routineFits, tierIssue, type ArmcareChoice } from '@/lib/armcare/routine';
 import { ARMCARE_AREAS, ARMCARE_CATEGORY, areasOf, primaryArea } from '@/lib/armcare/anatomy';
 import { visibleExercises } from '@/lib/library-cache';
 import {
@@ -29,8 +29,8 @@ import { prepareArmcareRoutine } from '@/lib/armcare/routine-op';
 import { runTxOp } from '@/lib/tx-op';
 
 export async function makeArmcareRoutine(
-  input?: { choice?: ArmcareChoice; equipment?: string[]; dateKey?: string } | null
-): Promise<{ ok: true } | { error: string }> {
+  input?: { choice?: ArmcareChoice; equipment?: string[]; dateKey?: string; revision?: string | null } | null
+): Promise<{ ok: true } | { error: string; stale?: true }> {
   const user = await requireUser();
   if (featureLocks(user).training) return { error: '트레이닝 설정을 먼저 마쳐 주세요.' };
   const op = await prepareArmcareRoutine(user, input);
@@ -43,13 +43,19 @@ export async function makeArmcareRoutine(
  * 하나라도 체크했으면 취소하지 않는다: 그 체크는 '오늘 루틴에서 한 것'으로 잡혀(트레이닝 목록에서 빼는 체크 · 이번 주 강화) 루틴만 지우면
  * 어긋난다. 그때는 다시 만들기(체크한 운동은 남는다).
  */
-export async function cancelArmcareRoutine(): Promise<{ ok: true } | { error: string }> {
+export async function cancelArmcareRoutine(input?: { dateKey?: string; revision?: string | null }): Promise<{ ok: true } | { error: string; stale?: true }> {
   const user = await requireUser();
   const today = await loadArmcareToday(user, appNow());
+  if ((input?.dateKey !== undefined && input.dateKey !== today.todayKey) ||
+      (input?.revision !== undefined && input.revision !== today.revision)) return { error: ROUTINE_CHANGED, stale: true };
+  if (!today.savedRow) return { ok: true };
   if (today.routine?.items.some((it) => today.doneToday.has(it.exerciseId))) {
     return { error: '이미 수행한 운동이 있어 취소할 수 없어요. 다시 만들기를 써 주세요.' };
   }
-  await prisma.dailyArmcare.deleteMany({ where: { userId: user.id, date: today.midnight } });
+  const removed = await prisma.dailyArmcare.deleteMany({
+    where: { userId: user.id, date: today.midnight, ...today.savedRow },
+  });
+  if (!removed.count) return { error: ROUTINE_CHANGED, stale: true };
   revalidatePath('/training');
   return { ok: true };
 }
@@ -67,7 +73,8 @@ async function armcareSwapContext(user: ArmcareUser, input: ArmcareSwapRequest, 
 
   const today = await loadArmcareToday(user, now);
   const routine = today.routine;
-  if (!routine || routine.off || !today.hasCheckinToday || today.decision.kind === 'rest') {
+  if (!routine || routine.off || !today.hasCheckinToday || today.decision.kind === 'rest' ||
+      !routineFits(routine, today.decision.kind)) {
     return { ok: false as const, error: '지금은 오늘 암케어 루틴을 바꿀 수 없어요.' };
   }
   const ids = routine.items.map((item) => item.exerciseId);
