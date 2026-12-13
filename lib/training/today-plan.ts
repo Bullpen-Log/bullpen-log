@@ -158,6 +158,18 @@ function withTodayPrefs(g: Gathered, prefs: SavedTodayPrefs): Pick<Gathered, 'fa
 }
 
 /**
+ * 파워를 골라 만든 상체 · 하체 날의 이름 — '상체 파워 데이' · '하체 파워 데이'(2026-12-13 김민: 파워로 만들었는데 '상체 스트렝스 데이'로 나왔다).
+ * 날을 고르는 규칙(theme.ts)은 웨이트 · 파워가 같아 이름만 저장 직전에 바꾼다. 트레이닝 화면 · 운동 중 · 기록이 모두 이 이름을 읽는다.
+ * 회복 · 보조 날로 바뀐 날은 그 이름 그대로.
+ */
+const POWER_DAY_LABEL = { upper: '상체 파워 데이', lower: '하체 파워 데이' } as const;
+function powerNamed(plan: DailyPlan, power: boolean): DailyPlan {
+  const key = plan.theme.key;
+  if (!power || (key !== 'upper' && key !== 'lower')) return plan;
+  return { ...plan, theme: { ...plan.theme, label: POWER_DAY_LABEL[key] } };
+}
+
+/**
  * 오늘의 운동 일정을 만들 준비 — 읽기 · 계산 · 검사만 한다(쓰기 · 화면 다시 그리기 없음). 오늘 체크인이 없으면 noCheckin.
  * 폼(또는 앱 · 코치가 같은 칸으로 만든 FormData)에서 오늘 쓸 수 있는 장비와 운동 시간을 함께 받는다. 운동 중인지는 부르는 쪽이 먼저 보고,
  * write 가 커밋 때 tx 로 한 번 더 본다.
@@ -503,7 +515,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
        * (today-data.ts)가 지금 facts 로 다시 찍어 견준다. buildDailyPlan 안이 아니라 여기서 넣는 까닭은 daily-plan.ts 주석.
        */
       const toSave: DailyPlan = {
-        ...withAuto, fingerprint: fingerprintOf(facts),
+        ...powerNamed(withAuto, auto && !programToday && intent.sourceKind === 'power'), fingerprint: fingerprintOf(facts),
         ...(programToday || !auto ? {} : intent),
       };
       const saved = {
