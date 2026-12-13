@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { LoadLevel, TrainingLoadReport as Report } from '@/lib/report/training-load-report';
@@ -44,10 +44,10 @@ function balanceText(item: Report['balance'][number] | undefined) {
   if (!item) return '비교 기록 없음';
   const { left, dominant, ratio } = item;
   if (!ratio) return dominant + '만 기록';
-  if (ratio < 1.1) return '두 방향이 비슷함';
-  const [a, b] = left === '무릎 중심' ? ['무릎', '엉덩이'] : ['밀기', '당기기'];
+  if (ratio < 1.1) return '두 방향 비슷';
+  const [a, b] = left === '무릎 중심' ? ['무릎 중심', '엉덩이 중심'] : ['밀기', '당기기'];
   const [large, small] = dominant === left ? [a, b] : [b, a];
-  return large + ' 부하, ' + small + '의 약 ' + ratio + '배';
+  return large + (large.endsWith('심') ? '이 ' : '가 ') + small + '의 ' + ratio + '배';
 }
 function schedule(r: Report) {
   const p = r.plan;
@@ -106,7 +106,7 @@ function Panel({
   return (
     <View style={[s.panel, { backgroundColor: c.card }]}>
       <Text style={[hero ? s.head : s.label, { color: c.ink }]}>{title}</Text>
-      {copy ? <Text style={[s.copy, { color: c.muted }]}>{copy}</Text> : null}
+      {copy ? <Text lineBreakStrategyIOS="hangul-word" style={[s.copy, { color: c.muted }]}>{copy}</Text> : null}
       {children}
     </View>
   );
@@ -170,10 +170,10 @@ function Item({
           <Text style={[s.label, { color: c.ink }]}>{label}</Text>
           <View style={[s.row, { flexShrink: 1 }]}>
             {level ? <Dot level={level} /> : null}
-            <Text style={[s.value, { color: note ? c.link : c.ink }]}>{value}</Text>
+            <Text lineBreakStrategyIOS="hangul-word" style={[s.value, { color: note ? c.link : c.ink }]}>{value}</Text>
           </View>
         </View>
-        {note ? <Text style={[s.caption, { color: c.muted }]}>{note}</Text> : null}
+        {note ? <Text lineBreakStrategyIOS="hangul-word" style={[s.caption, { color: c.muted }]}>{note}</Text> : null}
       </View>
       <Icon name="chevron-right" size={16} color={c.muted} />
     </Press>
@@ -187,7 +187,6 @@ function Parts({ r }: { r: Report }) {
     return (
       <Panel
         title="최근 부위별 부하 없음"
-        copy="반복 횟수나 유지 시간을 기록한 운동을 기준으로 분석합니다."
       />
     );
   const role = p.primary ? '주로 사용한 부위' : '보조로 사용한 부위';
@@ -205,9 +204,8 @@ function Parts({ r }: { r: Report }) {
               style={[
                 s.row,
                 {
-                  paddingHorizontal: 10,
+                  paddingHorizontal: 12,
                   minHeight: 44,
-                  flexGrow: 1,
                   justifyContent: 'center',
                   borderRadius: 12,
                   backgroundColor: p === part ? withAlpha(c.link, 0.15) : withAlpha(c.page, 0.54),
@@ -227,7 +225,7 @@ function Parts({ r }: { r: Report }) {
       >
         {!p.primary ? <Fact label="보조 부위 기본 반영 비율" value={r.secondary + '%'} /> : null}
         {p.delta !== null ? (
-          <Fact label="평소 대비 마지막 세트 중량" value={(p.delta > 0 ? '+' : '') + p.delta + '%'} />
+          <Fact label="평소 대비 마지막 세트 중량" value={p.delta ? (p.delta > 0 ? '+' : '') + p.delta + '%' : '같음'} />
         ) : null}
         {p.rir !== null ? (
           <Fact
@@ -260,9 +258,8 @@ function Detail({ page, r }: { page: Page; r: Report }) {
           }
           copy={
             b.busy
-              ? b.dominant +
-                ' 동작에 부하가 집중됐습니다. 다음 맞춤 근력 운동에서 이 동작의 우선순위가 낮아집니다.'
-              : '최근 7일간 두 방향의 운동량을 비교한 비율입니다.'
+              ? b.dominant + ' 동작에 부하가 몰렸어요. 다음 맞춤 근력 운동에서는 이 동작을 뒤로 미뤄요.'
+              : '최근 7일 두 방향의 세트 수를 견줬어요.'
           }
         >
           <Fact label={b.left} value={b.percent + '%'} />
@@ -272,7 +269,6 @@ function Detail({ page, r }: { page: Page; r: Report }) {
     ) : (
       <Panel
         title="비교할 운동 기록 없음"
-        copy="근력 운동의 밀기와 당기기, 무릎과 엉덩이 중심 동작을 비교합니다."
       />
     );
   if (page === 'pitch')
@@ -281,7 +277,7 @@ function Detail({ page, r }: { page: Page; r: Report }) {
         <Panel
           hero
           title={pitch.when + ' 투구 ' + pitch.count + '구'}
-          copy={'최근 7일 총 ' + pitch.total + '구 중 ' + pitch.share + '%를 차지합니다.'}
+          copy={'최근 7일 ' + pitch.total + '구 중 ' + pitch.share + '%예요.'}
         >
           <Fact label="당일 평균 투구 강도" value={pitch.intensity + '%'} />
           <Fact label="현재 투구 부하" value={levels[pitch.level]} />
@@ -290,19 +286,18 @@ function Detail({ page, r }: { page: Page; r: Report }) {
           title="맞춤운동 반영"
           copy={
             pitch.level === 'high'
-              ? '지금 맞춤운동을 만들면 머리 위로 밀어 올리는 오버헤드 프레스만 제외합니다. 다른 운동량은 그대로 유지합니다.'
-              : '현재 투구 부하는 오버헤드 프레스 제외 기준보다 낮습니다.'
+              ? '지금 맞춤운동을 만들면 오버헤드 프레스만 빼요. 다른 운동량은 그대로예요.'
+              : '오버헤드 프레스를 뺄 만큼 높지 않아요.'
           }
         />
         <Panel
           title="어깨 부하와의 차이"
-          copy="인체 그림에는 운동으로 받은 부하를 표시합니다. 투구 부하는 투구 수와 강도를 기준으로 따로 계산합니다."
+          copy="인체 그림은 운동 부하만 보여요. 투구 부하는 투구 수와 강도로 따로 계산해요."
         />
       </>
     ) : (
       <Panel
         title="최근 7일 투구 기록 없음"
-        copy="투구 수와 강도를 기록하면 부하를 확인할 수 있습니다."
       />
     );
   const p = plan;
@@ -313,14 +308,14 @@ function Detail({ page, r }: { page: Page; r: Report }) {
         title={p.label}
         copy={
           p.direct
-            ? '직접 선택한 웨이트·파워·회복 일정은 부하에 따라 자동으로 변경되지 않습니다.'
+            ? '직접 고른 웨이트 · 파워 · 회복 일정은 부하로 바꾸지 않아요.'
             : p.before
-              ? '맞춤운동을 만들 때 주로 쓰는 부위와 보조로 쓰는 부위의 부하를 함께 반영합니다.'
+              ? '맞춤운동을 만들 때 주로 쓰는 부위와 보조 부위의 부하를 함께 반영해요.'
               : p.custom
                 ? p.delta
-                  ? '저장된 운동별 세트 조정 내역입니다.'
-                  : '오늘 일정에 별도로 조정한 세트 수는 없습니다.'
-                : '기록을 확인해도 기존 일정은 변경되지 않습니다.'
+                  ? '운동별로 조정한 세트예요.'
+                  : '오늘 일정에서 조정한 세트는 없어요.'
+                : '부하를 봐도 일정은 그대로예요.'
         }
       >
         {p.custom && p.overlap ? <Fact label="운동 구성" value={p.overlap} /> : null}
@@ -331,12 +326,12 @@ function Detail({ page, r }: { page: Page; r: Report }) {
       {p.custom && p.omit && !p.overhead ? (
         <Panel
           title="투구 부하 반영"
-          copy="오늘 구성에는 오버헤드 프레스가 없습니다. 투구 부하로 다른 운동량을 줄이지 않습니다."
+          copy="투구 부하가 높아 오늘은 오버헤드 프레스를 뺐어요. 다른 운동량은 그대로예요."
         />
       ) : (
         <Panel
           title="투구 부하 반영 기준"
-          copy="투구 부하가 높으면 새 맞춤운동에서 오버헤드 프레스만 제외합니다."
+          copy="투구 부하가 높으면 새 맞춤운동에서 오버헤드 프레스만 빼요."
         />
       )}
     </>
@@ -366,7 +361,7 @@ function Home({ r, open }: { r: Report; open: (p: Page) => void }) {
                 <Icon name="chevron-right" size={15} color={c.link} />
               </View>
             </View>
-            <Text style={[s.copy, { color: withAlpha(c.ink, 0.84) }]}>{summary(p)}</Text>
+            <Text lineBreakStrategyIOS="hangul-word" style={[s.copy, { color: withAlpha(c.ink, 0.84) }]}>{summary(p)}</Text>
             <LoadBody parts={r.parts} />
             <View style={[s.row, { flexWrap: 'wrap', justifyContent: 'center', columnGap: 15 }]}>
               {present.map((l) => (
@@ -381,8 +376,7 @@ function Home({ r, open }: { r: Report; open: (p: Page) => void }) {
       ) : (
         <Panel
           hero
-          title="현재 표시할 부위별 부하 없음"
-          copy="최근 운동의 반복 횟수 또는 유지 시간과 운동 후 경과 시간을 기준으로 표시합니다."
+          title="최근 부위별 부하 없음"
         />
       )}
       <View style={{ backgroundColor: c.card, borderRadius: 20, paddingHorizontal: 16 }}>
@@ -403,7 +397,7 @@ function Home({ r, open }: { r: Report; open: (p: Page) => void }) {
           icon="activity"
           label="투구 부하"
           level={pitch}
-          value={levels[pitch]}
+          value={r.pitch ? levels[pitch] : '7일 기록 없음'}
           onPress={() => open('pitch')}
         />
       </View>
@@ -412,7 +406,6 @@ function Home({ r, open }: { r: Report; open: (p: Page) => void }) {
 }
 export function TrainingLoadButton({ report, refresh }: { report?: Report | null; refresh: () => void }) {
   const c = usePalette();
-  const inset = useSafeAreaInsets();
   const reduce = useReducedMotion();
   const [page, set] = useState<Page | null>(null);
   const close = () => set(page === 'home' ? null : 'home');
@@ -443,7 +436,7 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
         >
           <Icon
             name="activity"
-            color={level === 'unknown' ? c.link : colors[level]}
+            color={colors[level]}
             size={18}
             strokeWidth={2.6}
           />
@@ -457,6 +450,9 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
           onRequestClose={close}
           presentationStyle="fullScreen"
         >
+          {/* 탭 안은 공용 머리 때문에 위 여백이 0(app/index.tsx pagerInsets) — 창은 제 SafeAreaProvider 로 진짜 여백을 잰다 */}
+          <SafeAreaProvider>
+          <Sheet>{(inset) => (
           <View
             onAccessibilityEscape={close}
             style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top }}
@@ -468,7 +464,7 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
                 onPress={close}
                 style={[s.row, { width: 44, height: 44, justifyContent: 'center' }]}
               >
-                <Icon name="chevron-left" size={23} color={c.link} />
+                <Icon name={page === 'home' ? 'x' : 'chevron-left'} size={23} color={c.link} />
               </Press>
               <Text
                 accessibilityRole="header"
@@ -487,7 +483,7 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
                   accessibilityRole="button"
                   accessibilityLabel="부하 계산 기준"
                   onPress={() => set('about')}
-                  style={[s.row, { width: 44, height: 44, justifyContent: 'center' }]}
+                  style={[s.row, { width: 44, height: 44, justifyContent: 'center', marginLeft: 'auto' }]}
                 >
                   <Icon name="info" size={19} color={c.muted} />
                 </Press>
@@ -509,32 +505,32 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
                   <Panel
                     hero
                     title="평소 중량"
-                    copy="지난 28일 중 같은 방식으로 운동한 최근 3일까지 비교합니다. 날짜별 최고 유효 중량의 중앙값이 기준입니다."
+                    copy="지난 28일 중 같은 방식으로 운동한 최근 3일과 견줘요. 날짜별 최고 중량의 중앙값이 기준이에요."
                   />
                   <Panel
                     title="부위별 부하"
-                    copy="중량, 반복 횟수, 마지막 세트의 반복 여유와 운동 후 지난 시간을 반영합니다. 보조로 쓴 근육도 포함합니다."
+                    copy="중량, 반복 횟수, 마지막 세트의 반복 여유와 운동 뒤 지난 시간을 반영해요. 보조로 쓴 근육도 넣어요."
                   />
                   <Panel
                     title="버튼 색상"
-                    copy="부위별 부하와 투구 부하 중 가장 높은 단계를 표시합니다. 파란색은 보통, 주황색은 주의, 빨간색은 높음입니다. 기록이 부족하면 기본색으로 표시합니다."
+                    copy="부위별 부하와 투구 부하 중 가장 높은 단계예요. 파란색은 보통, 주황색은 주의, 빨간색은 높음, 회색은 기록 부족이에요."
                   />
                   <Panel
                     title="반복 여유"
-                    copy="세트를 마친 뒤 같은 자세로 더 할 수 있었던 횟수입니다. 0회는 한 번 더 하기 어려웠다는 뜻입니다."
+                    copy="세트를 마친 뒤 같은 자세로 더 할 수 있었던 횟수예요. 0회는 한 번 더 하기 어려웠다는 뜻이에요."
                   />
                   <Panel
                     title="회색 표시"
-                    copy="최근 기록에서 남은 부하를 따로 표시할 근거가 부족한 부위입니다. 회복이 끝났다는 의미는 아닙니다."
+                    copy="최근 기록으로는 남은 부하를 말하기 어려운 부위예요. 회복이 끝났다는 뜻은 아니에요."
                   />
                   <Panel
                     title="투구 부하"
-                    copy="최근 투구 수와 강도, 강하게 던진 날의 수를 따로 계산합니다. 훈련 부하는 기록에 따른 추정치이며 실제 회복 정도나 통증 여부를 판단할 수 없습니다."
+                    copy="최근 투구 수와 강도, 세게 던진 날 수로 따로 계산해요. 훈련 부하는 기록으로 어림한 값이라 실제 회복이나 통증은 알 수 없어요."
                   />
                   <ModelCredits />
                 </>
               ) : !report ? (
-                <Panel title="부하 분석을 불러오지 못했습니다">
+                <Panel title="부하를 불러오지 못했어요">
                   <Press
                     accessibilityRole="button"
                     onPress={refresh}
@@ -550,10 +546,16 @@ export function TrainingLoadButton({ report, refresh }: { report?: Report | null
               )}
             </ScrollView>
           </View>
+          )}</Sheet>
+          </SafeAreaProvider>
         </Modal>
       ) : null}
     </>
   );
+}
+/** 창 안의 안전 여백 — Modal 안 SafeAreaProvider 의 값 */
+function Sheet({ children }: { children: (inset: ReturnType<typeof useSafeAreaInsets>) => ReactNode }) {
+  return <>{children(useSafeAreaInsets())}</>;
 }
 const s = StyleSheet.create({
   panel: { borderRadius: 20, padding: 17, gap: 8 },

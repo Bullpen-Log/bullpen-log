@@ -90,17 +90,10 @@ const layers: Record<string, Layer> = {
 
 export function LoadBody({ parts, focus }: { parts: TrainingLoadReport['parts']; focus?: string }) {
   const visible = focus ? parts.filter((p) => p.name === focus) : parts;
+  // 폭 상한은 바깥 상자에 — 같은 상자에 aspectRatio 와 maxWidth 를 함께 주면 높이가 상한 전 폭으로 잡혀 그림이 세로로 늘어났다
   return (
-    <View
-      pointerEvents="none"
-      style={{
-        width: '100%',
-        aspectRatio: 900 / 804,
-        maxWidth: focus ? 225 : 280,
-        alignSelf: 'center',
-        marginVertical: 6,
-      }}
-    >
+    <View pointerEvents="none" style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginVertical: 6 }}>
+    <View style={{ width: '100%', aspectRatio: 900 / 804 }}>
       <Image
         accessible={false}
         resizeMode="stretch"
@@ -129,6 +122,7 @@ export function LoadBody({ parts, focus }: { parts: TrainingLoadReport['parts'];
           />
         );
       })}
+    </View>
     </View>
   );
 }

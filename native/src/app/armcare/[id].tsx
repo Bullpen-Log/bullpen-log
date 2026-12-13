@@ -605,7 +605,7 @@ function Player({
         )}
 
         {/* 운동마다 새로(key) — 앞 운동의 펼친 설명이 다음 운동에 남지 않게 */}
-        <HowTo key={ex.id} exerciseId={ex.id} method={ex.method} c={c} />
+        <HowTo key={`howto:${ex.id}`} exerciseId={ex.id} method={ex.method} c={c} />
 
         {pending > 0 ? (
           <View style={[s.notice, { backgroundColor: localCount + refusedCount > 0 ? c.dangerBg : c.warnBg }]}>

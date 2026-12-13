@@ -163,6 +163,8 @@ export type TodayPlan = {
   /** 줄인 시간 — label 은 까닭('회복 데이라' · '양을 줄여', 2026-11-16 · 옛 서버 답에는 없다) */
   cut: { requested: number; minutes: number; label?: string } | null;
   droppedForSafety: number;
+  /** 오늘 암케어 루틴과 같은 팔 동작이라 가린 수(옛 서버 답에는 없다) */
+  droppedForArmcare?: number;
   /** 장비를 한 번도 안 골라 전부 있다고 보고 골랐다 */
   noEquipment: boolean;
   groups: TodayGroup[];
@@ -248,7 +250,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       select: { id: true, status: true, plan: true, activeSeconds: true, _count: { select: { sets: true } } },
     }),
   ]);
-  const { savedPlan, picked, doneIds, shownPicks, droppedForSafety } = core;
+  const { savedPlan, picked, doneIds, shownPicks, droppedForSafety, droppedForArmcare } = core;
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
   const lastEquipP = core.todaySetup?.availableEquipment.length
     ? Promise.resolve(core.todaySetup.availableEquipment)
@@ -513,6 +515,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
                       }
                     : null,
                 droppedForSafety,
+                droppedForArmcare,
                 /* 가진 장비 설정을 없애 '장비를 안 골라…' 알림은 안 낸다(2026-10-20) — 오늘 고른 장비로 짠다 */
                 noEquipment: false,
                 groups,

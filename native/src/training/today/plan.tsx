@@ -432,7 +432,7 @@ export function PlanBody({
           </View>
         )}
       </View>
-      {plan.autoPain || plan.cut || plan.droppedForSafety > 0 ? (
+      {plan.autoPain || plan.cut || plan.droppedForSafety > 0 || (plan.droppedForArmcare ?? 0) > 0 ? (
         <Card c={c}>
           {plan.autoPain ? (
             <View style={[s.box, { backgroundColor: c.page, gap: 6 }]}>
@@ -453,6 +453,11 @@ export function PlanBody({
           {plan.droppedForSafety > 0 ? (
             <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>
               몸 상태가 바뀌어 무리인 운동 {plan.droppedForSafety}개를 뺐어요.
+            </Text>
+          ) : null}
+          {(plan.droppedForArmcare ?? 0) > 0 ? (
+            <Text style={[s.small, { color: c.muted }]}>
+              오늘 암케어와 같은 팔 운동 {plan.droppedForArmcare}개는 뺐어요.
             </Text>
           ) : null}
         </Card>

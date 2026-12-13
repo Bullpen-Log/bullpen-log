@@ -77,9 +77,9 @@ const plan = {
 } as DailyPlan;
 const snap = JSON.stringify(plan);
 const custom = withSchedule(s, card, plan, [{ exerciseId: squat }]);
-assert.equal(custom.plan.label, '하체 60분');
-assert.equal(withSchedule(s,card,{...plan,requestedMinutes:60},[{exerciseId:squat}]).plan.label,'하체 60분 유지');
-assert.equal(withSchedule(s,card,{...plan,requestedMinutes:90},[{exerciseId:squat}]).plan.label,'하체 60분');
+// 이름표에 분을 안 싣는다 — 카드가 '약 N분'(운동 합계)을 이미 보여 두 숫자가 어긋났다
+assert.equal(custom.plan.label, '하체');
+assert.equal(withSchedule(s,card,{...plan,requestedMinutes:60},[{exerciseId:squat}]).plan.label,'하체');
 assert.equal(custom.plan.overlap, '가슴 관련 동작 없음');
 assert.equal(custom.plan.omit, true);
 assert.equal(JSON.stringify(plan), snap);

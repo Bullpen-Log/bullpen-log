@@ -156,8 +156,7 @@ export function withSchedule(
             : state === 'none'
               ? '생성 전'
               : scheduled
-                ? title + ' ' + scheduled.minutes + '분' +
-                  (custom && scheduled.minutes === scheduled.requestedMinutes && !volume ? ' 유지' : '')
+                ? (title ?? '운동 예정')
                 : '확인 필요';
   const direct = !!scheduled && ['weight', 'power', 'recovery'].includes(scheduled.sourceKind ?? '');
   const overlap =

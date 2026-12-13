@@ -105,6 +105,14 @@ export default function TrainingArmcareScreen() {
  */
 /* ----------------------------- 루틴 칸 ----------------------------- */
 
+/** 오늘 루틴의 얼굴 — 바뀌면 오늘 루틴 카드를 새로 그린다(고른 단계 · 장비 · 고치는 중을 비움) */
+function routineKeyOf(custom: AppArmcareTodayTab['custom']) {
+  if (custom.kind !== 'routine') return custom.kind;
+  if (custom.off) return 'off';
+  const r = custom.routine;
+  return r ? `${r.kind}:${r.items.map((it) => it.exercise.id).join(',')}` : 'none';
+}
+
 /*
  * 2026-10-30 시안 01 — 오늘 할 행동이 먼저: 오늘 루틴 카드 하나(상태마다 주 단추 하나) → 접힌 구성 → 내 루틴 → 최근 7일 → 암케어 안내.
  * 열기만으로는 읽기다 — 루틴 만들기 · 다시 만들기 · 체크는 누를 때만. 받아 둔 값(fresh 아님)이거나 다른 날 것이면 시작 · 만들기 · 체크를 막는다.
@@ -116,7 +124,7 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
   const canAdd = data.routines.length < data.routineMax;
   return (
     <View style={{ gap: 16 }}>
-        <TodayCard key={data.dateKey} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
+        <TodayCard key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
 
       {/* 내 루틴 — 한 카드에 줄로(2026-12-09 시안). 줄을 누르면 고치기, 오른쪽 재생은 따라 하기 */}
       <View style={{ gap: 10 }}>
@@ -240,9 +248,9 @@ function TodayCard({
         }
         setError(offlineAs(res.error, failure));
       } else {
+        /* 고른 단계 · 장비는 새 루틴이 그려질 때 카드를 새로 그려 비운다(routineKeyOf) — 여기서 먼저 비우면 화면 로더가 새 값을 늦게 그리는 사이
+           '단계를 선택해 주세요'가 잠깐 보였다 */
         await reload();
-        setPicked(null);
-        setDraft(null);
         setEditing(false);
       }
     } finally {
@@ -358,7 +366,10 @@ function TodayCard({
   const errorLine = error ? <Text style={[s.small, st.errorBox, { color: c.danger, backgroundColor: c.dangerBg }]}>{error}</Text> : null;
   const limit = data.creation ?? custom.recommended ?? decision;
   const can = (k: ArmcareKind) => selectable(k, limit.kind, gear);
-  const pick = picked && can(picked) ? picked : null;
+  /* 처음 만들 때는 권하는 단계를 골라 둔다 — 사용자는 바꾸기만 하면 된다(고칠 때는 startEdit 가 지금 루틴의 단계를 고른다) */
+  const fallback = !routine && TIERS.some(([k]) => k === limit.kind) ? (limit.kind as ArmcareKind) : null;
+  const chosen = picked ?? fallback;
+  const pick = chosen && can(chosen) ? chosen : null;
   const hint = gearHint(gear, limit.kind === 'strength');
   const chooseGear = (g: string) => {
     const next = toggleGear(gear, g);
@@ -398,7 +409,6 @@ function TodayCard({
         {syncing ? sub('운동 기록을 저장한 뒤 루틴을 만들 수 있어요.') : null}
         <View style={{ gap: 8 }}>
           <Text style={[s.bodyBold, { color: c.ink }]}>오늘 사용 가능한 장비</Text>
-          <Text style={[s.small, { color: c.muted }]}>기본은 밴드와 덤벨, 강화는 케이블과 벤치도 필요해요.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {ARMCARE_GEAR.map((g) => {
               const on = gear.includes(g);
@@ -436,13 +446,17 @@ function TodayCard({
     openPlay('today', startQuery);
   };
   const label = allDone ? '오늘 완료' : done > 0 ? '하는 중' : '오늘 암케어';
+  /* 고치기를 열면 지금 루틴의 단계를 골라 둔다 — 장비만 바꿀 때 단계를 다시 고르지 않게(지금 고를 수 없는 단계면 pick 이 비운다) */
+  const startEdit = () => {
+    setPicked(routine.kind);
+    setEditing(true);
+  };
   const madeLinks: QuietLink[] =
     !ready || allDone
       ? []
       : [
           ...(changed && !needsTier ? [{ label: '이대로 시작', onPress: start }] : []),
           ...(!changed && can(routine.kind) ? [{ label: '다시 만들기', onPress: () => void make(routine.kind) }] : []),
-          ...(!changed ? [{ label: '단계 · 장비 변경', onPress: () => setEditing(true) }] : []),
           ...(done === 0 ? [{ label: '루틴 취소', onPress: cancel, danger: true }] : []),
         ];
 
@@ -454,7 +468,7 @@ function TodayCard({
           {changed ? sub(routine.kind !== decision.kind ? `오늘 상태가 바뀌었어요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
           {extras}
           {!allDone && ready && !changed ? (
-            <Press accessibilityRole="button" onPress={() => setEditing(true)} disabled={making} style={[s.between, { minHeight: 40 }]}>
+            <Press accessibilityRole="button" onPress={startEdit} disabled={making} style={[s.between, { minHeight: 40 }]}>
               <Text numberOfLines={2} style={[s.small, { flex: 1, color: c.muted }]}>{gear.join(' · ') || '오늘 사용 가능한 장비'}</Text>
               <Text style={[s.smallBold, { color: c.link }]}>단계 · 장비 변경 ›</Text>
             </Press>
@@ -479,13 +493,13 @@ function TodayCard({
           {allDone ? (
             <ArmButton label="기록 확인" onPress={() => leave(recordsHref({ date: dateKey, category: 'training', recordId: `armcare:${dateKey}` }))} busy={making} disabled={!ready} />
           ) : changed ? (
-            <ArmButton label="단계 · 장비 다시 선택" onPress={() => setEditing(true)} busy={making} disabled={!ready} />
+            <ArmButton label="단계 · 장비 다시 선택" onPress={startEdit} busy={making} disabled={!ready} />
           ) : (
             <View style={st.mainRow}>
               <View style={{ flex: 1 }}>
                 <ArmButton label={done > 0 ? '이어하기' : '시작하기'} onPress={start} play busy={making} disabled={!ready} />
               </View>
-              <MoreButton label="다시 만들기 · 단계 · 장비 · 취소" items={madeLinks} disabled={making} />
+              <MoreButton label="다시 만들기 · 취소" items={madeLinks} disabled={making} />
             </View>
           )}
           {changed ? <Text style={[s.small, { color: c.muted }]}>{done > 0 ? `완료한 운동 ${done}개는 그대로 남아요. ` : ''}{needsTier ? '지금 가능한 단계로 다시 만들어 주세요.' : '이대로 시작하면 지금 권하지 않는 운동은 빼고 열어요.'}</Text> : null}

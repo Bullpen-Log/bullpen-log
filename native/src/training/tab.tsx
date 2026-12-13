@@ -277,6 +277,20 @@ function TodayHero({
   const program = card.steps != null;
   const kind: KindKey = state === 'rest' ? 'r' : card.kind === 'recovery' ? 'r' : card.kind === 'power' ? 'p' : 'w';
 
+  /*
+   * 불러오지 못한 카드(서버 safe 의 대신 카드 — state 없이 tone 'warn') — 만들기 칸을 그리면 이미 만든 일정이 없는 줄 알고 다시 만들 수 있었다
+   * (2026-12-13 점검). 까닭 한 줄과 다시 받기만.
+   */
+  if (!card.state && card.tone === 'warn' && !card.action)
+    return (
+      <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
+        <Text style={[styles.heroTitle, { color: c.ink }]}>오늘 운동</Text>
+        <Text style={[styles.heroSub, styles.warning, { color: c.warn, backgroundColor: c.warnBg }]}>지금은 불러오지 못했어요.</Text>
+        <SkyButton label="다시 불러오기" onPress={() => void onCreated()} />
+      </Animated.View>
+    );
+
   /* 일정 없음 · 다시 만들기 — 칸 넷. 다시 만들기는 '취소'로 원래 카드로 */
   if (state === 'none' || (remake && state === 'planned'))
     return (
@@ -337,7 +351,7 @@ function TodayHero({
           onPress={onOpen}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <Text style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? 2 : 1} adjustsFontSizeToFit={!narrow}>
+          <Text lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? 2 : 1} adjustsFontSizeToFit={!narrow}>
             {title}
           </Text>
           {facts ? (

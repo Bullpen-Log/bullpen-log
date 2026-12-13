@@ -7,6 +7,8 @@ import { formatPrescription } from '@/lib/exercise-meta';
 import { exercisesByIds, visibleExercises } from '@/lib/library-cache';
 import { loadRehabExerciseIds } from '@/lib/armcare/rehab-store';
 import { readDailyPlan } from '@/lib/report/daily-plan';
+import { armcareCovered } from '@/lib/report/arm-overlap';
+import { readArmcareRoutine } from '@/lib/armcare/routine';
 import { planPrescription } from '@/lib/report/volume';
 import { SLOT_LABELS, SLOT_ORDER } from '@/lib/report/theme';
 import { dailyPlanRested } from '@/lib/report/training-screen';
@@ -226,7 +228,7 @@ export async function trainingDay(
     visibleExercises(),
   ]).then(([owner, library]) => loadRehabExerciseIds(userId, library, owner?.ownedEquipment ?? []));
 
-  const [allLogs, note, setup, session, rehabIds] = await Promise.all([
+  const [allLogs, note, setup, session, rehabIds, armcare] = await Promise.all([
     prisma.userExerciseLog.findMany({
       where: { userId, date, completed: true },
       select: {
@@ -270,6 +272,11 @@ export async function trainingDay(
       select: { plan: true },
     }),
     rehabIdsP,
+    /* 그날 암케어 루틴 — 같은 팔 동작이라 트레이닝 화면이 가린 운동은 '빠뜨린 운동'이 아니다(lib/report/arm-overlap.ts) */
+    prisma.dailyArmcare.findUnique({
+      where: { userId_date: { userId, date } },
+      select: { plan: true },
+    }),
   ]);
   const logs = allLogs.filter(
     (l) => l.exercise.category !== '암케어' && !rehabIds.has(l.exerciseId)
@@ -309,9 +316,18 @@ export async function trainingDay(
    * 운동은 할 일이 아니었다 — 홈 링 '운동 n/m' · 캘린더 그날 칸이 화면과 같은 말을 하게 안 센다.
    */
   const rested = dailyPlanRested(dayPlan, frozen?.program != null);
+  const routine = readArmcareRoutine(armcare?.plan);
+  const covered = armcareCovered({
+    routineIds: routine && !routine.off ? routine.items.map((it) => it.exerciseId) : [],
+    doneIds: allLogs.map((l) => l.exerciseId),
+    planIds: readPlanExerciseIds(setup?.plan),
+    program: dayPlan?.program != null,
+  });
+  /* 직접 더한 운동은 가리지 않는다 — 트레이닝 화면(today-data.ts)과 같은 규칙 */
+  const manualIds = new Set((dayPlan?.picks ?? []).filter((p) => p.manual).map((p) => p.exerciseId));
   const plannedIds = rested
     ? []
-    : readPlanExerciseIds(setup?.plan).filter((id) => !doneIds.has(id));
+    : readPlanExerciseIds(setup?.plan).filter((id) => !doneIds.has(id) && (manualIds.has(id) || !covered(id)));
   /* 이미 들고 있는 목록에서 고른다 — 몇 개 찾자고 DB 를 한 번 더 묻지 않는다 */
   const missed = await exercisesByIds(plannedIds);
   /* EX-LOAD01 — 그날 요약의 kg 은 읽기 관문의 보일 무게만(그날 판의 계약 · 장비로). 맨몸 운동의 옛 kg · 확인 전 kg 은 보이지 않는다 */

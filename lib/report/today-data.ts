@@ -12,7 +12,7 @@ import { selectCandidates } from '@/lib/report/prescription';
 import { dailyEquipmentPool, equipmentForToday, filterByEquipment } from '@/lib/report/equipment';
 import { filterByLevel } from '@/lib/report/personalize';
 import { dailyEligibility, dailyPosture } from '@/lib/report/daily-selection';
-import { movement } from '@/lib/report/daily-movements';
+import { armcareCovered } from '@/lib/report/arm-overlap';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { stateChangesOf } from '@/lib/report/plan-fingerprint';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
@@ -264,10 +264,6 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
     planned: routine && !routine.off ? routine.items.map(item => item.exerciseId) : [],
     completed: [...doneIds],
   };
-  const armWork = new Set(armUse.planned.map(id=>movement(id).arm));
-  for (const id of doneIds) {
-    if (!savedPlan?.picks.some(p=>p.exerciseId===id)) armWork.add(movement(id).arm);
-  }
   /*
    * 몸 상태로만 가른 '안전' — 장비 · 경력으로 거르기 전의 전체 목록에서 본다. 위의 picked 는 오늘 장비 · 경력으로 거른
    * 목록이라, 그것으로 가르면 장비를 바꾸거나 경력을 올린 것만으로 이미 만든 일정의 운동이 '몸 상태가 바뀌어 무리인 운동'
@@ -279,11 +275,16 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
     selectCandidates({ facts, plan, library: savedPlan?.program ? library : library.map(dailyExercise) }).candidates
       .filter(ex=>savedPlan?.program || posture(ex)).map(ex=>ex.id)
   );
-  // 일정 생성 후 암케어를 추가한 경우도 확인한다. 완료한 종목과 수동 선택은 보존한다.
-  const alreadyCovered = (id:string) => {
-    const arm = movement(id).arm;
-    return !!arm && !savedPlan?.program && armWork.has(arm);
-  };
+  // 일정 생성 후 암케어를 추가한 경우도 확인한다. 완료한 종목과 수동 선택은 보존한다. 그날 기록(training-history.ts)과 같은 판정.
+  const alreadyCovered = armcareCovered({
+    routineIds: armUse.planned,
+    doneIds,
+    planIds: (savedPlan?.picks ?? []).map((p) => p.exerciseId),
+    program: !!savedPlan?.program,
+  });
+  const droppedForArmcare = (savedPlan?.picks ?? []).filter(
+    (p) => safeIds.has(p.exerciseId) && alreadyCovered(p.exerciseId) && !doneIds.has(p.exerciseId) && !p.manual
+  ).length;
   const planned = (savedPlan?.picks ?? [])
     .filter((p) => (safeIds.has(p.exerciseId) && !alreadyCovered(p.exerciseId)) || doneIds.has(p.exerciseId) || p.manual)
     .map((p) => ({
@@ -396,7 +397,10 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
      * 일정을 만든 뒤 몸 상태가 바뀌어 빠진 개수 — 일정 안에서만 센다. 보이는 목록(shownPicks)으로 세면 오늘 체크한 다른
      * 운동(strays)만큼 줄어, 실제로 뺀 것이 있어도 알림이 사라졌다.
      */
-    droppedForSafety: (savedPlan?.picks.length ?? 0) - planned.length,
+    /* 만든 뒤 안전 재검사가 뺀 수 — 암케어와 겹쳐 가린 것(alreadyCovered)은 따로 센다(같이 세면 '몸 상태가 바뀌어'라고 잘못 알렸다) */
+    droppedForSafety: (savedPlan?.picks.length ?? 0) - planned.length - droppedForArmcare,
+    /** 오늘 암케어 루틴과 같은 팔 동작이라 운동 목록에서 가린 수 */
+    droppedForArmcare,
     /** 오늘 몸 상태에서 권할 수 있는 운동(장비 · 경력과 상관없이) — '운동 추가' 창의 경고 */
     safeIds: [...safeIds],
     /** 목록에 남아 있지만 지금은 권하지 않는 운동 수 (직접 더한 것) */

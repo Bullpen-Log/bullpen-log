@@ -296,7 +296,7 @@ export default async function TrainingPage({
       select: { id: true, status: true, plan: true, activeSeconds: true },
     }),
   ]);
-  const { savedPlan, picked, doneIds, shownPicks, droppedForSafety } = core;
+  const { savedPlan, picked, doneIds, shownPicks, droppedForSafety, droppedForArmcare } = core;
   /*
    * 근력 · 파워 프로그램(lib/program) — 진행 중이면 맨 위 카드, 끝난 지 사흘 안이면 결과 카드, 아니면 입구 한 줄(설계 §13-1).
    * 카드의 목록 · 무게는 운동 시작(app/actions/program.ts)이 얼리는 것과 같은 함수에서 나온다.
@@ -737,6 +737,9 @@ export default async function TrainingPage({
               <p className="rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-xs text-warn">
                 몸 상태가 바뀌어 무리인 운동 {droppedForSafety}개를 뺐어요.
               </p>
+            )}
+            {droppedForArmcare > 0 && (
+              <p className="text-xs text-muted">오늘 암케어와 같은 팔 운동 {droppedForArmcare}개는 뺐어요.</p>
             )}
 
             <details className="group">
