@@ -181,8 +181,8 @@ for (let i = 0; i < 32; i++) {
     const dbOnly = make(['덤벨'], n, i);
     assert.ok(dbOnly.includes(flat.id));
     assert.ok(!dbOnly.includes(db.id));
-    assert.ok(!make(['덤벨', '벤치'], n, i).includes(incline.id));
-    const adjustable = make(['덤벨', '각도 조절 벤치'], n, i);
+    const adjustable = make(['덤벨', '벤치'], n, i);
+    assert.deepEqual(make(['덤벨', '각도 조절 벤치'], n, i), adjustable);
     if (n === 90) {
       assert.deepEqual(adjustable.slice(0, 2), [db.id, incline.id]);
       assert.ok(adjustable.includes(get('사이드 레터럴 레이즈').id));

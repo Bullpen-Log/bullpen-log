@@ -13,7 +13,7 @@ import type { DaySlot } from '@/lib/coach/week';
 import { limitedBy } from '@/lib/coach/limits';
 import { pickMany } from '@/lib/exercise-meta';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
-import { ALWAYS_OWNED, DAILY_EQUIPMENT } from '@/lib/report/equipment';
+import { ALWAYS_OWNED, DAILY_EQUIPMENT, normalizeDailyEquipment } from '@/lib/report/equipment';
 import { readTrainingFocus, readTrainingGoal } from '@/lib/report/personalize';
 import {
   armOnlyBudgetOf,
@@ -167,7 +167,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 오늘 쓸 수 있는 장비 — 고른 그대로(2026-10-20 부터 가진 장비 설정이 없어 오늘 고른 것이 기준이다, lib/report/equipment.ts).
    */
   const chosen = pickMany(
-    formData.getAll('availableEquipment').map(String),
+    normalizeDailyEquipment(formData.getAll('availableEquipment').map(String)),
     DAILY_EQUIPMENT
   );
   /*

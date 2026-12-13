@@ -13,19 +13,19 @@ type Movement = {
 
 // prettier-ignore
 const profiles = new Map<string, Movement>([
-  ['cc1f99c3-c33b-495c-a0b0-02e1c0387121', { family: '평벤치', gear: ['랙'], direction: '수평' }], // 벤치 프레스
+  ['cc1f99c3-c33b-495c-a0b0-02e1c0387121', { family: '평벤치', gear: ['바벨'], direction: '수평' }], // 벤치 프레스
   ['ae14fc46-956e-4568-a70d-78df6d703466', { family: '풀업', direction: '수직' }], // 풀업
   ['f5a3fc4e-c310-4762-bcc3-07c014b7c5aa', { support: '상지 지지', direction: '수평' }], // 싱글암 덤벨 로우
-  ['0f9f8df6-2efb-4f85-b2db-84b966a1be94', { gear: ['랙', '안전핀'], support: '등에 지지' }], // 박스 스쿼트
+  ['0f9f8df6-2efb-4f85-b2db-84b966a1be94', { gear: ['바벨', '안전핀'], support: '등에 지지' }], // 박스 스쿼트
   ['00e3aa2c-052a-4b01-be1e-e96aa446d58d', { family: '플라이오 푸시업', support: '상지 지지' }], // 밴드 보조 플라이오 푸시업
   ['dc822a45-81a6-4ae0-9edf-fc23f9869a9d', { family: '스플릿 스쿼트 점프' }], // 밴드 보조 스플릿 스쿼트 점프
-  ['6e4874d3-5e72-4d6e-a51b-9c14b1482aaa', { technical: true, gear: ['랙', '안전핀'], support: '등에 지지' }], // 핀 스플릿 스쿼트
+  ['6e4874d3-5e72-4d6e-a51b-9c14b1482aaa', { technical: true, gear: ['바벨', '안전핀'], support: '등에 지지' }], // 핀 스플릿 스쿼트
   ['24f9e531-3c04-41cf-976f-f9f496c85da3', { support: '상지 지지', direction: '수평' }], // 고릴라 로우
   ['d2136ece-6888-45d2-af06-d4bbf8a6bdea', { direction: '수평' }], // 체스트 서포티드 덤벨 로우
   ['ae8e5430-bd4d-4a7b-9846-257556ea33b1', { family: '풀다운', direction: '수직' }], // 싱글암 케이블 풀다운
-  ['198c22e8-cc94-476e-9be3-9322288f58b3', { family: '인클라인 벤치', gear: ['랙', '각도 조절 벤치'], direction: '대각선' }], // 인클라인 벤치 프레스
+  ['198c22e8-cc94-476e-9be3-9322288f58b3', { family: '인클라인 벤치', gear: ['바벨', '벤치'], direction: '대각선' }], // 인클라인 벤치 프레스
   ['99672396-0335-4fb8-beb1-d02d04b0ac00', { family: '평벤치', direction: '수평' }], // 덤벨 벤치 프레스
-  ['bc079210-0481-4f9a-93f4-b1976c13da61', { gear: ['각도 조절 벤치'], family: '인클라인 벤치', direction: '대각선' }], // 인클라인 덤벨 프레스
+  ['bc079210-0481-4f9a-93f4-b1976c13da61', { gear: ['벤치'], family: '인클라인 벤치', direction: '대각선' }], // 인클라인 덤벨 프레스
   ['d4ce2ed4-2092-4f9c-b321-31741963beff', { family: '수직 프레스', support: '머리 위', direction: '수직' }], // 싱글암 덤벨 숄더 프레스
   ['f9a30be4-1c48-492f-9467-e9731c38ab0f', { family: '벤트오버 로우', direction: '수평' }], // 바벨 로우
   ['91d762a0-bfd1-4013-85d1-f605065c2aa2', { family: '컬', arm: '이두' }], // 덤벨 컬
@@ -33,10 +33,10 @@ const profiles = new Map<string, Movement>([
   ['57ac315c-fa82-455e-b3ac-617c4cfb64da', { family: '삼두 고립', arm: '삼두' }], // 케이블 트라이셉스 오버헤드 익스텐션
   ['f1b81b21-b64a-4f53-8d2c-8d588361d347', { family: '푸시업', support: '상지 지지', direction: '수평' }], // 푸시업
   ['0c6e203b-e329-4d51-864f-71aca6f1c8cd', { direction: '수평' }], // 시티드 케이블 로우
-  ['fa67d601-0cdd-4695-9792-4521d4d90d4d', { family: '수직 프레스', gear: ['랙'], support: '머리 위', direction: '수직' }], // 밀리터리 프레스
+  ['fa67d601-0cdd-4695-9792-4521d4d90d4d', { family: '수직 프레스', gear: ['바벨'], support: '머리 위', direction: '수직' }], // 밀리터리 프레스
   ['f55d1b91-9fde-44a9-a955-88acb699c3cc', { family: '수직 프레스', support: '머리 위', direction: '수직' }], // 덤벨 숄더 프레스
   ['51cef6b8-8712-4127-bfb5-0a2876f3a32c', { arm: '이두' }], // 에센트릭 덤벨 프리처 컬
-  ['868d711f-84fb-42f3-8693-a1e02ac725e9', { gear: ['랙'], support: '등에 지지' }], // 바벨 백 스쿼트
+  ['868d711f-84fb-42f3-8693-a1e02ac725e9', { gear: ['바벨'], support: '등에 지지' }], // 바벨 백 스쿼트
   ['53e8133a-0f66-44f9-b59f-c0751cfcd2ab', { family: '불가리안 스플릿 스쿼트' }], // 불가리안 스플릿 스쿼트
   ['b5e3f111-4689-41fd-b7be-427fda40fdfd', { family: '리버스 런지' }], // 덤벨 리버스 런지
   ['dd47cc19-c1a4-4202-bdee-b03d10b69b39', { family: '레터럴 런지' }], // 덤벨 레터럴 런지
@@ -87,7 +87,7 @@ const profiles = new Map<string, Movement>([
   ['ce8abfa2-e0b0-4646-972b-cbc1853f6076', { family: '프론트 스쿼트', support: '앞에서 받기' }], // 덤벨 프론트랙 내로우 스쿼트
   ['4d9e09d9-5d9e-43a0-850d-cd916c1a4764', { arm: '이두' }], // 에센트릭 밴드 바이셉스 컬
   ['053f2f44-fc5f-49be-8467-a0cc97665884', { family: '프론트 스쿼트', support: '앞에서 받기' }], // 덤벨 프론트 스쿼트
-  ['51c7bf3a-fac1-4f18-85c7-5fc1efbc8b92', { family: '프론트 스쿼트', gear: ['랙'], support: '앞에서 받기' }], // 바벨 프론트 스쿼트
+  ['51c7bf3a-fac1-4f18-85c7-5fc1efbc8b92', { family: '프론트 스쿼트', gear: ['바벨'], support: '앞에서 받기' }], // 바벨 프론트 스쿼트
   ['3478a21a-89a0-4e3c-a0d6-efadf5ebe7f6', { gear: ['랜드마인 거치대'] }], // 랜드마인 스쿼트
   ['9cad367e-53c7-48e9-9612-5d2e0c078686', { family: '불가리안 스플릿 스쿼트' }], // 불가리안 스플릿 스쿼트 아이소 홀드
   ['08a9c815-4017-4311-abc0-1cd0b0357ec1', { family: '싱글렉 박스 스쿼트' }], // 싱글렉 박스 스쿼트
@@ -117,7 +117,7 @@ const profiles = new Map<string, Movement>([
   ['5fbf7e4f-28f4-472c-93e7-706377b1e5ca', { family: '컬', arm: '이두' }], // 덤벨 해머 컬
   ['efc8eb1e-eb4a-4a47-8691-48119353c296', { family: '컬', arm: '이두' }], // 조트만 컬
   ['43203508-6387-4ddc-ab44-68898ce293fc', { family: '컬', arm: '이두' }], // 크로스바디 해머 컬
-  ['afc0ac93-9853-4017-8a22-b652a0fbea6b', { gear: ['각도 조절 벤치'], family: '컬', arm: '이두' }], // 인클라인 덤벨 컬
+  ['afc0ac93-9853-4017-8a22-b652a0fbea6b', { gear: ['벤치'], family: '컬', arm: '이두' }], // 인클라인 덤벨 컬
   ['45e00f5d-2857-4cb7-8079-7feb9f4a17ae', { family: '삼두 고립', arm: '삼두' }], // 시티드 덤벨 오버헤드 익스텐션
   ['9c3e9e11-ac5c-4fd5-803e-36c6aed65f83', { family: '삼두 고립', arm: '삼두' }], // 덤벨 라잉 트라이셉스 익스텐션
   ['fe1a4c31-541d-4355-84c4-b099000a48f0', { arm: '삼두' }], // 밴드 오버헤드 익스텐션
@@ -140,21 +140,21 @@ const profiles = new Map<string, Movement>([
   ['f7acfb47-01db-4d1b-a424-1e9204af3b42', { family: '슬램' }], // 스플릿 스탠스 메디신볼 슬램 (큰 공)
   ['fc480738-044d-48eb-bb61-51089cd8abc7', { family: '풀다운', direction: '수직' }], // 랫 풀다운
   ['ad50e37b-9ff8-4266-9b2a-af03b19c249b', { gear: ['랜드마인 거치대'], direction: '대각선' }], // 하프닐링 랜드마인 프레스
-  ['72dfaa22-44ab-4c8d-8ef7-4a8de03d3068', { family: '스피드 벤치', gear: ['랙', '안전핀'] }], // 바벨 스피드 벤치 프레스
+  ['72dfaa22-44ab-4c8d-8ef7-4a8de03d3068', { family: '스피드 벤치', gear: ['바벨', '안전핀'] }], // 바벨 스피드 벤치 프레스
   ['ffbcc8f4-70a7-4671-bc5b-b9032f3da6c6', { gear: ['랜드마인 거치대'] }], // 랜드마인 회전 펀치
   ['1f1dfe14-6d52-4a78-8e9d-01fbf09a8e06', { gear: ['랜드마인 거치대'] }], // 랜드마인 펀치
   ['636f4f96-8e1e-47c6-b5b6-bc004d59a204', { family: '플라이오 푸시업', technical: true, support: '상지 지지' }], // 뎁스 드롭 플라이오 푸쉬업
   ['f60ca4bb-9189-4034-aee8-1d4ac954351f', { family: '플라이오 푸시업', support: '상지 지지' }], // 박수 푸시업
   ['02f4256a-ce06-4728-8c5c-78651bd3156c', { support: '머리 위', direction: '수직' }], // 바텀업 케틀벨 프레스
   ['e628cd24-7cc1-4309-9f9f-dbd088d761ac', { gear: ['랜드마인 거치대'], direction: '수평' }], // 랜드마인 싱글암 로우
-  ['92ec03d2-93e6-4d86-ae50-4ae590552a1b', { gear: ['랙'], direction: '수평' }], // 인버티드 로우
+  ['92ec03d2-93e6-4d86-ae50-4ae590552a1b', { gear: ['바벨'], direction: '수평' }], // 인버티드 로우
   ['4548baf3-371f-4d77-8859-eceb1b229400', { family: '풀업', direction: '수직' }], // 뉴트럴 그립 풀업
   ['89813fa8-d852-46c3-9f09-1481f19b6a78', { gear: ['트랩바'] }], // 트랩바 데드리프트
-  ['324ae715-2f02-4b31-ba40-525fe1ea48b2', { family: '평벤치', arm: '삼두', compoundArm: true, gear: ['랙'], direction: '수평' }], // 클로즈그립 벤치 프레스
+  ['324ae715-2f02-4b31-ba40-525fe1ea48b2', { family: '평벤치', arm: '삼두', compoundArm: true, gear: ['바벨'], direction: '수평' }], // 클로즈그립 벤치 프레스
   ['327dfeb1-613e-469d-912c-a1107f6ead06', { arm: '삼두' }], // 엘보 익스텐션 아이소메트릭 프레스
   ['24b60147-53d8-47d1-a619-94a2af25a4f9', { arm: '삼두' }], // 에센트릭 밴드 트라이셉스 푸시다운
   ['0968eec9-5c6d-4d90-8b63-01b3f6384f62', { family: '벤트오버 로우', direction: '수평' }], // 덤벨 벤트오버 로우
-  ['392a9d7e-c945-40dd-b529-9d0246a6150d', { family: '리버스 런지', gear: ['랙'], support: '등에 지지' }], // 바벨 런지
+  ['392a9d7e-c945-40dd-b529-9d0246a6150d', { family: '리버스 런지', gear: ['바벨'], support: '등에 지지' }], // 바벨 런지
   ['4412ad9a-1de8-4850-9c42-cb6c6e8e9f47', { arm: '이두' }], // 플라이오볼 팔꿈치 드롭 캐치
   ['0cffc5e6-ade9-45ec-92ea-ad0bdb6f29ba', { family: '코펜하겐', support: '상지 지지' }], // 숏 레버 코펜하겐
   ['6569a02f-cf88-4558-a3d0-8572d24b8be0', { gear: ['트랩바'] }], // 트랩바 점프
@@ -171,13 +171,13 @@ const profiles = new Map<string, Movement>([
   ['222ebb46-f2c0-4e58-bf8e-72e813e3746b', { technical: true, support: '머리 위' }], // 덤벨 스내치 (한 팔)
   ['9412d17a-5de9-4885-bbc8-06b21bc37d53', { technical: true, support: '앞에서 받기' }], // 행 클린
   ['c702021c-f319-4a32-85d5-86e666bd7be1', { technical: true, support: '앞에서 받기' }], // 바벨 푸시 프레스
-  ['d8451540-fd85-42b2-9cf8-867f4a59b086', { technical: true, gear: ['랙'], support: '등에 지지' }], // 바벨 시티드 박스 스쿼트 점프
-  ['0fcd2b23-8ce7-4e78-b0ec-7bc5063563cf', { family: '오버커밍 스쿼트', technical: true, gear: ['랙', '안전핀'] }], // 오버커밍 스플릿 스쿼트 (핀 풀)
-  ['4cf6f957-3408-46a5-95a5-0fa7fdcf2e3b', { family: '오버커밍 스쿼트', technical: true, gear: ['랙', '안전핀'], support: '등에 지지' }], // 오버커밍 스플릿 스탠스 랙 프레스
-  ['23a991b2-65fc-49d1-b9ca-a625ffe5b17a', { family: '오버커밍 스쿼트', technical: true, gear: ['랙', '안전핀'], support: '등에 지지' }], // 오버커밍 쿼터 스쿼트 (핀 푸시)
-  ['749dedba-9a69-4794-ade7-064396937d0e', { technical: true, gear: ['랙', '안전핀'] }], // 오버커밍 미드 사이 풀
-  ['b8824072-2af5-4863-96ca-ffb703ad8359', { technical: true, gear: ['랙', '안전핀'], support: '등에 지지' }], // 오버커밍 한 발 카프 레이즈
-  ['3477de25-20c4-41ea-852b-cfd72a46732d', { technical: true, gear: ['랙', '안전핀'] }], // 오버커밍 벤치 핀 프레스
+  ['d8451540-fd85-42b2-9cf8-867f4a59b086', { technical: true, gear: ['바벨'], support: '등에 지지' }], // 바벨 시티드 박스 스쿼트 점프
+  ['0fcd2b23-8ce7-4e78-b0ec-7bc5063563cf', { family: '오버커밍 스쿼트', technical: true, gear: ['바벨', '안전핀'] }], // 오버커밍 스플릿 스쿼트 (핀 풀)
+  ['4cf6f957-3408-46a5-95a5-0fa7fdcf2e3b', { family: '오버커밍 스쿼트', technical: true, gear: ['바벨', '안전핀'], support: '등에 지지' }], // 오버커밍 스플릿 스탠스 랙 프레스
+  ['23a991b2-65fc-49d1-b9ca-a625ffe5b17a', { family: '오버커밍 스쿼트', technical: true, gear: ['바벨', '안전핀'], support: '등에 지지' }], // 오버커밍 쿼터 스쿼트 (핀 푸시)
+  ['749dedba-9a69-4794-ade7-064396937d0e', { technical: true, gear: ['바벨', '안전핀'] }], // 오버커밍 미드 사이 풀
+  ['b8824072-2af5-4863-96ca-ffb703ad8359', { technical: true, gear: ['바벨', '안전핀'], support: '등에 지지' }], // 오버커밍 한 발 카프 레이즈
+  ['3477de25-20c4-41ea-852b-cfd72a46732d', { technical: true, gear: ['바벨', '안전핀'] }], // 오버커밍 벤치 핀 프레스
   ['2aaa0b30-eac7-45ac-bb7c-bbd83ca30688', { support: '머리 위' }], // 웨이터 캐리 마치
   ['ae26e13a-be62-4fe1-8891-c26ce5179f6d', { direction: '수평' }], // 케틀벨 코크스크루 로우
   ['963e3eaf-ae8c-4c9d-86f0-020e0a65e39f', { family: '싱글암 케이블 로우', direction: '수평' }], // 니 서포티드 싱글암 케이블 로우

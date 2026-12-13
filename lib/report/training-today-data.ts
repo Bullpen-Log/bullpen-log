@@ -32,7 +32,7 @@ import { availableParts } from '@/lib/report/today-pick';
 import { exercisesByIds } from '@/lib/library-cache';
 import { cautionLabel } from '@/lib/report/auto-setup';
 import { GOAL_FOCUSES, TRAINING_LEVELS } from '@/lib/report/personalize';
-import { DAILY_EQUIPMENT, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { DAILY_EQUIPMENT, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { ageFromBirthDate } from '@/lib/profile';
 import { outingLineOf, type OutingLineText } from '@/lib/outing-line';
 import {
@@ -429,7 +429,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     // 앱은 빈 selected를 전체 선택으로 해석한다. 특수 장비는 직접 고른 경우에만 켠다.
     needsEquipment: false,
     equipment: [...DAILY_EQUIPMENT],
-    selected: lastEquip.length ? lastEquip : [...SELECTABLE_EQUIPMENT],
+    selected: lastEquip.length ? normalizeDailyEquipment(['맨몸', ...lastEquip]) : [...SELECTABLE_EQUIPMENT],
     clash: core.workoutClash,
     // 구버전 앱에도 생성 전 부하 팝업을 띄우지 않는다.
     loadWarn: null,

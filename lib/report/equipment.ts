@@ -23,7 +23,7 @@ export const SELECTABLE_EQUIPMENT = EXERCISE_EQUIPMENT.filter(
 
 // 사용자가 확인하기 전에는 특수 장비를 기본 선택하지 않는다. 장기 프로그램 선택지는 유지한다.
 export const DAILY_EQUIPMENT = [
-  ...SELECTABLE_EQUIPMENT, '랙', '안전핀', '보수볼', '트랩바', '랜드마인 거치대', '슬라이더', '각도 조절 벤치',
+  ...SELECTABLE_EQUIPMENT, '보수볼', '트랩바', '랜드마인 거치대', '슬라이더',
 ];
 
 /**
@@ -45,11 +45,17 @@ export function equipmentForToday(
   availableToday: string[] | null | undefined
 ): string[] {
   if (!availableToday || availableToday.length === 0) return owned; // 비어 있으면 아무것도 안 거른다
-  return withBench([ALWAYS_OWNED, ...availableToday.filter((name) => name !== ALWAYS_OWNED)]);
+  return normalizeDailyEquipment([ALWAYS_OWNED, ...availableToday]);
 }
 
-function withBench(list: string[]) {
-  return list.includes('각도 조절 벤치') && !list.includes('벤치') ? [...list, '벤치'] : list;
+// 바벨은 랙 사용을, 벤치는 각도 조절을 포함한다. 예전에 랙만 켰다면 바벨을 임의로 켜지 않는다.
+// 안전핀은 보유로 간주하지 않아 핀이 필수인 운동이 자동 생성·교체 후보에 들어가지 않는다.
+export function normalizeDailyEquipment(list: readonly string[]): string[] {
+  const names = new Set(list);
+  names.delete('랙');
+  names.delete('안전핀');
+  if (names.delete('각도 조절 벤치')) names.add('벤치');
+  return [...names];
 }
 
 type WithEquipment = EquipmentSource;
@@ -59,7 +65,7 @@ export function dailyEquipmentPool<T extends WithEquipment>(
   library: T[], owned: string[], suggestFrom?: readonly string[]
 ): EquipmentFilterResult<T> {
   // 미설정은 일반 장비만 허용한다. 선택을 전부 끈 날은 '맨몸' 하나가 온다.
-  const available = owned.length ? withBench(owned) : [...SELECTABLE_EQUIPMENT];
+  const available = owned.length ? normalizeDailyEquipment([ALWAYS_OWNED, ...owned]) : [...SELECTABLE_EQUIPMENT];
   const options = library.map(ex => {
     const { gear = [], step } = movement(ex.id);
     const normal = gear.includes('트랩바') ? ex.equipment.filter(e => e !== '바벨') : ex.equipment;
@@ -68,7 +74,7 @@ export function dailyEquipmentPool<T extends WithEquipment>(
       equipment: [...normal, ...gear, ...(step && !available.includes('박스') ? ['스텝박스'] : [])],
     };
   });
-  const result = filterByEquipment(options, available, suggestFrom ?? DAILY_EQUIPMENT);
+  const result = filterByEquipment(options, available, suggestFrom ? normalizeDailyEquipment(suggestFrom) : DAILY_EQUIPMENT);
   return { ...result, pool: result.pool.map(item=>item.ex) };
 }
 

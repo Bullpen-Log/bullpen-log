@@ -13,6 +13,7 @@ import {
 import {
   DAILY_EQUIPMENT,
   SELECTABLE_EQUIPMENT,
+  normalizeDailyEquipment,
   dailyEquipmentPool,
 } from '../lib/report/equipment.ts';
 import { orderWithinSlot } from '../lib/report/exercise-order.ts';
@@ -136,16 +137,26 @@ type Move = typeof row;
 const all = Object.values(moves);
 const gear = [...DAILY_EQUIPMENT];
 assert.deepEqual(dailyEquipmentPool([trap, bench], ['트랩바']).pool, [trap]);
-assert.deepEqual(dailyEquipmentPool([trap, bench], ['바벨', '벤치']).pool, []);
+for (const old of ['랙', '안전핀', '각도 조절 벤치']) assert.ok(!gear.includes(old));
+assert.deepEqual(normalizeDailyEquipment(['바벨', '랙', '벤치', '각도 조절 벤치', '안전핀']), ['바벨', '벤치']);
+assert.deepEqual(normalizeDailyEquipment(['각도 조절 벤치']), ['벤치']);
+assert.deepEqual(dailyEquipmentPool([trap, bench], ['바벨', '벤치']).pool, [bench]);
+assert.deepEqual(dailyEquipmentPool([back, bench], ['바벨']).pool, [back]);
+assert.deepEqual(dailyEquipmentPool([back, bench], ['랙']).pool, []);
+assert.deepEqual(dailyEquipmentPool([back, bench], ['벤치']).pool, []);
+assert.deepEqual(dailyEquipmentPool([pinPress], [...gear, '안전핀']).pool, []);
+assert.equal(dailyEquipmentPool([pinPress], gear).bestAddition, null);
 assert.deepEqual(dailyEquipmentPool([step], ['덤벨', '박스']).pool, [step]);
-assert.deepEqual(dailyEquipmentPool([bench, trap, bosu], []).pool, []);
+assert.deepEqual(dailyEquipmentPool([bench, trap, bosu], []).pool, [bench]);
 const basic = dailyEligibility(facts, '입문', SELECTABLE_EQUIPMENT);
-for (const x of [trap, bosu, back, barLunge, closePress, snatch, pinPress, landmine])
+for (const x of [back, barLunge, closePress]) assert.ok(basic(x), x.title);
+for (const x of [trap, bosu, snatch, pinPress, landmine])
   assert.ok(!basic(x), x.title);
 assert.ok(!dailyEligibility(facts, '초급', ['바벨', '랙'])(pinPress));
 assert.ok(!dailyEligibility(facts, '입문', gear)(snatch));
 assert.ok(!dailyEligibility(facts, '입문', gear)(pinPress));
-assert.ok(dailyEligibility(facts, '중급', gear)(pinPress));
+assert.ok(!dailyEligibility(facts, '중급', gear)(pinPress));
+assert.ok(!dailyEligibility(facts, '상급', [...gear, '랙', '안전핀'])(pinPress));
 assert.ok(dailyEligibility(facts, '중급', gear)(closePress));
 assert.ok(!dailyEligibility(facts, '중급', ['덤벨'])(step));
 assert.ok(dailyEligibility(facts, '중급', ['덤벨', '스텝박스'])(step));

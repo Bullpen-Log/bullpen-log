@@ -4,6 +4,7 @@ import type { ReportFacts } from '@/lib/report/facts';
 import { HIGH_ARM_FATIGUE } from '@/lib/checkin';
 import { coreProfiles, coreAllowed, coreAllowedPower } from '@/lib/report/core-roles';
 import { overheadPress, dailyExercise, dailyRole, dailyTaken } from '@/lib/report/daily-roles';
+import { normalizeDailyEquipment } from '@/lib/report/equipment';
 import { movement, type Arm } from '@/lib/report/daily-movements';
 import type { ThemedExercise } from '@/lib/report/theme';
 
@@ -15,7 +16,7 @@ export type ArmUse = { planned: readonly string[]; completed: readonly string[] 
 
 // 오늘의 자동 추천과 교체 후보에만 추가하는 조건. 관리자가 등록한 필수 장비도 그대로 검사한다.
 export function dailyGear(equipment: readonly string[]) {
-  const available = new Set(equipment);
+  const available = new Set(normalizeDailyEquipment(equipment));
   return (ex: { id: string }) => {
     const { gear, step } = movement(ex.id);
     if (gear?.some((name) => !available.has(name))) return false;

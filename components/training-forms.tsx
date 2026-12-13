@@ -6,7 +6,7 @@ import { useFormStatus } from 'react-dom';
 import { RefreshCw } from '@/components/icon';
 import { CheckboxGroup, RadioGroup } from '@/components/choice-inputs';
 import { OpenCheckinButton } from '@/components/notice-bell';
-import { DAILY_EQUIPMENT, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { DAILY_EQUIPMENT, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
 import { TRAINING_LEVELS } from '@/lib/report/personalize';
 import { generateTodayPlan, saveTrainingSettings } from '@/app/actions/training-setup';
@@ -105,7 +105,7 @@ export function PlanForm({
    * 오늘 쓸 수 있는 장비 — 특수 장비는 직접 고르고, 일반 장비는 처음에 다 켜 둔다(2026-10-20 김민: "기본으로 모든 장비 선택"). 가진 장비 설정을 없애
    * 장비는 여기와 프로그램 시작에서만 고른다. 오늘 이미 골랐으면(다시 만들기) 그 선택을 살린다.
    */
-  const equipmentSelected = availableToday ?? [...SELECTABLE_EQUIPMENT];
+  const equipmentSelected = availableToday ? normalizeDailyEquipment(availableToday) : [...SELECTABLE_EQUIPMENT];
 
   if (generated && !open) {
     return (
