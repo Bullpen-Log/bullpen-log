@@ -12,6 +12,7 @@ import { rpc } from '~/lib/rpc';
 import { type Palette } from '~/lib/ui';
 import { ExerciseVideo } from '~/workout/parts';
 import { Press } from '~/shell/press';
+import { exerciseCopy } from '~/library/exercise-copy';
 import { InstructionText } from '~/shell/instruction-text';
 import { TYPE } from '~/lib/ui';
 
@@ -258,14 +259,14 @@ export function HowTo({
           ) : got?.failed ? (
             <Press onPress={load} accessibilityRole="button" style={s.textBtn}>
               <Text style={[s.small, { color: c.muted }]}>
-                설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 받기</Text>
+                설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 불러오기</Text>
               </Text>
             </Press>
           ) : got ? (
             got.text ? (
-              <InstructionText text={got.text} c={c} />
+              <InstructionText text={exerciseCopy(exerciseId, got.text)} c={c} />
             ) : (
-              <Text style={[s.small, { color: c.muted }]}>아직 적힌 설명이 없어요.</Text>
+              <Text style={[s.small, { color: c.muted }]}>아직 운동 설명이 없어요.</Text>
             )
           ) : null}
           {m ? (

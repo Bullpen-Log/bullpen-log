@@ -15,9 +15,9 @@ export function missingGear(kind: ArmcareKind, gear: readonly string[]): string[
 
 export function gearHint(gear: readonly string[], strengthAllowed: boolean): string | null {
   const basic = missingGear('light', gear);
-  if (basic.length) return '모든 단계에 필요한 장비를 확인해 주세요. ' + basic.join(' · ');
+  if (basic.length) return '모든 단계에 필요한 장비를 선택해 주세요. ' + basic.join(' · ');
   const extra = missingGear('strength', gear);
-  return strengthAllowed && extra.length ? '강화를 하려면 추가로 선택해 주세요. ' + extra.join(' · ') : null;
+  return strengthAllowed && extra.length ? '강화 단계에 필요한 장비도 선택해 주세요. ' + extra.join(' · ') : null;
 }
 
 export function toggleGear(gear: string[], item: string) {

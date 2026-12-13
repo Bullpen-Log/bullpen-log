@@ -159,25 +159,25 @@ export function ArmcareDone({
 
         {local > 0 ? (
           <Notice tone="danger" title={`운동 기록 ${local}개를 저장하지 못했어요`} c={c}
-            text="이 기기에 저장되지 않아, 앱을 닫으면 남지 않을 수 있어요."
+            text="이 기기에 저장되지 않았어요. 앱을 닫으면 기록이 사라질 수 있어요."
             action={{ label: busy === 'persist' ? '저장하는 중…' : '다시 저장', onPress: onPersist, disabled: busy != null }}
           />
         ) : null}
         {refused > 0 ? (
           <Notice tone="danger" title={`운동 기록 ${refused}개가 저장되지 않았어요`} c={c}
-            text={refusedMessage ?? '서버가 이 기록을 받지 않았어요.'}
+            text={refusedMessage ?? '서버에 기록을 저장하지 못했어요.'}
             action={{ label: openList ? '목록에서 확인' : '내용 보기', onPress: () => setOpenList(true), disabled: openList }}
           />
         ) : null}
         {unknown > 0 ? (
           <Notice tone="warn" title="저장 결과 확인 필요" c={c}
-            text={`운동 기록 ${unknown}개의 저장 여부가 확인되지 않았어요.`}
+            text={`운동 기록 ${unknown}개가 저장됐는지 확인하지 못했어요.`}
             action={{ label: busy === 'verify' ? '확인하는 중…' : '저장 상태 확인', onPress: onVerify, disabled: busy != null }}
           />
         ) : null}
         {pending > 0 ? (
           <Notice tone="warn" title={`운동 기록 ${pending}개 전송 대기`} c={c}
-            text={`${stored > 0 ? `${stored}개 기록은 저장됐어요. ` : ''}폰에 담아 뒀다가 신호가 돌아오면 같은 기록으로 보내요.`}
+            text={`${stored > 0 ? `${stored}개 기록은 저장됐어요. ` : ''}기기에 보관한 기록은 인터넷에 다시 연결되면 전송해요.`}
             action={{ label: busy === 'resend' ? '보내는 중…' : '다시 보내기', onPress: onResend, disabled: busy != null }}
           />
         ) : null}
@@ -221,7 +221,7 @@ export function ArmcareDone({
                         <Text style={[TYPE.sub, { color: c.ink }]}>
                           {dayText(dateKey)} · 수행 체크 · {LABEL[s]}
                         </Text>
-                        <Text style={[TYPE.sub, { color: c.muted }]}>따라 하기는 수행 여부만 남겨요. 목표 횟수·시간을 실제 기록으로 쓰지 않아요.</Text>
+                        <Text style={[TYPE.sub, { color: c.muted }]}>‘따라 하기’는 운동을 마쳤는지만 기록해요. 목표 횟수와 시간은 실제 기록에 포함되지 않아요.</Text>
                       </View>
                     ) : null}
                   </View>

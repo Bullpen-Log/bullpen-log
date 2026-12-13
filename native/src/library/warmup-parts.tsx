@@ -46,9 +46,9 @@ export function InfoSheet({ open, onClose, c }: { open: boolean; onClose: () => 
   return (
     <Sheet fit open={open} onClose={onClose} title="워밍업 루틴" c={c}>
       <View style={{ gap: 10 }}>
-        <Text style={[st.body, { color: c.ink }]}>운동을 시작하면 본운동 전에 공통 워밍업을 먼저 하고, 그날 운동에 맞는 루틴 하나를 이어서 해요.</Text>
-        <Text style={[st.body, { color: c.muted }]}>날마다 새로 뽑지 않는 고정 루틴이에요. 체크만 하고, 운동 시간과 운동량에는 안 들어가요.</Text>
-        <Text style={[st.body, { color: c.muted }]}>회복하는 날에는 워밍업이 나오지 않아요. 여기서는 언제든 볼 수 있어요.</Text>
+        <Text style={[st.body, { color: c.ink }]}>본운동 전에 공통 워밍업을 먼저 해요. 이어서 오늘 운동에 맞는 루틴을 하나 더 해요.</Text>
+        <Text style={[st.body, { color: c.muted }]}>워밍업은 정해진 루틴을 따라요. 완료 여부만 기록하고 운동 시간과 운동량에서는 제외해요.</Text>
+        <Text style={[st.body, { color: c.muted }]}>회복하는 날에는 워밍업이 일정에 포함되지 않아요. 이곳에서는 언제든 볼 수 있어요.</Text>
       </View>
     </Sheet>
   );

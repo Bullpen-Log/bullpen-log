@@ -390,7 +390,7 @@ function Player({
     if (localCount + refusedCount === 0) return leaveNow();
     Alert.alert(
       '저장되지 않은 기록이 있어요',
-      localCount > 0 ? `운동 기록 ${localCount}개는 이 기기에도 저장되지 않아 앱을 닫으면 남지 않을 수 있어요.` : `운동 기록 ${refusedCount}개는 서버가 받지 않았어요. 암케어 목록에서 다시 체크해 주세요.`,
+      localCount > 0 ? `운동 기록 ${localCount}개는 이 기기에도 저장되지 않아 앱을 닫으면 남지 않을 수 있어요.` : `운동 기록 ${refusedCount}개가 서버에 저장되지 않았어요. 암케어 목록에서 다시 체크해 주세요.`,
       [
         { text: '남아서 확인', style: 'cancel' },
         { text: '나가기', style: 'destructive', onPress: leaveNow },
@@ -406,7 +406,7 @@ function Player({
       <View style={[s.fill, s.centerBox, { backgroundColor: c.page, gap: 12 }]}>
         {noSwipe}
         <Text style={[TYPE.section, { color: c.ink }]}>따라 할 운동이 없어요</Text>
-        <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>오늘 몸 상태에 맞는 운동이 빠져 비었어요. 암케어에서 구성을 확인해 주세요.</Text>
+        <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>오늘 몸 상태에 맞는 운동이 남아 있지 않아요. 암케어에서 루틴을 확인해 주세요.</Text>
         <ActionButton label="암케어로 돌아가기" onPress={leaveNow} style={{ alignSelf: 'stretch' }} />
       </View>
     );
@@ -658,7 +658,7 @@ function Player({
                     label="직접 완료"
                     align="right"
                     onPress={() =>
-                      Alert.alert(`${two ? (state.side === 0 ? '한쪽' : '반대쪽') : '이번'} 버티기를 마쳤나요?`, '마친 것으로 세요. 시간이 남았어도 이 쪽은 끝나요.', [
+                      Alert.alert(`${two ? (state.side === 0 ? '한쪽' : '반대쪽') : '이번'} 버티기를 마쳤나요?`, '시간이 남아 있어도 이번 버티기를 여기서 마쳐요.', [
                         { text: '아니요', style: 'cancel' },
                         { text: '마쳤어요', onPress: () => dispatch({ type: 'clock-end', clock, at: Date.now() }) },
                       ])
@@ -739,7 +739,7 @@ function Player({
               </Press>
             ))}
             <Text style={[TYPE.sub, { color: c.muted, paddingTop: 6 }]}>
-              다 하지 않아도 마칠 수 있어요. 끝까지 한 운동만 기록에 남아요.
+              지금 마쳐도 돼요. 완료한 운동만 기록에 남아요.
             </Text>
           </View>
         </Sheet>

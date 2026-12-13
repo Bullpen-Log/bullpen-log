@@ -1,3 +1,4 @@
+import { exerciseCopy } from '~/library/exercise-copy';
 import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { useEffect, useState } from 'react';
@@ -72,24 +73,24 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
               <Text style={[s.smallBold, { color: c.link }]}>
                 {entry.builder.name} · {entry.builder.from === 'edit' ? `지금 ${entry.builder.sets}세트로 담음` : `담으면 기본 ${entry.builder.sets}세트`}
               </Text>
-              <Text style={[s.bodyBold, { color: c.ink }]}>{base?.replace(/^\d+세트 × /, '') ?? '정해 둔 수행 안내가 없어요'}</Text>
-              <Text style={[s.small, { color: c.muted }]}>세트당 수행량</Text>
+              <Text style={[s.bodyBold, { color: c.ink }]}>{base?.replace(/^\d+세트 × /, '') ?? '기본 운동량이 정해져 있지 않아요'}</Text>
+              <Text style={[s.small, { color: c.muted }]}>세트당 운동량</Text>
             </>
           ) : entry.routine ? (
             <>
               <Text style={[s.smallBold, { color: c.link }]}>
                 {entry.routine.name} · {entry.routine.section === 'common' ? '공통 구간' : '추가 운동'}
               </Text>
-              <Text style={[s.bodyBold, { color: c.ink }]}>{entry.routine.note ?? base ?? '정해 둔 수행 안내가 없어요'}</Text>
+              <Text style={[s.bodyBold, { color: c.ink }]}>{entry.routine.note ?? base ?? '기본 운동량이 정해져 있지 않아요'}</Text>
               <Text style={[s.small, { color: c.muted }]}>
-                {entry.routine.note ? `루틴 안내 · 라이브러리 기본 수행량은 ${base ?? '정해 둔 값 없음'}` : '이 루틴은 라이브러리 기본 수행량대로 해요'}
+                {entry.routine.note ? `운동별 기본값 · ${base ?? '미설정'}` : '이 루틴은 운동별 기본 운동량을 적용해요.'}
               </Text>
             </>
           ) : entry.today ? (
             <>
               <Text style={[s.smallBold, { color: c.link }]}>오늘 구성 · 지금 하는 운동에 배정된 양</Text>
               <Text style={[s.bodyBold, { color: c.ink }]}>{entry.today}</Text>
-              <Text style={[s.small, { color: c.muted }]}>라이브러리 기본 수행량 · {base ?? '정해 둔 값 없음'}</Text>
+              <Text style={[s.small, { color: c.muted }]}>기본 운동량 · {base ?? '미설정'}</Text>
             </>
           ) : null}
         </View>
@@ -133,9 +134,9 @@ function Description({ id, c }: { id: string; c: Palette }) {
           </Text>
         </Press>
       ) : now.text ? (
-        <InstructionText key={id} text={now.text} c={c} folded />
+        <InstructionText key={id} text={exerciseCopy(id, now.text)} c={c} folded />
       ) : (
-        <Text style={[s.small, { color: c.muted }]}>아직 적힌 설명이 없어요.</Text>
+        <Text style={[s.small, { color: c.muted }]}>아직 운동 설명이 없어요.</Text>
       )}
     </View>
   );
@@ -161,7 +162,7 @@ export function DetailMedia({ item, c }: { item: MediaItem; c: Palette }) {
         <View style={st.mediaNote}>
           <Icon name="film" size={20} color={c.muted} />
           <Text style={[s.smallBold, { color: c.ink }]}>영상 준비 중</Text>
-          <Text style={[s.small, { color: c.muted, textAlign: 'center' }]}>아직 재생할 영상이 없어요. 아래 내용은 그대로 볼 수 있어요.</Text>
+          <Text style={[s.small, { color: c.muted, textAlign: 'center' }]}>아직 영상이 없어요. 아래에서 운동 방법을 확인해 주세요.</Text>
         </View>
       </View>
     );

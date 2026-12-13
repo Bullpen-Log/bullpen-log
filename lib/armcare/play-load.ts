@@ -112,7 +112,7 @@ export async function loadArmcarePlay(
     title = routine.name;
     picks = routine.items;
     /* 내 루틴은 막지 않는다 — 내가 짠 루틴이다. 목록처럼 위에 한 번 알린다 */
-    if (data.decision.kind === 'rest') notice = '오늘 통증을 남기셨어요. 쉬는 걸 권해요.';
+    if (data.decision.kind === 'rest') notice = '통증을 기록한 날이에요. 오늘은 쉬는 걸 권해요.';
   }
   /* 등판 날(아직 안 던짐) — 루틴은 그대로, 던진 뒤에 하라고 한 줄 */
   if (data.decision.kind !== 'rest' && data.decision.afterThrowing) {

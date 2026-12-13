@@ -68,13 +68,13 @@ export function armcareTierOf(ex: { armcareTier?: string | null; intensity: stri
 // 완료 이력과 투구 후 정리 운동은 새로 구성할 운동 비율에서 제외한다.
 export function tierIssue(kind: ArmcareKind, exercises: readonly ArmcareCandidate[]): string | null {
   const tiers = exercises.filter((ex) => !isPostThrowMobility(ex)).map(armcareTierOf);
-  if (!tiers.length) return '새로 구성할 수 있는 운동이 없어요.';
+  if (!tiers.length) return '새 루틴에 넣을 수 있는 운동이 없어요.';
   if (kind === 'strength' && tiers.filter((t) => t === '강화').length < 2)
     return '지금 조건에서는 강화 운동을 2개 이상 넣을 수 없어요. 장비를 확인하거나 다른 단계를 골라 주세요.';
   if (kind === 'light' && tiers.filter((t) => t === '강화').length * 4 > tiers.length)
     return '보통 단계에서 강화 운동은 전체의 4분의 1까지만 넣을 수 있어요.';
   if (kind === 'light' && tiers.filter((t) => t === '보통').length * 2 <= tiers.length)
-    return '지금 조건에서는 보통 운동 위주로 구성할 수 없어요. 장비를 확인하거나 다른 단계를 골라 주세요.';
+    return '지금은 보통 단계의 운동이 부족해요. 장비를 확인하거나 다른 단계를 골라 주세요.';
   if (kind === 'recovery' && tiers.some((t) => t !== '회복')) return '회복 단계에는 회복 운동만 넣을 수 있어요.';
   return null;
 }
@@ -93,7 +93,7 @@ export function routineFits(
 }
 
 /** 쉬기를 고른 날의 말 — 화면과 따라 하기가 같은 말을 쓴다 */
-export const ARMCARE_OFF_TEXT = { label: '쉬는 날', reason: '오늘은 쉬는 날로 골랐어요.' };
+export const ARMCARE_OFF_TEXT = { label: '쉬는 날', reason: '오늘은 쉬는 날로 정했어요.' };
 
 type FixedKind = ArmcareKind;
 
@@ -181,7 +181,7 @@ export function decideArmcare({
       kind: 'rest',
       reason:
         plan.haltReason ??
-        '통증 기록이 있어 오늘은 팔을 쉬어요. 통증이 이어지면 전문의 진료를 받아보세요.',
+        '통증을 기록했어요. 오늘은 팔을 쉬게 해 주세요. 통증이 이어지면 전문의 진료를 받아보세요.',
     };
   }
 
@@ -239,16 +239,17 @@ export function decideArmcare({
     signals.push(`전신 근육통 '${soreWord}'`);
   }
   if (plan.recovering) signals.push('최근 통증 기록');
-  if (todayPrefsOf(facts).preferredWorkout === '회복') {
-    signals.push('오늘은 회복을 고르심');
-  }
+  const choseRecovery = todayPrefsOf(facts).preferredWorkout === '회복';
+  if (choseRecovery) signals.push('오늘 회복 운동 선택');
   // 오늘 이미 수행한 부하와 투구·통증·피로 제한은 컨디션이 좋아도 그대로 적용한다.
-  if (recentStrength?.today) signals.push('오늘 어깨·팔 강화를 이미 수행');
+  if (recentStrength?.today) signals.push('오늘 어깨·팔 강화 완료');
 
   if (signals.length > 0) {
     return {
       kind: 'recovery',
-      reason: `${signals.slice(0, 2).join(' · ')} → 회복 루틴`,
+      reason: choseRecovery && signals.length === 1
+        ? '오늘 회복 운동을 선택해서 암케어도 회복 단계로 진행해요.'
+        : `${signals.slice(0, 2).join(' · ')} → 회복 루틴`,
       ...(afterThrowing ? { afterThrowing: true as const } : {}),
     };
   }
@@ -787,7 +788,7 @@ function assembleRoutine({
       if (kind === 'recovery') slots.splice(back, 1);
       put(pick, 'shoulder-back', 1);
       notes.push(
-        `${thrownDays === 0 ? '오늘' : `${thrownDays}일 전`} 던져서 어깨 뒤를 푸는 스트레치를 넣었어요. 안쪽으로 도는 범위를 되찾아요.`
+        `${thrownDays === 0 ? '오늘' : `${thrownDays}일 전`} 던진 뒤 어깨가 안쪽으로 돌아가는 범위를 회복하도록 어깨 뒤쪽 스트레칭을 넣었어요.`
       );
     }
   }
@@ -903,11 +904,11 @@ function assembleRoutine({
   }
   if (stiffShoulder) {
     notes.push(
-      '어깨가 뻐근해서 어깨를 쓰는 운동은 가벼운 것과 버티기 위주로 골랐어요.'
+      '어깨가 뻐근해서 가벼운 어깨 운동과 버티기 동작 위주로 골랐어요.'
     );
   }
   if (stiffElbow) {
-    notes.push('팔꿈치·손목이 뻐근해서 전완 운동은 가벼운 것 하나만 넣었어요.');
+    notes.push('팔꿈치·손목이 뻐근해서 가벼운 아래팔 운동을 하나만 넣었어요.');
   }
   /* 조사는 붙는 낱말에 맞춘다 — '어깨 상부은'이 실제로 나왔다(lib/korean) */
   const emptyLabels = (keys: Set<ArmcareAreaKey>) =>

@@ -76,8 +76,8 @@ function FromList({ id, entry, back, c }: { id: string; entry: DetailEntry; back
   if (item) return <Body item={item} entry={entry} back={back} c={c} />;
   const note = state.data
     ? entry.sessionId
-      ? '운동 영상 목록에 없는 운동이에요. 운동 화면의 자세·영상 보기에서 볼 수 있어요.'
-      : '없는 운동이에요. 숨겨졌거나 지워졌을 수 있어요.'
+      ? '운동 영상 목록에는 없어요. 운동 화면에서 ‘자세·영상 보기’를 눌러 주세요.'
+      : '운동을 찾을 수 없어요. 숨기거나 삭제한 운동일 수 있어요.'
     : state.failed;
   return (
     <>
@@ -152,7 +152,7 @@ function PrefRow({ item, c }: { item: Exercise; c: Palette }) {
         })}
       </View>
       <Text style={[s.small, { color: error ? c.danger : c.muted }]}>
-        {error ?? (pref === 'never' ? '매일 일정에 나오지 않아요. 직접 더할 수는 있어요.' : pref === 'less' ? '매일 일정에서 뒤로 밀려요.' : '더 자주 받으려면 위의 별을 눌러요.')}
+        {error ?? (pref === 'never' ? '오늘 운동을 만들 때 추천에서 제외해요. 직접 추가할 수 있어요.' : pref === 'less' ? '오늘 운동을 만들 때 이 운동을 덜 자주 추천해요.' : '더 자주 추천받으려면 위의 별을 눌러 주세요.')}
       </Text>
     </View>
   );
