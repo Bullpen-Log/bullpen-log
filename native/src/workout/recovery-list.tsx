@@ -10,6 +10,7 @@ import { LOAD_PROTOCOL } from '@/lib/workout/load/protocol';
 import { normalizeSetLoad } from '@/lib/workout/load/recorded';
 import type { LibraryExercise } from '@/lib/library-load';
 import { rpc } from '~/lib/rpc';
+import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
 import { SURFACE, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { Icon } from '~/shell/icon';
@@ -28,7 +29,8 @@ import { Sheet } from './sheets';
  *     이 기기에서 버릴 수 있다.
  *   - 다른 계정의 세트: 수만. 보내기 · 고치기 · 버리기 없음 — 그 계정으로 로그인하면 보낸다.
  *   - 읽을 수 없는 줄 · 깨진 저장 값: 수만, 보내지 않는다. 사람이 버릴 때만 지운다.
- * 운동 이름 · 기록 방식은 라이브러리 목록(읽기만 — app-library.loadAppExerciseLibrary)에서 찾는다. 못 읽으면 '운동'으로 보이고 고치기는 횟수 · 시간만.
+ * 운동 이름 · 기록 방식은 라이브러리 목록(읽기만 — app-library.loadAppExerciseLibrary)에서 찾는다. 못 읽으면(신호 없음) 운동 영상 목록과 같이 쓰는
+ * 받아 둔 값(LIBRARY_CACHE)에서 찾고, 그것도 없으면 '운동'으로 보이고 고치기는 횟수 · 시간만. 못 읽었으면 [다시 불러오기] · 당겨서 새로고침으로 다시 받는다.
  * 그 판에 얼린 기록 계약을 앱이 갖고 있지 않아 라이브러리 장비로 푼 계약은 참고용이다 — 서버가 얼린 계약으로 다시 검사하고, 받지 않으면 다시 붙든다.
  *
  * 계정: 지금 계정을 듣는다(subscribeOutboxOwner) — 화면이 떠 있는 채로 계정이 바뀌면 고치기 창 · 맥락을 걷고 새 계정으로 다시 고른다. 동작은 누르는
@@ -43,6 +45,11 @@ type Ctx = {
 };
 const STATUS_WORD: Record<string, string> = { ACTIVE: '운동 중', FINISHED: '마친 운동', ABANDONED: '저절로 닫힌 운동', missing: '이 계정의 운동 기록에서 찾지 못했어요' };
 const keyOf = (p: { sessionId: string; exerciseId: string; setNo: number }) => `${p.sessionId}|${p.exerciseId}|${p.setNo}`;
+/*
+ * 운동 영상 목록(app/library/training.tsx 의 useScreenData)이 같은 읽기의 답을 두는 열쇠 — 같은 모양이라 같이 쓴다. 신호가 없는 곳에서
+ * 못 보낸 세트를 열면 이름이 모두 '운동'이었다. 로그아웃하면 cacheClear 가 지운다
+ */
+const LIBRARY_CACHE = 'library:exercises';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -50,7 +57,8 @@ function when(iso: string): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function RecoveryList() {
+/** reload — 바뀌면 운동 이름 · 상태를 다시 받는다(당겨서 새로고침). onSettled — 받기가 끝나면(바꾸지 않는 값으로 넘겨 주세요) */
+export function RecoveryList({ reload = 0, onSettled }: { reload?: number; onSettled?: () => void } = {}) {
   const c = usePalette();
   const unit = useWeightUnit();
   const owner = useSyncExternalStore(subscribeOutboxOwner, outboxOwner);
@@ -73,31 +81,44 @@ export function RecoveryList() {
   const sessionIds = useMemo(() => [...new Set(mine.map((p) => p.sessionId))].sort().slice(0, 20), [mine]);
   const sessionKey = sessionIds.join(',');
   const [ctx, setCtx] = useState<Ctx | null>(null);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!sessionKey) return;
+    if (!sessionKey) {
+      onSettled?.();
+      return;
+    }
     let alive = true;
     void (async () => {
       const titles: Ctx['titles'] = {};
       let failed = false;
+      const epoch = cacheEpoch();
+      const fill = (list: LibraryExercise[]) => {
+        for (const ex of list) {
+          const r = ex as LibraryExercise & { reps?: number | null; holdSeconds?: number | null };
+          titles[ex.id] = {
+            title: ex.title,
+            contract: resolveRecordingContract({
+              exerciseId: ex.id,
+              equipment: ex.equipment,
+              category: ex.category,
+              isHold: r.holdSeconds != null && r.reps == null,
+              overrides: overridesFor(ex.id),
+            }),
+          };
+        }
+      };
       try {
         const lib = await rpc<{ ok: true; exercises: LibraryExercise[] } | { ok: false }>('app-library.loadAppExerciseLibrary');
-        if (lib.ok)
-          for (const ex of lib.exercises) {
-            const r = ex as LibraryExercise & { reps?: number | null; holdSeconds?: number | null };
-            titles[ex.id] = {
-              title: ex.title,
-              contract: resolveRecordingContract({
-                exerciseId: ex.id,
-                equipment: ex.equipment,
-                category: ex.category,
-                isHold: r.holdSeconds != null && r.reps == null,
-                overrides: overridesFor(ex.id),
-              }),
-            };
-          }
-        else failed = true;
+        if (lib.ok) {
+          fill(lib.exercises);
+          if (epoch === cacheEpoch()) void cacheSet(LIBRARY_CACHE, lib);
+        } else failed = true;
       } catch {
         failed = true;
+      }
+      if (failed) {
+        const saved = (await cacheGet(LIBRARY_CACHE)) as { exercises?: unknown } | null;
+        if (epoch === cacheEpoch() && Array.isArray(saved?.exercises)) fill(saved.exercises as LibraryExercise[]);
       }
       const status: Ctx['status'] = {};
       for (const id of sessionKey.split(',')) {
@@ -108,12 +129,14 @@ export function RecoveryList() {
           failed = true;
         }
       }
-      if (alive) setCtx({ titles, status, failed });
+      if (!alive) return;
+      setCtx({ titles, status, failed });
+      onSettled?.();
     })();
     return () => {
       alive = false;
     };
-  }, [sessionKey]);
+  }, [sessionKey, tries, reload, onSettled]);
 
   const [busy, setBusy] = useState<string | null>(null);
   /* 고치는 줄과 창을 연 계정 — 계정이 바뀌면 걷는다(아래) */
@@ -193,7 +216,14 @@ export function RecoveryList() {
           <Text accessibilityRole="header" style={[st.section, { color: c.ink }]}>
             내 세트 {mine.length}개
           </Text>
-          {ctx?.failed ? <Text style={[st.small, { color: c.muted }]}>운동 이름이나 운동 상태를 다 불러오지 못했어요. 세트는 그대로 있어요.</Text> : null}
+          {ctx?.failed ? (
+            <View style={st.failRow}>
+              <Text style={[st.small, { color: c.muted, flex: 1 }]}>운동 이름이나 운동 상태를 다 불러오지 못했어요. 세트는 그대로 있어요.</Text>
+              <Press accessibilityRole="button" onPress={() => setTries((n) => n + 1)} style={st.inlineBtn}>
+                <Text style={[st.smallBold, { color: c.link }]}>다시 불러오기</Text>
+              </Press>
+            </View>
+          ) : null}
           {mine.map((p) => {
             const k = keyOf(p);
             const reason = heldReasonOf(p.held);
@@ -465,6 +495,7 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  failRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   body: TYPE.body,
   bodyBold: TYPE.card,
   small: TYPE.sub,

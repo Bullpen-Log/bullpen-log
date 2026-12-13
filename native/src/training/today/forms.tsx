@@ -54,7 +54,8 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
 }) {
   const [items, setItems] = useState<TodayPickItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /* 더하기 실패 — 누른 줄 밑에(예전엔 목록 맨 위라 밑의 줄을 누르면 화면 밖이었다) */
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>({});
   const [filterOpen, setFilterOpen] = useState(false);
@@ -107,7 +108,8 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
     sending.current.delete(id);
     if ('error' in r) {
       setAdded((l) => l.filter((x) => x !== id));
-      return setError(r.error);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return setError({ id, text: r.error });
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await a.reload();
@@ -161,7 +163,6 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
           {items.length}개 중 {matched.length}개
         </Text>
       ) : null}
-      {error ? <Text style={[s.small, s.box, { color: c.danger, backgroundColor: `${c.danger}14` }]}>{error}</Text> : null}
 
       {loadError ? (
         <Text style={[s.small, st.empty, { color: c.muted, backgroundColor: c.chip }]}>{loadError}</Text>
@@ -179,7 +180,8 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
             ].filter(Boolean);
             const meta = [...bodyGroups(ex.bodyParts), ex.intensity, ex.difficulty, equipmentSummary(ex), ...equipmentConditions(ex)].filter(Boolean).join(' · ');
             return (
-              <View key={ex.id} style={[st.pick, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
+              <View key={ex.id} style={{ gap: 6 }}>
+              <View style={[st.pick, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={[s.bodyBold, { color: c.ink }]}>
                     {ex.favorite ? <Text style={{ color: '#ff9500' }}>★ </Text> : null}
@@ -205,6 +207,12 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
                   <Text style={[s.smallBold, { color: already ? c.muted : c.onAction }]}>{already ? '넣음' : '넣기'}</Text>
                 </Press>
               </View>
+              {error?.id === ex.id ? (
+                <Text accessibilityLiveRegion="polite" style={[s.small, s.box, { color: c.danger, backgroundColor: `${c.danger}14` }]}>
+                  {error.text}
+                </Text>
+              ) : null}
+              </View>
             );
           })}
           {matched.length > limit ? (
@@ -221,6 +229,6 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
 const st = StyleSheet.create({
   search: { minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 17 },
   pick: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  pickBtn: { minHeight: 40, minWidth: 56, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  pickBtn: { minHeight: 44, minWidth: 56, borderRadius: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   empty: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 24, textAlign: 'center', overflow: 'hidden' },
 });

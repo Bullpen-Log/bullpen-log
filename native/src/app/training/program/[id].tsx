@@ -100,8 +100,8 @@ export default function ProgramDetailScreen() {
   const blocked = choice.audience === 'basics' ? (ps?.basicsBlocked ?? null) : (ps?.blocked ?? null);
   const doneThis = data?.programDone != null && data.programDone.name === choice.name;
 
-  /** 확인 창 뒤 서버 동작 — 끝나면 다시 읽는다(그만두기) */
-  const confirm = (head: string, detail: string, label: string, pendingLabel: string, action: string) =>
+  /** 확인 창 뒤 서버 동작 — 끝나면 알리고 다시 읽는다(그만두기). 하는 동안 · 실패는 아래 고정 단추 위 한 곳에 */
+  const confirm = (head: string, detail: string, label: string, pendingLabel: string, action: string, doneText: string) =>
     Alert.alert(head, detail, [
       { text: '취소', style: 'cancel' },
       {
@@ -115,6 +115,7 @@ export default function ProgramDetailScreen() {
             setPending(null);
             if ('error' in r) return setError(r.error);
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            toast(doneText);
             await reload();
           })();
         },
@@ -174,11 +175,13 @@ export default function ProgramDetailScreen() {
     note = `${blocked.reason} ${blocked.action}`;
   } else if (isScheduledOnly(def, perWeek) && !ps.needBirth) {
     primary = { label: '프로그램 시작', busy: starting, onPress: () => void startNow() };
-    note = error;
   } else {
     /* 고를 운동이 있는 프로그램 · 생년월일이 없는 옛 계정은 시작 준비에서 */
     primary = { label: '시작 준비', onPress: () => router.push({ pathname: '/training/program-start' as never, params: { id: choice.id, perWeek: String(perWeek) } }) };
   }
+  /* 그만두는 중이면 단추를 막고 그 위에 진행을, 시작 · 그만두기 실패는 여기 한 곳에만(본문 끝에도 같은 글이 겹쳐 보였다) */
+  if (pending) note = pending;
+  else if (error) note = error;
 
   const wk = outline.weekRows[Math.min(week, outline.weekRows.length - 1)];
   const dayRow = wk.days[Math.min(sel, wk.days.length - 1)];
@@ -373,7 +376,7 @@ export default function ProgramDetailScreen() {
               accessibilityRole="button"
               disabled={pending != null}
               onPress={() =>
-                confirm('프로그램을 그만둘까요?', '이 판은 여기서 끝나요. 기록은 남고, 나중에 새로 시작할 수 있어요.', '그만두기', '그만두는 중…', 'program.stopProgram')
+                confirm('프로그램을 그만둘까요?', '이 판은 여기서 끝나요. 기록은 남고, 나중에 새로 시작할 수 있어요.', '그만두기', '그만두는 중…', 'program.stopProgram', '프로그램을 그만뒀어요')
               }
               style={[st.foldRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
             >
@@ -381,10 +384,8 @@ export default function ProgramDetailScreen() {
             </Press>
           </Animated.View>
         ) : null}
-        {pending ? <Text style={[TYPE.sub, { color: c.muted }]}>{pending}</Text> : null}
-        {error ? <Text style={[TYPE.sub, { color: c.danger }]}>{error}</Text> : null}
       </ScrollView>
-      <ProgramFooter primary={primary} note={note} />
+      <ProgramFooter primary={primary} note={note} locked={pending != null} />
       {repin && card ? (
         <RepinSheet pinned={card.pinned} onClose={() => setRepin(false)} c={c} a={{ reload: async () => void (await reload()), start: () => undefined, starting: false, checkin: () => undefined, generate: async () => null, web: () => undefined }} />
       ) : null}
@@ -399,7 +400,9 @@ export default function ProgramDetailScreen() {
  * 단추 줄이 좁아 동그라미가 줄 위로 가는 폭(줄 칸이 안 맞음)에서도 그 동그라미가 안내를 덮으므로, 같은 방법으로 단추 · 안내를 함께 올린다.
  * 줄 칸 판정은 공용 막대의 칸(DockRowSlot: 양옆 readableLeft(창, 16) · 사이 4 · 최소 160)과 같게 본다.
  */
-export function ProgramFooter({ primary, note }: { primary: FooterAction | null; note: string | null }) {
+export function ProgramFooter({ primary: action, note, locked = false }: { primary: FooterAction | null; note: string | null; locked?: boolean }) {
+  /* locked — 그만두는 중이라 단추를 막는다 */
+  const primary = action && locked ? { ...action, disabled: true } : action;
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width: win } = useWindowDimensions();
@@ -427,7 +430,7 @@ const st = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   dot: { height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden', flexDirection: 'row' },
-  chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   weekTrack: { flexGrow: 0, borderRadius: 28 },
   weekRow: { padding: 4, gap: 4 },
   weekCell: { minWidth: 56, minHeight: 44, paddingHorizontal: 12, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

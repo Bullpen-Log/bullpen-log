@@ -21,6 +21,7 @@ import {
 } from '@/lib/program/program';
 import type { ProgramCardProps } from '@/lib/program/load';
 import type { TodayProgramStart } from '@/lib/report/training-today-data';
+import { withJosa } from '@/lib/korean';
 import { act } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
@@ -160,6 +161,8 @@ function StartSheet({
   const [changing, setChanging] = useState<VariantKey | null>(null);
   const [choices, setChoices] = useState<{ id: string; title: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /* 받기에 실패한 목록 — '다음'이 잠긴 채 · '불러오는 중…'만 남지 않게 다시 불러오기를 보인다 */
+  const [failed, setFailed] = useState<'pins' | 'choices' | null>(null);
   const [pending, setPending] = useState(false);
 
   const basics = choice?.audience === 'basics';
@@ -186,13 +189,16 @@ function StartSheet({
     run(async () => {
       if (!choice) return;
       setPins(null);
+      setFailed(null);
       const r = await act<{ pinned: PinView[] }>('program.previewPinned', {
         programId: choice.id,
         ownedEquipment: equipmentForCall,
         trainingLevel: levelForCall,
       });
-      if ('error' in r) setError(r.error);
-      else setPins(r.pinned);
+      if ('error' in r) {
+        setError(r.error);
+        setFailed('pins');
+      } else setPins(r.pinned);
     });
   const next = () => {
     const n = steps[at + 1];
@@ -212,6 +218,7 @@ function StartSheet({
       asked.current = v;
       setChanging(v);
       setChoices(null);
+      setFailed(null);
       const r = await act<{ choices: { id: string; title: string }[] }>('program.programChoices', {
         variant: v,
         programId: choice?.id ?? null,
@@ -219,8 +226,10 @@ function StartSheet({
         trainingLevel: levelForCall,
       });
       if (asked.current !== v) return;
-      if ('error' in r) setError(r.error);
-      else setChoices(r.choices);
+      if ('error' in r) {
+        setError(r.error);
+        setFailed('choices');
+      } else setChoices(r.choices);
     });
   const submit = () =>
     run(async () => {
@@ -452,7 +461,7 @@ function StartSheet({
           <Text style={[s.cardTitle, { color: c.ink }]}>쓸 수 있는 장비를 골라 주세요</Text>
           <Text style={[s.tiny, { color: c.muted }]}>
             {required.length > 0
-              ? `${required.join(' · ')}은 꼭 있어야 해요.`
+              ? `${withJosa(required.join(' · '), '은/는')} 꼭 있어야 해요.`
               : '맨몸으로도 할 수 있어요. 가진 것을 모두 골라 주세요. 당기기는 밴드 · 철봉 · TRX · 덤벨 중 하나가 있어야 해요.'}
           </Text>
           <View style={s.chips}>
@@ -481,13 +490,18 @@ function StartSheet({
               items={choices}
               empty="바꿀 수 있는 운동이 없어요."
               c={c}
+              onRetry={failed === 'choices' && !pending ? () => void openChoices(changing) : undefined}
               onPick={(x) => {
                 setPins((list) => (list ?? []).map((p) => (p.variant === changing ? { ...p, id: x.id, title: x.title } : p)));
                 setChanging(null);
               }}
             />
           ) : pins == null ? (
-            <Text style={[s.small, { color: c.muted }]}>{pending ? '고르는 중…' : ''}</Text>
+            failed === 'pins' && !pending ? (
+              <LinkRow c={c} label="다시 불러오기" onPress={() => void loadPins()} />
+            ) : (
+              <Text style={[s.small, { color: c.muted }]}>{pending ? '고르는 중…' : ''}</Text>
+            )
           ) : (
             <PinList pins={pins} c={c} busy={pending} onChange={(v) => void openChoices(v)} empty="할 수 있는 운동이 없어요" />
           )}
@@ -516,7 +530,7 @@ function StartSheet({
           </Text>
           {!basics && recommendedMissing.length > 0 ? (
             <Text style={[s.body, { color: c.muted }]}>
-              {recommendedMissing.join(' · ')}가 있으면 보조 운동이 다양해져요. 없으면 비슷한 운동으로 바꿔 넣어요.
+              {withJosa(recommendedMissing.join(' · '), '이/가')} 있으면 보조 운동이 다양해져요. 없으면 비슷한 운동으로 바꿔 넣어요.
             </Text>
           ) : null}
         </>
@@ -574,12 +588,13 @@ function PinList({
   );
 }
 
-/** 후보 고르기 — 못 받았으면 불러오는 중, 없으면 한 줄 */
+/** 후보 고르기 — 못 받았으면 불러오는 중(받기에 실패했으면 다시 불러오기), 없으면 한 줄 */
 function PickList({
   items,
   empty,
   c,
   onPick,
+  onRetry,
   current,
   busy = false,
 }: {
@@ -587,10 +602,13 @@ function PickList({
   empty: string;
   c: Palette;
   onPick: (x: { id: string; title: string }) => void;
+  /** 받기에 실패했을 때만 — 있으면 '불러오는 중…' 대신 다시 불러오기 */
+  onRetry?: () => void;
   current?: string | null;
   busy?: boolean;
 }) {
-  if (items == null) return <Text style={[s.small, { color: c.muted }]}>불러오는 중…</Text>;
+  if (items == null)
+    return onRetry ? <LinkRow c={c} label="다시 불러오기" onPress={onRetry} /> : <Text style={[s.small, { color: c.muted }]}>불러오는 중…</Text>;
   if (items.length === 0) return <Text style={[s.small, { color: c.muted }]}>{empty}</Text>;
   return (
     <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, paddingVertical: 4, gap: 0 }]}>
@@ -617,6 +635,7 @@ export function RepinSheet({ pinned, onClose, c, a }: { pinned: ProgramCardProps
   const [variant, setVariant] = useState<VariantKey | null>(null);
   const [choices, setChoices] = useState<{ id: string; title: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
   const current = pinned.find((x) => x.variant === variant);
 
@@ -627,10 +646,13 @@ export function RepinSheet({ pinned, onClose, c, a }: { pinned: ProgramCardProps
     setError(null);
     setVariant(v);
     setChoices(null);
+    setFailed(false);
     const r = await act<{ choices: { id: string; title: string }[] }>('program.programChoices', { variant: v });
     if (asked.current !== v) return;
-    if ('error' in r) setError(r.error);
-    else setChoices(r.choices);
+    if ('error' in r) {
+      setError(r.error);
+      setFailed(true);
+    } else setChoices(r.choices);
   };
   const choose = async (id: string) => {
     if (!variant || pending) return;
@@ -661,6 +683,7 @@ export function RepinSheet({ pinned, onClose, c, a }: { pinned: ProgramCardProps
             c={c}
             current={current?.title}
             busy={pending}
+            onRetry={failed ? () => void pick(variant) : undefined}
             onPick={(x) => void choose(x.id)}
           />
           <LinkRow c={c} label="다른 칸 고르기" onPress={() => setVariant(null)} />

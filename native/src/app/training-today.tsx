@@ -13,7 +13,7 @@ import { REST_DAY } from '~/training/rest-day';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
 import { usePalette } from '~/lib/ui';
 import { useWebNav, openCheckin } from '~/shell/web-nav';
-import { s, type TodayActions } from '~/training/today/parts';
+import { Card, s, type TodayActions } from '~/training/today/parts';
 import { DoneView, HaltedCard, MakeCard, NoticeBand, OutingRow, PlanBody } from '~/training/today/plan';
 import { ProgramCardView, ProgramDoneView } from '~/training/today/program';
 import { ProgramStartView } from '~/training/today/program-start';
@@ -22,7 +22,7 @@ import { Icon } from '~/shell/icon';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
 import { SkyButton, sendQueuedSets } from '~/training/today-start';
-import { useDockBottom } from '~/coach/dock-room';
+import { DockRowSlot, useDockBottom } from '~/coach/dock-room';
 
 /**
  * 트레이닝 '운동' 앱 화면 — 웹 /training(기본 칸, app/(app)/training/training-page.tsx)을 옮겼다. 앱 트레이닝 탭(native/src/training/tab.tsx)의 운동
@@ -276,6 +276,13 @@ export default function TrainingTodayScreen() {
           <HaltedCard reason={b.reason} checkin={b.checkin} c={c} a={actions} />
         ) : b.kind === 'plan' ? (
           <PlanBody plan={b.plan} data={data} c={c} a={actions} />
+        ) : b.kind === 'program' ? (
+          /* 프로그램 날 — 날 이름은 위 프로그램 카드가 말한다(웹과 같다). 만들어 둔 일정이 오늘 쉬는 까닭만 한 줄(없으면 일정이 말없이 사라졌다) */
+          b.planResting ? (
+            <Card c={c}>
+              <Text style={[s.body, { color: c.muted }]}>{b.planResting}</Text>
+            </Card>
+          ) : null
         ) : showMakeFirst ? null : makeCard}
         </View>
         </View>
@@ -283,7 +290,11 @@ export default function TrainingTodayScreen() {
       </ScrollView>
       {!data.done && data.screen.canStart ? (
         <View style={[st.foot, { paddingBottom: Math.max(14, inset.bottom + 6), backgroundColor: c.page, boxShadow: `0 -18px 18px -6px ${c.page}` }]}>
-          <SkyButton label={data.resume ? '이어서 하기' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
+          {/* 줄 맨 끝에 코치 칸 — 동그라미가 단추 오른쪽 끝을 덮었다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
+          <View style={st.footRow}>
+            <SkyButton style={{ flex: 1 }} label={data.resume ? '이어서 하기' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
+            <DockRowSlot left={FOOT_SIDE} right={FOOT_SIDE} gap={8} />
+          </View>
         </View>
       ) : null}
     </View>
@@ -291,8 +302,12 @@ export default function TrainingTodayScreen() {
 }
 
 
+/** 바닥 [운동 시작] 줄의 양옆 여백 — 코치 칸(DockRowSlot)도 같은 값으로 잰다 */
+const FOOT_SIDE = 16;
+
 const st = StyleSheet.create({
-  foot: { paddingHorizontal: 16, paddingTop: 8 },
+  foot: { paddingHorizontal: FOOT_SIDE, paddingTop: 8 },
+  footRow: { flexDirection: 'row', alignItems: 'stretch' },
   bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 16, minHeight: 44 },
   back: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },

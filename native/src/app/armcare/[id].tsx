@@ -40,7 +40,7 @@ import { useDockGutter } from '~/coach/dock-room';
  * (~/armcare/outbox.ts — 수행과 저장을 가른다: 폰 보관 · 전송 대기 · 서버 확인 · 거절). 끝나면 완료 화면(~/armcare/done.tsx)을 같은 자리에 그린다.
  * 하던 운동의 세트 · 쪽 · 시계는 이 화면 메모리 — 다시 열면 마친 운동을 건너뛰고 첫 안 한 운동부터 처음 세트로 연다.
  */
-type LoadResult = ({ ok: true } & ArmcarePlay) | { ok: false; to: string };
+type LoadResult = ({ ok: true } & ArmcarePlay) | { ok: false; to: string; missing?: true };
 
 /** 화면을 닫고 웹을 그 주소로 — 껍데기(index.tsx)가 웹뷰를 옮긴다(~/shell/web-nav leaveTo) */
 const leave = leaveTo;
@@ -50,6 +50,8 @@ export default function ArmcarePlayScreen() {
   const { id, d, from } = useLocalSearchParams<{ id: string; d?: string; from?: string }>();
   const [data, setData] = useState<ArmcarePlay | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /* 서버가 열지 않은 루틴(체크인 전 · 쉬는 날 · 바뀐 오늘 루틴 · 없는 루틴) — 예전엔 말없이 웹 암케어로 튕겼다. 까닭을 보이고 암케어로 돌아간다 */
+  const [blocked, setBlocked] = useState<{ to: string; missing: boolean } | null>(null);
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export default function ArmcarePlayScreen() {
       (r) => {
         if (!alive) return;
         if (r.ok) setData(r);
-        else leave(r.to);
+        else setBlocked({ to: r.to, missing: r.missing === true });
       },
       (e: unknown) => {
         if (!alive) return;
@@ -72,6 +74,17 @@ export default function ArmcarePlayScreen() {
   }, [id, d, tries]);
 
   if (data) return <Player {...data} query={{ id }} inApp={from === 'app'} c={c} />;
+  if (blocked)
+    return (
+      <View style={[s.fill, s.centerBox, { backgroundColor: c.page, gap: 12 }]}>
+        <Stack.Screen options={{ gestureEnabled: false }} />
+        <Text style={[TYPE.section, { color: c.ink, textAlign: 'center' }]}>{blocked.missing ? '루틴을 찾을 수 없어요' : '지금은 시작할 수 없어요'}</Text>
+        <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>
+          {blocked.missing ? '지워졌거나 없는 루틴이에요.' : id === 'today' ? '오늘 상태가 바뀌었어요. 암케어에서 확인해 주세요.' : '체크인 전이거나 팔을 쉬는 날이에요.'}
+        </Text>
+        <ActionButton label="암케어로 돌아가기" onPress={() => (router.canGoBack() ? router.back() : leave(blocked.to))} style={{ alignSelf: 'stretch' }} />
+      </View>
+    );
   return (
     <View style={[s.fill, s.centerBox, { backgroundColor: c.page, gap: 12 }]}>
       <Stack.Screen options={{ gestureEnabled: false }} />
@@ -374,17 +387,20 @@ function Player({
   /* 하던 운동이 있나 — 나가면 그 세트 · 시계는 처음부터 다시 한다 */
   const midway =
     !state.finished && state.completed == null && !state.done[state.index] && (state.sets[state.index] > 0 || state.side === 1 || state.clock != null);
-  const close = () => {
-    if (!midway) return leaveNow();
-    Alert.alert(
-      '따라 하기를 나갈까요?',
-      `마친 운동 ${doneCount}개는 기록에 남아요. 하던 '${items[state.index].exercise.title}'의 세트와 타이머는 다음에 처음부터 다시 해요.`,
-      [
-        { text: '계속하기', style: 'cancel' },
-        { text: '나가기', style: 'destructive', onPress: leaveNow },
-      ]
-    );
+  /* 하던 운동이 있으면 한 번 묻는다 — 나가기 · 목록의 '루틴 마치기' · '건너뛰고 마치기'가 같은 확인을 쓴다 */
+  const confirmMidway = (head: string, tail: string, ok: string, onOk: () => void) => {
+    if (!midway) return onOk();
+    Alert.alert(head, `마친 운동 ${doneCount}개는 기록에 남아요. 하던 '${items[state.index].exercise.title}'의 ${tail}`, [
+      { text: '계속하기', style: 'cancel' },
+      { text: ok, style: 'destructive', onPress: onOk },
+    ]);
   };
+  const close = () => confirmMidway('따라 하기를 나갈까요?', '세트와 타이머는 다음에 처음부터 다시 해요.', '나가기', leaveNow);
+  const finish = (first?: () => void) =>
+    confirmMidway('루틴을 마칠까요?', '세트는 기록에 남지 않아요.', '마치기', () => {
+      first?.();
+      dispatch({ type: 'finish' });
+    });
   /* 완료 화면에서 나가기 — 이 기기에 못 담았거나 서버가 받지 않은 기록이 있으면 먼저 알린다(나가도 저장으로 바뀌지 않는다) */
   const closeDone = () => {
     if (localCount + refusedCount === 0) return leaveNow();
@@ -448,6 +464,8 @@ function Player({
   const completed = state.completed;
   const nextAfter = completed != null ? nextUndone(state.done, completed) : nextUndone(state.done, state.index);
   const skipTo = nextUndone(state.done, state.index);
+  /* 남은 운동이 이것 하나 — 건너뛸 다음이 없으니(nextUndone 이 자기로 돌아온다) 건너뛰고 루틴을 마친다 */
+  const lastLeft = skipTo === state.index;
   const two = twoSides(it);
   const amount = it.holdSeconds != null ? `${formatSeconds(it.holdSeconds)}` : it.reps != null ? `${it.reps}회` : '';
   const prescription = [amount, it.perSide ? '좌우 각각' : null, `${it.sets}세트`].filter(Boolean).join(' · ');
@@ -685,10 +703,10 @@ function Player({
             <View style={s.navRow}>
               <Small label="이전 운동" disabled={state.index === 0} onPress={() => dispatch({ type: 'go', index: state.index - 1 })} c={c} />
               <Small
-                label="건너뛰기"
+                label={lastLeft ? '건너뛰고 마치기' : '건너뛰기'}
                 align="right"
-                disabled={skipTo == null || skipTo === state.index}
-                onPress={() => skipTo != null && dispatch({ type: 'go', index: skipTo })}
+                disabled={skipTo == null}
+                onPress={() => (lastLeft ? finish() : skipTo != null && dispatch({ type: 'go', index: skipTo }))}
                 c={c}
               />
             </View>
@@ -708,13 +726,7 @@ function Player({
           title="운동 목록"
           description={`${items.length}개 중 ${doneCount}개 수행`}
           footer={
-            <ActionButton
-              label="루틴 마치기"
-              onPress={() => {
-                setListOpen(false);
-                dispatch({ type: 'finish' });
-              }}
-            />
+            <ActionButton label="루틴 마치기" onPress={() => finish(() => setListOpen(false))} />
           }
           c={c}
         >

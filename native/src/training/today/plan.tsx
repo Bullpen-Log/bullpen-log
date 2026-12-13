@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { router, type Href } from 'expo-router';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { formatAmount } from '@/lib/exercise-meta';
 import { withJosa } from '@/lib/korean';
@@ -210,7 +210,14 @@ export function PlanBody({
     setSeen(plan.groups);
     setLocal(EMPTY);
   }
-  const [error, setError] = useState<string | null>(null);
+  /*
+   * 실패 글은 누른 줄 밑에(id — 'clear' 는 일정 삭제, 위 카드 단추 밑). 예전엔 목록 맨 위에 떠 아래 줄을 누르면 화면 밖이라 안 보였다
+   */
+  const [error, setErrorState] = useState<{ id: string; text: string } | null>(null);
+  const setError = (e: { id: string; text: string } | null) => {
+    if (e) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    setErrorState(e);
+  };
   const pending = useRef(new Set<string>());
   const [listOpen, setListOpen] = useState(false);
   const unit = useWeightUnit();
@@ -245,7 +252,7 @@ export function PlanBody({
     pending.current.delete(r.id);
     if ('error' in res) {
       setLocal((l) => ({ ...l, done: { ...l.done, [r.id]: !next } }));
-      setError(offlineAs(res.error, '저장하지 못했어요.'));
+      setError({ id: r.id, text: offlineAs(res.error, '저장하지 못했어요.') });
     }
   };
   /* 받은 서버 값(별) — 공용 저장소가 늦게 온 옛 목록과 새 값을 가른다 */
@@ -254,7 +261,8 @@ export function PlanBody({
     setError(null);
     setFavorite('exercise', r.id, !r.favorite, served.get(r.id) ?? false);
   };
-  const starError = all.map((r) => favs.status('exercise', r.id).error).find(Boolean) ?? null;
+  /* 그 줄의 실패 글 — 체크 · 빼기, 그리고 별(공용 저장소가 줄마다 쥔다) */
+  const rowError = (r: TodayRow) => (error?.id === r.id ? error.text : null) ?? favs.status('exercise', r.id).error ?? null;
   /*
    * 오늘 목록은 하나(2026-12-08 김민) — 운동 중이면(sessionId) 운동 화면과 같은 함수로 그 판을 고친다. 시작 전은 일정을. 마친 날 · 판 번호를
    * 모르는 옛 서버의 운동 중은 고치지 않는다(목록이 판의 것이라 일정을 고쳐도 안 보인다).
@@ -270,7 +278,7 @@ export function PlanBody({
       : await act<{ ok: true }>('plan-edit.removeFromTodayPlan', r.id);
     if ('error' in res) {
       setLocal((l) => ({ ...l, gone: l.gone.filter((x) => x !== r.id) }));
-      return setError(offlineAs(res.error, '저장하지 못했어요.'));
+      return setError({ id: r.id, text: offlineAs(res.error, '저장하지 못했어요.') });
     }
     await a.reload();
   };
@@ -289,7 +297,7 @@ export function PlanBody({
     setError(null);
     const res = await act<{ ok: true }>('plan-edit.clearTodayPlan');
     clearing.current = false;
-    if ('error' in res) return setError(offlineAs(res.error, '지우지 못했어요.'));
+    if ('error' in res) return setError({ id: 'clear', text: offlineAs(res.error, '지우지 못했어요.') });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await a.reload();
   };
@@ -308,7 +316,6 @@ export function PlanBody({
   const started = !data.done && (data.resume || doneCount > 0);
   const list = (
     <View style={{ gap: 20 }}>
-      {error ?? starError ? <Text style={[s.small, { color: c.danger }]}>{error ?? starError}</Text> : null}
       {groups.map((g) => (
         <View key={g.slot} style={{ gap: 8 }}>
           <Text style={[st.section, { color: c.ink }]}>
@@ -328,6 +335,7 @@ export function PlanBody({
                 onStar={() => star(r)}
                 onMenu={() => setMenu(r)}
                 onRemove={canRemove(r) ? () => void remove(r) : undefined}
+                error={rowError(r)}
               />
             ))}
           </View>
@@ -431,6 +439,7 @@ export function PlanBody({
             </Press>
           </View>
         )}
+        {error?.id === 'clear' ? <Text style={[s.small, { color: c.danger }]}>{error.text}</Text> : null}
       </View>
       {plan.autoPain || plan.cut || plan.droppedForSafety > 0 || (plan.droppedForArmcare ?? 0) > 0 ? (
         <Card c={c}>
@@ -447,7 +456,10 @@ export function PlanBody({
           ) : null}
           {plan.cut ? (
             <Text style={[s.tiny, { color: c.warn }]}>
-              {plan.cut.label ?? '회복 데이라'} {plan.cut.requested}분 → {plan.cut.minutes}분
+              {/* 회복은 칸의 '30분 · 40분'이 줄인 뒤의 시간이라 '45분 → 30분'처럼 고르지 않은 시간을 보이지 않는다(서버 label 이 없으면 회복) */}
+              {(plan.cut.label ?? '회복 데이라') === '회복 데이라'
+                ? `회복 데이라 ${plan.cut.minutes}분이에요`
+                : `${plan.cut.label} ${plan.cut.requested}분 → ${plan.cut.minutes}분`}
             </Text>
           ) : null}
           {plan.droppedForSafety > 0 ? (
@@ -522,7 +534,10 @@ function ExerciseRow({
   onStar,
   onMenu,
   onRemove,
+  error,
 }: {
+  /** 이 줄에서 난 실패(체크 · 빼기 · 별) — 줄 밑에 */
+  error: string | null;
   r: TodayRow;
   first: boolean;
   unit: WeightUnit;
@@ -534,6 +549,10 @@ function ExerciseRow({
 }) {
   const last = r.last ? formatAmount(r.last, unit) : null;
   const star = '#ff9f0a';
+  /* 좁은 창 · 큰 글씨 — 사진을 줄이고 이름을 더 감는다(320pt 에서 이름 칸이 100pt 남짓이었다) */
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width < 360 || fontScale >= 1.3;
+  const sq = narrow ? st.sqSmall : st.sq;
   return (
     <SwipeRow
       actions={[
@@ -549,17 +568,17 @@ function ExerciseRow({
             accessibilityLabel={[r.title, r.done ? '완료' : null, r.prescription, last ? `지난번 ${last}` : null].filter(Boolean).join(', ')}
             accessibilityHint="영상과 설명을 열어요"
             onPress={onOpen}
-            style={st.rowMain}
+            style={[st.rowMain, narrow && { gap: 10 }]}
           >
             <View>
               {r.thumbUrl ? (
-                <Thumb uri={r.thumbUrl} style={[st.sq, { backgroundColor: c.line }]} />
+                <Thumb uri={r.thumbUrl} style={[sq, { backgroundColor: c.line }]} />
               ) : (
-                <View style={[st.sq, { backgroundColor: withAlpha(c.ink, 0.05), alignItems: 'center', justifyContent: 'center' }]}>
+                <View style={[sq, { backgroundColor: withAlpha(c.ink, 0.05), alignItems: 'center', justifyContent: 'center' }]}>
                   <Icon name="dumbbell" size={22} color={c.muted} />
                 </View>
               )}
-              <View pointerEvents="none" style={[st.sqRim, { boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.1)}` }]} />
+              <View pointerEvents="none" style={[st.sqRim, sq, { boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.1)}` }]} />
               {r.done ? (
                 <View style={[st.doneDot, { backgroundColor: SKY.top, borderColor: c.card }]}>
                   <Icon name="check" size={12} color="#ffffff" strokeWidth={3.2} />
@@ -567,7 +586,7 @@ function ExerciseRow({
               ) : null}
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <Text numberOfLines={2} lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>
+              <Text numberOfLines={narrow ? 4 : 2} lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>
                 {r.title}
               </Text>
               {r.prescription ? (
@@ -594,6 +613,11 @@ function ExerciseRow({
             </View>
           </Press>
         </View>
+        {error ? (
+          <Text accessibilityLiveRegion="polite" style={[s.small, st.rowError, { color: c.danger }]}>
+            {error}
+          </Text>
+        ) : null}
       </View>
     </SwipeRow>
   );
@@ -630,6 +654,7 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
   const saved = cur.intensity != null;
   const [editing, setEditing] = useState(!saved);
   const [value, setValue] = useState<number | null>(note.intensity);
+  const level = value != null ? trainingEffortLevel(value) : null;
   const [text, setText] = useState(note.memo ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -669,33 +694,30 @@ function NoteView({ note, anyDone, today, c, a }: { note: TrainingToday['note'];
         <Text style={[s.bodyBold, { color: c.ink }]}>오늘 운동은 어땠나요?</Text>
       </View>
       <Text style={[s.smallBold, { color: c.ink }]}>운동 강도 · {value == null ? '아직 안 골랐어요' : `${value} / 10`}</Text>
-      <View style={[s.row, { gap: 6 }]}>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <Press
-            key={n}
-            accessibilityRole="button"
-            accessibilityLabel={`강도 ${n}`}
-            accessibilityState={{ selected: value === n }}
-            onPress={() => {
-              void Haptics.selectionAsync();
-              setValue(n);
-            }}
-            style={[st.level, { backgroundColor: value === n ? c.action : c.chip }]}
-          >
-            <Text style={[s.smallBold, s.num, { color: value === n ? c.onAction : c.ink }]}>{n}</Text>
-          </Press>
+      {/* 다섯 칸씩 두 줄(1~5 · 6~10) — 열 칸 한 줄은 칸이 20pt 남짓이라 누르기 어려웠다. 뜻은 밑 한 줄이 고른 칸만 말한다 */}
+      <View style={{ gap: 6 }}>
+        {[1, 6].map((from) => (
+          <View key={from} style={st.levels}>
+            {Array.from({ length: 5 }, (_, i) => from + i).map((n) => (
+              <Press
+                key={n}
+                accessibilityRole="button"
+                accessibilityLabel={`강도 ${n}`}
+                accessibilityState={{ selected: value === n }}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  setValue(n);
+                }}
+                style={[st.level, { backgroundColor: value === n ? c.action : c.chip }]}
+              >
+                <Text style={[st.levelNum, { color: value === n ? c.onAction : c.ink }]}>{n}</Text>
+              </Press>
+            ))}
+          </View>
         ))}
       </View>
-      <View style={s.between}>
-        <Text style={[s.tiny, { color: c.muted }]}>1 아주 가벼움</Text>
-        <Text style={[s.tiny, { color: c.muted }]}>10 최대</Text>
-      </View>
-      {/* 웹 IntensityGuide — 고른 칸의 기준을 바로 밑에(마치기 시트와 같은 표) */}
-      {value != null ? (
-        <Text style={[s.small, { color: c.muted }]}>
-          <Text style={{ fontWeight: '700', color: c.ink }}>{trainingEffortLevel(value)?.label}</Text> · {trainingEffortLevel(value)?.detail}
-        </Text>
-      ) : null}
+      {/* 고른 칸의 기준 한 줄 '이름 · 뜻'(운동 완료 화면과 같다) — 고른 뒤에만 */}
+      {level ? <Text style={[s.small, { color: c.muted }]}>{`${level.label} · ${level.detail}`}</Text> : null}
       <EffortGuide c={c} />
       <Text style={[s.smallBold, { color: c.ink }]}>
         느낀점 <Text style={[s.tiny, { color: c.muted, fontWeight: '400' }]}>선택</Text>
@@ -736,8 +758,8 @@ const st = StyleSheet.create({
   heroBar: { height: 8, borderRadius: 4, overflow: 'hidden' },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  heroBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  remake: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 13, borderRadius: 17 },
+  heroBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  remake: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 14, borderRadius: 22 },
   remakeText: { fontSize: 13, fontWeight: '700' },
   section: { fontSize: 20, fontWeight: '700', letterSpacing: -0.4, marginHorizontal: 2 },
   sectionCount: { fontSize: 15, fontWeight: '600' },
@@ -745,7 +767,9 @@ const st = StyleSheet.create({
   row2: { flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 6, paddingVertical: 12 },
   rowMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14 },
   sq: { width: 64, height: 64, borderRadius: 16 },
-  sqRim: { position: 'absolute', top: 0, left: 0, width: 64, height: 64, borderRadius: 16 },
+  sqSmall: { width: 48, height: 48, borderRadius: 12 },
+  sqRim: { position: 'absolute', top: 0, left: 0 },
+  rowError: { paddingLeft: 14, paddingRight: 14, paddingBottom: 10, marginTop: -4 },
   doneDot: { position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   rx: { fontSize: 14, fontWeight: '500' },
@@ -758,6 +782,9 @@ const st = StyleSheet.create({
   menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingHorizontal: 16 },
   menuIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   menuText: { flex: 1, fontSize: 16, fontWeight: '600', letterSpacing: -0.3 },
-  level: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  levels: { flexDirection: 'row', gap: 6 },
+  level: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  /* 운동 완료 화면(workout-done.tsx chipText)과 같은 글자 */
+  levelNum: { fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
   input: { minHeight: 80, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, textAlignVertical: 'top' },
 });

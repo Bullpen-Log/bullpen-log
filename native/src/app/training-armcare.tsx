@@ -1,8 +1,9 @@
-import { ARMCARE_GEAR, gearHint, selectable, toggleGear } from '@/lib/armcare/gear';
+import { ARMCARE_GEAR, gearHint, missingGear, selectable, toggleGear } from '@/lib/armcare/gear';
 import type { ArmcareChoice, ArmcareKind } from '@/lib/armcare/routine';
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
+import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -105,6 +106,10 @@ export default function TrainingArmcareScreen() {
  */
 /* ----------------------------- 루틴 칸 ----------------------------- */
 
+/** 받아 둔 값의 까닭 — 오늘 카드 · 내 루틴이 같은 글로 막는다 */
+const staleText = (oldDay: boolean, failed: boolean) =>
+  oldDay ? '이전 날짜의 루틴이에요. 새로 불러온 뒤 시작해요.' : failed ? '최신 상태를 확인하지 못했어요. 다시 불러온 뒤 시작해요.' : '최신 상태를 확인하는 중이에요.';
+
 /** 오늘 루틴의 얼굴 — 바뀌면 오늘 루틴 카드를 새로 그린다(고른 단계 · 장비 · 고치는 중을 비움) */
 function routineKeyOf(custom: AppArmcareTodayTab['custom']) {
   if (custom.kind !== 'routine') return custom.kind;
@@ -122,6 +127,11 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
   const canAdd = data.routines.length < data.routineMax;
+  /*
+   * 내 루틴 ▶ — 서버가 체크인 전 · 쉬는 날이면 모든 루틴을 돌려보낸다(lib/armcare/play-load.ts). 예전엔 ▶ 가 켜져 있다가 웹으로 튕겼다 →
+   * 미리 막고 줄 안에 까닭. 받아 둔 값(어제 것일 수 있다)이면 어제 날짜로 기록되지 않게 같이 막고 까닭은 목록 위에 한 번
+   */
+  const playWhy = data.custom.kind === 'checkin' ? '체크인을 남긴 뒤 시작할 수 있어요' : data.custom.kind === 'rest' ? '오늘은 쉬는 날이라 시작할 수 없어요' : null;
   return (
     <View style={{ gap: 16 }}>
         <TodayCard key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
@@ -132,10 +142,11 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
         {data.painToday && data.routines.length > 0 ? (
           <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>오늘 통증을 남기셨어요. 쉬는 걸 권해요.</Text>
         ) : null}
+        {!ready && data.routines.length > 0 ? <Text style={[s.small, { color: c.muted, paddingHorizontal: 4 }]}>{staleText(oldDay, failed)}</Text> : null}
         <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
           {data.routines.map((r, i) => (
             <View key={r.id} style={i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : null}>
-              <RoutineRow routine={r} dateKey={data.dateKey} onDeleted={() => void reload()} c={c} />
+              <RoutineRow routine={r} dateKey={data.dateKey} canPlay={ready && !playWhy} why={ready ? playWhy : null} onDeleted={() => void reload()} c={c} />
             </View>
           ))}
           {canAdd ? (
@@ -226,6 +237,8 @@ function TodayCard({
   const [picked, setPicked] = useState<ArmcareKind | null>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [editing, setEditing] = useState(false);
+  /* 장비가 빠져 잠긴 단계를 눌렀다 — 장비 칸을 잠깐 밝혀 어디를 켤지 보인다 */
+  const [nudged, setNudged] = useState(false);
   const gear = draft ?? data.equipment ?? [];
   const syncing = intents.size > 0;
   const updateRoutine = async (request: () => Promise<{ ok: true } | { error: string }>, failure: string) => {
@@ -308,11 +321,7 @@ function TodayCard({
     </View>
   );
   /* 받아 둔 값 — 새로 받기 전에는 시작 · 만들기를 막고 까닭을 한 줄 */
-  const staleLine = !ready ? (
-    <Text style={[s.small, { color: c.muted }]}>
-      {oldDay ? '이전 날짜의 루틴이에요. 새로 불러온 뒤 시작해요.' : failed ? '최신 상태를 확인하지 못했어요. 다시 불러온 뒤 시작해요.' : '최신 상태를 확인하는 중이에요.'}
-    </Text>
-  ) : null;
+  const staleLine = !ready ? <Text style={[s.small, { color: c.muted }]}>{staleText(oldDay, failed)}</Text> : null;
 
   if (oldDay)
     return shell(
@@ -371,6 +380,14 @@ function TodayCard({
   const chosen = picked ?? fallback;
   const pick = chosen && can(chosen) ? chosen : null;
   const hint = gearHint(gear, limit.kind === 'strength');
+  /* 기본 장비가 빠져 세 단계가 모두 잠긴 날 — 까닭(켤 장비)을 단계 위에. 예전엔 '단계를 선택해 주세요'만 보이고 눌러도 반응이 없었다 */
+  const needGear = missingGear('light', gear);
+  const gearFirst = needGear.length > 0 && !TIERS.some(([k]) => can(k));
+  const nudge = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setNudged(true);
+    setTimeout(() => setNudged(false), 1200);
+  };
   const chooseGear = (g: string) => {
     const next = toggleGear(gear, g);
     if (picked && !selectable(picked, limit.kind, next)) setPicked(null);
@@ -382,11 +399,17 @@ function TodayCard({
       {TIERS.map(([kind, name]) => {
         const on = pick === kind;
         const ok = can(kind);
+        /* 장비 때문에 잠긴 단계는 눌리게 둔다 — 누르면 장비 칸을 밝힌다(몸 상태로 잠긴 단계는 그대로 막음) */
+        const gearLocked = !ok && missingGear(kind, gear).length > 0;
         return (
           <Press
             key={kind}
-            onPress={() => { setError(null); setPicked(kind); }}
-            disabled={!ready || making || on || !ok}
+            onPress={() => {
+              if (gearLocked) return nudge();
+              setError(null);
+              setPicked(kind);
+            }}
+            disabled={!ready || making || on || (!ok && !gearLocked)}
             accessibilityRole="radio"
             accessibilityLabel={name}
             accessibilityState={{ checked: on, disabled: !ok }}
@@ -402,12 +425,13 @@ function TodayCard({
   if (!routine || editing)
     return shell(
       <>
-        {head('오늘 암케어', pick ? TIER_LABEL[pick] : '단계를 선택해 주세요', limit.kind === 'strength' ? null : limit.reason)}
+        {head('오늘 암케어', pick ? TIER_LABEL[pick] : gearFirst ? '장비를 먼저 선택해 주세요' : '단계를 선택해 주세요', limit.kind === 'strength' ? null : limit.reason)}
         {extras}
         {staleLine}
+        {gearFirst ? <Text style={[s.smallBold, { color: c.warn }]}>필요한 장비 · {needGear.join(' · ')}</Text> : null}
         {tierSeg}
         {syncing ? sub('운동 기록을 저장한 뒤 루틴을 만들 수 있어요.') : null}
-        <View style={{ gap: 8 }}>
+        <View style={[st.gearBox, nudged && { backgroundColor: withAlpha(c.warn, 0.12) }]}>
           <Text style={[s.bodyBold, { color: c.ink }]}>오늘 사용 가능한 장비</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {ARMCARE_GEAR.map((g) => {
@@ -415,13 +439,13 @@ function TodayCard({
               return (
                 <Press key={g} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
                   accessibilityLabel={g} disabled={making || !ready} onPress={() => chooseGear(g)}
-                  style={[s.chip, { minHeight: 40, justifyContent: 'center', backgroundColor: on ? withAlpha(c.link, 0.12) : c.card }]}>
+                  style={[s.chip, { minHeight: 44, justifyContent: 'center', backgroundColor: on ? withAlpha(c.link, 0.12) : c.card }]}>
                   <Text style={[s.smallBold, { color: on ? c.link : c.muted }]}>{on ? '✓ ' : ''}{g}</Text>
                 </Press>
               );
             })}
           </View>
-          {hint ? <Text style={[s.small, { color: c.muted }]}>{hint}</Text> : null}
+          {hint && !gearFirst ? <Text style={[s.small, { color: c.muted }]}>{hint}</Text> : null}
         </View>
         <ArmButton label={making ? '만드는 중…' : routine ? '선택한 단계로 다시 만들기' : '오늘 루틴 만들기'}
           onPress={() => { if (pick) void make(pick); }} busy={making} disabled={!ready || !pick || syncing} />
@@ -468,7 +492,7 @@ function TodayCard({
           {changed ? sub(routine.kind !== decision.kind ? `오늘 상태가 바뀌었어요. ${decision.reason}` : `몸 상태가 바뀌어 지금은 권하지 않는 운동이 ${unsafeCount}개 있어요.`) : null}
           {extras}
           {!allDone && ready && !changed ? (
-            <Press accessibilityRole="button" onPress={startEdit} disabled={making} style={[s.between, { minHeight: 40 }]}>
+            <Press accessibilityRole="button" onPress={startEdit} disabled={making} style={[s.between, { minHeight: 44 }]}>
               <Text numberOfLines={2} style={[s.small, { flex: 1, color: c.muted }]}>{gear.join(' · ') || '오늘 사용 가능한 장비'}</Text>
               <Text style={[s.smallBold, { color: c.link }]}>단계 · 장비 변경 ›</Text>
             </Press>
@@ -601,7 +625,9 @@ const st = StyleSheet.create({
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   len: { flexDirection: 'row', borderRadius: 12, padding: 3 },
-  lenSeg: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  lenSeg: { flex: 1, minHeight: 44, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  /* 밝힐 때 자리가 안 움직이게 — 바깥 여백을 당기고 같은 만큼 안쪽에 둔다 */
+  gearBox: { gap: 8, margin: -8, padding: 8, borderRadius: 12 },
   lenText: { fontSize: 14, fontWeight: '600' },
   mainRow: { flexDirection: 'row', gap: 8 },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', marginTop: -6 },

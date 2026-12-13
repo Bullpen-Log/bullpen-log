@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -129,6 +129,17 @@ export function TodayStart({
   const [answer, setAnswer] = useState<Answer | undefined>(undefined);
   /* 받기가 실패했다 — 돌개만 끝없이 돌지 않게 까닭과 '다시 불러오기'(2026-12-08 점검) */
   const [loadFailed, setLoadFailed] = useState(false);
+  /*
+   * 만드는 중 — 칸 · 접기 · 취소를 잠근다. 예전엔 만드는 동안 다른 칸을 누르면 펼친 칸이 새로 붙고(key) 앞 만들기의 끝(되돌리기 · 닫기 · 다시 받기)이
+   * 뒤 칸에 걸려 엉뚱한 일정이나 일정 둘이 생겼다. run 은 만들기 차례 — 칸을 바꾸거나 접어 바뀌었으면 늦게 끝난 만들기는 아무것도 바꾸지 않는다
+   */
+  const [building, setBuilding] = useState(false);
+  const run = useRef(0);
+  /** 만들기를 시작한다 — 돌려준 함수가 true 면 그 뒤 칸을 바꾸거나 접은 것(늦게 끝난 만들기) */
+  const beginBuild = () => {
+    const my = ++run.current;
+    return () => run.current !== my;
+  };
 
   /* duringBuild — 만들기가 고른 종류를 저장한 뒤 다시 받을 때. 그때 답은 아직 만들지 않은 종류라 되돌릴 값으로 안 쓴다 */
   const fetchMake = useCallback(
@@ -155,6 +166,8 @@ export function TodayStart({
   useFocusRefresh(() => void fetchMake());
 
   const pick = (k: KindKey) => {
+    if (building) return;
+    run.current++;
     void Haptics.selectionAsync();
     setTouched(true);
     /* 고른 칸을 다시 누르면 접는다 */
@@ -169,7 +182,14 @@ export function TodayStart({
       <View style={[st.titleRow, !onCancel && (width < 350 || fontScale >= 1.3) && { flexDirection: 'column', alignItems: 'flex-start' }]}>
         <Text style={[st.title, { color: c.ink, flexShrink: 1, flexGrow: 1 }]}>오늘 뭐 할까요?</Text>
         {onCancel ? (
-          <Press accessibilityRole="button" accessibilityLabel="다시 만들기 취소" onPress={onCancel} style={st.cancel}>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel="다시 만들기 취소"
+            accessibilityState={{ disabled: building }}
+            disabled={building}
+            onPress={onCancel}
+            style={[st.cancel, building && { opacity: 0.45 }]}
+          >
             <Text style={[st.cancelText, { color: c.muted }]}>취소</Text>
           </Press>
         ) : loadButton}
@@ -181,10 +201,12 @@ export function TodayStart({
             accessibilityRole="button"
             accessibilityLabel={`${k.name}, 오늘 운동 만들기`}
             onPress={() => pick(k.key)}
-            accessibilityState={{ selected: kind === k.key, expanded: kind === k.key }}
+            disabled={building}
+            accessibilityState={{ selected: kind === k.key, expanded: kind === k.key, disabled: building }}
             style={[
               st.tile,
               grid && st.tileGrid,
+              building && kind !== k.key && { opacity: 0.45 },
               /* 처음엔 맞춤을 옅게 앞세우고, 고른 뒤에는 고른 칸만 — 접으면 아무 칸도 */
               (kind == null ? !touched && i === 0 : kind === k.key)
                 ? { backgroundColor: withAlpha(c.link, 0.12), boxShadow: `inset 0 0 0 1.5px ${withAlpha(c.link, 0.6)}` }
@@ -208,6 +230,9 @@ export function TodayStart({
             answer={answer}
             today={today}
             c={c}
+            busy={building}
+            setBusy={setBuilding}
+            begin={beginBuild}
             refetch={() => fetchMake(true)}
             failed={loadFailed}
             onRetry={() => {
@@ -215,6 +240,7 @@ export function TodayStart({
               void fetchMake();
             }}
             onClose={() => {
+              run.current++;
               setKind(null);
             }}
             onCreated={onCreated}
@@ -237,6 +263,9 @@ function StartPanel({
   answer,
   today,
   c,
+  busy,
+  setBusy,
+  begin,
   refetch,
   failed,
   onRetry,
@@ -245,6 +274,11 @@ function StartPanel({
   onWeb,
 }: {
   kind: KindKey;
+  /** 만드는 중 — 카드(TodayStart)가 쥔다. 칸 · 접기를 같이 잠그려고 */
+  busy: boolean;
+  setBusy: (v: boolean) => void;
+  /** 만들기 시작(TodayStart) — 돌려준 함수가 true 면 늦게 끝난 만들기 */
+  begin: () => () => boolean;
   make: TodayMake | null;
   /** 받기가 실패했다 — 돌개 대신 까닭과 다시 불러오기 */
   failed: boolean;
@@ -262,7 +296,6 @@ function StartPanel({
   const [minutes, setMinutes] = useState<number | null>(null);
   const [equipOn, setEquipOn] = useState<string[] | null>(null);
   const [equipOpen, setEquipOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [warn, setWarn] = useState<Warn | null>(null);
 
@@ -288,6 +321,8 @@ function StartPanel({
 
   const build = async (checked: boolean) => {
     if (busy || !make) return;
+    /* 칸을 바꿨거나 접었다 — 이 만들기의 끝은 아무것도 바꾸지 않는다 */
+    const stale = begin();
     setBusy(true);
     setError(null);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -296,6 +331,7 @@ function StartPanel({
      * (최종 검토 A3). 보내지 못하면 만들지 않는다. 붙든(고치거나 버릴) 세트는 사람이 정할 일이라 막지 않는다.
      */
     if (!(await sendQueuedSets())) {
+      if (stale()) return;
       setBusy(false);
       return setError('아직 보내지 못한 세트가 있어요. 신호가 잡혀 보내진 뒤에 다시 만들어 주세요.');
     }
@@ -311,11 +347,14 @@ function StartPanel({
       await act('day-cards.saveTrainingPrefs', before === null ? { date: today, workout: null, parts: [], clear: true } : prefsInputOf(before, today));
     };
     const fail = async (message: string) => {
+      if (stale()) return;
       await undo();
+      if (stale()) return;
       setBusy(false);
       setError(message);
     };
     const saved = await act<{ ok: true }>('day-cards.saveTrainingPrefs', { date: today, workout: def.workout, parts: [], focus: pickedFocus });
+    if (stale()) return;
     if ('error' in saved) {
       setBusy(false);
       return setError(saved.error);
@@ -323,6 +362,7 @@ function StartPanel({
     /* 방금 저장한 선택에 대한 몸 상태 부딪힘만 다시 확인한다. */
     if (!checked && def.workout !== '회복') {
       const m = await refetch();
+      if (stale()) return;
       /* 몸 상태를 확인하지 못하면 만들지 않는다. */
       if (!m) return fail('다시 시도해 주세요.');
       const ask: Warn | null = m.clash
@@ -330,6 +370,7 @@ function StartPanel({
         : null;
       if (ask) {
         await undo();
+        if (stale()) return;
         setBusy(false);
         return setWarn(ask);
       }
@@ -348,15 +389,19 @@ function StartPanel({
     } catch (e) {
       /* 만들기는 끝에 '/training' 으로 보낸다 — 그것이 '만들었어요'(일정 화면과 같은 판정) */
       if (!(e instanceof RpcError && e.code === 'redirect')) return fail(e instanceof Error ? e.message : '일정을 만들지 못했어요.');
+      if (stale()) return;
       if (e.to !== '/training') {
         await undo();
+        if (stale()) return;
         setBusy(false);
         close();
         return onWeb(e.to ?? '/login');
       }
     }
+    if (stale()) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     await onCreated();
+    if (stale()) return;
     setBusy(false);
     close();
   };
@@ -621,7 +666,7 @@ export function MoreButton({ label, items, disabled = false }: { label: string; 
 const st = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cancel: { minHeight: 36, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  cancel: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '600' },
   tiles: { flexDirection: 'row', gap: 8 },
   /* 펼쳐도 크기가 그대로 — 예전 큰 칸(92)과 펼친 칸(74)의 가운데(2026-12-09 김민) */
@@ -645,7 +690,7 @@ const st = StyleSheet.create({
   equipLabel: { flex: 1, fontSize: 15, fontWeight: '600' },
   equipValue: { fontSize: 14, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingHorizontal: 12, paddingBottom: 12 },
-  chip: { minHeight: 36, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 13 },
+  chip: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14 },
   chipText: { fontSize: 13, fontWeight: '700' },
   more: { width: 54, minHeight: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },

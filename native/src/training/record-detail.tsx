@@ -16,6 +16,7 @@ import {
   type WorkoutRecord,
 } from '@/lib/workout/record-model';
 import { monthCells, shiftMonth } from '~/records/model';
+import { toDateKey } from '@/lib/pitch-stats';
 import { formatWeight } from '@/lib/units';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { usePalette, type Palette } from '~/lib/ui';
@@ -66,6 +67,8 @@ export function TrainingRecordScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const record = load.data?.record;
   const current = record?.date === date && record.kind === kind ? record : null;
+  /* 오늘 뒤의 날은 고를 수 없다 — 서버가 준 오늘(다른 날 기록이어도 같다), 아직 없으면 이 폰의 오늘 */
+  const today = record?.today ?? toDateKey(new Date());
   const reload = async () => {
     setRefreshing(true);
     try {
@@ -250,6 +253,7 @@ export function TrainingRecordScreen({
             label="다음 달"
             icon="chevron-right"
             onPress={() => setMonth((m) => shiftMonth(m, 1))}
+            disabled={month >= today.slice(0, 7)}
             c={c}
           />
         </View>
@@ -277,7 +281,8 @@ export function TrainingRecordScreen({
                     key={d}
                     accessibilityRole="button"
                     accessibilityLabel={dateLabel(d)}
-                    accessibilityState={{ selected: d === date }}
+                    accessibilityState={{ selected: d === date, disabled: d > today }}
+                    disabled={d > today}
                     onPress={() => pick(d)}
                     style={{
                       width: '14.2857%',
@@ -286,6 +291,7 @@ export function TrainingRecordScreen({
                       alignItems: 'center',
                       justifyContent: 'center',
                       backgroundColor: d === date ? c.action : 'transparent',
+                      opacity: d > today ? 0.3 : 1,
                     }}
                   >
                     <Text style={[rs.body, { color: d === date ? c.onAction : c.ink }]}>

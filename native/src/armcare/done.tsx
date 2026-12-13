@@ -122,7 +122,9 @@ export function ArmcareDone({
         <View style={[st.fill, st.center, { paddingHorizontal: 24, gap: 12 }]}>
           <Text style={[TYPE.section, { color: c.ink, textAlign: 'center' }]}>오늘은 여기까지</Text>
           <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>완료 표시한 운동이 없어요.</Text>
-          <ActionButton label="암케어로 돌아가기" onPress={onClose} style={{ alignSelf: 'stretch' }} />
+          {/* 목록에서 잘못 마쳤어도 돌아갈 길 — 예전엔 나가기뿐이었다 */}
+          {onResume ? <ActionButton label="이어하기" onPress={onResume} style={{ alignSelf: 'stretch' }} /> : null}
+          <ActionButton label="암케어로 돌아가기" tone={onResume ? 'secondary' : 'primary'} onPress={onClose} style={{ alignSelf: 'stretch' }} />
         </View>
       </View>
     );
@@ -236,16 +238,17 @@ export function ArmcareDone({
               <Text style={[TYPE.card, { color: c.ink, flex: 1 }]}>남은 운동 {remaining.length}개</Text>
               <Text style={[TYPE.buttonCompact, { color: c.link }]}>{openRest ? '접기' : '보기'}</Text>
             </Press>
-            {openRest ? (
+            {/* 이어하기는 접어도 보인다 — 접힌 칸 안에 있어 못 찾았다 */}
+            {openRest || onResume ? (
               <View style={{ gap: 8, paddingBottom: 12 }}>
-                {remaining.map((i) => (
-                  <Text key={items[i].exercise.id} style={[TYPE.body, { color: c.ink }]}>
-                    · {items[i].exercise.title}
-                  </Text>
-                ))}
-                {onResume ? (
-                  <ActionButton compact tone="secondary" label="남은 운동 이어하기" onPress={onResume} />
-                ) : null}
+                {openRest
+                  ? remaining.map((i) => (
+                      <Text key={items[i].exercise.id} style={[TYPE.body, { color: c.ink }]}>
+                        · {items[i].exercise.title}
+                      </Text>
+                    ))
+                  : null}
+                {onResume ? <ActionButton compact tone="secondary" label="남은 운동 이어하기" onPress={onResume} /> : null}
               </View>
             ) : null}
           </View>

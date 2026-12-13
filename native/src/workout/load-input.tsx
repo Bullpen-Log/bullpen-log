@@ -413,7 +413,7 @@ export function LoadExtras({
 const st = StyleSheet.create({
   card: { ...SURFACE.inset, marginTop: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center' },
+  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center' },
   levelChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   option: { minHeight: 48, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center', gap: 2 },
   bandRow: { minHeight: 44, borderRadius: 12, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -423,7 +423,7 @@ const st = StyleSheet.create({
   toggle: { minHeight: 48, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   knob: { minWidth: 44, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  textBtn: { minHeight: 40, paddingHorizontal: 4, justifyContent: 'center' },
+  textBtn: { minHeight: 44, paddingHorizontal: 4, justifyContent: 'center' },
   small: { fontSize: 13, lineHeight: 18 },
   smallBold: { fontSize: 13, fontWeight: '600' },
   body: { fontSize: 15, lineHeight: 21 },

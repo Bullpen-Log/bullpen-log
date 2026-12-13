@@ -898,7 +898,7 @@ const st = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   list: { borderRadius: RADIUS.card, paddingHorizontal: SPACE.side },
   item: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56 },
-  chip: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   inline: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   body: TYPE.body,
   bodyBold: TYPE.card,

@@ -149,7 +149,7 @@ export default function WorkoutDoneScreen() {
   const close = () => {
     if (needEffort) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      if (picked == null) setEffortError('강도를 골라야 마칠 수 있어요.');
+      if (picked == null) setEffortError('강도를 고르면 닫을 수 있어요.');
       return;
     }
     if (!consumeOrgReturn()) leaveTo('/training');
@@ -380,7 +380,10 @@ export default function WorkoutDoneScreen() {
 
 const GOLD = '#fbbf24';
 
-/** 오늘 강도 — 1~10 칸 한 줄, 밑에 두 칸씩 단계 이름. 고르기 전에는 카드 테두리가 하늘색이다 */
+/**
+ * 오늘 강도 — 1~5 · 6~10 두 줄 칸(숫자만), 밑에 고른 단계 한 줄. 한 줄 열 칸은 칸이 21~32pt 로 좁았고 단계 이름이 잘렸다.
+ * 트레이닝 오늘 운동 화면의 강도 칸과 같은 모양이다. 고르기 전에는 카드 테두리가 하늘색이다
+ */
 function EffortCard({
   value,
   error,
@@ -405,36 +408,35 @@ function EffortCard({
         <View style={{ flex: 1 }} />
         <Text style={[st.effortNum, { color: value == null ? c.muted : c.ink }]} accessibilityLabel={value == null ? '아직 안 골랐어요' : `${value} / 10, ${level?.label ?? ''}`}>
           {value ?? '?'}
-          <Text style={[st.body, { color: c.muted, fontWeight: '400' }]}>{` / 10${level ? ` · ${level.label}` : ''}`}</Text>
+          <Text style={[st.body, { color: c.muted, fontWeight: '400' }]}> / 10</Text>
         </Text>
       </View>
-      <View style={st.chips} accessibilityRole="radiogroup" accessibilityLabel="오늘 운동 강도">
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => {
-          const on = n === value;
-          return (
-            <Press
-              key={n}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`${n}, ${trainingEffortLevel(n)?.label ?? ''}`}
-              onPress={() => !on && onPick(n)}
-              style={[st.chip, { backgroundColor: on ? undefined : c.chip }, on && { boxShadow: `0 6px 14px -6px ${withAlpha(SKY.bottom, 0.8)}` }]}
-            >
-              {on ? <SkyFill radius={12} /> : null}
-              <Text maxFontSizeMultiplier={1.3} style={[st.chipText, { color: on ? '#ffffff' : c.ink }]}>
-                {n}
-              </Text>
-            </Press>
-          );
-        })}
-      </View>
-      <View style={st.chips} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {TRAINING_EFFORT_LEVELS.map((l) => (
-          <Text key={l.label} maxFontSizeMultiplier={1.2} numberOfLines={1} style={[st.levelText, { color: level?.label === l.label ? c.ink : c.muted }]}>
-            {l.label}
-          </Text>
+      <View style={st.chipRows} accessibilityRole="radiogroup" accessibilityLabel="오늘 운동 강도">
+        {[1, 6].map((from) => (
+          <View key={from} style={st.chips}>
+            {Array.from({ length: 5 }, (_, i) => from + i).map((n) => {
+              const on = n === value;
+              return (
+                <Press
+                  key={n}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${n}, ${trainingEffortLevel(n)?.label ?? ''}`}
+                  onPress={() => !on && onPick(n)}
+                  style={[st.chip, { backgroundColor: on ? c.action : c.chip }]}
+                >
+                  <Text style={[st.chipText, { color: on ? c.onAction : c.ink }]}>{n}</Text>
+                </Press>
+              );
+            })}
+          </View>
         ))}
       </View>
+      {level ? (
+        <Text lineBreakStrategyIOS="hangul-word" style={[st.small, { color: c.muted }]}>
+          <Text style={{ color: c.ink, fontWeight: '600' }}>{level.label}</Text> · {level.detail}
+        </Text>
+      ) : null}
       {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
     </View>
   );
@@ -616,10 +618,10 @@ const st = StyleSheet.create({
   effortHead: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 },
   infoBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   effortNum: { fontSize: 34, fontWeight: '800', letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  chips: { flexDirection: 'row', gap: 4 },
-  chip: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  chipRows: { gap: 6 },
+  chips: { flexDirection: 'row', gap: 6 },
+  chip: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  levelText: { flex: 1, fontSize: 12, textAlign: 'center' },
   guideRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.5, padding: 12 },
   guideBadge: { width: 52, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   guideRange: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },

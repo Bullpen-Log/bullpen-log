@@ -32,9 +32,10 @@ export type FinishProgram = {
   needed: number;
   reached: boolean;
   day: number;
-  /** 마지막 처방 세트의 '몇 개 더?'를 안 답한 운동 */
-  unanswered: { exerciseId: string; title: string; setNo: number }[];
 } | null;
+
+/** 마지막 처방 세트의 '몇 개 더?'를 안 답한 운동 — 프로그램이 아닌 날의 근력 본운동도 묻는다(그날 답이 버려지던 것) */
+export type FinishUnanswered = { exerciseId: string; title: string; setNo: number };
 
 export function FinishSheet({
   open,
@@ -46,6 +47,7 @@ export function FinishSheet({
   offline,
   persistFailed,
   program,
+  unanswered,
   phase,
   error,
   unit,
@@ -68,6 +70,7 @@ export function FinishSheet({
   offline: boolean;
   persistFailed: boolean;
   program: FinishProgram;
+  unanswered: readonly FinishUnanswered[];
   phase: FinishPhase;
   error: string | null;
   unit: WeightUnit;
@@ -198,12 +201,12 @@ export function FinishSheet({
         </View>
       ) : null}
 
-      {/* 여유 횟수 — 안 답한 마지막 세트만, 선택 */}
-      {program && program.unanswered.length > 0 ? (
+      {/* 여유 횟수 — 안 답한 마지막 세트만, 선택. 프로그램이 아닌 날도 */}
+      {unanswered.length > 0 ? (
         <View style={[st.box, { backgroundColor: c.chip }]}>
           <Text style={[st.bodyBold, { color: c.ink }]}>몇 개 더 할 수 있었나요? <Text style={[st.small, { color: c.muted, fontWeight: '400' }]}>선택</Text></Text>
           <Text style={[st.small, { color: c.muted }]}>답하지 않아도 마칠 수 있어요. 다음 무게를 정하는 데 써요.</Text>
-          {program.unanswered.map((u) => (
+          {unanswered.map((u) => (
             <View key={`${u.exerciseId}-${u.setNo}`} style={{ gap: 6 }}>
               <Text style={[st.small, { color: c.ink }]}>
                 {u.title} · {u.setNo}세트

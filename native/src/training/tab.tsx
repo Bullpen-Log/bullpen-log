@@ -16,7 +16,7 @@ import { rpc, RpcError } from '~/lib/rpc';
 import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { volumeIn } from '@/lib/workout/summarize';
-import { SURFACE, RADIUS, SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { recordsHref } from '~/records/intent';
 import { READABLE } from '~/lib/layout';
 import { useFocusRefresh, useOnTabActive, useRetapTop } from '~/shell/tab-pager';
@@ -45,6 +45,8 @@ export const resetTrainingCache = () => {
 };
 
 type TodayState = NonNullable<TrainingCard['state']>;
+/** 안 만든 날 카드의 기본 글(lib/report/training-home-data.ts) — 사라진 일정의 까닭과 가른다 */
+const NOT_MADE = '오늘 일정을 아직 안 만들었어요';
 /** 옛 서버(state 칸 없음)의 카드 — action · tone 으로 짐작 */
 const stateOf = (card: TrainingCard): TodayState =>
   card.state ??
@@ -292,10 +294,13 @@ function TodayHero({
     );
 
   /* 일정 없음 · 다시 만들기 — 칸 넷. 다시 만들기는 '취소'로 원래 카드로 */
-  if (state === 'none' || (remake && state === 'planned'))
+  if (state === 'none' || (remake && state === 'planned')) {
+    /* 만든 일정이 사라진 까닭('일정에 남은 운동이 없어요' · '오늘 일정을 다시 만들어 주세요') — 안 만든 날의 기본 글은 제목과 겹쳐 뺀다 */
+    const why = state === 'none' && card.status !== NOT_MADE ? card.status : null;
     return (
       <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
         <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
+        {why ? <Text style={[TYPE.body, { color: c.muted }]}>{why}</Text> : null}
         <TodayStart
           loadButton={loadButton}
           today={today}
@@ -314,6 +319,7 @@ function TodayHero({
         />
       </Animated.View>
     );
+  }
 
   const title = state === 'rest' && !program ? '오늘은 쉬어요' : (plan?.title ?? '오늘 운동');
   const progress = state === 'active' ? card.progress : null;
@@ -424,7 +430,7 @@ function TodayHero({
   );
 }
 
-/** 마친 날 숫자 칸 — 숫자는 세 칸 모두 같은 높이(가운데), 이름은 볼륨만 칸 아래쪽에 작게 */
+/** 마친 날 숫자 칸 — 숫자는 가운데, 이름은 볼륨만 숫자 밑에 작게(큰 글씨에서 숫자와 겹치지 않게 칸이 늘어난다) */
 function Stat({ c, value, unit, caption }: { c: Palette; value: string; unit: string; caption?: string }) {
   return (
     <View style={[styles.stat, { backgroundColor: withAlpha(c.ink, 0.035), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.06)}` }]}>
@@ -467,18 +473,18 @@ const styles = StyleSheet.create({
   heroSub: { fontSize: 14, marginTop: 3 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   kindTile: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  recordPill: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 36, paddingHorizontal: 13, borderRadius: 18 },
+  recordPill: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 44, paddingHorizontal: 14, borderRadius: 22 },
   recordText: { fontSize: 13, fontWeight: '700' },
   bar: { height: 8, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 4 },
   steps: { flexDirection: 'row', gap: 3 },
   step: { flex: 1, height: 5, borderRadius: 3 },
   stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, minWidth: 0, height: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  stat: { flex: 1, minWidth: 0, minHeight: 64, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8 },
   statValue: { fontSize: 18, fontWeight: '800', letterSpacing: -0.4 },
   statUnit: { fontSize: 12, fontWeight: '600' },
-  statCaption: { position: 'absolute', left: 0, right: 0, bottom: 6, textAlign: 'center', fontSize: 10, fontWeight: '700' },
-  linkRow: { minHeight: 40, alignItems: 'center', justifyContent: 'center', marginTop: -4 },
+  statCaption: { textAlign: 'center', fontSize: 10, fontWeight: '700', marginTop: 1 },
+  linkRow: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: -4 },
   linkText: { fontSize: 14, fontWeight: '600' },
   startRow: { flexDirection: 'row', gap: 8 },
   warning: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 6, paddingVertical: 2 },

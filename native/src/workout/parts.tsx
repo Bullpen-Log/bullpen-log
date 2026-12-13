@@ -200,13 +200,16 @@ export function NoteBox({
   leaving = false,
   quiet = false,
   startOpen = false,
+  openRequest,
   c,
 }: {
   exerciseId: string;
   /** 메모가 없으면 아무것도 안 그린다 — '남기기'는 운동 메뉴에서 연다(운동 화면 2026-12-07) */
   quiet?: boolean;
-  /** 처음부터 쓰는 칸을 연다 — 메뉴의 '메모'가 새 key 로 다시 붙인다 */
+  /** 처음부터 쓰는 칸을 연다 */
   startOpen?: boolean;
+  /** 이 수가 바뀌면 쓰는 칸을 연다(운동 메뉴의 '메모'). 이미 이 운동의 메모를 쓰는 중이면 그 글 그대로 */
+  openRequest?: number;
   /** 운동을 마쳐 화면을 바꿔 넣는 중 — 적던 메모가 '운동 마치기'의 화면 바꿈까지 막지 않게 */
   leaving?: boolean;
   /** 화면이 받은 서버 메모 — 다른 화면(운동 영상 상세 · 운동 진행)에서 저장한 것이 있으면 그것을 보인다(~/library/sync) */
@@ -218,6 +221,12 @@ export function NoteBox({
   const [draft, setDraft] = useState<Draft | null>(() => (startOpen ? { exerciseId, text: note ?? '', base: note ?? '' } : null));
   const [saving, setSaving] = useState(false);
   const writing = draft?.exerciseId === exerciseId ? draft : null;
+  /* 열어 달라는 수가 바뀐 그 차례에 연다(React 의 '그리는 중 상태 맞추기') — 예전엔 새 key 로 다시 붙여 쓰던 글이 묻지도 않고 사라졌다 */
+  const [asked, setAsked] = useState(openRequest);
+  if (asked !== openRequest) {
+    setAsked(openRequest);
+    if (!writing) setDraft({ exerciseId, text: note ?? '', base: note ?? '' });
+  }
   const dirty = (d: Draft | null) => !!d && cleanExerciseNote(d.text) !== d.base;
   /* 고치던 메모가 있으면(다른 운동 것이어도) 화면을 나가기 전에 묻는다 */
   useDraftGuard(dirty(draft) && !leaving);

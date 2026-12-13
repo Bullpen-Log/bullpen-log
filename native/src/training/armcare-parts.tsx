@@ -269,7 +269,23 @@ export function WeekDots({ week, c }: { week: { key: string; done: boolean }[]; 
  * 내 루틴 한 줄(2026-12-09 시안) — 줄을 누르면 고치기, 오른쪽 재생은 따라 하기. 운동 수 · 시간 · 오늘 한 수를 이름 밑 한 줄로.
  * 체크는 따라 하기 화면에서 한다(예전엔 줄을 펴서 목록을 체크했다). 맨 오른쪽 휴지통은 삭제(2026-12-12 김민: 지우기가 고치기 화면 맨 밑에만 있어 못 찾았다).
  */
-export function RoutineRow({ routine: r, dateKey, onDeleted, c }: { routine: AppMyRoutine; dateKey: string; onDeleted: () => void; c: Palette }) {
+export function RoutineRow({
+  routine: r,
+  dateKey,
+  canPlay,
+  why,
+  onDeleted,
+  c,
+}: {
+  routine: AppMyRoutine;
+  dateKey: string;
+  /** 따라 하기를 열 수 있나 — 받아 둔 값 · 다른 날 · 체크인 전 · 쉬는 날이면 막는다(서버 lib/armcare/play-load.ts 가 같은 문으로 돌려보낸다) */
+  canPlay: boolean;
+  /** 막은 까닭 — 줄 안에 한 줄(받아 둔 값의 까닭은 목록 위에 한 번이라 비운다) */
+  why?: string | null;
+  onDeleted: () => void;
+  c: Palette;
+}) {
   const intents = useCheckIntents(dateKey);
   const all = r.items.length;
   /* 폰에 담긴 체크도 한 것으로(체크 목록과 같은 셈) */
@@ -295,7 +311,7 @@ export function RoutineRow({ routine: r, dateKey, onDeleted, c }: { routine: App
       <Press
         onPress={() => router.push(`/training/routine/${r.id}` as Href)}
         accessibilityRole="button"
-        accessibilityLabel={`${r.name} 고치기, 운동 ${all}개, 오늘 ${done}개 수행`}
+        accessibilityLabel={`${r.name} 고치기, 운동 ${all}개, 오늘 ${done}개 수행${why ? `, ${why}` : ''}`}
         style={st.rMain}
       >
         <View style={[st.rIcon, { backgroundColor: withAlpha(ARMCARE_TONE.glyph[1], 0.1) }]}>
@@ -309,11 +325,19 @@ export function RoutineRow({ routine: r, dateKey, onDeleted, c }: { routine: App
             {all === 0 ? '담긴 운동이 없어요' : `운동 ${all}개 · 약 ${r.estimatedMinutes}분 · 오늘 ${done}/${all}`}
           </Text>
           {r.hidden > 0 ? <Text style={[s.tiny, { color: c.muted }]}>담아 둔 운동 중 {r.hidden}개는 라이브러리에서 숨겨져 빠졌어요.</Text> : null}
+          {all > 0 && why ? <Text style={[s.small, { color: c.warn }]}>{why}</Text> : null}
         </View>
       </Press>
       {all > 0 ? (
-        <Press onPress={() => openPlay(r.id, `d=${dateKey}`)} accessibilityRole="button" accessibilityLabel={`${r.name} 따라하기`} style={st.circleHit}>
-          <View style={[st.circle, { backgroundColor: ARMCARE_TONE.pill[0] }]}>
+        <Press
+          onPress={() => openPlay(r.id, `d=${dateKey}`)}
+          disabled={!canPlay}
+          accessibilityRole="button"
+          accessibilityLabel={`${r.name} 따라하기`}
+          accessibilityState={{ disabled: !canPlay }}
+          style={st.circleHit}
+        >
+          <View style={[st.circle, { backgroundColor: canPlay ? ARMCARE_TONE.pill[0] : withAlpha(c.muted, 0.3) }]}>
             <SymbolView name="play.fill" size={15} tintColor="#ffffff" />
           </View>
         </Press>
@@ -350,7 +374,8 @@ export function PainNote({ pain, onArea, c }: { pain: ArmPainLine; onArea: (key:
 const st = StyleSheet.create({
   row: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   rowHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 12, paddingVertical: 12 },
-  checkHit: { width: 32, height: 44, marginTop: -8, marginLeft: -4, alignItems: 'center', justifyContent: 'center' },
+  /* 누르는 칸 44 — 동그라미 자리 · 이름까지 거리는 예전과 같게 바깥 여백을 당긴다 */
+  checkHit: { width: 44, height: 44, marginTop: -8, marginLeft: -10, marginRight: -6, alignItems: 'center', justifyContent: 'center' },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   thumb: { width: 56, height: 40, borderRadius: 8, backgroundColor: '#000' },
   exerciseFooter: { flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
@@ -362,7 +387,7 @@ const st = StyleSheet.create({
   rMain: { flex: 1, minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   rIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   circleHit: { width: 44, height: 52, alignItems: 'center', justifyContent: 'center' },
-  moreHit: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
+  moreHit: { width: 44, height: 52, marginLeft: 4, alignItems: 'center', justifyContent: 'center' },
   circle: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   todayBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 8 },
 });

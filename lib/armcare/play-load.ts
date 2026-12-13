@@ -19,7 +19,7 @@ import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-playe
  * 루틴 따라하기에 무엇을 띄울지 — 웹 화면(app/(session)/armcare/play/[id]/page.tsx)과 아이폰 앱 화면(app/actions/app-armcare.ts →
  * native/src/app/armcare/[id].tsx)이 같이 쓴다. 둘이 따로 고르면 같은 루틴이 두 화면에서 다른 운동 · 다른 경고로 열린다.
  *
- * 열 수 없으면 갈 곳(to)을 돌려준다 — 웹은 그리로 redirect(missing 이면 예전처럼 404), 앱은 화면을 닫고 웹을 그리로 보낸다.
+ * 열 수 없으면 갈 곳(to)을 돌려준다 — 웹은 그리로 redirect(missing 이면 예전처럼 404), 앱은 까닭 화면을 보이고 암케어로 돌아간다.
  * 'use server' 파일에 두지 않는다 — userId 를 받는 함수가 거기 있으면 누구나 부를 수 있는 입구가 된다.
  */
 
@@ -111,7 +111,10 @@ export async function loadArmcarePlay(
     if (!routine) return { ok: false, to: ARMCARE_BACK, missing: true };
     title = routine.name;
     picks = routine.items;
-    /* 내 루틴은 막지 않는다 — 내가 짠 루틴이다. 목록처럼 위에 한 번 알린다 */
+    /*
+     * 내 루틴도 위의 문을 지난다 — 오늘 체크인이 없거나 오늘 쉬는 날이면 열지 않는다(앱 목록이 ▶ 를 미리 막고 까닭을 보인다).
+     * 여기 오는 쉬는 날은 어제 링크로 연 어제가 쉬는 날이었던 경우뿐이라, 막지 않고 위에 한 번 알린다
+     */
     if (data.decision.kind === 'rest') notice = '통증을 기록한 날이에요. 오늘은 쉬는 걸 권해요.';
   }
   /* 등판 날(아직 안 던짐) — 루틴은 그대로, 던진 뒤에 하라고 한 줄 */

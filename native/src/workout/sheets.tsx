@@ -1,9 +1,10 @@
 import { CoachGlassButton } from '~/coach/coach-glass';
 import { Icon } from '~/shell/icon';
 import { useFavs } from '~/training/favorites';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import * as Haptics from 'expo-haptics';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollLockScope } from '~/shell/scroll-lock';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -53,6 +54,12 @@ export function Sheet({
   glassClose?: boolean;
 }) {
   const inset = useSafeAreaInsets();
+  /*
+   * 아이폰 시트(pageSheet)는 화면 위에서 내려앉아 있어 KeyboardAvoidingView 가 자판에 가린 높이를 그 자리만큼(약 55~70pt) 적게 셈했다 — 아래 단추
+   * (못 보낸 세트 '고쳐서 다시 담기')가 자판에 가렸다. 시트는 화면 바닥에 붙어 있으니 창 높이 − 시트 높이를 더한다. 시트 높이는 움직임과 상관없는 onLayout 값
+   */
+  const { height: windowHeight } = useWindowDimensions();
+  const [pageHeight, setPageHeight] = useState(0);
   /*
    * 내용만큼 올라오는 시트는 뒤 어둠이 제자리에서 옅게 깔리고 카드만 밑에서 올라온다(아이폰 시트처럼). 예전엔 Modal 의 slide 가 어둠까지
    * 통째로 밀어 올려 카드 위로 검은 판이 같이 올라왔다(2026-10-20 김민: "필요한 창만 나오는 게 아니라 창 위로 어두운 그림자도 같이 나와").
@@ -144,7 +151,13 @@ export function Sheet({
     );
   return (
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
+      {/* ponytail: 아이패드처럼 가운데 뜬 시트는 아래 틈만큼 더 올라간다(가려지지는 않는다) — 거기서 쓰면 measureInWindow 로 */}
+      <KeyboardAvoidingView
+        behavior="padding"
+        keyboardVerticalOffset={pageHeight ? Math.max(0, windowHeight - pageHeight) : 0}
+        onLayout={(e) => setPageHeight(e.nativeEvent.layout.height)}
+        style={{ flex: 1, backgroundColor: c.page }}
+      >
         {head}
         <ScrollLockScope>
           {(scrollEnabled) => (
@@ -207,7 +220,8 @@ export function ListSheet({
         const here = i === at;
         return (
           <View key={ex.id} style={[st.listRow, { borderColor: here ? c.sky : c.line, backgroundColor: c.card }]}>
-            <Press onPress={() => onJump(i)} accessibilityRole="button" style={st.listMain}>
+            {/* 순서를 바꾸는 동안은 옮겨 가지 않는다 — 바뀌기 전 번호로 엉뚱한 운동에 갔다 */}
+            <Press onPress={() => onJump(i)} disabled={busy} accessibilityRole="button" style={st.listMain}>
               <Text style={[st.listNo, { color: here ? c.link : c.muted }]}>{i + 1}</Text>
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={1} style={[st.listTitle, { color: here ? c.link : c.ink, fontWeight: here ? '700' : '500' }]}>
@@ -227,7 +241,8 @@ export function ListSheet({
               onPress={() => move(i, 1)}
               c={c}
             />
-            <View style={{ width: 6 }} />
+            {/* ✕ 는 ↓ 와 떼어 둔다 — 붙어 있어 내리려다 뺐다. 빼기는 한 번 묻는다 */}
+            <View style={{ width: 16 }} />
             <IconButton
               icon="xmark"
               a11y={`${ex.title} 오늘 빼기`}
@@ -235,7 +250,10 @@ export function ListSheet({
               onPress={() =>
                 done > 0
                   ? Alert.alert('세트를 남긴 운동은 뺄 수 없어요', '남긴 세트는 기록에 그대로 있어요.')
-                  : onApply(exercises.filter((_, k) => k !== i).map((e) => e.id))
+                  : Alert.alert('오늘 목록에서 뺄까요?', ex.title, [
+                      { text: '취소', style: 'cancel' },
+                      { text: '빼기', style: 'destructive', onPress: () => onApply(exercises.filter((e) => e.id !== ex.id).map((e) => e.id)) },
+                    ])
               }
               c={c}
             />
@@ -371,7 +389,8 @@ export function SwapSheet({
   const [choices, setChoices] = useState<SwapChoices | null>(null);
   const [library, setLibrary] = useState<SwapPick[] | null>(libraryCache);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /* 넣지 못한 까닭은 누른 줄 밑에 — 맨 위에 두면 아래쪽 줄을 누른 사람에게는 안 보이고 단추만 되돌아갔다 */
+  const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('similar');
   const [query, setQuery] = useState('');
@@ -415,16 +434,34 @@ export function SwapSheet({
     };
   }, [open, sessionId, current.id, programVariant, forPlan]);
 
+  /*
+   * 닫은 창에 늦게 온 실패는 띄우지 않는다(열고 닫을 때마다 · 떼어질 때 차례를 올리고, 누른 때의 차례와 다르면 글 · 떨림을 버린다).
+   * 성공은 늘 알린다 — 서버는 이미 바꿨으니 부르는 쪽 목록도 맞춰야 한다(운동 화면은 지금 보던 운동에 머문다, workout.tsx applySwap)
+   */
+  const openGen = useRef(0);
+  useEffect(
+    () => () => {
+      openGen.current += 1;
+    },
+    [open]
+  );
   const pick = async (id: string) => {
+    const gen = openGen.current;
+    const live = () => gen === openGen.current;
+    const fail = (text: string) => {
+      if (!live()) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setError({ id, text });
+    };
     setError(null);
     setBusyId(id);
     if (plan) {
       try {
         const r = await rpc<{ ok: true } | { error: string }>('plan-edit.swapInTodayPlan', current.id, id);
-        if ('error' in r) setError(r.error);
+        if ('error' in r) fail(r.error);
         else plan.onSwapped();
       } catch {
-        setError('신호가 없어 바꾸지 못했어요. 지금 운동은 그대로예요.');
+        fail('신호가 없어 바꾸지 못했어요. 지금 운동은 그대로예요.');
       } finally {
         setBusyId(null);
       }
@@ -442,10 +479,10 @@ export function SwapSheet({
               variant: program.variant,
               exerciseId: id === program.swappedFromId ? null : id,
             });
-        if ('error' in r) setError(r.error);
+        if ('error' in r) fail(r.error);
         else program.onSwapped();
       } catch {
-        setError('신호가 없어 바꾸지 못했어요. 지금 운동은 그대로예요.');
+        fail('신호가 없어 바꾸지 못했어요. 지금 운동은 그대로예요.');
       } finally {
         setBusyId(null);
       }
@@ -459,10 +496,10 @@ export function SwapSheet({
         mode,
         fromLogged,
       });
-      if ('error' in res) setError(res.error);
+      if ('error' in res) fail(res.error);
       else onDone?.(res.exercise, res.mode);
     } catch {
-      setError('신호가 없어 넣지 못했어요. 신호가 잡히면 다시 눌러 주세요.');
+      fail('신호가 없어 넣지 못했어요. 신호가 잡히면 다시 눌러 주세요.');
     } finally {
       setBusyId(null);
     }
@@ -509,6 +546,11 @@ export function SwapSheet({
           <Text style={[st.tiny, { color: c.muted }]}>{sub}</Text>
           {p.prescription ? <Text style={[st.tiny, { color: c.muted }]}>{p.prescription}</Text> : null}
           {unsafe && !halted ? <Text style={[st.tiny, { color: c.warn }]}>오늘 몸 상태에는 권하지 않는 운동이에요</Text> : null}
+          {error?.id === p.id ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[st.error, { color: c.danger, backgroundColor: c.danger + '14', marginTop: 4 }]}>
+              {error.text}
+            </Text>
+          ) : null}
         </View>
         <Press
           onPress={() => void pick(p.id)}
@@ -541,7 +583,9 @@ export function SwapSheet({
             ? `‘${current.title}’ 대신 앞으로 할 운동을 골라요.`
             : `‘${current.title}’ 대신 오늘 할 운동을 골라요.`
           : mode === 'replace'
-            ? `‘${current.title}’ 대신 할 운동을 고르세요.`
+            ? fromLogged
+              ? `‘${current.title}’ 대신 남은 세트를 할 운동을 고르세요. 남긴 ${fromLogged}세트는 그대로예요.`
+              : `‘${current.title}’ 대신 할 운동을 고르세요.`
             : `이미 세트를 남긴 운동이라 그대로 두고, 고른 운동을 ‘${current.title}’ 바로 다음에 더해요.`
       }
       c={c}
@@ -575,7 +619,7 @@ export function SwapSheet({
           style={[st.search, { backgroundColor: c.card, color: c.ink, borderColor: c.line }]}
         />
       ) : null}
-      {error || halted ? <Text style={[st.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error ?? halted}</Text> : null}
+      {halted ? <Text style={[st.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{halted}</Text> : null}
       {loadError ? (
         empty(loadError)
       ) : !choices || !library ? (
@@ -595,7 +639,7 @@ export function SwapSheet({
         )
       ) : tab === 'mine' ? (
         favoritePicks.length === 0 && recentPicks.length === 0 ? (
-          empty('아직 즐겨찾기도 최근에 한 운동도 없어요. 운동 이름 옆의 ☆ 를 누르면 여기 모여요.')
+          empty('아직 즐겨찾기도 최근에 한 운동도 없어요. 운동 메뉴(⋯)에서 즐겨찾기에 담으면 여기 모여요.')
         ) : (
           <>
             {favoritePicks.length > 0 ? <Text style={[st.section, { color: c.muted }]}>즐겨찾기</Text> : null}
@@ -664,11 +708,11 @@ const st = StyleSheet.create({
   levelEnds: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
   input: { minHeight: 64, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, fontSize: 17, textAlignVertical: 'top' },
   tabs: { flexDirection: 'row', borderRadius: 12, padding: 3 },
-  tab: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  tab: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   search: { minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, fontSize: 17 },
   section: { fontSize: 11, fontWeight: '600', marginTop: 8 },
   pick: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   pickThumb: { width: 48, height: 48, borderRadius: 8 },
-  pickBtn: { minHeight: 40, borderRadius: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  pickBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   empty: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 24, textAlign: 'center', fontSize: 13, lineHeight: 18, overflow: 'hidden' },
 });
