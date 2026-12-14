@@ -6,6 +6,8 @@
  * 실행: node --import ./scripts/alias-register.mjs scripts/guide-plan-selftest.mts
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import * as copy from '@/lib/workout/guide/copy';
 import { drillPurposeCopy, exercisePurposeCopy, GUIDE_LABELS, GUIDE_MESSAGES, guideRegisterViolations, INTENSITY_COPY } from '@/lib/workout/guide/copy';
 import { INTENSITY_FOOTNOTE, type GuideIntensityContext, type GuideItemInput, type GuideItemKey, type GuidePlan, type IntensityGuidance } from '@/lib/workout/guide/contract';
@@ -237,7 +239,7 @@ const FIXTURE_CLIPS: ApprovedClip[] = [
     phase: '다리 들기 → 앞발 닿음',
     start: 1.2,
     end: 2.4,
-    observation: '앞발이 닿는 순간 공을 든 손이 머리 높이까지 올라와 있는지 본다.',
+    observation: '앞발이 닿는 순간 공을 든 손이 머리 높이까지 올라와 있는지 확인합니다.',
     rights: 'first-party',
     source: { kind: 'owned', path: 'fixtures/clip-small.mp4' },
     reviewedOn: '2026-12-09',
@@ -250,7 +252,7 @@ const FIXTURE_CLIPS: ApprovedClip[] = [
     phase: '내려가기',
     start: 0,
     end: 1.5,
-    observation: '접을 때 허리가 둥글게 말리지 않는지 본다.',
+    observation: '접을 때 허리가 둥글게 말리지 않는지 확인합니다.',
     rights: 'licensed',
     source: { kind: 'owned', path: 'fixtures/clip-rdl.mp4' },
     reviewedOn: '2026-12-09',
@@ -331,7 +333,7 @@ check('기록 기준값 → 구간 · 실제 무게(내림)', () => {
   assert.deepEqual(g.interval, { lowKg: 55.98, highKg: 65.31 });
   assert.deepEqual(g.offered, [57.5, 60, 62.5, 65]);
   assert.equal(g.unit, 'kg');
-  assert.equal(g.footnote, '시작 강도 참고값이다. 실제 강도는 코치 또는 운동 전문가와 함께 정한다.');
+  assert.equal(g.footnote, '운동을 시작할 때 참고하는 강도입니다. 실제 강도는 코치 또는 운동 전문가와 함께 정합니다.');
   assert.equal(g.text, INTENSITY_COPY.numeric);
 });
 
@@ -657,11 +659,57 @@ check('계산은 입력을 바꾸지 않는다(얼린 입력으로도 돈다)', 
 
 /* ------------------------------- 8. 말투 ------------------------------- */
 
-check('말투 검사기 — 해요 · 합쇼체를 잡고 질문 · 낱말 속 요는 둔다', () => {
-  for (const bad of ['저장했어요.', '하세요.', '합니다.', '운동이에요.', '좋아요!', '저장했어요', '영상을 봐요.', '넘어가도 돼요.', '어려워요.', '같이 와요.', '정해 줘요', '그렇고요.', '없거든요.', '써요.'])
-    assert.ok(guideRegisterViolations(bad).length > 0, bad);
-  for (const ok of ['필요', '어떤 운동인가요?', '왜 하나요?', '필요한 장비다.', '중요한 장면을 본다.', '운동 시작', '다음']) {
-    assert.deepEqual(guideRegisterViolations(ok), [], ok);
+check('해요체 안내와 합니다체 설명을 구분하고, 이름표와 소수점은 보존한다', () => {
+  for (const bad of ['적용한다.', '설정이 없다', '가이드가 켜집니다.', '설정했어요. 숨겼다.', '설정한다.다시 봐요.', '기록이 남는다?']) {
+    assert.ok(guideRegisterViolations(bad, 'ui').length, bad);
+  }
+  for (const good of ['저장했어요.', '어떤 운동인가요?', '다시 시도해 주세요.', '운동은 바로 시작해요. 가이드는 상세 화면에서 볼 수 있어요.']) {
+    assert.deepEqual(guideRegisterViolations(good, 'ui'), [], good);
+  }
+  for (const bad of ['본다.', '아니다.', '앞을 봐요.', '시작합니다. 고른다.', '끝까지 합니다?', '운동 시작']) {
+    assert.ok(guideRegisterViolations(bad, 'exercise').length, bad);
+  }
+  assert.deepEqual(guideRegisterViolations('0.5초 동안 멈춥니다. 시선은 앞을 향합니다.', 'exercise'), []);
+  for (const label of ['필요', '확인할 장면', '운동 시작', '불러오는 중']) {
+    assert.deepEqual(guideRegisterViolations(label, 'label'), []);
+  }
+  assert.ok(guideRegisterViolations('이 장면을 본다', 'label').length);
+  assert.ok(guideRegisterViolations('가이드 설정을 저장할 수 없다.').length);
+});
+
+check('설정 변경의 범위와 한 번만 다시 보기, 안내 문구의 조건을 유지한다', () => {
+  assert.match(GUIDE_LABELS.autoHint, /이 기기.*처음.*운동.*드릴.*목적/);
+  assert.match(GUIDE_LABELS.autoOffHint, /바로 시작.*상세 화면/);
+  for (const message of [GUIDE_MESSAGES.rearmSaved, copy.GUIDE_A11Y.rearmHint]) {
+    assert.match(message, /자동 표시가 켜져 있으면.*한 번 더/);
+  }
+  assert.match(copy.GUIDE_A11Y.previewHint, /운동은 시작하지 않아요/);
+  assert.match(INTENSITY_COPY.youthOrPain, /성장기.*통증.*재활.*무게를 숫자로 안내하지 않습니다.*코치와 정한 강도/);
+  assert.ok(INTENSITY_COPY.effort.points.includes('통증이 생기면 멈춥니다.'));
+  for (const kind of ['machine', 'freeWeight'] as const) {
+    assert.ok(INTENSITY_COPY[kind].points.includes('통증이 생기면 무게를 내리거나 멈춥니다.'));
+  }
+});
+
+check('트레이닝 설정과 첫 설정 화면의 안내는 해요체를 쓴다', () => {
+  // 주석과 코드 내부의 설명을 화면 문구로 세지 않는다.
+  for (const path of ['native/src/app/training/settings.tsx', 'native/src/app/setup/training.tsx']) {
+    const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+    const lines: string[] = [];
+    function visit(node: ts.Node) {
+      if (ts.isStringLiteralLike(node) || ts.isJsxText(node)) {
+        const text = node.text.trim();
+        if (/[가-힣]/u.test(text) && /[.!?다요]$/u.test(text)) lines.push(text);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+    assert.ok(lines.length >= 2, path);
+    if (path.endsWith('/settings.tsx')) {
+      assert.ok(lines.some((line) => /새 운동 일정.*설정.*반영/.test(line)));
+      assert.ok(lines.some((line) => /오늘 일정은 그대로.*장비는 일정을 만들 때/.test(line)));
+    }
+    for (const line of lines) assert.deepEqual(guideRegisterViolations(line, 'ui'), [], path + ' ' + line);
   }
 });
 
@@ -712,6 +760,9 @@ function planStrings(plan: GuidePlan): string[] {
   const out: string[] = [];
   for (const s of plan.steps) {
     assert.equal(s.id, 'why');
+    for (const text of [s.text, s.observation, s.clip?.observation, s.reference?.observation]) {
+      if (text != null) assert.deepEqual(guideRegisterViolations(text, 'exercise'), [], text);
+    }
     out.push(s.title, s.text, s.observation, ...(s.purposeLabel ? [s.purposeLabel] : []), ...(s.clip ? [s.clip.observation] : []));
   }
   return out;
@@ -721,7 +772,17 @@ check('copy.ts 의 모든 글 · 만든 계획의 모든 글이 말투를 지킨
   const strings = copyStrings();
   assert.ok(strings.length > 150, `글이 너무 적다(${strings.length}) — 걷기가 빠졌다`);
   assert.ok(strings.some((s) => s.text === INTENSITY_FOOTNOTE));
-  const bad = strings.filter((s) => guideRegisterViolations(s.text).length > 0);
+  const uiLabels = new Set(['stepWhat', 'autoHint', 'autoOffHint', 'settingsHint', 'settingsEmpty', 'noOfferedWeight']);
+  const bad = strings.filter(({ path, text }) => {
+    const [group, key] = path.split('.');
+    const exercise = group === 'INTENSITY_COPY' || path === 'GUIDE_LABELS.footnote' ||
+      (group.endsWith(')') && ['what', 'why', 'observation'].includes(key));
+    const ui = group === 'GUIDE_MESSAGES' || group.startsWith('guideYoutubeErrorText(') ||
+      (group === 'GUIDE_A11Y' && key.endsWith('Hint')) ||
+      (group === 'GUIDE_PLAYER_COPY' && !['tapToPlay', 'offscreenHint'].includes(key)) ||
+      (group === 'GUIDE_LABELS' && uiLabels.has(key));
+    return guideRegisterViolations(text, exercise ? 'exercise' : ui ? 'ui' : 'label').length > 0;
+  });
   assert.deepEqual(bad, []);
 
   const ctxs: (GuideIntensityContext | null)[] = [
@@ -747,7 +808,7 @@ check('copy.ts 의 모든 글 · 만든 계획의 모든 글이 말투를 지킨
 });
 
 check('각주 — 숫자 안내에만, 글자 그대로', () => {
-  assert.equal(INTENSITY_FOOTNOTE, '시작 강도 참고값이다. 실제 강도는 코치 또는 운동 전문가와 함께 정한다.');
+  assert.equal(INTENSITY_FOOTNOTE, '운동을 시작할 때 참고하는 강도입니다. 실제 강도는 코치 또는 운동 전문가와 함께 정합니다.');
   for (const item of TEST_ITEMS) {
     for (const ctx of [adult(), null]) {
       const g = guidanceFor(item, ctx, { policies: P, manualReferenceKg: 100 });

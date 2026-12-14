@@ -59,7 +59,7 @@ export default function TrainingSetupScreen() {
       <View style={{ flex: 1, backgroundColor: c.page, justifyContent: 'center', alignItems: 'center', gap: 16 }}>
         {failed ? (
           <>
-            <Text style={{ color: c.ink, fontSize: 15 }}>신호가 약해 불러오지 못했어요.</Text>
+            <Text style={{ color: c.ink, fontSize: 15 }}>신호가 약해서 설정을 불러오지 못했어요.</Text>
             <Press accessibilityRole="button" onPress={() => (setFailed(false), setTries((n) => n + 1))} hitSlop={8}>
               <Text style={{ color: c.link, fontSize: 15, fontWeight: '600' }}>다시 불러오기</Text>
             </Press>
@@ -135,19 +135,19 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
   const heading = (() => {
     switch (step) {
       case 'level':
-        return { title: '웨이트는 얼마나 해 봤어요?', desc: '기간을 고르면 운동을 고를 때 참고해요.', why: '경력은 실력 등급이 아니에요. 웨이트를 해 온 기간만 골라 주세요.' };
+        return { title: '웨이트를 얼마나 오래 해 왔어요?', desc: '운동을 고를 때 웨이트 경력을 참고해요.', why: '실력을 평가하는 질문은 아니에요. 웨이트를 해 온 기간만 골라 주세요.' };
       case 'workoutFreq':
-        return { title: '평소 일주일에 몇 번 운동해요?', desc: '최근 기록이 쌓이기 전까지 시작 기준으로 써요.', why: '목표 횟수보다 평소 하던 횟수를 골라 주세요.' };
+        return { title: '평소 일주일에 몇 번 운동해요?', desc: '최근 운동 기록이 쌓일 때까지 이 횟수를 기준으로 삼아요.', why: '목표 횟수와 다르더라도 평소에 운동하는 횟수를 골라 주세요.' };
       case 'minutes':
-        return { title: '하루에 운동할 수 있는 시간은?', desc: '오늘 운동을 만들 때 다시 바꿀 수 있어요.', why: '암케어 시간은 따로 계산해요.' };
+        return { title: '하루에 얼마나 운동할 수 있어요?', desc: '오늘 운동 일정을 만들 때 시간을 바꿀 수 있어요.', why: '암케어 시간은 따로 계산해요.' };
       case 'hand':
-        return { title: '어느 손으로 던져요?', desc: '암케어와 메카닉에서 볼 팔을 정해요.', why: '던지는 손을 이미 설정했다면 이 질문은 나타나지 않아요.' };
+        return { title: '어느 손으로 던져요?', desc: '암케어와 메카닉에서 어느 팔을 기준으로 볼지 정해요.', why: '던지는 손을 이미 설정했다면 이 질문은 건너뛰어요.' };
       case 'burnCard':
-        return { title: '운동을 적으면 영양이 따라와요', desc: '' };
+        return { title: '운동 기록이 영양 탭에 반영돼요', desc: '' };
       case 'summary':
         return {
-          title: '내 트레이닝 기준을 확인해요',
-          desc: editStep ? '저장하면 새 운동 계획을 만들 때 반영돼요.' : '저장하면 트레이닝 화면에서 운동을 시작할 수 있어요.',
+          title: '내 운동 기준 확인',
+          desc: editStep ? '저장한 설정은 새로 만드는 운동 일정에 반영돼요.' : '저장하면 트레이닝 화면에서 운동을 시작할 수 있어요.',
         };
     }
   })();
@@ -177,7 +177,7 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
             <TrainingOption
               key={l.name}
               label={l.name}
-              hint={l.name === '입문' ? '안 해봤거나 6개월 미만' : l.name === '초급' ? '6개월~1년' : l.name === '중급' ? '1~3년' : '3년 이상'}
+              hint={l.name === '입문' ? '처음 시작하거나 6개월 미만' : l.name === '초급' ? '6개월~1년' : l.name === '중급' ? '1~3년' : '3년 이상'}
               on={a.trainingLevel === l.name}
               invalid={problem?.field === 'trainingLevel'}
               onPress={() => patch({ trainingLevel: l.name })}
@@ -200,10 +200,10 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
           <SummaryRows rows={trainingAnswerLines(a, { askHand })} c={c} />
           <View style={{ ...SURFACE.inset, backgroundColor: c.skyTint }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="circle-check" size={16} color={c.link} /><Text style={[TYPE.card, { color: c.ink }]}>이 설정으로 시작해요</Text></View>
-            <Text style={[TYPE.body, { color: c.ink }]}>{hasSetup ? '경력은 운동 선택에, 횟수와 시간은 새 계획의 시작 기준에 반영돼요. 이미 만든 오늘 일정은 그대로예요.' : '경력은 운동 선택에, 횟수와 시간은 첫 계획의 시작 기준에 반영돼요.'}</Text>
+            <Text style={[TYPE.body, { color: c.ink }]}>{hasSetup ? '운동을 고를 때 경력을 참고해요. 새 일정은 설정한 횟수와 시간을 기준으로 만들어요. 이미 만든 오늘 일정은 그대로예요.' : '운동을 고를 때 경력을 참고해요. 첫 일정은 설정한 횟수와 시간을 기준으로 만들어요.'}</Text>
           </View>
           <Text style={[TYPE.sub, { color: c.muted }]}>{programNote(a, age, basicsDone)}</Text>
-          {!hasSetup ? <Text style={[TYPE.sub, { color: c.muted }]}>오늘 운동 일정은 체크인을 남긴 뒤 만들 수 있어요.</Text> : null}
+          {!hasSetup ? <Text style={[TYPE.sub, { color: c.muted }]}>오늘 체크인을 마치면 운동 일정을 만들 수 있어요.</Text> : null}
         </View>
       ) : null}
     </TrainingFrame>

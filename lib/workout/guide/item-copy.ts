@@ -14,6 +14,7 @@
  */
 import { FOCUS_POINTS } from '@/lib/exercise-meta';
 import { guideKeyString, type GuideItemInput } from '@/lib/workout/guide/contract';
+import { guideRegisterViolations } from '@/lib/workout/guide/copy';
 import data from '@/lib/workout/guide/item-copy.json' with { type: 'json' };
 
 export type ItemCopy = {
@@ -47,22 +48,17 @@ export type ItemCopyFile = {
 
 export const ITEM_COPY_FILE = data as ItemCopyFile;
 
-/** 문장마다 평서문(…다.)으로 끝나는 짧은 글인가 — 요 · 니다 · 물음은 쓰지 않는다 */
-export function plainSentences(t: unknown): boolean {
-  if (typeof t !== 'string' || !t.trim() || /[?？]/.test(t)) return false;
-  return t
-    .trim()
-    .split(/(?<=\.)\s+/)
-    .every((x) => /다\.$/.test(x) && !/(니다|세요)\.$/.test(x));
+/** 종목별 안내는 한 문장씩 마침표로 끝나는 합니다체다. */
+export function formalSentences(text: unknown): boolean {
+  return typeof text === 'string' && text.trim().length > 0 && guideRegisterViolations(text, 'exercise').length === 0;
 }
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 /** 한 줄이 쓸 수 있는 모양인가 — 아니면 없는 것으로 본다(잘못된 글을 보이지 않는다) */
 export function usableItemCopy(c: ItemCopy): boolean {
   if (!c || (c.kind !== 'exercise' && c.kind !== 'drill') || !nonEmpty(c.id) || !nonEmpty(c.title)) return false;
-  const plain = plainSentences;
-  if (!plain(c.what) || (c.why != null && !plain(c.why))) return false;
-  if (c.observation != null && (!plain(c.observation) || !c.observation.trim().endsWith('본다.'))) return false;
+  if (!formalSentences(c.what) || (c.why != null && !formalSentences(c.why))) return false;
+  if (c.observation != null && (!formalSentences(c.observation) || !c.observation.trim().endsWith('확인합니다.'))) return false;
   if (c.kind === 'exercise' && c.purpose != null) return false;
   if (c.purpose != null && !(FOCUS_POINTS as readonly string[]).includes(c.purpose)) return false;
   return !!c.evidence && nonEmpty(c.evidence.file) && nonEmpty(c.evidence.anchor);

@@ -64,7 +64,7 @@ const FIXTURE_CLIP = {
   start: 1.2,
   end: 2.4,
   /* r2: 일반 볼 점과 다른 견본 한 줄 — 카드가 클립의 볼 점을 쓰는지 가려낸다(r1 견본은 일반 볼 점과 같아 가려내지 못했다) */
-  observation: '견본 클립: 앞발이 닿을 때 글러브 팔이 몸 쪽으로 접혀 있는지 본다.',
+  observation: '견본 클립: 앞발이 닿을 때 글러브 팔이 몸 쪽으로 접혀 있는지 확인합니다.',
   rights: 'first-party',
   source: { kind: 'owned', path: 'fixtures/clip-small.mp4' },
   reviewedOn: '2026-12-09',
@@ -208,7 +208,7 @@ kase('닫힌 카드는 아무것도 그리지 않는다', () => {
   assert.equal(html, '');
   return 'empty';
 });
-kase('화면 읽기 · 보이는 글 모두 다체 규칙(물음만 요)', () => {
+kase('화면 읽기와 표시 문구에서 반말 평서문을 쓰지 않는다', () => {
   const bad = [...new Set(allText)].flatMap((t) => guideRegisterViolations(t).map((v: string) => `${t} → ${v}`));
   assert.deepEqual(bad, []);
   return `${new Set(allText).size} strings checked`;

@@ -7,12 +7,12 @@ export type GuideReference = Readonly<{ purpose: Focus; videoId: string; start: 
 // 투구 동작 예시 전용. Paradigm Pitching의 야마모토 3루 쪽·1루 쪽 원본에서 확인한 구간(2026-12-12).
 // 두 원본 모두 느린 화면이다. 출처 플레이어에 시각만 전달한다. 앱의 운동 영상이나 소유 클립으로 등록하지 않는다.
 const segments: Record<Focus, Omit<GuideReference, 'purpose'>> = {
-  드리프트: { videoId: '07Zzfa5kZAA', start: 21.5, end: 23.8, observation: '왼발이 움직이기 시작할 때 골반이 홈 쪽으로 이동한다.' },
-  드롭: { videoId: '07Zzfa5kZAA', start: 23.4, end: 25.3, observation: '오른쪽 무릎이 굽혀지면서 골반 높이가 낮아진다.' },
-  '상하체 분리': { videoId: 'mDM3cMmFmic', start: 29.2, end: 30.9, observation: '골반이 먼저 돌아갈 때 등번호가 보이는 시간을 살핀다.' },
-  브레이크: { videoId: '07Zzfa5kZAA', start: 25.65, end: 27.65, observation: '왼발이 닿고 왼쪽 다리가 몸을 지탱하는 순간을 본다.' },
-  '몸통 회전': { videoId: '07Zzfa5kZAA', start: 25.85, end: 27.45, observation: '골반을 따라 가슴이 홈 쪽으로 돌아간다.' },
-  스로잉: { videoId: 'mDM3cMmFmic', start: 29.65, end: 31.05, observation: '왼발이 닿을 때 오른팔이 올라오는 위치를 본다.' },
+  드리프트: { videoId: '07Zzfa5kZAA', start: 21.5, end: 23.8, observation: '왼발이 움직이기 시작할 때 골반이 홈 쪽으로 이동합니다.' },
+  드롭: { videoId: '07Zzfa5kZAA', start: 23.4, end: 25.3, observation: '오른쪽 무릎이 굽혀지면서 골반이 낮아집니다.' },
+  '상하체 분리': { videoId: 'mDM3cMmFmic', start: 29.2, end: 30.9, observation: '골반이 먼저 돌아갈 때 등번호가 얼마나 오래 보이는지 확인합니다.' },
+  브레이크: { videoId: '07Zzfa5kZAA', start: 25.65, end: 27.65, observation: '왼발이 닿고 왼쪽 다리가 몸을 지탱하는 순간을 확인합니다.' },
+  '몸통 회전': { videoId: '07Zzfa5kZAA', start: 25.85, end: 27.45, observation: '골반을 따라 가슴이 홈 쪽으로 돌아갑니다.' },
+  스로잉: { videoId: 'mDM3cMmFmic', start: 29.65, end: 31.05, observation: '왼발이 닿을 때 오른팔이 어느 위치까지 올라오는지 확인합니다.' },
 };
 
 export function referenceFor(purpose: string): GuideReference | undefined {

@@ -142,7 +142,7 @@ export type GuideIntensityContext = {
   references: { key: GuideItemKey; valueKg: number; reps: number; on: string }[];
 };
 
-export const INTENSITY_FOOTNOTE = '시작 강도 참고값이다. 실제 강도는 코치 또는 운동 전문가와 함께 정한다.';
+export const INTENSITY_FOOTNOTE = '운동을 시작할 때 참고하는 강도입니다. 실제 강도는 코치 또는 운동 전문가와 함께 정합니다.';
 
 export type IntensityGuidance =
   | {

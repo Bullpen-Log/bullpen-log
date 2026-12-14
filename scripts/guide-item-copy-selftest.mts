@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { drillPurposeCopy, guideRegisterViolations } from '@/lib/workout/guide/copy';
 import type { GuideItemInput } from '@/lib/workout/guide/contract';
-import { ITEM_COPY_FILE, itemCopyFor, plainSentences, usableItemCopy, type ItemCopy } from '@/lib/workout/guide/item-copy';
+import { ITEM_COPY_FILE, itemCopyFor, formalSentences, usableItemCopy, type ItemCopy } from '@/lib/workout/guide/item-copy';
 import { buildGuidePlan, guidePurposeOf, shownObservation } from '@/lib/workout/guide/plan';
 import type { ApprovedClip } from '@/lib/workout/guide/assets';
 import planData from '@/lib/shoot/plan-data.json' with { type: 'json' };
@@ -73,23 +73,27 @@ kase('근거: 근거 파일이 저장소에 있고 줄 · id 가 그 파일에 �
   }
 });
 
-kase('말투 · 길이: 평서문(…다.)만, 기관 이름 없음, 짧게, 볼 점은 한 문장 …본다.', () => {
+kase('말투 · 길이: 운동 설명은 합니다체, 기관 이름 없음, 짧게, 볼 점은 한 문장 …확인합니다.', () => {
   for (const c of items) {
-    for (const t of [c.what, c.why ?? '없음 이유는 목적 글이다.']) {
-      assert.ok(plainSentences(t), `${c.title}: ${t}`);
+    for (const t of c.why == null ? [c.what] : [c.what, c.why]) {
+      assert.ok(formalSentences(t), `${c.title}: ${t}`);
       assert.ok(!ORG.test(t), `${c.title}: 기관 이름`);
     }
     assert.ok(c.what.length <= 130 && (c.why ?? '').length <= 140, `${c.title}: 길이 ${c.what.length}/${(c.why ?? '').length}`);
     if (c.observation != null) {
-      assert.ok(plainSentences(c.observation) && c.observation.endsWith('본다.') && !ORG.test(c.observation), `${c.title}: ${c.observation}`);
+      assert.ok(formalSentences(c.observation) && c.observation.endsWith('확인합니다.') && !ORG.test(c.observation), `${c.title}: ${c.observation}`);
       assert.equal(c.observation.split(/(?<=\.)\s+/).length, 1, `${c.title}: 볼 점은 한 문장`);
     }
   }
-  const bad = items.flatMap((c) => [c.what, c.why ?? '', c.observation ?? ''].flatMap((t) => guideRegisterViolations(t).map((v) => `${c.title}: ${v}`)));
+  const bad = items.flatMap((c) => [c.what, c.why ?? '', c.observation ?? ''].flatMap((t) => guideRegisterViolations(t, 'exercise').map((v) => `${c.title}: ${v}`)));
   assert.deepEqual(bad, [], '가이드 말투 검사기(copy.ts)로도 통과');
-  assert.equal(plainSentences('좋아요.'), false);
-  assert.equal(plainSentences('합니다.'), false);
-  assert.equal(plainSentences('본다?'), false);
+  assert.equal(formalSentences('좋아요.'), false);
+  assert.equal(formalSentences('합니다.'), true);
+  assert.equal(formalSentences('무게를 낮춘다.'), false);
+  assert.equal(formalSentences('확인합니다. 다시 본다.'), false);
+  assert.equal(formalSentences('시작한다.확인합니다.'), false);
+  assert.equal(formalSentences('확인합니다. 0.5초간 유지합니다.'), true);
+  assert.equal(formalSentences('본다?'), false);
 });
 
 kase('원문 동작 설명은 목록에만 보관하고 가이드에는 해당 영상의 이유만 남긴다', () => {
@@ -239,13 +243,13 @@ const FIXTURE_LIFT: ItemCopy = {
   kind: 'drill',
   id: '99999999-0000-4000-8000-00000000000a',
   title: '픽스처 레그 리프트',
-  what: '픽스처: 무릎을 들고 멈춘 뒤 내딛는다.',
-  why: '픽스처: 들어 올린 자세에서 균형을 익힌다.',
-  observation: '픽스처: 무릎을 든 채 몸이 기울지 않는지 본다.',
+  what: '픽스처: 무릎을 들고 멈춘 뒤 내딛습니다.',
+  why: '픽스처: 들어 올린 자세에서 균형을 익힙니다.',
+  observation: '픽스처: 무릎을 든 채 몸이 기울지 않는지 확인합니다.',
   purpose: '드리프트',
   evidence: { file: 'fixture', anchor: 'fixture' },
 };
-const FIXTURE_STEP: ItemCopy = { ...FIXTURE_LIFT, id: '99999999-0000-4000-8000-00000000000b', title: '픽스처 스텝백', what: '픽스처: 한 발 물러섰다가 나간다.', why: '픽스처: 물러선 반동으로 앞으로 간다.', observation: null };
+const FIXTURE_STEP: ItemCopy = { ...FIXTURE_LIFT, id: '99999999-0000-4000-8000-00000000000b', title: '픽스처 스텝백', what: '픽스처: 한 발 물러섰다가 나갑니다.', why: '픽스처: 물러선 반동으로 앞으로 갑니다.', observation: null };
 const FIXTURE_CLIP = (key: GuideItemInput['key']): ApprovedClip => ({
   mediaId: 'fixture-clip',
   key,
@@ -253,7 +257,7 @@ const FIXTURE_CLIP = (key: GuideItemInput['key']): ApprovedClip => ({
   phase: '다리 들기 → 앞발 닿음',
   start: 1,
   end: 2.5,
-  observation: '픽스처 클립: 앞발이 닿기 전 골반이 홈 쪽으로 먼저 가는지 본다.',
+  observation: '픽스처 클립: 앞발이 닿기 전 골반이 홈 쪽으로 먼저 가는지 확인합니다.',
   rights: 'first-party',
   source: { kind: 'owned', path: 'fixture/clip.mp4' },
   reviewedOn: '2026-12-09',
@@ -272,7 +276,7 @@ kase('픽스처 — 같은 목적의 두 드릴: 열쇠별 글이 각자 쓰인�
 kase('픽스처 — 2순위는 첫 이유 · 볼 점 · 구간 영상을 가져오지 않는다', () => {
   const item = drillOf(FIXTURE_LIFT, ['드리프트', '브레이크']);
   const firstClip = FIXTURE_CLIP(item.key);
-  const secondClip = { ...firstClip, purpose: '브레이크', mediaId: 'fixture-block', observation: '앞발을 디디는 장면을 본다.' };
+  const secondClip = { ...firstClip, purpose: '브레이크', mediaId: 'fixture-block', observation: '앞발을 디디는 장면을 확인합니다.' };
   const opts = { itemCopy: [FIXTURE_LIFT], clips: [firstClip] };
   const plan = buildGuidePlan(item, null, opts);
   assert.equal(plan.steps.length, 2);

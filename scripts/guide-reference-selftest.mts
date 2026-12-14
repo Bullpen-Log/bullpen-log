@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { runInNewContext } from 'node:vm';
 import { FOCUS_POINTS } from '@/lib/exercise-meta';
+import { guideRegisterViolations } from '@/lib/workout/guide/copy';
 import { referenceFor, segmentHtml } from '@/lib/workout/guide/reference';
 import { buildGuidePlan } from '@/lib/workout/guide/plan';
 
@@ -19,7 +20,7 @@ const clip = {
   phase: '검수',
   start: 0,
   end: 2,
-  observation: '확인한다.',
+  observation: '확인합니다.',
   rights: 'first-party',
   source: { kind: 'owned', path: 'library/demo.mp4' },
   reviewedOn: '2026-12-12',
@@ -33,6 +34,7 @@ assert.equal(exact.steps[1]?.reference?.purpose, '스로잉');
 for (const point of FOCUS_POINTS) {
   const ref = referenceFor(point)!;
   assert.equal(ref.purpose, point);
+  assert.deepEqual(guideRegisterViolations(ref.observation, 'exercise'), [], point);
   assert.ok(ref.start >= 0 && ref.end > ref.start && ref.end <= 40);
   const markup = segmentHtml(ref, 'https://example.com');
   const script = markup.match(/<script>([\s\S]*?)<\/script>/)?.[1];

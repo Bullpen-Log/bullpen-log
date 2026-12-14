@@ -17,11 +17,11 @@ import { GUIDE_LABELS, GUIDE_MESSAGES } from '@/lib/workout/guide/copy';
 type Loaded = { ok: true; initial: TrainingSetupAnswers; hasSetup: boolean; askHand: boolean } | { ok: false; to: string };
 
 const ROWS: { key: TrainingStepKey; label: string; hint: string; icon: IconName }[] = [
-  { key: 'level', label: '웨이트 경력', hint: '선택 운동의 난이도', icon: 'dumbbell' },
-  { key: 'workoutFreq', label: '평소 횟수', hint: '기록이 쌓이기 전의 기준', icon: 'calendar-days' },
-  { key: 'minutes', label: '기본 시간', hint: '새 운동을 만들 때 제안', icon: 'clock-3' },
+  { key: 'level', label: '웨이트 경력', hint: '운동 난이도를 정할 때 참고해요', icon: 'dumbbell' },
+  { key: 'workoutFreq', label: '주당 운동 횟수', hint: '기록이 쌓일 때까지 이 횟수를 기준으로 삼아요', icon: 'calendar-days' },
+  { key: 'minutes', label: '기본 운동 시간', hint: '새 일정을 만들 때 먼저 제안해요', icon: 'clock-3' },
 ];
-const HAND_ROW: (typeof ROWS)[number] = { key: 'hand', label: '던지는 손', hint: '암케어와 메카닉의 기준', icon: 'pitcher' };
+const HAND_ROW: (typeof ROWS)[number] = { key: 'hand', label: '던지는 손', hint: '암케어와 메카닉의 기준이 돼요', icon: 'pitcher' };
 
 export default function TrainingSettingsScreen() {
   const c = usePalette();
@@ -129,7 +129,7 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
       <View style={st.heading}>
         <Text style={[st.kicker, { color: c.link }]}>MY TRAINING BASE</Text>
         <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>내 운동 기준</Text>
-        <Text style={[st.body, { color: c.muted }]}>새 운동 계획을 만들 때 적용한다.</Text>
+        <Text style={[st.body, { color: c.muted }]}>새 운동 일정을 만들 때 이 설정을 반영해요.</Text>
       </View>
       <View style={[st.group, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
         {[...ROWS, ...(askHand ? [HAND_ROW] : [])].map((row, i) => (
@@ -152,7 +152,7 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
       </View>
       <View style={[st.note, { backgroundColor: c.skyTint }]}>
         <Icon name="info" size={17} color={c.link} />
-        <Text style={[st.noteText, { color: c.ink }]}>오늘 일정은 그대로 유지한다. 장비는 운동을 만들 때 고른다.</Text>
+        <Text style={[st.noteText, { color: c.ink }]}>이미 만든 오늘 일정은 그대로예요. 장비는 일정을 만들 때 선택해요.</Text>
       </View>
     </>
   );
