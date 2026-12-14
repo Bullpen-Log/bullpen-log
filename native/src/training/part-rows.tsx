@@ -201,7 +201,16 @@ function ProgramRing({ total, done }: { total: number; done: number }) {
             <Stop offset="1" stopColor={PROGRAM_RING[1]} />
           </LinearGradient>
         </Defs>
-        {total <= 1 ? (
+        {total > 8 ? (
+          <>
+            <Circle cx={C} cy={C} r={R} fill="none" stroke={withAlpha(c.ink, 0.1)} strokeWidth={5} />
+            {done > 0 ? (
+              <Circle cx={C} cy={C} r={R} fill="none" stroke={`url(#${id})`} strokeWidth={5}
+                strokeDasharray={[2 * Math.PI * R * Math.min(done / total, 1), 2 * Math.PI * R]}
+                transform={`rotate(-90 ${C} ${C})`} />
+            ) : null}
+          </>
+        ) : total <= 1 ? (
           <Circle cx={C} cy={C} r={R} fill="none" stroke={done >= 1 ? `url(#${id})` : withAlpha(c.ink, 0.1)} strokeWidth={5} />
         ) : (
           Array.from({ length: total }, (_, i) => (
@@ -214,7 +223,7 @@ function ProgramRing({ total, done }: { total: number; done: number }) {
   );
 }
 
-function ProgramRow({ program: p, stacked, onOpen }: { program: ProgramRowCard; stacked: boolean; onOpen: () => void }) {
+function ProgramRow({ program: p, stacked, onOpen, onStart }: { program: ProgramRowCard; onStart?: () => void; stacked: boolean; onOpen: () => void }) {
   const c = usePalette();
   const label = programRowLabel(p);
   const noteColor = p.state === 'done' ? c.ok : p.state === 'go' || p.state === 'active' ? c.link : c.muted;
@@ -234,7 +243,7 @@ function ProgramRow({ program: p, stacked, onOpen }: { program: ProgramRowCard; 
           </Text>
         </View>
       </Press>
-      <Pill name={p.name} label={label} stacked={stacked} onPress={onOpen} />
+      {onStart ? <Pill name={`${p.name} 운동`} label={label} stacked={stacked} onPress={onStart} /> : null}
     </View>
   );
 }
@@ -247,6 +256,7 @@ export function PartRows({
   lockMechanics,
   onOpen,
   onProgram,
+  programInCard,
 }: {
   armcare: TrainingCard | null;
   mechanics: TrainingCard | null;
@@ -255,7 +265,8 @@ export function PartRows({
   lockArmcare: boolean;
   lockMechanics: boolean;
   onOpen: (kind: Kind) => void;
-  onProgram?: (program: ProgramRowCard) => void;
+  programInCard?: boolean;
+  onProgram?: (program: ProgramRowCard, start: boolean) => void;
 }) {
   const c = usePalette();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -277,7 +288,14 @@ export function PartRows({
   return (
     <View onLayout={onLayout} style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
       <HomeCardLight c={c} radius={RADIUS.card} leftEdge={false} />
-      {program ? <ProgramRow program={program} stacked={stacked} onOpen={() => onProgram?.(program)} /> : null}
+      {program ? (
+        <ProgramRow
+          program={program}
+          stacked={stacked}
+          onOpen={() => onProgram?.(program, false)}
+          onStart={!programInCard && (program.state === 'go' || program.state === 'active') ? () => onProgram?.(program, true) : undefined}
+        />
+      ) : null}
       {rows.map(([kind, card, locked], i) => (
         <LockCover key={kind} locked={locked} label={TONE[kind].name} radius={0}>
           <Row kind={kind} card={card} first={i === 0 && !program} stacked={stacked} onOpen={() => onOpen(kind)} />

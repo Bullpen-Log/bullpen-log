@@ -255,7 +255,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
    * 운동 중(세트를 남긴 판)은 위에서 돌려줬다 — 여기는 시작 전. 워밍업만 열었다 나온 빈 판도 시작 전이고 [운동 시작]이 그 판을 다시 연다. 그 판의 목록이
    * 오늘 목록이라(운동 일정 화면과 같다) 종목 수도 그 판으로 센다(최종 검토 B17).
    */
-  const kinds = (session?.status === 'ACTIVE' ? sessionListOf(session)?.length : null) ?? count;
+  const kinds = (session?.status === 'ACTIVE' && !readFrozenPlan(session.plan)?.program ? sessionListOf(session)?.length : null) ?? count;
   return card('today', `${core.savedPlan.theme.label} · ${kinds}종목 · 약 ${core.shownMinutes}분`, {
     kind: kindOf(core.savedPlan.theme.key),
     progress: null,
@@ -386,7 +386,7 @@ export async function mechanicsCardData(userId: string): Promise<TrainingCard> {
  * 고르기 시트(lib/report/training-today-data.ts programStart · 앱 training/today/program-start.tsx)와 같다:
  * - 성인 프로그램은 늘 보이고, 나이 · 경력으로 막혔으면 그 까닭을 단다(시트도 막힘 글을 보인다).
  * - 기본기 4주도 늘 보인다(2026-12-05 김민: 전체 5개인데 4개로 보였다). 막혔으면 그 까닭을 단다.
- * - 시작은 진행 중인 프로그램도 오늘 일정도 없을 때만(시트가 그때만 뜬다). 옛 8주(LEGACY)는 PROGRAMS 밖이라 새로 보이지 않는다.
+ * - 시작은 진행 중인 프로그램이 없을 때만(시트가 그때만 뜬다). 옛 8주(LEGACY)는 PROGRAMS 밖이라 새로 보이지 않는다.
  */
 export type ProgramShelf = {
   items: { id: string; blocked: string | null }[];
@@ -396,7 +396,7 @@ export type ProgramShelf = {
 
 export async function programShelfData(user: HomeUser, today: Date): Promise<ProgramShelf> {
   if (!PROGRAMS_ENABLED) return { items: [], activeId: null, canStart: false };
-  const [core, row] = await Promise.all([loadTodayCoreCached(user), activeProgram(user.id)]);
+  const row = await activeProgram(user.id);
   const asksBasics = user.trainingLevel === '입문';
   const basicsDone = asksBasics && !row ? await hasFinishedBasics(user.id) : false;
   const known = { age: user.birthDate ? ageFromBirthDate(user.birthDate, today) : null, trainingLevel: user.trainingLevel, basicsDone };
@@ -407,7 +407,7 @@ export async function programShelfData(user: HomeUser, today: Date): Promise<Pro
   return {
     items,
     activeId: row ? (parseProgram(row.programKey)?.def.id ?? null) : null,
-    canStart: !row && core.savedPlan == null,
+    canStart: !row,
   };
 }
 

@@ -23,6 +23,13 @@ export function isOpenSession(
   return plan != null && plan.exercises.length > 0;
 }
 
+/* 오늘 아직 한 세트도 남기지 않았을 때만 일일 운동과 프로그램을 서로 바꿀 수 있다. */
+export function canSwitchSession(open: (TrainingSession & { _count: { sets: number } }) | null, program: boolean) {
+  if (open?.status !== 'ACTIVE' || open._count.sets !== 0) return false;
+  const frozen = readFrozenPlan(open.plan);
+  return frozen != null && frozen.themeKey !== 'org' && !!frozen.program !== program;
+}
+
 /**
  * 오늘 판을 연다(새로 만들거나, 닫은 판을 다시 연다). 갈 화면을 돌려준다.
  *
@@ -33,7 +40,8 @@ export async function openSession(
   userId: string,
   midnight: Date,
   plan: FrozenPlan,
-  open: TrainingSession | null
+  open: TrainingSession | null,
+  replaceId?: string
 ): Promise<'/workout/run' | '/workout/warmup'> {
   /*
    * 워밍업 창을 건너뛰는 두 경우.
@@ -58,16 +66,23 @@ export async function openSession(
   /* 다시 여는 판은 그 판이 쓰던 목록을 지킨다(mergeReopened) */
   const sessionPlan = mergeReopened(open ? readFrozenPlan(open.plan) : null, plan);
 
+  const create = { userId, date: midnight, themeKey: plan.themeKey, plan, status: 'ACTIVE' as const, mainStartedAt };
+  if (replaceId) {
+    /* 새 목록이 준비된 뒤에만 교체한다. 그사이 세트가 생겼으면 기존 운동을 이어 간다. */
+    const switched = await prisma.$transaction(async (tx) => {
+      const gone = await tx.trainingSession.deleteMany({
+        where: { id: replaceId, userId, date: midnight, status: 'ACTIVE', sets: { none: {} } },
+      });
+      if (!gone.count) return false;
+      await tx.trainingSession.create({ data: create });
+      return true;
+    });
+    return !switched || mainStartedAt ? '/workout/run' : '/workout/warmup';
+  }
+
   await prisma.trainingSession.upsert({
     where: { userId_date: { userId, date: midnight } },
-    create: {
-      userId,
-      date: midnight,
-      themeKey: plan.themeKey,
-      plan,
-      status: 'ACTIVE',
-      mainStartedAt,
-    },
+    create,
     update: {
       /* 한 번 닫은 판을 다시 열 때 — 쓰던 목록(위 sessionPlan)으로 상태를 되돌린다 */
       themeKey: sessionPlan.themeKey,

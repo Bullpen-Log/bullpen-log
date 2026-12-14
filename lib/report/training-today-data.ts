@@ -272,7 +272,8 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
    * 예전엔 일정 화면이 늘 일정을 보여 운동 중에 바꾸거나 더한 운동이 안 보였고, 다시 연 판은 일정에서 뺀 · 바꾼 운동을 안 받았다.
    * 세트 없이 연 판도 판 목록이다(그 판에서 바꾼 것이 보이게) — 일정 화면의 고치기도 그 판으로 가서 판이 지워지지 않는다.
    */
-  const sessionList = sessionListOf(todaySession);
+  const emptyProgram = todaySession?.status === 'ACTIVE' && !todaySession._count.sets && readFrozenPlan(todaySession.plan)?.program != null;
+  const sessionList = emptyProgram ? null : sessionListOf(todaySession);
   const source: { exerciseId: string; slot: (typeof shownPicks)[number]['slot']; manual?: boolean; unsafe: boolean; score?: Extract<(typeof shownPicks)[number], { score?: unknown }>['score']; rx?: string | null }[] =
     sessionList?.length
       ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))
@@ -447,7 +448,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     manual: savedPlan != null && !savedPlan.sourceKind && !savedPlan.auto && !savedPlan.program,
   });
 
-  /* 프로그램 고르기 — 웹 페이지의 programStart 와 같은 셈(오늘 일정을 만든 날은 숨긴다) */
+  /* 직접 만든 일정이 있어도 새 프로그램을 고를 수 있다. */
   const basicsDone =
     asksBasics && !programView ? (basicsEarly ?? (await hasFinishedBasics(user.id))) : false;
   const known = {
@@ -456,7 +457,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     basicsDone,
   };
   const programStart: TodayProgramStart | null =
-    PROGRAMS_ENABLED && !programView && savedPlan == null
+    PROGRAMS_ENABLED && !programView
       ? {
           programs: programChoiceList(),
           needBirth: user.birthDate == null,
@@ -473,6 +474,8 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   /* 일정 자리 — 웹 페이지의 갈래 차례 그대로(멈춤 > 프로그램 주인 > 안 만든 날 · 스러진 일정 > 남은 것 없음 > 일정) */
   const body: TodayBody = picked.halted && !openRun
     ? { kind: 'halted', ...haltedOf(core.facts.condition, picked.haltReason ?? '통증 신호가 있어 훈련 조언을 만들지 않았어요.') }
+    : screen.programOwns && programCard?.kind === 'go' && programCard.todayState === 'none' && !done
+      ? { kind: 'make', stale: null, make: make(savedMinutes) }
     : screen.programOwns
       ? done
         ? { kind: 'none' }

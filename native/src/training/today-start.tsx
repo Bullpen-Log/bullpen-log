@@ -683,7 +683,7 @@ const st = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: -SPACE.pad },
   fieldLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
   track: { flexDirection: 'row', minHeight: 44, borderRadius: 14, padding: 4, gap: 2 },
-  seg: { flex: 1, minWidth: 0, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 2 },
+  seg: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 2 },
   segText: { fontSize: 14, letterSpacing: -0.2 },
   segUnit: { fontSize: 11, opacity: 0.75 },
   equip: { borderRadius: 15, overflow: 'hidden' },

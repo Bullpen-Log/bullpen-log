@@ -2,7 +2,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
   PROGRAM_ADVANCE_NOTE,
@@ -60,6 +60,13 @@ export default function ProgramDetailScreen() {
   const [repin, setRepin] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const startingRef = useRef(false);
+  const weekScroll = useRef<ScrollViewInstance>(null);
+  const [lastData, setLastData] = useState(data);
+  if (lastData !== data) {
+    setLastData(data);
+    setError(null);
+  }
   const [starting, setStarting] = useState(false);
   /* 등록 요청 번호 — 다시 눌러도(응답 유실) 같은 번호라 둘이 생기지 않는다(서버 startProgram) */
   const requestId = useRef<string | null>(null);
@@ -77,6 +84,17 @@ export default function ProgramDetailScreen() {
   /* 하는 중이면 그 주당 횟수, 아니면 3번(되는 프로그램만) */
   const perWeek: PerWeek = perWeekPick ?? (isThis && card && (card.perWeek === 2 || card.perWeek === 3) ? card.perWeek : perWeeks.includes(3) ? 3 : 2);
   const outline = def ? programOutline(def, perWeek, data?.programHolds) : null;
+
+  /* 첫 조회 또는 진도 변경 때만 현재 세션으로 옮긴다. 둘러보는 동안에는 선택한 주를 유지한다. */
+  const day = isThis && card?.perWeek === perWeek ? card.day : 1;
+  const preview = `${id}:${perWeek}:${day}`;
+  const [shown, setShown] = useState('');
+  if (shown !== preview && outline) {
+    setShown(preview);
+    const i = Math.max(0, outline.weekRows.findIndex((w) => w.days.some((d) => d.day === day)));
+    setWeek(i);
+    setSel(Math.max(0, outline.weekRows[i].days.findIndex((d) => d.day === day)));
+  }
 
   /* 숨김 · 옛 프로그램 — 새로 보이지 않는다. 하는 중인 사람에게만 짧은 안내 */
   if (!choice || !def || !outline) {
@@ -125,7 +143,8 @@ export default function ProgramDetailScreen() {
 
   /* 정해 둔 운동만 하는 프로그램은 시작 준비 없이 여기서 바로 등록한다(2026-12-06 김민 — 경력 · 장비는 묻지 않는다) */
   const startNow = async () => {
-    if (starting) return;
+    if (startingRef.current) return;
+    startingRef.current = true;
     requestId.current ??= newRequestId();
     setStarting(true);
     setError(null);
@@ -140,12 +159,13 @@ export default function ProgramDetailScreen() {
         router.push('/training-today' as Href);
         return;
       }
-      if (r.code === 'exists') await reload();
+      if (r.code === 'exists' && (await reload())?.programCard) return;
       setError(r.error);
     } catch (e) {
       if (e instanceof RpcError && e.code === 'redirect' && e.to) router.push(e.to as Href);
       else setError('신호가 약해요. 다시 눌러 주세요.');
     } finally {
+      startingRef.current = false;
       setStarting(false);
     }
   };
@@ -157,21 +177,31 @@ export default function ProgramDetailScreen() {
     primary = failed ? { label: '다시 불러오기', onPress: () => void reload() } : { label: '불러오는 중', onPress: () => undefined, busy: true };
     note = failed ? '시작할 수 있는지 확인하지 못했어요. 설명은 그대로 볼 수 있어요.' : null;
   } else if (isThis && card) {
-    if (card.todayState === 'active') primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
-    else if (card.kind === 'needCheckin') {
+    if (card.todayState === 'active') {
+      primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
+    } else if (card.todayState === 'finished') {
+      note = `오늘 운동을 마쳤어요.${card.nextLabel ? ` 다음 세션 · ${sessionTitle(card.nextLabel)}` : ''}`;
+      primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
+    } else if (card.kind === 'needCheckin') {
       primary = { label: '체크인하기', onPress: () => openCheckin() };
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card.kind === 'done') note = '프로그램을 다 마쳤어요.';
-    else primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
-    if (card.todayState === 'finished') note = `오늘 운동을 마쳤어요.${card.nextLabel ? ` 다음: ${sessionTitle(card.nextLabel)}` : ''}`;
-    else if (card.kind === 'rest' || card.kind === 'painWait') note = card.restText ?? '오늘은 쉬어요.';
+    else if (card.kind === 'go' && card.canStart) {
+      primary = { label: '시작하기', icon: 'play', onPress: () => router.push('/workout?start=program' as Href) };
+    } else {
+      primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
+      if (card.kind === 'otherMode') note = '오늘은 다른 운동을 시작했어요. 이 세션은 다음에 해요.';
+      else if (card.kind === 'painWait') note = '오늘 통증을 기록해서 프로그램은 쉬어요.';
+      else if (card.kind === 'go') note = '이번 세션에 할 수 있는 운동이 남아 있지 않아요.';
+      else note = card.restText ?? '오늘은 쉬어요.';
+    }
   } else if (otherActive && card) {
     primary = card.programId
       ? { label: '진행 중 프로그램 보기', onPress: () => router.replace(`/training/program/${card.programId}` as Href) }
       : { label: '진행 중 프로그램 보기', onPress: () => router.push('/training-today' as Href) };
     note = `지금 ${withJosa(card.name, '을/를')} 하고 있어요. 바꾸려면 그 프로그램을 먼저 그만둬요.`;
   } else if (ps == null) {
-    note = '오늘은 운동 일정을 이미 만들어서, 프로그램은 내일 시작할 수 있어요.';
+    note = '지금은 프로그램을 시작할 수 없어요.';
   } else if (blocked) {
     note = `${blocked.reason} ${blocked.action}`;
   } else if (isScheduledOnly(def, perWeek) && !ps.needBirth) {
@@ -276,6 +306,9 @@ export default function ProgramDetailScreen() {
           {outline.weekRows.length > 7 ? (
             /* 주가 많으면(웨이브 12주) 한 줄에 몰지 않고 옆으로 민다 — 같은 고르개 모양, 칸 폭은 그대로(2026-12-06 김민) */
             <ScrollView
+              key={preview}
+              ref={weekScroll}
+              onContentSizeChange={() => weekScroll.current?.scrollTo({ x: Math.max(0, week - 1) * 60, animated: false })}
               horizontal
               showsHorizontalScrollIndicator={false}
               accessibilityRole="radiogroup"
@@ -338,7 +371,7 @@ export default function ProgramDetailScreen() {
                   {it.title ?? it.label}
                   {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
                 </Text>
-                <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
                   {it.dose}
                   {it.title && perSide.has(it.title) ? ' · 좌우 각각' : ''}
                 </Text>
@@ -379,7 +412,7 @@ export default function ProgramDetailScreen() {
               accessibilityRole="button"
               disabled={pending != null}
               onPress={() =>
-                confirm('프로그램을 그만둘까요?', '이 판은 여기서 끝나요. 기록은 남고, 나중에 새로 시작할 수 있어요.', '그만두기', '그만두는 중…', 'program.stopProgram', '프로그램을 그만뒀어요')
+                confirm('프로그램을 그만둘까요?', '지금 하던 프로그램은 여기서 끝나요. 기록은 남아요.', '그만두기', '그만두는 중…', 'program.stopProgram', '프로그램을 그만뒀어요')
               }
               style={[st.foldRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
             >
@@ -398,7 +431,7 @@ export default function ProgramDetailScreen() {
 
 /**
  * 아래 고정 단추 · 안내(TRAINING-UX-ACCESS-01 R1). 단추가 있으면 공용 FooterActions 그대로 — 코치 동그라미가 단추 줄 끝 칸에 선다.
- * 단추 없이 안내만 있는 날(오늘 일정을 이미 만든 날 · 막힌 날 · 마친 날 · 쉬는 날)은 공용 막대가 동그라미 칸을 만들지 않아 기본 자리 동그라미가
+ * 단추 없이 안내만 있는 날(막힌 날 · 마친 날 · 쉬는 날)은 공용 막대가 동그라미 칸을 만들지 않아 기본 자리 동그라미가
  * 안내 끝을 덮었다 → 이 화면 안에서만 같은 모양의 막대에 안내를 담고, 밑을 동그라미 윗변 + 16 까지 비운다(useDockBottom — 코치를 못 쓰면 원래 여백).
  * 단추 줄이 좁아 동그라미가 줄 위로 가는 폭(줄 칸이 안 맞음)에서도 그 동그라미가 안내를 덮으므로, 같은 방법으로 단추 · 안내를 함께 올린다.
  * 줄 칸 판정은 공용 막대의 칸(DockRowSlot: 양옆 readableLeft(창, 16) · 사이 4 · 최소 160)과 같게 본다.
@@ -415,7 +448,16 @@ export function ProgramFooter({
   locked?: boolean;
 }) {
   /* locked — 그만두는 중이라 단추를 막는다 */
-  const primary = action && locked ? { ...action, disabled: true } : action;
+  const lastPush = useRef(0);
+  const primary = action && {
+    ...action, disabled: locked || action.disabled,
+    onPress: () => {
+      const now = Date.now();
+      if (now - lastPush.current < 1000) return;
+      lastPush.current = now;
+      action.onPress();
+    },
+  };
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { width: win } = useWindowDimensions();
@@ -435,7 +477,7 @@ const st = StyleSheet.create({
   /* 공용 FooterActions 의 바닥 막대와 같은 모양(videos/flow-parts.tsx styles.footer) */
   footer: { paddingHorizontal: 16, paddingTop: 12, gap: 6, borderTopWidth: StyleSheet.hairlineWidth, width: '100%', alignSelf: 'center' },
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  hero: { height: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
+  hero: { minHeight: 210, borderRadius: RADIUS.card, overflow: 'hidden', justifyContent: 'space-between' },
   heroCopy: { paddingHorizontal: 18, paddingBottom: 16, gap: 4 },
   heroName: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
   steps: { gap: 14 },

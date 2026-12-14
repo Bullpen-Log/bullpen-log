@@ -920,7 +920,7 @@ export function arbitrate(input: ArbiterInput): Arbitration {
     } else if (!fromSession && program.role === 'owns') {
       const choseRecovery = state.body.preferredWorkout === RECOVERY_WORKOUT;
       /* 쉬라는 날(날 종류 회복)에 프로그램을 비키던 것은 2026-12-07 뺐다(김민: 근력 프로그램이 쉬라고 하지 않게) — 팔은 등판 보호 층이 아낀다 */
-      if (input.ownDaily && !override) yieldProgram('choice', PROGRAM_YIELD_TEXT.ownDaily);
+      if (input.ownDaily) yieldProgram('choice', PROGRAM_YIELD_TEXT.ownDaily);
       else if (choseRecovery && !override) yieldProgram('choice', PROGRAM_YIELD_TEXT.chooseRecovery);
     } else if (program.roleWhy === 'otherMode') {
       say('choice', PROGRAM_YIELD_TEXT.otherMode);

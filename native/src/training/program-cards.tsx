@@ -33,7 +33,8 @@ export const weeksText = (p: ProgramChoice) =>
 export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) {
   const c = usePalette();
   const all = useMemo(() => programChoiceList(), []);
-  const items = shelf.items.map((it) => ({ ...it, p: all.find((p) => p.id === it.id) })).filter((x): x is typeof x & { p: ProgramChoice } => x.p != null);
+  const items = shelf.items.map((it) => ({ ...it, p: all.find((p) => p.id === it.id) })).filter((x): x is typeof x & { p: ProgramChoice } => x.p != null)
+    .sort((a, b) => Number(b.id === shelf.activeId) - Number(a.id === shelf.activeId));
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -54,7 +55,12 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
    * 카드 → 프로그램 상세(2026-10-30 확정 시안 01). 진행 중 · 다른 프로그램 진행 중 · 오늘 일정이 있는 날도 설명은 볼 수 있다 — 시작할 수 있는지는
    * 상세의 아래 단추가 서버 판정으로 가른다(예전엔 여기서 알림 한 줄로 끝나 설명을 못 봤다). 상세를 열기만 해서는 아무것도 저장하지 않는다.
    */
-  const open = (id: string) => {
+  const lastOpen = useRef(0);
+  const open = (id: string | null) => {
+    const now = Date.now();
+    if (now - lastOpen.current < 1000) return;
+    lastOpen.current = now;
+    if (!id) return router.push('/training/programs' as Href);
     void Haptics.selectionAsync();
     router.push(`/training/program/${id}` as Href);
   };
@@ -68,7 +74,7 @@ export function ProgramCards({ shelf }: { shelf: ProgramShelf; today: string }) 
         <Press
           accessibilityRole="button"
           accessibilityLabel={`프로그램 전체 ${items.length}개 보기`}
-          onPress={() => router.push('/training/programs' as Href)}
+          onPress={() => open(null)}
           style={styles.headBtn}
         >
           <Text style={{ color: c.link, fontSize: 13, fontWeight: '600' }}>전체 {items.length}</Text>

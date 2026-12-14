@@ -218,9 +218,21 @@ export function NoteBox({
   c: Palette;
 }) {
   const note = useFavs().note(exerciseId, given);
-  const [draft, setDraft] = useState<Draft | null>(() => (startOpen ? { exerciseId, text: note ?? '', base: note ?? '' } : null));
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => {
+    const initial: Record<string, Draft> = {};
+    if (startOpen) initial[exerciseId] = { exerciseId, text: note ?? '', base: note ?? '' };
+    return initial;
+  });
+  /* 운동을 옮겨도 저장하지 않은 메모는 각 운동에 남긴다. */
+  const setDraft = (value: Draft | null | ((d: Draft | null) => Draft | null)) => setDrafts((prev) => {
+    const next = typeof value === 'function' ? value(prev[exerciseId] ?? null) : value;
+    if (next) return { ...prev, [exerciseId]: next };
+    const copy = { ...prev };
+    delete copy[exerciseId];
+    return copy;
+  });
   const [saving, setSaving] = useState(false);
-  const writing = draft?.exerciseId === exerciseId ? draft : null;
+  const writing = drafts[exerciseId] ?? null;
   /* 열어 달라는 수가 바뀐 그 차례에 연다(React 의 '그리는 중 상태 맞추기') — 예전엔 새 key 로 다시 붙여 쓰던 글이 묻지도 않고 사라졌다 */
   const [asked, setAsked] = useState(openRequest);
   if (asked !== openRequest) {
@@ -229,7 +241,7 @@ export function NoteBox({
   }
   const dirty = (d: Draft | null) => !!d && cleanExerciseNote(d.text) !== d.base;
   /* 고치던 메모가 있으면(다른 운동 것이어도) 화면을 나가기 전에 묻는다 */
-  useDraftGuard(dirty(draft) && !leaving);
+  useDraftGuard(Object.values(drafts).some(dirty) && !leaving);
   /* [취소] — 고친 글이 있으면 버릴지 묻는다(계속 쓰면 초안 그대로) */
   const cancel = () => {
     if (!dirty(writing)) return setDraft(null);
@@ -791,13 +803,13 @@ const s = StyleSheet.create({
   pad: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   key: { width: '31.9%', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   keyText: { fontSize: 22, fontWeight: '400' },
-  rirRow: { flexDirection: 'row', gap: 6 },
-  rirKey: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rirRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  rirKey: { flexGrow: 1, flexBasis: 44, minWidth: 44, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rirNum: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  noteAdd: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  noteAdd: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   noteBox: { ...SURFACE.inset, marginTop: 12, borderWidth: 1 },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  noteBtn: { minHeight: 40, minWidth: 44, borderRadius: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  noteBtn: { minHeight: 44, minWidth: 44, borderRadius: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   noteInput: { minHeight: 72, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 17, textAlignVertical: 'top' },
   video: { width: '100%', maxHeight: 420, borderRadius: 16, backgroundColor: '#000', overflow: 'hidden' },
   centerBox: { alignItems: 'center', justifyContent: 'center', padding: 16 },

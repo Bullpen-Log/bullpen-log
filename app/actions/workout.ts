@@ -39,7 +39,7 @@ import {
 import { activeProgram, programHistory, trainingMaxes } from '@/lib/program/load';
 import { weighItem } from '@/lib/program/next-weight';
 import type { ItemRx } from '@/lib/program/program';
-import { isOpenSession, openSession } from '@/lib/workout/open-session';
+import { canSwitchSession, isOpenSession, openSession } from '@/lib/workout/open-session';
 import { withFreeWeights } from '@/lib/workout/free-weight-load';
 import { loadHoldProgress } from '@/lib/nutrition/fuel-load';
 import { liftCautious } from '@/lib/workout/free-weight';
@@ -111,9 +111,11 @@ export async function startWorkout() {
 
   const open = await prisma.trainingSession.findUnique({
     where: { userId_date: { userId: user.id, date: core.midnight } },
+    include: { _count: { select: { sets: true } } },
   });
   /* 목록을 못 읽는 ACTIVE 판은 열린 판이 아니다 — 아래 openSession 이 새 목록으로 다시 연다(isOpenSession 주석) */
-  if (isOpenSession(open)) redirect('/workout/run');
+  const replace = core.savedPlan != null && !core.savedPlan.program && canSwitchSession(open, false);
+  if (isOpenSession(open) && !replace) redirect('/workout/run');
 
   /*
    * 근력 프로그램 날의 일정(2판 P6-3, 사용자 결정 D6 — 그날 일정 = 프로그램 운동 그대로)이면 매일 판으로 열지 않고 프로그램 시작에 맡긴다.
@@ -140,7 +142,7 @@ export async function startWorkout() {
     /* 세트 · 횟수는 오늘 목표 · 양 조절에 맞춰 찍는다 — 트레이닝 화면 목록과 같은 값(처방 한 길, lib/report/volume.ts) */
     core.savedPlan?.goal ?? null,
     /* 다시 여는 판은 그 판의 양 조절로 — 붙는 운동이 그 판과 같은 세트로 찍힌다(openSession 의 mergeReopened) */
-    volumeToFreeze(open ? readFrozenPlan(open.plan) : null, core.savedPlan?.volume)
+    volumeToFreeze(open && !replace ? readFrozenPlan(open.plan) : null, core.savedPlan?.volume)
   );
 
   if (plan.exercises.length === 0) redirect('/training');
@@ -159,7 +161,7 @@ export async function startWorkout() {
     }),
   };
 
-  redirect(await openSession(user.id, core.midnight, weighed, open));
+  redirect(await openSession(user.id, core.midnight, weighed, replace ? null : open, replace ? open?.id : undefined));
 }
 
 /* ----------------------------- 워밍업 ----------------------------- */

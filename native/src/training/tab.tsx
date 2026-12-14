@@ -5,7 +5,7 @@ import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -181,8 +181,9 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
           armcare={armcare}
           mechanics={mechanics}
           program={data?.program ?? null}
-          onProgram={(p) =>
-            p.state === 'go' || p.state === 'active'
+          programInCard={todayCard?.state === 'active' && todayCard.action?.kind === 'workout' && todayCard.action.program}
+          onProgram={(p, start) =>
+            start
               ? startWorkout({ kind: 'workout', program: true, resume: p.state === 'active' })
               : router.push(`/training/program/${p.id}` as Href)
           }
@@ -265,9 +266,11 @@ function TodayHero({
    * 지우기 검사(workingOutToday)가 걷어 그 세트가 붙을 곳을 잃는다(다시 만들기와 같은 가드). 지운 뒤 탭을 다시 받아 '오늘 뭐 할까요?'로
    */
   const clearing = useRef(false);
+  const [deleting, setDeleting] = useState(false);
   const clearPlan = async () => {
     if (clearing.current) return;
     clearing.current = true;
+    setDeleting(true);
     try {
       if (!(await sendQueuedSets())) return toast('아직 보내지 못한 세트가 있어요. 신호가 잡힌 뒤 다시 눌러 주세요.', 'error');
       const r = await rpc<{ ok: true } | { error: string }>('plan-edit.clearTodayPlan');
@@ -278,6 +281,7 @@ function TodayHero({
       toast('신호가 약해 지우지 못했어요.', 'error');
     } finally {
       clearing.current = false;
+      setDeleting(false);
     }
   };
   const plan = card.plan;
@@ -418,9 +422,13 @@ function TodayHero({
           {!program ? (
             <MoreButton
               label="일정 다시 만들기 · 삭제"
+              disabled={deleting}
               items={[
                 { label: '다시 만들기', onPress: () => setRemake(true) },
-                { label: '일정 삭제', onPress: () => void clearPlan(), danger: true },
+                { label: '일정 삭제', onPress: () => Alert.alert('오늘 일정을 삭제할까요?', '완료 체크는 남아요.', [
+                  { text: '취소', style: 'cancel' },
+                  { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
+                ]), danger: true },
               ]}
             />
           ) : null}

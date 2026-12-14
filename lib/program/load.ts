@@ -189,9 +189,10 @@ export async function pitchTypesToday(userId: string, todayKey: string) {
 async function todaySession(userId: string, midnight: Date) {
   const s = await prisma.trainingSession.findUnique({
     where: { userId_date: { userId, date: midnight } },
-    select: { id: true, status: true, plan: true },
+    select: { id: true, status: true, plan: true, _count: { select: { sets: true } } },
   });
-  if (!s) return null;
+  /* 워밍업에서 돌아간 것만으로는 오늘 할 운동을 정하지 않는다. */
+  if (!s || (s.status !== 'FINISHED' && s._count.sets === 0)) return null;
   const plan = readFrozenPlan(s.plan);
   return {
     id: s.id,

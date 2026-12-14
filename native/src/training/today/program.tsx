@@ -22,7 +22,7 @@ import { ProgramSessionList } from '~/training/program/session-list';
  * 오늘 운동 목록(누르면 자세 영상 · 바꾸기) + [운동 시작], 그 밖의 날은 상태 한 줄 + 단추. 자주 안 쓰는 일(프로그램 보기 · 건너뛰기 · 체크인 고치기 ·
  * 고정 운동 바꾸기 · 그만두기)은 사진 위 ⋯ 메뉴. 고정 운동 바꾸기는 운동을 고르는 프로그램에만(파운데이션은 세션마다 운동이 정해져 있다).
  */
-export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; a: TodayActions }) {
+export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramCardProps; c: Palette; a: TodayActions }) {
   /* 확인 뒤 서버 동작 중 — '넘기는 중…' 등 */
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
       run: () =>
         confirm(
           '프로그램을 그만둘까요?',
-          '이 판은 여기서 끝나요. 기록은 남고, 나중에 새로 시작할 수 있어요.',
+          '지금 하던 프로그램은 여기서 끝나요. 기록은 남아요.',
           '그만두기',
           '그만두는 중…',
           'program.stopProgram',
@@ -134,7 +134,7 @@ export function ProgramCardView({ p, c, a }: { p: ProgramCardProps; c: Palette; 
     button = <ActionButton icon="play" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />;
   } else if (going) {
     state = '오늘 할 수 있는 운동이 없어요';
-    if (p.canStart) button = <ActionButton icon="play" label="운동 시작" onPress={startWorkout} />;
+    if (p.canStart) button = <ActionButton icon="play" label={both ? '프로그램 시작' : '운동 시작'} onPress={startWorkout} />;
   } else if (p.kind === 'needCheckin') {
     tone = 'warn';
     icon = 'circle-alert';

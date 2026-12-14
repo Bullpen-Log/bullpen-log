@@ -1,5 +1,5 @@
 import { ActionButton } from '~/shell/action-button';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { type Href, router } from 'expo-router';
 import { formatWeight, type WeightUnit } from '@/lib/units';
@@ -87,6 +87,16 @@ export function FinishSheet({
 }) {
   const [listOpen, setListOpen] = useState(false);
   const [pendingOpen, setPendingOpen] = useState(false);
+  const [answered, setAnswered] = useState<(FinishUnanswered & { value: number; until: number })[]>([]);
+  useEffect(() => {
+    if (!answered.length) return;
+    const id = setTimeout(() => setAnswered((prev) => prev.filter((a) => a.until > Date.now())), Math.max(0, answered[0].until - Date.now()));
+    return () => clearTimeout(id);
+  }, [answered]);
+  const questions = [
+    ...unanswered.filter((u) => !answered.some((a) => a.exerciseId === u.exerciseId && a.setNo === u.setNo)),
+    ...answered,
+  ].sort((a, b) => exercises.findIndex((e) => e.id === a.exerciseId) - exercises.findIndex((e) => e.id === b.exerciseId));
   const locked = phase !== 'idle';
   const exerciseCount = summarizeSets(sets).length;
   const titleOf = new Map(exercises.map((e) => [e.id, e.title]));
@@ -102,7 +112,7 @@ export function FinishSheet({
    * 다시 받지 않는다. 보류는 못 보낸 기록에서 다시 보내거나 고치거나(확인 뒤) 버려야 풀린다.
    */
   /* 세트가 하나도 없으면 마치지 않는다 — 빈 운동이 완료 기록으로 남았다(2026-12-08 점검). 나가면 판은 3시간 뒤 저절로 닫힌다 */
-  const canFinish = !locked && pending.length === 0 && sets.length > 0;
+  const canFinish = !locked && !autoFinish && pending.length === 0 && sets.length > 0;
   /* 세트도 못 보낸 세트도 없으면 '세트 없이 나가기'만 */
   const empty = sets.length === 0 && pending.length === 0;
   const skipped = exercises.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
@@ -133,7 +143,7 @@ export function FinishSheet({
         <ActionButton label={phase === 'busy' ? '나가는 중' : '세트 없이 나가기'} onPress={() => !locked && onDiscard()} disabled={locked} busy={phase === 'busy'} />
       ) : (
         <ActionButton
-          label={phase === 'busy' ? '마치는 중' : '운동 마치기'}
+          label={phase === 'busy' || autoFinish ? '마치는 중' : '운동 마치기'}
           onPress={() => canFinish && onFinish()}
           disabled={!canFinish}
           busy={phase === 'busy'}
@@ -203,11 +213,11 @@ export function FinishSheet({
       ) : null}
 
       {/* 여유 횟수 — 안 답한 마지막 세트만, 선택. 프로그램이 아닌 날도 */}
-      {unanswered.length > 0 ? (
+      {questions.length > 0 ? (
         <View style={[st.box, { backgroundColor: c.chip }]}>
           <Text style={[st.bodyBold, { color: c.ink }]}>몇 개 더 할 수 있었나요? <Text style={[st.small, { color: c.muted, fontWeight: '400' }]}>선택</Text></Text>
           <Text style={[st.small, { color: c.muted }]}>답하지 않아도 마칠 수 있어요. 다음 무게를 정하는 데 써요.</Text>
-          {unanswered.map((u) => (
+          {questions.map((u) => (
             <View key={`${u.exerciseId}-${u.setNo}`} style={{ gap: 6 }}>
               <Text style={[st.small, { color: c.ink }]}>
                 {u.title} · {u.setNo}세트
@@ -216,11 +226,15 @@ export function FinishSheet({
                 {[0, 1, 2, 3, 4].map((n) => (
                   <Press
                     key={n}
-                    disabled={locked}
+                    disabled={locked || 'value' in u}
+                    accessibilityState={{ selected: 'value' in u && u.value === n }}
                     accessibilityRole="button"
                     accessibilityLabel={`${u.title} ${u.setNo}세트, ${n === 4 ? '4개 이상' : `${n}개`} 더`}
-                    onPress={() => onRir(u.exerciseId, u.setNo, n)}
-                    style={[st.rirKey, { backgroundColor: c.card }]}
+                    onPress={() => {
+                      setAnswered((prev) => [...prev, { ...u, value: n, until: Date.now() + 600 }]);
+                      onRir(u.exerciseId, u.setNo, n);
+                    }}
+                    style={[st.rirKey, { backgroundColor: 'value' in u && u.value === n ? c.skyTint : c.card }]}
                   >
                     <Text style={[st.bodyBold, { color: c.ink }]}>{n === 4 ? '4+' : n}</Text>
                   </Press>
@@ -349,8 +363,8 @@ const st = StyleSheet.create({
   bodyBold: TYPE.card,
   small: TYPE.sub,
   note: { fontSize: 13, lineHeight: 18, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, overflow: 'hidden' },
-  rirRow: { flexDirection: 'row', gap: 6 },
-  rirKey: { flex: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rirRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  rirKey: { flexGrow: 1, flexBasis: 44, minWidth: 44, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   inlineBtn: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   textBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

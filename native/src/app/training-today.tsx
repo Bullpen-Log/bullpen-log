@@ -227,7 +227,9 @@ export default function TrainingTodayScreen() {
       a={actions}
     />
   ) : null;
-  const showMakeFirst = fromHome && makeCard !== null && !data.done;
+  const both = b.kind === 'plan' && data.programCard?.kind === 'go' && data.programCard.canStart &&
+    data.programCard.todayState === 'none' && data.screen.canStart && !data.done;
+  const showMakeFirst = fromHome && data.programCard?.kind !== 'go' && makeCard !== null && !data.done;
 
   return (
     <View style={[s.fill, { backgroundColor: c.page }]}>
@@ -257,7 +259,8 @@ export default function TrainingTodayScreen() {
         {showMakeFirst ? makeCard : null}
         <CoachNote />
 
-        {data.programCard ? <ProgramCardView p={data.programCard} c={c} a={actions} /> : null}
+        {data.programCard ? <ProgramCardView p={data.programCard} c={c} a={actions} both={both} /> : null}
+        {both ? <Text style={[s.small, { color: c.muted }]}>하나를 시작하면 다른 하나는 다음에 해요.</Text> : null}
         {data.programDone ? <ProgramDoneView result={data.programDone} c={c} /> : null}
 
         {!showMakeFirst && data.notice ? <NoticeBand notice={data.notice} fields={data.remakeFields} c={c} a={actions} /> : null}
@@ -292,7 +295,7 @@ export default function TrainingTodayScreen() {
         <View style={[st.foot, { paddingBottom: Math.max(14, inset.bottom + 6), backgroundColor: c.page, boxShadow: `0 -18px 18px -6px ${c.page}` }]}>
           {/* 줄 맨 끝에 코치 칸 — 동그라미가 단추 오른쪽 끝을 덮었다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
           <View style={st.footRow}>
-            <SkyButton style={{ flex: 1 }} label={data.resume ? '이어서 하기' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
+            <SkyButton style={{ flex: 1 }} label={data.resume ? '이어서 하기' : both ? '오늘 운동 시작' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
             <DockRowSlot left={FOOT_SIDE} right={FOOT_SIDE} gap={8} />
           </View>
         </View>

@@ -102,13 +102,15 @@ export default function ProgramStartScreen() {
 
   /* 초안 — 폰에 있으면 그것, 없으면 서버가 아는 값으로 시작 */
   const choiceId = choice?.id ?? null;
+  const [loadedId, setLoadedId] = useState<string | null>(null);
   useEffect(() => {
     if (!choiceId) return;
     let on = true;
     void loadStartDraft(choiceId).then((d) => {
-      if (!on || !d) return;
-      setDraft((cur) => cur ?? d);
-      if (d.pending && d.requestId) {
+      if (!on) return;
+      setDraft(d);
+      setLoadedId(choiceId);
+      if (d?.pending && d.requestId) {
         setStep('review');
         setPhase('unknown');
       }
@@ -118,7 +120,7 @@ export default function ProgramStartScreen() {
     };
   }, [choiceId]);
   useEffect(() => {
-    if (draft || !ps || !choice) return;
+    if (loadedId !== choiceId || draft || !ps || !choice) return;
     const pw: PerWeek = pwParam === '2' && choice.perWeek.includes(2) ? 2 : choice.perWeek.includes(3) ? 3 : 2;
     const fresh: StartDraft = {
       perWeek: pw,
@@ -132,7 +134,7 @@ export default function ProgramStartScreen() {
       pending: false,
     };
     queueMicrotask(() => setDraft((cur) => cur ?? fresh));
-  }, [draft, ps, choice, pwParam]);
+  }, [draft, ps, choice, pwParam, loadedId, choiceId]);
 
   const update = (patch: Partial<StartDraft>) =>
     setDraft((cur) => {
@@ -289,7 +291,7 @@ export default function ProgramStartScreen() {
       </View>
     );
   }
-  if (!draft) {
+  if (loadedId !== choiceId || !draft) {
     return (
       <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
         <FlowBar title="시작 준비" onBack={() => router.back()} />
@@ -301,9 +303,9 @@ export default function ProgramStartScreen() {
                 <Text style={[st.bodyBold, { color: c.link }]}>다시 불러오기</Text>
               </Press>
             </>
-          ) : data && !ps ? (
+          ) : loadedId === choiceId && data && !ps ? (
             <Text style={[st.body, { color: c.muted }]}>
-              {data.programCard ? '이미 진행 중인 프로그램이 있어요.' : '오늘은 운동 일정을 이미 만들어서, 프로그램은 내일 시작할 수 있어요.'}
+              {data.programCard ? '이미 진행 중인 프로그램이 있어요.' : '지금은 프로그램을 시작할 수 없어요.'}
             </Text>
           ) : (
             <ActivityIndicator />
@@ -441,7 +443,7 @@ export default function ProgramStartScreen() {
                       <Text style={[st.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
                         {it.title ?? it.label}
                       </Text>
-                      <Text numberOfLines={1} style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
+                      <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted }]}>
                         {it.dose}
                         {it.title && data?.perSideTitles?.includes(it.title) ? ' · 좌우 각각' : ''}
                       </Text>

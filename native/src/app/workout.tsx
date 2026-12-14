@@ -5,7 +5,7 @@ import { LoadingExit } from '~/shell/loading-exit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
+import { type Href, router, Stack, useIsFocused, useNavigation, useLocalSearchParams } from 'expo-router';
 import { retryFav } from '~/library/sync';
 import { setFavorite, useFavs } from '~/training/favorites';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -347,9 +347,12 @@ function RestReadout({ since, goal, c }: { since: string; goal: number | null; c
   const left = goal != null ? goal - seconds : null;
   const over = left != null && left <= 0;
   return (
-    <Text numberOfLines={1} accessibilityRole="timer" style={[s.restMini, { color: over ? c.link : c.muted }]}>
-      {over ? `다음 세트 +${clockText(-left)}` : `쉬는 중 ${clockText(left ?? seconds)}`}
-    </Text>
+    <View accessible accessibilityRole="timer" style={{ alignSelf: 'stretch', alignItems: 'center' }}>
+      <Text style={[s.restMini, { color: over ? c.link : c.muted }]}>{over ? '다음 세트' : '쉬는 중'}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[s.restMini, { color: over ? c.link : c.muted }]}>
+        {over ? `+${clockText(-left)}` : clockText(left ?? seconds)}
+      </Text>
+    </View>
   );
 }
 
@@ -527,20 +530,21 @@ function HoldTimer({
   beforeStart?: (begin: () => void) => boolean;
   c: Palette;
 }) {
-  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [running, setRunning] = useState<{ start: number; seconds: number } | null>(null);
+  const startedAt = running?.start ?? null;
   const [now, setNow] = useState(() => Date.now());
-  const endsAt = startedAt != null ? startedAt + goal * 1000 : null;
+  const endsAt = running ? running.start + running.seconds * 1000 : null;
   /* 화면이 다시 그려질 때마다 새 함수가 와도 시계 · 알림을 다시 걸지 않게 */
   const doneRef = useRef(onDone);
   useEffect(() => {
     doneRef.current = onDone;
   });
   useEffect(() => {
-    if (endsAt == null) return;
+    if (endsAt == null || !running) return;
     const finish = () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setStartedAt(null);
-      doneRef.current(goal);
+      setRunning(null);
+      doneRef.current(running.seconds);
     };
     const id = setInterval(() => {
       const t = Date.now();
@@ -555,15 +559,16 @@ function HoldTimer({
       clearInterval(id);
       void BullpenNative.cancelAlarm(HOLD_ALARM_ID).catch(() => undefined);
     };
-  }, [endsAt, goal]);
+  }, [endsAt, running]);
   if (startedAt == null)
     return (
       <Press
         onPress={() => {
           const begin = () => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            setNow(Date.now());
-            setStartedAt(Date.now());
+            const start = Date.now();
+            setNow(start);
+            setRunning({ start, seconds: goal });
           };
           if (beforeStart?.(begin)) return;
           begin();
@@ -584,7 +589,7 @@ function HoldTimer({
       </Text>
       <Press
         onPress={() => {
-          setStartedAt(null);
+          setRunning(null);
           onDone(Math.max(1, Math.round((Date.now() - startedAt) / 1000)));
         }}
         accessibilityRole="button"
@@ -705,6 +710,9 @@ function Run({
   const persistFailed = useSyncExternalStore(outbox.subscribe, outbox.persistFailed);
   /* 세트 줄의 '대기' 표시도 위 띠와 같은 때만 — 보내자마자 떴다 사라지며 줄 높이가 출렁였다(2026-12-12) */
   const pendingShown = unsent.length > 0 && (persistFailed || offline || slowUnsent === oldestUnsent);
+  /* 이미 저장한 세트의 여유 횟수만 보내는 동안에는 마치기를 눌러 전송을 기다릴 수 있다. */
+  const [rirResends, setRirResends] = useState<typeof pending>([]);
+  const finishPending = pendingShown ? pending : pending.filter((p) => p.held || !rirResends.includes(p));
   const [listError, setListError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /* 숫자판은 누를 때만 올린다 — 늘 펴 두면 방금 남긴 세트 · 쉰 시간이 밀려난다 */
@@ -751,7 +759,7 @@ function Run({
   /* 숫자판의 다음 키가 칸을 갈아 쓰는가(칸을 누른 직후 · 칸을 옮긴 직후) */
   const padFresh = useRef(true);
   /* 사람이 칸을 바꾸고 아직 남기지 않은 운동 — 나가기 · 마치기 전에 묻는다(적은 값이 말없이 사라지던 것 — 2026-12-08 점검) */
-  const [typedFor, setTypedFor] = useState<string | null>(null);
+  const typed = useRef(new Set<string>());
 
   /* 보던 운동을 되살렸나 — 첫 운동 가이드는 그 뒤에 묻는다(되살리기 전의 첫 운동에 묻거나 들어온 화면 닫기를 쓰지 않게) */
   const [restored, setRestored] = useState(false);
@@ -950,13 +958,13 @@ function Run({
    * 아직 안 답한 '몇 개 더?' — 프로그램이든 아니든 줄 밑에서 물은 운동(asksReserve) 모두. 예전엔 프로그램 날만 모아, 프로그램이 아닌 날은
    * 마치기가 창 없이 끝나 안 답한 답이 그대로 버려졌다. 있으면 마치기 창을 연다(답은 선택)
    */
-  const unanswered = useMemo<FinishUnanswered[]>(
-    () =>
-      list
-        .filter((e) => asksReserve(e) && sets.some((x) => x.exerciseId === e.id && x.setNo === e.plannedSets && x.rir == null))
-        .map((e) => ({ exerciseId: e.id, title: e.title, setNo: e.plannedSets as number })),
-    [list, sets]
-  );
+  const unanswered = useMemo<FinishUnanswered[]>(() => list.flatMap((e) => {
+    if (!asksReserve(e) || e.plannedSets == null) return [];
+    /* 추가 세트까지 포함한 마지막 번호가 다음 무게의 기준이다. 보류한 세트는 답으로 다시 보내지 않는다. */
+    const last = sets.filter((x) => x.exerciseId === e.id).sort((a, b) => b.setNo - a.setNo)[0];
+    return last && last.setNo >= e.plannedSets && last.rir == null && !last.held
+      ? [{ exerciseId: e.id, title: e.title, setNo: last.setNo }] : [];
+  }), [list, sets]);
   const record = useMemo(() => newRecord(ex, mine, ex.best), [ex, mine]);
 
   /*
@@ -1066,7 +1074,7 @@ function Run({
    * fromId · logged 는 서버에 보낸 그 값(창이 그 차례에 넘긴 지금 운동 · 남긴 세트 수). 그새 다른 운동으로 옮겼으면 그 운동에 그대로 둔다
    */
   const applySwap = (added: RunExercise, mode: SwapMode, fromId: string, logged: number) => {
-    closeSheet();
+    setSheet((p) => p.which === 'swap' ? { ...p, which: null } : p);
     /* 세트를 남긴 운동을 바꿨다 — 서버처럼 원래 운동은 남긴 세트까지로 끝내고 새 운동을 뒤에(남은 세트를 맡는다) */
     const base = logged > 0 ? list.map((e) => (e.id === fromId ? { ...e, plannedSets: logged } : e)) : list;
     const next = placeExercise(base, fromId, added, mode);
@@ -1270,7 +1278,7 @@ function Run({
     const performedKey = exerciseGuideItem(ex)?.key;
     if (performedKey) startGuide.markPerformed(performedKey);
     /* 프로그램 날, 무게 추천 칸의 처방 마지막 세트 — 아래 자리가 '몇 개 더?' 물음으로 바뀐다 */
-    if (!fixing && asksReserve(ex) && setNo === ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
+    if (!fixing && asksReserve(ex) && ex.plannedSets != null && setNo >= ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
     if (fixing) endEdit();
     else {
       /*
@@ -1284,7 +1292,7 @@ function Run({
       }
       setEditing(null);
       setField('count');
-      setTypedFor(null);
+      typed.current.delete(ex.id);
       /* 지운 세트의 번호를 새 세트가 받을 수 있다(가장 작은 빈 번호) — 되돌리기가 새 세트를 덮지 않게 거둔다 */
       setUndo(null);
     }
@@ -1302,9 +1310,19 @@ function Run({
   /** 같은 세트(판 · 운동 · 번호)를 무게 · 횟수 · 시각 그대로 '몇 개 더?'만 붙여 다시 담는다 — 0 도 답이다(null 은 미응답) */
   const answerRirFor = (exerciseId: string, setNo: number, n: number) => {
     const t = sets.find((x) => x.exerciseId === exerciseId && x.setNo === setNo);
-    if (!t) return;
+    if (!t || t.held || !unanswered.some((u) => u.exerciseId === exerciseId && u.setNo === setNo)) return;
+    const queued = outbox.snapshot().find((p) => p.sessionId === sessionId && p.exerciseId === exerciseId && p.setNo === setNo);
+    if (queued?.held) return;
     tick();
+    /* 원래 세트도 아직 안 갔으면 구조화 무게까지 그대로 보낸다. */
+    if (queued) {
+      outbox.add({ ...queued, rir: n });
+      void flush();
+      return;
+    }
     resendSet(t, n, false);
+    const answer = outbox.snapshot().find((p) => p.sessionId === sessionId && p.exerciseId === exerciseId && p.setNo === setNo);
+    if (answer) setRirResends((prev) => [...prev.filter((p) => pending.includes(p)), answer]);
   };
   /**
    * 남긴 세트를 같은 번호 · 값 · 시각으로 다시 담는다 — '몇 개 더?' 답(rir 만 붙임)과 지운 세트 되돌리기(restore: 서버에서 지워졌으니 구조화 무게까지 다시).
@@ -1431,9 +1449,10 @@ function Run({
   /* 버티기 타이머가 끝났다 · 멈췄다 — 그 초를 칸에 넣는다(남기기는 사람이) */
   const holdDone = (seconds: number) => {
     /* 남긴 세트를 고치는 중에 끝났으면 그 세트가 아니라 지금 세트의 초안에 넣는다(고치기를 마치면 초안이 돌아온다) */
-    setTypedFor(ex.id);
+    typed.current.add(ex.id);
     if (editing) return setEditing({ ...editing, draft: { ...editing.draft, count: String(seconds), field: 'count' } });
     setCount(String(seconds));
+    if (pad) return;
     setField('count');
     padFresh.current = true;
   };
@@ -1445,7 +1464,7 @@ function Run({
     const n = ex.isHold ? p.holdSeconds : p.reps;
     if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
     setError(null);
-    setTypedFor(ex.id);
+    typed.current.add(ex.id);
     void Haptics.selectionAsync();
   };
   const bump = (which: 'weight' | 'count', delta: number) => {
@@ -1458,7 +1477,7 @@ function Run({
     const now = which === 'weight' ? weight : count;
     const hint = which === 'weight' ? weightHint : (countHint ?? plusStart);
     if (now === '' && hint == null && delta < 0) return;
-    if (!editing) setTypedFor(ex.id);
+    if (!editing) typed.current.add(ex.id);
     const step = which === 'weight' ? weightStep : countStep;
     const raw = now === '' && hint != null ? (delta > 0 ? Number(hint) : Number(hint) - step) : (Number(now) || 0) + delta * step;
     if (which === 'weight') {
@@ -1498,9 +1517,12 @@ function Run({
   const nextExercise = () => advanceTo(at + 1);
   /* 적고 안 남긴 세트가 있으면 먼저 묻는다 — [남기기]는 그 세트를 담고 멈춘다(마치기는 한 번 더) */
   const askUnsaved = (go: () => void, verb: string) => {
-    if (typedFor !== ex.id || editIndex >= 0 || noInput) return go();
-    Alert.alert('적은 세트를 남기지 않았어요', `${ex.title} ${liveText}`, [
-      { text: '남기기', onPress: save },
+    const here = typed.current.has(ex.id) && editIndex < 0 && !noInput;
+    const others = list.filter((e) => e.id !== ex.id && typed.current.has(e.id));
+    if (!here && !others.length) return go();
+    const message = [here ? `${ex.title} ${liveText}` : null, ...others.map((e) => e.title)].filter(Boolean).join('\n');
+    Alert.alert('적은 세트를 남기지 않았어요', message, [
+      here ? { text: '남기기', onPress: save } : { text: '확인하기', onPress: () => goTo(list.indexOf(others[0])) },
       { text: `그냥 ${verb}`, style: 'destructive', onPress: go },
       { text: '취소', style: 'cancel' },
     ]);
@@ -1521,16 +1543,20 @@ function Run({
     /* 바꿔 넣기는 메모 막기가 풀린 뒤(아래 효과) — 적던 메모가 있으면 '작성 중' 창이 떠 끝난 판 위에 남았다 */
     setDoneId(receipt.sessionId);
   };
+  const navigation = useNavigation();
+  const focused = useIsFocused();
   const [doneId, setDoneId] = useState<string | null>(null);
   useEffect(() => {
-    if (doneId) router.replace(`/workout-done?id=${doneId}&fresh=1` as Href);
-  }, [doneId]);
+    if (doneId && focused) router.replace(`/workout-done?id=${doneId}&fresh=1` as Href);
+  }, [doneId, focused]);
 
   /** 판 상태부터 본다(답을 못 받았을 때) — 마쳤으면 완료로, 아직 열려 있으면 같은 제출로 다시 마칠 수 있게, 못 물으면 미확인 그대로 */
   const checkFinish = async () => {
+    if (!navigation.isFocused()) return;
     setPhase('checking');
     try {
       const st = await rpc<{ state: 'ACTIVE' | 'ABANDONED' | 'missing' } | { state: 'FINISHED'; receipt: FinishReceipt }>('workout.finishStatus', { sessionId });
+      if (!navigation.isFocused()) return setPhase('unknown');
       if (st.state === 'FINISHED') return finished(st.receipt);
       if (st.state === 'ACTIVE') {
         setPhase('idle');
@@ -1543,22 +1569,23 @@ function Run({
       Alert.alert(st.state === 'ABANDONED' ? '오래 멈춰 있던 운동이라 기록으로 닫혔어요. 남긴 세트는 저장돼 있어요.' : '운동을 찾지 못했어요.');
       return leave(TRAINING_HOME_HREF);
     } catch (e) {
-      if (e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
+      if (navigation.isFocused() && e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
       setPhase('unknown');
     }
   };
   /* 결과를 못 받은 채(unknown) 앱을 떠났다 돌아오면 다시 묻는다 — 그사이 신호가 돌아왔을 수 있다 */
   useEffect(() => {
-    if (phase !== 'unknown') return;
+    if (!focused || phase !== 'unknown') return;
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void checkFinish();
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checkFinish 는 판 번호만 본다(그 차례의 함수면 된다)
-  }, [phase]);
+  }, [phase, focused]);
 
   const finish = async () => {
     if (phase !== 'idle') return;
+    setFinishAfterSend(false);
     /*
      * EX-LOAD01-R1 — 마치기 직전에 살아 있는 대기열을 다시 본다(이 계정 · 이 판). 보류를 포함해 못 보낸 세트가 남았으면 마치지 않는다 —
      * 창이 열린 뒤 · 빼기의 비동기 이어짐이 관문을 건너뛰어 원래 값을 두고 판을 닫지 않게(GPT 완료 기준 결정).
@@ -2148,7 +2175,7 @@ function Run({
               const chip = kind === 'now' && !noInput && !!pt && !!p;
               const removable = kind === 'now' ? live && planned != null && i >= planned && (added.get(ex.id) ?? 0) > 0 : kind === 'next' && !!row.r?.added;
               /* '몇 개 더?' — 그 세트 줄 바로 밑에 묻는다. 아래 단추 · 쉬는 시계 · 숫자판은 그대로라 세트 추가 · 다음 운동을 막지 않는다 */
-              const asking = kind === 'done' && live && !!x && askRir?.exerciseId === ex.id && askRir.setNo === x.setNo;
+              const asking = kind === 'done' && live && !!x && !x.held && x.rir == null && x.setNo === mine.at(-1)?.setNo && askRir?.exerciseId === ex.id && askRir.setNo === x.setNo;
               const cellLook = (on: boolean) =>
                 kind === 'done' && !fixingThis
                   ? { borderWidth: 1, borderColor: doneFill, backgroundColor: doneFill }
@@ -2429,11 +2456,11 @@ function Run({
                         const fresh = padFresh.current;
                         padFresh.current = false;
                         setError(null);
-                        if (!editing) setTypedFor(ex.id);
+                        if (!editing) typed.current.add(ex.id);
                         (activeField === 'weight' ? setWeight : setCount)((prev) => update(fresh ? '' : prev));
                       }}
                       allowDecimal={activeField === 'weight'}
-                      keyHeight={short ? 40 : 48}
+                      keyHeight={short ? 44 : 48}
                       c={c}
                     />
                     {/* 다 넣었으면 — 무게면 다음 칸으로, 횟수까지 넣었으면 판을 접는다. 남긴 세트를 고칠 때는 아래 큰 단추가 저장한다 */}
@@ -2445,7 +2472,8 @@ function Run({
                           else setPad(false);
                         }}
                         accessibilityRole="button"
-                        style={[s.padOk, { height: short ? 40 : 48, backgroundColor: c.action + '26' }]}
+                        accessibilityLabel={activeField === 'weight' ? '횟수 칸으로' : '숫자판 닫기'}
+                        style={[s.padOk, { height: short ? 44 : 48, backgroundColor: c.action + '26' }]}
                       >
                         <Text style={[s.bodyBold, { color: c.link }]}>
                           {/* 기록하는 단추로 읽히지 않게 — 무게면 다음 칸, 횟수면 판을 닫는다 */}
@@ -2498,7 +2526,10 @@ function Run({
                         return void checkFinish();
                       }
                       /* 세트를 남기자마자 같은 자리가 [다음 운동] · [운동 마치기]로 바뀐다 — 1초 안의 한 번 더 누름은 버린다(마지막 세트 뒤 연타가 운동을 마쳤다) */
-                      if (targetMet && nowMs() - savedAt.current < 1000) return;
+                      if (targetMet && nowMs() - savedAt.current < 1000) {
+                        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        return;
+                      }
                       tapOnce(targetMet && !allDone ? nextExercise : allDone ? openFinish : save);
                     }}
                   />
@@ -2561,7 +2592,7 @@ function Run({
         sets={sets}
         exercises={list}
         minutes={finishMinutes}
-        pending={pending}
+        pending={finishPending}
         autoFinish={finishAfterSend}
         offline={offline}
         persistFailed={persistFailed}
@@ -2574,7 +2605,7 @@ function Run({
         onRetrySend={() => void outbox.retryPersist().then(() => flush())}
         onExclude={excludeAndFinish}
         onDiscard={() => void discardEmpty()}
-        onFinish={() => void finish()}
+        onFinish={finishNow}
         onCheck={() => void checkFinish()}
         onClose={() => {
           if (phase === 'busy' || phase === 'checking') return;
@@ -2610,16 +2641,18 @@ function Run({
             c={c}
           />
           {/* 바꾸기 — 세트를 남긴 운동이면 남은 세트를 새 운동이 맡는다. 추가 — 하던 운동은 그대로 두고 바로 뒤에 */}
-          <MenuRow
-            icon="arrow-left-right"
-            label={mine.length > 0 ? '남은 세트 다른 운동으로' : '운동 바꾸기'}
-            onPress={() => {
-              setMenu(false);
-              setSwapWant('replace');
-              openSheet('swap');
-            }}
-            c={c}
-          />
+          {planned == null || mine.length < planned ? (
+            <MenuRow
+              icon="arrow-left-right"
+              label={mine.length > 0 ? '남은 세트 다른 운동으로' : '운동 바꾸기'}
+              onPress={() => {
+                setMenu(false);
+                setSwapWant('replace');
+                openSheet('swap');
+              }}
+              c={c}
+            />
+          ) : null}
           {mine.length > 0 ? (
             <MenuRow
               icon="plus"
@@ -2726,7 +2759,7 @@ const s = StyleSheet.create({
   roundBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   optional: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   tag: { fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden' },
-  textBtn: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
+  textBtn: { minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
   formBox: { ...SURFACE.inset, marginTop: 8 },
   setList: { borderRadius: 20, overflow: 'hidden', paddingVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 14, paddingRight: 4, paddingVertical: 6 },
@@ -2745,8 +2778,8 @@ const s = StyleSheet.create({
   unit: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
   endBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   extras: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingLeft: 56, paddingRight: 48, marginTop: -2, paddingBottom: 6 },
-  rirAsk: { paddingLeft: 56, paddingRight: 16, paddingTop: 2, paddingBottom: 10 },
-  prevChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, paddingHorizontal: 10, borderRadius: 15 },
+  rirAsk: { paddingLeft: 12, paddingRight: 16, paddingTop: 2, paddingBottom: 10 },
+  prevChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 10, borderRadius: 15 },
   prevText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingLeft: 14, paddingRight: 16, paddingVertical: 6 },
   badges: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },

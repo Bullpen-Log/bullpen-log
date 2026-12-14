@@ -553,6 +553,7 @@ export function SwapSheet({
           ) : null}
         </View>
         <Press
+          accessibilityLabel={`${p.title} ${already ? '목록에 있음' : mode === 'replace' ? '바꾸기' : '더하기'}`}
           onPress={() => void pick(p.id)}
           disabled={off}
           accessibilityRole="button"

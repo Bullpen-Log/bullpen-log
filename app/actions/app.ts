@@ -354,7 +354,7 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
     }
   };
   const todayKey = toDateKey(now);
-  const [cards, strip, week, programs, program, report] = await Promise.all([
+  const [cards, strip, week, programs, rawProgram, report] = await Promise.all([
     Promise.all([
       safe('today', () => workoutCardData(user, now)),
       safe('armcare', () => armcareCardData(user, now)),
@@ -382,6 +382,11 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
    * 프로그램은 줄에서 시작한다(2026-12-14 김민) — 프로그램 차례인 날에도 오늘 카드는 '오늘 뭐 할까요?'(직접 만들면 그날 프로그램이 비킨다).
    * 웹 트레이닝 홈은 그대로 프로그램 카드(같은 workoutCardData) — 앱만 여기서 바꾼다.
    */
+  const todayCard = cards.find((c) => c.app === 'today');
+  const carried = todayCard?.state === 'active' && todayCard.action?.kind === 'workout' && todayCard.action.program;
+  const program = rawProgram && carried && rawProgram.state !== 'active'
+    ? { ...rawProgram, state: 'active' as const, note: '어제 시작한 운동을 이어서 해요' }
+    : rawProgram;
   if (program?.state === 'go') {
     /* 프로그램 카드(세션 칸이 있는 시작 전 카드)만 바꾼다 — 직접 만든 일정이 있으면 오늘 카드는 그 일정 그대로 */
     const i = cards.findIndex((c) => c.app === 'today' && c.steps != null && (c.state === 'planned' || c.state === 'rest'));

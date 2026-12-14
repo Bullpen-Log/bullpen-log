@@ -53,6 +53,7 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
   a: TodayActions;
 }) {
   const [items, setItems] = useState<TodayPickItem[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   /* 더하기 실패 — 누른 줄 밑에(예전엔 목록 맨 위라 밑의 줄을 누르면 화면 밖이었다) */
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
@@ -76,7 +77,7 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   const favCount = useMemo(() => (items ?? []).filter((x) => x.favorite).length, [items]);
   const chosen = Object.values(filter).reduce((n, v) => n + (v?.length ?? 0), 0);
@@ -165,7 +166,10 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
       ) : null}
 
       {loadError ? (
-        <Text style={[s.small, st.empty, { color: c.muted, backgroundColor: c.chip }]}>{loadError}</Text>
+        <>
+          <Text style={[s.small, st.empty, { color: c.muted, backgroundColor: c.chip }]}>{loadError}</Text>
+          <LinkRow c={c} label="다시 불러오기" onPress={() => { setLoadError(null); setAttempt((n) => n + 1); }} />
+        </>
       ) : !items ? (
         <Text style={[s.small, { color: c.muted, textAlign: 'center', paddingVertical: 32 }]}>불러오는 중…</Text>
       ) : matched.length === 0 ? (

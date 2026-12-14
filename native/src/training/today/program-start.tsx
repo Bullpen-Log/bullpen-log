@@ -556,7 +556,7 @@ const st = StyleSheet.create({
   entry: { minHeight: 60, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   badge: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
   seg: { flexDirection: 'row', borderRadius: 12, padding: 3 },
-  segItem: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segItem: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   item: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   option: { minHeight: 52, borderRadius: 14, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
   dot: { flex: 1, height: 4, borderRadius: 2 },
