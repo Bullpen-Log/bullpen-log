@@ -33,7 +33,7 @@ import {
   missingProgramText,
   warmupLine,
 } from '@/lib/program/program';
-import { workoutSetProgress } from '@/lib/workout/set-progress';
+import { restoreAddedSets, workoutSetProgress } from '@/lib/workout/set-progress';
 import { recentWeightDate } from '@/lib/workout/free-weight';
 import { UNIT_KG, UNIT_LB, roundForDisplay, weightKindOf } from '@/lib/program/next-weight';
 import { displayKg } from '@/lib/workout/target-override';
@@ -231,6 +231,7 @@ const asksReserve = (ex: RunExercise) =>
   asksReserveFor(ex.programSlot, ex.plannedSets) || (ex.askReserve === true && ex.plannedSets != null);
 
 /** 지금 보던 운동을 이 판 번호로 적어 두는 곳 — 앱이 메모리 탓에 다시 켜져도 보던 운동으로 돌아온다(웹 sessionStorage 와 같은 몫) */
+const addedKey = (sessionId: string) => `bullpen-workout-added:${sessionId}`;
 const atKey = (sessionId: string) => `bullpen-workout-at:${sessionId}`;
 
 
@@ -700,6 +701,25 @@ function Run({
   const [finishMinutes, setFinishMinutes] = useState(0);
   /* 표 끝 '세트 추가'로 처방보다 더한 세트 수(운동마다) — 처방 + 더한 수까지 남기면 큰 단추가 다시 [다음 운동] */
   const [added, setAdded] = useState<ReadonlyMap<string, number>>(new Map());
+  const [addedReady, setAddedReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void AsyncStorage.getItem(addedKey(sessionId)).then((raw) => {
+      if (!live) return;
+      setAdded(restoreAddedSets(raw, exercises, AMOUNT_LIMITS.sets));
+      setAddedReady(true);
+    }, () => { if (live) setAddedReady(true); });
+    return () => { live = false; };
+  }, [sessionId, exercises]);
+  useEffect(() => {
+    if (!addedReady) return;
+    const rows = list.flatMap((item) => {
+      const count = added.get(item.id);
+      return count && item.plannedSets ? [[item.id, item.plannedSets, count]] : [];
+    });
+    const key = addedKey(sessionId);
+    void (rows.length ? AsyncStorage.setItem(key, JSON.stringify(rows)) : AsyncStorage.removeItem(key)).catch(() => undefined);
+  }, [sessionId, addedReady, added, list]);
   /* 방금 지운 세트 — 5초 동안 '되돌리기'(묻는 창 대신). 같은 운동에 새 세트를 남기면 번호가 겹칠 수 있어 거둔다 */
   const [undo, setUndo] = useState<{ set: ShownSet; n: number } | null>(null);
   useEffect(() => {
@@ -949,7 +969,7 @@ function Run({
     return counts;
   }, [sets]);
   const progress = useMemo(() => workoutSetProgress(list, setCounts, added), [list, setCounts, added]);
-  const remainingSets = progress.total - progress.done;
+  const remainingSets = progress.total - progress.done + progress.pendingExtra;
   /* 프로그램 날의 마치기 안내 — 처방 세트 절반(lib/program/advance.ts 와 같은 셈 — 최종 판정은 서버) */
   const programFinish = useMemo<FinishProgram>(() => {
     if (programDay == null) return null;
@@ -1078,6 +1098,11 @@ function Run({
     /* 세트를 남긴 운동을 바꿨다 — 서버처럼 원래 운동은 남긴 세트까지로 끝내고 새 운동을 뒤에(남은 세트를 맡는다) */
     const base = logged > 0 ? list.map((e) => (e.id === fromId ? { ...e, plannedSets: logged } : e)) : list;
     const next = placeExercise(base, fromId, added, mode);
+    if (mode === 'replace') setAdded((prev) => {
+      const slots = new Map(prev);
+      slots.delete(fromId);
+      return slots;
+    });
     if (!next) return;
     setList(next);
     const note = added.note;
@@ -1491,7 +1516,8 @@ function Run({
   const targetMet = editIndex < 0 && filled;
   /** '세트 추가' — 표 끝에 한 줄(남긴 세트가 이미 목표보다 많으면 그 뒤로) */
   const addSet = () => {
-    if (planned == null) return;
+    if (!addedReady || planned == null) return;
+    if (Math.max(goal ?? planned, mine.length) >= AMOUNT_LIMITS.sets) return setError('세트를 더 추가할 수 없어요.');
     tick();
     setAdded((prev) => new Map(prev).set(ex.id, Math.max(goal ?? planned, mine.length) - planned + 1));
   };
@@ -1533,6 +1559,7 @@ function Run({
     closeSheet();
     prefetchWorkoutDone(receipt.sessionId);
     /* 바꿔 넣기는 메모 막기가 풀린 뒤(아래 효과) — 적던 메모가 있으면 '작성 중' 창이 떠 끝난 판 위에 남았다 */
+    void AsyncStorage.removeItem(addedKey(sessionId)).catch(() => undefined);
     setDoneId(receipt.sessionId);
   };
   const navigation = useNavigation();
@@ -1666,6 +1693,7 @@ function Run({
       const res = await rpc<{ ok: true } | { error: string }>('workout.discardEmptySession', { sessionId });
       setPhase('idle');
       if ('error' in res) return setFinishError(res.error);
+      void AsyncStorage.removeItem(addedKey(sessionId)).catch(() => undefined);
       closeSheet();
       leave(TRAINING_HOME_HREF);
     } catch (e) {
@@ -2581,6 +2609,7 @@ function Run({
         exercises={list}
         minutes={finishMinutes}
         remainingSets={remainingSets}
+        progress={progress}
         pending={finishPending}
         answerDelayed={pendingShown && finishPending.length < pending.length}
         autoFinish={finishAfterSend}

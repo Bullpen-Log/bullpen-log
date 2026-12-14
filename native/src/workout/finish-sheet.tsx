@@ -44,6 +44,7 @@ export function FinishSheet({
   exercises,
   minutes,
   remainingSets,
+  progress,
   pending,
   autoFinish = false,
   answerDelayed = false,
@@ -68,6 +69,7 @@ export function FinishSheet({
   exercises: RunExercise[];
   minutes: number;
   remainingSets: number;
+  progress: { done: number; total: number; optional: number; extra: number; pendingExtra: number };
   pending: readonly PendingSet[];
   /** 마치기를 눌렀는데 세트가 가는 중 — 다 가면 저절로 마친다(운동 화면이 한다). 글만 바뀐다 */
   autoFinish?: boolean;
@@ -171,6 +173,12 @@ export function FinishSheet({
           <Stat label="기록한 세트" value={`${sets.length}`} unit="세트" c={c} />
           <Stat label="운동" value={`${exerciseCount}`} unit="개" c={c} />
         </View>
+        {progress.extra || progress.optional || progress.pendingExtra ? (
+          <Text style={[st.small, { color: c.muted }]}>
+            {[`계획 ${progress.done}/${progress.total}세트`, progress.extra && `추가 ${progress.extra}세트`,
+              progress.optional && `선택 ${progress.optional}세트`, progress.pendingExtra && `추가한 세트 중 ${progress.pendingExtra}세트 남음`].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
         {pending.length > 0 ? (
           <Text style={[st.small, { color: c.muted }]}>
             {[
@@ -209,7 +217,7 @@ export function FinishSheet({
       {program ? (
         <View style={[st.box, { backgroundColor: c.chip }]}>
           <Text style={[st.bodyBold, { color: c.ink }]}>
-            {program.reached ? `${program.day}번 세션 기준을 채웠어요` : program.hint ?? `${program.day}번 세션 기준 ${program.needed}세트 중 ${program.logged}세트`}
+            {program.reached ? `${program.day}번 세션 기준을 채웠어요` : program.hint ?? `${program.day}번 세션 인정 기준 · 필수 ${program.logged}/${program.needed}세트`}
           </Text>
           <Text style={[st.small, { color: c.muted }]}>
             {program.reached

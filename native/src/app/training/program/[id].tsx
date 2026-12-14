@@ -178,7 +178,7 @@ export default function ProgramDetailScreen() {
     note = failed ? '시작할 수 있는지 확인하지 못했어요. 설명은 그대로 볼 수 있어요.' : null;
   } else if (isThis && card) {
     if (card.todayState === 'active') {
-      primary = { label: '운동 이어하기', icon: 'play', onPress: () => router.push('/workout' as Href) };
+      primary = { label: `${card.day}번 세션 이어하기`, icon: 'play', onPress: () => router.push('/workout' as Href) };
     } else if (card.todayState === 'finished') {
       note = `오늘 운동을 마쳤어요.${card.nextLabel ? ` 다음 세션 · ${sessionTitle(card.nextLabel)}` : ''}`;
       primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
@@ -187,7 +187,7 @@ export default function ProgramDetailScreen() {
       note = '체크인을 남기면 오늘 몸 상태에 맞춰 정해요.';
     } else if (card.kind === 'done') note = '프로그램을 다 마쳤어요.';
     else if (card.kind === 'go' && card.canStart) {
-      primary = { label: '시작하기', icon: 'play', onPress: () => router.push('/workout?start=program' as Href) };
+      primary = { label: `${card.day}번 세션 시작`, icon: 'play', onPress: () => router.push('/workout?start=program' as Href) };
     } else {
       primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
       if (card.kind === 'otherMode') note = '오늘은 다른 운동을 시작했어요. 이 세션은 다음에 해요.';
@@ -368,6 +368,7 @@ export default function ProgramDetailScreen() {
             {dayRow.items.map((it, j) => (
               <View key={`${it.variant}-${j}`} style={[st.row, j > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
                 <Text style={[TYPE.body, { color: c.ink }]} lineBreakStrategyIOS="hangul-word">
+                  {it.optionalSlot ? <Text style={{ color: c.link, fontWeight: '600' }}>선택 · </Text> : null}
                   {it.title ?? it.label}
                   {it.assist ? <Text style={{ color: c.muted, fontSize: 12 }}>{'  '}보조</Text> : null}
                 </Text>

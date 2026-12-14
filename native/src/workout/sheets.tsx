@@ -229,7 +229,9 @@ export function ListSheet({
                 </Text>
                 <Text numberOfLines={1} style={[st.tiny, { color: c.muted }]}>
                   {/* 몇 세트를 했나 · 처방 대비('3세트 남김'이 '3세트 남았다'로 읽혔다 — 2026-12-08 점검 19). 못 빼는 까닭은 ✕ 를 누를 때만 */}
-                  {done > 0 ? `✓ ${done}${ex.plannedSets ? `/${ex.plannedSets}` : ''}세트 했어요` : (ex.prescription ?? '아직')}
+                  {ex.plannedSets && done > ex.plannedSets
+                    ? `목표 ${ex.plannedSets}세트 완료 · 추가 ${done - ex.plannedSets}세트`
+                    : done > 0 ? `✓ ${done}${ex.plannedSets ? `/${ex.plannedSets}` : ''}세트 했어요` : (ex.prescription ?? '아직')}
                 </Text>
               </View>
             </Press>

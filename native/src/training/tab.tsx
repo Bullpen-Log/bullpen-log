@@ -334,11 +334,15 @@ function TodayHero({
   const title = state === 'rest' && !program ? '오늘은 쉬어요' : (plan?.title ?? '오늘 운동');
   const active = state === 'active' ? card.progress : null;
   const progress = active?.sets ?? active;
+  const breakdown = active?.sets && [
+    active.sets.extra ? `추가 ${active.sets.extra}세트` : '',
+    active.sets.optional ? `선택 ${active.sets.optional}세트` : '',
+  ].filter(Boolean).join(' · ');
   const facts =
     card.tone === 'warn' || state === 'rest'
       ? card.status
       : progress
-        ? `${progress.done} / ${progress.total}${active?.sets ? '세트' : '종목'} · ${active?.minutes}분째`
+        ? `${active?.sets ? '계획 ' : ''}${progress.done} / ${progress.total}${active?.sets ? '세트' : '종목'} · ${active?.minutes}분째${breakdown ? `\n${breakdown}` : ''}`
         : plan
           ? (plan.sub ?? [plan.count != null ? `${plan.count}종목` : null, plan.minutes ? `약 ${plan.minutes}분` : null].filter(Boolean).join(' · ')) || null
           : null;

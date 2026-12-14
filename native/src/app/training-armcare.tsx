@@ -1,5 +1,6 @@
 import { ARMCARE_GEAR, gearHint, missingGear, selectable, toggleGear } from '@/lib/armcare/gear';
 import type { ArmcareChoice, ArmcareKind } from '@/lib/armcare/routine';
+import { cacheEpoch } from '~/lib/store';
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
@@ -33,6 +34,9 @@ import { Press } from '~/shell/press';
  * 자료는 웹과 같은 함수로 모은다(app/actions/app-training-parts.ts → lib/armcare/today-load.ts). 트레이닝 탭의 암케어 카드에서 들어온다.
  *
  */
+type RoutineDraft = { scope: string; picked: ArmcareKind | null; gear: string[] | null };
+type DraftProps = { selection: RoutineDraft | null; onDraft: (value: RoutineDraft | null) => void };
+
 const TABS = [
   { value: 'today', label: '루틴' },
   { value: 'guide', label: '부위별 보강' },
@@ -43,6 +47,8 @@ export default function TrainingArmcareScreen() {
   useRememberPart('armcare');
   const c = usePalette();
   const params = useLocalSearchParams<{ tab?: string }>();
+  // 부위별 보강으로 전환하면 TodayCard가 사라지므로 생성 전 선택은 상위 화면에서 보관한다.
+  const [selection, onDraft] = useState<RoutineDraft | null>(null);
   const tab: Tab = params.tab === 'guide' ? 'guide' : 'today';
   const state = useScreenData<AppArmcareTodayTab | AppArmcareGuideTab>('app-training-parts.loadAppArmcare', tab, `training-armcare:${tab}`);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -107,7 +113,7 @@ export default function TrainingArmcareScreen() {
     >
       <ArmcareGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} c={c} />
       {data?.tab === 'today' ? (
-        <TodayTab data={data} waiting={waiting} fresh={state.fresh} failure={state.failed} reload={reload} c={c} />
+        <TodayTab selection={selection} onDraft={onDraft} data={data} waiting={waiting} fresh={state.fresh} failure={state.failed} reload={reload} c={c} />
       ) : data?.tab === 'guide' ? (
         <GuideTab data={data} reload={load} c={c} />
       ) : null}
@@ -137,7 +143,7 @@ function routineKeyOf(custom: AppArmcareTodayTab['custom']) {
  * 2026-10-30 시안 01 — 오늘 할 행동이 먼저: 오늘 루틴 카드 하나(상태마다 주 단추 하나) → 접힌 구성 → 내 루틴 → 최근 7일 → 암케어 안내.
  * 열기만으로는 읽기다 — 루틴 만들기 · 다시 만들기 · 체크는 누를 때만. 받아 둔 값(fresh 아님)이거나 다른 날 것이면 시작 · 만들기 · 체크를 막는다.
  */
-function TodayTab({ data, waiting, fresh, failure, reload, c }: { data: AppArmcareTodayTab; waiting: number; fresh: boolean; failure: string | null; reload: () => Promise<void>; c: Palette }) {
+function TodayTab({ data, waiting, fresh, failure, reload, c, selection, onDraft }: DraftProps & { data: AppArmcareTodayTab; waiting: number; fresh: boolean; failure: string | null; reload: () => Promise<void>; c: Palette }) {
   /* 이 폰의 오늘과 다른 날의 값(밤새 열어 둔 화면 · 어제 받아 둔 값) — 새로 받기 전에는 오늘 것으로 확정하지 않는다 */
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
@@ -175,7 +181,7 @@ function TodayTab({ data, waiting, fresh, failure, reload, c }: { data: AppArmca
           {retryNote ? <Text style={[s.small, { color: c.muted }]}>{retryNote}</Text> : null}
         </View>
       ) : null}
-      <TodayCard key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
+      <TodayCard selection={selection} onDraft={onDraft} key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
 
       {/* 내 루틴 — 한 카드에 줄로(2026-12-09 시안). 줄을 누르면 고치기, 오른쪽 재생은 따라 하기 */}
       <View style={{ gap: 10 }}>
@@ -247,13 +253,15 @@ const TIER_LABEL: Record<string, string> = { strength: '강화 루틴', light: '
  * 수행 수는 서버 값 + 폰 대기열의 의도(대기는 '전송 대기'로 가른다). 시작은 루틴 만들기 · 일반 운동 시작이 아니다(따라 하기 화면이 서버 조건을 다시 본다).
  */
 function TodayCard({
+  selection,
+  onDraft,
   data,
   ready,
   oldDay,
   failed,
   reload,
   c,
-}: {
+}: DraftProps & {
   data: AppArmcareTodayTab;
   ready: boolean;
   oldDay: boolean;
@@ -275,8 +283,11 @@ function TodayCard({
   const updatingRoutine = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const intents = useCheckIntents(dateKey);
-  const [picked, setPicked] = useState<ArmcareKind | null>(null);
-  const [draft, setDraft] = useState<string[] | null>(null);
+  const scope = JSON.stringify([cacheEpoch(), dateKey, data.revision, routineKeyOf(custom)]);
+  const current = selection?.scope === scope ? selection : null;
+  const picked = current?.picked ?? null;
+  const draft = current?.gear ?? null;
+  const setPicked = (kind: ArmcareKind) => onDraft({ scope, picked: kind, gear: draft });
   const [editing, setEditing] = useState(false);
   /* 장비가 빠져 잠긴 단계를 눌렀다 — 장비 칸을 잠깐 밝혀 어디를 켤지 보인다 */
   const [nudged, setNudged] = useState(false);
@@ -295,8 +306,7 @@ function TodayCard({
       const res = await request();
       if ('error' in res) {
         if ('stale' in res && res.stale) {
-          setPicked(null);
-          setDraft(null);
+          onDraft(null);
           setEditing(false);
           await reload();
         }
@@ -305,6 +315,7 @@ function TodayCard({
         /* 고른 단계 · 장비는 새 루틴이 그려질 때 카드를 새로 그려 비운다(routineKeyOf) — 여기서 먼저 비우면 화면 로더가 새 값을 늦게 그리는 사이
            '단계를 선택해 주세요'가 잠깐 보였다 */
         await reload();
+        onDraft(null);
         setEditing(false);
       }
     } finally {
@@ -431,8 +442,7 @@ function TodayCard({
   };
   const chooseGear = (g: string) => {
     const next = toggleGear(gear, g);
-    if (picked && !selectable(picked, limit.kind, next)) setPicked(null);
-    setDraft(next);
+    onDraft({ scope, picked: picked && selectable(picked, limit.kind, next) ? picked : null, gear: next });
     setError(null);
   };
   const tierSeg = (
@@ -492,7 +502,7 @@ function TodayCard({
         <ArmButton label={making ? '만드는 중…' : routine ? '선택한 단계로 다시 만들기' : '오늘 루틴 만들기'}
           onPress={() => { if (pick) void make(pick); }} busy={making} disabled={!ready || !pick || syncing} />
         {routine ? (
-          <QuietLinks links={[{ label: '변경 취소', onPress: () => { setEditing(false); setDraft(null); setPicked(null); setError(null); } }]} disabled={making} c={c} />
+          <QuietLinks links={[{ label: '변경 취소', onPress: () => { setEditing(false); onDraft(null); setError(null); } }]} disabled={making} c={c} />
         ) : custom.off ? <Text style={[s.small, { color: c.muted }]}>오늘은 쉬는 날이에요. 다시 만들면 쉬기가 해제돼요.</Text>
           : ready ? <QuietLinks links={[{ label: '오늘은 쉬기', onPress: () => void make('off') }]} disabled={making} c={c} /> : null}
         {errorLine}
@@ -513,7 +523,7 @@ function TodayCard({
   const label = allDone ? '오늘 완료' : done > 0 ? '하는 중' : '오늘 암케어';
   /* 고치기를 열면 지금 루틴의 단계를 골라 둔다 — 장비만 바꿀 때 단계를 다시 고르지 않게(지금 고를 수 없는 단계면 pick 이 비운다) */
   const startEdit = () => {
-    setPicked(routine.kind);
+    onDraft({ scope, picked: routine.kind, gear: null });
     setEditing(true);
   };
   const madeLinks: QuietLink[] =

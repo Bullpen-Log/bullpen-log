@@ -32,7 +32,7 @@ import { availableParts } from '@/lib/report/today-pick';
 import { exercisesByIds } from '@/lib/library-cache';
 import { cautionLabel } from '@/lib/report/auto-setup';
 import { GOAL_FOCUSES, TRAINING_LEVELS } from '@/lib/report/personalize';
-import { DAILY_EQUIPMENT, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { DAILY_EQUIPMENT, equipmentForToday, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { ageFromBirthDate } from '@/lib/profile';
 import { outingLineOf, type OutingLineText } from '@/lib/outing-line';
 import {
@@ -598,7 +598,7 @@ export async function loadTodayPicker(user: TodayUser, today: Date): Promise<Tod
   const [core, fav] = await Promise.all([loadTodayCore(user, today), favoriteExerciseIds(user.id)]);
   const inPlan = new Set(core.shownPicks.map((p) => p.exerciseId));
   const safe = new Set(core.safeIds);
-  const owned = new Set(user.ownedEquipment);
+  const available = new Set(equipmentForToday(user.ownedEquipment, core.todaySetup?.availableEquipment));
   return core.library.map((raw) => {
     const ex = planPrescription(raw, core.savedPlan);
     return {
@@ -613,7 +613,7 @@ export async function loadTodayPicker(user: TodayUser, today: Date): Promise<Tod
       prescription: formatPrescription(ex),
       inPlan: inPlan.has(ex.id),
       unsafe: !safe.has(ex.id),
-      missing: user.ownedEquipment.length ? missingEquipment(ex, owned).map(requirementLabel) : [],
+      missing: available.size ? missingEquipment(ex, available).map(requirementLabel) : [],
     };
   });
 }

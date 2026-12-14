@@ -302,6 +302,10 @@ function StartPanel({
   /* 오늘 이미 고른 장비가 있으면 그것, 아니면 모두 켠 채로(일정 화면 PlanForm 과 같은 시작) */
   const equipment = make?.equipment ?? [];
   const on = equipOn ?? (make && make.selected.length > 0 ? make.selected.filter((n) => equipment.includes(n)) : equipment);
+  const changeGear = (next: string[]) => {
+    setError(null);
+    setEquipOn(next);
+  };
   const focuses: Opt<string | null>[] =
     def.workout === '웨이트' || def.workout === '파워'
       ? [{ value: null, label: '맞춤' }, ...focusesFor(goalForUnchosen(def.workout)).map((f) => ({ value: f.key, label: f.label.replace(/^상체 (?=.)/, '') }))]
@@ -454,11 +458,11 @@ function StartPanel({
         <View style={st.body}>
           {focuses.length > 0 ? (
             <Field label="부위" c={c}>
-              <Seg c={c} options={focuses} value={focus} onChange={setFocus} />
+              <Seg c={c} options={focuses} value={focus} onChange={(v) => { setError(null); setFocus(v); }} />
             </Field>
           ) : null}
           <Field label="시간" c={c}>
-            <Seg c={c} options={times} value={minutes} onChange={setMinutes} />
+            <Seg c={c} options={times} value={minutes} onChange={(v) => { setError(null); setMinutes(v); }} />
           </Field>
           {equipment.length > 0 ? (
             <View style={[st.equip, { backgroundColor: withAlpha(c.ink, 0.035), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.06)}` }]}>
@@ -486,6 +490,18 @@ function StartPanel({
               </Press>
               {equipOpen ? (
                 <Animated.View entering={SHOW} style={st.chips}>
+                  <View style={{ width: '100%', flexDirection: 'row', gap: 8 }}>
+                    {['전체 선택', '전체 해제'].map((label, i) => {
+                      const disabled = busy || (i === 0 ? on.length === equipment.length : on.length === 0);
+                      return (
+                        <Press key={label} accessibilityRole="button" disabled={disabled}
+                          onPress={() => changeGear(i === 0 ? equipment : [])}
+                          style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.chip }}>
+                          <Text style={[st.chipText, { color: disabled ? c.muted : c.link }]}>{label}</Text>
+                        </Press>
+                      );
+                    })}
+                  </View>
                   {equipment.map((n) => {
                     const lit = on.includes(n);
                     return (
@@ -496,7 +512,7 @@ function StartPanel({
                         accessibilityState={{ selected: lit }}
                         onPress={() => {
                           void Haptics.selectionAsync();
-                          setEquipOn(lit ? on.filter((x) => x !== n) : [...on, n]);
+                          changeGear(lit ? on.filter((x) => x !== n) : [...on, n]);
                         }}
                         style={[
                           st.chip,
@@ -505,8 +521,8 @@ function StartPanel({
                             : { boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` },
                         ]}
                       >
-                        {lit ? <Icon name="check" size={13} color={c.link} strokeWidth={2.8} /> : null}
-                        <Text style={[st.chipText, { color: lit ? c.ink : withAlpha(c.ink, 0.4) }]}>{equipmentDisplayName(n)}</Text>
+                        <Icon name="check" size={13} color={lit ? c.link : 'transparent'} strokeWidth={2.8} />
+                        <Text style={[st.chipText, { color: lit ? c.ink : c.muted }]}>{equipmentDisplayName(n)}</Text>
                       </Press>
                     );
                   })}

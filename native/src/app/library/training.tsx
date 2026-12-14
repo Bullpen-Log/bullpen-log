@@ -48,6 +48,9 @@ export default function ExerciseLibraryScreen() {
   const [draft, setDraft] = useState<LibraryFilters | null>(null);
   const list = useRef<FlatList<Exercise[]>>(null);
   /* 보던 카드 — 별 해제 · 숨김으로 사라지면 가장 가까운 남은 카드로 */
+  // 검색창을 지나 직접 스크롤한 경우에만 목록 변경 후 보던 운동을 복원한다.
+  const headerHeight = useRef(0);
+  const pastHeader = useRef(false);
   const anchor = useRef<string | null>(null);
   const seen = useRef<string[]>([]);
   const favs = useFavs();
@@ -57,6 +60,7 @@ export default function ExerciseLibraryScreen() {
     saveLibraryView(next);
     setViewState(next);
     /* 조건을 바꾼 것은 새 목록 — 맨 위부터(돌아온 자리 맞추기와 섞지 않게) */
+    pastHeader.current = false;
     anchor.current = null;
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
@@ -88,7 +92,7 @@ export default function ExerciseLibraryScreen() {
     const ids = joined ? joined.split(',') : [];
     const before = seen.current;
     seen.current = ids;
-    if (!anchor.current || ids.length === 0) return;
+    if (!pastHeader.current || !before.length || !anchor.current || ids.length === 0) return;
     const at = nearestIndex(ids, anchor.current, before);
     if (ids[at] !== anchor.current) anchor.current = ids[at] ?? null;
     list.current?.scrollToIndex({ index: Math.floor(at / Number(n)), animated: false, viewPosition: 0 });
@@ -123,7 +127,7 @@ export default function ExerciseLibraryScreen() {
   const heading =
     view.scope === 'fav' ? '즐겨찾기' : cond.query || nFilters > 0 ? '검색 결과' : view.category ? (folderName ? `워밍업 · ${folderName}` : shortCategory(view.category)) : '전체 운동';
   const header = (
-    <View style={{ gap: 12, paddingBottom: 8 }}>
+    <View onLayout={(event) => { headerHeight.current = event.nativeEvent.layout.height; }} style={{ gap: 12, paddingBottom: 8 }}>
       <Text accessibilityRole="header" style={[st.title, { color: c.ink }]}>
         운동 영상
       </Text>
@@ -289,10 +293,18 @@ export default function ExerciseLibraryScreen() {
         keyboardShouldPersistTaps="handled"
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 50 }}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onScroll={(event) => {
+          pastHeader.current = headerHeight.current > 0 && event.nativeEvent.contentOffset.y >= headerHeight.current;
+        }}
+        scrollEventThrottle={80}
         onScrollToIndexFailed={(e) => {
+          if (!pastHeader.current) return;
+          const target = anchor.current;
           list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: false });
-          setTimeout(() => list.current?.scrollToIndex({ index: e.index, animated: false }), 60);
+          setTimeout(() => {
+            if (pastHeader.current && anchor.current === target && e.index * cols < seen.current.length)
+              list.current?.scrollToIndex({ index: e.index, animated: false });
+          }, 60);
         }}
         initialNumToRender={6}
         windowSize={7}

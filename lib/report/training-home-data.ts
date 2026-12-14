@@ -69,7 +69,7 @@ export type TrainingCard = {
   /** 오늘 운동 — 그림 종류(2026-12-07 김민 시안): weight 아령 · power 번개(파워를 고른 날) · recovery 잎. 옛 앱은 안 읽는다 */
   kind?: 'weight' | 'power' | 'recovery';
   /** 기존 앱은 종목 수를 읽는다. 새 앱은 운동별 목표가 있으면 세트 진행률을 쓴다. */
-  progress?: { done: number; total: number; minutes: number; sets?: { done: number; total: number } } | null;
+  progress?: { done: number; total: number; minutes: number; sets?: { done: number; total: number; extra?: number; optional?: number } } | null;
   /** 마침 — 운동 시간(분) · 세트 · 볼륨(kg, 잰 무게만 — 일정 화면의 요약과 같은 셈, 0 이면 카드가 칸을 안 그린다) */
   stats?: { minutes: number; sets: number; volumeKg: number } | null;
   /** 근력 프로그램 날 — 오늘 세션 차례 · 모두(세션 칸 막대) */
@@ -89,7 +89,10 @@ async function activeProgress(userId: string, session: { id: string; date: Date 
   const targets = list?.map((e) => e.userTarget?.sets == null ? e : {
     ...e, plannedSets: targetView(e, e.restSeconds ?? null, null, [], { painToday }).plannedSets,
   });
-  return { logged, sets: targets?.length ? workoutSetProgress(targets, logged) : undefined };
+  const progress = targets?.length ? workoutSetProgress(targets, logged) : undefined;
+  return { logged, sets: progress && {
+    done: progress.done, total: progress.total, extra: progress.extra, optional: progress.optional,
+  } };
 }
 
 /** 마친 날 숫자 — 일정 화면의 마침 요약(training-today-data.ts done)과 같은 셈: 세트는 그 판의 모두, 볼륨은 그 판에 얼린 계약으로 견줄 수 있는 무게만 */
