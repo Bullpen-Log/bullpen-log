@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { ProgramCardProps } from '@/lib/program/load';
 import { formatWeight } from '@/lib/units';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
@@ -23,6 +23,7 @@ type Row = ProgramCardProps['rows'][number];
 
 export function ProgramSessionList({ p, c, reload, editable }: { p: ProgramCardProps; c: Palette; reload: () => Promise<unknown>; editable: boolean }) {
   const unit = useWeightUnit();
+  const { fontScale } = useWindowDimensions();
   const [detail, setDetail] = useState<Row | null>(null);
   /* 바꾸기 창 — keep 이면 앞으로 계속(program.keepProgramSwap), 아니면 오늘만 */
   const [swap, setSwap] = useState<{ row: Row; keep: boolean } | null>(null);
@@ -48,7 +49,7 @@ export function ProgramSessionList({ p, c, reload, editable }: { p: ProgramCardP
   return (
     <View style={{ gap: 6 }}>
       <Text style={[TYPE.card, { color: c.ink }]}>운동 {p.rows.length}개</Text>
-      <View>
+      <View key={fontScale}>
         {p.rows.map((r, i) => (
           <Press
             key={`${r.id}-${i}`}
@@ -70,7 +71,7 @@ export function ProgramSessionList({ p, c, reload, editable }: { p: ProgramCardP
                 {r.optional ? <Text style={[st.tag, { color: c.muted, backgroundColor: c.chip }]}>선택</Text> : null}
                 {r.swappedFrom ? <Text style={[st.tag, { color: c.link, backgroundColor: withAlpha(c.action, 0.1) }]}>오늘만 바꿈</Text> : null}
                 {!r.swappedFrom && r.keptFrom ? <Text style={[st.tag, { color: c.link, backgroundColor: withAlpha(c.action, 0.1) }]}>바꿈</Text> : null}
-                <Text numberOfLines={2} style={[TYPE.card, { color: c.ink, flexShrink: 1 }]}>
+                <Text numberOfLines={fontScale >= 1.3 ? undefined : 2} lineBreakStrategyIOS="hangul-word" style={[TYPE.card, { color: c.ink, flexShrink: 1 }]}>
                   {r.title}
                 </Text>
               </View>

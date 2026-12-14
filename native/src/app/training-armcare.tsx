@@ -52,17 +52,17 @@ export default function TrainingArmcareScreen() {
    * 따라 하기에서 신호가 없어 폰에 남은 체크를 이어 보낸다(웹 SendPendingChecks) — 하나라도 남겼으면 다시 받아 체크가 보이게.
    * 껍데기(앱을 켤 때 · 앞에 올 때)가 보낸 것도 듣는다.
    */
+  const pendingReload = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const off = onCheckResult((_p, r) => {
       if (r && typeof r === 'object' && 'error' in r) return;
       /* 여러 개를 이어 보내면 다 보낸 뒤 한 번만 */
-      clearTimeout(timer);
-      timer = setTimeout(() => void load(), 400);
+      clearTimeout(pendingReload.current);
+      pendingReload.current = setTimeout(() => void load(), 400);
     });
     return () => {
       off();
-      clearTimeout(timer);
+      clearTimeout(pendingReload.current);
     };
   }, [load]);
 
@@ -70,15 +70,24 @@ export default function TrainingArmcareScreen() {
     void drainChecks(sendCheck, () => undefined);
   }, []));
   const refresh = async () => {
-    void drainChecks(sendCheck, () => undefined);
+    await drainChecks(sendCheck, () => undefined);
+    clearTimeout(pendingReload.current);
     await state.refresh();
   };
+
+  const reload = useCallback(() => {
+    // 직접 다시 보내기를 마쳤으면 전송 알림이 예약한 목록 조회를 대체한다.
+    clearTimeout(pendingReload.current);
+    return load();
+  }, [load]);
 
   const pick = (t: Tab) => {
     router.setParams({ tab: t });
   };
 
   const data = state.data && state.data.tab === tab ? state.data : null;
+  // 대기 중인 체크가 있으면 재전송과 목록 조회를 한 버튼에서 처리한다.
+  const waiting = useCheckIntents(data?.tab === 'today' ? data.dateKey : '').size;
   const [guideOpen, setGuideOpen] = useState(false);
   return (
     <Screen
@@ -87,7 +96,7 @@ export default function TrainingArmcareScreen() {
       tabs={TABS}
       tab={tab}
       onTab={pick}
-      state={{ ...state, data, refresh }}
+      state={{ ...state, data, refresh, load: refresh, failed: waiting ? null : state.failed }}
       scrollRef={scroll}
       right={
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -98,7 +107,7 @@ export default function TrainingArmcareScreen() {
     >
       <ArmcareGuideSheet open={guideOpen} onClose={() => setGuideOpen(false)} c={c} />
       {data?.tab === 'today' ? (
-        <TodayTab data={data} fresh={state.fresh} failed={state.failed != null} reload={load} c={c} />
+        <TodayTab data={data} waiting={waiting} fresh={state.fresh} failure={state.failed} reload={reload} c={c} />
       ) : data?.tab === 'guide' ? (
         <GuideTab data={data} reload={load} c={c} />
       ) : null}
@@ -128,11 +137,11 @@ function routineKeyOf(custom: AppArmcareTodayTab['custom']) {
  * 2026-10-30 시안 01 — 오늘 할 행동이 먼저: 오늘 루틴 카드 하나(상태마다 주 단추 하나) → 접힌 구성 → 내 루틴 → 최근 7일 → 암케어 안내.
  * 열기만으로는 읽기다 — 루틴 만들기 · 다시 만들기 · 체크는 누를 때만. 받아 둔 값(fresh 아님)이거나 다른 날 것이면 시작 · 만들기 · 체크를 막는다.
  */
-function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab; fresh: boolean; failed: boolean; reload: () => Promise<void>; c: Palette }) {
+function TodayTab({ data, waiting, fresh, failure, reload, c }: { data: AppArmcareTodayTab; waiting: number; fresh: boolean; failure: string | null; reload: () => Promise<void>; c: Palette }) {
   /* 이 폰의 오늘과 다른 날의 값(밤새 열어 둔 화면 · 어제 받아 둔 값) — 새로 받기 전에는 오늘 것으로 확정하지 않는다 */
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
-  const waiting = useCheckIntents(data.dateKey).size;
+  const failed = failure != null;
   const [retrying, setRetrying] = useState(false);
   const [retryNote, setRetryNote] = useState<string | null>(null);
   const retry = async () => {
@@ -158,7 +167,7 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
       {waiting > 0 ? (
         <View style={[s.box, { backgroundColor: c.chip }]}>
           <View style={s.between}>
-            <Text style={[s.small, { flex: 1, color: c.muted }]}>{waiting}개 전송 대기</Text>
+            <Text style={[s.small, { flex: 1, color: c.muted }]}>{waiting}개 전송 대기{failure ? ' · ' + failure : ''}</Text>
             <Press accessibilityRole="button" disabled={retrying} onPress={() => void retry()} style={[s.textBtn, { minHeight: 44 }]}>
               <Text style={[s.smallBold, { color: c.link }]}>{retrying ? '보내는 중' : '다시 보내기'}</Text>
             </Press>
@@ -411,7 +420,7 @@ function TodayCard({
   const fallback = !routine && TIERS.some(([k]) => k === limit.kind) ? (limit.kind as ArmcareKind) : null;
   const chosen = picked ?? fallback;
   const pick = chosen && can(chosen) ? chosen : null;
-  const hint = gearHint(gear, limit.kind === 'strength');
+  const hint = gearHint(gear, limit.kind === 'strength' && (!pick || nudged));
   /* 기본 장비가 빠져 세 단계가 모두 잠긴 날 — 까닭(켤 장비)을 단계 위에. 예전엔 '단계를 선택해 주세요'만 보이고 눌러도 반응이 없었다 */
   const needGear = missingGear('light', gear);
   const gearFirst = needGear.length > 0 && !TIERS.some(([k]) => can(k));
@@ -439,6 +448,7 @@ function TodayCard({
             onPress={() => {
               if (gearLocked) return nudge();
               setError(null);
+              setNudged(false);
               setPicked(kind);
             }}
             disabled={!ready || making || on || (!ok && !gearLocked)}

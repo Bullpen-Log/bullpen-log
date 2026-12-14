@@ -319,23 +319,35 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   const programRow = PROGRAMS_ENABLED ? await activeProgram(user.id) : null;
   /* 기본기 4주를 마쳤나 — 웹 페이지와 같다(성인 입문만, 진행 중인 줄이 없으면 미리 같이 묻는다) */
   const asksBasics = PROGRAMS_ENABLED && user.trainingLevel === '입문';
-  const [programView, doneProgram, strip, basicsEarly] = await Promise.all([
+  // 홈과 같이 오래된 운동을 정리한 뒤 전날 운동을 확인한다. 오늘 기록과 편집 대상에는 섞지 않는다.
+  const mayResumeEarlier = !openedSession || (openedSession.status === 'ACTIVE' && openedSession._count.sets === 0);
+  const [programView, doneProgram, strip, basicsEarly, earlier] = await Promise.all([
     programRow ? buildProgramDay(core, programRow, user) : Promise.resolve(null),
     PROGRAMS_ENABLED && !programRow ? recentlyDoneProgram(user.id, today) : Promise.resolve(null),
     loadTrainingStrip(user.id, core.todayKey, core.todayKey),
     asksBasics && !programRow ? hasFinishedBasics(user.id) : Promise.resolve(null),
+    programRow && mayResumeEarlier
+      ? prisma.trainingSession.findFirst({
+          where: { userId: user.id, status: 'ACTIVE', date: { lt: midnight } },
+          orderBy: { date: 'desc' },
+          select: { plan: true },
+        })
+      : null,
   ]);
   const programCard = programView ? programCardProps(programView, core.library) : null;
+  const carried = earlier && readFrozenPlan(earlier.plan);
+  const resumeProgram = !!(programCard && carried?.exercises.length && carried.program?.key === programRow?.programKey);
+  if (programCard && resumeProgram) programCard.todayState = 'active';
   const programDone = doneProgram ? await programResult(doneProgram, core.library) : null;
 
   /* 세트를 남긴 판만 운동 중 — 시작만 누른 빈 판은 일정을 고치면 지워진다(lib/workout/open-session.ts workingOutToday) */
-  const resume = todaySession?.status === 'ACTIVE' && todaySession._count.sets > 0;
+  const resume = resumeProgram || (todaySession?.status === 'ACTIVE' && todaySession._count.sets > 0);
   const finished = todaySession?.status === 'FINISHED';
   /*
    * 세트를 남긴 매일 일정 판은 오늘 판정(멈춤 · 프로그램 날 · 스러진 일정)보다 먼저 그 판 목록과 [이어서 하기] — 운동 중에 체크인을 고치면 판정이 바뀌어
    * 열린 판으로 돌아갈 길이 없었다(최종 검토 B7, 트레이닝 탭과 같다). 운동 화면은 판정과 상관없이 그 판을 연다. 프로그램 판은 프로그램 카드가 잇는다.
    */
-  const openRun = resume && (sessionList?.length ?? 0) > 0 && savedPlan != null && readFrozenPlan(todaySession?.plan)?.program == null;
+  const openRun = !resumeProgram && resume && (sessionList?.length ?? 0) > 0 && savedPlan != null && readFrozenPlan(todaySession?.plan)?.program == null;
   const judged = trainingScreenOf({
     halted: picked.halted,
     daily: programView?.arbitration.daily,
@@ -344,7 +356,9 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     programWork: programView ? programTodayOf(programView) != null : false,
     programOpen: programView != null && programView.todayState !== 'none',
   });
-  const screen = openRun ? { ...judged, programOwns: false, stalePlan: false, usesPlan: true, canStart: true } : judged;
+  const screen = resumeProgram
+    ? { ...judged, programOwns: true, stalePlan: false, usesPlan: false, canStart: false, canResume: false }
+    : openRun ? { ...judged, programOwns: false, stalePlan: false, usesPlan: true, canStart: true } : judged;
   const notice = stateNoticeOf(core.stateChanges, {
     programOwns: screen.programOwns,
     droppedForSafety,
@@ -475,6 +489,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   /* 일정 자리 — 웹 페이지의 갈래 차례 그대로(멈춤 > 프로그램 주인 > 안 만든 날 · 스러진 일정 > 남은 것 없음 > 일정) */
   const body: TodayBody = picked.halted && !openRun
     ? { kind: 'halted', ...haltedOf(core.facts.condition, picked.haltReason ?? '통증 신호가 있어 훈련 조언을 만들지 않았어요.') }
+    : resumeProgram ? { kind: 'none' }
     : screen.programOwns && programCard?.kind === 'go' && programCard.todayState === 'none' && !done
       ? { kind: 'make', stale: null, make: make(savedMinutes) }
     : screen.programOwns

@@ -2,7 +2,7 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { withJosa } from '@/lib/korean';
 import type { ProgramCardProps, ProgramResult } from '@/lib/program/load';
 import { isScheduledOnly, programDef, type PerWeek } from '@/lib/program/program';
@@ -24,6 +24,7 @@ import { ProgramSessionList } from '~/training/program/session-list';
  */
 export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramCardProps; c: Palette; a: TodayActions }) {
   /* 확인 뒤 서버 동작 중 — '넘기는 중…' 등 */
+  const { fontScale } = useWindowDimensions();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [repin, setRepin] = useState(false);
@@ -174,7 +175,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
 
   return (
     <View style={[st.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-      <View style={st.photo}>
+      <View key={fontScale} style={st.photo}>
         {cover ? <PhotoFace source={cover} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: '#123049' }]} />}
         <View style={st.live}>
           <View style={st.dot} />
@@ -184,7 +185,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
           <Icon name="ellipsis" size={18} color={OVER.ink} />
         </Press>
         <View style={st.name}>
-          <Text numberOfLines={1} style={st.nameText}>
+          <Text lineBreakStrategyIOS="hangul-word" style={st.nameText}>
             {p.name}
           </Text>
           <Text style={st.meta}>
@@ -228,7 +229,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
         )}
         {going && !finishedToday && p.caution ? <Text style={[s.small, { color: c.ink }]}>{p.caution}</Text> : null}
         {going && p.canStart && !finishedToday && !active && p.rows.length > 0 ? <ProgramSessionList p={p} c={c} reload={a.reload} editable /> : null}
-        {button}
+        {button ? <View key={`action-${fontScale}`}>{button}</View> : null}
         {pending ? <Text style={[s.small, { color: c.muted }]}>{pending}</Text> : null}
         {error ? <Text style={[s.small, { color: c.danger }]}>{error}</Text> : null}
       </View>
@@ -289,8 +290,8 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
 const st = StyleSheet.create({
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   card: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  photo: { height: 216, justifyContent: 'flex-end' },
-  live: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 5, height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(15,23,42,0.55)' },
+  photo: { minHeight: 216, paddingTop: 68, justifyContent: 'flex-end' },
+  live: { position: 'absolute', left: 14, top: 14, flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(15,23,42,0.55)' },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#4ade80' },
   liveText: { color: OVER.ink, fontSize: 12, fontWeight: '700' },
   more: { position: 'absolute', right: 12, top: 10, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(15,23,42,0.55)' },

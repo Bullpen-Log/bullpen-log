@@ -2,7 +2,7 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toDateKey } from '@/lib/pitch-stats';
@@ -50,6 +50,7 @@ export default function TrainingTodayScreen() {
   useRememberPart('today');
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const dockPad = useDockBottom(Math.max(24, inset.bottom + 16));
   /* program — 트레이닝 탭 프로그램 커버에서 왔으면 그 프로그램 소개를 편 채로(training/program-cards.tsx) */
   const params = useLocalSearchParams<{ today?: string; program?: string; fromHome?: string }>();
@@ -229,6 +230,7 @@ export default function TrainingTodayScreen() {
   ) : null;
   const both = b.kind === 'plan' && data.programCard?.kind === 'go' && data.programCard.canStart &&
     data.programCard.todayState === 'none' && data.screen.canStart && !data.done;
+  const startLabel = data.resume ? '이어서 하기' : both ? `${b.plan.title.replace(/^오늘은 /, '')} 시작` : '운동 시작';
   const showMakeFirst = fromHome && data.programCard?.kind !== 'go' && makeCard !== null && !data.done;
 
   return (
@@ -259,8 +261,8 @@ export default function TrainingTodayScreen() {
         {showMakeFirst ? makeCard : null}
         <CoachNote />
 
+        {both ? <Text style={[s.body, { color: c.ink }]}>첫 세트를 기록하기 전까지는 운동을 바꿀 수 있어요.</Text> : null}
         {data.programCard ? <ProgramCardView p={data.programCard} c={c} a={actions} both={both} /> : null}
-        {both ? <Text style={[s.small, { color: c.muted }]}>하나를 시작하면 다른 하나는 다음에 해요.</Text> : null}
         {data.programDone ? <ProgramDoneView result={data.programDone} c={c} /> : null}
 
         {!showMakeFirst && data.notice ? <NoticeBand notice={data.notice} fields={data.remakeFields} c={c} a={actions} /> : null}
@@ -295,7 +297,14 @@ export default function TrainingTodayScreen() {
         <View style={[st.foot, { paddingBottom: Math.max(14, inset.bottom + 6), backgroundColor: c.page, boxShadow: `0 -18px 18px -6px ${c.page}` }]}>
           {/* 줄 맨 끝에 코치 칸 — 동그라미가 단추 오른쪽 끝을 덮었다(좁으면 줄 오른쪽 위, 코치를 못 쓰면 칸 없음) */}
           <View style={st.footRow}>
-            <SkyButton style={{ flex: 1 }} label={data.resume ? '이어서 하기' : both ? '오늘 운동 시작' : '운동 시작'} play busy={starting} onPress={() => void start(false)} />
+            <SkyButton
+              key={fontScale}
+              style={{ flex: 1, paddingVertical: 8 }}
+              label={startLabel}
+              play={fontScale < 1.6 || !both}
+              busy={starting}
+              onPress={() => void start(false)}
+            />
             <DockRowSlot left={FOOT_SIDE} right={FOOT_SIDE} gap={8} />
           </View>
         </View>

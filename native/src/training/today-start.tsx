@@ -447,7 +447,7 @@ function StartPanel({
               <Text style={[st.warnSub, { color: c.warn }]}>{warn.sub}</Text>
             </View>
           </View>
-          <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} onPress={() => void build(true)} />
+          <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(true)} />
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>
       ) : (
@@ -514,7 +514,7 @@ function StartPanel({
               ) : null}
             </View>
           ) : null}
-          <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} onPress={() => void build(false)} />
+          <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(false)} />
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>
       )}
@@ -572,6 +572,7 @@ export function SkyButton({
   label,
   onPress,
   busy = false,
+  showSpinner = true,
   tone = 'main',
   play = false,
   icon,
@@ -583,6 +584,8 @@ export function SkyButton({
   label: string;
   onPress: () => void;
   busy?: boolean;
+  /** 일정 생성 후 카드가 교체될 때 로딩 뷰를 떼며 iOS에서 멈춘다. 이때는 문구만 바꾸고 잠금은 유지한다. */
+  showSpinner?: boolean;
   /** 글이 바뀌면 옅게 바꿔 든다(운동 중 '3세트 완료' → '4세트 완료') — 글 · 그림이 툭 바뀌지 않게 */
   animateLabel?: boolean;
   /** 흐리게 · 누를 수 없게(운동 완료 화면 — 강도를 고르기 전) */
@@ -615,7 +618,7 @@ export function SkyButton({
       ]}
     >
       {tone === 'main' ? <GlassFill top={top} bottom={bottom} radius={16} /> : null}
-      {busy ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
+      {busy && showSpinner ? <ActivityIndicator color={tone === 'main' ? '#ffffff' : c.link} /> : null}
       {icon && !busy ? (
         <Animated.View key={animateLabel ? icon : undefined} entering={animateLabel ? FadeIn.duration(180) : undefined}>
           <Icon name={icon} size={18} color="#ffffff" strokeWidth={3} />
@@ -627,6 +630,7 @@ export function SkyButton({
         </View>
       ) : null}
       <Animated.Text
+        lineBreakStrategyIOS="hangul-word"
         key={animateLabel ? label : undefined}
         entering={animateLabel ? FadeIn.duration(180) : undefined}
         style={[st.buttonText, tone === 'main' ? [GLASS_TEXT, { color: '#ffffff' }] : { color: c.link }]}
@@ -696,7 +700,7 @@ const st = StyleSheet.create({
   chipText: { fontSize: 13, fontWeight: '700' },
   more: { width: 54, minHeight: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
-  buttonText: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
+  buttonText: { flexShrink: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
   warn: { borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
   warnDot: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#fbbf24', alignItems: 'center', justifyContent: 'center' },
   warnTitle: { fontSize: 15, fontWeight: '700' },

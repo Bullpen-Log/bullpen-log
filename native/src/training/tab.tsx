@@ -367,7 +367,7 @@ function TodayHero({
           onPress={onOpen}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <Text lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? 2 : 1} adjustsFontSizeToFit={!narrow}>
+          <Text lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? undefined : 1} adjustsFontSizeToFit={!narrow}>
             {title}
           </Text>
           {facts ? (
@@ -386,7 +386,7 @@ function TodayHero({
             <Text style={[styles.recordText, { color: c.link }]}>기록</Text>
             <Icon name="chevron-right" size={13} color={c.link} strokeWidth={2.6} />
           </Press>
-        ) : (
+        ) : fontScale >= 1.6 ? null : (
           <Press
             accessible={false}
             importantForAccessibility="no-hide-descendants"
