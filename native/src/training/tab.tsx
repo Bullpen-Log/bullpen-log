@@ -9,7 +9,7 @@ import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowD
 import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { CardAction, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
+import type { CardAction, ProgramRowCard, ProgramShelf, TrainingCard } from '@/lib/report/training-home-data';
 import { ThrowNoteCard } from '~/mechanics/parts';
 import type { TrainingPart } from '@/lib/training-part';
 import { rpc, RpcError } from '~/lib/rpc';
@@ -38,7 +38,7 @@ import { RecoveryNotice } from '~/workout/recovery-notice';
  * 그날 일정의 실제 값만(state · plan 칸, 옛 서버면 action · tone 으로 짐작). [시작]은 운동 화면(/workout)을 바로 밀고, 암케어 · 메카닉 따라 하기 ·
  * 각 앱의 전체 화면도 앱 화면이다. 지난날 트레이닝 기록은 기록 탭(날짜별)에서 본다 — 예전 날짜 띠 · 이번 주 한 줄은 걷었다.
  */
-type Loaded = { loadReport?: TrainingLoadReport | null; today: string; cards: TrainingCard[]; programs?: ProgramShelf | null };
+type Loaded = { loadReport?: TrainingLoadReport | null; today: string; cards: TrainingCard[]; programs?: ProgramShelf | null; program?: ProgramRowCard | null };
 let cached: Loaded | null = null;
 export const resetTrainingCache = () => {
   cached = null;
@@ -175,11 +175,17 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
 
       {/* 오늘 카드가 펼쳐지고 접힐 때 밑의 카드들이 같은 움직임으로 따라 내려간다(today-start CARD_MOVE) */}
       <Animated.View layout={CARD_MOVE} style={{ gap: SPACE.gap }}>
-      {armcare || mechanics ? (
-        /* 출시 전 베타로 잠긴 줄은 자물쇠 덮개(shell/locked.tsx LockCover) — 누르면 안내만 */
+      {armcare || mechanics || data?.program ? (
+        /* 출시 전 베타로 잠긴 줄은 자물쇠 덮개(shell/locked.tsx LockCover) — 누르면 안내만. 근력 프로그램 줄은 진행 중일 때만(2026-12-14) */
         <PartRows
           armcare={armcare}
           mechanics={mechanics}
+          program={data?.program ?? null}
+          onProgram={(p) =>
+            p.state === 'go' || p.state === 'active'
+              ? startWorkout({ kind: 'workout', program: true, resume: p.state === 'active' })
+              : router.push(`/training/program/${p.id}` as Href)
+          }
           lockArmcare={!canOpen('/training-armcare', release)}
           lockMechanics={!canOpen('/training-mechanics', release)}
           onOpen={openPart}

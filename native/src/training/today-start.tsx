@@ -377,6 +377,8 @@ function StartPanel({
     }
     const fields: [string, string][] = [
       ['mode', 'auto'],
+      /* 직접 만든 일정 — 근력 프로그램 차례인 날이면 그날 프로그램이 비킨다(프로그램은 트레이닝 탭 줄에서, 2026-12-14 김민) */
+      ['own', '1'],
       ...(minutes != null ? [['minutes', String(minutes)] as [string, string]] : []),
       ['sourceKind', SOURCE[def.key]],
       ['sourceFocus', pickedFocus ?? ''],

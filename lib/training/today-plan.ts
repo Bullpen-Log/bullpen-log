@@ -20,6 +20,7 @@ import {
   buildDailyPlan,
   isHalted,
   planBudgetOf,
+  readDailyPlan,
   type DailyPlan,
   type StrengthHistory,
 } from '@/lib/report/daily-plan';
@@ -326,6 +327,11 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    * 오늘 자료는 위에서 읽은 facts · 장 · 라이브러리를 그대로 넘긴다(loadTodayCore 를 다시 부르면 같은 것을 두 번 읽는다). 프로그램이 없는
    * 사람은 조회가 늘지 않고 일정도 P6 전과 같다.
    */
+  /*
+   * 직접 만든 일정(앱 트레이닝 탭 '오늘 뭐 할까요?' — own 칸, 2026-12-14 김민). 프로그램이 오늘 차례여도 그날은 비키고(중재 ownDaily) 매일 일정으로 짠다.
+   * 이미 직접 만든 일정을 다시 만들면(웹 · 상태 바뀜 띠) 그 뜻을 잇는다.
+   */
+  const ownDaily = PROGRAMS_ENABLED && programRow != null && (formData.get('own') === '1' || readDailyPlan(before?.plan)?.ownDaily === true);
   const programDay =
     PROGRAMS_ENABLED && programRow
       ? await buildProgramDay(
@@ -340,6 +346,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
             picked: { halted: painStateUnknown(rawFacts) },
             /* 오늘 고른 장비 — 프로그램 날도 오늘 쓸 수 있는 장비로 짠다(2026-10-16 점검 15번, 카드 · 운동 시작과 같은 값) */
             todaySetup: { availableEquipment },
+            savedPlan: ownDaily ? { ownDaily: true } : null,
           },
           programRow,
           user
@@ -533,6 +540,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
       const toSave: DailyPlan = {
         ...powerNamed(withAuto, auto && !programToday && intent.sourceKind === 'power'), fingerprint: fingerprintOf(facts),
         ...(programToday || !auto ? {} : intent),
+        ...(ownDaily && !programToday ? { ownDaily: true as const } : {}),
       };
       const saved = {
         availableEquipment,

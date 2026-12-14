@@ -45,8 +45,10 @@ import { RECORDS_MAX_DAYS, loadRecordsRange, type RecordItem } from '@/lib/recor
 import {
   armcareCardData,
   mechanicsCardData,
+  programRowData,
   programShelfData,
   workoutCardData,
+  type ProgramRowCard,
   type ProgramShelf,
   type TrainingCard,
 } from '@/lib/report/training-home-data';
@@ -332,6 +334,8 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
       week: TrainingWeekCounts;
       /** 프로그램 가로 카드(2026-10-29) — 보일 프로그램 · 진행 중 · 오늘 시작 가능. 실패해도 카드 셋은 보인다(null) */
       programs: ProgramShelf | null;
+      /** 근력 프로그램 줄(2026-12-14) — 진행 중일 때만. 옛 앱은 안 읽는다 */
+      program?: ProgramRowCard | null;
     }
   | { ok: false; error: string; to?: string }
 > {
@@ -350,7 +354,7 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
     }
   };
   const todayKey = toDateKey(now);
-  const [cards, strip, week, programs, report] = await Promise.all([
+  const [cards, strip, week, programs, program, report] = await Promise.all([
     Promise.all([
       safe('today', () => workoutCardData(user, now)),
       safe('armcare', () => armcareCardData(user, now)),
@@ -363,15 +367,28 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
       console.error('[앱 트레이닝] 프로그램 카드', err);
       return null;
     }),
+    programRowData(user).catch((err: unknown) => {
+      unstable_rethrow(err);
+      console.error('[앱 트레이닝] 프로그램 줄', err);
+      return null;
+    }),
     includeLoad === true ? prepareTrainingLoad(user, todayKey).catch((err: unknown) => {
       unstable_rethrow(err);
       console.error('[앱 트레이닝] 훈련 부하 조회 실패');
       return null;
     }) : null,
   ]);
+  /*
+   * 프로그램은 줄에서 시작한다(2026-12-14 김민) — 프로그램 차례인 날에도 오늘 카드는 '오늘 뭐 할까요?'(직접 만들면 그날 프로그램이 비킨다).
+   * 웹 트레이닝 홈은 그대로 프로그램 카드(같은 workoutCardData) — 앱만 여기서 바꾼다.
+   */
+  if (program?.state === 'go') {
+    const i = cards.findIndex((c) => c.app === 'today');
+    if (i >= 0) cards[i] = { app: 'today', status: '오늘 일정을 아직 안 만들었어요', tone: 'normal', action: null, state: 'none', why: null };
+  }
   const last = readTrainingPart((await cookies()).get(TRAINING_PART_COOKIE)?.value);
   if (last) cards.sort((a, b) => Number(b.app === last) - Number(a.app === last));
-  return { ok: true, today: todayKey, cards, strip, week, programs,
+  return { ok: true, today: todayKey, cards, strip, week, programs, program,
     ...(includeLoad === true ? { loadReport: report?.(cards.find(c => c.app === 'today')) ?? null } : {}) };
 }
 

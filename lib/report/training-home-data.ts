@@ -409,3 +409,49 @@ export async function programShelfData(user: HomeUser, today: Date): Promise<Pro
     canStart: !row && core.savedPlan == null,
   };
 }
+
+/**
+ * 앱 트레이닝 탭의 근력 프로그램 줄(2026-12-14 김민 — 프로그램을 오늘 카드에서 빼 암케어 · 메커니즘 줄에 한 줄로, 진행 중일 때만). 오늘 카드는 늘
+ * 매일 운동('오늘 뭐 할까요?')이고, 그날 프로그램 세션은 이 줄에서 시작한다. 판정은 오늘 카드 · 트레이닝 화면과 같은 길(buildProgramDay — 직접 만든
+ * 일정이 있으면 그날 프로그램이 비킨다).
+ * - go     오늘 할 차례 — 줄 단추가 프로그램 세션을 시작한다
+ * - active 오늘 프로그램 세션을 열었다(이어서 하기) · done 오늘 마쳤다
+ * - later  오늘은 직접 만든 운동을 해서 다음에(차례 그대로)
+ * - rest   오늘은 하는 날이 아니다(이틀 연달아 · 체크인 전 · 쉬는 날)
+ */
+export type ProgramRowCard = {
+  /** 프로그램 정의 id — 줄을 누르면 상세(/training/program/[id]) */
+  id: string;
+  name: string;
+  /** 링 칸 — 모두 세션 · 마친 세션 */
+  total: number;
+  completed: number;
+  state: 'go' | 'active' | 'done' | 'later' | 'rest';
+  /** 이름 밑 한 줄 */
+  note: string;
+};
+
+export async function programRowData(user: HomeUser): Promise<ProgramRowCard | null> {
+  if (!PROGRAMS_ENABLED) return null;
+  const [core, row] = await Promise.all([loadTodayCoreCached(user), activeProgram(user.id)]);
+  if (!row) return null;
+  const view = await buildProgramDay(core, row, user);
+  if (!view) return null;
+  const base = { id: view.plan.def.id, name: view.plan.def.name, total: view.plan.totalDays, completed: view.completed };
+  const session = `${view.day}번 세션`;
+  if (view.todayState === 'finished') return { ...base, state: 'done', note: '오늘 완료' };
+  if (view.todayState === 'active') return { ...base, state: 'active', note: `${session} 하는 중` };
+  /* 오늘 할 프로그램 운동이 있고 그날이 프로그램 차례다 — 오늘 카드 · 일정 만들기와 같은 판정(programTodayOf) */
+  if (programTodayOf(view) != null && core.savedPlan?.programFallback !== true) {
+    return { ...base, state: 'go', note: session };
+  }
+  if (view.arbitration.program?.yielded === 'choice' && core.savedPlan?.ownDaily) return { ...base, state: 'later', note: `${session}은 다음에` };
+  const kind = view.decision.kind;
+  const note =
+    kind === 'done'
+      ? '다 마쳤어요'
+      : kind === 'needCheckin'
+        ? '체크인하면 정해져요'
+        : `오늘은 쉬어요 · 다음 ${session}`;
+  return { ...base, state: 'rest', note };
+}

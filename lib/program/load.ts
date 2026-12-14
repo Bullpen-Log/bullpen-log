@@ -114,6 +114,8 @@ export type ProgramDayCore = Pick<
   picked: Pick<TodayCore['picked'], 'halted'>;
   /** 오늘 고른 장비(DailyTrainingSetup) — 없으면 가진 장비 그대로(2026-10-16 검토 15a). 안 넘기는 곳(training-setup.ts)은 예전과 같다 */
   todaySetup?: Pick<NonNullable<TodayCore['todaySetup']>, 'availableEquipment'> | null;
+  /** 오늘 저장한 일정 — 직접 만든 일정(ownDaily)이면 그날 프로그램이 비킨다(중재 ownDaily, 2026-12-14). 안 넘기면 모른다(예전과 같다) */
+  savedPlan?: { ownDaily?: true } | null;
 };
 
 /** 진행 중인 프로그램(한 사람 하나) */
@@ -670,6 +672,7 @@ export async function buildProgramDay(
     lastLowerKey: strengthDates.lower,
     typesToday,
     override: keyOf(row.overrideDate) === todayKey,
+    ownDaily: core.savedPlan?.ownDaily === true,
   });
 
   const { completed, skipped } = progressOf(row, plan);

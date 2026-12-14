@@ -1,13 +1,14 @@
 import { useId, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
-import type { TrainingCard } from '@/lib/report/training-home-data';
+import type { ProgramRowCard, TrainingCard } from '@/lib/report/training-home-data';
 import { ROUND_ICONS } from '@/lib/round-icons';
 import { RADIUS, usePalette, withAlpha } from '~/lib/ui';
 import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { Press } from '~/shell/press';
+import { KindIcon } from './today-start';
 
 /**
  * 트레이닝 탭 암케어 · 메커니즘 두 줄 카드(2026-12-08 김민 시안) — 줄마다 링(오늘 할 것의 칸 · 마친 수) 안에 그림과 이름, 하는 중 · 마침이면
@@ -142,12 +143,12 @@ export function partRowStacked(windowWidth: number, fontScale: number, rowWidth:
  * 내린 줄(stacked)에서는 줄 왼쪽 끝에 맞춘 넓은 단추(높이 ≥ 44), 글이 길면 줄을 바꾼다.
  */
 /* 단추는 운동 단추와 같은 하늘(2026-12-12 — 보라 · 초록 단추가 채도를 키웠다). 앱 색은 그림 칸에만 */
-function Pill({ kind, label, stacked, onPress }: { kind: Kind; label: string; stacked: boolean; onPress: () => void }) {
+function Pill({ name, label, stacked, onPress }: { name: string; label: string; stacked: boolean; onPress: () => void }) {
   const { top, bottom } = SKY;
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={`${TONE[kind].name} ${label}`}
+      accessibilityLabel={`${name} ${label}`}
       onPress={onPress}
       hitSlop={4}
       style={[stacked ? st.pillStacked : st.pill, { boxShadow: GLASS_SHADOW }]}
@@ -176,7 +177,64 @@ function Row({ kind, card, first, stacked, onOpen }: { kind: Kind; card: Trainin
           {note ? <Text style={[st.note, { color: done ? c.ok : TONE[kind].glyph[0] }]}>{note}</Text> : null}
         </View>
       </Press>
-      <Pill kind={kind} label={label} stacked={stacked} onPress={onOpen} />
+      <Pill name={TONE[kind].name} label={label} stacked={stacked} onPress={onOpen} />
+    </View>
+  );
+}
+
+/*
+ * 근력 프로그램 줄(2026-12-14 김민 — 프로그램을 오늘 카드에서 빼 이 카드에 한 줄로, 진행 중일 때만). 링 칸은 세션(마친 수), 그림은 아령.
+ * 단추: 오늘 차례면 '시작하기'(프로그램 세션), 하는 중이면 '이어서 하기', 그 밖은 '열기'(프로그램 상세).
+ */
+const PROGRAM_RING: [string, string] = ['#7dd3fc', SKY.bottom];
+export const programRowLabel = (p: ProgramRowCard) => (p.state === 'go' ? '시작하기' : p.state === 'active' ? '이어서 하기' : '열기');
+
+function ProgramRing({ total, done }: { total: number; done: number }) {
+  const c = usePalette();
+  const id = `p${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <View style={st.ringBox}>
+      <Svg width={54} height={54} viewBox="0 0 54 54" accessible={false} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={PROGRAM_RING[0]} />
+            <Stop offset="1" stopColor={PROGRAM_RING[1]} />
+          </LinearGradient>
+        </Defs>
+        {total <= 1 ? (
+          <Circle cx={C} cy={C} r={R} fill="none" stroke={done >= 1 ? `url(#${id})` : withAlpha(c.ink, 0.1)} strokeWidth={5} />
+        ) : (
+          Array.from({ length: total }, (_, i) => (
+            <Path key={i} d={arc(i, total)} fill="none" stroke={i < done ? `url(#${id})` : withAlpha(c.ink, 0.1)} strokeWidth={5} strokeLinecap="round" />
+          ))
+        )}
+      </Svg>
+      <KindIcon k="w" size={24} />
+    </View>
+  );
+}
+
+function ProgramRow({ program: p, stacked, onOpen }: { program: ProgramRowCard; stacked: boolean; onOpen: () => void }) {
+  const c = usePalette();
+  const label = programRowLabel(p);
+  const noteColor = p.state === 'done' ? c.ok : p.state === 'go' || p.state === 'active' ? c.link : c.muted;
+  return (
+    <View style={[st.row, stacked && st.rowStacked]}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`근력 프로그램 ${p.name}. ${p.note}. ${p.total}세션 중 ${p.completed}세션 마침`}
+        onPress={onOpen}
+        style={stacked ? st.bodyStacked : st.body}
+      >
+        <ProgramRing total={p.total} done={p.completed} />
+        <View style={st.text}>
+          <Text style={[st.name, { color: c.ink }]}>근력 프로그램</Text>
+          <Text style={[st.note, { color: noteColor }]}>
+            {p.name} · {p.note}
+          </Text>
+        </View>
+      </Press>
+      <Pill name={p.name} label={label} stacked={stacked} onPress={onOpen} />
     </View>
   );
 }
@@ -184,15 +242,20 @@ function Row({ kind, card, first, stacked, onOpen }: { kind: Kind; card: Trainin
 export function PartRows({
   armcare,
   mechanics,
+  program = null,
   lockArmcare,
   lockMechanics,
   onOpen,
+  onProgram,
 }: {
   armcare: TrainingCard | null;
   mechanics: TrainingCard | null;
+  /** 근력 프로그램 줄 — 진행 중일 때만(서버가 없으면 null) */
+  program?: ProgramRowCard | null;
   lockArmcare: boolean;
   lockMechanics: boolean;
   onOpen: (kind: Kind) => void;
+  onProgram?: (program: ProgramRowCard) => void;
 }) {
   const c = usePalette();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -209,14 +272,15 @@ export function PartRows({
     ] as const
   ).filter((r): r is readonly [Kind, TrainingCard, boolean] => r[1] != null);
   /* 두 줄은 같은 배치로 — 가장 긴 단추 글로 잰다 */
-  const longest = rows.map(([, card]) => rowState(card).label).reduce((a, b) => (b.length > a.length ? b : a), '');
+  const longest = [...rows.map(([, card]) => rowState(card).label), ...(program ? [programRowLabel(program)] : [])].reduce((a, b) => (b.length > a.length ? b : a), '');
   const stacked = partRowStacked(windowWidth, fontScale, rowWidth, longest);
   return (
     <View onLayout={onLayout} style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
       <HomeCardLight c={c} radius={RADIUS.card} leftEdge={false} />
+      {program ? <ProgramRow program={program} stacked={stacked} onOpen={() => onProgram?.(program)} /> : null}
       {rows.map(([kind, card, locked], i) => (
         <LockCover key={kind} locked={locked} label={TONE[kind].name} radius={0}>
-          <Row kind={kind} card={card} first={i === 0} stacked={stacked} onOpen={() => onOpen(kind)} />
+          <Row kind={kind} card={card} first={i === 0 && !program} stacked={stacked} onOpen={() => onOpen(kind)} />
         </LockCover>
       ))}
     </View>
@@ -231,6 +295,7 @@ const st = StyleSheet.create({
   body: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 13 },
   bodyStacked: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   text: { flex: 1, minWidth: 0, gap: 2 },
+  ringBox: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
   note: { fontSize: 13, fontWeight: '600' },
   pill: { minWidth: 96, minHeight: 40, paddingHorizontal: 10, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

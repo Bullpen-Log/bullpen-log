@@ -27364,6 +27364,18 @@ console.log(
           LOWER_BUDGET_TEXT.tomorrowProgram,
         ])
     );
+    const e2 = arb({ today: {} }, { prog: sl3, programDecision: 'go', ownDaily: true }).r;
+    const e3 = arb({ today: {} }, { prog: sl3, programDecision: 'go', ownDaily: true, override: true }).r;
+    scene(
+      "E2 오늘 일정을 직접 만듦(트레이닝 탭 '오늘 뭐 할까요?', 2026-12-14) + 판정 go → 그날 프로그램이 비킴 · '그래도 하기'면 프로그램",
+      e2,
+      e2.top === 'choice' &&
+        e2.program?.role === 'none' &&
+        e2.program.yielded === 'choice' &&
+        e2.daily.role === 'free' &&
+        e2.why[0] === PROGRAM_YIELD_TEXT.ownDaily &&
+        e3.program?.role === 'owns'
+    );
     const f = arb({ today: {} }, { prog: sl3, programDecision: 'otherMode' }).r;
     scene(
       'F 다른 운동을 먼저 시작함 → 프로그램 쉼(사용자 선택)',

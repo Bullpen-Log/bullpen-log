@@ -691,6 +691,7 @@ export type Deferred = {
 /** 프로그램을 오늘 쉬게 한 층의 글 — 쉬는 날(날 종류 규칙) · 사용자 선택 */
 export const PROGRAM_YIELD_TEXT: Partial<Record<DayRule, string>> & {
   chooseRecovery: string;
+  ownDaily: string;
   otherMode: string;
   programRest: string;
 } = {
@@ -698,6 +699,7 @@ export const PROGRAM_YIELD_TEXT: Partial<Record<DayRule, string>> & {
   outingToday: '오늘 등판이라 근력 프로그램을 쉬어요.',
   moderateSpike: '어제 던졌고 운동도 힘들어 오늘은 근력 프로그램을 쉬어요.',
   chooseRecovery: '오늘 회복을 골라 근력 프로그램은 쉬어요.',
+  ownDaily: '오늘은 직접 만든 운동을 해서 근력 프로그램은 다음에 해요.',
   otherMode: '오늘은 다른 운동을 먼저 시작해 근력 프로그램은 쉬어요.',
   programRest: '오늘은 근력 프로그램이 쉬는 날이에요.',
 };
@@ -822,6 +824,11 @@ export type ArbiterInput = {
   programDayDaily?: ProgramDayDaily;
   /** 만 나이(모르면 null — 성인으로 본다) — 성장기의 메카닉 통증 날은 못 펼친다(mechanics.anyway, 2판 P6 검토) */
   age?: number | null;
+  /**
+   * 오늘 일정을 직접 만들었다(앱 트레이닝 탭 '오늘 뭐 할까요?' — 저장한 일정의 ownDaily, 2026-12-14 김민). 프로그램은 오늘 카드 밖 줄로 옮겼고,
+   * 직접 만든 날은 그날 프로그램이 비킨다(차례는 그대로 — 다음 날 같은 세션). 회복을 고른 날과 같은 '선택' 층이다.
+   */
+  ownDaily?: boolean;
 };
 
 /** 체크인의 운동 종류 '회복' — lib/checkin.ts WORKOUT_KINDS 의 값(theme.ts 가 회복 데이로 읽는 그 값) */
@@ -913,7 +920,8 @@ export function arbitrate(input: ArbiterInput): Arbitration {
     } else if (!fromSession && program.role === 'owns') {
       const choseRecovery = state.body.preferredWorkout === RECOVERY_WORKOUT;
       /* 쉬라는 날(날 종류 회복)에 프로그램을 비키던 것은 2026-12-07 뺐다(김민: 근력 프로그램이 쉬라고 하지 않게) — 팔은 등판 보호 층이 아낀다 */
-      if (choseRecovery && !override) yieldProgram('choice', PROGRAM_YIELD_TEXT.chooseRecovery);
+      if (input.ownDaily && !override) yieldProgram('choice', PROGRAM_YIELD_TEXT.ownDaily);
+      else if (choseRecovery && !override) yieldProgram('choice', PROGRAM_YIELD_TEXT.chooseRecovery);
     } else if (program.roleWhy === 'otherMode') {
       say('choice', PROGRAM_YIELD_TEXT.otherMode);
       program = { ...program, yielded: 'choice' };
