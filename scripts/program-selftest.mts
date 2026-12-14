@@ -58,7 +58,7 @@ import {
   weekOfDay,
   ARM_DEFER_REASON,
   ARM_THROW_VARIANTS,
-  armDeferredVariant,
+  programProgress,
   CAUTION_TEXT,
   REST_TEXT,
   SUBSTITUTE_REASON,
@@ -221,8 +221,8 @@ check(
   const noOhp: string[] = [];
   for (const p of plans)
     for (let w = audienceOf(p.def) === 'basics' ? 2 : 1; w <= p.def.weeks; w++)
-      if (!weekDays(p, w).some((dp) => dp.items.some((x) => x.variant === 'ohp'))) noOhp.push(`${p.key} ${w}주`);
-  check('머리 위 밀기는 매주 한 번 넘게(기본기는 2주부터)', noOhp.length === 0, noOhp.slice(0, 4).join(' · '));
+      if (weekDays(p, w).some((dp) => dp.items.some((x) => x.variant === 'ohp')) !== (p.def.id !== 'ws4sb')) noOhp.push(`${p.key} ${w}주`);
+  check('머리 위 밀기는 스퍼트에서 제외, 그 외 매주 보조로(기본기는 2주부터)', noOhp.length === 0, noOhp.slice(0, 4).join(' · '));
   const unbalanced: string[] = [];
   for (const p of plans)
     for (let w = 1; w <= p.def.weeks; w++) {
@@ -360,10 +360,11 @@ check(
       0
     );
   check(
-    '웨스트사이드 파워: 날마다 파워 둘 넘게 · 점프 날 던지기 28개 · 점프 세트 3 → 3 → 4 → 2',
+    '웨스트사이드 파워: 날마다 파워 둘 넘게 · 점프 날 던지기 28개 · 점프 세트 3 → 3 → 3 → 2',
     [1, 2, 3].every((d) => power(d).length >= 2) &&
       [2, 5, 8, 11].every((d) => throwsOn(d) === 28) &&
-      [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join() === '3,3,4,2' &&
+      [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join() === '3,3,3,2' &&
+      [2, 5, 8, 11].map((d) => rxOf(ws, d, 'jump').sets.length).join() === '5,3,3,2' &&
       rxOf(ws, 3, 'plyoPush').sets.length === 3,
     [1, 4, 7, 10].map((d) => rxOf(ws, d, 'jump').sets.length).join()
   );
@@ -532,17 +533,36 @@ check(
   );
 }
 {
-  /* 사이클 올림 — 같은 추정 최대에서 앵커 · 다음 파도는 기준 무게가 하체 5kg · 상체 2.5kg 더 */
-  const kgs = (rx: ItemRx) => weighItem(rx, { equipment: ['바벨'] }, { adjusted: false, gapDays: null, history: [], tmKg: 100 }).kgs;
-  check(
-    '사이클 올림 — 리더 85% = 85kg, 앵커 85% = 89.25 → 90kg(하체 +5), 벤치는 +2.5',
-    kgs(rxOf(p531, 1, 'squat'))?.[2] === 85 &&
-      kgs(rxOf(p531, 13, 'squat'))?.[2] === 90 &&
-      tmStepKg({ slot: 'pushPull' }, 'barbell') === 2.5 &&
-      tmStepKg({ slot: 'bigLower' }, 'barbell') === 5 &&
-      tmStepKg({ slot: 'bigLower' }, 'none') === 0,
-    String(kgs(rxOf(p531, 13, 'squat')))
-  );
+  const enrollment = { id: 'current', programKey: '531', startKey: '2026-10-01' };
+  const row = (day: number, more: Partial<HistoryEntry> = {}): HistoryEntry => ({
+    ...enrollment, rowId: enrollment.id, day, variant: 'squat', date: '2026-10-10',
+    prescribedReps: 5, lastWeightKg: 100, lastReps: 5, reserve: null, rir: null,
+    mode: 'pct', hitReps: true, hitWeights: true, light: false, halfDone: true, adjusted: false, ...more,
+  });
+  const weigh = (rx: ItemRx, history: HistoryEntry[], programKey = '531') =>
+    weighItem(rx, { equipment: ['바벨'] }, { enrollment: { ...enrollment, programKey }, adjusted: false, gapDays: 2, history, tmKg: 100 });
+  const anchor = (h: HistoryEntry[]) => weigh(rxOf(p531, 13, 'squat'), h).kgs?.[2];
+  const failures: Partial<HistoryEntry>[] = [{ hitReps: false }, { hitWeights: false }, { light: true },
+    { adjusted: true }, { rowId: 'old' }, { rowId: undefined, date: '2025-01-01' }, { variant: 'push' }, { programKey: 'triphasic' }];
+  check('빌드업 — 해당 운동의 3주를 채운 경우에만 올림. 누락, 중복, 미달, 다른 등록 건은 제외',
+    anchor([]) === 85 && anchor([row(1), row(4), row(4)]) === 85 && anchor([row(1), row(4), row(7)]) === 90 &&
+    failures.every((bad) => anchor([row(1), row(4), row(7, bad)]) === 85) &&
+    tmStepKg({ slot: 'pushPull' }, 'barbell') === 2.5 && tmStepKg({ slot: 'bigLower' }, 'barbell') === 5 &&
+    tmStepKg({ slot: 'bigLower' }, 'none') === 0);
+  const wave = (...days: number[]) => {
+    const key = 'juggernaut-5s';
+    const r = weigh(rxOf(jug, 26, 'push'), days.map((d) => row(d, { variant: 'push', programKey: key })), key).suggestion?.reason;
+    return r?.code === 'pct' ? r.tmKg : null;
+  };
+  check('웨이브 — 벤치 두 주기 중 실제로 채운 주기만 2.5kg씩 올림',
+    wave(2, 5, 14, 17) === 100 && wave(2, 5, 14, 17, 20) === 102.5 && wave(2, 5, 8, 14, 17, 20) === 105);
+  const speed = (d: number, ...hs: HistoryEntry[]) => weigh(rxOf(TRI, d, 'squat'), hs, 'triphasic').suggestion?.kg;
+  const heavy = row(16, { programKey: 'triphasic', mode: 'reserve', prescribedReps: 3, lastReps: 3, rir: 4 });
+  const fast = { ...heavy, date: '2026-10-15', day: 19, prescribedReps: 2, lastReps: 2, lastWeightKg: 90 };
+  check('블라스트 — 속도 단계 100 → 90 → 90, 기록 없으면 숫자 없이, 낮은 무게도 단위만큼 낮춤',
+    speed(19, heavy) === 90 && speed(22, fast, heavy) === 90 && speed(22, fast) === 90 &&
+    speed(19) === null && speed(19, { ...heavy, rowId: 'old' }) === null && speed(19, { ...heavy, lastWeightKg: 10 }) === 7.5 &&
+    [10, 13, 16, 19].map((d) => rxOf(TRI, d, 'medball').sets.length).join() === '2,2,2,3');
 }
 
 /* ── 1-1) 스트렝스 파운데이션(2026-12-05 — 세션마다 정해 둔 운동, 한 단계씩 바벨까지) ─────────────────────────────── */
@@ -576,8 +596,9 @@ console.log('\n1-1) 스트렝스 파운데이션');
     prescriptionLine(rxOf(b, 12, 'squat'))
   );
   check(
-    '한 단계씩 — 스쿼트 고블렛 → 덤벨 프론트 → 바벨 백 → 박스 → 바벨 백, 힌지 덤벨 RDL → 바벨 RDL → 데드리프트(16세 전 바벨 RDL)',
-    eq([4, 6, 8, 10, 12].map((d) => rxOf(b, d, 'squat').pick?.[0]), ['고블렛 스쿼트', '덤벨 프론트 스쿼트', '바벨 백 스쿼트', '박스 스쿼트', '바벨 백 스쿼트']) &&
+    '한 단계씩 — 스쿼트 고블렛 → 덤벨 프론트 → 바벨 백 3번, 힌지 덤벨 RDL → 바벨 RDL → 데드리프트(16세 전 바벨 RDL)',
+    eq([4, 6, 8, 10, 12].map((d) => rxOf(b, d, 'squat').pick?.[0]), ['고블렛 스쿼트', '덤벨 프론트 스쿼트', '바벨 백 스쿼트', '바벨 백 스쿼트', '바벨 백 스쿼트']) &&
+      [8, 10, 12].every((d) => rxOf(b, d, 'push').pick?.[0] === '벤치 프레스') &&
       eq([5, 7, 9, 11].map((d) => rxOf(b, d, 'hinge').pick), [['덤벨 RDL'], ['바벨 RDL'], ['데드리프트', '바벨 RDL'], ['데드리프트', '바벨 RDL']])
   );
   {
@@ -585,8 +606,8 @@ console.log('\n1-1) 스트렝스 파운데이션');
     const cores = days.map((d) => d.items.find((x) => x.slot === 'core')?.pick?.[0]);
     const legs = days.flatMap((d) => d.items.filter((x) => x.variant === 'singleLeg').map((x) => x.pick?.[0]));
     check(
-      '당기기 12번 모두 다른 운동 · 한 다리 매번 다름 · 몸통은 연달아 같은 운동 없음',
-      new Set(pulls).size === 12 &&
+      '11회차 당기기는 체스트 서포티드 로우 복습 · 한 다리 매번 다름 · 몸통은 연달아 같은 운동 없음',
+      new Set(pulls).size === 11 && pulls[10] === '체스트 서포티드 덤벨 로우' &&
         new Set(legs).size === legs.length &&
         cores.every((c, i) => i === 0 || c !== cores[i - 1]),
       `${pulls.join(',')} | ${legs.join(',')}`
@@ -613,6 +634,10 @@ console.log('\n1-1) 스트렝스 파운데이션');
     '성장기는 3개 남기고',
     youthRx(rxOf(b, 4, 'squat')).reserve === 3 && prescriptionLine(youthRx(rxOf(b, 4, 'squat'))).includes('3개 남기고')
   );
+  check('첫 주 자세 연습도 성장기는 3개 남기고, 시간 운동은 초 단위로 표시',
+    prescriptionLine(youthRx(rxOf(b, 1, 'squat'))).includes('3개 남기고') &&
+    doseText(rxOf(b, 4, 'antiRotation'), 30) === '30초 × 2세트' &&
+    prescriptionLine(rxOf(b, 4, 'antiRotation'), { holdSeconds: 30, perSide: true }) === '2세트 × 30초 버티기 (좌우 각각)');
   check(
     '칸 성격 — 모두 세션마다 정해진 운동(고르지 않음)',
     usedVariants(b.def).every((v) => variantKindOf(b.def, v) === 'scheduled') && variantKindOf(b.def, 'ohp') === 'scheduled'
@@ -1103,8 +1128,8 @@ check(
   check('경기 다음 날도 진행(쉬는 날 없음, 2026-12-07)', d.kind === 'go', d.kind);
   const o = decideToday(TRI, sig({ gameToday: true, override: true }));
   check(
-    '경기 날 넘기면 진행 + 주의 1순위',
-    o.kind === 'go' && o.caution === 'gameOverride'
+    '경기 신호는 프로그램 안내도 바꾸지 않음',
+    eq(o, decideToday(TRI, sig({})))
   );
   const lowPain = decideToday(
     TRI,
@@ -1126,13 +1151,13 @@ check(
   );
   const load = decideToday(TRI, sig({ recovery: 'loadRisk' }));
   check(
-    '회복 데이(부하 위험) = 진행 + 주의만',
+    '투구 부하 위험은 프로그램과 독립',
     load.kind === 'go' &&
       Object.keys(load.adjust).length === 0 &&
-      load.caution === 'recovery'
+      load.caution == null
   );
   const lc = decideToday(TRI, sig({ loadCaution: true }));
-  check('부하 주의 = 파워 뺌', lc.kind === 'go' && lc.adjust.power?.kind === 'drop');
+  check('투구 부하 주의에도 파워 유지', lc.kind === 'go' && !lc.adjust.power);
   const sore = decideToday(TRI, sig({ soreMany: true }));
   check(
     '근육통 많이 = 큰 하체만 가볍게',
@@ -1148,10 +1173,10 @@ check(
   check('2주 불펜 날 = 항회전은 그대로', bp2.kind === 'go' && !bp2.adjust.core);
   const pain = decideToday(TRI, sig({ painSlots: ['singleLeg'], loadCaution: true }));
   check(
-    '부위 통증 칸 = 대체, 뺀 칸은 그대로 뺌',
+    '부위 통증 칸만 대체하고 파워 유지',
     pain.kind === 'go' &&
       pain.adjust.singleLeg?.kind === 'substitute' &&
-      pain.adjust.power?.kind === 'drop'
+      !pain.adjust.power
   );
   const gap = decideToday(TRI, sig({ lastProgramDate: '2026-09-30' }));
   check(
@@ -1163,7 +1188,7 @@ check(
 }
 /* 2026-11-17 바뀜 — 왜: 센 불펜이 등판 다음 날마다 붙게 돼(2026-11-16) 바꾼 까닭 · 모름 뒤로 갔다(program.ts pickCaution 주석) */
 check(
-  '주의 우선순위: 회복 > 모름 > 센 불펜 > 가볍게',
+  '주의 우선순위 — 회복 > 모름 > 가볍게',
   pickCaution(
     sig({ recovery: 'soreSevere', hardThrowRecent: true, uncertain: true }),
     false,
@@ -1174,7 +1199,7 @@ check(
       false,
       2
     ) === 'uncertain' &&
-    pickCaution(sig({ hardThrowRecent: true, soreMany: true }), false, 2) === 'hardThrow' &&
+    pickCaution(sig({ hardThrowRecent: true, soreMany: true }), false, 2) === 'lighter' &&
     pickCaution(sig({ uncertain: true, soreMany: true }), false, 2) === 'uncertain' &&
     pickCaution(sig({ sleepShort: true }), true, 20) === 'lighter'
 );
@@ -1473,103 +1498,19 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     same.slice(0, 3).join(' · ')
   );
 
-  /* (나) 팔을 다 쓴 날 — 변형 단위로 뺀다(점프는 남는다), 칸으로는 안 뺀다, 뺀 날만 주의 '팔 아낌' */
+  const pitchOnly: Partial<TodaySignals>[] = [
+    { gameToday: true, gameTomorrow: true, gameYesterday: true, bullpenToday: true },
+    { hardToday: true, hardThrowRecent: true, armSpent: true, armThrows: [...ARM_THROW_VARIANTS] },
+    { recovery: 'loadRisk', loadCaution: true }, { outingSoon: true }, { softOutingNear: true },
+  ];
   const bad: string[] = [];
-  let armDays = 0;
-  let both = 0;
-  let rot = 0;
-  for (const [k, p] of plans)
-    for (let d = 1; d <= p.totalDays; d++) {
-      const vs = variantsOf(p, d);
-      const want = ARM_THROW_VARIANTS.filter((v) => vs.includes(v));
-      const g = decideToday(p, sig({ nextDay: d, armSpent: true }));
-      const got = g.kind === 'go' ? (g.deferVariants ?? []) : null;
-      if (
-        g.kind !== 'go' ||
-        !eq([...(got ?? [])].sort(), [...want].sort()) ||
-        (got ?? []).includes('jump') ||
-        Object.keys(g.adjust).length > 0 ||
-        want.length > 0 !== (g.caution === 'armRest') ||
-        (want.length === 0) !== !('deferVariants' in g)
-      )
-        bad.push(`${k} ${d}일차`);
-      if (want.length > 0) armDays++;
-      if (vs.includes('medball') && vs.includes('jump')) both++;
-      if (vs.includes('rotationalThrow')) rot++;
+  for (const [key, p] of plans) {
+    for (let nextDay = 1; nextDay <= p.totalDays; nextDay++) {
+      const base = decideToday(p, sig({ nextDay }));
+      if (pitchOnly.some((o) => !eq(base, decideToday(p, sig({ nextDay, ...o }))))) bad.push(key + '/' + nextDay);
     }
-  check(
-    `4-3 (나) 팔을 다 쓴 날 — 모든 일차에서 메디신볼 · 회전 던지기만 그날 빼고(deferVariants) 같은 파워 칸의 점프는 남는다, 칸 조정(adjust)은 없다, 뺀 날만 주의 '팔 아낌'(팔 던지기 든 날 ${armDays} · 메디신볼과 점프가 같이 든 날 ${both} · 회전 던지기 든 날 ${rot})`,
-    bad.length === 0 && armDays > 0 && rot > 0,
-    bad.slice(0, 3).join(' · ')
-  );
-
-  /* (다) 고정 운동으로 가른 팔 던지기(armThrows) — 기본기의 메디신볼 칸에 맨몸 점프를 고정했으면 던지지 않으니 안 뺀다 */
-  const med = firstDay(
-    (vs) => vs.includes('medball') && !vs.includes('rotationalThrow')
-  );
-  if (med) {
-    const narrow = decideToday(
-      med.p,
-      sig({ nextDay: med.d, armSpent: true, armThrows: ['rotationalThrow'] })
-    );
-    const none = decideToday(
-      med.p,
-      sig({ nextDay: med.d, armSpent: true, armThrows: [] })
-    );
-    const wide = decideToday(med.p, sig({ nextDay: med.d, armSpent: true }));
-    check(
-      `4-3 (다) armThrows 를 주면 그것만 — ${med.k} ${med.d}일차(메디신볼 · 회전 던지기 없음): 회전 던지기만 던지는 고정이면 안 빼고 주의도 없음, 빈 목록도 같음, 안 주면 메디신볼을 짐작해 뺀다`,
-      narrow.kind === 'go' &&
-        !('deferVariants' in narrow) &&
-        narrow.caution !== 'armRest' &&
-        eq(narrow, none) &&
-        wide.kind === 'go' &&
-        eq(wide.deferVariants, ['medball']) &&
-        wide.caution === 'armRest'
-    );
-  } else check('4-3 (다) 메디신볼 든 날이 있다', false);
-
-  /* (라) 넘겨도 팔은 아낀다 — 쉬는 날은 쉬는 날 그대로, '그래도 오늘 할래요'면 하는 날인데 던지기는 빼고 주의는 '팔 아낌'이 앞선다 */
-  const noArm = firstDay((vs) => !vs.some((v) => ARM_THROW_VARIANTS.includes(v)));
-  if (med && noArm) {
-    const rest = decideToday(
-      med.p,
-      sig({ nextDay: med.d, gameToday: true, armSpent: true })
-    );
-    const over = decideToday(
-      med.p,
-      sig({ nextDay: med.d, gameToday: true, override: true, armSpent: true })
-    );
-    const overNoArm = decideToday(
-      noArm.p,
-      sig({ nextDay: noArm.d, gameToday: true, override: true, armSpent: true })
-    );
-    check(
-      `4-3 (라) 오늘 등판 + 팔 다 씀 → 하는 날(2026-12-07 쉬는 날 없앰)에 메디신볼만 빼고 주의 '팔 아낌', 넘긴 날도 같음, 팔 던지기 없는 날(${noArm.k} ${noArm.d}일차)을 넘기면 넘김 글`,
-      rest.kind === 'go' &&
-        eq(rest.deferVariants, ['medball']) &&
-        rest.caution === 'armRest' &&
-        over.kind === 'go' &&
-        eq(over.deferVariants, ['medball']) &&
-        over.caution === 'armRest' &&
-        overNoArm.kind === 'go' &&
-        !('deferVariants' in overNoArm) &&
-        overNoArm.caution === 'gameOverride'
-    );
-  } else check('4-3 (라) 팔 던지기 없는 날이 있다', false);
-  const rotDay = firstDay((vs) => vs.includes('rotationalThrow'));
-  if (rotDay) {
-    const bp = decideToday(
-      rotDay.p,
-      sig({ nextDay: rotDay.d, bullpenToday: true, armSpent: true })
-    );
-    check(
-      `4-3 (라) 불펜 + 팔 다 씀(${rotDay.k} ${rotDay.d}일차) — 불펜이라고 몸통 칸을 빼지는 않고(2026-10-18), 팔을 다 썼으니 회전 던지기는 뺄 변형에 든다`,
-      bp.kind === 'go' &&
-        !bp.adjust.core &&
-        (bp.deferVariants ?? []).includes('rotationalThrow')
-    );
-  } else check('4-3 (라) 회전 던지기 든 날이 있다', false);
+  }
+  check('모든 회차에서 투구량·강도·경기·등판 신호만으로는 판정과 안내가 바뀌지 않는다', !bad.length, bad.join());
 
   /* (마) 어제 하체 날 — 큰 하체는 빼지 않고 가볍게(주의 '어제 하체'), 넘기면 그대로, 큰 하체 없는 날은 아무것도 안 바뀐다 */
   const big = firstDay((vs) => vs.includes('squat') || vs.includes('hinge'));
@@ -1616,7 +1557,7 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     "4-3 (바) 오늘 세게 던진 날 → 하는 날(2026-12-07 쉬는 날 없앰), '회복' 고름 → 쉬는 날(사람이 고른 것 — 중재와 같은 날), 넘기면 하는 날 + 넘김 글",
     hard.kind === 'go' &&
       hardOver.kind === 'go' &&
-      hardOver.caution === 'gameOverride' &&
+      hardOver.caution == null &&
       rec.kind === 'rest' &&
       rec.reason === 'chooseRecovery' &&
       recOver.kind === 'go' &&
@@ -1641,7 +1582,7 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     wrongOrder.map(([o]) => `${JSON.stringify(o)} → ${kindOf(o)}`).join(' · ')
   );
 
-  /* (사) 주의 차례 — 팔 아낌 > 넘김 > 회복 데이 > 모름 > 등판 · 어제 하체 > 센 불펜 > 가볍게 > 오래 쉼 > 가벼운 주(2026-11-17) */
+  /* (사) 주의 차례 — 넘김 > 회복 데이 > 모름 > 어제 하체 > 가볍게 > 오래 쉼 > 가벼운 주(2026-11-17) */
   const cautionRows: [
     string,
     Partial<TodaySignals>,
@@ -1649,16 +1590,10 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     string | null,
   ][] = [
     [
-      '팔 아낌 > 넘김 · 회복',
-      { override: true, gameToday: true, recovery: 'loadRisk' },
+      '투구 신호만 있으면 쉰 기간 표시',
+      { override: true, gameToday: true, recovery: 'loadRisk', hardToday: true },
       { armRest: true },
-      'armRest',
-    ],
-    [
-      '넘김(오늘 세게 던짐)',
-      { override: true, hardToday: true, recovery: 'loadRisk' },
-      {},
-      'gameOverride',
+      'restGap',
     ],
     [
       '넘김(회복 고름)',
@@ -1685,8 +1620,8 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
       { lowerBudget: true },
       'lowerBudget',
     ],
-    ['등판 3일 안 > 센 불펜', { hardThrowRecent: true }, { outingSoon: true }, 'outingSoon'],
-    ['센 불펜(바꾼 것 없음)', { hardThrowRecent: true, soreMany: true }, {}, 'hardThrow'],
+    ['등판 신호 무시', { hardThrowRecent: true }, { outingSoon: true }, 'restGap'],
+    ['근육통 우선', { hardThrowRecent: true, soreMany: true }, {}, 'lighter'],
     ['모름 > 어제 하체', { uncertain: true }, { lowerBudget: true }, 'uncertain'],
     ['모름 > 센 불펜', { uncertain: true, hardThrowRecent: true }, { outingSoon: true }, 'uncertain'],
     [
@@ -1707,7 +1642,7 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
     ([, o, applied, want]) => pickCaution(sig(o), false, 20, applied) !== want
   );
   check(
-    `4-3 (사) 주의 차례 ${cautionRows.length}가지 — 팔 아낌 > 넘김 > 회복 데이 > 모름 > 등판 · 어제 하체 > 센 불펜 > 가볍게 > 오래 쉼(바뀐 것만 말한다)`,
+    `4-3 (사) 주의 차례 ${cautionRows.length}가지 — 넘김 > 회복 데이 > 모름 > 어제 하체 > 가볍게 > 오래 쉼(바뀐 것만 말한다)`,
     wrongCaution.length === 0,
     wrongCaution
       .map(([name, o, a]) => `${name}: ${pickCaution(sig(o), false, 20, a)}`)
@@ -1744,17 +1679,18 @@ console.log('\n4-3) 중재 신호(2판 P6-2)');
 }
 
 /* ── 5) 일차 넘기기 ─────────────────────────────── */
-/* 등판 다음 날은 던지는 변형만 뺀다 — 팔 보조는 오늘 팔을 다 쓴 날에만(검토 [11], 2026-11-17, lib/program/load.ts 가 부른다) */
-check(
-  '뺄 변형 — 등판 다음 날(팔 안 다 씀) 531 회전 던지기만 빼고 전완 · 삼두는 남김 / 오늘 팔 다 쓴 날(넘김)은 팔 보조도 뺌 · 던지는 칸이 없는 날은 남김',
-  armDeferredVariant('rotationalThrow', ['rotationalThrow'], false) &&
-    !armDeferredVariant('forearm', ['rotationalThrow'], false) &&
-    !armDeferredVariant('triceps', [], false) &&
-    armDeferredVariant('triceps', ['medball'], true) &&
-    armDeferredVariant('forearm', ['medball'], true) &&
-    !armDeferredVariant('triceps', [], true) &&
-    !armDeferredVariant('squat', ['medball'], true)
-);
+{
+  const ex = (variant: VariantKey, id: string, plannedSets: number, equipment: string[] = []) =>
+    ({ id, title: id, equipment, plannedSets, programSlot: { variant } });
+  const exercises = [ex('push', '교체 벤치', 2), ex('plyoPush', '플라이오', 2), ex('pull', '로우', 6), ex('medball', '던지기', 3, ['메디신볼'])];
+  const progress = (...ids: string[]) => programProgress(exercises, ids.map((exerciseId) => ({ exerciseId })));
+  const rows = Array(6).fill('로우');
+  check('보조 세트만으론 진행 불가, 필수 파워와 교체한 주운동은 각각 1세트, 던지기는 선택',
+    !progress(...rows).reached && !progress(...rows, '교체 벤치').reached &&
+    !progress(...rows, '플라이오').reached && progress(...rows, '교체 벤치', '플라이오').reached &&
+    progress(...rows, ...rows).logged === 6 && !progress('교체 벤치', '플라이오').reached &&
+    progress(...rows).planned === 10);
+}
 
 console.log('\n5) 일차 넘기기');
 const prog = { key: 'triphasic', day: 5, week: 2 };

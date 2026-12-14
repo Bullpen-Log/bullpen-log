@@ -1414,6 +1414,7 @@ async function swapWeigher(
       adjusted: from.programSlot?.adjusted === true,
       gapDays,
       history: history.get(to.id) ?? [],
+      enrollment: row ? { id: row.id, programKey: row.programKey, startKey: toDateKey(row.startedAt) } : undefined,
       tmKg: tms.get(to.id) ?? null,
       holdProgress,
     });

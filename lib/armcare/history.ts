@@ -1,4 +1,5 @@
 import 'server-only';
+import { nonProgramLogFilter } from '@/lib/armcare/today';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
@@ -10,24 +11,28 @@ export async function loadArmcareHistory(
   userId: string,
   todayKey: string
 ): Promise<ArmcareHistoryItem[]> {
-  const rows = await prisma.userExerciseLog.findMany({
-    where: {
-      userId,
-      completed: true,
-      date: { gte: dbDate(shiftDateKey(todayKey, -13)), lte: dbDate(todayKey) },
-      exercise: { category: '암케어' },
-    },
-    select: {
-      date: true,
-      setsDone: true,
-      repsDone: true,
-      holdSecondsDone: true,
-      exercise: { select: { title: true } },
-    },
-    orderBy: [{ date: 'desc' }, { exerciseId: 'asc' }],
-    take: 20,
-  });
-  return rows.map((r) => ({
+  const range = { gte: dbDate(shiftDateKey(todayKey, -13)), lte: dbDate(todayKey) };
+  const [keepLog, rows] = await Promise.all([
+    nonProgramLogFilter(prisma, userId, range.gte, range.lte),
+    prisma.userExerciseLog.findMany({
+      where: {
+        userId,
+        completed: true,
+        date: range,
+        exercise: { category: '암케어' },
+      },
+      select: {
+        date: true,
+        exerciseId: true,
+        setsDone: true,
+        repsDone: true,
+        holdSecondsDone: true,
+        exercise: { select: { title: true } },
+      },
+      orderBy: [{ date: 'desc' }, { exerciseId: 'asc' }],
+    }),
+  ]);
+  return rows.filter(keepLog).slice(0, 20).map((r) => ({
     on: keyOfDbDate(r.date),
     title: r.exercise.title,
     amount:

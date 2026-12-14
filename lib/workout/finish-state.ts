@@ -5,7 +5,7 @@
  *   none     — 프로그램 날이 아니다
  *   advanced — 이 세션으로 다음 세션으로 갔다
  *   done     — 마지막 세션까지 마쳐 프로그램이 끝났다
- *   below    — 처방 세트 절반(올림)을 못 채워 이 세션을 다시 한다 — 기록은 그대로 남는다
+ *   below    — 핵심 동작 또는 처방 세트 절반을 못 채워 이 세션을 다시 한다 — 기록은 그대로 남는다
  *   pending  — 기준은 넘었는데 아직 일차가 안 넘어갔다(뒤처리 실패 · 아직 안 함) — 다시 확인하면 넘어간다
  *   unknown  — 회차 줄이 없거나(그만둠 · 지운 프로그램) 맞지 않아 확인할 수 없다
  * 강도 · 메모:
@@ -59,6 +59,7 @@ export function programStateOf(x: {
   planned: number;
   logged: number;
   needed: number;
+  missing?: readonly string[];
   row: { nextDay: number; status: string } | null;
   sessionStatus: string;
 }): ProgramOutcome {
@@ -71,7 +72,7 @@ export function programStateOf(x: {
     needed: x.needed,
     name: x.name,
   };
-  const met = x.planned > 0 && x.logged >= x.needed;
+  const met = x.planned > 0 && x.logged >= x.needed && !x.missing?.length;
   /* 기준 미달은 회차 줄과 상관없이 먼저 — 건너뛰기로 nextDay 가 넘어가도 이 판으로 간 것은 아니다 */
   if (!met) return { ...base, state: 'below' };
   if (!x.row) return { ...base, state: 'unknown' };

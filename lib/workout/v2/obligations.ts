@@ -1,10 +1,10 @@
-import { setsNeeded } from '@/lib/program/program';
+import { isKeyProgramVariant, setsNeeded } from '@/lib/program/program';
 import type { PlanV2, ProgramObligations } from '@/lib/workout/v2/plan-v2';
 
 /**
  * EX-RX01 R2A — 프로그램 일차 넘기기의 원래 의무 세기(순수).
  *
- * 지금 정책 그대로: 원래 필수 처방 세트 합의 절반(setsNeeded)만큼 남기면 넘긴다. 바꾸는 것은 분모 · 세는 법뿐이다.
+ * 원래 필수 세트의 절반과 각 핵심 운동 한 세트를 모두 채운다.
  * - 분모 = 얼린 원래 의무(필수 자리의 처방 세트 열쇠 수). 운동을 빼거나 바꾸거나 목표를 줄여도 줄지 않는다.
  * - 원래 열쇠 하나는 남긴 세트 하나로만 채워진다(같은 의무를 두 번 세지 않는다). 더 한 세트 · 선택 운동 · 연결 안 된 코치 세트는 안 늘린다.
  * - 교체로 이어받은 자리의 세트는 원래 자리의 남은 열쇠를 차례로 채운다.
@@ -61,8 +61,12 @@ export function countObligations(ledger: ProgramObligations, v2: PlanV2, facts: 
     const free = slot.setKeys.find((k) => !filled.has(k));
     if (free) filled.add(free);
   }
+  const keysMet = required.every((slot) =>
+    !slot.setKeys.length || !isKeyProgramVariant(slot.slotKey.split(':').pop() ?? '') ||
+    slot.setKeys.some((key) => filled.has(key))
+  );
   const filledKeys = [...filled];
-  return { total, needed, filled: filledKeys.length, filledKeys, meets: total > 0 && filledKeys.length >= needed };
+  return { total, needed, filled: filledKeys.length, filledKeys, meets: keysMet && total > 0 && filledKeys.length >= needed };
 }
 
 /** 프로그램 효과의 열쇠 — 한 회차의 한 일차에 결정은 하나(넘김 · 건너뜀 · 보류) */

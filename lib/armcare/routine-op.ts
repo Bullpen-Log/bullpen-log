@@ -8,7 +8,7 @@ import { armcareGear, missingGear } from '@/lib/armcare/gear';
 import { appNow } from '@/lib/clock';
 import { LOOKBACK_DAYS } from '@/lib/report/gather';
 import { withJosa } from '@/lib/korean';
-import { loadArmcareToday, type UserForArmcare } from '@/lib/armcare/today';
+import { loadArmcareToday, nonProgramLogFilter, type UserForArmcare } from '@/lib/armcare/today';
 import {
   ARMCARE_KIND_TEXT,
   ARMCARE_OFF_TEXT,
@@ -31,7 +31,8 @@ const CHANGED = { error: '오늘 기록이나 루틴이 바뀌었어요. 단계�
 async function generationInputs(db: Prisma.TransactionClient, userId: string, date: Date) {
   const day = keyOfDbDate(date);
   const recent = { userId, date: { gte: dbDate(shiftDateKey(day, -LOOKBACK_DAYS)), lte: date } };
-  return JSON.stringify(await Promise.all([
+  const since = dbDate(shiftDateKey(day, -7));
+  const [checks, pitches, setup, logs, keepLog] = await Promise.all([
     db.dailyCheckin.findMany({
       where: recent, orderBy: { date: 'asc' },
       select: { id: true, updatedAt: true, condition: true, shoulder: true, elbow: true, wrist: true, armFatigue: true, soreness: true },
@@ -44,11 +45,13 @@ async function generationInputs(db: Prisma.TransactionClient, userId: string, da
       where: { userId_date: { userId, date } }, select: { preferredWorkout: true },
     }),
     db.userExerciseLog.findMany({
-      where: { userId, completed: true, date: { gte: dbDate(shiftDateKey(day, -7)), lte: date } },
+      where: { userId, completed: true, date: { gte: since, lte: date } },
       orderBy: [{ date: 'asc' }, { exerciseId: 'asc' }],
       select: { date: true, exerciseId: true, setsDone: true, repsDone: true, holdSecondsDone: true, weightKg: true },
     }),
-  ]));
+    nonProgramLogFilter(db, userId, since, date),
+  ]);
+  return JSON.stringify([checks, pitches, setup, logs.filter(keepLog)]);
 }
 
 function saveOp(

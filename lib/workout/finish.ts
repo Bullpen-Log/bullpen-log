@@ -7,9 +7,8 @@ import { readFrozenPlan } from '@/lib/workout/session-plan';
 import { advanceProgramDay } from '@/lib/program/advance';
 import {
   dayLabel,
-  isOptionalProgramExercise,
+  programProgress,
   parseProgram,
-  setsNeeded,
   type SessionProgramTag,
 } from '@/lib/program/program';
 import {
@@ -71,12 +70,10 @@ async function programRowOf(userId: string, tag: SessionProgramTag, statuses: st
 
 /** 처방 세트 · 남긴 세트 — lib/program/advance.ts 와 같은 셈(선택 운동은 안 센다) */
 async function programCounts(sessionId: string, plan: NonNullable<ReturnType<typeof readFrozenPlan>>) {
-  const slotted = plan.exercises.filter((e) => e.programSlot && !isOptionalProgramExercise(e));
-  const planned = slotted.reduce((n, e) => n + (e.plannedSets ?? 0), 0);
-  const logged = await prisma.userExerciseSet.count({
-    where: { sessionId, exerciseId: { in: slotted.map((e) => e.id) } },
+  const sets = await prisma.userExerciseSet.findMany({
+    where: { sessionId }, select: { exerciseId: true },
   });
-  return { planned, logged, needed: setsNeeded(planned) };
+  return programProgress(plan.exercises, sets);
 }
 
 export async function programOutcomeOf(session: SessionRow): Promise<ProgramOutcome> {

@@ -65,6 +65,11 @@ export const UNIT_LB: Record<Exclude<WeightKind, 'none'>, number> = {
 };
 
 export type HistoryEntry = {
+  /** 실제 수행한 프로그램과 회차. 기록 비교와 주기별 증량에서 다른 회차와 섞지 않는다. */
+  programKey?: string;
+  rowId?: string;
+  day?: number;
+  variant?: VariantKey;
   /** 'YYYY-MM-DD' */
   date: string;
   /** 그날 처방 횟수 · 목표 여유 */
@@ -83,6 +88,8 @@ export type HistoryEntry = {
   rir: number | null;
   /** 처방 세트 모두 처방 횟수를 채웠는가 */
   hitReps: boolean;
+  /** 기준 무게를 올리려면 각 세트의 무게도 기록하고, 제시된 목표를 채워야 한다. */
+  hitWeights?: boolean;
   /** 그날 무게 방식(2026-10-07 앞에 찍은 판은 없다) — 스트롱리프트 올리기는 스트롱리프트 기록에서만 */
   mode?: WeightMode | null;
 };
@@ -127,7 +134,8 @@ export type WeightReason =
   | { code: 'transfer'; prevKg: number; prevReps: number; reps: number }
   | { code: 'linearUp'; prevKg: number; step: number }
   | { code: 'linearDeload'; prevKg: number }
-  | { code: 'pct'; tmKg: number };
+  | { code: 'speed' }
+  | { code: 'pct'; tmKg: number; heldCycle?: boolean };
 
 export type WeightNote = 'cap' | 'gap10' | 'gap15' | 'light' | 'adjusted';
 
@@ -439,6 +447,8 @@ export function historyEntry(
     lastWeightKg: ref.weightKg,
     lastReps: ref.reps,
     rir: ref.rir,
+    hitWeights: working.length >= planned && working.every((x, i) =>
+      x.weightKg != null && x.weightKg > 0 && x.weightKg >= (targets?.[i]?.kg ?? 0)),
     hitReps:
       working.length >= planned &&
       working.every((x, i) => (x.reps ?? 0) >= (targets?.[i]?.reps ?? plannedReps)),
@@ -455,6 +465,41 @@ export function linearStep(variant: VariantKey, kind: WeightKind): number {
 /** 스트롱리프트 첫 회 — '5회를 3개 남기고 들 수 있는 무게' */
 const LINEAR_FIRST_RESERVE = 3;
 
+type Enrollment = { id: string; programKey: string; startKey: string };
+
+/** 같은 등록 건의 같은 운동 기록만 사용한다. 옛 판에는 등록 번호가 없어 시작일로 구분한다. */
+function inEnrollment(h: HistoryEntry, rx: ItemRx, enrollment: Enrollment) {
+  return h.programKey === enrollment.programKey && h.variant === rx.variant &&
+    (h.rowId ? h.rowId === enrollment.id : h.date >= enrollment.startKey);
+}
+
+/** 빌드업과 웨이브 모두 주 3회, 3주 훈련 후 1주 가볍게. 날짜나 재시도 횟수로 증량하지 않는다. */
+function completedCycles(rx: ItemRx, history: readonly HistoryEntry[], enrollment?: Enrollment) {
+  if (!enrollment || !rx.tmCycle) return 0;
+  const offset = rx.variant === 'squat' ? 1 : rx.variant === 'push' ? 2 : 3;
+  const met = new Set(history.filter((h) => inEnrollment(h, rx, enrollment) && h.mode === 'pct' &&
+    isNormal(h) && h.hitReps && h.hitWeights).map((h) => h.day));
+  let count = 0;
+  for (let cycle = 0; cycle < rx.tmCycle; cycle++) {
+    if ([0, 3, 6].every((day) => met.has(12 * cycle + offset + day))) count++;
+  }
+  return count;
+}
+
+/** 블라스트 속도 단계는 직전 3회 운동보다 약 10% 낮게. 8주차에 다시 깎거나 올리지 않는다. */
+function speedWeight(s: WeightSuggestion, kind: WeightKind, history: readonly HistoryEntry[]): WeightSuggestion {
+  if (s.kg == null || kind === 'none') return s;
+  const records = history.filter(isNormal).sort((a, b) => b.date.localeCompare(a.date));
+  const base = records.find((h) => h.prescribedReps === 3)?.lastWeightKg;
+  const last = records.find((h) => h.prescribedReps === 2)?.lastWeightKg;
+  const unit = UNIT_KG[kind];
+  const cap = base == null ? Infinity : Math.min(roundToUnit(base * 0.9, kind), Math.ceil(base / unit - 1) * unit);
+  const kg = Math.min(s.kg, cap, last ?? Infinity);
+  if (kg < unit) return { kg: null, reason: { code: 'first', reserve: 4 }, notes: [] };
+  if (kg === s.kg && s.reason.code !== 'raise' && s.reason.code !== 'transfer') return s;
+  return { kg, reason: { code: 'speed' }, notes: s.notes.filter((note) => note !== 'cap') };
+}
+
 /**
  * 처방 하나의 무게 — 카드 · 운동 시작 · 운동 중 [교체]가 같이 쓴다(U1.4).
  * pct 는 세트마다(kgs), linear · reserve 는 한 무게(모든 세트), none 은 없음.
@@ -467,6 +512,7 @@ export function weighItem(
     gapDays: number | null;
     history: readonly HistoryEntry[];
     tmKg: number | null;
+    enrollment?: Enrollment;
     /** 올림 멈춤의 까닭(⑧) — reserve · linear 만 읽는다(% 방식은 올림이 따로 없다) */
     holdProgress?: string;
   }
@@ -474,17 +520,24 @@ export function weighItem(
   const kind = weightKindOf(ex.equipment);
   if (rx.mode === 'none') return { suggestion: null, kgs: null };
   if (rx.mode === 'pct') {
+    const cycles = completedCycles(rx, ctx.history, ctx.enrollment);
     const r = pctWeights({
       kind,
-      tmKg: ctx.tmKg == null ? null : ctx.tmKg + rx.tmCycle * tmStepKg(rx, kind),
+      tmKg: ctx.tmKg == null ? null : ctx.tmKg + cycles * tmStepKg(rx, kind),
       sets: rx.sets,
       adjusted: ctx.adjusted,
       gapDays: ctx.gapDays,
     });
+    if (cycles < rx.tmCycle && r.suggestion.reason.code === 'pct') r.suggestion.reason.heldCycle = true;
     return { suggestion: r.suggestion, kgs: r.kgs };
   }
   const linear = rx.mode === 'linear';
-  const suggestion = suggestWeight({
+  const speed = rx.tempo === 'fast' && rx.reps === 2;
+  const enrollment = ctx.enrollment;
+  const history = speed && enrollment
+    ? ctx.history.filter((h) => inEnrollment(h, rx, enrollment) && (h.day ?? 0) >= 13)
+    : ctx.history;
+  let suggestion = suggestWeight({
     kind,
     bigLower: rx.slot === 'bigLower',
     reps: rx.reps,
@@ -492,10 +545,11 @@ export function weighItem(
     light: rx.light,
     adjusted: ctx.adjusted,
     gapDays: ctx.gapDays,
-    history: ctx.history,
+    history,
     ...(linear ? { linearStep: linearStep(rx.variant, kind) } : {}),
     ...(ctx.holdProgress ? { holdProgress: ctx.holdProgress } : {}),
   });
+  if (speed && suggestion) suggestion = speedWeight(suggestion, kind, history);
   /* 최고 세트 뒤 백오프(SetRx.pct = 본 세트 무게의 비율) — 세트마다 무게 */
   const kg = suggestion?.kg ?? null;
   const kgs =
@@ -562,8 +616,12 @@ export function reasonText(s: WeightSuggestion): string {
     case 'linearDeload':
       main = `${kgText(r.prevKg)}를 세 번 연속 다 못 채웠어요. 10% 낮췄어요.`;
       break;
+    case 'speed':
+      main = '빠르게 들 수 있도록 무게를 낮춰 잡고 속도 단계에서는 더 올리지 않아요.';
+      break;
     case 'pct':
-      main = `기준 무게 ${kgText(r.tmKg)}(추정 최대의 90%)에 그날 %를 곱했어요. 기준 무게는 사이클이 바뀔 때만 올라가요.`;
+      main = `기준 무게 ${kgText(r.tmKg)}에 오늘의 비율을 곱했어요.`;
+      if (r.heldCycle) main += ' 3주간 이 운동의 세트와 목표 횟수, 무게를 모두 채운 주기만 반영했어요.';
       break;
   }
   const extra: string[] = [];
@@ -582,6 +640,8 @@ export function weightTag(s: WeightSuggestion): string | null {
   if (s.notes.includes('light')) return '가벼운 주';
   if (s.notes.includes('gap15') || s.notes.includes('gap10')) return '오래 쉼';
   /* 내려간 숫자는 아니지만 올릴 때 멈춘 것이라 알린다(⑧) — 왜 안 올랐는지 줄에서 바로 보이게 */
+  if (s.reason.code === 'speed') return '속도 훈련';
+  if (s.reason.code === 'pct' && s.reason.heldCycle) return '증량 보류';
   if (s.reason.code === 'held') return '올림 멈춤';
   if (s.reason.code === 'missTwice') return '−5%';
   if (s.reason.code === 'linearDeload') return '−10%';

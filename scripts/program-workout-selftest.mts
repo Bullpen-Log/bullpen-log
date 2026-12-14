@@ -8,6 +8,8 @@
  *   4. 앱 화면의 경계(소스 모양) — 준비 · 상세는 쓰지 않음, 강도 슬라이더 초기 null, 값 검사가 대기열보다 먼저, 세트를 한 세트로 합치지 않음
  */
 import { readFileSync } from 'node:fs';
+import { adoptPlan } from '../lib/workout/v2/plan-v2.ts';
+import { countObligations } from '../lib/workout/v2/obligations.ts';
 import { finishNoteOf, noteStateOf, programStateOf } from '../lib/workout/finish-state.ts';
 import {
   ACCESSORY_KEYS,
@@ -15,6 +17,7 @@ import {
   ROTATING_VARIANTS,
   isScheduledOnly,
   programOutline,
+  programProgress,
   readSessionProgram,
   usedVariants,
   variantKindOf,
@@ -39,6 +42,30 @@ console.log('[1] 종료 뒤 결과 — 기준 미달과 처리 실패를 가른�
   const base = { day: 3, totalDays: 12, label: '3번 세션 · A 날', nextLabel: '4번 세션 · B 날', name: '5/3/1', planned: 11, needed: 6 };
   const st = (logged: number, row: { nextDay: number; status: string } | null, sessionStatus = 'FINISHED') =>
     programStateOf({ ...base, logged, row, sessionStatus }).state;
+  check('필수 세트를 채워도 빠진 주운동이 있으면 기준 미달',
+    programStateOf({ ...base, logged: 7, missing: ['스쿼트'], row: { nextDay: 3, status: 'active' }, sessionStatus: 'FINISHED' }).state === 'below');
+  const exercises = [
+    { id: 'a', title: '스쿼트', equipment: ['바벨'], programSlot: { slot: 'bigLower', variant: 'squat' }, plannedSets: 2 },
+    { id: 'b', title: '점프', equipment: [], programSlot: { slot: 'power', variant: 'jump' }, plannedSets: 2 },
+    { id: 'c', title: '당기기', equipment: ['덤벨'], programSlot: { slot: 'pushPull', variant: 'pull' }, plannedSets: 6 },
+    { id: 'd', title: '던지기', equipment: ['메디신볼'], programSlot: { slot: 'power', variant: 'medball' }, plannedSets: 3 },
+  ] as const;
+  const { v2 } = adoptPlan({ exercises, program: { key: 'triphasic', day: 1, week: 1 } },
+    { provenance: 'captured_at_start', now: '2026-12-14T00:00:00Z' });
+  const ledger = v2.obligations!;
+  const sameProgress = (ids: string, ok: boolean) => {
+    const facts = [...ids].map((exerciseId) => ({
+      exerciseId, entryId: ledger.slots.find((slot) => slot.exerciseId === exerciseId)!.entryId,
+      countsForObligation: true, plannedSetKey: null,
+    }));
+    const legacy = programProgress(exercises, facts);
+    const v2Result = countObligations(ledger, v2, facts);
+    return legacy.reached === ok && v2Result.meets === ok && legacy.logged === v2Result.filled &&
+      legacy.planned === 10 && v2Result.total === 10;
+  };
+  check('두 저장 방식 모두 핵심 동작, 절반, 운동별 세트 상한, 선택 운동을 동일하게 계산',
+    sameProgress('ccccccdd', false) && sameProgress('acccccc', false) && sameProgress('bcccccc', false) &&
+    sameProgress('abccddd', false) && sameProgress('abccc', true) && sameProgress('aaaab', false));
   check('기준 미달(5/11, 필요 6) → below — 회차 줄과 상관없이', st(5, { nextDay: 3, status: 'active' }) === 'below');
   check('기준 미달인데 건너뛰기로 nextDay 가 넘어가도 below', st(5, { nextDay: 4, status: 'active' }) === 'below');
   check('기준 충족 + 일차 넘어감 → advanced', st(6, { nextDay: 4, status: 'active' }) === 'advanced');
@@ -183,7 +210,7 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   /* 2026-12-08 고장 1 — % 방식은 칸을 비워 다음 세트 목표가 흐린 글로 보이게(그대로 두면 1세트 무게가 2 · 3세트에 저장됐다) */
   check('세트 — % 방식은 남긴 뒤 칸을 비운다', /if \(ex\.setTargets != null\) \{\s*setWeight\(''\);\s*setCount\(''\);/.test(save));
   check('세트 — 운동마다 안 남긴 입력을 따로 둔다', /drafts\.current\.set\(ex\.id/.test(run) && /drafts\.current\.get\(target\.id\)/.test(run));
-  check('바로 마치기 — 세트 없음 · 보류 · 폰 저장 실패는 창으로', /sets\.length === 0 \|\| persistFailed \|\| pending\.some\(\(p\) => !!p\.held\)\) return showFinishSheet/.test(run));
+  check('바로 마치기 — 세트 없음 · 보류 · 폰 저장 실패는 창으로', /sets\.length === 0 \|\| persistFailed \|\| pending\.some\(\(p\) => !!p\.held\) \|\| unanswered\.length > 0 \|\| programFinish\?\.hint\)\s*return showFinishSheet/.test(run));
   /* 2026-12-08 고장 6 — 가는 중인 세트는 기다렸다 저절로 마친다(창을 닫으면 그만) */
   check('바로 마치기 — 가는 중이면 다 간 뒤 저절로 마친다', /autoFinish\.current = true;/.test(run) && /if \(!autoFinish\.current \|\| phase !== 'idle' \|\| pending\.length > 0\) return;/.test(run));
   check('종료 — 답을 못 받으면 판 상태부터(finishStatus)', /'workout\.finishStatus'/.test(run) && /setPhase\('unknown'\);\s*void checkFinish\(\);/.test(run));

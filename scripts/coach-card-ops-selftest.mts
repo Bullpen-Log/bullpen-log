@@ -547,6 +547,26 @@ if (run('armcare')) {
   check(!(await loadArmcarePlay(u, 'today', today)).ok && 'error' in await build('recovery'), '새 통증은 재생과 생성 모두 중단');
   const none = await seedUser({ checkin: false });
   check('error' in await prepareArmcareRoutine(none, { choice: 'light', equipment: gear }), '체크인 없는 날 생성 차단');
+  {
+    // 같은 날에도 프로그램 세트와 별도 체크를 분리한다. 운동 배정만으로는 제외하지 않는다.
+    const member = await seedUser();
+    const key = { userId: member.id, date: dbDate(today) };
+    const { loadArmcareHistory } = await import('@/lib/armcare/history');
+    const exercises = [priorExercise, slow.id].map((id) => ({ id, programSlot: { variant: 'scap' } }));
+    const session = await raw.trainingSession.create({ data: {
+      ...key, themeKey: 'upper', status: 'FINISHED',
+      plan: { themeKey: 'upper', exercises, program: { key: '531', day: 2, week: 1 } },
+    } });
+    await raw.userExerciseSet.create({ data: { ...key, sessionId: session.id, exerciseId: priorExercise, setNo: 1 } });
+    await raw.userExerciseLog.createMany({ data: exercises.map(({ id }) => ({
+      ...key, exerciseId: id, completed: true, setsDone: 1,
+    })) });
+    const isolated = await loadArmcareToday(member, appNow());
+    const history = await loadArmcareHistory(member.id, today);
+    check(!isolated.doneToday.has(priorExercise) && !isolated.lastDone.has(priorExercise) &&
+      !isolated.setsToday.has(priorExercise) && isolated.doneToday.has(slow.id) &&
+      history.length === 1 && history[0].title === slow.title, '프로그램 세트는 암케어 이력과 부하에서 제외하고 별도 운동은 보존');
+  }
 }
 
 /* ─── 근력 프로그램 ─── */

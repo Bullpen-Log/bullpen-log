@@ -5,7 +5,8 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
-  RECOMMENDED_EQUIPMENT,
+  PROGRAM_ADVANCE_NOTE,
+  PROGRAM_EQUIPMENT_NOTE,
   isScheduledOnly,
   programChoiceList,
   programDef,
@@ -75,7 +76,7 @@ export default function ProgramDetailScreen() {
   const perWeeks = def?.perWeek ?? [];
   /* 하는 중이면 그 주당 횟수, 아니면 3번(되는 프로그램만) */
   const perWeek: PerWeek = perWeekPick ?? (isThis && card && (card.perWeek === 2 || card.perWeek === 3) ? card.perWeek : perWeeks.includes(3) ? 3 : 2);
-  const outline = def ? programOutline(def, perWeek) : null;
+  const outline = def ? programOutline(def, perWeek, data?.programHolds) : null;
 
   /* 숨김 · 옛 프로그램 — 새로 보이지 않는다. 하는 중인 사람에게만 짧은 안내 */
   if (!choice || !def || !outline) {
@@ -187,7 +188,6 @@ export default function ProgramDetailScreen() {
   const dayRow = wk.days[Math.min(sel, wk.days.length - 1)];
   /* 정해 둔 운동만 하는 프로그램은 박스를 안 쓰고, 메디신볼은 던지기 칸(선택)이 있을 때만(스퍼트) */
   const throws = outline.weekRows.some((w) => w.days.some((d) => d.items.some((it) => it.optionalSlot)));
-  const recommended = isScheduledOnly(def, perWeek) ? (throws ? ['메디신볼'] : []) : RECOMMENDED_EQUIPMENT.filter((e) => !choice.required.includes(e));
   const lead = def.intro ?? [choice.summary, choice.how].filter(Boolean).join(' ');
   /* 좌우 각각 하는 운동 — 카드 목록과 같게(서버가 정해 둔 운동 이름만 보낸다) */
   const perSide = new Set(data?.perSideTitles ?? []);
@@ -348,7 +348,7 @@ export default function ProgramDetailScreen() {
         </View>
 
         <View style={[st.gear, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>필요한 장비</Text>
+          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '600' }]}>사용하는 장비</Text>
           {choice.required.length > 0 ? (
             <View style={st.gearWrap}>
               {choice.required.map((e) => (
@@ -362,16 +362,19 @@ export default function ProgramDetailScreen() {
           ) : (
             <Text style={[TYPE.body, { color: c.ink }]}>맨몸으로 할 수 있어요</Text>
           )}
-          {choice.audience !== 'basics' && recommended.length > 0 ? <Text style={[TYPE.sub, { color: c.muted }]}>있으면 좋아요 · {recommended.join(' · ')}</Text> : null}
+          {throws ? <Text style={[TYPE.sub, { color: c.muted }]}>{PROGRAM_EQUIPMENT_NOTE}</Text> : null}
+          <Text style={[TYPE.sub, { color: c.muted }]}>{PROGRAM_ADVANCE_NOTE}</Text>
         </View>
 
         {/* 진행 중 — 고정 운동 바꾸기 · 그만두기(기존 확인 절차 그대로) */}
         {isThis && card ? (
           <Animated.View layout={layoutMove} style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Press accessibilityRole="button" onPress={() => setRepin(true)} style={st.foldRow}>
-              <Text style={[TYPE.body, { flex: 1, color: c.ink, fontWeight: '600' }]}>고정 운동 바꾸기</Text>
-              <Icon name="chevron-right" size={16} color={c.muted} />
-            </Press>
+            {!isScheduledOnly(def, perWeek) ? (
+              <Press accessibilityRole="button" onPress={() => setRepin(true)} style={st.foldRow}>
+                <Text style={[TYPE.body, { flex: 1, color: c.ink, fontWeight: '600' }]}>고정 운동 바꾸기</Text>
+                <Icon name="chevron-right" size={16} color={c.muted} />
+              </Press>
+            ) : null}
             <Press
               accessibilityRole="button"
               disabled={pending != null}

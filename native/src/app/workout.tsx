@@ -29,7 +29,8 @@ import { AMOUNT_LIMITS, WEIGHT_STEP, formatSeconds, storedKg } from '@/lib/exerc
 import {
   asksReserve as asksReserveFor,
   isOptionalProgramExercise,
-  setsNeeded,
+  programProgress,
+  missingProgramText,
   warmupLine,
 } from '@/lib/program/program';
 import { recentWeightDate } from '@/lib/workout/free-weight';
@@ -942,12 +943,8 @@ function Run({
   /* 프로그램 날의 마치기 안내 — 처방 세트 절반(lib/program/advance.ts 와 같은 셈 — 최종 판정은 서버) */
   const programFinish = useMemo<FinishProgram>(() => {
     if (programDay == null) return null;
-    /* 선택 운동(메디신볼 던지기)은 세지 않는다 */
-    const slotted = list.filter((e) => e.programSlot && !isOptionalProgramExercise(e));
-    const planned = slotted.reduce((n, e) => n + (e.plannedSets ?? 0), 0);
-    const logged = sets.filter((x) => slotted.some((e) => e.id === x.exerciseId)).length;
-    const needed = setsNeeded(planned);
-    return { planned, logged, needed, reached: planned > 0 && logged >= needed, day: programDay };
+    const counts = programProgress(list, sets);
+    return { ...counts, day: programDay, hint: counts.missing.length ? missingProgramText(counts.missing) : null };
   }, [programDay, list, sets]);
   /*
    * 아직 안 답한 '몇 개 더?' — 프로그램이든 아니든 줄 밑에서 물은 운동(asksReserve) 모두. 예전엔 프로그램 날만 모아, 프로그램이 아닌 날은
@@ -1634,7 +1631,7 @@ function Run({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 보내기가 끝난 그 차례에 한 번(finish 는 그때의 판을 본다)
   }, [finishAfterSend, phase, pending.length]);
   const openFinishNow = () => {
-    if (phase !== 'idle' || sets.length === 0 || persistFailed || pending.some((p) => !!p.held) || unanswered.length > 0)
+    if (phase !== 'idle' || sets.length === 0 || persistFailed || pending.some((p) => !!p.held) || unanswered.length > 0 || programFinish?.hint)
       return showFinishSheet(phase === 'idle' ? null : finishError);
     const left = list.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
     if (left === 0) return finishNow();

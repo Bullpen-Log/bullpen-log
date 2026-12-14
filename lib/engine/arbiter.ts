@@ -25,13 +25,7 @@
  *   6 budget   예산 — 하체(무거운 하체가 48시간 안에 두 번 없게)와 시간. 프로그램 운동은 빼지 않고 큰 하체만 가볍게(D6 '그대로'를 지킨다).
  *
  * 이 파일이 정하지 않는 것 — 읽는 쪽이 같은 결과로 한다(arbitrate 를 부르는 곳은 아직 없다, P6-3 부터 잇는다):
- *   - 프로그램 판정(lib/program/program.ts decideToday)에 신호를 넣는 일 — 2판 P6-2 에서 이었다: programArbiterSignals 가 armBudget(state).spent →
- *     armSpent, 고정 운동으로 가른 팔 던지기 → armThrows(판정이 오늘 일차와 겹치는 것을 deferVariants 로), lowerBudget(…).programLighter →
- *     heavyLowerYesterday, 쉬라는 날 층의 오늘 세게 던진 날 → hardToday, 사용자 선택 층의 '회복' → choseRecovery, 등판 창(outingNearOf, 2판 P6
- *     검토) → outingSoon · softOutingNear 를 만들고 lib/program/load.ts ·
- *     자체 시험 · 기준선이 그것을 판정에 넘긴다. 판정 전에 부른다 — armBudget 은 판정을 안 보고, lowerBudget 은 판정 없이 만든 칸
- *     (programCommitment(commitment), 역할 'unknown')으로도 다음 일차를 본다. program.ts 는 이 파일을 부르지 않는다(이 파일이 program.ts 를
- *     부르므로 순환) — 그래서 신호는 부르는 쪽이 만들어 넘기고, 둘이 같이 쓰는 상수(ARM_THROW_VARIANTS · 하체 글)는 program.ts 에 둔다.
+ *   - 프로그램은 하체 운동 간격과 사용자가 고른 회복만 중재 신호에서 반영한다. 투구 신호는 일일 운동과 구분한다.
  *   - 매일 일정이 하체 날을 바꾸는 일(theme.ts steerFromEmptyMain 옆): daily.heavyLower false 면 상체(daily.upperOk) 또는 보조로.
  *   - 메카닉 접기(D5): mechanics.foldThrows · anyway. 드릴이 던지는 것인지는 메카닉 쪽 술어(isArmLoaded)가 정한다. 메카닉 화면은 오늘 상태
  *     한 장을 만들지 않고 lib/mechanics/fold.ts mechanicsFoldOf 가 같은 차례(팔 예산 > 통증 확인 전 > 통증, 성장기 통증은 못 펼침)로 정한다 —
@@ -60,7 +54,6 @@ import {
   ARM_THROW_VARIANTS,
   CAUTION_TEXT,
   SLOT_OF,
-  VARIANT_LABELS,
   dayLabel,
   dayPlan,
   daysBetween,
@@ -443,7 +436,7 @@ export function armBudget({
     text: because ? ARM_BUDGET_TEXT[because] : null,
     defer: {
       dailyArmPlyo: spent,
-      programVariants: spent ? [...ARM_THROW_VARIANTS] : [],
+      programVariants: [],
       mechanicsThrows: spent,
       armcareStrength: spent,
     },
@@ -579,7 +572,7 @@ export function programArbiterSignals({
   const near = outingNearOf(state.outing);
   return {
     signals: {
-      /* 등판 다음 날도 팔로 던지는 변형은 뺀다(afterOutingOf — 쉬지는 않는다, 2026-11-16) */
+      /* 팔 신호는 호환을 위해 반환하며 고정 프로그램의 처방에는 사용하지 않는다. */
       armSpent: arm.spent || afterOutingOf(state),
       armThrows,
       heavyLowerYesterday: lower.programLighter,
@@ -931,53 +924,15 @@ export function arbitrate(input: ArbiterInput): Arbitration {
   }
   const owns = program?.role === 'owns';
 
-  /* 2 등판 보호(팔) — 오늘 무엇을 하든 팔로 던지는 것은 뺀다. 등판 다음 날은 팔 던지기 변형 · 팔 플라이오만(afterOutingOf) */
+  // 투구 후 조정은 일일 운동·암케어·메커니즘에만 적용한다.
   const afterOuting = !arm.spent && afterOutingOf(state);
-  const deferVariants = owns
-    ? afterOuting
-      ? [...(program!.today?.armThrows ?? [])]
-      : programDeferVariants(program!.today, arm)
-    : [];
-  if (afterOuting) {
-    if (owns) {
-      for (const v of deferVariants) {
-        defer({
-          key: 'programVariant',
-          variant: v,
-          what: `근력 프로그램 ${VARIANT_LABELS[v]}`,
-          why: AFTER_OUTING_ARM_TEXT,
-          layer: 'outing',
-        });
-      }
-    } else if (!halted) {
-      defer({
-        key: 'dailyArmPlyo',
-        what: '팔로 던지는 파워 운동',
-        why: AFTER_OUTING_ARM_TEXT,
-        layer: 'outing',
-      });
-    }
-    say('outing', AFTER_OUTING_ARM_TEXT);
+  const deferVariants: VariantKey[] = [];
+  if (!owns && !halted && (afterOuting || arm.spent)) {
+    const reason = afterOuting ? AFTER_OUTING_ARM_TEXT : arm.text!;
+    defer({ key: 'dailyArmPlyo', what: '팔로 던지는 파워 운동', why: reason, layer: 'outing' });
+    if (afterOuting) say('outing', reason);
   }
   if (arm.spent) {
-    if (owns) {
-      for (const v of deferVariants) {
-        defer({
-          key: 'programVariant',
-          variant: v,
-          what: `근력 프로그램 ${VARIANT_LABELS[v]}`,
-          why: arm.text!,
-          layer: 'outing',
-        });
-      }
-    } else if (!halted) {
-      defer({
-        key: 'dailyArmPlyo',
-        what: '팔로 던지는 파워 운동',
-        why: arm.text!,
-        layer: 'outing',
-      });
-    }
     if (state.commitments.mechanics && !state.commitments.mechanics.finishedToday) {
       defer({
         key: 'mechanicsThrows',
@@ -992,7 +947,7 @@ export function arbitrate(input: ArbiterInput): Arbitration {
       why: arm.text!,
       layer: 'outing',
     });
-    say('outing', arm.text);
+    if (!owns) say('outing', arm.text);
   }
 
   /* 5 프로그램 — 오늘 하는 날이면 매일 일정은 프로그램 그대로(D6) */

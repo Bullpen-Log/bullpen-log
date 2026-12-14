@@ -27,7 +27,7 @@ export function ProgramDone({ result }: { result: ProgramResult }) {
       )}
       <ul className="divide-y divide-line">
         {result.lifts.map((l) => {
-          const up = l.from != null && l.to != null && l.to > l.from;
+          const changed = l.from != null && l.to != null && l.to !== l.from;
           return (
             <li
               key={l.label}
@@ -39,7 +39,7 @@ export function ProgramDone({ result }: { result: ProgramResult }) {
               </span>
               <span className="shrink-0 text-right text-sm">
                 {l.from != null && l.to != null ? (
-                  up ? (
+                  changed ? (
                     <span className="text-numeric font-bold text-sky-strong">
                       {Math.round(l.from)} → {Math.round(l.to)}kg
                     </span>

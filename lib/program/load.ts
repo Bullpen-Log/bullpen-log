@@ -30,10 +30,8 @@ import {
   type ProgramTodayInput,
 } from '@/lib/report/daily-plan';
 import { estimate1RM } from '@/lib/workout/history';
-import { toDateKey } from '@/lib/pitch-stats';
+import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import {
-  armDeferredVariant,
-  ARM_DEFER_REASON,
   CAUTION_TEXT,
   TM_LOOKBACK_DAYS,
   PROGRAMS,
@@ -234,7 +232,8 @@ async function lastProgramSessionKey(userId: string, before: Date): Promise<stri
 export async function programHistory(
   userId: string,
   exerciseIds: readonly string[],
-  beforeKey: string
+  beforeKey: string,
+  enrollment?: ProgramRow
 ): Promise<Map<string, HistoryEntry[]>> {
   const out = new Map<string, HistoryEntry[]>();
   if (exerciseIds.length === 0) return out;
@@ -242,7 +241,10 @@ export async function programHistory(
     where: {
       userId,
       status: { in: ['FINISHED', 'ABANDONED'] },
-      date: { lt: new Date(`${beforeKey}T00:00:00.000Z`) },
+      date: {
+        ...(enrollment ? { gte: new Date(toDateKey(enrollment.startedAt)) } : {}),
+        lt: new Date(`${beforeKey}T00:00:00.000Z`),
+      },
       /* 프로그램 날 판만(키가 있는 것) */
       plan: { path: ['program', 'key'], string_starts_with: '' },
     },
@@ -275,14 +277,16 @@ export async function programHistory(
   const gatedSets = sets.map((x) => ({ ...x, weightKg: kgOf(x) }));
   for (const s of sessions) {
     const plan = readFrozenPlan(s.plan);
-    if (!plan) continue;
+    if (!plan?.program) continue;
+    const tag = plan.program;
+    if (enrollment && (tag.key !== enrollment.programKey || (tag.rowId && tag.rowId !== enrollment.id))) continue;
     for (const ex of plan.exercises) {
       if (!exerciseIds.includes(ex.id) || !ex.programSlot) continue;
       const mine = gatedSets.filter((x) => x.sessionId === s.id && x.exerciseId === ex.id);
       if (mine.length === 0) continue;
       const entry = historyEntry(keyOf(s.date) as string, ex, mine);
       const list = out.get(ex.id) ?? [];
-      list.push(entry);
+      list.push({ ...entry, programKey: tag.key, day: tag.day, rowId: tag.rowId, variant: ex.programSlot.variant });
       out.set(ex.id, list);
     }
   }
@@ -334,6 +338,8 @@ export async function trainingMaxes(
 }
 
 /* ─────────────────────────── 오늘 프로그램 날 ─────────────────────────── */
+
+const holdOf = (ex: CachedExercise | null) => ex?.reps == null ? ex?.holdSeconds : null;
 
 export type ProgramDayRow = {
   slot: SlotKind;
@@ -444,11 +450,8 @@ export async function buildProgramDay(
   });
 
   const today = facts.condition.today;
-  const zone = facts.load.zone;
   const recovery: RecoveryReason | null =
-    zone === 'danger'
-      ? 'loadRisk'
-      : today && today.condition <= LOW_CONDITION_THRESHOLD
+      today && today.condition <= LOW_CONDITION_THRESHOLD
         ? 'lowCondition'
         : today?.soreness != null && today.soreness >= SEVERE_SORENESS
           ? 'soreSevere'
@@ -608,12 +611,7 @@ export async function buildProgramDay(
     armFatigueOnlyIds
   );
 
-  /*
-   * 중재 신호(2판 P6-2) — 팔 예산(오늘 등판 · 경기 기록 · 세게 던진 날이면 팔로 던지는 변형을 뺌) · 하체 예산(어제 하체 날이면 큰 하체를
-   * 가볍게) · 오늘 세게 던진 날 · 오늘 '회복'을 고름(둘 다 쉬는 날). 자체 시험 · 기준선과 같은 함수(lib/engine/arbiter.ts programArbiterSignals)를
-   * 같은 오늘 상태 한 장으로 부른다. 장을 만드는 gather.ts 는 프로그램 줄을 안 읽어 여기서 얹는다(day-state.ts withProgramCommitment —
-   * 일정 만들기와 같은 꼴). 고정 운동은 읽기만 하는 pinnedOf 로 — 다시 고정할 것을 쓰지 않는 변형까지 적지 않게.
-   */
+  // 어제의 하체 운동과 사용자의 회복 선택은 반영한다. 투구 부하는 일일 운동에서만 조정한다.
   const arbiterState = withProgramCommitment(core.state, {
     key: row.programKey,
     nextDay: row.nextDay,
@@ -644,19 +642,16 @@ export async function buildProgramDay(
     otherWorkoutStarted: session != null && !session.org && session.program?.key !== row.programKey,
     halted: core.picked.halted,
     ...throwing,
-    /* 세게 던진 날 — 매일 일정(theme.ts hardOuting)과 같은 값을 오늘 상태 한 장에서(문턱은 facts.ts isHardOuting 한 곳) */
-    hardThrowRecent: core.state.load.hardOutingRecent,
+    hardThrowRecent: false,
     override: keyOf(row.overrideDate) === todayKey,
     recovery,
-    loadCaution: zone === 'caution',
+    loadCaution: false,
     soreMany:
       today?.soreness != null &&
       today.soreness >= HIGH_SORENESS &&
       today.soreness < SEVERE_SORENESS,
     sleepShort: today != null && isShortSleep(today),
-    uncertain:
-      painRecoveryReason(facts, core.plan) != null ||
-      (zone == null && facts.patterns.lastThrowDate != null),
+    uncertain: painRecoveryReason(facts, core.plan) != null,
     painSlots,
     slotReasons,
     ...arbiter.signals,
@@ -727,8 +722,6 @@ export async function buildProgramDay(
   /* 하는 날이 아니어도 목록은 만든다 — 쉬는 날 · 체크인 전에는 흐린 미리보기로 보인다 */
   const adjust = decision.kind === 'go' ? decision.adjust : {};
   const gapDays = decision.kind === 'go' ? decision.gapDays : null;
-  /* 팔을 아끼는 날 뺀 변형(2판 P6-2) — 칸이 아니라 변형이라 같은 파워 칸의 점프는 남는다 */
-  const deferred = decision.kind === 'go' ? (decision.deferVariants ?? []) : [];
 
   const chosen: {
     rx: ItemRx;
@@ -771,12 +764,6 @@ export async function buildProgramDay(
     }
     if (a?.kind === 'drop') {
       view.dropped.push({ slot, title: pinnedEx.title, reason: a.reason });
-      continue;
-    }
-    /* 대체보다 먼저 — 그 칸의 대체 후보도 같은 변형(메디신볼)이라 대체하면 또 던진다 */
-    /* 오늘 팔을 다 쓴 날은 팔 보조(삼두 · 이두 · 전완)도 뺀다(2026-10-14) — 등판 다음 날은 던지는 변형만(armDeferredVariant) */
-    if (armDeferredVariant(variant, deferred, arbitration.arm.spent)) {
-      view.dropped.push({ slot, title: pinnedEx.title, reason: ARM_DEFER_REASON });
       continue;
     }
     if (swapped) {
@@ -857,6 +844,7 @@ export async function buildProgramDay(
       adjusted: lighter,
       gapDays,
       history: history.get(c.ex.id) ?? [],
+      enrollment: { id: row.id, programKey: row.programKey, startKey: toDateKey(row.startedAt) },
       tmKg: tms.get(c.ex.id) ?? null,
       holdProgress,
     });
@@ -865,7 +853,7 @@ export async function buildProgramDay(
       variant: rx.variant,
       exercise: c.ex,
       rx,
-      line: prescriptionLine(rx, { perSide: c.ex.perSide, kgs: kgs ?? undefined }),
+      line: prescriptionLine(rx, { perSide: c.ex.perSide, kgs: kgs ?? undefined, holdSeconds: holdOf(c.ex) }),
       sets: rx.sets.length,
       lighter,
       kgs,
@@ -897,11 +885,11 @@ export async function buildProgramDay(
     const mates: ItemRx[] = [];
     for (let j = at + 1; j < items.length && items[j].group; j++) mates.push(items[j]);
     const prev = view.rows[i - 1];
-    if (r.rx.group && prev) {
+    if (r.rx.group && prev && items[at - 1]?.variant === prev.variant) {
       r.contrast =
         prev.rx.restSeconds <= BUNDLE_SHORT_REST
           ? '바로 이어서 · 한 세트씩 번갈아 해요'
-          : '바로 이어서 · 큰 하체 뒤 2~3분 쉬고';
+          : `${prev.exercise.title} 후 ${prev.rx.restSeconds}초 쉬고 이어서 해요.`;
     }
     if (mates.length > 0 && !view.rows[i + 1]?.rx.group) {
       const rest = Math.max(r.rx.restSeconds, ...mates.map((m) => m.restSeconds));
@@ -1073,7 +1061,7 @@ export function programCardProps(
       kg: r.suggestion?.kg ?? null,
       perHand: weightKindOf(r.exercise.equipment) === 'dumbbell',
       /* 미리보기와 같은 '5회 × 8세트'(줄인 세트 수 그대로) */
-      amount: doseText({ sets: r.rx.sets.slice(0, r.sets) }),
+      amount: doseText({ sets: r.rx.sets.slice(0, r.sets) }, holdOf(r.exercise)),
       line: r.line,
       tag: r.substituteFor ? `대체 · ${r.substituteFor.reason}` : r.tag,
       reason: r.reason,
@@ -1114,8 +1102,8 @@ export function programCardProps(
             id: ex?.id ?? null,
             title: ex?.title ?? variantLabel(rx.variant, audience),
             slotLabel: variantLabel(rx.variant, audience),
-            amount: doseText(rx),
-            line: prescriptionLine(rx),
+            amount: doseText(rx, holdOf(ex)),
+            line: prescriptionLine(rx, { holdSeconds: holdOf(ex), perSide: ex?.perSide }),
             thumbPath: ex?.referenceVideoId ? null : (ex?.thumbPath ?? null),
             thumbUrl: ex?.referenceVideoId ? referenceThumbUrl(ex.referenceVideoId) : null,
           };
@@ -1136,10 +1124,7 @@ export type ProgramResult = {
   lifts: { label: string; title: string; from: number | null; to: number | null }[];
 };
 
-/**
- * 큰 운동(스쿼트 · 힌지 · 밀기 · 당기기 중 그 프로그램이 쓰는 것)의 추정 최대 — 처음 6번 중 최고 → 마지막 6번 중 최고.
- * 숫자 그대로 보인다(안 올랐으면 화면이 '이번엔 그대로예요'). 모르는 프로그램 키면 null.
- */
+/** 실제로 수행한 같은 종목의 초반과 후반을 비교한다. 마지막 회차도 포함한다. */
 export async function programResult(
   row: ProgramRow,
   library: readonly CachedExercise[]
@@ -1159,46 +1144,32 @@ export async function programResult(
       lifts: [],
     };
   }
-  const pinned = readPinned(row.pinned);
-  const byId = new Map(library.map((e) => [e.id, e.title]));
-  const used = usedVariants(plan.def);
-  const lifts = (['squat', 'hinge', 'push', 'pull'] as const).filter((v) =>
-    used.includes(v)
-  );
-  const ids = lifts.map((v) => pinned[v]).filter((id): id is string => !!id);
-  /* 한국 날짜로 — 기록 · 기준 무게(trainingMaxes)와 같은 하루 */
-  const endKey = toDateKey(row.endedAt ?? appNow());
-  const history = await programHistory(row.userId, ids, endKey);
   const startKey = toDateKey(row.startedAt);
-  const { completed, skipped } = progressOf(row, plan);
-  const best = (list: HistoryEntry[]) =>
-    list.reduce<number | null>((m, e) => {
-      const v =
-        e.lastWeightKg && e.lastReps ? estimate1RM(e.lastWeightKg, e.lastReps) : null;
-      return v != null && (m == null || v > m) ? v : m;
-    }, null);
+  const endKey = toDateKey(row.endedAt ?? appNow());
+  const ids = library.filter((ex) => E1RM_ALLOWLIST.has(ex.id)).map((ex) => ex.id);
+  const history = await programHistory(row.userId, ids, shiftDateKey(endKey, 1), row);
+  const lifts: ProgramResult['lifts'] = [];
+  for (const variant of ['squat', 'hinge', 'push', 'pull'] as const) {
+    // 운동을 바꿨을 때도 서로 다른 종목이나 중량 기준을 섞지 않는다.
+    const candidates = [...history].map(([id, entries]) => {
+      const values = entries.filter((e) => e.variant === variant && !e.light && !e.adjusted && e.halfDone)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((e) => e.lastWeightKg && e.lastReps ? estimate1RM(e.lastWeightKg, e.lastReps) : null)
+        .filter((v): v is number => v != null);
+      return { id, values };
+    }).filter((x) => x.values.length).sort((a, b) => b.values.length - a.values.length);
+    const best = candidates[0];
+    if (!best) continue;
+    const width = Math.min(6, Math.floor(best.values.length / 2));
+    lifts.push({
+      label: variantLabel(variant),
+      title: library.find((ex) => ex.id === best.id)!.title,
+      from: width ? Math.max(...best.values.slice(0, width)) : null,
+      to: width ? Math.max(...best.values.slice(-width)) : null,
+    });
+  }
   return {
-    name: plan.def.name,
-    basics: false,
-    completed,
-    skipped,
-    weeks: Math.max(1, Math.ceil(daysBetween(startKey, endKey) / 7)),
-    lifts: lifts
-      .filter((v) => pinned[v])
-      .map((v) => {
-        const id = pinned[v] as string;
-        const mine = (history.get(id) ?? [])
-          .filter((e) => e.date >= startKey && !e.light)
-          .sort((a, b) => (a.date < b.date ? -1 : 1));
-        /* EX-LOAD01 — 추정 1RM 은 검토한 허용 목록의 운동만 보인다(그 밖은 숫자 없이) */
-        const e1rm = E1RM_ALLOWLIST.has(id);
-        return {
-          label: variantLabel(v),
-          title: byId.get(id) ?? '',
-          from: e1rm ? best(mine.slice(0, 6)) : null,
-          to: e1rm ? best(mine.slice(-6)) : null,
-        };
-      }),
+    name: plan.def.name, basics: false, ...progressOf(row, plan),
+    weeks: Math.max(1, Math.ceil(daysBetween(startKey, endKey) / 7)), lifts,
   };
 }
-

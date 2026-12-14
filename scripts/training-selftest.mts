@@ -26663,15 +26663,11 @@ console.log(
         )
           bad.push(`${key} 범위 밖`);
       }
-    const slTotal = parseProgram('531:2')!.totalDays;
-    const slEvery = Array.from(
-      { length: slTotal },
-      (_, i) => programDaySlotsOf('531:2', i + 1)?.heavyLower === true
-    ).every(Boolean);
+    const slEvery = [3, 4, 6, 7].every((d) => programDaySlotsOf('531', d)?.heavyLower === true);
     const press = programDaySlotsOf('531', 2);
     /* 531 밀기 날의 준비 메디신볼은 2026-10-16(84120a40) 뺐다 — 큰 하체도 팔 던지기도 없는 날 */
     check(
-      `P6-1 (가) 프로그램 일차 칸 — ${programs}개 프로그램 · ${days}일차가 dayPlan 과 같다(큰 하체 ${heavyDays} · 없음 ${lightDays} · 팔 던지기 든 날 ${armDays}), 5/3/1 주 2번은 매일 큰 하체, 5/3/1 2일차(벤치)는 큰 하체 · 팔 던지기 없음`,
+      `P6-1 (가) 프로그램 일차 칸 — ${programs}개 프로그램 · ${days}일차가 dayPlan 과 같다(큰 하체 ${heavyDays} · 없음 ${lightDays} · 팔 던지기 든 날 ${armDays}), 5/3/1은 스쿼트·데드리프트 날 큰 하체, 5/3/1 2일차(벤치)는 큰 하체 · 팔 던지기 없음`,
       bad.length === 0 &&
         slEvery &&
         press?.heavyLower === false &&
@@ -26905,7 +26901,7 @@ console.log(
       nextDay: number,
       last: string | null,
       decision?: 'go' | 'rest' | 'done'
-    ) => programCommitment(commit('531:2', nextDay, last), { decision });
+    ) => programCommitment(commit('531', nextDay, last), { decision });
     const w = (
       nextDay: number,
       last: string | null,
@@ -26924,8 +26920,8 @@ console.log(
       ['프로그램 없음 · 그제 하체 날', lb(arbKey(2), null), true, null, false],
       ['프로그램 없음 · 하체 기록 없음', lb(null, null), true, null, false],
       [
-        '어제 5/3/1 주 2번(큰 하체) → 오늘 무거운 하체 쉼',
-        lb(arbKey(2), sl(5, Y)),
+        '어제 5/3/1 데드리프트 날 → 오늘 무거운 하체 쉼',
+        lb(arbKey(2), sl(4, Y)),
         false,
         'yesterdayProgram',
         false,
@@ -26939,7 +26935,7 @@ console.log(
       ],
       [
         '프로그램 쉬는 날 · 다음 일차 큰 하체',
-        lb(null, sl(5, arbKey(3), 'rest')),
+        lb(null, sl(4, arbKey(3), 'rest')),
         false,
         'tomorrowProgram',
         false,
@@ -26953,35 +26949,35 @@ console.log(
       ],
       [
         '다 마친 프로그램 → 허용',
-        lb(null, sl(15, arbKey(3), 'done')),
+        lb(null, sl(22, arbKey(3), 'done')),
         true,
         null,
         false,
       ],
       [
         '12일 안 한 프로그램(안 따름) → 허용',
-        lb(null, sl(5, arbKey(12), 'rest')),
+        lb(null, sl(4, arbKey(12), 'rest')),
         true,
         null,
         false,
       ],
       [
         '오늘 프로그램 날(큰 하체)',
-        lb(null, sl(5, arbKey(3), 'go')),
+        lb(null, sl(4, arbKey(3), 'go')),
         false,
         'todayProgram',
         false,
       ],
       [
         '어제 하체 날 · 오늘 프로그램 큰 하체 → 빼지 않고 가볍게',
-        lb(Y, sl(5, arbKey(3), 'go')),
+        lb(Y, sl(4, arbKey(3), 'go')),
         false,
         'todayProgram',
         true,
       ],
       [
         '어제 하체 날 · 판정 전(다음 일차 큰 하체) → 가볍게(프로그램 판정에 넣을 값)',
-        lb(Y, sl(5, arbKey(3))),
+        lb(Y, sl(4, arbKey(3))),
         false,
         'yesterdayDaily',
         true,
@@ -26995,7 +26991,7 @@ console.log(
       ],
       [
         '어제 프로그램 날(오늘 쉬는 칸) → 가볍게 할 것 없음',
-        lb(Y, sl(5, Y)),
+        lb(Y, sl(4, Y)),
         false,
         'yesterdayProgram',
         false,
@@ -27093,18 +27089,19 @@ console.log(
         b.defer.dailyArmPlyo !== spent ||
         b.defer.mechanicsThrows !== spent ||
         b.defer.armcareStrength !== spent ||
-        !same(b.defer.programVariants, spent ? ARM_THROW_VARIANTS : [])
+        !same(b.defer.programVariants, [])
       )
         wrong.push(`${name}: ${b.because}`);
-      /* 암케어는 같은 날을 이미 회복으로 말한다 — 중재가 암케어를 안 고치는 까닭(비판 1 빈틈 9) */
+      /* 암케어 단계는 자체 강도 규칙으로 확인한다. */
       if (spent) {
         armcareChecked++;
         const k = decideArmcare({ facts, plan, armFatigue: null, state }).kind;
-        if (k === 'strength') wrong.push(`${name}: 암케어 강화`);
+        // 실제 강도가 낮은 경기 15구는 일반 팔 예산과 별개로 암케어 강화가 가능하다.
+        if ((k === 'strength') !== (because === 'gameLogged')) wrong.push(`${name} 암케어 ${k}`);
       }
     }
     check(
-      `P6-1 (다) 팔 예산 표 ${rows.length}가지 — 오늘 등판 답 > 오늘 경기 기록 > 오늘 세게 던진 날, 불펜 답 · 어제 · 가벼운 캐치볼은 아님 · 다 쓴 날 ${armcareChecked}가지 모두 암케어도 이미 회복`,
+      `P6-1 (다) 팔 예산 표 ${rows.length}가지 — 오늘 등판 답 > 오늘 경기 기록 > 오늘 세게 던진 날, 불펜 답 · 어제 · 가벼운 캐치볼은 아님 · 다 쓴 날 ${armcareChecked}가지 중 저강도 경기 기록은 암케어 강화 가능`,
       wrong.length === 0 && armcareChecked === 4,
       wrong.join(' · ')
     );
@@ -27131,14 +27128,14 @@ console.log(
         for (let d = 1; d <= parseProgram(key)!.totalDays; d++) {
           const s = programDaySlotsOf(key, d)!;
           const dv = programDeferVariants(s, spentB);
-          if (!same(dv, s.armThrows) || programDeferVariants(s, openB).length > 0)
+          if (dv.length > 0 || programDeferVariants(s, openB).length > 0)
             badDays.push(`${key} ${d}`);
         }
       }
     check(
-      'P6-1 (다) 프로그램 변형 미루기 — WS4SB 2일차(점프 · 회전 던지기 · 앞으로 던지기, 2026-10-16)는 던지기 둘만, 모든 일차에서 다 쓴 날 = 그날 팔 던지기 · 아닌 날 = 없음',
+      'P6-1 (다) 모든 프로그램 회차는 투구 기록과 관계없이 원래 변형을 유지한다',
       mixed.variants.includes('jump') &&
-        same(programDeferVariants(mixed, spentB), ['rotationalThrow', 'medball']) &&
+        programDeferVariants(mixed, spentB).length === 0 &&
         programDeferVariants(null, spentB).length === 0 &&
         badDays.length === 0,
       badDays.slice(0, 5).join(' · ')
@@ -27230,7 +27227,7 @@ console.log(
   };
   const keysOf = (r: Arbitration) =>
     r.deferred.map((d) => d.key + (d.variant ? `:${d.variant}` : ''));
-  const sl3: ProgIn = { key: '531:2', nextDay: 5, lastDoneDate: arbKey(3) };
+  const sl3: ProgIn = { key: '531', nextDay: 4, lastDoneDate: arbKey(3) };
   const scenarios: { name: string; r: Arbitration; ok: boolean; got: string }[] = [];
   const scene = (name: string, r: Arbitration, ok: boolean) =>
     scenarios.push({
@@ -27293,15 +27290,13 @@ console.log(
       { prog: ws2, programDecision: 'go', override: true, mechanics: true }
     ).r;
     scene(
-      "C 오늘 등판 + '그래도 오늘 할래요'(D24) → 프로그램은 하되 던지기(회전 · 앞으로)는 오늘 뺌(점프는 남김) · 메카닉 접고 못 펼침",
+      "C 오늘 등판 + '그래도 오늘 할래요'(D24) → 프로그램 유지 · 메카닉 접고 못 펼침",
       c,
       c.top === 'outing' &&
-        same(c.applied, ['outing', 'choice', 'program']) &&
+        same(c.applied, ['outing', 'program']) &&
         c.program?.role === 'owns' &&
-        same(c.programAdjust.deferVariants, ['rotationalThrow', 'medball']) &&
+        same(c.programAdjust.deferVariants, []) &&
         same(keysOf(c), [
-          'programVariant:rotationalThrow',
-          'programVariant:medball',
           'mechanicsThrows',
           'armcareStrength',
         ]) &&
@@ -27312,8 +27307,6 @@ console.log(
         !c.armcare.strength &&
         /* P6 검토로 바뀜 — 한 줄이 처음부터 센 일차('2일차')가 아니라 카드와 같은 일차 이름(dayLabel)을 쓴다 */
         same(c.why, [
-          ARM_BUDGET_TEXT.gameToday,
-          OVERRIDE_TEXT.rest,
           programDayText(programDayLabel(parseProgram('ws4sb')!, 2)),
         ])
     );
@@ -27322,14 +27315,10 @@ console.log(
       { prog: ws2, programDecision: 'go' }
     ).r;
     scene(
-      '— C2 같은 날 넘기지 않았으면 → 프로그램 쉼(rest), 팔 플라이오 뺌',
+      '— C2 오늘 등판을 넘기지 않아도 프로그램 진행',
       c2,
-      c2.program?.role === 'none' &&
-        c2.program.yielded === 'rest' &&
-        c2.program.next?.day === 2 &&
-        c2.daily.role === 'free' &&
-        same(keysOf(c2), ['dailyArmPlyo', 'armcareStrength', 'programDay']) &&
-        c2.why.includes(PROGRAM_YIELD_TEXT.outingToday!)
+      c2.program?.role === 'owns' && c2.daily.role === 'program' &&
+        same(keysOf(c2), ['armcareStrength']) && c2.programAdjust.deferVariants.length === 0
     );
     const hardLog: ArbPerson = {
       today: {},
@@ -27341,25 +27330,13 @@ console.log(
       typesToday: ['불펜'],
     }).r;
     scene(
-      '— D 오늘 세게 던진 불펜 + 판정 go(주의만) → 프로그램 쉼(비판 1 빈틈 29), 내일 프로그램 큰 하체라 무거운 하체도 쉼',
+      '— D 고강도 불펜 뒤에도 프로그램 구성 유지, 암케어에는 투구 반영',
       d,
-      same(d.applied, ['outing', 'rest', 'budget']) &&
-        d.program?.role === 'none' &&
-        d.program.yielded === 'rest' &&
-        d.program.tomorrowPossible &&
-        d.daily.role === 'free' &&
-        !d.daily.armPlyo &&
-        !d.daily.heavyLower &&
-        d.lower.because === 'tomorrowProgram' &&
-        same(keysOf(d), [
-          'dailyArmPlyo',
-          'armcareStrength',
-          'programDay',
-          'dailyHeavyLower',
-        ])
+      d.program?.role === 'owns' && d.daily.role === 'program' &&
+        !d.armcare.strength && same(keysOf(d), ['armcareStrength'])
     );
     const d2 = arb(hardLog, {
-      prog: { key: '531:2', nextDay: 6, lastDoneDate: T },
+      prog: { key: '531', nextDay: 6, lastDoneDate: T },
       programSession: { state: 'finished', day: 5 },
       typesToday: ['불펜'],
     }).r;
@@ -27413,7 +27390,7 @@ console.log(
         g.programAdjust.lighterBigLower &&
         /* P6 검토로 바뀜 — 일차 이름(dayLabel)으로 */
         same(g.why, [
-          programDayText(programDayLabel(parseProgram(sl3.key)!, 5)),
+          programDayText(programDayLabel(parseProgram(sl3.key)!, 4)),
           LOWER_BUDGET_TEXT.programLighter,
         ]) &&
         g.deferred.length === 0 &&
@@ -27548,7 +27525,7 @@ console.log(
   const progs: (ProgIn | null)[] = [
     null,
     sl3,
-    { key: '531:2', nextDay: 5, lastDoneDate: Y },
+    { key: '531', nextDay: 4, lastDoneDate: Y },
     { key: '531', nextDay: 2, lastDoneDate: arbKey(3) },
   ];
   const decisions: (ArbiterInput['programDecision'] | null)[] = [
@@ -27638,12 +27615,7 @@ console.log(
                   ].includes(x.key)
                 ) &&
                 '멈춘 날에 더함',
-              r.programAdjust.deferVariants.some(
-                (v) => !ARM_THROW_VARIANTS.includes(v)
-              ) && '변형',
-              r.programAdjust.deferVariants.length > 0 &&
-                !(r.arm.spent && owns) &&
-                '변형 조건',
+              r.programAdjust.deferVariants.length > 0 && '투구 때문에 프로그램 변경',
               r.daily.role === 'free' &&
                 !r.lower.dailyHeavyLower &&
                 (override
@@ -27991,7 +27963,7 @@ console.log(
     check(
       `P6-2 (가) 신호 = 중재 조각 — ${keys.length}개 프로그램 ${days}일차, 판정이 빼는 변형(deferVariants)이 중재의 programDeferVariants(고정 운동으로 가른 일차 칸)와 같다(뺀 날 ${deferredDays} · 메디신볼 칸이 던지지 않는 고정이라 남긴 날 ${keptNoThrow}), 팔 예산은 armBudget 그대로`,
       /* 메디신볼 칸을 던지지 않는 운동으로 채우던 기본기는 2026-12-05 던지기를 뺐다 — 남긴 날은 0 이어도 된다 */
-      bad.length === 0 && deferredDays > 0,
+      bad.length === 0 && deferredDays === 0,
       bad.slice(0, 3).join(' · ')
     );
   }
@@ -28033,7 +28005,8 @@ console.log(
     const runs: Omit<Run, 'override' | 'lastLowerKey'>[] = [];
     for (const key of [
       '531',
-      '531:2',
+      'ws4sb',
+      'juggernaut-5s',
       'triphasic',
       'basics-4w',
     ]) {
@@ -28059,27 +28032,17 @@ console.log(
           for (const override of [false, true]) {
             combos++;
             const run = { ...base, lastLowerKey, override };
-            const { made, items, decision, r, exerciseOf } = cardAndArbiter(p, run);
+            const { made, items, decision, r } = cardAndArbiter(p, run);
             const go = decision.kind === 'go';
             const owns = r.program?.role === 'owns';
             const deferred = go ? (decision.deferVariants ?? []) : [];
-            const throwsLeft = items
-              .map((x) => x.variant)
-              .filter((v) => {
-                const ex = exerciseOf(v);
-                return (
-                  PROGRAM_ARM_THROW_VARIANTS.includes(v) &&
-                  (ex ? isArmPlyo(ex) : true) &&
-                  !deferred.includes(v)
-                );
-              });
             const hasBig = items.some((x) => x.slot === 'bigLower');
             const tag = `${p.name} · ${run.key} ${run.nextDay}일차${lastLowerKey ? ' · 어제 하체' : ''}${override ? ' · 넘김' : ''}`;
             const problems = [
               go !== owns &&
                 `카드 ${decision.kind} · 중재 ${r.program?.role}/${r.program?.yielded}`,
               go && !same(deferred, r.programAdjust.deferVariants) && '뺄 변형',
-              go && r.arm.spent && throwsLeft.length > 0 && '팔 다 쓴 날 던지기 남음',
+              go && deferred.length > 0 && '투구 때문에 프로그램 변경',
               go &&
                 r.programAdjust.lighterBigLower !==
                   (made.signals.heavyLowerYesterday && !override) &&
@@ -28098,11 +28061,6 @@ console.log(
               /* 2026-11-16 로 바뀜 — 등판 다음 날(세게 던진 기록 · 기록 없는 등판)도 팔로 던지는 변형은 뺀다(쉬지는 않는다, 팔 예산은 오늘 것만 그대로) */
               made.signals.armSpent !== (r.arm.spent || DAY_AFTER.includes(p.name)) &&
                 '팔 예산',
-              go &&
-                DAY_AFTER.includes(p.name) &&
-                !r.arm.spent &&
-                throwsLeft.length > 0 &&
-                '등판 다음 날 던지기 남음',
             ].filter(Boolean);
             if (problems.length > 0) bad.push(`${tag}: ${problems.join(',')}`);
             if (go) seen.go++;
@@ -28115,13 +28073,13 @@ console.log(
             if (go && r.programAdjust.lighterBigLower) seen.lowerLighter++;
           }
     check(
-      `P6-2 (나) 격자 ${combos}가지(사람 ${people.length} × 프로그램 · 일차 ${runs.length} × 어제 하체 × 넘김) — 카드가 '하는 날'이면 중재도 프로그램 날(그 반대도), 뺄 변형 · 큰 하체 가볍게가 둘이 같다, 팔 다 쓴 날 던지기 0 (하는 날 ${seen.go} · 넘겨서 하는 날 ${seen.overrideGo} · 오늘 세게 던져 쉼 ${seen.hardToday}(2026-12-07 부터 0) · 회복 골라 쉼 ${seen.chooseRecovery} · 던지기 뺌 ${seen.deferred} · 큰 하체 가볍게 ${seen.lowerLighter})`,
+      `P6-2 (나) 격자 ${combos}가지(사람 ${people.length} × 프로그램 · 일차 ${runs.length} × 어제 하체 × 넘김) — 카드가 '하는 날'이면 중재도 프로그램 날(그 반대도), 뺄 변형 · 큰 하체 가볍게가 둘이 같다, 투구로 제외한 프로그램 운동 0 (하는 날 ${seen.go} · 넘겨서 하는 날 ${seen.overrideGo} · 오늘 세게 던져 쉼 ${seen.hardToday}(2026-12-07 부터 0) · 회복 골라 쉼 ${seen.chooseRecovery} · 던지기 뺌 ${seen.deferred} · 큰 하체 가볍게 ${seen.lowerLighter})`,
       bad.length === 0 &&
         seen.go > 0 &&
         seen.overrideGo > 0 &&
         seen.hardToday === 0 &&
         seen.chooseRecovery > 0 &&
-        seen.deferred > 0 &&
+        seen.deferred === 0 &&
         seen.lowerLighter > 0,
       bad.slice(0, 4).join(' ‖ ')
     );
@@ -28143,24 +28101,14 @@ console.log(
       override: false,
       ...o,
     });
-    const ARM_DAY_DEFER = ['medball', 'plyoPush'];
     const a = cardAndArbiter(hardPen, run());
     const a2 = cardAndArbiter(hardPen, run({ override: true }));
     check(
-      "P6-2 (다) A 오늘 불펜 40구 90% + 웨스트사이드 3일차(메디신볼 · 플라이오 푸시업) — 카드는 하는 날(2026-12-07 쉬는 날 없앰)에 메디신볼 · 플라이오만 빼고 주의 '팔 아낌', 넘긴 날도 같음, 중재도 프로그램 날 · 같은 변형을 뺀다",
-      a.decision.kind === 'go' &&
-        same(a.decision.deferVariants, ARM_DAY_DEFER) &&
-        a.decision.caution === 'armRest' &&
-        a.r.program?.role === 'owns' &&
-        restTextOf('hardToday') === '오늘 많이 던졌어요' &&
-        a2.decision.kind === 'go' &&
-        same(a2.decision.deferVariants, ARM_DAY_DEFER) &&
-        a2.decision.caution === 'armRest' &&
-        a2.r.program?.role === 'owns' &&
-        same(a2.r.programAdjust.deferVariants, ARM_DAY_DEFER) &&
-        a2.r.deferred.some(
-          (x) => x.key === 'programVariant' && x.variant === 'medball'
-        ),
+      'P6-2 (다) A 고강도 불펜 뒤에도 프로그램은 메디신볼과 플라이오 푸시업을 유지',
+      [a, a2].every(({ decision, r }) =>
+        decision.kind === 'go' && !decision.deferVariants?.length && decision.caution !== 'armRest' &&
+        r.program?.role === 'owns' && !r.programAdjust.deferVariants.length &&
+        !r.deferred.some((x) => x.key === 'programVariant')),
       json({ a: a.decision, a2: a2.decision })
     );
     const youth: SigPerson = {
@@ -28173,25 +28121,25 @@ console.log(
     );
     const bMed = exOf('basics-4w')('medball');
     check(
-      `P6-2 (다) B 기본기 · 맨몸만(메디신볼 칸 = ${bMed?.title ?? '없음'}) + 오늘 등판을 넘김 — 던지지 않는 고정이라 안 빼고 주의는 넘김 글`,
+      `P6-2 (다) B 기본기 · 맨몸만(메디신볼 칸 = ${bMed?.title ?? '없음'}) + 오늘 등판을 넘김 — 등판 안내 없이 진행`,
       bMed != null &&
         !isArmPlyo(bMed) &&
         b.decision.kind === 'go' &&
         !('deferVariants' in b.decision) &&
-        b.decision.caution === 'gameOverride' &&
+        b.decision.caution !== 'gameOverride' &&
         b.r.programAdjust.deferVariants.length === 0,
       json(b.decision)
     );
     const c = cardAndArbiter(
       { name: '보통 날', today: {} },
-      run({ key: '531:2', lastLowerKey: Y })
+      run({ key: '531', lastLowerKey: Y })
     );
     const d = cardAndArbiter(
       { name: '보통 날', today: {} },
-      run({ key: '531:2', lastLowerKey: Y, lastDoneDate: Y })
+      run({ key: '531', lastLowerKey: Y, lastDoneDate: Y })
     );
     check(
-      "P6-2 (다) C 어제 매일 일정이 하체 날 + 5/3/1 주 2번(매일 큰 하체) — 카드는 큰 하체를 빼지 않고 가볍게 + 주의 '어제 하체'(중재와 같은 글), 어제가 프로그램 날이어도 간격 없이 하는 날(10-16 — 하체 신호는 없음)",
+      "P6-2 (다) C 어제 매일 일정이 하체 날 + 5/3/1 데드리프트 날 — 카드는 큰 하체를 빼지 않고 가볍게 + 주의 '어제 하체'(중재와 같은 글), 어제가 프로그램 날이어도 간격 없이 하는 날(10-16 — 하체 신호는 없음)",
       c.made.signals.heavyLowerYesterday &&
         c.decision.kind === 'go' &&
         c.decision.adjust.bigLower?.kind === 'lighter' &&
@@ -28224,11 +28172,11 @@ console.log(
       run({ session: { state: 'finished', day: 3 }, nextDay: 4 })
     );
     check(
-      "P6-2 (다) E 오늘 프로그램 판이 있는 날 — 세게 던진 불펜 · '회복' 고름을 뒤에 적어도 카드는 쉬라고 하지 않고(중재도 오늘 판으로 프로그램 날), 팔 예산은 그대로 메디신볼을 뺀다",
+      "P6-2 (다) E 오늘 프로그램 판이 있는 날 — 세게 던진 불펜 · '회복' 고름을 뒤에 적어도 카드는 쉬라고 하지 않고(중재도 오늘 판으로 프로그램 날), 메디신볼도 그대로 둔다",
       !f.made.signals.hardToday &&
         f.made.signals.armSpent &&
         f.decision.kind === 'go' &&
-        same(f.decision.deferVariants, ARM_DAY_DEFER) &&
+        !f.decision.deferVariants?.length &&
         f.r.program?.role === 'owns' &&
         f.r.program.roleWhy === 'session' &&
         !fRec.made.signals.choseRecovery &&
@@ -28254,7 +28202,7 @@ console.log(
      * 한 번 만들어 둔다(const arbiterState). 예전 검사는 신호 부르기 안에 바로 적힌 꼴(state: withProgramCommitment(core.state, {)을 봤다.
      */
     check(
-      'P6-2 (라) 앱 배선 — load.ts 가 programArbiterSignals 를 한 번 불러 판정에 펼치고(장에 프로그램을 얹고 · 하체 마지막 날은 lastStrengthDates 한 번), 고정 운동은 읽기만 하는 pinnedOf 로, 뺀 변형은 대체보다 먼저 줄 표시로',
+      'P6-2 (라) 앱 배선 — load.ts 가 programArbiterSignals 를 한 번 불러 판정에 펼치고(장에 프로그램을 얹고 · 하체 마지막 날은 lastStrengthDates 한 번), 고정 운동은 읽기만 하는 pinnedOf 로, 투구로 프로그램 운동을 빼지 않음',
       load.split('programArbiterSignals(').length === 2 &&
         /\.\.\.arbiter\.signals,\s*\}\);/.test(load) &&
         /const arbiterState = withProgramCommitment\(core\.state, \{/.test(load) &&
@@ -28262,11 +28210,7 @@ console.log(
         /lastStrengthDates\(user\.id, core\.midnight\)/.test(load) &&
         /lastLowerKey: strengthDates\.lower,/.test(load) &&
         /exerciseOf: \(v\) => pinnedOf\(v\)\.ex,/.test(load) &&
-        /* 2026-11-17 바뀜 — 뺄 변형 판정이 program.ts armDeferredVariant 한 곳으로(팔 보조는 오늘 팔 다 쓴 날만, 검토 [11]) */
-        loop.indexOf('armDeferredVariant(variant, deferred, arbitration.arm.spent)') > 0 &&
-        loop.indexOf('armDeferredVariant(variant, deferred, arbitration.arm.spent)') <
-          loop.indexOf("a?.kind === 'substitute'") &&
-        /reason: ARM_DEFER_REASON/.test(loop)
+        !/armDeferredVariant|ARM_DEFER_REASON/.test(loop)
     );
     check(
       'P6-2 (라) 순환 없음 · 한 곳 — program.ts 는 중재를 안 부르고, 중재는 팔 던지기 목록 · 하체 글을 program.ts 에서 가져온다, 기준선도 같은 함수 · 뺀 변형을 건너뛴다',
@@ -30914,21 +30858,7 @@ console.log(
           decBad.push(`${tag} 쉼`);
           continue;
         }
-        if (big !== (soon.adjust.bigLower?.kind === 'lighter'))
-          decBad.push(`${tag} 창 큰 하체`);
-        if ((soon.caution === 'outingSoon') !== big) decBad.push(`${tag} 창 주의`);
-        if (soon.adjust.power != null) decBad.push(`${tag} 창 파워`);
-        if (big !== (guess.adjust.bigLower?.kind === 'lighter'))
-          decBad.push(`${tag} 짐작 큰 하체`);
-        if (power !== (guess.adjust.power?.kind === 'lighter'))
-          decBad.push(`${tag} 짐작 파워`);
-        if ((guess.caution === 'outingGuess') !== (big || power))
-          decBad.push(`${tag} 짐작 주의`);
-        if (big !== (forced.adjust.bigLower?.kind === 'lighter'))
-          decBad.push(`${tag} 넘겨도 가볍게`);
-        if (forced.caution !== 'gameOverride') decBad.push(`${tag} 넘김 주의`);
-        if (power && caution.kind === 'go' && caution.adjust.power?.kind !== 'drop')
-          decBad.push(`${tag} 부하 주의가 이김`);
+        if (![soon, guess, forced, caution].every((x) => same(x, plain))) decBad.push(tag + ' 투구 신호로 프로그램 변경');
       }
     }
     /* 앱과 같은 길 — 달력 오늘 경기(짐작) · 답 '2~3일 뒤' 사람이 programArbiterSignals → 판정 */
@@ -30978,21 +30908,21 @@ console.log(
       if (
         !g.made.signals.softOutingNear ||
         g.decision.kind !== 'go' ||
-        g.decision.adjust.bigLower?.kind !== 'lighter' ||
-        g.decision.caution !== 'outingGuess'
+        g.decision.adjust.bigLower != null ||
+        g.decision.caution === 'outingGuess'
       )
         flowBad.push(`${key} 짐작`);
       if (
         !s.made.signals.outingSoon ||
         s.made.signals.softOutingNear ||
         s.decision.kind !== 'go' ||
-        s.decision.adjust.bigLower?.kind !== 'lighter' ||
-        s.decision.caution !== 'outingSoon'
+        s.decision.adjust.bigLower != null ||
+        s.decision.caution === 'outingSoon'
       )
         flowBad.push(`${key} 창`);
     }
     check(
-      `P6 검토 (다) 등판 가까움 — 창 ${windows.length}가지 · 날 종류와 같은 답 ${persons.length}명 · 판정 ${keys.length}개 프로그램 전 일차(큰 하체 ${bigDays} · 파워 ${powerDays}일차) · 앱 길 ${flowDays}개 프로그램(달력 오늘 경기 → 큰 하체 · 파워 가볍게 'outingGuess', 답 '2~3일 뒤' → 큰 하체 가볍게 'outingSoon', 넘겨도 가볍게, 신호 거짓은 글자까지 같다)`,
+      `P6 검토 (다) 등판 가까움 — 창 ${windows.length}가지 · 날 종류와 같은 답 ${persons.length}명 · 판정 ${keys.length}개 프로그램 전 일차(큰 하체 ${bigDays} · 파워 ${powerDays}일차) · 앱 길 ${flowDays}개 프로그램에서 등판 · 투구 신호로 운동과 안내가 바뀌지 않는다`,
       winBad.length === 0 &&
         kindBad.length === 0 &&
         decBad.length === 0 &&

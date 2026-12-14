@@ -99,7 +99,8 @@ import {
   asksReserve as asksReserveFor,
   finishLine,
   isOptionalProgramExercise,
-  setsNeeded,
+  programProgress,
+  missingProgramText,
   warmupLine,
 } from '@/lib/program/program';
 import { UNIT_KG, UNIT_LB, roundForDisplay, weightKindOf } from '@/lib/program/next-weight';
@@ -708,10 +709,7 @@ export function SessionClient({
     if (programDay == null) return null;
     /* 선택 운동(메디신볼 던지기)은 세지 않는다 — lib/program/advance.ts 와 같은 셈 */
     const slotted = list.filter((e) => e.programSlot && !isOptionalProgramExercise(e));
-    const planned = slotted.reduce((n, e) => n + (e.plannedSets ?? 0), 0);
-    const logged = sets.filter((x) =>
-      slotted.some((e) => e.id === x.exerciseId)
-    ).length;
+    const { planned, logged, missing, reached } = programProgress(slotted, sets);
     const unanswered = slotted
       .filter(
         (e) =>
@@ -722,8 +720,8 @@ export function SessionClient({
       )
       .map((e) => e.title);
     return {
-      line: finishLine(programDay, planned, logged),
-      reached: logged >= setsNeeded(planned),
+      line: missing.length ? missingProgramText(missing) : finishLine(programDay, planned, logged),
+      reached,
       unanswered,
     };
   }, [programDay, list, sets]);

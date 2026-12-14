@@ -1,4 +1,6 @@
 import 'server-only';
+import type { Prisma } from '@prisma/client';
+import { readFrozenPlan } from '@/lib/workout/session-plan';
 import { keyOfDbDate } from '@/lib/nutrition/days';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
@@ -39,6 +41,32 @@ export type UserForArmcare = {
   ownedEquipment: string[];
 };
 
+// 일별 요약에는 출처가 없다. 프로그램에 배정되고 실제 세트도 기록된 운동만 분리한다.
+// 같은 날의 다른 운동, 별도 체크(세트 미입력), 프로그램에서 건너뛴 운동은 남긴다.
+export async function nonProgramLogFilter(
+  db: Pick<Prisma.TransactionClient, 'trainingSession'>, userId: string, since: Date, until: Date
+) {
+  const sessions = await db.trainingSession.findMany({
+    where: {
+      userId, date: { gte: since, lte: until },
+      plan: { path: ['program', 'key'], string_starts_with: '' },
+      sets: { some: {} },
+    },
+    select: { date: true, plan: true, sets: { select: { exerciseId: true } } },
+  });
+  const keys = new Set<string>();
+  for (const session of sessions) {
+    const plan = readFrozenPlan(session.plan);
+    if (!plan?.program) continue;
+    const done = new Set(session.sets.map((s) => s.exerciseId));
+    for (const e of plan.exercises) {
+      if (e.programSlot && done.has(e.id)) keys.add(`${keyOfDbDate(session.date)}/${e.id}`);
+    }
+  }
+  return (log: { date: Date; exerciseId: string; setsDone: number | null }) =>
+    log.setsDone == null || !keys.has(`${keyOfDbDate(log.date)}/${log.exerciseId}`);
+}
+
 /** 오래 안 한 것부터 돌리려고 보는 기간(일) */
 const HISTORY_DAYS = 45;
 export async function loadArmcareToday(user: UserForArmcare, today: Date, selectedGear?: string[]) {
@@ -49,7 +77,7 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
    * 팔 피로 · 팔 통증 자리 · 정도는 리포트 자료(facts)에 없어 예전에는 오늘 체크인 줄을 여기서 한 번 더 읽었다. 2판 P3(2026-10-12)
    * 부터 오늘 상태 한 장(gathered.state)이 같은 줄(gather 가 이미 읽은 것) · 같은 규칙(armPainSpotsFor)으로 실어 오므로 그것을 쓴다.
    */
-  const [gathered, library, routines, logs, strengthLogs] = await Promise.all([
+  const [gathered, library, routines, allLogs, allStrength, keepLog] = await Promise.all([
     gatherFactsAndPlan(user, today),
     visibleExercises(),
     /* 최근 일주일 안에 저장한 장비를 미리 표시한다. */
@@ -79,14 +107,17 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
           { exercise: { title: { in: [...POST_THROW_MOBILITY_TITLES] } } },
         ],
       },
-      select: { exerciseId: true, date: true },
+      select: { exerciseId: true, date: true, setsDone: true },
       orderBy: { date: 'desc' },
     }),
     prisma.userExerciseLog.findMany({
       where: { userId: user.id, completed: true, date: { gte: new Date(`${shiftDateKey(todayKey, -7)}T00:00:00.000Z`), lte: midnight } },
       select: { date: true, exerciseId: true, setsDone: true, repsDone: true, holdSecondsDone: true, weightKg: true, exercise: { select: { category: true, armcareTier: true, intensity: true, targetMuscles: true, bodyParts: true } } },
     }),
+    nonProgramLogFilter(prisma, user.id, new Date(shiftDateKey(todayKey, -HISTORY_DAYS)), midnight),
   ]);
+  const logs = allLogs.filter(keepLog);
+  const strengthLogs = allStrength.filter(keepLog);
   /* state = 오늘 상태 한 장(2판 P3) — 팔 피로 · 팔 통증 · 오늘 등판 신호를 여기서 읽는다 */
   const { facts, plan, state } = gathered;
 

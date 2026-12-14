@@ -31,6 +31,7 @@ export type FinishProgram = {
   logged: number;
   needed: number;
   reached: boolean;
+  hint?: string | null;
   day: number;
 } | null;
 
@@ -191,7 +192,7 @@ export function FinishSheet({
       {program ? (
         <View style={[st.box, { backgroundColor: c.chip }]}>
           <Text style={[st.bodyBold, { color: c.ink }]}>
-            {program.reached ? `${program.day}번 세션 기준을 채웠어요` : `${program.day}번 세션 기준 ${program.needed}세트 중 ${program.logged}세트`}
+            {program.reached ? `${program.day}번 세션 기준을 채웠어요` : program.hint ?? `${program.day}번 세션 기준 ${program.needed}세트 중 ${program.logged}세트`}
           </Text>
           <Text style={[st.small, { color: c.muted }]}>
             {program.reached

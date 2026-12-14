@@ -150,14 +150,7 @@ export const WEIGHTED_SLOTS: readonly SlotKind[] = [
   'singleLeg',
 ];
 
-/**
- * 시작에 꼭 있어야 하는 장비(§1) — 모든 성인 프로그램이 같다. 트랩바는 '바벨'에 들어간다(§13-21).
- * 2026-10-16 김민: 바벨 · 덤벨만으로는 너무 적다 → 일반 헬스장 장비(바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 밴드 · 케이블). 실제 운동 표로 세니
- * 바벨 · 덤벨만이면 세로 당기기 · 삼두 후보가 0, 회전 던지기가 1(세션마다 같은 운동)이었고, 이 일곱이면 모든 칸이 둘 넘게(햄스트링 2 ·
- * 메디신볼 칸은 아래 대체) 되어 같은 운동이 연달아 안 나온다. 박스 · 메디신볼은 헬스장에 없는 곳이 많아 넣지 않았다.
- * 메디신볼은 2026-10-14 에 뺐다(김민 — 못 던지는 환경일 수 있다). 없으면 메디신볼 칸은 플라이오 푸시업으로, 있어도 선택 운동이다(isOptionalProgramExercise).
- * 이미 진행 중인 프로그램은 막지 않는다 — 시작할 때만 본다(checkEligibility).
- */
+/** 고정 일정에 쓰는 장비를 시작 전에 안내한다. 보유 여부는 시작 조건이 아니다. */
 export const REQUIRED_EQUIPMENT: readonly string[] = [
   '바벨',
   '원판',
@@ -173,10 +166,8 @@ export const REQUIRED_EQUIPMENT: readonly string[] = [
  */
 export const BASICS_REQUIRED_EQUIPMENT: readonly string[] = ['바벨', '원판', '덤벨', '벤치', '케이블', '밴드'];
 
-/**
- * 있으면 좋은 장비(필수 아님) — 메디신볼이 있으면 메디신볼 · 회전 던지기 칸이 실제 던지기로, 박스가 있으면 점프가 다양해진다(2026-10-16,
- * 벤치 · 밴드는 필수로 올림). 시작 시트가 '권장'으로 보여 준다.
- */
+export const PROGRAM_EQUIPMENT_NOTE = '운동 구성은 고정돼 있어요. 메디신볼 던지기는 건너뛰어도 돼요.';
+export const PROGRAM_ADVANCE_NOTE = '필수 세트의 절반 이상을 채우고, 일정에 있는 스쿼트·힌지·수평 밀기·점프·플라이오 푸시업을 각각 한 세트 이상 하면 다음 회차로 넘어가요.';
 export const RECOMMENDED_EQUIPMENT: readonly string[] = ['메디신볼', '박스'];
 
 /**
@@ -227,7 +218,7 @@ export const GOAL_LABELS: Record<ProgramGoal, string> = {
 
 /**
  * 무게를 정하는 방식(lib/program/next-weight.ts).
- *   pct     — 기준 무게(TM)의 몇 %. TM 은 시작 전 기록으로 정하고 사이클마다 정해진 만큼 올린다(5/3/1 · 저거넛, Item.cycle)
+ *   pct     — 기준 무게(TM)의 몇 %. TM 은 시작 전 기록으로 정하고 목표를 채운 사이클만 올린다(5/3/1 · 저거넛, Item.cycle)
  *   linear  — 다 채우면 다음 회차 한 칸(스트롱리프트)
  *   reserve — '몇 개 남기고' + 지난 기록(보조 운동 · 최고까지 올리기 · 옛 프로그램)
  *   none    — 무게 없음(점프 · 메디신볼 · 몸통)
@@ -250,7 +241,7 @@ type Item = {
   sets: readonly SetRx[];
   /** 세트 사이 쉬는 시간(초) */
   rest: number;
-  /** 앞 운동과 묶음 — 한 세트씩 번갈아 바로 이어서(지금 쓰는 프로그램은 없다 — 2026-10-16 프렌치 컨트라스트를 지움) */
+  /** 앞 운동과 묶음 — 실제 휴식 시간은 앞 운동의 처방을 따른다 */
   group?: boolean;
   /** 준비 세트로 올라가 본 세트 하나(WS4SB 최대 노력) */
   top?: boolean;
@@ -306,7 +297,7 @@ export type ProgramDef = {
   build: (day: number, week: number, perWeek: PerWeek, light: boolean) => DayBuild;
   /** 없으면 adult */
   audience?: ProgramAudience;
-  /** 시작에 꼭 있어야 하는 장비 — 없으면 REQUIRED_EQUIPMENT(바벨 · 덤벨) */
+  /** 시작 전에 안내할 장비 — 지정하지 않으면 REQUIRED_EQUIPMENT */
   required?: readonly string[];
 };
 
@@ -357,8 +348,8 @@ const DELOAD: readonly SetRx[] = [at(5, 0.4), at(5, 0.5), at(5, 0.6)];
  * ("같은 운동만 하면 지루하다"). 목표 동작(바벨 백 스쿼트 · 벤치 프레스 · 데드리프트)에 닿은 뒤에는 그 동작으로 무게를 쌓고 마지막에 기록.
  *   1주(1~3)   자세 — 여섯 동작 2×8, 무게 추천 없이
  *   2~4주      A 날(스쿼트 · 밀기 · 당기기 · 몸통) / B 날(힌지 · 한 다리 · 당기기 · 머리 위 밀기 · 몸통) 번갈아, 본운동 3×8 → 3×6 → 3×5
- * 장비는 보통 헬스장에 다 있는 것만(바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드 — 랜드마인 · 트랩바 · 박스 · TRX 빼고, 같은 날 김민) — 시작할 때 막고,
- * 시작한 뒤에는 장비로 운동을 바꾸지 않는다(스케줄대로). 박스 스쿼트는 벤치에 앉았다 일어난다.
+ * 장비는 보통 헬스장에 다 있는 것만(바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드 — 랜드마인 · 트랩바 · 박스 · TRX 빼고, 같은 날 김민) — 시작 전에 안내하고,
+ * 시작한 뒤에는 장비로 운동을 바꾸지 않는다(스케줄대로).
  * 바탕: Starting Strength · StrongLifts 5×5 의 A/B 번갈아 · 큰 운동 위주(상표라 화면엔 이름을 안 쓴다). 투수 맞춤: 스쿼트는 A 날만, 당기기는 매번,
  * 끝까지 가지 않고 2개 남기고, 머리 위 밀기는 보조로만, 던지기 없음. 만 16세 전은 3개 남기고(youthRx), 강도 '매우 높음'(데드리프트)은
  * 다음 후보(바벨 RDL)로(load.ts pickedOf).
@@ -378,8 +369,8 @@ const FOUNDATION_SESSIONS: readonly (readonly FoundationSlot[])[] = [
   [['squat', '바벨 백 스쿼트'], ['push', '벤치 프레스'], ['pull', '인버티드 로우'], ['coreStab', '데드버그']],
   [['hinge', '데드리프트', '바벨 RDL'], ['singleLeg', '덤벨 레터럴 런지'], ['pull', '스탠딩 로우 투 하이 케이블 로우'], ['ohp', '싱글암 덤벨 숄더 프레스'], ['antiRotation', '스탠딩 밴드 팔로프 프레스']],
   /* 4주 */
-  [['squat', '박스 스쿼트'], ['push', '인클라인 벤치 프레스'], ['pull', '싱글암 케이블 로우'], ['coreStab', '버드독']],
-  [['hinge', '데드리프트', '바벨 RDL'], ['singleLeg', '불가리안 스플릿 스쿼트'], ['pull', '덤벨 풀오버'], ['ohp', '덤벨 숄더 프레스'], ['antiRotation', '고관절 외전 사이드 플랭크']],
+  [['squat', '바벨 백 스쿼트'], ['push', '벤치 프레스'], ['pull', '싱글암 케이블 로우'], ['coreStab', '버드독']],
+  [['hinge', '데드리프트', '바벨 RDL'], ['singleLeg', '불가리안 스플릿 스쿼트'], ['pull', '체스트 서포티드 덤벨 로우'], ['ohp', '덤벨 숄더 프레스'], ['antiRotation', '고관절 외전 사이드 플랭크']],
   [['squat', '바벨 백 스쿼트'], ['push', '벤치 프레스'], ['pull', '바벨 로우'], ['coreStab', '베어 플랭크 숄더 탭']],
 ];
 /** 마지막 세트를 할 수 있는 만큼(2개 남기고) 하는 기록 — 데드리프트는 11번째, 스쿼트 · 벤치는 12번째 */
@@ -401,15 +392,15 @@ const BASICS: ProgramDef = {
     { when: '3주', title: '바벨로 넘어가기', text: '바벨 스쿼트 · 벤치 프레스 · 데드리프트를 가벼운 무게로 시작해요' },
     { when: '4주', title: '기준 기록 재기', text: '마지막 세트를 할 수 있는 만큼 해서 다음 프로그램의 기준 무게를 잡아요' },
   ],
-  how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 하고, 할 때마다 운동이 바뀌어요',
+  how: '1주는 여섯 동작을 가볍게 해요. 2주부터 A 날과 B 날을 번갈아 해요. 3~4주는 바벨 주운동을 반복해요',
   why: '큰 운동을 쉬운 동작부터 바벨까지 차례로 배워요. 마지막에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요',
   fit: '웨이트가 처음인 분',
   detail: [
     '1주는 스쿼트 · 밀기 · 힌지 · 당기기 · 한 다리 · 몸통을 2세트 × 8회로 가볍게 익혀요.',
     '2~4주는 A 날(스쿼트 · 밀기 · 당기기)과 B 날(힌지 · 한 다리 · 당기기 · 머리 위 밀기)을 번갈아 해요. 고블렛 스쿼트에서 바벨 백 스쿼트, 덤벨 RDL에서 데드리프트까지 한 단계씩 올라가요.',
     '본운동은 3세트 × 8회에서 6회, 5회로 줄고 무게는 올라가요. 모두 2개 남기고, 만 16세 전이면 3개 남겨요.',
-    '당기기 · 한 다리 · 몸통은 할 때마다 다른 운동이에요. 마지막 주에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요.',
-    '바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드가 있어야 해요. 박스 스쿼트는 벤치에 앉았다 일어나요.',
+    '당기기 · 한 다리 · 몸통 운동을 번갈아 연습해요. 마지막 주에 스쿼트 · 벤치 · 데드리프트 기록을 남겨요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 케이블 · 밴드를 사용해요.',
   ],
   weeks: 4,
   perWeek: [3],
@@ -542,9 +533,9 @@ const W531: ProgramDef = {
     'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 본운동은 7주 동안 같은 운동으로 무게를 올려요.',
     '1~3주는 5회 3세트 뒤에 첫 세트 무게로 스쿼트 · 벤치는 5세트 × 5회, 데드리프트는 3세트 × 5회를 더 해요.',
     '4주는 가볍게 하고, 5~7주는 주마다 5회 · 3회 · 5·3·1회예요. 마지막 세트(+)는 할 수 있는 만큼 하되 2개 남기고 멈춰요.',
-    '%는 기준 무게(추정 최대의 90%)의 비율이에요. 기록 주에 들어가면 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
+    '%는 기준 무게(추정 최대의 90%)의 비율이에요. 첫 3주 동안 각 주운동의 세트와 목표 횟수, 무게를 모두 채우면 5주 차부터 해당 운동의 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
     '보조 운동은 할 때마다 바뀌어요. 당기기는 날마다, 어깨 뒤쪽은 벤치 · 데드리프트 날에 해요.',
-    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드를 사용해요.',
   ],
   weeks: 7,
   perWeek: [3],
@@ -605,10 +596,10 @@ const JUGGERNAUT: ProgramDef = {
   detail: [
     'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트를 차례로 해요. 본운동은 12주 동안 같은 운동으로 무게를 올려요.',
     '4주 한 묶음은 1주 세트 쌓기, 2주 무게 올리기, 3주 마지막 세트를 할 수 있는 만큼, 4주 가볍게 순서예요.',
-    '8회, 5회, 3회 순서로 가요. 4주가 끝날 때마다 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
+    '8회, 5회, 3회 순서로 가요. 각 4주 중 처음 3주 동안 세트와 목표 횟수, 무게를 모두 채운 주운동만 다음 단계에서 기준 무게가 상체 2.5kg · 하체 5kg 올라가요.',
     '%는 기준 무게(추정 최대의 90%)의 비율이에요. 마지막 세트(+)는 2개 남기고 멈춰요.',
     '보조 운동은 할 때마다 바뀌어요. 당기기는 날마다, 어깨 뒤쪽은 벤치 · 데드리프트 날에 해요.',
-    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드를 사용해요.',
   ],
   weeks: 12,
   perWeek: [3],
@@ -665,21 +656,17 @@ const WS4SB: ProgramDef = {
   detail: [
     'A 무거운 날 · B 점프 날 · C 상체 날을 차례로 해요. 날마다 점프나 메디신볼 던지기를 먼저 해요.',
     '무거운 날은 준비 세트로 올라가 본 세트 하나를 1개 남기고 한 뒤, 10% 줄여 2세트 더 해요. 1~2주는 스쿼트 5회, 3~4주는 데드리프트 3회예요.',
-    '점프 · 던지기는 3주에 한 세트 늘리고 4주에 한 세트 줄여요. 점프 날 던지기는 회전 던지기와 앞으로 던지기예요.',
-    '상체로 최고 무게를 드는 날은 없어요. 머리 위 밀기는 보조로만 가볍게 해요.',
+    '3주 차에는 무게를 올리되 파워 운동 세트는 늘리지 않아요. 4주 차에는 점프와 상체 운동 세트를 줄여요. 점프 날 던지기는 회전 던지기와 앞으로 던지기예요.',
+    '상체 날은 플라이오 푸시업과 수평 밀기, 가로·세로 당기기를 해요.',
     '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
-    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드를 사용해요.',
   ],
   weeks: 4,
   perWeek: [3],
   lightWeeks: [],
   build: (day, week) => {
-    /*
-     * 파워 비중(2026-10-16 김민) — 던지기 · 점프 · 플라이오 푸시업이 한 주 40%쯤. 주마다: 3주 파워 세트 +1(파워로 전환), 4주 -1(2026-12-06 김민 — 1~2주는 근력 기반).
-     * 점프 날 던지기는 한 번에 28개(회전 좌우 3 × 3 + 앞으로 2 × 5) — 30개 안팎.
-     */
-    const plus = [0, 0, 1, -1][week - 1];
-    const pw = (n: number) => Math.max(2, n + plus);
+    // 3주 차 강도 전환 때 세트까지 늘리지 않는다. 4주 차에는 파워 세트를 줄인다.
+    const pw = (sets: number) => week === 4 ? Math.max(2, sets - 1) : sets;
     const n = week - 1;
     const P = POWER_PICKS;
     const S = STRENGTH_PICKS;
@@ -710,7 +697,7 @@ const WS4SB: ProgramDef = {
       return {
         label: '점프 날',
         items: [
-          item('jump', 'none', reps(pw(5), 3), 90, { pick: [pickAt(P.jumpB, n)] }),
+          item('jump', 'none', reps(pw(week === 1 ? 5 : 3), 3), 90, { pick: [pickAt(P.jumpB, n)] }),
           /* 회전 던지기 — 투구는 회전이라 주 1번 이상(2026-10-14). 이날의 몸통 칸 */
           item('rotationalThrow', 'none', reps(3, 3), 90, { pick: [pickAt(P.rotational, n)] }),
           item('medball', 'none', reps(2, 5), 90, { pick: [pickAt(P.medballB, n)] }),
@@ -723,11 +710,10 @@ const WS4SB: ProgramDef = {
       items: [
         item('medball', 'none', reps(pw(3), 5), 90, { pick: [pickAt(P.medballC, n)] }),
         item('plyoPush', 'none', reps(pw(3), 5), 90, { pick: [pickAt(P.plyoPush, n)] }),
-        /* 당기기를 밀기보다 많이(가로 · 세로 둘), 머리 위 밀기는 보조 하나, 팔은 주마다 삼두 · 이두 번갈아 */
+        /* 던지기와 플라이오 푸시업 뒤에는 수평 밀기만, 팔은 주마다 삼두 · 이두 번갈아 */
         acc('pushAcc', pickAt(P.pushC, n), 3, 12),
         acc('hpull', pickAt(S.hpullC, n), 3, 10),
         acc('vpull', pickAt(S.vpull, n + 2), 3, 8),
-        { ...acc('ohp', pickAt(S.ohp, n), 2, ACC_REPS.ohp ?? 10), assist: true },
         /* 팔은 격주라 2 · 4주 이두가 같은 운동이 되지 않게 그 차례(0 · 1)로 */
         week % 2 === 1 ? acc('triceps', pickAt(S.triceps, n), 2, 12, 60) : acc('biceps', pickAt(P.biceps, Math.floor(n / 2)), 2, 12, 60),
         core,
@@ -746,7 +732,7 @@ const WS4SB: ProgramDef = {
 const TRIPHASIC_PHASES: readonly { tempo: Tempo; sets: number; reps: number; reserve: number; throws: number }[] = [
   { tempo: 'ecc', sets: 4, reps: 3, reserve: 3, throws: 2 },
   { tempo: 'iso', sets: 4, reps: 3, reserve: 3, throws: 2 },
-  { tempo: 'fast', sets: 4, reps: 3, reserve: 2, throws: 3 },
+  { tempo: 'fast', sets: 4, reps: 3, reserve: 2, throws: 2 },
   { tempo: 'fast', sets: 5, reps: 2, reserve: 4, throws: 3 },
 ];
 
@@ -760,7 +746,7 @@ const TRIPHASIC: ProgramDef = {
   phases: [
     { when: '1~2주', title: '감속 능력 키우기', text: '5초 동안 천천히 내리며 빠른 움직임을 받아 멈추는 힘을 길러요' },
     { when: '3~4주', title: '버티는 힘 기르기', text: '맨 밑에서 3초 멈춰 방향을 바꾸는 힘을 길러요. 한 다리 운동은 앞다리 착지 자세로 버텨요' },
-    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올리고 바로 점프나 플라이오 푸시업으로 이어, 쌓은 근력을 폭발력으로 바꿔요' },
+    { when: '5~6주', title: '파워로 전환하기', text: '내리자마자 빠르게 올려요. 본운동이 끝나면 정해진 시간만큼 쉬고 점프나 플라이오 푸시업을 해요' },
     { when: '7~8주', title: '최고 속도 끌어올리기', text: '무게를 낮추고 최대한 빠르게 들어, 시즌 전에 가장 빠른 상태로 만들어요' },
   ],
   how: '매번 메디신볼 던지기로 시작해요. 큰 운동은 단계마다 내리는 속도와 멈추는 법이 바뀌어요',
@@ -769,11 +755,11 @@ const TRIPHASIC: ProgramDef = {
   detail: [
     'A 날 스쿼트 · B 날 벤치 · C 날 데드리프트(1~4주는 바벨 RDL)를 차례로 해요. 날마다 메디신볼 던지기를 먼저 해요.',
     '1~2주는 5초 동안 천천히 내리고, 3~4주는 맨 밑에서 3초 멈췄다 올려요. 데드리프트는 바닥에서 시작해 이 둘이 맞지 않아 RDL로 해요.',
-    '5~8주는 내리자마자 빠르게 올리고, 본운동 바로 뒤에 점프(스쿼트 · 데드리프트)나 플라이오 푸시업(벤치)을 이어서 해요. 7~8주는 무게를 낮춰요.',
-    '5주부터 던지기 세트가 하나 늘어요. 데드리프트 · RDL은 허리 때문에 3세트예요.',
+    '5~8주는 내리자마자 빠르게 올리고, 본운동을 마치고 정해진 시간만큼 쉰 뒤 점프(스쿼트 · 데드리프트)나 플라이오 푸시업(벤치)을 이어서 해요. 7~8주는 5~6주에 든 무게보다 약 10% 낮춰 속도에 집중해요.',
+    '5~6주에는 점프나 플라이오 푸시업을 추가하고, 7주부터 던지기 세트를 하나씩 늘려요. 데드리프트 · RDL은 허리 때문에 3세트예요.',
     '버티기 단계의 한 다리 운동은 앞다리 착지 자세로 멈춰요. 머리 위 밀기는 C 날 보조로 해요.',
     '메디신볼 던지기는 선택이에요. 공이 없으면 건너뛰어도 돼요.',
-    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드가 있어야 해요.',
+    '바벨 · 원판 · 덤벨 · 벤치 · 철봉 · 케이블 · 밴드를 사용해요.',
   ],
   weeks: 8,
   perWeek: [3],
@@ -967,7 +953,7 @@ export const VARIANT_MOVEMENT_KEY: Record<VariantKey, string | null> = {
   antiRotation: null,
   coreStab: null,
   rotationalThrow: UPPER_POWER_KEY,
-  /* 플라이오 푸시업도 팔 플라이오(isArmPlyo — 파워 · 밀기) — 팔을 다 쓴 날 던지기와 같이 미룬다(ARM_THROW_VARIANTS) */
+  /* 플라이오 푸시업도 팔 플라이오(isArmPlyo — 파워 · 밀기) */
   plyoPush: UPPER_POWER_KEY,
   hpull: '당기기',
   vpull: '당기기',
@@ -1100,7 +1086,7 @@ export type ProgramOutline = {
  * 프로그램 상세(시안 01)의 개요 — 고른 주당 횟수로 같은 기준(dayPlan)에서 만든다. 화면이 같은 셈을 따로 하지 않게 순수 함수로 둔다.
  * 프로그램마다 단계 이름(준비 · 성장 …)을 지어내지 않는다 — 가벼운 주 · 주차 메모(weekNotes)만 정의 그대로.
  */
-export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutline | null {
+export function programOutline(def: ProgramDef, perWeek: PerWeek, holds?: Record<string, number>): ProgramOutline | null {
   if (!def.perWeek.includes(perWeek)) return null;
   const plan: ProgramPlan = {
     key: programKeyOf(def.id, perWeek),
@@ -1121,7 +1107,7 @@ export function programOutline(def: ProgramDef, perWeek: PerWeek): ProgramOutlin
       variant: x.variant,
       label: variantLabel(x.variant, audience),
       title: x.pick?.[0] ?? null,
-      dose: doseText(x),
+      dose: doseText(x, holds?.[x.pick?.[0] ?? '']),
       kind: kindOf(x.variant),
       optionalSlot: x.variant === 'medball' || x.variant === 'rotationalThrow',
       group: x.group,
@@ -1220,8 +1206,10 @@ const TEMPO_TEXT: Record<Tempo, string> = {
 
 export function prescriptionLine(
   rx: ItemRx,
-  opts: { perSide?: boolean; kgs?: readonly (number | null)[] } = {}
+  opts: { perSide?: boolean; kgs?: readonly (number | null)[]; holdSeconds?: number | null } = {}
 ): string {
+  if (opts.holdSeconds != null)
+    return `${rx.sets.length}세트 × ${opts.holdSeconds}초 버티기${opts.perSide ? ' (좌우 각각)' : ''}`;
   const line = baseLine(rx, opts);
   return rx.tempo ? `${line} · ${TEMPO_TEXT[rx.tempo]}` : line;
 }
@@ -1287,7 +1275,8 @@ function baseLine(rx: ItemRx, opts: { perSide?: boolean; kgs?: readonly (number 
  * 미리보기의 양 한 줄(상세 · 시작 준비) — '5회 × 8세트'. 횟수가 세트마다 다르면 '1~5회 × 6세트'.
  * 무게 · % · 남기기 같은 꼬리말은 빼고 늘 한 줄(2026-12-06 김민 "몇 줄로 하지 마").
  */
-export function doseText(rx: Pick<ItemRx, 'sets'>): string {
+export function doseText(rx: Pick<ItemRx, 'sets'>, holdSeconds?: number | null): string {
+  if (holdSeconds != null) return `${holdSeconds}초 × ${rx.sets.length}세트`;
   const reps = rx.sets.map((s) => s.reps);
   const lo = Math.min(...reps);
   const hi = Math.max(...reps);
@@ -1314,7 +1303,7 @@ export type ProgramChoice = Pick<
   /** 기준 무게(% 방식)를 쓰는가 — 요약의 무게 안내가 다르다 */
   usesPct: boolean;
   audience: ProgramAudience;
-  /** 꼭 있어야 하는 장비 — 기본기는 없음(맨몸) */
+  /** 고정 일정에서 사용하는 장비 */
   required: string[];
 };
 
@@ -1371,9 +1360,12 @@ export function isYouthAge(age: number | null | undefined): boolean {
   return age != null && age < YOUTH_AGE_THRESHOLD;
 }
 
-/** 성장기 처방 — 무게를 드는 칸은 YOUTH_RESERVE 개 남기고(% 방식의 + 세트 · 직선 증량 포함). 무게 없는 칸(none)은 그대로 */
+/** 성장기 처방 — 무게를 드는 칸은 YOUTH_RESERVE 개 남기고(% 방식의 + 세트 · 직선 증량 포함). 첫 주 자세 연습도 여유 횟수가 있으면 적용 */
 export function youthRx(rx: ItemRx): ItemRx {
-  if (rx.mode === 'none') return rx;
+  if (rx.mode === 'none') {
+    if (!rx.sets.some((set) => set.reserve != null)) return rx;
+    return { ...rx, sets: rx.sets.map((set) => set.reserve == null ? set : { ...set, reserve: Math.max(set.reserve, YOUTH_RESERVE) }) };
+  }
   return { ...rx, reserve: Math.max(rx.reserve ?? 0, YOUTH_RESERVE) };
 }
 /** 기본기 4주의 아래 끝(2026-10-09 사용자) */
@@ -2078,7 +2070,7 @@ export function basicsPool<T extends PinnableExercise>(pool: readonly T[], week:
 
 /**
  * 정해 둔 운동(Item.pick)에서 그날 할 것 — 이름 차례대로 라이브러리에 있는 첫 운동(성장기는 '매우 높음'을 건너뛴다). 장비는 보지 않는다 —
- * 시작할 때 필수 장비로 막았고, 스케줄대로 간다(2026-12-05 김민). 없으면 null(변형 규칙으로).
+ * 시작할 때 장비를 안내하고, 스케줄대로 간다(2026-12-05 김민). 없으면 null(변형 규칙으로).
  */
 export function pickScheduled<T extends { title: string; intensity: string }>(
   pick: readonly string[] | null | undefined,
@@ -2287,14 +2279,9 @@ export type TodaySignals = {
    */
   gameYesterday: boolean;
   bullpenToday: boolean;
-  /**
-   * 오늘 · 어제 세게 던진 날이 있다 — 매일 일정과 같은 판정(lib/report/theme.ts hardOuting = 오늘 상태 한 장의 load.hardOuting,
-   * 문턱은 lib/report/facts.ts isHardOuting: Σ 투구수 × 체감 강도 ≥ 2,700, 경기는 100%, 2판 D2). 프로그램이 따로 세지 않는다.
-   * 앱은 오늘 세게 던진 날을 hardToday 로 먼저 쉬고(2판 P6-2), 2026-11-16 부터 어제 세게 던진 날은 힘듦 급증이 없으면 쉬지 않는다(등판 다음 날의
-   * 운동 날) — 그래서 이 주의는 등판 다음 날에 붙는다. 실제로 가볍게 바꾼 까닭(등판 3일 안 · 어제 하체)이 있으면 그것이 먼저다(pickCaution).
-   */
+  /** 이전 판과 호환하는 투구 신호. 고정 프로그램의 구성에는 쓰지 않는다. */
   hardThrowRecent: boolean;
-  /** 경기 때문에 쉬는 날을 '그래도 오늘 할래요'로 넘겼는가(D24) */
+  /** 사용자가 회복을 선택했다가 프로그램 진행으로 바꿨는가 */
   override: boolean;
   /** 안전 신호 */
   recovery: RecoveryReason | null;
@@ -2315,11 +2302,7 @@ export type TodaySignals = {
    * 앱(lib/program/load.ts) · 자체 시험 · 기준선 도구는 lib/engine/arbiter.ts 의 programArbiterSignals 하나로 만든다. 이 파일이 중재를
    * 부르면 중재가 이 파일을 부르므로 순환이라, 신호는 부르는 쪽이 만들어 넘긴다(비판 1 빈틈 3).
    */
-  /**
-   * 오늘 팔을 다 썼다(중재 armBudget.spent — 오늘 등판 · 오늘 경기 기록 · 오늘 세게 던진 날). 오늘 일차의 팔로 던지는 변형(armThrows)을
-   * 그날 뺀다(go 의 deferVariants) — 칸이 아니라 변형으로 빼서 같은 파워 칸의 점프는 남는다. '그래도 오늘 할래요'로도 안 풀린다(중재의
-   * 등판 보호 층 — 쉬는 날을 넘겨도 팔은 아낀다).
-   */
+  /** 중재와 공유하는 투구 정보. 프로그램의 운동, 세트, 주의 문구에는 반영하지 않는다. */
   armSpent?: boolean;
   /** 팔로 던지는 변형 — 고정 운동으로 가른 것(programArbiterSignals). 없으면 ARM_THROW_VARIANTS 로 짐작한다 */
   armThrows?: readonly VariantKey[];
@@ -2328,49 +2311,14 @@ export type TodaySignals = {
    * 가볍게 한다(D6 '그날의 프로그램 운동 그대로'를 지킨다, 무거운 하체가 48시간 안에 두 번 없게). '그래도 오늘 할래요'면 그대로(중재와 같은 규칙).
    */
   heavyLowerYesterday?: boolean;
-  /**
-   * 오늘 세게 던진 날(오늘 상태 한 장 load.hardOuting 이 오늘 — facts.ts isHardOuting). 쉬는 날(rest 'hardToday')이다. 같은 날 매일 일정은
-   * 회복(날 종류 R1)이고 중재도 프로그램을 쉬게 해서(비판 1 빈틈 28), 프로그램 카드만 '하는 날'이라 말하지 않게 맞춘다. 넘길 수 있다.
-   */
   hardToday?: boolean;
   /** 오늘 체크인에서 운동 종류 '회복'을 골랐다 — 쉬는 날(rest 'chooseRecovery'). 넘길 수 있다(중재의 사용자 선택 층과 같은 날) */
   choseRecovery?: boolean;
-  /**
-   * 다음 등판 창의 끝이 3일 안이다(중재 outingNearOf.soon — 매일 일정 안전 거르기 2-2 와 같은 창, 짐작한 출처 포함, 2판 P6 검토). 그날 큰 하체를
-   * 빼지 않고 가볍게 한다 — 매일 일정은 이날 무거운 하체를 빼는데 프로그램만 처방대로 내던 것을 맞춘다. '그래도 오늘 할래요'로 넘겨도 가볍게
-   * (매일 일정의 등판 창 거르기가 '그래도 하기'로 안 풀리는 것과 같다).
-   */
   outingSoon?: boolean;
-  /**
-   * 짐작한(달력 · 같은 요일) 다음 등판이 오늘이나 내일이다(중재 outingNearOf.softNear — 날 종류 R4' 와 같은 조건, 2판 P6 검토). 큰 하체 · 파워를
-   * 가볍게 한다 — P4 결정 '짐작은 가볍게 하는 쪽에만'(쉬게 하지 않는다).
-   */
   softOutingNear?: boolean;
 };
 
-/**
- * 팔로 던지는 프로그램 변형 — 메디신볼 · 회전 던지기. 둘 다 메디신볼을 던지는 상체 파워다(VARIANT_MOVEMENT_KEY 가 상체 파워로 적고, 고정
- * 운동은 exercise-class.ts isArmPlyo 가 참 — 메디신볼 장비). 점프(하체 파워)는 같은 파워 칸이지만 팔을 안 쓴다 — 그래서 칸(SlotKind)이
- * 아니라 변형 단위로 뺀다(칸 단위로 빼면 점프까지 지운다, 비판 1 빈틈 35). 기본기의 메디신볼 칸에 맨몸 점프를, 회전 던지기 칸에 돌리는
- * 코어를 고정했으면 던지지 않는다 — 고정 운동을 알면 programArbiterSignals 가 그 운동으로 가른다(armThrows).
- * lib/engine/arbiter.ts 가 같은 상수를 다시 내보낸다(한 곳 — 중재가 이 파일을 부르므로 여기 둔다).
- */
-/** 팔 보조 — 오늘 팔을 다 쓴 날(던지는 변형을 뺀 날) 같이 빠진다 */
-export const ARM_ACCESSORIES: readonly VariantKey[] = ['triceps', 'biceps', 'forearm'];
-
-/**
- * 오늘 이 변형을 빼나 — 뺀 던지는 변형(deferVariants)은 늘, 팔 보조(삼두 · 이두 · 전완)는 오늘 팔을 다 쓴 날(오늘 등판 · 경기 · 세게 던짐 —
- * 중재 arm.spent)에만. 등판 다음 날은 던지는 변형만 뺀다(2026-11-16 결정) — 예전에는 던지기 칸이 있는 일차에서만 팔 보조까지 빠져, 같은
- * 등판 다음 날인데 일차마다 달랐다(2026-11-17 검토 [11]).
- */
-export function armDeferredVariant(
-  variant: VariantKey,
-  deferred: readonly VariantKey[],
-  armSpentToday: boolean
-): boolean {
-  return deferred.includes(variant) || (armSpentToday && deferred.length > 0 && ARM_ACCESSORIES.includes(variant));
-}
-
+/** 중재가 분류에 사용하는 상체 파워 변형. 고정 프로그램에서는 빠지지 않는다. */
 export const ARM_THROW_VARIANTS: readonly VariantKey[] = ['medball', 'rotationalThrow', 'plyoPush'];
 
 /** 팔을 아끼는 날 뺀 변형의 줄 표시 — 카드의 '오늘 뺌: 메디신볼 체스트 패스 · 팔 아끼는 날' */
@@ -2453,31 +2401,7 @@ export type ProgramSignalsInput = {
   yesterdayArmLoad: (Pick<YesterdayArmLoad, 'kind'> & { spike?: boolean }) | null;
 };
 
-/**
- * 프로그램의 던지는 신호 — 경기 날 · 전날, 어제 팔 부담이 큰 날은 쉬고(넘기기 가능), 불펜 날은 회전 던지기 칸을 뺀다(decideToday).
- *
- * 왜 여기 두는가. 2판 P3(2026-10-12) 전에는 lib/program/load.ts 의 throwSignals 가 체크인 두 줄을 따로 읽어 '오늘 등판' 같은
- * 글자를 직접 견줬고, 자체 시험 엇갈림 표가 그 식을 베껴 두었다(앱이 바뀌면 시험이 옛 식을 재는 셈). 이제 답은 오늘 상태 한
- * 장에서 받고, 답을 날로 읽는 것은 lib/checkin.ts 의 nextOutingDays · exactOutingDay · todayOutingRole 로만 한다 — 앱(load.ts)과 시험이 이
- * 함수 하나를 부른다.
- *
- *   gameToday     오늘 '오늘 등판' · 어제 '내일 등판' · 오늘 '경기' 기록
- *   gameTomorrow  오늘 '내일 등판'
- *   gameYesterday 어제 던진 것에 운동 피로까지 쌓였다(arm-load.ts restsAfterOuting — 어제 중간 부하 이상 + 최근 운동 힘듦 급증).
- *                 2026-11-16(김민 결정)부터 그 밖의 등판 다음 날(어제 세게 던진 날 · 기록 없는 등판)은 쉬지 않고 그날 일차를 한다 —
- *                 팔로 던지는 변형만 뺀다(중재 programArbiterSignals 의 armSpent)
- *   bullpenToday  오늘 '오늘 불펜' · 오늘 불펜 · 라이브 기록
- *   '2~3일 뒤' · '4일 이상 뒤' · '없음'은 날을 못 박지 못하니 앞의 둘 · 불펜은 false.
- *
- * 2판 P4 커밋 F(D3, 2026-10-12)에서 gameYesterday 를 달력에서 부하로 바꿨다. 예전에는 어제 '경기' 기록이면 0구 · 15구라도, 어제 '오늘
- * 등판' 답이면 가볍게 던진 기록이 있어도 '경기 다음 날'로 쉬었고, 어제 불펜 40구 90% 처럼 세게 던진 날은 주의 한 줄만 달고 했다. 이제
- * 매일 일정의 날 종류(R1 의 어제 쪽 · R2 · R3') · 암케어의 회복 루틴과 같은 함수(yesterdayArmLoadOf)로 같은 어제를 같게 읽는다.
- *
- * 다른 독자와 다른 곳 하나(지금 값 그대로 — 맞출지는 사용자 확인 뒤):
- *   - 어제 '내일 등판'은 오늘 답과 상관없이 경기 날이다. 매일 일정 · 영양 · 투구 계획은 오늘 답이 이긴다(nextOutingWindow) —
- *     오늘 '없음'으로 고친 날 프로그램만 '경기 날이에요'로 쉬고, 비로 밀려 오늘 다시 '내일 등판'이면 '내일 경기예요'가 아니라
- *     '경기 날이에요'가 앞선다(쉬는 것은 같다).
- */
+/** 일일 운동과 공유하는 투구 기록 분류. 고정 프로그램의 진도나 구성에는 쓰지 않는다. */
 export function programSignalsOf(x: ProgramSignalsInput): ProgramSignals {
   const today = exactOutingDay(nextOutingDays(x.outing.answerToday));
   /* 어제 답을 어제 기준으로 — 1 은 오늘이 등판 날(어제 '오늘 등판'은 이제 yesterdayArmLoad 가 부하로 본다) */
@@ -2576,11 +2500,7 @@ export function decideToday(plan: ProgramPlan, s: TodaySignals): TodayDecision {
   /* 쉰 날 수는 무게 추천(쉰 기간)에만 — 어제 했어도 오늘 다음 세션을 할 수 있다(2026-10-16 검토 4). 오늘 이미 했으면 여기 오지 않는다. */
   const gapDays = s.lastProgramDate ? daysBetween(s.lastProgramDate, s.today) : null;
 
-  /*
-   * 경기 날 · 전날 · 다음 날 · 오늘 세게 던진 날 프로그램이 스스로 쉬던 판정은 2026-12-07 뺐다(김민: "근력 프로그램에서 쉬라고 하는 거 그냥
-   * 없애"). 팔은 아래 등판 보호(팔로 던지는 변형 빼기)와 등판 창 '가볍게'가 그대로 아낀다. 남은 것은 사용자가 오늘 '회복'을 고른 날뿐 — 앱이
-   * 쉬라는 것이 아니라 사람이 고른 것이고, 중재(arbiter)의 사용자 선택 층과 같은 날이어야 카드와 일정이 어긋나지 않는다.
-   */
+  // 고정 프로그램은 투구 기록·등판과 독립적이다. 직접 고른 회복과 신체 상태는 유지한다.
   if (s.choseRecovery && !s.override) {
     return { kind: 'rest', day, reason: 'chooseRecovery', canOverride: true };
   }
@@ -2606,22 +2526,6 @@ export function decideToday(plan: ProgramPlan, s: TodaySignals): TodayDecision {
     !s.override &&
     items.some((x) => x.slot === 'bigLower');
   if (lowerBudget) adjust.bigLower = { kind: 'lighter' };
-  /*
-   * 다음 등판이 가깝다(2판 P6 검토) — 창의 끝이 3일 안이면 큰 하체를, 짐작한 등판이 오늘 · 내일이면 큰 하체 · 파워를 가볍게. 빼지 않는다(D6 '그대로').
-   * 넘긴 날(override)에도 한다 — 매일 일정의 등판 창 거르기와 같은 원칙(쉬는 날은 넘겨도 다리는 아낀다). 파워 칸은 아래 부하 '주의'가 빼면 그쪽이 이긴다.
-   */
-  const hasBig = items.some((x) => x.slot === 'bigLower');
-  const hasPower = items.some((x) => x.slot === 'power');
-  const outingGuess = s.softOutingNear === true && (hasBig || hasPower);
-  const outingSoon = !outingGuess && s.outingSoon === true && hasBig;
-  if ((outingGuess || outingSoon) && hasBig) adjust.bigLower = { kind: 'lighter' };
-  if (outingGuess && hasPower) adjust.power = { kind: 'lighter' };
-  /* 부하 '주의' — 파워 칸을 뺀다 */
-  if (s.loadCaution) adjust.power = { kind: 'drop', reason: '부하 주의' };
-  /*
-   * 불펜 날에 회전 던지기를 빼던 규칙은 2026-10-18 뺐다(사용자: "투구랑 메디신볼 던지기는 크게 상관없지 않아?") — 두 손으로 몸통 · 엉덩이
-   * 힘을 쓰는 던지기라 팔 부담이 작다. 팔을 아끼는 날(오늘 세게 던짐 · 팔 예산)은 아래 규칙 · 중재가 그대로 뺀다.
-   */
   /* 부위 통증 — 그 칸은 그날 대체(없으면 화면이 '오늘 뺌'으로) */
   for (const slot of s.painSlots) {
     if (adjust[slot]?.kind !== 'drop')
@@ -2631,52 +2535,16 @@ export function decideToday(plan: ProgramPlan, s: TodaySignals): TodayDecision {
         ...(adjust[slot]?.kind === 'lighter' ? { lighter: true as const } : {}),
       };
   }
-  /*
-   * 팔을 다 쓴 날 — 오늘 일차의 팔로 던지는 변형을 뺀다(칸이 아니라 변형 — 점프는 남는다). 넘긴 날(override)에도 뺀다: 쉬는 날은
-   * 사용자가 넘길 수 있어도 등판 · 세게 던진 날의 팔은 아낀다(중재의 등판 보호 층은 '그래도 하기'로 안 풀린다). 통증으로 대체할 칸이어도
-   * 먼저 뺀다(대체 후보도 같은 변형이라 또 던진다 — 읽는 쪽 load.ts 가 뺀 변형을 대체보다 먼저 본다).
-   */
-  const throws = s.armThrows ?? ARM_THROW_VARIANTS;
-  const deferVariants: VariantKey[] = [];
-  if (s.armSpent) {
-    for (const x of items) {
-      if (throws.includes(x.variant) && !deferVariants.includes(x.variant))
-        deferVariants.push(x.variant);
-    }
-  }
-
   return {
     kind: 'go',
     day,
     week,
-    caution: pickCaution(s, isLightWeek(plan, week), gapDays, {
-      armRest: deferVariants.length > 0,
-      lowerBudget,
-      outingGuess,
-      outingSoon,
-    }),
+    caution: pickCaution(s, isLightWeek(plan, week), gapDays, { lowerBudget }),
     adjust,
     gapDays,
-    ...(deferVariants.length > 0 ? { deferVariants } : {}),
   };
 }
 
-/**
- * 맨 위 주의는 한 줄만 — 우선순위(§13-6). 칸에만 해당하는 것은 줄 표시로 간다.
- * 팔 아낌 > 쉬는 날 넘김 > 회복 데이 > 부하 모름 · 통증 확인 전 > 짐작한 등판 오늘 · 내일 > 등판 3일 안 > 어제 하체 > 센 불펜 · 라이브 >
- * 부하 주의 · 근육통 · 잠 > 오래 쉼 > 가벼운 주.
- *
- * 센 불펜 · 라이브(hardThrowRecent)가 바꾼 까닭(등판 · 어제 하체) 뒤인 까닭(2026-11-17): 2026-11-16 부터 등판 다음 날마다 붙는데, 앞에 두면
- * 그날 등판이 3일 안이라 큰 하체를 가볍게 해도 카드가 '많이 던졌어요'만 말해 무게를 낮춘 까닭이 안 보였다. 이때 부하 모름보다도 뒤로 갔다.
- *
- * applied 는 판정이 실제로 바꾼 것(2판 P6-2) — armRest 팔로 던지는 변형을 뺐다 · lowerBudget 어제 하체 날이라 큰 하체를 가볍게 했다. 신호만
- * 있고 바뀐 것이 없으면(그날 메디신볼 · 큰 하체가 없음) 말하지 않는다. 안 주면 예전 차례 그대로다.
- *
- * 팔 아낌이 쉬는 날 넘김보다 앞인 까닭: 앱에서 팔을 다 쓴 날(오늘 등판 · 경기 기록 · 세게 던진 날)은 모두 쉬는 날이라, 하는 날이 되는 것은
- * '그래도 오늘 할래요'로 넘긴 날뿐이다. 그날 '쉬는 게 좋은 날이에요'만 보이면 메디신볼이 왜 빠졌는지 모른다 — 팔 아낌 글에 '아프면 바로
- * 멈춰요'를 같이 적어 넘김 글의 몫도 한다. 어제 하체가 부하 모름 · 통증 확인 전 뒤인 까닭: 안전 쪽 글이 먼저고(가볍게 한 까닭은 줄 표시
- * '−10% · −1세트'가 보인다), 근육통 · 잠의 '가볍게'(lighter)보다는 까닭이 구체적이라 앞이다.
- */
 export function pickCaution(
   s: TodaySignals,
   lightWeek: boolean,
@@ -2688,20 +2556,11 @@ export function pickCaution(
     outingSoon?: boolean;
   } = {}
 ): CautionCode | null {
-  if (applied.armRest) return 'armRest';
-  if (
-    s.override &&
-    (s.gameToday || s.gameTomorrow || s.gameYesterday || s.hardToday || s.choseRecovery)
-  )
-    return 'gameOverride';
-  if (s.recovery) return 'recovery';
+  if (s.override && s.choseRecovery) return 'gameOverride';
+  if (s.recovery && s.recovery !== 'loadRisk') return 'recovery';
   if (s.uncertain) return 'uncertain';
-  /* 등판이 가까워 가볍게 한 날(2판 P6 검토) — 어제 하체보다 앞(다음 등판이 더 가까운 까닭이다) */
-  if (applied.outingGuess) return 'outingGuess';
-  if (applied.outingSoon) return 'outingSoon';
   if (applied.lowerBudget) return 'lowerBudget';
-  if (s.hardThrowRecent) return 'hardThrow';
-  if (s.loadCaution || s.soreMany || s.sleepShort) return 'lighter';
+  if (s.soreMany || s.sleepShort) return 'lighter';
   if (gapDays != null && gapDays >= 8) return 'restGap';
   if (lightWeek) return 'lightWeek';
   return null;
@@ -2809,6 +2668,38 @@ export function setsNeeded(plannedTotal: number): number {
   return Math.ceil(plannedTotal / 2);
 }
 
+// 선택 동작은 진도 조건에 넣지 않는다. 대체 운동은 원래 자리의 역할을 이어받는다.
+export function isKeyProgramVariant(variant: string): boolean {
+  return ['squat', 'hinge', 'push', 'jump', 'plyoPush'].includes(variant);
+}
+
+export function programProgress(
+  exercises: readonly { id: string; title: string; equipment: readonly string[]; plannedSets?: number | null; programSlot?: { variant: VariantKey } | null }[],
+  sets: readonly { exerciseId: string }[]
+) {
+  const counts = new Map<string, number>();
+  for (const { exerciseId } of sets) counts.set(exerciseId, (counts.get(exerciseId) ?? 0) + 1);
+  const missing: string[] = [];
+  let planned = 0;
+  let logged = 0;
+  for (const ex of exercises) {
+    if (!ex.programSlot || isOptionalProgramExercise(ex)) continue;
+    const n = ex.plannedSets ?? 0;
+    const done = Math.min(counts.get(ex.id) ?? 0, n);
+    planned += n;
+    logged += done;
+    if (n > 0 && !done && isKeyProgramVariant(ex.programSlot.variant)) missing.push(ex.title);
+  }
+  const needed = setsNeeded(planned);
+  return { planned, logged, needed, missing, reached: planned > 0 && logged >= needed && missing.length === 0 };
+}
+
+export function missingProgramText(titles: readonly string[]): string {
+  return titles.length === 1
+    ? `다음 세션으로 넘어가려면 ${titles[0]} 1세트가 필요해요.`
+    : `다음 세션으로 넘어가려면 다음 운동을 각각 1세트 이상 해 주세요. ${titles.join(' · ')}`;
+}
+
 export type AdvanceInput = {
   /** 세션 얼린 목록의 program(없으면 프로그램 아닌 날) */
   program: SessionProgramTag | null;
@@ -2818,6 +2709,7 @@ export type AdvanceInput = {
   plannedSets: number;
   /** 그 운동들에 남긴 세트 수(대체 운동 세트 포함) */
   loggedSets: number;
+  missing?: readonly string[];
 };
 
 /**
@@ -2827,7 +2719,7 @@ export type AdvanceInput = {
 export function shouldAdvance(a: AdvanceInput): boolean {
   if (!a.program || a.nextDay == null) return false;
   if (a.program.day !== a.nextDay) return false;
-  if (a.plannedSets <= 0) return false;
+  if (a.plannedSets <= 0 || a.missing?.length) return false;
   return a.loggedSets >= setsNeeded(a.plannedSets);
 }
 

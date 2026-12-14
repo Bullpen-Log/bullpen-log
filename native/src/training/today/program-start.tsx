@@ -10,7 +10,8 @@ import {
   GOAL_LABELS,
   PLUS_RESERVE,
   PROGRAM_MIN_AGE,
-  RECOMMENDED_EQUIPMENT,
+  PROGRAM_ADVANCE_NOTE,
+  PROGRAM_EQUIPMENT_NOTE,
   TM_LOOKBACK_DAYS,
   profileBlock,
   type PerWeek,
@@ -21,7 +22,6 @@ import {
 } from '@/lib/program/program';
 import type { ProgramCardProps } from '@/lib/program/load';
 import type { TodayProgramStart } from '@/lib/report/training-today-data';
-import { withJosa } from '@/lib/korean';
 import { act } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
@@ -30,8 +30,7 @@ import { Press } from '~/shell/press';
 
 /**
  * 근력 · 파워 프로그램 고르기 · 시작(앱 화면) — 웹 app/(app)/training/program-start.tsx 를 옮겼다. 입구 한 줄 + 기본기 카드, 시트는 한 쪽에 하나씩:
- * 목록 → 소개 → [생년월일] [경력] 장비(늘 — 전에 고른 것을 켜 둔 채) → 고정 운동 → 주 몇 번 + 요약 + [시작]. 막힘 글은 서버와 같은 함수(profileBlock · equipmentBlock),
- * 저장은 웹과 같은 서버 동작(program.previewPinned · programChoices · startProgram). 고정 운동 바꾸기(진행 중, 웹 program-card.tsx RepinSheet)도 여기.
+ * 고정 일정은 장비를 안내하고 필요한 경우 생년월일만 받는다.
  */
 
 const GOALS: { value: ProgramGoal; label: string }[] = (['base', 'strength', 'power'] as const).map((g) => ({ value: g, label: GOAL_LABELS[g] }));
@@ -125,8 +124,7 @@ function Badge({ c }: { c: Palette }) {
   );
 }
 
-type Step = 'list' | 'intro' | 'level' | 'equipment' | 'birth' | 'pins' | 'summary';
-type PinView = { variant: VariantKey; label: string; id: string | null; title: string | null };
+type Step = 'list' | 'intro' | 'birth' | 'summary';
 
 function StartSheet({
   ps,
@@ -143,10 +141,6 @@ function StartSheet({
 }) {
   const steps: Step[] = [
     ...(ps.needBirth ? (['birth'] as const) : []),
-    ...(ps.level == null ? (['level'] as const) : []),
-    /* 장비는 시작할 때마다 고른다(2026-10-20 김민 — 트레이닝 설정의 '가진 장비'를 없앰). 전에 고른 것을 켜 둔 채로 */
-    'equipment',
-    'pins',
     'summary',
   ];
   const [step, setStep] = useState<Step>(startWith ? 'intro' : 'list');
@@ -155,14 +149,7 @@ function StartSheet({
   const [weeksOpen, setWeeksOpen] = useState(false);
   const [perWeekPick, setPerWeekPick] = useState<PerWeek | null>(null);
   const [birth, setBirth] = useState('');
-  const [level, setLevel] = useState<string | null>(ps.level);
-  const [owned, setOwned] = useState<string[]>(() => ps.owned.filter((e) => ps.equipment.includes(e)));
-  const [pins, setPins] = useState<PinView[] | null>(null);
-  const [changing, setChanging] = useState<VariantKey | null>(null);
-  const [choices, setChoices] = useState<{ id: string; title: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /* 받기에 실패한 목록 — '다음'이 잠긴 채 · '불러오는 중…'만 남지 않게 다시 불러오기를 보인다 */
-  const [failed, setFailed] = useState<'pins' | 'choices' | null>(null);
   const [pending, setPending] = useState(false);
 
   const basics = choice?.audience === 'basics';
@@ -172,8 +159,6 @@ function StartSheet({
     setError(null);
     setStep(next);
   };
-  const equipmentForCall = owned;
-  const levelForCall = ps.level == null ? level : null;
   /* 주 3번이 기본(되는 프로그램만) */
   const perWeek: PerWeek = choice ? (perWeekPick ?? (choice.perWeek.includes(3) ? 3 : 2)) : 3;
 
@@ -185,24 +170,8 @@ function StartSheet({
       setPending(false);
     }
   };
-  const loadPins = () =>
-    run(async () => {
-      if (!choice) return;
-      setPins(null);
-      setFailed(null);
-      const r = await act<{ pinned: PinView[] }>('program.previewPinned', {
-        programId: choice.id,
-        ownedEquipment: equipmentForCall,
-        trainingLevel: levelForCall,
-      });
-      if ('error' in r) {
-        setError(r.error);
-        setFailed('pins');
-      } else setPins(r.pinned);
-    });
   const next = () => {
     const n = steps[at + 1];
-    if (n === 'pins') void loadPins();
     if (n) go(n);
   };
   const back = () => (at <= 0 ? go('intro') : go(steps[at - 1]));
@@ -211,26 +180,6 @@ function StartSheet({
     onClose();
     router.push(`/training/program/${p.id}` as Href);
   };
-  /* 마지막으로 연 칸 — 빠르게 두 칸을 눌렀을 때 앞 칸의 후보가 늦게 와 뒤 칸 목록으로 보이지 않게 */
-  const asked = useRef<VariantKey | null>(null);
-  const openChoices = (v: VariantKey) =>
-    run(async () => {
-      asked.current = v;
-      setChanging(v);
-      setChoices(null);
-      setFailed(null);
-      const r = await act<{ choices: { id: string; title: string }[] }>('program.programChoices', {
-        variant: v,
-        programId: choice?.id ?? null,
-        ownedEquipment: equipmentForCall,
-        trainingLevel: levelForCall,
-      });
-      if (asked.current !== v) return;
-      if ('error' in r) {
-        setError(r.error);
-        setFailed('choices');
-      } else setChoices(r.choices);
-    });
   const submit = () =>
     run(async () => {
       if (!choice) return;
@@ -239,9 +188,6 @@ function StartSheet({
         programId: choice.id,
         perWeek,
         birthDate: ps.needBirth ? birth : null,
-        trainingLevel: levelForCall,
-        ownedEquipment: equipmentForCall,
-        pinned: Object.fromEntries((pins ?? []).filter((x) => x.id).map((x) => [x.variant, x.id as string])),
       });
       if ('error' in r) return setError(r.error);
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -249,39 +195,26 @@ function StartSheet({
       await a.reload();
     });
 
-  /* 막힘 — 서버(checkEligibility)와 같은 함수로. 장비는 늘 장비 칸에서 고르므로 빠진 장비는 그 칸이 말한다 */
+  /* 막힘 — 서버(checkEligibility)와 같은 함수로. */
   const choiceBlocked = choice ? ((basics ? ps.basicsBlocked : ps.blocked) ?? null) : null;
   const birthAge = ageOf(birth);
   const birthBlocked = birthAge == null ? null : profileBlock({ audience, age: birthAge, trainingLevel: null });
-  const levelBlocked = profileBlock({ audience, age: null, trainingLevel: level, basicsDone: ps.basicsDone });
   const required = choice?.required ?? [];
-  const missing = required.filter((e) => !owned.includes(e));
-  const canNext =
-    step === 'birth'
-      ? birthAge != null && !birthBlocked
-      : step === 'level'
-        ? level != null && !levelBlocked
-        : step === 'equipment'
-          ? missing.length === 0
-          : step === 'pins'
-            ? pins != null && changing == null
-            : true;
+  const canNext = step !== 'birth' || (birthAge != null && !birthBlocked);
 
   const basicsChoices = offersBasics(ps) ? ps.programs.filter((p) => p.audience === 'basics') : [];
   const shown = ps.programs.filter((p) => p.audience === 'adult' && p.goal === goal);
-  const changingLabel = pins?.find((x) => x.variant === changing)?.label ?? '';
-  const recommendedMissing = RECOMMENDED_EQUIPMENT.filter((e) => !owned.includes(e));
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={step === 'list' || !choice ? '프로그램 고르기' : changing ? `${changingLabel} 바꾸기` : choice.name}
+      title={step === 'list' || !choice ? '프로그램 고르기' : choice.name}
       c={c}
       footer={
         step !== 'list' && step !== 'intro' ? (
           <View style={[s.row, { gap: 8 }]}>
-            <ActionButton tone="secondary" label="뒤로" onPress={() => (changing ? setChanging(null) : back())} style={{ flex: 1 }} />
+            <ActionButton tone="secondary" label="뒤로" onPress={back} style={{ flex: 1 }} />
             <View style={{ flex: 2 }}>
               <ActionButton
                 busy={pending && step === 'summary'}
@@ -408,7 +341,7 @@ function StartSheet({
               ))}
             </View>
           ) : (
-            <Text style={[s.tiny, { color: c.muted }]}>맨몸으로 할 수 있어요. 밴드 · 덤벨 · 메디신볼이 있으면 더 골라서 해요.</Text>
+            <Text style={[s.tiny, { color: c.muted }]}>맨몸으로 할 수 있어요.</Text>
           )}
           {choiceBlocked ? <Blocked b={choiceBlocked} c={c} /> : <ActionButton label="이걸로 할래요" onPress={next} />}
           <LinkRow c={c} label="다른 프로그램 보기" onPress={() => go('list')} />
@@ -435,79 +368,6 @@ function StartSheet({
         </>
       ) : null}
 
-      {step === 'level' ? (
-        <>
-          <Text style={[s.cardTitle, { color: c.ink }]}>웨이트 경력은 얼마나 돼요?</Text>
-          {ps.levels.map((l) => (
-            <Press
-              select
-              selected={level === l.name}
-              key={l.name}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: level === l.name }}
-              onPress={() => setLevel(l.name)}
-              style={[st.option, { backgroundColor: c.card, boxShadow: c.float, borderColor: level === l.name ? c.sky : 'transparent' }]}
-            >
-              <Text style={[s.bodyBold, { color: c.ink }]}>{l.name}</Text>
-              <Text style={[s.tiny, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
-            </Press>
-          ))}
-          {levelBlocked ? <Blocked b={levelBlocked} c={c} /> : null}
-        </>
-      ) : null}
-
-      {step === 'equipment' ? (
-        <>
-          <Text style={[s.cardTitle, { color: c.ink }]}>쓸 수 있는 장비를 골라 주세요</Text>
-          <Text style={[s.tiny, { color: c.muted }]}>
-            {required.length > 0
-              ? `${withJosa(required.join(' · '), '은/는')} 꼭 있어야 해요.`
-              : '맨몸으로도 할 수 있어요. 가진 것을 모두 골라 주세요. 당기기는 밴드 · 철봉 · TRX · 덤벨 중 하나가 있어야 해요.'}
-          </Text>
-          <View style={s.chips}>
-            {[...required, ...ps.equipment.filter((e) => !required.includes(e))].map((e) => (
-              <Chip
-                key={e}
-                c={c}
-                label={e}
-                on={owned.includes(e)}
-                onPress={() => setOwned((list) => (list.includes(e) ? list.filter((x) => x !== e) : [...list, e]))}
-              />
-            ))}
-          </View>
-          {missing.length > 0 && owned.length > 0 ? <Text style={[s.small, { color: c.muted }]}>{missing.join(', ')}도 있어야 해요.</Text> : null}
-          {!basics ? (
-            <Text style={[s.tiny, { color: c.muted }]}>권장: {RECOMMENDED_EQUIPMENT.join(' · ')}. 있으면 보조 운동이 다양해져요.</Text>
-          ) : null}
-        </>
-      ) : null}
-
-      {step === 'pins' ? (
-        <>
-          <Text style={[s.cardTitle, { color: c.ink }]}>{changing ? '바꿀 운동을 골라요' : `이 ${pins?.length ?? ''}가지로 해요`}</Text>
-          {changing ? (
-            <PickList
-              items={choices}
-              empty="바꿀 수 있는 운동이 없어요."
-              c={c}
-              onRetry={failed === 'choices' && !pending ? () => void openChoices(changing) : undefined}
-              onPick={(x) => {
-                setPins((list) => (list ?? []).map((p) => (p.variant === changing ? { ...p, id: x.id, title: x.title } : p)));
-                setChanging(null);
-              }}
-            />
-          ) : pins == null ? (
-            failed === 'pins' && !pending ? (
-              <LinkRow c={c} label="다시 불러오기" onPress={() => void loadPins()} />
-            ) : (
-              <Text style={[s.small, { color: c.muted }]}>{pending ? '고르는 중…' : ''}</Text>
-            )
-          ) : (
-            <PinList pins={pins} c={c} busy={pending} onChange={(v) => void openChoices(v)} empty="할 수 있는 운동이 없어요" />
-          )}
-        </>
-      ) : null}
-
       {step === 'summary' && choice ? (
         <>
           <Text style={[s.cardTitle, { color: c.ink }]}>프로그램 확인</Text>
@@ -523,16 +383,14 @@ function StartSheet({
           </Text>
           <Text style={[s.body, { color: c.muted }]}>
             {basics
-              ? '1주는 무게 없이 자세를 익혀요. 처음 하는 운동은 2개 남는 무게로 시작하고, 그 뒤부터 기록으로 추천해요.'
+              ? '첫 주에는 가벼운 무게로 자세를 익혀요.'
               : choice.usesPct
                 ? `기준 무게는 시작 전 ${TM_LOOKBACK_DAYS / 7}주 기록으로 정해요. 기록이 없으면 첫날 ${PLUS_RESERVE}개 남는 무게로 정해요.`
                 : '기록이 없으면 처음엔 몇 개 남는 무게로 맞추고, 그 뒤부터 추천해요.'}
           </Text>
-          {!basics && recommendedMissing.length > 0 ? (
-            <Text style={[s.body, { color: c.muted }]}>
-              {withJosa(recommendedMissing.join(' · '), '이/가')} 있으면 보조 운동이 다양해져요. 없으면 비슷한 운동으로 바꿔 넣어요.
-            </Text>
-          ) : null}
+          <Text style={[s.body, { color: c.muted }]}>사용하는 장비 · {required.join(' · ')}</Text>
+          {choice.goal === 'power' ? <Text style={[s.body, { color: c.muted }]}>{PROGRAM_EQUIPMENT_NOTE}</Text> : null}
+          <Text style={[s.body, { color: c.muted }]}>{PROGRAM_ADVANCE_NOTE}</Text>
         </>
       ) : null}
 

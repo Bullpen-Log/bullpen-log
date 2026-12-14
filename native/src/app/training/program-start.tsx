@@ -6,6 +6,8 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from
 import { Image } from 'expo-image';
 import {
   RECOMMENDED_EQUIPMENT,
+  PROGRAM_ADVANCE_NOTE,
+  PROGRAM_EQUIPMENT_NOTE,
   isScheduledOnly,
   profileBlock,
   programChoiceList,
@@ -244,9 +246,9 @@ export default function ProgramStartScreen() {
         programId: choice.id,
         perWeek: draft.perWeek,
         birthDate: ps.needBirth ? draft.birth : null,
-        trainingLevel: ps.level == null ? draft.level : null,
-        ownedEquipment: draft.owned,
-        pinned: Object.fromEntries(Object.entries(draft.pins ?? {}).map(([v, p]) => [v, p?.id ?? null])),
+        trainingLevel: !scheduledOnly && ps.level == null ? draft.level : null,
+        ownedEquipment: scheduledOnly ? undefined : draft.owned,
+        pinned: scheduledOnly ? undefined : Object.fromEntries(Object.entries(draft.pins ?? {}).map(([v, p]) => [v, p?.id ?? null])),
         requestId,
         confirm: true,
       });
@@ -325,7 +327,7 @@ export default function ProgramStartScreen() {
   const totalDays = def.weeks * draft.perWeek;
   /* 고를 운동이 없는 프로그램 — 시작 준비 한 화면에서 바로 등록한다(구성 확인 · 최종 확인 없음, 2026-12-05 김민) */
   const scheduledOnly = isScheduledOnly(def, draft.perWeek);
-  const firstDay = scheduledOnly ? (programOutline(def, draft.perWeek)?.sessions[0]?.items ?? []) : [];
+  const firstDay = scheduledOnly ? (programOutline(def, draft.perWeek, data?.programHolds)?.sessions[0]?.items ?? []) : [];
 
   const toggleGear = (e: string) =>
     update({ owned: draft.owned.includes(e) ? draft.owned.filter((x) => x !== e) : [...draft.owned, e], confirmed: false });
@@ -424,55 +426,11 @@ export default function ProgramStartScreen() {
                 {birthBlock ? <Blocked b={birthBlock} c={c} /> : null}
               </View>
             ) : null}
-            {needLevel ? (
-              <View style={{ gap: 6 }}>
-                <Text style={[st.section, { color: c.ink }]}>웨이트 경력</Text>
-                {(ps?.levels ?? []).map((l) => (
-                  <Press
-                    key={l.name}
-                    select
-                    selected={draft.level === l.name}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: draft.level === l.name }}
-                    onPress={() => update({ level: l.name, confirmed: false })}
-                    style={[st.option, { backgroundColor: c.card, borderColor: draft.level === l.name ? c.action : 'transparent' }]}
-                  >
-                    <Text style={[st.bodyBold, { color: c.ink }]}>{l.name}</Text>
-                    <Text style={[st.small, { flex: 1, textAlign: 'right', color: c.muted }]}>{l.desc}</Text>
-                  </Press>
-                ))}
-              </View>
-            ) : null}
             <View style={{ gap: 12 }}>
-              <Text style={[st.section, { color: c.ink }]}>필요한 장비</Text>
-              {/* 세 칸씩 같은 폭 — 마지막 줄이 혼자 늘어나지 않게 빈칸으로 채운다 */}
-              <View style={{ gap: 8 }}>
-                {Array.from({ length: Math.ceil(required.length / 3) }, (_, r) => (
-                  <View key={r} style={st.tiles}>
-                    {[0, 1, 2].map((k) => {
-                      const e = required[r * 3 + k];
-                      if (!e) return <View key={k} style={{ flex: 1 }} />;
-                      const on = draft.owned.includes(e);
-                      return (
-                        <Press
-                          key={e}
-                          select
-                          selected={on}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: on }}
-                          onPress={() => toggleGear(e)}
-                          style={[st.tile, { backgroundColor: c.card, borderColor: on ? c.line : c.warn, borderWidth: on ? StyleSheet.hairlineWidth : 1 }]}
-                        >
-                          {on ? <Icon name="check" size={16} color={c.link} /> : null}
-                          <Text numberOfLines={1} style={[st.tileText, { color: on ? c.ink : c.warn }]}>
-                            {e}
-                          </Text>
-                        </Press>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
+              <Text style={[st.section, { color: c.ink }]}>사용하는 장비</Text>
+              <Text style={[st.body, { color: c.ink }]}>{required.join(' · ')}</Text>
+              {choice.goal === 'power' ? <Text style={[st.small, { color: c.muted }]}>{PROGRAM_EQUIPMENT_NOTE}</Text> : null}
+              <Text style={[st.small, { color: c.muted }]}>{PROGRAM_ADVANCE_NOTE}</Text>
             </View>
             {firstDay.length > 0 ? (
               <View style={{ gap: 12 }}>

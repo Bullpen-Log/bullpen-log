@@ -8,20 +8,20 @@ import { DisclosureButton } from '@/components/disclosure';
 import { ErrorLine } from '@/components/error-line';
 import { OFFLINE_MESSAGE, orOffline } from '@/lib/action-offline';
 import { equipmentName } from '@/lib/equipment-requirements';
-import { previewPinned, programChoices, startProgram } from '@/app/actions/program';
+import { startProgram } from '@/app/actions/program';
 import {
   BASICS_MIN_AGE,
   GOAL_LABELS,
   PLUS_RESERVE,
   PROGRAM_MIN_AGE,
-  RECOMMENDED_EQUIPMENT,
+  PROGRAM_ADVANCE_NOTE,
+  PROGRAM_EQUIPMENT_NOTE,
   TM_LOOKBACK_DAYS,
   profileBlock,
   type PerWeek,
   type ProgramBlock,
   type ProgramChoice,
   type ProgramGoal,
-  type VariantKey,
 } from '@/lib/program/program';
 import { haptic } from '@/lib/haptics';
 import { Button } from '@/components/ui';
@@ -29,14 +29,7 @@ import { Button } from '@/components/ui';
 /**
  * 근력 · 파워 프로그램 입구 한 줄 + 고르기 · 시작 시트(설계 §13-12 · 18).
  *
- * 시트는 한 쪽에 하나씩: ⓪ 목표 · 프로그램 고르기 → 그 프로그램 소개 → ① 시즌 ② 경력(비었을 때만) ③ 장비(비었을 때만)
- * ④ 고정 운동 ⑤ 주 몇 번 + 요약 + [시작]. 막히면 그 쪽에 까닭 한 줄 + 할 일 하나.
- * 프로필(경력 · 장비 · 생년월일)은 [시작] 때만 저장한다(app/actions/program.ts).
- *
- * 기본기 4주(2026-10-09, 성장기 · 입문)는 트레이닝 화면에 카드 하나로 따로 서고(누르면 시트가 기본기 소개로 바로 열린다),
- * 시트의 목록에서도 목표 칸과 상관없이 맨 위다. 성인 프로그램이 막힌 사람(만 13~17세 · 입문)에게는 '추천'을 달고 카드를
- * 입구 줄보다 위에 둔다. 만 12세 이하는 기본기도 못 해 카드를 숨긴다. 막힘 글은 서버와 같은 함수(profileBlock ·
- * equipmentBlock)에서 나온다. 진행 중인 프로그램이 있으면 이 입구 전체가 없다(training/page.tsx — 한 번에 하나).
+ * 소개에서 장비를 안내하고, 필요한 경우 생년월일만 받아 고정 일정으로 시작한다.
  */
 
 const GOALS: { value: ProgramGoal; label: string }[] = (
@@ -48,13 +41,13 @@ export type ProgramStartProps = {
   programs: ProgramChoice[];
   /** 생년월일이 없는가(가입 때 받지만 옛 계정에는 없을 수 있다) */
   needBirth: boolean;
-  /** 경력 — 비었으면 시트에서 묻는다 */
+  /** 기본기 카드 노출에 쓰는 경력 */
   level: string | null;
   levels: { name: string; desc: string }[];
-  /** 가진 장비 — 비었으면 시트에서 묻는다(§13-21, 빈 채로 시작) */
+  /** 예전 화면과 공유하는 장비 정보. 등록할 때 변경하지 않는다 */
   owned: string[];
   equipment: string[];
-  /** 프로필로 이미 아는 성인 프로그램의 막힘(만 17세 이하 · 입문) */
+  /** 프로필로 확인한 시작 제한 */
   blocked: ProgramBlock | null;
   /** 프로필로 이미 아는 기본기의 막힘(만 12세 이하) */
   basicsBlocked: ProgramBlock | null;
@@ -175,9 +168,8 @@ export function ProgramStart({ props }: { props: ProgramStartProps }) {
   );
 }
 
-type Step = 'list' | 'intro' | 'level' | 'equipment' | 'birth' | 'pins' | 'summary';
+type Step = 'list' | 'intro' | 'birth' | 'summary';
 
-type PinView = { variant: VariantKey; label: string; id: string | null; title: string | null };
 
 function StartSheet({
   open,
@@ -193,10 +185,6 @@ function StartSheet({
 }) {
   const steps: Step[] = [
     ...(props.needBirth ? (['birth'] as const) : []),
-    ...(props.level == null ? (['level'] as const) : []),
-    /* 장비는 시작할 때마다 고른다(2026-10-20 김민 — 트레이닝 설정의 '가진 장비'를 없앰). 전에 고른 것을 켜 둔 채로 */
-    'equipment',
-    'pins',
     'summary',
   ];
   const [step, setStep] = useState<Step>(startWith ? 'intro' : 'list');
@@ -205,13 +193,6 @@ function StartSheet({
   const [weeksOpen, setWeeksOpen] = useState(false);
   const [perWeekPick, setPerWeekPick] = useState<PerWeek | null>(null);
   const [birth, setBirth] = useState('');
-  const [level, setLevel] = useState<string | null>(props.level);
-  const [owned, setOwned] = useState<string[]>(() =>
-    props.owned.filter((e) => props.equipment.includes(e))
-  );
-  const [pins, setPins] = useState<PinView[] | null>(null);
-  const [changing, setChanging] = useState<VariantKey | null>(null);
-  const [choices, setChoices] = useState<{ id: string; title: string }[] | null>(null);
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
 
@@ -225,7 +206,6 @@ function StartSheet({
   };
   const next = () => {
     const s = steps[at + 1];
-    if (s === 'pins') loadPins();
     if (s) go(s);
   };
   const back = () => (at <= 0 ? go('intro') : go(steps[at - 1]));
@@ -235,49 +215,12 @@ function StartSheet({
     ? (perWeekPick ?? (choice.perWeek.includes(3) ? 3 : 2))
     : 3;
 
-  const equipmentForCall = owned;
-  const levelForCall = props.level == null ? level : null;
-
   const pick = (c: ProgramChoice) => {
     setChoice(c);
-    setPins(null);
     setPerWeekPick(null);
     setWeeksOpen(false);
     go('intro');
   };
-
-  const loadPins = () =>
-    start(async () => {
-      if (!choice) return;
-      setPins(null);
-      const r = await orOffline(
-        previewPinned({
-          programId: choice.id,
-          ownedEquipment: equipmentForCall,
-          trainingLevel: levelForCall,
-        }),
-        null
-      );
-      if (!r) setError(OFFLINE_MESSAGE);
-      else setPins(r.pinned);
-    });
-
-  const openChoices = (v: VariantKey) =>
-    start(async () => {
-      setChanging(v);
-      setChoices(null);
-      const r = await orOffline(
-        programChoices({
-          variant: v,
-          programId: choice?.id ?? null,
-          ownedEquipment: equipmentForCall,
-          trainingLevel: levelForCall,
-        }),
-        { error: OFFLINE_MESSAGE }
-      );
-      if ('error' in r) setError(r.error);
-      else setChoices(r.choices);
-    });
 
   const submit = () =>
     start(async () => {
@@ -288,11 +231,6 @@ function StartSheet({
           programId: choice.id,
           perWeek,
           birthDate: props.needBirth ? birth : null,
-          trainingLevel: levelForCall,
-          ownedEquipment: equipmentForCall,
-          pinned: Object.fromEntries(
-            (pins ?? []).filter((x) => x.id).map((x) => [x.variant, x.id as string])
-          ),
         }),
         { error: OFFLINE_MESSAGE }
       );
@@ -303,38 +241,20 @@ function StartSheet({
       }
     });
 
-  /* 막힘 — 서버(checkEligibility)와 같은 함수로. 장비는 늘 장비 칸에서 고르므로 빠진 장비는 그 칸이 말한다 */
+  /* 막힘 — 서버(checkEligibility)와 같은 함수로. */
   const choiceBlocked = choice
     ? ((basics ? props.basicsBlocked : props.blocked) ?? null)
     : null;
   const birthAge = ageOf(birth);
   const birthBlocked =
     birthAge == null ? null : profileBlock({ audience, age: birthAge, trainingLevel: null });
-  const levelBlocked = profileBlock({
-    audience,
-    age: null,
-    trainingLevel: level,
-    basicsDone: props.basicsDone,
-  });
   const required = choice?.required ?? [];
-  const missing = required.filter((e) => !owned.includes(e));
-
-  const canNext =
-    step === 'birth'
-      ? birthAge != null && !birthBlocked
-      : step === 'level'
-        ? level != null && !levelBlocked
-        : step === 'equipment'
-          ? missing.length === 0
-          : step === 'pins'
-            ? pins != null && changing == null
-            : true;
+  const canNext = step !== 'birth' || (birthAge != null && !birthBlocked);
 
   const basicsChoices = offersBasics(props)
     ? props.programs.filter((p) => p.audience === 'basics')
     : [];
   const shown = props.programs.filter((p) => p.audience === 'adult' && p.goal === goal);
-  const changingLabel = pins?.find((x) => x.variant === changing)?.label ?? '';
 
   return (
     <Modal
@@ -346,9 +266,7 @@ function StartSheet({
       title={
         step === 'list' || !choice
           ? '프로그램 고르기'
-          : changing
-            ? `${changingLabel} 바꾸기`
-            : choice.name
+          : choice.name
       }
     >
       <div className="space-y-4">
@@ -474,7 +392,7 @@ function StartSheet({
               </div>
             ) : (
               <p className="text-xs text-muted break-keep">
-                맨몸으로 할 수 있어요. 밴드 · 덤벨 · 메디신볼이 있으면 더 골라서 해요.
+                맨몸으로 할 수 있어요.
               </p>
             )}
             {choiceBlocked ? (
@@ -518,144 +436,6 @@ function StartSheet({
           </div>
         )}
 
-        {step === 'level' && (
-          <div className="space-y-2">
-            <p className="text-base font-semibold text-ink">
-              웨이트 경력은 얼마나 돼요?
-            </p>
-            <div role="radiogroup" aria-label="경력" className="space-y-1.5">
-              {props.levels.map((l) => (
-                <button
-                  key={l.name}
-                  type="button"
-                  role="radio"
-                  aria-checked={level === l.name}
-                  onClick={() => setLevel(l.name)}
-                  className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-3 text-left ${level === l.name ? 'border-sky bg-sky/8' : 'border-line'}`}
-                >
-                  <span className="text-subhead text-ink">{l.name}</span>
-                  <span className="text-xs text-muted">{l.desc}</span>
-                </button>
-              ))}
-            </div>
-            {levelBlocked && <Blocked {...levelBlocked} />}
-          </div>
-        )}
-
-        {step === 'equipment' && (
-          <div className="space-y-3">
-            <p className="text-base font-semibold text-ink">쓸 수 있는 장비를 골라 주세요</p>
-            <p className="text-xs text-muted">
-              {required.length > 0
-                ? `${required.join(' · ')}은 꼭 있어야 해요.`
-                : '맨몸으로도 할 수 있어요. 가진 것을 모두 골라 주세요. 당기기는 밴드 · 철봉 · TRX · 덤벨 중 하나가 있어야 해요.'}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {[...required, ...props.equipment.filter((e) => !required.includes(e))].map(
-                (e) => {
-                  const on = owned.includes(e);
-                  const must = required.includes(e);
-                  return (
-                    <button
-                      key={e}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={on}
-                      onClick={() =>
-                        setOwned((list) =>
-                          on ? list.filter((x) => x !== e) : [...list, e]
-                        )
-                      }
-                      className={`min-h-10 rounded-full border px-3 text-sm ${on ? 'border-sky bg-sky text-white' : must ? 'border-ink/40 font-semibold text-ink' : 'border-line text-ink'}`}
-                    >
-                      {equipmentName(e)}
-                    </button>
-                  );
-                }
-              )}
-            </div>
-            {missing.length > 0 && owned.length > 0 && (
-              <p className="text-sm text-muted">{missing.join(', ')}도 있어야 해요.</p>
-            )}
-            {!basics && (
-              <p className="text-xs text-muted">
-                권장: {RECOMMENDED_EQUIPMENT.join(' · ')}. 있으면 보조 운동이 다양해져요.
-              </p>
-            )}
-          </div>
-        )}
-
-        {step === 'pins' && (
-          <div className="space-y-2">
-            <p className="text-base font-semibold text-ink">
-              {changing
-                ? '바꿀 운동을 골라요'
-                : basics
-                  ? '세션마다 정해진 운동으로 해요'
-                  : `이 ${pins?.length ?? ''}가지로 해요`}
-            </p>
-            {changing ? (
-              choices == null ? (
-                <p className="text-sm text-muted">불러오는 중…</p>
-              ) : choices.length === 0 ? (
-                <p className="text-sm text-muted">바꿀 수 있는 운동이 없어요.</p>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {choices.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPins((list) =>
-                            (list ?? []).map((x) =>
-                              x.variant === changing
-                                ? { ...x, id: c.id, title: c.title }
-                                : x
-                            )
-                          );
-                          setChanging(null);
-                        }}
-                        className="flex min-h-12 w-full items-center text-left text-subhead text-ink"
-                      >
-                        {c.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )
-            ) : basics ? (
-              <p className="text-sm text-muted break-keep">
-                쉬운 동작부터 한 단계씩 바벨까지 올라가요. 따로 고르지 않아요.
-              </p>
-            ) : pins == null ? (
-              <p className="text-sm text-muted">{pending ? '고르는 중…' : ''}</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {pins.map((x) => (
-                  <li
-                    key={x.variant}
-                    className="flex min-h-12 items-center justify-between gap-3"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-xs text-muted">{x.label}</span>
-                      <span className="block truncate text-subhead text-ink">
-                        {x.title ?? '할 수 있는 운동이 없어요'}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openChoices(x.variant)}
-                      className="min-h-11 shrink-0 px-1 text-sm font-semibold text-sky-strong"
-                    >
-                      바꾸기
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
         {step === 'summary' && choice && (
           <div className="space-y-3 text-sm text-ink">
             <p className="text-base font-semibold">준비됐어요</p>
@@ -675,21 +455,14 @@ function StartSheet({
             </p>
             <p className="text-muted break-keep">
               {basics
-                ? '1주는 무게 없이 자세를 익혀요. 처음 하는 운동은 2개 남는 무게로 시작하고, 그 뒤부터 기록으로 추천해요.'
+                ? '첫 주에는 가벼운 무게로 자세를 익혀요.'
                 : choice.usesPct
                   ? `기준 무게는 시작 전 ${TM_LOOKBACK_DAYS / 7}주 기록으로 정해요. 기록이 없으면 첫날 ${PLUS_RESERVE}개 남는 무게로 정해요.`
                   : '기록이 없으면 처음엔 몇 개 남는 무게로 맞추고, 그 뒤부터 추천해요.'}
             </p>
-            {/* 권장 장비(메디신볼 · 박스)가 빠졌으면 — 막지는 않고, 비슷한 운동으로 바꿔 넣는다 */}
-            {!basics &&
-              RECOMMENDED_EQUIPMENT.some((e) => !owned.includes(e)) && (
-                <p className="text-muted break-keep">
-                  {RECOMMENDED_EQUIPMENT.filter((e) => !owned.includes(e)).join(
-                    ' · '
-                  )}
-                  가 있으면 보조 운동이 다양해져요. 없으면 비슷한 운동으로 바꿔 넣어요.
-                </p>
-              )}
+            <p className="text-muted break-keep">사용하는 장비 · {required.map((e) => equipmentName(e)).join(' · ')}</p>
+            {choice.goal === 'power' && <p className="text-muted">{PROGRAM_EQUIPMENT_NOTE}</p>}
+            <p className="text-muted break-keep">{PROGRAM_ADVANCE_NOTE}</p>
           </div>
         )}
 
@@ -701,7 +474,7 @@ function StartSheet({
               type="button"
               variant="secondary"
               size="lg"
-              onClick={() => (changing ? setChanging(null) : back())}
+              onClick={back}
               className="flex-1"
             >
               뒤로

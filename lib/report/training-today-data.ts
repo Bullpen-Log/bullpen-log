@@ -192,6 +192,7 @@ export type TrainingToday = {
   programStart: TodayProgramStart | null;
   /** 정해 둔 운동만 하는 프로그램의 운동 가운데 좌우 각각 하는 것 — 상세 미리보기 · 시작 준비가 '· 좌우 각각'을 붙인다(카드 목록과 같게) */
   perSideTitles: string[];
+  programHolds: Record<string, number>;
   /** 상태 바뀜 띠 — 띄울 때만(kind 'remake') */
   notice: StateNotice | null;
   /** 띠의 '지금 상태로 다시 만들기'가 보낼 칸(웹 remakeFieldsOf 그대로) */
@@ -529,6 +530,9 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     programCard,
     programDone,
     programStart,
+    programHolds: Object.fromEntries(core.library.flatMap((e) =>
+      e.holdSeconds != null && e.reps == null && SCHEDULED_TITLES.has(e.title) ? [[e.title, e.holdSeconds]] : []
+    )),
     perSideTitles: core.library.filter((e) => e.perSide && SCHEDULED_TITLES.has(e.title)).map((e) => e.title),
     notice: screen.usesPlan && savedPlan && notice.kind === 'remake' ? notice : null,
     remakeFields:

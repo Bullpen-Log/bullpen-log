@@ -256,7 +256,7 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
         </Text>
       ) : null}
       {result.lifts.map((l, i) => {
-        const up = l.from != null && l.to != null && l.to > l.from;
+        const changed = l.from != null && l.to != null && l.to !== l.from;
         return (
           <View key={l.label} style={[st.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -266,7 +266,7 @@ export function ProgramDoneView({ result, c }: { result: ProgramResult; c: Palet
               </Text>
             </View>
             {l.from != null && l.to != null ? (
-              up ? (
+              changed ? (
                 <Text style={[s.bodyBold, s.num, { color: c.link }]}>
                   {Math.round(toWeight(l.from, unit))} → {Math.round(toWeight(l.to, unit))}
                   {unit}

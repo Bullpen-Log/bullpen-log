@@ -287,7 +287,9 @@ export default function WorkoutDoneScreen() {
                         ? `다음: ${outcome.nextLabel}`
                         : '다음 세션으로'
                       : outcome.state === 'below'
-                        ? `기준 ${outcome.needed}세트 중 ${outcome.logged}세트 · 기록은 남았어요. 다음에도 이 세션을 해요.`
+                        ? outcome.logged >= outcome.needed
+                          ? '아직 하지 않은 핵심 운동이 있어요. 기록은 남고 다음에도 이 세션을 해요.'
+                          : `기준 ${outcome.needed}세트 중 ${outcome.logged}세트 · 기록은 남았어요. 다음에도 이 세션을 해요.`
                         : '운동은 마쳤어요. 프로그램 진행 결과만 아직 확인하지 못했어요.'}
                 </Text>
               </View>
