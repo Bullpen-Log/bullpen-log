@@ -332,12 +332,13 @@ function TodayHero({
   }
 
   const title = state === 'rest' && !program ? '오늘은 쉬어요' : (plan?.title ?? '오늘 운동');
-  const progress = state === 'active' ? card.progress : null;
+  const active = state === 'active' ? card.progress : null;
+  const progress = active?.sets ?? active;
   const facts =
     card.tone === 'warn' || state === 'rest'
       ? card.status
       : progress
-        ? `${progress.done} / ${progress.total}종목 · ${progress.minutes}분째`
+        ? `${progress.done} / ${progress.total}${active?.sets ? '세트' : '종목'} · ${active?.minutes}분째`
         : plan
           ? (plan.sub ?? [plan.count != null ? `${plan.count}종목` : null, plan.minutes ? `약 ${plan.minutes}분` : null].filter(Boolean).join(' · ')) || null
           : null;
@@ -402,7 +403,7 @@ function TodayHero({
 
       {progress ? (
         <View style={[styles.bar, { backgroundColor: c.page }]}>
-          <View style={[styles.barFill, { width: `${Math.round((100 * progress.done) / Math.max(1, progress.total))}%`, backgroundColor: SKY.top }]} />
+          <View style={[styles.barFill, { width: `${Math.floor((100 * progress.done) / Math.max(1, progress.total))}%`, backgroundColor: SKY.top }]} />
         </View>
       ) : null}
 

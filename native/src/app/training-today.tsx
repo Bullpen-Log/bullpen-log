@@ -19,6 +19,7 @@ import { ProgramCardView, ProgramDoneView } from '~/training/today/program';
 import { ProgramStartView } from '~/training/today/program-start';
 import { READABLE, READABLE_WIDE, columnCell, columnRow, useColumns } from '~/lib/layout';
 import { Icon } from '~/shell/icon';
+import { Segmented } from '~/shell/heading';
 import { useRememberPart } from '~/training/remember';
 import { CoachNote } from '~/coach/note';
 import { SkyButton, sendQueuedSets } from '~/training/today-start';
@@ -53,12 +54,14 @@ export default function TrainingTodayScreen() {
   const { fontScale } = useWindowDimensions();
   const dockPad = useDockBottom(Math.max(24, inset.bottom + 16));
   /* program — 트레이닝 탭 프로그램 커버에서 왔으면 그 프로그램 소개를 편 채로(training/program-cards.tsx) */
-  const params = useLocalSearchParams<{ today?: string; program?: string; fromHome?: string }>();
+  const params = useLocalSearchParams<{ today?: string; program?: string; fromHome?: string; source?: string }>();
+  const registered = params.source === 'program';
+  const [choice, setChoice] = useState<'program' | 'daily'>(registered ? 'program' : 'daily');
   const fromHome = params.fromHome === '1';
   const backTitle = fromHome ? '홈' : '트레이닝';
   /* 트레이닝 탭이 서버의 오늘을 넘기면 그것(시험 계정 날짜까지), 없으면 폰의 오늘 — 받아 둔 값이 그날 것일 때만 먼저 보인다 */
   const today = typeof params.today === 'string' ? params.today : toDateKey(new Date());
-  const [data, setData] = useState<TrainingToday | null>(() => (remembered()?.today === today ? remembered() : null));
+  const [data, setData] = useState<TrainingToday | null>(() => (!registered && remembered()?.today === today ? remembered() : null));
   const [failed, setFailed] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -86,7 +89,7 @@ export default function TrainingTodayScreen() {
   useEffect(() => {
     let alive = true;
     const e = cacheEpoch();
-    if (!remembered())
+    if (!registered && !remembered())
       void cacheGet(KEY).then((v) => {
         const d = v as TrainingToday | null;
         if (alive && e === cacheEpoch() && d?.today === today && !remembered()) setData(d);
@@ -95,7 +98,7 @@ export default function TrainingTodayScreen() {
     return () => {
       alive = false;
     };
-  }, [load, today]);
+  }, [load, today, registered]);
 
   /* 운동을 마치면 운동 화면이 웹을 축하 화면(/workout/done)으로 보낸다 — 이 화면이 그 위에 남으면 축하 · 힘듦 칩이 안 보여, 돌아오면 같이 닫는다 */
   const finished = useRef(false);
@@ -161,6 +164,7 @@ export default function TrainingTodayScreen() {
       }
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setChoice('daily');
     await load();
     return null;
   };
@@ -228,9 +232,10 @@ export default function TrainingTodayScreen() {
       a={actions}
     />
   ) : null;
-  const both = b.kind === 'plan' && data.programCard?.kind === 'go' && data.programCard.canStart &&
+  const both = !data.resume && b.kind === 'plan' && data.programCard?.kind === 'go' && data.programCard.canStart &&
     data.programCard.todayState === 'none' && data.screen.canStart && !data.done;
-  const startLabel = data.resume ? '이어서 하기' : both ? `${b.plan.title.replace(/^오늘은 /, '')} 시작` : '운동 시작';
+  const programSelected = both && choice === 'program';
+  const startLabel = data.resume ? '이어서 하기' : programSelected ? '프로그램 시작' : both ? `${b.plan.title.replace(/^오늘은 /, '')} 시작` : '운동 시작';
   const showMakeFirst = fromHome && data.programCard?.kind !== 'go' && makeCard !== null && !data.done;
 
   return (
@@ -254,15 +259,25 @@ export default function TrainingTodayScreen() {
           (2026-10-26 아이패드 점검). 좁으면 예전 차례 · 폭 720. 재는 상자는 늘 끝까지, View 차례는 늘 같다
         */}
         <View onLayout={cols.onLayout}>
-        <View style={[columnRow(wide, 20), !wide && READABLE]}>
-        <View style={columnCell(wide, 1, GAP)}>
+        <View style={[columnRow(wide && !both, 20), (!wide || both) && READABLE]}>
+        <View style={columnCell(wide && !both, 1, GAP)}>
         {failed ? <Text style={[s.small, { color: c.danger }]}>{failed}</Text> : null}
         {showMakeFirst && data.notice ? <NoticeBand notice={data.notice} fields={data.remakeFields} c={c} a={actions} /> : null}
         {showMakeFirst ? makeCard : null}
         <CoachNote />
 
-        {both ? <Text style={[s.body, { color: c.ink }]}>첫 세트를 기록하기 전까지는 운동을 바꿀 수 있어요.</Text> : null}
-        {data.programCard ? <ProgramCardView p={data.programCard} c={c} a={actions} both={both} /> : null}
+        {both ? (
+          <>
+            <Segmented<'daily' | 'program'>
+              label="시작할 운동"
+              options={[{ value: 'daily', label: '오늘 운동' }, { value: 'program', label: '근력 프로그램' }]}
+              value={choice}
+              onChange={(value) => { if (!startLock.current && !starting) setChoice(value); }}
+            />
+            <Text style={[s.small, { color: c.muted }]}>첫 세트를 기록하기 전까지는 운동을 바꿀 수 있어요.</Text>
+          </>
+        ) : null}
+        {data.programCard && (!both || programSelected) ? <ProgramCardView p={data.programCard} c={c} a={actions} both={both} /> : null}
         {data.programDone ? <ProgramDoneView result={data.programDone} c={c} /> : null}
 
         {!showMakeFirst && data.notice ? <NoticeBand notice={data.notice} fields={data.remakeFields} c={c} a={actions} /> : null}
@@ -271,11 +286,11 @@ export default function TrainingTodayScreen() {
           <DoneView done={data.done} intensity={data.note.intensity} canResume={data.screen.canResume} c={c} a={actions} />
         ) : null}
 
-        {data.programStart ? <ProgramStartView ps={data.programStart} c={c} a={actions} initialId={typeof params.program === 'string' ? params.program : undefined} /> : null}
+        {data.programStart ? <ProgramStartView ps={data.programStart} c={c} a={{ ...actions, reload: () => { setChoice('program'); return load(); } }} initialId={typeof params.program === 'string' ? params.program : undefined} /> : null}
 
         {data.outing ? <OutingRow line={data.outing} c={c} a={actions} /> : null}
         </View>
-        <View style={columnCell(wide, 1, GAP)}>
+        {!programSelected ? <View style={columnCell(wide && !both, 1, GAP)}>
 
         {b.kind === 'halted' ? (
           <HaltedCard reason={b.reason} checkin={b.checkin} c={c} a={actions} />
@@ -289,7 +304,7 @@ export default function TrainingTodayScreen() {
             </Card>
           ) : null
         ) : showMakeFirst ? null : makeCard}
-        </View>
+        </View> : null}
         </View>
         </View>
       </ScrollView>
@@ -303,7 +318,7 @@ export default function TrainingTodayScreen() {
               label={startLabel}
               play={fontScale < 1.6 || !both}
               busy={starting}
-              onPress={() => void start(false)}
+              onPress={() => void start(programSelected)}
             />
             <DockRowSlot left={FOOT_SIDE} right={FOOT_SIDE} gap={8} />
           </View>

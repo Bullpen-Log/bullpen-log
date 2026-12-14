@@ -43,6 +43,7 @@ export function FinishSheet({
   sets,
   exercises,
   minutes,
+  remainingSets,
   pending,
   autoFinish = false,
   answerDelayed = false,
@@ -66,6 +67,7 @@ export function FinishSheet({
   sets: ShownSet[];
   exercises: RunExercise[];
   minutes: number;
+  remainingSets: number;
   pending: readonly PendingSet[];
   /** 마치기를 눌렀는데 세트가 가는 중 — 다 가면 저절로 마친다(운동 화면이 한다). 글만 바뀐다 */
   autoFinish?: boolean;
@@ -127,6 +129,9 @@ export function FinishSheet({
 
   const footer = (
     <View style={{ gap: 8 }}>
+      {!empty && remainingSets > 0 && phase === 'idle' && !autoFinish ? (
+        <Text style={[st.bodyBold, { color: c.ink, textAlign: 'center' }]}>{remainingSets}세트가 남았어요. 여기서 마칠까요?</Text>
+      ) : null}
       {error ? <Text style={[st.note, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
       {phase === 'unknown' || phase === 'checking' ? (
         <View style={[st.box, { backgroundColor: c.warnBg }]}>

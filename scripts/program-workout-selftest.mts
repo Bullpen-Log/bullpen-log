@@ -210,7 +210,7 @@ console.log('[4] 앱 화면 — 준비 · 상세는 쓰지 않고, 슬라이더�
   /* 2026-12-08 고장 1 — % 방식은 칸을 비워 다음 세트 목표가 흐린 글로 보이게(그대로 두면 1세트 무게가 2 · 3세트에 저장됐다) */
   check('세트 — % 방식은 남긴 뒤 칸을 비운다', /if \(ex\.setTargets != null\) \{\s*setWeight\(''\);\s*setCount\(''\);/.test(save));
   check('세트 — 운동마다 안 남긴 입력을 따로 둔다', /drafts\.current\.set\(ex\.id/.test(run) && /drafts\.current\.get\(target\.id\)/.test(run));
-  check('바로 마치기 — 세트 없음 · 보류 · 폰 저장 실패는 창으로', /sets\.length === 0 \|\| persistFailed \|\| pending\.some\(\(p\) => !!p\.held\) \|\| unanswered\.length > 0 \|\| programFinish\?\.hint\)\s*return showFinishSheet/.test(run));
+  check('바로 마치기 — 세트 없음 · 남은 세트 · 보류 · 폰 저장 실패는 창으로', /sets\.length === 0 \|\| remainingSets > 0 \|\| persistFailed \|\| pending\.some\(\(p\) => !!p\.held\) \|\| unanswered\.length > 0 \|\| programFinish\?\.hint\)\s*return showFinishSheet/.test(run));
   /* 2026-12-08 고장 6 — 가는 중인 세트는 기다렸다 저절로 마친다(창을 닫으면 그만) */
   check('바로 마치기 — 가는 중이면 다 간 뒤 저절로 마친다', /autoFinish\.current = true;/.test(run) && /if \(!autoFinish\.current \|\| phase !== 'idle' \|\| pending\.length > 0\) return;/.test(run));
   check('종료 — 답을 못 받으면 판 상태부터(finishStatus)', /'workout\.finishStatus'/.test(run) && /setPhase\('unknown'\);\s*void checkFinish\(\);/.test(run));

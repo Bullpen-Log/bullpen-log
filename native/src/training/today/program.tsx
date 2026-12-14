@@ -135,7 +135,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
     button = <ActionButton icon="play" label="운동 이어서 하기" busy={a.starting} onPress={() => a.start(true)} />;
   } else if (going) {
     state = '오늘 할 수 있는 운동이 없어요';
-    if (p.canStart) button = <ActionButton icon="play" label={both ? '프로그램 시작' : '운동 시작'} onPress={startWorkout} />;
+    if (p.canStart && !both) button = <ActionButton icon="play" label="운동 시작" onPress={startWorkout} />;
   } else if (p.kind === 'needCheckin') {
     tone = 'warn';
     icon = 'circle-alert';

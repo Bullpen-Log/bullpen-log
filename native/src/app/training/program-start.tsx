@@ -155,7 +155,7 @@ export default function ProgramStartScreen() {
     toast('프로그램을 시작했어요');
     void reload();
     if (router.canDismiss()) router.dismissAll();
-    router.push('/training-today' as Href);
+    router.push('/training-today?source=program' as Href);
   };
 
   /* 결과를 모르는 등록 — 같은 요청 번호로 결과부터(다시 등록하지 않는다) */

@@ -33,6 +33,7 @@ import {
   missingProgramText,
   warmupLine,
 } from '@/lib/program/program';
+import { workoutSetProgress } from '@/lib/workout/set-progress';
 import { recentWeightDate } from '@/lib/workout/free-weight';
 import { UNIT_KG, UNIT_LB, roundForDisplay, weightKindOf } from '@/lib/program/next-weight';
 import { displayKg } from '@/lib/workout/target-override';
@@ -947,6 +948,8 @@ function Run({
     for (const x of sets) counts.set(x.exerciseId, (counts.get(x.exerciseId) ?? 0) + 1);
     return counts;
   }, [sets]);
+  const progress = useMemo(() => workoutSetProgress(list, setCounts, added), [list, setCounts, added]);
+  const remainingSets = progress.total - progress.done;
   /* 프로그램 날의 마치기 안내 — 처방 세트 절반(lib/program/advance.ts 와 같은 셈 — 최종 판정은 서버) */
   const programFinish = useMemo<FinishProgram>(() => {
     if (programDay == null) return null;
@@ -1647,14 +1650,9 @@ function Run({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 보내기가 끝난 그 차례에 한 번(finish 는 그때의 판을 본다)
   }, [finishAfterSend, phase, pending.length]);
   const openFinishNow = () => {
-    if (phase !== 'idle' || sets.length === 0 || persistFailed || pending.some((p) => !!p.held) || unanswered.length > 0 || programFinish?.hint)
+    if (phase !== 'idle' || sets.length === 0 || remainingSets > 0 || persistFailed || pending.some((p) => !!p.held) || unanswered.length > 0 || programFinish?.hint)
       return showFinishSheet(phase === 'idle' ? null : finishError);
-    const left = list.filter((e) => !sets.some((x) => x.exerciseId === e.id)).length;
-    if (left === 0) return finishNow();
-    Alert.alert('운동을 마칠까요?', `아직 안 한 운동이 ${left}개 있어요.`, [
-      { text: '계속하기', style: 'cancel' },
-      { text: '마치기', onPress: finishNow },
-    ]);
+    finishNow();
   };
   const openFinish = () => askUnsaved(openFinishNow, '마치기');
 
@@ -2582,6 +2580,7 @@ function Run({
         sets={sets}
         exercises={list}
         minutes={finishMinutes}
+        remainingSets={remainingSets}
         pending={finishPending}
         answerDelayed={pendingShown && finishPending.length < pending.length}
         autoFinish={finishAfterSend}

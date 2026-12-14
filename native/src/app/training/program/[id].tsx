@@ -156,7 +156,7 @@ export default function ProgramDetailScreen() {
         toast('프로그램을 시작했어요');
         void reload();
         if (router.canDismiss()) router.dismissAll();
-        router.push('/training-today' as Href);
+        router.push('/training-today?source=program' as Href);
         return;
       }
       if (r.code === 'exists' && (await reload())?.programCard) return;

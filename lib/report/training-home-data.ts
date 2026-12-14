@@ -16,7 +16,10 @@ import { mechanicsLevel } from '@/lib/mechanics/levels';
 import { MECHANICS_FOLD_TEXT, foldSession, type DrillThrowNote } from '@/lib/mechanics/program';
 import { toDateKey } from '@/lib/pitch-stats';
 import { appNowMs } from '@/lib/clock';
-import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
+import { readFrozenPlan, sessionListOf, type FrozenExercise } from '@/lib/workout/session-plan';
+import { workoutSetProgress } from '@/lib/workout/set-progress';
+import { targetView } from '@/lib/workout/target-override';
+import { loadPainToday, type TargetEditDb } from '@/lib/workout/target-edit';
 import { forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { readSetLoads } from '@/lib/workout/load/server';
 import { totalVolumeKg } from '@/lib/workout/summarize';
@@ -65,13 +68,29 @@ export type TrainingCard = {
   plan?: { title: string; sub: string | null; count: number | null; minutes: number | null } | null;
   /** 오늘 운동 — 그림 종류(2026-12-07 김민 시안): weight 아령 · power 번개(파워를 고른 날) · recovery 잎. 옛 앱은 안 읽는다 */
   kind?: 'weight' | 'power' | 'recovery';
-  /** 운동 중 — 마친 종목 수 · 모두 · 지금까지 운동한 분 */
-  progress?: { done: number; total: number; minutes: number } | null;
+  /** 기존 앱은 종목 수를 읽는다. 새 앱은 운동별 목표가 있으면 세트 진행률을 쓴다. */
+  progress?: { done: number; total: number; minutes: number; sets?: { done: number; total: number } } | null;
   /** 마침 — 운동 시간(분) · 세트 · 볼륨(kg, 잰 무게만 — 일정 화면의 요약과 같은 셈, 0 이면 카드가 칸을 안 그린다) */
   stats?: { minutes: number; sets: number; volumeKg: number } | null;
   /** 근력 프로그램 날 — 오늘 세션 차례 · 모두(세션 칸 막대) */
   steps?: { index: number; total: number } | null;
 };
+
+async function activeProgress(userId: string, session: { id: string; date: Date }, list?: FrozenExercise[]) {
+  const [sets, painToday] = await Promise.all([
+    prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true } }),
+    list?.some((e) => e.userTarget?.sets != null)
+      ? loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, userId, session.date)
+      : false,
+  ]);
+  const logged = new Map<string, number>();
+  for (const row of sets) logged.set(row.exerciseId, (logged.get(row.exerciseId) ?? 0) + 1);
+  // 운동 화면과 같은 사용자 목표를 적용한다. 목록을 복원할 수 없는 이전 기록은 종목 단위를 유지한다.
+  const targets = list?.map((e) => e.userTarget?.sets == null ? e : {
+    ...e, plannedSets: targetView(e, e.restSeconds ?? null, null, [], { painToday }).plannedSets,
+  });
+  return { logged, sets: targets?.length ? workoutSetProgress(targets, logged) : undefined };
+}
 
 /** 마친 날 숫자 — 일정 화면의 마침 요약(training-today-data.ts done)과 같은 셈: 세트는 그 판의 모두, 볼륨은 그 판에 얼린 계약으로 견줄 수 있는 무게만 */
 async function doneStatsOf(session: { id: string; plan: unknown; activeSeconds: number }): Promise<TrainingCard['stats']> {
@@ -113,14 +132,14 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     prisma.trainingSession.findFirst({
       where: { userId: user.id, status: 'ACTIVE', date: { lt: midnight } },
       orderBy: { date: 'desc' },
-      select: { id: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
+      select: { id: true, date: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true },
     });
   const [core, session, programFirst, earlierFirst] = await Promise.all([
     /* 홈 탭(@home)과 같은 요청에서 같은 셈이 두 번 돌지 않게 캐시 함수로(2026-10-16 점검 13번 — 탭 판 넷이 늘 함께 그려진다) */
     loadTodayCoreCached(user),
     prisma.trainingSession.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
-      select: { id: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true, _count: { select: { sets: true } } },
+      select: { id: true, date: true, status: true, plan: true, activeSeconds: true, startedAt: true, mainStartedAt: true, _count: { select: { sets: true } } },
     }),
     PROGRAMS_ENABLED ? activeProgram(user.id) : Promise.resolve(null),
     earlierActive(),
@@ -151,7 +170,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     const frozen = readFrozenPlan(earlier.plan);
     const programName = frozen?.program ? (parseProgram(frozen.program.key)?.def.name ?? null) : null;
     const ids = new Set(frozen?.exercises.map((e) => e.id) ?? []);
-    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: earlier.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
+    const { logged, sets } = await activeProgress(user.id, earlier, frozen?.exercises);
     const title = programName ?? frozen?.themeLabel ?? '오늘 운동';
     return card('today', `${title} · 어제 시작한 운동`, {
       action: { kind: 'workout', program: frozen?.program != null, resume: true },
@@ -159,7 +178,8 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       plan: { title, sub: null, count: ids.size, minutes: null },
       kind: programName ? 'weight' : kindOf(frozen?.themeKey),
       progress: {
-        done: worked.filter((w) => ids.has(w.exerciseId)).length,
+        sets,
+        done: [...ids].filter((id) => logged.has(id)).length,
         total: ids.size,
         minutes: Math.max(0, Math.round((earlier.activeSeconds * 1000 + appNowMs() - (earlier.mainStartedAt ?? earlier.startedAt).getTime()) / 60_000)),
       },
@@ -175,13 +195,13 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     const frozen = readFrozenPlan(session.plan);
     const program = frozen?.program ? parseProgram(frozen.program.key) : null;
     const ids = sessionListOf(session)?.map((e) => e.id) ?? core.shownPicks.map((p) => p.exerciseId);
-    const worked = await prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true }, distinct: ['exerciseId'] });
-    const logged = new Set(worked.map((w) => w.exerciseId));
+    const { logged, sets } = await activeProgress(user.id, session, frozen?.exercises);
     const title = program?.def.name ?? frozen?.themeLabel ?? core.savedPlan?.theme.label ?? '오늘 운동';
     const sub = program && frozen?.program ? `${frozen.program.day}번 세션` : null;
     return card('today', sub ? `${title} · ${sub}` : `${title} · ${ids.length}종목`, {
       kind: program ? 'weight' : kindOf(frozen?.themeKey ?? core.savedPlan?.theme.key),
       progress: {
+        sets,
         done: ids.filter((id) => core.doneIds.has(id) || logged.has(id)).length,
         total: ids.length,
         /* 마친 구간(activeSeconds) + 지금 구간(본운동을 시작한 때부터) */
