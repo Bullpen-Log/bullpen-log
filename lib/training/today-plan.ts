@@ -346,7 +346,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
             picked: { halted: painStateUnknown(rawFacts) },
             /* 오늘 고른 장비 — 프로그램 날도 오늘 쓸 수 있는 장비로 짠다(2026-10-16 점검 15번, 카드 · 운동 시작과 같은 값) */
             todaySetup: { availableEquipment },
-            savedPlan: ownDaily ? { ownDaily: true } : null,
+            yieldToDaily: ownDaily,
           },
           programRow,
           user

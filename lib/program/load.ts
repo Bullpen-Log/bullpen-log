@@ -114,8 +114,13 @@ export type ProgramDayCore = Pick<
   picked: Pick<TodayCore['picked'], 'halted'>;
   /** 오늘 고른 장비(DailyTrainingSetup) — 없으면 가진 장비 그대로(2026-10-16 검토 15a). 안 넘기는 곳(training-setup.ts)은 예전과 같다 */
   todaySetup?: Pick<NonNullable<TodayCore['todaySetup']>, 'availableEquipment'> | null;
-  /** 오늘 저장한 일정 — 직접 만든 일정(ownDaily)이면 그날 프로그램이 비킨다(중재 ownDaily, 2026-12-14). 안 넘기면 모른다(예전과 같다) */
+  /**
+   * 오늘 저장한 일정 — 직접 만든 일정(ownDaily)이면 그날 고른 운동 종류('회복' 등)는 그 일정 몫이라 프로그램 판정에 안 쓴다. 만들기만 해서는 프로그램을
+   * 비키지 않는다(2026-12-14 김민 — 만들어 두고 프로그램을 할 수도 있다. 비키는 것은 그 운동을 시작한 뒤 — 판정 otherMode). 안 넘기면 모른다.
+   */
   savedPlan?: { ownDaily?: true } | null;
+  /** 일정 만들기만 — 직접 만드는 일정을 프로그램 없는 날처럼 짠다(중재 ownDaily). 화면 · 운동 시작은 안 넘긴다 */
+  yieldToDaily?: boolean;
 };
 
 /** 진행 중인 프로그램(한 사람 하나) */
@@ -424,6 +429,8 @@ export async function buildProgramDay(
 ): Promise<ProgramDayView | null> {
   const plan = parseProgram(row.programKey);
   if (!plan) return null;
+  /* 직접 만든 일정이 있으면 그날 고른 운동 종류('회복' 등)는 그 일정 몫 — 프로그램 판정 · 중재에는 안 쓴다(ProgramDayCore.savedPlan) */
+  if (core.savedPlan?.ownDaily === true) core = { ...core, state: { ...core.state, body: { ...core.state.body, preferredWorkout: null } } };
   const todayKey = core.todayKey;
   const facts = core.facts;
   const [typesToday, session, lastProgramDate, strengthDates] = await Promise.all([
@@ -672,7 +679,7 @@ export async function buildProgramDay(
     lastLowerKey: strengthDates.lower,
     typesToday,
     override: keyOf(row.overrideDate) === todayKey,
-    ownDaily: core.savedPlan?.ownDaily === true,
+    ownDaily: core.yieldToDaily === true,
   });
 
   const { completed, skipped } = progressOf(row, plan);

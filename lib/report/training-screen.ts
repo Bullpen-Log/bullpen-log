@@ -54,12 +54,15 @@ export function trainingScreenOf({
   savedPlan,
   shownCount,
   programWork = true,
+  programOpen = false,
 }: {
   halted: boolean;
   daily: Pick<DailyDirective, 'role'> | null | undefined;
-  savedPlan: Pick<DailyPlan, 'program' | 'programFallback'> | null | undefined;
+  savedPlan: Pick<DailyPlan, 'program' | 'programFallback' | 'ownDaily'> | null | undefined;
   shownCount: number;
   programWork?: boolean;
+  /** 오늘 근력 프로그램 판을 열었다(열림 · 마침) — 직접 만든 일정이 있어도 그날은 프로그램 것 */
+  programOpen?: boolean;
 }): TrainingScreen {
   /*
    * 프로그램이 주인인 날 = 중재가 그날을 프로그램 날로 두고 · 할 프로그램 운동이 있고 · 오늘 일정이 '프로그램 운동이 다 빠져 매일 일정으로 짠 것'이
@@ -69,7 +72,9 @@ export function trainingScreenOf({
     !halted &&
     programOwnsDaily(daily) &&
     programWork &&
-    savedPlan?.programFallback !== true;
+    savedPlan?.programFallback !== true &&
+    /* 직접 만든 일정(앱 '오늘 뭐 할까요?', 2026-12-14)이 있으면 일정 자리는 그 일정 — 프로그램은 트레이닝 탭 줄에서 따로 시작한다. 프로그램 판을 열면 프로그램 것 */
+    (savedPlan?.ownDaily !== true || programOpen);
   const programPlan = savedPlan?.program != null;
   const stalePlan = !halted && programPlan && !programOwns;
   const usesPlan = !halted && savedPlan != null && !programOwns && !stalePlan;

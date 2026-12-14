@@ -340,6 +340,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     savedPlan,
     shownCount: shownPicks.length,
     programWork: programView ? programTodayOf(programView) != null : false,
+    programOpen: programView != null && programView.todayState !== 'none',
   });
   const screen = openRun ? { ...judged, programOwns: false, stalePlan: false, usesPlan: true, canStart: true } : judged;
   const notice = stateNoticeOf(core.stateChanges, {

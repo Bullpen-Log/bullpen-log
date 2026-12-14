@@ -360,6 +360,7 @@ export default async function TrainingPage({
      * 판정 'go' 인데 그날 운동이 다 빠진 날 폼을 숨기면 시작할 운동이 하나도 없었다(2판 P6 검토).
      */
     programWork: programView ? programTodayOf(programView) != null : false,
+    programOpen: programView != null && programView.todayState !== 'none',
   });
   /*
    * 상태 바뀜 띠(2판 P6-6, lib/report/state-notice.ts) — 일정을 만든 뒤 판단 입력이 바뀌었으면 일정 카드 위에 바뀐 줄 · '지금 상태로 다시 만들기'.

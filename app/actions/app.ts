@@ -383,7 +383,8 @@ export async function loadAppTraining(includeLoad?: unknown): Promise<
    * 웹 트레이닝 홈은 그대로 프로그램 카드(같은 workoutCardData) — 앱만 여기서 바꾼다.
    */
   if (program?.state === 'go') {
-    const i = cards.findIndex((c) => c.app === 'today');
+    /* 프로그램 카드(세션 칸이 있는 시작 전 카드)만 바꾼다 — 직접 만든 일정이 있으면 오늘 카드는 그 일정 그대로 */
+    const i = cards.findIndex((c) => c.app === 'today' && c.steps != null && (c.state === 'planned' || c.state === 'rest'));
     if (i >= 0) cards[i] = { app: 'today', status: '오늘 일정을 아직 안 만들었어요', tone: 'normal', action: null, state: 'none', why: null };
   }
   const last = readTrainingPart((await cookies()).get(TRAINING_PART_COOKIE)?.value);

@@ -204,6 +204,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     shownCount: count,
     /* 할 프로그램 운동이 없는 날(다 빠짐)은 일정 만들기가 매일 일정을 짠다 — 프로그램 날로 보지 않는다(트레이닝 화면과 같은 값, 2판 P6 검토) */
     programWork: programView ? programTodayOf(programView) != null : false,
+    programOpen: programView != null && programView.todayState !== 'none',
   });
   if (programView && screen.programOwns) {
     /*
@@ -416,7 +417,7 @@ export async function programShelfData(user: HomeUser, today: Date): Promise<Pro
  * 일정이 있으면 그날 프로그램이 비킨다).
  * - go     오늘 할 차례 — 줄 단추가 프로그램 세션을 시작한다
  * - active 오늘 프로그램 세션을 열었다(이어서 하기) · done 오늘 마쳤다
- * - later  오늘은 직접 만든 운동을 해서 다음에(차례 그대로)
+ * - later  오늘은 다른 운동(직접 만든 운동)을 시작해서 다음에(차례 그대로). 만들기만 해서는 비키지 않는다(2026-12-14 김민)
  * - rest   오늘은 하는 날이 아니다(이틀 연달아 · 체크인 전 · 쉬는 날)
  */
 export type ProgramRowCard = {
@@ -445,7 +446,7 @@ export async function programRowData(user: HomeUser): Promise<ProgramRowCard | n
   if (programTodayOf(view) != null && core.savedPlan?.programFallback !== true) {
     return { ...base, state: 'go', note: session };
   }
-  if (view.arbitration.program?.yielded === 'choice' && core.savedPlan?.ownDaily) return { ...base, state: 'later', note: `${session}은 다음에` };
+  if (view.decision.kind === 'otherMode') return { ...base, state: 'later', note: `${session}은 다음에` };
   const kind = view.decision.kind;
   const note =
     kind === 'done'
