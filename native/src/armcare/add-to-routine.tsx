@@ -82,7 +82,22 @@ export function AddToRoutine({ exerciseId, title, defaultSets, c }: { exerciseId
             <Icon name={chosen || status === 'inside' ? 'check' : 'plus'} size={18} color={chosen ? c.link : c.muted} />
           </Press>;
         })}
-        {st.fresh && !st.loading && routines ? <Press disabled={busy} accessibilityRole="button" onPress={() => { setOpen(false); router.push((routines.length < MY_ROUTINE_MAX ? `/training/routine/new?add=${exerciseId}` : '/training-armcare?tab=today') as Href); }} style={{ minHeight: 48, justifyContent: 'center' }}><Text style={[s.bodyBold, { color: busy ? c.muted : c.link }]}>{routines.length < MY_ROUTINE_MAX ? '이 운동으로 새 루틴 만들기' : '내 루틴 관리'}</Text></Press> : null}
+        {st.fresh && !st.loading && routines ? (
+          <Press
+            disabled={busy}
+            accessibilityRole="button"
+            onPress={() => {
+              setOpen(false);
+              if (routines.length < MY_ROUTINE_MAX) router.push(`/training/routine/new?add=${exerciseId}` as Href);
+              else router.dismissTo('/training-armcare?tab=today' as Href);
+            }}
+            style={{ minHeight: 48, justifyContent: 'center' }}
+          >
+            <Text style={[s.bodyBold, { color: busy ? c.muted : c.link }]}>
+              {routines.length < MY_ROUTINE_MAX ? '이 운동으로 새 루틴 만들기' : '내 루틴 관리'}
+            </Text>
+          </Press>
+        ) : null}
         {!st.fresh && !st.loading && !st.error ? <Press onPress={() => void refreshTargets()} style={{ minHeight: 44 }}><Text style={{ color: c.link }}>내 루틴 확인</Text></Press> : null}
       </View>
     </Sheet>

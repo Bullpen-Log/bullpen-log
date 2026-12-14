@@ -44,7 +44,7 @@ export default function ArmcareAreaScreen() {
   const ordered = area ? [...filtered.filter((e) => isPrimary(e, area.key)), ...filtered.filter((e) => !isPrimary(e, area.key))] : filtered;
   /* 장비 칩은 고른 근육의 운동에서만 — 고르면 비는 장비가 남지 않게 */
   const gears = [...new Set(filterGuide(list, '', null, muscle).flatMap((e) => e.equipment.map((g) => g.trim()).filter(Boolean)))];
-  return <Screen showHeading={false} backLabel="부위 선택" title="부위별 보강" state={state} scrollRef={scrollRef} right={!favorites ? <FavButton c={c} onPress={() => router.push('/training/armcare-area?area=favorites' as Href)} /> : undefined}>
+  return <Screen showHeading={false} backLabel="뒤로" title="부위별 보강" state={state} scrollRef={scrollRef} right={!favorites ? <FavButton c={c} onPress={() => router.push('/training/armcare-area?area=favorites' as Href)} /> : undefined}>
     {!valid ? <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}><Text style={[s.body, { color: c.ink }]}>부위를 찾을 수 없어요.</Text><Press onPress={() => router.back()} style={{ minHeight: 44 }}><Text style={{ color: c.link }}>부위 선택으로 돌아가기</Text></Press></View> : data ? <MyRoutinesProvider routines={data.routines ?? null}><View style={{ gap: 16 }} onLayout={(e) => { bodyY.current = e.nativeEvent.layout.y; }}>
       <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
         {area ? <AreaArt area={area.key} size={88} /> : null}

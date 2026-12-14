@@ -1,3 +1,4 @@
+import { withJosa } from '@/lib/korean';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
 import { ARMCARE_SWAP_TABS, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
@@ -60,7 +61,7 @@ export function ArmcareSwapSheet({ request, title, onDone, onClose, c }: {
           <Press
             disabled={swap.busyId != null}
             accessibilityRole="button"
-            accessibilityLabel={pick.title + '으로 바꾸기'}
+            accessibilityLabel={`${withJosa(pick.title, '으로/로')} 바꾸기`}
             onPress={() => void swap.choose(pick.id)}
             style={[st.pick, { backgroundColor: c.action, opacity: swap.busyId != null ? 0.65 : 1 }]}
           >

@@ -70,13 +70,17 @@ export function TrainingRecordScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const record = load.data?.record;
   const current = record?.date === date && record.kind === kind ? record : null;
+  const checksBlocked = !current?.editable ? null
+    : current.session?.status === 'ACTIVE' ? '운동을 마치면 완료 표시를 수정할 수 있어요.'
+    : !current.setsKnown ? '세트 기록을 불러온 뒤 수정할 수 있어요.'
+    : !current.exercises.some((e) => e.canToggle) ? '완료 표시를 바꿀 수 있는 운동이 없어요.' : null;
   /* 오늘 뒤의 날은 고를 수 없다 — 서버가 준 오늘(다른 날 기록이어도 같다), 아직 없으면 이 폰의 오늘 */
   const today = record?.today ?? toDateKey(new Date());
   /*
    * 고르는 달에서 이 종류 기록이 남은 날 — 칸 밑 점으로. 기록 탭이 받아 둔 값이 있으면 그것, 없으면 창을 연 동안 그 달만 읽는다(app.loadAppRecords,
    * 기록 탭 · 캘린더와 같은 읽기). 못 읽으면 점 없이 고르기만 된다
    */
-  const monthDays = validRecordDate(`${month}-01`) ? monthCells(month).filter((d): d is string => d != null) : [];
+  const monthDays = validRecordDate(`${month}-01`) ? monthCells(month, 0).filter((d): d is string => d != null) : [];
   const [monthFrom, monthTo] = [monthDays[0] ?? '', monthDays[monthDays.length - 1] ?? ''];
   const cached = calendar && monthFrom ? cachedRecordsRange(monthFrom, monthTo) : null;
   const [fetched, setFetched] = useState<{ month: string; items: RecordItem[] } | null>(null);
@@ -234,14 +238,10 @@ export function TrainingRecordScreen({
                 setMenu(false);
                 setEdit('checks');
               }}
-              disabled={
-                !current?.editable ||
-                !current.setsKnown ||
-                current.session?.status === 'ACTIVE' ||
-                !current.exercises.some((e) => e.canToggle)
-              }
+              disabled={!current?.editable || checksBlocked != null}
               c={c}
             />
+            {checksBlocked ? <Text style={[rs.small, { color: c.muted }]}>{checksBlocked}</Text> : null}
             {current && !current.editable ? (
               <Text style={[rs.small, { color: c.muted }]}>
                 7일 이내 기록만 수정할 수 있어요.
@@ -284,7 +284,7 @@ export function TrainingRecordScreen({
           />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-          {'월화수목금토일'.split('').map((w) => (
+          {'일월화수목금토'.split('').map((w) => (
             <Text
               key={w}
               style={[
@@ -301,7 +301,7 @@ export function TrainingRecordScreen({
             </Text>
           ))}
           {validRecordDate(`${month}-01`)
-            ? monthCells(month).map((d, i) =>
+            ? monthCells(month, 0).map((d, i) =>
                 d ? (
                   <Press
                     key={d}

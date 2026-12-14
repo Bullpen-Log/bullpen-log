@@ -113,7 +113,7 @@ export function SearchField({ value, onChange, placeholder, c }: { value: string
         returnKeyType="search"
         clearButtonMode="while-editing"
         autoCorrect={false}
-        style={{ flex: 1, color: c.ink, fontSize: 17, paddingVertical: 8 }}
+        style={{ flex: 1, minHeight: 44, color: c.ink, fontSize: 17, paddingVertical: 8 }}
       />
     </View>
   );
@@ -163,7 +163,7 @@ const st = StyleSheet.create({
   first: { borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
   last: { borderBottomLeftRadius: RADIUS.card, borderBottomRightRadius: RADIUS.card },
   thumb: { width: 56, height: 56, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, marginHorizontal: 16, minHeight: 40 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, marginHorizontal: 16, minHeight: 44 },
   chip: { minHeight: CONTROL.compact, borderRadius: RADIUS.pill, paddingHorizontal: 14, justifyContent: 'center' },
   tag: { fontSize: 13, fontWeight: '600', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3, overflow: 'hidden' },
 });

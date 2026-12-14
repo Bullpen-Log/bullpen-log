@@ -62,9 +62,9 @@ export default function ProgramDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const startingRef = useRef(false);
   const weekScroll = useRef<ScrollViewInstance>(null);
-  const [lastData, setLastData] = useState(data);
-  if (lastData !== data) {
-    setLastData(data);
+  const [lastData, setLastData] = useState({ data, id });
+  if (lastData.data !== data || lastData.id !== id) {
+    setLastData({ data, id });
     setError(null);
   }
   const [starting, setStarting] = useState(false);
@@ -191,7 +191,7 @@ export default function ProgramDetailScreen() {
     } else {
       primary = { label: '오늘 운동 확인', onPress: () => router.push('/training-today' as Href) };
       if (card.kind === 'otherMode') note = '오늘은 다른 운동을 시작했어요. 이 세션은 다음에 해요.';
-      else if (card.kind === 'painWait') note = '오늘 통증을 기록해서 프로그램은 쉬어요.';
+      else if (card.kind === 'painWait') note = '통증 기록이 있어 프로그램을 잠시 쉬어요.';
       else if (card.kind === 'go') note = '이번 세션에 할 수 있는 운동이 남아 있지 않아요.';
       else note = card.restText ?? '오늘은 쉬어요.';
     }
@@ -465,7 +465,7 @@ export function ProgramFooter({
   const bottom = useDockBottom(Math.max(inset.bottom, 12));
   const side = readableLeft(win, 16, CONTENT_MAX);
   const rowSlot = dockRowFits(win, side, side, 4, 160);
-  if (!note || (primary && (!here || rowSlot))) return <FooterActions primary={primary} note={note} noteTone={noteTone} />;
+  if (!note || (action && (!here || rowSlot))) return <FooterActions primary={primary} note={note} noteTone={noteTone} />;
   return (
     <View style={[st.footer, { paddingBottom: bottom, backgroundColor: c.page, borderTopColor: c.line }, READABLE]}>
       <FooterActions inline primary={primary} note={note} noteTone={noteTone} />

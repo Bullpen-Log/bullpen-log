@@ -239,7 +239,7 @@ type TodayFactsCondition = Awaited<ReturnType<typeof loadTodayCore>>['facts']['c
 export async function loadTrainingToday(user: TodayUser, today: Date): Promise<TrainingToday> {
   /* 웹 페이지와 같은 차례 — 오늘 셈 · 메모 · 별 · 오늘 판을 같이, 프로그램 줄은 오늘 셈(지난 판 닫기) 뒤에 */
   const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
-  const [core, trainingNote, favExercises, todaySession] = await Promise.all([
+  const [core, trainingNote, favExercises, openedSession] = await Promise.all([
     loadTodayCore(user, today),
     prisma.dailyTrainingNote.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
@@ -270,10 +270,11 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   /*
    * 오늘 목록은 하나(2026-12-08 김민) — 오늘 판(운동 중 · 마침)이 있으면 그 판의 목록이 오늘 목록이다. 일정(picks)은 시작 전에만 쓴다.
    * 예전엔 일정 화면이 늘 일정을 보여 운동 중에 바꾸거나 더한 운동이 안 보였고, 다시 연 판은 일정에서 뺀 · 바꾼 운동을 안 받았다.
-   * 세트 없이 연 판도 판 목록이다(그 판에서 바꾼 것이 보이게) — 일정 화면의 고치기도 그 판으로 가서 판이 지워지지 않는다.
+   * 일일 운동에서 변경한 목록은 세트가 없어도 유지한다. 워밍업만 연 프로그램은 일일 운동 목록과 편집 대상에서 제외한다.
    */
-  const emptyProgram = todaySession?.status === 'ACTIVE' && !todaySession._count.sets && readFrozenPlan(todaySession.plan)?.program != null;
-  const sessionList = emptyProgram ? null : sessionListOf(todaySession);
+  const emptyProgram = openedSession?.status === 'ACTIVE' && !openedSession._count.sets && readFrozenPlan(openedSession.plan)?.program != null;
+  const todaySession = emptyProgram ? null : openedSession;
+  const sessionList = sessionListOf(todaySession);
   const source: { exerciseId: string; slot: (typeof shownPicks)[number]['slot']; manual?: boolean; unsafe: boolean; score?: Extract<(typeof shownPicks)[number], { score?: unknown }>['score']; rx?: string | null }[] =
     sessionList?.length
       ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))

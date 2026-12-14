@@ -384,24 +384,25 @@ function Player({
   const [celebrated, setCelebrated] = useState(false);
 
   const doneCount = state.done.filter(Boolean).length;
+  const savedCount = saves.filter((x, i) => state.done[i] && (x === 'saved' || x === 'before')).length;
   /* 하던 운동이 있나 — 나가면 그 세트 · 시계는 처음부터 다시 한다 */
   const midway =
     !state.finished && state.completed == null && !state.done[state.index] && (state.sets[state.index] > 0 || state.side === 1 || state.clock != null);
   /* 하던 운동이 있으면 한 번 묻는다 — 나가기 · 목록의 '루틴 마치기' · '건너뛰고 마치기'가 같은 확인을 쓴다 */
   const confirmMidway = (head: string, tail: string, ok: string, onOk: () => void) => {
     if (!midway) return onOk();
-    Alert.alert(head, `마친 운동 ${doneCount}개는 기록에 남아요. 하던 '${items[state.index].exercise.title}'의 ${tail}`, [
+    Alert.alert(head, `${savedCount ? `저장된 운동 ${savedCount}개는 기록에 남아요. ` : ''}하던 '${items[state.index].exercise.title}'의 ${tail}`, [
       { text: '계속하기', style: 'cancel' },
       { text: ok, style: 'destructive', onPress: onOk },
     ]);
   };
-  const close = () => confirmMidway('따라 하기를 나갈까요?', '세트와 타이머는 다음에 처음부터 다시 해요.', '나가기', leaveNow);
+  const close = () => confirmMidway('따라 하기를 나갈까요?', '세트와 타이머는 다음에 처음부터 다시 해요.', '나가기', closeDone);
   const finish = (first?: () => void) =>
     confirmMidway('루틴을 마칠까요?', '세트는 기록에 남지 않아요.', '마치기', () => {
       first?.();
       dispatch({ type: 'finish' });
     });
-  /* 완료 화면에서 나가기 — 이 기기에 못 담았거나 서버가 받지 않은 기록이 있으면 먼저 알린다(나가도 저장으로 바뀌지 않는다) */
+  /* 운동 중 닫기와 완료 화면에서 나가기 — 이 기기에 못 담았거나 서버가 받지 않은 기록이 있으면 먼저 알린다(나가도 저장으로 바뀌지 않는다) */
   const closeDone = () => {
     if (localCount + refusedCount === 0) return leaveNow();
     Alert.alert(
@@ -462,8 +463,8 @@ function Player({
   const isDone = state.done[state.index];
   const clock = state.clock;
   const completed = state.completed;
-  const nextAfter = completed != null ? nextUndone(state.done, completed) : nextUndone(state.done, state.index);
-  const skipTo = nextUndone(state.done, state.index);
+  const nextAfter = nextUndone(state.done, completed ?? state.index, state.skipped);
+  const skipTo = nextUndone(state.done, state.index, state.skipped);
   /* 남은 운동이 이것 하나 — 건너뛸 다음이 없으니(nextUndone 이 자기로 돌아온다) 건너뛰고 루틴을 마친다 */
   const lastLeft = skipTo === state.index;
   const two = twoSides(it);
@@ -706,7 +707,7 @@ function Player({
                 label={lastLeft ? '건너뛰고 마치기' : '건너뛰기'}
                 align="right"
                 disabled={skipTo == null}
-                onPress={() => (lastLeft ? finish() : skipTo != null && dispatch({ type: 'go', index: skipTo }))}
+                onPress={() => (lastLeft ? finish() : skipTo != null && dispatch({ type: 'go', index: skipTo, skipCurrent: true }))}
                 c={c}
               />
             </View>
@@ -781,7 +782,7 @@ function BigClock({ clock, label, c }: { clock: Clock; label: string; c: Palette
   const leftMs = paused ? (clock.left ?? 0) : Math.max(0, clock.endsAt - now);
   const left = Math.ceil(leftMs / 1000);
   return (
-    <View accessible accessibilityRole="timer" accessibilityLabel={`${label} ${clockText(Math.ceil(clock.total))} 중`} style={{ gap: 10, alignItems: 'center' }}>
+    <View accessible accessibilityRole="timer" accessibilityLabel={`${label}, ${left}초 남음`} style={{ gap: 10, alignItems: 'center' }}>
       <Text style={[s.clock, { color: paused ? c.muted : c.ink }]}>{clockText(left)}</Text>
       <View style={[s.bar, { backgroundColor: c.chip }]}>
         <View style={{ width: `${clock.total ? Math.min(100, (leftMs / 1000 / clock.total) * 100) : 0}%`, height: '100%', borderRadius: 4, backgroundColor: clock.kind === 'hold' ? c.sky : c.muted }} />

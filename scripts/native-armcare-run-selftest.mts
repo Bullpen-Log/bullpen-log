@@ -11,7 +11,7 @@ const eq = (a: unknown, b: unknown, m: string) => {
   n++;
 };
 
-const { reduce, initState } = await import('~/armcare/run-state');
+const { reduce, initState, nextUndone } = await import('~/armcare/run-state');
 const { checkOutbox, checkStorage, drainChecks, settleWrites } = await import('~/armcare/outbox');
 const { setOutboxOwner } = await import('~/workout/outbox');
 
@@ -55,6 +55,20 @@ const item = (id: string, o: Partial<Item> = {}): Item =>
   eq([s.done[1], s.completed, s.index, s.clock], [true, 1, 1, null], 'B 마지막 세트 — 둘 다 끝, B 에서 \'이 운동 끝\'');
   r({ type: 'next' });
   eq(s.index, 2, '다음은 짝 밖의 운동');
+}
+{
+  const items = [item('a', { pair: 'first' }), item('b', { pair: 'second' })];
+  let s = reduce(initState(items), { type: 'go', index: 1, skipCurrent: true }, items);
+  s = reduce(s, { type: 'set', at: 0 }, items);
+  eq([s.index, s.clock?.kind, s.done[0]], [1, 'rest', false], 'A를 건너뛰면 B 첫 세트 후에도 B에 머물고 A는 미완료');
+  s = reduce(s, { type: 'clock-end', at: 30_000, clock: s.clock! }, items);
+  s = reduce(s, { type: 'set', at: 31_000 }, items);
+  eq([s.completed, s.done], [1, [false, true]], 'B만 완료하고 A의 기록은 만들지 않음');
+  eq(nextUndone(s.done, s.index, s.skipped), null, '마친 뒤에도 건너뛴 짝으로 돌아가지 않음');
+  const again = reduce(reduce(s, { type: 'finish' }, items), { type: 'reopen' }, items);
+  eq([again.index, again.skipped[0]], [0, false], '남은 운동 이어하기로 건너뛴 운동을 다시 선택');
+  s = reduce(s, { type: 'go', index: 0 }, items);
+  eq(s.skipped[0], false, '직접 돌아오면 건너뛰기 해제');
 }
 {
   /* 짝을 이미 했으면 혼자 하는 운동처럼 · 교체로 한쪽이 풀렸으면 번갈지 않음 */

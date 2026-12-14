@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { toDateKey } from '@/lib/pitch-stats';
+import { useDockBottom } from '~/coach/dock-room';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
 import { READABLE } from '~/lib/layout';
 import { RADIUS, SPACE, SURFACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
@@ -83,6 +85,8 @@ export function ArmcareDone({
   c: Palette;
 }) {
   const inset = useSafeAreaInsets();
+  const dockBottom = useDockBottom(Math.max(24, inset.bottom + 16));
+  const isToday = dateKey === toDateKey(new Date());
   const count = done.filter(Boolean).length;
   const all = items.length > 0 && count === items.length;
   const before = items.filter((_, i) => startDone[i] && done[i]).length;
@@ -101,6 +105,7 @@ export function ArmcareDone({
   const [openRest, setOpenRest] = useState(false);
 
   /* 최근 7일 — 서버가 준 기록한 날 + 이 실행에서 저장이 확인된 날(대기는 안 센다 — 다시 보내도 날이 늘지 않게) */
+  const headline = already ? (isToday ? '오늘 루틴' : '루틴 기록') : all ? (isToday ? '오늘 루틴 끝' : '루틴 끝') : (isToday ? '오늘은 여기까지' : '여기까지 했어요');
   const days = week?.map((d) => (d.key === dateKey && stored > 0 ? { ...d, done: true } : d)) ?? null;
 
   const header = (label: string) => (
@@ -120,7 +125,7 @@ export function ArmcareDone({
       <View style={[st.fill, { backgroundColor: c.page }]}>
         {header('암케어')}
         <View style={[st.fill, st.center, { paddingHorizontal: 24, gap: 12 }]}>
-          <Text style={[TYPE.section, { color: c.ink, textAlign: 'center' }]}>오늘은 여기까지</Text>
+          <Text style={[TYPE.section, { color: c.ink, textAlign: 'center' }]}>{isToday ? '오늘은 여기까지' : '루틴 기록'}</Text>
           <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>완료 표시한 운동이 없어요.</Text>
           {/* 목록에서 잘못 마쳤어도 돌아갈 길 — 예전엔 나가기뿐이었다 */}
           {onResume ? <ActionButton label="이어하기" onPress={onResume} style={{ alignSelf: 'stretch' }} /> : null}
@@ -133,17 +138,17 @@ export function ArmcareDone({
   return (
     <View style={[st.fill, { backgroundColor: c.page }]}>
       {header(already ? '암케어 기록' : '암케어 완료')}
-      <ScrollView style={st.fill} contentContainerStyle={[st.body, { paddingBottom: Math.max(24, inset.bottom + 16) }, READABLE]}>
+      <ScrollView style={st.fill} contentContainerStyle={[st.body, { paddingBottom: dockBottom }, READABLE]}>
         <View
           accessible
-          accessibilityLabel={`${title}, ${already ? '오늘 루틴' : all ? '오늘 루틴 끝' : '오늘은 여기까지'}, ${dayText(dateKey)}, ${items.length}개 운동 중 ${count}개 수행`}
+          accessibilityLabel={`${title}, ${headline}, ${dayText(dateKey)}, ${items.length}개 운동 중 ${count}개 수행`}
           style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}
         >
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={[TYPE.buttonCompact, { color: c.muted }]} numberOfLines={2}>
               {title}
             </Text>
-            <Text style={[TYPE.hero, { color: c.ink }]}>{already ? '오늘 루틴' : all ? '오늘 루틴 끝' : '오늘은 여기까지'}</Text>
+            <Text style={[TYPE.hero, { color: c.ink }]}>{headline}</Text>
             <Text style={[TYPE.sub, { color: c.muted }]}>{dayText(dateKey)}</Text>
             <View style={st.countRow}>
               <Text style={[st.bigNum, { color: c.ink }]}>{count}</Text>

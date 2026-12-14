@@ -16,6 +16,7 @@ import {
   type ArmcareChoice,
   type ArmcareKind,
 } from '@/lib/armcare/routine';
+import { ageFromBirthDate } from '@/lib/profile';
 import { loadArmPain, type ArmPainLine } from '@/lib/armcare/coverage-load';
 import { loadMyRoutines } from '@/lib/armcare/my-routines-store';
 import { MY_ROUTINE_MAX } from '@/lib/armcare/my-routines';
@@ -106,7 +107,7 @@ export type AppArmcareGuideTab = {
   auxiliary?: { pain: boolean; routines: boolean; favorites: boolean; history: boolean; media: boolean };
   dateKey: string;
   exercises: ArmcareExerciseView[];
-  coverage: { pain: ArmPainLine | null };
+  coverage: { pain: ArmPainLine | null; age?: number | null };
   untagged: number;
   /**
    * '내 루틴에 담기' 창의 루틴 목록(웹 armcare-section.tsx 의 routines 와 같은 값) — 부위 카드의 운동 줄 [담기]. 옛 앱은 안 읽는다.
@@ -141,7 +142,7 @@ export async function loadAppArmcareTab(
       tab: 'guide', dateKey, exercises,
       auxiliary: { pain: !!map, routines: mine.status === 'fulfilled', favorites: favorites.status === 'fulfilled', history: history.status === 'fulfilled', media: media.status === 'fulfilled' },
       history: history.status === 'fulfilled' ? history.value : undefined,
-      coverage: { pain: map?.pain ?? null },
+      coverage: { pain: map?.pain ?? null, age: user.birthDate ? ageFromBirthDate(user.birthDate, today) : null },
       untagged: exercises.filter((ex) => areasOf(ex.targetMuscles).length === 0).length,
       routines: mine.status === 'fulfilled' ? mine.value.map((r) => ({ id: r.id, name: r.name, exerciseIds: r.items.map((it) => it.exerciseId) })) : undefined,
       favoriteIds: favorites.status === 'fulfilled' ? exercises.filter((ex) => favorites.value.has(ex.id)).map((ex) => ex.id) : undefined,
@@ -262,7 +263,7 @@ export async function loadAppArmcareTab(
     painView: data.armPain ? { spots: [...data.armPain.spots], level: data.armPain.level ?? null, age: data.facts.profile.age } : null,
     routines,
     routineMax: MY_ROUTINE_MAX,
-    painToday: data.decision.kind === 'rest',
+    painToday: data.decision.kind === 'rest' && data.facts.condition.painToday,
     week: data.week,
   };
 }

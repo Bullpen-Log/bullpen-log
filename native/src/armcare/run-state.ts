@@ -17,6 +17,8 @@ export type State = {
   sets: number[];
   /** 운동마다 다 했는가(시작 때 이미 한 것 포함) */
   done: boolean[];
+  /** 건너뛴 운동은 짝의 다음 세트로 돌아가지 않는다. 실제 완료와는 구분한다. */
+  skipped: boolean[];
   /** 좌우 각각 버티는 운동에서 지금 버틸 쪽 — 0 한쪽, 1 반대쪽 */
   side: 0 | 1;
   clock: Clock | null;
@@ -35,7 +37,7 @@ export type Action =
   /* 현재 버티기 취소 — 그 쪽은 안 한 것으로, 마친 쪽 · 세트는 그대로 */
   | { type: 'cancel'; clock: Clock }
   | { type: 'next' }
-  | { type: 'go'; index: number }
+  | { type: 'go'; index: number; skipCurrent?: boolean }
   | { type: 'finish' }
   /* 완료 화면의 '남은 운동 이어하기' — 첫 안 한 운동으로 */
   | { type: 'reopen' };
@@ -51,10 +53,10 @@ export function partnerOf(items: PlayerItem[], i: number): number | null {
 }
 
 /** 아직 안 한 다음 운동 — 없으면 null */
-export function nextUndone(done: boolean[], from: number): number | null {
+export function nextUndone(done: boolean[], from: number, skipped?: readonly boolean[]): number | null {
   for (let k = 1; k <= done.length; k++) {
     const i = (from + k) % done.length;
-    if (!done[i]) return i;
+    if (!done[i] && !skipped?.[i]) return i;
   }
   return null;
 }
@@ -81,7 +83,7 @@ export function reduce(s: State, a: Action, items: PlayerItem[]): State {
        * 혼자 하는 운동처럼. 이 운동의 마지막 세트였으면 '이 운동 끝'에 멈추지 않고 짝으로 간다(체크는 done 으로 남는다).
        */
       const partner = partnerOf(items, i);
-      if (partner != null && !s.done[partner]) {
+      if (partner != null && !s.done[partner] && !s.skipped[partner]) {
         const done = sets[i] >= items[i].sets ? s.done.map((d, k) => (k === i ? true : d)) : s.done;
         return { ...s, sets, done, index: partner, side: 0, clock: items[i].pair === 'second' ? rest : null };
       }
@@ -105,17 +107,20 @@ export function reduce(s: State, a: Action, items: PlayerItem[]): State {
       return { ...s, clock: null };
     case 'next': {
       if (s.completed == null) return s;
-      const n = nextUndone(s.done, s.completed);
+      const n = nextUndone(s.done, s.completed, s.skipped);
       return n == null ? s : { ...s, index: n, completed: null, side: 0, clock: null };
     }
     case 'go':
       if (a.index < 0 || a.index >= items.length) return s;
-      return { ...s, index: a.index, side: 0, clock: null, completed: null };
+      return {
+        ...s, index: a.index, side: 0, clock: null, completed: null,
+        skipped: s.skipped.map((v, i) => i === a.index ? false : a.skipCurrent && i === s.index ? true : v),
+      };
     case 'finish':
       return { ...s, clock: null, completed: null, finished: true };
     case 'reopen': {
       const first = s.done.findIndex((x) => !x);
-      return first === -1 ? s : { ...s, finished: false, index: first, side: 0, clock: null, completed: null };
+      return first === -1 ? s : { ...s, skipped: items.map(() => false), finished: false, index: first, side: 0, clock: null, completed: null };
     }
   }
 }
@@ -131,6 +136,7 @@ export function initState(list: PlayerItem[], before: boolean[] = list.map((it) 
     index: first === -1 ? 0 : first,
     sets: list.map((it, i) => (done[i] ? it.sets : 0)),
     done,
+    skipped: list.map(() => false),
     side: 0,
     clock: null,
     completed: null,

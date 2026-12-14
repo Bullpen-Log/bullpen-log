@@ -45,6 +45,7 @@ export function FinishSheet({
   minutes,
   pending,
   autoFinish = false,
+  answerDelayed = false,
   offline,
   persistFailed,
   program,
@@ -68,6 +69,7 @@ export function FinishSheet({
   pending: readonly PendingSet[];
   /** 마치기를 눌렀는데 세트가 가는 중 — 다 가면 저절로 마친다(운동 화면이 한다). 글만 바뀐다 */
   autoFinish?: boolean;
+  answerDelayed?: boolean;
   offline: boolean;
   persistFailed: boolean;
   program: FinishProgram;
@@ -245,6 +247,14 @@ export function FinishSheet({
         </View>
       ) : null}
 
+      {answerDelayed ? (
+        <View style={[st.box, { backgroundColor: c.chip }]}>
+          <Text style={[st.small, { color: c.muted }]}>여유 횟수를 보내고 있어요. 전송이 끝나면 운동을 마칠 수 있어요.</Text>
+          <Press accessibilityRole="button" disabled={locked} onPress={onRetrySend} style={st.inlineBtn}>
+            <Text style={[st.bodyBold, { color: c.link }]}>여유 횟수 다시 보내기</Text>
+          </Press>
+        </View>
+      ) : null}
       {/* 전송 대기 — 있을 때만. 일반 마치기는 잠긴다 */}
       {pending.length > 0 ? (
         <View style={[st.box, { backgroundColor: persistFailed ? c.danger + '14' : c.warnBg }]}>

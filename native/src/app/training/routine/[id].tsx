@@ -57,7 +57,7 @@ type Save =
   | { kind: 'idle' }
   | { kind: 'saving' }
   | { kind: 'checking' }
-  | { kind: 'failed'; error: string }
+  | { kind: 'failed'; error: string; deleting?: boolean }
   | { kind: 'uncertain'; note: string }
   | { kind: 'saved' };
 
@@ -343,7 +343,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
     if (submitted.current) send(submitted.current, true);
   };
   const remove = () =>
-    Alert.alert('이 루틴을 지울까요?', `${data.name} 루틴이 사라져요. 그동안 체크한 운동 기록은 그대로 남아요.`, [
+    Alert.alert('이 루틴을 지울까요?', `‘${name.trim() || base.name}’ 항목을 지우면 되돌릴 수 없어요. 그동안 체크한 운동 기록은 그대로 남아요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',
@@ -353,7 +353,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
           sending.current = true;
           const res = await act<{ ok: true }>('armcare.deleteMyArmcareRoutine', routineId);
           sending.current = false;
-          if ('error' in res) return setSave({ kind: 'failed', error: res.error });
+          if ('error' in res) return setSave({ kind: 'failed', error: res.error, deleting: true });
           done.current = true;
           setSave({ kind: 'saved' });
           allowLeave();
@@ -565,7 +565,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
       <View onLayout={dockGutter.onLayout} style={[st.footer, { backgroundColor: c.card, borderTopColor: c.line, paddingBottom: Math.max(12, inset.bottom), paddingRight: 16 + dockGutter.pad }]}>
         {save.kind === 'failed' ? (
           <Text accessibilityLiveRegion="polite" style={[st.small, { color: c.danger }]}>
-            저장하지 못했어요. {save.error}
+            {save.deleting ? '지우지 못했어요.' : '저장하지 못했어요.'} {save.error}
           </Text>
         ) : null}
         <View style={st.footRow}>

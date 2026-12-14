@@ -5,8 +5,8 @@ import { workAttachOf } from '~/coach/attach-model';
 import { ARMCARE_PURPOSE_TEXT } from '@/lib/pitching-content';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { toDateKey } from '@/lib/pitch-stats';
 import { GuideTab, GuideSkeleton } from '~/armcare/guide';
@@ -43,7 +43,7 @@ export default function TrainingArmcareScreen() {
   useRememberPart('armcare');
   const c = usePalette();
   const params = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(params.tab === 'guide' ? 'guide' : 'today');
+  const tab: Tab = params.tab === 'guide' ? 'guide' : 'today';
   const state = useScreenData<AppArmcareTodayTab | AppArmcareGuideTab>('app-training-parts.loadAppArmcare', tab, `training-armcare:${tab}`);
   const scroll = useRef<ScrollViewInstance>(null);
   const { load } = state;
@@ -60,15 +60,21 @@ export default function TrainingArmcareScreen() {
       clearTimeout(timer);
       timer = setTimeout(() => void load(), 400);
     });
-    void drainChecks(sendCheck, () => undefined);
     return () => {
       off();
       clearTimeout(timer);
     };
   }, [load]);
 
+  useFocusEffect(useCallback(() => {
+    void drainChecks(sendCheck, () => undefined);
+  }, []));
+  const refresh = async () => {
+    void drainChecks(sendCheck, () => undefined);
+    await state.refresh();
+  };
+
   const pick = (t: Tab) => {
-    setTab(t);
     router.setParams({ tab: t });
   };
 
@@ -81,7 +87,7 @@ export default function TrainingArmcareScreen() {
       tabs={TABS}
       tab={tab}
       onTab={pick}
-      state={{ ...state, data }}
+      state={{ ...state, data, refresh }}
       scrollRef={scroll}
       right={
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -126,6 +132,21 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
   /* 이 폰의 오늘과 다른 날의 값(밤새 열어 둔 화면 · 어제 받아 둔 값) — 새로 받기 전에는 오늘 것으로 확정하지 않는다 */
   const oldDay = data.dateKey !== toDateKey(new Date());
   const ready = fresh && !oldDay;
+  const waiting = useCheckIntents(data.dateKey).size;
+  const [retrying, setRetrying] = useState(false);
+  const [retryNote, setRetryNote] = useState<string | null>(null);
+  const retry = async () => {
+    setRetrying(true);
+    setRetryNote(null);
+    try {
+      const result = await drainChecks(sendCheck, () => undefined);
+      if (result === 'offline') setRetryNote('연결을 확인하고 다시 보내 주세요.');
+      if (result === 'auth') setRetryNote('다시 로그인해 주세요.');
+      if (result === 'done') await reload();
+    } finally {
+      setRetrying(false);
+    }
+  };
   const canAdd = data.routines.length < data.routineMax;
   /*
    * 내 루틴 ▶ — 서버가 체크인 전 · 쉬는 날이면 모든 루틴을 돌려보낸다(lib/armcare/play-load.ts). 예전엔 ▶ 가 켜져 있다가 웹으로 튕겼다 →
@@ -134,7 +155,18 @@ function TodayTab({ data, fresh, failed, reload, c }: { data: AppArmcareTodayTab
   const playWhy = data.custom.kind === 'checkin' ? '체크인을 남긴 뒤 시작할 수 있어요' : data.custom.kind === 'rest' ? '오늘은 쉬는 날이라 시작할 수 없어요' : null;
   return (
     <View style={{ gap: 16 }}>
-        <TodayCard key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
+      {waiting > 0 ? (
+        <View style={[s.box, { backgroundColor: c.chip }]}>
+          <View style={s.between}>
+            <Text style={[s.small, { flex: 1, color: c.muted }]}>{waiting}개 전송 대기</Text>
+            <Press accessibilityRole="button" disabled={retrying} onPress={() => void retry()} style={[s.textBtn, { minHeight: 44 }]}>
+              <Text style={[s.smallBold, { color: c.link }]}>{retrying ? '보내는 중' : '다시 보내기'}</Text>
+            </Press>
+          </View>
+          {retryNote ? <Text style={[s.small, { color: c.muted }]}>{retryNote}</Text> : null}
+        </View>
+      ) : null}
+      <TodayCard key={`${data.dateKey}|${routineKeyOf(data.custom)}`} data={data} ready={ready} oldDay={oldDay} failed={failed} reload={reload} c={c} />
 
       {/* 내 루틴 — 한 카드에 줄로(2026-12-09 시안). 줄을 누르면 고치기, 오른쪽 재생은 따라 하기 */}
       <View style={{ gap: 10 }}>
@@ -174,7 +206,7 @@ function ArmcareGuideSheet({ open, onClose, c }: { open: boolean; onClose: () =>
     <Sheet open={open} onClose={onClose} title="암케어 안내" fit c={c}>
       <View style={{ gap: 10, paddingBottom: 8 }}>
         <Text style={[s.bodyBold, { color: c.ink }]}>강화 · 보통 · 회복</Text>
-        <Text style={[s.small, { color: c.muted }]}>보통은 밴드와 덤벨로 보통 단계 운동을 중심으로 구성해요. 강화에는 케이블과 벤치도 필요해요.</Text>
+        <Text style={[s.small, { color: c.muted }]}>회복과 보통에는 밴드와 덤벨이 필요해요. 강화에는 케이블과 벤치도 필요해요.</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.cooldown}</Text>
         <Text style={[s.small, { color: c.muted }]}>{ARMCARE_PURPOSE_TEXT.strength}</Text>
         <Press
@@ -279,7 +311,7 @@ function TodayCard({
   /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
   const cancel = () => {
     if (!ready || updatingRoutine.current) return;
-    Alert.alert('오늘 루틴을 취소할까요?', undefined, [
+    Alert.alert('오늘 루틴을 취소할까요?', '오늘 만든 루틴이 사라져요. 다시 하려면 새로 만들어 주세요.', [
       { text: '그대로 두기', style: 'cancel' },
       {
         text: '루틴 취소',
@@ -459,7 +491,6 @@ function TodayCard({
 
   const n = routine.items.length;
   const done = routine.items.filter((it) => doneWith(it, intents)).length;
-  const waiting = routine.items.filter((it) => intents.get(it.exercise.id) === 'done').length;
   const allDone = n > 0 && done === n;
   const unsafeCount = routine.items.filter((it) => it.unsafe && !doneWith(it, intents)).length;
   const needsTier = !allDone && routine.kind !== decision.kind;
@@ -497,11 +528,10 @@ function TodayCard({
               <Text style={[s.smallBold, { color: c.link }]}>단계 · 장비 변경 ›</Text>
             </Press>
           ) : null}
-          <View style={{ gap: 8 }} accessible accessibilityLabel={`${n}개 중 ${done}개 수행${waiting ? `, ${waiting}개 전송 대기` : ''}`}>
+          <View style={{ gap: 8 }} accessible accessibilityLabel={`${n}개 중 ${done}개 수행`}>
             <View style={s.between}>
               <Text style={[s.smallBold, { color: c.ink }]}>
                 {allDone ? '모두 수행' : `${done}개 수행`}
-                {waiting ? <Text style={{ color: c.muted, fontWeight: '400' }}>{` · ${waiting}개 전송 대기`}</Text> : null}
               </Text>
               <Text style={[s.small, { color: c.muted, fontVariant: ['tabular-nums'] }]}>
                 {done} / {n}
@@ -534,7 +564,7 @@ function TodayCard({
       )}
       {!needsTier || done > 0 ? (
         <Composition items={needsTier ? routine.items.filter((it) => doneWith(it, intents)) : routine.items}
-          notes={needsTier ? [] : routine.notes} completedOnly={needsTier} dateKey={dateKey} ready={ready} reload={reload} c={c} />
+          notes={needsTier ? [] : routine.notes} completedOnly={needsTier} dateKey={dateKey} ready={ready || (failed && !oldDay)} reload={reload} c={c} />
       ) : null}
     </View>
   );

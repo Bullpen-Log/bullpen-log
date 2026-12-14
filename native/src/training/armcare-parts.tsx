@@ -3,18 +3,18 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { AddToRoutine } from '~/armcare/add-to-routine';
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { type ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import type { ArmcareExerciseView } from '@/app/(app)/training/armcare-media';
 import type { AppArmcareItem, AppMyRoutine } from '@/lib/armcare/today-load';
 import type { ArmPainLine } from '@/lib/armcare/coverage-load';
-import { checkOutbox, drainChecks, type NativeCheck } from '~/armcare/outbox';
+import { checkOutbox, drainChecks, onCheckResult, type NativeCheck } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { Week } from '~/armcare/done';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
-import { act, offlineAs } from '~/mechanics/parts';
+import { act, offlineAs, OFFLINE_TEXT } from '~/mechanics/parts';
 import { SPACE, withAlpha, type Palette } from '~/lib/ui';
 import { ARMCARE_TONE, ArmGlyph } from './part-rows';
 import { s } from './screen';
@@ -167,6 +167,16 @@ export function Checklist({
   }
   const intents = useCheckIntents(dateKey);
   const doneOf = (it: AppArmcareItem) => doneWith(it, intents);
+  /* 전송 대기에서 빠지는 순간에도 저장한 체크가 목록을 다시 받을 때까지 꺼지지 않게 한다. */
+  useEffect(() => onCheckResult((p, r) => {
+    if (p.dateKey !== dateKey || !initial.some((it) => it.exercise.id === p.exerciseId)) return;
+    if (r && typeof r === 'object' && 'error' in r) {
+      setError(String(r.error));
+      return;
+    }
+    setError(null);
+    setItems((prev) => prev.map((it) => it.exercise.id === p.exerciseId ? { ...it, done: !p.undo } : it));
+  }), [initial, dateKey]);
 
   /* 보내는 중인 운동 — 빠른 두 번 누름이 켜기 · 끄기를 엇갈려 보내지 않게 */
   const sending = useRef(new Set<string>());
@@ -194,6 +204,15 @@ export function Checklist({
     setError(null);
     sending.current.add(id);
     const res = await act<{ ok: true }>('exercise-log.setExerciseDone', id, next, dateKey);
+    if ('error' in res && next && res.error === OFFLINE_TEXT) {
+      /* 폰이 끊기면 따라 하기와 같은 날짜별 대기열에 맡긴다. 되돌리기도 대기열을 따른다. */
+      const stored = await checkOutbox.add({ ...key, recordedAt: new Date().toISOString() });
+      sending.current.delete(id);
+      flip(false);
+      if (!stored) setError('이 기기에 저장하지 못했어요. 연결되면 다시 보내 주세요.');
+      void drainChecks(sendCheck, () => undefined);
+      return;
+    }
     sending.current.delete(id);
     if ('error' in res) {
       flip(!next);

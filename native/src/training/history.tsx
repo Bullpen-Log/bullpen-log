@@ -168,7 +168,9 @@ export function HistoryPanel({
     return (
       <View style={{ gap: 12 }}>
         {noteBox}
-        <Text style={[s.small, s.center, st.empty, { color: c.muted, backgroundColor: c.card }]}>아직 이 운동을 한 기록이 없어요. 운동을 마치면 여기에 쌓여요.</Text>
+        <Text style={[s.small, s.center, st.empty, { color: c.muted, backgroundColor: c.card }]}>
+          {beforeDate ? `${dayLabel(beforeDate)} 전에는 이 운동을 한 기록이 없어요.` : '아직 이 운동을 한 기록이 없어요. 운동을 마치면 여기에 쌓여요.'}
+        </Text>
       </View>
     );
   }

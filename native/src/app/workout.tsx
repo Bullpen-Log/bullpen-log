@@ -54,7 +54,7 @@ import { bindLinkSession, consumeOrgReturn } from '~/org/space-store';
 import { REST_DAY } from '~/training/rest-day';
 import { prefetchWorkoutDone } from '~/workout/done-prefetch';
 import { TRAINING_HOME_HREF } from '@/lib/training-part';
-import { drainOutbox, onSent, outbox, withPending, type ShownSet } from '~/workout/outbox';
+import { drainOutbox, onSent, outbox, unansweredReserve, withPending, type ShownSet } from '~/workout/outbox';
 import { NoteBox, NumberPad, RirQuestion, clockText } from '~/workout/parts';
 import { useLiveActivity } from '~/shell/live-activity';
 import { ExerciseMedia } from '~/armcare/parts';
@@ -712,12 +712,11 @@ function Run({
   const pendingShown = unsent.length > 0 && (persistFailed || offline || slowUnsent === oldestUnsent);
   /* 이미 저장한 세트의 여유 횟수만 보내는 동안에는 마치기를 눌러 전송을 기다릴 수 있다. */
   const [rirResends, setRirResends] = useState<typeof pending>([]);
-  const finishPending = pendingShown ? pending : pending.filter((p) => p.held || !rirResends.includes(p));
+  const finishPending = pending.filter((p) => p.held || !rirResends.includes(p));
   const [listError, setListError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /* 숫자판은 누를 때만 올린다 — 늘 펴 두면 방금 남긴 세트 · 쉰 시간이 밀려난다 */
   const [pad, setPad] = useState(false);
-  const [askRir, setAskRir] = useState<{ exerciseId: string; setNo: number } | null>(null);
   const wUnit = useWeightUnit();
   const [weight, setWeight] = useState('');
   const [count, setCount] = useState('');
@@ -960,10 +959,8 @@ function Run({
    */
   const unanswered = useMemo<FinishUnanswered[]>(() => list.flatMap((e) => {
     if (!asksReserve(e) || e.plannedSets == null) return [];
-    /* 추가 세트까지 포함한 마지막 번호가 다음 무게의 기준이다. 보류한 세트는 답으로 다시 보내지 않는다. */
-    const last = sets.filter((x) => x.exerciseId === e.id).sort((a, b) => b.setNo - a.setNo)[0];
-    return last && last.setNo >= e.plannedSets && last.rir == null && !last.held
-      ? [{ exerciseId: e.id, title: e.title, setNo: last.setNo }] : [];
+    const setNo = unansweredReserve(sets, e.id, e.plannedSets);
+    return setNo == null ? [] : [{ exerciseId: e.id, title: e.title, setNo }];
   }), [list, sets]);
   const record = useMemo(() => newRecord(ex, mine, ex.best), [ex, mine]);
 
@@ -1277,8 +1274,6 @@ function Run({
     /* 첫 운동 가이드 — 이 운동은 이제 해 본 운동이다(화면을 나갔다 와도 '처음' 가이드를 다시 띄우지 않게) */
     const performedKey = exerciseGuideItem(ex)?.key;
     if (performedKey) startGuide.markPerformed(performedKey);
-    /* 프로그램 날, 무게 추천 칸의 처방 마지막 세트 — 아래 자리가 '몇 개 더?' 물음으로 바뀐다 */
-    if (!fixing && asksReserve(ex) && ex.plannedSets != null && setNo >= ex.plannedSets) setAskRir({ exerciseId: ex.id, setNo });
     if (fixing) endEdit();
     else {
       /*
@@ -1300,13 +1295,6 @@ function Run({
     void flush();
   };
 
-  /** '몇 개 더?' 답 — 그 세트를 같은 번호로 다시 담아 붙인다(안 답한 것은 마치기 창이 모아 보인다) */
-  const answerRir = (n: number) => {
-    const q = askRir;
-    setAskRir(null);
-    if (!q) return;
-    answerRirFor(q.exerciseId, q.setNo, n);
-  };
   /** 같은 세트(판 · 운동 · 번호)를 무게 · 횟수 · 시각 그대로 '몇 개 더?'만 붙여 다시 담는다 — 0 도 답이다(null 은 미응답) */
   const answerRirFor = (exerciseId: string, setNo: number, n: number) => {
     const t = sets.find((x) => x.exerciseId === exerciseId && x.setNo === setNo);
@@ -1518,7 +1506,8 @@ function Run({
   /* 적고 안 남긴 세트가 있으면 먼저 묻는다 — [남기기]는 그 세트를 담고 멈춘다(마치기는 한 번 더) */
   const askUnsaved = (go: () => void, verb: string) => {
     const here = typed.current.has(ex.id) && editIndex < 0 && !noInput;
-    const others = list.filter((e) => e.id !== ex.id && typed.current.has(e.id));
+    const leaving = verb !== '건너뛰기' || at === list.length - 1;
+    const others = leaving ? list.filter((e) => e.id !== ex.id && typed.current.has(e.id)) : [];
     if (!here && !others.length) return go();
     const message = [here ? `${ex.title} ${liveText}` : null, ...others.map((e) => e.title)].filter(Boolean).join('\n');
     Alert.alert('적은 세트를 남기지 않았어요', message, [
@@ -2175,7 +2164,8 @@ function Run({
               const chip = kind === 'now' && !noInput && !!pt && !!p;
               const removable = kind === 'now' ? live && planned != null && i >= planned && (added.get(ex.id) ?? 0) > 0 : kind === 'next' && !!row.r?.added;
               /* '몇 개 더?' — 그 세트 줄 바로 밑에 묻는다. 아래 단추 · 쉬는 시계 · 숫자판은 그대로라 세트 추가 · 다음 운동을 막지 않는다 */
-              const asking = kind === 'done' && live && !!x && !x.held && x.rir == null && x.setNo === mine.at(-1)?.setNo && askRir?.exerciseId === ex.id && askRir.setNo === x.setNo;
+              const asking = kind === 'done' && live && !!x && !x.held &&
+                unanswered.some((u) => u.exerciseId === ex.id && u.setNo === x.setNo);
               const cellLook = (on: boolean) =>
                 kind === 'done' && !fixingThis
                   ? { borderWidth: 1, borderColor: doneFill, backgroundColor: doneFill }
@@ -2338,7 +2328,7 @@ function Run({
                     ) : null}
                     {asking && x ? (
                       <View style={s.rirAsk}>
-                        <RirQuestion setNo={x.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={answerRir} c={c} />
+                        <RirQuestion setNo={x.setNo} reserve={ex.programSlot?.reserve ?? null} onAnswer={(n) => answerRirFor(ex.id, x.setNo, n)} c={c} />
                       </View>
                     ) : null}
                   </Collapse>
@@ -2593,6 +2583,7 @@ function Run({
         exercises={list}
         minutes={finishMinutes}
         pending={finishPending}
+        answerDelayed={pendingShown && finishPending.length < pending.length}
         autoFinish={finishAfterSend}
         offline={offline}
         persistFailed={persistFailed}

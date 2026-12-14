@@ -329,9 +329,9 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    */
   /*
    * 직접 만든 일정(앱 트레이닝 탭 '오늘 뭐 할까요?' — own 칸, 2026-12-14 김민). 프로그램이 오늘 차례여도 그날은 비키고(중재 ownDaily) 매일 일정으로 짠다.
-   * 이미 직접 만든 일정을 다시 만들면(웹 · 상태 바뀜 띠) 그 뜻을 잇는다.
+   * 프로그램을 나중에 등록해도 먼저 만든 일정을 지킨다. 다시 만들 때도 그 뜻을 잇는다.
    */
-  const ownDaily = PROGRAMS_ENABLED && programRow != null && (formData.get('own') === '1' || readDailyPlan(before?.plan)?.ownDaily === true);
+  const ownDaily = formData.get('own') === '1' || readDailyPlan(before?.plan)?.ownDaily === true;
   const programDay =
     PROGRAMS_ENABLED && programRow
       ? await buildProgramDay(

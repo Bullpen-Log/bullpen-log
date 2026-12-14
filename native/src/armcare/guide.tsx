@@ -16,7 +16,7 @@ import { MyRoutinesProvider, RoutineOperationNotice } from './add-to-routine';
 
 export function GuidePain({ data, c, onArea }: { data: AppArmcareGuideTab; c: Palette; onArea: (key: ArmcareAreaKey) => void }) {
   const pain = data.coverage.pain;
-  return pain ? <View style={{ gap: 6 }}><PainNote pain={pain} onArea={onArea} c={c} /><PainGuideButton pain={{ spots: pain.spots.map((p) => p.key), level: pain.level, age: null }} tone="warn" c={c} /></View> : null;
+  return pain ? <View style={{ gap: 6 }}><PainNote pain={pain} onArea={onArea} c={c} /><PainGuideButton pain={{ spots: pain.spots.map((p) => p.key), level: pain.level, age: data.coverage.age ?? null }} tone="warn" c={c} /></View> : null;
 }
 export function GuideAuxiliary({ data, reload, c }: { data: AppArmcareGuideTab; reload: () => unknown; c: Palette }) {
   const a = data.auxiliary;

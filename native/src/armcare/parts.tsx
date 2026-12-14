@@ -294,7 +294,7 @@ const s = StyleSheet.create({
   playMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   howTo: { borderRadius: 12, paddingHorizontal: 14 },
   howToHead: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  textBtn: { minHeight: 40, justifyContent: 'center' },
+  textBtn: { minHeight: 44, justifyContent: 'center' },
   method: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
   warnBox: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
   chip: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 14, justifyContent: 'center' },

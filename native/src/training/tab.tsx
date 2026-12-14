@@ -197,7 +197,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {/* 웹 트레이닝 홈의 드릴 공 줄과 같은 부품 — 메카닉 드릴로 던진 공을 투구 기록에 남기라는 한 줄 */}
       {fresh && mechanics?.throwNote ? <ThrowNoteCard note={mechanics.throwNote} c={c} /> : null}
 
-      {data?.programs ? <ProgramCards shelf={data.programs} today={day} /> : null}
+      {data?.programs ? <ProgramCards key={data.programs.activeId} shelf={data.programs} today={day} /> : null}
 
       {/* 영상 라이브러리 — 운동 영상 · 투구 드릴(2026-10-29 상단 메뉴 개편으로 더보기에서 옮겨 왔다 — 드릴은 트레이닝 소속) */}
       <View style={[styles.library, { backgroundColor: c.card, boxShadow: c.float }]}>

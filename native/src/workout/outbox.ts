@@ -65,6 +65,15 @@ const same = (a: SetKey, b: SetKey) => a.sessionId === b.sessionId && a.exercise
 /** 화면에 그리는 세트 한 줄 — 저장된 세트의 무게 상태(loadStatus)까지 같이 본다(EX-LOAD01) */
 export type ShownSet = BaseShownSet & { loadStatus?: LoadStatus | null };
 
+/** 다음 무게를 정할 때 읽는 가장 큰 번호만 묻는다. 보류 중이면 앞 세트로 돌아가지 않는다. */
+export function unansweredReserve(sets: readonly ShownSet[], exerciseId: string, planned: number): number | null {
+  let last: ShownSet | null = null;
+  for (const s of sets) {
+    if (s.exerciseId === exerciseId && (!last || last.setNo < s.setNo)) last = s;
+  }
+  return last && last.setNo >= planned && last.rir == null && !last.held ? last.setNo : null;
+}
+
 /**
  * 담은 사람(계정) — 같은 폰에 다른 사람이 로그인해도 앞사람의 못 보낸 세트를 그 사람 이름으로 보내지 않는다(보내면 서버가 거절해 버려진다).
  * heldUnder: 계정을 모르는 옛 줄을 붙들었을 때(OWNER_UNKNOWN) 그때 로그인한 계정 — 다른 계정이 로그인하면 그 계정으로 한 번 더 보내 본다

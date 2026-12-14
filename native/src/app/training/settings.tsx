@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TrainingSetupAnswers, TrainingStepKey } from '@/lib/training/setup-answers';
 import { Bar, LoadState, useLoad } from '~/community/parts';
@@ -118,6 +118,8 @@ function GuideSwitch({ account }: { account: string }) {
 
 function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: boolean }) {
   const c = usePalette();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / Math.max(1, fontScale) < 310;
   const values: Record<string, string> = {
     level: initial.trainingLevel ?? '선택 전',
     workoutFreq: initial.baselineWorkoutFreq ?? '선택 전',
@@ -144,8 +146,9 @@ function Body({ initial, askHand }: { initial: TrainingSetupAnswers; askHand: bo
             <View style={st.rowCopy}>
               <Text style={[st.rowLabel, { color: c.ink }]}>{row.label}</Text>
               <Text style={[st.rowHint, { color: c.muted }]}>{row.hint}</Text>
+              {stacked ? <Text style={[st.value, { textAlign: 'left', color: c.link }]}>{values[row.key]}</Text> : null}
             </View>
-            <Text style={[st.value, { color: c.link }]}>{values[row.key]}</Text>
+            {!stacked ? <Text style={[st.value, { color: c.link }]}>{values[row.key]}</Text> : null}
             <Icon name="chevron-right" size={16} color={c.muted} />
           </Press>
         ))}

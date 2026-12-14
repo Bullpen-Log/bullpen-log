@@ -144,10 +144,10 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
     });
   }
   /*
-   * 어제 시작한 판이 아직 열려 있으면 그 판을 이어서 한다 — 오늘 판이 없을 때만(오늘 판이 있으면 아래 오늘 길). 멈춤보다 먼저 보는 까닭: 이미 연 판은
+   * 어제 시작한 판이 아직 열려 있으면 그 판을 이어서 한다 — 오늘 판이 없거나 워밍업만 열었을 때. 멈춤보다 먼저 보는 까닭: 이미 연 판은
    * 운동 화면이 오늘 판정과 상관없이 연다(lib/workout/run-load.ts). 카드의 [이어서 하기]는 판을 새로 열지 않고 그 판을 읽는다(앱 tab.tsx).
    */
-  if (!session && earlier) {
+  if (earlier && (!session || (session.status === 'ACTIVE' && session._count.sets === 0))) {
     const frozen = readFrozenPlan(earlier.plan);
     const programName = frozen?.program ? (parseProgram(frozen.program.key)?.def.name ?? null) : null;
     const ids = new Set(frozen?.exercises.map((e) => e.id) ?? []);

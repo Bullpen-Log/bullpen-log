@@ -130,7 +130,7 @@ function RedFlags({ c }: { c: Palette }) {
 }
 
 const st = StyleSheet.create({
-  chip: { alignSelf: 'flex-start', minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
+  chip: { alignSelf: 'flex-start', minHeight: 44, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   chipText: { fontSize: 13, fontWeight: '600' },
   title: TYPE.card,
   label: { fontSize: 13, fontWeight: '600' },

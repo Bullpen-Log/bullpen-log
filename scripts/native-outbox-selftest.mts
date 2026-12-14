@@ -6,7 +6,7 @@
  * 없는 구조화 무게 · 계정을 모르는 줄의 '이 계정의 판이 아님' · 여덟 번 거듭된 정해진 오류는 붙들고(held), 보내기는 건너뛰고, 다시 담으면
  * 풀리고, [버리기]로만 뺀다. 계정 바꾸기는 시험마다 대기열을 비워 따로 본다.
  */
-import { drainOutbox, onSent, outbox, setOutboxOwner, withPending, type PendingSet } from '~/workout/outbox';
+import { drainOutbox, onSent, outbox, setOutboxOwner, unansweredReserve, withPending, type PendingSet } from '~/workout/outbox';
 import { ackOf, LOAD_PROTOCOL } from '@/lib/workout/load/protocol';
 import { resolveRecordingContract, type RecordingContract } from '@/lib/workout/load/contract';
 import { overridesFor } from '@/lib/workout/load/overrides';
@@ -45,6 +45,18 @@ const set = (n: number, extra: Partial<PendingSet> = {}): PendingSet => ({
   recordedAt: new Date(Date.now() + n).toISOString(),
   ...extra,
 });
+/* 여유 횟수는 저장·대기 목록을 합친 마지막 세트만, 보류된 세트의 값은 건드리지 않는다. */
+{
+  const planned = set(1, { setNo: 3 });
+  const extra = set(1, { setNo: 5 });
+  const held = { code: 'LOAD', message: '확인', at: extra.recordedAt };
+  ok(unansweredReserve([set(1)], 'ex1', 3) === null, '처방에 못 미치면 묻지 않음');
+  ok(unansweredReserve([planned], 'ex1', 3) === 3, '처방 마지막 세트에 질문');
+  ok(unansweredReserve([extra, { ...planned, rir: 2 }, set(2, { setNo: 8 })], 'ex1', 3) === 5, '세트 번호가 건너뛰어도 운동별 마지막 추가 세트에 질문');
+  ok(unansweredReserve([planned, { ...extra, rir: 0 }], 'ex1', 3) === null, '마지막 세트의 여유 0개도 답변');
+  ok(unansweredReserve(withPending([], [planned, { ...extra, held }]), 'ex1', 3) === null, '마지막 추가 세트 보류 시 앞 세트도 다시 묻지 않음');
+}
+
 const err = (code: string) => Object.assign(new Error(code), { code });
 const keyOf = (p: PendingSet) => `${p.sessionId}|${p.exerciseId}|${p.setNo}`;
 const pending = () => outbox.snapshot().map(keyOf);
