@@ -651,7 +651,8 @@ function draftReason({
   if (!hasHistory) {
     return `운동 기록이 아직 적어 ${withJosa(goal, '으로/로')} 시작해요. 기록이 쌓이면 더 맞춰 드려요. ${time}`;
   }
-  return `특별히 바꿀 신호가 없어 기본 목표인 ${withJosa(goal, '으로/로')} 잡았어요. ${time}`;
+  // 부위별 부하와 투구량은 운동을 고른 뒤 반영한다. 이 초안에서 조정 여부를 단정하지 않는다.
+  return `오늘 목표는 ${goal}이에요. ${time}`;
 }
 
 /** 조심할 부위를 사람 말로 */

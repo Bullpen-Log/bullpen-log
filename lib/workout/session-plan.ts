@@ -46,6 +46,8 @@ export type FrozenExercise = {
   prescription: string | null;
   /** 처방 세트 수. 화면에 '3세트 중 2세트째'로 쓴다. */
   plannedSets: number | null;
+  /** 교체로 나뉜 목표는 원래 세트 수를 채워야 다음 중량을 올릴 수 있다. */
+  progressionSets?: number;
   plannedReps: number | null;
   plannedHoldSeconds: number | null;
   /**
@@ -73,6 +75,8 @@ export type FrozenExercise = {
    * 답은 다음번 무게 올림을 앞당긴다(free-weight.ts ③). 옛 판 · 그 밖의 운동에는 없다.
    */
   askReserve?: true;
+  /** 덤벨 반복 단계를 올리기 전의 목표. 다른 처방의 같은 횟수와 구분한다. */
+  progressionBaseReps?: number | null;
   /** 바벨 근력 본운동의 워밍업 계단 한 줄(free-weight.ts warmupLineOf, 2026-11-23) — 추천 무게가 있을 때만. 옛 판에는 없다 */
   warmupNote?: string;
   /**

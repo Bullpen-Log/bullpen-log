@@ -1,3 +1,4 @@
+import { todayOutingRole } from '@/lib/checkin';
 /**
  * 쓰기 카드 막기(COACH-UX-135 3) — 모델 글이 아니라 사용자의 이번 말로 판정한다(순수 파일, 시험: scripts/coach-ux135-selftest.mts).
  * 카드는 원래 사용자가 눌러야 바뀌지만, '일단 저장하지 마' · '만약 ~면 어떻게 돼?'처럼 실제로 바꾸지 말라는 · 가정만 묻는 말에는 쓰기 카드 자체를
@@ -87,7 +88,7 @@ export function raisesLoad(tool: string, args: unknown, week: WeekLike): boolean
     if (a.kind === 'workout') return a.workout !== '회복';
     return true;
   }
-  if (tool === 'throw_plan') return a.answer === '오늘 등판' || a.answer === '오늘 불펜';
+  if (tool === 'throw_plan') return typeof a.answer === 'string' && todayOutingRole(a.answer, null) !== null;
   if (tool === 'change_week' && a.kind === 'minutes') {
     const now = trainMinutes(week, a.date);
     return typeof a.minutes !== 'number' || now == null || a.minutes > now;

@@ -109,7 +109,7 @@ function TeamToday({ space }: { space: MySpace }) {
               {l}
             </Text>
           ))}
-          <Text style={[TYPE.sub, { color: c.muted }]}>어느 쪽이 맞나요? 오늘 추천은 체크인 답을 먼저 따라요. 다르면 체크인의 던지는 일정을 고치거나 코치에게 알려 주세요.</Text>
+          <Text style={[TYPE.sub, { color: c.muted }]}>팀 등판일이 맞는지 코치에게 확인해 주세요. 내 달력의 날짜가 다르면 경기 일정을 수정해 주세요.</Text>
         </Card>
       ) : null}
       <View style={{ gap: 6 }}>

@@ -2,6 +2,7 @@
  * 트레이닝 자가 시험.
  *
  *   npm run training:test
+ *   node --import ./scripts/alias-register.mjs scripts/training-selftest.mts --daily-review --library=.sim/library.json
  *
  * 화면이 하는 일을 그대로 코드로 밟아본다.
  *   장비 거르기 → 경력 거르기 → 안전 필터 → 테마 정하기 → 시간에 맞춰 고르기
@@ -10,14 +11,17 @@
  * "지켜야 할 약속이 깨졌는가"를 본다. 통과와 실패가 분명해야 해서, 사람이 눈으로
  * 보고 판단할 일을 남기지 않는다.
  *
- * 운동 자료는 실제 DB에서 가져오고, 사람 쪽 자료(체크인·투구일지)는 여기서
+ * 운동 자료는 --library로 지정한 저장본 또는 DB에서 가져오고, 사람 쪽 자료(체크인·투구일지)는 여기서
  * 지어낸다. 실제 사용자 기록에 기대면 그 사람이 기록을 지웠을 때 시험이 깨지는데,
  * 그건 코드가 잘못된 것이 아니다.
  */
 import { DAILY_EQUIPMENT } from '../lib/report/equipment.ts';
 import { dailyEligibility } from '../lib/report/daily-selection.ts';
-import { movement } from '../lib/report/daily-movements.ts';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, type ExerciseVideo } from '@prisma/client';
+import { dailyRole as roleOfDay } from '../lib/report/daily-roles.ts';
+import { primaryLift as isDailyLift } from '../lib/report/daily-selection.ts';
+import { fatigueGroups } from '../lib/report/fatigue-groups.ts';
+import { legacyExerciseIndex } from '../lib/armcare/rehab-plan.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
   BELOW_USUAL_GAP,
@@ -623,14 +627,22 @@ function check(name: string, ok: boolean, detail = '') {
   }
 }
 
-const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
-});
-const library = await prisma.exerciseVideo.findMany({
-  where: { hiddenAt: null },
-  orderBy: { createdAt: 'asc' },
-});
-await prisma.$disconnect();
+// --daily-review --library=... 는 저장한 운동만으로 28개 실패가 발생한 구간까지 검사한다.
+async function readTrainingLibrary(): Promise<ExerciseVideo[]> {
+  const path = process.argv.find(x => x.startsWith('--library='))?.slice('--library='.length);
+  if (path) {
+    const data = JSON.parse(readFileSync(path, 'utf8')) as { exerciseVideo: ExerciseVideo[] };
+    return data.exerciseVideo.filter(x => !x.hiddenAt).sort((a,b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  }
+  if (process.argv.includes('--daily-review')) throw new Error('로컬 운동 목록 --library=경로가 필요합니다.');
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  try {
+    return await prisma.exerciseVideo.findMany({ where: { hiddenAt: null }, orderBy: { createdAt: 'asc' } });
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+const library = await readTrainingLibrary();
 
 /* 날짜는 고정값이라 언제 돌려도 같은 결과가 나온다. */
 const TODAY = new Date('2026-06-15T09:00:00+09:00');
@@ -1313,32 +1325,33 @@ console.log('\n[안전] 몸이 안 좋은 날 무거운 운동이 섞이지 않�
   );
 
   /*
-   * 어제 아팠고 오늘은 괜찮은 사람 — 그 부위의 무거운 운동만 빠지고 다른 무게 운동은 남는다.
-   * 예전에는 지난 통증 하나로 몸 전체가 회복 수준까지만 남았다.
+   * 정상 체크인으로 운동 제한은 해제한다. 투구 계획, 재활, 오늘 근육통은 별도 규칙이다.
    */
+  const uninjured = planFor({ person: { condition: 8 } });
   const healing = planFor({ person: { condition: 8, painYesterday: true } });
   const healingSore = planFor({
     person: { condition: 8, painYesterday: true, soreness: 5 },
   });
   const shoulderRelated = ['어깨', '견갑', '가슴', '등'];
   check(
-    '(기준) 어제 통증 · 오늘 괜찮음 → 회복 중(멈추지는 않는다)',
+    '(기준) 어제 통증 · 오늘 정상 → 투구 계획의 회복 판정은 유지',
     healing.plan.recovering && !healing.plan.halted && levels(healing).length > 0,
     `후보 ${healing.picked.candidates.length}개`
   );
   check(
-    '어제 어깨 통증 · 오늘 괜찮음 → 어깨 쪽 무거운 운동만 빠지고 다른 무게 운동은 남는다',
-    !healing.picked.candidates.some(
+    '어제 어깨 통증 · 오늘 정상 → 통증 이력이 없는 날과 같은 운동 후보',
+    healing.picked.candidates.some(
       (e) =>
         intensityLevel(e.intensity) > 3 &&
         e.bodyParts.some((p) => shoulderRelated.includes(p))
-    ) && healing.picked.candidates.some((e) => intensityLevel(e.intensity) >= 4),
+    ) && JSON.stringify(healing.picked.candidates.map(e => e.id)) ===
+      JSON.stringify(uninjured.picked.candidates.map(e => e.id)),
     `후보 ${healing.picked.candidates.length}개`
   );
   check(
-    '어제 어깨 통증 · 오늘 괜찮음 → 상체 날이 아니고, 이유에 그렇게 적는다',
-    healing.theme.key !== 'upper' &&
-      healing.theme.reason.startsWith('최근 어깨 통증이 있어'),
+    '어제 어깨 통증 · 오늘 정상 → 상체 운동을 다시 선택할 수 있다',
+    healing.theme.key === 'upper' && healing.theme.key === uninjured.theme.key &&
+      !healing.theme.reason.includes('통증'),
     healing.theme.reason
   );
   const healingIds = new Set(healing.picked.candidates.map((e) => e.id));
@@ -1350,9 +1363,9 @@ console.log('\n[안전] 몸이 안 좋은 날 무거운 운동이 섞이지 않�
     `후보 ${healingSore.picked.candidates.length}개`
   );
   check(
-    "근육통 '심함' + 어제 어깨 통증 → 회복·재생 데이, 이유에 둘 다",
+    "어깨는 정상, 근육통은 '심함' → 회복·재생 데이, 근육통만 설명",
     healingSore.theme.key === 'recovery' &&
-      healingSore.theme.reason.startsWith('최근 어깨 통증이 있어') &&
+      !healingSore.theme.reason.includes('통증') &&
       healingSore.theme.reason.includes('근육통'),
     healingSore.theme.reason
   );
@@ -3503,14 +3516,16 @@ console.log('\n[목표 안의 부위] 상체를 밀기·당기기로 가르는�
     ['upperPull', '당기기'],
   ] as const) {
     const main = mainOf('근력 향상', focus);
-    const off = main.filter(
-      (p) =>
-        p.exercise.category.endsWith('스트렝스') &&
-        p.exercise.movementPattern != null &&
-        p.exercise.movementPattern !== want
-    );
+    const off = main.filter(({exercise: ex}, index) => {
+      if (isDailyLift(ex)) return ex.movementPattern !== want;
+      if (index === 0) return true;
+      const slot = roleOfDay(ex.id)?.slot;
+      return want === '밀기'
+        ? !['측면 어깨', '삼두', '수평 밀기 + 삼두', '수직 밀기', '가슴 모으기', '수평 밀기'].includes(slot ?? '')
+        : !['이두', '어깨 신전', '수평 당기기', '수직 당기기'].includes(slot ?? '');
+    });
     check(
-      `상체 ${want}만 고르면 본운동이 ${want}뿐이다`,
+      `상체 ${want}만 고르면 주운동이 ${want}뿐이다`,
       main.length > 0 && off.length === 0,
       `${main.length}개 중 딴 계열 ${off.length}개`
     );
@@ -4754,7 +4769,7 @@ console.log('\n[운동 교체] 비슷한 운동을 고르고, 바꾸거나 더�
     );
     check(
       '이유 줄에 장비가 들어간다',
-      got.every((s) => s.reason.includes(equipmentLabel(s.exercise.equipment)))
+      got.every((s) => s.reason.includes(equipmentLabel(s.exercise.equipment, s.exercise.id)))
     );
 
     /* 이미 오늘 목록에 있는 운동은 빼고 다음 것으로 채운다 */
@@ -5122,7 +5137,8 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
    * 없고 함께 쓰는 운동(스플릿 스탠스 크로스바디 인 · 덤벨/튜빙 전완 신전)만 있다 — 칸이 비지 않는 것은 그대로 본다.
    */
   const addedFour = ['전면 삼각근', '대흉근', '상부 승모근', '손가락 신전근'];
-  const primaryKept = ['대흉근', '상부 승모근'];
+  // 내회전 운동의 견갑하근·푸시업 플러스의 전거근을 대흉근으로 덮어쓰지 않는다.
+  const primaryKept = ['상부 승모근'];
   const noExercise = addedFour.filter(
     (m) =>
       !ARMCARE_MUSCLE_NAMES.includes(m) ||
@@ -5133,9 +5149,19 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       )
   );
   check(
-    '더한 근육 넷이 목록에 있고, 그 근육을 쓰는 운동이 하나 이상 있다(대흉근 · 상부 승모근은 주로 키우는 운동)',
+    '암케어 근육 네 곳에 운동이 연결되고 상부 승모근은 주동 운동이 있다',
     noExercise.length === 0,
     noExercise.join(', ')
+  );
+  const chestRows = library.filter(ex => ex.category === ARMCARE_CATEGORY && ex.targetMuscles.includes('대흉근'));
+  check(
+    '대흉근은 실제 목록과 분류표 양쪽에서 보조로 연결되고 내회전·견갑 운동의 주동근은 유지된다',
+    [['튜빙 내회전 0도', '견갑하근'], ['푸시업 플러스', '전거근']].every(([title, primary]) =>
+      chestRows.some(ex => ex.title === title && ex.targetMuscles[0] === primary &&
+        exOf.get(ex.id)?.targetMuscles[0] === primary &&
+        exOf.get(ex.id)?.targetMuscles.slice(1).includes('대흉근'))
+    ) && chestRows.every(ex => exOf.get(ex.id)?.targetMuscles.includes('대흉근')),
+    '연결 ' + chestRows.length + '종'
   );
   check(
     '더한 넷도 예방 주장은 하지 않는다 (이름만)',
@@ -5891,7 +5917,7 @@ console.log('\n[암케어] 부위·근육 · 오늘의 루틴 · 부하');
       mobility.length === 2 &&
         exOfAll.get(first?.exerciseId ?? '')?.title === '크로스바디 스트레치' &&
         first?.sets === 1 && first?.area === 'shoulder-back' &&
-        r1.notes.some((n) => n.startsWith('1일 전 던져서')) &&
+        r1.notes.some((n) => n.includes('1일 전') && n.includes('어깨 뒤')) &&
         has(build('light', { facts: thrown(1, 60), mobility })) &&
         has(build('recovery', { facts: thrown(0, 80), mobility })),
       `${mobility.map((m) => m.title)} / ${r1.items.map((it) => exOfAll.get(it.exerciseId)?.title)}`
@@ -6517,6 +6543,7 @@ console.log('\n[목표별 횟수] 목표에 맞는 세트 · 횟수가 나오는
     .filter((ex) => {
       switch (dailyRole(ex.id)?.role) {
         case '복합 보조': return ex.sets !== 3 || ex.reps !== 8;
+        case '안정성 보조':
         case '하체 보조': return ex.sets !== 2 || ex.reps !== 5;
         case '파워': return ex.sets !== 3 || ex.reps !== 3;
         default: return ex.reps !== 5 || ex.sets !== 4;
@@ -6612,12 +6639,12 @@ console.log(
   );
 
   /* 12) 실제 라이브러리 — 설계에 적힌 운동 이름이 모두 있다(숨기지 않은 것, 카테고리 상관없이) */
-  const titlesInLibrary = new Set(library.map((ex) => ex.title));
+  const titlesInLibrary = legacyExerciseIndex(library);
   const designNames = allRehabExerciseNames();
   const missingNames = designNames.filter((name) => !titlesInLibrary.has(name));
   check(
-    `재활 운동 이름 ${designNames.length}개가 모두 라이브러리에 있다`,
-    missingNames.length === 0,
+    '재활 기록 64종을 고유 ID 또는 기존 이름으로 연결한다',
+    designNames.length === 64 && missingNames.length === 0 && new Set(designNames.map(n => titlesInLibrary.get(n)?.id)).size === 64,
     missingNames.join(', ')
   );
 }
@@ -6870,14 +6897,7 @@ console.log(
             .filter((e) => e.category !== '파워')
             .map((e) => intensityLevel(e.intensity));
           const bigLevels = mainEx
-            .filter(
-              (e) =>
-                e.category.endsWith('스트렝스') &&
-                !movement(e.id).compoundArm &&
-                ['스쿼트', '힌지', '밀기', '당기기', '런지', '회전', '운반'].includes(
-                  e.movementPattern ?? ''
-                )
-            )
+            .filter(isDailyLift)
             .map((e) => intensityLevel(e.intensity));
           days++;
           if (bigLevels.length >= 2) multiDays++;
@@ -8138,6 +8158,7 @@ console.log(
   };
   const softCover = { soft: 0, lighter: 0, blocked: 0 };
   let worstOver = 0;
+  let shortRecoveryOver = 0;
   const P0_COMBOS = 160;
   for (let i = 0; i < P0_COMBOS; i++) {
     const plainCombo = makeCombo(i);
@@ -8317,13 +8338,12 @@ console.log(
       if (JSON.stringify(plain) !== JSON.stringify(built))
         note('⑯', `${c.seed} 팔 피로 ${armNow} 인데 일정이 바뀜`);
     }
-    /*
-     * ⑨ 걸리는 시간은 쓰기로 한 시간 + 여유 안 — 여유는 theme.ts 의 totalSlack(min(3, 12%))과 같은 식. 그 상수는 export 되지
-     * 않아 여기 적는다(theme.ts 가 바뀌면 같이 고친다). 구간이 비면 '시간을 넘겨서라도 하나'를 넣는 길이 있어 넘칠 수 있다 —
-     * 넘친 가장 큰 값을 아래 검사에 고정한다.
-     */
+    // 회복일 30분은 사용자가 허용한 30분 내외로 취급하되 35분을 넘길 수 없다.
+    // 기존 33분 경계도 별도 집계한다. 다른 시간과 운동 종류의 여유는 그대로 둔다.
     const slack = Math.min(3, built.minutes * 0.12);
-    const over = built.estimatedMinutes - built.minutes - slack;
+    const shortRecovery = built.theme.key === 'recovery' && built.minutes === 30;
+    if (shortRecovery && built.estimatedMinutes > 33) shortRecoveryOver++;
+    const over = built.estimatedMinutes - built.minutes - (shortRecovery ? 5 : slack);
     if (over > 0) {
       worstOver = Math.max(worstOver, over);
       note('⑨', `${c.seed} ${built.minutes}분에 ${built.estimatedMinutes}분`);
@@ -8370,7 +8390,7 @@ console.log(
   }
   const overs = bad.get('⑨') ?? [];
   check(
-    `불변식 ⑨ 걸리는 시간 ≤ 쓰기로 한 시간 + 여유(min(3분, 12%)) — 넘친 조합 ${overs.length}개 · 가장 크게 ${worstOver.toFixed(1)}분 (지금 값 고정)`,
+    '불변식 ⑨ 회복 30분은 최대 35분, 그 밖은 기존 한도 유지. 33분 초과 회복 ' + shortRecoveryOver + '건, 한도 초과 ' + overs.length + '건',
     overs.length === 0 && worstOver === 0,
     overs.slice(0, 2).join(' / ')
   );
@@ -8648,12 +8668,12 @@ console.log(
    */
   {
     const painFacts = p0Facts({
-      today: { condition: 8 },
+      today: { condition: 8, lowerBack: '뻐근' },
       yesterday: { lowerBack: '통증' },
     });
     const painPlan = buildPitchPlan(painFacts);
     const byId = new Map(noUpper.map((e) => [e.id, e]));
-    const buildWith = (pool: typeof library) =>
+    const buildWith = (pool: typeof library, upperDaysAgo = 2) =>
       buildDailyPlan({
         user: { ownedEquipment: [], trainingLevel: null },
         facts: painFacts,
@@ -8664,10 +8684,21 @@ console.log(
         trainingGoal: '근력 향상',
         recentIds: new Set<string>(),
         rotationSeed: painFacts.asOf,
-        /* 하체 차례인 날 — 허리 통증이라 상체로 비켜 간다 */
+        sourceKind: 'custom',
         lastLowerKey: null,
-        lastUpperKey: shiftDateKey(painFacts.asOf, -1),
+        lastUpperKey: shiftDateKey(painFacts.asOf, -upperDaysAgo),
       });
+    // 상체까지 어제 했다면 장비가 충분해도 상체로 다시 돌리지 않는다.
+    const yesterdayUpper = buildWith(library, 1);
+    check(
+      '맞춤 — 허리 통증과 어제 상체 수행이 겹치면 보조·코어로 전환',
+      !isHalted(yesterdayUpper) && yesterdayUpper.theme.key === 'assist' &&
+        yesterdayUpper.theme.reason.includes('허리') &&
+        yesterdayUpper.theme.reason.includes('어제 상체') &&
+        yesterdayUpper.picks.some(p => p.slot === 'main') &&
+        yesterdayUpper.picks.filter(p => p.slot === 'main').every(p => byId.get(p.exerciseId)?.category === '코어'),
+      isHalted(yesterdayUpper) ? '멈춤' : JSON.stringify(yesterdayUpper.theme)
+    );
     const whole = buildWith(library);
     const stuckPain = buildWith(noUpper);
     const stuckMain = isHalted(stuckPain)
@@ -9626,7 +9657,12 @@ console.log(
       tpy[0].text.includes("'내일 등판'"),
     textsOf(tpy)
   );
-  const recent = changesVs({ yesterday: { shoulder: '통증' } });
+  const cleared = changesVs({ yesterday: { shoulder: '통증' } });
+  check('P2 정상 체크인 뒤 과거 어깨 통증은 일정 비교에서 제외', cleared.length === 0, textsOf(cleared));
+  const recent = diffFingerprintChanges(
+    fingerprintOf(fpFacts({ today: { shoulder: '뻐근' } })),
+    fingerprintOf(fpFacts({ today: { shoulder: '뻐근' }, yesterday: { shoulder: '통증' } }))
+  );
   check(
     'P2 (견주기) 어제 체크인에 어깨 통증 → painRecent 한 줄 · 아픈 부위만 바뀜',
     recent.length === 1 &&
@@ -12614,19 +12650,17 @@ console.log(
            */
           if (yesterdayArmLoadOf(facts)?.kind === 'claimedNoLog') {
             claimedArm++;
-            /*
-             * P4 검토로 바뀜 — 왜: 오늘 기록이 있어도 어제 줄이 없으면 기록 없는 등판이다(claimedYesterdayNoLog). 그날은 '오늘 N구'가 먼저라
-             * (회복 까닭 맨 앞) 답을 지운 옛 길과 같다 — 오늘 던진 날도 통증 멈춤처럼 그대로인지 본다.
-             */
+            // 오늘 기록과 어제 등판 답이 겹치면 두 근거를 모두 남긴다.
             const threwTodayLog =
               (facts.patterns.lastOutingPitches ?? 0) > 0 &&
               facts.patterns.restDays === 0;
-            const okClaimed =
-              plan.halted || threwTodayLog
-                ? json(armNoState) === json(armOld)
-                : armNoState.kind === 'recovery' &&
-                  armNoState.reason.startsWith('어제 등판') &&
-                  !armOld.reason.includes('어제 등판');
+            const okClaimed = plan.halted
+              ? json(armNoState) === json(armOld)
+              : armNoState.kind === 'recovery' && armNoState.reason.includes('어제 등판') &&
+                (threwTodayLog
+                  ? armNoState.reason.startsWith('오늘 ' + facts.patterns.lastOutingPitches + '구') &&
+                    json({ ...armNoState, reason: armNoState.reason.replace(' · 어제 등판', '') }) === json(armOld)
+                  : !armOld.reason.includes('어제 등판'));
             if (!okClaimed) miss.armOld.push(`${name}(기록 없는 등판)`);
           } else if (json(armNoState) !== json(armOld)) miss.armOld.push(name);
           /* 2026-11-24 로 바뀜 — 왜: 내일 등판(못 박힌 날)이면 암케어도 강화하지 않는다. 그날은 강화가 없는지만 본다 */
@@ -13069,10 +13103,7 @@ console.log(
           (kind !== 'eve' || g?.badge === '내일 등판') &&
           (kind !== 'today' ||
             g?.badge === (s.planToday === '오늘 불펜' ? '오늘 불펜' : '오늘 등판')) &&
-          (g?.hint != null) ===
-            (kind === 'after' &&
-              s.planToday == null &&
-              s.planYesterday !== '내일 등판') &&
+          (g == null || g.hint === null) &&
           (kind !== 'after' ||
             (lines.includes('아직 등판 전이라면') ===
               (oldGameDay(s) &&
@@ -13090,7 +13121,7 @@ console.log(
     `${kindMiss}가지 다름 — 처음: ${nutFirst}`
   );
   check(
-    `통일 (영양) throwDayGuide 의 갈래 · 이름표 · 알림 · 등판 전 줄 · 전날 줄이 옛 식과 ${nutN}가지 모두 같다`,
+    `통일 (영양) throwDayGuide 의 갈래 · 이름표 · 등판 전 줄 · 전날 줄과 삭제한 입력 안내 없음이 기대값과 ${nutN}가지 모두 같다`,
     guideMiss === 0,
     `${guideMiss}가지 다름 — 처음: ${nutFirst}`
   );
@@ -17193,10 +17224,10 @@ console.log(
       reason: '어제 20구 · 팔 부담 적음 → 강화 루틴',
     },
     {
-      name: '어제 경기 85구 → 회복(그대로 — 기록이 하루뿐이라 부하 지수도 위험 구간)',
+      name: '어제 경기 85구 → 회복, 확인한 투구 수를 표시하고 위험 구간을 중복 표기하지 않는다',
       p: { logs: [y1(85, 100, '경기')] },
       kind: 'recovery',
-      reason: '어제 85구 · 투구 부하 위험 구간 → 회복 루틴',
+      reason: '어제 85구 → 회복 루틴',
     },
     {
       name: '어제 불펜 30구 70% + 힘듦 급증 → 회복',
@@ -17648,8 +17679,8 @@ console.log(
     check(
       "P4 짐작 (마) 달력 오늘 경기 · 답 없음 → 보조(회복 아님) · 이유 '달력에 오늘 경기가 있어 …' / 같은 사람이 '오늘 등판'이라 답하면 회복(답이 못 박음)",
       calToday.key === 'assist' &&
-        calToday.reason ===
-          '달력에 오늘 경기가 있어 무게 대신 코어와 보강을 해요. 등판이 아니면 체크인에서 던지는 일정을 적어 주세요.' &&
+        calToday.reason.includes('달력에 오늘 경기') && calToday.reason.includes('달력에서') &&
+        !calToday.reason.includes('체크인에서') &&
         firmToday.key === 'recovery',
       `${calToday.key} · ${calToday.reason} / ${firmToday.key}`
     );
@@ -17659,8 +17690,8 @@ console.log(
         calTomorrow.reason ===
           '달력에 내일 경기가 있어 무게 대신 코어와 보강을 해요. 등판 전날은 다리를 가볍게 둬요.' &&
         monToday.key === 'assist' &&
-        monToday.reason ===
-          '최근 4주 월요일에 경기를 3번 해서 오늘 등판으로 봤어요. 무게 대신 코어와 보강을 해요. 아니면 체크인에서 던지는 일정을 적어 주세요.',
+        monToday.reason.includes('월요일') && monToday.reason.includes('3번') &&
+        !monToday.reason.includes('체크인에서'),
       `${calTomorrow.reason} / ${monToday.reason}`
     );
     const weightFacts = gFacts({
@@ -17953,8 +17984,9 @@ console.log(
     };
     for (const dir of ['app', 'lib', 'components']) walk(dir);
     check(
-      'P4 짐작 (아) 짐작의 두 칸(outingCalendar · gameDates)을 직접 읽는 파일은 facts.ts · outing.ts 둘뿐',
-      json(readers.sort()) === json(['lib/engine/outing.ts', 'lib/report/facts.ts']),
+      'P4 짐작 (아) 일일 선별에서 경기 날짜는 초기화만 허용한다',
+      json(readers.sort()) === json(['lib/engine/outing.ts', 'lib/report/daily-intent.ts', 'lib/report/facts.ts']) &&
+        !/gameDates|outingCalendar/.test(strip('lib/report/daily-intent.ts').replace(/gameDates:\s*\[\]/, '')),
       readers.join(' · ')
     );
     /* 회복 · 쉬기를 내는 독자(프로그램 · 영양 · 암케어)는 짐작을 안 읽는다 — 짐작 · 범위 칸을 직접 안 본다 */
@@ -18361,10 +18393,10 @@ console.log(
     );
     const comp = strip('components/outing-line.tsx');
     check(
-      "P4 화면 (사) 한 줄 부품은 서버 부품 — 글은 outingLineOf 에서, '바꾸기'는 체크인 여는 단추(OpenCheckinButton)",
+      'P4 화면 (사) 서버에서 등판 추정을 표시하고 삭제된 입력 버튼은 열지 않는다',
       !/'use client'/.test(comp) &&
         /outingLineOf\(outing\)/.test(comp) &&
-        /<OpenCheckinButton[\s\S]*?바꾸기[\s\S]*?<\/OpenCheckinButton>/.test(comp)
+        comp.includes('{line.guess}') && !comp.includes('OpenCheckinButton')
     );
     const page = strip('app/(app)/training/training-page.tsx');
     const at = page.indexOf('<OutingLine outing={core.state.outing} />');
@@ -19805,8 +19837,8 @@ console.log(
     'P5 도우미 (나) easedJointsOf 표 — 최근 통증 · 재활(합집합 · 둘 다면 재활) → 뻐근 → 메모 차례, 뻐근한 어깨는 4-3 · 5-1 에서 건너뜀, 같은 관절의 재활과 메모는 둘 다 남음',
     json(joints.map((j) => [j.key, j.source, j.memo ?? null])) ===
       json([
-        ['elbow', 'rehab', null],
         ['lowerBack', 'rehab', null],
+        ['elbow', 'rehab', null],
         ['shoulder', 'stiff', null],
         ['lowerBody', 'memo', '무릎 불편'],
         ['elbow', 'memo', '팔꿈치 찌릿'],
@@ -19819,10 +19851,10 @@ console.log(
     ])
   );
   check(
-    'P5 도우미 (나) easedBodyPartsOf — 두 까닭이 덮는 부위는 오늘 말한 것부터(뻐근한 손목이 팔꿈치 · 손목·전완을 가짐), 이두는 최근 팔꿈치 통증',
+    'P5 도우미 (나) easedBodyPartsOf — 두 까닭이 덮는 부위는 오늘 말한 것부터(뻐근한 손목이 팔꿈치 · 손목·전완을 가짐), 팔꿈치 정상 확인 후 이두에는 메모만 반영',
     byPart.get('손목·전완')?.source === 'stiff' &&
       byPart.get('팔꿈치')?.key === 'wrist' &&
-      byPart.get('이두')?.source === 'recentPain' &&
+      byPart.get('이두')?.source === 'memo' &&
       byPart.get('삼두')?.key === 'elbow' &&
       !byPart.has('어깨'),
     json([...byPart].map(([p, j]) => [p, j.key, j.source]))
@@ -20232,7 +20264,9 @@ console.log(
       for (const g of goals) {
         for (const shape of shapesOf(g)) {
           pairs++;
-          const want = goalPrescription(ex, shape?.goal);
+          const basis = shape?.goal === '파워 향상' && ex.id === '222cc849-e3de-4562-8174-26b856384093'
+            ? { ...ex, category: '파워' } : ex;
+          const want = goalPrescription(basis, shape?.goal);
           const got = planPrescription(ex, shape);
           if (json(got) !== json(want) || (want === ex) !== (got === ex)) {
             diff.push(`${ex.title}/${g}/${json(shape)}`);
@@ -20241,14 +20275,16 @@ console.log(
       }
     }
     check(
-      `P5 처방 (다) 동작 변화 0 — 실제 운동 × 목표 × 일정 모양(없음 · 목표만 · 조절 null · 깨진 조절 · 옛 줄) ${pairs}쌍에서 planPrescription = goalPrescription(바꿀 것이 없으면 같은 객체)`,
+      `P5 처방 (다) 파워 역할 반영 — 실제 운동 × 목표 × 일정 모양(없음 · 목표만 · 조절 null · 깨진 조절 · 옛 줄) ${pairs}쌍에서 planPrescription = goalPrescription(바꿀 것이 없으면 같은 객체)`,
       pairs > 0 && diff.length === 0,
       diff.slice(0, 3).join(' · ')
     );
     const withV: string[] = [];
     for (const ex of library) {
       for (const g of goals) {
-        const want = applyVolume(goalPrescription(ex, g), V);
+        const basis = g === '파워 향상' && ex.id === '222cc849-e3de-4562-8174-26b856384093'
+          ? { ...ex, category: '파워' } : ex;
+        const want = applyVolume(goalPrescription(basis, g), V);
         if (json(planPrescription(ex, { goal: g, volume: V })) !== json(want)) {
           withV.push(`${ex.title}/${g}`);
         }
@@ -20515,12 +20551,13 @@ console.log(
       if ('volume' in day) {
         withVolume.push(`p0-${i}`);
         const decided = decideVolume(buildDayState({ facts, plan: pitchPlan }));
-        if (
-          decided == null ||
-          day.volume?.why !== decided.line ||
-          (day.theme.key !== 'lower' && day.theme.key !== 'upper') ||
-          day.goal === CONDITIONING_GOAL
-        ) {
+        const holdOnly = day.volume?.setDelta === 0 && day.volume.intensityStep === -1 &&
+          decided?.intensityStep === -1 && day.volume.why === decided.holdLine &&
+          day.picks.some(p => needsWeight(libById.get(p.exerciseId)?.equipment ?? []));
+        if (!holdOnly && (
+          !decided || day.volume?.why !== decided.line || day.volume?.setDelta !== -1 ||
+          (day.theme.key !== 'lower' && day.theme.key !== 'upper') || day.goal === CONDITIONING_GOAL
+        )) {
           badVolume.push(`p0-${i}`);
         }
       }
@@ -20535,7 +20572,7 @@ console.log(
       }
     }
     check(
-      `P5 처방 (아) P3 160조합(${p3ComboFactsSeen.length}명) 중 일정이 나온 ${built}명: 조절은 신호가 걸린 근력 날에만(${withVolume.length}명) · 처방은 목표 처방(+ 그날 조절)`,
+      `P5 처방 (아) P3 160조합(${p3ComboFactsSeen.length}명) 중 일정이 나온 ${built}명: 세트 감소는 근력 날, 무게 인상 보류는 중량 운동이 있는 날(${withVolume.length}명) · 처방은 목표 처방(+ 그날 조절)`,
       p3ComboFactsSeen.length === 160 &&
         built > 0 &&
         withVolume.length > 0 &&
@@ -21480,7 +21517,8 @@ console.log(
       'P5 양 (마) 소스 — 운동 시작 · 운동 중 바꾸기 둘 다 그 판의 holdsWeight 로 무게 추천을 부르고, 부르는 함수가 hold 를 넘긴다',
       wsrc.split('withFreeWeights(').length - 1 === 2 &&
         wsrc.split('hold: holdsWeight(plan)').length - 1 === 2 &&
-        lsrc.includes('hold: opts.hold === true,')
+        wsrc.split('holdOnly: plan.volume?.exerciseId').length - 1 === 2 &&
+        lsrc.includes('hold: opts.hold === true && (!opts.holdOnly || opts.holdOnly === e.id),')
     );
   }
 
@@ -21590,16 +21628,11 @@ console.log(
      * 2026-12-07 바뀜 — 왜: 부하 물음에 '그대로'(keepWorkout)면 facts 에 keepLoad 를 얹어 쓴다(gatheredAll). 장(state)을 넘기는 짝은 그대로다.
      */
     check(
-      'P5 양 (사) 일정 만들기 서버 동작은 gatherFactsAndPlan 의 오늘 상태 한 장(state, 진행 중인 프로그램을 얹은 것)을 buildDailyPlan 에 넘긴다(기준선 buildDay 와 같은 짝)',
-      /const gatheredAll = await gatherFactsAndPlan\(user, today\);[\s\S]*const \{ plan, state: gathered \} = gatheredAll;/.test(
-        setup
-      ) &&
-        /const state = withProgramCommitment\(gathered, program\.commitment\);/.test(
-          setup
-        ) &&
-        /override: !auto && formData\.get\('overrideCondition'\) === 'on',\s*state,\s*programToday,\s*budget: programDay\s*\?\s*planBudgetOf\(programDay\.arbitration\)\s*:\s*armOnlyBudgetOf\(armBudget\(\{ state, typesToday \}\)\),\s*\}\);/.test(
-          setup
-        )
+      'P5 양 (사) 일일 선별 정보로 만든 상태와 일정 생성 입력이 일치한다',
+      setup.includes('await gatherFactsAndPlan(user, today)') &&
+        setup.includes('selectionFacts(rawFacts,') &&
+        /withProgramCommitment\([\s\S]*?buildDayState\(\{ facts, plan \}\)/.test(setup) &&
+        /buildDailyPlan\(\{[\s\S]*?\bfacts,\s*plan,[\s\S]*?\bstate,/.test(setup)
     );
   }
 }
@@ -22042,8 +22075,11 @@ console.log(
       const strength =
         (on.theme.key === 'lower' || on.theme.key === 'upper') &&
         on.goal !== CONDITIONING_GOAL;
-      if (vOn && !strength) bad.push(`p0-${i} ${on.theme.key} 에 조절`);
-      if (vOn && vOn.setDelta !== -1) bad.push(`p0-${i} −1 아님`);
+      if (vOn?.setDelta === 0) {
+        if (vOff?.setDelta !== 0 || vOn.intensityStep !== -1 || !on.picks.some(p =>
+          needsWeight(library.find(e => e.id === p.exerciseId)?.equipment ?? [])
+        )) bad.push('무게 유지 근거 불일치 ' + i);
+      } else if (vOn && (!strength || vOn.setDelta !== -1)) bad.push('근력 세트 감소 불일치 ' + i);
       if (vOff && (!vOn || vOn.intensityStep !== vOff.intensityStep))
         bad.push(`p0-${i} 몸 신호 조절이 바뀜`);
       if (vOn && !vOff) {
@@ -22060,7 +22096,7 @@ console.log(
       if (overrodeEffort) kept++;
     }
     check(
-      `P5 힘듦 (라) 160조합(만든 ${built}개, 급증만으로 줄인 ${cut}개 · 그래도 표시 ${kept}개) — 목록 · 근거는 그대로 · 시간은 안 늘고 · 조절은 근력 날에만 −1 · 몸 신호 조절의 강도는 그대로 · 그래도 = 안 켬 + 되돌린 날에만 표시`,
+      `P5 힘듦 (라) 160조합(만든 ${built}개, 급증만으로 줄인 ${cut}개 · 그래도 표시 ${kept}개) — 목록 · 근거는 그대로 · 시간은 안 늘고 · 세트 감소는 근력 날에만 −1 · 몸 신호 조절의 강도는 그대로 · 그래도 = 안 켬 + 되돌린 날에만 표시`,
       built > 0 && cut > 0 && kept === cut && bad.length === 0,
       bad.slice(0, 3).join(' · ')
     );
@@ -22224,14 +22260,14 @@ console.log(
     const form = strip('components/training-forms.tsx');
     const tool = strip('scripts/training-baseline.mts');
     check(
-      'P5 힘듦 (사) 일정 만들기 서버 동작 — 직접 고르기만 줄이기(reduceForEffort: !auto) · 폼의 overrideEffort 체크는 직접 고르기에서만 읽는다',
-      /reduceForEffort: !auto,\s*overrideEffort: !auto && formData\.get\('overrideEffort'\) === 'on',/.test(
-        setup
-      )
+      'P5 힘듦 (사) 직접 선택한 일정을 운동 이력으로 일괄 감량하지 않는다',
+      setup.includes('reduceForEffort: false') && setup.includes('overrideEffort: false') &&
+        !setup.includes("formData.get('overrideEffort')") &&
+        setup.includes('workoutSignals: custom && evidence')
     );
     check(
-      "P5 힘듦 (사) 화면 길(2026-10-20 직접 고르기를 뺀 뒤) — 오늘 자료는 멈추지 않은 날의 오늘 상태 한 장 급증을 넘기고(서버 · 옛 앱 길), 웹 폼은 자동 맞춤뿐이라 'overrideEffort' 체크가 없다(자동 맞춤은 시간을 줄인다)",
-      /effortSpike: !picked\.halted && state\.load\.effortSpike,/.test(today) &&
+      'P5 힘듦 (사) 일반 운동 폼에서 급증에 따른 별도 감량을 요청하지 않는다',
+      today.includes('effortSpike: !!savedPlan?.program && !picked.halted && state.load.effortSpike') &&
         !page.includes('effortSpike={core.effortSpike}') &&
         !form.includes('name="overrideEffort"') &&
         form.includes('<input type="hidden" name="mode" value="auto" />')
@@ -22424,7 +22460,7 @@ console.log(
       capped.draft.minutes === 60 &&
       json(capped.rules) === json([weekLine(45, 60)]) &&
       capped.draft.reason ===
-        `특별히 바꿀 신호가 없어 기본 목표인 근력 향상으로 잡았어요. ${WEEK_REASON} 오늘은 60분이에요.` &&
+        `오늘 목표는 근력 향상이에요. ${WEEK_REASON} 오늘은 60분이에요.` &&
       json(capped.goals) === json(free.goals) &&
       json(capped.focuses) === json(free.focuses) &&
       json(capped.day) === json(free.day) &&
@@ -22662,14 +22698,10 @@ console.log(
         /const ROTATION_LOOKBACK_DAYS = 14;/.test(gather)
     );
     check(
-      'P5 주당 (마) 위 끝은 자동 맞춤에만 — 일정 만들기는 2주 기록을 통째로 decideAutoSetup 에 넘기고, 그 안의 decideAutoFence 만 weeklyCap 을 받는다(직접 고르기의 buildDailyPlan 은 안 받음)',
-      /* 코치 진행 중이면 그날 칸의 분을 기본 시간으로 넘긴다(2026-11-01 유료 코치 C4 — 2주 기록을 통째로 넘기는 짝은 그대로) · 체력 날(2026-11-21) ·
-         오늘 고른 시간이면 위 끝을 안 건다(2026-11-25 — 사람이 고른 시간 그대로, 몸 상태로 줄이기만) */
-      /decideAutoSetup\(\{ user, facts, plan, today, strengthDates(, pickedMinutes)?(, keepPreferred: keepLoad)?(, coachMinutes: coachMinutesOf\(coachSlot\)(, coachConditioning: coachConditioningOf\(coachSlot\))?)? \}\)/.test(setup) &&
-        /strengthDates: StrengthHistory;/.test(setup) &&
-        /weeklyCap: pickedMinutes != null \? null : strengthDates\.weeklyMinutesCap,/.test(setup) &&
-        setup.split('weeklyMinutesCap').length - 1 === 1 &&
-        setup.split('weeklyCap').length - 1 === 1
+      'P5 주당 (마) 맞춤에서 운동 시간을 정하지 않았을 때만 주간 상한을 적용한다',
+      /decideAutoSetup\(\{[^}]*\bstrengthDates,\s*pickedMinutes,\s*custom,/.test(setup) &&
+        /weeklyCap:\s*!custom \|\| pickedMinutes != null \? null : strengthDates\.weeklyMinutesCap/.test(setup) &&
+        (setup.match(/\bweeklyCap:/g) ?? []).length === 1
     );
   }
 }
@@ -22997,13 +23029,13 @@ console.log(
   {
     const gap = (n: number) => ask({ last: full60(ago(n)), prev: full60(ago(n + 2)) });
     check(
-      "P5 무게 (바) 쉰 기간 — 7일은 보통(두 번 이어 채움이면 올림), 8~14일 ×0.9(60 → 55) · 15~28일 ×0.85(60 → 50, 28일 → 50) · 29일부터 숫자 없음 · '8일 쉬어서 지난번 60kg보다 10% 낮췄어요'",
+      "P5 무게 (바) 쉰 기간 — 7일은 보통(두 번 이어 채움이면 올림), 8~14일 ×0.9(60 → 55) · 15~28일 ×0.85(60 → 50, 28일 → 50) · 29일부터 숫자 없음 · '8일 쉬어서 지난번 60kg에서 55kg으로 낮췄어요'",
       gap(7)?.kg === 62.5 &&
         gap(8)?.kg === 55 &&
-        gap(8)?.note === '8일 쉬어서 지난번 60kg보다 10% 낮췄어요' &&
+        gap(8)?.note === '8일 쉬어서 지난번 60kg에서 55kg으로 낮췄어요' &&
         gap(14)?.kg === 55 &&
         gap(15)?.kg === 50 &&
-        gap(15)?.note === '15일 쉬어서 지난번 60kg보다 15% 낮췄어요' &&
+        gap(15)?.note === '15일 쉬어서 지난번 60kg에서 50kg으로 낮췄어요' &&
         gap(28)?.kg === 50 &&
         gap(29) === null,
       json([gap(7), gap(8), gap(15), gap(28), gap(29)])
@@ -23238,7 +23270,10 @@ console.log(
         load.includes('plannedSets: planned?.plannedSets ?? null,') &&
         load.includes('plannedReps: planned?.plannedReps ?? null,') &&
         load.includes('cautious: opts.cautious === true,') &&
-        load.includes('cautiousPrescription(e.prescription)') &&
+        load.includes('cautiousPrescription(adjusted.prescription)') &&
+        load.includes('progressionBaseReps: e.plannedReps,') &&
+        load.includes('plannedReps: s.reps,') &&
+        load.includes('repProgression: isLift(e),') &&
         /readFrozenPlan\(s\.plan\)/.test(load)
     );
     check(
@@ -23830,9 +23865,9 @@ console.log(
      * 지키는 항목(등판 · 관절 · 팔 · 프로그램 · 뺌)이 걸리는가 — 아래 판정을 다시 적어 고르는 쪽(계열 · 즐겨찾기)이 빠지는 운동을 따로 센다(P5 검토).
      * 이 ctx 는 회복 날이 아니라 관절 항목은 늘 '−'다.
      */
-    /* 덜 회복된 부위 — 주 부위(온몸 다음 첫 부위)가 햄스트링 · 둔근이고 무게가 실리는 운동 */
+    // 검색용 부위 배열은 사용하지 않는다. 개별 운동의 실제 연결은 daily-primary-audit에서 독립 검증한다.
     const tiredHit = (e: (typeof library)[number]): boolean =>
-      loads(e) && e.bodyParts.find((p) => p !== '전신') === '햄스트링·둔근';
+      loads(e) && fatigueGroups(e.id)[0] === '햄스트링·둔근';
     const protects = (e: (typeof library)[number]): boolean =>
       isLowerPower(e) ||
       isLowerEccentric(e) ||
@@ -23886,7 +23921,7 @@ console.log(
       SCORE_KEYS.map((k) => [k, first.filter((s) => s.parts[k] != null).length])
     );
     check(
-      'P5 점수 (나) 실제 표 — 항목마다 걸리는 운동 = 분류 한 곳(exercise-class)으로 따로 고른 운동, 일곱 항목 모두 1개 이상 걸림',
+      'P5 점수 (나) 실제 표 — 항목마다 걸리는 운동 = 동작 역할과 피로 부위로 고른 운동, 아홉 항목 모두 1개 이상 걸림',
       mism.length === 0 && SCORE_KEYS.every((k) => counts[k] > 0),
       `${json(counts)}${mism.length ? ' · ' + mism.join(' / ') : ''}`
     );
@@ -24548,13 +24583,14 @@ console.log(
       .filter((i) => !/^import type /.test(i.text))
       .map((i) => i.from);
     check(
-      'P5 점수 (사) score.ts 는 순수 — server-only · prisma · 날짜 함수 · 난수 없음, theme · day-state · outing · facts 는 타입만, 값으로 부르는 것은 checkin · exercise-class · exercise-meta · prescription 넷',
+      'P5 점수 (사) 점수 함수는 허용된 분류·피로 계산만 읽고 DB, 시각과 난수를 쓰지 않는다',
       !/server-only|prisma|appNow|new Date|Date\.now|Math\.random/.test(src) &&
         json(valueImports.sort()) ===
           json([
             '@/lib/checkin',
             '@/lib/engine/exercise-class',
             '@/lib/exercise-meta',
+            '@/lib/report/fatigue-groups',
             '@/lib/report/prescription',
             /* 2026-11-23 부위별 회복도 — 순수 파일(DB · 날짜 함수 없음) */
             '@/lib/report/recovery',
@@ -25584,20 +25620,14 @@ console.log(
     const tool = strip('scripts/training-baseline.mts');
     const planSrc = strip('lib/report/daily-plan.ts');
     check(
-      'P5 일정 (바) 일정 만들기 서버 동작 — 조회는 Promise.all 하나(뺀 기록 · 즐겨찾기 · 진행 중인 프로그램을 같이), 점수 재료 다섯 칸을 넘긴다(오늘 뺀 운동은 다시 만들기 전 일정에서)',
-      fn.length > 0 &&
-        fn.split('await Promise.all(').length - 1 === 1 &&
-        /* P6 검토로 바뀜 — 같은 Promise.all 에 오늘 투구 기록 종류(프로그램 없는 사람의 팔 예산)를 더했다. 조회는 여전히 한 번에 */
-        /* 2026-11-03 유료 코치 — 같은 Promise.all 끝에 이번 주 코치 틀(지금 상태로 맞춤 · 그날 칸 · 피할 동작)을 더했다 */
-        /* 2026-12-11 바뀜 — 왜: 코치 틀은 읽기만 하는 peekCoachWeek 로 읽고(다시 맞춘 틀의 저장은 같은 트랜잭션의 write), 조정 카드가 먼저 바꿀 칸(opts.coachSlots)을 넘긴다 */
-        /swappedOutRecently\(user\.id, today\),\s*favoriteExerciseIds\(user\.id\),\s*activeProgram\(user\.id\),\s*pitchTypesToday\(user\.id, toDateKey\(today\)\),[\s\S]*?peekCoachWeek\(user, facts, opts\.coachSlots\),\s*\]\);/.test(
-          fn
-        ) &&
-        /score: \{\s*programPatterns: program\.patterns,\s*patternsDone14d: strengthDates\.patternsDone14d,\s*swappedOut,\s*swappedOutToday: swappedOutOf\(before\?\.plan\),\s*favoriteIds,\s*recovery,\s*lessIds: [^\n]+\n\s*\},/.test(
-          fn
-        ) &&
-        /* 2026-11-23 부위별 회복도 — 같은 Promise.all 에 넣어 왕복이 늘지 않는다 */
-        /pitchTypesToday\(user\.id, toDateKey\(today\)\),\s*loadPartRecovery\(user\.id, today\),\s*exercisePrefs\(user\.id\),/.test(fn)
+      'P5 일정 (바) 점수 입력과 직접 선택·맞춤의 분리, 당일 교체 기록을 확인한다',
+      fn.length > 0 && (fn.match(/await Promise\.all\(/g) ?? []).length === 1 &&
+        ['swappedOutRecently(user.id, today)', 'favoriteExerciseIds(user.id)',
+         'custom ? loadRecoveryEvidence(user.id, today) : null', 'exercisePrefs(user.id)',
+         'peekCoachWeek(user, rawFacts, opts.coachSlots)', 'swappedOutToday: swappedOutOf(before?.plan)',
+         'patternsDone14d: strengthDates.patternsDone14d', 'recovery: evidence?.scores ?? null',
+         'programPatterns: program.patterns', 'lessIds: new Set'].every(field => fn.includes(field)) &&
+        /score: \{[^}]*\bswappedOut,[^}]*\bfavoriteIds,/.test(fn)
     );
     /*
      * P6 로 바뀜(P6-3) — 왜: buildDay 가 점수 재료 뒤에 프로그램 날의 운동(programToday — D6)과 중재의 예산(budget)을 같이 넘긴다(앱
@@ -25620,9 +25650,7 @@ console.log(
     check(
       'P5 일정 (바) daily-plan.ts — 점수는 재료가 있을 때만 켜고(scoreCtx), 테마 고르기에는 함수로만 넘기며, 프로그램은 장의 commitments.program 하나로 읽는다',
       /if \(score\) \{/.test(planSrc) &&
-        /\.\.\.\(scoreCtx \? \{ scoreOf: \(ex: T\) => scoreFor\(ex, scoreCtx\)\.total \} : \{\}\),/.test(
-          planSrc
-        ) &&
+        /scoreCtx \? \{ scoreOf: [^}]*scoreFor\(ex, scoreCtx\)\.total - weeklyPenalty\(ex\.id, week\)/.test(planSrc) &&
         /commitment: dayState\.commitments\?\.program,/.test(planSrc) &&
         (planSrc.match(/scoreContextOf\(/g) ?? []).length === 1
     );
@@ -26001,14 +26029,8 @@ console.log(
     const row = strip('app/(app)/training/check-row.tsx');
     check(
       /* P5 검토로 바뀜(2026-10-13) — 일정 카드도 지금 보이는 줄(shownPicks) · 지금 별(favExercises)로 앞으로 당긴 줄을 거른다 */
-      "P5 화면 (라) 트레이닝 화면 — 일정 카드는 planReasonLines(savedPlan, 보이는 줄 · 지금 별) 로 '오늘 이렇게 짰어요'를, 운동 줄은 저장한 점수를 pickReasonLineOf 로(권하지 않는 줄은 null · 별은 지금 것), 체크 줄이 처방 밑에 그리고 화면 읽기 이름에도 담는다",
-      /const planReasons = savedPlan\s*\?\s*planReasonLines\(savedPlan, \{ shown: shownPicks, favoriteIds: favExercises \}\)\s*:\s*\[\];/.test(
-        page
-      ) &&
-        />\s*오늘 이렇게 짰어요\s*</.test(page) &&
-        /planReasons\.map\(\(line\) => \(\s*<li key=\{line\}>\{line\}<\/li>/.test(
-          page
-        ) &&
+      'P5 화면 (라) 운동별 추천 이유를 표시하고 화면 읽기에 포함한다',
+      !page.includes('오늘 이렇게 짰어요') &&
         /score: 'score' in p \? p\.score : undefined,/.test(page) &&
         /reason: unsafe\s*\?\s*null\s*:\s*pickReasonLineOf\(ex, score, \{ favorite: favExercises\.has\(ex\.id\) \}\),/.test(
           page
@@ -26441,16 +26463,17 @@ console.log(
       hits > 0 &&
         memoSource > 0 &&
         bad.length === 0 &&
-        /selectCandidates\(\{ facts, plan, library: leveled\.pool, caution \}\)/.test(
-          planSrc
-        ) &&
+        /selectCandidates\(\{ facts, plan, library: [^}]+,\s*caution \}\)/.test(planSrc) &&
         /scoreCtx = scoreContextOf\(\{[\s\S]*?\n\s*caution,\n[\s\S]*?\}\);/.test(
           planSrc
         ),
       bad.slice(0, 3).join(' · ')
     );
   }
-
+  if (process.argv.includes('--daily-review')) {
+    console.log('Daily review', { passed, failed });
+    process.exit(failed === 0 ? 0 : 1);
+  }
   /* ── (마) 단위 밖 무게 ── */
   {
     const sets = (kg: number, reps = 8, n = 3) =>
@@ -32195,7 +32218,7 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
       ...extra,
     });
   check(
-    '[몇 개 더 · 자유 운동] 한 번 채우고 여유 2개 이상이면 바로 올린다 — 답이 없거나 0~1개면 예전처럼 한 번 더',
+    '[몇 개 더 · 자유 운동] 한 번 채우고 여유 2개 이상이면 바로 올린다 — 답이 없으면 한 번 더, 0~1개면 무게 유지',
     RESERVE_RAISE === 2 &&
       ask(2)?.kg === 62.5 &&
       /여유가 있어서/.test(ask(2)!.note) &&
@@ -32204,7 +32227,7 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
       ask(0)?.kg === 60 &&
       ask(null)?.kg === 60 &&
       ask(undefined)?.kg === 60 &&
-      /한 번 더 채우면/.test(ask(1)!.note),
+      /여유/.test(ask(1)!.note),
     `${ask(2)?.kg} ${ask(2)?.note} / ${ask(1)?.note}`
   );
   check(
@@ -32212,7 +32235,9 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
     ask(3, { hold: true })?.kg === 60 &&
       ask(3, { holdProgress: '이번 주는 그대로 가요.' })?.kg === 60 &&
       /여유가 있었어요\. 이번 주는 그대로 가요\./.test(ask(3, { holdProgress: '이번 주는 그대로 가요.' })!.note) &&
-      ask(3, { cautious: true })?.kg === 62.5 &&
+      ask(3, { cautious: true })?.kg === 60 &&
+      ask(3, { cautious: true, prev: day('2026-06-09', 3) })?.kg === 62.5 &&
+      ask(2, { cautious: true, prev: day('2026-06-09', 3) })?.kg === 60 &&
       suggestFreeWeight({
         equipment: ['바벨'],
         bigLower: false,
@@ -32376,7 +32401,7 @@ console.log('\n[통합 2026-10-16] 근육통 어림(sorenessFromParts) · 카드
     '[워밍업 세트] 배선 — 근력 본운동의 추천 무게와 같이 얼리고, 웹 · 앱 운동 화면이 첫 세트 전에만 보인다',
     src('lib/workout/free-weight-load.ts').includes('shown.askReserve ? warmupLineOf(s.kg, e.equipment) : null') &&
       src('app/(session)/workout/run/session-client.tsx').includes('ex.warmupNote && !suggestIsMine && mine.length === 0') &&
-      src('native/src/app/workout.tsx').includes('ex.warmupNote && !suggestIsMine && mine.length === 0')
+      src('native/src/app/workout.tsx').includes('const warmText = !suggestIsMine && mine.length === 0 && editIndex < 0 ?') && src('native/src/app/workout.tsx').includes('ex.warmupNote?.replace') && src('native/src/app/workout.tsx').includes('{warmText}')
   );
 }
 

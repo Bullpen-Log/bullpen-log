@@ -1,3 +1,4 @@
+import { todayOutingRole } from '@/lib/checkin';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   parsePrefs,
@@ -149,7 +150,7 @@ async function decide(
     });
     if (
       !entry ||
-      !['오늘 불펜', '오늘 등판'].includes(entry.throwPlan ?? '') ||
+      todayOutingRole(entry.throwPlan, null) === null ||
       (await db.pitchLog.count({ where: { userId, date } }))
     )
       return [];

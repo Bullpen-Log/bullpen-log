@@ -1,4 +1,6 @@
-import { variantTaken } from '@/lib/report/daily-movements';
+import { HOLD, isHold } from '@/lib/report/isometric';
+import { coreProfiles } from '@/lib/report/core-roles';
+import { movement, variantTaken } from '@/lib/report/daily-movements';
 
 /** 일일 추천용 분류. 원본 라이브러리·수동 기록은 바꾸지 않는다. 코어는 core-roles.ts에서 분류한다. */
 type FunctionOfLift =
@@ -15,6 +17,15 @@ type DailyRole = { slot: string; role: FunctionOfLift };
 
 // prettier-ignore
 const roles = new Map<string, DailyRole>([
+  [HOLD.wall, {slot: '고관절 외전', role: '등척성 보조'}],
+  [HOLD.heel, {slot: '무릎 굴곡', role: '등척성 보조'}],
+  [HOLD.calf, {slot: '종아리', role: '등척성 보조'}],
+  [HOLD.lat, {slot: '어깨 신전', role: '등척성 보조'}],
+  [HOLD.push, {slot: '수평 밀기', role: '등척성 보조'}],
+  [HOLD.split, {slot: '런지·스플릿', role: '등척성 보조'}],
+  [HOLD.lateral, {slot: '런지·스플릿', role: '등척성 보조'}],
+  [HOLD.bridge, {slot: '힙 신전', role: '등척성 보조'}],
+  [HOLD.fly, {slot: '가슴 모으기', role: '등척성 보조'}],
   ['bc079210-0481-4f9a-93f4-b1976c13da61', {slot: '경사 밀기', role: '근력 본운동'}], // 인클라인 덤벨 프레스
   ['198c22e8-cc94-476e-9be3-9322288f58b3', {slot: '경사 밀기', role: '근력 본운동'}], // 인클라인 벤치 프레스
   ['d4ac893f-c252-4da3-9512-917e7fc561ed', {slot: '대각선 당기기', role: '근력 본운동'}], // 스탠딩 로우 투 하이 케이블 로우
@@ -100,7 +111,7 @@ const roles = new Map<string, DailyRole>([
   ['40e17e02-1dc7-43fc-9e60-382ce31236fd', {slot: '런지·스플릿', role: '근력 본운동'}], // 랜드마인 레터럴 런지
   ['2a1fee60-3a88-42b4-8dd1-c0a62d691d9f', {slot: '런지·스플릿', role: '근력 본운동'}], // 레터럴 런지
   ['392a9d7e-c945-40dd-b529-9d0246a6150d', {slot: '런지·스플릿', role: '근력 본운동'}], // 바벨 런지
-  ['62e5e4ac-8699-4c05-95f3-088c703d25cb', {slot: '런지·스플릿', role: '근력 본운동'}], // 보수볼 덤벨 포워드 런지
+  ['62e5e4ac-8699-4c05-95f3-088c703d25cb', {slot: '런지·스플릿', role: '안정성 보조'}], // 보수볼 덤벨 포워드 런지
   ['53e8133a-0f66-44f9-b59f-c0751cfcd2ab', {slot: '런지·스플릿', role: '근력 본운동'}], // 불가리안 스플릿 스쿼트
   ['9cad367e-53c7-48e9-9612-5d2e0c078686', {slot: '런지·스플릿', role: '등척성 보조'}], // 불가리안 스플릿 스쿼트 아이소 홀드
   ['da11d149-7aa9-48a3-8ff7-b80cd880322e', {slot: '런지·스플릿', role: '근력 본운동'}], // 싱글암 케틀벨 리버스 런지
@@ -138,9 +149,9 @@ const roles = new Map<string, DailyRole>([
   ['2f46e036-af36-4344-8158-c7d92a394abb', {slot: '힌지', role: '근력 본운동'}], // 랜드마인 RDL
   ['cae432ec-396e-47ab-b8f4-d264f73beb61', {slot: '힌지', role: '근력 본운동'}], // 바벨 RDL
   ['541919ae-c924-4374-bb7e-53c10d0ba3de', {slot: '힌지', role: '근력 본운동'}], // 밴드 스모 데드리프트
-  ['e4329d32-7532-4708-914b-6e2182fe8107', {slot: '힌지', role: '근력 본운동'}], // 보수볼 싱글렉 RDL
-  ['42295715-2c75-4145-bd59-7131666e808e', {slot: '힌지', role: '근력 본운동'}], // 싱글렉 RDL 3방향 리치
-  ['8e82b8ae-e53f-4409-a67c-2684fa58c010', {slot: '힌지', role: '근력 본운동'}], // 싱글렉 RDL 케틀벨 핸드 패스
+  ['e4329d32-7532-4708-914b-6e2182fe8107', {slot: '힌지', role: '안정성 보조'}], // 보수볼 싱글렉 RDL
+  ['42295715-2c75-4145-bd59-7131666e808e', {slot: '힌지', role: '안정성 보조'}], // 싱글렉 RDL 3방향 리치
+  ['8e82b8ae-e53f-4409-a67c-2684fa58c010', {slot: '힌지', role: '안정성 보조'}], // 싱글렉 RDL 케틀벨 핸드 패스
   ['ec84ee5c-bdd8-4dbd-b1b6-2468770c400e', {slot: '힌지', role: '근력 본운동'}], // 싱글렉 덤벨 RDL
   ['130cd92f-3bdb-4b04-90dc-07eff60f538e', {slot: '힌지', role: '근력 본운동'}], // 싱글렉 덤벨 데드스톱 RDL
   ['68f72e35-f8ca-4f99-ba5e-5ae06f4147cd', {slot: '힌지', role: '근력 본운동'}], // 싱글렉 랜드마인 RDL
@@ -149,7 +160,7 @@ const roles = new Map<string, DailyRole>([
   ['49107c6e-8fd9-4856-99f0-2c016baa9ae3', {slot: '힌지', role: '근력 본운동'}], // 케이블 풀 스루
   ['96c84dca-1611-4b0e-8937-5cca4af68bfa', {slot: '힌지', role: '근력 본운동'}], // 킥스탠드 RDL
   ['89813fa8-d852-46c3-9f09-1481f19b6a78', {slot: '힌지', role: '근력 본운동'}], // 트랩바 데드리프트
-  ['0d858e85-d8aa-4fb3-9172-647ab281795c', {slot: '힌지', role: '근력 본운동'}], // 햄스트링 다이버
+  ['0d858e85-d8aa-4fb3-9172-647ab281795c', {slot: '힌지', role: '안정성 보조'}], // 햄스트링 다이버
   ['c53acfc3-9a2d-4340-84a1-d255cbc755f6', {slot: '힙 신전', role: '근력 본운동'}], // 싱글렉 힙 쓰러스트
   ['d4890cfe-2415-42ef-b1fa-59bacf0b2400', {slot: '힙 신전', role: '근력 본운동'}], // 양발 글루트 브리지
   ['de42b84a-b7b9-47fd-9be2-be58e6b805df', {slot: '힙 신전', role: '하체 보조'}], // 하프닐링 밴드 저항 고관절 신전
@@ -242,6 +253,9 @@ export const overheadPress = (id: string) => dailyRole(id)?.slot === '수직 밀
 // 단측 무릎 운동은 한 자리, 수직·대각선 프레스도 한 자리로 공유한다.
 function limits(slot: string): string[] {
   switch (slot) {
+    // 속도만 달라진 로우가 다시 들어갈 자리를 만들지 않는다. 수직·대각선 당기기는 남긴다.
+    case '수평 당기기 가속':
+      return ['수평 당기기'];
     case '수평 밀기 + 삼두':
       return ['수평 밀기', '삼두'];
     case '수직 밀기':
@@ -257,9 +271,32 @@ function limits(slot: string): string[] {
 }
 
 const seats = new Map([...roles].map(([id, x]) => [id, limits(x.slot)]));
+// 보강, 코어, 교체 후보에도 같은 기준을 쓴다. 일일 칸은 달라도 같은 자세인 경우다.
+function overlaps(hold: string, other: string) {
+  const seat = roles.get(other)?.slot;
+  if (hold === HOLD.heel && seat === '힙 신전') return true;
+  if (hold === HOLD.bridge && seat === '무릎 굴곡') return true;
+  if (hold === HOLD.wall && other === 'c875882f-fae9-4a20-9bb3-5ba8ba1ccc5f') return true;
+  if (hold === HOLD.side && seat === '고관절 내전' && movement(other).support === '상지 지지') return true;
+  if ((hold === HOLD.split || hold === HOLD.lateral) &&
+      (seat === '스플릿 가속' || other === '0fcd2b23-8ce7-4e78-b0ec-7bc5063563cf')) return true;
+  if (hold === HOLD.push && seat === '수평 밀기 가속') return true;
+  const core = coreProfiles.get(hold);
+  if (core) return core.role === coreProfiles.get(other)?.role;
+  const occupied = seats.get(other);
+  return !!occupied && !!seats.get(hold)?.some(x => occupied.includes(x));
+}
+
+export function holdConflict(id: string, taken: ReadonlySet<string>): boolean {
+  for (const other of taken) {
+    if ((isHold(id) && overlaps(id, other)) || (isHold(other) && overlaps(other, id))) return true;
+  }
+  return false;
+}
+
 export function dailyTaken(id: string, taken: ReadonlySet<string>): boolean {
   const wanted = seats.get(id);
-  if (taken.has(id) || variantTaken(id, taken)) return true;
+  if (taken.has(id) || variantTaken(id, taken) || holdConflict(id, taken)) return true;
   if (!wanted) return false;
   for (const key of taken) {
     const used = seats.get(key);

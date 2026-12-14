@@ -1,3 +1,10 @@
+## 싱커 트레이닝 담당자에게 — 2026-12-14 · 일일 운동 생성 통합
+
+- 파워와 근력 주운동을 먼저 확보하고 유사 동작의 중복을 제한한다. 맞춤 부하, 정상 체크인 복귀, 중량 추천, 남은 세트 교체, 등척성 운동 12종 편성과 이전 재활 기록 연결을 함께 반영했다. 별도 프로그램 로직은 이번 작업 범위에서 제외했다.
+- 운동 중 무게가 선택 사항인 경우와 오래된 기록을 자동 입력하지 않는 조건을 함께 유지했다. 서버와 기존 앱용 JS 업데이트 대상이다. DB 구조, 앱 네이티브 설정과 의존성 변경은 없다. 등척성 운동은 이미 등록되어 있어 등록 스크립트를 다시 실행할 필요가 없다.
+- 563종 로컬 목록으로 일일 통합 검사 1,645개, 주운동 960개 조합, 순서와 교체 9,480개 일정, 등척성 3,780개 조합을 확인했다. 자유 운동 중량은 가상 선수 22명으로 180일 검증했다. 서버와 앱 타입 검사 및 변경 파일 린트 통과.
+- 제한 장비에서 일부 상체 당기기 주운동을 구성할 수 없거나 예상 시간이 짧아질 수 있다. 실기기에서는 업데이트 후 무게 선택 입력, 오래된 중량 표시와 남은 세트 교체를 확인한다. 프로그램 통합 검사는 별도 작업으로 남아 있다.
+
 ## Sinker team — 2026-12-13 · Arm care QA follow-up (main only)
 
 - The daily plan now requires a new tier selection when the saved tier exceeds the current limit, including on deep links. Completed sets survive regeneration. A normal plan that misses the required majority gets a second pass with the same eligibility rules.

@@ -1,6 +1,6 @@
 import type { DailyPlan } from '@/lib/report/daily-plan';
-import { overheadPress } from '@/lib/report/daily-roles';
-import { fatigueGroups } from '@/lib/report/fatigue-groups';
+import { holdConflict, overheadPress } from '@/lib/report/daily-roles';
+import { fatigueGroups, intervalRounds } from '@/lib/report/fatigue-groups';
 import { SECONDARY_SHARE, setFatigue, TIRED_BELOW } from '@/lib/report/recovery';
 import { estimateMinutes, type ThemedExercise } from '@/lib/report/theme';
 import { planPrescription } from '@/lib/report/volume';
@@ -28,7 +28,8 @@ export function plannedLoads(
     if (!ex) return null;
     const prescribed = planPrescription(ex, plan);
     const sets = prescribed.sets ?? 0;
-    const load = setFatigue(ex.intensity) * sets;
+    const rounds = intervalRounds(ex.id);
+    const load = setFatigue(ex.intensity) * (rounds ? Math.min(1, sets / rounds) : sets);
     minutes += estimateMinutes(prescribed);
     if (pick.slot === 'core') {
       coreSets += sets;
@@ -137,7 +138,7 @@ export function recheckLoad(
   const candidates = proposed.picks.filter((p) => p.slot === 'core');
   const used = new Set(nonCore.map((p) => p.exerciseId));
   for (const p of candidates) {
-    if (used.has(p.exerciseId)) continue;
+    if (used.has(p.exerciseId) || holdConflict(p.exerciseId, used)) continue;
     const ex = byId.get(p.exerciseId)!;
     if (
       !coreAllowed(

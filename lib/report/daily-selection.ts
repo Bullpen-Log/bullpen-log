@@ -1,18 +1,60 @@
+import { HEAVY_EQUIPMENT, intensityLevel, isPrehab } from '@/lib/exercise-meta';
 import { isLowerPower, isUpperPower } from '@/lib/engine/exercise-class';
 import { dayKindOf } from '@/lib/engine/microcycle';
-import type { ReportFacts } from '@/lib/report/facts';
+import { trainingPainParts, type ReportFacts } from '@/lib/report/facts';
 import { HIGH_ARM_FATIGUE } from '@/lib/checkin';
 import { coreProfiles, coreAllowed, coreAllowedPower } from '@/lib/report/core-roles';
-import { overheadPress, dailyExercise, dailyRole, dailyTaken } from '@/lib/report/daily-roles';
+import { isHold, directOnly, HOLD } from '@/lib/report/isometric';
+import { overheadPress, dailyExercise, dailyRole, dailyTaken, holdConflict } from '@/lib/report/daily-roles';
 import { normalizeDailyEquipment } from '@/lib/report/equipment';
-import { movement, type Arm } from '@/lib/report/daily-movements';
+import { movement, variantTaken, type Arm } from '@/lib/report/daily-movements';
 import type { ThemedExercise } from '@/lib/report/theme';
 
 type DailyExercise = Pick<
   ThemedExercise,
   'id' | 'category' | 'movementPattern' | 'equipment'
 >;
+// 같은 칸에 실제로 넣을 수 있는 후보끼리만 비교한다. 대안이 없으면 칸을 비우지 않는다.
+export function preferRetained<T extends ThemedExercise>(
+  chosen: T, eligible: readonly T[], recent?: ReadonlySet<string>,
+  preference?: { repeated: ReadonlySet<string>; less?: ReadonlySet<string> | null; today?: ReadonlySet<string> }
+): T {
+  const role = dailyRole(chosen.id);
+  if (!role || !preference?.repeated.has(chosen.id)) return chosen;
+  const options = eligible.filter(x => {
+    const other = dailyRole(x.id);
+    return other?.slot === role.slot && other.role === role.role &&
+      x.category === chosen.category && x.movementPattern === chosen.movementPattern &&
+      !preference.repeated.has(x.id) && !preference.less?.has(x.id) && !preference.today?.has(x.id);
+  });
+  // 같은 강도의 대안을 먼저 쓴다. 직전 수행 종목은 계속 마지막 순위다.
+  const rank = (x: T) => (recent?.has(x.id) ? 10 : 0) +
+    Math.abs(intensityLevel(x.intensity) - intensityLevel(chosen.intensity));
+  return options.sort((a, b) => rank(a) - rank(b))[0] ?? chosen;
+}
+
 export type ArmUse = { planned: readonly string[]; completed: readonly string[] };
+
+/**
+ * 회복날에 내보내도 되는 운동인가 — 낮음 이하 강도, 무게를 드는 장비 없이.
+ *
+ * 회복날은 몸을 쉬게 하려고 잡은 날이다. 강도가 '중간'이면 평소 훈련일 수준이고
+ * (lib/exercise-meta.ts 의 INTENSITY_LEVELS), 덤벨·바벨·케틀벨·원판·케이블은
+ * 그 자체로 무게를 싣는다. 90구를 던진 다음 날 팔꿈치에 덤벨을 드는 운동이
+ * 나오는 일을 막는다.
+ *
+ * 새로 고르는 것에만 쓴다. 오늘 이미 마친 운동이나 직접 더한 운동은 빼지
+ * 않는다 — 한 것은 사실이고, 넣은 것은 본인이다.
+ *
+ * 유산소는 장비를 보지 않는다(2026-12-10 김민: 회복을 위한 유산소). 실내 자전거 · 로잉 머신 · 스텝밀은 장비가 '머신'이지만
+ * 무게를 싣는 운동이 아니다 — 강도 '낮음'이면 회복날 맨 앞의 가벼운 유산소로 나간다.
+ */
+export function isRecoveryLight(ex: ThemedExercise): boolean {
+  return (
+    intensityLevel(ex.intensity) <= intensityLevel('낮음') &&
+    (ex.category === '유산소' || !(ex.equipment ?? []).some((q) => HEAVY_EQUIPMENT.includes(q)))
+  );
+}
 
 // 오늘의 자동 추천과 교체 후보에만 추가하는 조건. 관리자가 등록한 필수 장비도 그대로 검사한다.
 export function dailyGear(equipment: readonly string[]) {
@@ -43,6 +85,7 @@ export function dailyPosture(facts: ReportFacts) {
   return (ex: DailyExercise) => {
     const m = movement(ex.id);
     if (!shoulder && !grip) return true;
+    if (ex.id === HOLD.pallof || ex.id === HOLD.lat || ex.id === HOLD.fly) return false;
     const core = coreProfiles.get(ex.id);
     if (m.support || core?.support || core?.armLoad) return false;
     if (grip && ex.equipment?.some((name) => gripEquipment.has(name))) return false;
@@ -81,6 +124,13 @@ export function armOptions(
     [...(use?.planned ?? []), ...(use?.completed ?? [])].map((id) => movement(id).arm)
   );
   return (['이두', '삼두'] as const).filter((arm) => !used.has(arm));
+}
+
+// 포고·착지와 고정된 저항에 힘을 내는 동작은 파워 훈련을 보완한다.
+// 실제 점프·던지기·가속을 할 수 있다면 그 자리를 대신하지 않는다.
+const powerDrills = new Set(['착지·감속', '반복 탄성 점프', '등척성 힘 발휘']);
+export function primaryPower(ex: { id: string; category: string }) {
+  return ex.category === '파워' && !powerDrills.has(dailyRole(ex.id)?.slot ?? '');
 }
 
 export function primaryLift(ex: DailyExercise) {
@@ -158,6 +208,34 @@ export function missingDirection(
   return patterns.has('밀기') ? '당기기' : '밀기';
 }
 
+export function customSupportRules(facts: ReportFacts, yesterday?: ReadonlySet<string>) {
+  const c = facts.condition;
+  const spareArm = [c.today?.shoulder, c.today?.elbow, c.today?.wrist].includes('통증') ||
+    [...trainingPainParts(c), ...(c.rehabParts ?? [])].some(
+      key => key === 'shoulder' || key === 'elbow' || key === 'wrist'
+    );
+  return { yesterday, spareArm };
+}
+
+// 맞춤의 코어·보강은 운동 이름이 달라도 어제 마친 변형이나 오늘 이미 고른 역할을 피한다.
+export function supportAvailable(
+  ex: DailyExercise,
+  taken: ReadonlySet<string>,
+  { yesterday, spareArm }: ReturnType<typeof customSupportRules>
+) {
+  if (ex.category !== '코어' && !isPrehab(ex)) return true;
+  if (yesterday && (yesterday.has(ex.id) || variantTaken(ex.id, yesterday))) return false;
+  if (isPrehab(ex)) {
+    if (spareArm && movement(ex.id).support === '상지 지지') return false;
+    const slot = dailyRole(ex.id)?.slot;
+    return !slot || ![...taken].some(id => dailyRole(id)?.slot === slot);
+  }
+  const profile = coreProfiles.get(ex.id);
+  if (spareArm && (profile?.armLoad || profile?.support)) return false;
+  const core = [...taken].filter(id => coreProfiles.has(id));
+  return core.length < 3 && coreAllowed(ex, core.map(id => ({ id, category: '코어' })), []);
+}
+
 // 자동 교체 추천에서만 사용. 직접 고르는 목록, 완료 기록, 프로그램은 별도 경로를 따른다.
 export function dailyAlternatives<T extends ThemedExercise>(
   pool: T[],
@@ -171,25 +249,49 @@ export function dailyAlternatives<T extends ThemedExercise>(
     minutes: number;
     program?: unknown;
     omitOverhead?: true;
+    sourceKind?: string;
+    customLoadVersion?: 1;
   } | null,
   facts: ReportFacts,
   use: ArmUse,
-  never: ReadonlyMap<string, string>
+  never: ReadonlyMap<string, string>,
+  yesterday?: ReadonlySet<string>
 ): T[] {
   if (plan?.omitOverhead) pool = pool.filter((ex) => !overheadPress(ex.id));
-  if (
-    !plan ||
-    plan.program ||
-    (plan.theme.key !== 'upper' && plan.theme.key !== 'lower') ||
-    (plan.goal !== '근력 향상' && plan.goal !== '파워 향상')
-  )
-    return pool;
+  if (!plan || plan.program) return pool;
+  const ids = new Set(currentIds);
+  ids.delete(targetId);
   const original = library.find((x) => x.id === targetId);
   const target = original && dailyExercise(original);
   if (!target) return [];
-  const ids = new Set(currentIds);
-  ids.delete(targetId);
-  const others = library.filter((x) => ids.has(x.id));
+  const postureForHold = dailyPosture(facts);
+  pool = pool.filter(ex => {
+    if (holdConflict(ex.id, ids)) return false;
+    if (!isHold(ex.id)) return true;
+    if (directOnly(ex.id) || (facts.profile.age ?? 0) < 18 || !postureForHold(ex)) return false;
+    if (plan.theme.key !== 'upper' && plan.theme.key !== 'lower') return false;
+    if (ex.category === '코어') {
+      return ![...ids].some(id => isHold(id) && coreProfiles.has(id)) &&
+        coreProfiles.get(target.id)?.role === coreProfiles.get(ex.id)?.role;
+    }
+    return plan.minutes >= 60 && plan.goal === '근력 향상' &&
+      ![...ids].some(id => isHold(id) && !coreProfiles.has(id)) &&
+      !primaryLift(target) && dailyRole(target.id)?.slot === dailyRole(ex.id)?.slot;
+  });
+  if (plan.sourceKind === 'custom' || plan.customLoadVersion === 1) {
+    const rules = customSupportRules(facts, yesterday);
+    const posture = dailyPosture(facts);
+    pool = pool.filter(ex => supportAvailable(ex, ids, rules) && posture(ex));
+  }
+  const split = (plan.theme.key === 'upper' || plan.theme.key === 'lower') &&
+    (plan.goal === '근력 향상' || plan.goal === '파워 향상');
+  if (!split) {
+    // 보조·회복일에도 나머지 목록에 있는 변형을 권하지 않는다.
+    return pool.filter(ex => ex.category === target.category && isPrehab(ex) === isPrehab(target) &&
+      ex.id !== targetId && !ids.has(ex.id) && !variantTaken(ex.id, ids) &&
+      never.get(ex.id) !== 'never' && (plan.theme.key !== 'recovery' || isRecoveryLight(ex)));
+  }
+  const others = library.filter((x) => ids.has(x.id)).map(dailyExercise);
   const core = others.filter((x) => x.category === '코어');
   const role = movement(target.id).arm;
   const day = dayKindOf(facts);
@@ -211,6 +313,7 @@ export function dailyAlternatives<T extends ThemedExercise>(
     if (ex.category === '코어') return coreAllowed(ex, core, others, plan.focus);
     if (ex.category === '파워') {
       if (plan.goal !== '파워 향상') return false;
+      if (primaryPower(target) && !others.some(primaryPower) && !primaryPower(ex)) return false;
       const typed = { ...ex, equipment: ex.equipment ?? [] };
       const side =
         plan.theme.key === 'lower'

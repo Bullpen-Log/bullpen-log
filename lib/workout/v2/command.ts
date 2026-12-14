@@ -10,6 +10,8 @@ import { contractOfFrozen, type FrozenLoadSource } from '@/lib/workout/load/froz
 import { forSummary, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { normalizeSetLoad, type NormalizeRequest } from '@/lib/workout/load/recorded';
 import { readSnapshot, snapshotOf, type LoadSnapshot } from '@/lib/workout/load/snapshot';
+import { readPlanVolume } from '@/lib/report/volume';
+import { splitSwapSets } from '@/lib/workout/swap';
 import { recommendedOf } from '@/lib/workout/target-override';
 import { countObligations, programEffectKey, type SetFact } from '@/lib/workout/v2/obligations';
 import { DURABLE_OUTCOMES, canonicalJson, payloadHash, validOperationId, type OutcomeCode } from '@/lib/workout/v2/operation';
@@ -533,6 +535,7 @@ export type ChangePayload = {
   fromEntryId: string;
   /** 부르는 쪽이 거래 밖에서 라이브러리로 만든 얼린 운동(교체 처방 포함) */
   exercise: FrozenExercise;
+  closedSets?: number;
   libraryRest?: Record<string, number | null>;
 };
 
@@ -551,6 +554,8 @@ export async function changeHandler(ctx: HandlerContext): Promise<HandlerResult>
   }
   const entryId = newEntryId();
   const at = ctx.now.toISOString();
+  const split = p.mode === 'add' && p.closedSets != null;
+  const replaces = split || p.mode === 'replace';
   const n = prescribedSetCount(p.exercise);
   const meta: EntryMeta = {
     exerciseId: p.exercise.id,
@@ -558,7 +563,7 @@ export async function changeHandler(ctx: HandlerContext): Promise<HandlerResult>
     nextKeyNo: n + 1,
     currentRevisionId: null,
     revisionSeq: 0,
-    replacedFrom: p.mode === 'replace' ? p.fromEntryId : null,
+    replacedFrom: replaces ? p.fromEntryId : null,
     createdAt: at,
   };
   const newRaw = { ...(p.exercise as unknown as RawExercise), entryId };
@@ -573,15 +578,39 @@ export async function changeHandler(ctx: HandlerContext): Promise<HandlerResult>
     v2 = {
       ...v2,
       entries: rest,
-      substitutions: [...v2.substitutions, { fromEntryId: p.fromEntryId, toEntryId: entryId }],
       archived: [...v2.archived, { entryId: p.fromEntryId, exerciseId: from.id as string, reason: 'replaced', at, snapshot: from }],
     };
   } else {
     exercises = [...list.slice(0, idx + 1), newRaw, ...list.slice(idx + 1)];
   }
-  const swap: PlanSwap = { from: from.id as string, to: p.exercise.id, kind: p.mode, where: 'session', slot: exOf(from).slot, at };
+  if (replaces) {
+    // 부분 교체도 원래 자리의 남은 의무만 채운다. 원래 자리와 그 세트 열쇠는 보존한다.
+    v2 = { ...v2, substitutions: [...v2.substitutions, { fromEntryId: p.fromEntryId, toEntryId: entryId }] };
+  }
+  if (split) {
+    const sets = await setsOfSession(ctx.tx, ctx.session.id);
+    const count = sets.filter((s) => s.entryId === p.fromEntryId || (s.entryId == null && s.exerciseId === from.id)).length;
+    if (!Number.isInteger(p.closedSets) || p.closedSets! < Math.max(1, count)) {
+      return { code: 'CONFLICT', conflict: 'HAS_SETS', error: '기록이 바뀌었어요. 다시 열어 주세요.' };
+    }
+    exercises[idx] = { ...splitSwapSets(exOf(from), p.closedSets!), entryId: p.fromEntryId } as unknown as RawExercise;
+  }
+  const swap: PlanSwap = { from: from.id as string, to: p.exercise.id, kind: split ? 'replace' : p.mode, where: 'session', slot: exOf(from).slot, at };
   let plan = withSwaps({ ...ctx.plan, exercises } as RawPlan & { swaps?: PlanSwap[] }, [swap]) as RawPlan;
-  const w = await writeRevision({ ...ctx, plan }, v2, entryId, null, null, p.mode === 'replace' ? 'swap' : 'add', restOf(p.exercise, p.libraryRest), plan);
+  const volume = readPlanVolume(plan.volume);
+  if (replaces && volume && volume.exerciseId === from.id) {
+    plan.volume = { ...volume, exerciseId: p.exercise.id };
+  }
+  if (split) {
+    const previous = (await currentSnapshot(ctx.tx, v2.entries[p.fromEntryId]))?.override ?? null;
+    const kept = previous && { ...previous };
+    if (kept) delete kept.sets;
+    const closed = await writeRevision({ ...ctx, plan }, v2, p.fromEntryId,
+      kept && Object.keys(kept).length ? kept : null, previous, 'swap', restOf(exOf(from), p.libraryRest), plan);
+    plan = closed.plan;
+    v2 = closed.v2;
+  }
+  const w = await writeRevision({ ...ctx, plan }, v2, entryId, null, null, replaces ? 'swap' : 'add', restOf(p.exercise, p.libraryRest), plan);
   plan = w.plan;
   return { code: 'APPLIED', result: { entryId, revisionId: w.revisionId }, write: { plan } };
 }

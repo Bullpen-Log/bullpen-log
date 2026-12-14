@@ -1,4 +1,4 @@
-import { isNearMaxOuting, type ReportFacts } from '@/lib/report/facts';
+import { isNearMaxOuting, trainingPainParts, type ReportFacts } from '@/lib/report/facts';
 import { hardOuting } from '@/lib/report/theme';
 import { ADULT_AGE, YOUTH_AGE_THRESHOLD, YOUTH_REST_TABLE_THROUGH_AGE } from '@/lib/report/plan';
 import { outingAnswersOf, outingGuessInputsOf } from '@/lib/engine/outing';
@@ -217,7 +217,7 @@ export function fingerprintOf(facts: ReportFacts): PlanFingerprint {
         }
       : null,
     throwPlanYesterday: answers.yesterday,
-    painRecentParts: sortParts(facts.condition.painRecentParts ?? []),
+    painRecentParts: sortParts(trainingPainParts(facts.condition)),
     painWords: [...facts.condition.painWordsInMemo].sort(),
     rehab: rehab
       ? { area: rehab.area, stage: rehab.stage, throwing: rehab.throwing }

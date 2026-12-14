@@ -1,3 +1,4 @@
+import { heavyPitch, projectCustomPitch } from '@/lib/report/custom-workout';
 import { todayPrefsOf } from '@/lib/report/facts';
 import { dailySource, selectionFacts } from '@/lib/report/daily-intent';
 import { dailyExercise } from '@/lib/report/daily-roles';
@@ -168,7 +169,12 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 예전에는 그렇게 해서, 만든 적도 없는 일정이 늘 떠 있었고 새로고침만 해도
    * 내용이 바뀌었다. 만드는 것은 generateTodayPlan 이 한다.
    */
-  const savedPlan = readDailyPlan(todaySetup?.plan);
+  const doneIds = new Set(doneLogs.map((d) => d.exerciseId));
+  const stored = readDailyPlan(todaySetup?.plan);
+  const savedPlan = stored?.customLoadVersion === 1 && !stored.program
+    ? projectCustomPitch(stored, heavyPitch(gatheredFacts.patterns.hardOutings),
+        new Map(library.map(ex => [ex.id, dailyExercise(ex)])), doneIds)
+    : stored;
   /*
    * 부하 물음에 '그대로'를 골라 만든 일정 — 볼 때도 같은 뜻으로 읽는다(안전 다시 보기 · 운동 중 바꾸기 · 상태 바뀜). 안 그러면 만들 때 남긴
    * 무거운 운동을 화면이 부하 구간으로 다시 빼 버린다(2026-12-07 김민 — 부하로는 강도를 묻기만 한다).
@@ -258,7 +264,6 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    *   직접 더한 것   — 우리가 고른 것이 아니라 본인이 넣은 것이다. 말없이
    *                   빼면 방금 넣은 운동이 사라지는 셈이라, 대신 표시만 한다.
    */
-  const doneIds = new Set(doneLogs.map((d) => d.exerciseId));
   const routine = readArmcareRoutine(armcareToday?.plan);
   const armUse = {
     planned: routine && !routine.off ? routine.items.map(item => item.exerciseId) : [],

@@ -4,7 +4,7 @@ import { appNow } from '@/lib/clock';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { formatPrescription } from '@/lib/exercise-meta';
-import { exercisesByIds, visibleExercises } from '@/lib/library-cache';
+import { exercisesByIds, allExercises } from '@/lib/library-cache';
 import { loadRehabExerciseIds } from '@/lib/armcare/rehab-store';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { armcareCovered } from '@/lib/report/arm-overlap';
@@ -225,7 +225,8 @@ export async function trainingDay(
    */
   const rehabIdsP = Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { ownedEquipment: true } }),
-    visibleExercises(),
+    // 과거 재활 체크 분류에만 촬영 대기 중인 기존 ID도 사용한다. 새 일정 후보는 visibleExercises에 한정한다.
+    allExercises().then(rows => rows.filter(ex => ex.hiddenAt == null)),
   ]).then(([owner, library]) => loadRehabExerciseIds(userId, library, owner?.ownedEquipment ?? []));
 
   const [allLogs, note, setup, session, rehabIds, armcare] = await Promise.all([
@@ -278,8 +279,12 @@ export async function trainingDay(
       select: { plan: true },
     }),
   ]);
+  // 같은 동작을 그날 일반 훈련에도 넣었다면 완료 이력을 재활 체크로 숨기지 않는다.
+  const frozen = readFrozenPlan(session?.plan);
+  const planned = readPlanExerciseIds(setup?.plan);
+  const trainingIds = new Set([...planned, ...(frozen?.exercises.map(ex => ex.id) ?? [])]);
   const logs = allLogs.filter(
-    (l) => l.exercise.category !== '암케어' && !rehabIds.has(l.exerciseId)
+    l => l.exercise.category !== '암케어' && (!rehabIds.has(l.exerciseId) || trainingIds.has(l.exerciseId))
   );
 
   const doneIds = new Set(logs.map((l) => l.exerciseId));
@@ -292,7 +297,6 @@ export async function trainingDay(
    * 그날 근력 프로그램 판(2판 P6 검토, 2026-10-13). 프로그램 날의 처방(5×5 · % 무게)은 일정이 아니라 판에 얼어 있다 — 일정의 목표가 없어
    * planPrescription 이 라이브러리 기본 처방('3세트 × 8회')을 내면 그날 한 것과 다른 계획이 보였다. 판에 그 운동이 있으면 판의 처방 줄을 쓴다.
    */
-  const frozen = readFrozenPlan(session?.plan);
   const programRx = frozen?.program
     ? new Map(frozen.exercises.map((e) => [e.id, e.prescription]))
     : null;
@@ -320,14 +324,14 @@ export async function trainingDay(
   const covered = armcareCovered({
     routineIds: routine && !routine.off ? routine.items.map((it) => it.exerciseId) : [],
     doneIds: allLogs.map((l) => l.exerciseId),
-    planIds: readPlanExerciseIds(setup?.plan),
+    planIds: planned,
     program: dayPlan?.program != null,
   });
   /* 직접 더한 운동은 가리지 않는다 — 트레이닝 화면(today-data.ts)과 같은 규칙 */
   const manualIds = new Set((dayPlan?.picks ?? []).filter((p) => p.manual).map((p) => p.exerciseId));
   const plannedIds = rested
     ? []
-    : readPlanExerciseIds(setup?.plan).filter((id) => !doneIds.has(id) && (manualIds.has(id) || !covered(id)));
+    : planned.filter((id) => !doneIds.has(id) && (manualIds.has(id) || !covered(id)));
   /* 이미 들고 있는 목록에서 고른다 — 몇 개 찾자고 DB 를 한 번 더 묻지 않는다 */
   const missed = await exercisesByIds(plannedIds);
   /* EX-LOAD01 — 그날 요약의 kg 은 읽기 관문의 보일 무게만(그날 판의 계약 · 장비로). 맨몸 운동의 옛 kg · 확인 전 kg 은 보이지 않는다 */

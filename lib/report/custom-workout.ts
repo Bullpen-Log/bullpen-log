@@ -1,5 +1,5 @@
 import type { DailyPlan } from '@/lib/report/daily-plan';
-import { isHardOuting, type HardOuting, type ReportFacts } from '@/lib/report/facts';
+import type { ReportFacts } from '@/lib/report/facts';
 import { dailyRole, overheadPress } from '@/lib/report/daily-roles';
 import { dailyAlternatives, type ArmUse } from '@/lib/report/daily-selection';
 import { fatigueGroups } from '@/lib/report/fatigue-groups';
@@ -12,42 +12,7 @@ import { intensityLevel } from '@/lib/exercise-meta';
 
 // 내부 정책의 초기 비교점. 의학적 임계치가 아니다.
 export const LOCAL_CUT = 30;
-export const PITCH_CUT = 5400;
-// 기존 일일 부하와 강한 날 조건을 유지하고, 서로 다른 날의 짧은 고강도 세션을 합친다.
-export const THREE_DAY_NEAR_MAX_PITCHES = 60;
-export function heavyPitch(days: readonly HardOuting[] = [], cut = PITCH_CUT) {
-  const strong = new Set<number>();
-  // 날짜 합계만 받는다. 같은 날 요약이 겹쳐도 강한 공을 두 번 세지 않는다.
-  const nearByDay = new Map<number, number>();
-  for (const day of days) {
-    if (
-      !Number.isInteger(day.daysAgo) ||
-      day.daysAgo < 0 ||
-      day.daysAgo > 2 ||
-      !Number.isInteger(day.pitches) ||
-      day.pitches <= 0
-    )
-      continue;
-    // 강도 없는 과거 요약은 높은 강도로 추측하지 않는다.
-    if (day.load == null || !Number.isFinite(day.load) || day.load <= 0) continue;
-    if (day.daysAgo <= 1 && day.load >= cut) return true;
-    if (isHardOuting(day)) strong.add(day.daysAgo);
-    const near = day.nearMaxPitches ?? 0;
-    if (
-      Number.isInteger(near) &&
-      near > 0 &&
-      near <= day.pitches &&
-      near * 85 <= day.load
-    )
-      nearByDay.set(day.daysAgo, Math.max(nearByDay.get(day.daysAgo) ?? 0, near));
-  }
-  return (
-    strong.size >= 2 ||
-    (nearByDay.size >= 2 &&
-      [...nearByDay.values()].reduce((sum, n) => sum + n, 0) >=
-        THREE_DAY_NEAR_MAX_PITCHES)
-  );
-}
+export { heavyPitch, PITCH_CUT, THREE_DAY_NEAR_MAX_PITCHES } from '@/lib/report/pitch-workload';
 
 export type WorkoutSignals = { evidence: RecoveryEvidence; highPitch: boolean };
 export function measuredMinutes(
@@ -231,32 +196,64 @@ export function finishCustom(
       input.evidence.week
     );
   }
-  // 투구 이력은 이 마지막 단계에만 들어온다. 시간 채우기·대체·재추첨은 금지한다.
-  if (input.highPitch) {
-    plan.omitOverhead = true;
-    const removed = plan.picks.filter((p) => overheadPress(p.exerciseId));
-    if (removed.length) {
-      plan.picks = plan.picks.filter((p) => !overheadPress(p.exerciseId));
-      if (plan.volume?.exerciseId && overheadPress(plan.volume.exerciseId))
-        delete plan.volume;
-      plan.notes.unshift('최근 투구량을 고려해 머리 위로 미는 운동만 뺐어요.');
-      if (
-        removed.some((p) => p.slot === 'main') &&
-        !plan.picks.some((p) => p.slot === 'main')
-      ) {
-        plan.unavailable =
-          '머리 위로 미는 운동을 제외하니 가능한 본운동이 없어요. 장비나 부위를 바꿔 주세요.';
-        return plan;
-      }
+  removePins(plan);
+  plan.estimatedMinutes = measuredMinutes(plan, byId);
+  return projectCustomPitch(plan, input.highPitch, byId);
+}
+
+export const PITCH_NOTE = '최근 투구량을 고려해 머리 위로 미는 운동만 뺐어요.';
+const OLD_REASON = '최근 투구 부하가 높아 머리 위로 미는 운동은 제외했어요.';
+
+// 다시 뽑거나 시간을 채우지 않는다. 저장된 일정과 이미 시작한 세션은 건드리지 않는다.
+export function projectCustomPitch(
+  source: DailyPlan, high: boolean, byId: ReadonlyMap<string, ThemedExercise>,
+  done: ReadonlySet<string> = new Set()
+): DailyPlan {
+  if (source.program || source.programFallback || source.customLoadVersion !== 1 ||
+      (source.sourceKind && source.sourceKind !== 'custom')) return source;
+  if (!high && !source.omitOverhead && !source.pitchBackup) return source;
+
+  const plan = { ...source, notes: (source.notes ?? []).filter((n) => n !== PITCH_NOTE) };
+  delete plan.omitOverhead;
+  const backup = source.pitchBackup;
+  delete plan.pitchBackup;
+  if (backup && Array.isArray(backup.picks)) {
+    const visible = backup.picks.filter((p) => !overheadPress(p.exerciseId) || p.manual);
+    // 자동 제외 이후 다른 운동을 교체·추가·삭제했다면 그 선택을 되돌리지 않는다.
+    if (visible.length === plan.picks.length && visible.every((p, i) =>
+      p.exerciseId === plan.picks[i].exerciseId && p.slot === plan.picks[i].slot && !!p.manual === !!plan.picks[i].manual
+    ) && backup.picks.every((p) => byId.has(p.exerciseId))) {
+      plan.picks = backup.picks;
+      if (backup.volume && !plan.volume) plan.volume = backup.volume;
+      if (backup.pinned) plan.pinned = backup.pinned;
     }
   }
-  removePins(plan);
-  if (
-    plan.volume !== original.volume ||
-    plan.picks.length !== original.picks.length ||
-    plan.picks.some((p, i) => p !== original.picks[i])
-  ) {
-    plan.estimatedMinutes = measuredMinutes(plan, byId);
+  if (plan.auto?.reason) {
+    const reason = plan.auto.reason.replace(OLD_REASON, '').replace(PITCH_NOTE, '').trim();
+    plan.auto = { ...plan.auto, reason: reason || plan.theme.reason };
   }
+  if (high) {
+    plan.omitOverhead = true;
+    const keep = plan.picks.filter((p) => p.manual || done.has(p.exerciseId) || !overheadPress(p.exerciseId));
+    if (keep.length !== plan.picks.length) {
+      plan.pitchBackup = { picks: plan.picks, ...(plan.pinned && { pinned: plan.pinned }) };
+      plan.picks = keep;
+      if (plan.volume?.exerciseId && overheadPress(plan.volume.exerciseId) &&
+          !keep.some(p => p.exerciseId === plan.volume?.exerciseId)) {
+        plan.pitchBackup.volume = plan.volume;
+        delete plan.volume;
+      }
+      removePins(plan);
+      if (!keep.some((p) => p.slot === 'main')) {
+        plan.unavailable = '머리 위로 미는 운동을 제외하니 가능한 본운동이 없어요. 장비나 부위를 바꿔 주세요.';
+        plan.picks = keep.filter(p => p.manual || done.has(p.exerciseId));
+      }
+    }
+    if (plan.pitchBackup || (!backup && source.omitOverhead && source.notes?.includes(PITCH_NOTE))) {
+      plan.notes.unshift(PITCH_NOTE);
+      if (plan.auto) plan.auto = { ...plan.auto, reason: [PITCH_NOTE, plan.auto.reason].filter(Boolean).join(' ') };
+    }
+  }
+  if (source.picks !== plan.picks) plan.estimatedMinutes = measuredMinutes(plan, byId);
   return plan;
 }

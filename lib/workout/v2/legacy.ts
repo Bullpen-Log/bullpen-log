@@ -178,11 +178,11 @@ export async function legacyTarget(
 }
 
 /** 옛 교체 · 더하기 → plan.change. 얼린 운동(교체 처방 · 무게)은 부르는 쪽이 지금과 같은 길로 만든 것을 넘긴다 */
-export async function legacyChange(userId: string, sessionId: string, mode: 'replace' | 'add', fromExerciseId: string, exercise: FrozenExercise): Promise<CommandOutcome> {
+export async function legacyChange(userId: string, sessionId: string, mode: 'replace' | 'add', fromExerciseId: string, exercise: FrozenExercise, closedSets?: number): Promise<CommandOutcome> {
   const plan = await planOf(sessionId, userId);
   const fromEntryId = plan ? entryIdOfExercise(plan, fromExerciseId) : null;
   if (!plan || !fromEntryId) return { code: 'NOT_FOUND', error: '오늘 목록에 없는 운동이에요.' };
-  return runOwn(userId, 'plan.change', sessionId, { mode, fromEntryId, exercise, libraryRest: await libraryRestOf([exercise.id]) });
+  return runOwn(userId, 'plan.change', sessionId, { mode, fromEntryId, exercise, ...(closedSets != null ? { closedSets } : {}), libraryRest: await libraryRestOf([exercise.id, fromExerciseId]) });
 }
 
 export function legacyAbandon(userId: string, sessionId: string): Promise<CommandOutcome> {

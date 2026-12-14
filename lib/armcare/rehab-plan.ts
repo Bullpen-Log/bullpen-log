@@ -93,6 +93,23 @@ export type RehabLibraryExercise = {
   targetMuscles: string[];
 };
 
+// 과거 기록만 해석한다. 기존 영상의 고정 ID를 따라가며, 현재 이름이 같은 다른 영상은 고르지 않는다.
+// 흉추 모빌리티 시리즈 → 흉추 3방향 모빌리티는 과거 목록 01 #14와 lib/shoot/refs.json의 동일 영상이다.
+const legacyVideoIds = new Map([
+  ['톨닐링 메디신볼 체스트 패스', 'cde9adcf-0e92-4930-b6ae-f5da3fe602ba'],
+  ['톨닐링 메디신볼 오버헤드 스로우', '89b14e01-8ca7-4b08-a79b-bc043d6ff140'],
+  ['흉추 3방향 모빌리티', 'b4cc6903-d731-4fb3-92a5-bc33eea1bb15'],
+]);
+
+export function legacyExerciseIndex<T extends { id: string; title: string }>(library: readonly T[]) {
+  const byTitle = new Map(library.map(ex => [ex.title, ex]));
+  for (const [name, id] of legacyVideoIds) {
+    const original = library.find(ex => ex.id === id);
+    if (original) byTitle.set(name, original);
+  }
+  return byTitle;
+}
+
 /** 기존 회원의 운동 이력을 분류하기 위한 ID 집합. */
 export function legacyExerciseIds({ area, condition, stage, lowered, library, ownedEquipment }: {
   area: ArmcareAreaKey;
@@ -103,13 +120,13 @@ export function legacyExerciseIds({ area, condition, stage, lowered, library, ow
   ownedEquipment: readonly string[];
 }): string[] {
   const effective = (lowered ? Math.max(1, stage - 1) : stage) as RehabStage;
-  const byTitle = new Map(library.map((ex) => [ex.title, ex]));
+  const byTitle = legacyExerciseIndex(library);
   const owned = new Set(ownedEquipment);
   const doable = (ex: RehabLibraryExercise) =>
     ownedEquipment.length === 0 || canDo(ex, owned);
 
   const moves = legacyNames(area, condition, effective);
-  const planned = new Set(moves);
+  const planned = new Set(moves.map(name => byTitle.get(name)?.id));
   const taken = new Set<string>();
   for (const name of moves) {
     const ex = byTitle.get(name);
@@ -122,7 +139,7 @@ export function legacyExerciseIds({ area, condition, stage, lowered, library, ow
     if ((ONE_ARM_PLYO as readonly string[]).includes(name)) {
       sub = TWO_HAND_MEDBALL.map((name) => byTitle.get(name)).find(
         (alt): alt is RehabLibraryExercise =>
-          alt != null && !taken.has(alt.id) && !planned.has(alt.title) && doable(alt)
+          alt != null && !taken.has(alt.id) && !planned.has(alt.id) && doable(alt)
       );
     } else {
       const muscle = ex.targetMuscles[0];
@@ -134,7 +151,7 @@ export function legacyExerciseIds({ area, condition, stage, lowered, library, ow
                 alt.category === ARMCARE_CATEGORY &&
                 alt.id !== ex.id &&
                 !taken.has(alt.id) &&
-                !planned.has(alt.title) &&
+                !planned.has(alt.id) &&
                 alt.targetMuscles[0] === muscle &&
                 intensityLevel(alt.intensity) <= level &&
                 doable(alt)

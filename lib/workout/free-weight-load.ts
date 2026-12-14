@@ -10,8 +10,10 @@ import {
   type FreeLast,
 } from '@/lib/workout/free-weight';
 
-/** 지난 기록을 이만큼 앞까지 본다 — 그보다 오래된 무게는 기준이 못 된다(exercise-recent.ts 와 같은 값) */
-const WINDOW_DAYS = 180;
+import { LONG_BREAK_DAYS } from '@/lib/program/next-weight';
+
+/** 두 완수일과 오늘 사이의 두 구간만 필요하다. */
+const WINDOW_DAYS = 2 * LONG_BREAK_DAYS;
 
 /** '몇 개 더?'를 묻는 자유 운동 — 무게를 올려 가는 근력 본운동만(암케어 · 코어 · 파워는 안 묻는다) */
 const ASK_RESERVE_CATEGORIES: readonly string[] = ['하체 스트렝스', '상체 스트렝스'];
@@ -46,7 +48,7 @@ export async function withFreeWeights(
   );
   if (wanted.length === 0) return [...exercises];
 
-  const recent = await recentDays(
+  const { recent, trainingDays } = await recentDays(
     userId,
     wanted.map((e) => e.id),
     todayKey
@@ -63,13 +65,21 @@ export async function withFreeWeights(
       last: days[0] ?? null,
       prev: days[1] ?? null,
       todayKey,
+      trainingDays,
+      repProgression: isLift(e),
       hold: opts.hold === true && (!opts.holdOnly || opts.holdOnly === e.id),
       cautious: opts.cautious === true,
       holdProgress: opts.holdProgress,
     });
+    const adjusted = s?.reps == null ? e : {
+      ...e,
+      progressionBaseReps: e.plannedReps,
+      plannedReps: s.reps,
+      prescription: e.prescription?.replace(/\d+회/, `${s.reps}회`) ?? null,
+    };
     const cautioned = opts.cautious
-      ? { ...e, prescription: cautiousPrescription(e.prescription) }
-      : e;
+      ? { ...adjusted, prescription: cautiousPrescription(adjusted.prescription) }
+      : adjusted;
     /* 근력 본운동은 마지막 세트 뒤에 '몇 개 더?'를 묻는다(2026-11-23) — 다음번 무게 올림을 앞당긴다(free-weight.ts ③) */
     const shown = isLift(e)
       ? { ...cautioned, askReserve: true as const }
@@ -91,22 +101,26 @@ async function recentDays(
   userId: string,
   exerciseIds: string[],
   todayKey: string
-): Promise<Map<string, FreeLast[]>> {
+): Promise<{ recent: Map<string, FreeLast[]>; trainingDays: string[] }> {
   const midnight = new Date(`${todayKey}T00:00:00.000Z`);
   const from = new Date(midnight);
   from.setUTCDate(from.getUTCDate() - WINDOW_DAYS);
+  // 훈련일은 모든 기록에서, 실제 중량과 세트는 요청한 종목에서만 읽는다.
   const pairs = await prisma.userExerciseSet.groupBy({
     by: ['exerciseId', 'date', 'sessionId'],
     where: {
       userId,
-      exerciseId: { in: exerciseIds },
       date: { gte: from, lt: midnight },
+      OR: [{ reps: { gt: 0 } }, { holdSeconds: { gt: 0 } }],
     },
   });
 
   /* 운동마다 최근 날부터 둘 — 세션은 사람 · 날마다 하나라 날과 세션이 짝이다(같은 날이 두 번 오면 앞의 것만) */
+  const trainingDays = [...new Set(pairs.map((p) => toDateKey(p.date)))];
+  const wanted = new Set(exerciseIds);
   const chosen = new Map<string, { date: Date; sessionId: string }[]>();
   for (const p of [...pairs].sort((a, b) => b.date.getTime() - a.date.getTime())) {
+    if (!wanted.has(p.exerciseId)) continue;
     const list = chosen.get(p.exerciseId) ?? [];
     if (
       list.length >= FREE_WEIGHT_DAYS ||
@@ -117,7 +131,7 @@ async function recentDays(
     list.push({ date: p.date, sessionId: p.sessionId });
     chosen.set(p.exerciseId, list);
   }
-  if (chosen.size === 0) return new Map();
+  if (chosen.size === 0) return { recent: new Map(), trainingDays };
 
   const picked = [...chosen.entries()].flatMap(([exerciseId, list]) =>
     list.map((x) => ({ exerciseId, sessionId: x.sessionId }))
@@ -150,9 +164,12 @@ async function recentDays(
     out.set(
       exerciseId,
       list.map(({ date, sessionId }) => {
-        const planned = plans
+        const recorded = plans
           .get(sessionId)
           ?.exercises.find((x) => x.id === exerciseId);
+        const planned = recorded?.progressionSets
+          ? { ...recorded, plannedSets: recorded.progressionSets }
+          : recorded;
         const mine = rows.filter((r) => r.exerciseId === exerciseId && r.sessionId === sessionId);
         const sets = mine.map((r) => ({ weightKg: kgOf(r), reps: r.reps }));
         const last = sets.at(-1);
@@ -165,9 +182,10 @@ async function recentDays(
           rir: atTop ? mine.at(-1)?.rir ?? null : null,
           plannedReps: planned?.plannedReps ?? null,
           plannedSets: planned?.plannedSets ?? null,
+          progressionBaseReps: planned?.suggestedKg === top ? planned.progressionBaseReps : null,
         };
       })
     );
   }
-  return out;
+  return { recent: out, trainingDays };
 }

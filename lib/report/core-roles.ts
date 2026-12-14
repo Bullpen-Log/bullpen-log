@@ -1,3 +1,4 @@
+import { HOLD } from '@/lib/report/isometric';
 /** 일일 운동의 코어 조합. 근력 운동의 movementPattern 및 중량 비교 기준과 분리한다. */
 type CoreRole =
   '항신전' | '항회전' | '항측굴' | '회전' | '대각선' | '굴곡' | '측굴' | '복합 안정화';
@@ -10,6 +11,9 @@ type Profile = {
 };
 // prettier-ignore
 export const coreProfiles = new Map<string, Profile>([
+  [HOLD.pallof, { role: '항회전', family: '팔로프' }],
+  [HOLD.side, { role: '항측굴', family: '사이드 플랭크', support: true }],
+  [HOLD.suitcase, { role: '항측굴', family: '한 손 운반', armLoad: true }],
   ['402d7bab-a25f-40cf-be66-46999ea41b9f', { role: '항신전', family: '데드버그' }], // 데드버그
   ['8f82104d-90d5-4c29-bb1d-8b4cfaf286f3', { role: '항신전', family: '데드버그' }], // 짐볼 데드버그
   ['8644c10e-25d6-4fdb-9a33-823cb2156da9', { role: '항신전', family: '할로우 홀드' }], // 할로우 바디 홀드

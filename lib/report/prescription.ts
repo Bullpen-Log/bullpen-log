@@ -24,6 +24,7 @@ import {
   belowUsualCondition,
   isHardOuting,
   todayPrefsOf,
+  trainingPainParts,
   type ReportFacts,
 } from '@/lib/report/facts';
 import type { PitchPlan } from '@/lib/report/plan';
@@ -125,10 +126,10 @@ export function painPartsToday(facts: ReportFacts): CheckinPartKey[] {
   return CHECKIN_PARTS.filter((p) => today[p.key] === '통증').map((p) => p.key);
 }
 
-/** 최근 7일에 아팠는데 오늘은 통증이라고 하지 않은 부위 */
+/** 아직 정상으로 확인하지 않은 부위. 오늘 통증은 별도의 제외 규칙을 적용한다. */
 export function painEasingParts(facts: ReportFacts): CheckinPartKey[] {
   const today = painPartsToday(facts);
-  return (facts.condition.painRecentParts ?? []).filter((key) => !today.includes(key));
+  return trainingPainParts(facts.condition).filter((key) => !today.includes(key));
 }
 
 /**
@@ -142,7 +143,9 @@ export function rehabEasingParts(facts: ReportFacts): CheckinPartKey[] {
 
 /** 최근에 아팠는데 오늘 체크인이 없어, 지금 아픈지 모르는가 */
 export function painStateUnknown(facts: ReportFacts): boolean {
-  return facts.condition.painRecently && facts.condition.today == null;
+  const c = facts.condition;
+  // 부위 이력이 없는 예전 기록에는 기존 확인 절차를 유지한다.
+  return c.today == null && c.painRecently && (!c.painRecentParts?.length || trainingPainParts(c).length > 0);
 }
 
 /**
@@ -549,7 +552,7 @@ export function selectCandidates<T extends ExerciseLike>({
   }
 
   /*
-   * 4-3) 최근 7일에 아팠지만 오늘은 통증이라고 하지 않은 부위 — 그 부위의 무거운 운동만 뺀다(뻐근과 같은 방식).
+   * 4-3) 최근 7일 통증 후 정상으로 확인되지 않은 부위 — 그 부위의 무거운 운동만 뺀다(뻐근과 같은 방식).
    *
    * 예전에는 지난 통증 하나로 몸 전체를 회복 수준까지만 남겼다(2026-10-03 사용자 결정으로 그 부위만).
    * 오늘 뻐근이라고 한 부위는 바로 아래 5) 가 같은 일을 하므로 건너뛴다.

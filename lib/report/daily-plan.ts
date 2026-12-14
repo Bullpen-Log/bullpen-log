@@ -1,8 +1,9 @@
 import type { GoalFocusKey } from '@/lib/report/personalize';
 import { finishCustom, type WorkoutSignals } from '@/lib/report/custom-workout';
 import type { DailySource } from '@/lib/report/daily-intent';
+import { isHold, directOnly } from '@/lib/report/isometric';
 import { dailyExercise } from '@/lib/report/daily-roles';
-import { armOptions, dailyEligibility, availabilityNotice, missingDirection, type ArmUse } from '@/lib/report/daily-selection';
+import { armOptions, customSupportRules, dailyEligibility, availabilityNotice, primaryPower, missingDirection, type ArmUse } from '@/lib/report/daily-selection';
 import { HIGH_ARM_FATIGUE } from '@/lib/checkin';
 import { missedCore, type CoreDose } from '@/lib/report/core-roles';
 import { weeklyPenalty } from '@/lib/report/weekly-balance';
@@ -50,7 +51,7 @@ import {
 } from '@/lib/report/theme';
 import { dayKindOf, shortenPitchesOf, shortenedMinutes } from '@/lib/engine/microcycle';
 import { buildDayState, type DayState } from '@/lib/engine/day-state';
-import { isArmPlyo, isHeavyLower } from '@/lib/engine/exercise-class';
+import { isArmPlyo, isHeavyLower, isLowerPower, isUpperPower, type ClassifiableExercise } from '@/lib/engine/exercise-class';
 import {
   programDayText,
   programOwnsDaily,
@@ -67,6 +68,7 @@ import {
   programNextOf,
   scoreContextOf,
   scoreOf,
+  SWAPPED_MIN,
   type ExerciseScore,
   type PlanReason,
   type ScoreContext,
@@ -76,7 +78,7 @@ import {
 } from '@/lib/report/score';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { todayPrefsOf, type ReportFacts } from '@/lib/report/facts';
-import { pinsFor } from '@/lib/report/pin';
+import { pinLineOf, pinsFor } from '@/lib/report/pin';
 import type { PitchPlan } from '@/lib/report/plan';
 import type { AutoCaution, AutoRecord } from '@/lib/report/auto-setup';
 import type { PlanSwap } from '@/lib/report/plan-swaps';
@@ -105,6 +107,8 @@ export type DailyPlan = {
   sourceFocus?: GoalFocusKey | null;
   customLoadVersion?: 1;
   omitOverhead?: true;
+  /** 생성 당시 투구량 때문에 가린 운동. 목록을 직접 고친 뒤에는 복원하지 않는다. */
+  pitchBackup?: Pick<DailyPlan, 'picks' | 'volume' | 'pinned'>;
   /** 모양이 바뀌면 올린다. 옛 기록은 못 읽는 것으로 보고 다시 만들게 한다. */
   version: 1;
   /** 목표를 만들 수 없는 경우 저장 전에 사용자에게 사유를 돌려준다. */
@@ -365,16 +369,15 @@ export function planBudgetOf(a: Pick<Arbitration, 'lower' | 'daily'>): PlanBudge
 }
 
 /**
- * 근력 프로그램이 없는 사람의 예산 — 팔 예산만(2판 P6 검토, 2026-10-13). 중재 머리 주석은 '등판 보호 층은 그래도 하기로 안 풀린다'고 하는데,
- * 예산을 프로그램이 있는 사람에게만 넘겨서 프로그램이 없는 선수가 오늘 등판 · 오늘 경기 기록 · 오늘 세게 던진 날에 '그래도 하기'로 근력 날을
- * 만들면 메디신볼 같은 팔 플라이오가 후보에 남았다. 팔을 다 쓴 날만 팔 플라이오를 빼고 상체로 날을 바꾸지 않는다(중재 daily 와 같은 칸 —
- * upperBlockedBy 'armSpent' · armPlyo 거짓). 하체 예산은 없다(프로그램과 겹칠 일이 없다 — 매일 일정끼리는 번갈아 규칙). 팔을 안 쓴 날은
- * 넘기지 않은 것과 글자까지 같은 일정이 된다(heavyLower 참 · 막는 칸 없음).
+ * 근력 프로그램이 없는 날에도 어제 하체를 했다면 무거운 하체를 하루 쉰다.
  */
-export function armOnlyBudgetOf(arm: Pick<ArmBudget, 'spent'>): PlanBudgetInput {
+export function armOnlyBudgetOf(
+  arm: Pick<ArmBudget, 'spent'>,
+  lower?: Pick<Arbitration['lower'], 'dailyHeavyLower' | 'text'>
+): PlanBudgetInput {
   return {
-    heavyLower: true,
-    lowerText: null,
+    heavyLower: lower?.dailyHeavyLower ?? true,
+    lowerText: lower?.text ?? null,
     upperBlockedBy: arm.spent ? 'armSpent' : null,
     armPlyo: !arm.spent,
   };
@@ -466,6 +469,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    * 그러면 설정이 같은 두 사람이 같은 날 같은 목록을 받으니, 시험 · 도구 밖에서는 꼭 넣는다.
    */
   rotationSeed?: string;
+  customHistory?: Pick<StrengthHistory, 'source' | 'yesterdayIds'>;
   lastLowerKey: string | null;
   lastUpperKey: string | null;
   /** 몸 상태 경고를 보고도 고른 대로 받겠다고 했는가 */
@@ -524,6 +528,8 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    * 안 주면(null) 예전과 글자까지 같다.
    */
   budget?: PlanBudgetInput | null;
+  /** 장비 하나를 더 쓸 때의 비교 생성은 다시 비교하지 않는다. */
+  checkingEquipment?: boolean;
 }): BuildResult {
   const {
     sourceKind,
@@ -623,10 +629,12 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
             !(dropNever && neverIds.has(ex.id))
         )
       : picked.candidates;
-  const pool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available));
+  const safePool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available));
+  // 버티기 유무가 테마, 고정 운동, 주 운동이 가능한 날의 판정을 바꾸지 않는다.
+  const pool = safePool.filter(ex => !isHold(ex.id));
   const budgetExcluded: { rule: string; count: number }[] = [];
-  if (pool.length < budgetPool.length) {
-    budgetExcluded.push({rule:'필수 장비·지지 자세·기술 난도', count:budgetPool.length-pool.length});
+  if (safePool.length < budgetPool.length) {
+    budgetExcluded.push({rule:'필수 장비·지지 자세·기술 난도', count:budgetPool.length-safePool.length});
   }
   if (dropLower) {
     const count = picked.candidates.filter(isHeavyLower).length;
@@ -657,6 +665,8 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
     lastLowerKey,
     lastUpperKey,
     preferredWorkout,
+    custom: sourceKind == null ? undefined : sourceKind === 'custom',
+    historySource: input.customHistory?.source,
     override,
     focus: chosenFocus,
   });
@@ -787,6 +797,8 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
           usable: leveled.pool,
           pool,
           skipIds: orderRecentIds,
+          swappedOut: score?.swappedOut,
+          lessIds: score?.lessIds,
           age: facts.profile.age,
           level: user.trainingLevel,
         })
@@ -808,8 +820,13 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   // 회복도와 별도인 7일 편중은 맞춤 근력 후보의 같은 우선순위 안에서만 쓴다.
   const week = sourceKind === 'custom' && goal.name === '근력 향상' && !programToday &&
     !facts.condition.painToday && !facts.condition.rehab ? workoutSignals?.evidence.week : undefined;
+  const repeated = new Set([...score?.swappedOut ?? []].filter(([, n]) => n >= SWAPPED_MIN).map(([id]) => id));
+  const prescribe = (ex: T) => planPrescription(ex, { goal: goal.name });
   const themed = pickForTheme({
+    preference: repeated.size ? { repeated, less: score?.lessIds, today: swappedToday } : undefined,
     coreDose,
+    customSupport: sourceKind === 'custom' && !programToday
+      ? customSupportRules(facts, input.customHistory?.yesterdayIds) : undefined,
     arms: armOptions(facts, armUse, dropArm || dk.shorten || plan.halted ||
       (dk.rule !== 'none' && dk.rule !== 'outingFar') ||
       easedJointsOf(facts, caution).some(x => ['shoulder','elbow','wrist'].includes(x.key))),
@@ -818,7 +835,12 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
      * 양 조절(volume)은 여기 일부러 안 넘긴다 — 고르는 목록은 줄이지 않은 날과 같아야 한다. 줄인 세트만큼 남는 시간을
      * 시간 채우기가 다른 운동으로 메우면 양을 줄인 뜻이 사라진다(줄인 날의 시간은 고른 뒤에 다시 센다 — 2판 P5).
      */
-    candidates: pool.map((ex) => planPrescription(ex, { goal: goal.name })),
+    candidates: pool.map(prescribe),
+    // 성인용 시작량. 명시적으로 선택한 운동이나 프로그램은 변경하지 않는다.
+    holds: programToday || (facts.profile.age ?? 0) < 18 ? [] : safePool.filter(ex =>
+      isHold(ex.id) && !directOnly(ex.id) && !swappedToday.has(ex.id) &&
+      !repeated.has(ex.id) && !score?.lessIds?.has(ex.id)
+    ).map(prescribe),
     theme: theme.key,
     minutes,
     // 만드는 시점에는 아직 아무것도 안 했다.
@@ -859,7 +881,10 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   const missing = missingDirection(main,theme.key,goal.name,focus);
   const shortMain = (theme.key === 'upper' || theme.key === 'lower') &&
     goal.name === '근력 향상' && themed.estimatedMinutes < minutes * 0.75;
-  const partialReason = unavailable ? undefined : missing
+  const drillsOnly = goal.name === '파워 향상' && main.some(ex => ex.category === '파워') && !main.some(primaryPower);
+  const partialReason = unavailable ? undefined : drillsOnly
+    ? '지금 조건에선 파워 준비 동작만 할 수 있어요. 장비나 운동 부위를 바꿔 보세요.'
+    : missing
     ? `지금 조건에서 ${missing} 운동을 넣지 못했어요. 가능한 운동만 진행하거나 장비를 추가해 보세요.`
     : shortMain ? '가능한 운동만 담아 시간이 짧아졌어요. 그대로 진행하거나 장비를 추가해 보세요.' : undefined;
   if (unavailable) {
@@ -939,6 +964,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
       : {};
   };
 
+  const actualPins = pins?.ids.flatMap(id => main.find(ex => ex.id === id) ?? []) ?? [];
   const daily: DailyPlan = {
     version: 1,
     ...(unavailable ? { unavailable } : {}),
@@ -980,15 +1006,45 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
     ...(overrodeEffort ? { overrodeEffort: true as const } : {}),
     ...(reasons.length > 0 ? { reasons } : {}),
     /* 실제로 뽑힌 고정 운동만 — 시간이 모자라 못 든 날은 알리지 않는다 */
-    ...(pins && pins.ids.some((id) => pickedIds.has(id))
-      ? { pinned: { ids: pins.ids.filter((id) => pickedIds.has(id)), line: pins.line } }
+    ...(pins && actualPins.length && !unavailable
+      ? { pinned: {
+          ids: actualPins.map(ex => ex.id),
+          line: actualPins.length === pins.ids.length
+            ? pins.line
+            : pinLineOf(theme.key, actualPins.map(ex => ex.title)),
+        } }
       : {}),
     /* 프로그램 날이었는데 그날 프로그램 운동이 다 빠져 매일 일정으로 짰다 — 화면이 이 일정을 일정 카드로 쓴다(DailyPlan.programFallback) */
     ...(programToday ? { programFallback: true as const } : {}),
   };
+  // 파워는 시간만 맞추려고 비슷한 운동을 더 넣지 않는다. 실제로 본운동을 늘릴 수 있는 장비만 제안한다.
+  if (!input.checkingEquipment && !programToday && !daily.unavailable && !drillsOnly &&
+      goal.name === '파워 향상' && (theme.key === 'upper' || theme.key === 'lower') &&
+      estimatedMinutes < minutes * 0.75) {
+    let hint = '';
+    const equipment = theme.key === 'upper'
+      ? ['메디신볼', '덤벨', '철봉', '밴드', '벤치']
+      : ['박스', '덤벨', '케틀벨', '메디신볼'];
+    if (!facts.condition.painToday && !facts.condition.rehab && !volume && !shorten) {
+      const availableIds = new Set(usable.pool.map(ex => ex.id));
+      for (const gear of equipment) {
+        if (available.includes(gear)) continue;
+        const trial = buildDailyPlan({ ...input, availableToday: [...available, gear], checkingEquipment: true });
+        if (isHalted(trial) || trial.unavailable || trial.goal !== daily.goal || trial.theme.key !== daily.theme.key ||
+            trial.estimatedMinutes <= estimatedMinutes) continue;
+        const extra = trial.picks.filter(p => p.slot === 'main');
+        if (extra.length > main.length && extra.some(p => !availableIds.has(p.exerciseId))) {
+          hint = ` ${gear}도 쓸 수 있다면 본운동을 더 넣을 수 있어요.`;
+          break;
+        }
+      }
+    }
+    daily.partialReason = `지금 조건에서 가능한 파워 운동은 약 ${estimatedMinutes}분이에요.${hint}`;
+    daily.notes.unshift(daily.partialReason);
+  }
   if (sourceKind !== 'custom' || !workoutSignals) return daily;
   // 같은 후보·순환·시간·안전 조건으로만 비교한다. 신호를 빼므로 재검사가 재귀하지 않는다.
-  return finishCustom(daily, pool, workoutSignals, facts, armUse, () => {
+  return finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
     const base = buildDailyPlan({
       ...input,
       workoutSignals: undefined,
@@ -1267,7 +1323,7 @@ export function strengthDatesFrom({
   todayKey,
 }: {
   /** 완료한 운동 — 날짜 키(YYYY-MM-DD)와 카테고리 · 계열(보강은 근력 날로 안 센다 — isPrehab) */
-  done: { date: string; category: string; movementPattern?: string | null }[];
+  done: { date: string; category: string; movementPattern?: string | null; power?: ClassifiableExercise }[];
   /** 저장된 일정 — 날짜 키와 DailyTrainingSetup.plan 그대로 */
   planned: { date: string; plan: unknown }[];
   /** 오늘(YYYY-MM-DD) — 이날부터는 안 본다 */
@@ -1284,7 +1340,10 @@ export function strengthDatesFrom({
   const doneByDay = new Map<string, Set<StrengthSide>>();
   for (const d of done) {
     if (d.date >= todayKey) continue;
-    const side = isPrehab(d) ? null : sideOf(d.category);
+    // 맞춤은 실제 마친 점프·던지기도 해당 부위의 수행으로 센다. 보강은 제외한다.
+    if (isPrehab(d)) continue;
+    const side = d.power && isLowerPower(d.power) ? 'lower'
+      : d.power && isUpperPower(d.power) ? 'upper' : sideOf(d.category);
     if (!side) continue;
     const set = doneByDay.get(d.date) ?? new Set<StrengthSide>();
     set.add(side);
@@ -1422,6 +1481,8 @@ export function weeklyMinutesCap({
  * 완료 기록 · 저장된 일정 조회 하나로 셋을 다 낸다(조회를 늘리지 않으려고 한 함수에 둔다).
  */
 export type StrengthHistory = StrengthDates & {
+  /** 어제 실제 마친 종목만 포함한다. 계획만 만든 날과 오늘의 재생성은 제외한다. */
+  yesterdayIds?: ReadonlySet<string>;
   /** 최근 2주에 마친 동작 계열별 날 수(patternsDoneFrom) — 마친 날이 없으면 null. 고르기 점수(2판 P5)가 읽을 자리 */
   patternsDone14d: Map<string, number> | null;
   /** 자동 맞춤이 오늘 고를 시간의 위 끝(weeklyMinutesCap) — 지난주 일정이 없으면 null */

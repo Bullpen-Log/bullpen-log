@@ -14,12 +14,13 @@ import { exercisesByIds, type CachedExercise } from '@/lib/library-cache';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { exercisePrefs } from '@/lib/exercise-prefs';
+import { dailyExercise } from '@/lib/report/daily-roles';
 import { dailyAlternatives, dailyPosture } from '@/lib/report/daily-selection';
 import { withSwaps, type PlanSwap } from '@/lib/report/plan-swaps';
 import { selectCandidates } from '@/lib/report/prescription';
 import { holdsWeight, planPrescription } from '@/lib/report/volume';
 import { slotForTheme } from '@/lib/report/theme';
-import { recentExerciseIds } from '@/lib/report/exercise-recent';
+import { swapHistory } from '@/lib/report/exercise-recent';
 import { favoriteExerciseIds } from '@/lib/favorites';
 import { toDateKey } from '@/lib/pitch-stats';
 import { AMOUNT_LIMITS } from '@/lib/exercise-meta';
@@ -48,6 +49,7 @@ import {
   placeExercise,
   similarExercises,
   swapMode,
+  splitSwapSets,
   type SwapMode,
 } from '@/lib/workout/swap';
 import { clampRecordedAt } from '@/lib/workout/set-time';
@@ -58,7 +60,7 @@ import { intensityOfEffort } from '@/lib/workout/effort';
 import { finishReceipt, recoverFollowUps, writeDailyNote, type FinishReceipt } from '@/lib/workout/finish';
 import { startProgramWorkout } from '@/app/actions/program';
 import { editSessionTarget, loadPainToday, type TargetEditDb } from '@/lib/workout/target-edit';
-import type { TargetInput } from '@/lib/workout/target-override';
+import { targetView, type TargetInput } from '@/lib/workout/target-override';
 import { isV2Session, runOwn, V2_LEGACY_REFUSAL } from '@/lib/workout/v2/gate';
 import { entryIdOfExercise, readPlanV2, type RawPlan } from '@/lib/workout/v2/plan-v2';
 import { patchOfTargetInput } from '@/lib/workout/v2/revision';
@@ -1072,10 +1074,10 @@ export async function swapChoices(input: {
   if (!plan || !target) return { error: '오늘 목록에 없는 운동이에요.' };
 
   const now = appNow();
-  const [core, favorites, recentIds, prefs] = await Promise.all([
+  const [core, favorites, { recentIds, yesterdayIds }, prefs] = await Promise.all([
     loadTodayCore(user, now),
     favoriteExerciseIds(user.id),
-    recentExerciseIds(user.id, now),
+    swapHistory(user.id, now),
     exercisePrefs(user.id),
   ]);
 
@@ -1103,7 +1105,7 @@ export async function swapChoices(input: {
         },
         plan.program || plan.themeKey === 'org' ? core.picked.candidates : dailyAlternatives(
           core.picked.candidates, core.library, plan.exercises.map(e=>e.id),
-          target.id, core.savedPlan, core.selectionFacts, core.armUse, prefs
+          target.id, core.savedPlan, core.selectionFacts, core.armUse, prefs, yesterdayIds
         ),
         new Set(plan.exercises.map((e) => e.id))
       );
@@ -1140,14 +1142,16 @@ export async function planSwapChoices(input: {
   allowFeature('training');
   const user = await requireUser();
   const now = appNow();
-  const [core, favorites, recentIds, prefs] = await Promise.all([
+  const [core, favorites, { recentIds, yesterdayIds }, prefs] = await Promise.all([
     loadTodayCore(user, now),
     favoriteExerciseIds(user.id),
-    recentExerciseIds(user.id, now),
+    swapHistory(user.id, now),
     exercisePrefs(user.id),
   ]);
   const saved = core.savedPlan;
-  const target = core.library.find((ex) => ex.id === input.exerciseId);
+  // 덤벨 푸시 프레스 등 원본 분류와 일일 운동의 역할이 다른 종목은 후보와 같은 기준으로 비교한다.
+  const original = core.library.find((ex) => ex.id === input.exerciseId);
+  const target = original && !saved?.program ? dailyExercise(original) : original;
   if (!saved || !target || !saved.picks.some((p) => p.exerciseId === target.id)) return { error: '오늘 목록에 없는 운동이에요.' };
   const safety = selectCandidates({ facts: core.selectionFacts, plan: core.plan, library: core.library });
   const safeIds = new Set(safety.candidates.filter(dailyPosture(core.facts)).map((ex) => ex.id));
@@ -1164,7 +1168,7 @@ export async function planSwapChoices(input: {
         },
         dailyAlternatives(
           core.picked.candidates, core.library, saved.picks.map(p=>p.exerciseId),
-          target.id, saved, core.selectionFacts, core.armUse, prefs
+          target.id, saved, core.selectionFacts, core.armUse, prefs, yesterdayIds
         ),
         new Set(saved.picks.map((p) => p.exerciseId))
       );
@@ -1226,30 +1230,23 @@ export async function changeSessionExercise(input: {
 
   /* 화면이 센 세트(가는 중 포함)도 '남긴 세트'로 — 못 보낸 세트가 있을 때 화면은 잘랐는데 서버는 안 잘라 어긋났다(2026-12-08 최종 점검) */
   const shownLogged = typeof input.fromLogged === 'number' && Number.isInteger(input.fromLogged) ? Math.max(0, Math.min(input.fromLogged, 50)) : 0;
-  const hasSets =
-    shownLogged > 0 ||
-    (await prisma.userExerciseSet.findFirst({
-      where: { sessionId: session.id, exerciseId: from.id },
-      select: { id: true },
-    })) != null;
-  const mode = swapMode(input.mode === 'add' ? 'add' : 'replace', hasSets);
-
-  /*
-   * 바꿀 때는 그 자리(구간)를 이어받는다. 더할 때는 그 운동이 오늘 날에
-   * 어울리는 구간을 따른다 — 트레이닝의 '운동 추가'와 같다(slotForTheme).
-   */
-  /*
-   * 프로그램 날의 프로그램 칸에서 '바꾸기'를 누르면(세트를 남긴 뒤여도) 그 칸의 처방 · 추천 무게를 이어받는다(U3).
-   * 일부러 '더하기'를 고른 것은 덤이라 지금처럼 오늘 목표 처방이다.
-   */
-  const loggedFrom = hasSets
-    ? Math.max(
-        shownLogged,
-        await prisma.userExerciseSet.count({
-          where: { sessionId: session.id, exerciseId: from.id },
-        })
-      )
-    : 0;
+  const loggedFrom = Math.max(shownLogged, await prisma.userExerciseSet.count({
+    where: { sessionId: session.id, exerciseId: from.id },
+  }));
+  const want = input.mode === 'add' ? 'add' : 'replace';
+  const mode = swapMode(want, loggedFrom > 0);
+  const painToday = await loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, user.id, session.date);
+  const goalSets = targetView(from, from.restSeconds ?? null, null, [], { painToday }).plannedSets;
+  const partial = want === 'replace' && loggedFrom > 0;
+  // 첫 세트 전에도 한 번 잘라 둔 운동을 다시 바꾸면 남은 목표를 유지한다.
+  const remaining = want === 'replace' && goalSets != null ? goalSets - loggedFrom : null;
+  if (remaining != null && remaining <= 0) {
+    return { error: '목표 세트를 모두 마쳤어요. 운동을 더 하려면 추가를 눌러 주세요.' };
+  }
+  // 한 운동만 줄인 날에는 그 자리를 이어받은 운동도 같은 양 조절을 따른다.
+  if (want === 'replace' && plan.volume?.exerciseId === from.id) {
+    plan.volume = { ...plan.volume, exerciseId: to.id };
+  }
   const program =
     input.mode !== 'add' && plan.program && from.programSlot
       ? programSwapEntry(
@@ -1268,7 +1265,7 @@ export async function changeSessionExercise(input: {
         )
       : null;
 
-  const entry =
+  const fullEntry =
     program?.entry ??
     /* 자유 운동의 무게 추천도 운동 시작 때와 같이(free-weight.ts) */
     (
@@ -1279,7 +1276,7 @@ export async function changeSessionExercise(input: {
             /* 처음 찍은 목록과 같은 목표 · 양 조절로 — 옛 판(목표 없음)은 오늘 일정의 목표, 양 조절은 판의 것만(sessionRxBasis) */
             planPrescription(to, sessionRxBasis(plan, core.savedPlan?.goal)),
             /* 코치 운동만 있는 판('org')은 다시 열 때 새 판의 날 종류를 받아 여기 올 일이 거의 없다 — 오면 프로그램 날처럼 'lower' 칸으로 */
-            mode === 'replace' ? from.slot : slotForTheme(to, plan.themeKey === 'org' ? 'lower' : plan.themeKey)
+            want === 'replace' ? from.slot : slotForTheme(to, plan.themeKey === 'org' ? 'lower' : plan.themeKey)
           ),
         ],
         session.date,
@@ -1292,50 +1289,29 @@ export async function changeSessionExercise(input: {
         }
       )
     )[0];
-  /*
-   * 세트를 남긴 운동에서 '바꾸기'(2026-12-08 점검) — 새 운동은 뒤에 더하고(남긴 세트는 그 운동 것이라 자리를 지킨다), 원래 운동은 남긴
-   * 세트까지로 끝낸다(남은 세트를 새 운동이 맡는다). 프로그램 칸은 위 U3 셈(fromPlannedSets)이 먼저.
-   */
-  const fromPlannedSets = program?.fromPlannedSets ?? (input.mode !== 'add' && hasSets ? loggedFrom : null);
-  const list =
-    fromPlannedSets != null
-      ? plan.exercises.map((e) =>
-          e.id === from.id ? { ...e, plannedSets: fromPlannedSets } : e
-        )
-      : plan.exercises;
+  // 기존 세트는 원래 운동에 남기고 나머지만 넘긴다. 프로그램 칸은 programSwapEntry가 나눈다.
+  const closed = partial ? splitSwapSets(from, loggedFrom) : null;
+  // 먼저 전체 목표로 무게를 계산한다. 남은 세트가 적다고 더 무거운 무게를 권하지 않는다.
+  const entry = !program && remaining != null && (fullEntry.plannedSets ?? Infinity) > remaining
+    ? splitSwapSets(fullEntry, remaining)
+    : fullEntry;
+  const list = closed ? plan.exercises.map((e) => e.id === from.id ? closed : e) : plan.exercises;
   const next = placeExercise(list, from.id, entry, mode);
   if (!next) return { error: '운동을 넣지 못했어요. 목록을 다시 열어 주세요.' };
 
-  /* v2 판은 v2 명령으로(새 자리 · 원래 자리와 이음 · 기준 목표 판). 원래 의무는 판의 장부가 지킨다 */
   if (await isV2Session(session.id)) {
-    const out = await legacyChange(user.id, session.id, mode, from.id, entry);
+    const out = await legacyChange(user.id, session.id, mode, from.id, entry, closed?.plannedSets ?? undefined);
     if (out.code !== 'APPLIED') return { error: out.error ?? '운동을 넣지 못했어요. 목록을 다시 열어 주세요.' };
-    const [exercise] = await runExercises(user.id, [entry], session.date, {
-      goal: plan.goal,
-      volume: plan.volume,
-      painToday: loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, user.id, session.date),
-    });
-    return { exercise, mode };
+  } else {
+    // 목록 배치상 추가여도 실제 교체 의도를 다음 추천에 반영한다.
+    await writeSessionList(session, plan, next, [
+      { from: from.id, to: entry.id, kind: want, where: 'session', slot: from.slot, at: appNow().toISOString() },
+    ]);
   }
-
-  /* 무엇을 무엇으로 바꿨는지(또는 더했는지)를 세션 판 · 그날 일정에 남긴다(P2) — kind 는 실제로 한 mode */
-  await writeSessionList(session, plan, next, [
-    {
-      from: from.id,
-      to: entry.id,
-      kind: mode,
-      where: 'session',
-      slot: from.slot,
-      at: appNow().toISOString(),
-    },
-  ]);
-
-  /* 화면이 바로 그릴 수 있게 — 설명·영상·지난번 기록·메모·별까지 붙여 준다 */
-  const [exercise] = await runExercises(user.id, [entry], session.date, {
-    goal: plan.goal,
-    volume: plan.volume,
-    painToday: loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, user.id, session.date),
+  const [added, closedSource] = await runExercises(user.id, closed ? [entry, closed] : [entry], session.date, {
+    goal: plan.goal, volume: plan.volume, painToday,
   });
+  const exercise = closedSource ? { ...added, closedSource } : added;
   return { exercise, mode };
 }
 

@@ -1,6 +1,7 @@
-import { heavyPitch, LOCAL_CUT } from '@/lib/report/custom-workout';
+import { LOCAL_CUT } from '@/lib/report/custom-workout';
 import { overheadPress } from '@/lib/report/daily-roles';
-import { isHardOuting, type HardOuting } from '@/lib/report/facts';
+import { pitchWorkload } from '@/lib/report/pitch-workload';
+import type { HardOuting } from '@/lib/report/facts';
 import { fatigueGroups } from '@/lib/report/fatigue-groups';
 import { RECOVERY_WINDOW_DAYS, SECONDARY_SHARE, TIRED_BELOW } from '@/lib/report/recovery';
 import {
@@ -98,18 +99,9 @@ export function loadSummary(
       return [{ left, right, percent: Math.round((100 * x) / (x + y)), dominant, busy, ratio }];
     })
     .sort((a, b) => Number(b.busy) - Number(a.busy));
-  const days = outings
-    .filter((x) => x.daysAgo >= 0 && x.daysAgo < 7 && x.pitches > 0 && (x.load ?? 0) > 0)
-    .sort((a, b) => a.daysAgo - b.daysAgo);
+  const { days, level: pitchLevel } = pitchWorkload(outings);
   const total = days.reduce((s, x) => s + x.pitches, 0);
   const last = days[0];
-  const pitchLevel: LoadLevel = !last
-    ? 'unknown'
-    : heavyPitch(days)
-      ? 'high'
-      : days.some((x) => x.daysAgo <= 2 && isHardOuting(x))
-        ? 'elevated'
-        : 'normal';
   const pitch = last
     ? {
         level: pitchLevel,

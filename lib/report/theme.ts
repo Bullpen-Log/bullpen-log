@@ -1,7 +1,9 @@
-import { armCandidates, primaryLift } from '@/lib/report/daily-selection';
+import { placeHolds } from '@/lib/report/isometric-selection';
+import { isHold } from '@/lib/report/isometric';
+import { armCandidates, preferRetained, isRecoveryLight, primaryLift, primaryPower, supportAvailable } from '@/lib/report/daily-selection';
 import { dailyExercise, dailyRole, dailyTaken } from '@/lib/report/daily-roles';
-import { movement, type Arm } from '@/lib/report/daily-movements';
-import { coreAllowed, coreAllowedPower, corePriority, type CoreDose } from '@/lib/report/core-roles';
+import { movement, variantTaken, type Arm } from '@/lib/report/daily-movements';
+import { coreAllowed, coreAllowedPower, corePriority, coreProfiles, type CoreDose } from '@/lib/report/core-roles';
 import { orderWithinSlot } from '@/lib/report/exercise-order';
 import {
   LOW_CONDITION_THRESHOLD,
@@ -20,7 +22,6 @@ import {
 } from '@/lib/engine/exercise-class';
 import { dayKindOf, type DayKind } from '@/lib/engine/microcycle';
 import {
-  HEAVY_EQUIPMENT,
   INTENSITY_CAP,
   intensityLevel,
   isPrehab,
@@ -368,8 +369,7 @@ const CLAIMED_NO_LOG_PHRASE = '어제 등판이라고 적었는데 투구 기록
 const WEEKDAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 /**
- * 짐작한 오늘 · 내일 등판(R4' softOutingNear, 2판 P4 커밋 G)의 말 — 어디서 짐작했는지(달력 · 같은 요일)를 밝히고, 아니면 체크인 답으로
- * 고칠 수 있다고 말한다(답을 적으면 짐작을 안 쓴다 — outing.ts 차례). 회복 날의 '무게는 모레부터'는 안 붙인다 — 짐작으로는 무게만 뺀다.
+ * 오늘이나 내일 등판을 예상한 근거를 밝힌다. 달력 일정은 사용자가 직접 수정할 수 있다.
  */
 function softOutingWords(dk: DayKind): { reason: string; clash: string } | null {
   const g = dk.outing.guess;
@@ -379,14 +379,14 @@ function softOutingWords(dk: DayKind): { reason: string; clash: string } | null 
     return {
       reason:
         g.days === 0
-          ? '달력에 오늘 경기가 있어 무게 대신 코어와 보강을 해요. 등판이 아니면 체크인에서 던지는 일정을 적어 주세요.'
+          ? '달력에 오늘 경기가 있어 무게 대신 코어와 보강을 해요. 경기 날짜가 다르면 달력에서 일정을 수정해 주세요.'
           : '달력에 내일 경기가 있어 무게 대신 코어와 보강을 해요. 등판 전날은 다리를 가볍게 둬요.',
       clash: `달력에 ${when} 경기가 있어요`,
     };
   }
   const day = `${WEEKDAY_NAMES[g.weekday] ?? ''}요일`;
   return {
-    reason: `최근 4주 ${day}에 경기를 ${g.games}번 해서 ${when} 등판으로 봤어요. 무게 대신 코어와 보강을 해요. 아니면 체크인에서 던지는 일정을 적어 주세요.`,
+    reason: `최근 4주 ${day}에 경기를 ${g.games}번 해서 ${when} 등판으로 봤어요. 무게 대신 코어와 보강을 해요.`,
     clash: `최근 ${day}마다 경기가 있어 ${when} 등판으로 봤어요`,
   };
 }
@@ -630,13 +630,44 @@ function painNote(facts: ReportFacts): { parts: CheckinPartKey[]; note: string }
  * 오늘 아픈 곳이 없으면 최근 7일에 아팠던 곳을 본다. 그 부위의 무거운 운동이 빠지므로(prescription.ts)
  * 그쪽 근력 날이면 본운동이 비어 버린다. 근력 날이 아니면(회복·보조) 날은 그대로 두고 까닭만 앞에 붙인다.
  */
-function steerAroundPain(day: SessionTheme, facts: ReportFacts): SessionTheme {
+function steerAroundPain(day: SessionTheme, input: DecideThemeInput): SessionTheme {
+  const { facts, lastLowerKey, lastUpperKey, historySource } = input;
+  const custom = input.custom ?? (input.preferredWorkout == null);
   const { parts, note } = painNote(facts);
   if (parts.length === 0) return day;
 
   const upper = parts.some((p) => UPPER_PAIN_PARTS.includes(p));
   const lower = parts.some((p) => LOWER_PAIN_PARTS.includes(p));
 
+  // 오늘 아픈 곳과 최근 통증·재활 부위가 반대편에 있을 때도 양쪽을 함께 확인한다.
+  if (custom && day.key !== 'recovery') {
+    const all = [...parts, ...painEasingParts(facts), ...rehabEasingParts(facts)];
+    if (all.some(p => UPPER_PAIN_PARTS.includes(p)) && all.some(p => LOWER_PAIN_PARTS.includes(p))) {
+      return {
+        key: 'recovery',
+        label: '회복·재생 데이',
+        reason: note + '상체와 하체 모두 부담을 줄이도록 오늘은 가벼운 회복 운동을 골랐어요.',
+      };
+    }
+  }
+
+  // 피로에 따른 차례 조정은 맞춤에서만 한다. 통증 부위 자체는 직접 선택에서도 계속 피한다.
+  if (custom && (day.key === 'upper' || day.key === 'lower')) {
+    const yesterday = shiftDateKey(facts.asOf, -1);
+    const side = upper && lastLowerKey === yesterday ? 'lower'
+      : lower && lastUpperKey === yesterday ? 'upper' : null;
+    if (side) {
+      const part = side === 'lower' ? '하체' : '상체';
+      const why = historySource?.[side] === 'planned'
+        ? `어제 일정에 ${part} 운동이 있어서`
+        : `어제 ${part} 운동을 해서`;
+      return {
+        key: 'assist',
+        label: '보조·코어 데이',
+        reason: note + why + ' 오늘은 코어와 보강 위주로 해요.',
+      };
+    }
+  }
   if (day.key === 'upper' && upper && !lower) {
     return {
       key: 'lower',
@@ -670,6 +701,8 @@ export function painAvoidedSide(facts: ReportFacts): 'lower' | 'upper' | null {
 
 type DecideThemeInput = {
   facts: ReportFacts;
+  custom?: boolean;
+  historySource?: { lower: 'done' | 'planned' | null; upper: 'done' | 'planned' | null };
   plan: PitchPlan;
   /** 최근 2주 안에 하체 스트렝스를 완료한 마지막 날 (없으면 null) */
   lastLowerKey: string | null;
@@ -703,7 +736,7 @@ export function decideTheme(input: DecideThemeInput): SessionTheme {
    */
   const forced = painRecoveryReason(input.facts, input.plan);
   if (forced) return { key: 'recovery', label: '회복·재생 데이', reason: forced };
-  return steerAroundPain(decideThemeForBody(input), input.facts);
+  return steerAroundPain(decideThemeForBody(input), input);
 }
 
 /** 통증을 뺀 몸 상태 · 고른 것 · 번갈아 가는 차례로 오늘의 날을 정한다 */
@@ -1264,27 +1297,6 @@ const COMPOSITIONS: Record<ThemeKey, SlotSpec[]> = {
     { slot: 'prehab', share: 0.3, categories: ['하체 스트렝스'], maxCount: 4 },
   ],
 };
-
-/**
- * 회복날에 내보내도 되는 운동인가 — 낮음 이하 강도, 무게를 드는 장비 없이.
- *
- * 회복날은 몸을 쉬게 하려고 잡은 날이다. 강도가 '중간'이면 평소 훈련일 수준이고
- * (lib/exercise-meta.ts 의 INTENSITY_LEVELS), 덤벨·바벨·케틀벨·원판·케이블은
- * 그 자체로 무게를 싣는다. 90구를 던진 다음 날 팔꿈치에 덤벨을 드는 운동이
- * 나오는 일을 막는다.
- *
- * 새로 고르는 것에만 쓴다. 오늘 이미 마친 운동이나 직접 더한 운동은 빼지
- * 않는다 — 한 것은 사실이고, 넣은 것은 본인이다.
- *
- * 유산소는 장비를 보지 않는다(2026-12-10 김민: 회복을 위한 유산소). 실내 자전거 · 로잉 머신 · 스텝밀은 장비가 '머신'이지만
- * 무게를 싣는 운동이 아니다 — 강도 '낮음'이면 회복날 맨 앞의 가벼운 유산소로 나간다.
- */
-function isRecoveryLight(ex: ThemedExercise): boolean {
-  return (
-    intensityLevel(ex.intensity) <= intensityLevel('낮음') &&
-    (ex.category === '유산소' || !(ex.equipment ?? []).some((q) => HEAVY_EQUIPMENT.includes(q)))
-  );
-}
 
 /**
  * 후보가 하나도 없는 구간은 빼고 나머지 비율을 다시 나눈다.
@@ -1937,6 +1949,7 @@ export function isStrengthAnchor(
  */
 export function pickForTheme<T extends ThemedExercise>({
   candidates,
+  holds = [],
   theme,
   minutes,
   doneIds,
@@ -1950,11 +1963,15 @@ export function pickForTheme<T extends ThemedExercise>({
   focus = null,
   scoreOf,
   pinnedIds,
+  preference,
   coreDose,
+  customSupport,
   arms = [],
 }: {
   arms?: readonly Arm[];
+  holds?: readonly T[];
   coreDose?: CoreDose;
+  customSupport?: Parameters<typeof supportAvailable>[2];
   candidates: T[];
   theme: ThemeKey;
   /** 오늘 쓸 운동 시간(분). effectiveMinutes 를 거친 값을 넣는다. */
@@ -2018,6 +2035,7 @@ export function pickForTheme<T extends ThemedExercise>({
    * 파워 비중)은 그대로라 시간이 모자라면 안 들어갈 수 있다. 안 주면 예전 차례 그대로.
    */
   pinnedIds?: readonly string[];
+  preference?: Parameters<typeof preferRetained>[3];
 }): { picks: ThemedPick<T>[]; estimatedMinutes: number; notes: string[] } {
   /*
    * 목표를 안 준 날은 오늘 고른 운동 종류를 따른다 — 일정 만들기와 같은 규칙이다
@@ -2027,7 +2045,7 @@ export function pickForTheme<T extends ThemedExercise>({
   const goalName = goal ?? goalForUnchosen(preferredWorkout);
   /* 회복날에는 가벼운 것만 새로 고른다 (isRecoveryLight) */
   if (goalName === '파워 향상' || goalName === '근력 향상') candidates = candidates.map(dailyExercise);
-  const eligible = (ex: T) => theme !== 'recovery' || isRecoveryLight(ex);
+  const eligible = (ex: T) => !isHold(ex.id) && (theme !== 'recovery' || isRecoveryLight(ex));
   const specs = dropEmptySlots(
     compositionFor(theme, goalName, focus),
     candidates.filter(eligible)
@@ -2070,12 +2088,13 @@ export function pickForTheme<T extends ThemedExercise>({
             : null
         : null;
 
+  // 순환 목록을 먼저 섞어야 원래 목록과 점수로 정렬한 목록이 같은 결과를 낸다.
   const ordered = orderCandidates(candidates, {
     recentIds: recentIds ?? new Set<string>(),
     sessionsAgo: sessionsAgo ?? new Map<string, number>(),
     rotationSeed,
     scoreOf,
-  });
+  }).filter(ex => !isHold(ex.id) || doneIds.has(ex.id));
 
   // 팔 보조는 본운동과 별도로 고른다. 고립 전체를 허용하면 밀기 날에 컬이 들어올 수 있다.
   const upperStrength = dailySplit && theme === 'upper' && goalName === '근력 향상';
@@ -2089,6 +2108,23 @@ export function pickForTheme<T extends ThemedExercise>({
       x.movementPattern === (role === '이두' ? '당기기' : '밀기'));
   };
   const taken = new Set<string>();
+  // 첫 선택과 남은 시간 보충에서 같은 기준으로 검사한다. 다른 역할이 있어도
+  // 같은 동작의 변형은 막고, 파워 동작만 고른 상태에서 고립·등척성 보조로 빈칸을 채우지 않는다.
+  const distinctMove = (ex: T, slot: SlotKey) =>
+    (!customSupport || supportAvailable(ex, taken, customSupport)) &&
+    (dailySplit && slot === 'main'
+      ? !dailyTaken(ex.id, taken)
+      : !taken.has(ex.id) && !variantTaken(ex.id, taken));
+  const needsPrimary = (ex: T, chosen: readonly T[]) =>
+    dailySplit && goalName === '파워 향상' && ex.category.endsWith('스트렝스') &&
+    !primaryLift(ex) && !chosen.some(primaryLift);
+  // 보조·컨디셔닝 날은 가능하면 다른 코어 기능과 보강 부위부터 채운다.
+  const supportRole = (ex: T) => coreProfiles.get(ex.id)?.role ??
+    (isPrehab(ex) ? dailyRole(ex.id)?.slot : undefined);
+  const newSupportRole = (ex: T, chosen: readonly T[]) => {
+    const role = supportRole(ex);
+    return role && chosen.every(other => supportRole(other) !== role);
+  };
   const bySlot = new Map<SlotKey, T[]>(specs.map((s) => [s.slot, []]));
   /* 본운동 후보를 순서까지 정한 채로 들고 있는다 — 남는 시간을 여기서 더 쓴다 */
   let mainPool: T[] = [];
@@ -2181,7 +2217,7 @@ export function pickForTheme<T extends ThemedExercise>({
      * 것을 뺀 날(등판 창 · 컨디션)은 후보에 없으니 아무 일도 없다. 오늘 파워를 고른 날은 파워가 먼저라 건드리지 않는다.
      */
     if (spec.slot === 'main' && mainFirst !== '파워' && goalName === '근력 향상') {
-      const anchor = pool.find((ex) => isStrengthAnchor(ex, theme));
+      const anchor = pool.find((ex) => primaryLift(ex) && isStrengthAnchor(ex, theme));
       if (anchor) pool = [anchor, ...pool.filter((ex) => ex !== anchor)];
     }
     /* 고정하는 큰 운동이 그 앞이다 — 날마다 다른 무거운 운동(위) 대신 같은 운동을 되풀이해 무게를 올린다(pin.ts) */
@@ -2320,17 +2356,15 @@ export function pickForTheme<T extends ThemedExercise>({
       const first = pool.find(x => corePriority(x) <= 1 && coreAllowed(x, chosen, primary, focus));
       if (first) pool = [first, ...pool.filter(x => x !== first)];
     }
-    const mainFree = (ex: T) =>
-      !dailyTaken(ex.id, taken) &&
-      (!lateral(ex) || chosen.some(x => primaryLift(x) && x.movementPattern === '밀기')) &&
-      (chosen.length === 0 || !!dailyRole(ex.id));
-    const available = (ex: T) => !taken.has(ex.id) &&
-      (!dailySplit || spec.slot !== 'main' || mainFree(ex)) &&
+    const available = (ex: T) => distinctMove(ex, spec.slot) &&
+      (!dailySplit || spec.slot !== 'main' || chosen.length === 0 || !!dailyRole(ex.id)) &&
       (!structured || coreAllowed(ex, chosen, primary, focus)) &&
       (!structured || chosen.length < 2 || totalUsed + costOf(ex) <= minutes);
     const remaining = pool.filter(available);
     while (chosen.length < spec.maxCount) {
-      const free = available;
+      // 첫 복합 운동을 고른 뒤에야 허용되는 후보는 반복할 때마다 다시 본다.
+      const free = (ex: T) => available(ex) && !needsPrimary(ex, chosen) &&
+        (!lateral(ex) || chosen.some(x => primaryLift(x) && x.movementPattern === '밀기'));
       const canTake = (ex: T) =>
         free(ex) && fits(costOf(ex)) && mixAllows(ex) && (lateral(ex) || !onceTaken(ex, usedPatterns));
       /*
@@ -2362,22 +2396,48 @@ export function pickForTheme<T extends ThemedExercise>({
       const paired = focus !== 'upperPull' && focus !== 'upperPush';
       // 먼저 양 방향 주 운동을 확보한다. 한 방향만 가능한 날에도 고립 운동으로 본운동을 대신하지 않는다.
       const priority = () => {
-        if (!dailySplit || spec.slot !== 'main' || goalName !== '근력 향상') return;
+        if (!dailySplit) return remaining.find(x => newSupportRole(x, chosen) && canTake(x));
+        if (spec.slot !== 'main') return;
+        if (goalName === '파워 향상') {
+          // 먼저 가능한 주동작의 시간을 확보한다. 실시 순서는 가벼운 준비 동작부터 다시 정렬한다.
+          if (!chosen.some(primaryPower)) {
+            const lead = remaining.find(x => primaryPower(x) && canTake(x));
+            if (lead) return lead;
+          }
+          if (!shortOnPower() && shortOnStrength()) {
+            // 파워의 근력 칸에도 4주 고정 종목이 유효하다. 같은 날 뺀 운동은 다시 당기지 않는다.
+            const lifts = remaining.filter(x => primaryLift(x) && canTake(x));
+            return lifts.find(x => pinnedIds?.includes(x.id)) ??
+              lifts.find(x => isStrengthAnchor(x, theme) && !recentIds?.has(x.id) &&
+                !preference?.repeated.has(x.id) && !preference?.less?.has(x.id) && !clashes(x)) ??
+              lifts.find(x => !clashes(x)) ?? lifts[0];
+          }
+          return;
+        }
         const lifts = remaining.filter(x => primaryLift(x) && canTake(x));
         const firstOf = (...slots: string[]) =>
           lifts.find(x => slots.includes(dailyRole(x.id)?.slot ?? ''));
         if (!upperStrength) {
+          // 고정 운동을 보존하고, 두 번째부터 무릎 중심과 힙힌지를 교대로 확보한다.
+          const hip = (x: T) => ['힌지', '힙 신전'].includes(dailyRole(x.id)?.slot ?? '');
           if (!compound.length) return lifts[0];
+          if (compound.every(x => hip(x) === hip(compound[0]))) {
+            const other = lifts.filter(x => hip(x) !== hip(compound[0]));
+            const alternate = other.find(x => ['스쿼트', '힌지'].includes(dailyRole(x.id)?.slot ?? '')) ?? other[0];
+            if (alternate) return alternate;
+          }
           return firstOf('스쿼트', '힌지') ?? lifts[0];
         }
         if (!compound.length) {
           // 핀·최근 이력 순서를 유지하며 벤치 또는 플로어 프레스를 가슴 중심으로 삼는다.
           if (focus === 'upperPush') {
             const chest = lifts.filter(x => dailyRole(x.id)?.slot === '수평 밀기');
-            return chest.find(x => movement(x.id).family === '평벤치') ??
+            return chest.find(x => pinnedIds?.includes(x.id)) ??
+              chest.find(x => movement(x.id).family === '평벤치') ??
               chest.find(x => movement(x.id).family === '플랫 덤벨 프레스') ??
               chest[0] ?? lifts[0];
           }
+          if (focus === 'upperPull') return firstOf('수평 당기기', '수직 당기기') ?? lifts[0];
           return lifts[0];
         }
         const opposite = paired && lifts.find(x => !clashes(x));
@@ -2386,7 +2446,8 @@ export function pickForTheme<T extends ThemedExercise>({
           ? lifts.find(x => movement(x.id).family === '수직 프레스') ??
             firstOf('대각선 밀기', '수직 밀기') ?? firstOf('경사 밀기')
           : focus === 'upperPull'
-            ? firstOf('수평 당기기', '수직 당기기') ?? firstOf('대각선 당기기')
+            ? firstOf(dailyRole(compound[0].id)?.slot === '수평 당기기' ? '수직 당기기' : '수평 당기기') ??
+              firstOf('수평 당기기', '수직 당기기') ?? firstOf('대각선 당기기')
             : lifts.find(x => movement(x.id).direction &&
                 !compound.some(y => movement(x.id).direction === movement(y.id).direction));
         if (compound.length === 1 && distinct) return distinct;
@@ -2394,7 +2455,7 @@ export function pickForTheme<T extends ThemedExercise>({
         if (arm) return arm;
         return distinct ?? lifts[0];
       };
-      const next = priority() ??
+      const selected = priority() ??
         /*
          * 스트렝스가 모자란 동안에는 스트렝스부터 본다. 파워 향상 날에도
          * 무게 드는 운동 하나는 이렇게 확보된다.
@@ -2421,7 +2482,12 @@ export function pickForTheme<T extends ThemedExercise>({
             cheapest((ex) => free(ex) && mixAllows(ex)) ??
             (dailySplit ? undefined : cheapest(free)))
           : undefined);
-      if (next == null) break;
+      if (selected == null) break;
+      const next = dailySplit && spec.slot === 'main' && preference?.repeated.has(selected.id)
+        ? preferRetained(selected, movement(selected.id).arm
+            ? armPool.filter(x => free(x) && fits(costOf(x)) && armFits(x, chosen))
+            : remaining.filter(canTake), recentIds, preference)
+        : selected;
       chosen.push(next);
       taken.add(next.id);
       const spent = costOf(next);
@@ -2526,8 +2592,9 @@ export function pickForTheme<T extends ThemedExercise>({
         mainPicks.filter((ex) => ex.category === '파워').length >= goalMix.maxPower;
       const free = pool.filter(
         (ex) =>
-          !taken.has(ex.id) &&
-          !(dailySplit && (dailyTaken(ex.id, taken) || !dailyRole(ex.id))) &&
+          distinctMove(ex, mainSpec.slot) &&
+          !(dailySplit && !dailyRole(ex.id)) &&
+          !needsPrimary(ex, mainPicks) &&
           (dailyRole(ex.id)?.slot !== '측면 어깨' ||
             mainPicks.some(x => primaryLift(x) && x.movementPattern === '밀기')) &&
           !(dailySplit && ex.category === '파워' && ex.movementPattern === '회전' &&
@@ -2541,14 +2608,21 @@ export function pickForTheme<T extends ThemedExercise>({
         ? armPool.find(x => !dailyTaken(x.id, taken) &&
             estimateMinutes(x) <= room && armFits(x, mainPicks))
         : undefined;
-      const next = arm ??
+      const selected = arm ??
+        (!dailySplit ? free.find(x => newSupportRole(x, mainPicks)) : undefined) ??
         free.find(
           (ex) =>
             ex.category === '파워' ||
             ex.movementPattern == null ||
             !usedPatterns.has(ex.movementPattern)
         ) ?? free.find((ex) => dailyRole(ex.id)?.slot === '측면 어깨' || !onceTaken(ex, usedPatterns));
-      if (next == null) break;
+      if (selected == null) break;
+      const next = dailySplit && mainSpec.slot === 'main' && preference?.repeated.has(selected.id)
+        ? preferRetained(selected, arm
+            ? armPool.filter(x => !dailyTaken(x.id, taken) && estimateMinutes(x) <= room && armFits(x, mainPicks))
+            : free.filter(x => x.category === '파워' || dailyRole(x.id)?.slot === '측면 어깨' ||
+                !onceTaken(x, usedPatterns)), recentIds, preference)
+        : selected;
       mainPicks.push(next);
       taken.add(next.id);
       totalUsed += estimateMinutes(next);
@@ -2563,7 +2637,7 @@ export function pickForTheme<T extends ThemedExercise>({
   if (dailySplit && coreDose === 'normal' && minutes === 60 && core?.length === 1 &&
       mainPicks.some(x => x.category.endsWith('스트렝스'))) {
     const extra = topUpPool.get('core')?.find(x =>
-      !taken.has(x.id) && coreAllowed(x, core, mainPicks, focus) && totalUsed + estimateMinutes(x) <= minutes
+      distinctMove(x, 'core') && coreAllowed(x, core, mainPicks, focus) && totalUsed + estimateMinutes(x) <= minutes
     );
     if (extra) {
       core.push(extra);
@@ -2576,6 +2650,16 @@ export function pickForTheme<T extends ThemedExercise>({
    * 구간 안의 차례는 고른 차례가 아니라 하는 차례로(lib/report/exercise-order.ts — 파워(가벼운 것부터) → 본 운동(센 것부터) → 보조,
    * 가동성은 가벼운 것부터). 고른 차례는 '오래 안 한 것 먼저'라 강도가 뒤섞였다(2026-10-04 사용자분).
    */
+  if (dailySplit && holds.length && mainSpec?.slot === 'main' && !doneIds.size) {
+    // 표시 순서의 첫 두 종목을 보호한다. 교체 후 아래에서 시간과 순서를 확정한다.
+    const sorted = orderWithinSlot('main', mainPicks);
+    placeHolds(sorted, core ?? [], holds, {
+      theme, goal: goalName, focus, minutes, maxMain: mainSpec.maxCount,
+      total: totalUsed, cost: estimateMinutes, protectedIds: new Set(pinnedIds),
+      recent: recentIds, support: customSupport, rank: id => mix(id, rotationSeed ?? ''),
+    });
+    bySlot.set('main', sorted);
+  }
   const picks: ThemedPick<T>[] = [];
   for (const slot of SLOT_ORDER) {
     for (const ex of orderWithinSlot(slot, bySlot.get(slot) ?? [])) {

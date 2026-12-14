@@ -805,16 +805,8 @@ console.log('\n■ 던지는 날 가이드');
       throwDayKind(sig({ planYesterday: ' 내일 등판' })) === 'today'
   );
   check(
-    "던진 뒤 카드의 안내 글은 '상세 체크인에'라고 하지 않는다(D1 로 간편 체크인에서도 받는다)",
-    (() => {
-      const g = throwDayGuide(sig({ pitches: game() }), adult);
-      return (
-        g != null &&
-        typeof g.hint === 'string' &&
-        g.hint.startsWith('체크인에') &&
-        !g.hint.includes('상세')
-      );
-    })()
+    '던진 뒤 카드에서 삭제된 체크인 일정 입력을 안내하지 않는다',
+    throwDayGuide(sig({ pitches: game() }), adult)?.hint === null
   );
   check(
     '투구 기록이 있으면 일정과 상관없이 던진 뒤',
@@ -919,8 +911,8 @@ console.log('\n■ 던지는 날 가이드');
     })()
   );
   check(
-    '일정을 안 적고 던진 날에만 체크인 알림',
-    Boolean(after?.hint) &&
+    '오늘·어제 일정 입력 여부와 관계없이 투구 후 체크인 알림을 표시하지 않는다',
+    after?.hint === null &&
       throwDayGuide(sig({ planToday: '오늘 등판', pitches: game() }), adult)?.hint ===
         null &&
       throwDayGuide(sig({ planYesterday: '내일 등판', pitches: game() }), adult)

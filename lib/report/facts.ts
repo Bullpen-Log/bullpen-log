@@ -93,6 +93,16 @@ export type CheckinLike = CheckinParts & {
   armFatigue?: number | null;
 };
 
+// 예전 체크인의 '괜찮음'도 정상 답변이다. 누락이나 알 수 없는 값은 해제 신호로 쓰지 않는다.
+const normalPart = (value?: string) => value === '정상' || value === '괜찮음';
+
+/** 운동 일정에서만 쓰는 통증 제한. 오늘 체크인을 수정하면 같은 날에도 바로 반영한다. */
+export function trainingPainParts({ today, painRecentParts, painClearedParts }: ReportFacts['condition']) {
+  return (painRecentParts ?? []).filter(key =>
+    !normalPart(today?.[key]) && !painClearedParts?.includes(key)
+  );
+}
+
 /** 오늘 하고 싶은 운동 — 종류(null = 앱에 맡김) · 부위 */
 export type TodayPrefs = { preferredParts: string[]; preferredWorkout: string | null };
 
@@ -288,13 +298,10 @@ export type ReportFacts = {
     painToday: boolean;
     /** 최근 7일 체크인 중 통증을 표시한 날이 있는가 */
     painRecently: boolean;
-    /**
-     * 오늘을 뺀 최근 7일 체크인에서 '통증'이라고 한 부위(중복 없이).
-     *
-     * 오늘은 괜찮다고 했어도 그 부위의 무거운 운동은 며칠 빼려고 둔다(prescription.ts). 오늘 아픈 부위는
-     * today 에서 바로 읽는다. 이 칸이 생기기 전에 저장된 facts 에는 없다 — 없으면 빈 목록으로 본다.
-     */
+    /** 오늘을 뺀 최근 7일 통증 이력. 정상 체크인 후에도 기록 자체는 남긴다. */
     painRecentParts?: CheckinPartKey[];
+    /** 어제까지의 이력에서 마지막 통증 이후 정상으로 확인된 부위. 오늘 답은 별도로 읽는다. */
+    painClearedParts?: CheckinPartKey[];
     /**
      * 진행 중인 재활(lib/armcare/rehab.ts 의 rehabFacts) — 없으면 null. 투구 계획이 이것을 보고 멈춘다(plan.ts).
      * 이 칸이 생기기 전에 저장된 facts 에는 없다 — 없으면 재활이 없는 것으로 본다.
@@ -702,6 +709,16 @@ export function buildFacts({
 
   // 최근 7일 체크인만 컨디션 요약에 쓴다.
   const recentCheckins = checkins.filter((c) => last7.includes(c.date));
+  // 조회 순서와 무관하게 부위별 마지막 통증 뒤의 정상만 인정한다. 뻐근함·미체크는 해제 신호가 아니다.
+  const prior = recentCheckins.filter(c => c.date < asOf);
+  const painRecentParts: CheckinPartKey[] = [];
+  const painClearedParts: CheckinPartKey[] = [];
+  for (const { key } of CHECKIN_PARTS) {
+    const lastPain = prior.reduce((date, c) => c[key] === '통증' && c.date > date ? c.date : date, '');
+    if (!lastPain) continue;
+    painRecentParts.push(key);
+    if (prior.some(c => c.date > lastPain && normalPart(c[key]))) painClearedParts.push(key);
+  }
   const conditions = recentCheckins.map((c) => c.condition);
 
   /*
@@ -787,9 +804,8 @@ export function buildFacts({
       today: todayCheckin,
       painToday: todayCheckin ? hasPain(todayCheckin) : false,
       painRecently: recentCheckins.some(hasPain),
-      painRecentParts: CHECKIN_PARTS.filter((p) =>
-        recentCheckins.some((c) => c.date !== asOf && c[p.key] === '통증')
-      ).map((p) => p.key),
+      painRecentParts,
+      ...(painClearedParts.length ? { painClearedParts } : {}),
       rehab,
       rehabParts: rehab && rehab.stage <= 3 ? [rehab.joint] : [],
       throwPlanToday: todayCheckin?.throwPlan ?? null,

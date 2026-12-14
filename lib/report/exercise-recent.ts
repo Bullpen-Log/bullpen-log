@@ -123,11 +123,12 @@ export async function recentAmounts(
  * 그것이 '최근 한 운동'으로 교체 창에 올라왔다(2026-10-16 점검 11). 매일 일정은 암케어를 넣지 않으니(lib/report/theme.ts)
  * 일정 만들기 쪽 차례에는 영향이 없다. 운동 표에 없는 id(지운 운동)도 함께 빠진다.
  */
-export async function recentExerciseIds(
-  userId: string,
-  today: Date,
-  limit = 12
-): Promise<string[]> {
+export async function recentExerciseIds(userId: string, today: Date, limit = 12): Promise<string[]> {
+  return (await swapHistory(userId, today, limit)).recentIds;
+}
+
+// 직접 고르는 목록은 최근 순서를 유지하고, 자동 교체 후보에는 어제 마친 종목 전체를 전달한다.
+export async function swapHistory(userId: string, today: Date, limit = 12) {
   const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
   const from = new Date(midnight);
   /* 두 달이면 '요즘 하는 운동'으로 충분하다 — 날짜로만 자른다(하루 열 줄 남짓이라 6백 줄 안, id 한 칸만 읽는다) */
@@ -136,7 +137,7 @@ export async function recentExerciseIds(
   const logs = await prisma.userExerciseLog.findMany({
     where: { userId, completed: true, date: { gte: from, lt: midnight } },
     orderBy: { date: 'desc' },
-    select: { exerciseId: true },
+    select: { exerciseId: true, date: true },
   });
 
   /* 분류는 캐시에서(lib/library-cache.ts) — DB 를 다시 가지 않는다 */
@@ -154,7 +155,11 @@ export async function recentExerciseIds(
     ids.push(exerciseId);
     if (ids.length >= limit) break;
   }
-  return ids;
+  const yesterday = midnight.getTime() - 86_400_000;
+  const yesterdayIds = new Set(logs.filter(l =>
+    l.date.getTime() === yesterday && training.has(l.exerciseId)
+  ).map(l => l.exerciseId));
+  return { recentIds: ids, yesterdayIds };
 }
 
 /** 지난 판의 세트 하나 — 운동 화면 세트 줄의 '지난' 값(Hevy 의 PREVIOUS 칸처럼 세트 번호끼리) */

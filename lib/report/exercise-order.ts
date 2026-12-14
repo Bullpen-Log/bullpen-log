@@ -68,11 +68,15 @@ const WORK_MIN_LEVEL = INTENSITY_CAP.MODERATE;
 function mainGroup(ex: OrderableExercise): number {
   const role = dailyRole(ex.id)?.role;
   if (ex.category === '파워' || role === '파워') return 0;
+  // 장비가 적어 가벼운 풀다운·푸시업이 본운동이라면 보조 운동보다 먼저 한다.
+  if (role === '근력 본운동') return 1;
   if (role === '안정성 보조' || role === '등척성 보조' || role === '당기기 보조') return 2;
   const profile = movement(ex.id);
   if (profile.compoundArm) return 2;
   if (!ex.category.endsWith('스트렝스')) return 5;
   if (profile.arm || ex.movementPattern === '고립') return 4;
+  // 45° 백 익스텐션처럼 계열은 힌지여도 하체 보조로 등록된 운동은 뒤에 둔다.
+  if (role === '하체 보조') return 3;
   const multiJoint =
     isPattern(BILATERAL_PATTERNS, ex.movementPattern) ||
     isPattern(UNILATERAL_PATTERNS, ex.movementPattern);
@@ -144,14 +148,14 @@ export function orderWithinSlot<T>(
     }
     return b.level - a.level || a.i - b.i;
   });
-  // 가슴 우선. 같은 벤치에서 이어 할 두 종목을 하나의 묶음으로 이동한다.
+  // 강도가 같은 평벤치와 인클라인만 묶는다. 높은 강도의 프레스를 뒤로 밀지 않는다.
   // 이미 정렬된 목록에 다시 적용해도 결과가 달라지지 않아야 한다.
   if (slot === 'main') {
     const flat = ranked.find(x => x.family === '평벤치' && x.group === 1);
     const incline = ranked.find(x => x.seat === '경사 밀기' && x.group === 1);
-    if (flat && incline) {
+    if (flat && incline && flat.level === incline.level) {
       const first = ranked.findIndex(x => x === flat || x === incline ||
-        (x.group === 1 && (x.seat === '수직 밀기' || x.seat === '대각선 밀기')));
+        (x.group === 1 && x.level === flat.level && (x.seat === '수직 밀기' || x.seat === '대각선 밀기')));
       const rest = ranked.filter(x => x !== flat && x !== incline);
       rest.splice(first, 0, flat, incline);
       return rest.map(r => r.item);

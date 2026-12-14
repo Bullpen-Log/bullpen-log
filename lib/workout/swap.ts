@@ -1,3 +1,4 @@
+import type { FrozenExercise } from '@/lib/workout/session-plan';
 import { equipmentDisplayName, intensityLevel, isPrehab } from '@/lib/exercise-meta';
 import { equipmentSummary } from '@/lib/equipment-requirements';
 
@@ -11,6 +12,24 @@ import { equipmentSummary } from '@/lib/equipment-requirements';
  * 화면과 서버가 같은 규칙을 쓰게, 그리고 시험할 수 있게 여기 모은다.
  * DB 도 서버도 부르지 않는다. (시험: scripts/training-selftest.mts)
  */
+
+/** 교체 전후의 목표와 처방을 같이 줄인다. 이미 한 운동의 다른 개인 목표는 유지한다. */
+export function splitSwapSets(ex: FrozenExercise, sets: number): FrozenExercise {
+  const userTarget = ex.userTarget && { ...ex.userTarget };
+  if (userTarget) delete userTarget.sets;
+  const result = { ...ex };
+  if (userTarget && Object.keys(userTarget).some((k) => k !== 'at')) result.userTarget = userTarget;
+  else delete result.userTarget;
+  return {
+    ...result,
+    progressionSets: Math.max(ex.progressionSets ?? 0, ex.plannedSets ?? 0, ex.userTarget?.sets ?? 0, sets),
+    plannedSets: sets,
+    prescription: ex.programSlot
+      ? `${sets}세트 완료`
+      : ex.prescription?.replace(/\d+세트/, `${sets}세트`) ?? null,
+    ...(ex.setTargets ? { setTargets: ex.setTargets.slice(0, sets) } : {}),
+  };
+}
 
 /** 비슷한지 따지는 데 쓰는 운동의 모양 — 캐시에 담긴 운동 한 줄이면 된다 */
 export type SwapSource = {
@@ -132,7 +151,8 @@ export function placeExercise<E extends { id: string }>(
 ): E[] | null {
   const i = list.findIndex((e) => e.id === fromId);
   if (i < 0 || list.some((e) => e.id === entry.id)) return null;
-  return mode === 'replace'
-    ? [...list.slice(0, i), entry, ...list.slice(i + 1)]
-    : [...list.slice(0, i + 1), entry, ...list.slice(i + 1)];
+  if (mode === 'replace') return [...list.slice(0, i), entry, ...list.slice(i + 1)];
+  // 서버가 돌려준 원래 운동의 확정 목표를 앱도 즉시 쓴다. 전달용 필드는 목록에 남기지 않는다.
+  const { closedSource, ...added } = entry as E & { closedSource?: E };
+  return [...list.slice(0, i), closedSource?.id === fromId ? closedSource : list[i], added as E, ...list.slice(i + 1)];
 }

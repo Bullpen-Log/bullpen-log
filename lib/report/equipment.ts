@@ -1,3 +1,4 @@
+import { WALL, HIGH_ANCHOR, CHEST_ANCHOR } from '@/lib/report/isometric';
 import { movement } from '@/lib/report/daily-movements';
 import { EXERCISE_EQUIPMENT } from '@/lib/exercise-meta';
 import { canUseEquipment, primaryEquipment, type EquipmentSource } from '@/lib/equipment-requirements';
@@ -24,6 +25,7 @@ export const SELECTABLE_EQUIPMENT = EXERCISE_EQUIPMENT.filter(
 // 사용자가 확인하기 전에는 특수 장비를 기본 선택하지 않는다. 장기 프로그램 선택지는 유지한다.
 export const DAILY_EQUIPMENT = [
   ...SELECTABLE_EQUIPMENT, '보수볼', '트랩바', '랜드마인 거치대', '슬라이더',
+  WALL, HIGH_ANCHOR, CHEST_ANCHOR,
 ];
 
 /**

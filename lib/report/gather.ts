@@ -387,7 +387,8 @@ const ROTATION_LOOKBACK_DAYS = 14;
  */
 export async function lastStrengthDates(
   userId: string,
-  today: Date
+  today: Date,
+  custom = false
 ): Promise<StrengthHistory> {
   const todayKey = toDateKey(today);
   const sinceKey = shiftDateKey(todayKey, -ROTATION_LOOKBACK_DAYS);
@@ -400,7 +401,8 @@ export async function lastStrengthDates(
       where: { userId, completed: true, date: range },
       select: {
         date: true,
-        exercise: { select: { category: true, title: true, movementPattern: true } },
+        exerciseId: true,
+        exercise: { select: { category: true, movementPattern: true, intensity: true, equipment: true, bodyParts: true } },
       },
     }),
     /* 그날 저장돼 있던 마지막 일정 — '다시 만들기'를 했으면 마지막 것만 남아 있다(userId_date 하나) */
@@ -416,11 +418,16 @@ export async function lastStrengthDates(
       date,
       category: log.exercise.category,
       movementPattern: log.exercise.movementPattern,
+      power: custom && log.exercise.category === '파워' ? log.exercise : undefined,
     }));
+  const yesterday = shiftDateKey(todayKey, -1);
   const planned = setups.map((s) => ({ date: toDateKey(s.date), plan: s.plan }));
 
   return {
     ...strengthDatesFrom({ done, planned, todayKey }),
+    ...(custom ? {
+      yesterdayIds: new Set(logs.filter(x => toDateKey(x.date) === yesterday).map(x => x.exerciseId)),
+    } : {}),
     patternsDone14d: patternsDoneFrom({ done, todayKey }),
     weeklyMinutesCap: weeklyMinutesCap({ planned, todayKey }),
   };

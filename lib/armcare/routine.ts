@@ -10,6 +10,8 @@ import { yesterdayArmLoadOf } from '@/lib/engine/arm-load';
 import { intensityLevel, minutesForSets } from '@/lib/exercise-meta';
 import { STRONG_EFFORT_PCT } from '@/lib/pitch-effort';
 import { isHardOuting, todayPrefsOf, type ReportFacts } from '@/lib/report/facts';
+import { loadSignalOf } from '@/lib/report/arm-status';
+import { pitchWorkload } from '@/lib/report/pitch-workload';
 import { pendingOuting, type PitchPlan } from '@/lib/report/plan';
 import type { DayState } from '@/lib/engine/day-state';
 import { withJosa } from '@/lib/korean';
@@ -203,7 +205,7 @@ export function decideArmcare({
     } else if (p.todayPeakEffortPct >= STRONG_EFFORT_PCT) {
       signals.push('오늘 ' + pitches + '구 · 고강도 투구');
     } else if (isHardOuting(todayLoad)) {
-      signals.push('오늘 ' + pitches + '구 · 투구 부하 높음');
+      signals.push('오늘 ' + pitches + '구 · 강한 투구 기록');
     }
   }
 
@@ -220,8 +222,20 @@ export function decideArmcare({
   if (armFatigue != null && armFatigue >= HIGH_ARM_FATIGUE) {
     signals.push(`팔 피로 '${armFatigueWord(armFatigue) ?? armFatigue}'`);
   }
-  if (facts.load.zone === 'danger') signals.push('투구 부하 위험 구간');
-  else if (facts.load.zone === 'caution') signals.push('투구 부하 주의 구간');
+  // 최근 투구량은 훈련 부하 화면과 같은 값이다. 평소 대비 급증은 별도 회복 사유로 남긴다.
+  const pitch = pitchWorkload(p.hardOutings).level;
+  const trend = loadSignalOf(facts.load);
+  if (pitch === 'high' || pitch === 'elevated') {
+    if (!limitedByToday && !yesterdayArm?.outing && !owed)
+      signals.push(pitch === 'high' ? '최근 투구 부하 높음' : '최근 강한 투구 기록');
+  } else if (trend.level === 'danger' || trend.level === 'caution') {
+    if (trend.kind === 'lowBase') signals.push('평소보다 투구량이 늘었어요');
+    else if (pitch === 'unknown') {
+      signals.push(trend.level === 'danger' ? '투구 부하 위험 구간' : '투구 부하 주의 구간');
+    } else {
+      signals.push(trend.level === 'danger' ? '평소보다 투구량이 크게 늘었어요' : '평소보다 투구량이 늘었어요');
+    }
+  }
   const condition = facts.condition.today?.condition;
   if (condition != null && condition < NORMAL_CONDITION_MIN) {
     signals.push(`컨디션 ${condition}/10`);

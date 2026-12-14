@@ -1,3 +1,4 @@
+import { SWAPPED_MIN } from '@/lib/report/score';
 import { BEGINNER_LEVEL_NAME } from '@/lib/report/personalize';
 import { YOUTH_AGE_THRESHOLD } from '@/lib/report/plan';
 
@@ -78,6 +79,8 @@ export function pinsFor({
   usable,
   pool,
   skipIds,
+  swappedOut,
+  lessIds,
   age,
   level,
 }: {
@@ -87,6 +90,8 @@ export function pinsFor({
   pool: readonly Named[];
   /** 최근 사흘에 한 운동 · 오늘 뺀 운동 — 고정하지 않는다 */
   skipIds: ReadonlySet<string>;
+  swappedOut?: ReadonlyMap<string, number>;
+  lessIds?: ReadonlySet<string> | null;
   age: number | null;
   level: string | null;
 }): DayPins | null {
@@ -94,11 +99,24 @@ export function pinsFor({
   if (level === BEGINNER_LEVEL_NAME) return null;
   const inPool = new Set(pool.map((ex) => ex.id));
   const picked: Named[] = [];
+  let swapped = false;
+  let less = false;
   for (const slot of pinSlotsFor(theme, dateKey)) {
-    const target = PIN_NAMES[slot]
-      .map((title) => usable.find((ex) => ex.title === title))
-      .find((ex) => ex != null);
-    if (target && inPool.has(target.id) && !skipIds.has(target.id)) picked.push(target);
+    for (const title of PIN_NAMES[slot]) {
+      const target = usable.find((ex) => ex.title === title);
+      if (!target) continue;
+      // 선호로 빠진 운동만 다음 후보로 바꾼다. 안전·최근 이력으로 빠지면 그날은 쉰다.
+      if ((swappedOut?.get(target.id) ?? 0) >= SWAPPED_MIN) {
+        swapped = true;
+        continue;
+      }
+      if (lessIds?.has(target.id)) {
+        less = true;
+        continue;
+      }
+      if (inPool.has(target.id) && !skipIds.has(target.id)) picked.push(target);
+      break;
+    }
   }
   if (picked.length === 0) return null;
   return {
@@ -106,6 +124,7 @@ export function pinsFor({
     line: pinLineOf(
       theme,
       picked.map((ex) => ex.title)
-    ),
+    ) + (swapped ? ' 자주 교체한 운동은 고정에서 뺐어요.' : '') +
+      (less ? ' 덜 보고 싶은 운동은 고정에서 뺐어요.' : ''),
   };
 }

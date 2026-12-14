@@ -81,7 +81,7 @@ export type ThrowGuide = {
   lines: string[];
   /** 덧붙이는 말 — 식욕 · 성장기 · 감량 */
   notes: string[];
-  /** 체크인에 일정을 적으면 더 일찍 안내한다는 알림(던진 뒤에야 알게 된 날만) */
+  /** 기존 클라이언트 호환용. 삭제된 일정 입력을 안내하지 않는다. */
   hint: string | null;
   /** 던진 뒤: 회복식 단백질 목표(g). 체중을 모르면 null(글에는 '20~40g') */
   recoveryProtein: number | null;
@@ -401,15 +401,7 @@ export function throwDayGuide(s: GuideSignals, body: GuideBody): ThrowGuide | nu
     badge: `${thrown.label} 뒤`,
     title: '회복식 챙길 시간',
     lines,
-    /*
-     * 일정을 안 적어 던진 뒤에야 알게 된 날 — 다음에는 전날부터 안내할 수 있다고 한 번 알린다.
-     * '상세 체크인에'라고 하지 않는다 — 2판 D1 로 간편 체크인에서도 받는다. 오늘 답이 없고 어제 답으로도 오늘을 몰랐던 날
-     * (어제 '내일 등판'이면 등판일로 알았다 — isGameDay).
-     */
-    hint:
-      s.planToday == null && !isGameDay(s)
-        ? '체크인에 ‘던지는 일정’을 적어 두면 전날 · 당일에도 안내해 드려요.'
-        : null,
+    hint: null,
     recoveryProtein: protein,
     thrownAt: thrown.at,
   };

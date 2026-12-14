@@ -1,4 +1,4 @@
-import { fatigueGroups } from '@/lib/report/fatigue-groups';
+import { fatigueGroups, intervalRounds } from '@/lib/report/fatigue-groups';
 import {
   partRecovery,
   RECOVERY_WINDOW_DAYS,
@@ -117,6 +117,7 @@ export function workoutRecovery(
   const last = new Map<string, { row: RecordedSet; item: RecoveryItem }>();
   const lastPrimary = new Map<string, string>();
   const performed = [...new Map(rows.map((x) => [x.id, x])).values()];
+  const roundsDone = new Map<string, number>();
   const doseOf = doseReader(midnight, performed);
   const weekly: { id: string; daysAgo: number; dose: number }[] = [];
   const completion: NonNullable<RecoveryEvidence['completion']> = new Map();
@@ -131,6 +132,16 @@ export function workoutRecovery(
     if (!ex || !group) continue;
     const items = days.get(daysAgo) ?? [];
     const key = daysAgo + '|' + row.exerciseId;
+    const rounds = intervalRounds(row.exerciseId);
+    if (rounds) {
+      // 실제로 끝낸 구간만 반영한다. 중량 증량·주간 근력 세트·마지막 RIR의 근거로 쓰지 않는다.
+      const count = roundsDone.get(key) ?? 0;
+      if (count >= rounds) continue;
+      roundsDone.set(key, count + 1);
+      items.push({ bodyParts: [...bodyParts], intensity: ex.intensity, sets: 1 / rounds });
+      days.set(daysAgo, items);
+      continue;
+    }
     const dose = doseOf(row, daysAgo);
     const item: RecoveryItem = {
       bodyParts: [...bodyParts],

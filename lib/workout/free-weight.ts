@@ -4,47 +4,19 @@ import {
   UNIT_KG,
   weightKindOf,
 } from '@/lib/program/next-weight';
+import { TARGET_LIMITS } from '@/lib/workout/target-override';
 import { BEGINNER_LEVEL_NAME } from '@/lib/report/personalize';
 import { YOUTH_AGE_THRESHOLD } from '@/lib/report/plan';
 
 /**
- * 프로그램이 아닌 날의 무게 추천 — 순수 함수(DB 를 모른다). 2026-10-09 트레이닝 검토 2-⑤, 2026-10-12 트레이닝 추천 2판 P5-g 로 고침.
- *
- * 프로그램 날은 next-weight.ts 가 '몇 개 더?'(RIR)로 올리고 내린다. 자유 운동은 횟수로 정한다(이중 진행, double progression) —
- * 2026-11-23 부터 근력 본운동은 마지막 세트 뒤에 '몇 개 더?'도 묻고(free-weight-load.ts askReserve), 답이 있으면 ③ 을 앞당긴다. 처방 횟수(목표 처방 · 양 조절을 거친 숫자 하나)를 횟수 범위의 위 끝으로, 그 4분의 3(올림)을
- * 아래 끝으로 본다 — 8회면 6~8회, 5회면 4~5회(repFloorOf). 검토안 2판 4-5 '무게: 올림은 2회 연속일 때, 내림은 1회로 바로'.
- *
- *   ① 기준 W = 지난번(가장 최근 세트를 남긴 날)의 가장 무거운 무게. 그 무게로 한 세트가 '본 세트'.
- *   ② 증량에는 당시와 오늘 두 목표(세트·반복)를 모두 충족해야 한다. 옛 판의 누락 항목은 오늘 목표를 쓴다.
- *      목표보다 적은 세트만 기록한 날은 미완료로 두고 횟수 부족과 구분한다.
- *   ③ 올림 — 지난번과 그 앞 날(prev)이 같은 무게로 둘 다 채움이고 둘 사이가 8일 안이면. 하체 큰 운동 ×1.05, 그 밖 ×1.025
- *      (프로그램과 같은 비율), 적어도 한 단위. 지난번 하루만 채웠으면 그대로('한 번 더 채우면 올려요') — 한 번은 그날 컨디션일 수
- *      있고, 두 번이면 몸이 따라온 것이다. 예전(2026-10-09)에는 한 번 채우면 올렸다.
- *      다만 지난번 마지막 세트에 '몇 개 더?'를 2개 이상(RESERVE_RAISE)이라 답했으면 한 번 채운 것으로 올린다(2026-11-23) — 채웠고
- *      답이 없거나 1개면 두 번 이어 채움을 본다. 0개 또는 기구 한 단계가 10% 초과면 유지한다.
- *   ④ 내림 — 지난번이 못 채움이면 바로 ×0.95, 적어도 한 단위(가장 가벼운 단위 밑으로는 안 간다). 비율은 프로그램의 '두 번 연속
- *      못 채움'(next-weight.ts missTwice)과 같다. RIR 이 없어도 아래 끝을 못 넘긴 것은 무거웠다는 뜻이고, 내리는 쪽은 틀려도
- *      안전하다(예전에는 '힘들어서'인지 몰라 내리지 않았다). 아래 끝은 그날 처방(FreeLast.plannedReps — 그날 세션 판)과 오늘 처방
- *      중 작은 쪽으로 잰다. 그날 5회를 시켜 5회를 했는데 오늘 8회가 되었다고 '못 채움'으로 치면, 목표가 날마다 바뀌는 사람은
- *      시킨 대로 했는데도 무게가 계단처럼 내려간다(근력 5회 ↔ 기본 10회를 오가는 날). 그날 처방을 모르면 오늘 처방으로 잰다.
- *   ⑤ 쉰 기간 — 8~14일 ×0.9, 15~28일 ×0.85(올리지 않는다), 29일+ 는 숫자 없이(처음처럼). 프로그램의 ④와 같은 값.
- *   ⑥ 바꾼 무게(올림 · 내림 · 쉰 기간)는 장비 단위의 배수로(바벨 2.5 · 덤벨 2 · 머신 2.5) — 올림은 지난 무게보다 무거운 가장 가까운
- *      배수 이상(nextUnitAbove). '그대로'(한 번 채움 · 그 사이 · hold · 처방 횟수 모름 · 더 못 내림)는 지난 무게를 글자 그대로 — 세트
- *      기록은 0.5kg 단위라 바벨 61kg 이 남을 수 있는데, 예전에는 '지난번 61kg 그대로예요'라 하면서 60kg 을 내 말없이 내렸다(2판 P5 검토).
- *      맨몸 · 밴드 · 메디신볼은 추천이 없다.
- *   ⑦ hold — 양을 줄인 날(그날 일정 · 세션 판에 양 조절이 실린 날, lib/report/volume.ts holdsWeight)은 채움이어도 올리지 않고 지난번
- *      무게 그대로(2판 P5-d). 컨디션 · 잠 · 근육통 때문에 세트를 줄인 날 무게를 올리면 줄인 뜻과 반대로 간다. 내림 · 쉰 기간 낮춤은
- *      그대로 — 낮추는 쪽이라 막을 까닭이 없다. P6 의 '올림 멈춤'(⑨)은 올릴 때가 온 자리에 따로 건다.
- *      2판 P5 검토부터 세트는 그대로 두고 무게만 멈추는 날(강도만 담은 조절 — 몸 신호가 걸렸는데 줄일 세트가 없는 날)도 hold 라, 글은
- *      '오늘은 무게를 올리지 않는 날이라 …'(세트를 줄였다고 하지 않는다).
- *   ⑧ cautious — 성장기(만 16세 미만, YOUTH_AGE_THRESHOLD) · 경력 '입문'(BEGINNER_LEVEL_NAME)은 올려도 한 단위만, 운동 화면
- *      처방 줄에 '· 3개 남기고'(cautiousPrescription — free-weight-load.ts 가 붙인다). 프로그램의 '몇 개 남기고'와 같은 뜻 — 끝까지
- *      짜내지 않는다. 내림 · 그대로 · 쉰 기간은 다른 사람과 같다.
- *   ⑨ holdProgress — 영양 추세 깃발(lib/nutrition/fuel-check.ts — 지난 7일 적게 먹음 · 몸무게 감소 · 컨디션 낮음이 겹침, 2판 P6-7)이
- *      선 주에는 두 번 이어 채워 올릴 때가 와도 그대로 두고 그 까닭을 붙인다. ⑦ 과 달리 '한 번 더 채우면 올려요'(아직 올릴 때가 아님)는
- *      그대로 말한다 — 멈추는 것은 실제 올림뿐이다. 내림 · 쉰 기간 낮춤은 그대로. ⑦ 이 같이 걸리면 ⑦ 의 글이 먼저.
- *
- * 운동 시작 때 판에 얼려(FrozenExercise.suggestedKg · suggestNote) 운동 화면의 '추천 N kg 담기'가 쓴다.
+ * 자유 운동 무게 추천. 과거와 오늘의 세트·반복 목표를 모두 채운 본 세트만 증량에 쓴다.
+ * 중량과 수행 여유는 같은 운동의 최근 두 기록에서, 실제 휴식은 모든 훈련일 사이의 최대 공백에서 읽는다.
+ * 8~14일, 15~28일 공백에는 장비 단위로 낮춘다. 29일 이상 지난 종목은 자동 추천하지 않는다.
+ * 처방 하한 미달은 바로 낮추되 목표가 달라졌으면 당시와 오늘 중 낮은 쪽으로 판단한다.
+ * 일반 훈련자는 여유 2개 이상이면 한 번으로도 진행한다. 성장기·입문은 항상 두 번 완수하고 한 단위만 올린다.
+ * 응답이 없으면 두 번 완수로 판단한다. 응답이 있으면 두 기록 모두 기준에 맞아야 연속 완수다.
+ * 10%를 넘는 덤벨은 반복 수부터 올린다. 상한 두 번과 최근 여유 응답이 있어야 무게를 바꾼다.
+ * 양 조절·영양 추세로 올림을 멈춘 날에는 반복 수도 늘리지 않는다. 프로그램은 next-weight.ts가 맡는다.
  */
 
 export type FreeLast = {
@@ -55,11 +27,15 @@ export type FreeLast = {
   /** 지난번에 확정한 추천 목표. 판에 없으면 오늘 목표를 기준으로 본다. */
   plannedReps?: number | null;
   plannedSets?: number | null;
+  /** 덤벨 진행으로 반복을 늘린 세션의 원래 목표. */
+  progressionBaseReps?: number | null;
   /** 마지막 본 세트의 여유 횟수(0~4). */
   rir?: number | null;
 };
 
 export type FreeSuggestion = {
+  /** 다음 덤벨까지 간격이 크면 무게보다 먼저 늘릴 반복 수 */
+  reps?: number;
   kg: number;
   /** 왜 이 무게인가 — 운동 화면이 추천 단추 밑에 한 줄로 적는다 */
   note: string;
@@ -79,11 +55,11 @@ export const BREAK_LONG_FROM_DAYS = 15;
 /** 횟수 범위의 아래 끝 = 처방 횟수(위 끝)의 이만큼(올림) — 8회 → 6, 5회 → 4, 10회 → 8, 15회 → 12 */
 export const REP_FLOOR_RATIO = 0.75;
 
-/**
- * 두 번 이어 채움으로 치는 두 날 사이(③) — 쉰 기간 낮춤(⑤ 8일)과 같은 선. 그보다 벌어지면 앞 날은 쉬기 전 일이라 몸이
- * 따라왔다는 증거가 못 된다.
- */
-export const STREAK_MAX_GAP_DAYS = 8;
+/** 연속 완수를 끊는 실제 훈련 공백. 종목이 돌아오기까지 걸린 기간과 구분한다. */
+export const STREAK_MAX_GAP_DAYS = BREAK_SHORT_FROM_DAYS;
+export const EXTRA_REPS = 2;
+/** 8→10kg까지 허용하되 4→6kg처럼 간격이 큰 경우에는 반복 단계에서 멈춘다. */
+export const MAX_DUMBBELL_RATIO = 1.25;
 
 /** 지난번에 다 채우고 '몇 개 더?'가 이 이상이면 한 번 채운 것으로 올린다(③) */
 export const RESERVE_RAISE = 2;
@@ -130,6 +106,12 @@ function daysBetween(fromKey: string, toKey: string) {
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
+/** 지난 기록은 보여 줘도 된다. 자동 추천과 빈칸 저장에는 최근 기록만 쓴다. */
+export function recentWeightDate(fromKey: string, todayKey: string) {
+  const days = daysBetween(fromKey, todayKey);
+  return days > 0 && days < LONG_BREAK_DAYS;
+}
+
 type WorkingSet = { weightKg: number; reps: number | null };
 
 /** 그날의 기준 무게와 본 세트(①) — 무게를 적은 세트가 없으면 null */
@@ -147,9 +129,14 @@ function filled(working: readonly WorkingSet[], sets: number, reps: number): boo
   );
 }
 
-/** 세션 판에서 읽은 처방 횟수는 저장된 값이라 다시 본다 — 양의 정수가 아니면 모르는 것으로 */
+function enoughReserve(rir: FreeLast['rir'], minimum: number) {
+  return rir == null || (Number.isInteger(rir) && rir >= minimum && rir <= 4);
+}
+
+/** 가벼운 준비 세트는 허용한다. 마지막에 무게를 낮췄거나 확인할 수 없으면 올리지 않는다. */
 function covered(day: FreeLast, work: readonly WorkingSet[], sets: number, reps: number) {
-  return filled(work, Math.max(sets, knownReps(day.plannedSets) ?? sets),
+  return day.sets.at(-1)?.weightKg === work[0]?.weightKg &&
+    filled(work, Math.max(sets, knownReps(day.plannedSets) ?? sets),
     Math.max(reps, knownReps(day.plannedReps) ?? reps));
 }
 
@@ -157,14 +144,28 @@ function knownReps(n: number | null | undefined): number | null {
   return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
 }
 
+function longestBreak(from: string, to: string, days: readonly string[] = []): number {
+  let previous = from;
+  let gap = 0;
+  for (const day of days.filter((key) => from < key && key < to).sort()) {
+    gap = Math.max(gap, daysBetween(previous, day));
+    previous = day;
+  }
+  return Math.max(gap, daysBetween(previous, to));
+}
+
 export function suggestFreeWeight(input: {
+  /** 운동을 바꿔 가며 한 날도 훈련일로 센다. 중량과 완수 여부는 같은 운동에서만 읽는다. */
+  trainingDays?: readonly string[];
+  /** 파워·보강 운동은 반복 처방을 유지한다. */
+  repProgression?: boolean;
   equipment: readonly string[];
   /** 하체 큰 운동(하체 스트렝스)이면 ×1.05 */
   bigLower: boolean;
   plannedSets: number | null;
   plannedReps: number | null;
   last: FreeLast | null;
-  /** 그 앞에 세트를 남긴 날(last 보다 앞) — 두 번 이어 채웠는지 본다(③). 없으면 지난번 하루뿐이라 올리지 않는다 */
+  /** 같은 종목의 직전 두 번째 기록. */
   prev?: FreeLast | null;
   /** 오늘 'YYYY-MM-DD' */
   todayKey: string;
@@ -182,9 +183,11 @@ export function suggestFreeWeight(input: {
   if (kind === 'none' || !input.last) return null;
 
   const last = workingOf(input.last);
-  if (!last) return null;
+  if (!last || last.top > TARGET_LIMITS.weightKg) return null;
 
-  const gap = daysBetween(input.last.date, input.todayKey);
+  // 오래된 종목 기록은 다른 운동을 꾸준히 했더라도 현재의 작업 중량으로 쓰지 않는다.
+  if (!recentWeightDate(input.last.date, input.todayKey)) return null;
+  const gap = longestBreak(input.last.date, input.todayKey, input.trainingDays);
   if (!Number.isFinite(gap) || gap <= 0 || gap >= LONG_BREAK_DAYS) return null;
 
   const { top, working } = last;
@@ -195,8 +198,8 @@ export function suggestFreeWeight(input: {
   if (gap >= BREAK_SHORT_FROM_DAYS) {
     const ratio = gap >= BREAK_LONG_FROM_DAYS ? BREAK_LONG_RATIO : BREAK_SHORT_RATIO;
     const kg = Math.min(top, roundToUnit(top * ratio, kind));
-    if (kg >= top) return { kg: top, note: `${gap}일 쉬었어요. 더 낮은 단위가 없어 ${prev} 그대로예요` };
-    return { kg, note: `${gap}일 쉬어서 ${prev}보다 ${Math.round((1 - ratio) * 100)}% 낮췄어요` };
+    if (kg >= top) return { kg: top, note: `${gap}일 쉬었어요. 장비 단위에 맞춰 ${prev} 그대로예요` };
+    return { kg, note: `${gap}일 쉬어서 ${prev}에서 ${kg}kg으로 낮췄어요` };
   }
 
   const reps = knownReps(input.plannedReps);
@@ -220,72 +223,94 @@ export function suggestFreeWeight(input: {
     };
   }
 
-  /* ③ 채움 */
-  if (filled(working, sets, reps)) {
-    if (input.hold) {
-      /* ⑦ 양을 줄인 날 — 올릴 만큼 채웠어도 그대로. 다음 보통 날에 다시 본다(P6 의 올림 멈춤은 아래 ⑨) */
-      return {
-        kg: top,
-        note: `오늘은 무게를 올리지 않는 날이라 ${prev} 그대로예요`,
-      };
-    }
-    if (!covered(input.last, working, sets, reps)) {
-      return { kg: top, note: `지난번 세트와 횟수 목표를 다 채우지 못해 ${top}kg을 유지해요` };
-    }
-    if (input.last.rir === 0) {
-      return { kg: top, note: `마지막 세트에서 여유가 없었어요. ${top}kg으로 한 번 더 해요` };
-    }
-    const earlier = input.prev ?? null;
-    const before = earlier ? workingOf(earlier) : null;
-    const twice =
-      earlier != null &&
-      before != null &&
-      earlier.date < input.last.date &&
-      daysBetween(earlier.date, input.last.date) < STREAK_MAX_GAP_DAYS &&
-      Math.abs(before.top - top) < 0.01 &&
-      earlier.rir !== 0 && covered(earlier, before.working, sets, reps);
-    const rir = input.last.rir;
-    const roomy = !twice && typeof rir === 'number' && Number.isInteger(rir) && rir <= 4 && rir >= RESERVE_RAISE;
-    if (!twice && !roomy) {
-      return {
-        kg: top,
-        note: `${prev} × ${reps}회를 ${sets}세트 다 채웠어요. 한 번 더 채우면 올려요`,
-      };
-    }
-    const how = roomy ? '채우고 여유가 있었어요' : '두 번 이어 채웠어요';
-    if (input.holdProgress) {
-      /* ⑨ 올림 멈춤 — 올릴 때가 왔지만 먹는 양 · 몸무게 · 컨디션이 함께 낮은 주라 그대로(성장기 · 입문의 한 단위도 멈춘다) */
-      return {
-        kg: top,
-        note: `${prev} × ${reps}회를 ${sets}세트 ${how}. ${input.holdProgress}`,
-      };
-    }
-    const next = nextUnitAbove(top, unit);
-    if (next > top * 1.1 + 1e-8) {
-      return { kg: top, note: `다음 무게로 올리면 10% 넘게 늘어요. ${top}kg을 유지해요` };
-    }
-    const done = roomy
-      ? `${top}kg × ${reps}회 ${sets}세트를 채우고 여유가 있어서`
-      : `${top}kg × ${reps}회 ${sets}세트를 두 번 이어 채워서`;
-    if (input.cautious) {
-      /* ⑧ 성장기 · 입문 — 한 단위만 */
-      const raised = next;
-      return {
-        kg: raised,
-        note: `${done} ${round1(raised - top)}kg만 올렸어요. ${CAUTIOUS_RESERVE}개는 남기고 멈춰요`,
-      };
-    }
-    const ratio = input.bigLower ? RAISE_BIG_LOWER : RAISE_OTHER;
-    const target = Math.max(roundToUnit(top * ratio, kind), next);
-    const raised = target > top * 1.1 + 1e-8 ? next : target;
-    return { kg: raised, note: `${done} ${round1(raised - top)}kg 올렸어요` };
+  const next = nextUnitAbove(top, unit);
+  const wide = next > top * 1.1 + 1e-8;
+  const useReps = wide && kind === 'dumbbell' && input.repProgression !== false
+    && input.equipment.includes('덤벨') && reps < TARGET_LIMITS.reps;
+  const ceiling = Math.min(reps + EXTRA_REPS, TARGET_LIMITS.reps);
+  // 다른 목적의 고반복 처방, 이전의 가벼운 무게에서 오른 횟수는 이어받지 않는다.
+  const stage = (day: FreeLast) => useReps && day.progressionBaseReps === reps &&
+    day.plannedSets === sets && day.plannedReps != null && Number.isInteger(day.plannedReps) &&
+    day.plannedReps > reps && day.plannedReps <= ceiling
+    ? day.plannedReps : reps;
+  const goal = input.hold || input.holdProgress ? reps : stage(input.last);
+  const keep = (note: string): FreeSuggestion =>
+    goal > reps ? { kg: top, reps: goal, note } : { kg: top, note };
+
+  if (!filled(working, sets, reps)) {
+    if (useReps) return keep(`${top}kg으로 ${goal}회씩 ${sets}세트를 다시 해요`);
+    return { kg: top, note: `${prev}에서 ${reps}회 × ${sets}세트를 두 번 이어 채우면 올려요` };
+  }
+  if (input.hold) {
+    return { kg: top, note: `오늘은 무게를 올리지 않는 날이라 ${prev} 그대로예요` };
+  }
+  if (!covered(input.last, working, sets, reps)) {
+    return keep(`지난번 목표를 다 채우지 못했어요. ${top}kg으로 ${goal}회씩 다시 해요`);
   }
 
-  /* 그 사이 — 범위 안이거나 세트가 모자란 날. 그대로 */
-  return {
-    kg: top,
-    note: `${prev}에서 ${reps}회 × ${sets}세트를 두 번 이어 채우면 올려요`,
-  };
+  const reserve = input.cautious ? CAUTIOUS_RESERVE : RESERVE_RAISE;
+  const rir = input.last.rir;
+  if (!enoughReserve(rir, reserve)) {
+    return keep(`${top}kg을 유지해요. 마지막 세트에 ${reserve}개 더 할 여유가 있는지 확인해 주세요`);
+  }
+  const earlier = input.prev;
+  const before = earlier && workingOf(earlier);
+  const twice = earlier != null && before != null &&
+    recentWeightDate(earlier.date, input.last.date) &&
+    longestBreak(earlier.date, input.last.date, input.trainingDays) < STREAK_MAX_GAP_DAYS &&
+    Math.abs(before.top - top) < 0.01 && enoughReserve(earlier.rir, reserve) &&
+    covered(earlier, before.working, sets, reps);
+  // 성장기·입문은 한 번의 여유 응답만으로 단계를 건너뛰지 않는다.
+  const roomy = !twice && !input.cautious && rir != null;
+  if (!twice && !roomy) {
+    return keep(useReps
+      ? `${top}kg으로 ${goal}회씩 한 번 더 해요`
+      : `${prev} × ${reps}회를 ${sets}세트 다 채웠어요. 한 번 더 채우면 올려요`);
+  }
+  // 애초에 올릴 수 없는 무게면 영양 추세로 증량을 멈췄다고 안내하지 않는다.
+  if (wide && !useReps) {
+    return { kg: top, note: `다음 무게로 올리면 10% 넘게 늘어요. ${top}kg을 유지해요` };
+  }
+  if (input.holdProgress) {
+    const how = roomy ? '채우고 여유가 있었어요' : '두 번 이어 채웠어요';
+    return { kg: top, note: `${prev} × ${reps}회를 ${sets}세트 ${how}. ${input.holdProgress}` };
+  }
+
+  if (wide) {
+    if (goal < ceiling) {
+      return {
+        kg: top,
+        reps: goal + 1,
+        note: `무게는 ${top}kg으로 두고 세트마다 ${goal + 1}회로 늘려요`,
+      };
+    }
+    if (next > top * MAX_DUMBBELL_RATIO + 1e-8) {
+      return keep(`${next}kg까지 간격이 커요. ${top}kg으로 ${goal}회씩 해요`);
+    }
+    if (!twice || stage(earlier) !== ceiling || rir == null) {
+      return keep(`${top}kg으로 ${goal}회씩 해요. 마지막 세트에 몇 개 더 할 수 있는지 남겨 주세요`);
+    }
+    return {
+      kg: next,
+      note: `${top}kg으로 ${goal}회씩 두 번 채웠어요. ${next}kg으로 ${reps}회씩 해요` +
+        (input.cautious ? `. ${CAUTIOUS_RESERVE}개는 남기고 멈춰요` : ''),
+    };
+  }
+
+  const done = roomy
+    ? `${top}kg × ${reps}회 ${sets}세트를 채우고 여유가 있어서`
+    : `${top}kg × ${reps}회 ${sets}세트를 두 번 이어 채워서`;
+  if (next > TARGET_LIMITS.weightKg) return { kg: top, note: `${prev} 그대로예요` };
+  if (input.cautious) {
+    return {
+      kg: next,
+      note: `${done} ${round1(next - top)}kg만 올렸어요. ${CAUTIOUS_RESERVE}개는 남기고 멈춰요`,
+    };
+  }
+  const ratio = input.bigLower ? RAISE_BIG_LOWER : RAISE_OTHER;
+  const target = Math.max(roundToUnit(top * ratio, kind), next);
+  const raised = target > top * 1.1 + 1e-8 || target > TARGET_LIMITS.weightKg ? next : target;
+  return { kg: raised, note: `${done} ${round1(raised - top)}kg 올렸어요` };
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

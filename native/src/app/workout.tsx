@@ -32,6 +32,7 @@ import {
   setsNeeded,
   warmupLine,
 } from '@/lib/program/program';
+import { recentWeightDate } from '@/lib/workout/free-weight';
 import { UNIT_KG, UNIT_LB, roundForDisplay, weightKindOf } from '@/lib/program/next-weight';
 import { displayKg } from '@/lib/workout/target-override';
 import { formatWeight, fromWeight, round1, toWeight } from '@/lib/units';
@@ -1775,6 +1776,8 @@ function Run({
    * 무게가 선택인 운동(맨몸 + 덧단 무게 · 밴드 또는 무게)은 흐린 무게를 보이지 않는다 — 비워 두면 무게 없이 남는데, 칸 · 남은 줄 · 읽어 주는 글에
    * 흐린 무게가 떠 그 무게로 남는 것처럼 보였다
    */
+  // 흐린 무게는 빈칸 저장에도 쓰인다. 오래된 기록은 지난 세트에만 표시한다.
+  const canReuseLast = ex.last?.date && recentWeightDate(ex.last.date, dateKey ?? toDateKey(new Date()));
   const weightHint = !kgNeeded
     ? null
     : (suggestText ??
@@ -1782,7 +1785,7 @@ function Run({
         ? null
         : beforeKg != null
           ? String(round1(toWeight(beforeKg, wUnit)))
-          : ex.setTargets == null && lastKgOk && ex.last?.weightKg != null
+          : ex.setTargets == null && canReuseLast && lastKgOk && ex.last?.weightKg != null
             ? String(round1(toWeight(ex.last.weightKg, wUnit)))
             : null));
   const plannedHint = target ? (target.plus ? null : target.reps) : plannedAmountOrNull(ex);
@@ -1825,7 +1828,7 @@ function Run({
   const lastLine =
     ex.last && lastAmount && !ex.lastSets?.length ? `지난번 ${ex.last.weightKg != null && lastKgOk ? `${formatWeight(ex.last.weightKg, wUnit)} × ` : ''}${lastAmount}` : null;
   /* 워밍업 계단 — 첫 세트 전에만 목록 맨 위 W 줄(안내 꼬리 글은 뗀다) */
-  const warmText = mine.length === 0 && editIndex < 0 ? (warmup?.replace(/ · 적지 않아도 돼요$/, '') ?? ex.warmupNote?.replace(/^워밍업 /, '') ?? null) : null;
+  const warmText = !suggestIsMine && mine.length === 0 && editIndex < 0 ? (warmup?.replace(/ · 적지 않아도 돼요$/, '') ?? ex.warmupNote?.replace(/^워밍업 /, '') ?? null) : null;
   const plannedText = noInput
     ? ex.isHold
       ? formatSeconds(plannedAmount(ex))

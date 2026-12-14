@@ -23,12 +23,12 @@ import {
   type DailyPlan,
   type StrengthHistory,
 } from '@/lib/report/daily-plan';
-import { armBudget } from '@/lib/engine/arbiter';
-import { painStateUnknown } from '@/lib/report/prescription';
+import { armBudget, lowerBudget } from '@/lib/engine/arbiter';
+import { painEasingParts, painStateUnknown, rehabEasingParts } from '@/lib/report/prescription';
 import { carrySwaps, swappedOutOf } from '@/lib/report/plan-swaps';
 import { fingerprintOf } from '@/lib/report/plan-fingerprint';
 import { visibleExercises, type CachedExercise } from '@/lib/library-cache';
-import { heavyPitch } from '@/lib/report/custom-workout';
+import { heavyPitch, PITCH_NOTE } from '@/lib/report/custom-workout';
 import { loadRecoveryEvidence } from '@/lib/report/recovery-load';
 import { exercisePrefs } from '@/lib/exercise-prefs';
 import {
@@ -277,7 +277,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
      * 이것이 없으면 등록순 앞자리 몇 개만 영원히 돈다.
      */
     exerciseSessionsAgo(user.id, today),
-    lastStrengthDates(user.id, today),
+    lastStrengthDates(user.id, today, custom),
     /* 지금 저장돼 있는 오늘 일정 — 순서 씨앗 · 오늘 뺀 운동(고르기 점수)에 쓴다 */
     prisma.dailyTrainingSetup.findUnique({
       where: { userId_date: { userId: user.id, date: dateOnly(today) } },
@@ -430,6 +430,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
     recentIds,
     sessionsAgo,
     rotationSeed,
+    customHistory: custom && !programToday ? strengthDates : undefined,
     lastLowerKey: strengthDates.lower,
     lastUpperKey: strengthDates.upper,
     /* 큰 운동 고정(lib/report/pin.ts, 2026-11-23) — 근력 날 첫 칸에 같은 큰 운동을 세워 무게를 올려 가게 한다 */
@@ -473,7 +474,10 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
     programToday,
     budget: programToday && programDay
       ? planBudgetOf(programDay.arbitration)
-      : armOnlyBudgetOf(armBudget({ state })),
+      : armOnlyBudgetOf(
+          armBudget({ state }),
+          custom ? lowerBudget({ asOf: facts.asOf, lastLowerKey: strengthDates.lower, program: null }) : undefined
+        ),
   });
 
   const date = dateOnly(today);
@@ -506,8 +510,20 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         where: { userId_date: { userId: user.id, date } },
         select: { plan: true },
       });
+      // 운동 화면은 auto.reason을 우선한다. 통증 회피와 실제 부하 조정이 초안에 가려지지 않게 한다.
+      let decision = made && built.goal === '파워 향상' && built.partialReason
+        ? { ...made, reason: built.partialReason }
+        : made;
+      if (made && custom && !made.painSuspected) {
+        const pain = facts.condition.painToday || painEasingParts(facts).length || rehabEasingParts(facts).length;
+        if (pain || built.pitchBackup) {
+          const reason = [built.pitchBackup ? PITCH_NOTE : '', pain ? built.theme.reason : made.reason]
+            .filter(Boolean).join(' ');
+          decision = { ...made, reason };
+        }
+      }
       const withAuto: DailyPlan = carrySwaps(
-        made ? { ...built, auto: made } : built,
+        decision ? { ...built, auto: decision } : built,
         now?.plan
       );
       /*
