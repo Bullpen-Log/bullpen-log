@@ -11,7 +11,7 @@ const eq = (a: unknown, b: unknown, m: string) => {
   n++;
 };
 
-const { reduce, initState, nextUndone } = await import('~/armcare/run-state');
+const { reduce, initState, nextUndone, resumeRun } = await import('~/armcare/run-state');
 const { checkOutbox, checkStorage, drainChecks, settleWrites } = await import('~/armcare/outbox');
 const { setOutboxOwner } = await import('~/workout/outbox');
 
@@ -30,6 +30,16 @@ const item = (id: string, o: Partial<Item> = {}): Item =>
   }) as Item;
 
 {
+  const pair = [item('a', { pair: 'first' }), item('b', { pair: 'second' })];
+  const cursor = { id:'a', skipped:[], rest:{kind:'rest' as const, endsAt:45000, total:45} };
+  eq(resumeRun(pair,[false,false],{a:1}).index,1,'첫 세트 직후 닫으면 짝부터');
+  const active = resumeRun(pair,[false,false],{a:1,b:1},cursor,10000);
+  eq(active.sets,[1,1],'짝 세트 보존');
+  eq(active.clock?.endsAt,45000,'휴식 시각 유지');
+  eq(resumeRun(pair,[false,false],{a:1,b:1},cursor,50000).clock,null,'만료한 휴식 건너뛰기');
+  eq(resumeRun(pair,[false,false],{a:1,b:1},{...cursor,rest:{...cursor.rest,kind:'hold'}}).clock,null,'미완성 버티기 다시 시작');
+  eq(resumeRun(pair,[true,false],{a:2,b:1},cursor).index,1,'완료 동작은 반복하지 않음');
+  eq(resumeRun(pair,[false,false],{a:1},{...cursor,id:'b',skipped:['a']}).skipped,[true,false],'건너뛴 동작 구분');
   const plan = ['a', 'b', 'c'];
   eq(armcareSwapPosition(plan, plan, 'b', 'x'), { index: 1, applied: false }, '교체할 운동 자리');
   eq(armcareSwapPosition(['a', 'x', 'c'], plan, 'b', 'x'), { index: 1, applied: true }, '같은 교체의 응답을 못 받았으면 재확인');

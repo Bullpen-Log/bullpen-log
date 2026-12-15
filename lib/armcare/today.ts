@@ -1,3 +1,5 @@
+import { isHardOuting } from '@/lib/report/facts';
+import { pitchWorkload } from '@/lib/report/pitch-workload';
 import 'server-only';
 import type { Prisma } from '@prisma/client';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
@@ -160,10 +162,24 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
    */
   const armPain = state.arm.pain;
 
-  const load = armcareWorkload(todayKey, strengthLogs.map((l) => ({ ...l, day: keyOfDbDate(l.date) })), routine);
+  const plans = new Map(routines.flatMap(r => {
+    const plan = readArmcareRoutine(r.plan);
+    return plan ? [[keyOfDbDate(r.date), plan] as const] : [];
+  }));
+  const load = armcareWorkload(todayKey, strengthLogs.map((l) => ({ ...l, day: keyOfDbDate(l.date) })), routine, plans);
   const context = { facts, plan, strengthDays: load.strengthDays, armFatigue: state.arm.fatigue, armPain, state };
   const decision = decideArmcare({ ...context, recentStrength: load.resume });
-  const creation = decideArmcare({ ...context, recentStrength: load.recent });
+  const progress = Object.fromEntries(Object.entries(routine?.progress ?? {}).filter(([id]) => doneToday.has(id)));
+  const started = Object.keys(progress).length > 0 || !!routine?.items.some(it => !routine.generation && doneToday.has(it.exerciseId));
+  const continuing = started && routine?.kind === 'strength' && routine.items.some(it =>
+    !doneToday.has(it.exerciseId) || (progress[it.exerciseId] ?? it.sets) < it.sets);
+  const creation = continuing ? decision : decideArmcare({ ...context, recentStrength: load.recent });
+  const pitch = pitchWorkload(facts.patterns.hardOutings).level;
+  const advisory = [
+    load.lifting ? '오늘 어깨·팔 운동을 했어요. 강도를 고를 때 참고해 주세요.' : '',
+    pitch === 'high' || pitch === 'elevated' || facts.patterns.hardOutings?.some(o => o.daysAgo <= 1 && isHardOuting(o))
+      ? '최근 투구량이 많아요. 오늘 팔 상태를 확인해 주세요.' : '',
+  ].filter(Boolean).join(' ');
 
   return {
     todayKey,
@@ -176,7 +192,7 @@ export async function loadArmcareToday(user: UserForArmcare, today: Date, select
     hasCheckinToday: facts.condition.today != null,
     decision,
     creation,
-    equipment,
+    equipment, progress, started, continuing, advisory,
     setsToday: load.setsToday,
     recentWork: load.recentWork,
     /**

@@ -168,7 +168,7 @@ export const checkOutbox = {
   /** 같은 사람의 같은 체크(운동 · 날)를 다시 담으면 새것으로 — 다른 계정 줄 · 계정 모르는 옛 줄은 그대로. 결과: 폰에 보관됐나 */
   add(p: PendingCheck): Promise<boolean> {
     const owner = outboxOwner();
-    const entry: Stored = owner ? { exerciseId: p.exerciseId, dateKey: p.dateKey, recordedAt: p.recordedAt, setsDone: p.setsDone, owner } : { ...p };
+    const entry: Stored = owner ? { ...p, owner } : { ...p };
     receipts.delete(receiptKey(owner, p));
     return set([...items.filter((x) => !sameEntry(x, entry)), entry]);
   },
@@ -241,7 +241,7 @@ export async function drainChecks<R>(
       /* 지금 계정 것(또는 계정을 모르고 담은 것)만 — 다른 계정 것은 그 사람이 다시 로그인할 때까지 둔다 */
       const next = [...items].filter((p) => mine(p, owner)).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))[0];
       if (!next) return 'done';
-      const plain: NativeCheck = { exerciseId: next.exerciseId, dateKey: next.dateKey, recordedAt: next.recordedAt, ...(next.setsDone != null ? { setsDone: next.setsDone } : {}), ...(next.undo ? { undo: true as const } : {}) };
+      const plain: NativeCheck = { exerciseId: next.exerciseId, dateKey: next.dateKey, recordedAt: next.recordedAt, ...(next.setsDone != null ? { setsDone: next.setsDone } : {}), ...(next.generation ? { generation: next.generation } : {}), ...(next.partial ? { partial: true } : {}), ...(next.undo ? { undo: true as const } : {}) };
       /* 보냈다는 표시는 보내기 전에 남긴다 — 답을 못 받아도 서버에 닿았을 수 있다(그 뒤 풀면 해제를 보낸다) */
       if (!next.tried) {
         next.tried = true;

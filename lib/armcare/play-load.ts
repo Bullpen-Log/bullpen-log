@@ -36,6 +36,8 @@ export type ArmcarePlay = {
   items: PlayerItem[];
   /** 교체 가능한 오늘 맞춤 루틴의 원래 순서(숨겨진 운동도 포함). */
   replacePlanIds?: string[];
+  generation?: string;
+  progress?: Record<string, number>;
   /**
    * 그날까지 최근 7일 — 날마다 암케어를 기록했나(lib/armcare/today.ts 의 week, 루틴 칸 맨 아래 점과 같은 셈). 앱 완료 화면의 '최근 7일'이 읽는다
    * (2026-10-30 시안 03). 옛 앱 · 웹 따라 하기는 안 읽는다.
@@ -80,6 +82,7 @@ export async function loadArmcarePlay(
   const todayKey = toDateKey(now);
   const dateKey = playDay(d, todayKey);
   /* 어제 것을 이어 하면 그날(기기 시간대 한낮, lib/time-zone.ts)의 루틴·체크·몸 상태로 읽는다 */
+  if (!mine && typeof d === 'string' && d !== todayKey) return { ok: false, to: ARMCARE_BACK };
   const day = dateKey === todayKey ? now : zonedNoon(dateKey);
 
   const [data, library, routine] = await Promise.all([
@@ -133,7 +136,7 @@ export async function loadArmcarePlay(
   const roles = pairRoles(usable);
   const items = await armcarePlayerItems(usable.map((p, i) => {
     const ex = byId.get(p.exerciseId)!;
-    const doneBefore = doneBeforeIds.has(p.exerciseId);
+    const doneBefore = doneBeforeIds.has(p.exerciseId) && (mine || (data.progress[p.exerciseId] ?? p.sets) >= p.sets);
     return {
       exercise: ex,
       sets: p.sets,
@@ -151,6 +154,7 @@ export async function loadArmcarePlay(
     dateKey,
     notice,
     items,
+    ...(!mine ? { generation: data.routine?.generation ?? data.savedRow?.id, progress: data.progress } : {}),
     replacePlanIds: id === 'today' && dateKey === todayKey && data.routine
       ? data.routine.items.map((item) => item.exerciseId)
       : undefined,

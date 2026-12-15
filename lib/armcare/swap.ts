@@ -2,6 +2,7 @@
 export type ArmcareSwapRequest = {
   dateKey: string;
   fromId: string;
+  withMate?: boolean;
   planIds: string[];
 };
 
@@ -9,6 +10,8 @@ export type ArmcareSwapPick = {
   id: string;
   title: string;
   area: string;
+  mateTitle?: string;
+  warning?: string;
   equipment: string;
   prescription: string | null;
 };

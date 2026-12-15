@@ -51,7 +51,7 @@ export function AreaChips({ muscles, c }: { muscles: readonly string[]; c: Palet
     <View style={st.wrap}>
       {areas.map((a, i) => (
         <View key={a.key} style={[st.chip, { backgroundColor: i === 0 ? c.skyTint : c.chip }]}>
-          <Text style={{ color: i === 0 ? c.skyStrong : c.muted, fontSize: 13 }}>{a.label}</Text>
+          <Text style={{ color: i === 0 ? c.skyStrong : c.muted, fontSize: 13 }}>{i === 0 ? '주 부위 · ' : '보조 · '}{a.label}</Text>
         </View>
       ))}
     </View>

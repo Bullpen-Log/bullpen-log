@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { prisma } from '@/lib/prisma';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
-import { armcareGear, missingGear } from '@/lib/armcare/gear';
+import { armcareGear, fitRemaining, missingGear } from '@/lib/armcare/gear';
 import { appNow } from '@/lib/clock';
 import { LOOKBACK_DAYS } from '@/lib/report/gather';
 import { withJosa } from '@/lib/korean';
@@ -12,7 +12,7 @@ import { loadArmcareToday, nonProgramLogFilter, type UserForArmcare } from '@/li
 import {
   ARMCARE_KIND_TEXT,
   ARMCARE_OFF_TEXT,
-  fitsRecoveryBudget,
+  armcareTierOf, armcareMinutes, fitsRecoveryBudget,
   armcareChoices,
   buildArmcareRoutine,
   tierIssue,
@@ -82,16 +82,16 @@ export async function prepareArmcareRoutine(
     return { error: '강화, 보통, 회복 중 한 단계를 직접 골라 주세요.' };
   }
   const equipment = armcareGear(input?.equipment);
-  if (choice !== 'off') {
-    const missing = missingGear(choice, equipment);
-    if (missing.length) return { error: '오늘 사용할 필수 장비를 확인해 주세요. ' + missing.join(' · ') };
-  }
   const now = appNow();
   const inputs = await generationInputs(prisma, user.id, dbDate(toDateKey(now)));
   const today = await loadArmcareToday(user, now, equipment);
   if (input?.revision !== undefined && input.revision !== today.revision) return CHANGED;
   if (input?.dateKey && input.dateKey !== today.todayKey) return { error: '날짜가 바뀌었어요. 오늘 암케어를 다시 열어 주세요.', stale: true };
 
+  if (choice !== 'off') {
+    const missing = missingGear(choice === 'strength' && today.continuing ? 'light' : choice, equipment);
+    if (missing.length) return { error: '오늘 사용할 필수 장비를 확인해 주세요. ' + missing.join(' · ') };
+  } else if (today.started) return { error: '이미 수행한 세트가 있어요. 기존 기록을 확인해 주세요.' };
   if (!today.hasCheckinToday) {
     return { error: '오늘 체크인을 먼저 남겨 주세요. 몸 상태를 보고 루틴을 짜요.', stale: true };
   }
@@ -124,10 +124,10 @@ export async function prepareArmcareRoutine(
     facts: today.facts,
     lastDone: today.lastDone,
     doneToday: today.doneToday,
-    setsToday: today.setsToday,
+    setsToday: new Map([...today.setsToday, ...Object.entries(today.progress)]),
     recentWork: today.recentWork,
     /* 오늘 체크한 것은 장비 설정이 바뀌었어도 찾아서 남긴다 */
-    known: choice === 'recovery' ? [...today.library, ...today.mobility] : today.library,
+    known: [...today.library, ...today.mobility],
     previous: today.routine,
     seed: today.routine
       ? `${today.todayKey}:${today.routine.items.map((it) => it.exerciseId).join(',')}`
@@ -135,7 +135,24 @@ export async function prepareArmcareRoutine(
     mobility: today.mobility,
   });
   const carriedIds = built.items.filter((it) => today.doneToday.has(it.exerciseId)).map((it) => it.exerciseId);
-  const routine: ArmcareRoutine = { ...built, recommended, equipment, carriedIds };
+  const prior = today.routine;
+  const total = (items: ArmcareRoutine['items']) => items.reduce((n,i) => n+i.sets,0);
+  const budget = today.started && prior ? prior.budget ?? total(prior.items) : total(built.items);
+  const byId = new Map([...today.library, ...today.mobility].map(ex => [ex.id,ex]));
+  const items = fitRemaining(built.items, new Set(carriedIds), budget, id => {
+    const ex = byId.get(id);
+    return !!ex && armcareTierOf(ex) === (choice === 'strength' ? '강화' : '보통');
+  });
+  if (total(items) > budget || Object.keys(today.progress).some(id => !carriedIds.includes(id)))
+    return { error: '기존 기록을 유지할 수 없어요. 오늘 루틴을 확인해 주세요.' };
+  const remaining = items.filter(it => !today.doneToday.has(it.exerciseId));
+  const target = (today.started && prior?.strengthTarget) || (choice === 'strength' ? total(remaining) : 0);
+  const routine: ArmcareRoutine = {
+    ...built, recommended, equipment, carriedIds, items, budget, generation: crypto.randomUUID(),
+    strengthTarget: target, progress: today.progress,
+    strengthProgress: Object.fromEntries(Object.entries(prior?.strengthProgress ?? {}).filter(([id]) => today.doneToday.has(id))),
+    estimatedMinutes: Math.round(items.reduce((n,it) => n + armcareMinutes(byId.get(it.exerciseId)!, it.sets),0)),
+  };
 
   if (routine.items.length === 0) {
     return { error: '현재 장비와 몸 상태에 맞는 기본 보강이 없어요.' };
@@ -151,6 +168,8 @@ export async function prepareArmcareRoutine(
     return { error: '오늘의 회복 운동량을 모두 채웠어요.' };
   }
   const issue = tierIssue(choice, today.candidates.filter((ex) => fresh.has(ex.id)));
+  if (issue && choice === 'strength' && today.continuing && remaining.length === 1 &&
+      armcareTierOf(byId.get(remaining[0].exerciseId)!) === '강화') return saveOp(user.id, today, inputs, routine);
   if (issue) return { error: issue };
   return saveOp(user.id, today, inputs, routine);
 }

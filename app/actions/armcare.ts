@@ -13,12 +13,12 @@ import { loadArmcareToday, notAdvised } from '@/lib/armcare/today';
 import { featureLocks } from '@/lib/feature-locks';
 import { toDateKey } from '@/lib/pitch-stats';
 import { formatPrescription } from '@/lib/exercise-meta';
-import { equipmentLabel, similarExercises } from '@/lib/workout/swap';
+import { equipmentLabel } from '@/lib/workout/swap';
 import { armcarePlayerItems } from '@/lib/armcare/play-load';
 import { armcareSwapPosition, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
-import { armcareBlock, armcareMinutes, fitsRecoveryBudget, routineFits, tierIssue, type ArmcareChoice } from '@/lib/armcare/routine';
-import { ARMCARE_AREAS, ARMCARE_CATEGORY, areasOf, primaryArea } from '@/lib/armcare/anatomy';
+import { pairTitleOf, armcareBlock, armcareMinutes, fitsRecoveryBudget, routineFits, tierIssue, type ArmcareChoice } from '@/lib/armcare/routine';
+import { ARMCARE_CATEGORY, areasOf, primaryArea } from '@/lib/armcare/anatomy';
 import { visibleExercises } from '@/lib/library-cache';
 import {
   isRoutineId,
@@ -100,6 +100,8 @@ async function armcareSwapContext(user: ArmcareUser, input: ArmcareSwapRequest, 
         return ex ? sum + armcareMinutes(ex, item.sets) : Infinity;
       }, 0)
     : routine.estimatedMinutes - armcareMinutes(from, original.sets);
+  const mate = routine.items.find(i => i.exerciseId === original.pair && !today.doneToday.has(i.exerciseId));
+  const main = primaryArea(from.targetMuscles)?.key ?? original.area;
   const pool = today.candidates.flatMap((ex) => {
     if (ex.id === input.fromId || today.doneToday.has(ex.id) ||
       (ids.includes(ex.id) && !(position.applied && ex.id === toId)) ||
@@ -108,11 +110,32 @@ async function armcareSwapContext(user: ArmcareUser, input: ArmcareSwapRequest, 
         !fitsRecoveryBudget(totalSets, otherMinutes + armcareMinutes(ex, original.sets))) return [];
     if (!position.applied && tierIssue(routine.kind, [...remaining, ex])) return [];
     const areas = areasOf(ex.targetMuscles);
-    const sameArea = areas.find((area) => area.key === original.area);
-    const area = sameArea ?? primaryArea(ex.targetMuscles);
-    return area ? [{ ...ex, area, bodyParts: areas.map((known) => known.label), similar: !!sameArea }] : [];
+    const area = primaryArea(ex.targetMuscles);
+    if (!area) return [];
+    const rank = ex.targetMuscles[0] === from.targetMuscles[0] && ex.movementPattern === from.movementPattern ? 0
+      : area.key === main ? 1 : areas.some(a => a.key === main) ? 2 : 3;
+    return [{ ...ex, area, rank }];
   });
-  return { ok: true as const, today, routine, original, position, from, pool, otherMinutes };
+  const ordered = pool.sort((a,b) => a.rank-b.rank);
+  const paired = (to: typeof pool[number]) => {
+    if (!mate) return;
+    const replacement = ordered.find(ex => ex.title === pairTitleOf(to.title));
+    if (!replacement || replacement.id === to.id) return;
+    if (tierIssue(routine.kind, [...remaining.filter(ex => ex.id !== mate.exerciseId), to, replacement])) return;
+    const old = byId.get(mate.exerciseId);
+    if (!old || (routine.kind === 'recovery' && !fitsRecoveryBudget(totalSets, otherMinutes +
+      armcareMinutes(to, original.sets) - armcareMinutes(old,mate.sets) + armcareMinutes(replacement,mate.sets)))) return;
+    return replacement;
+  };
+  const warning = (to: typeof pool[number], both = false) => {
+    const partner = both ? paired(to) : undefined;
+    const after = [...remaining.filter(ex => !partner || ex.id !== mate?.exerciseId),to,...(partner ? [partner] : [])];
+    const keys = new Set(after.flatMap(ex => areasOf(ex.targetMuscles).map(a => a.key)));
+    const lost = areasOf([...from.targetMuscles,...(partner && mate ? byId.get(mate.exerciseId)?.targetMuscles ?? [] : [])])
+      .filter(a => !keys.has(a.key));
+    return lost.length ? lost.map(a => a.label).join(' · ') + ' 부위가 루틴에서 빠져요.' : undefined;
+  };
+  return { ok: true as const, today, routine, original, position, from, pool: ordered, otherMinutes, paired, mate, warning, byId };
 }
 
 /** 트레이닝 교체의 비슷한 운동 정렬을 암케어 부위 기준으로 사용한다. */
@@ -121,19 +144,18 @@ export async function armcareSwapOptions(input: ArmcareSwapRequest): Promise<Arm
   if (featureLocks(user).training) return { error: '트레이닝 설정을 먼저 마쳐 주세요.' };
   const context = await armcareSwapContext(user, input);
   if (!context.ok) return { error: context.error };
-  const { original, from, pool } = context;
-  const fromAreas = new Set(areasOf(from.targetMuscles).map((area) => area.key));
-  fromAreas.add(original.area);
-  const relatedAreas = ARMCARE_AREAS.filter((area) => fromAreas.has(area.key));
-  const similar = similarExercises({
-    ...from,
-    bodyParts: relatedAreas.map((area) => area.label),
-  }, pool.filter((ex) => ex.similar), new Set()).map(({ exercise, reason }) => ({ id: exercise.id, reason }));
+  const { original, pool, paired, warning } = context;
+  const similar = pool.filter(ex => ex.rank < 3).map(ex => ({
+    id: ex.id,
+    reason: [ex.area.label, ['같은 주 근육과 동작', '같은 주 부위', '같은 부위를 보조로 사용'][ex.rank]].join(' · '),
+  }));
   return {
     picks: pool.map((ex) => ({
       id: ex.id,
       title: ex.title,
       area: ex.area.label,
+      mateTitle: paired(ex)?.title,
+      warning: warning(ex) ?? warning(ex, true),
       equipment: equipmentLabel(ex.equipment, ex.id),
       prescription: formatPrescription({ ...ex, sets: original.sets }),
     })),
@@ -142,7 +164,7 @@ export async function armcareSwapOptions(input: ArmcareSwapRequest): Promise<Arm
 }
 
 /** 교체 직전에 조건을 다시 보고, 그동안 다시 만든 루틴을 덮어쓰지 않는다. */
-export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId: string }): Promise<{ item: PlayerItem } | { error: string }> {
+export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId: string }): Promise<{ item: PlayerItem; mate?: PlayerItem } | { error: string }> {
   const user = await requireUser();
   if (featureLocks(user).training) return { error: '트레이닝 설정을 먼저 마쳐 주세요.' };
   if (typeof input?.toId !== 'string' || !input.toId || input.toId === input.fromId) return { error: '바꿀 운동을 골라 주세요.' };
@@ -152,15 +174,24 @@ export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId:
   const to = pool.find((ex) => ex.id === input.toId);
   if (!to) return { error: '지금 루틴에 넣을 수 없는 운동이에요.' };
 
-  const [item] = await armcarePlayerItems([{ exercise: to, sets: original.sets, doneBefore: false, unsafe: false }]);
+  const mate = context.mate;
+  const partner = input.withMate && mate ? context.paired(to) : undefined;
+  if (input.withMate && (!partner || !mate)) return { error: ROUTINE_CHANGED };
+  const role = position.index < routine.items.findIndex(i => i.exerciseId === original.pair) ? 'first' : 'second';
+  const [item, second] = await armcarePlayerItems([
+    { exercise: to, sets: original.sets, doneBefore: false, unsafe: false, pair: partner ? role : undefined },
+    ...(partner && mate ? [{ exercise: partner, sets: mate.sets, doneBefore: false, unsafe: false,
+      pair: role === 'first' ? 'second' as const : 'first' as const }] : []),
+  ]);
   if (position.applied) return { item };
-
-  /* 바꾼 운동은 짝이 풀린다 — 남은 짝도 혼자 하는 운동으로(따라 하기가 엉뚱한 운동과 번갈아 하지 않게) */
   const items = routine.items.map(({ pair, ...entry }, index) =>
     index === position.index
-      ? { ...entry, exerciseId: to.id, area: to.area.key }
-      : pair && pair !== original.exerciseId ? { ...entry, pair } : entry);
-  const estimatedMinutes = Math.max(1, Math.round(otherMinutes + armcareMinutes(to, original.sets)));
+      ? { ...entry, exerciseId: to.id, area: to.area.key, ...(partner ? { pair: partner.id } : {}) }
+      : partner && mate && entry.exerciseId === mate.exerciseId
+        ? { ...entry, exerciseId: partner.id, area: partner.area.key, pair: to.id }
+        : pair && pair !== original.exerciseId ? { ...entry, pair } : entry);
+  const adjustment = partner && mate ? armcareMinutes(partner, mate.sets) - armcareMinutes(context.byId.get(mate.exerciseId)!,mate.sets) : 0;
+  const estimatedMinutes = Math.max(1, Math.round(otherMinutes + armcareMinutes(to, original.sets) + adjustment));
   const carriedAfterSwap = new Set(routine.carriedIds ?? []);
   carriedAfterSwap.delete(from.id);
   const result = await prisma.dailyArmcare.updateMany({
@@ -169,7 +200,7 @@ export async function replaceArmcareExercise(input: ArmcareSwapRequest & { toId:
   });
   if (result.count === 0) return { error: ROUTINE_CHANGED };
   revalidatePath('/training');
-  return { item };
+  return { item, ...(second ? { mate: second } : {}) };
 }
 
 /* ── 내 루틴 ─────────────────────────────────────────────────────────── */

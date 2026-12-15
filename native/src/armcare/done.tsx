@@ -1,3 +1,4 @@
+import { primaryArea } from '@/lib/armcare/anatomy';
 import { ActionButton } from '~/shell/action-button';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
@@ -43,6 +44,7 @@ export function ArmcareDone({
   items,
   before: startDone,
   done,
+  sets,
   saves,
   refusedMessage,
   week,
@@ -65,6 +67,7 @@ export function ArmcareDone({
   before: boolean[];
   /** 운동마다 수행했나(시작 때 이미 한 것 포함) */
   done: boolean[];
+  sets: number[];
   /** 운동마다 저장 상태(수행한 것만 뜻이 있다) */
   saves: SaveState[];
   refusedMessage: string | null;
@@ -87,12 +90,14 @@ export function ArmcareDone({
   const inset = useSafeAreaInsets();
   const dockBottom = useDockBottom(Math.max(24, inset.bottom + 16));
   const isToday = dateKey === toDateKey(new Date());
-  const count = done.filter(Boolean).length;
-  const all = items.length > 0 && count === items.length;
+  const count = sets.filter(n => n > 0).length;
+  const setCount = sets.reduce((n, v) => n + v, 0);
+  const total = items.reduce((n, item) => n + item.sets, 0);
+  const all = items.length > 0 && done.every(Boolean);
   const before = items.filter((_, i) => startDone[i] && done[i]).length;
   const now = count - before;
   const idx = items.map((_, i) => i);
-  const performed = idx.filter((i) => done[i]);
+  const performed = idx.filter((i) => sets[i] > 0);
   const remaining = idx.filter((i) => !done[i]);
   const of = (s: SaveState) => performed.filter((i) => saves[i] === s).length;
   const stored = of('saved') + of('before');
@@ -141,7 +146,7 @@ export function ArmcareDone({
       <ScrollView style={st.fill} contentContainerStyle={[st.body, { paddingBottom: dockBottom }, READABLE]}>
         <View
           accessible
-          accessibilityLabel={`${title}, ${headline}, ${dayText(dateKey)}, ${items.length}개 운동 중 ${count}개 수행`}
+          accessibilityLabel={`${title}, ${headline}, ${dayText(dateKey)}, ${total}세트 중 ${setCount}세트 수행`}
           style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}
         >
           <View style={{ flex: 1, gap: 4 }}>
@@ -151,10 +156,10 @@ export function ArmcareDone({
             <Text style={[TYPE.hero, { color: c.ink }]}>{headline}</Text>
             <Text style={[TYPE.sub, { color: c.muted }]}>{dayText(dateKey)}</Text>
             <View style={st.countRow}>
-              <Text style={[st.bigNum, { color: c.ink }]}>{count}</Text>
-              <Text style={[TYPE.buttonCompact, { color: c.muted }]}>/ {items.length}개 운동</Text>
+              <Text style={[st.bigNum, { color: c.ink }]}>{setCount}</Text>
+              <Text style={[TYPE.buttonCompact, { color: c.muted }]}>/ {total}세트</Text>
             </View>
-            <Text style={[TYPE.sub, { color: c.muted }]}>수행한 운동</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>완료한 세트</Text>
             {before > 0 && now > 0 ? (
               <Text style={[TYPE.buttonCompact, { color: c.ink }]}>
                 앞서 {before}개 · 이번에 {now}개 수행
@@ -218,7 +223,7 @@ export function ArmcareDone({
                       style={st.rowHead}
                     >
                       <SymbolView name="checkmark" size={14} weight="bold" tintColor={c.link} />
-                      <Text style={[TYPE.body, { color: c.ink, flex: 1 }]}>{it.exercise.title}</Text>
+                      <Text style={[TYPE.body, { color: c.ink, flex: 1 }]}>{it.exercise.title} · {sets[i]}/{it.sets}세트</Text>
                       <Text style={[TYPE.sub, { color: bad ? c.danger : s === 'pending' || s === 'unknown' ? c.warn : c.muted }]}>
                         {startDone[i] && s === 'before' ? '앞서 수행' : LABEL[s]}
                       </Text>
@@ -226,9 +231,9 @@ export function ArmcareDone({
                     {open ? (
                       <View style={{ gap: 4, paddingLeft: 26, paddingBottom: 12 }}>
                         <Text style={[TYPE.sub, { color: c.ink }]}>
-                          {dayText(dateKey)} · 수행 체크 · {LABEL[s]}
+                          {dayText(dateKey)} · {primaryArea(it.exercise.targetMuscles)?.label ?? '암케어'} · {LABEL[s]}
                         </Text>
-                        <Text style={[TYPE.sub, { color: c.muted }]}>‘따라 하기’는 운동을 마쳤는지만 기록해요. 목표 횟수와 시간은 실제 기록에 포함되지 않아요.</Text>
+                        <Text style={[TYPE.sub, { color: c.muted }]}>완료한 세트를 기록해요. 목표 횟수와 시간은 실제 기록에 포함되지 않아요.</Text>
                       </View>
                     ) : null}
                   </View>
@@ -249,7 +254,7 @@ export function ArmcareDone({
                 {openRest
                   ? remaining.map((i) => (
                       <Text key={items[i].exercise.id} style={[TYPE.body, { color: c.ink }]}>
-                        · {items[i].exercise.title}
+                        · {items[i].exercise.title} · {items[i].sets - sets[i]}세트 남음
                       </Text>
                     ))
                   : null}

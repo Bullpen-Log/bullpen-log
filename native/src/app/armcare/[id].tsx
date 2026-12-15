@@ -20,7 +20,9 @@ import { checkOutbox, drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { ExerciseMedia, HowTo } from '~/armcare/parts';
 import { ArmcareDone, type SaveState } from '~/armcare/done';
-import { initState, nextUndone, reduce, twoSides, type Action, type Clock, type State } from '~/armcare/run-state';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { outboxOwner } from '~/workout/outbox';
+import { resumeRun, type RunCursor, nextUndone, reduce, twoSides, type Action, type Clock, type State } from '~/armcare/run-state';
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { leaveTo } from '~/shell/web-nav';
@@ -36,7 +38,7 @@ import { useDockGutter } from '~/coach/dock-room';
  *
  * 2026-10-30 시안 02 · 03 — 운동 이름 · 목표가 먼저, 영상은 눌러서, 세트 · 시계 · 주 단추는 한 판에. 마지막 세트를 마치면 '이 운동 끝'에 머물고
  * [다음 운동]을 눌러야 넘어간다(다음 운동의 시계를 저절로 켜지 않는다). 버티기 · 쉬기는 일시정지 · 계속하기 · 현재 버티기 취소 · 직접 완료.
- * 운동의 마지막 세트를 마쳐야 그 운동을 체크한다(markExerciseDone — 루틴 목록의 체크와 같은 기록). 체크는 폰에 먼저 담고 뒤에서 보낸다
+ * 세트마다 누적 횟수를 저장하고 마지막 세트에서 운동 완료로 표시한다. 체크는 폰에 먼저 담고 뒤에서 보낸다
  * (~/armcare/outbox.ts — 수행과 저장을 가른다: 폰 보관 · 전송 대기 · 서버 확인 · 거절). 끝나면 완료 화면(~/armcare/done.tsx)을 같은 자리에 그린다.
  * 하던 운동의 세트 · 쪽 · 시계는 이 화면 메모리 — 다시 열면 마친 운동을 건너뛰고 첫 안 한 운동부터 처음 세트로 연다.
  */
@@ -45,10 +47,13 @@ type LoadResult = ({ ok: true } & ArmcarePlay) | { ok: false; to: string; missin
 /** 화면을 닫고 웹을 그 주소로 — 껍데기(index.tsx)가 웹뷰를 옮긴다(~/shell/web-nav leaveTo) */
 const leave = leaveTo;
 
+const cursorKey = (date: string, id: string) => 'armcare:cursor:' + JSON.stringify([outboxOwner(), date, id]);
+type LoadedRun = ArmcarePlay & { cursor?: RunCursor; storageKey: string };
+
 export default function ArmcarePlayScreen() {
   const c = usePalette();
   const { id, d, from } = useLocalSearchParams<{ id: string; d?: string; from?: string }>();
-  const [data, setData] = useState<ArmcarePlay | null>(null);
+  const [data, setData] = useState<LoadedRun | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   /* 서버가 열지 않은 루틴(체크인 전 · 쉬는 날 · 바뀐 오늘 루틴 · 없는 루틴) — 예전엔 말없이 웹 암케어로 튕겼다. 까닭을 보이고 암케어로 돌아간다 */
   const [blocked, setBlocked] = useState<{ to: string; missing: boolean } | null>(null);
@@ -57,9 +62,17 @@ export default function ArmcarePlayScreen() {
   useEffect(() => {
     let alive = true;
     rpc<LoadResult>('app-armcare.loadAppArmcarePlay', id, d ?? null).then(
-      (r) => {
+      async (r) => {
         if (!alive) return;
-        if (r.ok) setData(r);
+        if (r.ok) {
+          const storageKey = cursorKey(r.dateKey, r.generation ?? id);
+          let cursor: RunCursor | undefined;
+          try {
+            const raw = await AsyncStorage.getItem(storageKey);
+            if (raw) cursor = JSON.parse(raw);
+          } catch { /* 서버 기록으로 시작 */ }
+          if (alive) setData({ ...r, cursor, storageKey });
+        }
         else setBlocked({ to: r.to, missing: r.missing === true });
       },
       (e: unknown) => {
@@ -149,13 +162,13 @@ function Player({
   backHref,
   dateKey,
   notice,
-  items: initialItems,
+  items: initialItems, generation, progress, cursor, storageKey,
   week,
   replacePlanIds,
   query,
   inApp,
   c,
-}: ArmcarePlay & { query: { id: string }; inApp: boolean; c: Palette }) {
+}: LoadedRun & { query: { id: string }; inApp: boolean; c: Palette }) {
   /* 앱 화면에서 열었으면 그냥 뒤로(그 화면이 다시 보인다) — 웹에서 넘어왔으면 웹을 돌아갈 칸으로(~/shell/web-nav fromApp) */
   const leaveNow = () => (inApp ? router.back() : leave(backHref));
   const inset = useSafeAreaInsets();
@@ -171,10 +184,36 @@ function Player({
     const queue = checkOutbox.visible().filter((p) => p.dateKey === dateKey);
     return items.map((it) => {
       const q = queue.find((p) => p.exerciseId === it.exercise.id);
-      return q ? !q.undo : it.doneBefore;
+      if (q) return !q.undo && !q.partial;
+      if (!generation && cursor?.partial?.[it.exercise.id] && cursor.partial[it.exercise.id] < it.sets) return false;
+      return it.doneBefore;
     });
   });
-  const [state, dispatch] = useReducer((st: State, a: Action) => reduce(st, a, items), null, () => initState(items, before));
+  const [counts] = useState(() => {
+    const values = { ...(!generation ? cursor?.partial : undefined), ...progress };
+    for (const p of checkOutbox.visible()) {
+      if (p.dateKey === dateKey && p.generation === generation) values[p.exerciseId] = p.undo ? 0 : p.setsDone ?? 0;
+    }
+    return values;
+  });
+  const [state, dispatch] = useReducer((st: State, a: Action) => reduce(st, a, items), null, () => resumeRun(items, before, counts, cursor));
+  useEffect(() => {
+    if (!items.length) return;
+    const current = state.done[state.index]
+      ? nextUndone(state.done, state.index, state.skipped) ?? nextUndone(state.done, state.index)
+      : state.index;
+    if (state.finished || current == null) {
+      void AsyncStorage.removeItem(storageKey).catch(() => undefined);
+      return;
+    }
+    const snapshot: RunCursor = {
+      id: items[current].exercise.id,
+      partial: Object.fromEntries(items.map((it,i) => [it.exercise.id,state.sets[i]])),
+      skipped: items.filter((_, i) => state.skipped[i]).map(it => it.exercise.id),
+      rest: state.clock?.kind === 'rest' ? state.clock : null,
+    };
+    void AsyncStorage.setItem(storageKey, JSON.stringify(snapshot)).catch(() => undefined);
+  }, [items, state, storageKey]);
   /* 열 때부터 모두 한 루틴 — 기록 열람(새 체크 · 효과 없음) */
   const [already] = useState(() => items.length > 0 && before.every(Boolean));
 
@@ -207,11 +246,11 @@ function Player({
   };
 
   /*
-   * 체크 — 마친 운동을 기록에 남긴다. 먼저 폰에 담고 뒤에서 하나씩 보낸다. 한 운동은 한 번만 담는다(queued). 못 보낸 것은 폰에 남아
+   * 세트마다 운동별 누적값을 폰에 먼저 담고 뒤에서 보낸다. 못 보낸 것은 폰에 남아
    * 다시 보낸다 — 다음 운동을 마칠 때, 앱으로 돌아올 때, 15초마다, [다시 보내기]를 누를 때. 저장 상태는 대기열의 영수증을 읽는다.
    */
   const ver = useSyncExternalStore(checkOutbox.subscribe, checkOutbox.version);
-  const queued = useRef(new Set<string>());
+  const queued = useRef(new Map(Object.entries(counts)));
   const [busy, setBusy] = useState<'resend' | 'persist' | 'verify' | null>(null);
   const [doneNote, setDoneNote] = useState<string | null>(null);
 
@@ -224,13 +263,14 @@ function Player({
     let added = false;
     items.forEach((it, i) => {
       const eid = it.exercise.id;
-      if (!state.done[i] || before[i] || queued.current.has(eid)) return;
-      queued.current.add(eid);
-      void checkOutbox.add({ exerciseId: eid, dateKey, setsDone: state.sets[i], recordedAt: new Date().toISOString() });
+      const n = state.sets[i];
+      if (before[i] || n <= (queued.current.get(eid) ?? 0)) return;
+      queued.current.set(eid, n);
+      void checkOutbox.add({ exerciseId: eid, dateKey, setsDone: n, generation, partial: !state.done[i], recordedAt: new Date().toISOString() });
       added = true;
     });
     if (added) void flush();
-  }, [items, state.done, state.sets, before, dateKey, flush]);
+  }, [items, state.done, state.sets, before, dateKey, generation, flush]);
 
   /* 다시 보내는 때 — 앱으로 돌아올 때, 15초마다, 처음 열 때(지난번 것) */
   useEffect(() => {
@@ -246,11 +286,12 @@ function Player({
     };
   }, [flush]);
 
-  const saves = saveStates(items, dateKey, ver);
-  const newly = items.map((_, i) => state.done[i] && !before[i]);
+  const saves = saveStates(items, dateKey, ver).map((value,i) =>
+    value === 'unknown' && (counts[items[i].exercise.id] ?? 0) >= state.sets[i] && state.sets[i] > 0 ? 'before' as const : value);
+  const newly = items.map((it, i) => state.sets[i] > (counts[it.exercise.id] ?? 0) && !before[i]);
   const waitingCount = saves.filter((x, i) => newly[i] && x === 'pending').length;
-  const localCount = saves.filter((x, i) => newly[i] && x === 'local').length;
-  const refusedCount = saves.filter((x, i) => newly[i] && x === 'refused').length;
+  const localCount = saves.filter((x, i) => !before[i] && state.sets[i] > 0 && x === 'local').length;
+  const refusedCount = saves.filter((x, i) => !before[i] && state.sets[i] > 0 && x === 'refused').length;
   const unsaved = saves.filter((x, i) => newly[i] && x !== 'saved').length;
 
   /* 다 마쳤고 체크가 모두 저장 확인됐으면 사이트의 목록 · 홈을 한 번 새로 그리게 한다(웹과 같다 — 돌아간 목록이 체크 전 모습이지 않게) */
@@ -291,10 +332,10 @@ function Player({
           if (!newly[i] || saves[i] !== 'unknown') return;
           const got = r.items.find((x) => x.exercise.id === it.exercise.id);
           const k = { exerciseId: it.exercise.id, dateKey };
-          if (got?.doneBefore) checkOutbox.confirmSaved(k);
+          if (got?.doneBefore || (r.progress?.[it.exercise.id] ?? 0) >= state.sets[i]) checkOutbox.confirmSaved(k);
           else if (got) {
             readd++;
-            void checkOutbox.add({ ...k, recordedAt: new Date().toISOString() });
+            void checkOutbox.add({ ...k, generation, setsDone: state.sets[i], partial: !state.done[i], recordedAt: new Date().toISOString() });
           }
         });
         if (readd) void flush();
@@ -383,25 +424,18 @@ function Player({
   const [listOpen, setListOpen] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
 
-  const doneCount = state.done.filter(Boolean).length;
-  const savedCount = saves.filter((x, i) => state.done[i] && (x === 'saved' || x === 'before')).length;
-  /* 하던 운동이 있나 — 나가면 그 세트 · 시계는 처음부터 다시 한다 */
-  const midway =
-    !state.finished && state.completed == null && !state.done[state.index] && (state.sets[state.index] > 0 || state.side === 1 || state.clock != null);
-  /* 하던 운동이 있으면 한 번 묻는다 — 나가기 · 목록의 '루틴 마치기' · '건너뛰고 마치기'가 같은 확인을 쓴다 */
-  const confirmMidway = (head: string, tail: string, ok: string, onOk: () => void) => {
-    if (!midway) return onOk();
-    Alert.alert(head, `${savedCount ? `저장된 운동 ${savedCount}개는 기록에 남아요. ` : ''}하던 '${items[state.index].exercise.title}'의 ${tail}`, [
-      { text: '계속하기', style: 'cancel' },
-      { text: ok, style: 'destructive', onPress: onOk },
-    ]);
-  };
-  const close = () => confirmMidway('따라 하기를 나갈까요?', '세트와 타이머는 다음에 처음부터 다시 해요.', '나가기', closeDone);
+  const completedSets = state.sets.reduce((sum,n) => sum+n,0);
+  const totalSets = items.reduce((sum,it) => sum+it.sets,0);
+  const progressLabel = `${completedSets} / ${totalSets}세트 완료`;
+  const close = () => closeDone();
   const finish = (first?: () => void) =>
-    confirmMidway('루틴을 마칠까요?', '세트는 기록에 남지 않아요.', '마치기', () => {
-      first?.();
-      dispatch({ type: 'finish' });
-    });
+    Alert.alert('루틴을 마칠까요?', '수행한 세트만 기록에 남아요.', [
+      { text: '계속하기', style: 'cancel' },
+      { text: '마치기', onPress: () => {
+        first?.();
+        dispatch({ type: 'finish' });
+      } },
+    ]);
   /* 운동 중 닫기와 완료 화면에서 나가기 — 이 기기에 못 담았거나 서버가 받지 않은 기록이 있으면 먼저 알린다(나가도 저장으로 바뀌지 않는다) */
   const closeDone = () => {
     if (localCount + refusedCount === 0) return leaveNow();
@@ -438,6 +472,7 @@ function Player({
           items={items}
           before={before}
           done={state.done}
+          sets={state.sets}
           saves={saves}
           refusedMessage={refusedText(items, dateKey, ver)}
           week={week ?? null}
@@ -475,11 +510,16 @@ function Player({
   const canSwap = planIds?.includes(ex.id) && it.replaceable && !isDone && doneSets === 0 &&
     state.side === 0 && !clock && completed == null;
 
-  const swapped = (replacement: PlayerItem) => {
+  const swapped = (replacement: PlayerItem, mate?: PlayerItem) => {
     if (!swapRequest) return;
     const fromId = swapRequest.fromId;
-    setItems((current) => current.map((row) => row.exercise.id === fromId ? replacement : row));
-    setPlanIds((ids) => ids?.map((id) => id === fromId ? replacement.exercise.id : id));
+    const index = items.findIndex(row => row.exercise.id === fromId);
+    const role = items[index]?.pair;
+    const partner = role === 'first' ? index + 1 : role === 'second' ? index - 1 : -1;
+    const mateId = items[partner]?.exercise.id;
+    setItems(current => current.map((row,i) => i === index ? replacement
+      : i === partner ? mate ?? { ...row, pair: undefined } : row));
+    setPlanIds(ids => ids?.map(id => id === fromId ? replacement.exercise.id : mate && id === mateId ? mate.exercise.id : id));
     setSwapRequest(null);
   };
 
@@ -522,14 +562,14 @@ function Player({
             {title}
           </Text>
           <Text style={[TYPE.sub, { color: c.muted, fontVariant: ['tabular-nums'] }]}>
-            {Math.min(state.index + 1, items.length)} / {items.length}
+            {progressLabel}
           </Text>
         </View>
-        <View style={s.segments} accessible accessibilityLabel={`${items.length}개 중 ${doneCount}개 수행`}>
-          {items.map((item, i) => (
+        <View style={s.segments} accessible accessibilityLabel={progressLabel}>
+          {Array.from({ length: totalSets }, (_,i) => (
             <View
-              key={item.exercise.id}
-              style={[s.segment, { backgroundColor: state.done[i] ? c.sky : i === state.index ? withAlpha(c.sky, 0.4) : c.chip }]}
+              key={i}
+              style={[s.segment, { backgroundColor: i < completedSets ? c.sky : c.chip }]}
             />
           ))}
         </View>
@@ -624,7 +664,7 @@ function Player({
         )}
 
         {/* 운동마다 새로(key) — 앞 운동의 펼친 설명이 다음 운동에 남지 않게 */}
-        <HowTo key={`howto:${ex.id}`} exerciseId={ex.id} method={ex.method} c={c} />
+        <HowTo key={`howto:${ex.id}`} exerciseId={ex.id} muscles={ex.targetMuscles} method={ex.method} c={c} />
 
         {pending > 0 ? (
           <View style={[s.notice, { backgroundColor: localCount + refusedCount > 0 ? c.dangerBg : c.warnBg }]}>
@@ -725,7 +765,7 @@ function Player({
           open
           onClose={() => setListOpen(false)}
           title="운동 목록"
-          description={`${items.length}개 중 ${doneCount}개 수행`}
+          description={progressLabel}
           footer={
             <ActionButton label="루틴 마치기" onPress={() => finish(() => setListOpen(false))} />
           }
@@ -748,7 +788,7 @@ function Player({
                   {state.done[i] ? <SymbolView name="checkmark" size={11} weight="bold" tintColor={c.onAction} /> : null}
                 </View>
                 <Text style={[TYPE.body, { color: c.ink, flex: 1 }]}>{item.exercise.title}</Text>
-                <Text style={[TYPE.sub, { color: c.muted }]}>{state.done[i] ? '수행' : i === state.index ? '지금' : ''}</Text>
+                <Text style={[TYPE.sub, { color: c.muted }]}>{state.done[i] ? '수행' : `${i === state.index ? '지금 · ' : ''}${state.sets[i]}/${item.sets}세트`}</Text>
               </Press>
             ))}
             <Text style={[TYPE.sub, { color: c.muted, paddingTop: 6 }]}>

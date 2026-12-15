@@ -119,7 +119,7 @@ function rowState(card: TrainingCard) {
   return {
     row,
     done,
-    note: done ? '완료' : going ? `${row.done} / ${row.total} 진행 중` : null,
+    note: done ? '완료' : going ? `${row.done} / ${row.total}${card.app === 'armcare' ? '세트' : ''} 진행 중` : null,
     label: done ? '열기' : going ? '이어서 하기' : '시작하기',
   };
 }

@@ -1,5 +1,5 @@
 import { withJosa } from '@/lib/korean';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
 import { ARMCARE_SWAP_TABS, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import { useArmcareSwap } from '@/lib/armcare/use-swap';
@@ -12,12 +12,12 @@ import { Sheet } from '~/workout/sheets';
 const load = (input: ArmcareSwapRequest) =>
   rpc<ArmcareSwapOptions | { error: string }>('armcare.armcareSwapOptions', input);
 const save = (input: ArmcareSwapRequest & { toId: string }) =>
-  rpc<{ item: PlayerItem } | { error: string }>('armcare.replaceArmcareExercise', input);
+  rpc<{ item: PlayerItem; mate?: PlayerItem } | { error: string }>('armcare.replaceArmcareExercise', input);
 
 export function ArmcareSwapSheet({ request, title, onDone, onClose, c }: {
   request: ArmcareSwapRequest;
   title: string;
-  onDone: (item: PlayerItem) => void;
+  onDone: (item: PlayerItem, mate?: PlayerItem) => void;
   onClose: () => void;
   c: Palette;
 }) {
@@ -55,14 +55,21 @@ export function ArmcareSwapSheet({ request, title, onDone, onClose, c }: {
         <View key={pick.id} style={[st.row, { backgroundColor: c.card, boxShadow: c.float }]}>
           <View style={st.name}>
             <Text style={[TYPE.card, { color: c.ink }]}>{pick.title}</Text>
-            <Text style={[TYPE.sub, { color: c.muted }]}>{pick.detail}</Text>
+            <Text style={[TYPE.sub, { color: c.muted }]}>{pick.detail}{swap.tab === 'similar' && pick.equipment ? ' · ' + pick.equipment : ''}</Text>
             {pick.prescription ? <Text style={[TYPE.sub, { color: c.muted }]}>{pick.prescription}</Text> : null}
           </View>
           <Press
             disabled={swap.busyId != null}
             accessibilityRole="button"
             accessibilityLabel={`${withJosa(pick.title, '으로/로')} 바꾸기`}
-            onPress={() => void swap.choose(pick.id)}
+            onPress={() => {
+              if (!pick.warning && !pick.mateTitle) return void swap.choose(pick.id);
+              Alert.alert('운동을 바꿀까요?', [pick.warning, pick.mateTitle && '짝 운동도 ' + pick.mateTitle + ' 동작으로 바꿀 수 있어요.'].filter(Boolean).join('\n'), [
+                { text: '취소', style: 'cancel' },
+                { text: '이 운동만 변경', onPress: () => void swap.choose(pick.id) },
+                ...(pick.mateTitle ? [{ text: '함께 변경', onPress: () => void swap.choose(pick.id, true) }] : []),
+              ]);
+            }}
             style={[st.pick, { backgroundColor: c.action, opacity: swap.busyId != null ? 0.65 : 1 }]}
           >
             <Text style={[TYPE.buttonCompact, { color: c.onAction }]}>{swap.busyId === pick.id ? '바꾸는 중…' : '바꾸기'}</Text>

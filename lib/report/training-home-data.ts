@@ -303,9 +303,11 @@ export async function armcareCardData(user: HomeUser, today: Date): Promise<Trai
   if (!data.routine) return card('armcare', '오늘 루틴을 아직 안 만들었어요');
   if (data.routine.off) return card('armcare', '오늘은 쉬는 날이에요');
   const items = data.routine.items;
-  const done = items.filter((it) => data.doneToday.has(it.exerciseId)).length;
+  const total = items.reduce((n,it) => n + it.sets, 0);
+  const done = items.reduce((n,it) => n + (data.doneToday.has(it.exerciseId)
+    ? Math.min(it.sets, data.progress[it.exerciseId] ?? it.sets) : 0), 0);
   const label = ARMCARE_KIND_TEXT[data.routine.kind].label;
-  if (items.length > 0 && done >= items.length) {
+  if (total > 0 && done >= total) {
     return card('armcare', `오늘 ${withJosa(label, '을/를')} 마쳤어요`, { tone: 'done' });
   }
   if (!routineFits(data.routine, data.decision.kind)) {
@@ -313,7 +315,7 @@ export async function armcareCardData(user: HomeUser, today: Date): Promise<Trai
   }
   return card('armcare', `${label} · ${items.length}개 · 약 ${data.routine.estimatedMinutes}분`, {
     action: { kind: 'link', href: `/armcare/play/today?d=${data.todayKey}`, label: done > 0 ? '이어서' : '시작' },
-    row: { total: items.length, done },
+    row: { total, done },
   });
 }
 

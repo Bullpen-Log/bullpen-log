@@ -270,6 +270,7 @@ export type ReportFacts = {
     hardOutings?: HardOuting[];
     /** 오늘 1구 이상 던진 기록 중 최고 강도(%). 여러 세션의 평균에 고강도 기록이 묻히지 않게 한다. */
     todayPeakEffortPct?: number;
+    yesterdayPeakEffortPct?: number;
     /**
      * 최근 4주(어제부터 GAME_DATES_DAYS 일 전까지) 경기 기록이 있는 날(세션 종류 '경기' · 1구 이상), 중복 없이 오름차순 — 같은 요일
      * 짐작(lib/engine/outing.ts — 같은 요일 3번 이상이면 다음 그 요일을 등판으로 짐작)의 재료(2판 P4 커밋 G). buildFacts 에 calendarEvents 를
@@ -700,8 +701,11 @@ export function buildFacts({
    */
   const outingByDay = new Map<string, OutingTotals>();
   let todayPeakEffortPct = 0;
+  let yesterdayPeakEffortPct = 0;
+  const priorDay = new Date(Date.parse(asOf + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
   for (const log of logs) {
     const key = log.date.slice(0, 10);
+    if (key === priorDay && log.pitchCount > 0) yesterdayPeakEffortPct = Math.max(yesterdayPeakEffortPct, effortPctOf(log));
     if (key === asOf && log.pitchCount > 0) todayPeakEffortPct = Math.max(todayPeakEffortPct, effortPctOf(log));
     const next = addOutingLog(outingByDay.get(key) ?? null, log);
     if (next) outingByDay.set(key, next);
@@ -784,6 +788,7 @@ export function buildFacts({
         }))
         .filter((o) => o.daysAgo >= 0 && o.daysAgo <= OUTING_MEMORY_DAYS)
         .sort((a, b) => a.daysAgo - b.daysAgo),
+      ...(yesterdayPeakEffortPct > 0 ? { yesterdayPeakEffortPct } : {}),
       ...(todayPeakEffortPct > 0 ? { todayPeakEffortPct } : {}),
       hardOutings: [...outingByDay]
         .map(([key, o]) => ({

@@ -15,9 +15,10 @@ export function missingGear(kind: ArmcareKind, gear: readonly string[]): string[
 
 export function gearHint(gear: readonly string[], strengthAllowed: boolean): string | null {
   const basic = missingGear('light', gear);
-  if (basic.length) return '모든 단계에 필요한 장비를 선택해 주세요. ' + basic.join(' · ');
+  if (basic.length) return basic.join(' · ') + ' 장비가 필요해요.';
   const extra = missingGear('strength', gear);
-  return strengthAllowed && extra.length ? '강화 단계에 필요한 장비도 선택해 주세요. ' + extra.join(' · ') : null;
+  if (!strengthAllowed) return null;
+  return extra.length ? '보통·회복 가능 · 강화에는 ' + extra.join(' · ') + ' 장비가 필요해요.' : '모든 단계를 선택할 수 있어요.';
 }
 
 export function toggleGear(gear: string[], item: string) {
@@ -28,4 +29,22 @@ export function toggleGear(gear: string[], item: string) {
 export function selectable(kind: ArmcareKind, limit: ArmcareKind | 'rest', gear: readonly string[]) {
   if (limit === 'rest' || missingGear(kind, gear).length > 0) return false;
   return limit === 'strength' || limit === kind || kind === 'recovery';
+}
+
+export function fitRemaining<T extends { exerciseId: string; sets: number; pair?: string }>(
+  items: T[], carried: Set<string>, budget: number, priority: (id: string) => boolean
+): T[] {
+  const planned = items.map(item => ({ ...item }));
+  let excess = planned.reduce((n,i) => n+i.sets, 0) - budget;
+  if (excess <= 0) return planned;
+  const trim = planned.filter(i => !carried.has(i.exerciseId)).reverse()
+    .sort((a,b) => Number(priority(a.exerciseId)) - Number(priority(b.exerciseId)));
+  for (const min of [1,0]) for (const i of trim) {
+    const cut = Math.min(excess, i.sets - min);
+    i.sets -= cut;
+    excess -= cut;
+  }
+  const kept = planned.filter(i => i.sets > 0);
+  for (const item of kept) if (item.pair && !kept.some(i => i.exerciseId === item.pair)) delete item.pair;
+  return kept;
 }

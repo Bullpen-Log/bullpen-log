@@ -6,9 +6,9 @@ import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-playe
 import type { ArmcareSwapOptions, ArmcareSwapRequest, ArmcareSwapTab } from './swap';
 
 type Load = (request: ArmcareSwapRequest) => Promise<ArmcareSwapOptions | { error: string }>;
-type Save = (request: ArmcareSwapRequest & { toId: string }) => Promise<{ item: PlayerItem } | { error: string }>;
+type Save = (request: ArmcareSwapRequest & { toId: string }) => Promise<{ item: PlayerItem; mate?: PlayerItem } | { error: string }>;
 
-export function useArmcareSwap(request: ArmcareSwapRequest, load: Load, save: Save, onDone: (item: PlayerItem) => void) {
+export function useArmcareSwap(request: ArmcareSwapRequest, load: Load, save: Save, onDone: (item: PlayerItem, mate?: PlayerItem) => void) {
   const [options, setOptions] = useState<ArmcareSwapOptions | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,15 +38,15 @@ export function useArmcareSwap(request: ArmcareSwapRequest, load: Load, save: Sa
     setTries((count) => count + 1);
   };
 
-  const choose = async (toId: string) => {
+  const choose = async (toId: string, withMate = false) => {
     if (changing.current) return;
     changing.current = true;
     setBusyId(toId);
     setError(null);
     try {
-      const result = await save({ ...request, toId });
+      const result = await save({ ...request, toId, withMate });
       if ('error' in result) setError(result.error);
-      else onDone(result.item);
+      else onDone(result.item, result.mate);
     } catch {
       setError('변경 결과를 확인하지 못했어요. 같은 운동을 다시 눌러 확인해 주세요.');
     } finally {

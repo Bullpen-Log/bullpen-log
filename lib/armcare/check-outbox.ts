@@ -20,6 +20,8 @@ export type PendingCheck = {
   recordedAt: string;
   /** 플레이어에서 양쪽 모두 마친 세트 수. 예전 체크와 목록 체크에는 없다. */
   setsDone?: number;
+  generation?: string;
+  partial?: boolean;
 };
 
 type CheckKey = Pick<PendingCheck, 'exerciseId' | 'dateKey'>;

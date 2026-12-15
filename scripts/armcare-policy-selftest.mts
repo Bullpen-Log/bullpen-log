@@ -1,7 +1,7 @@
 /** node --import ./scripts/alias-register.mjs scripts/armcare-policy-selftest.mts */
 import assert from 'node:assert/strict';
 import { APP_API_LEVEL, MIN_APP_API, minAppApiForAction } from '@/lib/app-api';
-import { armcareGear, selectable, STRENGTH_GEAR, toggleGear } from '@/lib/armcare/gear';
+import { armcareGear, fitRemaining, selectable, STRENGTH_GEAR, toggleGear } from '@/lib/armcare/gear';
 import { armcareWorkload } from '@/lib/armcare/workload';
 import { buildFacts } from '@/lib/report/facts';
 import { buildPitchPlan } from '@/lib/report/plan';
@@ -54,26 +54,20 @@ function limit(condition: number, sessions: [number, number, number?][] = [], ag
   return decideArmcare({ facts, plan: buildPitchPlan(facts), armFatigue, recentStrength });
 }
 for (let score = 1; score <= 10; score++) {
-  const expected = score <= 3 ? 'recovery' : score === 4 ? 'light' : 'strength';
+  const expected = score <= 3 ? 'light' : 'strength';
   for (const sessions of [[], [[1, 1]], [[20, 4]], [[30, 7]]] as [number, number][][]) {
     assert.equal(limit(score, sessions).kind, expected);
   }
 }
-// 성인 컨디션 7, 강도 7. 전력 환산 뒤 반올림하면 35구는 30구, 36구는 31구다.
-for (const pitches of [1, 10, 20, 30, 34, 35, 36, 37, 50]) {
-  const cap = limit(7, [[pitches, 7]]).kind;
-  assert.equal(cap, pitches <= 35 ? 'strength' : 'recovery', '당일 ' + pitches + '구');
-  const choices = (['strength', 'light', 'recovery'] as const).filter(k => selectable(k, cap, STRENGTH_GEAR));
-  assert.deepEqual(choices, pitches <= 35 ? ['strength', 'light', 'recovery'] : ['recovery']);
+// 성인은 투구량과 무관하게 오늘과 어제의 가장 높은 강도로 상한을 정한다.
+for (const count of [1, 35, 36, 50, 100]) {
+  for (let effort=1; effort<=10; effort++) {
+    for (const ago of [0,1]) assert.equal(limit(7, [[count, effort, ago]]).kind, effort >= 8 ? 'light' : 'strength');
+  }
 }
-assert.equal(limit(7, [[20, 7], [15, 7]]).kind, 'strength');
-assert.equal(limit(7, [[20, 7], [16, 7]]).kind, 'recovery');
-assert.equal(limit(8, [[10, 8]]).kind, 'recovery');
-assert.equal(limit(4, [[5, 9], [20, 2]]).kind, 'recovery');
-assert.equal(limit(7, [[20, 2], [5, 9]]).kind, 'recovery');
-assert.equal(limit(8, [[25, 6], [25, 6]]).kind, 'recovery');
-assert.equal(limit(8, [[5, 2], [32, 9, 1]]).kind, 'recovery');
-assert.equal(limit(8, [[5, 2], [95, 9, 3]]).kind, 'recovery');
+assert.equal(limit(4, [[5, 9], [20, 2]]).kind, 'light');
+assert.equal(limit(7, [[20, 2], [5, 9]]).kind, 'light');
+assert.equal(limit(8, [[5, 2], [95, 9, 3]]).kind, 'strength');
 assert.equal(limit(8, [[30, 6]], 13).kind, 'recovery');
 assert.equal(limit(8, [[30, 6]], 22).kind, 'strength');
 assert.equal(limit(8, [[10, 2]], 22, '통증').kind, 'rest');
@@ -159,57 +153,35 @@ const active: ArmcareRoutine = {
 const done = (ex: ArmcareCandidate, date = day) => ({
   day: date, exerciseId: ex.id, setsDone: 2, exercise: { ...ex, armcareTier: ex.armcareTier ?? null, bodyParts: ['어깨'] },
 });
-const played = armcareWorkload(day, [done(strong), done(normal)], active);
-assert.equal(played.resume.today, false);
-assert.equal(played.recent.today, true);
-assert.equal(armcareWorkload(day, [done(strong)], { ...active, carriedIds: ['s'] }).resume.today, true);
-assert.equal(played.setsToday.get('s'), 2);
-assert.equal(armcareWorkload(day, [done(normal)], null).recent.today, false);
-assert.equal(armcareWorkload(day, [{ ...done(strong), setsDone: 0 }], null).recent.today, false);
-assert.equal(armcareWorkload(day, [done({ ...normal, category: '상체 스트렝스' })], active).resume.today, true);
-assert.equal(armcareWorkload(day, [done({ ...strong, id: 'separate' })], active).resume.today, true);
-const history = armcareWorkload(day, [
-  done(strong, '2026-12-05'), done(strong, '2026-12-06'), done(strong, '2026-12-12'), done(strong, '2026-12-12'),
-], null);
-assert.deepEqual(history.recent, { today: false, yesterday: true, dayBeforeYesterday: false, last7: 1 });
-assert.equal(history.strengthDays, 1);
-assert.equal(history.recentWork.get('s'), 4); // 7일 전 기록은 후보 순서에만 남는다.
-const prior = ['2026-12-06', '2026-12-07', '2026-12-09', '2026-12-11'].map(d => done(strong, d));
-const fourth = armcareWorkload(day, [...prior, done(strong)], active);
-assert.equal(fourth.recent.last7, 3);
-assert.equal(fourth.strengthDays, 3);
-assert.equal(limit(7, [], 22, '정상', fourth.resume).kind, 'strength');
-assert.equal(limit(7, [], 22, '정상', fourth.recent).kind, 'recovery');
-const fullWeek = armcareWorkload(day, [...prior, done(strong, '2026-12-12')], null);
-assert.equal(fullWeek.recent.last7, 4);
-assert.equal(fullWeek.strengthDays, 4);
-const capped = limit(7, [], 22, '정상', fullWeek.recent);
-assert.ok(capped.kind === 'light' && capped.excludeStrength && capped.reason.includes('4번'));
-const consecutive = armcareWorkload(day, [done(strong, '2026-12-11'), done(strong, '2026-12-12')], null);
-for (const score of [7, 8, 9, 10]) {
-  assert.equal(limit(score, [], 22, '정상', history.recent).kind, 'strength');
-  const third = limit(score, [], 22, '정상', consecutive.recent);
-  assert.ok(third.kind === 'light' && third.excludeStrength);
-  assert.equal(limit(score, [], 22, '정상', { ...history.recent, last7: 3 }).kind, 'strength');
-  assert.equal(limit(score, [], 22, '정상', { ...history.recent, last7: 4 }).kind, 'light');
+const progress = (sets: number) => ({ ...active, generation:'qa', strengthTarget: 14, strengthProgress: { s:sets } });
+for (const n of [1,6,7,14]) {
+  const played = armcareWorkload(day, [{ ...done(strong), setsDone:n }], progress(n));
+  assert.equal(played.recent.today, n>=7);
+  assert.equal(played.resume.today, false);
+  assert.equal(played.setsToday.get('s'), n);
 }
-assert.equal(limit(6, [], 22, '정상', history.recent).kind, 'recovery');
-assert.equal(limit(7, [[35, 7]], 22, '정상', history.recent).kind, 'strength');
-assert.equal(limit(7, [[36, 7]], 22, '정상', history.recent).kind, 'recovery');
-assert.equal(limit(9, [[1, 8]], 22, '정상', history.recent).kind, 'recovery');
-assert.equal(limit(9, [], 22, '정상', history.recent, 4).kind, 'recovery');
-assert.equal(limit(9, [], 22, '통증', history.recent).kind, 'rest');
-assert.equal(limit(9, [], 22, '정상', { ...history.recent, today: true }).kind, 'recovery');
-assert.equal(limit(9, [[36, 7]], 22, '정상', consecutive.recent).kind, 'recovery');
-const separate = armcareWorkload(day, [
-  done(strong, '2026-12-11'), done(strong, '2026-12-11'),
-  { ...done(strong, '2026-12-10'), setsDone: null },
-  done({ ...normal, category: '상체 스트렝스' }, '2026-12-09'),
-], null);
-assert.equal(separate.strengthDays, 2);
-assert.equal(separate.recent.last7, 3);
-assert.equal(limit(7, [], 22, '정상', separate.recent).kind, 'strength');
-assert.equal(separate.recentWork.get('s'), 2);
+assert.equal(armcareWorkload(day, [done(strong)], null).recent.today, false);
+assert.equal(armcareWorkload(day, [],progress(7)).recent.today,false);
+const prior = ['2026-12-06','2026-12-07','2026-12-09','2026-12-11'].map(d => done(strong,d));
+const plans = new Map(prior.map(r => [r.day, active]));
+const fourth = armcareWorkload(day,prior,null,plans);
+assert.equal(fourth.recent.last7,3);
+assert.equal(fourth.recentWork.get('s'),8);
+plans.set('2026-12-12',active);
+const week = armcareWorkload(day,[...prior,done(strong,'2026-12-12')],null,plans);
+assert.equal(week.strengthDays,4);
+const lift = armcareWorkload(day,prior.map(r=>({...r,exercise:{...r.exercise,category:'상체 스트렝스'}})),null);
+assert.equal(lift.recent.last7,0);
+for(let score=1;score<=10;score++) {
+  assert.equal(limit(score,[],22,'정상',week.recent).kind,'light');
+  assert.equal(limit(score,[],22,'정상',{yesterday:true,last7:3}).kind,score>=4?'strength':'light');
+  assert.equal(limit(score,[],22,'정상',{yesterday:true,dayBeforeYesterday:true,last7:2}).kind,'light');
+}
+assert.equal(limit(9,[],22,'정상',week.recent,4).kind,'recovery');
+assert.equal(limit(9,[],22,'통증',week.recent).kind,'rest');
+const rebuilt=fitRemaining([{exerciseId:'done',sets:6},{exerciseId:'new',sets:6},{exerciseId:'next',sets:4}],new Set(['done']),14,()=>false);
+assert.equal(rebuilt[0].sets,6);
+assert.equal(rebuilt.reduce((n,x)=>n+x.sets,0),14);
 const historyLoad = armcareWorkload(day, [
   { ...done(normal, '2026-12-11'), repsDone: 12, weightKg: 3 },
   { ...done(normal, '2026-12-09'), repsDone: 10, weightKg: 2 },

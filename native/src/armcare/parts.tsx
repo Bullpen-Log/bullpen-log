@@ -1,3 +1,4 @@
+import { AreaChips } from './area-art';
 
 import { Icon } from '~/shell/icon';
 
@@ -205,11 +206,12 @@ function InstagramReference({ reference, compact, c }: { reference: InstagramRef
  * null 은 못 받은 것(로그인이 풀림 · 지운 운동), 빈 글은 설명이 없는 운동. 리바운드처럼 방식이 붙은 운동이면 그 방식 설명도.
  */
 export function HowTo({
-  exerciseId,
+  muscles, exerciseId,
   method,
   inline = false,
   c,
 }: {
+  muscles?: readonly string[];
   exerciseId: string;
   method: ArmcareMethodKey | null;
   /** 이미 '자세·영상 보기'로 펼친 칸 안 — 웹처럼 접지 않고 바로 받아 보인다(접이 안에 또 접이가 있었다) */
@@ -254,6 +256,7 @@ export function HowTo({
       </Press>}
       {open ? (
         <View style={{ gap: 12, paddingBottom: 12 }}>
+          {muscles ? <AreaChips muscles={muscles} c={c} /> : null}
           {loading ? (
             <Text style={[s.small, { color: c.muted }]}>설명을 불러오는 중…</Text>
           ) : got?.failed ? (

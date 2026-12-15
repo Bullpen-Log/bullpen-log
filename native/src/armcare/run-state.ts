@@ -143,3 +143,23 @@ export function initState(list: PlayerItem[], before: boolean[] = list.map((it) 
     finished: list.length > 0 && first === -1,
   };
 }
+
+
+export type RunCursor = { partial?: Record<string,number>; id: string; skipped: string[]; rest: Clock | null };
+export function resumeRun(items: PlayerItem[], before: boolean[], counts: Record<string, number>,
+  cursor?: RunCursor, now = Date.now()): State {
+  const s = initState(items, before);
+  if (s.finished) return s;
+  s.sets = items.map((it,i) => s.done[i] ? it.sets : Math.min(it.sets-1, Math.max(0, counts[it.exercise.id] ?? 0)));
+  const index = items.findIndex(it => it.exercise.id === cursor?.id);
+  if (index >= 0 && !s.done[index]) {
+    s.index = index;
+    s.skipped = items.map((it,i) => i !== index && !!cursor?.skipped?.includes(it.exercise.id));
+    const rest = cursor?.rest;
+    if (rest?.kind === 'rest' && (rest.left != null || rest.endsAt > now)) s.clock = rest;
+  } else if (!cursor) {
+    const pair = partnerOf(items, s.index);
+    if (pair != null && !s.done[pair] && s.sets[pair] < s.sets[s.index]) s.index = pair;
+  }
+  return s;
+}

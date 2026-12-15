@@ -9,4 +9,4 @@ import type { NativeCheck } from './outbox';
 export const sendCheck = (p: NativeCheck) =>
   p.undo
     ? rpc<{ ok: true } | { error: string }>('exercise-log.setExerciseDone', p.exerciseId, false, p.dateKey)
-    : rpc<{ ok: true } | { error: string }>('exercise-log.markExerciseDone', p.exerciseId, p.dateKey, p.setsDone ?? null);
+    : rpc<{ ok: true } | { error: string }>('exercise-log.markExerciseDone', p.exerciseId, p.dateKey, p.setsDone ?? null, p.generation);

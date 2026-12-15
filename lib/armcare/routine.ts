@@ -9,10 +9,8 @@ import { REHAB_PAUSED_TEXT } from '@/lib/armcare/rehab-regions';
 import { yesterdayArmLoadOf } from '@/lib/engine/arm-load';
 import { intensityLevel, minutesForSets } from '@/lib/exercise-meta';
 import { STRONG_EFFORT_PCT } from '@/lib/pitch-effort';
-import { isHardOuting, todayPrefsOf, type ReportFacts } from '@/lib/report/facts';
-import { loadSignalOf } from '@/lib/report/arm-status';
-import { pitchWorkload } from '@/lib/report/pitch-workload';
-import { pendingOuting, type PitchPlan } from '@/lib/report/plan';
+import { todayPrefsOf, type ReportFacts } from '@/lib/report/facts';
+import { ADULT_AGE, pendingOuting, type PitchPlan } from '@/lib/report/plan';
 import type { DayState } from '@/lib/engine/day-state';
 import { withJosa } from '@/lib/korean';
 
@@ -126,14 +124,11 @@ export const AFTER_THROWING_TEXT = '오늘은 던진 뒤에 하세요.';
  */
 export { HIGH_ARM_FATIGUE, SEVERE_ARM_FATIGUE };
 
-/** 암케어만 4점까지 보통을 허용한다. 일반 운동의 컨디션 기준은 별도로 유지한다. */
-const NORMAL_CONDITION_MIN = 4;
-
-// 직접 선택하는 암케어는 컨디션 7점부터 이틀 연속 강화 가능. 코치 주간 제안의 배치는 별도다.
-const CONSECUTIVE_STRENGTH_MIN = 7;
+/** 다른 제한이 없으면 컨디션 4점부터 강화가 가능하다. 일반 운동의 컨디션 기준은 별도로 유지한다. */
+const STRENGTH_CONDITION_MIN = 4;
 export const STRENGTH_PER_WEEK = 4;
 
-/** 오늘 포함 최근 7일. last7은 오늘 선택 전의 6일간 부하 일수이고 오늘은 이어하기와 추가 생성을 구분한다. */
+/** 오늘 포함 최근 7일. last7은 직전 6일의 강화 인정일 수다. 오늘은 이어하기와 추가 생성을 구분한다. */
 export type RecentStrength = {
   yesterday: boolean;
   dayBeforeYesterday?: boolean;
@@ -153,7 +148,6 @@ export function decideArmcare({
   armFatigue,
   state = null,
   recentStrength = null,
-  strengthDays,
 }: {
   facts: ReportFacts;
   plan: PitchPlan;
@@ -197,56 +191,21 @@ export function decideArmcare({
   const afterThrowing = state?.outing.role === 'game' && !threwToday;
   if (afterThrowing) signals.push('오늘 등판');
   const tomorrowOuting = state?.outing.nextDay === 1;
-  const todayLoad = p.hardOutings?.find((o) => o.daysAgo === 0);
-  // 당일 가벼운 투구 기록은 그 자체로 단계를 내리지 않는다. 합계와 세션별 최고 강도는 따로 본다.
-  if (threwToday) {
-    if (!todayLoad || todayLoad.load == null || p.todayPeakEffortPct == null) {
-      signals.push('오늘 ' + pitches + '구 · 강도 확인 필요');
-    } else if (p.todayPeakEffortPct >= STRONG_EFFORT_PCT) {
-      signals.push('오늘 ' + pitches + '구 · 고강도 투구');
-    } else if (isHardOuting(todayLoad)) {
-      signals.push('오늘 ' + pitches + '구 · 강한 투구 기록');
-    }
-  }
-
-  // 오늘 가볍게 던졌어도 어제의 큰 부하와 이전 투구의 휴식 기간은 그대로 확인한다.
-  const limitedByToday = threwToday && signals.length > 0;
-  const yesterdayArm = yesterdayArmLoadOf(facts);
-  if (yesterdayArm?.outing) signals.push('어제 ' + yesterdayArm.outing.pitches + '구');
-  else if (yesterdayArm?.kind === 'claimedNoLog') signals.push('어제 등판');
-  const owed = pendingOuting(p, 0, facts.profile.age);
-  if (owed && !(owed.elapsed === 0 && limitedByToday) && !(owed.elapsed === 1 && yesterdayArm?.outing)) {
-    const when = owed.elapsed === 0 ? '오늘' : owed.elapsed === 1 ? '어제' : owed.elapsed + '일 전';
-    signals.push(when + ' ' + owed.pitches + '구 · 아직 쉬는 기간');
+  const limits: string[] = [];
+  if (threwToday && !p.todayPeakEffortPct) limits.push('오늘 투구 강도 확인 필요');
+  if ((p.todayPeakEffortPct ?? 0) >= STRONG_EFFORT_PCT) limits.push('오늘 고강도 투구');
+  if ((p.yesterdayPeakEffortPct ?? 0) >= STRONG_EFFORT_PCT) limits.push('어제 고강도 투구');
+  if (yesterdayArmLoadOf(facts)?.kind === 'claimedNoLog') limits.push('어제 등판');
+  // 성인 투구량은 안내만 한다. 성장기와 나이 미입력자의 휴식 기준은 유지한다.
+  if (facts.profile.age == null || facts.profile.age < ADULT_AGE) {
+    const owed = pendingOuting(p, 0, facts.profile.age);
+    if (owed) signals.push(owed.pitches + '구 · 아직 쉬는 기간');
   }
   if (armFatigue != null && armFatigue >= HIGH_ARM_FATIGUE) {
     signals.push(`팔 피로 '${armFatigueWord(armFatigue) ?? armFatigue}'`);
   }
-  // 최근 투구량은 훈련 부하 화면과 같은 값이다. 평소 대비 급증은 별도 회복 사유로 남긴다.
-  const pitch = pitchWorkload(p.hardOutings).level;
-  const trend = loadSignalOf(facts.load);
-  if (pitch === 'high' || pitch === 'elevated') {
-    if (!limitedByToday && !yesterdayArm?.outing && !owed)
-      signals.push(pitch === 'high' ? '최근 투구 부하 높음' : '최근 강한 투구 기록');
-  } else if (trend.level === 'danger' || trend.level === 'caution') {
-    if (trend.kind === 'lowBase') signals.push('평소보다 투구량이 늘었어요');
-    else if (pitch === 'unknown') {
-      signals.push(trend.level === 'danger' ? '투구 부하 위험 구간' : '투구 부하 주의 구간');
-    } else {
-      signals.push(trend.level === 'danger' ? '평소보다 투구량이 크게 늘었어요' : '평소보다 투구량이 늘었어요');
-    }
-  }
   const condition = facts.condition.today?.condition;
-  if (condition != null && condition < NORMAL_CONDITION_MIN) {
-    signals.push(`컨디션 ${condition}/10`);
-  }
-  /*
-   * 전신 근육통 '심함' — 그날은 트레이닝도 회복·재생 데이다(lib/report/theme.ts). 팔만 제대로
-   * 강화하면 두 화면이 다른 말을 한다.
-   *
-   * '많이'는 넘긴다 — 온몸 값이라 팔이 어떤지는 모르고, 팔은 팔 피로가 본다. 안 적은 날도,
-   * 1~5 밖의 값(말이 없는 값 — 까닭에 'null' 이 찍힌다)도 넘긴다.
-   */
+  if (condition != null && condition < STRENGTH_CONDITION_MIN) limits.push(`컨디션 ${condition}/10`);
   const soreness = facts.condition.today?.soreness;
   const soreWord = sorenessWord(soreness);
   if (soreness != null && soreWord && soreness >= SEVERE_SORENESS) {
@@ -256,7 +215,7 @@ export function decideArmcare({
   const choseRecovery = todayPrefsOf(facts).preferredWorkout === '회복';
   if (choseRecovery) signals.push('오늘 회복 운동 선택');
   // 오늘 이미 수행한 부하와 투구·통증·피로 제한은 컨디션이 좋아도 그대로 적용한다.
-  if (recentStrength?.today) signals.push('오늘 어깨·팔 강화 완료');
+  if (recentStrength?.today) limits.push('오늘 강화 수행 기준을 채웠어요');
 
   if (signals.length > 0) {
     return {
@@ -267,24 +226,12 @@ export function decideArmcare({
       ...(afterThrowing ? { afterThrowing: true as const } : {}),
     };
   }
-  if (recentStrength) {
-    const { yesterday, dayBeforeYesterday, last7 } = recentStrength;
-    const good = condition != null && condition >= CONSECUTIVE_STRENGTH_MIN;
-    const weekFull = last7 >= STRENGTH_PER_WEEK;
-    // 어제 하루만 했다면 주간 한도 안에서 오늘도 강화할 수 있다.
-    if (weekFull || (yesterday && (!good || dayBeforeYesterday))) {
-      const reason = weekFull
-        ? strengthDays == null
-          ? `최근 7일 강화 ${last7}번`
-          : `최근 7일 어깨·팔 부하 ${last7}일 중 암케어 강화 ${strengthDays}일`
-        : dayBeforeYesterday ? '이틀 연속 어깨·팔 운동 수행' : '어제 어깨·팔 운동 수행';
-      return good
-        ? { kind: 'light', reason: reason + ' → 보통까지 선택 가능', excludeStrength: true }
-        : { kind: 'recovery', reason: reason + ' → 회복 루틴' };
-    }
-  }
-  if (condition === NORMAL_CONDITION_MIN) return { kind: 'light', reason: '컨디션 ' + condition + '/10 → 보통 루틴' };
-  if (tomorrowOuting) return { kind: 'light', reason: '내일 등판 → 보통 루틴' };
+  if (recentStrength && recentStrength.last7 + Number(!!recentStrength.today) >= STRENGTH_PER_WEEK)
+    limits.unshift('최근 7일 동안 강화를 4회 진행했어요');
+  else if (recentStrength?.yesterday && recentStrength.dayBeforeYesterday)
+    limits.push('이틀 연속 강화를 진행했어요');
+  if (tomorrowOuting) limits.push('내일 등판');
+  if (limits.length) return { kind: 'light', excludeStrength: true, reason: limits.join(' · ') + ' → 보통·회복 가능' };
   if (recentStrength?.yesterday) return { kind: 'strength', reason: `컨디션 ${condition}/10 · 이틀 연속 강화 선택 가능` };
   if (threwToday) return { kind: 'strength', reason: '오늘 ' + pitches + '구 · 강화까지 선택 가능' };
   return {
@@ -388,6 +335,12 @@ export type ArmcareRoutine = {
   equipment?: string[];
   /** 새 구성 전에 이미 마친 항목. 이력으로만 유지하고 새 처방과 구분한다. */
   carriedIds?: string[];
+  /** 일일 계획의 최초 예산과 강화 시작 시의 분모는 재구성해도 늘리지 않는다. */
+  budget?: number;
+  strengthTarget?: number;
+  progress?: Record<string, number>;
+  strengthProgress?: Record<string, number>;
+  generation?: string;
   /** 쉬기를 고른 날 — items 는 비어 있다(kind 는 권한 종류 그대로) */
   off?: true;
   /** 무엇 때문에 무엇을 바꿨는지 — '어깨가 뻐근해 …' */

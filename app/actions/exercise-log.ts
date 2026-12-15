@@ -5,7 +5,8 @@ import { currentContracts, readSetLoads } from '@/lib/workout/load/server';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
 import { MY_ROUTINE_SETS_MAX } from '@/lib/armcare/my-routines';
 import { ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
-import { isPostThrowMobility } from '@/lib/armcare/routine';
+import type { Prisma } from '@prisma/client';
+import { readArmcareRoutine, isPostThrowMobility } from '@/lib/armcare/routine';
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { revalidatePath } from 'next/cache';
@@ -83,13 +84,14 @@ export async function setExerciseDone(
 export async function markExerciseDone(
   exerciseId: string,
   dateKey: string,
-  setsDone?: number | null
+  setsDone?: number | null,
+  generation?: string
 ): Promise<{ ok: true } | { error: string }> {
   allowFeature('training');
   const user = await requireUser();
   if (setsDone != null && (!Number.isInteger(setsDone) || setsDone < 1 || setsDone > MY_ROUTINE_SETS_MAX))
     return { error: '완료한 세트 수를 확인해 주세요.' };
-  return saveDone(user.id, exerciseId, true, dateKey, setsDone);
+  return saveDone(user.id, exerciseId, true, dateKey, setsDone, generation);
 }
 
 /** 따라하기를 마쳤다 — 조용히 남긴 체크가 목록·홈에 보이게 한 번 새로 그린다 */
@@ -105,7 +107,8 @@ async function saveDone(
   exerciseId: string,
   done: boolean,
   dateKey?: string,
-  playerSets?: number | null
+  playerSets?: number | null,
+  generation?: string
 ): Promise<{ ok: true } | { error: string }> {
   if (typeof exerciseId !== 'string' || !exerciseId) {
     return { error: '잘못된 요청이에요.' };
@@ -132,6 +135,34 @@ async function saveDone(
   }
   const date = new Date(`${target}T00:00:00.000Z`);
   const key = { userId, exerciseId, date };
+
+  // 같은 날 같은 운동은 누적값으로 재전송한다. 한 루틴의 세트를 다른 루틴에 더하지 않는다.
+  if (generation && done && playerSets != null) {
+    return prisma.$transaction(async tx => {
+      const row = await tx.dailyArmcare.findUnique({ where: { userId_date: { userId, date } } });
+      const plan = readArmcareRoutine(row?.plan);
+      const planned = plan?.items.find(it => it.exerciseId === exerciseId);
+      if (!row || !plan || (plan.generation ?? row.id) !== generation || !planned || playerSets > planned.sets)
+        return { error: '루틴이 바뀌었어요. 오늘 기록을 다시 확인해 주세요.' };
+      const progress = { ...plan.progress };
+      const strengthProgress = { ...plan.strengthProgress };
+      const prior = await tx.userExerciseLog.findUnique({ where: { userId_exerciseId_date: key } });
+      const count = Math.max(playerSets, prior?.completed ? progress[exerciseId] ?? 0 : 0);
+      progress[exerciseId] = count;
+      if (plan.kind === 'strength' && !plan.carriedIds?.includes(exerciseId)) strengthProgress[exerciseId] = count;
+      const result = await tx.dailyArmcare.updateMany({
+        where: { id: row.id, userId, updatedAt: row.updatedAt },
+        data: { plan: { ...plan, progress, strengthProgress } as unknown as Prisma.InputJsonValue },
+      });
+      if (!result.count) throw new Error('Armcare progress changed');
+      await tx.userExerciseLog.upsert({
+        where: { userId_exerciseId_date: key },
+        create: { ...key, completed: true, setsDone: count },
+        update: { completed: true, setsDone: Math.max(count, prior?.setsDone ?? 0) },
+      });
+      return { ok: true as const };
+    });
+  }
 
   if (done) {
     /*
@@ -178,9 +209,9 @@ async function saveDone(
       update: { completed: true, ...amounts },
       select: { setsDone: true },
     });
-    if (confirmed != null && saved.setsDone == null) {
+    if (confirmed != null && (saved.setsDone ?? 0) < confirmed) {
       await prisma.userExerciseLog.updateMany({
-        where: { ...key, completed: true, setsDone: null },
+        where: { ...key, completed: true, OR: [{ setsDone: null }, { setsDone: { lt: confirmed } }] },
         data: { setsDone: confirmed },
       });
     }

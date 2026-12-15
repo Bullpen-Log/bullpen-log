@@ -43,7 +43,7 @@ export function useCheckIntents(dateKey: string): Map<string, 'done' | 'undo'> {
   return intentsOf(pending, dateKey);
 }
 export const intentsOf = (pending: readonly NativeCheck[], dateKey: string) =>
-  new Map(pending.filter((p) => p.dateKey === dateKey).map((p) => [p.exerciseId, p.undo ? ('undo' as const) : ('done' as const)]));
+  new Map(pending.filter((p) => p.dateKey === dateKey).map((p) => [p.exerciseId, p.undo || p.partial ? ('undo' as const) : ('done' as const)]));
 /** 서버 값 + 폰 대기열의 의도 — 지금 수행으로 보일까 */
 export const doneWith = (it: { done: boolean; exercise: { id: string } }, intents: Map<string, 'done' | 'undo'>) => {
   const i = intents.get(it.exercise.id);
@@ -184,6 +184,11 @@ export function Checklist({
     const target = items.find((it) => it.exercise.id === id);
     if (!target || sending.current.has(id)) return;
     const key = { exerciseId: id, dateKey };
+    if (checkOutbox.visible().some(p => p.dateKey === dateKey && p.exerciseId === id && p.partial)) {
+      setError('세트를 저장하고 있어요. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
+    const mark = { ...key, generation: target.generation, setsDone: target.sets };
     /*
      * 폰 대기열에 이 체크가 있으면(따라 하기에서 담음 · 앞서 푼 것) 바꾼 뜻도 대기열로 — 서버로 바로 보내면 대기열의 옛 요청이 뒤에 도착해 푼 체크를
      * 되살렸다. 보낸 적 없는 체크는 빼기만, 이미 보냈을 수 있는 체크는 해제를 보낸다(~/armcare/outbox.ts drop).
@@ -192,7 +197,7 @@ export function Checklist({
       if (intents.get(id) === 'done') await checkOutbox.drop(key);
       else {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        await checkOutbox.add({ ...key, recordedAt: new Date().toISOString() });
+        await checkOutbox.add({ ...mark, recordedAt: new Date().toISOString() });
       }
       void drainChecks(sendCheck, () => undefined).then(() => onChanged?.());
       return;
@@ -203,10 +208,12 @@ export function Checklist({
     flip(next);
     setError(null);
     sending.current.add(id);
-    const res = await act<{ ok: true }>('exercise-log.setExerciseDone', id, next, dateKey);
+    const res = next && target.generation
+      ? await act<{ ok: true }>('exercise-log.markExerciseDone', id, dateKey, target.sets, target.generation)
+      : await act<{ ok: true }>('exercise-log.setExerciseDone', id, next, dateKey);
     if ('error' in res && next && res.error === OFFLINE_TEXT) {
       /* 폰이 끊기면 따라 하기와 같은 날짜별 대기열에 맡긴다. 되돌리기도 대기열을 따른다. */
-      const stored = await checkOutbox.add({ ...key, recordedAt: new Date().toISOString() });
+      const stored = await checkOutbox.add({ ...mark, recordedAt: new Date().toISOString() });
       sending.current.delete(id);
       flip(false);
       if (!stored) setError('이 기기에 저장하지 못했어요. 연결되면 다시 보내 주세요.');
@@ -221,6 +228,8 @@ export function Checklist({
   };
 
   const doneCount = items.filter(doneOf).length;
+  const totalSets = items.reduce((n,it) => n+(it.sets ?? 1),0);
+  const performed = items.reduce((n,it) => n+(doneOf(it) ? it.sets ?? 1 : intents.has(it.exercise.id) ? 0 : it.setsDone ?? 0),0);
   const allDone = items.length > 0 && doneCount === items.length;
   const groups: { label: string | null; items: AppArmcareItem[] }[] = [];
   for (const it of items) {
@@ -243,13 +252,13 @@ export function Checklist({
       <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float, gap: 10 }]}>
         <View style={s.between}>
           <Text style={[s.bodyBold, { color: c.ink }]}>
-            {doneCount}
-            <Text style={{ color: c.muted }}>/{items.length}</Text> 완료
+            {performed}
+            <Text style={{ color: c.muted }}>/{totalSets}세트</Text> 완료
           </Text>
           {allDone ? <Text style={[s.smallBold, s.tag, { color: c.onAction, backgroundColor: c.action }]}>✓ {doneLabel}</Text> : null}
         </View>
         <View style={[st.bar, { backgroundColor: c.chip }]}>
-          <View style={[st.barFill, { backgroundColor: c.sky, width: `${items.length ? (doneCount / items.length) * 100 : 0}%` }]} />
+          <View style={[st.barFill, { backgroundColor: c.sky, width: `${totalSets ? (performed / totalSets) * 100 : 0}%` }]} />
         </View>
       </View>
       {error ? <Text style={[s.small, s.box, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
@@ -261,6 +270,9 @@ export function Checklist({
             /* 짝의 뒤 운동은 앞 운동에 바짝 붙인다 — 한 묶음으로 보이게 */
             return (
               <View key={it.exercise.id} style={it.pair === 'second' ? { marginTop: -5 } : null}>
+                {!done && !!it.setsDone && !intents.has(it.exercise.id) ? (
+                  <Text style={[s.smallBold,{color:c.link}]}>{it.setsDone}/{it.sets}세트 완료</Text>
+                ) : null}
                 <ExerciseRow
                   ex={it.exercise}
                   note={it.note}

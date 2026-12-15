@@ -38,6 +38,9 @@ export type AppArmcareItem = {
   exercise: ArmcareExerciseView;
   area: ArmcareAreaKey;
   areaLabel: string | null;
+  sets?: number;
+  setsDone?: number;
+  generation?: string;
   done: boolean;
   /** 만든 뒤 몸 상태가 바뀌어 지금은 권하지 않는 운동(아직 안 한 것만) */
   unsafe: boolean;
@@ -87,6 +90,8 @@ export type AppArmcareTodayTab = {
   tab: 'today';
   revision?: string | null;
   equipment?: string[];
+  continuing?: boolean;
+  advisory?: string;
   creation?: { kind: ArmcareKind | 'rest'; reason: string };
   dateKey: string;
   custom: AppArmcareCustom;
@@ -167,10 +172,12 @@ export async function loadAppArmcareTab(
     const roles = pairRoles(usable);
     return usable.map((p, i) => {
       const ex = byId.get(p.exerciseId)!;
-      const done = doneSet.has(p.exerciseId);
-      const area = p.area ?? primaryArea(ex.targetMuscles ?? [])?.key ?? fallbackArea;
+      const generation = p.area ? data.routine?.generation ?? data.savedRow?.id : undefined;
+      const setsDone = doneSet.has(p.exerciseId) ? (generation ? data.progress[p.exerciseId] ?? p.sets : p.sets) : 0;
+      const done = setsDone >= p.sets;
+      const area = primaryArea(ex.targetMuscles ?? [])?.key ?? p.area ?? fallbackArea;
       return {
-        exercise: views[i],
+        exercise: views[i], sets: p.sets, setsDone, generation,
         area,
         areaLabel: findArmcareArea(area)?.label ?? null,
         done,
@@ -256,7 +263,7 @@ export async function loadAppArmcareTab(
   return {
     tab: 'today',
     dateKey: data.todayKey,
-    equipment: data.equipment,
+    equipment: data.equipment, continuing: data.continuing, advisory: data.advisory,
     revision: data.revision,
     creation: data.creation,
     custom,
