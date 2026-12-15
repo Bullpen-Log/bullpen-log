@@ -144,8 +144,9 @@ const exerciseRows = unstable_cache(
      :v84 — 윈도 줄바꿈으로 빠졌던 40여 개도 같게(scripts/library-method-short-crlf-2026-12-11.mjs).
      :v85 — 암케어 단계(armcareTier) 칸 · 단계 값 119개 · 부위 칩 29개(scripts/armcare-tier-2026-12-12.mjs).
      :v86 — 같은 동작이 둘이던 쿼드러펫 덤벨 T · Y 레이즈(패드) 숨김(scripts/library-quad-raise-pad-hide-2026-12-16.mjs).
-     :v87 — 운동 이름 표기 통일 72개(scripts/library-title-standard-2026-12-16.mjs). */
-  ['library:exercises:v87'],
+     :v87 — 운동 이름 표기 통일 72개(scripts/library-title-standard-2026-12-16.mjs).
+     :v88 — 버티기 12개 이름(같은 스크립트) · 밴드 에센트릭 오버로드 둘을 높음 · 강화로(scripts/library-eccentric-band-2026-12-16.mjs). */
+  ['library:exercises:v88'],
   { tags: [LIBRARY_TAG] }
 );
 
