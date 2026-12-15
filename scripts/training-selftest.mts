@@ -15,6 +15,7 @@
  * 지어낸다. 실제 사용자 기록에 기대면 그 사람이 기록을 지웠을 때 시험이 깨지는데,
  * 그건 코드가 잘못된 것이 아니다.
  */
+import { isHold } from '../lib/report/isometric.ts';
 import { DAILY_EQUIPMENT } from '../lib/report/equipment.ts';
 import { dailyEligibility } from '../lib/report/daily-selection.ts';
 import { PrismaClient, type ExerciseVideo } from '@prisma/client';
@@ -25249,7 +25250,8 @@ console.log(
     const pickedIds = new Set(built.picks.map((p) => p.exerciseId));
     const scored: ScoredCandidate[] = s.cands
       .filter(dailyEligibility(s.args.facts, s.args.user.trainingLevel, s.args.user.ownedEquipment))
-      .filter((e) => !s.recentIds.has(e.id) && competes(e))
+      /* 엔진처럼 버티기는 자동 일정 후보에서 뺀다(daily-plan.ts pool — isHold). 안 빼면 뺀 운동 표본(k % 17)에 버티기가 걸린 날 까닭이 어긋났다 */
+      .filter((e) => !isHold(e.id) && !s.recentIds.has(e.id) && competes(e))
       .map((e) => ({ score: scoreOf(e, ctx), picked: pickedIds.has(e.id) }));
     /* P5 검토로 바뀜(2026-10-13) — 저장하는 까닭이 줄마다 항목 · 쪽을 실은 PlanReason 이라 그 모양으로 다시 센다 */
     const reasons = planReasonItemsOf({
