@@ -4,7 +4,7 @@ import { useFavs } from '~/training/favorites';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollLockScope } from '~/shell/scroll-lock';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -39,6 +39,8 @@ export function Sheet({
   c,
   fit = false,
   glassClose = false,
+  scrollRef,
+  onDismiss,
 }: {
   open: boolean;
   onClose: () => void;
@@ -52,6 +54,8 @@ export function Sheet({
   /** 내용만큼만 올라오는 시트(뒤를 누르면 닫힘) — 짧은 내용에 화면을 다 덮는 pageSheet 는 빈 곳이 많았다(2026-10-20 김민) */
   fit?: boolean;
   glassClose?: boolean;
+  scrollRef?: React.Ref<ScrollViewInstance>;
+  onDismiss?: () => void;
 }) {
   const inset = useSafeAreaInsets();
   /*
@@ -116,7 +120,7 @@ export function Sheet({
   );
   if (fit)
     return (
-      <Modal visible={open && !gone} transparent animationType="none" onRequestClose={close}>
+      <Modal visible={open && !gone} onDismiss={onDismiss} transparent animationType="none" onRequestClose={close}>
         {!leaving ? (
           <>
             <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(SHEET_OUT_MS)} style={st.scrim}>
@@ -137,7 +141,7 @@ export function Sheet({
                 {/* 운동 창 안의 3D 근육 그림을 돌리는 동안 시트가 같이 굴러가지 않게(shell/scroll-lock) */}
                 <ScrollLockScope>
                   {(scrollEnabled) => (
-                    <ScrollView style={st.fitScroll} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" contentContainerStyle={[st.scroll, READABLE]}>
+                    <ScrollView ref={scrollRef} style={st.fitScroll} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" contentContainerStyle={[st.scroll, READABLE]}>
                       {children}
                     </ScrollView>
                   )}
@@ -150,7 +154,7 @@ export function Sheet({
       </Modal>
     );
   return (
-    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onDismiss={onDismiss} onRequestClose={onClose}>
       {/* ponytail: 아이패드처럼 가운데 뜬 시트는 아래 틈만큼 더 올라간다(가려지지는 않는다) — 거기서 쓰면 measureInWindow 로 */}
       <KeyboardAvoidingView
         behavior="padding"
@@ -161,7 +165,7 @@ export function Sheet({
         {head}
         <ScrollLockScope>
           {(scrollEnabled) => (
-        <ScrollView scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" contentContainerStyle={[st.scroll, READABLE]}>
+        <ScrollView ref={scrollRef} scrollEnabled={scrollEnabled} keyboardShouldPersistTaps="handled" contentContainerStyle={[st.scroll, READABLE]}>
           {children}
         </ScrollView>
           )}
@@ -185,6 +189,7 @@ export function ListSheet({
   busy,
   error,
   onJump,
+  onAdd,
   onApply,
   onClose,
   c,
@@ -196,10 +201,18 @@ export function ListSheet({
   busy: boolean;
   error: string | null;
   onJump: (i: number) => void;
+  onAdd: () => void;
   onApply: (ids: string[]) => void;
   onClose: () => void;
   c: Palette;
 }) {
+  // iOS에서는 앞 창이 닫히기 전에 다음 창을 띄우면 두 번째 창이 사라진다.
+  const addAfterClose = useRef(false);
+  const requestAdd = () => {
+    if (Platform.OS !== 'ios') return onAdd();
+    addAfterClose.current = true;
+    onClose();
+  };
   const countOf = (id: string) => sets.filter((x) => x.exerciseId === id).length;
   const move = (i: number, d: number) => {
     const j = i + d;
@@ -213,7 +226,19 @@ export function ListSheet({
    * 뒤 운동 화면(영상 등)을 줄여 뒤로 미는 장면까지 그린다. 투명 창은 바로 뜨고 카드만 밑에서 올라온다
    */
   return (
-    <Sheet fit open={open} onClose={onClose} title={`오늘 운동 ${exercises.length}개`} c={c}>
+    <Sheet fit open={open} onClose={onClose} title={`오늘 운동 ${exercises.length}개`} c={c}
+      onDismiss={() => {
+        if (!addAfterClose.current) return;
+        addAfterClose.current = false;
+        onAdd();
+      }}
+      titleAccessory={
+        <Press accessibilityRole="button" accessibilityLabel="운동 추가" disabled={busy} onPress={requestAdd}
+          style={{ minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' }}>
+          <Text style={[st.small, { fontWeight: '700', color: c.link }]}>＋ 운동 추가</Text>
+        </Press>
+      }
+    >
       {error ? <Text style={[st.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{error}</Text> : null}
       {exercises.map((ex, i) => {
         const done = countOf(ex.id);
@@ -231,7 +256,7 @@ export function ListSheet({
                   {/* 몇 세트를 했나 · 처방 대비('3세트 남김'이 '3세트 남았다'로 읽혔다 — 2026-12-08 점검 19). 못 빼는 까닭은 ✕ 를 누를 때만 */}
                   {ex.plannedSets && done > ex.plannedSets
                     ? `목표 ${ex.plannedSets}세트 완료 · 추가 ${done - ex.plannedSets}세트`
-                    : done > 0 ? `✓ ${done}${ex.plannedSets ? `/${ex.plannedSets}` : ''}세트 했어요` : (ex.prescription ?? '아직')}
+                    : done > 0 ? `${ex.plannedSets && done >= ex.plannedSets ? '✓ ' : ''}${done}${ex.plannedSets ? `/${ex.plannedSets}` : ''}세트 했어요` : (ex.prescription ?? '아직')}
                 </Text>
               </View>
             </Press>
@@ -329,13 +354,26 @@ export function EffortGuide({ c }: { c: Palette }) {
 
 /* ----------------------------- 교체 ----------------------------- */
 
+/** 직접 고를 때는 준비할 수 있는지 확인한 뒤 사용자의 선택을 따른다. */
+export function confirmMissingEquipment(
+  item: { title: string; missing?: readonly string[] }, action: string, apply: () => void
+) {
+  if (!item.missing?.length) return apply();
+  Alert.alert('사용할 수 있는 장비가 맞나요?', `${item.title} · ${item.missing.join(' · ')}`, [
+    { text: '취소', style: 'cancel' },
+    { text: action, onPress: apply },
+  ]);
+}
+
+
 /*
- * 찾기용 전체 목록은 한 번 받으면 들고 있는다 — 누가 보든 같은 400여 개라 창을 열 때마다 받으면 약한 신호에서 늦게 뜬다(웹과 같다).
+ * 교체 목록에는 남은 세트와 장비가 반영된다. 같은 세션에서 같은 운동·세트·작업을 다시 열 때만 재사용한다.
  * 추천 · 막아 둔 운동 · 즐겨찾기 · 최근은 열 때마다 새로 받는다.
  */
 let libraryCache: SwapPick[] | null = null;
 /* 썸네일 주소(직접 찍은 영상)는 서명 기한이 1시간이라 30분 넘게 들고 있지 않는다(2026-12-08 최종 점검) */
 let libraryAt = 0;
+let libraryKey: string | null = null;
 const LIBRARY_FRESH_MS = 30 * 60_000;
 const needLibrary = () => libraryCache == null || Date.now() - libraryAt > LIBRARY_FRESH_MS;
 type Tab = 'similar' | 'mine' | 'search';
@@ -366,7 +404,7 @@ export function SwapSheet({
   open: boolean;
   /** 운동 중 바꾸기면 판 번호 — 오늘 운동 준비의 '오늘만 바꾸기'(program)면 없다 */
   sessionId?: string;
-  current: Pick<RunExercise, 'id' | 'title'>;
+  current: Pick<RunExercise, 'id' | 'title'> & { plannedSets?: number | null };
   mode: SwapMode;
   /** 화면이 센 지금 운동의 세트 수(가는 중 포함) — 서버가 남은 세트를 자를 때 쓴다 */
   fromLogged?: number;
@@ -399,12 +437,16 @@ export function SwapSheet({
   const [limit, setLimit] = useState(PAGE);
   const programVariant = program?.variant ?? null;
   const forPlan = plan != null;
+  const [retry, setRetry] = useState(0);
+  // 교체용 처방은 운동별 목표와 이미 기록한 세트에 따라 달라진다.
+  const cacheKey = sessionId && !forPlan && !programVariant
+    ? JSON.stringify([sessionId, current.id, mode, fromLogged, current.plannedSets]) : null;
 
   /* 열 때만 묻는다 — 창은 닫힌 채로도 붙어 있다(닫히는 움직임), 열 때마다 새로 그려져 그때 한 번 */
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    const withLibrary = needLibrary();
+    const withLibrary = !cacheKey || cacheKey !== libraryKey || needLibrary();
     (forPlan
       ? rpc<SwapChoices | { error: string }>('workout.planSwapChoices', { exerciseId: current.id, withLibrary })
       : programVariant
@@ -415,6 +457,8 @@ export function SwapSheet({
         })
       : rpc<SwapChoices | { error: string }>('workout.swapChoices', {
           sessionId,
+          fromLogged,
+          mode,
           exerciseId: current.id,
           withLibrary,
         })
@@ -423,18 +467,19 @@ export function SwapSheet({
         if (!alive) return;
         if ('error' in res) return setLoadError(res.error);
         if (res.library) {
+          libraryKey = cacheKey;
           libraryCache = res.library;
           libraryAt = Date.now();
           setLibrary(res.library);
         }
         setChoices(res);
       },
-      () => alive && setLoadError('신호가 없어 불러오지 못했어요. 신호가 잡히면 다시 열어 주세요.')
+      () => alive && setLoadError('연결을 확인하고 다시 시도해 주세요.')
     );
     return () => {
       alive = false;
     };
-  }, [open, sessionId, current.id, programVariant, forPlan]);
+  }, [open, sessionId, current.id, programVariant, forPlan, fromLogged, mode, cacheKey, retry]);
 
   /*
    * 닫은 창에 늦게 온 실패는 띄우지 않는다(열고 닫을 때마다 · 떼어질 때 차례를 올리고, 누른 때의 차례와 다르면 글 · 떨림을 버린다).
@@ -527,7 +572,8 @@ export function SwapSheet({
   const text = query.trim();
   const matched = (library ?? [])
     .filter((p) => p.id !== current.id && (matchesSearch(p.title, text) || matchesSearch(p.category, text)))
-    .sort((a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
+    .sort((a, b) => Number(!!a.missing?.length) - Number(!!b.missing?.length)
+      || Number(favorites.has(b.id)) - Number(favorites.has(a.id)));
   const halted = choices?.halted ?? null;
   const kind = (p: SwapPick) => `${p.category} · ${equipmentLabel(p.equipment, p.id)}`;
 
@@ -547,6 +593,7 @@ export function SwapSheet({
           </Text>
           <Text style={[st.tiny, { color: c.muted }]}>{sub}</Text>
           {p.prescription ? <Text style={[st.tiny, { color: c.muted }]}>{p.prescription}</Text> : null}
+          {p.missing?.length ? <Text style={[st.tiny, { color: c.warn }]}>준비물 확인 · {p.missing.join(' · ')}</Text> : null}
           {unsafe && !halted ? <Text style={[st.tiny, { color: c.warn }]}>오늘 몸 상태에는 권하지 않는 운동이에요</Text> : null}
           {error?.id === p.id ? (
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[st.error, { color: c.danger, backgroundColor: c.danger + '14', marginTop: 4 }]}>
@@ -556,7 +603,7 @@ export function SwapSheet({
         </View>
         <Press
           accessibilityLabel={`${p.title} ${already ? '목록에 있음' : mode === 'replace' ? '바꾸기' : '더하기'}`}
-          onPress={() => void pick(p.id)}
+          onPress={() => confirmMissingEquipment(p, mode === 'replace' ? '바꾸기' : '더하기', () => void pick(p.id))}
           disabled={off}
           accessibilityRole="button"
           style={[st.pickBtn, { backgroundColor: already || halted ? c.chip : c.action, opacity: off && !already ? 0.6 : 1 }]}
@@ -589,7 +636,7 @@ export function SwapSheet({
             ? fromLogged
               ? `‘${current.title}’ 대신 남은 세트를 할 운동을 고르세요. 남긴 ${fromLogged}세트는 그대로예요.`
               : `‘${current.title}’ 대신 할 운동을 고르세요.`
-            : `이미 세트를 남긴 운동이라 그대로 두고, 고른 운동을 ‘${current.title}’ 바로 다음에 더해요.`
+            : `고른 운동을 ‘${current.title}’ 바로 다음에 더해요.`
       }
       c={c}
     >
@@ -624,7 +671,12 @@ export function SwapSheet({
       ) : null}
       {halted ? <Text style={[st.error, { color: c.danger, backgroundColor: c.danger + '14' }]}>{halted}</Text> : null}
       {loadError ? (
-        empty(loadError)
+        <View>
+          {empty(loadError)}
+          <Press accessibilityRole="button" onPress={() => { setLoadError(null); setRetry(n => n + 1); }} style={st.textBtn}>
+            <Text style={[st.bodyBold, { color: c.link }]}>다시 시도</Text>
+          </Press>
+        </View>
       ) : !choices || !library ? (
         <Text style={[st.small, st.center, { color: c.muted, paddingVertical: 32 }]}>불러오는 중…</Text>
       ) : tab === 'similar' ? (
@@ -665,7 +717,7 @@ export function SwapSheet({
       )}
       {plan ? null : (
         <Text style={[st.tiny, st.center, { color: c.muted }]}>
-          {program ? (program.keepFromId ? '이 운동이 나오는 세션마다 바뀌어요.' : '오늘 세션에만 바뀌어요.') : '바꾼 운동은 오늘 운동에만 반영돼요. 트레이닝 화면의 일정은 그대로예요.'}
+          {program ? (program.keepFromId ? '이 운동이 나오는 세션마다 바뀌어요.' : '오늘 세션에만 바뀌어요.') : '오늘 진행 중인 운동에만 적용돼요.'}
         </Text>
       )}
     </Sheet>

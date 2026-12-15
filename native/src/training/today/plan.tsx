@@ -1,9 +1,10 @@
+import { withQueuedSets, summarizeToday, progressLabel } from '@/lib/workout/today-display';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { router, type Href } from 'expo-router';
-import { Alert, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Alert, type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { formatAmount } from '@/lib/exercise-meta';
 import { withJosa } from '@/lib/korean';
@@ -169,12 +170,12 @@ export function HaltedCard({ reason, checkin = 'new', c, a }: { reason: string; 
  * 아직 안 만든 날 · 남은 운동이 없는 날 — 트레이닝 탭과 같은 '오늘 뭐 할까요?'(칸 넷 → 부위 · 시간 · 장비 → 만들기, 부하가 높으면 '강도를 낮출까요?').
  * note 는 남은 운동이 없는 까닭 · 일정이 스러진 까닭 한 줄.
  */
-export function MakeCard({ note, today, c, a }: { note: string | null; today: string; c: Palette; a: TodayActions }) {
+export function MakeCard({ note, today, c, a, onReview }: { onReview: () => void; note: string | null; today: string; c: Palette; a: TodayActions }) {
   return (
     <View style={[st.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <HomeCardLight c={c} radius={RADIUS.card} />
       {note ? <Text style={[s.body, { color: c.muted }]}>{note}</Text> : null}
-      <TodayStart today={today} onCreated={() => a.reload()} onWeb={a.web} />
+      <TodayStart today={today} onReview={onReview} onCreated={async () => { await a.reload(); onReview(); }} onWeb={a.web} />
     </View>
   );
 }
@@ -199,6 +200,7 @@ export function PlanBody({
   c: Palette;
   a: TodayActions;
 }) {
+  const remakeRef = useRef<ScrollViewInstance>(null);
   const [remake, setRemake] = useState(false);
   const [adding, setAdding] = useState(false);
   /* 운동 시작 전 교체(2026-11-29) — 고른 줄 */
@@ -235,11 +237,19 @@ export function PlanBody({
       items: g.items
         .filter((r) => !local.gone.includes(r.id))
         /* 별은 공용 저장소 — 운동 영상 · 운동 진행에서 바꾼 것이 바로 보인다(~/training/favorites) */
-        .map((r) => ({ ...r, done: (local.done[r.id] ?? r.done) || queued.has(r.id), favorite: favs.fav('exercise', r.id, r.favorite) })),
+        .map((r) => {
+          const progress = r.progress && withQueuedSets(r.progress, queue
+            .filter(p => p.sessionId === data.sessionId && p.exerciseId === r.id).map(p => p.setNo));
+          const done = progress ? progress.setNos.length >= progress.target : (local.done[r.id] ?? r.done) || queued.has(r.id);
+          return { ...r, progress, done, favorite: favs.fav('exercise', r.id, r.favorite) };
+        }),
     }))
     .filter((g) => g.items.length > 0);
   const all = groups.flatMap((g) => g.items);
   const doneCount = all.filter((r) => r.done).length;
+  const sets = !data.done && (data.resume || queued.size > 0) ? summarizeToday(all) : null;
+  const fraction = sets ? sets.done / sets.total : all.length ? doneCount / all.length : 0;
+  const hasSets = (r: TodayRow) => !!r.progress?.setNos.length || queued.has(r.id);
 
   const toggle = async (r: TodayRow) => {
     if (pending.current.has(r.id)) return;
@@ -310,14 +320,14 @@ export function PlanBody({
   const [menu, setMenu] = useState<TodayRow | null>(null);
   /* 줄을 누르면 운동 상세 — 운동 영상 목록 · 운동 중과 같은 화면(2026-12-08 김민). 뒤로는 이 화면으로 */
   const openDetail = (r: TodayRow) => router.push({ pathname: '/library/exercise/[id]', params: { id: r.id, from: 'today' } } as Href);
-  const canRemove = (r: TodayRow) => editable && !(sessionId && r.done);
+  const canRemove = (r: TodayRow) => editable && !(sessionId && (r.done || hasSets(r)));
   const canToggle = !sessionId && !data.done;
   /* 마친 날은 '운동 중'이 아니다 — 완료 개수만 보고 마친 날에도 '● 운동 중'이 떴다(최종 검토 A1) */
-  const started = !data.done && (data.resume || doneCount > 0);
+  const started = !data.done && (data.resume || doneCount > 0 || queued.size > 0);
   const list = (
     <View style={{ gap: 20 }}>
-      {groups.map((g) => (
-        <View key={g.slot} style={{ gap: 8 }}>
+      {groups.map((g, index) => (
+        <View key={g.slot + index} style={{ gap: 8 }}>
           <Text style={[st.section, { color: c.ink }]}>
             {g.label}
             <Text style={[st.sectionCount, { color: c.muted }]}>  {g.items.length}</Text>
@@ -355,10 +365,10 @@ export function PlanBody({
             {!canToggle ? null : (
               <MenuItem c={c} icon="check" label={menu.done ? '완료 취소' : '완료로 표시'} onPress={() => { const r = menu; setMenu(null); void toggle(r); }} />
             )}
-            {menu.done || !editable ? null : (
+            {menu.done || hasSets(menu) || !editable ? null : (
               <MenuItem c={c} line={canToggle} icon="arrow-left-right" label="다른 운동으로 교체" onPress={() => { const r = menu; setMenu(null); setTimeout(() => setSwapping(r), MENU_GONE_MS); }} />
             )}
-            <MenuItem c={c} line={canToggle || !(menu.done || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
+            <MenuItem c={c} line={canToggle || !(menu.done || hasSets(menu) || !editable)} icon="star" label={menu.favorite ? '즐겨찾기 해제' : '즐겨찾기'} onPress={() => { star(menu); setMenu(null); }} />
             {canRemove(menu) ? (
               <MenuItem c={c} line icon="trash2" danger label="목록에서 삭제" onPress={() => { const r = menu; setMenu(null); confirmRemove(r); }} />
             ) : null}
@@ -368,7 +378,7 @@ export function PlanBody({
       {swapping ? (
         <SwapSheet
           open
-          current={{ id: swapping.id, title: swapping.title }}
+          current={{ id: swapping.id, title: swapping.title, plannedSets: swapping.progress?.target }}
           mode="replace"
           inPlanIds={all.map((r) => r.id)}
           onClose={() => setSwapping(null)}
@@ -407,7 +417,7 @@ export function PlanBody({
             <Text style={[st.heroTitle, { color: c.ink }]} numberOfLines={2}>
               {plan.title.replace(/^오늘은 /, '')}
             </Text>
-            <Text style={[st.heroSub, { color: c.muted }]}>{started || data.done ? `${doneCount} / ${all.length}종목` : `${all.length}종목 · 약 ${plan.minutes}분`}</Text>
+            <Text style={[st.heroSub, { color: c.muted }]}>{sets ? progressLabel(sets) : started || data.done ? `${doneCount} / ${all.length}종목` : `${all.length}종목 · 약 ${plan.minutes}분`}</Text>
           </View>
           <View style={[st.kindTile, { backgroundColor: withAlpha(c.ink, 0.05), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` }]}>
             <KindIcon k={KIND_ICON[plan.kind ?? 'weight']} size={34} />
@@ -415,7 +425,7 @@ export function PlanBody({
         </View>
         {started || data.done ? (
           <View style={[st.heroBar, { backgroundColor: c.page }]}>
-            <View style={{ height: '100%', borderRadius: 4, width: `${all.length ? (doneCount / all.length) * 100 : 0}%`, backgroundColor: SKY.top }} />
+            <View style={{ height: '100%', borderRadius: 4, width: `${fraction * 100}%`, backgroundColor: SKY.top }} />
           </View>
         ) : null}
         {data.resume || data.done || queued.size > 0 ? null : (
@@ -441,7 +451,7 @@ export function PlanBody({
         )}
         {error?.id === 'clear' ? <Text style={[s.small, { color: c.danger }]}>{error.text}</Text> : null}
       </View>
-      {plan.autoPain || plan.cut || plan.droppedForSafety > 0 || (plan.droppedForArmcare ?? 0) > 0 ? (
+      {plan.autoPain || (plan.notice && !started && !data.done) || (plan.cut && (plan.cut.label ?? '회복 데이라') !== '회복 데이라') || plan.droppedForSafety > 0 || (plan.droppedForArmcare ?? 0) > 0 ? (
         <Card c={c}>
           {plan.autoPain ? (
             <View style={[s.box, { backgroundColor: c.page, gap: 6 }]}>
@@ -454,13 +464,11 @@ export function PlanBody({
               <LinkRow c={c} label="통증이면 체크인 고치기" onPress={a.checkin} />
             </View>
           ) : null}
-          {plan.cut ? (
-            <Text style={[s.tiny, { color: c.warn }]}>
-              {/* 회복은 칸의 '30분 · 40분'이 줄인 뒤의 시간이라 '45분 → 30분'처럼 고르지 않은 시간을 보이지 않는다(서버 label 이 없으면 회복) */}
-              {(plan.cut.label ?? '회복 데이라') === '회복 데이라'
-                ? `회복 데이라 ${plan.cut.minutes}분이에요`
-                : `${plan.cut.label} ${plan.cut.requested}분 → ${plan.cut.minutes}분`}
-            </Text>
+          {plan.notice && !started && !data.done ? (
+            <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>{plan.notice}</Text>
+          ) : null}
+          {plan.cut && (plan.cut.label ?? '회복 데이라') !== '회복 데이라' ? (
+            <Text style={[s.tiny, { color: c.warn }]}>{plan.cut.label} {plan.cut.requested}분 → {plan.cut.minutes}분</Text>
           ) : null}
           {plan.droppedForSafety > 0 ? (
             <Text style={[s.small, s.box, { color: c.warn, backgroundColor: c.warnBg }]}>
@@ -477,9 +485,10 @@ export function PlanBody({
 
       {/* 다시 만들기 — 트레이닝 탭과 같은 '오늘 뭐 할까요?'(2026-12-08 점검 10). 만들면 닫고 다시 읽는다 */}
       {remake ? (
-        <Sheet open onClose={() => setRemake(false)} title="다시 만들기" c={c}>
+        <Sheet open scrollRef={remakeRef} onClose={() => setRemake(false)} title="다시 만들기" c={c}>
           <TodayStart
             today={data.today}
+            onReview={() => remakeRef.current?.scrollTo({ y: 0, animated: false })}
             onCreated={async () => {
               setRemake(false);
               await a.reload();
@@ -565,7 +574,7 @@ function ExerciseRow({
           {/* 읽어 줄 때 처방 · 완료도 — 이름만 읽어 무엇을 얼마나 하는지, 했는지를 몰랐다(최종 검토 B16) */}
           <Press
             accessibilityRole="button"
-            accessibilityLabel={[r.title, r.done ? '완료' : null, r.prescription, last ? `지난번 ${last}` : null].filter(Boolean).join(', ')}
+            accessibilityLabel={[r.title, r.done ? '완료' : r.progress ? `${r.progress.setNos.length}/${r.progress.target}세트` : null, r.prescription, last ? `지난번 ${last}` : null].filter(Boolean).join(', ')}
             accessibilityHint="영상과 설명을 열어요"
             onPress={onOpen}
             style={[st.rowMain, narrow && { gap: 10 }]}
@@ -589,6 +598,9 @@ function ExerciseRow({
               <Text numberOfLines={narrow ? 4 : 2} lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>
                 {r.title}
               </Text>
+              {r.progress && r.progress.setNos.length > 0 && !r.done ? (
+                <Text style={[s.small, { color: c.link }]}>{r.progress.setNos.length}/{r.progress.target}세트 진행</Text>
+              ) : null}
               {r.prescription ? (
                 <Text lineBreakStrategyIOS="hangul-word" style={[st.rx, { color: withAlpha(c.ink, 0.86) }]}>
                   {r.prescription}

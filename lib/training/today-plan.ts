@@ -96,6 +96,7 @@ export type TodayPlanOp =
   | { kind: 'noCheckin'; back: string }
   | {
       kind: 'ready';
+      notice?: { minutes: number; reason: string; key: string };
       back: string;
       write: (tx: Prisma.TransactionClient) => Promise<TodayPlanWritten>;
       after: () => Promise<void>;
@@ -539,7 +540,10 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
        */
       const toSave: DailyPlan = {
         ...powerNamed(withAuto, auto && !programToday && intent.sourceKind === 'power'), fingerprint: fingerprintOf(facts),
-        ...(programToday || !auto ? {} : intent),
+        ...(programToday || !auto ? {} : {
+          ...intent,
+          sourceMinutes: pickedMinutes,
+        }),
         ...(ownDaily && !programToday ? { ownDaily: true as const } : {}),
       };
       const saved = {
@@ -599,6 +603,15 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
   return {
     kind: 'ready',
     back: returnPath(formData),
+    // 선택을 확정하기 전에는 쓰지 않는다. 다른 날이나 구성이 달라진 경우에는 다시 확인한다.
+    notice: auto && ownDaily && !programToday && !isHalted(built) && !built.unavailable && built.partialReason
+      ? {
+          minutes: built.estimatedMinutes,
+          reason: built.partialReason,
+          key: JSON.stringify([toDateKey(today), previousIds, intent, availableEquipment, choice.minutes,
+            built.estimatedMinutes, built.partialReason, built.picks.map(p => p.exerciseId)]),
+        }
+      : undefined,
     write,
     after: async () => {
       revalidatePath('/today');

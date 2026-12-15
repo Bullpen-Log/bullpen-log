@@ -16,6 +16,9 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { TRAINING_SCREEN_TEXT, trainingScreenOf, type TrainingScreen } from '@/lib/report/training-screen';
 import { remakeFieldsOf, stateNoticeOf, type StateNotice } from '@/lib/report/state-notice';
 import { programDayText } from '@/lib/engine/arbiter';
+import { activeProgress } from '@/lib/report/training-home-data';
+import { isOptionalProgramExercise } from '@/lib/program/program';
+import { groupInOrder } from '@/lib/workout/today-display';
 import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
 import { summarizeSets, totalVolumeKg, volumeOf, type ExerciseSummary } from '@/lib/workout/summarize';
 import { recentAmounts, type PastAmount } from '@/lib/report/exercise-recent';
@@ -32,7 +35,7 @@ import { availableParts } from '@/lib/report/today-pick';
 import { exercisesByIds } from '@/lib/library-cache';
 import { cautionLabel } from '@/lib/report/auto-setup';
 import { GOAL_FOCUSES, TRAINING_LEVELS } from '@/lib/report/personalize';
-import { DAILY_EQUIPMENT, equipmentForToday, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
+import { DAILY_EQUIPMENT, dailyEquipmentOf, equipmentForToday, normalizeDailyEquipment, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { ageFromBirthDate } from '@/lib/profile';
 import { outingLineOf, type OutingLineText } from '@/lib/outing-line';
 import {
@@ -82,6 +85,7 @@ type TodayUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 /** 운동 줄 하나 — 웹 TodayExercise(exercise-list.tsx)에서 앱이 그리는 칸만 */
 export type TodayRow = {
+  progress?: { target: number; setNos: number[]; optional: boolean };
   id: string;
   title: string;
   category: string;
@@ -105,6 +109,7 @@ export type TodayGroup = { slot: SlotKey; label: string; hint: string; items: To
 
 /** 일정 만들기 자리(아직 안 만든 날 · 남은 운동이 없는 날) — 웹 PlanForm 의 자동 맞춤 칸 */
 export type TodayMake = {
+  previous?: { kind: string; focus: string | null; minutes: number | null };
   /** 체크인을 남겼나 — 안 남겼으면 체크인 먼저 */
   checkedIn: boolean;
   /** 가진 장비를 한 번도 안 골랐다 — 웹이 먼저 묻는다(앱은 웹으로 보낸다) */
@@ -151,6 +156,7 @@ export type TodayProgramStart = {
 
 /** 일정 카드(만든 날) */
 export type TodayPlan = {
+  notice?: string;
   title: string;
   minutes: number;
   /** 일정 그림 종류(트레이닝 탭 카드와 같은 판정 — 회복 날 잎 · 파워 번개 · 그 밖 아령). 옛 서버 답에는 없다 */
@@ -279,14 +285,10 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     sessionList?.length
       ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))
       : shownPicks.map((p) => ({ exerciseId: p.exerciseId, slot: p.slot, manual: p.manual === true, unsafe: p.unsafe, ...('score' in p ? { score: p.score } : {}) }));
-  /* 운동 중인 판의 운동마다 세트가 있나 — 판 목록에서는 세트를 남긴 운동을 '했음'으로 */
-  const loggedIdsP =
-    sessionList && todaySession?.status === 'ACTIVE'
-      ? prisma.userExerciseSet
-          .findMany({ where: { sessionId: todaySession.id }, select: { exerciseId: true }, distinct: ['exerciseId'] })
-          .then((r) => new Set(r.map((x) => x.exerciseId)))
-      : Promise.resolve(new Set<string>());
-  loggedIdsP.catch(() => {});
+  const progressP = sessionList?.length && todaySession?.status === 'ACTIVE'
+    ? activeProgress(user.id, { id: todaySession.id, date: midnight }, sessionList)
+    : Promise.resolve(null);
+  progressP.catch(() => {});
   const needed = [...new Set([...source.map((p) => p.exerciseId), ...doneIds])];
   const detailed = needed.length ? await exercisesByIds(needed) : [];
   const byId = new Map(detailed.map((ex) => [ex.id, ex]));
@@ -408,7 +410,12 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
     };
   })();
 
-  const loggedIds = await loggedIdsP;
+  const progress = await progressP;
+  const byExercise = new Map(progress?.targets?.map(e => [e.id, {
+    target: e.plannedSets && e.plannedSets > 0 ? e.plannedSets : 1,
+    optional: isOptionalProgramExercise(e),
+    setNos: progress.entries.filter(s => s.exerciseId === e.id).map(s => s.setNo),
+  }]));
   /* 판 목록은 판의 차례 그대로(운동 화면에서 바꾼 순서), 일정은 구간 차례로 */
   const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
     slot,
@@ -426,7 +433,10 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       videoPath: ex.videoPath,
       referenceVideoId: ex.referenceVideoId,
       aspectRatio: ex.aspectRatio ?? null,
-      done: doneIds.has(ex.id) || loggedIds.has(ex.id),
+      progress: byExercise.get(ex.id),
+      done: byExercise.has(ex.id)
+        ? (progress?.logged.get(ex.id) ?? 0) >= byExercise.get(ex.id)!.target
+        : doneIds.has(ex.id),
       manual,
       unsafe,
       reason: unsafe ? null : pickReasonLineOf(ex, score, { favorite: favExercises.has(ex.id) }),
@@ -434,17 +444,17 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       last: pastAmounts.get(ex.id)?.[0] ?? null,
     } satisfies TodayRow,
   }));
-  /* 구간 묶음 — 판 목록이면 처음 나온 차례대로(운동 화면에서 바꾼 순서를 지킨다) */
-  const slotOrder = sessionList?.length ? [...new Set(rows.map((r) => r.slot))] : SLOT_ORDER;
-  const groups: TodayGroup[] = slotOrder.map((slot) => ({
-    slot,
-    ...SLOT_LABELS[slot],
-    items: rows.filter((r) => r.slot === slot).map((r) => r.row),
-  })).filter((g) => g.items.length > 0);
+  // 코어를 본운동 사이로 옮겼으면 두 번째 본운동은 별도 구간으로 남긴다.
+  const groups: TodayGroup[] = groupInOrder(rows).map(g => ({ ...g, ...SLOT_LABELS[g.slot] }));
 
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
+    previous: savedPlan?.sourceKind && !savedPlan.program ? {
+      kind: savedPlan.sourceKind,
+      focus: savedPlan.sourceFocus ?? null,
+      minutes: savedPlan.sourceMinutes === undefined ? savedPlan.requestedMinutes : savedPlan.sourceMinutes,
+    } : undefined,
     checkedIn: core.hasCheckinToday,
     // 앱은 빈 selected를 전체 선택으로 해석한다. 특수 장비는 직접 고른 경우에만 켠다.
     needsEquipment: false,
@@ -510,6 +520,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
               plan: {
                 title: `오늘은 ${savedPlan.theme.label}`,
                 minutes: core.shownMinutes,
+                notice: savedPlan.partialReason,
                 kind: savedPlan.theme.key === 'recovery' ? 'recovery' : core.preferredWorkout === '파워' ? 'power' : 'weight',
                 goal: savedPlan.goal ?? null,
                 reason: savedPlan.auto?.reason ?? savedPlan.theme.reason,
@@ -601,6 +612,7 @@ export async function loadTodayPicker(user: TodayUser, today: Date): Promise<Tod
   const available = new Set(equipmentForToday(user.ownedEquipment, core.todaySetup?.availableEquipment));
   return core.library.map((raw) => {
     const ex = planPrescription(raw, core.savedPlan);
+    const gear = dailyEquipmentOf(ex, available);
     return {
       id: ex.id,
       title: ex.title,
@@ -608,12 +620,12 @@ export async function loadTodayPicker(user: TodayUser, today: Date): Promise<Tod
       bodyParts: ex.bodyParts,
       intensity: ex.intensity,
       difficulty: ex.difficulty,
-      equipment: ex.equipment,
+      equipment: gear.equipment,
       favorite: fav.has(ex.id),
       prescription: formatPrescription(ex),
       inPlan: inPlan.has(ex.id),
       unsafe: !safe.has(ex.id),
-      missing: available.size ? missingEquipment(ex, available).map(requirementLabel) : [],
+      missing: available.size ? missingEquipment(gear, available).map(requirementLabel) : [],
     };
   });
 }

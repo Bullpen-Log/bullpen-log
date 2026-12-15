@@ -25,7 +25,6 @@ export const SELECTABLE_EQUIPMENT = EXERCISE_EQUIPMENT.filter(
 // 사용자가 확인하기 전에는 특수 장비를 기본 선택하지 않는다. 장기 프로그램 선택지는 유지한다.
 export const DAILY_EQUIPMENT = [
   ...SELECTABLE_EQUIPMENT, '보수볼', '트랩바', '랜드마인 거치대', '슬라이더',
-  WALL, HIGH_ANCHOR, CHEST_ANCHOR,
 ];
 
 /**
@@ -46,7 +45,7 @@ export function equipmentForToday(
   owned: string[],
   availableToday: string[] | null | undefined
 ): string[] {
-  if (!availableToday || availableToday.length === 0) return owned; // 비어 있으면 아무것도 안 거른다
+  if (!availableToday || availableToday.length === 0) return owned.length ? normalizeDailyEquipment([ALWAYS_OWNED, ...owned]) : []; // 비어 있으면 아무것도 안 거른다
   return normalizeDailyEquipment([ALWAYS_OWNED, ...availableToday]);
 }
 
@@ -54,6 +53,8 @@ export function equipmentForToday(
 // 안전핀은 보유로 간주하지 않아 핀이 필수인 운동이 자동 생성·교체 후보에 들어가지 않는다.
 export function normalizeDailyEquipment(list: readonly string[]): string[] {
   const names = new Set(list);
+  // 과거 선택값과 구버전 앱이 보낸 고정 환경은 오늘 확인한 장비로 취급하지 않는다.
+  for (const gear of [WALL, HIGH_ANCHOR, CHEST_ANCHOR]) names.delete(gear);
   names.delete('랙');
   names.delete('안전핀');
   if (names.delete('각도 조절 벤치')) names.add('벤치');
@@ -62,20 +63,24 @@ export function normalizeDailyEquipment(list: readonly string[]): string[] {
 
 type WithEquipment = EquipmentSource;
 
+/** 자동 추천과 직접 선택 안내에서 같은 필수 장비를 사용한다. 중량 기록의 장비명은 바꾸지 않는다. */
+export function dailyEquipmentOf(ex: WithEquipment, available: ReadonlySet<string>) {
+  const { gear = [], step } = movement(ex.id);
+  const normal = gear.includes('트랩바') ? ex.equipment.filter(e => e !== '바벨') : ex.equipment;
+  const names = new Set([...normal, ...gear]);
+  if (step && !available.has('박스')) names.add('스텝박스');
+  if (names.size > 1) names.delete(ALWAYS_OWNED);
+  return { id: ex.id, equipment: [...names] };
+}
+
 /** 운동 기록에서 트랩바는 바벨 중량으로 저장하지만 실제 선택 장비는 트랩바다. */
 export function dailyEquipmentPool<T extends WithEquipment>(
   library: T[], owned: string[], suggestFrom?: readonly string[]
 ): EquipmentFilterResult<T> {
   // 미설정은 일반 장비만 허용한다. 선택을 전부 끈 날은 '맨몸' 하나가 온다.
   const available = owned.length ? normalizeDailyEquipment([ALWAYS_OWNED, ...owned]) : [...SELECTABLE_EQUIPMENT];
-  const options = library.map(ex => {
-    const { gear = [], step } = movement(ex.id);
-    const normal = gear.includes('트랩바') ? ex.equipment.filter(e => e !== '바벨') : ex.equipment;
-    return {
-      id: ex.id, ex,
-      equipment: [...normal, ...gear, ...(step && !available.includes('박스') ? ['스텝박스'] : [])],
-    };
-  });
+  const selected = new Set(available);
+  const options = library.map(ex => ({ ...dailyEquipmentOf(ex, selected), ex }));
   const result = filterByEquipment(options, available, suggestFrom ? normalizeDailyEquipment(suggestFrom) : DAILY_EQUIPMENT);
   return { ...result, pool: result.pool.map(item=>item.ex) };
 }

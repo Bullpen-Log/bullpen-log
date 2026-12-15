@@ -65,7 +65,7 @@ export type TrainingCard = {
   /** 일정 없음(none) — 만든 일정이 사라진 까닭. 그냥 안 만든 날은 null(앱은 status 대신 이것만 보인다 — 기본 글은 제목과 겹친다) */
   why?: string | null;
   /** 오늘 운동 — 그날 일정의 실제 값만(이름 · 종목 수 · 예상 분). 프로그램 날은 프로그램 이름 · 회차 */
-  plan?: { title: string; sub: string | null; count: number | null; minutes: number | null } | null;
+  plan?: { notice?: string; title: string; sub: string | null; count: number | null; minutes: number | null } | null;
   /** 오늘 운동 — 그림 종류(2026-12-07 김민 시안): weight 아령 · power 번개(파워를 고른 날) · recovery 잎. 옛 앱은 안 읽는다 */
   kind?: 'weight' | 'power' | 'recovery';
   /** 기존 앱은 종목 수를 읽는다. 새 앱은 운동별 목표가 있으면 세트 진행률을 쓴다. */
@@ -76,9 +76,9 @@ export type TrainingCard = {
   steps?: { index: number; total: number } | null;
 };
 
-async function activeProgress(userId: string, session: { id: string; date: Date }, list?: FrozenExercise[]) {
+export async function activeProgress(userId: string, session: { id: string; date: Date }, list?: FrozenExercise[]) {
   const [sets, painToday] = await Promise.all([
-    prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true } }),
+    prisma.userExerciseSet.findMany({ where: { sessionId: session.id }, select: { exerciseId: true, setNo: true } }),
     list?.some((e) => e.userTarget?.sets != null)
       ? loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, userId, session.date)
       : false,
@@ -90,7 +90,7 @@ async function activeProgress(userId: string, session: { id: string; date: Date 
     ...e, plannedSets: targetView(e, e.restSeconds ?? null, null, [], { painToday }).plannedSets,
   });
   const progress = targets?.length ? workoutSetProgress(targets, logged) : undefined;
-  return { logged, sets: progress && {
+  return { logged, entries: sets, targets, sets: progress && {
     done: progress.done, total: progress.total, extra: progress.extra, optional: progress.optional,
   } };
 }
@@ -251,7 +251,7 @@ export async function workoutCardData(user: HomeUser, today: Date): Promise<Trai
       why: screen.stalePlan ? TRAINING_SCREEN_TEXT.stalePlanHome : null,
     });
   }
-  const savedPlan = { title: core.savedPlan.theme.label, sub: null, count, minutes: core.shownMinutes };
+  const savedPlan = { notice: core.savedPlan.partialReason, title: core.savedPlan.theme.label, sub: null, count, minutes: core.shownMinutes };
   /*
    * 상태 바뀜(2판 P6-6) — 트레이닝 화면의 띠와 같은 함수(lib/report/state-notice.ts). 한 번 눌러 다시 만들 수 있는 날만 주의 색 한 줄로 알리고
    * (운동 중 · 체크인 없는 날은 홈에서 할 것이 없어 보통 카드), 카드를 누르면 띠가 있는 트레이닝 화면으로 간다. [시작]은 그대로 둔다 — 알림은

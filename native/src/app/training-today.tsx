@@ -2,7 +2,7 @@ import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toDateKey } from '@/lib/pitch-stats';
@@ -123,6 +123,7 @@ export default function TrainingTodayScreen() {
 
   /* [시작] — 트레이닝 탭과 같다: 판을 열면 서버가 운동 화면 · 쉬는 날 화면으로 보낸다(운동 화면이면 앱 화면, 트레이닝이면 다시 읽기, 나머지는 웹) */
   /* 상태(starting)는 다음 그리기에야 바뀌어 빨리 두 번 누르면 둘 다 지나갔다(최종 검토 B15) — 누른 그 순간 잠근다 */
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const startLock = useRef(false);
   const start = async (program: boolean) => {
     if (startLock.current) return;
@@ -226,6 +227,7 @@ export default function TrainingTodayScreen() {
   const wide = cols.two;
   const makeCard = b.kind === 'make' || b.kind === 'empty' ? (
     <MakeCard
+      onReview={() => scrollRef.current?.scrollTo({ y: 0, animated: false })}
       today={data.today}
       note={b.kind === 'make' ? b.stale : b.dropped ? '몸 상태가 바뀌어 무리인 운동이 모두 빠졌어요.' : '만들어 둔 일정에 남은 운동이 없어요.'}
       c={c}
@@ -241,7 +243,7 @@ export default function TrainingTodayScreen() {
   return (
     <View style={[s.fill, { backgroundColor: c.page }]}>
       {header}
-      <ScrollView automaticallyAdjustKeyboardInsets
+      <ScrollView ref={scrollRef} automaticallyAdjustKeyboardInsets
         style={s.fill}
         contentContainerStyle={[s.content, { paddingBottom: dockPad }, READABLE_WIDE]}
         refreshControl={

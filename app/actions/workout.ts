@@ -70,6 +70,8 @@ import { loadAck, loadStructured, originalPayloadHash, readSetLoad, readSetLoads
 import { LoadRejectedError, persistSet } from '@/lib/workout/load/store';
 import { legacyChange, legacyDeleteSet, legacyFinish, legacyLogSet, legacyReorder, legacyTarget } from '@/lib/workout/v2/legacy';
 import { snapshotOf } from '@/lib/workout/load/snapshot';
+import { dailyEquipmentOf, equipmentForToday } from '@/lib/report/equipment';
+import { missingEquipment, requirementLabel } from '@/lib/equipment-requirements';
 import { swapThumbs, toSwapPick } from '@/lib/workout/swap-pick';
 
 /**
@@ -1018,6 +1020,7 @@ export async function reorderSession(
  * 약한 신호에서 창이 늦게 뜨지 않게 가볍게 둔다.
  */
 export type SwapPick = {
+  missing?: string[];
   id: string;
   title: string;
   category: string;
@@ -1027,6 +1030,35 @@ export type SwapPick = {
   /** 썸네일 — 참고 영상이면 그 그림, 직접 찍은 영상이면 서명 주소. 없으면 null */
   thumbUrl: string | null;
 };
+
+function dailySwapPick(
+  ex: Parameters<typeof toSwapPick>[0], thumbs: Record<string, string>, available: Set<string>
+): SwapPick {
+  const gear = dailyEquipmentOf(ex, available);
+  const missing = available.size ? missingEquipment(gear, available).map(requirementLabel) : [];
+  return { ...toSwapPick(ex, thumbs), equipment: gear.equipment, ...(missing.length ? { missing } : {}) };
+}
+
+/** 세션 처방을 먼저 적용한 뒤 교체할 수 있는 분량까지만 보여 준다. */
+function swapPreview<T extends Parameters<typeof planPrescription>[0]>(
+  ex: T, rxBasis: ReturnType<typeof sessionRxBasis>, remaining: number | null
+): T {
+  const rx = planPrescription(ex, rxBasis);
+  if (remaining == null || remaining <= 0 || (rx.sets ?? Infinity) <= remaining) return rx;
+  return { ...rx, sets: remaining };
+}
+
+/** 전송 대기 중인 세트와 서버 기록 중 더 많은 쪽을 사용한다. */
+async function swapCounts(userId: string, session: { id: string; date: Date },
+  from: FrozenExercise, shown?: number) {
+  const local = typeof shown === 'number' && Number.isInteger(shown) ? Math.max(0, Math.min(shown, 50)) : 0;
+  const logged = Math.max(local, await prisma.userExerciseSet.count({
+    where: { sessionId: session.id, exerciseId: from.id },
+  }));
+  const painToday = await loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, userId, session.date);
+  const goal = targetView(from, from.restSeconds ?? null, null, [], { painToday }).plannedSets;
+  return { logged, painToday, remaining: goal != null ? goal - logged : null };
+}
 
 export type SwapChoices = {
   /** 통증 등으로 오늘은 운동을 더하거나 바꿀 수 없으면 그 까닭 */
@@ -1062,6 +1094,8 @@ const HALTED_MESSAGE =
  * 넣을 때 서버가 한 번 더 본다(changeSessionExercise).
  */
 export async function swapChoices(input: {
+  mode?: SwapMode;
+  fromLogged?: number;
   sessionId?: string;
   exerciseId: string;
   withLibrary: boolean;
@@ -1113,6 +1147,12 @@ export async function swapChoices(input: {
       );
   /* 목록의 처방은 넣을 때 찍는 처방과 같은 기준으로(sessionRxBasis — 목표는 판, 옛 판은 오늘 일정 · 양 조절은 판의 것만) */
   const rxBasis = sessionRxBasis(plan, core.savedPlan?.goal);
+  const daily = !plan.program && plan.themeKey !== 'org';
+  const available = new Set(equipmentForToday(user.ownedEquipment, core.todaySetup?.availableEquipment));
+  const replace = daily && input.mode === 'replace';
+  const remaining = replace && input.withLibrary
+    ? (await swapCounts(user.id, session, target, input.fromLogged)).remaining
+    : null;
   const thumbs = input.withLibrary ? await swapThumbs(core.library) : {};
 
   return {
@@ -1123,12 +1163,13 @@ export async function swapChoices(input: {
     recentIds,
     /* 넣은 뒤 운동 화면에 보일 횟수와 같게 — 오늘 목표 · 양 조절에 맞춘다(처방 한 길, lib/report/volume.ts) */
     library: input.withLibrary
-      ? core.library.map((ex) =>
-          /* 프로그램 날은 넣을 때 그 칸 · 그 주의 처방이 정해진다(U3) — 목록에 다른 횟수를 보이지 않는다 */
-          plan.program
-            ? { ...toSwapPick(ex, thumbs), prescription: null }
-            : toSwapPick(planPrescription(ex, rxBasis), thumbs)
-        )
+      ? core.library.map((ex) => {
+          if (plan.program) return { ...toSwapPick(ex, thumbs), prescription: null };
+          const basis = replace && rxBasis.volume?.exerciseId === target.id
+            ? { ...rxBasis, volume: { ...rxBasis.volume, exerciseId: ex.id } } : rxBasis;
+          const rx = swapPreview(ex, basis, remaining);
+          return daily ? dailySwapPick(rx, thumbs, available) : toSwapPick(rx, thumbs);
+        })
       : null,
   };
 }
@@ -1152,6 +1193,7 @@ export async function planSwapChoices(input: {
   ]);
   const saved = core.savedPlan;
   // 덤벨 푸시 프레스 등 원본 분류와 일일 운동의 역할이 다른 종목은 후보와 같은 기준으로 비교한다.
+  const available = new Set(equipmentForToday(user.ownedEquipment, core.todaySetup?.availableEquipment));
   const original = core.library.find((ex) => ex.id === input.exerciseId);
   const target = original && !saved?.program ? dailyExercise(original) : original;
   if (!saved || !target || !saved.picks.some((p) => p.exerciseId === target.id)) return { error: '오늘 목록에 없는 운동이에요.' };
@@ -1181,7 +1223,7 @@ export async function planSwapChoices(input: {
     blockedIds: core.library.filter((ex) => !safeIds.has(ex.id)).map((ex) => ex.id),
     favoriteIds: [...favorites],
     recentIds,
-    library: input.withLibrary ? core.library.map((ex) => toSwapPick(planPrescription(ex, saved), thumbs)) : null,
+    library: input.withLibrary ? core.library.map((ex) => dailySwapPick(planPrescription(ex, saved), thumbs, available)) : null,
   };
 }
 
@@ -1231,17 +1273,11 @@ export async function changeSessionExercise(input: {
   /* 오늘 몸 상태에 맞지 않는 운동도 막지 않는다 — 창이 주의를 보이고 본인이 고른다(2026-10-19 사용자 결정) */
 
   /* 화면이 센 세트(가는 중 포함)도 '남긴 세트'로 — 못 보낸 세트가 있을 때 화면은 잘랐는데 서버는 안 잘라 어긋났다(2026-12-08 최종 점검) */
-  const shownLogged = typeof input.fromLogged === 'number' && Number.isInteger(input.fromLogged) ? Math.max(0, Math.min(input.fromLogged, 50)) : 0;
-  const loggedFrom = Math.max(shownLogged, await prisma.userExerciseSet.count({
-    where: { sessionId: session.id, exerciseId: from.id },
-  }));
+  const { logged: loggedFrom, remaining: left, painToday } = await swapCounts(user.id, session, from, input.fromLogged);
   const want = input.mode === 'add' ? 'add' : 'replace';
   const mode = swapMode(want, loggedFrom > 0);
-  const painToday = await loadPainToday(prisma as unknown as Pick<TargetEditDb, 'dailyCheckin'>, user.id, session.date);
-  const goalSets = targetView(from, from.restSeconds ?? null, null, [], { painToday }).plannedSets;
   const partial = want === 'replace' && loggedFrom > 0;
-  // 첫 세트 전에도 한 번 잘라 둔 운동을 다시 바꾸면 남은 목표를 유지한다.
-  const remaining = want === 'replace' && goalSets != null ? goalSets - loggedFrom : null;
+  const remaining = want === 'replace' ? left : null;
   if (remaining != null && remaining <= 0) {
     return { error: '목표 세트를 모두 마쳤어요. 운동을 더 하려면 추가를 눌러 주세요.' };
   }

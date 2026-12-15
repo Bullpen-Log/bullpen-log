@@ -5,7 +5,7 @@ import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -170,7 +170,11 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
           onOpen={() => openPart('today')}
           onWorkout={startWorkout}
           onRecord={() => onWeb(recordsHref({ date: day, category: 'training' }))}
-          onCreated={load}
+          onReview={() => topRef.current?.scrollTo({ y: 0, animated: false })}
+          onCreated={async () => {
+            await load();
+            topRef.current?.scrollTo({ y: 0, animated: false });
+          }}
           onWeb={onWeb}
         />
       ) : !error ? (
@@ -246,6 +250,7 @@ function TodayHero({
   onWorkout,
   onRecord,
   onCreated,
+  onReview,
   onWeb,
 }: {
   loadButton: React.ReactNode;
@@ -257,6 +262,7 @@ function TodayHero({
   onRecord: () => void;
   /** 오늘 뭐 할까요?에서 운동을 만든 뒤 — 탭을 다시 받는다 */
   onCreated: () => Promise<void> | void;
+  onReview: () => void;
   onWeb: (href: string) => void;
 }) {
   const c = usePalette();
@@ -264,6 +270,7 @@ function TodayHero({
   const { width, fontScale } = useWindowDimensions();
   const narrow = width < 360 || fontScale >= 1.3;
   const state = stateOf(card);
+  const focusResult = useRef(false);
   const [remake, setRemake] = useState(false);
   /*
    * 만든 일정 지우기(2026-12-12 김민 — '오늘 운동' 화면과 같은 plan-edit.clearTodayPlan). 못 보낸 세트를 먼저 보낸다 — 서버엔 세트 0개인 판은
@@ -318,9 +325,11 @@ function TodayHero({
         <TodayStart
           loadButton={loadButton}
           today={today}
+          onReview={onReview}
           onCreated={async () => {
-            setRemake(false);
+            focusResult.current = true;
             await onCreated();
+            setRemake(false);
           }}
           onWeb={onWeb}
           onCancel={
@@ -376,7 +385,13 @@ function TodayHero({
           onPress={onOpen}
           style={{ flex: 1, minWidth: 0 }}
         >
-          <Text lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? undefined : 1} adjustsFontSizeToFit={!narrow}>
+          <Text
+            ref={(node) => {
+              if (!node || !focusResult.current) return;
+              focusResult.current = false;
+              requestAnimationFrame(() => AccessibilityInfo.sendAccessibilityEvent(node, 'focus'));
+            }}
+            lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? undefined : 1} adjustsFontSizeToFit={!narrow}>
             {title}
           </Text>
           {facts ? (
@@ -406,6 +421,10 @@ function TodayHero({
           </Press>
         )}
       </View>
+
+      {state === 'planned' && plan?.notice ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.heroSub, { color: c.warn, marginBottom: 12 }]}>{plan.notice}</Text>
+      ) : null}
 
       {card.steps && state !== 'done' ? <StepBar index={card.steps.index} total={card.steps.total} /> : null}
 

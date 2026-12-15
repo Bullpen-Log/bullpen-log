@@ -1,9 +1,10 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
+import { CHEST_ANCHOR, HIGH_ANCHOR, WALL } from '@/lib/report/isometric';
 import { equipmentDisplayName } from '@/lib/exercise-meta';
 import { findFocus, focusesFor, goalForUnchosen } from '@/lib/report/personalize';
 import { WORKOUT_MINUTES_CHOICES } from '@/lib/report/theme';
@@ -108,11 +109,13 @@ export function TodayStart({
   loadButton,
   today,
   onCreated,
+  onReview,
   onWeb,
   onCancel,
 }: {
   today: string;
   onCreated: () => Promise<void> | void;
+  onReview: () => void;
   onWeb: (href: string) => void;
   loadButton?: ReactNode;
   /** 만들어 둔 일정을 '다시 만들기'로 연 때 — 제목 줄 오른쪽 '취소'로 원래 카드로 돌아간다 */
@@ -224,7 +227,7 @@ export function TodayStart({
         <Animated.View entering={SHOW} exiting={HIDE} style={{ gap: 16 }}>
           <View style={[st.divider, { backgroundColor: withAlpha(c.ink, 0.06) }]} />
           <StartPanel
-            key={kind}
+            key={kind + (make ? '-ready' : '-loading')}
             kind={kind}
             make={make}
             answer={answer}
@@ -244,6 +247,7 @@ export function TodayStart({
               setKind(null);
             }}
             onCreated={onCreated}
+            onReview={onReview}
             onWeb={onWeb}
           />
         </Animated.View>
@@ -254,7 +258,8 @@ export function TodayStart({
 
 type Opt<T> = { value: T; label: string };
 // 통증 등 몸 상태 충돌만 확인한다. 운동 기록에서 추정한 피로는 선택을 막지 않는다.
-type Warn = { title: string; sub: string };
+type Review = { key: string; minutes: number; reason: string };
+type Warn = { title: string; sub: string; review?: Review };
 const SOURCE = { s: 'custom', w: 'weight', p: 'power', r: 'recovery' } as const;
 
 function StartPanel({
@@ -271,6 +276,7 @@ function StartPanel({
   onRetry,
   onClose,
   onCreated,
+  onReview,
   onWeb,
 }: {
   kind: KindKey;
@@ -289,40 +295,53 @@ function StartPanel({
   refetch: () => Promise<TodayMake | null>;
   onClose: () => void;
   onCreated: () => Promise<void> | void;
+  onReview: () => void;
   onWeb: (href: string) => void;
 }) {
   const def = kindOf(kind);
-  const [focus, setFocus] = useState<string | null>(null);
-  const [minutes, setMinutes] = useState<number | null>(null);
+  const previous = make?.previous?.kind === SOURCE[kind] ? make.previous : null;
+  const [focus, setFocus] = useState<string | null>(() => {
+    if (!previous?.focus || (kind !== 'w' && kind !== 'p')) return null;
+    return focusesFor(goalForUnchosen(def.workout!)).some(f => f.key === previous.focus) ? previous.focus : null;
+  });
+  const [minutes, setMinutes] = useState<number | null>(() => {
+    const m = previous?.minutes;
+    return m && (kind === 'r' ? [45, 60] : [...WORKOUT_MINUTES_CHOICES] as number[]).includes(m) ? m : null;
+  });
   const [equipOn, setEquipOn] = useState<string[] | null>(null);
   const [equipOpen, setEquipOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const reviewTitle = useRef<React.ComponentRef<typeof Text>>(null);
   const [warn, setWarn] = useState<Warn | null>(null);
 
-  /* 오늘 이미 고른 장비가 있으면 그것, 아니면 모두 켠 채로(일정 화면 PlanForm 과 같은 시작) */
-  const equipment = make?.equipment ?? [];
+  /* 구버전 서버가 보내는 고정 환경도 선택 목록과 전송값에서 뺀다. */
+  const equipment = (make?.equipment ?? []).filter(n => n !== WALL && n !== HIGH_ANCHOR && n !== CHEST_ANCHOR);
   const on = equipOn ?? (make && make.selected.length > 0 ? make.selected.filter((n) => equipment.includes(n)) : equipment);
+  const equipmentSummary = !on.length ? '맨몸' : on.length === equipment.length ? '전체 선택'
+    : on.length === 1 ? equipmentDisplayName(on[0]) : on.length === 2 ? on.map(equipmentDisplayName).join(' · ')
+    : `${equipmentDisplayName(on[0])} 외 ${on.length - 1}개`;
   const changeGear = (next: string[]) => {
     setError(null);
     setEquipOn(next);
   };
   const focuses: Opt<string | null>[] =
     def.workout === '웨이트' || def.workout === '파워'
-      ? [{ value: null, label: '맞춤' }, ...focusesFor(goalForUnchosen(def.workout)).map((f) => ({ value: f.key, label: f.label.replace(/^상체 (?=.)/, '') }))]
+      ? [{ value: null, label: '자동' }, ...focusesFor(goalForUnchosen(def.workout)).map((f) => ({ value: f.key, label: f.label.replace(/^상체 (?=.)/, '') }))]
       : [];
   /* ponytail: 회복 날은 엔진이 고른 시간의 70% · 40분 상한으로 줄인다(lib/report/theme.ts RECOVERY_SHARE) — 45 → 약 30, 60 → 40. 비율이 바뀌면 같이 */
   const times: Opt<number | null>[] =
     def.workout === '회복'
       ? [
-          { value: null, label: '맞춤' },
+          { value: null, label: '자동' },
           { value: 45, label: '30분' },
           { value: 60, label: '40분' },
         ]
-      : [{ value: null, label: '맞춤' }, ...WORKOUT_MINUTES_CHOICES.map((m) => ({ value: m, label: `${m}분` }))];
+      : [{ value: null, label: '자동' }, ...WORKOUT_MINUTES_CHOICES.map((m) => ({ value: m, label: `${m}분` }))];
 
   /* 펼친 칸은 고른 종류가 있을 때만 붙어 있다 — 닫기는 부르는 쪽의 onClose(접기) 하나로 */
   const close = onClose;
 
+  const selectedTime = times.find(option => option.value === minutes)?.label;
   const build = async (checked: boolean) => {
     if (busy || !make) return;
     /* 칸을 바꿨거나 접었다 — 이 만들기의 끝은 아무것도 바꾸지 않는다 */
@@ -381,6 +400,8 @@ function StartPanel({
     }
     const fields: [string, string][] = [
       ['mode', 'auto'],
+      ['reviewPartial', '1'],
+      ...(warn?.review ? [['confirmedPartial', warn.review.key] as [string, string]] : []),
       /* 직접 만든 일정 — 근력 프로그램 차례인 날이면 그날 프로그램이 비킨다(프로그램은 트레이닝 탭 줄에서, 2026-12-14 김민) */
       ['own', '1'],
       ...(minutes != null ? [['minutes', String(minutes)] as [string, string]] : []),
@@ -389,9 +410,16 @@ function StartPanel({
       ...on.map((n) => ['availableEquipment', n] as [string, string]),
     ];
     try {
-      const r = await rpc<{ ok: false; error: string } | undefined>('training-setup.generateAppTodayPlan', fields);
+      const r = await rpc<{ ok: false; error: string; review?: Review } | undefined>('training-setup.generateAppTodayPlan', fields);
       /* 만들지 못한 까닭(운동 중 등)을 답으로 돌려줄 때 */
-      if (r && r.ok === false) return fail(r.error);
+      if (r && r.ok === false) {
+        if (!r.review) return fail(r.error);
+        await undo();
+        if (stale()) return;
+        setBusy(false);
+        setEquipOpen(false);
+        return setWarn({ title: minutes && selectedTime ? `목표 ${selectedTime} · 예상 약 ${r.review.minutes}분` : `예상 시간은 약 ${r.review.minutes}분이에요`, sub: r.review.reason, review: r.review });
+      }
     } catch (e) {
       /* 만들기는 끝에 '/training' 으로 보낸다 — 그것이 '만들었어요'(일정 화면과 같은 판정) */
       if (!(e instanceof RpcError && e.code === 'redirect')) return fail(e instanceof Error ? e.message : '일정을 만들지 못했어요.');
@@ -447,11 +475,23 @@ function StartPanel({
               <Icon name="circle-alert" size={18} color="#3b2604" strokeWidth={2.6} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[st.warnTitle, { color: c.warn }]}>{warn.title}</Text>
+              <Text
+                ref={reviewTitle}
+                onLayout={() => {
+                  onReview();
+                  if (reviewTitle.current) AccessibilityInfo.sendAccessibilityEvent(reviewTitle.current, 'focus');
+                }}
+                style={[st.warnTitle, { color: c.warn }]}
+              >{warn.title}</Text>
               <Text style={[st.warnSub, { color: c.warn }]}>{warn.sub}</Text>
             </View>
           </View>
-          <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(true)} />
+          <SkyButton label={busy ? '만드는 중…' : warn.review ? `약 ${warn.review.minutes}분으로 만들기` : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(true)} />
+          {warn.review ? (
+            <Press accessibilityRole="button" disabled={busy} onPress={() => { setWarn(null); setError(null); setEquipOpen(true); }} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={[st.equipLabel, { flex: 0, color: c.link }]}>장비 변경</Text>
+            </Press>
+          ) : null}
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>
       ) : (
@@ -468,7 +508,7 @@ function StartPanel({
             <View style={[st.equip, { backgroundColor: withAlpha(c.ink, 0.035), boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.06)}` }]}>
               <Press
                 accessibilityRole="button"
-                accessibilityLabel={`장비, ${on.length === equipment.length ? '모두' : `${on.length}개`}`}
+                accessibilityLabel={`장비, ${equipmentSummary}`}
                 accessibilityState={{ expanded: equipOpen }}
                 onPress={() => {
                   setEquipOpen((v) => !v);
@@ -483,7 +523,7 @@ function StartPanel({
                   </Svg>
                 </View>
                 <Text style={[st.equipLabel, { color: c.ink }]}>장비</Text>
-                <Text style={[st.equipValue, { color: c.muted }]}>{on.length === equipment.length ? '모두' : `${on.length} / ${equipment.length}`}</Text>
+                <Text style={[st.equipValue, { color: c.muted }]}>{equipmentSummary}</Text>
                 <View style={{ transform: [{ rotate: equipOpen ? '90deg' : '0deg' }] }}>
                   <Icon name="chevron-right" size={15} color={c.muted} />
                 </View>
@@ -516,12 +556,13 @@ function StartPanel({
                         }}
                         style={[
                           st.chip,
+                          { paddingHorizontal: lit ? 14 : 23 },
                           lit
                             ? { backgroundColor: withAlpha(c.link, 0.16), boxShadow: `inset 0 0 0 1px ${withAlpha(c.link, 0.42)}` }
                             : { boxShadow: `inset 0 0 0 1px ${withAlpha(c.ink, 0.08)}` },
                         ]}
                       >
-                        <Icon name="check" size={13} color={lit ? c.link : 'transparent'} strokeWidth={2.8} />
+                        {lit ? <Icon name="check" size={13} color={c.link} strokeWidth={2.8} /> : null}
                         <Text style={[st.chipText, { color: lit ? c.ink : c.muted }]}>{equipmentDisplayName(n)}</Text>
                       </Press>
                     );
@@ -710,10 +751,11 @@ const st = StyleSheet.create({
   equipRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: 10, paddingRight: 14 },
   equipIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   equipLabel: { flex: 1, fontSize: 15, fontWeight: '600' },
-  equipValue: { fontSize: 14, fontWeight: '600' },
+  equipValue: { flexShrink: 1, maxWidth: '62%', textAlign: 'right', fontSize: 14, fontWeight: '600' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingHorizontal: 12, paddingBottom: 12 },
-  chip: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 14 },
-  chipText: { fontSize: 13, fontWeight: '700' },
+  // 체크 아이콘 폭과 간격(18pt)을 양쪽 여백으로 나눠 해제해도 버튼 폭이 같다.
+  chip: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' },
+  chipText: { flexShrink: 1, textAlign: 'center', fontSize: 13, fontWeight: '700' },
   more: { width: 54, minHeight: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: 54, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
   buttonText: { flexShrink: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },

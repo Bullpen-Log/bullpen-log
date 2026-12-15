@@ -18,7 +18,7 @@ const all = new Set<string>(Object.values(HOLD));
 export const isHold = (id: string) => all.has(id);
 export const directOnly = (id: string) => id === HOLD.push || id === HOLD.fly;
 
-// 장비 화면에서 따로 확인한다. 바벨, 밴드, 일반 장비 전체 선택에서 추론하지 않는다.
+// 직접 고른 운동의 준비물 안내에만 쓴다. 오늘 장비의 선택지와 자동 추천에서는 제외한다.
 export const WALL = '벽';
 export const HIGH_ANCHOR = '높은 밴드 고정점';
 export const CHEST_ANCHOR = '가슴 높이 밴드 고정점';

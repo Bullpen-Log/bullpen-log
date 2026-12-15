@@ -53,7 +53,10 @@ for (const [a, names] of pairs) for (const name of names) {
   assert(dailyTaken(a, new Set([b])) && dailyTaken(b, new Set([a])), title(a) + ' / ' + name);
   pairChecks += 2;
 }
-for (const gear of [WALL, HIGH_ANCHOR, CHEST_ANCHOR]) assert(!SELECTABLE_EQUIPMENT.some(x => x === String(gear)));
+for (const gear of [WALL, HIGH_ANCHOR, CHEST_ANCHOR]) {
+  assert(!SELECTABLE_EQUIPMENT.some(x => x === String(gear)));
+  assert(!DAILY_EQUIPMENT.includes(gear));
+}
 const bandOnly = dailyEquipmentPool(library, ['맨몸', '밴드']).pool;
 for (const id of [HOLD.lat, HOLD.pallof, HOLD.fly, HOLD.wall, HOLD.calf]) assert(!bandOnly.some(e => e.id === id));
 
@@ -120,5 +123,6 @@ for (const gear of configs) for (const focus of ['lower', 'upperPull', 'upper'] 
     for (const id of ids) sessionsAgo.set(id, 1);
   }
 }
-for (const e of holds) assert.equal(!!hits[e.title], !directOnly(e.id), e.title);
+const fixedSupport = new Set<string>([HOLD.wall, HOLD.calf, HOLD.lat, HOLD.pallof, HOLD.fly]);
+for (const e of holds) assert.equal(!!hits[e.title], !directOnly(e.id) && !fixedSupport.has(e.id), e.title);
 console.log(JSON.stringify({tested, selected, unavailable, pairChecks, exclusions, hits, samples}, null, 2));

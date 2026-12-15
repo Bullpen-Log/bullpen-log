@@ -16,6 +16,20 @@ type Movement = {
 
 // prettier-ignore
 const profiles = new Map<string, Movement>([
+  // 맨몸으로 분류돼 있어도 실제 수행에 지지대나 도구가 필요한 동작.
+  ['e9e4d088-4b68-4456-9e54-34bff2f9e9f4', { gear: ['막대'] }], // 막대 피겨 8
+  ['d0f6bafe-4e80-4fec-acf1-c028e6a03f8e', { gear: ['막대'] }], // 막대 오버헤드 스쿼트
+  ['2d2948d6-99d6-4389-83c8-a36ddeb220da', { gear: ['막대'] }], // 막대 숄더 디스로케이트
+  ['c0589b73-b251-430b-959c-0d9f46036e22', { gear: ['폼롤러'] }], // 폼롤러 흉추 신전
+  ['cb464e11-b986-410f-b4f2-43411f71b142', { gear: ['폼롤러'] }], // 폼롤러 힙 에어플레인
+  ['1245f132-13c1-44d5-8371-4609bdff7e16', { gear: [WALL] }], // 월 싯
+  ['b4e7f412-c432-4e9e-80bc-7cc1c3c92993', { gear: [WALL] }], // 숄더 플렉션 월 스쿼트
+  ['66c3a751-6d8e-4071-a06a-0c3321b5bbe4', { gear: [WALL] }], // 슬리퍼 스트레치
+  ['8c6effeb-b0b6-4187-ab58-b020b7fbeb97', { gear: [WALL] }], // 짐볼 월 니 드라이브 아이소 홀드
+  ['7b8a7735-954a-4268-94be-91d0f726f532', { gear: ['벽 또는 기둥'] }], // 스탠딩 힙 CAR
+  ['97cb28a9-79b1-44a3-a80d-934d643663a0', { gear: ['벽 또는 기둥'] }], // 레그 스윙 앞뒤
+  ['f79cdd74-e19c-40b4-9475-6a4c9dbcfad7', { gear: [HIGH_ANCHOR] }], // 밴드 어깨 디스트랙션
+  ['953f9d01-3669-485d-a607-259365c82f46', { gear: [CHEST_ANCHOR] }], // 하프닐링 밴드 팔로프 프레스
   [HOLD.wall, { family: '고관절 외전', gear: [WALL] }],
   [HOLD.heel, { family: '햄스트링 컬' }],
   [HOLD.calf, { family: '카프 레이즈', gear: [WALL] }],
@@ -121,9 +135,9 @@ const profiles = new Map<string, Movement>([
   ['618b535c-df6a-404b-9c63-5e93497d5464', { family: '싱글렉 RDL' }], // 싱글렉 메디신볼 RDL
   ['42295715-2c75-4145-bd59-7131666e808e', { family: '싱글렉 RDL' }], // 싱글렉 RDL 3방향 리치
   ['e4329d32-7532-4708-914b-6e2182fe8107', { family: '싱글렉 RDL', gear: ['보수볼'] }], // 보수볼 싱글렉 RDL
-  ['a3dac15f-bcdf-4d9c-855b-978698783d17', { support: '상지 지지' }], // 노르딕 햄스트링 컬
-  ['4fddc686-0c88-47fe-9070-71e9a1e9ef4b', { family: '싱글렉 카프' }], // 싱글렉 카프 레이즈
-  ['cdae1cd2-448b-4b00-8bd6-e0ff2f64d46c', { family: '싱글렉 카프' }], // 덤벨 싱글렉 카프 레이즈
+  ['a3dac15f-bcdf-4d9c-855b-978698783d17', { gear: ['발목 고정 지지대'], support: '상지 지지' }], // 노르딕 햄스트링 컬
+  ['4fddc686-0c88-47fe-9070-71e9a1e9ef4b', { gear: [WALL], family: '싱글렉 카프' }], // 싱글렉 카프 레이즈
+  ['cdae1cd2-448b-4b00-8bd6-e0ff2f64d46c', { gear: [WALL], family: '싱글렉 카프' }], // 덤벨 싱글렉 카프 레이즈
   ['6e002eec-9d51-4450-a61b-f2e6a2f7f4a4', { family: '풀업', direction: '수직' }], // 풀업 아이소 홀드
   ['042e00b3-2f64-449a-af63-e6cf75244653', { support: '상지 지지', direction: '수직' }], // 파이크 푸시업
   ['e45ca1c0-aafc-48f3-b450-933ad8da28c3', { family: '푸시업', support: '상지 지지', direction: '수평' }], // 덤벨 스퀴즈 푸시업
@@ -213,8 +227,8 @@ const profiles = new Map<string, Movement>([
   ['4acb4581-8817-42c0-a342-413243475421', { family: '힙 플렉서 스트레치' }], // 힙 플렉서 스트레치
   ['9d4ae24c-8ec4-4a83-8220-c967f27513a6', { family: '90/90 힙 스위치' }], // 90/90 힙 스위치 + 익스텐션
   ['6170b9ba-0caf-4735-8b2e-387f46e440ab', { family: '90/90 힙 스위치' }], // 90/90 힙 스위치
-  ['91f9abad-a8b1-4ff1-bbc0-65f743fdfb1e', { family: '광배 밴드 스트레치' }], // 밴드 광배 스트레치
-  ['dbe49bc7-f5d1-4f9b-90d9-ac04056d717e', { family: '광배 밴드 스트레치' }], // 한 팔 밴드 광배 스트레치
+  ['91f9abad-a8b1-4ff1-bbc0-65f743fdfb1e', { gear: [HIGH_ANCHOR], family: '광배 밴드 스트레치' }], // 밴드 광배 스트레치
+  ['dbe49bc7-f5d1-4f9b-90d9-ac04056d717e', { gear: [HIGH_ANCHOR], family: '광배 밴드 스트레치' }], // 한 팔 밴드 광배 스트레치
   ['58ccc770-0d40-4248-879c-c197d44e5efd', { family: '스트래들 스트레치' }], // 스트래들 스트레치 + 사이드 벤드
   ['22c6dafd-0179-4a6a-9b9e-093d154ead56', { family: '스트래들 스트레치' }], // 스트래들 스트레치 + 흉추 회전
   ['dffb94cf-d900-462b-8595-9ae621a0168b', { family: '스트래들 스트레치' }], // 스트래들 스트레치
@@ -223,9 +237,9 @@ const profiles = new Map<string, Movement>([
   ['84f3164f-253f-44a3-b4bd-52965be23c32', { family: '프로그 포즈' }], // 프로그 포즈
   ['7d52a9c6-62e4-4f29-a41f-0f1df9545d02', { family: '프로그 포즈' }], // 싱글렉 프로그 포즈
   ['da3a1867-9ca2-42b9-8bfe-e48f132ff6ce', { family: '고관절 내회전' }], // 수파인 고관절 내회전
-  ['3c825adc-90f7-4626-b9fc-620a101ca4ab', { family: '고관절 내회전' }], // 시티드 폼롤러 고관절 내회전
+  ['3c825adc-90f7-4626-b9fc-620a101ca4ab', { gear: ['폼롤러'], family: '고관절 내회전' }], // 시티드 폼롤러 고관절 내회전
   ['9a8cd142-04aa-4a76-a665-b386a343549f', { family: '벤트오버 리치' }], // 와이드 스탠스 벤트오버 리치
-  ['dee05e37-40ab-4a70-9434-aae148ffeec2', { family: '벤트오버 리치' }], // 밴드 벤트오버 리치
+  ['dee05e37-40ab-4a70-9434-aae148ffeec2', { gear: [HIGH_ANCHOR], family: '벤트오버 리치' }], // 밴드 벤트오버 리치
   ['ab93bc55-6483-4f74-9b02-770c9044b7a7', { family: '고정식 자전거' }], // 실내 자전거
   ['99eb5e40-fe91-41da-ad28-b6ad3275bae1', { family: '고정식 자전거' }], // 리컴번트 자전거
   ['b5251f24-fc2a-42d9-b8fa-46e01ed1c222', { family: '스플릿 스쿼트' }], // 스피드 불가리안 스플릿 스쿼트

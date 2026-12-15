@@ -8,7 +8,7 @@ import { matchesSearch, withJosa } from '@/lib/korean';
 import type { TodayPickItem } from '@/lib/report/training-today-data';
 import { act, leave } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
-import { Sheet } from '~/workout/sheets';
+import { Sheet, confirmMissingEquipment } from '~/workout/sheets';
 import { Chip, LinkRow, s, type TodayActions } from './parts';
 import { Press } from '~/shell/press';
 
@@ -85,7 +85,8 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
     const text = query.trim();
     return (items ?? [])
       .filter((ex) => (!onlyFav || ex.favorite) && matches(filter, ex) && (matchesSearch(ex.title, text) || matchesSearch(ex.category, text)))
-      .sort((x, y) => Number(y.favorite) - Number(x.favorite));
+      .sort((x, y) => Number(x.missing.length > 0) - Number(y.missing.length > 0)
+        || Number(y.favorite) - Number(x.favorite));
   }, [items, filter, query, onlyFav]);
 
   const toggle = (key: FilterKey, v: string) => {
@@ -205,7 +206,7 @@ export function AddSheet({ inPlanIds, session, onClose, c, a }: {
                   accessibilityRole="button"
                   accessibilityLabel={already ? `${ex.title} 넣음` : `${ex.title} 넣기`}
                   disabled={already}
-                  onPress={() => void add(ex.id)}
+                  onPress={() => confirmMissingEquipment(ex, '더하기', () => void add(ex.id))}
                   style={[st.pickBtn, { backgroundColor: already ? c.chip : c.action }]}
                 >
                   <Text style={[s.smallBold, { color: already ? c.muted : c.onAction }]}>{already ? '넣음' : '넣기'}</Text>

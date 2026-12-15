@@ -60,6 +60,7 @@ import { NoteBox, NumberPad, RirQuestion, clockText } from '~/workout/parts';
 import { useLiveActivity } from '~/shell/live-activity';
 import { ExerciseMedia } from '~/armcare/parts';
 import { HistoryPanel } from '~/training/history';
+import { effectiveInput } from '@/lib/workout/today-display';
 import { ListSheet, Sheet, SwapSheet } from '~/workout/sheets';
 import { LOAD_PROTOCOL } from '@/lib/workout/load/protocol';
 import { normalizeSetLoad } from '@/lib/workout/load/recorded';
@@ -524,12 +525,14 @@ function HoldTimer({
   goal,
   onDone,
   beforeStart,
+  onBegin,
   c,
 }: {
   goal: number;
   onDone: (seconds: number) => void;
   /** 시계를 켜기 전 — 첫 운동 가이드가 시작을 맡으면 true(가이드의 '운동 시작'이 begin 을 부른다) */
   beforeStart?: (begin: () => void) => boolean;
+  onBegin: () => void;
   c: Palette;
 }) {
   const [running, setRunning] = useState<{ start: number; seconds: number } | null>(null);
@@ -570,6 +573,7 @@ function HoldTimer({
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
             const start = Date.now();
             setNow(start);
+            onBegin();
             setRunning({ start, seconds: goal });
           };
           if (beforeStart?.(begin)) return;
@@ -1214,8 +1218,8 @@ function Run({
      */
     const fixing = editIndex >= 0 ? editing : null;
     /* 남긴 세트를 고칠 때는 흐린 글로 채우지 않는다 — 비운 칸이 '—'로 보이는데 저장은 처방 · 추천 값으로 됐다. 비우면 아래 확인이 막는다 */
-    const wText = weight === '' && kgNeeded && !fixing ? (weightHint ?? '') : weight;
-    const cText = count === '' && !fixing ? (countHint ?? '') : count;
+    const wText = effectiveInput(weight, weightHint, kgNeeded && !fixing);
+    const cText = effectiveInput(count, countHint, !fixing);
     /* 적은 값은 고른 단위 — 저장은 kg, 소수 둘째 자리까지(135lb 가 134.9lb 로 돌아오지 않게) */
     const w = !kgShown || wText === '' ? null : storedKg(fromWeight(Number(wText), wUnit));
     const n = noInput ? plannedAmount(ex) : cText === '' ? null : Number(cText);
@@ -1877,12 +1881,11 @@ function Run({
   const liveW = editIndex >= 0 && editing ? editing.draft.weight : weight;
   const liveC = editIndex >= 0 && editing ? editing.draft.count : count;
   /* 칸이 비었으면 목표를 흐리게(칸의 흐린 글과 같은 값 — 무게까지). 하나라도 적었으면 적은 값 */
-  const liveEmpty = !noInput && liveW === '' && liveC === '';
-  const liveText = noInput
-    ? plannedText
-    : liveEmpty
-      ? `${kgShown && weightHint != null ? `${weightHint}${wUnit} × ` : ''}${countShow ?? '—'}${countLabel}`
-      : `${kgShown && liveW !== '' ? `${liveW}${wUnit} × ` : ''}${liveC === '' ? '—' : liveC}${countLabel}`;
+  const savedW = effectiveInput(liveW, weightHint, kgNeeded && editIndex < 0);
+  const savedC = effectiveInput(liveC, countHint, editIndex < 0);
+  const liveText = noInput ? plannedText
+    : `${kgShown && savedW !== '' ? `${savedW}${wUnit} × ` : ''}${savedC || '—'}${countLabel}${!liveC && savedC ? ' (목표 적용)' : ''}`;
+
   /*
    * 세트 표(2026-12-12 김민 — 유명 기록 앱처럼 한 표에서): 남긴 세트 · 지금 세트(칸이 곧 입력) · 남은 세트(흐린 목표)를 처음부터 다 깐다.
    * 세트마다 목표가 다른 프로그램이면 그 세트의 목표, 아니면 지금 칸의 값(비었으면 흐린 글)을 흐리게. 처방을 다 채우면 지금 줄이 없다.
@@ -2430,6 +2433,7 @@ function Run({
                       goal={noInput ? plannedAmount(ex) || 30 : Number(countHint) || Number(count) || 30}
                       onDone={noInput ? () => undefined : holdDone}
                       beforeStart={(begin) => afterGuide(begin)}
+                      onBegin={() => { if (lastAt) setRestMod({ at: lastAt, delta: 0, skip: true }); }}
                       c={c}
                     />
                   </Animated.View>
@@ -2582,6 +2586,11 @@ function Run({
           closeSheet();
           advanceTo(i);
         }}
+        onAdd={() => {
+          setListError(null);
+          setSwapWant('add');
+          openSheet('swap');
+        }}
         onApply={(ids) => void applyOrder(ids)}
         onClose={() => {
           closeSheet();
@@ -2672,18 +2681,16 @@ function Run({
               c={c}
             />
           ) : null}
-          {mine.length > 0 ? (
-            <MenuRow
-              icon="plus"
-              label="운동 추가"
-              onPress={() => {
-                setMenu(false);
-                setSwapWant('add');
-                openSheet('swap');
-              }}
-              c={c}
-            />
-          ) : null}
+          <MenuRow
+            icon="plus"
+            label="운동 추가"
+            onPress={() => {
+              setMenu(false);
+              setSwapWant('add');
+              openSheet('swap');
+            }}
+            c={c}
+          />
           <MenuRow
             icon="sticky-note"
             label={notes[ex.id] ? '메모 고치기' : '메모'}

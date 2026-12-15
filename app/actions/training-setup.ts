@@ -146,6 +146,9 @@ export async function generateTodayPlan(formData: FormData) {
   /* 오늘 체크인이 없으면 만들지 않고 누른 화면으로(2026-09-23 사용자분과 정함 — 까닭은 prepareTodayPlan) */
   const op = await prepareTodayPlan(user, formData);
   if (op.kind === 'noCheckin') redirect(op.back, RedirectType.replace);
+  if (formData.get('reviewPartial') === '1' && op.notice && formData.get('confirmedPartial') !== op.notice.key) {
+    return { ok: false as const, error: op.notice.reason, review: op.notice };
+  }
   const saved = await runTxOp(op);
   if ('error' in saved) return { ok: false as const, error: saved.error };
   // 채팅이 실패해도 이미 저장한 직접 선택 일정은 성공이다. 코치의 재생성에서는 새 제안을 보내지 않는다.
