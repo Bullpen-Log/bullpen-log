@@ -23,6 +23,15 @@ export function PageHead({ title, children }: { title: string; children?: ReactN
   );
 }
 
+/** 보이는 제목 없이 화면 읽기에만 화면 이름을 남긴다 — 위 고정 막대 · 하단 탭이 지금 탭을 이미 보인다 */
+export function ScreenName({ title }: { title: string }) {
+  return (
+    <Text accessibilityRole="header" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}>
+      {title}
+    </Text>
+  );
+}
+
 /**
  * 구역 제목 — 카드 무리 위의 이름(20 · 700, 2026-10-21). 카드끼리 같은 모양이라 무엇이 무엇에 딸렸는지 안 보이던 것.
  * 오른쪽에 '전체 보기' 같은 글 단추를 둘 수 있다.

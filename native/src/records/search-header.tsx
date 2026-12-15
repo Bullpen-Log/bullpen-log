@@ -10,6 +10,7 @@ import { SPACE, TYPE, useTheme, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { MenuButton } from '~/shell/menu-button';
 import { fadeIn } from '~/shell/motion';
+import { ScreenName } from '~/shell/heading';
 import { Press } from '~/shell/press';
 import { TAB_MOTION } from '~/shell/tab-bar-motion';
 import { closeIconOpacity, durationFor, fieldRect, mayFocus, searchGlassFrame, type SearchGlassGeo } from './search-glass';
@@ -52,10 +53,14 @@ export function RecordsSearchHeader({ c, active, searchable, open, query, nextVi
   );
   return (
     <View style={[styles.stage, READABLE_WIDE]}>
-      <View style={styles.header}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.55} style={[TYPE.title, styles.title, { color: c.ink }]}>기록</Text>
-        {showMenu && <MenuButton />}
-      </View>
+      {!showMenu ? (
+        <ScreenName title="기록" />
+      ) : (
+        <View style={styles.header}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.55} style={[TYPE.title, styles.title, { color: c.ink }]}>기록</Text>
+          {showMenu && <MenuButton />}
+        </View>
+      )}
       {searchable ? (
         <CalendarSearchToolbar c={c} active={active} open={open} query={query} leading={leading}
           onToggleSearch={onToggleSearch} onChangeQuery={onChangeQuery} viewButton={viewButton} />

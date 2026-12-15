@@ -7,7 +7,7 @@ import { RADIUS, PRESSED, SPACE, TYPE, usePalette } from '~/lib/ui';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { PageHead, Segmented } from '~/shell/heading';
+import { PageHead, ScreenName, Segmented } from '~/shell/heading';
 import { PitchSeg } from '~/pitch/seg';
 import { recordsHref } from '~/records/intent';
 import { ComparePickBar, LogList } from './log-list';
@@ -55,6 +55,8 @@ export function PitchTab({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  /* 위 고정 막대가 있으면 큰 제목을 걷는다(하단 탭 · 막대가 지금 탭을 이미 보인다) */
+  const quiet = sharedHeader;
   /* [캘린더 | 목록] — 웹 투구 탭 고르개(pitch-log-heading.tsx PITCH_VIEW_OPTIONS). 찾기는 목록에만(웹 video-gallery 와 같다) */
   const [view, setView] = useState<'calendar' | 'list'>('calendar');
   /*
@@ -245,26 +247,42 @@ export function PitchTab({
       ) : (
         <>
           {/* 머리 — 제목 · 전체 메뉴(☰), 그 밑 오늘 날짜 · 팔 상태 알약(2026-10-29 확정 디자인) */}
-          <PageHead title="투구">
-            {/* 투구 영상 달력 · 목록(가져오기 · 2분할 비교 · 구속 측정 관리자) — 남긴 기록 읽기는 기록 탭으로 옮겨 머리 작은 알약으로 */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="투구 영상 · 가져오기 · 비교"
-              onPress={() => onWeb('/videos?view=videos')}
-              style={({ pressed }) => [styles.importBtn, { backgroundColor: c.chip }, pressed && PRESSED]}
-            >
-              <Icon name="film" size={16} color={c.link} />
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>영상</Text>
-            </Pressable>
-            {!sharedHeader && <MenuButton />}
-          </PageHead>
+          {quiet ? <ScreenName title="투구" /> : (
+            <PageHead title="투구">
+              {/* 투구 영상 달력 · 목록(가져오기 · 2분할 비교 · 구속 측정 관리자) — 남긴 기록 읽기는 기록 탭으로 옮겨 머리 작은 알약으로 */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="투구 영상 · 가져오기 · 비교"
+                onPress={() => onWeb('/videos?view=videos')}
+                style={({ pressed }) => [styles.importBtn, { backgroundColor: c.chip }, pressed && PRESSED]}
+              >
+                <Icon name="film" size={16} color={c.link} />
+                <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>영상</Text>
+              </Pressable>
+              {!sharedHeader && <MenuButton />}
+            </PageHead>
+          )}
           {recordsTab ? null : <PitchSeg value="/videos" onTab={onTab} />}
           <View style={styles.dateRow}>
             <View style={styles.date} accessible accessibilityLabel={`오늘 ${Number(today.slice(5, 7))}월 ${Number(today.slice(8, 10))}일 ${weekdayKo(today)}요일`}>
               <Text style={[TYPE.num, { color: c.ink, fontSize: 28, lineHeight: 32 }]}>{Number(today.slice(8, 10))}</Text>
               <Text style={{ color: c.muted, fontSize: 12 }}>{`${Number(today.slice(5, 7))}월 · ${weekdayKo(today)}요일`}</Text>
             </View>
-            <ArmStatusChip state={todayState} open={armOpen} onPress={() => setArmView({ key: armKey, open: !armOpen })} />
+            {quiet ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ArmStatusChip state={todayState} open={armOpen} onPress={() => setArmView({ key: armKey, open: !armOpen })} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="투구 영상 · 가져오기 · 비교"
+                  onPress={() => onWeb('/videos?view=videos')}
+                  style={({ pressed }) => [styles.videoBtn, { backgroundColor: c.chip }, pressed && PRESSED]}
+                >
+                  <Icon name="film" size={18} color={c.link} />
+                </Pressable>
+              </View>
+            ) : (
+              <ArmStatusChip state={todayState} open={armOpen} onPress={() => setArmView({ key: armKey, open: !armOpen })} />
+            )}
           </View>
           {armOpen ? <ArmStatusPanel state={todayState} /> : null}
           {/*
@@ -405,5 +423,6 @@ const styles = StyleSheet.create({
   toolLabel: { fontSize: 15, fontWeight: '600', letterSpacing: -0.3, textAlign: 'center' },
   /* 머리 오른쪽 '가져오기' 알약 — '분석' 알약(AnalysisPill)과 같은 44 */
   iconPill: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  videoBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   importBtn: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
 });

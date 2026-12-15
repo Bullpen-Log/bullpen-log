@@ -20,7 +20,7 @@ import { SURFACE, RADIUS, SPACE, TYPE, usePalette, withAlpha, type Palette } fro
 import { recordsHref } from '~/records/intent';
 import { READABLE } from '~/lib/layout';
 import { useFocusRefresh, useOnTabActive, useRetapTop } from '~/shell/tab-pager';
-import { PageHead } from '~/shell/heading';
+import { PageHead, ScreenName } from '~/shell/heading';
 import { MenuButton } from '~/shell/menu-button';
 import { Icon } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
@@ -144,9 +144,13 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       style={{ flex: 1, backgroundColor: c.page }}
       contentContainerStyle={[{ paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap }, READABLE]}
     >
-      <PageHead title="트레이닝">
-        {!sharedHeader && <MenuButton />}
-      </PageHead>
+      {sharedHeader ? (
+        <ScreenName title="트레이닝" />
+      ) : (
+        <PageHead title="트레이닝">
+          {!sharedHeader && <MenuButton />}
+        </PageHead>
+      )}
 
       {error && !data ? (
         <View style={{ gap: 12, alignItems: 'flex-start' }}>
