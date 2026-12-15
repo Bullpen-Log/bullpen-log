@@ -60,7 +60,7 @@ for (const [title, expected] of [
   ['싱글렉 덤벨 RDL', ['햄스트링·둔근', '코어']],
   ['오버커밍 스플릿 스탠스 랙 프레스', ['앞허벅지', '햄스트링·둔근', '종아리·발목']],
   ['오버커밍 벤치 핀 프레스', ['가슴', '삼두', '어깨']],
-  ['메디신볼 밀어 내리치기 (푸시 슬램)', ['가슴', '삼두', '코어']],
+  ['메디신볼 푸시 슬램', ['가슴', '삼두', '코어']],
   ['밴드 익스플로시브 힙 로테이션', ['코어', '고관절']],
   ['케틀벨 스윙 인터벌', ['햄스트링·둔근', '코어']],
   ['마운틴 클라이머', ['코어', '고관절']],
@@ -104,7 +104,7 @@ assert(past('scapula', 1).includes(pastOnly.id));
 assert(!byId.has(pastOnly.id));
 assert(!library.some(x => x.id !== thoracic && x.title === '사이드라잉 윈드밀' && matched.includes(x.id)));
 const front = past('shoulder-front', 4);
-for (const title of ['무릎 꿇고 메디신볼 오버헤드 스로우','무릎 꿇고 메디신볼 체스트 패스']) {
+for (const title of ['닐링 메디신볼 오버헤드 스로우','닐링 메디신볼 체스트 패스']) {
   assert.equal(front.filter(id => id === get(title).id).length, 1);
 }
 const answers = ['오늘 등판', '오늘 불펜', '내일 등판', '없음', undefined, null, 1];
@@ -118,7 +118,7 @@ const facts = buildFacts({
     shoulder: '정상', elbow: '정상', wrist: '정상', lowerBack: '정상', lowerBody: '정상', preferredParts: [] }],
 });
 const lower = selectionFacts(facts, { sourceKind: 'power', sourceFocus: 'lower' });
-const jump = get('제자리 멀리뛰기 (브로드 점프)');
+const jump = get('브로드 점프');
 const other = get('레터럴 점프 스틱 랜딩');
 const snap = get('더블렉 스냅다운');
 const pogo = get('로우 포고 홉');
@@ -137,7 +137,7 @@ const make = (pool: ExerciseVideo[]) => {
 assert(make([snap, pogo, jump]).picks.some(x => x.exerciseId === jump.id));
 assert.match(make([snap, pogo]).partialReason ?? '', /준비 동작/);
 for (const name of ['보수볼 덤벨 포워드 런지', '싱글렉 RDL 3방향 리치', '햄스트링 다이버',
-  '보수볼 싱글렉 RDL', '싱글렉 RDL 케틀벨 핸드 패스', '45° 백 익스텐션']) {
+  '싱글렉 보수볼 RDL', '싱글렉 RDL 케틀벨 핸드 패스', '45도 백 익스텐션']) {
   assert(!primaryLift(get(name)), name);
 }
 let checked = 0;

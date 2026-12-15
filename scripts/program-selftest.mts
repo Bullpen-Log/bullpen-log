@@ -896,7 +896,7 @@ const lib: PinnableExercise[] = [
    * (돌려 던지기는 그대로 회전 던지기 칸 몫). 기본기 던지기 칸은 3~4주에 강도 높음까지 — 덤벨 · 밴드뿐이면 로우 포고 홉 하나가 12번 내내였다.
    */
   const htoss = ex('htoss', '헤비 메디신볼 힌지 토스 (큰 공)', '파워', '힌지', ['메디신볼'], '높음', '중급');
-  const over = ex('over', '힌지 오버더톱 슬램 (큰 공)', '파워', '당기기', ['메디신볼'], '높음', '중급');
+  const over = ex('over', '힌지 오버더톱 메디신볼 슬램 (큰 공)', '파워', '당기기', ['메디신볼'], '높음', '중급');
   const libM = [...lib, htoss, over];
   const ball = variantCandidates('medball', libM, ['메디신볼'], '중급').map((e) => e.id);
   const rot = variantCandidates('rotationalThrow', libM, ['메디신볼'], '중급').map((e) => e.id);

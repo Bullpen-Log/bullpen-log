@@ -196,7 +196,7 @@ console.log('③ 앱 카메라 다리 — 가짜 앱 부품');
   mode = 'ok';
   calls.length = 0;
   const seen: number[] = [];
-  const meta = { exerciseId: 'e1', no: '4-25', title: '내전근 록백', cue: '옆에서' };
+  const meta = { exerciseId: 'e1', no: '4-25', title: '어덕터 록백', cue: '옆에서' };
   const take = await recordWithAppCamera((pr) => seen.push(pr), meta);
   const file = take?.file ?? null;
   const got = file ? Buffer.from(await file.arrayBuffer()) : Buffer.alloc(0);

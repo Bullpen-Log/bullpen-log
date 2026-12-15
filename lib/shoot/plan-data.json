@@ -2337,7 +2337,7 @@
       {
        "exerciseId": "2b2fe8ba-e731-4340-901f-b23b7a65d465",
        "no": "2-47",
-       "title": "워터백 클린 투 쇼울더 인터벌",
+       "title": "워터백 클린 투 숄더 인터벌",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "유산소",
        "equipment": [
@@ -2505,7 +2505,7 @@
       {
        "exerciseId": "24b60147-53d8-47d1-a619-94a2af25a4f9",
        "no": "2-57",
-       "title": "에센트릭 밴드 트라이셉스 푸시다운",
+       "title": "밴드 트라이셉스 푸시다운 에센트릭 오버로드",
        "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
        "equipment": [
@@ -2760,7 +2760,7 @@
       {
        "exerciseId": "a26a8a36-f3ba-46b4-90d6-219d05be81bd",
        "no": "2-71",
-       "title": "덤벨 래터럴 스텝업",
+       "title": "덤벨 레터럴 스텝업",
        "station": "박스",
        "bucket": "하체 앞(무릎)",
        "equipment": [
@@ -2987,7 +2987,7 @@
       {
        "exerciseId": "636f4f96-8e1e-47c6-b5b6-bc004d59a204",
        "no": "2-84",
-       "title": "뎁스 드롭 플라이오 푸쉬업",
+       "title": "뎁스 드롭 플라이오 푸시업",
        "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
        "equipment": [
@@ -3049,7 +3049,7 @@
       {
        "exerciseId": "8a1aa457-756b-4169-9a35-4c4bf0f15623",
        "no": "2-87",
-       "title": "45° 백 익스텐션",
+       "title": "45도 백 익스텐션",
        "station": "머신",
        "bucket": "하체 뒤(힌지)",
        "equipment": [
@@ -3619,7 +3619,7 @@
       {
        "exerciseId": "031c6625-2acb-49af-997e-01db69f2ad2c",
        "no": "4-23",
-       "title": "내전근 록백",
+       "title": "어덕터 록백",
        "station": "매트",
        "bucket": "모빌리티",
        "equipment": [
@@ -3635,7 +3635,7 @@
       {
        "exerciseId": "1fd98de8-ddde-4b93-b408-411a61704743",
        "no": "4-24",
-       "title": "손목 신근 스트레치",
+       "title": "리스트 익스텐서 스트레치",
        "station": "매트",
        "bucket": "모빌리티",
        "equipment": [
@@ -3715,7 +3715,7 @@
       {
        "exerciseId": "e4329d32-7532-4708-914b-6e2182fe8107",
        "no": "4-29",
-       "title": "보수볼 싱글렉 RDL",
+       "title": "싱글렉 보수볼 RDL",
        "station": "매트",
        "bucket": "하체 뒤(힌지)",
        "equipment": [
@@ -3754,7 +3754,7 @@
       {
        "exerciseId": "7364a9ac-15a6-47b2-aa0c-52854bf82e2e",
        "no": "4-31",
-       "title": "싱글렉 고관절 회전 + 워터볼 프레스",
+       "title": "싱글렉 힙 회전 + 워터볼 프레스",
        "station": "공 · 워터백(벽 앞)",
        "bucket": "고관절 · 발목 보강",
        "equipment": [

@@ -81,7 +81,7 @@ export const MECHANICS_CATEGORY_NAMES: readonly string[] = MECHANICS_CATEGORIES.
  * 근력 프로그램의 본운동 칸(lib/program/program.ts VARIANT_RULES)이 inCategory 로 본다. 매일 일정(lib/report/theme.ts)은 아직 DB 분류만 본다.
  */
 export const ALSO_IN: Readonly<Record<string, readonly string[]>> = {
-  '박스 스쿼트': ['하체 스트렝스'],
+  '바벨 박스 스쿼트': ['하체 스트렝스'],
 };
 
 export function inCategory(ex: { title: string; category: string }, category: string): boolean {
