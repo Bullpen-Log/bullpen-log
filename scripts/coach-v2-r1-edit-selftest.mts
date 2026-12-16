@@ -52,7 +52,9 @@ const CASES: [string, Lo, string, Args, string | null][] = [
   ['C01', 'ko', '아니 32구', { count: 32 }, '30구→32구'], ['C02', 'ko', '35구 말고 32구', { count: 32 }, '30구→32구'], ['C03', 'ko', '32구', { count: 32 }, '30구→32구'], ['C04', 'ko', '어제 불펜 사실 32구였어', { count: 32 }, '30구→32구'],
   ['C05', 'en', 'Not 35, 32', { count: 32 }, '30 pitches→32 pitches'], ['C06', 'en', 'It was actually 32 pitches', { count: 32 }, '30 pitches→32 pitches'], ['C07', 'ja', '35球じゃなくて32球', { count: 32 }, '30球→32球'],
   ['C08', 'ko', '어제 불펜 잘못 적었어. 32구야', { count: 32 }, '30구→32구'], ['C09', 'ko', '어제 불펜을 라이브로 바꿔줘', { newType: '라이브' }, '불펜→라이브'], ['C10', 'ko', '어제 거 불펜 아니라 라이브였어. 고쳐줘', { newType: '라이브' }, '불펜→라이브'],
-  ['C11', 'ko', '어제 불펜 서른두 구로 고쳐줘', { count: 32 }, '30구→32구'], ['C12', 'en', 'Fix yesterday’s bullpen: 32 pitches', { count: 32 }, '30 pitches→32 pitches'], ['C13', 'ko', '어제 불펜 투구 수 32로 변경', { count: 32 }, '30구→32구'],
+  ['C11', 'ko', '어제 불펜 서른두 구로 고쳐줘', { count: 32 }, '30구→32구'], ['C12', 'en', 'Fix yesterday’s bullpen: 32 pitches', { count: 32 }, '30 pitches→32 pitches'], ['C14', 'ko', '어제 불펜 투구 수 틀렸어 32구야', { count: 32 }, '30구→32구'], ['C15', 'en', 'Yesterday’s bullpen should say 32', { count: 32 }, '30 pitches→32 pitches'],
+  ['C16', 'en', 'can u change yesterday’s bullpen to thirty-two pitches', { count: 32 }, '30 pitches→32 pitches'], ['C17', 'en', 'I want yesterday’s bullpen to be 32', { count: 32 }, '30 pitches→32 pitches'],
+  ['C13', 'ko', '어제 불펜 투구 수 32로 변경', { count: 32 }, '30구→32구'],
 ];
 let a = await seedA();
 let n = 0;

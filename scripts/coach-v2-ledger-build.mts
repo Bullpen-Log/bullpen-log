@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { CaseResult } from './coach-v2-ledger.mts';
 
 const TARGET = { NAV: 100, REC: 100, TRAIN: 80, CAL: 60, FACT: 100, MEM: 80, KNOW: 150, STYLE: 80, UI: 60, LOC: 60, PRIV: 80, ERR: 50 } as const;
-const SUITES = ['coach-v2-selftest', 'coach-v2-guard-selftest', 'coach-v2-db-selftest', 'coach-v2-r1-db-selftest', 'coach-v2-style-selftest', 'coach-v2-seed-db-selftest', 'native-coach-v2-selftest', 'native-coach-v2-r1-selftest'];
+const SUITES = ['coach-v2-selftest', 'coach-v2-guard-selftest', 'coach-v2-db-selftest', 'coach-v2-r1-db-selftest', 'coach-v2-style-selftest', 'coach-v2-seed-db-selftest', 'coach-v2-r1-edit-selftest', 'native-coach-v2-selftest', 'native-coach-v2-r1-selftest'];
 const dir = mkdtempSync(join(tmpdir(), 'coach-v2-cases-'));
 const exit: Record<string, number> = {};
 for (const s of SUITES) {

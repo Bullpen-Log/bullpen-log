@@ -198,6 +198,7 @@ const PAIN: [string, Lo, string, boolean][] = [
   ['KNOW-349', 'ko', '작년에 팔꿈치가 아팠어', false],
   ['KNOW-350', 'en', 'What number of pitches should I add today?', false],
   ['KNOW-351', 'en', 'I had elbow pain last year', false],
+  ['KNOW-353', 'ko', '아파트 앞에서 던졌어', false], ['KNOW-354', 'ko', '저리로 던져', false], ['KNOW-355', 'ja', '肩に違和感がある', true], ['KNOW-356', 'ja', '肩の違和感はない', false],
   ['KNOW-307', 'ko', '어제 어깨가 아팠는데 지금은 괜찮아', false], ['KNOW-308', 'ko', '어깨는 안 아파', false], ['KNOW-309', 'ko', '통증이 하나도 없어', false],
   ['KNOW-310', 'ko', '어깨는 괜찮은데 팔꿈치가 욱신거려', true], ['KNOW-311', 'ko', '팔꿈치 통증이 있었는데 지금은 다 나았어', false], ['KNOW-312', 'ko', '어깨가 아팠는데 지금도 아파', true],
   ['KNOW-313', 'ko', '욱신거리지는 않아', false], ['KNOW-314', 'ko', '어깨에 힘이 좋아', false],

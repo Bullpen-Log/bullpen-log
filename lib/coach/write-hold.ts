@@ -50,7 +50,7 @@ export function writeHoldOf(said: string): WriteHold | null {
  * 통증 — 낱말마다 그 자리의 부정만 본다(검토 03: '어깨는 아프지 않은데 팔꿈치에 통증이 있어' · 'No shoulder pain, but my elbow hurts' ·
  * '肩は痛くないが、肘は痛い'는 통증이다). 문장 전체의 부정으로 다른 곳의 통증을 지우지 않는다.
  */
-const PAIN_KO = /아프|아파|아픈|아픔|아팠|통증|찌릿|저리|저려|붓|부었|부어|쑤시|쑤셔|결리|결려|욱신(?:거리|거려|거린|거렸|대)?|시큰(?:거리|거려|거린|거렸|대)?|쓰라리|쓰라려|쓰라린|쓰라렸|쓰려|따끔(?:거리|거려|거린|해)?|화끈거/g;
+const PAIN_KO = /아프|아파(?!트)|아픈|아픔|아팠|통증|찌릿|저리(?!로|\s*가)|저려|붓(?!글|펜|질)|부었|부어|쑤시|쑤셔|결리|결려|욱신(?:거리|거려|거린|거렸|대)?|시큰(?:거리|거려|거린|거렸|대)?|쓰라리|쓰라려|쓰라린|쓰라렸|쓰려|따끔(?:거리|거려|거린|해)?|화끈거/g;
 /** 한국어 낱말 바로 앞 · 뒤의 부정 — '안 아파' · '아프지 않' · '아프진 않' · '통증은 없' · '아픈 곳은 없' */
 function koNegated(t: string, i: number, j: number): boolean {
   const before = t.slice(Math.max(0, i - 4), i);
@@ -70,10 +70,10 @@ function enNegated(t: string, i: number, j: number): boolean {
   if (/^[-\s]?free\b/i.test(t.slice(j, j + 6))) return true;
   return false;
 }
-const PAIN_JA = /痛|しびれ|痺れ|腫れ|ズキズキ|ずきずき|ヒリヒリ|ひりひり|疼/g;
+const PAIN_JA = /痛|違和感|しびれ|痺れ|腫れ|ズキズキ|ずきずき|ヒリヒリ|ひりひり|疼/g;
 /** 일본어 — 낱말 바로 뒤의 くない · みはない · みがない · くありません */
 function jaNegated(t: string, _i: number, j: number): boolean {
-  return /^(?:く(?:は|も)?(?:ない|なかった|ありません)|み(?:は|が|も)?(?:ない|なし|ありません))/.test(t.slice(j, j + 8));
+  return /^(?:(?:は|が|も)?(?:ない|なし|なかった|ありません)|く(?:は|も)?(?:ない|なかった|ありません)|み(?:は|が|も)?(?:ない|なし|ありません))/.test(t.slice(j, j + 8));
 }
 /** '안 아픈 건 아니야' · '통증이 없지는 않아' · 'not that it doesn't hurt' · '痛くないわけじゃない' — 두 번 부정은 아프다는 말이다 */
 const NOT_PAINLESS =

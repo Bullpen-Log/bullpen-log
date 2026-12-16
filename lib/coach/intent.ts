@@ -60,7 +60,7 @@ const ASK_KO = new RegExp(
   'g'
 );
 const ASK_EN =
-  /(?:^|[,;:.!?]\s*|\b(?:and|then|so|just|please|also|ok|okay|yeah|yes)\s+|\b(?:can|could|would|will)\s+you\s+(?:please\s+|just\s+)?|\b(?:i(?:'d| would)?\s+(?:want|like|need)(?:\s+you)?\s+to|i'd like to|let's|let me)\s+)(?:change|edit|fix|set|make|update|correct|switch|bump|raise|lower|increase|decrease|reduce|put|save|log|record|mark|turn|add|delete|remove|move|skip|cancel|undo|revert|restore)\b/gi;
+  /(?:^|[,;:.!?]\s*|\b(?:and|then|so|just|please|also|ok|okay|yeah|yes)\s+|\b(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+|just\s+)?|\b(?:i(?:'d| would)?\s+(?:want|like|need)(?:\s+you)?\s+to|i'd like to|let's|let me)\s+)(?:change|edit|fix|set|make|update|correct|switch|bump|raise|lower|increase|decrease|reduce|put|save|log|record|mark|turn|add|delete|remove|move|skip|cancel|undo|revert|restore)\b/gi;
 const ASK_JA = /(?:直し|変え|変更し|修正し|訂正し|にし|入れ|増やし|減らし|足し|記録し|保存し|消し|削除し|移し|戻し|追加し|キャンセルし|取り消し|短くし)て(?!も|から|は|い(?!ただ)|ある|き)(?:ください|くれ|ほしい|もらえ|もらい|いただ|おいて|ね|よ)?|(?:直し|変え|変更し|修正し)たい|お願い(?:します)?/g;
 /** 무엇을 바꿔 달라고 부탁하는 말이 있나 — 마지막 부탁의 자리(없으면 -1). '~라고 했어' · '~라는 말'처럼 옮긴 말은 아니다 */
 export function askAt(said: string): number {

@@ -47,7 +47,7 @@ const OLD: RegExp[] = [
   new RegExp(`${N}${UNIT}\\s*(?:으로|로|で|に)\\s*(?:잘못|되어|돼\\s*있|적혀|적었|적은|적힌|기록돼|기록된|기록되|나와|입력했|입력돼|입력된|저장돼|저장된|남아|찍혀|なって|書い|記録され)`, 'gi'),
 ];
 const FROM = [new RegExp(`${N}${UNIT}\\s*(?:에서|를|을|から|を)`, 'gi'), new RegExp(`\\bfrom\\s+${N}\\b${UNIT}`, 'gi')];
-const TO = [new RegExp(`${N}${UNIT}\\s*(?:으로|로|に)(?!\\d)`, 'gi'), new RegExp(`\\b(?:to|make it|make that|should be|was actually|it was)\\s+${N}\\b${UNIT}`, 'gi')];
+const TO = [new RegExp(`${N}${UNIT}\\s*(?:으로|로|に)(?!\\d)`, 'gi'), new RegExp(`\\b(?:to|make it|make that|should (?:be|say|read)|to be|was actually|it was)\\s+${N}\\b${UNIT}`, 'gi')];
 const WITH_UNIT = new RegExp(`${N}\\s*${U}`, 'gi');
 const BARE = new RegExp(N, 'g');
 /** 고쳐 말한 뒤쪽만 — '35구로, 아니 32구로' */
@@ -130,8 +130,8 @@ export function saidEdit(said: string): SaidEdit {
 }
 
 /* ── ① 고쳐 달라는 말인가 ── */
-const CORRECT_KO = /^(?:아니|아냐|아뇨)|말고|아니(?:고|라)|사실은?\s|실제(?:로|론)|정확히|잘못|되어\s*있는데|돼\s*있는데|적었는데/;
-const CORRECT_EN = /^(?:no|nope|actually|wait|sorry)\b|^not\s+\d|\binstead of\b|\bactually\b|\bshould\s+(?:be|have been|say|read)\b|\bmeant\b|\bnot an?\s/i;
+const CORRECT_KO = /^(?:아니|아냐|아뇨)|말고|아니(?:고|라)|사실은?\s|실제(?:로|론)|정확히|잘못|틀렸|틀린|되어\s*있는데|돼\s*있는데|적었는데/;
+const CORRECT_EN = /^(?:no|nope|actually|wait|sorry)\b|^not\s+\d|\binstead of\b|\bactually\b|\bshould\s+(?:be|have been|say|read)\b|\bmeant\b|\bwant\b[^.?!]{0,40}\bto be\b|\bnot an?\s/i;
 const CORRECT_JA = /^(?:いや|いえ|違う|ちがう)|じゃなく|ではなく|実は|本当は|間違/;
 /** 값만 말한 짧은 대답 — '32구' · '강도 8로요' · 'a live BP' (코치가 몇이냐고 물은 뒤) */
 const FILLER = new RegExp(`${U}|강도|effort|intensity|強度|이요|이에요|예요|입니다|이야|으로|로|요|야|です|で|に|\\b(?:a|an|the|it's|it is)\\b|[\\d\\s,.!~。、]`, 'gi');
