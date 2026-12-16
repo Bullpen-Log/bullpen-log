@@ -11,6 +11,7 @@ import * as M from '~/coach/attach-model';
 import * as S from '~/coach/attach-store';
 import { threadStore } from '~/coach/thread-store';
 import * as SS from '~/coach/send-state';
+import * as WM from '~/coach/withdraw-model';
 import * as UX from '~/coach/i18n-ux';
 
 let passed = 0;
@@ -38,6 +39,7 @@ const slice = (file: string, from: string, to: string, expose: string) => {
   if (a < 0 || b < 0) throw new Error(`slice not found in ${file}: ${from}`);
   return ts.transpileModule(src.slice(a, b) + `\n globalThis.__probe = ${expose};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 };
+const withdrawn: unknown[] = [];
 const CHAT = slice('native/src/app/coach-chat.tsx', '  const deliver = async', '  /* 첫 화면 추천', '{ deliver, send, retry }');
 
 type Detail = { threadId: string; requestId: string; attach?: unknown; said?: string };
@@ -65,6 +67,12 @@ function chat(open: string, chip: M.ChipState, answers: Reply[]) {
     navNow: () => 0,
     COACH_CAPS: ['view', 'receipt'],
     retireCards: (m: unknown[]) => m,
+    /* 거둔 단추(COACH-V2-5000-R2 P0) — 어느 카드를 닫을지는 진짜 규칙으로, 화면 저장소만 빈 것으로 */
+    withdrawTargets: WM.withdrawTargets,
+    reconcileWithdrawn: async () => {},
+    withdrawCards(list: unknown[]) {
+      withdrawn.push(...list);
+    },
     coachCacheEpoch: () => 1,
     coachRpc: async (_n: string, said: string, _src: unknown, detail: Detail) => {
       calls.push({ ...JSON.parse(JSON.stringify(detail)), said });
@@ -293,7 +301,7 @@ await section('J a late refusal restores the OFF chip only to its still-open ori
 /* ───── 3절: 코치 단추(dock.tsx open) — 누른 순간을 찍고, 기다린 뒤에도 같은 누름 · 계정 · 화면 · 탭일 때만 연다 ───── */
 const DOCK = slice('native/src/coach/dock.tsx', '  const open = async () => {', '  const press = (x:', 'open');
 type Live = { owner: string | null; route: string | null; tab: string | null; shown: string; alive: boolean };
-function dock(opts: { owner?: string | null; route?: string; tab?: string; mine?: { active: boolean } | null; canOpen?: boolean; deferred?: boolean; locale?: 'ko' | 'en' | 'ja' }) {
+function dock(opts: { owner?: string | null; route?: string; tab?: string; mine?: { active: boolean } | null; canOpen?: boolean; deferred?: boolean; locale?: 'ko' | 'en' | 'ja'; interactive?: boolean }) {
   const owner = opts.owner === undefined ? 'owner-a' : opts.owner;
   const route = opts.route ?? 'calendar-a';
   const tab = opts.tab ?? '/today';
@@ -308,6 +316,8 @@ function dock(opts: { owner?: string | null; route?: string; tab?: string; mine?
     topKey: route,
     shell: { active: tab, openCoachTab: () => nav.push('coach-tab') },
     shown: 'circle',
+    /* 가려진 화면의 동그라미는 눌리지 않는다(native/src/coach/dock.tsx dockAcceptsInput) */
+    interactive: opts.interactive ?? true,
     lastOpen: { current: 0 },
     activation: { current: 0 },
     dockNow: live,
@@ -414,6 +424,9 @@ await section('F dock activation is snapshotted at tap and invalidated when it n
 
   reset();
   S.putCoachAttach('calendar-a', 'id', null, cal('2026-12-11'));
+  d = dock({ mine: { active: true }, interactive: false });
+  await d.open();
+  check(d.nav.length === 0 && S.peekCoachAttach('owner-a') === null, 'F: a covered circle opens nothing and stages nothing');
   d = dock({ mine: { active: true } });
   await d.open();
   check(d.nav.join() === '/coach-chat' && (S.peekCoachAttach('owner-a') as { date?: string } | null)?.date === '2026-12-11', 'F: positive — status known, the tapped item is staged for the same owner and chat opens');
@@ -467,7 +480,8 @@ await section('N armcare chips only for safe routine names (never the pain routi
   check(M.workAttachOf('armcare', '보통 루틴', 'planned', [])?.kind === 'armcare', 'N control: a safe routine name still makes a chip');
   check(M.workAttachOf('workout', '통증 없는 하체 날', 'planned', [])?.kind === 'workout', 'N control: workout chips are unaffected');
   const src = readFileSync('native/src/app/training-armcare.tsx', 'utf8');
-  check(/!custom\.pain && custom\.decision\.kind !== 'pain' && custom\.routine\.kind !== 'pain'/.test(src), 'N: the armcare screen does not offer a chip on a pain day');
+  /* 2026-12-15 암케어 단계 선택 뒤: 통증 날은 custom.pain 하나로 막고, 고른 루틴이 지금 판정과 같을 때만 붙인다 */
+  check(/useCoachAttach\(\s*custom\.kind === 'routine' && custom\.routine && custom\.routine\.kind === custom\.decision\.kind && !custom\.off && !custom\.pain\s*\?/.test(src), 'N: the armcare screen does not offer a chip on a pain day');
 });
 
 await section('O a known legacy server (no attach feature) keeps the draft and explains instead of spending a turn', async () => {

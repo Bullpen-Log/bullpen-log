@@ -749,7 +749,7 @@ await section('4c compare note + home/armcare/3D adapters', async () => {
   const fs = await import('node:fs');
   const files = { home: 'native/src/home/tab.tsx', armcare: 'native/src/app/training-armcare.tsx', lab: 'native/src/app/lab/[id].tsx' };
   check(/useCoachAttach\(homeAttachOf\(today/.test(fs.readFileSync(files.home, 'utf8')), '4c: Home publishes date + check-in flag');
-  check(/workAttachOf\('armcare'/.test(fs.readFileSync(files.armcare, 'utf8')) && /custom\.kind === 'routine' && custom\.routine && !custom\.off/.test(fs.readFileSync(files.armcare, 'utf8')), '4c: Armcare publishes only a built routine (no pain/rehab/rest)');
+  check(/workAttachOf\('armcare'/.test(fs.readFileSync(files.armcare, 'utf8')) && /custom\.kind === 'routine' && custom\.routine && custom\.routine\.kind === custom\.decision\.kind && !custom\.off && !custom\.pain/.test(fs.readFileSync(files.armcare, 'utf8')), '4c: Armcare publishes only a built routine (no pain/rehab/rest)');
   check(/reportAttachOf\(data\.id, data\.shown/.test(fs.readFileSync(files.lab, 'utf8')), '4c: 3D result publishes the exact report + shown analysis');
 });
 
