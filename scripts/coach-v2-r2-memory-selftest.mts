@@ -185,7 +185,15 @@ await S('a saved memory, and the memory feature switched off on the server', 'AI
   process.env.COACH_MEMORY = 'on';
   await raw.analysisConsent.create({ data: { userId: u, purpose: 'coachAi', version: `${COACH_AI_CONSENT_V}/ko`, source: 'test' } });
   const v = await M.loadCoachMemory();
-  return { ok: r.ok && gone === 0 && ['on,add,clear,off', 'on,add,off,clear'].includes(await ops(u)) /* 같은 천분의 일 초면 차례가 바뀌어 보일 수 있다 */ && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
+  return { ok: r.ok && gone === 0 && (await ops(u)) === 'on,add,clear,off' && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
+}, { family: 'PRIV' });
+await S('the last “on” was written in the same millisecond, or by a server whose clock was ahead', '기억 끄기', 'off is the last event and memory stays off', async () => {
+  const u = await seed();
+  await raw.$executeRaw`UPDATE "CoachMemoryEvent" SET "at" = "at" + interval '5 seconds' WHERE "userId" = ${u}`;
+  const seen: boolean[] = [];
+  for (const on of [false, true, false, true, false]) { const r = await M.setCoachMemoryOn(on); seen.push(r.ok && r.view.on === on); }
+  const at = (await raw.$queryRaw<{ at: Date }[]>`SELECT "at" FROM "CoachMemoryEvent" WHERE "userId" = ${u} ORDER BY "at"`).map((x) => x.at.getTime());
+  return { ok: seen.every(Boolean) && at.every((x, i) => !i || x > at[i - 1]) && (await ops(u)) === 'on,off,on,off,on,off', actual: { seen, ops: await ops(u) } };
 }, { family: 'PRIV' });
 await S('a save card waits while AI is turned off', '저장 탭', 'nothing is written', async () => {
   const u = await seed();
