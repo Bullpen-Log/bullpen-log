@@ -481,6 +481,7 @@ function MechanicsBrowse({
                 name={section}
                 label={isFocus ? focusPointLabel(section) : undefined}
                 count={items.length}
+                defaultOpen={items.length > 0}
                 isAdmin={isAdmin}
                 form={
                   <GuideForm
@@ -504,7 +505,7 @@ function MechanicsBrowse({
         </div>
       )}
       {isAdmin && held.length > 0 && (
-        <CategorySection name="보류" count={held.length} isAdmin={false} form={null}>
+        <CategorySection name="보류" count={held.length} defaultOpen isAdmin={false} form={null}>
           <GuideGrid items={held} isAdmin={isAdmin} />
         </CategorySection>
       )}

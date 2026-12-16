@@ -55,6 +55,7 @@ export function LibraryGroups<T>({
           name={name}
           label={name === UNCLASSIFIED ? missingLabel : grouping.labelFor?.(name) ?? name}
           count={group.length}
+          defaultOpen
           isAdmin={false}
           form={null}
         >

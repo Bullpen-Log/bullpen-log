@@ -758,6 +758,7 @@ function TrainingBrowse({
                   key={category.name}
                   name={category.name}
                   count={new Set([...inFolder].filter((id) => byId.has(id))).size + loose.length}
+                  defaultOpen
                   isAdmin={isAdmin}
                   form={<ExerciseForm category={category.name} />}
                 >
@@ -780,6 +781,7 @@ function TrainingBrowse({
                 key={category.name}
                 name={category.name}
                 count={items.length}
+                defaultOpen={items.length > 0}
                 isAdmin={isAdmin}
                 form={<ExerciseForm category={category.name} />}
               >
