@@ -1,4 +1,5 @@
 import 'server-only';
+import { isHeldDrill } from '@/lib/mechanics/hold';
 import { unstable_cache, updateTag } from 'next/cache';
 import type { ExerciseVideo, MechanicsGuide } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -230,7 +231,7 @@ export const allGuides = unstable_cache(
 
 /** 숨기지 않은 드릴만 — 투구 드릴 영상 화면이 보는 목록('나중에 촬영' 칸도 보인다) */
 export async function visibleGuides(): Promise<CachedGuide[]> {
-  return (await allGuides()).filter((g) => g.hiddenAt == null);
+  return (await allGuides()).filter((g) => g.hiddenAt == null && !isHeldDrill(g.id));
 }
 
 /** 트레이닝이 고를 수 있는 드릴 — 숨긴 것과 '나중에 촬영'(영상 전)을 뺀다. 운동의 visibleExercises 와 같은 규칙 */

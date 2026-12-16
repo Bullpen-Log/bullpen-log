@@ -14,7 +14,7 @@ export default async function MechanicsPage({ searchParams }: { searchParams: Pr
   /* ?web=1 — 앱 관리자가 '편집'으로 웹 화면을 연다(운동 · 드릴 고치기는 웹에만 있다, 2026-10-20 대조 검토) */
   if (query.web !== '1' && expoLevel((await headers()).get('user-agent')) >= 7) return <OpenNative path={typeof query.drill === 'string' ? `/library/drill/${encodeURIComponent(query.drill)}` : '/library/mechanics'} cover={false} />;
   /* 목록 · 별 — 앱(app-library.ts)과 같은 함수(lib/library-load.ts). 숨긴 드릴은 뺀다 */
-  const items = await loadDrillLibrary(user.id);
+  const items = await loadDrillLibrary(user.id, user.role === 'ADMIN');
   const reviewSelection = query.review === undefined ? undefined : await freshGuideReview(items, query.review);
 
   /*

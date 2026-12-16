@@ -1,7 +1,8 @@
 import 'server-only';
+import { isHeldDrill } from '@/lib/mechanics/hold';
 import { prisma } from '@/lib/prisma';
 import { OLD_OWN_VIDEOS } from '@/lib/shoot/plan';
-import { allExercises, visibleGuides } from '@/lib/library-cache';
+import { allExercises, visibleGuides, allGuides } from '@/lib/library-cache';
 import { favoriteDrillIds, favoriteExerciseIds } from '@/lib/favorites';
 import { exercisePrefs } from '@/lib/exercise-prefs';
 import { exerciseNotes } from '@/lib/exercise-notes';
@@ -134,15 +135,16 @@ export async function loadExerciseLibrary(
   };
 }
 
-export async function loadDrillLibrary(userId: string): Promise<GuideItem[]> {
+export async function loadDrillLibrary(userId: string, includeHeld = false): Promise<GuideItem[]> {
   const [guides, favoriteIds] = await Promise.all([
     /* 숨긴 드릴은 뺀다 */
-    visibleGuides(),
+    includeHeld ? allGuides().then((rows) => rows.filter((g) => g.hiddenAt == null)) : visibleGuides(),
     favoriteDrillIds(userId),
   ]);
   const thumbUrls = await createPlaybackUrls(guides.map((g) => g.thumbPath).filter((p): p is string => !!p));
   return guides.map((g) => ({
     id: g.id,
+    held: isHeldDrill(g.id),
     title: g.title,
     category: g.category,
     description: g.description,

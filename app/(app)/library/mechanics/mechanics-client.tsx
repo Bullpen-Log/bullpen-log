@@ -25,6 +25,7 @@ import { GuideForm, type GuideDraft } from './guide-form';
 
 export type GuideItem = {
   id: string;
+  held?: boolean;
   title: string;
   category: string;
   description: string;
@@ -68,10 +69,11 @@ const NO_FOCUS = '요소 미정';
  * 드릴의 종류(스로잉 · 메디신볼 · 무브먼트 · 근력 · 안정)는 칸이 아니라 필터의 '종류'와 펼친 카드에서 본다.
  */
 function sectionOf(g: GuideItem): string {
+  if (g.held) return '보류';
   if (g.category === LATER_CATEGORY || g.category === STRENGTH_CATEGORY) return g.category;
   return g.focusPoints[0] ?? NO_FOCUS;
 }
-const SECTIONS = [...FOCUS_POINTS, STRENGTH_CATEGORY, NO_FOCUS, LATER_CATEGORY];
+const SECTIONS = [...FOCUS_POINTS, STRENGTH_CATEGORY, NO_FOCUS, LATER_CATEGORY, '보류'];
 
 function GuideDescription({ text }: { text: string }) {
   if (!/^■\s/m.test(text)) {
@@ -331,12 +333,13 @@ function MechanicsBrowse({
   const [filter, setFilter] = useState<FilterState>({});
   /** 별을 달아 둔 것만 볼지. 조건 필터와 따로 둔다 — 성격이 다른 거르기다. */
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const favoriteCount = guides.filter((g) => g.favorite).length;
+  const favoriteCount = guides.filter((g) => g.favorite && !g.held).length;
   const filtering = Object.values(filter).some((v) => v.length > 0) || onlyFavorites;
 
   const matched = useMemo(() => {
     const hits = guides.filter(
       (g) =>
+        !g.held &&
         (!onlyFavorites || g.favorite) &&
         matchesFilter(filter, {
           focusPoints: g.focusPoints,
@@ -439,7 +442,7 @@ function MechanicsBrowse({
           {SECTIONS.map((section) => {
             const items = bySection[section] ?? [];
             /* '나중에 촬영' · '요소 미정'은 든 드릴이 있을 때만 — 빈 칸에 '첫 드릴을 등록해보세요'를 띄울 자리가 아니다 */
-            if ((section === LATER_CATEGORY || section === NO_FOCUS) && items.length === 0) return null;
+            if ((section === LATER_CATEGORY || section === NO_FOCUS || section === '보류') && items.length === 0) return null;
             const isFocus = (FOCUS_POINTS as readonly string[]).includes(section);
 
             return (
@@ -448,7 +451,7 @@ function MechanicsBrowse({
                 name={section}
                 label={isFocus ? focusPointLabel(section) : undefined}
                 count={items.length}
-                isAdmin={isAdmin}
+                isAdmin={isAdmin && section !== '보류'}
                 form={
                   <GuideForm
                     category={isFocus ? '' : section}
