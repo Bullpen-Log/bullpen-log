@@ -8,6 +8,7 @@ import { checkPitchPatch, loadPitchRows, measuredOf, type PitchBefore, type Pitc
 import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, type Evidence, type ShownChoice, type TurnRef } from '@/lib/coach/card';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { undoEventPreview } from '@/lib/coach/calendar-ops';
+import { isRestSession } from '@/lib/session-type';
 import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
 import type { TotalsClaim } from '@/lib/coach/fact-guard';
 import { backIntentOf, openIntentOf } from '@/lib/coach/intent';
@@ -125,11 +126,15 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
     const rows = await loadPitchRows(prisma, s.user.id, { date: { gte: dbDate(from), lte: dbDate(asked.to) } });
     const now = totalsOf(rows, asked, floor, type);
     const lines = ['투구 합계(앱이 센 값):', ...totalsFacts(now)];
-    s.turn.totals = { now, before: null, compare: null };
+    const used = rows.filter((r) => !isRestSession(r.type) && (!type || r.type === type)).sort((a, b) => a.date.localeCompare(b.date));
+    /* 날별 내역 — 많지 않을 때만. 답에 나온 날별 수는 이 줄과 맞춰 본다(fact-guard.ts) */
+    const each = used.filter((r) => r.date >= now.read.from);
+    if (each.length > 1 && each.length <= 14) lines.push(`- 기록마다: ${each.map((r) => `${r.date} ${r.type} ${r.count}구`).join(', ')}`);
+    s.turn.totals = { now, before: null, compare: null, rows: used };
     if (input.compare) {
       const before = totalsOf(rows, prior, floor, type);
       const c = compareTotals(now, before);
-      s.turn.totals = { now, before, compare: c };
+      s.turn.totals = { now, before, compare: c, rows: used };
       lines.push(
         `- 앞 기간 ${prior.from} ~ ${prior.to}: ${before.sessions ? `${before.pitches}구` : '기록 없음'}`,
         c.comparable
