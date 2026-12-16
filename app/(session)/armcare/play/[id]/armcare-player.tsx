@@ -29,7 +29,6 @@ import { formatSeconds } from '@/lib/exercise-meta';
 import { REST_CLOCK_LIMIT_SECONDS } from '@/lib/workout/rest';
 import {
   DescriptionText,
-  MethodNote,
   useExerciseDescription,
   type ArmcareExerciseView,
 } from '@/app/(app)/training/armcare-media';
@@ -772,9 +771,7 @@ function SetDots({ total, done }: { total: number; done: number }) {
 }
 
 /**
- * 자세 설명 — 펼쳐야 받아 온다(글이 길어 처음부터 펼치지 않는다). 리바운드처럼 방식이
- * 붙은 운동이면 그 방식의 설명도 함께(MethodNote). 받는 법은 '자세·영상 보기'와 같다
- * (armcare-media.tsx 의 useExerciseDescription).
+ * 수행 방법 — 펼쳤을 때 운동 설명에서 동작 순서를 가져온다.
  */
 function HowTo({ exercise }: { exercise: ArmcareExerciseView }) {
   const desc = useExerciseDescription(exercise.id);
@@ -790,7 +787,6 @@ function HowTo({ exercise }: { exercise: ArmcareExerciseView }) {
       </summary>
       <div className="mt-2 space-y-3">
         <DescriptionText desc={desc} />
-        <MethodNote method={exercise.method} />
       </div>
     </details>
   );

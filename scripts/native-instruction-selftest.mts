@@ -32,3 +32,8 @@ assert.deepEqual(instructionMethod('■ 수행 방법\n1. 준비합니다.\n   2
   '준비합니다.', '   2초간 유지합니다.',
 ]);
 console.log('운동·드릴 설명: 순서, 수치, 주의사항, 제목 없는 글 보존 확인');
+
+assert.deepEqual(instructionMethod('■ 수행 방법\n1. 앞발을 디딥니다.\n세기: 50%\n왜 하나요?\n설명').map(({ text }) => text), ['앞발을 디딥니다.']);
+assert.deepEqual(instructionMethod('**어떤 운동인가요?**\n소개\n## 어떻게 하나요?\n1. 공을 던집니다.\n## 이 운동을 하는 이유\n이유'), [
+  { kind: 'step', marker: '1.', text: '공을 던집니다.' },
+]);

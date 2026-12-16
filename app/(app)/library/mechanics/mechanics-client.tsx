@@ -13,6 +13,7 @@ import { DRILL_EQUIPMENT, DRILL_STAGE_NAMES, FOCUS_POINTS, focusPointLabel } fro
 import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
 import { purposeRanks, videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
 import { drillBrowseEquipment, drillBrowseKind } from '@/lib/library-browse-classification';
+import { PerformMethod } from '@/components/perform-method';
 import { CategorySection } from '@/components/category-section';
 import { CategoryBadge } from '@/components/category-badge';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -96,30 +97,6 @@ function drillGroupings(guides: GuideItem[]): LibraryGrouping<GuideItem>[] {
     { key: 'equipment', label: '장비', values: drillBrowseEquipment, order: DRILL_BROWSE_EQUIPMENT },
     { key: 'source', label: '촬영 상태', values: (g) => [videoSourceName(g.source)], order: VIDEO_SOURCE_ORDER },
   ];
-}
-
-function GuideDescription({ text }: { text: string }) {
-  if (!/^■\s/m.test(text)) {
-    return <p className="whitespace-pre-wrap">{text}</p>;
-  }
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const content = lines.map((line, index) => {
-    if (!line.trim()) {
-      return <div key={index} aria-hidden="true" className="h-[1em]" />;
-    }
-    if (line.startsWith('■ ')) {
-      return <div key={index}>{line}</div>;
-    }
-    const content = line.trimStart();
-    const match = content.match(/^(\d+\.)\s+(.*)$/);
-    if (match) {
-      return <div key={index} className="flex"><span className="shrink-0 w-[1.5em]">{match[1]}</span><span className="min-w-0 whitespace-pre-wrap">{match[2]}</span></div>;
-    }
-    const priorBoundary = lines.slice(0, index).reverse().find((previous) => !previous.trim() || previous.startsWith('■ ') || /^\s*\d+\.\s/.test(previous));
-    const numbered = !!priorBoundary && /^\s*\d+\.\s/.test(priorBoundary);
-    return <div key={index} className="whitespace-pre-wrap" style={{ paddingLeft: numbered ? '1.5em' : '1.25em' }}>{content}</div>;
-  });
-  return <div>{content}</div>;
 }
 
 /** 펼쳤을 때 보이는 전체 내용 */
@@ -258,13 +235,13 @@ function GuideDetail({
           <CategoryBadge name={item.category} />
           <DrillBadges
             focusPoints={item.focusPoints}
-            equipment={item.equipment}
+            equipment={drillBrowseEquipment(item)}
             stage={item.stage}
           />
         </div>
 
         <div className="mt-4 flex-1 text-sm leading-relaxed text-muted">
-          <GuideDescription text={reference.text} />
+          <PerformMethod text={reference.text} />
         </div>
 
         {isAdmin && !item.thumbUrl && item.videoPath && (

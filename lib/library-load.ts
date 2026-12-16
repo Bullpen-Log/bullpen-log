@@ -106,6 +106,7 @@ export async function loadExerciseLibrary(
       title: ex.title,
       category: ex.category,
       bodyParts: ex.bodyParts,
+      movementPattern: ex.movementPattern ?? null,
       intensity: ex.intensity,
       difficulty: ex.difficulty,
       equipment: ex.equipment,

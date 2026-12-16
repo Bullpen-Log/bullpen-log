@@ -14,6 +14,7 @@ import { CategoryBadge } from '@/components/category-badge';
 import { FavoriteButton } from '@/components/favorite-button';
 import { SWIPE_ACTION, SwipeRow } from '@/components/swipe-row';
 import { toggleExerciseFavorite } from '@/app/actions/favorite';
+import { PerformMethod } from '@/components/perform-method';
 import { LibraryVideo } from '@/components/library-video';
 import { CheckRow } from './check-row';
 
@@ -294,11 +295,7 @@ function RowFooter({ ex }: { ex: TodayExercise }) {
             thumbUrl={ex.thumbUrl}
             aspectRatio={ex.aspectRatio}
           />
-          {ex.description && (
-            <p className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-ink/85">
-              {ex.description}
-            </p>
-          )}
+          {ex.description && <PerformMethod text={ex.description} referenceLink />}
         </div>
       )}
     </div>
