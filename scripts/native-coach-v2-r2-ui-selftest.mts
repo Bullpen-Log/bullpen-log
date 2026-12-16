@@ -67,6 +67,11 @@ await scenario({ id: 'UI-713', family: 'UI', fixture: 'the keyboard closes while
     && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),
   actual: 'rule only — the scroll itself was checked on the simulator',
 }));
+await scenario({ id: 'UI-715', family: 'UI', fixture: 'the app itself moved the chat to the last answer (iOS still reports “scroll ended”)', locale: 'ko', trigger: 'the keyboard opens twice', expected: 'the chat still follows the end; only a finger can stop it', writes: 0 }, () => {
+  const chat = src('native/src/app/coach-chat.tsx');
+  const end = /onMomentumScrollEnd=\{(.+)\}>?\s*$/m.exec(chat)?.[1] ?? '';
+  return { ok: /userScroll\.current/.test(end) && /onUserScrollEnd\(\)/.test(end), actual: end };
+});
 await scenario({ id: 'UI-714', family: 'UI', fixture: 'the largest accessibility text in landscape with the keyboard', locale: 'ko', trigger: 'start typing', expected: 'one whole line of the typed text fits in the box', writes: 0 }, () => {
   const cut = [1, 1.35, 1.79, 2.14, 2.64, 3.1].filter((fs) => {
     const ch = E.chatChrome({ areaH: 148, fontScale: fs, homePad: 0 });

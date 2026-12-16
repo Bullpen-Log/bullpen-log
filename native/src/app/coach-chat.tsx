@@ -1139,7 +1139,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 onScrollBeginDrag={() => { userScroll.current = true; dropPlace(); }}
                 onScrollEndDrag={onUserScrollEnd}
                 onMomentumScrollBegin={() => { userScroll.current = true; }}
-                onMomentumScrollEnd={onUserScrollEnd}
+                /* 앱이 굴린 것(scrollTo)도 iOS 는 '굴림 끝'을 보낸다 — 손으로 굴리던 때만 따라가기를 다시 정한다 */
+                onMomentumScrollEnd={() => { if (userScroll.current) onUserScrollEnd(); }}
                 onContentSizeChange={(_w, h) => {
                   onGrow(h);
                   const at = turned.current;
