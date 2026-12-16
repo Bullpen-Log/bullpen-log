@@ -41,7 +41,7 @@ export function MineBubble({ c, text, state, first = true, last = true, maxWidth
 export function CoachText({ c, text, by }: { c: Palette; text: string; by?: string | null }) {
   const paragraphs = readingParagraphs(text);
   return (
-    <View style={{ gap: 9 }}>
+    <View style={{ gap: DM.paraGap }}>
       {by ? <Text style={[TYPE.sub, { color: c.muted }]}>{by}</Text> : null}
       {paragraphs.map((p, i) => (
         <Text key={i} selectable lineBreakStrategyIOS="hangul-word" style={[st.body, { color: c.ink }]}>
@@ -90,7 +90,7 @@ const st = StyleSheet.create({
   body: { fontSize: DM.body, lineHeight: DM.line, fontWeight: '400' },
   mine: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-end' },
   sending: { marginRight: 6, marginBottom: 8 },
-  coach: { gap: 6 },
+  coach: { gap: DM.paraGap },
   failed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   small: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

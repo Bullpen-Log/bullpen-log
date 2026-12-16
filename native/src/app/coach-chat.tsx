@@ -34,7 +34,7 @@ import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } f
 import { CoachBubble, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { PhotoBackdrop, useChatWallpaper } from '~/coach/chat-wallpaper';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
-import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
+import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
@@ -1134,7 +1134,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                         }
                       }}>
                         <View pointerEvents="box-none" style={m.id === hilite ? [st.hilite, { backgroundColor: c.skyTint }] : null}>
-                          <Bubble photo={photo} maxWidth={bubbleWidth} m={m} c={c} coach={coachId} locale={locale} row={row} />
+                          <Bubble photo={photo} maxWidth={longReply(m.text) ? dmBubbleWidth(sheetW, true) : bubbleWidth} m={m} c={c} coach={coachId} locale={locale} row={row} />
                         </View>
                       </View>
                     </Fragment>

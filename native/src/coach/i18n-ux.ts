@@ -45,7 +45,7 @@ const ko = {
   peekReturn: '코치로 돌아가기',
   peekClose: '닫기',
   peekMissing: '요청한 기록을 찾지 못했습니다. 다른 기록은 열지 않았습니다.',
-  peekUnsure: '아직 불러오는 중입니다. 화면에서 직접 확인해 주세요.',
+  peekUnsure: '아직 불러오는 중입니다. 화면에서 직접 확인할 수 있습니다.',
   evidenceLabel: '근거',
   evidenceOpen: (label: string) => `${label} 열기`,
   localAnswer: 'AI 없이 찾은 기록입니다.',

@@ -28,23 +28,27 @@ export const DM = {
   avatarInset: 4,
   avatarGap: 12,
   body: 16,
-  line: 20,
-  padX: 12,
-  padY: 10,
+  line: 23,
+  /** 문단 사이 */
+  paraGap: 8,
+  padX: 13,
+  padY: 9,
   readMax: 660,
   /** 묶음 안 · 묶음 사이 */
-  innerGap: 2,
+  innerGap: 4,
   groupGap: 12,
   /** 말풍선 바깥 모서리 · 이어진 안쪽 모서리 */
   outerRadius: 20,
   innerRadius: 4,
 } as const;
 
-/** 얼굴 자리를 빼기 전의 같은 열을 기준으로 양쪽 말풍선의 폭을 제한한다. */
-export function dmBubbleWidth(sheet: number) {
+/** 긴 분석 답 — 좁은 말풍선에 길게 늘어지지 않게 조금 더 넓게 쓴다 */
+export const longReply = (text: string): boolean => text.length > 180 || text.split(/\n\s*\n/).filter((p) => p.trim()).length >= 3;
+/** 얼굴 자리를 빼기 전의 같은 열을 기준으로 양쪽 말풍선의 폭을 제한한다 — 보통 80%, 긴 답 90%. */
+export function dmBubbleWidth(sheet: number, long = false) {
   if (sheet <= 0) return undefined;
   const column = Math.min(DM.readMax, sheet - DM.gutter * 2);
-  return Math.max(0, Math.min(Math.round(column * 0.74), column - DM.avatarInset - DM.inlineAvatar - DM.avatarGap));
+  return Math.max(0, Math.min(Math.round(column * (long ? 0.9 : 0.8)), column - DM.avatarInset - DM.inlineAvatar - DM.avatarGap));
 }
 
 export const pillRadius = (h: number): number => Math.min(DM.pillRadiusMax, h / 2);

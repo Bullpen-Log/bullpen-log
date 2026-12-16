@@ -59,11 +59,11 @@ const REVISE_JA = /^(?:いや|いえ|違う|ちがう|待って|やっぱ)|\d+\s
  * 바꾸기를 거두는 말(COACH-V2-5000-R1 3번) — 바꾸는 낱말에 '하지 마 · 안 할 거야 · 보류해 · 하려는 게 아니야'가 붙었거나, 거두는 말로 끝난다.
  * '빼지 말고 세트만 줄여줘'(다른 부탁으로 끝남) · '경기 취소됐어'(사실을 말함)는 아니다.
  */
-const CHANGE = '(?:수정|변경|고치|고쳐|바꾸|바꿔|저장|적용|반영|기록|등록|추가|넣|삭제|지우|교체|조정|이동|옮기|복사|정리|설정|종료|건너뛰|줄이|늘리|되돌리)';
+const CHANGE = '(?:수정|변경|고치|고쳐|바꾸|바꿔|저장|적용|반영|기록|등록|추가|넣|삭제|지우|교체|조정|이동|옮기|복사|정리|설정|종료|건너뛰|줄이|늘리|되돌리|초기화|비우)';
 const WITHDRAW_KO = new RegExp(
-  `${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*(?:하지|지)\\s*(?:는|도)?\\s*(?:마|말아|않(?:을|아도))(?!고)|${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*안\\s*(?:할|해도|하)|${CHANGE}[가-힣]{0,4}\\s*(?:건|거|것|은|는|을)?\\s*(?:보류|미뤄|나중에\\s*(?:할|하))|${CHANGE}기?(?:하|려)[가-힣]*\\s*(?:게|것이|건)\\s*아니|안\\s*(?:고칠|바꿀)|그대로\\s*(?:둬|두자|둘게|놔둬|해\\s*둬)|그만둘`
+  `${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*(?:하지|지)\\s*(?:는|도)?\\s*(?:마|말아|않(?:을|아도))(?!고)|${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*안\\s*(?:할|해도|하)|${CHANGE}[가-힣]{0,4}\\s*(?:건|거|것|은|는|을)?\\s*(?:보류|미뤄|나중에\\s*(?:할|하))|${CHANGE}기?(?:하|려)[가-힣]*\\s*(?:게|것이|건)\\s*아니|안\\s*(?:고칠|바꿀)|그대로\\s*(?:둬|두자|둘게|놔둬|해\\s*둬)`
 );
-const WITHDRAW_EN = /\b(?:don't|do not|dont|no need to)\s+(?:actually\s+)?(?:edit|change|save|apply|update|add|delete|remove|move|fix|log|record)\b|\bleave (?:it|that|them)(?: as (?:it is|is|they are)| alone)?\b|\bkeep it as (?:it )?is\b|\b(?:hold off|put (?:it|that) on hold)\b|^(?:never ?mind|cancel)\b|\bcancel (?:it|that)\b/i;
+const WITHDRAW_EN = /\b(?:don't|do not|dont|no need to)\s+(?:actually\s+)?(?:edit|change|save|apply|update|add|delete|remove|move|fix|log|record)\b|\bleave (?:it|that|them)(?: as (?:it is|is|they are)| alone)?\b|\bkeep it as (?:it )?is\b|\b(?:hold off|put (?:it|that) on hold)\b|^never ?mind\b|^cancel\s*(?:it|that)?\s*(?:please)?[.!]*$/i;
 const WITHDRAW_JA = /(?:直さ|変え|変更し|修正し|保存し|追加し|削除し|登録し)ないで|(?:変更|修正|保存)は(?:やめ|しなくて)|そのままで(?:いい|お願い|大丈夫)|保留/;
 /** 바꾸지 말라고 거둔 말인가 — 쓰기 카드를 막고(write-hold.ts) 기다리던 제안도 끝낸다 */
 export const withdrawsOf = (said: string): boolean => {
