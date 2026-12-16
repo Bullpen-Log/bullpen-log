@@ -303,6 +303,7 @@ const NAV: [string, Lo, string, boolean, boolean][] = [
   ['NAV-342', 'en', 'Open shoulder early, fix?', false, false],
   ['NAV-343', 'en', 'I want to go back to throwing', false, false],
   ['NAV-344', 'en', 'Go back to the last screen', false, true],
+  ['NAV-345', 'ko', '하체 운동 상세 열어줘', true, false], ['NAV-346', 'ko', '어깨 운동 열어줘', true, false], ['NAV-347', 'ko', '어깨가 너무 빨리 열려. 영상 열어줘', true, false],
   ['NAV-319', 'ko', '이전 화면으로 가는 방법 알려줘', false, false],
 ];
 for (const [id, locale, said, go, back] of NAV)

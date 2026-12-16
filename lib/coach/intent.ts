@@ -21,14 +21,15 @@ const ABOUT_WORDS = /(?:줘|주세요|달라|가자)\s*(?:라는|라고|란|이�
 const TAKE_BACK =
   /(?:^|[,.!?。、…]\s*)(?:(?:아니(?:야|다)?|아냐|아|음|됐어|그냥|이제|oh|ah|hmm|no|nah|actually|on second thought|いや|いえ|うーん)[\s,、.…]*)*(?:아니(?:야|다)|아냐|됐어요?|됐고|필요\s*없어요?|취소(?:해\s*(?:줘|주세요)?|할게요?|하자|야)?|그\s*(?:카드|제안|수정|거)(?:는|은)?\s*취소(?:해\s*(?:줘|주세요)?|할게)?|그만(?:둬|둘게|해)?|관둬|관두자|말자|하지\s*(?:마(?:세요)?|말자)|안\s*(?:할래요?|할게요?|해도?\s*돼요?|해요?)|(?:그대로\s*|내버려\s*|그냥\s*)?(?:놔둬|놔두자|놔둘게|냅둬|둬|둘래)(?:요)?|never ?mind|cancel(?: (?:that|it))?(?: please)?|forget (?:it|about it)|scratch that|stop|not now|no thanks|skip it|don't(?: (?:do|bother)(?: (?:that|it|with it))?)?|leave (?:it|that)(?: alone| as is| as it is)?|やっぱりい+(?:です|や|よ)?|やっぱり(?:やめ(?:て|ます|る|とく|ておく)?|そのまま(?:に|で)?(?:して|いい|お願い)?)|やめ(?:て|ます|る|とく|ておく)(?:ください)?|いいや|いりません|いらない|そのままに(?:して|しておいて)|キャンセル(?:して|します)?(?:ください)?)[\s.!。~]*$/i;
 const NO_MOVE = /(?:화면|탭|페이지)\s*(?:전환|이동|바꾸기)(?:은|는|을)?\s*(?:하지\s*(?:마|말)|말고|없이)|\b(?:don't|do not|without)\s+(?:leav(?:e|ing)|switch(?:ing)?|chang(?:e|ing)\s+(?:the\s+)?(?:screen|page))|画面(?:は|を)(?:変え|移動し|切り替え)ないで/i;
-/** 몸이 열린다 · 일찍 열린다 — 투구 동작 이야기이지 화면이 아니다 */
-const BODY_OPEN = /(?:어깨|골반|상체|하체|몸통|몸|가슴)(?:이|가|을|를|은|는)?[^.?!]{0,10}(?:열|오픈)|(?:일찍|빨리)\s*열|\bopen(?:ing)?\s+(?:up\s+)?(?:my\s+|the\s+)?(?:shoulders?|hips?|front side|trunk|early)|(?:肩|腰|体|骨盤|胸)(?:が|を|の)[^。？]{0,8}開/i;
+/** 몸이 열린다 · 일찍 연다 — 투구 동작 이야기이지 화면이 아니다. 그 말만 지우고 나머지로 본다('어깨가 빨리 열려. 영상 열어줘'는 여는 부탁이다) */
+const BODY_OPEN =
+  /(?:어깨|골반|상체|하체|몸통|몸|가슴)(?:이|가|을|를)\s*(?:(?:너무|좀|자꾸|계속|일찍|빨리|먼저|조금|덜|더)\s*)*열[가-힣]*(?:\s*(?:줘야|줘|주세요))?|\bopen(?:ing)?\s+(?:up\s+)?(?:my\s+|the\s+)?(?:shoulders?|hips?|front side|trunk)\b|(?:肩|腰|体|骨盤|胸)(?:が|を)[^。？]{0,6}開[ぁ-ん]*/gi;
 /** 저절로 움직이면 안 되는 말 */
-const standsStill = (t: string) => BODY_OPEN.test(t) || ABOUT_WORDS.test(t) || TAKE_BACK.test(t) || NO_MOVE.test(t);
+const standsStill = (t: string) => ABOUT_WORDS.test(t) || TAKE_BACK.test(t) || NO_MOVE.test(t);
 
 /** 화면 열기 — 'go' 열어 달라 · 'ask' 어떻게 여는지 · 'none' 아님(저절로 옮기지 않는다) */
 export function openIntentOf(said: string): 'go' | 'ask' | 'none' {
-  const t = n(said).replace(QUOTED, ' ');
+  const t = n(said).replace(QUOTED, ' ').replace(BODY_OPEN, ' ');
   if (NO_OPEN.test(t) || standsStill(t)) return 'none';
   if (HOW_OPEN.test(t)) return 'ask';
   return OPEN_KO.test(t) || OPEN_EN.test(t) || OPEN_JA.test(t) ? 'go' : 'none';
