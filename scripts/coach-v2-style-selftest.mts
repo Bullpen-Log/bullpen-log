@@ -39,4 +39,4 @@ for (const coach of ['ai', 'kang', 'park', 'choi'] as const)
 check(seen.ko.size === 2 && seen.ja.size === 2 && seen.en.size <= 2, `one sentence per language and register, whoever the coach is (${seen.ko.size}, ${seen.en.size}, ${seen.ja.size})`);
 check((await raw.pitchLog.count()) === n * 2, 'no record was written');
 await closeDb().catch(() => {});
-finish('isolated PGlite + mock provider — wording quality is not judged here');
+finish(`isolated ${H.realPg ? 'PostgreSQL' : 'PGlite'} + mock provider — wording quality is not judged here`);

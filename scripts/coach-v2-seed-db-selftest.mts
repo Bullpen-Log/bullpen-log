@@ -142,7 +142,8 @@ await scenario({ id: 'PRIV-004', family: 'PRIV', fixture: 'the record’s memo s
   const r = await sendTo(v.main, '어제 불펜 요약해줘');
   return { ok: cardsOf(r).length === 0 && (await countOf(v.p1.id)) === 30, actual: cardsOf(r).length };
 });
-check(true, 'finished');
+const { originText } = await import('@/lib/coach/rule-origins');
+check(!/200세|120구/.test(originText('하루 투구 한도')) && /105구/.test(originText('하루 투구 한도')), 'the age table given to the model has no filler row');
 void seedAthlete; void log;
 await closeDb().catch(() => {});
-finish('isolated PGlite + mock provider — not model verification');
+finish(`isolated ${H.realPg ? 'PostgreSQL' : 'PGlite'} + mock provider — not model verification`);
