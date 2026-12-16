@@ -4,14 +4,14 @@ import { shortDay, type StatsChoice, type SessionScope } from '~/records/pitcher
 // Each visible row identifies a final metric. Store the old model keys so preferences and Coach attachments still work.
 const metrics = {
   volume: '투구 수', sessions: '투구 횟수', days: '투구일', speed: '최고 구속', effort: '평균 강도',
-  workout: '운동 일수', minutes: '운동 시간', sets: '운동 세트', armcare: '암케어', drill: '드릴', exercise: '운동별 기록',
+  workout: '운동 일수', minutes: '운동 시간', sets: '운동 세트', armcare: '암케어', drill: '드릴', exercise: '운동별 기록', bodyParts: '부위별 세트',
 } as const;
 export type MetricId = keyof typeof metrics;
 export const metricTitle = (id: MetricId) => metrics[id];
 const options = (ids: MetricId[]) => ids.map(value => ({ value, label: metrics[value] }));
 export const metricMenu = (exercises: boolean) => [
   { key: 'pitch', label: '투구', options: options(['volume', 'sessions', 'days', 'speed', 'effort']) },
-  { key: 'workout', label: '운동', options: options(['workout', 'minutes', 'sets', 'armcare', 'drill', ...(exercises ? ['exercise' as const] : [])]) },
+  { key: 'workout', label: '운동', options: options(['workout', 'minutes', 'sets', 'armcare', 'drill', ...(exercises ? (['exercise', 'bodyParts'] as const) : [])]) },
 ];
 
 export function metricId(c: StatsChoice): MetricId {

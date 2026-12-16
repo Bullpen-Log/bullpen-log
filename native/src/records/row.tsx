@@ -56,8 +56,10 @@ export function TimelineRow({
   const row = rowOf(record);
   const time = timeText(record.at);
   const names = 'exerciseNames' in record ? record.exerciseNames ?? [] : [];
+  /* 펼치면 운동 목록이 바로 밑에 나오므로 이름 나열은 접는다(같은 이름이 두 번 보이지 않게) */
+  const listed = expanded && showWorkout;
   const sub = [record.kind === 'training' ? record.programLabel : null,
-    names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}` : '') : null,
+    !listed && names.length ? names.slice(0, 3).join(' · ') + (names.length > 3 ? ` 외 ${names.length - 3}` : '') : null,
   ].filter(Boolean).join(' · ');
   const label = [row.label, row.title, sub, row.metric, time].filter(Boolean).join(', ');
   // A single, independent value never divides up the title or its unit.
@@ -113,11 +115,19 @@ export function TimelineRow({
 
 function InlineRecordDetail({ record, actions, speed, showWorkout, revision, flat, c }: { record: RecordItem; actions: RecordAction[]; speed: SpeedUnit | null; showWorkout: boolean; revision: number; flat: boolean; c: Palette }) {
   const { facts, note, empty } = detailOf(record, speed);
+  /*
+   * 운동 목록을 펼치는 트레이닝 기록은 사실을 한 줄로 — '18세트 · 강도 7/10'. 완료 종목 수는 밑 목록과 같은 정보라 뺀다.
+   */
+  const summary = showWorkout && record.kind === 'training'
+    ? [record.setCount ? `${record.setCount}세트` : null, record.intensity != null ? `강도 ${record.intensity}/10` : null, record.status === 'partial' ? '자동 종료' : null]
+      .filter(Boolean).join(' · ')
+    : null;
   return (
     <View style={[styles.detail, flat && styles.flatDetail]}>
       {/* the header and the detail share one surface — a hairline, not a second box */}
       <View style={[styles.divider, { backgroundColor: c.line }]} />
-      {facts.map(({ label, value }) => (
+      {summary ? <Text style={[styles.summary, { color: c.ink }]}>{summary}</Text> : null}
+      {(summary != null ? [] : facts).map(({ label, value }) => (
         <View style={styles.fact} key={label}>
           <Text style={[styles.detailLabel, { color: c.muted }]}>{label}</Text>
           <Text style={[styles.detailValue, { color: c.ink }]}>{value}</Text>
@@ -163,6 +173,7 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, marginBottom: 4 },
   fact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 2 },
   detailLabel: { fontSize: 14, fontWeight: '600' },
+  summary: { fontSize: 15, fontVariant: ['tabular-nums'] },
   detailValue: { fontSize: 15, fontWeight: '700' },
   note: { gap: 3 },
   noteText: { fontSize: 16, lineHeight: 24 },

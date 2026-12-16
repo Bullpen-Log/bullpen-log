@@ -13,6 +13,8 @@ import { useCoachAttach } from '~/coach/attach-store';
 import { statsAttachOf } from '~/coach/attach-model';
 import { RECORDS_PATH } from '~/records/intent';
 import { StatsPicker } from './stats-picker';
+import { openExerciseDetail } from './exercise-sheet';
+import { BodyPartsCard } from './body-parts';
 import { StatsPlot } from './stats-chart';
 import { changeMetric, deltaText, metricId, metricMenu, metricTitle, scopeList, spanLabel, type MetricId } from './compare-view';
 import {
@@ -132,10 +134,15 @@ export function RecordsStats({
         comparing={comparing} onPick={(id) => onChoice(changeMetric(choice, id, true))} filtered={chartFiltered(choice)}
         exerciseSlot={choice.metric === 'exercise' && choice.exercise && (rank.length || previousRank)
           ? <ExercisePicker rank={rank} previous={previousRank?.title} data={exercise.data} choice={choice} onChoice={onChoice} c={c} /> : null} />
+      {choice.metric === 'bodyParts' ? (
+        <BodyPartsCard today={today} period={period} choice={choice} onChoice={onChoice} compare={compare} onCompare={onCompare}
+          exercise={exercise} priorExercise={priorExercise} onExerciseRetry={onExerciseRetry} exercisesAvailable={exercisesAvailable} c={c} />
+      ) : (
       <ChartCard key={from + to} rank={rank} items={items} priorItems={priorItems} priorError={priorError} onPriorRetry={onPriorRetry} today={today} period={period}
         choice={choice} onChoice={onChoice} compare={compare} onCompare={onCompare} onFocusComparison={onFocusComparison} onOpenDay={onOpenDay}
         exercise={exercise} priorExercise={priorExercise} onExerciseRetry={onExerciseRetry} exercisesAvailable={exercisesAvailable}
         units={units} c={c} />
+      )}
     </>
   );
 }
@@ -200,7 +207,10 @@ function OverviewCard({ overview: o, speed, onOpenWorkout, exerciseSlot, active,
 function ExercisePicker({ rank, data, previous, choice, onChoice, c }: { rank: ExerciseRank[]; previous?: string; data: ExerciseRange | null; choice: StatsChoice; onChoice: (next: StatsChoice) => void; c: Palette }) {
   if (previous && !rank.length) return <Text style={[TYPE.body, { color: c.ink }]}>{previous}</Text>;
   const name = previous ?? rank.find((r) => r.id === choice.exercise)?.title ?? data?.exercises.find(ex => ex.id === choice.exercise)?.title ?? '운동 선택';
+  const id = choice.exercise;
   return (
+    <View style={styles.pickRow}>
+    <View style={styles.pickMain}>
     <StatsPicker title="운동 선택" selected={choice.exercise} minWidth={240}
       options={rank.map((r) => ({ value: r.id, label: r.sets ? `${r.title} · ${r.sets}세트` : `${r.title} · 체크 ${r.checkDays}일` }))}
       onSelect={(id) => { if (id !== choice.exercise) onChoice({ ...choice, exercise: id, exerciseMode: firstMode(data, id) }); }} c={c}
@@ -212,6 +222,15 @@ function ExercisePicker({ rank, data, previous, choice, onChoice, c }: { rank: E
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
         </GlassPress>
       )} />
+    </View>
+    {/* 고른 운동의 상세(기록 탭 날짜 기록의 운동 이름과 같은 시트) */}
+    {id ? (
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`${name} 기록 보기`} onPress={() => openExerciseDetail({ id, title: name })} radius={14} style={styles.detailOpen}>
+        <Text maxFontSizeMultiplier={1.5} style={[TYPE.buttonCompact, { color: c.link }]}>기록</Text>
+        <Icon name="chevron-right" size={14} color={c.link} />
+      </GlassPress>
+    ) : null}
+    </View>
   );
 }
 
@@ -743,6 +762,9 @@ const styles = StyleSheet.create({
   pairCell: { flex: 1.15, gap: 2 },
   changeCell: { flex: 0.9, alignItems: 'flex-end' },
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pickMain: { flex: 1, minWidth: 0 },
+  detailOpen: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12 },
   latestText: { flex: 1 },
   cardHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   lift: { flexBasis: '100%', gap: 2, paddingTop: 2 },

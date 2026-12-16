@@ -134,7 +134,7 @@ export function RecordsTab({
   const [compareChoice, setCompare] = useState<Companion | null>(null);
   const compare = validCompare(choice, compareChoice);
   const [priorRetry, setPriorRetry] = useState(0);
-  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare === 'prior' && choice.metric !== 'exercise', readRevision + priorRetry);
+  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare === 'prior' && choice.metric !== 'exercise' && choice.metric !== 'bodyParts', readRevision + priorRetry);
   /*
    * 트레이닝 첫 설정 잠금(R2) — 최근 운동 줄은 지난 운동 상세를 열 수 있는 계정에만. 앱이 켤 때 이미 받는 계정 정보(loadMe, 계정마다 한 번)를 다시 쓴다.
    * 모르면(받는 중 · 실패 · 옛 서버) null — 줄을 감춘다. 출시 단계의 트레이닝 잠금(release)은 따로 본다(model.workoutDetailOpen)
@@ -153,7 +153,7 @@ export function RecordsTab({
   const detailOpen = workoutDetailOpen(release, trainingLock && trainingLock.epoch === sessionEpoch() ? trainingLock.locked : null);
   /* 운동별 기록 (slice C) — one bounded range read, only while that metric is open and the saved-workout detail is accessible */
   const [exerciseRetry, setExerciseRetry] = useState(0);
-  const exercisesOpen = view === 'stats' && choice.metric === 'exercise' && detailOpen;
+  const exercisesOpen = view === 'stats' && (choice.metric === 'exercise' || choice.metric === 'bodyParts') && detailOpen;
   const statsRange = recordsRange(period, today);
   const exercise = useExerciseRange(statsRange, exercisesOpen, readRevision + exerciseRetry);
   const priorExercise = useExerciseRange(priorRange(statsRange), exercisesOpen && compare === 'prior', readRevision + exerciseRetry);

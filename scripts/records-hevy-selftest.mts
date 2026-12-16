@@ -1,0 +1,185 @@
+/**
+ * 기록 탭 운동 상세 · 부위별 세트 시험(2026-12-17). DB 없이 순수 계산만.
+ *   node --import ./scripts/alias-register.mjs scripts/records-hevy-selftest.mts
+ */
+import assert from 'node:assert/strict';
+import { buildExerciseHistory, type HistorySetRow } from '@/lib/workout/history';
+import { resolveRecordingContract } from '@/lib/workout/load/contract';
+import { bodyPartScale, bodyPartSets, bodyPartShade } from '@/lib/records/body-part-sets';
+import { daySegs, detailMetrics, drawable, heroOf, recentWeeks, segsText, setCells, weekSeries, weekSlots } from '@/lib/records/exercise-detail';
+import type { ExerciseRange } from '@/lib/workout/exercise-range';
+
+let n = 0;
+const ok = (name: string, fn: () => void) => {
+  fn();
+  n += 1;
+  console.log(`✓ ${name}`);
+};
+
+const DB = resolveRecordingContract({ equipment: ['덤벨'] });
+const NONE = resolveRecordingContract({ equipment: ['맨몸'] });
+const row = (date: string, setNo: number, kg: number | null, reps: number | null, key = 'db'): HistorySetRow => ({
+  date, setNo, weightKg: kg, reps, holdSeconds: null, metricKg: kg, e1rmKg: kg, key: kg != null ? key : null,
+});
+/* 시안과 같은 자료 — 12월 4 · 8 · 11 · 15일 덤벨 벤치 프레스(한 손) */
+const bench = [
+  row('2026-12-04', 1, 27.5, 10), row('2026-12-04', 2, 27.5, 10), row('2026-12-04', 3, 27.5, 9),
+  row('2026-12-08', 1, 27.5, 10), row('2026-12-08', 2, 30, 8), row('2026-12-08', 3, 30, 7),
+  row('2026-12-11', 1, 30, 10), row('2026-12-11', 2, 30, 9), row('2026-12-11', 3, 30, 8),
+  row('2026-12-15', 1, 30, 10), row('2026-12-15', 2, 32.5, 8), row('2026-12-15', 3, 32.5, 7),
+];
+const h = buildExerciseHistory(bench, [], '2026-12-17', DB);
+
+ok('하루 총중량은 그날 세트의 무게 × 횟수 합(12월 11일 810 · 15일 787.5)', () => {
+  assert.equal(h.days.find((d) => d.date === '2026-12-11')?.volume, 810);
+  assert.equal(h.days.find((d) => d.date === '2026-12-15')?.volume, 787.5);
+  assert.equal(h.days.find((d) => d.date === '2026-12-08')?.volume, 725);
+});
+
+ok('최고 중량은 그 무게로 한 세트 중 횟수가 가장 많은 세트와 그날', () => {
+  assert.deepEqual(h.heaviestSet, { kg: 32.5, reps: 8, date: '2026-12-15' });
+  assert.equal(h.bestWeight?.kg, 32.5);
+});
+
+ok('최고 중량과 추정 1RM 최고 세트를 섞지 않는다(40×1 과 35×8)', () => {
+  const x = buildExerciseHistory([row('2026-11-01', 1, 40, 1), row('2026-11-02', 1, 35, 8)], [], '2026-12-17', DB);
+  assert.deepEqual(x.heaviestSet, { kg: 40, reps: 1, date: '2026-11-01' });
+  assert.equal(x.bestSet?.weightKg, 35);
+});
+
+ok('신기록 날 — 첫 날 · 같은 무게는 아니고, 더 무거우면 맞다', () => {
+  assert.deepEqual(h.recordDates, ['2026-12-08', '2026-12-15']);
+});
+
+ok('같은 무게에 횟수만 늘면 무게 운동은 신기록이 아니다', () => {
+  const x = buildExerciseHistory([row('2026-11-01', 1, 30, 8), row('2026-11-03', 1, 30, 12)], [], '2026-12-17', DB);
+  assert.deepEqual(x.recordDates, []);
+});
+
+ok('맨몸 운동은 한 세트 최다 횟수로 가른다', () => {
+  const pu = buildExerciseHistory(
+    [row('2026-12-05', 1, null, 21), row('2026-12-09', 1, null, 22), row('2026-12-12', 1, null, 25), row('2026-12-15', 1, null, 20)],
+    [], '2026-12-17', NONE,
+  );
+  assert.equal(pu.kind, 'reps');
+  assert.deepEqual(pu.recordDates, ['2026-12-09', '2026-12-12']);
+  assert.equal(heroOf(pu, 'kg')?.label, '한 세트 최다');
+  assert.equal(segsText(heroOf(pu, 'kg')!.segs), '25회');
+  assert.deepEqual(detailMetrics(pu), ['maxReps', 'reps', 'sets']);
+});
+
+ok('다른 기구(견줌 열쇠)끼리는 최고에 섞지 않는다', () => {
+  const x = buildExerciseHistory([row('2026-11-01', 1, 100, 5, 'a'), row('2026-11-05', 1, 20, 10, 'b')], [], '2026-12-17', DB);
+  assert.equal(x.heaviestSet?.kg, 20);
+});
+
+ok('최고 기록 한 줄 — 한 손 · 무게 × 횟수 · 그날, 1년으로 잘리면 표시', () => {
+  const hero = heroOf(h, 'kg')!;
+  assert.equal(hero.label, '최고 중량 · 한 손');
+  assert.equal(segsText(hero.segs), '32.5kg × 8회');
+  assert.equal(hero.date, '2026-12-15');
+  assert.equal(heroOf({ ...h, windowLimited: true }, 'kg')!.label, '최고 중량 · 한 손 · 최근 1년');
+});
+
+ok('lb 는 셈한 뒤 한 번만 바꾼다', () => {
+  assert.equal(segsText(heroOf(h, 'lb')!.segs), '71.7lb × 8회');
+});
+
+ok('이전 운동 한 줄 — 같은 무게는 한 번만, 바뀌면 다시', () => {
+  const d11 = h.days.find((d) => d.date === '2026-12-11')!;
+  const d08 = h.days.find((d) => d.date === '2026-12-08')!;
+  assert.equal(segsText(daySegs(d11, h.kind, 'kg')), '30kg × 10회 · 9회 · 8회');
+  assert.equal(segsText(daySegs(d08, h.kind, 'kg')), '27.5kg × 10회 · 30kg × 8회 · 7회');
+});
+
+ok('세트 줄 — 맨몸에 남은 kg · 0kg 은 쓰지 않는다', () => {
+  assert.equal(setCells({ weightKg: 0, reps: 10, holdSeconds: null }, 'weight', 'kg').kg, null);
+  assert.equal(setCells({ weightKg: 20, reps: 10, holdSeconds: null }, 'reps', 'kg').kg, null);
+  assert.equal(segsText(setCells({ weightKg: null, reps: null, holdSeconds: 65 }, 'hold', 'kg').amount), '1분 05초');
+});
+
+ok('주 칸은 일~토 · 12주, 안 한 주는 0 이 아니라 빈 칸', () => {
+  const r = recentWeeks('2026-12-17');
+  assert.equal(r.from, '2026-09-27');
+  const slots = weekSlots(r);
+  assert.equal(slots.length, 12);
+  assert.deepEqual(slots[11], { from: '2026-12-13', to: '2026-12-17' });
+  const s = weekSeries(h, 'top', '2026-12-17');
+  assert.equal(s.values[0], null);
+  assert.deepEqual(s.values.slice(9), [27.5, 30, 32.5]);
+  assert.equal(s.peakDates[10], '2026-12-08');
+  assert.ok(drawable(s));
+});
+
+ok('주 총중량은 그 주 하루 총중량의 합', () => {
+  const s = weekSeries(h, 'volume', '2026-12-17');
+  assert.equal(s.values[10], 725 + 810);
+  assert.equal(s.dayCounts[10], 2);
+});
+
+ok('기록이 한 번뿐이면 선 그래프를 그리지 않는다', () => {
+  const one = buildExerciseHistory([row('2026-12-15', 1, 30, 10)], [], '2026-12-17', DB);
+  assert.equal(drawable(weekSeries(one, 'top', '2026-12-17')), false);
+});
+
+ok('추정 1RM 은 기록 계약이 허용한 운동에서만 지표로 보인다', () => {
+  assert.equal(h.e1rmEligible, false);
+  assert.deepEqual(detailMetrics(h), ['top', 'volume', 'sets']);
+  const BAR = resolveRecordingContract({ equipment: ['바벨', '벤치'], exerciseId: 'cc1f99c3-c33b-495c-a0b0-02e1c0387121' });
+  const bar = buildExerciseHistory([row('2026-12-01', 1, 60, 5, 'bar'), row('2026-12-08', 1, 62.5, 5, 'bar')], [], '2026-12-17', BAR);
+  assert.equal(bar.e1rmEligible, true);
+  assert.deepEqual(detailMetrics(bar), ['top', 'e1rm', 'volume', 'sets']);
+});
+
+/* ---------------- 부위별 세트 ---------------- */
+const range = (sets: [string, string][], truncated = false): ExerciseRange => ({
+  from: '2026-12-11',
+  to: '2026-12-17',
+  exercises: [
+    { id: 'bench', title: '덤벨 벤치 프레스', category: '상체', perHand: true, perSide: false, inMinutes: false, groups: ['가슴', '삼두', '어깨'] },
+    { id: 'close', title: '클로즈그립 벤치 프레스', category: '상체', perHand: false, perSide: false, inMinutes: false, groups: ['삼두', '가슴', '어깨'] },
+    { id: 'squat', title: '고블렛 스쿼트', category: '하체', perHand: false, perSide: false, inMinutes: false, groups: ['앞허벅지', '햄스트링·둔근'] },
+    { id: 'mob', title: '90/90 힙 스위치', category: '모빌리티', perHand: false, perSide: false, inMinutes: false, groups: [] },
+  ],
+  sets: sets.map(([id, ex], i) => ({ id, date: '2026-12-15', exerciseId: ex, setNo: i + 1, reps: 10, holdSeconds: null, metricKg: null, key: null, displayKg: null, setup: null })),
+  checks: [{ date: '2026-12-16', exerciseId: 'squat' }],
+  truncated,
+});
+
+ok('세트 하나는 주동 부위에 1 — 보조는 따로, 전체는 고유 세트 수', () => {
+  const r = bodyPartSets(range([['a', 'bench'], ['b', 'bench'], ['c', 'close'], ['d', 'squat'], ['d', 'squat'], ['e', 'mob']]));
+  assert.equal(r.total, 5);
+  const chest = r.rows.find((x) => x.part === '가슴')!;
+  assert.equal(chest.sets, 2);
+  assert.equal(chest.assistSets, 1);
+  assert.deepEqual(chest.assist, [{ exerciseId: 'close', title: '클로즈그립 벤치 프레스', sets: 1 }]);
+  assert.equal(r.rows.find((x) => x.part === '삼두')?.sets, 1);
+  assert.equal(r.rows.find((x) => x.part === '앞허벅지')?.sets, 1);
+  assert.equal(r.unclassified.sets, 1);
+  assert.equal(r.rows.reduce((t, x) => t + x.sets, 0) + r.unclassified.sets, r.total);
+  assert.equal(r.rows[0].part, '가슴');
+});
+
+ok('완료 체크만 있는 날은 세트로 세지 않고, 0세트 부위는 따로', () => {
+  const r = bodyPartSets(range([]));
+  assert.equal(r.total, 0);
+  assert.equal(r.rows.length, 0);
+  assert.ok(r.zero.some((z) => z.part === '앞허벅지'));
+});
+
+ok('보조로만 쓴 부위는 0세트 목록에 보조 수와 함께', () => {
+  const r = bodyPartSets(range([['a', 'bench']]));
+  assert.deepEqual(r.zero.find((z) => z.part === '삼두'), { part: '삼두', assistSets: 1 });
+});
+
+ok('잘린 범위는 partial', () => {
+  assert.equal(bodyPartSets(range([['a', 'bench']], true)).partial, true);
+});
+
+ok('진하기 · 막대 눈금은 기간과 상관없이 같다', () => {
+  assert.deepEqual([0, 1, 3, 4, 7, 8, 12, 30].map(bodyPartShade), [0, 0.32, 0.32, 0.55, 0.55, 0.78, 1, 1]);
+  assert.equal(bodyPartScale(14, 12), 14);
+  assert.equal(bodyPartScale(3), 8);
+});
+
+console.log(`\n${n}개 통과`);

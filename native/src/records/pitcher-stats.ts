@@ -22,7 +22,7 @@ import {
 /* ---------------- choices ---------------- */
 
 export type PitchMetric = 'volume' | 'speed' | 'effort' | 'frequency';
-export type WorkoutMetric = 'workload' | 'exercise' | 'recovery';
+export type WorkoutMetric = 'workload' | 'exercise' | 'bodyParts' | 'recovery';
 export type StatsKey = PitchMetric | WorkoutMetric;
 export type StatsGroup = 'pitch' | 'workout';
 export type SessionScope = 'all' | 'game' | 'bullpen' | 'other';
@@ -59,10 +59,10 @@ export const METRIC_GROUPS: readonly { group: StatsGroup; label: string; items: 
     { value: 'volume', label: '투구량' }, { value: 'speed', label: '구속' }, { value: 'effort', label: '투구 강도' }, { value: 'frequency', label: '투구 빈도' },
   ] },
   { group: 'workout', label: '운동', items: [
-    { value: 'workload', label: '운동량' }, { value: 'exercise', label: '운동별 기록' }, { value: 'recovery', label: '암케어·드릴' },
+    { value: 'workload', label: '운동량' }, { value: 'exercise', label: '운동별 기록' }, { value: 'bodyParts', label: '부위별 세트' }, { value: 'recovery', label: '암케어·드릴' },
   ] },
 ];
-export const groupOf = (metric: StatsKey): StatsGroup => (metric === 'workload' || metric === 'exercise' || metric === 'recovery' ? 'workout' : 'pitch');
+export const groupOf = (metric: StatsKey): StatsGroup => (metric === 'workload' || metric === 'exercise' || metric === 'bodyParts' || metric === 'recovery' ? 'workout' : 'pitch');
 export const metricLabel = (metric: StatsKey) => METRIC_GROUPS.flatMap((g) => g.items).find((i) => i.value === metric)?.label ?? '투구량';
 
 export const SCOPE_LABEL: Record<SessionScope, string> = { all: '전체', game: '경기', bullpen: '불펜', other: '기타' };
@@ -610,6 +610,9 @@ function specOf(key: StatsKey | 'effortCompanion' | 'volumeCompanion', choice: S
         : choice.workload === 'minutes'
           ? { label: '운동 시간', unit: '분', mark: 'bar', format: (v) => durationText(v * 60), totalWord: '합계' }
           : { label: '운동 세트', unit: '세트', mark: 'bar', format: (v) => `${num(v)}세트`, totalWord: '합계' };
+    /* 부위별 세트는 그래프 대신 body-parts.tsx 의 목록으로 그린다 — 여기는 혹시 불릴 때 운동 세트와 같은 꼴만 낸다 */
+    case 'bodyParts':
+      return { label: '운동 세트', unit: '세트', mark: 'bar', format: (v) => `${num(v)}세트`, totalWord: '합계' };
     case 'recovery':
       return { label: choice.recovery === 'armcare' ? '암케어 실시일' : '드릴 실시일', unit: '일', mark: strip ? 'strip' : 'bar', format: (v) => `${num(v)}일`, totalWord: '합계' };
     case 'exercise': {
@@ -728,7 +731,7 @@ export function presentSources(items: readonly RecordItem[], range: RecordsRange
 
 const emptyText: Record<StatsKey, string> = {
   volume: '투구 기록 없음', speed: '구속 기록 없음', effort: '강도 기록 없음', frequency: '투구 기록 없음',
-  workload: '운동 기록 없음', exercise: '세트 기록 없음', recovery: '기록 없음',
+  workload: '운동 기록 없음', exercise: '세트 기록 없음', bodyParts: '운동 기록 없음', recovery: '기록 없음',
 };
 
 function fiveDayGroups(days: RecordsRange[]): RecordsRange[] {
@@ -787,6 +790,7 @@ function assembleStatsChart(input: StatsInput, pairRoutines: boolean): StatsChar
       case 'frequency': return frequencySeries(list, r, s, choice.frequency, choice.scope);
       case 'workload': return workloadSeries(list, r, s, choice.workload);
       case 'recovery': return recoverySeries(list, r, s, choice.recovery);
+      case 'bodyParts': return workloadSeries(list, r, s, 'sets');
       case 'exercise': return exerciseSeries(ex, choice.exercise ?? '', choice.exerciseMode, r, s, weightKey);
     }
   };

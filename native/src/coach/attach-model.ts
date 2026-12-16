@@ -9,7 +9,7 @@ import { uxCopy } from '~/coach/i18n-ux';
 
 /** 기록 탭 통계의 고른 값(records/pitcher-stats.ts StatsChoice 중 필요한 칸) → 통계 자료 */
 export type StatsPick = {
-  metric: 'volume' | 'speed' | 'effort' | 'frequency' | 'workload' | 'exercise' | 'recovery';
+  metric: 'volume' | 'speed' | 'effort' | 'frequency' | 'workload' | 'exercise' | 'bodyParts' | 'recovery';
   scope: 'all' | 'game' | 'bullpen' | 'other';
   band: string;
   frequency: 'sessions' | 'days';
@@ -31,6 +31,8 @@ export function statsAttachOf(p: StatsPick, range: { from: string; to: string })
       return { ...base, measure: 'workout', filter: p.workload === 'days' ? null : p.workload, unit: p.workload === 'days' ? 'day' : 'session' };
     case 'exercise':
       return { ...base, measure: 'workout', filter: 'exercise', unit: 'session' };
+    case 'bodyParts':
+      return { ...base, measure: 'workout', filter: 'sets', unit: 'session' };
     case 'recovery':
       return p.recovery === 'armcare' ? { ...base, measure: 'armcare', filter: null, unit: 'day' } : { ...base, measure: 'workout', filter: 'drill', unit: 'day' };
   }

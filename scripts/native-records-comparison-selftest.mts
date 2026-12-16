@@ -4,9 +4,9 @@ import { metricMenu, metricId, changeMetric, scopeList, deltaText, spanLabel } f
 
 const menu = metricMenu(true).flatMap(group => group.options);
 assert.deepEqual(menu.map(item => item.label), [
-  '투구 수', '투구 횟수', '투구일', '최고 구속', '평균 강도', '운동 일수', '운동 시간', '운동 세트', '암케어', '드릴', '운동별 기록',
+  '투구 수', '투구 횟수', '투구일', '최고 구속', '평균 강도', '운동 일수', '운동 시간', '운동 세트', '암케어', '드릴', '운동별 기록', '부위별 세트',
 ]);
-assert.ok(!metricMenu(false).flatMap(group => group.options).some(o => o.value === 'exercise'));
+assert.ok(!metricMenu(false).flatMap(group => group.options).some(o => o.value === 'exercise' || o.value === 'bodyParts'));
 for (const { value } of menu) {
   const next = changeMetric(DEFAULT_CHOICE, value);
   assert.equal(metricId(next), value);

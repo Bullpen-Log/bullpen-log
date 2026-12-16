@@ -54,7 +54,7 @@ export async function exerciseHistory(input: {
         })
       : null;
 
-  const [sets, logs, note] = await Promise.all([
+  const [sets, logs, note, olderSet, olderLog] = await Promise.all([
     prisma.userExerciseSet.findMany({
       where: {
         userId: user.id,
@@ -95,6 +95,9 @@ export async function exerciseHistory(input: {
       where: { userId_exerciseId: { userId: user.id, exerciseId } },
       select: { body: true },
     }),
+    /* 조회 기간 앞에도 기록이 있나 — 있으면 최고 기록은 '최근 1년', 신기록 날은 앞의 최고를 몰라 가리지 않는다(기록 탭 운동 상세) */
+    prisma.userExerciseSet.findFirst({ where: { userId: user.id, exerciseId, date: { lt: from } }, select: { id: true } }),
+    prisma.userExerciseLog.findFirst({ where: { userId: user.id, exerciseId, completed: true, date: { lt: from } }, select: { date: true } }),
   ]);
 
   /*
@@ -128,8 +131,10 @@ export async function exerciseHistory(input: {
     return { ...l, date: key, weightKg: v.displayKg, metricKg: v.metricKg, e1rmKg: v.e1rmKg, loadStatus: v.status, rawKg: v.rawKg, key: v.key };
   });
 
+  const history = buildExerciseHistory(gatedSets, gatedLogs, todayKey, contract);
+  const windowLimited = olderSet != null || olderLog != null;
   return {
-    history: buildExerciseHistory(gatedSets, gatedLogs, todayKey, contract),
+    history: { ...history, windowLimited, ...(windowLimited ? { recordDates: [] } : {}) },
     note: note?.body ?? null,
   };
 }

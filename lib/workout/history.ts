@@ -3,6 +3,7 @@ import { summarizeSets } from '@/lib/workout/summarize';
 import type { LoadMode, MassBasis, RecordingContract } from '@/lib/workout/load/contract';
 import type { SetLoadViewStatus } from '@/lib/workout/load/gate';
 import type { BandPart, MassPiece, SetupRef } from '@/lib/workout/load/recorded';
+import { newRecord, type PriorBest } from '@/lib/workout/bests';
 
 /**
  * 운동 하나의 지난 기록을 읽기 좋게 모은다 — 운동별 기록 화면
@@ -84,6 +85,10 @@ export type HistoryDay = DoneAmount & {
   approx: boolean;
   /** 그날 가장 좋았던 세트의 추정 1RM(kg). 무게 운동이 아니면 null */
   e1rm: number | null;
+  /**
+   * 기록 탭 운동 상세(2026-12-17) — 그날 가장 무거운 견줄 수 있는 무게(견줌 열쇠가 같은 줄만, kg). 관문을 지난 답에만 있다 — 옛 화면은 지나친다.
+   */
+  topKg?: number | null;
 };
 
 export type ExerciseHistory = {
@@ -116,6 +121,18 @@ export type ExerciseHistory = {
    * (otherSetupDays). setupLabel 은 그 기구 이름(사용자가 붙인 것, 없으면 null).
    */
   comparison?: { setupLabel: string | null; otherSetupDays: number } | null;
+  /**
+   * 기록 탭 운동 상세(2026-12-17, 관문을 지난 답에만) — 가장 무거운 무게로 한 세트 중 횟수가 가장 많은 세트와 그날(같으면 먼저 한 날).
+   * 최초로 그 무게를 든 날(bestWeight.date)과 나중 날의 횟수를 섞지 않는다 — 무게 · 횟수 · 날짜가 한 세트의 것이다.
+   */
+  heaviestSet?: { kg: number; reps: number | null; date: string } | null;
+  /**
+   * 새 최고를 낸 날(오래된 것부터) — 운동 화면 · 끝 화면과 같은 잣대(lib/workout/bests.ts newRecord, 이날 앞 기록이 이전 최고). 첫 기록 날 · 같은
+   * 값은 넣지 않는다. 조회 기간 앞에 기록이 남아 있으면 앞의 최고를 모르므로 서버가 비운다(windowLimited).
+   */
+  recordDates?: string[];
+  /** 조회 기간(365일) 앞에도 이 운동 기록이 있다 — 최고 기록은 '최근 1년'이고 신기록 날은 가리지 않는다. 서버가 채운다 */
+  windowLimited?: boolean;
 };
 
 /** 추정 1RM 을 내는 가장 많은 횟수. 이보다 많으면 어림이 크게 빗나간다. */
@@ -143,6 +160,12 @@ function daysBefore(dateKey: string, n: number): string {
   const d = new Date(`${dateKey}T00:00:00.000Z`);
   d.setUTCDate(d.getUTCDate() - n);
   return d.toISOString().slice(0, 10);
+}
+
+/** 하루 가장 무거운 값(0 · 없음 빼고) */
+function topOf(values: readonly (number | null)[]): number | null {
+  const xs = values.filter((v): v is number => v != null && v > 0);
+  return xs.length ? Math.max(...xs) : null;
 }
 
 /** 가장 큰 것 — 같으면 먼저(날짜가 이른 것) */
@@ -246,6 +269,7 @@ export function buildExerciseHistory(
         volume: volume > 0 ? Math.round(volume * 100) / 100 : null,
         approx: false,
         e1rm: kind === 'weight' && e1rms.length > 0 ? Math.max(...e1rms) : null,
+        ...(gated ? { topKg: topOf(daySets.map(metricOf)) } : {}),
       };
     }
 
@@ -280,6 +304,7 @@ export function buildExerciseHistory(
         kind === 'weight' && logE1rm != null && log.repsDone != null
           ? estimate1RM(logE1rm, log.repsDone)
           : null,
+      ...(gated ? { topKg: topOf([logMetric]) } : {}),
     };
   });
 
@@ -320,6 +345,46 @@ export function buildExerciseHistory(
 
   const since = daysBefore(todayKey, 27);
 
+  /* 가장 무거운 무게의 세트 — 그 무게로 한 세트 중 횟수가 가장 많은 것(같으면 이른 것). 무게 · 횟수 · 날짜가 한 줄에서 온다 */
+  const topKgAll = heaviest?.metric ?? null;
+  const heaviestSet =
+    topKgAll != null
+      ? flat
+          .filter((r) => r.metric === topKgAll)
+          .reduce<(typeof flat)[number] | null>((best, r) => (best == null || (r.reps ?? -1) > (best.reps ?? -1) ? r : best), null)
+      : null;
+
+  /*
+   * 새 최고 날 — lib/workout/prior-bests.ts 처럼 이날 앞의 모든 줄로 이전 최고(무게는 같은 열쇠의 견줄 수 있는 무게, 횟수는 무게가 견줌에
+   * 안 들어가고 보일 무게도 없는 줄, 시간은 모두)를 접고, lib/workout/bests.ts newRecord 로 가른다. 첫 날(이전 줄 없음) · 같은 값은 아니다.
+   */
+  const recordDates: string[] = [];
+  if (gated) {
+    let prior: PriorBest | null = null;
+    const bump = (p: PriorBest, k: keyof PriorBest, v: number | null | undefined) => {
+      if (v != null && v > 0 && (p[k] == null || v > (p[k] as number))) p[k] = v;
+    };
+    for (const d of oldestFirst) {
+      const rows = setRowsByDate.get(d.date);
+      const log = logByDate.get(d.date);
+      const dayRows: { setNo: number; weightKg: number | null; display: number | null; reps: number | null; holdSeconds: number | null }[] = rows
+        ? rows.map((r) => ({ setNo: r.setNo, weightKg: metricOf(r), display: r.weightKg, reps: r.reps, holdSeconds: r.holdSeconds }))
+        : log
+          ? [{ setNo: 1, weightKg: metricOf(log), display: log.weightKg, reps: log.repsDone, holdSeconds: log.holdSecondsDone }]
+          : [];
+      if (!dayRows.length) continue;
+      const hit = newRecord({ isHold: kind === 'hold', needsWeight: kind === 'weight', load: contract ?? null }, dayRows, prior);
+      if (hit) recordDates.push(d.date);
+      const next: PriorBest = prior ? { ...prior } : { weightKg: null, reps: null, holdSeconds: null };
+      for (const r of dayRows) {
+        bump(next, 'weightKg', r.weightKg);
+        if (r.weightKg == null && r.display == null) bump(next, 'reps', r.reps);
+        bump(next, 'holdSeconds', r.holdSeconds);
+      }
+      prior = next;
+    }
+  }
+
   return {
     kind,
     days,
@@ -352,6 +417,8 @@ export function buildExerciseHistory(
           excludedKgDays: new Set(
             [...sets, ...logs].filter((r) => r.rawKg != null && r.rawKg > 0 && (r.metricKg ?? null) == null && r.weightKg == null).map((r) => r.date)
           ).size,
+          heaviestSet: heaviestSet?.metric != null ? { kg: heaviestSet.metric, reps: heaviestSet.reps, date: heaviestSet.date } : null,
+          recordDates,
           comparison:
             compareKey == null
               ? null

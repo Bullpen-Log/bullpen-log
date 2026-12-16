@@ -163,3 +163,53 @@ export function LoadBody({ parts, focus }: { parts: TrainingLoadReport['parts'];
     </View>
   );
 }
+
+/**
+ * 기록 탭 › 통계 › 부위별 세트(2026-12-17) — 훈련 부하와 같은 앞 · 뒤 그림 · 같은 부위 대응. 색의 뜻은 다르다: 세트 수만큼 하늘색이 진해질 뿐
+ * (주황 · 빨강 같은 부하 경고색은 쓰지 않는다). 진하기 눈금은 lib/records/body-part-sets.ts bodyPartShade. 0 이면 칠하지 않아 어둡게 남는다.
+ */
+export function SetBody({ parts, maxWidth = 220 }: { parts: readonly { name: string; opacity: number }[]; maxWidth?: number }) {
+  return (
+    <View pointerEvents="none" accessible={false} style={{ width: '100%', maxWidth, alignSelf: 'center' }}>
+      <View style={{ width: '100%', aspectRatio: 900 / 804 }}>
+        <Image
+          accessible={false}
+          resizeMode="stretch"
+          fadeDuration={0}
+          source={require('../../assets/training/load-body/base.png')}
+          style={{ width: '100%', height: '100%' }}
+        />
+        {parts.map(({ name, opacity }) => {
+          if (!(opacity > 0)) return null;
+          if (name === '손목·전완') {
+            return (
+              <View key={name} style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity }}>
+                <Forearms color={loadColors.normal} />
+              </View>
+            );
+          }
+          const layer = layers[name];
+          if (!layer) return null;
+          const [x, y, w, h] = layer.rect;
+          return (
+            <Image
+              key={name}
+              accessible={false}
+              resizeMode="stretch"
+              fadeDuration={0}
+              source={layer.normal}
+              style={{
+                position: 'absolute',
+                left: `${(100 * x) / 900}%`,
+                top: `${(100 * y) / 804}%`,
+                width: `${(100 * w) / 900}%`,
+                height: `${(100 * h) / 804}%`,
+                opacity,
+              }}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}

@@ -1,5 +1,6 @@
 'use server';
 
+import { fatigueGroups } from '@/lib/report/fatigue-groups';
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { getCurrentUser } from '@/lib/dal';
@@ -150,6 +151,8 @@ export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<
       exercises: library.map((e) => ({
         id: e.id, title: e.title, category: e.category, perSide: e.perSide,
         perHand: weightKindOf(e.equipment) === 'dumbbell', inMinutes: e.category === '유산소',
+        /* 부위별 세트 — 훈련 부하와 같은 근육 분류(맨 앞 주동, 뒤 보조). 분류가 없으면 빈 칸(추정하지 않는다) */
+        groups: [...fatigueGroups(e.id)],
       })),
       sets: sets.map((s) => ({
         id: s.id, date: keyOfDbDate(s.date), exerciseId: s.exerciseId, setNo: s.setNo, reps: s.reps, holdSeconds: s.holdSeconds,

@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { loadAppTrainingRecord } from '@/app/actions/app-training-parts';
-import { formatAmount, formatSeconds } from '@/lib/exercise-meta';
-import { formatWeight } from '@/lib/units';
-import type { RecordExercise, RecordSet, WorkoutRecord } from '@/lib/workout/record-model';
+import { formatAmount } from '@/lib/exercise-meta';
+import { setCells } from '@/lib/records/exercise-detail';
+import type { WorkoutRecord } from '@/lib/workout/record-model';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { GlassPress } from '~/shell/glass-press';
+import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
+import { openExerciseDetail, SetRows } from './exercise-sheet';
 
 type LoadResult = Awaited<ReturnType<typeof loadAppTrainingRecord>>;
 
@@ -43,27 +46,24 @@ export function WorkoutPreview({ date, kind, revision, c }: {
 
   if (!record && !error) return <ActivityIndicator accessibilityLabel="운동 상세 불러오는 중" color={c.link} />;
   const performed = record?.exercises.filter((exercise) => exercise.done || exercise.sets?.length) ?? [];
-  const setLabel = (set: RecordSet, exercise: RecordExercise) => {
-    const weight = formatWeight(set.weightKg, unit);
-    const quantity = set.holdSeconds == null ? (set.reps == null ? null : `${set.reps}회`)
-      : exercise.meta.inMinutes ? `${Math.round(set.holdSeconds / 6) / 10}분` : formatSeconds(set.holdSeconds);
-    return [weight, quantity].filter(Boolean).join(' × ') || '수치 없음';
-  };
-
   return (
     <View style={styles.list}>
-      {performed.map((exercise, index) => (
-        <View key={exercise.id} style={[styles.exercise, index > 0 && { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth }]}>
-          <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, { color: c.ink }]}>{exercise.title}</Text>
-          {exercise.sets?.length ? (
-            <View style={styles.sets}>
-              {exercise.sets.map((set, i) => (
-                <View key={set.setNo} style={[styles.set, { backgroundColor: c.chip }]}>
-                  <Text style={[TYPE.sub, { color: c.muted }]}>{i + 1}세트</Text>
-                  <Text style={[TYPE.buttonCompact, { color: c.ink }]}>{setLabel(set, exercise)}</Text>
-                </View>
-              ))}
+      {performed.map((exercise) => (
+        <View key={exercise.id} style={styles.exercise}>
+          {/* 운동 이름 줄 전체를 누르면 그 운동의 상세(드릴은 운동별 기록이 없어 열지 않는다) */}
+          {exercise.method === 'exercise' ? (
+            <Press accessibilityRole="button" accessibilityLabel={`${exercise.title} 기록 보기`}
+              onPress={() => openExerciseDetail({ id: exercise.id, title: exercise.title, date })} style={styles.titleRow}>
+              <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{exercise.title}</Text>
+              <Icon name="chevron-right" size={16} color={c.muted} />
+            </Press>
+          ) : (
+            <View style={styles.titleRow}>
+              <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{exercise.title}</Text>
             </View>
+          )}
+          {exercise.sets?.length ? (
+            <SetRows cells={exercise.sets.map((set) => setCells({ weightKg: set.weightKg, reps: set.reps, holdSeconds: set.holdSeconds }, 'weight', unit, exercise.meta.inMinutes))} c={c} />
           ) : (
             <Text style={[TYPE.sub, { color: c.muted }]}>
               {formatAmount(exercise, unit) || '완료'}
@@ -83,9 +83,9 @@ export function WorkoutPreview({ date, kind, revision, c }: {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 4 },
-  exercise: { paddingVertical: 8, gap: 4 },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  set: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10 },
+  list: { gap: 10 },
+  exercise: { gap: 0 },
+  titleRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
+  title: { flexShrink: 1, lineHeight: 22 },
   retry: { minHeight: 44, justifyContent: 'center' },
 });

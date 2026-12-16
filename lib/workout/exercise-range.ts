@@ -22,6 +22,11 @@ export type ExerciseRangeExercise = {
   perSide: boolean;
   /** 유산소 records minutes in holdSeconds — shown as time, never as weight. */
   inMinutes: boolean;
+  /**
+   * Records › 부위별 세트 — the training-load muscle groups (lib/report/fatigue-groups.ts): first = primary, the rest assist. Empty when the
+   * exercise is not classified (never guessed from the search tags). Missing on old servers.
+   */
+  groups?: string[];
 };
 
 export type ExerciseRangeSet = {
