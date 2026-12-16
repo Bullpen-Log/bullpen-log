@@ -1,8 +1,6 @@
-import 'server-only';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
-import { consentRecordsOf } from '@/lib/analysis-consent-store';
 import { BOUND_TOOLS, CONFIRM_V, PROPOSAL_MS, type CardBind, type CoachCard } from '@/lib/coach/card';
 
 /**
@@ -23,7 +21,8 @@ const authOf = (hash: string) => createHash('sha256').update(`coach-confirm:${ha
 /** 지금의 동의 · 로그인 세대 — 동의를 거두고 다시 하거나 비밀번호를 바꾸면 달라진다 */
 export async function generationOf(db: Db, userId: string): Promise<Generation> {
   const [grant, u] = await Promise.all([
-    consentRecordsOf(userId, COACH_AI_PURPOSE, db as Prisma.TransactionClient).then(coachAiGrantId),
+    /* lib/analysis-consent-store.ts consentRecordsOf 와 같은 읽기 — 그 파일은 공유 prisma 를 가져와 대화 저장(threads.ts)의 순수한 쓰임을 막는다 */
+    db.analysisConsent.findMany({ where: { userId, purpose: COACH_AI_PURPOSE }, orderBy: { agreedAt: 'desc' }, take: 20, select: { id: true, version: true, source: true, agreedAt: true, revokedAt: true } }).then(coachAiGrantId),
     db.user.findUnique({ where: { id: userId }, select: { password: true } }),
   ]);
   return { grant, auth: u ? authOf(u.password) : null };

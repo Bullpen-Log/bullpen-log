@@ -10,7 +10,7 @@ import type { DaySlot } from '@/lib/coach/week';
 import { readSource } from '@/lib/coach/thread-rules';
 import { reportRecordLabel, velocityRecordLabel, weekRecordLabel } from '@/lib/coach/record-label';
 import type { Db } from '@/lib/coach/threads';
-import { captureDayOf, withinLookback } from '@/lib/coach/lookback';
+import { captureDayOf, shotKnown, withinLookback } from '@/lib/coach/lookback';
 import { toDateKey } from '@/lib/pitch-stats';
 import { appNow } from '@/lib/clock';
 
@@ -35,7 +35,7 @@ export async function selectedRecord(user: { id: string; heightCm: number | null
       ground: setup.ground ?? 'mound',
       youth: isYouth(user.birthDate, new Date()),
     });
-    return selectedReportText(setup.createdAt, report.items);
+    return selectedReportText(captureDayOf(meta), report.items, shotKnown(meta));
   }
   if (kind !== 'velocity' || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return null;
   const session = await prisma.velocitySession.findFirst({
@@ -64,5 +64,5 @@ export async function selectedRecordLabel(user: { id: string }, source: unknown,
   if (!job || job.shownJobId !== s.jobId || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
   const result = readPitch3dV2Result(await loadV2Result(user.id, s.id, s.jobId));
   if (!result?.ok || result.jobId !== s.jobId) return null;
-  return reportRecordLabel(readLabMeta(meta, '').createdAt, locale);
+  return reportRecordLabel(`${captureDayOf(meta) ?? ''}T00:00:00+09:00`, locale);
 }

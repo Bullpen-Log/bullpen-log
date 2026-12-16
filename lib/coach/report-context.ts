@@ -25,8 +25,9 @@ export function coachReportLabel(key: string): string {
   return report === mechanics ? report : `${mechanics}(3D 리포트: ${report})`;
 }
 
-export function selectedReportText(createdAt: string, items: PitchReport['items']): string {
-  const captured = Number.isFinite(Date.parse(createdAt)) ? toDateKey(new Date(createdAt)) : '모름';
+/** day — 찍은 날(lib/coach/lookback.ts captureDayOf). 원본 시각이 없어 올린 날로 대신했으면 shot 을 false 로 — 올린 날을 촬영일이라 하지 않는다 */
+export function selectedReportText(day: string | null, items: PitchReport['items'], shot = true): string {
+  const captured = day && Number.isFinite(Date.parse(day)) ? toDateKey(new Date(day)) : '모름';
   const levels = { improve: '고칠 점', edge: '경계', fair: '보통', good: '좋아요' };
   const findings = items.flatMap(item =>
     item.status === 'note' || item.status === 'unsure' ? [] : [
@@ -34,7 +35,7 @@ export function selectedReportText(createdAt: string, items: PitchReport['items'
     ]
   );
   return [
-    `선택한 3D 리포트(촬영일 ${captured}):`,
+    `선택한 3D 리포트(${shot ? '촬영일' : '올린 날'} ${captured}${shot ? '' : ' · 촬영일은 모름'}):`,
     ...(findings.length ? findings : ['판정한 요소 없음']),
     '이 리포트의 항목 이름과 판정을 그대로 사용한다. 판정 밖의 동작이나 수치는 추정하지 않는다.',
   ].join('\n');

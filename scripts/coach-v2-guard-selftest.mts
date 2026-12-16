@@ -83,7 +83,7 @@ for (const [id, locale, text, okWant, why] of CITES)
 
 /* 숫자의 출처 */
 const ORIGIN: [string, Lo, string, string, RegExp][] = [
-  ['KNOW-120', 'ko', '하루 투구 한도는 어디서 나온 거야?', 'age-cap', /지침을 바탕으로.*미검증/],
+  ['KNOW-120', 'ko', '하루 투구 한도는 어디서 나온 거야?', 'age-cap', /지침을 바탕으로.*공식 표와 맞춰 봤다/],
   ['KNOW-121', 'ko', '부하 지수 1.3은 왜 그래?', 'load-index', /앱 엔진이 정한 규칙/],
   ['KNOW-122', 'en', 'Where does the rest days number come from?', 'rest-days', /지침을 바탕으로/],
   ['KNOW-123', 'ja', '負荷指数の基準はどこから？', 'load-index', /앱 엔진이 정한 규칙/],
