@@ -1,19 +1,19 @@
 # Coach knowledge ledger
 
-What the coach may say about where a number or a rule comes from. COACH-V2-1216, 2026-12-16.
+What the coach may say about where a number or a rule comes from. COACH-V2-1216, updated for COACH-V2-5000-R2 on 2026-12-16.
 
 Three rules hold for every row:
 
 - Numbers come from engine constants. `lib/coach/rule-origins.ts` reads them; nothing is typed here by hand into the app.
 - The coach never names an organisation, paper or link. The server gives it none, and any that appear in a reply are removed (`dropUnsourced`).
-- “Not rechecked” means the source text was not opened during this assignment. It does not mean the rule is wrong.
+- “Not rechecked” means the source text was not opened. It does not mean the rule is wrong.
 
 ## App rules the coach can explain
 
 | Rule | Where the number lives | Origin | Original text |
 |---|---|---|---|
-| Daily pitch limit by age | `lib/report/plan.ts` `AGE_PITCH_LIMITS` | Public age-based guidance, used as the app’s table | **Not verified.** The official page refused automated reading (HTTP 406) on 2026-12-16. Someone must compare the table by hand |
-| Rest days after throwing | `lib/report/plan.ts` `REST_REQUIREMENTS`, `REST_REQUIREMENTS_YOUTH` | Same guidance | **Not verified**, same reason |
+| Daily pitch limit by age | `lib/report/plan.ts` `AGE_PITCH_LIMITS` | Public age-based guidance, used as the app’s table | Read on 2026-12-16 on two official pages. Matches except age 8 and under, see below |
+| Rest days after throwing | `lib/report/plan.ts` `REST_REQUIREMENTS`, `REST_REQUIREMENTS_YOUTH` | Same guidance | Read on the same pages. Matches; stricter than the guidance at 17–18 (4 days from 76 pitches, guidance says 81) |
 | Load index range | `lib/pitch-stats.ts` `ACWR_TARGET_MAX` | App rule | The source list holds a paper arguing against this ratio (RS02) and a 2026 meta-analysis (RS06). The coach says it does not predict injury |
 | Hard outing | `lib/report/facts.ts` `HARD_OUTING_MIN_LOAD` | App rule | None claimed |
 | Youth line | `lib/report/plan.ts` `YOUTH_AGE_THRESHOLD` | App rule | None claimed |
@@ -31,3 +31,35 @@ The age limits, the rest table and the load index change how much an athlete thr
 ## 3D analysis
 
 The coach reads only results judged with the current criteria. Since this assignment it also says that older criteria or unfinished analyses are not shown, instead of saying none exist. Results from different criteria are not compared. Showing the older ones side by side needs the 3D owner’s agreement on what is comparable.
+
+## Source audit, 2026-12-16 (COACH-V2-5000-R2)
+
+Method. Every source id cited by a coaching note was looked up and its page or abstract opened. Numbers, ages and conclusions in the note were searched for in that text, then read in context by hand where a number did not appear. An abstract or a public summary is not the full paper, so “matches” means “matches what is publicly readable”.
+
+- 205 cited sources. Opened: 200. Not readable: `BJ15`, `C_AC02`, `C_AC03` (access refused), `DL23`, `DL48` (empty pages). Nothing is claimed from those five.
+- Note bodies were reviewed by a person earlier and were not rewritten. Where the text differs, `lib/coach/note-checks.ts` adds a dated correction under the note and the correction wins. All six corrections are more careful or less certain than the note.
+
+| Note | What differed | What the coach is told now |
+|---|---|---|
+| P06 weighted balls | One study had no average gain; a youth study had a gain but 4 of 17 in the weighted group were hurt | Do not say it works or does not; say the injury finding first for youth |
+| S03 in-season load | Text says 85–90%, not up to 100% | 85–90% |
+| P10 time off for youth | Guidance is at least 2–3 months, 4 preferred | Two months is the shortest end |
+| R10 yearly volume | Findings conflict; a systematic review could not conclude | Say that they conflict; fatigue is the consistent risk |
+| R11 creatine for youth | Organisations disagree | Do not recommend; ask a parent and a doctor |
+| R03 nap length | 20–30 minutes not found in the readable text | Naps may help, no length |
+
+These six corrections were written by an AI from public text. They need a person’s review before they are treated like the reviewed notes.
+
+### Age table compared with the official text
+
+| Age | Guidance, per day | App | Result |
+|---|---|---|---|
+| 8 and under | 50 | 75 | **The app allows more.** Engine file not changed here. The coach says 50 |
+| 9–10 | 75 | 75 | Match |
+| 11–12 | 85 | 85 | Match |
+| 13–14 | 95 | 95 | Match |
+| 15–16 | 95 | 95 | Match |
+| 17–18 | 105 | 105 | Match |
+| 19–22 | 120 | No age cap | The app’s own decision; the coach says it is the app’s rule |
+
+Decision needed from the engine owner: lower `AGE_PITCH_LIMITS` to 50 for age 8 and under, or state why the app differs.

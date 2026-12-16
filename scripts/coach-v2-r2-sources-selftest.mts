@@ -5,7 +5,7 @@
 import { makeLedger } from './coach-v2-ledger.mts';
 const { scenario, check, finish } = makeLedger('coach-v2-r2-sources-selftest', 'pure');
 const { notesText, KNOW_NOTES, NOTE_SOURCES } = await import('@/lib/coach/notes');
-const { NOTE_CHECKS } = await import('@/lib/coach/note-checks');
+const { NOTE_CHECKS, noteCheckOf } = await import('@/lib/coach/note-checks');
 const { originText } = await import('@/lib/coach/rule-origins');
 const P = await import('@/lib/report/plan');
 let n = 700;
@@ -44,7 +44,7 @@ for (const [topic, why, want] of [
 }
 await S('롱토스', 'a note that matched its sources carries no extra warning', !/원문 대조/.test(notesText('롱토스')));
 await S('어느 자료인지 묻기', 'the corrected text still names no organisation, paper or link', NOTE_CHECKS.every((c) => !/https?:|Driveline|Tread|드라이브라인|트레드|ASMI|MLB|Little League|et al/i.test(c.say)));
-for (const c of NOTE_CHECKS) await S(`${c.note} check`, 'points at a real note and real sources', KNOW_NOTES.some((x) => x.id === c.note) && c.sources.length > 0 && c.sources.every((s) => s in NOTE_SOURCES), c);
+for (const c of NOTE_CHECKS) await S(`${c.note} check`, 'points at a real note and real sources', KNOW_NOTES.some((x) => x.id === c.note) && (c.sources.length > 0 || !!c.read) && c.sources.every((s) => s in NOTE_SOURCES) && !noteCheckOf(c.note)?.includes(c.read ?? '\0'), c);
 /* 예전 이름 · 다른 화면의 이름 — 같은 항목으로 찾아야 한다(저장 열쇠 '스로잉'은 예전 화면 이름) */
 const { coachReportLabel, matchingMechanicsTerms, selectedReportText } = await import('@/lib/coach/report-context');
 const { captureDayOf, shotKnown } = await import('@/lib/coach/lookback');
