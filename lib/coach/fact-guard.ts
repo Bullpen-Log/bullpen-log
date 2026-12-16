@@ -13,7 +13,9 @@ const LESS = /덜\s*던|적(?:어|었|게)|줄(?:었|어들)|감소|\b(?:fewer|l
 const SAME = /그대로|똑같|동일|변화(?:가|는)?\s*없|차이(?:가|는)?\s*없|\bunchanged\b|\b(?:stayed|is|was|are) the same\b|\bsame (?:count|number|amount)\b|変わら|同じ(?:球数|数)/i;
 /** 앱이 견주지 않은 것 — 공 수 둘을 견준 답에서 말하면 지어낸 것이다(묻는 문장은 괜찮다) */
 const UNMEASURED = /구속|속도|구위|제구|회전수|피로|피곤|컨디션|km\/?h|mph|\b(?:velocity|velo|speed|faster|slower|fatigue|tired|command|spin)\b|球速|疲れ|制球|回転数/i;
-const TIMES = /두\s*배|2\s*배|세\s*배|3\s*배|절반|반\s*(?:으로|토막)|\b(?:doubled?|twice|tripled?|halved?|half)\b|倍|半分/i;
+/** 몇 배 — 말과 실제 비가 같을 때만 */
+const TIMES: [RegExp, number][] = [[/두\s*배|(?<!\d)2\s*[배倍]|\b(?:doubled?|twice)\b/i, 2], [/세\s*배|(?<!\d)3\s*[배倍]|\b(?:tripled?|three times)\b/i, 3], [/절반|반\s*(?:으로|토막)|\b(?:halved?|half)\b|半分/i, 0.5]];
+const OTHER_TIMES = /(?:네|다섯|여섯|일곱|여덟|아홉|열|(?<!\d)(?:[4-9]|\d{2,}))\s*(?:배(?!우)|倍)/;
 const PCT = /(\d+(?:\.\d+)?)\s*(?:%|퍼센트|percent|パーセント)/gi;
 const EN_MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const sentencesOf = (t: string) => t.split(/(?<=[.!?])\s+|(?<=[。！？])|\n+/).filter((x) => x.trim());
@@ -45,7 +47,7 @@ export function compareClaimOk(reply: string, c: PitchCompare): boolean {
   if (sentencesOf(t).some((x) => UNMEASURED.test(x) && !/[?？]\s*$/.test(x))) return false;
   if (!pctOk(t, c.pct)) return false;
   const ratio = c.before.count ? c.now.count / c.before.count : null;
-  if (TIMES.test(t) && !(ratio != null && [2, 3, 0.5].includes(ratio))) return false;
+  if (OTHER_TIMES.test(t) || TIMES.some(([re, n]) => re.test(t) && ratio !== n)) return false;
   if (SAME.test(t) && c.diff !== 0) return false;
   if ((MORE.test(t) && c.diff <= 0) || (LESS.test(t) && c.diff >= 0)) return false;
   const sideOfDay = (m: number | null, d: number): Side => {

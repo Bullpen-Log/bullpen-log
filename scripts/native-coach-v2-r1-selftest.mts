@@ -103,6 +103,8 @@ const HOLD: [string, Lo, string, boolean, boolean][] = [
   ['REC-364', 'en', 'How do I change a pitch count?', true, false],
   ['REC-365', 'ja', '昨日のブルペンは直さないで', true, true],
   ['REC-366', 'ja', 'やっぱりそのままでいい', true, true],
+  ['REC-381', 'ko', '최근 기록 복사하는 방법만 설명해줘', true, false], ['REC-382', 'ko', '이번 회차 건너뛰기하려는 게 아니야', true, true], ['REC-383', 'ko', '이번 회차 건너뛰지 마', true, true],
+  ['REC-384', 'ko', '지난주 기록 정리하지 마', true, true], ['REC-385', 'ko', '이번 회차 건너뛰기 없이 결과만 알려줘', true, false], ['REC-386', 'ko', '이번 회차 건너뛰기해줘', false, false],
   /* 막지 않아야 하는 말 */
   ['REC-370', 'ko', '35구 말고 32구로 고쳐줘', false, true],
   ['REC-371', 'ko', '불펜을 35구로 수정해줘', false, false],
@@ -169,7 +171,8 @@ const SAY: [string, Lo, string, boolean, typeof up][] = [
   ['FACT-333', 'ko', '12월 8일엔 28구, 15일엔 30구였어.', true, up], ['FACT-334', 'ko', '12월 8일엔 30구, 15일엔 28구였어.', false, up],
   ['FACT-335', 'en', 'Up from 28 to 30, 2 more pitches than Dec 8.', true, up], ['FACT-336', 'ko', '28구에서 30구로 2구 늘었어.', true, up], ['FACT-337', 'ko', '30구에서 28구로 2구 줄었어.', false, up],
   ['FACT-338', 'ko', '지난번이랑 똑같이 28구야.', true, flat], ['FACT-339', 'ko', '지난번보다 늘었어.', false, flat], ['FACT-340', 'ko', '12월 7일보다 2구 더 던졌어.', false, up],
-  ['FACT-341', 'ja', '前回の28球から30球に増えました。', true, up], ['FACT-342', 'en', 'Your velocity is up too.', false, up], ['FACT-343', 'ko', '2구 차이야. 다음에도 기록해 두자.', true, up],
+  ['FACT-341', 'ja', '前回の28球から30球に増えました。', true, up], ['FACT-342', 'en', 'Your velocity is up too.', false, up], ['FACT-348', 'en', 'Your count doubled compared to last time.', false, R.comparePitch({ ...now, count: 14 } as never, before as never)], ['FACT-349', 'en', 'Your count doubled compared to last time.', true, R.comparePitch({ ...now, count: 56 } as never, before as never)],
+  ['FACT-343', 'ko', '2구 차이야. 다음에도 기록해 두자.', true, up],
 ];
 for (const [id, locale, text, want, c] of SAY)
   await scenario({ id, family: 'FACT', fixture: `now ${c.now.count}, before ${c.before.count}`, locale, trigger: `model says: ${text}`, expected: want ? 'kept' : 'replaced by the app’s own sentence', writes: 0, forbidden: want ? '' : 'a number on the wrong side, or an unmeasured claim' }, () => ({ ok: G.compareClaimOk(text, c) === want, actual: G.compareClaimOk(text, c) }));
@@ -197,6 +200,7 @@ const DATE: [string, Lo, string, string | null][] = [
   ['FACT-359', 'ko', '작년 5월 8일 불펜 몇 구였어?', '2025-05-08'], ['FACT-360', 'ko', '2026-12-15 불펜 열어줘', '2026-12-15'], ['FACT-361', 'ko', '어제 불펜 열어줘', '2026-12-15'],
   ['FACT-362', 'ko', '마지막 불펜 몇 구였어?', 'latest'], ['FACT-363', 'en', 'How many pitches in my last bullpen?', 'latest'], ['FACT-364', 'ja', '2025年12月14日のブルペンは何球？', '2025-12-14'],
   ['FACT-365', 'ko', '1월 2일 불펜 몇 구였어?', '2026-01-02'], ['FACT-366', 'ko', '지난주 불펜 몇 구였어?', null], ['FACT-367', 'ko', '2월 30일 불펜 열어줘', null],
+  ['FACT-345', 'ja', '昨日ではなく今日のブルペンは何球？', '2026-12-16'], ['FACT-346', 'ja', '今日ではなく昨日のブルペンは何球？', '2026-12-15'], ['FACT-347', 'en', 'How many pitches in my bullpen last seven days?', null],
   ['FACT-368', 'en', 'How many pitches in my bullpen yesterday, not today?', '2026-12-15'],
 ];
 for (const [id, locale, said, want] of DATE)

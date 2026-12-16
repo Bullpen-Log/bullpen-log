@@ -59,9 +59,9 @@ const REVISE_JA = /^(?:いや|いえ|違う|ちがう|待って|やっぱ)|\d+\s
  * 바꾸기를 거두는 말(COACH-V2-5000-R1 3번) — 바꾸는 낱말에 '하지 마 · 안 할 거야 · 보류해 · 하려는 게 아니야'가 붙었거나, 거두는 말로 끝난다.
  * '빼지 말고 세트만 줄여줘'(다른 부탁으로 끝남) · '경기 취소됐어'(사실을 말함)는 아니다.
  */
-const CHANGE = '(?:수정|변경|고치|고쳐|바꾸|바꿔|저장|적용|반영|기록|등록|추가|넣|삭제|지우|교체|조정|이동|옮기|복사|설정|종료|건너뛰|줄이|늘리|되돌리)';
+const CHANGE = '(?:수정|변경|고치|고쳐|바꾸|바꿔|저장|적용|반영|기록|등록|추가|넣|삭제|지우|교체|조정|이동|옮기|복사|정리|설정|종료|건너뛰|줄이|늘리|되돌리)';
 const WITHDRAW_KO = new RegExp(
-  `${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*(?:하지|지)\\s*(?:는|도)?\\s*(?:마|말아|않(?:을|아도))(?!고)|${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*안\\s*(?:할|해도|하)|${CHANGE}[가-힣]{0,4}\\s*(?:건|거|것|은|는|을)?\\s*(?:보류|미뤄|나중에\\s*(?:할|하))|${CHANGE}(?:하|려)[가-힣]*\\s*(?:게|것이|건)\\s*아니|안\\s*(?:고칠|바꿀)|그대로\\s*(?:둬|두자|둘게|놔둬|해\\s*둬)|그만둘`
+  `${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*(?:하지|지)\\s*(?:는|도)?\\s*(?:마|말아|않(?:을|아도))(?!고)|${CHANGE}[가-힣]{0,3}\\s*(?:은|는|을)?\\s*안\\s*(?:할|해도|하)|${CHANGE}[가-힣]{0,4}\\s*(?:건|거|것|은|는|을)?\\s*(?:보류|미뤄|나중에\\s*(?:할|하))|${CHANGE}기?(?:하|려)[가-힣]*\\s*(?:게|것이|건)\\s*아니|안\\s*(?:고칠|바꿀)|그대로\\s*(?:둬|두자|둘게|놔둬|해\\s*둬)|그만둘`
 );
 const WITHDRAW_EN = /\b(?:don't|do not|dont|no need to)\s+(?:actually\s+)?(?:edit|change|save|apply|update|add|delete|remove|move|fix|log|record)\b|\bleave (?:it|that|them)(?: as (?:it is|is|they are)| alone)?\b|\bkeep it as (?:it )?is\b|\b(?:hold off|put (?:it|that) on hold)\b|^(?:never ?mind|cancel)\b|\bcancel (?:it|that)\b/i;
 const WITHDRAW_JA = /(?:直さ|変え|変更し|修正し|保存し|追加し|削除し|登録し)ないで|(?:変更|修正|保存)は(?:やめ|しなくて)|そのままで(?:いい|お願い|大丈夫)|保留/;
@@ -92,12 +92,12 @@ const dayKey = (y: number, m: number, d: number): string | null => {
   return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === key ? key : null;
 };
 /** 하루가 아닌 말 — 최근 7일 · 지난주 · 이번 달 · ~부터 ~까지. 기록 하나로 바꿔 답하지 않는다 */
-const SPAN = /(?:최근|지난)\s*\d+\s*(?:일|주|달|개월)|(?:지난|이번|저번)\s*(?:주|달|시즌)|부터|까지|동안|\b(?:last|past|this)\s+(?:\d+\s+)?(?:days?|weeks?|months?|season|year)\b|\bsince\b|\bbetween\b|直近\d|先週|今週|先月|今月|から.{0,12}まで/i;
+const SPAN = /(?:최근|지난)\s*\d+\s*(?:일|주|달|개월)|(?:지난|이번|저번)\s*(?:주|달|시즌)|부터|까지|동안|\b(?:last|past|this)\s+(?:(?:\d+|two|three|four|five|six|seven|ten|fourteen|thirty|few|couple of)\s+)?(?:days?|weeks?|months?|season|year)\b|\bsince\b|\bbetween\b|直近\d|先週|今週|先月|今月|から.{0,12}まで/i;
 
 /** 말에 적힌 날 — 오늘 · 어제 · 그저께 · 'M월 D일'(가장 가까운 지난 날) · 해까지 적은 날. 앞날 · 없는 날 · 여러 날 · 기간이면 'bad', 날 말이 없으면 null */
 export function saidDay(said: string, today: string): string | 'bad' | null {
   /* '어제 말고 오늘' — 아니라고 한 날은 뺀다 */
-  const t = n(said).replace(/(?:오늘|어제|그저께|그제)\s*(?:말고|아니고|이?\s*아니라)/g, ' ').replace(/,?\s*\bnot\s+(?:today|yesterday)\b/gi, ' ');
+  const t = n(said).replace(/(?:오늘|어제|그저께|그제)\s*(?:말고|아니고|이?\s*아니라)/g, ' ').replace(/,?\s*\bnot\s+(?:today|yesterday)\b/gi, ' ').replace(/(?:今日|昨日|おととい|一昨日)\s*(?:ではなく|じゃなくて|でなく)/g, ' ');
   if (SPAN.test(t)) return 'bad';
   if (/내일|모레|다음\s*주|\btomorrow\b|\bnext\b|明日|あさって|来週/i.test(t)) return 'bad';
   const year = Number(today.slice(0, 4));
