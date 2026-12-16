@@ -90,6 +90,14 @@ await scenario({ id: 'UI-711', family: 'UI', fixture: 'a proposal after it was w
   const closed = (['cancelled', 'withdrawing', 'unavailable', 'ended'] as const).map((p) => C.cardHead(p, false, false));
   return { ok: closed.every((h) => h === 'closed') && C.cardHead('proposed', false, false) === 'needsTap' && C.cardHead('proposed', false, true) === 'suggest' && C.cardHead('applied', true, false) === 'undone' && C.cardHead('unknown', false, false) === 'needsTap', actual: closed };
 });
+const KO = /[가-힣]/;
+const starter = (l: 'ko' | 'en' | 'ja', type: string) => F.chatTopics(null, null, l, { keys: ['throw'], lastThrow: { date: '2026-12-15', type } })[0];
+await scenario({ id: 'LOC-716', family: 'LOC', fixture: 'the last throw was a catch, bullpen, live BP or game', locale: 'en', trigger: 'open the coach (English, then Japanese)', expected: 'the suggestion names the session and the day in the app language', writes: 0 }, () => {
+  const all = (['en', 'ja'] as const).flatMap((l) => ['캐치볼', '불펜', '라이브', '경기'].map((t) => starter(l, t)));
+  const bad = all.filter((t) => KO.test(`${t.title}${t.sub}${t.draft}`) || /\b12-15\b/.test(`${t.sub}${t.draft}`));
+  return { ok: bad.length === 0, actual: bad.slice(0, 2).map((t) => [t.sub, t.draft]) };
+});
+await scenario({ id: 'LOC-717', family: 'LOC', fixture: 'the last throw was a catch', locale: 'ko', trigger: '코치 열기', expected: 'the day reads as a date, not as 12-15', writes: 0 }, () => ({ ok: starter('ko', '캐치볼').sub === '12월 15일 캐치볼 기록' && /^12월 15일 캐치볼 기록/.test(starter('ko', '캐치볼').draft), actual: starter('ko', '캐치볼') }));
 /*
  * 기기에서 굽는 그대로(babel-preset-expo + React 컴파일러) 바꾼 훅을 돌린다 — 노드 시험은 컴파일러 없이 돌아, 컴파일러가 옛 값을 기억하는 잘못을 못 봤다
  * (시뮬레이터: 취소가 서버에 남았는데 카드는 '제안'으로 서 있었다).
