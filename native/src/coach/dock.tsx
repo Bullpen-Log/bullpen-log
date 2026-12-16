@@ -31,6 +31,7 @@ import {
   DOCK_HOLD,
   DOCK_MOTION,
   DOCK_SETTLE,
+  dockAcceptsInput,
   dockBarTakesTouches,
   dockCellCenter,
   dockDiscRect,
@@ -126,8 +127,8 @@ export function CoachDock() {
   /* 화면이 정한 자리가 바뀌면 다시 그린다 */
   useDockSlotVersion();
   const raw = dockPresentation({ ...shell, stack, keyboard, slotOf: dockSlotOf });
-  const { base } = dockBase(stack);
-  const onShell = base?.name === 'index' && stack.at(-1)?.name === 'index';
+  const { base, top } = dockBase(stack);
+  const onShell = base?.name === 'index' && top?.name === 'index';
 
   /*
    * 셸 화면에서 하단바가 잠깐 꺼지는 것(웹 화면이 바뀌는 동안 · 불러오는 중)으로는 접지 않는다 — DOCK.hideDelayMs 넘게 꺼져 있을 때만.
@@ -143,10 +144,24 @@ export function CoachDock() {
   }, [soft, raw]);
 
   const slot = base ? dockSlotOf(base.key) : null;
-  return <DockSurface shown={shown} routeKey={`${base?.key ?? ''}/${stack.at(-1)?.key ?? ''}`} topKey={stack.at(-1)?.key ?? null} slot={slot && slot !== 'hidden' ? slot : null} />;
+  return (
+    <DockSurface
+      shown={shown}
+      interactive={dockAcceptsInput(shown, top)}
+      routeKey={`${base?.key ?? ''}/${top?.key ?? ''}`}
+      topKey={top?.key ?? null}
+      slot={slot && slot !== 'hidden' ? slot : null}
+    />
+  );
 }
 
-function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentation; routeKey: string; topKey: string | null; slot: { left: number; bottom: number } | null }) {
+function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
+  shown: DockPresentation;
+  interactive: boolean;
+  routeKey: string;
+  topKey: string | null;
+  slot: { left: number; bottom: number } | null;
+}) {
   /* 소리 내어 읽는 이름 · 힌트는 앱 언어로(감사 26) */
   const appLocale = useAppCoachLocale();
   const shell = useDockShell();
@@ -295,9 +310,8 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
    */
   const [status, setStatus] = useState<InboxStatus | null>(null);
   const owner = shell.owner;
-  const visible = shown !== 'hidden';
   useEffect(() => {
-    if (!visible || !owner) return;
+    if (!interactive || !owner) return;
     let live = true;
     let seq = 0;
     const refresh = () => {
@@ -319,7 +333,7 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
       clearInterval(timer);
       sub.remove();
     };
-  }, [visible, owner, routeKey]);
+  }, [interactive, owner, routeKey]);
   const mine = status && status.owner === owner ? status : null;
   const unread = mine?.unread ?? 0;
 
@@ -344,7 +358,7 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
   useEffect(
     () =>
       onCoachReceived(() => {
-        if (live.current.shown === 'hidden') return;
+        if (!interactive || live.current.shown === 'hidden') return;
         if (live.current.shown === 'circle' && !reduceMotion) {
           cancelAnimation(sq);
           sq.set(settleTo(DOCK_SETTLE.receive));
@@ -353,16 +367,17 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
           if (on && hitRef.current) AccessibilityInfo.sendAccessibilityEvent(hitRef.current, 'focus');
         });
       }),
-    [reduceMotion, sq]
+    [interactive, reduceMotion, sq]
   );
 
   /* 잇달아 누르기 · 접히는 도중 누르기로 코치가 두 번 열리지 않게 — 한 번 열면 0.9초 동안 다시 열지 않는다(화면 묶음 쪽 겹침 막기는 _layout useSinglePush) */
   const lastOpen = useRef(0);
   /* 누름 번호와 지금 상태(R2) — 상태를 묻고 기다린 뒤 '같은 누름 · 같은 계정 · 화면 · 탭, 단추가 보이고 살아 있나'를 이것으로 다시 본다 */
   const activation = useRef(0);
-  const dockNow = useRef<DockLive>({ owner, route: topKey, tab: shell.active, shown, alive: true });
+  const inputPresentation = interactive ? shown : 'hidden';
+  const dockNow = useRef<DockLive>({ owner, route: topKey, tab: shell.active, shown: inputPresentation, alive: true });
   useEffect(() => {
-    dockNow.current = { owner, route: topKey, tab: shell.active, shown, alive: true };
+    dockNow.current = { owner, route: topKey, tab: shell.active, shown: inputPresentation, alive: true };
   });
   useEffect(
     () => () => {
@@ -371,6 +386,7 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
     []
   );
   const open = async () => {
+    if (!interactive) return;
     const now = Date.now();
     if (now - lastOpen.current < 900) return;
     lastOpen.current = now;
@@ -583,7 +599,12 @@ function DockSurface({ shown, routeKey, topKey, slot }: { shown: DockPresentatio
   const chosen = tabs.findIndex((t) => t.href === shell.active);
 
   return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { bottom: TAB_MOTION.bottomRaise }]}>
+    <View
+      pointerEvents={interactive ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!interactive}
+      importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
+      style={[StyleSheet.absoluteFill, { bottom: TAB_MOTION.bottomRaise }]}
+    >
       {/* 떠 있는 그림자 — 유리 밑에(유리 판은 그림자를 못 갖는다) */}
       {drawReplica ? <Animated.View pointerEvents="none" style={[styles.round, { boxShadow: shadow }, capsuleStyle]} /> : null}
       <Animated.View pointerEvents="none" style={[styles.round, { boxShadow: shadow }, discStyle]} />

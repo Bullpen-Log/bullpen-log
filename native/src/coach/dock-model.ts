@@ -6,7 +6,7 @@
  * - bar: 하단바가 보이는 싱커 탭 화면 — 하단바 오른쪽 끝 옆(8pt 사이, 세로 가운데)에 52pt 동그라미(2026-12-07 R3). 너무 좁아 둘이 한 줄에
  *   못 들어가면(칸이 44pt 밑) 하단바 오른쪽 끝 위.
  * - circle: 하단바가 없는 화면(쌓인 화면 · 셸 안에서 하단바를 숨긴 웹 화면) — 하단바 유리가 오른쪽으로 모여 그 동그라미가 된다.
- * - hidden: DOCK_HIDDEN_ROUTES 의 예외(설정 · 알림 · 코치 자신 · 로그인 · 촬영 같은 몰입 화면 · 다른 하단바를 가진 공간)와 자판,
+ * - hidden: DOCK_HIDDEN_ROUTES 의 예외(설정 · 코치 자신 · 로그인 · 촬영 같은 몰입 화면 · 다른 하단바를 가진 공간)와 자판,
  *   잠깐 덮는 투명 창(메뉴 · 입력 카드). 창(시트)이 덮으면 밑 화면의 모양을 그대로 둔다 — 닫히면 그 자리 그대로.
  *   코치 창(coach-chat · coach-chats 대화 목록 · coach-settings)도 창이라 밑 화면의 모양 그대로 둔다(R3) — 창이 버튼을 덮고 있다가, 닫혀 비켜나는 그 장면에 버튼이 이미 제자리에
  *   있다(예전엔 코치가 위에 있는 동안 숨겼다가 화면 차례가 바뀐 뒤 다시 그려, 창이 비킨 뒤 약 0.45초 늦게 보였다 — 12-07 녹화).
@@ -29,14 +29,14 @@ export type DockRoute = { name: string; key: string; params?: Record<string, unk
 
 /**
  * 버튼을 두지 않는 화면 — 이유가 있는 것만. 새로 넣을 때는 까닭을 한 줄로 적는다.
- * - 'settings' · 'notice': 설정 · 알림(2026-12-06 지시).
+ * - 'settings': 설정 동안 숨긴다. 'notice'는 아래 화면의 버튼을 덮는 시트다.
  * - 'coach-chat' · 'coach-settings' · 'coach-start': 코치가 열려 있으면 코치 화면의 조작이 맡는다.
  * - 'login' · 'signup' · 'intake': 로그인 전 · 공개 초대.
  * - 'velocity' · 'pitch-reading' · 'lab/new': 카메라 촬영 · 가로 훈련 — 화면 전체가 조작부.
  * - 'org/…' · 'community/…' · 'meetup/…': 제 하단바를 가진 공간(왼쪽 끝 둥근 ← 와 겹친다) — 싱커 하단바 기능 밖.
  */
 export const DOCK_HIDDEN_ROUTES: readonly RegExp[] = [
-  /^(settings|notice|more)$/,
+  /^(settings|more)$/,
   /^coach-(chat|settings|start)$/,
   /^(login|signup|intake)$/,
   /^(velocity|pitch-reading|lab\/new)$/,
@@ -123,6 +123,11 @@ export function dockPresentation(i: DockInput): DockPresentation {
     return i.barShown ? 'bar' : 'circle';
   }
   return 'circle';
+}
+
+/** 알림 시트 밑의 버튼은 같은 자리에 그리되 손가락과 화면 읽기는 시트가 받는다. */
+export function dockAcceptsInput(shown: DockPresentation, top: DockRoute | null): boolean {
+  return shown !== 'hidden' && top !== null && top.name !== 'notice';
 }
 
 /**

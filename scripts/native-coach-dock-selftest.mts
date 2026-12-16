@@ -18,6 +18,7 @@ import {
   dockAboveRowBottom,
   dockRowFits,
   dockSlotLeft,
+  dockAcceptsInput,
   dockBarTakesTouches,
   dockBase,
   dockCircleRoute,
@@ -114,7 +115,7 @@ const circle = ['pitch/compare', 'analysis', 'calendar', 'lab/index', 'lab/[id]'
 for (const name of circle) check(`${name} → circle`, () => assert.equal(dockPresentation(on(name)), 'circle'));
 
 /* 예외 — 설정 · 알림 · 코치 자신 · 로그인 · 촬영 · 다른 하단바 공간 */
-const hidden = ['settings', 'notice', 'coach-start', 'login', 'signup', 'intake', 'velocity', 'pitch-reading', 'lab/new',
+const hidden = ['settings', 'coach-start', 'login', 'signup', 'intake', 'velocity', 'pitch-reading', 'lab/new',
   'org/index', 'org/member/[id]', 'community/index', 'community/[id]', 'meetup/[id]', 'more', 'checkin', 'pitch/edit'];
 for (const name of hidden) check(`${name} → hidden`, () => assert.equal(dockPresentation(on(name)), 'hidden'));
 check('예외 이름표', () => {
@@ -143,11 +144,37 @@ check('코치를 열고 닫아도 모양이 바뀌지 않는다(숨었다 다시
 check('코치 시작 화면(쌓인 화면)은 그대로 숨김', () => assert.equal(dockPresentation(on('pitch/compare', 'coach-start')), 'hidden'));
 check('코치 창 위에서 자판 → hidden(창 밑 · 자판이 내려가면 바로)', () =>
   assert.equal(dockPresentation({ ...base, stack: [shell, r('coach-chat')], keyboard: true }), 'hidden'));
-check('설정 · 알림은 시트여도 숨김', () => {
-  assert.equal(dockPresentation(on('settings')), 'hidden');
-  assert.equal(dockPresentation(on('pitch/compare', 'notice')), 'hidden');
+check('설정은 시트여도 숨김', () => assert.equal(dockPresentation(on('settings')), 'hidden'));
+check('알림이 홈을 덮고 닫힐 때 하단바 옆 버튼이 계속 그 자리에 있다', () => {
+  const notice = on('notice');
+  const before = dockPresentation(base);
+  const covered = dockPresentation(notice);
+  assert.equal(covered, before);
+  assert.equal(dockBase(notice.stack).base, shell);
+  assert.equal(dockMorphTarget(before, covered), null);
+  assert.equal(dockMorphTarget(covered, before), null);
 });
-
+check('같은 버튼을 그려도 알림이 위에 있으면 활성화하지 않는다', () => {
+  const notice = on('notice');
+  assert.equal(dockAcceptsInput(dockPresentation(notice), notice.stack.at(-1)!), false);
+  assert.equal(dockAcceptsInput(dockPresentation(base), shell), true);
+  assert.equal(dockAcceptsInput('hidden', shell), false);
+  assert.equal(dockAcceptsInput('bar', null), false);
+});
+check('상세 화면 위 알림도 기존 동그라미가 그대로 있다', () => {
+  assert.equal(dockPresentation(on('pitch/compare', 'notice')), 'circle');
+});
+check('알림이 숨겨진 화면이나 계정에 새 코치 입구를 만들지 않는다', () => {
+  const notice = on('notice');
+  assert.equal(dockPresentation({ ...notice, stack: [r('notice')] }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, coach: false }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, keyboard: true }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, inOrg: true }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, onCoachTab: true }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, shellHidden: true }), 'hidden');
+  assert.equal(dockPresentation({ ...notice, slotOf: () => 'hidden' }), 'hidden');
+  assert.equal(dockPresentation(on('pitch-reading', 'notice')), 'hidden');
+});
 /* 화면이 정한 자리 */
 check('화면이 이 동안 숨김을 정하면 hidden(영상만 보기)', () => {
   const compare = r('pitch/compare');
