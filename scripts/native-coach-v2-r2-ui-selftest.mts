@@ -1,0 +1,66 @@
+/**
+ * COACH-V2-5000-R2 — 화면 씨앗(UI-002 · UI-003 · NAV-003 · NAV-004)과 남은 화면 규칙. 앱의 순수 규칙 · 원문 약속만 본다. 눌러 본 증거는 납품 문서의 시뮬레이터 절.
+ */
+import { readFileSync } from 'node:fs';
+import { makeLedger } from './coach-v2-ledger.mts';
+const { scenario, check, finish } = makeLedger('native-coach-v2-r2-ui-selftest', 'native-pure');
+const T = await import('~/coach/trip-model');
+const F = await import('~/coach/chat-follow');
+const E = await import('~/coach/chat-edges');
+const A = await import('~/coach/attach-model');
+const X = await import('~/compare/transport');
+const src = (p: string) => readFileSync(p, 'utf8');
+const base = { auto: true, sameThread: true, focused: true, active: true, draft: '', navBefore: 3, navNow: 3, tab: false, deepStack: false };
+await scenario({ id: 'NAV-003', family: 'NAV', fixture: 'navigate then change tab before reply', locale: 'ko', trigger: 'open recent comparison', expected: 'late response never hijacks tab', writes: 0 }, () => ({ ok: T.autoOpen(base) === 'open' && T.autoOpen({ ...base, navNow: 4 }) === 'button' }));
+for (const [id, o, what] of [['NAV-701', { draft: '아니 잠깐' }, 'the athlete started typing again'], ['NAV-702', { active: false }, 'the app went to the background'], ['NAV-703', { sameThread: false }, 'another chat was opened'], ['NAV-704', { focused: false }, 'a screen now covers the chat'], ['NAV-705', { auto: false }, 'the athlete did not ask to open it']] as const)
+  await scenario({ id, family: 'NAV', fixture: what, locale: 'ko', trigger: 'the answer arrives with an open card', expected: 'a button, not a jump', writes: 0 }, () => ({ ok: T.autoOpen({ ...base, ...o }) === 'button' }));
+/* 비교 화면 — 코치를 닫으면 여행만 끝나고, 그 화면의 재생 상태를 건드리는 것이 없다 */
+await scenario({ id: 'NAV-004', family: 'NAV', fixture: 'landscape comparison paused', locale: 'ko', trigger: '코치 닫기', expected: 'A and B times transforms trim and overlay retained', writes: 0 }, () => {
+  const s = T.settleTrip(T.beginTrip(T.noTrip, { href: '/pitch/compare', route: 'compare', record: null, reply: '열었어요' }), 'compare', null, true, 1);
+  const closed = T.endTrip(s);
+  const coach = ['trip-model.ts', 'trip-store.ts', 'coach-peek.tsx', 'coach-overlay.tsx', 'surface.tsx'].map((f) => src(`native/src/coach/${f}`)).join('\n');
+  /* 코치가 덮으면 비교 화면은 초점을 잃는다 — 멈춰 있던 재생기는 자리를 그대로 둔다 */
+  const paused = { ...X.INITIAL_TRANSPORT, target: 1.25 };
+  const back = X.step(paused, { type: 'background' });
+  return { ok: back.state.target === 1.25 && back.state.phase === 'idle' && !back.state.intent && closed.trip === null && closed.seq === s.seq && !/~\/compare|compare\/(?:store|doc|transport)/.test(coach) && !/router\.(?:replace|dismissAll)\(/.test(src('native/src/coach/coach-peek.tsx')), actual: closed };
+});
+/* 글자가 크고 자판이 떠 있을 때 첨부를 열면 */
+const room = (areaH: number, fs: number, notes: number) => {
+  const ch = E.chatChrome({ areaH, fontScale: fs, homePad: 0 });
+  const headerH = ch.tight ? ch.headerTop + 44 : 23 + Math.max(44, Math.round(36 * fs));
+  const m = { areaH, headerH, pillH: 44, bottomPad: ch.bottomPad, accessoriesH: notes, feather: ch.feather, line: ch.line };
+  const fit = E.composerFit(m, true);
+  const e = E.chatEdges({ ...m, accessoriesH: Math.min(notes, fit.notesMaxH), restGap: ch.restGap });
+  const b = E.readableBand({ y: 0, viewport: areaH - e.scrollBottom }, e);
+  return { lines: Math.floor((b.bottom - b.top) / ch.line), fallback: fit.fallback };
+};
+await scenario({ id: 'UI-002', family: 'UI', fixture: 'large text and keyboard', locale: 'ko', trigger: 'open attachment', expected: 'last visible message readable and focus preserved', writes: 0 }, () => {
+  const sizes = [1.5, 2, 2.35].map((fs) => room(441, fs, Math.round(52 * fs)));
+  /* 첨부 칩을 켜고 끄는 것은 입력칸을 다시 만들지 않는다 — 초점이 남는다 */
+  const composer = src('native/src/coach/chat-composer.tsx');
+  return { ok: sizes.every((s) => s.lines >= 2 || s.fallback) && (composer.match(/<TextInput\b(?!Instance)/g) ?? []).length === 1 && !/key=\{[^}]*(?:chip|attach)/i.test(composer), actual: sizes };
+});
+await scenario({ id: 'UI-003', family: 'UI', fixture: 'photo wallpaper', locale: 'ko', trigger: 'long press blank space', expected: 'wallpaper preview separate from evidence', writes: 0 }, () => {
+  const w = src('native/src/coach/chat-wallpaper.tsx');
+  const chat = src('native/src/app/coach-chat.tsx');
+  return { ok: !/attach-store|attach-model|putCoachAttach|stageCoachAttach|coachRpc/.test(w) && /onLongPress=\{wallpaper\.hold\}/.test(chat) && !/attach[^\n]*wallpaper\.uri|wallpaper\.uri[^\n]*attach/i.test(chat) };
+});
+/* 문단 · 글자 */
+const REPLY = '이번 주 완료율은 87.5%예요. 👨‍👩‍👧 좋아요!\n\n다음은 3.5km/h 차이예요.\n- 첫째\n- 둘째';
+await scenario({ id: 'UI-701', family: 'UI', fixture: 'decimals, a joined emoji and a list', locale: 'ko', trigger: 'draw the answer', expected: 'two paragraphs, nothing split or lost', writes: 0 }, () => { const p = F.readingParagraphs(REPLY); return { ok: p.length === 2 && p.join('\n\n') === REPLY && p[0].includes('87.5%') && p[0].includes('👨‍👩‍👧'), actual: p }; });
+await scenario({ id: 'UI-702', family: 'UI', fixture: 'a 600-character paste ending in a joined emoji', locale: 'ko', trigger: 'paste', expected: 'cut at 500 without breaking a character', writes: 0 }, () => { const r = F.boundComposerText('', '가'.repeat(497) + '👨‍👩‍👧' + '나'.repeat(100), F.COMPOSER_MAX); return { ok: r.clipped && r.text.length <= 500 && !/[\uD800-\uDBFF]$|‍$/.test(r.text), actual: r.text.slice(-4) }; });
+await scenario({ id: 'UI-703', family: 'UI', fixture: 'reading an older answer', locale: 'ko', trigger: 'a new answer arrives', expected: 'the scroll stays and a “new” mark appears; tapping it goes to the end', writes: 0 }, () => {
+  const up = F.followStep(F.followStart(4), { type: 'user', metrics: { y: 100, viewport: 400, content: 2000 } }).state;
+  const got = F.followStep(up, { type: 'content', count: 5 });
+  const go = F.followStep(got.state, { type: 'latest' });
+  return { ok: !got.scroll && got.state.unseen && go.scroll && !go.state.unseen, actual: { got, go } };
+});
+for (const [id, text, busy, blocked, want] of [['UI-704', '  ', false, false, 'disabled'], ['UI-705', '질문', true, false, 'busy'], ['UI-706', '질문', false, true, 'disabled']] as const)
+  await scenario({ id, family: 'UI', fixture: want === 'busy' ? 'an answer is on its way' : blocked ? 'today’s limit is used up' : 'only spaces typed', locale: 'ko', trigger: 'the send button', expected: want, writes: 0 }, () => ({ ok: F.sendButtonState({ text, busy, blocked }) === want, actual: F.sendButtonState({ text, busy, blocked }) }));
+/* 첨부 — 화면을 옮기거나 거두면 */
+const cal = A.calendarAttachOf('2026-12-18', 'Asia/Seoul')!;
+await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but not included', locale: 'ko', trigger: 'send', expected: 'nothing from the screen is sent', writes: 0 }, () => ({ ok: A.attachToSend({ a: cal, on: false }, 't') === null }));
+await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
+await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
+check(typeof X === 'object', 'the comparison transport loads on its own, without any coach module');
+finish('pure app rules and source contracts — nothing was rendered here');

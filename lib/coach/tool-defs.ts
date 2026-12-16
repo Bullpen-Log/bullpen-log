@@ -681,7 +681,7 @@ export function armcareCard(checkedIn: boolean, locale?: CoachLocale): Proposed 
 export function programCard(kind: 'skip' | 'stop', p: { id?: string; name: string | null; nextDay: number } | null, locale?: CoachLocale): Proposed {
   if (!p) return { refuse: '진행 중인 근력 프로그램이 없어요.' };
   const L = cardCopyOf(locale);
-  const name = p.name ?? L.program.fallbackName;
+  const name = (p.name && (L.labels.programName[p.name] ?? p.name)) ?? L.program.fallbackName;
   /* 그 프로그램 인스턴스 · 그때의 일차에 묶는다(R2 C14) — 같은 키 · 같은 일차로 바뀐 새 프로그램을 건드리지 않게 */
   const bind = p.id ? { programId: p.id, day: p.nextDay } : { day: p.nextDay };
   if (kind === 'skip')

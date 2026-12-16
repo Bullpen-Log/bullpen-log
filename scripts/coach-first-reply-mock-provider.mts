@@ -65,7 +65,7 @@ function messageOf(model: string, step: Exclude<MockStep, { kind: 'status' }>): 
       content: [...(step.text ? [{ type: 'text', text: step.text }] : []), { type: 'tool_use', id: `toolu_mock_${ids}`, name: step.name, input: step.input }],
       stop_reason: 'tool_use',
     };
-  return { ...base, content: [{ type: 'text', text: step.text }], stop_reason: 'end_turn' };
+  return { ...base, content: [{ type: 'text', text: step.text }], stop_reason: (step as { cut?: boolean }).cut ? 'max_tokens' : 'end_turn' };
 }
 
 export async function startMockProvider(): Promise<MockProvider> {

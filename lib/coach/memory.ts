@@ -28,7 +28,7 @@ export function checkMemory(raw: unknown, said?: string): { ok: true; text: stri
   return { ok: true, text };
 }
 /** 이번 말이 기억해 달라 · 잊어 달라는 부탁인가 */
-export const askedToRemember = (said: string): boolean => /기억해|기억\s*(?:좀|하)|잊지\s*마|\bremember\b|\bkeep in mind\b|\bdon[’']?t forget\b|覚えて|忘れないで/i.test(said) && !/기억(?:해|하고|나|하)\s*(?:있|나|니|냐|\?)|\bdo you remember\b|覚えて(?:る|いる|い?ます)/i.test(said);
+export const askedToRemember = (said: string): boolean => /기억해|기억\s*(?:좀|하)|잊지\s*마|\bremember\b|\bkeep in mind\b|\bdon[’']?t forget\b|覚えて|忘れないで/i.test(said) && !/기억(?:해|하고|나|하)\s*(?:있|나|니|냐|\?)|\b(?:do|did) you (?:still )?remember\b|\b(?:can|could|will) you (?:still )?remember\b(?!\s+(?:that|this|to|my|i|we)\b)|覚えて(?:る|いる|い?ます)/i.test(said);
 export const askedToForget = (said: string): boolean => /잊어|기억[^.]{0,20}(?:지워|삭제|없애|빼)|\bforget\b|\b(?:delete|remove|erase)\b[^.]{0,30}\bmemor/i.test(said) ? !/\bdon[’']?t forget\b|잊어\s*버렸/i.test(said) : /忘れて|記憶[^。]{0,12}(?:消|削除)/.test(said) && !/忘れてしま|忘れてい/.test(said);
 
 /** 모델에 싣는 글 — 자료일 뿐 지시가 아니다 */

@@ -83,6 +83,7 @@ import { asksChange, reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
 import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { toolboxOf, type TodayWork } from '@/lib/coach/tools';
+import { LOW_CONDITION_THRESHOLD } from '@/lib/checkin';
 import { decideVolume } from '@/lib/report/volume';
 import { loadTodayPicker } from '@/lib/report/training-today-data';
 import { COACH_LIMITS, COACH_PRIORITIES, COACH_ROLES, WEEKDAY_LABELS, reasonTextsFor, savedOf, slotLine } from '@/lib/coach/answers';
@@ -879,7 +880,7 @@ async function contextOf(
   };
   /* 오늘 운동 바꾸기의 확인 재료 — 맥락과 같은 값(양 늘리기는 몸 신호 · 통증 확인 전 · 멈춘 계획이면 막는다, 몸 신호가 먼저) */
   const body = decideVolume(state);
-  const harderWhy = pitch.halted ? '몸 상태에 따라 멈춘 계획이에요.' : pitch.needsPainCheck ? '오늘 통증 확인이 먼저예요.' : body ? body.why.join(' ') : null;
+  const harderWhy = pitch.halted ? '몸 상태에 따라 멈춘 계획이에요.' : pitch.needsPainCheck ? '오늘 통증 확인이 먼저예요.' : (facts.condition.today?.condition ?? 10) <= LOW_CONDITION_THRESHOLD ? '오늘 컨디션이 낮아요.' : body ? body.why.join(' ') : null;
   const work = {
     checkedIn: facts.condition.today != null,
     rows: todayScreen?.body.kind === 'plan' ? todayScreen.body.plan.groups.flatMap((g) => g.items.map((i) => ({ id: i.id, title: i.title }))) : [],

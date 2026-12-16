@@ -93,6 +93,7 @@ const COPY = {
     en: 'Today’s workout has already started, so it can’t be changed here.',
     ja: '今日のトレーニングはすでに始まっているため、ここでは変更できません。',
   },
+  lowNoHarder: { ko: '오늘은 컨디션이 낮아 운동량을 늘리지 않습니다.', en: 'Your condition is low today, so training volume isn’t increased.', ja: '今日はコンディションが低いため、練習量を増やしません。' },
   youthNoHarder: { ko: '성장기에는 운동량을 늘리지 않습니다.', en: 'Training volume isn’t increased for growing athletes.', ja: '成長期は練習量を増やしません。' },
   cardCannotRun: { ko: '이 카드는 실행할 수 없습니다.', en: 'This card can’t be run.', ja: 'このカードは実行できません。' },
   aiOutage: {
