@@ -96,6 +96,17 @@ async function snapshot(pg: PGlite): Promise<Snap> {
   const s1 = await snapshot(migrated);
   const fresh = await PGlite.create();
   await fresh.exec(CURRENT_SQL);
+  // relationMode=prisma does not emit the DB-only constraints in the approved
+  // memory migration. Check their exact definitions alongside Prisma's output.
+  await fresh.exec(`
+    ALTER TABLE "CoachMemory"
+      ADD CONSTRAINT "CoachMemory_text_len" CHECK (char_length("text") BETWEEN 1 AND 120),
+      ADD CONSTRAINT "CoachMemory_said_kind" CHECK ("said" IN ('chat', 'settings')),
+      ADD CONSTRAINT "CoachMemory_user_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE;
+    ALTER TABLE "CoachMemoryEvent"
+      ADD CONSTRAINT "CoachMemoryEvent_op" CHECK ("op" IN ('on', 'off', 'add', 'edit', 'delete', 'clear')),
+      ADD CONSTRAINT "CoachMemoryEvent_user_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE;
+  `);
   const s2 = await snapshot(fresh);
   check(s1.columns === s2.columns, '마이그레이션: 기준 + 이 마이그레이션의 칸 = 지금 스키마의 칸(이름 · 형 · 비움 · 기본값)');
   check(s1.indexes === s2.indexes, '마이그레이션: 색인 = 지금 스키마(사용자 · 사건 열쇠 유일 · 상태+보낼 때 · 사용자+보낸 때)');
