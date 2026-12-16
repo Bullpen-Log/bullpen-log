@@ -1,3 +1,4 @@
+import { RULE_ORIGINS } from '@/lib/coach/rule-origins';
 import { ADULT_AGE, AGE_PITCH_LIMITS, HIGH_VOLUME_MIN_REST, HIGH_VOLUME_PITCHES, REST_REQUIREMENTS, REST_REQUIREMENTS_YOUTH, UNKNOWN_AGE_DAILY_MAX, YOUTH_AGE_THRESHOLD, YOUTH_REST_TABLE_THROUGH_AGE } from '@/lib/report/plan';
 import { HARD_OUTING_MIN_LOAD, HARD_OUTING_MIN_PITCHES, BELOW_USUAL_GAP } from '@/lib/report/facts';
 import { HIGH_SORENESS, LOW_CONDITION_THRESHOLD, SHORT_SLEEP_QUALITY, SORENESS_LEVELS } from '@/lib/checkin';
@@ -37,10 +38,14 @@ export function knowBlock(): string {
     from = r.throughAge + 1;
     return line;
   });
+  // Apply the existing, more conservative guidance on every turn, even when
+  // the model does not invoke the source lookup tool.
+  const ageGuidance = RULE_ORIGINS.find(({ id }) => id === 'age-cap')?.limit;
   const floorPct = Math.round(REP_FLOOR_RATIO * 100);
   return [
     "앱 기준(엔진이 실제로 쓰는 숫자 — 투구 · 웨이트 · 회복 · 잠을 설명할 때 숫자는 여기와 맥락에서만 쓴다. 이 사람의 오늘 값은 맥락의 '오늘 투구 계획' · '오늘 운동'이 먼저다):",
     `- 투구 하루 한도(만 나이): ${caps.join(' · ')} · 만 ${ADULT_AGE}세부터는 나이 한도 없이 평소 투구량 · 최근 부하로 정한다 · 나이를 모르면 ${UNKNOWN_AGE_DAILY_MAX}구.`,
+    ...(ageGuidance ? [`- 투구 조언은 위의 앱 수치와 오늘 계획보다 더 낮은 제한이 우선이다. ${ageGuidance}. 한도는 채울 목표가 아니다.`] : []),
     `- 던진 뒤 쉬는 날(체감 강도로 환산한 공 수): 만 ${YOUTH_REST_TABLE_THROUGH_AGE + 1}세 이상 ${restRow(REST_REQUIREMENTS)}, 만 ${YOUTH_REST_TABLE_THROUGH_AGE}세 이하 ${restRow(REST_REQUIREMENTS_YOUTH)}. 강도와 상관없이 ${HIGH_VOLUME_PITCHES}구 이상이면 적어도 ${HIGH_VOLUME_MIN_REST}일.`,
     `- 세게 던진 날: 투구 수 × 체감 강도(%)가 ${HARD_OUTING_MIN_LOAD.toLocaleString('en-US')} 이상이거나 전력에 가까운 공이 ${HARD_OUTING_MIN_PITCHES}구 이상. 다음 날 운동은 팔로 던지는 것 없이 가볍게 짠다.`,
     `- 성장기(만 ${YOUTH_AGE_THRESHOLD}세 미만)는 운동량을 늘리지 않는다. 성장기와 웨이트 입문은 무게를 한 단위씩만 올리고, 세트마다 ${CAUTIOUS_RESERVE}개 남기고 끝까지 짜내지 않는다.`,

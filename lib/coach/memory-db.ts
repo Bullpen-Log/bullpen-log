@@ -6,8 +6,8 @@ import { consentRecordsOf } from '@/lib/analysis-consent-store';
 import { MEMORY_MAX, checkMemory, memoryBlock, type MemoryWhy } from '@/lib/coach/memory';
 
 /**
- * 코치가 기억하는 것의 저장(COACH-V2-5000-R2 12번). 표는 아직 제안이다(prisma/pending-migrations/20261216210000_coach_memory) — 서버 스위치 COACH_MEMORY 가
- * 켜져 있고 표가 실제로 있을 때만 산다. 그 전에는 도구 · 화면 · 기능 목록 어디에도 없다. schema.prisma 를 바꾸지 않으려고 정해진 SQL 로만 읽고 쓴다.
+ * 계정별 선택 기능. 운영 외 환경은 명시적으로 켜야 하며 두 표가 모두 있을 때만 사용합니다.
+ * COACH_MEMORY=off 로 새 저장·참조를 중지해도 동의 철회 시에는 기존 기억을 삭제합니다.
  * 모든 읽기 · 쓰기에 userId 가 들어간다. 기억은 확인한 그때의 AI 동의에 묶인다 — 동의를 거두면 함께 지우고, 다시 동의해도 되살아나지 않는다.
  * 쓰기는 부르는 쪽의 사용자 잠금(lockCoachChat) 트랜잭션 안에서 부른다.
  */
@@ -22,7 +22,7 @@ async function memoryTables(db: Db): Promise<boolean> {
   const [r] = await db.$queryRaw<{ ok: boolean }[]>`SELECT to_regclass('public."CoachMemory"') IS NOT NULL AND to_regclass('public."CoachMemoryEvent"') IS NOT NULL AS ok`;
   return (found = r?.ok === true);
 }
-export const memoryReady = async (db: Db): Promise<boolean> => process.env.COACH_MEMORY === 'on' && (await memoryTables(db));
+export const memoryReady = async (db: Db): Promise<boolean> => (process.env.COACH_MEMORY ?? (process.env.VERCEL_ENV === 'production' ? 'on' : 'off')) === 'on' && (await memoryTables(db));
 const grantNow = async (db: Db, userId: string) => coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
 /**
  * 기록 한 줄 — 때는 이 사람의 앞 기록보다 늘 뒤다. 같은 천분의 1초에 겹치거나 서버 시계가 뒤로 가도 마지막에 한 일(끔)이 마지막 줄로 남는다(GPT 재검

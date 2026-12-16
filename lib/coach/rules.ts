@@ -17,7 +17,7 @@ export type CoachRules = { weeklyOff: boolean; game: RuleOn | null; bullpen: Rul
 export const NO_RULES: Readonly<CoachRules> = Object.freeze({ weeklyOff: false, game: null, bullpen: null });
 export const RULE_KIND = { game: 'rule-game', bullpen: 'rule-bullpen' } as const satisfies Record<Exclude<RuleId, 'weekly'>, NudgeKind>;
 export const RULE_KINDS: readonly NudgeKind[] = Object.values(RULE_KIND);
-export const rulesReady = (env: Record<string, string | undefined> = process.env) => env.COACH_RULES === 'on';
+export const rulesReady = (env: Record<string, string | undefined> = process.env) => (env.COACH_RULES ?? (env.VERCEL_ENV === 'production' ? 'on' : 'off')) === 'on';
 export const isRuleId = (v: unknown): v is RuleId => (RULE_IDS as readonly unknown[]).includes(v);
 
 const one = (v: unknown): RuleOn | null => {

@@ -37,8 +37,11 @@ process.on('uncaughtException', stop);
 process.on('unhandledRejection', stop);
 
 run('psql', ['-X', '-d', DB, '-v', 'ON_ERROR_STOP=1'], run('npx', ['prisma', 'migrate', 'diff', '--from-empty', '--to-schema', 'prisma/schema.prisma', '--script']));
-/* 기억 표 제안 SQL — 이 임시 DB 에만 건다(prisma/migrations 에는 없다) */
-run('psql', ['-X', '-d', DB, '-v', 'ON_ERROR_STOP=1', '-f', 'prisma/pending-migrations/20261216210000_coach_memory/migration.sql']);
+// This fresh, disposable DB already has both tables from the current schema.
+// Move the empty generated copies aside to install the deployed checks and RLS.
+run('psql', ['-X', '-d', DB, '-v', 'ON_ERROR_STOP=1'],
+  'CREATE SCHEMA pre_memory_fixture; ALTER TABLE public."CoachMemory" SET SCHEMA pre_memory_fixture; ALTER TABLE public."CoachMemoryEvent" SET SCHEMA pre_memory_fixture;');
+run('psql', ['-X', '-d', DB, '-v', 'ON_ERROR_STOP=1', '-f', 'prisma/migrations/20261216210000_coach_memory/migration.sql']);
 const { PrismaClient } = await import('@prisma/client');
 const { PrismaPg } = await import('@prisma/adapter-pg');
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: DB, max: 2 }) });
