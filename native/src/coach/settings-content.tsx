@@ -17,6 +17,8 @@ import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { clearCoachChatCache, rememberCoachId } from './chat-cache';
 import { CoachGlassButton } from './coach-glass';
+import { coachAvatar } from './chat-edges';
+import { CoachAvatarView } from './chat-veil';
 import { CoachMark } from './coach-mark';
 import { CoachStylePicker, type StyleSaveResult } from './coach-style-picker';
 import { coachOwnerKey, coachRpc } from './coach-rpc';
@@ -241,7 +243,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
                   onPress={() => setPage('coach')}
                   style={[st.row, { opacity: style ? 1 : 0.5 }]}
                 >
-                  <Icon name="user-round" size={19} color={c.link} />
+                  <CoachAvatarView avatar={coachAvatar(style?.coach ?? null, locale, style?.kangStrong)} size={30} c={c} />
                   <Text style={[TYPE.body, st.grow, { color: c.ink }]}>{t.settingsMyCoach}</Text>
                   <Text style={[TYPE.sub, st.value, { color: c.muted }]} numberOfLines={1}>
                     {name?.full ?? ''}

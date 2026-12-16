@@ -1,12 +1,12 @@
 import type { BlurView as NativeBlur } from 'expo-blur';
+import { Image } from 'expo-image';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { useTheme, withAlpha, type Palette } from '~/lib/ui';
+import { useTheme, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
-import { CoachMark } from './coach-mark';
 import { useQuietSurface } from './chat-empty';
-import { DM, type CoachAvatar } from './chat-edges';
+import { DM, type CoachAvatar, type CoachPortrait } from './chat-edges';
 
 /* 목록 서랍과 같은 길 — iOS 에 흐림 모듈이 있을 때만(없으면 색 판으로) */
 const BlurView: typeof NativeBlur | null =
@@ -62,33 +62,49 @@ export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
   );
 }
 
-/**
- * 코치 얼굴(COACH-DM-1212) — 기본 코치는 지금의 S, 이름 있는 코치는 짧은 이름 첫 글자에 그 코치의 옅은 빛, 모르면 중립. 사진 · 접속 표시는 없다.
- * 꾸밈이라 화면 읽기는 읽지 않는다(이름은 머리 · 말풍선 글이 읽는다)
- */
+// Keep literal asset imports so Expo includes every localized portrait in the update.
+const PORTRAITS: Record<CoachPortrait, number> = {
+  'ko-ai': require('../../assets/coach/profiles/ko-ai.jpg'),
+  'ko-kang': require('../../assets/coach/profiles/ko-kang.jpg'),
+  'ko-park': require('../../assets/coach/profiles/ko-park.jpg'),
+  'ko-choi': require('../../assets/coach/profiles/ko-choi.jpg'),
+  'ko-kang-strong': require('../../assets/coach/profiles/ko-kang-strong.jpg'),
+  'en-ai': require('../../assets/coach/profiles/en-ai.jpg'),
+  'en-kang': require('../../assets/coach/profiles/en-kang.jpg'),
+  'en-park': require('../../assets/coach/profiles/en-park.jpg'),
+  'en-choi': require('../../assets/coach/profiles/en-choi.jpg'),
+  'en-kang-strong': require('../../assets/coach/profiles/en-kang-strong.jpg'),
+  'ja-ai': require('../../assets/coach/profiles/ja-ai.jpg'),
+  'ja-kang': require('../../assets/coach/profiles/ja-kang.jpg'),
+  'ja-park': require('../../assets/coach/profiles/ja-park.jpg'),
+  'ja-choi': require('../../assets/coach/profiles/ja-choi.jpg'),
+  'ja-kang-strong': require('../../assets/coach/profiles/ja-kang-strong.jpg'),
+};
+
+/** Names are read from the surrounding UI. The portrait is decorative. */
 export function CoachAvatarView({ avatar, size, c }: { avatar: CoachAvatar; size: number; c: Palette }) {
   const box = { width: size, height: size, borderRadius: size / 2 };
-  if (avatar.kind === 'mark')
-    return (
-      <View accessible={false} importantForAccessibility="no-hide-descendants" style={[st.avatar, box]}>
-        <CoachMark size={size} />
-      </View>
-    );
-  if (avatar.kind === 'mono')
-    return (
-      <View
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        style={[st.avatar, box, { backgroundColor: withAlpha(avatar.accent, 0.16), borderColor: withAlpha(avatar.accent, 0.55), borderWidth: StyleSheet.hairlineWidth }]}
-      >
-        <Text allowFontScaling={false} style={{ color: c.ink, fontSize: Math.round(size * 0.44), fontWeight: '700' }}>
-          {avatar.glyph}
-        </Text>
-      </View>
-    );
   return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[st.avatar, box, { backgroundColor: c.chip }]}>
+    <View
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[st.avatar, box, { backgroundColor: c.chip }]}
+    >
       <Icon name="user-round" size={Math.round(size * 0.5)} strokeWidth={2.2} color={c.muted} />
+      {avatar.kind === 'photo' ? (
+        <>
+          <Image
+            source={PORTRAITS[avatar.portrait]}
+            recyclingKey={avatar.portrait}
+            accessible={false}
+            contentFit="cover"
+            cachePolicy="memory"
+            style={StyleSheet.absoluteFill}
+          />
+          {avatar.strong ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, st.strongRing, { borderRadius: size / 2 }]} /> : null}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -106,6 +122,7 @@ const st = StyleSheet.create({
   veil: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0 },
   avatar: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  strongRing: { borderWidth: 1.5, borderColor: '#f59e0b' },
   pill: { alignSelf: 'center', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 4 },
   day: { fontSize: 12, lineHeight: 16, fontWeight: '500', textAlign: 'center', marginTop: 18, marginBottom: 10 },
 });

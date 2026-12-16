@@ -7,6 +7,8 @@ import { TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { coachAvatar } from './chat-edges';
+import { CoachAvatarView } from './chat-veil';
 import { coachCopy } from './i18n';
 import { uxCopy } from './i18n-ux';
 import {
@@ -145,7 +147,7 @@ export function CoachStylePicker({
         accessible
         accessibilityLabel={t.pickerCurrentA11y(savedName.a11y, speechLabel(saved.speech[saved.coach], locale))}
       >
-        <Icon name="user-round" size={19} color={c.link} />
+        <CoachAvatarView avatar={coachAvatar(saved.coach, locale, saved.kangStrong)} size={30} c={c} />
         <Text style={[TYPE.body, st.grow, { color: c.ink, fontWeight: '700' }]}>{t.pickerCurrent(savedName.full)}</Text>
       </View>
       <PickerStatusStrip
@@ -175,7 +177,7 @@ export function CoachStylePicker({
               onPress={() => dispatch({ type: 'pickCoach', coach: id })}
               style={[st.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}
             >
-              <Icon name={on ? 'circle-dot' : 'circle'} size={20} color={on ? c.action : c.muted} />
+              <CoachAvatarView avatar={coachAvatar(id, locale, saved.kangStrong)} size={40} c={c} />
               <View style={st.grow}>
                 <Text style={[TYPE.body, { color: c.ink, fontWeight: on ? '700' : '500' }]}>
                   {n.full}
@@ -184,6 +186,7 @@ export function CoachStylePicker({
                 {n.reading ? <Text style={[TYPE.sub, { color: c.muted }]}>{n.reading}</Text> : null}
                 <Text style={[TYPE.sub, { color: c.muted }]}>{n.blurb}</Text>
               </View>
+              <Icon name={on ? 'circle-dot' : 'circle'} size={20} color={on ? c.action : c.muted} />
             </Press>
           );
         })}

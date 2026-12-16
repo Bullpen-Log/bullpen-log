@@ -262,14 +262,8 @@ const dividers = (rows: ReturnType<typeof timeline>) => rows.map((r) => r.divide
 
 /* ───────── 2 · 얼굴 · 머리 글 ───────── */
 {
-  check(coachAvatar('ai', 'ko').kind === 'mark', 'default coach keeps the existing S mark');
-  const k = coachAvatar('kang', 'ko');
-  const p = coachAvatar('park', 'ko');
-  const c = coachAvatar('choi', 'ko');
-  check(k.kind === 'mono' && k.glyph === '강' && p.kind === 'mono' && p.glyph === '응' && c.kind === 'mono' && c.glyph === '분', 'named coaches use restrained monograms from their short name');
-  check(k.kind === 'mono' && p.kind === 'mono' && c.kind === 'mono' && new Set([k.accent, p.accent, c.accent]).size === 3, 'each named coach has a distinct accent');
-  check(coachAvatar('kang', 'en').kind === 'mono' && (coachAvatar('kang', 'en') as { glyph: string }).glyph === 'F' && (coachAvatar('kang', 'ja') as { glyph: string }).glyph === '毅', 'monogram follows the app language name');
-  check(coachAvatar(null, 'ko').kind === 'neutral', 'unknown identity stays neutral (no invented portrait)');
+  check(coachAvatar('ai', 'ko').kind === 'photo', 'default coach uses its portrait in the conversation');
+  check(coachAvatar(null, 'ko').kind === 'neutral', 'unknown reply author stays neutral');
 
   let h = headerLines({ coach: 'ai', title: '메인 대화', isDraft: false, main: true, locale: 'ko' });
   check(h.primary === 'AI 코치' && h.secondary === '메인 대화', 'main thread: coach name first, main title second');

@@ -72,7 +72,7 @@ type ThreadData = Extract<Awaited<ReturnType<typeof loadCoachThread>>, { ok: tru
 /** 대화와 상관없는 칸 — 동의 · 막힘 · 남은 마디 · 먼저 말 걸기 · 지금 코치(2026-12-11 — 대화 목록 · 코치 설정이 알려 준 번호, 모르면 null) */
 type GeneralFields = Pick<Chat, 'consented' | 'consent' | 'block' | 'left' | 'nudges'> & Partial<Pick<Chat, 'resetAt' | 'blockWhy'>>;
 /** locale — 서버가 동의 글 · 이름을 그린 언어(style.locale, 대화 목록만 준다 — 모르면 null). 동의할 때 이 언어를 함께 보낸다 */
-type General = GeneralFields & { coach: CoachId | null; locale: CoachLocale | null; resetAt: string | null; blockWhy: Chat['blockWhy'] };
+type General = GeneralFields & { coach: CoachId | null; locale: CoachLocale | null; kangStrong: boolean; resetAt: string | null; blockWhy: Chat['blockWhy'] };
 type RecordState = { ok: true; label: string } | { ok: false } | null;
 /** 지금 보이는 대화 하나 — key 는 대화 번호(초안도 번호가 있다) */
 /** main — 메인 대화(2026-12-09): 이름이 늘 '메인 대화' · 이름 바꾸기 없음 · 지우기는 비우기 */
@@ -118,7 +118,10 @@ const localeOfStyle = (style: unknown): CoachLocale | null => {
   return isCoachLocale(l) ? l : null;
 };
 /** 코치 번호 · 언어가 없는 응답(대화 하나 · 받아 둔 대화)이면 앞의 값을 그대로 둔다 */
-const generalOf = (g: GeneralFields & { style?: unknown }, coach: CoachId | null = null, locale: CoachLocale | null = null): General => ({
+const generalOf = (
+  g: GeneralFields & { style?: unknown },
+  previous?: Pick<General, 'coach' | 'locale' | 'kangStrong'> | null
+): General => ({
   consented: g.consented,
   consent: g.consent,
   block: g.block,
@@ -127,8 +130,9 @@ const generalOf = (g: GeneralFields & { style?: unknown }, coach: CoachId | null
   resetAt: typeof g.resetAt === 'string' ? g.resetAt : null,
   blockWhy: g.blockWhy ?? null,
   nudges: g.nudges,
-  coach: coachOfStyle(g.style) ?? coach,
-  locale: localeOfStyle(g.style) ?? locale,
+  coach: coachOfStyle(g.style) ?? previous?.coach ?? null,
+  locale: localeOfStyle(g.style) ?? previous?.locale ?? null,
+  kangStrong: g.style == null ? (previous?.kangStrong ?? false) : (g.style as { kangStrong?: unknown }).kangStrong === true,
 });
 const shownOf = (key: string, d: ThreadData): Shown => ({
   key,
@@ -235,7 +239,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const [general, setGeneral] = useState<General | null>(() => {
     if (fixture) return generalOf(coachFixtureChat(fixture, locale));
     const cached = entry ? null : cachedCoachThread(owner, threadStore(owner).lastViewed());
-    return cached ? generalOf(cached, cachedCoachId(owner)) : null;
+    return cached ? generalOf(cached, { coach: cachedCoachId(owner), locale: null, kangStrong: false }) : null;
   });
   /*
    * 받아 둔 대화 글은 서버가 지금 이 계정의 동의 · 세대를 확인한 뒤에만 보인다(2026-12-11 감사 19) — 다른 기기에서 AI 를 끄고 이 폰이 꺼진 망이면
@@ -392,7 +396,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       store.settle(k, r.savedRequests);
       store.markSaved(k);
       setFailed(null);
-      setGeneral((g) => generalOf(r, g?.coach ?? cachedCoachId(owner), g?.locale ?? null));
+      setGeneral((g) => generalOf(r, g ?? { coach: cachedCoachId(owner), locale: null, kangStrong: false }));
       setNotice(r.block);
       positioned.current = false;
       const jump = (r as { jump?: { messageId?: unknown; found?: unknown; partial?: unknown } }).jump;
@@ -606,7 +610,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (!list?.ok || !gate.still()) return;
     serverFeatures.current = featuresOf(list);
-    setGeneral((g) => generalOf(list, g?.coach ?? null, g?.locale ?? null));
+    setGeneral((g) => generalOf(list, g));
     setNotice(null);
   };
   /* 앱 복귀 · 시각 맞춤 타이머가 부르는 최신 refreshGeneral */
@@ -691,7 +695,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (list?.ok && gate.still()) {
       serverFeatures.current = featuresOf(list);
-      const g = generalOf(list, general.coach, general.locale);
+      const g = generalOf(list, general);
       if (g.coach) rememberCoachId(owner, g.coach);
       if (g.locale) rememberServerCoachLocale(g.locale, gate.from);
       setGeneral(g);
@@ -872,7 +876,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         /* 코치를 바꾸면 대화 머리 이름도 바로(옛 이름이 남지 않게) */
         rememberCoachId(owner, style.coach);
         if (style.locale) rememberServerCoachLocale(style.locale, from);
-        setGeneral((g) => (g && (g.coach !== style.coach || g.locale !== style.locale) ? { ...g, coach: style.coach, locale: style.locale } : g));
+        setGeneral((g) => (g ? { ...g, coach: style.coach, locale: style.locale, kangStrong: style.kangStrong } : g));
       }}
       onReset={(why) => {
         setListRevision(n => n + 1);
@@ -1189,6 +1193,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
               title={headTitle}
               isDraft={!shown?.saved}
               coach={fixture ? null : coachId}
+              kangStrong={general?.kangStrong}
               main={!!shown?.main && !fixture}
               expanded={expanded}
               onExpand={expand}
@@ -1257,7 +1262,7 @@ function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; 
 function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean; maxWidth?: number; m: Msg; c: Palette; coach: CoachId | null; locale: CoachLocale; row: TimelineRow }) {
   if (m.role === 'user') return <MineBubble maxWidth={maxWidth} c={c} text={m.text} first={row.first} last={row.last} />;
   /* 이 답을 쓴 코치가 지금 코치와 다르면 그 이름 · 누가 썼는지 모르는 옛 답은 지금 코치가 AI 코치가 아닐 때 중립 이름표(감사 9) — 묶음 첫 말풍선 위에만 */
-  const author = m.author ?? null;
+  const author = m.author && COACH_IDS.includes(m.author) ? m.author : null;
   const by = !row.first ? null : author ? (author !== coach ? coachName(author, locale).short : null) : coach && coach !== 'ai' ? coachCopy(locale).coachLegacyLabel : null;
   const extras = m.adjusts.length > 0 || !!m.goal || !!m.act || m.cards.length > 0;
   return (

@@ -1,6 +1,6 @@
 import { coachName } from '@/lib/coach/names';
 import type { CoachLocale } from '@/lib/coach/locale';
-import type { CoachId } from '@/lib/coach/style';
+import { COACH_IDS, type CoachId } from '@/lib/coach/style';
 
 /**
  * 코치 대화의 DM 가장자리(COACH-DM-1212) — 화면 코드에서 뗀 순수 계산. 시험: scripts/native-coach-dm-selftest.mts
@@ -226,23 +226,21 @@ export const dayOfKey = (key: string): Date => new Date(Number(key.slice(0, 4)),
 
 /* ───────── 얼굴 · 머리 글 ───────── */
 
-/** 이름 있는 코치의 절제된 표시 색(싱커 팔레트 안의 서로 다른 빛) */
-const ACCENT: Record<Exclude<CoachId, 'ai'>, string> = { kang: '#f59e0b', park: '#34d399', choi: '#a78bfa' };
-export type CoachAvatar = { kind: 'mark' } | { kind: 'mono'; glyph: string; accent: string } | { kind: 'neutral' };
+export type CoachPortrait = `${CoachLocale}-${CoachId | 'kang-strong'}`;
+export type CoachAvatar = { kind: 'photo'; portrait: CoachPortrait; strong: boolean } | { kind: 'neutral' };
 
-/** 코치 얼굴 — 기본 코치는 지금의 S, 이름 있는 코치는 짧은 이름의 첫 글자 · 서로 다른 빛, 모르면 중립(지어낸 사진 · 접속 표시 없음) */
-export function coachAvatar(id: CoachId | null, locale: CoachLocale): CoachAvatar {
-  if (!id) return { kind: 'neutral' };
-  if (id === 'ai') return { kind: 'mark' };
-  const short = coachName(id, locale).short;
-  return { kind: 'mono', glyph: Array.from(short)[0] ?? '?', accent: ACCENT[id] };
+/** Match the chosen coach and app language. Older replies without an author use a neutral avatar. */
+export function coachAvatar(id: CoachId | null, locale: CoachLocale, kangStrong = false): CoachAvatar {
+  if (!id || !COACH_IDS.includes(id)) return { kind: 'neutral' };
+  const strong = id === 'kang' && kangStrong;
+  return { kind: 'photo', portrait: `${locale}-${strong ? 'kang-strong' : id}`, strong };
 }
 
 /**
  * 머리 두 줄 — 지금 코치 이름이 먼저(얼굴과 함께), 대화 제목(메인 · 주제)은 밑에. 초안의 제목이 곧 코치 이름이면 다시 쓰지 않는다.
  * 코치를 모르면 중립 얼굴에 대화 제목만
  */
-export function headerLines(a: { coach: CoachId | null; title: string; isDraft: boolean; main: boolean; locale: CoachLocale }): {
+export function headerLines(a: { coach: CoachId | null; title: string; isDraft: boolean; main: boolean; locale: CoachLocale; kangStrong?: boolean }): {
   primary: string;
   secondary: string | null;
   avatar: CoachAvatar;
@@ -250,5 +248,5 @@ export function headerLines(a: { coach: CoachId | null; title: string; isDraft: 
   if (!a.coach) return { primary: a.title, secondary: null, avatar: { kind: 'neutral' } };
   const name = coachName(a.coach, a.locale).full;
   const secondary = a.title.trim() && a.title !== name ? a.title : null;
-  return { primary: name, secondary, avatar: coachAvatar(a.coach, a.locale) };
+  return { primary: name, secondary, avatar: coachAvatar(a.coach, a.locale, a.kangStrong) };
 }
