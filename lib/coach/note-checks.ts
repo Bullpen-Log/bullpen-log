@@ -18,11 +18,11 @@ export const NOTE_CHECKS: readonly NoteCheck[] = [
   },
   {
     /* 근거는 공식 나이별 투구 안내(2026-12-16 열어 봄). 노트가 적은 출처 DL48 은 빈 쪽이라 읽지 못해 근거로 적지 않는다 */
-    note: 'P10', checkedOn: ON, sources: [], read: 'public age-based pitching guidance page, opened 2026-12-16',
-    say: '성장기 선수가 머리 위로 던지는 것을 쉬는 기간은 한 해에 적어도 2~3달이고, 4달이면 더 좋아요. 두 달은 가장 짧은 쪽이에요.',
+    note: 'P10', checkedOn: ON, sources: [], read: 'Pitch Smart ages 8 and under, 9–12, 13–14 and 15–18, checked 2026-12-16',
+    say: '만 14세 이하는 한 해 동안 던지기를 최소 4개월 쉬고, 그중 적어도 2~3개월은 연속으로 쉽니다. 만 15~18세는 경기 투구를 한 해에 최소 4개월 쉬며, 이 기간 중 적어도 연속 2~3개월은 머리 위로 던지는 모든 동작을 쉽니다. 연속 휴식은 연간 휴식에 포함됩니다.',
   },
   {
-    note: 'R10', checkedOn: ON, sources: ['PM21098816', 'PM16452269'],
+    note: 'R10', checkedOn: ON, sources: ['PM21098816', 'PM16452269', 'PM29630388'],
     say: '한 해에 던진 양과 부상은 자료끼리 갈려요. 많이 던진 쪽이 더 다쳤다는 자료가 있고, 체계적 문헌고찰은 한 해 이닝 · 공 수만으로는 결론을 내리지 못했어요. 지친 채 던지는 것은 양쪽 모두에서 위험으로 나와요.',
   },
   {

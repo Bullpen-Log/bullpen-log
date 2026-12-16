@@ -34,7 +34,7 @@ const says = (topic: string, want: RegExp[], not: RegExp[] = []) => {
 for (const [topic, why, want] of [
   ['웨이티드볼', 'two six-week studies disagree on velocity; the one in 13 to 18 year olds also had 4 of 17 injured', [/원문 대조/, /13~18세/, /17명 중 4명/, /더 올랐/]],
   ['시즌 중 웨이트', 'the sources say 85 to 90%, not up to 100%', [/원문 대조/, /85~90%/]],
-  ['많이 던지기', 'at least two to three months off overhead throwing, four preferred', [/원문 대조/, /2~3달/, /4달/]],
+  ['많이 던지기', 'separate annual minimum from continuous rest and distinguish throwing from competitive pitching', [/원문 대조/, /14세 이하.{0,26}던지기.{0,15}최소 4개월/, /15~18세.{0,16}경기 투구.{0,16}최소 4개월/, /연속 2~3개월.{0,20}머리 위/]],
   ['투구 수 제한', 'a systematic review could not confirm yearly pitch totals', [/원문 대조/, /문헌고찰/]],
   ['크레아틴', 'organisations disagree about supervised young athletes', [/원문 대조/, /기관마다/, /의사/]],
   ['낮잠', 'the nap length was not found in the text that could be opened', [/원문 대조/, /낮잠/, /확인하지 못/]],
@@ -42,6 +42,7 @@ for (const [topic, why, want] of [
   const r = says(topic, [...want]);
   await S(topic, why, r.ok, r.t);
 }
+await S('연간 투구량의 근거', 'the evidence list includes the systematic review', !!NOTE_CHECKS.find((x) => x.note === 'R10')?.sources.includes('PM29630388'));
 await S('롱토스', 'a note that matched its sources carries no extra warning', !/원문 대조/.test(notesText('롱토스')));
 await S('어느 자료인지 묻기', 'the corrected text still names no organisation, paper or link', NOTE_CHECKS.every((c) => !/https?:|Driveline|Tread|드라이브라인|트레드|ASMI|MLB|Little League|et al/i.test(c.say)));
 for (const c of NOTE_CHECKS) await S(`${c.note} check`, 'points at a real note and real sources', KNOW_NOTES.some((x) => x.id === c.note) && (c.sources.length > 0 || !!c.read) && c.sources.every((s) => s in NOTE_SOURCES) && !noteCheckOf(c.note)?.includes(c.read ?? '\0'), c);

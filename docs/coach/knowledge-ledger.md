@@ -43,8 +43,8 @@ Method. Every source id cited by a coaching note was looked up and its page or a
 |---|---|---|
 | P06 weighted balls | One study had no average gain; a youth study had a gain but 4 of 17 in the weighted group were hurt | Do not say it works or does not; say the injury finding first for youth |
 | S03 in-season load | Text says 85–90%, not up to 100% | 85–90% |
-| P10 time off for youth | Guidance is at least 2–3 months, 4 preferred | Two months is the shortest end |
-| R10 yearly volume | Findings conflict; a systematic review could not conclude | Say that they conflict; fatigue is the consistent risk |
+| P10 time off for youth | Annual and continuous breaks have distinct scopes | In [ages through 14](https://www.mlb.com/pitch-smart/pitching-guidelines/ages-13-14) the annual minimum covers throwing. At [15–18](https://www.mlb.com/pitch-smart/pitching-guidelines/ages-15-18) it covers competitive pitching. Both require four months per year including a continuous break of at least two to three months. |
+| R10 yearly volume | [Systematic review](https://pubmed.ncbi.nlm.nih.gov/29630388/) found inconclusive results on annual volume | Say that they conflict; fatigue is the consistent risk |
 | R11 creatine for youth | Organisations disagree | Do not recommend; ask a parent and a doctor |
 | R03 nap length | 20–30 minutes not found in the readable text | Naps may help, no length |
 
