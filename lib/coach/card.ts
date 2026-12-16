@@ -21,7 +21,7 @@ export type CardOpen =
 export type CardReceipt = {
   op: string;
   at: string;
-  domain: 'pitch' | 'calendar' | 'settings';
+  domain: 'pitch' | 'calendar' | 'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week';
   ref: string;
   revision: string;
   before: Record<string, unknown> | null;

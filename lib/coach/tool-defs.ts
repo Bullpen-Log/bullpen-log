@@ -579,7 +579,7 @@ export function throwPlanCard(answer: unknown, checkedIn: boolean, locale?: Coac
   return { card: { tool: 'throw_plan', title: L.throwPlan.title(L.labels.throwPlan[a]), lines: [L.throwPlan.useLine], cta: L.cta.save, args: { answer: a } } };
 }
 
-/** 트레이닝 설정 카드 — owned 는 지금 가진 장비(한 번도 안 골랐으면 빈 목록). 장비 이름은 자료 그대로, 경력은 보이는 이름만 그 언어로 */
+/** 트레이닝 설정 카드 — owned 는 지금 가진 장비(한 번도 안 골랐으면 빈 목록). 장비 · 경력은 보이는 이름만 그 언어로(저장 값은 그대로) */
 export function settingsCard(kind: 'level' | 'add_equipment' | 'remove_equipment', value: string, level: string | null, owned: readonly string[], locale?: CoachLocale): Proposed {
   const v = value.trim();
   const L = cardCopyOf(locale);
@@ -597,8 +597,9 @@ export function settingsCard(kind: 'level' | 'add_equipment' | 'remove_equipment
   const has = owned.includes(v);
   if (kind === 'add_equipment' ? has : !has) return { refuse: has ? '이미 가진 장비예요.' : '가진 장비에 없어요.' };
   const add = kind === 'add_equipment';
+  const name = L.labels.equipment[v] ?? v;
   return {
-    card: { tool: 'training_settings', title: add ? L.settings.addEquipmentTitle(v) : L.settings.removeEquipmentTitle(v), lines: [after], cta: add ? L.cta.add : L.cta.remove, args: { kind, value: v } },
+    card: { tool: 'training_settings', title: add ? L.settings.addEquipmentTitle(name) : L.settings.removeEquipmentTitle(name), lines: [after], cta: add ? L.cta.add : L.cta.remove, args: { kind, value: v } },
   };
 }
 

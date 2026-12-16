@@ -22,6 +22,7 @@ import { cardCopyOf } from '@/lib/coach/card-copy';
 import { coachWeekBase } from '@/lib/coach/today';
 import { ASSIST_TOOLS, prepareAssist } from '@/lib/coach/assist';
 import { prepareEventUndo } from '@/lib/coach/calendar-ops';
+import { STATE_CAP, isStateDomain, prepareStateUndo, withReceipt } from '@/lib/coach/state-ops';
 import { prepareCoachAdjust } from '@/lib/coach/adjust-op';
 import { prepareRemakeToday } from '@/lib/coach/today-sync';
 import { prepareTrainingPrefs } from '@/lib/day-card-ops';
@@ -70,6 +71,11 @@ const bodyOf = async (db: HealthDb, userId: string, today: string) =>
 
 /** 카드 도구(change_week · change_today · ASSIST_TOOLS)의 실행 준비 — 오류면 아무것도 쓰지 않는다 */
 export async function prepareCardOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, speech: 'polite' | 'casual' = 'polite'): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
+  if (tool === 'undo_change' && isStateDomain(args.domain)) {
+    if (!decideAccess(user, STATE_CAP[args.domain], { stage: releaseStage() }).allowed) return { error: cardCopyOf(locale).errors.unavailable };
+    if (typeof args.ref !== 'string' || typeof args.revision !== 'string' || !args.before) return { error: copyOf('cardCannotRun', locale) };
+    return prepareStateUndo(user.id, args as Parameters<typeof prepareStateUndo>[1], locale);
+  }
   if (tool === 'edit_pitch_log' || tool === 'undo_change') return preparePitchCard(user, tool, args, locale, speech);
   const today = toDateKey(appNow());
   const watch = watchesHealth(tool, args);
@@ -91,7 +97,7 @@ export async function prepareCardOp(user: CardUser, tool: string, args: Record<s
           if ((await bodyOf(tx, user.id, today)) !== body) return { error: copyOf('cardInputsChanged', locale), code: 'stale' };
         }
       }
-      const r = await op.write(tx);
+      const r = await withReceipt(tx, user.id, tool, args, locale, () => op.write(tx));
       return 'error' in r && (r.error === WORKING_OUT_ERROR || r.error === PLAN_WORKING_OUT_ERROR) ? { error: copyOf('workoutStarted', locale) } : r;
     },
     after: op.after,

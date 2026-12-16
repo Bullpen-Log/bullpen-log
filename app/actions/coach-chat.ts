@@ -53,6 +53,7 @@ import type { Prisma } from '@prisma/client';
 import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
+import { withReceipt } from '@/lib/coach/state-ops';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { coachPaid } from '@/lib/coach-access';
@@ -1428,7 +1429,7 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
         const out =
           card.tool === 'goal'
             ? preArgs.offer && typeof preArgs.offer === 'object'
-              ? await applyGoalOffer(tx, user.id, preArgs.offer as GoalOffer, m.createdAt, locale)
+              ? await withReceipt(tx, user.id, 'goal', preArgs, locale, () => applyGoalOffer(tx, user.id, preArgs.offer as GoalOffer, m.createdAt, locale))
               : { error: copyOf('cardCannotRun', locale) }
             : await (op as CardWrite).write(tx);
         /* 실패면 그 쓰기까지 되돌린다 · 쓰는 동안 날이 바뀌었으면(자정) 되돌린다 — 오늘 카드는 그날에만 */

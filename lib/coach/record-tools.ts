@@ -8,6 +8,7 @@ import { checkPitchPatch, loadPitchRows, measuredOf, type PitchBefore, type Pitc
 import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, type Evidence, type ShownChoice, type TurnRef } from '@/lib/coach/card';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { undoEventPreview } from '@/lib/coach/calendar-ops';
+import { STATE_CAP, isStateDomain, undoStatePreview } from '@/lib/coach/state-ops';
 import { isRestSession } from '@/lib/session-type';
 import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
 import type { TotalsClaim } from '@/lib/coach/fact-guard';
@@ -279,6 +280,10 @@ async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt
   if (receipt.domain === 'calendar') {
     const p = can(s, 'calendar') ? await undoEventPreview(prisma, s.user.id, receipt, s.locale) : null;
     return p && { ...base, title: L.record.undoTitle(`${shortDay(p.day, s.locale)} ${L.calendar.label}`), lines: [], changes: [{ label: L.calendar.label, from: p.from, to: p.to }] };
+  }
+  if (isStateDomain(receipt.domain)) {
+    const p = decideAccess(s.user, STATE_CAP[receipt.domain], { stage: releaseStage() }).allowed ? await undoStatePreview(prisma, s.user.id, receipt, s.locale) : null;
+    return p && { ...base, title: p.title, lines: [], changes: p.changes };
   }
   if (receipt.domain !== 'pitch') return null;
   const [row] = await loadPitchRows(prisma, s.user.id, { id: receipt.ref });

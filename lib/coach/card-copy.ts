@@ -112,6 +112,19 @@ export type CardCopy = {
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
   armcare: { title: string; buildLine: string };
+  /** 그 밖의 바꾸기의 영수증 · 되돌리기(lib/coach/state-ops.ts) */
+  state: {
+    names: Record<'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week', string>;
+    level: string; goal: string; today: string; week: string; volume: string; kind: string; more: string; auto: string; none: string; notAnswered: string; ended: string;
+    owned: string; notOwned: string; included: string; notIncluded: string; hiddenExercise: string; current: string; earlier: string;
+    volumes: Record<'normal' | 'lighter' | 'harder', string>;
+    throwPlan: (day: string) => string;
+    session: (n: number) => string;
+    items: (n: number) => string;
+    earlierList: (n: number) => string;
+    changedLine: (changes: string) => string;
+    undoneLine: (changes: string) => string;
+  };
   program: { skipTitle: (name: string, n: number) => string; skipLine: string; stopTitle: (name: string) => string; keepLine: string; fallbackName: string };
   /** 정해진 값의 보이는 이름 — 저장 · 실행 값은 한국어 그대로(args), 보일 때만 이 이름 */
   labels: {
@@ -119,6 +132,8 @@ export type CardCopy = {
     workout: Record<WorkoutKind, { name: string; desc: string }>;
     level: Record<TrainingLevelName, string>;
     unknownLevel: string;
+    /** 장비 이름(저장 값은 한국어) — 한국어는 그대로라 빈 표 */
+    equipment: Readonly<Record<string, string>>;
     throwPlan: Record<ThrowPlan, string>;
     logType: Record<ActLogType, string>;
     trigger: Record<GoalTrigger, string>;
@@ -233,6 +248,18 @@ const KO: CardCopy = {
     removeEquipmentTitle: (n) => `가진 장비 빼기: ${n}`,
     nextLine: '다음에 만드는 운동부터 바뀝니다(오늘 만든 목록은 그대로입니다)',
   },
+  state: {
+    names: { level: '웨이트 경력', equipment: '가진 장비', goal: '목표', throw_plan: '등판 계획', program: '근력 프로그램', today: '오늘 운동', week: '주간 계획' },
+    level: '웨이트 경력', goal: '목표', today: '운동 목록', week: '주간 계획', volume: '운동량', kind: '운동 종류', more: '전체 목록', auto: '자동', none: '없음', notAnswered: '답하지 않음', ended: '종료',
+    owned: '있음', notOwned: '없음', included: '포함', notIncluded: '제외', hiddenExercise: '숨긴 운동', current: '지금 계획', earlier: '이전 계획',
+    volumes: { normal: '기본', lighter: '가볍게', harder: '늘림' },
+    throwPlan: (d) => `${d} 등판 계획`,
+    session: (n) => `${n}번째 세션`,
+    items: (n) => `운동 ${n}개`,
+    earlierList: (n) => `이전 목록 ${n}개`,
+    changedLine: (c) => `변경했습니다. ${c}`,
+    undoneLine: (c) => `되돌렸습니다. ${c}`,
+  },
   armcare: { title: '오늘 암케어 루틴 만들기', buildLine: '오늘 몸 상태에 맞춰 짭니다(이미 있으면 새로 짭니다)' },
   program: {
     skipTitle: (name, n) => `${name} ${n}번째 세션 건너뛰기`,
@@ -250,6 +277,7 @@ const KO: CardCopy = {
     },
     level: { 입문: '입문', 초급: '초급', 중급: '중급', 상급: '상급' },
     unknownLevel: '모름',
+    equipment: {},
     throwPlan: { '오늘 등판': '오늘 등판', '오늘 불펜': '오늘 불펜', '내일 등판': '내일 등판', '2~3일 뒤': '2~3일 뒤', '4일 이상 뒤': '4일 이상 뒤', 없음: '없음' },
     logType: { 캐치볼: '캐치볼', 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
     trigger: { 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
@@ -358,6 +386,18 @@ const EN: CardCopy = {
     removeEquipmentTitle: (n) => `Remove equipment: ${n}`,
     nextLine: 'Applies from the next workout you build (today’s list stays as is)',
   },
+  state: {
+    names: { level: 'lifting experience', equipment: 'equipment', goal: 'goal', throw_plan: 'outing plan', program: 'strength program', today: 'today’s workout', week: 'weekly plan' },
+    level: 'Lifting experience', goal: 'Goal', today: 'Workout list', week: 'Weekly plan', volume: 'Volume', kind: 'Workout type', more: 'Full list', auto: 'Automatic', none: 'None', notAnswered: 'Not answered', ended: 'Ended',
+    owned: 'Have it', notOwned: 'Don’t have it', included: 'Included', notIncluded: 'Left out', hiddenExercise: 'Hidden exercise', current: 'Current plan', earlier: 'Earlier plan',
+    volumes: { normal: 'Standard', lighter: 'Lighter', harder: 'More' },
+    throwPlan: (d) => `Outing plan for ${d}`,
+    session: (n) => `Session ${n}`,
+    items: (n) => `${n} ${n === 1 ? 'exercise' : 'exercises'}`,
+    earlierList: (n) => `Earlier list (${n})`,
+    changedLine: (c) => `Updated. ${c}`,
+    undoneLine: (c) => `Restored. ${c}`,
+  },
   armcare: { title: 'Build today’s arm care routine', buildLine: 'Built around how you feel today (an existing routine will be rebuilt)' },
   program: {
     skipTitle: (name, n) => `Skip session ${n} of ${name}`,
@@ -375,6 +415,7 @@ const EN: CardCopy = {
     },
     level: { 입문: 'Just starting', 초급: 'Beginner', 중급: 'Intermediate', 상급: 'Advanced' },
     unknownLevel: 'Not set',
+    equipment: { '맨몸': 'Bodyweight', '밴드': 'Band', 'TRX': 'TRX', '철봉': 'Pull-up bar', '덤벨': 'Dumbbells', '바벨': 'Barbell', '원판': 'Weight plates', '케틀벨': 'Kettlebell', '메디신볼': 'Medicine ball', '플라이오볼': 'Plyo ball', '짐볼': 'Stability ball', '워터볼': 'Water ball', '워터백': 'Water bag', '케이블': 'Cable machine', '머신': 'Weight machines', '벤치': 'Bench', '박스': 'Plyo box', '스텝박스': 'Step platform', '보수볼': 'BOSU ball', '트랩바': 'Trap bar', '랜드마인 거치대': 'Landmine attachment', '슬라이더': 'Sliders' },
     throwPlan: {
       '오늘 등판': 'Pitching in a game today',
       '오늘 불펜': 'Bullpen today',
@@ -487,6 +528,18 @@ const JA: CardCopy = {
     removeEquipmentTitle: (n) => `持っている器具から外す：${n}`,
     nextLine: '次に作るトレーニングから反映されます（今日のリストはそのままです）',
   },
+  state: {
+    names: { level: 'ウエイト経験', equipment: '持っている器具', goal: '目標', throw_plan: '登板予定', program: '筋力プログラム', today: '今日のトレーニング', week: '週間計画' },
+    level: 'ウエイト経験', goal: '目標', today: 'メニュー', week: '週間計画', volume: '運動量', kind: 'トレーニングの種類', more: 'リスト全体', auto: '自動', none: 'なし', notAnswered: '未回答', ended: '終了',
+    owned: 'あり', notOwned: 'なし', included: '入れる', notIncluded: '外す', hiddenExercise: '非表示の種目', current: '今の計画', earlier: '前の計画',
+    volumes: { normal: '標準', lighter: '軽め', harder: '多め' },
+    throwPlan: (d) => `${d}の登板予定`,
+    session: (n) => `${n}回目のセッション`,
+    items: (n) => `${n}種目`,
+    earlierList: (n) => `前のリスト ${n}種目`,
+    changedLine: (c) => `変更しました。${c}`,
+    undoneLine: (c) => `元に戻しました。${c}`,
+  },
   armcare: { title: '今日のアームケアのルーティンを作る', buildLine: '今日の体の状態に合わせて作ります（すでにある場合は作り直します）' },
   program: {
     skipTitle: (name, n) => `${name}の${n}回目のセッションをスキップ`,
@@ -504,6 +557,7 @@ const JA: CardCopy = {
     },
     level: { 입문: '入門', 초급: '初級', 중급: '中級', 상급: '上級' },
     unknownLevel: '未設定',
+    equipment: { '맨몸': '自重', '밴드': 'チューブ', 'TRX': 'TRX', '철봉': '懸垂バー', '덤벨': 'ダンベル', '바벨': 'バーベル', '원판': 'プレート', '케틀벨': 'ケトルベル', '메디신볼': 'メディシンボール', '플라이오볼': 'プライオボール', '짐볼': 'バランスボール', '워터볼': 'ウォーターボール', '워터백': 'ウォーターバッグ', '케이블': 'ケーブルマシン', '머신': 'トレーニングマシン', '벤치': 'ベンチ', '박스': 'ボックス', '스텝박스': 'ステップ台', '보수볼': 'BOSUボール', '트랩바': 'トラップバー', '랜드마인 거치대': 'ランドマインアタッチメント', '슬라이더': 'スライダー' },
     throwPlan: { '오늘 등판': '今日登板', '오늘 불펜': '今日ブルペン', '내일 등판': '明日登板', '2~3일 뒤': '2〜3日後に登板', '4일 이상 뒤': '4日以上先に登板', 없음: 'なし' },
     logType: { 캐치볼: 'キャッチボール', 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },
     trigger: { 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },
