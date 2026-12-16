@@ -34,7 +34,7 @@ import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } f
 import { CoachBubble, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { PhotoBackdrop, useChatWallpaper } from '~/coach/chat-wallpaper';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
-import { DM, anchorOffset, boxReadable, chatEdges, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
+import { DM, anchorOf, anchorOffset, boxReadable, chatChrome, chatEdges, scrollForAnchor, type ReadAnchor, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, lastAnswerOffset, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
@@ -669,13 +669,18 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     return () => clearTimeout(timer);
   }, [fixture, focused, resetAt, store, owner]);
   /* 알약 밑 여백 — 높은 창이 화면 바닥에 닿을 때만 홈 막대 자리를 한 번 비운다(자판이 올라오면 창이 자판 위라 비우지 않는다) */
-  const bottomPad = expanded && !kbShown ? Math.max(12, inset.bottom - COACH_SURFACE.bottom) : 12;
-  const measured = { areaH, headerH, bottomPad, ...bar };
+  /* 가로 자판처럼 낮은 칸이면 머리 · 흐림 띠 · 여백을 얇게(COACH-V2-5000-R2, chat-edges.ts chatChrome) */
+  const chrome = chatChrome({ areaH, fontScale: useWindowDimensions().fontScale, homePad: expanded && !kbShown ? inset.bottom - COACH_SURFACE.bottom : 0 });
+  const { bottomPad } = chrome;
+  const measured = { areaH, headerH, bottomPad, feather: chrome.feather, restGap: chrome.restGap, line: chrome.line, ...bar };
   const fit = composerFit(measured, expanded);
   // 읽음과 스크롤은 실제로 가려진 높이만 사용한다.
   const edges = chatEdges({ ...measured, accessoriesH: Math.min(bar.accessoriesH, fit.notesMaxH) });
   const { occTop, occBottom } = edges;
   const boxes = useRef(new Map<string, { y: number; height: number }>());
+  /* 읽던 자리 — 폰을 돌리면 줄이 다시 나뉘므로, 굴릴 때 적어 둔 마디와 몫으로 되돌린다 */
+  const reading = useRef<ReadAnchor | null>(null);
+  const turned = useRef<ReadAnchor | null>(null);
   const viewport = useRef({ y: 0, height: 0 });
   const inFlight = useRef(new Set<string>());
   const checkVisible = useCallback(() => {
@@ -1033,6 +1038,19 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const chatOn = !!shown && !!general && general.consented;
   const wallpaper = useChatWallpaper(chatOn && !fixture, locale, coachId);
   const photo = !!wallpaper.uri;
+  /* 낮은 창 + 자판 — 끝을 따라가던 사람에게 마지막 답의 글부터 보인다(링크 · 카드만 남지 않게). 지난 답을 읽던 사람의 자리는 그대로 */
+  const lastMsg = shown?.messages.at(-1);
+  const lastId = !pending.length && lastMsg?.role === 'coach' ? lastMsg.id : null;
+  useEffect(() => {
+    if (!chrome.tight || !kbShown || !lastId) return;
+    const timer = setTimeout(() => {
+      const box = boxes.current.get(lastId);
+      if (!box || !follow.current.following) return;
+      const to = lastAnswerOffset(box, { top: readY.current, height: viewport.current.height - occTop - occBottom, occTop });
+      if (to != null) scroll.current?.scrollTo({ y: to, animated: false });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [chrome.tight, kbShown, lastId, occTop, occBottom, areaH]);
   // 처음 배치하거나 자판이 전환되는 동안의 순간적인 높이 변화는 무시한다. 입력이 짧아져도 자동으로 접지 않는다.
   useEffect(() => {
     if (!fit.expand || !surface || !chatOn || !focused || drawerOpen || panels.active) return;
@@ -1042,7 +1060,11 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 
   return (
     // 자판은 창이 비킨다(낮은 창은 자판 위로 통째로, 높은 창은 바닥만 — coach/surface-model.ts coachSheetRect). 창 좌우는 이미 안전 영역 안.
-    <View style={{ flex: 1, backgroundColor: c.page }} onLayout={(e) => setSheetW(e.nativeEvent.layout.width)}>
+    <View style={{ flex: 1, backgroundColor: c.page }} onLayout={(e) => {
+      const w = e.nativeEvent.layout.width;
+      if (sheetW > 0 && Math.abs(w - sheetW) > 1) turned.current = reading.current;
+      setSheetW(w);
+    }}>
       {/*
        * 납작하게 접지 않는다(notifications/screen.tsx 와 같은 까닭) — formSheet 는 시트 안쪽 틀 바로 밑의 목록(ScrollView)을 찾아 시트 맨 위(0,0)로
        * 옮긴다(react-native-screens correctScrollViewFrame). 이 틀이 남으면 목록은 제자리
@@ -1077,12 +1099,22 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   metrics.current = { ...metrics.current, y };
                   surface?.scrollY.set(y);
                   if (userScroll.current) applyFollow({ type: 'user', metrics: metrics.current });
+                  if (!turned.current) reading.current = follow.current.following ? null : anchorOf(boxes.current, y - readY.current, occTop);
                 }}
                 onScrollBeginDrag={() => { userScroll.current = true; }}
                 onScrollEndDrag={onUserScrollEnd}
                 onMomentumScrollBegin={() => { userScroll.current = true; }}
                 onMomentumScrollEnd={onUserScrollEnd}
-                onContentSizeChange={(_w, h) => onGrow(h)}>
+                onContentSizeChange={(_w, h) => {
+                  onGrow(h);
+                  const at = turned.current;
+                  if (!at) return;
+                  requestAnimationFrame(() => {
+                    const to = scrollForAnchor(boxes.current, at, occTop - readY.current);
+                    turned.current = null;
+                    if (to != null) scroll.current?.scrollTo({ y: to, animated: false });
+                  });
+                }}>
                 {/* 말풍선과 조작 뒤의 빈 공간만 길게 누른다. 글 선택과 스크롤은 원래 뷰가 받는다. */}
                 {wallpaper.hold ? <Pressable style={StyleSheet.absoluteFill} accessible={false} delayLongPress={480} onLongPress={wallpaper.hold} /> : null}
                 {/* 읽기 열 — 알약과 같은 X(바깥 약 8pt), 넓은 화면에서도 약 660pt 안 */}
@@ -1232,10 +1264,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
           </View>
         )}
         {/* 머리 밑 점점 흐려지기 — 대화가 머리 뒤로 지나갈 때만(동의 · 불러오기 화면은 머리 밑에서 시작) */}
-        {chatOn ? <HeaderVeil c={c} height={headerH} /> : null}
+        {chatOn ? <HeaderVeil c={c} height={headerH} feather={chrome.feather} /> : null}
         {/* 떠 있는 머리 — 두 높이 모두 같다. 낮을 때는 '크게 보기' 동작을 함께 읽어 준다(손잡이를 끌지 못하는 사람) */}
         <View pointerEvents="box-none" style={st.head} onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
-          <View style={{ paddingHorizontal: DM.headerGutter, paddingTop: 23 }}>
+          <View style={{ paddingHorizontal: DM.headerGutter, paddingTop: chrome.headerTop }}>
             <ThreadHeader
               c={c}
               title={headTitle}
@@ -1249,6 +1281,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
               listRef={listBtn}
               titleRef={headingRef}
               onMore={more}
+              tight={chrome.tight}
+              onAnswer={kbShown && (chrome.tight || fit.fallback) ? () => Keyboard.dismiss() : undefined}
               moreRef={moreBtn}
               onClose={() => close(source.fromHome === '1' ? () => leaveTo('/today') : undefined)}
             />

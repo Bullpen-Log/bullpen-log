@@ -9,6 +9,7 @@ import { CoachGlassButton } from './coach-glass';
 import { DM, headerLines } from './chat-edges';
 import { CoachAvatarView } from './chat-veil';
 import { coachCopy } from './i18n';
+import { uxCopy } from './i18n-ux';
 
 /**
  * 코치 창 머리(2026-12-08 대화 화면 다시 그리기) — [≡ 대화 목록] [S 제목] [⋯ 더보기] [✕ 닫기]. 단추는 모두 44pt.
@@ -33,6 +34,8 @@ export function ThreadHeader({
   coach = null,
   kangStrong = false,
   main = false,
+  tight = false,
+  onAnswer,
 }: {
   c: Palette;
   title: string;
@@ -42,6 +45,10 @@ export function ThreadHeader({
   kangStrong?: boolean;
   /** 메인 대화 — [⋯] 안 내용이 다르다(이름 바꾸기 대신 비우기) */
   main?: boolean;
+  /** 가로 자판처럼 낮은 창 — 한 줄만(COACH-V2-5000-R2) */
+  tight?: boolean;
+  /** 자판을 접고 앞 답 보기 — 있으면 [⋯] 자리에 둔다(쓰던 글은 그대로) */
+  onAnswer?: () => void;
   expanded: boolean;
   onExpand: () => void;
   onList: () => void;
@@ -68,20 +75,20 @@ export function ThreadHeader({
     >
       <CoachGlassButton c={c} icon="menu" label={t.headerList} onPress={onList} pressRef={listRef} />
       <View style={st.title}>
-        <CoachAvatarView avatar={lines.avatar} size={DM.headerAvatar} c={c} />
+        <CoachAvatarView avatar={lines.avatar} size={tight ? DM.inlineAvatar : DM.headerAvatar} c={c} />
         <View style={st.titleStack}>
           <Text
             ref={titleRef}
             accessibilityRole="header"
             accessibilityLabel={label}
-            numberOfLines={lines.secondary ? 1 : 2}
+            numberOfLines={tight || lines.secondary ? 1 : 2}
             lineBreakStrategyIOS="hangul-word"
             ellipsizeMode="tail"
             style={[st.titleText, { color: c.ink }]}
           >
             {lines.primary}
           </Text>
-          {lines.secondary ? (
+          {lines.secondary && !tight ? (
             <Text accessibilityElementsHidden importantForAccessibility="no" numberOfLines={1} style={[st.coachText, { color: c.muted }]}>
               {lines.secondary}
             </Text>
@@ -89,7 +96,11 @@ export function ThreadHeader({
         </View>
       </View>
       <View style={st.actions}>
-        <CoachGlassButton c={c} icon="ellipsis" label={t.headerMore} hint={isDraft ? t.headerMoreHintDraft : main ? t.headerMoreHintMain : t.headerMoreHintSaved} onPress={onMore} pressRef={moreRef} />
+{onAnswer ? (
+          <CoachGlassButton c={c} icon="chevron-down" label={uxCopy(locale).showAnswer} onPress={onAnswer} />
+        ) : (
+          <CoachGlassButton c={c} icon="ellipsis" label={t.headerMore} hint={isDraft ? t.headerMoreHintDraft : main ? t.headerMoreHintMain : t.headerMoreHintSaved} onPress={onMore} pressRef={moreRef} />
+        )}
         <CoachGlassButton c={c} icon="x" label={t.close} onPress={onClose} />
       </View>
     </View>
