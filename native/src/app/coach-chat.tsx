@@ -1398,6 +1398,17 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
   const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'unavailable' && phase !== 'ended';
   const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled';
+  /* 화면 · 기록 열기는 한 줄 단추로 — 답보다 큰 카드가 대화를 밀어내지 않게. 누르는 자리는 44 이상 */
+  if (card.open?.kind === 'view' || card.open?.kind === 'back')
+    return (
+      <View style={{ gap: 6 }}>
+        <Press accessibilityRole="button" accessibilityLabel={`${card.title}, ${card.cta}`} onPress={() => void run()} style={[st.openRow, { backgroundColor: c.chip }]}>
+          <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.sub, { flexShrink: 1, color: c.link, fontWeight: '600' }]}>{card.title}</Text>
+          <Icon name="chevron-right" size={16} color={c.link} />
+        </Press>
+        {err ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.danger }]}>{err}</Text> : null}
+      </View>
+    );
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <Text style={[TYPE.sub, { color: quiet ? c.muted : c.link, fontWeight: '700' }]}>{header}</Text>
@@ -1422,8 +1433,8 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
           ))
         : null}
       {phase === 'applied' ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
-      {phase === 'applied' && receipt?.undo && !receipt.undone ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardUndoHint}</Text> : null}
-      {phase === 'opened' && card.open?.kind !== 'back' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
+      {phase === 'applied' && receipt?.undo && !receipt.undone ? <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.sub, { color: c.muted }]}>{u.cardUndoHint}</Text> : null}
+      {phase === 'opened' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
       {phase === 'drafted' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardDrafted()}</Text> : null}
       {phase === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.tagCancelled}</Text> : null}
       {phase === 'ended' ? <Text style={[TYPE.sub, { color: c.ink }]}>{u.cardReplaced}</Text> : null}
@@ -1512,7 +1523,7 @@ function EvidenceRow({ messageId, items, c }: { messageId: string; items: readon
   };
   return (
     <View style={st.evidence}>
-      <Text style={[TYPE.sub, { color: c.muted }]}>{u.evidenceLabel}</Text>
+      <Text style={[TYPE.sub, { color: c.muted, width: '100%' }]}>{u.evidenceLabel}</Text>
       {items.map((e) => (
         <Press key={e.id} accessibilityRole="button" accessibilityLabel={u.evidenceOpen(e.label)} disabled={busy != null} onPress={() => void tap(e.id)} style={[st.evidenceChip, { backgroundColor: c.chip, opacity: busy === e.id ? 0.5 : 1 }]}>
           <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{e.label}</Text>
@@ -1697,6 +1708,7 @@ const st = StyleSheet.create({
   incoming: { paddingLeft: DM.avatarInset, flexDirection: 'row', alignItems: 'flex-end', gap: DM.avatarGap },
   avatarSlot: { width: DM.inlineAvatar },
   change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  openRow: { alignSelf: 'flex-start', maxWidth: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, borderCurve: 'continuous', paddingLeft: 14, paddingRight: 10, paddingVertical: 8 },
   evidence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   evidenceChip: { minHeight: 44, justifyContent: 'center', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
   localHit: { borderRadius: 16, borderCurve: 'continuous', padding: 12, gap: 6 },

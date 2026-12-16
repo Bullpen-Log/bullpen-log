@@ -40,7 +40,7 @@ const ko = {
   cardReplaced: '새 제안으로 바뀌었거나 시간이 지난 카드입니다.',
   cardUnknown: '저장됐는지 아직 확인하지 못했습니다. 연결을 확인한 뒤 상태를 확인하십시오.',
   cardCheck: '상태 확인',
-  cardUndoHint: '되돌리려면 이 대화에 방금 거 돌려줘라고 보내십시오.',
+  cardUndoHint: '되돌리려면 ‘방금 거 돌려줘’라고 보내십시오.',
   cardUndone: '되돌린 변경입니다.',
   peekReturn: '코치로 돌아가기',
   peekClose: '닫기',

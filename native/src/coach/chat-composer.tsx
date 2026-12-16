@@ -89,7 +89,7 @@ export function ChatComposer({
   const outline = focused ? withAlpha(c.skyStrong, 0.6) : 'transparent';
   /* 알약 위 덧붙임 — 각자 불투명한 작은 판(지나가는 대화 위에서도 읽히게, 큰 빈 사각형 없이). 하나도 없으면 칸도 없다 */
   const notes: ReactNode[] = [];
-  if (accessory) notes.push(<View key="accessory">{accessory}</View>);
+  if (accessory) notes.push(<View key="accessory" style={{ alignSelf: 'stretch' }}>{accessory}</View>);
   if (notice) notes.push(<Note key="notice" c={c} color={c.danger} live text={notice} />);
   if (usage && !notice) notes.push(<Note key="usage" c={c} color={c.warn} text={usage} />);
   if (full) notes.push(<Note key="full" c={c} color={c.warn} text={full} />);

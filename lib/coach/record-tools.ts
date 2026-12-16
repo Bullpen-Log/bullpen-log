@@ -141,7 +141,7 @@ async function openView(s: RecordSession, input: Record<string, unknown>): Promi
       return { cards: list.map((x) => viewCard(s, view, { date: x.date, id: x.id }, L.record.savedRow(describePitch(x, s.locale), savedAtText(x)), false)), text: `${manyText(list)}\n고르기 카드 ${list.length}개를 만들었다. 아직 열리지 않았다. 어느 것인지 한 번만 묻는다.` };
     }
     s.turn.focus = refOf(r.row);
-    cite(s, r.row);
+    /* 여는 카드가 곧 그 기록이라 근거를 따로 붙이지 않는다(같은 것이 두 번 보였다) */
     return { card: viewCard(s, view, { date: r.row.date, id: r.row.id }, describePitch(r.row, s.locale), auto) };
   }
   if (need === 'day') {
