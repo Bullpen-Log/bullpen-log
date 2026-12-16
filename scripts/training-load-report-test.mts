@@ -50,6 +50,23 @@ assert.equal(s.balance[0].busy, true);
 // Six days ago the 20kg session had an older 22kg baseline (20 and 24). With
 // one more historical day the median becomes 20kg and the distribution changes.
 assert.equal(s.balance[0].percent, 75);
+assert.equal(s.pushPercent, 75);
+const pushShare = (...rows: RecordedSet[]) => loadSummary(now, rows, lib, []).pushPercent;
+assert.equal(pushShare(), null);
+assert.equal(pushShare(...sets(squat, 0, 4, 50, null)), null);
+assert.equal(pushShare(...sets(row, 0, 3, 25, null)), 0);
+assert.equal(pushShare(...sets(ohp, 6, 2, 15, null), ...sets(row, 7, 1, 25, null)), 100);
+assert.equal(pushShare(...sets(bench, 0, 2, 30, null), ...sets(row, 0, 2, 20, null)), 50);
+// 3 of 5 horizontal sets and both vertical sets were pushes. Lower-body sets are separate.
+assert.equal(
+  pushShare(
+    ...sets(bench, 0, 3, 30, null),
+    ...sets(row, 0, 2, 20, null),
+    ...sets(ohp, 1, 2, 15, null),
+    ...sets(squat, 1, 6, 50, null)
+  ),
+  71
+);
 assert.equal(loadSummary(now, [...data, ...sets(bench, 18, 2, 20, 2)], lib, pitch).balance[0].percent, 76);
 assert.equal(s.pitch?.level, 'high');
 assert.equal(s.pitch?.total, 84);
@@ -81,7 +98,7 @@ const custom = withSchedule(s, card, plan, [{ exerciseId: squat }]);
 assert.equal(custom.plan.label, '하체');
 assert.equal(withSchedule(s,card,{...plan,requestedMinutes:60},[{exerciseId:squat}]).plan.label,'하체');
 assert.equal(custom.plan.overlap, '가슴 관련 동작 없음');
-assert.equal(custom.plan.omit, true);
+assert.equal(custom.plan.omit, false);
 assert.equal(JSON.stringify(plan), snap);
 assert.equal(withSchedule(s, card, plan, [{ exerciseId: ohp }]).plan.overhead, true);
 for (const sourceKind of ['weight', 'power', 'recovery'] as const) {
@@ -93,4 +110,37 @@ for (const sourceKind of ['weight', 'power', 'recovery'] as const) {
 assert.ok(withSchedule(s, { ...card, state: 'none' }, plan, []).plan.before);
 assert.equal(withSchedule(s, { ...card, state: 'active' }, plan, []).plan.custom, false);
 assert.equal(withSchedule(s, card, plan, [{ exerciseId: 'unknown' }]).plan.overlap, null);
+
+const equipment = lib.map(ex => ({...ex, category: '상체 스트렝스', sets: 4, reps: 5}));
+const benchPlan = {
+  ...plan, picks: [{exerciseId: bench, slot: 'main'}],
+  volume: {exerciseId: bench, setDelta: -1, intensityStep: 0, why: '가슴 운동량 조정'},
+} as DailyPlan;
+const reduced = withSchedule(s, card, benchPlan, benchPlan.picks, equipment);
+assert.deepEqual(reduced.plan.changes, [{title: bench, before: 4, after: 3}]);
+assert.deepEqual(withSchedule(s, card, benchPlan, [], equipment).plan.changes, []);
+const backup: DailyPlan = {...benchPlan, pitchBackup: {picks: [...benchPlan.picks, {exerciseId: ohp, slot: 'main'}]}};
+assert.deepEqual(withSchedule(s, card, backup, backup.picks, equipment).plan.removed, [ohp]);
+assert.deepEqual(withSchedule(s, card, backup, backup.pitchBackup!.picks, equipment).plan.removed, []);
+const swapped: DailyPlan = {...plan, picks: [{exerciseId: row, slot:'main'}],
+  loadChange: {group: '가슴', removedId: bench, replacementId: row}};
+assert.equal(withSchedule(s, card, swapped, swapped.picks, equipment).plan.adjustment?.to, row);
+assert.equal(withSchedule(s, card, swapped, [], equipment).plan.adjustment, null);
+const mix = loadSummary(now,[...sets(bench,1,8,50,2),...sets(bench,0,1,30,4)],lib,
+  [{daysAgo:0,pitches:10,load:500}, ...pitch]);
+assert.equal(mix.parts[0].sources[0].when, '어제');
+assert.equal(mix.parts[0].sources[0].sets, 8);
+assert.equal(mix.parts[0].sources[1].kg, 30);
+assert.equal(mix.parts[0].rir, 4);
+assert.equal(mix.parts[0].level, 'high');
+assert.deepEqual(mix.pitch?.reason, {kind:'day',ago:1});
+assert.equal(mix.pitch?.recent.length, 2);
+assert.equal(loadSummary(now, [], lib, []).hasRecentSets, false);
+const expired = loadSummary(now,sets(bench,5,5,50,2),lib,[]);
+assert.equal(expired.hasRecentSets, true);
+assert.equal(expired.parts.length, 0);
+const repeated = [0,1].map(daysAgo=>({daysAgo,pitches:40,load:2800}));
+assert.equal(loadSummary(now, [],lib,repeated).pitch?.reason?.kind,'repeated');
+const near = [0,1,2].map(daysAgo=>({daysAgo,pitches:20,load:1800,nearMaxPitches:20}));
+assert.equal(loadSummary(now, [],lib,near).pitch?.reason?.kind,'nearMax');
 console.log('Training load report fixtures passed');

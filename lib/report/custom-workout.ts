@@ -120,6 +120,7 @@ function adjustLocal(
     );
   });
   if (replacement) {
+    plan.loadChange = { group, removedId: pick.exerciseId, replacementId: replacement.id };
     const moved = plan.picks.map((p) =>
       p === pick ? { exerciseId: replacement.id, slot: p.slot } : p
     );
@@ -152,6 +153,7 @@ function adjustLocal(
       fatigueGroups(p.exerciseId)[0] === group
   );
   if (support) {
+    plan.loadChange = { group, removedId: support.exerciseId };
     plan.picks = plan.picks.filter((p) => p !== support);
     plan.notes.unshift(group + '의 최근 운동량을 고려해 보조 운동 한 종목을 뺐어요.');
   }

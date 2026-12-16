@@ -1,4 +1,5 @@
 import { Image, View, type ImageSourcePropType } from 'react-native';
+import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
 import type { LoadLevel, TrainingLoadReport } from '@/lib/report/training-load-report';
 
 // Fixed orthographic front/back renders of public/models/body-full.glb. Geometry,
@@ -88,41 +89,77 @@ const layers: Record<string, Layer> = {
   },
 };
 
+// 앞·뒤 모형의 팔꿈치 아래에서 손목까지. 기존 근육 렌더의 굴곡은 비쳐 보이게 한다.
+function Forearms({ color }: { color: string }) {
+  return (
+    <Svg viewBox="0 0 900 804" width="100%" height="100%" style={{ position: 'absolute' }}>
+      <Defs>
+        <LinearGradient id="armShade" x1="0%" x2="100%" y1="0%" y2="22%">
+          <Stop offset="0" stopColor={color} stopOpacity={0.34} />
+          <Stop offset="0.36" stopColor={color} stopOpacity={0.91} />
+          <Stop offset="0.7" stopColor={color} stopOpacity={0.7} />
+          <Stop offset="1" stopColor={color} stopOpacity={0.28} />
+        </LinearGradient>
+      </Defs>
+      {['translate(0 0)', 'translate(451 0) scale(-1 1)'].map(transform => (
+        <G key={transform} transform={transform}>
+          <Path fill="url(#armShade)" d="M118 269 Q103 290 103 327 L101 361 98 393 120 395 Q123 375 136 345 Q149 307 143 287 L136 280 127 296Z" />
+          <Path fill="none" stroke="#0b1d30" strokeWidth={2.4} strokeOpacity={0.24} d="M119 280 Q118 304 111 342 L105 382 M142 294 Q122 332 113 391" />
+        </G>
+      ))}
+      {['translate(0 0)', 'translate(1348 0) scale(-1 1)'].map(transform => (
+        <G key={transform + 'back'} transform={transform}>
+          <Path fill="url(#armShade)" d="M567 269 Q548 294 551 358 L546 391 569 393 Q573 368 586 340 Q596 315 592 290 L581 296Z" />
+          <Path fill="none" stroke="#0b1d30" strokeWidth={2.4} strokeOpacity={0.24} d="M568 288 Q564 325 552 383 M586 297 Q574 326 563 387" />
+        </G>
+      ))}
+    </Svg>
+  );
+}
+
+export const loadColors = { normal: '#7dd3fc', elevated: '#ffab53', high: '#ff817a', unknown: '#8194a9' };
+
 export function LoadBody({ parts, focus }: { parts: TrainingLoadReport['parts']; focus?: string }) {
   const visible = focus ? parts.filter((p) => p.name === focus) : parts;
   // 폭 상한은 바깥 상자에 — 같은 상자에 aspectRatio 와 maxWidth 를 함께 주면 높이가 상한 전 폭으로 잡혀 그림이 세로로 늘어났다
   return (
-    <View pointerEvents="none" style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginVertical: 6 }}>
-    <View style={{ width: '100%', aspectRatio: 900 / 804 }}>
-      <Image
-        accessible={false}
-        resizeMode="stretch"
-        fadeDuration={0}
-        source={require('../../assets/training/load-body/base.png')}
-        style={{ width: '100%', height: '100%' }}
-      />
-      {visible.map(({ name, level }) => {
-        const layer = layers[name];
-        if (!layer || level === 'unknown') return null;
-        const [x, y, w, h] = layer.rect;
-        return (
-          <Image
-            key={name + level}
-            accessible={false}
-            resizeMode="stretch"
-            fadeDuration={0}
-            source={layer[level]}
-            style={{
-              position: 'absolute',
-              left: `${(100 * x) / 900}%`,
-              top: `${(100 * y) / 804}%`,
-              width: `${(100 * w) / 900}%`,
-              height: `${(100 * h) / 804}%`,
-            }}
-          />
-        );
-      })}
-    </View>
+    <View
+      pointerEvents="none"
+      style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginVertical: 6 }}
+    >
+      <View style={{ width: '100%', aspectRatio: 900 / 804 }}>
+        <Image
+          accessible={false}
+          resizeMode="stretch"
+          fadeDuration={0}
+          source={require('../../assets/training/load-body/base.png')}
+          style={{ width: '100%', height: '100%' }}
+        />
+        {visible.map(({ name, level }) => {
+          if (name === '손목·전완' && level !== 'unknown') {
+            return <Forearms key={name} color={loadColors[level]} />;
+          }
+          const layer = layers[name];
+          if (!layer || level === 'unknown') return null;
+          const [x, y, w, h] = layer.rect;
+          return (
+            <Image
+              key={name + level}
+              accessible={false}
+              resizeMode="stretch"
+              fadeDuration={0}
+              source={layer[level]}
+              style={{
+                position: 'absolute',
+                left: `${(100 * x) / 900}%`,
+                top: `${(100 * y) / 804}%`,
+                width: `${(100 * w) / 900}%`,
+                height: `${(100 * h) / 804}%`,
+              }}
+            />
+          );
+        })}
+      </View>
     </View>
   );
 }

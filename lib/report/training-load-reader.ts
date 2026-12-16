@@ -17,5 +17,5 @@ export async function prepareTrainingLoad(user: UserForToday, todayKey: string) 
   ]);
   if (core.todayKey !== todayKey) return null;
   const summary = loadSummary(midnight, data.rows, data.library, core.facts.patterns.hardOutings ?? []);
-  return (card: TrainingCard | undefined) => withSchedule(summary, card, core.savedPlan, core.shownPicks);
+  return (card: TrainingCard | undefined) => withSchedule(summary, card, core.savedPlan, core.shownPicks, data.library);
 }

@@ -41,6 +41,7 @@ export type RecoveryItem = {
   intensity: string;
   /** 그날 그 운동을 한 세트 수 */
   sets: number;
+  rowId?: string;
   /** 실제 응답을 남긴 세트의 주동 기여량만 보정한다. */
   primaryFactor?: number;
 };
@@ -49,23 +50,39 @@ export type RecoveryItem = {
 export type RecoveryDay = { daysAgo: number; items: readonly RecoveryItem[] };
 
 /** 부위 → 회복도(0~100, 정수). 최근에 안 쓴 부위는 지도에 없다(= 100) */
-export function partRecovery(days: readonly RecoveryDay[]): Map<string, number> {
+export type Contribution = (part: string, rowId: string, amount: number) => void;
+
+export function partRecovery(days: readonly RecoveryDay[], contribute?: Contribution): Map<string, number> {
   const left = new Map<string, number>();
   for (const day of days) {
     if (day.daysAgo < 0 || day.daysAgo > RECOVERY_WINDOW_DAYS) continue;
     const got = new Map<string, number>();
+    const sources = new Map<string, { rowId: string; dose: number }[]>();
     for (const item of day.items) {
       const perSet = setFatigue(item.intensity);
       item.bodyParts.forEach((part, i) => {
         if (part === WHOLE_BODY) return;
         const share = i === 0 ? (item.primaryFactor ?? 1) : SECONDARY_SHARE;
-        got.set(part, (got.get(part) ?? 0) + item.sets * perSet * share);
+        const dose = item.sets * perSet * share;
+        got.set(part, (got.get(part) ?? 0) + dose);
+        if (contribute && item.rowId) {
+          const rows = sources.get(part) ?? [];
+          rows.push({ rowId: item.rowId, dose });
+          sources.set(part, rows);
+        }
       });
     }
     for (const [part, sum] of got) {
       const f = Math.min(1, sum / FULL_FATIGUE);
       const remaining = f * Math.max(0, 1 - day.daysAgo / (2 + 3 * f));
-      if (remaining > 0) left.set(part, (left.get(part) ?? 0) + remaining);
+      if (!(remaining > 0)) continue;
+      left.set(part, (left.get(part) ?? 0) + remaining);
+      // 하루 상한과 경과 일수를 반영한 몫을 그날의 실제 세트에 비례해 나눈다.
+      if (contribute) {
+        for (const { rowId, dose } of sources.get(part) ?? []) {
+          contribute(part, rowId, remaining * dose / sum);
+        }
+      }
     }
   }
   const out = new Map<string, number>();

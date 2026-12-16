@@ -165,7 +165,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {todayCard ? (
         <TodayHero
           card={todayCard}
-          loadButton={<TrainingLoadButton report={data?.today === today && !error ? data.loadReport : null} refresh={() => void load()} />}
+          loadButton={<TrainingLoadButton report={data?.today === today && !error ? data.loadReport : null} refresh={load} />}
           today={day}
           onOpen={() => openPart('today')}
           onWorkout={startWorkout}

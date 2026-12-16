@@ -108,6 +108,8 @@ export type DailyPlan = {
   /** 다시 만들기에서 사용자가 고른 값만 복원한다. null은 자동 시간이다. */
   sourceMinutes?: number | null;
   customLoadVersion?: 1;
+  /** 실제 교체·제외한 운동. 예전 일정은 근거 없이 변경 내역을 추정하지 않는다. */
+  loadChange?: { group: string; removedId: string; replacementId?: string };
   omitOverhead?: true;
   /** 생성 당시 투구량 때문에 가린 운동. 목록을 직접 고친 뒤에는 복원하지 않는다. */
   pitchBackup?: Pick<DailyPlan, 'picks' | 'volume' | 'pinned'>;

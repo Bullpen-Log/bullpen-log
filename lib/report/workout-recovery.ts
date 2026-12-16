@@ -3,6 +3,7 @@ import {
   partRecovery,
   RECOVERY_WINDOW_DAYS,
   type RecoveryItem,
+  type Contribution,
 } from '@/lib/report/recovery';
 import { weeklyBalance, type WeeklyBalance } from '@/lib/report/weekly-balance';
 
@@ -108,7 +109,8 @@ function doseReader(midnight: Date, rows: readonly RecordedSet[]) {
 export function workoutRecovery(
   midnight: Date,
   rows: readonly RecordedSet[],
-  library: readonly { id: string; intensity: string }[]
+  library: readonly { id: string; intensity: string }[],
+  contribute?: Contribution,
 ): RecoveryEvidence {
   const byId = new Map(library.map((x) => [x.id, x]));
   const primary: RecoveryEvidence['primary'] = new Map();
@@ -138,12 +140,13 @@ export function workoutRecovery(
       const count = roundsDone.get(key) ?? 0;
       if (count >= rounds) continue;
       roundsDone.set(key, count + 1);
-      items.push({ bodyParts: [...bodyParts], intensity: ex.intensity, sets: 1 / rounds });
+      items.push({ rowId: row.id, bodyParts: [...bodyParts], intensity: ex.intensity, sets: 1 / rounds });
       days.set(daysAgo, items);
       continue;
     }
     const dose = doseOf(row, daysAgo);
     const item: RecoveryItem = {
+      rowId: row.id,
       bodyParts: [...bodyParts],
       intensity: ex.intensity,
       sets: dose, // 피로 계산용 세트 환산량. 아래 primary.sets에는 실제 개수만 센다.
@@ -192,6 +195,6 @@ export function workoutRecovery(
     primary,
     completion,
     week: weeklyBalance(weekly),
-    scores: partRecovery([...days].map(([daysAgo, items]) => ({ daysAgo, items }))),
+    scores: partRecovery([...days].map(([daysAgo, items]) => ({ daysAgo, items })), contribute),
   };
 }
