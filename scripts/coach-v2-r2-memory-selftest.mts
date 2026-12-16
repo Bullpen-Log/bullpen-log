@@ -187,6 +187,19 @@ await S('a saved memory, and the memory feature switched off on the server', 'AI
   const v = await M.loadCoachMemory();
   return { ok: r.ok && gone === 0 && (await ops(u)) === 'on,add,clear,off' && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
 }, { family: 'PRIV' });
+await S('the database session runs in Korean time', '기억 저장 탭', 'the saved and confirmed times are the real moment, not nine hours ahead', async () => {
+  const u = await seed();
+  await raw.$executeRawUnsafe(`SET TIME ZONE 'Asia/Seoul'`);
+  try {
+    await M.setCoachMemoryOn(true);
+    await add();
+    const row = (await raw.$queryRaw<{ savedAt: Date; confirmedAt: Date }[]>`SELECT "savedAt", "confirmedAt" FROM "CoachMemory" WHERE "userId" = ${u}`)[0];
+    const off = [row.savedAt, row.confirmedAt].map((d) => Math.round((d.getTime() - Date.now()) / 60_000));
+    return { ok: off.every((x) => Math.abs(x) <= 1), actual: off };
+  } finally {
+    await raw.$executeRawUnsafe(`SET TIME ZONE 'UTC'`);
+  }
+});
 await S('the last “on” was written in the same millisecond, or by a server whose clock was ahead', '기억 끄기', 'off is the last event and memory stays off', async () => {
   const u = await seed();
   await raw.$executeRaw`UPDATE "CoachMemoryEvent" SET "at" = "at" + interval '5 seconds' WHERE "userId" = ${u}`;

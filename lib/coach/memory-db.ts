@@ -63,7 +63,8 @@ export async function addMemory(db: Db, userId: string, raw: string, said: 'chat
   if (now.some((m) => m.text === c.text)) return { ok: false, why: 'same' };
   if (now.length >= MEMORY_MAX) return { ok: false, why: 'full' };
   const id = randomUUID();
-  await db.$executeRaw`INSERT INTO "CoachMemory" ("id", "userId", "text", "said", "grantId") VALUES (${id}, ${userId}, ${c.text}, ${said}, ${grant})`;
+  await db.$executeRaw`INSERT INTO "CoachMemory" ("id", "userId", "text", "said", "grantId", "savedAt", "confirmedAt")
+    VALUES (${id}, ${userId}, ${c.text}, ${said}, ${grant}, clock_timestamp() AT TIME ZONE 'UTC', clock_timestamp() AT TIME ZONE 'UTC')`;
   await note(db, userId, 'add', id, grant);
   return { ok: true, id };
 }
