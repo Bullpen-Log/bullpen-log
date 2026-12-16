@@ -34,6 +34,7 @@ import {
 } from '@/lib/exercise-meta';
 import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
 import { videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
+import { exerciseBrowseKind } from '@/lib/library-browse-classification';
 import { CategorySection } from '@/components/category-section';
 import { ExerciseHistoryPanel } from '@/components/exercise-history';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -88,11 +89,12 @@ const FILTER_GROUPS = [
 ];
 
 const EXERCISE_GROUPINGS: readonly LibraryGrouping<ExerciseItem>[] = [
+  { key: 'kind', label: '운동 종류 · 촬영 대기 포함', values: (ex) => { const kind = exerciseBrowseKind(ex); return kind ? [kind] : []; }, order: TRAINING_CATEGORIES.map(({ name }) => name), missingLabel: '종류 미등록' },
   { key: 'bodyParts', label: '목표 부위', values: (ex) => ex.bodyParts, order: BODY_PARTS },
   { key: 'intensity', label: '강도', values: (ex) => [ex.intensity], order: INTENSITY_NAMES },
   { key: 'difficulty', label: '난이도', values: (ex) => ex.difficulty ? [ex.difficulty] : [], order: DIFFICULTY_LEVELS.map(({ name }) => name) },
   { key: 'equipment', label: '장비', values: equipmentSearchTags, order: EXERCISE_EQUIPMENT },
-  { key: 'muscles', label: '목표 근육', values: (ex) => ex.targetMuscles },
+  { key: 'muscles', label: '목표 근육', values: (ex) => ex.targetMuscles, missingLabel: '목표 근육 미등록' },
   { key: 'source', label: '촬영 상태', values: (ex) => [videoSourceName(ex.source)], order: VIDEO_SOURCE_ORDER },
 ];
 

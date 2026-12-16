@@ -12,6 +12,7 @@ import { LATER_CATEGORY, MECHANICS_CATEGORY_NAMES } from '@/lib/categories';
 import { DRILL_EQUIPMENT, DRILL_STAGE_NAMES, FOCUS_POINTS, focusPointLabel } from '@/lib/exercise-meta';
 import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
 import { purposeRanks, videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
+import { drillBrowseEquipment, drillBrowseKind } from '@/lib/library-browse-classification';
 import { CategorySection } from '@/components/category-section';
 import { CategoryBadge } from '@/components/category-badge';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -54,11 +55,14 @@ export type GuideItem = {
  * 요소는 보조까지 걸린다 — '브레이크'를 고르면 브레이크가 주 요소인 드릴과, 다른 것이 주 요소지만
  * 앞다리를 함께 쓰는 드릴이 같이 나온다. 주 요소인 드릴을 앞에 세운다(MechanicsClient 의 matched).
  */
+const DRILL_BROWSE_KINDS = MECHANICS_CATEGORY_NAMES.filter((c) => c !== LATER_CATEGORY);
+const DRILL_BROWSE_EQUIPMENT = [...DRILL_EQUIPMENT, '불가리안백'];
+
 const FILTER_GROUPS = [
   { key: 'focusPoints', label: '요소', options: FOCUS_POINTS, optionLabel: (point: string) => focusPointLabel(point) },
   { key: 'stage', label: '단계', options: DRILL_STAGE_NAMES },
-  { key: 'category', label: '종류', options: MECHANICS_CATEGORY_NAMES.filter((c) => c !== LATER_CATEGORY) },
-  { key: 'equipment', label: '장비', options: DRILL_EQUIPMENT },
+  { key: 'category', label: '종류', options: DRILL_BROWSE_KINDS },
+  { key: 'equipment', label: '장비', options: DRILL_BROWSE_EQUIPMENT },
 ];
 
 /** 근력 · 안정 — 요소 칸이 아니라 따로 한 칸(2026-10-16 사용자) */
@@ -79,16 +83,17 @@ const SECTIONS = [...FOCUS_POINTS, STRENGTH_CATEGORY, NO_FOCUS, LATER_CATEGORY];
 function drillGroupings(guides: GuideItem[]): LibraryGrouping<GuideItem>[] {
   const purposes = { order: FOCUS_POINTS, labelFor: focusPointLabel };
   return [
-    { key: 'kind', label: '드릴 종류', values: (g) => [g.category], order: MECHANICS_CATEGORY_NAMES },
+    { key: 'kind', label: '드릴 종류', values: (g) => { const kind = drillBrowseKind(g); return kind ? [kind] : []; }, order: DRILL_BROWSE_KINDS, missingLabel: '종류 미등록' },
     { key: 'stage', label: '단계', values: (g) => g.stage ? [g.stage] : [], order: DRILL_STAGE_NAMES },
+    { ...purposes, key: 'purposes', label: '훈련 목적 전체', values: (g) => g.focusPoints, missingLabel: '훈련 목적 미지정' },
     ...purposeRanks(guides).map(({ rank, label }) => ({
       ...purposes,
       key: `purpose-${rank}`,
       label,
+      missingLabel: `${rank + 1}순위 목적 없음`,
       values: (g: GuideItem) => g.focusPoints.slice(rank, rank + 1),
     })),
-    { ...purposes, key: 'purposes', label: '훈련 목적 전체', values: (g) => g.focusPoints },
-    { key: 'equipment', label: '장비', values: (g) => g.equipment, order: DRILL_EQUIPMENT },
+    { key: 'equipment', label: '장비', values: drillBrowseEquipment, order: DRILL_BROWSE_EQUIPMENT },
     { key: 'source', label: '촬영 상태', values: (g) => [videoSourceName(g.source)], order: VIDEO_SOURCE_ORDER },
   ];
 }
@@ -366,8 +371,8 @@ function MechanicsBrowse({
         matchesFilter(filter, {
           focusPoints: g.focusPoints,
           stage: g.stage ? [g.stage] : [],
-          category: [g.category],
-          equipment: g.equipment,
+          category: [drillBrowseKind(g) ?? ''],
+          equipment: drillBrowseEquipment(g),
         })
     );
     /* 고른 요소가 주 요소인 드릴을 앞으로, 그 안에서는 쉬운 단계부터 */

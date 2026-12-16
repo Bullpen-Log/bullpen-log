@@ -3,10 +3,11 @@ export type LibraryGrouping<T> = {
   label: string;
   values: (item: T) => readonly string[];
   order?: readonly string[];
+  missingLabel?: string;
   labelFor?: (name: string) => string;
 };
 
-const UNCLASSIFIED = '미분류';
+export const UNCLASSIFIED = '미분류';
 
 export function groupLibraryItems<T>(
   items: readonly T[],
