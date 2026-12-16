@@ -62,5 +62,45 @@ const cal = A.calendarAttachOf('2026-12-18', 'Asia/Seoul')!;
 await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but not included', locale: 'ko', trigger: 'send', expected: 'nothing from the screen is sent', writes: 0 }, () => ({ ok: A.attachToSend({ a: cal, on: false }, 't') === null }));
 await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
 await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
+const C = await import('~/coach/card-state');
+await scenario({ id: 'UI-711', family: 'UI', fixture: 'a proposal after it was withdrawn, is being withdrawn, expired or was replaced', locale: 'ko', trigger: 'the line at the top of the card', expected: 'it no longer says a tap will change something', writes: 0 }, () => {
+  const closed = (['cancelled', 'withdrawing', 'unavailable', 'ended'] as const).map((p) => C.cardHead(p, false, false));
+  return { ok: closed.every((h) => h === 'closed') && C.cardHead('proposed', false, false) === 'needsTap' && C.cardHead('proposed', false, true) === 'suggest' && C.cardHead('applied', true, false) === 'undone' && C.cardHead('unknown', false, false) === 'needsTap', actual: closed };
+});
+/*
+ * 기기에서 굽는 그대로(babel-preset-expo + React 컴파일러) 바꾼 훅을 돌린다 — 노드 시험은 컴파일러 없이 돌아, 컴파일러가 옛 값을 기억하는 잘못을 못 봤다
+ * (시뮬레이터: 취소가 서버에 남았는데 카드는 '제안'으로 서 있었다).
+ */
+const { createRequire } = await import('node:module');
+const vm = await import('node:vm');
+const native = createRequire(`${process.cwd()}/native/package.json`);
+const W = await import('~/coach/withdraw-model');
+await scenario({ id: 'ERR-710', family: 'ERR', fixture: 'the app as it is built for the phone', locale: 'ko', trigger: '카드의 취소', expected: 'the card closes in the very next render, and stays closed after the server answers', writes: 0 }, async () => {
+  const file = 'native/src/coach/withdraw-store.ts';
+  const code = (native('@babel/core').transformSync(src(file), {
+    filename: `${process.cwd()}/${file}`, envName: 'production', configFile: false, babelrc: false,
+    caller: { name: 'metro', bundler: 'metro', platform: 'ios', isDev: false, isServer: false, supportsReactCompiler: true },
+    presets: [[native.resolve('babel-preset-expo'), { platform: 'ios' }]],
+  }) as { code: string }).code;
+  /* 컴파일러의 기억 칸 — 카드 하나가 다시 그려질 때마다 같은 칸을 받는다 */
+  const cells: unknown[] = [];
+  const memo = (n: number) => { while (cells.length < n) cells.push(Symbol.for('react.memo_cache_sentinel')); return cells; };
+  const mocks: Record<string, unknown> = {
+    react: { useSyncExternalStore: (_s: unknown, snap: () => unknown) => snap() },
+    'react/compiler-runtime': { c: memo },
+    '~/lib/store': { loadJson: async () => null, trySaveJson: async () => true },
+    './coach-rpc': { coachRpc: async () => ({ ok: true }) },
+    './withdraw-model': W,
+  };
+  const out: Record<string, (...a: unknown[]) => unknown> = {};
+  vm.runInNewContext(code, { exports: out, module: { exports: out }, Map, Set, Promise, Date, Symbol, require: (id: string) => mocks[id] ?? native(id) });
+  await out.openWithdrawn('owner');
+  const seen = [out.useWithdrawn('m1', 'c1')];
+  out.withdrawCards([{ m: 'm1', c: 'c1' }]);
+  seen.push(out.useWithdrawn('m1', 'c1'));
+  await out.reconcileWithdrawn();
+  seen.push(out.useWithdrawn('m1', 'c1'));
+  return { ok: JSON.stringify(seen) === '[null,"held","cancelled"]' && /react\/compiler-runtime/.test(code), actual: { seen, compiled: /compiler-runtime/.test(code) } };
+});
 check(typeof X === 'object', 'the comparison transport loads on its own, without any coach module');
 finish('pure app rules and source contracts — nothing was rendered here');

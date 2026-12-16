@@ -85,3 +85,13 @@ export function retireCards<M extends { role: string; cards: readonly Closable[]
  */
 export const shownPhase = (stored: CardPhase, local: CardPhase | null, held = false): CardPhase =>
   stored === 'applied' || local === 'applied' ? 'applied' : stored === 'ended' || stored === 'cancelled' ? stored : held ? 'withdrawing' : (local ?? stored);
+
+/** 카드 맨 위 한 줄이 무엇을 말하나 — 거둔 · 끝난 제안에 '눌러야 바뀝니다'를 남기지 않는다(COACH-V2-5000-R2, 시뮬레이터에서 봄) */
+export type CardHead = 'applied' | 'undone' | 'closed' | 'draft' | 'opened' | 'suggest' | 'needsTap';
+export function cardHead(phase: CardPhase, undone: boolean, opens: boolean): CardHead {
+  if (phase === 'applied') return undone ? 'undone' : 'applied';
+  if (phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing') return 'closed';
+  if (phase === 'draft' || phase === 'drafted') return 'draft';
+  if (phase === 'open' || phase === 'opened') return 'opened';
+  return opens ? 'suggest' : 'needsTap';
+}

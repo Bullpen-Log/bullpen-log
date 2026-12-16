@@ -54,7 +54,7 @@ import { composerGate, failureText, featuresOf, gateText, generalAfterReply, rec
 import { confirmOf } from '@/lib/coach/card';
 import { openWithdrawn, reconcileWithdrawn, useWithdrawn, withdrawCards } from '~/coach/withdraw-store';
 import { withdrawTargets } from '~/coach/withdraw-model';
-import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, retireCards, shownPhase, type CardPhase, type ReceiptView } from '~/coach/card-state';
+import { afterApply, afterOpen, afterStatus, cardActionable, cardHead, initialCardPhase, receiptOf, retireCards, shownPhase, type CardPhase, type ReceiptView } from '~/coach/card-state';
 import { COACH_CAPS, autoOpen, monthsToRefresh, tripHref } from '~/coach/trip-model';
 import { navNow, startTrip } from '~/coach/trip-store';
 import { VIEWS, viewHref } from '@/lib/coach/views';
@@ -1456,7 +1456,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
     void reconcileWithdrawn();
   };
   const header =
-    phase === 'applied' ? (receipt?.undone ? u.cardUndone : u.cardApplied) : phase === 'unavailable' || phase === 'ended' ? u.cardUnavailable : phase === 'draft' || phase === 'drafted' ? u.cardDraft : phase === 'open' || phase === 'opened' ? u.cardOpen : card.open ? t.cardSuggest : t.cardNeedsTap;
+    { applied: u.cardApplied, undone: u.cardUndone, closed: u.cardUnavailable, draft: u.cardDraft, opened: u.cardOpen, suggest: t.cardSuggest, needsTap: t.cardNeedsTap }[cardHead(phase, !!receipt?.undone, !!card.open)];
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
   const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'withdrawing' && phase !== 'unavailable' && phase !== 'ended';
   const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing';

@@ -14,10 +14,8 @@ let list: Withdrawn[] = [];
 let done = new Map<string, Settled['state']>();
 let ready: Promise<void> = Promise.resolve();
 let running: Promise<void> | null = null;
-let v = 0;
 const subs = new Set<() => void>();
 const changed = () => {
-  v += 1;
   subs.forEach((f) => f());
 };
 const save = () => (owner ? trySaveJson(KEY(owner), list.length ? list : null) : Promise.resolve(false));
@@ -68,7 +66,15 @@ const stateOf = (m: string, c: string): HeldState => {
   const k = keyOf({ m, c });
   return done.get(k) ?? (list.some((x) => keyOf(x) === k) ? 'held' : null);
 };
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => void subs.delete(f);
+};
+/**
+ * 값 자체를 구독한다 — 판 번호만 구독하고 값을 따로 읽으면 React 컴파일러가 '같은 마디 · 같은 카드'로 보고 처음 값을 기억해, 거둔 카드가 화면에 '제안'으로
+ * 남는다(기기에서 봄, ERR-710 이 컴파일한 코드로 지킨다)
+ */
 export function useWithdrawn(m: string, c: string): HeldState {
-  useSyncExternalStore((f) => (subs.add(f), () => void subs.delete(f)), () => v, () => v);
-  return stateOf(m, c);
+  const now = () => stateOf(m, c);
+  return useSyncExternalStore(subscribe, now, now);
 }
