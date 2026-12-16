@@ -165,7 +165,15 @@ const work = (l: CoachLocale | undefined, o: Partial<TD.TodayWork> = {}): TD.Tod
   ...o,
 });
 /* 지우기 카드는 진행 중인 목표에 묶인다(R2 C15) — 목표가 있다고 할 때는 그 목표도 준다 */
-const ctxOf = (l: CoachLocale, goalOpen = false): TD.ProposeCtx => ({ today: T, said: 'I threw 40 pitches today', week: WEEK, locked: (d) => d < T, goalOpen, goal: goalOpen ? { what: 'Landing balance', checkOn: T, setAt: '2026-11-01T00:00:00.000Z' } : null, locale: l });
+const ctxOf = (l: CoachLocale, goalOpen = false, said = 'I threw 40 pitches in the bullpen today'): TD.ProposeCtx => ({ today: T, said, week: WEEK, locked: (d) => d < T, goalOpen, goal: goalOpen ? { what: 'Landing balance', checkOn: T, setAt: '2026-11-01T00:00:00.000Z' } : null, locale: l });
+/* 초안은 사용자가 말한 종류와 같을 때만 만들어진다 — 종류마다 그 종류를 말한 문장을 쓴다 */
+const LOG_SAID: Record<(typeof ACT_LOG_TYPES)[number], Record<CoachLocale, string>> = {
+  캐치볼: { ko: '오늘 캐치볼 40구 던졌어', en: 'I played catch today, 40 pitches', ja: '今日キャッチボールで40球投げた' },
+  불펜: { ko: '오늘 불펜 40구 던졌어', en: 'I threw 40 pitches in the bullpen today', ja: '今日ブルペンで40球投げた' },
+  라이브: { ko: '오늘 라이브 40구 던졌어', en: 'I threw a live BP today, 40 pitches', ja: '今日ライブBPで40球投げた' },
+  경기: { ko: '오늘 경기에서 40구 던졌어', en: 'I threw 40 pitches in a game today', ja: '今日試合で40球投げた' },
+};
+const draft = (l: CoachLocale, type: (typeof ACT_LOG_TYPES)[number], said: string) => TD.propose('draft_pitch_log', ctxOf(l, false, said), { date: null, type, count: type === '불펜' ? 40 : null });
 const today = (input: Record<string, unknown>) => (l: CoachLocale) => TD.proposeToday(work(l), { focus: null, workout: null, exercise: null, with: null, ...input });
 const assist = (tool: string, input: Record<string, unknown>, data: TD.AssistData) => (l: CoachLocale) => TD.assistCard(tool, input, T4, data, l);
 const calIn = (i: Record<string, unknown>) => ({ date: '2026-11-28', eventKind: '기타', title: null, time: null, newDate: null, ...i });
@@ -180,7 +188,7 @@ const FIXTURES: [string, Make][] = [
   ['goal 정하기(불펜)', (l) => TD.propose('goal', ctxOf(l), { kind: 'set', what: 'landing balance', trigger: '불펜', checkOn: '2026-11-06' })],
   ['goal 정하기(날짜만)', (l) => TD.propose('goal', ctxOf(l), { kind: 'set', what: 'front side', trigger: null, checkOn: '2026-11-06' })],
   ['goal 지우기', (l) => TD.propose('goal', ctxOf(l, true), { kind: 'drop', what: null, trigger: null, checkOn: null })],
-  ...ACT_LOG_TYPES.map((type): [string, Make] => [`draft_pitch_log ${type}`, (l) => TD.propose('draft_pitch_log', ctxOf(l), { date: null, type, count: type === '불펜' ? 40 : null })]),
+  ...ACT_LOG_TYPES.map((type): [string, Make] => [`draft_pitch_log ${type}`, (l) => draft(l, type, LOG_SAID[type][l])]),
   ...OPEN_SCREENS.map((screen): [string, Make] => [`open_screen ${screen}`, (l) => TD.propose('open_screen', ctxOf(l), { screen })]),
   ['change_today 가볍게', today({ kind: 'lighter' })],
   ['change_today 양 늘리기', today({ kind: 'harder' })],
@@ -204,6 +212,16 @@ const FIXTURES: [string, Make][] = [
   ['program_day 그만두기', assist('program_day', { kind: 'stop' }, { program: { name: '5x5 Strength', nextDay: 3 } })],
   ['program_day 이름 모름', assist('program_day', { kind: 'skip' }, { program: { name: null, nextDay: 2 } })],
 ];
+/* 반대로, 말한 종류와 다른 종류의 초안은 만들지 않는다. 종류를 말하지 않았으면 막지 않는다 */
+for (const l of LOCALES) {
+  for (const said of ACT_LOG_TYPES)
+    for (const type of ACT_LOG_TYPES.filter((x) => x !== said)) {
+      const r = await draft(l, type, LOG_SAID[said][l]);
+      check(`draft_pitch_log ${type}(${l}): ${said}이라고 말했으면 만들지 않음`, 'refuse' in r, JSON.stringify(r));
+    }
+  const plain = await draft(l, '캐치볼', { ko: '오늘 40구 던졌어', en: 'I threw 40 pitches today', ja: '今日40球投げた' }[l]);
+  check(`draft_pitch_log(${l}): 종류를 말하지 않았으면 만들어짐`, 'card' in plain, JSON.stringify(plain));
+}
 const made: Record<string, Partial<Record<CoachLocale, Omit<CoachCard, 'id'>>>> = {};
 for (const [name, make] of FIXTURES)
   for (const l of LOCALES) {
