@@ -10,6 +10,8 @@ import { toggleDrillFavorite } from '@/app/actions/favorite';
 import { FavoriteButton } from '@/components/favorite-button';
 import { LATER_CATEGORY, MECHANICS_CATEGORY_NAMES } from '@/lib/categories';
 import { DRILL_EQUIPMENT, DRILL_STAGE_NAMES, FOCUS_POINTS, focusPointLabel } from '@/lib/exercise-meta';
+import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
+import { purposeRanks, videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
 import { CategorySection } from '@/components/category-section';
 import { CategoryBadge } from '@/components/category-badge';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -66,14 +68,30 @@ const NO_FOCUS = '요소 미정';
 
 /**
  * 목록의 칸 — 투구 차례의 여섯 요소(주 요소 기준, 2026-10-16 사용자: "요소 6칸") → 근력 · 안정 → 나중에 촬영.
- * 드릴의 종류(스로잉 · 메디신볼 · 무브먼트 · 근력 · 안정)는 칸이 아니라 필터의 '종류'와 펼친 카드에서 본다.
+ * 다른 기준으로 묶을 때는 drillGroupings 의 분류를 사용한다.
  */
 function sectionOf(g: GuideItem): string {
-  if (g.held) return '보류';
   if (g.category === LATER_CATEGORY || g.category === STRENGTH_CATEGORY) return g.category;
   return g.focusPoints[0] ?? NO_FOCUS;
 }
-const SECTIONS = [...FOCUS_POINTS, STRENGTH_CATEGORY, NO_FOCUS, LATER_CATEGORY, '보류'];
+const SECTIONS = [...FOCUS_POINTS, STRENGTH_CATEGORY, NO_FOCUS, LATER_CATEGORY];
+
+function drillGroupings(guides: GuideItem[]): LibraryGrouping<GuideItem>[] {
+  const purposes = { order: FOCUS_POINTS, labelFor: focusPointLabel };
+  return [
+    { key: 'kind', label: '드릴 종류', values: (g) => [g.category], order: MECHANICS_CATEGORY_NAMES },
+    { key: 'stage', label: '단계', values: (g) => g.stage ? [g.stage] : [], order: DRILL_STAGE_NAMES },
+    ...purposeRanks(guides).map(({ rank, label }) => ({
+      ...purposes,
+      key: `purpose-${rank}`,
+      label,
+      values: (g: GuideItem) => g.focusPoints.slice(rank, rank + 1),
+    })),
+    { ...purposes, key: 'purposes', label: '훈련 목적 전체', values: (g) => g.focusPoints },
+    { key: 'equipment', label: '장비', values: (g) => g.equipment, order: DRILL_EQUIPMENT },
+    { key: 'source', label: '촬영 상태', values: (g) => [videoSourceName(g.source)], order: VIDEO_SOURCE_ORDER },
+  ];
+}
 
 function GuideDescription({ text }: { text: string }) {
   if (!/^■\s/m.test(text)) {
@@ -331,15 +349,19 @@ function MechanicsBrowse({
   isAdmin: boolean;
 }) {
   const [filter, setFilter] = useState<FilterState>({});
+  const [groupBy, setGroupBy] = useState('default');
+  const activeGuides = useMemo(() => guides.filter((g) => !g.held), [guides]);
+  const choices = useMemo(() => drillGroupings(activeGuides), [activeGuides]);
+  const grouping = choices.find(({ key }) => key === groupBy);
+  const held = guides.filter((g) => g.held);
   /** 별을 달아 둔 것만 볼지. 조건 필터와 따로 둔다 — 성격이 다른 거르기다. */
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const favoriteCount = guides.filter((g) => g.favorite && !g.held).length;
+  const favoriteCount = activeGuides.filter((g) => g.favorite).length;
   const filtering = Object.values(filter).some((v) => v.length > 0) || onlyFavorites;
 
   const matched = useMemo(() => {
-    const hits = guides.filter(
+    const hits = activeGuides.filter(
       (g) =>
-        !g.held &&
         (!onlyFavorites || g.favorite) &&
         matchesFilter(filter, {
           focusPoints: g.focusPoints,
@@ -357,19 +379,20 @@ function MechanicsBrowse({
       .map((g, i) => ({ g, i }))
       .sort((a, b) => rank(a.g) - rank(b.g) || a.i - b.i)
       .map(({ g }) => g);
-  }, [guides, filter, onlyFavorites]);
+  }, [activeGuides, filter, onlyFavorites]);
 
   const bySection = useMemo(
     () =>
-      guides.reduce<Record<string, GuideItem[]>>((acc, g) => {
+      activeGuides.reduce<Record<string, GuideItem[]>>((acc, g) => {
         (acc[sectionOf(g)] ??= []).push(g);
         return acc;
       }, {}),
-    [guides]
+    [activeGuides]
   );
 
   return (
     <div className="space-y-6">
+      <LibraryGroupingPicker choices={choices} defaultLabel="기본 분류" value={grouping?.key ?? 'default'} onChange={setGroupBy} />
       {/*
         즐겨찾기만 보기.
         오늘 할 것을 고칠 때 116개를 다시 훑지 않아도 되게 하려고 둔다.
@@ -410,15 +433,17 @@ function MechanicsBrowse({
           groups={FILTER_GROUPS}
           value={filter}
           onChange={setFilter}
-          total={guides.length}
+          total={activeGuides.length}
           matched={matched.length}
         />
       )}
 
-      {filtering ? (
+      {filtering || grouping ? (
         // 하나도 안 걸렸을 때 화면이 비어 버리면 고장으로 보이므로 이유를 적어준다.
         matched.length > 0 ? (
-          <GuideGrid items={matched} isAdmin={isAdmin} />
+          grouping ? (
+            <LibraryGroups items={matched} grouping={grouping} renderItems={(items) => <GuideGrid items={items} isAdmin={isAdmin} />} />
+          ) : <GuideGrid items={matched} isAdmin={isAdmin} />
         ) : (
           <EmptyState
             title="조건에 맞는 드릴이 없어요"
@@ -442,7 +467,7 @@ function MechanicsBrowse({
           {SECTIONS.map((section) => {
             const items = bySection[section] ?? [];
             /* '나중에 촬영' · '요소 미정'은 든 드릴이 있을 때만 — 빈 칸에 '첫 드릴을 등록해보세요'를 띄울 자리가 아니다 */
-            if ((section === LATER_CATEGORY || section === NO_FOCUS || section === '보류') && items.length === 0) return null;
+            if ((section === LATER_CATEGORY || section === NO_FOCUS) && items.length === 0) return null;
             const isFocus = (FOCUS_POINTS as readonly string[]).includes(section);
 
             return (
@@ -451,7 +476,7 @@ function MechanicsBrowse({
                 name={section}
                 label={isFocus ? focusPointLabel(section) : undefined}
                 count={items.length}
-                isAdmin={isAdmin && section !== '보류'}
+                isAdmin={isAdmin}
                 form={
                   <GuideForm
                     category={isFocus ? '' : section}
@@ -472,6 +497,11 @@ function MechanicsBrowse({
             );
           })}
         </div>
+      )}
+      {isAdmin && held.length > 0 && (
+        <CategorySection name="보류" count={held.length} isAdmin={false} form={null}>
+          <GuideGrid items={held} isAdmin={isAdmin} />
+        </CategorySection>
       )}
     </div>
   );

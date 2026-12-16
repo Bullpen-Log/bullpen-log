@@ -26,11 +26,14 @@ import { FavoriteButton } from '@/components/favorite-button';
 import { TRAINING_CATEGORIES } from '@/lib/categories';
 import {
   BODY_PARTS,
+  DIFFICULTY_LEVELS,
   EXERCISE_EQUIPMENT,
   INTENSITY_NAMES,
   formatPrescription,
   type Prescription,
 } from '@/lib/exercise-meta';
+import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
+import { videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
 import { CategorySection } from '@/components/category-section';
 import { ExerciseHistoryPanel } from '@/components/exercise-history';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -82,6 +85,15 @@ const FILTER_GROUPS = [
   { key: 'bodyParts', label: '목표 부위', options: BODY_PARTS },
   { key: 'intensity', label: '강도', options: INTENSITY_NAMES },
   { key: 'equipment', label: '장비', options: EXERCISE_EQUIPMENT },
+];
+
+const EXERCISE_GROUPINGS: readonly LibraryGrouping<ExerciseItem>[] = [
+  { key: 'bodyParts', label: '목표 부위', values: (ex) => ex.bodyParts, order: BODY_PARTS },
+  { key: 'intensity', label: '강도', values: (ex) => [ex.intensity], order: INTENSITY_NAMES },
+  { key: 'difficulty', label: '난이도', values: (ex) => ex.difficulty ? [ex.difficulty] : [], order: DIFFICULTY_LEVELS.map(({ name }) => name) },
+  { key: 'equipment', label: '장비', values: equipmentSearchTags, order: EXERCISE_EQUIPMENT },
+  { key: 'muscles', label: '목표 근육', values: (ex) => ex.targetMuscles },
+  { key: 'source', label: '촬영 상태', values: (ex) => [videoSourceName(ex.source)], order: VIDEO_SOURCE_ORDER },
 ];
 
 /** 펼쳤을 때 보이는 전체 내용 */
@@ -502,6 +514,8 @@ function TrainingBrowse({
   warmupFolders?: WarmupFolder[];
 }) {
   const [filter, setFilter] = useState<FilterState>({});
+  const [groupBy, setGroupBy] = useState('default');
+  const grouping = EXERCISE_GROUPINGS.find(({ key }) => key === groupBy);
   /*
    * 직접 촬영한 것만 / 참고 영상만 골라 보기.
    *
@@ -575,6 +589,7 @@ function TrainingBrowse({
 
   return (
     <div className="space-y-6">
+      <LibraryGroupingPicker choices={EXERCISE_GROUPINGS} defaultLabel="운동 분류" value={groupBy} onChange={setGroupBy} />
       {/* 이름으로 찾기 — 조건 고르기보다 위에 둔다. 이름을 알면 이쪽이 빠르다. */}
       {/* 휴대폰은 아이폰 찾기 칸(회색 면 · 테두리 없이), PC 는 예전 카드 */}
       <label className="flex h-11 items-center gap-2 rounded-xl bg-ink/8 px-3 desk:h-auto desk:rounded-2xl desk:border desk:border-line desk:bg-surface desk:px-(--block-pad) desk:py-3">
@@ -697,11 +712,12 @@ function TrainingBrowse({
         />
       )}
 
-      {filtering ? (
-        // 조건을 고른 동안에는 카테고리를 접어두지 않고 결과만 펼쳐 보여준다.
-        // 하나도 안 걸렸을 때 화면이 비어 버리면 고장으로 보이므로 이유를 적어준다.
+      {filtering || grouping ? (
+        // 고른 묶음 기준을 검색·필터 결과에도 적용한다.
         matched.length > 0 ? (
-          <ExerciseGrid items={matched} isAdmin={isAdmin} />
+          grouping ? (
+            <LibraryGroups items={matched} grouping={grouping} renderItems={(items) => <ExerciseGrid items={items} isAdmin={isAdmin} />} />
+          ) : <ExerciseGrid items={matched} isAdmin={isAdmin} />
         ) : (
           <EmptyState
             title="조건에 맞는 운동이 없어요"
