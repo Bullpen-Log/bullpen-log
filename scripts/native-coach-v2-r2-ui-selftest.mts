@@ -62,6 +62,19 @@ const cal = A.calendarAttachOf('2026-12-18', 'Asia/Seoul')!;
 await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but not included', locale: 'ko', trigger: 'send', expected: 'nothing from the screen is sent', writes: 0 }, () => ({ ok: A.attachToSend({ a: cal, on: false }, 't') === null }));
 await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
 await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
+await scenario({ id: 'UI-713', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
+  ok: E.placeToKeep(true, null) === 'end' && E.placeToKeep(true, { id: 'a', part: 0.2 }) === 'end' && JSON.stringify(E.placeToKeep(false, { id: 'a', part: 0.2 })) === '{"id":"a","part":0.2}' && E.placeToKeep(false, null) === null
+    && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),
+  actual: 'rule only — the scroll itself was checked on the simulator',
+}));
+await scenario({ id: 'UI-714', family: 'UI', fixture: 'the largest accessibility text in landscape with the keyboard', locale: 'ko', trigger: 'start typing', expected: 'one whole line of the typed text fits in the box', writes: 0 }, () => {
+  const cut = [1, 1.35, 1.79, 2.14, 2.64, 3.1].filter((fs) => {
+    const ch = E.chatChrome({ areaH: 148, fontScale: fs, homePad: 0 });
+    const fit = E.composerFit({ areaH: 148, headerH: ch.headerTop + 44, pillH: 44, bottomPad: ch.bottomPad, accessoriesH: 0, feather: ch.feather, line: ch.line }, true);
+    return fit.inputMaxH < Math.ceil(19.1 * fs) + 2 * fit.inputPad || fit.inputPad < 2 || (fs === 1 && (fit.inputMaxH !== 44 || fit.inputPad !== 11));
+  });
+  return { ok: cut.length === 0, actual: cut };
+});
 const C = await import('~/coach/card-state');
 const K = await import('~/coach/dock-model');
 await scenario({ id: 'UI-712', family: 'UI', fixture: 'the coach’s own settings pages (settings, alerts, memory)', locale: 'ko', trigger: 'open each page', expected: 'no floating coach button covers a control there, and the page under it keeps its own', writes: 0 }, () => {
