@@ -58,7 +58,8 @@ function Peek({ route, record, seq }: { route: string; record: string | null; se
   if (!trip || !text) return null;
   const coach = (COACH_IDS as readonly string[]).includes(trip.coach ?? '') ? (trip.coach as CoachId) : null;
   return (
-    <Animated.View entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)} style={[styles.card, { bottom: inset.bottom + 12, backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
+    /* 이 화면 위에 다른 화면이 얹히면 덮인 카드는 화면 읽기와 손가락에서 뺀다 — 걷히면 그대로 돌아온다 */
+    <Animated.View pointerEvents={focused ? 'auto' : 'none'} accessibilityElementsHidden={!focused} importantForAccessibility={focused ? 'auto' : 'no-hide-descendants'} entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)} style={[styles.card, { bottom: inset.bottom + 12, backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
       <View style={styles.row}>
         <CoachAvatarView avatar={coachAvatar(coach, locale)} size={32} c={c} />
         <Text numberOfLines={6} style={[TYPE.body, styles.text, { color: c.ink }]}>{text}</Text>

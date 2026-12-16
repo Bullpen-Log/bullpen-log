@@ -78,6 +78,10 @@ await scenario({ id: 'UI-740', family: 'UI', fixture: 'a new chat with an attach
   const screen = src('native/src/app/coach-chat.tsx');
   return { ok: F.restPlace(true) === 'top' && F.restPlace(false) === 'end' && (screen.match(/\.scrollToEnd\(/g) ?? []).length === 1 && /restPlace\(emptyRef\.current\) === 'top'/.test(screen) };
 });
+await scenario({ id: 'UI-741', family: 'UI', fixture: 'the return card on a record, then another screen opens on top of it', locale: 'ko', trigger: 'sinker://pitch/compare', expected: 'the covered card leaves the accessibility tree and takes no touch; it comes back with its screen', writes: 0 }, () => {
+  const peek = src('native/src/coach/coach-peek.tsx');
+  return { ok: /<Animated\.View[^>]*pointerEvents=\{focused \? 'auto' : 'none'\}[^>]*accessibilityElementsHidden=\{!focused\}[^>]*importantForAccessibility=\{focused \? 'auto' : 'no-hide-descendants'\}/.test(peek) };
+});
 await scenario({ id: 'UI-733', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
   ok: E.placeToKeep(true, null) === 'end' && E.placeToKeep(true, { id: 'a', part: 0.2 }) === 'end' && JSON.stringify(E.placeToKeep(false, { id: 'a', part: 0.2 })) === '{"id":"a","part":0.2}' && E.placeToKeep(false, null) === null
     && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),
