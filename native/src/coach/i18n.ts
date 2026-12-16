@@ -1690,6 +1690,8 @@ export const coachCopy = (locale: CoachLocale): CoachCopy => COACH_COPY[locale] 
  * 질문이어도 물음표 없는 ~요 는 안 된다.
  */
 export const QUESTION_KEYS: readonly (keyof CoachCopy)[] = [
+  'memoryDeleteTitle',
+  'memoryClearTitle',
   'settingsOffTitle',
   'settingsClearTitle',
   'emptyHeadline',

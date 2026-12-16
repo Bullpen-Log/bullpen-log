@@ -16,12 +16,13 @@ export type Memory = { id: string; text: string; said: 'chat' | 'settings'; revi
 export type MemoryOp = 'on' | 'off' | 'add' | 'edit' | 'delete' | 'clear';
 
 let found: boolean | null = null;
-export async function memoryReady(db: Db): Promise<boolean> {
-  if (process.env.COACH_MEMORY !== 'on') return false;
+/** 표가 실제로 있나 — 서버 스위치와 상관없이. 없는 옛 스키마에서도 오류 없이 false(트랜잭션 안에서도 안전하다) */
+async function memoryTables(db: Db): Promise<boolean> {
   if (found) return true;
   const [r] = await db.$queryRaw<{ ok: boolean }[]>`SELECT to_regclass('public."CoachMemory"') IS NOT NULL AND to_regclass('public."CoachMemoryEvent"') IS NOT NULL AS ok`;
   return (found = r?.ok === true);
 }
+export const memoryReady = async (db: Db): Promise<boolean> => process.env.COACH_MEMORY === 'on' && (await memoryTables(db));
 const grantNow = async (db: Db, userId: string) => coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
 const note = (db: Db, userId: string, op: MemoryOp, memoryId: string | null, grantId: string | null) =>
   db.$executeRaw`INSERT INTO "CoachMemoryEvent" ("id", "userId", "memoryId", "op", "grantId", "at") VALUES (${randomUUID()}, ${userId}, ${memoryId}, ${op}, ${grantId}, clock_timestamp())`;
@@ -84,9 +85,12 @@ export async function clearMemory(db: Db, userId: string): Promise<number> {
   if (n) await note(db, userId, 'clear', null, null);
   return n;
 }
-/** AI 끄기 — 기억을 모두 지우고 꺼 둔다(다시 동의해도 새로 켜야 한다). 표가 없으면 아무 일도 하지 않는다 */
+/**
+ * AI 끄기 — 기억을 모두 지우고 꺼 둔다(다시 동의해도 새로 켜야 한다). 기능을 잠시 꺼 둔 서버에서도 표가 있으면 지운다 — 스위치로 거르면 동의를 거둔
+ * 글이 남았다가 기능을 다시 켤 때 그대로 남아 있다(GPT 재검 PRIV-420). 표가 없는 옛 스키마에서는 아무 일도 하지 않는다.
+ */
 export async function dropMemory(db: Db, userId: string): Promise<void> {
-  if (!(await memoryReady(db))) return;
+  if (!(await memoryTables(db))) return;
   await clearMemory(db, userId);
   await note(db, userId, 'off', null, null);
 }

@@ -47,6 +47,15 @@ await S('switch on but the table does not exist', SAID, 'still treated as unavai
   const t = await turn(SAID, [mem({ text: PART }), say('이 대화에서만 이어서 쓸게요.')]);
   return { ok: !t.cards.length && /아직 기억 기능이 없다/.test(t.results[0]), actual: t.results };
 });
+for (const on of ['on', undefined]) await S(`no memory tables yet, switch ${on ?? 'off'}`, 'AI 끄기', 'the old schema still works: consent, chat and goals are cleared, no error', async () => {
+  if (on) process.env.COACH_MEMORY = on;
+  else delete process.env.COACH_MEMORY;
+  const u = await H.seedAthlete();
+  const r = await A.revokeCoachAi();
+  const live = await raw.analysisConsent.count({ where: { userId: u, purpose: 'coachAi', revokedAt: null } });
+  process.env.COACH_MEMORY = 'on';
+  return { ok: r.ok && live === 0, actual: { r, live } };
+}, { family: 'PRIV' });
 for (const part of readFileSync('prisma/pending-migrations/20261216210000_coach_memory/migration.sql', 'utf8').replace(/^\s*--.*$/gm, '').replace(/\b(BEGIN|COMMIT);\s*$/gm, '').split(/;\s*\n(?![\s\S]*?END \$\$)/).map((x) => x.trim()).filter(Boolean)) {
   const doBlock = part.indexOf('DO $$');
   for (const sql of doBlock > 0 ? [...part.slice(0, doBlock).split(/;\s*\n/), part.slice(doBlock)] : [part]) if (sql.trim()) await raw.$executeRawUnsafe(sql.trim().replace(/;$/, ''));
@@ -166,6 +175,17 @@ await S('a saved memory', 'AI 끄기 → 다시 동의', 'deleted with the conse
   await raw.analysisConsent.create({ data: { userId: u, purpose: 'coachAi', version: `${COACH_AI_CONSENT_V}/ko`, source: 'test' } });
   const v = await M.loadCoachMemory();
   return { ok: gone === 0 && v.ok && !v.view.on && !v.view.items.length, actual: v };
+}, { family: 'PRIV' });
+await S('a saved memory, and the memory feature switched off on the server', 'AI 끄기 → 기능 다시 켜기 → 다시 동의', 'the rows are deleted at the moment consent is withdrawn, whatever the switch says', async () => {
+  const u = await seed();
+  await add();
+  delete process.env.COACH_MEMORY;
+  const r = await A.revokeCoachAi();
+  const gone = (await all(u)).length;
+  process.env.COACH_MEMORY = 'on';
+  await raw.analysisConsent.create({ data: { userId: u, purpose: 'coachAi', version: `${COACH_AI_CONSENT_V}/ko`, source: 'test' } });
+  const v = await M.loadCoachMemory();
+  return { ok: r.ok && gone === 0 && (await ops(u)) === 'on,add,clear,off' && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
 }, { family: 'PRIV' });
 await S('a save card waits while AI is turned off', '저장 탭', 'nothing is written', async () => {
   const u = await seed();
