@@ -8,7 +8,7 @@ Settings: Fable 5.2, High, Fast off, no Max. No live model, production, shared D
 | Check | Result at `b4d7cd8a` |
 |---|---|
 | Reviewer's runner, copied to a scratch folder and run in this worktree | `cases.csv` is byte-identical to the reviewer's: 3,652 match, 1,348 review |
-| `scripts/coach-v2-r1-selftest.mts` (new, hand-written expectations, 175 cases) | 58 pass, **117 fail** |
+| `scripts/native-coach-v2-r1-selftest.mts` (new, hand-written expectations, 175 cases) | 58 pass, **117 fail** |
 | Separate probe, item 2 | `12월 15일 불펜을 32구로 수정해줘` accepts 12, 15 and 32 as the count |
 
 The 1,348 flags are patterns times contexts, not defects. Grouped by cause they reduce to the rows below. The review folder is not edited. The reviewer's runner calls some functions without arguments that R1 adds (the list that was shown, the request number), so after the fixes it is run from an adapted copy and compared by ID. Every changed verdict is explained, never silenced.

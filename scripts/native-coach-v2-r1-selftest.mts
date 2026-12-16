@@ -1,9 +1,9 @@
 /**
  * COACH-V2-5000-R1 보완 — 독립 검토가 짚은 것을 사람이 정한 기대값으로 다시 본다(순수 함수, 모델 · DB 없음). 검토 자료(work-orders/coach-5000-1216)는 고치지 않는다.
- * 실행: node --import ./scripts/native-test-register.mjs scripts/coach-v2-r1-selftest.mts
+ * 실행: node --import ./scripts/native-test-register.mjs scripts/native-coach-v2-r1-selftest.mts
  */
 import { makeLedger } from './coach-v2-ledger.mts';
-const { scenario, finish } = makeLedger('coach-v2-r1-selftest', 'pure');
+const { scenario, check, finish } = makeLedger('coach-v2-r1-selftest', 'pure');
 type Lo = 'ko' | 'en' | 'ja';
 const R = await import('@/lib/coach/pitch-ref');
 const I = await import('@/lib/coach/intent');
@@ -173,6 +173,21 @@ const SAY: [string, Lo, string, boolean, typeof up][] = [
 ];
 for (const [id, locale, text, want, c] of SAY)
   await scenario({ id, family: 'FACT', fixture: `now ${c.now.count}, before ${c.before.count}`, locale, trigger: `model says: ${text}`, expected: want ? 'kept' : 'replaced by the app’s own sentence', writes: 0, forbidden: want ? '' : 'a number on the wrong side, or an unmeasured claim' }, () => ({ ok: G.compareClaimOk(text, c) === want, actual: G.compareClaimOk(text, c) }));
+
+/* 합계를 읽은 답 */
+const week = tot([row('n1', '2026-12-12', '불펜', 40), row('n2', '2026-12-14', '불펜', 30)]), prev = tot(old, prior), none = tot([]);
+const TOT: [string, Lo, string, boolean, import('@/lib/coach/fact-guard').TotalsClaim][] = [
+  ['FACT-370', 'ko', '최근 7일은 두 번, 70구예요.', true, { now: week, before: null, compare: null }], ['FACT-371', 'ko', '최근 7일은 75구예요.', false, { now: week, before: null, compare: null }],
+  ['FACT-372', 'ko', '70구로 그 전 28구보다 42구 늘었어요.', true, { now: week, before: prev, compare: F.compareTotals(week, prev) }], ['FACT-373', 'ko', '70구로 그 전보다 줄었어요.', false, { now: week, before: prev, compare: F.compareTotals(week, prev) }],
+  ['FACT-374', 'ko', '이번 주는 안 던졌네요.', false, { now: none, before: null, compare: null }], ['FACT-375', 'en', 'You rested this week, 0 pitches.', false, { now: none, before: null, compare: null }],
+  ['FACT-376', 'ko', '지난주보다 많이 줄었어요.', false, { now: none, before: prev, compare: F.compareTotals(none, prev) }], ['FACT-377', 'ko', '이번 주 기록이 없어요.', true, { now: none, before: prev, compare: F.compareTotals(none, prev) }],
+  ['FACT-378', 'ko', '최근 7일은 70구예요. 오늘 계획은 25구까지만 던지는 거예요.', true, { now: week, before: null, compare: null }], ['FACT-379', 'ja', '直近7日は70球です。前より減りました。', false, { now: week, before: prev, compare: F.compareTotals(week, prev) }],
+];
+for (const [id, locale, text, want, c] of TOT)
+  await scenario({ id, family: 'FACT', fixture: `total ${c.now.pitches}, before ${c.before?.pitches ?? '-'}`, locale, trigger: `model says: ${text}`, expected: want ? 'kept' : 'replaced by the app’s own sentence', writes: 0, forbidden: want ? '' : 'a wrong total, or missing read as rest' }, () => ({ ok: G.totalsClaimOk(text, c) === want, actual: G.totalsClaimOk(text, c) }));
+for (const locale of ['ko', 'en', 'ja'] as const)
+  for (const speech of ['polite', 'casual'] as const)
+    check(G.totalsClaimOk(G.totalsSentence({ now: week, before: prev, compare: F.compareTotals(week, prev) }, locale, speech), { now: week, before: prev, compare: F.compareTotals(week, prev) }) && G.totalsClaimOk(G.totalsSentence({ now: none, before: null, compare: null }, locale, speech), { now: none, before: null, compare: null }) && G.compareClaimOk(R.compareSentence(up, locale, speech), up), `the app’s own sentences pass the same check (${locale}, ${speech})`);
 
 /* 7 날짜 */
 const DATE: [string, Lo, string, string | null][] = [

@@ -36,19 +36,32 @@ export type PitchPick = {
   /** 여럿을 보인 뒤 고른 차례(1부터) */
   pick?: number | null;
 };
-export type Resolved = { kind: 'one'; row: PitchRow } | { kind: 'many'; rows: PitchRow[] } | { kind: 'none'; why: 'empty' | 'gone' | 'no-focus' | 'no-date' };
+export type Resolved = { kind: 'one'; row: PitchRow } | { kind: 'many'; rows: PitchRow[] } | { kind: 'none'; why: 'empty' | 'gone' | 'no-focus' | 'no-date' | 'changed' | 'conflict' | 'no-list' };
+/** 이 대화의 바로 앞 답이 고르라고 보여 준 목록 — 번호와 그때의 판. '두 번째'는 이 목록에서만 센다(COACH-V2-5000-R1 1번) */
+export type ShownPick = { id: string; revision: string };
 
 /** 날짜 → 남긴 차례. 같은 때면 번호로(늘 같은 차례) */
 const byOrder = (a: PitchRow, b: PitchRow) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 /** 지금 있는 기록들(그 사람 것만)에서 가리킨 기록을 찾는다. focus 는 이 대화에 남은 것 — 지금도 있는지 rows 에서 다시 본다 */
-export function resolvePitch(rows: readonly PitchRow[], q: PitchPick, focus: Pick<PitchRow, 'id'> | null): Resolved {
+export function resolvePitch(rows: readonly PitchRow[], q: PitchPick, focus: Pick<PitchRow, 'id'> | null, shown: readonly ShownPick[] | null = null): Resolved {
   const thrown = rows.filter((r) => !isRestSession(r.type) && r.count > 0).sort(byOrder);
+  if (q.pick != null && shown?.length) {
+    /*
+     * 차례로 고름 — 보여 준 그 목록의 그 기록이 그대로 있을 때만. 지워졌거나 바뀌었거나 범위 밖이면 남은 것 가운데 하나로 바꾸지 않고 다시 묻는다.
+     * 이번 말이 다른 날 · 다른 종류를 말했으면 그것도 다시 묻는다
+     */
+    const was = Number.isInteger(q.pick) ? shown[q.pick - 1] : undefined;
+    const row = was && thrown.find((r) => r.id === was.id);
+    if (!was || !row || revisionOf(row) !== was.revision) return { kind: 'none', why: 'changed' };
+    if ((q.type && q.type !== row.type) || (q.which === 'date' && q.date && q.date !== row.date)) return { kind: 'none', why: 'conflict' };
+    return { kind: 'one', row };
+  }
   const choose = (list: PitchRow[]): Resolved => {
     if (!list.length) return { kind: 'none', why: 'empty' };
-    if (list.length === 1) return { kind: 'one', row: list[0] };
-    const n = q.pick;
-    return n != null && Number.isInteger(n) && n >= 1 && n <= list.length ? { kind: 'one', row: list[n - 1] } : { kind: 'many', rows: list };
+    /* 보여 준 목록 없이 차례만 말했다 — 하나뿐이어도 첫째가 아닌 차례는 맞는 것이 없다 */
+    if (list.length === 1) return q.pick != null && q.pick !== 1 ? { kind: 'none', why: 'no-list' } : { kind: 'one', row: list[0] };
+    return { kind: 'many', rows: list };
   };
   const ofType = (list: PitchRow[], type: string | null | undefined) => (type ? list.filter((r) => r.type === type) : list);
   if (q.which === 'date') return q.date ? choose(ofType(thrown.filter((r) => r.date === q.date), q.type)) : { kind: 'none', why: 'no-date' };
@@ -57,7 +70,8 @@ export function resolvePitch(rows: readonly PitchRow[], q: PitchPick, focus: Pic
   if (!focus) return { kind: 'none', why: 'no-focus' };
   const at = thrown.find((r) => r.id === focus.id);
   if (!at) return { kind: 'none', why: 'gone' };
-  if (q.which === 'focus') return { kind: 'one', row: at };
+  /* 다루던 기록과 다른 종류를 말했다 — 다루던 것으로 밀고 가지 않는다 */
+  if (q.which === 'focus') return q.type && q.type !== at.type ? { kind: 'none', why: 'conflict' } : { kind: 'one', row: at };
   return choose(lastDay(ofType(thrown.filter((r) => r.date < at.date), q.type ?? at.type)));
 }
 

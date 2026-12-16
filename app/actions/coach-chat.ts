@@ -69,13 +69,13 @@ import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-tod
 import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
-import { readCards, readEvidence, readFocus, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
+import { keptOf, readCards, readEvidence, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
 import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
-import { compareClaimOk, dropUnsourced } from '@/lib/coach/fact-guard';
+import { compareClaimOk, dropUnsourced, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
-import { reviseCueOf } from '@/lib/coach/intent';
-import { endBoundCards, threadFocus } from '@/lib/coach/proposals';
+import { reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
+import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { toolboxOf, type TodayWork } from '@/lib/coach/tools';
 import { decideVolume } from '@/lib/report/volume';
@@ -263,8 +263,8 @@ async function activeCoach(user: User): Promise<boolean> {
 }
 
 /** 카드들 · 다룬 기록 · 근거 → act 칸(JSON). keep — 고쳐 쓸 때 그 마디에 있던 다른 칸(focus · evidence)을 그대로 둔다 */
-const cardsJson = (cards: CoachCard[], keep: { focus?: unknown; evidence?: unknown } = {}) =>
-  ({ cards, ...(keep.focus ? { focus: keep.focus } : {}), ...(Array.isArray(keep.evidence) && keep.evidence.length ? { evidence: keep.evidence } : {}) }) as unknown as Prisma.InputJsonObject;
+const cardsJson = (cards: CoachCard[], keep: { focus?: unknown; evidence?: unknown; choices?: unknown } = {}) =>
+  ({ cards, ...(keep.focus ? { focus: keep.focus } : {}), ...(Array.isArray(keep.evidence) && keep.evidence.length ? { evidence: keep.evidence } : {}), ...(Array.isArray(keep.choices) && keep.choices.length ? { choices: keep.choices } : {}) }) as unknown as Prisma.InputJsonObject;
 type ShownEvidence = { id: string; label: string };
 const evidenceOf = (act: unknown): ShownEvidence[] => readEvidence(act).map((e) => ({ id: e.id, label: e.label }));
 /** author — 이 답을 쓴 코치(감사 9, 선택 칸 — 옛 앱은 모른다). 내 말 · 옛 답은 null */
@@ -1005,6 +1005,16 @@ export async function sendCoachMessage(
     }
   }
   const histThread = o ? o.threadId : await findPlainThread(prisma, user.id, new Date());
+  /*
+   * 거두는 말은 답보다 먼저(COACH-V2-5000-R1 3번) — 하루 상한 · 장애 · 동의로 답을 못 써도 아직 누르지 않은 제안은 끝난다. 예전에는 답을 저장할 때만 끝내서
+   * '하지 마'라고 했는데 상한에 막히면 그 카드가 그대로 눌렸다
+   */
+  if (histThread && withdrawsOf(said)) {
+    await prisma.$transaction(async (tx) => {
+      await lockCoachChat(tx, user.id);
+      await endBoundCards(tx, user.id, histThread, 'superseded', true);
+    });
+  }
   /* 막힌 사람(동의 · 나이 · 하루 상한 · 월 비용)은 비싼 자료(3D · 영양 · 구속) 읽기 전에 — 자리 잡기 안에서 한 번 더 본다 */
   const reserve = turnReserveMicro(COACH_MODEL_CHAT);
   const pre = (await gateFor(user, prisma, reserve)).gate;
@@ -1074,7 +1084,7 @@ export async function sendCoachMessage(
   const todayWork: TodayWork = { ...context.work, locale, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
   /* 카드 글(제목 · 줄 · 단추)도 이 마디의 언어로 만든다(저장된 카드는 만든 언어 그대로 보인다) */
   /* 이 대화에서 마지막으로 다룬 기록(COACH-V2-1216) — 다른 대화의 것은 읽지 않는다. 답이 새로 다룬 기록은 같은 마디에 남긴다 */
-  const turnRefs: TurnRefs = { focus: await threadFocus(prisma, user.id, o ? o.threadId : histThread), evidence: [], compare: null };
+  const turnRefs: TurnRefs = { focus: await threadFocus(prisma, user.id, o ? o.threadId : histThread), evidence: [], compare: null, shown: await threadChoices(prisma, user.id, o ? o.threadId : histThread) };
   const focusAtStart = turnRefs.focus?.id ?? null;
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const lastDone = await lastChangeIn(prisma, user.id, o ? o.threadId : histThread);
@@ -1114,7 +1124,10 @@ export async function sendCoachMessage(
   /* 견준 숫자가 앱이 센 값과 다르면 앱 문장으로, 지어낸 출처는 그 문장만 뺀다(COACH-V2-1216 2단계) */
   const checkedReply = (text: string) => {
     const c = turnRefs.compare;
-    return c && !compareClaimOk(text, c) ? compareSentence(c, locale, voiceAtStart.speech) : dropUnsourced(text, locale, voiceAtStart.speech);
+    if (c && !compareClaimOk(text, c)) return compareSentence(c, locale, voiceAtStart.speech);
+    const sum = turnRefs.totals;
+    if (!c && sum && !totalsClaimOk(text, sum)) return totalsSentence(sum, locale, voiceAtStart.speech);
+    return dropUnsourced(text, locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
   /*
@@ -1135,6 +1148,8 @@ export async function sendCoachMessage(
   /* 이 답이 새로 다룬 기록 · 근거 — 안전장치가 답을 바꿨으면 근거를 붙이지 않는다 */
   const cited = turn.ok && !leak && !safeReply ? turnRefs.evidence : [];
   const newFocus: TurnRef | null = turn.ok && turnRefs.focus && turnRefs.focus.id !== focusAtStart ? turnRefs.focus : null;
+  /* 고르라고 보여 준 목록 — 다음 말의 '두 번째'가 이 목록에서만 세어진다 */
+  const choices = turn.ok && !leak && !safeReply ? (turnRefs.choices ?? []) : [];
   const saved = await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
     await settle(tx);
@@ -1152,7 +1167,7 @@ export async function sendCoachMessage(
       newThread: o ? o.newThread : true,
       said,
       reply,
-      act: kept.length || cited.length || newFocus ? cardsJson(kept, { focus: newFocus, evidence: cited }) : undefined,
+      act: kept.length || cited.length || newFocus || choices.length ? cardsJson(kept, { focus: newFocus, evidence: cited, choices }) : undefined,
       source: o && typeof src === 'object' && src != null ? (src as ThreadSource) : null,
       now: new Date(),
       /* 이 답을 쓴 코치 · 언어 · 말투 — 나중에 코치를 바꿔도 이 답은 그 코치의 말로 남는다(감사 9) */
@@ -1402,12 +1417,12 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
         const undid = made.undid;
         const mark = (list: CoachCard[]) => list.map((c) => (undid && c.id === undid.cardId && c.receipt ? { ...c, receipt: { ...c.receipt, undone: true as const } } : c));
         const doneCards = cards.map((c) => (c.id === cardId ? { ...c, done: true, claim: undefined, ...(receipt ? { receipt } : {}) } : c));
-        const keep = { focus: readFocus(m.act), evidence: readEvidence(m.act) };
+        const keep = keptOf(m.act);
         await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(undid?.messageId === messageId ? mark(doneCards) : doneCards, keep) } });
         if (undid && undid.messageId !== messageId) {
           const first = await tx.coachMessage.findFirst({ where: { id: undid.messageId, userId: user.id, role: 'coach' }, select: { act: true } });
           const list = readCards(first?.act);
-          if (list) await tx.coachMessage.update({ where: { id: undid.messageId }, data: { act: cardsJson(mark(list), { focus: readFocus(first?.act), evidence: readEvidence(first?.act) }) } });
+          if (list) await tx.coachMessage.update({ where: { id: undid.messageId }, data: { act: cardsJson(mark(list), keptOf(first?.act)) } });
         }
         return { ok: true, ran: true, ...(receipt ? { receipt } : {}) };
       },
@@ -1449,7 +1464,7 @@ export async function cancelCoachCard(messageId: unknown, cardId: unknown): Prom
     const card = cards?.find((c) => c.id === cardId);
     if (!cards || !card) return { error: copyOf('cardMissing', locale) };
     if (card.done) return { error: copyOf('cardApplied', locale) };
-    await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, end: 'cancelled' as const } : c)), { focus: readFocus(m?.act), evidence: readEvidence(m?.act) }) } });
+    await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, end: 'cancelled' as const } : c)), keptOf(m?.act)) } });
     return { ok: true as const };
   });
 }

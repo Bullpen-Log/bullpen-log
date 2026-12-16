@@ -34,24 +34,24 @@ await scenario({ id: 'NAV-210', family: 'NAV', fixture: 'trip started', locale: 
 });
 await scenario({ id: 'NAV-211', family: 'NAV', fixture: 'trip to P1', locale: 'ko', trigger: 'the day screen shows P1', expected: 'acknowledged; the answer is shown there', writes: 0 }, () => {
   if (!T) return { ok: false, actual: 'no module' };
-  const s = T.settleTrip(T.beginTrip(T.noTrip, { href: 'x', route: 'pitch/[date]', record: 'P1', reply: '어제 불펜은 30구였어.' }), 'pitch/[date]', 'P1', true);
+  const s = T.settleTrip(T.beginTrip(T.noTrip, { href: 'x', route: 'pitch/[date]', record: 'P1', reply: '어제 불펜은 30구였어.' }), 'pitch/[date]', 'P1', true, 1);
   return { ok: s.trip?.state === 'shown' && T.peekText(s, 'pitch/[date]', 'P1') === '어제 불펜은 30구였어.', actual: s.trip?.state };
 });
 await scenario({ id: 'NAV-212', family: 'NAV', fixture: 'trip to P1', locale: 'ko', trigger: 'the day screen loaded without P1', expected: 'missing: no success, no substitute record', writes: 0, forbidden: 'wrong record' }, () => {
   if (!T) return { ok: false, actual: 'no module' };
-  const s = T.settleTrip(T.beginTrip(T.noTrip, { href: 'x', route: 'pitch/[date]', record: 'P1', reply: '어제 불펜은 30구였어.' }), 'pitch/[date]', 'P1', false);
+  const s = T.settleTrip(T.beginTrip(T.noTrip, { href: 'x', route: 'pitch/[date]', record: 'P1', reply: '어제 불펜은 30구였어.' }), 'pitch/[date]', 'P1', false, 1);
   return { ok: s.trip?.state === 'missing' && T.peekText(s, 'pitch/[date]', 'P1') !== '어제 불펜은 30구였어.', actual: s.trip?.state };
 });
 await scenario({ id: 'NAV-213', family: 'NAV', fixture: 'trip to P1', locale: 'ko', trigger: 'a different record or screen reports itself', expected: 'ignored', writes: 0 }, () => {
   if (!T) return { ok: false, actual: 'no module' };
   const s0 = T.beginTrip(T.noTrip, { href: 'x', route: 'pitch/[date]', record: 'P1', reply: 'r' });
-  return { ok: T.settleTrip(s0, 'pitch/[date]', 'P2', true) === s0 && T.settleTrip(s0, 'analysis', null, true) === s0, actual: 'compared by identity' };
+  return { ok: T.settleTrip(s0, 'pitch/[date]', 'P2', true, 1) === s0 && T.settleTrip(s0, 'analysis', null, true, 1) === s0, actual: 'compared by identity' };
 });
 await scenario({ id: 'NAV-214', family: 'NAV', fixture: 'two trips in a row', locale: 'ko', trigger: 'the first screen reports late', expected: 'only the newest trip can be acknowledged', writes: 0 }, () => {
   if (!T) return { ok: false, actual: 'no module' };
   const a = T.beginTrip(T.noTrip, { href: 'a', route: 'pitch/[date]', record: 'P1', reply: 'one' });
   const b = T.beginTrip(a, { href: 'b', route: 'analysis', record: null, reply: 'two' });
-  return { ok: T.settleTrip(b, 'pitch/[date]', 'P1', true) === b && T.settleTrip(b, 'analysis', null, true).trip?.state === 'shown', actual: b.trip?.seq };
+  return { ok: T.settleTrip(b, 'pitch/[date]', 'P1', true, 1) === b && T.settleTrip(b, 'analysis', null, true, 2).trip?.state === 'shown', actual: b.trip?.seq };
 });
 await scenario({ id: 'NAV-215', family: 'NAV', fixture: 'trip shown', locale: 'ko', trigger: 'closing the small coach', expected: 'the current screen stays; the trip ends', writes: 0 }, () => {
   if (!T) return { ok: false, actual: 'no module' };

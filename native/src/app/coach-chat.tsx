@@ -52,7 +52,7 @@ import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
 import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, type CardPhase, type ReceiptView } from '~/coach/card-state';
-import { COACH_CAPS, autoOpen, monthsToRefresh } from '~/coach/trip-model';
+import { COACH_CAPS, autoOpen, monthsToRefresh, tripHref } from '~/coach/trip-model';
 import { navNow, startTrip } from '~/coach/trip-store';
 import { VIEWS, viewHref } from '@/lib/coach/views';
 import { refreshMonth } from '~/pitch/store';
@@ -1498,8 +1498,9 @@ function openCoachCard(card: CardData, o: { reply: string; coach: string | null;
     else go();
     return true;
   }
-  startTrip({ href, route: def.route, record: open.view === 'pitch' ? (open.params?.id ?? null) : null, reply: o.reply, coach: o.coach });
-  pushOpen(href as Href);
+  const seq = startTrip({ href, route: def.route, record: open.view === 'pitch' ? (open.params?.id ?? null) : null, reply: o.reply, coach: o.coach });
+  /* 번호를 주소에 싣는다 — 같은 화면을 다시 열었을 때 앞 요청의 늦은 알림이 이 요청을 끝내지 않게 */
+  pushOpen(tripHref(href, seq) as Href);
   return true;
 }
 

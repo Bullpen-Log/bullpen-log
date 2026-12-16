@@ -43,6 +43,9 @@ export function periodRange(p: Period, today: string, from?: string | null, to?:
 /** 같은 길이의 바로 앞 기간 */
 export const priorWindow = (r: Range): Range => ({ from: shift(r.from, -lengthOf(r)), to: shift(r.from, -1) });
 
+/** 견줄 앞 기간 — '이번 주'는 아직 덜 지난 주라 지난주의 같은 요일까지와 견준다. 나머지는 같은 길이의 바로 앞 */
+export const priorOf = (p: Period, r: Range): Range => (p === 'this_week' ? { from: shift(r.from, -7), to: shift(r.to, -7) } : priorWindow(r));
+
 export type Totals = {
   asked: Range;
   /** 실제로 읽은 범위 — 코치가 볼 수 있는 가장 이른 날(floor)부터 */
@@ -56,8 +59,11 @@ export type Totals = {
   /** 쉰 날로 남긴 기록 */
   restDays: number;
   first: string | null;
+  /** 물은 기간이 모두 읽을 수 있는 범위 앞이다 — 아무것도 읽지 않았다 */
+  outside?: true;
 };
 export function totalsOf(rows: readonly PitchRow[], asked: Range, floor: string, type: string | null): Totals {
+  if (asked.to < floor) return { asked, read: asked, cut: true, type, pitches: 0, sessions: 0, throwDays: 0, restDays: 0, first: null, outside: true };
   const read: Range = { from: asked.from < floor ? floor : asked.from, to: asked.to };
   const inside = rows.filter((r) => r.date >= read.from && r.date <= read.to);
   const thrown = inside.filter((r) => !isRestSession(r.type) && (!type || r.type === type));
@@ -71,10 +77,11 @@ export function totalsOf(rows: readonly PitchRow[], asked: Range, floor: string,
   };
 }
 
-export type TotalsCompare = { comparable: false; why: 'cut' | 'no-before' } | { comparable: true; diff: number; pct: number | null };
-/** 앞 기간과 견주기 — 한쪽이라도 다 읽지 못했거나 앞 기간에 기록이 없으면 견주지 않는다(0 으로 보지 않는다) */
+export type TotalsCompare = { comparable: false; why: 'cut' | 'no-before' | 'no-now' } | { comparable: true; diff: number; pct: number | null };
+/** 앞 기간과 견주기 — 한쪽이라도 다 읽지 못했거나 어느 한쪽에 기록이 없으면 견주지 않는다(0 으로 보지 않는다 — 안 던진 것이 아니라 기록이 없는 것이다) */
 export function compareTotals(now: Totals, before: Totals): TotalsCompare {
   if (now.cut || before.cut) return { comparable: false, why: 'cut' };
+  if (!now.sessions) return { comparable: false, why: 'no-now' };
   if (!before.sessions) return { comparable: false, why: 'no-before' };
   return { comparable: true, ...changeOf(before.pitches, now.pitches) };
 }
@@ -84,6 +91,7 @@ export function totalsFacts(t: Totals): string[] {
   const what = t.type ?? '모든 종류';
   const range = `${t.read.from} ~ ${t.read.to}`;
   const cut = t.cut ? [`- 물은 기간(${t.asked.from < '2001' ? '전체' : `${t.asked.from} ~ ${t.asked.to}`}) 중 ${t.read.from} 앞은 코치가 볼 수 없다(최근 1년만). 읽지 못한 앞부분이 있다고 밝히고 '전체'라고 말하지 않는다.`] : [];
+  if (t.outside) return [`- 물은 기간(${t.asked.from} ~ ${t.asked.to})은 코치가 볼 수 있는 최근 1년보다 앞이라 읽지 않았다. 기록이 있는지 없는지 모른다고 말한다.`];
   if (!t.sessions) return [`- ${range} ${what}: 투구 기록이 없다. 안 던졌다는 뜻이 아니다(기록이 없을 뿐).${t.restDays ? ` 쉰 날로 남긴 날 ${t.restDays}일.` : ''}`, ...cut];
   return [
     `- ${range} ${what}: ${t.pitches}구 · 기록 ${t.sessions}번 · 던진 날 ${t.throwDays}일${t.restDays ? ` · 쉰 날로 남긴 날 ${t.restDays}일` : ''} · 이 범위의 첫 기록 ${t.first}`,

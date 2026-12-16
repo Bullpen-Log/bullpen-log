@@ -132,9 +132,11 @@ export const readableBand = (m: { y: number; viewport: number }, e: Pick<EdgeLay
   top: m.y + e.occTop,
   bottom: m.y + m.viewport - e.occBottom,
 });
-/** 보이는 구역에 실제로 들어온 마디만(가장자리에 닿기만 한 것은 아니다) — 가려진 마디는 읽음이 되지 않는다 */
+/** 읽었다고 볼 만큼 — 글 한 줄(그보다 낮은 마디는 전부) */
+const READ_MIN = 20;
+/** 보이는 구역에 글 한 줄은 들어온 마디만 — 가장자리에 1pt 걸친 마디 · 가려진 마디는 읽음이 되지 않는다(COACH-V2-5000-R1 10번) */
 export const boxReadable = (box: { y: number; height: number }, band: { top: number; bottom: number }): boolean =>
-  band.bottom > band.top && box.height > 0 && box.y < band.bottom && box.y + box.height > band.top;
+  box.height > 0 && Math.min(band.bottom, box.y + box.height) - Math.max(band.top, box.y) >= Math.min(READ_MIN, box.height);
 /** 그 마디로 갈 때의 굴림 자리 — 머리에 가려지지 않게 그 밑 12pt */
 export const anchorOffset = (boxY: number, occTop: number, pad = 12): number => Math.max(0, boxY - occTop - pad);
 

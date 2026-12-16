@@ -21,7 +21,10 @@ await scenario({ id: 'NAV-002', family: 'NAV', fixture: 'two bullpens on the sam
 });
 await scenario({ id: 'NAV-005', family: 'NAV', fixture: 'two bullpens on the same date', locale: 'ko', trigger: '두 번째 거', expected: 'ordinal 2 selects the second offered record', writes: 0 }, () => {
   const P4 = row('P4', '2026-12-15', '불펜', 18, { createdAt: '2026-12-15T11:30:00.000Z' });
-  const r = R.resolvePitch([P4, ...BASE], { which: 'date', date: '2026-12-15', type: '불펜', pick: 2 }, null);
+  const rows = [P4, ...BASE];
+  const many = R.resolvePitch(rows, { which: 'date', date: '2026-12-15', type: '불펜' }, null);
+  const shown = many.kind === 'many' ? many.rows.map((x) => ({ id: x.id, revision: R.revisionOf(x) })) : [];
+  const r = R.resolvePitch(rows, { which: 'date', date: '2026-12-15', type: '불펜', pick: 2 }, null, shown);
   return { ok: ids(r) === 'P4', actual: ids(r) };
 });
 await scenario({ id: 'NAV-006', family: 'NAV', fixture: 'two bullpens on the same date', locale: 'ko', trigger: '세 번째 거', expected: 'ordinal past the end does not guess', writes: 0 }, () => {

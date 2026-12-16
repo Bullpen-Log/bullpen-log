@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { dockShellNow } from '~/coach/dock-store';
-import { beginTrip, endTrip, noTrip, ownTrip, settleTrip, type TripState } from './trip-model';
+import { beginTrip, endTrip, expireTrip, noTrip, ownTrip, settleTrip, TRIP_WAIT_MS, type TripState } from './trip-model';
 
 /** 코치가 연 화면 — 코치 창 · 도착한 화면 · 작은 코치가 같이 보는 한 칸(메모리만). 규칙은 trip-model.ts. 계정이 바뀌면 버린다 */
 let state: TripState = noTrip;
@@ -13,9 +13,12 @@ const put = (next: TripState) => {
 const owner = () => dockShellNow().owner ?? null;
 export const startTrip = (t: { href: string; route: string; record: string | null; reply: string; coach?: string | null }) => {
   put(beginTrip(state, { ...t, owner: owner() }));
-  return state.seq;
+  const { seq } = state;
+  setTimeout(() => put(expireTrip(state, seq)), TRIP_WAIT_MS);
+  return seq;
 };
-export const reportTrip = (route: string, record: string | null, found: boolean) => put(settleTrip(state, route, record, found));
+/** seq — 그 화면의 주소에 실려 온 번호(tripSeqOf). 계정이 바뀌었으면 먼저 버린다 */
+export const reportTrip = (route: string, record: string | null, found: boolean, seq: number | null) => put(settleTrip(ownTrip(state, owner()), route, record, found, seq));
 export const stopTrip = () => put(endTrip(state));
 export const tripNow = () => state;
 export function useTrip(): TripState {

@@ -1,5 +1,6 @@
 import type { CoachLocale } from '@/lib/coach/locale';
-import type { PitchCompare } from '@/lib/coach/pitch-ref';
+import type { Totals, TotalsCompare } from '@/lib/coach/facts';
+import { pitches, shortDay, type PitchCompare } from '@/lib/coach/pitch-ref';
 import type { Speech } from '@/lib/coach/style';
 
 /**
@@ -7,16 +8,125 @@ import type { Speech } from '@/lib/coach/style';
  *  ① 견준 숫자: 이 답에서 앱이 기록 둘을 견줬으면 공 수 · 차이 · 방향이 그 값이어야 한다. 틀리면 부르는 쪽이 앱 문장(compareSentence)으로 바꾼다.
  *  ② 출처: 서버는 모델에 논문 · 링크를 주지 않으므로, 답에 나온 논문 · 링크 · '증명됐다'는 지어낸 것이다. 그 문장만 뺀다.
  */
-const COUNT = /(\d{1,3})\s*(?:구|球|pitch(?:es)?\b)/gi;
 const MORE = /더\s*(?:던|많)|많(?:아|았|이|은)|늘(?:었|어났)|증가|\b(?:more|up from|increase[ds]?|higher)\b|多(?:い|く|かっ)|増え/i;
 const LESS = /덜\s*던|적(?:어|었|게)|줄(?:었|어들)|감소|\b(?:fewer|less|down from|decrease[ds]?|lower)\b|少な|減(?:り|っ)/i;
+const SAME = /그대로|똑같|동일|변화(?:가|는)?\s*없|차이(?:가|는)?\s*없|\bunchanged\b|\b(?:stayed|is|was|are) the same\b|\bsame (?:count|number|amount)\b|変わら|同じ(?:球数|数)/i;
+/** 앱이 견주지 않은 것 — 공 수 둘을 견준 답에서 말하면 지어낸 것이다(묻는 문장은 괜찮다) */
+const UNMEASURED = /구속|속도|구위|제구|회전수|피로|피곤|컨디션|km\/?h|mph|\b(?:velocity|velo|speed|faster|slower|fatigue|tired|command|spin)\b|球速|疲れ|制球|回転数/i;
+const TIMES = /두\s*배|2\s*배|세\s*배|3\s*배|절반|반\s*(?:으로|토막)|\b(?:doubled?|twice|tripled?|halved?|half)\b|倍|半分/i;
+const PCT = /(\d+(?:\.\d+)?)\s*(?:%|퍼센트|percent|パーセント)/gi;
+const EN_MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const sentencesOf = (t: string) => t.split(/(?<=[.!?])\s+|(?<=[。！？])|\n+/).filter((x) => x.trim());
+const pctOk = (t: string, pct: number | null) => [...t.matchAll(PCT)].every((m) => pct != null && (Number(m[1]) === Math.abs(pct) || Number(m[1]) === Math.round(Math.abs(pct))));
+
+type Side = 'now' | 'before' | 'other' | null;
+/**
+ * 문장을 왼쪽부터 읽으며 숫자마다 주인을 정한다(COACH-V2-5000-R1 6번) — 이번 · 지난번 · 날짜 · 차이 · A에서 B로. 예전에는 아는 숫자이기만 하면 받아
+ * '이번 28구, 저번 30구'(뒤바뀜)와 '30구 더 던졌어'(합을 차이로)가 지나갔다
+ */
+const TOKEN = new RegExp(
+  [
+    '(?<span>(\\d{1,3})\\s*(?:구|개|球)?\\s*(?:에서|から)\\s*(\\d{1,3})\\s*(?:구|개|球)?|\\bfrom\\s+(\\d{1,3})(?:\\s*pitch(?:es)?)?\\s+to\\s+(\\d{1,3}))',
+    '(?<day>(\\d{1,2})\\s*[월月]\\s*(\\d{1,2})\\s*[일日]|\\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+(\\d{1,2})\\b(?!\\s*pitch)|(?<!\\d)(?<!(?:최근|지난)\\s?)(\\d{1,2})\\s*일(?=에|엔|은|는|의|보다|이랑|과|\\s*(?:불펜|경기|라이브|캐치볼)))',
+    '(?<count>(\\d{1,3})\\s*(?:구(?!속)|球(?!速)|pitch(?:es)?\\b))',
+    '(?<before>지난번|저번|전번|직전|이전|그\\s*전|지난\\s*(?:불펜|경기|라이브|캐치볼)|앞(?:의|선)|\\blast (?:time|one|session|bullpen)\\b|\\bprevious(?:ly)?\\b|\\bthe one before\\b|前回|前の)',
+    '(?<now>이번|오늘|\\bthis (?:time|one|session|bullpen)\\b|\\btoday\\b|今回|今日)',
+    '(?<rel>어제|그저께|그제|엊그제|\\byesterday\\b|昨日|おととい|一昨日)',
+    '(?<than>보다|に比べ|より|\\bthan\\b|에\\s*비해)',
+  ].join('|'),
+  'gi'
+);
+/** 바로 뒤가 차이를 말하나 */
+const DELTA = /^\s*(?:정도|쯤|만큼)?\s*(?:더|덜|차이|늘|줄|많|적|감소|증가|more|fewer|less|difference|apart|多|少|増|減|差|の差)/i;
+
+/** 기록 둘을 견준 답이 앱이 센 값과 맞나 — 맞지 않거나 견주지 않은 것을 말하면 false(부르는 쪽이 앱 문장으로 바꾼다) */
 export function compareClaimOk(reply: string, c: PitchCompare): boolean {
-  const t = reply.normalize('NFKC').replace(/(\d{1,3})\s+(more|fewer|less)\s+(?=pitch)/gi, '$1 pitches $2 ');
-  const known = new Set([c.now.count, c.before.count, Math.abs(c.diff)]);
-  for (const m of t.matchAll(COUNT)) if (!known.has(Number(m[1]))) return false;
+  const t = reply.normalize('NFKC').replace(/(\d{1,3})\s+(more|fewer|less)\s+(?=pitch)(pitch(?:es)?)/gi, '$1 $3 $2');
+  if (sentencesOf(t).some((x) => UNMEASURED.test(x) && !/[?？]\s*$/.test(x))) return false;
+  if (!pctOk(t, c.pct)) return false;
+  const ratio = c.before.count ? c.now.count / c.before.count : null;
+  if (TIMES.test(t) && !(ratio != null && [2, 3, 0.5].includes(ratio))) return false;
+  if (SAME.test(t) && c.diff !== 0) return false;
+  if ((MORE.test(t) && c.diff <= 0) || (LESS.test(t) && c.diff >= 0)) return false;
+  const sideOfDay = (m: number | null, d: number): Side => {
+    const hit = (r: PitchCompare['now']) => Number(r.date.slice(8, 10)) === d && (m == null || Number(r.date.slice(5, 7)) === m);
+    if (hit(c.now) && hit(c.before)) return null;
+    return hit(c.now) ? 'now' : hit(c.before) ? 'before' : 'other';
+  };
+  const valueOf = (side: Side) => (side === 'now' ? [c.now.count] : side === 'before' ? [c.before.count] : side === 'other' ? [] : [c.now.count, c.before.count]);
+  for (const sentence of sentencesOf(t)) {
+    const all = [...sentence.matchAll(TOKEN)];
+    let side: Side = null;
+    /* 영어는 견주는 대상이 than 뒤에 온다('than Dec 8: 30 pitches') — 그 이름은 다음 숫자의 주인이 아니다 */
+    let anchor = false;
+    for (const [i, m] of all.entries()) {
+      const g = m.groups!;
+      const nums = m.slice(1).filter((x, k) => x != null && /^\d+$/.test(x) && k > 0).map(Number);
+      if (g.span) {
+        if (nums[0] !== c.before.count || nums[1] !== c.now.count) return false;
+        side = null;
+      } else if (g.day) {
+        const mon = EN_MON.findIndex((x) => g.day.toLowerCase().startsWith(x));
+        side = mon >= 0 ? sideOfDay(mon + 1, nums[0]) : nums.length > 1 ? sideOfDay(nums[0], nums[1]) : sideOfDay(null, nums[0]);
+        if (side === 'other') return false;
+        if (anchor) side = null;
+        anchor = false;
+      } else if (g.before || g.now) {
+        side = anchor ? null : g.before ? 'before' : 'now';
+        anchor = false;
+      }
+      /* 어제 · 그저께 — 오늘이 며칠인지 모르니 둘 중 하나로만 */
+      else if (g.than || g.rel) {
+        side = null;
+        anchor = /^than$/i.test(g.than ?? '');
+      }
+      else if (g.count) {
+        const after = sentence.slice((m.index ?? 0) + m[0].length);
+        const n = Number(/\d+/.exec(g.count)![0]);
+        if (DELTA.test(after) || /\bby\s*$/i.test(sentence.slice(0, m.index))) {
+          if (n !== Math.abs(c.diff)) return false;
+          side = null;
+          continue;
+        }
+        /* 앞에 주인이 없으면 같은 마디의 바로 뒤('30 pitches today') */
+        const next = all[i + 1];
+        const follows = side == null && next && !/[,、]/.test(sentence.slice((m.index ?? 0) + m[0].length, next.index)) ? (next.groups!.now ? 'now' : next.groups!.before ? 'before' : null) : null;
+        if (!valueOf(side ?? follows).includes(n)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** 앱이 센 합계와 견준 결과 — 이 답에서 pitch_totals 를 읽었을 때 */
+export type TotalsClaim = { now: Totals; before: Totals | null; compare: TotalsCompare | null };
+const PLAN = /권장|계획|한도|목표|까지만|\b(?:limit|plan|cap|up to|goal)\b|上限|予定|目安/i;
+const RESTED = /안\s*던졌|던지지\s*않았|쉬었|쉰\s*거|\b(?:didn't|did not|haven't) (?:throw|thrown|pitch)|\b(?:rested|took .{0,12}off)\b|投げていません|投げなかった|休んだ/i;
+export function totalsClaimOk(reply: string, c: TotalsClaim): boolean {
+  const t = reply.normalize('NFKC').replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/(\d{1,4})\s+(more|fewer|less)\s+(?=pitch)/gi, '$1 pitches $2 ');
+  const cmp = c.compare?.comparable ? c.compare : null;
+  const known = new Set([c.now.pitches, ...(c.before?.sessions ? [c.before.pitches] : []), ...(cmp ? [Math.abs(cmp.diff)] : [])]);
+  for (const x of sentencesOf(t)) {
+    if (PLAN.test(x)) continue;
+    for (const m of x.matchAll(/(\d{1,4})\s*(?:구(?!속)|球(?!速)|pitch(?:es)?\b)/gi)) if (!known.has(Number(m[1])) || (Number(m[1]) === 0 && !c.now.sessions)) return false;
+  }
+  /* '안 던졌다는 뜻은 아니에요'는 괜찮다 */
+  if (!c.now.sessions && sentencesOf(t).some((x) => RESTED.test(x) && !/뜻|\bmean|意味/i.test(x))) return false;
+  if (!c.compare) return true;
+  if (!pctOk(t, cmp?.pct ?? null)) return false;
   const up = MORE.test(t), down = LESS.test(t);
-  if (up === down) return true;
-  return up ? c.diff > 0 : c.diff < 0;
+  /* 견줄 수 없는 기간에 늘었다 · 줄었다고 하지 않는다 */
+  if (!cmp) return !(up || down || SAME.test(t));
+  return !((up && cmp.diff <= 0) || (down && cmp.diff >= 0) || (SAME.test(t) && cmp.diff !== 0));
+}
+/** 합계 답이 틀렸을 때의 앱 문장 */
+export function totalsSentence(c: TotalsClaim, locale: CoachLocale, speech: Speech): string {
+  const n = c.now, d = (x: string) => shortDay(x, locale), polite = speech === 'polite';
+  const range = `${d(n.read.from)}${locale === 'en' ? ' to ' : ' ~ '}${d(n.read.to)}`;
+  const cmp = c.compare?.comparable ? c.compare : null;
+  if (locale === 'en') return n.sessions ? `From ${range}: ${pitches(n.pitches, locale)} across ${n.sessions} ${n.sessions === 1 ? 'session' : 'sessions'}.${cmp ? ` The period before was ${pitches(c.before!.pitches, locale)}.` : c.compare ? ' There isn’t enough recorded before that to compare.' : ''}` : `I don’t see a throwing record for ${range}. That doesn’t mean you didn’t throw.`;
+  if (locale === 'ja') return n.sessions ? `${range}は記録${n.sessions}件、合計${pitches(n.pitches, locale)}${polite ? 'です' : 'だよ'}。${cmp ? `その前の期間は${pitches(c.before!.pitches, locale)}${polite ? 'でした' : 'だった'}。` : c.compare ? `その前の記録が足りず、比較はでき${polite ? 'ません' : 'ない'}。` : ''}` : `${range}の投球記録は${polite ? 'ありません' : 'ないよ'}。投げていないという意味では${polite ? 'ありません' : 'ないよ'}。`;
+  return n.sessions ? `${range} 기록 ${n.sessions}번, 모두 ${pitches(n.pitches, locale)}${polite ? '예요' : '야'}.${cmp ? ` 그 앞 기간은 ${pitches(c.before!.pitches, locale)}${polite ? '였어요' : '였어'}.` : c.compare ? ` 그 앞 기록이 모자라 견줄 수 ${polite ? '없어요' : '없어'}.` : ''}` : `${range}에는 투구 기록이 ${polite ? '없어요' : '없어'}. 안 던졌다는 뜻은 ${polite ? '아니에요' : '아니야'}.`;
 }
 
 const LINK = /https?:\/\/|\bwww\.|\bdoi\b|10\.\d{4,}\//i;

@@ -122,6 +122,17 @@ const readRef = (v: unknown): TurnRef | null => {
   const r = v as Partial<TurnRef> | null;
   return r && typeof r === 'object' && r.kind === 'pitch' && str(r.id) ? { kind: 'pitch', id: r.id } : null;
 };
+/** 고르라고 보여 준 목록(COACH-V2-5000-R1 1번) — 번호와 그때의 판. 서버에만 있다(앱 · 모델로 보내지 않는다). '두 번째'는 이 목록에서만 센다 */
+export type ShownChoice = { id: string; revision: string };
+export const CHOICES_MAX = 12;
+export const readChoices = (act: unknown): ShownChoice[] => {
+  const list = act && typeof act === 'object' ? (act as { choices?: unknown }).choices : null;
+  return Array.isArray(list) ? list.flatMap((x) => (x && str((x as ShownChoice).id) && str((x as ShownChoice).revision) ? [{ id: (x as ShownChoice).id, revision: (x as ShownChoice).revision }] : [])).slice(0, CHOICES_MAX) : [];
+};
+/** 카드 말고 그 마디에 있던 칸 — act 를 고쳐 쓸 때 그대로 다시 싣는다 */
+export const keptOf = (act: unknown) => ({ focus: readFocus(act), evidence: readEvidence(act), choices: readChoices(act) });
+/** 고치기 · 되돌리기 카드가 사는 시간 */
+export const PROPOSAL_MS = 30 * 60_000;
 export const readFocus = (act: unknown): TurnRef | null => (act && typeof act === 'object' ? readRef((act as { focus?: unknown }).focus) : null);
 export function readEvidence(act: unknown): Evidence[] {
   const list = act && typeof act === 'object' ? (act as { evidence?: unknown }).evidence : null;

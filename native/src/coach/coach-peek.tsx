@@ -13,6 +13,7 @@ import { useScreenSettled } from '~/shell/transition';
 import { coachAvatar } from './chat-edges';
 import { CoachAvatarView } from './chat-veil';
 import { uxCopy } from './i18n-ux';
+import { tripSeqOf } from './trip-model';
 import { reportTrip, stopTrip, useTrip } from './trip-store';
 
 /**
@@ -26,16 +27,17 @@ const recordOf = (params: unknown): string | null => {
 export function CoachPeekHost({ route, params, children }: { route: string; params: unknown; children: ReactNode }) {
   const { trip } = useTrip();
   const record = recordOf(params);
-  const here = trip?.route === route && trip.record === record;
+  const seq = tripSeqOf((params as { trip?: unknown } | undefined)?.trip);
+  const here = trip?.route === route && trip.record === record && trip.seq === seq;
   return (
     <View style={styles.fill}>
       {children}
-      {here ? <Peek key={trip.seq} route={route} record={record} /> : null}
+      {here ? <Peek key={trip.seq} route={route} record={record} seq={trip.seq} /> : null}
     </View>
   );
 }
 
-function Peek({ route, record }: { route: string; record: string | null }) {
+function Peek({ route, record, seq }: { route: string; record: string | null; seq: number }) {
   const c = usePalette();
   const u = uxCopy(useAppCoachLocale());
   const locale = useAppCoachLocale();
@@ -45,9 +47,9 @@ function Peek({ route, record }: { route: string; record: string | null }) {
   const settled = useScreenSettled();
   /* 기록을 여는 화면은 그 화면이 기록을 찾은 뒤 스스로 알린다(pitch/[date].tsx). 화면만 여는 것은 다 그려지면 */
   useEffect(() => {
-    if (record == null && focused && settled) reportTrip(route, null, true);
-  }, [record, focused, settled, route]);
-  const text = trip?.state === 'shown' ? trip.reply : trip?.state === 'missing' ? u.peekMissing : null;
+    if (record == null && focused && settled) reportTrip(route, null, true, seq);
+  }, [record, focused, settled, route, seq]);
+  const text = trip?.state === 'shown' ? trip.reply : trip?.state === 'missing' ? u.peekMissing : trip?.state === 'unsure' ? u.peekUnsure : null;
   useEffect(() => {
     if (text) AccessibilityInfo.announceForAccessibility(text);
   }, [text]);

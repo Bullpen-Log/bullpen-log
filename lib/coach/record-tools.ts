@@ -5,17 +5,17 @@ import { dbDate } from '@/lib/nutrition/days';
 import { decideAccess } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
 import { checkPitchPatch, loadPitchRows, measuredOf, type PitchBefore, type PitchPatch } from '@/lib/pitch-log-op';
-import { saidNumber } from '@/lib/coach/act';
-import { countText } from '@/lib/coach/ai-prompt';
-import { readCards, type CardReceipt, type CoachCard, type Evidence, type TurnRef } from '@/lib/coach/card';
+import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, type Evidence, type ShownChoice, type TurnRef } from '@/lib/coach/card';
 import { cardCopyOf } from '@/lib/coach/card-copy';
-import { compareTotals, periodRange, priorWindow, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
+import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
+import type { TotalsClaim } from '@/lib/coach/fact-guard';
 import { backIntentOf, openIntentOf } from '@/lib/coach/intent';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { lookbackFloor, recentReports } from '@/lib/coach/lookback';
 import { compareFacts, comparePitch, describePitch, pitches, resolvePitch, revisionOf, savedAtText, shortDay, typeName, type PitchCompare, type PitchPick, type PitchRow, type Resolved } from '@/lib/coach/pitch-ref';
 import { abilitiesText } from '@/lib/coach/capabilities';
 import { originText } from '@/lib/coach/rule-origins';
+import { saidEdit } from '@/lib/coach/said-values';
 import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId } from '@/lib/coach/views';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { loadReportSummaries } from '@/lib/pitch-lab';
@@ -25,7 +25,16 @@ import { loadReportSummaries } from '@/lib/pitch-lab';
  * 모델은 날 · 종류 · 차례만 말하고, 기록 번호는 서버가 그 사람 것에서 찾아 카드에만 넣는다(모델에 돌려주는 글에는 없다).
  * 한 답이 다룬 기록(focus)과 근거(evidence)는 turn 에 모여 그 마디와 같이 저장된다 — 다른 대화로 넘어가지 않는다.
  */
-export type TurnRefs = { focus: TurnRef | null; evidence: Evidence[]; compare: PitchCompare | null };
+export type TurnRefs = {
+  focus: TurnRef | null;
+  evidence: Evidence[];
+  compare: PitchCompare | null;
+  totals?: TotalsClaim | null;
+  /** 앞 답이 보여 준 목록(읽기만) — 이번 말의 차례는 여기서만 센다. 모델이 방금 받은 목록에서 대신 고르지 못한다 */
+  shown?: readonly ShownChoice[];
+  /** 이번 답이 보여 줄 목록 — 마디와 같이 저장된다 */
+  choices?: ShownChoice[];
+};
 export type LastChange = { messageId: string; card: CoachCard & { receipt: CardReceipt } };
 export type RecordSession = {
   user: { id: string; role: string | null | undefined; pilot?: boolean };
@@ -41,8 +50,6 @@ export type RecordSession = {
 type Out = { text: string; error?: boolean };
 type Made = { card: Omit<CoachCard, 'id'> } | { cards: Omit<CoachCard, 'id'>[]; text: string } | { refuse: string };
 
-/** 고치기 · 되돌리기 카드가 사는 시간 */
-export const PROPOSAL_MS = 30 * 60_000;
 const expires = () => new Date(Date.now() + PROPOSAL_MS).toISOString();
 const OLD_APP = '지금 사용자의 앱 판에서는 이 일을 할 수 없다. 열었다 · 고쳤다고 하지 말고, 앱을 업데이트하면 된다고 짧게 말한다.';
 const can = (s: RecordSession, view: ViewId) => decideAccess(s.user, viewCapability(view), { stage: releaseStage() }).allowed;
@@ -55,11 +62,19 @@ const WHY_NONE: Record<Extract<Resolved, { kind: 'none' }>['why'], string> = {
   empty: '그 날 · 그 종류의 투구 기록이 없다(최근 1년 안). 옆 날 기록으로 바꿔 말하지 않는다. 기록이 없다는 것은 안 던졌다는 뜻이 아니다.',
   gone: '이 대화에서 다룬 그 기록은 지금 없다(지워졌다). 다른 기록으로 바꿔 말하지 않고, 어느 기록인지 묻는다.',
   'no-focus': '이 대화에서 아직 다룬 기록이 없다. 어느 날 기록인지 한 번만 묻는다.',
+  changed: '보여 준 목록의 그 차례 기록이 그사이 지워졌거나 바뀌었거나 목록에 없는 차례다. 남은 것 가운데 하나로 바꿔 고르지 않는다. 목록을 다시 보이게 날짜 · 종류로 다시 찾고 어느 것인지 묻는다.',
+  conflict: '이번 말의 날 · 종류가 앞에서 다룬 기록과 다르다. 앞 기록으로 밀고 가지 않는다. 어느 날 어떤 기록인지 한 번만 묻는다.',
+  'no-list': '바로 앞 답에서 보여 준 목록이 없어 몇 번째인지 알 수 없다. 어느 기록인지 한 번만 묻는다.',
   'no-date': '날짜를 알 수 없다. 어느 날 기록인지 한 번만 묻는다.',
 };
 /** 여럿일 때 모델에 주는 고르기 목록 */
-const manyText = (rows: PitchRow[]) =>
-  [`기록이 ${rows.length}개다. 어느 것인지 한 번만 묻는다(아래 차례대로, 사용자가 고르면 pick 에 그 차례를 넣는다):`, ...rows.map((r, i) => `${i + 1}) ${describePitch(r)} · 남긴 시각 ${savedAtText(r)}`)].join('\n');
+const manyText = (s: RecordSession, all: PitchRow[]) => {
+  const rows = all.slice(0, CHOICES_MAX);
+  s.turn.choices = rows.map((r) => ({ id: r.id, revision: revisionOf(r) }));
+  return [`기록이 ${rows.length}개다. 어느 것인지 한 번만 묻는다(아래 차례대로, 사용자가 고르면 pick 에 그 차례를 넣는다):`, ...rows.map((r, i) => `${i + 1}) ${describePitch(r)} · 남긴 시각 ${savedAtText(r)}`)].join('\n');
+};
+/** 이번 말이 가리킨 기록 — 차례는 앞 답이 보여 준 목록에서만 */
+const found = (s: RecordSession, rows: PitchRow[], input: Record<string, unknown>) => resolvePitch(rows, pickOf(input), s.turn.focus, s.turn.shown ?? null);
 const pickOf = (input: Record<string, unknown>): PitchPick => ({ which: input.which as PitchPick['which'], date: input.date as string | null, type: input.type as string | null, pick: input.pick as number | null });
 const refOf = (r: PitchRow): TurnRef => ({ kind: 'pitch', id: r.id });
 /** 근거 하나 더하기 — 같은 기록은 한 번, 네 개까지 */
@@ -72,15 +87,15 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
   async compare_pitches(s, input) {
     if (!canRecords(s)) return { text: '이 사람은 지금 투구 기록을 쓸 수 없어요.', error: true };
     const rows = await rowsOf(s);
-    const now = resolvePitch(rows, pickOf(input), s.turn.focus);
+    const now = found(s, rows, input);
     if (now.kind === 'none') return { text: WHY_NONE[now.why], error: true };
-    if (now.kind === 'many') return { text: manyText(now.rows) };
+    if (now.kind === 'many') return { text: manyText(s, now.rows) };
     const against = typeof input.againstDate === 'string' ? input.againstDate : null;
     const before = against ? resolvePitch(rows, { which: 'date', date: against, type: now.row.type }, null) : resolvePitch(rows, { which: 'previous' }, now.row);
     s.turn.focus = refOf(now.row);
     cite(s, now.row);
     if (before.kind === 'none') return { text: `${describePitch(now.row)}. 견줄 ${against ? '그날' : '앞의'} ${now.row.type} 기록이 최근 1년 안에 없다. 늘었다 · 줄었다고 말하지 않는다.` };
-    if (before.kind === 'many') return { text: `견줄 기록이 여럿이다. ${manyText(before.rows)}` };
+    if (before.kind === 'many') return { text: `견줄 기록이 여럿이다. ${manyText(s, before.rows)}` };
     cite(s, before.row);
     const c = comparePitch(now.row, before.row);
     s.turn.compare = c;
@@ -92,19 +107,22 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
     if (!asked) return { text: '기간이 올바르지 않다. 시작 날이 먼저고 오늘까지만 된다.', error: true };
     const floor = lookbackFloor(s.today);
     const type = (input.type as string | null) ?? null;
-    const prior = priorWindow(asked);
+    const prior = priorOf(input.period as Period, asked);
+    if (asked.to < floor) return { text: ['투구 합계(앱이 센 값):', ...totalsFacts(totalsOf([], asked, floor, type))].join('\n') };
     const from = input.compare ? (prior.from < floor ? floor : prior.from) : asked.from < floor ? floor : asked.from;
     const rows = await loadPitchRows(prisma, s.user.id, { date: { gte: dbDate(from), lte: dbDate(asked.to) } });
     const now = totalsOf(rows, asked, floor, type);
     const lines = ['투구 합계(앱이 센 값):', ...totalsFacts(now)];
+    s.turn.totals = { now, before: null, compare: null };
     if (input.compare) {
       const before = totalsOf(rows, prior, floor, type);
       const c = compareTotals(now, before);
+      s.turn.totals = { now, before, compare: c };
       lines.push(
         `- 앞 기간 ${prior.from} ~ ${prior.to}: ${before.sessions ? `${before.pitches}구` : '기록 없음'}`,
         c.comparable
           ? `- 차이(앱이 센 값): ${c.diff > 0 ? '+' : ''}${c.diff}구${c.pct == null ? '' : ` · ${c.pct > 0 ? '+' : ''}${c.pct}%`}`
-          : `- ${c.why === 'cut' ? '앞 기간을 다 읽지 못했다' : '앞 기간에 기록이 없다'}. 늘었다 · 줄었다고 말하지 않는다.`
+          : `- ${c.why === 'cut' ? '앞 기간을 다 읽지 못했다' : c.why === 'no-now' ? '이번 기간에 기록이 없다(0구가 아니라 기록이 없는 것이다)' : '앞 기간에 기록이 없다'}. 늘었다 · 줄었다고 말하지 않는다.`
       );
     }
     return { text: lines.join('\n') };
@@ -133,12 +151,12 @@ async function openView(s: RecordSession, input: Record<string, unknown>): Promi
   const need = VIEWS[view].need;
   if (need === 'none') return { card: viewCard(s, view, {}, null, auto) };
   if (need === 'record') {
-    const r = resolvePitch(await rowsOf(s), pickOf(input), s.turn.focus);
+    const r = found(s, await rowsOf(s), input);
     if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
     const L = cardCopyOf(s.locale);
     if (r.kind === 'many') {
       const list = r.rows.slice(0, 4);
-      return { cards: list.map((x) => viewCard(s, view, { date: x.date, id: x.id }, L.record.savedRow(describePitch(x, s.locale), savedAtText(x)), false)), text: `${manyText(list)}\n고르기 카드 ${list.length}개를 만들었다. 아직 열리지 않았다. 어느 것인지 한 번만 묻는다.` };
+      return { cards: list.map((x) => viewCard(s, view, { date: x.date, id: x.id }, L.record.savedRow(describePitch(x, s.locale), savedAtText(x)), false)), text: `${manyText(s, list)}\n고르기 카드 ${list.length}개를 만들었다. 아직 열리지 않았다. 어느 것인지 한 번만 묻는다.` };
     }
     s.turn.focus = refOf(r.row);
     /* 여는 카드가 곧 그 기록이라 근거를 따로 붙이지 않는다(같은 것이 두 번 보였다) */
@@ -176,17 +194,19 @@ export type UndoArgs = { messageId: string; cardId: string; domain: CardReceipt[
 async function editLog(s: RecordSession, input: Record<string, unknown>): Promise<Made> {
   if (!s.caps.has('receipt')) return { refuse: OLD_APP };
   if (!canRecords(s)) return { refuse: '이 사람은 지금 투구 기록을 쓸 수 없다.' };
-  const r = resolvePitch(await rowsOf(s), pickOf(input), s.turn.focus);
+  const r = found(s, await rowsOf(s), input);
   if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
-  if (r.kind === 'many') return { refuse: manyText(r.rows) };
+  if (r.kind === 'many') return { refuse: manyText(s, r.rows) };
   const row = r.row;
   if (row.enteredByCoach || row.fromTeam) return { refuse: '코치 · 팀이 남긴 기록이라 여기서 고칠 수 없다. 팀 · 레슨 화면에서 코치에게 말하라고 한다.' };
-  const said = countText(s.said);
+  /* 값은 이번 말에서 그 칸의 값으로 말한 것만(said-values.ts) — 날짜 · 옛 값 · 아니라고 한 값 · 강도 숫자가 투구 수가 되지 않는다 */
+  const said = saidEdit(s.said);
   const count = input.count as number | null;
   const effort = input.effort as number | null;
   const newType = input.newType as string | null;
-  if (count != null && !saidNumber(said, count)) return { refuse: '사용자가 이번 말에 그 투구 수를 말하지 않았다. 몇 구인지 한 번만 묻는다(지어내지 않는다).' };
-  if (effort != null && !(effort >= 1 && effort <= 10 && saidNumber(said, effort))) return { refuse: '사용자가 이번 말에 1~10 강도를 말하지 않았다. 몇인지 한 번만 묻는다.' };
+  if (count != null && said.count !== count) return { refuse: '사용자가 이번 말에서 고칠 투구 수로 그 숫자를 하나로 말하지 않았다(날짜 · 옛 값 · 아니라고 한 값일 수 있다). 몇 구로 고칠지 한 번만 묻는다(지어내지 않는다).' };
+  if (effort != null && said.effort !== effort) return { refuse: '사용자가 이번 말에서 고칠 강도(1~10)로 그 숫자를 말하지 않았다. 몇인지 한 번만 묻는다.' };
+  if (newType && newType !== row.type && said.type !== newType) return { refuse: '사용자가 이번 말에서 종류를 그것으로 바꿔 달라고 하지 않았다. 종류는 그대로 두고, 바꾸려는 것인지 묻는다.' };
   const patch: PitchPatch = {
     ...(count != null && count !== row.count ? { count } : {}),
     ...(newType && newType !== row.type ? { type: newType } : {}),

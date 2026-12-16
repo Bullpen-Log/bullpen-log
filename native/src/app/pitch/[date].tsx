@@ -29,6 +29,7 @@ import { EntryBackdrop, useEntrySheetSkin } from '~/shell/entry-card';
 import { applySavedPitchRecord } from '~/records/store';
 import { openRecordsAt } from '~/shell/tab-intent';
 import { recordsIntent } from '~/records/intent';
+import { tripSeqOf } from '~/coach/trip-model';
 import { reportTrip } from '~/coach/trip-store';
 
 /**
@@ -43,8 +44,8 @@ export default function PitchDayScreen() {
   const skin = useEntrySheetSkin();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
-  const { date, fromHome, fromRecords, id, cat, measurement, focusLog } = useLocalSearchParams<{
-    focusLog?: string; date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
+  const { date, fromHome, fromRecords, id, cat, measurement, focusLog, trip } = useLocalSearchParams<{
+    focusLog?: string; trip?: string; date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
   }>();
   const recordsEntry = fromRecords === '1';
   const directEntry = fromHome === '1' || recordsEntry;
@@ -113,8 +114,8 @@ export default function PitchDayScreen() {
   const focusFound = !!focusLog && day.some((l) => l.id === focusLog);
   const focusKnown = !!focusLog && (focusFound || (logs != null && !loading));
   useEffect(() => {
-    if (focusKnown && settled) reportTrip('pitch/[date]', focusLog, focusFound);
-  }, [focusKnown, focusFound, settled, focusLog]);
+    if (focusKnown && settled) reportTrip('pitch/[date]', focusLog, focusFound, tripSeqOf(trip));
+  }, [focusKnown, focusFound, settled, focusLog, trip]);
   const focusRef = useRef<ComponentRef<typeof View>>(null);
   useEffect(() => {
     if (!focusFound || !settled) return;
