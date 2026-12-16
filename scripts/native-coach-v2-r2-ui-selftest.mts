@@ -63,6 +63,11 @@ await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but
 await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
 await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
 const C = await import('~/coach/card-state');
+const K = await import('~/coach/dock-model');
+await scenario({ id: 'UI-712', family: 'UI', fixture: 'the coach’s own settings pages (settings, alerts, memory)', locale: 'ko', trigger: 'open each page', expected: 'no floating coach button covers a control there, and the page under it keeps its own', writes: 0 }, () => {
+  const own = ['coach-settings', 'coach-notify', 'coach-memory'];
+  return { ok: own.every((r) => K.isDockHiddenRoute(r) && K.isCoachSheet(r)) && !K.isDockHiddenRoute('pitch/compare') && !K.isDockHiddenRoute('analysis'), actual: own.map((r) => [r, K.isDockHiddenRoute(r), K.isCoachSheet(r)]) };
+});
 await scenario({ id: 'UI-711', family: 'UI', fixture: 'a proposal after it was withdrawn, is being withdrawn, expired or was replaced', locale: 'ko', trigger: 'the line at the top of the card', expected: 'it no longer says a tap will change something', writes: 0 }, () => {
   const closed = (['cancelled', 'withdrawing', 'unavailable', 'ended'] as const).map((p) => C.cardHead(p, false, false));
   return { ok: closed.every((h) => h === 'closed') && C.cardHead('proposed', false, false) === 'needsTap' && C.cardHead('proposed', false, true) === 'suggest' && C.cardHead('applied', true, false) === 'undone' && C.cardHead('unknown', false, false) === 'needsTap', actual: closed };

@@ -30,14 +30,15 @@ export type DockRoute = { name: string; key: string; params?: Record<string, unk
 /**
  * 버튼을 두지 않는 화면 — 이유가 있는 것만. 새로 넣을 때는 까닭을 한 줄로 적는다.
  * - 'settings': 설정 동안 숨긴다. 'notice'는 아래 화면의 버튼을 덮는 시트다.
- * - 'coach-chat' · 'coach-settings' · 'coach-start': 코치가 열려 있으면 코치 화면의 조작이 맡는다.
+ * - 'coach-chat' · 'coach-settings' · 'coach-notify' · 'coach-memory' · 'coach-start': 코치가 열려 있으면 코치 화면의 조작이 맡는다(알림 화면에서 떠 있는 버튼이 요일 칸을
+ *   가렸다 — 2026-12-16).
  * - 'login' · 'signup' · 'intake': 로그인 전 · 공개 초대.
  * - 'velocity' · 'pitch-reading' · 'lab/new': 카메라 촬영 · 가로 훈련 — 화면 전체가 조작부.
  * - 'org/…' · 'community/…' · 'meetup/…': 제 하단바를 가진 공간(왼쪽 끝 둥근 ← 와 겹친다) — 싱커 하단바 기능 밖.
  */
 export const DOCK_HIDDEN_ROUTES: readonly RegExp[] = [
   /^(settings|more)$/,
-  /^coach-(chat|settings|start)$/,
+  /^coach-(chat|settings|notify|memory|start)$/,
   /^(login|signup|intake)$/,
   /^(velocity|pitch-reading|lab\/new)$/,
   /^(org|community|meetup)(\/|$)/,
@@ -47,7 +48,7 @@ export const DOCK_HIDDEN_ROUTES: readonly RegExp[] = [
  * 잠깐 덮는 창 — 시트(modal · formSheet)는 밑 화면 모양을 그대로 두고(덮여 있다가 닫히면 그대로), 투명 창(transparentModal)은 비쳐 보이는
  * 버튼이 눌리지 않으니 숨긴다. app/_layout.tsx 의 presentation 과 같은 표.
  */
-export const DOCK_SHEETS: readonly RegExp[] = [/^(my-videos\/(new|add)|pitch\/import|nutrition\/add|profile|org\/pick|settings|notice|coach-chat|coach-chats|coach-settings)$/];
+export const DOCK_SHEETS: readonly RegExp[] = [/^(my-videos\/(new|add)|pitch\/import|nutrition\/add|profile|org\/pick|settings|notice|coach-chat|coach-chats|coach-settings|coach-notify|coach-memory)$/];
 export const DOCK_COVERS: readonly RegExp[] = [/^(more|checkin|pitch\/edit)$/];
 
 /** 그날 화면(pitch/[date])은 바로 입력이면 가운데 카드(투명 창), 아니면 시트 — _layout.tsx isDirectPitchEntry 와 같다 */
@@ -56,7 +57,7 @@ const isCover = (r: DockRoute) => DOCK_COVERS.some((x) => x.test(r.name)) || dir
 const isSheet = (r: DockRoute) => DOCK_SHEETS.some((x) => x.test(r.name)) || (r.name === 'pitch/[date]' && !directPitchEntry(r));
 export const isDockHiddenRoute = (name: string): boolean => DOCK_HIDDEN_ROUTES.some((r) => r.test(name));
 /** 코치 창 — 위에 떠 있어도 밑 화면의 버튼 모양 · 자리를 그대로 둔다(창이 덮고 있다, 닫히면 곧바로 보인다) */
-const COACH_SHEET = /^coach-(chat|chats|settings)$/;
+const COACH_SHEET = /^coach-(chat|chats|settings|notify|memory)$/;
 export const isCoachSheet = (name: string): boolean => COACH_SHEET.test(name);
 
 type NavLike = { index?: number; routes?: readonly { key: string; name: string; params?: object; state?: unknown }[] } | null | undefined;
