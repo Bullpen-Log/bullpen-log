@@ -38,6 +38,9 @@ export type FollowEvent =
 /** 대화를 열 때 · 바꿀 때 — 안 읽은 마디에 맞춰 중간에서 열었으면 따라가지 않는다 */
 export const followStart = (count: number, atEnd = true): FollowState => ({ following: atEnd, unseen: false, seen: count });
 
+/** 대화를 세울 자리 — 마디가 있으면 마지막 답, 빈 대화면 맨 위(첨부 미리보기로 추천이 창보다 길어지면 끝으로 굴러 제목이 머리 뒤에 가려졌다) */
+export const restPlace = (empty: boolean): 'top' | 'end' => (empty ? 'top' : 'end');
+
 /** 한 사건 뒤의 상태와 끝으로 굴릴지 */
 export function followStep(s: FollowState, e: FollowEvent): { state: FollowState; scroll: boolean } {
   switch (e.type) {

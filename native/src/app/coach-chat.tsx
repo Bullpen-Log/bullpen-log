@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { router, useLocalSearchParams, useFocusEffect, useIsFocused, useNavigation, type Href } from 'expo-router';
 import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -37,7 +37,7 @@ import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
 import { DM, anchorOf, anchorOffset, boxReadable, chatChrome, chatEdges, scrollForAnchor, type ReadAnchor, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, PLACE_SETTLE_MS, keepsEnd, lastAnswerOffset, placeToKeep, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
-import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
+import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, restPlace, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
 import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
 import { COACH_SURFACE, listPanelWidth } from '~/coach/surface-model';
 import { ThreadDrawer } from '~/coach/thread-drawer';
@@ -62,7 +62,7 @@ import { refreshMonth } from '~/pitch/store';
 import { markWrite } from '~/lib/rpc';
 import { uxCopy } from '~/coach/i18n-ux';
 import { AttachChip } from '~/coach/attach-chip';
-import { NOTE_MAX, attachChipView, chipAfter, sentAttachOf, type ChipState, type SentAttach } from '~/coach/attach-model';
+import { NOTE_MAX, attachChipView, chipAfter, chipShape, sentAttachOf, type ChipState, type SentAttach } from '~/coach/attach-model';
 import { clearStagedAttach, peekCoachAttach } from '~/coach/attach-store';
 import type { Starters } from '@/lib/coach/starters';
 import { pickOpenThread, recoverMissing, suggestionAction, threadStore, useThreadStore, type Pending, type ThreadStore } from '~/coach/thread-store';
@@ -276,11 +276,16 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const follow = useRef<FollowState>(followStart(0));
   const userScroll = useRef(false);
   const [unseen, setUnseen] = useState(false);
+  const emptyRef = useRef(true);
+  const toRest = useCallback((animated: boolean) => {
+    if (restPlace(emptyRef.current) === 'top') scroll.current?.scrollTo({ y: 0, animated });
+    else scroll.current?.scrollToEnd({ animated });
+  }, []);
   const applyFollow = (e: FollowEvent) => {
     const r = followStep(follow.current, e);
     follow.current = r.state;
     setUnseen(r.state.unseen);
-    if (r.scroll) scroll.current?.scrollToEnd({ animated: !reduceMotion });
+    if (r.scroll) toRest(!reduceMotion);
   };
   /* 기록 입구로 만든 초안의 이름표(서버 확인값) — 초안은 서버에 없어서 여기 둔다 */
   const labels = useRef(new Map<string, RecordState>());
@@ -296,6 +301,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const a = entry || fixture ? null : peekCoachAttach(shellOwner());
     return a ? { a, on: false } : null;
   });
+  /* 첨부 메모를 쓰는 중인가 — 낮은 창에서 그 칸만 남긴다(attach-model chipShape) */
+  const [noteFocused, setNoteFocused] = useState(false);
   useEffect(() => clearStagedAttach(), []);
   /* 열린 대화가 바뀌면 켜진 칩을 미리보기로 — 다른 대화에 실리지 않고, 돌아와도 다시 켜지지 않는다(R2). 그리는 중에 맞춘다(React 권장 꼴) */
   const openKey = shown?.key ?? null;
@@ -691,7 +698,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const g = growing.current;
     if (!g) return;
     const go = () => {
-      if (g.to === 'end') return void scroll.current?.scrollToEnd({ animated: false });
+      if (g.to === 'end') return void toRest(false);
       const y = scrollForAnchor(boxes.current, g.to, occ - readY.current);
       if (y != null) scroll.current?.scrollTo({ y, animated: false });
     };
@@ -701,7 +708,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       go();
       if (growing.current === g) growing.current = null;
     }, PLACE_SETTLE_MS);
-  }, []);
+  }, [toRest]);
   useEffect(() => {
     const hide = Keyboard.addListener('keyboardWillHide', () => {
       /* '마지막 답의 글부터'로 맞춘 뒤에는 끝도 아니고 적어 둔 자리도 없다 — 지금 맨 위에 보이는 마디에서 셈한다 */
@@ -1018,6 +1025,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const topics = shown ? chatTopics(shown.source, shown.record, locale, starters) : [];
   const chipOn = !!attach?.on;
   const empty = !!shown && shown.messages.length === 0 && pending.length === 0;
+  useLayoutEffect(() => { emptyRef.current = empty; }, [empty]);
   const count = shown ? shown.messages.length + pending.length : 0;
   /* 머리 제목 — 초안은 지금 코치 이름(모르면 '새 대화'), 메인은 앱 언어의 '메인 대화', 그 밖은 저장된 제목(선수가 붙인 이름 그대로) */
   const coachId = general ? general.coach : cachedCoachId(owner);
@@ -1032,7 +1040,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (!shown) return;
     if (!positioned.current) {
       const first = jumpTo.current ?? shown.unreadIds[0];
-      if (!first) scroll.current?.scrollToEnd({ animated: false });
+      if (!first) toRest(false);
       else {
         const box = boxes.current.get(first);
         if (!box) return;
@@ -1125,7 +1133,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   metrics.current = { ...before, viewport: h };
                   holdPlace(occTop);
                   /* 자판이 오르거나 창이 낮아지거나 알약이 자라 보이는 높이가 줄었다 — 끝을 읽던 중이면 끝이 알약 밑에 숨지 않게(읽던 중이면 위 자리 그대로) */
-                  if (keepsEnd({ before: before.viewport, now: h, following: follow.current.following, content: before.content })) scroll.current?.scrollToEnd({ animated: false });
+                  if (keepsEnd({ before: before.viewport, now: h, following: follow.current.following, content: before.content })) toRest(false);
                 }}
                 bounces={false} keyboardShouldPersistTaps="handled"
                 scrollEventThrottle={16} onScroll={e => {
@@ -1270,6 +1278,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                       toggleA11y={chip.toggleA11y}
                       dismiss={chip.dismiss}
                       videoNote={chip.videoNote}
+                      shape={chipShape(chrome.tight, noteFocused)}
+                      onNoteFocus={setNoteFocused}
                       onToggle={() => setAttach((cur) => chipAfter(cur, cur?.on ? 'exclude' : 'include', shown?.key ?? null))}
                       onDismiss={() => setAttach((cur) => chipAfter(cur, 'dismiss'))}
                       note={

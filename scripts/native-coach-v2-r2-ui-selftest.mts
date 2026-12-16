@@ -62,6 +62,22 @@ const cal = A.calendarAttachOf('2026-12-18', 'Asia/Seoul')!;
 await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but not included', locale: 'ko', trigger: 'send', expected: 'nothing from the screen is sent', writes: 0 }, () => ({ ok: A.attachToSend({ a: cal, on: false }, 't') === null }));
 await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
 await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
+/* 가로로 든 실제 비교 화면(852×393 · 자판 · 첨부 켬)에서 첨부 글과 '빼기'가 아래에서 잘렸다(2026-12-16 시뮬레이터) — 창 높이 153pt 는 그때 잰 값 */
+const lowFit = (fs: number, chipH: number) => { const ch = E.chatChrome({ areaH: 153, fontScale: fs, homePad: 0 }); return { ch, fit: E.composerFit({ areaH: 153, headerH: ch.headerTop + 44, bottomPad: ch.bottomPad, pillH: 45, feather: ch.feather, restGap: ch.restGap, line: ch.line, accessoriesH: chipH }, true) }; };
+for (const [id, fs, what] of [['UI-736', 1, 'normal text'], ['UI-737', 3.1, 'the largest accessibility text']] as const)
+  await scenario({ id, family: 'UI', fixture: `landscape 852x393, keyboard up, a comparison attached, ${what}`, locale: 'ko', trigger: 'write about the comparison', expected: 'the attachment is one whole line with its remove button, and the answer is one tap away', writes: 0 }, () => {
+    const { ch, fit } = lowFit(fs, A.CHIP_LINE_H);
+    return { ok: ch.tight && A.chipShape(ch.tight, false) === 'line' && A.CHIP_LINE_H >= 44 && A.CHIP_LINE_H <= fit.notesMaxH && fit.fallback, actual: { fit, h: A.CHIP_LINE_H } };
+  });
+await scenario({ id: 'UI-738', family: 'UI', fixture: 'the attachment’s own note field has the keyboard in a low window', locale: 'ko', trigger: 'write a note', expected: 'the field being typed in stays; it is not folded away', writes: 0 }, () => ({ ok: A.chipShape(true, true) === 'note' && A.chipShape(false, true) === 'full' && A.chipShape(false, false) === 'full' }));
+await scenario({ id: 'UI-739', family: 'UI', fixture: 'the attachment strip and the chat screen', locale: 'ko', trigger: 'rotate with an attachment', expected: 'the screen gives the strip its shape, and the note field keeps its place in the tree', writes: 0 }, () => {
+  const chip = src('native/src/coach/attach-chip.tsx');
+  return { ok: /shape=\{chipShape\(chrome\.tight, noteFocused\)\}/.test(src('native/src/app/coach-chat.tsx')) && /shape !== 'note' \?/.test(chip) && /note && shape !== 'line' \?/.test(chip) && /height: CHIP_LINE_H/.test(chip) && /videoNote && shape === 'full'/.test(chip) };
+});
+await scenario({ id: 'UI-740', family: 'UI', fixture: 'a new chat with an attachment preview, taller than the half-height window', locale: 'ko', trigger: 'open the coach from Home', expected: 'it opens at its title; a chat with messages still opens at the last answer', writes: 0 }, () => {
+  const screen = src('native/src/app/coach-chat.tsx');
+  return { ok: F.restPlace(true) === 'top' && F.restPlace(false) === 'end' && (screen.match(/\.scrollToEnd\(/g) ?? []).length === 1 && /restPlace\(emptyRef\.current\) === 'top'/.test(screen) };
+});
 await scenario({ id: 'UI-733', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
   ok: E.placeToKeep(true, null) === 'end' && E.placeToKeep(true, { id: 'a', part: 0.2 }) === 'end' && JSON.stringify(E.placeToKeep(false, { id: 'a', part: 0.2 })) === '{"id":"a","part":0.2}' && E.placeToKeep(false, null) === null
     && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),

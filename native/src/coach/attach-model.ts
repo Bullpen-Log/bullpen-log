@@ -138,6 +138,14 @@ function payloadOf(s: NonNullable<ChipState>): Attach {
   if (s.noteOnly && note) return { kind: 'compareNote', note };
   return { ...s.a, note: note || null };
 }
+/**
+ * 칩의 모양 — 낮은 창(가로 자판 · 큰 글씨)에서는 글 · 빼기 · 닫기를 한 줄에 담는다(COACH-V2-5000-R2: 852×393 에서 첨부 글과 '빼기'가 잘렸다).
+ * 그 칩의 메모를 쓰는 중이면 메모 칸만 남긴다 — 쓰던 칸을 걷으면 자판이 내려가고 창이 다시 커졌다 작아졌다를 되풀이한다
+ */
+export type ChipShape = 'full' | 'line' | 'note';
+export const chipShape = (tight: boolean, noteFocused: boolean): ChipShape => (!tight ? 'full' : noteFocused ? 'note' : 'line');
+/** 한 줄 모양의 높이 — 누르는 자리 44, 낮은 창이 덧붙임에 늘 남기는 높이(chat-edges composerFit 의 notesMaxH 최소)와 같다 */
+export const CHIP_LINE_H = 44;
 /** 보낼 때 붙일 것 — 이 대화에서 '붙이기'를 누른 것만 */
 export function attachToSend(s: ChipState, thread: string | null): Attach | null {
   if (!s?.on || !s.thread || s.thread !== thread) return null;
