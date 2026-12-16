@@ -1,5 +1,6 @@
 import { isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { DEFAULT_QUIET, type QuietHours } from '@/lib/coach/proactive-time';
+import { NO_RULES, isRuleId, readRules, type CoachRules, type RuleId } from '@/lib/coach/rules';
 import { shiftDateKey } from '@/lib/pitch-stats';
 import { isTimeZone } from '@/lib/time-zone';
 
@@ -37,6 +38,8 @@ export type NotifyPrefs = {
    * confirmed.start 는 요일(0 일 ~ 6 토)마다 하루의 분, tz 는 확인한 때의 계정 시간대(그 시간대에서만 쓴다), at 은 확인한 때(ISO).
    */
   habit: { shown: string | null; taken: string[]; dismissed: string[]; confirmed?: HabitConfirmed | null };
+  /** 코치에게 맡기기(lib/coach/rules.ts) — 한 번도 안 고쳤으면 없다(새 규칙은 꺼짐 · 주간 요약은 예전처럼) */
+  rules?: CoachRules;
 };
 export type HabitConfirmed = { start: (number | null)[]; tz: string; at: string };
 
@@ -108,6 +111,7 @@ export function readNotifyPrefs(raw: unknown): NotifyPrefs {
       confirmed: readConfirmed(h.confirmed),
     };
   }
+  if (r.rules) out.rules = readRules(r.rules);
   return out;
 }
 
@@ -153,8 +157,10 @@ export type NotifyPatch = {
    * 있으면 지금 제안과 같아야 받는다(다르면 habit-stale — 새 제안을 보고 다시 확인). 옛 앱은 안 보낸다(그때는 직접 정한 시각을 덮지 않는 길로만).
    */
   habitKey?: string;
+  /** 맡기기 하나 켜기 · 끄기 */
+  rule?: { id: RuleId; on: boolean };
 };
-const PATCH_KEYS = new Set(['on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit', 'habitKey']);
+const PATCH_KEYS = new Set(['rule', 'on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit', 'habitKey']);
 const isOfferKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -203,6 +209,11 @@ export function readNotifyPatch(raw: unknown): NotifyPatch | null {
     if (raw.preview !== 'private' && raw.preview !== 'summary') return null;
     p.preview = raw.preview;
   }
+  if ('rule' in raw) {
+    const x = raw.rule;
+    if (!plain(x) || Object.keys(x).some((k) => k !== 'id' && k !== 'on') || !isRuleId(x.id) || typeof x.on !== 'boolean') return null;
+    p.rule = { id: x.id, on: x.on };
+  }
   if ('roughPush' in raw) {
     if (typeof raw.roughPush !== 'boolean') return null;
     /* 켜기는 지금 판의 문구를 보고 확인한 때만 */
@@ -221,7 +232,7 @@ export function readNotifyPatch(raw: unknown): NotifyPatch | null {
   return p;
 }
 
-export type NotifyApply = { ok: true; prefs: NotifyPrefs } | { ok: false; error: 'needs-tz' | 'needs-tough' | 'no-suggestion' | 'habit-stale' };
+export type NotifyApply = { ok: true; prefs: NotifyPrefs } | { ok: false; error: 'needs-tz' | 'needs-tough' | 'no-suggestion' | 'habit-stale' | 'needs-on' | 'needs-ai' };
 /** 서버가 지금 기록 · 설정으로 다시 셈한 습관 제안 — key 는 받은 · 넘긴 목록의 열쇠(lib/coach/habit.ts), offerKey 는 화면에 보이는 열쇠(요일 · 분 · 시간대) */
 export type HabitOffer = { key: string; offerKey: string; days: number[]; minute: number };
 
@@ -234,7 +245,7 @@ export type HabitOffer = { key: string; offerKey: string; days: number[]; minute
 export function applyNotifyPatch(
   p: NotifyPrefs,
   patch: NotifyPatch,
-  ctx: { today: string; toughOn: boolean; now: string; habitPick?: (Omit<HabitOffer, 'offerKey'> & { offerKey?: string }) | null }
+  ctx: { today: string; toughOn: boolean; now: string; /** 지금 AI 동의 — 맡기기를 켤 때 묶는다 */ grant?: string | null; habitPick?: (Omit<HabitOffer, 'offerKey'> & { offerKey?: string }) | null }
 ): NotifyApply {
   const next: NotifyPrefs = {
     ...p,
@@ -267,6 +278,18 @@ export function applyNotifyPatch(
   if (patch.roughPush !== undefined) {
     if (patch.roughPush && !ctx.toughOn) return { ok: false, error: 'needs-tough' };
     next.roughPush = patch.roughPush ? { v: ROUGH_PUSH_V, at: ctx.now } : null;
+  }
+  if (patch.rule) {
+    const { id, on } = patch.rule;
+    const was = next.rules ?? NO_RULES;
+    if (id === 'weekly') next.rules = { ...was, weeklyOff: !on };
+    else if (!on) next.rules = { ...was, [id]: null };
+    else {
+      if (!next.on) return { ok: false, error: 'needs-on' };
+      if (!ctx.grant) return { ok: false, error: 'needs-ai' };
+      /* 켠 때부터 생긴 일만 본다 */
+      next.rules = { ...was, [id]: { at: ctx.now, grant: ctx.grant } };
+    }
   }
   if (patch.habit) {
     const pick = ctx.habitPick;

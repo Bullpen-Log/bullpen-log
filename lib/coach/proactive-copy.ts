@@ -6,8 +6,8 @@ import type { CoachLocale } from '@/lib/coach/locale';
  * 기록 내용 · 거친 대사가 없다. 요약 숫자(최분석)는 사용자가 '요약 숫자'를 고른 때만, 거친 문장(김강단)은 따로 확인한 때만.
  * 운동을 안 했다고 단정하는 말은 없다 — 앱이 아는 것은 '기록이 아직 없다'뿐이다. 제목은 지금 코치의 표시 이름(lib/coach/names.ts).
  */
-export type NudgeKind = 'weekly' | 'kang-start' | 'park-week' | 'park-return' | 'choi-evening';
-export const NUDGE_KINDS: readonly NudgeKind[] = ['weekly', 'kang-start', 'park-week', 'park-return', 'choi-evening'];
+export type NudgeKind = 'weekly' | 'kang-start' | 'park-week' | 'park-return' | 'choi-evening' | 'rule-game' | 'rule-bullpen';
+export const NUDGE_KINDS: readonly NudgeKind[] = ['weekly', 'kang-start', 'park-week', 'park-return', 'choi-evening', 'rule-game', 'rule-bullpen'];
 
 const BODY: Record<NudgeKind, Record<CoachLocale, string>> = {
   /* 어느 주인지 말하지 않는다 — 월요일에 가면 지난주를 돌아본다(2026-12-11 최종 검수). 어느 주인지는 알림이 여는 리뷰 카드가 말한다 */
@@ -16,6 +16,9 @@ const BODY: Record<NudgeKind, Record<CoachLocale, string>> = {
   'park-week': { ko: '이번 주 훈련 목표를 달성했습니다.', en: 'You reached this week’s training goal.', ja: '今週のトレーニング目標を達成しました。' },
   'park-return': { ko: '다시 시작한 첫 훈련을 기록했습니다.', en: 'Your first workout back is on the record.', ja: '再開後の最初のトレーニングを記録しました。' },
   'choi-evening': { ko: '새 기록 요약이 준비되었습니다.', en: 'A new summary of your records is ready.', ja: '新しい記録のまとめができました。' },
+  /* 맡긴 일(lib/coach/rules.ts) — 날짜 · 기록 숫자는 대화에서만 */
+  'rule-game': { ko: '일정과 훈련 계획에서 확인할 내용이 있습니다.', en: 'There’s something to check between your schedule and training plan.', ja: '予定とトレーニング計画に確認したいことがあります。' },
+  'rule-bullpen': { ko: '새 기록 비교가 준비되었습니다.', en: 'A new record comparison is ready.', ja: '新しい記録の比較ができました。' },
 };
 
 /** 김강단 시작 알림의 거친 문장 — 강한 표현 + 잠금 화면 거친 문구를 따로 확인한 때만(lib/coach/notify-prefs.ts ROUGH_PUSH_V). 욕 · 욕처럼 들리는 말 없음 */

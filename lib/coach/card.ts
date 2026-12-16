@@ -21,7 +21,7 @@ export type CardOpen =
 export type CardReceipt = {
   op: string;
   at: string;
-  domain: 'pitch' | 'calendar' | 'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week';
+  domain: 'pitch' | 'calendar' | 'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week' | 'memory';
   ref: string;
   revision: string;
   before: Record<string, unknown> | null;
@@ -168,3 +168,5 @@ export function shownCard(card: CoachCard, token: string | null = null, now: Dat
   const end = card.end ?? (!card.done && card.expiresAt && Date.parse(card.expiresAt) <= now.getTime() ? ('expired' as const) : undefined);
   return { ...(c as Omit<CoachCard, 'args' | 'claim' | 'receipt' | 'bind'>), ...(end ? { end } : {}), ...(token && !card.done && !end ? { confirmToken: token } : {}), ...(card.receipt ? { receipt: shownReceipt(card.receipt) } : {}) };
 }
+/** 새 제안이 나오거나 사용자가 무르면 함께 무효가 되는 카드 — 저장된 기록의 판에 묶여 있다 */
+export const BOUND_TOOLS: ReadonlySet<string> = new Set(['edit_pitch_log', 'undo_change']);

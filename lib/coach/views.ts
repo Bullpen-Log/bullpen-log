@@ -10,7 +10,7 @@ import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coa
 export const VIEW_IDS = [
   'pitch', 'workout_day', 'armcare_day', 'drill_day', 'calendar', 'exercise', 'drill', 'report', 'stats', 'analysis_pitch', 'analysis_training',
   'compare', 'my_videos', 'library_training', 'library_mechanics', 'library_warmup', 'armcare_area', 'training_guides',
-  'workout_now', 'team_event', 'coach_settings', 'coach_notify', 'app_settings', 'notifications', 'support', 'profile',
+  'workout_now', 'team_event', 'coach_settings', 'coach_notify', 'coach_memory', 'app_settings', 'notifications', 'support', 'profile',
 ] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 export type ViewParams = { date?: string; id?: string; /** 팀 일정만 — 조직 · 그 조직 안 내 회원 번호 */ org?: string; member?: string };
@@ -50,6 +50,7 @@ export const VIEWS: Readonly<Record<ViewId, Def>> = {
   team_event: { need: 'team', target: 'screen', route: 'org/my-event', href: (p) => `/org/my-event?org=${enc(p.org ?? '')}&id=${enc(p.id ?? '')}&member=${enc(p.member ?? '')}`, label: { ko: '팀 일정', en: 'Team event', ja: 'チームの予定' }, alias: { ko: ['팀 훈련', '레슨 일정'], en: ['team practice'], ja: ['チーム練習'] } },
   coach_settings: { need: 'none', target: 'screen', route: 'coach-settings', href: () => '/coach-settings', label: { ko: '코치 설정', en: 'Coach settings', ja: 'コーチ設定' }, alias: { ko: ['말투 설정', 'AI 설정'], en: ['AI settings'], ja: ['AI設定'] } },
   coach_notify: { need: 'none', target: 'screen', route: 'coach-notify', href: () => '/coach-notify', label: { ko: '코치 알림 설정', en: 'Coach notifications', ja: 'コーチ通知の設定' }, alias: { ko: ['선제 알림'], en: ['coach alerts'], ja: ['コーチからの通知'] } },
+  coach_memory: { need: 'none', target: 'screen', route: 'coach-memory', href: () => '/coach-memory', label: { ko: '코치가 기억하는 것', en: 'What your coach remembers', ja: 'コーチが覚えていること' }, alias: { ko: ['나에 대한 기억', '코치 기억'], en: ['coach memory'], ja: ['コーチの記憶'] } },
   app_settings: { need: 'none', target: 'screen', route: 'settings', href: () => '/settings', label: { ko: '앱 설정', en: 'App settings', ja: 'アプリ設定' }, alias: { ko: ['설정', '설정 화면'], en: ['settings'], ja: ['設定'] } },
   notifications: { need: 'none', target: 'screen', route: 'notice', href: () => '/notice', label: { ko: '알림', en: 'Notifications', ja: 'お知らせ' }, alias: { ko: ['알림함'], en: ['inbox'], ja: ['通知一覧'] } },
   support: { need: 'none', target: 'screen', route: 'support/index', href: () => '/support', label: { ko: '고객센터', en: 'Support', ja: 'サポート' }, alias: { ko: ['문의'], en: ['help center'], ja: ['お問い合わせ'] } },

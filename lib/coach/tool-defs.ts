@@ -93,6 +93,11 @@ const FindIn = z.object({
   query: z.string().describe('운동 이름 일부 · 부위(예: 스쿼트, 하체, 어깨)'),
   without: z.array(z.string()).nullish().describe('이번에 쓰지 않을 장비 이름(예: 덤벨)'),
 });
+const MemoryIn = z.object({
+  kind: z.enum(['add', 'forget']),
+  text: z.string().nullable().describe('add 일 때 저장할 말 — 사용자가 이번 말에서 한 말 그대로의 한 토막(바꿔 쓰거나 요약하지 않는다)'),
+  pick: z.number().int().nullable().describe('forget 일 때 read_memory 목록의 번호'),
+});
 const Compare3dIn = z.object({ sameSetup: z.boolean().describe('사용자가 이번 말에서 두 번 다 같은 자리 · 배율 · 세기로 찍었다고 했나') });
 const InfoIn = z.object({ kind: z.enum(['운동', '드릴']), name: z.string().describe('운동 · 드릴 이름(일부여도 됨)') });
 const KnowIn = z.object({ topic: z.string().describe('찾을 주제(지시문의 지식 노트 주제 이름 그대로, 또는 사용자 물음의 핵심 낱말)') });
@@ -203,6 +208,7 @@ export const READ_DEFS = [
   },
   { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. '남은 운동' · '지금 어디까지 했어' · '남은 것만 바꿔줘'에 쓴다.", input: NoIn },
   { name: 'compare_3d', description: '가장 최근 3D 동작 분석을 바로 앞 분석과 견준다. 계산이 달라 견줄 수 없으면 앱이 그 까닭을 돌려준다 — 직접 견주지 않는다.', input: Compare3dIn },
+  { name: 'read_memory', description: "사용자가 기억해 달라고 해 저장한 말의 목록. '나에 대해 뭐 기억해?' · 지울 것을 고를 때 쓴다.", input: NoIn },
   { name: 'explain_app_rule', description: "앱이 쓰는 기준 숫자의 출처 — '왜 이 숫자야?' · '이 한도는 어디서 나왔어?'에 쓴다. 앱 규칙인지 연구 근거인지 가려 돌려준다.", input: RuleIn },
   { name: 'list_abilities', description: "이 사람이 지금 이 앱 판에서 코치에게 시킬 수 있는 일 목록. '너 뭐 할 수 있어?' · '이것도 돼?'에 쓴다.", input: NoIn },
 ] as const satisfies readonly Def[];
@@ -259,6 +265,7 @@ export const WRITE_DEFS = [
   },
   { name: 'undo_change', description: "이 대화에서 방금 적용한 바꾸기를 되돌리는 카드. '방금 거 돌려줘' · '원래대로'에 쓴다. 그 뒤에 다른 곳에서 고쳤으면 되돌리지 않는다.", input: NoIn },
   { name: 'go_back', description: "코치가 연 화면에서 원래 보던 화면으로 돌아가는 카드. '아까 보던 데로'에 쓴다. 저장한 것은 되돌리지 않는다.", input: NoIn },
+  { name: 'memory', description: "기억 카드 — add 는 사용자가 '기억해 줘'라고 한 말을 저장, forget 은 저장한 것 하나를 지운다. 먼저 나서서 저장하지 않는다.", input: MemoryIn },
   { name: 'program_day', description: '진행 중인 근력 프로그램의 이번 세션 건너뛰기 · 그만두기 카드(그만두기는 앱이 한 번 더 묻는다, 기록은 남는다). 새 프로그램 시작은 open_screen programs.', input: ProgramIn },
 ] as const satisfies readonly Def[];
 
@@ -281,9 +288,8 @@ export function assistCapOf(tool: string, args: Record<string, unknown>): Capabi
   return typeof c === 'function' ? c(args) : c;
 }
 /** 서버가 실행하는 카드 도구 — 나머지(투구 기록 초안 · 화면 열기)는 앱이 화면을 여는 카드뿐 */
-export const APPLY_TOOLS: ReadonlySet<string> = new Set(['change_week', 'goal', 'change_today', 'edit_pitch_log', 'undo_change', ...ASSIST_TOOLS]);
-/** 새 제안이 나오거나 사용자가 무르면 함께 무효가 되는 카드 — 저장된 기록의 판에 묶여 있다 */
-export const BOUND_TOOLS: ReadonlySet<string> = new Set(['edit_pitch_log', 'undo_change']);
+export const APPLY_TOOLS: ReadonlySet<string> = new Set(['change_week', 'goal', 'change_today', 'edit_pitch_log', 'undo_change', 'memory', ...ASSIST_TOOLS]);
+export { BOUND_TOOLS } from '@/lib/coach/card';
 /** 화면만 여는 도구 — 바꾸는 것이 없어 '저장하지 마' · 가정 · 통증에도 막지 않는다 */
 export const OPEN_TOOLS: ReadonlySet<string> = new Set(['open_screen', 'open_view', 'go_back']);
 
@@ -467,7 +473,7 @@ export async function proposeToday(w: TodayWork | undefined, input: Record<strin
 /** 순수 확인 — change_today 는 오늘 판 · 후보가 필요해 서버(lib/coach/tools.ts proposeToday)가 한다 */
 /** 서버가 DB 를 보고 확인하는 도구 — lib/coach/assist.ts ASSIST_PROPOSERS */
 export const REPEAT_MAX = 12;
-export const SERVER_TOOLS = ['open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'change_today', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day'] as const;
+export const SERVER_TOOLS = ['memory', 'open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'change_today', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day'] as const;
 const PROPOSERS: Record<Exclude<(typeof WRITE_DEFS)[number]['name'], (typeof SERVER_TOOLS)[number]>, (ctx: ProposeCtx, input: Record<string, unknown>) => Proposed> = {
   change_week: proposeWeek,
   goal: proposeGoal,

@@ -9,6 +9,8 @@ import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, 
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { undoEventPreview } from '@/lib/coach/calendar-ops';
 import { STATE_CAP, isStateDomain, undoStatePreview } from '@/lib/coach/state-ops';
+import { proposeMemory, readMemory } from '@/lib/coach/memory-tools';
+import { memoryReady } from '@/lib/coach/memory-db';
 import { workoutNow, workoutNowText } from '@/lib/coach/workout-now';
 import { teamEventsOf } from '@/lib/coach/team-events';
 import { compare3dText, sameSetupSaid } from '@/lib/coach/report-compare';
@@ -164,6 +166,9 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
     if (r.comparison && !recent(r.previous)) return { text: '앞 분석이 최근 1년 안에 찍은 것이 아니거나 찍은 날을 모른다. 견주지 않는다.' };
     return { text: compare3dText({ latest: r.latest.capturedOn, previous: r.previous, comparison: r.comparison, confirmed: input.sameSetup === true && sameSetupSaid(s.said) }) };
   },
+  async read_memory(s) {
+    return readMemory(s.user.id);
+  },
   async explain_app_rule(_s, input) {
     return { text: originText(String(input.topic ?? '')) };
   },
@@ -186,6 +191,7 @@ async function openView(s: RecordSession, input: Record<string, unknown>): Promi
   if (!can(s, view)) return { refuse: '이 사람은 지금 그 화면을 쓸 수 없다.' };
   const auto = intent === 'go';
   const need = VIEWS[view].need;
+  if (view === 'coach_memory' && !(await memoryReady(prisma))) return { refuse: '이 앱에는 아직 기억 화면이 없다. 있다고 말하지 않는다.' };
   if (need === 'none') return { card: viewCard(s, view, {}, null, auto) };
   if (need === 'running') return (await workoutNow(prisma, s.user.id, s.today)).state === 'running' ? { card: viewCard(s, view, {}, null, auto) } : { refuse: '지금 진행 중인 운동이 없다. 오늘 운동 화면을 여는 것이면 open_screen training 을 쓴다.' };
   if (need === 'team') {
@@ -329,6 +335,7 @@ async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt
 
 export async function proposeRecord(s: RecordSession, name: string, input: Record<string, unknown>): Promise<Made> {
   if (name === 'open_view') return openView(s, input);
+  if (name === 'memory') return s.caps.has('receipt') ? proposeMemory(s.user.id, s.said, input as Parameters<typeof proposeMemory>[2], s.locale) : { refuse: OLD_APP };
   if (name === 'edit_pitch_log') return editLog(s, input);
   if (name === 'undo_change') return undoChange(s);
   if (name === 'go_back') {
@@ -338,7 +345,7 @@ export async function proposeRecord(s: RecordSession, name: string, input: Recor
   }
   return { refuse: '모르는 도구예요.' };
 }
-export const RECORD_WRITES: ReadonlySet<string> = new Set(['open_view', 'edit_pitch_log', 'undo_change', 'go_back']);
+export const RECORD_WRITES: ReadonlySet<string> = new Set(['open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'memory']);
 
 /** 이 대화에서 마지막으로 적용한, 아직 되돌리지 않은 바꾸기 — 적용한 때가 가장 늦은 것 하나 */
 export async function lastChangeIn(db: Prisma.TransactionClient, userId: string, threadId: string | null): Promise<LastChange | null> {

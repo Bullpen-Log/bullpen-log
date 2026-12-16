@@ -3,8 +3,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { Prisma } from '@prisma/client';
 import { COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
 import { consentRecordsOf } from '@/lib/analysis-consent-store';
-import { CONFIRM_V, PROPOSAL_MS, type CardBind, type CoachCard } from '@/lib/coach/card';
-import { BOUND_TOOLS } from '@/lib/coach/tool-defs';
+import { BOUND_TOOLS, CONFIRM_V, PROPOSAL_MS, type CardBind, type CoachCard } from '@/lib/coach/card';
 
 /**
  * 바꾸기 카드의 확인 표(COACH-V2-5000-R2 P0) — 예전에는 마디 번호 · 카드 번호만 있으면 실행돼, 앞뒤 값을 그리지 못하는 옛 앱에서도 저장됐다.

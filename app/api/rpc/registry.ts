@@ -29,6 +29,7 @@ import * as appWorkout from '@/app/actions/app-workout';
 import * as armcare from '@/app/actions/armcare';
 import * as coach from '@/app/actions/coach';
 import * as coachChat from '@/app/actions/coach-chat';
+import * as coachMemory from '@/app/actions/coach-memory';
 import * as coachNotify from '@/app/actions/coach-notify';
 import * as auth from '@/app/actions/auth';
 import * as board from '@/app/actions/board';
@@ -91,6 +92,7 @@ export const RPC_MODULES: Record<string, Record<string, unknown>> = {
   'app-analysis': appAnalysis,
   coach: coach,
   'coach-chat': coachChat,
+  'coach-memory': coachMemory,
   'coach-notify': coachNotify,
   'app-armcare': appArmcare,
   'app-library': appLibrary,

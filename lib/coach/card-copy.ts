@@ -119,6 +119,8 @@ export type CardCopy = {
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
   armcare: { title: string; buildLine: string };
+  /** 기억(lib/coach/memory-tools.ts) */
+  memory: { label: string; none: string; addTitle: string; forgetTitle: string; whereLine: string; scopeLine: string; forgetConfirm: string; savedLine: string; forgotLine: string };
   /** 그 밖의 바꾸기의 영수증 · 되돌리기(lib/coach/state-ops.ts) */
   state: {
     names: Record<'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week', string>;
@@ -261,6 +263,7 @@ const KO: CardCopy = {
     removeEquipmentTitle: (n) => `가진 장비 빼기: ${n}`,
     nextLine: '다음에 만드는 운동부터 바뀝니다(오늘 만든 목록은 그대로입니다)',
   },
+  memory: { label: '기억', none: '없음', addTitle: '기억에 저장', forgetTitle: '기억에서 지우기', whereLine: '이 글만 저장합니다. 코치 설정에서 언제든 고치거나 지울 수 있습니다.', scopeLine: '기억에서만 지웁니다. 대화에 적힌 말과 운동·투구 기록은 그대로 남습니다.', forgetConfirm: '이 기억을 지울까요?', savedLine: '기억에 저장했습니다.', forgotLine: '기억에서 지웠습니다.' },
   state: {
     names: { level: '웨이트 경력', equipment: '가진 장비', goal: '목표', throw_plan: '등판 계획', program: '근력 프로그램', today: '오늘 운동', week: '주간 계획' },
     level: '웨이트 경력', goal: '목표', today: '운동 목록', week: '주간 계획', volume: '운동량', kind: '운동 종류', more: '전체 목록', auto: '자동', none: '없음', notAnswered: '답하지 않음', ended: '종료',
@@ -270,8 +273,8 @@ const KO: CardCopy = {
     session: (n) => `${n}번째 세션`,
     items: (n) => `운동 ${n}개`,
     earlierList: (n) => `이전 목록 ${n}개`,
-    changedLine: (c) => `변경했습니다. ${c}`,
-    undoneLine: (c) => `되돌렸습니다. ${c}`,
+    changedLine: (c) => `${c} · 변경했습니다.`,
+    undoneLine: (c) => `${c} · 되돌렸습니다.`,
   },
   armcare: { title: '오늘 암케어 루틴 만들기', buildLine: '오늘 몸 상태에 맞춰 짭니다(이미 있으면 새로 짭니다)' },
   program: {
@@ -290,7 +293,7 @@ const KO: CardCopy = {
     },
     level: { 입문: '입문', 초급: '초급', 중급: '중급', 상급: '상급' },
     unknownLevel: '모름',
-    equipment: {},
+    equipment: { '맨몸': '맨몸', '밴드': '밴드', 'TRX': 'TRX', '철봉': '철봉', '덤벨': '덤벨', '바벨': '바벨', '원판': '원판', '케틀벨': '케틀벨', '메디신볼': '메디신볼', '플라이오볼': '플라이오볼', '짐볼': '짐볼', '워터볼': '워터볼', '워터백': '워터백', '케이블': '케이블', '머신': '머신', '벤치': '벤치', '박스': '박스', '스텝박스': '스텝박스', '보수볼': '보수볼', '트랩바': '트랩바', '랜드마인 거치대': '랜드마인 거치대', '슬라이더': '슬라이더' },
     throwPlan: { '오늘 등판': '오늘 등판', '오늘 불펜': '오늘 불펜', '내일 등판': '내일 등판', '2~3일 뒤': '2~3일 뒤', '4일 이상 뒤': '4일 이상 뒤', 없음: '없음' },
     logType: { 캐치볼: '캐치볼', 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
     trigger: { 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
@@ -405,6 +408,7 @@ const EN: CardCopy = {
     removeEquipmentTitle: (n) => `Remove equipment: ${n}`,
     nextLine: 'Applies from the next workout you build (today’s list stays as is)',
   },
+  memory: { label: 'Memory', none: 'None', addTitle: 'Save to memory', forgetTitle: 'Delete from memory', whereLine: 'Only this text is saved. You can edit or delete it anytime in Coach settings.', scopeLine: 'This only removes the memory. Your chat messages and training or pitching records stay.', forgetConfirm: 'Delete this memory?', savedLine: 'Saved to memory.', forgotLine: 'Deleted from memory.' },
   state: {
     names: { level: 'lifting experience', equipment: 'equipment', goal: 'goal', throw_plan: 'outing plan', program: 'strength program', today: 'today’s workout', week: 'weekly plan' },
     level: 'Lifting experience', goal: 'Goal', today: 'Workout list', week: 'Weekly plan', volume: 'Volume', kind: 'Workout type', more: 'Full list', auto: 'Automatic', none: 'None', notAnswered: 'Not answered', ended: 'Ended',
@@ -553,6 +557,7 @@ const JA: CardCopy = {
     removeEquipmentTitle: (n) => `持っている器具から外す：${n}`,
     nextLine: '次に作るトレーニングから反映されます（今日のリストはそのままです）',
   },
+  memory: { label: '記憶', none: 'なし', addTitle: '記憶に保存', forgetTitle: '記憶から削除', whereLine: 'この文だけを保存します。コーチ設定でいつでも編集や削除ができます。', scopeLine: '記憶だけを削除します。チャットの内容やトレーニング・投球の記録は残ります。', forgetConfirm: 'この記憶を削除しますか？', savedLine: '記憶に保存しました。', forgotLine: '記憶から削除しました。' },
   state: {
     names: { level: 'ウエイト経験', equipment: '持っている器具', goal: '目標', throw_plan: '登板予定', program: '筋力プログラム', today: '今日のトレーニング', week: '週間計画' },
     level: 'ウエイト経験', goal: '目標', today: 'メニュー', week: '週間計画', volume: '運動量', kind: 'トレーニングの種類', more: 'リスト全体', auto: '自動', none: 'なし', notAnswered: '未回答', ended: '終了',
@@ -562,8 +567,8 @@ const JA: CardCopy = {
     session: (n) => `${n}回目のセッション`,
     items: (n) => `${n}種目`,
     earlierList: (n) => `前のリスト ${n}種目`,
-    changedLine: (c) => `変更しました。${c}`,
-    undoneLine: (c) => `元に戻しました。${c}`,
+    changedLine: (c) => `${c} · 変更しました。`,
+    undoneLine: (c) => `${c} · 元に戻しました。`,
   },
   armcare: { title: '今日のアームケアのルーティンを作る', buildLine: '今日の体の状態に合わせて作ります（すでにある場合は作り直します）' },
   program: {

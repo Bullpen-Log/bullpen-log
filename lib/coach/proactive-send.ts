@@ -20,6 +20,9 @@ import {
 import { claim, dueRows, finish, generalPushOn, legacyReviewSent, lockNudges, sentTimes, withdrawClaim, type Db, type PushOutcome } from '@/lib/coach/nudge-ledger';
 import { readNotifyPrefs } from '@/lib/coach/notify-prefs';
 import { readCoachStyle } from '@/lib/coach/style';
+import { postToMain } from '@/lib/coach/threads';
+import { ruleLive } from '@/lib/coach/rules';
+import { aiGrantOf, recheckRule, type RuleChat } from '@/lib/coach/rule-facts';
 import { choiFacts, kangFacts, loadNudgeUser, parkReturnFacts, parkWeekFacts, serialDb, weeklyFacts, type NudgeUser } from '@/lib/coach/proactive-plan';
 import { keyOfDbDate } from '@/lib/nutrition/days';
 import { choiDaysSummary, choiStatsLink } from '@/lib/coach/choi-compare';
@@ -245,6 +248,9 @@ export const NUDGE_LINKS: Record<NudgeKind, string> = {
   'park-return': '/records?cat=training',
   /* 기록 탭의 통계(비교 기준과 숫자) — 보낼 때는 그 날짜 · 비교 기간을 싣는다(lib/coach/choi-compare.ts choiStatsLink) */
   'choi-evening': '/records?cat=training&view=stats',
+  /* 근거와 여는 카드가 붙은 메인 대화 */
+  'rule-game': '/coach-chat',
+  'rule-bullpen': '/coach-chat',
 };
 
 export type NudgePayload = { title: string; body: string; variant: 'default' | 'summary' | 'rough'; link: string };
@@ -280,7 +286,7 @@ export function payloadOf(
 
 /* ─────────── 보내기 직전 확인 ─────────── */
 
-type Recheck = { decision: Decision | null; choi?: { weekday: number; thisWeek: number; lastWeek: number }; session?: { date: string; id: string } | null };
+type Recheck = { decision: Decision | null; chat?: RuleChat | null; choi?: { weekday: number; thisWeek: number; lastWeek: number }; session?: { date: string; id: string } | null };
 
 /** 같은 결정을 최신 사실로 다시 — 같은 사건 · 같은 보낼 때(최분석은 같은 지문)가 나와야 아직 맞다. db 가 트랜잭션이면 그 안에서 읽는다 */
 async function recheck(db: Db, row: CoachNudge, u: NudgeUser, now: Date): Promise<Recheck> {
@@ -294,6 +300,10 @@ async function recheck(db: Db, row: CoachNudge, u: NudgeUser, now: Date): Promis
   if (kind === 'choi-evening') {
     const f = await choiFacts(db, u, date, row.id);
     return { decision: choiEveningDecision({ prefs, coach, localDate: date, ...f, now }), choi: { weekday: f.weekday, thisWeek: f.thisWeek, lastWeek: f.lastWeek } };
+  }
+  if (kind === 'rule-game' || kind === 'rule-bullpen') {
+    const h = await recheckRule(db, u, row, now);
+    return { decision: h?.decision ?? null, chat: h?.chat ?? null };
   }
   if (kind === 'weekly') {
     const week = row.eventKey.slice('weekly:'.length);
@@ -348,7 +358,7 @@ const pastDeadline = (rt: SendRuntime, at: Date) => !!rt.deadline && at.getTime(
 const rowFields = (row: CoachNudge) => ({ kind: row.kind as NudgeKind, coach: row.coach, localDate: keyOfDbDate(row.localDate), timeZone: row.timeZone, dueAt: row.dueAt, expiresAt: row.expiresAt });
 
 type Gate =
-  | { ok: true; payload: NudgePayload; devices: PushTarget['devices']; prefs: NudgeUser['prefs']; style: NudgeUser['style'] }
+  | { ok: true; chat: RuleChat | null; payload: NudgePayload; devices: PushTarget['devices']; prefs: NudgeUser['prefs']; style: NudgeUser['style'] }
   | { ok: false; release: true }
   | { ok: false; release?: false; status: 'cancelled' | 'expired'; block: SendBlock };
 
@@ -370,7 +380,7 @@ async function finalGate(rt: SendRuntime, row: CoachNudge, now: Date): Promise<G
     week: kind === 'weekly' ? row.eventKey.slice('weekly:'.length) : null,
     localDate: keyOfDbDate(row.localDate),
   });
-  return { ok: true, payload, devices: kind === 'weekly' ? u.weeklyDevices : u.devices, prefs: u.prefs, style: u.style };
+  return { ok: true, chat: re.chat ?? null, payload, devices: kind === 'weekly' ? u.weeklyDevices : u.devices, prefs: u.prefs, style: u.style };
 }
 
 /**
@@ -479,6 +489,22 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
   if (JSON.stringify(look.prefs) !== JSON.stringify(g.prefs) || JSON.stringify(look.style) !== JSON.stringify(g.style) || !sameSet(look.owned, tokens) || tick().getTime() >= claimed.expiresAt.getTime()) {
     await withdrawClaim(rt.db, row.id, step.attempts, { status: 'pending' });
     return { id: row.id, result: 'deferred' };
+  }
+  /* 맡긴 일은 근거가 붙은 말 한마디를 메인 대화에 먼저 남긴다 — 동의 거두기 · 대화 지우기와 같은 잠금 안에서 동의를 다시 본다. 다시 보내기는 말을 또 남기지 않는다 */
+  if (g.chat && step.attempts === 1) {
+    const chat = g.chat;
+    const rule = claimed.kind === 'rule-game' ? ('game' as const) : ('bullpen' as const);
+    const posted = await db.$transaction(async (tx) => {
+      await lockNudges(tx, row.userId);
+      const p = readNotifyPrefs((await tx.coachProfile.findUnique({ where: { userId: row.userId }, select: { notify: true } }))?.notify);
+      if (!ruleLive(p, rule, await aiGrantOf(tx, row.userId))) return false;
+      await postToMain(tx, row.userId, { text: chat.text, act: chat.act, now: tick() });
+      return true;
+    });
+    if (!posted) {
+      await withdrawClaim(rt.db, row.id, step.attempts, { status: 'cancelled', reason: 'rule-off' });
+      return { id: row.id, result: 'blocked', block: 'no-rights' };
+    }
   }
   const extra = claimed.kind === 'kang-start' ? { nudge: claimed.id, date: keyOfDbDate(claimed.localDate) } : undefined;
   const r = await sendSavedNotice(db, rt.push, {

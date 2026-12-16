@@ -31,6 +31,9 @@ export type NudgeBlock =
   | 'not-comparable'
   | 'unchanged'
   | 'no-records'
+  /** 맡긴 적이 없거나 끔 · 동의가 바뀜 — 확인할 일이 없어짐 */
+  | 'rule-off'
+  | 'no-conflict'
   | 'time-gap'
   | 'time-ambiguous'
   | 'quiet'
@@ -55,7 +58,7 @@ const MIN = 60_000;
 export const KANG_AFTER_START = 20 * MIN;
 export const PARK_AFTER_DONE = 30 * MIN;
 /** 보낼 때를 넘기면 버리는 여유 — 시작 알림은 2시간(지난 운동을 다음 아침에 재촉하지 않게), 그 밖은 6시간. 늘 그날 조용한 시간 전까지 */
-const GRACE: Record<NudgeKind, number> = { 'kang-start': 120 * MIN, 'park-week': 360 * MIN, 'park-return': 360 * MIN, 'choi-evening': 60 * MIN, weekly: 360 * MIN };
+const GRACE: Record<NudgeKind, number> = { 'kang-start': 120 * MIN, 'park-week': 360 * MIN, 'park-return': 360 * MIN, 'choi-evening': 60 * MIN, weekly: 360 * MIN, 'rule-game': 360 * MIN, 'rule-bullpen': 360 * MIN };
 
 /** 공통 문 — 켬 · 시간대 · 쉬기 */
 function gate(prefs: NotifyPrefs, today: string): NudgeBlock | null {
@@ -262,6 +265,7 @@ export function weeklyDecision(i: { prefs: NotifyPrefs; coach: CoachId; dueDate:
   const tz = i.prefs.tz;
   const g = gate(i.prefs, i.dueDate);
   if (g) return { ok: false, block: g };
+  if (i.prefs.rules?.weeklyOff) return { ok: false, block: 'rule-off' };
   if (new Date(`${i.dueDate}T12:00:00Z`).getUTCDay() !== i.prefs.weekly.day) return { ok: false, block: 'not-planned' };
   if (!i.hasRecordsOrGoal) return { ok: false, block: 'no-records' };
   const z = zonedToUtc(i.dueDate, i.prefs.weekly.minute, tz as string);
@@ -271,6 +275,30 @@ export function weeklyDecision(i: { prefs: NotifyPrefs; coach: CoachId; dueDate:
   const c: NudgeCandidate = { kind: 'weekly', eventKey: `weekly:${weeklyReviewWeek(i.dueDate)}`, coach: i.coach, localDate: s.localDate, timeZone: tz as string, dueAt: s.dueAt, expiresAt: s.expiresAt };
   return lateBy(i.now, c) ? { ok: false, block: 'late' } : { ok: true, candidate: c };
 }
+
+/** 맡긴 일(lib/coach/rules.ts)은 일이 생기고 10분 뒤 — 조용한 시간이면 그것이 끝나는 때로 미룬다(경기 일정은 밤에 바꿔도 알아야 한다) */
+export const RULE_AFTER = 10 * MIN;
+export function ruleDecision(i: { kind: 'rule-game' | 'rule-bullpen'; prefs: NotifyPrefs; coach: CoachId; eventKey: string; live: boolean; holds: boolean; happenedAt: Date; now: Date }): Decision {
+  const { prefs } = i;
+  const g = gate(prefs, localPartsOf(i.now, prefs.tz ?? 'Asia/Seoul').date);
+  if (g) return { ok: false, block: g };
+  if (!i.live) return { ok: false, block: 'rule-off' };
+  if (!i.holds) return { ok: false, block: 'no-conflict' };
+  const tz = prefs.tz as string;
+  let due = new Date(i.happenedAt.getTime() + RULE_AFTER);
+  const p = localPartsOf(due, tz);
+  if (inQuietHours(p.minutes, prefs.quiet)) {
+    const z = zonedToUtc(p.minutes < prefs.quiet.end ? p.date : shiftDateKey(p.date, 1), prefs.quiet.end, tz);
+    if (!z.ok) return { ok: false, block: z.why === 'gap' ? 'time-gap' : 'time-ambiguous' };
+    due = z.at;
+  }
+  const s = slot(i.kind, prefs, due);
+  if (!s.ok) return { ok: false, block: s.block };
+  const c: NudgeCandidate = { kind: i.kind, eventKey: i.eventKey, coach: i.coach, localDate: s.localDate, timeZone: tz, dueAt: s.dueAt, expiresAt: s.expiresAt };
+  return lateBy(i.now, c) ? { ok: false, block: 'late' } : { ok: true, candidate: c };
+}
+/** 코치와 상관없는 알림 — 코치를 바꿔도 남고, 기기가 없어도 알림함에 남는다 */
+const ANY_COACH: ReadonlySet<NudgeKind> = new Set<NudgeKind>(['weekly', 'rule-game', 'rule-bullpen']);
 
 /** 그 현지 날짜가 든 주의 월요일 · 그 주 요일의 날짜 */
 export const weekStartOf = mondayOf;
@@ -316,12 +344,12 @@ export function dispatchVerdict(i: {
   if (!prefs.on) return { send: false, block: 'off', final: true };
   if (prefs.tz !== row.timeZone) return { send: false, block: 'tz-changed', final: true };
   if (isPaused(prefs, row.localDate)) return { send: false, block: 'paused', final: true };
-  if (row.kind !== 'weekly' && i.coachNow !== row.coach) return { send: false, block: 'coach-changed', final: true };
+  if (!ANY_COACH.has(row.kind) && i.coachNow !== row.coach) return { send: false, block: 'coach-changed', final: true };
   if (!i.rights) return { send: false, block: 'no-rights', final: true };
   if (!i.stillTrue) return { send: false, block: 'stale', final: true };
   if (inQuietHours(localPartsOf(now, row.timeZone).minutes, prefs.quiet)) return { send: false, block: 'quiet', final: true };
   /* 푸시 받을 싱커 기기가 없으면 행동 알림은 보내지 않는다(알림함 · 대화에도 쌓지 않는다). 주간 리뷰는 기존처럼 알림함에 남고 기기가 있으면 푸시 */
-  if (!i.hasPush && row.kind !== 'weekly') return { send: false, block: 'no-push', final: true };
+  if (!i.hasPush && !ANY_COACH.has(row.kind)) return { send: false, block: 'no-push', final: true };
   if (row.kind !== 'weekly' && i.generalPushToday) return { send: false, block: 'general-push-today', final: true };
   if (!capsAllow(i.sent, now, row.timeZone, CAPS[prefs.mode])) return { send: false, block: 'cap', final: true };
   return { send: true };

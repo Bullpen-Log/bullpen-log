@@ -1,6 +1,7 @@
 import type { NotifyPatch } from '@/lib/coach/notify-prefs';
 import type { CoachNotifyView } from '@/lib/coach/notify-view';
 import { NUDGE_KINDS, type NudgeKind } from '@/lib/coach/proactive-copy';
+import { RULE_IDS, RULE_KIND, type RuleId } from '@/lib/coach/rules';
 import { COACH_IDS, type CoachId } from '@/lib/coach/style';
 import type { CoachCopy } from './i18n';
 
@@ -52,8 +53,24 @@ export function notifyViewOf(raw: unknown): CoachNotifyView | null {
     kinds: Array.isArray(r.kinds) ? (r.kinds.filter((k) => (NUDGE_KINDS as readonly unknown[]).includes(k)) as NudgeKind[]) : [],
     todayReply: r.todayReply === 'done' || r.todayReply === 'skip' ? r.todayReply : null,
     today: typeof r.today === 'string' ? r.today : '',
+    ...rulesPart(r),
   };
 }
+
+/** 맡기기(COACH-V2-5000-R2) — 서버가 연 때만. 모르는 종류 · 깨진 줄은 버리고, 켜짐이 분명하지 않으면 꺼짐 */
+function rulesPart(r: Record<string, unknown>): Pick<CoachNotifyView, 'rules' | 'ruleLog'> {
+  if (!Array.isArray(r.rules)) return {};
+  const rows = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
+  const isRule = (v: unknown): v is RuleId => (RULE_IDS as readonly unknown[]).includes(v);
+  const result = (v: unknown) => (v === 'sent' || v === 'waiting' ? v : 'stopped');
+  return {
+    rules: rows(r.rules).flatMap((x) => (isRule(x.id) ? [{ id: x.id, on: x.on === true, stale: x.stale === true, since: str(x.since) }] : [])),
+    ruleLog: rows(r.ruleLog).flatMap((x) => (isRule(x.rule) && str(x.id) && str(x.on) ? [{ id: x.id as string, rule: x.rule, on: x.on as string, result: result(x.result) }] : [])),
+  };
+}
+/** 맡긴 일 → 그 알림 종류(이름 · 언제 글을 같이 쓴다) */
+export const ruleKind = (id: RuleId): NudgeKind => (id === 'weekly' ? 'weekly' : RULE_KIND[id]);
+export const rulePatch = (id: RuleId, on: boolean): NotifyPatch => ({ rule: { id, on } });
 
 /* ─── 바꾸기(서버 setCoachNotify 에 그대로) ─── */
 
@@ -85,6 +102,7 @@ export function patchToast(t: CoachCopy, p: NotifyPatch): string {
   if (p.habit === 'dismiss') return t.notifyHabitDismissed;
   if (p.roughPush === true) return t.notifyRoughOnDone;
   if (p.roughPush === false) return t.notifyRoughOffDone;
+  if (p.rule) return p.rule.on ? t.notifyRuleOnDone : t.notifyRuleOffDone;
   return t.notifySaved;
 }
 
@@ -121,6 +139,10 @@ export function kindWhen(t: CoachCopy, v: Pick<CoachNotifyView, 'weekly' | 'even
       return t.notifyWhenParkReturn;
     case 'choi-evening':
       return t.notifyWhenChoiEvening(t.timeOfDay(v.evening));
+    case 'rule-game':
+      return t.notifyWhenRuleGame;
+    case 'rule-bullpen':
+      return t.notifyWhenRuleBullpen;
   }
 }
 

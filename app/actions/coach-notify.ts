@@ -28,12 +28,14 @@ import { readCoachStyle, strengthOf, type CoachStyle } from '@/lib/coach/style';
 import { habitKey, habitSuggestion } from '@/lib/coach/habit';
 import { habitSamples, nudgeShadow, planUser } from '@/lib/coach/proactive-plan';
 import { REPLY_KIND, recordReply, type Db } from '@/lib/coach/nudge-ledger';
+import { NO_RULES, RULE_KINDS, ruleLive, rulesReady } from '@/lib/coach/rules';
+import { aiGrantOf } from '@/lib/coach/rule-facts';
 import { copyOf } from '@/lib/coach/server-copy';
 import { isExpoToken } from '@/lib/notify-rules';
 import { isTimeZone, DEFAULT_TIME_ZONE } from '@/lib/time-zone';
 import { keyOfDbDate } from '@/lib/nutrition/days';
 
-export type CoachNotifyError = 'invalid' | 'needs-tz' | 'needs-tough' | 'no-suggestion' | 'inactive' | 'habit-stale';
+export type CoachNotifyError = 'invalid' | 'needs-tz' | 'needs-tough' | 'no-suggestion' | 'inactive' | 'habit-stale' | 'needs-on' | 'needs-ai';
 
 /* 앱 문구(오류) — 언어마다. 'use server' 파일이라 내보내지 않는다 */
 const ERROR_TEXT: Record<Exclude<CoachNotifyError, 'inactive'>, Record<CoachLocale, (kang: string) => string>> = {
@@ -51,6 +53,16 @@ const ERROR_TEXT: Record<Exclude<CoachNotifyError, 'inactive'>, Record<CoachLoca
     ko: (kang) => `${kang}의 강한 표현을 켠 뒤에 사용할 수 있습니다.`,
     en: (kang) => `Turn on tough coaching for ${kang} to use this.`,
     ja: (kang) => `${kang}の強い口調をオンにすると使えます。`,
+  },
+  'needs-on': {
+    ko: () => '코치 알림을 먼저 켜 주십시오.',
+    en: () => 'Turn on coach notifications first.',
+    ja: () => '先にコーチ通知をオンにしてください。',
+  },
+  'needs-ai': {
+    ko: () => 'AI 코치 사용에 동의한 뒤에 맡길 수 있습니다.',
+    en: () => 'Agree to use the AI coach before handing this over.',
+    ja: () => 'AIコーチの利用に同意すると任せられます。',
   },
   'no-suggestion': {
     ko: () => '지금은 제안할 운동 시각이 없습니다.',
@@ -172,6 +184,21 @@ async function viewOf(userId: string, locale: CoachLocale, device: string | null
     kinds: [...NUDGE_KINDS_OF[style.coach]],
     todayReply: reply?.reason === 'done' || reply?.reason === 'skip' ? reply.reason : null,
     today,
+    ...(rulesReady() ? await rulesViewOf(userId, prefs) : {}),
+  };
+}
+
+/** 맡긴 일 — 켬 · 켠 때와 최근 다섯 건(본문 없이 종류 · 날 · 결과만) */
+async function rulesViewOf(userId: string, prefs: NotifyPrefs): Promise<Pick<CoachNotifyView, 'rules' | 'ruleLog'>> {
+  const [grant, rows] = await Promise.all([
+    aiGrantOf(prisma, userId),
+    prisma.coachNudge.findMany({ where: { userId, kind: { in: ['weekly', ...RULE_KINDS] } }, orderBy: { dueAt: 'desc' }, take: 5, select: { id: true, kind: true, localDate: true, status: true } }),
+  ]);
+  const r = prefs.rules ?? NO_RULES;
+  const one = (id: 'game' | 'bullpen') => ({ id, on: !!ruleLive(prefs, id, grant), stale: !!r[id] && !ruleLive(prefs, id, grant), since: r[id]?.at ?? null });
+  return {
+    rules: [{ id: 'weekly', on: prefs.on && !r.weeklyOff, stale: false, since: null }, one('game'), one('bullpen')],
+    ruleLog: rows.map((x) => ({ id: x.id, rule: x.kind === 'rule-game' ? 'game' : x.kind === 'rule-bullpen' ? 'bullpen' : 'weekly', on: keyOfDbDate(x.localDate), result: x.status === 'sent' ? 'sent' : x.status === 'pending' || x.status === 'sending' ? 'waiting' : 'stopped' })),
   };
 }
 
@@ -211,7 +238,7 @@ export async function setCoachNotify(
   const locale = await coachLocaleFor(user.id);
   if (!(await activeCoach(user))) return { ok: false, error: errorText('inactive', locale), code: 'inactive' };
   const p = readNotifyPatch(patch);
-  if (!p) return { ok: false, error: errorText('invalid', locale), code: 'invalid' };
+  if (!p || (p.rule && !rulesReady())) return { ok: false, error: errorText('invalid', locale), code: 'invalid' };
   const device = deviceTz();
   const now = new Date();
   /* 습관 제안의 표본은 잠금 밖에서 읽는다(기록 읽기 — 잠금을 오래 쥐지 않게). 제안 자체는 잠금 안의 설정(시간대 · 직접 정한 시각 · 받은 · 넘긴 열쇠)으로 다시 셈한다 */
@@ -237,6 +264,7 @@ export async function setCoachNotify(
       toughOn: strengthOf(readCoachStyle(prof.style)) === 'tough',
       now: now.toISOString(),
       habitPick: pick,
+      grant: p.rule?.on ? await aiGrantOf(tx, user.id) : null,
     });
     if (!applied.ok) return { ok: false as const, code: applied.error };
     const next: NotifyPrefs = app ? { ...applied.prefs, locale: app } : applied.prefs;

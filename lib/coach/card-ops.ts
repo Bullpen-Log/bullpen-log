@@ -22,6 +22,7 @@ import { cardCopyOf } from '@/lib/coach/card-copy';
 import { coachWeekBase } from '@/lib/coach/today';
 import { ASSIST_TOOLS, prepareAssist } from '@/lib/coach/assist';
 import { prepareEventUndo } from '@/lib/coach/calendar-ops';
+import { prepareMemoryCard } from '@/lib/coach/memory-tools';
 import { STATE_CAP, isStateDomain, prepareStateUndo, withReceipt } from '@/lib/coach/state-ops';
 import { prepareCoachAdjust } from '@/lib/coach/adjust-op';
 import { prepareRemakeToday } from '@/lib/coach/today-sync';
@@ -76,6 +77,7 @@ export async function prepareCardOp(user: CardUser, tool: string, args: Record<s
     if (typeof args.ref !== 'string' || typeof args.revision !== 'string' || !args.before) return { error: copyOf('cardCannotRun', locale) };
     return prepareStateUndo(user.id, args as Parameters<typeof prepareStateUndo>[1], locale);
   }
+  if (tool === 'memory') return prepareMemoryCard(user.id, args, locale);
   if (tool === 'edit_pitch_log' || tool === 'undo_change') return preparePitchCard(user, tool, args, locale, speech);
   const today = toDateKey(appNow());
   const watch = watchesHealth(tool, args);

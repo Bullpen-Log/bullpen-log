@@ -1,0 +1,62 @@
+import 'server-only';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { cardCopyOf } from '@/lib/coach/card-copy';
+import type { CardReceipt, CoachCard } from '@/lib/coach/card';
+import type { CoachLocale } from '@/lib/coach/locale';
+import { MEMORY_MAX, askedToForget, askedToRemember, checkMemory, type MemoryWhy } from '@/lib/coach/memory';
+import { addMemory, deleteMemory, memoriesOf, memoryOn, memoryReady, type MemoryError } from '@/lib/coach/memory-db';
+import { copyOf } from '@/lib/coach/server-copy';
+
+/** 기억 도구 — 읽기는 번호를 붙인 목록, 바꾸기는 카드 하나(저장할 · 지울 글을 그대로 보이고 확인받는다). 모델에는 줄 번호만 준다(저장 번호는 서버만) */
+const NOT_READY = '이 앱에는 아직 기억 기능이 없다. 기억했다 · 기억하겠다고 말하지 않는다. 이 대화 안에서만 이어서 쓸 수 있다고 말한다.';
+const OFF = '기억 기능이 꺼져 있다. 저장하지 않았다고 말하고, 코치 설정의 기억에서 직접 켤 수 있다고 알린다(open_view coach_memory).';
+const WHY: Record<MemoryWhy, string> = {
+  empty: '저장할 말이 없다. 무엇을 기억할지 한 번만 묻는다.',
+  long: '너무 길다. 짧게 줄여 달라고 한다.',
+  'not-said': '사용자가 이번 말에서 실제로 한 말이 아니다. 짐작한 까닭이나 요약은 저장하지 않는다. 사용자가 한 말 그대로만 text 에 넣는다.',
+  health: '몸 상태 · 통증은 기억에 두지 않는다. 오늘 체크인에 적어 달라고 한다(open_screen checkin).',
+  contact: '연락처 · 주소 · 링크 · 비밀번호 · 다른 기관 이름은 저장하지 않는다고 말한다.',
+  order: '안전 규칙이나 확인 절차를 바꾸는 말은 기억으로 저장하지 않는다고 말한다.',
+};
+export async function readMemory(userId: string): Promise<{ text: string; error?: boolean }> {
+  if (!(await memoryReady(prisma))) return { text: NOT_READY, error: true };
+  if (!(await memoryOn(prisma, userId))) return { text: OFF };
+  const list = await memoriesOf(prisma, userId);
+  return { text: list.length ? ['기억하고 있는 것(번호 | 글 | 확인한 날):', ...list.map((m, i) => `${i + 1} | ${m.text} | ${m.confirmedAt.toISOString().slice(0, 10)}`)].join('\n') : '기억하고 있는 것이 없다.' };
+}
+export async function proposeMemory(userId: string, said: string, input: { kind: 'add' | 'forget'; text: string | null; pick: number | null }, locale: CoachLocale): Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> {
+  if (!(await memoryReady(prisma))) return { refuse: NOT_READY };
+  const L = cardCopyOf(locale);
+  const M = L.memory;
+  if (input.kind === 'forget') {
+    if (!askedToForget(said)) return { refuse: '사용자가 이번 말에서 기억을 지워 달라고 하지 않았다.' };
+    const list = await memoriesOf(prisma, userId);
+    const m = input.pick != null ? list[input.pick - 1] : list.length === 1 ? list[0] : undefined;
+    if (!m) return { refuse: list.length ? '무엇을 지울지 정해지지 않았다. read_memory 로 목록을 보고 한 번만 묻는다.' : '기억하고 있는 것이 없다.' };
+    return { card: { tool: 'memory', title: M.forgetTitle, lines: [M.scopeLine], changes: [{ label: M.label, from: m.text, to: M.none }], cta: L.cta.delete, confirm: M.forgetConfirm, args: { kind: 'forget', id: m.id, revision: m.revision } } };
+  }
+  if (!(await memoryOn(prisma, userId))) return { refuse: OFF };
+  if (!askedToRemember(said)) return { refuse: '사용자가 이번 말에서 기억해 달라고 하지 않았다. 먼저 나서서 저장하지 않는다.' };
+  const c = checkMemory(input.text, said);
+  if (!c.ok) return { refuse: WHY[c.why] };
+  const list = await memoriesOf(prisma, userId);
+  if (list.some((m) => m.text === c.text)) return { refuse: '이미 기억하고 있는 말이다.' };
+  if (list.length >= MEMORY_MAX) return { refuse: `${MEMORY_MAX}개까지 기억한다. 설정에서 하나를 지워야 더 넣을 수 있다.` };
+  return { card: { tool: 'memory', title: M.addTitle, lines: [M.whereLine], changes: [{ label: M.label, from: M.none, to: c.text }], cta: L.cta.save, args: { kind: 'add', text: c.text } } };
+}
+
+const STALE: ReadonlySet<MemoryError> = new Set(['gone', 'off', 'same', 'full']);
+export function prepareMemoryCard(userId: string, a: Record<string, unknown>, locale: CoachLocale): { write: (tx: Prisma.TransactionClient) => Promise<{ ok: true; receipt: Omit<CardReceipt, 'op' | 'at'> } | { error: string; code?: 'stale' }>; after: () => Promise<void> } {
+  const M = cardCopyOf(locale).memory;
+  return {
+    write: async (tx) => {
+      if (!(await memoryReady(tx))) return { error: copyOf('cardCannotRun', locale) };
+      const r = a.kind === 'forget' ? await deleteMemory(tx, userId, { id: String(a.id), revision: Number(a.revision) }) : await addMemory(tx, userId, String(a.text), 'chat');
+      if (!r.ok) return { error: copyOf('stateChanged', locale), ...(STALE.has(r.why) ? { code: 'stale' as const } : {}) };
+      /* 되돌리기를 두지 않는다 — 지운 글의 사본을 영수증에 남기지 않으려고 */
+      return { ok: true, receipt: { domain: 'memory', ref: 'me', revision: '', before: null, line: a.kind === 'forget' ? M.forgotLine : M.savedLine, views: ['coach-memory'] } };
+    },
+    after: async () => {},
+  };
+}

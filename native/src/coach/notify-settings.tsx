@@ -43,6 +43,8 @@ import {
   previewPatch,
   quietPatch,
   roughPatch,
+  ruleKind,
+  rulePatch,
   startPatch,
   tzPatch,
   weeklyPatch,
@@ -336,6 +338,34 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
                   onPress={() => pickTime(`${t.notifyQuietHeading} · ${t.notifyQuietEnd}`, view.quiet.end, (m) => void save(quietPatch(view.quiet.start, m)))} />
               </Group>
             </Section>
+
+            {!!view.rules?.length && (
+              <Section c={c} title={t.notifyRulesHeading} sub={`${t.notifyRulesSub} ${t.notifyRuleZone(view.tz ?? '', t.timeOfDay(view.quiet.start), t.timeOfDay(view.quiet.end))}`}>
+                <Group c={c}>
+                  {view.rules.map((r, i) => (
+                    <View key={r.id} style={[st.row, i > 0 && [st.divided, { borderColor: c.line }]]}>
+                      <View style={st.grow}>
+                        <Text style={[TYPE.body, { color: c.ink }]}>{t.notifyKindName[ruleKind(r.id)]}</Text>
+                        <Text style={[TYPE.sub, { color: c.muted }]}>{kindWhen(t, view, ruleKind(r.id))}</Text>
+                        {r.stale ? <Text style={[TYPE.sub, { color: c.danger }]}>{t.notifyRuleStale}</Text> : null}
+                      </View>
+                      <Switch disabled={busy} accessibilityLabel={t.notifyKindName[ruleKind(r.id)]} accessibilityHint={kindWhen(t, view, ruleKind(r.id))} value={r.on}
+                        onValueChange={(on) => void save(rulePatch(r.id, on))} trackColor={{ true: c.action }} />
+                    </View>
+                  ))}
+                </Group>
+                {!!view.ruleLog?.length && (
+                  <View style={[st.card, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15), borderWidth: StyleSheet.hairlineWidth }]}>
+                    <Text accessibilityRole="header" style={[TYPE.sub, { color: c.ink, fontWeight: '700' }]}>{t.notifyRuleLogHeading}</Text>
+                    {view.ruleLog.map((x) => (
+                      <Text key={x.id} style={[TYPE.sub, { color: c.muted }]}>
+                        {[dateKeyLabel(t, x.on), t.notifyKindName[ruleKind(x.rule)], x.result === 'sent' ? t.notifyRuleSent : x.result === 'waiting' ? t.notifyRuleWaiting : t.notifyRuleStopped].join(' · ')}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+              </Section>
+            )}
 
             <Section c={c} title={t.notifyModeHeading} sub={view.mode === 'brief' ? t.notifyModeBriefSub : t.notifyModeNormalSub}>
               <Segments c={c} disabled={busy} value={view.mode} options={[['normal', t.notifyModeNormal], ['brief', t.notifyModeBrief]]} onPick={(m) => void save(modePatch(m))} />

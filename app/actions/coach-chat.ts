@@ -54,6 +54,8 @@ import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
 import { withReceipt } from '@/lib/coach/state-ops';
+import { dropMemory, memoryContext, memoryReady } from '@/lib/coach/memory-db';
+import { rulesReady } from '@/lib/coach/rules';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { coachPaid } from '@/lib/coach-access';
@@ -71,6 +73,7 @@ import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
 import { bindCards, checkConfirm, confirmTokenOf, generationOf, sameGeneration } from '@/lib/coach/confirm';
+import { cardsJson } from '@/lib/coach/card-json';
 import { keptOf, readCards, readEvidence, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
 import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
@@ -264,9 +267,6 @@ async function activeCoach(user: User): Promise<boolean> {
   return p?.status === 'active';
 }
 
-/** 카드들 · 다룬 기록 · 근거 → act 칸(JSON). keep — 고쳐 쓸 때 그 마디에 있던 다른 칸(focus · evidence)을 그대로 둔다 */
-const cardsJson = (cards: CoachCard[], keep: { focus?: unknown; evidence?: unknown; choices?: unknown } = {}) =>
-  ({ cards, ...(keep.focus ? { focus: keep.focus } : {}), ...(Array.isArray(keep.evidence) && keep.evidence.length ? { evidence: keep.evidence } : {}), ...(Array.isArray(keep.choices) && keep.choices.length ? { choices: keep.choices } : {}) }) as unknown as Prisma.InputJsonObject;
 type ShownEvidence = { id: string; label: string };
 const evidenceOf = (act: unknown): ShownEvidence[] => readEvidence(act).map((e) => ({ id: e.id, label: e.label }));
 /** author — 이 답을 쓴 코치(감사 9, 선택 칸 — 옛 앱은 모른다). 내 말 · 옛 답은 null */
@@ -738,6 +738,7 @@ export async function revokeCoachAi(): Promise<{ ok: true }> {
     /* 모든 대화(메인까지) · 마디를 지우고 지우기 세대를 올린다(R2) — 끄기 전에 시작한 늦은 답 · 같은 번호 다시 보내기는 저장되지 않는다 */
     await dropAllThreads(tx, user.id);
     await tx.coachGoal.deleteMany({ where: { userId: user.id } });
+    await dropMemory(tx, user.id);
   });
   return { ok: true };
 }
@@ -893,7 +894,9 @@ async function contextOf(
   };
   /* 진행 중인 목표 — 지우기 카드가 보이고 묶는다(R2 C15). 글은 이미 맥락의 목표 줄에 있다 */
   const goal = goalRow?.status === 'open' ? { what: goalRow.what, checkOn: keyOfDbDate(goalRow.checkOn), setAt: goalRow.setAt.toISOString() } : null;
-  return { text: contextBlock(ctx), health: health.valid, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, work };
+  /* 기억해 달라고 한 것 — 켜져 있고 지금 동의로 확인한 것만(lib/coach/memory-db.ts) */
+  const memory = await memoryContext(prisma, user.id);
+  return { text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -1094,7 +1097,7 @@ export async function sendCoachMessage(
   const pastSaveOk = !!lastDone && !asksChange(said);
   const box = toolboxOf({
     user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, goal: context.goal, cards, todayWork, locale,
-    caps: o?.caps, asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
+    caps: new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]), asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
   });
   const stillAllowed = async (tx?: Prisma.TransactionClient) => {
     if (!seat.grantId || await coachGrantFor(user.id, tx) !== seat.grantId) return false;

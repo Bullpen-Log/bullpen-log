@@ -20,7 +20,7 @@ export type Feature = {
   writes: readonly string[];
   views: readonly ViewId[];
   /** 앱이 알려야 하는 기능(없으면 모든 판) */
-  needs?: 'view' | 'receipt';
+  needs?: 'view' | 'receipt' | 'memory' | 'rules';
   /** 되돌리기 */
   undo: boolean;
   /** 누가 실제로 쓰나(서버 파일 · 기기) */
@@ -51,6 +51,8 @@ export const FEATURES: readonly Feature[] = [
   f({ id: 'goal', name: { ko: '정한 목표', en: 'Focus goal', ja: '決めた目標' }, alias: { ko: ['목표'], en: ['goal'], ja: ['目標'] }, status: 'act', cap: 'analysis', reads: [], writes: ['goal', 'undo_change'], views: [], undo: true, owner: 'lib/coach/goal-db.ts', can: '신경 쓸 것 하나와 확인할 날을 정하거나 지우고 되돌리는 카드를 낸다', limit: '몸 상태 · 통증은 목표로 정하지 않는다' }),
   f({ id: 'training_settings', name: { ko: '트레이닝 설정', en: 'Training settings', ja: 'トレーニング設定' }, alias: { ko: ['장비 설정'], en: ['equipment settings'], ja: ['器具の設定'] }, status: 'act', cap: 'training', reads: ['read_settings'], writes: ['training_settings', 'open_screen', 'undo_change'], views: [], undo: true, owner: 'lib/training/settings-ops.ts', can: '웨이트 경력 · 가진 장비를 바꾸고 되돌리는 카드를 낸다', limit: '그 밖의 설정은 화면에서 바꾼다' }),
   f({ id: 'coach_settings', name: { ko: '코치 설정', en: 'Coach settings', ja: 'コーチ設定' }, alias: { ko: ['말투 설정'], en: ['coach style'], ja: ['話し方の設定'] }, status: 'screen', cap: 'analysis', reads: [], writes: ['open_view'], views: ['coach_settings', 'coach_notify'], needs: 'view', undo: false, owner: 'lib/coach/style-db.ts', can: '코치 · 말투 · 알림 설정 화면을 연다', limit: '코치 바꾸기 · 강한 표현 · 알림 켜기 · 동의는 사용자가 그 화면에서 직접 한다' }),
+  f({ id: 'memory', name: { ko: '코치 기억', en: 'Coach memory', ja: 'コーチの記憶' }, alias: { ko: ['나에 대한 기억'], en: ['what you remember'], ja: ['覚えていること'] }, status: 'act', cap: 'analysis', reads: ['read_memory'], writes: ['memory', 'open_view'], views: ['coach_memory'], needs: 'memory', undo: false, owner: 'lib/coach/memory-db.ts', can: '기억해 달라고 한 말을 보여 주고 확인받아 저장하고, 하나씩 지우는 카드를 낸다', limit: '직접 켠 뒤에만 저장한다. 몸 상태 · 연락처와 짐작한 내용은 저장하지 않는다' }),
+  f({ id: 'delegation', name: { ko: '코치에게 맡기기', en: 'Coach check-ins', ja: 'コーチに任せる' }, alias: { ko: ['맡긴 일'], en: ['delegated checks'], ja: ['任せた確認'] }, status: 'screen', cap: 'analysis', reads: [], writes: ['open_view'], views: ['coach_notify'], needs: 'rules', undo: false, owner: 'lib/coach/rules.ts', can: '경기 일정 충돌 확인 · 불펜 비교 · 주간 요약을 켜는 화면을 연다', limit: '켜고 끄는 것은 사용자가 그 화면에서 직접 한다. 맡겨도 기록 · 일정 · 계획을 바꾸지 않는다' }),
   f({ id: 'app_settings', name: { ko: '앱 설정', en: 'App settings', ja: 'アプリ設定' }, alias: { ko: ['설정', '설정 화면'], en: ['settings'], ja: ['設定'] }, status: 'screen', cap: 'account', reads: [], writes: ['open_view'], views: ['app_settings', 'profile'], needs: 'view', undo: false, owner: '기기 · app/actions/profile.ts', can: '언어 · 단위 · 화면 설정과 내 정보 화면을 연다', limit: '계정 삭제 · 비밀번호 · 권한 · 동의는 코치가 다루지 않는다' }),
   f({ id: 'notifications', name: { ko: '알림과 고객센터', en: 'Notifications and support', ja: 'お知らせとサポート' }, alias: { ko: ['알림함', '문의'], en: ['inbox', 'help'], ja: ['通知一覧', 'お問い合わせ'] }, status: 'screen', cap: 'notifications', reads: [], writes: ['open_view'], views: ['notifications', 'support'], needs: 'view', undo: false, owner: 'app/actions/notifications.ts', can: '알림함 · 고객센터 화면을 연다', limit: '문의 글은 사용자가 직접 쓰고 보낸다' }),
   f({ id: 'knowledge', name: { ko: '코칭 지식', en: 'Coaching knowledge', ja: 'コーチング知識' }, alias: { ko: ['야구 지식'], en: ['baseball knowledge'], ja: ['野球の知識'] }, status: 'read', cap: 'analysis', reads: ['read_knowledge', 'explain_app_rule', 'list_abilities'], writes: ['undo_change', 'go_back'], views: [], undo: false, owner: 'lib/coach/notes.ts', can: '투구 · 근력 · 회복의 일반 원리와 앱 숫자의 출처를 설명한다', limit: '진단 · 복귀 승인 · 약 권하기는 하지 않는다' }),
@@ -60,7 +62,7 @@ export const FEATURES: readonly Feature[] = [
 export const ROUTE_FEATURE: Readonly<Record<string, string | { excluded: string }>> = {
   index: 'today_workout', 'pitch/[date]': 'pitch_log', 'pitch/edit': 'pitch_log', 'pitch/compare': 'video_compare', 'pitch/import': { excluded: 'device photo import; the athlete picks files' },
   analysis: 'stats', calendar: 'calendar', checkin: 'checkin',
-  'coach-chat': { excluded: 'the coach itself' }, 'coach-chats': { excluded: 'the coach itself' }, 'coach-start': { excluded: 'first coach setup is answered by the athlete' }, 'coach-settings': 'coach_settings', 'coach-notify': 'coach_settings',
+  'coach-chat': { excluded: 'the coach itself' }, 'coach-chats': { excluded: 'the coach itself' }, 'coach-start': { excluded: 'first coach setup is answered by the athlete' }, 'coach-settings': 'coach_settings', 'coach-memory': 'memory', 'coach-notify': 'coach_settings',
   'lab/[id]': 'report3d', 'lab/index': 'report3d', 'lab/guide': 'report3d', 'lab/new': { excluded: 'uploads originals; the athlete picks files and consents' }, 'lab/consent': { excluded: 'consent must be given in its own screen' }, 'lab/samples': { excluded: 'staff sample browser' },
   'library/drill/[id]': 'library', 'library/exercise/[id]': 'library', 'library/mechanics': 'library', 'library/training': 'library', 'library/warmup/[kind]': 'library', 'library/warmup/index': 'library',
   mechanics: 'mechanics', 'mechanics/done': { excluded: 'completion step inside a running drill session' }, 'training-mechanics': 'mechanics',

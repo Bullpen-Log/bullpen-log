@@ -222,6 +222,7 @@ const PATH_RULES: PathRule[] = [
   { prefix: '/coach-chats', cap: 'analysis' },
   /* 코치 알림 설정 · 코치 설정(2026-12-11 감사 6) — 서버 coach-notify · coach-chat 동작과 같은 칸(예전에는 분류가 없어 베타에서 늘 막혔다) */
   { prefix: '/coach-notify', cap: 'analysis' },
+  { prefix: '/coach-memory', cap: 'analysis' },
   { prefix: '/coach-settings', cap: 'analysis' },
   { prefix: '/analysis', cap: 'analysis' },
   { prefix: '/records', cap: 'records' },
