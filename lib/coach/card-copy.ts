@@ -46,7 +46,7 @@ export type CardCopy = {
   /** 단추(짧게) */
   cta: { edit: string; undo: string; back: string; apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
   /** 되돌리기 어려운 카드에서 앱이 한 번 더 묻는 글 — 실제 질문 */
-  confirm: { deleteEvent: string; stopProgram: string; dropGoal: string; fewerThanMeasured: (measured: number) => string };
+  confirm: { deleteSeries: (n: number) => string; changeSeries: (n: number) => string; deleteEvent: string; stopProgram: string; dropGoal: string; fewerThanMeasured: (measured: number) => string };
   week: {
     minutesTitle: (date: string, minutes: number) => string;
     skipTitle: (date: string) => string;
@@ -108,6 +108,13 @@ export type CardCopy = {
     noEvent: string;
     /** 그날 이미 있는 내 일정 — 누르기 전에 겹치는지 보이게 */
     clashRow: (events: string) => string;
+    /** 매주 되풀이하는 일정 — 날을 모두 보인다 */
+    seriesAdd: (date: string, kind: string, n: number) => string;
+    seriesDelete: (date: string, kind: string, n: number) => string;
+    seriesChange: (date: string, kind: string, n: number) => string;
+    datesRow: (dates: string) => string;
+    othersStay: (n: number) => string;
+    seriesText: (title: string, time: string | null, n: number) => string;
   };
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
@@ -161,7 +168,7 @@ const at = (time: string | null) => (time ? ` ${time}` : '');
 const KO: CardCopy = {
   day: (d) => `${monthOf(d)}월 ${dateOf(d)}일(${WEEKDAY_LABELS[weekday(d)]})`,
   cta: { edit: '수정하기', undo: '되돌리기', back: '돌아가기', apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
-  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?', fewerThanMeasured: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다. 더 적은 수로 고칠까요?` },
+  confirm: { deleteSeries: (n) => `일정 ${n}개를 모두 지울까요?`, changeSeries: (n) => `일정 ${n}개를 모두 바꿀까요?`, deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?', fewerThanMeasured: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다. 더 적은 수로 고칠까요?` },
   week: {
     minutesTitle: (d, m) => `${d} 운동을 ${m}분으로`,
     skipTitle: (d) => `${d} 운동 쉬기`,
@@ -240,6 +247,12 @@ const KO: CardCopy = {
     label: '일정',
     noEvent: '없음',
     clashRow: (e) => `그날 이미 있는 일정: ${e}`,
+    seriesAdd: (d, k, n) => `${d}부터 매주 ${k} 일정 ${n}번 더하기`,
+    seriesDelete: (d, k, n) => `${d}부터 ${k} 일정 ${n}번 모두 지우기`,
+    seriesChange: (d, k, n) => `${d}부터 ${k} 일정 ${n}번 모두 바꾸기`,
+    datesRow: (d) => `날짜: ${d}`,
+    othersStay: (n) => `다른 주의 같은 일정 ${n}번은 그대로 둡니다`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''} · ${n}번`,
   },
   throwPlan: { title: (a) => `오늘 등판 답: ${a}`, useLine: '오늘 운동과 투구 계획에 이 답이 반영됩니다' },
   settings: {
@@ -296,7 +309,7 @@ const KO: CardCopy = {
 const EN: CardCopy = {
   day: (d) => `${EN_WEEKDAY[weekday(d)]}, ${EN_MONTH[monthOf(d) - 1]} ${dateOf(d)}`,
   cta: { edit: 'Update', undo: 'Restore', back: 'Go back', apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
-  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?', fewerThanMeasured: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record. Change it to fewer?` },
+  confirm: { deleteSeries: (n) => `Delete all ${n} events?`, changeSeries: (n) => `Change all ${n} events?`, deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?', fewerThanMeasured: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record. Change it to fewer?` },
   week: {
     minutesTitle: (d, m) => `Set workout on ${d} to ${m} min`,
     skipTitle: (d) => `Skip workout on ${d}`,
@@ -378,6 +391,12 @@ const EN: CardCopy = {
     label: 'Event',
     noEvent: 'None',
     clashRow: (e) => `Already on that day: ${e}`,
+    seriesAdd: (d, k, n) => `Add a weekly ${k} from ${d}, ${n} times`,
+    seriesDelete: (d, k, n) => `Delete all ${n} weekly ${k} events from ${d}`,
+    seriesChange: (d, k, n) => `Change all ${n} weekly ${k} events from ${d}`,
+    datesRow: (d) => `Dates: ${d}`,
+    othersStay: (n) => `The same event in ${n} other ${n === 1 ? 'week' : 'weeks'} stays as it is`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''} · ${n} ${n === 1 ? 'event' : 'events'}`,
   },
   throwPlan: { title: (a) => `Outing plan: ${a}`, useLine: 'Today’s workout and pitching plan will use this answer' },
   settings: {
@@ -441,7 +460,7 @@ const EN: CardCopy = {
 const JA: CardCopy = {
   day: (d) => `${monthOf(d)}月${dateOf(d)}日(${JA_WEEKDAY[weekday(d)]})`,
   cta: { edit: '修正する', undo: '元に戻す', back: '戻る', apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
-  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？', fewerThanMeasured: (n) => `この記録につながる球速測定は${n}球です。それより少なく直しますか？` },
+  confirm: { deleteSeries: (n) => `${n}件の予定をすべて削除しますか？`, changeSeries: (n) => `${n}件の予定をすべて変更しますか？`, deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？', fewerThanMeasured: (n) => `この記録につながる球速測定は${n}球です。それより少なく直しますか？` },
   week: {
     minutesTitle: (d, m) => `${d}のトレーニングを${m}分にする`,
     skipTitle: (d) => `${d}のトレーニングを休む`,
@@ -520,6 +539,12 @@ const JA: CardCopy = {
     label: '予定',
     noEvent: 'なし',
     clashRow: (e) => `その日にある予定：${e}`,
+    seriesAdd: (d, k, n) => `${d}から毎週の${k}を${n}回追加`,
+    seriesDelete: (d, k, n) => `${d}からの${k}を${n}回分すべて削除`,
+    seriesChange: (d, k, n) => `${d}からの${k}を${n}回分すべて変更`,
+    datesRow: (d) => `日付：${d}`,
+    othersStay: (n) => `ほかの週の同じ予定${n}件はそのままです`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''}・${n}件`,
   },
   throwPlan: { title: (a) => `登板予定：${a}`, useLine: '今日のトレーニングと投球計画にこの回答が反映されます' },
   settings: {

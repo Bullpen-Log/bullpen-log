@@ -89,7 +89,11 @@ const TodayIn = z.object({
   with: z.string().nullable().describe('swap 일 때 넣을 운동 이름(find_exercises 로 찾은 것)'),
 });
 const NoIn = z.object({});
-const FindIn = z.object({ query: z.string().describe('운동 이름 일부 · 부위(예: 스쿼트, 하체, 어깨)') });
+const FindIn = z.object({
+  query: z.string().describe('운동 이름 일부 · 부위(예: 스쿼트, 하체, 어깨)'),
+  without: z.array(z.string()).nullish().describe('이번에 쓰지 않을 장비 이름(예: 덤벨)'),
+});
+const Compare3dIn = z.object({ sameSetup: z.boolean().describe('사용자가 이번 말에서 두 번 다 같은 자리 · 배율 · 세기로 찍었다고 했나') });
 const InfoIn = z.object({ kind: z.enum(['운동', '드릴']), name: z.string().describe('운동 · 드릴 이름(일부여도 됨)') });
 const KnowIn = z.object({ topic: z.string().describe('찾을 주제(지시문의 지식 노트 주제 이름 그대로, 또는 사용자 물음의 핵심 낱말)') });
 
@@ -102,6 +106,8 @@ const CalendarIn = z.object({
   title: z.string().nullable().describe('add 의 이름 · change 의 새 이름(짧게, 예: 연습경기 등판), 아니면 null'),
   time: z.string().nullable().describe('HH:MM(24시) — add 의 시각 · change 의 새 시각, 모르면 null'),
   newDate: ymd.nullable().describe('change 일 때 옮길 날, 아니면 null'),
+  repeat: z.number().int().nullish().describe('add 를 매주 되풀이할 횟수(첫 날 포함 2~12), 한 번이면 null'),
+  scope: z.enum(['one', 'following']).nullish().describe('매주 있는 일정을 바꾸거나 지울 때 — one 그날 것만 · following 그날부터 모두. 사용자가 말하지 않았으면 null'),
 });
 const ThrowPlanIn = z.object({ answer: z.enum(THROW_PLANS).describe('오늘 등판 답') });
 const SettingsIn = z.object({
@@ -195,6 +201,8 @@ export const READ_DEFS = [
     description: '투구 합계를 기간으로 센다(구 수 · 기록 수 · 던진 날 수 · 읽은 범위). 합계 · 기간 비교를 물으면 줄을 직접 더하지 말고 이것을 쓴다.',
     input: TotalsIn,
   },
+  { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. '남은 운동' · '지금 어디까지 했어' · '남은 것만 바꿔줘'에 쓴다.", input: NoIn },
+  { name: 'compare_3d', description: '가장 최근 3D 동작 분석을 바로 앞 분석과 견준다. 계산이 달라 견줄 수 없으면 앱이 그 까닭을 돌려준다 — 직접 견주지 않는다.', input: Compare3dIn },
   { name: 'explain_app_rule', description: "앱이 쓰는 기준 숫자의 출처 — '왜 이 숫자야?' · '이 한도는 어디서 나왔어?'에 쓴다. 앱 규칙인지 연구 근거인지 가려 돌려준다.", input: RuleIn },
   { name: 'list_abilities', description: "이 사람이 지금 이 앱 판에서 코치에게 시킬 수 있는 일 목록. '너 뭐 할 수 있어?' · '이것도 돼?'에 쓴다.", input: NoIn },
 ] as const satisfies readonly Def[];
@@ -458,6 +466,7 @@ export async function proposeToday(w: TodayWork | undefined, input: Record<strin
 
 /** 순수 확인 — change_today 는 오늘 판 · 후보가 필요해 서버(lib/coach/tools.ts proposeToday)가 한다 */
 /** 서버가 DB 를 보고 확인하는 도구 — lib/coach/assist.ts ASSIST_PROPOSERS */
+export const REPEAT_MAX = 12;
 export const SERVER_TOOLS = ['open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'change_today', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day'] as const;
 const PROPOSERS: Record<Exclude<(typeof WRITE_DEFS)[number]['name'], (typeof SERVER_TOOLS)[number]>, (ctx: ProposeCtx, input: Record<string, unknown>) => Proposed> = {
   change_week: proposeWeek,
@@ -509,8 +518,8 @@ type CalRow = { id: string; date: string; title: string; time: string | null; re
  * 달력 카드 — rows 는 그날(change · delete 의 date) 내 일정. 카드 제목에는 원래 일정 이름을 안 넣는다(이름은 AI 에게 안 보낸다 —
  * 도구 결과가 카드 제목을 돌려준다). 이름은 사용자만 보는 줄에. 일정 이름 · 시각은 자료 그대로, 종류 · 날짜만 그 언어로.
  */
-export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[], locale?: CoachLocale, others: readonly CalRow[] = []): Proposed {
-  const i = input as { kind: 'add' | 'change' | 'delete'; date: string; eventKind: (typeof CALENDAR_KINDS)[number]; title: string | null; time: string | null; newDate: string | null };
+export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[], locale?: CoachLocale, others: readonly CalRow[] = [], series: readonly CalRow[] = []): Proposed {
+  const i = input as { kind: 'add' | 'change' | 'delete'; date: string; eventKind: (typeof CALENDAR_KINDS)[number]; title: string | null; time: string | null; newDate: string | null; repeat?: number | null; scope?: 'one' | 'following' | null };
   if (!inCalRange(i.date, today) || (i.newDate && !inCalRange(i.newDate, today))) return { refuse: `오늘부터 ${CAL_AHEAD}일 안의 날만 돼요.` };
   const L = cardCopyOf(locale);
   const kind = L.labels.calendarKind[i.eventKind];
@@ -527,6 +536,20 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
     if (calendarKindOf(title) !== i.eventKind)
       return { refuse: i.eventKind === '경기' ? "경기 · 등판 일정은 이름에 '경기' 또는 '등판'을 넣어 주세요." : `이름이 ${i.eventKind} 일정으로 안 읽혀요. 이름을 바꿔 주세요.` };
     if (scrubNames(title) !== title) return { refuse: '다른 기관 이름은 일정에 넣지 않아요.' };
+    if (i.repeat != null && i.repeat !== 1) {
+      if (i.repeat < 2 || i.repeat > REPEAT_MAX) return { refuse: `매주 되풀이는 한 번에 2~${REPEAT_MAX}번까지 넣을 수 있어요.` };
+      const dates = Array.from({ length: i.repeat }, (_, k) => shiftDay(i.date, k * 7));
+      if (!inCalRange(dates.at(-1)!, today)) return { refuse: `오늘부터 ${CAL_AHEAD}일 안의 날만 돼요.` };
+      return {
+        card: {
+          tool: 'calendar',
+          title: L.calendar.seriesAdd(L.day(i.date), kind, dates.length),
+          lines: [L.calendar.nameRow(title, i.time), L.calendar.datesRow(dates.map(L.day).join(' · ')), ...(others.length ? [L.calendar.clashRow(others.slice(0, 3).map((r) => L.calendar.eventRow(L.day(r.date), r.title, r.time)).join(' · '))] : []), ...(i.eventKind === '경기' ? [L.calendar.outingLine] : [])],
+          cta: L.cta.add,
+          args: { kind: 'add_series', dates, title, time: i.time },
+        },
+      };
+    }
     return {
       card: {
         tool: 'calendar',
@@ -541,12 +564,45 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
   if (!same.length) return { refuse: '그날 그 종류의 내 일정을 못 찾았어요(팀 · 레슨 일정은 바꿀 수 없어요).' };
   if (same.length > 1) return { refuse: '그날 같은 종류 일정이 둘 이상이에요. 달력에서 직접 골라 주세요(open_screen calendar).' };
   const row = same[0];
+  /* 매주 있는 일정 — 이름 · 시각 · 요일이 같은 앞날의 것. 범위를 말하지 않았으면 하나인지 모두인지 먼저 묻는다(짐작하지 않는다) */
+  const alike = series.filter((r) => r.id !== row.id && r.title === row.title && r.time === row.time && (Date.parse(r.date) - Date.parse(row.date)) % (7 * 86_400_000) === 0 && r.date >= today);
+  const rest = alike.filter((r) => r.date > row.date).sort((a, b) => a.date.localeCompare(b.date));
+  if (alike.length && !i.scope) return { refuse: `같은 일정이 다른 주에도 ${alike.length}번 있다. 이번 것만인지 앞으로 모두인지 한 번만 묻고, 답을 들은 뒤 scope 를 넣어 다시 만든다.` };
+  const stay = alike.length ? [L.calendar.othersStay(alike.length)] : [];
+  if (i.scope === 'following' && rest.length) {
+    const all = [row, ...rest];
+    if (all.length > REPEAT_MAX * 2) return { refuse: `한 번에 ${REPEAT_MAX * 2}번까지만 바꿀 수 있어요. 달력에서 직접 골라 주세요(open_screen calendar).` };
+    const items = all.map((r) => ({ id: r.id, revision: r.revision }));
+    const dates = L.calendar.datesRow(all.map((r) => L.day(r.date)).join(' · '));
+    if (i.kind === 'delete')
+      return { card: { tool: 'calendar', title: L.calendar.seriesDelete(L.day(row.date), kind, all.length), lines: [L.calendar.nameRow(row.title, row.time), dates], cta: L.cta.delete, confirm: L.confirm.deleteSeries(all.length), args: { kind: 'delete_series', items } } };
+    const by = Math.round((Date.parse(i.newDate ?? row.date) - Date.parse(row.date)) / 86_400_000);
+    const to = { title: (i.title ?? row.title).trim(), time: i.time ?? row.time };
+    if (!by && to.title === row.title && to.time === row.time) return { refuse: '바뀌는 게 없어요.' };
+    const moved = all.map((r) => shiftDay(r.date, by));
+    for (const date of moved) {
+      const clean = cleanEvent({ date, ...to }, today);
+      if (!clean.ok) return { refuse: clean.error };
+      if (!inCalRange(date, today)) return { refuse: `오늘부터 ${CAL_AHEAD}일 안의 날만 돼요.` };
+    }
+    if (scrubNames(to.title) !== to.title) return { refuse: '다른 기관 이름은 일정에 넣지 않아요.' };
+    return {
+      card: {
+        tool: 'calendar',
+        title: L.calendar.seriesChange(L.day(row.date), kind, all.length),
+        lines: [L.calendar.changeRow(L.calendar.eventRow(L.day(row.date), row.title, row.time), L.calendar.eventRow(L.day(moved[0]), to.title, to.time)), L.calendar.datesRow(moved.map(L.day).join(' · '))],
+        cta: L.cta.change,
+        confirm: L.confirm.changeSeries(all.length),
+        args: { kind: 'change_series', items: items.map((x, k) => ({ ...x, date: moved[k] })), ...to },
+      },
+    };
+  }
   if (i.kind === 'delete')
     return {
       card: {
         tool: 'calendar',
         title: L.calendar.deleteTitle(L.day(i.date), kind),
-        lines: [L.calendar.nameRow(row.title, row.time)],
+        lines: [L.calendar.nameRow(row.title, row.time), ...stay],
         cta: L.cta.delete,
         confirm: L.confirm.deleteEvent,
         args: { kind: 'delete', id: row.id, ...(row.revision ? { revision: row.revision } : {}) },
@@ -563,7 +619,7 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
     card: {
       tool: 'calendar',
       title: L.calendar.changeTitle(L.day(i.date), kind),
-      lines: [L.calendar.changeRow(was, now), ...clash(row.id), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
+      lines: [L.calendar.changeRow(was, now), ...stay, ...clash(row.id), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
       cta: L.cta.change,
       args: { kind: 'change', id: row.id, date: next.date, title: next.title, time: next.time, ...(row.revision ? { revision: row.revision } : {}) },
     },
@@ -632,6 +688,8 @@ export type AssistData = {
   /** calendar 바꾸기 · 지우기: 그날 내 일정 */
   rows?: readonly CalRow[];
   /** calendar 더하기 · 바꾸기: 들어갈 날에 이미 있는 내 일정 */
+  /** 바꾸기 · 지우기: 앞날의 내 일정(매주 같은 것을 찾는다) */
+  series?: readonly CalRow[];
   others?: readonly CalRow[];
   /** throw_plan · armcare_today: 오늘 체크인이 있나 */
   checkedIn?: boolean;
@@ -646,7 +704,7 @@ export type AssistData = {
 export function assistCard(tool: string, input: Record<string, unknown>, today: string, d: AssistData, locale?: CoachLocale): Proposed {
   switch (tool) {
     case 'calendar':
-      return calendarCard(input, today, d.rows ?? [], locale, d.others ?? []);
+      return calendarCard(input, today, d.rows ?? [], locale, d.others ?? [], d.series ?? []);
     case 'throw_plan':
       return throwPlanCard(input.answer, d.checkedIn === true, locale);
     case 'training_settings':

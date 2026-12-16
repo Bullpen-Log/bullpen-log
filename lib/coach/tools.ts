@@ -25,6 +25,8 @@ import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
 import { RECORD_READERS, RECORD_WRITES, proposeRecord, type LastChange, type RecordSession, type TurnRefs } from '@/lib/coach/record-tools';
 import { OPEN_TOOLS } from '@/lib/coach/tool-defs';
+import { teamEventsOf } from '@/lib/coach/team-events';
+import { excludedEquipment } from '@/lib/coach/equipment-said';
 
 /**
  * 코치 도구 실행(개인 비서 1단계) — 읽기는 DB 에서 앱이 정한 값만 글로(메모 글 · 영상 · 이름은 안 넣는다), 바꾸기는 카드만 모은다.
@@ -148,15 +150,11 @@ const READERS: Record<string, Reader> = {
     const range = { gte: dbDate(from), lte: dbDate(to) };
     const [own, team] = await Promise.all([
       prisma.calendarEvent.findMany({ where: { userId: s.user.id, date: range }, orderBy: { date: 'asc' }, select: { date: true, time: true, title: true } }),
-      prisma.orgEvent.findMany({
-        where: { date: range, status: { not: 'cancelled' }, org: { members: { some: { userId: s.user.id, status: 'ACTIVE' } } } },
-        orderBy: { date: 'asc' },
-        select: { date: true, time: true, kind: true },
-      }),
+teamEventsOf(prisma, s.user.id, from, to),
     ]);
     const rows = [
       ...own.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: calendarKindOf(e.title), from: '내 달력' })),
-      ...team.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: EVENT_LABEL[e.kind] ?? '기타', from: '팀 · 레슨' })),
+      ...team.map((e) => ({ d: e.date, t: e.time, k: EVENT_LABEL[e.kind] ?? '기타', from: '팀 · 레슨' })),
     ].sort((a, b) => (a.d === b.d ? (a.t ?? '').localeCompare(b.t ?? '') : a.d < b.d ? -1 : 1));
     if (!rows.length) return { text: `${from} ~ ${to}: 일정 없음` };
     return { text: [`일정 ${from} ~ ${to} (날짜 | 시각 | 종류 | 어디):`, ...rows.map((e) => `- ${e.d} | ${e.t ?? '시각 없음'} | ${e.k} | ${e.from}`)].join('\n') };
@@ -254,7 +252,9 @@ const READERS: Record<string, Reader> = {
     if (!s.todayWork) return { text: '지금은 운동을 찾을 수 없어요.', error: true };
     const q = norm(String(input.query ?? ''));
     if (!q) return { text: '찾을 말을 주세요.', error: true };
-    const hits = (await s.todayWork.picker()).filter((p) => !p.inPlan && !p.unsafe && (norm(p.title).includes(q) || p.bodyParts.some((b) => norm(b).includes(q)) || norm(p.category).includes(q)));
+    const banned = new Set([...((input.without as string[] | null | undefined) ?? []), ...excludedEquipment(s.said)]);
+    const gear = banned.size ? new Map((await visibleExercises()).map((e) => [e.id, e.equipment])) : null;
+    const hits = (await s.todayWork.picker()).filter((p) => !gear?.get(p.id)?.some((q) => banned.has(q)) && !p.inPlan && !p.unsafe && (norm(p.title).includes(q) || p.bodyParts.some((b) => norm(b).includes(q)) || norm(p.category).includes(q)));
     if (!hits.length) return { text: `'${input.query}'로 오늘 더할 수 있는 운동이 없어요.` };
     return {
       text: [
@@ -346,6 +346,10 @@ export function toolboxOf(s: ToolSession): Toolbox {
       }
       const p = name === 'change_today' ? await proposeTodayRaw(todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw, locale) : propose(name, ctx, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
+      const put = name === 'change_today' ? ((p.card.args as { kind?: string; in?: string; id?: string }).in ?? ((p.card.args as { kind?: string }).kind === 'add' ? (p.card.args as { id?: string }).id : undefined)) : undefined;
+      const banned = put ? excludedEquipment(s.said) : [];
+      const needs = banned.length ? ((await visibleExercises()).find((e) => e.id === put)?.equipment ?? []).filter((q) => banned.includes(q)) : [];
+      if (needs.length) return { text: `카드를 못 만들었어요: 사용자가 이번에 쓰지 않겠다고 한 장비(${needs.join(' · ')})가 필요한 운동이에요. find_exercises 로 그 장비가 없는 운동을 찾아 주세요.`, error: true };
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;
       const added = addCard(s.cards, card, CARDS_MAX);
       if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };

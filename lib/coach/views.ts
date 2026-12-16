@@ -10,11 +10,11 @@ import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coa
 export const VIEW_IDS = [
   'pitch', 'workout_day', 'armcare_day', 'drill_day', 'calendar', 'exercise', 'drill', 'report', 'stats', 'analysis_pitch', 'analysis_training',
   'compare', 'my_videos', 'library_training', 'library_mechanics', 'library_warmup', 'armcare_area', 'training_guides',
-  'coach_settings', 'coach_notify', 'app_settings', 'notifications', 'support', 'profile',
+  'workout_now', 'team_event', 'coach_settings', 'coach_notify', 'app_settings', 'notifications', 'support', 'profile',
 ] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
-export type ViewParams = { date?: string; id?: string };
-type Need = 'none' | 'day' | 'record' | 'named' | 'report';
+export type ViewParams = { date?: string; id?: string; /** 팀 일정만 — 조직 · 그 조직 안 내 회원 번호 */ org?: string; member?: string };
+type Need = 'none' | 'day' | 'record' | 'named' | 'report' | 'running' | 'team';
 type Def = {
   need: Need;
   target: 'record' | 'screen';
@@ -46,6 +46,8 @@ export const VIEWS: Readonly<Record<ViewId, Def>> = {
   library_warmup: { need: 'none', target: 'screen', route: 'library/warmup/index', href: () => '/library/warmup', label: { ko: '워밍업', en: 'Warm-ups', ja: 'ウォームアップ' }, alias: { ko: ['준비 운동'], en: ['warmup'], ja: ['準備運動'] } },
   armcare_area: { need: 'none', target: 'screen', route: 'training-armcare', href: () => '/training-armcare?tab=guide', label: { ko: '부위별 보강', en: 'Arm care by area', ja: '部位別の補強' }, alias: { ko: ['부위별 암케어'], en: ['arm care areas'], ja: ['部位別アームケア'] } },
   training_guides: { need: 'none', target: 'screen', route: 'training/guides', href: () => '/training/guides', label: { ko: '운동 가이드', en: 'Training guides', ja: 'トレーニングガイド' }, alias: { ko: ['가이드 관리'], en: ['guide list'], ja: ['ガイド一覧'] } },
+  workout_now: { need: 'running', target: 'screen', route: 'workout', href: () => '/workout', label: { ko: '하던 운동', en: 'Current workout', ja: '進行中のトレーニング' }, alias: { ko: ['운동 화면', '진행 중인 운동'], en: ['workout in progress'], ja: ['今のトレーニング'] } },
+  team_event: { need: 'team', target: 'screen', route: 'org/my-event', href: (p) => `/org/my-event?org=${enc(p.org ?? '')}&id=${enc(p.id ?? '')}&member=${enc(p.member ?? '')}`, label: { ko: '팀 일정', en: 'Team event', ja: 'チームの予定' }, alias: { ko: ['팀 훈련', '레슨 일정'], en: ['team practice'], ja: ['チーム練習'] } },
   coach_settings: { need: 'none', target: 'screen', route: 'coach-settings', href: () => '/coach-settings', label: { ko: '코치 설정', en: 'Coach settings', ja: 'コーチ設定' }, alias: { ko: ['말투 설정', 'AI 설정'], en: ['AI settings'], ja: ['AI設定'] } },
   coach_notify: { need: 'none', target: 'screen', route: 'coach-notify', href: () => '/coach-notify', label: { ko: '코치 알림 설정', en: 'Coach notifications', ja: 'コーチ通知の設定' }, alias: { ko: ['선제 알림'], en: ['coach alerts'], ja: ['コーチからの通知'] } },
   app_settings: { need: 'none', target: 'screen', route: 'settings', href: () => '/settings', label: { ko: '앱 설정', en: 'App settings', ja: 'アプリ設定' }, alias: { ko: ['설정', '설정 화면'], en: ['settings'], ja: ['設定'] } },
@@ -73,7 +75,8 @@ export function viewHref(view: unknown, params: ViewParams = {}): string | null 
   const okId = typeof params.id === 'string' && ID.test(params.id);
   if (d.need === 'record' && !(okDay && okId)) return null;
   if (d.need === 'day' && !okDay) return null;
-  if ((d.need === 'named' || d.need === 'report') && !okId) return null;
+  if ((d.need === 'named' || d.need === 'report' || d.need === 'team') && !okId) return null;
+  if (d.need === 'team' && ![params.org, params.member].every((x) => typeof x === 'string' && ID.test(x))) return null;
   return d.href(params);
 }
 
@@ -89,6 +92,6 @@ export function readViewOpen(raw: unknown): { kind: 'view'; view: ViewId; params
   if (o.kind === 'back') return { kind: 'back' };
   if (o.kind !== 'view' || !isViewId(o.view)) return null;
   const p = (o.params && typeof o.params === 'object' ? o.params : {}) as Record<string, unknown>;
-  const params: ViewParams = { ...(typeof p.date === 'string' ? { date: p.date } : {}), ...(typeof p.id === 'string' ? { id: p.id } : {}) };
+  const params: ViewParams = { ...(typeof p.date === 'string' ? { date: p.date } : {}), ...(typeof p.id === 'string' ? { id: p.id } : {}), ...(typeof p.org === 'string' ? { org: p.org } : {}), ...(typeof p.member === 'string' ? { member: p.member } : {}) };
   return viewHref(o.view, params) ? { kind: 'view', view: o.view, params } : null;
 }

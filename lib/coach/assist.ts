@@ -1,17 +1,17 @@
 import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
-import { toDateKey } from '@/lib/pitch-stats';
+import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { dbDate } from '@/lib/nutrition/days';
 import { activeProgram } from '@/lib/program/load';
 import { parseProgram } from '@/lib/program/program';
 import { decideAccess } from '@/lib/release-access';
 import { isFeatureLocked, releaseStage } from '@/lib/release-gate';
-import { ASSIST_TOOLS, assistCapOf, assistCard, nextEquipment, parseToolInput, type AssistData, type Proposed } from '@/lib/coach/tool-defs';
+import { ASSIST_TOOLS, REPEAT_MAX, assistCapOf, assistCard, nextEquipment, parseToolInput, type AssistData, type Proposed } from '@/lib/coach/tool-defs';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { CardReceipt } from '@/lib/coach/card';
-import { eventRevision, eventsOn, prepareCalendarCard } from '@/lib/coach/calendar-ops';
+import { eventRevision, eventsFrom, eventsOn, prepareCalendarCard, prepareSeriesCard, type EventRow } from '@/lib/coach/calendar-ops';
 import { prepareThrowPlan } from '@/lib/day-card-ops';
 import { afterTrainingSettings, ownedEquipmentOp, prepareTrainingLevel } from '@/lib/training/settings-ops';
 import { PROGRAM_CHANGED, prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
@@ -48,13 +48,17 @@ const checkedInOn = async (userId: string, day: string) => !!(await prisma.daily
 async function assistData(userId: string, today: string, tool: string, input: Record<string, unknown>): Promise<AssistData> {
   switch (tool) {
     case 'calendar': {
-      const on = async (d: string) => (await eventsOn(prisma, userId, d)).map((r) => ({ id: r.id, date: r.date, title: r.title, time: r.time, revision: eventRevision(r) }));
+      const seen = (r: EventRow) => ({ id: r.id, date: r.date, title: r.title, time: r.time, revision: eventRevision(r) });
+      const on = async (d: string) => (await eventsOn(prisma, userId, d)).map(seen);
       const date = String(input.date);
       const rows = input.kind === 'add' ? [] : await on(date);
       /* 들어갈 날의 다른 일정 — 카드에만 보인다(이름은 모델에 보내지 않는다) */
       const to = typeof input.newDate === 'string' ? input.newDate : date;
+      const repeat = typeof input.repeat === 'number' && input.kind === 'add' ? Math.min(Math.max(input.repeat, 1), REPEAT_MAX) : 1;
+      if (repeat > 1) return { rows, others: (await eventsFrom(prisma, userId, date)).filter((r) => Array.from({ length: repeat }, (_, i) => shiftDateKey(date, i * 7)).includes(r.date)).map(seen) };
+      const series = input.kind === 'add' ? [] : (await eventsFrom(prisma, userId, today)).map(seen);
       const others = input.kind === 'delete' ? [] : input.kind === 'change' && to === date ? rows : await on(to);
-      return { rows, others };
+      return { rows, others, series };
     }
     case 'throw_plan':
     case 'armcare_today':
@@ -127,7 +131,7 @@ async function prepareRun(who: AssistUser, tool: string, a: Record<string, unkno
   const E = cardCopyOf(locale).errors;
   switch (tool) {
     case 'calendar':
-      return prepareCalendarCard(userId, a, today, locale ?? 'ko');
+      return String(a.kind).endsWith('_series') ? prepareSeriesCard(userId, a, today, locale ?? 'ko') : prepareCalendarCard(userId, a, today, locale ?? 'ko');
     case 'throw_plan':
       return prepareThrowPlan(userId, { date: today, plan: str(a.answer) });
     case 'training_settings': {

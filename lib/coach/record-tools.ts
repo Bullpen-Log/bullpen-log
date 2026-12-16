@@ -9,6 +9,11 @@ import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, 
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { undoEventPreview } from '@/lib/coach/calendar-ops';
 import { STATE_CAP, isStateDomain, undoStatePreview } from '@/lib/coach/state-ops';
+import { workoutNow, workoutNowText } from '@/lib/coach/workout-now';
+import { teamEventsOf } from '@/lib/coach/team-events';
+import { compare3dText, sameSetupSaid } from '@/lib/coach/report-compare';
+import { compareLatestReports } from '@/lib/coach/report-compare-load';
+import { EVENT_KINDS } from '@/lib/org/rules';
 import { isRestSession } from '@/lib/session-type';
 import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
 import type { TotalsClaim } from '@/lib/coach/fact-guard';
@@ -19,7 +24,7 @@ import { compareFacts, comparePitch, describePitch, pitches, resolvePitch, revis
 import { abilitiesText } from '@/lib/coach/capabilities';
 import { originText } from '@/lib/coach/rule-origins';
 import { editRequestOf, saidEdit, targetFits } from '@/lib/coach/said-values';
-import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId } from '@/lib/coach/views';
+import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId, type ViewParams } from '@/lib/coach/views';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { loadReportSummaries } from '@/lib/pitch-lab';
 
@@ -43,7 +48,7 @@ export type TurnRefs = {
 };
 export type LastChange = { messageId: string; card: CoachCard & { receipt: CardReceipt } };
 export type RecordSession = {
-  user: { id: string; role: string | null | undefined; pilot?: boolean };
+  user: { id: string; role: string | null | undefined; pilot?: boolean; /** 3D 비교만 — 성장기 · 키(리포트 화면과 같은 값) */ birthDate?: Date | null; heightCm?: number | null };
   today: string;
   said: string;
   /** 바로 앞 코치 말 — '32구로 고칠까요?'에 '응'이라고 했을 때만 본다 */
@@ -60,6 +65,7 @@ type Made = { card: Omit<CoachCard, 'id'> } | { cards: Omit<CoachCard, 'id'>[]; 
 
 const expires = () => new Date(Date.now() + PROPOSAL_MS).toISOString();
 const OLD_APP = '지금 사용자의 앱 판에서는 이 일을 할 수 없다. 열었다 · 고쳤다고 하지 말고, 앱을 업데이트하면 된다고 짧게 말한다.';
+const teamKind = (k: string) => EVENT_KINDS.find((e) => e.key === k)?.label ?? '기타';
 const can = (s: RecordSession, view: ViewId) => decideAccess(s.user, viewCapability(view), { stage: releaseStage() }).allowed;
 const canRecords = (s: RecordSession) => decideAccess(s.user, 'records', { stage: releaseStage() }).allowed;
 
@@ -145,6 +151,19 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
     }
     return { text: lines.join('\n') };
   },
+  async read_today_workout(s) {
+    if (!decideAccess(s.user, 'training', { stage: releaseStage() }).allowed) return { text: '이 사람은 지금 트레이닝을 쓸 수 없어요.', error: true };
+    return { text: workoutNowText(await workoutNow(prisma, s.user.id, s.today)) };
+  },
+  async compare_3d(s, input) {
+    if (!decideAccess(s.user, 'pitch3d', { stage: releaseStage() }).allowed) return { text: '이 사람은 지금 3D 동작 분석을 쓸 수 없어요.', error: true };
+    const r = await compareLatestReports(s.user);
+    /* 동의 범위(최근 1년) — 둘 다 그 안에서 찍은 것을 아는 때만 */
+    const recent = (d: string | null) => !!d && d >= lookbackFloor(s.today) && d <= s.today;
+    if (!r.latest || !recent(r.latest.capturedOn)) return { text: '최근 1년 안에 찍은 3D 동작 분석이 없다. 변화를 말하지 않는다.' };
+    if (r.comparison && !recent(r.previous)) return { text: '앞 분석이 최근 1년 안에 찍은 것이 아니거나 찍은 날을 모른다. 견주지 않는다.' };
+    return { text: compare3dText({ latest: r.latest.capturedOn, previous: r.previous, comparison: r.comparison, confirmed: input.sameSetup === true && sameSetupSaid(s.said) }) };
+  },
   async explain_app_rule(_s, input) {
     return { text: originText(String(input.topic ?? '')) };
   },
@@ -154,7 +173,7 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
 };
 
 /** 기록을 여는 카드 — 사용자가 이번 말로 열어 달라고 했고 하나로 정해졌을 때만 바로 연다(auto) */
-const viewCard = (s: RecordSession, view: ViewId, params: { date?: string; id?: string }, name: string | null, auto: boolean, lines: string[] = []): Omit<CoachCard, 'id'> => {
+const viewCard = (s: RecordSession, view: ViewId, params: ViewParams, name: string | null, auto: boolean, lines: string[] = []): Omit<CoachCard, 'id'> => {
   const L = cardCopyOf(s.locale);
   return { tool: 'open_view', title: L.record.openTitle(viewLabel(view, s.locale), name), lines, cta: L.cta.open, open: { kind: 'view', view, params }, ...(auto ? { auto: true as const } : {}) };
 };
@@ -168,6 +187,14 @@ async function openView(s: RecordSession, input: Record<string, unknown>): Promi
   const auto = intent === 'go';
   const need = VIEWS[view].need;
   if (need === 'none') return { card: viewCard(s, view, {}, null, auto) };
+  if (need === 'running') return (await workoutNow(prisma, s.user.id, s.today)).state === 'running' ? { card: viewCard(s, view, {}, null, auto) } : { refuse: '지금 진행 중인 운동이 없다. 오늘 운동 화면을 여는 것이면 open_screen training 을 쓴다.' };
+  if (need === 'team') {
+    const d = input.which === 'latest' ? s.today : ((input.date as string | null) ?? s.today);
+    const list = (await teamEventsOf(prisma, s.user.id, d, d)).filter((e) => e.player);
+    if (!list.length) return { refuse: '그날 이 사람이 볼 수 있는 팀 · 레슨 일정이 없다. 있는지 짐작하지 않는다.' };
+    if (list.length > 1) return { refuse: `그날 일정이 여럿이다. 어느 것인지 한 번만 묻는다: ${list.map((e) => `${e.time ?? '시각 없음'} ${teamKind(e.kind)}`).join(' · ')}` };
+    return { card: viewCard(s, view, { date: d, id: list[0].id, org: list[0].orgId, member: list[0].memberId }, shortDay(d, s.locale), auto) };
+  }
   if (need === 'record') {
     const r = found(s, await rowsOf(s), input);
     if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
