@@ -3,7 +3,7 @@
  * 실행: node --import ./scripts/native-test-register.mjs scripts/native-coach-v2-r1-selftest.mts
  */
 import { makeLedger } from './coach-v2-ledger.mts';
-const { scenario, check, finish } = makeLedger('coach-v2-r1-selftest', 'pure');
+const { scenario, check, finish } = makeLedger('native-coach-v2-r1-selftest', 'pure');
 type Lo = 'ko' | 'en' | 'ja';
 const R = await import('@/lib/coach/pitch-ref');
 const I = await import('@/lib/coach/intent');

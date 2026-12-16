@@ -507,11 +507,16 @@ type CalRow = { id: string; date: string; title: string; time: string | null; re
  * 달력 카드 — rows 는 그날(change · delete 의 date) 내 일정. 카드 제목에는 원래 일정 이름을 안 넣는다(이름은 AI 에게 안 보낸다 —
  * 도구 결과가 카드 제목을 돌려준다). 이름은 사용자만 보는 줄에. 일정 이름 · 시각은 자료 그대로, 종류 · 날짜만 그 언어로.
  */
-export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[], locale?: CoachLocale): Proposed {
+export function calendarCard(input: Record<string, unknown>, today: string, rows: readonly CalRow[], locale?: CoachLocale, others: readonly CalRow[] = []): Proposed {
   const i = input as { kind: 'add' | 'change' | 'delete'; date: string; eventKind: (typeof CALENDAR_KINDS)[number]; title: string | null; time: string | null; newDate: string | null };
   if (!inCalRange(i.date, today) || (i.newDate && !inCalRange(i.newDate, today))) return { refuse: `오늘부터 ${CAL_AHEAD}일 안의 날만 돼요.` };
   const L = cardCopyOf(locale);
   const kind = L.labels.calendarKind[i.eventKind];
+  /* 옮기는 일정 자신은 빼고, 셋까지만 · 이른 시각부터(하루 종일이 먼저) */
+  const clash = (mine?: string) => {
+    const names = others.filter((r) => r.id !== mine).sort((x, y) => (x.time ?? '').localeCompare(y.time ?? '')).slice(0, 3).map((r) => `${r.time ? `${r.time} ` : ''}${r.title}`);
+    return names.length ? [L.calendar.clashRow(names.join(' · '))] : [];
+  };
   if (i.kind === 'add') {
     /* 이름이 없으면 앱이 붙인다 — 카드에 보이는 이름이 곧 달력에 남는 이름. 경기는 등판으로 읽히는 낱말이 한국어뿐이라 어느 언어든 '경기' */
     const title = (i.title ?? (i.eventKind === '경기' ? '경기' : L.labels.calendarDefaultName[i.eventKind])).trim();
@@ -524,7 +529,7 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
       card: {
         tool: 'calendar',
         title: L.calendar.addTitle(L.day(i.date), kind),
-        lines: [L.calendar.nameRow(title, i.time), ...(i.eventKind === '경기' ? [L.calendar.outingLine] : [])],
+        lines: [L.calendar.nameRow(title, i.time), ...clash(), ...(i.eventKind === '경기' ? [L.calendar.outingLine] : [])],
         cta: L.cta.add,
         args: { kind: 'add', date: i.date, title, time: i.time },
       },
@@ -556,7 +561,7 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
     card: {
       tool: 'calendar',
       title: L.calendar.changeTitle(L.day(i.date), kind),
-      lines: [L.calendar.changeRow(was, now), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
+      lines: [L.calendar.changeRow(was, now), ...clash(row.id), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
       cta: L.cta.change,
       args: { kind: 'change', id: row.id, date: next.date, title: next.title, time: next.time, ...(row.revision ? { revision: row.revision } : {}) },
     },
@@ -623,6 +628,8 @@ export function programCard(kind: 'skip' | 'stop', p: { id?: string; name: strin
 export type AssistData = {
   /** calendar 바꾸기 · 지우기: 그날 내 일정 */
   rows?: readonly CalRow[];
+  /** calendar 더하기 · 바꾸기: 들어갈 날에 이미 있는 내 일정 */
+  others?: readonly CalRow[];
   /** throw_plan · armcare_today: 오늘 체크인이 있나 */
   checkedIn?: boolean;
   /** training_settings: 지금 웨이트 경력 · 가진 장비 */
@@ -636,7 +643,7 @@ export type AssistData = {
 export function assistCard(tool: string, input: Record<string, unknown>, today: string, d: AssistData, locale?: CoachLocale): Proposed {
   switch (tool) {
     case 'calendar':
-      return calendarCard(input, today, d.rows ?? [], locale);
+      return calendarCard(input, today, d.rows ?? [], locale, d.others ?? []);
     case 'throw_plan':
       return throwPlanCard(input.answer, d.checkedIn === true, locale);
     case 'training_settings':

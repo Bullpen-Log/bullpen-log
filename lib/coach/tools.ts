@@ -199,13 +199,16 @@ const READERS: Record<string, Reader> = {
     /* 최근 1년 안 · 날짜를 아는 분석만(동의 글 ④) */
     const all = await loadReportSummaries(s.user.id);
     const list = recentReports(all, s.today).slice(0, 10);
-    if (!list.length) return { text: all.length ? '최근 1년 안에 한 3D 동작 분석이 없어요.' : '3D 동작 분석을 한 적이 없어요.' };
+    /* 지금 기준으로 판정한 것만 읽는다(lib/pitch-3d/v2/report.ts jobReportSummary) — 예전 기준의 분석이 있을 수 있어 '한 적이 없다'고 하지 않는다 */
+    const other = '예전 판정 기준으로 한 분석이나 아직 끝나지 않은 분석은 여기에 없다. 한 적이 없다고 단정하지 않고, 기준이 다른 결과끼리 견주지 않는다.';
+    if (!list.length) return { text: `${all.length ? '최근 1년 안에 지금 기준으로 판정한 3D 동작 분석이 없다.' : '지금 기준으로 판정한 3D 동작 분석이 없다.'} ${other}` };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
       !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(찍은 날 | 판정):`,
         ...list.map((a) => `- ${a.capturedOn ?? '모름'} | ${verdict(a)}`),
+        other,
       ].join('\n'),
     };
   },

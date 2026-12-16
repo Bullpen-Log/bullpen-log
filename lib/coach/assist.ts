@@ -47,8 +47,15 @@ const checkedInOn = async (userId: string, day: string) => !!(await prisma.daily
 /** 도구마다 카드 확인에 필요한 것만 DB 에서 읽는다(카드 글 · 확인은 lib/coach/tool-defs.ts assistCard) */
 async function assistData(userId: string, today: string, tool: string, input: Record<string, unknown>): Promise<AssistData> {
   switch (tool) {
-    case 'calendar':
-      return { rows: input.kind === 'add' ? [] : (await eventsOn(prisma, userId, String(input.date))).map((r) => ({ id: r.id, date: r.date, title: r.title, time: r.time, revision: eventRevision(r) })) };
+    case 'calendar': {
+      const on = async (d: string) => (await eventsOn(prisma, userId, d)).map((r) => ({ id: r.id, date: r.date, title: r.title, time: r.time, revision: eventRevision(r) }));
+      const date = String(input.date);
+      const rows = input.kind === 'add' ? [] : await on(date);
+      /* 들어갈 날의 다른 일정 — 카드에만 보인다(이름은 모델에 보내지 않는다) */
+      const to = typeof input.newDate === 'string' ? input.newDate : date;
+      const others = input.kind === 'delete' ? [] : input.kind === 'change' && to === date ? rows : await on(to);
+      return { rows, others };
+    }
     case 'throw_plan':
     case 'armcare_today':
       return { checkedIn: await checkedInOn(userId, today) };

@@ -105,6 +105,8 @@ export type CardCopy = {
     undoneLine: string;
     label: string;
     noEvent: string;
+    /** 그날 이미 있는 내 일정 — 누르기 전에 겹치는지 보이게 */
+    clashRow: (events: string) => string;
   };
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
@@ -220,6 +222,7 @@ const KO: CardCopy = {
     undoneLine: '일정을 되돌렸습니다.',
     label: '일정',
     noEvent: '없음',
+    clashRow: (e) => `그날 이미 있는 일정: ${e}`,
   },
   throwPlan: { title: (a) => `오늘 등판 답: ${a}`, useLine: '오늘 운동과 투구 계획에 이 답이 반영됩니다' },
   settings: {
@@ -343,6 +346,7 @@ const EN: CardCopy = {
     undoneLine: 'The event is back as it was.',
     label: 'Event',
     noEvent: 'None',
+    clashRow: (e) => `Already on that day: ${e}`,
   },
   throwPlan: { title: (a) => `Outing plan: ${a}`, useLine: 'Today’s workout and pitching plan will use this answer' },
   settings: {
@@ -470,6 +474,7 @@ const JA: CardCopy = {
     undoneLine: '予定を元に戻しました。',
     label: '予定',
     noEvent: 'なし',
+    clashRow: (e) => `その日にある予定：${e}`,
   },
   throwPlan: { title: (a) => `登板予定：${a}`, useLine: '今日のトレーニングと投球計画にこの回答が反映されます' },
   settings: {
