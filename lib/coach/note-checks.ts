@@ -5,7 +5,7 @@ import type { NoteSourceId } from '@/lib/coach/notes';
  * 노트 본문은 사람이 검토한 글이라 고치지 않는다. 원문과 다르거나 한쪽만 적힌 곳은 여기 적어 노트 밑에 붙이고, 본문과 부딪히면 이 글이 이긴다.
  * 모두 더 조심하는 쪽 · 덜 단정하는 쪽으로만 고친다. 출처 이름은 AI 에 보내지 않는다(sources 는 내부 추적용).
  */
-export type NoteCheck = { note: string; checkedOn: string; say: string; sources: readonly NoteSourceId[] };
+export type NoteCheck = { note: string; checkedOn: string; say: string; sources: readonly NoteSourceId[]; /** 노트 출처 표에 없는 공개 안내를 읽었을 때 — 무엇을 열었나(내부 추적용, AI 에 보내지 않는다) */ read?: string };
 const ON = '2026-12-16';
 export const NOTE_CHECKS: readonly NoteCheck[] = [
   {
@@ -17,7 +17,8 @@ export const NOTE_CHECKS: readonly NoteCheck[] = [
     say: '시즌 중 무게는 평소의 85~90%가 원문의 숫자예요. 100%까지라는 근거는 찾지 못했어요.',
   },
   {
-    note: 'P10', checkedOn: ON, sources: ['DL48'],
+    /* 근거는 공식 나이별 투구 안내(2026-12-16 열어 봄). 노트가 적은 출처 DL48 은 빈 쪽이라 읽지 못해 근거로 적지 않는다 */
+    note: 'P10', checkedOn: ON, sources: [], read: 'public age-based pitching guidance page, opened 2026-12-16',
     say: '성장기 선수가 머리 위로 던지는 것을 쉬는 기간은 한 해에 적어도 2~3달이고, 4달이면 더 좋아요. 두 달은 가장 짧은 쪽이에요.',
   },
   {

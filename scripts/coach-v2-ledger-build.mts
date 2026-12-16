@@ -58,7 +58,6 @@ writeFileSync(
     '',
     `Suites (exit code): ${SUITES.map((s) => `${s} ${exit[s]}`).join(' · ')}`,
     ...(seeds.length ? ['', `Seed cases: ${seeds.length - missing.length} of ${seeds.length} ran under their own id.`, '', ...missing.map((m) => `- Not run under its own id: ${m[0]} (${m.slice(1, -2).join(', ')})`)] : []),
-    '',
-  ].join('\n')
+  ].join('\n').trimEnd() + '\n'
 );
 console.log(`${rows.length} cases, ${rows.filter((r) => r.status === 'FAIL').length} failed, seeds missing ${missing.map((m) => m[0]).join(' ') || 'none'}`);
