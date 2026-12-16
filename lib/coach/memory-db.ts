@@ -24,8 +24,13 @@ async function memoryTables(db: Db): Promise<boolean> {
 }
 export const memoryReady = async (db: Db): Promise<boolean> => process.env.COACH_MEMORY === 'on' && (await memoryTables(db));
 const grantNow = async (db: Db, userId: string) => coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
+/**
+ * 기록 한 줄 — 때는 이 사람의 앞 기록보다 늘 뒤다. 같은 천분의 1초에 겹치거나 서버 시계가 뒤로 가도 마지막에 한 일(끔)이 마지막 줄로 남는다(GPT 재검
+ * PRIV-MEM-CLOCK). 쓰는 쪽은 모두 이 사람의 잠금 안이라 두 줄이 같은 앞 기록을 보지 않는다.
+ */
 const note = (db: Db, userId: string, op: MemoryOp, memoryId: string | null, grantId: string | null) =>
-  db.$executeRaw`INSERT INTO "CoachMemoryEvent" ("id", "userId", "memoryId", "op", "grantId", "at") VALUES (${randomUUID()}, ${userId}, ${memoryId}, ${op}, ${grantId}, clock_timestamp())`;
+  db.$executeRaw`INSERT INTO "CoachMemoryEvent" ("id", "userId", "memoryId", "op", "grantId", "at")
+    VALUES (${randomUUID()}, ${userId}, ${memoryId}, ${op}, ${grantId}, GREATEST(clock_timestamp() AT TIME ZONE 'UTC', (SELECT MAX("at") + interval '1 millisecond' FROM "CoachMemoryEvent" WHERE "userId" = ${userId})))`;
 
 /** 켜져 있나 — 마지막 켬 · 끔. 켤 때의 동의가 지금 동의일 때만 */
 export async function memoryOn(db: Db, userId: string, grant?: string | null): Promise<string | null> {
@@ -68,7 +73,7 @@ export async function editMemory(db: Db, userId: string, i: { id: string; revisi
   const c = checkMemory(i.text);
   if (!c.ok) return c;
   if ((await memoriesOf(db, userId)).some((m) => m.text === c.text && m.id !== i.id)) return { ok: false, why: 'same' };
-  const n = await db.$executeRaw`UPDATE "CoachMemory" SET "text" = ${c.text}, "revision" = "revision" + 1, "confirmedAt" = clock_timestamp(), "said" = 'settings' WHERE "id" = ${i.id} AND "userId" = ${userId} AND "revision" = ${i.revision} AND "grantId" = ${grant}`;
+  const n = await db.$executeRaw`UPDATE "CoachMemory" SET "text" = ${c.text}, "revision" = "revision" + 1, "confirmedAt" = clock_timestamp() AT TIME ZONE 'UTC', "said" = 'settings' WHERE "id" = ${i.id} AND "userId" = ${userId} AND "revision" = ${i.revision} AND "grantId" = ${grant}`;
   if (!n) return { ok: false, why: 'gone' };
   await note(db, userId, 'edit', i.id, grant);
   return { ok: true };

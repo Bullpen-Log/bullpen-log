@@ -365,6 +365,23 @@ await S('TRAIN', 'ko', 'the week was edited by hand after the card', '일요일 
   const r = (await H.tap(idOf(t.r), t.cards[0].id)) as { ok?: true };
   return { ok: !r.ok && (await all(u)) === was, actual: r };
 });
+await S('TRAIN', 'ko', 'the program card was tapped twice at once', '건너뛰기 두 번 탭', 'one session is skipped, not two', async () => {
+  const u = await H.seedAthlete();
+  await prog(u);
+  const t = await ask('이번 세션 건너뛰어 줘', [tool('program_day', { kind: 'skip' })]);
+  await Promise.all([H.tap(idOf(t.r), t.cards[0].id), H.tap(idOf(t.r), t.cards[0].id)]);
+  const p = await raw.userTrainingProgram.findFirstOrThrow({ where: { userId: u } });
+  return { ok: p.nextDay === 4 && p.skippedDays === 1, actual: [p.nextDay, p.skippedDays] };
+}, 1);
+await S('TRAIN', 'ko', 'equipment card, then the athlete edits equipment in settings', '장비 더하기 탭', 'the newer list is not overwritten by the older one', async () => {
+  const u = await H.seedAthlete();
+  await raw.user.update({ where: { id: u }, data: { ownedEquipment: ['맨몸'] } });
+  const t = await ask('바벨 장비에 넣어 줘', [settings('add_equipment', '바벨')]);
+  await raw.user.update({ where: { id: u }, data: { ownedEquipment: ['맨몸', '밴드'] } });
+  await H.tap(idOf(t.r), t.cards[0].id);
+  const own = (await raw.user.findUniqueOrThrow({ where: { id: u } })).ownedEquipment;
+  return { ok: own.includes('맨몸') && own.includes('밴드'), actual: own };
+});
 for (const [l, title, want] of [['en', 'Skip this program session', /Strength Build-Up/], ['ja', '今回のセッションをスキップして', /ビルドアップ/]] as const)
   await offered('TRAIN', l, 'the 5/3/1-based program, session 3', title, tool('program_day', { kind: 'skip' }), (c) => want.test(c.title) && !/[가-힣]/.test(c.title + c.lines.join()), 'the program name is in the app language, and only the session number moves', prog, async (u) => { const p = await raw.userTrainingProgram.findFirstOrThrow({ where: { userId: u } }); return p.nextDay === 4 && p.skippedDays === 1 && /active/i.test(p.status); });
 await S('TRAIN', 'ko', 'under sixteen', '오늘 세트 늘려 줘', 'volume is not raised for a growing athlete, even at condition 9', async () => {
