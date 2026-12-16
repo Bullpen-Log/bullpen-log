@@ -30,6 +30,9 @@ export type TurnRefs = {
   evidence: Evidence[];
   compare: PitchCompare | null;
   totals?: TotalsClaim | null;
+  /** 이 답이 연 기록 하나 · 고치기 카드에 있는 공 수 — 답의 숫자를 이것과 맞춘다 */
+  opened?: PitchRow | null;
+  edits?: number[] | null;
   /** 앞 답이 보여 준 목록(읽기만) — 이번 말의 차례는 여기서만 센다. 모델이 방금 받은 목록에서 대신 고르지 못한다 */
   shown?: readonly ShownChoice[];
   /** 이번 답이 보여 줄 목록 — 마디와 같이 저장된다 */
@@ -159,6 +162,7 @@ async function openView(s: RecordSession, input: Record<string, unknown>): Promi
       return { cards: list.map((x) => viewCard(s, view, { date: x.date, id: x.id }, L.record.savedRow(describePitch(x, s.locale), savedAtText(x)), false)), text: `${manyText(s, list)}\n고르기 카드 ${list.length}개를 만들었다. 아직 열리지 않았다. 어느 것인지 한 번만 묻는다.` };
     }
     s.turn.focus = refOf(r.row);
+    if (view === 'pitch') s.turn.opened = r.row;
     /* 여는 카드가 곧 그 기록이라 근거를 따로 붙이지 않는다(같은 것이 두 번 보였다) */
     return { card: viewCard(s, view, { date: r.row.date, id: r.row.id }, describePitch(r.row, s.locale), auto) };
   }
@@ -225,6 +229,7 @@ async function editLog(s: RecordSession, input: Record<string, unknown>): Promis
   const measured = patch.count != null ? await measuredOf(prisma, s.user.id, row.id) : 0;
   const fewer = patch.count != null && measured > patch.count;
   s.turn.focus = refOf(row);
+  s.turn.edits = [row.count, ...(patch.count != null ? [patch.count] : []), measured];
   return {
     card: {
       tool: 'edit_pitch_log',
@@ -264,6 +269,7 @@ async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt
     ...(b.intensity != null || 'effortPct' in b ? [{ label: L.record.effortLabel, from: e(row.effortPct), to: e(b.effortPct ?? (b.intensity != null ? b.intensity * 10 : null)) }] : []),
   ];
   s.turn.focus = refOf(row);
+  s.turn.edits = [row.count, ...(b.pitchCount != null ? [b.pitchCount] : [])];
   return { ...base, title: L.record.undoTitle(`${shortDay(row.date, s.locale)} ${typeName(b.sessionType ?? row.type, s.locale)}`), lines: [L.record.keepLine], changes };
 }
 

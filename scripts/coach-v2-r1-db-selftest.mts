@@ -111,7 +111,8 @@ await scenario({ id: 'REC-419', family: 'REC', fixture: 'thread focus is a bullp
     queue({ kind: 'status', code: 400 } as never);
     await sendTo(a.main, '아까 수정은 보류해');
     const t = await apply(p.m, p.c);
-    return { ok: t.code === 'stale' && (await countOf(a.p1.id)) === 30, actual: t };
+    const st = await inLang('ko', () => A.coachCardStatus(p.m, p.c));
+    return { ok: t.code === 'stale' && st.state === 'cancelled' && (await countOf(a.p1.id)) === 30, actual: { t, st } };
   });
   p = await propose(a);
   await scenario({ id: 'REC-422', family: 'REC', fixture: 'more than 60 coach turns after the proposal, within 30 minutes', locale: 'ko', trigger: '취소할게', expected: 'the old card still ends', writes: 0 }, async () => {
@@ -206,6 +207,23 @@ await scenario({ id: 'REC-419', family: 'REC', fixture: 'thread focus is a bullp
     queue(tool('compare_pitches', { which: 'date', date: day(1), type: '불펜', pick: null, againstDate: null }), say(`${ko(8)}엔 28구, 어제는 30구였어요. 2구 늘었네요. 컨디션은 어땠어요?`));
     const r = await sendTo(b.main, '어제 불펜이랑 그 전 거 비교해줘');
     return { ok: /컨디션은 어땠어/.test(replyOf(r) ?? ''), actual: replyOf(r) };
+  });
+}
+
+/* 6-2 연 기록 · 고치기 카드의 숫자 — 시뮬레이터에서 찾음(45구 기록을 열면서 30구라고 말함) */
+{
+  const a = await seedA();
+  await raw.pitchLog.update({ where: { id: a.p1.id }, data: { pitchCount: 45 } });
+  for (const [id, text, keep] of [['FACT-410', '어제 불펜은 30구였어요.', false], ['FACT-411', '어제 불펜은 45구였어요.', true], ['FACT-412', '어제 불펜 기록이에요.', true]] as const)
+    await scenario({ id, family: 'FACT', fixture: 'the opened record has 45 pitches', locale: 'ko', trigger: `model says: ${text}`, expected: keep ? 'kept' : 'replaced by the record’s own count', writes: 0, forbidden: keep ? '' : 'a count that is not on the opened record' }, async () => {
+      queue(view({}), say(text));
+      const r = await sendTo(a.main, '어제 불펜 열어줘');
+      return { ok: cardsOf(r).length === 1 && (keep ? replyOf(r) === text : /45구/.test(replyOf(r) ?? '') && !/30구/.test(replyOf(r) ?? '')), actual: replyOf(r) };
+    });
+  await scenario({ id: 'FACT-413', family: 'FACT', fixture: 'the preview is 45 to 32', locale: 'ko', trigger: 'model says: 30구를 35구로 고치는 카드예요', expected: 'replaced; the card keeps 45 to 32', writes: 0 }, async () => {
+    queue(edit({ count: 32 }), say('30구를 35구로 고치는 카드예요. 눌러야 바뀌어요.'));
+    const r = await sendTo(a.main, '어제 불펜 32구로 고쳐줘');
+    return { ok: card(r)?.changes?.[0]?.from === '45구' && !/30구|35구/.test(replyOf(r) ?? ''), actual: replyOf(r) };
   });
 }
 

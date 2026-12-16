@@ -261,6 +261,14 @@ const TRIP: [string, string, () => unknown, unknown][] = [
 for (const [id, trigger, run, want] of TRIP)
   await scenario({ id, family: 'NAV', fixture: 'same screen requested twice', locale: 'ko', trigger, expected: String(want), writes: 0, forbidden: 'a stale report settling a newer request' }, () => ({ ok: run() === want, actual: run() ?? 'no function' }));
 
+/* 거둔 제안은 화면에서도 바로 닫힌다 — 답이 왔든 막혔든(서버가 같은 때 끝냈다) */
+const CS = (await import('~/coach/card-state')) as unknown as { retireCards?: <M extends { role: string; cards: { id: string; done?: boolean; end?: string; open?: unknown; changes?: unknown }[] }>(m: M[], o: { said: string; proposed?: boolean }) => M[] };
+const turnOf = (...cards: object[]) => ({ role: 'coach', cards: cards as never });
+const chat = [turnOf({ id: 'a', changes: [1] }), turnOf({ id: 'b', changes: [1] }, { id: 'c' }, { id: 'd', open: {} }, { id: 'e', done: true })];
+const ended = (o: { said: string; proposed?: boolean }) => CS.retireCards?.(chat as never[], o).flatMap((m: { cards: { id: string; end?: string }[] }) => m.cards.filter((x) => x.end).map((x) => x.id)).join('');
+for (const [id, said, proposed, want] of [['UI-310', '아까 수정은 보류해', false, 'abc'], ['UI-311', '아니 32구', true, 'ab'], ['UI-312', '어제 거 40구로 고쳐줘', true, 'ab'], ['UI-313', '고마워', false, '']] as const)
+  await scenario({ id, family: 'UI', fixture: 'edit cards a and b, a calendar card c, an opening d, a finished e', locale: 'ko', trigger: said, expected: want ? `cards ${want} close on screen` : 'nothing closes', writes: 0, forbidden: 'a live button for a withdrawn proposal' }, () => ({ ok: ended({ said, proposed }) === want, actual: ended({ said, proposed }) ?? 'no function' }));
+
 /* 10 읽었다고 볼 만큼 보였나 */
 const band = { top: 100, bottom: 300 };
 const READ: [string, string, { y: number; height: number }, boolean][] = [

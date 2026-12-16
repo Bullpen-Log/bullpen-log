@@ -1,6 +1,6 @@
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { Totals, TotalsCompare } from '@/lib/coach/facts';
-import { pitches, shortDay, type PitchCompare } from '@/lib/coach/pitch-ref';
+import { describePitch, pitches, shortDay, type PitchCompare, type PitchRow } from '@/lib/coach/pitch-ref';
 import type { Speech } from '@/lib/coach/style';
 
 /**
@@ -120,6 +120,20 @@ export function totalsClaimOk(reply: string, c: TotalsClaim): boolean {
   /* 견줄 수 없는 기간에 늘었다 · 줄었다고 하지 않는다 */
   if (!cmp) return !(up || down || SAME.test(t));
   return !((up && cmp.diff <= 0) || (down && cmp.diff >= 0) || (SAME.test(t) && cmp.diff !== 0));
+}
+/** 답에 나온 공 수 — 계획 · 한도를 말하는 문장은 뺀다 */
+const countsIn = (reply: string): number[] =>
+  sentencesOf(reply.normalize('NFKC')).filter((x) => !PLAN.test(x)).flatMap((x) => [...x.matchAll(/(\d{1,4})\s*(?:구(?!속)|球(?!速)|pitch(?:es)?\b)/gi)].map((m) => Number(m[1])));
+/** 기록 하나를 연 답 — 공 수를 말했으면 그 기록의 수가 있어야 한다 */
+export const openedClaimOk = (reply: string, row: PitchRow): boolean => {
+  const said = countsIn(reply);
+  return !said.length || said.includes(row.count);
+};
+/** 고치기 카드를 낸 답 — 카드에 있는 앞 값 · 뒤 값만 */
+export const editClaimOk = (reply: string, known: readonly number[]): boolean => countsIn(reply).every((x) => known.includes(x));
+export function openedSentence(row: PitchRow, locale: CoachLocale, speech: Speech): string {
+  const d = describePitch(row, locale);
+  return locale === 'en' ? `${d}.` : locale === 'ja' ? `${d}${speech === 'polite' ? 'です' : 'だよ'}。` : `${d}${speech === 'polite' ? '예요' : '야'}.`;
 }
 /** 합계 답이 틀렸을 때의 앱 문장 */
 export function totalsSentence(c: TotalsClaim, locale: CoachLocale, speech: Speech): string {

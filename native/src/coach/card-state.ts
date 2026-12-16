@@ -1,3 +1,5 @@
+import { reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
+
 /**
  * 코치 카드의 지금 상태(COACH-UX-135 3) — 순수 파일(시험: scripts/native-coach-ux135-selftest.mts · native-coach-v2-selftest.mts).
  * 제안(눌러야 바뀜) · 초안(기록 화면을 채워 열 뿐, 저장은 그 화면에서) · 화면 열기(바뀌는 것 없음) · 적용됨(서버가 실행을 확인) · 지금 적용할 수 없음
@@ -61,3 +63,16 @@ export function receiptOf(r: unknown): ReceiptView | null {
 
 /** 단추를 보이나 — 제안 · 초안 · 화면 열기(다시 열 수 있다) · 연 뒤. 적용됨 · 지금 불가 · 취소 · 끝난 제안 · 확인 중은 없다 */
 export const cardActionable = (p: CardPhase): boolean => p === 'proposed' || p === 'draft' || p === 'open' || p === 'opened' || p === 'drafted';
+
+type Closable = { done?: boolean; end?: string; open?: unknown; changes?: unknown };
+/**
+ * 서버가 끝낸 제안을 화면에서도 바로 닫는다(서버 lib/coach/proposals.ts endBoundCards 와 같은 규칙) — 새 고치기 제안이 왔거나 고쳐 말했으면 기다리던
+ * 고치기 · 되돌리기 카드를, 거두는 말이면 바로 앞 답의 다른 바꾸기 카드(달력 · 운동 …)까지. 바뀐 것이 없으면 같은 배열
+ */
+export function retireCards<M extends { role: string; cards: readonly Closable[] }>(messages: M[], o: { said: string; proposed?: boolean }): M[] {
+  const withdrawn = withdrawsOf(o.said);
+  if (!o.proposed && !withdrawn && !reviseCueOf(o.said)) return messages;
+  const last = messages.findLast((m) => m.role === 'coach');
+  const ends = (m: M, k: Closable) => !k.done && !k.end && (!!k.changes || (withdrawn && m === last && !k.open));
+  return messages.map((m) => (m.cards.some((k) => ends(m, k)) ? { ...m, cards: m.cards.map((k) => (ends(m, k) ? { ...k, end: withdrawn ? ('cancelled' as const) : ('superseded' as const) } : k)) } : m));
+}

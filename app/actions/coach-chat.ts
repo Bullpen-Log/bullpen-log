@@ -72,7 +72,7 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import { keptOf, readCards, readEvidence, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
 import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
-import { compareClaimOk, dropUnsourced, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
+import { compareClaimOk, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
 import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
@@ -1012,7 +1012,7 @@ export async function sendCoachMessage(
   if (histThread && withdrawsOf(said)) {
     await prisma.$transaction(async (tx) => {
       await lockCoachChat(tx, user.id);
-      await endBoundCards(tx, user.id, histThread, 'superseded', true);
+      await endBoundCards(tx, user.id, histThread, 'cancelled', true);
     });
   }
   /* 막힌 사람(동의 · 나이 · 하루 상한 · 월 비용)은 비싼 자료(3D · 영양 · 구속) 읽기 전에 — 자리 잡기 안에서 한 번 더 본다 */
@@ -1127,6 +1127,8 @@ export async function sendCoachMessage(
     if (c && !compareClaimOk(text, c)) return compareSentence(c, locale, voiceAtStart.speech);
     const sum = turnRefs.totals;
     if (!c && sum && !totalsClaimOk(text, sum)) return totalsSentence(sum, locale, voiceAtStart.speech);
+    const row = turnRefs.opened;
+    if (!c && !sum && row && !openedClaimOk(text, row)) return openedSentence(row, locale, voiceAtStart.speech);
     return dropUnsourced(text, locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
@@ -1143,7 +1145,9 @@ export async function sendCoachMessage(
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply && !leak ? cards : [];
   /* 카드 말은 실제로 남은 카드와 맞아야 한다(감사 2) — 고쳐 쓰게 해도 틀리면 그 상태에 맞는 정해진 글(이 마디의 말투 · 언어) */
-  const claimOff = turn.ok && !safeReply && !leak && cardClaimVerdict(said0, kept, locale, { saved: !!lastDone }) !== 'ok';
+  const claimOff = turn.ok && !safeReply && !leak && (cardClaimVerdict(said0, kept, locale, { saved: !!lastDone }) !== 'ok' ||
+    /* 고치기 카드의 앞 값 · 뒤 값과 다른 공 수를 말했다 */
+    (!turnRefs.compare && !!turnRefs.edits && !editClaimOk(said0, turnRefs.edits)));
   const reply = leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0);
   /* 이 답이 새로 다룬 기록 · 근거 — 안전장치가 답을 바꿨으면 근거를 붙이지 않는다 */
   const cited = turn.ok && !leak && !safeReply ? turnRefs.evidence : [];

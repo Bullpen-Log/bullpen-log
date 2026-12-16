@@ -22,6 +22,7 @@ import type { CoachAdjust } from '@/lib/coach/adjust';
 import type { GoalOffer } from '@/lib/coach/goal';
 import type { CoachAct, OpenScreen } from '@/lib/coach/act';
 import { coachName } from '@/lib/coach/names';
+import { withdrawsOf } from '@/lib/coach/intent';
 import { COACH_IDS, type CoachId } from '@/lib/coach/style';
 import { isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { readSource, titleFromText, type ThreadSource } from '@/lib/coach/thread-rules';
@@ -51,7 +52,7 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
-import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, type CardPhase, type ReceiptView } from '~/coach/card-state';
+import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, retireCards, type CardPhase, type ReceiptView } from '~/coach/card-state';
 import { COACH_CAPS, autoOpen, monthsToRefresh, tripHref } from '~/coach/trip-model';
 import { navNow, startTrip } from '~/coach/trip-store';
 import { VIEWS, viewHref } from '@/lib/coach/views';
@@ -778,6 +779,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         if (sent && back !== null && store.open() === k) setAttach((cur) => cur ?? sent.chip);
         if (store.open() === k) setNotice(failureText(locale, why, 'error' in r ? r.error || t.chatResend : r.blocked, new Date()));
         /* 상한 · 장애여도 앱이 기록에서 바로 찾은 답이 있으면 같이 보인다 — 저장되지 않는 제한된 답 */
+        /* 거두는 말이면 답을 못 받았어도 서버가 기다리던 제안을 끝냈다 — 화면의 단추도 닫는다 */
+        if ('blocked' in r && withdrawsOf(said)) setShown((cur) => (cur && cur.key === k ? { ...cur, messages: retireCards(cur.messages, { said }) } : cur));
         if ('blocked' in r && r.local && store.open() === k) setLocalHit({ key: k, ...r.local });
         return;
       }
@@ -800,7 +803,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         /* 다시 읽은 대화에 이미 들어 있으면(끊긴 뒤 저장된 답을 다시 받은 것) 두 번 붙이지 않는다 */
         setShown((cur) =>
           cur && cur.key === landed
-            ? { ...cur, saved: true, title: cur.saved ? cur.title : titleFromText(said), messages: cur.messages.some((m) => m.id === reply.id) ? cur.messages : [...retireCards(cur.messages, reply), mine, reply] }
+            ? { ...cur, saved: true, title: cur.saved ? cur.title : titleFromText(said), messages: cur.messages.some((m) => m.id === reply.id) ? cur.messages : [...retireCards(cur.messages, { said, proposed: reply.cards.some((k) => k.changes) }), mine, reply] }
             : cur
         );
       } else dropCoachThread(owner, landed);
@@ -1459,12 +1462,6 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   );
 }
 type CardData = Msg['cards'][number];
-/** 새 고치기 · 되돌리기 제안이 오면 앞의 기다리던 제안은 끝난 것으로 — 서버가 같은 때 무효로 했다(누르면 거절된다) */
-const retireCards = (messages: Msg[], next: Msg): Msg[] =>
-  next.cards.some((k) => k.changes)
-    ? messages.map((m) => (m.cards.some((k) => k.changes && !k.done && !k.end) ? { ...m, cards: m.cards.map((k) => (k.changes && !k.done && !k.end ? { ...k, end: 'superseded' as const } : k)) } : m))
-    : messages;
-
 /**
  * 여는 카드 하나 — 화면 이름 · 칸은 이 앱의 표(lib/coach/views.ts)로만 주소를 만든다. 모르는 화면 · 잠긴 화면이면 열지 않고 false.
  * 보통 화면은 코치 창 위에 얹는다(뒤로 가면 대화 · 그 밑의 원래 화면이 그대로). 하단 탭 안의 화면만 창을 닫고 셸에서 연다.
