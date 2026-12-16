@@ -9,7 +9,7 @@ import { TrainingClient, type ExerciseItem } from './training-client';
 import { BodyPartsProvider } from '@/components/body-parts';
 import { throwingSide } from '@/lib/armcare/muscle-map';
 import { ArmcareInfoProvider } from '@/app/(app)/training/armcare-info';
-import { storedLoadSemantics } from '@/lib/library-cache';
+import { allExercises, storedLoadSemantics } from '@/lib/library-cache';
 import { loadStructured } from '@/lib/workout/load/server';
 
 export default async function TrainingPage({ searchParams }: { searchParams: Promise<{ web?: string; review?: string | string[] }> }) {
@@ -29,15 +29,19 @@ export default async function TrainingPage({ searchParams }: { searchParams: Pro
    * 있는데 모든 사람의 화면에 그 값이 실려 나갔다. 관리자일 때만, 그것도
    * 한 번의 집계로 센다.
    */
-  const [{ exercises, warmupFolders }, counted] = await Promise.all([
+  const [{ exercises, warmupFolders }, counted, cachedExercises] = await Promise.all([
     /* 목록 · 별 · 내 메모 · 워밍업 폴더 — 앱(app-library.ts)과 같은 함수 */
     loadExerciseLibrary(user.id, isAdmin),
     isAdmin
       ? prisma.userExerciseLog.groupBy({ by: ['exerciseId'], _count: { _all: true } })
       : Promise.resolve([]),
+    allExercises(),
   ]);
   const usedCounts = new Map(counted.map((row) => [row.exerciseId, row._count._all]));
-  const items: ExerciseItem[] = exercises.map((ex) => ({ ...ex, usedCount: usedCounts.get(ex.id) ?? 0 }));
+  const movementById = new Map(cachedExercises.map((ex) => [ex.id, ex.movementPattern]));
+  const items: ExerciseItem[] = exercises.map((ex) => ({
+    ...ex, usedCount: usedCounts.get(ex.id) ?? 0, movementPattern: movementById.get(ex.id) ?? null,
+  }));
   const reviewSelection = query.review === undefined ? undefined : await freshExerciseReview(items, query.review, isAdmin);
   /*
    * EX-LOAD01 R1-04 — 관리자 뜻 설정. 관리자에게만, 저장값은 스키마 스위치가 켜졌을 때만 읽는다(꺼져 있으면 loadSemantics 를 묻지 않고

@@ -26,7 +26,7 @@ export async function loadAppExerciseLibrary(): Promise<
   return { ok: true, ...(await loadExerciseLibrary(user.id, false)) };
 }
 
-export async function loadAppDrillLibrary(): Promise<{ ok: true; drills: GuideItem[] } | { ok: false; to: string }> {
+export async function loadAppDrillLibrary(): Promise<{ ok: true; drills: Omit<GuideItem, 'held'>[] } | { ok: false; to: string }> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, to: '/login' };
   return { ok: true, drills: await loadDrillLibrary(user.id) };
