@@ -12,7 +12,7 @@ type C = { id: string; title: string; lines: string[]; cta: string; open?: { kin
 const card = (r: H.Sent) => cardsOf(r)[0] as unknown as C | undefined;
 const queue = (...s: Parameters<typeof provider.queue>) => { provider.reset(); provider.queue(...s); };
 const edit = (count: number) => tool('edit_pitch_log', { which: 'date', date: day(1), type: '불펜', pick: null, count, newType: null, effort: null });
-const apply = (m: string, c: string) => inLang('ko', () => A.applyCoachCard(m, c)) as Promise<{ ok?: true; code?: string; receipt?: { op: string } }>;
+const apply = (m: string, c: string) => H.tap(m, c) as Promise<{ ok?: true; code?: string; receipt?: { op: string } }>;
 const cal = (o: object) => tool('calendar', { kind: 'add', date: day(-3), eventKind: '경기', title: '연습경기', time: '14:00', newDate: null, ...o });
 
 const a = await seedA({ style: { coach: 'ai', speech: { ai: 'casual' } } });

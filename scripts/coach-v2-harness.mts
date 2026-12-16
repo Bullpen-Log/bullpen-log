@@ -62,6 +62,7 @@ register('./coach-first-reply-loader.mjs', import.meta.url);
 register('./coach-ux135-lab-loader.mjs', import.meta.url);
 
 export const A = await import('@/app/actions/coach-chat');
+const { confirmOf } = await import('@/lib/coach/card');
 const { weekdayOf } = await import('@/lib/coach/week');
 export const { shiftDateKey, toDateKey } = await import('@/lib/pitch-stats');
 export const { dbDate, keyOfDbDate } = await import('@/lib/nutrition/days');
@@ -121,6 +122,13 @@ export type Sent = Awaited<ReturnType<typeof A.sendCoachMessage>>;
 export const cardsOf = (r: Sent) => ('cards' in r ? r.cards : []);
 export const replyOf = (r: Sent) => ('reply' in r ? r.reply : null);
 export const idOf = (r: Sent) => ('messageId' in r ? r.messageId : '');
+/** 지금 앱처럼 누른다 — 대화를 다시 읽어 받은 확인 표와 그린 앞뒤 값을 함께 보낸다(native/src/app/coach-chat.tsx CardView) */
+export async function tap(messageId: string, cardId: string, lang = 'ko') {
+  const at = await raw.coachMessage.findUnique({ where: { id: messageId }, select: { threadId: true } });
+  const t = (at?.threadId ? await inLang(lang, () => A.loadCoachThread(at.threadId!)) : null) as { ok?: boolean; messages?: { id: string; cards: Parameters<typeof confirmOf>[0][] }[] } | null;
+  const card = t?.messages?.find((m) => m.id === messageId)?.cards.find((c) => (c as { id?: string }).id === cardId);
+  return inLang(lang, () => A.applyCoachCard(messageId, cardId, card ? confirmOf(card) : undefined));
+}
 export const tool = (name: string, input: unknown) => ({ kind: 'tool' as const, name, input });
 export const say = (text: string) => ({ kind: 'text' as const, text });
 export const countOf = async (id: string) => (await raw.pitchLog.findUnique({ where: { id }, select: { pitchCount: true } }))?.pitchCount ?? null;

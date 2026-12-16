@@ -8,7 +8,6 @@ import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type {
   applyCoachCard,
   applyCoachGoal,
-  cancelCoachCard,
   checkCoachRecord,
   coachCardStatus,
   clearCoachThreadRecord,
@@ -52,6 +51,9 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
+import { confirmOf } from '@/lib/coach/card';
+import { openWithdrawn, reconcileWithdrawn, useWithdrawn, withdrawCards } from '~/coach/withdraw-store';
+import { withdrawTargets } from '~/coach/withdraw-model';
 import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, retireCards, shownPhase, type CardPhase, type ReceiptView } from '~/coach/card-state';
 import { COACH_CAPS, autoOpen, monthsToRefresh, tripHref } from '~/coach/trip-model';
 import { navNow, startTrip } from '~/coach/trip-store';
@@ -364,6 +366,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       const at = coachCacheEpoch();
       /* 찾기 결과로 열었으면 그 마디 자리 창을 서버가 다시 확인해 준다(그 사람 · 그 대화 · 30일 안만, UX-135 5) */
       const around = store.takeJump?.(k) ?? null;
+      /* 이 폰에서 거둔 카드를 먼저 읽는다 — 다시 연 대화에서 거둔 단추가 잠깐이라도 살아나지 않게 */
+      await openWithdrawn(owner);
       const r = await (around
         ? coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k, { around })
         : coachRpc<Awaited<ReturnType<typeof loadCoachThread>>>('coach-chat.loadCoachThread', k)
@@ -416,6 +420,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       setHilite(found ? around : null);
       setJumpNote(!around ? null : !found ? 'missing' : jump?.partial === true ? 'partial' : null);
       setShown(shownOf(k, r));
+      void reconcileWithdrawn();
     },
     [owner, store]
   );
@@ -725,6 +730,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const src = newThread ? store.sourceOf(k) : null;
     /* 답을 기다리는 동안 화면을 옮겼으면 늦은 답이 화면을 끌고 가지 않는다(COACH-V2-1216) */
     const navBefore = navNow();
+    /* 거두는 말 · 고쳐 부르는 말이면 답을 기다리지 않고 그 단추부터 닫는다 — 답이 유실돼도 다시 살아나지 않는다(COACH-V2-5000-R2 P0) */
+    if (shown?.key === k) withdrawCards(withdrawTargets(shown.messages, said));
     try {
       const at = coachCacheEpoch();
       const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, ...(sent ? { attach: sent.a } : {}) });
@@ -826,6 +833,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       store.failSend(requestId);
       if (store.open() === k) setNotice(failureText(locale, sendFailureOf('network'), t.chatResend, new Date()));
     }
+    void reconcileWithdrawn();
     /* 답 · 못 보낸 줄이 붙으면 따라 내려갈지는 길이가 바뀔 때 정한다(onContentSizeChange — 읽던 자리를 빼앗지 않게) */
   };
 
@@ -1333,7 +1341,7 @@ function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean;
 
 /**
  * 코치 카드(개인 비서 1단계, lib/coach/card.ts) — 코치가 도구로 낸 제안 하나. 눌러야 실행된다: 화면 열기 · 투구 기록 초안은 그 화면을 열고,
- * 나머지는 서버가 그 마디에서 카드를 다시 읽어 확인한 뒤 실행한다(coach-chat.applyCoachCard). 취소는 이 화면에서만.
+ * 나머지는 서버가 그 마디에서 카드를 다시 읽어 확인한 뒤 실행한다(coach-chat.applyCoachCard). 취소는 서버에도 남는다.
  */
 function CardView({ messageId, card, reply, coach, c }: { messageId: string; card: CardData; reply: string; coach: CoachId | null; c: Palette }) {
   const surface = useCoachSurface();
@@ -1344,7 +1352,8 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   const [local, setPhase] = useState<CardPhase | null>(null);
   /* 서버에 저장된 끝(적용 · 새 제안으로 바뀜 · 취소 · 시간 지남)이 이 화면에서 누른 것보다 먼저다 — 대화를 다시 읽으면 바로 따른다 */
   const stored = initialCardPhase(card);
-  const phase = shownPhase(stored, local);
+  const held = useWithdrawn(messageId, card.id);
+  const phase = held === 'cancelled' && stored !== 'applied' && local !== 'applied' ? 'cancelled' : shownPhase(stored, local, held === 'held' || (held !== null && local === null));
   const [receiptNow, setReceipt] = useState<ReceiptView | null>(null);
   const receipt = receiptNow ?? receiptOf(card);
   const [busy, setBusy] = useState(false);
@@ -1363,13 +1372,30 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
     toast(line);
   };
   /** 답을 못 받았다 — 다시 누르기 전에 저장됐는지부터 묻는다. 그것도 못 받으면 '확인하지 못함'(저장됐다 · 안 됐다 말하지 않는다) */
-  const check = async () => {
-    setBusy(true);
-    const s = afterStatus(await coachRpc<Awaited<ReturnType<typeof coachCardStatus>>>('coach-chat.coachCardStatus', messageId, card.id).catch(() => null));
+  const readStatus = () => coachRpc<Awaited<ReturnType<typeof coachCardStatus>>>('coach-chat.coachCardStatus', messageId, card.id).catch(() => null);
+  const landStatus = (r: unknown) => {
+    const s = afterStatus(r);
     setBusy(false);
     setErr(s.phase === 'proposed' ? t.weakTap : null);
     settle(s.phase, s.receipt);
   };
+  const check = async () => {
+    setBusy(true);
+    landStatus(await readStatus());
+  };
+  const askEvent = useEffectEvent(readStatus);
+  const landEvent = useEffectEvent(landStatus);
+  /* 거두려 했는데 서버는 이미 저장했다(다른 기기 · 늦은 답) — 취소됐다고 하지 않고 저장된 결과를 받아 보인다 */
+  useEffect(() => {
+    if (held !== 'applied' && held !== 'missing') return;
+    let live = true;
+    void askEvent().then((r) => {
+      if (live) landEvent(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [held]);
   const run = async () => {
     const o = card.open;
     if (o) {
@@ -1378,29 +1404,28 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       return setPhase(opened ? afterOpen(card) : null);
     }
     /* 지우기 · 그만두기는 한 번 더 묻는다(4단계) */
-    if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel))) return;
+    if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel, [...(card.changes ?? []).map((x) => `${x.label} ${x.from} → ${x.to}`), ...card.lines].join('\n')))) return;
     setBusy(true);
     setErr(null);
-    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
-    if (!r && card.changes) return void check();
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id, ...(confirmOf(card) ? [confirmOf(card)] : [])).catch(() => null);
+    /* 답이 유실됐다 — 다시 누르기 전에 저장됐는지부터 */
+    if (!r) return void check();
     setBusy(false);
     const next = afterApply(r);
     /* 끊김(답 없음)은 약한 연결 글, 서버가 준 까닭은 그대로 */
     setErr(next.phase === 'applied' ? null : (next.error ?? (r ? t.tryAgain : t.weakTap)));
     settle(next.phase, receiptOf(r));
   };
+  /* 취소 — 단추를 바로 닫고 서버에도 남긴다. 끊겨도 단추를 되살리지 않고 연결되면 다시 부탁한다 */
   const cancel = () => {
-    setPhase('cancelled');
-    /* 서버에도 취소를 남긴다 — 다른 기기 · 다시 연 대화에서도 눌리지 않게 */
-    void coachRpc<Awaited<ReturnType<typeof cancelCoachCard>>>('coach-chat.cancelCoachCard', messageId, card.id).then((r) => {
-      if (r && 'error' in r) void check();
-    }, () => { setPhase(null); setErr(t.weakTap); });
+    withdrawCards([{ m: messageId, c: card.id }]);
+    void reconcileWithdrawn();
   };
   const header =
     phase === 'applied' ? (receipt?.undone ? u.cardUndone : u.cardApplied) : phase === 'unavailable' || phase === 'ended' ? u.cardUnavailable : phase === 'draft' || phase === 'drafted' ? u.cardDraft : phase === 'open' || phase === 'opened' ? u.cardOpen : card.open ? t.cardSuggest : t.cardNeedsTap;
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
-  const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'unavailable' && phase !== 'ended';
-  const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled';
+  const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'withdrawing' && phase !== 'unavailable' && phase !== 'ended';
+  const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing';
   /* 화면 · 기록 열기는 한 줄 단추로 — 답보다 큰 카드가 대화를 밀어내지 않게. 누르는 자리는 44 이상 */
   if (card.open?.kind === 'view' || card.open?.kind === 'back')
     return (
@@ -1419,7 +1444,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {showLines && card.changes?.length ? (
         <View style={{ gap: 6 }}>
           {card.changes.map((x) => (
-            <View key={x.label} accessible accessibilityLabel={`${x.label}, ${x.from} → ${x.to}`} style={[st.change, { backgroundColor: c.chip }]}>
+            <View key={x.label} accessible accessibilityLabel={u.changeA11y(x)} style={[st.change, { backgroundColor: c.chip }]}>
               <Text style={[TYPE.sub, { color: c.muted }]}>{x.label}</Text>
               <Text style={[TYPE.body, { color: c.muted }]}>
                 {x.from} <Text style={{ color: c.muted }}>→</Text> <Text style={{ color: c.ink, fontWeight: '700' }}>{x.to}</Text>
@@ -1441,6 +1466,12 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {phase === 'drafted' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardDrafted()}</Text> : null}
       {phase === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.tagCancelled}</Text> : null}
       {phase === 'ended' ? <Text style={[TYPE.sub, { color: c.ink }]}>{u.cardReplaced}</Text> : null}
+      {phase === 'withdrawing' ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.muted }]}>{u.cardWithdrawing}</Text>
+          <ActionButton label={u.cardCheck} compact tone="secondary" onPress={() => void reconcileWithdrawn()} />
+        </>
+      ) : null}
       {phase === 'unknown' ? (
         <>
           <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.ink }]}>{u.cardUnknown}</Text>
@@ -1455,7 +1486,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
-          <ActionButton label={card.cta} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
+          <ActionButton label={card.cta} a11yLabel={card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
     </View>
@@ -1544,9 +1575,9 @@ function LocalHit({ c, hit }: { c: Palette; hit: { text: string; open: { date: s
   );
 }
 
-const ask = (title: string, cta: string, cancel: string) =>
+const ask = (title: string, cta: string, cancel: string, detail: string) =>
   new Promise<boolean>((done) =>
-    Alert.alert(title, undefined, [
+    Alert.alert(title, detail || undefined, [
       { text: cancel, style: 'cancel', onPress: () => done(false) },
       { text: cta, style: 'destructive', onPress: () => done(true) },
     ], { cancelable: true, onDismiss: () => done(false) })

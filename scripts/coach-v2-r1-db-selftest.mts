@@ -10,7 +10,7 @@ const L = makeLedger('coach-v2-r1-db-selftest', 'server-stub-model');
 const { scenario, check } = L;
 type C = { id: string; tool?: string; title: string; changes?: { from: string; to: string }[]; auto?: boolean; open?: { kind: string; params?: Record<string, string> } };
 const card = (r: H.Sent, i = 0) => cardsOf(r)[i] as unknown as C | undefined;
-const apply = (m: string, c: string) => inLang('ko', () => A.applyCoachCard(m, c)) as Promise<{ ok?: true; code?: string; error?: string }>;
+const apply = (m: string, c: string) => H.tap(m, c) as Promise<{ ok?: true; code?: string; error?: string }>;
 const queue = (...s: Parameters<typeof provider.queue>) => { provider.reset(); provider.queue(...s); };
 const edit = (o: object) => tool('edit_pitch_log', { which: 'date', date: day(1), type: '불펜', pick: null, count: null, newType: null, effort: null, ...o });
 const view = (o: object) => tool('open_view', { view: 'pitch', which: 'date', date: day(1), type: '불펜', pick: null, name: null, from: null, to: null, ...o });

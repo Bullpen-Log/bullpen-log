@@ -107,7 +107,7 @@ const src = (p: string) => readFileSync(p, 'utf8');
 const chat = src('native/src/app/coach-chat.tsx');
 check(/caps:\s*COACH_CAPS/.test(chat), 'chat tells the server which cards it can draw');
 check(/coach-chat\.coachCardStatus/.test(chat), 'chat asks the status after a lost confirmation');
-check(/coach-chat\.cancelCoachCard/.test(chat), 'cancel is saved on the server');
+check(/coach-chat\.cancelCoachCard/.test(readFileSync('native/src/coach/withdraw-store.ts', 'utf8')) && /withdrawCards\(\[\{ m: messageId, c: card\.id \}\]\)/.test(chat), 'cancel is saved on the server');
 check(/screenLayout=/.test(src('native/src/app/_layout.tsx')), 'the small coach is attached to every stack screen in one place');
 check(/focusLog/.test(src('native/src/app/pitch/[date].tsx')), 'the day screen understands focusLog');
 finish('client rules only — screens are checked separately on the simulator');

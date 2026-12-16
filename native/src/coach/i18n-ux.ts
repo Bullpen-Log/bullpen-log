@@ -5,6 +5,8 @@ import type { CoachLocale } from '@/lib/coach/locale';
  * 세 표는 같은 열쇠(타입이 막고 시험이 한 번 더 본다). 한국어 앱 문구 규칙은 i18n.ts 머리와 같다 — 안내 · 상태 · 오류는 ~합니다 · ~입니다,
  * 부탁은 ~하십시오. 코치 이름 · 말투 이름은 lib/coach/names.ts · style.ts 글을 넘겨받는다.
  */
+/** 바뀌는 칸 하나(카드의 changes) */
+type ChangeText = { label: string; from: string; to: string };
 const ko = {
   /* 1. 내 코치 — 맨 위 상태 줄 */
   pickerSaving: (name: string) => `저장하는 중입니다. 끝나기 전까지 지금 코치는 ${name} 그대로입니다.`,
@@ -42,6 +44,9 @@ const ko = {
   cardCheck: '상태 확인',
   cardUndoHint: '되돌리려면 ‘방금 거 돌려줘’라고 보내십시오.',
   cardUndone: '되돌린 변경입니다.',
+  cardWithdrawing: '취소한 제안입니다. 저장하지 않습니다. 서버에 반영되었는지 확인하는 중입니다.',
+  changeA11y: (x: ChangeText) => `${x.label}, 지금 ${x.from}, 바꾼 뒤 ${x.to}`,
+  applyA11y: (cta: string, changes: string) => `${cta}. ${changes}`,
   peekReturn: '코치로 돌아가기',
   peekClose: '닫기',
   peekMissing: '요청한 기록을 찾지 못했습니다. 다른 기록은 열지 않았습니다.',
@@ -143,6 +148,9 @@ const en: UxCopy = {
   cardCheck: 'Check status',
   cardUndoHint: 'To undo, send “undo that” in this chat.',
   cardUndone: 'This change was undone.',
+  cardWithdrawing: 'You withdrew this suggestion. It won’t be saved. Checking that the server has it.',
+  changeA11y: (x: ChangeText) => `${x.label}, now ${x.from}, after ${x.to}`,
+  applyA11y: (cta: string, changes: string) => `${cta}. ${changes}`,
   peekReturn: 'Back to coach',
   peekClose: 'Close',
   peekMissing: 'We couldn’t find that record. No other record was opened.',
@@ -238,6 +246,9 @@ const ja: UxCopy = {
   cardCheck: '状態を確認',
   cardUndoHint: '元に戻すには、この会話で「さっきのを戻して」と送ってください。',
   cardUndone: '元に戻した変更です。',
+  cardWithdrawing: '取り消した提案です。保存しません。サーバーへの反映を確認しています。',
+  changeA11y: (x: ChangeText) => `${x.label}、現在${x.from}、変更後${x.to}`,
+  applyA11y: (cta: string, changes: string) => `${cta}。${changes}`,
   peekReturn: 'コーチに戻る',
   peekClose: '閉じる',
   peekMissing: 'お探しの記録が見つかりませんでした。別の記録は開いていません。',

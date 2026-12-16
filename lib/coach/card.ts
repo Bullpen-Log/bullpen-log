@@ -36,6 +36,14 @@ export type ShownReceipt = { op: string; at: string; line: string | null; undo: 
 /** 눌러도 되지 않게 된 까닭 — 새 제안으로 바뀜 · 취소함 · 시간이 지남 */
 export type CardEnd = 'superseded' | 'cancelled' | 'expired';
 
+/** 확인 표(COACH-V2-5000-R2 P0) — 카드를 저장할 때 묶은 열쇠 · AI 동의 · 로그인 세대. 서버에만 있다(lib/coach/confirm.ts) */
+export type CardBind = { nonce: string; grant: string; auth: string };
+export const CONFIRM_V = 1;
+/** 앱이 실행을 부탁할 때 같이 보내는 확인 — 받은 표와, 화면에 실제로 그린 앞뒤 값 */
+export type CardConfirm = { v: typeof CONFIRM_V; token: string; changes: { label: string; from: string; to: string }[] };
+export const confirmOf = (c: { confirmToken?: string; changes?: readonly { label: string; from: string; to: string }[] }): CardConfirm | undefined =>
+  c.confirmToken ? { v: CONFIRM_V, token: c.confirmToken, changes: (c.changes ?? []).map(({ label, from, to }) => ({ label, from, to })) } : undefined;
+
 export type CoachCard = {
   /** 마디 안에서만 고유('c0' …) */
   id: string;
@@ -63,6 +71,7 @@ export type CoachCard = {
   expiresAt?: string;
   end?: CardEnd;
   receipt?: CardReceipt;
+  bind?: CardBind;
 };
 
 /** 한 답에 낼 수 있는 카드 수 */
@@ -75,6 +84,10 @@ const readReceipt = (v: unknown): CardReceipt | null => {
   return r && typeof r === 'object' && str(r.op) && str(r.at) && str(r.domain) && str(r.ref) && str(r.revision)
     ? { op: r.op, at: r.at, domain: r.domain, ref: r.ref, revision: r.revision, before: r.before && typeof r.before === 'object' ? r.before : null, line: str(r.line) ? r.line : null, views: Array.isArray(r.views) ? r.views.filter(str) : [], ...(r.undone ? { undone: true as const } : {}) }
     : null;
+};
+const readBind = (v: unknown): CardBind | null => {
+  const b = v as Partial<CardBind> | null;
+  return b && typeof b === 'object' && str(b.nonce) && str(b.grant) && str(b.auth) ? { nonce: b.nonce, grant: b.grant, auth: b.auth } : null;
 };
 const readOpen = (v: object): CardOpen | null => {
   const kind = (v as { kind?: unknown }).kind;
@@ -106,6 +119,7 @@ export function readCards(raw: unknown): CoachCard[] | null {
       ...(str(c.expiresAt) ? { expiresAt: c.expiresAt } : {}),
       ...(ENDS.includes(c.end) ? { end: c.end as CardEnd } : {}),
       ...(readReceipt(c.receipt) ? { receipt: readReceipt(c.receipt)! } : {}),
+      ...(readBind(c.bind) ? { bind: readBind(c.bind)! } : {}),
     }));
 }
 
@@ -143,13 +157,14 @@ export function readEvidence(act: unknown): Evidence[] {
   }).slice(0, 4);
 }
 
-export type ShownCard = Omit<CoachCard, 'args' | 'claim' | 'receipt'> & { receipt?: ShownReceipt };
-/** 앱에 보낼 때는 서버 실행 입력(args) · 되돌릴 앞 값(receipt 의 서버 칸)을 뺀다. 시간이 지난 제안은 지남으로 보인다 */
-export function shownCard(card: CoachCard, now: Date = new Date()): ShownCard {
+export type ShownCard = Omit<CoachCard, 'args' | 'claim' | 'receipt' | 'bind'> & { receipt?: ShownReceipt; /** 누를 때 돌려보내는 확인 표(선택 칸 — 옛 앱은 모른다) */ confirmToken?: string };
+/** 앱에 보낼 때는 서버 실행 입력(args) · 묶음(bind) · 되돌릴 앞 값(receipt 의 서버 칸)을 뺀다. 시간이 지난 제안은 지남으로 보인다 */
+export function shownCard(card: CoachCard, token: string | null = null, now: Date = new Date()): ShownCard {
   const c: Partial<CoachCard> = { ...card };
   delete c.args;
   delete c.claim;
   delete c.receipt;
+  delete c.bind;
   const end = card.end ?? (!card.done && card.expiresAt && Date.parse(card.expiresAt) <= now.getTime() ? ('expired' as const) : undefined);
-  return { ...(c as Omit<CoachCard, 'args' | 'claim' | 'receipt'>), ...(end ? { end } : {}), ...(card.receipt ? { receipt: shownReceipt(card.receipt) } : {}) };
+  return { ...(c as Omit<CoachCard, 'args' | 'claim' | 'receipt' | 'bind'>), ...(end ? { end } : {}), ...(token && !card.done && !end ? { confirmToken: token } : {}), ...(card.receipt ? { receipt: shownReceipt(card.receipt) } : {}) };
 }

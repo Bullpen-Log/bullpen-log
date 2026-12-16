@@ -108,7 +108,7 @@ const change = async (u: { main: string }, said: string, args: object) => {
   const r = await sendTo(u.main, said);
   return { m: H.idOf(r), card: cardsOf(r)[0] as unknown as { id: string; title: string; lines: string[]; changes?: { to: string }[] } | undefined };
 };
-const apply = (m: string, c: string) => H.inLang('ko', () => H.A.applyCoachCard(m, c)) as Promise<{ ok?: true; receipt?: { undo: boolean } }>;
+const apply = (m: string, c: string) => H.tap(m, c) as Promise<{ ok?: true; receipt?: { undo: boolean } }>;
 const undo = async (u: { main: string }) => {
   provider.reset();
   provider.queue(tool('undo_change', {}), say('확인해 주세요.'));

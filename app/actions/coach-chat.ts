@@ -69,6 +69,7 @@ import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-tod
 import { dailyPitchCap } from '@/lib/report/plan';
 import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
+import { bindCards, checkConfirm, confirmTokenOf, generationOf, sameGeneration } from '@/lib/coach/confirm';
 import { keptOf, readCards, readEvidence, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
 import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
@@ -287,7 +288,7 @@ async function markLogged<T extends { act: CoachAct | null; cards: ShownCard[] }
 
 /** 마디 줄 → 화면 모양(바꿀 거리 · 목표 · 옛 대신 해 주기 · 카드) */
 const isCoachId = (v: unknown): v is CoachId => typeof v === 'string' && (COACH_IDS as readonly string[]).includes(v);
-const shownOf = (rows: ThreadMessageRow[], locale: CoachLocale): ShownMessage[] =>
+const shownOf = (userId: string, rows: ThreadMessageRow[], locale: CoachLocale): ShownMessage[] =>
   rows.map((m) => {
     const hidden = m.role !== 'user' && unavailableTurn(m);
     return {
@@ -298,7 +299,7 @@ const shownOf = (rows: ThreadMessageRow[], locale: CoachLocale): ShownMessage[] 
       goal: !hidden && m.goal && typeof m.goal === 'object' ? (m.goal as GoalOffer) : null,
       /* act 칸에는 옛 대신 해 주기 하나 또는 카드들({ cards }, 개인 비서 1단계)이 있다 */
       act: hidden || readCards(m.act) ? null : readAct(m.act),
-      cards: hidden ? [] : (readCards(m.act) ?? []).map((c) => shownCard(c)),
+      cards: hidden ? [] : (readCards(m.act) ?? []).map((c) => shownCard(c, confirmTokenOf(userId, m.id, c))),
       ...(!hidden && evidenceOf(m.act).length ? { evidence: evidenceOf(m.act) } : {}),
       /* 이 답을 쓴 코치(감사 9) — 없으면 옛 답(앱은 지금 코치 이름을 붙이지 않는다) */
       author: m.role === 'user' ? null : isCoachId(m.author) ? m.author : null,
@@ -419,7 +420,7 @@ async function loadCoachChatOnce(attempt: number): Promise<
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true, notify: true } }),
   ]);
   const locale = localeOfSaved(profile?.notify);
-  const messages = await markLogged(user.id, shownOf(timeline, locale));
+  const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(그래도 바뀌면 빈 대화) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachChatOnce(1);
@@ -629,7 +630,7 @@ async function loadCoachThreadOnce(id: unknown, attempt: number, around: string 
   const timeline = windowed?.rows ?? timeline0;
   const jump = around ? { messageId: around, found: !!windowed, partial: windowed?.partial ?? false } : undefined;
   const locale = localeOfSaved(profile?.notify);
-  const messages = await markLogged(user.id, shownOf(timeline, locale));
+  const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(지운 대화면 '없음'으로) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachThreadOnce(id, 1, around);
@@ -1156,6 +1157,8 @@ export async function sendCoachMessage(
   const newFocus: TurnRef | null = turn.ok && turnRefs.focus && turnRefs.focus.id !== focusAtStart ? turnRefs.focus : null;
   /* 고르라고 보여 준 목록 — 다음 말의 '두 번째'가 이 목록에서만 세어진다 */
   const choices = turn.ok && !leak && !safeReply ? (turnRefs.choices ?? []) : [];
+  /* 확인 표를 묶는다(COACH-V2-5000-R2 P0) — 이 보내기를 시작한 동의 · 지금 로그인 세대에 */
+  const bound = bindCards(kept, { grant: seat.grantId, auth: (await generationOf(prisma, user.id)).auth });
   const saved = await prisma.$transaction(async (tx) => {
     await lockCoachChat(tx, user.id);
     await settle(tx);
@@ -1173,7 +1176,7 @@ export async function sendCoachMessage(
       newThread: o ? o.newThread : true,
       said,
       reply,
-      act: kept.length || cited.length || newFocus || choices.length ? cardsJson(kept, { focus: newFocus, evidence: cited, choices }) : undefined,
+      act: kept.length || cited.length || newFocus || choices.length ? cardsJson(bound, { focus: newFocus, evidence: cited, choices }) : undefined,
       source: o && typeof src === 'object' && src != null ? (src as ThreadSource) : null,
       now: new Date(),
       /* 이 답을 쓴 코치 · 언어 · 말투 — 나중에 코치를 바꿔도 이 답은 그 코치의 말로 남는다(감사 9) */
@@ -1185,7 +1188,7 @@ export async function sendCoachMessage(
   if (saved.kind === 'cleared') return { ok: true, blocked: copyOf('cleared', locale), why: 'cleared', cleared: true };
   if (saved.kind === 'replay') return replayResult(user, saved.replay, startMark, o?.requestId ?? null, locale, o ? { threadId: o.threadId, said } : null);
   if (saved.kind !== 'saved') return { ok: true, blocked: copyOf('gone', locale), why: 'gone', gone: true, mainId: (await findMain(prisma, user.id)) ?? mainNow };
-  const [shown] = await markLogged(user.id, [{ act: null, cards: kept.map((c) => shownCard(c)) }]);
+  const [shown] = await markLogged(user.id, [{ act: null, cards: bound.map((c) => shownCard(c, confirmTokenOf(user.id, saved.coachId, c))) }]);
   revalidatePath('/coach');
   /* 꾸민 뒤 마지막 울타리 — 저장한 뒤 그새 지우기 · AI 끄기(+ 다시 동의)가 있었으면 지운 답을 돌려주지 않는다 */
   if (!(await stillSameView(user.id, startMark, seat.grantId))) return { ok: true, blocked: copyOf('cleared', locale), why: 'cleared', cleared: true };
@@ -1227,7 +1230,7 @@ async function replayResult(
   /* 답 꾸미기(남은 마디 수 · 기록 표시)는 울타리 앞에서 — 울타리를 지난 뒤에는 더 읽지 않고 바로 돌려준다 */
   const { gate } = await gateFor(user);
   const hidden = unavailableTurn({ text: saved.text, act: saved.act });
-  const [shown] = await markLogged(user.id, [{ act: null, cards: hidden ? [] : (readCards(saved.act) ?? []).map((c) => shownCard(c)) }]);
+  const [shown] = await markLogged(user.id, [{ act: null, cards: hidden ? [] : (readCards(saved.act) ?? []).map((c) => shownCard(c, confirmTokenOf(user.id, saved.coachId, c))) }]);
   /*
    * 다시 주기 울타리(2026-12-11 감사 4 · GPT 검수) — 사용자 잠금 안에서 마지막으로 본다: 보내기를 시작한 뒤 지우기 · AI 끄기(다시 동의해도
    * 세대가 바뀐다)가 있었거나, 그 답이 없어졌거나, 지금 AI 동의가 없으면 옛 답을 주지 않는다
@@ -1361,7 +1364,11 @@ export type CardFailCode = 'stale' | 'unavailable' | 'consent' | 'cannot' | 'ret
 /** 무효가 된 카드의 까닭 글 */
 const END_COPY: Record<CardEnd, 'cardReplaced' | 'cardCancelled' | 'cardExpired'> = { superseded: 'cardReplaced', cancelled: 'cardCancelled', expired: 'cardExpired' };
 const endOf = (c: CoachCard): CardEnd | null => c.end ?? (!c.done && c.expiresAt && Date.parse(c.expiresAt) <= Date.now() ? 'expired' : null);
-export async function applyCoachCard(messageId: unknown, cardId: unknown): Promise<{ ok: true; receipt?: ShownReceipt } | { error: string; code?: CardFailCode }> {
+/*
+ * confirm(COACH-V2-5000-R2 P0) — 앱이 받은 확인 표와 화면에 그린 앞뒤 값(lib/coach/confirm.ts). 고치기 · 되돌리기는 이것 없이는 실행하지 않는다:
+ * 앞뒤 값을 그리지 못하는 옛 앱이 무엇이 바뀌는지 안 보인 채 저장하던 것을 막는다(읽기 · 대화는 그대로 된다).
+ */
+export async function applyCoachCard(messageId: unknown, cardId: unknown, confirm?: unknown): Promise<{ ok: true; receipt?: ShownReceipt } | { error: string; code?: CardFailCode }> {
   const user = await requireUser();
   const locale = await localeFor(user.id);
   if (!(await activeCoach(user))) return { error: copyOf('notStarted', locale), code: 'unavailable' };
@@ -1373,6 +1380,12 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
   const preEnd = endOf(preCard);
   if (preEnd) return { error: copyOf(END_COPY[preEnd], locale), code: 'stale' };
   if (preCard.open) return { error: copyOf('openCardInApp', locale), code: 'retry' };
+  const unconfirmed = (card: CoachCard): { error: string; code: CardFailCode } | null => {
+    const c = checkConfirm(user.id, messageId, card, confirm);
+    return c === 'ok' ? null : { error: copyOf(c === 'update' ? 'confirmUpdate' : 'confirmMismatch', locale), code: c === 'update' ? 'unavailable' : 'stale' };
+  };
+  const preNo = unconfirmed(preCard);
+  if (preNo) return preNo;
   if (!cardDayOk(preCard.tool, toDateKey(pre.createdAt), toDateKey(appNow()))) return { error: copyOf('pastCard', locale), code: 'stale' };
   /*
    * 실행 울타리(2026-12-11 감사 11 · GPT PostgreSQL 검수) — 공유 Prisma 를 바꾸지 않고 카드마다 나눈다(lib/coach/card-ops.ts):
@@ -1404,6 +1417,10 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown): Promi
         if (card.done) return { ok: true, ran: false, ...(card.receipt ? { receipt: card.receipt } : {}) };
         const ended = endOf(card);
         if (ended) return { error: copyOf(END_COPY[ended], locale), code: 'stale' };
+        /* 확인 표 · 보인 값 · 동의와 로그인 세대 — 쓰기 바로 앞에서 잠근 카드로 다시 본다 */
+        const no = unconfirmed(card);
+        if (no) return no;
+        if (!sameGeneration(card, await generationOf(tx, user.id))) return { error: copyOf('confirmMismatch', locale), code: 'stale' };
         /* 미리 준비한 카드와 같은 카드인가(도구 · 인자) — 아니면 실행하지 않는다 */
         if (card.tool !== preCard.tool || JSON.stringify(card.args ?? {}) !== JSON.stringify(preArgs)) return { error: copyOf('cardBusy', locale), code: 'retry' };
         const dayOk = () => cardDayOk(card.tool, toDateKey(m.createdAt), toDateKey(appNow()));
@@ -1459,17 +1476,19 @@ export async function coachCardStatus(messageId: unknown, cardId: unknown): Prom
 }
 
 /** 제안 취소 — 서버에도 남겨 다른 기기 · 다시 연 대화에서도 누를 수 없다. 이미 적용된 카드는 취소되지 않는다 */
-export async function cancelCoachCard(messageId: unknown, cardId: unknown): Promise<{ ok: true } | { error: string }> {
+export async function cancelCoachCard(messageId: unknown, cardId: unknown): Promise<{ ok: true } | { error: string; /** 앱이 저장됨 · 없어짐을 가른다(선택 칸) */ code?: 'applied' | 'missing' }> {
   const user = await requireUser();
   const locale = await localeFor(user.id);
   if (typeof messageId !== 'string' || typeof cardId !== 'string') return { error: copyOf('tapAgain', locale) };
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx): Promise<{ ok: true } | { error: string; code?: 'applied' | 'missing' }> => {
     await lockCoachChat(tx, user.id);
     const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { act: true } });
     const cards = readCards(m?.act);
     const card = cards?.find((c) => c.id === cardId);
-    if (!cards || !card) return { error: copyOf('cardMissing', locale) };
-    if (card.done) return { error: copyOf('cardApplied', locale) };
+    if (!cards || !card) return { error: copyOf('cardMissing', locale), code: 'missing' };
+    if (card.done) return { error: copyOf('cardApplied', locale), code: 'applied' };
+    /* 이미 끝난 카드는 끝난 까닭을 그대로 둔다(새 제안으로 바뀜 · 시간 지남) */
+    if (endOf(card)) return { ok: true as const };
     await tx.coachMessage.update({ where: { id: messageId }, data: { act: cardsJson(cards.map((c) => (c.id === cardId ? { ...c, end: 'cancelled' as const } : c)), keptOf(m?.act)) } });
     return { ok: true as const };
   });

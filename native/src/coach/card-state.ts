@@ -1,12 +1,14 @@
 import { reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
+import { closesOnSaid } from '~/coach/withdraw-model';
 
 /**
  * 코치 카드의 지금 상태(COACH-UX-135 3) — 순수 파일(시험: scripts/native-coach-ux135-selftest.mts · native-coach-v2-selftest.mts).
  * 제안(눌러야 바뀜) · 초안(기록 화면을 채워 열 뿐, 저장은 그 화면에서) · 화면 열기(바뀌는 것 없음) · 적용됨(서버가 실행을 확인) · 지금 적용할 수 없음
  * (날짜가 지난 오늘 카드 · 없어진 카드 · 동의 없음 — 단추 없이 까닭만)을 섞지 않는다. 화면을 열거나 초안을 연 뒤에는 '열었다 · 저장은 그 화면에서'만 말한다.
+ * COACH-V2-5000-R2: withdrawing(거뒀다 — 단추는 곧바로 닫고, 서버가 확인할 때까지 이렇게 보인다).
  * COACH-V2-1216: ended(새 제안으로 바뀜 · 시간 지남 — 서버에 남은 상태) · unknown(눌렀는데 답을 못 받음 — 저장됐다 · 안 됐다 말하지 않고 확인부터).
  */
-export type CardPhase = 'proposed' | 'draft' | 'open' | 'opened' | 'drafted' | 'applied' | 'unavailable' | 'cancelled' | 'ended' | 'unknown';
+export type CardPhase = 'proposed' | 'draft' | 'open' | 'opened' | 'drafted' | 'applied' | 'unavailable' | 'cancelled' | 'ended' | 'unknown' | 'withdrawing';
 type CardLike = { open?: { kind: string } | null; done?: boolean; end?: string };
 export type ReceiptView = { op: string; line: string | null; undo?: boolean; undone?: boolean; views: string[] };
 
@@ -73,7 +75,7 @@ export function retireCards<M extends { role: string; cards: readonly Closable[]
   const withdrawn = withdrawsOf(o.said);
   if (!o.proposed && !withdrawn && !reviseCueOf(o.said)) return messages;
   const last = messages.findLast((m) => m.role === 'coach');
-  const ends = (m: M, k: Closable) => !k.done && !k.end && (!!k.changes || (withdrawn && m === last && !k.open));
+  const ends = (m: M, k: Closable) => closesOnSaid(k, withdrawn && m === last);
   return messages.map((m) => (m.cards.some((k) => ends(m, k)) ? { ...m, cards: m.cards.map((k) => (ends(m, k) ? { ...k, end: withdrawn ? ('cancelled' as const) : ('superseded' as const) } : k)) } : m));
 }
 
@@ -81,5 +83,5 @@ export function retireCards<M extends { role: string; cards: readonly Closable[]
  * 그릴 상태 — 서버에 저장된 끝이 먼저지만, 이 화면에서 눌러 저장된 것을 확인한 카드는 그대로 '적용됨'이다. 대화 목록의 카드는 다시 읽기 전까지 적용을
  * 모르므로, 다음 말이 앞 제안을 닫을 때 이미 저장한 카드까지 '바뀐 카드'로 보이던 것을 막는다
  */
-export const shownPhase = (stored: CardPhase, local: CardPhase | null): CardPhase =>
-  stored === 'applied' || local === 'applied' ? 'applied' : stored === 'ended' || stored === 'cancelled' ? stored : (local ?? stored);
+export const shownPhase = (stored: CardPhase, local: CardPhase | null, held = false): CardPhase =>
+  stored === 'applied' || local === 'applied' ? 'applied' : stored === 'ended' || stored === 'cancelled' ? stored : held ? 'withdrawing' : (local ?? stored);

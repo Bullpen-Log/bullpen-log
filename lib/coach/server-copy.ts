@@ -61,6 +61,17 @@ const COPY = {
   eventChanged: { ko: '그사이 이 일정이 바뀌었습니다. 아무것도 바꾸지 않았습니다. 최신 일정을 확인한 뒤 다시 요청해 주십시오.', en: 'This event changed in the meantime, so nothing was updated. Check the latest event and ask again.', ja: 'この予定はその間に変わりました。何も変更していません。最新の予定を確認して、もう一度お試しください。' },
   recordGone: { ko: '이 기록을 찾을 수 없습니다. 아무것도 바꾸지 않았습니다.', en: 'This record is no longer there. Nothing was changed.', ja: 'この記録は見つかりません。何も変更していません。' },
   cardReplaced: { ko: '새 제안으로 바뀐 카드입니다. 최근 카드를 확인해 주십시오.', en: 'A newer suggestion replaced this card. Check the latest one.', ja: '新しい提案に置き換わったカードです。最新のカードを確認してください。' },
+  /* COACH-V2-5000-R2 P0 — 앞뒤 값을 그리지 못하는 앱 · 보인 값과 다른 확인 */
+  confirmUpdate: {
+    ko: '이 앱 버전에서는 바뀌는 값을 확인할 수 없어 저장하지 않았습니다. 앱을 업데이트한 뒤 코치에게 다시 요청해 주십시오.',
+    en: 'This app version can’t show what will change, so nothing was saved. Update the app, then ask your coach again.',
+    ja: 'このバージョンのアプリでは変更前後の値を確認できないため、保存していません。アプリをアップデートしてから、もう一度コーチに頼んでください。',
+  },
+  confirmMismatch: {
+    ko: '확인한 내용이 지금 제안과 달라 저장하지 않았습니다. 코치에게 다시 요청해 주십시오.',
+    en: 'What you confirmed no longer matches this suggestion, so nothing was saved. Ask your coach again.',
+    ja: '確認した内容が現在の提案と異なるため、保存していません。もう一度コーチに頼んでください。',
+  },
   cardApplied: { ko: '이미 적용된 카드입니다.', en: 'This card was already applied.', ja: 'すでに適用したカードです。' },
   cardCancelled: { ko: '취소한 제안입니다.', en: 'This suggestion was cancelled.', ja: '取り消した提案です。' },
   cardExpired: { ko: '시간이 지난 제안입니다. 코치에게 다시 말해 주십시오.', en: 'This suggestion has expired. Ask your coach again.', ja: '時間が過ぎた提案です。もう一度コーチに話しかけてください。' },

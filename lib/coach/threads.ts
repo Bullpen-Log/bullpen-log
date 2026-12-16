@@ -9,6 +9,8 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import type { ChatLine } from '@/lib/coach/ai';
 import { UNREAD_NUDGE } from '@/lib/coach/unread';
 import { THREAD_LIST_MAX, THREAD_LOAD, cleanTitle, readSource, sourceKey, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
+import { readCards } from '@/lib/coach/card';
+import { bindCards, generationOf } from '@/lib/coach/confirm';
 
 export type Db = Prisma.TransactionClient | PrismaClient;
 
@@ -81,8 +83,11 @@ export async function ensureMain(db: Db, userId: string, now: Date): Promise<str
 /** 코치가 먼저 거는 대화 말은 메인으로(2026-12-09) — 안 읽음 표시 · 메인의 마지막 쓴 때를 올린다. 사용자 잠금 안에서 */
 export async function postToMain(db: Db, userId: string, m: { text: string; act: Prisma.InputJsonValue | null; now: Date }): Promise<{ threadId: string; messageId: string }> {
   const threadId = await ensureMain(db, userId, m.now);
+  /* 먼저 거는 말에 붙은 카드도 확인 표를 묶는다(COACH-V2-5000-R2 P0) */
+  const cards = readCards(m.act);
+  const act = cards?.length ? ({ ...(m.act as object), cards: bindCards(cards, await generationOf(db, userId)) } as unknown as Prisma.InputJsonObject) : m.act;
   const msg = await db.coachMessage.create({
-    data: { userId, threadId, role: 'coach', adjusts: UNREAD_NUDGE, text: m.text, act: m.act ?? undefined, createdAt: m.now },
+    data: { userId, threadId, role: 'coach', adjusts: UNREAD_NUDGE, text: m.text, act: act ?? undefined, createdAt: m.now },
     select: { id: true },
   });
   await db.coachThread.updateMany({ where: { id: threadId, userId, lastActiveAt: { lt: m.now } }, data: { lastActiveAt: m.now } });

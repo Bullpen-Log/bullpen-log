@@ -7,6 +7,7 @@ import { Press } from './press';
 /** 주요 행동은 색·글자·누름 영역을 공유한다. 긴 문구와 큰 글씨는 높이가 늘어난다. */
 export function ActionButton({
   label,
+  a11yLabel,
   onPress,
   icon,
   compact = false,
@@ -17,6 +18,8 @@ export function ActionButton({
   glass = false,
 }: {
   label: string;
+  /** 화면 읽기가 읽을 긴 말(무엇이 바뀌는지까지) — 없으면 보이는 글 그대로 */
+  a11yLabel?: string;
   onPress: () => void;
   icon?: IconName;
   compact?: boolean;
@@ -32,7 +35,7 @@ export function ActionButton({
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityState={{ disabled: blocked, busy }}
       disabled={blocked}
       onPress={(event) => {
