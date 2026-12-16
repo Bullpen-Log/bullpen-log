@@ -214,6 +214,8 @@ model User {
   coachWeeks        CoachWeek[]
   coachLogs         CoachLog[]
   coachMessages     CoachMessage[]
+  coachMemories     CoachMemory[]
+  coachMemoryEvents CoachMemoryEvent[]
   coachThreads      CoachThread[]
   coachNudges       CoachNudge[]
   coachClearedRequests CoachClearedRequest[]
@@ -392,6 +394,34 @@ model CoachLog {
   @@index([userId, createdAt])
   @@index([userId, requestId])
   @@index([createdAt])
+}
+
+/// 회원이 직접 확인한 코치 기억. 대화 기록과 따로 관리합니다.
+model CoachMemory {
+  id          String   @id
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text        String
+  said        String
+  grantId     String
+  revision    Int      @default(1)
+  savedAt     DateTime @default(now())
+  confirmedAt DateTime @default(now())
+
+  @@index([userId, savedAt])
+}
+
+/// 변경 내역에는 기억의 본문을 복사하지 않습니다.
+model CoachMemoryEvent {
+  id       String   @id
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  memoryId String?
+  op       String
+  grantId  String?
+  at       DateTime @default(now())
+
+  @@index([userId, at])
 }
 
 /// 코치 대화 한 마디(6단계, U44) — 30일 뒤 매일 작업이 지운다 · 사용자가 지울 수 있다.
