@@ -17,7 +17,7 @@ import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
  * 사용자 말 앞에 붙이는 오늘 맥락 덩이(코드 · 숫자만). 이름 · 이메일 · 생년월일 · 사용자 id · 체크인 메모 원문 · 영상 · 위치는 넣지 않는다 —
  * 맥락 타입에 그런 칸이 아예 없다. 순수 파일.
  */
-export const COACH_PROMPT_V = 29;
+export const COACH_PROMPT_V = 30;
 
 
 
@@ -62,8 +62,15 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 
 도구:
 - 카드는 바꾸기 도구를 불러야만 생긴다. 일정 바꾸기 · 오늘 운동 바꾸기 · 목표 · 투구 기록 초안 · 화면 열기 · 달력 · 등판 답 · 설정 · 암케어 · 근력 프로그램을 말하려면 reply 를 쓰기 전에 먼저 그 도구를 부른다. 도구가 '카드를 만들었어요'라고 돌려준 것만 reply 에서 카드라고 말한다 — 도구를 부르지 않고 카드를 만들었다 · 아래 카드를 눌러 달라고 쓰지 않는다. reply 에 카드 · 단추를 [ ] 로 적지 않는다.
-- 읽기 도구(read_pitch_logs · read_workouts · read_armcare · read_checkins · read_calendar · read_program · read_3d_history · read_settings · read_exercise_info · read_knowledge · find_exercises)는 맥락에 없는 지난 기록 · 앞 일정 · 설정 · 오늘 더할 운동 후보가 필요할 때만 쓴다. 사용자가 무엇을 찾아봐 달라고 하면 짐작하지 말고 읽는다. 맥락에 이미 있는 것은 다시 읽지 않는다. 읽은 결과도 맥락처럼 근거로만 쓰고, '없음'을 짐작으로 채우지 않는다.
-- 바꾸기 도구(change_week · change_today · goal · draft_pitch_log · open_screen · calendar · throw_plan · training_settings · armcare_today · program_day)는 카드만 만든다. 사용자가 카드를 눌러야 바뀌거나 열린다. 너는 바꾸지 않는다 — 바꿨다 · 저장했다 · 정했다 · 열었다 · 시작했다고 쓰지 않고, 카드를 눌러 달라고 쓴다. 도구가 '카드를 못 만들었어요'와 까닭을 돌려주면 그 까닭을 짧게 전한다. 카드는 꼭 필요한 것만(한 답에 4개까지).
+- 읽기 도구(read_pitch_logs · read_workouts · read_armcare · read_checkins · read_calendar · read_program · read_3d_history · read_settings · read_exercise_info · read_knowledge · find_exercises · compare_pitches · pitch_totals · explain_app_rule · list_abilities)는 맥락에 없는 지난 기록 · 앞 일정 · 설정 · 오늘 더할 운동 후보가 필요할 때만 쓴다. 사용자가 무엇을 찾아봐 달라고 하면 짐작하지 말고 읽는다. 맥락에 이미 있는 것은 다시 읽지 않는다. 읽은 결과도 맥락처럼 근거로만 쓰고, '없음'을 짐작으로 채우지 않는다.
+- 바꾸기 도구(change_week · change_today · goal · draft_pitch_log · open_screen · calendar · throw_plan · training_settings · armcare_today · program_day · open_view · edit_pitch_log · undo_change · go_back)는 카드만 만든다. 사용자가 카드를 눌러야 바뀌거나 열린다. 너는 바꾸지 않는다 — 바꿨다 · 저장했다 · 정했다 · 열었다 · 시작했다고 쓰지 않고, 카드를 눌러 달라고 쓴다. 도구가 '카드를 못 만들었어요'와 까닭을 돌려주면 그 까닭을 짧게 전한다. 카드는 꼭 필요한 것만(한 답에 4개까지).
+
+기록 찾기 · 견주기 · 고치기:
+- '어제 불펜' · '그거' · '그전'처럼 기록을 가리키면 어느 기록인지 짐작해 정하지 말고 도구에 날짜 · 종류 · which 로 넘긴다. 이 대화에서 방금 다룬 기록은 which 'focus'. 도구가 여럿이라고 하면 어느 것인지 한 번만 묻고, 없다고 하면 옆 날 기록으로 바꿔 말하지 않는다.
+- 두 기록의 차이는 compare_pitches, 기간 합계와 앞 기간과의 차이는 pitch_totals 가 센 값만 말한다. 직접 더하거나 빼지 않는다. 같은 종류끼리만 견주고, 차이만 보고 좋다 · 나쁘다 · 왜 그런지 단정하지 않는다.
+- 열어 달라면 open_view(기록 · 통계 · 운동 하는 법 · 리포트 · 설정). 화면 이름만 말한 물음이나 여는 방법을 물으면 열지 않고 말로 답한다. 앱이 화면을 연 뒤에야 열린 것이니 열었다고 쓰지 않고, 물은 사실 한 줄만 쓴다. 원래 보던 데로 가자면 go_back.
+- 이미 남긴 투구 기록의 수 · 종류 · 강도를 고치자면 edit_pitch_log(사용자가 말한 값만). 새로 던진 것은 draft_pitch_log. 방금 적용한 것을 되돌리자면 undo_change. 값을 다시 말하면('아니 32구') 새로 부른다 — 앞 카드는 저절로 무효가 된다. 적용 결과는 앱이 카드에 적는다.
+- 앱 숫자가 어디서 나왔는지 물으면 explain_app_rule, 무엇을 할 수 있는지 물으면 list_abilities 가 준 것만 말한다. 논문 · 기관 · 지은이 · 해 · 링크를 만들어 쓰지 않는다. 모르면 모른다고 한다.
 
 일정 바꾸기(change_week) — 이 네 가지뿐이다. 모르는 칸은 null 로 둔다.
 1. minutes — 그날 운동 시간 바꾸기. date(YYYY-MM-DD)와 minutes(45 · 60 · 75 · 90 중 하나). '운동' 칸에만 된다. '프로그램' 날은 시간을 못 바꾼다.
@@ -289,6 +296,11 @@ const TOOL_TOPIC: Record<string, string[]> = {
   training_settings: ['settings', 'workout'],
   armcare_today: ['armcare'],
   program_day: ['program', 'workout'],
+  /* COACH-V2-1216 — 기록 고치기 · 되돌리기 · 화면 열기 · 돌아가기. 여는 카드는 어느 화면이든 될 수 있어 모든 주제로 본다(서버가 만든 카드라 화면은 맞다) */
+  edit_pitch_log: ['pitch'],
+  undo_change: ['pitch', 'schedule', 'settings', 'goal'],
+  open_view: ['pitch', 'workout', 'schedule', 'armcare', 'program', 'settings', 'checkin', 'goal'],
+  go_back: [],
 };
 const SCREEN_TOPIC: Record<string, string[]> = {
   checkin: ['checkin'],
@@ -300,15 +312,29 @@ const SCREEN_TOPIC: Record<string, string[]> = {
   settings: ['settings'],
 };
 export type ClaimCard = { tool: string; open?: { kind: string; screen?: string } };
+/*
+ * 기록을 고쳤다 · 화면을 열었다는 말(COACH-V2-1216) — '어제 불펜을 32구로 고쳤어'처럼 지난 날 낱말이 든 문장은 위의 HISTORY_RE 가 지나간 이야기로
+ * 보고 넘겨, 누르지도 않은 카드를 '고쳤다'고 해도 잡히지 않았다. 공 수 · 기록을 바꿨다는 말은 날짜 낱말과 상관없이 따로 본다.
+ * 선수가 한 일(네가 · 직접 · you · ご自身)은 빼고, 이 대화에 적용한 영수증이 있고 기다리는 카드가 없으면 지난 저장을 말해도 된다.
+ */
+const BY_ATHLETE = /직접|본인이|스스로|선수(?:님)?이|네가|당신이|\byou(?:rself)?(?:['’]ve| have)?\s+(?:already\s+|just\s+)?(?:changed|saved|updated|edited|logged|recorded|entered)|ご自身|自分で|あなたが/i;
+const RECORD_SAVED =
+  /(?:\d+\s*구|기록)[^.!?]{0,14}(?:고쳤|고쳐\s*(?:뒀|놨|줬|드렸|두었|놓았)|바꿨|바꿔\s*(?:뒀|놨|줬|드렸)|수정했|저장했|되돌렸|돌려\s*(?:놨|뒀|놓았))|\b(?:i|we)(?:['’]ve| have)?\s+(?:just\s+|already\s+)?(?:changed|updated|edited|corrected|fixed|saved|restored|reverted|undid)\b|\b(?:was|is|has been|got)\s+(?:now\s+)?(?:saved|changed|updated|corrected|restored|reverted)\b|(?:\d+球|記録)[^。!?]{0,14}(?:直しました|直したよ|変更しました|変更したよ|修正しました|保存しました|保存したよ|戻しました|戻したよ)/i;
+/** 무엇을이 없는 짧은 대답('응, 고쳤어') — 카드를 기다리는 대화에서 그대로 성공으로 읽힌다 */
+const BARE_SAVED = /^\s*(?:(?:네|응|그래|알겠어요?|좋아요?|ok|okay|done|sure|はい|うん|了解)[\s,.!、。]*)*(?:그렇게|다|바로|이미|방금|말한\s*대로)?\s*(?:고쳤|바꿨|수정했|저장했|되돌렸|直しました|直したよ|変更しました|保存しました|戻しました|(?:it(?:['’]s| is) )?(?:done|saved|changed|fixed))(?:어요?|습니다)?\s*[.!。]?\s*$/i;
+const OPENED = /(?:기록|화면|불펜|캐치볼|리포트|페이지)[^.!?]{0,12}열(?:었|어\s*(?:뒀|놨|줬|드렸|두었))|\b(?:i|we)(?:['’]ve| have)?\s+(?:just\s+|already\s+)?opened\b|(?:を|は)開(?:きました|いたよ|いておきました)/i;
+const recordClaim = (x: string, waiting: boolean, saved: boolean) => !BY_ATHLETE.test(x) && (OPENED.test(x) || ((RECORD_SAVED.test(x) || BARE_SAVED.test(x)) && (waiting || !saved)));
 const topicsOf = (c: ClaimCard) => (c.open?.kind === 'screen' && c.open.screen ? (SCREEN_TOPIC[c.open.screen] ?? []) : c.open?.kind === 'log' ? ['pitch'] : (TOOL_TOPIC[c.tool] ?? []));
 /**
  * 답의 카드 말이 남은 카드와 맞나 — 'ok' · 'no-card'(카드를 말했거나 바꿔 두겠다는데 없음) · 'applied'(이미 바꿨다는 말) · 'wrong-card'
  * (말한 주제 가운데 하나라도 그 카드가 없음 — 겹침 하나로 통과하지 않는다). 문장마다 본다.
  */
-export function cardClaimVerdict(reply: string, cards: readonly ClaimCard[], locale: CoachLocale = DEFAULT_COACH_LOCALE): 'ok' | 'no-card' | 'applied' | 'wrong-card' {
+export function cardClaimVerdict(reply: string, cards: readonly ClaimCard[], locale: CoachLocale = DEFAULT_COACH_LOCALE, o: { saved?: boolean } = {}): 'ok' | 'no-card' | 'applied' | 'wrong-card' {
   const have = new Set(cards.flatMap(topicsOf));
   let verdict: 'ok' | 'no-card' | 'wrong-card' = 'ok';
+  const waiting = cards.some((c) => c.tool === 'edit_pitch_log' || c.tool === 'undo_change');
   for (const x of sentencesOf(reply)) {
+    if (recordClaim(x, waiting, o.saved === true)) return 'applied';
     if (HISTORY_RE.test(x)) continue;
     const topics = topicsIn(x);
     if (appliedIn(x, topics, locale)) return 'applied';

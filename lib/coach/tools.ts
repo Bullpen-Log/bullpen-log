@@ -23,6 +23,8 @@ import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
+import { RECORD_READERS, RECORD_WRITES, proposeRecord, type LastChange, type RecordSession, type TurnRefs } from '@/lib/coach/record-tools';
+import { OPEN_TOOLS } from '@/lib/coach/tool-defs';
 
 /**
  * 코치 도구 실행(개인 비서 1단계) — 읽기는 DB 에서 앱이 정한 값만 글로(메모 글 · 영상 · 이름은 안 넣는다), 바꾸기는 카드만 모은다.
@@ -49,9 +51,13 @@ export type ToolSession = {
    * 없으면 오늘 운동 재료의 언어, 그것도 없으면 한국어(옛 호출). 도구 결과 · 거절 글(모델에게 가는 글)은 언어와 상관없다.
    */
   locale?: CoachLocale;
+  /** 앱이 알린 기능(COACH-V2-1216) — 없으면 옛 앱: 기록 열기 · 고치기 · 되돌리기 카드를 만들지 않는다 */
+  caps?: ReadonlySet<string>;
+  /** 이 답이 다룬 기록 · 근거 — 부르는 쪽이 같은 대화의 앞 기록(focus)을 넣어 주고, 답을 저장할 때 같이 남긴다 */
+  turn?: TurnRefs;
+  lastChange?: () => Promise<LastChange | null>;
+  saved?: boolean;
 };
-
-
 
 /** 이번 주 틀의 지문 — 카드를 만든 그 틀일 때만 일정 바꾸기를 실행한다(그새 바뀌었으면 다시 말해 달라고) */
 export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 16);
@@ -301,22 +307,38 @@ export function toolboxOf(s: ToolSession): Toolbox {
   const locale = s.locale ?? s.todayWork?.locale;
   const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, goal: s.goal ?? null, locale };
   /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
+  const record: RecordSession = {
+    user: s.user, today: s.today, said: s.said, locale: locale ?? 'ko', caps: s.caps ?? new Set(),
+    turn: s.turn ?? { focus: null, evidence: [], compare: null }, lastChange: s.lastChange ?? (async () => null),
+  };
   const todayWork: TodayWork | undefined = s.todayWork && { ...s.todayWork, locale, health: s.todayWork.health && s.health };
   return {
     async run(name, raw) {
       if (READ_NAMES.has(name)) {
         const input = parseToolInput(name, raw);
         if (!input) return { text: '입력 모양이 틀렸어요.', error: true };
-        return READERS[name](s, input);
+        const own = RECORD_READERS[name];
+        return own ? own(record, input) : READERS[name](s, input);
       }
       if (!WRITE_NAMES.has(name)) return { text: '모르는 도구예요.', error: true };
       /*
        * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
        * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
        */
-      const hold = name === 'open_screen' ? null : writeHoldOf(s.said);
+      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(s.said);
       if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
       if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
+      if (RECORD_WRITES.has(name)) {
+        const input = parseToolInput(name, raw);
+        if (!input) return { text: '카드를 못 만들었어요: 입력 모양이 틀렸어요.', error: true };
+        const r = await proposeRecord(record, name, input);
+        if ('refuse' in r) return { text: `카드를 못 만들었어요: ${r.refuse}`, error: true };
+        for (const card of 'cards' in r ? r.cards : [r.card]) {
+          const added = addCard(s.cards, card, CARDS_MAX);
+          if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
+        }
+        return { text: 'cards' in r ? r.text : cardMadeText(r.card) };
+      }
       const p = name === 'change_today' ? await proposeTodayRaw(todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw, locale) : propose(name, ctx, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;
@@ -325,5 +347,6 @@ export function toolboxOf(s: ToolSession): Toolbox {
       return { text: cardMadeText(card) };
     },
     cards: () => s.cards,
+    saved: s.saved,
   };
 }

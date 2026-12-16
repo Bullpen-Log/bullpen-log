@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
-import { router, useLocalSearchParams, useFocusEffect, useIsFocused, type Href } from 'expo-router';
+import { router, useLocalSearchParams, useFocusEffect, useIsFocused, useNavigation, type Href } from 'expo-router';
 import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, type SharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -8,11 +8,14 @@ import type { applyCoachAdjust, previewCoachAdjust } from '@/app/actions/coach';
 import type {
   applyCoachCard,
   applyCoachGoal,
+  cancelCoachCard,
   checkCoachRecord,
+  coachCardStatus,
   clearCoachThreadRecord,
   loadCoachChat,
   loadCoachThread,
   loadCoachThreads,
+  openCoachEvidence,
   sendCoachMessage,
 } from '@/app/actions/coach-chat';
 import type { CoachAdjust } from '@/lib/coach/adjust';
@@ -48,7 +51,12 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
-import { afterApply, afterOpen, cardActionable, initialCardPhase, type CardPhase } from '~/coach/card-state';
+import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, type CardPhase, type ReceiptView } from '~/coach/card-state';
+import { COACH_CAPS, autoOpen, monthsToRefresh } from '~/coach/trip-model';
+import { navNow, startTrip } from '~/coach/trip-store';
+import { VIEWS, viewHref } from '@/lib/coach/views';
+import { refreshMonth } from '~/pitch/store';
+import { markWrite } from '~/lib/rpc';
 import { uxCopy } from '~/coach/i18n-ux';
 import { AttachChip } from '~/coach/attach-chip';
 import { NOTE_MAX, attachChipView, chipAfter, sentAttachOf, type ChipState, type SentAttach } from '~/coach/attach-model';
@@ -59,7 +67,7 @@ import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
-import { pushOpen } from '~/shell/release';
+import { canOpen, noticeLocked, pushOpen } from '~/shell/release';
 import { leaveTo, openCheckin } from '~/shell/web-nav';
 
 /** 지금 셸의 계정(로그인한 사람의 원래 번호) — 답을 기다린 뒤 쓸지는 ownerGate 로 가린다(감사 14) */
@@ -252,6 +260,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const [ready, setReady] = useState(!!fixture);
   const [failed, setFailed] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** AI 를 못 쓸 때 앱이 기록에서 바로 찾은 답(COACH-V2-1216) — 대화에 남지 않는다. 다른 대화 · 새로 쓰기 · 보내기에 걷힌다 */
+  const [localHit, setLocalHit] = useState<{ key: string; text: string; open: { date: string; id: string; label: string } | null } | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const input = useRef<TextInputInstance>(null);
   const reduceMotion = useReducedMotion();
@@ -615,6 +625,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   };
   /* 앱 복귀 · 시각 맞춤 타이머가 부르는 최신 refreshGeneral */
   const refreshGeneralEvent = useEffectEvent((k: string | null) => refreshGeneral(k));
+  /* 답이 온 때의 화면 — 지금 이 창이 맨 위인지 · 밑에 셸 말고 다른 화면이 있는지(COACH-V2-1216 저절로 열기) */
+  const navigation = useNavigation();
+  const stackDepthBelow = () => Math.max(0, ((navigation.getState() as { routes?: unknown[] } | undefined)?.routes?.length ?? 1) - 1);
 
   const focused = useIsFocused();
   /*
@@ -707,10 +720,13 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   /* sent — 그 보내기 줄에 얼린 자료(R2). 처음 보낼 때도 다시 보낼 때도 이것만 싣는다(지금 칩을 다시 읽지 않는다) */
   const deliver = async (k: string, requestId: string, newThread: boolean, said: string, sent: SentAttach | null) => {
     setNotice(null);
+    setLocalHit(null);
     const src = newThread ? store.sourceOf(k) : null;
+    /* 답을 기다리는 동안 화면을 옮겼으면 늦은 답이 화면을 끌고 가지 않는다(COACH-V2-1216) */
+    const navBefore = navNow();
     try {
       const at = coachCacheEpoch();
-      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, ...(sent ? { attach: sent.a } : {}) });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, ...(sent ? { attach: sent.a } : {}) });
       /* 보내는 동안 비웠다 — 늦게 온 답을 붙이지 않는다(서버도 지운 뒤면 저장하지 않는다, 감사 19) */
       if (at !== coachCacheEpoch()) {
         store.failSend(requestId);
@@ -761,6 +777,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
          */
         if (sent && back !== null && store.open() === k) setAttach((cur) => cur ?? sent.chip);
         if (store.open() === k) setNotice(failureText(locale, why, 'error' in r ? r.error || t.chatResend : r.blocked, new Date()));
+        /* 상한 · 장애여도 앱이 기록에서 바로 찾은 답이 있으면 같이 보인다 — 저장되지 않는 제한된 답 */
+        if ('blocked' in r && r.local && store.open() === k) setLocalHit({ key: k, ...r.local });
         return;
       }
       const landed = store.finishSend(requestId, r.reply);
@@ -770,7 +788,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       const mine: Msg = { id: `me-${requestId}`, role: 'user', text: said, adjusts: [], goal: null, act: null, cards: [], author: null, ...(typeof times.saidAt === 'string' ? { at: times.saidAt } : {}) };
       /* 이 답을 쓴 코치 — 서버가 준 스냅숏(감사 9). 옛 서버면 없음(지금 코치 이름을 붙이지 않는다) */
       const author = (r as { author?: unknown }).author;
-      const reply: Msg = { id: r.messageId, role: 'coach', text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards, author: typeof author === 'string' ? (author as CoachId) : null, ...(typeof times.at === 'string' ? { at: times.at } : {}) };
+      const reply: Msg = { id: r.messageId, role: 'coach', text: r.reply, adjusts: r.adjusts, goal: r.goal, act: r.act, cards: r.cards, ...(r.evidence?.length ? { evidence: r.evidence } : {}), author: typeof author === 'string' ? (author as CoachId) : null, ...(typeof times.at === 'string' ? { at: times.at } : {}) };
       /*
        * 남은 마디는 계정 것 — 다른 대화에 내린 답이어도 바꾼다. 마지막 마디를 썼으면 서버가 준 까닭 · 다시 쓸 수 있는 때로 바로 막힘 글을 그리고,
        * 없으면(옛 서버) 서버에 다시 묻는다(UX-135 2 · 검토 02)
@@ -782,10 +800,24 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         /* 다시 읽은 대화에 이미 들어 있으면(끊긴 뒤 저장된 답을 다시 받은 것) 두 번 붙이지 않는다 */
         setShown((cur) =>
           cur && cur.key === landed
-            ? { ...cur, saved: true, title: cur.saved ? cur.title : titleFromText(said), messages: cur.messages.some((m) => m.id === reply.id) ? cur.messages : [...cur.messages, mine, reply] }
+            ? { ...cur, saved: true, title: cur.saved ? cur.title : titleFromText(said), messages: cur.messages.some((m) => m.id === reply.id) ? cur.messages : [...retireCards(cur.messages, reply), mine, reply] }
             : cur
         );
       } else dropCoachThread(owner, landed);
+      /* 열어 달라고 한 화면 — 그새 아무것도 바뀌지 않았을 때만 바로 연다. 아니면 카드의 열기 단추로 남는다 */
+      const go = r.cards.find((x) => x.auto && (x.open?.kind === 'view' || x.open?.kind === 'back'));
+      const verdict = go && autoOpen({
+        auto: true,
+        sameThread: landed === store.open(),
+        focused: navigation.isFocused(),
+        active: AppState.currentState === 'active',
+        draft: store.draft(landed),
+        navBefore,
+        navNow: navNow(),
+        tab: go.open?.kind === 'view' && VIEWS[go.open.view]?.route === 'index',
+        deepStack: stackDepthBelow() > 1,
+      });
+      if (go && verdict === 'open') openCoachCard(go, { reply: r.reply, coach: typeof author === 'string' ? author : null, close: surface?.close });
     } catch {
       /* 연결 끊김(서버에 닿지 못함) — 못 보낸 줄로 남겨 같은 번호로 다시 보내게(저절로 다시 보내지 않는다, 같은 질문은 서버가 한 번만 센다) */
       store.failSend(requestId);
@@ -1130,7 +1162,10 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 wallpaper={wallpaper.button}
                 inputRef={input}
                 value={text}
-                onChange={(v) => store.setDraft(shown.key, v)}
+                onChange={(v) => {
+                  store.setDraft(shown.key, v);
+                  if (localHit) setLocalHit(null);
+                }}
                 placeholder={shown.source ? t.composerPlaceholderRecord : t.composerPlaceholder}
                 onSend={() => send(text)}
                 busy={thinking}
@@ -1142,7 +1177,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 onMetrics={onBarMetrics}
                 onFocusChange={setComposerFocused}
                 accessory={
-                  chip ? (
+                  localHit?.key === shown.key ? (
+                    <LocalHit c={c} hit={localHit} />
+                  ) : chip ? (
                     <AttachChip
                       c={c}
                       on={chipOn}
@@ -1264,7 +1301,8 @@ function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean;
   /* 이 답을 쓴 코치가 지금 코치와 다르면 그 이름 · 누가 썼는지 모르는 옛 답은 지금 코치가 AI 코치가 아닐 때 중립 이름표(감사 9) — 묶음 첫 말풍선 위에만 */
   const author = m.author && COACH_IDS.includes(m.author) ? m.author : null;
   const by = !row.first ? null : author ? (author !== coach ? coachName(author, locale).short : null) : coach && coach !== 'ai' ? coachCopy(locale).coachLegacyLabel : null;
-  const extras = m.adjusts.length > 0 || !!m.goal || !!m.act || m.cards.length > 0;
+  const evidence = m.evidence ?? [];
+  const extras = m.adjusts.length > 0 || !!m.goal || !!m.act || m.cards.length > 0 || evidence.length > 0;
   return (
     <View pointerEvents="box-none" style={{ gap: 10 }}>
       <View pointerEvents="box-none" style={st.incoming}>
@@ -1275,13 +1313,14 @@ function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean;
       </View>
       {extras ? (
         <View style={st.extras}>
+          {evidence.length ? <EvidenceRow messageId={m.id} items={evidence} c={c} /> : null}
           {m.adjusts.map((a, i) => (
             <AdjustCard key={`${m.id}-${i}`} a={a} c={c} />
           ))}
           {m.goal ? <GoalOfferCard messageId={m.id} offer={m.goal} c={c} /> : null}
           {m.act ? <ActCard act={m.act} c={c} /> : null}
           {m.cards.map((k) => (
-            <CardView key={`${m.id}-${k.id}`} messageId={m.id} card={k} c={c} />
+            <CardView key={`${m.id}-${k.id}`} messageId={m.id} card={k} reply={m.text} coach={author} c={c} />
           ))}
         </View>
       ) : null}
@@ -1293,45 +1332,88 @@ function Bubble({ m, c, coach, locale, row, maxWidth, photo }: { photo: boolean;
  * 코치 카드(개인 비서 1단계, lib/coach/card.ts) — 코치가 도구로 낸 제안 하나. 눌러야 실행된다: 화면 열기 · 투구 기록 초안은 그 화면을 열고,
  * 나머지는 서버가 그 마디에서 카드를 다시 읽어 확인한 뒤 실행한다(coach-chat.applyCoachCard). 취소는 이 화면에서만.
  */
-function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'][number]; c: Palette }) {
+function CardView({ messageId, card, reply, coach, c }: { messageId: string; card: CardData; reply: string; coach: CoachId | null; c: Palette }) {
   const surface = useCoachSurface();
   const locale = useAppCoachLocale();
   const t = coachCopy(locale);
   const u = uxCopy(locale);
   /* 제안 · 초안 · 화면 열기 · 적용됨 · 지금 불가(COACH-UX-135 3, coach/card-state.ts) — 열기 · 초안은 적용이 아니다 */
-  const [phase, setPhase] = useState<CardPhase>(() => initialCardPhase(card));
+  const [local, setPhase] = useState<CardPhase | null>(null);
+  /* 서버에 저장된 끝(적용 · 새 제안으로 바뀜 · 취소 · 시간 지남)이 이 화면에서 누른 것보다 먼저다 — 대화를 다시 읽으면 바로 따른다 */
+  const stored = initialCardPhase(card);
+  const phase = stored === 'applied' || stored === 'ended' || stored === 'cancelled' ? stored : (local ?? stored);
+  const [receiptNow, setReceipt] = useState<ReceiptView | null>(null);
+  const receipt = receiptNow ?? receiptOf(card);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const settle = (next: CardPhase, got: ReceiptView | null) => {
+    setPhase(next);
+    if (next !== 'applied') return;
+    setReceipt(got);
+    /* 저장됐다 — 투구 달 · 홈 · 기록 탭이 옛 값을 들고 있지 않게 새로 받는다 */
+    if (got) {
+      markWrite();
+      for (const m of monthsToRefresh(got.views)) void refreshMonth(m);
+    }
+    const line = got?.line ?? t.cardApplied;
+    AccessibilityInfo.announceForAccessibility(line);
+    toast(line);
+  };
+  /** 답을 못 받았다 — 다시 누르기 전에 저장됐는지부터 묻는다. 그것도 못 받으면 '확인하지 못함'(저장됐다 · 안 됐다 말하지 않는다) */
+  const check = async () => {
+    setBusy(true);
+    const s = afterStatus(await coachRpc<Awaited<ReturnType<typeof coachCardStatus>>>('coach-chat.coachCardStatus', messageId, card.id).catch(() => null));
+    setBusy(false);
+    setErr(s.phase === 'proposed' ? t.weakTap : null);
+    settle(s.phase, s.receipt);
+  };
   const run = async () => {
     const o = card.open;
-    if (o?.kind === 'screen') {
-      setPhase(afterOpen(card));
-      return openScreen(o.screen, surface?.close);
-    }
-    if (o?.kind === 'log') {
-      setPhase(afterOpen(card));
-      return pushOpen({ pathname: '/pitch/edit' as Href as never, params: { date: o.date, type: o.type, ...(o.count ? { count: String(o.count) } : {}) } });
+    if (o) {
+      setErr(null);
+      const opened = openCoachCard(card, { reply, coach, close: surface?.close });
+      return setPhase(opened ? afterOpen(card) : null);
     }
     /* 지우기 · 그만두기는 한 번 더 묻는다(4단계) */
     if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel))) return;
     setBusy(true);
     setErr(null);
     const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id).catch(() => null);
+    if (!r && card.changes) return void check();
     setBusy(false);
     const next = afterApply(r);
-    setPhase(next.phase);
     /* 끊김(답 없음)은 약한 연결 글, 서버가 준 까닭은 그대로 */
     setErr(next.phase === 'applied' ? null : (next.error ?? (r ? t.tryAgain : t.weakTap)));
-    if (next.phase === 'applied') toast(t.cardApplied);
+    settle(next.phase, receiptOf(r));
+  };
+  const cancel = () => {
+    setPhase('cancelled');
+    /* 기록에 묶인 제안은 서버에도 취소를 남긴다 — 다른 기기 · 다시 연 대화에서도 눌리지 않게. 옛 카드는 예전처럼 이 화면에서만 */
+    if (card.changes) void coachRpc<Awaited<ReturnType<typeof cancelCoachCard>>>('coach-chat.cancelCoachCard', messageId, card.id).then((r) => {
+      if (r && 'error' in r) void check();
+    }, () => { setPhase(null); setErr(t.weakTap); });
   };
   const header =
-    phase === 'applied' ? u.cardApplied : phase === 'unavailable' ? u.cardUnavailable : phase === 'draft' || phase === 'drafted' ? u.cardDraft : phase === 'open' || phase === 'opened' ? u.cardOpen : card.open ? t.cardSuggest : t.cardNeedsTap;
-  const doneText = card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied;
-  const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'unavailable';
+    phase === 'applied' ? (receipt?.undone ? u.cardUndone : u.cardApplied) : phase === 'unavailable' || phase === 'ended' ? u.cardUnavailable : phase === 'draft' || phase === 'drafted' ? u.cardDraft : phase === 'open' || phase === 'opened' ? u.cardOpen : card.open ? t.cardSuggest : t.cardNeedsTap;
+  const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
+  const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'unavailable' && phase !== 'ended';
+  const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled';
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: c.line, boxShadow: c.float }]}>
-      <Text style={[TYPE.sub, { color: phase === 'unavailable' ? c.muted : c.link, fontWeight: '700' }]}>{header}</Text>
+      <Text style={[TYPE.sub, { color: quiet ? c.muted : c.link, fontWeight: '700' }]}>{header}</Text>
       <Text style={[TYPE.body, { color: c.ink, fontWeight: '600' }]}>{card.title}</Text>
+      {showLines && card.changes?.length ? (
+        <View style={{ gap: 6 }}>
+          {card.changes.map((x) => (
+            <View key={x.label} accessible accessibilityLabel={`${x.label}, ${x.from} → ${x.to}`} style={[st.change, { backgroundColor: c.chip }]}>
+              <Text style={[TYPE.sub, { color: c.muted }]}>{x.label}</Text>
+              <Text style={[TYPE.body, { color: c.muted }]}>
+                {x.from} <Text style={{ color: c.muted }}>→</Text> <Text style={{ color: c.ink, fontWeight: '700' }}>{x.to}</Text>
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {showLines
         ? card.lines.map((l, i) => (
             <Text key={i} style={[TYPE.sub, { color: c.muted }]}>
@@ -1339,10 +1421,18 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
             </Text>
           ))
         : null}
-      {phase === 'applied' ? <Text style={[TYPE.sub, { color: c.link }]}>{doneText}</Text> : null}
-      {phase === 'opened' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
+      {phase === 'applied' ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
+      {phase === 'applied' && receipt?.undo && !receipt.undone ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardUndoHint}</Text> : null}
+      {phase === 'opened' && card.open?.kind !== 'back' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
       {phase === 'drafted' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardDrafted()}</Text> : null}
       {phase === 'cancelled' ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.tagCancelled}</Text> : null}
+      {phase === 'ended' ? <Text style={[TYPE.sub, { color: c.ink }]}>{u.cardReplaced}</Text> : null}
+      {phase === 'unknown' ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: c.ink }]}>{u.cardUnknown}</Text>
+          <ActionButton label={u.cardCheck} compact tone="secondary" busy={busy} disabled={busy} onPress={() => void check()} />
+        </>
+      ) : null}
       {err ? (
         <Text accessibilityLiveRegion="polite" style={[TYPE.sub, { color: phase === 'unavailable' ? c.ink : c.danger }]}>
           {err}
@@ -1350,10 +1440,97 @@ function CardView({ messageId, card, c }: { messageId: string; card: Msg['cards'
       ) : null}
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" disabled={busy} onPress={() => setPhase('cancelled')} style={{ flex: 1 }} />}
+          {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
           <ActionButton label={card.cta} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
+    </View>
+  );
+}
+type CardData = Msg['cards'][number];
+/** 새 고치기 · 되돌리기 제안이 오면 앞의 기다리던 제안은 끝난 것으로 — 서버가 같은 때 무효로 했다(누르면 거절된다) */
+const retireCards = (messages: Msg[], next: Msg): Msg[] =>
+  next.cards.some((k) => k.changes)
+    ? messages.map((m) => (m.cards.some((k) => k.changes && !k.done && !k.end) ? { ...m, cards: m.cards.map((k) => (k.changes && !k.done && !k.end ? { ...k, end: 'superseded' as const } : k)) } : m))
+    : messages;
+
+/**
+ * 여는 카드 하나 — 화면 이름 · 칸은 이 앱의 표(lib/coach/views.ts)로만 주소를 만든다. 모르는 화면 · 잠긴 화면이면 열지 않고 false.
+ * 보통 화면은 코치 창 위에 얹는다(뒤로 가면 대화 · 그 밑의 원래 화면이 그대로). 하단 탭 안의 화면만 창을 닫고 셸에서 연다.
+ */
+function openCoachCard(card: CardData, o: { reply: string; coach: string | null; close?: (then?: () => void) => void }): boolean {
+  const open = card.open;
+  if (!open) return false;
+  if (open.kind === 'screen') {
+    openScreen(open.screen, o.close);
+    return true;
+  }
+  if (open.kind === 'log') {
+    pushOpen({ pathname: '/pitch/edit' as Href as never, params: { date: open.date, type: open.type, ...(open.count ? { count: String(open.count) } : {}) } });
+    return true;
+  }
+  if (open.kind === 'back') {
+    if (o.close) o.close();
+    else router.back();
+    return true;
+  }
+  const href = viewHref(open.view, open.params);
+  if (!href) return false;
+  if (!canOpen(href)) {
+    noticeLocked();
+    return false;
+  }
+  const def = VIEWS[open.view];
+  if (def.route === 'index') {
+    const go = () => leaveTo(href);
+    if (o.close) o.close(go);
+    else go();
+    return true;
+  }
+  startTrip({ href, route: def.route, record: open.view === 'pitch' ? (open.params?.id ?? null) : null, reply: o.reply, coach: o.coach });
+  pushOpen(href as Href);
+  return true;
+}
+
+/** 근거 — 이 답의 숫자가 나온 기록. 누를 때 서버가 지금도 내 기록인지 다시 본 뒤에만 연다 */
+function EvidenceRow({ messageId, items, c }: { messageId: string; items: readonly { id: string; label: string }[]; c: Palette }) {
+  const locale = useAppCoachLocale();
+  const u = uxCopy(locale);
+  const t = coachCopy(locale);
+  const [busy, setBusy] = useState<string | null>(null);
+  const tap = async (id: string) => {
+    if (busy) return;
+    setBusy(id);
+    const gate = ownerGate(shellOwner);
+    const r = await coachRpc<Awaited<ReturnType<typeof openCoachEvidence>>>('coach-chat.openCoachEvidence', messageId, id).catch(() => null);
+    setBusy(null);
+    if (!gate.still()) return;
+    if (!r) return toast(t.weakTap, 'error');
+    if ('error' in r) return toast(r.error, 'error');
+    const href = viewHref('pitch', { date: r.date, id: r.id });
+    if (href) pushOpen(href as Href);
+  };
+  return (
+    <View style={st.evidence}>
+      <Text style={[TYPE.sub, { color: c.muted }]}>{u.evidenceLabel}</Text>
+      {items.map((e) => (
+        <Press key={e.id} accessibilityRole="button" accessibilityLabel={u.evidenceOpen(e.label)} disabled={busy != null} onPress={() => void tap(e.id)} style={[st.evidenceChip, { backgroundColor: c.chip, opacity: busy === e.id ? 0.5 : 1 }]}>
+          <Text style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>{e.label}</Text>
+        </Press>
+      ))}
+    </View>
+  );
+}
+
+/** AI 를 못 쓸 때 앱이 바로 찾은 기록 한 줄 — 저장되지 않는 제한된 답이라고 적는다 */
+function LocalHit({ c, hit }: { c: Palette; hit: { text: string; open: { date: string; id: string; label: string } | null } }) {
+  const u = uxCopy(useAppCoachLocale());
+  const href = hit.open ? viewHref('pitch', { date: hit.open.date, id: hit.open.id }) : null;
+  return (
+    <View accessibilityLiveRegion="polite" style={[st.localHit, { backgroundColor: c.chip }]}>
+      <Text style={[TYPE.sub, { color: c.muted }]}>{u.localAnswer}</Text>
+      <Text style={[TYPE.body, { color: c.ink }]}>{hit.text}</Text>
+      {href && hit.open ? <ActionButton compact tone="secondary" label={u.evidenceOpen(hit.open.label)} onPress={() => pushOpen(href as Href)} /> : null}
     </View>
   );
 }
@@ -1519,6 +1696,10 @@ const st = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: DM.gutter },
   incoming: { paddingLeft: DM.avatarInset, flexDirection: 'row', alignItems: 'flex-end', gap: DM.avatarGap },
   avatarSlot: { width: DM.inlineAvatar },
+  change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  evidence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  evidenceChip: { minHeight: 44, justifyContent: 'center', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
+  localHit: { borderRadius: 16, borderCurve: 'continuous', padding: 12, gap: 6 },
   extras: { marginLeft: DM.avatarInset + DM.inlineAvatar + DM.avatarGap, marginRight: '8%', gap: 12 },
   photoEmpty: { padding: 12, borderRadius: 22 },
   photoThinking: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, overflow: 'hidden', borderRadius: 12 },

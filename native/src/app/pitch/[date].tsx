@@ -1,9 +1,9 @@
 import { ActionButton } from '~/shell/action-button';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import Animated from 'react-native-reanimated';
 import { fadeIn } from '~/shell/motion';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRestSession } from '@/lib/session-type';
@@ -29,6 +29,7 @@ import { EntryBackdrop, useEntrySheetSkin } from '~/shell/entry-card';
 import { applySavedPitchRecord } from '~/records/store';
 import { openRecordsAt } from '~/shell/tab-intent';
 import { recordsIntent } from '~/records/intent';
+import { reportTrip } from '~/coach/trip-store';
 
 /**
  * 그날 화면(앱) — 그날 합계 · 기록 카드 · 구속 측정 · 새 기록. 입력 · 고치기는 이 화면 위에 퀵스텝을 덮어 연다(창을 겹쳐 열지 않는다 —
@@ -42,8 +43,8 @@ export default function PitchDayScreen() {
   const skin = useEntrySheetSkin();
   const speed = usePrefs().speed;
   const inset = useSafeAreaInsets();
-  const { date, fromHome, fromRecords, id, cat, measurement } = useLocalSearchParams<{
-    date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
+  const { date, fromHome, fromRecords, id, cat, measurement, focusLog } = useLocalSearchParams<{
+    focusLog?: string; date: string; fromHome?: string; fromRecords?: string; id?: string; cat?: string; measurement?: string;
   }>();
   const recordsEntry = fromRecords === '1';
   const directEntry = fromHome === '1' || recordsEntry;
@@ -104,6 +105,24 @@ export default function PitchDayScreen() {
   useEffect(() => {
     if (toDayView) router.replace({ pathname: '/pitch/[date]', params: { date } } as never);
   }, [toDayView, date]);
+
+  /*
+   * 코치가 연 기록(COACH-V2-1216, focusLog) — 그 기록이 실제로 목록에 있을 때만 '보였다'고 알리고 잠깐 강조한다. 받아 둔 달에 없으면 새로 받은
+   * 뒤(loading 이 끝난 뒤) 없다고 알린다 — 같은 날 다른 기록을 대신 짚지 않는다.
+   */
+  const focusFound = !!focusLog && day.some((l) => l.id === focusLog);
+  const focusKnown = !!focusLog && (focusFound || (logs != null && !loading));
+  useEffect(() => {
+    if (focusKnown && settled) reportTrip('pitch/[date]', focusLog, focusFound);
+  }, [focusKnown, focusFound, settled, focusLog]);
+  const focusRef = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!focusFound || !settled) return;
+    const t = setTimeout(() => {
+      if (focusRef.current) AccessibilityInfo.sendAccessibilityEvent?.(focusRef.current, 'focus');
+    }, 400);
+    return () => clearTimeout(t);
+  }, [focusFound, settled]);
 
   const link = useLinkNote(date);
   const linkState = link ? linkStatus(link.result, link.sessionIds) : null;
@@ -271,7 +290,7 @@ export default function PitchDayScreen() {
                 <>
                   {error && !logs ? <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text> : null}
                   {day.map((l) => (
-                    <Animated.View key={l.id} entering={fadeIn}>
+                    <Animated.View key={l.id} ref={l.id === focusLog ? focusRef : undefined} entering={fadeIn} style={l.id === focusLog ? [styles.focused, { borderColor: c.link }] : undefined}>
                       <DayLogCard
                         log={l}
                         date={date}
@@ -311,6 +330,8 @@ export default function PitchDayScreen() {
 }
 
 const styles = StyleSheet.create({
+  /* 코치가 연 기록 — 테두리로만 짚는다(색만으로 알리지 않게 화면 읽기 초점도 옮긴다) */
+  focused: { borderWidth: 2, borderRadius: 22, borderCurve: 'continuous' },
   nudge: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12 },
   grabber: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, marginTop: 6 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, minHeight: 52 },

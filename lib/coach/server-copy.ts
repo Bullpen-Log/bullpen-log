@@ -52,6 +52,17 @@ const COPY = {
     en: 'Your goal changed in the meantime. Choose again on the refreshed card.',
     ja: 'その間に目標が変わりました。更新されたカードから、もう一度選んでください。',
   },
+  /* COACH-V2-1216 — 기록에 묶인 카드(고치기 · 되돌리기) */
+  recordChanged: {
+    ko: '그사이 이 기록이 바뀌었습니다. 아무것도 바꾸지 않았습니다. 코치에게 다시 말해 주십시오.',
+    en: 'This record changed since the card was made. Nothing was changed. Ask your coach again.',
+    ja: 'このカードの作成後に記録が変わりました。何も変更していません。もう一度コーチに話しかけてください。',
+  },
+  recordGone: { ko: '이 기록을 찾을 수 없습니다. 아무것도 바꾸지 않았습니다.', en: 'This record is no longer there. Nothing was changed.', ja: 'この記録は見つかりません。何も変更していません。' },
+  cardReplaced: { ko: '새 제안으로 바뀐 카드입니다. 최근 카드를 확인해 주십시오.', en: 'A newer suggestion replaced this card. Check the latest one.', ja: '新しい提案に置き換わったカードです。最新のカードを確認してください。' },
+  cardApplied: { ko: '이미 적용된 카드입니다.', en: 'This card was already applied.', ja: 'すでに適用したカードです。' },
+  cardCancelled: { ko: '취소한 제안입니다.', en: 'This suggestion was cancelled.', ja: '取り消した提案です。' },
+  cardExpired: { ko: '시간이 지난 제안입니다. 코치에게 다시 말해 주십시오.', en: 'This suggestion has expired. Ask your coach again.', ja: '時間が過ぎた提案です。もう一度コーチに話しかけてください。' },
   staleOffer: { ko: '지난 제안입니다. 코치에게 다시 말해 주십시오.', en: 'This suggestion is out of date. Ask your coach again.', ja: 'この提案は古くなっています。もう一度コーチに話しかけてください。' },
   checkDayPassed: { ko: '확인할 날이 지났습니다. 코치에게 다시 말해 주십시오.', en: 'The day to check has passed. Ask your coach again.', ja: '確認する日が過ぎました。もう一度コーチに話しかけてください。' },
   offerMissing: { ko: '이 제안을 찾지 못했습니다.', en: 'This suggestion couldn’t be found.', ja: 'この提案が見つかりませんでした。' },

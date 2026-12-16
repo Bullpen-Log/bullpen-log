@@ -13,6 +13,8 @@ import { GOAL_FOCUSES, TRAINING_LEVEL_NAMES } from '@/lib/report/personalize';
 import { ALWAYS_OWNED, SELECTABLE_EQUIPMENT } from '@/lib/report/equipment';
 import { cleanEvent, isOutingTitle } from '@/lib/calendar-event';
 import type { Capability } from '@/lib/release-access';
+import { VIEW_IDS } from '@/lib/coach/views';
+import { PERIODS } from '@/lib/coach/facts';
 
 /**
  * 코치 도구 표(개인 비서 1단계, 2026-11-20 김민: "AI 코치가 싱커 안 개인 비서 — 모든 부분에서 액세스와 컨트롤") — 순수 파일.
@@ -39,7 +41,9 @@ export type Proposed = { card: Omit<CoachCard, 'id'> } | { refuse: string };
  */
 export function cardMadeText(card: Pick<CoachCard, 'title' | 'open'>): string {
   const tail =
-    card.open?.kind === 'screen'
+    card.open?.kind === 'view' || card.open?.kind === 'back'
+      ? '아직 열리지 않았다. 화면이 실제로 보였는지는 앱이 알린다. 열었다 · 이동했다고 쓰지 않는다.'
+      : card.open?.kind === 'screen'
       ? '아직 열리지 않았다. 사용자가 눌러야 그 화면이 열린다. 열었다 · 저장했다 · 바꿨다고 쓰지 않는다.'
       : card.open?.kind === 'log'
         ? '아직 저장되지 않았다. 사용자가 눌러야 기록 화면이 열리고 저장은 사용자가 한다. 기록했다 · 저장했다고 쓰지 않는다.'
@@ -105,6 +109,31 @@ const SettingsIn = z.object({
 });
 const ProgramIn = z.object({ kind: z.enum(['skip', 'stop']).describe('skip 이번 세션 건너뛰기 · stop 프로그램 그만두기') });
 
+
+/* COACH-V2-1216 — 기록 가리키기(모델은 날 · 종류 · 차례만 말한다, 기록 번호는 서버만 안다) */
+const PickShape = {
+  which: z.enum(['focus', 'latest', 'date']).describe('focus 이 대화에서 방금 다룬 기록(그거 · 방금 거) · latest 가장 최근 기록 · date 그날'),
+  date: ymd.nullable().describe('which 가 date 일 때 그날, 아니면 null'),
+  type: z.enum(ACT_LOG_TYPES).nullable().describe('사용자가 말한 투구 종류, 안 말했으면 null'),
+  pick: z.number().int().nullable().describe("앱이 '여러 개'라고 돌려준 목록에서 사용자가 고른 차례(1부터), 아니면 null"),
+};
+const CompareIn = z.object({ ...PickShape, againstDate: ymd.nullable().describe('견줄 날을 사용자가 말했으면 그날, 아니면 null(바로 앞의 같은 종류 기록)') });
+const TotalsIn = z.object({
+  period: z.enum(PERIODS).describe('today · last3 최근 3일 · last7 최근 7일 · this_week 이번 주(월~일) · last_week 지난주(월~일) · last28 최근 4주 · last90 최근 3개월 · season 올해 · all 전체 · range 직접'),
+  from: ymd.nullable().describe('range 의 시작'),
+  to: ymd.nullable().describe('range 의 끝'),
+  type: z.enum(ACT_LOG_TYPES).nullable(),
+  compare: z.boolean().describe('같은 길이의 바로 앞 기간과 견줄까'),
+});
+const RuleIn = z.object({ topic: z.string().describe('무엇의 숫자인지(예: 하루 투구 한도, 쉬는 날, 부하 지수)') });
+const ViewIn = z.object({ view: z.enum(VIEW_IDS), ...PickShape, name: z.string().nullable().describe('exercise · drill 일 때 이름, 아니면 null') });
+const EditLogIn = z.object({
+  ...PickShape,
+  count: z.number().int().nullable().describe('새 투구 수 — 사용자가 이번 말에 말한 숫자만, 아니면 null'),
+  newType: z.enum(ACT_LOG_TYPES).nullable().describe('바꿀 종류, 아니면 null'),
+  effort: z.number().nullable().describe('새 체감 강도 1~10 — 사용자가 이번 말에 말한 숫자만, 아니면 null'),
+});
+
 type Def = { name: string; description: string; input: z.ZodType };
 
 /** 읽기 도구 — 실행은 lib/coach/tools.ts READERS */
@@ -154,6 +183,19 @@ export const READ_DEFS = [
       '야구 · 운동 일반 지식 노트를 읽는다(투구 기술 · 메커니즘 원리 · 근력 · 컨디셔닝 · 회복 · 잠 · 영양 — 검증된 자료로 쓴 글). 이 사람의 기록이 아니라 일반 원리 · 요령 · 왜를 물으면 답하기 전에 읽는다.',
     input: KnowIn,
   },
+  {
+    name: 'compare_pitches',
+    description:
+      "투구 기록 하나를 바로 앞의 같은 종류 기록(또는 사용자가 말한 날)과 견준다. 차이는 앱이 세어 돌려준다 — 직접 세지 않는다. '그전이랑 얼마나 달라?' · '지난번보다 많아?'에 쓴다.",
+    input: CompareIn,
+  },
+  {
+    name: 'pitch_totals',
+    description: '투구 합계를 기간으로 센다(구 수 · 기록 수 · 던진 날 수 · 읽은 범위). 합계 · 기간 비교를 물으면 줄을 직접 더하지 말고 이것을 쓴다.',
+    input: TotalsIn,
+  },
+  { name: 'explain_app_rule', description: "앱이 쓰는 기준 숫자의 출처 — '왜 이 숫자야?' · '이 한도는 어디서 나왔어?'에 쓴다. 앱 규칙인지 연구 근거인지 가려 돌려준다.", input: RuleIn },
+  { name: 'list_abilities', description: "이 사람이 지금 이 앱 판에서 코치에게 시킬 수 있는 일 목록. '너 뭐 할 수 있어?' · '이것도 돼?'에 쓴다.", input: NoIn },
 ] as const satisfies readonly Def[];
 
 /** 바꾸기 도구 — 카드를 만든다. 실행은 선수가 누를 때 */
@@ -194,6 +236,20 @@ export const WRITE_DEFS = [
     input: SettingsIn,
   },
   { name: 'armcare_today', description: '암케어 화면 열기 전용. 오늘 체크인 후 사용자가 단계와 장비를 직접 선택한다. 루틴을 생성하거나 변경하지 않는다.', input: NoIn },
+  {
+    name: 'open_view',
+    description:
+      "사용자가 어떤 기록 · 화면을 열어 달라 · 보여 달라고 할 때 그 화면 카드. pitch(투구 기록 하나 — which · date · type 으로 가리킨다) · workout_day · armcare_day · drill_day(그날 기록 — date) · exercise · drill(설명 — name) · report(최근 3D 리포트) · 나머지는 화면 이름만. '어떻게 열어?'는 여는 법을 말로만 설명한다.",
+    input: ViewIn,
+  },
+  {
+    name: 'edit_pitch_log',
+    description:
+      '이미 저장된 투구 기록의 투구 수 · 종류 · 강도 고치기 카드(앞 → 뒤를 보여 준다). 숫자는 사용자가 이번 말에 말한 것만. 날짜 · 메모 · 영상은 기록 화면에서 고친다. 새 기록은 draft_pitch_log.',
+    input: EditLogIn,
+  },
+  { name: 'undo_change', description: "이 대화에서 방금 적용한 바꾸기를 되돌리는 카드. '방금 거 돌려줘' · '원래대로'에 쓴다. 그 뒤에 다른 곳에서 고쳤으면 되돌리지 않는다.", input: NoIn },
+  { name: 'go_back', description: "코치가 연 화면에서 원래 보던 화면으로 돌아가는 카드. '아까 보던 데로'에 쓴다. 저장한 것은 되돌리지 않는다.", input: NoIn },
   { name: 'program_day', description: '진행 중인 근력 프로그램의 이번 세션 건너뛰기 · 그만두기 카드(그만두기는 앱이 한 번 더 묻는다, 기록은 남는다). 새 프로그램 시작은 open_screen programs.', input: ProgramIn },
 ] as const satisfies readonly Def[];
 
@@ -216,7 +272,11 @@ export function assistCapOf(tool: string, args: Record<string, unknown>): Capabi
   return typeof c === 'function' ? c(args) : c;
 }
 /** 서버가 실행하는 카드 도구 — 나머지(투구 기록 초안 · 화면 열기)는 앱이 화면을 여는 카드뿐 */
-export const APPLY_TOOLS: ReadonlySet<string> = new Set(['change_week', 'goal', 'change_today', ...ASSIST_TOOLS]);
+export const APPLY_TOOLS: ReadonlySet<string> = new Set(['change_week', 'goal', 'change_today', 'edit_pitch_log', 'undo_change', ...ASSIST_TOOLS]);
+/** 새 제안이 나오거나 사용자가 무르면 함께 무효가 되는 카드 — 저장된 기록의 판에 묶여 있다 */
+export const BOUND_TOOLS: ReadonlySet<string> = new Set(['edit_pitch_log', 'undo_change']);
+/** 화면만 여는 도구 — 바꾸는 것이 없어 '저장하지 마' · 가정 · 통증에도 막지 않는다 */
+export const OPEN_TOOLS: ReadonlySet<string> = new Set(['open_screen', 'open_view', 'go_back']);
 
 /** 그날에만 맞는 카드 — 다음 날 누르면 안 한다(어제의 '오늘 가볍게' · 어제 답 · 어제 세션이 오늘에 걸리지 않게, 6단계 시험에서 찾음) */
 export const DAY_BOUND_TOOLS: ReadonlySet<string> = new Set(['change_today', 'throw_plan', 'armcare_today', 'program_day']);
@@ -396,7 +456,7 @@ export async function proposeToday(w: TodayWork | undefined, input: Record<strin
 
 /** 순수 확인 — change_today 는 오늘 판 · 후보가 필요해 서버(lib/coach/tools.ts proposeToday)가 한다 */
 /** 서버가 DB 를 보고 확인하는 도구 — lib/coach/assist.ts ASSIST_PROPOSERS */
-export const SERVER_TOOLS = ['change_today', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day'] as const;
+export const SERVER_TOOLS = ['open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'change_today', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day'] as const;
 const PROPOSERS: Record<Exclude<(typeof WRITE_DEFS)[number]['name'], (typeof SERVER_TOOLS)[number]>, (ctx: ProposeCtx, input: Record<string, unknown>) => Proposed> = {
   change_week: proposeWeek,
   goal: proposeGoal,

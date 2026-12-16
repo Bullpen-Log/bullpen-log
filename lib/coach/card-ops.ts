@@ -3,6 +3,13 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import type { requireUser } from '@/lib/dal';
 import type { CoachLocale } from '@/lib/coach/locale';
+import type { CardReceipt } from '@/lib/coach/card';
+import { afterPitchEdit, loadPitchRows, writePitchPatch, writePitchRestore, type PitchBefore, type PitchWrite } from '@/lib/pitch-log-op';
+import { resolvePitch, savedSentence } from '@/lib/coach/pitch-ref';
+import { lookbackFloor } from '@/lib/coach/lookback';
+import type { EditArgs, UndoArgs } from '@/lib/coach/record-tools';
+import { decideAccess } from '@/lib/release-access';
+import { releaseStage } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { ageOn } from '@/lib/analysis-consent';
 import { pickWorkoutKind } from '@/lib/checkin';
@@ -32,7 +39,8 @@ import { HEALTH_PURPOSE, healthConsentOf } from '@/lib/health-consent';
  * 같은 서버 동작의 손으로 쓰는 길(앱 · 웹)은 같은 prepare/write/after 를 자기 트랜잭션으로 부른다 — 동작은 그대로.
  */
 /** code — stale: 카드를 만든 뒤 묶은 입력이 바뀜(다시 누르게 하지 않음) · consent: 지금 건강 동의가 없음 */
-export type CardResult = { ok: true } | { error: string; code?: 'stale' | 'consent' };
+/** receipt — 기록에 묶인 카드(고치기 · 되돌리기)만: 커밋과 함께 카드에 남긴다. op · at 은 부르는 쪽(applyCoachCard)이 채운다 */
+export type CardResult = { ok: true; receipt?: Omit<CardReceipt, 'op' | 'at'>; undid?: { messageId: string; cardId: string } } | { error: string; code?: 'stale' | 'consent' };
 export type CardUser = Awaited<ReturnType<typeof requireUser>>;
 export type CardWrite = {
   write: (tx: Prisma.TransactionClient) => Promise<CardResult>;
@@ -60,7 +68,8 @@ const bodyOf = async (db: HealthDb, userId: string, today: string) =>
   JSON.stringify(await db.dailyCheckin.findUnique({ where: { userId_date: { userId, date: dbDate(today) } }, select: BODY }));
 
 /** 카드 도구(change_week · change_today · ASSIST_TOOLS)의 실행 준비 — 오류면 아무것도 쓰지 않는다 */
-export async function prepareCardOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
+export async function prepareCardOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, speech: 'polite' | 'casual' = 'polite'): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
+  if (tool === 'edit_pitch_log' || tool === 'undo_change') return preparePitchCard(user, tool, args, locale, speech);
   const today = toDateKey(appNow());
   const watch = watchesHealth(tool, args);
   /* 동의부터 — 없으면 몸 상태를 읽지 않는다(주간 바꾸기도 오늘을 몸 상태로 다시 짜야 하면 읽기 전에 막는다 — lib/coach/adjust-op.ts) */
@@ -85,6 +94,37 @@ export async function prepareCardOp(user: CardUser, tool: string, args: Record<s
       return 'error' in r && (r.error === WORKING_OUT_ERROR || r.error === PLAN_WORKING_OUT_ERROR) ? { error: copyOf('workoutStarted', locale) } : r;
     },
     after: op.after,
+  };
+}
+
+/**
+ * 투구 기록 고치기 · 되돌리기(COACH-V2-1216 4단계) — 그 줄을 잠그고 카드가 본 판일 때만 쓴다(lib/pitch-log-op.ts). 결과 한 줄은 저장된 값과
+ * 바로 앞 같은 종류 기록을 같은 트랜잭션에서 다시 읽어 쓴다.
+ */
+function preparePitchCard(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, speech: 'polite' | 'casual'): CardWrite | { error: string; code?: 'stale' } {
+  if (!decideAccess(user, 'records', { stage: releaseStage() }).allowed) return { error: cardCopyOf(locale).errors.unavailable };
+  const undo = tool === 'undo_change';
+  const a = args as Partial<EditArgs & UndoArgs>;
+  const id = undo ? a.ref : a.id;
+  if (typeof id !== 'string' || typeof a.revision !== 'string' || (undo ? a.domain !== 'pitch' || !a.before : !a.patch)) return { error: copyOf('cardCannotRun', locale) };
+  return {
+    write: async (tx) => {
+      const r: PitchWrite = undo
+        ? await writePitchRestore(tx, user.id, { id, revision: a.revision!, before: a.before as PitchBefore })
+        : await writePitchPatch(tx, user.id, { id, revision: a.revision!, patch: a.patch! });
+      if ('error' in r) return r.error === 'invalid' ? { error: r.text ?? copyOf('cardCannotRun', locale) } : { error: copyOf(r.error === 'gone' ? 'recordGone' : 'recordChanged', locale), code: 'stale' };
+      const today = toDateKey(appNow());
+      const rows = await loadPitchRows(tx, user.id, { date: { gte: dbDate(lookbackFloor(today)), lte: dbDate(r.now.date) } });
+      const prev = resolvePitch(rows, { which: 'previous' }, r.now);
+      const what = { count: 'pitchCount' in r.before, type: 'sessionType' in r.before, effort: 'effortPct' in r.before || 'intensity' in r.before };
+      const line = savedSentence(undo ? 'undo' : 'edit', r.now, what, prev.kind === 'one' ? prev.row : null, locale, speech);
+      return {
+        ok: true,
+        receipt: { domain: 'pitch', ref: id, revision: r.revision, before: r.before, line, views: [`pitch:${r.now.date}`] },
+        ...(undo && typeof a.messageId === 'string' && typeof a.cardId === 'string' ? { undid: { messageId: a.messageId, cardId: a.cardId } } : {}),
+      };
+    },
+    after: afterPitchEdit,
   };
 }
 

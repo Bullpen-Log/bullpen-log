@@ -1,0 +1,270 @@
+import 'server-only';
+import type { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
+import { dbDate } from '@/lib/nutrition/days';
+import { decideAccess } from '@/lib/release-access';
+import { releaseStage } from '@/lib/release-gate';
+import { checkPitchPatch, loadPitchRows, measuredOf, type PitchBefore, type PitchPatch } from '@/lib/pitch-log-op';
+import { saidNumber } from '@/lib/coach/act';
+import { countText } from '@/lib/coach/ai-prompt';
+import { readCards, type CardReceipt, type CoachCard, type Evidence, type TurnRef } from '@/lib/coach/card';
+import { cardCopyOf } from '@/lib/coach/card-copy';
+import { compareTotals, periodRange, priorWindow, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
+import { backIntentOf, openIntentOf } from '@/lib/coach/intent';
+import type { CoachLocale } from '@/lib/coach/locale';
+import { lookbackFloor, recentReports } from '@/lib/coach/lookback';
+import { compareFacts, comparePitch, describePitch, pitches, resolvePitch, revisionOf, savedAtText, shortDay, typeName, type PitchCompare, type PitchPick, type PitchRow, type Resolved } from '@/lib/coach/pitch-ref';
+import { abilitiesText } from '@/lib/coach/capabilities';
+import { originText } from '@/lib/coach/rule-origins';
+import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId } from '@/lib/coach/views';
+import { visibleExercises, visibleGuides } from '@/lib/library-cache';
+import { loadReportSummaries } from '@/lib/pitch-lab';
+
+/**
+ * 기록 가리키기 · 견주기 · 화면 열기 · 고치기 · 되돌리기 도구(COACH-V2-1216 1 · 3 · 4단계) — lib/coach/tools.ts 가 부른다.
+ * 모델은 날 · 종류 · 차례만 말하고, 기록 번호는 서버가 그 사람 것에서 찾아 카드에만 넣는다(모델에 돌려주는 글에는 없다).
+ * 한 답이 다룬 기록(focus)과 근거(evidence)는 turn 에 모여 그 마디와 같이 저장된다 — 다른 대화로 넘어가지 않는다.
+ */
+export type TurnRefs = { focus: TurnRef | null; evidence: Evidence[]; compare: PitchCompare | null };
+export type LastChange = { messageId: string; card: CoachCard & { receipt: CardReceipt } };
+export type RecordSession = {
+  user: { id: string; role: string | null | undefined; pilot?: boolean };
+  today: string;
+  said: string;
+  locale: CoachLocale;
+  /** 앱이 알린 기능 — 없으면 그 카드를 만들지 않는다(옛 앱에 '열었다'가 되지 않게) */
+  caps: ReadonlySet<string>;
+  turn: TurnRefs;
+  /** 이 대화에서 마지막으로 적용한 바꾸기(되돌릴 수 있는 것) */
+  lastChange: () => Promise<LastChange | null>;
+};
+type Out = { text: string; error?: boolean };
+type Made = { card: Omit<CoachCard, 'id'> } | { cards: Omit<CoachCard, 'id'>[]; text: string } | { refuse: string };
+
+/** 고치기 · 되돌리기 카드가 사는 시간 */
+export const PROPOSAL_MS = 30 * 60_000;
+const expires = () => new Date(Date.now() + PROPOSAL_MS).toISOString();
+const OLD_APP = '지금 사용자의 앱 판에서는 이 일을 할 수 없다. 열었다 · 고쳤다고 하지 말고, 앱을 업데이트하면 된다고 짧게 말한다.';
+const can = (s: RecordSession, view: ViewId) => decideAccess(s.user, viewCapability(view), { stage: releaseStage() }).allowed;
+const canRecords = (s: RecordSession) => decideAccess(s.user, 'records', { stage: releaseStage() }).allowed;
+
+/** 코치가 볼 수 있는 투구 기록 — 최근 1년(동의 글과 같은 선) */
+const rowsOf = (s: RecordSession) => loadPitchRows(prisma, s.user.id, { date: { gte: dbDate(lookbackFloor(s.today)), lte: dbDate(s.today) } });
+
+const WHY_NONE: Record<Extract<Resolved, { kind: 'none' }>['why'], string> = {
+  empty: '그 날 · 그 종류의 투구 기록이 없다(최근 1년 안). 옆 날 기록으로 바꿔 말하지 않는다. 기록이 없다는 것은 안 던졌다는 뜻이 아니다.',
+  gone: '이 대화에서 다룬 그 기록은 지금 없다(지워졌다). 다른 기록으로 바꿔 말하지 않고, 어느 기록인지 묻는다.',
+  'no-focus': '이 대화에서 아직 다룬 기록이 없다. 어느 날 기록인지 한 번만 묻는다.',
+  'no-date': '날짜를 알 수 없다. 어느 날 기록인지 한 번만 묻는다.',
+};
+/** 여럿일 때 모델에 주는 고르기 목록 */
+const manyText = (rows: PitchRow[]) =>
+  [`기록이 ${rows.length}개다. 어느 것인지 한 번만 묻는다(아래 차례대로, 사용자가 고르면 pick 에 그 차례를 넣는다):`, ...rows.map((r, i) => `${i + 1}) ${describePitch(r)} · 남긴 시각 ${savedAtText(r)}`)].join('\n');
+const pickOf = (input: Record<string, unknown>): PitchPick => ({ which: input.which as PitchPick['which'], date: input.date as string | null, type: input.type as string | null, pick: input.pick as number | null });
+const refOf = (r: PitchRow): TurnRef => ({ kind: 'pitch', id: r.id });
+/** 근거 하나 더하기 — 같은 기록은 한 번, 네 개까지 */
+function cite(s: RecordSession, r: PitchRow) {
+  if (s.turn.evidence.length >= 4 || s.turn.evidence.some((e) => e.ref.id === r.id)) return;
+  s.turn.evidence.push({ id: `e${s.turn.evidence.length}`, ref: refOf(r), label: describePitch(r, s.locale) });
+}
+
+export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<string, unknown>) => Promise<Out>> = {
+  async compare_pitches(s, input) {
+    if (!canRecords(s)) return { text: '이 사람은 지금 투구 기록을 쓸 수 없어요.', error: true };
+    const rows = await rowsOf(s);
+    const now = resolvePitch(rows, pickOf(input), s.turn.focus);
+    if (now.kind === 'none') return { text: WHY_NONE[now.why], error: true };
+    if (now.kind === 'many') return { text: manyText(now.rows) };
+    const against = typeof input.againstDate === 'string' ? input.againstDate : null;
+    const before = against ? resolvePitch(rows, { which: 'date', date: against, type: now.row.type }, null) : resolvePitch(rows, { which: 'previous' }, now.row);
+    s.turn.focus = refOf(now.row);
+    cite(s, now.row);
+    if (before.kind === 'none') return { text: `${describePitch(now.row)}. 견줄 ${against ? '그날' : '앞의'} ${now.row.type} 기록이 최근 1년 안에 없다. 늘었다 · 줄었다고 말하지 않는다.` };
+    if (before.kind === 'many') return { text: `견줄 기록이 여럿이다. ${manyText(before.rows)}` };
+    cite(s, before.row);
+    const c = comparePitch(now.row, before.row);
+    s.turn.compare = c;
+    return { text: ['투구 기록 둘을 앱이 견주었다:', ...compareFacts(c)].join('\n') };
+  },
+  async pitch_totals(s, input) {
+    if (!canRecords(s)) return { text: '이 사람은 지금 투구 기록을 쓸 수 없어요.', error: true };
+    const asked = periodRange(input.period as Period, s.today, input.from as string | null, input.to as string | null);
+    if (!asked) return { text: '기간이 올바르지 않다. 시작 날이 먼저고 오늘까지만 된다.', error: true };
+    const floor = lookbackFloor(s.today);
+    const type = (input.type as string | null) ?? null;
+    const prior = priorWindow(asked);
+    const from = input.compare ? (prior.from < floor ? floor : prior.from) : asked.from < floor ? floor : asked.from;
+    const rows = await loadPitchRows(prisma, s.user.id, { date: { gte: dbDate(from), lte: dbDate(asked.to) } });
+    const now = totalsOf(rows, asked, floor, type);
+    const lines = ['투구 합계(앱이 센 값):', ...totalsFacts(now)];
+    if (input.compare) {
+      const before = totalsOf(rows, prior, floor, type);
+      const c = compareTotals(now, before);
+      lines.push(
+        `- 앞 기간 ${prior.from} ~ ${prior.to}: ${before.sessions ? `${before.pitches}구` : '기록 없음'}`,
+        c.comparable
+          ? `- 차이(앱이 센 값): ${c.diff > 0 ? '+' : ''}${c.diff}구${c.pct == null ? '' : ` · ${c.pct > 0 ? '+' : ''}${c.pct}%`}`
+          : `- ${c.why === 'cut' ? '앞 기간을 다 읽지 못했다' : '앞 기간에 기록이 없다'}. 늘었다 · 줄었다고 말하지 않는다.`
+      );
+    }
+    return { text: lines.join('\n') };
+  },
+  async explain_app_rule(_s, input) {
+    return { text: originText(String(input.topic ?? '')) };
+  },
+  async list_abilities(s) {
+    return { text: abilitiesText({ user: s.user, caps: s.caps, stage: releaseStage() }) };
+  },
+};
+
+/** 기록을 여는 카드 — 사용자가 이번 말로 열어 달라고 했고 하나로 정해졌을 때만 바로 연다(auto) */
+const viewCard = (s: RecordSession, view: ViewId, params: { date?: string; id?: string }, name: string | null, auto: boolean, lines: string[] = []): Omit<CoachCard, 'id'> => {
+  const L = cardCopyOf(s.locale);
+  return { tool: 'open_view', title: L.record.openTitle(viewLabel(view, s.locale), name), lines, cta: L.cta.open, open: { kind: 'view', view, params }, ...(auto ? { auto: true as const } : {}) };
+};
+
+async function openView(s: RecordSession, input: Record<string, unknown>): Promise<Made> {
+  const intent = openIntentOf(s.said);
+  if (intent === 'ask') return { refuse: '사용자는 여는 방법을 물었다. 화면을 열지 말고 어디서 여는지 말로 설명한다.' };
+  if (!s.caps.has('view')) return { refuse: OLD_APP };
+  const view = input.view as ViewId;
+  if (!can(s, view)) return { refuse: '이 사람은 지금 그 화면을 쓸 수 없다.' };
+  const auto = intent === 'go';
+  const need = VIEWS[view].need;
+  if (need === 'none') return { card: viewCard(s, view, {}, null, auto) };
+  if (need === 'record') {
+    const r = resolvePitch(await rowsOf(s), pickOf(input), s.turn.focus);
+    if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
+    const L = cardCopyOf(s.locale);
+    if (r.kind === 'many') {
+      const list = r.rows.slice(0, 4);
+      return { cards: list.map((x) => viewCard(s, view, { date: x.date, id: x.id }, L.record.savedRow(describePitch(x, s.locale), savedAtText(x)), false)), text: `${manyText(list)}\n고르기 카드 ${list.length}개를 만들었다. 아직 열리지 않았다. 어느 것인지 한 번만 묻는다.` };
+    }
+    s.turn.focus = refOf(r.row);
+    cite(s, r.row);
+    return { card: viewCard(s, view, { date: r.row.date, id: r.row.id }, describePitch(r.row, s.locale), auto) };
+  }
+  if (need === 'day') {
+    const d = input.which === 'latest' ? null : (input.date as string | null);
+    if (!d || d > s.today || d < lookbackFloor(s.today)) return { refuse: '어느 날 기록인지 알 수 없다(최근 1년 안의 지난 날). 날짜를 한 번만 묻는다.' };
+    if (!viewHref(view, { date: d })) return { refuse: '날짜가 올바르지 않다.' };
+    return { card: viewCard(s, view, { date: d }, shortDay(d, s.locale), auto) };
+  }
+  if (need === 'report') {
+    const list = recentReports(await loadReportSummaries(s.user.id), s.today);
+    const day = input.which === 'date' ? (input.date as string | null) : null;
+    const hit = day ? list.filter((x) => x.capturedOn === day) : list.slice(0, 1);
+    if (!hit.length) return { refuse: day ? '그날의 3D 리포트가 없다. 다른 날 리포트로 바꿔 열지 않는다.' : '최근 1년 안의 3D 리포트가 없다.' };
+    if (hit.length > 1) return { refuse: '그날 3D 리포트가 여럿이다. 3D 동작 분석 화면에서 고르라고 한다(open_screen lab).' };
+    return { card: viewCard(s, view, { id: hit[0].reportId }, hit[0].capturedOn ? shortDay(hit[0].capturedOn, s.locale) : null, auto) };
+  }
+  const name = String(input.name ?? '').trim();
+  if (!name) return { refuse: '이름을 알 수 없다. 어느 것인지 한 번만 묻는다.' };
+  const norm = (t: string) => t.replace(/\s+/g, '').toLowerCase();
+  const list: readonly { id: string; title: string }[] = view === 'drill' ? await visibleGuides() : await visibleExercises();
+  const exact = list.filter((x) => norm(x.title) === norm(name));
+  const some = exact.length ? exact : list.filter((x) => norm(x.title).includes(norm(name)));
+  if (!some.length) return { refuse: '그 이름을 앱에서 찾지 못했다.' };
+  if (some.length > 1) return { refuse: `이름이 맞는 것이 여럿이다. 어느 것인지 묻는다: ${some.slice(0, 6).map((x) => x.title).join(' · ')}` };
+  return { card: viewCard(s, view, { id: some[0].id }, some[0].title, auto) };
+}
+
+/** 고치기 카드의 실행 입력 — 서버에만 있다 */
+export type EditArgs = { id: string; revision: string; patch: PitchPatch };
+export type UndoArgs = { messageId: string; cardId: string; domain: CardReceipt['domain']; ref: string; revision: string; before: Record<string, unknown> };
+
+async function editLog(s: RecordSession, input: Record<string, unknown>): Promise<Made> {
+  if (!s.caps.has('receipt')) return { refuse: OLD_APP };
+  if (!canRecords(s)) return { refuse: '이 사람은 지금 투구 기록을 쓸 수 없다.' };
+  const r = resolvePitch(await rowsOf(s), pickOf(input), s.turn.focus);
+  if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
+  if (r.kind === 'many') return { refuse: manyText(r.rows) };
+  const row = r.row;
+  if (row.enteredByCoach || row.fromTeam) return { refuse: '코치 · 팀이 남긴 기록이라 여기서 고칠 수 없다. 팀 · 레슨 화면에서 코치에게 말하라고 한다.' };
+  const said = countText(s.said);
+  const count = input.count as number | null;
+  const effort = input.effort as number | null;
+  const newType = input.newType as string | null;
+  if (count != null && !saidNumber(said, count)) return { refuse: '사용자가 이번 말에 그 투구 수를 말하지 않았다. 몇 구인지 한 번만 묻는다(지어내지 않는다).' };
+  if (effort != null && !(effort >= 1 && effort <= 10 && saidNumber(said, effort))) return { refuse: '사용자가 이번 말에 1~10 강도를 말하지 않았다. 몇인지 한 번만 묻는다.' };
+  const patch: PitchPatch = {
+    ...(count != null && count !== row.count ? { count } : {}),
+    ...(newType && newType !== row.type ? { type: newType } : {}),
+    ...(effort != null && effort * 10 !== row.effortPct ? { effortPct: effort * 10 } : {}),
+  };
+  if (!Object.keys(patch).length) return { refuse: `이미 그 값이다(${describePitch(row)}). 바꿀 것이 없다고 말한다.` };
+  const ok = await checkPitchPatch(prisma, s.user.id, row.id, patch);
+  if ('error' in ok) return { refuse: `저장할 수 없는 값이다: ${ok.error}` };
+  const L = cardCopyOf(s.locale);
+  const e = (v: number | null) => (v == null ? '-' : String(Math.round(v) / 10));
+  const changes = [
+    ...(patch.count != null ? [{ label: L.record.countLabel, from: pitches(row.count, s.locale), to: pitches(patch.count, s.locale) }] : []),
+    ...(patch.type ? [{ label: L.record.typeLabel, from: typeName(row.type, s.locale), to: typeName(patch.type, s.locale) }] : []),
+    ...(patch.effortPct != null ? [{ label: L.record.effortLabel, from: e(row.effortPct), to: e(patch.effortPct) }] : []),
+  ];
+  const measured = patch.count != null ? await measuredOf(prisma, s.user.id, row.id) : 0;
+  const fewer = patch.count != null && measured > patch.count;
+  s.turn.focus = refOf(row);
+  return {
+    card: {
+      tool: 'edit_pitch_log',
+      title: L.record.editTitle(`${shortDay(row.date, s.locale)} ${typeName(row.type, s.locale)}`),
+      lines: [...(fewer ? [L.record.measuredLine(measured)] : []), L.record.keepLine],
+      cta: L.cta.edit,
+      changes,
+      ...(fewer ? { confirm: L.confirm.fewerThanMeasured(measured) } : {}),
+      expiresAt: expires(),
+      args: { id: row.id, revision: revisionOf(row), patch } satisfies EditArgs,
+    },
+  };
+}
+
+async function undoChange(s: RecordSession): Promise<Made> {
+  if (!s.caps.has('receipt')) return { refuse: OLD_APP };
+  const last = await s.lastChange();
+  if (!last) return { refuse: '이 대화에서 되돌릴 수 있는 바꾸기가 없다. 화면에서 직접 바꾼 것은 여기서 되돌리지 못한다고 말한다.' };
+  const { receipt } = last.card;
+  const made = await undoCard(s, last, receipt);
+  if (!made) return { refuse: '그 뒤에 다른 곳에서 바뀌었거나 지워졌다. 되돌리지 않는다고 말하고, 지금 값 그대로 둔다.' };
+  return { card: made };
+}
+
+/** 되돌리기 카드 — 고친 뒤의 판 그대로일 때만. 아니면 null(뒤의 편집을 덮지 않는다) */
+async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt): Promise<Omit<CoachCard, 'id'> | null> {
+  const L = cardCopyOf(s.locale);
+  const base = { tool: 'undo_change', cta: L.cta.undo, expiresAt: expires(), args: { messageId: last.messageId, cardId: last.card.id, domain: receipt.domain, ref: receipt.ref, revision: receipt.revision, before: receipt.before ?? {} } satisfies UndoArgs };
+  if (receipt.domain !== 'pitch') return null;
+  const [row] = await loadPitchRows(prisma, s.user.id, { id: receipt.ref });
+  if (!row || revisionOf(row) !== receipt.revision) return null;
+  const b = (receipt.before ?? {}) as PitchBefore;
+  const e = (v: number | null | undefined) => (v == null ? '-' : String(Math.round(v) / 10));
+  const changes = [
+    ...(b.pitchCount != null ? [{ label: L.record.countLabel, from: pitches(row.count, s.locale), to: pitches(b.pitchCount, s.locale) }] : []),
+    ...(b.sessionType != null ? [{ label: L.record.typeLabel, from: typeName(row.type, s.locale), to: typeName(b.sessionType, s.locale) }] : []),
+    ...(b.intensity != null || 'effortPct' in b ? [{ label: L.record.effortLabel, from: e(row.effortPct), to: e(b.effortPct ?? (b.intensity != null ? b.intensity * 10 : null)) }] : []),
+  ];
+  s.turn.focus = refOf(row);
+  return { ...base, title: L.record.undoTitle(`${shortDay(row.date, s.locale)} ${typeName(b.sessionType ?? row.type, s.locale)}`), lines: [L.record.keepLine], changes };
+}
+
+export async function proposeRecord(s: RecordSession, name: string, input: Record<string, unknown>): Promise<Made> {
+  if (name === 'open_view') return openView(s, input);
+  if (name === 'edit_pitch_log') return editLog(s, input);
+  if (name === 'undo_change') return undoChange(s);
+  if (name === 'go_back') {
+    if (!s.caps.has('view')) return { refuse: OLD_APP };
+    const L = cardCopyOf(s.locale);
+    return { card: { tool: 'go_back', title: L.record.backTitle, lines: [], cta: L.cta.back, open: { kind: 'back' }, ...(backIntentOf(s.said) ? { auto: true as const } : {}) } };
+  }
+  return { refuse: '모르는 도구예요.' };
+}
+export const RECORD_WRITES: ReadonlySet<string> = new Set(['open_view', 'edit_pitch_log', 'undo_change', 'go_back']);
+
+/** 이 대화에서 마지막으로 적용한, 아직 되돌리지 않은 바꾸기 — 적용한 때가 가장 늦은 것 하나 */
+export async function lastChangeIn(db: Prisma.TransactionClient, userId: string, threadId: string | null): Promise<LastChange | null> {
+  if (!threadId) return null;
+  const rows = await db.coachMessage.findMany({ where: { userId, threadId, role: 'coach' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 60, select: { id: true, act: true } });
+  const all = rows.flatMap((m) => (readCards(m.act) ?? []).flatMap((c) => (c.receipt ? [{ messageId: m.id, card: { ...c, receipt: c.receipt } }] : [])));
+  const last = all.sort((a, b) => b.card.receipt.at.localeCompare(a.card.receipt.at))[0];
+  return last && !last.card.receipt.undone && last.card.receipt.before ? last : null;
+}

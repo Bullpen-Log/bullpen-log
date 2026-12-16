@@ -118,6 +118,8 @@ export type Toolbox = {
   run(name: string, input: unknown): Promise<{ text: string; error?: boolean }>;
   /** 지금까지 모인 카드(이번 마디) — 카드 말을 맞춰 보는 데 쓴다. 없으면 바꾸기 도구가 성공한 수로 어림 */
   cards?(): readonly ClaimCard[];
+  /** 이 대화에 적용한 바꾸기가 있나 — 있으면 지난 저장을 말해도 된다(COACH-V2-1216) */
+  saved?: boolean;
 };
 
 export type ChatLine = { role: 'user' | 'coach'; text: string };
@@ -346,7 +348,7 @@ export async function chatTurn(
         });
         continue;
       }
-      if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale) !== 'ok') {
+      if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
         /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */

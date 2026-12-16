@@ -18,6 +18,8 @@ import { useAppUpdateOnReturn } from '~/shell/app-update';
 import { canOpen, decidedNow, noticeLocked, useRelease, useReleaseDecided } from '~/shell/release';
 import { SessionGate } from '~/account/session-gate';
 import { CoachDock, useDockStack } from '~/coach/dock';
+import { CoachPeekHost } from '~/coach/coach-peek';
+import { noteNav } from '~/coach/trip-store';
 
 /** 사이트 첫 화면이 그려질 때까지 시작 화면을 둔다(index.tsx 가 걷는다) — 흰 화면이 번쩍이지 않게 */
 SplashScreen.preventAutoHideAsync();
@@ -140,10 +142,15 @@ export default function RootLayout() {
       {/* 상태바 글자색 — 설정 테마를 따른다(기기 밝기가 아니라) */}
       <StatusBar style={theme === 'light' ? 'dark' : 'light'} />
       {/* 화면 넘김 알림 — 무거운 일(돌아온 탭 새로 받기 · 그날 창 영상)을 움직임이 끝난 뒤에 하게 적어 둔다(shell/transition.ts) */}
+      {/* screenLayout — 코치가 연 화면에만 작은 코치를 그 화면 안에 얹는다(COACH-V2-1216). 창(modal)은 뿌리 위에 떠서 밖에서 얹으면 가려진다 */}
       <SessionGate publicInvitation={path === '/intake'}><Stack
+        screenLayout={({ children, route }) => <CoachPeekHost route={route.name} params={route.params}>{children}</CoachPeekHost>}
         screenOptions={{ headerShown: false, statusBarStyle: theme === 'light' ? 'dark' : 'light' }}
         screenListeners={{
-          transitionStart: (e) => e.target && noteTransition(e.target, 'start', e.data.closing),
+          transitionStart: (e) => {
+            noteNav();
+            if (e.target) noteTransition(e.target, 'start', e.data.closing);
+          },
           transitionEnd: (e) => e.target && noteTransition(e.target, 'end', e.data.closing),
           /* 뒤로 쓸다 그만둠 — 그 화면은 그대로 위에 있다(끝 알림도 오지만 먼저 풀어 둔다) */
           gestureCancel: (e) => e.target && noteTransition(e.target, 'cancel'),

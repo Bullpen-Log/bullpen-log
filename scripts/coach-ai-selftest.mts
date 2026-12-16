@@ -420,7 +420,7 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
   const T = '2026-11-04';
   const pc = { today: T, said: '오늘 팀 불펜 40개 던졌어', week, locked: (d: string) => d < T, goalOpen: false };
   const names = TOOL_DEFS.map((d) => d.name);
-  check('⑬ 도구 목록: 차례 고정 · 모르는 칸 없음 · 이름 겹침 없음', JSON.stringify(names) === JSON.stringify(['read_pitch_logs', 'find_exercises', 'read_workouts', 'read_armcare', 'read_calendar', 'read_program', 'read_3d_history', 'read_settings', 'read_exercise_info', 'read_checkins', 'read_knowledge', 'change_week', 'change_today', 'goal', 'draft_pitch_log', 'open_screen', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'program_day']) && TOOL_DEFS.every((d) => d.input_schema.type === 'object' && (d.input_schema as { additionalProperties?: unknown }).additionalProperties === false));
+  check('⑬ 도구 목록: 차례 고정 · 모르는 칸 없음 · 이름 겹침 없음', JSON.stringify(names) === JSON.stringify(['read_pitch_logs', 'find_exercises', 'read_workouts', 'read_armcare', 'read_calendar', 'read_program', 'read_3d_history', 'read_settings', 'read_exercise_info', 'read_checkins', 'read_knowledge', 'compare_pitches', 'pitch_totals', 'explain_app_rule', 'list_abilities', 'change_week', 'change_today', 'goal', 'draft_pitch_log', 'open_screen', 'calendar', 'throw_plan', 'training_settings', 'armcare_today', 'open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'program_day']) && TOOL_DEFS.every((d) => d.input_schema.type === 'object' && (d.input_schema as { additionalProperties?: unknown }).additionalProperties === false));
   check('⑬ 도구 목록은 부를 때마다 같은 글자(캐시)', JSON.stringify(TOOL_DEFS) === JSON.stringify(TOOL_DEFS.map((d) => ({ ...d }))) && !JSON.stringify(TOOL_DEFS).includes('$schema'));
   const skip = propose('change_week', pc, { kind: 'skip', date: '2026-11-06', minutes: null, from: null, to: null });
   check('⑬ 일정 쉬기 → 카드(미리보기 줄 · 적용)', 'card' in skip && skip.card.cta === '적용' && skip.card.title === `${dayText('2026-11-06')} 운동 쉬기` && skip.card.lines.length >= 1 && !skip.card.open, JSON.stringify(skip));
@@ -557,7 +557,7 @@ check('⑩ 답 글에 샌 칸 이름은 우리말로(조사도)', scrubCodes('�
 {
   const T6 = '2026-11-20';
   const pc = { today: T6, said: '오늘 불펜 30개 던졌어', week: [] as DaySlot[], locked: () => false, goalOpen: false };
-  const OPEN_ONLY = ['draft_pitch_log', 'open_screen'];
+  const OPEN_ONLY = ['draft_pitch_log', 'open_screen', 'open_view', 'go_back'];
   check('⑲ 바꾸기 도구는 서버 실행 · 앱 열기 중 하나(빠진 도구 · 남는 도구 없음)', [...WRITE_NAMES].every((n) => APPLY_TOOLS.has(n) !== OPEN_ONLY.includes(n)) && [...APPLY_TOOLS].every((n) => WRITE_NAMES.has(n)) && [...DAY_BOUND_TOOLS].every((n) => APPLY_TOOLS.has(n)));
   const log = propose('draft_pitch_log', pc, { date: null, type: '불펜', count: 30 });
   check('⑲ 여는 카드는 서버 실행 입력이 없다(누르면 앱이 화면만 연다)', 'card' in log && log.card.args === undefined && !!log.card.open && 'card' in propose('open_screen', pc, { screen: 'checkin' }));

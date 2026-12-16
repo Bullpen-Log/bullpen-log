@@ -44,9 +44,9 @@ export type CardCopy = {
   /** 날짜 — 카드는 저장돼 나중에 보이므로 '오늘' 대신 날짜 */
   day: (date: string) => string;
   /** 단추(짧게) */
-  cta: { apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
+  cta: { edit: string; undo: string; back: string; apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
   /** 되돌리기 어려운 카드에서 앱이 한 번 더 묻는 글 — 실제 질문 */
-  confirm: { deleteEvent: string; stopProgram: string; dropGoal: string };
+  confirm: { deleteEvent: string; stopProgram: string; dropGoal: string; fewerThanMeasured: (measured: number) => string };
   week: {
     minutesTitle: (date: string, minutes: number) => string;
     skipTitle: (date: string) => string;
@@ -60,6 +60,19 @@ export type CardCopy = {
   slot: SlotCopy;
   goal: { dropTitle: string; setTitle: (what: string) => string; askLine: (date: string, trigger: string | null) => string; dropWhat: (what: string) => string; dropCheck: (date: string) => string };
   log: { title: (date: string, type: string, count: number | null) => string; reviewLine: string };
+  /** 투구 기록 고치기 · 되돌리기 · 화면 열기(COACH-V2-1216) */
+  record: {
+    editTitle: (record: string) => string;
+    undoTitle: (record: string) => string;
+    countLabel: string;
+    typeLabel: string;
+    effortLabel: string;
+    keepLine: string;
+    measuredLine: (measured: number) => string;
+    openTitle: (view: string, name: string | null) => string;
+    savedRow: (record: string, time: string) => string;
+    backTitle: string;
+  };
   today: {
     remakeLine: string;
     lighterTitle: string;
@@ -122,8 +135,8 @@ const at = (time: string | null) => (time ? ` ${time}` : '');
 
 const KO: CardCopy = {
   day: (d) => `${monthOf(d)}월 ${dateOf(d)}일(${WEEKDAY_LABELS[weekday(d)]})`,
-  cta: { apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
-  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?' },
+  cta: { edit: '수정하기', undo: '되돌리기', back: '돌아가기', apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
+  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?', fewerThanMeasured: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다. 더 적은 수로 고칠까요?` },
   week: {
     minutesTitle: (d, m) => `${d} 운동을 ${m}분으로`,
     skipTitle: (d) => `${d} 운동 쉬기`,
@@ -157,6 +170,18 @@ const KO: CardCopy = {
     dropCheck: (d) => `확인할 날: ${d}`,
   },
   log: { title: (d, type, count) => `투구 기록 초안: ${d} ${type}${count ? ` ${count}구` : ''}`, reviewLine: '눌러서 확인한 뒤 저장해 주십시오' },
+  record: {
+    editTitle: (r) => `${r} 고치기`,
+    undoTitle: (r) => `${r} 되돌리기`,
+    countLabel: '투구 수',
+    typeLabel: '종류',
+    effortLabel: '강도',
+    keepLine: '다른 값은 바꾸지 않습니다',
+    measuredLine: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다`,
+    openTitle: (view, name) => (name ? `${view}: ${name}` : view),
+    savedRow: (r, time) => `${r} · ${time}에 남김`,
+    backTitle: '원래 보던 화면',
+  },
   today: {
     remakeLine: '오늘 운동을 다시 짭니다(목록이 조금 바뀔 수 있습니다)',
     lighterTitle: '오늘 운동 가볍게',
@@ -224,8 +249,8 @@ const KO: CardCopy = {
 
 const EN: CardCopy = {
   day: (d) => `${EN_WEEKDAY[weekday(d)]}, ${EN_MONTH[monthOf(d) - 1]} ${dateOf(d)}`,
-  cta: { apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
-  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?' },
+  cta: { edit: 'Update', undo: 'Restore', back: 'Go back', apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
+  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?', fewerThanMeasured: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record. Change it to fewer?` },
   week: {
     minutesTitle: (d, m) => `Set workout on ${d} to ${m} min`,
     skipTitle: (d) => `Skip workout on ${d}`,
@@ -261,6 +286,18 @@ const EN: CardCopy = {
   log: {
     title: (d, type, count) => `Pitch log draft: ${d} · ${type}${count ? ` · ${count} ${count === 1 ? 'pitch' : 'pitches'}` : ''}`,
     reviewLine: 'Tap to review it, then save',
+  },
+  record: {
+    editTitle: (r) => `Edit ${r}`,
+    undoTitle: (r) => `Restore ${r}`,
+    countLabel: 'Pitches',
+    typeLabel: 'Type',
+    effortLabel: 'Effort',
+    keepLine: 'Nothing else will change.',
+    measuredLine: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record.`,
+    openTitle: (view, name) => (name ? `${view}: ${name}` : view),
+    savedRow: (r, time) => `${r} · saved at ${time}`,
+    backTitle: 'Where you were',
   },
   today: {
     remakeLine: 'Today’s workout will be rebuilt (the list may change a little)',
@@ -336,8 +373,8 @@ const EN: CardCopy = {
 
 const JA: CardCopy = {
   day: (d) => `${monthOf(d)}月${dateOf(d)}日(${JA_WEEKDAY[weekday(d)]})`,
-  cta: { apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
-  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？' },
+  cta: { edit: '修正する', undo: '元に戻す', back: '戻る', apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
+  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？', fewerThanMeasured: (n) => `この記録につながる球速測定は${n}球です。それより少なく直しますか？` },
   week: {
     minutesTitle: (d, m) => `${d}のトレーニングを${m}分にする`,
     skipTitle: (d) => `${d}のトレーニングを休む`,
@@ -371,6 +408,18 @@ const JA: CardCopy = {
     dropCheck: (d) => `確認日：${d}`,
   },
   log: { title: (d, type, count) => `投球記録の下書き：${d} ${type}${count ? ` ${count}球` : ''}`, reviewLine: 'タップして内容を確認し、保存してください' },
+  record: {
+    editTitle: (r) => `${r}を修正`,
+    undoTitle: (r) => `${r}を元に戻す`,
+    countLabel: '投球数',
+    typeLabel: '種類',
+    effortLabel: '強度',
+    keepLine: 'ほかの値は変わりません。',
+    measuredLine: (n) => `この記録につながる球速測定は${n}球です。`,
+    openTitle: (view, name) => (name ? `${view}：${name}` : view),
+    savedRow: (r, time) => `${r}・${time}に保存`,
+    backTitle: '元の画面',
+  },
   today: {
     remakeLine: '今日のトレーニングを組み直します（リストが少し変わることがあります）',
     lighterTitle: '今日のトレーニングを軽めに',
