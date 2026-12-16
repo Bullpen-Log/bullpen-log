@@ -164,6 +164,8 @@ export function carriedOver(
       .filter((w) => !w.deferred)
       .flatMap(weekItems)
       .filter((it) => stateOf(it, checks) === 'later');
+  /* 이름 붙은 목록(실내 · 던지기 · 실내 · 웨이트 · 야외 · 촬영 완료)은 남은 것을 제 목록에 둔다 — 두 실내 목록이 서로 섞이지 않게(version 14) */
+  if (target?.label) return [];
   return plan.weeks
     // 실내 주차의 남은 것은 실내 주차로, 야외는 야외로만(자리 · 기구가 다르다)
     .filter((w) => w.week < week && !!w.outdoor === outdoor && !w.deferred && !w.session)

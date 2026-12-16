@@ -9,6 +9,8 @@ import { isDoneWeek, type PlanItem, type PlanWeek, type ShootPlan, type Station 
  */
 const base = data as ShootPlan;
 const existingIds = new Set(base.weeks.flatMap((week) => week.stations.flatMap((station) => station.items.map((item) => item.exerciseId))));
+/* version 14 부터는 일정을 DB 로 다시 짜며 연결 드릴도 직접 고른다('나중에 촬영'은 뺀다 — 2026-12-16 김민) — 빠진 연결 드릴을 다시 붙이지 않는다 */
+const linkedPlaced = base.version >= 14;
 
 type Placement = { week: number; no: string; station: Station; minutes: number; cue: string; at?: number };
 type LinkedDrill = {
@@ -64,7 +66,7 @@ export const SHOOT_PLAN: ShootPlan = {
   ...base,
   weeks: [
     ...base.weeks,
-    ...(referenceDrills.some((drill) => drill.indoor?.week === 5 && !existingIds.has(drill.id)) ? [extraIndoorWeek] : []),
+    ...(!linkedPlaced && referenceDrills.some((drill) => drill.indoor?.week === 5 && !existingIds.has(drill.id)) ? [extraIndoorWeek] : []),
   ].map((week) => {
     /* 찍은 것을 모아 둔 곳에는 새 드릴을 넣지 않는다 */
     if (isDoneWeek(week)) return week;
@@ -77,7 +79,7 @@ export const SHOOT_PLAN: ShootPlan = {
       const items: PlanItem[] = [];
       for (const drill of referenceDrills) {
         const slot = week.outdoor ? drill.outdoor : drill.indoor;
-        if (existingIds.has(drill.id) || slot?.week !== week.week || slot.station !== station.station) continue;
+        if (linkedPlaced || existingIds.has(drill.id) || slot?.week !== week.week || slot.station !== station.station) continue;
         const item: PlanItem = {
           exerciseId: drill.id,
           no: slot.no,

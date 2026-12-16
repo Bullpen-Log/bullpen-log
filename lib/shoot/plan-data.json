@@ -1,6 +1,6 @@
 {
- "version": 13,
- "createdOn": "2026-11-22",
+ "version": 14,
+ "createdOn": "2026-12-16",
  "options": {
   "sessions": 4,
   "stationPenalty": 1.6,
@@ -10,1825 +10,3650 @@
  "weeks": [
   {
    "week": 1,
-   "end": 209.4,
+   "end": 143.5,
    "stations": [
     {
      "station": "메디신볼 벽",
-     "start": 15.0,
-     "end": 88.6,
+     "start": 15,
+     "end": 71.5,
      "items": [
       {
-       "exerciseId": "0dbd7386-80a6-40e5-b64e-3826619ee6d4",
-       "no": "1-01",
-       "title": "P2 헤비 메디신볼 힌지 토스 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 15.0,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "f0f70f7e-1b6a-479f-9647-d626fea53c3f",
-       "no": "1-02",
-       "title": "P2 힌지 홉 스로우 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 17.0,
-       "minutes": 2,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "4f831dc3-c1f5-42c1-8aeb-56c12ddbafa8",
-       "no": "1-03",
-       "title": "P4 스플릿 스탠스 스로우 + 모멘텀 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 19.0,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "e7566ad4-1418-430b-b893-675cddc9beed",
-       "no": "1-04",
-       "title": "P5 힌지 오버더톱 슬램 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 21.4,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "365824c6-316c-4f95-a3d1-8de12ad2ef89",
-       "no": "1-05",
-       "title": "드롭스텝 → 회전 토스",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 23.4,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "6e935572-f617-4822-9276-6b9bffab4be2",
-       "no": "1-06",
-       "title": "크로스언더 메디신볼 회전 토스",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 25.8,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "eaab7204-3682-4015-89ed-4f2e6f2d6078",
-       "no": "1-07",
-       "title": "P1 레터럴 셔플 스로우 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 27.8,
-       "minutes": 2,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "079a3513-c094-46a2-882e-526fbad51247",
-       "no": "1-08",
-       "title": "P1 레터럴 셔플 스로우 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 29.8,
-       "minutes": 2,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
        "exerciseId": "0bb098cf-3120-4118-acb8-18221493c447",
-       "no": "1-09",
-       "title": "P3 뎁스 드롭 힌지 스로우 (작은 공)",
-       "station": "메디신볼 벽",
+       "title": "뎁스 드롭 힌지 스로우 (작은 메디신볼)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 31.8,
        "minutes": 2,
        "load": 2.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
+       "group": "통합",
+       "no": "1-01",
+       "station": "메디신볼 벽",
+       "at": 15,
+       "breakAfter": false
       },
       {
        "exerciseId": "f9292553-3959-4cdc-9026-9f488116e015",
-       "no": "1-10",
-       "title": "P3 뎁스 드롭 힌지 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "뎁스 드롭 힌지 스로우 (큰 공)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 33.8,
        "minutes": 2,
        "load": 2.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
+       "group": "통합",
+       "no": "1-02",
+       "station": "메디신볼 벽",
+       "at": 17,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "365824c6-316c-4f95-a3d1-8de12ad2ef89",
+       "title": "드롭스텝 → 회전 토스",
        "kind": "drill",
-       "group": "통합"
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2.4,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-03",
+       "station": "메디신볼 벽",
+       "at": 19,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "eaab7204-3682-4015-89ed-4f2e6f2d6078",
+       "title": "레터럴 셔플 스로우 (큰 메디신볼)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1.5,
+       "cue": "3회",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-04",
+       "station": "메디신볼 벽",
+       "at": 21.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "8607fb9c-34ba-49b0-9c24-a17773db1c10",
-       "no": "1-11",
-       "title": "P3 레터럴 힌지 바운드 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "레터럴 힌지 바운드 스로우 (큰 메디신볼)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 35.8,
        "minutes": 2,
        "load": 2.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "9a506010-cf70-4067-8b52-c5bc67bcd511",
-       "no": "1-12",
-       "title": "P3 레터럴 힌지 바운드 스로우 (작은 공)",
+       "group": "통합",
+       "no": "1-05",
        "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 37.8,
-       "minutes": 2,
-       "load": 2.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "df6410d8-42aa-4443-9b94-3fb40573a604",
-       "no": "1-13",
-       "title": "P3 힌지 드라이브 스로우 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 39.8,
-       "minutes": 2,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "150090d2-6d52-48ec-965e-81c9d72bed9b",
-       "no": "1-14",
-       "title": "P3 힌지 드라이브 스로우 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 41.8,
-       "minutes": 2,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
+       "at": 23.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "c13756a8-2d2e-4f47-80fc-81a140bfe104",
-       "no": "1-15",
        "title": "메디신볼 워킹 와인드업 스로우",
-       "station": "메디신볼 벽",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 43.8,
        "minutes": 2,
        "load": 1.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
+       "group": "통합",
+       "no": "1-06",
+       "station": "메디신볼 벽",
+       "at": 25.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "4536a33e-b36e-4005-8957-1f026f06d3da",
-       "no": "1-16",
        "title": "메디신볼 턴 앤 번 숏풋",
-       "station": "메디신볼 벽",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 45.8,
        "minutes": 2,
        "load": 1.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "855fd97a-0d4f-4e09-aaf1-12a09e47c2fb",
-       "no": "1-17",
-       "title": "드롭스텝 → 슬램",
+       "group": "통합",
+       "no": "1-07",
        "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 47.8,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "528e7aba-d52c-411c-8064-8134111c525a",
-       "no": "1-18",
-       "title": "수평 메디신볼 슬램 + 앞다리 신전",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 50.2,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "c6f1b0e4-50dc-4c30-8b1d-c978d8d9783a",
-       "no": "1-19",
-       "title": "싱글렉 포고 홉 → 회전 토스",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 52.6,
-       "minutes": 2.4,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "7096333b-7ba7-4d6b-9f7c-0237098f5039",
-       "no": "1-20",
-       "title": "P5 오버헤드 앞다리 스로우 + 모멘텀 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 55.0,
-       "minutes": 2.4,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "9e3f5bec-99fc-417a-84e2-5503b72b82c4",
-       "no": "1-21",
-       "title": "P5 오버헤드 앞다리 스로우 + 모멘텀 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 57.4,
-       "minutes": 2.4,
-       "load": 1.5,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "aa72043b-c690-40f7-bf04-d9f197219fe7",
-       "no": "1-22",
-       "title": "P1 와이드 스트레치 스로우 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 59.8,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "ec08e662-7661-40e1-8f49-9056047b2824",
-       "no": "1-23",
-       "title": "P1 와이드 스트레치 스로우 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 61.8,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "d927b54b-c2b3-4cb4-b814-7f853e6f2a7f",
-       "no": "1-24",
-       "title": "크로스오버 스텝 → 슬램",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 63.8,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": true,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "c9657020-d807-4c7e-ab64-0c425d2a77de",
-       "no": "1-25",
-       "title": "크로스오버 스텝 → 회전 토스",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 71.2,
-       "minutes": 2.4,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "ce5f020d-1a4b-411d-819f-209ee3c613dd",
-       "no": "1-26",
-       "title": "P2 힌지 스톰프 스로우 (작은 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 73.6,
-       "minutes": 2,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "812ec56d-2141-4dfe-aec8-ab3cb6b14b59",
-       "no": "1-27",
-       "title": "P2 힌지 스톰프 스로우 (큰 공)",
-       "station": "메디신볼 벽",
-       "bucket": "메디신볼 드릴",
-       "equipment": [
-        "메디신볼"
-       ],
-       "at": 75.6,
-       "minutes": 2,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
+       "at": 27.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "60f5eaa8-7c17-4a57-89ef-1887f1c6681f",
-       "no": "1-28",
-       "title": "P1 스트레치 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "스트레치 스로우 (큰 공)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 77.6,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
        "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "1-08",
+       "station": "메디신볼 벽",
+       "at": 29.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "05c7ab7b-59f5-4fb5-9b78-7b7d72946587",
-       "no": "1-29",
-       "title": "P4 스플릿 스탠스 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "스플릿 스탠스 스로우 (큰 공)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 79.6,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
        "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "1-09",
+       "station": "메디신볼 벽",
+       "at": 31.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4f831dc3-c1f5-42c1-8aeb-56c12ddbafa8",
+       "title": "스플릿 스탠스 스로우 + 모멘텀 (작은 공)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2.4,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-10",
+       "station": "메디신볼 벽",
+       "at": 33.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "24650c35-468c-4151-b68c-9579458b5452",
-       "no": "1-30",
-       "title": "P5 스플릿 스탠스 슬램 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "스플릿 스탠스 슬램 (큰 공)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 81.6,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
        "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "1-11",
+       "station": "메디신볼 벽",
+       "at": 35.8,
+       "breakAfter": false
       },
       {
        "exerciseId": "8ec0f1b3-dd87-48f0-8a8a-442208243b5f",
-       "no": "1-31",
-       "title": "P5 앞다리 찹 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "앞다리 찹 스로우 (큰 공)",
+       "kind": "drill",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 83.6,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
        "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "1-12",
+       "station": "메디신볼 벽",
+       "at": 37.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6e935572-f617-4822-9276-6b9bffab4be2",
+       "title": "크로스언더 메디신볼 회전 토스",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-13",
+       "station": "메디신볼 벽",
+       "at": 39.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0dbd7386-80a6-40e5-b64e-3826619ee6d4",
+       "title": "헤비 메디신볼 힌지 토스 (큰 공)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-14",
+       "station": "메디신볼 벽",
+       "at": 41.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "df6410d8-42aa-4443-9b94-3fb40573a604",
+       "title": "힌지 드라이브 스로우 (작은 메디신볼)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1.5,
+       "cue": "3회",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-15",
+       "station": "메디신볼 벽",
+       "at": 43.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "150090d2-6d52-48ec-965e-81c9d72bed9b",
+       "title": "힌지 드라이브 스로우 (큰 메디신볼)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1.5,
+       "cue": "3회",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-16",
+       "station": "메디신볼 벽",
+       "at": 45.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e7566ad4-1418-430b-b893-675cddc9beed",
+       "title": "힌지 오버더톱 슬램 (큰 공)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-17",
+       "station": "메디신볼 벽",
+       "at": 47.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "f0f70f7e-1b6a-479f-9647-d626fea53c3f",
+       "title": "힌지 홉 스로우 (큰 메디신볼)",
+       "kind": "drill",
+       "bucket": "메디신볼 드릴",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 2,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-18",
+       "station": "메디신볼 벽",
+       "at": 49.8,
+       "breakAfter": false
       },
       {
        "exerciseId": "45452ae0-a2f5-4bc6-a5c7-d01761fc5f56",
-       "no": "1-32",
        "title": "싱글암 90/90 플라이오볼 벽 던지기",
-       "station": "메디신볼 벽",
        "bucket": "어깨 · 견갑(암케어)",
        "equipment": [
         "플라이오볼"
        ],
-       "at": 86.6,
-       "minutes": 2,
+       "minutes": 1.9,
        "load": 1,
-       "cue": "야외 벽 · 플라이오볼 · 한쪽 2~3회 · 팔과 벽이 함께 보이게",
+       "cue": "2~3회 · 한쪽",
        "perSide": true,
+       "no": "1-19",
+       "station": "메디신볼 벽",
+       "at": 52.8,
        "breakAfter": false
+      },
+      {
+       "exerciseId": "a4d9fc04-425e-4cf9-9d2f-e01bfe06281f",
+       "title": "플라이오볼 숄더 오실레이션",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "플라이오볼"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "1-20",
+       "station": "메디신볼 벽",
+       "at": 54.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e501d900-5ac4-4349-b546-d7fe5792fc7e",
+       "title": "하프닐링 90/90 플라이오볼 드롭 캐치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "플라이오볼"
+       ],
+       "minutes": 2.3,
+       "load": 1.5,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "1-21",
+       "station": "메디신볼 벽",
+       "at": 56.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "38f2304e-3c32-49d9-a1ef-09b50aa511f2",
+       "title": "사이드 플랭크 플라이오볼 드롭 캐치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "플라이오볼"
+       ],
+       "minutes": 2.3,
+       "load": 1.5,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "1-22",
+       "station": "메디신볼 벽",
+       "at": 58.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "efdb9654-1507-4020-aed6-3b04128fd755",
+       "title": "플라이오볼 리스트 드롭 캐치",
+       "bucket": "전완 · 팔꿈치",
+       "equipment": [
+        "플라이오볼",
+        "벤치"
+       ],
+       "minutes": 2.3,
+       "load": 0.8,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "1-23",
+       "station": "메디신볼 벽",
+       "at": 61.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4412ad9a-1de8-4850-9c42-cb6c6e8e9f47",
+       "title": "플라이오볼 엘보 드롭 캐치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "플라이오볼",
+        "벤치"
+       ],
+       "minutes": 2.3,
+       "load": 0.8,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "1-24",
+       "station": "메디신볼 벽",
+       "at": 64.2,
+       "breakAfter": true
       }
      ]
     },
     {
      "station": "투구 그물",
-     "start": 91.6,
-     "end": 209.4,
+     "start": 74.5,
+     "end": 143.5,
      "items": [
       {
        "exerciseId": "2cc8af7a-e6cf-4cd2-a145-bd9d762f3cd6",
-       "no": "1-33",
        "title": "리버스 스로우",
-       "station": "투구 그물",
+       "kind": "drill",
        "bucket": "스로잉 드릴",
        "equipment": [
         "플라이오볼"
        ],
-       "at": 91.6,
        "minutes": 2.2,
        "load": 0.5,
        "cue": "2~3구",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "40210b71-a43e-4cc2-a149-946f5d48814f",
-       "no": "1-34",
-       "title": "스플릿 스탠스 양손 공 리듬 스로우",
-       "equipment": [
-        "플라이오볼"
-       ],
+       "group": "기초",
+       "no": "1-25",
        "station": "투구 그물",
-       "at": 93.8,
-       "minutes": 2.4,
-       "cue": "실외 벽 또는 그물 · 작은 공 2개 · 준비부터 릴리스까지 뒤 45도에서",
-       "kind": "drill",
-       "bucket": "스로잉 드릴",
-       "group": "연결",
-       "load": 1,
-       "perSide": false,
+       "at": 74.5,
        "breakAfter": false
       },
       {
-       "exerciseId": "b7bfe608-ef06-4e55-ad8c-6044a459deec",
-       "no": "1-35",
-       "title": "Tracers",
-       "equipment": [
-        "플라이오볼"
-       ],
-       "station": "투구 그물",
-       "at": 96.2,
-       "minutes": 2.4,
-       "cue": "실외 그물 · 몸을 낮춘 시작부터 팔이 이어지는 릴리스까지 · 뒤 45도 전신",
+       "exerciseId": "5a6fbe5b-f00d-43e8-99e2-ff0b8aab50c9",
+       "title": "다르빗슈 드릴",
        "kind": "drill",
        "bucket": "스로잉 드릴",
-       "group": "연결",
-       "load": 1,
+       "equipment": [
+        "야구공",
+        "플라이오볼"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
        "perSide": false,
+       "group": "통합",
+       "no": "1-26",
+       "station": "투구 그물",
+       "at": 77.7,
        "breakAfter": false
       },
       {
-       "exerciseId": "54452d35-5d46-4fbf-8978-f0b81dc322fc",
-       "no": "1-36",
-       "title": "Grab & Go’s",
-       "equipment": [
-        "플라이오볼"
-       ],
-       "station": "투구 그물",
-       "at": 98.6,
-       "minutes": 2.4,
-       "cue": "실외 그물 · 뒷발 가까이 둔 공 집기부터 릴리스까지 · 옆 전신",
+       "exerciseId": "041083fe-82e6-47b3-865e-fe48d8dc64a6",
+       "title": "드롭 스텝 스로우",
        "kind": "drill",
        "bucket": "스로잉 드릴",
-       "group": "연결",
-       "load": 1,
+       "equipment": [
+        "플라이오볼",
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
        "perSide": false,
+       "group": "통합",
+       "no": "1-27",
+       "station": "투구 그물",
+       "at": 79.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a758460c-ba47-4891-9125-6058a58577e0",
+       "title": "로커 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공",
+        "플라이오볼"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-28",
+       "station": "투구 그물",
+       "at": 82.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "209c141a-82ca-43f2-b7de-dbbae1392568",
+       "title": "워킹 와인드업",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "플라이오볼",
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-29",
+       "station": "투구 그물",
+       "at": 84.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "60682fda-35b3-46b0-ba04-ac3eb90166c6",
+       "title": "텐 토즈 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공",
+        "플라이오볼"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-30",
+       "station": "투구 그물",
+       "at": 86.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ee8c11a8-3600-49d0-b183-9d78bf2a58ef",
+       "title": "피벗 픽오프",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "플라이오볼",
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-31",
+       "station": "투구 그물",
+       "at": 88.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "12b48a71-9297-4f7b-8f6d-c6c2afb3f98d",
+       "title": "호버 드릴",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공",
+        "플라이오볼"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-32",
+       "station": "투구 그물",
+       "at": 90.9,
        "breakAfter": false
       },
       {
        "exerciseId": "e37e2dd4-416f-4f81-bb34-4f61fe5c3fa6",
-       "no": "1-37",
        "title": "무릎 꿇고 짧은 팔 스로우",
-       "station": "투구 그물",
+       "kind": "drill",
        "bucket": "스로잉 드릴",
        "equipment": [
         "야구공",
         "플라이오볼"
        ],
-       "at": 102.0,
        "minutes": 2.2,
        "load": 0.5,
        "cue": "2~3구",
        "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "a758460c-ba47-4891-9125-6058a58577e0",
-       "no": "1-38",
-       "title": "로커 스로우",
+       "group": "기초",
+       "no": "1-33",
        "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공",
-        "플라이오볼"
-       ],
-       "at": 104.2,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "60682fda-35b3-46b0-ba04-ac3eb90166c6",
-       "no": "1-39",
-       "title": "텐 토즈 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공",
-        "플라이오볼"
-       ],
-       "at": 106.4,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "ee8c11a8-3600-49d0-b183-9d78bf2a58ef",
-       "no": "1-40",
-       "title": "피벗 픽오프",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "플라이오볼",
-        "야구공"
-       ],
-       "at": 108.6,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "5a6fbe5b-f00d-43e8-99e2-ff0b8aab50c9",
-       "no": "1-41",
-       "title": "다르빗슈 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공",
-        "플라이오볼"
-       ],
-       "at": 110.8,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "041083fe-82e6-47b3-865e-fe48d8dc64a6",
-       "no": "1-42",
-       "title": "드롭 스텝 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "플라이오볼",
-        "야구공"
-       ],
-       "at": 113.0,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "209c141a-82ca-43f2-b7de-dbbae1392568",
-       "no": "1-43",
-       "title": "워킹 와인드업",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "플라이오볼",
-        "야구공"
-       ],
-       "at": 115.2,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "12b48a71-9297-4f7b-8f6d-c6c2afb3f98d",
-       "no": "1-44",
-       "title": "호버 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공",
-        "플라이오볼"
-       ],
-       "at": 117.4,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "017e18f4-158d-49e6-bba2-2421d858dda7",
-       "no": "1-45",
-       "title": "P4 스플릿 스탠스 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 120.6,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "3e951a99-8257-43cf-bfef-d3bcaf7221f8",
-       "no": "1-46",
-       "title": "라소 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 122.8,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "298daabe-8a34-4f55-8d6c-9b7b995af037",
-       "no": "1-47",
-       "title": "스플릿 스탠스 피니시 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 125.0,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "9675f83b-aaef-46ed-ad44-492fcfb86c91",
-       "no": "1-48",
-       "title": "암 패스 8자",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 127.2,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": true,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "bc5ee4b7-4f0a-4111-a063-d968b013c2cf",
-       "no": "1-49",
-       "title": "암 패스 서클",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 134.4,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "2ad4ef83-9b0e-42bd-be4e-c85f595500f4",
-       "no": "1-50",
-       "title": "P1 스위치 풋 드롭 힌지 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 136.6,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "cdb9ff10-097c-48d6-9123-b9024349fbd6",
-       "no": "1-51",
-       "title": "P4 반대다리 스플릿 스탠스 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 138.8,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "88c66e7e-d3a8-4143-8e47-7aeb358bfc4c",
-       "no": "1-52",
-       "title": "P4 스플릿 스탠스 스로우 + 모멘텀",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 141.0,
-       "minutes": 2.6,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "f3bac9d9-7c0a-4fec-8849-686a12bcfe1b",
-       "no": "1-53",
-       "title": "8자 리듬 로커",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 143.6,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "658495ed-3a25-488a-aee5-2d5196fb5383",
-       "no": "1-54",
-       "title": "롤인 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 145.8,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "bf058314-42e4-49c4-b2ee-42c052d3584f",
-       "no": "1-55",
-       "title": "리듬 로커",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 148.0,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "01547d00-0baf-41ad-b4eb-d4d59b8da117",
-       "no": "1-56",
-       "title": "재니터 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 150.2,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "6eaa7985-9438-4931-bf96-67431faa5e9c",
-       "no": "1-57",
-       "title": "훅엠 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 152.4,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "b930a979-8476-498a-8637-f2549d4717dc",
-       "no": "1-58",
-       "title": "P3 뎁스 드롭 힌지 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 154.6,
-       "minutes": 2.2,
-       "load": 2.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "9f402f8a-972d-4fc9-844f-4505e5e85ddd",
-       "no": "1-59",
-       "title": "기쿠치 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 156.8,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "30cbb5e3-b068-4518-8b4a-9f9f965e68dc",
-       "no": "1-60",
-       "title": "로테이셔널 스텝백 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 159.0,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "1fbba29a-1487-40b2-8d9b-dbfd473d81c9",
-       "no": "1-61",
-       "title": "바우어 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 161.2,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "4fc587ee-0a47-4011-a8f4-2a0cf3ef1c9a",
-       "no": "1-62",
-       "title": "스텝 비하인드 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 163.4,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "54acde57-f93a-4012-a632-46221b7f23b8",
-       "no": "1-63",
-       "title": "스텝백 스로우 드릴",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 165.6,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합",
-       "oldVideo": "library/95d8dd7e-6969-4d30-a207-afc89322912f.mov"
-      },
-      {
-       "exerciseId": "484da199-53ed-4d4a-958a-880e177b9abb",
-       "no": "1-64",
-       "title": "턴 앤 번 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 167.8,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "0ca54974-66ee-4327-92cf-05b8f2ccc0f3",
-       "no": "1-65",
-       "title": "90/90 월 드리블",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 170.0,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "817e0962-15c8-4d3d-9be4-f30457493bd7",
-       "no": "1-66",
-       "title": "P2 레터럴 바운드 힌지 홉 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 172.2,
-       "minutes": 2.2,
-       "load": 2.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "b7532911-9a89-414a-b23b-226084b97df4",
-       "no": "1-67",
-       "title": "P1 레터럴 셔플 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 174.4,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "3c12ca8c-a7bb-43b8-b82e-275c668c8a52",
-       "no": "1-68",
-       "title": "P3 레터럴 힌지 바운드 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 176.6,
-       "minutes": 2.2,
-       "load": 2.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "713147e5-fe5e-47f6-ab9b-3af79efeb98e",
-       "no": "1-69",
-       "title": "P1 스트레치 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 178.8,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "94783616-3417-4064-af70-77401db57007",
-       "no": "1-70",
-       "title": "스플릿 스탠스 암 패스 8자 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 181.0,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "19f489f3-c7f2-4f90-97e3-f1eedd61bc83",
-       "no": "1-71",
-       "title": "P1 와이드 스트레치 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 183.2,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "797d8b2b-c95a-4a70-b1ab-a9810425643f",
-       "no": "1-72",
-       "title": "P5 포워드 스플릿 스탠스 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 185.4,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "f1eaf776-4bf9-461e-8938-8a43527abb4e",
-       "no": "1-73",
-       "title": "P5 포워드 스플릿 스탠스 스로우 + 모멘텀",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 187.6,
-       "minutes": 2.6,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "24ca0034-7a24-404b-b7f5-0cd82c79314f",
-       "no": "1-74",
-       "title": "풋다운 로커",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 190.2,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "17252be0-593b-4a9d-aad8-70ec7b5baa1e",
-       "no": "1-75",
-       "title": "허들 착지 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 192.4,
-       "minutes": 2.2,
-       "load": 2.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "e094b522-89c1-41b2-b97f-11b7759f7e2a",
-       "no": "1-76",
-       "title": "P3 힌지 드라이브 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 194.6,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "5b5d2dda-cb9c-4d44-8ca9-de4184165794",
-       "no": "1-77",
-       "title": "P2 힌지 스톰프 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 196.8,
-       "minutes": 2.2,
-       "load": 2,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "edd9f544-7711-410e-997b-98fa144b2dac",
-       "no": "1-78",
-       "title": "P2 힌지 홉 스로우",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 199.0,
-       "minutes": 2.2,
-       "load": 2,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "2a4d01d2-aa0e-4dbc-bb3b-70d47fbcaa34",
-       "no": "1-79",
-       "title": "KBO 로커",
-       "station": "투구 그물",
-       "bucket": "스로잉 드릴",
-       "equipment": [
-        "야구공"
-       ],
-       "at": 201.2,
-       "minutes": 2.2,
-       "load": 1.5,
-       "cue": "2~3구",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "통합"
-      },
-      {
-       "exerciseId": "db27522d-b4bb-56a3-80f2-3834537ca693",
-       "no": "1-80",
-       "title": "45도 야구공 퀵픽 스로우",
-       "equipment": [
-        "야구공"
-       ],
-       "station": "투구 그물",
-       "at": 203.4,
-       "minutes": 2.6,
-       "cue": "야외 릴리스 · 야구공 · 스로잉 · 야외 뒤 45도 · 준비 걸음부터 릴리스",
-       "kind": "drill",
-       "bucket": "스로잉 드릴",
-       "group": "통합",
-       "load": 1,
-       "perSide": false,
+       "at": 93.1,
        "breakAfter": false
       },
       {
-       "exerciseId": "f74edbd2-9695-431e-b7a9-08ab8f40ffa5",
-       "no": "1-81",
-       "title": "글러브 팔 밴드 스로우",
-       "station": "투구 그물",
+       "exerciseId": "f3bac9d9-7c0a-4fec-8849-686a12bcfe1b",
+       "title": "8자 리듬 로커",
+       "kind": "drill",
        "bucket": "스로잉 드릴",
        "equipment": [
-        "밴드",
         "야구공"
        ],
-       "at": 207.0,
-       "minutes": 2.4,
+       "minutes": 2.2,
        "load": 1,
        "cue": "2~3구",
        "perSide": false,
-       "breakAfter": false,
+       "group": "연결",
+       "no": "1-34",
+       "station": "투구 그물",
+       "at": 96.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9f402f8a-972d-4fc9-844f-4505e5e85ddd",
+       "title": "기쿠치 드릴",
        "kind": "drill",
-       "group": "연결"
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-35",
+       "station": "투구 그물",
+       "at": 98.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b930a979-8476-498a-8637-f2549d4717dc",
+       "title": "뎁스 드롭 힌지 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 2.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-36",
+       "station": "투구 그물",
+       "at": 100.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "3e951a99-8257-43cf-bfef-d3bcaf7221f8",
+       "title": "라소 드릴",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "기초",
+       "no": "1-37",
+       "station": "투구 그물",
+       "at": 102.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "658495ed-3a25-488a-aee5-2d5196fb5383",
+       "title": "롤인 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-38",
+       "station": "투구 그물",
+       "at": 105.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "bf058314-42e4-49c4-b2ee-42c052d3584f",
+       "title": "리듬 로커",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-39",
+       "station": "투구 그물",
+       "at": 107.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "1fbba29a-1487-40b2-8d9b-dbfd473d81c9",
+       "title": "바우어 드릴",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-40",
+       "station": "투구 그물",
+       "at": 109.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "cdb9ff10-097c-48d6-9123-b9024349fbd6",
+       "title": "반대다리 스플릿 스탠스 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-41",
+       "station": "투구 그물",
+       "at": 111.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2ad4ef83-9b0e-42bd-be4e-c85f595500f4",
+       "title": "스위치 풋 드롭 힌지 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-42",
+       "station": "투구 그물",
+       "at": 113.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4fc587ee-0a47-4011-a8f4-2a0cf3ef1c9a",
+       "title": "스텝 비하인드 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-43",
+       "station": "투구 그물",
+       "at": 116.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "017e18f4-158d-49e6-bba2-2421d858dda7",
+       "title": "스플릿 스탠스 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "기초",
+       "no": "1-44",
+       "station": "투구 그물",
+       "at": 118.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "88c66e7e-d3a8-4143-8e47-7aeb358bfc4c",
+       "title": "스플릿 스탠스 스로우 + 모멘텀",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.6,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-45",
+       "station": "투구 그물",
+       "at": 120.5,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "298daabe-8a34-4f55-8d6c-9b7b995af037",
+       "title": "스플릿 스탠스 피니시 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "기초",
+       "no": "1-46",
+       "station": "투구 그물",
+       "at": 128.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9675f83b-aaef-46ed-ad44-492fcfb86c91",
+       "title": "암 패스 8자",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "기초",
+       "no": "1-47",
+       "station": "투구 그물",
+       "at": 130.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "bc5ee4b7-4f0a-4111-a063-d968b013c2cf",
+       "title": "암 패스 서클",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "기초",
+       "no": "1-48",
+       "station": "투구 그물",
+       "at": 132.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "01547d00-0baf-41ad-b4eb-d4d59b8da117",
+       "title": "재니터 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-49",
+       "station": "투구 그물",
+       "at": 134.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "484da199-53ed-4d4a-958a-880e177b9abb",
+       "title": "턴 앤 번 스로우",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-50",
+       "station": "투구 그물",
+       "at": 136.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6eaa7985-9438-4931-bf96-67431faa5e9c",
+       "title": "훅엠 드릴",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "연결",
+       "no": "1-51",
+       "station": "투구 그물",
+       "at": 139.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "30cbb5e3-b068-4518-8b4a-9f9f965e68dc",
+       "title": "Rotational Step Backs",
+       "kind": "drill",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "group": "통합",
+       "no": "1-52",
+       "station": "투구 그물",
+       "at": 141.3,
+       "breakAfter": false
       }
      ]
     }
    ],
    "load": {
-    "메디신볼 드릴": 43.0,
-    "어깨 · 견갑(암케어)": 1.0,
-    "스로잉 드릴": 59.0
+    "메디신볼 드릴": 24,
+    "어깨 · 견갑(암케어)": 5.3,
+    "전완 · 팔꿈치": 0.8,
+    "스로잉 드릴": 30.5
+   },
+   "label": "실내 · 던지기"
+  },
+  {
+   "week": 2,
+   "end": 298.1,
+   "stations": [
+    {
+     "station": "넓은 바닥(이동)",
+     "start": 15,
+     "end": 42.3,
+     "items": [
+      {
+       "exerciseId": "fee0187a-ff96-443c-a42f-25ab5acbd3b0",
+       "title": "런지 투 햄스트링",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-01",
+       "station": "넓은 바닥(이동)",
+       "at": 15,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d217a5e6-2598-4357-a1c5-6db855d83a6e",
+       "title": "스로워스 스트레치",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-02",
+       "station": "넓은 바닥(이동)",
+       "at": 16.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "13ab1281-821c-4f20-9375-01dbf9ca5e5f",
+       "title": "스쿼트 투 햄스트링",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-03",
+       "station": "넓은 바닥(이동)",
+       "at": 18.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "72f36830-07ff-4cbf-b3e6-39f1fb1758ba",
+       "title": "스파이더맨 런지 + 손 뻗기",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-04",
+       "station": "넓은 바닥(이동)",
+       "at": 19.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ff8a5d79-d6e5-4e07-9957-b9128a269d1f",
+       "title": "어덕터 록백 + 스레드 더 니들",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-05",
+       "station": "넓은 바닥(이동)",
+       "at": 21.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "939a61c5-81b4-499e-93dc-91d518e06f3b",
+       "title": "흉추 열기 + 햄스트링 스트레치",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-06",
+       "station": "넓은 바닥(이동)",
+       "at": 23.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ee73e797-1c35-4257-afe6-c17865fa28f7",
+       "title": "끝범위 90/90 리프트 오프",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-07",
+       "station": "넓은 바닥(이동)",
+       "at": 25.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0bba0610-59d8-4472-b728-11616cc77ec4",
+       "title": "레터럴 런지 아이소 홀드",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-08",
+       "station": "넓은 바닥(이동)",
+       "at": 27.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "dc437a06-1abc-4edb-af40-3db7199e4c12",
+       "title": "레터럴 힌지 풋 스톰프 → 내회전",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "group": "연결",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-09",
+       "station": "넓은 바닥(이동)",
+       "at": 29,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "38217762-2f30-4106-bacc-18ab3ec40759",
+       "title": "벤트니 카프 레이즈 아이소 홀드",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-10",
+       "station": "넓은 바닥(이동)",
+       "at": 31,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "dbb00ad5-1ebd-408f-8ed5-ff5ceb55acc7",
+       "title": "스플릿 스쿼트 아이소 홀드",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-11",
+       "station": "넓은 바닥(이동)",
+       "at": 32.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8a5c937f-521d-4d55-a763-871ff062602a",
+       "title": "싱글렉 월 프레스 아이소 홀드",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-12",
+       "station": "넓은 바닥(이동)",
+       "at": 34.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "48f8ce53-0dde-49b5-bfed-f5430dc3714d",
+       "title": "핸드홀드 고관절 내회전",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "기초",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-13",
+       "station": "넓은 바닥(이동)",
+       "at": 35.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c3f69425-a15a-46be-af97-844fee949478",
+       "title": "닐링 점프 + 버티컬 점프",
+       "bucket": "하체 파워",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2.3,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-14",
+       "station": "넓은 바닥(이동)",
+       "at": 37.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e9e4d088-4b68-4456-9e54-34bff2f9e9f4",
+       "title": "막대 피겨 8",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-15",
+       "station": "넓은 바닥(이동)",
+       "at": 40.7,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "매트",
+     "start": 45.3,
+     "end": 76.5,
+     "items": [
+      {
+       "exerciseId": "7d52a9c6-62e4-4f29-a41f-0f1df9545d02",
+       "title": "싱글렉 프로그 포즈",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-16",
+       "station": "매트",
+       "at": 45.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "21789e02-9d3c-44f8-a16f-8b1fc8daa23b",
+       "title": "돌핀 프레스",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-17",
+       "station": "매트",
+       "at": 46.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ec8f63ac-568e-4605-b81e-1acb2cb04362",
+       "title": "싱글암 플랭크 로테이션 + 파이크",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-18",
+       "station": "매트",
+       "at": 48.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e430f90b-6a18-4f6b-b42a-34d97f8e51cc",
+       "title": "쿼드러펫 핑거 호버 홀드",
+       "bucket": "전완 · 팔꿈치",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-19",
+       "station": "매트",
+       "at": 50.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b3711023-d5cc-4f9f-a084-e8c8feecf03d",
+       "title": "푸시업 아이소 홀드",
+       "bucket": "상체 밀기 · 어깨",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-20",
+       "station": "매트",
+       "at": 52.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e463f9f4-3ba2-4c10-acc8-6f1e23ba5bc8",
+       "title": "토 터치 + 코브라",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-21",
+       "station": "매트",
+       "at": 53.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "273b1cb9-4125-4ccf-8007-dc510a8b7f9f",
+       "title": "프론 블록 외회전 리프트 오프",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-22",
+       "station": "매트",
+       "at": 55.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4d225973-db88-4718-8994-081e987600ac",
+       "title": "프론 W + 리치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 0.5,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-23",
+       "station": "매트",
+       "at": 57.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "92d6e589-7cbd-4b68-b236-ba485f65a5bf",
+       "title": "사이드 플랭크",
+       "bucket": "코어",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-24",
+       "station": "매트",
+       "at": 59.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ec24a972-98ca-4f34-af72-c5cb5d464b68",
+       "title": "짐내스트 브리지",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-25",
+       "station": "매트",
+       "at": 60.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "414eefe6-627a-4b28-b9d0-3d87b9c533f5",
+       "title": "롱 레버 햄스트링 브리지 아이소 홀드",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-26",
+       "station": "매트",
+       "at": 62.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "dd3be8b8-a49e-42a4-9bbc-d869fc100da7",
+       "title": "수파인 힐 프레스 아이소 홀드",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-27",
+       "station": "매트",
+       "at": 64.1,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "cb464e11-b986-410f-b4f2-43411f71b142",
+       "title": "폼롤러 힙 에어플레인",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-28",
+       "station": "매트",
+       "at": 71.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c0589b73-b251-430b-959c-0d9f46036e22",
+       "title": "폼롤러 흉추 신전",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-29",
+       "station": "매트",
+       "at": 73.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "3c825adc-90f7-4626-b9fc-620a101ca4ab",
+       "title": "시티드 폼롤러 힙 내회전",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-30",
+       "station": "매트",
+       "at": 74.9,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "공 · 워터백(벽 앞)",
+     "start": 79.5,
+     "end": 86.9,
+     "items": [
+      {
+       "exerciseId": "f69d3c04-3d9e-4c84-9de8-c36433b2bf09",
+       "title": "수파인 메디신볼 분리 회전",
+       "bucket": "모빌리티",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-31",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 79.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4eb214ad-80dc-48aa-aaae-41737caeedaf",
+       "title": "시티드 메디신볼 흉추 회전",
+       "bucket": "모빌리티",
+       "equipment": [
+        "메디신볼"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-32",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 81.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8c6effeb-b0b6-4187-ab58-b020b7fbeb97",
+       "title": "짐볼 월 니 드라이브 아이소 홀드",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "짐볼"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-33",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 83.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "1a80560e-d281-4b18-993e-ecaa175135c5",
+       "title": "짐볼 햄스트링 컬",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "짐볼"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-34",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 85.3,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "밴드(고정 기둥)",
+     "start": 89.9,
+     "end": 128.9,
+     "items": [
+      {
+       "exerciseId": "eb4b8a3d-283d-4629-ada8-e1388c2e887a",
+       "title": "미니밴드 월 슬라이드 + 리프트 오프",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 2,
+       "load": 0.5,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-35",
+       "station": "밴드(고정 기둥)",
+       "at": 89.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "51409a01-d640-4aeb-8b4a-95819bd39fe0",
+       "title": "미니밴드 플랭크 3방향 리치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-36",
+       "station": "밴드(고정 기둥)",
+       "at": 91.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b2eb0524-0737-464a-a268-05302e67d08d",
+       "title": "루프 밴드 풀 어파트 + 오버헤드 리치",
+       "bucket": "모빌리티",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 2,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-37",
+       "station": "밴드(고정 기둥)",
+       "at": 94.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ef791731-cfc1-4d4f-8c16-962436dc03cd",
+       "title": "밴드 노 머니",
+       "bucket": "모빌리티",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-38",
+       "station": "밴드(고정 기둥)",
+       "at": 96.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9fcf6db5-fdbb-447b-ba79-aae95d465191",
+       "title": "밴드 숄더 후방 관절낭 모빌리제이션",
+       "bucket": "모빌리티",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-39",
+       "station": "밴드(고정 기둥)",
+       "at": 98.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "383b4aac-cf13-418c-a0ca-4c645789d834",
+       "title": "밴드 어라운드 더 월드",
+       "bucket": "모빌리티",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-40",
+       "station": "밴드(고정 기둥)",
+       "at": 100.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c457cfdf-bcc2-4dd1-8289-7e23562ebb91",
+       "title": "밴드 치킨윙 내회전 스트레치",
+       "bucket": "모빌리티",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "2-41",
+       "station": "밴드(고정 기둥)",
+       "at": 101.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0996fdd9-b201-48ed-bd02-d14c1c0911fb",
+       "title": "90/90 스캡 푸시오프",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-42",
+       "station": "밴드(고정 기둥)",
+       "at": 103.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c10e7806-2033-436f-9f1f-c54353208448",
+       "title": "더블 밴드 TKE",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.8,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "기초",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-43",
+       "station": "밴드(고정 기둥)",
+       "at": 104.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6ebadccf-e928-4837-bf32-6e127109e3e5",
+       "title": "밴드 90/90 바디 로테이션",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-44",
+       "station": "밴드(고정 기둥)",
+       "at": 106.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "7f6fe5ab-efc9-4a76-97a6-49e8d5cf5352",
+       "title": "밴드 가슴 분리",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.8,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "기초",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-45",
+       "station": "밴드(고정 기둥)",
+       "at": 108.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ac6b83fd-3186-42f1-ab43-1a90caff376c",
+       "title": "밴드 보조·저항 앞다리 신전",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.8,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "기초",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-46",
+       "station": "밴드(고정 기둥)",
+       "at": 110.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "24c07360-a577-4038-9118-fffcc9976d24",
+       "title": "밴드 스트레이트암 풀다운 아이소 홀드",
+       "bucket": "상체 당기기",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-47",
+       "station": "밴드(고정 기둥)",
+       "at": 111.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "5fba8b53-85c7-4312-b6c8-a20aa4aeda6c",
+       "title": "밴드 익스플로시브 힙 로테이션",
+       "bucket": "하체 파워",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-48",
+       "station": "밴드(고정 기둥)",
+       "at": 113.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8f9e6bed-c611-4a34-88aa-2dafdf5abeae",
+       "title": "밴드 저항 어깨 외전 + 스트라이드",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 2.2,
+       "load": 1,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "연결",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-49",
+       "station": "밴드(고정 기둥)",
+       "at": 115.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b3e87cc4-d3f0-4da2-9d25-177255910338",
+       "title": "밴드 체스트 플라이 아이소 홀드",
+       "bucket": "상체 밀기 · 어깨",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-50",
+       "station": "밴드(고정 기둥)",
+       "at": 117.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c0bc5d3f-f099-46b9-946d-ccd4c5eca5c5",
+       "title": "서브스캡 펀치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-51",
+       "station": "밴드(고정 기둥)",
+       "at": 118.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "bd28e110-d312-4390-b10f-4da25dce22a5",
+       "title": "스플릿 스탠스 밴드 팔로프 아이소 홀드",
+       "bucket": "코어",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-52",
+       "station": "밴드(고정 기둥)",
+       "at": 120.5,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "d7c63f0b-ece8-4762-aed9-a6b989e9bae1",
+       "title": "지지 홀드 TKE",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.8,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "group": "기초",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-53",
+       "station": "밴드(고정 기둥)",
+       "at": 127.1,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "덤벨 · 케틀벨",
+     "start": 131.9,
+     "end": 161.8,
+     "items": [
+      {
+       "exerciseId": "967b69ac-e686-4f14-98f1-a7d8cf2c0e43",
+       "title": "수트케이스 캐리 마치",
+       "bucket": "코어",
+       "equipment": [
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-54",
+       "station": "덤벨 · 케틀벨",
+       "at": 131.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2aaa0b30-eac7-45ac-bb7c-bbd83ca30688",
+       "title": "웨이터 캐리 마치",
+       "bucket": "코어",
+       "equipment": [
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-55",
+       "station": "덤벨 · 케틀벨",
+       "at": 133.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a42ea3f6-0158-4d24-9973-6030e5992ccb",
+       "title": "케틀벨 윈드밀",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-56",
+       "station": "덤벨 · 케틀벨",
+       "at": 135.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "da3d0f1f-af02-4465-b57d-dce613c89c01",
+       "title": "투 핑거 케틀벨 홀드",
+       "bucket": "전완 · 팔꿈치",
+       "equipment": [
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-57",
+       "station": "덤벨 · 케틀벨",
+       "at": 136.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "eacbad91-4d50-4027-82e8-0b6e3e2b5199",
+       "title": "케틀벨 암바",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-58",
+       "station": "덤벨 · 케틀벨",
+       "at": 138.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2071f5bc-7bfc-40c4-8ce4-f17f518e55cf",
+       "title": "밴드에 매단 케틀벨 90/90 워크",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드",
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-59",
+       "station": "덤벨 · 케틀벨",
+       "at": 140.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d06e45db-424e-4b16-a9ff-a034f94079de",
+       "title": "밴드에 매단 케틀벨 레이즈",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "밴드",
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-60",
+       "station": "덤벨 · 케틀벨",
+       "at": 142.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b59d4984-0171-43e8-a622-787825abdf1c",
+       "title": "하프닐링 밴드 저항 케틀벨 바텀업 프레스",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케틀벨",
+        "밴드"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-61",
+       "station": "덤벨 · 케틀벨",
+       "at": 144.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "f1d854b8-336f-4186-9273-474c6b9ccbeb",
+       "title": "쿠반 프레스",
+       "bucket": "모빌리티",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "2-62",
+       "station": "덤벨 · 케틀벨",
+       "at": 146.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "149e66dc-cb1e-4406-a387-6610a20f0ae6",
+       "title": "덤벨 수트케이스 아이소 홀드",
+       "bucket": "코어",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-63",
+       "station": "덤벨 · 케틀벨",
+       "at": 148.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b5b96095-f07b-4024-a70c-a3ba54aa5474",
+       "title": "덤벨 크로스 바디 어퍼컷",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-64",
+       "station": "덤벨 · 케틀벨",
+       "at": 149.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "222ebb46-f2c0-4e58-bf8e-72e813e3746b",
+       "title": "싱글암 덤벨 스내치",
+       "bucket": "하체 파워",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-65",
+       "station": "덤벨 · 케틀벨",
+       "at": 151.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6f90c4fc-29d2-4d02-9062-51b99cc0bb3d",
+       "title": "하프닐링 덤벨 레터럴 틸트",
+       "bucket": "코어",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-66",
+       "station": "덤벨 · 케틀벨",
+       "at": 153.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "5cb28bf9-6279-4f54-8438-1fb065551631",
+       "title": "하프닐링 덤벨 찹",
+       "bucket": "코어",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-67",
+       "station": "덤벨 · 케틀벨",
+       "at": 154.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "da73e5b5-47cf-430b-aa74-01b4d4cc5208",
+       "title": "쿼드러펫 외회전 드롭 캐치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 2.3,
+       "load": 1.5,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "2-68",
+       "station": "덤벨 · 케틀벨",
+       "at": 156.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a473c74b-3826-4d16-ad2d-b5837fab4153",
+       "title": "사이드라잉 엠티 캔 아이소 홀드",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-69",
+       "station": "덤벨 · 케틀벨",
+       "at": 158.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8da3c3ad-a9e9-4d4e-924b-559de2fffaa0",
+       "title": "플로어 시티드 덤벨 외회전",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-70",
+       "station": "덤벨 · 케틀벨",
+       "at": 160.2,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "벤치",
+     "start": 164.8,
+     "end": 176.4,
+     "items": [
+      {
+       "exerciseId": "ae26e13a-be62-4fe1-8891-c26ce5179f6d",
+       "title": "케틀벨 코크스크루 로우",
+       "bucket": "상체 당기기",
+       "equipment": [
+        "케틀벨",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-71",
+       "station": "벤치",
+       "at": 164.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d65ecc15-2f41-4e82-9a1a-a0478bff6d77",
+       "title": "티비알리스 레이즈",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "벤치",
+        "케틀벨"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-72",
+       "station": "벤치",
+       "at": 166.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "1c178fe4-47c5-46e4-93a9-394bb74dbdee",
+       "title": "벤치 플랭크 싱글암 덤벨 로우",
+       "bucket": "코어",
+       "equipment": [
+        "덤벨",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-73",
+       "station": "벤치",
+       "at": 169,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "bb3d9048-f0c9-4234-966d-bd76f04e1608",
+       "title": "펜던트 로테이션",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-74",
+       "station": "벤치",
+       "at": 170.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4ff3e41d-f9d8-4766-b87c-11bb9b5ad839",
+       "title": "시티드 벤치 지지 덤벨 외회전",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-75",
+       "station": "벤치",
+       "at": 172.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0cffc5e6-ade9-45ec-92ea-ad0bdb6f29ba",
+       "title": "숏 레버 코펜하겐",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-76",
+       "station": "벤치",
+       "at": 174.8,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "박스",
+     "start": 179.4,
+     "end": 190.8,
+     "items": [
+      {
+       "exerciseId": "6de0d839-48cd-49ef-b65f-d79e8f22cf6c",
+       "title": "박스 지지 덤벨 내회전",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "덤벨",
+        "박스"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-77",
+       "station": "박스",
+       "at": 179.4,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "83c69e0d-92ba-4158-9756-722863024a00",
+       "title": "드롭 점프",
+       "bucket": "하체 파워",
+       "equipment": [
+        "박스"
+       ],
+       "minutes": 1.9,
+       "load": 3,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-78",
+       "station": "박스",
+       "at": 187,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "22bccb9e-09d8-4cc4-8453-10e984fcdd76",
+       "title": "시티드 점프",
+       "bucket": "하체 파워",
+       "equipment": [
+        "박스"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-79",
+       "station": "박스",
+       "at": 188.9,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "철봉 · TRX",
+     "start": 193.8,
+     "end": 199.6,
+     "items": [
+      {
+       "exerciseId": "38a42624-7b2b-496e-97d6-8171a968b930",
+       "title": "TRX 90/90 외회전 아이소 홀드",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "TRX"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-80",
+       "station": "철봉 · TRX",
+       "at": 193.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0232144b-af60-4465-9280-2c5b3ad5263f",
+       "title": "닐링 TRX 폴아웃",
+       "bucket": "코어",
+       "equipment": [
+        "TRX"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-81",
+       "station": "철봉 · TRX",
+       "at": 195.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a2a91190-bcac-4132-a8e9-c66b662a0287",
+       "title": "행잉 니 레이즈",
+       "bucket": "코어",
+       "equipment": [
+        "철봉"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-82",
+       "station": "철봉 · TRX",
+       "at": 198,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "랙 · 바벨 · 원판",
+     "start": 202.6,
+     "end": 245.8,
+     "items": [
+      {
+       "exerciseId": "cae673e2-2ec1-4144-abff-38d282e95595",
+       "title": "스탠딩 랜드마인 로테이션",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-83",
+       "station": "랙 · 바벨 · 원판",
+       "at": 202.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "04dc6f62-31c9-44a0-98d5-a33b45362e37",
+       "title": "스플릿 스탠스 랜드마인 로테이션",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-84",
+       "station": "랙 · 바벨 · 원판",
+       "at": 204.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c702021c-f319-4a32-85d5-86e666bd7be1",
+       "title": "바벨 푸시 프레스",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-85",
+       "station": "랙 · 바벨 · 원판",
+       "at": 207.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "749dedba-9a69-4794-ade7-064396937d0e",
+       "title": "오버커밍 미드 사이 풀",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-86",
+       "station": "랙 · 바벨 · 원판",
+       "at": 209.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0fcd2b23-8ce7-4e78-b0ec-7bc5063563cf",
+       "title": "오버커밍 스플릿 스쿼트 (핀 풀)",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-87",
+       "station": "랙 · 바벨 · 원판",
+       "at": 211.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4cf6f957-3408-46a5-95a5-0fa7fdcf2e3b",
+       "title": "오버커밍 스플릿 스탠스 랙 프레스",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-88",
+       "station": "랙 · 바벨 · 원판",
+       "at": 213.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b8824072-2af5-4863-96ca-ffb703ad8359",
+       "title": "오버커밍 싱글렉 카프 레이즈",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 1,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-89",
+       "station": "랙 · 바벨 · 원판",
+       "at": 215,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "23a991b2-65fc-49d1-b9ca-a625ffe5b17a",
+       "title": "오버커밍 쿼터 스쿼트 (핀 푸시)",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-90",
+       "station": "랙 · 바벨 · 원판",
+       "at": 216.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "89813fa8-d852-46c3-9f09-1481f19b6a78",
+       "title": "트랩바 데드리프트",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-91",
+       "station": "랙 · 바벨 · 원판",
+       "at": 218.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6569a02f-cf88-4558-a3d0-8572d24b8be0",
+       "title": "트랩바 점프",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 2.2,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-92",
+       "station": "랙 · 바벨 · 원판",
+       "at": 220.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9412d17a-5de9-4885-bbc8-06b21bc37d53",
+       "title": "행 클린",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-93",
+       "station": "랙 · 바벨 · 원판",
+       "at": 222.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d8451540-fd85-42b2-9cf8-867f4a59b086",
+       "title": "시티드 바벨 박스 스쿼트 점프",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨",
+        "박스"
+       ],
+       "minutes": 2.2,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-94",
+       "station": "랙 · 바벨 · 원판",
+       "at": 225.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "72dfaa22-44ab-4c8d-8ef7-4a8de03d3068",
+       "title": "바벨 스피드 벤치 프레스",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨",
+        "벤치"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-95",
+       "station": "랙 · 바벨 · 원판",
+       "at": 229,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "3477de25-20c4-41ea-852b-cfd72a46732d",
+       "title": "오버커밍 벤치 핀 프레스",
+       "bucket": "하체 파워",
+       "equipment": [
+        "바벨",
+        "벤치"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "10초 버티기",
+       "perSide": false,
+       "no": "2-96",
+       "station": "랙 · 바벨 · 원판",
+       "at": 230.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "324ae715-2f02-4b31-ba40-525fe1ea48b2",
+       "title": "클로즈그립 벤치 프레스",
+       "bucket": "상체 밀기 · 어깨",
+       "equipment": [
+        "바벨",
+        "벤치"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-97",
+       "station": "랙 · 바벨 · 원판",
+       "at": 232.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "b41d879c-2dd3-4ac8-b4a4-d7f32706217e",
+       "title": "앤티리어 엘보 T 홀드",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "원판"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "2-98",
+       "station": "랙 · 바벨 · 원판",
+       "at": 235.7,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "636f4f96-8e1e-47c6-b5b6-bc004d59a204",
+       "title": "뎁스 드롭 플라이오 푸시업",
+       "bucket": "하체 파워",
+       "equipment": [
+        "원판"
+       ],
+       "minutes": 1.9,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "no": "2-99",
+       "station": "랙 · 바벨 · 원판",
+       "at": 242.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a3c95a02-5e33-40c2-8ff5-ab9b2210a632",
+       "title": "쿼드러펫 원판 내회전 · 외회전 · 리치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "원판"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-100",
+       "station": "랙 · 바벨 · 원판",
+       "at": 244.2,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "케이블",
+     "start": 248.8,
+     "end": 265.7,
+     "items": [
+      {
+       "exerciseId": "4b511d10-e772-4a10-94f7-61231cb552be",
+       "title": "케이블 스노우맨",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-101",
+       "station": "케이블",
+       "at": 248.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9f110adc-0c59-4c86-a5c4-83019376293f",
+       "title": "케이블 회전 프레스",
+       "bucket": "하체 파워",
+       "equipment": [
+        "케이블"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-102",
+       "station": "케이블",
+       "at": 250.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9b9add87-60af-414a-b787-56ee8afa6e8b",
+       "title": "하프닐링 싱글암 케이블 Y 레이즈",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-103",
+       "station": "케이블",
+       "at": 252,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "621bd3d1-646b-4778-a116-c12591c1728a",
+       "title": "하프닐링 케이블 감속 에센트릭 오버로드",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블"
+       ],
+       "minutes": 2,
+       "load": 3,
+       "cue": "1~2회 천천히 내리기 · 한쪽",
+       "perSide": true,
+       "no": "2-104",
+       "station": "케이블",
+       "at": 253.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "63e89cd8-0465-4778-9826-81cd677c71cb",
+       "title": "플랭크 케이블 로우",
+       "bucket": "코어",
+       "equipment": [
+        "케이블"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-105",
+       "station": "케이블",
+       "at": 255.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "963e3eaf-ae8c-4c9d-86f0-020e0a65e39f",
+       "title": "니 서포티드 싱글암 케이블 로우",
+       "bucket": "상체 당기기",
+       "equipment": [
+        "케이블",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-106",
+       "station": "케이블",
+       "at": 258.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "c05ca65d-59e0-4b7b-865d-d0cd6a22e351",
+       "title": "벤치 지지 케이블 내회전 드롭 캐치",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블",
+        "벤치"
+       ],
+       "minutes": 2.3,
+       "load": 1.5,
+       "cue": "2~3회 · 한쪽",
+       "perSide": true,
+       "no": "2-107",
+       "station": "케이블",
+       "at": 259.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "62a38ccf-9ca8-4b6b-89cd-17956537d333",
+       "title": "벤치 지지 케이블 에센트릭 레이백",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블",
+        "벤치"
+       ],
+       "minutes": 2,
+       "load": 1.5,
+       "cue": "1~2회 천천히 내리기 · 한쪽",
+       "perSide": true,
+       "no": "2-108",
+       "station": "케이블",
+       "at": 262.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2cc15d6c-1651-4ad0-a35e-a8127301feb6",
+       "title": "벤치 지지 하이 케이블 내회전",
+       "bucket": "어깨 · 견갑(암케어)",
+       "equipment": [
+        "케이블",
+        "벤치"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "2-109",
+       "station": "케이블",
+       "at": 264.1,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "머신",
+     "start": 268.7,
+     "end": 298.1,
+     "items": [
+      {
+       "exerciseId": "92c89809-8a3f-4bc1-8f35-cbc225dd4983",
+       "title": "경사 트레드밀 걷기",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-110",
+       "station": "머신",
+       "at": 268.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6f4ef666-e69f-4f99-9e0a-f61f910fb55e",
+       "title": "로잉 머신",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-111",
+       "station": "머신",
+       "at": 270.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "99eb5e40-fe91-41da-ad28-b6ad3275bae1",
+       "title": "리컴번트 자전거",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-112",
+       "station": "머신",
+       "at": 273.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "7d0b8706-9e87-42de-8f7a-88eec06ec6a0",
+       "title": "스텝밀",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-113",
+       "station": "머신",
+       "at": 275.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ab93bc55-6483-4f74-9b02-770c9044b7a7",
+       "title": "실내 자전거",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-114",
+       "station": "머신",
+       "at": 277.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "ac68bcd1-1669-452c-8569-979c31225fec",
+       "title": "일립티컬",
+       "bucket": "유산소",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "10초 걷기 · 뛰기 장면",
+       "perSide": false,
+       "no": "2-115",
+       "station": "머신",
+       "at": 279.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8a1aa457-756b-4169-9a35-4c4bf0f15623",
+       "title": "45도 백 익스텐션",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-116",
+       "station": "머신",
+       "at": 281.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a74e638f-b231-4062-898b-191dc8fda4b7",
+       "title": "레그 익스텐션",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-117",
+       "station": "머신",
+       "at": 283.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "3d471200-8e15-4e65-8647-4cb0c3b021e5",
+       "title": "레그 컬",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-118",
+       "station": "머신",
+       "at": 285.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "5beea154-647b-4c90-9f37-5de8967144b2",
+       "title": "레그 프레스",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-119",
+       "station": "머신",
+       "at": 286.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a74d3d28-91e7-459c-bdf2-d158b688f60c",
+       "title": "핵 스쿼트",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "2-120",
+       "station": "머신",
+       "at": 288.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2c9c317f-e7da-4573-afc9-0464ea420b05",
+       "title": "힙 어덕션",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-121",
+       "station": "머신",
+       "at": 289.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "09445a2f-7263-4738-8ef7-85f3cf82cf7c",
+       "title": "힙 어브덕션",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "머신"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회",
+       "perSide": false,
+       "no": "2-122",
+       "station": "머신",
+       "at": 291.5,
+       "breakAfter": true
+      }
+     ]
+    }
+   ],
+   "load": {
+    "모빌리티": 6.6,
+    "어깨 · 견갑(암케어)": 24.5,
+    "하체 앞(무릎)": 6.5,
+    "무브먼트 패턴 드릴": 5.5,
+    "하체 뒤(힌지)": 12,
+    "하체 파워": 38,
+    "전완 · 팔꿈치": 1.5,
+    "상체 밀기 · 어깨": 4,
+    "코어": 10.5,
+    "상체 당기기": 2.5,
+    "유산소": 3
+   },
+   "label": "실내 · 웨이트"
+  },
+  {
+   "week": 3,
+   "end": 20.6,
+   "stations": [
+    {
+     "station": "넓은 잔디(이동)",
+     "start": 15,
+     "end": 20.6,
+     "items": [
+      {
+       "exerciseId": "4fceea7b-3a12-4395-a130-a8f15f79acfb",
+       "title": "레터럴 힌지 바운드",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "group": "연결",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "3-01",
+       "station": "넓은 잔디(이동)",
+       "at": 15,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0de90fb2-4f55-48bc-9702-b1b32d3af939",
+       "title": "레터럴 힌지 바운드 → 내회전",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "group": "연결",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "3-02",
+       "station": "넓은 잔디(이동)",
+       "at": 16.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9a3a9beb-a841-4343-b8bd-1ef59f79ee1d",
+       "title": "레터럴 힌지 바운드 + 정지",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "group": "연결",
+       "rescheduledAt": "2026-12-16T07:26:57.310Z",
+       "no": "3-03",
+       "station": "넓은 잔디(이동)",
+       "at": 18.6,
+       "breakAfter": false
+      }
+     ]
+    }
+   ],
+   "load": {
+    "무브먼트 패턴 드릴": 6
    },
    "label": "야외",
    "outdoor": true
   },
   {
-   "week": 2,
-   "end": 242.3,
+   "week": 4,
+   "end": 0,
+   "stations": [],
+   "load": {},
+   "deferred": true
+  },
+  {
+   "week": 5,
+   "end": 239.1,
    "stations": [
     {
      "station": "넓은 바닥(이동)",
-     "start": 15.0,
-     "end": 61.8,
+     "start": 15,
+     "end": 93.2,
      "items": [
       {
-       "exerciseId": "11688c75-8edd-4431-b081-1c4e03d1f24e",
-       "no": "2-01",
-       "title": "암 서클 앞뒤",
+       "exerciseId": "6d466ef3-e4c6-4004-aace-842079e6de43",
+       "title": "막대 스플릿 스탠스 분리 회전",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 1.6,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "kind": "drill",
+       "group": "기초",
+       "no": "5-01",
        "station": "넓은 바닥(이동)",
+       "at": 15,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "87d89010-79e0-5317-bde1-905fde59df60",
+       "title": "Hip Fire (upper half stays closed)",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 1.9,
+       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 정면 · 허리띠와 막대 수평",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-02",
+       "station": "넓은 바닥(이동)",
+       "at": 16.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "53fa4f5a-1a71-5b9f-8e11-4eefe2d8f77d",
+       "title": "PVC ROTATION (No Flip)",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 1.9,
+       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 뒤 45도 · 막대 전체와 양발",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-03",
+       "station": "넓은 바닥(이동)",
+       "at": 18.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "db821f81-a5a6-5f56-a1d4-9202ac371cec",
+       "title": "PVC ROTATION (Add Flip)",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 1.9,
+       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 옆 전신 · 착지와 막대 높이",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-04",
+       "station": "넓은 바닥(이동)",
+       "at": 20.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "81ffee06-67d7-57a0-a6d7-fdf543a4ea6b",
+       "title": "PVC \"Tunnel\"",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 2.2,
+       "cue": "실내 무투구 · 피브이씨 막대 · 브레이크 · 뒤 45도 · 머리와 앞발",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-05",
+       "station": "넓은 바닥(이동)",
+       "at": 22.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2eeb87d1-cf52-5d5a-b835-09c1c65793df",
+       "title": "PVC PITCH W/ CHOP",
+       "equipment": [
+        "막대"
+       ],
+       "minutes": 2.2,
+       "cue": "실내 무투구 · 피브이씨 막대 · 몸통 회전 · 옆 45도 · 막대 끝과 뒷발",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "통합",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-06",
+       "station": "넓은 바닥(이동)",
+       "at": 24.5,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "5f60c966-ef53-4bb1-9c58-f05b87fe1695",
+       "title": "다이내믹 고관절 신전 + 워터백",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 1.5,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "kind": "drill",
+       "group": "기초",
+       "no": "5-07",
+       "station": "넓은 바닥(이동)",
+       "at": 27.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "311f4d22-b778-56bf-93eb-b295eb735f23",
+       "title": "워터백 한 발 네 방향 버티기",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.2,
+       "cue": "실내 무투구 · 워터백 · 균형·안정 · 정면 · 네 방향과 지지발",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-08",
+       "station": "넓은 바닥(이동)",
+       "at": 29.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "6710d9f8-29ed-52af-a187-b99fe07bca57",
+       "title": "워터백 한 발 머리 위 글러브쪽 반대 회전",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.2,
+       "cue": "실내 무투구 · 워터백 · 상하체 분리 · 정면 45도 · 백과 골반의 상대 방향",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-09",
+       "station": "넓은 바닥(이동)",
+       "at": 31.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "0b273756-9760-552b-a294-0c81c2f337a1",
+       "title": "워터백 한 발 머리 위 옆 기울기",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.2,
+       "cue": "실내 무투구 · 워터백 · 균형·안정 · 정면 · 옆 기울기와 지지발",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-10",
+       "station": "넓은 바닥(이동)",
+       "at": 33.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "59ad4781-6e56-52b8-b54c-cfea2dcf0e87",
+       "title": "워터백 한 발 힙힌지에서 머리 위 버티기",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.3,
+       "cue": "실내 무투구 · 워터백 · 드롭 · 옆 전신 · 힙힌지와 오버헤드",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-11",
+       "station": "넓은 바닥(이동)",
+       "at": 35.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d0a0fd51-1f05-5aed-8559-b3fcb8f2269e",
+       "title": "벽 지지 워터백 앞발 브레이크 회전",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.5,
+       "cue": "실내 무투구 · 워터백 · 브레이크 · 옆 45도 · 발 두 곳과 벽",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-12",
+       "station": "넓은 바닥(이동)",
+       "at": 38.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "8ae8e495-3978-570f-802f-98ca9c350bb0",
+       "title": "워터백 신호 반응 교차 찹",
+       "equipment": [
+        "워터백"
+       ],
+       "minutes": 2.5,
+       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 옆 45도 · 파트너 신호 뒤 찹",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-13",
+       "station": "넓은 바닥(이동)",
+       "at": 40.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "40173b84-bbc3-43ee-9599-77893c00cc04",
+       "title": "워터볼 오버헤드 레그 리프트",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2,
+       "cue": "밸런스 패드 · 지지발과 공이 보이게 정면/옆 · 한 발 균형",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-14",
+       "station": "넓은 바닥(이동)",
+       "at": 44.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "94dac3ea-d717-4e70-83d4-bc6ef865db41",
+       "title": "OH Drop In",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2,
+       "cue": "뒷발 패드 · 오버헤드와 무릎 들기 → 공을 낮추며 착지 · 옆에서 발과 골반",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-15",
+       "station": "넓은 바닥(이동)",
+       "at": 46.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "001d1b01-873d-4cc3-8d5b-525685c3412e",
+       "title": "워터볼 앞발 착지 오버헤드",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2,
+       "cue": "앞발이 패드에 닿는 순간과 공이 올라가는 타이밍 · 옆/정면",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-16",
+       "station": "넓은 바닥(이동)",
+       "at": 48.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "019f2867-7701-4a54-9270-0f9cd49dd7f4",
+       "title": "밴드 보조 레터럴 드라이브 + 워터볼",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드",
+        "워터볼"
+       ],
+       "minutes": 2.2,
+       "load": 0.5,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "kind": "drill",
+       "group": "기초",
+       "no": "5-17",
+       "station": "넓은 바닥(이동)",
+       "at": 51.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "2aedcb97-6a60-537d-891a-26682cc84ebf",
+       "title": "45도 워터볼 퀵픽",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2,
+       "cue": "실내 무투구 · 워터볼 · 드리프트 · 옆 45도 · 발 순서와 공",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "통합",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-18",
+       "station": "넓은 바닥(이동)",
+       "at": 54.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "9cb9e117-cee5-4673-a717-e7fc3ba12e4f",
+       "title": "워터볼 투구 모션 연결",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2,
+       "cue": "뒷발 패드 · 두 손으로 끝까지 잡기 · 레그 리프트부터 마무리까지 전신",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "통합",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-19",
+       "station": "넓은 바닥(이동)",
+       "at": 56.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "a6827145-44c3-4e39-88c2-93bc4a834709",
+       "title": "밴드 저항 레터럴 푸시 투 베이스",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.4,
+       "load": 1,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "kind": "drill",
+       "group": "연결",
+       "no": "5-20",
+       "station": "넓은 바닥(이동)",
+       "at": 59.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "226f718a-a0e0-462c-ba5f-2a999a7fa045",
+       "title": "글러브손 밴드 앞발 블로킹",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.4,
+       "cue": "밴드 고정 확인 · 글러브 손과 앞발이 같이 보이게 · 던지는 팔은 몸 가까이",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "기초",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-21",
+       "station": "넓은 바닥(이동)",
+       "at": 60.7,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "32b69bb3-f226-4cfc-ba55-0d8bfb5e2fb1",
+       "title": "몸통 밴드 앞발 블로킹 섀도피칭",
+       "equipment": [
+        "밴드"
+       ],
+       "minutes": 1.4,
+       "cue": "몸통 밴드 · 공 없이 · 앞발 지지부터 팔이 따라오는 구간까지",
+       "kind": "drill",
+       "bucket": "무브먼트 패턴 드릴",
+       "group": "연결",
+       "load": 0.5,
+       "perSide": false,
+       "no": "5-22",
+       "station": "넓은 바닥(이동)",
+       "at": 62.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "11688c75-8edd-4431-b081-1c4e03d1f24e",
+       "title": "암 서클 앞뒤",
        "bucket": "모빌리티",
        "equipment": [
         "맨몸"
        ],
-       "at": 15.0,
        "minutes": 1.6,
        "load": 0.2,
        "cue": "2~3회 · 끝 자세 2초",
        "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "8e01b87a-c198-46d9-9b75-687cfd310ff0",
-       "no": "2-02",
-       "title": "크로스 바디 암 스윙",
+       "no": "5-23",
        "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 16.6,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false
+       "at": 64.5,
+       "breakAfter": true
       },
       {
        "exerciseId": "97cb28a9-79b1-44a3-a80d-934d643663a0",
-       "no": "2-03",
        "title": "레그 스윙 앞뒤",
-       "station": "넓은 바닥(이동)",
        "bucket": "모빌리티",
        "equipment": [
         "맨몸"
        ],
-       "at": 18.2,
        "minutes": 1.6,
        "load": 0.2,
        "cue": "2~3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "92e76d49-d807-4f68-99e7-c6167dadb755",
-       "no": "2-04",
-       "title": "레그 스윙 좌우",
+       "no": "5-24",
        "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 19.8,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "2~3회 · 한쪽",
-       "perSide": true,
+       "at": 71.1,
        "breakAfter": false
       },
       {
        "exerciseId": "73e64d42-d40f-438d-bbd7-034b10cb3c9a",
-       "no": "2-05",
        "title": "잭 점프",
-       "station": "넓은 바닥(이동)",
        "bucket": "모빌리티",
        "equipment": [
         "맨몸"
        ],
-       "at": 21.4,
        "minutes": 1.9,
        "load": 0.5,
        "cue": "10초 동작",
        "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "4eb42b69-a230-44b3-ac06-66b9aae7d25f",
-       "no": "2-06",
-       "title": "하이 니",
+       "no": "5-25",
        "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 23.3,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "10초 동작",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "322817c1-52ce-41a1-a392-4a31f1df1b83",
-       "no": "2-07",
-       "title": "버트 킥",
-       "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 24.9,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "10초 동작",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "fde1663c-0ba2-4c3a-8307-c127c82e5f1e",
-       "no": "2-08",
-       "title": "카리오카",
-       "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 26.5,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "d51aa4fd-9880-45cc-9c2c-1d850098d81b",
-       "no": "2-09",
-       "title": "프랑켄슈타인 워크",
-       "station": "넓은 바닥(이동)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 28.1,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
-       "perSide": true,
+       "at": 72.7,
        "breakAfter": false
       },
       {
        "exerciseId": "a67e152a-dfd2-4588-8e73-34e26d27f233",
-       "no": "2-10",
        "title": "섀도 복싱",
-       "station": "넓은 바닥(이동)",
        "bucket": "유산소",
        "equipment": [
         "맨몸"
        ],
-       "at": 29.7,
        "minutes": 2.2,
        "load": 0.5,
        "cue": "20초 · 정면 45도",
        "perSide": false,
+       "no": "5-26",
+       "station": "넓은 바닥(이동)",
+       "at": 74.6,
        "breakAfter": false
       },
       {
        "exerciseId": "be9f970b-eaec-4820-a8de-3bc1dc671f65",
-       "no": "2-11",
        "title": "마운틴 클라이머",
-       "station": "넓은 바닥(이동)",
        "bucket": "유산소",
        "equipment": [
         "맨몸"
        ],
-       "at": 31.9,
        "minutes": 2.2,
        "load": 1,
        "cue": "20초 · 옆에서",
        "perSide": false,
+       "no": "5-27",
+       "station": "넓은 바닥(이동)",
+       "at": 76.8,
        "breakAfter": false
       },
       {
        "exerciseId": "d442d25a-345f-44e7-8bee-b001adb71eb3",
-       "no": "2-12",
        "title": "스텝 버피",
-       "station": "넓은 바닥(이동)",
        "bucket": "유산소",
        "equipment": [
         "맨몸"
        ],
-       "at": 34.1,
        "minutes": 2.2,
        "load": 2,
        "cue": "2~3회 · 옆에서",
        "perSide": false,
+       "no": "5-28",
+       "station": "넓은 바닥(이동)",
+       "at": 79,
        "breakAfter": false
       },
       {
-       "exerciseId": "4cd05ef2-af72-41b1-a286-7f1a18b49da5",
-       "no": "2-13",
-       "title": "스플릿 스탠스 무릎 아이소메트릭 프레스",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 38.0,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "48f8ce53-0dde-49b5-bfed-f5430dc3714d",
-       "no": "2-14",
-       "title": "P4 핸드홀드 고관절 내회전",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 39.6,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "4fceea7b-3a12-4395-a130-a8f15f79acfb",
-       "no": "2-15",
-       "title": "P2 레터럴 힌지 바운드",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 41.2,
-       "minutes": 1.6,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "9a3a9beb-a841-4343-b8bd-1ef59f79ee1d",
-       "no": "2-16",
-       "title": "P2 레터럴 힌지 바운드 + 정지",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 42.8,
-       "minutes": 2,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "0de90fb2-4f55-48bc-9702-b1b32d3af939",
-       "no": "2-17",
-       "title": "P3 레터럴 힌지 바운드 → 내회전",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 44.8,
-       "minutes": 2,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "dc437a06-1abc-4edb-af40-3db7199e4c12",
-       "no": "2-18",
-       "title": "P3 레터럴 힌지 풋 스톰프 → 내회전",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 46.8,
-       "minutes": 2,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
        "exerciseId": "523e87ae-e5a9-5ea6-bdc1-b3d4ee839ea5",
-       "no": "2-19",
        "title": "Hip Fire with Chop",
        "equipment": [
         "막대"
        ],
-       "station": "넓은 바닥(이동)",
-       "at": 49.8,
        "minutes": 2.2,
        "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 정면 45도 · 고정 보폭과 찹",
        "kind": "drill",
@@ -1836,17 +3661,17 @@
        "group": "연결",
        "load": 0.5,
        "perSide": false,
+       "no": "5-29",
+       "station": "넓은 바닥(이동)",
+       "at": 82.2,
        "breakAfter": false
       },
       {
        "exerciseId": "77737210-282f-5d00-b1e8-aeaa9d57deb7",
-       "no": "2-20",
        "title": "Hip rotation + turn",
        "equipment": [
         "막대"
        ],
-       "station": "넓은 바닥(이동)",
-       "at": 52.0,
        "minutes": 2.2,
        "cue": "실내 무투구 · 피브이씨 막대 · 몸통 회전 · 정면 45도 · 막대 기울기",
        "kind": "drill",
@@ -1854,17 +3679,17 @@
        "group": "연결",
        "load": 0.5,
        "perSide": false,
+       "no": "5-30",
+       "station": "넓은 바닥(이동)",
+       "at": 84.4,
        "breakAfter": false
       },
       {
        "exerciseId": "c870b192-af0a-5044-88dc-17fed652d280",
-       "no": "2-21",
        "title": "Hip-Shoulder Separation V1 (Partial action)",
        "equipment": [
         "막대"
        ],
-       "station": "넓은 바닥(이동)",
-       "at": 54.2,
        "minutes": 2.2,
        "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 정면 45도 · 구간별 정지 장면",
        "kind": "drill",
@@ -1872,17 +3697,17 @@
        "group": "통합",
        "load": 0.5,
        "perSide": false,
+       "no": "5-31",
+       "station": "넓은 바닥(이동)",
+       "at": 86.6,
        "breakAfter": false
       },
       {
        "exerciseId": "ca0e843a-be21-59bd-92a5-01690f2c2d14",
-       "no": "2-22",
        "title": "Hip-Shoulder Separation V2 (Stop & go)",
        "equipment": [
         "막대"
        ],
-       "station": "넓은 바닥(이동)",
-       "at": 56.4,
        "minutes": 2.2,
        "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 옆에서 멈춤 위치와 재출발",
        "kind": "drill",
@@ -1890,17 +3715,17 @@
        "group": "통합",
        "load": 0.5,
        "perSide": false,
+       "no": "5-32",
+       "station": "넓은 바닥(이동)",
+       "at": 88.8,
        "breakAfter": false
       },
       {
        "exerciseId": "b65143ca-dcfd-5efc-96de-c89645a3c4c8",
-       "no": "2-23",
        "title": "Full Delivery",
        "equipment": [
         "막대"
        ],
-       "station": "넓은 바닥(이동)",
-       "at": 58.6,
        "minutes": 2.2,
        "cue": "실내 무투구 · 피브이씨 막대 · 드리프트 · 옆 전신 · 레그 리프트와 끝",
        "kind": "drill",
@@ -1908,63 +3733,207 @@
        "group": "통합",
        "load": 0.5,
        "perSide": false,
+       "no": "5-33",
+       "station": "넓은 바닥(이동)",
+       "at": 91,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "매트",
-     "start": 64.8,
-     "end": 68.0,
+     "start": 96.2,
+     "end": 112.4,
      "items": [
       {
-       "exerciseId": "f60ca4bb-9189-4034-aee8-1d4ac954351f",
-       "no": "2-24",
-       "title": "박수 푸시업",
-       "station": "매트",
-       "bucket": "하체 파워",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 64.8,
-       "minutes": 1.6,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "d0d64b03-4802-43db-ba34-0ad9378888f1",
-       "no": "2-25",
-       "title": "다운독 푸시업",
-       "station": "매트",
+       "exerciseId": "031c6625-2acb-49af-997e-01db69f2ad2c",
+       "title": "어덕터 록백",
        "bucket": "모빌리티",
        "equipment": [
         "맨몸"
        ],
-       "at": 66.4,
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
+       "perSide": true,
+       "no": "5-34",
+       "station": "매트",
+       "at": 96.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "1fd98de8-ddde-4b93-b408-411a61704743",
+       "title": "리스트 익스텐서 스트레치",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "5-35",
+       "station": "매트",
+       "at": 97.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "adca4350-7368-4d1f-97a5-26caae35c749",
+       "title": "인치웜",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "2~3회 · 끝 자세 2초",
+       "perSide": false,
+       "no": "5-36",
+       "station": "매트",
+       "at": 99.4,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "410ac32b-75b5-4a03-99c5-6570dfc04e32",
+       "title": "스케이터 스쿼트",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-37",
+       "station": "매트",
+       "at": 101,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4fddc686-0c88-47fe-9070-71e9a1e9ef4b",
+       "title": "싱글렉 카프 레이즈",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.7,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-38",
+       "station": "매트",
+       "at": 102.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e42b29c8-b783-48fb-a789-837a6565f2b5",
+       "title": "코사크 스쿼트",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-39",
+       "station": "매트",
+       "at": 104.3,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "e4329d32-7532-4708-914b-6e2182fe8107",
+       "title": "싱글렉 보수볼 RDL",
+       "bucket": "하체 뒤(힌지)",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.7,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-40",
+       "station": "매트",
+       "at": 105.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "327dfeb1-613e-469d-912c-a1107f6ead06",
+       "title": "엘보 익스텐션 아이소메트릭 프레스",
+       "bucket": "전완 · 팔꿈치",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 0.2,
+       "cue": "10초 버티기 · 한쪽",
+       "perSide": true,
+       "no": "5-41",
+       "station": "매트",
+       "at": 107.6,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "f60ca4bb-9189-4034-aee8-1d4ac954351f",
+       "title": "박수 푸시업",
+       "bucket": "하체 파워",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "3회",
+       "perSide": false,
+       "no": "5-42",
+       "station": "매트",
+       "at": 109.2,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "d0d64b03-4802-43db-ba34-0ad9378888f1",
+       "title": "다운독 푸시업",
+       "bucket": "모빌리티",
+       "equipment": [
+        "맨몸"
+       ],
        "minutes": 1.6,
        "load": 0.5,
        "cue": "2~3회 · 끝 자세 2초",
        "perSide": false,
+       "no": "5-43",
+       "station": "매트",
+       "at": 110.8,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "공 · 워터백(벽 앞)",
-     "start": 71.0,
-     "end": 141.7,
+     "start": 115.4,
+     "end": 129.7,
      "items": [
       {
+       "exerciseId": "7364a9ac-15a6-47b2-aa0c-52854bf82e2e",
+       "title": "싱글렉 힙 회전 + 워터볼 프레스",
+       "bucket": "고관절 · 발목 보강",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 2.1,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-44",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 115.4,
+       "breakAfter": false
+      },
+      {
        "exerciseId": "10efb6e7-3679-4494-a6e4-0f28c4d7de5f",
-       "no": "2-26",
        "title": "Loading phase",
        "equipment": [
         "워터볼"
        ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 71.0,
        "minutes": 2.4,
        "cue": "실내 워터볼 · 머리 위 시작부터 뒤쪽 골반 옆 낮은 위치까지 · 옆 전신",
        "kind": "drill",
@@ -1972,17 +3941,17 @@
        "group": "기초",
        "load": 0.5,
        "perSide": false,
-       "breakAfter": true
+       "no": "5-45",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 117.5,
+       "breakAfter": false
       },
       {
        "exerciseId": "5d2ec94d-2991-4bf4-949d-502d6b841340",
-       "no": "2-27",
        "title": "Driving Phase",
        "equipment": [
         "워터볼"
        ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 78.4,
        "minutes": 2.4,
        "cue": "실내 워터볼 · 낮은 시작 → 뒷발에서 홈 쪽 이동 → 앞발 착지와 공의 높은 위치 · 옆 전신",
        "kind": "drill",
@@ -1990,17 +3959,17 @@
        "group": "연결",
        "load": 0.5,
        "perSide": false,
-       "breakAfter": false
+       "no": "5-46",
+       "station": "공 · 워터백(벽 앞)",
+       "at": 119.9,
+       "breakAfter": true
       },
       {
        "exerciseId": "1af441c4-461e-45db-8674-911cd1be4734",
-       "no": "2-28",
        "title": "Finishing Phase",
        "equipment": [
         "워터볼"
        ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 80.8,
        "minutes": 2.4,
        "cue": "실내 워터볼 · 스플릿 자세에서 공이 몸 앞을 지나 반대쪽으로 이어지는 피니시 · 뒤 45도",
        "kind": "drill",
@@ -2008,811 +3977,282 @@
        "group": "연결",
        "load": 0.5,
        "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "af401092-6627-4e81-9a74-c88b6bb24829",
-       "no": "2-29",
-       "title": "Waterpill Counter Rotators",
-       "equipment": [
-        "워터백"
-       ],
+       "no": "5-47",
        "station": "공 · 워터백(벽 앞)",
-       "at": 84.2,
-       "minutes": 2.4,
-       "cue": "실내 워터백 · 가슴 앞 도구를 짧게 움직이는 반대 회전 · 정면에서 두 발과 어깨",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "24894efa-703a-5abe-8dab-2c8c54696c55",
-       "no": "2-30",
-       "title": "워터백 프런트랙 연속 턴",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 86.6,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 · 손잡이와 흉곽 가까이",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "587ecb17-64c2-585b-b6d0-3942d7ad5e19",
-       "no": "2-31",
-       "title": "아쿠아백 스텝 프런트랙 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 88.8,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 45도 · 발 피벗 포함",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "2de6d82d-aec9-5d3e-a975-0dc101b5cb67",
-       "no": "2-32",
-       "title": "워터백 가슴 받치고 레그 리프트 턴",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 91.0,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 옆 45도 · 가슴 높이 유지",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "b9685652-4982-57c1-bc56-d67cd1177507",
-       "no": "2-33",
-       "title": "워터백 어깨 걸치고 스플릿 분리 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 93.2,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 상하체 분리 · 정면 45도 · 골반과 백 방향",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "cbcd1ee9-19b3-5705-b01b-0a160da38180",
-       "no": "2-34",
-       "title": "워터백 세워 지지하며 빈손 투구 모션",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 95.4,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 옆 전신 · 바닥 백과 빈손",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "8f201f41-70a8-5618-ae65-1debfca5f4c4",
-       "no": "2-35",
-       "title": "워터백 하이 쓰리쿼터 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 97.6,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 전신 · 높은 회전면",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "c505227c-834e-5747-92b1-f63ad204d5d8",
-       "no": "2-36",
-       "title": "워터백 쓰리쿼터 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 99.8,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 전신 · 중간 회전면",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "ab89d951-65ea-581c-af3a-91a028497ef6",
-       "no": "2-37",
-       "title": "워터백 낮은 쓰리쿼터·사이드암 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 102.0,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 전신 · 수평에 가까운 어깨선",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "a6b7506c-68a9-5a14-ab1c-aea49bdeef8a",
-       "no": "2-38",
-       "title": "워터백 불가리안 스윙·언더핸드 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 104.2,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 전신 · 아래에서 위로",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "b206f9b5-d7dc-5285-9a68-58c83fd3ac2f",
-       "no": "2-39",
-       "title": "아쿠아백 대각선 머리 위 리프트",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 106.4,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 · 대각선 경로 전체",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "ea93a006-021f-4b2a-be92-5b72a533f0c9",
-       "no": "2-40",
-       "title": "Flip up to Chop",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 108.6,
-       "minutes": 2.4,
-       "cue": "실내 워터백 · 스플릿 자세에서 낮게 → 머리 옆 → 반대쪽 아래 · 옆 전신",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "174f9e8c-bb34-4afa-94b7-544e268abebd",
-       "no": "2-41",
-       "title": "SS Chops",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 111.0,
-       "minutes": 2.4,
-       "cue": "실내 워터백 · 이미 벌린 발과 어깨 앞 준비 → 대각선 찹 · 뒤 45도",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "c38c86c1-4e01-564f-8442-924be59a100a",
-       "no": "2-42",
-       "title": "워터백 신호 반응 되감기 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 113.4,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 상하체 분리 · 옆 45도 · 음성 신호 구간 별도 촬영",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "8fe2d96d-60c3-5ec9-8e1f-0a56bd831866",
-       "no": "2-43",
-       "title": "워터백 바운스 후 신호 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 115.6,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 정면 45도 · 발 바운스와 회전",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "46e023f6-9767-5d6f-bd4c-66a9c70d554a",
-       "no": "2-44",
-       "title": "워터백 셔플 턴",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 117.8,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 드리프트 · 정면 전신 · 셔플 거리와 끝 균형",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "eee708ea-8985-5a24-968a-0852034e9175",
-       "no": "2-45",
-       "title": "워터백 레그 리프트 플로우",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 120.0,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 드리프트 · 넓은 옆 전신 · 앞걸음과 회전",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": true
-      },
-      {
-       "exerciseId": "fed40745-4fce-434f-bcd1-40b92dd8d3db",
-       "no": "2-46",
-       "title": "Quick Pick Full Delivery",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 127.2,
-       "minutes": 2.4,
-       "cue": "실내 워터백 · 짧은 준비 걸음부터 앞발 착지·뒷다리 피니시까지 · 뒤 45도 전신",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "2b2fe8ba-e731-4340-901f-b23b7a65d465",
-       "no": "2-47",
-       "title": "워터백 클린 투 숄더 인터벌",
-       "station": "공 · 워터백(벽 앞)",
-       "bucket": "유산소",
-       "equipment": [
-        "워터백"
-       ],
-       "at": 129.6,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "좌우 1회씩 · 정면 45도",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "e75eda1c-c958-45d7-bca4-90fce399b85e",
-       "no": "2-48",
-       "title": "Bulgarian Bag Chops",
-       "equipment": [],
-       "station": "공 · 워터백(벽 앞)",
-       "at": 132.8,
-       "minutes": 2.4,
-       "cue": "실내 불가리안백 · 어깨에 걸친 채 앞다리 쪽으로 짧게 돌고 기울이기 · 정면 45도",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "1a80560e-d281-4b18-993e-ecaa175135c5",
-       "no": "2-49",
-       "title": "짐볼 햄스트링 컬",
-       "station": "공 · 워터백(벽 앞)",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "짐볼"
-       ],
-       "at": 136.2,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "8c6effeb-b0b6-4187-ab58-b020b7fbeb97",
-       "no": "2-50",
-       "title": "짐볼 월 니 드라이브 아이소 홀드",
-       "station": "공 · 워터백(벽 앞)",
-       "bucket": "고관절 · 발목 보강",
-       "equipment": [
-        "짐볼"
-       ],
-       "at": 137.8,
-       "minutes": 1.7,
-       "load": 0.5,
-       "cue": "10초 버티기 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "dfeac347-e06c-4fcb-b9d7-713c9c9200aa",
-       "no": "2-51",
-       "title": "짐볼 시티드 바운스",
-       "station": "공 · 워터백(벽 앞)",
-       "bucket": "유산소",
-       "equipment": [
-        "짐볼"
-       ],
-       "at": 139.5,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "20초 · 옆에서",
-       "perSide": false,
+       "at": 127.3,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "밴드(고정 기둥)",
-     "start": 144.7,
-     "end": 168.2,
+     "start": 132.7,
+     "end": 141.9,
      "items": [
       {
        "exerciseId": "fe1a4c31-541d-4355-84c4-b099000a48f0",
-       "no": "2-52",
        "title": "밴드 오버헤드 익스텐션",
-       "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
        "equipment": [
         "밴드"
        ],
-       "at": 144.7,
        "minutes": 1.6,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
+       "no": "5-48",
+       "station": "밴드(고정 기둥)",
+       "at": 132.7,
        "breakAfter": false
       },
       {
        "exerciseId": "e9124066-f9a5-4154-831a-8cd229551cf7",
-       "no": "2-53",
        "title": "밴드 킥백 + 프로네이션",
-       "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
        "equipment": [
         "밴드"
        ],
-       "at": 146.3,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "edc85549-0f6e-40e4-b016-6f5bdda515de",
-       "no": "2-54",
-       "title": "튜빙 리스트 플렉션 (두꺼운 그립)",
+       "no": "5-49",
        "station": "밴드(고정 기둥)",
-       "bucket": "전완 · 팔꿈치",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 148.3,
-       "minutes": 1.7,
-       "load": 0.5,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
+       "at": 134.3,
        "breakAfter": false
-      },
-      {
-       "exerciseId": "ef791731-cfc1-4d4f-8c16-962436dc03cd",
-       "no": "2-55",
-       "title": "밴드 노 머니",
-       "station": "밴드(고정 기둥)",
-       "bucket": "모빌리티",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 150.0,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "2~3회 · 끝 자세 2초",
-       "perSide": false,
-       "breakAfter": false,
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
       },
       {
        "exerciseId": "47a4ee57-1b67-4ad0-b846-98a474ce40d8",
-       "no": "2-56",
        "title": "밴드 Y · T · W",
-       "station": "밴드(고정 기둥)",
        "bucket": "모빌리티",
        "equipment": [
         "밴드"
        ],
-       "at": 151.6,
        "minutes": 1.6,
        "load": 0.5,
        "cue": "2~3회 · 끝 자세 2초",
        "perSide": false,
+       "no": "5-50",
+       "station": "밴드(고정 기둥)",
+       "at": 136.3,
        "breakAfter": false
       },
       {
        "exerciseId": "24b60147-53d8-47d1-a619-94a2af25a4f9",
-       "no": "2-57",
        "title": "밴드 트라이셉스 푸시다운 에센트릭 오버로드",
-       "station": "밴드(고정 기둥)",
        "bucket": "전완 · 팔꿈치",
        "equipment": [
         "밴드"
        ],
-       "at": 153.2,
        "minutes": 2,
        "load": 1.5,
        "cue": "1~2회 천천히 내리기",
        "perSide": false,
+       "no": "5-51",
+       "station": "밴드(고정 기둥)",
+       "at": 137.9,
        "breakAfter": false
       },
       {
        "exerciseId": "4e55dc31-04e8-4b8d-8fa4-e033f093cd7d",
-       "no": "2-58",
        "title": "튜빙 내회전 0도 리바운드",
-       "station": "밴드(고정 기둥)",
        "bucket": "어깨 · 견갑(암케어)",
        "equipment": [
         "밴드"
        ],
-       "at": 155.2,
        "minutes": 2,
        "load": 1,
        "cue": "2~3회 · 한쪽",
        "perSide": true,
+       "no": "5-52",
+       "station": "밴드(고정 기둥)",
+       "at": 139.9,
        "breakAfter": false
-      },
-      {
-       "exerciseId": "5fba8b53-85c7-4312-b6c8-a20aa4aeda6c",
-       "no": "2-59",
-       "title": "밴드 익스플로시브 힙 로테이션",
-       "station": "밴드(고정 기둥)",
-       "bucket": "하체 파워",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 157.2,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false,
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "7f6fe5ab-efc9-4a76-97a6-49e8d5cf5352",
-       "no": "2-60",
-       "title": "P4 밴드 가슴 분리",
-       "station": "밴드(고정 기둥)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 158.8,
-       "minutes": 1.8,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "c10e7806-2033-436f-9f1f-c54353208448",
-       "no": "2-61",
-       "title": "P5 더블 밴드 TKE",
-       "station": "밴드(고정 기둥)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 160.6,
-       "minutes": 1.8,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "d7c63f0b-ece8-4762-aed9-a6b989e9bae1",
-       "no": "2-62",
-       "title": "P5 지지 홀드 TKE",
-       "station": "밴드(고정 기둥)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 162.4,
-       "minutes": 1.8,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "ac6b83fd-3186-42f1-ab43-1a90caff376c",
-       "no": "2-63",
-       "title": "밴드 보조·저항 앞다리 신전",
-       "station": "밴드(고정 기둥)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 164.2,
-       "minutes": 1.8,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "8f9e6bed-c611-4a34-88aa-2dafdf5abeae",
-       "no": "2-64",
-       "title": "밴드 저항 어깨 외전 + 스트라이드",
-       "station": "밴드(고정 기둥)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 166.0,
-       "minutes": 2.2,
-       "load": 1,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결",
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
       }
      ]
     },
     {
      "station": "덤벨 · 케틀벨",
-     "start": 171.2,
-     "end": 180.2,
+     "start": 144.9,
+     "end": 155.6,
      "items": [
       {
-       "exerciseId": "206d5fa4-eb24-423f-aac9-7e928b93b4aa",
-       "no": "2-65",
-       "title": "덤벨 스플릿 스쿼트",
-       "station": "덤벨 · 케틀벨",
+       "exerciseId": "dd47cc19-c1a4-4202-bdee-b03d10b69b39",
+       "title": "덤벨 레터럴 런지",
        "bucket": "하체 앞(무릎)",
        "equipment": [
         "덤벨"
        ],
-       "at": 171.2,
+       "minutes": 1.7,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "oldVideo": "library/901a56f4-f651-4310-a382-550a849e4fb1.mov",
+       "no": "5-53",
+       "station": "덤벨 · 케틀벨",
+       "at": 144.9,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "206d5fa4-eb24-423f-aac9-7e928b93b4aa",
+       "title": "덤벨 스플릿 스쿼트",
+       "bucket": "하체 앞(무릎)",
+       "equipment": [
+        "덤벨"
+       ],
        "minutes": 1.6,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-54",
+       "station": "덤벨 · 케틀벨",
+       "at": 146.6,
        "breakAfter": false
       },
       {
        "exerciseId": "e905e93a-9e7c-46fc-bc14-e67f38f78d35",
-       "no": "2-66",
        "title": "덤벨 워킹 런지",
-       "station": "덤벨 · 케틀벨",
        "bucket": "하체 앞(무릎)",
        "equipment": [
         "덤벨"
        ],
-       "at": 172.8,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-55",
+       "station": "덤벨 · 케틀벨",
+       "at": 148.2,
        "breakAfter": false
       },
       {
        "exerciseId": "0968eec9-5c6d-4d90-8b63-01b3f6384f62",
-       "no": "2-67",
        "title": "덤벨 벤트오버 로우",
-       "station": "덤벨 · 케틀벨",
        "bucket": "상체 당기기",
        "equipment": [
         "덤벨"
        ],
-       "at": 174.4,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회",
        "perSide": false,
+       "no": "5-56",
+       "station": "덤벨 · 케틀벨",
+       "at": 149.8,
        "breakAfter": false
       },
       {
        "exerciseId": "96c84dca-1611-4b0e-8937-5cca4af68bfa",
-       "no": "2-68",
        "title": "킥스탠드 RDL",
-       "station": "덤벨 · 케틀벨",
        "bucket": "하체 뒤(힌지)",
        "equipment": [
         "덤벨"
        ],
-       "at": 176.0,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-57",
+       "station": "덤벨 · 케틀벨",
+       "at": 151.4,
        "breakAfter": false
       },
       {
        "exerciseId": "02f4256a-ce06-4728-8c5c-78651bd3156c",
-       "no": "2-69",
        "title": "바텀업 케틀벨 프레스",
-       "station": "덤벨 · 케틀벨",
        "bucket": "상체 밀기 · 어깨",
        "equipment": [
         "케틀벨"
        ],
-       "at": 178.6,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-58",
+       "station": "덤벨 · 케틀벨",
+       "at": 154,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "박스",
-     "start": 183.2,
-     "end": 187.4,
+     "start": 158.6,
+     "end": 161.8,
      "items": [
       {
        "exerciseId": "8c7fc696-3bcd-4c41-8f8e-1f882a73cc33",
-       "no": "2-70",
        "title": "고블렛 박스 스쿼트",
-       "station": "박스",
        "bucket": "하체 앞(무릎)",
        "equipment": [
         "덤벨",
         "박스"
        ],
-       "at": 183.2,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회",
        "perSide": false,
+       "no": "5-59",
+       "station": "박스",
+       "at": 158.6,
        "breakAfter": false
       },
       {
        "exerciseId": "a26a8a36-f3ba-46b4-90d6-219d05be81bd",
-       "no": "2-71",
        "title": "덤벨 레터럴 스텝업",
-       "station": "박스",
        "bucket": "하체 앞(무릎)",
        "equipment": [
         "덤벨",
         "박스"
        ],
-       "at": 184.8,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-60",
+       "station": "박스",
+       "at": 160.2,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "철봉 · TRX",
-     "start": 190.4,
-     "end": 196.3,
+     "start": 164.8,
+     "end": 170.7,
      "items": [
       {
        "exerciseId": "4548baf3-371f-4d77-8859-eceb1b229400",
-       "no": "2-72",
        "title": "뉴트럴 그립 풀업",
-       "station": "철봉 · TRX",
        "bucket": "상체 당기기",
        "equipment": [
         "철봉"
        ],
-       "at": 190.4,
        "minutes": 1.6,
        "load": 2,
        "cue": "3회",
        "perSide": false,
+       "no": "5-61",
+       "station": "철봉 · TRX",
+       "at": 164.8,
        "breakAfter": false
       },
       {
        "exerciseId": "cd0cf6df-e3b5-4b6c-876e-5b56fabe21b0",
-       "no": "2-73",
        "title": "TRX 로테이션",
-       "station": "철봉 · TRX",
        "bucket": "코어",
        "equipment": [
         "TRX"
        ],
-       "at": 193.0,
        "minutes": 1.7,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false,
-       "oldVideo": "library/a493cd63-9d9b-4b59-81a4-1ce55791b29c.mov"
+       "oldVideo": "library/a493cd63-9d9b-4b59-81a4-1ce55791b29c.mov",
+       "no": "5-62",
+       "station": "철봉 · TRX",
+       "at": 167.4,
+       "breakAfter": false
       },
       {
        "exerciseId": "12654463-f5b3-4a5d-b25d-4bfa14a923f2",
@@ -2825,1193 +4265,429 @@
        "load": 0.2,
        "cue": "2~3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false,
-       "no": "2-74",
+       "no": "5-63",
        "station": "철봉 · TRX",
-       "at": 194.7
+       "at": 169.1,
+       "breakAfter": false
       }
      ]
     },
     {
      "station": "랙 · 바벨 · 원판",
-     "start": 199.3,
-     "end": 220.3,
+     "start": 173.7,
+     "end": 190.1,
      "items": [
       {
        "exerciseId": "1f1dfe14-6d52-4a78-8e9d-01fbf09a8e06",
-       "no": "2-75",
        "title": "랜드마인 펀치",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
        "equipment": [
         "바벨"
        ],
-       "at": 199.3,
        "minutes": 1.9,
        "load": 2,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-64",
+       "station": "랙 · 바벨 · 원판",
+       "at": 173.7,
        "breakAfter": false
       },
       {
        "exerciseId": "ffbcc8f4-70a7-4671-bc5b-b9032f3da6c6",
-       "no": "2-76",
        "title": "랜드마인 회전 펀치",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "하체 파워",
        "equipment": [
         "바벨"
        ],
-       "at": 201.2,
        "minutes": 1.9,
        "load": 2,
        "cue": "3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false
+       "no": "5-65",
+       "station": "랙 · 바벨 · 원판",
+       "at": 175.6,
+       "breakAfter": true
       },
       {
        "exerciseId": "e628cd24-7cc1-4309-9f9f-dbd088d761ac",
-       "no": "2-77",
        "title": "랜드마인 싱글암 로우",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "상체 당기기",
        "equipment": [
         "바벨"
        ],
-       "at": 203.1,
        "minutes": 1.9,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-66",
+       "station": "랙 · 바벨 · 원판",
+       "at": 182.5,
        "breakAfter": false
       },
       {
        "exerciseId": "ad50e37b-9ff8-4266-9b2a-af03b19c249b",
-       "no": "2-78",
        "title": "하프닐링 랜드마인 프레스",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "상체 밀기 · 어깨",
        "equipment": [
         "바벨"
        ],
-       "at": 205.0,
        "minutes": 1.9,
        "load": 1,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-67",
+       "station": "랙 · 바벨 · 원판",
+       "at": 184.4,
        "breakAfter": false
       },
       {
        "exerciseId": "92ec03d2-93e6-4d86-ae50-4ae590552a1b",
-       "no": "2-79",
        "title": "인버티드 로우",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "상체 당기기",
        "equipment": [
         "바벨"
        ],
-       "at": 206.9,
        "minutes": 1.9,
        "load": 1,
        "cue": "3회",
        "perSide": false,
+       "no": "5-68",
+       "station": "랙 · 바벨 · 원판",
+       "at": 186.3,
        "breakAfter": false
       },
       {
        "exerciseId": "392a9d7e-c945-40dd-b529-9d0246a6150d",
-       "no": "2-80",
        "title": "바벨 런지",
-       "station": "랙 · 바벨 · 원판",
        "bucket": "하체 앞(무릎)",
        "equipment": [
         "바벨"
        ],
-       "at": 208.8,
        "minutes": 1.9,
        "load": 2,
        "cue": "3회 · 한쪽",
        "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "89813fa8-d852-46c3-9f09-1481f19b6a78",
-       "no": "2-81",
-       "title": "트랩바 데드리프트",
+       "no": "5-69",
        "station": "랙 · 바벨 · 원판",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "바벨"
-       ],
-       "at": 210.7,
-       "minutes": 1.9,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      },
-      {
-       "exerciseId": "72dfaa22-44ab-4c8d-8ef7-4a8de03d3068",
-       "no": "2-82",
-       "title": "바벨 스피드 벤치 프레스",
-       "station": "랙 · 바벨 · 원판",
-       "bucket": "하체 파워",
-       "equipment": [
-        "바벨",
-        "벤치"
-       ],
-       "at": 213.6,
-       "minutes": 1.9,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "324ae715-2f02-4b31-ba40-525fe1ea48b2",
-       "no": "2-83",
-       "title": "클로즈그립 벤치 프레스",
-       "station": "랙 · 바벨 · 원판",
-       "bucket": "상체 밀기 · 어깨",
-       "equipment": [
-        "바벨",
-        "벤치"
-       ],
-       "at": 215.5,
-       "minutes": 1.9,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "636f4f96-8e1e-47c6-b5b6-bc004d59a204",
-       "no": "2-84",
-       "title": "뎁스 드롭 플라이오 푸시업",
-       "station": "랙 · 바벨 · 원판",
-       "bucket": "하체 파워",
-       "equipment": [
-        "원판"
-       ],
-       "at": 218.4,
-       "minutes": 1.9,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
+       "at": 188.2,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "케이블",
-     "start": 223.3,
-     "end": 226.5,
+     "start": 193.1,
+     "end": 196.3,
      "items": [
       {
        "exerciseId": "a7d88c1e-91b7-4b73-9a4d-2b6a444a29b1",
-       "no": "2-85",
        "title": "스탠딩 케이블 익스플로시브 로테이션",
-       "station": "케이블",
        "bucket": "하체 파워",
        "equipment": [
         "케이블"
        ],
-       "at": 223.3,
        "minutes": 1.6,
        "load": 2,
        "cue": "3회 · 한쪽",
        "perSide": true,
+       "no": "5-70",
+       "station": "케이블",
+       "at": 193.1,
        "breakAfter": false
       },
       {
        "exerciseId": "49107c6e-8fd9-4856-99f0-2c016baa9ae3",
-       "no": "2-86",
        "title": "케이블 풀 스루",
-       "station": "케이블",
        "bucket": "하체 뒤(힌지)",
        "equipment": [
         "케이블"
        ],
-       "at": 224.9,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회",
        "perSide": false,
+       "no": "5-71",
+       "station": "케이블",
+       "at": 194.7,
        "breakAfter": false
       }
      ]
     },
     {
      "station": "머신",
-     "start": 229.5,
-     "end": 242.3,
+     "start": 199.3,
+     "end": 200.9,
      "items": [
       {
-       "exerciseId": "8a1aa457-756b-4169-9a35-4c4bf0f15623",
-       "no": "2-87",
-       "title": "45도 백 익스텐션",
-       "station": "머신",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 229.5,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "a74e638f-b231-4062-898b-191dc8fda4b7",
-       "no": "2-88",
-       "title": "레그 익스텐션",
-       "station": "머신",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 231.1,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "3d471200-8e15-4e65-8647-4cb0c3b021e5",
-       "no": "2-89",
-       "title": "레그 컬",
-       "station": "머신",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 232.7,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
        "exerciseId": "fc480738-044d-48eb-bb61-51089cd8abc7",
-       "no": "2-90",
        "title": "랫 풀다운",
-       "station": "머신",
        "bucket": "상체 당기기",
        "equipment": [
         "머신"
        ],
-       "at": 234.3,
        "minutes": 1.6,
        "load": 1,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "2c9c317f-e7da-4573-afc9-0464ea420b05",
-       "no": "2-91",
-       "title": "힙 어덕션",
+       "no": "5-72",
        "station": "머신",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 235.9,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
+       "at": 199.3,
        "breakAfter": false
-      },
-      {
-       "exerciseId": "09445a2f-7263-4738-8ef7-85f3cf82cf7c",
-       "no": "2-92",
-       "title": "힙 어브덕션",
-       "station": "머신",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 237.5,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "5beea154-647b-4c90-9f37-5de8967144b2",
-       "no": "2-93",
-       "title": "레그 프레스",
-       "station": "머신",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 239.1,
-       "minutes": 1.6,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "a74d3d28-91e7-459c-bdf2-d158b688f60c",
-       "no": "2-94",
-       "title": "핵 스쿼트",
-       "station": "머신",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "머신"
-       ],
-       "at": 240.7,
-       "minutes": 1.6,
-       "load": 2,
-       "cue": "3회",
-       "perSide": false,
-       "breakAfter": false,
-       "rescheduledAt": "2026-12-09T10:05:19.000Z"
-      }
-     ]
-    }
-   ],
-   "load": {
-    "모빌리티": 5.0,
-    "유산소": 5.0,
-    "무브먼트 패턴 드릴": 25.5,
-    "하체 파워": 14.0,
-    "고관절 · 발목 보강": 0.5,
-    "하체 뒤(힌지)": 10.0,
-    "전완 · 팔꿈치": 3.0,
-    "어깨 · 견갑(암케어)": 1.0,
-    "하체 앞(무릎)": 10.0,
-    "상체 당기기": 6.0,
-    "상체 밀기 · 어깨": 4.0,
-    "코어": 1.0
-   },
-   "label": "실내"
-  },
-  {
-   "week": 3,
-   "end": 0,
-   "stations": [],
-   "load": {
-    "무브먼트 패턴 드릴": 1.0
-   },
-   "deferred": true
-  },
-  {
-   "week": 4,
-   "end": 122.3,
-   "stations": [
-    {
-     "station": "넓은 바닥(이동)",
-     "start": 15.0,
-     "end": 63.5,
-     "items": [
-      {
-       "exerciseId": "6d466ef3-e4c6-4004-aace-842079e6de43",
-       "no": "4-01",
-       "title": "P4 막대 스플릿 스탠스 분리 회전",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "막대"
-       ],
-       "at": 15.0,
-       "minutes": 1.6,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "87d89010-79e0-5317-bde1-905fde59df60",
-       "no": "4-02",
-       "title": "Hip Fire (upper half stays closed)",
-       "equipment": [
-        "막대"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 16.6,
-       "minutes": 1.9,
-       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 정면 · 허리띠와 막대 수평",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "53fa4f5a-1a71-5b9f-8e11-4eefe2d8f77d",
-       "no": "4-03",
-       "title": "PVC ROTATION (No Flip)",
-       "equipment": [
-        "막대"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 18.5,
-       "minutes": 1.9,
-       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 뒤 45도 · 막대 전체와 양발",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "db821f81-a5a6-5f56-a1d4-9202ac371cec",
-       "no": "4-04",
-       "title": "PVC ROTATION (Add Flip)",
-       "equipment": [
-        "막대"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 20.4,
-       "minutes": 1.9,
-       "cue": "실내 무투구 · 피브이씨 막대 · 상하체 분리 · 옆 전신 · 착지와 막대 높이",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "81ffee06-67d7-57a0-a6d7-fdf543a4ea6b",
-       "no": "4-05",
-       "title": "PVC \"Tunnel\"",
-       "equipment": [
-        "막대"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 22.3,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 피브이씨 막대 · 브레이크 · 뒤 45도 · 머리와 앞발",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "2eeb87d1-cf52-5d5a-b835-09c1c65793df",
-       "no": "4-06",
-       "title": "PVC PITCH W/ CHOP",
-       "equipment": [
-        "막대"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 24.5,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 피브이씨 막대 · 몸통 회전 · 옆 45도 · 막대 끝과 뒷발",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "5f60c966-ef53-4bb1-9c58-f05b87fe1695",
-       "no": "4-07",
-       "title": "다이내믹 고관절 신전 + 워터백",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "워터백"
-       ],
-       "at": 27.7,
-       "minutes": 1.5,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "311f4d22-b778-56bf-93eb-b295eb735f23",
-       "no": "4-08",
-       "title": "워터백 한 발 네 방향 버티기",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 29.2,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 균형·안정 · 정면 · 네 방향과 지지발",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "6710d9f8-29ed-52af-a187-b99fe07bca57",
-       "no": "4-09",
-       "title": "워터백 한 발 머리 위 글러브쪽 반대 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 31.4,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 상하체 분리 · 정면 45도 · 백과 골반의 상대 방향",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "0b273756-9760-552b-a294-0c81c2f337a1",
-       "no": "4-10",
-       "title": "워터백 한 발 머리 위 옆 기울기",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 33.6,
-       "minutes": 2.2,
-       "cue": "실내 무투구 · 워터백 · 균형·안정 · 정면 · 옆 기울기와 지지발",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "59ad4781-6e56-52b8-b54c-cfea2dcf0e87",
-       "no": "4-11",
-       "title": "워터백 한 발 힙힌지에서 머리 위 버티기",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 35.8,
-       "minutes": 2.3,
-       "cue": "실내 무투구 · 워터백 · 드롭 · 옆 전신 · 힙힌지와 오버헤드",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "d0a0fd51-1f05-5aed-8559-b3fcb8f2269e",
-       "no": "4-12",
-       "title": "벽 지지 워터백 앞발 브레이크 회전",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 38.1,
-       "minutes": 2.5,
-       "cue": "실내 무투구 · 워터백 · 브레이크 · 옆 45도 · 발 두 곳과 벽",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "8ae8e495-3978-570f-802f-98ca9c350bb0",
-       "no": "4-13",
-       "title": "워터백 신호 반응 교차 찹",
-       "equipment": [
-        "워터백"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 40.6,
-       "minutes": 2.5,
-       "cue": "실내 무투구 · 워터백 · 몸통 회전 · 옆 45도 · 파트너 신호 뒤 찹",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "40173b84-bbc3-43ee-9599-77893c00cc04",
-       "no": "4-14",
-       "title": "워터볼 오버헤드 레그 리프트",
-       "equipment": [
-        "워터볼"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 44.1,
-       "minutes": 2,
-       "cue": "밸런스 패드 · 지지발과 공이 보이게 정면/옆 · 한 발 균형",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "94dac3ea-d717-4e70-83d4-bc6ef865db41",
-       "no": "4-15",
-       "title": "OH Drop In",
-       "equipment": [
-        "워터볼"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 46.1,
-       "minutes": 2,
-       "cue": "뒷발 패드 · 오버헤드와 무릎 들기 → 공을 낮추며 착지 · 옆에서 발과 골반",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "001d1b01-873d-4cc3-8d5b-525685c3412e",
-       "no": "4-16",
-       "title": "워터볼 앞발 착지 오버헤드",
-       "equipment": [
-        "워터볼"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 48.1,
-       "minutes": 2,
-       "cue": "앞발이 패드에 닿는 순간과 공이 올라가는 타이밍 · 옆/정면",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "019f2867-7701-4a54-9270-0f9cd49dd7f4",
-       "no": "4-17",
-       "title": "밴드 보조 레터럴 드라이브 + 워터볼",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드",
-        "워터볼"
-       ],
-       "at": 51.1,
-       "minutes": 2.2,
-       "load": 0.5,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "기초"
-      },
-      {
-       "exerciseId": "2aedcb97-6a60-537d-891a-26682cc84ebf",
-       "no": "4-18",
-       "title": "45도 워터볼 퀵픽",
-       "equipment": [
-        "워터볼"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 54.3,
-       "minutes": 2,
-       "cue": "실내 무투구 · 워터볼 · 드리프트 · 옆 45도 · 발 순서와 공",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "9cb9e117-cee5-4673-a717-e7fc3ba12e4f",
-       "no": "4-19",
-       "title": "워터볼 투구 모션 연결",
-       "equipment": [
-        "워터볼"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 56.3,
-       "minutes": 2,
-       "cue": "뒷발 패드 · 두 손으로 끝까지 잡기 · 레그 리프트부터 마무리까지 전신",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "통합",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "a6827145-44c3-4e39-88c2-93bc4a834709",
-       "no": "4-20",
-       "title": "밴드 저항 레터럴 푸시 투 베이스",
-       "station": "넓은 바닥(이동)",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "밴드"
-       ],
-       "at": 59.3,
-       "minutes": 1.4,
-       "load": 1,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "226f718a-a0e0-462c-ba5f-2a999a7fa045",
-       "no": "4-21",
-       "title": "글러브손 밴드 앞발 블로킹",
-       "equipment": [
-        "밴드"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 60.7,
-       "minutes": 1.4,
-       "cue": "밴드 고정 확인 · 글러브 손과 앞발이 같이 보이게 · 던지는 팔은 몸 가까이",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "기초",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "32b69bb3-f226-4cfc-ba55-0d8bfb5e2fb1",
-       "no": "4-22",
-       "title": "몸통 밴드 앞발 블로킹 섀도피칭",
-       "equipment": [
-        "밴드"
-       ],
-       "station": "넓은 바닥(이동)",
-       "at": 62.1,
-       "minutes": 1.4,
-       "cue": "몸통 밴드 · 공 없이 · 앞발 지지부터 팔이 따라오는 구간까지",
-       "kind": "drill",
-       "bucket": "무브먼트 패턴 드릴",
-       "group": "연결",
-       "load": 0.5,
-       "perSide": false,
-       "breakAfter": false
-      }
-     ]
-    },
-    {
-     "station": "매트",
-     "start": 66.5,
-     "end": 84.5,
-     "items": [
-      {
-       "exerciseId": "031c6625-2acb-49af-997e-01db69f2ad2c",
-       "no": "4-23",
-       "title": "어덕터 록백",
-       "station": "매트",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 66.5,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "2~3회 · 끝 자세 2초 · 한쪽",
-       "perSide": true,
-       "breakAfter": true
-      },
-      {
-       "exerciseId": "1fd98de8-ddde-4b93-b408-411a61704743",
-       "no": "4-24",
-       "title": "리스트 익스텐서 스트레치",
-       "station": "매트",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 73.1,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "10초 버티기 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "adca4350-7368-4d1f-97a5-26caae35c749",
-       "no": "4-25",
-       "title": "인치웜",
-       "station": "매트",
-       "bucket": "모빌리티",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 74.7,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "2~3회 · 끝 자세 2초",
-       "perSide": false,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "410ac32b-75b5-4a03-99c5-6570dfc04e32",
-       "no": "4-26",
-       "title": "스케이터 스쿼트",
-       "station": "매트",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 76.3,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "4fddc686-0c88-47fe-9070-71e9a1e9ef4b",
-       "no": "4-27",
-       "title": "싱글렉 카프 레이즈",
-       "station": "매트",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 77.9,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "e42b29c8-b783-48fb-a789-837a6565f2b5",
-       "no": "4-28",
-       "title": "코사크 스쿼트",
-       "station": "매트",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 79.6,
-       "minutes": 1.6,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "e4329d32-7532-4708-914b-6e2182fe8107",
-       "no": "4-29",
-       "title": "싱글렉 보수볼 RDL",
-       "station": "매트",
-       "bucket": "하체 뒤(힌지)",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 81.2,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "327dfeb1-613e-469d-912c-a1107f6ead06",
-       "no": "4-30",
-       "title": "엘보 익스텐션 아이소메트릭 프레스",
-       "station": "매트",
-       "bucket": "전완 · 팔꿈치",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 82.9,
-       "minutes": 1.6,
-       "load": 0.2,
-       "cue": "10초 버티기 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      }
-     ]
-    },
-    {
-     "station": "공 · 워터백(벽 앞)",
-     "start": 87.5,
-     "end": 89.6,
-     "items": [
-      {
-       "exerciseId": "7364a9ac-15a6-47b2-aa0c-52854bf82e2e",
-       "no": "4-31",
-       "title": "싱글렉 힙 회전 + 워터볼 프레스",
-       "station": "공 · 워터백(벽 앞)",
-       "bucket": "고관절 · 발목 보강",
-       "equipment": [
-        "워터볼"
-       ],
-       "at": 87.5,
-       "minutes": 2.1,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      }
-     ]
-    },
-    {
-     "station": "덤벨 · 케틀벨",
-     "start": 92.6,
-     "end": 94.3,
-     "items": [
-      {
-       "exerciseId": "dd47cc19-c1a4-4202-bdee-b03d10b69b39",
-       "no": "4-32",
-       "title": "덤벨 레터럴 런지",
-       "station": "덤벨 · 케틀벨",
-       "bucket": "하체 앞(무릎)",
-       "equipment": [
-        "덤벨"
-       ],
-       "at": 92.6,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false,
-       "oldVideo": "library/901a56f4-f651-4310-a382-550a849e4fb1.mov"
-      }
-     ]
-    },
-    {
-     "station": "잔디 · 밴드 기둥",
-     "start": 97.3,
-     "end": 105.3,
-     "items": [
-      {
-       "exerciseId": "2738872b-df7a-4092-85d7-a241338b054b",
-       "no": "4-33",
-       "title": "스플릿 스탠스 워터볼 찹",
-       "station": "잔디 · 밴드 기둥",
-       "bucket": "코어",
-       "equipment": [
-        "워터볼"
-       ],
-       "at": 97.3,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "4f0c9140-6247-4856-a8c6-9d3ccec7ef04",
-       "no": "4-34",
-       "title": "하프닐링 워터볼 찹",
-       "station": "잔디 · 밴드 기둥",
-       "bucket": "코어",
-       "equipment": [
-        "워터볼"
-       ],
-       "at": 99.0,
-       "minutes": 1.7,
-       "load": 1,
-       "cue": "3회 · 한쪽",
-       "perSide": true,
-       "breakAfter": false
-      },
-      {
-       "exerciseId": "10ec81d8-0a64-4c41-b446-7a328d188d46",
-       "no": "4-35",
-       "title": "P3 레그 리프트 드리프트 → 힌지 → 내회전",
-       "station": "잔디 · 밴드 기둥",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 101.7,
-       "minutes": 2,
-       "load": 1,
-       "cue": "3회 · 천천히",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
-      },
-      {
-       "exerciseId": "4c16ddb7-0574-4e30-9af4-d27c774af36d",
-       "no": "4-36",
-       "title": "P2 힌지 홉",
-       "station": "잔디 · 밴드 기둥",
-       "bucket": "무브먼트 패턴 드릴",
-       "equipment": [
-        "맨몸"
-       ],
-       "at": 103.7,
-       "minutes": 1.6,
-       "load": 2,
-       "cue": "2~3회",
-       "perSide": false,
-       "breakAfter": false,
-       "kind": "drill",
-       "group": "연결"
       }
      ]
     },
     {
      "station": "메디신볼 벽",
-     "start": 108.3,
-     "end": 122.3,
+     "start": 203.9,
+     "end": 217.9,
      "items": [
       {
        "exerciseId": "50ca932a-93cb-407a-bf94-49a0c8d00cfe",
-       "no": "4-37",
-       "title": "P1 스트레치 스로우 (작은 공)",
-       "station": "메디신볼 벽",
+       "title": "스트레치 스로우 (작은 공)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 108.3,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "기초"
+       "group": "기초",
+       "no": "5-73",
+       "station": "메디신볼 벽",
+       "at": 203.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "e611b6aa-ed27-4604-a996-47b40c52b24a",
-       "no": "4-38",
-       "title": "P4 스플릿 스탠스 스로우 (작은 공)",
-       "station": "메디신볼 벽",
+       "title": "스플릿 스탠스 스로우 (작은 공)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 110.3,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "기초"
+       "group": "기초",
+       "no": "5-74",
+       "station": "메디신볼 벽",
+       "at": 205.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "c0bcd6e6-23fa-4396-995c-91e400918782",
-       "no": "4-39",
-       "title": "P5 회전 앞다리 슬램 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "회전 앞다리 슬램 (큰 공)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 112.3,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "기초"
+       "group": "기초",
+       "no": "5-75",
+       "station": "메디신볼 벽",
+       "at": 207.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "aee35d44-3887-40e7-8807-2ef944e4be26",
-       "no": "4-40",
        "title": "오버헤드 메디신볼 스로우",
-       "station": "메디신볼 벽",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 114.3,
        "minutes": 2,
        "load": 0.5,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
        "group": "기초",
-       "oldVideo": "library/f4603bfc-d168-4bf2-9e23-53adcecb9fdd.mov"
+       "oldVideo": "library/f4603bfc-d168-4bf2-9e23-53adcecb9fdd.mov",
+       "no": "5-76",
+       "station": "메디신볼 벽",
+       "at": 209.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "e759318e-e89c-426b-a3d9-b41ea412be90",
-       "no": "4-41",
-       "title": "P1 스위치 풋 드롭 힌지 스로우 (작은 공)",
-       "station": "메디신볼 벽",
+       "title": "스위치 풋 드롭 힌지 스로우 (작은 메디신볼)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 116.3,
        "minutes": 2,
        "load": 1,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "연결"
+       "group": "연결",
+       "no": "5-77",
+       "station": "메디신볼 벽",
+       "at": 211.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "7d115fa4-020e-4d84-ae09-11bad3d0d123",
-       "no": "4-42",
-       "title": "P1 스위치 풋 드롭 힌지 스로우 (큰 공)",
-       "station": "메디신볼 벽",
+       "title": "스위치 풋 드롭 힌지 스로우 (큰 메디신볼)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 118.3,
        "minutes": 2,
        "load": 1,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "연결"
+       "group": "연결",
+       "no": "5-78",
+       "station": "메디신볼 벽",
+       "at": 213.9,
+       "breakAfter": false
       },
       {
        "exerciseId": "e0ad14f2-4545-4d17-9c44-6211951aced9",
-       "no": "4-43",
-       "title": "P2 힌지 홉 스로우 (작은 공)",
-       "station": "메디신볼 벽",
+       "title": "힌지 홉 스로우 (작은 메디신볼)",
        "bucket": "메디신볼 드릴",
        "equipment": [
         "메디신볼"
        ],
-       "at": 120.3,
        "minutes": 2,
        "load": 2,
        "cue": "3회",
        "perSide": false,
-       "breakAfter": false,
        "kind": "drill",
-       "group": "연결"
+       "group": "연결",
+       "no": "5-79",
+       "station": "메디신볼 벽",
+       "at": 215.9,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "투구 그물",
+     "start": 220.9,
+     "end": 223.1,
+     "items": [
+      {
+       "exerciseId": "54acde57-f93a-4012-a632-46221b7f23b8",
+       "title": "스텝백 스로우 드릴",
+       "bucket": "스로잉 드릴",
+       "equipment": [
+        "야구공"
+       ],
+       "minutes": 2.2,
+       "load": 1.5,
+       "cue": "2~3구",
+       "perSide": false,
+       "kind": "drill",
+       "group": "통합",
+       "oldVideo": "library/95d8dd7e-6969-4d30-a207-afc89322912f.mov",
+       "no": "5-80",
+       "station": "투구 그물",
+       "at": 220.9,
+       "breakAfter": false
+      }
+     ]
+    },
+    {
+     "station": "잔디 · 밴드 기둥",
+     "start": 226.1,
+     "end": 239.1,
+     "items": [
+      {
+       "exerciseId": "2738872b-df7a-4092-85d7-a241338b054b",
+       "title": "스플릿 스탠스 워터볼 찹",
+       "bucket": "코어",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 1.7,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-81",
+       "station": "잔디 · 밴드 기둥",
+       "at": 226.1,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "4f0c9140-6247-4856-a8c6-9d3ccec7ef04",
+       "title": "하프닐링 워터볼 찹",
+       "bucket": "코어",
+       "equipment": [
+        "워터볼"
+       ],
+       "minutes": 1.7,
+       "load": 1,
+       "cue": "3회 · 한쪽",
+       "perSide": true,
+       "no": "5-82",
+       "station": "잔디 · 밴드 기둥",
+       "at": 227.8,
+       "breakAfter": false
+      },
+      {
+       "exerciseId": "10ec81d8-0a64-4c41-b446-7a328d188d46",
+       "title": "레그 리프트 드리프트 → 힌지 → 내회전",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 2,
+       "load": 1,
+       "cue": "3회 · 천천히",
+       "perSide": false,
+       "kind": "drill",
+       "group": "연결",
+       "no": "5-83",
+       "station": "잔디 · 밴드 기둥",
+       "at": 230.5,
+       "breakAfter": true
+      },
+      {
+       "exerciseId": "4c16ddb7-0574-4e30-9af4-d27c774af36d",
+       "title": "힌지 홉",
+       "bucket": "무브먼트 패턴 드릴",
+       "equipment": [
+        "맨몸"
+       ],
+       "minutes": 1.6,
+       "load": 2,
+       "cue": "2~3회",
+       "perSide": false,
+       "kind": "drill",
+       "group": "연결",
+       "no": "5-84",
+       "station": "잔디 · 밴드 기둥",
+       "at": 237.5,
+       "breakAfter": false
       }
      ]
     }
    ],
    "load": {
-    "무브먼트 패턴 드릴": 14.5,
-    "모빌리티": 0.6,
-    "하체 앞(무릎)": 4.0,
-    "하체 뒤(힌지)": 1.0,
-    "전완 · 팔꿈치": 0.2,
-    "고관절 · 발목 보강": 1.0,
-    "코어": 2.0,
-    "메디신볼 드릴": 6.0
+    "무브먼트 패턴 드릴": 18.5,
+    "모빌리티": 2.7,
+    "유산소": 3.5,
+    "하체 앞(무릎)": 10,
+    "하체 뒤(힌지)": 3,
+    "전완 · 팔꿈치": 2.7,
+    "하체 파워": 8,
+    "고관절 · 발목 보강": 1,
+    "어깨 · 견갑(암케어)": 1,
+    "상체 당기기": 6,
+    "상체 밀기 · 어깨": 2,
+    "코어": 3,
+    "메디신볼 드릴": 6,
+    "스로잉 드릴": 1.5
    },
    "label": "촬영 완료"
   }

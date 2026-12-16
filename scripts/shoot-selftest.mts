@@ -234,41 +234,40 @@ check(
 );
 
 /*
- * version 13(2026-11-22 김민): 11/22 촬영 뒤 다시 짰다 — "1주차, 2주차가 아니라 야외 · 실내 둘로. 비슷한 장비 · 위치 · 동작끼리 묶고,
- * 밴드 · 워터볼 · 워터백은 실내, 공 · 메디신볼을 던지는 것만 야외". 찍은 것은 '촬영 완료'(다시 찍기는 거기서), 미룬 것은 미룬 영상 그대로.
+ * version 14(2026-12-16 김민, scripts/shoot-plan-v14.mts): 촬영 일정을 새로 — "실내 메디신볼 · 공 던지기 / 실내 웨이트 + 실내에서 되는 것 /
+ * 나머지 야외(뛰며 넓은 곳)". 그 안은 "같은 장비 · 한 구도로 최대한 많이 — 어떤 기능인지는 상관없다". 우리 영상이 없는 것을 모두(12월 새 운동까지),
+ * 찍은 것은 '촬영 완료', 미뤘던 것은 다시 일정에. '나중에 촬영' 분류는 운동 · 드릴 모두 넣지 않는다("나중에 촬영은 넣지마").
  */
-console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 야외 · 실내 · 미룬 영상 · 촬영 완료(version 13)');
+console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 실내 · 던지기 · 실내 · 웨이트 · 야외 · 미룬 영상 · 촬영 완료(version 14)');
 {
-  const [out, ind, def, done] = plan.weeks;
-  check('주 넷 — 1 야외 · 2 실내 · 3 미룬 영상 · 4 촬영 완료',
-    plan.weeks.length === 4 &&
-      out.week === 1 && out.outdoor === true && weekLabel(out) === '야외' &&
-      ind.week === 2 && !ind.outdoor && weekLabel(ind) === '실내' &&
-      def.week === 3 && def.deferred === true && weekLabel(def) === '미룬 영상' &&
-      done.week === 4 && weekLabel(done) === '촬영 완료',
+  const [thr, wt, out, def, done] = plan.weeks;
+  check('주 다섯 — 1 실내 · 던지기 · 2 실내 · 웨이트 · 3 야외 · 4 미룬 영상 · 5 촬영 완료',
+    plan.version === 14 && plan.weeks.length === 5 &&
+      thr.week === 1 && !thr.outdoor && weekLabel(thr) === '실내 · 던지기' &&
+      wt.week === 2 && !wt.outdoor && weekLabel(wt) === '실내 · 웨이트' &&
+      out.week === 3 && out.outdoor === true && weekLabel(out) === '야외' &&
+      def.week === 4 && def.deferred === true && weekLabel(def) === '미룬 영상' &&
+      done.week === 5 && weekLabel(done) === '촬영 완료',
     plan.weeks.map((w) => `${w.week} ${weekLabel(w)}`).join(' · '));
   const n = (w: PlanWeek) => weekItems(w).length;
-  /* 미룬 4-02 리드암 외전 + 워터볼은 2026-11-22 김민 "아예 삭제"(라이브러리에서도 숨김) — 26 */
-  /* 2026-11-23 유산소 다섯을 실내에 더함(넓은 바닥 몸풀기 뒤 셋 · 공 · 워터백 둘) — 88, 같은 날 바벨 런지(랙 · 바벨) — 89 */
-  /* 2026-12-09 김민 — 미룬 영상 정리: 레그 리프트 모멘텀 슬라이드 지움, 미룬 것을 다시 일정에(야외 큰 공 넷 · 실내 열다섯),
-     쓸모 적거나 찍은 것과 겹치는 열여섯 지움(실내 아홉 · 미룬 여섯 · 계획 밖 하나) — 81 · 95 · 0 */
-  /* 2026-12-10 김민 — 실내 2-13 스플릿 스탠스 발목 아이소메트릭 프레스 지움(인스타그램 오버커밍 아이소메트릭으로 바꿈) — 94 */
-  check('미룬 영상 정리 뒤 — 야외 81 · 실내 94 · 미룬 0 · 촬영 완료 43',
-    n(out) === 81 && n(ind) === 94 && n(def) === 0 && n(done) === 43 &&
-      !weekItems(def).some((it) => it.exerciseId === '21b42b35-4574-40b2-88b9-4fecb47512bd'),
+  check('던지기 52 · 웨이트 122 · 야외 3 · 미룬 0 · 촬영 완료 84',
+    n(thr) === 52 && n(wt) === 122 && n(out) === 3 && n(def) === 0 && n(done) === 84,
     plan.weeks.map(n).join(' · '));
   const all = plan.weeks.flatMap(weekItems).map((i) => i.exerciseId);
-  check('네 주를 통틀어 운동마다 한 번씩만', new Set(all).size === all.length && all.length === 218, `${all.length}개`);
-  const THROW = ['야구공', '플라이오볼', '메디신볼'];
-  const throws = (it: PlanItem) => it.equipment.some((e) => THROW.includes(e));
-  check('야외는 공 · 메디신볼을 던지는 것만', weekItems(out).every(throws),
-    weekItems(out).filter((it) => !throws(it)).map((it) => it.title).join(', '));
-  check('실내에는 던지는 것이 없다(밴드 · 워터볼 · 워터백 · 막대는 실내)',
-    !weekItems(ind).some(throws) &&
-      weekItems(ind).some((it) => it.equipment.includes('밴드')) &&
-      weekItems(ind).some((it) => it.equipment.includes('워터백')) &&
-      weekItems(ind).some((it) => it.equipment.includes('워터볼')),
-    weekItems(ind).filter(throws).map((it) => it.title).join(', '));
+  check('다섯 주를 통틀어 운동마다 한 번씩만', new Set(all).size === all.length && all.length === 261, `${all.length}개`);
+  const BALL = ['야구공', '플라이오볼', '메디신볼'];
+  const ball = (it: PlanItem) => it.equipment.some((e) => BALL.includes(e));
+  check('던지기는 모두 공(메디신볼 · 플라이오볼 · 야구공)', weekItems(thr).every(ball),
+    weekItems(thr).filter((it) => !ball(it)).map((it) => it.title).join(', '));
+  const thrown = (it: PlanItem) =>
+    it.equipment.includes('야구공') || it.equipment.includes('플라이오볼') ||
+    (it.equipment.includes('메디신볼') && /스로우|슬램|토스|패스|샷풋|숏풋|던지기/.test(it.title));
+  check('웨이트에는 던지는 것이 없다(메디신볼은 안 던지는 것만) · 밴드 · 짐볼 · 머신은 웨이트',
+    !weekItems(wt).some(thrown) &&
+      ['밴드', '짐볼', '머신'].every((e) => weekItems(wt).some((it) => it.equipment.includes(e))),
+    weekItems(wt).filter(thrown).map((it) => it.title).join(', '));
+  check('야외는 맨몸으로 뛰어 나가는 것만',
+    weekItems(out).every((it) => it.equipment.every((e) => e === '맨몸') && /바운드|스프린트|셔플|스킵/.test(it.title)));
   const nosOk = plan.weeks.every((w) =>
     weekItems(w).every((it, i) => it.no === `${w.week}-${String(i + 1).padStart(2, '0')}`));
   check('번호는 주-순번(1-01 …) 빈자리 없이 차례대로', nosOk);
@@ -280,19 +279,19 @@ console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 야외 · 실내 
     const sts = w.stations.map((s) => s.station);
     return new Set(sts).size === sts.length;
   }));
-  check('야외 자리 차례 — 메디신볼 벽 → 투구 그물(팔은 몸이 다 풀린 뒤)',
-    out.stations.map((s) => s.station).join() === '메디신볼 벽,투구 그물');
-  check('실내 자리 차례 — 넓은 바닥(몸풀기 · 막대 · 바이퍼) → 매트 → 공 · 워터백 → 밴드 → 덤벨 → 박스 → 철봉 → 랙 → 케이블 → 머신',
-    ind.stations.map((s) => s.station).join() ===
-      '넓은 바닥(이동),매트,공 · 워터백(벽 앞),밴드(고정 기둥),덤벨 · 케틀벨,박스,철봉 · TRX,랙 · 바벨 · 원판,케이블,머신');
+  check('던지기 자리 차례 — 메디신볼 벽 → 투구 그물(팔은 몸이 다 풀린 뒤)',
+    thr.stations.map((s) => s.station).join() === '메디신볼 벽,투구 그물');
+  check('웨이트 자리 차례 — 넓은 바닥 → 매트 → 공 · 워터백 → 밴드 → 덤벨 → 벤치 → 박스 → 철봉 → 랙 → 케이블 → 머신',
+    wt.stations.map((s) => s.station).join() ===
+      '넓은 바닥(이동),매트,공 · 워터백(벽 앞),밴드(고정 기둥),덤벨 · 케틀벨,벤치,박스,철봉 · TRX,랙 · 바벨 · 원판,케이블,머신');
   /* 한 자리 안에서 같은 장비(조합)는 한 번에 이어서 — 장비를 두 번 꺼내지 않게 */
   const eqKey = (it: PlanItem) => [...it.equipment].sort().join('+');
-  const grouped = [out, ind].every((w) => w.stations.every((s) => {
+  const grouped = [thr, wt, out].every((w) => w.stations.every((s) => {
     const ks = s.items.map(eqKey);
     return ks.every((k, i) => i === 0 || k === ks[i - 1] || !ks.slice(0, i - 1).includes(k));
   }));
-  check('야외 · 실내 — 한 자리 안에서 같은 장비는 이어서', grouped);
-  const famOk = [out, ind].every((w) => {
+  check('한 자리 안에서 같은 장비는 이어서', grouped);
+  const famOk = [thr, wt].every((w) => {
     const its = weekItems(w).filter((i) => i.kind === 'drill');
     const seen = new Map<string, number>();
     return its.every((it, i) => {
@@ -303,16 +302,24 @@ console.log('\n■ 고정 계획(lib/shoot/plan-data.json) — 야외 · 실내 
     });
   });
   check('같은 동작 묶음(작은 공 · 큰 공 …)은 이어서 찍는다', famOk);
-  check('실내 맨 앞은 몸풀기(이름만 있는 워밍업 아홉)',
-    weekItems(ind).slice(0, 9).every((it) => it.bucket === '모빌리티' && it.equipment.join() === '맨몸'));
+  check('웨이트 맨 앞은 몸풀기(맨몸 · 서서)',
+    weekItems(wt).slice(0, 6).every((it) => it.bucket === '모빌리티' && it.equipment.join() === '맨몸'));
   check('미룬 영상 · 촬영 완료는 야외 아님', !def.outdoor && !done.outdoor);
   const wallThrow = itemOf('45452ae0-a2f5-4bc6-a5c7-d01761fc5f56');
-  check('플라이오볼 벽 던지기 — 야외 메디신볼 벽 끝(벽 자리 그대로)',
-    wallThrow?.week === 1 && wallThrow.item.station === '메디신볼 벽' &&
-      out.stations[0].items.at(-1)?.exerciseId === wallThrow.item.exerciseId);
-  /* 연결 드릴은 계획에 직접 든다 — 연결 자리(linked-drills.json)로 따로 붙는 주(예전 5주차)가 생기지 않는다 */
-  check('연결 드릴을 품은 계획 — 따로 붙는 주 없음', SHOOT_PLAN.weeks.length === 4 &&
+  check('플라이오볼 벽 던지기 — 던지기 메디신볼 벽(벽 자리 그대로)',
+    wallThrow?.week === 1 && wallThrow.item.station === '메디신볼 벽');
+  const re = plan.weeks.flatMap(weekItems).filter((it) => it.rescheduledAt);
+  check('미뤘던 열여덟은 새 일정에 다시(rescheduledAt) — 세 목록 안',
+    re.length === 18 && re.every((it) => [1, 2, 3].includes(itemOf(it.exerciseId)!.week)), `${re.length}`);
+  /* version 14 는 연결 드릴도 직접 고른다('나중에 촬영'이면 뺌) — 연결 자리(linked-drills.json)로 다시 붙거나 따로 붙는 주(예전 5주차)가 생기지 않는다 */
+  check('연결 드릴을 품은 계획 — 따로 붙는 주 없음', SHOOT_PLAN.weeks.length === 5 &&
     SHOOT_PLAN.weeks.every((w) => weekItems(w).length === weekItems(plan.weeks.find((x) => x.week === w.week)!).length));
+  /* 두 실내 목록은 서로 남은 것을 넘기지 않는다 — 던지기에서 못 찍은 공이 웨이트 끝에 붙지 않게 */
+  const firstThrow = new Map<string, ShootCheckView>([[weekItems(thr)[0].exerciseId, {
+    exerciseId: weekItems(thr)[0].exerciseId, status: 'done', at: '2026-12-17T01:00:00.000Z', by: null, note: null,
+  }]]);
+  check('이름 붙은 목록끼리는 남은 것을 넘기지 않는다', carriedOver(plan, 2, firstThrow).length === 0 &&
+    carriedOver(plan, 5, firstThrow).length === 0);
   /* 번호판 번호가 영상 파일 이름을 대신한다 — 한 주에 같은 번호가 둘이면 다른 카메라로 찍은 영상을 맞출 수 없고 ?at= · #번호가 엉뚱한 운동을 연다
      (2026-11-21 연결 드릴 4-13~4-24 가 트레이닝 번호와 겹쳤다) — 연결 드릴을 합친 실제 주로 본다 */
   const dupNos = SHOOT_PLAN.weeks.flatMap((w) => {
@@ -646,7 +653,11 @@ console.log('\n■ 진행(지금 · 다음 · 미룬 것)');
     transitionAfter(w, brk, items[items.indexOf(brk) + 1]).rest === true
   );
   /* 넘어오기는 같은 쪽(실내 · 야외) 다음 주로 — 고정 계획은 주마다 쪽이 달라, 1주차와 같은 쪽 빈 2주차를 붙인 시험 계획으로 본다 */
-  const carryPlan: ShootPlan = { ...plan, weeks: [w, { ...w, week: 2, stations: [] }, ...plan.weeks.filter((x) => x.deferred)] };
+  /* 이름 없는 'N주차' 주끼리만 넘어온다(이름 붙은 목록은 제 목록에 둔다 — version 14) */
+  const carryPlan: ShootPlan = {
+    ...plan,
+    weeks: [{ ...w, label: undefined }, { ...w, label: undefined, week: 2, stations: [] }, ...plan.weeks.filter((x) => x.deferred)],
+  };
   const carried = carriedOver(
     carryPlan,
     2,
@@ -734,7 +745,7 @@ console.log('\n■ 진행(지금 · 다음 · 미룬 것)');
   );
 }
 
-/* 지도 · 다시 찍기 주소는 아무 주로 본다 — 11/22 날짜를 정한 회는 끝나 실내 목록으로(version 13) */
+/* 지도 · 다시 찍기 주소는 아무 주로 본다 — 실내 · 웨이트 목록으로(version 14) */
 const scheduled = plan.weeks.find((week) => week.week === 2)!;
 const guidePlan = weekItems(scheduled);
 const firstGuideItem = guidePlan[0];
