@@ -1,5 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
+import { wholeReply } from '@/lib/coach/reply-end';
 import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
 import { internalLeak } from '@/lib/coach/prompt-leak';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
@@ -114,6 +115,9 @@ export const MAX_TOOL_ROUNDS = 3;
 const TURN_BUDGET_MS = 30_000;
 
 /** 도구 실행기 — 읽기는 글로 돌려주고, 바꾸기는 카드를 모으고 결과 글을 돌려준다(lib/coach/tools.ts) */
+/** 한 답의 글자 한도 */
+const REPLY_MAX = 600;
+
 export type Toolbox = {
   run(name: string, input: unknown): Promise<{ text: string; error?: boolean }>;
   /** 지금까지 모인 카드(이번 마디) — 카드 말을 맞춰 보는 데 쓴다. 없으면 바꾸기 도구가 성공한 수로 어림 */
@@ -364,7 +368,13 @@ export async function chatTurn(
         console.error('[coach-ai] empty reply:', r.stop_reason);
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };
       }
-      return { ok: true, reply: reply.slice(0, 600), model, usage, ms: Date.now() - t0, rounds: round, ...spent };
+      /* 길이에 걸려 끊긴 답은 온전한 문장까지만 — 하나도 없으면 답하지 못한 것으로(UI-001) */
+      const whole = wholeReply(reply, REPLY_MAX, r.stop_reason === 'max_tokens');
+      if (!whole) {
+        console.error(`[coach-ai] reply cut with no whole sentence corr=${corr}`);
+        return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };
+      }
+      return { ok: true, reply: whole, model, usage, ms: Date.now() - t0, rounds: round, ...spent };
     }
   } catch (e) {
     if (e instanceof ConsentGone) return { ok: false, why: 'consent', model, usage, ms: Date.now() - t0, ...spent };

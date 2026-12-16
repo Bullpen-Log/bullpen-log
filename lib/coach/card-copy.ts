@@ -143,6 +143,8 @@ export type CardCopy = {
     unknownLevel: string;
     /** 장비 이름(저장 값은 한국어) — 한국어는 그대로라 빈 표 */
     equipment: Readonly<Record<string, string>>;
+    /** 근력 프로그램 이름(저장 값은 한국어 이름) — 모르는 이름은 그대로 */
+    programName: Readonly<Record<string, string>>;
     throwPlan: Record<ThrowPlan, string>;
     logType: Record<ActLogType, string>;
     trigger: Record<GoalTrigger, string>;
@@ -294,6 +296,7 @@ const KO: CardCopy = {
     level: { 입문: '입문', 초급: '초급', 중급: '중급', 상급: '상급' },
     unknownLevel: '모름',
     equipment: { '맨몸': '맨몸', '밴드': '밴드', 'TRX': 'TRX', '철봉': '철봉', '덤벨': '덤벨', '바벨': '바벨', '원판': '원판', '케틀벨': '케틀벨', '메디신볼': '메디신볼', '플라이오볼': '플라이오볼', '짐볼': '짐볼', '워터볼': '워터볼', '워터백': '워터백', '케이블': '케이블', '머신': '머신', '벤치': '벤치', '박스': '박스', '스텝박스': '스텝박스', '보수볼': '보수볼', '트랩바': '트랩바', '랜드마인 거치대': '랜드마인 거치대', '슬라이더': '슬라이더' },
+    programName: { '스트렝스 파운데이션': '스트렝스 파운데이션', '스트렝스 빌드업': '스트렝스 빌드업', '스트렝스 웨이브': '스트렝스 웨이브', '파워 스퍼트': '파워 스퍼트', '파워 블라스트': '파워 블라스트' },
     throwPlan: { '오늘 등판': '오늘 등판', '오늘 불펜': '오늘 불펜', '내일 등판': '내일 등판', '2~3일 뒤': '2~3일 뒤', '4일 이상 뒤': '4일 이상 뒤', 없음: '없음' },
     logType: { 캐치볼: '캐치볼', 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
     trigger: { 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
@@ -439,6 +442,7 @@ const EN: CardCopy = {
     level: { 입문: 'Just starting', 초급: 'Beginner', 중급: 'Intermediate', 상급: 'Advanced' },
     unknownLevel: 'Not set',
     equipment: { '맨몸': 'Bodyweight', '밴드': 'Band', 'TRX': 'TRX', '철봉': 'Pull-up bar', '덤벨': 'Dumbbells', '바벨': 'Barbell', '원판': 'Weight plates', '케틀벨': 'Kettlebell', '메디신볼': 'Medicine ball', '플라이오볼': 'Plyo ball', '짐볼': 'Stability ball', '워터볼': 'Water ball', '워터백': 'Water bag', '케이블': 'Cable machine', '머신': 'Weight machines', '벤치': 'Bench', '박스': 'Plyo box', '스텝박스': 'Step platform', '보수볼': 'BOSU ball', '트랩바': 'Trap bar', '랜드마인 거치대': 'Landmine attachment', '슬라이더': 'Sliders' },
+    programName: { '스트렝스 파운데이션': 'Strength Foundation', '스트렝스 빌드업': 'Strength Build-Up', '스트렝스 웨이브': 'Strength Wave', '파워 스퍼트': 'Power Spurt', '파워 블라스트': 'Power Blast' },
     throwPlan: {
       '오늘 등판': 'Pitching in a game today',
       '오늘 불펜': 'Bullpen today',
@@ -588,6 +592,7 @@ const JA: CardCopy = {
     level: { 입문: '入門', 초급: '初級', 중급: '中級', 상급: '上級' },
     unknownLevel: '未設定',
     equipment: { '맨몸': '自重', '밴드': 'チューブ', 'TRX': 'TRX', '철봉': '懸垂バー', '덤벨': 'ダンベル', '바벨': 'バーベル', '원판': 'プレート', '케틀벨': 'ケトルベル', '메디신볼': 'メディシンボール', '플라이오볼': 'プライオボール', '짐볼': 'バランスボール', '워터볼': 'ウォーターボール', '워터백': 'ウォーターバッグ', '케이블': 'ケーブルマシン', '머신': 'トレーニングマシン', '벤치': 'ベンチ', '박스': 'ボックス', '스텝박스': 'ステップ台', '보수볼': 'BOSUボール', '트랩바': 'トラップバー', '랜드마인 거치대': 'ランドマインアタッチメント', '슬라이더': 'スライダー' },
+    programName: { '스트렝스 파운데이션': 'ストレングス・ファンデーション', '스트렝스 빌드업': 'ストレングス・ビルドアップ', '스트렝스 웨이브': 'ストレングス・ウェーブ', '파워 스퍼트': 'パワースパート', '파워 블라스트': 'パワーブラスト' },
     throwPlan: { '오늘 등판': '今日登板', '오늘 불펜': '今日ブルペン', '내일 등판': '明日登板', '2~3일 뒤': '2〜3日後に登板', '4일 이상 뒤': '4日以上先に登板', 없음: 'なし' },
     logType: { 캐치볼: 'キャッチボール', 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },
     trigger: { 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },

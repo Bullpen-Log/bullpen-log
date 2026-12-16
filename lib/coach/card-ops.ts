@@ -12,7 +12,7 @@ import { decideAccess } from '@/lib/release-access';
 import { releaseStage } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { ageOn } from '@/lib/analysis-consent';
-import { pickWorkoutKind } from '@/lib/checkin';
+import { LOW_CONDITION_THRESHOLD, pickWorkoutKind } from '@/lib/checkin';
 import { dbDate } from '@/lib/nutrition/days';
 import { findFocus } from '@/lib/report/personalize';
 import { allExercises } from '@/lib/library-cache';
@@ -180,7 +180,11 @@ async function todayChangeOp(user: CardUser, today: string, args: Record<string,
   const k = args.kind;
   if (k === 'lighter' || k === 'harder') {
     if (k === 'harder' && (ageOn(user.birthDate, appNow()) ?? 0) < 16) return { error: copyOf('youthNoHarder', locale) };
-    return prepareRemakeToday(user, today, { coachVolume: k });
+    /* 카드를 만든 뒤 낮은 컨디션으로 체크인했을 수 있다 — 누를 때와 쓰는 트랜잭션 안에서 다시 본다 */
+    const low = async (db: Prisma.TransactionClient) => k === 'harder' && ((await db.dailyCheckin.findFirst({ where: { userId: user.id, date: dbDate(today) }, select: { condition: true } }))?.condition ?? 10) <= LOW_CONDITION_THRESHOLD;
+    if (await low(prisma)) return { error: copyOf('lowNoHarder', locale) };
+    const op = await prepareRemakeToday(user, today, { coachVolume: k });
+    return { ...op, write: async (tx) => ((await low(tx)) ? { error: copyOf('lowNoHarder', locale) } : op.write(tx)) };
   }
   if (k === 'focus' || k === 'workout') {
     const row = await prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: user.id, date: dbDate(today) } }, select: { preferredWorkout: true, preferredParts: true } });
