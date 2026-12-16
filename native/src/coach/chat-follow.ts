@@ -1,5 +1,6 @@
 import type { CoachLocale } from '@/lib/coach/locale';
 import { coachName } from '@/lib/coach/names';
+import { shortDay, typeName } from '@/lib/coach/pitch-ref';
 import type { ThreadSource } from '@/lib/coach/thread-rules';
 import { coachCopy } from '~/coach/i18n';
 import { uxCopy } from '~/coach/i18n-ux';
@@ -105,7 +106,9 @@ export function chatTopics(
     if (out.length >= TOPIC_MAX) break;
     if (k === 'pain') out.push({ icon: 'log', title: u.starterPainTitle, sub: u.starterPainSub, draft: u.starterPainDraft });
     else if (k === 'throw' && starters.lastThrow) {
-      const { date, type } = starters.lastThrow;
+      /* 날 · 종류를 그 언어의 말로 — 서버는 저장된 값(2026-12-15 · 캐치볼)을 준다 */
+      const date = shortDay(starters.lastThrow.date, locale);
+      const type = typeName(starters.lastThrow.type, locale);
       out.push({ icon: 'gauge', title: u.starterThrowTitle, sub: u.starterThrowSub(date, type), draft: u.starterThrowDraft(date, type) });
     } else if (k === 'week') out.push({ icon: 'log', title: u.starterWeekTitle, sub: u.starterWeekSub, draft: u.starterWeekDraft });
     else if (k === 'base' && !out.some((t) => t.draft === first.draft)) out.push(first);

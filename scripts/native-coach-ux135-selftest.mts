@@ -581,7 +581,7 @@ await section('6b first-screen topics', async () => {
   const st = { keys: ['pain', 'throw'], lastThrow: { date: '2026-12-10', type: '불펜' } };
   for (const l of ['ko', 'en', 'ja'] as const) {
     const t = F.chatTopics(null, null, l, st);
-    check(t.length === 2 && t[1].draft.includes('12-10') && t[0].draft.length > 10, `6b: ${l} two cards, pain first, throw draft names the real date`);
+    check(t.length === 2 && t[1].draft.includes({ ko: '12월 10일 불펜', en: 'bullpen log from Dec 10', ja: '12月10日のブルペン' }[l]) && t[0].draft.length > 10, `6b: ${l} two cards, pain first, throw draft names the real date`);
   }
   const rec = F.chatTopics({ kind: 'velocity', id: 'v1' } as never, { ok: true, label: '12월 10일 구속' }, 'ko', st);
   check(rec.length === 2 && rec[0].sub === '12월 10일 구속', '6b: a record thread keeps its record question first, then one starter');
