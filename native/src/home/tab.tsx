@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { cacheEpoch, cacheGet, cacheSet } from '~/lib/store';
+import { cacheEpoch, cacheGet, cacheSet, loadJson, saveJson } from '~/lib/store';
+import { onIntroGone } from '~/shell/intro';
 import { SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -44,6 +45,22 @@ import { HighlightCard, type HomeHighlight, type HomeHighlightKey } from './high
  * 서버의 기록과 완료 상태를 표시하고 카드에서 기존 입력 화면을 연다.
  */
 let cached: AppHome | null = null;
+
+/*
+ * 체크인이 저절로 뜨는 곳은 여기 하나 — 그날 처음 앱을 열어 홈을 서버에서 받았을 때, 아직 체크인을 안 했으면 한 번(시작 연출이 걷힌 뒤).
+ * 닫아도 그날은 다시 안 띄운다. 나머지(홈 · 알림함 · 트레이닝 · 코치)는 눌러서 연다(2026-12-17 김민: "저절로 뜨는 건 앱 처음 접속할 때,
+ * 그때만 한 번"). 웹뷰의 체크인 관문은 앱에서 끈다(app/(app)/layout.tsx).
+ * ponytail: 날짜만 기억한다 — 같은 날 다른 계정으로 바꾸면 그 계정은 저절로 안 뜬다(눌러서는 된다). 계정마다 물어야 하면 열쇠에 사용자 번호를.
+ */
+const AUTO_CHECKIN_KEY = 'bullpen-checkin-auto-day';
+let autoAskedDay: string | null = null;
+async function autoCheckinOnce(h: AppHome) {
+  if (h.checkinDone || autoAskedDay === h.today || !canOpen('/checkin')) return;
+  autoAskedDay = h.today;
+  if ((await loadJson(AUTO_CHECKIN_KEY)) === h.today) return;
+  await saveJson(AUTO_CHECKIN_KEY, h.today);
+  onIntroGone(() => openCheckin());
+}
 /** 홈이 마지막으로 받은 값 — 전체 기록 · 기록 달력 시트가 읽는다(없으면 null) */
 export const homeSnapshot = () => cached;
 
@@ -141,6 +158,7 @@ export function HomeTab({
     const prev = seen.current && seen.current.epoch === cacheEpoch() && seen.current.day === h.today ? seen.current : null;
     seen.current = { all, epoch: cacheEpoch(), day: h.today };
     if (prev && !prev.all && all) setPlayDay(h.today);
+    void autoCheckinOnce(h);
   }, []);
 
   const failed = useCallback((e: unknown) => {

@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { CheckinFlow } from '@/components/checkin-flow/flow';
 import type { CheckinFlowContext } from '@/components/checkin-flow/types';
 import {
@@ -18,7 +18,7 @@ import {
 import { SPLASH_ATTR, SPLASH_END_EVENT } from '@/components/app-splash';
 import { TOUR_ATTR, TOUR_END_EVENT } from '@/components/tutorial/tour-gate';
 import { useTodayKey } from '@/components/use-today-key';
-import { DESK_MEDIA, sportOf } from '@/lib/nav';
+import { DESK_MEDIA } from '@/lib/nav';
 import { isSetupPath } from '@/lib/feature-locks';
 
 /**
@@ -192,14 +192,13 @@ export function CheckinGate({
   const [showDone, setShowDone] = useState(false);
 
   /*
-   * 투구 · 타격 화면(그 종목 바 안의 트레이닝 · 암케어 · 메카닉 포함, lib/nav.ts sportOf)에 들어갈 때만 묻는다(2026-10-21 김민:
-   * "체크인을 투구, 타격에 들어갈 때 · 영양 빼고"). 예전엔 앱을 켜면 어디서든 떴다. 하루 한 번 · 건너뛰기 그대로.
+   * 그날 처음 들어올 때 한 번만 — 어느 화면이든(2026-12-17 김민: "저절로 뜨는 건 앱 처음 접속할 때, 그때만 한 번. 나머지는 눌러서").
+   * 닫으면(건너뛰기) 그날은 다시 안 묻는다. 예전(2026-10-21)엔 투구 · 트레이닝 화면에 들어갈 때마다 물었다.
    */
   const pathname = usePathname();
   /* 첫 설정 화면(투구 · 트레이닝)은 빼다 — 관문이 설정 화면을 나가게 하면 적던 답이 사라진다(2026-10-21 검토) */
-  const inSport = sportOf(pathname, useSearchParams()) !== null && !isSetupPath(pathname);
   const needed =
-    inSport &&
+    !isSetupPath(pathname) &&
     today !== null &&
     !checkedDays.includes(today) &&
     skippedDay !== today &&
@@ -261,7 +260,7 @@ export function CheckinGate({
       .then(() => {
         if (cancelled) return;
         if (mobile) {
-          /* 마치면 들어가려던 투구 · 타격 화면으로 돌아온다(흐름의 ?next=) */
+          /* 마치면 들어가려던 화면으로 돌아온다(흐름의 ?next=) */
           router.push(`/checkin?next=${encodeURIComponent(location.pathname + location.search)}`);
           return;
         }

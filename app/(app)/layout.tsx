@@ -249,7 +249,8 @@ export default async function AppLayout({
         체크인 관문 — 그날 체크인을 안 했으면 어느 화면으로 들어오든 먼저 뜬다.
         화면 맨 위 칸(top layer)에 뜨는 창이라 여기 두어도 모든 것 위에 선다.
       */}
-      {!beta && <CheckinGate checkedDays={checkinDays} flow={flow} />}
+      {/* 앱은 제가 켤 때 한 번 묻는다(native/src/home/tab.tsx autoCheckinOnce) — 웹뷰의 관문은 안 띄운다 */}
+      {!beta && !isNative && <CheckinGate checkedDays={checkinDays} flow={flow} />}
       {access && !isNative && <BetaLinkGuard access={access} />}
 
       {/* 오래 비워 둔 탭으로 돌아오면 새로 받는다 — 다른 기기에서 바꾼 사진·정보가 보이게 */}
