@@ -13,11 +13,11 @@ The server layer uses the real server actions, an isolated database and a stubbe
 | MEM | 80 | 81 | 81 | 0 | 79 | 2 | 0 |
 | KNOW | 150 | 151 | 151 | 0 | 41 | 110 | 0 |
 | STYLE | 80 | 86 | 86 | 0 | 75 | 11 | 0 |
-| UI | 60 | 77 | 77 | 0 | 7 | 70 | 0 |
+| UI | 60 | 78 | 78 | 0 | 7 | 71 | 0 |
 | LOC | 60 | 66 | 66 | 0 | 34 | 32 | 0 |
 | PRIV | 80 | 96 | 96 | 0 | 89 | 7 | 0 |
 | ERR | 50 | 69 | 69 | 0 | 22 | 47 | 0 |
-| **Total** | 1000 | 1383 | 1383 | 0 | 679 | 704 | 0 |
+| **Total** | 1000 | 1384 | 1384 | 0 | 679 | 705 | 0 |
 
 Suites (exit code): coach-v2-selftest 0 · coach-v2-guard-selftest 0 · coach-v2-db-selftest 0 · coach-v2-r1-db-selftest 0 · coach-v2-style-selftest 0 · coach-v2-seed-db-selftest 0 · coach-v2-r1-edit-selftest 0 · native-coach-v2-selftest 0 · native-coach-v2-r1-selftest 0 · coach-v2-confirm-db-selftest 0 · native-coach-v2-confirm-selftest 0 · native-coach-v2-layout-selftest 0 · coach-v2-r2-selftest 0 · coach-v2-r2-db-selftest 0 · coach-v2-r2-rules-selftest 0 · coach-v2-r2-memory-selftest 0 · coach-v2-r2-sources-selftest 0 · coach-v2-r2-style-selftest 0 · native-coach-v2-settings-selftest 0 · coach-v2-r2-cover-selftest 0 · native-coach-v2-r2-ui-selftest 0
 
