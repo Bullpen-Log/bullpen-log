@@ -503,8 +503,10 @@ for (const [loc, fine] of [
   const g = globalThis as { __bpNow?: () => number };
   const at = (iso: string) => (g.__bpNow = () => new Date(iso).getTime());
   const WEEK = '2026-12-14';
-  const weekRow = (userId: string, monday: string, ack?: Date) =>
-    db.coachWeek.create({
+  const weekRow = async (userId: string, monday: string, ack?: Date) => {
+    /* seedAthlete 가 만든 '실제 이번 주' 줄과 같은 주면(2026-12-14 주에 돌리면) 먼저 비운다 */
+    await db.coachWeek.deleteMany({ where: { userId, weekStart: dbDate(monday) } });
+    return db.coachWeek.create({
       data: {
         userId,
         weekStart: dbDate(monday),
@@ -513,6 +515,7 @@ for (const [loc, fine] of [
         slots: Array.from({ length: 7 }, (_, i) => ({ date: shiftDateKey(monday, i), items: [{ kind: 'train', fence: { minutes: 45, heavyLower: false, light: false } }], reasons: [], owner: 'coach', rule: 'none', rank: 'none' })),
       },
     });
+  };
   /* 코치가 '진행 중'이려면 고른 운동 요일이 있어야 한다(lib/coach/refresh.ts currentCoachWeek) — 그 주 틀은 요일대로 다시 맞춰질 수 있다 */
   const withDays = (id: string) => db.coachProfile.update({ where: { userId: id }, data: { answers: { priority: 'velocity', role: 'starter', days: [0, 1, 2, 3, 4, 5, 6] } } });
   const me = await seedAthlete();
