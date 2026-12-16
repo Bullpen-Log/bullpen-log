@@ -1,5 +1,6 @@
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { NudgeKind } from '@/lib/coach/proactive-copy';
+import type { RuleId } from '@/lib/coach/rules';
 import type { CoachId } from '@/lib/coach/style';
 
 /**
@@ -46,6 +47,10 @@ export type CoachNotifyView = {
   /** 오늘 '이미 했음' · '오늘 건너뛰기'를 눌렀나 */
   todayReply: 'done' | 'skip' | null;
   today: string;
+  /** 코치에게 맡기기 — 서버가 열었을 때만(없으면 화면에 안 보인다). stale: 동의가 바뀌어 다시 켜야 한다 */
+  rules?: { id: RuleId; on: boolean; stale: boolean; since: string | null }[];
+  /** 맡긴 일의 최근 기록(새것부터) — 종류 · 날 · 결과 코드만 */
+  ruleLog?: { id: string; rule: RuleId; on: string; result: 'sent' | 'waiting' | 'stopped' }[];
 };
 
 /** 코치마다 먼저 보내는 알림 — 주간 리뷰는 모든 코치(기존 주간 리뷰와 하나로 합친다), 나머지는 코치마다 다르다(설계 2절) */

@@ -8,6 +8,8 @@ import { readNotifyPrefs, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import { readCoachStyle, type CoachStyle } from '@/lib/coach/style';
 import { NUDGE_KINDS_OF } from '@/lib/coach/notify-view';
 import type { NudgeKind } from '@/lib/coach/proactive-copy';
+import { RULE_KINDS } from '@/lib/coach/rules';
+import { ruleHits } from '@/lib/coach/rule-facts';
 import { localPartsOf, mondayOf, zonedToUtc } from '@/lib/coach/proactive-time';
 import {
   choiEveningDecision,
@@ -327,7 +329,7 @@ export type PlanOptions = {
 
 const PARK_CATCHUP_MS = 12 * 3_600_000;
 /** 같은 차례로 본다 — 다시 시작을 먼저(같은 운동이 이번 주 목표도 채우면 하나로 합친다) */
-const ORDER: readonly NudgeKind[] = ['kang-start', 'choi-evening', 'park-return', 'park-week', 'weekly'];
+const ORDER: readonly NudgeKind[] = ['kang-start', 'choi-evening', 'park-return', 'park-week', 'weekly', 'rule-game', 'rule-bullpen'];
 /** 다시 정할 때 바로 취소하는 막힘 — 설정 때문에 그 사건을 그때 보낼 수 없게 된 것 */
 const REPLAN_CANCEL: ReadonlySet<NudgeBlock> = new Set<NudgeBlock>(['no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'late', 'next-day']);
 const weekdayOfDate = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
@@ -385,7 +387,11 @@ export async function planUser(db: Db, userId: string, now: Date, opts: PlanOpti
   const tz = prefs.tz;
   const coach = u.style.coach;
   const today = localPartsOf(now, tz).date;
-  const mine = NUDGE_KINDS_OF[coach];
+  /* 맡긴 일은 코치와 상관없다 — 끈 규칙의 아직 안 간 줄은 바로 버린다 */
+  const mine = [...NUDGE_KINDS_OF[coach], ...RULE_KINDS];
+  if (!prefs.rules?.game) await cancelPendingKinds(db, userId, ['rule-game'], 'rule-off');
+  if (!prefs.rules?.bullpen) await cancelPendingKinds(db, userId, ['rule-bullpen'], 'rule-off');
+  if (prefs.rules?.weeklyOff) await cancelPendingKinds(db, userId, ['weekly'], 'rule-off');
   /* 코치를 바꿨으면 옛 코치의 아직 안 집힌 후보는 버린다(설계 5절 3 — 새 조건으로 다시 정한다) */
   await cancelPendingKinds(db, userId, PERSONAL_KINDS.filter((k) => !mine.includes(k)), 'coach-changed');
   const kinds = ORDER.filter((k) => mine.includes(k) && (!opts.kinds || opts.kinds.includes(k)));
@@ -394,7 +400,10 @@ export async function planUser(db: Db, userId: string, now: Date, opts: PlanOpti
   const exists = async (eventKey: string) => !!(await db.coachNudge.findUnique({ where: { userId_eventKey: { userId, eventKey } }, select: { id: true } }));
 
   for (const kind of kinds) {
-    if (kind === 'kang-start') {
+    if (kind === 'rule-game' || kind === 'rule-bullpen') {
+      /* 일정 · 기록이 다시 바뀌면 아직 안 간 줄의 때도 따라간다 */
+      for (const h of await ruleHits(db, u, kind, now)) out.push(await runStep(db, userId, 'replan', { kind, eventKey: h.eventKey, full: async () => h.decision }));
+    } else if (kind === 'kang-start') {
       const base = { prefs, coach, localDate: today, now };
       await run({
         kind,
@@ -504,7 +513,7 @@ export function afterRecordNudges(userId: string, o: { db?: Db; now?: Date; shad
     const db = o.db ?? prisma;
     const u = await loadNudgeUser(db, userId);
     if (!u?.prefs.on || !u.prefs.tz) return;
-    await planUser(db, userId, o.now ?? new Date(), { kinds: ['weekly'], shadow: o.shadow ?? nudgeShadow() });
+    await planUser(db, userId, o.now ?? new Date(), { kinds: ['weekly', 'rule-bullpen'], shadow: o.shadow ?? nudgeShadow() });
   });
 }
 

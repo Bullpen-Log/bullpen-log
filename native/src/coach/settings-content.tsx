@@ -4,6 +4,7 @@ import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Switch, T
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachStyle, loadCoachThreads, setCoachStyle } from '@/app/actions/coach-chat';
+import type { loadCoachMemory } from '@/app/actions/coach-memory';
 import type { loadCoachNotify } from '@/app/actions/coach-notify';
 import { coachName } from '@/lib/coach/names';
 import type { StylePatch } from '@/lib/coach/style';
@@ -25,6 +26,7 @@ import { coachOwnerKey, coachRpc } from './coach-rpc';
 import { dockShellNow } from './dock-store';
 import { ownerGate } from './owner-gate';
 import { coachCopy } from './i18n';
+import { CoachMemorySettings } from './memory-settings';
 import { CoachNotifySettings } from './notify-settings';
 import { styleViewOf, type saveKind, type StyleView } from './style-draft';
 import { resetThreadStores } from './thread-store';
@@ -61,19 +63,22 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   /* 그 값을 읽은 계정 — 고르기 화면은 계정마다 새로 그린다(앞 계정의 고른 줄 · 실패 표시가 남지 않게, UX-135 1) */
   const [styleFrom, setStyleFrom] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
-  const [page, setPage] = useState<'main' | 'coach' | 'notify'>('main');
+  const [page, setPage] = useState<'main' | 'coach' | 'notify' | 'memory'>('main');
   const [savingStyle, setSavingStyle] = useState(false);
   /* 코치 알림 시간(2026-12-11) — 줄에 켜짐 · 꺼짐만(자세한 것은 그 화면이 읽는다). 아직 없는 서버면 null */
   const [notifyOn, setNotifyOn] = useState<boolean | null>(null);
+  /* 기억(COACH-V2-5000-R2) — 서버가 연 때만 줄이 보인다. null 이면 아직 없는 기능 */
+  const [memoryOn, setMemoryOn] = useState<boolean | null>(null);
   const styleLock = useRef(false);
   const focused = useIsFocused();
   type Loaded = [
     Awaited<ReturnType<typeof loadCoachThreads>> | null,
     Awaited<ReturnType<typeof loadCoachStyle>> | null,
     Awaited<ReturnType<typeof loadCoachNotify>> | null,
+    Awaited<ReturnType<typeof loadCoachMemory>> | null,
   ];
   /* 읽은 값 그리기 — 부르는 쪽 onStyle 은 그릴 때마다 새로 만든다(다시 읽는 때는 열림 · 돌아옴 · [다시 확인]만) */
-  const settle = useEffectEvent(([r, st, nt]: Loaded, from: string | null) => {
+  const settle = useEffectEvent(([r, st, nt, mem]: Loaded, from: string | null) => {
     const next = (st?.ok ? styleViewOf(st.style, locale) : null) ?? (r?.ok ? styleViewOf(r.style, locale) : null);
     /* 앱 언어가 지원 밖이면 서버가 쓴 언어로 화면 글을 맞춘다(서버가 알려 준 값만 — 옛 서버면 그대로) */
     const served = (st?.ok ? (st.style as { locale?: unknown }) : r?.ok ? (r.style as { locale?: unknown }) : null)?.locale;
@@ -84,6 +89,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
       onStyle?.(next, from);
     }
     setNotifyOn(nt?.ok ? nt.view.on === true : null);
+    setMemoryOn(mem?.ok && mem.view.ready === true ? mem.view.on === true : null);
     if (r?.ok) {
       setChat(r);
       setError('');
@@ -99,6 +105,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
       coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null),
       coachRpc<Awaited<ReturnType<typeof loadCoachStyle>>>('coach-chat.loadCoachStyle').catch(() => null),
       coachRpc<Awaited<ReturnType<typeof loadCoachNotify>>>('coach-notify.loadCoachNotify').catch(() => null),
+      coachRpc<Awaited<ReturnType<typeof loadCoachMemory>>>('coach-memory.loadCoachMemory').catch(() => null),
     ]).then((loaded) => {
       if (current && gate.still()) settle(loaded, gate.from);
     });
@@ -186,6 +193,8 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
 
   /* 코치 알림 시간 — 같은 창 안의 다음 쪽(시각 고르기 판이 화면 전체를 덮어야 해서 이 화면 대신 그린다) */
   if (page === 'notify') return <CoachNotifySettings embedded={embedded} back="back" onBack={() => setPage('main')} />;
+
+  if (page === 'memory') return <CoachMemorySettings embedded={embedded} back="back" onBack={() => setPage('main')} />;
 
   const name = style ? coachName(style.coach, locale) : null;
   return (
@@ -281,6 +290,21 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
                   {notifyOn !== null && <Text style={[TYPE.sub, { color: c.muted }]}>{notifyOn ? t.on : t.off}</Text>}
                   <Icon name="chevron-right" size={16} color={c.muted} />
                 </Press>
+                {memoryOn !== null && (
+                  <Press
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t.memoryTitle}, ${memoryOn ? t.on : t.off}`}
+                    accessibilityHint={t.memoryHint}
+                    disabled={busy}
+                    onPress={() => setPage('memory')}
+                    style={[st.row, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}
+                  >
+                    <Icon name="book-open" size={19} color={c.link} />
+                    <Text style={[TYPE.body, st.grow, { color: c.ink }]}>{t.memoryTitle}</Text>
+                    <Text style={[TYPE.sub, { color: c.muted }]}>{memoryOn ? t.on : t.off}</Text>
+                    <Icon name="chevron-right" size={16} color={c.muted} />
+                  </Press>
+                )}
               </View>
               {!!chat.block && chat.consented && <Text style={[TYPE.sub, { color: c.muted }]}>{chat.block}</Text>}
             </View>

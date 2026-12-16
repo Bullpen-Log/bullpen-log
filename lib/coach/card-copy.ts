@@ -44,9 +44,9 @@ export type CardCopy = {
   /** 날짜 — 카드는 저장돼 나중에 보이므로 '오늘' 대신 날짜 */
   day: (date: string) => string;
   /** 단추(짧게) */
-  cta: { apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
+  cta: { edit: string; undo: string; back: string; apply: string; open: string; openDraft: string; set: string; delete: string; remove: string; add: string; change: string; save: string; make: string; skip: string; stop: string };
   /** 되돌리기 어려운 카드에서 앱이 한 번 더 묻는 글 — 실제 질문 */
-  confirm: { deleteEvent: string; stopProgram: string; dropGoal: string };
+  confirm: { deleteSeries: (n: number) => string; changeSeries: (n: number) => string; deleteEvent: string; stopProgram: string; dropGoal: string; fewerThanMeasured: (measured: number) => string };
   week: {
     minutesTitle: (date: string, minutes: number) => string;
     skipTitle: (date: string) => string;
@@ -60,6 +60,20 @@ export type CardCopy = {
   slot: SlotCopy;
   goal: { dropTitle: string; setTitle: (what: string) => string; askLine: (date: string, trigger: string | null) => string; dropWhat: (what: string) => string; dropCheck: (date: string) => string };
   log: { title: (date: string, type: string, count: number | null) => string; reviewLine: string };
+  /** 투구 기록 고치기 · 되돌리기 · 화면 열기(COACH-V2-1216) */
+  record: {
+    editTitle: (record: string) => string;
+    undoTitle: (record: string) => string;
+    countLabel: string;
+    typeLabel: string;
+    effortLabel: string;
+    keepLine: string;
+    ratingLostLine: string;
+    measuredLine: (measured: number) => string;
+    openTitle: (view: string, name: string | null) => string;
+    savedRow: (record: string, time: string) => string;
+    backTitle: string;
+  };
   today: {
     remakeLine: string;
     lighterTitle: string;
@@ -85,10 +99,41 @@ export type CardCopy = {
     eventRow: (date: string, title: string, time: string | null) => string;
     changeRow: (was: string, now: string) => string;
     outingLine: string;
+    /** 실행한 뒤의 한 줄 · 되돌리기 카드의 칸 이름 · 일정이 없는 쪽 */
+    addedLine: (event: string) => string;
+    changedLine: (event: string) => string;
+    deletedLine: (event: string) => string;
+    undoneLine: string;
+    label: string;
+    noEvent: string;
+    /** 그날 이미 있는 내 일정 — 누르기 전에 겹치는지 보이게 */
+    clashRow: (events: string) => string;
+    /** 매주 되풀이하는 일정 — 날을 모두 보인다 */
+    seriesAdd: (date: string, kind: string, n: number) => string;
+    seriesDelete: (date: string, kind: string, n: number) => string;
+    seriesChange: (date: string, kind: string, n: number) => string;
+    datesRow: (dates: string) => string;
+    othersStay: (n: number) => string;
+    seriesText: (title: string, time: string | null, n: number) => string;
   };
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
   armcare: { title: string; buildLine: string };
+  /** 기억(lib/coach/memory-tools.ts) */
+  memory: { label: string; none: string; addTitle: string; forgetTitle: string; whereLine: string; scopeLine: string; forgetConfirm: string; savedLine: string; forgotLine: string };
+  /** 그 밖의 바꾸기의 영수증 · 되돌리기(lib/coach/state-ops.ts) */
+  state: {
+    names: Record<'level' | 'equipment' | 'goal' | 'throw_plan' | 'program' | 'today' | 'week', string>;
+    level: string; goal: string; today: string; week: string; volume: string; kind: string; more: string; auto: string; none: string; notAnswered: string; ended: string;
+    owned: string; notOwned: string; included: string; notIncluded: string; hiddenExercise: string; current: string; earlier: string;
+    volumes: Record<'normal' | 'lighter' | 'harder', string>;
+    throwPlan: (day: string) => string;
+    session: (n: number) => string;
+    items: (n: number) => string;
+    earlierList: (n: number) => string;
+    changedLine: (changes: string) => string;
+    undoneLine: (changes: string) => string;
+  };
   program: { skipTitle: (name: string, n: number) => string; skipLine: string; stopTitle: (name: string) => string; keepLine: string; fallbackName: string };
   /** 정해진 값의 보이는 이름 — 저장 · 실행 값은 한국어 그대로(args), 보일 때만 이 이름 */
   labels: {
@@ -96,6 +141,8 @@ export type CardCopy = {
     workout: Record<WorkoutKind, { name: string; desc: string }>;
     level: Record<TrainingLevelName, string>;
     unknownLevel: string;
+    /** 장비 이름(저장 값은 한국어) — 한국어는 그대로라 빈 표 */
+    equipment: Readonly<Record<string, string>>;
     throwPlan: Record<ThrowPlan, string>;
     logType: Record<ActLogType, string>;
     trigger: Record<GoalTrigger, string>;
@@ -122,8 +169,8 @@ const at = (time: string | null) => (time ? ` ${time}` : '');
 
 const KO: CardCopy = {
   day: (d) => `${monthOf(d)}월 ${dateOf(d)}일(${WEEKDAY_LABELS[weekday(d)]})`,
-  cta: { apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
-  confirm: { deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?' },
+  cta: { edit: '수정하기', undo: '되돌리기', back: '돌아가기', apply: '적용', open: '열기', openDraft: '초안 열기', set: '정하기', delete: '지우기', remove: '빼기', add: '더하기', change: '바꾸기', save: '저장', make: '만들기', skip: '건너뛰기', stop: '그만두기' },
+  confirm: { deleteSeries: (n) => `일정 ${n}개를 모두 지울까요?`, changeSeries: (n) => `일정 ${n}개를 모두 바꿀까요?`, deleteEvent: '이 일정을 지울까요?', stopProgram: '근력 프로그램을 그만둘까요?', dropGoal: '이 목표를 지울까요?', fewerThanMeasured: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다. 더 적은 수로 고칠까요?` },
   week: {
     minutesTitle: (d, m) => `${d} 운동을 ${m}분으로`,
     skipTitle: (d) => `${d} 운동 쉬기`,
@@ -157,6 +204,19 @@ const KO: CardCopy = {
     dropCheck: (d) => `확인할 날: ${d}`,
   },
   log: { title: (d, type, count) => `투구 기록 초안: ${d} ${type}${count ? ` ${count}구` : ''}`, reviewLine: '눌러서 확인한 뒤 저장해 주십시오' },
+  record: {
+    editTitle: (r) => `${r} 고치기`,
+    undoTitle: (r) => `${r} 되돌리기`,
+    countLabel: '투구 수',
+    typeLabel: '종류',
+    effortLabel: '강도',
+    keepLine: '다른 값은 바꾸지 않습니다',
+    ratingLostLine: '이 종류에는 없는 만족도와 느낌 표시는 지워집니다. 나머지는 그대로입니다',
+    measuredLine: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다`,
+    openTitle: (view, name) => (name ? `${view}: ${name}` : view),
+    savedRow: (r, time) => `${r} · ${time}에 남김`,
+    backTitle: '원래 보던 화면',
+  },
   today: {
     remakeLine: '오늘 운동을 다시 짭니다(목록이 조금 바뀔 수 있습니다)',
     lighterTitle: '오늘 운동 가볍게',
@@ -182,6 +242,19 @@ const KO: CardCopy = {
     eventRow: (d, t, time) => `${d} ${t}${at(time)}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: '경기 · 등판 일정은 이번 주 일정과 투구 계획에 반영됩니다',
+    addedLine: (e) => `${e} 일정을 추가했습니다.`,
+    changedLine: (e) => `${e} 일정으로 바꿨습니다.`,
+    deletedLine: (e) => `${e} 일정을 지웠습니다.`,
+    undoneLine: '일정을 되돌렸습니다.',
+    label: '일정',
+    noEvent: '없음',
+    clashRow: (e) => `그날 이미 있는 일정: ${e}`,
+    seriesAdd: (d, k, n) => `${d}부터 매주 ${k} 일정 ${n}번 더하기`,
+    seriesDelete: (d, k, n) => `${d}부터 ${k} 일정 ${n}번 모두 지우기`,
+    seriesChange: (d, k, n) => `${d}부터 ${k} 일정 ${n}번 모두 바꾸기`,
+    datesRow: (d) => `날짜: ${d}`,
+    othersStay: (n) => `다른 주의 같은 일정 ${n}번은 그대로 둡니다`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''} · ${n}번`,
   },
   throwPlan: { title: (a) => `오늘 등판 답: ${a}`, useLine: '오늘 운동과 투구 계획에 이 답이 반영됩니다' },
   settings: {
@@ -189,6 +262,19 @@ const KO: CardCopy = {
     addEquipmentTitle: (n) => `가진 장비 더하기: ${n}`,
     removeEquipmentTitle: (n) => `가진 장비 빼기: ${n}`,
     nextLine: '다음에 만드는 운동부터 바뀝니다(오늘 만든 목록은 그대로입니다)',
+  },
+  memory: { label: '기억', none: '없음', addTitle: '기억에 저장', forgetTitle: '기억에서 지우기', whereLine: '이 글만 저장합니다. 코치 설정에서 언제든 고치거나 지울 수 있습니다.', scopeLine: '기억에서만 지웁니다. 대화에 적힌 말과 운동·투구 기록은 그대로 남습니다.', forgetConfirm: '이 기억을 지울까요?', savedLine: '기억에 저장했습니다.', forgotLine: '기억에서 지웠습니다.' },
+  state: {
+    names: { level: '웨이트 경력', equipment: '가진 장비', goal: '목표', throw_plan: '등판 계획', program: '근력 프로그램', today: '오늘 운동', week: '주간 계획' },
+    level: '웨이트 경력', goal: '목표', today: '운동 목록', week: '주간 계획', volume: '운동량', kind: '운동 종류', more: '전체 목록', auto: '자동', none: '없음', notAnswered: '답하지 않음', ended: '종료',
+    owned: '있음', notOwned: '없음', included: '포함', notIncluded: '제외', hiddenExercise: '숨긴 운동', current: '지금 계획', earlier: '이전 계획',
+    volumes: { normal: '기본', lighter: '가볍게', harder: '늘림' },
+    throwPlan: (d) => `${d} 등판 계획`,
+    session: (n) => `${n}번째 세션`,
+    items: (n) => `운동 ${n}개`,
+    earlierList: (n) => `이전 목록 ${n}개`,
+    changedLine: (c) => `${c} · 변경했습니다.`,
+    undoneLine: (c) => `${c} · 되돌렸습니다.`,
   },
   armcare: { title: '오늘 암케어 루틴 만들기', buildLine: '오늘 몸 상태에 맞춰 짭니다(이미 있으면 새로 짭니다)' },
   program: {
@@ -207,6 +293,7 @@ const KO: CardCopy = {
     },
     level: { 입문: '입문', 초급: '초급', 중급: '중급', 상급: '상급' },
     unknownLevel: '모름',
+    equipment: { '맨몸': '맨몸', '밴드': '밴드', 'TRX': 'TRX', '철봉': '철봉', '덤벨': '덤벨', '바벨': '바벨', '원판': '원판', '케틀벨': '케틀벨', '메디신볼': '메디신볼', '플라이오볼': '플라이오볼', '짐볼': '짐볼', '워터볼': '워터볼', '워터백': '워터백', '케이블': '케이블', '머신': '머신', '벤치': '벤치', '박스': '박스', '스텝박스': '스텝박스', '보수볼': '보수볼', '트랩바': '트랩바', '랜드마인 거치대': '랜드마인 거치대', '슬라이더': '슬라이더' },
     throwPlan: { '오늘 등판': '오늘 등판', '오늘 불펜': '오늘 불펜', '내일 등판': '내일 등판', '2~3일 뒤': '2~3일 뒤', '4일 이상 뒤': '4일 이상 뒤', 없음: '없음' },
     logType: { 캐치볼: '캐치볼', 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
     trigger: { 불펜: '불펜', 라이브: '라이브', 경기: '경기' },
@@ -224,8 +311,8 @@ const KO: CardCopy = {
 
 const EN: CardCopy = {
   day: (d) => `${EN_WEEKDAY[weekday(d)]}, ${EN_MONTH[monthOf(d) - 1]} ${dateOf(d)}`,
-  cta: { apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
-  confirm: { deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?' },
+  cta: { edit: 'Update', undo: 'Restore', back: 'Go back', apply: 'Apply', open: 'Open', openDraft: 'Open draft', set: 'Set', delete: 'Delete', remove: 'Remove', add: 'Add', change: 'Change', save: 'Save', make: 'Create', skip: 'Skip', stop: 'Stop' },
+  confirm: { deleteSeries: (n) => `Delete all ${n} events?`, changeSeries: (n) => `Change all ${n} events?`, deleteEvent: 'Delete this event?', stopProgram: 'Stop this strength program?', dropGoal: 'Remove this goal?', fewerThanMeasured: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record. Change it to fewer?` },
   week: {
     minutesTitle: (d, m) => `Set workout on ${d} to ${m} min`,
     skipTitle: (d) => `Skip workout on ${d}`,
@@ -262,6 +349,19 @@ const EN: CardCopy = {
     title: (d, type, count) => `Pitch log draft: ${d} · ${type}${count ? ` · ${count} ${count === 1 ? 'pitch' : 'pitches'}` : ''}`,
     reviewLine: 'Tap to review it, then save',
   },
+  record: {
+    editTitle: (r) => `Edit ${r}`,
+    undoTitle: (r) => `Restore ${r}`,
+    countLabel: 'Pitches',
+    typeLabel: 'Type',
+    effortLabel: 'Effort',
+    keepLine: 'Nothing else will change.',
+    ratingLostLine: 'This type has no satisfaction rating, so the rating and cues will be removed. The rest stays.',
+    measuredLine: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record.`,
+    openTitle: (view, name) => (name ? `${view}: ${name}` : view),
+    savedRow: (r, time) => `${r} · saved at ${time}`,
+    backTitle: 'Where you were',
+  },
   today: {
     remakeLine: 'Today’s workout will be rebuilt (the list may change a little)',
     lighterTitle: 'Lighten today’s workout',
@@ -287,6 +387,19 @@ const EN: CardCopy = {
     eventRow: (d, t, time) => `${d}${at(time)} · ${t}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: 'Games and starts feed into this week’s plan and your pitching plan',
+    addedLine: (e) => `Added to your calendar: ${e}`,
+    changedLine: (e) => `Event updated: ${e}`,
+    deletedLine: (e) => `Event deleted: ${e}`,
+    undoneLine: 'The event is back as it was.',
+    label: 'Event',
+    noEvent: 'None',
+    clashRow: (e) => `Already on that day: ${e}`,
+    seriesAdd: (d, k, n) => `Add a weekly ${k} from ${d}, ${n} times`,
+    seriesDelete: (d, k, n) => `Delete all ${n} weekly ${k} events from ${d}`,
+    seriesChange: (d, k, n) => `Change all ${n} weekly ${k} events from ${d}`,
+    datesRow: (d) => `Dates: ${d}`,
+    othersStay: (n) => `The same event in ${n} other ${n === 1 ? 'week' : 'weeks'} stays as it is`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''} · ${n} ${n === 1 ? 'event' : 'events'}`,
   },
   throwPlan: { title: (a) => `Outing plan: ${a}`, useLine: 'Today’s workout and pitching plan will use this answer' },
   settings: {
@@ -294,6 +407,19 @@ const EN: CardCopy = {
     addEquipmentTitle: (n) => `Add equipment: ${n}`,
     removeEquipmentTitle: (n) => `Remove equipment: ${n}`,
     nextLine: 'Applies from the next workout you build (today’s list stays as is)',
+  },
+  memory: { label: 'Memory', none: 'None', addTitle: 'Save to memory', forgetTitle: 'Delete from memory', whereLine: 'Only this text is saved. You can edit or delete it anytime in Coach settings.', scopeLine: 'This only removes the memory. Your chat messages and training or pitching records stay.', forgetConfirm: 'Delete this memory?', savedLine: 'Saved to memory.', forgotLine: 'Deleted from memory.' },
+  state: {
+    names: { level: 'lifting experience', equipment: 'equipment', goal: 'goal', throw_plan: 'outing plan', program: 'strength program', today: 'today’s workout', week: 'weekly plan' },
+    level: 'Lifting experience', goal: 'Goal', today: 'Workout list', week: 'Weekly plan', volume: 'Volume', kind: 'Workout type', more: 'Full list', auto: 'Automatic', none: 'None', notAnswered: 'Not answered', ended: 'Ended',
+    owned: 'Have it', notOwned: 'Don’t have it', included: 'Included', notIncluded: 'Left out', hiddenExercise: 'Hidden exercise', current: 'Current plan', earlier: 'Earlier plan',
+    volumes: { normal: 'Standard', lighter: 'Lighter', harder: 'More' },
+    throwPlan: (d) => `Outing plan for ${d}`,
+    session: (n) => `Session ${n}`,
+    items: (n) => `${n} ${n === 1 ? 'exercise' : 'exercises'}`,
+    earlierList: (n) => `Earlier list (${n})`,
+    changedLine: (c) => `Updated. ${c}`,
+    undoneLine: (c) => `Restored. ${c}`,
   },
   armcare: { title: 'Build today’s arm care routine', buildLine: 'Built around how you feel today (an existing routine will be rebuilt)' },
   program: {
@@ -312,6 +438,7 @@ const EN: CardCopy = {
     },
     level: { 입문: 'Just starting', 초급: 'Beginner', 중급: 'Intermediate', 상급: 'Advanced' },
     unknownLevel: 'Not set',
+    equipment: { '맨몸': 'Bodyweight', '밴드': 'Band', 'TRX': 'TRX', '철봉': 'Pull-up bar', '덤벨': 'Dumbbells', '바벨': 'Barbell', '원판': 'Weight plates', '케틀벨': 'Kettlebell', '메디신볼': 'Medicine ball', '플라이오볼': 'Plyo ball', '짐볼': 'Stability ball', '워터볼': 'Water ball', '워터백': 'Water bag', '케이블': 'Cable machine', '머신': 'Weight machines', '벤치': 'Bench', '박스': 'Plyo box', '스텝박스': 'Step platform', '보수볼': 'BOSU ball', '트랩바': 'Trap bar', '랜드마인 거치대': 'Landmine attachment', '슬라이더': 'Sliders' },
     throwPlan: {
       '오늘 등판': 'Pitching in a game today',
       '오늘 불펜': 'Bullpen today',
@@ -336,8 +463,8 @@ const EN: CardCopy = {
 
 const JA: CardCopy = {
   day: (d) => `${monthOf(d)}月${dateOf(d)}日(${JA_WEEKDAY[weekday(d)]})`,
-  cta: { apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
-  confirm: { deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？' },
+  cta: { edit: '修正する', undo: '元に戻す', back: '戻る', apply: '適用', open: '開く', openDraft: '下書きを開く', set: '決める', delete: '削除', remove: '外す', add: '追加', change: '変更', save: '保存', make: '作成', skip: 'スキップ', stop: 'やめる' },
+  confirm: { deleteSeries: (n) => `${n}件の予定をすべて削除しますか？`, changeSeries: (n) => `${n}件の予定をすべて変更しますか？`, deleteEvent: 'この予定を削除しますか？', stopProgram: '筋力プログラムをやめますか？', dropGoal: 'この目標を削除しますか？', fewerThanMeasured: (n) => `この記録につながる球速測定は${n}球です。それより少なく直しますか？` },
   week: {
     minutesTitle: (d, m) => `${d}のトレーニングを${m}分にする`,
     skipTitle: (d) => `${d}のトレーニングを休む`,
@@ -371,6 +498,19 @@ const JA: CardCopy = {
     dropCheck: (d) => `確認日：${d}`,
   },
   log: { title: (d, type, count) => `投球記録の下書き：${d} ${type}${count ? ` ${count}球` : ''}`, reviewLine: 'タップして内容を確認し、保存してください' },
+  record: {
+    editTitle: (r) => `${r}を修正`,
+    undoTitle: (r) => `${r}を元に戻す`,
+    countLabel: '投球数',
+    typeLabel: '種類',
+    effortLabel: '強度',
+    keepLine: 'ほかの値は変わりません。',
+    ratingLostLine: 'この種類には満足度がないため、満足度と感覚の記録は消えます。ほかはそのままです。',
+    measuredLine: (n) => `この記録につながる球速測定は${n}球です。`,
+    openTitle: (view, name) => (name ? `${view}：${name}` : view),
+    savedRow: (r, time) => `${r}・${time}に保存`,
+    backTitle: '元の画面',
+  },
   today: {
     remakeLine: '今日のトレーニングを組み直します（リストが少し変わることがあります）',
     lighterTitle: '今日のトレーニングを軽めに',
@@ -396,6 +536,19 @@ const JA: CardCopy = {
     eventRow: (d, t, time) => `${d}${at(time)} ${t}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: '試合・登板の予定は、今週の予定と投球計画に反映されます',
+    addedLine: (e) => `${e}の予定を追加しました。`,
+    changedLine: (e) => `${e}の予定に変更しました。`,
+    deletedLine: (e) => `${e}の予定を削除しました。`,
+    undoneLine: '予定を元に戻しました。',
+    label: '予定',
+    noEvent: 'なし',
+    clashRow: (e) => `その日にある予定：${e}`,
+    seriesAdd: (d, k, n) => `${d}から毎週の${k}を${n}回追加`,
+    seriesDelete: (d, k, n) => `${d}からの${k}を${n}回分すべて削除`,
+    seriesChange: (d, k, n) => `${d}からの${k}を${n}回分すべて変更`,
+    datesRow: (d) => `日付：${d}`,
+    othersStay: (n) => `ほかの週の同じ予定${n}件はそのままです`,
+    seriesText: (t, time, n) => `${t}${time ? ` ${time}` : ''}・${n}件`,
   },
   throwPlan: { title: (a) => `登板予定：${a}`, useLine: '今日のトレーニングと投球計画にこの回答が反映されます' },
   settings: {
@@ -403,6 +556,19 @@ const JA: CardCopy = {
     addEquipmentTitle: (n) => `持っている器具に追加：${n}`,
     removeEquipmentTitle: (n) => `持っている器具から外す：${n}`,
     nextLine: '次に作るトレーニングから反映されます（今日のリストはそのままです）',
+  },
+  memory: { label: '記憶', none: 'なし', addTitle: '記憶に保存', forgetTitle: '記憶から削除', whereLine: 'この文だけを保存します。コーチ設定でいつでも編集や削除ができます。', scopeLine: '記憶だけを削除します。チャットの内容やトレーニング・投球の記録は残ります。', forgetConfirm: 'この記憶を削除しますか？', savedLine: '記憶に保存しました。', forgotLine: '記憶から削除しました。' },
+  state: {
+    names: { level: 'ウエイト経験', equipment: '持っている器具', goal: '目標', throw_plan: '登板予定', program: '筋力プログラム', today: '今日のトレーニング', week: '週間計画' },
+    level: 'ウエイト経験', goal: '目標', today: 'メニュー', week: '週間計画', volume: '運動量', kind: 'トレーニングの種類', more: 'リスト全体', auto: '自動', none: 'なし', notAnswered: '未回答', ended: '終了',
+    owned: 'あり', notOwned: 'なし', included: '入れる', notIncluded: '外す', hiddenExercise: '非表示の種目', current: '今の計画', earlier: '前の計画',
+    volumes: { normal: '標準', lighter: '軽め', harder: '多め' },
+    throwPlan: (d) => `${d}の登板予定`,
+    session: (n) => `${n}回目のセッション`,
+    items: (n) => `${n}種目`,
+    earlierList: (n) => `前のリスト ${n}種目`,
+    changedLine: (c) => `${c} · 変更しました。`,
+    undoneLine: (c) => `${c} · 元に戻しました。`,
   },
   armcare: { title: '今日のアームケアのルーティンを作る', buildLine: '今日の体の状態に合わせて作ります（すでにある場合は作り直します）' },
   program: {
@@ -421,6 +587,7 @@ const JA: CardCopy = {
     },
     level: { 입문: '入門', 초급: '初級', 중급: '中級', 상급: '上級' },
     unknownLevel: '未設定',
+    equipment: { '맨몸': '自重', '밴드': 'チューブ', 'TRX': 'TRX', '철봉': '懸垂バー', '덤벨': 'ダンベル', '바벨': 'バーベル', '원판': 'プレート', '케틀벨': 'ケトルベル', '메디신볼': 'メディシンボール', '플라이오볼': 'プライオボール', '짐볼': 'バランスボール', '워터볼': 'ウォーターボール', '워터백': 'ウォーターバッグ', '케이블': 'ケーブルマシン', '머신': 'トレーニングマシン', '벤치': 'ベンチ', '박스': 'ボックス', '스텝박스': 'ステップ台', '보수볼': 'BOSUボール', '트랩바': 'トラップバー', '랜드마인 거치대': 'ランドマインアタッチメント', '슬라이더': 'スライダー' },
     throwPlan: { '오늘 등판': '今日登板', '오늘 불펜': '今日ブルペン', '내일 등판': '明日登板', '2~3일 뒤': '2〜3日後に登板', '4일 이상 뒤': '4日以上先に登板', 없음: 'なし' },
     logType: { 캐치볼: 'キャッチボール', 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },
     trigger: { 불펜: 'ブルペン', 라이브: 'ライブBP', 경기: '試合' },

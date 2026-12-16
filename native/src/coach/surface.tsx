@@ -1,6 +1,6 @@
 import type { BlurView as BlurViewType } from 'expo-blur';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -135,6 +135,8 @@ export function CoachSurface({
   const c = usePalette();
   const theme = useTheme();
   const win = useWindowDimensions();
+  /* 코치가 연 화면이 위에 쌓였으면 이 창은 남아 있되(돌아오면 그대로) 화면 읽기 · 손가락에서 빠진다 — 안 보이는 입력칸에 초점이 가지 않게 */
+  const onTop = useIsFocused();
   const inset = useSafeAreaInsets();
   const kbH = useAnimatedKeyboard().height;
   const reduceMotion = useReducedMotion();
@@ -354,7 +356,7 @@ export function CoachSurface({
 
   return (
     <SurfaceContext value={api}>
-      <View style={StyleSheet.absoluteFill}>
+      <View style={StyleSheet.absoluteFill} pointerEvents={onTop ? 'auto' : 'none'} accessibilityElementsHidden={!onTop} importantForAccessibility={onTop ? 'auto' : 'no-hide-descendants'}>
         {/* 뒤 화면 — 어둡게. 누르면 닫기. 열리는 · 닫히는 동안의 누름은 받아만 둔다(밑의 영상이 재생 · 이동되지 않게) */}
         <Pressable
           accessible={false}
@@ -370,7 +372,7 @@ export function CoachSurface({
         </Pressable>
         <GestureDetector gesture={pan}>
           <Animated.View
-            accessibilityViewIsModal
+            accessibilityViewIsModal={onTop}
             onAccessibilityEscape={() => close()}
             style={[
               styles.surface,

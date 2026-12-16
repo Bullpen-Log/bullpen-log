@@ -23,6 +23,10 @@ import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
+import { RECORD_READERS, RECORD_WRITES, proposeRecord, type LastChange, type RecordSession, type TurnRefs } from '@/lib/coach/record-tools';
+import { OPEN_TOOLS } from '@/lib/coach/tool-defs';
+import { teamEventsOf } from '@/lib/coach/team-events';
+import { excludedEquipment } from '@/lib/coach/equipment-said';
 
 /**
  * 코치 도구 실행(개인 비서 1단계) — 읽기는 DB 에서 앱이 정한 값만 글로(메모 글 · 영상 · 이름은 안 넣는다), 바꾸기는 카드만 모은다.
@@ -49,9 +53,15 @@ export type ToolSession = {
    * 없으면 오늘 운동 재료의 언어, 그것도 없으면 한국어(옛 호출). 도구 결과 · 거절 글(모델에게 가는 글)은 언어와 상관없다.
    */
   locale?: CoachLocale;
+  /** 앱이 알린 기능(COACH-V2-1216) — 없으면 옛 앱: 기록 열기 · 고치기 · 되돌리기 카드를 만들지 않는다 */
+  caps?: ReadonlySet<string>;
+  /** 이 답이 다룬 기록 · 근거 — 부르는 쪽이 같은 대화의 앞 기록(focus)을 넣어 주고, 답을 저장할 때 같이 남긴다 */
+  /** 바로 앞 코치 말 */
+  asked?: string | null;
+  turn?: TurnRefs;
+  lastChange?: () => Promise<LastChange | null>;
+  saved?: boolean;
 };
-
-
 
 /** 이번 주 틀의 지문 — 카드를 만든 그 틀일 때만 일정 바꾸기를 실행한다(그새 바뀌었으면 다시 말해 달라고) */
 export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 16);
@@ -140,15 +150,11 @@ const READERS: Record<string, Reader> = {
     const range = { gte: dbDate(from), lte: dbDate(to) };
     const [own, team] = await Promise.all([
       prisma.calendarEvent.findMany({ where: { userId: s.user.id, date: range }, orderBy: { date: 'asc' }, select: { date: true, time: true, title: true } }),
-      prisma.orgEvent.findMany({
-        where: { date: range, status: { not: 'cancelled' }, org: { members: { some: { userId: s.user.id, status: 'ACTIVE' } } } },
-        orderBy: { date: 'asc' },
-        select: { date: true, time: true, kind: true },
-      }),
+teamEventsOf(prisma, s.user.id, from, to),
     ]);
     const rows = [
       ...own.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: calendarKindOf(e.title), from: '내 달력' })),
-      ...team.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: EVENT_LABEL[e.kind] ?? '기타', from: '팀 · 레슨' })),
+      ...team.map((e) => ({ d: e.date, t: e.time, k: EVENT_LABEL[e.kind] ?? '기타', from: '팀 · 레슨' })),
     ].sort((a, b) => (a.d === b.d ? (a.t ?? '').localeCompare(b.t ?? '') : a.d < b.d ? -1 : 1));
     if (!rows.length) return { text: `${from} ~ ${to}: 일정 없음` };
     return { text: [`일정 ${from} ~ ${to} (날짜 | 시각 | 종류 | 어디):`, ...rows.map((e) => `- ${e.d} | ${e.t ?? '시각 없음'} | ${e.k} | ${e.from}`)].join('\n') };
@@ -193,13 +199,16 @@ const READERS: Record<string, Reader> = {
     /* 최근 1년 안 · 날짜를 아는 분석만(동의 글 ④) */
     const all = await loadReportSummaries(s.user.id);
     const list = recentReports(all, s.today).slice(0, 10);
-    if (!list.length) return { text: all.length ? '최근 1년 안에 한 3D 동작 분석이 없어요.' : '3D 동작 분석을 한 적이 없어요.' };
+    /* 지금 기준으로 판정한 것만 읽는다(lib/pitch-3d/v2/report.ts jobReportSummary) — 예전 기준의 분석이 있을 수 있어 '한 적이 없다'고 하지 않는다 */
+    const other = '예전 판정 기준으로 한 분석이나 아직 끝나지 않은 분석은 여기에 없다. 한 적이 없다고 단정하지 않고, 기준이 다른 결과끼리 견주지 않는다.';
+    if (!list.length) return { text: `${all.length ? '최근 1년 안에 지금 기준으로 판정한 3D 동작 분석이 없다.' : '지금 기준으로 판정한 3D 동작 분석이 없다.'} ${other}` };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
       !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(찍은 날 | 판정):`,
         ...list.map((a) => `- ${a.capturedOn ?? '모름'} | ${verdict(a)}`),
+        other,
       ].join('\n'),
     };
   },
@@ -243,7 +252,9 @@ const READERS: Record<string, Reader> = {
     if (!s.todayWork) return { text: '지금은 운동을 찾을 수 없어요.', error: true };
     const q = norm(String(input.query ?? ''));
     if (!q) return { text: '찾을 말을 주세요.', error: true };
-    const hits = (await s.todayWork.picker()).filter((p) => !p.inPlan && !p.unsafe && (norm(p.title).includes(q) || p.bodyParts.some((b) => norm(b).includes(q)) || norm(p.category).includes(q)));
+    const banned = new Set([...((input.without as string[] | null | undefined) ?? []), ...excludedEquipment(s.said)]);
+    const gear = banned.size ? new Map((await visibleExercises()).map((e) => [e.id, e.equipment])) : null;
+    const hits = (await s.todayWork.picker()).filter((p) => !gear?.get(p.id)?.some((q) => banned.has(q)) && !p.inPlan && !p.unsafe && (norm(p.title).includes(q) || p.bodyParts.some((b) => norm(b).includes(q)) || norm(p.category).includes(q)));
     if (!hits.length) return { text: `'${input.query}'로 오늘 더할 수 있는 운동이 없어요.` };
     return {
       text: [
@@ -301,29 +312,50 @@ export function toolboxOf(s: ToolSession): Toolbox {
   const locale = s.locale ?? s.todayWork?.locale;
   const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, goal: s.goal ?? null, locale };
   /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
+  const record: RecordSession = {
+    user: s.user, today: s.today, said: s.said, asked: s.asked ?? null, locale: locale ?? 'ko', caps: s.caps ?? new Set(),
+    turn: s.turn ?? { focus: null, evidence: [], compare: null }, lastChange: s.lastChange ?? (async () => null),
+  };
   const todayWork: TodayWork | undefined = s.todayWork && { ...s.todayWork, locale, health: s.todayWork.health && s.health };
   return {
     async run(name, raw) {
       if (READ_NAMES.has(name)) {
         const input = parseToolInput(name, raw);
         if (!input) return { text: '입력 모양이 틀렸어요.', error: true };
-        return READERS[name](s, input);
+        const own = RECORD_READERS[name];
+        return own ? own(record, input) : READERS[name](s, input);
       }
       if (!WRITE_NAMES.has(name)) return { text: '모르는 도구예요.', error: true };
       /*
        * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
        * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
        */
-      const hold = name === 'open_screen' ? null : writeHoldOf(s.said);
+      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(s.said);
       if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
       if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
+      if (RECORD_WRITES.has(name)) {
+        const input = parseToolInput(name, raw);
+        if (!input) return { text: '카드를 못 만들었어요: 입력 모양이 틀렸어요.', error: true };
+        const r = await proposeRecord(record, name, input);
+        if ('refuse' in r) return { text: `카드를 못 만들었어요: ${r.refuse}`, error: true };
+        for (const card of 'cards' in r ? r.cards : [r.card]) {
+          const added = addCard(s.cards, card, CARDS_MAX);
+          if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
+        }
+        return { text: 'cards' in r ? r.text : cardMadeText(r.card) };
+      }
       const p = name === 'change_today' ? await proposeTodayRaw(todayWork, raw) : ASSIST_TOOLS.has(name) ? await proposeAssist(s.user, s.today, name, raw, locale) : propose(name, ctx, raw);
       if ('refuse' in p) return { text: `카드를 못 만들었어요: ${p.refuse}`, error: true };
+      const put = name === 'change_today' ? ((p.card.args as { kind?: string; in?: string; id?: string }).in ?? ((p.card.args as { kind?: string }).kind === 'add' ? (p.card.args as { id?: string }).id : undefined)) : undefined;
+      const banned = put ? excludedEquipment(s.said) : [];
+      const needs = banned.length ? ((await visibleExercises()).find((e) => e.id === put)?.equipment ?? []).filter((q) => banned.includes(q)) : [];
+      if (needs.length) return { text: `카드를 못 만들었어요: 사용자가 이번에 쓰지 않겠다고 한 장비(${needs.join(' · ')})가 필요한 운동이에요. find_exercises 로 그 장비가 없는 운동을 찾아 주세요.`, error: true };
       const card = name === 'change_week' ? { ...p.card, args: { ...(p.card.args as object), token: slotsKey(s.week) } } : p.card;
       const added = addCard(s.cards, card, CARDS_MAX);
       if ('refuse' in added) return { text: `카드를 못 만들었어요: ${added.refuse}`, error: true };
       return { text: cardMadeText(card) };
     },
     cards: () => s.cards,
+    saved: s.saved,
   };
 }

@@ -24,6 +24,7 @@ import {
   pillRadius,
   pillTopAt,
   readableBand,
+  longReply,
   timeline,
   type TimelineItem,
 } from '~/coach/chat-edges';
@@ -36,7 +37,11 @@ const check = (v: unknown, label: string) => {
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 {
-  check(DM.body === 16 && DM.line + 2 * DM.padY === 40 && DM.padX === 12, '16pt type in a 40pt bubble, 12pt horizontal padding');
+  /* COACH-V2-1216 계약 — 본문 16 · 줄 23 · 문단 8 · 안쪽 13/9 · 폭 80%(긴 분석 90%) · 이어진 마디 4 */
+  check(DM.body === 16 && DM.line === 23 && DM.padX === 13 && DM.padY === 9 && DM.paraGap === 8, '16/23 type, 13 and 9pt padding, 8pt between paragraphs');
+  check(DM.line + 2 * DM.padY === 41, 'a one-line bubble is 41pt tall');
+  check(dmBubbleWidth(377) === Math.round(369 * 0.8) && dmBubbleWidth(377, true) === Math.min(Math.round(369 * 0.9), 369 - 44), 'ordinary replies use 80%, long analysis up to 90% without covering the avatar lane');
+  check(!longReply('어제 불펜은 30구였어. 12월 8일보다 2구 많아.') && longReply('가'.repeat(181)) && longReply('하나\n\n둘\n\n셋'), 'long means over 180 characters or three paragraphs');
   check(8 + DM.gutter + DM.avatarInset === 16 && DM.inlineAvatar === 28 && DM.avatarGap === 12, 'avatar starts at 16pt, text bubble at 56pt');
   for (const sheet of [304, 359, 377, 414, 700, 1024]) {
     const w = dmBubbleWidth(sheet);
@@ -256,7 +261,7 @@ const dividers = (rows: ReturnType<typeof timeline>) => rows.map((r) => r.divide
     { id: 'p', role: 'user', at: s(3), failed: true },
   ]);
   check(rows[0].last && rows[1].first, 'a failed send stands alone (retry row below it)');
-  check(DM.innerGap === 2 && DM.groupGap === 12, '2pt between bubbles and 12pt between turns');
+  check(DM.innerGap === 4 && DM.groupGap === 12, '4pt between bubbles and 12pt between turns');
   check(DM.outerRadius === 20 && DM.innerRadius === 4, '20pt outer arc and 4pt join');
 }
 

@@ -60,6 +60,11 @@ function chat(open: string, chip: M.ChipState, answers: Reply[]) {
     fixture: null,
     applyFollow() {},
     setNotice() {},
+    /* COACH-V2-1216 — 저절로 열기 · 제한된 답 · 앞 제안 거두기(규칙은 native-coach-v2-selftest 가 본다) */
+    setLocalHit() {},
+    navNow: () => 0,
+    COACH_CAPS: ['view', 'receipt'],
+    retireCards: (m: unknown[]) => m,
     coachCacheEpoch: () => 1,
     coachRpc: async (_n: string, said: string, _src: unknown, detail: Detail) => {
       calls.push({ ...JSON.parse(JSON.stringify(detail)), said });

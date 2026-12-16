@@ -50,6 +50,7 @@ export const RPC_MODULE_CAPABILITY: Record<string, OpAccess> = {
   /* 코치 AI 대화(2026-11-01) — 코치와 같은 능력 */
   'coach-chat': { cap: 'analysis' },
   'coach-notify': { cap: 'analysis' },
+  'coach-memory': { cap: 'analysis' },
   'app-armcare': { cap: 'armcare' },
   armcare: { cap: 'armcare' },
   'app-library': { cap: 'library' },

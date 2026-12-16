@@ -22,11 +22,11 @@ const BlurView: typeof NativeBlur | null =
  */
 const FEATHER_STEPS = [1, 2, 3, 4, 5, 6, 7, 9, 11] as const;
 
-export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
+export function HeaderVeil({ c, height, feather = DM.feather }: { c: Palette; height: number; feather?: number }) {
   const quiet = useQuietSurface(c);
   const theme = useTheme();
   if (height <= 0) return null;
-  const total = height + DM.feather;
+  const total = height + feather;
   const blur = !quiet && BlurView;
   /* 바탕색 덮개의 진하기 — 맨 위 · 머리 밑 끝 · 띠 끝(0) */
   const [a0, a1] = quiet ? [1, 1] : blur ? [0.94, 0.64] : [0.98, 0.94];
@@ -41,7 +41,7 @@ export function HeaderVeil({ c, height }: { c: Palette; height: number }) {
               <>
                 {FEATHER_STEPS.map((k, i) => (
                   /* i = 0 이 가장 길다(띠 끝 가까이까지), 갈수록 머리 쪽에서 끝난다 */
-                  <B key={i} tint={tint} intensity={k} style={[st.fill, { height: Math.max(0, height + DM.feather * 0.7 - i * 5) }]} />
+                  <B key={i} tint={tint} intensity={k} style={[st.fill, { height: Math.max(0, height + feather * 0.7 - (i * 5 * feather) / DM.feather) }]} />
                 ))}
               </>
             );

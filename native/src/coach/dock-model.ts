@@ -86,6 +86,18 @@ export function dockBase(stack: readonly DockRoute[]): { base: DockRoute | null;
   return { base: null, top, covered: false };
 }
 
+/** iOS 가 창으로 띄우는 화면(app/_layout.tsx 의 presentation) — 뿌리에 얹은 버튼보다 앞에 온다 */
+const isPresented = (r: DockRoute) => isSheet(r) || isCover(r);
+/**
+ * 보이는 화면 밑에 창이 깔려 있나(COACH-V2-5000-R2) — 코치가 기록 창을 열고, 거기서 링크로 비교 화면을 열면 비교도 그 창 안에 그려져 뿌리의 버튼을 덮었다.
+ * 이때는 버튼을 창보다 앞에 그린다(dock.tsx)
+ */
+export function dockAbove(stack: readonly DockRoute[]): boolean {
+  const { base } = dockBase(stack);
+  const at = base ? stack.findLastIndex((r) => r.key === base.key) : -1;
+  return at > 0 && stack.slice(0, at).some(isPresented);
+}
+
 /** 셸(app/index.tsx)이 알려 주는 지금 상태 — dock-store.ts */
 export type DockShellState = {
   /** 로그인한 싱커 계정의 셸이 붙었고 오늘을 안다 */
@@ -114,8 +126,10 @@ export type DockInput = DockShellState & {
 
 export function dockPresentation(i: DockInput): DockPresentation {
   if (!i.ready || !i.coach || i.inOrg || i.keyboard) return 'hidden';
-  const { base, top } = dockBase(i.stack);
+  const { base, top, covered } = dockBase(i.stack);
   if (!base || !top) return 'hidden';
+  /* 창보다 앞에 그리는 버튼은 그 위에 또 창(코치 · 시트)이 뜨면 그 창까지 덮는다 — 그동안은 숨긴다 */
+  if (covered && dockAbove(i.stack)) return 'hidden';
   if ((isDockHiddenRoute(top.name) && !isCoachSheet(top.name)) || isDockHiddenRoute(base.name) || isCover(top)) return 'hidden';
   if (i.slotOf?.(base.key) === 'hidden') return 'hidden';
   if (base.name === 'index') {

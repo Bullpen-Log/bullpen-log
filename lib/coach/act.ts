@@ -1,3 +1,4 @@
+import { saidCounts } from '@/lib/coach/said-values';
 import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 
 /**
@@ -84,7 +85,7 @@ export function sanitizeAct(raw: unknown, today: string, said: string): CoachAct
   const date = o.date == null ? today : o.date;
   if (!validDay(date) || date > today || date < shift(today, -ACT_LOG_DAYS_BACK)) return null;
   const n = o.count;
-  const count = typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= ACT_MAX_COUNT && saidNumber(said, n) ? n : null;
+  const count = typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= ACT_MAX_COUNT && saidCounts(said).includes(n) ? n : null;
   return { kind: 'log', date, type: o.type as ActLogType, count };
 }
 

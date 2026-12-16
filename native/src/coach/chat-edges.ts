@@ -28,23 +28,27 @@ export const DM = {
   avatarInset: 4,
   avatarGap: 12,
   body: 16,
-  line: 20,
-  padX: 12,
-  padY: 10,
+  line: 23,
+  /** 문단 사이 */
+  paraGap: 8,
+  padX: 13,
+  padY: 9,
   readMax: 660,
   /** 묶음 안 · 묶음 사이 */
-  innerGap: 2,
+  innerGap: 4,
   groupGap: 12,
   /** 말풍선 바깥 모서리 · 이어진 안쪽 모서리 */
   outerRadius: 20,
   innerRadius: 4,
 } as const;
 
-/** 얼굴 자리를 빼기 전의 같은 열을 기준으로 양쪽 말풍선의 폭을 제한한다. */
-export function dmBubbleWidth(sheet: number) {
+/** 긴 분석 답 — 좁은 말풍선에 길게 늘어지지 않게 조금 더 넓게 쓴다 */
+export const longReply = (text: string): boolean => text.length > 180 || text.split(/\n\s*\n/).filter((p) => p.trim()).length >= 3;
+/** 얼굴 자리를 빼기 전의 같은 열을 기준으로 양쪽 말풍선의 폭을 제한한다 — 보통 80%, 긴 답 90%. */
+export function dmBubbleWidth(sheet: number, long = false) {
   if (sheet <= 0) return undefined;
   const column = Math.min(DM.readMax, sheet - DM.gutter * 2);
-  return Math.max(0, Math.min(Math.round(column * 0.74), column - DM.avatarInset - DM.inlineAvatar - DM.avatarGap));
+  return Math.max(0, Math.min(Math.round(column * (long ? 0.9 : 0.8)), column - DM.avatarInset - DM.inlineAvatar - DM.avatarGap));
 }
 
 export const pillRadius = (h: number): number => Math.min(DM.pillRadiusMax, h / 2);
@@ -81,17 +85,41 @@ export type EdgeInput = {
   bottomPad: number;
   /** 알약 위에 쌓인 덧붙임의 잰 높이(없으면 0) */
   accessoriesH: number;
+  /** 머리 밑 흐림 띠 · 끝 여백 · 지금 글씨의 한 줄 — 낮은 창이면 좁혀진 값(chatChrome) */
+  feather?: number;
+  restGap?: number;
+  line?: number;
 };
-/** 입력과 안내를 제외하고 답변 두 줄 정도는 남긴다. 안내는 잘리기 전의 자연 높이로 판단한다. */
+/**
+ * 낮은 창의 틀(COACH-V2-5000-R2) — 가로로 들고 자판을 올리면 대화 칸이 150pt 남짓이라, 머리 · 흐림 띠 · 입력이 앞 답을 다 덮었다(검수 852×393 캡처).
+ * 이때는 머리를 한 줄로, 손잡이 자리 · 흐림 띠 · 바닥 여백을 얇게 한다. 누르는 자리 44 는 그대로. 잰 머리 높이를 보지 않아 다시 재기가 되풀이되지 않는다
+ */
+export function chatChrome(i: { areaH: number; fontScale: number; /** 자판이 없을 때 홈 막대 자리 */ homePad: number }) {
+  const fs = Math.max(1, i.fontScale);
+  const line = DM.line * fs;
+  const tight = i.areaH > 0 && i.areaH < 200 + 60 * fs;
+  return tight
+    ? { tight, line, headerTop: 4, feather: 8, bottomPad: 4, restGap: 4 }
+    : { tight, line, headerTop: 23, feather: DM.feather as number, bottomPad: Math.max(12, i.homePad), restGap: DM.restGap as number };
+}
+/**
+ * 입력과 안내를 제외하고 답변 두 줄 정도는 남긴다. 안내는 잘리기 전의 자연 높이로 판단한다. fallback — 그래도 두 줄이 안 남는 창(작은 폰의 가로 자판 ·
+ * 큰 글씨 · 붙인 자료): 머리에 '자판 접고 답변 보기'를 둔다
+ */
 export function composerFit(i: EdgeInput, expanded: boolean) {
-  const reserve = 80;
+  const feather = i.feather ?? DM.feather;
+  const line = i.line ?? DM.line;
+  const thin = feather < DM.feather;
+  const two = Math.ceil(line * 2);
+  const reserve = thin ? two : 80;
   const gap = i.accessoriesH > 0 ? DM.stackGap : 0;
-  const room = i.areaH - i.headerH - DM.feather - i.bottomPad - gap;
+  const room = i.areaH - i.headerH - feather - i.bottomPad - gap;
   const expand = !expanded && i.areaH > 0 && room - i.pillH - i.accessoriesH < reserve;
   // 입력 높이의 상한은 실제 입력 높이와 독립적으로 계산해 재측정이 반복되지 않게 한다. 테두리는 최대 2pt.
-  const inputMaxH = expanded ? Math.min(116, Math.max(64, room - reserve - i.accessoriesH - 2)) : 116;
+  const inputMaxH = expanded ? Math.min(116, Math.max(thin ? DM.pillMin : 64, room - reserve - i.accessoriesH - 2)) : 116;
   const notesMaxH = Math.max(44, room - reserve - i.pillH);
-  return { expand, inputMaxH, notesMaxH };
+  const left = room - i.pillH - Math.min(i.accessoriesH, notesMaxH);
+  return { expand, inputMaxH, notesMaxH, fallback: expanded && i.areaH > 0 && left < two };
 }
 
 export type EdgeLayout = {
@@ -114,7 +142,7 @@ export function chatEdges(i: EdgeInput): EdgeLayout {
   const r = pillRadius(i.pillH);
   const pillTop = i.areaH - i.bottomPad - i.pillH;
   const scrollBottom = i.bottomPad + i.pillH - r;
-  const occTop = i.headerH + DM.feather;
+  const occTop = i.headerH + (i.feather ?? DM.feather);
   const occBottom = r + (i.accessoriesH > 0 ? i.accessoriesH + DM.stackGap : 0);
   return {
     scrollBottom,
@@ -122,7 +150,7 @@ export function chatEdges(i: EdgeInput): EdgeLayout {
     occTop,
     occBottom,
     padTop: occTop,
-    padBottom: occBottom + DM.restGap,
+    padBottom: occBottom + (i.restGap ?? DM.restGap),
     latestBottom: occBottom + 6,
   };
 }
@@ -132,11 +160,34 @@ export const readableBand = (m: { y: number; viewport: number }, e: Pick<EdgeLay
   top: m.y + e.occTop,
   bottom: m.y + m.viewport - e.occBottom,
 });
-/** 보이는 구역에 실제로 들어온 마디만(가장자리에 닿기만 한 것은 아니다) — 가려진 마디는 읽음이 되지 않는다 */
+/** 읽었다고 볼 만큼 — 글 한 줄(그보다 낮은 마디는 전부) */
+const READ_MIN = 20;
+/** 보이는 구역에 글 한 줄은 들어온 마디만 — 가장자리에 1pt 걸친 마디 · 가려진 마디는 읽음이 되지 않는다(COACH-V2-5000-R1 10번) */
 export const boxReadable = (box: { y: number; height: number }, band: { top: number; bottom: number }): boolean =>
-  band.bottom > band.top && box.height > 0 && box.y < band.bottom && box.y + box.height > band.top;
+  box.height > 0 && Math.min(band.bottom, box.y + box.height) - Math.max(band.top, box.y) >= Math.min(READ_MIN, box.height);
 /** 그 마디로 갈 때의 굴림 자리 — 머리에 가려지지 않게 그 밑 12pt */
 export const anchorOffset = (boxY: number, occTop: number, pad = 12): number => Math.max(0, boxY - occTop - pad);
+
+/** 머리 바로 밑에서 읽던 자리 — 마디와 그 안의 몫(0 맨 위 ~ 1 맨 아래). 폰을 돌려 줄이 다시 나뉘어도 같은 글이 그 자리에 있게(COACH-V2-5000-R2) */
+export type ReadAnchor = { id: string; part: number };
+type Boxes = ReadonlyMap<string, { y: number; height: number }>;
+export function anchorOf(boxes: Boxes, y: number, occTop: number): ReadAnchor | null {
+  const top = y + occTop;
+  let best: { id: string; y: number; height: number } | null = null;
+  for (const [id, b] of boxes) if (b.height > 0 && b.y + b.height > top && (!best || b.y < best.y)) best = { id, ...b };
+  return best ? { id: best.id, part: Math.max(0, Math.min(1, (top - best.y) / best.height)) } : null;
+}
+export function scrollForAnchor(boxes: Boxes, a: ReadAnchor, occTop: number): number | null {
+  const b = boxes.get(a.id);
+  return b ? Math.max(0, b.y + b.height * a.part - occTop) : null;
+}
+
+/**
+ * 낮은 창에서 자판이 올라왔을 때의 굴림 자리 — 마지막 답이 보이는 칸보다 길면(글 밑에 링크 · 카드가 붙은 답) 끝이 아니라 글의 처음을 머리 바로 밑에 둔다.
+ * 끝에 맞추면 링크만 보이고 답은 머리 뒤에 숨었다. 다 보이는 답이면 null(끝 그대로)
+ */
+export const lastAnswerOffset = (box: { y: number; height: number }, v: { top: number; height: number; occTop: number }): number | null =>
+  box.height > v.height ? anchorOffset(v.top + box.y, v.occTop, 2) : null;
 
 /**
  * 보이는 높이가 줄었을 때(자판 · 여러 줄 알약 · 낮은 창) 끝을 읽던 사람을 끝에 두나 — 지난 답을 읽던 사람은 위 자리 그대로(아무것도 안 한다).

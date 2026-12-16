@@ -7,6 +7,10 @@
  */
 const real = (p) => new URL(`../${p}`, import.meta.url).href;
 const WRAP = {
+  '@/lib/coach/report-compare-load': `
+import * as R from ${JSON.stringify(real('lib/coach/report-compare-load.ts'))};
+export const compareLatestReports = async (u) => globalThis.__labCompare ?? R.compareLatestReports(u);
+`,
   '@/lib/coach/selected-record': `
 import * as R from ${JSON.stringify(real('lib/coach/selected-record.ts'))};
 export * from ${JSON.stringify(real('lib/coach/selected-record.ts'))};

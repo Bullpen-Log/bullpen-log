@@ -3,6 +3,7 @@ import { GlassContainer, GlassView, isLiquidGlassAvailable } from 'expo-glass-ef
 import { useRootNavigationState } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, AppState, Keyboard, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -46,6 +47,7 @@ import {
   dockLabel,
   dockHint,
   dockMorphTarget,
+  dockAbove,
   dockPresentation,
   dockPressTarget,
   mix,
@@ -100,6 +102,8 @@ function fingerTransform(x: number, y: number, pulse: number) {
   ];
 }
 type InboxStatus = { owner: string; active: boolean; unread: number };
+/** 마지막으로 읽은 상태 — 버튼을 창 앞으로 옮겨 다시 붙일 때(dockAbove) 첫 누름이 서버 답을 기다리지 않게. 계정이 다르면 쓰지 않는다(mine) */
+let lastStatus: InboxStatus | null = null;
 
 function useKeyboardShown(): boolean {
   const [on, setOn] = useState(false);
@@ -144,7 +148,8 @@ export function CoachDock() {
   }, [soft, raw]);
 
   const slot = base ? dockSlotOf(base.key) : null;
-  return (
+  const above = dockAbove(stack);
+  const surface = (
     <DockSurface
       shown={shown}
       interactive={dockAcceptsInput(shown, top)}
@@ -153,6 +158,8 @@ export function CoachDock() {
       slot={slot && slot !== 'hidden' ? slot : null}
     />
   );
+  /* 창 안에 쌓인 화면이면 창보다 앞에(app/_layout.tsx 의 알림 글과 같은 길) — 버튼은 늘 하나다. 화면 읽기를 가두지 않는다 */
+  return above ? <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{surface}</FullWindowOverlay> : surface;
 }
 
 function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
@@ -308,7 +315,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
    * 안 읽은 메시지 · 코치를 시작했나 — 계정마다, 보일 때만 30초마다 · 앱이 앞으로 올 때 · 화면이 바뀔 때(코치 창을 닫을 때 포함).
    * 버튼이 보이고 숨는 것은 이것을 기다리지 않는다(창이 비킨 장면에 곧바로 — R3)
    */
-  const [status, setStatus] = useState<InboxStatus | null>(null);
+  const [status, setStatus] = useState<InboxStatus | null>(() => lastStatus);
   const owner = shell.owner;
   useEffect(() => {
     if (!interactive || !owner) return;
@@ -319,7 +326,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
       const n = ++seq;
       void rpc<{ active: boolean; unread: number }>('coach-chat.loadCoachInboxStatus')
         .then((v) => {
-          if (live && n === seq) setStatus({ owner, active: v.active, unread: v.unread });
+          if (live && n === seq) setStatus((lastStatus = { owner, active: v.active, unread: v.unread }));
           /* 대화를 미리 읽어 둔다(읽기만) — 비었으면 창을 낮게 열고, 열자마자 대화를 그린다(coach/chat-cache.ts) */
           if (live && v.active) prefetchCoachChat(owner);
         })
