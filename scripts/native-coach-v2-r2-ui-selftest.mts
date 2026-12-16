@@ -82,6 +82,19 @@ await scenario({ id: 'UI-741', family: 'UI', fixture: 'the return card on a reco
   const peek = src('native/src/coach/coach-peek.tsx');
   return { ok: /<Animated\.View[^>]*pointerEvents=\{focused \? 'auto' : 'none'\}[^>]*accessibilityElementsHidden=\{!focused\}[^>]*importantForAccessibility=\{focused \? 'auto' : 'no-hide-descendants'\}/.test(peek) };
 });
+/* AI 를 끄면 기억도 지워지고 정기 확인도 멈추는데 확인 글은 대화와 목표만 말했다(2026-12-16 시뮬레이터) — 지우기 전에 무엇이 사라지는지 다 말한다 */
+const UX = await import('~/coach/i18n-ux');
+for (const [id, locale, words] of [['PRIV-742', 'ko', [/대화/, /목표/, /기억/, /맡긴 일/, /복구할 수 없/, /훈련 계획은 유지/]], ['PRIV-743', 'en', [/chats/, /goals/, /remembers/, /check-ins/, /can’t be restored/, /training plan stays/]], ['PRIV-744', 'ja', [/会話/, /目標/, /記憶|覚え/, /任せた/, /元に戻せません/, /トレーニング計画は残り/]]] as const)
+  await scenario({ id, family: 'PRIV', fixture: 'AI is on with chats, goals, saved memories and a scheduled check', locale, trigger: 'turn AI off in coach settings', expected: 'the confirmation names everything that is deleted or stopped, and what stays', writes: 0 }, () => {
+    const body = UX.uxCopy(locale).aiOffBody;
+    const screen = src('native/src/coach/settings-content.tsx');
+    return { ok: words.every((w) => w.test(body)) && /confirm === 'off' \? u\.aiOffBody/.test(screen), actual: body };
+  });
+await scenario({ id: 'PRIV-745', family: 'PRIV', fixture: 'memory on, then AI is turned off', locale: 'ko', trigger: 'look at the settings list right after', expected: 'the memory row says off at once, as the server does; a row that was hidden stays hidden', writes: 0 }, () => {
+  const screen = src('native/src/coach/settings-content.tsx');
+  const apply = screen.slice(screen.indexOf('function apply(why: Reset)'), screen.indexOf("if (page === 'notify')"));
+  return { ok: /if \(why === 'off'\) setMemoryOn\(\(cur\) => \(cur === null \? null : false\)\)/.test(apply) };
+});
 await scenario({ id: 'UI-733', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
   ok: E.placeToKeep(true, null) === 'end' && E.placeToKeep(true, { id: 'a', part: 0.2 }) === 'end' && JSON.stringify(E.placeToKeep(false, { id: 'a', part: 0.2 })) === '{"id":"a","part":0.2}' && E.placeToKeep(false, null) === null
     && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),

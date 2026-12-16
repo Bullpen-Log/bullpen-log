@@ -26,6 +26,7 @@ import { coachOwnerKey, coachRpc } from './coach-rpc';
 import { dockShellNow } from './dock-store';
 import { ownerGate } from './owner-gate';
 import { coachCopy } from './i18n';
+import { uxCopy } from './i18n-ux';
 import { CoachMemorySettings } from './memory-settings';
 import { CoachNotifySettings } from './notify-settings';
 import { styleViewOf, type saveKind, type StyleView } from './style-draft';
@@ -52,6 +53,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
   const reduceMotion = useReducedMotion();
   const locale = useAppCoachLocale();
   const t = coachCopy(locale);
+  const u = uxCopy(locale);
   const [chat, setChat] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState<Reset | null>(null);
@@ -185,6 +187,8 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
       clearCoachChatCache();
       resetThreadStores(owner);
       setChat((cur) => cur && { ...cur, threads: [], ...(why === 'off' ? { consented: false, left: 0 } : {}) });
+      /* 서버가 기억을 지우고 껐다(dropMemory) — 다시 읽을 때까지 '켜짐'으로 남지 않게 */
+      if (why === 'off') setMemoryOn((cur) => (cur === null ? null : false));
       setConfirm(null);
       onReset?.(why);
       toast(why === 'off' ? t.settingsAiOffDone : t.settingsClearedDone);
@@ -332,7 +336,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
             <Text accessibilityRole="header" style={[TYPE.card, { color: c.ink }]}>
               {confirm === 'off' ? t.settingsOffTitle : t.settingsClearTitle}
             </Text>
-            <Text style={[TYPE.body, { color: c.ink }]}>{confirm === 'off' ? t.settingsOffBody : t.settingsClearBody}</Text>
+            <Text style={[TYPE.body, { color: c.ink }]}>{confirm === 'off' ? u.aiOffBody : t.settingsClearBody}</Text>
             <View style={st.actions}>
               <ActionButton compact tone="secondary" label={t.cancel} disabled={busy} onPress={() => setConfirm(null)} />
               <ActionButton
