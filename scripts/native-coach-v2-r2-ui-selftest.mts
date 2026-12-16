@@ -62,17 +62,17 @@ const cal = A.calendarAttachOf('2026-12-18', 'Asia/Seoul')!;
 await scenario({ id: 'UI-707', family: 'UI', fixture: 'an attachment offered but not included', locale: 'ko', trigger: 'send', expected: 'nothing from the screen is sent', writes: 0 }, () => ({ ok: A.attachToSend({ a: cal, on: false }, 't') === null }));
 await scenario({ id: 'UI-708', family: 'UI', fixture: 'an included attachment after it was sent once', locale: 'ko', trigger: 'send the next message', expected: 'it is not sent again by itself', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: true }, 'sent'), 't') === null }));
 await scenario({ id: 'UI-709', family: 'UI', fixture: 'an included attachment, then another chat is opened', locale: 'ko', trigger: 'send there', expected: 'the first chat’s attachment stays out of it', writes: 0 }, () => ({ ok: A.attachToSend(A.chipAfter({ a: cal, on: false }, 'include', 'chat-1'), 'chat-2') === null }));
-await scenario({ id: 'UI-713', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
+await scenario({ id: 'UI-733', family: 'UI', fixture: 'the keyboard closes while an answer is being read (the window grows back)', locale: 'ko', trigger: '답변 보기', expected: 'the same answer is still on screen, not the top of the chat', writes: 0 }, () => ({
   ok: E.placeToKeep(true, null) === 'end' && E.placeToKeep(true, { id: 'a', part: 0.2 }) === 'end' && JSON.stringify(E.placeToKeep(false, { id: 'a', part: 0.2 })) === '{"id":"a","part":0.2}' && E.placeToKeep(false, null) === null
     && /keyboardWillHide', \(\) => \{\s+[^}]*const to = placeToKeep\(follow\.current\.following, reading\.current \?\? anchorOf\(/.test(src('native/src/app/coach-chat.tsx')),
   actual: 'rule only — the scroll itself was checked on the simulator',
 }));
-await scenario({ id: 'UI-715', family: 'UI', fixture: 'the app itself moved the chat to the last answer (iOS still reports “scroll ended”)', locale: 'ko', trigger: 'the keyboard opens twice', expected: 'the chat still follows the end; only a finger can stop it', writes: 0 }, () => {
+await scenario({ id: 'UI-735', family: 'UI', fixture: 'the app itself moved the chat to the last answer (iOS still reports “scroll ended”)', locale: 'ko', trigger: 'the keyboard opens twice', expected: 'the chat still follows the end; only a finger can stop it', writes: 0 }, () => {
   const chat = src('native/src/app/coach-chat.tsx');
   const end = /onMomentumScrollEnd=\{(.+)\}>?\s*$/m.exec(chat)?.[1] ?? '';
   return { ok: /userScroll\.current/.test(end) && /onUserScrollEnd\(\)/.test(end), actual: end };
 });
-await scenario({ id: 'UI-714', family: 'UI', fixture: 'the largest accessibility text in landscape with the keyboard', locale: 'ko', trigger: 'start typing', expected: 'one whole line of the typed text fits in the box', writes: 0 }, () => {
+await scenario({ id: 'UI-734', family: 'UI', fixture: 'the largest accessibility text in landscape with the keyboard', locale: 'ko', trigger: 'start typing', expected: 'one whole line of the typed text fits in the box', writes: 0 }, () => {
   const cut = [1, 1.35, 1.79, 2.14, 2.64, 3.1].filter((fs) => {
     const ch = E.chatChrome({ areaH: 148, fontScale: fs, homePad: 0 });
     const fit = E.composerFit({ areaH: 148, headerH: ch.headerTop + 44, pillH: 44, bottomPad: ch.bottomPad, accessoriesH: 0, feather: ch.feather, line: ch.line }, true);
@@ -82,11 +82,11 @@ await scenario({ id: 'UI-714', family: 'UI', fixture: 'the largest accessibility
 });
 const C = await import('~/coach/card-state');
 const K = await import('~/coach/dock-model');
-await scenario({ id: 'UI-712', family: 'UI', fixture: 'the coach’s own settings pages (settings, alerts, memory)', locale: 'ko', trigger: 'open each page', expected: 'no floating coach button covers a control there, and the page under it keeps its own', writes: 0 }, () => {
+await scenario({ id: 'UI-732', family: 'UI', fixture: 'the coach’s own settings pages (settings, alerts, memory)', locale: 'ko', trigger: 'open each page', expected: 'no floating coach button covers a control there, and the page under it keeps its own', writes: 0 }, () => {
   const own = ['coach-settings', 'coach-notify', 'coach-memory'];
   return { ok: own.every((r) => K.isDockHiddenRoute(r) && K.isCoachSheet(r)) && !K.isDockHiddenRoute('pitch/compare') && !K.isDockHiddenRoute('analysis'), actual: own.map((r) => [r, K.isDockHiddenRoute(r), K.isCoachSheet(r)]) };
 });
-await scenario({ id: 'UI-711', family: 'UI', fixture: 'a proposal after it was withdrawn, is being withdrawn, expired or was replaced', locale: 'ko', trigger: 'the line at the top of the card', expected: 'it no longer says a tap will change something', writes: 0 }, () => {
+await scenario({ id: 'UI-731', family: 'UI', fixture: 'a proposal after it was withdrawn, is being withdrawn, expired or was replaced', locale: 'ko', trigger: 'the line at the top of the card', expected: 'it no longer says a tap will change something', writes: 0 }, () => {
   const closed = (['cancelled', 'withdrawing', 'unavailable', 'ended'] as const).map((p) => C.cardHead(p, false, false));
   return { ok: closed.every((h) => h === 'closed') && C.cardHead('proposed', false, false) === 'needsTap' && C.cardHead('proposed', false, true) === 'suggest' && C.cardHead('applied', true, false) === 'undone' && C.cardHead('unknown', false, false) === 'needsTap', actual: closed };
 });

@@ -5,19 +5,19 @@ The server layer uses the real server actions, an isolated database and a stubbe
 
 | Family | Target | Run | Pass | Fail | Server, stub model | Rules only | Not run |
 |---|---|---|---|---|---|---|---|
-| NAV | 100 | 127 | 127 | 0 | 20 | 107 | 0 |
-| REC | 100 | 308 | 308 | 0 | 156 | 152 | 0 |
+| NAV | 100 | 128 | 128 | 0 | 20 | 108 | 0 |
+| REC | 100 | 309 | 309 | 0 | 156 | 153 | 0 |
 | TRAIN | 80 | 80 | 80 | 0 | 80 | 0 | 0 |
 | CAL | 60 | 60 | 60 | 0 | 60 | 0 | 0 |
-| FACT | 100 | 176 | 176 | 0 | 16 | 160 | 0 |
+| FACT | 100 | 180 | 180 | 0 | 16 | 164 | 0 |
 | MEM | 80 | 81 | 81 | 0 | 79 | 2 | 0 |
 | KNOW | 150 | 150 | 150 | 0 | 41 | 109 | 0 |
 | STYLE | 80 | 86 | 86 | 0 | 75 | 11 | 0 |
-| UI | 60 | 67 | 67 | 0 | 7 | 60 | 0 |
+| UI | 60 | 72 | 72 | 0 | 7 | 65 | 0 |
 | LOC | 60 | 66 | 66 | 0 | 34 | 32 | 0 |
-| PRIV | 80 | 81 | 81 | 0 | 75 | 6 | 0 |
+| PRIV | 80 | 95 | 95 | 0 | 88 | 7 | 0 |
 | ERR | 50 | 69 | 69 | 0 | 22 | 47 | 0 |
-| **Total** | 1000 | 1351 | 1351 | 0 | 665 | 686 | 0 |
+| **Total** | 1000 | 1376 | 1376 | 0 | 678 | 698 | 0 |
 
 Suites (exit code): coach-v2-selftest 0 · coach-v2-guard-selftest 0 · coach-v2-db-selftest 0 · coach-v2-r1-db-selftest 0 · coach-v2-style-selftest 0 · coach-v2-seed-db-selftest 0 · coach-v2-r1-edit-selftest 0 · native-coach-v2-selftest 0 · native-coach-v2-r1-selftest 0 · coach-v2-confirm-db-selftest 0 · native-coach-v2-confirm-selftest 0 · native-coach-v2-layout-selftest 0 · coach-v2-r2-selftest 0 · coach-v2-r2-db-selftest 0 · coach-v2-r2-rules-selftest 0 · coach-v2-r2-memory-selftest 0 · coach-v2-r2-sources-selftest 0 · coach-v2-r2-style-selftest 0 · native-coach-v2-settings-selftest 0 · coach-v2-r2-cover-selftest 0 · native-coach-v2-r2-ui-selftest 0
 

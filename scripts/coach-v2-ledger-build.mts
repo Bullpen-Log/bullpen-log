@@ -24,6 +24,15 @@ const ran = readdirSync(dir).sort().flatMap((f) => (JSON.parse(readFileSync(join
 rmSync(dir, { recursive: true, force: true });
 /* 같은 번호가 규칙 시험과 서버 시험에 둘 다 있으면 한 번만 센다 — 하나라도 실패면 실패, 아니면 서버 쪽 */
 const byId = new Map<string, CaseResult>();
+const seedFile = process.argv[2];
+const seeds = seedFile && existsSync(seedFile) ? readFileSync(seedFile, 'utf8').split('\n').slice(1).filter(Boolean).map((l) => l.split(',')) : [];
+/* 서로 다른 사례가 같은 번호를 쓰면 하나가 조용히 빠진다 — 씨앗(양쪽에서 돌리는 것이 약속)이 아니면 장부를 만들지 않는다 */
+const seedIds = new Set(seeds.map((m) => m[0]));
+const clash = [...new Set(ran.filter((r, i) => !seedIds.has(r.id) && ran.some((o, j) => j < i && o.id === r.id && (o.trigger !== r.trigger || o.expected !== r.expected))).map((r) => r.id))];
+if (clash.length) {
+  console.error(`different cases share an id: ${clash.join(' ')}`);
+  process.exit(1);
+}
 for (const r of ran) {
   const was = byId.get(r.id);
   if (!was || (was.status === 'PASS' && (r.status === 'FAIL' || r.layer === 'server-stub-model'))) byId.set(r.id, r);
@@ -35,8 +44,6 @@ const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\s
 const order = Object.keys(TARGET);
 rows.sort((a, b) => order.indexOf(a.family) - order.indexOf(b.family) || a.id.localeCompare(b.id));
 writeFileSync('docs/coach/evidence/cases.csv', [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n') + '\n');
-const seedFile = process.argv[2];
-const seeds = seedFile && existsSync(seedFile) ? readFileSync(seedFile, 'utf8').split('\n').slice(1).filter(Boolean).map((l) => l.split(',')) : [];
 const missing = seeds.filter(([id]) => !ids.has(id));
 const line = (f: keyof typeof TARGET) => {
   const mine = rows.filter((r) => r.family === f);

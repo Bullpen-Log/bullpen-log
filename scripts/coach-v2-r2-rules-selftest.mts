@@ -44,7 +44,7 @@ const chat = async (u: string) => raw.coachMessage.findMany({ where: { userId: u
 const rows = (u: string) => raw.coachNudge.findMany({ where: { userId: u, kind: { in: ['rule-game', 'rule-bullpen'] } } });
 const slotsOf = async (u: string) => JSON.stringify((await raw.coachWeek.findFirstOrThrow({ where: { userId: u } })).slots);
 const reset = () => { pushed.length = 0; };
-let n = 340;
+let n = 1300;
 const S = (family: Parameters<typeof scenario>[0]['family'], fixture: string, trigger: string, expected: string, fn: () => Promise<{ ok: boolean; actual?: unknown }>, o: { writes?: number; locale?: 'ko' | 'en' | 'ja'; id?: string } = {}) =>
   scenario({ id: o.id ?? `${family}-${++n}`, family, fixture, locale: o.locale ?? 'ko', trigger, expected, writes: o.writes ?? 0 }, async () => { reset(); return fn(); });
 

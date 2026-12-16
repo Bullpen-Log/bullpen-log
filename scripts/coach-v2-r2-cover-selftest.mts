@@ -21,7 +21,7 @@ const d = (n: number) => shiftDateKey(today, n);
 const counts: Record<string, number> = {};
 type Fam = 'TRAIN' | 'CAL' | 'MEM' | 'KNOW' | 'PRIV';
 const S = (family: Fam, locale: L, fixture: string, trigger: string, expected: string, fn: () => Promise<{ ok: boolean; actual?: unknown }>, writes = 0) => {
-  counts[family] = (counts[family] ?? 600) + 1;
+  counts[family] = (counts[family] ?? 1600) + 1;
   return scenario({ id: `${family}-${counts[family]}`, family, fixture, locale, trigger, expected, writes }, fn);
 };
 /** 저장된 것 전부 — 쓰기가 없어야 하는 사례가 본다 */
