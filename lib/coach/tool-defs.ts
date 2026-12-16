@@ -500,7 +500,8 @@ const CAL_AHEAD = 180;
 const shiftDay = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const inCalRange = (d: string, today: string) => d >= today && d <= shiftDay(today, CAL_AHEAD);
 
-type CalRow = { id: string; date: string; title: string; time: string | null };
+/** revision — 카드를 만든 그때의 일정(lib/coach/calendar-ops.ts). 누를 때 다르면 쓰지 않는다 */
+type CalRow = { id: string; date: string; title: string; time: string | null; revision?: string };
 
 /**
  * 달력 카드 — rows 는 그날(change · delete 의 date) 내 일정. 카드 제목에는 원래 일정 이름을 안 넣는다(이름은 AI 에게 안 보낸다 —
@@ -541,7 +542,7 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
         lines: [L.calendar.nameRow(row.title, row.time)],
         cta: L.cta.delete,
         confirm: L.confirm.deleteEvent,
-        args: { kind: 'delete', id: row.id },
+        args: { kind: 'delete', id: row.id, ...(row.revision ? { revision: row.revision } : {}) },
       },
     };
   const next = { date: i.newDate ?? row.date, title: (i.title ?? row.title).trim(), time: i.time ?? row.time };
@@ -557,7 +558,7 @@ export function calendarCard(input: Record<string, unknown>, today: string, rows
       title: L.calendar.changeTitle(L.day(i.date), kind),
       lines: [L.calendar.changeRow(was, now), ...(i.eventKind === '경기' || isOutingTitle(next.title) ? [L.calendar.outingLine] : [])],
       cta: L.cta.change,
-      args: { kind: 'change', id: row.id, date: next.date, title: next.title, time: next.time },
+      args: { kind: 'change', id: row.id, date: next.date, title: next.title, time: next.time, ...(row.revision ? { revision: row.revision } : {}) },
     },
   };
 }

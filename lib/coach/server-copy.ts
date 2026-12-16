@@ -58,6 +58,7 @@ const COPY = {
     en: 'This record changed since the card was made. Nothing was changed. Ask your coach again.',
     ja: 'このカードの作成後に記録が変わりました。何も変更していません。もう一度コーチに話しかけてください。',
   },
+  eventChanged: { ko: '그사이 이 일정이 바뀌었습니다. 아무것도 바꾸지 않았습니다. 최신 일정을 확인한 뒤 다시 요청해 주십시오.', en: 'This event changed in the meantime, so nothing was updated. Check the latest event and ask again.', ja: 'この予定はその間に変わりました。何も変更していません。最新の予定を確認して、もう一度お試しください。' },
   recordGone: { ko: '이 기록을 찾을 수 없습니다. 아무것도 바꾸지 않았습니다.', en: 'This record is no longer there. Nothing was changed.', ja: 'この記録は見つかりません。何も変更していません。' },
   cardReplaced: { ko: '새 제안으로 바뀐 카드입니다. 최근 카드를 확인해 주십시오.', en: 'A newer suggestion replaced this card. Check the latest one.', ja: '新しい提案に置き換わったカードです。最新のカードを確認してください。' },
   cardApplied: { ko: '이미 적용된 카드입니다.', en: 'This card was already applied.', ja: 'すでに適用したカードです。' },

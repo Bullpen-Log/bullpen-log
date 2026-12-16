@@ -98,6 +98,13 @@ export type CardCopy = {
     eventRow: (date: string, title: string, time: string | null) => string;
     changeRow: (was: string, now: string) => string;
     outingLine: string;
+    /** 실행한 뒤의 한 줄 · 되돌리기 카드의 칸 이름 · 일정이 없는 쪽 */
+    addedLine: (event: string) => string;
+    changedLine: (event: string) => string;
+    deletedLine: (event: string) => string;
+    undoneLine: string;
+    label: string;
+    noEvent: string;
   };
   throwPlan: { title: (answer: string) => string; useLine: string };
   settings: { levelTitle: (from: string, to: string) => string; addEquipmentTitle: (name: string) => string; removeEquipmentTitle: (name: string) => string; nextLine: string };
@@ -207,6 +214,12 @@ const KO: CardCopy = {
     eventRow: (d, t, time) => `${d} ${t}${at(time)}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: '경기 · 등판 일정은 이번 주 일정과 투구 계획에 반영됩니다',
+    addedLine: (e) => `${e} 일정을 추가했습니다.`,
+    changedLine: (e) => `${e} 일정으로 바꿨습니다.`,
+    deletedLine: (e) => `${e} 일정을 지웠습니다.`,
+    undoneLine: '일정을 되돌렸습니다.',
+    label: '일정',
+    noEvent: '없음',
   },
   throwPlan: { title: (a) => `오늘 등판 답: ${a}`, useLine: '오늘 운동과 투구 계획에 이 답이 반영됩니다' },
   settings: {
@@ -324,6 +337,12 @@ const EN: CardCopy = {
     eventRow: (d, t, time) => `${d}${at(time)} · ${t}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: 'Games and starts feed into this week’s plan and your pitching plan',
+    addedLine: (e) => `Added to your calendar: ${e}`,
+    changedLine: (e) => `Event updated: ${e}`,
+    deletedLine: (e) => `Event deleted: ${e}`,
+    undoneLine: 'The event is back as it was.',
+    label: 'Event',
+    noEvent: 'None',
   },
   throwPlan: { title: (a) => `Outing plan: ${a}`, useLine: 'Today’s workout and pitching plan will use this answer' },
   settings: {
@@ -445,6 +464,12 @@ const JA: CardCopy = {
     eventRow: (d, t, time) => `${d}${at(time)} ${t}`,
     changeRow: (was, now) => `${was} → ${now}`,
     outingLine: '試合・登板の予定は、今週の予定と投球計画に反映されます',
+    addedLine: (e) => `${e}の予定を追加しました。`,
+    changedLine: (e) => `${e}の予定に変更しました。`,
+    deletedLine: (e) => `${e}の予定を削除しました。`,
+    undoneLine: '予定を元に戻しました。',
+    label: '予定',
+    noEvent: 'なし',
   },
   throwPlan: { title: (a) => `登板予定：${a}`, useLine: '今日のトレーニングと投球計画にこの回答が反映されます' },
   settings: {

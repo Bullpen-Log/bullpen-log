@@ -75,10 +75,8 @@ export function resolvePitch(rows: readonly PitchRow[], q: PitchPick, focus: Pic
   return choose(lastDay(ofType(thrown.filter((r) => r.date < at.date), q.type ?? at.type)));
 }
 
-/** 카드 · 되돌리기가 묶이는 판 — 내용이 한 칸이라도 다르면 다르다 */
-export function revisionOf(r: PitchRow): string {
-  const text = JSON.stringify([r.date, r.type, r.count, r.effortPct, r.maxVelocity, r.avgVelocity, r.rest ?? '']);
-  /* FNV-1a 두 갈래 — 암호가 아니라 '그새 바뀌었나'만 본다(비교는 늘 그 사람의 그 줄에서만) */
+/** 글의 지문(FNV-1a 두 갈래) — 암호가 아니라 '그새 바뀌었나'만 본다(비교는 늘 그 사람의 그 줄에서만) */
+export function textRevision(text: string): string {
   let a = 0x811c9dc5;
   let b = 0x01000193;
   for (let i = 0; i < text.length; i++) {
@@ -88,6 +86,8 @@ export function revisionOf(r: PitchRow): string {
   }
   return `${(a >>> 0).toString(16).padStart(8, '0')}${(b >>> 0).toString(16).padStart(8, '0')}`;
 }
+/** 카드 · 되돌리기가 묶이는 판 — 내용이 한 칸이라도 다르면 다르다 */
+export const revisionOf = (r: PitchRow): string => textRevision(JSON.stringify([r.date, r.type, r.count, r.effortPct, r.maxVelocity, r.avgVelocity, r.rest ?? '']));
 
 /** 앞 값 → 지금 값. 앞이 0 이면 %는 없다(절대 차이만) */
 export function changeOf(before: number, now: number): { diff: number; pct: number | null } {

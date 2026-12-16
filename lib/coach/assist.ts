@@ -2,7 +2,7 @@ import 'server-only';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
 import { toDateKey } from '@/lib/pitch-stats';
-import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
+import { dbDate } from '@/lib/nutrition/days';
 import { activeProgram } from '@/lib/program/load';
 import { parseProgram } from '@/lib/program/program';
 import { decideAccess } from '@/lib/release-access';
@@ -10,7 +10,8 @@ import { isFeatureLocked, releaseStage } from '@/lib/release-gate';
 import { ASSIST_TOOLS, assistCapOf, assistCard, nextEquipment, parseToolInput, type AssistData, type Proposed } from '@/lib/coach/tool-defs';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CoachLocale } from '@/lib/coach/locale';
-import { prepareDeleteEvent, prepareSaveEvent } from '@/lib/calendar-event-op';
+import type { CardReceipt } from '@/lib/coach/card';
+import { eventRevision, eventsOn, prepareCalendarCard } from '@/lib/coach/calendar-ops';
 import { prepareThrowPlan } from '@/lib/day-card-ops';
 import { afterTrainingSettings, ownedEquipmentOp, prepareTrainingLevel } from '@/lib/training/settings-ops';
 import { PROGRAM_CHANGED, prepareSkipProgramDay, prepareStopProgram } from '@/lib/program/day-ops';
@@ -34,7 +35,8 @@ type Who = { id: string; role: string | null | undefined; pilot?: boolean };
 /** 카드 실행 — 로그인한 사람의 줄 그대로(암케어가 몸 상태 · 나이를 읽는다) */
 type AssistUser = TodayPlanUser;
 /** code stale — 카드를 만든 뒤 묶은 것이 바뀌었다(앱은 다시 누르게 하지 않고 '지금 적용할 수 없음'으로) */
-type Result = { ok: true } | { error: string; code?: 'stale' };
+/** receipt — 되돌릴 수 있는 카드(달력)의 앞 값 · 판(card-ops.ts CardResult 와 같은 칸) */
+type Result = { ok: true; receipt?: Omit<CardReceipt, 'op' | 'at'> } | { error: string; code?: 'stale' };
 
 export { ASSIST_TOOLS };
 
@@ -46,15 +48,7 @@ const checkedInOn = async (userId: string, day: string) => !!(await prisma.daily
 async function assistData(userId: string, today: string, tool: string, input: Record<string, unknown>): Promise<AssistData> {
   switch (tool) {
     case 'calendar':
-      return {
-        rows:
-          input.kind === 'add'
-            ? []
-            : (await prisma.calendarEvent.findMany({ where: { userId, date: dbDate(String(input.date)) }, select: { id: true, date: true, title: true, time: true } })).map((r) => ({
-                ...r,
-                date: keyOfDbDate(r.date),
-              })),
-      };
+      return { rows: input.kind === 'add' ? [] : (await eventsOn(prisma, userId, String(input.date))).map((r) => ({ id: r.id, date: r.date, title: r.title, time: r.time, revision: eventRevision(r) })) };
     case 'throw_plan':
     case 'armcare_today':
       return { checkedIn: await checkedInOn(userId, today) };
@@ -113,8 +107,9 @@ function staleOf(r: Result, locale?: CoachLocale): Result {
 
 /** 서버 동작들의 결과 모양(ok · error · favorite …)을 하나로 */
 function norm(r: unknown): Result {
-  const e = r && typeof r === 'object' ? (r as { error?: unknown }).error : null;
-  return typeof e === 'string' && e ? { error: e } : { ok: true };
+  const o = (r && typeof r === 'object' ? r : {}) as { error?: unknown; code?: unknown; receipt?: Omit<CardReceipt, 'op' | 'at'> };
+  if (typeof o.error === 'string' && o.error) return { error: o.error, ...(o.code === 'stale' ? { code: 'stale' as const } : {}) };
+  return { ok: true, ...(o.receipt ? { receipt: o.receipt } : {}) };
 }
 
 type Prepared = TxOp<unknown> | { ok?: false; error: string };
@@ -124,16 +119,8 @@ async function prepareRun(who: AssistUser, tool: string, a: Record<string, unkno
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   const E = cardCopyOf(locale).errors;
   switch (tool) {
-    case 'calendar': {
-      if (a.kind === 'delete') return prepareDeleteEvent(userId, str(a.id));
-      if (str(a.date) < today) return { error: E.pastDay };
-      const input = { date: str(a.date), title: str(a.title), time: typeof a.time === 'string' ? a.time : null };
-      if (a.kind === 'add') return prepareSaveEvent(userId, null, input, today);
-      /* 바꾸기는 메모 · 알림을 그대로 둔다(저장은 칸 전체를 쓴다) */
-      const row = await prisma.calendarEvent.findFirst({ where: { id: str(a.id), userId }, select: { memo: true, remindMin: true } });
-      if (!row) return { error: E.eventMissing };
-      return prepareSaveEvent(userId, str(a.id), { ...input, memo: row.memo, remindMin: row.remindMin }, today);
-    }
+    case 'calendar':
+      return prepareCalendarCard(userId, a, today, locale ?? 'ko');
     case 'throw_plan':
       return prepareThrowPlan(userId, { date: today, plan: str(a.answer) });
     case 'training_settings': {

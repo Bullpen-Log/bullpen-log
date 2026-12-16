@@ -21,6 +21,7 @@ import { copyOf } from '@/lib/coach/server-copy';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { coachWeekBase } from '@/lib/coach/today';
 import { ASSIST_TOOLS, prepareAssist } from '@/lib/coach/assist';
+import { prepareEventUndo } from '@/lib/coach/calendar-ops';
 import { prepareCoachAdjust } from '@/lib/coach/adjust-op';
 import { prepareRemakeToday } from '@/lib/coach/today-sync';
 import { prepareTrainingPrefs } from '@/lib/day-card-ops';
@@ -102,6 +103,11 @@ export async function prepareCardOp(user: CardUser, tool: string, args: Record<s
  * 바로 앞 같은 종류 기록을 같은 트랜잭션에서 다시 읽어 쓴다.
  */
 function preparePitchCard(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, speech: 'polite' | 'casual'): CardWrite | { error: string; code?: 'stale' } {
+  if (tool === 'undo_change' && args.domain === 'calendar') {
+    if (!decideAccess(user, 'calendar', { stage: releaseStage() }).allowed) return { error: cardCopyOf(locale).errors.unavailable };
+    if (typeof args.ref !== 'string' || typeof args.revision !== 'string' || !args.before) return { error: copyOf('cardCannotRun', locale) };
+    return prepareEventUndo(user.id, args as Parameters<typeof prepareEventUndo>[1], locale);
+  }
   if (!decideAccess(user, 'records', { stage: releaseStage() }).allowed) return { error: cardCopyOf(locale).errors.unavailable };
   const undo = tool === 'undo_change';
   const a = args as Partial<EditArgs & UndoArgs>;

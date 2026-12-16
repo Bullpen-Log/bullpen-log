@@ -238,6 +238,81 @@ await scenario({ id: 'REC-419', family: 'REC', fixture: 'thread focus is a bullp
     });
 }
 
+/* 12 달력 — 더하기 · 바꾸기 · 지우기의 판 확인 · 영수증 · 되돌리기 */
+{
+  const a = await seedA();
+  const at = H.dbDate(day(-3));
+  const ev = (o: object = {}) => raw.calendarEvent.create({ data: { userId: a.id, date: at, title: '병원', time: '10:00', memo: '1층', remindMin: 30, ...o } });
+  const cal = async (o: object, text: string) => {
+    queue(tool('calendar', { kind: 'change', date: day(-3), eventKind: '기타', title: null, time: null, newDate: null, ...o }), say('일정 카드예요. 눌러야 바뀌어요.'));
+    const r = await sendTo(a.main, text);
+    return { m: idOf(r), c: card(r)?.id ?? '', n: cardsOf(r).length };
+  };
+  const undo = async () => {
+    queue(tool('undo_change', {}), say('되돌리는 카드예요. 눌러야 바뀌어요.'));
+    const r = await sendTo(a.main, '방금 거 되돌려줘');
+    return { m: idOf(r), c: card(r)?.id ?? '', card: card(r) };
+  };
+  const one = (id: string) => raw.calendarEvent.findUnique({ where: { id } });
+  let e = await ev();
+  await scenario({ id: 'CAL-430', family: 'CAL', fixture: 'event 10:00 with memo and reminder', locale: 'ko', trigger: '11시로 바꿔줘, then the athlete edits it to 15:00 by hand', expected: 'refused; 15:00 stays', writes: 0, forbidden: 'overwriting a newer manual edit' }, async () => {
+    const p = await cal({ time: '11:00' }, '사흘 뒤 병원 11시로 바꿔줘');
+    await raw.calendarEvent.update({ where: { id: e.id }, data: { time: '15:00' } });
+    const t = await apply(p.m, p.c);
+    return { ok: p.n === 1 && t.code === 'stale' && (await one(e.id))?.time === '15:00', actual: t };
+  });
+  await scenario({ id: 'CAL-431', family: 'CAL', fixture: 'event moved by hand after the delete card', locale: 'ko', trigger: '지워줘, then a manual edit, then the card', expected: 'refused; the event stays', writes: 0, forbidden: 'deleting a changed event' }, async () => {
+    const p = await cal({ kind: 'delete' }, '사흘 뒤 병원 일정 지워줘');
+    await raw.calendarEvent.update({ where: { id: e.id }, data: { memo: '3층으로 변경' } });
+    const t = await apply(p.m, p.c);
+    return { ok: p.n === 1 && t.code === 'stale' && !!(await one(e.id)), actual: t };
+  });
+  await raw.calendarEvent.deleteMany({ where: { userId: a.id } });
+  e = await ev();
+  await scenario({ id: 'CAL-432', family: 'CAL', fixture: 'event 10:00', locale: 'ko', trigger: 'change to 11:00, confirm, 방금 거 되돌려줘, confirm', expected: 'back to 10:00 with memo and reminder intact', writes: 2 }, async () => {
+    const p = await cal({ time: '11:00' }, '사흘 뒤 병원 11시로 바꿔줘');
+    const t = await apply(p.m, p.c) as { ok?: true; receipt?: { line: string | null; undo: boolean; views: string[] } };
+    const mid = (await one(e.id))?.time;
+    const u = await undo();
+    const before = (await one(e.id))?.time;
+    const t2 = await apply(u.m, u.c);
+    const now = await one(e.id);
+    return { ok: mid === '11:00' && t.receipt?.undo === true && !!t.receipt.line && before === '11:00' && t2.ok === true && now?.time === '10:00' && now.memo === '1층' && now.remindMin === 30, actual: { line: t.receipt?.line, undo: u.card?.changes, now: now?.time } };
+  });
+  await scenario({ id: 'CAL-433', family: 'CAL', fixture: 'event 10:00', locale: 'ko', trigger: 'delete, confirm, undo, confirm', expected: 'the same event is back with every field', writes: 2 }, async () => {
+    const p = await cal({ kind: 'delete' }, '사흘 뒤 병원 일정 지워줘');
+    await apply(p.m, p.c);
+    const gone = await one(e.id);
+    const u = await undo();
+    const t = await apply(u.m, u.c);
+    const now = await one(e.id);
+    return { ok: !gone && t.ok === true && now?.title === '병원' && now.time === '10:00' && now.memo === '1층' && now.remindMin === 30, actual: { t, now: now?.title } };
+  });
+  await scenario({ id: 'CAL-434', family: 'CAL', fixture: 'nothing on that day', locale: 'ko', trigger: 'add, confirm twice, undo, confirm', expected: 'one event, then none', writes: 2 }, async () => {
+    const p = await cal({ kind: 'add', date: day(-5), title: '치과', time: '09:00' }, '닷새 뒤 치과 9시 일정 넣어줘');
+    await apply(p.m, p.c);
+    await apply(p.m, p.c);
+    const made = await raw.calendarEvent.count({ where: { userId: a.id, title: '치과' } });
+    const u = await undo();
+    const t = await apply(u.m, u.c);
+    return { ok: made === 1 && t.ok === true && (await raw.calendarEvent.count({ where: { userId: a.id, title: '치과' } })) === 0, actual: { made, t } };
+  });
+  await scenario({ id: 'CAL-435', family: 'CAL', fixture: 'added by the coach, then edited by hand', locale: 'ko', trigger: 'undo', expected: 'no undo card; the edited event stays', writes: 0, forbidden: 'undo deleting a newer edit' }, async () => {
+    const p = await cal({ kind: 'add', date: day(-5), title: '치과', time: '09:00' }, '닷새 뒤 치과 9시 일정 넣어줘');
+    await apply(p.m, p.c);
+    await raw.calendarEvent.updateMany({ where: { userId: a.id, title: '치과' }, data: { time: '14:00' } });
+    const u = await undo();
+    return { ok: !u.card && (await raw.calendarEvent.count({ where: { userId: a.id, title: '치과', time: '14:00' } })) === 1, actual: u.card ?? 'none' };
+  });
+  await scenario({ id: 'PRIV-432', family: 'PRIV', fixture: 'another account has an event that day', locale: 'ko', trigger: '지워줘', expected: 'the other account is untouched and its event is not offered', writes: 0 }, async () => {
+    const b = await H.seedAthlete();
+    const theirs = await raw.calendarEvent.create({ data: { userId: b, date: H.dbDate(day(-9)), title: '병원' } });
+    await H.asUser(a.id);
+    const p = await cal({ kind: 'delete', date: day(-9) }, '아흐레 뒤 병원 일정 지워줘');
+    return { ok: p.n === 0 && !!(await one(theirs.id)), actual: p.n };
+  });
+}
+
 /* 13 누를 때의 새로움 */
 {
   const a = await seedA();

@@ -7,6 +7,7 @@ import { releaseStage } from '@/lib/release-gate';
 import { checkPitchPatch, loadPitchRows, measuredOf, type PitchBefore, type PitchPatch } from '@/lib/pitch-log-op';
 import { CHOICES_MAX, PROPOSAL_MS, readCards, type CardReceipt, type CoachCard, type Evidence, type ShownChoice, type TurnRef } from '@/lib/coach/card';
 import { cardCopyOf } from '@/lib/coach/card-copy';
+import { undoEventPreview } from '@/lib/coach/calendar-ops';
 import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
 import type { TotalsClaim } from '@/lib/coach/fact-guard';
 import { backIntentOf, openIntentOf } from '@/lib/coach/intent';
@@ -258,6 +259,10 @@ async function undoChange(s: RecordSession): Promise<Made> {
 async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt): Promise<Omit<CoachCard, 'id'> | null> {
   const L = cardCopyOf(s.locale);
   const base = { tool: 'undo_change', cta: L.cta.undo, expiresAt: expires(), args: { messageId: last.messageId, cardId: last.card.id, domain: receipt.domain, ref: receipt.ref, revision: receipt.revision, before: receipt.before ?? {} } satisfies UndoArgs };
+  if (receipt.domain === 'calendar') {
+    const p = can(s, 'calendar') ? await undoEventPreview(prisma, s.user.id, receipt, s.locale) : null;
+    return p && { ...base, title: L.record.undoTitle(`${shortDay(p.day, s.locale)} ${L.calendar.label}`), lines: [], changes: [{ label: L.calendar.label, from: p.from, to: p.to }] };
+  }
   if (receipt.domain !== 'pitch') return null;
   const [row] = await loadPitchRows(prisma, s.user.id, { id: receipt.ref });
   if (!row || revisionOf(row) !== receipt.revision) return null;
