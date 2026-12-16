@@ -410,6 +410,7 @@ export function HomeTab({
                   onPitch={openPitch}
                   pitchShowsRecords={pitchShowsRecords}
                   onWorkout={openWorkout}
+                  onWorkoutCheck={() => (home?.trainingLocked ? go('/setup/training') : onTab('/training'))}
                   onRecords={openRecords}
                 />
                 {home.goodNote ? (

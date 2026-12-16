@@ -56,6 +56,8 @@ type Props = {
   onPitch: () => void;
   pitchShowsRecords: boolean;
   onWorkout: () => void;
+  /** 위 체크 칸의 운동 — 상태 칸이라 트레이닝 탭으로 넘긴다(2026-12-16 김민). 밑의 큰 카드는 onWorkout 그대로 */
+  onWorkoutCheck: () => void;
   onRecords: (date: string, category?: RecordsCategory) => void;
 };
 
@@ -73,6 +75,7 @@ export function DailyOverview({
   onPitch,
   pitchShowsRecords,
   onWorkout,
+  onWorkoutCheck,
   onRecords,
 }: Props) {
   const c = usePalette();
@@ -251,7 +254,7 @@ export function DailyOverview({
           done={trained}
           disabled={future}
           c={c}
-          onPress={actions[1].onPress}
+          onPress={old ? () => onRecords(selected, 'training') : onWorkoutCheck}
         />
       </View>
       {highlight ? <View style={styles.highlight}>{highlight}</View> : null}
