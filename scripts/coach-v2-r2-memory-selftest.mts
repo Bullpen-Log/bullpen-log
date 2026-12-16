@@ -1,5 +1,5 @@
 /**
- * COACH-V2-5000-R2 12번 — 코치가 기억하는 것. 제안 SQL(prisma/pending-migrations/20261216210000_coach_memory)을 이 시험의 격리 DB 에만 적용한다.
+ * COACH-V2-5000-R2 12번 — 코치가 기억하는 것. 배포 SQL(prisma/migrations/20261216210000_coach_memory)을 이 시험의 격리 DB 에만 적용한다.
  */
 import { readFileSync } from 'node:fs';
 import * as H from './coach-v2-harness.mts';
@@ -34,6 +34,12 @@ let n = 400;
 const S = (fixture: string, trigger: string, expected: string, fn: () => Promise<{ ok: boolean; actual?: unknown }>, o: { id?: string; family?: 'MEM' | 'PRIV' | 'LOC' | 'ERR' | 'NAV'; locale?: 'ko' | 'en' | 'ja'; writes?: number } = {}) =>
   scenario({ id: o.id ?? `${o.family ?? 'MEM'}-${++n}`, family: o.family ?? 'MEM', fixture, locale: o.locale ?? 'ko', trigger, expected, writes: o.writes ?? 0 }, fn);
 
+// The harness creates a fresh, empty database from the current schema. Move its
+// generated copies aside to exercise both the old server and the exact upgrade.
+await raw.$executeRawUnsafe('CREATE SCHEMA pre_memory_fixture');
+await raw.$executeRawUnsafe('ALTER TABLE public."CoachMemory" SET SCHEMA pre_memory_fixture');
+await raw.$executeRawUnsafe('ALTER TABLE public."CoachMemoryEvent" SET SCHEMA pre_memory_fixture');
+
 /* ── 아직 없는 기능 ── */
 await S('server switch off', SAID, 'no card, and the model is told not to claim it remembered', async () => {
   await H.seedAthlete();
@@ -56,7 +62,7 @@ for (const on of ['on', undefined]) await S(`no memory tables yet, switch ${on ?
   process.env.COACH_MEMORY = 'on';
   return { ok: r.ok && live === 0, actual: { r, live } };
 }, { family: 'PRIV' });
-for (const part of readFileSync('prisma/pending-migrations/20261216210000_coach_memory/migration.sql', 'utf8').replace(/^\s*--.*$/gm, '').replace(/\b(BEGIN|COMMIT);\s*$/gm, '').split(/;\s*\n(?![\s\S]*?END \$\$)/).map((x) => x.trim()).filter(Boolean)) {
+for (const part of readFileSync('prisma/migrations/20261216210000_coach_memory/migration.sql', 'utf8').replace(/^\s*--.*$/gm, '').replace(/\b(BEGIN|COMMIT);\s*$/gm, '').split(/;\s*\n(?![\s\S]*?END \$\$)/).map((x) => x.trim()).filter(Boolean)) {
   const doBlock = part.indexOf('DO $$');
   for (const sql of doBlock > 0 ? [...part.slice(0, doBlock).split(/;\s*\n/), part.slice(doBlock)] : [part]) if (sql.trim()) await raw.$executeRawUnsafe(sql.trim().replace(/;$/, ''));
 }
@@ -187,6 +193,14 @@ await S('a saved memory, and the memory feature switched off on the server', 'AI
   const v = await M.loadCoachMemory();
   return { ok: r.ok && gone === 0 && (await ops(u)) === 'on,add,clear,off' && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
 }, { family: 'PRIV' });
+// Force a clock collision deterministically even on fast machines. The most
+// recent switch must win, even when the server clock briefly moves backwards.
+await S('same account, earlier clock after opt-in', '기억 끄기', 'off remains the last event and the account stays off', async () => {
+  const u = await seed();
+  await raw.$executeRaw`UPDATE "CoachMemoryEvent" SET "at" = clock_timestamp() + interval '5 seconds' WHERE "userId" = ${u}`;
+  const v = await M.setCoachMemoryOn(false);
+  return { ok: v.ok && !v.view.on && (await ops(u)) === 'on,off', actual: await ops(u) };
+}, { family: 'PRIV', id: 'PRIV-MEM-CLOCK' });
 await S('a save card waits while AI is turned off', '저장 탭', 'nothing is written', async () => {
   const u = await seed();
   const t = await turn(SAID, [mem({ text: PART }), ok()]);
