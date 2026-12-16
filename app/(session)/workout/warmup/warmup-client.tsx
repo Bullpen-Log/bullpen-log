@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Check, ChevronRight, Info } from '@/components/icon';
+import { PerformMethod } from '@/components/perform-method';
 import { LibraryVideo } from '@/components/library-video';
 import { useWakeLock } from '@/components/use-wake-lock';
 import { unstable_rethrow } from 'next/navigation';
@@ -186,11 +187,7 @@ export function WarmupClient({ cards }: { cards: WarmupCard[] }) {
                                   aspectRatio={ex.aspectRatio}
                                 />
                               )}
-                              {ex.description && (
-                                <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink/85">
-                                  {ex.description}
-                                </p>
-                              )}
+                              {ex.description && <PerformMethod text={ex.description} referenceLink />}
                             </div>
                           )}
                         </div>

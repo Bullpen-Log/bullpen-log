@@ -6,9 +6,9 @@ import { Info, Scan } from '@/components/icon';
 import { LibraryVideo } from '@/components/library-video';
 import { useArmcareInfo } from '@/components/armcare-info-context';
 import { exerciseDescription } from '@/app/actions/content';
-import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
+import type { ArmcareMethodKey } from '@/lib/armcare/methods';
 import { DisclosureButton } from '@/components/disclosure';
-import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
+import { PerformMethod } from '@/components/perform-method';
 
 /** 암케어 화면이 운동 하나를 그리는 데 쓰는 것 — 서버가 만들어 넘긴다 */
 export type ArmcareExerciseView = {
@@ -94,9 +94,7 @@ export function DescriptionText({
   }
   if (!desc.loaded) return null;
   return desc.text ? (
-    <p className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-ink/85">
-      <InstagramText text={desc.text} />
-    </p>
+    <PerformMethod text={desc.text} referenceLink />
   ) : (
     <p className="text-xs text-muted">아직 적힌 설명이 없어요.</p>
   );
@@ -186,60 +184,8 @@ export function ExerciseMedia({
             />
           )}
           <DescriptionText desc={desc} />
-          <MethodNote method={exercise.method} />
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * 이 운동의 훈련 방식 — 리바운드·드롭 캐치처럼 이름에 방식이 붙은 운동에만 붙인다.
- *
- * 2026-09-26 사용자분이 암케어의 '훈련 방식' 칸을 없애며 정했다: "각 운동 설명에 필요하면
- * 적어 놓는 형태로". 그래서 기본 보강 운동(method 가 null)에는 아무것도 붙이지 않는다.
- * 글은 lib/armcare/methods.ts. 루틴 따라하기의 '자세 설명'도 같은 것을 쓴다.
- */
-export function MethodNote({ method }: { method: ArmcareMethodKey | null }) {
-  if (!method) return null;
-  const m = methodByKey(method);
-  return (
-    <div className="space-y-2 rounded-xl border border-sky-soft/60 bg-sky-tint/50 px-3.5 py-3">
-      <p className="text-footnote font-bold break-keep text-sky-strong">
-        {m.label} 방식 <span className="font-medium text-muted">· {m.cue}</span>
-      </p>
-      <dl className="grid grid-cols-[4.5em_1fr] gap-x-3 gap-y-1.5 text-footnote leading-relaxed break-keep">
-        <dt className="font-semibold text-sky-strong">하는 법</dt>
-        <dd className="text-ink/85">{m.what}</dd>
-        <dt className="font-semibold text-sky-strong">왜</dt>
-        <dd className="text-ink/85">{m.why}</dd>
-        <dt className="font-semibold text-sky-strong">무게</dt>
-        <dd className="text-ink/85">{m.load}</dd>
-        <dt className="font-semibold text-sky-strong">멈출 때</dt>
-        <dd className="text-ink/85">{m.stop}</dd>
-      </dl>
-      {m.caution && (
-        <p className="rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-xs leading-relaxed break-keep text-warn">
-          {m.caution}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
- * 설명 글 — 끝에 붙은 인스타그램 참고 영상 줄(lib/mechanics/reference-draft.ts)은 글 대신 링크로(2026-12-09). 고칠 때는 원래 글 그대로 쓴다.
- */
-export function InstagramText({ text }: { text: string }) {
-  const { text: body, url, segment } = splitInstagramReference(text);
-  if (!url) return <>{text}</>;
-  return (
-    <>
-      {body}
-      {'\n\n'}
-      <a href={url} target="_blank" rel="noreferrer" className="font-semibold text-sky-strong">
-        {instagramReferenceLabel(segment)} ↗
-      </a>
-    </>
   );
 }

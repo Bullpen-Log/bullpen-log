@@ -225,7 +225,7 @@ export const allGuides = unstable_cache(
    * :v22 — 2026-12-09 '레그 리프트 모멘텀 슬라이드' 지움(scripts/shoot-later-cleanup-2026-12-09.mjs).
    * :v23 — 같은 날 미룬 촬영 드릴 열둘 지움(바이퍼 넷 · 겹치는 것 · 쓸모 적은 것, 같은 스크립트).
    */
-  ['library:guides:v23'],
+  ['library:guides:v24'],
   { tags: [LIBRARY_TAG] }
 );
 

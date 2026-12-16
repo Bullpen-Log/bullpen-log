@@ -6,13 +6,14 @@ import { CategoryIcon } from './category-badge';
 
 /**
  * 카테고리 하나를 감싸는 접이식 섹션.
- * 기본은 닫힌 상태이고, 헤더를 눌러야 안쪽 영상 목록이 열린다.
+ * 헤더로 영상 목록을 펼치거나 접는다. 처음 상태는 호출하는 화면에서 지정할 수 있다.
  * 관리자에게만 "영상 추가" 버튼과 등록 폼이 보인다.
  */
 export function CategorySection({
   name,
   label = name,
   count,
+  defaultOpen = false,
   isAdmin,
   form,
   children,
@@ -21,11 +22,12 @@ export function CategorySection({
   /** 보일 이름 — 없으면 name. name 은 아이콘 · 칸 id 의 키라 그대로 둔다 */
   label?: string;
   count: number;
+  defaultOpen?: boolean;
   isAdmin: boolean;
   form: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [formOpen, setFormOpen] = useState(false);
   const panelId = `panel-${encodeURIComponent(name)}`;
 

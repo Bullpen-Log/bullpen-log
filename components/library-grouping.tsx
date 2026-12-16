@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { CategorySection } from '@/components/category-section';
-import { groupLibraryItems, type LibraryGrouping } from '@/lib/library-groups';
+import { groupLibraryItems, UNCLASSIFIED, type LibraryGrouping } from '@/lib/library-groups';
 
 export function LibraryGroupingPicker({
   choices,
@@ -39,14 +39,23 @@ export function LibraryGroups<T>({
   grouping: LibraryGrouping<T>;
   renderItems: (items: T[]) => ReactNode;
 }) {
+  const groups = groupLibraryItems(items, grouping.values, grouping.order);
+  const missing = groups.find(({ name }) => name === UNCLASSIFIED)?.items.length ?? 0;
+  const missingLabel = grouping.missingLabel ?? UNCLASSIFIED;
+
   return (
     <div className="space-y-4">
-      {groupLibraryItems(items, grouping.values, grouping.order).map(({ name, items: group }) => (
+      <p className="text-sm text-muted" aria-live="polite">
+        전체 {items.length}개
+        {missing > 0 && ` · 분류 ${items.length - missing}개 · ${missingLabel} ${missing}개`}
+      </p>
+      {groups.map(({ name, items: group }) => (
         <CategorySection
           key={`${grouping.key}:${name}`}
           name={name}
-          label={grouping.labelFor?.(name) ?? name}
+          label={name === UNCLASSIFIED ? missingLabel : grouping.labelFor?.(name) ?? name}
           count={group.length}
+          defaultOpen
           isAdmin={false}
           form={null}
         >

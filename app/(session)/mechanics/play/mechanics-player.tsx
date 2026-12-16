@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { unstable_rethrow, useRouter } from 'next/navigation';
 import { AlertTriangle, Check, ChevronDown, Info, Shuffle, X } from '@/components/icon';
+import { PerformMethod } from '@/components/perform-method';
 import { LibraryVideo } from '@/components/library-video';
 import { ErrorLine } from '@/components/error-line';
 import { useWakeLock } from '@/components/use-wake-lock';
@@ -552,7 +553,7 @@ function Description({ guideId }: { guideId: string }) {
         className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm font-semibold text-ink"
       >
         <Info aria-hidden className="h-4 w-4 text-muted" />
-        <span className="flex-1">자세 설명</span>
+        <span className="flex-1">수행 방법</span>
         <ChevronDown aria-hidden className={`h-4 w-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
@@ -567,7 +568,7 @@ function Description({ guideId }: { guideId: string }) {
               </button>
             </p>
           ) : (
-            <p className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-ink/85">{text}</p>
+            text && <PerformMethod text={text} showTitle={false} referenceLink />
           )}
         </div>
       )}

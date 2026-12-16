@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import { Info } from '@/components/icon';
+import { PerformMethod } from '@/components/perform-method';
 import { LibraryVideo } from '@/components/library-video';
 import { FavoriteButton } from '@/components/favorite-button';
 import { guideDescription } from '@/app/actions/content';
@@ -167,9 +168,7 @@ export function MechanicsDrill({
               </button>
             </p>
           ) : desc.text ? (
-            <p className="whitespace-pre-wrap break-keep text-sm leading-relaxed text-ink/85">
-              {desc.text}
-            </p>
+            <PerformMethod text={desc.text} referenceLink />
           ) : null}
           <FavoriteButton
             key={`fav-${variant.id}`}

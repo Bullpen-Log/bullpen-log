@@ -29,11 +29,13 @@ import {
   DIFFICULTY_LEVELS,
   EXERCISE_EQUIPMENT,
   INTENSITY_NAMES,
+  MOVEMENT_PATTERNS,
   formatPrescription,
   type Prescription,
 } from '@/lib/exercise-meta';
 import { LibraryGroupingPicker, LibraryGroups } from '@/components/library-grouping';
 import { videoSourceName, VIDEO_SOURCE_ORDER, type LibraryGrouping } from '@/lib/library-groups';
+import { exerciseBrowseKind } from '@/lib/library-browse-classification';
 import { CategorySection } from '@/components/category-section';
 import { ExerciseHistoryPanel } from '@/components/exercise-history';
 import type { ReviewSelection } from '@/lib/exercise-video-review';
@@ -46,13 +48,14 @@ import { Button, Card, EmptyState } from '@/components/ui';
 import { ConfirmDeleteForm } from '@/components/confirm-delete';
 import { ExerciseForm, LoadSemanticsProvider, type ExerciseDraft, type LoadSemanticsAdmin } from './exercise-form';
 import { MuscleRow } from '@/components/muscle-chips';
-import { InstagramText } from '@/app/(app)/training/armcare-media';
+import { PerformMethod } from '@/components/perform-method';
 
 export type ExerciseItem = {
   id: string;
   title: string;
   category: string;
   bodyParts: string[];
+  movementPattern?: string | null;
   intensity: string;
   difficulty: string | null;
   equipment: string[];
@@ -88,11 +91,13 @@ const FILTER_GROUPS = [
 ];
 
 const EXERCISE_GROUPINGS: readonly LibraryGrouping<ExerciseItem>[] = [
+  { key: 'kind', label: '운동 종류 · 촬영 대기 포함', values: (ex) => { const kind = exerciseBrowseKind(ex); return kind ? [kind] : []; }, order: TRAINING_CATEGORIES.map(({ name }) => name), missingLabel: '종류 미등록' },
   { key: 'bodyParts', label: '목표 부위', values: (ex) => ex.bodyParts, order: BODY_PARTS },
+  { key: 'movement', label: '움직임 유형', values: (ex) => ex.movementPattern ? [ex.movementPattern] : [], order: MOVEMENT_PATTERNS.map(({ name }) => name), missingLabel: '움직임 유형 미등록' },
   { key: 'intensity', label: '강도', values: (ex) => [ex.intensity], order: INTENSITY_NAMES },
   { key: 'difficulty', label: '난이도', values: (ex) => ex.difficulty ? [ex.difficulty] : [], order: DIFFICULTY_LEVELS.map(({ name }) => name) },
   { key: 'equipment', label: '장비', values: equipmentSearchTags, order: EXERCISE_EQUIPMENT },
-  { key: 'muscles', label: '목표 근육', values: (ex) => ex.targetMuscles },
+  { key: 'muscles', label: '목표 근육', values: (ex) => ex.targetMuscles, missingLabel: '목표 근육 미등록' },
   { key: 'source', label: '촬영 상태', values: (ex) => [videoSourceName(ex.source)], order: VIDEO_SOURCE_ORDER },
 ];
 
@@ -320,8 +325,8 @@ function ExerciseDetail({
           <p className="text-sm font-semibold text-ink">{formatPrescription(item)}</p>
         )}
 
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted">
-          {(description != null ? <InstagramText text={description} /> : null) ??
+        <div className="text-sm leading-relaxed text-muted">
+          {(description != null ? <PerformMethod text={description} referenceLink /> : null) ??
             (failed ? (
               <span>
                 설명을 불러오지 못했어요.{' '}
@@ -339,7 +344,7 @@ function ExerciseDetail({
             ) : (
               <span className="opacity-50">설명을 불러오는 중…</span>
             ))}
-        </p>
+        </div>
 
         {/*
           내 메모 — 운동 중에 이 운동에 남긴 것(운동마다 하나). 쓰고 고치는
@@ -756,6 +761,7 @@ function TrainingBrowse({
                   key={category.name}
                   name={category.name}
                   count={new Set([...inFolder].filter((id) => byId.has(id))).size + loose.length}
+                  defaultOpen
                   isAdmin={isAdmin}
                   form={<ExerciseForm category={category.name} />}
                 >
@@ -778,6 +784,7 @@ function TrainingBrowse({
                 key={category.name}
                 name={category.name}
                 count={items.length}
+                defaultOpen={items.length > 0}
                 isAdmin={isAdmin}
                 form={<ExerciseForm category={category.name} />}
               >

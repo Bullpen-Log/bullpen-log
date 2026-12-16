@@ -17,7 +17,7 @@ import type { GuideItem } from '@/app/(app)/library/mechanics/mechanics-client';
  * 누가 보든 같은 목록은 캐시에서(lib/library-cache.ts), 별 · 내 메모만 사람마다 읽는다.
  */
 
-export type LibraryExercise = Omit<ExerciseItem, 'usedCount'>;
+export type LibraryExercise = Omit<ExerciseItem, 'usedCount' | 'movementPattern'>;
 
 /**
  * 워밍업 루틴 원래 모습(2026-10-31 워밍업 라이브러리) — 루틴마다 담긴 차례 그대로 · 루틴에만 적은 안내(note) · 지금 볼 수 있는 운동인가.
@@ -144,7 +144,7 @@ export async function loadDrillLibrary(userId: string, includeHeld = false): Pro
   const thumbUrls = await createPlaybackUrls(guides.map((g) => g.thumbPath).filter((p): p is string => !!p));
   return guides.map((g) => ({
     id: g.id,
-    held: isHeldDrill(g.id),
+    ...(includeHeld && isHeldDrill(g.id) ? { held: true } : {}),
     title: g.title,
     category: g.category,
     description: g.description,
