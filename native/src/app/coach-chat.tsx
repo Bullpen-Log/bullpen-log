@@ -34,7 +34,7 @@ import { coachHistoryOf, coachSheetSize, noteCoachHistory, type CoachHistory } f
 import { CoachBubble, FailedRow, MineBubble } from '~/coach/chat-bubbles';
 import { PhotoBackdrop, useChatWallpaper } from '~/coach/chat-wallpaper';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
-import { DM, anchorOf, anchorOffset, boxReadable, chatChrome, chatEdges, scrollForAnchor, type ReadAnchor, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, keepsEnd, lastAnswerOffset, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
+import { DM, anchorOf, anchorOffset, boxReadable, chatChrome, chatEdges, scrollForAnchor, type ReadAnchor, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, PLACE_SETTLE_MS, keepsEnd, lastAnswerOffset, placeToKeep, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
@@ -682,6 +682,39 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const reading = useRef<ReadAnchor | null>(null);
   const turned = useRef<ReadAnchor | null>(null);
   const viewport = useRef({ y: 0, height: 0 });
+  /*
+   * 자판을 접을 때 지킬 자리 — 창이 커지는 동안 iOS 가 굴림을 맨 위로 밀어 올려 읽던 답이 사라졌다(COACH-V2-5000-R2). 내려간다는 알림에서 자리를 잡고
+   * 높이가 바뀔 때마다 되돌린다(닫히는 동안 높이는 커졌다 줄었다를 되풀이한다). 그동안의 굴림은 '읽던 자리'로 적지 않는다
+   */
+  const growing = useRef<{ to: 'end' | ReadAnchor; timer: ReturnType<typeof setTimeout> | null } | null>(null);
+  const holdPlace = useCallback((occ: number) => {
+    const g = growing.current;
+    if (!g) return;
+    const go = () => {
+      if (g.to === 'end') return void scroll.current?.scrollToEnd({ animated: false });
+      const y = scrollForAnchor(boxes.current, g.to, occ - readY.current);
+      if (y != null) scroll.current?.scrollTo({ y, animated: false });
+    };
+    go();
+    if (g.timer) clearTimeout(g.timer);
+    g.timer = setTimeout(() => {
+      go();
+      if (growing.current === g) growing.current = null;
+    }, PLACE_SETTLE_MS);
+  }, []);
+  useEffect(() => {
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      /* '마지막 답의 글부터'로 맞춘 뒤에는 끝도 아니고 적어 둔 자리도 없다 — 지금 맨 위에 보이는 마디에서 셈한다 */
+      const to = placeToKeep(follow.current.following, reading.current ?? anchorOf(boxes.current, viewport.current.y - readY.current, occTop));
+      if (to) growing.current = { to, timer: null };
+    });
+    return () => hide.remove();
+  }, [occTop]);
+  const dropPlace = useCallback(() => {
+    if (growing.current?.timer) clearTimeout(growing.current.timer);
+    growing.current = null;
+  }, []);
+  useEffect(() => dropPlace, [dropPlace]);
   const inFlight = useRef(new Set<string>());
   const checkVisible = useCallback(() => {
     if (panels.active || drawerOpen || fixture || !focused || AppState.currentState !== 'active' || !general?.consented || !shown) return;
@@ -1046,11 +1079,12 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const timer = setTimeout(() => {
       const box = boxes.current.get(lastId);
       if (!box || !follow.current.following) return;
+      dropPlace();
       const to = lastAnswerOffset(box, { top: readY.current, height: viewport.current.height - occTop - occBottom, occTop });
       if (to != null) scroll.current?.scrollTo({ y: to, animated: false });
     }, 60);
     return () => clearTimeout(timer);
-  }, [chrome.tight, kbShown, lastId, occTop, occBottom, areaH]);
+  }, [chrome.tight, kbShown, lastId, occTop, occBottom, areaH, dropPlace]);
   // 처음 배치하거나 자판이 전환되는 동안의 순간적인 높이 변화는 무시한다. 입력이 짧아져도 자동으로 접지 않는다.
   useEffect(() => {
     if (!fit.expand || !surface || !chatOn || !focused || drawerOpen || panels.active) return;
@@ -1089,6 +1123,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   const before = metrics.current;
                   viewport.current.height = h;
                   metrics.current = { ...before, viewport: h };
+                  holdPlace(occTop);
                   /* 자판이 오르거나 창이 낮아지거나 알약이 자라 보이는 높이가 줄었다 — 끝을 읽던 중이면 끝이 알약 밑에 숨지 않게(읽던 중이면 위 자리 그대로) */
                   if (keepsEnd({ before: before.viewport, now: h, following: follow.current.following, content: before.content })) scroll.current?.scrollToEnd({ animated: false });
                 }}
@@ -1099,9 +1134,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                   metrics.current = { ...metrics.current, y };
                   surface?.scrollY.set(y);
                   if (userScroll.current) applyFollow({ type: 'user', metrics: metrics.current });
-                  if (!turned.current) reading.current = follow.current.following ? null : anchorOf(boxes.current, y - readY.current, occTop);
+                  if (!turned.current && !growing.current) reading.current = follow.current.following ? null : anchorOf(boxes.current, y - readY.current, occTop);
                 }}
-                onScrollBeginDrag={() => { userScroll.current = true; }}
+                onScrollBeginDrag={() => { userScroll.current = true; dropPlace(); }}
                 onScrollEndDrag={onUserScrollEnd}
                 onMomentumScrollBegin={() => { userScroll.current = true; }}
                 onMomentumScrollEnd={onUserScrollEnd}
@@ -1215,7 +1250,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                 blocked={sendGate?.kind !== 'ready'}
                 notice={notice ?? (sendGate?.kind === 'quota' || sendGate?.kind === 'blocked' ? gateNotice(sendGate) : null)}
                 usage={sendGate?.kind === 'ready' && general.left <= 5 ? t.composerUsage(general.left) : null}
-                inputMaxH={fit.inputMaxH}
+                inputMaxH={fit.inputMaxH} inputPad={fit.inputPad}
                 notesMaxH={fit.notesMaxH}
                 onMetrics={onBarMetrics}
                 onFocusChange={setComposerFocused}

@@ -106,6 +106,8 @@ export function chatChrome(i: { areaH: number; fontScale: number; /** 자판이 
  * 입력과 안내를 제외하고 답변 두 줄 정도는 남긴다. 안내는 잘리기 전의 자연 높이로 판단한다. fallback — 그래도 두 줄이 안 남는 창(작은 폰의 가로 자판 ·
  * 큰 글씨 · 붙인 자료): 머리에 '자판 접고 답변 보기'를 둔다
  */
+/** 입력칸 글 한 줄의 높이(16pt 글자)와 위아래 여백 — chat-composer 의 input 과 같은 값 */
+const INPUT = { line: 19.1, pad: 11, padMin: 2 };
 export function composerFit(i: EdgeInput, expanded: boolean) {
   const feather = i.feather ?? DM.feather;
   const line = i.line ?? DM.line;
@@ -116,10 +118,14 @@ export function composerFit(i: EdgeInput, expanded: boolean) {
   const room = i.areaH - i.headerH - feather - i.bottomPad - gap;
   const expand = !expanded && i.areaH > 0 && room - i.pillH - i.accessoriesH < reserve;
   // 입력 높이의 상한은 실제 입력 높이와 독립적으로 계산해 재측정이 반복되지 않게 한다. 테두리는 최대 2pt.
-  const inputMaxH = expanded ? Math.min(116, Math.max(thin ? DM.pillMin : 64, room - reserve - i.accessoriesH - 2)) : 116;
+  // 큰 글씨에서도 쓰는 글 한 줄은 통째로 보인다 — 모자라면 위아래 여백부터 줄이고(inputPad), 그래도 모자라면 칸을 늘린다.
+  const typed = Math.ceil((INPUT.line * line) / DM.line);
+  const least = thin ? Math.max(DM.pillMin, typed + 2 * INPUT.padMin) : 64;
+  const inputMaxH = expanded ? Math.min(Math.max(116, least), Math.max(least, room - reserve - i.accessoriesH - 2)) : 116;
+  const inputPad = Math.max(INPUT.padMin, Math.min(INPUT.pad, Math.floor((inputMaxH - typed) / 2)));
   const notesMaxH = Math.max(44, room - reserve - i.pillH);
   const left = room - i.pillH - Math.min(i.accessoriesH, notesMaxH);
-  return { expand, inputMaxH, notesMaxH, fallback: expanded && i.areaH > 0 && left < two };
+  return { expand, inputMaxH, inputPad, notesMaxH, fallback: expanded && i.areaH > 0 && left < two };
 }
 
 export type EdgeLayout = {
@@ -195,6 +201,14 @@ export const lastAnswerOffset = (box: { y: number; height: number }, v: { top: n
  */
 export const keepsEnd = (a: { before: number; now: number; following: boolean; content: number }): boolean =>
   a.before > 0 && a.now < a.before && a.following && a.content > 0;
+
+/**
+ * 자판을 접을 때(답변 보기) 지킬 자리 — 끝을 따라가던 사람은 끝, 지난 답을 읽던 사람은 읽던 마디. 아직 자리를 모르면 아무것도 하지 않는다.
+ * 창 높이로 짐작하지 않는다: 닫히는 동안 높이가 350 → 139 → 342 → 323 처럼 오간다(시뮬레이터 852×393)
+ */
+export const placeToKeep = (following: boolean, at: ReadAnchor | null): 'end' | ReadAnchor | null => (following ? 'end' : at);
+/** 마지막 높이 바뀜 뒤 이만큼 더 기다렸다가 한 번 더 맞추고 손을 뗀다 */
+export const PLACE_SETTLE_MS = 160;
 
 /* ───────── 날짜 바뀜 ───────── */
 

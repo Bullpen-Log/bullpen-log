@@ -36,6 +36,7 @@ export function ChatComposer({
   usage,
   accessory,
   inputMaxH,
+  inputPad,
   notesMaxH,
   onMetrics,
   onFocusChange,
@@ -57,6 +58,8 @@ export function ChatComposer({
   /** 알약 위에 쌓을 덧붙임(붙인 자료 칩) — 알림 · 한도와 같은 쌓임 안 */
   accessory?: ReactNode;
   inputMaxH: number;
+  /** 글 위아래 여백 — 낮은 창 · 큰 글씨에서 한 줄이 잘리지 않게 줄어든다(composerFit) */
+  inputPad: number;
   notesMaxH: number;
   /** 잰 알약 높이 · 덧붙임 자연 높이(COACH-DM-1212 — 목록의 가려진 몫 · 쉬는 자리) */
   onMetrics?: (m: { pillH: number; accessoriesH: number }) => void;
@@ -141,7 +144,7 @@ export function ChatComposer({
           accessibilityHint={u.composerLimitHint}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[st.input, { color: c.ink, paddingLeft: wallpaper ? 4 : 16, maxHeight: inputMaxH }]}
+          style={[st.input, { color: c.ink, paddingLeft: wallpaper ? 4 : 16, maxHeight: inputMaxH, paddingTop: inputPad, paddingBottom: inputPad }]}
         />
         <Press
           accessibilityRole="button"
@@ -223,7 +226,7 @@ const st = StyleSheet.create({
   notes: { gap: 4, alignItems: 'flex-start' },
   note: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 5, borderCurve: 'continuous' },
   surface: { flexDirection: 'row', alignItems: 'flex-end', minHeight: MIN_H, borderCurve: 'circular' },
-  input: { flex: 1, minHeight: MIN_H, fontSize: 16, paddingTop: 11, paddingBottom: 11, paddingRight: 4 },
+  input: { flex: 1, minHeight: MIN_H, fontSize: 16, paddingRight: 4 },
   sendHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   send: { width: 34, height: 34, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
 });

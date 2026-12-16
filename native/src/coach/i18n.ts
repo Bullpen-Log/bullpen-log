@@ -854,7 +854,7 @@ const en: CoachCopy = {
   notifyWhenParkReturn: 'Sent once, 30 minutes after your first workout following a break of more than 7 days.',
   notifyWhenChoiEvening: (time: string) => `Sent at ${time} on days with a new record to compare.`,
   notifyRulesHeading: 'Coach check-ins',
-  notifyRulesSub: 'The weekly review turns on with scheduled alerts. The others start off. They never change your records, calendar, or plan, and results appear in your main chat. Quiet hours and notification limits still apply.',
+  notifyRulesSub: 'The weekly review turns on with timed notifications. The others start off. They never change your records, calendar, or plan, and results appear in your main chat. Quiet hours and notification limits still apply.',
   notifyWhenRuleGame: 'Sent once, 10 minutes after the last edit, when a new game overlaps your coach plan.',
   notifyWhenRuleBullpen: 'Sent once, 10 minutes after you save a bullpen, comparing it with your previous one.',
   notifyRuleZone: (tz: string, from: string, to: string) => `${tz} time. Nothing is sent from ${from} to ${to}.`,
