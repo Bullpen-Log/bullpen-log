@@ -127,7 +127,7 @@ const BACK: [string, 'ko' | 'en' | 'ja', string, boolean, string][] = [
 for (const [id, locale, said, want, why] of BACK)
   await scenario({ id, family: 'NAV', fixture: 'one coach-opened view on the stack', locale, trigger: said, expected: `${why}: ${want}`, writes: 0 }, () => ({ ok: I.backIntentOf(said) === want, actual: I.backIntentOf(said) }));
 const UNDO: [string, 'ko' | 'en' | 'ja', string, boolean, string][] = [
-  ['REC-006', 'ko', '방금 거 돌려줘', true, 'undo request'],
+  ['REC-906', 'ko', '방금 거 돌려줘', true, 'undo request'],
   ['REC-007', 'ko', '아까 고친 거 취소해줘', true, 'cancel an applied correction'],
   ['REC-008', 'ko', '아까 보던 데로 돌아가줘', false, 'navigation return writes nothing'],
   ['REC-009', 'en', 'Undo that', true, 'undo request'],
