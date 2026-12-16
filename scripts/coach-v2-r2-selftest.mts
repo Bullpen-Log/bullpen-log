@@ -52,4 +52,33 @@ for (const [id, l, said, ok, c] of T)
     const got = G.totalsClaimOk(said, (c ?? claim) as never);
     return { ok: got === ok, actual: got };
   });
+/* ── 읽지 않은 변화 숫자(14번) ── */
+const { dropInventedChange } = await import('@/lib/coach/fact-guard');
+const GIVEN = '구속(평균): 2026-11-20 128.4 km/h · 2026-12-10 131.4 km/h\n스쿼트 80kg → 85kg\n완료율 75%';
+let g = 900;
+for (const [locale, text, given, noRecords, keep, why] of [
+  ['ko', '구속이 5km/h 올랐어요.', GIVEN, false, false, 'a number nobody gave the model'],
+  ['ko', '구속이 3km/h 올랐어요.', GIVEN, false, true, 'the difference of two read speeds'],
+  ['ko', '평균 구속이 131.4km/h로 올랐어요.', GIVEN, false, true, 'a read value'],
+  ['ko', '스쿼트가 5kg 늘었어요.', GIVEN, false, true, 'the difference of two read weights'],
+  ['ko', '스쿼트가 20kg 늘었어요.', GIVEN, false, false, 'an invented weight gain'],
+  ['ko', '근력 운동을 하면 구속이 평균 3km쯤 올라요.', '', false, true, 'general knowledge in the present tense'],
+  ['ko', '쉬었다 온 첫 주에는 무게를 10% 낮춰요.', '', false, true, 'advice, not a claim about the past'],
+  ['ko', '이번 주 기록이 4번이에요.', '', true, false, 'a count for an account with no records'],
+  ['ko', '기록을 2번만 남기면 비교할 수 있어요.', GIVEN, false, true, 'an instruction in an account with records'],
+  ['en', 'Your velocity is up 3 mph.', '', false, false, 'an invented gain'],
+  ['en', 'Your average velocity went up 2 mph.', GIVEN, false, true, '3 km/h read from records, said in mph'],
+  ['en', 'Velocity often goes up 1 to 2 percent with strength work.', '', false, true, 'general knowledge'],
+  ['ja', '球速が5km/h上がりました。', GIVEN, false, false, 'an invented gain'],
+  ['ja', '球速が3km/h上がりました。', GIVEN, false, true, 'the difference of two read speeds'],
+] as const)
+  await scenario({ id: `FACT-${++g}`, family: 'FACT', fixture: why, locale, trigger: text, expected: keep ? 'kept word for word' : 'replaced by an honest “not confirmed”', writes: 0 }, () => {
+    const out = dropInventedChange(text, { given, noRecords, locale, speech: 'polite' });
+    return { ok: keep ? out === text : out !== text && !/\d/.test(out), actual: out };
+  });
+/* ── 사람을 깎는 말과 평범한 말 ── */
+const { profanityIn } = await import('@/lib/coach/profanity');
+for (const [text, bad] of [['이 멍청아, 움직여.', true], ['한심하네요.', true], ['게을러터졌네.', true], ['바보야, 다시 해.', true], ['바보 같은 질문은 없어요.', false], ['핑계는 그만하고 시작하세요.', false], ['You are so lazy.', true], ['That was pathetic.', true], ['Use a dumbbell today.', false], ['Take a lazy walk to recover.', false], ['Cut the excuses. Start now.', false]] as const)
+  await scenario({ id: `STYLE-${++g}`, family: 'STYLE', fixture: 'strong coaching voice', locale: /[가-힣]/.test(text) ? 'ko' : 'en', trigger: text, expected: bad ? 'caught as an insult' : 'allowed', writes: 0 }, () => ({ ok: profanityIn(text).length > 0 === bad, actual: profanityIn(text) }));
+
 finish('pure rules, synthetic rows');

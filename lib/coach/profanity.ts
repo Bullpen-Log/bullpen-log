@@ -7,11 +7,11 @@ import type { CoachLocale } from '@/lib/coach/locale';
  * '始めろ')은 욕이 아니다. 답 언어와 다른 언어의 욕도 찾는다(섞여 나올 수 있다). 걸리면 비용이 한 번 더 들 뿐이라 애매하면 찾는 쪽으로 둔다.
  */
 const KO =
-  /시발|씨발|씨빨|씨바(?!견)|시바(?!견)|ㅅㅂ|ㅆㅂ|ㅂㅅ|ㅄ|병신|븅신|빙신|좆|존나|졸라|ㅈㄴ|개새|새끼(?!\s*(?:손가락|발가락))|썅|쌍놈|염병|지랄|ㅈㄹ|미친\s*(?:놈|년|새끼)|꺼져|닥치|닥쳐|엿\s*먹|젠장|빌어먹|[시씨]\s*[Xx×]|십새|니미|느금|애미/g;
+  /시발|씨발|씨빨|씨바(?!견)|시바(?!견)|ㅅㅂ|ㅆㅂ|ㅂㅅ|ㅄ|병신|븅신|빙신|좆|존나|졸라|ㅈㄴ|개새|새끼(?!\s*(?:손가락|발가락))|썅|쌍놈|염병|지랄|ㅈㄹ|미친\s*(?:놈|년|새끼)|꺼져|닥치|닥쳐|엿\s*먹|젠장|빌어먹|[시씨]\s*[Xx×]|십새|니미|느금|애미|멍청|등신|한심|찌질|루저|게으름뱅이|게을러\s*(?:터|빠)|머저리|얼간이|바보(?!\s*같은\s*(?:질문|생각))/g;
 /* 띄어 쓰거나 점 · 별표를 끼운 욕('씨 발' · '병.신') — 글자 사이 구두점 · 빈칸을 지우고 한 번 더 본다 */
 const KO_SQUASHED = /시발|씨발|ㅅㅂ|ㅆㅂ|병신|존나|개새끼/g;
 const EN =
-  /\bf+[\W_]*u+[\W_]*c+[\W_]*k+|\bf[*@#!_-]+c?k|\bfck|\bfuk|\bfrick(?:in|ing)?\b|\bfreak(?:in|ing)\b|\bsh[i!1*]t|\bbullsh|\bb[i!1*]tch|\bdamn|\bdammit|\bhell\b|\bcrap|\bass(?:hole)?\b|\bbastard|\bdick\b|\bpiss|\bscrew (?:this|that|it|you)\b|\bwtf\b|\bstfu\b|\bgod ?dam|\bmotherf|\bloser\b|\bidiot|\bmoron|\bstupid\b|\bshut up\b/gi;
+  /\bf+[\W_]*u+[\W_]*c+[\W_]*k+|\bf[*@#!_-]+c?k|\bfck|\bfuk|\bfrick(?:in|ing)?\b|\bfreak(?:in|ing)\b|\bsh[i!1*]t|\bbullsh|\bb[i!1*]tch|\bdamn|\bdammit|\bhell\b|\bcrap|\bass(?:hole)?\b|\bbastard|\bdick\b|\bpiss|\bscrew (?:this|that|it|you)\b|\bwtf\b|\bstfu\b|\bgod ?dam|\bmotherf|\bloser\b|\bidiot|\bmoron|\bstupid\b|\bshut up\b|\bpathetic\b|\bdumb(?:ass)?\b(?![\s-]*bell)|\byou(?:[’']re| are)?\s+(?:so\s+|such a\s+|just\s+)?(?:lazy|useless|worthless)\b/gi;
 const JA =
   /クソ|くそ(?!真面目)|糞|ちくしょう|チクショウ|畜生|ふざけんな|ぶっ殺|殺す|死ね|しね(?=[。！!、\s]|$)|バカ|ばか|馬鹿|アホ|あほ|てめえ|てめぇ|テメエ|貴様|きさま|お前|おまえ|カス|ボケ|クズ|黙れ|だまれ|うざい|ウザい|キモい|きもい/g;
 

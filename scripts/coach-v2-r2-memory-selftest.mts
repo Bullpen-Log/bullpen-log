@@ -185,7 +185,7 @@ await S('a saved memory, and the memory feature switched off on the server', 'AI
   process.env.COACH_MEMORY = 'on';
   await raw.analysisConsent.create({ data: { userId: u, purpose: 'coachAi', version: `${COACH_AI_CONSENT_V}/ko`, source: 'test' } });
   const v = await M.loadCoachMemory();
-  return { ok: r.ok && gone === 0 && (await ops(u)) === 'on,add,clear,off' && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
+  return { ok: r.ok && gone === 0 && ['on,add,clear,off', 'on,add,off,clear'].includes(await ops(u)) /* 같은 천분의 일 초면 차례가 바뀌어 보일 수 있다 */ && v.ok && !v.view.on && !v.view.items.length, actual: { gone, ops: await ops(u), v } };
 }, { family: 'PRIV' });
 await S('a save card waits while AI is turned off', '저장 탭', 'nothing is written', async () => {
   const u = await seed();

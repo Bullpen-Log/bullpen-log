@@ -55,6 +55,12 @@ export function captureDayOf(meta: unknown): string | null {
   return shots[0] ?? (typeof m.createdAt === 'string' ? dayOfIso(m.createdAt) : null);
 }
 
+/** 원본 파일의 찍은 시각을 아는가 — 모르면 captureDayOf 는 올린 날이다(촬영일이라고 말하지 않는다) */
+export function shotKnown(meta: unknown): boolean {
+  const m = meta as { files?: unknown } | null;
+  return Object.values((m && typeof m === 'object' && m.files && typeof m.files === 'object' ? m.files : {}) as Record<string, { at?: unknown } | null>).some((f) => typeof f?.at === 'string' && dayOfIso(f.at) !== null);
+}
+
 /** 3D 이력 — 최근 1년 안 · 찍은 날을 아는 것만(차례는 그대로) */
 export function recentReports<T extends { capturedOn: string | null }>(list: readonly T[], today: string): T[] {
   return list.filter((r) => withinLookback(r.capturedOn, today));

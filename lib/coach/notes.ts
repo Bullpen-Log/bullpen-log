@@ -1,3 +1,4 @@
+import { noteCheckOf } from '@/lib/coach/note-checks';
 import { matchingMechanicsTerms, termKey } from '@/lib/coach/report-context';
 
 /**
@@ -899,6 +900,6 @@ export function notesText(
     ...(found.length
       ? ['지식 노트(검토된 일반 설명): 근거가 약하거나 갈린다는 표현은 그대로 전한다. 일반 노트로 사용자 리포트에서 측정하지 않은 동작을 판단하지 않는다.']
       : ['앱의 항목 이름만 확인됐어요. 이 주제의 일반 코칭 노트는 찾지 못했어요.']),
-    ...found.map((n) => `[${n.topic}]\n${n.body}`),
+    ...found.map((n) => [`[${n.topic}]\n${n.body}`, noteCheckOf(n.id)].filter(Boolean).join('\n')),
   ].join('\n\n');
 }

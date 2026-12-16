@@ -70,14 +70,14 @@ import type { ActiveGoal } from '@/lib/coach/tool-defs';
 import { mentionsUnavailableFeature, unavailableFeatureReply, ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
-import { COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
+import { type Toolbox, COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
 import { bindCards, checkConfirm, confirmTokenOf, generationOf, sameGeneration } from '@/lib/coach/confirm';
 import { cardsJson } from '@/lib/coach/card-json';
 import { keptOf, readCards, readEvidence, shownCard, shownReceipt, type CardEnd, type CardReceipt, type CoachCard, type ShownCard, type ShownReceipt, type TurnRef } from '@/lib/coach/card';
 import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
-import { compareClaimOk, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
+import { compareClaimOk, dropInventedChange, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { asksChange, reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
 import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
@@ -795,7 +795,7 @@ async function contextOf(
   base: Awaited<ReturnType<typeof coachWeekBase>>,
   age: number,
   selectedReport: boolean
-): Promise<{ text: string; health: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
+): Promise<{ text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
   const { today, slots, locked } = base;
   if (!slots) return null;
   const weekStart = slots[0].date;
@@ -894,9 +894,16 @@ async function contextOf(
   };
   /* 진행 중인 목표 — 지우기 카드가 보이고 묶는다(R2 C15). 글은 이미 맥락의 목표 줄에 있다 */
   const goal = goalRow?.status === 'open' ? { what: goalRow.what, checkOn: keyOfDbDate(goalRow.checkOn), setAt: goalRow.setAt.toISOString() } : null;
+  /* 기록이 하나라도 있나 — 없는 계정에서 '이번 주 기록 4번' 같은 말을 막는다 */
+  const anyRecord = logs.length > 0 || (await Promise.all([
+    prisma.pitchLog.findFirst({ where: { userId: user.id }, select: { id: true } }),
+    prisma.trainingSession.findFirst({ where: { userId: user.id }, select: { id: true } }),
+    prisma.userExerciseLog.findFirst({ where: { userId: user.id }, select: { date: true } }),
+    prisma.dailyCheckin.findFirst({ where: { userId: user.id }, select: { id: true } }),
+  ])).some(Boolean);
   /* 기억해 달라고 한 것 — 켜져 있고 지금 동의로 확인한 것만(lib/coach/memory-db.ts) */
   const memory = await memoryContext(prisma, user.id);
-  return { text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, work };
+  return { text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -1095,7 +1102,7 @@ export async function sendCoachMessage(
   const lastDone = await lastChangeIn(prisma, user.id, o ? o.threadId : histThread);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
   const pastSaveOk = !!lastDone && !asksChange(said);
-  const box = toolboxOf({
+  const tools = toolboxOf({
     user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, goal: context.goal, cards, todayWork, locale,
     caps: new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]), asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
   });
@@ -1105,6 +1112,9 @@ export async function sendCoachMessage(
     const health = await healthConsentFor(user.id, tx);
     return health.valid && health.current?.agreedAt === context.healthAgreedAt;
   };
+  /* 이번에 모델이 받은 글 — 답의 변화 숫자가 여기 있는지 본다(lib/coach/fact-guard.ts dropInventedChange) */
+  const given: string[] = [context.text, said, ...lines.map((x) => x.text)];
+  const box: Toolbox = { ...tools, run: async (name, input) => { const r = await tools.run(name, input); given.push(r.text); return r; } };
   const turn = await chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale, { deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
   const outage = !turn.ok && (turn.why === 'error' || turn.why === 'deadline');
@@ -1136,7 +1146,7 @@ export async function sendCoachMessage(
     if (!c && sum && !totalsClaimOk(text, sum)) return totalsSentence(sum, locale, voiceAtStart.speech);
     const row = turnRefs.opened;
     if (!c && !sum && row && !openedClaimOk(text, row)) return openedSentence(row, locale, voiceAtStart.speech);
-    return dropUnsourced(text, locale, voiceAtStart.speech);
+    return dropUnsourced(dropInventedChange(text, { given: given.join('\n'), noRecords: !context.anyRecord, locale, speech: voiceAtStart.speech }), locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
   /*

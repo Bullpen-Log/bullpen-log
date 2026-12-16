@@ -260,3 +260,46 @@ export function dropUnsourced(reply: string, locale: CoachLocale, speech: Speech
   const kept = reply.split('\n').map((p) => p.split(/(?<=[.!?])\s+|(?<=[。！？])/).filter((x) => x && citationOk(x)).join(' ')).filter((p) => p.trim());
   return [...kept, NO_SOURCE[locale][speech]].join('\n');
 }
+
+/*
+ * 읽지 않은 변화 숫자(COACH-V2-5000-R2 14번) — 기록을 읽지 않고도 '구속이 5km/h 올랐다'처럼 말하면 앱 문장으로 바꾼다. 이 선수의 지난 변화를 단정한
+ * 문장(올랐다 · 늘었다 · 떨어졌다)의 속도 · 무게 · 비율만 본다: 그 숫자가 이번에 모델이 받은 글(맥락 · 도구 결과 · 대화)에 있거나 같은 단위 두 숫자의 차이면
+ * 둔다. '평균 3km쯤 올라요' 같은 일반 설명(현재형)은 보지 않는다. 기록이 하나도 없는 계정에서 기록한 횟수를 말하는 문장도 바꾼다.
+ */
+const CHANGED = /(?:올랐|올라갔|늘었|빨라졌|좋아졌|떨어졌|줄었|느려졌)|\b(?:is|are|was|were|has|have|went|gone|you[’']re)\b[^.!?]{0,24}\b(?:up|down|faster|slower|heavier)\b|\b(?:increased|improved|gained|dropped|decreased|jumped)\b|(?:上が|伸び|増え|速くな|良くな|下が|落ち|減)(?:っ|り|ま|た|て)/i;
+const UNIT: readonly [string, RegExp][] = [
+  ['speed', /(\d+(?:\.\d+)?)\s*(?:km\/h|kph|킬로|キロ)|(?:시속|時速)\s*(\d+(?:\.\d+)?)/gi],
+  ['mph', /(\d+(?:\.\d+)?)\s*(?:mph|마일|マイル)/gi],
+  ['weight', /(\d+(?:\.\d+)?)\s*(?:kg|lbs?|pounds?|킬로그램|파운드|キログラム|ポンド)/gi],
+  ['percent', /(\d+(?:\.\d+)?)\s*(?:%|퍼센트|percent|パーセント)/gi],
+];
+const unitNumbers = (t: string) => new Map(UNIT.map(([k, re]) => [k, [...t.matchAll(re)].map((m) => Number(m[1] ?? m[2]))]));
+const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
+const LOGGED = /기록(?:이|은|을)?\s*[^.!?]{0,8}?([1-9]\d*)\s*(?:번|회|개|건)|\blogged\s+(?:\w+\s+)?([1-9]\d*)\b|([1-9]\d*)\s*(?:回|件)[^。]{0,4}記録/i;
+export function inventedChange(sentence: string, given: string, noRecords: boolean): boolean {
+  const t = sentence.normalize('NFKC');
+  if (noRecords && LOGGED.test(t)) return true;
+  if (!CHANGED.test(t)) return false;
+  const said = unitNumbers(t);
+  const had = unitNumbers(given.normalize('NFKC'));
+  const pool = (k: string) => [...(had.get(k) ?? []), ...(k === 'mph' ? (had.get('speed') ?? []).map((x) => x * 0.621371) : k === 'speed' ? (had.get('mph') ?? []).map((x) => x / 0.621371) : [])];
+  for (const [k, xs] of said) {
+    const p = pool(k);
+    const by = k === 'mph' || k === 'speed' ? 0.6 : 0.11;
+    if (xs.some((x) => !p.some((a) => near(a, x, by) || p.some((b) => near(Math.abs(a - b), x, by) && x > by)))) return true;
+  }
+  return false;
+}
+const NO_RECORD_CHANGE: Record<CoachLocale, Record<Speech, string>> = {
+  ko: { polite: '기록에서 확인한 변화가 없어서 얼마나 달라졌는지는 말할 수 없어요.', casual: '기록에서 확인한 변화가 없어서 얼마나 달라졌는지는 말할 수 없어.' },
+  en: { polite: 'I haven’t confirmed a change in your records, so I can’t say how much is different.', casual: 'I haven’t confirmed a change in your records, so I can’t say how much is different.' },
+  ja: { polite: '記録で確認できた変化がないので、どれだけ変わったかは言えません。', casual: '記録で確認できた変化がないから、どれだけ変わったかは言えないよ。' },
+};
+/** 확인되지 않은 변화가 든 문장을 빼고 확인하지 못했다고 적는다. 그 앞뒤의 숫자 없는 짧은 감탄(근거가 사라진 칭찬)도 함께 뺀다 */
+export function dropInventedChange(reply: string, o: { given: string; noRecords: boolean; locale: CoachLocale; speech: Speech }): string {
+  const parts = reply.split('\n').map((p) => p.split(/(?<=[.!?])\s+|(?<=[。！？])/).filter(Boolean));
+  if (!parts.flat().some((x) => inventedChange(x, o.given, o.noRecords))) return reply;
+  const cheer = (x: string) => /[!！]\s*$/.test(x) && !/\d/.test(x) && x.length <= 24;
+  const kept = parts.map((p) => p.filter((x) => !inventedChange(x, o.given, o.noRecords) && !cheer(x)).join(' ')).filter((p) => p.trim());
+  return [NO_RECORD_CHANGE[o.locale][o.speech], ...kept].join('\n');
+}

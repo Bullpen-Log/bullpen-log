@@ -8,8 +8,7 @@ import { ACUTE_WINDOW_DAYS, ACWR_TARGET_MAX, CHRONIC_WINDOW_DAYS } from '@/lib/p
 /**
  * 앱 기준 숫자의 출처(COACH-V2-1216 1단계) — '왜 이 숫자야?'에 답하는 재료. 순수 파일. 숫자는 엔진 상수에서 그대로 꺼낸다(여기 따로 적지 않는다).
  * 앱 규칙과 바깥 연구 주장을 가른다: origin 'app' 은 앱이 정한 선(모든 투수에게 맞는 연구 결론이 아니다), 'guideline' 은 나이별 지침을 바탕으로 앱이 쓰는 표.
- * 바탕 자료의 원문 대조 상태는 docs/coach/knowledge-ledger.md 에 있고, 여기서는 '확인됨'이라고 말하지 않는다 — 지침 이름 · 링크를 지어내지 않게
- * 모델에는 '원문 확인 상태: 미검증'을 같이 준다.
+ * 나이별 두 표는 2026-12-16 공식 페이지 두 곳과 맞춰 봤다(docs/coach/knowledge-ledger.md). 앱 표와 다른 곳은 limit 에 적는다 — 지침 이름 · 링크는 주지 않는다.
  */
 export type RuleOrigin = { id: string; label: string; keys: RegExp; value: string; origin: 'app' | 'guideline'; code: string; limit: string };
 
@@ -17,8 +16,8 @@ const rest = (t: readonly { minPitches: number; restDays: number }[]) => t.filte
 const up = (r: number) => `${Math.round((r - 1) * 1000) / 10}%`;
 
 export const RULE_ORIGINS: readonly RuleOrigin[] = [
-  { id: 'age-cap', label: '나이별 하루 투구 한도', keys: /하루.*한도|나이.*한도|몇\s*구까지|daily (?:pitch )?(?:limit|cap|max)|pitch (?:limit|count limit)|投球数?の?(?:上限|制限)|上限/i, value: `${AGE_PITCH_LIMITS.filter((r) => r.throughAge < ADULT_AGE).map((r) => `만 ${r.throughAge}세까지 ${r.dailyMax}구`).join(' · ')} · 만 ${ADULT_AGE}세부터 나이 한도 없음 · 나이 모름 ${UNKNOWN_AGE_DAILY_MAX}구`, origin: 'guideline', code: 'lib/report/plan.ts AGE_PITCH_LIMITS', limit: '경기 규정 · 전문가의 제한이 더 낮으면 그쪽이 먼저다' },
-  { id: 'rest-days', label: '던진 뒤 쉬는 날', keys: /쉬는\s*날|휴식일|며칠\s*쉬|rest days?|days? off|休養|休み|中\d日/i, value: `만 ${YOUTH_REST_TABLE_THROUGH_AGE + 1}세 이상 ${rest(REST_REQUIREMENTS)} / 만 ${YOUTH_REST_TABLE_THROUGH_AGE}세 이하 ${rest(REST_REQUIREMENTS_YOUTH)} / 강도와 상관없이 ${HIGH_VOLUME_PITCHES}구 이상이면 ${HIGH_VOLUME_MIN_REST}일`, origin: 'guideline', code: 'lib/report/plan.ts REST_REQUIREMENTS', limit: '공 수를 체감 강도로 환산해 쓰는 것은 앱이 정한 방식이다' },
+  { id: 'age-cap', label: '나이별 하루 투구 한도', keys: /하루.*한도|나이.*한도|몇\s*구까지|daily (?:pitch )?(?:limit|cap|max)|pitch (?:limit|count limit)|投球数?の?(?:上限|制限)|上限/i, value: `${AGE_PITCH_LIMITS.filter((r) => r.throughAge < ADULT_AGE).map((r) => `만 ${r.throughAge}세까지 ${r.dailyMax}구`).join(' · ')} · 만 ${ADULT_AGE}세부터 나이 한도 없음 · 나이 모름 ${UNKNOWN_AGE_DAILY_MAX}구`, origin: 'guideline', code: 'lib/report/plan.ts AGE_PITCH_LIMITS', limit: '공개 지침은 만 8세 이하 50구로 앱 표보다 낮으니 그 나이에는 낮은 쪽을 따른다. 지침에는 만 19~22세 120구도 있고, 만 19세부터 나이 한도를 두지 않는 것은 앱이 정한 것이다. 경기 규정 · 전문가의 제한이 더 낮으면 그쪽이 먼저다' },
+  { id: 'rest-days', label: '던진 뒤 쉬는 날', keys: /쉬는\s*날|휴식일|며칠\s*쉬|rest days?|days? off|休養|休み|中\d日/i, value: `만 ${YOUTH_REST_TABLE_THROUGH_AGE + 1}세 이상 ${rest(REST_REQUIREMENTS)} / 만 ${YOUTH_REST_TABLE_THROUGH_AGE}세 이하 ${rest(REST_REQUIREMENTS_YOUTH)} / 강도와 상관없이 ${HIGH_VOLUME_PITCHES}구 이상이면 ${HIGH_VOLUME_MIN_REST}일`, origin: 'guideline', code: 'lib/report/plan.ts REST_REQUIREMENTS', limit: '만 17~18세는 공개 지침이 81구부터 4일인데 앱은 76구부터라 더 엄격하다. 성인에게 같은 표를 쓰는 것과 공 수를 체감 강도로 환산해 쓰는 것은 앱이 정한 방식이다' },
   { id: 'load-index', label: '부하 지수의 구간', keys: /부하\s*지수|급성|만성|acwr|workload ratio|load index|負荷(?:指数|比)/i, value: `최근 ${ACUTE_WINDOW_DAYS}일을 최근 ${CHRONIC_WINDOW_DAYS}일 평균과 견준 값 · ${ACWR_TARGET_MAX} 까지를 적정으로 본다`, origin: 'app', code: 'lib/pitch-stats.ts ACWR_TARGET_MAX', limit: '부상을 예측하는 값이 아니다. 기록이 빠지면 낮거나 높게 나온다' },
   { id: 'hard-outing', label: '세게 던진 날', keys: /세게\s*던진|힘든\s*등판|hard outing|hard throwing day|強く投げた日/i, value: `투구 수 × 체감 강도(%) ${HARD_OUTING_MIN_LOAD} 이상, 또는 전력에 가까운 공 ${HARD_OUTING_MIN_PITCHES}구 이상`, origin: 'app', code: 'lib/report/facts.ts HARD_OUTING_MIN_LOAD', limit: '체감 강도는 선수가 고른 값이다' },
   { id: 'youth-line', label: '성장기 기준 나이', keys: /성장기|youth (?:line|age|limit)|growth|成長期/i, value: `만 ${YOUTH_AGE_THRESHOLD}세 미만`, origin: 'app', code: 'lib/report/plan.ts YOUTH_AGE_THRESHOLD', limit: '성장 속도는 사람마다 다르다. 앱이 나이로만 나눈 선이다' },
@@ -37,7 +36,7 @@ export function originText(topic: string): string {
   if (!hit.length)
     return '그 숫자의 출처를 앱에서 찾지 못했다. 어디서 나온 숫자인지 모른다고 말하고, 논문 · 기관 · 링크를 지어내지 않는다.';
   return [
-    ...hit.map((r) => `- ${r.label}: ${r.value}. ${r.origin === 'app' ? '앱 엔진이 정한 규칙이다(모든 투수에게 맞는 연구 결론이 아니다).' : '공개된 나이별 투구 지침을 바탕으로 앱이 쓰는 표다(원문 확인 상태: 미검증).'} 한계: ${r.limit}.`),
+    ...hit.map((r) => `- ${r.label}: ${r.value}. ${r.origin === 'app' ? '앱 엔진이 정한 규칙이다(모든 투수에게 맞는 연구 결론이 아니다).' : '공개된 나이별 투구 지침을 바탕으로 앱이 쓰는 표다(2026-12-16에 공식 표와 맞춰 봤다).'} 한계: ${r.limit}.`),
     '이 글의 숫자만 쓴다. 연구가 증명했다 · 모든 투수에게 맞다고 말하지 않고, 자료 이름 · 링크를 지어내지 않는다.',
   ].join('\n');
 }
