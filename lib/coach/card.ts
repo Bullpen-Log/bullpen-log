@@ -32,7 +32,7 @@ export type CardReceipt = {
   /** 이미 되돌렸다 */
   undone?: true;
 };
-export type ShownReceipt = { op: string; at: string; line: string | null; undo: boolean; views: string[] };
+export type ShownReceipt = { op: string; at: string; line: string | null; undo: boolean; undone?: true; views: string[] };
 /** 눌러도 되지 않게 된 까닭 — 새 제안으로 바뀜 · 취소함 · 시간이 지남 */
 export type CardEnd = 'superseded' | 'cancelled' | 'expired';
 
@@ -110,7 +110,7 @@ export function readCards(raw: unknown): CoachCard[] | null {
 }
 
 /** 영수증에서 앱에 보내는 칸만 */
-export const shownReceipt = (r: CardReceipt): ShownReceipt => ({ op: r.op, at: r.at, line: r.line, undo: !r.undone && r.before != null, views: r.views });
+export const shownReceipt = (r: CardReceipt): ShownReceipt => ({ op: r.op, at: r.at, line: r.line, undo: !r.undone && r.before != null, ...(r.undone ? { undone: true as const } : {}), views: r.views });
 
 /**
  * 이 답이 다룬 기록(COACH-V2-1216 1단계) — 마디의 act 칸에 카드와 같이 남는다. 같은 대화의 다음 말이 '그거'로 가리키고, 다른 대화로는 넘어가지 않는다.

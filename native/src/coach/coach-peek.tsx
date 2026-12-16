@@ -54,7 +54,7 @@ function Peek({ route, record, seq }: { route: string; record: string | null; se
     if (text) AccessibilityInfo.announceForAccessibility(text);
   }, [text]);
   /* 이 화면을 떠나면 여행은 끝 — 다른 길로 다시 와도 지난 답이 뜨지 않게 */
-  useEffect(() => stopTrip, []);
+  useEffect(() => () => stopTrip(seq), [seq]);
   if (!trip || !text) return null;
   const coach = (COACH_IDS as readonly string[]).includes(trip.coach ?? '') ? (trip.coach as CoachId) : null;
   return (
@@ -62,7 +62,7 @@ function Peek({ route, record, seq }: { route: string; record: string | null; se
       <View style={styles.row}>
         <CoachAvatarView avatar={coachAvatar(coach, locale)} size={32} c={c} />
         <Text numberOfLines={6} style={[TYPE.body, styles.text, { color: c.ink }]}>{text}</Text>
-        <Press accessibilityRole="button" accessibilityLabel={u.peekClose} hitSlop={6} onPress={stopTrip} style={styles.close}>
+        <Press accessibilityRole="button" accessibilityLabel={u.peekClose} hitSlop={6} onPress={() => stopTrip(seq)} style={styles.close}>
           <Icon name="x" size={18} color={c.muted} />
         </Press>
       </View>

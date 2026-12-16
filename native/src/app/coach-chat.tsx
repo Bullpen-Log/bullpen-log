@@ -52,7 +52,7 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
-import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, retireCards, type CardPhase, type ReceiptView } from '~/coach/card-state';
+import { afterApply, afterOpen, afterStatus, cardActionable, initialCardPhase, receiptOf, retireCards, shownPhase, type CardPhase, type ReceiptView } from '~/coach/card-state';
 import { COACH_CAPS, autoOpen, monthsToRefresh, tripHref } from '~/coach/trip-model';
 import { navNow, startTrip } from '~/coach/trip-store';
 import { VIEWS, viewHref } from '@/lib/coach/views';
@@ -1344,7 +1344,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   const [local, setPhase] = useState<CardPhase | null>(null);
   /* 서버에 저장된 끝(적용 · 새 제안으로 바뀜 · 취소 · 시간 지남)이 이 화면에서 누른 것보다 먼저다 — 대화를 다시 읽으면 바로 따른다 */
   const stored = initialCardPhase(card);
-  const phase = stored === 'applied' || stored === 'ended' || stored === 'cancelled' ? stored : (local ?? stored);
+  const phase = shownPhase(stored, local);
   const [receiptNow, setReceipt] = useState<ReceiptView | null>(null);
   const receipt = receiptNow ?? receiptOf(card);
   const [busy, setBusy] = useState(false);
@@ -1391,8 +1391,8 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   };
   const cancel = () => {
     setPhase('cancelled');
-    /* 기록에 묶인 제안은 서버에도 취소를 남긴다 — 다른 기기 · 다시 연 대화에서도 눌리지 않게. 옛 카드는 예전처럼 이 화면에서만 */
-    if (card.changes) void coachRpc<Awaited<ReturnType<typeof cancelCoachCard>>>('coach-chat.cancelCoachCard', messageId, card.id).then((r) => {
+    /* 서버에도 취소를 남긴다 — 다른 기기 · 다시 연 대화에서도 눌리지 않게 */
+    void coachRpc<Awaited<ReturnType<typeof cancelCoachCard>>>('coach-chat.cancelCoachCard', messageId, card.id).then((r) => {
       if (r && 'error' in r) void check();
     }, () => { setPhase(null); setErr(t.weakTap); });
   };

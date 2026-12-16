@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { applyAdjust, readAdjust, type CoachAdjust } from '@/lib/coach/adjust';
 import { ACT_LOG_TYPES, openLabelOf, sanitizeAct } from '@/lib/coach/act';
+import { targetFits } from '@/lib/coach/said-values';
 import { sanitizeGoal, type GoalOffer } from '@/lib/coach/goal';
 import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
@@ -348,6 +349,7 @@ function proposeGoal(ctx: ProposeCtx, input: Record<string, unknown>): Proposed 
 function proposeLog(ctx: ProposeCtx, input: Record<string, unknown>): Proposed {
   const a = sanitizeAct({ kind: 'log', ...input }, ctx.today, ctx.said);
   if (a?.kind !== 'log') return { refuse: '초안을 만들 수 없어요(날짜는 오늘부터 6일 전까지, 종류는 캐치볼 · 불펜 · 라이브 · 경기).' };
+  if (!targetFits(ctx.said, { date: a.date, type: a.type }, ctx.today, { strict: false })) return { refuse: '이번 말의 날 · 종류와 다른 초안이다. 사용자가 말한 날 · 종류로 다시 만들거나 한 번만 묻는다.' };
   const L = cardCopyOf(ctx.locale);
   return {
     card: {

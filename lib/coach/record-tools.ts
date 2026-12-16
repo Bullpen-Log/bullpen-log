@@ -16,7 +16,7 @@ import { lookbackFloor, recentReports } from '@/lib/coach/lookback';
 import { compareFacts, comparePitch, describePitch, pitches, resolvePitch, revisionOf, savedAtText, shortDay, typeName, type PitchCompare, type PitchPick, type PitchRow, type Resolved } from '@/lib/coach/pitch-ref';
 import { abilitiesText } from '@/lib/coach/capabilities';
 import { originText } from '@/lib/coach/rule-origins';
-import { saidEdit } from '@/lib/coach/said-values';
+import { editRequestOf, saidEdit, targetFits } from '@/lib/coach/said-values';
 import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId } from '@/lib/coach/views';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { loadReportSummaries } from '@/lib/pitch-lab';
@@ -44,6 +44,8 @@ export type RecordSession = {
   user: { id: string; role: string | null | undefined; pilot?: boolean };
   today: string;
   said: string;
+  /** 바로 앞 코치 말 — '32구로 고칠까요?'에 '응'이라고 했을 때만 본다 */
+  asked?: string | null;
   locale: CoachLocale;
   /** 앱이 알린 기능 — 없으면 그 카드를 만들지 않는다(옛 앱에 '열었다'가 되지 않게) */
   caps: ReadonlySet<string>;
@@ -77,8 +79,14 @@ const manyText = (s: RecordSession, all: PitchRow[]) => {
   s.turn.choices = rows.map((r) => ({ id: r.id, revision: revisionOf(r) }));
   return [`기록이 ${rows.length}개다. 어느 것인지 한 번만 묻는다(아래 차례대로, 사용자가 고르면 pick 에 그 차례를 넣는다):`, ...rows.map((r, i) => `${i + 1}) ${describePitch(r)} · 남긴 시각 ${savedAtText(r)}`)].join('\n');
 };
-/** 이번 말이 가리킨 기록 — 차례는 앞 답이 보여 준 목록에서만 */
-const found = (s: RecordSession, rows: PitchRow[], input: Record<string, unknown>) => resolvePitch(rows, pickOf(input), s.turn.focus, s.turn.shown ?? null);
+/**
+ * 이번 말이 가리킨 기록 — 차례는 앞 답이 보여 준 목록에서만. 모델이 고른 기록이 말한 날 · 종류와 다르면 그 기록으로 가지 않는다
+ * ('그 전 거'는 말한 날과 다른 것이 맞아 날은 보지 않는다)
+ */
+const found = (s: RecordSession, rows: PitchRow[], input: Record<string, unknown>): Resolved => {
+  const r = resolvePitch(rows, pickOf(input), s.turn.focus, s.turn.shown ?? null);
+  return r.kind === 'one' && !targetFits(s.said, r.row, s.today, { strict: false, day: input.which !== 'previous' }) ? { kind: 'none', why: 'conflict' } : r;
+};
 const pickOf = (input: Record<string, unknown>): PitchPick => ({ which: input.which as PitchPick['which'], date: input.date as string | null, type: input.type as string | null, pick: input.pick as number | null });
 const refOf = (r: PitchRow): TurnRef => ({ kind: 'pitch', id: r.id });
 /** 근거 하나 더하기 — 같은 기록은 한 번, 네 개까지 */
@@ -199,16 +207,20 @@ export type UndoArgs = { messageId: string; cardId: string; domain: CardReceipt[
 async function editLog(s: RecordSession, input: Record<string, unknown>): Promise<Made> {
   if (!s.caps.has('receipt')) return { refuse: OLD_APP };
   if (!canRecords(s)) return { refuse: '이 사람은 지금 투구 기록을 쓸 수 없다.' };
-  const r = found(s, await rowsOf(s), input);
+  /* 고쳐 달라는 말이어야 한다 — 묻기만('32구였어?') · 있었던 일을 말하기만이면 모델이 시켜도 카드를 만들지 않는다 */
+  const request = editRequestOf(s.said, s.asked ?? null);
+  if (!request) return { refuse: '사용자는 이번 말에서 기록을 고쳐 달라고 하지 않았다(묻거나 이야기했을 뿐이다). 카드를 만들지 말고 묻는 말에 답한다. 고치려는 것 같으면 고칠지 한 번만 묻는다.' };
+  const newType = input.newType as string | null;
+  const r = resolvePitch(await rowsOf(s), pickOf(input), s.turn.focus, s.turn.shown ?? null);
   if (r.kind === 'none') return { refuse: WHY_NONE[r.why] };
   if (r.kind === 'many') return { refuse: manyText(s, r.rows) };
   const row = r.row;
+  if (![request, s.said].every((x) => targetFits(x, row, s.today, { strict: true, newType }))) return { refuse: WHY_NONE.conflict };
   if (row.enteredByCoach || row.fromTeam) return { refuse: '코치 · 팀이 남긴 기록이라 여기서 고칠 수 없다. 팀 · 레슨 화면에서 코치에게 말하라고 한다.' };
   /* 값은 이번 말에서 그 칸의 값으로 말한 것만(said-values.ts) — 날짜 · 옛 값 · 아니라고 한 값 · 강도 숫자가 투구 수가 되지 않는다 */
-  const said = saidEdit(s.said);
+  const said = saidEdit(request);
   const count = input.count as number | null;
   const effort = input.effort as number | null;
-  const newType = input.newType as string | null;
   if (count != null && said.count !== count) return { refuse: '사용자가 이번 말에서 고칠 투구 수로 그 숫자를 하나로 말하지 않았다(날짜 · 옛 값 · 아니라고 한 값일 수 있다). 몇 구로 고칠지 한 번만 묻는다(지어내지 않는다).' };
   if (effort != null && said.effort !== effort) return { refuse: '사용자가 이번 말에서 고칠 강도(1~10)로 그 숫자를 말하지 않았다. 몇인지 한 번만 묻는다.' };
   if (newType && newType !== row.type && said.type !== newType) return { refuse: '사용자가 이번 말에서 종류를 그것으로 바꿔 달라고 하지 않았다. 종류는 그대로 두고, 바꾸려는 것인지 묻는다.' };
@@ -235,7 +247,7 @@ async function editLog(s: RecordSession, input: Record<string, unknown>): Promis
     card: {
       tool: 'edit_pitch_log',
       title: L.record.editTitle(`${shortDay(row.date, s.locale)} ${typeName(row.type, s.locale)}`),
-      lines: [...(fewer ? [L.record.measuredLine(measured)] : []), L.record.keepLine],
+      lines: [...(fewer ? [L.record.measuredLine(measured)] : []), ok.drops ? L.record.ratingLostLine : L.record.keepLine],
       cta: L.cta.edit,
       changes,
       ...(fewer ? { confirm: L.confirm.fewerThanMeasured(measured) } : {}),
@@ -296,6 +308,6 @@ export async function lastChangeIn(db: Prisma.TransactionClient, userId: string,
   if (!threadId) return null;
   const rows = await db.coachMessage.findMany({ where: { userId, threadId, role: 'coach' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 60, select: { id: true, act: true } });
   const all = rows.flatMap((m) => (readCards(m.act) ?? []).flatMap((c) => (c.receipt ? [{ messageId: m.id, card: { ...c, receipt: c.receipt } }] : [])));
-  const last = all.sort((a, b) => b.card.receipt.at.localeCompare(a.card.receipt.at))[0];
-  return last && !last.card.receipt.undone && last.card.receipt.before ? last : null;
+  /* 되돌리기 자신과 이미 되돌린 것은 건너뛰고 그 앞의 바꾸기 — 지금도 그 판인지는 카드를 만들 때 · 누를 때 다시 본다 */
+  return all.filter((x) => !x.card.receipt.undone && x.card.receipt.before && x.card.tool !== 'undo_change').sort((a, b) => b.card.receipt.at.localeCompare(a.card.receipt.at))[0] ?? null;
 }

@@ -74,7 +74,7 @@ import { lastChangeIn, type TurnRefs } from '@/lib/coach/record-tools';
 import { compareSentence } from '@/lib/coach/pitch-ref';
 import { compareClaimOk, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
-import { reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
+import { asksChange, reviseCueOf, withdrawsOf } from '@/lib/coach/intent';
 import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { toolboxOf, type TodayWork } from '@/lib/coach/tools';
@@ -1088,9 +1088,11 @@ export async function sendCoachMessage(
   const focusAtStart = turnRefs.focus?.id ?? null;
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const lastDone = await lastChangeIn(prisma, user.id, o ? o.threadId : histThread);
+  /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
+  const pastSaveOk = !!lastDone && !asksChange(said);
   const box = toolboxOf({
     user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, goal: context.goal, cards, todayWork, locale,
-    caps: o?.caps, turn: turnRefs, lastChange: async () => lastDone, saved: !!lastDone,
+    caps: o?.caps, asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
   });
   const stillAllowed = async (tx?: Prisma.TransactionClient) => {
     if (!seat.grantId || await coachGrantFor(user.id, tx) !== seat.grantId) return false;
@@ -1145,7 +1147,7 @@ export async function sendCoachMessage(
   /* 실패한 답에는 카드를 붙이지 않는다(되돌기 중간에 모인 것 — 글 없이 단추만 남지 않게) */
   const kept = turn.ok && !safeReply && !leak ? cards : [];
   /* 카드 말은 실제로 남은 카드와 맞아야 한다(감사 2) — 고쳐 쓰게 해도 틀리면 그 상태에 맞는 정해진 글(이 마디의 말투 · 언어) */
-  const claimOff = turn.ok && !safeReply && !leak && (cardClaimVerdict(said0, kept, locale, { saved: !!lastDone }) !== 'ok' ||
+  const claimOff = turn.ok && !safeReply && !leak && (cardClaimVerdict(said0, kept, locale, { saved: pastSaveOk }) !== 'ok' ||
     /* 고치기 카드의 앞 값 · 뒤 값과 다른 공 수를 말했다 */
     (!turnRefs.compare && !!turnRefs.edits && !editClaimOk(said0, turnRefs.edits)));
   const reply = leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0);

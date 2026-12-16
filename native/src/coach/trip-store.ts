@@ -19,7 +19,10 @@ export const startTrip = (t: { href: string; route: string; record: string | nul
 };
 /** seq — 그 화면의 주소에 실려 온 번호(tripSeqOf). 계정이 바뀌었으면 먼저 버린다 */
 export const reportTrip = (route: string, record: string | null, found: boolean, seq: number | null) => put(settleTrip(ownTrip(state, owner()), route, record, found, seq));
-export const stopTrip = () => put(endTrip(state));
+/** seq 를 주면 그 여행일 때만 끝낸다 — 앞 화면이 걷히면서 새로 연 화면의 여행을 끝내지 않게 */
+export const stopTrip = (seq?: number) => {
+  if (seq == null || state.trip?.seq === seq) put(endTrip(state));
+};
 export const tripNow = () => state;
 export function useTrip(): TripState {
   const s = useSyncExternalStore(

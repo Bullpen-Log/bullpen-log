@@ -6,6 +6,9 @@ import { APPLY_TOOLS } from '@/lib/coach/tool-defs';
 
 /** 저장된 옛 카드도 현재 열 수 있는 화면과 실행 도구만 통과시킨다. */
 export function visibleCoachCard(card: CoachCard): boolean {
+  /* 일정 카드의 이름 · 겹치는 일정 · 메모는 선수가 적은 말이다 — 낱말이 겹친다고 카드와 답을 숨기지 않는다. 앱이 쓴 제목만 본다 */
+  const own = card.tool === 'calendar' || (card.tool === 'undo_change' && (card.args as { domain?: unknown } | undefined)?.domain === 'calendar');
+  if (own) return !card.open && !mentionsUnavailableFeature(card.title);
   if ([card.title, ...card.lines, card.cta, card.confirm ?? ''].some(mentionsUnavailableFeature)) return false;
   if (card.open) {
     if (card.open.kind === 'screen') return card.tool === 'open_screen' && OPEN_SCREENS.includes(card.open.screen);

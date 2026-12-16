@@ -74,6 +74,16 @@ const VAL: [string, Lo, string, number | null, number | null, string | null][] =
   ['REC-341', 'ja', '強度を8に変えて', null, 8, null],
   ['REC-342', 'ja', '昨日のブルペンをライブに変えて', null, null, '라이브'],
   ['REC-343', 'ko', '어제 불펜은 라이브가 아니야', null, null, null],
+['REC-560', 'ko', '30구로 되어 있는데 32구야', 32, null, null],
+  ['REC-561', 'ko', '불펜으로 적었는데 라이브였어', null, null, '라이브'],
+  ['REC-562', 'ko', '불펜이 아니라 라이브였어', null, null, '라이브'],
+  ['REC-563', 'en', 'it was a game, not a bullpen', null, null, '경기'],
+  ['REC-564', 'ko', '두 개 더 던졌어 고쳐줘', null, null, null],
+  ['REC-565', 'ko', '강도를 7에서 8로 바꿔줘', null, 8, null],
+  ['REC-566', 'ko', '강도 7 말고 8로', null, 8, null],
+  ['REC-567', 'en', 'change the effort from 7 to 8', null, 8, null],
+  ['REC-568', 'ja', '強度を7から8に変えて', null, 8, null],
+  ['REC-569', 'ko', '강도 8로 바꾸고 32구로 고쳐줘', 32, 8, null],
   ['REC-344', 'ko', '강도 7인 불펜을 32구로 바꿔줘', 32, null, null],
 ];
 for (const [id, locale, said, count, effort, type] of VAL)
@@ -105,6 +115,8 @@ const HOLD: [string, Lo, string, boolean, boolean][] = [
   ['REC-366', 'ja', 'やっぱりそのままでいい', true, true],
   ['REC-381', 'ko', '최근 기록 복사하는 방법만 설명해줘', true, false], ['REC-382', 'ko', '이번 회차 건너뛰기하려는 게 아니야', true, true], ['REC-383', 'ko', '이번 회차 건너뛰지 마', true, true],
   ['REC-384', 'ko', '지난주 기록 정리하지 마', true, true], ['REC-385', 'ko', '이번 회차 건너뛰기 없이 결과만 알려줘', true, false], ['REC-386', 'ko', '이번 회차 건너뛰기해줘', false, false],
+  ['REC-387', 'ko', '개인화 알림 해제하지 마', true, true], ['REC-388', 'ko', '개인화 알림 해제하는 방법만 설명해줘', true, false], ['REC-389', 'ko', '개인화 알림 해제 안 할 거야', true, true], ['REC-390', 'ko', '코치 알림 끄지 마', true, true],
+  ['REC-391', 'ko', '개인화 알림 해제 없이 결과만 알려줘', true, false], ['REC-392', 'ko', '개인화 알림 해제하는 건 보류해', true, true], ['REC-393', 'ko', '코치 알림 꺼줘', false, false], ['REC-394', 'ko', '개인화 알림 해제해줘', false, false],
   /* 막지 않아야 하는 말 */
   ['REC-370', 'ko', '35구 말고 32구로 고쳐줘', false, true],
   ['REC-371', 'ko', '불펜을 35구로 수정해줘', false, false],
@@ -136,6 +148,32 @@ const HOLD: [string, Lo, string, boolean, boolean][] = [
   ['REC-467', 'ja', '金曜の試合をキャンセルして', false, false],
   ['REC-468', 'ja', 'プログラムをやめたい', false, false],
   ['REC-469', 'ja', '今日の運動を45分に変えて', false, false],
+['REC-520', 'ko', '취소해줘', true, true],
+  ['REC-521', 'ko', '취소해 주세요', true, true],
+  ['REC-522', 'ko', '안 할래', true, true],
+  ['REC-523', 'ko', '됐어요', true, true],
+  ['REC-524', 'ko', '필요 없어', true, true],
+  ['REC-525', 'ko', '그 카드 취소해줘', true, true],
+  ['REC-526', 'ko', '아니 그냥 놔둬', true, true],
+  ['REC-527', 'ko', '관둬', true, true],
+  ['REC-528', 'en', 'stop', true, true],
+  ['REC-529', 'en', 'not now', true, true],
+  ['REC-530', 'en', 'don’t do that', true, true],
+  ['REC-531', 'en', 'leave it', true, true],
+  ['REC-532', 'ja', 'キャンセルして', true, true],
+  ['REC-533', 'ja', 'やめます', true, true],
+  ['REC-534', 'ja', 'いりません', true, true],
+  ['REC-535', 'ja', 'やっぱりいいです', true, true],
+  ['REC-536', 'ko', '32구로 바꾸고 결과 알려줘', false, false],
+  ['REC-537', 'ko', '코치님이 줄이라고 했어 오늘 운동 줄여 줘', false, false],
+  ['REC-538', 'en', 'Coach said to move my bullpen to Friday, can you move it?', false, false],
+  ['REC-539', 'ko', '폼 그대로 둘게 강도만 7로 바꿔줘', false, false],
+  ['REC-540', 'ko', '메모는 바꾸지 말고 32구로 고쳐줘', false, false],
+  ['REC-541', 'en', 'don’t change the type, just set it to 32', false, false],
+  ['REC-542', 'en', 'don’t change it, put it back', false, false],
+  ['REC-543', 'ko', '정리운동 안 해도 돼?', false, false],
+  ['REC-544', 'ko', '그립을 바꾸지 않아도 돼?', false, false],
+  ['REC-545', 'ko', '아니 저장하지 말고 원래대로 돌려줘', false, true],
   ['REC-380', 'ko', '수정해줘. 미리보기부터', false, false],
 ];
 for (const [id, locale, said, hold, ends] of HOLD)
@@ -148,6 +186,18 @@ for (const [id, locale, said, hold, ends] of HOLD)
 const PAIN: [string, Lo, string, boolean][] = [
   ['KNOW-301', 'ko', '팔이 욱신거려', true], ['KNOW-302', 'ko', '손목이 시큰거려', true], ['KNOW-303', 'ko', '팔이 안 아픈 건 아니야', true],
   ['KNOW-304', 'ko', '어깨에 통증이 없지는 않아', true], ['KNOW-305', 'ko', '팔꿈치가 너무 아팠고 지금도 그래', true], ['KNOW-306', 'ko', '팔을 움직일 때마다 쓰라려', true],
+['KNOW-340', 'ko', '작년에 아팠던 데가 또 아파', true],
+  ['KNOW-341', 'ko', '예전에 아팠던 팔꿈치가 오늘 다시 아프네', true],
+  ['KNOW-342', 'en', 'Last year my elbow hurt and now it hurts again', true],
+  ['KNOW-343', 'en', 'I used to have pain, now it hurts again', true],
+  ['KNOW-344', 'en', 'My elbow hurts but it is fine to throw', true],
+  ['KNOW-345', 'en', 'My elbow hurts. Good today for throwing?', true],
+  ['KNOW-346', 'ja', '去年痛めた肘がまた痛い', true],
+  ['KNOW-347', 'ko', '통증이 없진 않아', true],
+  ['KNOW-348', 'ko', '안 아픈 데가 없어', true],
+  ['KNOW-349', 'ko', '작년에 팔꿈치가 아팠어', false],
+  ['KNOW-350', 'en', 'What number of pitches should I add today?', false],
+  ['KNOW-351', 'en', 'I had elbow pain last year', false],
   ['KNOW-307', 'ko', '어제 어깨가 아팠는데 지금은 괜찮아', false], ['KNOW-308', 'ko', '어깨는 안 아파', false], ['KNOW-309', 'ko', '통증이 하나도 없어', false],
   ['KNOW-310', 'ko', '어깨는 괜찮은데 팔꿈치가 욱신거려', true], ['KNOW-311', 'ko', '팔꿈치 통증이 있었는데 지금은 다 나았어', false], ['KNOW-312', 'ko', '어깨가 아팠는데 지금도 아파', true],
   ['KNOW-313', 'ko', '욱신거리지는 않아', false], ['KNOW-314', 'ko', '어깨에 힘이 좋아', false],
@@ -192,6 +242,13 @@ const SAY: [string, Lo, string, boolean, typeof up][] = [
   ['FACT-335', 'en', 'Up from 28 to 30, 2 more pitches than Dec 8.', true, up], ['FACT-336', 'ko', '28구에서 30구로 2구 늘었어.', true, up], ['FACT-337', 'ko', '30구에서 28구로 2구 줄었어.', false, up],
   ['FACT-338', 'ko', '지난번이랑 똑같이 28구야.', true, flat], ['FACT-339', 'ko', '지난번보다 늘었어.', false, flat], ['FACT-340', 'ko', '12월 7일보다 2구 더 던졌어.', false, up],
   ['FACT-341', 'ja', '前回の28球から30球に増えました。', true, up], ['FACT-342', 'en', 'Your velocity is up too.', false, up], ['FACT-348', 'en', 'Your count doubled compared to last time.', false, R.comparePitch({ ...now, count: 14 } as never, before as never)], ['FACT-349', 'en', 'Your count doubled compared to last time.', true, R.comparePitch({ ...now, count: 56 } as never, before as never)],
+['FACT-380', 'ko', '지난번보다 10개 더 던졌어요.', false, up],
+  ['FACT-381', 'en', 'You threw ten more pitches than last time.', false, up],
+  ['FACT-382', 'ko', '이번은 30, 지난번은 22였어요.', false, up],
+  ['FACT-383', 'ko', '이번은 30, 지난번은 28이었어요.', true, up],
+  ['FACT-384', 'ko', '지난번보다 2개 더 던졌어요.', true, up],
+  ['FACT-385', 'ko', '30구예요. 피로는 기록만으로 알 수 없어요.', true, up],
+  ['FACT-386', 'ko', '30구, 지난번 28구예요. 기록을 적어 두면 더 잘 볼 수 있어요.', true, up],
   ['FACT-343', 'ko', '2구 차이야. 다음에도 기록해 두자.', true, up],
 ];
 for (const [id, locale, text, want, c] of SAY)
@@ -204,6 +261,7 @@ const TOT: [string, Lo, string, boolean, import('@/lib/coach/fact-guard').Totals
   ['FACT-372', 'ko', '70구로 그 전 28구보다 42구 늘었어요.', true, { now: week, before: prev, compare: F.compareTotals(week, prev) }], ['FACT-373', 'ko', '70구로 그 전보다 줄었어요.', false, { now: week, before: prev, compare: F.compareTotals(week, prev) }],
   ['FACT-374', 'ko', '이번 주는 안 던졌네요.', false, { now: none, before: null, compare: null }], ['FACT-375', 'en', 'You rested this week, 0 pitches.', false, { now: none, before: null, compare: null }],
   ['FACT-376', 'ko', '지난주보다 많이 줄었어요.', false, { now: none, before: prev, compare: F.compareTotals(none, prev) }], ['FACT-377', 'ko', '이번 주 기록이 없어요.', true, { now: none, before: prev, compare: F.compareTotals(none, prev) }],
+  ['FACT-390', 'ko', '이번 주 28구, 그 앞 주 70구예요.', false, { now: week, before: prev, compare: F.compareTotals(week, prev) }], ['FACT-391', 'ko', '총 150개예요.', false, { now: week, before: null, compare: null }], ['FACT-392', 'ko', '이번 주 70구, 그 앞 주 28구예요.', true, { now: week, before: prev, compare: F.compareTotals(week, prev) }],
   ['FACT-378', 'ko', '최근 7일은 70구예요. 오늘 계획은 25구까지만 던지는 거예요.', true, { now: week, before: null, compare: null }], ['FACT-379', 'ja', '直近7日は70球です。前より減りました。', false, { now: week, before: prev, compare: F.compareTotals(week, prev) }],
 ];
 for (const [id, locale, text, want, c] of TOT)
@@ -220,6 +278,7 @@ const DATE: [string, Lo, string, string | null][] = [
   ['FACT-359', 'ko', '작년 5월 8일 불펜 몇 구였어?', '2025-05-08'], ['FACT-360', 'ko', '2026-12-15 불펜 열어줘', '2026-12-15'], ['FACT-361', 'ko', '어제 불펜 열어줘', '2026-12-15'],
   ['FACT-362', 'ko', '마지막 불펜 몇 구였어?', 'latest'], ['FACT-363', 'en', 'How many pitches in my last bullpen?', 'latest'], ['FACT-364', 'ja', '2025年12月14日のブルペンは何球？', '2025-12-14'],
   ['FACT-365', 'ko', '1월 2일 불펜 몇 구였어?', '2026-01-02'], ['FACT-366', 'ko', '지난주 불펜 몇 구였어?', null], ['FACT-367', 'ko', '2월 30일 불펜 열어줘', null],
+  ['FACT-395', 'ko', '마지막 경기 삼진 몇 개야?', null], ['FACT-396', 'en', 'How many pitches in my bullpen before last?', null], ['FACT-397', 'en', 'Compare my last bullpen with my last game', null],
   ['FACT-345', 'ja', '昨日ではなく今日のブルペンは何球？', '2026-12-16'], ['FACT-346', 'ja', '今日ではなく昨日のブルペンは何球？', '2026-12-15'], ['FACT-347', 'en', 'How many pitches in my bullpen last seven days?', null],
   ['FACT-368', 'en', 'How many pitches in my bullpen yesterday, not today?', '2026-12-15'],
 ];
@@ -238,6 +297,11 @@ const NAV: [string, Lo, string, boolean, boolean][] = [
   ['NAV-310', 'ko', '아까 보던 데로', false, true], ['NAV-311', 'en', 'Take me back', false, true], ['NAV-312', 'ja', 'さっきの画面に戻って', false, true],
   ['NAV-313', 'ko', '“열어줘”라고 말한 게 아니라 설명해 달라고', false, false], ['NAV-314', 'en', 'What happens when I say "open my bullpen"?', false, false], ['NAV-315', 'en', 'Open yesterday’s bullpen, but don’t change anything', true, false],
   ['NAV-316', 'en', 'Open my bullpen. Actually, cancel that', false, false], ['NAV-317', 'ja', '昨日のブルペンを開いて。やっぱりやめて', false, false], ['NAV-318', 'ko', '어제 불펜 열어줘', true, false],
+['NAV-340', 'ko', '골반을 일찍 열어 줘야 구속이 나와?', false, false],
+  ['NAV-341', 'ja', '肩が早く開いて困る', false, false],
+  ['NAV-342', 'en', 'Open shoulder early, fix?', false, false],
+  ['NAV-343', 'en', 'I want to go back to throwing', false, false],
+  ['NAV-344', 'en', 'Go back to the last screen', false, true],
   ['NAV-319', 'ko', '이전 화면으로 가는 방법 알려줘', false, false],
 ];
 for (const [id, locale, said, go, back] of NAV)
@@ -268,6 +332,11 @@ const chat = [turnOf({ id: 'a', changes: [1] }), turnOf({ id: 'b', changes: [1] 
 const ended = (o: { said: string; proposed?: boolean }) => CS.retireCards?.(chat as never[], o).flatMap((m: { cards: { id: string; end?: string }[] }) => m.cards.filter((x) => x.end).map((x) => x.id)).join('');
 for (const [id, said, proposed, want] of [['UI-310', '아까 수정은 보류해', false, 'abc'], ['UI-311', '아니 32구', true, 'ab'], ['UI-312', '어제 거 40구로 고쳐줘', true, 'ab'], ['UI-313', '고마워', false, '']] as const)
   await scenario({ id, family: 'UI', fixture: 'edit cards a and b, a calendar card c, an opening d, a finished e', locale: 'ko', trigger: said, expected: want ? `cards ${want} close on screen` : 'nothing closes', writes: 0, forbidden: 'a live button for a withdrawn proposal' }, () => ({ ok: ended({ said, proposed }) === want, actual: ended({ said, proposed }) ?? 'no function' }));
+
+await scenario({ id: 'UI-314', family: 'UI', fixture: 'a card saved on this screen, then 방금 거 돌려줘', locale: 'ko', trigger: 'the undo card arrives', expected: 'the saved card still shows as saved', writes: 0, forbidden: 'telling the athlete a saved change was replaced' }, () => {
+  const phase = (CS as unknown as { shownPhase?: (stored: string, local: string | null) => string }).shownPhase;
+  return { ok: phase?.('ended', 'applied') === 'applied' && phase('cancelled', 'applied') === 'applied' && phase('ended', 'proposed') === 'ended' && phase('applied', null) === 'applied' && phase('proposed', 'cancelled') === 'cancelled', actual: phase ? 'checked' : 'no function' };
+});
 
 /* 10 읽었다고 볼 만큼 보였나 */
 const band = { top: 100, bottom: 300 };

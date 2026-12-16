@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import type { Prisma } from '@prisma/client';
-import { effortPctOf } from '@/lib/pitch-stats';
+import { effortPctOf, trustedEffortPct } from '@/lib/pitch-stats';
 import { keyOfDbDate } from '@/lib/nutrition/days';
 import { effortUpdate } from '@/lib/pitch-effort';
 import { checkEntry, checkSatisfaction } from '@/lib/pitch-entry-check';
@@ -54,7 +54,7 @@ function dataFor(l: Row, p: PitchPatch): { error: string } | { data: Prisma.Pitc
   const body = {
     sessionType: p.type ?? l.sessionType,
     pitchCount: p.count ?? l.pitchCount,
-    ...(p.effortPct != null ? { effortPct: p.effortPct } : { effortPct: l.effortPct ?? undefined, intensity: l.intensity }),
+    ...(p.effortPct != null ? { effortPct: p.effortPct } : { effortPct: trustedEffortPct(l) ?? undefined, intensity: l.intensity }),
     maxVelocity: l.maxVelocity,
     avgVelocity: l.avgVelocity,
     memo: l.memo,
@@ -75,11 +75,13 @@ function dataFor(l: Row, p: PitchPatch): { error: string } | { data: Prisma.Pitc
 }
 
 /** 카드를 만들 때의 미리 검사(쓰지 않음) — 안 되면 그 까닭 글 */
-export async function checkPitchPatch(db: Db, userId: string, id: string, p: PitchPatch): Promise<{ ok: true } | { error: string }> {
+export async function checkPitchPatch(db: Db, userId: string, id: string, p: PitchPatch): Promise<{ ok: true; /** 이 종류에는 없는 칸이라 만족도 · 느낌이 지워진다 */ drops: boolean } | { error: string }> {
   const l = await db.pitchLog.findFirst({ where: { id, userId }, select: SELECT });
   if (!l) return { error: '기록을 찾을 수 없어요' };
   const d = dataFor(l, p);
-  return 'error' in d ? d : { ok: true };
+  if ('error' in d) return d;
+  const had = l.satisfaction != null || l.cuesGood.length > 0 || l.cuesBad.length > 0;
+  return { ok: true, drops: had && d.data.satisfaction === null && l.sessionType !== d.data.sessionType };
 }
 
 async function locked(tx: Prisma.TransactionClient, userId: string, id: string, revision: string): Promise<Row | { error: 'gone' | 'stale' }> {

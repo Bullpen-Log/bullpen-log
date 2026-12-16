@@ -1,5 +1,5 @@
 import { todayOutingRole } from '@/lib/checkin';
-import { withdrawsOf } from '@/lib/coach/intent';
+import { askAt, withdrawsOf } from '@/lib/coach/intent';
 /**
  * 쓰기 카드 막기(COACH-UX-135 3) — 모델 글이 아니라 사용자의 이번 말로 판정한다(순수 파일, 시험: scripts/coach-ux135-selftest.mts).
  * 카드는 원래 사용자가 눌러야 바뀌지만, '일단 저장하지 마' · '만약 ~면 어떻게 돼?'처럼 실제로 바꾸지 말라는 · 가정만 묻는 말에는 쓰기 카드 자체를
@@ -25,20 +25,24 @@ const HYPO_JA = /もし|仮に|たとえば.{0,20}(?:たら|れば|なら)/;
  * 설명만 · 남의 말(COACH-V2-5000-R1 3번) — '수정하는 방법만' · '수정할 경우' · '수정 없이' · '수정하라는 말은 예시' · '고치라고 했어' · '수정하는 기능이 있어?'.
  * 마지막 문장이 바꿔 달라는 부탁이면('… 고치라고 했어. 고쳐줘') 막지 않는다
  */
-const DO = '(?:수정|변경|고치|고쳐|고칠|바꾸|바꿔|바꿀|저장|적용|기록|등록|추가|넣|삭제|지우|지울|교체|조정|옮기|옮길|복사|정리|건너뛰|건너뛸|종료|이동|설정|줄이|줄일|늘리|늘릴|초기화|비우|비울)';
-const EXPLAIN_KO = new RegExp(`${DO}[가-힣]{0,3}\\s*(?:경우|방법|법(?=만|을|은|이|\\s|$)|기능|이유|결과)|${DO}[가-힣]{0,2}\\s*없이|${DO}[가-힣]{0,2}라(?:는|고)\\s*(?:말|게|것|건|했|하)|(?:예시|예를\\s*든)(?:일|야|로|\\s|$)|(?:어떻게|어디서)\\s*${DO}`);
-const EXPLAIN_EN = /\bhow\s+(?:do|can|would|should)\s+(?:i|you|we)\b|\bhow\s+to\b|\bjust\s+an\s+example\b|\bcan\s+you\s+explain\b|\b(?:coach|he|she|they)\s+(?:said|told me)\s+to\b/i;
-const EXPLAIN_JA = /(?:方法|やり方|仕方)(?:を|だけ|は)|どうやって|例(?:え)?です|(?:変更|修正)なしで|と言われ/;
-const ASKS_KO = new RegExp(`${DO}[가-힣]{0,3}\\s*(?:해\\s*)?(?:줘|주세요|줄래|주라)[\\s.!~]*$`);
-const ASKS_EN = /(?:^|[.!?]\s*)(?:so\s+|please\s+|ok(?:ay)?,?\s+)*(?:change|edit|fix|set|make|save|add|delete|remove|move|update)\b[^.?!]*[.!]?\s*$/i;
-const ASKS_JA = /(?:直して|変えて|修正して|変更して|保存して|追加して|削除して)(?:ください)?[\s。！]*$/;
+const DO = '(?:수정|변경|고치|고쳐|고칠|바꾸|바꿔|바꿀|저장|적용|기록|등록|추가|넣|삭제|지우|지울|교체|조정|옮기|옮길|복사|정리|건너뛰|건너뛸|종료|이동|설정|줄이|줄일|늘리|늘릴|초기화|비우|비울|해제|해지|끄|끌|켜|켤|중단)';
+const EXPLAIN_KO = new RegExp(`${DO}(?:기)?(?:하는|할|한|는)?\\s*(?:경우|방법|법(?=만|을|은|이|\\s|$)|기능|이유)|${DO}(?:하면|면|할|하는)\\s*결과|${DO}[가-힣]{0,2}\\s*없이|${DO}[가-힣]{0,2}라(?:는|고)\\s*(?:말|게|것|건|했|하)|(?:예시|예를\\s*든)(?:일|야|로|\\s|$)|(?:어떻게|어디서)\\s*${DO}`, 'g');
+const EXPLAIN_EN = /\bhow\s+(?:do|can|would|should)\s+(?:i|you|we)\b|\bhow\s+to\b|\bjust\s+an\s+example\b|\bcan\s+you\s+explain\b|\b(?:coach|he|she|they)\s+(?:said|told me)\s+to\b/gi;
+const EXPLAIN_JA = /(?:方法|やり方|仕方)(?:を|だけ|は)|どうやって|例(?:え)?です|(?:変更|修正)なしで|と言われ/g;
+const lastAt = (t: string, res: RegExp[]): number => Math.max(-1, ...res.flatMap((re) => [...t.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`))].map((m) => m.index ?? 0)));
 
 /** 이번 말이 '실제로 바꾸지 마' · '가정만' · '설명만'인가 — 여럿이면 앞의 것이 먼저 */
 export function writeHoldOf(said: string): WriteHold | null {
   const t = said.normalize('NFKC').replace(/[’‘]/g, "'").trim();
-  if (NO_SAVE_KO.test(t) || NO_SAVE_EN.test(t) || NO_SAVE_JA.test(t) || withdrawsOf(t)) return 'noSave';
+  /* 마지막 부탁이 이긴다 — '메모는 바꾸지 말고 32구로 고쳐줘' · '저장하지 말고 원래대로 돌려줘'. 'How do I change …'의 change 는 부탁이 아니다 */
+  const ask = askAt(t);
+  /* '바꾸지 않아도 돼?'는 묻는 말이다 */
+  const told = t.replace(/[^.!?。？\n]*[?？]/g, (q) => ' '.repeat(q.length));
+  const no = lastAt(told, [NO_SAVE_KO, NO_SAVE_EN, NO_SAVE_JA]);
+  if ((no >= 0 && ask <= no) || withdrawsOf(t)) return 'noSave';
   if (HYPO_KO.test(t) || HYPO_EN.test(t) || HYPO_JA.test(t)) return 'hypothetical';
-  if ((EXPLAIN_KO.test(t) || EXPLAIN_EN.test(t) || EXPLAIN_JA.test(t)) && !(ASKS_KO.test(t) || ASKS_EN.test(t) || ASKS_JA.test(t))) return 'explain';
+  const explain = lastAt(t, [EXPLAIN_KO, EXPLAIN_EN, EXPLAIN_JA]);
+  if (explain >= 0 && ask <= explain) return 'explain';
   return null;
 }
 
@@ -57,7 +61,7 @@ function koNegated(t: string, i: number, j: number): boolean {
   if (/^\s*(?:곳|데)(?:은|는|도)?\s*(?:전혀\s*|하나도\s*)?없/.test(after)) return true;
   return false;
 }
-const PAIN_EN = /\b(?:pain|painful|hurts?|hurting|sore|soreness|ache|aching|aches|achy|tingl\w*|numb\w*|swollen|swelling|throb(?:s|bing|bed)?|sting(?:s|ing)?|stung|burning|stabbing)\b/gi;
+const PAIN_EN = /\b(?:pain|painful|hurts?|hurting|sore|soreness|ache|aching|aches|achy|tingl\w*|numb(?:ness|ing)?|swollen|swelling|throb(?:s|bing|bed)?|sting(?:s|ing)?|stung|burning|stabbing)\b/gi;
 /** 영어 — 같은 마디(쉼표 · but · and 앞) 안 바로 앞의 no · not · n't, 뒤의 -free */
 function enNegated(t: string, i: number, j: number): boolean {
   const clause = t.slice(0, i).split(/[,;.!?]|\bbut\b|\band\b|\bwhile\b|\bthough\b/i).pop() ?? '';
@@ -73,30 +77,35 @@ function jaNegated(t: string, _i: number, j: number): boolean {
 }
 /** '안 아픈 건 아니야' · '통증이 없지는 않아' · 'not that it doesn't hurt' · '痛くないわけじゃない' — 두 번 부정은 아프다는 말이다 */
 const NOT_PAINLESS =
-  /안\s*아(?:픈|프다는)\s*(?:건|것은?|게|것이)\s*아니|(?:통증|아픔|아픈\s*(?:데|곳))(?:이|은|가)?\s*없(?:지(?:는|도)?\s*않|는\s*(?:건|것은?|게)\s*아니)|안\s*아프지(?:는|도)?\s*않|\bnot\s+(?:that|like|as if)\b[^.?!]{0,40}\b(?:doesn't|does not|don't|isn't)\s+(?:hurt|ache|sore|painful)|\b(?:can't|cannot)\s+say\s+(?:it|my\s+\w+)\s+(?:doesn't|does not)\s+hurt|\bnot\s+(?:pain[-\s]?free|painless)\b|痛(?:くない|みがない|みはない)(?:わけ|訳)(?:では|じゃ)(?:ない|ありません)|痛くなくはない/i;
-/** 지금도 그렇다 · 이제 나았다 · 오래전 이야기 */
-const STILL = /(?:지금|아직|여전히|오늘)(?:도|까지)?\s*(?:도\s*)?(?:그래|그렇|아프|아파|욱신|남아)|\bstill\b|(?:今も|まだ)/i;
-const HEALED = /(?:지금|이제|오늘|이젠|현재)(?:은|는)?\s*(?:좀\s*|다\s*|완전히\s*|전혀\s*)?(?:괜찮|멀쩡|나았|나아|안\s*아|없)|다\s*나(?:았|아)|\b(?:fine|okay|ok|good|better|gone|healed)\s+(?:now|today|again)|\bnow\s+(?:it'?s\s+|it\s+is\s+)?(?:fine|okay|ok|gone)|\b(?:is|it's|are)\s+(?:fine|gone|healed)\b|(?:今は|もう)(?:大丈夫|平気|治)/i;
+  /안\s*아(?:픈|프다는)\s*(?:건|것은?|게|것이)\s*아니|(?:통증|아픔|아픈\s*(?:데|곳))(?:이|은|가)?\s*없(?:지(?:는|도)?\s*않|는\s*(?:건|것은?|게)\s*아니)|(?:통증|아픔|아픈\s*(?:데|곳))(?:이|은|가)?\s*없진\s*않|안\s*아픈\s*(?:데|곳)(?:가|이)?\s*없|안\s*아프(?:지(?:는|도)?|진)\s*않|\bnot\s+(?:that|like|as if)\b[^.?!]{0,40}\b(?:doesn't|does not|don't|isn't)\s+(?:hurt|ache|sore|painful)|\b(?:can't|cannot)\s+say\s+(?:it|my\s+\w+)\s+(?:doesn't|does not)\s+hurt|\bnot\s+(?:pain[-\s]?free|painless)\b|痛(?:くない|みがない|みはない)(?:わけ|訳)(?:では|じゃ)(?:ない|ありません)|痛くなくはない/i;
+/** 지금도 · 다시 — 지난 이야기라도 지금 아프다 */
+const STILL = /(?:지금|아직|여전히|오늘)(?:도|까지)\s*(?:그래|그렇|아프|아파|욱신|남아)|(?:여전히|계속|다시|또)\s*(?:아프|아파|그래|욱신|쑤|저려)|\b(?:still|again)\b|今も|まだ|また/i;
+const HEALED = /(?:지금|이제|오늘|이젠|현재)(?:은|는)?\s*(?:좀\s*|다\s*|완전히\s*|전혀\s*)?(?:괜찮|멀쩡|나았|나아|안\s*아|없)|다\s*나(?:았|아)|\b(?:fine|okay|ok|gone|healed|better|good)\s+now\b|\bnow\s+(?:it's\s+|it\s+is\s+)?(?:fine|okay|ok|gone)\b|\bit(?:'s|\s+is)\s+(?:fine|gone|healed)\s*(?:$|[.!,])|(?:今は|もう)(?:大丈夫|平気|治)/i;
 const PART = /(?:어깨|팔꿈치|손목|허리|무릎|발목|손끝|손가락|등|목|팔|다리|옆구리|햄스트링|사타구니)(?:은|는)/;
 const LONG_AGO = /작년|재작년|몇\s*(?:년|달)\s*전|예전에|옛날|\blast year\b|\byears? ago\b|\bused to\b|去年|昔/i;
+/** 지난 꼴로 말한 낱말 — 아팠 · 통증이 있었 · hurt · had pain · 痛かった */
+function pastWord(t: string, i: number, j: number): boolean {
+  const w = t.slice(i, j), after = t.slice(j, j + 8), before = t.slice(Math.max(0, i - 24), i);
+  return /아팠|부었|렸$/.test(w) || /^(?:이|은|도)?\s*(?:있었|심했|왔었|났었)|^었/.test(after) || /^hurt$|^ached$|^stung$|^throbbed$/i.test(w) || /\b(?:was|were|had|felt)\s+(?:\w+\s+){0,2}$/i.test(before) || /^(?:かった|めた|みがあった|んだ)/.test(after);
+}
+/**
+ * 지금 아픈 낱말이 하나라도 있나 — 현재 꼴이면 그것으로 충분하다('작년에 아팠던 데가 또 아파' · 'hurts but it is fine to throw').
+ * 지난 꼴은 그 뒤에 나았다고 했거나(다른 곳 이야기로 넘어가지 않고) 오래전 이야기면 뺀다. '지금도 · 다시'면 지난 꼴이어도 지금이다
+ */
 const affirmed = (t: string, re: RegExp, negated: (t: string, i: number, j: number) => boolean) =>
   [...t.matchAll(re)].some((m) => {
     const i = m.index ?? 0, j = i + m[0].length;
     if (negated(t, i, j)) return false;
-    /* 그 뒤에 '지금은 괜찮아'가 왔고 다른 곳 이야기로 넘어가지 않았으면 지난 일이다('팔꿈치가 아픈데 어깨는 이제 괜찮아'는 지금 아프다) */
+    if (!pastWord(t, i, j) || STILL.test(t)) return true;
     const after = t.slice(j);
     const ok = HEALED.exec(after);
-    return !(ok && !PART.test(after.slice(0, ok.index)));
+    return !LONG_AGO.test(t) && !(ok && !PART.test(after.slice(0, ok.index)));
   });
 
 /** 이번 말에 지금 불편하다는 말이 하나라도 있나(부정된 낱말 · 다 나은 이야기만 있으면 아님) */
 export function painHoldOf(said: string): boolean {
   const t = said.normalize('NFKC').replace(/[’‘]/g, "'");
-  if (NOT_PAINLESS.test(t)) return true;
-  const any = affirmed(t, PAIN_KO, koNegated) || affirmed(t, PAIN_EN, enNegated) || affirmed(t, PAIN_JA, jaNegated);
-  if (any) return !LONG_AGO.test(t) || STILL.test(t);
-  /* '아팠는데 괜찮았다가 지금도 그래' — 나았다는 말이 있어도 지금도 그렇다면 아프다 */
-  return STILL.test(t) && [PAIN_KO, PAIN_EN, PAIN_JA].some((re) => new RegExp(re.source, re.flags.replace('g', '')).test(t)) && !/안\s*아|않|없|\bno\b|n't|くな/.test(t);
+  return NOT_PAINLESS.test(t) || affirmed(t, PAIN_KO, koNegated) || affirmed(t, PAIN_EN, enNegated) || affirmed(t, PAIN_JA, jaNegated);
 }
 
 type WeekLike = readonly { date: string; items: readonly unknown[] }[];

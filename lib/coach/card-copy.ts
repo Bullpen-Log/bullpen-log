@@ -68,6 +68,7 @@ export type CardCopy = {
     typeLabel: string;
     effortLabel: string;
     keepLine: string;
+    ratingLostLine: string;
     measuredLine: (measured: number) => string;
     openTitle: (view: string, name: string | null) => string;
     savedRow: (record: string, time: string) => string;
@@ -186,6 +187,7 @@ const KO: CardCopy = {
     typeLabel: '종류',
     effortLabel: '강도',
     keepLine: '다른 값은 바꾸지 않습니다',
+    ratingLostLine: '이 종류에는 없는 만족도와 느낌 표시는 지워집니다. 나머지는 그대로입니다',
     measuredLine: (n) => `이 기록에 이어진 구속 측정은 ${n}구입니다`,
     openTitle: (view, name) => (name ? `${view}: ${name}` : view),
     savedRow: (r, time) => `${r} · ${time}에 남김`,
@@ -310,6 +312,7 @@ const EN: CardCopy = {
     typeLabel: 'Type',
     effortLabel: 'Effort',
     keepLine: 'Nothing else will change.',
+    ratingLostLine: 'This type has no satisfaction rating, so the rating and cues will be removed. The rest stays.',
     measuredLine: (n) => `${n} measured ${n === 1 ? 'pitch is' : 'pitches are'} linked to this record.`,
     openTitle: (view, name) => (name ? `${view}: ${name}` : view),
     savedRow: (r, time) => `${r} · saved at ${time}`,
@@ -438,6 +441,7 @@ const JA: CardCopy = {
     typeLabel: '種類',
     effortLabel: '強度',
     keepLine: 'ほかの値は変わりません。',
+    ratingLostLine: 'この種類には満足度がないため、満足度と感覚の記録は消えます。ほかはそのままです。',
     measuredLine: (n) => `この記録につながる球速測定は${n}球です。`,
     openTitle: (view, name) => (name ? `${view}：${name}` : view),
     savedRow: (r, time) => `${r}・${time}に保存`,

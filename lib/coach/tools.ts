@@ -54,6 +54,8 @@ export type ToolSession = {
   /** 앱이 알린 기능(COACH-V2-1216) — 없으면 옛 앱: 기록 열기 · 고치기 · 되돌리기 카드를 만들지 않는다 */
   caps?: ReadonlySet<string>;
   /** 이 답이 다룬 기록 · 근거 — 부르는 쪽이 같은 대화의 앞 기록(focus)을 넣어 주고, 답을 저장할 때 같이 남긴다 */
+  /** 바로 앞 코치 말 */
+  asked?: string | null;
   turn?: TurnRefs;
   lastChange?: () => Promise<LastChange | null>;
   saved?: boolean;
@@ -311,7 +313,7 @@ export function toolboxOf(s: ToolSession): Toolbox {
   const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, goal: s.goal ?? null, locale };
   /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
   const record: RecordSession = {
-    user: s.user, today: s.today, said: s.said, locale: locale ?? 'ko', caps: s.caps ?? new Set(),
+    user: s.user, today: s.today, said: s.said, asked: s.asked ?? null, locale: locale ?? 'ko', caps: s.caps ?? new Set(),
     turn: s.turn ?? { focus: null, evidence: [], compare: null }, lastChange: s.lastChange ?? (async () => null),
   };
   const todayWork: TodayWork | undefined = s.todayWork && { ...s.todayWork, locale, health: s.todayWork.health && s.health };

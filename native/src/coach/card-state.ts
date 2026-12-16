@@ -76,3 +76,10 @@ export function retireCards<M extends { role: string; cards: readonly Closable[]
   const ends = (m: M, k: Closable) => !k.done && !k.end && (!!k.changes || (withdrawn && m === last && !k.open));
   return messages.map((m) => (m.cards.some((k) => ends(m, k)) ? { ...m, cards: m.cards.map((k) => (ends(m, k) ? { ...k, end: withdrawn ? ('cancelled' as const) : ('superseded' as const) } : k)) } : m));
 }
+
+/**
+ * 그릴 상태 — 서버에 저장된 끝이 먼저지만, 이 화면에서 눌러 저장된 것을 확인한 카드는 그대로 '적용됨'이다. 대화 목록의 카드는 다시 읽기 전까지 적용을
+ * 모르므로, 다음 말이 앞 제안을 닫을 때 이미 저장한 카드까지 '바뀐 카드'로 보이던 것을 막는다
+ */
+export const shownPhase = (stored: CardPhase, local: CardPhase | null): CardPhase =>
+  stored === 'applied' || local === 'applied' ? 'applied' : stored === 'ended' || stored === 'cancelled' ? stored : (local ?? stored);

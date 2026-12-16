@@ -126,7 +126,8 @@ function preparePitchCard(user: CardUser, tool: string, args: Record<string, unk
       const line = savedSentence(undo ? 'undo' : 'edit', r.now, what, prev.kind === 'one' ? prev.row : null, locale, speech);
       return {
         ok: true,
-        receipt: { domain: 'pitch', ref: id, revision: r.revision, before: r.before, line, views: [`pitch:${r.now.date}`] },
+        /* 되돌리기의 앞 값은 남기지 않는다 — 다음 '되돌려줘'가 되돌린 것을 다시 하지 않고 그 앞의 바꾸기로 간다 */
+        receipt: { domain: 'pitch', ref: id, revision: r.revision, before: undo ? null : r.before, line, views: [`pitch:${r.now.date}`] },
         ...(undo && typeof a.messageId === 'string' && typeof a.cardId === 'string' ? { undid: { messageId: a.messageId, cardId: a.cardId } } : {}),
       };
     },
