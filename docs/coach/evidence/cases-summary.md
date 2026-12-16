@@ -5,21 +5,21 @@ The server layer uses the real server actions, an isolated database and a stubbe
 
 | Family | Target | Run | Pass | Fail | Server, stub model | Rules only | Not run |
 |---|---|---|---|---|---|---|---|
-| NAV | 100 | 96 | 96 | 0 | 14 | 82 | 4 |
-| REC | 100 | 147 | 147 | 0 | 39 | 108 | 0 |
+| NAV | 100 | 107 | 107 | 0 | 17 | 90 | 0 |
+| REC | 100 | 294 | 294 | 0 | 142 | 152 | 0 |
 | TRAIN | 80 | 1 | 1 | 0 | 1 | 0 | 79 |
-| CAL | 60 | 12 | 12 | 0 | 12 | 0 | 48 |
-| FACT | 100 | 113 | 113 | 0 | 9 | 104 | 0 |
+| CAL | 60 | 13 | 13 | 0 | 13 | 0 | 47 |
+| FACT | 100 | 126 | 126 | 0 | 9 | 117 | 0 |
 | MEM | 80 | 4 | 4 | 0 | 2 | 2 | 76 |
-| KNOW | 150 | 49 | 49 | 0 | 6 | 43 | 101 |
+| KNOW | 150 | 65 | 65 | 0 | 6 | 59 | 85 |
 | STYLE | 80 | 24 | 24 | 0 | 24 | 0 | 56 |
-| UI | 60 | 11 | 11 | 0 | 0 | 11 | 49 |
+| UI | 60 | 12 | 12 | 0 | 0 | 12 | 48 |
 | LOC | 60 | 17 | 17 | 0 | 5 | 12 | 43 |
 | PRIV | 80 | 16 | 16 | 0 | 14 | 2 | 64 |
-| ERR | 50 | 45 | 45 | 0 | 9 | 36 | 5 |
-| **Total** | 1000 | 535 | 535 | 0 | 135 | 400 | 525 |
+| ERR | 50 | 46 | 46 | 0 | 10 | 36 | 4 |
+| **Total** | 1000 | 725 | 725 | 0 | 243 | 482 | 502 |
 
-Suites (exit code): coach-v2-selftest 0 · coach-v2-guard-selftest 0 · coach-v2-db-selftest 0 · coach-v2-r1-db-selftest 0 · coach-v2-style-selftest 0 · coach-v2-seed-db-selftest 0 · native-coach-v2-selftest 0 · native-coach-v2-r1-selftest 0
+Suites (exit code): coach-v2-selftest 0 · coach-v2-guard-selftest 0 · coach-v2-db-selftest 0 · coach-v2-r1-db-selftest 0 · coach-v2-style-selftest 0 · coach-v2-seed-db-selftest 0 · coach-v2-r1-edit-selftest 0 · native-coach-v2-selftest 0 · native-coach-v2-r1-selftest 0
 
 Seed cases: 28 of 42 ran under their own id.
 

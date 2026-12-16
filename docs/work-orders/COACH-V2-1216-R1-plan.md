@@ -46,3 +46,26 @@ Status: **present** = reproduced in current code · **risk** = plausible, not re
 - `SUM-009` in the reviewer's runner can only report "inverted-range" or a number, so it cannot show "unavailable". The new `outside` flag is checked in our own test.
 - `PICK-004` expects a question when the first record was deleted and the athlete says "second". With a stored list the second one shown is still exactly identified and unchanged, so it is opened (REC-304). Asking again would add a step without adding safety.
 - `CHAT-011…020`: 26 very low windows (206 to 256pt) cannot hold two lines plus a full composer. The plan is one readable line and scrolling, not smaller text.
+
+## Outcome
+
+Written after the fixes. “Fixed” means the failing test now passes through the real server action or the app’s own rule, with a stubbed model.
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | Fixed. An ordinal counts only in the list shown in the previous answer. A changed, deleted or out-of-range choice asks again. A date, weekday or type that differs from the record blocks the edit, and blocks an opening or draft when it clearly differs | REC-301…315, NAV-401…404, 501…503, EDIT-D01…D25 |
+| 2 | Fixed. The value must be the one the athlete set for that field. Decimals, negatives, ranges, alternatives and “2 more” give no value | REC-320…344, 560…569, REC-410…419, EDIT-N01…N34 |
+| 3 | Fixed. An edit card needs an actual request. Questions, stories and plans make none. Withdrawal is heard before the quota, consent and provider checks, and also ends a calendar or workout card from the previous answer | REC-350…394, 520…545, REC-420…426, EDIT-Q, EDIT-W, EDIT-Y |
+| 4 | Fixed, with the choice noted under residual risk | KNOW-301…356, KNOW-401…404 |
+| 5 | Fixed | FACT-301…307, FACT-401, 402 |
+| 6 | Fixed. Extended to the count said about an opened record and to numbers said beside an edit card, both found during this round | FACT-320…349, 370…392, FACT-403…413 |
+| 7 | Fixed | FACT-345…368, 395…397 |
+| 8 | Fixed | NAV-301…347, NAV-410…412 |
+| 9 | Fixed. The request number travels in the address; a wait of 8 seconds ends in neutral wording | NAV-330…335, simulator capture 11 |
+| 10 | Fixed: one text line, or the whole item if shorter. Very low windows are unchanged | UI-301…306 |
+| 11 | Held. Existing tests already cover queue replay, opt-out after enqueue, time zones, repeated hour, entitlement end and double sending. Nothing added | `coach-notify-db`, `coach-audit-notify-db`, `coach-notify-prefs` |
+| 12 | Partly done. Calendar cards now bind to the event’s revision, show other events on that day, and can be undone. The rest is in the delivery document | CAL-001, 003, 430…442, 590 |
+| 13 | Held, plus one fix: consent given again, ended access and changed-back records behave as intended; a second undo now goes to the earlier change instead of redoing | REC-430, PRIV-430, 431, REC-591 |
+| 14 | Partly done. Four coaches, two registers and three languages keep the same facts with a stubbed model. Wording quality is not judged | STYLE-301…324 |
+
+One wording in the plan above changed: when a comparison is wrong, only the app’s sentence is shown. No model commentary is kept beside it.
