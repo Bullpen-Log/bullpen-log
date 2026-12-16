@@ -69,7 +69,7 @@ Run without those three changes, the unmodified runner reports 50 PICK and 75 TR
 | Lint | No errors, one older warning |
 
 - RED was recorded before each fix, except the period-total reply check (FACT-370…379), which was written together with its tests.
-- Two existing tests changed. `coach-v2-selftest` NAV-005 now passes the list that was shown. `coach-card-l10n` said “bullpen” while drafting a catch record, which is the conflict the addendum asks to block.
+- Two existing tests changed. `coach-v2-selftest` NAV-005 now passes the list that was shown. `coach-card-l10n` said “bullpen” for every draft, so the new target check blocked 9 catch, live and game fixtures. Each draft now has a prompt naming its own type in all three languages. 36 mismatched drafts must be refused, and a prompt that names no type still drafts: 1,772 checks pass. With the target check switched off in memory, those 36 fail. No product code changed for this.
 - `native-api-shapes.json` changed for five coach actions. The new field is optional.
 - Every result uses a stubbed model. No live model was called.
 
