@@ -143,10 +143,11 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
           <View style={styles.stats} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.n}${x.unit}`).join(', ')}>
             {stats.map((x) => (
               <View key={x.label} style={styles.stat}>
-                <Text maxFontSizeMultiplier={1.4} style={[TYPE.num, styles.statNum, { color: c.ink }]}>
-                  {x.n}<Text style={[styles.statUnit, { color: c.muted }]}>{x.unit}</Text>
+                {/* 숫자와 단위는 같은 색 · 같은 글꼴 — 굵기와 크기로만 나눈다(시안 6판) */}
+                <Text maxFontSizeMultiplier={1.4} style={[styles.statNum, { color: c.ink }]}>
+                  {x.n}<Text style={styles.statUnit}>{x.unit}</Text>
                 </Text>
-                <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{x.label}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={[styles.statLabel, { color: c.muted }]}>{x.label}</Text>
               </View>
             ))}
           </View>
@@ -204,8 +205,9 @@ const styles = StyleSheet.create({
   detailLabel: { fontSize: 14, fontWeight: '600' },
   stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 10, paddingTop: 4 },
   stat: { gap: 1 },
-  statNum: { fontSize: 28, lineHeight: 34 },
-  statUnit: { fontSize: 17, fontWeight: '600' },
+  statNum: { fontSize: 28, lineHeight: 34, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.6 },
+  statUnit: { fontSize: 17, fontWeight: '500', letterSpacing: 0 },
+  statLabel: { fontSize: 14, lineHeight: 19 },
   workout: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 2 },
   detailValue: { fontSize: 15, fontWeight: '700' },
   note: { gap: 3 },

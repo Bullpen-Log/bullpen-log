@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   METRIC_LABEL,
   dayTopSegs,
@@ -31,7 +31,7 @@ import { StatsPlot } from './stats-chart';
 import { weekdayKo } from '~/home/plan-model';
 import type { ChartSeries, Readout, StatsChart } from './pitcher-stats';
 import { niceMax } from './model';
-import { Badge, Chevron, HeroCard, ListCard, ListRow, Section, SegLine } from './list-ui';
+import { Badge, Chevron, HeroCard, ListCard, ListRow, Section, SegLine, useWeightColumn, WeightLine } from './list-ui';
 
 /**
  * 기록 탭 › 운동 상세(2026-12-17, 시안 .claude/shots/records-hevy-v5.png) — 아래에서 올라오는 시트. 트레이닝 탭 상세와 같은 모양(list-ui.tsx).
@@ -132,7 +132,7 @@ function Detail({ history: h, date, unit, c }: { history: ExerciseHistory; date?
         </HeroCard>
       ) : null}
 
-      <Section title="최근 운동" right={[dayName(recent.date), recentSets ? `${recentSets}세트` : null].filter(Boolean).join(' · ')} c={c} />
+      <Section title="최근 운동" sub={[dayName(recent.date), recentSets ? `${recentSets}세트` : null].filter(Boolean).join(' · ')} c={c} />
       <ListCard c={c}>
         <DaySets day={recent} kind={h.kind} unit={unit} record={records.has(recent.date) ? recordSets[recent.date] ?? 0 : null} c={c} />
       </ListCard>
@@ -141,7 +141,7 @@ function Detail({ history: h, date, unit, c }: { history: ExerciseHistory; date?
 
       {previous.length ? (
         <>
-          <Section title="이전 운동" right={`${previous.length}번`} c={c} />
+          <Section title="이전 운동" sub={`${previous.length}번 했어요`} c={c} />
           <ListCard c={c}>
             {shown.map((d, i) => {
               const month = monthName(d.date);
@@ -174,6 +174,9 @@ const monthName = (key: string) => {
 
 /** 그날 세트 — 한 줄에 '무게 × 횟수' 하나. 기구 이름은 그 밑 옅은 줄. record 는 신기록 세트 차례(0 = 세트를 모름, null = 신기록 아님) */
 function DaySets({ day, kind, unit, record, c }: { day: HistoryDay; kind: ExerciseHistory['kind']; unit: WeightUnit; record: number | null; c: Palette }) {
+  const { fontScale } = useWindowDimensions();
+  const scale = Math.min(Math.max(fontScale, 1), 1.6);
+  const col = useWeightColumn();
   if (!day.sets?.length) {
     const segs = daySegs(day, kind, unit);
     return (
@@ -188,8 +191,16 @@ function DaySets({ day, kind, unit, record, c }: { day: HistoryDay; kind: Exerci
         const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
         const best = record === i + 1;
         return (
-          <ListRow key={i} compact first={i === 0} badge={<Badge round text={String(i + 1)} c={c} />} title={<SegLine segs={segs} size={18} c={c} />}
-            sub={cells.setup} label={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}${best ? ', 신기록' : ''}`} c={c}
+          <ListRow key={i} compact first={i === 0}
+            title={
+              /* '1세트'와 값은 한 줄 · 같은 기준선(따로 세로 가운데에 두면 라벨이 떠 보였다) */
+              <View>
+                <WeightLine segs={segs} size={17} col={col} c={c}
+                  lead={<Text maxFontSizeMultiplier={1.4} style={[styles.setNo, { width: 48 * scale, color: c.muted }]}>{`${i + 1}세트`}</Text>} />
+                {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[styles.setSetup, { marginLeft: 48 * scale, color: c.muted }]}>{cells.setup}</Text> : null}
+              </View>
+            }
+            label={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}${best ? ', 신기록' : ''}`} c={c}
             right={best ? <Icon name="trophy" size={17} color={c.link} /> : null} />
         );
       })}
@@ -201,6 +212,7 @@ function DaySets({ day, kind, unit, record, c }: { day: HistoryDay; kind: Exerci
 function PreviousDay({ day, first, lit, open, onToggle, record, kind, unit, c }: {
   day: HistoryDay; first: boolean; lit: boolean; open: boolean; onToggle: () => void; record: boolean; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette;
 }) {
+  const nestCol = useWeightColumn();
   const top = dayTopSegs(day, kind, unit);
   const n = daySetCount(day);
   const sub = [`${weekdayKo(day.date)}요일`, n ? `${n}세트` : null, record ? '최고 기록' : null].filter(Boolean).join(' · ');
@@ -223,11 +235,9 @@ function PreviousDay({ day, first, lit, open, onToggle, record, kind, unit, c }:
             const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
             return (
               <View key={i} accessible accessibilityLabel={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}`} style={styles.nestRow}>
-                <Text maxFontSizeMultiplier={1.4} style={[TYPE.num, styles.nestNo, { color: c.muted }]}>{i + 1}</Text>
-                <View style={{ flex: 1 }}>
-                  <SegLine segs={segs} size={15} c={c} />
-                  {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{cells.setup}</Text> : null}
-                </View>
+                <WeightLine segs={segs} size={15} col={nestCol} c={c}
+                  lead={<Text maxFontSizeMultiplier={1.4} style={[styles.nestNo, { color: c.muted }]}>{i + 1}</Text>} />
+                {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[styles.setSetup, { marginLeft: 28, color: c.muted }]}>{cells.setup}</Text> : null}
               </View>
             );
           })}
@@ -267,12 +277,13 @@ function Trend({ history: h, unit, c }: { history: ExerciseHistory; unit: Weight
         </View>
       ) : null}
       <ListCard c={c} style={styles.chartCard}>
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={styles.readout}>
+        {/* 읽는 줄 하나 — 날짜와 값을 같은 크기로(크기가 다르면 기준선이 어긋나 보였다) */}
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={[styles.readout, { color: c.muted }]}>
           {readout ? (
             <>
-              <Text style={[styles.readWhen, { color: c.muted }]}>{readout.title}</Text>
+              {readout.title}
               {readout.lines.map((l, k) => (
-                <Text key={k} style={[TYPE.num, styles.readValue, { color: l.muted ? c.muted : c.ink }]}>{`  ${l.text}`}</Text>
+                <Text key={k} style={{ color: l.muted ? c.muted : c.ink, fontWeight: l.muted ? '400' : '700' }}>{` · ${l.text}`}</Text>
               ))}
             </>
           ) : ' '}
@@ -367,14 +378,14 @@ const styles = StyleSheet.create({
   month: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   nest: { paddingLeft: 65, paddingRight: 16, paddingBottom: 10 },
-  nestRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
-  nestNo: { width: 16, fontSize: 15, fontWeight: '600' },
+  nestRow: { minHeight: 40, justifyContent: 'center', paddingVertical: 8 },
+  nestNo: { width: 28, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  setNo: { fontSize: 15, fontWeight: '500' },
+  setSetup: { fontSize: 14, lineHeight: 19, marginTop: 1 },
   more: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   pill: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
   pillText: { fontSize: 14, fontWeight: '600' },
   chartCard: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 10 },
-  readout: { marginHorizontal: 2, marginBottom: 10 },
-  readWhen: { fontSize: 14 },
-  readValue: { fontSize: 17 },
+  readout: { marginHorizontal: 2, marginBottom: 12, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'] },
 });

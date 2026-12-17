@@ -193,15 +193,15 @@ function PartList({ data, open, onToggle, c }: { data: Data; open: string | null
         <View key={l.key}>
           <ListRow first={i === 0} onPress={() => onToggle(l.key)} expanded={open === l.key} label={`${l.name}, ${l.sets}세트`} c={c}
             title={
+              /* 이름과 세트 수는 한 줄 · 같은 기준선, 막대는 그 밑에 끝까지 — 세트 수가 이름과 막대 사이에 떠 있지 않게 */
               <View>
-                <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+                <View style={styles.nameLine}>
+                  <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+                  <SegLine segs={setsSegs(l.sets)} size={17} muted={l.muted} c={c} />
+                  {/* 화살표도 이름 줄에 — 줄 가운데에 두면 이름보다 낮게 떠 보였다 */}
+                  <Chevron name={open === l.key ? 'chevron-up' : 'chevron-down'} on={open === l.key} c={c} />
+                </View>
                 <Bar n={l.sets} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
-              </View>
-            }
-            right={
-              <View style={styles.right}>
-                <View style={styles.count}><SegLine segs={setsSegs(l.sets)} size={17} muted={l.muted} c={c} /></View>
-                <Chevron name={open === l.key ? 'chevron-up' : 'chevron-down'} on={open === l.key} c={c} />
               </View>
             } />
           {open === l.key ? l.detail : null}
@@ -271,17 +271,14 @@ function CompareList({ now, before, loose, c }: { now: readonly PartRow[]; befor
         <ListRow key={l.name} first={i === 0} label={`${l.name}, 이번 ${l.n}세트, 직전 ${l.b}세트`} c={c}
           title={
             <View>
-              <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+              {/* 이름 · 이번 · 직전을 한 줄에, 막대 둘은 같은 폭으로 그 밑에(폭이 다르면 길이를 견줄 수 없다) */}
+              <View style={styles.nameLine}>
+                <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+                <SegLine segs={setsSegs(l.n)} size={17} muted={l.muted} c={c} />
+                <Text maxFontSizeMultiplier={1.5} style={[styles.priorText, { color: c.muted }]}>{`직전 ${l.b}`}</Text>
+              </View>
               <Bar n={l.n} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
               <Bar n={l.b} scale={scale} color={c.lineStrong} tight c={c} />
-            </View>
-          }
-          right={
-            <View style={styles.counts}>
-              <SegLine segs={setsSegs(l.n)} size={17} muted={l.muted} c={c} />
-              <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>
-                직전 <Text style={[TYPE.num, { fontWeight: '600', fontSize: 13 }]}>{l.b}</Text>
-              </Text>
             </View>
           } />
       ))}
@@ -300,7 +297,7 @@ const styles = StyleSheet.create({
   heroText: { flex: 1, minWidth: 0 },
   eyebrow: { fontSize: 13, fontWeight: '600' },
   heroValue: { marginTop: 4 },
-  heroSub: { fontSize: 14, marginTop: 6 },
+  heroSub: { fontSize: 15, marginTop: 6 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 12 },
   total: { gap: 2 },
   dotLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -308,10 +305,9 @@ const styles = StyleSheet.create({
   track: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 9 },
   fill: { height: '100%', borderRadius: 3 },
   tight: { marginTop: 4 },
-  right: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  /* 숫자 칸 폭을 맞춰 막대 끝이 줄마다 같은 자리에 */
-  count: { minWidth: 62, alignItems: 'flex-end' },
-  counts: { minWidth: 62, alignItems: 'flex-end' },
+  nameLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  name: { flex: 1 },
+  priorText: { fontSize: 15, minWidth: 56, textAlign: 'right', fontVariant: ['tabular-nums'] },
   nest: { paddingLeft: 32, paddingRight: 16, paddingBottom: 10 },
   subTitle: { fontSize: 13, fontWeight: '600', paddingTop: 10, paddingBottom: 2 },
   sub: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
