@@ -183,6 +183,12 @@ const { COACH_IDS } = await import('@/lib/coach/style');
   check(C.coachAiConsentRecordVersion('ja') === `${C.COACH_AI_CONSENT_V}/ja` && C.coachAiConsentRecordVersion('xx') === `${C.COACH_AI_CONSENT_V}/ko`, '동의 기록 판: 판/언어');
   const rec = (version: string, revoked = false) => ({ id: version, version, agreedAt: new Date('2026-12-11T00:00:00Z'), revokedAt: revoked ? new Date('2026-12-11T01:00:00Z') : null, source: 'test' });
   check(C.coachAiConsentOf([rec(`${C.COACH_AI_CONSENT_V}/en`)]).valid && C.coachAiGrantId([rec(`${C.COACH_AI_CONSENT_V}/en`)]) != null, '동의: 지금 판(어느 언어든)이면 유효');
+  for (const [copy, term] of [[ko, /기억/], [en, /memor(y|ies)/i], [ja, /記憶/]] as const) {
+    check(term.test(copy.items) && term.test(copy.retention) && term.test(copy.refusal), '기억 전송 · 보관 · 철회 안내 ' + copy.title);
+  }
+  for (const v of ['2026-12-11', '2026-12-11/ja', C.COACH_AI_CONSENT_V + '/ko/extra', C.COACH_AI_CONSENT_V + '/xx']) {
+    check(!C.coachAiConsentOf([rec(v)]).valid && C.coachAiGrantId([rec(v)]) == null, '이전 동의 · 잘못된 언어 무효 ' + v);
+  }
   check(C.coachAiConsentOf([rec(C.COACH_AI_CONSENT_V)]).valid, '동의: 언어 없는 지금 판(옛 기록 모양)도 유효');
   check(!C.coachAiConsentOf([rec('2026-11-27')]).valid && C.coachAiGrantId([rec('2026-11-27')]) == null, '동의: 옛 판은 무효');
   check(!C.coachAiConsentOf([rec(`${C.COACH_AI_CONSENT_V}/ko`, true)]).valid, '동의: 거둔 기록은 무효');

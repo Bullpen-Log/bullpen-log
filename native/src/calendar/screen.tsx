@@ -42,7 +42,7 @@ const LABEL: Record<RecordItem['kind'], string> = {
   pitch: '투구',
   training: '운동',
   armcare: '암케어',
-  drill: '메커니즘',
+  drill: '투구 레슨',
   checkin: '체크인',
 };
 const GLYPH: Record<RecordItem['kind'], IconName> = {

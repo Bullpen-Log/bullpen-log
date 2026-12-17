@@ -166,5 +166,8 @@ await scenario({ id: 'ERR-710', family: 'ERR', fixture: 'the app as it is built 
   seen.push(out.useWithdrawn('m1', 'c1'));
   return { ok: JSON.stringify(seen) === '[null,"held","cancelled"]' && /react\/compiler-runtime/.test(code), actual: { seen, compiled: /compiler-runtime/.test(code) } };
 });
+const consentPart = src('native/src/app/coach-chat.tsx').split('function ConsentView(')[1].split('</ScrollView>')[0];
+check((consentPart.match(/accessibilityRole="header"/g) ?? []).length === 2, 'consent title and each field heading support heading navigation');
+check(consentPart.includes('accessibilityLanguage='), 'read the displayed consent in its language');
 check(typeof X === 'object', 'the comparison transport loads on its own, without any coach module');
 finish('pure app rules and source contracts — nothing was rendered here');

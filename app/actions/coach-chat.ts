@@ -54,7 +54,7 @@ import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
 import { withReceipt } from '@/lib/coach/state-ops';
-import { dropMemory, memoryContext, memoryReady } from '@/lib/coach/memory-db';
+import { dropMemory, memoryContext, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
 import { rulesReady } from '@/lib/coach/rules';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
@@ -243,13 +243,14 @@ function windowsOf() {
 const coachGrantFor = async (userId: string, db: Prisma.TransactionClient = prisma) =>
   coachAiGrantId(await consentRecordsOf(userId, COACH_AI_PURPOSE, db));
 
-async function gateFor(user: User, db: Prisma.TransactionClient = prisma, reserveMicro = 0): Promise<{ gate: AiGate; consented: boolean; grantId: string | null }> {
+async function gateFor(user: User, db: Prisma.TransactionClient = prisma, reserveMicro = 0): Promise<{ gate: AiGate; consented: boolean; renewalPending: boolean; grantId: string | null }> {
   const { dayStart, monthStart } = windowsOf();
-  const [grantId, month, todayChats] = await Promise.all([
-    coachGrantFor(user.id, db),
+  const [records, month, todayChats] = await Promise.all([
+    consentRecordsOf(user.id, COACH_AI_PURPOSE, db),
     db.coachLog.aggregate({ where: { createdAt: { gte: monthStart } }, _sum: { costMicro: true } }),
     db.coachLog.count({ where: { userId: user.id, kind: 'chat', createdAt: { gte: dayStart } } }),
   ]);
+  const grantId = coachAiGrantId(records);
   const gate = aiGate('chat', {
     consent: grantId != null,
     age: ageOn(user.birthDate, appNow()),
@@ -259,7 +260,7 @@ async function gateFor(user: User, db: Prisma.TransactionClient = prisma, reserv
     todayChats,
     reserveMicro,
   });
-  return { gate, consented: grantId != null, grantId };
+  return { gate, consented: grantId != null, renewalPending: !grantId && records.some(r => !r.revokedAt), grantId };
 }
 
 async function activeCoach(user: User): Promise<boolean> {
@@ -459,6 +460,7 @@ async function loadCoachThreadsOnce(attempt: number): Promise<
       ok: true;
       threads: { id: string; title: string; kind: 'chat' | 'nudge'; lastActiveAt: string; unread: number; record: boolean; main: boolean }[];
       consented: boolean;
+      renewalPending?: boolean;
       /** 이 요청 언어의 동의 글(2026-12-11) — 판(version)은 언어와 상관없이 하나 */
       consent: CoachAiConsentCopy;
       block: string | null;
@@ -484,7 +486,7 @@ async function loadCoachThreadsOnce(attempt: number): Promise<
   const listMark = await clearMarkOf(prisma, user.id, null);
   const mainId = await adoptLoose(user.id);
   const gateP = gateFor(user);
-  const [rows, { gate, consented }, profile, style, starters] = await Promise.all([
+  const [rows, { gate, consented, renewalPending }, profile, style, starters] = await Promise.all([
     listThreads(prisma, user.id, new Date()),
     gateP,
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { nudges: true, notify: true } }),
@@ -503,6 +505,7 @@ async function loadCoachThreadsOnce(attempt: number): Promise<
   return {
     ok: true,
     consented,
+    renewalPending,
     consent: coachAiConsentCopy(locale),
     block: gate.ok || gate.why === 'consent' ? null : aiBlockText(gate.why, locale),
     left: gate.ok ? gate.left : 0,
@@ -724,8 +727,11 @@ export async function agreeCoachAi(version: unknown, shown?: unknown): Promise<{
   const agreedIn = isCoachLocale(shown) ? shown : locale;
   await prisma.$transaction(async tx => {
     await lockCoachChat(tx, user.id);
-    if (await coachGrantFor(user.id, tx)) return;
-    await tx.analysisConsent.create({ data: { userId: user.id, version: coachAiConsentRecordVersion(agreedIn), source: 'first_use', purpose: COACH_AI_PURPOSE } });
+    const records = await consentRecordsOf(user.id, COACH_AI_PURPOSE, tx);
+    if (coachAiGrantId(records)) return;
+    const previous = records[0];
+    const next = await tx.analysisConsent.create({ data: { userId: user.id, version: coachAiConsentRecordVersion(agreedIn), source: 'first_use', purpose: COACH_AI_PURPOSE } });
+    if (previous && !previous.revokedAt) await renewMemoryGrant(tx, user.id, previous.id, next.id);
   });
   return { ok: true };
 }

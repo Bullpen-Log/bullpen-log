@@ -190,11 +190,11 @@ export function RhythmCard({ rhythm, c }: { rhythm: Rhythm; c: Palette }) {
 export function DrillRow({ drill, onOpen, c }: { drill: { days: number; lastDate: string; lastName: string | null }; onOpen: () => void; c: Palette }) {
   return (
     <Card c={c} pad={false} style={styles.gapTop}>
-      <Press accessibilityRole="button" accessibilityLabel={`메커니즘 드릴 ${drill.days}일, 최근 ${md(drill.lastDate)}${drill.lastName ? ` ${drill.lastName}` : ''}`}
+      <Press accessibilityRole="button" accessibilityLabel={`투구 레슨 ${drill.days}일, 최근 ${md(drill.lastDate)}${drill.lastName ? ` ${drill.lastName}` : ''}`}
         onPress={onOpen} style={styles.bigRow}>
         <Well name="pitcher" tone={TONE.green} size={44} c={c} />
         <View style={styles.flex}>
-          <Text maxFontSizeMultiplier={1.5} style={[TYPE.card, { color: c.ink }]}>메커니즘 드릴</Text>
+          <Text maxFontSizeMultiplier={1.5} style={[TYPE.card, { color: c.ink }]}>투구 레슨</Text>
           <Text maxFontSizeMultiplier={1.5} numberOfLines={1} style={[TYPE.sub, { color: c.muted, fontSize: 14 }]}>{`최근 ${md(drill.lastDate)}${drill.lastName ? ` · ${drill.lastName}` : ''}`}</Text>
         </View>
         <RowValue value={String(drill.days)} unit="일" c={c} />

@@ -359,7 +359,7 @@ function Player({
       : {
           kind: 'work',
           symbol: 'figure.baseball',
-          label: '메카닉',
+          label: '투구 레슨',
           title: view.title,
           detail: `드릴 ${index + 1}/${items.length} · 저장 ${savedCount}`,
           since: openedMs,
@@ -559,12 +559,12 @@ function Player({
   const header = (
     <View style={[s.header, { paddingTop: inset.top + 6, backgroundColor: c.page }]}>
       <View style={s.headRow}>
-        <Press onPress={askClose} accessibilityRole="button" accessibilityLabel="메카닉 실행 닫기" style={s.iconBtn}>
+        <Press onPress={askClose} accessibilityRole="button" accessibilityLabel="투구 레슨 실행 닫기" style={s.iconBtn}>
           <View style={[s.circle, { backgroundColor: c.chip }]}>
             <SymbolView name="xmark" size={14} weight="semibold" tintColor={c.muted} />
           </View>
         </Press>
-        <Text style={[s.headTitle, { color: c.ink }]}>메카닉</Text>
+        <Text style={[s.headTitle, { color: c.ink }]}>투구 레슨</Text>
         {/* 저장 · 확인 중에는 다른 드릴로 못 간다 — 늦게 온 응답이 다른 드릴 화면을 덮지 않게 */}
         <Press
           onPress={() => setListOpen(true)}
@@ -771,7 +771,7 @@ function Player({
         <>
           <Action label="세션 마치기" onPress={() => (allRequired ? setAtFinish(true) : void finish())} c={c} />
           <Press onPress={close} accessibilityRole="button" style={s.textBtn}>
-            <Text style={[s.smallBold, { color: c.muted }]}>메카닉으로 돌아가기</Text>
+            <Text style={[s.smallBold, { color: c.muted }]}>투구 레슨으로 돌아가기</Text>
           </Press>
         </>
       ) : nextIndex != null ? (
@@ -825,7 +825,7 @@ function Player({
         {save.kind === 'stale' ? <Banner tone="danger" text="이 세션이 바뀌었어요. 메카닉 화면에서 다시 열어 주세요. 이 기록은 저장되지 않았어요." c={c} /> : null}
       </View>,
       save.kind === 'stale' ? (
-        <Action label="메카닉으로 돌아가기" onPress={close} c={c} />
+        <Action label="투구 레슨으로 돌아가기" onPress={close} c={c} />
       ) : save.kind === 'unknown' || save.kind === 'checking' ? (
         <>
           <Action label={save.kind === 'checking' ? '확인하는 중…' : '저장 상태 확인'} onPress={() => void checkSave()} disabled={save.kind === 'checking'} c={c} />

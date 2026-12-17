@@ -1306,7 +1306,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
         ) : (
           <View style={{ flex: 1, paddingTop: headerH }}>
             {(!shown || !general) && !failed ? <ActivityIndicator style={{ marginTop: 40 }} /> : null}
-            {shown && general && !general.consented ? <ConsentView consent={general.consent} onAgree={() => void agree()} c={c} t={t} /> : null}
+            {shown && general && !general.consented ? <ConsentView locale={general.locale ?? locale} consent={general.consent} onAgree={() => void agree()} c={c} t={t} /> : null}
           </View>
         )}
         {/* 머리 밑 점점 흐려지기 — 대화가 머리 뒤로 지나갈 때만(동의 · 불러오기 화면은 머리 밑에서 시작) */}
@@ -1359,7 +1359,8 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
 }
 
 /** 국외 이전 동의 — 글은 서버가 준 그 언어 그대로(바꾸지 않는다), 칸 이름 · 단추만 앱 언어 */
-function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; onAgree: () => void; c: Palette; t: CoachCopy }) {
+function ConsentView({ consent: d, locale, onAgree, c, t }: { locale: CoachLocale; consent: Chat['consent']; onAgree: () => void; c: Palette; t: CoachCopy }) {
+  const language = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP' }[locale];
   const rows: [string, string][] = [
     [t.consentTo, d.to],
     [t.consentWhen, d.when],
@@ -1371,11 +1372,11 @@ function ConsentView({ consent: d, onAgree, c, t }: { consent: Chat['consent']; 
   ];
   return (
     <ScrollView contentContainerStyle={{ padding: SPACE.side, gap: 12 }}>
-      <Text style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
+      <Text accessibilityRole="header" accessibilityLanguage={language} style={[TYPE.card, { color: c.ink }]}>{d.title}</Text>
       {rows.map(([k, v]) => (
         <View key={k} style={{ gap: 2 }}>
-          <Text style={[TYPE.sub, { color: c.muted, fontWeight: '700' }]}>{k}</Text>
-          <Text style={[TYPE.body, { color: c.ink }]}>{v}</Text>
+          <Text accessibilityRole="header" accessibilityLanguage={language} style={[TYPE.sub, { color: c.muted, fontWeight: '700' }]}>{k}</Text>
+          <Text accessibilityLanguage={language} style={[TYPE.body, { color: c.ink }]}>{v}</Text>
         </View>
       ))}
       <ActionButton label={t.consentAgree} onPress={onAgree} />
