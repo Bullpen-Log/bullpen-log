@@ -342,7 +342,7 @@ export function HomeTab({
         params: { new: '1', src: 'home' },
       }),
     }, {
-      key: 'mechanics', label: '메커니즘', title: '투구 동작\n단계별 훈련',
+      key: 'mechanics', label: '투구 레슨', title: '투구 동작\n단계별 훈련',
       detail: mechanics?.detail, action: mechanics?.action ?? '난이도 고르기',
       onPress: () => enter('/training-mechanics', home?.trainingLocked ? '/setup/training' : '/training-mechanics'),
     }, {

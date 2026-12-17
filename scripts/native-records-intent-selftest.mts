@@ -141,7 +141,7 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(rowOf({ ...base, kind: 'training', id: 'training:3', title: '운동', count: 4, minutes: null, active: false }).metric, '4종목', '시간을 모르면 종목 수');
   eq(rowOf({ ...base, kind: 'training', id: 'training:4', title: '운동', count: 0, minutes: null, active: false }).metric, null, '값이 없으면 비움');
   eq(rowOf({ ...base, kind: 'armcare', id: 'armcare:x', count: 5 }), { label: '트레이닝', title: '암케어', metric: '5동작' }, '암케어 · 5동작');
-  eq(rowOf({ ...base, kind: 'drill', id: 'drill:x', count: 3 }), { label: '트레이닝', title: '메커니즘', metric: '드릴 3개' }, '메커니즘 · 드릴 3개');
+  eq(rowOf({ ...base, kind: 'drill', id: 'drill:x', count: 3 }), { label: '트레이닝', title: '투구 레슨', metric: '드릴 3개' }, '메커니즘 · 드릴 3개');
   eq(rowOf({ ...base, kind: 'checkin', id: 'checkin:x', condition: 7, sleepQuality: null, note: null }), { label: '컨디션', title: '체크인', metric: '7/10' }, '체크인 · 7/10');
 }
 
@@ -234,7 +234,7 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   const week = recordsStats(rows, today, '7', 'all');
   eq(week.from, '2026-11-24', '오늘을 포함한 최근 7일의 첫날');
   eq(week.days.map((day) => day.date), [today, '2026-11-28', '2026-11-26', '2026-11-25', '2026-11-24'], '빈 날, 미래, 범위 이전을 빼고 날짜별 최신순');
-  eq(week.days[0], { date: today, count: 6, labels: ['투구', '트레이닝', '암케어', '메커니즘', '체크인'] }, '한 날의 종류는 중복 없이, 기록 수는 각각 집계');
+  eq(week.days[0], { date: today, count: 6, labels: ['투구', '트레이닝', '암케어', '투구 레슨', '체크인'] }, '한 날의 종류는 중복 없이, 기록 수는 각각 집계');
   eq([week.pitches, week.pitchSessions, week.restDays], [95, 3, 1], '같은 날 투구 세션의 개수와 공 수는 합산하고 휴식은 따로 집계');
   eq([week.trainingDays, week.workoutMinutes, week.armcareDays, week.drillDays], [2, 30, 1, 1], '트레이닝은 날짜별 한 번, 알려진 운동 시간만 합산');
   eq([week.checkins, week.averageCondition], [2, 6.5], '체크인 평균에 기록 없는 날을 넣지 않음');
@@ -268,6 +268,7 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(statsRecords(rows, chosen, 'training', 'drill').map((r) => r.id), ['drill:1'], '트레이닝 안에서 드릴만 조회');
   eq(searchRecords(rows, '스쿼트', 'training')[0]?.id, row.id, '세션 제목과 다른 실제 운동 이름 검색');
   eq(searchRecords(rows, '리드', 'training')[0]?.id, 'drill:1', '드릴 이름 검색');
+  for (const label of ['투구 레슨', '메커니즘', '메카닉']) ok(searchRecords(rows, label, 'training').some((item) => item.id === 'drill:1'), `드릴 기록 이름 검색: ${label}`);
   eq(searchRecords(rows, '허벅지', 'training')[0]?.id, memo.id, '운동 메모 검색');
   const counts = recordsStats(rows, today, chosen, 'all');
   eq([counts.workoutSessions, counts.workoutMinutes, counts.pitches, counts.measurementSessions], [1, 20, 0, 1], '자동 종료의 시간은 포함하고 구속만 잰 공은 투구 통계에서 따로 셈');

@@ -50,7 +50,7 @@ const dateLabel = (key: string) => {
   return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일`;
 };
 const nameOf = (kind: WorkoutRecord['kind']) =>
-  kind === 'armcare' ? '암케어 기록' : kind === 'drill' ? '메커니즘 기록' : '운동 기록';
+  kind === 'armcare' ? '암케어 기록' : kind === 'drill' ? '투구 레슨 기록' : '운동 기록';
 export function TrainingRecordScreen({
   date,
   kind,

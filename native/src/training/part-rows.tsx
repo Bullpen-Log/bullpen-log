@@ -18,7 +18,7 @@ import { KindIcon } from './today-start';
 type Kind = 'armcare' | 'mechanics';
 const TONE: Record<Kind, { name: string; glyph: [string, string]; pill: [string, string] }> = {
   armcare: { name: '암케어', glyph: ['#ddd6fe', '#8b5cf6'], pill: ['#9578e9', '#754dca'] },
-  mechanics: { name: '메커니즘', glyph: ['#c9e8c0', '#5ba354'], pill: ['#5ba354', '#397e33'] },
+  mechanics: { name: '투구 레슨', glyph: ['#c9e8c0', '#5ba354'], pill: ['#5ba354', '#397e33'] },
 };
 
 /* 힘준 팔 — Twemoji 1f4aa(© Twitter, Inc and other contributors, CC BY 4.0 — lib/site-info.ts ICON_CREDITS). 색을 빼고 면 · 테두리로만 그린다 */

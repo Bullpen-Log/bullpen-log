@@ -21,7 +21,7 @@ export const FILTERS: { value: RecordFilter; label: string }[] = [
 export const filterOf = (r: RecordItem): Exclude<RecordFilter, 'all'> =>
   r.kind === 'pitch' ? 'pitch' : r.kind === 'checkin' ? 'condition' : 'training';
 
-export const KIND_LABEL: Record<RecordItem['kind'], string> = { pitch: '투구', training: '트레이닝', armcare: '암케어', drill: '메커니즘', checkin: '컨디션' };
+export const KIND_LABEL: Record<RecordItem['kind'], string> = { pitch: '투구', training: '트레이닝', armcare: '암케어', drill: '투구 레슨', checkin: '컨디션' };
 
 /**
  * 저장된 기록 규칙(RECORDS-CHRISTMAS R1) — 하루 목록 · 달력 점 · 그날 묶음 · 찾기 · 통계 목록 · 합계가 모두 이것 하나로 거른다.
@@ -74,7 +74,7 @@ export function rowOf(r: RecordItem): RecordRow {
     return { label, title: r.title, metric };
   }
   if (r.kind === 'armcare') return { label, title: '암케어', metric: r.count > 0 ? `${r.count}동작` : null };
-  if (r.kind === 'drill') return { label, title: '메커니즘', metric: r.count > 0 ? `드릴 ${r.count}개` : null };
+  if (r.kind === 'drill') return { label, title: '투구 레슨', metric: r.count > 0 ? `드릴 ${r.count}개` : null };
   return { label, title: '체크인', metric: `${r.condition}/10` };
 }
 
@@ -153,7 +153,7 @@ export function searchRecords(items: readonly RecordItem[], query: string, filte
       const memo = r.kind === 'pitch' ? r.memo : 'note' in r ? r.note : null;
       const names = 'exerciseNames' in r ? r.exerciseNames?.join(' ') : null;
       const program = r.kind === 'training' ? r.programLabel : null;
-      return [KIND_LABEL[r.kind], titleOf(r), memo, names, program, r.date, korDay(r.date)]
+      return [KIND_LABEL[r.kind], r.kind === 'drill' ? '메커니즘 메카닉' : null, titleOf(r), memo, names, program, r.date, korDay(r.date)]
         .join(' ').toLowerCase().includes(q);
     })
     .sort(byTimeDesc);

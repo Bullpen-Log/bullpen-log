@@ -73,7 +73,7 @@ export function MechanicsDone({
   const [listOpen, setListOpen] = useState(false);
   const [detail, setDetail] = useState<DrillRecordSnapshot | null>(null);
 
-  const eyebrow = linked ? '3D 분석 기반 훈련' : `${levelName ?? '메카닉'} 연습`;
+  const eyebrow = linked ? '3D 분석 기반 훈련' : `${levelName ?? '투구 레슨'} 연습`;
   const title = !fresh ? '지난 완료 기록' : completed ? (linked ? '이번 훈련 저장됨' : '오늘 훈련 끝') : '오늘은 여기까지';
   const status = completed ? '세션 완료 확인됨' : '드릴 기록 저장됨';
   const levelDone = completed && summary.progress?.kind === 'level' && summary.progress.after >= summary.progress.total;
@@ -82,7 +82,7 @@ export function MechanicsDone({
     <View style={[s.fill, { backgroundColor: c.page }]}>
       <View style={[s.top, { paddingTop: inset.top + 8, backgroundColor: c.page }]}>
         <Text accessibilityRole="header" style={[s.topTitle, { color: c.ink }]}>
-          {!fresh ? '메카닉 기록' : completed ? '메카닉 완료' : '메카닉'}
+          {!fresh ? '투구 레슨 기록' : completed ? '투구 레슨 완료' : '투구 레슨'}
         </Text>
       </View>
       <ScrollView style={s.fill} contentContainerStyle={[s.content, READABLE]}>
@@ -383,7 +383,7 @@ export function DoneLoading({
           </Text>
           <Text style={[s.body, { color: c.muted, textAlign: 'center' }]}>{message}</Text>
           {onRetry ? <Action label="다시 불러오기" onPress={onRetry} c={c} /> : null}
-          <Action label="메카닉으로 돌아가기" onPress={onClose} primary={false} c={c} />
+          <Action label="투구 레슨으로 돌아가기" onPress={onClose} primary={false} c={c} />
         </>
       ) : (
         <ActivityIndicator />

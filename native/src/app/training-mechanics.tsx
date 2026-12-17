@@ -63,7 +63,7 @@ export default function TrainingMechanicsScreen() {
   const [manageOpen, setManageOpen] = useState(false);
   return (
     <Screen
-      title="메카닉"
+      title="투구 레슨"
       tabs={TABS}
       tab={tab}
       onTab={pick}
