@@ -17,6 +17,7 @@ import type { TrailPoint } from '@/lib/velocity-tracer';
  * 섞어 다시 맞추면 안 된다. 그래서 어느 자로 쟀나(ruler) · 가장자리 폭 · 흐림 보정 · 잭나이프 SE 를 같이 싣는다.
  */
 export type AnalysisJson = {
+  fieldSpeed?: import('./velocity-engine/field-speed').FieldSpeed;
   /** 2 = 모델 1.6~1.8(공 지름 자), 3 = 모델 2.0(거리 자 — distance 가 있다) */
   v: 2 | 3;
   /** 거리 자 — 'limb'(윤곽, 1.6.0) · 'area'(면적, 1.5.0 까지와 시험용) */

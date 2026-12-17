@@ -14,6 +14,7 @@ import { DualCamera, type Clip } from '../../modules/dual-camera';
 
 /** engine-client.tsx MeasureOpts 와 같다 */
 export type MeasureOpts = {
+  fieldTrial?: boolean;
   fps: number;
   fovDeg: number;
   fovKnown: boolean;
@@ -55,6 +56,7 @@ export type ThrowLocation = {
 
 /** 엔진 결과(lib/velocity-engine VideoAnalyzeResult)에서 앱이 읽는 칸 — 나머지는 저장 때 그대로 넘긴다 */
 export type EngineResult = {
+  fieldSpeed?: import('@/lib/velocity-engine/field-speed').FieldSpeed | null;
   measure:
     | { ok: true; kmh: number; confidence: 'high' | 'medium' | 'low'; detail: { frames: number } & Record<string, unknown> }
     | { ok: false; code: string; message?: string };
@@ -70,7 +72,7 @@ export type EngineTiming = { ms: number; readMs: number; totalMs: number };
  * 계산기가 'ready' 에 실어 보내는 제 판 · 기능(engine-client.tsx, 2026-10-25 설계안 작업 A · B) — 앱은 시도 기록의 versions 에 적고, 기능이 없으면(옛 사이트)
  * 그 길을 쓰지 않는다(조용히 옛 경로로 가지 않고 기록에 남긴다). engine 은 lib/velocity-engine/version.ts, caps.netHits 는 모델 후보(netHits)를 받나.
  */
-export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean } };
+export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean } };
 
 export type EngineHandle = {
   /** 클립을 재 결과를 돌려준다. onBall — 공 길을 찾은 순간(조용히 재던 클립을 화면에 띄울 때) */
@@ -136,7 +138,10 @@ type Waiter = {
   started?: boolean;
 };
 
-export const VelocityEngine = forwardRef<EngineHandle>(function VelocityEngine(_props, ref) {
+export const VelocityEngine = forwardRef<EngineHandle, {
+  fieldTrial?: boolean;
+  onTrialReady?: (available: boolean) => void;
+}>(function VelocityEngine({ fieldTrial, onTrialReady }, ref) {
   const web = useRef<WebViewHandle>(null);
   /** 바꾸면 계산기 웹뷰를 새로 연다(웹 프로세스가 죽었을 때) */
   const [gen, setGen] = useState(0);
@@ -195,6 +200,7 @@ export const VelocityEngine = forwardRef<EngineHandle>(function VelocityEngine(_
       loadFails.current = 0;
       const caps = msg.caps && typeof msg.caps === 'object' ? (msg.caps as EngineInfo['caps']) : {};
       info.current = { engine: typeof msg.engine === 'string' ? msg.engine : null, caps };
+      onTrialReady?.(caps.fieldTrial === true);
       return markReady.current();
     }
     if (msg.id != null && (msg.t === 'result' || msg.t === 'located' || msg.t === 'fail' || msg.t === 'skipped')) inEngine.current.delete(msg.id);
@@ -213,7 +219,7 @@ export const VelocityEngine = forwardRef<EngineHandle>(function VelocityEngine(_
     if (msg.t === 'result' && msg.result) w.resolve({ result: msg.result, ms: msg.ms ?? 0 });
     else if (msg.t === 'located' && w.kind === 'locate') w.resolve({ found: msg.found ?? null, ms: msg.ms ?? 0 });
     else w.reject(new EngineError('ENGINE_FAIL', msg.message ?? '영상을 읽지 못했어요'));
-  }, []);
+  }, [onTrialReady]);
 
   /**
    * 첫 메시지(재기 'opts' 또는 훑기 'locate')를 보내고 클립을 조각으로 넘긴 뒤 답을 기다린다 — 두 길이 같은 통로를 쓴다.
@@ -288,7 +294,8 @@ export const VelocityEngine = forwardRef<EngineHandle>(function VelocityEngine(_
 
   useImperativeHandle(ref, () => ({
     async measure(clip, opts, onBall) {
-      const r = await ask({ t: 'opts', opts }, clip, onBall);
+      const trial = fieldTrial && info.current?.caps.fieldTrial === true;
+      const r = await ask({ t: 'opts', opts: trial ? { ...opts, fieldTrial: true } : opts }, clip, onBall);
       if (!r.result) throw new EngineError('ENGINE_FAIL', '영상을 읽지 못했어요');
       return { result: r.result, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },

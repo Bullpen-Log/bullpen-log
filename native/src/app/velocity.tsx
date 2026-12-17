@@ -224,6 +224,8 @@ export default function VelocityScreen() {
     ctxRef.current = { cameraPos, zone, info, tape: false, distM: phoneDistOf(rubberDistM) };
   }, [zone, info, rubberDistM]);
   const fit = start?.fit ?? NO_CALIBRATION;
+  const fieldTrial = start?.isAdmin === true && mode === 'speed';
+  const [trialReady, setTrialReady] = useState(false);
   /* 공 목록을 바꾸는 곳은 모두 여기로 — ref(재기 흐름이 읽음) · 화면 · 폰에 맡긴 세션을 같이 */
   const draftReady = useRef(false);
   const setList = (next: NativePitch[]) => {
@@ -714,7 +716,12 @@ export default function VelocityScreen() {
   const spokenLen = useRef(0);
   useEffect(() => {
     const n = pitches.length;
-    if (live && n === spokenLen.current + 1) say(`${Math.round(toSpeed(shownKmh(pitches[n - 1], fit), unit))}`);
+    if (live && n === spokenLen.current + 1) {
+      const pitch = pitches[n - 1];
+      const test = fieldTrial ? pitch.analysis?.fieldSpeed : undefined;
+      const prefix = fieldTrial ? (test ? '시험 ' : '기존 ') : '';
+      say(`${prefix}${Math.round(toSpeed(test?.kmh ?? shownKmh(pitch, fit), unit))}`);
+    }
     spokenLen.current = n;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pitches]);
@@ -739,6 +746,7 @@ export default function VelocityScreen() {
   /* 수평 센서가 값을 주면 수평일 때만 시작(기존 수평 기준 ROLL_OK · PITCH_OK 그대로). 값을 안 주는 폰이면 막지 않고 눈으로 맞추게 한다 */
   const canStart = !tilt || !!level;
   const last = pitches.at(-1);
+  const trial = fieldTrial ? last?.analysis?.fieldSpeed : undefined;
   const stats = statsOf(pitches, fit);
   const n = pitches.length;
   /* 마지막 공의 경고 — 공 크기 거리가 어긋나 최고 · 평균에서 빠졌거나 릴리스가 표적에서 벗어남(목록 메모와 같은 글) */
@@ -1050,6 +1058,9 @@ export default function VelocityScreen() {
                   </Press>
                   {open ? (
                     <View style={{ gap: 8, paddingBottom: 10 }}>
+                      {fieldTrial && x.analysis?.fieldSpeed ? (
+                        <Text style={[styles.sumSmall, { color: p.link }]}>시험 구속 {sp(x.analysis.fieldSpeed.kmh)} {ul}</Text>
+                      ) : null}
                       {x.notes.map((m) => (
                         <Text key={m} style={[styles.sumSmall, { color: p.muted }]}>
                           {m}
@@ -1152,18 +1163,20 @@ export default function VelocityScreen() {
       );
     } else if (phase === 'result' && last) {
       panel = (
-        <FlowPanel eyebrow="방금 공 · 참고 측정값">
+        <FlowPanel eyebrow={trial ? '방금 공 · 시험 구속' : fieldTrial ? '방금 공 · 기존 구속' : '방금 공 · 참고 측정값'}>
           {last.analysis?.abs ? (
             <View style={styles.verdictWrap}>
               <VerdictCard abs={last.analysis.abs} fit={last.analysis.distance?.fit ?? null} />
             </View>
           ) : null}
-          <Text style={[styles.speed, { color: p.ink }, narrow && { fontSize: 48 }]} accessibilityLabel={`${sp(shownKmh(last, fit))} ${ul}`}>
-            {sp(shownKmh(last, fit))}
+          <Text style={[styles.speed, { color: p.ink }, narrow && { fontSize: 48 }]} accessibilityLabel={`${sp(trial?.kmh ?? shownKmh(last, fit))} ${ul}`}>
+            {sp(trial?.kmh ?? shownKmh(last, fit))}
             <Text style={[styles.speedUnit, { color: p.muted }]}> {ul}</Text>
           </Text>
           <View style={styles.resultRow}>
-            <Text style={[styles.sumSmall, { color: p.muted }]}>구속이 기록됐어요</Text>
+            <Text style={[styles.sumSmall, { color: p.muted }]}>
+              {trial ? `기존 기록 ${sp(shownKmh(last, fit))} ${ul}` : fieldTrial ? '시험값 없음 · 기존 기록' : '구속이 기록됐어요'}
+            </Text>
             <Text style={[styles.resultCount, { color: p.link }]}>{n}구 기록</Text>
           </View>
           {extra}
@@ -1213,7 +1226,7 @@ export default function VelocityScreen() {
       <FlowHeader title={step === 'mode' ? '카메라' : modeMeta.title} onBack={back} backLabel={backLabel} onHelp={blocked ? undefined : () => setHelp('howto')} />
       <View style={styles.finder} onLayout={(e) => setView(e.nativeEvent.layout)}>
         <DualCameraPreview style={StyleSheet.absoluteFill} />
-        <VelocityEngine ref={engine} />
+        <VelocityEngine ref={engine} fieldTrial={fieldTrial} onTrialReady={setTrialReady} />
         {/* 존 크기 — 측정 전엔 뷰파인더 어디서든 두 손가락으로 벌려 크기(자리는 표적 밑 고정) */}
         {step === 'prep' && !distSheet ? <ZonePinch onGrow={growZone}>{null}</ZonePinch> : null}
         {/* 릴리스 표적 — 알아채기 켬(하늘) · 투구를 알아챔(노랑). 공 그림은 그리지 않는다(실측 궤적으로 오해하지 않게) */}
@@ -1264,7 +1277,7 @@ export default function VelocityScreen() {
             {start?.isAdmin || (camWarn && info) ? (
               <View style={{ alignSelf: 'flex-end', maxWidth: '100%' }}>
                 <CamChip tone={camWarn ? 'warn' : undefined} label="카메라 진단" onPress={start?.isAdmin ? () => setDiag(timings.current) : undefined}>
-                  {error ? '카메라 오류' : info ? pillText(info, fps) : '카메라 켜는 중'}
+                  {error ? '카메라 오류' : info ? `${fieldTrial && trialReady ? '시험 엔진 · ' : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
                 </CamChip>
               </View>
             ) : null}

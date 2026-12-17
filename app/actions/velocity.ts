@@ -320,7 +320,7 @@ export async function saveVelocitySession(
       durationSec: optional(p.durationSec, 0, 10),
       frames: optional(p.frames, 0, 10_000),
       fps: optional(p.fps, 0, 1000),
-      analysis: (sanitizeAnalysis(p.analysis) ?? undefined) as
+      analysis: (sanitizeAnalysis(p.analysis, user.role === 'ADMIN' && input.source === 'camera' && cameraPos === 'behind-pitcher') ?? undefined) as
         Prisma.InputJsonValue | undefined,
       autoDetected: p.autoDetected !== false,
       manual: false,

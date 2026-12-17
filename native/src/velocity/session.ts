@@ -122,6 +122,7 @@ export function decide(
     ...measuredFields(result, false),
     analysis: {
       ...analysisOf(result, ctx.cameraPos === 'behind-pitcher' ? 'receding' : 'approaching'),
+      ...(raw.fieldSpeed && !judgeAbs && ctx.cameraPos === 'behind-pitcher' ? { fieldSpeed: raw.fieldSpeed } : {}),
       abs: absJudged,
       zoneRect: ctx.zone,
       offStandard,

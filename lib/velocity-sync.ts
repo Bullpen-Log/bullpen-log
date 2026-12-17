@@ -1,4 +1,5 @@
 import 'server-only';
+import { sanitizeFieldSpeed } from './velocity-engine/field-result';
 import { prisma } from '@/lib/prisma';
 import { deleteUnreferenced } from '@/lib/video-refs';
 import { VELOCITY_MEMO_MARK } from '@/lib/velocity-meta';
@@ -215,7 +216,7 @@ export function sanitizeDistance(raw: unknown): Record<string, unknown> | null {
   };
 }
 
-export function sanitizeAnalysis(raw: unknown): Record<string, unknown> | null {
+export function sanitizeAnalysis(raw: unknown, allowField = false): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object') return null;
   const a = raw as Record<string, unknown>;
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -287,5 +288,10 @@ export function sanitizeAnalysis(raw: unknown): Record<string, unknown> | null {
     /* ABS 판정(lib/abs/analysis.ts) — ABS 세션의 공만 */
     abs: sanitizeAbs(a.abs),
   };
-  return JSON.stringify(out).length > 40_000 ? null : out;
+  if (JSON.stringify(out).length > 40_000) return null;
+  if (allowField && !a.abs && a.approach === 'receding') {
+    const fieldSpeed = sanitizeFieldSpeed(a.fieldSpeed);
+    if (fieldSpeed && JSON.stringify({ ...out, fieldSpeed }).length <= 40_000) out.fieldSpeed = fieldSpeed;
+  }
+  return out;
 }

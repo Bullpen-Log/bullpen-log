@@ -156,6 +156,7 @@ export type AnalyzeOptions = {
    * 앱은 폰 안 모델(CoreML)이, 시험대는 같은 모델을 미리 돌려 넘긴다.
    */
   netHits?: { t: number; x: number; y: number; d: number; score: number }[] | null;
+  fieldTrial?: boolean;
   /** 끝 장면 정밀 공 크기로 받는 면 깊이를 잰다(distance.limbDistM, 시험대 실험 — 1~2초 더 든다. 앱은 아직 안 켠다) */
   limbDistance?: boolean;
   /** fovDeg 가 잰 값인가(앱 동시 촬영의 videoFieldOfView) — 안 주면 파일의 렌즈 정보 · 렌즈 보정이 있을 때만 잰 값으로 본다 */
@@ -221,7 +222,7 @@ export type VideoAnalysisInfo = {
   };
 };
 
-export type VideoAnalyzeResult = AnalyzeResult & { video: VideoAnalysisInfo; distance?: DistanceReport };
+export type VideoAnalyzeResult = AnalyzeResult & { video: VideoAnalysisInfo; distance?: DistanceReport; fieldSpeed?: import('./field-speed.ts').FieldSpeed | null };
 
 /**
  * HDR(HLG · PQ) 영상은 브라우저가 캔버스에 그릴 때 알 수 없는 곡선으로 SDR 로 바꾼다 — 공 가장자리 밝기와 덮은
@@ -769,6 +770,21 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     if (!first) throw firstError instanceof Error ? firstError : new Error('영상을 재지 못했어요.');
 
     const { result, window } = first;
+    // Keep the established measurement and its calibration independent of this comparison.
+    let fieldSpeed = null;
+    if (options.fieldTrial === true && approach === 'receding' && result.measure.ok &&
+        dec && first.planned && sourceW === 1080 && sourceH === 1920 &&
+        fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
+        options.netHits && options.netHits.length >= 3) {
+      try {
+        const { earlySpeed } = await import('./field-speed.ts');
+        const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
+        const seed = options.seedT ?? plan?.ball?.t ?? result.track[0]?.t;
+        if (seed != null) fieldSpeed = await earlySpeed(dec, first.planned, options.netHits, focal * 2 / 3, seed);
+      } catch {
+        // Optional crops or the trial chunk may be unavailable on an older WebView.
+      }
+    }
     /* 엔진 2.9 — 끝 장면 정밀 공 크기로 받는 면 깊이(limbDistM). 디코더 길이고 거리 엔진이 잰 공만. 값은 아직 안 바꾸고 싣기만(세션 거리가 쓴다) */
     const dist = (result as { distance?: DistanceReport }).distance;
     if (options.limbDistance && distanceM && dec && first.planned && result.measure.ok && dist?.fit) {
@@ -795,6 +811,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     }
     return {
       ...result,
+      ...(options.fieldTrial ? { fieldSpeed } : {}),
       video: {
         window,
         tried,
