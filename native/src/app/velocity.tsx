@@ -143,11 +143,11 @@ export default function VelocityScreen() {
   const [mode, setMode] = useState<CameraMode>('speed');
   const fieldTrial = start?.isAdmin === true && mode === 'speed';
   const [setupStage, setSetupStage] = useState<'level' | 'frame' | 'plate'>('level');
-  const [fallback, setFallback] = useState(false);
   const openCamera = !!start && step !== 'loading';
-  const highRes = fieldTrial && !fallback && step !== 'mode' && openCamera;
-  const [behind, setBehind] = useState(0.61);
+  const [behind, setBehind] = useState<number>(PHONE_BEHIND_RUBBER_M);
   const [magnify, setMagnify] = useState(false);
+  const fieldModeRef = useRef(false);
+  useEffect(() => { fieldModeRef.current = fieldTrial; }, [fieldTrial]);
   const drag = useRef({ x: 0, y: 0, zone: DEFAULT_SETUP.zone });
   const modeMeta = modeInfo(mode);
   const [sessionType, setSessionType] = useState<string>(DEFAULT_SETUP.sessionType);
@@ -389,7 +389,7 @@ export default function VelocityScreen() {
     const myGen = ++cameraGen;
     const capture = new AppCapture(
       () => engine.current,
-      () => ({ ...SETTINGS, fieldTrial: highRes, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
+      () => ({ ...SETTINGS, fieldTrial: fieldModeRef.current, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
       {
         onResult: (result, meta) => {
           const a = absRef.current;
@@ -399,13 +399,13 @@ export default function VelocityScreen() {
           if (out.list) {
             setList(out.list);
             setOutcome({ kind: 'result' });
-          } else if (out.notice || (highRes && result.fieldSpeed)) {
+          } else if (out.notice || (fieldModeRef.current && result.fieldSpeed)) {
             /*
              * 엔진이 공 길을 못 따라가 거부(why 없음) → 공 확인 실패. 길은 잡았는데 믿을 수 없는 값(믿음 낮음 · 앞 공과 거리 다름) → 계산 실패.
              * 둘 다 숫자는 남기지 않는다(decide 가 목록에 안 넣는다).
              */
             const why = out.verdict.kept ? undefined : out.verdict.why;
-            setOutcome({ kind: why ? 'failed' : 'missed', text: out.notice ?? '기존 기록 없음', miss: out.miss, trialKmh: highRes ? result.fieldSpeed?.kmh : undefined });
+            setOutcome({ kind: why ? 'failed' : 'missed', text: out.notice ?? '기존 기록 없음', miss: out.miss, trialKmh: fieldModeRef.current ? result.fieldSpeed?.kmh : undefined });
             setUnrecorded((n) => n + 1);
             if (out.miss) countMiss(out.miss);
             else say('측정 불가');
@@ -497,25 +497,14 @@ export default function VelocityScreen() {
         });
       }),
     ];
-    // Request the wide 1x lens only in the admin speed flow.
-    DualCamera.start({ fps: 60, ...(highRes ? { short: 2160, zoom: 1 } : { zoom: 2 }), armed: false, wide: false, focus: { x: 0.5, y: 0.5 }, focusFar: true })
+    // Use the native detector’s calibrated portrait crop.
+    DualCamera.start({ fps: 60, zoom: 2, armed: false, wide: false, focus: { x: 0.5, y: 0.5 }, focusFar: true })
       .then((i) => {
         if (!alive) return;
-        if (highRes && (i.mainWidth !== 2160 || i.mainHeight !== 3840 || i.mainFps < 55)) {
-          throw new Error('4K 60fps');
-        }
         setInfo(i);
       })
       .catch((e: unknown) => {
         if (!alive) return;
-        if (highRes) {
-          if ((e as { code?: string }).code !== 'denied') {
-            setFallback(true);
-            setError(null);
-            Alert.alert('4K 60fps를 켜지 못했어요', '이번에는 1080p 60fps 2배로 촬영해요.');
-            return;
-          }
-        }
         setDenied((e as { code?: string }).code === 'denied');
         setError(e instanceof Error ? e.message : String(e));
       });
@@ -535,7 +524,7 @@ export default function VelocityScreen() {
     };
     // Wait for the role before requesting a format. Mode changes can restart the camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highRes, openCamera]);
+  }, [openCamera]);
 
   /*
    * 카메라 화면에서는 폰이 잠기지 않게 — 삼각대에 두고 안 만지면 30초 뒤 자동 잠금이 카메라를 멈췄다(10-21 밖: 녹화가 26초에서 끊기고
@@ -600,7 +589,6 @@ export default function VelocityScreen() {
     void loadJson(setupKeyOf(next)).then((raw) => applySetup(parseSetup(raw)));
   };
   const openMode = (next: CameraMode, today: string) => {
-    if (next === 'speed' && start?.isAdmin && !fallback) setInfo(null);
     setMode(next);
     void saveLastMode(next);
     void loadJson(TIPS_SKIP_KEY).then((d) => {
@@ -691,7 +679,6 @@ export default function VelocityScreen() {
       return;
     }
     if (step === 'prep' && !entryMode) {
-      if (highRes) setInfo(null);
       return setStep('mode');
     }
     close();
@@ -793,7 +780,7 @@ export default function VelocityScreen() {
   const zoneView = view.width ? frameRectToView(zone, frame, view) : null;
   const calibrating = fieldTrial && step === 'prep' && distOk && !error && !blocked;
   const aligning = calibrating && setupStage === 'plate';
-  const scale = aligning && magnify ? (highRes ? 10 : 6) : 1;
+  const scale = aligning && magnify ? 6 : 1;
   const [anchor, setAnchor] = useState({ x: 0.5, y: 0.5 });
   const dx = scale === 1 ? 0 : (0.5 - anchor.x) * view.width * scale;
   const dy = scale === 1 ? 0 : (0.5 - anchor.y) * view.height * scale;
@@ -802,7 +789,7 @@ export default function VelocityScreen() {
     setMagnify(true);
   };
   const resetZone = () => {
-    const w = highRes ? 0.03 : 0.06;
+    const w = 0.06;
     const next = fitZone(centerZone({ x: 0, y: 0, w, h: w }), cameraPos, frame);
     setZone(next);
     const rect = view.width ? frameRectToView(next, frame, view) : null;
@@ -843,8 +830,8 @@ export default function VelocityScreen() {
   };
   const tips = tipsFor(mode).map(tip => {
     if (!fieldTrial) return tip;
-    if (tip.key === 'howto-speed') return { ...tip, short: '투수판 뒤 약 61cm, 높이 1.52m 이상에 폰을 세워요. 홈을 가운데 두고 릴리스를 흰 네모에 맞춰요.', long: '투수판에서 공을 받는 곳까지 거리를 입력해요. 폰과 투수판 사이 간격을 확인하고 수평, 릴리스, 홈 순서로 맞춰요.' };
-    if (tip.key === 'fps') return { ...tip, title: highRes ? '4K · 60fps · 1배' : '1080p · 60fps · 2배', short: '촬영 화면의 해상도와 프레임 수를 확인해요.', long: '삼각대를 고정하고 화면 기록은 꺼 주세요.' };
+    if (tip.key === 'howto-speed') return { ...tip, short: '투수판 뒤 약 2m, 높이 1.52m 이상에 폰을 세워요. 홈을 가운데 두고 릴리스를 흰 네모에 맞춰요.', long: '투수판에서 공을 받는 곳까지 거리를 입력해요. 폰과 투수판 사이 간격을 확인하고 수평, 릴리스, 홈 순서로 맞춰요.' };
+    if (tip.key === 'fps') return { ...tip, title: '1080p · 60fps · 2배', short: '촬영 화면의 해상도와 프레임 수를 확인해요.', long: '삼각대를 고정하고 화면 기록은 꺼 주세요.' };
     return tip;
   });
   const verb = mode === 'abs' ? '판정' : '측정';
@@ -989,7 +976,7 @@ export default function VelocityScreen() {
       </>;
     } else if (prepView === 'first') {
       panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 놓을 자리를 확인해요" body={fieldTrial ? '투수판 뒤 약 61cm, 높이 1.52m 이상에 삼각대를 세우고 홈을 향하게 해요.' : `투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m에 폰을 두고 던지는 방향을 정면으로 보게 해요.`}>
+        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 놓을 자리를 확인해요" body={fieldTrial ? '투수판 뒤 약 2m, 높이 1.52m 이상에 삼각대를 세우고 홈을 향하게 해요.' : `투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m에 폰을 두고 던지는 방향을 정면으로 보게 해요.`}>
           {compact ? null : <MetaRows rows={[['폰 고정', '삼각대'], ['배경', '공이 잘 보이는 곳']]} />}
         </FlowPanel>
       );
@@ -1486,7 +1473,7 @@ export default function VelocityScreen() {
         }}
       />
       <FlowSheet visible={help === 'howto'} title="촬영 방법" onClose={() => setHelp(null)} bottom={inset.bottom}>
-        <HelpRows rows={fieldTrial ? [['폰 놓기', '투수판 뒤 약 61cm, 높이 1.52m 이상에 고정해요.'], ...HOWTO_ROWS.slice(1)] : HOWTO_ROWS} />
+        <HelpRows rows={fieldTrial ? [['폰 놓기', '투수판 뒤 약 2m, 높이 1.52m 이상에 고정해요.'], ...HOWTO_ROWS.slice(1)] : HOWTO_ROWS} />
         <View style={{ marginTop: 18, flexDirection: 'row' }}>
           <FlowButton
             kind="secondary"
