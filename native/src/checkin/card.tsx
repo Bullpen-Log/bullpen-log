@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Stack, router, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
@@ -13,12 +13,13 @@ import type { CheckinFlowContext, CheckinPrefill } from '@/components/checkin-fl
 import { rpc } from '~/lib/rpc';
 import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
-import { EntryBackdrop, EntryBoxHead, EntryCardHead, EntryDatePill, EntryPrev, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
+import { EntryBackdrop, EntryCardHead, EntryDatePill, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { openWebAfter } from '~/shell/web-nav';
 import { todayKey } from '~/videos/text';
 import { ConditionPicture, SleepPicture } from './pictures';
+import { checkinSaved } from './home-sync';
 
 /**
  * 체크인 — 화면 가운데 뜨는 카드(2026-12-04 김민 확정 시안 2판). 웹 흐름(components/checkin-flow/flow.tsx)과 같은 답 · 같은 저장
@@ -78,6 +79,7 @@ export function CheckinCard() {
   const idx = Math.max(0, steps.indexOf(step));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
   const [saved, setSaved] = useState<false | 'new' | 'edit'>(false);
 
   const missingOf = (s: Step): string | null =>
@@ -118,7 +120,8 @@ export function CheckinCard() {
         armLevel: painOn && painJoints.length > 0 ? a.armLevel : null,
         note: a.note,
       });
-      if (!r || r.error) throw new Error(r?.error ?? '저장하지 못했어요. 다시 해 주세요.');
+      if (!r || r.error || r.savedDate !== today || a.condition == null) throw new Error(r?.error ?? '저장하지 못했어요. 다시 해 주세요.');
+      checkinSaved(r.savedDate, a.condition, !existing);
       setSaved(existing ? 'edit' : 'new');
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       /* 웹 틀(체크인 관문 · 종)이 오늘 체크인을 알게 */
@@ -162,21 +165,21 @@ export function CheckinCard() {
     else router.back();
   };
   /* 닫기 — 안 저장하고 닫으면 웹처럼 '오늘 건너뛰기'(관문이 오늘은 다시 묻지 않게). 고친 게 있으면 한 번 묻는다 */
+  const quit = () => {
+    setConfirmExit(false);
+    if (!existing) openWebAfter(`#checkin-skip=${today}`);
+    leave();
+  };
+  const resume = () => setConfirmExit(false);
   const close = () => {
     if (busy) return;
     if (saved) return leave();
-    const quit = () => {
-      if (!existing) openWebAfter(`#checkin-skip=${today}`);
-      leave();
-    };
     if (!dirty) return quit();
-    Alert.alert('적은 내용을 버릴까요?', undefined, [
-      { text: '계속 적기', style: 'cancel' },
-      { text: '버리기', style: 'destructive', onPress: quit },
-    ]);
+    Keyboard.dismiss();
+    setConfirmExit(true);
   };
 
-  const { ready, pinned, narrow, top, maxH, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
+  const { ready, pinned, narrow, restTop, keyboardOverlap, onRootLayout, onCardLayout } = useEntryCardFrame(inset);
   const skin = useEntrySheetSkin();
   const dateText = entryDateText(today);
   /* 채운 단계는 ✓ — 메모는 선택이라 저장 전엔 안 친다 */
@@ -191,77 +194,110 @@ export function CheckinCard() {
           entering={FadeIn.duration(180)}
           accessibilityViewIsModal
           onLayout={onCardLayout}
-          style={[entryCard.sheet, skin, { top, maxHeight: maxH }]}
+          style={[entryCard.sheet, skin, { top: restTop, bottom: restTop, paddingBottom: 14 + keyboardOverlap }]}
         >
-          {saved ? (
-            <Done c={c} a={{ ...a, spots: painOn ? a.spots : {} }} today={today} days={ctx?.streakDays ?? []} edit={saved === 'edit'} armPain={painOn && painJoints.length > 0} onClose={() => leave()} onArmcare={() => leave('/training-armcare' as Href)} />
-          ) : (
-            <>
-              <EntryCardHead c={c} title="체크인" onClose={close} disabled={busy} />
-              {!pinned ? <EntryDatePill c={c} text={dateText} label={`${dateText} 체크인`} /> : null}
-              {!pinned && ctx ? <EntryTabs c={c} tabs={tabs} current={idx} narrow={narrow} onGo={goTab} /> : null}
-              <ScrollView keyboardShouldPersistTaps="handled" alwaysBounceVertical={false} style={entryCard.scroll}>
-                <View pointerEvents={busy ? 'none' : 'auto'} style={[entryCard.box, { backgroundColor: c.card }]}>
-                  {!ctx ? (
-                    <View style={st.loading}>
-                      {loadError ? (
-                        <>
-                          <Text style={[TYPE.body, { color: c.ink }]}>{loadError}</Text>
-                          <ActionButton label="다시 시도" onPress={() => (setLoadError(null), void load())} />
-                        </>
-                      ) : (
-                        <ActivityIndicator color={c.muted} />
-                      )}
-                    </View>
+          <EntryCardHead c={c} title="체크인" onClose={close} disabled={busy} />
+          {!pinned ? <EntryDatePill c={c} text={dateText} label={`${dateText} 체크인`} /> : null}
+          {!pinned && ctx && !saved ? <EntryTabs c={c} tabs={tabs} current={idx} narrow={narrow} onGo={goTab} /> : null}
+          <View style={[st.panel, { backgroundColor: c.card }]}>
+            <ScrollView
+              key={saved ? 'done' : step}
+              keyboardShouldPersistTaps="handled"
+              style={st.scroll}
+              alwaysBounceVertical={false}
+              contentContainerStyle={st.panelContent}
+            >
+              {saved ? (
+                <Done c={c} a={{ ...a, spots: painOn ? a.spots : {} }} today={today} days={ctx?.streakDays ?? []} edit={saved === 'edit'} armPain={painOn && painJoints.length > 0} />
+              ) : !ctx ? (
+                <View style={st.loading}>
+                  {loadError ? (
+                    <>
+                      <Text style={[TYPE.body, { color: c.ink }]}>{loadError}</Text>
+                      <ActionButton label="다시 시도" onPress={() => (setLoadError(null), void load())} />
+                    </>
                   ) : (
-                    <Animated.View key={step} entering={(view.dir > 0 ? FadeInRight : FadeInLeft).duration(200).withInitialValues({ opacity: 0, transform: [{ translateX: 12 * view.dir }] })} style={{ gap: 14 }}>
-                      {step === 'condition' ? (
-                        <ConditionStep
-                          c={c}
-                          value={a.condition}
-                          onChange={(condition) => (setProblem(null), setPainSkipped(false), patch({ condition }))}
-                          painOn={forced || a.painOn}
-                          forced={forced}
-                          onPain={(on) => (setPainSkipped(false), patch({ painOn: on }))}
-                          yesterday={yesterday?.condition ?? null}
-                          usual={ctx.usualCondition}
-                        />
-                      ) : step === 'pain' ? (
-                        <PainStep
-                          c={c}
-                          spots={a.spots}
-                          onSpots={(spots) => (setProblem(null), patch({ spots }))}
-                          side={ctx.throwingSide}
-                          armLevel={painJoints.length > 0 ? a.armLevel : null}
-                          askArm={painJoints.length > 0}
-                          onArm={(armLevel) => (setProblem(null), patch({ armLevel }))}
-                          onNone={skipPain}
-                        />
-                      ) : step === 'sleep' ? (
-                        <SleepStep c={c} value={a.sleepQuality} onChange={(sleepQuality) => (setProblem(null), patch({ sleepQuality }))} yesterday={yesterday?.sleepQuality ?? null} />
-                      ) : (
-                        <MemoStep c={c} a={{ ...a, spots: painOn ? a.spots : {} }} onNote={(note) => patch({ note })} />
-                      )}
-                    </Animated.View>
+                    <ActivityIndicator color={c.muted} />
                   )}
                 </View>
-              </ScrollView>
-              {/* 막힌 까닭 — 박스가 길어 굴려야 보이는 자리면 놓치니 단추 바로 위에 */}
-              {problem ? (
-                <Text accessibilityRole="alert" style={[TYPE.body, { color: c.danger, textAlign: 'center', marginTop: 10 }]}>
-                  {problem}
-                </Text>
-              ) : null}
-              {ctx ? (
-                <View style={entryCard.foot}>
-                  {idx > 0 ? <EntryPrev c={c} onPress={back} disabled={busy} /> : null}
-                  <ActionButton label={step === 'memo' ? '저장' : '다음'} icon={step === 'memo' ? undefined : 'arrow-right'} onPress={next} disabled={busy} busy={busy} style={{ flex: 1 }} />
-                </View>
-              ) : null}
-            </>
-          )}
+              ) : (
+                <Animated.View key={step} entering={(view.dir > 0 ? FadeInRight : FadeInLeft).duration(200).withInitialValues({ opacity: 0, transform: [{ translateX: 12 * view.dir }] })} pointerEvents={busy ? 'none' : 'auto'} style={st.section}>
+                  {step === 'condition' ? (
+                    <ConditionStep
+                      c={c}
+                      value={a.condition}
+                      onChange={(condition) => (setProblem(null), setPainSkipped(false), patch({ condition }))}
+                      painOn={forced || a.painOn}
+                      forced={forced}
+                      onPain={(on) => (setPainSkipped(false), patch({ painOn: on }))}
+                      yesterday={yesterday?.condition ?? null}
+                      usual={ctx.usualCondition}
+                    />
+                  ) : step === 'pain' ? (
+                    <PainStep
+                      c={c}
+                      spots={a.spots}
+                      onSpots={(spots) => (setProblem(null), patch({ spots }))}
+                      side={ctx.throwingSide}
+                      armLevel={painJoints.length > 0 ? a.armLevel : null}
+                      askArm={painJoints.length > 0}
+                      onArm={(armLevel) => (setProblem(null), patch({ armLevel }))}
+                      onNone={skipPain}
+                    />
+                  ) : step === 'sleep' ? (
+                    <SleepStep c={c} value={a.sleepQuality} onChange={(sleepQuality) => (setProblem(null), patch({ sleepQuality }))} yesterday={yesterday?.sleepQuality ?? null} />
+                  ) : (
+                    <MemoStep c={c} a={{ ...a, spots: painOn ? a.spots : {} }} onNote={(note) => patch({ note })} />
+                  )}
+                </Animated.View>
+              )}
+            </ScrollView>
+          </View>
+          {problem && !saved ? (
+            <Text accessibilityRole="alert" style={[TYPE.body, st.problem, { color: c.danger }]}>
+              {problem}
+            </Text>
+          ) : null}
+          {ctx ? (
+            <View style={[entryCard.foot, st.footer]}>
+              {saved ? (
+                <>
+                  {painOn && painJoints.length > 0 ? (
+                    <ActionButton label="암케어 보기" tone="secondary" onPress={() => leave('/training-armcare' as Href)} style={st.secondary} />
+                  ) : null}
+                  <ActionButton label="닫기" onPress={() => leave()} style={st.primary} />
+                </>
+              ) : (
+                <>
+                  {idx > 0 ? <ActionButton label="이전" icon="chevron-left" tone="secondary" onPress={back} disabled={busy} style={st.secondary} /> : null}
+                  <ActionButton label={step === 'memo' ? '저장' : '다음'} icon={step === 'memo' ? undefined : 'arrow-right'} onPress={next} disabled={busy} busy={busy} style={st.primary} />
+                </>
+              )}
+            </View>
+          ) : null}
         </Animated.View>
       ) : null}
+      <Modal visible={confirmExit} transparent animationType="fade" onRequestClose={resume}>
+        <View style={st.confirmLayer} accessibilityViewIsModal onAccessibilityEscape={resume}>
+          <Pressable accessible={false} onPress={resume} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2,5,12,0.56)' }]} />
+          <View style={[st.confirm, skin]}>
+            <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 19, color: c.ink, textAlign: 'center' }]}>저장하지 않고 나갈까요?</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <ActionButton label="나가기" tone="secondary" onPress={quit} style={{ flex: 1, paddingHorizontal: 6 }} />
+              <ActionButton label="계속 작성" onPress={resume} style={{ flex: 1, paddingHorizontal: 6 }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+function SectionHead({ c, title, right }: { c: Palette; title: string; right?: ReactNode }) {
+  return (
+    <View style={st.sectionHead}>
+      <Text accessibilityRole="header" style={[TYPE.heading, st.sectionTitle, { color: c.ink }]}>{title}</Text>
+      {right}
     </View>
   );
 }
@@ -337,7 +373,7 @@ function ScoreSlider({
       </View>
       <View style={st.ticks} pointerEvents="none">
         {labels.map((l, i) => (
-          <Text key={l} numberOfLines={1} style={[TYPE.sub, { flex: 1, textAlign: 'center', fontSize: 12, color: i === labelIndex ? c.link : c.muted, fontWeight: i === labelIndex ? '700' : '400' }]}>
+          <Text key={l} lineBreakStrategyIOS="hangul-word" style={[TYPE.sub, { flex: 1, textAlign: 'center', fontSize: 12, color: i === labelIndex ? c.link : c.muted, fontWeight: i === labelIndex ? '700' : '400' }]}>
             {l}
           </Text>
         ))}
@@ -370,13 +406,15 @@ function ConditionStep({
   const ref = [yesterday != null ? `어제 ${yesterday}` : null, usual != null ? `평소 ${usual}` : null].filter(Boolean).join(' · ');
   return (
     <>
-      <EntryBoxHead c={c} title="오늘 컨디션" right={ref ? <Pill c={c} text={ref} /> : null} />
+      <SectionHead c={c} title="오늘 컨디션" right={ref ? <Pill c={c} text={ref} /> : null} />
       <View style={st.fig}>
-        <ConditionPicture score={value} color={tone} style={{ width: 92, height: 128 }} />
+        <View style={[st.picture, { backgroundColor: c.page }]}>
+          <ConditionPicture score={value} color={tone} style={st.conditionPicture} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={[st.big, { color: tone }]}>
-            {value ?? '?'}
-            <Text style={[TYPE.unit, { color: c.muted, fontSize: 20 }]}> /10</Text>
+            {value ?? '—'}
+            <Text style={[TYPE.unit, { color: c.muted, fontSize: 17 }]}> /10</Text>
           </Text>
           {stage ? <Text style={[TYPE.button, { color: tone, marginTop: 4 }]}>{stage.label}</Text> : null}
         </View>
@@ -457,12 +495,15 @@ function PainStep({
   };
   const countOf = (g: SpotGroupKey) => Object.keys(spots).filter((id) => spotOf(id)?.def.group === g);
   const mx = (x: number) => (side === 'L' ? 100 - x : x);
-  const left = Math.min(0, Math.max(PIC_W - PIC_ZOOM, PIC_W / 2 - (mx(focus.x) / 100) * PIC_ZOOM));
+  const { width, fontScale } = useWindowDimensions();
+  // 작은 화면에서도 부위 이름과 두 선택지가 들어가도록 그림을 초점 기준으로 잘라낸다.
+  const picWidth = Math.min(PIC_W, Math.max(80, width - 220 - 48 * fontScale));
+  const left = Math.min(0, Math.max(picWidth - PIC_ZOOM, picWidth / 2 - (mx(focus.x) / 100) * PIC_ZOOM));
   const topOff = Math.min(0, Math.max(PIC_H - PIC_ZOOM, PIC_H / 2 - (focus.y / 100) * PIC_ZOOM));
   const glows = defs.filter((d) => d.picture === focus.picture && (spots[spotId(side, d.key)] || d.key === focus.key));
   return (
     <>
-      <EntryBoxHead
+      <SectionHead
         c={c}
         title="어디가 불편해요?"
         right={
@@ -504,7 +545,7 @@ function PainStep({
         })}
       </View>
       <View style={st.spotWrap}>
-        <View accessible={false} style={st.pic}>
+        <View accessible={false} style={[st.pic, { width: picWidth }]}>
           <View style={{ position: 'absolute', left, top: topOff, width: PIC_ZOOM, height: PIC_ZOOM }}>
             <Image source={ART[focus.picture]} style={{ width: PIC_ZOOM, height: PIC_ZOOM, transform: side === 'L' ? [{ scaleX: -1 }] : undefined }} resizeMode="cover" />
             <Svg style={StyleSheet.absoluteFill} viewBox="0 0 100 100">
@@ -530,7 +571,7 @@ function PainStep({
             return (
               <View key={d.key} style={[st.spot, lv && { backgroundColor: withAlpha(LEVEL_TONE[lv].glow, 0.12) }, d.key === focus.key && !lv && { backgroundColor: withAlpha(c.ink, 0.05) }]}>
                 <Press accessibilityRole="button" accessibilityLabel={`${side === 'R' ? '오른쪽' : '왼쪽'} ${d.label}${lv ? `, ${lv}` : ''}`} onPress={() => setFocusKey(d.key)} style={st.spotName}>
-                  <Text numberOfLines={1} style={[TYPE.body, { fontSize: 15, color: lv ? c.ink : c.muted, fontWeight: lv ? '600' : '400' }]}>
+                  <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, { fontSize: 15, color: lv ? c.ink : c.muted, fontWeight: lv ? '600' : '400' }]}>
                     {d.chip}
                   </Text>
                 </Press>
@@ -586,10 +627,12 @@ function SleepStep({ c, value, onChange, yesterday }: { c: Palette; value: numbe
   const word = value == null ? null : SLEEP_QUALITY_LEVELS[value - 1];
   return (
     <>
-      <EntryBoxHead c={c} title="어젯밤 잠" right={yesterday != null ? <Pill c={c} text={`어제 ${SLEEP_QUALITY_LEVELS[yesterday - 1]}`} /> : null} />
+      <SectionHead c={c} title="어젯밤 잠" right={yesterday != null ? <Pill c={c} text={`어제 ${SLEEP_QUALITY_LEVELS[yesterday - 1]}`} /> : null} />
       <View style={st.fig}>
-        <SleepPicture quality={value ?? 3} color={c.sky} style={[st.sleepPic, { backgroundColor: c.page }]} />
-        <Text style={[st.big2, { color: value == null ? c.muted : c.link }]}>{word ?? '?'}</Text>
+        <View style={[st.picture, { backgroundColor: c.page }]}>
+          <SleepPicture quality={value ?? 3} color={c.sky} style={st.sleepPicture} />
+        </View>
+        <Text style={[st.big2, { color: value == null ? c.muted : c.link }]}>{word ?? '—'}</Text>
       </View>
       <ScoreSlider
         c={c}
@@ -622,7 +665,7 @@ function summaryChips(a: Answers): { text: string; warn: boolean }[] {
 function MemoStep({ c, a, onNote }: { c: Palette; a: Answers; onNote: (s: string) => void }) {
   return (
     <>
-      <EntryBoxHead c={c} title="메모" right={<Text style={[TYPE.sub, { color: c.muted }]}>선택</Text>} />
+      <SectionHead c={c} title="메모" right={<Text style={[TYPE.sub, { color: c.muted }]}>선택</Text>} />
       <View style={st.chips}>
         {summaryChips(a).map((s) => (
           <View key={s.text} style={[st.chip, { backgroundColor: s.warn ? c.dangerBg : c.skyTint }]}>
@@ -659,8 +702,6 @@ function Done({
   days,
   edit,
   armPain,
-  onClose,
-  onArmcare,
 }: {
   c: Palette;
   a: Answers;
@@ -668,25 +709,20 @@ function Done({
   days: string[];
   edit: boolean;
   armPain: boolean;
-  onClose: () => void;
-  onArmcare: () => void;
 }) {
   const have = new Set([...days, today]);
   const week = Array.from({ length: 7 }, (_, i) => shiftDateKey(today, i - 6));
   let streak = 0;
   for (let d = today; have.has(d); d = shiftDateKey(d, -1)) streak++;
   return (
-    <View style={{ paddingTop: 16 }}>
-      <View style={{ alignItems: 'center' }}>
-        <View style={[st.ok, { backgroundColor: c.action }]}>
-          <Icon name="check" size={30} color={c.onAction} />
+    <View style={st.section}>
+      <SectionHead c={c} title={edit ? '고쳤어요' : '체크인했어요'} right={
+        <View style={[st.ok, { backgroundColor: c.skyTint }]}>
+          <Icon name="check" size={20} color={c.link} />
         </View>
-        <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 24, color: c.ink, marginTop: 14 }]}>
-          {edit ? '고쳤어요' : '체크인했어요'}
-        </Text>
-        <Text style={[TYPE.body, { color: c.muted, marginTop: 6, textAlign: 'center' }]}>{summaryChips(a).map((s) => s.text.replace(' · ', ' ')).join(' · ')}</Text>
-      </View>
-      <View accessible accessibilityLabel={`${streak}일째 체크인`} style={[st.week, { backgroundColor: c.card }]}>
+      } />
+      <Text style={[TYPE.body, { color: c.muted }]}>{summaryChips(a).map((s) => s.text.replace(' · ', ' ')).join(' · ')}</Text>
+      <View accessible accessibilityLabel={`${streak}일째 체크인`} style={[st.week, { backgroundColor: c.page }]}>
         {week.map((d) => {
           const on = have.has(d);
           const isToday = d === today;
@@ -705,26 +741,32 @@ function Done({
           <Text style={[TYPE.sub, { color: c.ink }]}>가만히 있어도 아픈 날이에요. 암케어만 하고, 며칠 이어지면 진료를 받아요.</Text>
         </View>
       ) : null}
-      <View style={entryCard.foot}>
-        {armPain ? (
-          <Press accessibilityRole="button" onPress={onArmcare} style={[st.second, { backgroundColor: c.chip }]}>
-            <Text style={[TYPE.buttonCompact, { color: c.link }]}>암케어 보기</Text>
-          </Press>
-        ) : null}
-        <ActionButton label="닫기" onPress={onClose} style={{ flex: 1 }} />
-      </View>
     </View>
   );
 }
 
 const KNOB = 26;
 const st = StyleSheet.create({
+  confirmLayer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  confirm: { width: '100%', maxWidth: 340, borderRadius: 26, padding: 16, paddingTop: 26, gap: 24 },
   loading: { minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 12 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  panel: { flex: 1, minHeight: 0, borderRadius: 24, overflow: 'hidden' },
+  scroll: { flex: 1 },
+  panelContent: { padding: 16 },
+  section: { gap: 16 },
+  sectionHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', columnGap: 8, minHeight: 44 },
+  sectionTitle: { flexShrink: 1, paddingVertical: 4, fontSize: 22 },
+  footer: { alignItems: 'stretch' },
+  primary: { flex: 1 },
+  secondary: { maxWidth: '45%', paddingHorizontal: 12 },
+  problem: { textAlign: 'center', marginTop: 8 },
   fig: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  big: { fontSize: 64, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
-  big2: { flex: 1, fontSize: 34, fontWeight: '800', letterSpacing: -0.8 },
-  sleepPic: { width: 168, height: 80, borderRadius: 16, overflow: 'hidden' },
+  big: { fontSize: 48, fontWeight: '700', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  big2: { flex: 1, fontSize: 26, fontWeight: '800', letterSpacing: -0.8 },
+  picture: { width: 108, height: 104, alignItems: 'center', justifyContent: 'center', borderRadius: 16, overflow: 'hidden' },
+  conditionPicture: { width: 68, height: 96 },
+  sleepPicture: { width: 96, height: 76 },
   slider: { height: 44, justifyContent: 'center' },
   track: { height: 6, borderRadius: 3, marginHorizontal: KNOB / 2, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
@@ -738,7 +780,7 @@ const st = StyleSheet.create({
   group: { flex: 1, minHeight: 44, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   badge: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   spotWrap: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  pic: { width: PIC_W, height: PIC_H, borderRadius: 16, overflow: 'hidden', backgroundColor: '#eef0f4' },
+  pic: { height: PIC_H, borderRadius: 16, overflow: 'hidden', backgroundColor: '#eef0f4' },
   spot: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, borderRadius: 10, paddingRight: 4 },
   spotName: { flex: 1, minHeight: 44, justifyContent: 'center', paddingLeft: 10 },
   lv: { minWidth: 48, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
@@ -747,11 +789,10 @@ const st = StyleSheet.create({
   armBtn: { flex: 1, minHeight: 52, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6 },
-  memo: { minHeight: 104, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 28, fontSize: 17, textAlignVertical: 'top' },
-  count: { position: 'absolute', right: 12, bottom: 8, fontSize: 12, fontVariant: ['tabular-nums'] },
-  ok: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
-  week: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, padding: 8, borderRadius: 18 },
-  day: { width: 42, alignItems: 'center', gap: 2, paddingVertical: 4, borderRadius: 12 },
-  rest: { marginTop: 14, gap: 4, borderRadius: 16, borderWidth: 1, padding: 14 },
-  second: { minHeight: 52, paddingHorizontal: 16, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  memo: { minHeight: 120, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 12, fontSize: 17, textAlignVertical: 'top' },
+  count: { alignSelf: 'flex-end', marginTop: 6, fontSize: 12, fontVariant: ['tabular-nums'] },
+  ok: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  week: { flexDirection: 'row', gap: 3, padding: 8, borderRadius: 18 },
+  day: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4, borderRadius: 12 },
+  rest: { gap: 4, borderRadius: 16, borderWidth: 1, padding: 14 },
 });

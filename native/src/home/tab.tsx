@@ -24,6 +24,7 @@ import type { TrainingToday } from '@/lib/report/training-today-data';
 import { useCompareStore } from '~/compare/store';
 import { monthOf, reloadFeatured, reloadVelocityDays, useMonth } from '~/pitch/store';
 import { loadHome, type AppHome } from './api';
+import { applyCheckin, onCheckinSaved } from '~/checkin/home-sync';
 import { layoutMove, resetDayCache } from './day-card';
 import { reloadEvents, resetEventsCache } from './events';
 import { Press } from '~/shell/press';
@@ -166,11 +167,16 @@ export function HomeTab({
     setError(e instanceof Error ? e.message : '불러오지 못했어요.');
   }, []);
 
+  // 저장 전에 시작한 읽기가 늦게 와도 방금 저장한 점수를 덮지 않는다.
+  const latestRead = useRef<symbol | null>(null);
   const refresh = useCallback(() => {
     const e = cacheEpoch();
+    const read = Symbol();
+    latestRead.current = read;
     return loadHome().then(
-      (h) => {
-        if (e !== cacheEpoch()) return;
+      (response) => {
+        if (e !== cacheEpoch() || read !== latestRead.current) return;
+        const h = applyCheckin(response, true);
         cached = h;
         void cacheSet('home', h);
         setHome(h);
@@ -178,36 +184,34 @@ export function HomeTab({
         accept(h);
       },
       (err: unknown) => {
-        if (e === cacheEpoch()) failed(err);
+        if (e === cacheEpoch() && read === latestRead.current) failed(err);
       }
     );
   }, [accept, failed]);
+  useEffect(() => onCheckinSaved(() => {
+    if (cached) {
+      cached = applyCheckin(cached);
+      void cacheSet('home', cached);
+    }
+    setHome((prev) => prev && applyCheckin(prev));
+    void refresh();
+  }), [refresh]);
   useEffect(() => {
     let alive = true;
+    const e = cacheEpoch();
     /* 앱을 막 켰으면 폰에 남긴 오늘 홈을 먼저(날이 바뀌었으면 안 씀) */
     if (!cached)
       void cacheGet('home').then((v) => {
         const h = v as AppHome | null;
-        if (alive && h?.today === today && !cached) setHome(h);
+        if (alive && e === cacheEpoch() && h?.today === today && !cached) setHome(applyCheckin(h));
       });
     void reloadEvents();
-    const e = cacheEpoch();
-    loadHome().then(
-      (h) => {
-        if (e !== cacheEpoch()) return;
-        cached = h;
-        void cacheSet('home', h);
-        if (!alive) return;
-        setHome(h);
-        setError(null);
-        accept(h);
-      },
-      (err: unknown) => alive && e === cacheEpoch() && failed(err)
-    );
+    void refresh();
     return () => {
       alive = false;
+      latestRead.current = null;
     };
-  }, [today, accept, failed]);
+  }, [today, refresh]);
 
   /* 위에 쌓인 앱 화면(체크인 · 투구 기록 · 운동)에서 돌아오면 · 탭을 옮겼다 오면 다시 받는다 — 방금 남긴 것이 바로 */
   useOnTabActive(() => void Promise.all([refresh(), reload(), reloadEvents(), reloadVelocityDays(), reloadFeatured()]));
@@ -417,6 +421,7 @@ export function HomeTab({
             {home ? (
               <View>
                 <DailyOverview
+                  visible={focused && tabActive}
                   home={home}
                   today={today}
                   selected={selected}
