@@ -58,8 +58,13 @@ export function BodyPartsCard({ today, period, choice, onChoice, compare, onComp
             : 'ready';
   /* 그림은 화면을 차지하지 않을 만큼 — 큰 글자에서는 목록이 먼저 */
   const figure = fontScale >= 1.35 ? 0 : 150;
+  /*
+   * 운동마다 부위(groups)가 와야 나눌 수 있다. 옛 서버는 이 칸을 보내지 않아 모든 세트가 '분류 안 됨'으로 보였다(시뮬레이터 점검 — 앱 화면이
+   * 서버보다 먼저 바뀐 때). 칸 자체가 없으면 나누지 않고 알린다. 빈 배열(분류 없는 사용자 운동)은 그대로 '분류 안 됨'
+   */
+  const partsKnown = !exercise.data?.exercises.length || exercise.data.exercises.some((e) => Array.isArray(e.groups));
   /* 비교 단추는 쓸 수 있을 때만 — 이번 기간을 못 받았거나 볼 수 없으면 숨긴다 */
-  const canCompare = !exercise.closed && !!exercise.data;
+  const canCompare = !exercise.closed && !!exercise.data && partsKnown;
 
   let content: React.ReactNode;
   if (exercise.closed) {
@@ -73,6 +78,13 @@ export function BodyPartsCard({ today, period, choice, onChoice, compare, onComp
     );
   } else if (loading) {
     content = <ActivityIndicator accessibilityLabel="운동 기록 불러오는 중" color={c.link} style={styles.state} />;
+  } else if (!partsKnown) {
+    content = (
+      <GlassPress c={c} accessibilityRole="button" accessibilityLabel="부위 정보 다시 불러오기" onPress={onExerciseRetry} radius={14} style={styles.state}>
+        <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>부위 정보를 불러오지 못했어요</Text>
+        <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>다시 시도</Text>
+      </GlassPress>
+    );
   } else if (prior === 'ready' && before && (now.total || before.total)) {
     /* 이번이 0 이어도 직전에 기록이 있으면 견준다 */
     content = (

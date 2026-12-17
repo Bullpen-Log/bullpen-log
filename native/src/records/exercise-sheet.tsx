@@ -309,7 +309,8 @@ function chartOf(metric: DetailMetric, s: ReturnType<typeof weekSeries>, unit: W
     rest: s.values.map(() => false),
     top: weightLike ? round1(top) : top,
     bottom,
-    format: (v) => (weightLike ? `${round1(toWeight(v, unit))}` : format(v)),
+    /* 눈금에도 단위를 붙인다 — '145' 만으로는 kg 인지 회인지 모른다(시뮬레이터 점검) */
+    format: (v) => (weightLike ? `${round1(toWeight(v, unit))}${unit}` : format(v)),
     total: null,
     totalWord: '',
     bounded: peak,
