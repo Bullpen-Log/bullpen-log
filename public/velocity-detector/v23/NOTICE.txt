@@ -1,0 +1,11 @@
+Sinker velocity, stage 23
+worker.js and research.zip contain the Sinker inference code and four sets of fixed weights.
+They do not include training videos or reference radar readings.
+
+Unmodified Pyodide 0.27.7 browser runtime, Mozilla Public License 2.0 (LICENSE.txt).
+Source: https://github.com/pyodide/pyodide/tree/0.27.7
+Builds: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/
+CPython 3.12 sources and license: https://www.python.org/downloads/source/
+NumPy 2.0.2 and OpenCV Python 4.10.0.84 are included as Pyodide wheels.
+See their .dist-info directories for license and third-party notices.
+Sources: https://github.com/numpy/numpy/tree/v2.0.2 and https://github.com/opencv/opencv/tree/4.10.0

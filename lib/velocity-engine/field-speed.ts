@@ -17,9 +17,10 @@ export type FieldSpeed = {
   kmh: number;
   frames: number;
   spanMs: number;
-  spread: number;
-  version: '3.0.0-field.1';
-};
+} & (
+  | { version: '3.0.0-field.1'; spread: number }
+  | { version: '3.0.0-research.23'; spread?: never }
+);
 const K = 0.006,
   BALL = 0.07315;
 const asc = (a: number, b: number) => a - b;

@@ -14,6 +14,7 @@ import { DualCamera, type Clip } from '../../modules/dual-camera';
 
 /** engine-client.tsx MeasureOpts 와 같다 */
 export type MeasureOpts = {
+  research23?: boolean;
   fieldTrial?: boolean;
   fps: number;
   fovDeg: number;
@@ -73,9 +74,10 @@ export type EngineTiming = { ms: number; readMs: number; totalMs: number };
  * 계산기가 'ready' 에 실어 보내는 제 판 · 기능(engine-client.tsx, 2026-10-25 설계안 작업 A · B) — 앱은 시도 기록의 versions 에 적고, 기능이 없으면(옛 사이트)
  * 그 길을 쓰지 않는다(조용히 옛 경로로 가지 않고 기록에 남긴다). engine 은 lib/velocity-engine/version.ts, caps.netHits 는 모델 후보(netHits)를 받나.
  */
-export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean } };
+export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean; research23?: boolean } };
 
 export type EngineHandle = {
+  retryResearch?: () => void;
   /** 클립을 재 결과를 돌려준다. onBall — 공 길을 찾은 순간(조용히 재던 클립을 화면에 띄울 때) */
   measure(clip: Clip, opts: MeasureOpts, onBall?: () => void): Promise<{ result: EngineResult } & EngineTiming>;
   /** 클립을 훑어 공 시각만 찾는다(재지 않음) — 영상을 못 열면 null */
@@ -141,7 +143,7 @@ type Waiter = {
 
 export const VelocityEngine = forwardRef<EngineHandle, {
   fieldTrial?: boolean;
-  onTrialReady?: (available: boolean) => void;
+  onTrialReady?: (state: 'loading' | 'ready' | 'failed') => void;
 }>(function VelocityEngine({ fieldTrial, onTrialReady }, ref) {
   const web = useRef<WebViewHandle>(null);
   /** 바꾸면 계산기 웹뷰를 새로 연다(웹 프로세스가 죽었을 때) */
@@ -156,6 +158,17 @@ export const VelocityEngine = forwardRef<EngineHandle, {
   const inEngine = useRef(new Set<number>());
   const post = useCallback((m: unknown) => web.current?.postMessage(JSON.stringify(m)), []);
   /** 거듭된 불러오기 실패 수(ready 를 받으면 0) · 다시 불러오기 예약 */
+  const canResearch = useRef(false);
+  const prepare = useCallback(() => {
+    canResearch.current = false;
+    onTrialReady?.('loading');
+    if (!info.current?.caps.research23) {
+      if (fieldTrial && info.current) onTrialReady?.('failed');
+      return;
+    }
+    post({ t: fieldTrial ? 'warmField' : 'stopField' });
+  }, [fieldTrial, onTrialReady, post]);
+  useEffect(prepare, [prepare]);
   const loadFails = useRef(0);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -166,6 +179,8 @@ export const VelocityEngine = forwardRef<EngineHandle, {
   const restart = useCallback((code: 'ENGINE_DOWN' | 'ENGINE_GONE', message: string, delayMs: number) => {
     ready.current = new Promise((r) => (markReady.current = r));
     info.current = null;
+    canResearch.current = false;
+    onTrialReady?.('loading');
     for (const [id, w] of waiters.current) {
       clearTimeout(w.timer);
       w.reject(new EngineError(code, message));
@@ -177,7 +192,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
       reloadTimer.current = null;
       setGen((n) => n + 1);
     }, delayMs);
-  }, []);
+  }, [onTrialReady]);
   useEffect(
     () => () => {
       if (reloadTimer.current) clearTimeout(reloadTimer.current);
@@ -190,18 +205,23 @@ export const VelocityEngine = forwardRef<EngineHandle, {
   const onMessage = useCallback((ev: WebViewMessageEvent) => {
     let msg: {
       t: string; id?: number; result?: EngineResult; found?: ThrowLocation | null; ms?: number; message?: string;
-      engine?: unknown; caps?: unknown;
+      engine?: unknown; caps?: unknown; ok?: boolean;
     };
     try {
       msg = JSON.parse(ev.nativeEvent.data);
     } catch {
       return;
     }
+    if (msg.t === 'fieldStatus' && fieldTrial) {
+      canResearch.current = msg.ok === true;
+      onTrialReady?.(canResearch.current ? 'ready' : 'failed');
+      return;
+    }
     if (msg.t === 'ready') {
       loadFails.current = 0;
       const caps = msg.caps && typeof msg.caps === 'object' ? (msg.caps as EngineInfo['caps']) : {};
       info.current = { engine: typeof msg.engine === 'string' ? msg.engine : null, caps };
-      onTrialReady?.(caps.fieldTrial === true);
+      prepare();
       return markReady.current();
     }
     if (msg.id != null && (msg.t === 'result' || msg.t === 'located' || msg.t === 'fail' || msg.t === 'skipped')) inEngine.current.delete(msg.id);
@@ -220,7 +240,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
     if (msg.t === 'result' && msg.result) w.resolve({ result: msg.result, ms: msg.ms ?? 0 });
     else if (msg.t === 'located' && w.kind === 'locate') w.resolve({ found: msg.found ?? null, ms: msg.ms ?? 0 });
     else w.reject(new EngineError('ENGINE_FAIL', msg.message ?? '영상을 읽지 못했어요'));
-  }, [onTrialReady]);
+  }, [fieldTrial, onTrialReady, prepare]);
 
   /**
    * 첫 메시지(재기 'opts' 또는 훑기 'locate')를 보내고 클립을 조각으로 넘긴 뒤 답을 기다린다 — 두 길이 같은 통로를 쓴다.
@@ -295,8 +315,8 @@ export const VelocityEngine = forwardRef<EngineHandle, {
 
   useImperativeHandle(ref, () => ({
     async measure(clip, opts, onBall) {
-      const trial = fieldTrial && info.current?.caps.fieldTrial === true;
-      const r = await ask({ t: 'opts', opts: trial ? { ...opts, fieldTrial: true } : opts }, clip, onBall);
+      const trial = fieldTrial && canResearch.current && info.current?.caps.research23 === true;
+      const r = await ask({ t: 'opts', opts: trial ? { ...opts, fieldTrial: true, research23: true } : opts }, clip, onBall);
       if (!r.result) throw new EngineError('ENGINE_FAIL', '영상을 읽지 못했어요');
       return { result: r.result, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
@@ -304,6 +324,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
       const r = await ask({ t: 'locate', opts: fieldTrial ? { ...opts, fieldTrial: true } : opts }, clip);
       return { found: r.found ?? null, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
+    retryResearch: prepare,
     busy: () => inEngine.current.size > 0,
     info: () => info.current,
     yieldToMeasure() {

@@ -157,6 +157,7 @@ export type AnalyzeOptions = {
    */
   netHits?: { t: number; x: number; y: number; d: number; score: number }[] | null;
   fieldTrial?: boolean;
+  research23?: boolean;
   /** 끝 장면 정밀 공 크기로 받는 면 깊이를 잰다(distance.limbDistM, 시험대 실험 — 1~2초 더 든다. 앱은 아직 안 켠다) */
   limbDistance?: boolean;
   /** fovDeg 가 잰 값인가(앱 동시 촬영의 videoFieldOfView) — 안 주면 파일의 렌즈 정보 · 렌즈 보정이 있을 때만 잰 값으로 본다 */
@@ -772,7 +773,22 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     const { result, window } = first;
     // Keep the established measurement and its calibration independent of this comparison.
     let fieldSpeed = null;
-    if (options.fieldTrial === true && approach === 'receding' && (result.measure.ok || (sourceW === 1080 && result.measure.code !== 'CAMERA_SHAKE')) &&
+    if (options.fieldTrial === true && options.research23 === true) {
+      if (approach === 'receding' && dec && sourceW === 1080 && sourceH === 1920 &&
+          fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
+          (result.measure.ok || result.measure.code !== 'CAMERA_SHAKE')) {
+        const seed = options.seedT ?? plan?.ball?.t ?? result.track[0]?.t;
+        if (seed != null) {
+          try {
+            const { researchSpeed } = await import('./research.ts');
+            const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
+            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed);
+          } catch {
+            // Preserve the established result when research is unavailable.
+          }
+        }
+      }
+    } else if (options.fieldTrial === true && approach === 'receding' && (result.measure.ok || (sourceW === 1080 && result.measure.code !== 'CAMERA_SHAKE')) &&
         dec && first.planned && ((sourceW === 1080 && sourceH === 1920) || (sourceW === 2160 && sourceH === 3840)) &&
         fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
         options.netHits && options.netHits.length >= 3) {
@@ -949,6 +965,7 @@ async function openDecoder(file: File) {
       width,
       height,
       duration,
+      source: sink,
       async fill(
         wants: { key: string; seek: number }[],
         cache: Map<string, Float32Array>,

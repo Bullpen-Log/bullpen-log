@@ -63,6 +63,10 @@ async function check() {
     await earlySpeed(wide, frames, wideHits, (focal * 2) / 3, 0, 2160),
     result
   );
+  const research = { version: '3.0.0-research.23', kmh: 113.8, frames: 117, spanMs: 1933 };
+  assert.deepEqual(sanitizeFieldSpeed({ ...research, extra: 'discard' }), research);
+  for (const invalid of [{ frames: 121 }, { frames: 1 }, { spanMs: 5000 }, { kmh: NaN }, { kmh: 181 }])
+    assert.equal(sanitizeFieldSpeed({ ...research, ...invalid }), null);
   assert.deepEqual(sanitizeFieldSpeed({ ...result, extra: 'discard' }), result);
   for (const bad of [
     { kmh: NaN },

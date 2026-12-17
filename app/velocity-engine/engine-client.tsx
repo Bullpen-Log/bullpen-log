@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { analyzeVideo, locateThrow, warmDecoder, type ThrowLocation } from '@/lib/velocity-engine/analyze-video';
 import type { Approach } from '@/lib/velocity-engine/analyze-frames';
+import { warmResearch, stopResearch } from '@/lib/velocity-engine/research';
 import { loadBallNet } from '@/lib/velocity-engine/ball-net';
 import { createEngineQueue } from '@/lib/velocity-engine/engine-queue';
 import { VELOCITY_ENGINE_VERSION } from '@/lib/velocity-engine/version';
@@ -11,7 +12,7 @@ import { VELOCITY_ENGINE_VERSION } from '@/lib/velocity-engine/version';
  * 계산기가 아는 기능 — 'ready' 에 실어 앱이 시도 기록(analysis.versions)에 남기고, 없는 기능은 쓰지 않는다(2026-10-25 설계안 작업 A · B).
  * schema 는 이 약속의 판(칸을 더하면 올린다). netHits 는 재기 옵션의 모델 후보(MeasureOpts.netHits)를 analyzeVideo 에 넘기나.
  */
-export const ENGINE_CAPS = { schema: 2, netHits: true, fieldTrial: true } as const;
+export const ENGINE_CAPS = { schema: 3, netHits: true, fieldTrial: true, research23: true } as const;
 
 /**
  * 앱 ↔ 계산기 약속(native/src/velocity/engine.tsx 와 같이 고친다).
@@ -36,6 +37,7 @@ export const ENGINE_CAPS = { schema: 2, netHits: true, fieldTrial: true } as con
  */
 export type MeasureOpts = {
   fieldTrial?: boolean;
+  research23?: boolean;
   fps: number;
   fovDeg: number;
   fovKnown: boolean;
@@ -64,6 +66,8 @@ export type LocateOpts = {
 };
 
 type Inbound =
+  | { t: 'warmField' }
+  | { t: 'stopField' }
   | { t: 'opts'; id: number; opts: MeasureOpts; ack?: boolean }
   | { t: 'locate'; id: number; opts: LocateOpts; ack?: boolean }
   | { t: 'clip'; id: number; part: number; parts: number; data: string }
@@ -116,6 +120,7 @@ export function EngineClient() {
             tiltRad: opts.tiltRad,
             netHits: opts.netHits ?? null,
             fieldTrial: opts.fieldTrial === true,
+            research23: opts.research23 === true,
             onBall: () => send({ t: 'ball', id }),
           });
           send({ t: 'result', id, result, ms: Math.round(performance.now() - t0) });
@@ -164,6 +169,14 @@ export function EngineClient() {
       } catch {
         return;
       }
+      if (msg.t === 'warmField') {
+        warmResearch((ok) => send({ t: 'fieldStatus', ok }));
+        return;
+      }
+      if (msg.t === 'stopField') {
+        stopResearch();
+        return;
+      }
       if (msg.t === 'abort') {
         /* 덜 받은 조각이면 버리기만, 이미 줄에 섰으면 차례가 와도 건너뛴다, 돌고 있는 훑기면 끊는다 */
         if (!pending.delete(msg.id)) queue.abort(msg.id);
@@ -201,6 +214,7 @@ export function EngineClient() {
     void loadBallNet().catch(() => null);
     send({ t: 'ready', engine: VELOCITY_ENGINE_VERSION, caps: ENGINE_CAPS });
     return () => {
+      stopResearch();
       window.removeEventListener('message', onMessage);
       document.removeEventListener('message', onMessage as EventListener);
     };

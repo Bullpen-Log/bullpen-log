@@ -141,7 +141,7 @@ export default function VelocityScreen() {
   const [stored, setStored] = useState<VelocitySetup | null>(null);
   const [step, setStep] = useState<Step>('loading');
   const [mode, setMode] = useState<CameraMode>('speed');
-  const fieldTrial = start?.isAdmin === true && mode === 'speed';
+  const fieldTrial = start?.isAdmin === true && mode === 'speed' && step !== 'loading' && step !== 'mode';
   const [setupStage, setSetupStage] = useState<'level' | 'frame' | 'plate'>('level');
   const openCamera = !!start && step !== 'loading';
   const [behind, setBehind] = useState<number>(PHONE_BEHIND_RUBBER_M);
@@ -177,6 +177,8 @@ export default function VelocityScreen() {
   const [infoNote, setInfoNote] = useState<string | null>(null);
   /** 앱이 알아챘지만 구속을 얻지 못한 시도 수(공 길 · 계산 실패 · 앞 공 처리 중). 알아채지 못한 투구는 셀 수 없어 안 들어간다 */
   const [unrecorded, setUnrecorded] = useState(0);
+  // Only numeric readings, local to the current session. Never promote a rejected pitch to the official list.
+  const [unrecordedResearch, setUnrecordedResearch] = useState<number[]>([]);
   const [tilt, setTilt] = useState<{ roll: number; pitch: number } | null>(null);
   const [pitches, setPitches] = useState<NativePitch[]>([]);
   const [view, setView] = useState({ width: 0, height: 0 });
@@ -234,7 +236,7 @@ export default function VelocityScreen() {
   }, [zone, info, cameraDistance]);
   const fit = start?.fit ?? NO_CALIBRATION;
 
-  const [trialReady, setTrialReady] = useState(false);
+  const [trialReady, setTrialReady] = useState<'loading' | 'ready' | 'failed'>('loading');
   /* 공 목록을 바꾸는 곳은 모두 여기로 — ref(재기 흐름이 읽음) · 화면 · 폰에 맡긴 세션을 같이 */
   const draftReady = useRef(false);
   const setList = (next: NativePitch[]) => {
@@ -364,9 +366,9 @@ export default function VelocityScreen() {
    * 2026-10-22 김민 "인식이 안 될 때 왜 안 됐는지 실시간으로").
    */
   const [misses, setMisses] = useState<Record<string, number>>({});
-  const countMiss = (m: MissReason) => {
+  const countMiss = (m: MissReason, announce = true) => {
     setMisses((c) => ({ ...c, [m.label]: (c[m.label] ?? 0) + 1 }));
-    say(`측정 불가. ${m.say}`);
+    if (announce) say(`측정 불가. ${m.say}`);
   };
   const missText = Object.entries(misses)
     .sort((a, b) => b[1] - a[1])
@@ -407,8 +409,13 @@ export default function VelocityScreen() {
             const why = out.verdict.kept ? undefined : out.verdict.why;
             setOutcome({ kind: why ? 'failed' : 'missed', text: out.notice ?? '기존 기록 없음', miss: out.miss, trialKmh: fieldModeRef.current ? result.fieldSpeed?.kmh : undefined });
             setUnrecorded((n) => n + 1);
-            if (out.miss) countMiss(out.miss);
-            else say('측정 불가');
+            const research = fieldModeRef.current && result.fieldSpeed;
+            if (out.miss) countMiss(out.miss, !research);
+            if (research) {
+              setUnrecordedResearch((before) => [...before, research.kmh]);
+              say(`연구 ${Math.round(toSpeed(research.kmh, unit))}. 미기록`);
+            }
+            else if (!out.miss) say('측정 불가');
           }
           return out.verdict;
         },
@@ -610,6 +617,7 @@ export default function VelocityScreen() {
     setStored(s);
     if (mode === 'abs' && !abs.calib?.ok) return setStep('abs');
     setStep('measure');
+    setUnrecordedResearch([]);
     setOutcome(null);
     setBacklogN(0);
     setInfoNote(null);
@@ -743,7 +751,7 @@ export default function VelocityScreen() {
     if (live && n === spokenLen.current + 1) {
       const pitch = pitches[n - 1];
       const test = fieldTrial ? pitch.analysis?.fieldSpeed : undefined;
-      const prefix = fieldTrial ? (test ? '시험 ' : '기존 ') : '';
+      const prefix = fieldTrial ? (test ? '연구 ' : '기존 ') : '';
       say(`${prefix}${Math.round(toSpeed(test?.kmh ?? shownKmh(pitch, fit), unit))}`);
     }
     spokenLen.current = n;
@@ -969,7 +977,10 @@ export default function VelocityScreen() {
           <InlineLink label={focusBusy ? '초점 조절 중' : '초점 맞추기'} onPress={refocus} />
         </View>
       </FlowPanel>;
-      note = canStart ? '확대는 미리보기에만 적용돼요.' : '수평을 다시 맞춰 주세요.';
+      note = !canStart ? '수평을 다시 맞춰 주세요.'
+        : trialReady === 'loading' ? '연구 엔진을 준비하고 있어요. 연구 23 표시를 기다려 주세요.'
+        : trialReady === 'failed' ? '기존 엔진만 사용해요. 인터넷 연결 후 위의 연구 재시도를 눌러 주세요.'
+        : '확대는 미리보기에만 적용돼요.';
       actions = <>
         <FlowButton kind="secondary" label="뒤로" onPress={back} />
         <FlowButton label="확인 후 시작" disabled={!info || !canStart || focusBusy} onPress={() => { refocus(); startMeasure(); }} />
@@ -1078,6 +1089,13 @@ export default function VelocityScreen() {
       </>
     );
   } else if (step === 'measure' && ended) {
+    const researchOnly = fieldTrial && unrecordedResearch.length > 0 ? (
+      <View style={{ gap: 5, marginVertical: 10 }}>
+        <Text style={[styles.sumLabel, { color: p.link }]}>연구 구속 · 미기록 ({ul})</Text>
+        <Text style={[styles.sumBody, { color: p.ink }]}>{unrecordedResearch.map(sp).join('  ·  ')}</Text>
+        <Text style={[styles.sumSmall, { color: p.muted }]}>측정 순서대로 표시해요. 이 값은 세션을 닫으면 사라져요.</Text>
+      </View>
+    ) : null;
     const unrecRow = (
       <View style={[styles.sumRow, { borderTopColor: p.line }]}>
         <Text style={[styles.sumRowKey, { color: p.muted }]}>처리했지만 구속 미기록</Text>
@@ -1094,6 +1112,7 @@ export default function VelocityScreen() {
           </Text>
           <Text style={[styles.sumBody, { color: p.muted, textAlign: 'center', marginBottom: 12 }]}>저장할 공이 없어요. 촬영 점검을 확인하고 다시 {verb}해 주세요.</Text>
           {unrecRow}
+          {researchOnly}
           {missLine}
           {notCounted}
           <InlineLink label="던졌는데 반응이 없었어요" onPress={() => setHelp('silent')} />
@@ -1117,7 +1136,7 @@ export default function VelocityScreen() {
             </View>
             {excludedN ? <Text style={[styles.sumSmall, { color: p.warn, marginBottom: 8 }]}>공 크기 거리가 어긋난 공 {excludedN}개는 최고 구속에서 뺐어요.</Text> : null}
             {abs.on ? <AbsSummary items={pitches.map((x) => x.analysis?.abs ?? null)} /> : null}
-            <Text style={[styles.sumLabel, { color: p.muted }]}>구속이 기록된 공</Text>
+            <Text style={[styles.sumLabel, { color: p.muted }]}>{fieldTrial ? '기존 기록 · 공을 누르면 연구값을 볼 수 있어요' : '구속이 기록된 공'}</Text>
             {pitches.map((x, i) => {
               const type = PITCH_TYPES.find((t) => t.key === x.pitchType)?.label;
               const call = x.analysis?.abs?.verdict?.call;
@@ -1129,6 +1148,7 @@ export default function VelocityScreen() {
                   <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpenId(open ? null : x.id)} style={styles.sumRowPress}>
                     <Text style={[styles.sumRowKey, { color: p.muted }]}>{i + 1}구</Text>
                     <Text style={[styles.sumRowMid, { color: p.muted }]} numberOfLines={1}>
+                      {fieldTrial && x.analysis?.fieldSpeed?.version === '3.0.0-research.23' ? `연구 ${sp(x.analysis.fieldSpeed.kmh)} · ` : ''}
                       {[abs.on ? absRowText(xa) : call ? (call === 'strike' ? 'S' : 'B') : null, type, x.notes.length ? '메모' : null].filter(Boolean).join(' · ')}
                     </Text>
                     <Text style={[styles.sumRowVal, { color: p.ink }]}>
@@ -1139,7 +1159,7 @@ export default function VelocityScreen() {
                   {open ? (
                     <View style={{ gap: 8, paddingBottom: 10 }}>
                       {fieldTrial && x.analysis?.fieldSpeed ? (
-                        <Text style={[styles.sumSmall, { color: p.link }]}>시험 구속 {sp(x.analysis.fieldSpeed.kmh)} {ul}</Text>
+                        <Text style={[styles.sumSmall, { color: p.link }]}>{x.analysis.fieldSpeed.version === '3.0.0-research.23' ? '연구' : '시험'} 구속 {sp(x.analysis.fieldSpeed.kmh)} {ul}</Text>
                       ) : null}
                       {x.notes.map((m) => (
                         <Text key={m} style={[styles.sumSmall, { color: p.muted }]}>
@@ -1159,6 +1179,7 @@ export default function VelocityScreen() {
               );
             })}
             {unrecRow}
+            {researchOnly}
             {missLine}
             {notCounted}
           </View>
@@ -1243,7 +1264,7 @@ export default function VelocityScreen() {
       );
     } else if (phase === 'result' && last) {
       panel = (
-        <FlowPanel eyebrow={trial ? '방금 공 · 시험 구속' : fieldTrial ? '방금 공 · 기존 구속' : '방금 공 · 참고 측정값'}>
+        <FlowPanel eyebrow={trial ? '방금 공 · 연구 구속' : fieldTrial ? '방금 공 · 기존 구속' : '방금 공 · 참고 측정값'}>
           {last.analysis?.abs ? (
             <View style={styles.verdictWrap}>
               <VerdictCard abs={last.analysis.abs} fit={last.analysis.distance?.fit ?? null} />
@@ -1255,7 +1276,7 @@ export default function VelocityScreen() {
           </Text>
           <View style={styles.resultRow}>
             <Text style={[styles.sumSmall, { color: p.muted }]}>
-              {trial ? `기존 기록 ${sp(shownKmh(last, fit))} ${ul}` : fieldTrial ? '시험값 없음 · 기존 기록' : '구속이 기록됐어요'}
+              {trial ? `기존 기록 ${sp(shownKmh(last, fit))} ${ul}` : fieldTrial ? '연구값 없음 · 기존 기록' : '구속이 기록됐어요'}
             </Text>
             <Text style={[styles.resultCount, { color: p.link }]}>{n}구 기록</Text>
           </View>
@@ -1270,7 +1291,7 @@ export default function VelocityScreen() {
         </>
       );
     } else if (fieldTrial && (phase === 'missed' || phase === 'failed') && outcome && outcome.kind !== 'result' && outcome.trialKmh != null) {
-      panel = <FlowPanel eyebrow="시험 구속 · 미기록" title={`${sp(outcome.trialKmh)} ${ul}`} body={cleaned} />;
+      panel = <FlowPanel eyebrow="연구 구속 · 미기록" title={`${sp(outcome.trialKmh)} ${ul}`} body={cleaned} />;
       note = '기존 측정 기준을 통과하지 않아 기록과 통계에서 제외했어요.';
       actions = <>{endBtn}<FlowButton label="계속 측정" onPress={ack} /></>;
     } else if (phase === 'missed' || phase === 'failed') {
@@ -1395,8 +1416,10 @@ export default function VelocityScreen() {
             {/* 관리자는 눌러 진단(빌드 · 카메라 · 최근 작업 시간, 2026-10-20). 누구에게나 카메라 문제(Debug · 장면 많이 버림 · 오류)는 주황으로 */}
             {start?.isAdmin || (camWarn && info) ? (
               <View style={{ alignSelf: 'flex-end', maxWidth: '100%' }}>
-                <CamChip tone={camWarn ? 'warn' : undefined} label="카메라 진단" onPress={start?.isAdmin ? () => setDiag(timings.current) : undefined}>
-                  {error ? '카메라 오류' : info ? `${fieldTrial && trialReady ? '시험 엔진 · ' : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
+                <CamChip tone={camWarn || (fieldTrial && trialReady === 'failed') ? 'warn' : undefined}
+                  label={fieldTrial && trialReady === 'failed' ? '연구 엔진 다시 받기' : '카메라 진단'}
+                  onPress={fieldTrial && trialReady === 'failed' ? () => engine.current?.retryResearch?.() : start?.isAdmin ? () => setDiag(timings.current) : undefined}>
+                  {error ? '카메라 오류' : info ? `${fieldTrial ? (trialReady === 'ready' ? '연구 23 · ' : trialReady === 'loading' ? '연구 준비 중 · ' : '연구 재시도 · ') : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
                 </CamChip>
               </View>
             ) : null}
