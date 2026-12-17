@@ -186,7 +186,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
       await coachRpc(why === 'off' ? 'coach-chat.revokeCoachAi' : 'coach-chat.clearCoachChat');
       clearCoachChatCache();
       resetThreadStores(owner);
-      setChat((cur) => cur && { ...cur, threads: [], ...(why === 'off' ? { consented: false, left: 0 } : {}) });
+      setChat((cur) => cur && { ...cur, threads: [], ...(why === 'off' ? { consented: false, renewalPending: false, left: 0 } : {}) });
       /* 서버가 기억을 지우고 껐다(dropMemory) — 다시 읽을 때까지 '켜짐'으로 남지 않게 */
       if (why === 'off') setMemoryOn((cur) => (cur === null ? null : false));
       setConfirm(null);
@@ -321,6 +321,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
                   <Text style={[TYPE.sub, { color: c.muted }]}>{t.settingsCount(chat.threads.length)}</Text>
                 </View>
                 <SettingsAction icon="trash2" label={t.settingsClearAll} disabled={busy || !chat.threads.length} onPress={() => setConfirm('clear')} />
+                {chat.renewalPending && <SettingsAction icon="shield" label={t.settingsAiOff} disabled={busy} onPress={() => setConfirm('off')} />}
                 <SettingsAction
                   icon="shield"
                   label={chat.consented ? t.settingsAiOff : t.settingsAiAgree}

@@ -48,7 +48,23 @@ export async function setMemoryOn(db: Db, userId: string, on: boolean): Promise<
 /** 지금 동의로 확인한 것만 — 오래된 것부터(번호가 바뀌지 않게) */
 export async function memoriesOf(db: Db, userId: string): Promise<Memory[]> {
   const grant = await grantNow(db, userId);
-  return grant ? db.$queryRaw<Memory[]>`SELECT "id", "text", "said", "revision", "savedAt", "confirmedAt", "grantId" FROM "CoachMemory" WHERE "userId" = ${userId} AND "grantId" = ${grant} ORDER BY "savedAt", "id"` : [];
+  return grant ? rowsForGrant(db, userId, grant) : [];
+}
+async function rowsForGrant(db: Db, userId: string, grant: string) {
+  return db.$queryRaw<Memory[]>`SELECT "id", "text", "said", "revision", "savedAt", "confirmedAt", "grantId" FROM "CoachMemory" WHERE "userId" = ${userId} AND "grantId" = ${grant} ORDER BY "savedAt", "id"`;
+}
+
+// 설정에서만 이전 판의 기억도 확인·삭제한다. 전송은 memoriesOf와 memoryOn만 거친다.
+export async function manageableMemories(db: Db, userId: string): Promise<Memory[]> {
+  const latest = (await consentRecordsOf(userId, COACH_AI_PURPOSE, db))[0];
+  if (!latest || latest.revokedAt) return [];
+  return rowsForGrant(db, userId, latest.id);
+}
+
+// 재동의 트랜잭션 안에서만 호출. 이전 스위치와 변경 이력은 이전 동의에 남아 있어 기본은 꺼짐이다.
+export async function renewMemoryGrant(db: Db, userId: string, previous: string, next: string) {
+  if (!(await memoryTables(db))) return;
+  await db.$executeRaw`UPDATE "CoachMemory" SET "grantId" = ${next} WHERE "userId" = ${userId} AND "grantId" = ${previous}`;
 }
 
 export type MemoryError = 'off' | 'full' | 'same' | 'gone' | MemoryWhy;

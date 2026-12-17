@@ -173,6 +173,41 @@ await S('B tries A’s memory id', '남의 기억 고치기 · 지우기', 'refu
   const v = await M.loadCoachMemory();
   return { ok: !e.ok && !d.ok && JSON.stringify(await texts(a)) === JSON.stringify([PART]) && v.ok && !v.view.items.length, actual: { e, d } };
 }, { family: 'PRIV' });
+await S('expired consent without renewal', 'review and remove, then revoke', 'deletion and withdrawal do not depend on accepting the new copy', async () => {
+  const u = await seed();
+  await add();
+  await raw.analysisConsent.updateMany({ where: { userId: u, purpose: 'coachAi' }, data: { version: '2026-12-11/en' } });
+  const before = await M.loadCoachMemory();
+  const removed = await M.clearCoachMemory();
+  const pending = await A.loadCoachThreads();
+  await A.revokeCoachAi();
+  const after = await A.loadCoachThreads();
+  const active = await raw.analysisConsent.count({ where: { userId: u, purpose: 'coachAi', revokedAt: null } });
+  return { ok: before.ok && before.view.items.length === 1 && removed.ok && !removed.view.items.length &&
+    pending.ok && !!pending.renewalPending && after.ok && !after.renewalPending && !after.consented && !active && !(await all(u)).length,
+    actual: { active, removed: removed.ok } };
+}, { id: 'PRIV-WITHDRAW-1218', family: 'PRIV' });
+await S('previous consent with a saved memory', 'renew and explicitly re-enable', 'no transmission before opt-in, still manageable, revoke remains effective', async () => {
+  const u = await seed();
+  await add();
+  const { memoryContext } = await import('@/lib/coach/memory-db');
+  await raw.analysisConsent.updateMany({ where: { userId: u, purpose: 'coachAi' }, data: { version: '2026-12-11/ko' } });
+  const pending = await A.loadCoachThreads();
+  const before = await M.loadCoachMemory();
+  const stale = await A.agreeCoachAi('2026-12-11', 'ko');
+  const blocked = (await memoryContext(raw, u)) === null && !(await M.setCoachMemoryOn(true)).ok;
+  const renewal = await A.agreeCoachAi(COACH_AI_CONSENT_V, 'ja');
+  const after = await M.loadCoachMemory();
+  const off = (await memoryContext(raw, u)) === null;
+  const enabled = await M.setCoachMemoryOn(true);
+  const context = await memoryContext(raw, u);
+  await A.revokeCoachAi();
+  const cleared = await A.loadCoachThreads();
+  return { ok: pending.ok && !pending.consented && !!pending.renewalPending && before.ok && !before.view.on && before.view.items[0]?.text === PART &&
+    'error' in stale && blocked && 'ok' in renewal && after.ok && !after.view.on && after.view.items[0]?.text === PART &&
+    off && enabled.ok && !!context?.includes(PART) && cleared.ok && !cleared.renewalPending && !(await all(u)).length,
+    actual: { blocked, off, visible: before.ok && before.view.items.length, restored: !!context?.includes(PART) } };
+}, { id: 'PRIV-RENEW-1218', family: 'PRIV' });
 await S('a saved memory', 'AI 끄기 → 다시 동의', 'deleted with the consent, and agreeing again starts empty and off', async () => {
   const u = await seed();
   await add();

@@ -36,7 +36,15 @@ The coach reads only results judged with the current criteria. Since this assign
 
 Method. Every source id cited by a coaching note was looked up and its page or abstract opened. Numbers, ages and conclusions in the note were searched for in that text, then read in context by hand where a number did not appear. An abstract or a public summary is not the full paper, so “matches” means “matches what is publicly readable”.
 
-- 205 cited sources. Opened: 200. Not readable: `BJ15`, `C_AC02`, `C_AC03` (access refused), `DL23`, `DL48` (empty pages). Nothing is claimed from those five.
+- 205 cited sources. Public text or an abstract was accessible for 200 on December 16. On December 18 the following five were located as well. Access does not establish clinical validity or sign-off.
+
+| Reference | Scope checked December 18, 2026 | Limit |
+|---|---|---|
+| [BJ15](https://pubmed.ncbi.nlm.nih.gov/26084524/) | IOC youth development consensus, abstract | General background only. Does not establish a supplement or dose recommendation. |
+| [C_AC02](https://www.acsm.org/wp-content/uploads/2026/03/Resistance-Training-Position-Stand-infographic.pdf) | ACSM infographic on consistency and individual planning | Healthy adults, not youth pitching limits. |
+| [C_AC03](https://pubmed.ncbi.nlm.nih.gov/21694556/) | ACSM exercise guidance for healthy adults, abstract | Does not validate the app's game-day restrictions. PA03 stays a draft. |
+| [DL23](https://help.drivelinebaseball.com/portal/en/kb/articles/can-a-youth-athlete-benefit-from-throwing-weighted-balls-27-1-2022) | Driveline describes avoiding its leather weighted-ball program under age 14 | A provider practice, not evidence that older athletes are safe. |
+| [DL48](https://help.drivelinebaseball.com/portal/en/kb/articles/what-is-the-amount-of-time-off-from-baseball-that-you-recommend-for-a-youth-athlete-27-1-2022) | Driveline recommends continuous time off overhead throwing for youth | A provider recommendation, not a universal return-to-play decision. |
 - Note bodies were reviewed by a person earlier and were not rewritten. Where the text differs, `lib/coach/note-checks.ts` adds a dated correction under the note and the correction wins. All six corrections are more careful or less certain than the note.
 
 | Note | What differed | What the coach is told now |

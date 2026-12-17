@@ -61,6 +61,7 @@ export const FEATURES: readonly Feature[] = [
 /** 앱 화면 파일 → 기능 또는 뺀 까닭. 새 화면을 더하면 시험이 여기 한 줄을 요구한다 */
 export const ROUTE_FEATURE: Readonly<Record<string, string | { excluded: string }>> = {
   index: 'today_workout', 'pitch/[date]': 'pitch_log', 'pitch/edit': 'pitch_log', 'pitch/compare': 'video_compare', 'pitch/import': { excluded: 'device photo import; the athlete picks files' },
+  'records/exercise': 'workout_log',
   analysis: 'stats', calendar: 'calendar', checkin: 'checkin',
   'coach-chat': { excluded: 'the coach itself' }, 'coach-chats': { excluded: 'the coach itself' }, 'coach-start': { excluded: 'first coach setup is answered by the athlete' }, 'coach-settings': 'coach_settings', 'coach-memory': 'memory', 'coach-notify': 'coach_settings',
   'lab/[id]': 'report3d', 'lab/index': 'report3d', 'lab/guide': 'report3d', 'lab/new': { excluded: 'uploads originals; the athlete picks files and consents' }, 'lab/consent': { excluded: 'consent must be given in its own screen' }, 'lab/samples': { excluded: 'staff sample browser' },

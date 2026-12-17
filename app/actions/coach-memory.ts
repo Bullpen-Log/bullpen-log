@@ -7,7 +7,7 @@ import { lockCoachChat } from '@/lib/coach/threads';
 import { coachLocaleFor } from '@/lib/coach/locale-server';
 import { copyOf } from '@/lib/coach/server-copy';
 import { MEMORY_MAX } from '@/lib/coach/memory';
-import { clearMemory, deleteMemory, editMemory, memoriesOf, memoryEvents, memoryOn, memoryReady, setMemoryOn, type MemoryError } from '@/lib/coach/memory-db';
+import { clearMemory, deleteMemory, editMemory, manageableMemories, memoryEvents, memoryOn, memoryReady, setMemoryOn, type MemoryError } from '@/lib/coach/memory-db';
 import type { Prisma } from '@prisma/client';
 
 /**
@@ -27,7 +27,7 @@ const NONE: CoachMemoryView = { ready: false, on: false, max: MEMORY_MAX, items:
 async function viewOf(db: Prisma.TransactionClient, userId: string): Promise<CoachMemoryView> {
   if (!(await memoryReady(db))) return NONE;
   const on = !!(await memoryOn(db, userId));
-  const items = await memoriesOf(db, userId);
+  const items = await manageableMemories(db, userId);
   const log = await memoryEvents(db, userId);
   return { ready: true, on, max: MEMORY_MAX, items: items.map((m) => ({ id: m.id, text: m.text, revision: m.revision, said: m.said, confirmedAt: m.confirmedAt.toISOString() })), log: log.map((e) => ({ id: e.id, op: e.op, at: e.at.toISOString() })) };
 }
