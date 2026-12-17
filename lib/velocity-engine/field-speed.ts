@@ -437,7 +437,8 @@ export async function earlySpeed(
   frames: Frame[],
   hits: Hit[],
   focal: number,
-  seed: number
+  seed: number,
+  sourceW = 1080
 ): Promise<FieldSpeed | null> {
   if (
     !(focal >= 900 && focal <= 2600 && Number.isFinite(seed)) ||
@@ -446,6 +447,11 @@ export async function earlySpeed(
   )
     return null;
   const points: Point[] = [];
+  // 4K at 1x has a wider field. Use the central 1080x1920 pixels at native sampling.
+  if (sourceW !== 1080 && sourceW !== 2160) return null;
+  const wide = sourceW === 2160;
+  if (wide)
+    hits = hits.map((h) => ({ ...h, x: h.x * 2 - 0.5, y: h.y * 2 - 0.5, d: h.d * 2 }));
   // Motion triggers can precede the first visible disc by several hundred ms.
   const ordered = hits
     .filter(
@@ -499,7 +505,13 @@ export async function earlySpeed(
       t: frame.t,
       seek: frame.seek,
       h,
-      crops: [{ cx: h.x * 1.5, cy: h.y * 1.5, half: HALF }],
+      crops: [
+        {
+          cx: h.x * 1.5 + (wide ? 540 : 0),
+          cy: h.y * 1.5 + (wide ? 960 : 0),
+          half: HALF,
+        },
+      ],
     });
     if (wants.length > 42) return null;
   }

@@ -773,14 +773,14 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     // Keep the established measurement and its calibration independent of this comparison.
     let fieldSpeed = null;
     if (options.fieldTrial === true && approach === 'receding' && result.measure.ok &&
-        dec && first.planned && sourceW === 1080 && sourceH === 1920 &&
+        dec && first.planned && ((sourceW === 1080 && sourceH === 1920) || (sourceW === 2160 && sourceH === 3840)) &&
         fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
         options.netHits && options.netHits.length >= 3) {
       try {
         const { earlySpeed } = await import('./field-speed.ts');
         const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
         const seed = options.seedT ?? plan?.ball?.t ?? result.track[0]?.t;
-        if (seed != null) fieldSpeed = await earlySpeed(dec, first.planned, options.netHits, focal * 2 / 3, seed);
+        if (seed != null) fieldSpeed = await earlySpeed(dec, first.planned, options.netHits, focal * 2 / 3, seed, sourceW);
       } catch {
         // Optional crops or the trial chunk may be unavailable on an older WebView.
       }

@@ -40,6 +40,29 @@ async function check() {
   const run = () => earlySpeed(reader, frames, discs, (focal * 2) / 3, 0);
   const result = await run();
   assert.ok(result && Math.abs(result.kmh - 108) < 6, JSON.stringify(result));
+  const wide: typeof reader = {
+    crops: (requests) =>
+      reader.crops(
+        requests.map(({ seek, crops }) => ({
+          seek,
+          crops: crops.map(({ cx, cy, half }) => ({
+            cx: cx - 540,
+            cy: cy - 960,
+            half,
+          })),
+        }))
+      ),
+  };
+  const wideHits = discs.map((p) => ({
+    ...p,
+    x: p.x / 2 + 0.25,
+    y: p.y / 2 + 0.25,
+    d: p.d / 2,
+  }));
+  assert.deepEqual(
+    await earlySpeed(wide, frames, wideHits, (focal * 2) / 3, 0, 2160),
+    result
+  );
   assert.deepEqual(sanitizeFieldSpeed({ ...result, extra: 'discard' }), result);
   for (const bad of [
     { kmh: NaN },

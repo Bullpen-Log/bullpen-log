@@ -19,7 +19,7 @@ import {
   parseSetup,
   PHONE_BEHIND_RUBBER_M,
   RECEIVERS,
-  phoneDistOf,
+  visibleFrameRect,
   type Receiver,
   type CameraPos,
   type VelocitySetup,
@@ -141,6 +141,14 @@ export default function VelocityScreen() {
   const [stored, setStored] = useState<VelocitySetup | null>(null);
   const [step, setStep] = useState<Step>('loading');
   const [mode, setMode] = useState<CameraMode>('speed');
+  const fieldTrial = start?.isAdmin === true && mode === 'speed';
+  const [setupStage, setSetupStage] = useState<'level' | 'frame' | 'plate'>('level');
+  const [fallback, setFallback] = useState(false);
+  const openCamera = !!start && step !== 'loading';
+  const highRes = fieldTrial && !fallback && step !== 'mode' && openCamera;
+  const [behind, setBehind] = useState(0.61);
+  const [magnify, setMagnify] = useState(false);
+  const drag = useRef({ x: 0, y: 0, zone: DEFAULT_SETUP.zone });
   const modeMeta = modeInfo(mode);
   const [sessionType, setSessionType] = useState<string>(DEFAULT_SETUP.sessionType);
   const cameraPos: CameraPos = 'behind-pitcher';
@@ -192,21 +200,22 @@ export default function VelocityScreen() {
    */
   const [receiver, setReceiver] = useState<Receiver>(DEFAULT_SETUP.receiver ?? 'net');
   const [rubberDistM, setRubberDistM] = useState(DEFAULT_SETUP.rubberDistM ?? 20);
+  const cameraDistance = rubberDistM + (fieldTrial ? behind : PHONE_BEHIND_RUBBER_M);
   /* 이번 세션에서 거리 · 받는 곳을 확인했나(촬영 준비) · 거리 판 · 도움말 판 */
   const [distOk, setDistOk] = useState(false);
   const [distSheet, setDistSheet] = useState(false);
   const [help, setHelp] = useState<'howto' | 'silent' | null>(null);
-  const distRef = useRef({ m: phoneDistOf(rubberDistM), auto: true });
+  const distRef = useRef({ m: cameraDistance, auto: true });
   useEffect(() => {
-    distRef.current = { m: phoneDistOf(rubberDistM), auto: true };
-  }, [rubberDistM]);
+    distRef.current = { m: cameraDistance, auto: true };
+  }, [cameraDistance]);
   /* 주의사항 카드 — 몇 번째 장(null = 닫힘). 설정을 마치면 한 번 뜬다(오늘은 보지 않기면 안 뜸) */
   const [tipsAt, setTipsAt] = useState<number | null>(null);
   const [focusBusy, setFocusBusy] = useState(false);
 
   /* 재기 흐름(AppCapture)은 한 번 만들어 쥐고, 지금 값은 ref 로 읽는다 */
   const pitchesRef = useRef<NativePitch[]>([]);
-  const ctxRef = useRef<SessionCtx>({ cameraPos, zone, info: null, tape: false, distM: phoneDistOf(rubberDistM) });
+  const ctxRef = useRef<SessionCtx>({ cameraPos, zone, info: null, tape: false, distM: cameraDistance });
   const tiltRef = useRef<number | null>(null);
   const todayRef = useRef<string | null>(null);
   /* 시도 기록 날짜 — 맡겨 둔 세션을 이어 재면 그 세션 날짜(저장 날짜와 같게) */
@@ -221,10 +230,10 @@ export default function VelocityScreen() {
   /* ABS 판정 함수 — 재기 흐름(한 번 만든 AppCapture)이 지금 값을 읽게 ref 로 */
   const absRef = useRef<AbsSession | null>(null);
   useEffect(() => {
-    ctxRef.current = { cameraPos, zone, info, tape: false, distM: phoneDistOf(rubberDistM) };
-  }, [zone, info, rubberDistM]);
+    ctxRef.current = { cameraPos, zone, info, tape: false, distM: cameraDistance };
+  }, [zone, info, cameraDistance]);
   const fit = start?.fit ?? NO_CALIBRATION;
-  const fieldTrial = start?.isAdmin === true && mode === 'speed';
+
   const [trialReady, setTrialReady] = useState(false);
   /* 공 목록을 바꾸는 곳은 모두 여기로 — ref(재기 흐름이 읽음) · 화면 · 폰에 맡긴 세션을 같이 */
   const draftReady = useRef(false);
@@ -248,6 +257,8 @@ export default function VelocityScreen() {
       setReceiver(s.receiver ?? 'net');
       setRubberDistM(s.rubberDistM ?? 20);
     }
+    setSetupStage('level');
+    setMagnify(false);
     setDistOk(false);
     setStep('prep');
   };
@@ -373,6 +384,7 @@ export default function VelocityScreen() {
   /* 카메라 — 화면을 열면 켜 두고(설정 단계 뒤로 보이게), 알아채기는 측정 단계에서만 */
   useEffect(() => {
     let alive = true;
+    if (!openCamera) return;
     let shownJobs = 0;
     const myGen = ++cameraGen;
     const capture = new AppCapture(
@@ -485,11 +497,25 @@ export default function VelocityScreen() {
         });
       }),
     ];
-    /* 사이트(dual-capture start)와 같은 옵션 — 투수 뒤라 2배 · 먼 곳만 초점 */
-    DualCamera.start({ fps: 60, zoom: 2, armed: false, wide: false, focus: { x: 0.5, y: 0.5 }, focusFar: true })
-      .then((i) => alive && setInfo(i))
+    // Request the wide 1x lens only in the admin speed flow.
+    DualCamera.start({ fps: 60, ...(highRes ? { short: 2160, zoom: 1 } : { zoom: 2 }), armed: false, wide: false, focus: { x: 0.5, y: 0.5 }, focusFar: true })
+      .then((i) => {
+        if (!alive) return;
+        if (highRes && (i.mainWidth !== 2160 || i.mainHeight !== 3840 || i.mainFps < 55)) {
+          throw new Error('4K 60fps');
+        }
+        setInfo(i);
+      })
       .catch((e: unknown) => {
         if (!alive) return;
+        if (highRes) {
+          if ((e as { code?: string }).code !== 'denied') {
+            setFallback(true);
+            setError(null);
+            Alert.alert('4K 60fps를 켜지 못했어요', '이번에는 1080p 60fps 2배로 촬영해요.');
+            return;
+          }
+        }
         setDenied((e as { code?: string }).code === 'denied');
         setError(e instanceof Error ? e.message : String(e));
       });
@@ -507,9 +533,9 @@ export default function VelocityScreen() {
         }
       );
     };
-    /* 카메라는 한 번만 켠다 — 처리기는 ref · 안정된 setState(countMiss 는 setMisses · voiceRef 만 읽는다)만 쓴다 */
+    // Wait for the role before requesting a format. Mode changes can restart the camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [highRes, openCamera]);
 
   /*
    * 카메라 화면에서는 폰이 잠기지 않게 — 삼각대에 두고 안 만지면 30초 뒤 자동 잠금이 카메라를 멈췄다(10-21 밖: 녹화가 26초에서 끊기고
@@ -556,7 +582,7 @@ export default function VelocityScreen() {
       cameraPos,
       sessionType,
       zone,
-      distM: phoneDistOf(rubberDistM),
+      distM: cameraDistance,
       frame: { width: info.mainWidth, height: info.mainHeight, fps: info.mainFps },
       cameraClockStart: DualCamera.now?.() ?? null,
     });
@@ -574,6 +600,7 @@ export default function VelocityScreen() {
     void loadJson(setupKeyOf(next)).then((raw) => applySetup(parseSetup(raw)));
   };
   const openMode = (next: CameraMode, today: string) => {
+    if (next === 'speed' && start?.isAdmin && !fallback) setInfo(null);
     setMode(next);
     void saveLastMode(next);
     void loadJson(TIPS_SKIP_KEY).then((d) => {
@@ -623,6 +650,8 @@ export default function VelocityScreen() {
     ack();
     setUnrecorded(0);
     setMisses({});
+    setSetupStage('level');
+    setMagnify(false);
     setDistOk(false);
     setStep('prep');
   };
@@ -656,7 +685,15 @@ export default function VelocityScreen() {
       return;
     }
     if (step === 'abs') return setStep('prep');
-    if (step === 'prep' && !entryMode) return setStep('mode');
+    if (step === 'prep' && fieldTrial && distOk) {
+      if (setupStage === 'level') return setDistOk(false);
+      setSetupStage(setupStage === 'plate' ? 'frame' : 'level');
+      return;
+    }
+    if (step === 'prep' && !entryMode) {
+      if (highRes) setInfo(null);
+      return setStep('mode');
+    }
     close();
   };
   const backLabel = tipsAt != null ? '안내 닫기' : step === 'abs' ? '촬영 준비로' : step === 'prep' && !entryMode ? '모드 고르기로' : '구속 측정 나가기';
@@ -754,6 +791,23 @@ export default function VelocityScreen() {
   const excludedN = pitches.filter((x) => distanceMismatch(x.analysis) != null).length;
   const frame = info ? { width: info.mainWidth, height: info.mainHeight } : { width: 1080, height: 1920 };
   const zoneView = view.width ? frameRectToView(zone, frame, view) : null;
+  const calibrating = fieldTrial && step === 'prep' && distOk && !error && !blocked;
+  const aligning = calibrating && setupStage === 'plate';
+  const scale = aligning && magnify ? (highRes ? 10 : 6) : 1;
+  const [anchor, setAnchor] = useState({ x: 0.5, y: 0.5 });
+  const dx = scale === 1 ? 0 : (0.5 - anchor.x) * view.width * scale;
+  const dy = scale === 1 ? 0 : (0.5 - anchor.y) * view.height * scale;
+  const zoomAtZone = () => {
+    if (zoneView) setAnchor({ x: zoneView.x + zoneView.w / 2, y: zoneView.y + zoneView.h / 2 });
+    setMagnify(true);
+  };
+  const resetZone = () => {
+    const w = highRes ? 0.03 : 0.06;
+    const next = fitZone(centerZone({ x: 0, y: 0, w, h: w }), cameraPos, frame);
+    setZone(next);
+    const rect = view.width ? frameRectToView(next, frame, view) : null;
+    if (rect) setAnchor({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
+  };
   const measuring = step === 'measure' && live && !ended;
   /* ABS — 플레이트 보정 · 존 상자(웹 velocity-screen 의 useAbsSession 과 같은 입력: 긴 변 화각 → 초점 px, 숙임 · 좌우 기울기) */
   const abs = useAbs({
@@ -787,7 +841,12 @@ export default function VelocityScreen() {
       .catch(() => undefined)
       .finally(() => setTimeout(() => setFocusBusy(false), 600));
   };
-  const tips = tipsFor(mode);
+  const tips = tipsFor(mode).map(tip => {
+    if (!fieldTrial) return tip;
+    if (tip.key === 'howto-speed') return { ...tip, short: '투수판 뒤 약 61cm, 높이 1.52m 이상에 폰을 세워요. 홈을 가운데 두고 릴리스를 흰 네모에 맞춰요.', long: '투수판에서 공을 받는 곳까지 거리를 입력해요. 폰과 투수판 사이 간격을 확인하고 수평, 릴리스, 홈 순서로 맞춰요.' };
+    if (tip.key === 'fps') return { ...tip, title: highRes ? '4K · 60fps · 1배' : '1080p · 60fps · 2배', short: '촬영 화면의 해상도와 프레임 수를 확인해요.', long: '삼각대를 고정하고 화면 기록은 꺼 주세요.' };
+    return tip;
+  });
   const verb = mode === 'abs' ? '판정' : '측정';
   const receiverLabel = RECEIVERS.find((r) => r.value === receiver)?.label ?? '망';
   const editable = step === 'prep' || step === 'abs';
@@ -827,7 +886,7 @@ export default function VelocityScreen() {
     step === 'measure'
       ? STATUS[phase]
       : step === 'prep'
-        ? [prepView === 'tilt' ? '수평 확인' : prepView === 'ready' ? '준비 완료' : '촬영 준비', prepView === 'tilt' ? '#ffd08a' : GREEN]
+        ? [calibrating ? ({ level: '수평 확인', frame: '구도 확인', plate: '홈 맞추기' })[setupStage] : prepView === 'tilt' ? '수평 확인' : prepView === 'ready' ? '준비 완료' : '촬영 준비', prepView === 'tilt' ? '#ffd08a' : GREEN]
         : step === 'abs'
           ? ['홈플레이트 맞추기', abs.calib?.ok ? GREEN : '#ffd08a']
           : null;
@@ -894,9 +953,43 @@ export default function VelocityScreen() {
     note = '무엇을 할지 골라 주세요';
   } else if (step === 'prep') {
     panelKey = `prep-${prepView}`;
-    if (prepView === 'first') {
+    if (calibrating && setupStage === 'level') {
+      panel = <FlowPanel compact title="흰 점을 가운데에 맞춰요"
+        body={tilt ? `좌우 ${tilt.roll.toFixed(1)}° · 앞뒤 ${tilt.pitch.toFixed(1)}°` : '센서 값이 없으면 눈으로 수평을 확인해요.'}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <InlineLink label="− 10cm" onPress={() => setBehind(v => Math.max(0, Math.round(v*100-10)/100))} />
+          <Text style={{ color: p.ink }}>투수판 뒤 {behind.toFixed(2)}m</Text>
+          <InlineLink label="+ 10cm" onPress={() => setBehind(v => Math.min(5, Math.round(v*100+10)/100))} />
+        </View>
+      </FlowPanel>;
+      note = '투수판에서 폰까지 실제 거리를 맞춰요.';
+      actions = <>
+        <FlowButton kind="secondary" label="거리 수정" onPress={() => setDistSheet(true)} />
+        <FlowButton label="확인" disabled={!info || !canStart} onPress={() => setSetupStage('frame')} />
+      </>;
+    } else if (calibrating && setupStage === 'frame') {
+      panel = <FlowPanel compact title="홈은 중앙에, 릴리스는 흰 네모 안에" body="투수가 공을 놓는 손과 홈이 모두 보이게 해요." />;
+      note = canStart ? `폰에서 받는 곳까지 ${cameraDistance.toFixed(1)}m` : '수평을 다시 맞춰 주세요.';
+      actions = <>
+        <FlowButton kind="secondary" label="이전" onPress={back} />
+        <FlowButton label="계속" disabled={!info || !canStart} onPress={() => { resetZone(); setMagnify(true); setSetupStage('plate'); }} />
+      </>;
+    } else if (aligning) {
+      panel = <FlowPanel compact title="화면을 끌어 존을 홈에 맞춰요">
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <InlineLink label="초기화" onPress={resetZone} />
+          <InlineLink label={magnify ? '축소' : '확대'} onPress={() => magnify ? setMagnify(false) : zoomAtZone()} />
+          <InlineLink label={focusBusy ? '초점 조절 중' : '초점 맞추기'} onPress={refocus} />
+        </View>
+      </FlowPanel>;
+      note = canStart ? '확대는 미리보기에만 적용돼요.' : '수평을 다시 맞춰 주세요.';
+      actions = <>
+        <FlowButton kind="secondary" label="뒤로" onPress={back} />
+        <FlowButton label="확인 후 시작" disabled={!info || !canStart || focusBusy} onPress={() => { refocus(); startMeasure(); }} />
+      </>;
+    } else if (prepView === 'first') {
       panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 놓을 자리를 확인해요" body={`투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m에 폰을 두고 던지는 방향을 정면으로 보게 해요.`}>
+        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 놓을 자리를 확인해요" body={fieldTrial ? '투수판 뒤 약 61cm, 높이 1.52m 이상에 삼각대를 세우고 홈을 향하게 해요.' : `투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m에 폰을 두고 던지는 방향을 정면으로 보게 해요.`}>
           {compact ? null : <MetaRows rows={[['폰 고정', '삼각대'], ['배경', '공이 잘 보이는 곳']]} />}
         </FlowPanel>
       );
@@ -1225,13 +1318,48 @@ export default function VelocityScreen() {
     <View style={[styles.root, { backgroundColor: p.page, paddingTop: inset.top }]}>
       <FlowHeader title={step === 'mode' ? '카메라' : modeMeta.title} onBack={back} backLabel={backLabel} onHelp={blocked ? undefined : () => setHelp('howto')} />
       <View style={styles.finder} onLayout={(e) => setView(e.nativeEvent.layout)}>
-        <DualCameraPreview style={StyleSheet.absoluteFill} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateX: dx }, { translateY: dy }, { scale }] }]}>
+          <DualCameraPreview style={StyleSheet.absoluteFill} />
+        </View>
         <VelocityEngine ref={engine} fieldTrial={fieldTrial} onTrialReady={setTrialReady} />
         {/* 존 크기 — 측정 전엔 뷰파인더 어디서든 두 손가락으로 벌려 크기(자리는 표적 밑 고정) */}
-        {step === 'prep' && !distSheet ? <ZonePinch onGrow={growZone}>{null}</ZonePinch> : null}
+        {step === 'prep' && !fieldTrial && !distSheet ? <ZonePinch onGrow={growZone}>{null}</ZonePinch> : null}
         {/* 릴리스 표적 — 알아채기 켬(하늘) · 투구를 알아챔(노랑). 공 그림은 그리지 않는다(실측 궤적으로 오해하지 않게) */}
-        {step !== 'loading' && step !== 'mode' && !blocked ? <ReleaseTarget state={measuring ? (status.visible > 0 ? 'capturing' : 'armed') : 'idle'} /> : null}
-        {(editable || step === 'measure') && zoneView ? (
+        {calibrating && setupStage === 'level' ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={{ width: 124, height: 124, borderRadius: 62, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: level ? GREEN : '#fff', backgroundColor: '#0006' }}>
+              <View style={{ position: 'absolute', width: 32, height: 32, borderWidth: 1, borderColor: '#fff', borderRadius: 16 }} />
+              <View style={{ width: 12, height: 12, backgroundColor: '#fff', borderRadius: 6, transform: [{ translateX: Math.max(-48,Math.min(48,(tilt?.roll ?? 0)*8)) }, { translateY: Math.max(-48,Math.min(48,(tilt?.pitch ?? 0)*3)) }] }} />
+            </View>
+          </View>
+        ) : null}
+        {(calibrating && setupStage === 'frame') || (fieldTrial && step === 'measure') ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+            <View style={{ width: '45%', aspectRatio: 1, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />
+            </View>
+          </View>
+        ) : null}
+        {aligning && zoneView && view.height > 0 ? (
+          <View style={StyleSheet.absoluteFill}
+            onStartShouldSetResponder={() => true}
+            onResponderGrant={({ nativeEvent: e }) => { drag.current = { x: e.pageX, y: e.pageY, zone }; }}
+            onResponderMove={({ nativeEvent: e }) => {
+              const start = drag.current;
+              const v = visibleFrameRect(frame, view);
+              const bounds = { x: v.x + v.w * ((scale === 1 ? 0.5 : anchor.x) - 0.5/scale), y: v.y + v.h * ((scale === 1 ? 0.5 : anchor.y) - 0.5/scale), w: v.w/scale, h: v.h/scale };
+              setZone(fitZone({ ...start.zone, x: start.zone.x+(e.pageX-start.x)*v.w/view.width/scale, y: start.zone.y+(e.pageY-start.y)*v.h/view.height/scale }, cameraPos, frame, bounds));
+            }}>
+            <View pointerEvents="none" style={{ position: 'absolute', borderColor: '#fff', borderWidth: scale === 1 ? 1 : 2,
+              left: view.width*(0.5+(zoneView.x-0.5)*scale)+dx, top: view.height*(0.5+(zoneView.y-0.5)*scale)+dy,
+              width: zoneView.w*view.width*scale, height: zoneView.h*view.height*scale, alignItems: 'center' }}>
+              <View style={{ position: 'absolute', top: '110%', width: '90%', height: '8%', backgroundColor: '#fffd' }} />
+              <View style={{ position: 'absolute', top: '117%', borderTopWidth: zoneView.w*view.width*scale*.12, borderTopColor: '#fffd', borderLeftWidth: zoneView.w*view.width*scale*.4, borderRightWidth: zoneView.w*view.width*scale*.4, borderLeftColor: 'transparent', borderRightColor: 'transparent' }} />
+            </View>
+          </View>
+        ) : null}
+        {!fieldTrial && step !== 'loading' && step !== 'mode' && !blocked ? <ReleaseTarget state={measuring ? (status.visible > 0 ? 'capturing' : 'armed') : 'idle'} /> : null}
+        {((editable && !fieldTrial) || step === 'measure') && zoneView ? (
           <ZoneOverlay
             editable={step === 'prep'}
             onGrow={growZone}
@@ -1279,6 +1407,11 @@ export default function VelocityScreen() {
                 <CamChip tone={camWarn ? 'warn' : undefined} label="카메라 진단" onPress={start?.isAdmin ? () => setDiag(timings.current) : undefined}>
                   {error ? '카메라 오류' : info ? `${fieldTrial && trialReady ? '시험 엔진 · ' : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
                 </CamChip>
+              </View>
+            ) : null}
+            {fieldTrial && fps?.shutterDen && fps.iso ? (
+              <View style={{ alignSelf: 'flex-end' }}>
+                <CamChip label="현재 셔터 속도와 감도">{`1/${fps.shutterDen}초 · ISO ${fps.iso}`}</CamChip>
               </View>
             ) : null}
             {/* 아이폰 화면 기록 — 인코더를 같이 써 장면이 빠지고 공을 놓친다(10-20 금윤호 실내). 영상이 필요하면 앱의 세션 녹화로 */}
@@ -1349,7 +1482,7 @@ export default function VelocityScreen() {
         }}
       />
       <FlowSheet visible={help === 'howto'} title="촬영 방법" onClose={() => setHelp(null)} bottom={inset.bottom}>
-        <HelpRows rows={HOWTO_ROWS} />
+        <HelpRows rows={fieldTrial ? [['폰 놓기', '투수판 뒤 약 61cm, 높이 1.52m 이상에 고정해요.'], ...HOWTO_ROWS.slice(1)] : HOWTO_ROWS} />
         <View style={{ marginTop: 18, flexDirection: 'row' }}>
           <FlowButton
             kind="secondary"
@@ -1364,7 +1497,7 @@ export default function VelocityScreen() {
       </FlowSheet>
       <FlowSheet visible={help === 'silent'} title="반응이 없나요?" onClose={() => setHelp(null)} bottom={inset.bottom}>
         <Text style={[styles.sheetBody, { color: p.muted }]}>감지되지 않은 투구는 자동으로 셀 수 없어요. 아래를 확인하고 다시 던져 주세요.</Text>
-        <HelpRows rows={SILENT_ROWS} />
+        <HelpRows rows={fieldTrial ? [['폰 자리', '릴리스가 흰 네모 안에 보이는지 확인해요.'], ...SILENT_ROWS.slice(1)] : SILENT_ROWS} />
         <View style={{ marginTop: 18, flexDirection: 'row', gap: 8 }}>
           <FlowButton kind="secondary" label="촬영 방법" onPress={() => setHelp('howto')} />
           <FlowButton label={`${verb} 화면`} onPress={() => setHelp(null)} />
@@ -1439,7 +1572,7 @@ function pillText(info: StartInfo, fps: FpsState | null) {
   return [
     `${Math.min(info.mainWidth, info.mainHeight)}p`,
     `${fps?.fps ?? Math.round(info.mainFps)}fps`,
-    '2배',
+    info.mainWidth === 2160 ? '1배' : '2배',
     ...(fps?.dropped ? [`버림 ${fps.dropped}`] : []),
     ...(info.debugBuild ? ['DEBUG'] : []),
     ...((fps?.thermal ?? 0) >= 2 ? ['뜨거움'] : []),
