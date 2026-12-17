@@ -122,7 +122,7 @@ type Step = 'loading' | 'mode' | 'guide' | 'prep' | 'abs' | 'measure';
 /** 측정 중 판 — 알림 단계(detected · tracking · calculating)는 재기 흐름 상태에서, 나머지는 마지막 결과에서 */
 type Phase = 'waiting' | 'detected' | 'tracking' | 'calculating' | 'result' | 'missed' | 'failed' | 'backlog';
 /** 마지막으로 끝난 시도 — 구속을 얻은 공(result)인지, 못 얻은 까닭이 무엇인지(공 길 · 계산 · 앞 공 처리 중) */
-type Outcome = { kind: 'result' } | { kind: 'missed' | 'failed'; text: string; miss?: MissReason };
+type Outcome = { kind: 'result' } | { kind: 'missed' | 'failed'; text: string; miss?: MissReason; trialKmh?: number };
 /** isAdmin 대표관리자(진단 · 관리자 저장) · canAbs · canRecord 준관리자도(2026-10-20, lib/permissions.ts — 옛 서버면 isAdmin 으로) */
 type Start = { isAdmin: boolean; canAbs: boolean; canRecord: boolean; today: string; fit: CalFit };
 
@@ -389,7 +389,7 @@ export default function VelocityScreen() {
     const myGen = ++cameraGen;
     const capture = new AppCapture(
       () => engine.current,
-      () => ({ ...SETTINGS, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
+      () => ({ ...SETTINGS, fieldTrial: highRes, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
       {
         onResult: (result, meta) => {
           const a = absRef.current;
@@ -399,13 +399,13 @@ export default function VelocityScreen() {
           if (out.list) {
             setList(out.list);
             setOutcome({ kind: 'result' });
-          } else if (out.notice) {
+          } else if (out.notice || (highRes && result.fieldSpeed)) {
             /*
              * 엔진이 공 길을 못 따라가 거부(why 없음) → 공 확인 실패. 길은 잡았는데 믿을 수 없는 값(믿음 낮음 · 앞 공과 거리 다름) → 계산 실패.
              * 둘 다 숫자는 남기지 않는다(decide 가 목록에 안 넣는다).
              */
             const why = out.verdict.kept ? undefined : out.verdict.why;
-            setOutcome({ kind: why ? 'failed' : 'missed', text: out.notice, miss: out.miss });
+            setOutcome({ kind: why ? 'failed' : 'missed', text: out.notice ?? '기존 기록 없음', miss: out.miss, trialKmh: highRes ? result.fieldSpeed?.kmh : undefined });
             setUnrecorded((n) => n + 1);
             if (out.miss) countMiss(out.miss);
             else say('측정 불가');
@@ -1282,6 +1282,10 @@ export default function VelocityScreen() {
           <FlowButton label={`계속 ${verb}`} onPress={ack} />
         </>
       );
+    } else if (fieldTrial && (phase === 'missed' || phase === 'failed') && outcome && outcome.kind !== 'result' && outcome.trialKmh != null) {
+      panel = <FlowPanel eyebrow="시험 구속 · 미기록" title={`${sp(outcome.trialKmh)} ${ul}`} body={cleaned} />;
+      note = '기존 측정 기준을 통과하지 않아 기록과 통계에서 제외했어요.';
+      actions = <>{endBtn}<FlowButton label="계속 측정" onPress={ack} /></>;
     } else if (phase === 'missed' || phase === 'failed') {
       panel = (
         <FlowPanel tone="danger" title={phase === 'missed' ? '공을 끝까지 찾지 못했어요' : abs.on ? '판정하지 못했어요' : '구속을 계산하지 못했어요'} body={cleaned}>

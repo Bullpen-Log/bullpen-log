@@ -304,7 +304,8 @@ export class AppCapture {
     if (!this.armedNow) return;
     if (e.kind === 'net') this.netAt = Date.now();
     /* 모델이 도는 동안 옛 알림은 버린다 — 헛 알림이 계산기 줄 · 훑기 쉼을 차지했다(SPEC-detect D4) */
-    else if (Date.now() - this.netAt < NET_ALIVE_MS) return;
+    else if (Date.now() - this.netAt < NET_ALIVE_MS &&
+      !(this.settings().fieldTrial && (e.kind === 'ball' || e.kind === 'motion') && !this.jobs.length)) return;
     this.lastThrowAt = Date.now();
     if (e.kind === 'skip') {
       this.handlers.onAttempt?.({
@@ -583,7 +584,7 @@ export class AppCapture {
      * 공 길이 거의 없으면 헛알림 — 띄웠던 공이면 알리고, 아니면 조용히 넘긴다. 아니면 화면이 받을지 정한다. 훑기가 공 감지 모델로 찾은 공(sweep)은
      * 안 띄웠어도 공 길이 있으면 못 잰 까닭을 알린다(2026-10-22 — 알림 없이 던진 공이 말없이 사라지던 것).
      */
-    const silent = !ok && ((!job.visible && !job.sweep) || track < 4);
+    const silent = !result.fieldSpeed && !ok && ((!job.visible && !job.sweep) || track < 4);
     if (silent && job.visible) this.handlers.onNotice(LOST_BALL_NOTE, MISS_REASONS.short, 'missed');
     let decided: Verdict;
     try {

@@ -36,6 +36,7 @@ export type MeasureOpts = {
 
 /** engine-client.tsx LocateOpts 와 같다 — 조용할 때 훑기(2.7)가 클립에서 공 시각만 찾을 때 */
 export type LocateOpts = {
+  fieldTrial?: boolean;
   fps: number;
   fovDeg: number;
   approach: 'receding' | 'approaching';
@@ -300,7 +301,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
       return { result: r.result, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
     async locate(clip, opts) {
-      const r = await ask({ t: 'locate', opts }, clip);
+      const r = await ask({ t: 'locate', opts: fieldTrial ? { ...opts, fieldTrial: true } : opts }, clip);
       return { found: r.found ?? null, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
     busy: () => inEngine.current.size > 0,

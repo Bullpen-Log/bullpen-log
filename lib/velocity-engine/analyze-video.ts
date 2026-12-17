@@ -772,7 +772,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     const { result, window } = first;
     // Keep the established measurement and its calibration independent of this comparison.
     let fieldSpeed = null;
-    if (options.fieldTrial === true && approach === 'receding' && result.measure.ok &&
+    if (options.fieldTrial === true && approach === 'receding' && (result.measure.ok || (sourceW === 2160 && result.measure.code !== 'CAMERA_SHAKE')) &&
         dec && first.planned && ((sourceW === 1080 && sourceH === 1920) || (sourceW === 2160 && sourceH === 3840)) &&
         fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
         options.netHits && options.netHits.length >= 3) {
@@ -929,7 +929,7 @@ export async function warmDecoder(): Promise<void> {
  * (drawImage → getImageData → toLuma)은 되감기 길과 같고, 짚는 시각(seek)도 같다 — 그 시각에 보이는 장면(시작이 그 시각 이하인
  * 마지막 장면). 웹코덱이 없거나 코덱을 못 풀면 null — 되감기로 꺼낸다. fill 이 던지면 부르는 쪽이 되감기로 마저 꺼낸다.
  */
-async function openDecoder(file: File) {
+export async function openDecoder(file: File) {
   if (typeof VideoDecoder === 'undefined') return null;
   const { ALL_FORMATS, BlobSource, Input, VideoSampleSink } = await import('mediabunny');
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
