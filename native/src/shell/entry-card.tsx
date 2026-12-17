@@ -86,6 +86,8 @@ export function useEntryCardFrame(inset: EdgeInsets) {
   const maxH = Math.max(0, (kb > 0 ? kbTop - 8 : boxH - Math.max(inset.bottom, 12)) - top);
   return {
     ready: boxH > 0,
+    restTop,
+    keyboardOverlap: kb > 0 ? Math.max(0, kb + 8 - restTop) : 0,
     pinned,
     narrow: cardW > 0 && cardW < 380,
     top,

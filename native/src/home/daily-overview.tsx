@@ -20,6 +20,8 @@ import Svg, {
 } from 'react-native-svg';
 import { isRestSession } from '@/lib/session-type';
 import { cacheEpoch } from '~/lib/store';
+import { hasCheckinFeedback, takeCheckinFeedback } from '~/checkin/home-sync';
+import { whenStill } from '~/shell/transition';
 import { type Palette, usePalette, withAlpha } from '~/lib/ui';
 import type { PitchLog } from '~/pitch/api';
 import type { RecordsCategory } from '~/records/intent';
@@ -45,6 +47,7 @@ const POP_AT = 0.22;
 const DRAWN_AT = 0.62;
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 type Props = {
+  visible: boolean;
   home: AppHome;
   today: string;
   selected: string;
@@ -64,6 +67,7 @@ type Props = {
 type History = { date: string; epoch: number; detail: DayDetail | null };
 
 export function DailyOverview({
+  visible,
   home,
   today,
   selected,
@@ -228,7 +232,8 @@ export function DailyOverview({
         </View>
         <Completion
           key={`condition-${completionKey}`}
-          animate={selected === today}
+          checkinDay={selected === today ? today : undefined}
+          animate={visible && selected === today}
           label="체크인"
           caption={checkinCaption}
           done={checked}
@@ -301,6 +306,7 @@ export function DailyOverview({
 }
 
 function Completion({
+  checkinDay,
   animate,
   label,
   caption,
@@ -309,6 +315,7 @@ function Completion({
   onPress,
   c,
 }: {
+  checkinDay?: string;
   animate: boolean;
   label: string;
   caption: string;
@@ -325,7 +332,7 @@ function Completion({
       onPress={onPress}
       style={styles.completion}
     >
-      <CompletionMark animate={animate} done={done} disabled={disabled} c={c} />
+      <CompletionMark checkinDay={checkinDay} animate={animate} done={done} disabled={disabled} c={c} />
       <Text style={[styles.completionTitle, { color: c.ink }]}>{label}</Text>
       <Text
         style={[
@@ -341,11 +348,13 @@ function Completion({
 }
 
 function CompletionMark({
+  checkinDay,
   animate,
   done,
   disabled,
   c,
 }: {
+  checkinDay?: string;
   animate: boolean;
   done: boolean;
   disabled: boolean;
@@ -357,25 +366,38 @@ function CompletionMark({
   useEffect(() => {
     const newlyDone = done && !previous.current;
     previous.current = done;
-    if (!(newlyDone && animate)) {
-      progress.set(done ? 1 : 0);
+    const waiting = checkinDay && done && hasCheckinFeedback(checkinDay);
+    if (!animate || !(checkinDay ? waiting : newlyDone)) {
+      progress.set(done && (!waiting || reduce) ? 1 : 0);
       return;
     }
-    /* 토스 송금 완료처럼 — 원이 툭 튀어 오를 때 묵직하게 한 번, 체크가 다 그려질 때 '완료' 진동. 움직임 줄이기면 진동만 */
-    if (reduce) {
-      progress.set(1);
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      return;
-    }
-    progress.set(0);
-    progress.set(withTiming(1, { duration: CHECK_MS, easing: Easing.linear }));
-    const pop = setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), CHECK_MS * POP_AT);
-    const drawn = setTimeout(() => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success), CHECK_MS * DRAWN_AT);
+    let pop: ReturnType<typeof setTimeout> | undefined;
+    let drawn: ReturnType<typeof setTimeout> | undefined;
+    const play = () => {
+      if (checkinDay && !takeCheckinFeedback(checkinDay)) {
+        progress.set(1);
+        return;
+      }
+      /* 토스 송금 완료처럼 — 원이 툭 튀어 오를 때 묵직하게 한 번, 체크가 다 그려질 때 '완료' 진동. 움직임 줄이기면 진동만 */
+      if (reduce) {
+        progress.set(1);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        return;
+      }
+      progress.set(0);
+      progress.set(withTiming(1, { duration: CHECK_MS, easing: Easing.linear }));
+      pop = setTimeout(() => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium), CHECK_MS * POP_AT);
+      drawn = setTimeout(() => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success), CHECK_MS * DRAWN_AT);
+    };
+    if (checkinDay && !reduce) progress.set(0);
+    const cancel = checkinDay ? whenStill(play) : undefined;
+    if (!checkinDay) play();
     return () => {
+      cancel?.();
       clearTimeout(pop);
       clearTimeout(drawn);
     };
-  }, [animate, done, reduce, progress]);
+  }, [animate, checkinDay, done, reduce, progress]);
 
   const face = useAnimatedStyle(() => {
     const time = progress.get();
