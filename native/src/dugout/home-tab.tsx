@@ -1,6 +1,6 @@
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionSheetIOS, Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppDugout, loadAppVenues, MeetupCard } from '@/app/actions/app-dugout';
 import type { loadAppCommunity } from '@/app/actions/community';
@@ -12,6 +12,7 @@ import { useCountry } from '~/lib/country-store';
 import { READABLE } from '~/lib/layout';
 import { rpc, RpcError } from '~/lib/rpc';
 import { CONTROL, RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { showAppMenu } from '~/shell/app-dialog';
 import { PageHead, SectionHead, Segmented } from '~/shell/heading';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon, type IconName } from '~/shell/icon';
@@ -190,7 +191,7 @@ const areaOf = (r: { region: string | null; district: string | null }) => (r.reg
 function pickRegion() {
   if (Platform.OS !== 'ios') return;
   const regions = ['전국', ...COMMUNITY_REGIONS];
-  ActionSheetIOS.showActionSheetWithOptions(
+  showAppMenu(
     { title: '어느 동네 모임을 볼까요?', options: [...regions, '취소'], cancelButtonIndex: regions.length },
     (i) => {
       if (i >= regions.length) return;
@@ -199,7 +200,7 @@ function pickRegion() {
       const list = DISTRICTS[region] ?? [];
       if (list.length <= 1) return setMeetupRegion({ region, district: null });
       const opts = [`${region} 전체`, ...list];
-      ActionSheetIOS.showActionSheetWithOptions({ title: region, options: [...opts, '취소'], cancelButtonIndex: opts.length }, (j) => {
+      showAppMenu({ title: region, options: [...opts, '취소'], cancelButtonIndex: opts.length }, (j) => {
         if (j >= opts.length) return;
         setMeetupRegion({ region, district: j === 0 ? null : opts[j] });
       });

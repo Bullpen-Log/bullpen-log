@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useState } from 'react';
 import { ChevronRight, Film, RotateCcw, Trash2 } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
@@ -254,12 +255,13 @@ export function SessionPanel({
           variant="danger"
           disabled={pending}
           className="h-9 px-3 py-0 text-xs"
-          onClick={() => {
-            if (
-              window.confirm(
-                `${sessionName(s)} 세션(${s.pitches.length}구)을 지울까요? 같이 만든 투구 기록과 클립도 지워져요.`
-              )
-            ) {
+          onClick={async () => {
+            if (await askAppConfirm({
+              title: `${sessionName(s)} 세션(${s.pitches.length}구)을 지울까요?`,
+              detail: '같이 만든 투구 기록과 클립도 지워져요.',
+              confirmLabel: '세션 지우기',
+              danger: true,
+            })) {
               onRun(() => adminDeleteVelocitySession(s.id), onDeleted);
             }
           }}
@@ -648,8 +650,8 @@ export function PitchPreview({
             variant="ghost"
             className="h-9 px-3 py-0 text-xs"
             disabled={pending}
-            onClick={() => {
-              if (window.confirm('영상만 지울까요? 공과 잰 값은 남아요.')) {
+            onClick={async () => {
+              if (await askAppConfirm({ title: '영상만 지울까요?', detail: '공과 잰 값은 남아요.', confirmLabel: '영상 지우기', danger: true })) {
                 onRun(() => adminDeleteClip(p.id));
               }
             }}
@@ -663,8 +665,8 @@ export function PitchPreview({
           variant="danger"
           className="h-9 px-3 py-0 text-xs"
           disabled={pending}
-          onClick={() => {
-            if (window.confirm(`${pitchName(p)}을 지울까요? 영상도 같이 지워져요.`)) {
+          onClick={async () => {
+            if (await askAppConfirm({ title: `${pitchName(p)}을 지울까요?`, detail: '영상도 같이 지워져요.', confirmLabel: '공 지우기', danger: true })) {
               onRun(() => adminDeleteVelocityPitch(p.id), onDeleted);
             }
           }}
@@ -878,12 +880,13 @@ export function CalibRunPanel({
         variant="danger"
         disabled={pending}
         className="h-9 px-3 py-0 text-xs"
-        onClick={() => {
-          if (
-            window.confirm(
-              `${calibRunName(run)}(결과 ${run.results}개)를 지울까요? 원본 공과 영상은 남아요.`
-            )
-          ) {
+        onClick={async () => {
+          if (await askAppConfirm({
+            title: `${calibRunName(run)}(결과 ${run.results}개)를 지울까요?`,
+            detail: '원본 공과 영상은 남아요.',
+            confirmLabel: '차수 지우기',
+            danger: true,
+          })) {
             onRun(() => adminDeleteCalibRun(run.id), onDeleted);
           }
         }}

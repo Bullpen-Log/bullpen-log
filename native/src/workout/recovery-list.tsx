@@ -1,6 +1,7 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AMOUNT_LIMITS } from '@/lib/exercise-meta';
 import { formatWeight, fromWeight, round1, toWeight, type WeightUnit } from '@/lib/units';
 import { resolveRecordingContract, type RecordingContract } from '@/lib/workout/load/contract';
@@ -147,7 +148,7 @@ export function RecoveryList({ reload = 0, onSettled }: { reload?: number; onSet
     setEditing(null);
     setCtx(null);
   }
-  const changed = () => Alert.alert('계정이 바뀌었거나 이미 없는 세트예요', '아무것도 바꾸지 않았어요. 목록을 다시 확인해 주세요.');
+  const changed = () => showAppAlert('계정이 바뀌었거나 이미 없는 세트예요', '아무것도 바꾸지 않았어요. 목록을 다시 확인해 주세요.');
   const titleOf = useCallback((p: PendingSet) => ctx?.titles[p.exerciseId]?.title ?? '운동', [ctx]);
   const contractOf = useCallback((p: PendingSet) => ctx?.titles[p.exerciseId]?.contract ?? null, [ctx]);
   const fmtKg = (kg: number) => formatWeight(kg, unit) ?? `${kg}kg`;
@@ -161,9 +162,9 @@ export function RecoveryList({ reload = 0, onSettled }: { reload?: number; onSet
       setBusy(null);
     }
     const now = outbox.snapshot().find((x) => keyOf(x) === keyOf(p));
-    if (!now) Alert.alert('보냈어요');
-    else if (now.held) Alert.alert(heldReasonOf(now.held)?.title ?? '보내지 못했어요', heldReasonOf(now.held)?.message ?? undefined);
-    else Alert.alert(r === 'offline' ? '신호가 돌아오면 다시 보내요' : '잠시 뒤에 다시 보내요');
+    if (!now) showAppAlert('보냈어요');
+    else if (now.held) showAppAlert(heldReasonOf(now.held)?.title ?? '보내지 못했어요', heldReasonOf(now.held)?.message ?? undefined);
+    else showAppAlert(r === 'offline' ? '신호가 돌아오면 다시 보내요' : '잠시 뒤에 다시 보내요');
   };
   const retry = (p: PendingSet) => {
     if (outbox.release(p, owner)) void sendNow(p);
@@ -193,13 +194,13 @@ export function RecoveryList({ reload = 0, onSettled }: { reload?: number; onSet
     let bound = 0;
     if (outboxOwner() !== who) return changed();
     for (const p of unknownRows) if (confirmed.has(p.sessionId) && outbox.bindOwner(p, who)) bound++;
-    Alert.alert(
+    showAppAlert(
       bound ? `${bound}개를 이 계정의 세트로 확인했어요` : failed ? '지금 확인하지 못했어요' : '이 계정의 운동 기록에서 찾지 못했어요',
       failed && !bound ? '신호가 돌아오면 다시 눌러 주세요.' : undefined
     );
   };
   const confirmDiscard = (title: string, onYes: () => void) =>
-    Alert.alert(title, '이 기기에서만 지워요. 서버에 이미 들어간 기록은 그대로예요. 지운 뒤에는 되돌릴 수 없어요.', [
+    showAppAlert(title, '이 기기에서만 지워요. 서버에 이미 들어간 기록은 그대로예요. 지운 뒤에는 되돌릴 수 없어요.', [
       { text: '취소', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: onYes },
     ]);

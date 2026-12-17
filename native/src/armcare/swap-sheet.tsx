@@ -1,10 +1,11 @@
 import { withJosa } from '@/lib/korean';
-import { Alert, ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { PlayerItem } from '@/app/(session)/armcare/play/[id]/armcare-player';
 import { ARMCARE_SWAP_TABS, type ArmcareSwapOptions, type ArmcareSwapRequest } from '@/lib/armcare/swap';
 import { useArmcareSwap } from '@/lib/armcare/use-swap';
 import { rpc } from '~/lib/rpc';
 import { RADIUS, SURFACE, TYPE, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Press } from '~/shell/press';
 import { Segmented } from '~/shell/heading';
 import { Sheet } from '~/workout/sheets';
@@ -64,7 +65,7 @@ export function ArmcareSwapSheet({ request, title, onDone, onClose, c }: {
             accessibilityLabel={`${withJosa(pick.title, '으로/로')} 바꾸기`}
             onPress={() => {
               if (!pick.warning && !pick.mateTitle) return void swap.choose(pick.id);
-              Alert.alert('운동을 바꿀까요?', [pick.warning, pick.mateTitle && '짝 운동도 ' + pick.mateTitle + ' 동작으로 바꿀 수 있어요.'].filter(Boolean).join('\n'), [
+              showAppAlert('운동을 바꿀까요?', [pick.warning, pick.mateTitle && '짝 운동도 ' + pick.mateTitle + ' 동작으로 바꿀 수 있어요.'].filter(Boolean).join('\n'), [
                 { text: '취소', style: 'cancel' },
                 { text: '이 운동만 변경', onPress: () => void swap.choose(pick.id) },
                 ...(pick.mateTitle ? [{ text: '함께 변경', onPress: () => void swap.choose(pick.id, true) }] : []),

@@ -1,8 +1,9 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toDateKey } from '@/lib/pitch-stats';
@@ -139,7 +140,7 @@ export default function TrainingTodayScreen() {
         /* 워밍업 창도 앱 화면으로(판 7) — 웹을 거치지 않고 */
         else if (e.to.startsWith('/workout/warmup')) router.push('/warmup' as Href);
         /* 통증을 남긴 날 — 웹 /workout/rest 와 같은 말을 알림창으로 */
-        else if (e.to.startsWith('/workout/rest')) Alert.alert(REST_DAY.title, REST_DAY.body);
+        else if (e.to.startsWith('/workout/rest')) showAppAlert(REST_DAY.title, REST_DAY.body);
         else if (e.to === '/training') await load();
         else leave(e.to);
       } else toast(`운동을 열지 못했어요. ${e instanceof Error ? e.message : '신호가 약해요. 잠시 뒤 다시 눌러 주세요.'}`, 'error');

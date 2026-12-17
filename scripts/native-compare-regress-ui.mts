@@ -126,7 +126,20 @@ function hookRuntime() {
 const UI_ROOT = process.env.COMPARE_UI_ROOT ? process.env.COMPARE_UI_ROOT.replace(/\/?$/, '/') : ROOT;
 const srcOf = (file: string) => (file.startsWith('native/src/compare/ui/') ? UI_ROOT : ROOT) + file;
 export const hasUi = (file: string) => fs.existsSync(srcOf(file));
+const dialogMock = {
+  showAppAlert(_title: string, _message?: string, buttons?: { text: string; onPress?: () => void }[]) {
+    const button = buttons?.find((entry) => entry.text === alertPick.label);
+    alertPick.label = null;
+    button?.onPress?.();
+  },
+  showAppMenu(options: { options: string[] }, choose: (index: number) => void) {
+    const index = options.options.indexOf(sheetPick.label ?? '');
+    sheetPick.label = null;
+    if (index !== -1) choose(index);
+  },
+};
 function compile(file: string, mocks: Record<string, unknown>) {
+  mocks = { '~/shell/app-dialog': dialogMock, ...mocks };
   const src = fs.readFileSync(srcOf(file), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const m = { exports: {} as Record<string, unknown> };
@@ -276,21 +289,6 @@ const rn = {
   ScrollView: 'ScrollView',
   Pressable: 'Pressable',
   ActivityIndicator: 'ActivityIndicator',
-  Alert: {
-    alert(...args: unknown[]) {
-      const buttons = args[2] as { text: string; onPress?: () => void }[] | undefined;
-      const b = buttons?.find((x) => x.text === alertPick.label);
-      alertPick.label = null;
-      b?.onPress?.();
-    },
-  },
-  ActionSheetIOS: {
-    showActionSheetWithOptions(o: { options: string[] }, cb: (i: number) => void) {
-      const i = o.options.indexOf(sheetPick.label ?? '');
-      sheetPick.label = null;
-      if (i >= 0) cb(i);
-    },
-  },
   Modal: 'Modal',
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Keyboard: {

@@ -1,12 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AuthState } from '@/app/actions/auth';
 import { accountForm, clearSession } from '~/account/session';
 import { READABLE } from '~/lib/layout';
 import { usePalette, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { leaveTo } from '~/shell/web-nav';
 import { DUGOUT_GREEN, DugoutMark } from '~/dugout/mark';
 
@@ -22,7 +23,7 @@ const CONTACT = 'bullpenlog.com@gmail.com';
 const safeNext = (n?: string) => (n && n.startsWith('/') && !n.startsWith('//') ? n : '/');
 
 function forgotPassword() {
-  Alert.alert('비밀번호를 잊었어요', `가입한 이메일을 적어 운영팀(${CONTACT})에 보내 주세요. 임시 비밀번호를 만들어 드려요.`, [
+  showAppAlert('비밀번호를 잊었어요', `가입한 이메일을 적어 운영팀(${CONTACT})에 보내 주세요. 임시 비밀번호를 만들어 드려요.`, [
     { text: '닫기', style: 'cancel' },
     { text: '메일 쓰기', onPress: () => void Linking.openURL(`mailto:${CONTACT}?subject=${encodeURIComponent('덕아웃 비밀번호 찾기')}`).catch(() => undefined) },
   ]);

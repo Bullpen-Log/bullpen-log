@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { HomeworkView } from '@/app/actions/app-lesson';
 import { HOMEWORK_STATUS_LABEL, doneLabel, needsCoachLook } from '@/lib/org/homework';
 import { call } from '~/community/parts';
 import { CONTROL, TYPE, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Card, Empty, dayLabel } from '~/org/parts';
 import { TalkToggle } from '~/org/thread';
@@ -90,7 +91,7 @@ function Actions({ h, who, onChanged, c }: { h: HomeworkView; who: Who; onChange
     );
   }
   const menu = () =>
-    Alert.alert('숙제', needsCoachLook(h.status) ? `${HOMEWORK_STATUS_LABEL[h.status]} — 보고 확인하면 완료가 돼요.` : undefined, [
+    showAppAlert('숙제', needsCoachLook(h.status) ? `${HOMEWORK_STATUS_LABEL[h.status]} — 보고 확인하면 완료가 돼요.` : undefined, [
       ...(needsCoachLook(h.status) ? [{ text: '확인했어요(완료)', onPress: () => void send('app-lesson.setHomeworkStatus', who.orgId, h.id, 'done') }] : []),
       ...(open(h.status) || needsCoachLook(h.status)
         ? [{ text: '면제', onPress: () => void send('app-lesson.setHomeworkStatus', who.orgId, h.id, 'excused') }]

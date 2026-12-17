@@ -1,10 +1,11 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { SymbolView } from 'expo-symbols';
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Animated, AppState, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { EXERCISE_NOTE_MAX, cleanExerciseNote } from '@/lib/exercise-meta';
 import { referenceWatchUrl } from '@/lib/reference-video';
 import { rpc } from '~/lib/rpc';
@@ -245,7 +246,7 @@ export function NoteBox({
   /* [취소] — 고친 글이 있으면 버릴지 묻는다(계속 쓰면 초안 그대로) */
   const cancel = () => {
     if (!dirty(writing)) return setDraft(null);
-    Alert.alert('메모를 저장하지 않고 닫을까요?', undefined, [
+    showAppAlert('메모를 저장하지 않고 닫을까요?', undefined, [
       { text: '계속 쓰기', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: () => setDraft(null) },
     ]);

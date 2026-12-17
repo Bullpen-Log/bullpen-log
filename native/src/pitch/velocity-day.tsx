@@ -1,10 +1,11 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import * as Haptics from 'expo-haptics';
 import { pushOpen } from '~/shell/release';
 import { type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LogPrefill, PitchEdit, VelocityPitchView, VelocitySessionView } from '@/lib/velocity-meta';
 import { CONFIDENCE_TEXT, PITCH_RESULTS, PITCH_TYPES, pitchTypeLabel, sessionSetupText, summarize, zoneLabel } from '@/lib/velocity-meta';
@@ -109,7 +110,7 @@ export function VelocityDay({
   const sessionOf = (p: VelocityPitchView) => data.sessions.find((s) => s.pitches.some((q) => q.id === p.id));
 
   const removeSession = (s: VelocitySessionView) =>
-    Alert.alert('이 측정 세션을 지울까요?', `공 ${s.pitches.length}개와 영상이 함께 지워져요.`, [
+    showAppAlert('이 측정 세션을 지울까요?', `공 ${s.pitches.length}개와 영상이 함께 지워져요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',
@@ -408,7 +409,7 @@ function EditSheet({ pitch, onClose, onSaved }: { pitch: VelocityPitchView; onCl
     onClose();
   };
   const remove = () =>
-    Alert.alert('이 공을 지울까요?', '영상도 함께 지워져요.', [
+    showAppAlert('이 공을 지울까요?', '영상도 함께 지워져요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

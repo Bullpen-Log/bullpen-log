@@ -1,5 +1,6 @@
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { LoadingExit } from '~/shell/loading-exit';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,7 +13,6 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, LayoutAnimationConfig, cubicBezier } from 'react-native-reanimated';
 import {
   AccessibilityInfo,
-  Alert,
   AppState,
   Keyboard,
   KeyboardAvoidingView,
@@ -158,7 +158,7 @@ export default function WorkoutScreen() {
           if (e.to?.startsWith('/workout/warmup')) return router.replace('/warmup' as Href);
           if (e.to?.startsWith('/workout/rest')) {
             router.back();
-            return Alert.alert(REST_DAY.title, REST_DAY.body);
+            return showAppAlert(REST_DAY.title, REST_DAY.body);
           }
           return leave(e.to ?? '/login');
         }
@@ -915,7 +915,7 @@ function Run({
       /* 서버(isAbandoned)와 같은 기준 — 판 날짜가 오늘보다 앞이고 3시간 넘게 아무 일 없음(옛 서버는 판 날짜가 없어 마지막 세트 날짜로) */
       if (Date.now() - since < STALE_AFTER_MS || toDateKey(new Date()) === (dateKey ?? toDateKey(new Date(since)))) return;
       staleAsked.current = true;
-      Alert.alert('지난 운동은 기록으로 닫아요', '남긴 세트는 저장돼 있어요. 오늘 운동은 트레이닝에서 새로 시작해 주세요.', [
+      showAppAlert('지난 운동은 기록으로 닫아요', '남긴 세트는 저장돼 있어요. 오늘 운동은 트레이닝에서 새로 시작해 주세요.', [
         { text: '확인', onPress: () => leave(TRAINING_HOME_HREF) },
       ]);
     });
@@ -1448,7 +1448,7 @@ function Run({
    * EX-LOAD01 — 붙든 세트 [버리기]: 묻고 나서 폰에서만 뺀다(서버에 이미 있는 값은 그대로). 대기열은 이 단추 말고는 붙든 세트를 빼지 않는다.
    */
   const discardHeld = (t: ShownSet) => {
-    Alert.alert('이 세트를 버릴까요?', '폰에만 있던 이 세트의 값이 사라져요. 되돌릴 수 없어요.', [
+    showAppAlert('이 세트를 버릴까요?', '폰에만 있던 이 세트의 값이 사라져요. 되돌릴 수 없어요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '버리기',
@@ -1543,7 +1543,7 @@ function Run({
     const others = leaving ? list.filter((e) => e.id !== ex.id && typed.current.has(e.id)) : [];
     if (!here && !others.length) return go();
     const message = [here ? `${ex.title} ${liveText}` : null, ...others.map((e) => e.title)].filter(Boolean).join('\n');
-    Alert.alert('적은 세트를 남기지 않았어요', message, [
+    showAppAlert('적은 세트를 남기지 않았어요', message, [
       here ? { text: '남기기', onPress: save } : { text: '확인하기', onPress: () => goTo(list.indexOf(others[0])) },
       { text: `그냥 ${verb}`, style: 'destructive', onPress: go },
       { text: '취소', style: 'cancel' },
@@ -1589,7 +1589,7 @@ function Run({
       setPhase('idle');
       closeSheet();
       /* 저절로 닫힌 판 · 없는 판 — 말없이 나가지 않는다(2026-12-08 점검) */
-      Alert.alert(st.state === 'ABANDONED' ? '오래 멈춰 있던 운동이라 기록으로 닫혔어요. 남긴 세트는 저장돼 있어요.' : '운동을 찾지 못했어요.');
+      showAppAlert(st.state === 'ABANDONED' ? '오래 멈춰 있던 운동이라 기록으로 닫혔어요. 남긴 세트는 저장돼 있어요.' : '운동을 찾지 못했어요.');
       return leave(TRAINING_HOME_HREF);
     } catch (e) {
       if (navigation.isFocused() && e instanceof RpcError && e.code === 'redirect') return leave(e.to ?? '/login');
@@ -1633,7 +1633,7 @@ function Run({
       setPhase('idle');
       if (res.state === 'missing' || res.state === 'closed') {
         closeSheet();
-        Alert.alert(res.error);
+        showAppAlert(res.error);
         return leave(TRAINING_HOME_HREF);
       }
       showFinishSheet(res.error);
@@ -1716,7 +1716,7 @@ function Run({
        지우면 원래 값을 잃는다. 보류는 못 보낸 기록에 남아 사람이 하나씩 다시 보내거나 버린다(렌더 검토 D3) */
     const mineP = pending.filter((p) => !p.held);
     const lines = mineP.map((p) => `${list.find((e) => e.id === p.exerciseId)?.title ?? '운동'} ${p.setNo}번 세트`).join('\n');
-    Alert.alert(`세트 ${mineP.length}개를 빼고 마칠까요?`, `${lines}\n\n서버에 이미 들어간 세트는 그대로 남기고, 없는 세트만 빼요. 뺀 세트는 되돌릴 수 없어요.`, [
+    showAppAlert(`세트 ${mineP.length}개를 빼고 마칠까요?`, `${lines}\n\n서버에 이미 들어간 세트는 그대로 남기고, 없는 세트만 빼요. 뺀 세트는 되돌릴 수 없어요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '빼고 마치기',

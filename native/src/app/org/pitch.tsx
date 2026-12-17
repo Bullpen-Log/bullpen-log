@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadOrgMembers, loadProxyLogs } from '@/app/actions/app-org';
 import { EFFORT_CHIPS, effortScaleText } from '@/lib/pitch-effort';
@@ -9,6 +9,7 @@ import { REST_SESSION_TYPE, SESSION_TYPES } from '@/lib/session-type';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { ChoiceChips, DateStepper, Field, formCall } from '~/org/forms';
 import { Card, Empty, GroupTitle, Primary, dayLabel } from '~/org/parts';
@@ -57,7 +58,7 @@ export default function TeamPitchScreen() {
       return null;
     });
   const undo = (id: string, label: string) =>
-    Alert.alert(`${label} 기록을 지울까요?`, '코치가 적은 줄만 지워요.', [
+    showAppAlert(`${label} 기록을 지울까요?`, '코치가 적은 줄만 지워요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

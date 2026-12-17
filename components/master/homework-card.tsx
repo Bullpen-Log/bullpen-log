@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useEffect, useState } from 'react';
 import {
   assignHomework,
@@ -36,7 +37,7 @@ export function HomeworkCard({ orgId, memberId, todayKey }: { orgId: string; mem
   const reload = () => setVersion((v) => v + 1);
 
   const change = async (id: string, status: 'assigned' | 'excused' | 'canceled' | 'done') => {
-    if (status === 'canceled' && !window.confirm('이 숙제를 취소할까요?')) return;
+    if (status === 'canceled' && !await askAppConfirm({ title: '이 숙제를 취소할까요?', confirmLabel: '숙제 취소', danger: true })) return;
     const r = await setHomeworkStatus(orgId, id, status);
     if (!r.ok) return toast(r.error ?? '바꾸지 못했어요.');
     reload();

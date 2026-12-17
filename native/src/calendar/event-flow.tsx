@@ -1,8 +1,8 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -201,7 +201,7 @@ export function CalendarEventFlow({
         ops.dismissError();
       };
       if (replace && draftChanged(draft, before))
-        Alert.alert('최신 내용으로 바꿀까요?', '현재 작성한 내용은 사라져요.', [
+        showAppAlert('최신 내용으로 바꿀까요?', '현재 작성한 내용은 사라져요.', [
           { text: '계속 작성', style: 'cancel' },
           { text: '최신 내용 불러오기', onPress: apply },
         ]);
@@ -269,7 +269,7 @@ export function CalendarEventFlow({
     if (picker) return setPicker(null);
     if (operation.pending || mode === 'detail' || !draftChanged(draft, before))
       return onClose();
-    Alert.alert('일정 작성을 그만둘까요?', '작성한 내용은 저장되지 않아요.', [
+    showAppAlert('일정 작성을 그만둘까요?', '작성한 내용은 저장되지 않아요.', [
       { text: '계속 작성', style: 'cancel' },
       { text: '나가기', style: 'destructive', onPress: onClose },
     ]);
@@ -286,7 +286,7 @@ export function CalendarEventFlow({
     if (!base || base.owner !== undefined || operation.pending || operation.busy)
       return;
     const event = base;
-    Alert.alert('일정을 삭제할까요?', `‘${event.title}’ 일정이 삭제돼요.`, [
+    showAppAlert('일정을 삭제할까요?', `‘${event.title}’ 일정이 삭제돼요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '일정 삭제',

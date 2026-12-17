@@ -1,3 +1,4 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { LabGalleryPicker } from '~/lab/gallery-picker';
 import { startPickUi } from '~/videos/filters';
@@ -6,7 +7,7 @@ import { Image } from 'expo-image';
 import { type Href, router, Stack, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppAnalysisConsent } from '@/app/actions/analysis-consent';
@@ -584,7 +585,7 @@ function InfoStep(p: {
   const fps = LAB_VIEWS.map((v) => up.picked[v]?.fps ?? null);
   const unknown = fps.some((x) => x == null);
   const pickHand = () =>
-    Alert.alert('던지는 손', '이번 분석에만 적용돼요.', [
+    showAppAlert('던지는 손', '이번 분석에만 적용돼요.', [
       { text: '오른손', onPress: () => p.setHand('R') },
       { text: '왼손', onPress: () => p.setHand('L') },
       { text: '취소', style: 'cancel' },

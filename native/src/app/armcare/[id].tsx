@@ -1,3 +1,4 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { LoadingExit } from '~/shell/loading-exit';
 import { Icon } from '~/shell/icon';
@@ -5,7 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatSeconds } from '@/lib/exercise-meta';
 import { primaryArea } from '@/lib/armcare/anatomy';
@@ -429,7 +430,7 @@ function Player({
   const progressLabel = `${completedSets} / ${totalSets}세트 완료`;
   const close = () => closeDone();
   const finish = (first?: () => void) =>
-    Alert.alert('루틴을 마칠까요?', '수행한 세트만 기록에 남아요.', [
+    showAppAlert('루틴을 마칠까요?', '수행한 세트만 기록에 남아요.', [
       { text: '계속하기', style: 'cancel' },
       { text: '마치기', onPress: () => {
         first?.();
@@ -439,7 +440,7 @@ function Player({
   /* 운동 중 닫기와 완료 화면에서 나가기 — 이 기기에 못 담았거나 서버가 받지 않은 기록이 있으면 먼저 알린다(나가도 저장으로 바뀌지 않는다) */
   const closeDone = () => {
     if (localCount + refusedCount === 0) return leaveNow();
-    Alert.alert(
+    showAppAlert(
       '저장되지 않은 기록이 있어요',
       localCount > 0 ? `운동 기록 ${localCount}개는 이 기기에도 저장되지 않아 앱을 닫으면 남지 않을 수 있어요.` : `운동 기록 ${refusedCount}개가 서버에 저장되지 않았어요. 암케어 목록에서 다시 체크해 주세요.`,
       [
@@ -717,7 +718,7 @@ function Player({
                     label="직접 완료"
                     align="right"
                     onPress={() =>
-                      Alert.alert(`${two ? (state.side === 0 ? '한쪽' : '반대쪽') : '이번'} 버티기를 마쳤나요?`, '시간이 남아 있어도 이번 버티기를 여기서 마쳐요.', [
+                      showAppAlert(`${two ? (state.side === 0 ? '한쪽' : '반대쪽') : '이번'} 버티기를 마쳤나요?`, '시간이 남아 있어도 이번 버티기를 여기서 마쳐요.', [
                         { text: '아니요', style: 'cancel' },
                         { text: '마쳤어요', onPress: () => dispatch({ type: 'clock-end', clock, at: Date.now() }) },
                       ])

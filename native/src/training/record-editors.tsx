@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import {
   recordNoteMatches,
   type RecordNote,
@@ -14,6 +14,7 @@ import { leave } from '~/mechanics/parts';
 import type { Palette } from '~/lib/ui';
 import { Sheet } from '~/workout/sheets';
 import { IntensitySlider } from '~/workout/intensity-slider';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { toast } from '~/shell/toast';
@@ -128,7 +129,7 @@ export function RecordEditors({
   const close = () => {
     if (lock.current) return;
     if (dirty.current && !pending)
-      Alert.alert('수정한 내용을 남길까요?', undefined, [
+      showAppAlert('수정한 내용을 남길까요?', undefined, [
         { text: '계속 수정', style: 'cancel' },
         {
           text: '저장하지 않고 닫기',

@@ -13,10 +13,11 @@ import { READABLE } from '~/lib/layout';
 import { Press } from '~/shell/press';
 import { Icon } from '~/shell/icon';
 import { useDockBottom } from '~/coach/dock-room';
-import { useRef, type ComponentRef } from 'react';
+import { useMemo, useRef, type ComponentRef } from 'react';
 import { GUIDE_A11Y, GUIDE_LABELS } from '@/lib/workout/guide/copy';
 import { useDetailGuide } from '~/workout/guide/use-guide';
 import { drillGuideItem } from '~/workout/guide/items';
+import { drillOverlay } from '@/lib/mechanics/drill-selector';
 
 /**
  * 드릴 상세(앱 화면, 2026-10-31 드릴 시안 02) — 투구 드릴 목록의 카드 · 메커니즘 실행의 [드릴 상세] · 3D 분석에서 찾은 목록이 연다.
@@ -78,7 +79,10 @@ function FromList({ id, entry, c }: { id: string; entry: DrillEntry; c: Palette 
   );
 }
 
-function Body({ item, entry, failed, retry, c }: { item: Drill; entry: DrillEntry; failed: string | null; retry: (() => void) | null; c: Palette }) {
+function Body({ item: raw, entry, failed, retry, c }: { item: Drill; entry: DrillEntry; failed: string | null; retry: (() => void) | null; c: Palette }) {
+  /* 승인된 새 이름(63) — 화면 이름만. ID · 경로 · 가이드 열쇠 · 별은 그대로 */
+  const renamed = drillOverlay(raw.id)?.title;
+  const item = useMemo(() => (renamed ? { ...raw, title: renamed } : raw), [raw, renamed]);
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('drill', item.id, item.favorite);

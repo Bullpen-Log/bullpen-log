@@ -1,11 +1,10 @@
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
-  ActionSheetIOS,
-  Alert,
   KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
@@ -247,7 +246,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
       params: { id: e.view.id, builder: 'edit', bname: routineId ? '루틴 고치기' : '새 루틴', bsets: String(sets) },
     } as Href);
   const openMore = (e: BuilderExercise) =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showAppMenu(
       { title: e.view.title, options: ['운동 상세 보기', '운동 빼기', '취소'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
       (i) => {
         if (i === 0) openDetail(e, items.find((it) => it.exerciseId === e.view.id)?.sets ?? e.defaultSets);
@@ -343,7 +342,7 @@ function Builder({ data, isNew, c }: { data: RoutineBuilderData; isNew: boolean;
     if (submitted.current) send(submitted.current, true);
   };
   const remove = () =>
-    Alert.alert('이 루틴을 지울까요?', `‘${name.trim() || base.name}’ 항목을 지우면 되돌릴 수 없어요. 그동안 체크한 운동 기록은 그대로 남아요.`, [
+    showAppAlert('이 루틴을 지울까요?', `‘${name.trim() || base.name}’ 항목을 지우면 되돌릴 수 없어요. 그동안 체크한 운동 기록은 그대로 남아요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

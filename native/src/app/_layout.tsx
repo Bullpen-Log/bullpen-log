@@ -2,6 +2,7 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { router, Stack, usePathname } from 'expo-router';
 import { noteTransition, whenStill } from '~/shell/transition';
 import { KangBanner } from '~/coach/kang-banner';
+import { AppDialogHost } from '~/shell/app-dialog-host';
 import { Toaster } from '~/shell/toast';
 import { Intro, hideSplashUnlessIntro } from '~/shell/intro';
 import * as SplashScreen from 'expo-splash-screen';
@@ -216,6 +217,7 @@ export default function RootLayout() {
       </FullWindowOverlay>
       {/* 시작 연출 — 로고 → SINKER, 2026-10-27 승인 2.20초(shell/intro-timeline.ts). 사이트가 늦으면 index.tsx 의 첫 불러오기 판이 이어 받는다 */}
       <Intro />
+      <AppDialogHost />
     </GestureHandlerRootView>
   );
 }

@@ -2,7 +2,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
   PROGRAM_ADVANCE_NOTE,
@@ -16,6 +16,7 @@ import {
 } from '@/lib/program/program';
 import { withJosa } from '@/lib/korean';
 import { rpc, RpcError } from '~/lib/rpc';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { act } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
@@ -121,7 +122,7 @@ export default function ProgramDetailScreen() {
 
   /** 확인 창 뒤 서버 동작 — 끝나면 알리고 다시 읽는다(그만두기). 하는 동안 · 실패는 아래 고정 단추 위 한 곳에 */
   const confirm = (head: string, detail: string, label: string, pendingLabel: string, action: string, doneText: string) =>
-    Alert.alert(head, detail, [
+    showAppAlert(head, detail, [
       { text: '취소', style: 'cancel' },
       {
         text: label,

@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
+import { showAppMenu } from '~/shell/app-dialog';
 import { pushOpen } from '~/shell/release';
 import { type Href } from 'expo-router';
 import { type ComponentRef, memo, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActionSheetIOS, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { STRONG_EFFORT_PCT, effortBand, effortText, readEffort } from '@/lib/pitch-effort';
 import { EMPTY_FIND, filterLogs, isFindActive, type FindQuery } from '@/lib/pitch-find';
@@ -177,7 +178,7 @@ export function LogList({
   const thumbs = usePathThumbs(openPaths);
 
   const pickSort = () =>
-    ActionSheetIOS.showActionSheetWithOptions({ options: [...SORTS.map((s) => s.label), '취소'], cancelButtonIndex: SORTS.length }, (i) => {
+    showAppMenu({ options: [...SORTS.map((s) => s.label), '취소'], cancelButtonIndex: SORTS.length }, (i) => {
       if (i < SORTS.length) setSort(SORTS[i].key);
     });
 

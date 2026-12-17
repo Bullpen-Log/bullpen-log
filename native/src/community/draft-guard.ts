@@ -1,5 +1,5 @@
 import { usePreventRemove } from 'expo-router';
-import { Alert } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 
 /** 묻는 글 — leave 가 없으면 나가지 못하게만 알린다(저장하는 중) */
 export type DraftGuardText = { title: string; message?: string; stay: string; leave?: string };
@@ -11,7 +11,7 @@ export type DraftGuardText = { title: string; message?: string; stay: string; le
 export function useDraftGuard(dirty: boolean, text?: DraftGuardText): () => void {
   return usePreventRemove(dirty, ({ repeat }) => {
     const t = text ?? { title: '작성 중인 내용이 있어요. 나갈까요?', stay: '계속 쓰기', leave: '나가기' };
-    Alert.alert(t.title, t.message, [
+    showAppAlert(t.title, t.message, [
       { text: t.stay, style: 'cancel' },
       ...(t.leave ? [{ text: t.leave, style: 'destructive' as const, onPress: repeat }] : []),
     ]);

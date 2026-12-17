@@ -1,9 +1,10 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppAnalysisConsent } from '@/app/actions/analysis-consent';
 import type { AnalysisConsentDoc } from '@/lib/analysis-consent';
@@ -176,7 +177,7 @@ function Manage({ d, onChanged, c }: { d: AppAnalysisConsent; onChanged: () => v
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const revoke = () =>
-    Alert.alert('국외 이전 동의를 철회할까요?', '새 3D 분석은 다시 동의해야 시작할 수 있어요. 이미 분석 서버가 받은 분석은 멈추지 않고 끝까지 진행돼요.', [
+    showAppAlert('국외 이전 동의를 철회할까요?', '새 3D 분석은 다시 동의해야 시작할 수 있어요. 이미 분석 서버가 받은 분석은 멈추지 않고 끝까지 진행돼요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '철회',

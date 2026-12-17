@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { EventDetail, EventMemberView, PlanView, loadEventDetail } from '@/app/actions/app-team';
 import { EVENT_KIND_LABEL, type EventKind } from '@/lib/org/rules';
@@ -12,6 +12,7 @@ import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { HiddenNote } from '~/org/coach';
 import { READABLE } from '~/lib/layout';
 import { CONTROL, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { showAppAlert, showAppPrompt } from '~/shell/app-dialog';
 import { Segmented } from '~/shell/heading';
 import { toast } from '~/shell/toast';
 import { ChoiceChips, dayWithWeekday, st as fst } from '~/org/forms';
@@ -131,7 +132,7 @@ function Roster({ d, org, send, busy, c }: Part) {
   const [open, setOpen] = useState(false);
   const live = d.members.filter((m) => !m.left);
   const remove = (m: EventMemberView) =>
-    Alert.alert(`${m.nickname}을(를) 명단에서 뺄까요?`, '이 훈련의 활동 대상에서 빠져요.', [
+    showAppAlert(`${m.nickname}을(를) 명단에서 뺄까요?`, '이 훈련의 활동 대상에서 빠져요.', [
       { text: '취소', style: 'cancel' },
       { text: '빼기', style: 'destructive', onPress: () => void send('뺐어요', 'app-team.setRosterMember', org, d.event.id, m.memberId, false) },
     ]);
@@ -336,7 +337,7 @@ function Result({ d, org, send, busy, c }: Part) {
   const pending = d.members.filter((m) => m.pending).length;
   const when = new Date(d.event.confirmedAt);
   const settle = (m: EventMemberView, exerciseId: string, name: string) =>
-    Alert.alert(`${m.nickname} · ${name}`, '선수가 그날 따로 남긴 같은 운동이에요. 팀 훈련이었나요?', [
+    showAppAlert(`${m.nickname} · ${name}`, '선수가 그날 따로 남긴 같은 운동이에요. 팀 훈련이었나요?', [
       { text: '닫기', style: 'cancel' },
       { text: '팀 훈련에 잇기(선수 기록으로)', onPress: () => void send('맞췄어요', 'app-team.resolveTeamCheck', org, d.event.id, m.memberId, exerciseId, 'link') },
       { text: '따로 한 운동(팀 기록도)', onPress: () => void send('팀 기록도 남겼어요', 'app-team.resolveTeamCheck', org, d.event.id, m.memberId, exerciseId, 'separate') },
@@ -391,19 +392,17 @@ function Outings({ d, org, send, busy, c }: Part) {
   const live = d.members.filter((m) => !m.left);
   const drafts = live.filter((m) => m.outing?.status === 'draft').length;
   const limit = (m: EventMemberView, role: OutingRole) =>
-    Alert.prompt(
+    showAppPrompt(
       `${m.nickname} ${OUTING_ROLE_LABEL[role]}`,
       `투구 수 한도(선택, 1~${PITCH_LIMIT_MAX})`,
       [
         { text: '취소', style: 'cancel' },
         { text: '저장', onPress: (v?: string) => void send('', 'app-team.saveOuting', org, d.event.id, m.memberId, role, v?.trim() || null) },
       ],
-      'plain-text',
-      m.outing?.pitchLimit ? String(m.outing.pitchLimit) : '',
-      'number-pad'
+      { defaultValue: m.outing?.pitchLimit ? String(m.outing.pitchLimit) : '', keyboardType: 'number-pad' }
     );
   const pick = (m: EventMemberView) =>
-    Alert.alert(m.nickname, '등판 역할', [
+    showAppAlert(m.nickname, '등판 역할', [
       ...OUTING_ROLES.map((r) => ({ text: OUTING_ROLE_LABEL[r], onPress: () => limit(m, r) })),
       ...(m.outing ? [{ text: '빼기', style: 'destructive' as const, onPress: () => void send('', 'app-team.saveOuting', org, d.event.id, m.memberId, null, null) }] : []),
       { text: '닫기', style: 'cancel' as const },

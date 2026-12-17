@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ClipEditor, type ClipSubmit } from '@/components/clip/clip-editor';
@@ -365,15 +366,18 @@ export function useClipFlow({
       const snapshot = list[i];
       const clip = await getClip(snapshot.exerciseId);
       if (!clip || clip.savedAt !== snapshot.savedAt) continue;
-      if (
-        isUploaded(clip.exerciseId) &&
-        !window.confirm(
-          `${clip.label} — 이미 올린 영상이 있어요. 폰에 맡겨 둔 영상으로 바꿀까요?
-취소하면 맡겨 둔 영상을 버려요.`
-        )
-      ) {
-        await dropClip(clip.exerciseId, clip.savedAt);
-        continue;
+      if (isUploaded(clip.exerciseId)) {
+        const replace = await askAppConfirm({
+          title: '이미 올린 영상을 바꿀까요?',
+          detail: `${clip.label} · '맡겨 둔 영상 버리기'를 누르면 이 기기에 저장된 영상만 지워요.`,
+          confirmLabel: '영상 바꾸기',
+          cancelLabel: '맡겨 둔 영상 버리기',
+        });
+        if (replace === null) break;
+        if (!replace) {
+          await dropClip(clip.exerciseId, clip.savedAt);
+          continue;
+        }
       }
       setRetry({ index: i, total: list.length, p: 0 });
       const res = await sendClip(clip, (p) =>

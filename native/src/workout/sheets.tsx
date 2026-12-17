@@ -1,10 +1,11 @@
 import { CoachGlassButton } from '~/coach/coach-glass';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { useFavs } from '~/training/favorites';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollLockScope } from '~/shell/scroll-lock';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
@@ -276,8 +277,8 @@ export function ListSheet({
               disabled={busy || exercises.length === 1}
               onPress={() =>
                 done > 0
-                  ? Alert.alert('세트를 남긴 운동은 뺄 수 없어요', '남긴 세트는 기록에 그대로 있어요.')
-                  : Alert.alert('오늘 목록에서 뺄까요?', ex.title, [
+                  ? showAppAlert('세트를 남긴 운동은 뺄 수 없어요', '남긴 세트는 기록에 그대로 있어요.')
+                  : showAppAlert('오늘 목록에서 뺄까요?', ex.title, [
                       { text: '취소', style: 'cancel' },
                       { text: '빼기', style: 'destructive', onPress: () => onApply(exercises.filter((e) => e.id !== ex.id).map((e) => e.id)) },
                     ])
@@ -359,7 +360,7 @@ export function confirmMissingEquipment(
   item: { title: string; missing?: readonly string[] }, action: string, apply: () => void
 ) {
   if (!item.missing?.length) return apply();
-  Alert.alert('사용할 수 있는 장비가 맞나요?', `${item.title} · ${item.missing.join(' · ')}`, [
+  showAppAlert('사용할 수 있는 장비가 맞나요?', `${item.title} · ${item.missing.join(' · ')}`, [
     { text: '취소', style: 'cancel' },
     { text: action, onPress: apply },
   ]);

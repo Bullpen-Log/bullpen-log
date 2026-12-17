@@ -1,8 +1,9 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppLabListItem, loadAppLabList } from '@/app/actions/pitch-lab';
@@ -203,7 +204,7 @@ function RecentRow({ item, last, onChanged, c }: { item: AppLabListItem; last: b
   const name = item.when ?? '날짜 모름';
   const meta = [item.ground ? (item.ground === 'flat' ? '평지' : '마운드') : null, item.hand ? (item.hand === 'L' ? '왼손' : '오른손') : null].filter(Boolean).join(' · ');
   const remove = () =>
-    Alert.alert(`${name} 분석을 지울까요?`, '옆 · 뒤 영상과 3D 결과가 함께 지워져요. 되돌릴 수 없어요.', [
+    showAppAlert(`${name} 분석을 지울까요?`, '옆 · 뒤 영상과 3D 결과가 함께 지워져요. 되돌릴 수 없어요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',
@@ -223,7 +224,7 @@ function RecentRow({ item, last, onChanged, c }: { item: AppLabListItem; last: b
       },
     ]);
   const menu = () =>
-    Alert.alert(name, undefined, [
+    showAppAlert(name, undefined, [
       ...(item.broken ? [] : [{ text: phase === 'active' ? '진행 보기' : '열기', onPress: () => router.push(`/lab/${item.id}` as Href) }]),
       { text: '지우기', style: 'destructive' as const, onPress: remove },
       { text: '닫기', style: 'cancel' as const },

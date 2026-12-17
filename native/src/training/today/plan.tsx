@@ -1,10 +1,11 @@
 import { withQueuedSets, summarizeToday, progressLabel } from '@/lib/workout/today-display';
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { router, type Href } from 'expo-router';
-import { Alert, type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { type ScrollViewInstance, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { formatAmount } from '@/lib/exercise-meta';
 import { withJosa } from '@/lib/korean';
@@ -294,7 +295,7 @@ export function PlanBody({
   };
   /* 줄의 [삭제](2026-12-03) — 밀어서 빼기와 같은 동작, 보이는 단추라 한 번 묻는다 */
   const confirmRemove = (r: TodayRow) =>
-    Alert.alert(`${withJosa(r.title, '을/를')} 목록에서 뺄까요?`, r.done ? '완료 체크도 함께 지워져요.' : undefined, [
+    showAppAlert(`${withJosa(r.title, '을/를')} 목록에서 뺄까요?`, r.done ? '완료 체크도 함께 지워져요.' : undefined, [
       { text: '그대로 두기', style: 'cancel' },
       { text: '삭제', style: 'destructive', onPress: () => void remove(r) },
     ]);
@@ -312,7 +313,7 @@ export function PlanBody({
     await a.reload();
   };
   const confirmClear = () =>
-    Alert.alert('오늘 일정을 삭제할까요?', doneCount > 0 ? '완료 체크는 남아요.' : undefined, [
+    showAppAlert('오늘 일정을 삭제할까요?', doneCount > 0 ? '완료 체크는 남아요.' : undefined, [
       { text: '그대로 두기', style: 'cancel' },
       { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
     ]);

@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadPlanSources } from '@/app/actions/app-team';
 import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { dayWithWeekday } from '~/org/forms';
 import { Card, Empty, st } from '~/org/parts';
@@ -36,7 +37,7 @@ export default function PlanCopyScreen() {
       }
     })();
   const pick = (id: string, title: string) =>
-    Alert.alert(`'${title}'의 메뉴를 가져올까요?`, '더하면 이 일정의 활동 뒤에 붙고, 바꾸면 이 일정의 활동을 지우고 넣어요. 실제 · 결과는 그대로예요.', [
+    showAppAlert(`'${title}'의 메뉴를 가져올까요?`, '더하면 이 일정의 활동 뒤에 붙고, 바꾸면 이 일정의 활동을 지우고 넣어요. 실제 · 결과는 그대로예요.', [
       { text: '취소', style: 'cancel' },
       { text: '더하기', onPress: () => copy(id, 'add') },
       { text: '바꾸기', style: 'destructive', onPress: () => copy(id, 'replace') },

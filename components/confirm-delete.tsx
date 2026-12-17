@@ -30,6 +30,9 @@ export function ConfirmDialog({
   title,
   detail,
   confirmLabel,
+  cancelLabel = '취소',
+  danger = true,
+  onCancel = onClose,
   pending,
   pendingLabel = '지우는 중…',
 }: {
@@ -37,42 +40,42 @@ export function ConfirmDialog({
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  detail: ReactNode;
+  detail?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  onCancel?: () => void;
   pending: boolean;
   /** 누른 뒤 기다리는 동안의 글 — 기본은 '지우는 중…' */
   pendingLabel?: string;
 }) {
-  return (
-    <Modal open={open} onClose={onClose} title={title}>
-      <div className="space-y-5">
-        <div className="text-sm leading-relaxed text-ink">{detail}</div>
+  const buttonClass = 'min-h-12 min-w-0 whitespace-normal break-words rounded-full px-2 py-2.5 text-[1.0625rem] font-semibold transition-opacity active:opacity-70 disabled:opacity-50';
+  const primaryClass = 'bg-[#0070c9] text-white';
+  const secondaryClass = 'bg-surface-2 text-sky-strong';
+  const cancelButton = (
+    <button type="button" onClick={onCancel} className={`${buttonClass} ${danger ? primaryClass : secondaryClass}`}>
+      {cancelLabel}
+    </button>
+  );
+  const confirmButton = (
+    <button
+      type="button"
+      onClick={() => {
+        haptic('medium');
+        onConfirm();
+      }}
+      disabled={pending}
+      className={`${buttonClass} ${danger ? secondaryClass : primaryClass}`}
+    >
+      {pending ? pendingLabel : confirmLabel}
+    </button>
+  );
 
-        {/*
-          휴대폰은 아이폰의 동작 시트처럼 — 가로로 꽉 찬 큰 알약 둘, 빨간 '지우기'가 위 · '취소'가 아래(2026-10-01 '애플처럼').
-          PC 는 예전처럼 오른쪽에 나란히(취소 · 지우기).
-        */}
-        <div className="flex flex-col-reverse gap-2 desk:flex-row desk:flex-wrap desk:items-center desk:justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-12 w-full rounded-full bg-ink/6 px-4 py-2.5 text-base font-medium text-ink transition-colors active:bg-ink/10 desk:min-h-0 desk:w-auto desk:rounded-xl desk:border desk:border-line-strong desk:bg-transparent desk:text-sm desk:hover:border-sky desk:hover:text-sky"
-          >
-            취소
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              /* 무게 있는 것을 확정했다는 '툭'(아이폰 앱처럼, lib/haptics.ts) */
-              haptic('medium');
-              onConfirm();
-            }}
-            disabled={pending}
-            className="min-h-12 w-full rounded-full bg-danger-bg px-4 py-2.5 text-base font-semibold text-danger transition-colors active:opacity-70 disabled:opacity-50 desk:min-h-0 desk:w-auto desk:rounded-xl desk:border desk:border-danger-line desk:text-sm desk:hover:bg-danger-bg/70"
-          >
-            {pending ? pendingLabel : confirmLabel}
-          </button>
-        </div>
+  return (
+    <Modal open={open} onClose={onClose} title={title} look="confirm">
+      {detail ? <div className="-mt-4 mb-6 text-center text-[0.9375rem] leading-relaxed text-muted">{detail}</div> : null}
+      <div className="grid grid-cols-2 gap-2">
+        {danger ? <>{confirmButton}{cancelButton}</> : <>{cancelButton}{confirmButton}</>}
       </div>
     </Modal>
   );

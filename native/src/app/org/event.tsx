@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadOrgEvents } from '@/app/actions/app-org';
 import { EVENT_KINDS, EVENT_MEMO_MAX, EVENT_TITLE_MAX, timeOk, type EventKind } from '@/lib/org/rules';
@@ -9,6 +9,7 @@ import { toDateKey } from '@/lib/pitch-stats';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Box, ChoiceChips, DangerLink, DateStepper, Field, formCall } from '~/org/forms';
 import { Primary } from '~/org/parts';
@@ -77,7 +78,7 @@ export default function OrgEventScreen() {
     const w = await call<{ ok: boolean; sets?: number; players?: number }>('app-team.loadEventWork', p.org, found.id);
     if (!w.ok || !w.sets) return 'keep';
     return new Promise((done) =>
-      Alert.alert(
+      showAppAlert(
         title,
         `이 일정에 선수 ${w.players}명의 팀 훈련 기록 ${w.sets}개(세트 · 투구)를 남겼어요. 실제로 한 운동이면 두세요.`,
         [
@@ -101,7 +102,7 @@ export default function OrgEventScreen() {
       return null;
     });
   const remove = () =>
-    Alert.alert('이 일정을 지울까요?', undefined, [
+    showAppAlert('이 일정을 지울까요?', undefined, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

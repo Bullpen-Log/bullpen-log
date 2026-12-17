@@ -1,10 +1,11 @@
 import { AreaChips } from './area-art';
 
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Thumb } from '~/lib/thumb';
 import { methodByKey, type ArmcareMethodKey } from '@/lib/armcare/methods';
@@ -140,7 +141,7 @@ function InstagramReference({ reference, compact, c }: { reference: InstagramRef
   const { height: screenH } = useWindowDimensions();
   const embedUrl = `${reference.url}embed/`;
   const link = c?.link ?? '#0a84d6';
-  const open = () => void Linking.openURL(reference.url).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
+  const open = () => void Linking.openURL(reference.url).catch(() => showAppAlert('참고 영상을 열 수 없어요'));
   const card = c ? { backgroundColor: c.card, boxShadow: c.float } : { backgroundColor: 'rgba(127,127,127,0.12)' };
   if (blocked)
     return (

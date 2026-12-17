@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadMemberCard, makeInvite } from '@/app/actions/app-org';
 import type { loadMemberHomework } from '@/app/actions/app-lesson';
@@ -9,6 +9,7 @@ import { TalkToggle } from '~/org/thread';
 import { pickAndUploadOrgVideo } from '~/org/video';
 import { NOTE_VIDEOS_MAX } from '@/lib/org/comments';
 import { Bar, call, LoadState, useLoad } from '~/community/parts';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { DangerLink, formCall } from '~/org/forms';
 import { READABLE } from '~/lib/layout';
@@ -55,7 +56,7 @@ export function MemberDetail({ org, id, onRemoved, c }: { org: string; id: strin
     });
   };
   const remove = () =>
-    Alert.alert(`${data?.member.nickname ?? ''}을 뺄까요?`, '조직 화면에서만 빠지고, 선수의 기록은 그대로 남아요.', [
+    showAppAlert(`${data?.member.nickname ?? ''}을 뺄까요?`, '조직 화면에서만 빠지고, 선수의 기록은 그대로 남아요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '빼기',
@@ -107,7 +108,7 @@ function NoteVideoLinks({ noteId, videos, org, onChanged, c }: { noteId: string;
     }
   };
   const remove = () =>
-    Alert.alert('어느 영상을 뺄까요?', '빼면 저장소에서도 지워져요.', [
+    showAppAlert('어느 영상을 뺄까요?', '빼면 저장소에서도 지워져요.', [
       ...videos.map((v, i) => ({
         text: `영상 ${i + 1}`,
         style: 'destructive' as const,
@@ -166,7 +167,7 @@ function Chip({ label, onPress, c }: { label: string; onPress: () => void; c: Pa
 function Body({ data, org, c, onChanged }: { data: Ok; org: string; c: Palette; onChanged: () => void }) {
   const { member, card, scope, notes } = data;
   const removeNote = (noteId: string) =>
-    Alert.alert('이 일지를 지울까요?', '이 일지로 선수 투구 기록에 남긴 공도 함께 지워져요. 선수가 직접 남긴 기록은 그대로예요.', [
+    showAppAlert('이 일지를 지울까요?', '이 일지로 선수 투구 기록에 남긴 공도 함께 지워져요. 선수가 직접 남긴 기록은 그대로예요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

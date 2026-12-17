@@ -117,7 +117,7 @@ function videoDetail() {
     return [state[slot], value => { state[slot] = typeof value === 'function' ? value(state[slot]) : value; }];
   } };
   const { DetailPlayer } = renderModule('videos/detail-player.tsx', {
-    'react-native': { ...native, ActionSheetIOS: { showActionSheetWithOptions: (_options, cb) => { select = cb; } } },
+    '~/shell/app-dialog': { showAppMenu: (_options, cb) => { select = cb; } },
     react,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
     'expo-video': { useVideoPlayer: (_src, init) => {

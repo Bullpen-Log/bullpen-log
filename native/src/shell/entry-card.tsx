@@ -1,7 +1,7 @@
 import type { BlurView as BlurViewType } from 'expo-blur';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { TYPE, usePalette, useTheme, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
@@ -78,6 +78,7 @@ export function useEntryCardFrame(inset: EdgeInsets) {
   const [boxH, setBoxH] = useState(0);
   const [cardW, setCardW] = useState(0);
   const [fullH, setFullH] = useState(0);
+  const { fontScale } = useWindowDimensions();
   const kb = useKeyboardHeight();
   const restTop = Math.max(inset.top + 12, (boxH - CARD_SPACE) / 2);
   const kbTop = boxH - kb;
@@ -90,6 +91,7 @@ export function useEntryCardFrame(inset: EdgeInsets) {
     keyboardOverlap: kb > 0 ? Math.max(0, kb + 8 - restTop) : 0,
     pinned,
     narrow: cardW > 0 && cardW < 380,
+    largeText: fontScale > 1.4,
     top,
     maxH,
     onRootLayout: (e: LayoutChangeEvent) => setBoxH(e.nativeEvent.layout.height),
@@ -136,7 +138,7 @@ export function EntryDatePill({ c, text, label }: { c: Palette; text: string; la
 export type EntryTab = { label: string; done: boolean; /** 다 채운 단계에 대신 보이는 고른 값(✓ 불펜) */ value?: string | null };
 
 /** 위 단계 표시 — 누르면 그 단계로(값은 그대로). 좁은 폰은 지금 단계만 이름 */
-export function EntryTabs({ c, tabs, current, narrow, onGo }: { c: Palette; tabs: EntryTab[]; current: number; narrow: boolean; onGo: (i: number) => void }) {
+export function EntryTabs({ c, tabs, current, narrow, onGo, numberScaleLimit }: { numberScaleLimit?: number; c: Palette; tabs: EntryTab[]; current: number; narrow: boolean; onGo: (i: number) => void }) {
   return (
     <View accessibilityRole="tablist" style={[entryCard.tabs, { backgroundColor: withAlpha(c.ink, 0.05) }]}>
       {tabs.map((t, i) => {
@@ -152,7 +154,7 @@ export function EntryTabs({ c, tabs, current, narrow, onGo }: { c: Palette; tabs
             style={[entryCard.tab, narrow && !on ? entryCard.tabNarrow : null, on && { backgroundColor: c.page, borderColor: c.line, borderWidth: StyleSheet.hairlineWidth }]}
           >
             <View style={[entryCard.tabNum, { backgroundColor: on ? c.action : t.done ? c.skyTint : 'transparent' }]}>
-              {t.done && !on ? <Icon name="check" size={12} color={c.link} /> : <Text style={[TYPE.sub, { color: on ? c.onAction : c.muted, fontWeight: '700' }]}>{i + 1}</Text>}
+              {t.done && !on ? <Icon name="check" size={12} color={c.link} /> : <Text maxFontSizeMultiplier={numberScaleLimit} style={[TYPE.sub, { color: on ? c.onAction : c.muted, fontWeight: '700' }]}>{i + 1}</Text>}
             </View>
             {!narrow || on ? (
               <Text numberOfLines={1} style={[TYPE.sub, { color: on || value ? c.ink : c.muted, fontWeight: on ? '600' : '500', flexShrink: 1 }]}>

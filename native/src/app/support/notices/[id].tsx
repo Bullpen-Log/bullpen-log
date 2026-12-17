@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppNotice } from '@/app/actions/support';
@@ -27,7 +28,7 @@ export default function NoticeScreen() {
 
   const remove = () =>
     notice &&
-    Alert.alert('이 공지를 지울까요?', `${notice.title}\n되돌릴 수 없어요.`, [
+    showAppAlert('이 공지를 지울까요?', `${notice.title}\n되돌릴 수 없어요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

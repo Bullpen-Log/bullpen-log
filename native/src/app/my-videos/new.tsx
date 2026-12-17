@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { File, Paths } from 'expo-file-system';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { cleanFeelNote, FEEL_NOTE_MAX, type NewVideo } from '@/lib/my-videos';
 import { isPhoneVideoPath, phoneAssetId, phoneVideoPath } from '@/lib/phone-video-path';
 import { toDateKey } from '@/lib/pitch-stats';
@@ -12,6 +12,7 @@ import { RADIUS, SPACE, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { discardServerVideo, loadMe } from '~/pitch/api';
 import { PICK_ORIGINAL, attach, attachErrorText, dropPickerTemp, readVideoFacts, saveToPhone } from '~/pitch/attach';
 
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { DateNavButton } from '~/shell/mini-calendar';
 import { Press } from '~/shell/press';
@@ -407,18 +408,18 @@ export default function NewVideoScreen() {
       },
       () => {
         frozen.current = keep;
-        Alert.alert('취소하지 못했어요', '기기에 남긴 초안을 지우지 못했어요. 잠시 뒤 다시 해 주세요.');
+        showAppAlert('취소하지 못했어요', '기기에 남긴 초안을 지우지 못했어요. 잠시 뒤 다시 해 주세요.');
       }
     );
   };
   const askCancel = () =>
-    Alert.alert('추가를 취소할까요?', '이번에 준비한 영상과 작성한 메모를 남기지 않고 돌아가요. 앨범에 있는 원본과 기존 내 영상은 그대로예요.', [
+    showAppAlert('추가를 취소할까요?', '이번에 준비한 영상과 작성한 메모를 남기지 않고 돌아가요. 앨범에 있는 원본과 기존 내 영상은 그대로예요.', [
       { text: '계속 작성', style: 'cancel' },
       { text: '추가 취소', style: 'destructive', onPress: cancelAdd },
     ]);
   const back = () => {
     if (shown.k === 'form' && video && !queued)
-      return Alert.alert('잠시 나갈까요?', '준비한 영상과 메모를 남겨두고 돌아올 수 있어요. 내 영상 목록에서 이어서 작성할 수 있어요.', [
+      return showAppAlert('잠시 나갈까요?', '준비한 영상과 메모를 남겨두고 돌아올 수 있어요. 내 영상 목록에서 이어서 작성할 수 있어요.', [
         { text: '계속 작성', style: 'cancel' },
         { text: '초안 남기고 나가기', onPress: () => void flush().then(() => router.back()) },
         { text: '추가 취소', style: 'destructive', onPress: askCancel },
@@ -428,7 +429,7 @@ export default function NewVideoScreen() {
     router.back();
   };
   const storageInfo = () =>
-    Alert.alert(
+    showAppAlert(
       '저장 위치',
       serverPath
         ? '관리자 영상은 싱커 서버에 보관해요. 앨범에서 가져온 원본은 그대로 남아요.'

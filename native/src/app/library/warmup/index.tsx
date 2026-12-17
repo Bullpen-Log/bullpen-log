@@ -1,7 +1,8 @@
+import { showAppMenu } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActionSheetIOS, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { WarmupRoutineView } from '@/lib/library-load';
 import { Bar, leave } from '~/community/parts';
@@ -49,7 +50,7 @@ export default function WarmupLibraryScreen() {
 
   const openMenu = () => {
     const options = ['운동 영상', '투구 드릴', ...(isAdmin ? ['워밍업 편집(웹)'] : []), '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
+    showAppMenu({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
       if (options[i] === '운동 영상') router.replace('/library/training' as Href);
       else if (options[i] === '투구 드릴') router.replace('/library/mechanics' as Href);
       else if (options[i] === '워밍업 편집(웹)') leave('/library/warmup?web=1');

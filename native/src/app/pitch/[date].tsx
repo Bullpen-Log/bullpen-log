@@ -1,9 +1,10 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import Animated from 'react-native-reanimated';
 import { fadeIn } from '~/shell/motion';
-import { AccessibilityInfo, ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRestSession } from '@/lib/session-type';
@@ -139,7 +140,7 @@ export default function PitchDayScreen() {
   const remove = (l: PitchLog) => {
     const label = isRestSession(l.sessionType) ? '휴식' : `${l.sessionType} ${l.pitchCount}구`;
     const linked = linkedOf(l.id);
-    Alert.alert(
+    showAppAlert(
       '이 기록을 지울까요?',
       [
         `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 (${WEEKDAYS[at.getUTCDay()]}) · ${label}`,

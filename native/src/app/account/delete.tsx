@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AccountState } from '@/app/actions/auth';
 import { AccountButton, AccountFeedback, AccountField, accountMessage } from '~/account/parts';
@@ -9,6 +9,7 @@ import { Bar } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { rpc } from '~/lib/rpc';
 import { SPACE, RADIUS, TYPE, usePalette } from '~/lib/ui';
+import { EntryDialog } from '~/shell/entry-dialog';
 import { leaveTo } from '~/shell/web-nav';
 import { useDockBottom } from '~/coach/dock-room';
 
@@ -117,17 +118,15 @@ export default function DeleteAccountScreen() {
       </ScrollView>
 
       <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={() => { if (!busy) setConfirmOpen(false); }}>
-        <View style={s.overlay}>
-          <Pressable accessibilityRole="button" accessibilityLabel="탈퇴 취소" onPress={() => setConfirmOpen(false)} style={StyleSheet.absoluteFill} />
-          <View accessibilityViewIsModal style={[s.sheet, { backgroundColor: c.card, paddingBottom: inset.bottom + 18 }]}>
-            <Text accessibilityRole="header" style={[TYPE.section, { color: c.ink }]}>정말 탈퇴할까요?</Text>
-            <Text style={[TYPE.body, { color: c.muted }]}>계정과 남긴 기록이 모두 삭제돼요. 같은 이메일로 다시 가입해도 복구할 수 없어요.</Text>
-            <AccountButton label="탈퇴하기" onPress={() => void leave()} disabled={busy} danger />
-            <Pressable accessibilityRole="button" onPress={() => setConfirmOpen(false)} style={[s.cancel, { backgroundColor: c.chip }]}>
-              <Text style={[TYPE.button, { color: c.ink }]}>취소</Text>
-            </Pressable>
-          </View>
-        </View>
+        <EntryDialog
+          title="정말 탈퇴할까요?"
+          message="계정과 남긴 기록이 모두 삭제돼요. 같은 이메일로 다시 가입해도 복구할 수 없어요."
+          dismiss={busy ? undefined : () => setConfirmOpen(false)}
+          actions={[
+            { label: '탈퇴하기', onPress: () => void leave(), disabled: busy },
+            { label: '취소', onPress: () => setConfirmOpen(false), primary: true, disabled: busy },
+          ]}
+        />
       </Modal>
     </View>
   );
@@ -137,7 +136,4 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: SPACE.side, paddingTop: SPACE.pad, gap: SPACE.gap },
   intro: { gap: 5 },
   warning: { paddingHorizontal: 15, paddingVertical: 15, borderRadius: RADIUS.control, gap: 7 },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(5, 12, 25, 0.5)' },
-  sheet: { borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingHorizontal: 18, paddingTop: 22, gap: 15 },
-  cancel: { minHeight: 48, borderRadius: RADIUS.control, alignItems: 'center', justifyContent: 'center' },
 });

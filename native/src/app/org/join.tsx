@@ -1,12 +1,13 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { joinOrgApp } from '@/app/actions/app-org';
 import { consentDefaults, normalizeInviteCode } from '@/lib/org/rules';
 import { Bar, call, useBusy } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { ConsentList, GroupTitle, Primary } from '~/org/parts';
 import { spaceKeyOf } from '@/lib/org/space-nav';
@@ -35,7 +36,7 @@ export default function JoinOrgScreen() {
       /* 들어간 직후 그 공간으로 옮길지 묻는다(U4, 기본 '옮기기') — 내 싱커는 그대로 남는다. 코치 코드면 코치 공간(G01 — 서버가 준 자격대로) */
       await refreshSpaces();
       const key = spaceKeyOf({ orgId: r.orgId, role: r.role });
-      Alert.alert(staff ? '코치 공간으로 옮길까요?' : '그 공간으로 옮길까요?', '내 싱커는 그대로 있고, 위의 공간 고르개로 언제든 오가요.', [
+      showAppAlert(staff ? '코치 공간으로 옮길까요?' : '그 공간으로 옮길까요?', '내 싱커는 그대로 있고, 위의 공간 고르개로 언제든 오가요.', [
         { text: '나중에', style: 'cancel', onPress: () => router.dismissTo('/org' as Href) },
         {
           text: '옮기기',

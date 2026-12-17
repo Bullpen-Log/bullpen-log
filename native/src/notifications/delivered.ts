@@ -1,10 +1,10 @@
 import * as Notifications from 'expo-notifications';
-import { Alert } from 'react-native';
 import type { CalendarEventView } from '@/lib/calendar-event';
 import { appCoachLocale } from '~/lib/app-language';
 import { rpc, sessionEpoch, sessionChanging } from '~/lib/rpc';
 import { SITE_URL } from '~/lib/site';
 import { cacheEpoch } from '~/lib/store';
+import { showAppAlert } from '~/shell/app-dialog';
 import { canOpen, pushOpen, releaseOwnerNow } from '~/shell/release';
 import { center } from './client';
 import {
@@ -54,7 +54,7 @@ function unavailable(live: () => boolean, offline: boolean) {
   const lang = appCoachLocale();
   const t = (ko: string, en: string, ja: string) =>
     lang === 'ja' ? ja : lang === 'en' ? en : ko;
-  Alert.alert(
+  showAppAlert(
     t('알림을 열 수 없어요', 'Cannot open notification', '通知を開けません'),
     offline
       ? t(

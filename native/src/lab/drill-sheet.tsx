@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { familyTitle } from '@/lib/mechanics/drills';
 import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
 import { TYPE, type Palette } from '~/lib/ui';
 import { DetailMedia } from '~/library/detail';
 import { DRILL_LIST, type Drill } from '~/library/parts';
+import { showAppAlert } from '~/shell/app-dialog';
 import { InstructionText } from '~/shell/instruction-text';
 import { useScreenData } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
@@ -61,7 +62,7 @@ function Body({ c, pick }: { c: Palette; pick: RxDrillPick }) {
           {instagram ? (
             <Pressable
               accessibilityRole="link"
-              onPress={() => void Linking.openURL(instagram).catch(() => Alert.alert('참고 영상을 열 수 없어요'))}
+              onPress={() => void Linking.openURL(instagram).catch(() => showAppAlert('참고 영상을 열 수 없어요'))}
               style={({ pressed }) => [st.box, { backgroundColor: c.card, opacity: pressed ? 0.7 : 1 }]}
             >
               <Text style={[TYPE.buttonCompact, { color: c.link }]}>{instagramReferenceLabel(reference?.segment)}</Text>

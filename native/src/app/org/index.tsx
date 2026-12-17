@@ -1,12 +1,13 @@
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { leaveOrg, MySpace } from '@/app/actions/app-org';
 import { ME, spaceKeyOf, spaceLabel } from '@/lib/org/space-nav';
 import { Bar, BarButton, call } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Card, Empty, GroupTitle, KIND_WORD, Primary } from '~/org/parts';
 import { refreshSpaces, setSpace, spaceNow, useSpace } from '~/org/space-store';
@@ -103,7 +104,7 @@ export default function MembershipsScreen() {
 function Joined({ s, onGo, c }: { s: MySpace; onGo: () => void; c: Palette }) {
   const [busy, setBusy] = useState(false);
   const leave = () =>
-    Alert.alert(
+    showAppAlert(
       `${s.name}에서 나갈까요?`,
       `나가면 코치가 내 기록을 더는 못 봐요. 받은 레슨일지는 읽기만 할 수 있고, 다시 들어가려면 새 초대 코드가 필요해요. 내 싱커 기록은 그대로예요.`,
       [

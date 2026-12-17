@@ -1,8 +1,12 @@
+import { showAppMenu } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionSheetIOS, FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { initialQuery, purposesOf, withApprovedTitle, type SelectorQuery } from '@/lib/mechanics/drill-selector';
+import { DrillPicker } from '~/library/drill-picker';
+import { libraryMode, pickerQuery, saveLibraryMode } from '~/library/picker-state';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MECHANICS_CATEGORY_NAMES } from '@/lib/categories';
 import { DRILL_EQUIPMENT, DRILL_STAGES, DRILL_STAGE_NAMES, FOCUS_POINTS, FOCUS_POINT_DESC, focusPointLabel } from '@/lib/exercise-meta';
@@ -14,6 +18,7 @@ import {
   EMPTY_DRILL_FILTERS,
   EMPTY_DRILL_VIEW,
   browseDrills,
+  classifiedDrills,
   drillFilterCount,
   entryOf,
   entryParams,
@@ -54,10 +59,22 @@ export default function DrillLibraryScreen() {
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 32);
   const { width, fontScale } = useWindowDimensions();
-  const params = useLocalSearchParams<{ from?: string; result?: string; el?: string }>();
+  const params = useLocalSearchParams<{ from?: string; result?: string; el?: string; view?: string; gear?: string; lv?: string }>();
   /* 들어온 곳은 처음 연 그대로(요소 필터를 지워도 돌아갈 곳은 남는다) */
   const [entry] = useState<DrillEntry>(() => entryOf(params, FOCUS_POINTS));
   const linked = entry.from !== 'library';
+  /*
+   * 목적 · 장비로 찾기(MECH 6ce496fc59) — 일반 목록에서만. 메커니즘 첫 화면이 ?view=pick&gear=<오늘 장비>&lv=<난이도> 로 연다
+   * (값은 정해 둔 이름 · 열쇠만 받는다). 앞서 고른 값이 있으면 그것이 먼저다. 3D 분석에서 온 목록은 그대로 둘러보기
+   */
+  const [mode, setModeState] = useState<'browse' | 'pick'>(() => (linked ? 'browse' : params.view === 'pick' ? 'pick' : libraryMode()));
+  const setMode = (m: 'browse' | 'pick') => {
+    saveLibraryMode(m);
+    setModeState(m);
+  };
+  const [pickQuery, setPickQuery] = useState<SelectorQuery>(() =>
+    initialQuery({ saved: pickerQuery(), programGear: params.gear ? params.gear.split(',').slice(0, 16) : null, levelKey: params.lv ?? null })
+  );
   const state = useScreenData<{ drills: Drill[] }>(DRILL_LIST, '', 'library:drills');
   const [view, setViewState] = useState<DrillView>(() =>
     linked ? { ...EMPTY_DRILL_VIEW, filters: { ...EMPTY_DRILL_FILTERS, focusPoints: entry.el ? [entry.el] : [] } } : drillView()
@@ -86,18 +103,21 @@ export default function DrillLibraryScreen() {
     remember(data.drills);
     return data.drills;
   }, [data]);
+  /* 승인된 새 이름(63)을 카드에 — 예전 이름으로도 찾는다. ID · 별 · 상세 경로는 그대로 */
+  const shown = useMemo(() => linked ? drills.map(withApprovedTitle) : classifiedDrills(drills), [drills, linked]);
+  const points = useMemo(() => linked ? [...FOCUS_POINTS] : [...new Set(shown.flatMap(g => g.focusPoints))].sort((a, b) => a.localeCompare(b, 'ko')), [linked, shown]);
   const fav = (g: Drill) => favs.fav('drill', g.id, g.favorite);
-  const items = browseDrills(drills, view, fav);
-  const favTotal = drills.filter(fav).length;
+  const items = browseDrills(shown, view, fav);
+  const favTotal = shown.filter(fav).length;
   /* 고를 칸 — 정해 둔 차례대로, 실제 있는 새 값도 숨기지 않는다 */
   const filterGroups = useMemo(
     () => [
-      { key: 'focusPoints', label: '투구 요소', options: FOCUS_POINTS, optionLabel: (v: string) => focusPointLabel(v) },
+      { key: 'focusPoints', label: linked ? '투구 요소' : '훈련 목적', options: points, optionLabel: (v: string) => focusPointLabel(v) },
       { key: 'stage', label: '드릴 단계', options: DRILL_STAGE_NAMES },
-      { key: 'category', label: '종류', options: optionsOf(MECHANICS_CATEGORY_NAMES, drills.map((g) => g.category)) },
-      { key: 'equipment', label: '장비', options: optionsOf(DRILL_EQUIPMENT, drills.flatMap((g) => g.equipment)) },
+      { key: 'category', label: '종류', options: optionsOf(MECHANICS_CATEGORY_NAMES, shown.flatMap((g) => ('categories' in g && Array.isArray(g.categories) ? g.categories : [g.category]))) },
+      { key: 'equipment', label: '장비', options: optionsOf(DRILL_EQUIPMENT, shown.flatMap((g) => g.equipment)) },
     ],
-    [drills]
+    [linked, points, shown]
   );
 
   /* 열 수 — 큰 글씨면 한 칸, 폰 두 칸, 넓은 화면(아이패드)은 카드 200pt 기준 */
@@ -129,7 +149,7 @@ export default function DrillLibraryScreen() {
 
   const openMenu = () => {
     const options = ['운동 영상', '워밍업 루틴', ...(isAdmin ? ['드릴 편집(웹)'] : []), '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
+    showAppMenu({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
       if (options[i] === '운동 영상') router.replace('/library/training' as Href);
       else if (options[i] === '워밍업 루틴') router.replace('/library/warmup' as Href);
       else if (options[i] === '드릴 편집(웹)') leave('/library/mechanics?web=1');
@@ -137,7 +157,7 @@ export default function DrillLibraryScreen() {
   };
   const openSort = () => {
     const options = ['기본순', '이름순', '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: '정렬', options, cancelButtonIndex: 2 }, (i) => {
+    showAppMenu({ title: '정렬', options, cancelButtonIndex: 2 }, (i) => {
       if (i === 0 && view.sort !== 'default') setView({ sort: 'default' });
       if (i === 1 && view.sort !== 'name') setView({ sort: 'name' });
     });
@@ -147,7 +167,7 @@ export default function DrillLibraryScreen() {
     if (router.canGoBack()) router.back();
     else router.replace((entry.result ? `/lab/${entry.result}` : '/') as Href);
   };
-  const draftCount = draft ? browseDrills(drills, { ...view, filters: draft }, fav).length : null;
+  const draftCount = draft ? browseDrills(shown, { ...view, filters: draft }, fav).length : null;
 
   const f = view.filters;
   const nFilters = drillFilterCount(f);
@@ -183,16 +203,31 @@ export default function DrillLibraryScreen() {
     );
   };
 
+  const titleRow = (
+    <View style={st.row}>
+      <Text accessibilityRole="header" style={[st.title, { color: c.ink, flex: 1 }]}>
+        투구 드릴
+      </Text>
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[st.mark, { backgroundColor: c.card, boxShadow: c.float }]}>
+        <Icon name="activity" size={22} color={c.link} />
+      </View>
+    </View>
+  );
+  const modeSwitch = linked ? null : (
+    <Segmented
+      label="드릴 보기 방식"
+      options={[
+        { value: 'browse', label: '둘러보기' },
+        { value: 'pick', label: '목적·장비로 찾기' },
+      ]}
+      value={mode}
+      onChange={setMode}
+    />
+  );
   const header = (
     <View style={{ gap: 12, paddingBottom: 8 }}>
-      <View style={st.row}>
-        <Text accessibilityRole="header" style={[st.title, { color: c.ink, flex: 1 }]}>
-          투구 드릴
-        </Text>
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[st.mark, { backgroundColor: c.card, boxShadow: c.float }]}>
-          <Icon name="activity" size={22} color={c.link} />
-        </View>
-      </View>
+      {titleRow}
+      {modeSwitch}
       {entry.from === 'analysis' ? (
         <View style={[st.context, { backgroundColor: c.skyTint }]}>
           <Icon name="focus" size={18} color={c.link} />
@@ -228,12 +263,12 @@ export default function DrillLibraryScreen() {
         </Press>
       </View>
       <View style={[large ? { gap: 8 } : st.row, !large && { gap: 8 }]}>
-        {quick('focusPoints', '투구 요소')}
+        {quick('focusPoints', linked ? '투구 요소' : '훈련 목적')}
         {quick('stage', '단계')}
       </View>
       {oneFocus ? (
         <View style={st.row}>
-          <Text style={[st.small, { color: c.muted, flex: 1 }]}>{FOCUS_POINT_DESC[oneFocus as keyof typeof FOCUS_POINT_DESC] ?? focusPointLabel(oneFocus)}</Text>
+          <Text style={[st.small, { color: c.muted, flex: 1 }]}>{linked ? FOCUS_POINT_DESC[oneFocus as keyof typeof FOCUS_POINT_DESC] ?? focusPointLabel(oneFocus) : '선택한 목적의 우선순위가 높은 드릴부터 표시합니다.'}</Text>
           <Press onPress={() => setFilters({ focusPoints: [] })} accessibilityRole="button" accessibilityLabel="투구 요소 해제" style={st.iconBtn}>
             <Icon name="x" size={16} color={c.link} />
           </Press>
@@ -312,20 +347,48 @@ export default function DrillLibraryScreen() {
     </View>
   );
 
+  const bar = (
+    <Bar
+      back={entry.from === 'analysis' ? '분석 결과' : '뒤로'}
+      onBack={goBack}
+      c={c}
+      right={
+        <Press onPress={openMenu} hitSlop={6} accessibilityRole="button" accessibilityLabel="라이브러리 메뉴" style={st.iconBtn}>
+          <View style={[st.menuDot, { backgroundColor: c.chip }]}>
+            <Icon name="ellipsis" size={18} color={c.link} />
+          </View>
+        </Press>
+      }
+    />
+  );
+  if (mode === 'pick' && !linked)
+    return (
+      <View style={{ flex: 1, backgroundColor: c.page }}>
+        {bar}
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          refreshControl={data ? <RefreshControl refreshing={state.refreshing} onRefresh={() => void state.refresh()} /> : undefined}
+          contentContainerStyle={{ paddingHorizontal: SPACE.side, paddingBottom: dockPad, gap: 12, width: '100%', maxWidth: 1120, alignSelf: 'center' }}
+        >
+          {titleRow}
+          {modeSwitch}
+          {data ? (
+            <DrillPicker drills={drills} query={pickQuery} onChange={setPickQuery} c={c} />
+          ) : state.failed ? (
+            <View style={st.empty}>
+              <Text style={[st.emptyTitle, { color: c.ink }]}>드릴 목록을 불러오지 못함</Text>
+              <ActionButton label="다시 불러오기" onPress={() => void state.load()} />
+            </View>
+          ) : (
+            <LibrarySkeleton cols={1} label="드릴 목록 불러오는 중" c={c} />
+          )}
+        </ScrollView>
+      </View>
+    );
+
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
-      <Bar
-        back={entry.from === 'analysis' ? '분석 결과' : '뒤로'}
-        onBack={goBack}
-        c={c}
-        right={
-          <Press onPress={openMenu} hitSlop={6} accessibilityRole="button" accessibilityLabel="라이브러리 메뉴" style={st.iconBtn}>
-            <View style={[st.menuDot, { backgroundColor: c.chip }]}>
-              <Icon name="ellipsis" size={18} color={c.link} />
-            </View>
-          </Press>
-        }
-      />
+      {bar}
       <FilterSheet
         open={draft != null}
         onClose={() => setDraft(null)}
@@ -341,6 +404,7 @@ export default function DrillLibraryScreen() {
         c={c}
       />
       <PickSheet
+        points={points} linked={linked}
         pick={pick}
         chosen={pick ? f[pick] : []}
         onPick={(key, v) => {
@@ -394,7 +458,9 @@ function DrillCard({ g, focus, entry, wide, c }: { g: Drill; focus: readonly str
   const video = hasVideo(g);
   const main = g.focusPoints[0] ?? null;
   const along = secondaryMatch(g, focus);
-  const label = [g.title, g.stage ?? '단계 미등록', main ? `주 요소 ${focusPointLabel(main)}` : '요소 미등록', ...(along ? [`${focusPointLabel(along)} 함께 사용`] : []), ...g.equipment, ...(video ? [] : ['영상 준비 중'])].join(', ');
+  /* 승인된 훈련 목적(MECH 6ce496fc59) — 앞이 1순위. 거르기 · 단계 · 요소 값은 그대로 */
+  const purposes = entry.from === 'library' ? null : purposesOf(g.id);
+  const label = [g.title, g.stage ?? '단계 미등록', main ? `1순위 ${focusPointLabel(main)}` : '목적 미등록', ...(purposes ? [`훈련 목적 ${purposes.join(', ')}`] : []), ...(along ? [`${focusPointLabel(along)} 함께 사용`] : []), ...g.equipment, ...(video ? [] : ['영상 준비 중'])].join(', ');
   return (
     <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <Pressable
@@ -433,6 +499,12 @@ function DrillCard({ g, focus, entry, wide, c }: { g: Drill; focus: readonly str
             )}
             <Text style={[st.tiny, { color: main ? c.link : c.muted, fontWeight: main ? '700' : '400' }]}>{main ? focusPointLabel(main) : '요소 미등록'}</Text>
           </View>
+          {purposes ? (
+            <Text numberOfLines={wide ? undefined : 1} style={[st.small, { color: c.ink }]}>
+              <Text style={{ color: c.muted }}>목적 </Text>
+              {purposes.join(' → ')}
+            </Text>
+          ) : null}
           {g.equipment.length > 0 ? (
             <Text numberOfLines={wide ? undefined : 1} style={[st.small, { color: c.muted }]}>
               {g.equipment.join(' · ')}
@@ -463,11 +535,11 @@ function DrillCard({ g, focus, entry, wide, c }: { g: Drill; focus: readonly str
 }
 
 /** 투구 요소 · 단계 빠른 고르기 — 전체 또는 하나(여럿은 필터 시트). 요소는 짧은 동작 설명과 함께, 단계는 드릴 분류의 뜻과 함께 */
-function PickSheet({ pick, chosen, onPick, onClose, c }: { pick: Pick | null; chosen: string[]; onPick: (key: Pick, v: string | null) => void; onClose: () => void; c: Palette }) {
+function PickSheet({ points, linked, pick, chosen, onPick, onClose, c }: { points: string[]; linked: boolean; pick: Pick | null; chosen: string[]; onPick: (key: Pick, v: string | null) => void; onClose: () => void; c: Palette }) {
   const rows =
     pick === 'stage'
       ? DRILL_STAGES.map((x) => ({ v: x.name as string, desc: x.desc as string }))
-      : FOCUS_POINTS.map((v) => ({ v: v as string, desc: FOCUS_POINT_DESC[v] as string }));
+      : points.map((v) => ({ v, desc: linked ? FOCUS_POINT_DESC[v as keyof typeof FOCUS_POINT_DESC] : null }));
   const row = (v: string | null, title: string, desc: string | null) => {
     const on = v == null ? chosen.length === 0 : chosen.includes(v);
     return (
@@ -494,18 +566,18 @@ function PickSheet({ pick, chosen, onPick, onClose, c }: { pick: Pick | null; ch
       fit
       open={pick != null}
       onClose={onClose}
-      title={pick === 'stage' ? '드릴 단계' : '투구 요소'}
+      title={pick === 'stage' ? '드릴 단계' : linked ? '투구 요소' : '훈련 목적'}
       description={
         pick === 'stage'
-          ? '드릴의 난이도 분류예요. 내 학습 단계와는 따로예요.'
+          ? '드릴 자체의 난이도입니다.'
           : chosen.length > 1
-            ? `지금 ${chosen.length}개를 골라 두었어요. 하나를 고르면 그것만 남아요.`
-            : '고른 요소가 주 요소인 드릴이 먼저 나와요.'
+            ? `${chosen.length}개 선택 중입니다. 하나를 고르면 해당 조건만 남습니다.`
+            : '선택한 항목의 우선순위가 높은 드릴부터 표시합니다.'
       }
       c={c}
     >
       <View style={{ gap: 8 }}>
-        {row(null, pick === 'stage' ? '전체 단계' : '전체 요소', null)}
+        {row(null, pick === 'stage' ? '전체 단계' : linked ? '전체 요소' : '전체 목적', null)}
         {rows.map((x) => row(x.v, pick === 'stage' ? x.v : focusPointLabel(x.v), x.desc))}
       </View>
     </Sheet>

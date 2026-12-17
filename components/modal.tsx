@@ -106,12 +106,13 @@ export function Modal({
   title: string;
   /**
    * 휴대폰에서의 모양(PC 는 둘 다 가운데 창).
+   *   confirm 화면 가운데 체크인 확인 카드
    *   sheet   아래에서 올라오는 시트(기본)
    *   folder  더보기 메뉴와 같은 폴더 — 화면 전체 흐린 막 + 가운데 반투명 유리 판, 제목은 판 위 글자, X · 손잡이 없음(2026-10-14 사용자
    *           "내 정보 · 설정을 메뉴와 똑같은 느낌으로, X 없이"). 막을 누르거나 제목 줄을 끌어내려 닫는다. 색 · 자리는 globals.css 의
    *           dialog[data-look='folder'](더보기의 dialog[data-drawer] 규칙과 같은 묶음), 안의 줄 · 입력칸은 같은 파일의 '폴더 안의 내용'.
    */
-  look?: 'sheet' | 'folder';
+  look?: 'sheet' | 'folder' | 'confirm';
   /** 제목 밑 한 줄 설명. 없으면 안 그린다. */
   description?: string;
   /**
@@ -178,6 +179,7 @@ export function Modal({
       el.removeAttribute('data-dismiss');
       folderRef.current?.style.removeProperty('transform');
       el.showModal();
+      if (look === 'confirm') el.querySelector('h2')?.focus();
 
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (origin && !isPhone()) {
@@ -212,7 +214,7 @@ export function Modal({
       folderRef.current?.style.removeProperty('transform');
       el.close();
     }
-  }, [open, origin]);
+  }, [open, origin, look]);
 
   /*
    * 휴대폰 시트를 끌어내려 닫기 — 손잡이 · 제목 줄을 잡고 아래로 끌면 따라 내려오고, 충분히(110px) 내리거나 빠르게
@@ -345,6 +347,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      aria-label={look === 'confirm' ? title : undefined}
       /* 출발점이 있는 창만 날아온다(PC). 없으면 제자리에서 떠오른다 */
       data-pop={origin ? '' : undefined}
       /* 휴대폰에서는 아래에서 올라오는 시트(globals.css) — PC 에서는 아무 뜻 없다. 폴더 모양은 data-look 으로 */
@@ -422,7 +425,9 @@ export function Modal({
        * 휴대폰: 화면 바닥에 붙은 시트 — 폭 전체, 위 모서리만 둥글게(28px), 위로는 시계 자리 밑 12px 까지. 'page'(투구 기록
        * 팝업)는 그 높이를 늘 다 쓴다(내용이 오는 동안 키가 들쭉날쭉하지 않게). PC: 예전 그대로 가운데 창.
        */
-      className={`mx-0 mb-0 mt-auto flex w-full max-w-none flex-col overflow-clip rounded-t-[28px] rounded-b-none border-0 max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] desk:m-auto desk:max-w-[calc(100vw-1.5rem)] desk:rounded-2xl desk:border desk:border-line ${
+      className={look === 'confirm'
+        ? 'm-auto w-[calc(100%-48px)] max-w-[340px] max-h-[calc(100dvh-2*max(12px,env(safe-area-inset-top),env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain rounded-[26px] border border-ink/15 bg-[color-mix(in_srgb,var(--color-page),var(--color-surface)_45%)] px-4 pt-[26px] pb-4 text-ink shadow-2xl backdrop:bg-[rgba(2,5,12,0.56)]'
+        : `mx-0 mb-0 mt-auto flex w-full max-w-none flex-col overflow-clip rounded-t-[28px] rounded-b-none border-0 max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] desk:m-auto desk:max-w-[calc(100vw-1.5rem)] desk:rounded-2xl desk:border desk:border-line ${
         size === 'page'
           ? 'h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] desk:h-auto desk:max-h-[min(94dvh,calc(100dvh-2*max(env(safe-area-inset-top),env(safe-area-inset-bottom))-1.5rem))] desk:w-[min(76rem,calc(100vw-1.5rem))]'
           : size === 'wide'
@@ -434,7 +439,13 @@ export function Modal({
         폴더 모양 — 바깥 div 는 화면 전체 막(data-scrim, 누르면 닫힘), 그 가운데에 폴더(data-folder)와 그 위 제목. PC 는 두 겹이
         contents 로 사라져 예전 창 그대로. 시트 모양은 두 겹이 없다(folder 가 아니면 그냥 children).
       */}
-      <FolderFrame folder={look === 'folder'} title={title} folderRef={folderRef}>
+      {look === 'confirm' ? (
+        <div>
+          <h2 tabIndex={-1} className="mb-6 text-center text-[1.1875rem] leading-tight font-extrabold tracking-[-0.5px] outline-none">{title}</h2>
+          {children}
+        </div>
+      ) : null}
+      {look !== 'confirm' ? <FolderFrame folder={look === 'folder'} title={title} folderRef={folderRef}>
         {/* 손잡이 · 제목 줄 — 휴대폰은 여기를 잡고 끌어내려 닫는다(startDrag). 폴더 모양은 손잡이 · X 없이 제목만(PC 는 그대로) */}
         <div
           className="shrink-0 touch-none desk:touch-auto"
@@ -522,7 +533,7 @@ export function Modal({
             {footer}
           </div>
         )}
-      </FolderFrame>
+      </FolderFrame> : null}
     </dialog>
   );
 }

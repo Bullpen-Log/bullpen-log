@@ -1,3 +1,4 @@
+import { selectorRecord, withApprovedTitle } from '@/lib/mechanics/drill-selector';
 import { focusPriority } from '@/lib/mechanics/focus-priority';
 import { LATER_CATEGORY } from '@/lib/categories';
 import { DRILL_STAGE_NAMES, focusPointLabel } from '@/lib/exercise-meta';
@@ -28,7 +29,22 @@ export type DrillItem = {
   equipment: string[];
   stage: string | null;
   sortOrder: number;
+  /** 예전 이름(승인된 새 이름으로 바꾼 드릴) — 찾기에만 쓴다 */
+  aliases?: readonly string[];
+  categories?: string[];
 };
+
+// 일반 목록만 새 목적과 복수 종류를 쓴다. 3D에서 받은 원본은 별도 보존한다.
+export function classifiedDrills<T extends DrillItem>(list: readonly T[]): (T & { categories?: string[] })[] {
+  return list.flatMap((row) => {
+    const d = selectorRecord(row.id);
+    if (d?.powerOnly) return [];
+    if (!d) return [row];
+    const categories = d.kind.split(' / ').map((kind) => kind + ' 드릴');
+    if (row.category === LATER_CATEGORY) categories.push(LATER_CATEGORY);
+    return [{ ...withApprovedTitle(row), categories, category: categories[0], focusPoints: d.goals }];
+  });
+}
 
 export const drillFilterCount = (f: DrillFilters) => f.focusPoints.length + f.stage.length + f.category.length + f.equipment.length;
 
@@ -37,13 +53,13 @@ export const shortDrillCategory = (name: string) => (name === LATER_CATEGORY ? n
 
 export function matchesDrillQuery(g: DrillItem, terms: readonly string[]) {
   if (terms.length === 0) return true;
-  const hay = [g.title, g.category, shortDrillCategory(g.category), ...g.focusPoints, ...g.focusPoints.map(focusPointLabel), ...g.equipment, ...(g.stage ? [g.stage] : [])].map(searchKey);
+  const hay = [g.title, ...(g.categories ?? []), ...(g.aliases ?? []), g.category, shortDrillCategory(g.category), ...g.focusPoints, ...g.focusPoints.map(focusPointLabel), ...g.equipment, ...(g.stage ? [g.stage] : [])].map(searchKey);
   return terms.every((t) => hay.some((h) => h.includes(t)));
 }
 
 export function matchesDrillFilters(g: DrillItem, f: DrillFilters) {
   const any = (chosen: string[], have: readonly string[]) => chosen.length === 0 || chosen.some((x) => have.includes(x));
-  return any(f.focusPoints, g.focusPoints) && any(f.stage, g.stage ? [g.stage] : []) && any(f.category, [g.category]) && any(f.equipment, g.equipment);
+  return any(f.focusPoints, g.focusPoints) && any(f.stage, g.stage ? [g.stage] : []) && any(f.category, g.categories ?? [g.category]) && any(f.equipment, g.equipment);
 }
 
 /** 기초 0 · 연결 1 · 통합 2 · 모르는 새 값 3 · 미등록 4 */

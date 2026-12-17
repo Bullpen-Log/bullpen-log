@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadEventDetail, loadPlan } from '@/app/actions/app-team';
 import type { HomeworkItem } from '@/lib/org/homework';
@@ -9,6 +9,7 @@ import { PLAN_SCOPE_LABEL, type PlanScope, type ValueMode } from '@/lib/org/team
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Segmented } from '~/shell/heading';
 import { Box, ChoiceChips, DangerLink, Field, st as fst } from '~/org/forms';
@@ -78,7 +79,7 @@ export default function PlanScreen() {
       return null;
     });
   const remove = () =>
-    Alert.alert('이 활동을 지울까요?', '이 활동을 대신하던 개인 바꾸기도 같이 지워요. 이미 남긴 기록은 다시 확인할 때 바뀌어요.', [
+    showAppAlert('이 활동을 지울까요?', '이 활동을 대신하던 개인 바꾸기도 같이 지워요. 이미 남긴 기록은 다시 확인할 때 바뀌어요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

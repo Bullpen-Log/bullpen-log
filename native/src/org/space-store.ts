@@ -1,7 +1,6 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert } from 'react-native';
 import type { MySpace } from '@/app/actions/app-org';
 import { ME, NO_ORG, parseSpaceKey, resolveSpace, spaceKeyOf, type SpaceKey } from '@/lib/org/space-nav';
 import { rpc } from '~/lib/rpc';
@@ -9,6 +8,7 @@ import { loadJson, saveJson } from '~/lib/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinkQueue, type PendingLink } from '~/org/link-queue';
 import { onSent, outbox } from '~/workout/outbox';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { SITE_URL } from '~/lib/site';
 import { openWebAfter } from '~/shell/web-nav';
@@ -215,7 +215,7 @@ export function openDugout() {
  */
 export function orgLost() {
   if (hasDraft()) {
-    Alert.alert('이 팀 · 레슨장에 더는 쓸 수 없어요', '나왔거나 명단에서 빠졌을 수 있어요. 적은 글은 복사해 두세요.');
+    showAppAlert('이 팀 · 레슨장에 더는 쓸 수 없어요', '나왔거나 명단에서 빠졌을 수 있어요. 적은 글은 복사해 두세요.');
     void refreshSpaces();
     return;
   }
@@ -227,7 +227,7 @@ export function orgLost() {
 export function confirmLeaveDrafts(): Promise<boolean> {
   if (!hasDraft()) return Promise.resolve(true);
   return new Promise((done) =>
-    Alert.alert('저장 안 한 내용이 있어요', '옮기면 적던 내용이 사라져요.', [
+    showAppAlert('저장 안 한 내용이 있어요', '옮기면 적던 내용이 사라져요.', [
       { text: '머무르기', style: 'cancel', onPress: () => done(false) },
       {
         text: '버리고 옮기기',

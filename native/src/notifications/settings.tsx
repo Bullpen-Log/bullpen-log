@@ -8,7 +8,6 @@ import {
 } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Linking,
   Modal,
@@ -36,6 +35,7 @@ import { READABLE } from '~/lib/layout';
 import { sessionRevision, subscribeToSession, sessionChanging } from '~/lib/rpc';
 import { SPACE, SURFACE, TYPE, usePalette } from '~/lib/ui';
 import { loadMe } from '~/pitch/api';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Press } from '~/shell/press';
 import { registrationKnown, registerPush } from '~/shell/push';
 import { canOpen, releaseOwnerNow, useRelease } from '~/shell/release';
@@ -148,7 +148,7 @@ export function NotificationSettings({ onClose, topic, category }: Props) {
     if (guard.current) return;
     if (coach) return setCoach(false);
     if (!dirty) return onClose();
-    Alert.alert(
+    showAppAlert(
       t('변경 내용을 버릴까요?', 'Discard changes?', '変更を破棄しますか？'),
       undefined,
       [
@@ -182,7 +182,7 @@ export function NotificationSettings({ onClose, topic, category }: Props) {
       onClose();
     } catch {
       if (current())
-        Alert.alert(
+        showAppAlert(
           t(
             '저장을 확인하지 못했어요',
             'Could not confirm the save',

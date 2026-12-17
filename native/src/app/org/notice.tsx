@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadOrgNotices } from '@/app/actions/app-org';
 import { NOTICE_BODY_MAX, NOTICE_TITLE_MAX } from '@/lib/org/rules';
 import { Bar, LoadState, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Box, DangerLink, Field, formCall } from '~/org/forms';
 import { Card, Primary } from '~/org/parts';
@@ -49,7 +50,7 @@ export default function OrgNoticeScreen() {
       return null;
     });
   const remove = () =>
-    Alert.alert('이 공지를 지울까요?', undefined, [
+    showAppAlert('이 공지를 지울까요?', undefined, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

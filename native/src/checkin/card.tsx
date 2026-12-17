@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Stack, router, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Modal, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
@@ -14,6 +14,7 @@ import { rpc } from '~/lib/rpc';
 import { TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { ActionButton } from '~/shell/action-button';
 import { EntryBackdrop, EntryCardHead, EntryDatePill, EntryTabs, entryCard, entryDateText, useEntryCardFrame, useEntrySheetSkin } from '~/shell/entry-card';
+import { EntryDialog } from '~/shell/entry-dialog';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { openWebAfter } from '~/shell/web-nav';
@@ -278,16 +279,10 @@ export function CheckinCard() {
         </Animated.View>
       ) : null}
       <Modal visible={confirmExit} transparent animationType="fade" onRequestClose={resume}>
-        <View style={st.confirmLayer} accessibilityViewIsModal onAccessibilityEscape={resume}>
-          <Pressable accessible={false} onPress={resume} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2,5,12,0.56)' }]} />
-          <View style={[st.confirm, skin]}>
-            <Text accessibilityRole="header" style={[TYPE.heading, { fontSize: 19, color: c.ink, textAlign: 'center' }]}>저장하지 않고 나갈까요?</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <ActionButton label="나가기" tone="secondary" onPress={quit} style={{ flex: 1, paddingHorizontal: 6 }} />
-              <ActionButton label="계속 작성" onPress={resume} style={{ flex: 1, paddingHorizontal: 6 }} />
-            </View>
-          </View>
-        </View>
+        <EntryDialog title="저장하지 않고 나갈까요?" dismiss={resume} actions={[
+          { label: '나가기', onPress: quit },
+          { label: '계속 작성', primary: true, onPress: resume },
+        ]} />
       </Modal>
     </View>
   );
@@ -747,8 +742,6 @@ function Done({
 
 const KNOB = 26;
 const st = StyleSheet.create({
-  confirmLayer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  confirm: { width: '100%', maxWidth: 340, borderRadius: 26, padding: 16, paddingTop: 26, gap: 24 },
   loading: { minHeight: 200, alignItems: 'center', justifyContent: 'center', gap: 12 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   panel: { flex: 1, minHeight: 0, borderRadius: 24, overflow: 'hidden' },

@@ -1,7 +1,8 @@
 import { type Href, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { type ReactNode, useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import type { AppLabListItem } from '@/app/actions/pitch-lab';
 import type { LabGuideSection } from '@/lib/pitch-lab-guide';
@@ -40,7 +41,7 @@ export function NumberInput({ value, onChange, placeholder, c }: { value: string
 export function SampleRow({ item, name, last, onRemoved, c }: { item: AppLabListItem; name: string; last: boolean; onRemoved: () => void; c: Palette }) {
   const [busy, setBusy] = useState(false);
   const remove = () =>
-    Alert.alert(`${name}, 지울까요?`, '옆 · 뒤 영상과 3D 결과가 함께 지워져요.', [
+    showAppAlert(`${name}, 지울까요?`, '옆 · 뒤 영상과 3D 결과가 함께 지워져요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

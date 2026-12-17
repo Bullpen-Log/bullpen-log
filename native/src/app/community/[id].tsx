@@ -2,7 +2,8 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKeyboardUp } from '~/lib/use-keyboard-up';
@@ -71,7 +72,7 @@ export default function CommunityPostScreen() {
   };
 
   const confirm = (title: string, detail: string, run: () => Promise<void>) =>
-    Alert.alert(title, detail, [
+    showAppAlert(title, detail, [
       { text: '취소', style: 'cancel' },
       { text: '지우기', style: 'destructive', onPress: () => void run() },
     ]);

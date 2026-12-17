@@ -1,3 +1,4 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
@@ -5,7 +6,7 @@ import { canOpen, useRelease } from '~/shell/release';
 import * as Haptics from 'expo-haptics';
 import { type Href, router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ScrollView, type ScrollViewInstance, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { toast } from '~/shell/toast';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -453,7 +454,7 @@ function TodayHero({
               disabled={deleting}
               items={[
                 { label: '다시 만들기', onPress: () => setRemake(true) },
-                { label: '일정 삭제', onPress: () => Alert.alert('오늘 일정을 삭제할까요?', '완료 체크는 남아요.', [
+                { label: '일정 삭제', onPress: () => showAppAlert('오늘 일정을 삭제할까요?', '완료 체크는 남아요.', [
                   { text: '취소', style: 'cancel' },
                   { text: '삭제', style: 'destructive', onPress: () => void clearPlan() },
                 ]), danger: true },

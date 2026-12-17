@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COUNTRY_LABEL, countryOf } from '@/lib/country';
 import { OVERSEAS_KINDS, overseasKindByKey, type OverseasKind } from '@/lib/community-country';
@@ -22,6 +22,7 @@ import { SPACE, SURFACE, RADIUS, TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { useCountry } from '~/lib/country-store';
 import { rpc } from '~/lib/rpc';
 import { discardServerVideo } from '~/pitch/api';
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { outboxOwner } from '~/workout/outbox';
@@ -318,25 +319,25 @@ export default function ShareVideoScreen() {
         for (const p of copies) void discardServerVideo(p);
         router.back();
       },
-      () => Alert.alert('취소하지 못했어요', '기기에 남긴 초안을 지우지 못했어요. 잠시 뒤 다시 해 주세요.')
+      () => showAppAlert('취소하지 못했어요', '기기에 남긴 초안을 지우지 못했어요. 잠시 뒤 다시 해 주세요.')
     );
   };
   const back = () => {
     if (stage === 'upload')
-      return Alert.alert('전송을 멈출까요?', '작성한 내용과 선택은 그대로 남아요. 다시 시도하면 처음부터 올려요.', [
+      return showAppAlert('전송을 멈출까요?', '작성한 내용과 선택은 그대로 남아요. 다시 시도하면 처음부터 올려요.', [
         { text: '계속 올리기', style: 'cancel' },
         { text: '전송 멈추기', style: 'destructive', onPress: () => cancelRef.current?.() },
       ]);
     if (page === 'review' && stage === 'idle') return setPage('write');
     if (stage === 'idle' && (draft.title.trim() || draft.body.trim()))
-      return Alert.alert('작성 중인 글', '작성한 내용을 남겨두고 나갈 수 있어요. 영상 화면에서 덕아웃에 올리기로 이어서 써요.', [
+      return showAppAlert('작성 중인 글', '작성한 내용을 남겨두고 나갈 수 있어요. 영상 화면에서 덕아웃에 올리기로 이어서 써요.', [
         { text: '계속 쓰기', style: 'cancel' },
         {
           text: '초안 남기고 나가기',
           onPress: () =>
             void keepShareDraft(draft).then(
               () => router.back(),
-              () => Alert.alert('초안을 남기지 못했어요', '이 기기에 저장하지 못했어요. 잠시 뒤 다시 해 주세요.')
+              () => showAppAlert('초안을 남기지 못했어요', '이 기기에 저장하지 못했어요. 잠시 뒤 다시 해 주세요.')
             ),
         },
         { text: '작성 취소', style: 'destructive', onPress: discardAll },
@@ -349,28 +350,28 @@ export default function ShareVideoScreen() {
   };
   const chooseKind = () => {
     const options = [...OVERSEAS_KINDS.map((k) => (k.key === kind.key ? `${k.label} ✓` : k.label)), '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1, title: '글 종류' }, (i) => {
+    showAppMenu({ options, cancelButtonIndex: options.length - 1, title: '글 종류' }, (i) => {
       const k = OVERSEAS_KINDS[i];
       if (k) edit({ kindKey: k.key });
     });
   };
   const importNote = () => {
     if (!note) return;
-    if (noteIn) return Alert.alert('영상 메모', `${note}\n\n이미 본문에 들어 있어요.`);
-    Alert.alert('영상 메모', `${note}\n\n본문에 복사돼요. 본문에서 자유롭게 고칠 수 있어요.`, [
+    if (noteIn) return showAppAlert('영상 메모', `${note}\n\n이미 본문에 들어 있어요.`);
+    showAppAlert('영상 메모', `${note}\n\n본문에 복사돼요. 본문에서 자유롭게 고칠 수 있어요.`, [
       { text: '닫기', style: 'cancel' },
       {
         text: '본문에 넣기',
         onPress: () => {
           const r = insertNote(draft.body, note);
           if (r.ok) edit({ body: r.body });
-          else if (r.reason === 'long') Alert.alert('본문에 메모를 넣을 공간이 부족해요', `내용은 ${POST_BODY_MAX}자까지예요. 본문을 줄인 뒤 다시 넣어 주세요.`);
+          else if (r.reason === 'long') showAppAlert('본문에 메모를 넣을 공간이 부족해요', `내용은 ${POST_BODY_MAX}자까지예요. 본문을 줄인 뒤 다시 넣어 주세요.`);
         },
       },
     ]);
   };
   const audience = () =>
-    Alert.alert(
+    showAppAlert(
       '공개되는 정보',
       `${label}에 게시돼요.\n선택한 영상의 사본과 작성한 제목 · 내용이 공개돼요. 투구 기록은 고른 경우에만 종류 · 공 수 · 날짜가 함께 올라가요.\n영상 메모는 본문에 넣은 내용만 공개돼요. 내 영상 원본은 나만 봐요.`
     );

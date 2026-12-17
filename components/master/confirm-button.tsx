@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import type { ReactNode } from 'react';
 import { SafeForm } from '@/components/safe-form';
 import { Button } from '@/components/ui';
@@ -36,14 +37,18 @@ export function ConfirmButton({
         type="button"
         variant={variant}
         size="sm"
-        onClick={(e) => {
+        onClick={async (e) => {
           const form = e.currentTarget.form;
-          if (!form || !window.confirm(message)) return;
+          if (!form || !await askAppConfirm({ title: message, danger: variant === 'danger' })) return;
           if (ask) {
             const field = form.elements.namedItem(ask.name);
-            if (field instanceof HTMLInputElement) field.value = window.confirm(ask.message) ? ask.yes : ask.no;
+            if (field instanceof HTMLInputElement) {
+              const second = await askAppConfirm({ title: ask.message, confirmLabel: '예', cancelLabel: '아니요' });
+              if (second === null) return;
+              field.value = second ? ask.yes : ask.no;
+            }
           }
-          form.requestSubmit();
+          if (form.isConnected) form.requestSubmit();
         }}
       >
         {children}

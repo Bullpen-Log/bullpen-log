@@ -1,3 +1,4 @@
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { VideoAnalysisLinks } from '~/videos/analysis-links';
 import { VideoBackupCard } from '~/videos/backup-card';
@@ -5,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { formatSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
 import { useEffect, useRef, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FEEL_NOTE_MAX, cleanFeelNote, type MyVideoItem, type MyVideoLog } from '@/lib/my-videos';
 import { READABLE } from '~/lib/layout';
@@ -88,10 +89,10 @@ export default function MyVideoScreen() {
 
   const remove = () => {
     if (v.clip) {
-      Alert.alert('이 영상은 여기서 지울 수 없어요', '구속 측정 영상은 투구 기록의 구속 측정 칸에서 지워요.');
+      showAppAlert('이 영상은 여기서 지울 수 없어요', '구속 측정 영상은 투구 기록의 구속 측정 칸에서 지워요.');
       return;
     }
-    Alert.alert(
+    showAppAlert(
       '이 영상을 지울까요?',
       [
         v.logs.length ? `기록 ${v.logs.length}개에서도 빠져요. 투구수 · 강도는 그대로예요.` : null,
@@ -122,7 +123,7 @@ export default function MyVideoScreen() {
     );
   };
   const info = () =>
-    Alert.alert(
+    showAppAlert(
       '영상 정보',
       [
         `촬영 날짜 · ${v.date ? videoDateText(v.date) : '모름'}`,
@@ -139,7 +140,7 @@ export default function MyVideoScreen() {
   const more = () => {
     /* 덕아웃에 올리기는 뺐다(2026-12-06 김민 — 싱커 앱에 덕아웃 없음). 작성 화면(my-videos/share)은 남겨 둠 */
     const options = ['기록 연결 관리', '영상 정보', '영상 지우기', '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: 3, destructiveButtonIndex: 2 }, (i) => {
+    showAppMenu({ options, cancelButtonIndex: 3, destructiveButtonIndex: 2 }, (i) => {
       if (i === 0) setLinking(true);
       else if (i === 1) info();
       else if (i === 2) remove();
@@ -341,7 +342,7 @@ function NoteSection({ v, deleted }: { v: MyVideoItem; deleted: { current: boole
       void keepNoteDraft(v.path, null);
     };
     if (!changed) return drop();
-    Alert.alert('고친 메모를 버릴까요?', '저장하지 않은 글은 사라져요.', [
+    showAppAlert('고친 메모를 버릴까요?', '저장하지 않은 글은 사라져요.', [
       { text: '계속 쓰기', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: drop },
     ]);
@@ -494,7 +495,7 @@ function LinkSheet({ v, onClose }: { v: MyVideoItem; onClose: () => void }) {
     else toast(on ? '기록에 연결했어요' : '연결을 해제했어요', 'success');
   };
   const unlink = (l: MyVideoLog) =>
-    Alert.alert('이 기록에서 영상을 뗄까요?', '기록에서만 빠져요. 영상 · 메모는 내 영상에 남아요.', [
+    showAppAlert('이 기록에서 영상을 뗄까요?', '기록에서만 빠져요. 영상 · 메모는 내 영상에 남아요.', [
       { text: '취소', style: 'cancel' },
       { text: '연결 해제', onPress: () => void run(l, false) },
     ]);

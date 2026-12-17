@@ -1,4 +1,5 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { showAppAlert } from '~/shell/app-dialog';
 import { useSystemTabs } from '~/shell/tab-bar-compact';
 import { contentBarIntent, iconBarOcclusion } from '~/shell/tab-bar-motion';
 import { CoachHeader } from '~/coach/fixed-header';
@@ -19,7 +20,7 @@ import {
   type Ref,
   type ReactNode,
 } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   WebView,
   type WebViewMessageEvent,
@@ -947,7 +948,7 @@ export default function SiteScreen() {
     const until = Number(await loadJson(OLD_VELOCITY_SNOOZE)) || 0;
     if (Date.now() < until) return;
     const what = [pitches ? `저장하지 않은 공 ${pitches}개` : '', uploads ? `못 올린 영상 ${uploads}개` : ''].filter(Boolean).join(' · ');
-    Alert.alert('예전 앱에 맡겨 둔 구속 측정이 있어요', `${what}. 웹 화면에서 마저 저장해 주세요.`, [
+    showAppAlert('예전 앱에 맡겨 둔 구속 측정이 있어요', `${what}. 웹 화면에서 마저 저장해 주세요.`, [
       { text: '나중에', style: 'cancel', onPress: () => void saveJson(OLD_VELOCITY_SNOOZE, Date.now() + 24 * 60 * 60 * 1000) },
       { text: '마무리하기', onPress: () => openWeb('/velocity?resume=1&web=1') },
     ]);

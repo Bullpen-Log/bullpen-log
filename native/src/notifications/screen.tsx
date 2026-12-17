@@ -3,8 +3,6 @@ import { sessionRevision, subscribeToSession, sessionChanging } from '~/lib/rpc'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   AccessibilityInfo,
-  Alert,
-  type AlertButton,
   AppState,
   StyleSheet,
   Text,
@@ -23,6 +21,7 @@ import { homeSnapshot } from '~/home/tab';
 import { cacheEpoch } from '~/lib/store';
 import { SITE_URL } from '~/lib/site';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert, type AppDialogButton } from '~/shell/app-dialog';
 import { Icon, type IconName } from '~/shell/icon';
 import { canOpen, useRelease, releaseOwnerNow } from '~/shell/release';
 import { Press } from '~/shell/press';
@@ -91,7 +90,7 @@ function InboxContent() {
         ? 0
         : total - readCount;
     if (!size) return;
-    Alert.alert(t.confirm(size, unread), t.confirmHelp, [
+    showAppAlert(t.confirm(size, unread), t.confirmHelp, [
       { text: t.cancel, style: 'cancel' },
       {
         text: t.remove,
@@ -106,7 +105,7 @@ function InboxContent() {
   };
   const select = (id: string) => {
     if (!s.page || !selected) return;
-    if (selected.length >= 200 && !selected.includes(id)) return Alert.alert(t.limit);
+    if (selected.length >= 200 && !selected.includes(id)) return showAppAlert(t.limit);
     setSelection({
       before: s.page.before,
       ids: selected.includes(id) ? selected.filter((v) => v !== id) : [...selected, id],
@@ -118,7 +117,7 @@ function InboxContent() {
     const action = (kind: 'delete' | 'read' | 'unread') => {
       if (cacheEpoch() === epoch) void inboxStore.change(kind, [n.id], scope);
     };
-    const choices: AlertButton[] = [];
+    const choices: AppDialogButton[] = [];
     if (!busy && n.pitchReminder === true)
       choices.push({ text: t.skipPitch, onPress: () => action('delete') });
     if (!busy)
@@ -140,7 +139,7 @@ function InboxContent() {
         onPress: () => action('delete'),
       });
     choices.push({ text: t.cancel, style: 'cancel' });
-    Alert.alert(n.title, n.pitchReminder === true ? t.skipHint : undefined, choices);
+    showAppAlert(n.title, n.pitchReminder === true ? t.skipHint : undefined, choices);
   };
   const { undo } = s;
   useEffect(() => {

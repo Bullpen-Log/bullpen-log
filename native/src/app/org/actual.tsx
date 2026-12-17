@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadEventDetail } from '@/app/actions/app-team';
 import { LINES_MAX } from '@/lib/org/team-session';
 import { Bar, LoadState, call, useBusy, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { DangerLink } from '~/org/forms';
 import { GroupTitle, Primary } from '~/org/parts';
@@ -59,7 +60,7 @@ export default function ActualScreen() {
           {plan?.actualSet ? (
             <DangerLink
               label="계획대로 되돌리기"
-              onPress={() => Alert.alert('계획대로 되돌릴까요?', '고친 실제를 지워요.', [{ text: '취소', style: 'cancel' }, { text: '되돌리기', onPress: () => void save(null) }])}
+              onPress={() => showAppAlert('계획대로 되돌릴까요?', '고친 실제를 지워요.', [{ text: '취소', style: 'cancel' }, { text: '되돌리기', onPress: () => void save(null) }])}
               disabled={busy}
               c={c}
             />

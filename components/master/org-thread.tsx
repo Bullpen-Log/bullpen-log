@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addCoachComment,
@@ -128,7 +129,7 @@ function Thread({ orgId, kind, id }: { orgId: string; kind: 'note' | 'homework';
     }
   };
   const remove = async (path: string) => {
-    if (!window.confirm('이 영상을 뺄까요? 저장소에서도 지워져요.')) return;
+    if (!await askAppConfirm({ title: '이 영상을 뺄까요?', detail: '저장소에서도 지워져요.', confirmLabel: '영상 빼기', danger: true })) return;
     const r = await removeNoteVideo(orgId, id, path);
     if (!r.ok) return setError(r.error ?? '빼지 못했어요.');
     load();

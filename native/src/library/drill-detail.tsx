@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { DRILL_STAGES, FOCUS_POINT_DESC, focusPointLabel } from '@/lib/exercise-meta';
 import { mechanicsElement } from '@/lib/mechanics/elements';
 import { instagramReferenceLabel, splitInstagramReference } from '@/lib/mechanics/reference-draft';
+import { applyMethod, drillOverlay, kitNames, selectorRecord } from '@/lib/mechanics/drill-selector';
 import { TYPE, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -30,13 +32,22 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
   /* 3D 분석이 넘긴 요소가 이 드릴의 보조 요소면 그 관계를 보인다(주 요소는 바꾸지 않는다) */
   const linkedAlong = entry.from === 'analysis' && entry.el && entry.el !== main && more.includes(entry.el) ? entry.el : null;
   const reference = splitInstagramReference(item.description);
+  /* 승인된 분류(MECH 6ce496fc59) — 제목 · 수행 방법은 화면에서만 바꾼다. ID · 단계 · 요소 · 재생기는 그대로 */
+  const overlay = drillOverlay(item.id);
+  const record = selectorRecord(item.id);
+  const kind = record?.kind;
+  const required = record ? kitNames(record.need) : item.equipment;
+  const choices = record?.alt.filter(keys => keys.length).map(keys => kitNames(keys).join(' + ')) ?? [];
+  const equipment = [...required, ...choices.length ? [choices.join(' 또는 ')] : []].join(' · ') || (record ? '맨몸' : '등록 안 됨');
+  const title = overlay?.title ?? item.title;
+  const method = overlay?.steps ? applyMethod(reference.text, overlay.steps, overlay.side) : reference.text;
   const instagram = item.videoPath || item.referenceVideoId ? null : reference.url;
   const source = item.videoPath ? '직접 촬영한 영상' : (item.referenceVideoId || instagram) ? '참고 영상' : '영상 준비 중';
   return (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 8 }}>
-        <Text selectable accessibilityRole="header" style={[st.name, { color: c.ink }]}>
-          {item.title}
+        <Text selectable lineBreakStrategyIOS="hangul-word" accessibilityRole="header" style={[st.name, { color: c.ink }]}>
+          {title}
         </Text>
         <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
           {item.stage ? (
@@ -52,7 +63,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
           ) : (
             <Text style={[s.small, { color: c.muted }]}>단계 정보 없음</Text>
           )}
-          <Text style={[s.small, { color: c.muted }]}>{shortDrillCategory(item.category)}</Text>
+          <Text style={[s.small, { color: c.muted }]}>{kind ?? shortDrillCategory(item.category)}</Text>
         </View>
       </View>
 
@@ -77,13 +88,15 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
       {/* 영상 — 이 드릴(id)마다 새 자리. 별 · 설명 · 시트가 바뀌어도 재생기는 그대로 */}
       {instagram ? (
         <Press accessibilityRole="link" style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]} onPress={() => {
-          void Linking.openURL(instagram).catch(() => Alert.alert('참고 영상을 열 수 없어요'));
+          void Linking.openURL(instagram).catch(() => showAppAlert('참고 영상을 열 수 없어요'));
         }}>
           <Text style={[s.bodyBold, { color: c.link }]}>{instagramReferenceLabel(reference.segment)}</Text>
         </Press>
       ) : <DetailMedia key={item.id} item={item} c={c} />}
 
-      {main ? (
+      {overlay ? <Purposes goals={overlay.goals} c={c} /> : null}
+
+      {overlay && entry.from !== 'analysis' ? null : main ? (
         <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
           {linkedAlong ? (
             <View style={[st.along, { backgroundColor: c.skyTint }]}>
@@ -96,7 +109,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
               <Icon name={ELEMENT_ICON[main] ?? 'target'} size={20} color={c.link} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[s.small, { color: c.muted }]}>훈련 목적 · 1순위</Text>
+              <Text style={[s.small, { color: c.muted }]}>{overlay ? '투구 요소 · 주 요소' : '훈련 목적 · 1순위'}</Text>
               <Press onPress={() => setOpen({ kind: 'element', name: main })} accessibilityRole="button" accessibilityLabel={`주 요소 ${focusPointLabel(main)}, 설명 보기`} style={st.elName}>
                 <Text style={[st.elText, { color: c.link }]}>{focusPointLabel(main)}</Text>
                 <Icon name="chevron-right" size={16} color={c.link} />
@@ -106,7 +119,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
           {FOCUS_POINT_DESC[main as keyof typeof FOCUS_POINT_DESC] ? <Text style={[s.body, { color: c.ink }]}>{FOCUS_POINT_DESC[main as keyof typeof FOCUS_POINT_DESC]}</Text> : null}
           {more.length > 0 ? (
             <View style={[st.alongRow, { borderTopColor: c.line }]}>
-              <Text style={[s.small, { color: c.muted }]}>훈련 목적 · 우선순위</Text>
+              <Text style={[s.small, { color: c.muted }]}>{overlay ? '투구 요소 · 함께' : '훈련 목적 · 우선순위'}</Text>
               <View style={[s.row, { gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end', flex: 1 }]}>
                 {more.map((x, index) => (
                   <Press key={x} onPress={() => setOpen({ kind: 'element', name: x })} accessibilityRole="button" accessibilityLabel={`함께 쓰는 요소 ${focusPointLabel(x)}, 설명 보기`} style={st.elName}>
@@ -124,7 +137,7 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
             연습하는 움직임
           </Text>
           <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Text style={[s.small, { color: c.muted }]}>등록된 투구 요소가 없어요.</Text>
+            <Text style={[s.small, { color: c.muted }]}>등록된 투구 요소가 없습니다.</Text>
           </View>
         </View>
       )}
@@ -134,11 +147,11 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         <Icon name="layers" size={17} color={c.muted} />
         <Text style={[s.small, { color: c.muted }]}>준비물</Text>
         <Text style={[s.bodyBold, { color: item.equipment.length > 0 ? c.ink : c.muted, flex: 1, textAlign: 'right', fontSize: item.equipment.length > 0 ? 17 : 15 }]}>
-          {item.equipment.length > 0 ? item.equipment.join(' · ') : '등록 안 됨'}
+          {equipment}
         </Text>
       </View>
 
-      <InstructionText text={reference.text} c={c} />
+      <InstructionText text={method} c={c} />
 
       <View>
         <LinkRow label="드릴 정보" onPress={() => setOpen({ kind: 'info' })} c={c} />
@@ -166,14 +179,32 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
       </Sheet>
       <Sheet fit open={open?.kind === 'info'} onClose={() => setOpen(null)} title="드릴 정보" c={c}>
         <View style={{ gap: 2 }}>
-          <InfoRow label="종류" value={item.category} c={c} />
+          <InfoRow label="종류" value={kind ?? item.category} c={c} />
           <InfoRow label="드릴 단계" value={item.stage ?? '등록 안 됨'} c={c} />
-          <InfoRow label="주 요소" value={main ? focusPointLabel(main) : '등록 안 됨'} c={c} />
-          <InfoRow label="함께 쓰는 요소" value={more.length > 0 ? more.map((x) => focusPointLabel(x)).join(' · ') : '없음'} c={c} />
-          <InfoRow label="준비물" value={item.equipment.length > 0 ? item.equipment.join(' · ') : '등록 안 됨'} c={c} />
+          <InfoRow label="주 요소" value={overlay?.goals[0] ?? (main ? focusPointLabel(main) : '등록 안 됨')} c={c} />
+          <InfoRow label="함께 쓰는 요소" value={overlay ? (overlay.goals.slice(1).join(' · ') || '없음') : more.length > 0 ? more.map((x) => focusPointLabel(x)).join(' · ') : '없음'} c={c} />
+          <InfoRow label="준비물" value={equipment} c={c} />
           <InfoRow label="영상" value={source} c={c} />
         </View>
       </Sheet>
+    </View>
+  );
+}
+
+/** 승인된 훈련 목적 — 앞이 1순위. 투구 요소(3D · 진도 분류)와 따로 보인다 */
+function Purposes({ goals, c }: { goals: string[]; c: Palette }) {
+  return (
+    <View accessible accessibilityLabel={`훈련 목적, ${goals.map((g, i) => `${i + 1}순위 ${g}`).join(', ')}`} style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+      <Text style={[s.small, { color: c.muted }]}>훈련 목적</Text>
+      <View style={[s.row, { gap: 6, flexWrap: 'wrap' }]}>
+        {goals.map((g, i) => (
+          <View key={g} style={[st.goal, { backgroundColor: i === 0 ? c.skyTint : c.chip }]}>
+            <Text style={[s.smallBold, { color: i === 0 ? c.link : c.ink }]}>
+              {i + 1}순위 · {g}
+            </Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -225,6 +256,7 @@ const st = StyleSheet.create({
   elName: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start' },
   elText: { fontSize: 22, fontWeight: '700' },
   alongRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 4 },
+  goal: { minHeight: 32, borderRadius: 10, paddingHorizontal: 10, justifyContent: 'center' },
   stageRow: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, gap: 2 },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   info: { flexDirection: 'row', gap: 8, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },

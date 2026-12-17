@@ -1,8 +1,9 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MeetupDetail, loadAppMeetup, setAppMeetupJoin } from '@/app/actions/app-dugout';
@@ -75,7 +76,7 @@ export default function MeetupScreen() {
       });
   };
   const cancel = () =>
-    Alert.alert('참가를 취소할까요?', m?.title, [
+    showAppAlert('참가를 취소할까요?', m?.title, [
       { text: '그대로 둘게요', style: 'cancel' },
       { text: '참가 취소', style: 'destructive', onPress: () => act('leave') },
     ]);

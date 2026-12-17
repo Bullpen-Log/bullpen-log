@@ -1,7 +1,7 @@
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tiltOf } from '@/lib/device-tilt';
@@ -68,6 +68,7 @@ import type { AbsSession } from '~/velocity/abs/use-abs';
 import { focalPxFromFov } from '@/lib/velocity-engine/geometry';
 import { speedLabel, toSpeed } from '@/lib/units';
 import { usePrefs } from '~/lib/prefs';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { RADIUS, SPACE, TYPE, usePalette } from '~/lib/ui';
@@ -332,7 +333,7 @@ export default function VelocityScreen() {
             draftReady.current = true;
             void clearDraft();
           };
-          Alert.alert('저장하지 않은 공이 있어요', `${d.date.slice(5).replace('-', '/')} ${d.sessionType} · ${d.pitches.length}구`, [
+          showAppAlert('저장하지 않은 공이 있어요', `${d.date.slice(5).replace('-', '/')} ${d.sessionType} · ${d.pitches.length}구`, [
             { text: '지우기', style: 'destructive', onPress: drop },
             { text: '이어서 하기', style: 'default', onPress: resume },
           ]);
@@ -656,7 +657,7 @@ export default function VelocityScreen() {
     /* 지금 목록(ref) — 저장 뒤 알림에서 부르면 화면 값은 저장 전 목록이었다 */
     const list = pitchesRef.current;
     if (!list.length) return router.back();
-    Alert.alert('저장하지 않고 나갈까요?', `잰 공 ${list.length}개가 사라져요.`, [
+    showAppAlert('저장하지 않고 나갈까요?', `잰 공 ${list.length}개가 사라져요.`, [
       { text: '취소', style: 'cancel' },
       {
         text: '나가기',

@@ -1,7 +1,8 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { type Href, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { AppState, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MEALS, amountText, entryMacros, gapNames, macroGaps, mealLabel, missingMacros, missingText, stepAmount, type EntryEdit, type MealEntryView, type MealKey } from '@/lib/nutrition/meta';
@@ -698,7 +699,7 @@ function PlanCard({
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() =>
-                  Alert.alert('오늘 식단을 지울까요?', '먹었어요로 기록한 음식은 그대로 남아요.', [
+                  showAppAlert('오늘 식단을 지울까요?', '먹었어요로 기록한 음식은 그대로 남아요.', [
                     { text: '취소', style: 'cancel' },
                     { text: '지우기', style: 'destructive', onPress: () => void run(() => clearPlan(date)) },
                   ])
@@ -835,7 +836,7 @@ function EditRow({
   const c = usePalette();
   const moved = draft.meal !== entry.meal;
   const move = () =>
-    Alert.alert(
+    showAppAlert(
       `${entry.name} 옮기기`,
       undefined,
       [

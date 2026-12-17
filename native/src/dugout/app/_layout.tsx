@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useTheme } from '~/lib/ui';
 import { useAppUpdateOnReturn } from '~/shell/app-update';
 import { Intro, SPLASH_W, type IntroLook } from '~/shell/intro';
+import { AppDialogHost } from '~/shell/app-dialog-host';
 import { Toaster } from '~/shell/toast';
 import { DUGOUT_GREEN, DugoutMark } from '~/dugout/mark';
 import { SessionGate } from '~/account/session-gate';
@@ -50,6 +51,7 @@ export default function DugoutLayout() {
       </Stack></SessionGate>
       <Toaster />
       <Intro look={DUGOUT_INTRO} />
+      <AppDialogHost />
     </GestureHandlerRootView>
   );
 }

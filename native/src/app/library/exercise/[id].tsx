@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { exerciseOverlay } from '@/lib/mechanics/drill-selector';
 import { rpc } from '~/lib/rpc';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -158,7 +159,10 @@ function PrefRow({ item, c }: { item: Exercise; c: Palette }) {
   );
 }
 
-function Body({ item, entry, back, c }: { item: Exercise; entry: DetailEntry; back: string; c: Palette }) {
+function Body({ item: raw, entry, back, c }: { item: Exercise; entry: DetailEntry; back: string; c: Palette }) {
+  /* 같은 영상의 드릴과 함께 바뀐 이름(MECH 6ce496fc59 · 63) — 화면 이름만. ID · 경로 · 재생기 · 기록은 그대로 */
+  const renamed = exerciseOverlay(raw.id)?.title;
+  const item = useMemo(() => (renamed ? { ...raw, title: renamed } : raw), [raw, renamed]);
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 40);
   const star = useFav('exercise', item.id, item.favorite);

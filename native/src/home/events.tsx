@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
   EVENT_MEMO_MAX,
@@ -16,6 +16,7 @@ import { appCoachLocale } from '~/lib/app-language';
 import { getPermissionsAsync } from 'expo-notifications';
 import { cacheEpoch, loadJson, saveJson } from '~/lib/store';
 import { usePalette, withAlpha } from '~/lib/ui';
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -387,7 +388,7 @@ export function EventForm({
   };
   const remove = () =>
     event &&
-    Alert.alert('이 일정을 지울까요?', event.title, [
+    showAppAlert('이 일정을 지울까요?', event.title, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',
@@ -415,7 +416,7 @@ export function EventForm({
   const allDay = !time.trim();
   const pickRemind = () => {
     const opts = REMIND_OPTIONS.map((o) => (allDay ? o.allDayLabel : o.label));
-    ActionSheetIOS.showActionSheetWithOptions({ options: [...opts, '취소'], cancelButtonIndex: opts.length, title: '알림' }, (i) => {
+    showAppMenu({ options: [...opts, '취소'], cancelButtonIndex: opts.length, title: '알림' }, (i) => {
       if (i < opts.length) setRemindPick(REMIND_OPTIONS[i].value);
     });
   };

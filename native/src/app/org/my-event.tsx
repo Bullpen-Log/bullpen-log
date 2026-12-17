@@ -1,6 +1,6 @@
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MyTeamResult, loadMyEvent } from '@/app/actions/app-team';
 import { EXCEPTION_LABEL, WORK_REASON_LABEL, WORK_STATUS_LABEL } from '@/lib/org/team-session';
@@ -8,6 +8,7 @@ import { effortScaleText } from '@/lib/pitch-effort';
 import { Bar, LoadState, call, useLoad } from '~/community/parts';
 import { READABLE } from '~/lib/layout';
 import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { showAppAlert, showAppPrompt } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { Card, Empty, GroupTitle, Primary } from '~/org/parts';
 import { MyEvent } from '~/org/player';
@@ -152,13 +153,13 @@ function TeamResult({ r, eventId, member, reload, c }: { r: MyTeamResult; eventI
     }
   };
   const ask = (exerciseId: string, name: string) =>
-    Alert.alert(`오늘 ${name}가 팀 훈련이었나요?`, '내가 따로 남긴 기록에 같은 운동이 있어요.', [
+    showAppAlert(`오늘 ${name}가 팀 훈련이었나요?`, '내가 따로 남긴 기록에 같은 운동이 있어요.', [
       { text: '닫기', style: 'cancel' },
       { text: '팀 훈련에 잇기', onPress: () => void act('app-team.answerTeamCheck', '내 기록으로 맞췄어요', exerciseId, 'link') },
       { text: '따로 한 운동이에요', onPress: () => void act('app-team.answerTeamCheck', '팀 기록도 남겼어요', exerciseId, 'separate') },
     ]);
   const fix = () =>
-    Alert.prompt('고쳐 주세요', '무엇이 다른지 코치에게 알려 주세요.', [
+    showAppPrompt('고쳐 주세요', '무엇이 다른지 코치에게 알려 주세요.', [
       { text: '취소', style: 'cancel' },
       { text: '보내기', onPress: (v?: string) => void act('app-team.requestTeamFix', '코치에게 보냈어요', v ?? '') },
     ]);

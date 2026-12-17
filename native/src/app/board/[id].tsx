@@ -2,7 +2,8 @@ import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { SymbolView } from 'expo-symbols';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppArticle } from '@/app/actions/board';
 import { Bar, BarButton, call, LoadState, s, useBusy, useLoad } from '~/community/parts';
@@ -35,7 +36,7 @@ export default function ArticleScreen() {
   const a = data?.article;
 
   const remove = () =>
-    Alert.alert('이 글을 지울까요?', '되돌릴 수 없어요.', [
+    showAppAlert('이 글을 지울까요?', '되돌릴 수 없어요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

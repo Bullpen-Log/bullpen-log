@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
-import { Alert, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadAppAdmin } from '@/app/actions/app-admin';
@@ -158,7 +159,7 @@ function CountryRow({ c }: { c: Palette }) {
       r.ok ? done(r.country) : toast(`바꾸지 못했어요. ${r.error}`, 'error')
     );
   const menu = () =>
-    Alert.alert('나라 바꾸기', '내 계정만 바뀌어요. 일반 사용자는 앱스토어 계정 나라를 따라요.', [
+    showAppAlert('나라 바꾸기', '내 계정만 바뀌어요. 일반 사용자는 앱스토어 계정 나라를 따라요.', [
       ...(storeCountry && storeCountry !== now ? [{ text: `앱스토어 나라로(${COUNTRY_LABEL[storeCountry]})`, onPress: follow }] : []),
       ...COUNTRIES.filter((k) => k !== now).map((k) => ({ text: `${COUNTRY_LABEL[k]} 싱커`, onPress: () => pick(k) })),
       { text: '닫기', style: 'cancel' as const },
@@ -178,19 +179,19 @@ function UserRow({ u, self, last, reload, c }: { u: Data['users'][number]; self:
   const toRole = (role: Role) => ({
     text: `${ROLE_LABEL[role]}로 바꾸기`,
     onPress: () =>
-      Alert.alert(`${u.nickname}님을 ${ROLE_LABEL[role]}로 바꿀까요?`, ROLE_DETAIL[role], [
+      showAppAlert(`${u.nickname}님을 ${ROLE_LABEL[role]}로 바꿀까요?`, ROLE_DETAIL[role], [
         { text: '취소', style: 'cancel' as const },
         { text: '바꾸기', onPress: () => act('app-admin.setAppUserRole', role) },
       ]),
   });
   const menu = () =>
-    Alert.alert(u.nickname, `${u.email} · ${ROLE_LABEL[parseRole(u.role)]}`, [
+    showAppAlert(u.nickname, `${u.email} · ${ROLE_LABEL[parseRole(u.role)]}`, [
       ...(['USER', 'MANAGER', 'ADMIN'] as const).filter((r) => r !== parseRole(u.role)).map(toRole),
       {
         text: '회원 삭제',
         style: 'destructive',
         onPress: () =>
-          Alert.alert(`${u.nickname}님을 삭제할까요?`, '이 회원의 투구 기록과 게시글도 함께 지워지고 되돌릴 수 없어요.', [
+          showAppAlert(`${u.nickname}님을 삭제할까요?`, '이 회원의 투구 기록과 게시글도 함께 지워지고 되돌릴 수 없어요.', [
             { text: '취소', style: 'cancel' },
             { text: '삭제하기', style: 'destructive', onPress: () => act('app-admin.deleteAppUser') },
           ]),

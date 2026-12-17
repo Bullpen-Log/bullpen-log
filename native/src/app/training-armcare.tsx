@@ -8,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { toDateKey } from '@/lib/pitch-stats';
 import { GuideTab, GuideSkeleton } from '~/armcare/guide';
 import type { AppArmcareGuideTab, AppArmcareItem, AppArmcareTodayTab } from '@/lib/armcare/today-load';
@@ -17,6 +17,7 @@ import { PainGuideButton } from '~/armcare/pain-guide-sheet';
 import { sendCheck } from '~/armcare/send';
 import { act, leave, offlineAs } from '~/mechanics/parts';
 import { RADIUS, SPACE, SURFACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { showAppAlert } from '~/shell/app-dialog';
 import { openCheckin } from '~/shell/web-nav';
 import { recordsHref } from '~/records/intent';
 import { Checklist, RoutineRow, WeekDots, doneWith, openPlay, useCheckIntents } from '~/training/armcare-parts';
@@ -331,7 +332,7 @@ function TodayCard({
   /* 루틴 취소(2026-12-01) — 만들기 전으로. 하나라도 수행했으면 서버가 막는다(그때는 다시 만들기) */
   const cancel = () => {
     if (!ready || updatingRoutine.current) return;
-    Alert.alert('오늘 루틴을 취소할까요?', '오늘 만든 루틴이 사라져요. 다시 하려면 새로 만들어 주세요.', [
+    showAppAlert('오늘 루틴을 취소할까요?', '오늘 만든 루틴이 사라져요. 다시 하려면 새로 만들어 주세요.', [
       { text: '그대로 두기', style: 'cancel' },
       {
         text: '루틴 취소',
@@ -463,7 +464,7 @@ function TodayCard({
             onPress={() => {
               if (!ok) {
                 nudge();
-                return Alert.alert(name + ' 단계 안내', !allowed(kind) ? limit.reason : missingGear(required(kind), gear).join(' · ') + ' 장비가 필요해요.');
+                return showAppAlert(name + ' 단계 안내', !allowed(kind) ? limit.reason : missingGear(required(kind), gear).join(' · ') + ' 장비가 필요해요.');
               }
               setError(null);
               setNudged(false);

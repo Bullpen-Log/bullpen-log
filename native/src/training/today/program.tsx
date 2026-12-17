@@ -1,8 +1,9 @@
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { withJosa } from '@/lib/korean';
 import type { ProgramCardProps, ProgramResult } from '@/lib/program/load';
 import { isScheduledOnly, programDef, type PerWeek } from '@/lib/program/program';
@@ -57,7 +58,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
 
   /** 확인 창을 띄우고 서버 동작 — 끝나면 화면을 다시 읽는다 */
   const confirm = (head: string, detail: string, label: string, pendingLabel: string, action: string, arg?: unknown, destructive = false) =>
-    Alert.alert(head, detail, [
+    showAppAlert(head, detail, [
       { text: '취소', style: 'cancel' },
       {
         text: label,
@@ -108,7 +109,7 @@ export function ProgramCardView({ p, c, a, both }: { both?: boolean; p: ProgramC
           true
         ),
     });
-    ActionSheetIOS.showActionSheetWithOptions(
+    showAppMenu(
       {
         options: [...items.map((x) => x.label), '취소'],
         cancelButtonIndex: items.length,

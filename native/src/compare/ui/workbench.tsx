@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { Stack, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Alert, AppState, BackHandler, Keyboard, LayoutAnimation, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, BackHandler, Keyboard, LayoutAnimation, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { MyVideoItem } from '@/lib/my-videos';
 import { applyEdit, compareMetric, historyOf, METRIC_LABEL, METRIC_TOOLS, SCENE_TOL, visibleList, VIEW_LABEL, WIDTHS, COLORS, type Annotation, type Geometry, type History, type MetricKey, type ViewKey } from '~/compare/annotations';
@@ -99,6 +99,7 @@ import { DOCK } from '~/coach/dock-model';
 import { useCoachDockSlot } from '~/coach/dock-store';
 import { useChoiceMenu, type Choice } from '~/compare/ui/choice-menu';
 import { useComparePalette } from '~/compare/ui/compare-palette';
+import { showAppAlert } from '~/shell/app-dialog';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
@@ -879,7 +880,7 @@ export function Workbench({
         label: '이 비교 지우기',
         destructive: true,
         run: () =>
-          Alert.alert('이 비교를 지울까요?', '기준 · 그림 · 메모가 지워져요. 원본 영상(사진 앱 · 기록)은 그대로예요.', [
+          showAppAlert('이 비교를 지울까요?', '기준 · 그림 · 메모가 지워져요. 원본 영상(사진 앱 · 기록)은 그대로예요.', [
             { text: '취소', style: 'cancel' },
             {
               text: '지우기',
@@ -1739,7 +1740,7 @@ export function Workbench({
     const scope = { kind: 'scene' as const, sourceId: src.id, t: times[drawSideK] };
     const n = visibleList(history.items, src.id, times[drawSideK]).filter((x) => x.span.kind !== 'always').length;
     if (!n) return toast('이 장면에 지울 그림이 없어요.', 'info');
-    Alert.alert(`이 장면 그림 ${n}개를 지울까요?`, '되돌리기로 다시 살릴 수 있어요.', [
+    showAppAlert(`이 장면 그림 ${n}개를 지울까요?`, '되돌리기로 다시 살릴 수 있어요.', [
       { text: '취소', style: 'cancel' },
       { text: '지우기', style: 'destructive', onPress: () => applyHistory(applyEdit(history, { op: 'clear', scope })) },
     ]);

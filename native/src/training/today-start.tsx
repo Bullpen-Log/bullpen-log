@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActionSheetIOS, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import type { WorkoutKind } from '@/lib/checkin';
@@ -12,6 +12,7 @@ import type { TodayMake, TrainingToday } from '@/lib/report/training-today-data'
 import { rpc, RpcError } from '~/lib/rpc';
 import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
+import { showAppMenu } from '~/shell/app-dialog';
 import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -699,7 +700,7 @@ export function SkyButton({
 }
 
 /**
- * 주 단추 옆 ⋯ — 다시 만들기 · 삭제 · 쉬기 같은 덜 쓰는 일을 iOS 동작 시트 하나로(2026-12-12 김민: 주 단추 밑 글 단추들이 너무 컸다).
+ * 주 단추 옆 ⋯ — 다시 만들기 · 삭제 · 쉬기 같은 덜 쓰는 일을 앱 동작 시트 하나로(2026-12-12 김민: 주 단추 밑 글 단추들이 너무 컸다).
  * danger 인 줄은 빨간 줄로. 시트의 줄을 누르는 것이 곧 확인이다.
  */
 export function MoreButton({ label, items, disabled = false }: { label: string; items: { label: string; onPress: () => void; danger?: boolean }[]; disabled?: boolean }) {
@@ -707,7 +708,7 @@ export function MoreButton({ label, items, disabled = false }: { label: string; 
   if (items.length === 0) return null;
   const open = () => {
     const danger = items.findIndex((x) => x.danger);
-    ActionSheetIOS.showActionSheetWithOptions(
+    showAppMenu(
       { options: [...items.map((x) => x.label), '취소'], cancelButtonIndex: items.length, destructiveButtonIndex: danger >= 0 ? danger : undefined },
       (i) => items[i]?.onPress()
     );

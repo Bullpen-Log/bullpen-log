@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, Keyboard, StyleSheet, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Keyboard, StyleSheet, Text, TextInput, type TextInputInstance, View, useWindowDimensions } from 'react-native';
+import { showAppAlert } from '~/shell/app-dialog';
 import { MAX_NOTE } from '~/compare/doc';
 import { editPage, FS_MAX, fsOf, LINE, pageEndCaret, pageOfCaret, pageOverflows, paginateNote, probablyComposing, textBtnW, textW, type EditorPlan } from '~/compare/fit';
 import { pageText } from '~/compare/workspace-layout';
@@ -116,7 +117,7 @@ export function NoteEditor({
   };
   const discard = () => {
     if (!text.trim()) return onDiscard();
-    Alert.alert('쓰던 메모를 버릴까요?', '버리면 이 기기에 남긴 초안도 지워져요.', [
+    showAppAlert('쓰던 메모를 버릴까요?', '버리면 이 기기에 남긴 초안도 지워져요.', [
       { text: '취소', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: onDiscard },
     ]);

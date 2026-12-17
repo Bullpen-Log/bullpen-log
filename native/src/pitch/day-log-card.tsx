@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
-import { ActionSheetIOS, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { readEffort } from '@/lib/pitch-effort';
 import { isRatedSession } from '@/lib/pitch-satisfaction';
 import { isRestSession } from '@/lib/session-type';
 import { formatSpeed, type SpeedUnit } from '@/lib/units';
 import { SURFACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { showAppMenu } from '~/shell/app-dialog';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { VideoNoteLine } from '~/videos/note-line';
@@ -49,7 +50,7 @@ export function DayLogCard({
   const rest = isRestSession(log.sessionType);
   const title = rest ? '휴식' : `${log.sessionType} ${log.pitchCount}구`;
   const menu = () =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showAppMenu(
       { title, options: ['기록 고치기', '기록 지우기', '취소'], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
       (i) => {
         if (i === 0) onEdit();

@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui';
@@ -62,11 +63,11 @@ export function CalibRunButton({
   async function start() {
     if (none || busy) return;
     const pass = nextPass != null ? `${nextPass}차` : '새 차수';
-    if (
-      !window.confirm(
-        `${date} 의 영상 ${targets.length}개를 지금 모델 v${VELOCITY_ENGINE_VERSION} 로 다시 재서 보정 폴더에 ${pass}로 남길까요? 원본 값은 그대로예요.`
-      )
-    ) {
+    if (!await askAppConfirm({
+      title: '영상 속도를 다시 잴까요?',
+      detail: `${date} 의 영상 ${targets.length}개를 지금 모델 v${VELOCITY_ENGINE_VERSION} 로 다시 재서 보정 폴더에 ${pass}로 남겨요. 원본 값은 그대로예요.`,
+      confirmLabel: '다시 재기',
+    })) {
       return;
     }
 

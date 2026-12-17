@@ -17,6 +17,7 @@ import { s } from '~/training/screen';
 import { Press } from '~/shell/press';
 import { ExerciseMedia } from '~/armcare/parts';
 import type { Exercise } from './parts';
+import { applyMethod, exerciseOverlay } from '@/lib/mechanics/drill-selector';
 
 /**
  * 운동 상세에 어디서 왔나 — 운동 진행에서 왔으면 그 판 · 그때 배정된 구성(라이브러리 기본값으로 덮지 않는다).
@@ -110,6 +111,8 @@ export function ExerciseDetail({ item, entry, c }: { item: Exercise; entry: Deta
 
 /** 설명 — 열 때 받는다. 받는 중 · 못 받음(다시 받기) · 적힌 설명 없음을 가른다. 운동이 바뀌면 앞 운동의 답은 버린다 */
 function Description({ id, c }: { id: string; c: Palette }) {
+  /* 같은 영상을 쓰는 드릴과 함께 승인된 수행 방법(MECH 6ce496fc59 · 63) — 방법 칸만 바꾼다 */
+  const method = exerciseOverlay(id);
   const [got, setGot] = useState<{ id: string; tries: number; text: string | null; failed: boolean } | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -133,8 +136,8 @@ function Description({ id, c }: { id: string; c: Palette }) {
             설명을 불러오지 못했어요. <Text style={{ color: c.link, fontWeight: '700' }}>다시 불러오기</Text>
           </Text>
         </Press>
-      ) : now.text ? (
-        <InstructionText key={id} text={exerciseCopy(id, now.text)} c={c} folded />
+      ) : now.text || method?.steps ? (
+        <InstructionText key={id} text={method?.steps ? applyMethod(exerciseCopy(id, now.text ?? ''), method.steps, method.side) : exerciseCopy(id, now.text ?? '')} c={c} folded />
       ) : (
         <Text style={[s.small, { color: c.muted }]}>아직 운동 설명이 없어요.</Text>
       )}

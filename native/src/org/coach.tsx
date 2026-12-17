@@ -1,11 +1,12 @@
 import { type Href, router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import type { loadInvite, loadOrgEvents, loadOrgMembers, loadOrgNotes, loadOrgToday, makeInvite, MySpace } from '@/app/actions/app-org';
 import { EVENT_KIND_LABEL, type EventKind } from '@/lib/org/rules';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { call, LoadState, useLoad } from '~/community/parts';
 import { SITE_URL } from '~/lib/site';
+import { showAppAlert } from '~/shell/app-dialog';
 import { toast } from '~/shell/toast';
 import { TYPE, usePalette, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
@@ -513,7 +514,7 @@ export function ScheduleTab({ space, c }: { space: MySpace; c: Palette }) {
 /** 한 주 복사(계약 10-4 ②) — 일정 · 활동만 옮기고 실제 · 등판 · 결과는 안 옮긴다. 같은 일정이 이미 있으면 건너뜀 */
 function copyWeekAsk(space: MySpace, from: string, after: () => void) {
   const to = shiftDateKey(from, 7);
-  Alert.alert('이 주를 다음 주로 복사할까요?', `${dayLabel(from)} 주의 일정과 활동을 ${dayLabel(to)} 주 같은 요일로 옮겨요. 실제 · 등판 · 결과는 안 옮겨요.`, [
+  showAppAlert('이 주를 다음 주로 복사할까요?', `${dayLabel(from)} 주의 일정과 활동을 ${dayLabel(to)} 주 같은 요일로 옮겨요. 실제 · 등판 · 결과는 안 옮겨요.`, [
     { text: '취소', style: 'cancel' },
     {
       text: '복사',

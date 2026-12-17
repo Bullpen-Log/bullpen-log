@@ -1,8 +1,10 @@
+import { showAppMenu } from '~/shell/app-dialog';
+import { withPowerTitle } from '@/lib/mechanics/drill-selector';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionSheetIOS, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BODY_PARTS, EXERCISE_EQUIPMENT, INTENSITY_NAMES } from '@/lib/exercise-meta';
 import { equipmentName, equipmentSummary } from '@/lib/equipment-requirements';
@@ -69,7 +71,7 @@ export default function ExerciseLibraryScreen() {
   const exercises = useMemo(() => {
     if (!data) return [];
     remember(data.exercises);
-    return data.exercises;
+    return data.exercises.map(withPowerTitle);
   }, [data]);
   const groups: WarmupGroup[] = useMemo(() => (data ? [...(data.warmupCommon ? [data.warmupCommon] : []), ...data.warmupFolders] : []), [data]);
   const fav = (ex: Exercise) => favs.fav('exercise', ex.id, ex.favorite);
@@ -105,7 +107,7 @@ export default function ExerciseLibraryScreen() {
 
   const openMenu = () => {
     const options = ['투구 드릴', '워밍업 루틴', ...(isAdmin ? ['운동 편집(웹)'] : []), '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
+    showAppMenu({ title: '라이브러리', options, cancelButtonIndex: options.length - 1 }, (i) => {
       if (options[i] === '투구 드릴') router.replace('/library/mechanics' as Href);
       else if (options[i] === '워밍업 루틴') router.replace('/library/warmup' as Href);
       else if (options[i] === '운동 편집(웹)') leave('/library/training?web=1');
@@ -113,7 +115,7 @@ export default function ExerciseLibraryScreen() {
   };
   const openSort = () => {
     const options = ['등록순', '이름순', '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ title: '정렬', options, cancelButtonIndex: 2 }, (i) => {
+    showAppMenu({ title: '정렬', options, cancelButtonIndex: 2 }, (i) => {
       if (i === 0 && view.sort !== 'recent') setView({ sort: 'recent' });
       if (i === 1 && view.sort !== 'name') setView({ sort: 'name' });
     });

@@ -44,6 +44,7 @@ export const EMPTY_VIEW: LibraryView = { query: '', scope: 'all', category: null
 export type BrowseItem = {
   id: string;
   title: string;
+  aliases?: readonly string[];
   category: string;
   bodyParts: string[];
   intensity: string;
@@ -58,7 +59,7 @@ export const searchTerms = (query: string) => query.split(/\s+/).map(searchKey).
 
 export function matchesQuery(ex: BrowseItem, terms: readonly string[]) {
   if (terms.length === 0) return true;
-  const hay = [ex.title, ex.category, shortCategory(ex.category), ...ex.bodyParts, ...equipmentSearchTags(ex)].map(searchKey);
+  const hay = [ex.title, ...(ex.aliases ?? []), ex.category, shortCategory(ex.category), ...ex.bodyParts, ...equipmentSearchTags(ex)].map(searchKey);
   return terms.every((t) => hay.some((h) => h.includes(t)));
 }
 

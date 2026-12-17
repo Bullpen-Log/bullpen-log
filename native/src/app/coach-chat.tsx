@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { router, useLocalSearchParams, useFocusEffect, useIsFocused, useNavigation, type Href } from 'expo-router';
-import { AccessibilityInfo, ActivityIndicator, Alert, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Easing, ReduceMotion, runOnJS, useReducedMotion, useSharedValue, type SharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,6 +66,7 @@ import { NOTE_MAX, attachChipView, chipAfter, chipShape, sentAttachOf, type Chip
 import { clearStagedAttach, peekCoachAttach } from '~/coach/attach-store';
 import type { Starters } from '@/lib/coach/starters';
 import { pickOpenThread, recoverMissing, suggestionAction, threadStore, useThreadStore, type Pending, type ThreadStore } from '~/coach/thread-store';
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -1658,7 +1659,7 @@ function LocalHit({ c, hit }: { c: Palette; hit: { text: string; open: { date: s
 
 const ask = (title: string, cta: string, cancel: string, detail: string) =>
   new Promise<boolean>((done) =>
-    Alert.alert(title, detail || undefined, [
+    showAppAlert(title, detail || undefined, [
       { text: cancel, style: 'cancel', onPress: () => done(false) },
       { text: cta, style: 'destructive', onPress: () => done(true) },
     ], { cancelable: true, onDismiss: () => done(false) })

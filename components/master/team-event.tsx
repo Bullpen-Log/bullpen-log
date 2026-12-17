@@ -1,5 +1,6 @@
 'use client';
 
+import { askAppConfirm } from '@/components/app-confirm';
 import { useEffect, useState } from 'react';
 import {
   confirmOutings,
@@ -174,7 +175,11 @@ function Roster({ d, orgId, busy, send }: Part) {
             key={m.memberId}
             on={false}
             disabled={busy}
-            onClick={() => window.confirm(`${m.nickname}을(를) 명단에서 뺄까요?`) && void send(setRosterMember(orgId, d.event.id, m.memberId, false), () => '뺐어요')}
+            onClick={async () => {
+              if (await askAppConfirm({ title: `${m.nickname}을(를) 명단에서 뺄까요?`, confirmLabel: '명단에서 빼기', danger: true })) {
+                void send(setRosterMember(orgId, d.event.id, m.memberId, false), () => '뺐어요');
+              }
+            }}
           >
             {m.nickname}
             {m.left ? ' · 떠남' : ''}
@@ -230,7 +235,11 @@ function Plans({ d, orgId, busy, send, reload }: Part) {
                   type="button"
                   className="text-danger"
                   disabled={busy}
-                  onClick={() => window.confirm('이 활동을 지울까요? 이 활동을 대신하던 개인 바꾸기도 같이 지워요.') && void send(deletePlan(orgId, pl.id), () => '지웠어요')}
+                  onClick={async () => {
+                    if (await askAppConfirm({ title: '이 활동을 지울까요?', detail: '이 활동을 대신하던 개인 바꾸기도 같이 지워요.', confirmLabel: '활동 지우기', danger: true })) {
+                      void send(deletePlan(orgId, pl.id), () => '지웠어요');
+                    }
+                  }}
                 >
                   지우기
                 </button>
@@ -277,7 +286,11 @@ function PlanCopy({ orgId, eventId, busy, send, onDone }: { orgId: string; event
       <Button type="button" variant="secondary" size="sm" disabled={!pick || busy} onClick={() => run('add')}>
         더하기
       </Button>
-      <Button type="button" variant="ghost" size="sm" disabled={!pick || busy} onClick={() => window.confirm('이 일정의 활동을 지우고 가져온 활동으로 바꿀까요?') && run('replace')}>
+      <Button type="button" variant="ghost" size="sm" disabled={!pick || busy} onClick={async () => {
+        if (await askAppConfirm({ title: '이 일정의 활동을 지우고 가져온 활동으로 바꿀까요?', confirmLabel: '활동 바꾸기', danger: true })) {
+          run('replace');
+        }
+      }}>
         바꾸기
       </Button>
     </div>

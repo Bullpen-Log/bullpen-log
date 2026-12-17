@@ -1,3 +1,4 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { drillPurposeViews } from '@/lib/mechanics/drills';
 import { focusPriority } from '@/lib/mechanics/focus-priority';
@@ -7,7 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { josa } from '@/lib/korean';
 import { DRILL_STAGES, focusPointLabel } from '@/lib/exercise-meta';
@@ -136,7 +137,7 @@ export function LevelPicker({ current, index, reload, c }: { current: LevelKey |
   const { start, pending, error } = useStartLevel(reload);
   const choose = (lv: MechanicsLevel) => {
     if (current && index > 0) {
-      Alert.alert('수준을 바꿀까요?', `${lv.name} 1번 세션부터 시작해요. 지금까지 한 드릴 기록은 남아요.`, [
+      showAppAlert('수준을 바꿀까요?', `${lv.name} 1번 세션부터 시작해요. 지금까지 한 드릴 기록은 남아요.`, [
         { text: '취소', style: 'cancel' },
         { text: '바꾸기', onPress: () => void start(lv.key) },
       ]);
@@ -221,7 +222,7 @@ export function FocusCard({ focus, reload, c }: { focus: FocusView; reload: Relo
     setPending(false);
   };
   const askEnd = () =>
-    Alert.alert('처방을 그만둘까요?', '지금 수준 프로그램의 드릴로 돌아가요. 수준 진행은 그대로예요.', [
+    showAppAlert('처방을 그만둘까요?', '지금 수준 프로그램의 드릴로 돌아가요. 수준 진행은 그대로예요.', [
       { text: '취소', style: 'cancel' },
       { text: '그만두기', style: 'destructive', onPress: () => void end() },
     ]);

@@ -4,12 +4,13 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { SymbolView } from 'expo-symbols';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActionSheetIOS, ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TYPE, usePalette, withAlpha } from '~/lib/ui';
 import { thumbSource, usePathThumbs, type Thumb } from '~/pitch/store';
 import { usePauseWhenHidden } from '~/pitch/video';
 import { DRAW_COLORS, DrawLayer, DrawToolbar, type Shape, type ToolKind } from '~/pitch/video-draw';
+import { showAppMenu } from '~/shell/app-dialog';
 import { useScreenSettled } from '~/shell/transition';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
@@ -105,7 +106,7 @@ export function DetailPlayer({
   };
   const pickRate = () => {
     const options = [...RATES.map(rateText), '취소'];
-    ActionSheetIOS.showActionSheetWithOptions({ options, cancelButtonIndex: options.length - 1, title: '재생 속도' }, (i) => {
+    showAppMenu({ options, cancelButtonIndex: options.length - 1, title: '재생 속도' }, (i) => {
       const r = RATES[i];
       if (r == null) return;
       let wasPlaying: boolean;

@@ -1,3 +1,4 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
@@ -5,7 +6,6 @@ import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   SectionList,
@@ -352,14 +352,14 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
       const q = videoOutbox.stateOf(v.path);
       if (q?.state === 'failed') {
         /* 저장 실패 — 조용히 버리지 않고 사람이 고른다(다시 보내기 · 지우기). 지우기는 이 기기 사본도(어디에도 안 붙었을 때만) */
-        Alert.alert('영상 정보를 저장하지 못했어요', `${q.error ?? ''}\n영상과 메모는 이 기기에 그대로 있어요.`.trim(), [
+        showAppAlert('영상 정보를 저장하지 못했어요', `${q.error ?? ''}\n영상과 메모는 이 기기에 그대로 있어요.`.trim(), [
           { text: '닫기', style: 'cancel' },
           { text: '다시 보내기', onPress: () => void retryVideo(q.clientId) },
           {
             text: '영상 지우기',
             style: 'destructive',
             onPress: () =>
-              Alert.alert('이 영상을 지울까요?', '아직 서버에 저장되지 않은 영상이에요. 이 기기의 사본도 지워요. 앨범 원본은 그대로예요.', [
+              showAppAlert('이 영상을 지울까요?', '아직 서버에 저장되지 않은 영상이에요. 이 기기의 사본도 지워요. 앨범 원본은 그대로예요.', [
                 { text: '취소', style: 'cancel' },
                 {
                   text: '지우기',

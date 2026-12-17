@@ -1,10 +1,11 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { Image } from 'expo-image';
 import { type Href, router, Stack } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AppProfile } from '@/app/actions/profile';
 import { APP_API_HEADER, APP_API_LEVEL } from '@/lib/app-api';
@@ -84,7 +85,7 @@ function Body({ p, reload, c }: { p: AppProfile; reload: () => void; c: Palette 
       setMsg(null);
       return;
     }
-    Alert.alert('수정한 내용을 버릴까요?', '저장하지 않은 내용은 사라져요.', [
+    showAppAlert('수정한 내용을 버릴까요?', '저장하지 않은 내용은 사라져요.', [
       { text: '계속 수정', style: 'cancel' },
       { text: '변경 내용 버리기', style: 'destructive', onPress: () => { resetDraft(); setEditing(false); setMsg(null); } },
     ]);
@@ -283,14 +284,14 @@ function Avatar({ nickname, email, url, reload, c }: { nickname: string; email: 
     }
   };
 
-  const photoMenu = () => Alert.alert('프로필 사진', '사진은 선택하면 바로 저장돼요. 정보 수정의 저장 버튼과는 별개예요.', [
+  const photoMenu = () => showAppAlert('프로필 사진', '사진은 선택하면 바로 저장돼요. 정보 수정의 저장 버튼과는 별개예요.', [
     { text: shown ? '사진 바꾸기' : '사진 올리기', onPress: () => void pick() },
     ...(shown ? [{ text: '사진 지우기', style: 'destructive' as const, onPress: () => remove() }] : []),
     { text: '취소', style: 'cancel' },
   ]);
 
   const remove = () =>
-    Alert.alert('사진을 지울까요?', undefined, [
+    showAppAlert('사진을 지울까요?', undefined, [
       { text: '취소', style: 'cancel' },
       {
         text: '지우기',

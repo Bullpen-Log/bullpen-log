@@ -4,7 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { AddToRoutine } from '~/armcare/add-to-routine';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Thumb } from '~/lib/thumb';
 import { type ArmcareAreaKey } from '@/lib/armcare/anatomy';
 import type { ArmcareExerciseView } from '@/app/(app)/training/armcare-media';
@@ -18,6 +18,7 @@ import { act, offlineAs, OFFLINE_TEXT } from '~/mechanics/parts';
 import { SPACE, withAlpha, type Palette } from '~/lib/ui';
 import { ARMCARE_TONE, ArmGlyph } from './part-rows';
 import { s } from './screen';
+import { showAppAlert, showAppMenu } from '~/shell/app-dialog';
 import { fromApp } from '~/shell/web-nav';
 import { Star } from './fav-button';
 import { AreaChips } from '~/armcare/area-art';
@@ -327,13 +328,13 @@ export function RoutineRow({
     busy.current = true;
     const res = await act<{ ok: true }>('armcare.deleteMyArmcareRoutine', r.id);
     busy.current = false;
-    if ('error' in res) return Alert.alert('지우지 못했어요', res.error);
+    if ('error' in res) return showAppAlert('지우지 못했어요', res.error);
     toast('루틴을 지웠어요');
     onDeleted();
   };
   /* 한 번 묻는다 — 시트의 빨간 '삭제'가 확인. 체크한 운동 기록은 남는다 */
   const askRemove = () =>
-    ActionSheetIOS.showActionSheetWithOptions(
+    showAppMenu(
       { title: r.name, message: '지워도 체크한 운동 기록은 남아요.', options: ['삭제', '취소'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
       (i) => (i === 0 ? void remove() : undefined)
     );

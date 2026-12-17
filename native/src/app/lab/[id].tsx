@@ -1,5 +1,6 @@
 import { useCoachAttach } from '~/coach/attach-store';
 import { reportAttachOf } from '~/coach/attach-model';
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import * as Haptics from 'expo-haptics';
@@ -15,7 +16,6 @@ import { useEventListener } from 'expo';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
-  Alert,
   ActivityIndicator,
   AppState,
   Pressable,
@@ -415,7 +415,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
       file = new File(result.uri);
       await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: '리포트 저장 또는 공유' });
     } catch (error) {
-      Alert.alert('리포트를 만들지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
+      showAppAlert('리포트를 만들지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
     } finally {
       try { if (file?.exists) file.delete(); } catch { /* cache cleanup */ }
       exportBusy.current = false;
@@ -440,7 +440,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
         toast('3D 영상을 사진 앱에 저장했어요');
       } else await Sharing.shareAsync(file.uri, { mimeType: 'video/mp4', UTI: 'public.mpeg-4', dialogTitle: '3D 영상 공유' });
     } catch (error) {
-      Alert.alert('영상을 만들지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
+      showAppAlert('영상을 만들지 못했어요', error instanceof Error ? error.message : '다시 시도해 주세요.');
     } finally {
       try { if (file?.exists) file.delete(); } catch { /* cache cleanup */ }
       exportBusy.current = false;
@@ -451,7 +451,7 @@ function ResultView({ c, data, active, doneAgain, onReload }: { c: Palette; data
   const shareMenu = () => {
     if (exportBusy.current) return;
     const video = !viewerFailed && !active;
-    Alert.alert('저장 · 공유', undefined, [
+    showAppAlert('저장 · 공유', undefined, [
       { text: '리포트 PDF', onPress: () => void exportReport() },
       ...(video
         ? [

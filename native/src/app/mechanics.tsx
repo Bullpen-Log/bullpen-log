@@ -1,10 +1,11 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { LoadingExit } from '~/shell/loading-exit';
 import { PracticeInput, emptyPractice, newRequestId, practiceError, practiceTouched, FEEL_LABEL, SKILL_TEXT, type PracticeForm } from '~/mechanics/practice-input';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusPointLabel } from '@/lib/exercise-meta';
@@ -369,7 +370,7 @@ function Player({
   /** 저장 전 입력이 지워지는 이동이면 먼저 묻는다 — 앞서 저장한 드릴은 그대로다 */
   const confirmDiscard = (then: () => void) => {
     if (phase === 'saved' || !practiceTouched(practice)) return then();
-    Alert.alert('입력한 기록이 지워져요', '저장하지 않은 실제 횟수 · 강도 · 느낌이 지워져요. 앞서 저장한 드릴 기록은 그대로예요.', [
+    showAppAlert('입력한 기록이 지워져요', '저장하지 않은 실제 횟수 · 강도 · 느낌이 지워져요. 앞서 저장한 드릴 기록은 그대로예요.', [
       { text: '취소', style: 'cancel' },
       { text: '지우고 이동', style: 'destructive', onPress: then },
     ]);
@@ -533,7 +534,7 @@ function Player({
 
   const askClose = () => {
     if ((phase !== 'saved' && practiceTouched(practice)) || save.kind === 'unknown' || save.kind === 'checking') {
-      Alert.alert(
+      showAppAlert(
         '저장하지 않고 나갈까요?',
         save.kind === 'unknown' || save.kind === 'checking'
           ? '이 드릴 기록의 저장 결과를 아직 확인하지 못했어요. 앞서 저장한 드릴 기록은 그대로예요.'
@@ -546,7 +547,7 @@ function Player({
       return;
     }
     if (done.some(Boolean) && fin.kind === 'idle' && !atFinish) {
-      Alert.alert('오늘은 여기까지 할까요?', '저장한 드릴 기록은 그대로예요. 세션을 마치면 저장한 기록과 진도를 확인할 수 있어요.', [
+      showAppAlert('오늘은 여기까지 할까요?', '저장한 드릴 기록은 그대로예요. 세션을 마치면 저장한 기록과 진도를 확인할 수 있어요.', [
         { text: '취소', style: 'cancel' },
         { text: '나가기', onPress: close },
         { text: '세션 마치기', onPress: () => (allRequired ? setAtFinish(true) : void finish()) },

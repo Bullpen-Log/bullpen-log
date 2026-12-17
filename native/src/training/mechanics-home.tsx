@@ -1,9 +1,10 @@
+import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { SymbolView } from 'expo-symbols';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { focusPointLabel } from '@/lib/exercise-meta';
 import { josa } from '@/lib/korean';
@@ -330,6 +331,8 @@ export function MechanicsTraining({
         <Text style={[st.smallBold, { color: stale ? c.muted : c.link }]}>변경</Text>
       </Press>
 
+      <FindDrillsRow gear={program.equipment} level={program.level ?? null} c={c} />
+
       {!completed12 && !stale && open.length + folded.length > 0 ? (
         <View style={{ gap: 8 }}>
           <View style={st.between}>
@@ -578,8 +581,28 @@ export function MechanicsStart({ reload, fresh, c }: { reload: Reload; fresh: bo
         }}
         c={c}
       />
+      <FindDrillsRow gear={null} level={null} c={c} />
       {open ? <LevelPickSheet reload={reload} onClose={() => setOpen(false)} c={c} /> : null}
     </>
+  );
+}
+
+/**
+ * 목적 · 장비로 드릴 찾기(MECH 6ce496fc59) — 투구 드릴 목록의 찾기 보기를 연다. 오늘 장비 · 난이도는 처음 값으로만 넘긴다
+ * (훈련 배정 · 필수 드릴 · 진도는 바꾸지 않는다).
+ */
+function FindDrillsRow({ gear, level, c }: { gear: readonly string[] | null; level: string | null; c: Palette }) {
+  const open = () =>
+    router.push({ pathname: '/library/mechanics', params: { view: 'pick', ...(gear ? { gear: gear.join(',') } : {}), ...(level ? { lv: level } : {}) } } as Href);
+  return (
+    <Press onPress={open} accessibilityRole="button" accessibilityHint="투구 드릴 목록 · 목적과 장비로 찾기" style={st.gear}>
+      <SymbolView name="scope" size={16} tintColor={c.muted} />
+      <View style={{ flex: 1 }}>
+        <Text style={[st.small, { color: c.muted }]}>드릴 라이브러리</Text>
+        <Text style={[st.smallBold, { color: c.ink }]}>목적·장비로 드릴 찾기</Text>
+      </View>
+      <Text style={[st.smallBold, { color: c.link }]}>열기</Text>
+    </Press>
   );
 }
 
@@ -651,7 +674,7 @@ export function ManageSheet({ program, fresh, reload, onClose, c }: { program: M
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reset = () =>
-    Alert.alert('처음부터 다시 할까요?', '난이도 고르기로 돌아가요. 지금까지 한 드릴 기록 · 투구 기록 · 완료 기록은 남아요.', [
+    showAppAlert('처음부터 다시 할까요?', '난이도 고르기로 돌아가요. 지금까지 한 드릴 기록 · 투구 기록 · 완료 기록은 남아요.', [
       { text: '취소', style: 'cancel' },
       {
         text: '처음부터',
