@@ -1,5 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
+import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
 import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
 import { internalLeak } from '@/lib/coach/prompt-leak';
@@ -369,7 +370,8 @@ export async function chatTurn(
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };
       }
       /* 길이에 걸려 끊긴 답은 온전한 문장까지만 — 하나도 없으면 답하지 못한 것으로(UI-001) */
-      const whole = wholeReply(reply, REPLY_MAX, r.stop_reason === 'max_tokens');
+      const safeReply = guardRecovery(reply, translationTarget(text) ?? locale, opts.register);
+      const whole = wholeReply(safeReply, REPLY_MAX, r.stop_reason === 'max_tokens');
       if (!whole) {
         console.error(`[coach-ai] reply cut with no whole sentence corr=${corr}`);
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };

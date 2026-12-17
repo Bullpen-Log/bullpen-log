@@ -38,7 +38,7 @@ import {
   threadMessagesAround,
 } from '@/lib/coach/threads';
 import { SEARCH_PAGE, SEARCH_QUERY_MAX, SEARCH_TITLE_MAX, cleanTitle, isUuid, readSource, searchCursor, searchCursorOf, searchQueryOf, snippetAround, sourceKey, type ThreadSource } from '@/lib/coach/thread-rules';
-import { COACH_IDS, TOUGH_WARNING_V, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
+import { COACH_IDS, TOUGH_WARNING_V, coachingContext, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
 import { coachName } from '@/lib/coach/names';
 import { isCoachLocale, resolveCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { requestAppLanguage } from '@/lib/coach/locale-server';
@@ -1062,7 +1062,8 @@ export async function sendCoachMessage(
   const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport || attach?.kind === 'report');
   if (!context) return { error: copyOf('noWeek', locale) };
   const prompt0 = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
-  const prompt = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
+  const attachedContext = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
+  const prompt = coachingContext(attachedContext, voiceAtStart.coach, locale, said);
   /* 맥락을 모으느라 마감에 가까우면 자리를 잡지 않는다(AI 를 부르지 않음, 감사 13) */
   if (Date.now() > sendStart + SEND_DEADLINE_MS - SEND_MIN_TURN_MS) return { ok: true, blocked: copyOf('aiOutage', locale), why: 'outage' };
   /*

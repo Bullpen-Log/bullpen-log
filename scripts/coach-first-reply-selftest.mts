@@ -348,7 +348,7 @@ for (const c of [combo('kang', 'casual', true), combo('kang', 'polite', true), c
     check([...noRest.entries()].some(([k, v]) => !v && /쉬기 · 회복/.test(k)), `${c.label}: 강한 표현 줄에서 쉬기 · 회복 지키기를 지우면 확인이 실패`);
     const noFirst = named(rule.replace(strongLine, strongLine.replace(/첫 문장부터 단호하게 이끈다 — /, '')));
     check([...noFirst.entries()].some(([k, v]) => !v && /첫 문장/.test(k)), `${c.label}: 강한 표현 줄에서 첫 문장 단호함을 지우면 확인이 실패`);
-    const noRestEx = named(rule.replace(/ · '오늘은 쉬(세요|어)\. 가볍게 걷고 일찍 자(세요)?\.'/, ''));
+    const noRestEx = named(rule.replace(/ · '오늘은 쉬(세요|어)\.[^']*'/, ''));
     check([...noRestEx.entries()].some(([k, v]) => !v && /쉬는 날 예시/.test(k)), `${c.label}: 강한 표현 예에서 쉬는 날 예시를 지우면 확인이 실패`);
     const baseStrong = sp === 'polite' ? "강한 표현을 켰다. 단호한 동사로 바로 하자고 말해도 된다(예: '지금 오늘 운동을 열어요. 첫 단계부터 시작해요.'). 말투는 해요체 그대로 둔다." : "강한 표현을 켰다. 단호한 동사로 바로 하자고 말해도 된다(예: '지금 오늘 운동을 열어. 첫 단계부터 시작해.'). 말투는 반말 그대로 둔다.";
     const based = named(rule.replace(strongLine, baseStrong));
