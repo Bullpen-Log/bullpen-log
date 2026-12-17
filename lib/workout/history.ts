@@ -3,7 +3,7 @@ import { summarizeSets } from '@/lib/workout/summarize';
 import type { LoadMode, MassBasis, RecordingContract } from '@/lib/workout/load/contract';
 import type { SetLoadViewStatus } from '@/lib/workout/load/gate';
 import type { BandPart, MassPiece, SetupRef } from '@/lib/workout/load/recorded';
-import { newRecord, type PriorBest } from '@/lib/workout/bests';
+import { newRecord } from '@/lib/workout/bests';
 
 /**
  * 운동 하나의 지난 기록을 읽기 좋게 모은다 — 운동별 기록 화면
@@ -131,8 +131,12 @@ export type ExerciseHistory = {
    * 값은 넣지 않는다. 조회 기간 앞에 기록이 남아 있으면 앞의 최고를 모르므로 서버가 비운다(windowLimited).
    */
   recordDates?: string[];
+  /** 신기록 날마다 그 기록을 낸 세트가 그날 몇 번째인가(1부터, 세트로 남긴 날만) — 세트 줄에 트로피를 단다 */
+  recordSets?: Record<string, number>;
   /** 조회 기간(365일) 앞에도 이 운동 기록이 있다 — 최고 기록은 '최근 1년'이고 신기록 날은 가리지 않는다. 서버가 채운다 */
   windowLimited?: boolean;
+  /** 읽는 줄 수 한도에 닿아 기간 안의 옛 세트가 빠졌다 — 최고는 '최근 기록', 신기록 날은 가리지 않는다. 서버가 채운다 */
+  capped?: boolean;
 };
 
 /** 추정 1RM 을 내는 가장 많은 횟수. 이보다 많으면 어림이 크게 빗나간다. */
@@ -355,33 +359,52 @@ export function buildExerciseHistory(
       : null;
 
   /*
-   * 새 최고 날 — lib/workout/prior-bests.ts 처럼 이날 앞의 모든 줄로 이전 최고(무게는 같은 열쇠의 견줄 수 있는 무게, 횟수는 무게가 견줌에
-   * 안 들어가고 보일 무게도 없는 줄, 시간은 모두)를 접고, lib/workout/bests.ts newRecord 로 가른다. 첫 날(이전 줄 없음) · 같은 값은 아니다.
+   * 새 최고 날 — lib/workout/prior-bests.ts 처럼 이날 앞의 모든 줄로 이전 최고를 접고, lib/workout/bests.ts newRecord 로 가른다. 첫 날 · 같은 값은 아니다.
+   * 무게는 그 줄이 남겨질 때의 관문 값(metricKg)을 그 줄의 견줌 열쇠끼리만 견준다 — 지금 쓰는 기구(compareKey)로 옛 날을 다시 가르면 기구를
+   * 바꾼 뒤 지난 트로피가 사라졌다(코덱스 검토 1). 횟수는 견줄 무게도 보일 무게도 없는 줄, 시간은 모두.
    */
   const recordDates: string[] = [];
+  const recordSets: Record<string, number> = {};
   if (gated) {
-    let prior: PriorBest | null = null;
-    const bump = (p: PriorBest, k: keyof PriorBest, v: number | null | undefined) => {
-      if (v != null && v > 0 && (p[k] == null || v > (p[k] as number))) p[k] = v;
-    };
+    let seen = false;
+    const weightByKey = new Map<string | null, number>();
+    let priorReps: number | null = null;
+    let priorHold: number | null = null;
+    const up = (had: number | null, v: number | null | undefined) => (v != null && v > 0 && (had == null || v > had) ? v : had);
     for (const d of oldestFirst) {
       const rows = setRowsByDate.get(d.date);
       const log = logByDate.get(d.date);
-      const dayRows: { setNo: number; weightKg: number | null; display: number | null; reps: number | null; holdSeconds: number | null }[] = rows
-        ? rows.map((r) => ({ setNo: r.setNo, weightKg: metricOf(r), display: r.weightKg, reps: r.reps, holdSeconds: r.holdSeconds }))
+      const dayRows: { setNo: number; weightKg: number | null; display: number | null; key: string | null; reps: number | null; holdSeconds: number | null }[] = rows
+        ? [...rows]
+            .sort((a, b) => a.setNo - b.setNo)
+            /* 세트 번호는 그날 몇 번째 세트인가(화면의 세트 줄 차례) — 저장된 setNo 에 빈 번호가 있어도 맞게 */
+            .map((r, i) => ({ setNo: i + 1, weightKg: r.metricKg ?? null, display: r.weightKg, key: r.key ?? null, reps: r.reps, holdSeconds: r.holdSeconds }))
         : log
-          ? [{ setNo: 1, weightKg: metricOf(log), display: log.weightKg, reps: log.repsDone, holdSeconds: log.holdSecondsDone }]
+          ? [{ setNo: 0, weightKg: log.metricKg ?? null, display: log.weightKg, key: log.key ?? null, reps: log.repsDone, holdSeconds: log.holdSecondsDone }]
           : [];
       if (!dayRows.length) continue;
-      const hit = newRecord({ isHold: kind === 'hold', needsWeight: kind === 'weight', load: contract ?? null }, dayRows, prior);
-      if (hit) recordDates.push(d.date);
-      const next: PriorBest = prior ? { ...prior } : { weightKg: null, reps: null, holdSeconds: null };
-      for (const r of dayRows) {
-        bump(next, 'weightKg', r.weightKg);
-        if (r.weightKg == null && r.display == null) bump(next, 'reps', r.reps);
-        bump(next, 'holdSeconds', r.holdSeconds);
+      if (seen) {
+        let hit: ReturnType<typeof newRecord> = null;
+        for (const k of new Set(dayRows.map((r) => r.key))) {
+          const got = newRecord(
+            { isHold: kind === 'hold', needsWeight: kind === 'weight', load: contract ?? null },
+            dayRows.filter((r) => r.key === k),
+            { weightKg: weightByKey.get(k) ?? null, reps: priorReps, holdSeconds: priorHold }
+          );
+          if (got && (!hit || got.setNo < hit.setNo)) hit = got;
+        }
+        if (hit) {
+          recordDates.push(d.date);
+          if (hit.setNo > 0) recordSets[d.date] = hit.setNo;
+        }
       }
-      prior = next;
+      seen = true;
+      for (const r of dayRows) {
+        const w = up(weightByKey.get(r.key) ?? null, r.weightKg);
+        if (w != null) weightByKey.set(r.key, w);
+        if (r.weightKg == null && r.display == null) priorReps = up(priorReps, r.reps);
+        priorHold = up(priorHold, r.holdSeconds);
+      }
     }
   }
 
@@ -419,6 +442,7 @@ export function buildExerciseHistory(
           ).size,
           heaviestSet: heaviestSet?.metric != null ? { kg: heaviestSet.metric, reps: heaviestSet.reps, date: heaviestSet.date } : null,
           recordDates,
+          recordSets,
           comparison:
             compareKey == null
               ? null

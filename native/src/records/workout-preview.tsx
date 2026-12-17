@@ -2,16 +2,15 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { loadAppTrainingRecord } from '@/app/actions/app-training-parts';
 import { formatAmount } from '@/lib/exercise-meta';
-import { setCells } from '@/lib/records/exercise-detail';
+import { segsText, topSetSegs } from '@/lib/records/exercise-detail';
 import type { WorkoutRecord } from '@/lib/workout/record-model';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { GlassPress } from '~/shell/glass-press';
-import { Icon } from '~/shell/icon';
-import { Press } from '~/shell/press';
-import { openExerciseDetail, SetRows } from './exercise-sheet';
+import { openExerciseDetail } from './exercise-sheet';
+import { Badge, Chevron, ListRow } from './list-ui';
 
 type LoadResult = Awaited<ReturnType<typeof loadAppTrainingRecord>>;
 
@@ -48,35 +47,30 @@ export function WorkoutPreview({ date, kind, revision, c }: {
   const performed = record?.exercises.filter((exercise) => exercise.done || exercise.sets?.length) ?? [];
   return (
     <View style={styles.list}>
-      {performed.map((exercise) => (
-        <View key={exercise.id} style={styles.exercise}>
-          {/* 운동 이름 줄 전체를 누르면 그 운동의 상세(드릴은 운동별 기록이 없어 열지 않는다) */}
-          {exercise.method === 'exercise' ? (
-            <Press accessibilityRole="button" accessibilityLabel={`${exercise.title} 기록 보기`}
-              onPress={() => openExerciseDetail({ id: exercise.id, title: exercise.title, date })} style={styles.titleRow}>
-              <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{exercise.title}</Text>
-              <Icon name="chevron-right" size={16} color={c.muted} />
-            </Press>
-          ) : (
-            <View style={styles.titleRow}>
-              <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.title, { color: c.ink }]}>{exercise.title}</Text>
-            </View>
-          )}
-          {exercise.sets?.length ? (
-            <SetRows cells={exercise.sets.map((set) => setCells({ weightKg: set.weightKg, reps: set.reps, holdSeconds: set.holdSeconds }, 'weight', unit, exercise.meta.inMinutes))} c={c} />
-          ) : (
-            <Text style={[TYPE.sub, { color: c.muted }]}>
-              {formatAmount(exercise, unit) || '완료'}
-            </Text>
-          )}
+      {/* 운동 하나가 한 줄 — 번호 배지 · 이름 · '3세트 · 최고 32.5kg × 8회'. 세트는 운동 상세에서(드릴은 운동별 기록이 없어 열지 않는다) */}
+      {performed.length ? (
+        <View>
+          {performed.map((exercise, i) => {
+            const top = exercise.sets?.length ? topSetSegs(exercise.sets.map((s) => ({ weightKg: s.weightKg, reps: s.reps, holdSeconds: s.holdSeconds })), 'weight', unit, exercise.meta.inMinutes) : null;
+            const sub = top
+              ? `${exercise.sets!.length}세트 · ${top.same ? '' : '최고 '}${segsText(top.segs)}`
+              : formatAmount(exercise, unit) || '완료';
+            const opens = exercise.method === 'exercise';
+            return (
+              <ListRow key={exercise.id} first={i === 0} badge={<Badge text={String(i + 1).padStart(2, '0')} c={c} />} title={exercise.title} sub={sub}
+                label={`${exercise.title}, ${sub}${opens ? ', 기록 보기' : ''}`} c={c}
+                onPress={opens ? () => openExerciseDetail({ id: exercise.id, title: exercise.title, date }) : undefined}
+                right={opens ? <Chevron c={c} /> : null} />
+            );
+          })}
         </View>
-      ))}
+      ) : null}
       {error ? (
         <GlassPress c={c} accessibilityRole="button" onPress={() => { setError(null); retry((n) => n + 1); }} style={styles.retry}>
           <Text style={[TYPE.buttonCompact, { color: c.link }]}>{error} 다시 시도</Text>
         </GlassPress>
       ) : !performed.length && !record?.note ? (
-        <Text style={[TYPE.sub, { color: c.muted }]}>저장된 동작 없음</Text>
+        <Text style={[TYPE.sub, styles.empty, { color: c.muted }]}>저장된 동작 없음</Text>
       ) : null}
     </View>
   );
@@ -84,8 +78,6 @@ export function WorkoutPreview({ date, kind, revision, c }: {
 
 const styles = StyleSheet.create({
   list: { gap: 10 },
-  exercise: { gap: 0 },
-  titleRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
-  title: { flexShrink: 1, lineHeight: 22 },
-  retry: { minHeight: 44, justifyContent: 'center' },
+  retry: { minHeight: 44, justifyContent: 'center', marginHorizontal: 16 },
+  empty: { paddingHorizontal: 16 },
 });

@@ -100,6 +100,33 @@ export function daySegs(day: HistoryDay, kind: HistoryKind, unit: WeightUnit): S
   return out.length ? out : [{ t: 'text', v: '완료' }];
 }
 
+/**
+ * 세트 중 대표 하나(2026-12-17 시안 5판 — 한 줄에 숫자 덩어리 하나) — 무게 운동은 가장 무거운 무게(같으면 횟수 · 시간이 많은 세트),
+ * 무게가 없으면 가장 많은 횟수, 버티기는 가장 긴 시간. same: 모든 세트가 같은 무게 · 양이라 '최고'를 붙일 까닭이 없다.
+ */
+export function topSetSegs(sets: readonly HistorySet[], kind: HistoryKind, unit: WeightUnit, inMinutes = false): { segs: Seg[]; same: boolean } | null {
+  if (!sets.length) return null;
+  const amountOf = (s: HistorySet) => s.holdSeconds ?? s.reps ?? -1;
+  let best = sets[0];
+  for (const s of sets.slice(1)) {
+    const a = shownKg(s, kind) ?? -1;
+    const b = shownKg(best, kind) ?? -1;
+    if (a > b || (a === b && amountOf(s) > amountOf(best))) best = s;
+  }
+  const kg = shownKg(best, kind);
+  const same = sets.every((s) => shownKg(s, kind) === kg && amountOf(s) === amountOf(best) && (s.setupLabel ?? null) === (best.setupLabel ?? null));
+  return { segs: [...(kg != null ? [...kgSegs(kg, unit), { t: 'x', v: '×' } as Seg] : []), ...amountSegs(best, inMinutes)], same };
+}
+
+/** 하루의 대표 한 줄 — 세트로 남긴 날은 topSetSegs, 요약만 남은 날은 요약의 무게 × 양(세트 수는 따로 적는다) */
+export function dayTopSegs(day: HistoryDay, kind: HistoryKind, unit: WeightUnit): Seg[] {
+  if (day.sets?.length) return topSetSegs(day.sets, kind, unit)!.segs;
+  const kg = kind === 'weight' && day.weightKg != null && day.weightKg > 0 ? day.weightKg : null;
+  const amount = day.holdSecondsDone != null ? secondsSegs(day.holdSecondsDone) : day.repsDone != null ? repsSegs(day.repsDone) : null;
+  if (kg == null && !amount) return [{ t: 'text', v: '완료' }];
+  return [...(kg != null ? kgSegs(kg, unit) : []), ...(kg != null && amount ? [{ t: 'x', v: '×' } as Seg] : []), ...(amount ?? [])];
+}
+
 /** 조각을 글 한 줄로(읽어 주기 · 시험) — '30kg × 10회 · 9회', '1분 05초' */
 export function segsText(segs: readonly Seg[]): string {
   let out = '';
@@ -236,7 +263,7 @@ export type Hero = { label: string; segs: Seg[]; date: string };
  * 셀 수 없으면 null(빈 칸을 그리지 않는다). 조회가 1년으로 잘렸으면 '최근 1년'을 붙인다 — 전체 최고로 읽히지 않게.
  */
 export function heroOf(h: ExerciseHistory, unit: WeightUnit): Hero | null {
-  const limited = h.windowLimited ? ' · 최근 1년' : '';
+  const limited = h.capped ? ' · 최근 기록' : h.windowLimited ? ' · 최근 1년' : '';
   if (h.kind === 'weight') {
     const top = h.heaviestSet ?? (h.bestWeight ? { kg: h.bestWeight.kg, reps: null, date: h.bestWeight.date } : null);
     if (!top) return null;

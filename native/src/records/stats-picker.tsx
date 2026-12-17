@@ -62,8 +62,15 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
     pending.current = null;
     closing.current = false;
     /* VoiceOver returns to the control that opened the menu (the menu is already gone before any change or navigation) */
-    const node = findNodeHandle(anchorRef.current);
-    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+    /* 초점 돌려주기가 실패해도(웹 · 이미 떨어진 단추) 고른 값은 늘 넘긴다 — 코덱스 검토 11 */
+    if (Platform.OS !== 'web') {
+      try {
+        const node = findNodeHandle(anchorRef.current);
+        if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+      } catch {
+        /* 초점만 못 돌려준다 */
+      }
+    }
     if (value !== null) onSelect(value);
   };
   const hide = () => {

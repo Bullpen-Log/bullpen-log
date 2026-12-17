@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { buildExerciseHistory, type HistorySetRow } from '@/lib/workout/history';
 import { resolveRecordingContract } from '@/lib/workout/load/contract';
 import { bodyPartScale, bodyPartSets, bodyPartShade } from '@/lib/records/body-part-sets';
-import { daySegs, detailMetrics, drawable, heroOf, recentWeeks, segsText, setCells, weekSeries, weekSlots } from '@/lib/records/exercise-detail';
+import { dayTopSegs, daySegs, detailMetrics, drawable, heroOf, recentWeeks, segsText, setCells, topSetSegs, weekSeries, weekSlots } from '@/lib/records/exercise-detail';
 import type { ExerciseRange } from '@/lib/workout/exercise-range';
 
 let n = 0;
@@ -180,6 +180,42 @@ ok('진하기 · 막대 눈금은 기간과 상관없이 같다', () => {
   assert.deepEqual([0, 1, 3, 4, 7, 8, 12, 30].map(bodyPartShade), [0, 0.32, 0.32, 0.55, 0.55, 0.78, 1, 1]);
   assert.equal(bodyPartScale(14, 12), 14);
   assert.equal(bodyPartScale(3), 8);
+});
+
+ok('기구를 바꿔도 지난 신기록 날은 그대로 — 열쇠마다 따로 견준다(코덱스 검토 1)', () => {
+  const a = [row('2026-12-04', 1, 20, 8, 'A'), row('2026-12-08', 1, 22.5, 8, 'A')];
+  assert.deepEqual(buildExerciseHistory(a, [], '2026-12-17', DB).recordDates, ['2026-12-08']);
+  const ab = [...a, row('2026-12-15', 1, 25, 8, 'B')];
+  /* B 는 처음 쓴 기구라 첫 날 — 신기록 아님. A 의 12월 8일은 남는다 */
+  assert.deepEqual(buildExerciseHistory(ab, [], '2026-12-17', DB).recordDates, ['2026-12-08']);
+  const abb = [...ab, row('2026-12-16', 1, 27.5, 6, 'B')];
+  assert.deepEqual(buildExerciseHistory(abb, [], '2026-12-17', DB).recordDates, ['2026-12-08', '2026-12-16']);
+});
+
+ok('신기록 세트 차례 — 그날 몇 번째 세트에서 냈나(세트 줄 트로피)', () => {
+  assert.deepEqual(h.recordSets, { '2026-12-08': 2, '2026-12-15': 2 });
+});
+
+ok('대표 세트 — 가장 무거운 무게, 같으면 횟수가 많은 세트. 모두 같으면 same', () => {
+  const day = h.days.find((d) => d.date === '2026-12-08')!;
+  assert.equal(segsText(dayTopSegs(day, 'weight', 'kg')), '30kg × 8회');
+  const same = topSetSegs([{ weightKg: 30, reps: 10, holdSeconds: null }, { weightKg: 30, reps: 10, holdSeconds: null }], 'weight', 'kg');
+  assert.equal(same?.same, true);
+  assert.equal(segsText(same!.segs), '30kg × 10회');
+  const mixed = topSetSegs([{ weightKg: null, reps: 12, holdSeconds: null }, { weightKg: null, reps: 15, holdSeconds: null }], 'reps', 'kg');
+  assert.equal(mixed?.same, false);
+  assert.equal(segsText(mixed!.segs), '15회');
+  assert.equal(topSetSegs([], 'weight', 'kg'), null);
+});
+
+ok('요약만 남은 날의 대표 한 줄 — 세트 수 없이 무게 × 횟수', () => {
+  assert.equal(segsText(dayTopSegs({ date: '2026-11-01', sets: null, setsDone: 3, repsDone: 10, holdSecondsDone: null, weightKg: 30, volume: 900, approx: true, e1rm: null }, 'weight', 'kg')), '30kg × 10회');
+  assert.equal(segsText(dayTopSegs({ date: '2026-11-01', sets: null, setsDone: null, repsDone: null, holdSecondsDone: null, weightKg: null, volume: null, approx: false, e1rm: null }, 'reps', 'kg')), '완료');
+});
+
+ok('줄 수 한도에 닿은 기록은 최고를 \'최근 기록\'으로 낮춰 말한다', () => {
+  assert.match(heroOf({ ...h, capped: true }, 'kg')!.label, /최근 기록$/);
+  assert.match(heroOf({ ...h, windowLimited: true }, 'kg')!.label, /최근 1년$/);
 });
 
 console.log(`\n${n}개 통과`);

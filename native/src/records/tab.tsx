@@ -109,7 +109,7 @@ export function RecordsTab({
   const [view, setView] = useState<RecordsView>('calendar');
   const [period, setPeriod] = useState<RecordsPeriod>('30');
   /* SINKER-STATS-02 — metric · submetric · comparison. Defaults 30일 + 투구량; the last explicit period and metric are restored per player */
-  const [choice, setChoice] = useState<StatsChoice>(DEFAULT_CHOICE);
+  const [pickedChoice, setChoice] = useState<StatsChoice>(DEFAULT_CHOICE);
   const statsTouched = useRef(false);
   const statsOwner = useRef<string | null>(null);
   const [readRevision, setReadRevision] = useState(0);
@@ -130,11 +130,6 @@ export function RecordsTab({
   const [contentHeight, setContentHeight] = useState(0);
   const [refreshing, setRefreshing] = useState<RefreshKind | null>(null);
   const stats = useRecordsStatsItems(recordsRange(period, today), s, view === 'stats', readRevision);
-  /* 비교(RECORDS-HOME-QUICK-ENTRY-STATS) — 켰을 때만 바로 앞 같은 날 수 기간을 같은 길로 받는다. 다시 시도는 이전 기간만 */
-  const [compareChoice, setCompare] = useState<Companion | null>(null);
-  const compare = validCompare(choice, compareChoice);
-  const [priorRetry, setPriorRetry] = useState(0);
-  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare === 'prior' && choice.metric !== 'exercise' && choice.metric !== 'bodyParts', readRevision + priorRetry);
   /*
    * 트레이닝 첫 설정 잠금(R2) — 최근 운동 줄은 지난 운동 상세를 열 수 있는 계정에만. 앱이 켤 때 이미 받는 계정 정보(loadMe, 계정마다 한 번)를 다시 쓴다.
    * 모르면(받는 중 · 실패 · 옛 서버) null — 줄을 감춘다. 출시 단계의 트레이닝 잠금(release)은 따로 본다(model.workoutDetailOpen)
@@ -151,6 +146,19 @@ export function RecordsTab({
     return () => { alive = false; };
   }, [view]);
   const detailOpen = workoutDetailOpen(release, trainingLock && trainingLock.epoch === sessionEpoch() ? trainingLock.locked : null);
+  /*
+   * 저장된 고르기가 운동별 · 부위별인데 이 계정이 지난 운동 상세를 못 연다고 알게 되면 기본 지표로 보인다 — 아무것도 받지 않은 채 돌기만 하던 것
+   * (코덱스 검토 4). 잠금을 아직 모르면 그대로 두고 기다린다(받는 중). 저장된 고르기는 바꾸지 않는다(잠금이 풀리면 다시 그 지표).
+   */
+  const lockKnown = trainingLock != null && trainingLock.epoch === sessionEpoch() && release != null;
+  const choice = (pickedChoice.metric === 'exercise' || pickedChoice.metric === 'bodyParts') && lockKnown && !detailOpen
+    ? { ...pickedChoice, metric: DEFAULT_CHOICE.metric, exercise: null }
+    : pickedChoice;
+  /* 비교(RECORDS-HOME-QUICK-ENTRY-STATS) — 켰을 때만 바로 앞 같은 날 수 기간을 같은 길로 받는다. 다시 시도는 이전 기간만 */
+  const [compareChoice, setCompare] = useState<Companion | null>(null);
+  const compare = validCompare(choice, compareChoice);
+  const [priorRetry, setPriorRetry] = useState(0);
+  const prior = useRecordsStatsItems(priorRange(recordsRange(period, today)), s, view === 'stats' && compare === 'prior' && choice.metric !== 'exercise' && choice.metric !== 'bodyParts', readRevision + priorRetry);
   /* 운동별 기록 (slice C) — one bounded range read, only while that metric is open and the saved-workout detail is accessible */
   const [exerciseRetry, setExerciseRetry] = useState(0);
   const exercisesOpen = view === 'stats' && (choice.metric === 'exercise' || choice.metric === 'bodyParts') && detailOpen;

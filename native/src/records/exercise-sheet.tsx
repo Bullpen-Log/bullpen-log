@@ -1,9 +1,11 @@
 import { type Href, router } from 'expo-router';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   METRIC_LABEL,
+  dayTopSegs,
   daySegs,
+  daySetCount,
   detailMetrics,
   drawable,
   heroOf,
@@ -14,7 +16,6 @@ import {
   weekSeries,
   type DetailMetric,
   type Seg,
-  type SetCells,
 } from '@/lib/records/exercise-detail';
 import { toDateKey } from '@/lib/pitch-stats';
 import { round1, toWeight, type WeightUnit } from '@/lib/units';
@@ -22,20 +23,18 @@ import type { ExerciseHistory, HistoryDay } from '@/lib/workout/history';
 import { act } from '~/mechanics/parts';
 import { usePrefs } from '~/lib/prefs';
 import { sessionChanging, sessionRevision, subscribeToSession } from '~/lib/rpc';
-import { SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { HomeCardLight } from '~/shell/home-card-light';
+import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { GlassPress } from '~/shell/glass-press';
 import { pushOpen } from '~/shell/release';
-import { StatsPicker } from './stats-picker';
 import { StatsPlot } from './stats-chart';
 import { weekdayKo } from '~/home/plan-model';
 import type { ChartSeries, Readout, StatsChart } from './pitcher-stats';
 import { niceMax } from './model';
+import { Badge, Chevron, HeroCard, ListCard, ListRow, Section, SegLine } from './list-ui';
 
 /**
- * 기록 탭 › 운동 상세(2026-12-17, 시안 .claude/shots/records-hevy-v3.png · 코덱스 검토 반영) — 아래에서 올라오는 시트.
+ * 기록 탭 › 운동 상세(2026-12-17, 시안 .claude/shots/records-hevy-v5.png) — 아래에서 올라오는 시트. 트레이닝 탭 상세와 같은 모양(list-ui.tsx).
  * 차례: 운동 이름 → 최고 기록 → 최근 운동 → 최근 12주 그래프 → 이전 운동. 숫자 · 날짜 · 실제 세트로만 말한다(설명 · 평가 문장 없음).
  * 자료: exercise-history.exerciseHistory(운동 화면 '내 기록'과 같은 셈 · 같은 관문 · 같은 신기록 잣대). 셈은 lib/records/exercise-detail.ts.
  * 기록 탭 날짜 기록의 운동 이름 · 통계 › 운동별 기록에서 연다. 닫으면 기록 탭의 날짜 · 스크롤은 그대로(밑에 쌓인 화면이 남는다).
@@ -108,8 +107,10 @@ const dayName = (key: string) => {
 };
 
 function Detail({ history: h, date, unit, c }: { history: ExerciseHistory; date?: string; unit: WeightUnit; c: Palette }) {
-  const records = useMemo(() => new Set(h.recordDates ?? []), [h.recordDates]);
+  const records = new Set(h.recordDates ?? []);
+  const recordSets = h.recordSets ?? {};
   const [more, setMore] = useState(false);
+  const [open, setOpen] = useState<string | null>(date ?? null);
   if (!h.days.length) {
     return <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>최근 1년에 기록한 운동이 없어요</Text>;
   }
@@ -118,176 +119,167 @@ function Detail({ history: h, date, unit, c }: { history: ExerciseHistory; date?
   /* 예전 날짜에서 열었으면 그날이 접힌 쪽에 있어도 보이게 */
   const target = date ? previous.findIndex((d) => d.date === date) : -1;
   const shown = more || target >= FIRST_PAGE ? previous : previous.slice(0, FIRST_PAGE);
+  const recentSets = daySetCount(recent);
   return (
     <View style={styles.stack}>
       {hero ? (
-        <View accessible accessibilityLabel={`${hero.label}, ${segsText(hero.segs)}, ${dayName(hero.date)}`} style={styles.hero}>
-          <View style={styles.between}>
-            <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted, flexShrink: 1 }]}>{hero.label}</Text>
-            <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{dayName(hero.date)}</Text>
+        <HeroCard icon="trophy" c={c}>
+          <View accessible accessibilityLabel={`${hero.label}, ${segsText(hero.segs)}, ${dayName(hero.date)}`} style={styles.heroText}>
+            <Text maxFontSizeMultiplier={1.5} style={[styles.eyebrow, { color: c.muted }]}>{hero.label}</Text>
+            <View style={styles.heroValue}><SegLine segs={hero.segs} size={34} weight="800" c={c} /></View>
+            <Text maxFontSizeMultiplier={1.5} style={[styles.heroSub, { color: c.muted }]}>{dayName(hero.date)}</Text>
           </View>
-          <SegLine segs={hero.segs} size={36} c={c} />
-        </View>
+        </HeroCard>
       ) : null}
 
-      <Card c={c}>
-        <View style={styles.between}>
-          <Text maxFontSizeMultiplier={1.5} style={[styles.cardTitle, { color: c.ink }]}>최근 운동</Text>
-          <DayMeta day={recent} record={records.has(recent.date)} c={c} />
-        </View>
-        <SetTable day={recent} kind={h.kind} unit={unit} c={c} />
-      </Card>
+      <Section title="최근 운동" right={[dayName(recent.date), recentSets ? `${recentSets}세트` : null].filter(Boolean).join(' · ')} c={c} />
+      <ListCard c={c}>
+        <DaySets day={recent} kind={h.kind} unit={unit} record={records.has(recent.date) ? recordSets[recent.date] ?? 0 : null} c={c} />
+      </ListCard>
 
       <Trend history={h} unit={unit} c={c} />
 
       {previous.length ? (
-        <Card c={c}>
-          <Text maxFontSizeMultiplier={1.5} style={[styles.cardTitle, { color: c.ink }]}>이전 운동</Text>
-          {shown.map((d, i) => (
-            <PreviousDay key={d.date} day={d} first={i === 0} lit={d.date === date} record={records.has(d.date)} kind={h.kind} unit={unit} c={c} />
-          ))}
-          {previous.length > shown.length ? (
-            <Press accessibilityRole="button" onPress={() => setMore(true)} style={styles.more}>
-              <Text maxFontSizeMultiplier={1.5} style={[TYPE.buttonCompact, { color: c.link }]}>{`${previous.length - shown.length}일 더 보기`}</Text>
-            </Press>
-          ) : null}
-        </Card>
+        <>
+          <Section title="이전 운동" right={`${previous.length}번`} c={c} />
+          <ListCard c={c}>
+            {shown.map((d, i) => {
+              const month = monthName(d.date);
+              const head = i === 0 || monthName(shown[i - 1].date) !== month;
+              return (
+                <View key={d.date}>
+                  {head ? <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[styles.month, { color: c.muted }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{month}</Text> : null}
+                  <PreviousDay day={d} first={head} lit={d.date === date} open={open === d.date} onToggle={() => setOpen((o) => (o === d.date ? null : d.date))}
+                    record={records.has(d.date)} kind={h.kind} unit={unit} c={c} />
+                </View>
+              );
+            })}
+            {previous.length > shown.length ? (
+              <Press accessibilityRole="button" accessibilityLabel={`이전 운동 ${previous.length - shown.length}번 더 보기`} onPress={() => setMore(true)}
+                style={[styles.more, { borderTopColor: c.line }]}>
+                <Text maxFontSizeMultiplier={1.5} style={[TYPE.buttonCompact, { color: c.link }]}>더 보기</Text>
+              </Press>
+            ) : null}
+          </ListCard>
+        </>
       ) : null}
     </View>
   );
 }
 
-function Card({ children, c }: { children: React.ReactNode; c: Palette }) {
-  return (
-    <View style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-      <HomeCardLight c={c} />
-      {children}
-    </View>
-  );
-}
+const monthName = (key: string) => {
+  const y = Number(key.slice(0, 4));
+  return `${y !== new Date().getFullYear() ? `${y}년 ` : ''}${Number(key.slice(5, 7))}월`;
+};
 
-/** 숫자는 굵게, 단위는 작고 옅게, × 는 옅게 — 한 줄 */
-export function SegLine({ segs, size, c, muted = false }: { segs: readonly Seg[]; size: number; c: Palette; muted?: boolean }) {
+/** 그날 세트 — 한 줄에 '무게 × 횟수' 하나. 기구 이름은 그 밑 옅은 줄. record 는 신기록 세트 차례(0 = 세트를 모름, null = 신기록 아님) */
+function DaySets({ day, kind, unit, record, c }: { day: HistoryDay; kind: ExerciseHistory['kind']; unit: WeightUnit; record: number | null; c: Palette }) {
+  if (!day.sets?.length) {
+    const segs = daySegs(day, kind, unit);
+    return (
+      <ListRow compact first title={<SegLine segs={segs} size={17} c={c} />} label={segsText(segs)} c={c}
+        right={record != null ? <Icon name="trophy" size={17} color={c.link} /> : null} />
+    );
+  }
   return (
-    <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={size > 24 ? 1.3 : 1.6} style={{ fontSize: size, color: muted ? c.muted : c.ink }}>
-      {segs.map((s, i) => {
-        const gap = i > 0 && (s.t === 'text' || segs[i - 1].t === 'text' || (s.t === 'num' && segs[i - 1].t === 'unit' && segs[i - 1].v === '분')) ? ' ' : '';
-        if (s.t === 'num') return <Text key={i} style={styles.num}>{gap + s.v}</Text>;
-        if (s.t === 'unit') return <Text key={i} style={[styles.unit, { fontSize: Math.round(size * 0.72), color: c.muted }]}>{s.v}</Text>;
-        if (s.t === 'x') return <Text key={i} style={{ fontSize: Math.round(size * 0.86), color: c.muted }}>{' × '}</Text>;
-        if (s.t === 'sep') return <Text key={i} style={{ color: c.muted }}>{' · '}</Text>;
-        return <Text key={i}>{gap + s.v}</Text>;
+    <>
+      {day.sets.map((set, i) => {
+        const cells = setCells(set, kind, unit);
+        const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
+        const best = record === i + 1;
+        return (
+          <ListRow key={i} compact first={i === 0} badge={<Badge round text={String(i + 1)} c={c} />} title={<SegLine segs={segs} size={18} c={c} />}
+            sub={cells.setup} label={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}${best ? ', 신기록' : ''}`} c={c}
+            right={best ? <Icon name="trophy" size={17} color={c.link} /> : null} />
+        );
       })}
-    </Text>
+    </>
   );
 }
 
-function DayMeta({ day, record, c }: { day: HistoryDay; record: boolean; c: Palette }) {
-  const n = day.sets ? day.sets.length : day.setsDone;
+/** 이전 운동 한 날 — 날짜 배지 · 그날 가장 무거운 세트 한 줄 · '금요일 · 3세트'. 누르면 그날 세트가 펼쳐진다 */
+function PreviousDay({ day, first, lit, open, onToggle, record, kind, unit, c }: {
+  day: HistoryDay; first: boolean; lit: boolean; open: boolean; onToggle: () => void; record: boolean; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette;
+}) {
+  const top = dayTopSegs(day, kind, unit);
+  const n = daySetCount(day);
+  const sub = [`${weekdayKo(day.date)}요일`, n ? `${n}세트` : null, record ? '최고 기록' : null].filter(Boolean).join(' · ');
+  const many = (day.sets?.length ?? 0) > 1;
   return (
-    <View accessible accessibilityLabel={[dayName(day.date), n ? `${n}세트` : null, record ? '신기록' : null].filter(Boolean).join(', ')} style={styles.meta}>
-      {record ? <Icon name="trophy" size={14} color={c.link} /> : null}
-      <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{[dayName(day.date), n ? `${n}세트` : null].filter(Boolean).join(' · ')}</Text>
-    </View>
-  );
-}
-
-/** 세트 표 — 무게 · × · 횟수를 고정 칸으로(무게 자릿수가 달라도 × 와 횟수 끝이 세로로 맞는다). 세트 없는 날은 그날 요약 한 줄 */
-function SetTable({ day, kind, unit, c }: { day: HistoryDay; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette }) {
-  if (!day.sets?.length) return <View style={styles.setRow}><SegLine segs={daySegs(day, kind, unit)} size={16} c={c} /></View>;
-  return <SetRows cells={day.sets.map((s) => setCells(s, kind, unit))} c={c} />;
-}
-
-/** 세트 줄 — 기록 탭 날짜 기록의 펼친 운동(workout-preview.tsx)과 같이 쓴다 */
-export function SetRows({ cells, c }: { cells: readonly SetCells[]; c: Palette }) {
-  const { fontScale } = useWindowDimensions();
-  const withKg = cells.some((x) => x.kg);
-  const scale = Math.min(Math.max(fontScale, 1), 1.6);
-  return (
-    <View>
-      {cells.map((x, i) => (
-        <View key={i} accessible accessibilityLabel={`${i + 1}세트, ${[x.setup, x.kg ? segsText(x.kg) : null, segsText(x.amount)].filter(Boolean).join(' ')}`} style={styles.setRow}>
-          <Text maxFontSizeMultiplier={1.6} style={[styles.setNo, { color: c.muted }]}>{`${i + 1}세트`}</Text>
-          <View style={styles.setCells}>
-            {x.setup ? <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[TYPE.sub, { color: c.muted, flexShrink: 1, marginRight: 8 }]}>{x.setup}</Text> : null}
-            {withKg ? (
-              <>
-                <View style={{ width: 78 * scale, alignItems: 'flex-end' }}>{x.kg ? <SegLine segs={x.kg} size={16} c={c} /> : null}</View>
-                <Text maxFontSizeMultiplier={1.6} style={[styles.x, { width: 20 * scale, color: c.muted }]}>{x.kg ? '×' : ''}</Text>
-              </>
-            ) : null}
-            <View style={{ minWidth: 40 * scale, alignItems: 'flex-end' }}><SegLine segs={x.amount} size={16} c={c} /></View>
+    <View style={lit && { backgroundColor: withAlpha(c.action, 0.12) }}>
+      <ListRow first={first} badge={<Badge text={String(Number(day.date.slice(8, 10)))} on={lit} c={c} />} title={<SegLine segs={top} size={17} c={c} />} sub={sub}
+        label={`${dayName(day.date)} ${weekdayKo(day.date)}요일, ${segsText(top)}${n ? `, ${n}세트` : ''}${record ? ', 신기록' : ''}`}
+        onPress={many ? onToggle : undefined} expanded={many ? open : undefined} c={c}
+        right={record || many ? (
+          <View style={styles.right}>
+            {record ? <Icon name="trophy" size={17} color={c.link} /> : null}
+            {many ? <Chevron name={open ? 'chevron-up' : 'chevron-down'} on={open} c={c} /> : null}
           </View>
+        ) : null} />
+      {open && many ? (
+        <View style={styles.nest}>
+          {day.sets!.map((set, i) => {
+            const cells = setCells(set, kind, unit);
+            const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
+            return (
+              <View key={i} accessible accessibilityLabel={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}`} style={styles.nestRow}>
+                <Text maxFontSizeMultiplier={1.4} style={[TYPE.num, styles.nestNo, { color: c.muted }]}>{i + 1}</Text>
+                <View style={{ flex: 1 }}>
+                  <SegLine segs={segs} size={15} c={c} />
+                  {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{cells.setup}</Text> : null}
+                </View>
+              </View>
+            );
+          })}
         </View>
-      ))}
+      ) : null}
     </View>
   );
 }
 
-function PreviousDay({ day, first, lit, record, kind, unit, c }: { day: HistoryDay; first: boolean; lit: boolean; record: boolean; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette }) {
-  const segs = daySegs(day, kind, unit);
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${dayName(day.date)} ${weekdayKo(day.date)}요일, ${segsText(segs)}${record ? ', 신기록' : ''}`}
-      style={[styles.prev, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, lit && { backgroundColor: c.skyTint, marginHorizontal: -10, paddingHorizontal: 10, borderRadius: 12 }]}
-    >
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text maxFontSizeMultiplier={1.5} style={[styles.prevDate, { color: c.ink }]}>{`${dayName(day.date)} (${weekdayKo(day.date)})`}</Text>
-        <SegLine segs={segs} size={15} c={c} />
-      </View>
-      {record ? <Icon name="trophy" size={15} color={c.link} /> : null}
-    </View>
-  );
-}
-
-/** 최근 12주 — 지표 고르기(이 운동에 뜻이 있는 것만) · 칸을 누르면 그날 · 값. 값이 있는 주가 둘 밑이면 그리지 않는다 */
+/** 최근 12주 — 그릴 수 있는 지표만 알약으로(고른 것이 그릴 수 없게 되어 고르개가 사라지던 것 · 코덱스 검토 3). 칸을 누르면 그날 · 값 */
 function Trend({ history: h, unit, c }: { history: ExerciseHistory; unit: WeightUnit; c: Palette }) {
-  const metrics = detailMetrics(h);
-  const [metric, setMetric] = useState<DetailMetric | null>(metrics[0] ?? null);
-  const active = metric && metrics.includes(metric) ? metric : metrics[0] ?? null;
   const today = toDateKey(new Date());
+  const metrics = detailMetrics(h).filter((m) => drawable(weekSeries(h, m, today)));
+  const [metric, setMetric] = useState<DetailMetric | null>(null);
+  const active = metric && metrics.includes(metric) ? metric : metrics[0] ?? null;
   const series = active ? weekSeries(h, active, today) : null;
   const lastIndex = series ? series.values.reduce<number | null>((at, v, i) => (v != null ? i : at), null) : null;
   const [picked, setPicked] = useState<number | null>(null);
   const selected = picked ?? lastIndex;
-  const chart = active && series ? chartOf(active, series, unit) : null;
-  if (!active || !series || !chart || !drawable(series)) return null;
+  if (!active || !series) return null;
+  const chart = chartOf(active, series, unit);
   const readout = selected != null ? chart.readout(selected) : null;
   return (
-    <Card c={c}>
-      <View style={styles.between}>
-        <StatsPicker<DetailMetric>
-          title="그래프"
-          label={METRIC_LABEL[active]}
-          selected={active}
-          options={metrics.map((m) => ({ value: m, label: METRIC_LABEL[m] }))}
-          onSelect={(m) => {
-            setMetric(m);
-            setPicked(null);
-          }}
-          trigger={(open, expanded) => (
-            <GlassPress c={c} compact accessibilityRole="button" accessibilityLabel={`그래프 지표 ${METRIC_LABEL[active]}`} accessibilityState={{ expanded }} onPress={open} style={styles.metric}>
-              <Text maxFontSizeMultiplier={1.4} style={[TYPE.buttonCompact, { color: c.ink }]}>{METRIC_LABEL[active]}</Text>
-              <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={c.muted} />
-            </GlassPress>
-          )}
-          c={c}
-        />
-        <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>최근 12주</Text>
-      </View>
-      <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={[TYPE.sub, styles.readout, { color: c.muted }]}>
-        {readout ? (
-          <>
-            {readout.title}
-            {readout.lines.map((l, k) => (
-              <Text key={k} style={[TYPE.numInline, { color: c.ink }]}>{`  ${l.text}`}</Text>
-            ))}
-          </>
-        ) : ' '}
-      </Text>
-      <StatsPlot chart={chart} identity={`exercise-detail|${active}|${unit}`} selected={selected} onSelect={setPicked} c={c} />
-    </Card>
+    <>
+      <Section title="최근 12주" c={c} />
+      {metrics.length > 1 ? (
+        <View accessibilityRole="tablist" style={styles.pills}>
+          {metrics.map((m) => {
+            const on = m === active;
+            return (
+              <Press key={m} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setMetric(m); setPicked(null); }}
+                style={[styles.pill, { backgroundColor: on ? c.action : c.chip }]}>
+                <Text maxFontSizeMultiplier={1.4} style={[styles.pillText, { color: on ? c.onAction : c.ink }]}>{METRIC_LABEL[m]}</Text>
+              </Press>
+            );
+          })}
+        </View>
+      ) : null}
+      <ListCard c={c} style={styles.chartCard}>
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={styles.readout}>
+          {readout ? (
+            <>
+              <Text style={[styles.readWhen, { color: c.muted }]}>{readout.title}</Text>
+              {readout.lines.map((l, k) => (
+                <Text key={k} style={[TYPE.num, styles.readValue, { color: l.muted ? c.muted : c.ink }]}>{`  ${l.text}`}</Text>
+              ))}
+            </>
+          ) : ' '}
+        </Text>
+        <StatsPlot chart={chart} identity={`exercise-detail|${active}|${unit}`} selected={selected} onSelect={setPicked} c={c} />
+      </ListCard>
+    </>
   );
 }
 
@@ -367,21 +359,21 @@ const styles = StyleSheet.create({
   retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   empty: { textAlign: 'center', marginTop: 40 },
   stack: { gap: 12 },
-  hero: { gap: 2, paddingBottom: 4 },
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 30 },
-  card: { borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, overflow: 'hidden' },
-  cardTitle: { fontSize: 15, fontWeight: '600' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  num: { fontWeight: '700', fontVariant: ['tabular-nums'] },
-  unit: { fontWeight: '600' },
-  setRow: { paddingVertical: 5, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-  setNo: { fontSize: 15 },
-  setCells: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-end', flexShrink: 1, gap: 0 },
-  x: { fontSize: 14, textAlign: 'center' },
-  prev: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12 },
-  prevDate: { fontSize: 16, fontWeight: '600' },
-  more: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
-  metric: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14 },
-  readout: { marginTop: 6 },
+  heroText: { paddingRight: 62 },
+  eyebrow: { fontSize: 13, fontWeight: '600' },
+  heroValue: { marginTop: 6 },
+  heroSub: { fontSize: 15, marginTop: 6 },
+  month: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
+  right: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  nest: { paddingLeft: 65, paddingRight: 16, paddingBottom: 10 },
+  nestRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  nestNo: { width: 16, fontSize: 15, fontWeight: '600' },
+  more: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pill: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
+  pillText: { fontSize: 14, fontWeight: '600' },
+  chartCard: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 10 },
+  readout: { marginHorizontal: 2, marginBottom: 10 },
+  readWhen: { fontSize: 14 },
+  readValue: { fontSize: 17 },
 });
-

@@ -24,6 +24,8 @@ import { resolveRecordingContract } from '@/lib/workout/load/contract';
 
 /** 얼마나 옛날 것까지 볼 것인가. 1년 전 무게는 지금 기준이 되기 어렵다. */
 const WINDOW_DAYS = 365;
+/** 한 번에 읽는 세트 줄 수 한도 */
+const SET_LIMIT = 4000;
 
 export async function exerciseHistory(input: {
   exerciseId: string;
@@ -54,7 +56,7 @@ export async function exerciseHistory(input: {
         })
       : null;
 
-  const [sets, logs, note, olderSet, olderLog] = await Promise.all([
+  const [allSets, logs, note, olderSet, olderLog] = await Promise.all([
     prisma.userExerciseSet.findMany({
       where: {
         userId: user.id,
@@ -72,8 +74,8 @@ export async function exerciseHistory(input: {
         reps: true,
         holdSeconds: true,
       },
-      /* 하루 열 세트를 1년 내내 해도 넘지 않는다. 끝없이 읽지 않게 막아 둔다 */
-      take: 4000,
+      /* 하루 열 세트를 1년 내내 해도 넘지 않는다. 끝없이 읽지 않게 막아 둔다 — 하나 더 읽어 넘쳤는지 안다(넘치면 옛 쪽이 빠진 것) */
+      take: SET_LIMIT + 1,
     }),
     prisma.userExerciseLog.findMany({
       where: {
@@ -99,6 +101,11 @@ export async function exerciseHistory(input: {
     prisma.userExerciseSet.findFirst({ where: { userId: user.id, exerciseId, date: { lt: from } }, select: { id: true } }),
     prisma.userExerciseLog.findFirst({ where: { userId: user.id, exerciseId, completed: true, date: { lt: from } }, select: { date: true } }),
   ]);
+
+  /* 한도를 넘겼으면 가장 옛 날의 세트는 일부만 왔을 수 있다 — 그날을 통째로 빼고, 최고 · 신기록은 '최근 기록'으로 낮춰 말한다 */
+  const capped = allSets.length > SET_LIMIT;
+  const cutDate = capped ? allSets[SET_LIMIT].date.getTime() : null;
+  const sets = cutDate == null ? allSets : allSets.slice(0, SET_LIMIT).filter((s) => s.date.getTime() !== cutDate);
 
   /*
    * EX-LOAD01 — 줄마다 읽기 관문(lib/workout/load/gate.ts)을 지난다. 견줌 열쇠(key) · 기구 이름(setup) · 서로 다른 무게 도구(parts)도
@@ -134,7 +141,7 @@ export async function exerciseHistory(input: {
   const history = buildExerciseHistory(gatedSets, gatedLogs, todayKey, contract);
   const windowLimited = olderSet != null || olderLog != null;
   return {
-    history: { ...history, windowLimited, ...(windowLimited ? { recordDates: [] } : {}) },
+    history: { ...history, windowLimited, ...(capped ? { capped } : {}), ...(windowLimited || capped ? { recordDates: [], recordSets: {} } : {}) },
     note: note?.body ?? null,
   };
 }
