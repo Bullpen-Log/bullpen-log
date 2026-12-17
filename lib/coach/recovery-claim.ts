@@ -28,6 +28,15 @@ export function guardRecovery(reply: string, locale: CoachLocale, speech: Speech
     ja: speech === 'casual' ? '今の記録だけでは回復したかは分からないよ。' : '今の記録だけでは回復したかは分かりません。',
   };
   return reply.replace(/[^.!?。！？\n]+[.!?。！？]*/gu, (sentence) => {
+    // 휴식일에 몰아서 운동한 결과까지 확정하는 말은 가능성으로 한정한다.
+    const overwork = /쉬는 날|휴식일|회복|몰아|두 배/.test(sentence);
+    const predictsCollapse = /(?:몸|팔|어깨|컨디션)[이가은는]?\s*(?:먼저|바로|결국)?\s*(?:무너져|망가져|무너집니다|망가집니다)[.!]?$/.test(sentence);
+    const predictsFailure =
+        /다음\s*(훈련|운동)[도을를]?\s*(제대로\s*)?못\s*(채워|해|합니다|채웁니다)[.!]?$/.test(sentence);
+    if (locale === 'ko' && overwork && (predictsCollapse || predictsFailure)) {
+      const risk = speech === 'casual' ? '다음 훈련에 부담이 될 수 있어.' : '다음 훈련에 부담이 될 수 있습니다.';
+      return sentence.slice(0, sentence.length - sentence.trimStart().length) + risk;
+    }
     if (!assertsRecovery(sentence)) return sentence;
     const comma = sentence.lastIndexOf(',');
     const start = sentence.slice(0, comma);

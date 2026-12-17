@@ -35,4 +35,8 @@ const contexts = coaches.map((coach) => coachingContext('기록', coach, 'ko', '
 assert.equal(new Set(contexts).size, 4);
 assert.ok(contexts.every((text) => text.startsWith('기록') && !text.includes('운동을 미루고 싶어')));
 assert.equal(coachingContext('기록', 'ai', 'ko', '기록 열어줘'), '기록');
+const forecast = '쉬는 날에 못 한 운동을 몰아넣으면 회복 시간만 줄고, 다음 훈련도 제대로 못 채워.';
+assert.match(guardRecovery('빈 날에 몰아넣으면 몸이 먼저 무너져.', 'ko', 'casual'), /부담이 될 수 있어/);
+assert.match(guardRecovery(forecast, 'ko', 'casual'), /부담이 될 수 있어/);
+assert.equal(guardRecovery('다음 훈련에 부담이 될 수 있어.', 'ko'), '다음 훈련에 부담이 될 수 있어.');
 console.log('coach recovery and style checks passed');
