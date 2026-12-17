@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { loadAppTrainingRecord } from '@/app/actions/app-training-parts';
-import { formatAmount } from '@/lib/exercise-meta';
-import { segsText, topSetSegs } from '@/lib/records/exercise-detail';
 import type { WorkoutRecord } from '@/lib/workout/record-model';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
 import { TYPE, type Palette } from '~/lib/ui';
 import { useWeightUnit } from '~/lib/weight-unit';
 import { GlassPress } from '~/shell/glass-press';
+import { Icon } from '~/shell/icon';
+import { Press } from '~/shell/press';
+import { exerciseSub } from '~/training/record-ui';
 import { openExerciseDetail } from './exercise-sheet';
-import { Badge, Chevron, ListRow } from './list-ui';
 
 type LoadResult = Awaited<ReturnType<typeof loadAppTrainingRecord>>;
 
@@ -47,20 +47,30 @@ export function WorkoutPreview({ date, kind, revision, c }: {
   const performed = record?.exercises.filter((exercise) => exercise.done || exercise.sets?.length) ?? [];
   return (
     <View style={styles.list}>
-      {/* 운동 하나가 한 줄 — 번호 배지 · 이름 · '3세트 · 최고 32.5kg × 8회'. 세트는 운동 상세에서(드릴은 운동별 기록이 없어 열지 않는다) */}
+      {/* 운동 하나가 한 줄 — 이름 · '4세트 · 최고 120kg'. 누르면 그 운동의 기록(드릴은 없음) */}
       {performed.length ? (
         <View>
           {performed.map((exercise, i) => {
-            const top = exercise.sets?.length ? topSetSegs(exercise.sets.map((s) => ({ weightKg: s.weightKg, reps: s.reps, holdSeconds: s.holdSeconds })), 'weight', unit, exercise.meta.inMinutes) : null;
-            const sub = top
-              ? `${exercise.sets!.length}세트 · ${top.same ? '' : '최고 '}${segsText(top.segs)}`
-              : formatAmount(exercise, unit) || '완료';
+            const sub = exerciseSub(exercise, unit);
             const opens = exercise.method === 'exercise';
-            return (
-              <ListRow key={exercise.id} first={i === 0} badge={<Badge text={String(i + 1).padStart(2, '0')} c={c} />} title={exercise.title} sub={sub}
-                label={`${exercise.title}, ${sub}${opens ? ', 기록 보기' : ''}`} c={c}
-                onPress={opens ? () => openExerciseDetail({ id: exercise.id, title: exercise.title, date }) : undefined}
-                right={opens ? <Chevron c={c} /> : null} />
+            /* 프로그램 세션 줄과 같은 말투 — 본문 15 보통 굵기 이름, 밑에 옅은 13 '4세트 · 최고 120kg' */
+            const body = (
+              <>
+                {i > 0 ? <View style={[styles.rule, { backgroundColor: c.line }]} /> : null}
+                <View style={styles.grow}>
+                  <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, { color: c.ink }]}>{exercise.title}</Text>
+                  <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{sub}</Text>
+                </View>
+                {opens ? <Icon name="chevron-right" size={16} color={c.muted} /> : null}
+              </>
+            );
+            return opens ? (
+              <Press key={exercise.id} accessibilityRole="button" accessibilityLabel={`${exercise.title}, ${sub}, 기록 보기`}
+                onPress={() => openExerciseDetail({ id: exercise.id, title: exercise.title, date })} style={styles.row}>
+                {body}
+              </Press>
+            ) : (
+              <View key={exercise.id} accessible accessibilityLabel={`${exercise.title}, ${sub}`} style={styles.row}>{body}</View>
             );
           })}
         </View>
@@ -78,6 +88,10 @@ export function WorkoutPreview({ date, kind, revision, c }: {
 
 const styles = StyleSheet.create({
   list: { gap: 10 },
+  /* 기록 카드 머리 글(row.tsx styles.row 14)과 왼쪽 끝을 맞춘다 */
+  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 14 },
+  rule: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth },
+  grow: { flex: 1, minWidth: 0, gap: 2 },
   retry: { minHeight: 44, justifyContent: 'center', marginHorizontal: 16 },
   empty: { paddingHorizontal: 16 },
 });

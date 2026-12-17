@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { bodyPartScale, bodyPartSets, bodyPartShade, type PartExercise, type PartRow } from '@/lib/records/body-part-sets';
-import { TYPE, type Palette } from '~/lib/ui';
+import { RADIUS, TYPE, type Palette } from '~/lib/ui';
 import { CoachGlassPair } from '~/coach/coach-glass';
+import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { GlassPress } from '~/shell/glass-press';
 import { SetBody } from '~/training/load-body';
 import { changeMetric, metricId, metricMenu, metricTitle, type MetricId } from './compare-view';
 import { openExerciseDetail } from './exercise-sheet';
-import { Chevron, HeroCard, ListCard, ListRow, SegLine } from './list-ui';
+import { rs } from '~/training/record-ui';
 import { korDay, periodLabel, rangeDays, recordsRange, type RecordsPeriod } from './model';
 import { groupOf, type Companion, type StatsChoice } from './pitcher-stats';
 import { StatsPicker } from './stats-picker';
@@ -17,7 +18,7 @@ import type { ExerciseState } from './stats';
 /**
  * 기록 탭 › 통계 › 부위별 세트(2026-12-17, 시안 .claude/shots/records-hevy-v5.png).
  * 셈은 lib/records/body-part-sets.ts — 세트 하나는 그 운동의 주동 부위에 1(훈련 부하 근육 분류), 보조는 펼친 내역에만, 전체는 고유 세트 수.
- * 모양은 트레이닝 탭 상세와 같다(list-ui.tsx) — 히어로(합계 · 몸 그림) → 묶음 목록(이름 밑 막대, 오른쪽 세트 수). 순위 숫자 · 표는 쓰지 않는다.
+ * 모양은 통계의 다른 지표와 같은 카드 하나(지표 고르개 · 비교 → 합계 · 몸 그림 → 부위 줄). 숫자 칸은 트레이닝 기록 상세의 rs.num.
  * 숫자 · 막대 · 그림으로만 말한다 — 많다 · 적다 평가 글을 쓰지 않는다. 진하기 · 막대 눈금은 기간마다 같다. 범위가 잘렸으면 합계 · 비교를 확정하지 않는다.
  */
 export function BodyPartsCard({ today, period, choice, onChoice, compare, onCompare, exercise, priorExercise, onExerciseRetry, exercisesAvailable, c }: {
@@ -89,12 +90,10 @@ export function BodyPartsCard({ today, period, choice, onChoice, compare, onComp
     /* 이번이 0 이어도 직전에 기록이 있으면 견준다 */
     content = (
       <>
-        <HeroCard c={c}>
-          <View style={styles.pair} accessible accessibilityLabel={`${label} ${now.total}세트, 직전 ${days}일 ${before.total}세트`}>
-            <Total dot={c.link} label={label} n={now.total} c={c} />
-            <Total dot={c.lineStrong} label={`직전 ${days}일`} n={before.total} dim c={c} />
-          </View>
-        </HeroCard>
+        <View style={styles.pair} accessible accessibilityLabel={`${label} ${now.total}세트, 직전 ${days}일 ${before.total}세트`}>
+          <Total dot={c.link} label={label} n={now.total} c={c} />
+          <Total dot={c.lineStrong} label={`직전 ${days}일`} n={before.total} dim c={c} />
+        </View>
         <CompareList now={now.rows} before={before.rows} loose={[now.unclassified.sets, before.unclassified.sets]} c={c} />
       </>
     );
@@ -103,25 +102,25 @@ export function BodyPartsCard({ today, period, choice, onChoice, compare, onComp
   } else {
     content = (
       <>
-        <HeroCard c={c}>
-          <View style={styles.heroRow}>
-            <View style={styles.heroText} accessible accessibilityLabel={`${label}${now.partial ? ', 일부 기록만 표시' : `, ${now.total}세트`}`}>
-              <Text maxFontSizeMultiplier={1.5} style={[styles.eyebrow, { color: c.muted }]}>{label}</Text>
-              {now.partial ? (
-                <Text maxFontSizeMultiplier={1.5} style={[TYPE.card, styles.heroValue, { color: c.ink }]}>일부 기록만 표시</Text>
-              ) : (
-                <View style={styles.heroValue}><SegLine segs={[{ t: 'num', v: String(now.total) }, { t: 'unit', v: '세트' }]} size={34} weight="800" c={c} /></View>
-              )}
-              {dates ? <Text maxFontSizeMultiplier={1.5} style={[styles.heroSub, { color: c.muted }]}>{dates}</Text> : null}
-            </View>
-            {/* 진하기는 주당 세트 — 기간이 길어도 모든 부위가 같은 색으로 차지 않게 */}
-            {figure ? (
-              <View style={{ width: figure }}>
-                <SetBody maxWidth={figure} parts={now.rows.map((r) => ({ name: r.part, opacity: bodyPartShade((r.sets * 7) / days) }))} />
-              </View>
-            ) : null}
+        <View style={styles.heroRow}>
+          <View style={styles.heroText} accessible accessibilityLabel={`${label}${now.partial ? ', 일부 기록만 표시' : `, ${now.total}세트`}`}>
+            {now.partial ? (
+              <Text maxFontSizeMultiplier={1.5} style={[rs.body, { color: c.ink, fontWeight: '700' }]}>일부 기록만 표시</Text>
+            ) : (
+              <Text maxFontSizeMultiplier={1.4} style={[rs.num, { color: c.ink }]}>
+                {now.total}
+                <Text style={[rs.small, { fontWeight: '600' }]}> 세트</Text>
+              </Text>
+            )}
+            <Text maxFontSizeMultiplier={1.5} style={[rs.tiny, { color: c.muted }]}>{dates ?? label}</Text>
           </View>
-        </HeroCard>
+          {/* 진하기는 주당 세트 — 기간이 길어도 모든 부위가 같은 색으로 차지 않게 */}
+          {figure ? (
+            <View style={{ width: figure }}>
+              <SetBody maxWidth={figure} parts={now.rows.map((r) => ({ name: r.part, opacity: bodyPartShade((r.sets * 7) / days) }))} />
+            </View>
+          ) : null}
+        </View>
         {prior === 'error' || prior === 'closed' || prior === 'partial' ? (
           <GlassPress c={c} accessibilityRole="button" disabled={prior !== 'error'} onPress={onExerciseRetry} radius={14} style={styles.notice}>
             <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.ink }]}>
@@ -138,7 +137,7 @@ export function BodyPartsCard({ today, period, choice, onChoice, compare, onComp
   }
 
   return (
-    <View style={styles.stack}>
+    <View style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <View style={styles.tool}>
         <StatsPicker<MetricId> title="지표" label={metricTitle(metricId(choice))} selected={metricId(choice)} groups={metricMenu(exercisesAvailable)}
           initialGroup={groupOf(choice.metric)} onSelect={(id) => onChoice(changeMetric(choice, id))} c={c} />
@@ -161,17 +160,18 @@ type Data = ReturnType<typeof bodyPartSets>;
 
 function Total({ dot, label, n, dim = false, c }: { dot: string; label: string; n: number; dim?: boolean; c: Palette }) {
   return (
-    <View style={styles.total}>
+    <View style={rs.stat}>
+      <Text maxFontSizeMultiplier={1.4} style={[rs.num, { color: dim ? c.muted : c.ink }]}>
+        {n}
+        <Text style={[rs.small, { fontWeight: '600' }]}> 세트</Text>
+      </Text>
       <View style={styles.dotLabel}>
         <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text maxFontSizeMultiplier={1.5} style={[styles.eyebrow, { color: c.muted }]}>{label}</Text>
+        <Text maxFontSizeMultiplier={1.5} style={[rs.tiny, { color: c.muted }]}>{label}</Text>
       </View>
-      <SegLine segs={[{ t: 'num', v: String(n) }, { t: 'unit', v: '세트' }]} size={30} weight="800" muted={dim} c={c} />
     </View>
   );
 }
-
-const setsSegs = (n: number) => [{ t: 'num' as const, v: String(n) }, { t: 'unit' as const, v: '세트' }];
 
 function Bar({ n, scale, color, tight = false, c }: { n: number; scale: number; color: string; tight?: boolean; c: Palette }) {
   return (
@@ -188,35 +188,36 @@ function PartList({ data, open, onToggle, c }: { data: Data; open: string | null
     ...(data.unclassified.sets ? [{ key: '#loose', name: '분류 안 됨', sets: data.unclassified.sets, muted: true, detail: <Nested title={null} items={data.unclassified.exercises} c={c} /> }] : []),
   ];
   return (
-    <ListCard c={c}>
-      {lines.map((l, i) => (
+    <View>
+      {lines.map((l) => (
         <View key={l.key}>
-          <ListRow first={i === 0} onPress={() => onToggle(l.key)} expanded={open === l.key} label={`${l.name}, ${l.sets}세트`} c={c}
-            title={
-              /* 이름과 세트 수는 한 줄 · 같은 기준선, 막대는 그 밑에 끝까지 — 세트 수가 이름과 막대 사이에 떠 있지 않게 */
-              <View>
-                <View style={styles.nameLine}>
-                  <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
-                  <SegLine segs={setsSegs(l.sets)} size={17} muted={l.muted} c={c} />
-                  {/* 화살표도 이름 줄에 — 줄 가운데에 두면 이름보다 낮게 떠 보였다 */}
-                  <Chevron name={open === l.key ? 'chevron-up' : 'chevron-down'} on={open === l.key} c={c} />
-                </View>
-                <Bar n={l.sets} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
-              </View>
-            } />
+          <Press accessibilityRole="button" accessibilityState={{ expanded: open === l.key }} accessibilityLabel={`${l.name}, ${l.sets}세트`}
+            onPress={() => onToggle(l.key)} style={[styles.row, { borderTopColor: c.line }]}>
+            {/* 이름 · 세트 수 · 화살표는 한 줄, 막대는 그 밑 끝까지 */}
+            <View style={styles.nameLine}>
+              <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+              <Text maxFontSizeMultiplier={1.5} style={[TYPE.body, TYPE.numInline, { color: l.muted ? c.muted : c.ink }]}>{`${l.sets}세트`}</Text>
+              <Icon name={open === l.key ? 'chevron-up' : 'chevron-down'} size={16} color={open === l.key ? c.link : c.muted} />
+            </View>
+            <Bar n={l.sets} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
+          </Press>
           {open === l.key ? l.detail : null}
         </View>
       ))}
       {data.zero.length ? (
         <View>
-          <ListRow first={!lines.length} onPress={() => onToggle('#zero')} expanded={open === '#zero'} label={`0세트 부위 ${data.zero.length}개`} c={c}
-            title={<Text maxFontSizeMultiplier={1.6} style={[TYPE.body, { color: c.muted }]}>{`0세트 부위 ${data.zero.length}개`}</Text>}
-            right={<Chevron name={open === '#zero' ? 'chevron-up' : 'chevron-down'} on={open === '#zero'} c={c} />} />
+          <Press accessibilityRole="button" accessibilityState={{ expanded: open === '#zero' }} accessibilityLabel={`0세트 부위 ${data.zero.length}개`}
+            onPress={() => onToggle('#zero')} style={[styles.row, { borderTopColor: c.line }]}>
+            <View style={styles.nameLine}>
+              <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.name, { color: c.muted }]}>{`0세트 부위 ${data.zero.length}개`}</Text>
+              <Icon name={open === '#zero' ? 'chevron-up' : 'chevron-down'} size={16} color={open === '#zero' ? c.link : c.muted} />
+            </View>
+          </Press>
           {open === '#zero' ? (
             <View style={styles.nest}>
               {data.zero.map((z) => (
                 <View key={z.part} style={styles.sub}>
-                  <Text maxFontSizeMultiplier={1.5} style={[styles.subName, { color: c.ink }]}>{z.part}</Text>
+                  <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, styles.subName, { color: c.ink }]}>{z.part}</Text>
                   {z.assistSets ? <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, { color: c.muted }]}>{`보조 ${z.assistSets}세트`}</Text> : null}
                 </View>
               ))}
@@ -224,7 +225,7 @@ function PartList({ data, open, onToggle, c }: { data: Data; open: string | null
           ) : null}
         </View>
       ) : null}
-    </ListCard>
+    </View>
   );
 }
 
@@ -240,13 +241,13 @@ function PartDetail({ row, c }: { row: PartRow; c: Palette }) {
 function Nested({ title, items, c }: { title: string | null; items: readonly PartExercise[]; c: Palette }) {
   return (
     <View>
-      {title ? <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[styles.subTitle, { color: c.muted }]}>{title}</Text> : null}
+      {title ? <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[TYPE.sub, styles.subTitle, { color: c.muted, fontWeight: '600' }]}>{title}</Text> : null}
       {items.map((x) => (
         <Press key={x.exerciseId} accessibilityRole="button" accessibilityLabel={`${x.title} ${x.sets}세트, 기록 보기`}
           onPress={() => openExerciseDetail({ id: x.exerciseId, title: x.title })} style={styles.sub}>
-          <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} style={[styles.subName, { color: c.ink }]}>{x.title}</Text>
-          <SegLine segs={setsSegs(x.sets)} size={15} c={c} />
-          <Chevron c={c} />
+          <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.5} style={[TYPE.sub, styles.subName, { color: c.ink }]}>{x.title}</Text>
+          <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{`${x.sets}세트`}</Text>
+          <Icon name="chevron-right" size={14} color={c.muted} />
         </Press>
       ))}
     </View>
@@ -266,50 +267,44 @@ function CompareList({ now, before, loose, c }: { now: readonly PartRow[]; befor
     ...(loose[0] || loose[1] ? [{ name: '분류 안 됨', n: loose[0], b: loose[1], muted: true }] : []),
   ];
   return (
-    <ListCard c={c}>
-      {lines.map((l, i) => (
-        <ListRow key={l.name} first={i === 0} label={`${l.name}, 이번 ${l.n}세트, 직전 ${l.b}세트`} c={c}
-          title={
-            <View>
-              {/* 이름 · 이번 · 직전을 한 줄에, 막대 둘은 같은 폭으로 그 밑에(폭이 다르면 길이를 견줄 수 없다) */}
-              <View style={styles.nameLine}>
-                <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.card, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
-                <SegLine segs={setsSegs(l.n)} size={17} muted={l.muted} c={c} />
-                <Text maxFontSizeMultiplier={1.5} style={[styles.priorText, { color: c.muted }]}>{`직전 ${l.b}`}</Text>
-              </View>
-              <Bar n={l.n} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
-              <Bar n={l.b} scale={scale} color={c.lineStrong} tight c={c} />
-            </View>
-          } />
+    <View>
+      {lines.map((l) => (
+        <View key={l.name} accessible accessibilityLabel={`${l.name}, 이번 ${l.n}세트, 직전 ${l.b}세트`} style={[styles.row, { borderTopColor: c.line }]}>
+          <View style={styles.nameLine}>
+            <Text lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.name, { color: l.muted ? c.muted : c.ink }]}>{l.name}</Text>
+            <Text maxFontSizeMultiplier={1.5} style={[TYPE.body, TYPE.numInline, { color: l.muted ? c.muted : c.ink }]}>{`${l.n}세트`}</Text>
+            <Text maxFontSizeMultiplier={1.5} style={[TYPE.sub, styles.priorText, { color: c.muted }]}>{`직전 ${l.b}`}</Text>
+          </View>
+          <Bar n={l.n} scale={scale} color={l.muted ? c.lineStrong : c.link} c={c} />
+          <Bar n={l.b} scale={scale} color={c.lineStrong} tight c={c} />
+        </View>
       ))}
-    </ListCard>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
+  /* 통계의 다른 지표 카드(stats.tsx styles.card)와 같은 틀 */
+  card: { borderRadius: RADIUS.card, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 12 },
   tool: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   compare: { minHeight: 44, minWidth: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 12 },
   state: { padding: 16, alignItems: 'center', gap: 6 },
   notice: { paddingHorizontal: 16, paddingVertical: 12, alignItems: 'center', gap: 4 },
   center: { paddingVertical: 24, textAlign: 'center' },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroText: { flex: 1, minWidth: 0 },
-  eyebrow: { fontSize: 13, fontWeight: '600' },
-  heroValue: { marginTop: 4 },
-  heroSub: { fontSize: 15, marginTop: 6 },
-  pair: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 26, rowGap: 12 },
-  total: { gap: 2 },
+  heroText: { flex: 1, minWidth: 0, gap: 5 },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   dotLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 9 },
+  row: { paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 8 },
   fill: { height: '100%', borderRadius: 3 },
   tight: { marginTop: 4 },
-  nameLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 24 },
   name: { flex: 1 },
-  priorText: { fontSize: 15, minWidth: 56, textAlign: 'right', fontVariant: ['tabular-nums'] },
-  nest: { paddingLeft: 32, paddingRight: 16, paddingBottom: 10 },
-  subTitle: { fontSize: 13, fontWeight: '600', paddingTop: 10, paddingBottom: 2 },
+  priorText: { minWidth: 52, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  nest: { paddingLeft: 12, paddingBottom: 8 },
+  subTitle: { paddingTop: 6, paddingBottom: 2 },
   sub: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  subName: { flex: 1, fontSize: 15 },
+  subName: { flex: 1 },
 });

@@ -72,6 +72,29 @@ export function RecordButton({
     <ActionButton label={label} onPress={onPress} disabled={disabled} />
   );
 }
+/** 운동 한 줄의 보조 글 — '4세트 · 최고 120kg' · '2세트 · 8회'. 트레이닝 기록 상세와 기록 탭 날짜 기록이 같은 글을 쓴다 */
+export function exerciseSub(e: RecordExercise, unit: WeightUnit) {
+  const max = e.sets?.reduce<number | null>(
+    (m, s) => (s.weightKg != null && s.weightKg > 0 ? Math.max(m ?? 0, s.weightKg) : m),
+    null
+  );
+  const amounts =
+    e.sets?.map((s) => s.holdSeconds ?? s.reps).filter((n): n is number => n != null) ??
+    [];
+  const timed = e.sets?.some((s) => s.holdSeconds != null);
+  const range = amounts.length ? [Math.min(...amounts), Math.max(...amounts)] : null;
+  const quantity = range
+    ? timed
+      ? `${formatSeconds(range[0])}${range[0] !== range[1] ? `–${formatSeconds(range[1])}` : ''}`
+      : `${range[0]}${range[0] !== range[1] ? `–${range[1]}` : ''}회`
+    : null;
+  const legacy = formatAmount(e, unit);
+  return e.sets?.length
+    ? `${e.sets.length}세트${max != null ? ` · 최고 ${formatWeight(max, unit)}` : quantity ? ` · ${quantity}` : ''}`
+    : legacy
+      ? `요약 · ${legacy}`
+      : '완료 표시';
+}
 export function ExerciseRecordCard({
   exercise: e,
   index,
@@ -90,26 +113,7 @@ export function ExerciseRecordCard({
   unit: WeightUnit;
 }) {
   const reduced = useReducedMotion();
-  const max = e.sets?.reduce<number | null>(
-    (m, s) => (s.weightKg != null && s.weightKg > 0 ? Math.max(m ?? 0, s.weightKg) : m),
-    null
-  );
-  const amounts =
-    e.sets?.map((s) => s.holdSeconds ?? s.reps).filter((n): n is number => n != null) ??
-    [];
-  const timed = e.sets?.some((s) => s.holdSeconds != null);
-  const range = amounts.length ? [Math.min(...amounts), Math.max(...amounts)] : null;
-  const quantity = range
-    ? timed
-      ? `${formatSeconds(range[0])}${range[0] !== range[1] ? `–${formatSeconds(range[1])}` : ''}`
-      : `${range[0]}${range[0] !== range[1] ? `–${range[1]}` : ''}회`
-    : null;
-  const legacy = formatAmount(e, unit);
-  const sub = e.sets?.length
-    ? `${e.sets.length}세트${max != null ? ` · 최고 ${formatWeight(max, unit)}` : quantity ? ` · ${quantity}` : ''}`
-    : legacy
-      ? `요약 · ${legacy}`
-      : '완료 표시';
+  const sub = exerciseSub(e, unit);
   const meta = [
     e.meta.perHand
       ? '한 손 중량'

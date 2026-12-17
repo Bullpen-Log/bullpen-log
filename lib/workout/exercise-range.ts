@@ -27,6 +27,24 @@ export type ExerciseRangeExercise = {
    * exercise is not classified (never guessed from the search tags). Missing on old servers.
    */
   groups?: string[];
+  /**
+   * 기록 › 통계 운동 구성 — 밀기 · 당기기 같은 큰 동작(lib/report/weekly-balance.ts balancePattern). 본운동 · 복합 보조만, 나머지는 null.
+   * 옛 서버엔 없다.
+   */
+  pattern?: string | null;
+};
+
+/** 기간과 겹친 근력 프로그램 — 기록 › 통계 프로그램 줄. id 는 표지 그림 열쇠(ProgramDef.id) */
+export type ExerciseRangeProgram = {
+  rowId: string;
+  id: string;
+  name: string;
+  status: 'active' | 'done' | 'stopped';
+  startedAt: string;
+  endedAt: string | null;
+  /** 넘긴 일차(건너뛴 날 포함) / 전체 일차 — 진행 막대 */
+  doneDays: number;
+  totalDays: number;
 };
 
 export type ExerciseRangeSet = {
@@ -57,6 +75,8 @@ export type ExerciseRange = {
   checks: ExerciseRangeCheck[];
   /** More set rows existed than EXERCISE_RANGE_MAX_SETS. */
   truncated: boolean;
+  /** 기간과 겹친 근력 프로그램(시작 차례). 옛 서버엔 없다 */
+  programs?: ExerciseRangeProgram[];
 };
 
 export const ARMCARE_CATEGORY_NAME = '암케어';
@@ -76,6 +96,7 @@ export function projectExerciseRange(input: {
   checks: readonly { date: string; exerciseId: string }[];
   exercises: readonly ExerciseRangeExercise[];
   truncated?: boolean;
+  programs?: readonly ExerciseRangeProgram[];
 }): ExerciseRange {
   const byId = new Map(input.exercises.map((e) => [e.id, e]));
   /* an exercise removed from the library keeps its saved sets under the same placeholder name the day projection uses ('운동') */
@@ -116,5 +137,5 @@ export function projectExerciseRange(input: {
   checks.sort((a, b) => a.date.localeCompare(b.date) || a.exerciseId.localeCompare(b.exerciseId));
   const used = new Set([...sets.map((s) => s.exerciseId), ...checks.map((c) => c.exerciseId)]);
   const exercises = [...byId.values()].filter((e) => used.has(e.id)).sort((a, b) => a.title.localeCompare(b.title, 'ko') || a.id.localeCompare(b.id));
-  return { from: input.from, to: input.to, exercises, sets, checks, truncated: !!input.truncated };
+  return { from: input.from, to: input.to, exercises, sets, checks, truncated: !!input.truncated, ...(input.programs ? { programs: [...input.programs] } : {}) };
 }

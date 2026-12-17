@@ -196,11 +196,6 @@ export default function RootLayout() {
           name="notice"
           options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9, 1], sheetGrabberVisible: true, sheetCornerRadius: 28 }}
         />
-        {/* 기록 탭 › 운동 상세(2026-12-17) — 날짜 기록 · 통계 위로 올라오는 시트. 닫으면 기록 탭의 날짜 · 스크롤이 그대로 */}
-        <Stack.Screen
-          name="records/exercise"
-          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.92, 1], sheetGrabberVisible: true, sheetCornerRadius: 28 }}
-        />
         {/* 공간 고르개(팀 · 레슨장, 계약 8-4) — 내용만큼 올라오는 아래 시트 */}
         <Stack.Screen
           name="org/pick"

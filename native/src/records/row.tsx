@@ -4,21 +4,18 @@ import Animated, { Easing, FadeInDown, FadeOut, LinearTransition, useAnimatedSty
 import type { RecordItem } from '@/lib/records/day-records';
 import type { SpeedUnit } from '@/lib/units';
 import { Icon } from '~/shell/icon';
-import { GlassPress } from '~/shell/glass-press';
-import { ClearGlassFace } from '~/shell/clear-glass';
 import { Press } from '~/shell/press';
 import { SURFACE, TYPE, withAlpha, type Palette } from '~/lib/ui';
 import { detailOf, rowOf, timeText } from './model';
 import { WorkoutPreview } from './workout-preview';
+import { rs } from '~/training/record-ui';
 
 type RecordAction = { label: string; onPress: () => void };
 
 /*
- * One record is one glass panel: the face sits on the panel, not on the header, so the expanded detail continues the same surface
- * instead of a second inset box over it. The panel (and the rows below it) grow with a layout transition while the detail fades in;
- * Reduce Motion skips all of it.
+ * 한 기록 = 날짜 카드 안의 한 줄(트레이닝 탭 프로그램 상세처럼 카드색 그대로, 선으로만 나뉨). 펼친 상세도 같은 바탕에 이어진다 —
+ * 밝은 유리 판을 깔면 카드색과 어긋났다(2026-12-17 김민). 펼침은 자라는 움직임, 움직임 줄이기면 건너뜀.
  */
-const PANEL_RADIUS = 14;
 const grow = LinearTransition.duration(240).easing(Easing.out(Easing.cubic));
 const detailIn = FadeInDown.duration(220).delay(40).easing(Easing.out(Easing.cubic)).withInitialValues({ opacity: 0, transform: [{ translateY: -6 }] });
 const detailOut = FadeOut.duration(130).easing(Easing.in(Easing.quad));
@@ -78,8 +75,7 @@ export function TimelineRow({
       onLayout={onLayout ? (event) => onLayout(event.nativeEvent.layout.y) : undefined}
       style={[!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }, highlighted && { backgroundColor: withAlpha(c.link, 0.12) }]}
     >
-      <Animated.View layout={reduce ? undefined : grow} style={styles.panel}>
-      <ClearGlassFace c={c} radius={PANEL_RADIUS} />
+      <Animated.View layout={reduce ? undefined : grow}>
       <Press
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -138,16 +134,16 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
     <View>
       <View style={[styles.detail, flat && styles.flatDetail]}>
         {/* the header and the detail share one surface — a hairline, not a second box */}
-        <View style={[styles.divider, { backgroundColor: c.line }]} />
+        <View style={[styles.divider, flat && styles.flatDivider, { backgroundColor: c.line }]} />
         {stats.length ? (
           <View style={styles.stats} accessible accessibilityLabel={stats.map((x) => `${x.label} ${x.n}${x.unit}`).join(', ')}>
             {stats.map((x) => (
-              <View key={x.label} style={styles.stat}>
-                {/* 숫자와 단위는 같은 색 · 같은 글꼴 — 굵기와 크기로만 나눈다(시안 6판) */}
-                <Text maxFontSizeMultiplier={1.4} style={[styles.statNum, { color: c.ink }]}>
-                  {x.n}<Text style={styles.statUnit}>{x.unit}</Text>
+              <View key={x.label} style={rs.stat}>
+                {/* 트레이닝 기록 상세의 숫자 칸과 같은 모양(rs.num · 작은 단위 · 옅은 이름) */}
+                <Text maxFontSizeMultiplier={1.4} style={[rs.num, { color: c.ink }]}>
+                  {x.n}<Text style={[rs.small, { fontWeight: '600' }]}>{x.unit.startsWith('/') ? x.unit : ` ${x.unit}`}</Text>
                 </Text>
-                <Text maxFontSizeMultiplier={1.5} style={[styles.statLabel, { color: c.muted }]}>{x.label}</Text>
+                <Text maxFontSizeMultiplier={1.5} style={[rs.tiny, { color: c.muted }]}>{x.label}</Text>
               </View>
             ))}
           </View>
@@ -166,16 +162,6 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
           </View>
         ) : null}
         {empty && !actions.length && !showWorkout ? <Text style={[styles.detailLabel, { color: c.muted }]}>{empty}</Text> : null}
-        {actions.length ? (
-          <View style={styles.actions}>
-            {actions.map(({ label, onPress }) => (
-              <GlassPress compact c={c} key={label} accessibilityRole="button" onPress={onPress} style={styles.action}>
-                <Text style={[styles.actionText, { color: c.link }]}>{label}</Text>
-                <Icon name="chevron-right" size={15} color={c.link} />
-              </GlassPress>
-            ))}
-          </View>
-        ) : null}
       </View>
       {/* 운동 줄은 카드 끝까지 — 선 하나로 위와 나뉜다(트레이닝 탭 상세의 묶음 목록) */}
       {workout ? (
@@ -183,6 +169,13 @@ function InlineRecordDetail({ record, actions, speed, showWorkout, revision, fla
           <WorkoutPreview key={record.id} date={record.date} kind={record.kind} revision={revision} c={c} />
         </View>
       ) : null}
+      {/* 할 일(운동 상세 · 고치기)은 카드 끝의 줄 — 밝은 단추 대신 프로그램 상세의 줄과 같은 모양 */}
+      {actions.map(({ label, onPress }) => (
+        <Press key={label} accessibilityRole="button" onPress={onPress} style={[styles.action, flat && styles.flatAction, { borderTopColor: c.line }]}>
+          <Text style={[TYPE.body, styles.actionText, { color: c.link }]}>{label}</Text>
+          <Icon name="chevron-right" size={16} color={c.muted} />
+        </Press>
+      ))}
     </View>
   );
 }
@@ -197,22 +190,18 @@ const styles = StyleSheet.create({
   title: { ...TYPE.card, lineHeight: 23, flexShrink: 1 },
   status: { fontSize: 14, fontWeight: '600' },
   value: { fontSize: 19, fontWeight: '700', fontVariant: ['tabular-nums'], flexShrink: 0 },
-  panel: { borderRadius: PANEL_RADIUS, overflow: 'hidden' },
   flatDetail: { paddingHorizontal: 2 },
   detail: { gap: SURFACE.inset.gap, paddingHorizontal: 14, paddingBottom: 14 },
-  divider: { height: StyleSheet.hairlineWidth, marginBottom: 4 },
+  divider: { height: StyleSheet.hairlineWidth, marginBottom: 4, marginHorizontal: -14 },
+  flatDivider: { marginHorizontal: -2 },
   fact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 16, rowGap: 2 },
   detailLabel: { fontSize: 14, fontWeight: '600' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 28, rowGap: 10, paddingTop: 4 },
-  stat: { gap: 1 },
-  statNum: { fontSize: 28, lineHeight: 34, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.6 },
-  statUnit: { fontSize: 17, fontWeight: '500', letterSpacing: 0 },
-  statLabel: { fontSize: 14, lineHeight: 19 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 4 },
   workout: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 2 },
   detailValue: { fontSize: 15, fontWeight: '700' },
   note: { gap: 3 },
   noteText: { fontSize: 16, lineHeight: 24 },
-  actions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  action: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12 },
-  actionText: { ...TYPE.buttonCompact, flexShrink: 1 },
+  action: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  flatAction: { paddingHorizontal: 2 },
+  actionText: { flex: 1, minWidth: 0 },
 });

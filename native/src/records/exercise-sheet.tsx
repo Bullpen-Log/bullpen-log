@@ -1,6 +1,8 @@
 import { type Href, router } from 'expo-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import {
   METRIC_LABEL,
   dayTopSegs,
@@ -15,7 +17,6 @@ import {
   setCells,
   weekSeries,
   type DetailMetric,
-  type Seg,
 } from '@/lib/records/exercise-detail';
 import { toDateKey } from '@/lib/pitch-stats';
 import { round1, toWeight, type WeightUnit } from '@/lib/units';
@@ -23,42 +24,50 @@ import type { ExerciseHistory, HistoryDay } from '@/lib/workout/history';
 import { act } from '~/mechanics/parts';
 import { usePrefs } from '~/lib/prefs';
 import { sessionChanging, sessionRevision, subscribeToSession } from '~/lib/rpc';
-import { SPACE, TYPE, usePalette, withAlpha, type Palette } from '~/lib/ui';
+import { RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { READABLE } from '~/lib/layout';
+import { Bar } from '~/community/parts';
+import { useDockBottom } from '~/coach/dock-room';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
+import { Pulse } from '~/shell/motion';
 import { pushOpen } from '~/shell/release';
+import { RecordLink, RecordNotice } from '~/training/record-ui';
+import { Segmented, SectionHead } from '~/shell/heading';
 import { StatsPlot } from './stats-chart';
 import { weekdayKo } from '~/home/plan-model';
 import type { ChartSeries, Readout, StatsChart } from './pitcher-stats';
 import { niceMax } from './model';
-import { Badge, Chevron, HeroCard, ListCard, ListRow, Section, SegLine, useWeightColumn, WeightLine } from './list-ui';
 
 /**
- * 기록 탭 › 운동 상세(2026-12-17, 시안 .claude/shots/records-hevy-v5.png) — 아래에서 올라오는 시트. 트레이닝 탭 상세와 같은 모양(list-ui.tsx).
- * 차례: 운동 이름 → 최고 기록 → 최근 운동 → 최근 12주 그래프 → 이전 운동. 숫자 · 날짜 · 실제 세트로만 말한다(설명 · 평가 문장 없음).
+ * 기록 탭 › 운동 상세(2026-12-17 시안 8) — 트레이닝 탭 프로그램 상세(app/training/program/[id].tsx)와 같은 말투:
+ * 구역 제목(SectionHead) → 카드 하나에 줄들(본문 15 보통 굵기 · 밑에 옅은 13), 고르개는 Segmented, 세트는 옅은 상자 안 줄.
+ * 차례: 이름 → 최고 기록 → 최근 운동 → 최근 12주 → 이전 운동(누르면 그날 세트).
  * 자료: exercise-history.exerciseHistory(운동 화면 '내 기록'과 같은 셈 · 같은 관문 · 같은 신기록 잣대). 셈은 lib/records/exercise-detail.ts.
- * 기록 탭 날짜 기록의 운동 이름 · 통계 › 운동별 기록에서 연다. 닫으면 기록 탭의 날짜 · 스크롤은 그대로(밑에 쌓인 화면이 남는다).
+ * 기록 탭 날짜 기록의 운동 줄 · 통계 › 운동별 기록에서 연다. 뒤로 가면 기록 탭의 날짜 · 스크롤은 그대로.
  */
 
 const ROUTE = '/records/exercise';
 /** 이전 운동을 처음에 몇 날 보일까 — 나머지는 '더 보기' */
 const FIRST_PAGE = 12;
 
-/** 기록 탭 날짜 기록 · 통계에서 운동 상세를 연다. date 를 주면 그날 줄을 밝혀 둔다 */
+/** 기록 탭 날짜 기록 · 통계에서 운동 상세를 연다. date 를 주면 그날을 펼쳐 둔다 */
 export function openExerciseDetail(p: { id: string; title: string; date?: string }) {
   pushOpen({ pathname: ROUTE as Href as never, params: { id: p.id, title: p.title, ...(p.date ? { date: p.date } : {}) } });
 }
 
-export function ExerciseDetailSheet({ id, title, date }: { id: string; title: string; date?: string }) {
+export function ExerciseDetailScreen({ id, title, date }: { id: string; title: string; date?: string }) {
   /* 계정이 바뀌면 앞 계정의 답을 버리고 새로 받는다 */
   const revision = useSyncExternalStore(subscribeToSession, sessionRevision);
-  return sessionChanging() ? null : <Sheet key={`${revision}|${id}`} id={id} title={title} date={date} />;
+  return sessionChanging() ? null : <Screen key={`${revision}|${id}`} id={id} title={title} date={date} />;
 }
 
 type Got = { history: ExerciseHistory } | { error: string };
 
-function Sheet({ id, title, date }: { id: string; title: string; date?: string }) {
+function Screen({ id, title, date }: { id: string; title: string; date?: string }) {
   const c = usePalette();
+  const inset = useSafeAreaInsets();
+  const dockPad = useDockBottom(inset.bottom + 35);
   const { weight: unit } = usePrefs();
   const [tries, setTries] = useState(0);
   const [got, setGot] = useState<{ tries: number; r: Got } | null>(null);
@@ -72,30 +81,23 @@ function Sheet({ id, title, date }: { id: string; title: string; date?: string }
     };
   }, [id, tries]);
   const loaded = got?.tries === tries ? got.r : null;
-
-  /* 시트 바탕은 테마 바탕 — 시트가 주는 기본 바탕(시스템 흰색)을 쓰지 않는다. 바깥 틀은 접지 않는다(notifications/screen.tsx 와 같은 까닭) */
   return (
-    <View collapsable={false} style={{ flex: 1, backgroundColor: c.page }}>
-    <ScrollView contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="never">
-      <View style={styles.head}>
-        <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" maxFontSizeMultiplier={1.6} style={[styles.title, { color: c.ink }]}>{title}</Text>
-        <Press accessibilityRole="button" accessibilityLabel="닫기" onPress={() => router.back()} style={[styles.close, { backgroundColor: c.chip }]}>
-          <Icon name="x" size={17} color={c.muted} />
-        </Press>
-      </View>
-      {!loaded ? (
-        <ActivityIndicator color={c.muted} style={styles.loading} />
-      ) : 'error' in loaded ? (
-        <View style={styles.state}>
-          <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, { color: c.ink }]}>기록을 불러오지 못했어요</Text>
-          <Press accessibilityRole="button" onPress={() => setTries((t) => t + 1)} style={styles.retry}>
-            <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>다시 시도</Text>
-          </Press>
-        </View>
-      ) : (
-        <Detail history={loaded.history} date={date} unit={unit} c={c} />
-      )}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: c.page }}>
+      <Bar title="운동 기록" back="뒤로" onBack={() => (router.canGoBack() ? router.back() : router.replace('/' as Href))} c={c} />
+      <ScrollView contentContainerStyle={[{ padding: 18, paddingBottom: dockPad }, READABLE]}>
+        {!loaded ? (
+          <View accessibilityLabel="운동 기록을 불러오는 중">
+            <Pulse style={{ height: 120, borderRadius: 20, backgroundColor: c.chip, marginBottom: 24 }} />
+            {[1, 2, 3].map((i) => (
+              <Pulse key={i} style={{ height: 68, borderRadius: 20, backgroundColor: c.chip, marginBottom: 10 }} />
+            ))}
+          </View>
+        ) : 'error' in loaded ? (
+          <RecordNotice c={c} retry={() => setTries((t) => t + 1)}>기록을 불러오지 못했어요.</RecordNotice>
+        ) : (
+          <Detail history={loaded.history} title={title} date={date} unit={unit} c={c} />
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -106,143 +108,134 @@ const dayName = (key: string) => {
   return `${year}${Number(key.slice(5, 7))}월 ${Number(key.slice(8, 10))}일`;
 };
 
-function Detail({ history: h, date, unit, c }: { history: ExerciseHistory; date?: string; unit: WeightUnit; c: Palette }) {
+function Detail({ history: h, title, date, unit, c }: { history: ExerciseHistory; title: string; date?: string; unit: WeightUnit; c: Palette }) {
   const records = new Set(h.recordDates ?? []);
   const recordSets = h.recordSets ?? {};
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<string | null>(date ?? null);
-  if (!h.days.length) {
-    return <Text maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.empty, { color: c.muted }]}>최근 1년에 기록한 운동이 없어요</Text>;
-  }
-  const hero = heroOf(h, unit);
+  const hero = h.days.length ? heroOf(h, unit) : null;
   const [recent, ...previous] = h.days;
   /* 예전 날짜에서 열었으면 그날이 접힌 쪽에 있어도 보이게 */
   const target = date ? previous.findIndex((d) => d.date === date) : -1;
   const shown = more || target >= FIRST_PAGE ? previous : previous.slice(0, FIRST_PAGE);
-  const recentSets = daySetCount(recent);
+  const recentSets = recent ? daySetCount(recent) : 0;
   return (
-    <View style={styles.stack}>
+    <View style={st.stack}>
+      {/* 이름 — 프로그램 상세 머리 글과 같은 26/800, 밑에 옅은 한 줄 */}
+      <View style={st.head}>
+        <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[st.name, { color: c.ink }]}>{title}</Text>
+        <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{`${h.windowLimited || h.capped ? '최근 기록' : '최근 1년'} · ${h.days.length}번 기록`}</Text>
+      </View>
+
       {hero ? (
-        <HeroCard icon="trophy" c={c}>
-          <View accessible accessibilityLabel={`${hero.label}, ${segsText(hero.segs)}, ${dayName(hero.date)}`} style={styles.heroText}>
-            <Text maxFontSizeMultiplier={1.5} style={[styles.eyebrow, { color: c.muted }]}>{hero.label}</Text>
-            <View style={styles.heroValue}><SegLine segs={hero.segs} size={34} weight="800" c={c} /></View>
-            <Text maxFontSizeMultiplier={1.5} style={[styles.heroSub, { color: c.muted }]}>{dayName(hero.date)}</Text>
+        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+          <View accessible accessibilityLabel={`${hero.label}, ${segsText(hero.segs)}, ${dayName(hero.date)}`} style={[st.row, st.rowLine]}>
+            <View style={st.grow}>
+              <Text style={[TYPE.body, { color: c.ink }]}>{hero.label}</Text>
+              <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{`${dayName(hero.date)} ${weekdayKo(hero.date)}요일`}</Text>
+            </View>
+            <Text style={[st.best, { color: c.ink }]}>{segsText(hero.segs)}</Text>
           </View>
-        </HeroCard>
+        </View>
       ) : null}
 
-      <Section title="최근 운동" sub={[dayName(recent.date), recentSets ? `${recentSets}세트` : null].filter(Boolean).join(' · ')} c={c} />
-      <ListCard c={c}>
-        <DaySets day={recent} kind={h.kind} unit={unit} record={records.has(recent.date) ? recordSets[recent.date] ?? 0 : null} c={c} />
-      </ListCard>
-
-      <Trend history={h} unit={unit} c={c} />
-
-      {previous.length ? (
+      {!recent ? (
+        <Text style={[TYPE.body, { color: c.muted }]}>최근 1년에 기록한 운동이 없어요.</Text>
+      ) : (
         <>
-          <Section title="이전 운동" sub={`${previous.length}번 했어요`} c={c} />
-          <ListCard c={c}>
-            {shown.map((d, i) => {
-              const month = monthName(d.date);
-              const head = i === 0 || monthName(shown[i - 1].date) !== month;
-              return (
-                <View key={d.date}>
-                  {head ? <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[styles.month, { color: c.muted }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{month}</Text> : null}
-                  <PreviousDay day={d} first={head} lit={d.date === date} open={open === d.date} onToggle={() => setOpen((o) => (o === d.date ? null : d.date))}
-                    record={records.has(d.date)} kind={h.kind} unit={unit} c={c} />
-                </View>
-              );
-            })}
-            {previous.length > shown.length ? (
-              <Press accessibilityRole="button" accessibilityLabel={`이전 운동 ${previous.length - shown.length}번 더 보기`} onPress={() => setMore(true)}
-                style={[styles.more, { borderTopColor: c.line }]}>
-                <Text maxFontSizeMultiplier={1.5} style={[TYPE.buttonCompact, { color: c.link }]}>더 보기</Text>
-              </Press>
-            ) : null}
-          </ListCard>
+          <View>
+            <SectionHead title="최근 운동" />
+            <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+              <View style={st.row}>
+                <Text style={[TYPE.body, { color: c.ink }]}>{`${dayName(recent.date)} ${weekdayKo(recent.date)}요일`}</Text>
+                {recentSets ? <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{`${recentSets}세트`}</Text> : null}
+              </View>
+              <SetRows day={recent} kind={h.kind} unit={unit} record={records.has(recent.date) ? recordSets[recent.date] ?? 0 : null} c={c} />
+            </View>
+          </View>
+
+          <Trend history={h} unit={unit} c={c} />
+
+          {previous.length ? (
+            <View>
+              <SectionHead title="이전 운동" />
+              <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+                {shown.map((d, i) => (
+                  <DayRow key={d.date} day={d} first={i === 0} open={open === d.date} record={records.has(d.date) ? recordSets[d.date] ?? 0 : null}
+                    onToggle={() => {
+                      void Haptics.selectionAsync();
+                      setOpen((o) => (o === d.date ? null : d.date));
+                    }}
+                    kind={h.kind} unit={unit} c={c} />
+                ))}
+              </View>
+              {previous.length > shown.length ? (
+                <RecordLink label={`이전 운동 ${previous.length - shown.length}번 더 보기`} onPress={() => setMore(true)} c={c} />
+              ) : null}
+            </View>
+          ) : null}
         </>
-      ) : null}
+      )}
     </View>
   );
 }
 
-const monthName = (key: string) => {
-  const y = Number(key.slice(0, 4));
-  return `${y !== new Date().getFullYear() ? `${y}년 ` : ''}${Number(key.slice(5, 7))}월`;
-};
-
-/** 그날 세트 — 한 줄에 '무게 × 횟수' 하나. 기구 이름은 그 밑 옅은 줄. record 는 신기록 세트 차례(0 = 세트를 모름, null = 신기록 아님) */
-function DaySets({ day, kind, unit, record, c }: { day: HistoryDay; kind: ExerciseHistory['kind']; unit: WeightUnit; record: number | null; c: Palette }) {
-  const { fontScale } = useWindowDimensions();
-  const scale = Math.min(Math.max(fontScale, 1), 1.6);
-  const col = useWeightColumn();
+/**
+ * 그날 세트 — 같은 카드의 줄(선으로만 나뉨): '1세트' · '60kg × 5회'. 밝은 상자를 겹치면 카드색과 어긋났다(2026-12-17 김민).
+ * record 는 신기록 세트 차례(0 = 세트를 모름, null = 신기록 아님). 기구 이름은 세트 위 옅은 한 줄
+ */
+function SetRows({ day, kind, unit, record, c }: { day: HistoryDay; kind: ExerciseHistory['kind']; unit: WeightUnit; record: number | null; c: Palette }) {
+  const line = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line };
   if (!day.sets?.length) {
-    const segs = daySegs(day, kind, unit);
     return (
-      <ListRow compact first title={<SegLine segs={segs} size={17} c={c} />} label={segsText(segs)} c={c}
-        right={record != null ? <Icon name="trophy" size={17} color={c.link} /> : null} />
+      <View style={[st.setRow, line]}>
+        <Text style={[TYPE.body, TYPE.numInline, { flex: 1, color: c.ink, fontWeight: '400' }]}>{segsText(daySegs(day, kind, unit))}</Text>
+        {record != null ? <Icon name="trophy" size={15} color={c.link} /> : null}
+      </View>
     );
   }
+  const cells = day.sets.map((set) => setCells(set, kind, unit));
+  const setups = [...new Set(cells.map((x) => x.setup).filter((x): x is string => !!x))];
   return (
-    <>
-      {day.sets.map((set, i) => {
-        const cells = setCells(set, kind, unit);
-        const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
+    <View>
+      {setups.length ? <Text style={[TYPE.sub, st.setup, line, { color: c.muted }]}>{setups.join(' · ')}</Text> : null}
+      {cells.map((x, i) => {
         const best = record === i + 1;
+        const value = [x.kg ? segsText(x.kg) : null, segsText(x.amount)].filter(Boolean).join(' × ');
         return (
-          <ListRow key={i} compact first={i === 0}
-            title={
-              /* '1세트'와 값은 한 줄 · 같은 기준선(따로 세로 가운데에 두면 라벨이 떠 보였다) */
-              <View>
-                <WeightLine segs={segs} size={17} col={col} c={c}
-                  lead={<Text maxFontSizeMultiplier={1.4} style={[styles.setNo, { width: 48 * scale, color: c.muted }]}>{`${i + 1}세트`}</Text>} />
-                {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[styles.setSetup, { marginLeft: 48 * scale, color: c.muted }]}>{cells.setup}</Text> : null}
-              </View>
-            }
-            label={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}${best ? ', 신기록' : ''}`} c={c}
-            right={best ? <Icon name="trophy" size={17} color={c.link} /> : null} />
+          <View key={i} accessible accessibilityLabel={`${i + 1}세트, ${value}${best ? ', 신기록' : ''}`} style={[st.setRow, line]}>
+            <Text style={[TYPE.sub, TYPE.numInline, { width: 52, color: c.muted, fontWeight: '400' }]}>{`${i + 1}세트`}</Text>
+            <Text style={[TYPE.body, TYPE.numInline, { flex: 1, color: c.ink, fontWeight: best ? '600' : '400' }]}>{value}</Text>
+            {best ? <Icon name="trophy" size={15} color={c.link} /> : null}
+          </View>
         );
       })}
-    </>
+    </View>
   );
 }
 
-/** 이전 운동 한 날 — 날짜 배지 · 그날 가장 무거운 세트 한 줄 · '금요일 · 3세트'. 누르면 그날 세트가 펼쳐진다 */
-function PreviousDay({ day, first, lit, open, onToggle, record, kind, unit, c }: {
-  day: HistoryDay; first: boolean; lit: boolean; open: boolean; onToggle: () => void; record: boolean; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette;
+/** 이전 운동 한 날 — 프로그램 세션 줄처럼 '12월 3일 목요일' · 밑에 '4세트 · 최고 90kg'. 누르면 그날 세트 줄 */
+function DayRow({ day, first, open, record, onToggle, kind, unit, c }: {
+  day: HistoryDay; first: boolean; open: boolean; record: number | null; onToggle: () => void; kind: ExerciseHistory['kind']; unit: WeightUnit; c: Palette;
 }) {
-  const nestCol = useWeightColumn();
-  const top = dayTopSegs(day, kind, unit);
   const n = daySetCount(day);
-  const sub = [`${weekdayKo(day.date)}요일`, n ? `${n}세트` : null, record ? '최고 기록' : null].filter(Boolean).join(' · ');
-  const many = (day.sets?.length ?? 0) > 1;
+  /* 트레이닝 기록의 운동 줄과 같은 글 — '4세트 · 최고 90kg', 무게가 없으면 '2세트 · 8회' */
+  const top = dayTopSegs(day, kind, unit);
+  const at = top.findIndex((x) => x.t === 'x');
+  const sub = [n ? `${n}세트` : null, at > 0 ? `최고 ${segsText(top.slice(0, at))}` : segsText(top)].filter(Boolean).join(' · ');
+  const name = `${dayName(day.date)} ${weekdayKo(day.date)}요일`;
   return (
-    <View style={lit && { backgroundColor: withAlpha(c.action, 0.12) }}>
-      <ListRow first={first} badge={<Badge text={String(Number(day.date.slice(8, 10)))} on={lit} c={c} />} title={<SegLine segs={top} size={17} c={c} />} sub={sub}
-        label={`${dayName(day.date)} ${weekdayKo(day.date)}요일, ${segsText(top)}${n ? `, ${n}세트` : ''}${record ? ', 신기록' : ''}`}
-        onPress={many ? onToggle : undefined} expanded={many ? open : undefined} c={c}
-        right={record || many ? (
-          <View style={styles.right}>
-            {record ? <Icon name="trophy" size={17} color={c.link} /> : null}
-            {many ? <Chevron name={open ? 'chevron-up' : 'chevron-down'} on={open} c={c} /> : null}
-          </View>
-        ) : null} />
-      {open && many ? (
-        <View style={styles.nest}>
-          {day.sets!.map((set, i) => {
-            const cells = setCells(set, kind, unit);
-            const segs = [...(cells.kg ? [...cells.kg, { t: 'x', v: '×' } as Seg] : []), ...cells.amount];
-            return (
-              <View key={i} accessible accessibilityLabel={`${i + 1}세트, ${[cells.setup, segsText(segs)].filter(Boolean).join(' ')}`} style={styles.nestRow}>
-                <WeightLine segs={segs} size={15} col={nestCol} c={c}
-                  lead={<Text maxFontSizeMultiplier={1.4} style={[styles.nestNo, { color: c.muted }]}>{i + 1}</Text>} />
-                {cells.setup ? <Text maxFontSizeMultiplier={1.5} style={[styles.setSetup, { marginLeft: 28, color: c.muted }]}>{cells.setup}</Text> : null}
-              </View>
-            );
-          })}
+    <View style={!first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
+      <Press onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${name}, ${sub}${record != null ? ', 신기록' : ''}`} style={[st.row, st.rowLine]}>
+        <View style={st.grow}>
+          <Text style={[TYPE.body, { color: c.ink }]}>{name}</Text>
+          <Text style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>{sub}</Text>
         </View>
-      ) : null}
+        {record != null ? <Icon name="trophy" size={16} color={c.link} /> : null}
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={open ? c.link : c.muted} />
+      </Press>
+      {open ? <SetRows day={day} kind={kind} unit={unit} record={record} c={c} /> : null}
     </View>
   );
 }
@@ -261,36 +254,29 @@ function Trend({ history: h, unit, c }: { history: ExerciseHistory; unit: Weight
   const chart = chartOf(active, series, unit);
   const readout = selected != null ? chart.readout(selected) : null;
   return (
-    <>
-      <Section title="최근 12주" c={c} />
+    <View>
+      <SectionHead title="최근 12주" />
+      {/* 고르개는 카드 밖 — 프로그램 상세의 '1주 · 2주'처럼 바탕 위, 카드는 값과 그래프만 */}
       {metrics.length > 1 ? (
-        <View accessibilityRole="tablist" style={styles.pills}>
-          {metrics.map((m) => {
-            const on = m === active;
-            return (
-              <Press key={m} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setMetric(m); setPicked(null); }}
-                style={[styles.pill, { backgroundColor: on ? c.action : c.chip }]}>
-                <Text maxFontSizeMultiplier={1.4} style={[styles.pillText, { color: on ? c.onAction : c.ink }]}>{METRIC_LABEL[m]}</Text>
-              </Press>
-            );
-          })}
+        <View style={st.seg}>
+          <Segmented label="운동 상세 지표" options={metrics.map((m) => ({ value: m, label: METRIC_LABEL[m] }))} value={active}
+            onChange={(m) => { setMetric(m); setPicked(null); }} />
         </View>
       ) : null}
-      <ListCard c={c} style={styles.chartCard}>
-        {/* 읽는 줄 하나 — 날짜와 값을 같은 크기로(크기가 다르면 기준선이 어긋나 보였다) */}
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={[styles.readout, { color: c.muted }]}>
+      <View style={[st.card, st.pad, { backgroundColor: c.card, boxShadow: c.float }]}>
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.5} style={[TYPE.sub, TYPE.numInline, { color: c.muted, fontWeight: '400' }]}>
           {readout ? (
             <>
               {readout.title}
               {readout.lines.map((l, k) => (
-                <Text key={k} style={{ color: l.muted ? c.muted : c.ink, fontWeight: l.muted ? '400' : '700' }}>{` · ${l.text}`}</Text>
+                <Text key={k} style={{ color: l.muted ? c.muted : c.ink, fontWeight: l.muted ? '400' : '600' }}>{` · ${l.text}`}</Text>
               ))}
             </>
           ) : ' '}
         </Text>
         <StatsPlot chart={chart} identity={`exercise-detail|${active}|${unit}`} selected={selected} onSelect={setPicked} c={c} />
-      </ListCard>
-    </>
+      </View>
+    </View>
   );
 }
 
@@ -361,31 +347,18 @@ function chartOf(metric: DetailMetric, s: ReturnType<typeof weekSeries>, unit: W
   };
 }
 
-const styles = StyleSheet.create({
-  page: { paddingHorizontal: SPACE.pad, paddingTop: 18, paddingBottom: 48, gap: 16 },
-  head: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  title: { flex: 1, fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7, paddingTop: 6 },
-  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  loading: { marginTop: 48 },
-  state: { alignItems: 'center', gap: 6, marginTop: 40 },
-  retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
-  empty: { textAlign: 'center', marginTop: 40 },
-  stack: { gap: 12 },
-  heroText: { paddingRight: 62 },
-  eyebrow: { fontSize: 13, fontWeight: '600' },
-  heroValue: { marginTop: 6 },
-  heroSub: { fontSize: 15, marginTop: 6 },
-  month: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
-  right: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  nest: { paddingLeft: 65, paddingRight: 16, paddingBottom: 10 },
-  nestRow: { minHeight: 40, justifyContent: 'center', paddingVertical: 8 },
-  nestNo: { width: 28, fontSize: 15, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  setNo: { fontSize: 15, fontWeight: '500' },
-  setSetup: { fontSize: 14, lineHeight: 19, marginTop: 1 },
-  more: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pill: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },
-  pillText: { fontSize: 14, fontWeight: '600' },
-  chartCard: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 10 },
-  readout: { marginHorizontal: 2, marginBottom: 12, fontSize: 15, lineHeight: 20, fontVariant: ['tabular-nums'] },
+/* 프로그램 상세(app/training/program/[id].tsx st)와 같은 치수 — 카드 · 줄 · 옅은 세트 상자 */
+const st = StyleSheet.create({
+  stack: { gap: 24 },
+  head: { gap: 4, paddingHorizontal: 2 },
+  name: { fontSize: 26, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
+  card: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  pad: { paddingHorizontal: 18, paddingVertical: 16, gap: 12 },
+  row: { gap: 2, minHeight: 44, paddingHorizontal: 18, paddingVertical: 12 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  grow: { flex: 1, minWidth: 0, gap: 2 },
+  best: { fontSize: 17, lineHeight: 22, fontWeight: '700', fontVariant: ['tabular-nums'], letterSpacing: -0.2 },
+  seg: { marginBottom: 12 },
+  setup: { paddingHorizontal: 18, paddingVertical: 10 },
+  setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18 },
 });

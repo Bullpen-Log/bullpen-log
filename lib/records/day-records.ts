@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@/lib/prisma';
-import { ARMCARE_CATEGORY } from '@/lib/armcare/anatomy';
+import { ARMCARE_CATEGORY, areasOf, type ArmcareAreaKey } from '@/lib/armcare/anatomy';
+import { readArmcareRoutine, type ArmcareKind } from '@/lib/armcare/routine';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { isRestSession } from '@/lib/session-type';
 import { readFrozenPlan } from '@/lib/workout/session-plan';
@@ -22,13 +23,25 @@ export type RecordItem =
       memo: string | null;
       effortPct?: number | null;
       measurement?: true;
+      /** 만족도 1~5 · 좋았던 · 아쉬운 감각 — 불펜 · 라이브 · 경기에만 있다(lib/pitch-satisfaction.ts). 옛 서버엔 없다 */
+      satisfaction?: number;
+      cuesGood?: string[];
+      cuesBad?: string[];
     }
   | {
       kind: 'training'; id: string; date: string; at: string | null; title: string; count: number; minutes: number | null; active: boolean;
       exerciseNames?: string[]; setCount?: number; seconds?: number; status?: 'active' | 'finished' | 'partial' | 'logged' | 'note';
       programLabel?: string | null; note?: string | null; intensity?: number | null;
+      /** 프로그램 종류 id(lib/program/program.ts ProgramDef.id) — 표지 그림을 고른다. 옛 서버엔 없다 */
+      programId?: string | null;
     }
-  | { kind: 'armcare'; id: string; date: string; at: null; count: number; exerciseNames?: string[] }
+  | {
+      kind: 'armcare'; id: string; date: string; at: null; count: number; exerciseNames?: string[];
+      /** 그날 만든 오늘의 루틴 단계(DailyArmcare.plan.kind). 쉬기 · 내 루틴 · 모름이면 없다 */
+      tier?: ArmcareKind;
+      /** 그날 한 암케어 운동이 다룬 부위(targetMuscles → areasOf). 분류가 없으면 빈 칸 */
+      areas?: ArmcareAreaKey[];
+    }
   | { kind: 'drill'; id: string; date: string; at: null; count: number; exerciseNames?: string[] }
   | { kind: 'checkin'; id: string; date: string; at: string | null; condition: number; sleepQuality: number | null; note: string | null };
 
@@ -36,10 +49,13 @@ export const RECORDS_MAX_DAYS = 400;
 
 export async function loadRecordsRange(userId: string, from: string, to: string, measurements = false): Promise<RecordItem[]> {
   const range = { gte: dbDate(from), lte: dbDate(to) };
-  const [pitches, sessions, checkins, drills, logs, sets, notes, unlinked] = await Promise.all([
+  const [pitches, sessions, checkins, drills, logs, sets, notes, unlinked, armcarePlans] = await Promise.all([
     prisma.pitchLog.findMany({
       where: { userId, date: range },
-      select: { id: true, date: true, sessionType: true, pitchCount: true, maxVelocity: true, memo: true, videoPaths: true, createdAt: true, effortPct: true, intensity: true },
+      select: {
+        id: true, date: true, sessionType: true, pitchCount: true, maxVelocity: true, memo: true, videoPaths: true, createdAt: true, effortPct: true, intensity: true,
+        satisfaction: true, cuesGood: true, cuesBad: true,
+      },
     }),
     prisma.trainingSession.findMany({
       where: { userId, date: range },
@@ -55,7 +71,7 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
     }),
     prisma.userExerciseLog.findMany({
       where: { userId, completed: true, date: range },
-      select: { date: true, exercise: { select: { id: true, title: true, category: true } } },
+      select: { date: true, exercise: { select: { id: true, title: true, category: true, targetMuscles: true } } },
     }),
     prisma.userExerciseSet.groupBy({
       by: ['date', 'exerciseId'], where: { userId, date: range }, _count: { _all: true },
@@ -71,12 +87,19 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
         pitches: { where: { userId }, select: { kmh: true, clipPath: true } },
       },
     }) : [],
+    prisma.dailyArmcare.findMany({ where: { userId, date: range }, select: { date: true, plan: true } }),
   ]);
+  const tierByDay = new Map<string, ArmcareKind>();
+  for (const row of armcarePlans) {
+    const routine = readArmcareRoutine(row.plan);
+    if (routine && !routine.off) tierByDay.set(keyOfDbDate(row.date), routine.kind);
+  }
+  const areasByDay = new Map<string, Set<ArmcareAreaKey>>();
   const byId = new Map(logs.map(({ exercise }) => [exercise.id, exercise]));
   const missingIds = [...new Set(sets.map((set) => set.exerciseId))].filter((id) => !byId.has(id));
   if (missingIds.length) {
     const exercises = await prisma.exerciseVideo.findMany({
-      where: { id: { in: missingIds } }, select: { id: true, title: true, category: true },
+      where: { id: { in: missingIds } }, select: { id: true, title: true, category: true, targetMuscles: true },
     });
     for (const ex of exercises) byId.set(ex.id, ex);
   }
@@ -96,6 +119,11 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
     const day = keyOfDbDate(log.date);
     const ex = frozenByDay.get(day)?.get(log.exercise.id) ?? log.exercise;
     add(ex.category === ARMCARE_CATEGORY ? armByDay : workByDay, day, log.exercise.id, ex.title);
+    if (ex.category === ARMCARE_CATEGORY) {
+      const areas = areasByDay.get(day) ?? new Set<ArmcareAreaKey>();
+      for (const area of areasOf(log.exercise.targetMuscles)) areas.add(area.key);
+      areasByDay.set(day, areas);
+    }
   }
   for (const set of sets) {
     const day = keyOfDbDate(set.date);
@@ -128,6 +156,9 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
       videos: p.videoPaths.length,
       memo: p.memo?.trim() || null,
       effortPct: isRestSession(p.sessionType) ? null : p.effortPct ?? p.intensity * 10,
+      ...(p.satisfaction != null ? { satisfaction: p.satisfaction } : {}),
+      ...(p.cuesGood.length ? { cuesGood: p.cuesGood } : {}),
+      ...(p.cuesBad.length ? { cuesBad: p.cuesBad } : {}),
     });
   }
   for (const measured of unlinked) {
@@ -157,6 +188,7 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
       active,
       status,
       programLabel: program && plan?.program ? `${program.def.name} · ${dayLabel(program, plan.program.day)}` : null,
+      programId: program?.def.id ?? null,
       ...workoutFields(date),
     });
   }
@@ -169,10 +201,15 @@ export async function loadRecordsRange(userId: string, from: string, to: string,
       title: performed ? '운동' : '운동 메모', minutes: null, active: false, status: performed ? 'logged' : 'note', ...workoutFields(date),
     });
   }
-  for (const [kind, group] of [['armcare', armByDay], ['drill', drillByDay]] as const) {
-    for (const [date, exercises] of group) {
-      items.push({ kind, id: `${kind}:${date}`, date, at: null, count: exercises.size, exerciseNames: names(exercises) });
-    }
+  for (const [date, exercises] of armByDay) {
+    const tier = tierByDay.get(date);
+    items.push({
+      kind: 'armcare', id: `armcare:${date}`, date, at: null, count: exercises.size, exerciseNames: names(exercises),
+      ...(tier ? { tier } : {}), areas: [...(areasByDay.get(date) ?? [])],
+    });
+  }
+  for (const [date, exercises] of drillByDay) {
+    items.push({ kind: 'drill', id: `drill:${date}`, date, at: null, count: exercises.size, exerciseNames: names(exercises) });
   }
   for (const c of checkins) {
     items.push({

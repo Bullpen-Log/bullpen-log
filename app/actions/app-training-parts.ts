@@ -1,6 +1,10 @@
 'use server';
 
 import { fatigueGroups } from '@/lib/report/fatigue-groups';
+import { balancePattern } from '@/lib/report/weekly-balance';
+import { parseProgram } from '@/lib/program/program';
+import { priorBests } from '@/lib/workout/prior-bests';
+import type { PriorBest } from '@/lib/workout/bests';
 import { allowFeature } from '@/lib/release-gate';
 import { appNow } from '@/lib/clock';
 import { getCurrentUser } from '@/lib/dal';
@@ -120,7 +124,7 @@ export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
   if (!(days >= 0 && days < EXERCISE_RANGE_MAX_DAYS)) return { ok: false, error: '날짜가 잘못됐어요.' };
   const date = { gte: dbDate(from), lte: dbDate(to) };
-  const [rows, logs, sessions] = await Promise.all([
+  const [rows, logs, sessions, programRows] = await Promise.all([
     prisma.userExerciseSet.findMany({
       where: { userId: user.id, date },
       orderBy: [{ date: 'asc' }, { exerciseId: 'asc' }, { setNo: 'asc' }],
@@ -129,7 +133,20 @@ export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<
     }),
     prisma.userExerciseLog.findMany({ where: { userId: user.id, completed: true, date }, select: { date: true, exerciseId: true } }),
     prisma.trainingSession.findMany({ where: { userId: user.id, date }, select: { id: true, date: true } }),
+    /* 기간과 겹친 프로그램 — 기간 끝 전에 시작했고, 아직 하거나 기간 첫날 뒤에 끝난 것 */
+    prisma.userTrainingProgram.findMany({
+      where: { userId: user.id, startedAt: { lt: new Date(Date.parse(to) + 86_400_000) }, OR: [{ endedAt: null }, { endedAt: { gte: dbDate(from) } }] },
+      orderBy: { startedAt: 'asc' }, select: { id: true, programKey: true, status: true, startedAt: true, endedAt: true, nextDay: true },
+    }),
   ]);
+  const programs = programRows.flatMap((p) => {
+    const plan = parseProgram(p.programKey);
+    const status = p.status === 'done' || p.status === 'stopped' ? p.status : 'active';
+    return plan ? [{
+      rowId: p.id, id: plan.def.id, name: plan.def.name, status, startedAt: p.startedAt.toISOString(), endedAt: p.endedAt?.toISOString() ?? null,
+      doneDays: Math.min(plan.totalDays, Math.max(0, p.nextDay - 1)), totalDays: plan.totalDays,
+    } as const] : [];
+  });
   const truncated = rows.length > EXERCISE_RANGE_MAX_SETS;
   const sets = truncated ? rows.slice(0, EXERCISE_RANGE_MAX_SETS) : rows;
   const sessionOfDay = new Map(sessions.map((s) => [s.date.getTime(), s.id]));
@@ -153,7 +170,9 @@ export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<
         perHand: weightKindOf(e.equipment) === 'dumbbell', inMinutes: e.category === '유산소',
         /* 부위별 세트 — 훈련 부하와 같은 근육 분류(맨 앞 주동, 뒤 보조). 분류가 없으면 빈 칸(추정하지 않는다) */
         groups: [...fatigueGroups(e.id)],
+        pattern: balancePattern(e.id),
       })),
+      programs,
       sets: sets.map((s) => ({
         id: s.id, date: keyOfDbDate(s.date), exerciseId: s.exerciseId, setNo: s.setNo, reps: s.reps, holdSeconds: s.holdSeconds,
         view: viewSetLoad(ctxOf(s.exerciseId, sessionOf(s)), { weightKg: s.weightKg, snapshot: snapshots.get(s.id) ?? null }),
@@ -161,6 +180,28 @@ export async function loadAppExerciseRange(from: unknown, to: unknown): Promise<
       checks: logs.map((l) => ({ date: keyOfDbDate(l.date), exerciseId: l.exerciseId })),
     }),
   };
+}
+
+/**
+ * 기록 › 통계 개인 기록 — 운동마다 기간 첫날 앞의 최고(lib/workout/prior-bests.ts). 무게는 keys 로 준 견줌 열쇠가 같은 줄만 센다.
+ * 앱이 기간 안의 최고(ExerciseRange)와 견줘 '최고 경신'을 가른다 — 앞 기록이 없으면 첫 기록이지 경신이 아니다.
+ */
+export async function loadAppPriorBests(ids: unknown, before: unknown, keys: unknown): Promise<{ ok: true; bests: Record<string, PriorBest> } | Closed | { ok: false; error: string }> {
+  allowFeature('training');
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, to: '/login' };
+  if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
+  if (!validRecordDate(before) || !Array.isArray(ids) || ids.length > 80 || !ids.every((id) => typeof id === 'string' && id.length <= 64)) {
+    return { ok: false, error: '요청이 잘못됐어요.' };
+  }
+  const keyMap = new Map<string, string | null>();
+  if (keys && typeof keys === 'object') {
+    for (const [id, key] of Object.entries(keys as Record<string, unknown>)) {
+      if (ids.includes(id) && (key === null || (typeof key === 'string' && key.length <= 200))) keyMap.set(id, key);
+    }
+  }
+  const bests = await priorBests(user.id, ids as string[], dbDate(before), keyMap.size ? keyMap : undefined);
+  return { ok: true, bests: Object.fromEntries(bests) };
 }
 
 export async function loadAppTrainingRecordNote(date: unknown) {

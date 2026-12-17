@@ -189,12 +189,13 @@ function OverviewCard({ overview: o, speed, onOpenWorkout, exerciseSlot, active,
         </Text>
       ) : null}
       {exerciseSlot ?? (!comparing && latest && latestText && onOpenWorkout ? (
-        <GlassPress c={c} accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
-          onPress={() => onOpenWorkout(latest)} radius={14} style={styles.latest}>
+        /* 카드 안의 한 줄(선으로만 나뉨) — 밝은 유리 상자는 카드색과 어긋났다(2026-12-17 김민) */
+        <Press accessibilityRole="button" accessibilityLabel={`최근 운동 ${korDay(latest.date)}, ${latestText}`} accessibilityHint="캘린더에서 그날 운동 열기"
+          onPress={() => onOpenWorkout(latest)} style={[styles.latest, styles.latestLine, { borderTopColor: c.line }]}>
           <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.muted }]}>최근 운동</Text>
           <Text lineBreakStrategyIOS="hangul-word" numberOfLines={2} maxFontSizeMultiplier={1.6} style={[TYPE.body, styles.latestText, { color: c.ink }]}>{latestText}</Text>
-          <Icon name="chevron-right" size={15} color={c.muted} />
-        </GlassPress>
+          <Icon name="chevron-right" size={16} color={c.muted} />
+        </Press>
       ) : null)}
     </View>
   );
@@ -762,6 +763,7 @@ const styles = StyleSheet.create({
   pairCell: { flex: 1.15, gap: 2 },
   changeCell: { flex: 0.9, alignItems: 'flex-end' },
   latest: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10 },
+  latestLine: { minHeight: 48, paddingHorizontal: 8, borderTopWidth: StyleSheet.hairlineWidth },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pickMain: { flex: 1, minWidth: 0 },
   detailOpen: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12 },
