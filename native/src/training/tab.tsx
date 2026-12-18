@@ -26,10 +26,10 @@ import { MenuButton } from '~/shell/menu-button';
 import { Icon } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
-import { PartRows, Ring, rowState } from './part-rows';
+import { PartRows, Ring, TodayRing, rowState } from './part-rows';
 import { ArmcareInline } from './armcare-today';
 import { MechanicsInline } from './mechanics-inline';
-import { detailTarget, partHeadText } from './switch-state';
+import { detailTarget, partHeadText, todayRingOf } from './switch-state';
 import { TrainingSwitch, type SwitchHead } from './training-switch';
 import { ProgramCards } from './program-cards';
 import { CARD_MOVE, KindIcon, MoreButton, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
@@ -270,17 +270,22 @@ const kindOfCard = (card: TrainingCard): KindKey => {
   const state = stateOf(card);
   return state === 'rest' || card.kind === 'recovery' ? 'r' : card.kind === 'power' ? 'p' : 'w';
 };
-/** 오늘 운동 머리 — 상태는 그날 일정의 실제 값(stateOf)만 */
+/**
+ * 오늘 운동 머리 — 상태는 그날 일정의 실제 값(stateOf)만. 링은 암케어 · 투구 레슨과 같은 그림(종목 수 — switch-state todayRingOf),
+ * 읽어 주는 글에는 실제 마친 종목 수(ringText)
+ */
 function todayHead(card: TrainingCard | null): SwitchHead {
-  const icon = <KindIcon k={card ? kindOfCard(card) : 'w'} size={34} />;
-  if (!card) return { name: '오늘 운동', status: '운동 구성', sub: '맞춤 · 웨이트 · 파워 · 회복', icon };
-  const state = stateOf(card);
+  const state = card ? stateOf(card) : null;
+  const ring = todayRingOf(state, card?.plan, card?.progress);
+  const icon = <TodayRing k={card ? kindOfCard(card) : 'w'} {...ring} />;
+  const ringText = state === 'active' && ring.total > 0 ? `${ring.total}종목 중 ${ring.done}종목 마침` : undefined;
+  if (!card || !state) return { name: '오늘 운동', status: '운동 구성', sub: '맞춤 · 웨이트 · 파워 · 회복', icon };
   const program = card.steps != null;
   const status =
     state === 'done' ? '오늘 완료' : state === 'active' ? '운동 중' : state === 'rest' ? '쉬는 날' : state === 'none' ? '운동 구성' : program ? '근력 프로그램' : '운동 예정';
   const title = state === 'rest' && !program ? '오늘은 쉬어요' : card.plan?.title ?? null;
   const sub = state === 'none' ? '맞춤 · 웨이트 · 파워 · 회복' : title ? `${status} · ${title}` : status;
-  return { name: '오늘 운동', status, sub, icon };
+  return { name: '오늘 운동', status, sub, icon, count: ringText };
 }
 /**
  * 암케어 · 투구 레슨 머리 — 링은 오늘 할 것의 칸 · 마친 수(예전 두 줄 카드와 같은 그림 · 같은 판정). 글은 펼친 칸이 읽은 실제 상태(override)가
@@ -291,7 +296,8 @@ function partHead(kind: 'armcare' | 'mechanics', card: TrainingCard | null, over
   const rs = card ? rowState(card) : null;
   const text = partHeadText(kind, rs ? { done: rs.done, note: rs.note, hasRow: rs.row != null } : null, override);
   const icon = <Ring kind={kind} total={rs?.row?.total ?? 1} done={rs?.row ? rs.row.done : rs?.done ? 1 : 0} />;
-  return { name, ...text, icon };
+  const count = rs?.row && !rs.done ? `${rs.row.total}개 중 ${rs.row.done}개 마침` : undefined;
+  return { name, ...text, icon, count };
 }
 
 /**

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma migrate deploy && next build",
+    "build": "npm run -s coach:consent-release-test && prisma generate && npm run -s coach:consent-reopen-test && prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write .",
@@ -119,6 +119,8 @@
     "shoot:outdoor": "node --env-file=.env --import ./scripts/alias-register.mjs scripts/shoot-plan-outdoor.mts",
     "library:bundle": "node --env-file=.env --import ./scripts/alias-register.mjs scripts/library-bundle.mts",
     "coach:test": "node --import ./scripts/alias-register.mjs scripts/coach-selftest.mts",
+    "coach:consent-release-test": "node --import ./scripts/alias-register.mjs scripts/coach-consent-release-selftest.mts",
+    "coach:consent-reopen-test": "node --import ./scripts/alias-register.mjs scripts/coach-consent-reopen-selftest.mts",
     "coach:ai-test": "node --import ./scripts/alias-register.mjs scripts/coach-ai-selftest.mts",
     "coach-thread:test": "node --import ./scripts/alias-register.mjs scripts/coach-thread-rules-selftest.mts",
     "coach-threads:db-test": "node --import ./scripts/alias-register.mjs scripts/coach-threads-db-selftest.mts",

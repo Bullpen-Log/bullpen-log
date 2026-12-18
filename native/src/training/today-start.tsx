@@ -36,7 +36,7 @@ const KINDS: { key: KindKey; name: string; workout: WorkoutKind | null }[] = [
 const kindOf = (k: KindKey) => KINDS.find((x) => x.key === k)!;
 
 /* 종류마다 그라데이션(밝은 색 → 진한 색) — 두 겹 그림(굵은 선 + 옅은 채움)에 같이 쓴다 */
-const GRAD: Record<KindKey, [string, string]> = {
+export const GRAD: Record<KindKey, [string, string]> = {
   s: ['#c7d2fe', '#818cf8'],
   w: ['#bae6fd', '#38bdf8'],
   p: ['#fde68a', '#f59e0b'],

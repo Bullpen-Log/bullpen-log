@@ -8,7 +8,8 @@ import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
 import { HomeCardLight } from '~/shell/home-card-light';
 import { LockCover } from '~/shell/locked';
 import { Press } from '~/shell/press';
-import { KindIcon } from './today-start';
+import { ringDraw } from './switch-state';
+import { GRAD, KindIcon, type KindKey } from './today-start';
 
 /**
  * 트레이닝 탭 암케어 · 메커니즘 두 줄 카드(2026-12-08 김민 시안) — 줄마다 링(오늘 할 것의 칸 · 마친 수) 안에 그림과 이름, 하는 중 · 마침이면
@@ -71,12 +72,59 @@ const arc = (i: number, total: number) => {
   return `M${p(a0)} A${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)}`;
 };
 
+/**
+ * 링 칸 그림(오늘 운동 · 암케어 · 투구 레슨 같이) — 빈 링 · 칸 · 아주 많으면 비율대로 이어진 호(switch-state ringDraw 가 정한다).
+ * 그림만이다(읽어 주는 글은 부르는 쪽이 실제 수로)
+ */
+function RingTrack({ total, done, complete, grad }: { total: number; done: number; complete?: boolean; grad: string }) {
+  const c = usePalette();
+  const off = withAlpha(c.ink, 0.1);
+  const d = ringDraw(total, done, complete);
+  if (d.kind === 'empty') return <Circle cx={C} cy={C} r={R} fill="none" stroke={off} strokeWidth={5} />;
+  if (d.kind === 'arc') {
+    return (
+      <>
+        <Circle cx={C} cy={C} r={R} fill="none" stroke={off} strokeWidth={5} />
+        {d.fraction > 0 ? (
+          <Circle cx={C} cy={C} r={R} fill="none" stroke={grad} strokeWidth={5} strokeLinecap={d.fraction < 1 ? 'round' : 'butt'}
+            strokeDasharray={[2 * Math.PI * R * d.fraction, 2 * Math.PI * R]} transform={`rotate(-90 ${C} ${C})`} />
+        ) : null}
+      </>
+    );
+  }
+  if (d.total === 1) return <Circle cx={C} cy={C} r={R} fill="none" stroke={d.done >= 1 ? grad : off} strokeWidth={5} />;
+  return Array.from({ length: d.total }, (_, i) => (
+    <Path key={i} d={arc(i, d.total)} fill="none" stroke={i < d.done ? grad : off} strokeWidth={5} strokeLinecap="round" />
+  ));
+}
+
+/**
+ * 오늘 운동 링(펼치기 판 머리 줄) — 암케어 · 투구 레슨과 같은 54 링 안에 오늘 종류 그림(아령 · 번개 · 잎)과 그 색.
+ * 칸 · 마친 수는 switch-state todayRingOf(종목 수 — 세트 아님)
+ */
+export function TodayRing({ k, total, done, complete }: { k: KindKey; total: number; done: number; complete: boolean }) {
+  const id = `t${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  const [a, b] = GRAD[k];
+  return (
+    <View style={st.ringBox}>
+      <Svg width={54} height={54} viewBox="0 0 54 54" accessible={false} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={a} />
+            <Stop offset="1" stopColor={b} />
+          </LinearGradient>
+        </Defs>
+        <RingTrack total={total} done={done} complete={complete} grad={`url(#${id})`} />
+      </Svg>
+      <KindIcon k={k} size={26} />
+    </View>
+  );
+}
+
 /** 암케어 · 투구 레슨 링(트레이닝 탭 펼치기 판 머리 줄도 같은 그림) */
 export function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }) {
-  const c = usePalette();
   const id = `r${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [a, b] = TONE[kind].glyph;
-  const off = withAlpha(c.ink, 0.1);
   const grad = `url(#${id})`;
   return (
     <Svg width={54} height={54} viewBox="0 0 54 54" accessible={false}>
@@ -86,13 +134,7 @@ export function Ring({ kind, total, done }: { kind: Kind; total: number; done: n
           <Stop offset="1" stopColor={b} />
         </LinearGradient>
       </Defs>
-      {total <= 1 ? (
-        <Circle cx={C} cy={C} r={R} fill="none" stroke={done >= 1 ? grad : off} strokeWidth={5} />
-      ) : (
-        Array.from({ length: total }, (_, i) => (
-          <Path key={i} d={arc(i, total)} fill="none" stroke={i < done ? grad : off} strokeWidth={5} strokeLinecap="round" />
-        ))
-      )}
+      <RingTrack total={total} done={done} grad={grad} />
       {kind === 'armcare' ? (
         <G transform="translate(16 16) scale(0.6111)">
           <G fill={grad} fillOpacity={0.28} stroke={grad} strokeWidth={2.5} strokeLinejoin="round">

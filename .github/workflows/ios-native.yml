@@ -45,6 +45,7 @@ on:
     paths:
       - 'native/**'
       - 'lib/**'
+      - 'scripts/coach-consent-release-selftest.mts'
       - '.github/workflows/ios-native.yml'
   workflow_dispatch:
     inputs:
@@ -96,6 +97,9 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: native/package-lock.json
+      - name: AI 코치 기존 동의 유지 검사
+        working-directory: ${{ github.workspace }}
+        run: npm run -s coach:consent-release-test
       - run: npm ci --no-audit --no-fund
       # ios/ 가 없는 상태(managed)로 셈해 굽기에 그대로 넘긴다(EXPO_UPDATES_FINGERPRINT_OVERRIDE) — 굽는 맥 · 리눅스가 따로 세면 어긋날 수 있다
       - id: fp

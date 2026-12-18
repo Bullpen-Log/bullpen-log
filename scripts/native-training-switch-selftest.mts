@@ -19,6 +19,9 @@ import {
   mechanicsStartHref,
   previewOf,
   pressGate,
+  RING_SEGMENT_MAX,
+  ringDraw,
+  todayRingOf,
   reconcileSwitch,
   recallOpen,
   rememberOpen,
@@ -137,4 +140,36 @@ eq(mechanicsBadge({ ...mech, savedToday: 2 }), '진행 중', '드릴 저장 중'
 eq(lessonEquipment(['맨몸', '덤벨', '밴드', '바벨', '벤치', '폼롤러', '메디신볼', '플라이오볼', '밴드']), ['맨몸', '야구공', '밴드', '메디신볼', '플라이오볼'], '일반 운동 장비는 투구 장비로 저장하지 않음');
 eq(lessonEquipment(['워터볼', '워터백', '막대', '바이퍼']), ['맨몸', '야구공', '워터볼', '워터백', '막대', '바이퍼'], '허용 장비 유지');
 eq(lessonEquipment([]), ['맨몸', '야구공'], '기본 장비');
+/* 오늘 운동 링 — 예정 · 하는 중 · 마침 · 쉬는 날, 망가진 수(그림만 정한다 — 읽어 주는 글은 실제 수) */
+eq(todayRingOf('rest', { count: 5 }, null), { total: 0, done: 0, complete: false }, '쉬는 날 — 빈 회색 링');
+eq(todayRingOf('none', null, null), { total: 0, done: 0, complete: false }, '일정 없음 — 빈 회색 링');
+eq(todayRingOf(null, null, null), { total: 0, done: 0, complete: false }, '카드 없음 — 빈 회색 링');
+eq(todayRingOf('planned', { count: 6 }, null), { total: 6, done: 0, complete: false }, '예정 — 종목 수만큼 칸');
+eq(todayRingOf('planned', { count: null }, null), { total: 1, done: 0, complete: false }, '예정 · 종목 수 모름 — 한 칸');
+eq(todayRingOf('active', { count: 6 }, { done: 2, total: 5 }), { total: 5, done: 2, complete: false }, '하는 중 — 진행의 종목 수(세트 아님)');
+eq(todayRingOf('active', { count: 6 }, null), { total: 6, done: 0, complete: false }, '하는 중 · 진행 없음 — 예정 칸');
+eq(todayRingOf('active', null, { done: 5, total: 5 }), { total: 5, done: 5, complete: false }, '하는 중 — 다 남겨도 마친 것은 아님');
+eq(todayRingOf('done', null, null), { total: 1, done: 1, complete: true }, '마침 · 수 없음 — 다 찬 링');
+eq(todayRingOf('done', { count: 6 }, { done: 4, total: 7 }), { total: 7, done: 7, complete: true }, '마침 — 실제 칸 수를 지키고 다 참');
+eq(todayRingOf('active', { count: 3 }, { done: Number.NaN, total: Infinity }), { total: 3, done: 0, complete: false }, '망가진 진행 수 — 예정 칸으로');
+eq(todayRingOf('active', { count: -2 }, { done: -1, total: 2.7 }), { total: 2, done: 0, complete: false }, '음수 · 소수 — 0 · 내림');
+eq(todayRingOf('active', null, { done: 9, total: 4 }), { total: 4, done: 4, complete: false }, '마친 수가 모두보다 크면 모두까지');
+
+/* 링 그리기 — 칸 · 이어진 호 · 빈 링 */
+eq(ringDraw(0, 0), { kind: 'empty' }, '0 — 빈 링');
+eq(ringDraw(Number.NaN, 3), { kind: 'empty' }, 'NaN — 빈 링');
+eq(ringDraw(1, 0), { kind: 'segments', total: 1, done: 0 }, '한 칸 · 안 함');
+eq(ringDraw(1, 1), { kind: 'segments', total: 1, done: 1 }, '한 칸 · 마침(암케어 · 레슨 그대로)');
+eq(ringDraw(6, 2), { kind: 'segments', total: 6, done: 2 }, '칸 여섯 중 둘');
+eq(ringDraw(5, 5, false), { kind: 'segments', total: 5, done: 4 }, '마치기 전에는 다 차지 않음');
+eq(ringDraw(1, 1, false), { kind: 'segments', total: 1, done: 0 }, '한 칸도 마치기 전에는 빔');
+eq(ringDraw(4, 0, true), { kind: 'segments', total: 4, done: 4 }, '마침이면 다 참');
+eq(ringDraw(RING_SEGMENT_MAX, 3), { kind: 'segments', total: RING_SEGMENT_MAX, done: 3 }, '촘촘한 링도 칸 그대로(암케어 세트)');
+const big = ringDraw(1000, 999, false);
+eq(big.kind, 'arc', '아주 많으면 이어진 호');
+eq(big.kind === 'arc' && big.fraction < 1, true, '아주 많아도 마치기 전에는 다 차지 않음');
+eq(ringDraw(1000, 250), { kind: 'arc', fraction: 0.25 }, '이어진 호는 비율대로');
+eq(ringDraw(1000, 0, true), { kind: 'arc', fraction: 1 }, '마침이면 다 참');
+eq(ringDraw(1000, Infinity), { kind: 'arc', fraction: 0 }, '망가진 마친 수 — 0');
+
 console.log(`트레이닝 펼치기 판 ${n}개 통과`);

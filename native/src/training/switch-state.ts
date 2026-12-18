@@ -71,6 +71,48 @@ export const mechanicsStartHref = (anyway: boolean) => (anyway ? '/mechanics?any
 
 export const previewOf = <T>(items: readonly T[], max: number) => ({ shown: items.slice(0, max), rest: Math.max(0, items.length - max) });
 
+/* ------------------------- 머리 줄 링(오늘 운동 · 암케어 · 투구 레슨 같은 그림) ------------------------- */
+
+/** 칸으로 그리는 가장 많은 수 — 넘으면 칸 틈이 사라져(54pt 링) 비율대로 이어진 호 하나로 그린다. 암케어 세트 수까지는 칸 그대로 */
+export const RING_SEGMENT_MAX = 36;
+/** 마치기 전 이어진 호의 끝 — 아주 많아도 마친 것처럼 다 차 보이지 않게 */
+const ARC_OPEN_MAX = 0.96;
+/** 0 이상 유한한 정수만(소수는 내림) — 망가진 수는 0 */
+const countOf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+export type RingCount = { total: number; done: number; complete: boolean };
+export type RingDraw = { kind: 'empty' } | { kind: 'segments'; total: number; done: number } | { kind: 'arc'; fraction: number };
+
+/**
+ * 링 그리기 — 0 이면 빈 회색 링, 칸이 많으면 비율의 이어진 호, 그 밖은 칸. complete 를 안 주면 마친 수가 모두에 닿았을 때 마침
+ * (암케어 · 투구 레슨 링은 예전 그대로). 마치기 전(complete false)에는 다 차지 않는다.
+ */
+export function ringDraw(total: unknown, done: unknown, complete?: boolean): RingDraw {
+  const t = countOf(total);
+  if (t === 0) return { kind: 'empty' };
+  const d = Math.min(countOf(done), t);
+  const full = complete ?? d >= t;
+  if (t > RING_SEGMENT_MAX) return { kind: 'arc', fraction: full ? 1 : Math.min(d / t, ARC_OPEN_MAX) };
+  return { kind: 'segments', total: t, done: full ? t : Math.min(d, t - 1) };
+}
+
+/**
+ * 오늘 운동 링 — 쉬는 날 · 일정 없음은 빈 링, 예정은 종목 수(모르면 한 칸), 하는 중은 진행의 종목 수(세트 아님 — 다 남겨도 마치기 전에는 다
+ * 차지 않음), 마침은 다 찬 링(받은 칸 수가 있으면 그 수). 수가 망가졌으면 다음 출처로.
+ */
+export function todayRingOf(
+  state: 'none' | 'planned' | 'active' | 'done' | 'rest' | null,
+  plan: { count?: number | null } | null | undefined,
+  progress: { done?: number; total?: number } | null | undefined
+): RingCount {
+  if (state !== 'planned' && state !== 'active' && state !== 'done') return { total: 0, done: 0, complete: false };
+  const planned = countOf(plan?.count);
+  if (state === 'planned') return { total: planned || 1, done: 0, complete: false };
+  const total = countOf(progress?.total) || planned || 1;
+  if (state === 'done') return { total, done: total, complete: true };
+  return { total, done: Math.min(countOf(progress?.done), total), complete: false };
+}
+
 /* ------------------------- 머리 줄 상태(R2) ------------------------- */
 
 const CHOOSE: Record<'armcare' | 'mechanics', string> = { armcare: '단계와 장비 선택', mechanics: '난이도와 장비 선택' };
