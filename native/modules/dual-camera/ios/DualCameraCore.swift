@@ -49,6 +49,8 @@ struct DualClip {
      * 시각은 녹화 PTS 그대로라 클립 시작(cut.start)을 빼면 클립 시각이 된다. 모델이 없는 폰(BallNet 못 읽음)은 빈 배열.
      */
     let hits: [[Double]]
+    var diameterPx51: [Double] = []
+    var luma30: [[Any]] = []
 
     var json: [String: Any] {
         [
@@ -56,7 +58,8 @@ struct DualClip {
             "fps": Int(fps), "width": width, "height": height, "fovDeg": fovDeg,
             "fovSource": fovSource, "stabilized": stabilized,
             "frames": frames, "fpsActual": durationSec > 0 ? Double(frames) / durationSec : 0,
-            "hits": hits, "hitsSchema": BallNetTrigger.hitsSchema, "hitsFrame": ["w": BallNetTrigger.inputW, "h": BallNetTrigger.inputH],
+            "diameterPx51": diameterPx51,
+            "hasLuma30": !luma30.isEmpty, "hits": hits, "hitsSchema": BallNetTrigger.hitsSchema, "hitsFrame": ["w": BallNetTrigger.inputW, "h": BallNetTrigger.inputH],
         ]
     }
 }
@@ -68,6 +71,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
         var preferFps: Int32 = 0
         /// 일반 카메라의 짧은 변(720 · 1080 · 2160 …) — 사용자가 고른 화질. nil 이면 1080p 쪽에서 알아서
         var short: Int32?
+        var wide28 = false
         var net: Bool
         var roi: CGRect
         var armed: Bool
@@ -96,6 +100,9 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
      * 공 찾기 줄(triggerQueue)에서만 만지고, 켤 때 한 번 읽어 둔다(모델 읽기 50~100ms 가 첫 장면을 막지 않게). 못 읽으면 nil — 지금처럼만 돈다.
      */
     private var net: BallNetTrigger?
+    private var usesWide28 = false
+    private var centerInput: CenterRecorderInput?
+    private var missingCenterFrames = 0
     private var netLoaded = false
     private var netWasArmed = false
     /// 이번 1초 동안 모델 알림에 든 시간 합(ms) — statLock
@@ -269,6 +276,8 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
         attach: @escaping (DualPreviewView) -> Void,
         completion: @escaping (Result<[String: Any], DualCameraError>) -> Void
     ) {
+        usesWide28 = config.wide28
+        centerInput = config.wide28 ? CenterRecorderInput() : nil
         trigger.update(armed: config.armed, roi: config.roi)
         triggerQueue.async { [self] in
             if !netLoaded {
@@ -276,6 +285,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
                 netLoaded = true
                 if netLog { print("[net] model \(net == nil ? "못 읽음" : "읽음")") }
             }
+            net?.wideTracker = config.wide28 && !config.wide && config.short == 2160 && config.zoom == 1 && config.fps == 60 ? WideTracker() : nil
         }
         /* 광각도 같이면 두 카메라 세션 — 못 하는 아이폰은 configure 가 '안 됨'(multicam)으로 끝낸다 */
         session = config.wide && AVCaptureMultiCamSession.isMultiCamSupported
@@ -417,6 +427,10 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
          * 자동(고른 화질 없음)이면 60fps 를 못 낼 때 '안 됨' — 사이트가 웹 카메라로 잰다. 화질을 정해 청했으면 60fps 아래도
          * 켠다 — 화면이 주황으로 경고한다(사용자 2026-10-04: "경고는 띄우되 막지는 않게").
          */
+        if config.wide28 {
+            guard !isMulti, config.zoom == 1, mainPick.width == 3840, mainPick.height == 2160,
+                  mainPick.fps == 60 else { throw DualCameraError.unsupported("fps") }
+        }
         if config.short == nil {
             guard mainPick.fps >= DualCameraController.MIN_MEASURE_FPS else { throw DualCameraError.unsupported("fps") }
         }
@@ -454,7 +468,12 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
          * 건다(되는지는 형식에 달렸다). 미리보기도 같게 걸어 뷰파인더 · 존이 녹화되는 장면과 같은 자리를 보이게 한다.
          * 보정은 가장자리를 잘라 화각이 좁아진다 — 렌즈 값(intrinsics)을 받을 수 있으면 장면마다 실려 오는 그 값으로 화각을 잰다.
          */
-        let stabilized = mainConnection.isVideoStabilizationSupported
+        // 4K tripod trial: do not reuse the stabilization crop measured at 1080p 2x.
+        let stabilized = mainConnection.isVideoStabilizationSupported && !config.wide28
+        if config.wide28 {
+            if mainConnection.isVideoStabilizationSupported { mainConnection.preferredVideoStabilizationMode = .off }
+            if hasPreview, previewConnection.isVideoStabilizationSupported { previewConnection.preferredVideoStabilizationMode = .off }
+        }
         if stabilized {
             mainConnection.preferredVideoStabilizationMode = .standard
             if hasPreview, previewConnection.isVideoStabilizationSupported {
@@ -485,7 +504,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
         wideFov = widePick.map { Double($0.format.videoFieldOfView) } ?? 0
         /* 센서는 가로로 찍는다 — 영상 파일에 '세로로 돌려 보기' 표시만 달아 세로 영상이 되게(픽셀은 안 돌린다) */
         let rotate = CGAffineTransform(rotationAngle: .pi / 2)
-        mainRecorder.configure(width: mainPick.width, height: mainPick.height, fps: mainPick.fps, transform: rotate)
+        mainRecorder.configure(width: usesWide28 ? 1920 : mainPick.width, height: usesWide28 ? 1080 : mainPick.height, fps: mainPick.fps, transform: rotate)
         #if DEBUG
         lab.configure(
             width: mainPick.width, height: mainPick.height, fps: mainPick.fps, transform: rotate,
@@ -833,7 +852,12 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
             #if DEBUG
             logState()
             #endif
-            mainRecorder.append(sampleBuffer)
+            if let centerInput {
+                if let crop = centerInput.copy(sampleBuffer) { mainRecorder.append(crop) }
+                else { missingCenterFrames += 1 }
+            } else {
+                mainRecorder.append(sampleBuffer)
+            }
             #if DEBUG
             if labOn { lab.append(sampleBuffer, armed: trigger.isArmed) }
             #endif
@@ -1127,7 +1151,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
             "shutter": mainDevice?.exposureDuration.seconds ?? 0, "iso": Double(mainDevice?.iso ?? 0),
             "shutterCap": Double(Self.SHUTTER_CAPS[shutterStep]),
             "thermal": ProcessInfo.processInfo.thermalState.rawValue, "feedMs": feed / Double(max(1, fpsCount - 1 - skipped)),
-            "feedSkipped": skipped, "writerSkipped": writer.skipped, "writerResets": writer.resets,
+            "feedSkipped": skipped, "writerSkipped": writer.skipped + missingCenterFrames, "cropSkipped": missingCenterFrames, "writerResets": writer.resets,
             "screenCaptured": captured, "netMs": netMs / Double(max(1, fpsCount - 1 - skipped)),
         ])
         if netLog {
@@ -1135,6 +1159,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
                          Double(fpsCount - 1) / (t - fpsSince), fpsDropped, ProcessInfo.processInfo.thermalState.rawValue,
                          feed / Double(max(1, fpsCount - 1 - skipped)), skipped, netMs / Double(max(1, fpsCount - 1 - skipped))))
         }
+        missingCenterFrames = 0
         fpsSince = t
         fpsCount = 1
         fpsDropped = 0
@@ -1302,7 +1327,12 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
         guard let cut = recorder.clip(from: from, to: to) else { return nil }
         /* 실제로 잘린 구간 안의 후보만, 클립 시각으로 — 모델 입력 px → 세운 화면 비율(0~1) */
         let w = Double(BallNetTrigger.inputW), h = Double(BallNetTrigger.inputH)
-        let rows: [[Double]] = hits.filter { $0.t >= cut.start && $0.t <= cut.end }.map {
+        let center = usesWide28 && label == "main"
+        let clipHits = center ? hits.map {
+            BallNetTrigger.Hit(t:$0.t, x:($0.x-104)*2, y:($0.y-184)*2, d:$0.d*2, score:$0.score)
+        } : hits
+        let clipped = clipHits.filter { $0.t >= cut.start && $0.t <= cut.end }
+        let rows: [[Double]] = clipped.map {
             [(($0.t - cut.start) * 1e4).rounded() / 1e4, (Double($0.x) / w * 1e4).rounded() / 1e4, (Double($0.y) / h * 1e4).rounded() / 1e4,
              (Double($0.d) / w * 1e4).rounded() / 1e4, (Double($0.score) * 1e3).rounded() / 1e3]
         }
@@ -1320,18 +1350,74 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
             durationSec: cut.end - cut.start,
             bytes: cut.data.count,
             fps: picked.fps,
-            width: picked.height,
-            height: picked.width,
-            fovDeg: fov,
+            width: center ? 1080 : picked.height,
+            height: center ? 1920 : picked.width,
+            fovDeg: center ? Self.narrow(fov, by: 2) : fov,
             fovSource: fovSource,
             stabilized: stabilized,
             frames: cut.frames,
-            hits: rows
+            hits: rows,
+            diameterPx51: clipped.map { Double($0.d) },
+            luma30: center && (to-from <= 2.1) ? (net?.patches.packet(start:cut.start,end:cut.end,event:event) ?? []) : []
         )
     }
 }
 
 // MARK: - 이어 녹화(fMP4 조각) — 최근 몇 초를 쥐고 있다가 청하면 잘라 준다
+
+// Native 1:1 crop for the recorder only. The preview and detector still receive the full 4K frame.
+// Use a bounded pool so the encoder cannot retain full-size capture buffers.
+final class CenterRecorderInput {
+    private var pool: CVPixelBufferPool?
+    private let limit = [kCVPixelBufferPoolAllocationThresholdKey: 12] as CFDictionary
+    init() {
+        let options: [CFString: Any] = [
+            kCVPixelBufferWidthKey: 1920, kCVPixelBufferHeightKey: 1080,
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferIOSurfacePropertiesKey: [:] as [String:Any]
+        ]
+        CVPixelBufferPoolCreate(nil,nil,options as CFDictionary,&pool)
+    }
+    func copy(_ sample: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let pool, let source = CMSampleBufferGetImageBuffer(sample),
+              CVPixelBufferGetWidth(source)==3840, CVPixelBufferGetHeight(source)==2160,
+              CVPixelBufferGetPixelFormatType(source)==kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else {return nil}
+        var image: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil,pool,limit,&image)==kCVReturnSuccess,
+              let target=image, transfer(source,target) else {return nil}
+        for key in [kCVImageBufferColorPrimariesKey,kCVImageBufferYCbCrMatrixKey,kCVImageBufferTransferFunctionKey] {
+            if let v=CVBufferCopyAttachment(source,key,nil) { CVBufferSetAttachment(target,key,v,.shouldPropagate) }
+        }
+        var desc: CMVideoFormatDescription?
+        guard CMVideoFormatDescriptionCreateForImageBuffer(allocator:nil,imageBuffer:target,formatDescriptionOut:&desc)==noErr,
+              let format=desc else {return nil}
+        var timing=CMSampleTimingInfo()
+        guard CMSampleBufferGetSampleTimingInfo(sample,at:0,timingInfoOut:&timing)==noErr else {return nil}
+        var result: CMSampleBuffer?
+        guard CMSampleBufferCreateReadyWithImageBuffer(allocator:nil,imageBuffer:target,formatDescription:format,sampleTiming:&timing,sampleBufferOut:&result)==noErr else {return nil}
+        return result
+    }
+    private func transfer(_ source: CVPixelBuffer,_ target: CVPixelBuffer) -> Bool {
+        guard CVPixelBufferLockBaseAddress(source,.readOnly)==kCVReturnSuccess else {return false}
+        defer { CVPixelBufferUnlockBaseAddress(source,.readOnly) }
+        guard CVPixelBufferLockBaseAddress(target,[])==kCVReturnSuccess else {return false}
+        defer { CVPixelBufferUnlockBaseAddress(target,[]) }
+        for plane in 0...1 {
+            let srcStep=CVPixelBufferGetBytesPerRowOfPlane(source,plane)
+            let dstStep=CVPixelBufferGetBytesPerRowOfPlane(target,plane)
+            let top=540 >> plane, rows=1080 >> plane
+            guard srcStep>=3840, dstStep>=1920,
+                  CVPixelBufferGetHeightOfPlane(source,plane)>=top+rows,
+                  CVPixelBufferGetHeightOfPlane(target,plane)>=rows,
+                  let src=CVPixelBufferGetBaseAddressOfPlane(source,plane),
+                  let dst=CVPixelBufferGetBaseAddressOfPlane(target,plane) else {return false}
+            for y in 0..<rows {
+                memcpy(dst.advanced(by:y*dstStep),src.advanced(by:(y+top)*srcStep+960),1920)
+            }
+        }
+        return true
+    }
+}
 
 final class SegmentRecorder: NSObject, AVAssetWriterDelegate {
     private struct Segment {
@@ -2462,7 +2548,342 @@ import QuartzCore
 /// 세로 416×736(netInputSize), 연속 세 장면 밝기 0~1 — 장면 둘에 하나(30Hz) 모델에 넣고, 사이트 findThrowRun(lib/velocity-engine/ball-net.ts)과
 /// 같은 묶음 규칙으로 '날아가는 공'이면 알린다. 10-23 세션 녹화(배운 적 없는 날)에서 던짐 19/19 · 헛 알림 분당 0.8 · 지연 가운데 0.08초(맥 시험대).
 /// 모델은 services/velocity-detector/train.py::export_coreml 이 만든 BallNet(mlprogram · fp16, 110KB) — 앱 안 BallNet.mlmodelc.
+import Foundation
+import Accelerate
+
+// The input is the camera's unrotated (landscape) luma plane.
+// Nothing in search or tracking uses fitted speed, recording IDs or metadata about the pitch.
+final class WideSearch {
+    struct Spot {
+        let x: Double, y: Double, d: Double, t: Double, score: Double
+    }
+    struct Chain {
+        let first: Spot
+        var last: Spot
+        var count: Int
+        var confidence: Double
+        var vx: Double = 0, vy: Double = 0
+    }
+    private let w = 960, h = 540
+    private var reduced = [UInt8](repeating: 0, count: 960*540)
+    private var history = [[UInt8]]()
+    private var mask = [UInt8](repeating: 0, count: 960*540)
+    private var queue = [Int]()
+    private var paths = [Chain]()
+    private var stamp = -Double.infinity
+
+    func reset() {
+        history.removeAll()
+        paths.removeAll()
+        stamp = -.infinity
+    }
+
+    // A full-frame temporal pass. Reject static white paint and large, bright body regions.
+    func scan(_ luma: UnsafePointer<UInt8>, stride: Int, time t: Double) -> Chain? {
+        if t <= stamp || t - stamp > 0.090 { reset() }
+        stamp = t
+        var src = vImage_Buffer(data: UnsafeMutableRawPointer(mutating: luma), height:2160,width:3840,rowBytes:stride)
+        let status = reduced.withUnsafeMutableBytes { b -> vImage_Error in
+            var dst = vImage_Buffer(data:b.baseAddress,height:540,width:960,rowBytes:960)
+            return vImageScale_Planar8(&src,&dst,nil,vImage_Flags(kvImageNoFlags))
+        }
+        guard status == kvImageNoError else { return nil }
+        defer {
+            if history.count >= 5 { history.removeFirst() }
+            history.append(reduced)
+        }
+        guard history.count >= 3 else { return nil }
+        let old = history[0], past = history[history.count-3]
+        var bright = 0
+        for i in 0..<reduced.count {
+            let v = Int(reduced[i])
+            let active = v >= 139 && v - Int(min(old[i],past[i])) >= 23
+            mask[i] = active ? 1 : 0
+            if active { bright += 1 }
+        }
+        if bright > mask.count/10 { paths.removeAll(); return nil }
+        var spots = [Spot]()
+        for i in 0..<mask.count where mask[i] != 0 {
+            var left = w, top = h, right = 0, bottom = 0
+            var sx = 0, sy = 0, peak = 0
+            queue.removeAll(keepingCapacity:true)
+            mask[i] = 0
+            queue.append(i)
+            var j = 0
+            while j < queue.count {
+                let a = queue[j], x = a%w, y = a/w
+                j += 1
+                left = min(left,x); top = min(top,y); right = max(right,x); bottom = max(bottom,y)
+                sx += x; sy += y; peak = max(peak,Int(reduced[a]))
+                if x > 0 && mask[a-1] != 0 { queue.append(a-1); mask[a-1]=0 }
+                if x+1 < w && mask[a+1] != 0 { queue.append(a+1); mask[a+1]=0 }
+                if y > 0 && mask[a-w] != 0 { queue.append(a-w); mask[a-w]=0 }
+                if y+1 < h && mask[a+w] != 0 { queue.append(a+w); mask[a+w]=0 }
+            }
+            let a = right-left+1, b = bottom-top+1
+            guard j >= 7, min(a,b)>=3, max(a,b)<=26, min(a,b)*2>=max(a,b), j*3>=a*b, peak>=160 else { continue }
+            let score = Double(j)/Double(a*b)+Double(min(a,b))/Double(max(a,b))+Double(peak)/255
+            let spot = Spot(x:4*Double(sx)/Double(j)+1.5, y:4*Double(sy)/Double(j)+1.5,
+                            d:4*sqrt(4*Double(j)/Double.pi),t:t,score:score)
+            spots.append(spot)
+        }
+        paths.removeAll { t-$0.last.t > 0.052 || t-$0.first.t > 0.32 }
+        var next = [Chain]()
+        for s in spots.sorted(by: {$0.score > $1.score}).prefix(24) {
+            var best = Chain(first:s,last:s,count:1,confidence:s.score)
+            for p in paths {
+                let dt = t-p.last.t
+                let dist = hypot(s.x-p.last.x,s.y-p.last.y)
+                guard dt > 0, dist >= 1.8, dist <= max(16,p.last.d*1.6)*dt*60,
+                      s.d > p.last.d*0.42, s.d < p.last.d*1.28 else { continue }
+                let vx = (s.x-p.last.x)/dt, vy = (s.y-p.last.y)/dt
+                let delta = hypot(vx-p.vx,vy-p.vy)*dt
+                let age = t-p.first.t
+                let rate = (1/s.d-1/p.first.d)/age
+                guard dist <= max(10,p.last.d*0.88)*dt*60, s.d < p.last.d*1.13,
+                      p.count < 2 || (delta < max(6,p.last.d*0.34) && vx*p.vx+vy*p.vy > -4000),
+                      age < 0.045 || (rate>0.039 && rate<0.365) else { continue }
+                let q = p.confidence + s.score - 1.6*abs(log(s.d/p.last.d)) - 0.3*dist/p.last.d
+                    - (p.count<2 ? 0 : delta/p.last.d) - 0.45*max(0,dt*60-1)
+                if q > best.confidence { best = Chain(first:p.first,last:s,count:p.count+1,confidence:q,vx:vx,vy:vy) }
+            }
+            if best.count>1 || s.d>=24 { next.append(best) }
+        }
+        paths.append(contentsOf:next)
+        return next.filter { p in
+            // Only lock on tracks inside the native central speed window.
+            (960..<2880).contains(p.first.x) && (540..<1620).contains(p.first.y) &&
+            p.count >= 4 && p.first.d >= 24 && p.last.d < p.first.d*0.84 &&
+                hypot(p.last.x-p.first.x,p.last.y-p.first.y) > max(12,p.first.d*0.42)
+        }.max(by: {$0.confidence < $1.confidence})
+    }
+}
+import Foundation
+
+// Track the moving patch at native resolution. Only the search pass is downsampled.
+// Camera coordinates stay fixed even when the tracking window moves.
+final class WideTracker {
+    typealias Spot = WideSearch.Spot
+    private let search = WideSearch()
+    private var points = [Spot]()
+    private var origin: Spot?
+    private var notified = false
+    private var quiet = -Double.infinity
+    private var stamp = -Double.infinity
+    private static let rays: [(Double,Double)] = (0..<32).map { i in
+        let a = Double(i)*Double.pi/16
+        return (cos(a),sin(a))
+    }
+    func reset() {
+        search.reset()
+        points.removeAll()
+        origin = nil
+        notified = false
+        quiet = -.infinity
+        stamp = -.infinity
+    }
+
+    private func refine(_ data: UnsafePointer<UInt8>, stride: Int, near s: Spot) -> Spot? {
+        var x = s.x, y = s.y, radius = s.d/2
+        var quality = 0.0
+        for _ in 0..<3 {
+            guard radius >= 4, radius <= 49, min(x,y,3839-x,2159-y)>radius*2+4 else { return nil }
+            var edges = [(Double,Double,Double)]()
+            for (u,v) in Self.rays {
+                var best = 0.0, distance = 0.0
+                for j in max(2,Int(radius*0.46))...Int(radius*1.78+1) {
+                    let r = Double(j)
+                    let a = data[Int(y+(r-2)*v+0.5)*stride+Int(x+(r-2)*u+0.5)]
+                    let b = data[Int(y+(r+2)*v+0.5)*stride+Int(x+(r+2)*u+0.5)]
+                    if a < 135 || Int(a)-Int(b)<22 { continue }
+                    let ratio = (r-radius)/radius
+                    let score = Double(Int(a)-Int(b))/(1+3*ratio*ratio)
+                    if score>best { best=score; distance=r }
+                }
+                if best>18 { edges.append((u,v,distance)) }
+            }
+            guard edges.count>=17 else { return nil }
+            let r = edges.map{$0.2}.sorted()[edges.count/2]
+            var dx=0.0,dy=0.0
+            for (u,v,d) in edges {
+                dx += (d-r)*u; dy += (d-r)*v
+            }
+            dx *= 2/Double(edges.count); dy *= 2/Double(edges.count)
+            let good = edges.filter { abs($0.2-r-dx*$0.0-dy*$0.1) <= max(1.7,r*0.16) }
+            guard good.count>=14 else { return nil }
+            quality = Double(good.count)/32
+            x += dx; y += dy; radius=r
+        }
+        guard quality>=0.59, radius>=4, radius<49, hypot(x-s.x,y-s.y)<s.d*0.68,
+              min(x,y,3839-x,2159-y) >= 0,
+              data[Int(y.rounded())*stride+Int(x.rounded())]>=138 else { return nil }
+        return Spot(x:x,y:y,d:radius*2,t:s.t,score:quality)
+    }
+
+    // Reacquire across short gaps and stop at a discontinuity or after a pitch.
+    func feed(_ data: UnsafePointer<UInt8>, stride: Int, t: Double) -> [Spot]? {
+        guard stride >= 3840, t.isFinite else { return nil }
+        if t <= stamp || t-stamp > 0.09 { reset() }
+        stamp=t
+        let candidate = search.scan(data,stride:stride,time:t)
+        if let prev = points.last, t-prev.t>0.084 || t-(origin?.t ?? t)>0.65 {
+            points.removeAll()
+            origin=nil
+            notified=false
+        }
+        if points.isEmpty && t < quiet { return nil }
+        var guess: Spot?
+        if let prev=points.last {
+            let a=points[max(0,points.count-4)]
+            let delta=t-prev.t
+            let k = a.t<prev.t ? delta/(prev.t-a.t) : 0
+            let d = max(8,prev.d/(1+0.16*delta*prev.d))
+            let x = prev.x + (prev.x-a.x)*k*d/a.d
+            let y = prev.y + (prev.y-a.y)*k*d/a.d
+            guess=Spot(x:x,y:y,d:d,t:t,score:0)
+            if let c=candidate, hypot(c.last.x-x,c.last.y-y)<max(10,prev.d*0.68) {
+                guess=c.last
+            }
+        } else if let c=candidate {
+            guess=c.last
+        }
+        guard let g=guess,let p=refine(data,stride:stride,near:g) else { return nil }
+        if let prev=points.last {
+            let delta=t-prev.t
+            guard hypot(prev.x-p.x,prev.y-p.y) < max(14,prev.d)*60*delta,
+                  p.d < 1.28*prev.d, p.d>prev.d*0.43 else { return nil }
+        } else {
+            origin=candidate?.first
+        }
+        points.append(p)
+        guard let first=origin,let start=points.first,points.count>=5,
+              p.d < first.d*0.88, hypot(p.x-start.x,p.y-start.y)>=12,
+              !notified,t>=quiet else { return nil }
+        return [first]+points
+    }
+    func confirm(_ t: Double) {
+        quiet=t+1.2
+        notified=true
+    }
+}
+
+import Foundation
+import Accelerate
+
+// Bound luma history to three frames and a short list of small, aligned 1:1 patches.
+// All input is unrotated 3840x2160 NV12. No sample buffer survives the feed call.
+final class PitchPatches {
+    private struct Sample {
+        let t:Double, x:Int, y:Int, bytes:Data, separation:Double
+    }
+    private struct Location {let t:Double, x:Int, y:Int}
+    private let lock = NSLock()
+    private var recent = [Sample]()
+    private var images = [[UInt8]](repeating:[],count:3)
+    private var times = [Double](repeating:-.infinity,count:3)
+    private var cursor=0
+    private var last:Location?
+    func reset() {
+        times = [Double](repeating:-.infinity,count:3)
+        last=nil
+        cursor=0
+        lock.lock();recent.removeAll();lock.unlock()
+    }
+    private func patch(_ ptr: UnsafePointer<UInt8>, _ stride:Int, _ t:Double, _ p:Location) -> Sample? {
+        guard abs(t-p.t)<=0.051 else {return nil}
+        let col=p.y, row=1080-p.x-192
+        var src=vImage_Buffer(data:UnsafeMutableRawPointer(mutating:ptr.advanced(by:row*stride+col)),height:192,width:192,rowBytes:stride)
+        var bytes=Data(count:192*192)
+        let status=bytes.withUnsafeMutableBytes { out -> vImage_Error in
+            var dst=vImage_Buffer(data:out.baseAddress,height:192,width:192,rowBytes:192)
+            return vImageRotate90_Planar8(&src,&dst,UInt8(kRotate90DegreesClockwise),0,0)
+        }
+        guard status==kvImageNoError else {return nil}
+        return Sample(t:t,x:p.x,y:p.y,bytes:bytes,separation:abs(t-p.t))
+    }
+    func feed(_ input:UnsafePointer<UInt8>,stride:Int,t:Double,hit:BallNetTrigger.Hit?) {
+        guard stride>=3840, t.isFinite else {return}
+        let ptr=input.advanced(by:540*stride+960)
+        var updates=[Sample]()
+        if let h=hit,h.t==t,h.score>=0.15,h.d>1.5,h.d<29,h.x.isFinite,h.y.isFinite,
+           h.x>=104,h.x<=312,h.y>=184,h.y<=552 {
+            let p=Location(t:t,x:max(0,min(888,Int(((Double(h.x)-104)*1080/208).rounded())-96)),
+                           y:max(0,min(1728,Int(((Double(h.y)-184)*1920/368).rounded())-96)))
+            last=p
+            for i in 0..<3 where t-times[i]<=0.051 {
+                let dt=times[i]
+                let item=images[i].withUnsafeBufferPointer{patch($0.baseAddress!,1920,dt,p)}
+                if let item {updates.append(item)}
+            }
+        }
+        if let p=last, let current=patch(ptr,stride,t,p) {updates.append(current)}
+        if images[cursor].isEmpty {images[cursor]=Array(repeating:0,count:1920*1080)}
+        images[cursor].withUnsafeMutableBytes { b in
+            for row in 0..<1080 {memcpy(b.baseAddress!.advanced(by:row*1920),ptr.advanced(by:row*stride),1920)}
+        }
+        times[cursor]=t;cursor=(cursor+1)%3
+        lock.lock();defer {lock.unlock()}
+        recent.removeAll { t-$0.t>4 }
+        for item in updates {
+            if let j=recent.lastIndex(where:{$0.t==item.t}) {
+                if item.separation<recent[j].separation {recent[j]=item}
+            } else {recent.append(item)}
+        }
+        if recent.count>240 {recent.removeFirst(recent.count-240)}
+    }
+    func packet(start:Double,end:Double,event:Double) -> [[Any]] {
+        lock.lock()
+        let rows=recent.filter{$0.t>=start && $0.t<end && $0.t>=event-0.16 && $0.t<=event+0.52}
+        lock.unlock()
+        guard (10...44).contains(rows.count) else {return []}
+        return rows.sorted{$0.t<$1.t}.map{[$0.t-start,$0.x,$0.y,$0.bytes.base64EncodedString()] as [Any]}
+    }
+}
+
 final class BallNetTrigger {
+    let patches = PitchPatches()
+    var wideTracker: WideTracker?
+    private var pendingTrack: Alert?
+    // A late, small-ball alert can clip the first usable frames. Only move the
+    // time of an already accepted 4K event. Do not emit alerts or change scores.
+    private func alignedStart(_ alert: Alert) -> Alert {
+        let end = alert.first
+        guard alert.n >= Self.runMinHits, end.d > 0, end.d < 5,
+              alert.last.d <= end.d * 1.25, alert.last.t - end.t <= 0.15 else { return alert }
+        let history = hits(from: max(cooldownUntil, end.t-0.50), to: end.t-0.15)
+        let early = history.filter { h in
+            h.score >= Self.threshold && h.d >= max(6, end.d * 2) && h.d < 19 &&
+            h.x > 135 && h.x < 281 && h.y > 286 && h.y < 449
+        }
+        var match: Hit?
+        for (a,b) in zip(early,early.dropFirst()) {
+            let dt = b.t - a.t
+            let dx = b.x-a.x, dy = b.y-a.y
+            let range = hypot(dx,dy)
+            let distance = hypot(end.x-a.x,end.y-a.y)
+            guard dt >= 0.015, dt <= 0.075, max(a.score,b.score) >= 0.60,
+                  b.d >= 0.45*a.d, b.d <= 1.35*a.d,
+                  range >= 2, range < a.d*2, distance >= a.d, distance <= 5*a.d,
+                  dx*(end.x-a.x) + dy*(end.y-a.y) > 0,
+                  hypot(end.x-b.x,end.y-b.y) < distance else { continue }
+            let support = history.contains { p in
+                let lead = a.t-p.t
+                return lead >= 0.015 && lead <= 0.075 && p.score >= 0.20 &&
+                    p.d >= a.d && p.d <= 2.5*a.d &&
+                    hypot(p.x-a.x,p.y-a.y) < 2.5*a.d &&
+                    (a.x-p.x)*dx + (a.y-p.y)*dy > 0
+            }
+            guard support else { continue }
+            if let previous = match, a.t-previous.t > 0.075 { return alert }
+            if match == nil { match = a }
+        }
+        guard let first = match else { return alert }
+        return Alert(atSec:first.t, n:alert.n, first:first, last:alert.last)
+    }
+
+    private func globalHit(_ p: Hit) -> Hit {
+        Hit(t:p.t, x:104+p.x/2, y:184+p.y/2, d:p.d/2, score:p.score)
+    }
     struct Hit { let t: Double; let x: Float; let y: Float; let d: Float; let score: Float }
     struct Alert { let atSec: Double; let n: Int; let first: Hit; let last: Hit }
 
@@ -2525,6 +2946,9 @@ final class BallNetTrigger {
 
     /// 새로 켤 때 — 지난 장면 · 묶음 · 후보 버퍼를 버린다
     func reset() {
+        pendingTrack = nil
+        patches.reset()
+        wideTracker?.reset()
         ringT = []
         head = 0
         run = []
@@ -2607,13 +3031,57 @@ final class BallNetTrigger {
 
     /// 장면 하나(60fps) — 둘에 하나만 모델에 넣는다. 알릴 공이면 Alert(시각 = 묶음의 첫 표본)
     func feed(luma: UnsafePointer<UInt8>, width: Int, height: Int, stride: Int, t: Double) -> Alert? {
+        if let tracker = wideTracker {
+            guard width == 3840, height == 2160, stride >= width, t.isFinite else { return nil }
+            if let last = ringT.last, t <= last || t-last > 0.09 { reset() }
+            // Keep BallNet's native-pixel center context, including frames before the wide trigger.
+            let center = feedNet(luma: luma.advanced(by: 540*stride+960), width: 1920, height: 1080, stride: stride, t: t, centered: true)
+            patches.feed(luma,stride:stride,t:t,hit:hits(from:t,to:t).last)
+            let track = tracker.feed(luma,stride:stride,t:t)
+            guard t >= cooldownUntil else { return nil }
+            // Preserve the original model's time anchor when it forms a compact flight.
+            // Otherwise allow the independent tracker to rescue a low-score pitch.
+            if let accepted = center {
+                let c = alignedStart(accepted)
+                pendingTrack = nil
+                run.removeAll()
+                cooldownUntil = t + Self.cooldownSec
+                tracker.confirm(t)
+                return c
+            }
+            if pendingTrack == nil, let track, let first = track.first {
+                let matches = hits(from: first.t-0.035, to: t).filter { h in
+                    h.score >= 0.20 && track.contains { p in
+                        abs(p.t-h.t) <= 0.035 &&
+                        hypot((2159-p.y)-Double(h.x)*2160/416, p.x-Double(h.y)*3840/736) < max(20,p.d)
+                    }
+                }
+                if matches.count >= 2, let a = matches.first, let b = matches.last {
+                    pendingTrack = Alert(atSec:first.t, n:matches.count, first:a, last:b)
+                }
+            }
+            guard let c = pendingTrack, t-c.atSec >= 0.22 else { return nil }
+            pendingTrack = nil
+            run.removeAll()
+            cooldownUntil = t + Self.cooldownSec
+            tracker.confirm(t)
+            return c
+        }
+        return feedNet(luma:luma,width:width,height:height,stride:stride,t:t,centered:false)
+    }
+
+    private func feedNet(luma: UnsafePointer<UInt8>, width: Int, height: Int, stride: Int, t: Double, centered: Bool) -> Alert? {
         if let last = ringT.last, t - last > 1.5 / 60 { ringT = []; head = 0 }
         let slot = ringT.count < 3 ? ringT.count : head
         shrink(luma, width, height, stride, into: slot)
         if ringT.count < 3 { ringT.append(t) } else { ringT.removeFirst(); ringT.append(t); head = (head + 1) % 3 }
         frames += 1
         guard ringT.count == 3, frames % 2 == 0, let h = detect(t: t) else { return nil }
-        remember(h)
+        if centered {
+            remember(globalHit(h))
+        } else {
+            remember(h)
+        }
         if let last = run.last, t - last.t > Self.runGapSec { run = [] }
         guard h.score >= Self.threshold, t >= cooldownUntil else { return nil }
         if let p = run.last {
@@ -2624,6 +3092,12 @@ final class BallNetTrigger {
             run = [h]
         }
         guard run.count >= Self.runMinHits else { return nil }
+        if centered {
+            let first = run[0]
+            run.removeFirst()
+            guard h.t-first.t <= 0.15 else { return nil }
+            return Alert(atSec:first.t,n:Self.runMinHits,first:globalHit(first),last:globalHit(h))
+        }
         let a = Alert(atSec: run[0].t, n: run.count, first: run[0], last: h)
         run = []
         cooldownUntil = t + Self.cooldownSec

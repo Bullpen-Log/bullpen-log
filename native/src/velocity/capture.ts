@@ -202,6 +202,8 @@ export type CaptureHandlers = {
     opts?: MeasureOpts;
     /** 클립에 실려 온 모델 후보 수(모듈이 준 것 — 계산기가 못 받으면 opts.netHits 는 없고 이것만 남는다, 작업 B) */
     hitsAvail?: number;
+    /** Only the admin's on-device log receives this. Keep it out of the attempt RPC. */
+    fieldSpeed?: EngineResult['fieldSpeed'];
   }): void;
 };
 
@@ -630,6 +632,7 @@ export class AppCapture {
       timing,
       opts,
       hitsAvail: hits?.length ?? 0,
+      fieldSpeed: result.fieldSpeed,
     });
     this.report(timing);
     if (!verdict.kept) drop([main.path]);

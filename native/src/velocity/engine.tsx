@@ -14,6 +14,7 @@ import { DualCamera, type Clip } from '../../modules/dual-camera';
 
 /** engine-client.tsx MeasureOpts 와 같다 */
 export type MeasureOpts = {
+  luma30?: unknown[];
   research23?: boolean;
   fieldTrial?: boolean;
   fps: number;
@@ -32,7 +33,7 @@ export type MeasureOpts = {
    * 카메라 모듈이 클립에 실은 학습 모델 후보(Clip.hits → 2026-10-25 설계안 작업 B) — 클립 시각(초) · 세운 화면 비율 x · y · d(화면 폭 비율) · 점수.
    * 엔진이 공 길 안내(analyze-distance netHits → net-flight.ts)로 쓴다. 계산기가 받을 수 있을 때만(ready caps.netHits) 보낸다
    */
-  netHits?: { t: number; x: number; y: number; d: number; score: number }[] | null;
+  netHits?: { t: number; x: number; y: number; d: number; score: number; dPx51?: number }[] | null;
 };
 
 /** engine-client.tsx LocateOpts 와 같다 — 조용할 때 훑기(2.7)가 클립에서 공 시각만 찾을 때 */
@@ -74,7 +75,12 @@ export type EngineTiming = { ms: number; readMs: number; totalMs: number };
  * 계산기가 'ready' 에 실어 보내는 제 판 · 기능(engine-client.tsx, 2026-10-25 설계안 작업 A · B) — 앱은 시도 기록의 versions 에 적고, 기능이 없으면(옛 사이트)
  * 그 길을 쓰지 않는다(조용히 옛 경로로 가지 않고 기록에 남긴다). engine 은 lib/velocity-engine/version.ts, caps.netHits 는 모델 후보(netHits)를 받나.
  */
-export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean; research23?: boolean } };
+export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean; research23?: boolean; precision51?: boolean } };
+
+function supportsFieldEngine(info: EngineInfo | null) {
+  return info?.caps.research23 === true &&
+    (typeof DualCamera.takeLuma30 !== 'function' || (info.caps.precision51 === true && info.caps.netHits === true));
+}
 
 export type EngineHandle = {
   retryResearch?: () => void;
@@ -162,7 +168,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
   const prepare = useCallback(() => {
     canResearch.current = false;
     onTrialReady?.('loading');
-    if (!info.current?.caps.research23) {
+    if (!supportsFieldEngine(info.current)) {
       if (fieldTrial && info.current) onTrialReady?.('failed');
       return;
     }
@@ -213,7 +219,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
       return;
     }
     if (msg.t === 'fieldStatus' && fieldTrial) {
-      canResearch.current = msg.ok === true;
+      canResearch.current = msg.ok === true && supportsFieldEngine(info.current);
       onTrialReady?.(canResearch.current ? 'ready' : 'failed');
       return;
     }
@@ -315,8 +321,10 @@ export const VelocityEngine = forwardRef<EngineHandle, {
 
   useImperativeHandle(ref, () => ({
     async measure(clip, opts, onBall) {
-      const trial = fieldTrial && canResearch.current && info.current?.caps.research23 === true;
-      const r = await ask({ t: 'opts', opts: trial ? { ...opts, fieldTrial: true, research23: true } : opts }, clip, onBall);
+      const trial = fieldTrial && canResearch.current && supportsFieldEngine(info.current);
+      const luma30 = trial && clip.hasLuma30 && DualCamera.takeLuma30
+        ? await DualCamera.takeLuma30(clip.path).catch(() => undefined) : undefined;
+      const r = await ask({ t: 'opts', opts: trial ? { ...opts, netHits: precisionHits51(clip, opts.netHits), fieldTrial: true, research23: true, luma30 } : opts }, clip, onBall);
       if (!r.result) throw new EngineError('ENGINE_FAIL', '영상을 읽지 못했어요');
       return { result: r.result, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
@@ -324,7 +332,11 @@ export const VelocityEngine = forwardRef<EngineHandle, {
       const r = await ask({ t: 'locate', opts: fieldTrial ? { ...opts, fieldTrial: true } : opts }, clip);
       return { found: r.found ?? null, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },
-    retryResearch: prepare,
+    retryResearch: () => {
+      if (!supportsFieldEngine(info.current) || !canResearch.current) {
+        restart('ENGINE_DOWN', '계산기를 다시 불러와요.', 0);
+      } else prepare();
+    },
     busy: () => inEngine.current.size > 0,
     info: () => info.current,
     yieldToMeasure() {
@@ -337,7 +349,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
     <RefWebView
       key={gen}
       ref={web}
-      source={{ uri: `${SITE_URL}/velocity-engine` }}
+      source={{ uri: `${SITE_URL}/velocity-engine?precision=51` }}
       applicationNameForUserAgent={APP_UA}
       onMessage={onMessage}
       /* 화면에 안 보이게 — 다만 0 크기 · 완전 투명이면 WebKit 이 일을 늦출 수 있어 1pt · 거의 투명으로 둔다 */
@@ -349,6 +361,7 @@ export const VelocityEngine = forwardRef<EngineHandle, {
        */
       allowsInlineMediaPlayback
       mediaPlaybackRequiresUserAction={false}
+      onHttpError={({ nativeEvent }) => { if (nativeEvent.statusCode >= 400 && fieldTrial) onTrialReady?.('failed'); }}
       onError={() => {
         /* 사이트에 못 닿음 — 기다리던 공은 실패로, 쉬었다가 다시 불러온다(예전엔 쉼 없이 다시 불러와 신호 없는 곳에서 끝없이 돌았다) */
         const wait = RELOAD_BACKOFF_MS[Math.min(loadFails.current, RELOAD_BACKOFF_MS.length - 1)];
@@ -363,3 +376,19 @@ export const VelocityEngine = forwardRef<EngineHandle, {
 const styles = StyleSheet.create({
   hidden: { position: 'absolute', width: 1, height: 1, opacity: 0.01, left: 0, top: 0 },
 });
+
+// Attach diameters only when the unchanged schema-1 rows align one-to-one.
+// The usual five numeric fields still drive the original calculation.
+function precisionHits51(clip: Clip, hits: MeasureOpts['netHits']): MeasureOpts['netHits'] {
+  const px = clip.diameterPx51;
+  const rows = clip.hits;
+  if (clip.hitsSchema !== 1 || !hits || !Array.isArray(px) || !Array.isArray(rows) ||
+      hits.length !== px.length || hits.length !== rows.length || hits.length > 240) return hits;
+  for (let i = 0; i < px.length; i++) {
+    const p = hits[i], row = rows[i], d = px[i];
+    if (!Array.isArray(row) || row.length !== 5 || row[0] !== p.t || row[1] !== p.x ||
+        row[2] !== p.y || row[3] !== p.d || row[4] !== p.score || !Number.isFinite(d) ||
+        d <= 0 || d > 416 || Math.round(d / 416 * 10000) / 10000 !== p.d) return hits;
+  }
+  return hits.map((p, i) => ({ ...p, dPx51: px[i] }));
+}

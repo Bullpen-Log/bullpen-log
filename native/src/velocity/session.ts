@@ -210,7 +210,13 @@ export async function saveSession(input: {
   const { ctx, pitches } = input;
   const info = ctx.info;
   const fovDeg = pitches[0]?.clip.fovDeg || info?.mainFovDeg || 38.3;
-  const longSide = info ? Math.max(info.mainWidth, info.mainHeight) : null;
+  // Keep the stored FOV and focal length on the same pixel grid as the saved clip.
+  const clip = pitches[0]?.clip;
+  const center = info?.mainWidth === 2160 && info.mainHeight === 3840 &&
+    clip?.width === 1080 && clip.height === 1920;
+  const frameW = center ? clip.width : info?.mainWidth ?? null;
+  const frameH = center ? clip.height : info?.mainHeight ?? null;
+  const longSide = frameW && frameH ? Math.max(frameW, frameH) : null;
   const ids = new Map<number, string | null>();
   for (const [job, id] of input.attemptIds) ids.set(job, await id);
   const res = await rpc<{ ok: true; sessionId?: string; pitchIds?: string[] } | { ok: false; error: string }>(
@@ -235,8 +241,8 @@ export async function saveSession(input: {
         distTape: ctx.tape,
         targetDistM: ctx.distM,
       }),
-      frameW: info?.mainWidth ?? null,
-      frameH: info?.mainHeight ?? null,
+      frameW,
+      frameH,
       pitches: pitches.map((p) => ({
         rawKmh: p.rawKmh,
         errorKmh: p.errorKmh,

@@ -8,6 +8,7 @@ export type StartOptions = {
   fps?: number;
   preferFps?: number;
   short?: number;
+  wide28?: boolean;
   net?: boolean;
   roi?: Rect01;
   armed?: boolean;
@@ -33,6 +34,7 @@ export type StartInfo = {
 };
 
 export type Clip = {
+  hasLuma30?: boolean;
   path: string;
   eventSec: number;
   durationSec: number;
@@ -51,6 +53,7 @@ export type Clip = {
    * d 는 모델 크기 머리(화면 폭 비율 — 거친 어림, 지름으로 믿지 않는다). hitsSchema 는 이 줄 모양의 판, hitsFrame 은 모델 입력 크기(416×736).
    */
   hits?: number[][];
+  diameterPx51?: number[];
   hitsSchema?: number;
   hitsFrame?: { w: number; h: number };
 };

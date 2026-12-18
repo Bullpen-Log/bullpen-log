@@ -155,9 +155,10 @@ export type AnalyzeOptions = {
    * 장면마다 공 감지 모델 봉우리(영상 시각 · 세운 화면 비율 0~1, 지름은 화면 폭 비율) — 있으면 거리 엔진이 공 길 안내로 쓴다(analyze-distance netHits).
    * 앱은 폰 안 모델(CoreML)이, 시험대는 같은 모델을 미리 돌려 넘긴다.
    */
-  netHits?: { t: number; x: number; y: number; d: number; score: number }[] | null;
+  netHits?: { t: number; x: number; y: number; d: number; score: number; dPx51?: number }[] | null;
   fieldTrial?: boolean;
   research23?: boolean;
+  luma30?: unknown[];
   /** 끝 장면 정밀 공 크기로 받는 면 깊이를 잰다(distance.limbDistM, 시험대 실험 — 1~2초 더 든다. 앱은 아직 안 켠다) */
   limbDistance?: boolean;
   /** fovDeg 가 잰 값인가(앱 동시 촬영의 videoFieldOfView) — 안 주면 파일의 렌즈 정보 · 렌즈 보정이 있을 때만 잰 값으로 본다 */
@@ -782,7 +783,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
           try {
             const { researchSpeed } = await import('./research.ts');
             const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
-            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed);
+            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed, options.luma30);
           } catch {
             // Preserve the established result when research is unavailable.
           }

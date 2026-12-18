@@ -13,6 +13,7 @@ declare class DualCameraModule extends NativeModule<DualCameraEvents> {
   /** 카메라 시계(초) — 알림 atSec 과 같은 시계. 옛 앱 판에는 없다 */
   now?(): number;
   clip(options: { atSec: number; beforeSec?: number; afterSec?: number }): Promise<{ main: Clip; wide: Clip | null }>;
+  takeLuma30?(path: string): Promise<unknown[]>;
   read(options: { path: string; offset: number; length?: number }): Promise<{ data: string; size: number; eof: boolean }>;
   discard(options: { paths: string[] }): Promise<void>;
   /** 폰 기울기 알림('level') 켜고 끄기 */

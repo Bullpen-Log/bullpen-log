@@ -18,6 +18,7 @@ public class DualCameraModule: Module {
     /// 넘겨준 클립 파일 — read · discard 는 이것만 받는다(다른 파일을 읽히지 않게)
     private var issued = Set<String>()
     private let issuedLock = NSLock()
+    private var luma30 = [(String, [[Any]])]()
     private let motion = CMMotionManager()
     /// 소리 안내(speak) — 하나를 두고 새 말이 오면 앞 말을 끊는다
     private let speech = AVSpeechSynthesizer()
@@ -114,11 +115,25 @@ public class DualCameraModule: Module {
                 switch result {
                 case .success(let clips):
                     self.remember([clips.main.path] + (clips.wide.map { [$0.path] } ?? []))
+                    if !clips.main.luma30.isEmpty {
+                        self.issuedLock.lock()
+                        self.luma30.append((clips.main.path, clips.main.luma30))
+                        if self.luma30.count > 2 { self.luma30.removeFirst() }
+                        self.issuedLock.unlock()
+                    }
                     promise.resolve(["main": clips.main.json, "wide": clips.wide.map { $0.json as Any } ?? NSNull()])
                 case .failure(let error):
                     promise.reject(error.code, error.message)
                 }
             }
+        }
+
+        AsyncFunction("takeLuma30") { (path: String, promise: Promise) in
+            self.issuedLock.lock()
+            let i=self.luma30.firstIndex { $0.0==path }
+            let rows = i.map { self.luma30.remove(at:$0).1 } ?? []
+            self.issuedLock.unlock()
+            promise.resolve(rows)
         }
 
         AsyncFunction("snapshot") { (options: [String: Any], promise: Promise) in
@@ -253,6 +268,7 @@ public class DualCameraModule: Module {
             fps: Int32(max(24, min(240, Self.int(options["fps"]) ?? 60))),
             preferFps: Int32(max(0, min(240, Self.int(options["preferFps"]) ?? 0))),
             short: Self.int(options["short"]).map { Int32($0) },
+            wide28: options["wide28"] as? Bool ?? false,
             net: (options["net"] as? Bool) ?? false,
             roi: Self.rect(options["roi"]) ?? MotionTrigger.defaultRoi,
             armed: (options["armed"] as? Bool) ?? true,
@@ -311,6 +327,7 @@ public class DualCameraModule: Module {
     private func forget(_ path: String) {
         issuedLock.lock()
         issued.remove(path)
+        luma30.removeAll { $0.0==path }
         issuedLock.unlock()
     }
 

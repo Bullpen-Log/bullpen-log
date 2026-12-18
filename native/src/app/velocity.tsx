@@ -1,7 +1,7 @@
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Share, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tiltOf } from '@/lib/device-tilt';
@@ -29,6 +29,7 @@ import { DualCamera, DualCameraPreview, type StartInfo } from '../../modules/dua
 import { BullpenNative } from '../../modules/bullpen-native';
 import { rpc, RpcError } from '~/lib/rpc';
 import { loadJson, saveJson } from '~/lib/store';
+import { wideCameraAvailable, openSpeedCamera, rememberAttempt, readAttempts } from '~/velocity/field-run';
 import { AppCapture, timingLine, type CaptureStatus, type JobTiming, type MeasureSettings } from '~/velocity/capture';
 import { attemptSettings, attemptVersions, loadUpdateId } from '~/velocity/attempt-meta';
 import { VelocityEngine, type EngineHandle } from '~/velocity/engine';
@@ -143,6 +144,9 @@ export default function VelocityScreen() {
   const [step, setStep] = useState<Step>('loading');
   const [mode, setMode] = useState<CameraMode>('speed');
   const fieldTrial = start?.isAdmin === true && mode === 'speed' && step !== 'loading' && step !== 'mode';
+  const wide28 = wideCameraAvailable(start?.isAdmin === true, mode, step, typeof DualCamera.takeLuma30 === 'function');
+  const [logWarning, setLogWarning] = useState(false);
+  const [logNote, setLogNote] = useState('');
   const [setupStage, setSetupStage] = useState<'level' | 'frame' | 'plate'>('level');
   const openCamera = !!start && step !== 'loading';
   const [behind, setBehind] = useState<number>(PHONE_BEHIND_RUBBER_M);
@@ -154,7 +158,8 @@ export default function VelocityScreen() {
   const [sessionType, setSessionType] = useState<string>(DEFAULT_SETUP.sessionType);
   const cameraPos: CameraPos = 'behind-pitcher';
   const [zone, setZone] = useState<ZoneRect>(DEFAULT_SETUP.zone);
-  const [info, setInfo] = useState<StartInfo | null>(null);
+  const [camera, setCamera] = useState<{ info: StartInfo; wide28: boolean } | null>(null);
+  const info = camera?.wide28 === wide28 ? camera.info : null;
   const [error, setError] = useState<string | null>(null);
   /** 카메라 권한을 거절했나 — 설정을 바꾸면 iOS 가 앱을 다시 켜므로 돌아와 다시 켜기는 없다 */
   const [denied, setDenied] = useState(false);
@@ -238,6 +243,7 @@ export default function VelocityScreen() {
   const fit = start?.fit ?? NO_CALIBRATION;
 
   const [trialReady, setTrialReady] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const engineReady = !wide28 || trialReady === 'ready';
   /* 공 목록을 바꾸는 곳은 모두 여기로 — ref(재기 흐름이 읽음) · 화면 · 폰에 맡긴 세션을 같이 */
   const draftReady = useRef(false);
   const setList = (next: NativePitch[]) => {
@@ -390,6 +396,7 @@ export default function VelocityScreen() {
     if (!openCamera) return;
     let shownJobs = 0;
     const myGen = ++cameraGen;
+    const run = Date.now();
     const capture = new AppCapture(
       () => engine.current,
       () => ({ ...SETTINGS, fieldTrial: fieldModeRef.current, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
@@ -448,7 +455,12 @@ export default function VelocityScreen() {
         onTiming: (t) => {
           timings.current = [...timings.current.slice(-5), t];
         },
-        onAttempt: ({ opts, hitsAvail, ...a }) => {
+        onAttempt: (attempt) => {
+          const { opts, hitsAvail, fieldSpeed: _localSpeed, ...a } = attempt;
+          if (fieldModeRef.current) {
+            void rememberAttempt(run, attempt, ctxRef.current.info, fpsNow.current, distRef.current.m)
+              .then((ok) => { if (alive && !ok) setLogWarning(true); });
+          }
           const date = sessionDateRef.current ?? todayRef.current;
           if (!date) return;
           /* 설정 · 판도 같이(설계안 작업 A) — 잰 작업은 계산기에 넘긴 옵션 그대로, 못 잰 알림은 지금 설정 */
@@ -506,10 +518,12 @@ export default function VelocityScreen() {
       }),
     ];
     // Use the native detector’s calibrated portrait crop.
-    DualCamera.start({ fps: 60, zoom: 2, armed: false, wide: false, focus: { x: 0.5, y: 0.5 }, focusFar: true })
+    openSpeedCamera((options) => DualCamera.start(options), wide28, () => alive)
       .then((i) => {
         if (!alive) return;
-        setInfo(i);
+        setError(null);
+        setFps((fpsNow.current = null));
+        setCamera({ info: i, wide28 });
       })
       .catch((e: unknown) => {
         if (!alive) return;
@@ -519,6 +533,7 @@ export default function VelocityScreen() {
     void DualCamera.level({ on: true });
     return () => {
       alive = false;
+      setCamera(null);
       capture.stop();
       subs.forEach((s) => s.remove());
       void DualCamera.level({ on: false });
@@ -532,7 +547,7 @@ export default function VelocityScreen() {
     };
     // Wait for the role before requesting a format. Mode changes can restart the camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openCamera]);
+  }, [openCamera, wide28]);
 
   /*
    * 카메라 화면에서는 폰이 잠기지 않게 — 삼각대에 두고 안 만지면 30초 뒤 자동 잠금이 카메라를 멈췄다(10-21 밖: 녹화가 26초에서 끊기고
@@ -552,10 +567,10 @@ export default function VelocityScreen() {
   useEffect(() => {
     const capture = captureRef.current;
     if (!capture || !info) return;
-    const armed = step === 'measure' && live && !ended;
+    const armed = step === 'measure' && live && !ended && engineReady;
     capture.armed = armed;
     void DualCamera.setTrigger({ armed });
-  }, [step, live, ended, info]);
+  }, [step, live, ended, info, engineReady]);
 
   /*
    * 세션 통째 녹화(관리자) — 측정 시작 전(촬영 준비) 카메라 위 왼쪽 칩으로 켠다(웹과 같다, 1분 100MB 남짓이라 기억하지 않고 열 때마다 꺼짐).
@@ -742,7 +757,7 @@ export default function VelocityScreen() {
 
   /* 소리 안내 — 측정을 시작하면 한 번, 공이 하나 더해지면 그 값(보이는 단위 · 정수, 웹과 같다). 이어 하기로 여러 개가 한꺼번에 오면 안 읽는다 */
   useEffect(() => {
-    if (step === 'measure' && live && !ended) say('측정을 시작해요. 던져요');
+    if (step === 'measure' && live && !ended && engineReady) say('측정을 시작해요. 던져요');
     // 측정을 켤 때만 — 요약에서 이어 갈 때(ended)는 다시 안 읽는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, live]);
@@ -840,7 +855,7 @@ export default function VelocityScreen() {
   const tips = tipsFor(mode).map(tip => {
     if (!fieldTrial) return tip;
     if (tip.key === 'howto-speed') return { ...tip, short: '투수판 뒤 약 2m, 높이 1.52m 이상에 폰을 세워요. 홈을 가운데 두고 릴리스를 흰 네모에 맞춰요.', long: '투수판에서 공을 받는 곳까지 거리를 입력해요. 폰과 투수판 사이 간격을 확인하고 수평, 릴리스, 홈 순서로 맞춰요.' };
-    if (tip.key === 'fps') return { ...tip, title: '1080p · 60fps · 2배', short: '촬영 화면의 해상도와 프레임 수를 확인해요.', long: '삼각대를 고정하고 화면 기록은 꺼 주세요.' };
+    if (tip.key === 'fps') return { ...tip, title: (info ? info.mainWidth === 2160 : wide28) ? '4K · 60fps · 1배' : '1080p · 60fps · 2배', short: '촬영 화면의 해상도와 프레임 수를 확인해요.', long: '삼각대를 고정하고 화면 기록은 꺼 주세요.' };
     return tip;
   });
   const verb = mode === 'abs' ? '판정' : '측정';
@@ -979,12 +994,12 @@ export default function VelocityScreen() {
         </View>
       </FlowPanel>;
       note = !canStart ? '수평을 다시 맞춰 주세요.'
-        : trialReady === 'loading' ? '연구 엔진을 준비하고 있어요. 연구 23 표시를 기다려 주세요.'
-        : trialReady === 'failed' ? '기존 엔진만 사용해요. 인터넷 연결 후 위의 연구 재시도를 눌러 주세요.'
+        : trialReady === 'loading' ? '계산기를 준비하고 있어요. 준비가 끝나면 시작할 수 있어요.'
+        : trialReady === 'failed' ? '계산기를 불러오지 못했어요. 인터넷 연결을 확인하고 위의 연구 재시도를 눌러 주세요.'
         : '확대는 미리보기에만 적용돼요.';
       actions = <>
         <FlowButton kind="secondary" label="뒤로" onPress={back} />
-        <FlowButton label="확인 후 시작" disabled={!info || !canStart || focusBusy} onPress={() => { refocus(); startMeasure(); }} />
+        <FlowButton label="확인 후 시작" disabled={!info || !canStart || focusBusy || !engineReady} onPress={() => { refocus(); startMeasure(); }} />
       </>;
     } else if (prepView === 'first') {
       panel = (
@@ -1094,7 +1109,7 @@ export default function VelocityScreen() {
       <View style={{ gap: 5, marginVertical: 10 }}>
         <Text style={[styles.sumLabel, { color: p.link }]}>연구 구속 · 미기록 ({ul})</Text>
         <Text style={[styles.sumBody, { color: p.ink }]}>{unrecordedResearch.map(sp).join('  ·  ')}</Text>
-        <Text style={[styles.sumSmall, { color: p.muted }]}>측정 순서대로 표시해요. 이 값은 세션을 닫으면 사라져요.</Text>
+        <Text style={[styles.sumSmall, { color: p.muted }]}>공식 기록에는 포함되지 않아요. 최근 측정 시도는 카메라 진단에서 확인할 수 있어요.</Text>
       </View>
     ) : null;
     const unrecRow = (
@@ -1216,7 +1231,10 @@ export default function VelocityScreen() {
     const busyLabel = { detected: '영상 확인 중', tracking: '경로 확인 중', calculating: '계산 중' } as const;
     panelKey = phase === 'result' ? `result-${last?.id}` : phase === 'missed' || phase === 'failed' || phase === 'backlog' ? `${phase}-${unrecorded}` : phase;
     const endBtn = <FlowButton kind="secondary" label="세션 마치기" onPress={() => setEnded(true)} />;
-    if (phase === 'waiting') {
+    if (!engineReady && phase === 'waiting') {
+      panel = <FlowPanel tone="warn" title={trialReady === 'failed' ? '계산기를 다시 연결해 주세요' : '계산기를 준비하고 있어요'} body="투구 대기 화면이 나오면 던져 주세요." />;
+      actions = <>{endBtn}<FlowButton label="다시 연결" onPress={() => engine.current?.retryResearch?.()} /></>;
+    } else if (phase === 'waiting') {
       panel = (
         <FlowPanel eyebrow={STATUS.waiting[0]} title={`던지면 자동으로 ${verb}해요`}>
           <InlineLink label="던졌는데 반응이 없어요" onPress={() => setHelp('silent')} />
@@ -1420,7 +1438,7 @@ export default function VelocityScreen() {
                 <CamChip tone={camWarn || (fieldTrial && trialReady === 'failed') ? 'warn' : undefined}
                   label={fieldTrial && trialReady === 'failed' ? '연구 엔진 다시 받기' : '카메라 진단'}
                   onPress={fieldTrial && trialReady === 'failed' ? () => engine.current?.retryResearch?.() : start?.isAdmin ? () => setDiag(timings.current) : undefined}>
-                  {error ? '카메라 오류' : info ? `${fieldTrial ? (trialReady === 'ready' ? '연구 23 · ' : trialReady === 'loading' ? '연구 준비 중 · ' : '연구 재시도 · ') : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
+                  {error ? '카메라 오류' : info ? `${fieldTrial ? (trialReady === 'ready' ? '연구 준비 완료 · ' : trialReady === 'loading' ? '연구 준비 중 · ' : '연구 재시도 · ') : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
                 </CamChip>
               </View>
             ) : null}
@@ -1529,7 +1547,18 @@ export default function VelocityScreen() {
                 {l}
               </Text>
             ))}
-            <Text style={styles.diagHint}>쉬는 중에도 버림이 초당 5를 넘으면 빌드 탓이에요(Debug). Release 로 다시 구워 보세요.</Text>
+            {fieldTrial ? <>
+              <Text style={styles.diagHint}>{logWarning ? '일부 시도를 이 폰에 저장하지 못했어요.' : '최근 감지 내역 200건까지 이 폰에 남겨요. 한 투구에 여러 번 감지될 수 있어요.'}</Text>
+              <InlineLink label="감지 내역 공유" onPress={async () => {
+                const rows = await readAttempts();
+                if (!rows.length) return setLogNote('공유할 내역이 없어요.');
+                setLogNote('');
+                try { await Share.share({ message: JSON.stringify(rows) }); }
+                catch { setLogNote('공유 창을 열지 못했어요.'); }
+              }} />
+              {logNote ? <Text style={styles.diagHint}>{logNote}</Text> : null}
+            </> : null}
+            <Text style={styles.diagHint}>쉬는 중에도 초당 5장 넘게 빠지면 화면 기록과 발열 상태를 확인해 주세요.</Text>
           </View>
         </Pressable>
       </Modal>
