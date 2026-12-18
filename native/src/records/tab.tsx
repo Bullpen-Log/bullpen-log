@@ -13,10 +13,10 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
-import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
+import { useRecordsIntent } from '~/shell/tab-intent';
 import { PitchSeg } from '~/pitch/seg';
 import { calendarLoading, recordsItemsOf, searchRecords, shiftMonth, workoutDetailOpen } from './model';
-import { dateOfRecord, pitchLogIdOf, recordsIntent, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
+import { dateOfRecord, pitchLogIdOf, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
 import { applySavedWorkoutChecks, loadOlderMonth, reloadRecords, resetRecordsStore, useRecords } from './store';
 import { loadMe } from '~/pitch/api';
 import { sessionEpoch } from '~/lib/rpc';
@@ -492,7 +492,6 @@ export function RecordsTab({
                 today={today}
                 units={{ speed: speed, weight: weight }}
                 trainingOpen={detailOpen}
-                onOpenDay={(date, category, recordId) => openRecordsAt(recordsIntent({ date, category, recordId }))}
                 onAdd={(seg) => seg === 'pitch'
                   ? (!pitchSetup && canOpen('/pitch/edit', release) ? pushOpen(pitchEntryHref(today, undefined, 'pitch') as Href) : onTab('/pitch'))
                   : pushOpen({ pathname: '/training-today' as Href as never, params: { today } })}

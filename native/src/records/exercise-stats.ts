@@ -30,6 +30,8 @@ function merge(r: RecordsRange, parts: readonly ExerciseRange[]): ExerciseRange 
     sets: parts.flatMap((p) => p.sets),
     checks: parts.flatMap((p) => p.checks),
     truncated: parts.some((p) => p.truncated),
+    /* 조각마다 같은 프로그램이 올 수 있다 — 줄 번호(rowId)로 하나만 */
+    programs: [...new Map(parts.flatMap((p) => p.programs ?? []).map((p) => [p.rowId, p])).values()],
   };
 }
 

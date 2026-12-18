@@ -1,9 +1,9 @@
 /**
- * 기록 › 통계(시안 18, 2026-12-17 김민 확정) — 숫자 계산만(그리기 없음). 화면 · 읽어 주는 글 · 시험이 같은 값을 쓴다.
+ * 기록 › 통계(시안 22, 2026-12-19 김민 확정) — 숫자 계산만(그리기 없음). 화면 · 읽어 주는 글 · 시험이 같은 값을 쓴다.
  *
- * 규칙(docs/designs/records-stats-v18-plan.md):
- * - 주인공 카드는 고른 주(1년이면 고른 달) 하나의 숫자만 — 큰 숫자 · 세 칸 · 비교가 같은 칸을 본다.
- * - 비교는 바로 앞 4주(달이면 3달) 평균. 고른 칸이 채우는 중이거나, 앞 칸이 첫 기록보다 앞이면 하지 않는다.
+ * 규칙:
+ * - 묶음마다 답하는 물음이 다르다 — 투구: 공이 좋아지나 · 무리하나, 운동: 더 강해지나, 암케어: 던진 날 챙겼나 · 빠진 부위는.
+ * - 비교는 같은 길이의 바로 앞 기간. 받는 창(400일)을 넘으면(1년) 하지 않는다.
  * - 주는 달력과 같은 일~토. 날짜는 'YYYY-MM-DD' 글자 그대로 센다(기기 시간대에 안 흔들리게).
  * - 기록이 모자란 칸은 통째로 숨긴다(빈 그래프 · 0 을 지어내지 않는다).
  */
@@ -27,7 +27,6 @@ export const PRESETS: { value: DashPreset; label: string; title: string }[] = [
   { value: '6m', label: '6개월', title: '최근 6개월' },
   { value: '1y', label: '1년', title: '최근 1년' },
 ];
-export const UNIT: Record<Segment, string> = { pitch: '구', workout: '세트', armcare: '일' };
 
 /* ---------- 날짜 ---------- */
 const ms = (k: string) => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
@@ -45,11 +44,10 @@ const addMonths = (k: string, n: number) => {
 };
 const monthEnd = (k: string) => addDays(addMonths(k, 1), -1);
 export const md = (k: string) => `${+k.slice(5, 7)}.${+k.slice(8, 10)}`;
-export const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 
 /* ---------- 칸(주 · 달) ---------- */
 export type Bucket = { from: string; to: string; partial: boolean };
-export type Grid = { unit: 'week' | 'month'; buckets: Bucket[]; /** 비교에 쓰는 앞 칸 수 */ compareN: number; title: string; label: string };
+export type Grid = { unit: 'week' | 'month'; buckets: Bucket[]; title: string; label: string };
 
 export function gridOf(period: DashPeriod, today: string): Grid {
   if (typeof period !== 'string') return customGrid(period, today);
@@ -61,7 +59,7 @@ export function gridOf(period: DashPeriod, today: string): Grid {
       const end = monthEnd(from);
       buckets.push({ from, to: end > today ? today : end, partial: end >= today });
     }
-    return { unit: 'month', buckets, compareN: 3, title: preset.title, label: preset.label };
+    return { unit: 'month', buckets, title: preset.title, label: preset.label };
   }
   const weeks = period === '4w' ? 4 : period === '6m' ? 26 : 12;
   const current = sundayOf(today);
@@ -71,7 +69,7 @@ export function gridOf(period: DashPeriod, today: string): Grid {
     const end = addDays(from, 6);
     buckets.push({ from, to: end > today ? today : end, partial: end >= today });
   }
-  return { unit: 'week', buckets, compareN: 4, title: preset.title, label: preset.label };
+  return { unit: 'week', buckets, title: preset.title, label: preset.label };
 }
 
 function customGrid(span: Span, today: string): Grid {
@@ -84,195 +82,41 @@ function customGrid(span: Span, today: string): Grid {
       const end = addDays(s, 6);
       buckets.push({ from: s < from ? from : s, to: end > to ? to : end, partial: s < from || end > to || end >= today });
     }
-    return { unit: 'week', buckets, compareN: 4, title: label, label: '직접' };
+    return { unit: 'week', buckets, title: label, label: '직접' };
   }
   for (let s = monthStart(from); s <= to; s = addMonths(s, 1)) {
     const end = monthEnd(s);
     buckets.push({ from: s < from ? from : s, to: end > to ? to : end, partial: s < from || end > to || end >= today });
   }
-  return { unit: 'month', buckets, compareN: 3, title: label, label: '직접' };
+  return { unit: 'month', buckets, title: label, label: '직접' };
 }
 
-/** 받을 기간 — 첫 칸의 비교에 쓸 앞 칸까지 */
-export function loadSpan(grid: Grid): Span {
-  const first = grid.buckets[0].from;
-  const from = grid.unit === 'week' ? addDays(sundayOf(first), -7 * grid.compareN) : addMonths(first, -grid.compareN);
-  return { from, to: grid.buckets[grid.buckets.length - 1].to };
-}
 export const analysisSpan = (grid: Grid): Span => ({ from: grid.buckets[0].from, to: grid.buckets[grid.buckets.length - 1].to });
 const inSpan = (date: string, s: Span) => date >= s.from && date <= s.to;
-/** 비교 칸 — 고른 칸 앞의 n 칸(그리드 밖이면 같은 길이로 앞으로 이어 붙인다) */
-function priorBuckets(grid: Grid, index: number): Bucket[] {
-  const out: Bucket[] = [];
-  for (let k = 1; k <= grid.compareN; k++) {
-    const i = index - k;
-    if (i >= 0) out.unshift(grid.buckets[i]);
-    else if (grid.unit === 'week') {
-      const from = addDays(sundayOf(grid.buckets[0].from), 7 * i);
-      out.unshift({ from, to: addDays(from, 6), partial: false });
-    } else {
-      const from = addMonths(grid.buckets[0].from, i);
-      out.unshift({ from, to: monthEnd(from), partial: false });
-    }
-  }
-  return out;
+/** lib/records/day-records.ts RECORDS_MAX_DAYS 와 같다(그 파일은 서버 전용이라 값만 옮겼다) */
+const PRIOR_MAX_DAYS = 400;
+/** 같은 길이의 바로 앞 기간 — 받는 창 안일 때만(1년은 견주지 않는다) */
+export function priorSpan(span: Span, today: string): Span | null {
+  const from = addDays(span.from, -(dayDiff(span.from, span.to) + 1));
+  return dayDiff(from, today) <= PRIOR_MAX_DAYS ? { from, to: addDays(span.from, -1) } : null;
 }
-
+/** 받을 기간 — 견줄 앞 기간까지 */
+export function loadSpan(grid: Grid, today: string): Span {
+  const span = analysisSpan(grid);
+  return { from: priorSpan(span, today)?.from ?? span.from, to: span.to };
+}
 /* ---------- 기록 고르기 ---------- */
 type Pitch = Extract<RecordItem, { kind: 'pitch' }>;
 type Training = Extract<RecordItem, { kind: 'training' }>;
 type Armcare = Extract<RecordItem, { kind: 'armcare' }>;
-type Drill = Extract<RecordItem, { kind: 'drill' }>;
 /** 던진 기록 — 쉰 날 · 측정만 한 공(던진 수가 아님)은 뺀다 */
 export const thrown = (items: readonly RecordItem[]) => items.filter((r): r is Pitch => r.kind === 'pitch' && !r.rested && !r.measurement && r.pitches > 0);
 /** 운동한 기록 — 메모만 · 하는 중은 빼고, 세트 · 체크가 있는 날만 */
 export const workouts = (items: readonly RecordItem[]) =>
   items.filter((r): r is Training => r.kind === 'training' && !r.active && r.status !== 'note' && ((r.setCount ?? 0) > 0 || r.count > 0));
 export const armcares = (items: readonly RecordItem[]) => items.filter((r): r is Armcare => r.kind === 'armcare' && r.count > 0);
-export const drills = (items: readonly RecordItem[]) => items.filter((r): r is Drill => r.kind === 'drill' && r.count > 0);
 const uniqDays = (rows: readonly { date: string }[]) => new Set(rows.map((r) => r.date));
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-
-/* ---------- 주인공 카드 ---------- */
-export type Cell = { value: string; unit: string; label: string; /** 값 뒤 회색 '/ 3' */ of?: string };
-export type BucketValue = { v: number; any: boolean };
-export type Hero = {
-  bucket: Bucket;
-  index: number;
-  value: number;
-  values: BucketValue[];
-  average: number | null;
-  delta: number | null;
-  cells: [Cell, Cell, Cell];
-};
-
-export function bucketValue(segment: Segment, items: readonly RecordItem[], b: Bucket): BucketValue {
-  const span = { from: b.from, to: b.to };
-  if (segment === 'pitch') {
-    const rows = thrown(items).filter((r) => inSpan(r.date, span));
-    return { v: rows.reduce((a, r) => a + r.pitches, 0), any: rows.length > 0 };
-  }
-  if (segment === 'workout') {
-    const rows = workouts(items).filter((r) => inSpan(r.date, span));
-    return { v: rows.reduce((a, r) => a + (r.setCount ?? 0), 0), any: rows.length > 0 };
-  }
-  const days = uniqDays(armcares(items).filter((r) => inSpan(r.date, span)));
-  return { v: days.size, any: days.size > 0 };
-}
-
-/** 그 묶음의 첫 기록 날 — 비교할 앞 칸이 이보다 앞이면 비교하지 않는다 */
-function firstDate(segment: Segment, items: readonly RecordItem[]): string | null {
-  const rows = segment === 'pitch' ? thrown(items) : segment === 'workout' ? workouts(items) : armcares(items);
-  return rows.reduce<string | null>((a, r) => (a == null || r.date < a ? r.date : a), null);
-}
-
-export function heroOf(segment: Segment, items: readonly RecordItem[], grid: Grid, selected: number | null): Hero {
-  const values = grid.buckets.map((b) => bucketValue(segment, items, b));
-  const last = grid.buckets.length - 1;
-  /* 처음엔 다 채운 마지막 칸(지난주 · 지난달) — 이번 칸은 채우는 중이라 */
-  const index = selected ?? (grid.buckets[last].partial && last > 0 ? last - 1 : last);
-  const bucket = grid.buckets[index];
-  const first = firstDate(segment, items);
-  const prior = priorBuckets(grid, index);
-  const comparable = !bucket.partial && first != null && first <= prior[0].to;
-  const average = comparable ? Math.round(prior.reduce((a, b) => a + bucketValue(segment, items, b).v, 0) / prior.length) : null;
-  const value = values[index].v;
-  const delta = average == null ? null : value - average;
-  const unit = UNIT[segment];
-  const cmpCell = (): Cell | null => delta == null ? null : {
-    value: `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${Math.abs(delta).toLocaleString('ko-KR')}`,
-    unit, label: grid.unit === 'week' ? '4주 평균보다' : '3달 평균보다',
-  };
-  const span = { from: bucket.from, to: bucket.to };
-  if (segment === 'pitch') {
-    const rows = thrown(items).filter((r) => inSpan(r.date, span));
-    const perDay = new Map<string, number>();
-    for (const r of rows) perDay.set(r.date, (perDay.get(r.date) ?? 0) + r.pitches);
-    const avg = rows.length ? Math.round(value / rows.length) : null;
-    return {
-      bucket, index, value, values, average, delta, cells: [
-        { value: String(perDay.size), unit: '일', label: '던진 날' },
-        { value: perDay.size ? String(Math.max(...perDay.values())) : '–', unit: perDay.size ? '구' : '', label: '하루 최다' },
-        cmpCell() ?? { value: avg == null ? '–' : String(avg), unit: avg == null ? '' : '구', label: '회당 평균' },
-      ],
-    };
-  }
-  if (segment === 'workout') {
-    const rows = workouts(items).filter((r) => inSpan(r.date, span));
-    const days = uniqDays(rows);
-    const rpe = mean(rows.map((r) => r.intensity).filter((v): v is number => v != null));
-    const minutes = mean(rows.map((r) => r.minutes).filter((v): v is number => v != null));
-    return {
-      bucket, index, value, values, average, delta, cells: [
-        { value: String(days.size), unit: '일', label: '운동한 날' },
-        { value: rpe == null ? '–' : rpe.toFixed(1), unit: '', label: '체감 강도' },
-        cmpCell() ?? { value: minutes == null ? '–' : String(Math.round(minutes)), unit: minutes == null ? '' : '분', label: '회당 시간' },
-      ],
-    };
-  }
-  const care = armcares(items).filter((r) => inSpan(r.date, span));
-  const careDays = uniqDays(care);
-  const pitched = uniqDays(thrown(items).filter((r) => inSpan(r.date, span)));
-  const both = [...pitched].filter((d) => careDays.has(d)).length;
-  const areas = new Set(care.flatMap((r) => r.areas ?? []));
-  const exercises = care.reduce((a, r) => a + r.count, 0);
-  const showsAreas = care.some((r) => r.areas != null) && careDays.size > 0;
-  return {
-    bucket, index, value, values, average, delta, cells: [
-      pitched.size ? { value: String(both), of: `/ ${pitched.size}`, unit: '일', label: '투구일 암케어' } : { value: '–', unit: '', label: '투구일 암케어' },
-      showsAreas ? { value: String(areas.size), of: '/ 8', unit: '곳', label: '다룬 부위' } : { value: String(exercises), unit: '개', label: '한 운동' },
-      /* 둘째 칸이 이미 '한 운동'이면 같은 칸을 두 번 보이지 않는다 */
-      cmpCell() ?? (showsAreas
-        ? { value: String(exercises), unit: '개', label: '한 운동' }
-        : { value: careDays.size ? String(Math.round(exercises / careDays.size)) : '–', unit: careDays.size ? '개' : '', label: '회당 운동' }),
-    ],
-  };
-}
-
-/** 그 칸의 말 — '지난주 12.7 – 13' · '이번 주 12.14 –' · '11월' */
-export function bucketTitle(grid: Grid, i: number, today: string): { lead: string; dates: string } {
-  const b = grid.buckets[i];
-  if (grid.unit === 'month') {
-    const y = b.from.slice(0, 4) !== today.slice(0, 4) ? `${b.from.slice(0, 4)}년 ` : '';
-    return { lead: `${y}${+b.from.slice(5, 7)}월`, dates: b.partial && b.to === today ? '이번 달' : '' };
-  }
-  const sameMonth = b.from.slice(5, 7) === b.to.slice(5, 7);
-  const dates = `${md(b.from)} – ${sameMonth ? +b.to.slice(8, 10) : md(b.to)}`;
-  const current = sundayOf(today);
-  if (b.from <= today && today <= b.to) return { lead: '이번 주', dates: `${md(b.from)} –` };
-  if (sundayOf(b.from) === addDays(current, -7)) return { lead: '지난주', dates };
-  return { lead: '', dates };
-}
-
-/** 막대 하나를 읽어 주는 말 — '11월 30일부터 12월 6일까지' · '2026년 11월' */
-export function bucketSpoken(grid: Grid, i: number): string {
-  const b = grid.buckets[i];
-  const day = (k: string) => `${+k.slice(5, 7)}월 ${+k.slice(8, 10)}일`;
-  return grid.unit === 'month' ? `${b.from.slice(0, 4)}년 ${+b.from.slice(5, 7)}월` : `${day(b.from)}부터 ${day(b.to)}까지`;
-}
-
-/** 고른 주의 일~토 한 줄 — 투구 수 · 세트 · 단계 */
-export type DayDot = { date: string; weekday: string; text: string | null; future: boolean };
-export function weekDays(segment: Segment, items: readonly RecordItem[], b: Bucket, today: string): DayDot[] {
-  const start = sundayOf(b.from);
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(start, i);
-    const future = date > today || date < b.from || date > b.to;
-    let text: string | null = null;
-    if (segment === 'pitch') {
-      const n = thrown(items).filter((r) => r.date === date).reduce((a, r) => a + r.pitches, 0);
-      text = n ? String(n) : null;
-    } else if (segment === 'workout') {
-      const rows = workouts(items).filter((r) => r.date === date);
-      const sets = rows.reduce((a, r) => a + (r.setCount ?? 0), 0);
-      text = rows.length ? (sets ? String(sets) : '✓') : null;
-    } else {
-      const row = armcares(items).find((r) => r.date === date);
-      text = row ? (row.tier ? TIER_TEXT[row.tier] : '✓') : null;
-    }
-    return { date, weekday: WEEKDAY[i], text, future };
-  });
-}
 
 /* ---------- 투구 분석 ---------- */
 export type Note = { id: string; date: string; type: string; pitches: number; satisfaction: number; good: string[]; bad: string[] };
@@ -298,75 +142,96 @@ export function satisfactionOf(notes: readonly Note[]): Satisfaction | null {
     series: chrono.map((n) => n.satisfaction),
     first: chrono[0].date,
     last: chrono[chrono.length - 1].date,
-    good: count((n) => n.good).slice(0, 4),
+    good: count((n) => n.good).slice(0, 3),
     bad: count((n) => n.bad).slice(0, 3),
   };
 }
 
-export type MixRow = { key: string; label: string; pitches: number };
-export const MIX_ORDER = ['불펜', '라이브', '경기', '캐치볼'];
 export const EFFORT_BANDS = [
   { key: 'high', label: '90% 이상', test: (e: number) => e >= 90 },
-  { key: 'mid', label: '70 – 89%', test: (e: number) => e >= 70 && e < 90 },
+  { key: 'mid', label: '70–89%', test: (e: number) => e >= 70 && e < 90 },
   { key: 'low', label: '70% 미만', test: (e: number) => e < 70 },
 ] as const;
-/** 투구 구성 — 종류(불펜 · 라이브 · 경기 · 캐치볼, 그 밖은 뒤로) · 체감 강도(모르는 강도는 따로) */
-export function mixOf(items: readonly RecordItem[], span: Span, by: 'type' | 'effort'): { total: number; rows: MixRow[] } | null {
-  const rows = thrown(items).filter((r) => inSpan(r.date, span));
-  if (!rows.length) return null;
-  const total = rows.reduce((a, r) => a + r.pitches, 0);
-  if (by === 'type') {
-    const m = new Map<string, number>();
-    for (const r of rows) m.set(r.title, (m.get(r.title) ?? 0) + r.pitches);
-    const order = (k: string) => (MIX_ORDER.includes(k) ? MIX_ORDER.indexOf(k) : MIX_ORDER.length);
-    return { total, rows: [...m].sort((a, b) => order(a[0]) - order(b[0]) || b[1] - a[1]).map(([k, p]) => ({ key: k, label: k, pitches: p })) };
-  }
-  const out: MixRow[] = EFFORT_BANDS.map((b) => ({
-    key: b.key, label: b.label,
-    pitches: rows.filter((r) => r.effortPct != null && b.test(r.effortPct)).reduce((a, r) => a + r.pitches, 0),
-  }));
-  const unknown = rows.filter((r) => r.effortPct == null).reduce((a, r) => a + r.pitches, 0);
-  if (unknown) out.push({ key: 'unknown', label: '강도 모름', pitches: unknown });
-  return { total, rows: out.filter((r) => r.pitches > 0) };
-}
+type Band = (typeof EFFORT_BANDS)[number]['key'];
+const bandOf = (e: number): Band => EFFORT_BANDS.find((b) => b.test(e))!.key;
 
-/** 최고 구속 — 그날 가장 빠른 공(입력 · 측정 모두), 2일부터 */
-export function velocityOf(items: readonly RecordItem[], span: Span): { date: string; kmh: number }[] | null {
-  const byDay = new Map<string, number>();
+/** 그날 가장 빠른 공(입력 · 측정 모두)과 그 기록의 종류 */
+function dailyBest(items: readonly RecordItem[], span: Span) {
+  const m = new Map<string, { kmh: number; type: string }>();
   for (const r of items) {
     if (r.kind !== 'pitch' || r.rested || r.maxKmh == null || !inSpan(r.date, span)) continue;
-    byDay.set(r.date, Math.max(byDay.get(r.date) ?? 0, r.maxKmh));
+    if (r.maxKmh > (m.get(r.date)?.kmh ?? 0)) m.set(r.date, { kmh: r.maxKmh, type: r.title });
   }
-  const series = [...byDay].sort((a, b) => a[0].localeCompare(b[0])).map(([date, kmh]) => ({ date, kmh }));
-  return series.length >= 2 ? series : null;
+  return [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([date, v]) => ({ date, ...v }));
+}
+export type VelocityStats = {
+  series: { date: string; kmh: number; type: string }[];
+  best: { date: string; kmh: number; type: string };
+  /** 그날 최고 구속의 평균(km/h) */
+  average: number;
+  /** 앞 기간의 같은 평균 — 앞 기간이 없거나 구속 기록이 없으면 null */
+  prior: number | null;
+};
+/** 최고 구속 — 날마다 가장 빠른 공. 최고 · 평균 · 앞 기간 평균 */
+export function velocityStats(items: readonly RecordItem[], span: Span, prior: Span | null): VelocityStats | null {
+  const series = dailyBest(items, span);
+  if (!series.length) return null;
+  const best = series.reduce((a, d) => (d.kmh > a.kmh ? d : a));
+  const before = prior ? dailyBest(items, prior) : [];
+  return { series, best, average: mean(series.map((d) => d.kmh)) as number, prior: mean(before.map((d) => d.kmh)) };
 }
 
-/** 던지는 리듬 — 최근 12주 × 7일 칸(일~토) · 던진 날 사이 · 가장 길게 쉰 날. 던진 날 3일부터 */
-export type Rhythm = { weeks: { from: string; days: ('on' | 'off' | 'future')[] }[]; between: number; longest: number };
-export function rhythmOf(items: readonly RecordItem[], span: Span, today: string): Rhythm | null {
-  const days = [...uniqDays(thrown(items).filter((r) => inSpan(r.date, span)))].sort();
-  if (days.length < 3) return null;
-  const gaps = days.slice(1).map((d, i) => dayDiff(days[i], d) - 1);
-  const pitched = new Set(days);
-  const current = sundayOf(today);
-  const weeks = Array.from({ length: 12 }, (_, w) => {
-    const from = addDays(current, -7 * (11 - w));
-    return { from, days: Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(from, i);
-      return d > today ? 'future' as const : pitched.has(d) ? 'on' as const : 'off' as const;
-    }) };
-  });
-  return { weeks, between: Math.round((mean(gaps) ?? 0) * 10) / 10, longest: Math.max(...gaps) };
+/** 세게 던진 날 — 체감 강도 90% 이상인 기록이 있는 날 */
+function hardDates(items: readonly RecordItem[], span: Span): Set<string> {
+  return uniqDays(thrown(items).filter((r) => inSpan(r.date, span) && r.effortPct != null && r.effortPct >= 90));
 }
-
-export function drillOf(items: readonly RecordItem[], span: Span): { days: number; lastDate: string; lastName: string | null } | null {
-  const rows = drills(items).filter((r) => inSpan(r.date, span)).sort((a, b) => a.date.localeCompare(b.date));
+export type PitchLoad = {
+  /** 칸마다 부하(투구수 × 체감 강도 ÷ 100)를 강도 구간으로 — 강도를 모르는 기록은 뺀다 */
+  weeks: ({ partial: boolean } & Record<Band, number>)[];
+  /** 투구수로 무게를 둔 평균 체감 강도(%) */
+  effort: number | null;
+  hardDays: number;
+  /** 던진 날 사이 평균 쉰 날 — 던진 날 2일부터 */
+  rest: number | null;
+  /** 구간마다 던진 공 수 */
+  pitches: Record<Band | 'unknown', number>;
+};
+/** 투구 부하 — 같은 공 수라도 세게 던진 공이 더 무겁다 */
+export function pitchLoad(items: readonly RecordItem[], grid: Grid): PitchLoad | null {
+  const span = analysisSpan(grid);
+  const rows = thrown(items).filter((r) => inSpan(r.date, span));
   if (!rows.length) return null;
-  const last = rows[rows.length - 1];
-  return { days: uniqDays(rows).size, lastDate: last.date, lastName: last.exerciseNames?.[0] ?? null };
+  const pitches = { high: 0, mid: 0, low: 0, unknown: 0 };
+  let weighted = 0, known = 0;
+  for (const r of rows) {
+    if (r.effortPct == null) { pitches.unknown += r.pitches; continue; }
+    pitches[bandOf(r.effortPct)] += r.pitches;
+    weighted += r.pitches * r.effortPct;
+    known += r.pitches;
+  }
+  const weeks = grid.buckets.map((b) => {
+    const w = { partial: b.partial, high: 0, mid: 0, low: 0 };
+    for (const r of rows) if (r.effortPct != null && inSpan(r.date, b)) w[bandOf(r.effortPct)] += (r.pitches * r.effortPct) / 100;
+    return w;
+  });
+  const days = [...uniqDays(rows)].sort();
+  const gaps = days.slice(1).map((d, i) => dayDiff(days[i], d) - 1);
+  return {
+    weeks, pitches,
+    effort: known ? Math.round(weighted / known) : null,
+    hardDays: hardDates(items, span).size,
+    rest: gaps.length ? Math.round((mean(gaps) as number) * 10) / 10 : null,
+  };
 }
 
 /* ---------- 운동 분석 ---------- */
+/** 운동 요약 — 운동한 날 · 세트 · 평균 체감 강도 */
+export function workoutSummary(items: readonly RecordItem[], span: Span): { days: number; sets: number; effort: number | null } | null {
+  const rows = workouts(items).filter((r) => inSpan(r.date, span));
+  if (!rows.length) return null;
+  const effort = mean(rows.map((r) => r.intensity).filter((v): v is number => v != null));
+  return { days: uniqDays(rows).size, sets: rows.reduce((a, r) => a + (r.setCount ?? 0), 0), effort: effort == null ? null : Math.round(effort * 10) / 10 };
+}
 export type RecordKind = 'weight' | 'reps' | 'hold';
 export type PersonalRecord = {
   id: string;
@@ -465,16 +330,6 @@ export function compositionOf(range: ExerciseRange | null): Composition | null {
   return c.total >= 6 ? c : null;
 }
 
-/** 체감 강도 — 칸마다 평균(기록 없는 칸은 null), 기록한 칸 3개부터 */
-export function effortTrend(items: readonly RecordItem[], grid: Grid): { values: (number | null)[]; average: number } | null {
-  const rows = workouts(items);
-  const values = grid.buckets.map((b) => mean(rows.filter((r) => inSpan(r.date, b) && r.intensity != null).map((r) => r.intensity as number)));
-  const have = values.filter((v): v is number => v != null);
-  if (have.length < 3) return null;
-  const all = rows.filter((r) => inSpan(r.date, analysisSpan(grid)) && r.intensity != null).map((r) => r.intensity as number);
-  return { values: values.map((v) => (v == null ? null : Math.round(v * 10) / 10)), average: Math.round((mean(all) ?? 0) * 10) / 10 };
-}
-
 export type ProgramRow = ExerciseRangeProgram & { sessions: number };
 /** 프로그램 — 기간과 겹친 것, 하는 중 먼저. 기간 안 그 프로그램 운동 수 */
 export function programsOf(range: ExerciseRange | null, items: readonly RecordItem[], span: Span): ProgramRow[] {
@@ -488,43 +343,51 @@ export function programsOf(range: ExerciseRange | null, items: readonly RecordIt
 }
 
 /* ---------- 암케어 분석 ---------- */
-export const TIER_TEXT: Record<'strength' | 'light' | 'recovery', string> = { strength: '강화', light: '보통', recovery: '회복' };
-export type PitchDayCare = { pitched: number; both: number; days: { date: string; done: boolean }[] };
-/** 투구일 암케어 — 던진 날마다 같은 날 암케어를 했는가(기록에 시각이 없어 '던진 뒤'는 모른다) */
+export const TIERS = ['strength', 'light', 'recovery'] as const;
+export const TIER_TEXT: Record<(typeof TIERS)[number], string> = { strength: '강화', light: '보통', recovery: '회복' };
+export type PitchDayCare = {
+  pitched: number; both: number; days: { date: string; done: boolean }[];
+  /** 던지고 암케어를 빠뜨린 날(옛날부터) */
+  missed: string[];
+  /** 세게 던진 날(체감 강도 90% 이상) 가운데 챙긴 날 — 세게 던진 날이 없으면 null */
+  hard: { days: number; done: number } | null;
+};
+/** 던진 날 암케어 — 던진 날마다 같은 날 암케어를 했는가(기록에 시각이 없어 '던진 뒤'는 모른다) */
 export function pitchDayCare(items: readonly RecordItem[], span: Span): PitchDayCare | null {
   const pitched = [...uniqDays(thrown(items).filter((r) => inSpan(r.date, span)))].sort();
   if (!pitched.length) return null;
   const care = uniqDays(armcares(items));
   const days = pitched.map((date) => ({ date, done: care.has(date) }));
-  return { pitched: pitched.length, both: days.filter((d) => d.done).length, days: days.slice(-30) };
+  const hard = [...hardDates(items, span)];
+  return {
+    pitched: pitched.length, both: days.filter((d) => d.done).length, days: days.slice(-30),
+    missed: days.filter((d) => !d.done).map((d) => d.date),
+    hard: hard.length ? { days: hard.length, done: hard.filter((d) => care.has(d)).length } : null,
+  };
 }
 
-export type CalendarCell = { date: string; state: 'strength' | 'light' | 'recovery' | 'done' | 'none' | 'future'; pitched: boolean; today: boolean };
-/** 수행 달력 — 최근 12주 × 일~토. 단계를 모르는 날은 'done'(단계 기록 전 · 내 루틴) */
-export function careCalendar(items: readonly RecordItem[], today: string): { from: string; cells: CalendarCell[] }[] | null {
-  const care = new Map(armcares(items).map((r) => [r.date, r]));
+export type TierRow = { tier: (typeof TIERS)[number]; pitched: number; rest: number };
+/** 루틴 단계 — 단계마다 던진 날 · 쉰 날에 한 날 수. 단계를 아는 날이 없으면 null(단계 기록 전 · 내 루틴) */
+export function tierSplit(items: readonly RecordItem[], span: Span): TierRow[] | null {
+  const rows = armcares(items).filter((r) => inSpan(r.date, span) && r.tier);
+  if (!rows.length) return null;
   const pitched = uniqDays(thrown(items));
-  const current = sundayOf(today);
-  const first = addDays(current, -77);
-  if ([...care.keys()].filter((d) => d >= first && d <= today).length < 4) return null;
-  return Array.from({ length: 12 }, (_, w) => {
-    const from = addDays(first, 7 * w);
-    return {
-      from,
-      cells: Array.from({ length: 7 }, (_, i) => {
-        const date = addDays(from, i);
-        const row = care.get(date);
-        const state: CalendarCell['state'] = date > today ? 'future' : row ? (row.tier ?? 'done') : 'none';
-        return { date, state, pitched: pitched.has(date), today: date === today };
-      }),
-    };
+  return TIERS.map((tier) => {
+    const mine = rows.filter((r) => r.tier === tier);
+    const p = mine.filter((r) => pitched.has(r.date)).length;
+    return { tier, pitched: p, rest: mine.length - p };
   });
 }
 
-export const AREA_GROUPS: { label: string; areas: { key: string; label: string }[] }[] = [
-  { label: '어깨', areas: [{ key: 'shoulder-front', label: '앞쪽' }, { key: 'shoulder-back', label: '뒤쪽' }, { key: 'shoulder-top', label: '위쪽' }] },
-  { label: '견갑', areas: [{ key: 'scapula', label: '견갑' }] },
-  { label: '팔꿈치', areas: [{ key: 'elbow-inner', label: '안쪽' }, { key: 'elbow-outer', label: '바깥쪽' }, { key: 'elbow-front', label: '앞쪽' }, { key: 'elbow-back', label: '뒤쪽' }] },
+export const AREA_GROUPS: { label: string; areas: { key: string; label: string; full: string }[] }[] = [
+  { label: '어깨', areas: [
+    { key: 'shoulder-front', label: '앞쪽', full: '어깨 앞쪽' }, { key: 'shoulder-back', label: '뒤쪽', full: '어깨 뒤쪽' },
+    { key: 'shoulder-top', label: '위쪽', full: '어깨 위쪽' }, { key: 'scapula', label: '견갑', full: '견갑' },
+  ] },
+  { label: '팔꿈치', areas: [
+    { key: 'elbow-inner', label: '안쪽', full: '팔꿈치 안쪽' }, { key: 'elbow-outer', label: '바깥쪽', full: '팔꿈치 바깥쪽' },
+    { key: 'elbow-front', label: '앞쪽', full: '팔꿈치 앞쪽' }, { key: 'elbow-back', label: '뒤쪽', full: '팔꿈치 뒤쪽' },
+  ] },
 ];
 /** 부위별 — 그 부위를 다룬 날 수. 옛 서버(부위 칸 없음)면 null */
 export function areaDays(items: readonly RecordItem[], span: Span): Record<string, number> | null {
@@ -535,12 +398,33 @@ export function areaDays(items: readonly RecordItem[], span: Span): Record<strin
   for (const r of rows) for (const a of new Set(r.areas ?? [])) if (a in out) out[a]++;
   return out;
 }
-
-/** 많이 한 운동 — 한 날 수(같은 날 두 번은 한 번) */
-export function careRanking(items: readonly RecordItem[], span: Span, limit = 5): [string, number][] {
-  const m = new Map<string, number>();
-  for (const r of armcares(items).filter((r) => inSpan(r.date, span))) for (const n of new Set(r.exerciseNames ?? [])) m.set(n, (m.get(n) ?? 0) + 1);
-  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, limit);
+export type AreaStats = {
+  covered: number;
+  max: number;
+  /** 어깨 · 팔꿈치 — 많이 한 차례. low = 가장 적게 한 부위 */
+  columns: { label: string; rows: { key: string; label: string; days: number; low: boolean }[] }[];
+  /** 가장 오래 안 한 부위 — 받은 기록 안에서 한 적이 없으면 daysAgo 가 null */
+  stale: { label: string; daysAgo: number | null };
+};
+export function areaStats(items: readonly RecordItem[], span: Span, today: string): AreaStats | null {
+  const days = areaDays(items, span);
+  if (!days) return null;
+  const all = Object.values(days);
+  const max = Math.max(...all), min = Math.min(...all);
+  /* 가장 적은 부위만 짚는다 — 다 같거나 넷 넘게 같으면 짚을 것이 없다 */
+  const flag = min < max && all.filter((v) => v === min).length <= 3;
+  const last = new Map<string, string>();
+  for (const r of armcares(items)) if (r.date <= span.to) for (const a of r.areas ?? []) if ((last.get(a) ?? '') < r.date) last.set(a, r.date);
+  const stale = AREA_GROUPS.flatMap((g) => g.areas).reduce((a, b) => ((last.get(b.key) ?? '') < (last.get(a.key) ?? '') ? b : a));
+  const at = last.get(stale.key);
+  return {
+    covered: all.filter((v) => v > 0).length, max,
+    columns: AREA_GROUPS.map((g) => ({
+      label: g.label,
+      rows: g.areas.map((a) => ({ key: a.key, label: a.label, days: days[a.key], low: flag && days[a.key] === min })).sort((a, b) => b.days - a.days),
+    })),
+    stale: { label: stale.full, daysAgo: at ? dayDiff(at, today) : null },
+  };
 }
 
 /** 이 묶음의 기록이 기간 안에 하나라도 있는가 — 없으면 빈 화면 */
