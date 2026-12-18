@@ -1,3 +1,4 @@
+import { ShapeCheck } from './ball-shape.ts';
 import type { LumaSource } from './luma-plane.ts';
 import type { FieldSpeed } from './field-speed.ts';
 import { sanitizeFieldSpeed } from './field-result.ts';
@@ -90,10 +91,11 @@ export function warmResearch(notify: (available: boolean) => void) {
 }
 
 export async function researchSpeed(
-  source: Source, hits: Peak[], focal: number, event: number, luma30?: unknown[],
+  source: Source, hits: Peak[], focal: number, event: number, luma30?: unknown[], onNonBall?: () => void,
 ): Promise<FieldSpeed | null> {
   const w = worker;
   if (!w || !Number.isFinite(event) || !Number.isFinite(focal) || !(focal > 0)) return null;
+  const shape = onNonBall ? new ShapeCheck(hits, event) : null;
   const start = Math.max(0, event - 0.4);
   const end = event + 1.55;
   const deadline = performance.now() + 18500;
@@ -118,6 +120,10 @@ export async function researchSpeed(
         // Undo microsecond rounding of regular camera PTS. Preserve dropped frames.
         const tick = Math.round(stamp * 60000) / 60000;
         const t = Math.abs(tick - stamp) <= 0.0000011 ? tick : stamp;
+        if (shape && !shape.rejected) {
+          shape.observe(t, buf, offset, plane.stride, rot);
+          if (shape.rejected) onNonBall?.();
+        }
         const reply = await exchange(w, { op: 'frame', buf, t, fullRange: sample.colorSpace.fullRange, offset, stride: plane.stride, rot }, buf);
         buf = reply.buf!;
       } finally {

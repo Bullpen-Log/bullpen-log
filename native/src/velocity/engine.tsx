@@ -59,6 +59,7 @@ export type ThrowLocation = {
 
 /** 엔진 결과(lib/velocity-engine VideoAnalyzeResult)에서 앱이 읽는 칸 — 나머지는 저장 때 그대로 넘긴다 */
 export type EngineResult = {
+  nonBall?: boolean;
   fieldSpeed?: import('@/lib/velocity-engine/field-speed').FieldSpeed | null;
   measure:
     | { ok: true; kmh: number; confidence: 'high' | 'medium' | 'low'; detail: { frames: number } & Record<string, unknown> }

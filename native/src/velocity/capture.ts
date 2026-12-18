@@ -1,3 +1,4 @@
+import { hasFlightEvidence } from './pitch-alert';
 import { clipSpanOf, coveredBy, nextSweepWindow, SWEEP_EVERY_SEC } from '@/lib/velocity-engine/sweep';
 import { DualCamera, type Clip, type ThrowEvent } from '../../modules/dual-camera';
 import { FRAME_LOSS_WARN, frameLossNotice, frameLossOf } from './clip-health';
@@ -175,7 +176,7 @@ export type Verdict = { kept: true } | { kept: false; code?: string; why?: strin
 export type CaptureHandlers = {
   /** 잰 공(쟀든 못 쟀든 공 길이 있는 것). 받으면(kept) 클립은 화면 것 — 다 쓴 뒤 화면이 discard 를 부른다 */
   /** queuedAt — 투구를 알아챈 때(Date.now) — ABS 가 그때의 타자로 판정한다 */
-  onResult(result: EngineResult, meta: { id: number; hitT: number; clip: Clip; late: boolean; queuedAt: number }): Verdict;
+  onResult(result: EngineResult, meta: { id: number; hitT: number; clip: Clip; late: boolean; queuedAt: number; flightEvidence?: boolean }): Verdict;
   /** 화면에 띄울 작업 수가 바뀜 — '투구를 인식했어요' · '구속 계산 중' */
   onStatus(status: CaptureStatus, visible: number): void;
   /** miss — 못 잰 공 알림이면 그 짧은 까닭(화면 집계 · 소리 안내). kind — 화면이 실패를 가르는 종류 */
@@ -364,7 +365,10 @@ export class AppCapture {
        */
       const victim = ball ? [...others].reverse().find((j) => !j.visible && !j.started) : undefined;
       if (!victim) {
-        if (ball) this.handlers.onNotice('계산이 밀려 공 하나를 건너뛰었어요', undefined, 'backlog');
+        if (ball) {
+          if (this.settings().fieldTrial) this.handlers.onNotice('분석이 밀렸어요. 잠시 기다려 주세요.', undefined, 'info');
+          else this.handlers.onNotice('계산이 밀려 공 하나를 건너뛰었어요', undefined, 'backlog');
+        }
         this.lost({ kind, atSec, strength, thermal, code: 'QUEUE_FULL', why: 'queue-full' });
         return false;
       }
@@ -445,7 +449,8 @@ export class AppCapture {
           this.handlers.onNotice(
             err instanceof Error ? err.message : '영상을 읽지 못했어요',
             undefined,
-            err instanceof EngineError && err.code === 'TIMEOUT' && err.queued ? 'backlog' : 'failed'
+            this.settings().fieldTrial ? 'info'
+              : err instanceof EngineError && err.code === 'TIMEOUT' && err.queued ? 'backlog' : 'failed'
           );
       }
     } finally {
@@ -466,6 +471,12 @@ export class AppCapture {
    */
   private sync() {
     const visible = this.jobs.filter((j) => j.visible);
+    // Keep job.visible for queue priority, merging and cancellation. A trigger or
+    // preliminary onBall message alone must not clear the last confirmed pitch.
+    if (this.settings().fieldTrial) {
+      this.handlers.onStatus(visible.some(j => j.analyzing) ? 'analyzing' : 'armed', 0);
+      return;
+    }
     const now = Date.now();
     const recognizing = visible.some((j) => !j.analyzing || (j.flashUntil ?? 0) > now);
     const working: CaptureStatus = visible.some((j) => j.pathFound) ? 'computing' : 'analyzing';
@@ -586,13 +597,16 @@ export class AppCapture {
      * 공 길이 거의 없으면 헛알림 — 띄웠던 공이면 알리고, 아니면 조용히 넘긴다. 아니면 화면이 받을지 정한다. 훑기가 공 감지 모델로 찾은 공(sweep)은
      * 안 띄웠어도 공 길이 있으면 못 잰 까닭을 알린다(2026-10-22 — 알림 없이 던진 공이 말없이 사라지던 것).
      */
-    const silent = !result.fieldSpeed && !ok && ((!job.visible && !job.sweep) || track < 4);
-    if (silent && job.visible) this.handlers.onNotice(LOST_BALL_NOTE, MISS_REASONS.short, 'missed');
+    const nonBall = s.fieldTrial === true && result.nonBall === true;
+    const silent = nonBall || (!result.fieldSpeed && !ok && ((!job.visible && !job.sweep) || track < 4));
+    if (silent && job.visible && !s.fieldTrial) this.handlers.onNotice(LOST_BALL_NOTE, MISS_REASONS.short, 'missed');
     let decided: Verdict;
     try {
       decided = silent
         ? { kept: false }
-        : this.handlers.onResult(result, { id: job.id, hitT: job.pre && ballEv != null ? ballEv : main.eventSec, clip: main, late: job.sweep === true, queuedAt: job.queuedAt });
+        : this.handlers.onResult(result, { id: job.id, hitT: job.pre && ballEv != null ? ballEv : main.eventSec, clip: main, late: job.sweep === true, queuedAt: job.queuedAt,
+            flightEvidence: s.fieldTrial && !result.fieldSpeed && hasFlightEvidence(hits, ballEv, track),
+          });
     } catch (e) {
       void drop([main.path]);
       throw e;
@@ -623,16 +637,16 @@ export class AppCapture {
       strength: job.strength,
       ok: ok && verdict.kept,
       code: result.measure.ok ? (dropped ? (verdict.code ?? 'LOW_CONFIDENCE') : null) : result.measure.code,
-      why: noBall ? 'no-ball' : dropped ? (verdict.why ?? null) : (result.distance?.why ?? null),
+      why: nonBall ? 'rectangular-object' : noBall ? 'no-ball' : dropped ? (verdict.why ?? null) : (result.distance?.why ?? null),
       thermal: job.thermal,
       trackFrames: track,
-      rawKmh: result.measure.ok ? result.measure.kmh : null,
-      confidence: result.measure.ok ? result.measure.confidence : null,
+      rawKmh: !nonBall && result.measure.ok ? result.measure.kmh : null,
+      confidence: !nonBall && result.measure.ok ? result.measure.confidence : null,
       distance: result.distance,
       timing,
       opts,
       hitsAvail: hits?.length ?? 0,
-      fieldSpeed: result.fieldSpeed,
+      fieldSpeed: nonBall ? null : result.fieldSpeed,
     });
     this.report(timing);
     if (!verdict.kept) drop([main.path]);

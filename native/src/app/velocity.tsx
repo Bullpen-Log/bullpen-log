@@ -406,6 +406,12 @@ export default function VelocityScreen() {
           /* ABS 는 공을 알아챈 때의 타자로 판정(계산 중에 '다음 타자'를 눌러도 앞 공은 앞 타자) */
           const out = decide(result, pitchesRef.current, ctxRef.current, meta, a?.on ? (r) => a.judge(r, meta.queuedAt) : undefined);
           /* 받은 공의 값은 목록이 바뀐 뒤 읽는다(판 · 소리 — 세션 거리 보정까지 다시 낸 값) */
+          // A confirmed flight can explain a miss even when neither speed is usable.
+          // Unconfirmed attempts still go to diagnostics and release their clips.
+          if (fieldModeRef.current) {
+            if (!out.list && !result.fieldSpeed && !meta.flightEvidence) return out.verdict;
+            setInfoNote(null);
+          }
           if (out.list) {
             setList(out.list);
             setOutcome({ kind: 'result' });
@@ -1241,7 +1247,9 @@ export default function VelocityScreen() {
           {extra}
         </FlowPanel>
       );
-      note = '폰을 움직이지 않은 채 투구해 주세요.';
+      note = fieldTrial && status.status === 'analyzing'
+        ? '영상을 확인하고 있어요. 폰을 그대로 두세요.'
+        : '폰을 움직이지 않은 채 투구해 주세요.';
       actions = <FlowButton kind="secondary" grow label="세션 마치기" onPress={() => setEnded(true)} />;
     } else if (phase === 'detected' || phase === 'tracking' || phase === 'calculating') {
       const copy = {

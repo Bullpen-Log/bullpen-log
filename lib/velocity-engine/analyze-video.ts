@@ -1,6 +1,7 @@
 'use client';
 
 import { prepareDetachedVideo, waitForFirstFrame } from './video-open.ts';
+import { reject } from './validate.ts';
 import { toLuma } from './detect.ts';
 import {
   BALL_NET_THRESHOLD,
@@ -224,7 +225,7 @@ export type VideoAnalysisInfo = {
   };
 };
 
-export type VideoAnalyzeResult = AnalyzeResult & { video: VideoAnalysisInfo; distance?: DistanceReport; fieldSpeed?: import('./field-speed.ts').FieldSpeed | null };
+export type VideoAnalyzeResult = AnalyzeResult & { video: VideoAnalysisInfo; nonBall?: boolean; distance?: DistanceReport; fieldSpeed?: import('./field-speed.ts').FieldSpeed | null };
 
 /**
  * HDR(HLG · PQ) 영상은 브라우저가 캔버스에 그릴 때 알 수 없는 곡선으로 SDR 로 바꾼다 — 공 가장자리 밝기와 덮은
@@ -774,6 +775,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     const { result, window } = first;
     // Keep the established measurement and its calibration independent of this comparison.
     let fieldSpeed = null;
+    let nonBall = false;
     if (options.fieldTrial === true && options.research23 === true) {
       if (approach === 'receding' && dec && sourceW === 1080 && sourceH === 1920 &&
           fps && fps >= 50 && fps <= 65 && (options.fovKnown || focalPerLongSide) &&
@@ -783,7 +785,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
           try {
             const { researchSpeed } = await import('./research.ts');
             const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
-            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed, options.luma30);
+            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed, options.luma30, () => { nonBall = true; });
           } catch {
             // Preserve the established result when research is unavailable.
           }
@@ -829,6 +831,8 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
     return {
       ...result,
       ...(options.fieldTrial ? { fieldSpeed } : {}),
+      // Suppress both speeds, including for clients without the new notification policy.
+      ...(nonBall ? { nonBall: true, measure: { ok: false as const, ...reject('LOW_CONFIDENCE') }, fieldSpeed: null, track: [] } : {}),
       video: {
         window,
         tried,
