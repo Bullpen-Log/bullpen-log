@@ -30,6 +30,7 @@ const LINE: Record<string, string[]> = {
   list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
   swap: ['M4 8h14l-4-4', 'M20 16H6l4 4'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
+  moon: ['M20 14.2A8 8 0 1 1 9.8 4a6.4 6.4 0 0 0 10.2 10.2z'],
 };
 export type GlyphName = RoundIconName | keyof typeof LINE | 'arm';
 

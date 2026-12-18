@@ -1,32 +1,23 @@
 import { ActionButton } from '~/shell/action-button';
 import { type Href } from 'expo-router';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Keyboard, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeInDown, FadeInLeft, FadeInRight, LinearTransition, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, useAnimatedRef, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecordItem } from '@/lib/records/day-records';
-import { shiftDateKey } from '@/lib/pitch-stats';
 import { READABLE_WIDE } from '~/lib/layout';
 import { usePrefs } from '~/lib/prefs';
 import { RADIUS, SPACE, TYPE, usePalette, type Palette } from '~/lib/ui';
-import { calendarLabelColor } from '~/shell/calendar-colors';
-import { WeekDateCells, WeekDateRail } from '~/shell/week-date-rail';
-import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { ClearGlassFace } from '~/shell/clear-glass';
-import { TAB_MOTION } from '~/shell/tab-bar-motion';
-import { GlassPress } from '~/shell/glass-press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
 import { openRecordsAt, useRecordsIntent } from '~/shell/tab-intent';
-import { weekdayKo } from '~/home/plan-model';
 import { PitchSeg } from '~/pitch/seg';
-import { FILTERS, CATEGORY_LABEL, calendarDayView, calendarLoading, calendarFilterAfterIntent, dailyCategories, korDay, monthWeeks, recordedDays, recordsItemsOf, sameDayIn, searchRecords, settleDayFilter, shiftMonth, type RecordFilter, workoutDetailOpen } from './model';
+import { calendarLoading, recordsItemsOf, searchRecords, shiftMonth, workoutDetailOpen } from './model';
 import { dateOfRecord, pitchLogIdOf, recordsIntent, RECORDS_PATH, resolveRecentDate, type RecordsIntent } from './intent';
-import { applySavedWorkoutChecks, dayReadOf, loadOlderMonth, recordsSnapshot, reloadRecords, resetRecordsStore, useRecords } from './store';
-import { TimelineRow } from './row';
+import { applySavedWorkoutChecks, loadOlderMonth, reloadRecords, resetRecordsStore, useRecords } from './store';
 import { loadMe } from '~/pitch/api';
 import { sessionEpoch } from '~/lib/rpc';
 import { RecordsDashboard } from './dash/dashboard';
@@ -34,9 +25,11 @@ import { SegmentControl } from './dash/segment';
 import { loadDashPrefs, saveDashPrefs } from './dash/prefs';
 import type { DashPeriod, Segment } from './dash/model';
 import { useRecordsPull } from './pull-refresh';
-import { RecordsSearchHeader } from './search-header';
-import { filterAfterWorkoutSave, pitchEntryCategory, recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
+import { RecordsHeader } from './header';
+import { recordChoicesOf, workoutRouteOf, type RecordChoice } from './quick-entry';
 import { PastWorkoutSheet } from './past-workout-sheet';
+import { DayCard, FeedFilterBar, MonthBar, MonthCalendar, MonthDivider, RoundButton, SearchBar, TextButton, type RecordAction } from './feed';
+import { dayMarks, feedDays, feedFilterAfterIntent, monthLabel, monthLast, type FeedFilter, type FeedRecord } from './feed-model';
 
 export { RECORDS_PATH };
 
@@ -46,14 +39,13 @@ export const resetRecordsCache = () => resetRecordsStore();
 type Waiting = Pick<RecordsIntent, 'category' | 'recordId' | 'recent'>;
 type RecordsView = 'calendar' | 'stats';
 type RefreshKind = 'scroll' | 'pull' | 'retry';
-type CalendarJump = { date: string; direction: -1 | 0 | 1; id: number };
-const calendarLayout = LinearTransition.duration(185).easing(Easing.out(Easing.cubic));
+/** 그날 카드로 굴리기 — 같은 날도 다시 부르면 다시 굴린다(번호). flash 는 굴린 뒤 잠시 칠할 기록 */
+type Jump = { date: string; id: number; flash?: string };
+/** 한 번에 그리는 날 수 — 끝에 가까워지면 이만큼씩 더 */
+const PAGE = 14;
 const monthIn = FadeInDown.duration(170).withInitialValues({ opacity: 0.4, transform: [{ translateY: -7 }] });
-const monthFromLeft = FadeInLeft.duration(155).withInitialValues({ opacity: 0.55, transform: [{ translateX: -20 }] });
-const monthFromRight = FadeInRight.duration(155).withInitialValues({ opacity: 0.55, transform: [{ translateX: 20 }] });
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
-// Isolate try/finally and the day memo so React Compiler can reuse the calendar when tab focus changes.
+// Isolate try/finally so React Compiler can reuse the list when tab focus changes.
 async function refreshRecords(
   today: string,
   view: RecordsView,
@@ -70,16 +62,13 @@ async function refreshRecords(
   }
 }
 
-function useCalendarDayView(items: readonly RecordItem[], day: string, filter: RecordFilter) {
-  return useMemo(() => calendarDayView(items, day, filter), [items, day, filter]);
-}
-
 /**
- * 기록 탭(앱 화면, PITCH-RECORDS-MINIMAL01 R2 — 2026-11-25 사용자 확정) — 투구 · 트레이닝(운동 · 암케어 · 메커니즘) · 컨디션 기록을 한곳에서 본다.
- *   '기록' · 찾기 → 달 · 이전 · 오늘 · 다음 → 이번 주(달을 누르면 달 전체) → 전체 · 투구 · 트레이닝 · 컨디션 → 고른 날 · '+ 투구 기록' → 시간순 줄.
- * 날짜와 기록 열람은 여기서 끝난다. 행을 펼치면 보조 기록이 보이고, 수정과 운동 상세는 해당 단추가 연다.
+ * 기록 탭(앱 화면) — 투구 · 운동 · 암케어 · 투구 레슨 · 컨디션 기록을 한곳에서 본다.
+ * 목록(2026-12-18 김민 확정 시안 6 · 7): [전체 · 투구 · 운동 · 암케어] [통계] → '12월 ⌄' · 찾기 · 기록 남기기 → 하루가 카드 한 장(최신 날이 위).
+ *   날짜는 카드 머리에 한 번만, 컨디션은 머리 오른쪽. 줄을 누르면 그 자리에서 펼쳐지고, 수정 · 상세는 펼친 줄의 단추가 연다.
+ *   '12월'을 누르면 달력이 펼쳐지고 날짜를 누르면 그날 카드로 간다(그 달의 끝부터 옛날로 이어진다).
  * 다른 탭에서 연 날짜와 묶음, 기록 하나는 shell/tab-intent.ts 의 기록 탭 부탁으로 받는다.
- * 자료는 이미 남은 기록을 읽기만 한다(app.loadAppRecords). 위에 쌓인 화면에서 돌아오면 날짜 · 묶음 · 자리를 그대로 두고 새로 받는다.
+ * 자료는 이미 남은 기록을 읽기만 한다(app.loadAppRecords). 위에 쌓인 화면에서 돌아오면 달 · 묶음 · 자리를 그대로 두고 새로 받는다.
  */
 export function RecordsTab({
   sharedHeader = false,
@@ -113,17 +102,16 @@ export function RecordsTab({
   const statsTouched = useRef(false);
   const statsOwner = useRef<string | null>(null);
   const [readRevision, setReadRevision] = useState(0);
-  const [selected, setSelected] = useState(today);
+  /* 목록이 시작하는 달(그 달의 끝부터 옛날로) · 달력에서 고른 날(기록이 없어도 카드가 선다) */
+  const thisMonth = today.slice(0, 7);
+  const [month, setMonth] = useState(thisMonth);
+  const [picked, setPicked] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [railReset, setRailReset] = useState(0);
-  const [calendarJump, setCalendarJump] = useState<CalendarJump | null>(() => ({ date: today, direction: 0, id: 0 }));
-  const nextCalendarJump = useRef(0);
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
-  /* 캘린더 그날 묶음과 통계 목록 묶음은 따로 둔다 — 한쪽을 바꿔도 다른 쪽은 그대로 */
-  const [filter, setFilter] = useState<RecordFilter>('all');
-  /* 묶음 되돌림을 한 번만 — 날짜 또는 링크가 바뀔 때마다 새 열쇠 */
-  const [linkSeq, setLinkSeq] = useState(0);
-  const [settledFor, setSettledFor] = useState<string | null>(null);
+  /* 목록 묶음과 통계 묶음은 따로 둔다 — 한쪽을 바꿔도 다른 쪽은 그대로 */
+  const [filter, setFilter] = useState<FeedFilter>('all');
+  const [limit, setLimit] = useState(PAGE);
+  const [jump, setJump] = useState<Jump | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -165,38 +153,46 @@ export function RecordsTab({
     setPeriod(nextPeriod);
     if (statsOwner.current) saveDashPrefs(statsOwner.current, nextSegment, nextPeriod);
   };
-  /* 그날 '기록하기' 고르기가 펴진 날 · 지난 운동 시트를 연 날 — 날짜가 바뀌면 고르기는 저절로 접힌다(고른 날 열쇠) */
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  /* 위 '+' 의 고르기(오늘) · 지난 운동 시트를 연 날 */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [barBox, setBarBox] = useState<{ bottom: number; right: number } | null>(null);
   const [pastFor, setPastFor] = useState<string | null>(null);
   const active = useTabActive();
   const [wasActive, setWasActive] = useState(active);
   if (active !== wasActive) {
     setWasActive(active);
-    if (!active) setView('calendar');
+    if (!active) {
+      setView('calendar');
+      setSearchOpen(false);
+      setQuery('');
+      setMenuOpen(false);
+    }
   }
   const reduceMotion = useReducedMotion();
   const viewOpacity = useSharedValue(1);
-  const layout = reduceMotion ? undefined : calendarLayout;
-  const monthTransition = reduceMotion ? undefined
-    : calendarJump?.direction === -1 ? monthFromLeft
-    : calendarJump?.direction === 1 ? monthFromRight
-    : monthIn;
   const viewAnimation = useAnimatedStyle(() => ({ opacity: viewOpacity.get() }));
   const [waiting, setWaiting] = useState<Waiting | null>(null);
-  /* 가리킨 기록 하나 — 그 줄로 굴려 잠시 칠한다(같은 기록도 다시 가리키면 다시 굴린다) */
+  /* 가리킨 기록 하나 — 그 카드로 굴려 잠시 칠한다(같은 기록도 다시 가리키면 다시 굴린다) */
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  /* 자정을 넘기면(껍데기가 오늘을 다시 물음) 오늘을 보던 사람은 새 오늘로 */
-  const seenToday = useRef(today);
-  useEffect(() => {
-    if (seenToday.current === today) return;
-    const was = seenToday.current;
-    seenToday.current = today;
-    setSelected((cur) => (cur === was ? today : cur));
-  }, [today]);
+  /* 자정을 넘기면(껍데기가 오늘을 다시 물음) 이번 달을 보던 사람은 새 달로 */
+  const [seenToday, setSeenToday] = useState(today);
+  if (seenToday !== today) {
+    setSeenToday(today);
+    if (month === seenToday.slice(0, 7) && picked == null) setMonth(thisMonth);
+  }
 
-  /* 저장된 기록만(RECORDS-CHRISTMAS R1) — 시작만 한 빈 운동은 줄 · 달력 점 · 묶음 · 찾기에 안 든다 */
+  /* 저장된 기록만(RECORDS-CHRISTMAS R1) — 시작만 한 빈 운동은 줄 · 달력 점 · 찾기에 안 든다 */
   const items = useMemo(() => recordsItemsOf({ older: s.older, items: s.items, pending: s.pending }, measurementsAllowed), [measurementsAllowed, s.older, s.items, s.pending]);
+  const marks = useMemo(() => dayMarks(items), [items]);
+
+  /** 그날 카드로 — 그 달을 목록의 시작으로 두고 굴린다. 오늘이면 고른 날을 비운다(오늘 카드는 늘 선다) */
+  const goTo = (date: string) => {
+    setPicked(date === today ? null : date);
+    setMonth(date.slice(0, 7));
+    setExpanded(false);
+    setJump((j) => ({ date, id: (j?.id ?? 0) + 1 }));
+  };
 
   /* 날짜를 안 준 부탁의 날 — 목록이 있어야 안다. 없으면(아직 받는 중) 기다린다 */
   const dayFor = (w: Waiting, list: readonly RecordItem[] | null): string | null => {
@@ -207,16 +203,31 @@ export function RecordsTab({
     }
     return w.recent ? resolveRecentDate(list, w.category, today) : today;
   };
-  /* 기다리던 부탁의 날 — 목록이 오면 그날, 못 받았으면(받아 둔 것도 없음) 오늘. 사람이 날 · 묶음을 고르면 그 날로 굳힌다(commit) */
+  /* 기다리던 부탁의 날 — 목록이 오면 그날, 못 받았으면(받아 둔 것도 없음) 오늘 */
   const resolved = waiting ? (s.items ? dayFor(waiting, items) : s.error ? today : null) : null;
-  const day = waiting && resolved ? resolved : selected;
-  const commit = () => {
-    if (!waiting) return;
+  if (waiting && resolved) {
     setWaiting(null);
-    if (resolved) setSelected(resolved);
-  };
-  const month = day.slice(0, 7);
-  const markedDays = useMemo(() => recordedDays(items), [items]);
+    goTo(resolved);
+  }
+
+  const searching = searchOpen && query.trim().length > 0;
+  const loading = calendarLoading(s, `${month}-01`, searching, waiting != null && resolved == null);
+  const days = useMemo(() => {
+    if (searching) return feedDays(searchRecords(items, query, 'all'), filter);
+    const keep = [filter === 'all' && month === thisMonth ? today : null, picked].filter((d): d is string => d != null);
+    return feedDays(items, filter, { upto: monthLast(month), keep });
+  }, [filter, items, month, picked, query, searching, thisMonth, today]);
+  /* 묶음 · 달 · 찾는 말이 바뀌면 처음 몇 날부터 다시 */
+  const feedKey = `${month}|${filter}|${searching ? query.trim() : ''}`;
+  const [seenFeed, setSeenFeed] = useState(feedKey);
+  if (seenFeed !== feedKey) {
+    setSeenFeed(feedKey);
+    setLimit(PAGE);
+  }
+  /* 굴려 갈 날은 늘 그린다 */
+  const jumpAt = jump ? days.findIndex((d) => d.date === jump.date) : -1;
+  const shown = days.slice(0, Math.max(limit, jumpAt + 3));
+
   const overflow = viewportHeight > 0 && contentHeight > viewportHeight + 2;
   const scrolls = refreshing === 'scroll' || (overflow && refreshing !== 'pull');
   const refresh = async (kind: RefreshKind = 'retry') => {
@@ -226,10 +237,9 @@ export function RecordsTab({
   };
   const pull = useRecordsPull(!scrolls && refreshing == null, () => refresh('pull'));
 
-  /* 옛 달을 고르면 그 달만 더 받는다 */
-  /* 날짜를 고를 때마다 — 받아 둔 달이 쓰기 뒤로 낡았거나 실패했으면 다시 받는다(낡지 않았으면 아무것도 안 함, R2) */
-  useEffect(() => { void loadOlderMonth(month); }, [day, month, s.from]);
-  /* 다른 탭 · 위에 쌓인 화면(투구 기록 · 운동 · 체크인)에서 돌아오면 새로 받는다 — 날짜 · 묶음 · 자리는 그대로 */
+  /* 최근 창보다 옛 달을 고르면 그 달만 더 받는다 — 받아 둔 달이 쓰기 뒤로 낡았거나 실패했으면 다시(낡지 않았으면 아무것도 안 함, R2) */
+  useEffect(() => { void loadOlderMonth(month); }, [month, s.from]);
+  /* 다른 탭 · 위에 쌓인 화면(투구 기록 · 운동 · 체크인)에서 돌아오면 새로 받는다 — 달 · 묶음 · 자리는 그대로 */
   useOnTabActive(() => void reloadRecords(today));
   useFocusRefresh(() => {
     void reloadRecords(today);
@@ -237,38 +247,39 @@ export function RecordsTab({
     setReadRevision((n) => n + 1);
   });
   const scroll = useAnimatedRef<Animated.ScrollView>();
-  /* 묶음(투구 · 운동 · 암케어)을 바꾸면 맨 위 주인공 카드부터 — 앞 묶음에서 굴린 자리에 머물지 않게 */
+  /* 묶음(투구 · 운동 · 암케어)을 바꾸면 맨 위부터 — 앞 묶음에서 굴린 자리에 머물지 않게 */
   useEffect(() => {
-    if (view === 'stats') scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [segment, view, scroll]);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [segment, filter, view, scroll]);
   useRetapTop(() => scroll.current?.scrollTo({ y: 0, animated: true }));
   const previousView = useRef(view);
   useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
     if (previousView.current === view) return;
     previousView.current = view;
     if (!reduceMotion) {
       viewOpacity.set(0.58);
       viewOpacity.set(withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }));
     }
-  }, [reduceMotion, scroll, view, viewOpacity]);
+  }, [reduceMotion, view, viewOpacity]);
 
-  useRecordsIntent((i, { fromSave }) => {
-    setFocus(i.recordId ? { id: i.recordId } : null);
-    /* 저장 뒤 돌아오기 — 날짜 · 자리는 그대로, 묶음만 입력을 연 묶음으로(방금 남긴 줄이 다시 나타난 줄에 가려지지 않게, R2) */
-    if (fromSave) {
-      setFilter((current) => calendarFilterAfterIntent(current, i));
-      return;
-    }
-    setView(i.view === 'stats' ? 'stats' : 'calendar');
-    setRailReset((n) => n + 1);
-    setCalendarJump(null);
-    setExpandedRecord(i.recordId);
-    setExpanded(false);
+  const closeSearch = () => {
     if (searchOpen) Keyboard.dismiss();
     setSearchOpen(false);
     setQuery('');
-    setLinkSeq((n) => n + 1);
+  };
+  useRecordsIntent((i, { fromSave }) => {
+    setFocus(i.recordId ? { id: i.recordId } : null);
+    const record = i.recordId ? items.find((r) => r.id === i.recordId) ?? null : null;
+    /* 저장 뒤 돌아오기 — 달 · 자리는 그대로, 방금 남긴 줄이 고른 묶음에 가려지면 전체로 */
+    if (fromSave) {
+      setFilter((current) => feedFilterAfterIntent(current, i.category, record));
+      return;
+    }
+    setView(i.view === 'stats' ? 'stats' : 'calendar');
+    setExpandedRecord(i.recordId);
+    setExpanded(false);
+    setMenuOpen(false);
+    closeSearch();
     if (i.view === 'stats') {
       /* '지난 운동' 같은 통계 링크는 그 묶음으로 연다(컨디션은 따로 없다) */
       if (i.category === 'pitch') setSegment('pitch');
@@ -277,116 +288,113 @@ export function RecordsTab({
       scroll.current?.scrollTo({ y: 0, animated: false });
       return;
     }
-    setFilter((current) => calendarFilterAfterIntent(current, i));
+    setFilter((current) => feedFilterAfterIntent(current, i.category, record));
     if (i.date) {
       setWaiting(null);
-      setSelected(i.date);
+      goTo(i.date);
     } else if (i.recordId || i.recent) {
       const d = dayFor(i, s.items ? items : null);
       if (d) {
         setWaiting(null);
-        setSelected(d);
+        goTo(d);
       } else setWaiting({ category: i.category, recordId: i.recordId, recent: i.recent });
     } else {
       setWaiting(null);
-      setSelected(today);
+      goTo(today);
     }
-    if (!i.recordId) scroll.current?.scrollTo({ y: 0, animated: false });
   });
-  const searching = searchOpen && query.trim().length > 0;
-  const loading = calendarLoading(s, day, searching, waiting != null && resolved == null);
-  const firstUse = s.items != null && items.length === 0;
 
-  /*
-   * 그날 묶음(RECORDS-CHRISTMAS R1) — 저장된 묶음이 0~1개면 줄을 숨기고, 섞인 날은 전체 + 있는 묶음만. 찾는 중 · 통계는 넷 그대로.
-   * 날을 옮겨도 고른 묶음이 그날 있으면 그대로. 그날을 다 받고(받는 중 · 실패 아님) 없다는 게 확인되면 '전체'로 돌린다(링크로 연 날도 같다).
-   */
-  const dayView = useCalendarDayView(items, day, filter);
-  /* 확인 = 그날을 덮는 요청(최근 창 또는 그 달)이 마지막 쓰기 뒤에 성공으로 끝남 — 다른 요청이 끝난 것으로 단정하지 않는다(R2) */
-  if (view === 'calendar' && !searching) {
-    const next = settleDayFilter({ filter, present: dayView.present, read: loading ? 'pending' : dayReadOf(day), key: `${day}|${linkSeq}`, settledFor });
-    if (next.settledFor !== settledFor) setSettledFor(next.settledFor);
-    if (next.filter !== filter) setFilter(next.filter);
+  /* 가리킨 기록 — 목록에 들어오면(저장 뒤 새로 받은 뒤일 수 있다) 그 카드로 굴리고 잠시 칠한다. 고른 달보다 뒤의 기록이면 그 달로 */
+  const focusDay = focus ? items.find((r) => r.id === focus.id)?.date ?? null : null;
+  const [handledFocus, setHandledFocus] = useState<typeof focus>(null);
+  if (focus && handledFocus !== focus && focusDay && view === 'calendar') {
+    setHandledFocus(focus);
+    if (focusDay.slice(0, 7) > month) setMonth(focusDay.slice(0, 7));
+    setJump((j) => ({ date: focusDay, id: (j?.id ?? 0) + 1, flash: focus.id }));
   }
-  /* 줄이 숨은 날(묶음 0~1개)은 그날 전체를 본다 — 고른 묶음은 남겨 두어 다음 섞인 날에 다시 쓴다 */
-  const { strip, dayFilter } = dayView;
-  const list = searching ? searchRecords(items, query, filter) : dayView.list;
 
-  /* 가리킨 줄로 굴리기 — 목록 칸의 자리와 그 줄의 자리를 다 안 뒤에 한 번 */
+  /* 카드 자리(목록 칸 안) — 굴려 갈 카드의 자리를 안 뒤에 한 번 굴린다. 달력이 접히며 자리가 바뀌므로 한 박자 뒤에 잰 값을 쓴다 */
   const listY = useRef<number | null>(null);
-  const rowY = useRef(new Map<string, number>());
-  const scrolledFor = useRef<typeof focus>(null);
-  const visibleFocus = view === 'calendar' && focus && list.some((r) => r.id === focus.id) ? focus : null;
-  const tryScroll = useCallback(() => {
-    if (!visibleFocus || scrolledFor.current === visibleFocus || listY.current == null) return;
-    const focus = visibleFocus;
-    const y = rowY.current.get(focus.id);
+  const cardY = useRef(new Map<string, number>());
+  const jumped = useRef(0);
+  const tryJump = useCallback(() => {
+    if (!jump || jumped.current === jump.id || listY.current == null) return;
+    const y = cardY.current.get(jump.date);
     if (y == null) return;
-    scrolledFor.current = focus;
-    scroll.current?.scrollTo({ y: Math.max(0, listY.current + y - 120), animated: true });
-    setFlash(focus.id);
-  }, [scroll, visibleFocus]);
+    jumped.current = jump.id;
+    scroll.current?.scrollTo({ y: Math.max(0, listY.current + y - 8), animated: true });
+    if (jump.flash) setFlash(jump.flash);
+  }, [jump, scroll]);
   useEffect(() => {
-    const frame = requestAnimationFrame(tryScroll);
-    return () => cancelAnimationFrame(frame);
-  }, [tryScroll]);
+    const timer = setTimeout(tryJump, 90);
+    return () => clearTimeout(timer);
+  }, [tryJump, days]);
   useEffect(() => {
     if (!flash) return;
     const t = setTimeout(() => setFlash(null), 2400);
     return () => clearTimeout(t);
   }, [flash]);
 
-  const pick = (d: string, closeMonth = true) => {
-    if (closeMonth) setExpanded(false);
-    setCalendarJump(null);
+  const pick = (date: string) => {
     setExpandedRecord(null);
     setWaiting(null);
-    setSelected(d);
+    setFocus(null);
+    goTo(date);
+  };
+  const stepMonth = (dir: -1 | 1) => {
+    const next = shiftMonth(month, dir);
+    if (next > thisMonth) return;
+    setMonth(next);
+    setPicked(null);
+    setExpandedRecord(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const chooseFilter = (next: FeedFilter) => {
+    setFilter(next);
+    setExpandedRecord(null);
     setFocus(null);
   };
-  const jumpTo = (date: string, direction: CalendarJump['direction']) => {
-    pick(date, false);
-    setCalendarJump({ date, direction, id: ++nextCalendarJump.current });
-  };
-  const step = (dir: -1 | 1) => jumpTo(expanded ? sameDayIn(shiftMonth(month, dir), day) : shiftDateKey(day, dir * 7), dir);
 
   /*
-   * 그날 '기록하기'(RECORDS-HOME-QUICK-ENTRY-STATS) — 투구(오늘까지 · 첫 설정 뒤 · 열 수 있을 때)와 운동(오늘은 트레이닝 진행 화면, 어제 ~ 7일 전은 지난 운동 체크 시트).
-   * 찾는 중 · 그날을 받는 중이면 없다(전과 같은 가드). 하나뿐이면 바로 연다. 투구는 홈과 같은 날짜별 투구 입력 · 저장 · 기록 탭 돌아오기를 그대로 쓴다.
+   * 기록 남기기(RECORDS-HOME-QUICK-ENTRY-STATS) — 투구(오늘까지 · 첫 설정 뒤 · 열 수 있을 때)와 운동(오늘은 트레이닝 진행 화면, 어제 ~ 7일 전은 지난 운동 체크 시트).
+   * 위 '+' 는 오늘, 달력에서 고른 날은 그 카드 끝의 줄. 찾는 중 · 받는 중이면 없다. 투구는 홈과 같은 날짜별 투구 입력 · 저장 · 기록 탭 돌아오기를 그대로 쓴다.
    */
-  const choices = recordChoicesOf({
+  const choicesFor = (day: string) => recordChoicesOf({
     day, today, searching, loading,
     pitchOk: !pitchSetup && canOpen('/pitch/edit', release),
     liveOk: canOpen('/training-today', release),
     pastOk: canOpen(`/training/day/${day}`, release),
   });
-  const menuOpen = menuFor === day && choices.length > 1;
-  const pitchEntryHref = (date: string, id?: string, cat: RecordFilter = dayFilter) => {
+  const todayChoices = choicesFor(today);
+  /* 돌아올 때의 묶음 — 고른 묶음이 투구를 가리면 '투구'로 돌려받아 방금 남긴 줄이 보이게 */
+  const pitchEntryHref = (date: string, id?: string, cat: 'all' | 'pitch' = filter === 'all' ? 'all' : 'pitch') => {
     const q = ['fromRecords=1', id ? `id=${encodeURIComponent(id)}` : null, searching ? null : `cat=${cat}`].filter(Boolean).join('&');
     return `/pitch/${date}?${q}`;
   };
-  const runChoice = (choice: RecordChoice) => {
-    setMenuFor(null);
-    if (choice === 'pitch') return pushOpen(pitchEntryHref(day, undefined, pitchEntryCategory(dayFilter)) as Href);
+  const runChoice = (choice: RecordChoice, day: string) => {
+    setMenuOpen(false);
+    if (choice === 'pitch') return pushOpen(pitchEntryHref(day) as Href);
     if (workoutRouteOf(day, today) === 'live') return pushOpen({ pathname: '/training-today' as Href as never, params: { today } });
     setPastFor(day);
   };
-  const openRecordMenu = () => (choices.length === 1 ? runChoice(choices[0]) : setMenuFor(menuOpen ? null : day));
-  /* 저장이 끝났을 때 사람이 아직 그날 캘린더를 보고 있는가 — 늦게 온 답이 다른 날 · 통계로 옮긴 화면을 바꾸지 않게 */
-  const seen = useRef({ day, view });
-  useEffect(() => { seen.current = { day, view }; }, [day, view]);
+  const addActionsFor = (day: string): RecordAction[] => (day !== picked ? [] : choicesFor(day).map((choice) => ({
+    label: choice === 'pitch' ? '투구 기록 추가' : '운동 기록 추가',
+    onPress: () => runChoice(choice, day),
+  })));
+  /* 저장이 끝났을 때 사람이 아직 목록을 보고 있는가 — 늦게 온 답이 통계로 옮긴 화면을 바꾸지 않게 */
+  const seenView = useRef(view);
+  useEffect(() => { seenView.current = view; }, [view]);
   const onPastSaved = (date: string, names: string[]) => {
     const id = applySavedWorkoutChecks(date, names);
     void reloadRecords(today);
     setReadRevision((n) => n + 1);
-    if (seen.current.day !== date || seen.current.view !== 'calendar') return;
-    const present = dailyCategories(recordsItemsOf(recordsSnapshot(), measurementsAllowed), date);
-    setFilter((current) => filterAfterWorkoutSave(current, present));
+    if (seenView.current !== 'calendar') return;
+    setFilter((current) => (current === 'all' || current === 'workout' ? current : 'all'));
     setExpandedRecord(null);
     setFocus({ id });
   };
-  const actionsFor = (r: RecordItem) => {
-    const actions: { label: string; onPress: () => void }[] = [];
+  const actionsFor = (r: RecordItem): RecordAction[] => {
+    const actions: RecordAction[] = [];
     if (r.kind === 'checkin') return actions;
     if (r.kind === 'pitch') {
       const id = pitchLogIdOf(r.id);
@@ -401,117 +409,91 @@ export function RecordsTab({
     }
     const href = `/training/day/${r.date}?kind=${r.kind}` as const;
     if (canOpen(href, release)) {
-      const label = r.kind === 'training' ? '운동 상세' : r.kind === 'armcare' ? '암케어 상세' : '드릴 상세';
+      const label = r.kind === 'training' ? '운동 상세' : r.kind === 'armcare' ? '암케어 상세' : '레슨 상세';
       actions.push({ label, onPress: () => pushOpen(href) });
     }
     return actions;
   };
-
   const workoutVisible = (r: RecordItem) => (r.kind === 'training' || r.kind === 'armcare' || r.kind === 'drill')
     && canOpen(`/training/day/${r.date}?kind=${r.kind}`, release);
+  const speedOf = (r: FeedRecord) => (r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null);
+
   const showingCalendar = view === 'calendar';
-  const categoryStrip = (values: readonly RecordFilter[] | null, current: RecordFilter, choose: (value: RecordFilter) => void) => values ? (
-    <Animated.View layout={layout} accessibilityRole="tablist" style={styles.filters}>
-      <ClearGlassFace c={c} insetY={TAB_MOTION.iconGlassInsetY} />
-      {FILTERS.filter((f) => values.includes(f.value)).map((f) => {
-        const on = current === f.value;
-        return (
-          <Press
-            key={f.value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            onPress={() => {
-              choose(f.value);
-              setExpandedRecord(null);
-              setFocus(null);
-            }}
-            style={styles.chip}
-          >
-            {on && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: TAB_MOTION.iconGlassInsetY, bottom: TAB_MOTION.iconGlassInsetY, borderRadius: 20, backgroundColor: c.skyTint }]} />}
-            <Text style={{ color: on ? c.link : c.muted, fontSize: 15, fontWeight: on ? '700' : '600' }}>{f.label}</Text>
-          </Press>
-        );
-      })}
-    </Animated.View>
-  ) : null;
-  const nextViewLabel = showingCalendar ? '통계' : '캘린더';
-  // Keep the month on one line when the toolbar also holds three date buttons.
-  const inlineCalendarTools = width >= 430 && fontScale <= 1.1;
-  const calendarTools = (
-    <View style={styles.tools}>
-      <Press accessibilityRole="button" accessibilityLabel={expanded ? '이전 달' : '이전 주'} onPress={() => step(-1)} style={styles.navBtn}>
-        <Icon name="chevron-left" size={18} color={c.link} />
-      </Press>
-      <Press accessibilityRole="button" accessibilityLabel="오늘로" onPress={() => jumpTo(today, today === day ? 0 : today < day ? -1 : 1)} style={styles.todayBtn}>
-        <Text maxFontSizeMultiplier={1.45} style={[styles.todayLabel, { color: c.link }]}>오늘</Text>
-      </Press>
-      <Press accessibilityRole="button" accessibilityLabel={expanded ? '다음 달' : '다음 주'} onPress={() => step(1)} style={styles.navBtn}>
-        <Icon name="chevron-right" size={18} color={c.link} />
-      </Press>
-    </View>
-  );
-  const calendarControls = (
-    <View style={styles.monthRow}>
-      <Press
-        accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel={`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월, ${expanded ? '달 접기' : '달 전체 보기'}`}
-        onPress={() => {
-          if (!expanded && calendarJump && calendarJump.direction !== 0) {
-            setCalendarJump({ ...calendarJump, direction: 0 });
-          }
-          setExpanded(!expanded);
-        }}
-        style={styles.monthBtn}
-      >
-        <Text maxFontSizeMultiplier={1.55} style={[TYPE.card, styles.monthLabel, { color: c.ink }]}>{`${month.slice(0, 4)}년 ${Number(month.slice(5, 7))}월`}</Text>
-        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={c.muted} />
-      </Press>
-      {inlineCalendarTools ? calendarTools : null}
-    </View>
-  );
+  const awayFromToday = month !== thisMonth || picked != null;
+  /* 끝에 가까워지면 다음 날들을 더 그린다 */
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+    if (showingCalendar && contentOffset.y + layoutMeasurement.height > contentSize.height - 900) {
+      setLimit((n) => (n < days.length ? n + PAGE : n));
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 12 }}>
-      <RecordsSearchHeader
+      <RecordsHeader
         c={c}
-        active={active}
-        searchable={showingCalendar}
-        open={searchOpen && showingCalendar}
-        query={query}
-        nextView={nextViewLabel}
+        nextView={showingCalendar ? '통계' : '목록'}
         showMenu={!sharedHeader}
-        leading={showingCalendar ? calendarControls : (
-          <SegmentControl value={segment} onChange={(next) => commitStats(next, period)} c={c} />
-        )}
-        onToggleSearch={() => {
-          /* 찾기는 캘린더 안에서만 — 화면 · 고른 날짜는 그대로 둔다(통계에는 돋보기가 없다) */
-          if (!showingCalendar) return;
-          setExpandedRecord(null);
-          if (searchOpen) {
-            Keyboard.dismiss();
-            setQuery('');
-          }
-          setSearchOpen(!searchOpen);
-        }}
-        onChangeQuery={(value) => {
-          setQuery(value);
-          setExpandedRecord(null);
-        }}
+        leading={showingCalendar
+          ? <FeedFilterBar value={filter} onChange={chooseFilter} c={c} />
+          : <SegmentControl value={segment} onChange={(next) => commitStats(next, period)} c={c} />}
         onToggleView={() => {
-          if (searchOpen) {
-            Keyboard.dismiss();
-            setSearchOpen(false);
-            setQuery('');
-          }
+          closeSearch();
+          setMenuOpen(false);
           setView(showingCalendar ? 'stats' : 'calendar');
         }}
       />
-      {view === 'stats' ? (
+      {showingCalendar ? (
+        <View style={[styles.bar, READABLE_WIDE]}
+          onLayout={({ nativeEvent: { layout } }) => {
+            const next = { bottom: layout.y + layout.height, right: layout.x + layout.width };
+            setBarBox((prev) => (prev && prev.bottom === next.bottom && prev.right === next.right ? prev : next));
+          }}>
+          {searchOpen ? (
+            <SearchBar query={query} c={c} onClose={closeSearch}
+              onChange={(value) => {
+                setQuery(value);
+                setExpandedRecord(null);
+              }} />
+          ) : (
+            <MonthBar c={c} label={monthLabel(month, today)} expanded={expanded}
+              onToggle={() => {
+                setMenuOpen(false);
+                setExpanded(!expanded);
+              }}
+              right={(
+                <>
+                  {awayFromToday ? <TextButton label="오늘" onPress={() => pick(today)} c={c} /> : null}
+                  {expanded ? (
+                    <>
+                      <RoundButton icon="chevron-left" label="이전 달" onPress={() => stepMonth(-1)} c={c} />
+                      <RoundButton icon="chevron-right" label="다음 달" disabled={month >= thisMonth} onPress={() => stepMonth(1)} c={c} />
+                    </>
+                  ) : (
+                    <>
+                      <RoundButton icon="search" label="기록 찾기" c={c}
+                        onPress={() => {
+                          setMenuOpen(false);
+                          setExpandedRecord(null);
+                          setSearchOpen(true);
+                        }} />
+                      {todayChoices.length ? (
+                        <RoundButton solid icon="plus" c={c}
+                          label={todayChoices.length === 1 ? (todayChoices[0] === 'pitch' ? '오늘 투구 기록' : '오늘 운동 기록') : '오늘 기록 남기기'}
+                          expanded={todayChoices.length > 1 ? menuOpen : undefined}
+                          onPress={() => (todayChoices.length === 1 ? runChoice(todayChoices[0], today) : setMenuOpen(!menuOpen))} />
+                      ) : null}
+                    </>
+                  )}
+                </>
+              )} />
+          )}
+        </View>
+      ) : (
         <View pointerEvents="none" style={[READABLE_WIDE, { paddingHorizontal: SPACE.side }]}>
           <View style={[styles.statsDivider, { borderBottomColor: c.line }]} />
         </View>
-      ) : null}
+      )}
       <GestureDetector gesture={pull.gesture}>
         <View style={styles.scrollBody} collapsable={false}>
           <Animated.View pointerEvents="none" accessibilityElementsHidden={refreshing !== 'pull'} style={[styles.refreshIndicator, pull.indicator]}>
@@ -524,40 +506,19 @@ export function RecordsTab({
             scrollEnabled={scrolls}
             alwaysBounceVertical={scrolls}
             bounces={scrolls}
+            onScroll={onScroll}
+            scrollEventThrottle={64}
             onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
             onContentSizeChange={(_, height) => setContentHeight(height)}
             /*
              * 새로고침은 늘 붙여 두고 굴리기만 켜고 끈다 — iOS 는 refreshControl 을 붙였다 떼면 안의 화면을 통째로 새로 붙여, 펼친 운동 기록이 받는 순간
-             * 길어져(넘침) 다시 붙고(돌개 · 짧아짐) 또 붙는 것을 끝없이 되풀이했다(돌개가 안 멈추고 날짜 띠가 깜빡임, 2026-12-08 시뮬레이터 점검).
+             * 길어져(넘침) 다시 붙고(돌개 · 짧아짐) 또 붙는 것을 끝없이 되풀이했다(돌개가 안 멈추고 깜빡임, 2026-12-08 시뮬레이터 점검).
              */
             refreshControl={<RefreshControl refreshing={refreshing === 'scroll'} onRefresh={() => void refresh('scroll')} tintColor={c.link} />}
             style={[styles.scrollBody, pull.body, viewAnimation]}
             contentContainerStyle={[styles.content, { paddingBottom: bottom + 16 }, READABLE_WIDE]}
           >
             {standalone ? null : <PitchSeg value={RECORDS_PATH} onTab={onTab} />}
-            {view === 'calendar' ? (
-              <Animated.View layout={layout} style={styles.calendar}>
-                {inlineCalendarTools ? null : calendarTools}
-                <Animated.View collapsable={false} layout={layout} style={expanded ? styles.calendarWindow : undefined}>
-                  {expanded ? (
-                    <Animated.View key={`${month}:${calendarJump?.id ?? 'grid'}`} entering={monthTransition}>
-                      <View style={styles.week}>
-                        {WEEKDAYS.map((label) => (
-                          <Text key={label} maxFontSizeMultiplier={1.45} style={[styles.weekHead, { color: calendarLabelColor(c, label === '토' ? 'blue' : label === '일' ? 'red' : 'normal') }]}>{label}</Text>
-                        ))}
-                      </View>
-                      {monthWeeks(month).map((week, index) => (
-                        <WeekDateCells key={index} days={week} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} weekdays={false} inCard />
-                      ))}
-                    </Animated.View>
-                  ) : (
-                    <WeekDateRail weekJump={calendarJump} resetKey={railReset} date={day} today={today} markedDays={markedDays} onSelect={pick} c={c} inCard />
-                  )}
-                </Animated.View>
-              </Animated.View>
-            ) : null}
-
-            {view === 'calendar' ? categoryStrip(searching ? FILTERS.map((f) => f.value) : strip, filter, (value) => { commit(); setFilter(value); }) : null}
             {view === 'stats' ? (
               <RecordsDashboard
                 segment={segment}
@@ -579,90 +540,71 @@ export function RecordsTab({
               />
             ) : (
               <>
-                {/* 고른 날(찾는 중이면 '찾은 기록') · 그날 투구 남기기 */}
-                <Animated.View layout={layout} style={styles.dayTitle}>
-                  <View style={styles.heading}>
-                    <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[TYPE.card, styles.date, { color: c.ink }]}>
-                      {searching ? '찾은 기록' : `${korDay(day)} ${weekdayKo(day)}`}
-                    </Text>
-                    {!loading && list.length > 0 ? <Text style={[styles.count, { color: c.muted }]}>{list.length}개</Text> : null}
-                  </View>
-                  {/* 기록이 있는 날은 머리의 '기록하기' — 이미 남긴 투구가 빠뜨린 운동 남기기를 가리지 않게(빈 날은 아래 '기록 없음' 칸에) */}
-                  {choices.length && dayView.present.length ? (
-                    <RecordButton day={day} open={menuOpen} single={choices.length === 1 ? choices[0] : null} onPress={openRecordMenu} c={c} />
-                  ) : null}
-                </Animated.View>
-                {menuOpen && dayView.present.length ? <RecordMenu choices={choices} onChoose={runChoice} c={c} /> : null}
-
-                <Animated.View
-                  layout={layout}
-                  onLayout={(e) => {
-                    listY.current = e.nativeEvent.layout.y;
-                    tryScroll();
-                  }}
-                  style={[styles.list, { backgroundColor: c.card, boxShadow: c.float }]}
-                >
-                  {/* 가리킨 행이 잠시 강조되는 동안에는 바탕의 빛과 겹치지 않게 한다. */}
-                  {flash ? null : <HomeCardLight c={c} radius={RADIUS.card} />}
+                {expanded && !searchOpen ? (
+                  <Animated.View key={month} entering={reduceMotion ? undefined : monthIn}>
+                    <MonthCalendar month={month} today={today} picked={picked} marks={marks} onPick={pick} c={c} />
+                  </Animated.View>
+                ) : null}
+                <View style={styles.feed} onLayout={(e) => { listY.current = e.nativeEvent.layout.y; }}>
                   {loading ? (
-                    s.items == null && s.error ? (
-                      <View style={styles.state}>
-                        <Icon name="circle-alert" size={20} color={c.danger} />
-                        <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{s.error}</Text>
-                        <ActionButton glass compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
-                      </View>
-                    ) : (
-                      <RecordsLoading color={c.muted} />
-                    )
-                  ) : firstUse && choices.length === 0 ? (
-                    <EmptyLine c={c} text="아직 남긴 기록이 없어요" />
-                  ) : list.length === 0 && !searching && dayView.present.length === 0 ? (
-                    <View style={styles.state}>
-                      <Text style={[TYPE.body, { color: c.muted, textAlign: 'center' }]}>기록 없음</Text>
-                      {choices.length ? (
-                        <>
-                          {/* 단추는 늘 남는다 — 다시 누르면 접힌다(펴짐 상태 · 초점 유지) */}
-                          <RecordButton day={day} open={menuOpen} single={choices.length === 1 ? choices[0] : null} onPress={openRecordMenu} c={c} />
-                          {menuOpen ? <RecordMenu choices={choices} onChoose={runChoice} c={c} inset /> : null}
-                        </>
-                      ) : null}
+                    <View style={[styles.stateCard, { backgroundColor: c.card, boxShadow: c.float }]}>
+                      {s.items == null && s.error ? (
+                        <View style={styles.state}>
+                          <Icon name="circle-alert" size={20} color={c.danger} />
+                          <Text style={[TYPE.body, { color: c.ink, textAlign: 'center' }]}>{s.error}</Text>
+                          <ActionButton glass compact label="다시 불러오기" onPress={() => void refresh()} style={{ marginTop: 4 }} />
+                        </View>
+                      ) : (
+                        <RecordsLoading color={c.muted} />
+                      )}
                     </View>
-                  ) : list.length === 0 ? (
-                    <EmptyLine c={c} text={searching ? '찾는 기록이 없어요' : dayFilter === 'all' ? '기록 없음' : `${CATEGORY_LABEL[dayFilter]} 기록 없음`} />
+                  ) : shown.length === 0 ? (
+                    <View style={[styles.stateCard, { backgroundColor: c.card, boxShadow: c.float }]}>
+                      <EmptyLine c={c} text={searching ? '찾는 기록이 없어요' : '기록 없음'} />
+                    </View>
                   ) : (
-                    list.map((r, i) => (
-                      <Fragment key={r.id}>
-                        {searching && (i === 0 || list[i - 1].date !== r.date) ? (
-                          <Text style={[styles.searchDate, { color: c.muted }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>{`${korDay(r.date)} · ${weekdayKo(r.date)}`}</Text>
-                        ) : null}
-                        <TimelineRow
-                          record={r}
-                          first={i === 0 || (searching && list[i - 1].date !== r.date)}
-                          highlighted={flash === r.id}
-                          expanded={expandedRecord === r.id}
-                          stackValue={stackContent}
-                          actions={expandedRecord === r.id ? actionsFor(r) : []}
-                          showWorkout={workoutVisible(r)}
-                          revision={readRevision}
-                          speed={r.kind === 'pitch' && canOpen(`/pitch/${r.date}`, release) ? speed : null}
-                          onToggle={() => setExpandedRecord((current) => current === r.id ? null : r.id)}
-                          onLayout={(y) => {
-                            rowY.current.set(r.id, y);
-                            if (focus?.id === r.id) tryScroll();
-                          }}
-                          c={c}
-                        />
-                      </Fragment>
-                    ))
+                    shown.map((day, i) => {
+                      /* 달이 바뀌는 자리에 가름 — 첫 카드는 달 줄의 달과 견준다(찾는 중이면 달 줄이 없어 늘 가름) */
+                      const m = day.date.slice(0, 7);
+                      const before = i > 0 ? shown[i - 1].date.slice(0, 7) : searching ? null : month;
+                      const divider = m !== before ? monthLabel(m, today) : null;
+                      return (
+                        <Fragment key={day.date}>
+                          {divider ? <MonthDivider label={divider} c={c} /> : null}
+                          <DayCard
+                            day={day}
+                            today={today}
+                            speedOf={speedOf}
+                            expandedId={expandedRecord}
+                            flashId={flash}
+                            stack={stackContent}
+                            actionsFor={actionsFor}
+                            workoutVisible={workoutVisible}
+                            revision={readRevision}
+                            addActions={searching ? [] : addActionsFor(day.date)}
+                            onToggle={(id) => setExpandedRecord((current) => (current === id ? null : id))}
+                            onLayout={(y) => { cardY.current.set(day.date, y); }}
+                            c={c}
+                          />
+                        </Fragment>
+                      );
+                    })
                   )}
-                </Animated.View>
+                </View>
               </>
             )}
-            {view === 'calendar' && s.items && s.error ? <Text style={{ color: c.muted, fontSize: 13 }}>{s.error} 받아 둔 기록이에요.</Text> : null}
-
+            {view === 'calendar' && s.items && s.error ? <Text style={[TYPE.sub, { color: c.muted }]}>{s.error} 받아 둔 기록이에요.</Text> : null}
           </Animated.ScrollView>
         </View>
       </GestureDetector>
+      {/* '+' 고르기 — 달 줄 바로 밑 오른쪽에 뜬다. 밖을 누르면 접힌다(iOS 는 부모 밖으로 나간 자식이 눌리지 않아 화면 전체 판 위에 그린다) */}
+      {menuOpen && todayChoices.length > 1 && barBox ? (
+        <Pressable accessible={false} onPress={() => setMenuOpen(false)} style={[StyleSheet.absoluteFill, styles.scrim]}>
+          <View style={[styles.menuAt, { top: barBox.bottom + 2, right: Math.max(SPACE.side, width - barBox.right + SPACE.side) }]}>
+            <RecordMenu choices={todayChoices} onChoose={(choice) => runChoice(choice, today)} c={c} />
+          </View>
+        </Pressable>
+      ) : null}
       {/* 날짜 열쇠로 그린다 — 다른 날 · 닫기면 고른 것이 사라진다 */}
       {pastFor ? (
         <PastWorkoutSheet key={pastFor} date={pastFor} c={c}
@@ -675,27 +617,10 @@ export function RecordsTab({
   );
 }
 
-/** '기록하기' — 고르기가 하나뿐이면 그 이름(투구 기록 · 운동 기록)으로 바로 연다 */
-function RecordButton({ day, open, single, onPress, c }: { day: string; open: boolean; single: RecordChoice | null; onPress: () => void; c: Palette }) {
-  const label = single === 'pitch' ? '투구 기록' : single === 'workout' ? '운동 기록' : '기록하기';
+/** 오늘 기록 고르기 두 줄 — 투구 · 운동(홈과 같은 그림). '+' 밑에 뜬다 */
+function RecordMenu({ choices, onChoose, c }: { choices: RecordChoice[]; onChoose: (choice: RecordChoice) => void; c: Palette }) {
   return (
-    <GlassPress compact c={c}
-      accessibilityRole="button"
-      accessibilityLabel={`${korDay(day)} ${label}`}
-      accessibilityState={single ? undefined : { expanded: open }}
-      onPress={onPress}
-      style={styles.add}
-    >
-      <Icon name="plus" size={16} color={c.link} />
-      <Text maxFontSizeMultiplier={1.6} style={[TYPE.buttonCompact, { color: c.link }]}>{label}</Text>
-    </GlassPress>
-  );
-}
-
-/** 그날 고르기 두 줄 — 투구 · 운동(홈과 같은 그림) */
-function RecordMenu({ choices, onChoose, c, inset = false }: { choices: RecordChoice[]; onChoose: (choice: RecordChoice) => void; c: Palette; inset?: boolean }) {
-  return (
-    <View accessibilityRole="menu" style={[styles.menu, inset ? styles.menuInset : { backgroundColor: c.card, boxShadow: c.float }]}>
+    <View accessibilityRole="menu" style={[styles.menu, { backgroundColor: c.card }]}>
       {choices.map((choice, i) => (
         <Press key={choice} accessibilityRole="menuitem" accessibilityLabel={choice === 'pitch' ? '투구 기록하기' : '운동 기록하기'} onPress={() => onChoose(choice)}
           style={[styles.menuRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
@@ -722,38 +647,23 @@ function RecordsLoading({ color }: { color: string }) {
     const timer = setTimeout(() => setVisible(true), 450);
     return () => clearTimeout(timer);
   }, []);
-  return visible ? <ActivityIndicator accessibilityLabel="기록을 불러오는 중이에요" color={color} style={styles.loading} /> : null;
+  return visible ? <ActivityIndicator accessibilityLabel="기록을 불러오는 중이에요" color={color} style={styles.loading} /> : <View style={styles.loading} />;
 }
 
 const styles = StyleSheet.create({
   scrollBody: { flex: 1 },
   content: { paddingHorizontal: SPACE.side, gap: SPACE.gap },
   refreshIndicator: { position: 'absolute', top: 11, alignSelf: 'center', zIndex: 1 },
-  calendar: { gap: 4 },
-  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  monthLabel: { fontSize: 19, fontWeight: '800', flexShrink: 1 },
-  monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingStart: 2 },
-  tools: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end' },
-  navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  todayBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  todayLabel: { fontSize: 15, fontWeight: '600', paddingHorizontal: 6 },
-  calendarWindow: { overflow: 'hidden' },
-  week: { flexDirection: 'row', gap: 3 },
-  weekHead: { flex: 1, minWidth: 0, textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 3 },
+  /* 달 줄 — 고르개 줄 밑, 굴리는 목록 위에 붙어 있다 */
+  bar: { marginTop: 12, marginBottom: 10 },
   statsDivider: { height: 3, borderBottomWidth: StyleSheet.hairlineWidth },
-  filters: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', padding: TAB_MOTION.pillPadding },
-  chip: { minWidth: TAB_MOTION.height, minHeight: TAB_MOTION.height, paddingHorizontal: 13, alignItems: 'center', justifyContent: 'center' },
-  dayTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 2 },
-  heading: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'baseline', columnGap: 9, rowGap: 3 },
-  date: { fontSize: 20 },
-  count: { fontSize: 14, fontVariant: ['tabular-nums'] },
-  add: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  menu: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  menuInset: { alignSelf: 'stretch' },
+  feed: { gap: SPACE.gap },
+  stateCard: { borderRadius: RADIUS.card, overflow: 'hidden' },
+  scrim: { zIndex: 5 },
+  menuAt: { position: 'absolute', width: 220 },
+  menu: { borderRadius: RADIUS.card, overflow: 'hidden', boxShadow: '0 12px 32px rgba(0,0,0,0.45), inset 0 0 0 0.5px rgba(255,255,255,0.1)' },
   menuRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
   menuText: { flex: 1 },
-  list: { position: 'relative', borderRadius: RADIUS.card, overflow: 'hidden' },
-  searchDate: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 2 },
   state: { minHeight: 80, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 18 },
-  loading: { paddingVertical: 18 },
+  loading: { minHeight: 56, paddingVertical: 18 },
 });
