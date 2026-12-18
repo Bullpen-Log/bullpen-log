@@ -115,6 +115,10 @@ const NAV: NavCase[] = [
 ];
 for (const [id, locale, said, want, why] of NAV)
   await scenario({ id, family: 'NAV', fixture: 'coach thread, no pending card', locale, trigger: said, expected: `${why}: ${want}`, writes: 0 }, () => ({ ok: I.openIntentOf(said) === want, actual: I.openIntentOf(said) }));
+for (const phrase of ['영상 비교 보고 싶어', '영상 비교 화면 좀 보여줄래?', '영상 비교를 보고 싶습니다', '달력 열어주면 좋겠어', '달력으로 가고 싶어요', '달력 열어 주실 수 있나요?', '달력 열어줄래?', 'I’d like to see the calendar', 'Can you take me to video comparison?', 'カレンダーを見たい', '動画比較を開いてほしい'])
+  check(I.openIntentOf(phrase) === 'go', 'same request to open: ' + phrase);
+for (const phrase of ['영상 비교는 보고 싶지만 화면 이동은 하지 마.', '달력 열어주면 좋겠다고 했어', '보고 싶어', '달력 보고 싶지 않아', '달력 열어주는 방법 알려줘', '달력 열어줄 수 있는지 설명해줘', '“영상 비교 보고 싶어”라는 예시야', '구속이 얼마나 올랐는지 보고 싶어', '어깨를 열어주면 좋겠어', 'I want to see how to open the calendar', 'I don’t want to open the calendar', 'カレンダーの開き方を知りたい'])
+  check(I.openIntentOf(phrase) !== 'go', 'no automatic navigation: ' + phrase);
 const BACK: [string, 'ko' | 'en' | 'ja', string, boolean, string][] = [
   ['NAV-032', 'ko', '아까 보던 데로', true, 'return to the previous view'],
   ['NAV-033', 'ko', '원래 화면으로 돌아가줘', true, 'return phrasing'],

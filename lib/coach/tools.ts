@@ -25,7 +25,10 @@ import { scrubNames } from '@/lib/coach/ai-prompt';
 import type { DaySlot } from '@/lib/coach/week';
 import { RECORD_READERS, RECORD_WRITES, proposeRecord, type LastChange, type RecordSession, type TurnRefs } from '@/lib/coach/record-tools';
 import { OPEN_TOOLS } from '@/lib/coach/tool-defs';
+import { cardCopyOf, cardSlotLine } from '@/lib/coach/card-copy';
+import type { Speech } from '@/lib/coach/style';
 import { teamEventsOf } from '@/lib/coach/team-events';
+import { undoIntentOf, undoMatches } from '@/lib/coach/intent';
 import { excludedEquipment } from '@/lib/coach/equipment-said';
 
 /**
@@ -66,7 +69,7 @@ export type ToolSession = {
 /** 이번 주 틀의 지문 — 카드를 만든 그 틀일 때만 일정 바꾸기를 실행한다(그새 바뀌었으면 다시 말해 달라고) */
 export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 16);
 
-const canUse = (s: ToolSession, cap: Capability) => decideAccess(s.user, cap, { stage: releaseStage() }).allowed;
+const canUse = (s: Pick<ToolSession, 'user'>, cap: Capability) => decideAccess(s.user, cap, { stage: releaseStage() }).allowed;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -84,7 +87,45 @@ function rangeOf(input: Record<string, unknown>, today: string, maxDays: number)
 
 type Reader = (s: ToolSession, input: Record<string, unknown>) => Promise<{ text: string; error?: boolean }>;
 
-const EVENT_LABEL: Record<string, string> = Object.fromEntries(EVENT_KINDS.map((k) => [k.key, k.label]));
+/** 읽기 도구와 채팅의 오늘 일정은 같은 범위·종류를 쓴다. 제목·메모는 내보내지 않는다. */
+async function calendarRows(userId: string, from: string, to: string) {
+  const range = { gte: dbDate(from), lte: dbDate(to) };
+  const [own, team] = await Promise.all([
+    prisma.calendarEvent.findMany({ where: { userId, date: range }, orderBy: { date: 'asc' }, select: { date: true, time: true, title: true } }),
+    teamEventsOf(prisma, userId, from, to),
+  ]);
+  return [
+    ...own.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: calendarKindOf(e.title), from: '내 달력' })),
+    ...team.map((e) => ({ d: e.date, t: e.time, k: EVENT_KINDS.find((kind) => kind.key === e.kind)?.label ?? '기타', from: '팀 · 레슨' })),
+  ].sort((a, b) => (a.d === b.d ? (a.t ?? '').localeCompare(b.t ?? '') : a.d < b.d ? -1 : 1));
+}
+
+/** 투구 조언은 섞지 않고 달력과 주간 계획의 오늘 칸을 구분한다. 조회 실패는 빈 달력으로 말하지 않는다. */
+export async function todayAgenda(user: ToolSession['user'], today: string, slot: DaySlot | undefined, outing: string | null, locale: CoachLocale, speech: Speech) {
+  const rows = canUse({ user }, 'calendar') ? await calendarRows(user.id, today, today).catch(() => null) : null;
+  const casual = speech === 'casual';
+  const pick = (ko: string, en: string, ja: string) => locale === 'ko' ? ko : locale === 'en' ? en : ja;
+  const labels = cardCopyOf(locale).labels;
+  const lines: string[] = [];
+  if (!rows) lines.push(pick(casual ? '오늘 달력을 확인하지 못했어.' : '오늘 달력을 확인하지 못했습니다.', 'I couldn’t check your calendar today.', '今日のカレンダーを確認できませんでした。'));
+  else if (!rows.length) lines.push(pick(casual ? '오늘 달력에 등록된 일정은 없어.' : '오늘 달력에 등록된 일정은 없습니다.', 'Nothing on your calendar today.', casual ? '今日のカレンダーに予定はないよ。' : '今日のカレンダーに予定はありません。'));
+  else {
+    lines.push(pick('오늘 일정', 'Today’s schedule', '今日の予定'));
+    for (const row of rows.slice(0, 12)) {
+      const time = row.t == null ? pick('종일', 'All day', '終日') : /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row.t) ? row.t : pick('시간 미정', 'Time TBD', '時間未定');
+      const kind = row.k === '휴식' ? pick('휴식', 'rest', '休み') : labels.calendarKind[row.k];
+      const team = row.from === '팀 · 레슨' ? pick(' · 팀/레슨', ' · team/lesson', ' · チーム/レッスン') : '';
+      lines.push(time + '  ' + kind + team);
+    }
+    const more = rows.length - 12;
+    if (more > 0) lines.push(pick('외 ' + more + '건', 'and ' + more + ' more', 'ほか' + more + '件'));
+  }
+  const plan = slot && cardSlotLine(slot, locale);
+  if (plan) lines.push(pick('오늘 계획', 'Training plan', '練習計画') + ' · ' + plan);
+  if (outing === '오늘 등판' || outing === '오늘 불펜') lines.push(pick('체크인', 'Check-in', 'チェックイン') + ' · ' + labels.throwPlan[outing]);
+  return lines.join('\n');
+}
+
 const PROGRAM_STATUS: Record<string, string> = { active: '진행 중', done: '마침', ended: '그만둠' };
 
 /** 운동 시간 — 판을 안 닫아 몇 시간으로 남은 것(10-21 895분 같은)은 숫자를 안 준다(AI 가 그대로 읽어 '15시간 했다'고 말하지 않게) */
@@ -147,15 +188,7 @@ const READERS: Record<string, Reader> = {
     const { from, to } = input as { from: string; to: string };
     if (!DAY_RE.test(from) || !DAY_RE.test(to) || from > to) return { text: '날짜는 YYYY-MM-DD 로, 시작 날이 먼저예요.', error: true };
     if (daysBetween(from, to) >= 60 || to > shiftDateKey(s.today, 60) || from < shiftDateKey(s.today, -365)) return { text: '한 번에 60일, 오늘부터 60일 뒤까지 읽을 수 있어요.', error: true };
-    const range = { gte: dbDate(from), lte: dbDate(to) };
-    const [own, team] = await Promise.all([
-      prisma.calendarEvent.findMany({ where: { userId: s.user.id, date: range }, orderBy: { date: 'asc' }, select: { date: true, time: true, title: true } }),
-teamEventsOf(prisma, s.user.id, from, to),
-    ]);
-    const rows = [
-      ...own.map((e) => ({ d: keyOfDbDate(e.date), t: e.time, k: calendarKindOf(e.title), from: '내 달력' })),
-      ...team.map((e) => ({ d: e.date, t: e.time, k: EVENT_LABEL[e.kind] ?? '기타', from: '팀 · 레슨' })),
-    ].sort((a, b) => (a.d === b.d ? (a.t ?? '').localeCompare(b.t ?? '') : a.d < b.d ? -1 : 1));
+    const rows = await calendarRows(s.user.id, from, to);
     if (!rows.length) return { text: `${from} ~ ${to}: 일정 없음` };
     return { text: [`일정 ${from} ~ ${to} (날짜 | 시각 | 종류 | 어디):`, ...rows.map((e) => `- ${e.d} | ${e.t ?? '시각 없음'} | ${e.k} | ${e.from}`)].join('\n') };
   },
@@ -333,6 +366,13 @@ export function toolboxOf(s: ToolSession): Toolbox {
       const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(s.said);
       if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
       if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
+      if (name !== 'undo_change' && undoIntentOf(s.said) && (!OPEN_TOOLS.has(name) || undoMatches(s.said, 'pitch')))
+        return { text: '되돌리기에는 undo_change만 쓴다. 새 수정이나 삭제로 대신하지 않는다.', error: true };
+      /* 달력은 신·구 도구 모두에 있다. 같은 요청에는 같은 화면·접근 검사·이동 판정을 쓴다. */
+      if (name === 'open_screen' && record.caps.has('view') && parseToolInput(name, raw)?.screen === 'calendar') {
+        name = 'open_view';
+        raw = { view: 'calendar', which: 'latest', date: null, type: null, pick: null, name: null };
+      }
       if (RECORD_WRITES.has(name)) {
         const input = parseToolInput(name, raw);
         if (!input) return { text: '카드를 못 만들었어요: 입력 모양이 틀렸어요.', error: true };

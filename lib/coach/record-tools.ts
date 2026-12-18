@@ -19,14 +19,15 @@ import { EVENT_KINDS } from '@/lib/org/rules';
 import { isRestSession } from '@/lib/session-type';
 import { compareTotals, periodRange, priorOf, totalsFacts, totalsOf, type Period } from '@/lib/coach/facts';
 import type { TotalsClaim } from '@/lib/coach/fact-guard';
-import { backIntentOf, openIntentOf } from '@/lib/coach/intent';
+import { backIntentOf, openIntentOf, undoMatches } from '@/lib/coach/intent';
+import type { Speech } from '@/lib/coach/style';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { lookbackFloor, recentReports } from '@/lib/coach/lookback';
 import { compareFacts, comparePitch, describePitch, pitches, resolvePitch, revisionOf, savedAtText, shortDay, typeName, type PitchCompare, type PitchPick, type PitchRow, type Resolved } from '@/lib/coach/pitch-ref';
 import { abilitiesText } from '@/lib/coach/capabilities';
 import { originText } from '@/lib/coach/rule-origins';
 import { editRequestOf, saidEdit, targetFits } from '@/lib/coach/said-values';
-import { VIEWS, viewCapability, viewHref, viewLabel, type ViewId, type ViewParams } from '@/lib/coach/views';
+import { VIEW_IDS, VIEWS, viewCapability, viewHref, viewLabel, type ViewId, type ViewParams } from '@/lib/coach/views';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
 import { loadReportSummaries } from '@/lib/pitch-lab';
 
@@ -43,12 +44,13 @@ export type TurnRefs = {
   /** 이 답이 연 기록 하나 · 고치기 카드에 있는 공 수 — 답의 숫자를 이것과 맞춘다 */
   opened?: PitchRow | null;
   edits?: number[] | null;
+  undoBlocked?: 'pending' | 'target';
   /** 앞 답이 보여 준 목록(읽기만) — 이번 말의 차례는 여기서만 센다. 모델이 방금 받은 목록에서 대신 고르지 못한다 */
   shown?: readonly ShownChoice[];
   /** 이번 답이 보여 줄 목록 — 마디와 같이 저장된다 */
   choices?: ShownChoice[];
 };
-export type LastChange = { messageId: string; card: CoachCard & { receipt: CardReceipt } };
+export type LastChange = { pending?: boolean; messageId: string; card: CoachCard & { receipt: CardReceipt } };
 export type RecordSession = {
   user: { id: string; role: string | null | undefined; pilot?: boolean; /** 3D 비교만 — 성장기 · 키(리포트 화면과 같은 값) */ birthDate?: Date | null; heightCm?: number | null };
   today: string;
@@ -183,12 +185,53 @@ const viewCard = (s: RecordSession, view: ViewId, params: ViewParams, name: stri
   return { tool: 'open_view', title: L.record.openTitle(viewLabel(view, s.locale), name), lines, cta: L.cta.open, open: { kind: 'view', view, params }, ...(auto ? { auto: true as const } : {}) };
 };
 
+/* 모델이 도구를 생략하더라도 한 화면만 지목한 독립적인 부탁은 동일한 권한 검사를 거쳐 연다.
+ * 날짜·기록·ID가 필요하거나, 화면 두 개·질문·추가 요청이 섞인 경우는 추정하지 않는다. */
+export function directViewOf(said: string): ViewId | 'training_settings' | null {
+  if (openIntentOf(said) !== 'go') return null;
+  const text = said.normalize('NFKC').trim().replace(/[.!?~。]+$/, '').toLowerCase();
+  const ko = text.match(/^(.+?)(?:\s*(?:화면|탭|페이지))?(?:을|를|도|으로|로|은|는)?\s*(?:좀\s*)?(?:(?:열어|보여|띄워|켜|이동해|데려가)\s*(?:줘요?|주세요|줄래요?|주실래요?|주면\s*좋겠(?:어(?:요)?|습니다|다)|주시면\s*좋겠(?:어요|습니다)|(?:줄|주실)\s*수\s*(?:있(?:어(?:요)?|나(?:요)?|을까(?:요)?|습니까)|없을까(?:요)?))?|(?:보고|열고|가고|이동하고|들어가고)\s*싶(?:어(?:요)?|습니다|다|은데요?)|가자|가\s*줘|열기)$/);
+  const en = text.match(/^(?:(?:please|can you|could you|i want to|i'd like to|let me)\s+)?(?:open|show(?: me)?|go to|view|see|take me to)\s+(?:the\s+)?(.+?)(?:\s+(?:screen|tab|page))?$/);
+  const ja = text.match(/^(.+?)(?:の?画面)?(?:を|に|が)?(?:開いて|見せて|表示して|移動して|見たい|開きたい)(?:ください|です)?$/);
+  const label = (ko ?? en ?? ja)?.[1];
+  if (!label) return null;
+  const key = (v: string) => v.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const locale = ko ? 'ko' : en ? 'en' : 'ja';
+  /* '코치 설정'처럼 이름의 일부일 수 있으므로 전체 이름을 먼저 찾고, 없을 때만 호칭을 뺀다. */
+  const labels = ko ? new Set([label, label.replace(/^코치(?:님)?[, ]+/, '')]) : [label];
+  for (const candidate of labels) {
+    const name = key(candidate);
+    if (!name) continue;
+    /* 트레이닝 설정은 앱 설정과 경로가 다르고 이전 앱의 열기 단추로만 지원된다. */
+    if (['일반트레이닝설정', '트레이닝설정', 'trainingsettings', 'トレーニング設定'].includes(name)) return 'training_settings';
+    if (['코치기억설정', 'coachmemorysettings', 'コーチの記憶設定'].includes(name)) return 'coach_memory';
+    const matches = VIEW_IDS.filter((id) => {
+      const def = VIEWS[id];
+      return def.need === 'none' && [def.label[locale], ...def.alias[locale]].some((v) => key(v) === name);
+    });
+    if (matches.length) return matches.length === 1 ? matches[0] : null;
+  }
+  return null;
+}
+
+export function viewNotice(view: ViewId, locale: CoachLocale, speech: Speech) {
+  const name = viewLabel(view, locale);
+  if (locale === 'en') return 'Opening ' + name + '.';
+  if (locale === 'ja') return name + (speech === 'casual' ? 'を開くね。' : 'を開きます。');
+  return name + (speech === 'casual' ? ' 화면으로 안내할게.' : ' 화면으로 안내합니다.');
+}
+
 async function openView(s: RecordSession, input: Record<string, unknown>): Promise<Made> {
   const intent = openIntentOf(s.said);
   if (intent === 'ask') return { refuse: '사용자는 여는 방법을 물었다. 화면을 열지 말고 어디서 여는지 말로 설명한다.' };
   if (!s.caps.has('view')) return { refuse: OLD_APP };
   const view = input.view as ViewId;
   if (!can(s, view)) return { refuse: '이 사람은 지금 그 화면을 쓸 수 없다.' };
+  /* 같은 요청을 모델이 다른 화면으로 분류해도 자동으로 엉뚱한 곳을 열지 않는다. */
+  const compare = /영상\s*비교|비교\s*영상|\bvideo comparison\b|動画比較|映像の比較/i.test(s.said);
+  const calendar = /달력|캘린더|\bcalendar\b|カレンダー/i.test(s.said);
+  if (intent === 'go' && ((compare && view !== 'compare') || (calendar && view !== 'calendar')))
+    return { refuse: '요청한 화면과 다르거나 여러 화면이 언급됐다. 화면을 임의로 대신 열지 않는다.' };
   const auto = intent === 'go';
   const need = VIEWS[view].need;
   if (view === 'coach_memory' && !(await memoryReady(prisma))) return { refuse: '이 앱에는 아직 기억 화면이 없다. 있다고 말하지 않는다.' };
@@ -296,11 +339,59 @@ async function editLog(s: RecordSession, input: Record<string, unknown>): Promis
   };
 }
 
+/** 확인 전의 답은 실제 변경 카드만 근거로 쓴다. 하루 전체 공 수를 불펜 한 건의 값으로 대신하지 않는다. */
+export function actionReply(cards: readonly CoachCard[], turn: TurnRefs, locale: CoachLocale, speech: Speech, reply: string): string | null {
+  const casual = speech === 'casual';
+  const card = cards.length === 1 ? cards[0] : null;
+  if (card?.tool === 'undo_change' && turn.edits && card.changes?.length) {
+    const values = card.changes.map((c) => c.label + ' ' + c.from + ' → ' + c.to).join('\n');
+    const line = locale === 'en' ? 'Confirm below to restore the previous values.'
+      : locale === 'ja' ? (casual ? '下のボタンで元に戻せるよ。' : '下のボタンで元に戻せます。')
+      : casual ? '아래에서 되돌리기를 누르면 이전 값으로 돌아가.' : '아래에서 되돌리기를 누르면 이전 값으로 돌아갑니다.';
+    return values + '\n' + line;
+  }
+  if (!cards.length && turn.undoBlocked === 'pending') {
+    if (locale === 'en') return 'The proposed edit hasn’t been saved. Nothing was changed.';
+    if (locale === 'ja') return casual ? 'さっきの修正はまだ保存されていないよ。記録はそのままだよ。' : '先ほどの修正はまだ保存されていません。記録はそのままです。';
+    return casual ? '방금 제안한 수정은 아직 저장되지 않았어. 기록은 그대로야.' : '방금 제안한 수정은 아직 저장되지 않았습니다. 기록은 그대로입니다.';
+  }
+  if (!cards.length && turn.undoBlocked === 'target') {
+    if (locale === 'en') return 'I couldn’t match that request to the last saved change in this chat. Nothing was changed.';
+    if (locale === 'ja') return casual ? 'この会話の最後の変更と一致しないので、記録はそのままにしたよ。' : 'この会話の最後の変更と一致しないため、記録はそのままです。';
+    return casual ? '이 대화에서 마지막으로 저장한 변경과 요청이 맞지 않아. 기록은 그대로야.' : '이 대화에서 마지막으로 저장한 변경과 요청이 맞지 않아 기록은 그대로입니다.';
+  }
+  /* 한 곳으로 자동 이동하는 요청에만 적용한다. 여러 후보를 고르거나 변경을 확인할 때는 단추 안내가 필요하다. */
+  if (!card?.auto || turn.compare || turn.totals) return null;
+  /* 이미 정확히 설명한 기록은 그 말투와 수치를 보존한다. 자동 이동과 충돌하는 조작 안내만 대체한다. */
+  if (!/(?:눌러|누르|누른|누르면|터치|클릭|탭해|\b(?:tap|press|click|hit|select)\b|タップ|クリック|押し|押す)/i.test(reply)) return null;
+  if (card.open?.kind === 'back') {
+    if (locale === 'en') return 'Going back to the previous screen.';
+    if (locale === 'ja') return casual ? '元の画面に戻るね。' : '元の画面に戻ります。';
+    return casual ? '보던 화면으로 돌아갈게.' : '보던 화면으로 돌아갑니다.';
+  }
+  if (card.open?.kind === 'view' && card.open.view === 'pitch' && turn.opened) {
+    const record = describePitch(turn.opened, locale);
+    if (locale === 'en') return 'Opening the log for ' + record + '.';
+    if (locale === 'ja') return record + (casual ? 'の記録を開くね。' : 'の記録を開きます。');
+    return record + (casual ? ' 기록으로 안내할게.' : ' 기록으로 안내합니다.');
+  }
+  if (card.open?.kind === 'view' && VIEWS[card.open.view].need === 'none') return viewNotice(card.open.view, locale, speech);
+  return null;
+}
+
 async function undoChange(s: RecordSession): Promise<Made> {
   if (!s.caps.has('receipt')) return { refuse: OLD_APP };
   const last = await s.lastChange();
   if (!last) return { refuse: '이 대화에서 되돌릴 수 있는 바꾸기가 없다. 화면에서 직접 바꾼 것은 여기서 되돌리지 못한다고 말한다.' };
   const { receipt } = last.card;
+  if (last.pending) {
+    s.turn.undoBlocked = 'pending';
+    return { refuse: '최근 변경 제안은 아직 적용되지 않았다. 저장하지 않은 제안은 되돌릴 필요가 없다. 다른 기록은 그대로 둔다.' };
+  }
+  if (!undoMatches(s.said, receipt.domain)) {
+    s.turn.undoBlocked = 'target';
+    return { refuse: '요청한 대상과 이 대화에서 마지막으로 적용한 변경이 일치하는지 확인할 수 없다. 다른 기록으로 대체하지 않는다. 아무것도 바뀌지 않았다.' };
+  }
   const made = await undoCard(s, last, receipt);
   if (!made) return { refuse: '그 뒤에 다른 곳에서 바뀌었거나 지워졌다. 되돌리지 않는다고 말하고, 지금 값 그대로 둔다.' };
   return { card: made };
@@ -322,6 +413,13 @@ async function undoCard(s: RecordSession, last: LastChange, receipt: CardReceipt
   const [row] = await loadPitchRows(prisma, s.user.id, { id: receipt.ref });
   if (!row || revisionOf(row) !== receipt.revision) return null;
   const b = (receipt.before ?? {}) as PitchBefore;
+  if (!targetFits(s.said, row, s.today, { strict: true })) {
+    s.turn.undoBlocked = 'target';
+    return null;
+  }
+  if (/(?:투구|공)\s*(?:수|개수)|pitch count|球数/i.test(s.said) && b.pitchCount == null) return null;
+  if (/강도|effort|強度/i.test(s.said) && !('effortPct' in b || 'intensity' in b)) return null;
+  if (/종류|session type|種類/i.test(s.said) && !b.sessionType) return null;
   const e = (v: number | null | undefined) => (v == null ? '-' : String(Math.round(v) / 10));
   const changes = [
     ...(b.pitchCount != null ? [{ label: L.record.countLabel, from: pitches(row.count, s.locale), to: pitches(b.pitchCount, s.locale) }] : []),
@@ -347,11 +445,32 @@ export async function proposeRecord(s: RecordSession, name: string, input: Recor
 }
 export const RECORD_WRITES: ReadonlySet<string> = new Set(['open_view', 'edit_pitch_log', 'undo_change', 'go_back', 'memory']);
 
-/** 이 대화에서 마지막으로 적용한, 아직 되돌리지 않은 바꾸기 — 적용한 때가 가장 늦은 것 하나 */
-export async function lastChangeIn(db: Prisma.TransactionClient, userId: string, threadId: string | null): Promise<LastChange | null> {
-  if (!threadId) return null;
-  const rows = await db.coachMessage.findMany({ where: { userId, threadId, role: 'coach' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 60, select: { id: true, act: true } });
-  const all = rows.flatMap((m) => (readCards(m.act) ?? []).flatMap((c) => (c.receipt ? [{ messageId: m.id, card: { ...c, receipt: c.receipt } }] : [])));
+/** 방법을 물으면 변경 카드를 만들지 않는다. 과거에 복원했다는 사실은 현재 값이 같다는 뜻이 아니다. */
+export function pitchUndoHelp(user: RecordSession['user'], restored: boolean, locale: CoachLocale, speech: Speech): string | null {
+  if (!decideAccess(user, 'records', { stage: releaseStage() }).allowed) return null;
+  const casual = speech === 'casual';
+  if (locale === 'en') return (restored ? 'The last pitch edit in this chat was already undone.\n' : '') +
+    'After saving an edit here, say “Undo my last pitch log change”. Check the values, then tap Restore.';
+  if (locale === 'ja') return (restored ? (casual ? 'この会話での最後の投球記録の変更はすでに元に戻したよ。\n' : 'この会話での最後の投球記録の変更はすでに元に戻しました。\n') : '') +
+    (casual ? '変更を保存したら、同じ会話で「投球記録を元に戻して」と言ってね。内容を確認して「元に戻す」を押して。' : '変更を保存したら、同じ会話で「投球記録を元に戻して」と伝え、内容を確認して「元に戻す」を押してください。');
+  return (restored ? (casual ? '이 대화에서 마지막으로 수정한 투구 기록은 이미 되돌렸어.\n' : '이 대화에서 마지막으로 수정한 투구 기록은 이미 되돌렸습니다.\n') : '') +
+    (casual ? '수정을 저장한 뒤 같은 대화에서 “방금 수정한 투구 기록 되돌려줘”라고 말해. 바뀔 값을 확인하고 ‘되돌리기’를 누르면 돼.' : '수정을 저장한 뒤 같은 대화에서 “방금 수정한 투구 기록 되돌려줘”라고 말씀해 주십시오. 바뀔 값을 확인하고 ‘되돌리기’를 누르면 됩니다.');
+}
+
+/** 복원 이력과 지금 실행 가능한 변경은 별개다. 이력 설명은 동의·보관 기간 안에서만 허용한다. */
+export async function changesIn(db: Prisma.TransactionClient, userId: string, threadId: string | null, floor: Date | null): Promise<{ lastDone: LastChange | null; pitchRestored: boolean }> {
+  if (!threadId) return { lastDone: null, pitchRestored: false };
+  const rows = await db.coachMessage.findMany({ where: { userId, threadId, role: 'coach' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 60, select: { id: true, act: true, createdAt: true } });
+  const messages = rows.map((m) => ({ ...m, cards: readCards(m.act) ?? [] }));
+  const all = messages.flatMap((m) => m.cards.flatMap((c) => (c.receipt ? [{ messageId: m.id, createdAt: m.createdAt, card: { ...c, receipt: c.receipt } }] : [])));
+  all.sort((a, b) => b.card.receipt.at.localeCompare(a.card.receipt.at));
+  const pitch = floor && all.find((x) => x.createdAt >= floor && x.card.receipt.domain === 'pitch');
+  const pitchRestored = !!pitch && (pitch.card.tool === 'undo_change' || pitch.card.receipt.undone === true);
   /* 되돌리기 자신과 이미 되돌린 것은 건너뛰고 그 앞의 바꾸기 — 지금도 그 판인지는 카드를 만들 때 · 누를 때 다시 본다 */
-  return all.filter((x) => !x.card.receipt.undone && x.card.receipt.before && x.card.tool !== 'undo_change').sort((a, b) => b.card.receipt.at.localeCompare(a.card.receipt.at))[0] ?? null;
+  const last = all.find((x) => !x.card.receipt.undone && x.card.receipt.before && x.card.tool !== 'undo_change');
+  if (!last) return { lastDone: null, pitchRestored };
+  /* 아직 확인하지 않은 제안을 건너뛰어 그 이전의 저장을 '방금 거'로 선택하지 않는다. */
+  const pending = messages.some((m) => m.createdAt.getTime() > Date.parse(last.card.receipt.at) &&
+    m.cards.some((c) => !c.done && !c.end && !c.receipt && !c.open && c.tool !== 'undo_change' && c.changes?.length));
+  return { lastDone: { messageId: last.messageId, card: last.card, pending }, pitchRestored };
 }

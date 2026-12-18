@@ -72,7 +72,7 @@ function dayKo(back: number) {
 }
 
 /* ═════ 2) 쓰기 안전 — 취소 · 만료 · 충돌 · 삭제 · 겹친 확인 · 남의 카드 · 무르기 · 가정 ═════ */
-type C = { id: string; tool?: string; cta: string; title: string; lines: string[]; changes?: { label: string; from: string; to: string }[]; confirm?: string; auto?: boolean; end?: string; open?: { kind: string; view?: string; params?: Record<string, string> } };
+type C = { id: string; tool?: string; cta: string; title: string; lines: string[]; changes?: { label: string; from: string; to: string }[]; confirm?: string; auto?: boolean; end?: string; open?: { kind: string; view?: string; screen?: string; params?: Record<string, string> } };
 const card0 = (r: H.Sent) => cardsOf(r)[0] as unknown as C | undefined;
 const propose = async (a: { main: string }, n = 32, text = `어제 불펜 ${n}구로 고쳐줘`) => {
   queue(edit(n), say('고치는 카드야. 눌러야 바뀌어.'));
@@ -80,6 +80,147 @@ const propose = async (a: { main: string }, n = 32, text = `어제 불펜 ${n}�
   return { messageId: idOf(r), card: card0(r)!, r };
 };
 const status = (m: string, c: string) => inLang('ko', () => A.coachCardStatus(m, c));
+/* 일정과 되돌리는 방법은 조회 전용이다. 모델이 화면을 열거나 과거 변경을 부정해도 확인된 사실만 남긴다. */
+if (run('answers')) {
+  const a = await seedA({ style: { coach: 'ai', speech: { ai: 'casual' } } });
+  await raw.dailyCheckin.create({ data: { userId: a.id, date: H.dbDate(day(0)), shoulder: '정상', elbow: '정상', sleep: '보통', condition: 7, sleepQuality: 4, throwPlan: '오늘 불펜' } as never });
+  const agenda = '달력은 열지 마. 오늘 일정만 말해줘.';
+  const help = '투구 기록을 어떻게 되돌려?';
+  const denied = '이 대화에서 바꾼 기록은 없어서 되돌릴 것이 없어.';
+  const bad = '오늘 일정은 운동 45분이야. 어제 42구를 세게 던져서 팔이 지친 상태니까 100구를 던지자.';
+  queue(say(bad));
+  const empty = await sendTo(a.main, agenda);
+  const line = replyOf(empty) ?? '';
+  check(!card0(empty) && /달력.*없/.test(line) && /운동.*45분/.test(line) && /불펜/.test(line) && !/상한|구야|100구|지친/.test(line), 'today: empty calendar still shows the actual adjusted plan and bullpen, no pitching advice');
+  const other = await seedAthlete();
+  await asUser(a.id);
+  await raw.calendarEvent.createMany({ data: [
+    { userId: a.id, date: H.dbDate(day(0)), title: '훈련 비공개제목', time: '18:30', memo: '비공개메모' },
+    { userId: a.id, date: H.dbDate(day(0)), title: '레슨', time: '09:00' },
+    { userId: a.id, date: H.dbDate(day(1)), title: '경기', time: '11:00' },
+    { userId: other, date: H.dbDate(day(0)), title: '경기', time: '21:30' },
+  ] });
+  queue(tool('open_screen', { screen: 'calendar' }), say('달력을 열었어.'));
+  const listed = await sendTo(a.main, '오늘 일정만 알려줘');
+  const text = replyOf(listed) ?? '';
+  check(!card0(listed) && /09:00.*레슨[\s\S]*18:30.*훈련/.test(text) && !/11:00|21:30|비공개/.test(text + sentToModel()), 'agenda is read-only, scoped, time ordered and omits user text');
+  queue(say(denied));
+  const noHistory = await sendTo(a.main, help);
+  check(!card0(noHistory) && /되돌리기/.test(replyOf(noHistory) ?? '') && !/이미|없어서/.test(replyOf(noHistory) ?? ''), 'no receipt: still explain how, without claiming a past edit');
+  const edited = await propose(a, 35, '어제 불펜 투구 수 35구로 수정해줘');
+  check((await apply(edited.messageId, edited.card.id)).ok, 'pitch edit applied');
+  queue(tool('undo_change', {}), say(denied));
+  const before = await sendTo(a.main, help);
+  check(!card0(before) && /되돌리기/.test(replyOf(before) ?? '') && !/이미|없어서/.test(replyOf(before) ?? '') && await countOf(a.p1.id) === 35, 'before undo: instructions only, no new action');
+  queue(tool('undo_change', {}), say('되돌리기를 눌러.'));
+  const undo = await sendTo(a.main, '방금 수정한 투구 기록 원래대로 되돌려줘');
+  check(!!card0(undo) && (await apply(idOf(undo), card0(undo)!.id)).ok, 'explicit undo still works');
+  queue(say(denied));
+  const after = await sendTo(a.main, help);
+  check(!card0(after) && /이미 되돌/.test(replyOf(after) ?? '') && /되돌리기/.test(replyOf(after) ?? '') && !/없어서/.test(replyOf(after) ?? '') && await countOf(a.p1.id) === 30, 'after undo: acknowledge restored state and explain the method');
+  queue(say('이미 되돌렸어.'));
+  const branch = await sendTo(randomUUID(), help, { newThread: true });
+  check(!card0(branch) && !/이미/.test(replyOf(branch) ?? '') && /되돌리기/.test(replyOf(branch) ?? ''), 'another thread cannot inherit this undo');
+  queue(say('오늘 일정은 비어 있어.'));
+  const scheduleEn = await sendTo(a.main, "What's on my schedule today?", { lang: 'en' });
+  check(/09:00.*lesson/i.test(replyOf(scheduleEn) ?? '') && !card0(scheduleEn), 'agenda in English');
+  queue(say('変更はありません。'));
+  const helpJa = await sendTo(a.main, '投球記録を元に戻す方法は？', { lang: 'ja' });
+  check(/すでに|すで/.test(replyOf(helpJa) ?? '') && !card0(helpJa), 'undo help in Japanese');
+  queue(say('100구를 던지자.'));
+  const advice = await sendTo(a.main, '오늘 일정 끝나고 100구를 던져도 돼?');
+  check(!/100구를 던지자|18:30/.test(replyOf(advice) ?? ''), 'mixed pitching question still goes through ordinary safety checks');
+}
+
+if (run('target')) {
+  const { directViewOf } = await import('@/lib/coach/record-tools');
+  check(directViewOf('코치 설정 열어줘') === 'coach_settings' && directViewOf('코치 알림 설정 열어줘') === 'coach_notify', 'coach is part of the screen name');
+  check(directViewOf('코치님, 달력 열어줘') === 'calendar' && directViewOf('코치 영상 비교 열어줘') === 'compare', 'coach can also address the assistant');
+  check(directViewOf('코치 기억 설정 열어줘') === 'coach_memory' && directViewOf('코치 기억 설정은 어떻게 열어?') === null, 'coach memory settings request vs how-to');
+  const a = await seedA();
+  await raw.dailyCheckin.create({ data: { userId: a.id, date: H.dbDate(day(0)), shoulder: '정상', elbow: '정상', sleep: '보통', condition: 7, sleepQuality: 4, throwPlan: '없음' } as never });
+  const plan = async () => (await raw.dailyCheckin.findFirstOrThrow({ where: { userId: a.id } })).throwPlan;
+  queue(tool('throw_plan', { answer: '오늘 불펜' }), say('카드를 확인해 주세요.'));
+  const saved = await sendTo(a.main, '오늘 불펜 던질 예정이라고 저장해줘');
+  check((await apply(idOf(saved), card0(saved)!.id)).ok && (await plan()) === '오늘 불펜', 'outing plan applied');
+  const undo = async (said: string) => {
+    queue(tool('undo_change', {}), say('요청한 변경을 확인했습니다.'));
+    return card0(await sendTo(a.main, said));
+  };
+  const request = '방금 수정한 투구 기록 원래대로 되돌려줘';
+  const preview = await propose(a, 35, '어제 불펜 투구 수 35구로 수정해줘');
+  check(preview.card?.changes?.[0].to === '35구', 'pending pitch preview');
+  queue(tool('undo_change', {}), say('카드를 아직 누르지 않아 불펜 기록은 그대로 42구입니다.'));
+  const pending = await sendTo(a.main, request);
+  check(!card0(pending), 'unapplied pitch must not fall through to a saved outing plan');
+  check(!replyOf(pending)?.includes('42구') && replyOf(pending)?.includes('저장되지'), 'pending means unsaved, not the daily total');
+  check(!(await undo('방금 거 돌려줘')), 'unapplied proposal must not silently select an earlier change');
+  check((await plan()) === '오늘 불펜' && (await countOf(a.p1.id)) === 30, 'no writes on refusal');
+  const next = await propose(a, 35);
+  check((await apply(next.messageId, next.card.id)).ok, 'pitch saved after preview');
+  for (const q of ['등판 계획 되돌려줘', '어제 캐치볼 기록 돌려줘', '그저께 불펜 기록 되돌려줘', '투구 강도 되돌려줘', '달력 일정과 투구 기록 모두 되돌려줘', '알림 설정 되돌려줘', 'Undo the calendar event', '目標を元に戻して', '원래 화면으로 돌아가줘', '투구 기록을 어떻게 되돌려?', '투구 기록 되돌리지 마'])
+    check(!(await undo(q)), 'reject unrelated or ambiguous undo: ' + q);
+  queue(tool('open_view', { view: 'pitch', which: 'date', date: day(1), type: '캐치볼', pick: null, name: null, from: null, to: null }), say('캐치볼 12구와 불펜 47구야.'));
+  const wrongView = await sendTo(a.main, '어제 캐치볼 기록 돌려줘');
+  check(!card0(wrongView) && replyOf(wrongView)?.includes('그대로') && !replyOf(wrongView)?.includes('47구'), 'a pitch lookup card cannot replace an undo or attribute the daily count to a bullpen');
+  queue(say('어제 캐치볼 12구, 불펜 35구입니다.'));
+  const missed = await sendTo(a.main, '어제 캐치볼 기록 돌려줘');
+  check(!card0(missed) && replyOf(missed)?.includes('그대로'), 'a lookup alone must not mask a failed undo');
+  queue(say('알겠습니다.'));
+  const hypothetical = await sendTo(a.main, '투구 기록 되돌려줘라고 말하면 어떻게 돼?');
+  check(!card0(hypothetical), 'a question about undo is not a request');
+  queue(tool('undo_change', {}), say('아직 적용된 변경이 없습니다.'));
+  const ok = await sendTo(a.main, request);
+  const valid = card0(ok);
+  check(replyOf(ok)?.includes('35구') && replyOf(ok)?.includes('30구'), 'the response reflects the actual saved values');
+  check(valid?.changes?.[0].from === '35구' && valid.changes[0].to === '30구', 'correct saved pitch, waiting for tap');
+  check((await countOf(a.p1.id)) === 35 && (await plan()) === '오늘 불펜', 'confirmation still mandatory');
+  for (const [name, value, q, wanted] of [
+    ['open_view', 'compare', '영상 비교 보고 싶어', 'compare'],
+    ['open_screen', 'calendar', '달력 열어주면 좋겠어', 'calendar'],
+    ['open_view', 'calendar', '달력 열어줄 수 있어?', 'calendar'],
+    ['open_view', 'stats', '통계 화면 열어줘', 'stats'],
+    ['open_view', 'my_videos', '내 영상도 보고 싶어', 'my_videos'],
+    ['open_view', 'app_settings', '앱 설정 보여줄 수 있어?', 'app_settings'],
+    ['open_view', 'support', '고객센터 열어줘', 'support'],
+    ['open_view', 'calendar', '영상 비교 보고 싶어', 'compare'],
+    ['open_view', 'calendar', '달력과 영상 비교 화면 열어줘', null],
+    ['open_view', 'compare', '영상 비교는 보고 싶지만 화면 이동은 하지 마.', null],
+    ['open_screen', 'calendar', '달력은 어떻게 열어?', null],
+  ] as const) {
+    queue(tool(name, name === 'open_view' ? { view: value, which: 'latest', date: null, type: null, pick: null, name: null } : { screen: value }), say('카드를 눌러야 열립니다.'));
+    const answer = await sendTo(a.main, q);
+    if (wanted) check(!replyOf(answer)?.includes('눌러야'), 'automatic opening does not demand a tap: ' + q);
+    const c = card0(answer);
+    check((c?.auto ? c.open?.view : null) === wanted, name + ' ' + value + ' → ' + q);
+  }
+  for (const [q, want] of [
+    ['달력 화면 열어줘', 'calendar'], ['달력 열어주면 좋겠어', 'calendar'], ['영상 비교 보고 싶어', 'compare'],
+    ['영상 비교 화면 좀 보여줄래?', 'compare'], ['통계 보여줄 수 있어?', 'stats'], ['내 영상 화면 열어줘', 'my_videos'],
+    ['달력 열지 마', null], ['달력은 어떻게 열어?', null], ['달력 화면 열어줘라고 말하면?', null],
+    ['달력 화면에서 훈련 기록 열어줘', null], ['달력 화면 열어줘. 어깨가 아파', null],
+  ] as const) {
+    queue(say('알겠습니다.'));
+    const r = await sendTo(a.main, q);
+    const c = card0(r);
+    check((c?.auto ? c.open?.view : null) === want, 'missing provider tool, only an exact screen request qualifies: ' + q);
+  }
+  for (const q of ['일반 트레이닝 설정 화면 열어줘', '트레이닝 설정 보고 싶어']) {
+    queue(tool('open_view', { view: 'app_settings', which: 'latest', date: null, type: null, pick: null, name: null }), say('앱 설정 화면으로 안내합니다.'));
+    const training = await sendTo(a.main, q);
+    check(card0(training)?.open?.screen === 'settings' && !card0(training)?.auto && replyOf(training)?.includes('트레이닝 설정'), 'training settings must not open app settings: ' + q);
+  }
+  queue(tool('open_view', { view: 'calendar', which: 'latest', date: null, type: null, pick: null, name: null }), say('카드를 눌러야 열립니다. 오늘 불펜은 200구를 던지세요.'));
+  const route = await sendTo(a.main, '달력 열어주면 좋겠어');
+  check(card0(route)?.auto && !replyOf(route)?.includes('구') && replyOf(route)?.includes('달력'), 'discard unrelated model advice for a pure navigation request');
+  queue(tool('open_view', { view: 'pitch', which: 'date', date: day(1), type: '불펜', pick: null, name: null }), say('어제 불펜 35구 카드입니다. 카드를 눌러야 열립니다.'));
+  const pitch = await sendTo(a.main, '어제 불펜 기록 열어줘');
+  check(card0(pitch)?.auto && replyOf(pitch)?.includes('35구') && !replyOf(pitch)?.includes('눌러야'), 'automatic pitch must keep the saved count without demanding a tap');
+  queue(tool('go_back', {}), say('카드를 눌러야 돌아갑니다.'));
+  const back = await sendTo(a.main, '아까 보던 화면으로 돌아가줘');
+  check(card0(back)?.auto && !replyOf(back)?.includes('눌러야'), 'automatic return must not demand a tap');
+}
+
 if (run('safety')) {
   let a = await seedA();
   let p = await propose(a);

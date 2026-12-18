@@ -1,3 +1,4 @@
+import type { CardReceipt } from '@/lib/coach/card';
 import type { PitchPick } from '@/lib/coach/pitch-ref';
 
 /**
@@ -27,12 +28,33 @@ const BODY_OPEN =
 /** 저절로 움직이면 안 되는 말 */
 const standsStill = (t: string) => ABOUT_WORDS.test(t) || TAKE_BACK.test(t) || NO_MOVE.test(t);
 
+/** 간접적인 열기 부탁은 화면·기록을 지목한 경우에만. “얼마나 늘었는지 보고 싶어”는 수치 질문이다. */
+const SEE_SCREEN = /(?:화면|탭|페이지|달력|캘린더|영상\s*비교|비교\s*영상|내\s*영상|기록|불펜|통계|분석|리포트|보고서|설정|알림함|프로필|고객센터|라이브러리|메커니즘|암케어|체크인|오늘\s*운동)(?:을|를|도|이|가|으로|로|은|는)?\s*(?:좀\s*)?(?:보고|열고|가고|이동하고|들어가고)\s*싶(?:어(?:요)?|습니다|다|은데요?)[.!?~\s]*$/;
+const POLITE_OPEN = /(?:열어|보여|띄워|켜|데려가|이동해)\s*(?:주면\s*좋겠(?:어(?:요)?|습니다|다)|주시면\s*좋겠(?:어요|습니다)|(?:줄|주실)\s*수\s*(?:있(?:어(?:요)?|나(?:요)?|을까(?:요)?|습니까)|없을까(?:요)?)|주실래요?|주겠어(?:요)?|줘요)[.!?~\s]*$/;
+const SEE_EN = /^(?:please\s+)?(?:i(?:'d| would) like to|i want to|can i|could i|let me)\s+(?:see|view|open|go to|look at)\s+(?!(?:how|why|what|whether|if|when|where)\b).*(?:screen|page|tab|calendar|video comparison|my videos|stats|statistics|settings|log|report|library|profile|notifications|bullpen)[.!?\s]*$/i;
+const SEE_JA = /(?:画面|カレンダー|動画比較|映像の比較|マイ動画|記録|統計|分析|レポート|設定|通知|プロフィール|ライブラリ)(?:を|が|に)?(?:見たい|開きたい|移動したい)(?:です)?[。!?\s]*$/;
+
 /** 화면 열기 — 'go' 열어 달라 · 'ask' 어떻게 여는지 · 'none' 아님(저절로 옮기지 않는다) */
 export function openIntentOf(said: string): 'go' | 'ask' | 'none' {
   const t = n(said).replace(QUOTED, ' ').replace(BODY_OPEN, ' ');
   if (NO_OPEN.test(t) || standsStill(t)) return 'none';
-  if (HOW_OPEN.test(t)) return 'ask';
+  if (HOW_OPEN.test(t) || /(?:여는|열어\s*주는|들어가는|보는)\s*(?:법|방법)|\bhow to (?:open|find|see)\b|開き方/i.test(t)) return 'ask';
+  if (SEE_SCREEN.test(t) || POLITE_OPEN.test(t) || SEE_EN.test(t) || SEE_JA.test(t)) return 'go';
   return OPEN_KO.test(t) || OPEN_EN.test(t) || OPEN_JA.test(t) ? 'go' : 'none';
+}
+
+/** 한 가지 사실만 묻는 말. 일정 변경·화면 이동·투구 조언이 섞이면 원래 도구 판정에 맡긴다. */
+export function readOnlyQuestion(said: string): 'agenda' | 'pitchHelp' | null {
+  const t = n(said).toLowerCase().replace(/[.!?。~]+$/, '').trim();
+  const compact = t.replace(/\s+/g, '');
+  if (/^(?:(?:달력|캘린더|화면)(?:은|는|을|를)?(?:열지마(?:세요)?|열지말고|열지않고|안열고)[,.]*)?오늘(?:의)?(?:일정|스케줄)(?:만|을|은)?(?:좀)?(?:말해|알려|읽어)(?:줘요?|주세요|줄래요?|주실래요?)$/.test(compact)
+    || /^오늘(?:의)?(?:일정|스케줄)(?:은|이)?(?:뭐야|뭐예요|어떻게돼요?|뭐있어|뭐가있어)$/.test(compact)
+    || /^(?:(?:don't open|without opening) (?:the )?calendar[.,]? )?(?:(?:just )?(?:tell me|read) (?:my )?(?:schedule for today|today's schedule)|what(?:'s| is) on my (?:schedule|calendar) today)$/.test(t)
+    || /^(?:カレンダーを開かずに[、,]?)?今日の(?:予定|スケジュール)(?:だけ)?を?教えて(?:ください)?$/.test(compact)) return 'agenda';
+  if (/^(?:투구|피칭)(?:기록|수)(?:의)?(?:수정|변경)?(?:을|를|은|는)?(?:어떻게(?:되돌려|복원해|되돌리면돼|되돌릴수있어|되돌릴수있나)요?|(?:되돌리는|복원하는)(?:법|방법)(?:을)?(?:알려(?:줘요?|주세요))?)$/.test(compact)
+    || /^how (?:do|can) i (?:undo|revert|restore) (?:my |a |the )?(?:last )?(?:(?:edit|change) to (?:my )?)?pitch(?:ing)? (?:count|log|record)(?: edit| change)?$/.test(t)
+    || /^投球(?:記録|数)(?:の変更)?を?(?:どうやって元に戻すの|元に戻す方法(?:は|を教えて(?:ください)?)?)$/.test(compact)) return 'pitchHelp';
+  return null;
 }
 
 const BACK_KO = /(?:보던|있던|하던)\s*(?:데|곳|화면|자리)(?:로|으로)|(?:원래|이전|아까|방금|처음)\s*(?:보던\s*)?(?:화면|자리|탭)(?:으로|로)/;
@@ -54,6 +76,29 @@ export const undoIntentOf = (said: string): boolean => {
   const t = n(said);
   return !backIntentOf(t) && (UNDO_KO.test(t) || UNDO_EN.test(t) || UNDO_JA.test(t));
 };
+
+/** 되돌릴 대상을 명시했으면 그 종류만 허용한다. 모르는 대상이나 여러 대상은 최근 변경으로 대신하지 않는다. */
+const UNDO_TARGETS: readonly [CardReceipt['domain'], RegExp][] = [
+  ['throw_plan', /(?:등판|불펜|투구|던지는)\s*(?:계획|예정|답)|\b(?:outing|throwing|bullpen|pitching) plan\b|(?:登板|投球)予定/i],
+  ['pitch', /(?:투구|피칭|불펜|경기|캐치볼|라이브)\s*(?:기록|수|개수|강도|종류)|공\s*개수|\d+\s*구(?!속)|\b(?:pitch(?:ing)?|bullpen|throwing) (?:count|log|record|effort|session)s?\b|投球(?:記録|数|強度)|球数/i],
+  ['calendar', /달력|캘린더|일정|\b(?:calendar|schedule|event)\b|カレンダー|スケジュール/i],
+  ['level', /웨이트\s*경력|운동\s*경력|\btraining level\b|筋トレ歴/i],
+  ['equipment', /장비|기구|\bequipment\b|器具/i],
+  ['goal', /목표|\bgoal\b|目標/i],
+  ['program', /프로그램|\bprogram\b|プログラム/i],
+  ['today', /오늘\s*(?:운동|훈련|트레이닝)|\btoday(?:'s)? (?:training|workout)\b|今日の(?:練習|トレーニング)/i],
+  ['week', /(?:이번\s*주|주간)\s*(?:운동|훈련|계획)|\b(?:weekly|this week's) plan\b|(?:週間|今週の)計画/i],
+];
+
+const GENERIC_UNDO = /^(?:(?:(?:방금|아까|마지막|직전|그\s*앞의|이전|그|좀|다시|원래대로|수정한|바꾼|고친|적용한|저장한|변경한|변경|수정|내용|거|걸|것|도|을|를|한\s*번\s*더)\s*)*(?:(?:되)?돌려\s*(?:줘요?|주세요|놔|줄래요?)?|복원해\s*줘|취소해\s*줘|원래대로)|(?:please\s+)?(?:undo|revert)(?:\s+(?:that|it|my|the|last|previous|change|edit|one|again|please))*|put it back(?: to what it was)?|(?:さっきの|直前の|前の)?(?:変更|修正|保存|数字)?を?(?:元に戻して|取り消して)(?:ください)?)$/i;
+
+export function undoMatches(said: string, domain: CardReceipt['domain']): boolean {
+  const t = n(said).replace(/[\s.!?。~]+$/, '');
+  if (!undoIntentOf(t) || ABOUT_WORDS.test(t) || /어떻게|방법|하지\s*마|말고|되돌리지|모두|전부|한꺼번에|\b(?:how|don't|never|not|all|both)\b|戻さない|戻し方|全部/i.test(t)) return false;
+  if (GENERIC_UNDO.test(t)) return true;
+  const targets = UNDO_TARGETS.filter(([, re]) => re.test(t));
+  return targets.length === 1 && targets[0][0] === domain;
+}
 
 const VERB_NOUN = '(?:수정|변경|정정|추가|삭제|저장|기록|입력|등록|적용|이동|취소|해제|복사|설정|종료|조정|교체|정리|초기화|반영|연기)';
 const ASK_KO = new RegExp(
