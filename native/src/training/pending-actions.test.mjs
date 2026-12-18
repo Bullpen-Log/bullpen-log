@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FILM_VERDICTS } from '../../../lib/mechanics/program.ts';
 import { base, compile, findAll, hookRuntime } from '../../../scripts/native-compare-regress-ui.mts';
+import * as gears from '../../../lib/armcare/gear.ts';
+import * as gates from './switch-state.ts';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const first = (tree, predicate) => {
@@ -20,7 +22,7 @@ function verdictFixture() {
   const write = Promise.withResolvers();
   const calls = [];
   const { FilmVerdictButtons } = compile('native/src/mechanics/parts.tsx', {
-    ...base(hooks.api), '~/shell/action-button': {}, 'expo-symbols': {}, '@/lib/offline': {},
+    ...base(hooks.api), '~/shell/action-button': {}, '~/shell/instruction-text': {}, 'expo-symbols': {}, '@/lib/offline': {},
     '@/lib/mechanics/levels': {}, '@/lib/mechanics/program': { FILM_VERDICTS },
     '~/lib/rpc': { rpc: (...args) => { calls.push(args); return write.promise; } }, '~/shell/web-nav': {},
   });
@@ -55,62 +57,107 @@ test('saving locks every verdict, arm response and evidence checkbox and unlocks
   assert.ok(caption(render()).includes('저장 실패'));
 });
 
-for (const changed of [false, true]) for (const cancel of [false, true]) {
-  test(`armcare ${changed ? 'composition' : 'primary'} Start is locked through ${cancel ? 'cancel' : 'regeneration'} and refresh`, async () => {
-    const hooks = hookRuntime();
-    const mocks = base(hooks.api);
-    const write = Promise.withResolvers();
-    const refresh = Promise.withResolvers();
-    const dateKey = '2026-12-02';
-    const calls = [];
-    const plays = [];
-    let confirm;
-    const data = { tab: 'today', dateKey, routines: [], custom: {
-      kind: 'routine', decision: { kind: 'normal' },
-      routine: { kind: changed ? 'other' : 'normal', items: [{ exercise: { id: 'x' } }], notes: [] },
-    } };
-    const { default: Screen } = compile('native/src/app/training-armcare.tsx', {
-      ...mocks, 'expo-router': { useLocalSearchParams: () => ({}) },
-      'react-native': { ...mocks['react-native'], Alert: { alert: (_title, _message, actions) => {
-        confirm = actions.find(a => a.style === 'destructive').onPress;
-      } } },
-      '~/lib/ui': { ...mocks['~/lib/ui'], SURFACE: {} }, 'expo-symbols': {}, '~/shell/action-button': { ActionButton: 'ActionButton' },
-      '@/lib/pitching-content': {}, '@/lib/pitch-stats': { toDateKey: () => dateKey },
-      '~/armcare/guide': {}, '~/armcare/outbox': { onCheckResult: () => () => {}, drainChecks: () => {} },
-      '~/armcare/send': {}, '~/armcare/pain-guide-sheet': {}, '~/shell/web-nav': {}, '~/records/intent': {},
-      '~/mechanics/parts': { act: name => { calls.push(name); return write.promise; } },
-      '~/training/armcare-parts': { useCheckIntents: () => new Map(), doneWith: () => false, openPlay: (...args) => plays.push(args) },
-      '~/training/fav-button': {}, '~/training/remember': { useRememberPart: () => {} },
-      '~/training/screen': { s: {}, useScreenData: () => ({ data, fresh: true, load: () => refresh.promise }) },
-    });
-    const child = (tree, name) => first(tree, n => n.type?.name === name);
-    const render = () => hooks.render(() => {
-      const tab = child(Screen(), 'TodayTab');
-      const card = child(tab.type(tab.props), 'TodayCard');
-      return card.type(card.props);
-    });
-    if (changed) button(render(), '바뀐 구성 확인').onPress();
-    const start = () => {
-      const tree = render();
-      if (!changed) return button(tree, '시작하기');
-      const comp = child(tree, 'Composition');
-      return button(comp.type(comp.props), '이대로 시작하기');
-    };
-    const initial = start();
-    assert.equal(initial.disabled, false);
-    button(render(), cancel ? '루틴 취소' : '다시 만들기').onPress();
-    if (cancel) confirm();
-    assert.deepEqual(calls, [cancel ? 'armcare.cancelArmcareRoutine' : 'armcare.makeArmcareRoutine']);
-    initial.onPress();
-    assert.deepEqual(plays, [], 'a queued press cannot start the old routine');
-    assert.equal(start().disabled, true);
-    write.resolve({ ok: true });
-    await flush();
-    assert.equal(start().disabled, true);
-    refresh.resolve();
-    await flush();
-    assert.equal(start().disabled, false);
-    start().onPress();
-    assert.deepEqual(plays, [['today', 'd=' + dateKey]]);
-  });
-}
+for (const inline of [true, false])
+  for (const changed of [false, true])
+    for (const cancel of [true, false]) {
+      test(`armcare ${inline ? 'inline' : 'detail'} ${changed ? 'changed' : 'primary'} Start is locked through ${cancel ? 'cancel' : 'regeneration'} and refresh`, async () => {
+        const hooks = hookRuntime(),
+          mocks = base(hooks.api),
+          write = Promise.withResolvers(),
+          refresh = Promise.withResolvers(),
+          calls = [],
+          plays = [];
+        let confirm;
+        const { TodayCard } = compile('native/src/training/armcare-today.tsx', {
+          ...mocks,
+          '@/lib/armcare/gear': gears,
+          '@/lib/pitch-stats': {},
+          'expo-symbols': {},
+          '~/armcare/outbox': { checkOutbox: { visible: () => [] } },
+          '~/armcare/pain-guide-sheet': {},
+          '~/armcare/send': {},
+          '~/lib/ui': { ...mocks['~/lib/ui'], SURFACE: {}, SPACE: {}, RADIUS: {}, withAlpha: () => '' },
+          '~/lib/store': { cacheEpoch: () => 1 },
+          '~/mechanics/parts': {
+            act: (name) => {
+              calls.push(name);
+              return write.promise;
+            },
+          },
+          '~/records/intent': {},
+          '~/shell/app-dialog': { showAppAlert: (t, m, a) => (confirm = a.find((b) => b.style === 'destructive').onPress) },
+          '~/shell/home-card-light': {},
+          '~/shell/tab-pager': {},
+          '~/shell/web-nav': {},
+          './armcare-parts': { useCheckIntents: () => new Map(), doneWith: () => false, openPlay: (...args) => plays.push(args) },
+          './part-rows': { ARMCARE_TONE: { glyph: ['x', 'y'], pill: ['x'] } },
+          './screen': { s: {} },
+          './switch-state': gates,
+          './today-start': { MoreButton: 'MoreButton' },
+        });
+        const data = {
+          dateKey: '2026-12-18',
+          revision: null,
+          equipment: gears.ARMCARE_GEAR,
+          custom: {
+            kind: 'routine',
+            decision: { kind: 'light' },
+            routine: {
+              kind: 'light',
+              items: [{ exercise: { id: 'a', equipment: [] }, unsafe: changed }, { exercise: { id: 'b', equipment: [] } }],
+              notes: [],
+            },
+          },
+        };
+        let selection = null;
+        const render = () =>
+          hooks.render(() =>
+            TodayCard({
+              inline,
+              data,
+              selection,
+              onDraft: (draft) => { selection = draft; },
+              ready: true,
+              oldDay: false,
+              failed: false,
+              reload: () => refresh.promise,
+              c: {},
+            }),
+          );
+        const menu = () => first(render(), (n) => (changed ? n.type?.name === 'QuietLinks' : n.type === 'MoreButton')).props;
+        const action = (label) => (changed ? menu().links : menu().items).find((i) => i.label === label);
+        const start = () => (changed ? { ...action('이대로 시작'), disabled: menu().disabled } : button(render(), '시작하기'));
+        const locked = () => {
+          if (changed && !cancel && findAll(render(), n => n.props.label === '만드는 중…').length) {
+            assert.equal(action('이대로 시작'), undefined);
+            return button(render(), '만드는 중…').busy;
+          }
+          const s = start();
+          return Boolean(s.disabled || s.busy);
+        };
+        const initial = start();
+        assert.equal(locked(), false);
+        if (changed && !cancel) {
+          button(render(), '단계 · 장비 다시 선택').onPress();
+          button(render(), '선택한 단계로 다시 만들기').onPress();
+        } else {
+          action(cancel ? '루틴 취소' : '다시 만들기').onPress();
+        }
+        if (cancel) confirm();
+        assert.deepEqual(calls, [cancel ? 'armcare.cancelArmcareRoutine' : 'armcare.makeArmcareRoutine']);
+        initial.onPress();
+        assert.deepEqual(plays, [], 'a queued press cannot start the old routine');
+        assert.equal(locked(), true);
+        write.resolve({ ok: true });
+        await flush();
+        initial.onPress();
+        assert.deepEqual(plays, []);
+        assert.equal(locked(), true);
+        refresh.resolve();
+        await flush();
+        assert.equal(locked(), false);
+        start().onPress();
+        start().onPress();
+        assert.deepEqual(plays, [['today', 'd=' + data.dateKey]], 'double tap launches once');
+      });
+    }

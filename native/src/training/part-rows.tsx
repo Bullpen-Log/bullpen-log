@@ -71,7 +71,8 @@ const arc = (i: number, total: number) => {
   return `M${p(a0)} A${R} ${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${p(a1)}`;
 };
 
-function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }) {
+/** 암케어 · 투구 레슨 링(트레이닝 탭 펼치기 판 머리 줄도 같은 그림) */
+export function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }) {
   const c = usePalette();
   const id = `r${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [a, b] = TONE[kind].glyph;
@@ -112,7 +113,7 @@ function Ring({ kind, total, done }: { kind: Kind; total: number; done: number }
 }
 
 /** 줄 상태 — 이름 밑 짧은 글(하는 중 · 마침일 때만)과 단추 글 '시작하기' · '이어서 하기' · '열기' */
-function rowState(card: TrainingCard) {
+export function rowState(card: TrainingCard) {
   const row = card.row ?? null;
   const done = card.tone === 'done';
   const going = !done && row != null && row.done > 0 && row.done < row.total;

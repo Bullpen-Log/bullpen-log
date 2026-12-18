@@ -26,7 +26,11 @@ import { MenuButton } from '~/shell/menu-button';
 import { Icon } from '~/shell/icon';
 import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
-import { PartRows } from './part-rows';
+import { PartRows, Ring, rowState } from './part-rows';
+import { ArmcareInline } from './armcare-today';
+import { MechanicsInline } from './mechanics-inline';
+import { detailTarget, partHeadText } from './switch-state';
+import { TrainingSwitch, type SwitchHead } from './training-switch';
 import { ProgramCards } from './program-cards';
 import { CARD_MOVE, KindIcon, MoreButton, SKY, SkyButton, TodayStart, sendQueuedSets, type KindKey } from './today-start';
 import { TrainingLoadButton } from './load-report';
@@ -121,11 +125,7 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
     router.push((a.resume ? '/workout' : `/workout?start=${a.program ? 'program' : 'daily'}`) as Href);
   };
   /* 카드 · 줄을 누르면 그 앱의 전체 화면 — 모두 앱 화면이다. 암케어 · 메카닉은 늘 이 화면으로 들어가 시작 · 이어하기를 안에서 한다 */
-  const openPart = (app: TrainingPart) => {
-    if (app === 'today') return router.push({ pathname: '/training-today' as Href as never, params: { today } });
-    if (app === 'armcare') return router.push('/training-armcare' as Href);
-    router.push('/training-mechanics' as Href);
-  };
+  const openPart = (app: TrainingPart) => router.push(detailTarget(app, today) as unknown as Href);
 
   /* 지금 탭(트레이닝)을 다시 누르면 맨 위로 */
   const topRef = useRef<ScrollViewInstance>(null);
@@ -138,6 +138,10 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
   const armcare = cardOf('armcare');
   const mechanics = cardOf('mechanics');
   const day = data?.today ?? today;
+  /* 펼친 칸이 읽은 실제 상태(머리 줄 글) — 칸이 떨어지면(날짜 · 계정이 바뀜) 비운다 */
+  const [inlineStatus, setInlineStatus] = useState<{ armcare?: string | null; mechanics?: string | null }>({});
+  const setArmcareStatus = useCallback((v: string | null) => setInlineStatus((p) => (p.armcare === v ? p : { ...p, armcare: v })), []);
+  const setMechanicsStatus = useCallback((v: string | null) => setInlineStatus((p) => (p.mechanics === v ? p : { ...p, mechanics: v })), []);
 
   return (
     <ScrollView
@@ -163,46 +167,68 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       {/* EX-LOAD01-R1 — 못 보낸 세트(붙들림 · 오래됨 · 읽을 수 없음)가 있을 때만 한 줄 → 복구 화면(/workout-recovery) */}
       <RecoveryNotice />
 
-      {todayCard ? (
-        <TodayHero
-          card={todayCard}
-          loadButton={<TrainingLoadButton report={data?.today === today && !error ? data.loadReport : null} refresh={load} />}
-          today={day}
-          onOpen={() => openPart('today')}
-          onWorkout={startWorkout}
-          onRecord={() => onWeb(recordsHref({ date: day, category: 'training' }))}
-          onReview={() => topRef.current?.scrollTo({ y: 0, animated: false })}
-          onCreated={async () => {
-            await load();
-            topRef.current?.scrollTo({ y: 0, animated: false });
+      {/*
+       * 오늘 운동 · 암케어 · 투구 레슨 펼치기 판(TRAINING-SWITCH-1218) — 하나만 펼치고, 머리 줄은 늘 그 상세 화면으로. 출시 전 베타로 잠긴 칸은
+       * 자물쇠 덮개(LockCover) — 펼치지 않는다
+       */}
+      {data ? (
+        <TrainingSwitch
+          day={day}
+          locks={{ today: false, armcare: !canOpen('/training-armcare', release), mechanics: !canOpen('/training-mechanics', release) }}
+          heads={{
+            today: todayHead(todayCard),
+            armcare: partHead('armcare', armcare, inlineStatus.armcare ?? null),
+            mechanics: partHead('mechanics', mechanics, inlineStatus.mechanics ?? null),
           }}
-          onWeb={onWeb}
+          onDetail={openPart}
+          panels={{
+            today: () =>
+              todayCard ? (
+                <TodayHero
+                  bare
+                  card={todayCard}
+                  loadButton={<TrainingLoadButton report={data?.today === today && !error ? data.loadReport : null} refresh={load} />}
+                  today={day}
+                  onOpen={() => openPart('today')}
+                  onWorkout={startWorkout}
+                  onRecord={() => onWeb(recordsHref({ date: day, category: 'training' }))}
+                  onReview={() => topRef.current?.scrollTo({ y: 0, animated: false })}
+                  onCreated={async () => {
+                    await load();
+                    topRef.current?.scrollTo({ y: 0, animated: false });
+                  }}
+                  onWeb={onWeb}
+                />
+              ) : null,
+            armcare: () => <ArmcareInline day={day} onChanged={() => void load()} onStatus={setArmcareStatus} />,
+            mechanics: () => (
+              <MechanicsInline day={day} openDetail={() => openPart('mechanics')} onChanged={() => void load()} onStatus={setMechanicsStatus} />
+            ),
+          }}
         />
       ) : !error ? (
         <Pulse style={[styles.skel, { height: 236, backgroundColor: c.line }]} />
       ) : null}
 
-      {/* 오늘 카드가 펼쳐지고 접힐 때 밑의 카드들이 같은 움직임으로 따라 내려간다(today-start CARD_MOVE) */}
+      {/* 판이 펼쳐지고 접힐 때 밑의 카드들이 같은 움직임으로 따라 내려간다(today-start CARD_MOVE) */}
       <Animated.View layout={CARD_MOVE} style={{ gap: SPACE.gap }}>
-      {armcare || mechanics || data?.program ? (
-        /* 출시 전 베타로 잠긴 줄은 자물쇠 덮개(shell/locked.tsx LockCover) — 누르면 안내만. 근력 프로그램 줄은 진행 중일 때만(2026-12-14) */
+      {data?.program ? (
+        /* 근력 프로그램 줄은 진행 중일 때만(2026-12-14) — 암케어 · 투구 레슨은 위 펼치기 판으로 옮겼다 */
         <PartRows
-          armcare={armcare}
-          mechanics={mechanics}
-          program={data?.program ?? null}
+          armcare={null}
+          mechanics={null}
+          program={data.program}
           programInCard={todayCard?.state === 'active' && todayCard.action?.kind === 'workout' && todayCard.action.program}
           onProgram={(p, start) =>
             start
               ? startWorkout({ kind: 'workout', program: true, resume: p.state === 'active' })
               : router.push(`/training/program/${p.id}` as Href)
           }
-          lockArmcare={!canOpen('/training-armcare', release)}
-          lockMechanics={!canOpen('/training-mechanics', release)}
+          lockArmcare={false}
+          lockMechanics={false}
           onOpen={openPart}
         />
-      ) : data ? null : (
-        <Pulse style={[styles.skel, { height: 168, backgroundColor: c.line }]} />
-      )}
+      ) : null}
       {/* 웹 트레이닝 홈의 드릴 공 줄과 같은 부품 — 메카닉 드릴로 던진 공을 투구 기록에 남기라는 한 줄 */}
       {fresh && mechanics?.throwNote ? <ThrowNoteCard note={mechanics.throwNote} c={c} /> : null}
 
@@ -238,6 +264,36 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
   );
 }
 
+/* ------------------------- 펼치기 판 머리 줄(TRAINING-SWITCH-1218) ------------------------- */
+
+const kindOfCard = (card: TrainingCard): KindKey => {
+  const state = stateOf(card);
+  return state === 'rest' || card.kind === 'recovery' ? 'r' : card.kind === 'power' ? 'p' : 'w';
+};
+/** 오늘 운동 머리 — 상태는 그날 일정의 실제 값(stateOf)만 */
+function todayHead(card: TrainingCard | null): SwitchHead {
+  const icon = <KindIcon k={card ? kindOfCard(card) : 'w'} size={34} />;
+  if (!card) return { name: '오늘 운동', status: '운동 구성', sub: '맞춤 · 웨이트 · 파워 · 회복', icon };
+  const state = stateOf(card);
+  const program = card.steps != null;
+  const status =
+    state === 'done' ? '오늘 완료' : state === 'active' ? '운동 중' : state === 'rest' ? '쉬는 날' : state === 'none' ? '운동 구성' : program ? '근력 프로그램' : '운동 예정';
+  const title = state === 'rest' && !program ? '오늘은 쉬어요' : card.plan?.title ?? null;
+  const sub = state === 'none' ? '맞춤 · 웨이트 · 파워 · 회복' : title ? `${status} · ${title}` : status;
+  return { name: '오늘 운동', status, sub, icon };
+}
+/**
+ * 암케어 · 투구 레슨 머리 — 링은 오늘 할 것의 칸 · 마친 수(예전 두 줄 카드와 같은 그림 · 같은 판정). 글은 펼친 칸이 읽은 실제 상태(override)가
+ * 먼저(R2 — 만든 뒤 '아직 안 만든' 글 · 장비가 빠졌는데 '준비 완료'가 보였다)
+ */
+function partHead(kind: 'armcare' | 'mechanics', card: TrainingCard | null, override: string | null): SwitchHead {
+  const name = kind === 'armcare' ? '암케어' : '투구 레슨';
+  const rs = card ? rowState(card) : null;
+  const text = partHeadText(kind, rs ? { done: rs.done, note: rs.note, hasRow: rs.row != null } : null, override);
+  const icon = <Ring kind={kind} total={rs?.row?.total ?? 1} done={rs?.row ? rs.row.done : rs?.done ? 1 : 0} />;
+  return { name, ...text, icon };
+}
+
 /**
  * 오늘 트레이닝 카드(2026-12-07 김민 시안) — 일정 없음 · 운동을 다 뺀 날은 '오늘 뭐 할까요?' 칸 넷(today-start.tsx), 그 밖은 위에 상태 · 이름 · 한 줄과
  * 오른쪽 종류 그림, 밑에 상태마다 할 일 하나: 예정 '운동 시작' + '다시 만들기'(카드가 그 자리에서 칸 넷으로) · 운동 중 진행 막대 + '이어서 하기' ·
@@ -253,7 +309,10 @@ function TodayHero({
   onCreated,
   onReview,
   onWeb,
+  bare = false,
 }: {
+  /** 펼치기 판 안 — 카드 테두리 · 상태 글(머리 줄에 있다) · 종류 그림 칸을 뺀다 */
+  bare?: boolean;
   loadButton: React.ReactNode;
   card: TrainingCard;
   today: string;
@@ -299,29 +358,37 @@ function TodayHero({
   const plan = card.plan;
   const workout = card.action?.kind === 'workout' ? card.action : null;
   const program = card.steps != null;
-  const kind: KindKey = state === 'rest' ? 'r' : card.kind === 'recovery' ? 'r' : card.kind === 'power' ? 'p' : 'w';
+  const kind: KindKey = kindOfCard(card);
+  /* 카드 면 — 펼치기 판 안(bare)에서는 판이 면이라 테두리 없이 */
+  const box = (children: React.ReactNode) =>
+    bare ? (
+      <View style={styles.bare}>{children}</View>
+    ) : (
+      <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
+        {children}
+      </Animated.View>
+    );
 
   /*
    * 불러오지 못한 카드(서버 safe 의 대신 카드 — state 없이 tone 'warn') — 만들기 칸을 그리면 이미 만든 일정이 없는 줄 알고 다시 만들 수 있었다
    * (2026-12-13 점검). 까닭 한 줄과 다시 받기만.
    */
   if (!card.state && card.tone === 'warn' && !card.action)
-    return (
-      <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
-        <Text style={[styles.heroTitle, { color: c.ink }]}>오늘 운동</Text>
+    return box(
+      <>
+        {bare ? null : <Text style={[styles.heroTitle, { color: c.ink }]}>오늘 운동</Text>}
         <Text style={[styles.heroSub, styles.warning, { color: c.warn, backgroundColor: c.warnBg }]}>지금은 불러오지 못했어요.</Text>
         <SkyButton label="다시 불러오기" onPress={() => void onCreated()} />
-      </Animated.View>
+      </>
     );
 
   /* 일정 없음 · 다시 만들기 — 칸 넷. 다시 만들기는 '취소'로 원래 카드로 */
   if (state === 'none' || (remake && state === 'planned')) {
     /* 만든 일정이 사라진 까닭('일정에 남은 운동이 없어요' · '오늘 일정을 다시 만들어 주세요') — 안 만든 날의 기본 글은 제목과 겹쳐 뺀다 */
     const why = state !== 'none' ? null : card.why !== undefined ? card.why : card.status !== NOT_MADE ? card.status : null;
-    return (
-      <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-        <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
+    return box(
+      <>
         {why ? <Text style={[TYPE.body, { color: c.muted }]}>{why}</Text> : null}
         <TodayStart
           loadButton={loadButton}
@@ -341,7 +408,7 @@ function TodayHero({
               : undefined
           }
         />
-      </Animated.View>
+      </>
     );
   }
 
@@ -365,18 +432,19 @@ function TodayHero({
   const labelColor = state === 'done' ? c.ok : c.muted;
   const stats = state === 'done' ? card.stats : null;
 
-  return (
-    <Animated.View layout={CARD_MOVE} style={[styles.hero, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
-      <HomeCardLight c={c} radius={RADIUS.card} bottomEdge={false} leftEdge={false} />
-      {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다 */}
-      <View style={{flexDirection:'row', alignItems:'center', flexWrap:'wrap', gap:6, justifyContent:'space-between', marginBottom:-8}}>
-        <Press onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} style={{minHeight:44,justifyContent:'center',flexGrow:1}}>
-          <View style={styles.heroLabel}>
-            {state === 'done' ? <Icon name="check" size={14} color={c.ok} strokeWidth={3} /> : null}
-            {state === 'active' ? <View style={[styles.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
-            <Text style={[styles.heroLabelText, { color: labelColor }]}>{label}</Text>
-          </View>
-        </Press>
+  return box(
+    <>
+      {/* 머리는 나란한 두 단추 — '기록'을 머리 단추 안에 넣으면 VoiceOver 가 안쪽 단추에 닿지 못한다. 펼치기 판 안에서는 상태 글이 판 머리 줄에 있다 */}
+      <View style={{flexDirection:'row', alignItems:'center', flexWrap:'wrap', gap:6, justifyContent: bare ? 'flex-end' : 'space-between', marginBottom:-8}}>
+        {bare ? null : (
+          <Press onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} style={{minHeight:44,justifyContent:'center',flexGrow:1}}>
+            <View style={styles.heroLabel}>
+              {state === 'done' ? <Icon name="check" size={14} color={c.ok} strokeWidth={3} /> : null}
+              {state === 'active' ? <View style={[styles.liveDot, { backgroundColor: c.ok, boxShadow: `0 0 0 3px ${withAlpha(c.ok, 0.2)}` }]} /> : null}
+              <Text style={[styles.heroLabelText, { color: labelColor }]}>{label}</Text>
+            </View>
+          </Press>
+        )}
         {loadButton}
       </View>
       <View style={styles.heroHead}>
@@ -392,7 +460,7 @@ function TodayHero({
               focusResult.current = false;
               requestAnimationFrame(() => AccessibilityInfo.sendAccessibilityEvent(node, 'focus'));
             }}
-            lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, { color: c.ink }]} numberOfLines={narrow ? undefined : 1} adjustsFontSizeToFit={!narrow}>
+            lineBreakStrategyIOS="hangul-word" style={[styles.heroTitle, bare && styles.bareTitle, { color: c.ink }]} numberOfLines={narrow ? undefined : 1} adjustsFontSizeToFit={!narrow}>
             {title}
           </Text>
           {facts ? (
@@ -411,7 +479,7 @@ function TodayHero({
             <Text style={[styles.recordText, { color: c.link }]}>기록</Text>
             <Icon name="chevron-right" size={13} color={c.link} strokeWidth={2.6} />
           </Press>
-        ) : fontScale >= 1.6 ? null : (
+        ) : fontScale >= 1.6 || bare ? null : (
           <Press
             accessible={false}
             importantForAccessibility="no-hide-descendants"
@@ -469,7 +537,7 @@ function TodayHero({
           <Text style={[styles.linkText, { color: c.link }]}>일정 보기</Text>
         </Press>
       ) : null}
-    </Animated.View>
+    </>
   );
 }
 
@@ -509,6 +577,8 @@ const styles = StyleSheet.create({
   skel: { borderRadius: 24 },
   /* overflow hidden — 접을 때 사라지는 칸이 줄어드는 카드 밖(밑 카드 위)에 잔상으로 남지 않게 카드 테두리에서 잘린다. 바깥 그림자는 그대로 그려진다 */
   hero: { ...SURFACE.card, gap: SPACE.gap, overflow: 'hidden' },
+  bare: { gap: SPACE.gap },
+  bareTitle: { fontSize: 20, letterSpacing: -0.4, marginTop: 0 },
   heroHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   heroLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   heroLabelText: { fontSize: 13, fontWeight: '700' },

@@ -25,6 +25,8 @@ import { Press } from '~/shell/press';
 import { Sheet } from '~/workout/sheets';
 import { Star } from './fav-button';
 import { LevelPicker } from './mechanics-parts';
+import { lessonEquipment, mechanicsStartHref, pressGate, previewOf } from './switch-state';
+import { SkyButton } from './today-start';
 
 /**
  * 메카닉 첫 화면의 '훈련' 칸(2026-10-31 확정 시안 01) — 오늘 훈련 카드(상태마다 주 행동 하나) → 오늘 장비 한 줄 → 훈련 구성 → 진도.
@@ -45,7 +47,11 @@ const dayText = (key: string) => {
   const d = new Date(`${key}T12:00:00Z`);
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일`;
 };
-const go = (href: string) => router.push(fromApp(href) as Href);
+/* 시작 · 이어하기를 빨리 두 번 누르면 실행 화면이 둘 쌓였다 — 1초 안의 두 번째는 버린다(TRAINING-SWITCH-1218) */
+const goGate = pressGate(1000);
+const go = (href: string) => {
+  if (goGate(href)) router.push(fromApp(href) as Href);
+};
 
 /* ----------------------------- 오늘 훈련 카드 ----------------------------- */
 
@@ -61,12 +67,34 @@ type CardModel = {
 };
 
 /** 큰 오늘 카드 — 작은 연결 오브제 셋(장식, 수치가 아니다)은 누를 때만 0.4초 남짓 반응한다 */
-function TodayCard({ m, c }: { m: CardModel; c: Palette }) {
+function TodayCard({ m, c, inline = false, lockNote = null }: { m: CardModel; c: Palette; inline?: boolean; /** 펼친 장비 고르기를 저장하기 전 — 주 단추를 막고 까닭 한 줄 */ lockNote?: string | null }) {
   const [pulse, setPulse] = useState(0);
   const tap = (fn: () => void) => () => {
     setPulse((n) => n + 1);
     fn();
   };
+  /* 트레이닝 탭 펼친 칸 — 테두리 · 장식 없이, 주 단추는 운동 단추와 같은 하늘(SkyButton) */
+  if (inline)
+    return (
+      <View style={{ gap: 6 }}>
+        <Text style={[st.eyebrow, { color: m.tone === 'warn' ? c.warn : m.tone === 'done' ? c.ok : c.link }]}>{m.eyebrow}</Text>
+        <Text style={[st.inlineTitle, { color: c.ink }]}>{m.title}</Text>
+        {m.sub ? <Text style={[st.body, { color: c.muted }]}>{m.sub}</Text> : null}
+        {m.body}
+        {m.meta ? <Text style={[st.metaText, { color: c.ink }]}>{m.meta}</Text> : null}
+        {m.primary ? (
+          <View style={{ marginTop: 6, gap: 4 }}>
+            <SkyButton label={m.primary.label} play disabled={lockNote != null} onPress={m.primary.onPress} />
+            {lockNote ? <Text style={[st.small, { color: c.muted }]}>{lockNote}</Text> : null}
+          </View>
+        ) : null}
+        {m.secondary ? (
+          <Press onPress={m.secondary.onPress} accessibilityRole="button" style={st.textBtn}>
+            <Text style={[st.smallBold, { color: c.link }]}>{m.secondary.label}</Text>
+          </Press>
+        ) : null}
+      </View>
+    );
   return (
     <View style={[st.today, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
       <View style={st.todayTop}>
@@ -129,12 +157,21 @@ export function MechanicsTraining({
   fresh,
   reload,
   openGear,
+  inline = false,
+  openDetail,
+  gearEditor = null,
   c,
 }: {
   data: AppMechanicsProgramTab;
   fresh: boolean;
   reload: Reload;
   openGear: () => void;
+  /** 트레이닝 탭 펼친 칸 — 구성 · 추천은 셋까지, 진도 · 드릴 찾기는 상세 화면에서 */
+  inline?: boolean;
+  /** 트레이닝 탭에서 상세(투구 레슨) 화면 열기 — 12회를 마친 날의 다음 훈련 고르기 */
+  openDetail?: () => void;
+  /** 트레이닝 탭 — 장비 줄 밑에 펼친 장비 고르기(있으면 펼침). 시트 대신 칸 안 */
+  gearEditor?: ReactNode;
   c: Palette;
 }) {
   const { program, session, doneToday, painFold } = data;
@@ -142,6 +179,7 @@ export function MechanicsTraining({
   const [detail, setDetail] = useState<AppSessionDrill | null>(null);
   const [respondOpen, setRespondOpen] = useState(false);
   const [progressOpen, setProgressOpen] = useState(false);
+  const [allDrills, setAllDrills] = useState(false);
   if (!program) return null;
   /* 받아 둔 값이 다른 날 것이면 오늘 시작 · 기록을 열지 않는다 — 새로 받은 뒤에 연다 */
   const stale = !fresh && data.today !== deviceDay();
@@ -156,7 +194,7 @@ export function MechanicsTraining({
   const firstLeft = open.find((d) => !done.has(d.guideId)) ?? null;
   const { label } = labelOf(program.focus, program.level, program.index);
   const pending = skill?.elements.find((e) => e.evidenceId && e.canRespond && !e.finished && (e.response == null || e.response === 'unknown')) ?? null;
-  const startHref = anyway ? '/mechanics?anyway=1' : '/mechanics';
+  const startHref = mechanicsStartHref(anyway);
   const completed12 = program.week == null && !rx;
   /* 지금 세션인가 · 오늘을 마친 뒤 열지 않은 다음 세션인가 — 웹과 같은 판정(완료 확인을 기다리는 세션 · 이미 연 세션은 지금 세션) */
   const phase = sessionPhase({ finishedToday: program.finishedToday, canFinalize: program.canFinalize, activeAttempt: program.activeAttempt });
@@ -185,7 +223,11 @@ export function MechanicsTraining({
       tone: 'warn',
       primary: { label: '새로고침', onPress: () => void reload() },
     };
-  else if (completed12) m = { eyebrow: `${level?.name ?? ''} 연습`, title: `${SESSIONS_PER_LEVEL}회 연습을 마쳤어요`, sub: '다음 훈련은 아래에서 내용을 확인하고 직접 골라요.', tone: 'done' };
+  else if (completed12)
+    m =
+      inline && openDetail
+        ? { eyebrow: `${level?.name ?? ''} 연습`, title: `${SESSIONS_PER_LEVEL}회 연습을 마쳤어요`, tone: 'done', secondary: { label: '다음 훈련 고르기 ›', onPress: openDetail } }
+        : { eyebrow: `${level?.name ?? ''} 연습`, title: `${SESSIONS_PER_LEVEL}회 연습을 마쳤어요`, sub: '다음 훈련은 아래에서 내용을 확인하고 직접 골라요.', tone: 'done' };
   else if (program.canFinalize)
     m = {
       eyebrow: '마무리 확인',
@@ -286,28 +328,43 @@ export function MechanicsTraining({
     };
 
   const listTitle = phase === 'next' ? '다음 훈련' : '훈련 구성';
+  /* 트레이닝 탭 안에서는 추천 · 구성을 셋까지(남은 수는 눌러 모두) — 실제 배정 순서 그대로, 다른 드릴로 바꾸지 않는다 */
+  /*
+   * 트레이닝 탭 안(inline) — 추천 드릴은 밑 구성 목록(셋까지)과 같은 드릴이라 한 번만, 제목 · 까닭도 위 카드와 같으면 한 번만(R2).
+   * 실제 배정 순서 그대로 — 다른 드릴로 바꾸지 않는다. 다음 할 일 · 안전 · 막힘 · 알림은 그대로 둔다
+   */
+  const sumDrills = summary ? (inline ? { shown: [], rest: 0 } : { shown: summary.drills, rest: 0 }) : null;
+  const shownDrills = inline && !allDrills ? previewOf(open, 3) : { shown: open, rest: 0 };
+  const sumEyebrow = summary && !(inline && summary.eyebrow === m.eyebrow) ? summary.eyebrow : null;
+  const sumFocus = summary && !(inline && (summary.focusLabel === m.title || m.title.includes(summary.focusLabel))) ? summary.focusLabel : null;
+  const sumReason = summary && !(inline && summary.reason === m.sub) ? summary.reason : null;
+  const sumShown = summary && (sumEyebrow || sumFocus || sumReason || !inline);
+  /* 펼친 장비 고르기를 저장하기 전에는 시작하지 않는다(장비 확인 단추 자체는 그대로) */
+  const lockNote = inline && gearEditor && m.primary && m.primary.onPress !== openGear ? '장비 저장 후 시작 가능' : null;
   return (
-    <View style={{ gap: 14 }}>
-      <TodayCard m={m} c={c} />
+    <View style={{ gap: inline ? 12 : 14 }}>
+      <TodayCard m={m} c={c} inline={inline} lockNote={lockNote} />
 
-      {summary || step ? (
-        <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float, gap: 6 }]}>
-          {summary ? (
+      {sumShown || step ? (
+        <View style={[inline ? st.inlineBox : st.card, inline ? { backgroundColor: c.page } : { backgroundColor: c.card, boxShadow: c.float }, { gap: 6 }]}>
+          {summary && sumShown ? (
             <>
-              <Text style={[st.smallBold, { color: c.link }]}>{summary.eyebrow}</Text>
-              <Text accessibilityRole="header" style={[st.bodyBold, { color: c.ink }]}>
-                {summary.focusLabel}
-              </Text>
-              <Text style={[st.body, { color: c.ink }]}>{summary.reason}</Text>
+              {sumEyebrow ? <Text style={[st.smallBold, { color: c.link }]}>{sumEyebrow}</Text> : null}
+              {sumFocus ? (
+                <Text accessibilityRole="header" style={[st.bodyBold, { color: c.ink }]}>
+                  {sumFocus}
+                </Text>
+              ) : null}
+              {sumReason ? <Text style={[st.body, { color: c.ink }]}>{sumReason}</Text> : null}
               <View style={{ gap: 2 }}>
-                {summary.drills.map((d, i) => (
+                {(sumDrills?.shown ?? []).map((d, i) => (
                   <Press key={d.guideId} onPress={() => setDetail(d)} accessibilityRole="button" accessibilityHint="드릴 상세를 열어요" style={st.textBtn}>
                     <Text style={[st.smallBold, { color: c.ink }]}>
                       {i + 1}. {d.title}
                     </Text>
                   </Press>
                 ))}
-                {summary.more > 0 ? <Text style={[st.small, { color: c.muted }]}>그 밖 {summary.more}개는 아래 목록에 있어요</Text> : null}
+                {!inline && summary.more > 0 ? <Text style={[st.small, { color: c.muted }]}>그 밖 {summary.more}개는 아래 목록에 있어요</Text> : null}
               </View>
             </>
           ) : null}
@@ -322,16 +379,25 @@ export function MechanicsTraining({
       ) : null}
 
       {/* 오늘 장비 한 줄 — 바꾸기는 시트에서(실제 저장은 그대로) */}
-      <Press onPress={openGear} disabled={stale} accessibilityRole="button" accessibilityHint="오늘 사용할 장비를 바꿔요" style={st.gear}>
+      <Press
+        onPress={openGear}
+        disabled={stale}
+        accessibilityRole="button"
+        accessibilityHint="오늘 사용할 장비를 바꿔요"
+        accessibilityState={inline ? { expanded: gearEditor != null, disabled: stale } : undefined}
+        style={st.gear}
+      >
         <SymbolView name="slider.horizontal.3" size={16} tintColor={c.muted} />
         <View style={{ flex: 1 }}>
           <Text style={[st.small, { color: c.muted }]}>오늘 사용 장비</Text>
-          <Text style={[st.smallBold, { color: c.ink }]}>{program.equipment.length ? program.equipment.join(' · ') : '맨몸 · 야구공'}</Text>
+          <Text style={[st.smallBold, { color: c.ink }]}>{lessonEquipment(program.equipment).join(' · ')}</Text>
         </View>
-        <Text style={[st.smallBold, { color: stale ? c.muted : c.link }]}>변경</Text>
+        <Text style={[st.smallBold, { color: stale ? c.muted : c.link }]}>{inline && gearEditor ? '접기' : '변경'}</Text>
       </Press>
+      {/* 트레이닝 탭 — 장비 고르기는 시트 대신 이 줄 밑에서 펼친다 */}
+      {inline && gearEditor && !stale ? gearEditor : null}
 
-      <FindDrillsRow gear={program.equipment} level={program.level ?? null} c={c} />
+      {inline ? null : <FindDrillsRow gear={program.equipment} level={program.level ?? null} c={c} />}
 
       {!completed12 && !stale && open.length + folded.length > 0 ? (
         <View style={{ gap: 8 }}>
@@ -341,8 +407,8 @@ export function MechanicsTraining({
             </Text>
             <Text style={[st.small, { color: c.muted }]}>{open.length}개</Text>
           </View>
-          <View style={[st.list, { backgroundColor: c.card, boxShadow: c.float }]}>
-            {open.map((d, i) => {
+          <View style={[st.list, inline ? { backgroundColor: c.page } : { backgroundColor: c.card, boxShadow: c.float }]}>
+            {shownDrills.shown.map((d, i) => {
               const saved = done.has(d.guideId) && phase !== 'next';
               return (
                 <Press
@@ -369,6 +435,11 @@ export function MechanicsTraining({
               );
             })}
           </View>
+          {inline && (shownDrills.rest > 0 || allDrills) ? (
+            <Press onPress={() => setAllDrills((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: allDrills }} style={st.textBtn}>
+              <Text style={[st.smallBold, { color: c.link }]}>{allDrills ? '접기' : `외 ${shownDrills.rest}개 모두 보기`}</Text>
+            </Press>
+          ) : null}
           {folding && folded.length > 0 ? (
             <View style={[st.foldBox, { borderColor: c.line }]}>
               <Text style={[st.small, { color: c.muted, flex: 1 }]}>
@@ -398,7 +469,7 @@ export function MechanicsTraining({
       ) : null}
 
       {/* 진도 — 3D 연계는 학습 단계(기초 · 연결 · 통합), 수준 연습은 12회 순서. 하나로 합치지 않는다 */}
-      {skill ? (
+      {inline ? null : skill ? (
         <View style={[st.card, { backgroundColor: c.card, boxShadow: c.float }]}>
           {skill.elements.map((e) => (
             <View key={e.fault} style={{ gap: 8 }}>
@@ -567,22 +638,39 @@ function RespondSheet({
 /* ----------------------------- 미시작 · 난이도 ----------------------------- */
 
 /** 미시작 — 난이도는 고르고 확인해야 등록된다(저절로 고르거나 등록하지 않는다) */
-export function MechanicsStart({ reload, fresh, c }: { reload: Reload; fresh: boolean; c: Palette }) {
+export function MechanicsStart({
+  reload,
+  fresh,
+  inline = false,
+  onStarted,
+  c,
+}: {
+  reload: Reload;
+  fresh: boolean;
+  /** 트레이닝 탭 펼친 칸 — 드릴 찾기 줄은 상세 화면에서 */
+  inline?: boolean;
+  /** 난이도를 고르고 등록한 뒤(트레이닝 탭은 이어서 오늘 장비를 고른다) */
+  onStarted?: () => void;
+  c: Palette;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <TodayCard
+        inline={inline}
         m={{
           eyebrow: '처음 시작',
           title: '어디서 시작할까요?',
           sub: '나에게 맞는 난이도를 골라요. 오늘 던지는 양과 세기는 투구 계획을 따라요.',
-          primary: fresh ? { label: '난이도 고르기', onPress: () => setOpen(true) } : null,
+          primary: fresh && !(open && inline) ? { label: '난이도 고르기', onPress: () => setOpen(true) } : null,
           meta: fresh ? null : '최신 상태를 확인한 뒤 고를 수 있어요.',
         }}
         c={c}
       />
-      <FindDrillsRow gear={null} level={null} c={c} />
-      {open ? <LevelPickSheet reload={reload} onClose={() => setOpen(false)} c={c} /> : null}
+      {inline ? null : <FindDrillsRow gear={null} level={null} c={c} />}
+      {/* 트레이닝 탭 안에서는 시트 없이 칸 안에서 고른다(이어지는 장비 고르기도 칸 안 — 창 둘이 겹치지 않게) */}
+      {open && inline && fresh ? <InlineLevelPick reload={reload} onStarted={onStarted} onCancel={() => setOpen(false)} c={c} /> : null}
+      {open && !inline ? <LevelPickSheet reload={reload} onClose={() => setOpen(false)} c={c} /> : null}
     </>
   );
 }
@@ -606,7 +694,8 @@ function FindDrillsRow({ gear, level, c }: { gear: readonly string[] | null; lev
   );
 }
 
-function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () => void; c: Palette }) {
+/** 난이도 고르기 상태 · 등록(startMechanicsProgram — 난이도가 없을 때 처음 등록만) — 시트(상세 화면)와 펼친 칸(트레이닝 탭)이 같이 쓴다 */
+function useLevelPick(reload: Reload, after: () => void) {
   const [pick, setPick] = useState<LevelKey | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -616,12 +705,26 @@ function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () =>
     setPending(true);
     setError(null);
     const r = await act<{ ok: true }>('mechanics.startMechanicsProgram', pick);
-    setPending(false);
-    if ('error' in r) return setError(r.error);
+    if ('error' in r) {
+      setPending(false);
+      return setError(r.error);
+    }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    after();
+    await reload();
+    setPending(false);
+  };
+  const label = pending ? '시작하는 중…' : chosen ? `${chosen.name}${josa(chosen.name, '으로/로')} 시작하기` : '난이도를 골라 주세요';
+  return { pick, setPick, pending, error, start, label };
+}
+
+function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () => void; c: Palette }) {
+  /* 상세 화면은 예전 차례 그대로 — 다시 받은 뒤 닫는다 */
+  const p = useLevelPick(async () => {
     await reload();
     onClose();
-  };
+  }, () => undefined);
+  const { pick, setPick, pending, error } = p;
   return (
     <Sheet
       fit
@@ -630,14 +733,32 @@ function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () =>
       title="난이도 고르기"
       description="학습 난이도를 골라요. 오늘 던지는 양 · 세기는 투구 계획을 따라요."
       c={c}
-      footer={
-        <ActionButton
-          label={pending ? '시작하는 중…' : chosen ? `${chosen.name}${josa(chosen.name, '으로/로')} 시작하기` : '난이도를 골라 주세요'}
-          onPress={() => void start()}
-          disabled={!pick || pending}
-        />
-      }
+      footer={<ActionButton label={p.label} onPress={() => void p.start()} disabled={!pick || pending} />}
     >
+      <LevelOptions pick={pick} setPick={setPick} error={error} c={c} />
+    </Sheet>
+  );
+}
+
+/**
+ * 트레이닝 탭 펼친 칸의 난이도 고르기 — 시트 없이 칸 안에서(시트를 닫자마자 장비 시트를 띄우면 iOS 가 둘째 창을 못 띄우고 시작 단추까지 막혔다).
+ * 등록하면 칸이 오늘 처방으로 바뀌고 이어서 오늘 장비 고르기가 펴진다(onStarted)
+ */
+function InlineLevelPick({ reload, onStarted, onCancel, c }: { reload: Reload; onStarted?: () => void; onCancel: () => void; c: Palette }) {
+  const p = useLevelPick(reload, () => onStarted?.());
+  return (
+    <View style={{ gap: 10 }}>
+      <LevelOptions pick={p.pick} setPick={p.setPick} error={p.error} c={c} />
+      <SkyButton label={p.label} onPress={() => void p.start()} disabled={!p.pick || p.pending} busy={p.pending} />
+      <Press onPress={onCancel} disabled={p.pending} accessibilityRole="button" style={st.textBtn}>
+        <Text style={[st.smallBold, { color: c.muted }]}>닫기</Text>
+      </Press>
+    </View>
+  );
+}
+
+function LevelOptions({ pick, setPick, error, c }: { pick: LevelKey | null; setPick: (k: LevelKey) => void; error: string | null; c: Palette }) {
+  return (
       <View style={{ gap: 8 }} accessibilityRole="radiogroup">
         {MECHANICS_LEVELS.map((lv) => {
           const on = pick === lv.key;
@@ -662,7 +783,6 @@ function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () =>
         })}
         {error ? <Text style={[st.small, { color: c.danger }]}>{error}</Text> : null}
       </View>
-    </Sheet>
   );
 }
 
@@ -730,7 +850,7 @@ export function GearSheet({ program, reload, onClose, c }: { program: MechanicsP
         ) : null}
         <MechanicsEquipment
           key={program.equipment.join(',')}
-          equipment={program.equipment}
+          equipment={lessonEquipment(program.equipment)}
           reload={async () => {
             await reload();
             onClose();
@@ -747,6 +867,8 @@ const st = StyleSheet.create({
   todayTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   eyebrow: { fontSize: 13, fontWeight: '700' },
   todayTitle: TYPE.hero,
+  inlineTitle: { fontSize: 20, fontWeight: '800', letterSpacing: -0.4 },
+  inlineBox: { borderRadius: 16, padding: 14 },
   metaText: { fontSize: 15, fontWeight: '700', lineHeight: 21 },
   link: { width: 84, height: 70, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 2 },
   textBtn: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 4 },
