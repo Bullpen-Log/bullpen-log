@@ -3,6 +3,7 @@ import { sleepQualityWord } from '@/lib/checkin';
 import { formatAmount, formatSeconds } from '@/lib/exercise-meta';
 import { formatSpeed, formatWeight, type SpeedUnit, type WeightUnit } from '@/lib/units';
 import type { RecordExercise } from '@/lib/workout/record-model';
+import { ARMCARE_AREAS } from '@/lib/armcare/anatomy';
 import { TIER_TEXT } from '~/records/dash/model';
 import type { RecordsCategory } from './intent';
 import { byTimeDesc, titleOf } from '~/records/model';
@@ -168,3 +169,85 @@ export const dayHead = (date: string) => ({
   day: `${Number(date.slice(8, 10))}일`,
   weekday: WEEKDAY[new Date(`${date}T12:00:00.000Z`).getUTCDay()],
 });
+
+/* ---------------- 캘린더 메인(2026-12-19 김민 확정 시안 8 · 9 · 14) ---------------- */
+
+/** 달력에서 고른 날 하루 — 그날 줄(최신이 위)과 체크인 */
+export function dayOf(items: readonly RecordItem[], date: string, filter: FeedFilter): FeedDay {
+  return feedDays(items.filter((r) => r.date === date), filter, { keep: [date] })[0];
+}
+
+/** 타일 아래 게이지 — 체감 강도는 이어진 막대, 강도(10칸) · 부위(8칸)는 칸 막대 */
+export type Meter = { label: string; text: string; fill: number; steps?: number };
+export type TileView = { icon: RowIcon; title: string; hero: { n: string; unit: string } | null; sub: string | null; lines: string[]; meter: Meter | null };
+
+const AREA_COUNT = ARMCARE_AREAS.length;
+
+/** 그날 타일 하나 = 그림 · 이름 · 큰 숫자 하나 · 한 줄 · 게이지 하나. 없는 값은 비운다 */
+export function tileView(r: FeedRecord, speed: SpeedUnit | null): TileView {
+  const row = rowView(r, speed);
+  const base = { icon: row.icon, title: row.title, hero: row.value, lines: [] as string[] };
+  if (r.kind === 'pitch') {
+    const max = !r.rested && speed ? formatSpeed(r.maxKmh, speed) : null;
+    const effort = r.rested ? null : r.effortPct ?? null;
+    return { ...base, sub: max ? `최고 ${max}` : null, meter: effort != null ? { label: '체감 강도', text: `${effort}%`, fill: Math.max(0, Math.min(1, effort / 100)) } : null };
+  }
+  if (r.kind === 'training') {
+    const plain = titleOf(r) === r.title;
+    return {
+      ...base,
+      sub: plain ? join([r.setCount ? `${r.setCount}세트` : null, r.count > 0 && `${r.count}종목`]) : null,
+      meter: plain && r.intensity != null ? { label: '강도', text: `${r.intensity}/10`, fill: r.intensity / 10, steps: 10 } : null,
+    };
+  }
+  if (r.kind === 'armcare') {
+    const areas = r.areas?.length ?? 0;
+    return { ...base, sub: r.tier ? `${TIER_TEXT[r.tier]} 루틴` : null, meter: areas > 0 ? { label: '부위', text: `${areas}/${AREA_COUNT}`, fill: areas / AREA_COUNT, steps: AREA_COUNT } : null };
+  }
+  return { ...base, sub: null, lines: (r.exerciseNames ?? []).slice(0, 3), meter: null };
+}
+export const tileLabel = (v: TileView) =>
+  [v.title, v.hero ? `${v.hero.n}${v.hero.unit}` : null, v.sub, ...v.lines, v.meter ? `${v.meter.label} ${v.meter.text}` : null].filter(Boolean).join(', ');
+
+/** 상세 화면 맨 위 수치 — 이름표 위 · 값 아래, 최대 셋. sets 는 상세를 받은 뒤에 아는 세트 수(암케어 · 레슨) */
+export type Stat = { label: string; value: string };
+export function detailStats(r: FeedRecord, speed: SpeedUnit | null, sets: number | null = null): Stat[] {
+  const out: (Stat | null | false)[] = [];
+  if (r.kind === 'pitch') {
+    if (r.rested) return [];
+    const max = speed ? formatSpeed(r.maxKmh, speed) : null;
+    out.push(r.pitches > 0 && { label: '투구수', value: `${r.pitches}구` }, max != null && { label: '최고 구속', value: max }, r.effortPct != null && { label: '체감 강도', value: `${r.effortPct}%` });
+  } else if (r.kind === 'training') {
+    const count = r.setCount ?? sets;
+    out.push(
+      r.minutes != null && r.minutes > 0 && { label: '시간', value: `${r.minutes}분` },
+      count ? { label: '세트', value: `${count}세트` } : r.count > 0 && { label: '종목', value: `${r.count}개` },
+      r.intensity != null && { label: '강도', value: `${r.intensity}/10` },
+    );
+  } else {
+    out.push(
+      r.kind === 'armcare' && r.tier != null && { label: '루틴', value: TIER_TEXT[r.tier] },
+      r.count > 0 && { label: '동작', value: `${r.count}개` },
+      sets != null && sets > 0 && { label: '세트', value: `${sets}세트` },
+    );
+  }
+  return out.filter((x): x is Stat => !!x);
+}
+
+/** 세트 한 줄 — '90kg × 5' · '15회' · '30초' */
+export function setLine(set: { weightKg: number | null; reps: number | null; holdSeconds: number | null }, unit: WeightUnit): string {
+  const amount = set.holdSeconds != null ? formatSeconds(set.holdSeconds) : set.reps != null ? `${set.reps}회` : null;
+  if (set.weightKg != null && set.weightKg > 0) return `${formatWeight(set.weightKg, unit)}${set.reps != null ? ` × ${set.reps}` : amount ? ` × ${amount}` : ''}`;
+  return amount ?? '–';
+}
+
+/** '12월 18일 금요일' — 상세 화면 제목 */
+export const detailTitle = (date: string) => `${Number(date.slice(5, 7))}월 ${dayHead(date).day} ${dayHead(date).weekday}`;
+
+/** 달을 넘길 때 고를 날 — 같은 날짜(그 달에 없으면 말일), 오늘을 넘지 않는다 */
+export function sameDayIn(month: string, from: string, today: string): string {
+  const last = monthLast(month);
+  const d = `${month}-${from.slice(8, 10)}`;
+  const day = d > last ? last : d;
+  return day > today ? today : day;
+}

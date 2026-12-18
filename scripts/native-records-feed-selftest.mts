@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import type { RecordItem } from '@/lib/records/day-records';
 import type { RecordExercise } from '@/lib/workout/record-model';
-import { amountHead, dayHead, dayMarks, exerciseCols, extraOf, feedDays, feedFilterAfterIntent, feedKindOf, monthLabel, monthLast, rowView, type FeedRecord } from '~/records/feed-model';
+import { amountHead, dayHead, dayMarks, dayOf, detailStats, detailTitle, exerciseCols, extraOf, feedDays, feedFilterAfterIntent, feedKindOf, monthLabel, monthLast, rowView, sameDayIn, setLine, tileView, type FeedRecord } from '~/records/feed-model';
 
 let n = 0;
 const eq = (a: unknown, b: unknown, name: string) => { assert.deepEqual(a, b, name); n++; };
@@ -93,6 +93,36 @@ const items = [pitch('2026-12-18'), care('2026-12-18'), check('2026-12-18'), wor
   eq([monthLast('2026-12'), monthLast('2026-02'), monthLast('2028-02')], ['2026-12-31', '2026-02-28', '2028-02-29'], '달 끝');
   eq([monthLabel('2026-12', '2026-12-18'), monthLabel('2025-12', '2026-12-18')], ['12월', '2025년 12월'], '올해가 아니면 해도');
   eq([dayHead('2026-12-18'), dayHead('2026-12-13')], [{ day: '18일', weekday: '금요일' }, { day: '13일', weekday: '일요일' }], '날짜 머리');
+}
+
+/* 캘린더 메인(2026-12-19 시안 8 · 9 · 14) — 고른 날 하루, 타일, 상세 수치, 세트 줄, 달 넘기기 */
+{
+  const list = [pitch('2026-12-18'), care('2026-12-18'), check('2026-12-18'), work('2026-12-17')];
+  const d = dayOf(list, '2026-12-18', 'all');
+  eq([d.date, d.rows.map((r) => r.kind), d.checkin?.kind], ['2026-12-18', ['pitch', 'armcare'], 'checkin'], '고른 날의 줄과 체크인');
+  eq(dayOf(list, '2026-12-18', 'workout').rows.length, 0, '묶음에 없는 줄은 뺀다');
+  eq([dayOf(list, '2026-12-10', 'all').rows.length, dayOf(list, '2026-12-10', 'all').checkin], [0, null], '기록 없는 날도 선다');
+
+  const t = tileView(pitch('2026-12-18') as FeedRecord, 'kmh');
+  eq([t.hero, t.sub, t.meter], [{ n: '45', unit: '구' }, '최고 132km/h', { label: '체감 강도', text: '80%', fill: 0.8 }], '투구 타일');
+  eq(tileView(pitch('2026-12-18', { maxKmh: null, effortPct: null }) as FeedRecord, 'kmh').meter, null, '없는 값은 게이지도 없다');
+  const w = tileView(work('2026-12-17', { intensity: 7 }) as FeedRecord, null);
+  eq([w.hero, w.sub, w.meter], [{ n: '52', unit: '분' }, '18세트 · 6종목', { label: '강도', text: '7/10', fill: 0.7, steps: 10 }], '운동 타일');
+  const a = tileView(care('2026-12-18') as FeedRecord, null);
+  eq([a.hero, a.sub, a.meter?.text, a.meter?.steps], [{ n: '8', unit: '개' }, '보통 루틴', '6/8', 8], '암케어 타일 — 부위는 여덟 칸');
+  eq(tileView(drill('2026-12-16') as FeedRecord, null).lines, ['스텝백 스로우', '힌지 토스', '롤인'], '레슨 타일은 이름 세 줄');
+  eq(tileView(pitch('2026-12-14', { rested: true, pitches: 0 }) as FeedRecord, 'kmh').icon, 'rest', '쉰 날');
+
+  eq(detailStats(pitch('2026-12-18') as FeedRecord, 'kmh'), [{ label: '투구수', value: '45구' }, { label: '최고 구속', value: '132km/h' }, { label: '체감 강도', value: '80%' }], '투구 상세 수치');
+  eq(detailStats(work('2026-12-17', { intensity: 7 }) as FeedRecord, null), [{ label: '시간', value: '52분' }, { label: '세트', value: '18세트' }, { label: '강도', value: '7/10' }], '운동 상세 수치');
+  eq(detailStats(care('2026-12-18') as FeedRecord, null, 16), [{ label: '루틴', value: '보통' }, { label: '동작', value: '8개' }, { label: '세트', value: '16세트' }], '암케어 상세 수치 — 세트는 받은 뒤에');
+  eq(detailStats(care('2026-12-18') as FeedRecord, null).length, 2, '세트를 모르면 칸을 비운다');
+
+  eq([setLine({ weightKg: 90, reps: 5, holdSeconds: null }, 'kg'), setLine({ weightKg: null, reps: 15, holdSeconds: null }, 'kg'), setLine({ weightKg: null, reps: null, holdSeconds: 30 }, 'kg'), setLine({ weightKg: null, reps: null, holdSeconds: null }, 'kg')],
+    ['90kg × 5', '15회', '30초', '–'], '세트 줄');
+  eq(detailTitle('2026-12-18'), '12월 18일 금요일', '상세 제목');
+  eq([sameDayIn('2026-11', '2026-12-18', '2026-12-18'), sameDayIn('2026-02', '2026-03-31', '2026-12-18'), sameDayIn('2026-12', '2026-11-30', '2026-12-18')],
+    ['2026-11-18', '2026-02-28', '2026-12-18'], '달을 넘기면 같은 날짜 · 말일 · 오늘까지만');
 }
 
 console.log(`native-records-feed: ${n}개 통과`);

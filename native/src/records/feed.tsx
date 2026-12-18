@@ -9,7 +9,7 @@ import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { SEGMENT_COLOR, TONE, Well, type GlyphName, type Tone } from './dash/parts';
 import { Segments } from './dash/segment';
-import { dayHead, extraOf, FEED_FILTERS, rowLabel, rowView, type DayMarks, type Extra, type FeedDay, type FeedFilter, type FeedRecord, type RowIcon } from './feed-model';
+import { dayHead, extraOf, FEED_FILTERS, rowLabel, rowView, type DayMarks, type Extra, type FeedDay, type FeedFilter, type FeedKind, type FeedRecord, type RowIcon } from './feed-model';
 import { monthWeeks } from './model';
 import { WorkoutPreview } from './workout-preview';
 
@@ -37,18 +37,22 @@ const ROW_GAP = 14;
 
 /** 전체 · 투구 · 운동 · 암케어 — 통계 머리와 같은 알약 고르개 */
 export function FeedFilterBar({ value, onChange, c }: { value: FeedFilter; onChange: (next: FeedFilter) => void; c: Palette }) {
-  return <Segments items={FEED_FILTERS} value={value} onChange={onChange} dotOf={(v) => (v === 'all' ? null : SEGMENT_COLOR[v])} c={c} />;
+  return <Segments items={FEED_FILTERS} value={value} onChange={onChange} dotOf={(v) => (v === 'all' ? null : SEGMENT_COLOR[v])} dotsAlways c={c} />;
 }
 
-/** 달 줄 — '12월 ⌄'(누르면 달력) · 오른쪽 단추들 */
-export function MonthBar({ label, expanded, onToggle, right, c }: { label: string; expanded: boolean; onToggle: () => void; right: ReactNode; c: Palette }) {
+/** 달 줄 — '12월' · ‹ ›(달 넘기기) · 오른쪽 단추들 */
+export function MonthBar({ label, onPrev, onNext, nextDisabled, right, c }: { label: string; onPrev: () => void; onNext: () => void; nextDisabled: boolean; right: ReactNode; c: Palette }) {
   return (
     <View style={styles.monthBar}>
-      <Press accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${label}, ${expanded ? '달력 접기' : '달력 펼치기'}`}
-        onPress={onToggle} style={styles.monthBtn}>
-        <Text maxFontSizeMultiplier={1.5} style={[TYPE.section, { color: c.ink }]}>{label}</Text>
-        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={c.muted} />
-      </Press>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.5} style={[TYPE.section, { color: c.ink }]}>{label}</Text>
+      <View style={styles.monthNav}>
+        <Press accessibilityRole="button" accessibilityLabel="이전 달" hitSlop={4} onPress={onPrev} style={styles.monthStep}>
+          <Icon name="chevron-left" size={18} color={c.ink} />
+        </Press>
+        <Press accessibilityRole="button" accessibilityLabel="다음 달" accessibilityState={{ disabled: nextDisabled }} disabled={nextDisabled} hitSlop={4} onPress={onNext} style={[styles.monthStep, nextDisabled && styles.off]}>
+          <Icon name="chevron-right" size={18} color={c.ink} />
+        </Press>
+      </View>
       <View style={styles.monthTools}>{right}</View>
     </View>
   );
@@ -92,9 +96,12 @@ export function SearchBar({ query, onChange, onClose, c }: { query: string; onCh
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const MARKS = [['pitch', '투구'], ['workout', '운동'], ['armcare', '암케어']] as const;
 
-/** 달력 — 날짜 밑 점이 그날 한 묶음(투구 하늘 · 운동 흰색 · 암케어 보라). 오늘은 테두리, 고른 날은 밝은 원 */
-export function MonthCalendar({ month, today, picked, marks, onPick, c }: {
-  month: string; today: string; picked: string | null; marks: ReadonlyMap<string, DayMarks>; onPick: (date: string) => void; c: Palette;
+/**
+ * 달력(기록 탭 메인) — 날짜 밑 점이 그날 한 묶음(투구 하늘 · 운동 흰색 · 암케어 보라, 색 풀이는 위 고르개의 점). 기록한 날은 숫자가 밝다.
+ * 오늘은 테두리, 고른 날은 밝은 원. only 를 주면 그 묶음의 점만.
+ */
+export function MonthCalendar({ month, today, picked, marks, only, onPick, c }: {
+  month: string; today: string; picked: string | null; marks: ReadonlyMap<string, DayMarks>; only: FeedKind | null; onPick: (date: string) => void; c: Palette;
 }) {
   return (
     <View style={[styles.card, styles.calendar, { backgroundColor: c.card, boxShadow: c.float }]}>
@@ -108,13 +115,13 @@ export function MonthCalendar({ month, today, picked, marks, onPick, c }: {
             const m = marks.get(date);
             const future = date > today;
             const on = date === picked;
-            const kinds = MARKS.filter(([k]) => m?.[k]);
+            const kinds = MARKS.filter(([k]) => m?.[k] && (!only || only === k));
             return (
               <Press key={date} select selected={on} disabled={future} accessibilityRole="button" accessibilityState={{ selected: on, disabled: future }}
                 accessibilityLabel={[`${Number(date.slice(8, 10))}일`, date === today ? '오늘' : null, ...kinds.map(([, label]) => label)].filter(Boolean).join(', ')}
                 onPress={() => onPick(date)} style={styles.cell}>
                 <View style={[styles.dayNum, on && { backgroundColor: c.raised }, date === today && { boxShadow: `inset 0 0 0 1.5px ${c.link}` }]}>
-                  <Text maxFontSizeMultiplier={1.3} style={[TYPE.card, styles.tabular, { color: future ? withAlpha(c.muted, 0.6) : c.ink }]}>{Number(date.slice(8, 10))}</Text>
+                  <Text maxFontSizeMultiplier={1.3} style={[TYPE.card, styles.tabular, on || kinds.length ? { color: c.ink } : { color: future ? withAlpha(c.muted, 0.55) : c.muted, fontWeight: '500' }]}>{Number(date.slice(8, 10))}</Text>
                 </View>
                 <View style={styles.dots}>
                   {kinds.map(([k]) => <View key={k} style={[styles.dot, { backgroundColor: SEGMENT_COLOR[k] }]} />)}
@@ -124,14 +131,6 @@ export function MonthCalendar({ month, today, picked, marks, onPick, c }: {
           })}
         </View>
       ))}
-      <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.legend, { borderTopColor: c.line }]}>
-        {MARKS.map(([k, label]) => (
-          <View key={k} style={styles.legendItem}>
-            <View style={[styles.dot, { backgroundColor: SEGMENT_COLOR[k] }]} />
-            <Text maxFontSizeMultiplier={1.3} style={[TYPE.sub, { color: c.muted }]}>{label}</Text>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
@@ -309,20 +308,19 @@ const styles = StyleSheet.create({
   memo: { borderTopWidth: hair, paddingTop: 11, paddingBottom: 13, gap: 2 },
   divider: { marginTop: 8, paddingHorizontal: 2 },
   monthBar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: SPACE.side + 2, paddingRight: SPACE.side },
-  monthBtn: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  monthNav: { flexDirection: 'row', alignItems: 'center', marginLeft: -4 },
+  monthStep: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
   monthTools: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   textButton: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   search: { height: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 14, paddingRight: 4, marginHorizontal: SPACE.side },
   searchInput: { flex: 1, minWidth: 0, height: '100%', fontSize: 16, paddingVertical: 0 },
   searchClose: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  calendar: { paddingHorizontal: 10, paddingTop: 14, paddingBottom: 14 },
+  calendar: { paddingHorizontal: 10, paddingTop: 12, paddingBottom: 6 },
   week: { flexDirection: 'row' },
   weekday: { flex: 1, minHeight: 26, textAlign: 'center' },
   cell: { flex: 1, minHeight: 50, alignItems: 'center', paddingTop: 4, gap: 4 },
   dayNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   dots: { height: 6, flexDirection: 'row', gap: 3 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  legend: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 8, marginHorizontal: 6, paddingTop: 12, borderTopWidth: hair },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });
