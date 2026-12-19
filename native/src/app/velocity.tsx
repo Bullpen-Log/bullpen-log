@@ -1,7 +1,7 @@
 import { RecordCoachLink, useRecordCoach } from '~/coach/record-link';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Share, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Share, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tiltOf } from '@/lib/device-tilt';
@@ -40,6 +40,7 @@ import { PITCH_TYPES } from '@/lib/velocity-meta';
 import { ReleaseTarget, ZoneOverlay, ZonePinch } from '~/velocity/camera-ui';
 import {
   CamChip,
+  CornerFrame,
   DistanceSheet,
   FlowButton,
   FlowDock,
@@ -49,8 +50,12 @@ import {
   HelpRows,
   InlineLink,
   LevelChip,
-  MetaRows,
+  LevelLine,
   PanelHint,
+  RoundButton,
+  Stat,
+  StatRow,
+  Tag,
   panelIn,
 } from '~/velocity/flow-ui';
 import { TIPS_SKIP_KEY, TipsCard, tipsFor } from '~/velocity/tips';
@@ -147,7 +152,6 @@ export default function VelocityScreen() {
   const wide28 = wideCameraAvailable(start?.isAdmin === true, mode, step, typeof DualCamera.takeLuma30 === 'function');
   const [logWarning, setLogWarning] = useState(false);
   const [logNote, setLogNote] = useState('');
-  const [setupStage, setSetupStage] = useState<'level' | 'frame' | 'plate'>('level');
   const openCamera = !!start && step !== 'loading';
   const [behind, setBehind] = useState<number>(PHONE_BEHIND_RUBBER_M);
   const [magnify, setMagnify] = useState(false);
@@ -197,7 +201,10 @@ export default function VelocityScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
   /* 세션 저장 창에서 펼친 공(구종 고르기 · 영상) · 다시 보는 클립 */
   const [openId, setOpenId] = useState<number | null>(null);
-  const [replay, setReplay] = useState<string | null>(null);
+  const [replay, setReplay] = useState<number | null>(null);
+  /* 일시정지(던져도 재지 않는다 — 요약과 같은 길로 알아채기만 끈다) · 측정 중 기록 목록 */
+  const [paused, setPaused] = useState(false);
+  const [listSheet, setListSheet] = useState(false);
   /* 세션 날짜 — 보통 오늘, 맡겨 둔 세션을 이어 하면 그 날 */
   const [sessionDate, setSessionDate] = useState<string | null>(null);
   /* 측정 시작 셔터를 눌렀나 — 웹처럼 카메라 화면에서 빨간 단추로 시작 */
@@ -266,7 +273,6 @@ export default function VelocityScreen() {
       setReceiver(s.receiver ?? 'net');
       setRubberDistM(s.rubberDistM ?? 20);
     }
-    setSetupStage('level');
     setMagnify(false);
     setDistOk(false);
     setStep('prep');
@@ -573,10 +579,10 @@ export default function VelocityScreen() {
   useEffect(() => {
     const capture = captureRef.current;
     if (!capture || !info) return;
-    const armed = step === 'measure' && live && !ended && engineReady;
+    const armed = step === 'measure' && live && !ended && !paused && engineReady;
     capture.armed = armed;
     void DualCamera.setTrigger({ armed });
-  }, [step, live, ended, info, engineReady]);
+  }, [step, live, ended, paused, info, engineReady]);
 
   /*
    * 세션 통째 녹화(관리자) — 측정 시작 전(촬영 준비) 카메라 위 왼쪽 칩으로 켠다(웹과 같다, 1분 100MB 남짓이라 기억하지 않고 열 때마다 꺼짐).
@@ -646,6 +652,7 @@ export default function VelocityScreen() {
     setUnrecorded(0);
     setMisses({});
     setEnded(false);
+    setPaused(false);
     setSaved(null);
     setLive(true);
   };
@@ -668,7 +675,6 @@ export default function VelocityScreen() {
     ack();
     setUnrecorded(0);
     setMisses({});
-    setSetupStage('level');
     setMagnify(false);
     setDistOk(false);
     setStep('prep');
@@ -703,17 +709,17 @@ export default function VelocityScreen() {
       return;
     }
     if (step === 'abs') return setStep('prep');
-    if (step === 'prep' && fieldTrial && distOk) {
-      if (setupStage === 'level') return setDistOk(false);
-      setSetupStage(setupStage === 'plate' ? 'frame' : 'level');
-      return;
+    /* 맞추기 → 거리 확인(홈 확대 중이면 확대부터 걷는다) */
+    if (step === 'prep' && distOk) {
+      if (magnify) return setMagnify(false);
+      return setDistOk(false);
     }
     if (step === 'prep' && !entryMode) {
       return setStep('mode');
     }
     close();
   };
-  const backLabel = tipsAt != null ? '안내 닫기' : step === 'abs' ? '촬영 준비로' : step === 'prep' && !entryMode ? '모드 고르기로' : '구속 측정 나가기';
+  const backLabel = tipsAt != null ? '안내 닫기' : step === 'abs' ? '촬영 준비로' : step === 'prep' && distOk ? '거리 확인으로' : step === 'prep' && !entryMode ? '모드 고르기로' : '구속 측정 나가기';
 
   const remove = (id: number) => {
     const gone = pitches.find((p) => p.id === id);
@@ -794,8 +800,6 @@ export default function VelocityScreen() {
   }, [pitches]);
 
   const p = usePalette();
-  const { width: winW } = useWindowDimensions();
-  const narrow = winW < 350;
   const level = tilt && Math.abs(tilt.roll) <= ROLL_OK && Math.abs(tilt.pitch) <= PITCH_OK;
   /* 수평 센서가 값을 주면 수평일 때만 시작(기존 수평 기준 ROLL_OK · PITCH_OK 그대로). 값을 안 주는 폰이면 막지 않고 눈으로 맞추게 한다 */
   const canStart = !tilt || !!level;
@@ -808,8 +812,8 @@ export default function VelocityScreen() {
   const excludedN = pitches.filter((x) => distanceMismatch(x.analysis) != null).length;
   const frame = info ? { width: info.mainWidth, height: info.mainHeight } : { width: 1080, height: 1920 };
   const zoneView = view.width ? frameRectToView(zone, frame, view) : null;
-  const calibrating = fieldTrial && step === 'prep' && distOk && !error && !blocked;
-  const aligning = calibrating && setupStage === 'plate';
+  /* 맞추기(대표관리자 연구 측정) — 수평 · 릴리스 네모 · 홈을 한 화면에서. 홈은 끌어 맞추고, 정밀하게는 '홈 확대'(6배, 미리보기만) */
+  const aligning = fieldTrial && step === 'prep' && distOk && !error && !blocked;
   const scale = aligning && magnify ? 6 : 1;
   const [anchor, setAnchor] = useState({ x: 0.5, y: 0.5 });
   const dx = scale === 1 ? 0 : (0.5 - anchor.x) * view.width * scale;
@@ -825,7 +829,21 @@ export default function VelocityScreen() {
     const rect = view.width ? frameRectToView(next, frame, view) : null;
     if (rect) setAnchor({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
   };
+  /* 거리를 확인했다 — 맞추기로. 연구 측정은 존을 가운데 작은 크기에서 시작해 홈에 끌어 맞춘다(예전 홈 맞추기 단계와 같다) */
+  const confirmDist = () => {
+    /* 맞추기 중에 거리만 고친 것이면 이미 맞춘 홈 자리는 그대로 둔다 */
+    if (fieldTrial && !distOk) resetZone();
+    setDistOk(true);
+  };
   const measuring = step === 'measure' && live && !ended;
+  /* 방금 잰 공 — 4초 동안 숫자를 크게(멀리서 읽게), 그 뒤 보통 크기 + 다시 보기 단추 */
+  const [calm, setCalm] = useState<number | null>(null);
+  const lastId = last?.id ?? null;
+  useEffect(() => {
+    if (lastId == null) return;
+    const t = setTimeout(() => setCalm(lastId), 4000);
+    return () => clearTimeout(t);
+  }, [lastId]);
   /* ABS — 플레이트 보정 · 존 상자(웹 velocity-screen 의 useAbsSession 과 같은 입력: 긴 변 화각 → 초점 px, 숙임 · 좌우 기울기) */
   const abs = useAbs({
     enabled: mode === 'abs' && !!start?.canAbs,
@@ -878,15 +896,17 @@ export default function VelocityScreen() {
     status.visible > 0 ? (status.status === 'computing' ? 'calculating' : status.status === 'analyzing' ? 'tracking' : 'detected') : null;
   const phase: Phase = proc ?? outcome?.kind ?? (backlogN > 0 ? 'backlog' : 'waiting');
   const GREEN = '#72deb6';
+  /* 상태 칩은 짧게(몇 구째인지) — 단계 · 실패 까닭은 아래 판이 말한다 */
+  const counting: [string, string] = [n ? `${verb} 중 · ${n}구` : `${verb} 중`, GREEN];
   const STATUS: Record<Phase, [string, string]> = {
-    waiting: [n ? `${verb} 중 · ${n}구` : `${verb} 중 · 대기`, GREEN],
-    detected: ['투구 감지', GREEN],
-    tracking: ['공 경로 확인 중', GREEN],
-    calculating: ['구속 계산 중', GREEN],
-    result: [`${verb} 완료 · ${n}구`, GREEN],
-    missed: ['측정 불가 · 공 확인 실패', '#ff9d94'],
-    failed: ['측정 불가 · 계산 실패', '#ff9d94'],
-    backlog: ['이번 투구 미기록', '#ffd08a'],
+    waiting: counting,
+    detected: counting,
+    tracking: counting,
+    calculating: counting,
+    result: counting,
+    missed: counting,
+    failed: counting,
+    backlog: counting,
   };
   /* ABS — 칩 글을 판정으로(present.ts absStatusLine): 대기 · 결과는 판정 수(판정 없음 따로) · 카메라 위치 경고, 계산 · 실패도 '판정' */
   if (abs.on) {
@@ -898,25 +918,43 @@ export default function VelocityScreen() {
     STATUS.missed = ['판정 없음 · 공 확인 실패', '#ff9d94'];
     STATUS.failed = ['판정 없음 · 계산 실패', '#ff9d94'];
   }
-  const prepView = !distOk ? (stored ? 'repeat' : 'first') : canStart ? 'ready' : 'tilt';
+  const prepView = !distOk ? (stored ? 'repeat' : 'first') : 'align';
+  /* 촬영 준비에서는 상태 칩 자리에 수평 칩이 온다(센서 값이 있을 때) */
   const statusChip: [string, string] | null =
     step === 'measure'
-      ? STATUS[phase]
-      : step === 'prep'
-        ? [calibrating ? ({ level: '수평 확인', frame: '구도 확인', plate: '홈 맞추기' })[setupStage] : prepView === 'tilt' ? '수평 확인' : prepView === 'ready' ? '준비 완료' : '촬영 준비', prepView === 'tilt' ? '#ffd08a' : GREEN]
-        : step === 'abs'
-          ? ['홈플레이트 맞추기', abs.calib?.ok ? GREEN : '#ffd08a']
-          : null;
-  /*
-   * 카메라 칸이 낮은 폰(SE 등) — 촬영 준비 판이 가운데 릴리스 표적을 가리지 않게 머리글 · 설명 · 거리 줄을 뺀다(거리는 위 거리 칩에 그대로 보인다).
-   * 측정 중엔 폰을 이미 맞췄으니 줄이지 않는다.
-   */
+      ? paused
+        ? ['일시정지', '#94a3b8']
+        : !engineReady
+          ? [`${verb} 멈춤`, '#ffd08a']
+          : STATUS[phase]
+      : step === 'abs'
+        ? ['홈플레이트 맞추기', abs.calib?.ok ? GREEN : '#ffd08a']
+        : null;
+  /* 카메라 칸이 낮은 폰(SE 등) — 방금 잰 공을 크게 보이지 않는다(판이 릴리스 네모를 가린다) */
   const compact = view.height > 0 && view.height < 520;
-  const prepEyebrow = compact ? undefined : '촬영 준비';
-  const distMeta: [string, string][] = [
-    ['받는 곳', receiverLabel],
-    ['입력 거리', `투수판 → 공이 멈추는 곳 ${rubberDistM}m`],
-  ];
+  /* 큰 숫자 · 통계는 정수로(멀리서 읽는 값, 소리 안내와 같다) — 소수는 목록 · 요약 줄에서 */
+  const big = (kmh: number) => String(Math.round(toSpeed(kmh, unit)));
+  const lastKmh = last ? (trial?.kmh ?? shownKmh(last, fit)) : null;
+  const prevStats =
+    last && stats ? (
+      <StatRow>
+        <Stat label="직전" value={big(lastKmh!)} />
+        <Stat label="최고" value={big(stats.max)} />
+        <Stat label="기록" value={`${n}구`} />
+      </StatRow>
+    ) : null;
+  const liveStats = stats ? (
+    <StatRow>
+      <Stat label="최고" value={big(stats.max)} />
+      <Stat label="평균" value={big(stats.avg)} />
+      <Stat label="기록" value={`${n}구`} onPress={() => setListSheet(true)} />
+    </StatRow>
+  ) : null;
+  const endSession = () => {
+    setPaused(false);
+    setEnded(true);
+  };
+  const replayAt = replay == null ? -1 : pitches.findIndex((x) => x.id === replay);
 
   /* 판 · 아래 줄 — 단계마다 하나씩 고른다 */
   let panel: ReactNode = null;
@@ -969,51 +1007,9 @@ export default function VelocityScreen() {
   } else if (step === 'mode') {
     note = '무엇을 할지 골라 주세요';
   } else if (step === 'prep') {
-    panelKey = `prep-${prepView}`;
-    if (calibrating && setupStage === 'level') {
-      panel = <FlowPanel compact title="흰 점을 가운데에 맞춰요"
-        body={tilt ? `좌우 ${tilt.roll.toFixed(1)}° · 앞뒤 ${tilt.pitch.toFixed(1)}°` : '센서 값이 없으면 눈으로 수평을 확인해요.'}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <InlineLink label="− 10cm" onPress={() => setBehind(v => Math.max(0, Math.round(v*100-10)/100))} />
-          <Text style={{ color: p.ink }}>투수판 뒤 {behind.toFixed(2)}m</Text>
-          <InlineLink label="+ 10cm" onPress={() => setBehind(v => Math.min(5, Math.round(v*100+10)/100))} />
-        </View>
-      </FlowPanel>;
-      note = '투수판에서 폰까지 실제 거리를 맞춰요.';
-      actions = <>
-        <FlowButton kind="secondary" label="거리 수정" onPress={() => setDistSheet(true)} />
-        <FlowButton label="확인" disabled={!info || !canStart} onPress={() => setSetupStage('frame')} />
-      </>;
-    } else if (calibrating && setupStage === 'frame') {
-      panel = <FlowPanel compact title="홈은 중앙에, 릴리스는 흰 네모 안에" body="투수가 공을 놓는 손과 홈이 모두 보이게 해요." />;
-      note = canStart ? `폰에서 받는 곳까지 ${cameraDistance.toFixed(1)}m` : '수평을 다시 맞춰 주세요.';
-      actions = <>
-        <FlowButton kind="secondary" label="이전" onPress={back} />
-        <FlowButton label="계속" disabled={!info || !canStart} onPress={() => { resetZone(); setMagnify(true); setSetupStage('plate'); }} />
-      </>;
-    } else if (aligning) {
-      panel = <FlowPanel compact title="화면을 끌어 존을 홈에 맞춰요">
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <InlineLink label="초기화" onPress={resetZone} />
-          <InlineLink label={magnify ? '축소' : '확대'} onPress={() => magnify ? setMagnify(false) : zoomAtZone()} />
-          <InlineLink label={focusBusy ? '초점 조절 중' : '초점 맞추기'} onPress={refocus} />
-        </View>
-      </FlowPanel>;
-      note = !canStart ? '수평을 다시 맞춰 주세요.'
-        : trialReady === 'loading' ? '계산기를 준비하고 있어요. 준비가 끝나면 시작할 수 있어요.'
-        : trialReady === 'failed' ? '계산기를 불러오지 못했어요. 인터넷 연결을 확인하고 위의 연구 재시도를 눌러 주세요.'
-        : '확대는 미리보기에만 적용돼요.';
-      actions = <>
-        <FlowButton kind="secondary" label="뒤로" onPress={back} />
-        <FlowButton label="확인 후 시작" disabled={!info || !canStart || focusBusy || !engineReady} onPress={() => { refocus(); startMeasure(); }} />
-      </>;
-    } else if (prepView === 'first') {
-      panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 놓을 자리를 확인해요" body={fieldTrial ? '투수판 뒤 약 2m, 높이 1.52m 이상에 삼각대를 세우고 홈을 향하게 해요.' : `투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m에 폰을 두고 던지는 방향을 정면으로 보게 해요.`}>
-          {compact ? null : <MetaRows rows={[['폰 고정', '삼각대'], ['배경', '공이 잘 보이는 곳']]} />}
-        </FlowPanel>
-      );
-      note = '거리는 투수판부터 공이 실제로 멈추는 곳까지예요.';
+    panelKey = `prep-${prepView}${magnify ? '-zoom' : ''}`;
+    if (prepView === 'first') {
+      panel = <FlowPanel title="폰을 놓을 자리를 확인해요" body={`투수판 뒤 약 ${PHONE_BEHIND_RUBBER_M}m${fieldTrial ? ', 높이 1.52m 이상' : ''}에 삼각대를 세우고 홈을 향하게 해요.`} />;
       actions = (
         <>
           <FlowButton
@@ -1030,42 +1026,83 @@ export default function VelocityScreen() {
       );
     } else if (prepView === 'repeat') {
       panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="지난 자리 그대로인가요?" body={compact ? `${receiverLabel} · 투수판 → 공이 멈추는 곳 ${rubberDistM}m` : '장소나 받는 곳이 같으면 그대로 시작해요.'}>
-          {compact ? null : <MetaRows rows={distMeta} />}
+        <FlowPanel eyebrow="지난 설정">
+          <View style={styles.distRow} accessible accessibilityLabel={`${receiverLabel} ${rubberDistM}미터`}>
+            <Text style={[styles.distWho, { color: p.ink }]}>{receiverLabel}</Text>
+            <Text style={[styles.distNum, { color: p.ink }]} maxFontSizeMultiplier={1}>
+              {rubberDistM}
+              <Text style={[styles.speedUnit, { color: p.muted }]}> m</Text>
+            </Text>
+          </View>
+          <Text style={[styles.sumBody, { color: p.muted }]}>
+            {receiver === 'net' ? '투수판에서 공이 멈추는 곳까지' : '투수판에서 포수 미트까지'}
+            {fieldTrial ? ` · 투수판 뒤 ${behind.toFixed(1)} m` : ''}
+          </Text>
         </FlowPanel>
       );
-      note = '장소나 거리가 바뀌었으면 거리를 바꿔 주세요.';
       actions = (
         <>
           <FlowButton kind="secondary" label="거리 바꾸기" onPress={() => setDistSheet(true)} />
-          <FlowButton label="같은 자리예요" onPress={() => setDistOk(true)} />
+          <FlowButton label="같은 자리예요" onPress={confirmDist} />
         </>
       );
-    } else if (prepView === 'tilt') {
+    } else if (aligning && magnify) {
       panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="폰을 수평으로 맞춰요" body="삼각대 헤드를 돌려 위쪽 수평 칩이 '수평 양호'가 되게 맞춰요.">
-          {compact ? null : <MetaRows rows={distMeta} />}
+        <FlowPanel title="화면을 끌어 존을 홈에 맞춰요">
+          <View style={styles.linkRow}>
+            <InlineLink label="초기화" onPress={resetZone} />
+            <InlineLink label="축소" onPress={() => setMagnify(false)} />
+            <InlineLink label={focusBusy ? '초점 조절 중' : '초점 맞추기'} onPress={refocus} />
+          </View>
         </FlowPanel>
       );
-      note = '수평이 맞으면 시작 단추가 켜져요.';
-      actions = (
-        <>
-          <FlowButton kind="secondary" label="거리 수정" onPress={() => setDistSheet(true)} />
-          <FlowButton label="수평 맞춘 뒤 시작" disabled />
-        </>
-      );
+      actions = <FlowButton label="확인" onPress={() => setMagnify(false)} />;
     } else {
+      /* 맞추기 — 기울기는 문장이 아니라 위 수평 칩과 가운데 수평선으로(2026-12-19 김민). 수평이 맞으면 제목 앞에 체크 */
       panel = (
-        <FlowPanel compact={compact} eyebrow={prepEyebrow} title="촬영 준비를 마쳤어요" body={compact ? (tilt ? null : '수평 센서 값이 없어요. 눈으로 맞춰 주세요.') : mode === 'abs' ? '다음 단계에서 홈플레이트를 찾아요.' : null}>
-          {compact ? null : <MetaRows rows={[...distMeta, ['수평 센서', tilt ? '양호' : '값 없음 · 눈으로 맞춰 주세요']]} />}
-          <InlineLink label="촬영 방법 다시 보기" onPress={() => setHelp('howto')} />
+        <FlowPanel
+          tone={tilt && level ? 'ok' : undefined}
+          title={fieldTrial ? '릴리스는 네모 안, 홈은 가운데' : '릴리스를 가운데 표적에 맞춰요'}
+          body={!tilt ? '수평 센서 값이 없어요. 눈으로 맞춰 주세요.' : mode === 'abs' ? '다음 단계에서 홈플레이트를 찾아요.' : null}
+        >
+          {fieldTrial ? (
+            <>
+              <View style={styles.behindRow}>
+                <Text style={[styles.sumBody, { color: p.muted, marginTop: 0 }]}>투수판 뒤</Text>
+                <View style={{ flex: 1 }} />
+                <Text style={[styles.behindVal, { color: p.ink }]}>{behind.toFixed(1)}</Text>
+                <Text style={[styles.sumSmall, { color: p.muted, marginLeft: 4, marginRight: 14 }]}>m</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <RoundButton size={44} text="−" label="투수판 뒤 거리 10센티미터 줄이기" onPress={() => setBehind((v) => Math.max(0, Math.round(v * 100 - 10) / 100))} />
+                  <RoundButton size={44} text="+" label="투수판 뒤 거리 10센티미터 늘리기" onPress={() => setBehind((v) => Math.min(5, Math.round(v * 100 + 10) / 100))} />
+                </View>
+              </View>
+              <InlineLink icon="search" label="홈 확대해서 맞추기" onPress={zoomAtZone} />
+              {trialReady === 'loading' ? <PanelHint text="계산기를 준비하고 있어요. 끝나면 시작할 수 있어요" /> : null}
+              {trialReady === 'failed' ? <PanelHint tone="warn" text="계산기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요" /> : null}
+            </>
+          ) : null}
         </FlowPanel>
       );
-      note = '공을 놓는 자리가 가운데 표적에 오게 맞춰요.';
       actions = (
         <>
-          <FlowButton kind="secondary" label="거리 수정" onPress={() => setDistSheet(true)} />
-          <FlowButton label={mode === 'abs' && !abs.calib?.ok ? '다음' : modeMeta.shutter} onPress={startMeasure} disabled={!info} />
+          <FlowButton kind="secondary" label="이전" onPress={back} />
+          {fieldTrial && trialReady === 'failed' ? (
+            <FlowButton label="다시 연결" onPress={() => engine.current?.retryResearch?.()} />
+          ) : (
+            <FlowButton
+              label={mode === 'abs' && !abs.calib?.ok ? '다음' : fieldTrial && !engineReady ? '준비 중' : modeMeta.shutter}
+              disabled={!info || !canStart || !engineReady || (fieldTrial && focusBusy)}
+              onPress={
+                fieldTrial
+                  ? () => {
+                      refocus();
+                      startMeasure();
+                    }
+                  : startMeasure
+              }
+            />
+          )}
         </>
       );
     }
@@ -1103,7 +1140,6 @@ export default function VelocityScreen() {
         {recordCoach && saved.sessionId ? <RecordCoachLink kind="velocity" id={saved.sessionId} label={saved.label} /> : null}
       </View>
     );
-    note = '새 세션은 촬영 준비부터 다시 확인해요.';
     actions = (
       <>
         <FlowButton kind="secondary" label="끝내기" onPress={close} />
@@ -1112,98 +1148,108 @@ export default function VelocityScreen() {
     );
   } else if (step === 'measure' && ended) {
     const researchOnly = fieldTrial && unrecordedResearch.length > 0 ? (
-      <View style={{ gap: 5, marginVertical: 10 }}>
-        <Text style={[styles.sumLabel, { color: p.link }]}>연구 구속 · 미기록 ({ul})</Text>
-        <Text style={[styles.sumBody, { color: p.ink }]}>{unrecordedResearch.map(sp).join('  ·  ')}</Text>
-        <Text style={[styles.sumSmall, { color: p.muted }]}>공식 기록에는 포함되지 않아요. 최근 측정 시도는 카메라 진단에서 확인할 수 있어요.</Text>
+      <View style={{ gap: 4, marginTop: 14 }}>
+        <Text style={[styles.sumLabel, { color: p.link, marginTop: 0, marginBottom: 0 }]}>연구 구속 · 미기록 ({ul})</Text>
+        <Text style={[styles.sumBody, { color: p.ink, marginTop: 0 }]}>{unrecordedResearch.map(sp).join('  ·  ')}</Text>
       </View>
     ) : null;
-    const unrecRow = (
-      <View style={[styles.sumRow, { borderTopColor: p.line }]}>
-        <Text style={[styles.sumRowKey, { color: p.muted }]}>처리했지만 구속 미기록</Text>
-        <Text style={[styles.sumRowVal, { color: p.ink }]}>{unrecorded}회</Text>
-      </View>
-    );
-    const missLine = unrecorded && missText ? <Text style={[styles.sumSmall, { color: p.muted }]}>{missText}</Text> : null;
-    const notCounted = <Text style={[styles.sumSmall, { color: p.muted, marginTop: 10 }]}>반응이 없었던 투구는 이 횟수에 포함되지 않아요.</Text>;
+    const missLine = unrecorded && missText ? <Text style={[styles.sumSmall, { color: p.muted, marginTop: 10 }]}>{missText}</Text> : null;
     if (!n) {
       summary = (
-        <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float, alignItems: 'stretch', paddingVertical: 26 }]}>
-          <Text style={[styles.sumTitle, { color: p.ink, textAlign: 'center' }]} accessibilityRole="header">
+        <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float }]}>
+          <Text style={[styles.sumTitle, { color: p.ink }]} accessibilityRole="header">
             구속이 기록되지 않았어요
           </Text>
-          <Text style={[styles.sumBody, { color: p.muted, textAlign: 'center', marginBottom: 12 }]}>저장할 공이 없어요. 촬영 점검을 확인하고 다시 {verb}해 주세요.</Text>
-          {unrecRow}
+          <StatRow>
+            <Stat label="미기록" value={String(unrecorded)} />
+          </StatRow>
           {researchOnly}
           {missLine}
-          {notCounted}
-          <InlineLink label="던졌는데 반응이 없었어요" onPress={() => setHelp('silent')} />
+          <View style={{ marginTop: 8 }}>
+            <InlineLink label="던졌는데 반응이 없었어요" onPress={() => setHelp('silent')} />
+          </View>
         </View>
       );
-      note = '촬영 거리를 바꾸려면 새 세션을 시작해 주세요.';
       actions = <FlowButton label={`다시 ${verb}`} onPress={resume} />;
     } else {
+      const shown = pitches.map((x) => shownKmh(x, fit));
+      const lo = Math.min(...shown);
+      const hi = Math.max(...shown);
+      /* '최고'는 통계와 같은 공(공 크기 거리가 어긋난 공은 빠진다) */
+      const best = stats?.max ?? hi;
       summary = (
         <>
           <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float }]}>
-            <Text style={[styles.sumTitle, { color: p.ink }]} accessibilityRole="header">
-              {verb}을 마쳤어요
+            <Text style={[styles.sumLabel, { color: p.muted, marginTop: 0 }]} accessibilityRole="header">
+              최고 구속
             </Text>
-            <View style={[styles.sumNumber, { borderBottomColor: p.line }, narrow && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-              <Text style={[styles.sumMax, { color: p.ink }]}>
-                {stats ? sp(stats.max) : '—'}
-                <Text style={[styles.sumUnit, { color: p.muted }]}> {ul}</Text>
-              </Text>
-              <Text style={[styles.sumSmall, { color: p.muted }]}>{stats ? `최고 구속 · ${n}구 기록` : `${n}구 기록`}</Text>
-            </View>
-            {excludedN ? <Text style={[styles.sumSmall, { color: p.warn, marginBottom: 8 }]}>공 크기 거리가 어긋난 공 {excludedN}개는 최고 구속에서 뺐어요.</Text> : null}
+            <Text style={[styles.speed, { color: p.ink }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} accessibilityLabel={stats ? `${sp(stats.max)} ${ul}` : undefined}>
+              {stats ? big(stats.max) : '—'}
+              <Text style={[styles.speedUnit, { color: p.muted }]}> {ul}</Text>
+            </Text>
+            <StatRow>
+              {stats ? <Stat label="평균" value={big(stats.avg)} /> : null}
+              <Stat label="기록" value={`${n}구`} />
+              <Stat label="미기록" value={String(unrecorded)} />
+            </StatRow>
+            {/* 구속 흐름 — 공 셋부터. 가장 빠른 공만 진하게 */}
+            {n >= 3 ? (
+              <View style={styles.bars} accessible accessibilityLabel="공마다 구속 흐름">
+                {shown.map((v, i) => (
+                  <View key={pitches[i].id} style={{ flex: 1, height: 12 + (hi > lo ? ((v - lo) / (hi - lo)) * 56 : 28), borderRadius: 5, backgroundColor: p.link, opacity: v === best ? 1 : 0.35 }} />
+                ))}
+              </View>
+            ) : null}
+            {excludedN ? <Text style={[styles.sumSmall, { color: p.warn, marginTop: 12 }]}>공 크기 거리가 어긋난 공 {excludedN}개는 최고 · 평균에서 뺐어요.</Text> : null}
             {abs.on ? <AbsSummary items={pitches.map((x) => x.analysis?.abs ?? null)} /> : null}
-            <Text style={[styles.sumLabel, { color: p.muted }]}>{fieldTrial ? '기존 기록 · 공을 누르면 연구값을 볼 수 있어요' : '구속이 기록된 공'}</Text>
-            {pitches.map((x, i) => {
-              const type = PITCH_TYPES.find((t) => t.key === x.pitchType)?.label;
-              const call = x.analysis?.abs?.verdict?.call;
-              const xa = x.analysis?.abs ?? null;
-              const xfit = x.analysis?.distance?.fit ?? null;
-              const open = openId === x.id;
-              return (
-                <View key={x.id} style={[styles.sumRowWrap, { borderTopColor: p.line }]}>
-                  <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpenId(open ? null : x.id)} style={styles.sumRowPress}>
-                    <Text style={[styles.sumRowKey, { color: p.muted }]}>{i + 1}구</Text>
-                    <Text style={[styles.sumRowMid, { color: p.muted }]} numberOfLines={1}>
-                      {fieldTrial && x.analysis?.fieldSpeed?.version === '3.0.0-research.23' ? `연구 ${sp(x.analysis.fieldSpeed.kmh)} · ` : ''}
-                      {[abs.on ? absRowText(xa) : call ? (call === 'strike' ? 'S' : 'B') : null, type, x.notes.length ? '메모' : null].filter(Boolean).join(' · ')}
-                    </Text>
-                    <Text style={[styles.sumRowVal, { color: p.ink }]}>
-                      {sp(shownKmh(x, fit))} {ul}
-                    </Text>
-                    <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={p.muted} />
-                  </Press>
-                  {open ? (
-                    <View style={{ gap: 8, paddingBottom: 10 }}>
-                      {fieldTrial && x.analysis?.fieldSpeed ? (
-                        <Text style={[styles.sumSmall, { color: p.link }]}>{x.analysis.fieldSpeed.version === '3.0.0-research.23' ? '연구' : '시험'} 구속 {sp(x.analysis.fieldSpeed.kmh)} {ul}</Text>
-                      ) : null}
-                      {x.notes.map((m) => (
-                        <Text key={m} style={[styles.sumSmall, { color: p.muted }]}>
-                          {m}
-                        </Text>
-                      ))}
-                      <Chips items={PITCH_TYPES.map((t) => t.label)} value={type ?? null} onChange={(label) => setPitchType(x.id, PITCH_TYPES.find((t) => t.label === label)!.key)} />
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <FlowButton kind="secondary" grow label="영상 보기" onPress={() => setReplay(x.clip.path)} />
-                        <FlowButton kind="secondary" grow label="이 공 지우기" onPress={() => remove(x.id)} />
+            <View style={{ marginTop: 14 }}>
+              {pitches.map((x, i) => {
+                const type = PITCH_TYPES.find((t) => t.key === x.pitchType)?.label;
+                const call = x.analysis?.abs?.verdict?.call;
+                const xa = x.analysis?.abs ?? null;
+                const xfit = x.analysis?.distance?.fit ?? null;
+                const open = openId === x.id;
+                const mid = [
+                  fieldTrial && x.analysis?.fieldSpeed ? `연구 ${sp(x.analysis.fieldSpeed.kmh)}` : null,
+                  abs.on ? absRowText(xa) : call ? (call === 'strike' ? 'S' : 'B') : null,
+                  type,
+                  x.notes.length ? '메모' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <View key={x.id} style={[styles.sumRowWrap, { borderTopColor: p.line }]}>
+                    <Press accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpenId(open ? null : x.id)} style={styles.sumRowPress}>
+                      <Text style={[styles.sumRowKey, { color: p.muted }]}>{i + 1}</Text>
+                      <Text style={[styles.sumRowVal, { color: p.ink }]}>{sp(shown[i])}</Text>
+                      {n > 1 && shown[i] === best ? <Text style={[styles.sumBest, { color: p.link }]}>최고</Text> : null}
+                      <Text style={[styles.sumRowMid, { color: p.muted }]} numberOfLines={1}>
+                        {mid}
+                      </Text>
+                      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={p.muted} />
+                    </Press>
+                    {open ? (
+                      <View style={{ gap: 8, paddingBottom: 14, paddingLeft: 30 }}>
+                        {x.notes.map((m) => (
+                          <Text key={m} style={[styles.sumSmall, { color: p.muted }]}>
+                            {m}
+                          </Text>
+                        ))}
+                        <Chips items={PITCH_TYPES.map((t) => t.label)} value={type ?? null} onChange={(label) => setPitchType(x.id, PITCH_TYPES.find((t) => t.label === label)!.key)} />
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <RowAction icon="play" label="영상 보기" onPress={() => setReplay(x.id)} />
+                          <RowAction icon="trash2" label="이 공 지우기" danger onPress={() => remove(x.id)} />
+                        </View>
+                        {/* 3D 는 판정 · 궤적이 다 있는 공만(타격 · 판정 없음은 없음) */}
+                        {abs.on && xa?.verdict && xa.event !== 'contact' && xfit ? <Abs3dButton abs={xa} fit={xfit} light /> : null}
                       </View>
-                      {/* 3D 는 판정 · 궤적이 다 있는 공만(타격 · 판정 없음은 없음) */}
-                      {abs.on && xa?.verdict && xa.event !== 'contact' && xfit ? <Abs3dButton abs={xa} fit={xfit} light /> : null}
-                    </View>
-                  ) : null}
-                </View>
-              );
-            })}
-            {unrecRow}
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
             {researchOnly}
             {missLine}
-            {notCounted}
           </View>
           <View style={[styles.sumCard, { backgroundColor: p.card, boxShadow: p.float }]}>
             <Text style={[styles.sumLabel, { color: p.muted, marginTop: 0 }]}>종류</Text>
@@ -1222,7 +1268,6 @@ export default function VelocityScreen() {
           </View>
         </>
       );
-      note = '촬영 거리를 바꾸려면 새 세션을 시작해 주세요.';
       actions = (
         <>
           <FlowButton kind="secondary" label={`더 ${verb}`} onPress={resume} disabled={saving} />
@@ -1231,41 +1276,65 @@ export default function VelocityScreen() {
       );
     }
   } else if (step === 'measure') {
-    /* 숫자는 결과(result)에서만 — 알아챔 · 경로 · 계산 단계는 글로만 */
+    /* 숫자는 결과(result)에서만 — 알아챔 · 경로 · 계산 단계는 글과 진행선으로만 */
     const cleaned = outcome && outcome.kind !== 'result' ? outcome.text.replace(/^(뒤늦게 찾은 공 · )?(못 쟀어요 · |측정 불가 · )/, '$1') : null;
-    const missHint = outcome && outcome.kind !== 'result' && outcome.miss ? <PanelHint text={outcome.miss.label} /> : null;
-    const busyLabel = { detected: '영상 확인 중', tracking: '경로 확인 중', calculating: '계산 중' } as const;
-    panelKey = phase === 'result' ? `result-${last?.id}` : phase === 'missed' || phase === 'failed' || phase === 'backlog' ? `${phase}-${unrecorded}` : phase;
-    const endBtn = <FlowButton kind="secondary" label="세션 마치기" onPress={() => setEnded(true)} />;
-    if (!engineReady && phase === 'waiting') {
-      panel = <FlowPanel tone="warn" title={trialReady === 'failed' ? '계산기를 다시 연결해 주세요' : '계산기를 준비하고 있어요'} body="투구 대기 화면이 나오면 던져 주세요." />;
-      actions = <>{endBtn}<FlowButton label="다시 연결" onPress={() => engine.current?.retryResearch?.()} /></>;
+    panelKey = paused ? 'paused' : phase === 'result' ? `result-${last?.id}` : phase === 'missed' || phase === 'failed' || phase === 'backlog' ? `${phase}-${unrecorded}` : phase;
+    const busy = phase === 'detected' || phase === 'tracking' || phase === 'calculating';
+    /* 아래 줄 — 왼쪽 일시정지 · 오른쪽 세션 마치기. 앞 공을 재는 중엔 둘 다 잠근다(결과가 요약 뒤에 끼어들지 않게) */
+    actions = (
+      <>
+        <RoundButton icon="pause" label="일시정지" disabled={busy} onPress={() => setPaused(true)} />
+        <FlowButton kind="secondary" grow label="세션 마치기" disabled={busy} onPress={endSession} />
+      </>
+    );
+    if (busy) {
+      const copy = {
+        detected: ['투구 감지', 0.2],
+        tracking: ['경로 확인 중', 0.55],
+        calculating: [abs.on ? '판정 계산 중' : '계산 중', 0.85],
+      } as const;
+      panel = (
+        <FlowPanel tone="link" progress={copy[phase][1]} title={copy[phase][0]}>
+          {prevStats}
+          {extra}
+        </FlowPanel>
+      );
+    } else if (paused) {
+      panel = (
+        <FlowPanel title="일시정지" body={`던져도 ${abs.on ? '판정하지' : '재지'} 않아요`}>
+          {prevStats}
+        </FlowPanel>
+      );
+      actions = (
+        <>
+          <FlowButton kind="secondary" label="세션 마치기" onPress={endSession} />
+          <FlowButton label="계속" onPress={() => setPaused(false)} />
+        </>
+      );
+    } else if (!engineReady && phase === 'waiting') {
+      panel = (
+        <FlowPanel tone="warn" title={trialReady === 'failed' ? '계산기 연결이 끊겼어요' : '계산기를 준비하고 있어요'} body={trialReady === 'failed' ? '다시 연결하면 이어서 재요' : null}>
+          {prevStats}
+        </FlowPanel>
+      );
+      actions = (
+        <>
+          <FlowButton kind="secondary" label="세션 마치기" onPress={endSession} />
+          <FlowButton label="다시 연결" onPress={() => engine.current?.retryResearch?.()} />
+        </>
+      );
     } else if (phase === 'waiting') {
       panel = (
-        <FlowPanel eyebrow={STATUS.waiting[0]} title={`던지면 자동으로 ${verb}해요`}>
-          <InlineLink label="던졌는데 반응이 없어요" onPress={() => setHelp('silent')} />
+        <FlowPanel>
+          <View style={styles.waitRow}>
+            <Text style={[styles.waitTitle, { color: p.ink }]} accessibilityRole="header">
+              던지면 자동으로 {abs.on ? '판정해요' : '재요'}
+            </Text>
+            <InlineLink label="반응이 없나요" onPress={() => setHelp('silent')} />
+          </View>
           {extra}
         </FlowPanel>
       );
-      note = fieldTrial && status.status === 'analyzing'
-        ? '영상을 확인하고 있어요. 폰을 그대로 두세요.'
-        : '폰을 움직이지 않은 채 투구해 주세요.';
-      actions = <FlowButton kind="secondary" grow label="세션 마치기" onPress={() => setEnded(true)} />;
-    } else if (phase === 'detected' || phase === 'tracking' || phase === 'calculating') {
-      const copy = {
-        detected: ['투구 감지', '투구를 인식했어요', '공이 날아간 영상을 받고 있어요.'],
-        tracking: ['공 경로 확인 중', '공이 날아간 길을 찾고 있어요', '결과가 나오기 전에는 숫자를 보여주지 않아요.'],
-        calculating: abs.on
-          ? ['판정 계산 중', '판정을 계산하고 있어요', '결과가 나오기 전에는 판정을 보여주지 않아요.']
-          : ['구속 계산 중', '구속을 계산하고 있어요', '결과가 나오기 전에는 숫자를 보여주지 않아요.'],
-      }[phase];
-      panel = (
-        <FlowPanel eyebrow={copy[0]} title={copy[1]} body={copy[2]}>
-          {extra}
-        </FlowPanel>
-      );
-      note = '폰을 움직이지 않은 채 기다려 주세요.';
-      actions = <FlowButton label={busyLabel[phase]} disabled />;
     } else if (phase === 'result' && last && abs.on) {
       /* ABS 방금 공 — 판정을 먼저 크게, 구속은 그 밑에 작게. 영상 다시 보기 · 3D 는 카드 안 따로 된 단추 */
       panel = (
@@ -1276,77 +1345,70 @@ export default function VelocityScreen() {
               abs={last.analysis?.abs ?? null}
               fit={last.analysis?.distance?.fit ?? null}
               speed={`${sp(shownKmh(last, fit))} ${ul}`}
-              onReplay={() => setReplay(last.clip.path)}
+              onReplay={() => setReplay(last.id)}
             />
           </View>
+          {lastWarn ? <PanelHint tone="warn" text={lastWarn} /> : null}
           {extra}
         </FlowPanel>
       );
-      note = lastWarn ?? '판정은 구속이 잡힌 공만 내요.';
-      actions = (
-        <>
-          {endBtn}
-          <FlowButton label={`계속 ${verb}`} onPress={ack} />
-        </>
-      );
     } else if (phase === 'result' && last) {
+      /* 방금 잰 공 4초는 148(멀리서 읽게) — 그동안 다시 보기 단추는 숨긴다(큰 숫자에 밀려 찌그러진다). 낮은 화면은 늘 92 */
+      const bigNow = calm !== last.id && !compact;
       panel = (
-        <FlowPanel eyebrow={trial ? '방금 공 · 연구 구속' : fieldTrial ? '방금 공 · 기존 구속' : '방금 공 · 참고 측정값'}>
+        <FlowPanel>
           {last.analysis?.abs ? (
             <View style={styles.verdictWrap}>
               <VerdictCard abs={last.analysis.abs} fit={last.analysis.distance?.fit ?? null} />
             </View>
           ) : null}
-          <Text style={[styles.speed, { color: p.ink }, narrow && { fontSize: 48 }]} accessibilityLabel={`${sp(trial?.kmh ?? shownKmh(last, fit))} ${ul}`}>
-            {sp(trial?.kmh ?? shownKmh(last, fit))}
-            <Text style={[styles.speedUnit, { color: p.muted }]}> {ul}</Text>
-          </Text>
-          <View style={styles.resultRow}>
-            <Text style={[styles.sumSmall, { color: p.muted }]}>
-              {trial ? `기존 기록 ${sp(shownKmh(last, fit))} ${ul}` : fieldTrial ? '연구값 없음 · 기존 기록' : '구속이 기록됐어요'}
+          {fieldTrial ? (
+            <View style={styles.tagRow}>
+              <Tag>{trial ? '연구' : '기록'}</Tag>
+              {trial ? <Stat label="기록" value={big(shownKmh(last, fit))} /> : <Text style={[styles.sumSmall, { color: p.muted }]}>연구값 없음</Text>}
+            </View>
+          ) : null}
+          <View style={styles.speedRow}>
+            <Text style={[styles.speed, { color: p.ink }, bigNow && styles.speedBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} accessibilityLabel={`${big(lastKmh!)} ${ul}`}>
+              {big(lastKmh!)}
+              <Text style={[styles.speedUnit, { color: p.muted }]}> {ul}</Text>
             </Text>
-            <Text style={[styles.resultCount, { color: p.link }]}>{n}구 기록</Text>
+            {bigNow ? null : <RoundButton icon="play" size={48} label="방금 공 다시 보기" onPress={() => setReplay(last.id)} />}
           </View>
+          {liveStats}
+          {lastWarn ? <PanelHint tone="warn" text={lastWarn} /> : null}
           {extra}
         </FlowPanel>
-      );
-      note = lastWarn ?? '구속이 나온 공만 기록돼요.';
-      actions = (
-        <>
-          {endBtn}
-          <FlowButton label={`계속 ${verb}`} onPress={ack} />
-        </>
       );
     } else if (fieldTrial && (phase === 'missed' || phase === 'failed') && outcome && outcome.kind !== 'result' && outcome.trialKmh != null) {
-      panel = <FlowPanel eyebrow="연구 구속 · 미기록" title={`${sp(outcome.trialKmh)} ${ul}`} body={cleaned} />;
-      note = '기존 측정 기준을 통과하지 않아 기록과 통계에서 제외했어요.';
-      actions = <>{endBtn}<FlowButton label="계속 측정" onPress={ack} /></>;
-    } else if (phase === 'missed' || phase === 'failed') {
+      /* 연구 값은 나왔지만 기존 측정 기준을 통과하지 못한 공 — 기록 · 통계에 안 들어간다 */
       panel = (
-        <FlowPanel tone="danger" title={phase === 'missed' ? '공을 끝까지 찾지 못했어요' : abs.on ? '판정하지 못했어요' : '구속을 계산하지 못했어요'} body={cleaned}>
-          {missHint}
+        <FlowPanel>
+          <View style={styles.tagRow}>
+            <Tag>연구</Tag>
+            <Text style={[styles.sumSmall, { color: p.warn, fontWeight: '600' }]}>미기록</Text>
+          </View>
+          <Text style={[styles.speed, { color: p.muted }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} accessibilityLabel={`연구 ${big(outcome.trialKmh)} ${ul}, 미기록`}>
+            {big(outcome.trialKmh)}
+            <Text style={[styles.speedUnit, { color: p.muted }]}> {ul}</Text>
+          </Text>
+          {cleaned ? <PanelHint tone="warn" text={cleaned} /> : null}
           {extra}
         </FlowPanel>
       );
-      note = abs.on ? '이번 시도는 판정 없이 넘어갔어요.' : phase === 'missed' ? '이번 시도에는 구속값이 기록되지 않았어요.' : '추정 숫자는 기록하지 않았어요.';
-      actions = (
-        <>
-          {endBtn}
-          <FlowButton label={`다시 ${verb}`} onPress={ack} />
-        </>
+    } else if (phase === 'missed' || phase === 'failed') {
+      panel = (
+        <FlowPanel tone="warn" title={phase === 'missed' ? '이번 공은 못 쟀어요' : abs.on ? '판정하지 못했어요' : '구속을 계산하지 못했어요'} body={cleaned}>
+          {prevStats}
+          {extra}
+        </FlowPanel>
       );
     } else {
       panel = (
-        <FlowPanel tone="warn" title="앞 공을 처리하고 있어요" body={`이 투구는 앞 공을 계산하는 동안 들어와 재지 못했어요.${backlogN > 1 ? ` 못 잰 투구 ${backlogN}개.` : ''}`}>
+        <FlowPanel tone="warn" title="앞 공을 계산하는 중에 던졌어요" body={`이 공은 못 쟀어요. 결과가 나온 뒤 던져요${backlogN > 1 ? ` · ${backlogN}개` : ''}`}>
+          {prevStats}
           {extra}
         </FlowPanel>
-      );
-      note = '처리가 끝난 뒤 다시 던져 주세요.';
-      actions = (
-        <>
-          {endBtn}
-          <FlowButton label={`다시 ${verb}`} onPress={ack} />
-        </>
       );
     }
   }
@@ -1363,21 +1425,12 @@ export default function VelocityScreen() {
         <VelocityEngine ref={engine} fieldTrial={fieldTrial} onTrialReady={setTrialReady} />
         {/* 존 크기 — 측정 전엔 뷰파인더 어디서든 두 손가락으로 벌려 크기(자리는 표적 밑 고정) */}
         {step === 'prep' && !fieldTrial && !distSheet ? <ZonePinch onGrow={growZone}>{null}</ZonePinch> : null}
-        {/* 릴리스 표적 — 알아채기 켬(하늘) · 투구를 알아챔(노랑). 공 그림은 그리지 않는다(실측 궤적으로 오해하지 않게) */}
-        {calibrating && setupStage === 'level' ? (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            <View style={{ width: 124, height: 124, borderRadius: 62, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: level ? GREEN : '#fff', backgroundColor: '#0006' }}>
-              <View style={{ position: 'absolute', width: 32, height: 32, borderWidth: 1, borderColor: '#fff', borderRadius: 16 }} />
-              <View style={{ width: 12, height: 12, backgroundColor: '#fff', borderRadius: 6, transform: [{ translateX: Math.max(-48,Math.min(48,(tilt?.roll ?? 0)*8)) }, { translateY: Math.max(-48,Math.min(48,(tilt?.pitch ?? 0)*3)) }] }} />
-            </View>
-          </View>
-        ) : null}
-        {(calibrating && setupStage === 'frame') || (fieldTrial && step === 'measure') ? (
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            <View style={{ width: '45%', aspectRatio: 1, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />
-            </View>
-          </View>
+        {/* 릴리스 네모(연구 측정) — 모서리만. 투구를 알아채면 하늘, 릴리스가 벗어났으면 노랑. 홈 확대 중엔 안 그린다 */}
+        {fieldTrial && !summary && scale === 1 && ((step === 'prep' && distOk) || step === 'measure') ? (
+          <CornerFrame
+            color={measuring && status.visible > 0 ? '#7dd3fc' : measuring && phase === 'result' && lastWarn === RELEASE_OFF_NOTE ? '#ffd08a' : '#fff'}
+            opacity={paused ? 0.3 : step === 'prep' && !canStart ? 0.35 : 0.9}
+          />
         ) : null}
         {aligning && zoneView && view.height > 0 ? (
           <View style={StyleSheet.absoluteFill}
@@ -1397,6 +1450,7 @@ export default function VelocityScreen() {
             </View>
           </View>
         ) : null}
+        {/* 릴리스 표적 — 알아채기 켬(하늘) · 투구를 알아챔(노랑). 공 그림은 그리지 않는다(실측 궤적으로 오해하지 않게) */}
         {!fieldTrial && step !== 'loading' && step !== 'mode' && !blocked ? <ReleaseTarget state={measuring ? (status.visible > 0 ? 'capturing' : 'armed') : 'idle'} /> : null}
         {((editable && !fieldTrial) || step === 'measure') && zoneView ? (
           <ZoneOverlay
@@ -1405,87 +1459,95 @@ export default function VelocityScreen() {
             rect={{ left: zoneView.x * view.width, top: zoneView.y * view.height, width: zoneView.w * view.width, height: zoneView.h * view.height }}
           />
         ) : null}
+        {/* 수평선 — 어긋났을 때만(촬영 준비의 맞추기 · 측정 중). 맞으면 사라진다 */}
+        {tilt && !level && !summary && scale === 1 && ((step === 'prep' && distOk) || measuring) ? <LevelLine roll={tilt.roll} /> : null}
+        {/* 초점 맞추는 자리 */}
+        {focusBusy && zoneView && scale === 1 ? (
+          <View
+            pointerEvents="none"
+            style={[styles.focusBox, { left: (zoneView.x + zoneView.w / 2) * view.width - 46, top: (zoneView.y + zoneView.h / 2) * view.height - 46 }]}
+          />
+        ) : null}
+        {paused && !summary ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(4,8,16,0.45)' }]} /> : null}
         {/* ABS — 플레이트 앞변 · 존 상자(설정 단계는 끌 수 있고, 측정 중엔 옅게) */}
         {abs.on && (step === 'abs' || step === 'measure') && view.width ? (
           <PlateOverlay ends={abs.ends} poly={abs.zonePoly} frame={frame} view={view} manual={step === 'abs' && abs.manual} onEnds={abs.setEnds} dim={step === 'measure'} />
         ) : null}
 
-        {/* 카메라 위 작은 칩 — 왼쪽 상태 · 수평(센서 값이 있을 때만) · 녹화 / 오른쪽 거리 · 초점 · 소리 · 카메라 */}
+        {/* 카메라 위 칩 — 첫 줄 왼쪽 상태(촬영 준비에선 수평) · 오른쪽 거리, 그 밑 왼쪽 경고 · 녹화 / 오른쪽 초점 · 소리 · 진단(둥근 단추) */}
         {showChips ? (
           <View style={styles.camTop} pointerEvents="box-none">
-            {/* 한 줄씩 — 왼쪽 칩은 줄어들고(글자 생략) 오른쪽 칩은 제 크기. 두 기둥으로 두면 넓은 카메라 칩이 수평 칩을 세로로 찌그러뜨렸다(320 폭) */}
             <View style={styles.camRow} pointerEvents="box-none">
-              {statusChip ? (
-                <View style={styles.camShrink}>
+              <View style={styles.camShrink}>
+                {statusChip ? (
                   <CamChip dot={statusChip[1]} label={`상태 ${statusChip[0]}`}>
                     {statusChip[0]}
                   </CamChip>
-                </View>
-              ) : (
-                <View />
-              )}
+                ) : tilt && step === 'prep' && distOk ? (
+                  <LevelChip roll={tilt.roll} ok={!!level} />
+                ) : null}
+              </View>
               <CamChip
-                icon="ruler"
                 onPress={onDistance}
                 label={`촬영 거리 ${receiverLabel} ${rubberDistM}미터${editable ? '' : ', 측정 중 수정 불가'}`}
                 hint={editable ? '받는 곳과 거리를 바꿔요' : undefined}
               >
-                {`${receiverLabel} · 설정 ${rubberDistM}m`}
+                {`${receiverLabel} ${rubberDistM} m`}
               </CamChip>
             </View>
             <View style={styles.camRow} pointerEvents="box-none">
-              {tilt ? <LevelChip roll={tilt.roll} ok={!!level} /> : <View />}
-              <View style={{ flexDirection: 'row', gap: 6 }}>
+              <View style={[styles.camShrink, { gap: 8 }]} pointerEvents="box-none">
+                {/* 측정 중엔 어긋났을 때만 수평 칩(ABS 플레이트 단계는 늘) */}
+                {statusChip && tilt && (step === 'abs' || !level) ? <LevelChip roll={tilt.roll} ok={!!level} /> : null}
+                {/* 누구에게나 카메라 문제(Debug · 장면 많이 버림 · 오류)는 주황으로. 자세한 숫자는 진단(대표관리자) */}
+                {camWarn && info ? (
+                  <CamChip tone="warn" label="카메라 경고">
+                    {error ? '카메라 오류' : pillText(info, fps)}
+                  </CamChip>
+                ) : null}
+                {/* 아이폰 화면 기록 — 인코더를 같이 써 장면이 빠지고 공을 놓친다(10-20 금윤호 실내). 영상이 필요하면 앱의 세션 녹화로 */}
+                {fps?.screenCaptured ? (
+                  <CamChip tone="warn" lines={2}>
+                    화면 기록을 꺼 주세요. 공을 놓칠 수 있어요
+                  </CamChip>
+                ) : null}
+                {/* 세션 녹화 — 대표관리자는 진단 판의 스위치로 켠다. 진단을 못 여는 준관리자는 측정 전 이 칩으로. 측정 중엔 녹화 상태 */}
+                {start?.canRecord && canRecordSession() && (editable || step === 'measure') ? (
+                  editable && rec?.phase !== 'stopping' ? (
+                    start.isAdmin ? null : (
+                      <Press
+                        select
+                        selected={recWanted}
+                        accessibilityRole="switch"
+                        accessibilityState={{ checked: recWanted }}
+                        onPress={() => setRecWanted((v) => !v)}
+                        style={[styles.recChip, recWanted && styles.recChipOn]}
+                      >
+                        <View style={[styles.recDot, { backgroundColor: recWanted ? '#fff' : '#f87171' }]} />
+                        <Text style={styles.recText}>{recWanted ? '세션 녹화 켬' : '세션 녹화 끔'}</Text>
+                      </Press>
+                    )
+                  ) : rec && rec.phase !== 'idle' && rec.phase !== 'done' ? (
+                    <View style={[styles.recChip, styles.recChipOn]}>
+                      <View style={[styles.recDot, { backgroundColor: '#fff' }]} />
+                      <Text style={styles.recText} numberOfLines={1}>
+                        {recChipText(rec)}
+                      </Text>
+                    </View>
+                  ) : null
+                ) : null}
+                {/* ABS 측정 중 — 타자 칩(누르면 다음 타자 · 신장) */}
+                {abs.on && measuring ? <BatterChip batter={abs.batter} height={abs.setup.height} onNext={abs.nextBatter} /> : null}
+              </View>
+              <View style={{ gap: 8 }}>
+                <CamChip icon="focus" active={focusBusy} label="초점 다시 맞추기" onPress={info && !focusBusy ? refocus : undefined} />
                 {canSpeak ? <CamChip icon={voice ? 'volume-2' : 'volume-x'} label={voice ? '소리 안내 끄기' : '소리 안내 켜기'} onPress={toggleVoice} /> : null}
-                <CamChip icon="focus" label="초점 다시 맞추기" onPress={info && !focusBusy ? refocus : undefined} />
+                {/* 대표관리자 진단(2026-10-20) — 빌드 · 카메라 · 최근 작업 시간 · 세션 녹화. 기술 숫자는 화면에 두지 않고 여기에만 */}
+                {start?.isAdmin ? (
+                  <CamChip icon="gauge" tone={camWarn || (fieldTrial && trialReady === 'failed') ? 'warn' : undefined} label="카메라 진단" onPress={() => setDiag(timings.current)} />
+                ) : null}
               </View>
             </View>
-            {/* 관리자는 눌러 진단(빌드 · 카메라 · 최근 작업 시간, 2026-10-20). 누구에게나 카메라 문제(Debug · 장면 많이 버림 · 오류)는 주황으로 */}
-            {start?.isAdmin || (camWarn && info) ? (
-              <View style={{ alignSelf: 'flex-end', maxWidth: '100%' }}>
-                <CamChip tone={camWarn || (fieldTrial && trialReady === 'failed') ? 'warn' : undefined}
-                  label={fieldTrial && trialReady === 'failed' ? '연구 엔진 다시 받기' : '카메라 진단'}
-                  onPress={fieldTrial && trialReady === 'failed' ? () => engine.current?.retryResearch?.() : start?.isAdmin ? () => setDiag(timings.current) : undefined}>
-                  {error ? '카메라 오류' : info ? `${fieldTrial ? (trialReady === 'ready' ? '연구 준비 완료 · ' : trialReady === 'loading' ? '연구 준비 중 · ' : '연구 재시도 · ') : ''}${pillText(info, fps)}` : '카메라 켜는 중'}
-                </CamChip>
-              </View>
-            ) : null}
-            {fieldTrial && fps?.shutterDen && fps.iso ? (
-              <View style={{ alignSelf: 'flex-end' }}>
-                <CamChip label="현재 셔터 속도와 감도">{`1/${fps.shutterDen}초 · ISO ${fps.iso}`}</CamChip>
-              </View>
-            ) : null}
-            {/* 아이폰 화면 기록 — 인코더를 같이 써 장면이 빠지고 공을 놓친다(10-20 금윤호 실내). 영상이 필요하면 앱의 세션 녹화로 */}
-            {fps?.screenCaptured ? (
-              <CamChip tone="warn" lines={2}>
-                화면 기록이 켜져 있어 공을 놓칠 수 있어요{start?.canRecord ? ' (영상은 세션 녹화로)' : ''}
-              </CamChip>
-            ) : null}
-            {/* 관리자 세션 녹화 — 측정 전엔 켜기 칩, 측정 중엔 녹화 상태(웹 velocity-screen 의 sessionRecWanted 칩) */}
-            {start?.canRecord && canRecordSession() && (editable || step === 'measure') ? (
-              editable && rec?.phase !== 'stopping' ? (
-                <Press
-                  select
-                  selected={recWanted}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: recWanted }}
-                  onPress={() => setRecWanted((v) => !v)}
-                  style={[styles.recChip, recWanted && styles.recChipOn]}
-                >
-                  <View style={[styles.recDot, { backgroundColor: recWanted ? '#fff' : '#f87171' }]} />
-                  <Text style={styles.recText}>{recWanted ? '세션 녹화 켬' : '세션 녹화 끔'}</Text>
-                </Press>
-              ) : rec && rec.phase !== 'idle' && rec.phase !== 'done' ? (
-                <View style={[styles.recChip, styles.recChipOn]}>
-                  <View style={[styles.recDot, { backgroundColor: '#fff' }]} />
-                  <Text style={styles.recText} numberOfLines={1}>
-                    {recChipText(rec)}
-                  </Text>
-                </View>
-              ) : null
-            ) : null}
-            {/* ABS 측정 중 — 타자 칩(누르면 다음 타자 · 신장) */}
-            {abs.on && measuring ? <BatterChip batter={abs.batter} height={abs.setup.height} onNext={abs.nextBatter} /> : null}
           </View>
         ) : null}
 
@@ -1518,7 +1580,7 @@ export default function VelocityScreen() {
         onApply={(who, m) => {
           setReceiver(who);
           setRubberDistM(m);
-          setDistOk(true);
+          confirmDist();
           setDistSheet(false);
         }}
       />
@@ -1544,32 +1606,96 @@ export default function VelocityScreen() {
           <FlowButton label={`${verb} 화면`} onPress={() => setHelp(null)} />
         </View>
       </FlowSheet>
-      <ClipModal path={replay} onClose={() => setReplay(null)} />
-      {/* 관리자 진단(2026-10-20) — 10-20 세션에서 무엇이 느린지 · 어떤 빌드인지 알 길이 없었다. 폰 화면에서 바로 본다 */}
-      <Modal visible={diag != null} transparent animationType="fade" onRequestClose={() => setDiag(null)}>
-        <Pressable style={styles.diagScrim} accessibilityRole="button" accessibilityLabel="닫기" onPress={() => setDiag(null)}>
-          <View style={[styles.diagCard, { marginBottom: inset.bottom + 8 }]}>
-            <Text style={styles.diagTitle}>카메라 진단</Text>
-            {diagLines(info, fps, diag ?? []).map((l, i) => (
-              <Text key={i} style={styles.diagLine} selectable>
-                {l}
+      <ClipModal
+        path={replayAt >= 0 ? pitches[replayAt].clip.path : null}
+        onClose={() => setReplay(null)}
+        info={
+          replayAt >= 0
+            ? {
+                title: `${sp(shownKmh(pitches[replayAt], fit))} ${ul}`,
+                sub: `${replayAt + 1}번째 공${fieldTrial && pitches[replayAt].analysis?.fieldSpeed ? ` · 연구 ${sp(pitches[replayAt].analysis!.fieldSpeed!.kmh)}` : ''}`,
+                onPrev: replayAt > 0 ? () => setReplay(pitches[replayAt - 1].id) : undefined,
+                onNext: replayAt < n - 1 ? () => setReplay(pitches[replayAt + 1].id) : undefined,
+              }
+            : null
+        }
+      />
+      {/* 측정 중 기록 목록 — 세션을 끝내지 않고 본다(알아채기는 그대로 켜져 있다). 새 공이 위로 */}
+      <FlowSheet visible={listSheet} title="기록" onClose={() => setListSheet(false)} bottom={inset.bottom}>
+        {[...pitches].reverse().map((x, k) => {
+          const v = shownKmh(x, fit);
+          return (
+            <View key={x.id} style={[styles.listRow, k > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+              <Text style={[styles.sumRowKey, { color: p.muted }]}>{n - k}</Text>
+              <Text style={[styles.sumRowVal, { color: p.ink }]}>{sp(v)}</Text>
+              {n > 1 && stats && v === stats.max ? <Text style={[styles.sumBest, { color: p.link }]}>최고</Text> : null}
+              <Text style={[styles.sumRowMid, { color: p.muted }]} numberOfLines={1}>
+                {fieldTrial && x.analysis?.fieldSpeed ? `연구 ${sp(x.analysis.fieldSpeed.kmh)}` : ''}
               </Text>
-            ))}
-            {fieldTrial ? <>
-              <Text style={styles.diagHint}>{logWarning ? '일부 시도를 이 폰에 저장하지 못했어요.' : '최근 감지 내역 200건까지 이 폰에 남겨요. 한 투구에 여러 번 감지될 수 있어요.'}</Text>
-              <InlineLink label="감지 내역 공유" onPress={async () => {
+              <RoundButton
+                icon="play"
+                size={44}
+                label={`${n - k}번째 공 다시 보기`}
+                onPress={() => {
+                  /* iOS 는 닫히는 창 위에 새 창을 못 띄운다 — 목록을 닫고 나서 연다 */
+                  setListSheet(false);
+                  setTimeout(() => setReplay(x.id), 350);
+                }}
+              />
+            </View>
+          );
+        })}
+        {unrecorded ? (
+          <Text style={[styles.sumSmall, { color: p.muted, marginTop: 12 }]}>
+            미기록 {unrecorded}
+            {fieldTrial && unrecordedResearch.length ? ` · 연구 ${unrecordedResearch.map(sp).join(' · ')}` : ''}
+          </Text>
+        ) : null}
+      </FlowSheet>
+      {/* 대표관리자 진단(2026-10-20) — 10-20 세션에서 무엇이 느린지 · 어떤 빌드인지 알 길이 없었다. 폰 화면에서 바로 본다 */}
+      <FlowSheet visible={diag != null} title="카메라 진단" onClose={() => setDiag(null)} bottom={inset.bottom}>
+        {fieldTrial ? (
+          <DiagRow k="연구 계산기" v={trialReady === 'ready' ? '준비 완료' : trialReady === 'loading' ? '준비 중' : '다시 연결'} color={trialReady === 'ready' ? p.ok : trialReady === 'failed' ? p.warn : p.ink} onPress={trialReady === 'failed' ? () => engine.current?.retryResearch?.() : undefined} first />
+        ) : null}
+        <DiagRow k="촬영" v={error ? '카메라 오류' : info ? pillText(info, fps) : '카메라 켜는 중'} first={!fieldTrial} />
+        <DiagRow k="셔터 · ISO" v={fps?.shutterDen && fps.iso ? `1/${fps.shutterDen}초 · ${fps.iso}` : '—'} />
+        <DiagRow k="프레임 누락" v={fps ? `${fps.dropped}/초` : '—'} color={(fps?.dropped ?? 0) > 5 ? p.warn : p.ink} />
+        <DiagRow k="공 탐색" v={fps?.feedMs != null ? `${fps.feedMs.toFixed(1)} ms` : '—'} />
+        <DiagRow k="기기 온도" v={THERMAL_TEXT[fps?.thermal ?? -1] ?? '—'} color={(fps?.thermal ?? 0) >= 2 ? p.warn : p.ink} />
+        {start?.canRecord && canRecordSession() ? (
+          <View style={[styles.listRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
+            <Text style={[styles.sumBody, { color: p.muted, marginTop: 0, flex: 1 }]}>세션 녹화</Text>
+            <Switch accessibilityLabel="세션 녹화" value={recWanted} onValueChange={setRecWanted} disabled={rec?.phase === 'stopping'} />
+          </View>
+        ) : null}
+        {fieldTrial ? (
+          <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }}>
+            <InlineLink
+              icon="share"
+              label="감지 내역 공유"
+              onPress={async () => {
                 const rows = await readAttempts();
                 if (!rows.length) return setLogNote('공유할 내역이 없어요.');
                 setLogNote('');
-                try { await Share.share({ message: JSON.stringify(rows) }); }
-                catch { setLogNote('공유 창을 열지 못했어요.'); }
-              }} />
-              {logNote ? <Text style={styles.diagHint}>{logNote}</Text> : null}
-            </> : null}
-            <Text style={styles.diagHint}>쉬는 중에도 초당 5장 넘게 빠지면 화면 기록과 발열 상태를 확인해 주세요.</Text>
+                try {
+                  await Share.share({ message: JSON.stringify(rows) });
+                } catch {
+                  setLogNote('공유 창을 열지 못했어요.');
+                }
+              }}
+            />
           </View>
-        </Pressable>
-      </Modal>
+        ) : null}
+        {logWarning ? <Text style={[styles.sumSmall, { color: p.warn }]}>일부 시도를 이 폰에 저장하지 못했어요.</Text> : null}
+        {logNote ? <Text style={[styles.sumSmall, { color: p.muted }]}>{logNote}</Text> : null}
+        <View style={{ marginTop: 12, gap: 4 }}>
+          {diagLines(info, fps, diag ?? []).map((l, i) => (
+            <Text key={i} style={[styles.diagLine, { color: p.muted }]} selectable>
+              {l}
+            </Text>
+          ))}
+        </View>
+      </FlowSheet>
     </View>
   );
 }
@@ -1653,6 +1779,36 @@ function diagLines(info: StartInfo | null, fps: FpsState | null, timings: JobTim
 }
 
 
+/** 진단 판 한 줄 — 이름 · 값 */
+function DiagRow({ k, v, color, onPress, first }: { k: string; v: string; color?: string; onPress?: () => void; first?: boolean }) {
+  const p = usePalette();
+  const style = [styles.listRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }];
+  const body = (
+    <>
+      <Text style={[styles.sumBody, { color: p.muted, marginTop: 0, flex: 1 }]}>{k}</Text>
+      <Text style={[styles.diagVal, { color: color ?? p.ink }]}>{v}</Text>
+    </>
+  );
+  if (!onPress) return <View style={style}>{body}</View>;
+  return (
+    <Press accessibilityRole="button" onPress={onPress} style={style}>
+      {body}
+    </Press>
+  );
+}
+
+/** 요약의 공 줄을 폈을 때 — 영상 보기 · 이 공 지우기(높이 44) */
+function RowAction({ icon, label, danger, onPress }: { icon: 'play' | 'trash2'; label: string; danger?: boolean; onPress: () => void }) {
+  const p = usePalette();
+  const color = danger ? p.danger : p.ink;
+  return (
+    <Press accessibilityRole="button" onPress={onPress} style={[styles.rowAction, { backgroundColor: p.chip }]}>
+      <Icon name={icon} size={17} color={color} />
+      <Text style={[styles.chipText, { color }]}>{label}</Text>
+    </Press>
+  );
+}
+
 function Chips({ items, value, onChange }: { items: readonly string[]; value: string | null; onChange: (v: string) => void }) {
   const p = usePalette();
   return (
@@ -1680,54 +1836,62 @@ function Chips({ items, value, onChange }: { items: readonly string[]; value: st
 const styles = StyleSheet.create({
   root: { flex: 1 },
   finder: { flex: 1, overflow: 'hidden', backgroundColor: '#000' },
-  camTop: { position: 'absolute', top: 12, left: 12, right: 12, gap: 6 },
+  camTop: { position: 'absolute', top: 12, left: 12, right: 12, gap: 8 },
   camRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
-  camShrink: { flexShrink: 1, minWidth: 0 },
+  camShrink: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },
   over: { position: 'absolute', left: 12, right: 12, bottom: 12 },
-  speed: { fontSize: 56, lineHeight: 60, fontWeight: '800', letterSpacing: -2, fontVariant: ['tabular-nums'] },
-  speedUnit: { fontSize: 16, fontWeight: '700', letterSpacing: 0 },
-  resultRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 8 },
-  resultCount: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  focusBox: { position: 'absolute', width: 92, height: 92, borderWidth: 2, borderColor: '#fde047', borderRadius: 6 },
+  /* 큰 숫자 — 92(결과 · 요약), 방금 잰 공 4초는 148. 혼자 서는 숫자 글꼴(TYPE.num), 단위는 20 */
+  speed: { ...TYPE.num, fontSize: 92, lineHeight: 92, fontWeight: '800', letterSpacing: -3, flexShrink: 1 },
+  speedBig: { fontSize: 148, lineHeight: 148, letterSpacing: -5 },
+  speedUnit: { fontSize: 20, fontWeight: '400', letterSpacing: 0 },
+  speedRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  tagRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  waitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginVertical: -6 },
+  waitTitle: { ...TYPE.section, flex: 1, lineHeight: 26 },
+  distRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  distWho: TYPE.section,
+  distNum: { ...TYPE.num, fontSize: 64, lineHeight: 68, fontWeight: '800', letterSpacing: -2 },
+  behindRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginTop: 12 },
+  behindVal: { ...TYPE.num, fontSize: 20 },
+  linkRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
   verdictWrap: { backgroundColor: '#14283d', borderRadius: 14, padding: 10, marginBottom: 8 },
-  sumScroll: { padding: 13, gap: 12 },
+  sumScroll: { padding: 12, gap: 12 },
   sumCard: { borderRadius: RADIUS.card, padding: SPACE.pad },
   sumTitle: TYPE.section,
   sumBody: { ...TYPE.body, marginTop: 6 },
-  sumNumber: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 12, marginBottom: 12, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  sumMax: { fontSize: 30, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  sumUnit: { fontSize: 14, fontWeight: '700' },
-  sumSmall: { fontSize: 13, lineHeight: 18 },
-  sumLabel: { fontSize: 13, fontWeight: '700', marginTop: 12, marginBottom: 6 },
-  sumRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 44, borderTopWidth: StyleSheet.hairlineWidth },
+  sumSmall: { fontSize: 13, lineHeight: 19 },
+  sumLabel: { fontSize: 13, fontWeight: '600', marginTop: 14, marginBottom: 8 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, height: 68, marginTop: 20 },
   sumRowWrap: { borderTopWidth: StyleSheet.hairlineWidth },
-  sumRowPress: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  sumRowKey: { fontSize: 14, minWidth: 30 },
-  sumRowMid: { flex: 1, fontSize: 13 },
-  sumRowVal: { fontSize: 15, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  sumRowPress: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
+  sumRowKey: { fontSize: 13, fontWeight: '600', width: 22, fontVariant: ['tabular-nums'] },
+  sumRowMid: { flex: 1, fontSize: 13, fontWeight: '600', textAlign: 'right' },
+  sumRowVal: { ...TYPE.num, fontSize: 20 },
+  sumBest: { fontSize: 13, fontWeight: '700' },
+  rowAction: { flex: 1, minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   savedMark: { width: 60, height: 60, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  sheetBody: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
+  sheetBody: { ...TYPE.body, marginBottom: 12 },
   recChip: {
     alignSelf: 'flex-start',
-    height: 36,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingHorizontal: 14,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.25)',
-    backgroundColor: 'rgba(16,37,54,0.79)',
+    backgroundColor: 'rgba(5,9,17,0.82)',
     maxWidth: '100%',
   },
   recChipOn: { borderColor: 'rgba(248,113,113,0.7)', backgroundColor: 'rgba(239,68,68,0.85)' },
   recDot: { width: 10, height: 10, borderRadius: 5 },
-  recText: { color: '#fff', fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  recText: { color: '#fff', fontSize: 15, fontWeight: '600', flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center' },
+  chip: { minHeight: 44, minWidth: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: 15, fontWeight: '600' },
-  diagScrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end', padding: 12 },
-  diagCard: { borderRadius: 20, backgroundColor: 'rgba(20,20,22,0.96)', padding: 16, gap: 6 },
-  diagTitle: { color: '#fff', fontSize: 17, fontWeight: '700', marginBottom: 4 },
-  diagLine: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontVariant: ['tabular-nums'] },
-  diagHint: { color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 6 },
+  diagVal: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'], flexShrink: 1, textAlign: 'right' },
+  diagLine: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
 });
