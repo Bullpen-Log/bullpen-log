@@ -1,5 +1,6 @@
 'use server';
 
+import { sameLimits, trainingLimits } from '@/lib/coach/training-limits';
 import { slotsKey } from '@/lib/coach/tools';
 import { copyOf } from '@/lib/coach/server-copy';
 import { coachLocaleFor } from '@/lib/coach/locale-server';
@@ -96,9 +97,25 @@ export async function saveCoachAnswer(step: unknown, value: unknown): Promise<{ 
   const { gate, healthOk } = await gateOf(user);
   if (gate === 'free' || gate === 'age') return { error: copyOf('cannotStart', await coachLocaleFor(user.id)) };
   if (!(COACH_STEPS as readonly unknown[]).includes(step) || !value || typeof value !== 'object') return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
-  const prev = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true, status: true } });
+  const prev = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true, status: true, updatedAt: true } });
   const next = mergeStep(savedOf(prev?.answers), step as CoachStep, value as Record<string, unknown>, healthOk);
   if (!next) return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
+  // Training edits just the limits of an already active profile. Reject stale sheets
+  // rather than overwriting answers from another device or a withdrawn consent.
+  if (step === 'limits' && 'previousLimits' in value) {
+    const saved = savedOf(prev?.answers);
+    if (!healthOk || prev?.status !== 'active' || !saved.days?.length ||
+        !sameLimits(trainingLimits(saved.limits), value.previousLimits) ||
+        !('limits' in value) || !sameLimits(trainingLimits(value.limits), value.limits)) {
+      return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
+    }
+    const changed = await prisma.coachProfile.updateMany({
+      where: { userId: user.id, status: 'active', updatedAt: prev.updatedAt },
+      data: { answers: next },
+    });
+    if (changed.count !== 1) return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
+    return { ok: true, answers: next };
+  }
   await prisma.coachProfile.upsert({
     where: { userId: user.id },
     create: { userId: user.id, answers: next, status: 'draft' },

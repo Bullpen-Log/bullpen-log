@@ -23,7 +23,7 @@ export async function loadAppTrainingToday(): Promise<({ ok: true } & TrainingTo
   const user = await getCurrentUser();
   if (!user) return { ok: false, to: '/login' };
   if (featureLocks(user).training) return { ok: false, to: SETUP_PATH.training };
-  return { ok: true, ...(await loadTrainingToday(user, appNow())) };
+  return { ok: true, ...(await loadTrainingToday(user, appNow(), true)) };
 }
 
 /** 같은 화면의 '운동 추가' 창을 열 때 — 웹 AddExercise 가 받는 목록과 같은 것(더하기는 웹과 같은 plan-edit.addToTodayPlan) */

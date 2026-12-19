@@ -3,6 +3,9 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { AccessibilityInfo, ActivityIndicator, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import type { CoachLimit } from '@/lib/coach/answers';
+import { limitSummary, relatedLimits, sameLimits } from '@/lib/coach/training-limits';
+import { CoachLimitNotice } from './coach-limit-notice';
 import type { WorkoutKind } from '@/lib/checkin';
 import { CHEST_ANCHOR, HIGH_ANCHOR, WALL } from '@/lib/report/isometric';
 import { equipmentDisplayName } from '@/lib/exercise-meta';
@@ -14,6 +17,7 @@ import { SPACE, usePalette, withAlpha, type Palette } from '~/lib/ui';
 import { act } from '~/mechanics/parts';
 import { showAppMenu } from '~/shell/app-dialog';
 import { GlassFill, GLASS_SHADOW, GLASS_TEXT, SKY } from '~/shell/glass-fill';
+import { toast } from '~/shell/toast';
 import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useFocusRefresh } from '~/shell/tab-pager';
@@ -146,21 +150,25 @@ export function TodayStart({
   };
 
   /* duringBuild — 만들기가 고른 종류를 저장한 뒤 다시 받을 때. 그때 답은 아직 만들지 않은 종류라 되돌릴 값으로 안 쓴다 */
+  const fetchId = useRef(0);
   const fetchMake = useCallback(
-    (duringBuild = false) =>
-      rpc<({ ok: true } & TrainingToday) | { ok: false }>('app-training.loadAppTrainingToday').then(
+    (duringBuild = false) => {
+      const id = ++fetchId.current;
+      return rpc<({ ok: true } & TrainingToday) | { ok: false }>('app-training.loadAppTrainingToday').then(
         (r) => {
           const m = r.ok ? makeOf(r) : null;
+          if (id !== fetchId.current) return null;
           if (m) setMake(m);
           setLoadFailed(m == null);
           if (r.ok && !duringBuild) setAnswer(r.prefs?.answer ?? null);
           return m;
         },
         () => {
-          setLoadFailed(true);
+          if (id === fetchId.current) setLoadFailed(true);
           return null;
         }
-      ),
+      );
+    },
     []
   );
   useEffect(() => {
@@ -231,6 +239,10 @@ export function TodayStart({
             key={kind + (make ? '-ready' : '-loading')}
             kind={kind}
             make={make}
+            updateLimits={(limits) => {
+              fetchId.current++;
+              setMake((prev) => prev && { ...prev, coachLimits: limits });
+            }}
             answer={answer}
             today={today}
             c={c}
@@ -264,6 +276,7 @@ type Warn = { title: string; sub: string; review?: Review };
 const SOURCE = { s: 'custom', w: 'weight', p: 'power', r: 'recovery' } as const;
 
 function StartPanel({
+  updateLimits,
   kind,
   make,
   answer,
@@ -287,6 +300,7 @@ function StartPanel({
   /** 만들기 시작(TodayStart) — 돌려준 함수가 true 면 늦게 끝난 만들기 */
   begin: () => () => boolean;
   make: TodayMake | null;
+  updateLimits: (limits: CoachLimit[]) => void;
   /** 받기가 실패했다 — 돌개 대신 까닭과 다시 불러오기 */
   failed: boolean;
   onRetry: () => void;
@@ -342,6 +356,21 @@ function StartPanel({
   /* 펼친 칸은 고른 종류가 있을 때만 붙어 있다 — 닫기는 부르는 쪽의 onClose(접기) 하나로 */
   const close = onClose;
 
+  const limits = make?.coachLimits ?? [];
+  const related = relatedLimits(limits, SOURCE[kind], focus);
+  const notice = related.length ? (
+    <CoachLimitNotice
+      all={limits}
+      related={related}
+      busy={busy}
+      reload={() => { setWarn(null); onRetry(); }}
+      onSaved={(next) => {
+        updateLimits(next);
+        setWarn(null);
+        setError(null);
+      }}
+    />
+  ) : null;
   const selectedTime = times.find(option => option.value === minutes)?.label;
   const build = async (checked: boolean) => {
     if (busy || !make) return;
@@ -384,12 +413,16 @@ function StartPanel({
       return setError(saved.error);
     }
     /* 방금 저장한 선택에 대한 몸 상태 부딪힘만 다시 확인한다. */
-    if (!checked && def.workout !== '회복') {
+    if (def.workout !== '회복') {
       const m = await refetch();
       if (stale()) return;
       /* 몸 상태를 확인하지 못하면 만들지 않는다. */
       if (!m) return fail('다시 시도해 주세요.');
-      const ask: Warn | null = m.clash
+      if (!sameLimits(related, relatedLimits(m.coachLimits ?? [], SOURCE[kind], pickedFocus))) {
+        setWarn(null);
+        return fail('피해야 할 동작 설정이 바뀌었어요. 확인한 뒤 다시 만들어 주세요.');
+      }
+      const ask: Warn | null = !checked && m.clash
         ? { title: m.clash.reason, sub: m.clash.fallbackLabel + ' 위주로 짜요' }
         : null;
       if (ask) {
@@ -435,6 +468,8 @@ function StartPanel({
     }
     if (stale()) return;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const applied = limitSummary(related);
+    if (applied) toast(applied, 'info');
     await onCreated();
     if (stale()) return;
     setBusy(false);
@@ -487,6 +522,7 @@ function StartPanel({
               <Text style={[st.warnSub, { color: c.warn }]}>{warn.sub}</Text>
             </View>
           </View>
+          {notice}
           <SkyButton label={busy ? '만드는 중…' : warn.review ? `약 ${warn.review.minutes}분으로 만들기` : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(true)} />
           {warn.review ? (
             <Press accessibilityRole="button" disabled={busy} onPress={() => { setWarn(null); setError(null); setEquipOpen(true); }} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -572,6 +608,7 @@ function StartPanel({
               ) : null}
             </View>
           ) : null}
+          {notice}
           <SkyButton label={busy ? '만드는 중…' : '만들기'} busy={busy} showSpinner={false} onPress={() => void build(false)} />
           {error ? <Text style={[st.error, { color: c.danger }]}>{error}</Text> : null}
         </View>

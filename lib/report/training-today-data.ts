@@ -1,4 +1,9 @@
 import 'server-only';
+import { savedOf, type CoachLimit } from '@/lib/coach/answers';
+import { trainingLimits } from '@/lib/coach/training-limits';
+import { coachPaid } from '@/lib/coach-access';
+import { ageOn, CONSENT_MIN_AGE } from '@/lib/analysis-consent';
+import { healthConsentFor } from '@/lib/analysis-consent-store';
 import { missingEquipment, requirementLabel } from '@/lib/equipment-requirements';
 import { forSummary, forTonnage, gateRows, planContextOf } from '@/lib/workout/load/plan-gate';
 import { readSetLoads } from '@/lib/workout/load/server';
@@ -109,6 +114,8 @@ export type TodayGroup = { slot: SlotKey; label: string; hint: string; items: To
 
 /** 일정 만들기 자리(아직 안 만든 날 · 남은 운동이 없는 날) — 웹 PlanForm 의 자동 맞춤 칸 */
 export type TodayMake = {
+  /** 현재 적용되는 코치 제한만 전달한다. 이전 서버에는 없다. */
+  coachLimits?: CoachLimit[];
   previous?: { kind: string; focus: string | null; minutes: number | null };
   /** 체크인을 남겼나 — 안 남겼으면 체크인 먼저 */
   checkedIn: boolean;
@@ -242,10 +249,25 @@ function haltedOf(cd: TodayFactsCondition, fallback: string): { reason: string; 
 }
 type TodayFactsCondition = Awaited<ReturnType<typeof loadTodayCore>>['facts']['condition'];
 
-export async function loadTrainingToday(user: TodayUser, today: Date): Promise<TrainingToday> {
+// Same gate as peekCoachWeek, without loading the whole week or any other coach answers into the app.
+async function activeTrainingLimits(user: TodayUser, today: Date): Promise<CoachLimit[]> {
+  if ((ageOn(user.birthDate, today) ?? 0) < CONSENT_MIN_AGE) return [];
+  const profile = await prisma.coachProfile.findUnique({
+    where: { userId: user.id },
+    select: { status: true, answers: true },
+  });
+  if (profile?.status !== 'active') return [];
+  const saved = savedOf(profile.answers);
+  const limits = trainingLimits(saved.limits);
+  if (!limits.length || !saved.days?.length) return [];
+  const [paid, consent] = await Promise.all([coachPaid(user), healthConsentFor(user.id)]);
+  return paid && consent.valid ? limits : [];
+}
+
+export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false): Promise<TrainingToday> {
   /* 웹 페이지와 같은 차례 — 오늘 셈 · 메모 · 별 · 오늘 판을 같이, 프로그램 줄은 오늘 셈(지난 판 닫기) 뒤에 */
   const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
-  const [core, trainingNote, favExercises, openedSession] = await Promise.all([
+  const [core, trainingNote, favExercises, openedSession, coachLimits] = await Promise.all([
     loadTodayCore(user, today),
     prisma.dailyTrainingNote.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
@@ -256,6 +278,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
       where: { userId_date: { userId: user.id, date: midnight } },
       select: { id: true, status: true, plan: true, activeSeconds: true, _count: { select: { sets: true } } },
     }),
+    includeCoachLimits ? activeTrainingLimits(user, today) : [],
   ]);
   const { savedPlan, picked, doneIds, shownPicks, droppedForSafety, droppedForArmcare } = core;
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
@@ -450,6 +473,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date): Promise<T
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
+    ...(coachLimits.length ? { coachLimits } : {}),
     previous: savedPlan?.sourceKind && !savedPlan.program ? {
       kind: savedPlan.sourceKind,
       focus: savedPlan.sourceFocus ?? null,
