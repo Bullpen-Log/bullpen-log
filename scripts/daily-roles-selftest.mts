@@ -76,7 +76,7 @@ const exercises = [
   exercise("f9a30be4-1c48-492f-9467-e9731c38ab0f", "바벨 로우", "상체 스트렝스", "당기기", ["바벨"], ["견갑", "등", "이두"], "높음"),
   exercise("fa67d601-0cdd-4695-9792-4521d4d90d4d", "밀리터리 프레스", "상체 스트렝스", "밀기", ["바벨"], ["어깨", "삼두", "코어"], "높음"),
   exercise("f55d1b91-9fde-44a9-a955-88acb699c3cc", "덤벨 숄더 프레스", "상체 스트렝스", "밀기", ["덤벨", "벤치"], ["어깨", "삼두"], "높음"),
-  exercise("37b9b6a9-5ef7-48d0-ab08-199c80c2b7b1", "덤벨 레터럴 레이즈", "상체 스트렝스", "고립", ["덤벨"], ["어깨", "견갑"], "중간"),
+  exercise("37b9b6a9-5ef7-48d0-ab08-199c80c2b7b1", "사이드 레터럴 레이즈", "상체 스트렝스", "고립", ["덤벨"], ["어깨", "견갑"], "중간"),
   exercise("b5e3f111-4689-41fd-b7be-427fda40fdfd", "덤벨 리버스 런지", "하체 스트렝스", "런지", ["덤벨"], ["고관절", "햄스트링·둔근"], "중간"),
   exercise("7c6c8872-8e17-4a08-a5d9-bfbcc9e7644e", "베어 플랭크 숄더 탭", "코어", null, ["맨몸"], ["코어", "어깨"], "낮음"),
   exercise("321fafe4-e14e-41fe-b552-9fc5c0ab1e57", "스탠딩 밴드 팔로프 프레스", "코어", null, ["밴드"], ["코어"], "낮음"),
@@ -185,7 +185,7 @@ for (let i = 0; i < 32; i++) {
     assert.deepEqual(make(['덤벨', '각도 조절 벤치'], n, i), adjustable);
     if (n === 90) {
       assert.deepEqual(adjustable.slice(0, 2), [db.id, incline.id]);
-      assert.ok(adjustable.includes(get('덤벨 레터럴 레이즈').id));
+      assert.ok(adjustable.includes(get('사이드 레터럴 레이즈').id));
     }
     make([...DAILY_EQUIPMENT], n, i);
     make(['덤벨'], n, i, true);

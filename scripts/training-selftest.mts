@@ -1616,7 +1616,7 @@ console.log('\n[운동 부하] 무거운 운동과 가벼운 운동이 갈리는
   };
   const dead = find('데드리프트'); // 다관절 · 매우 높음
   const military = find('밀리터리 프레스'); // 다관절 · 높음
-  const lateral = find('덤벨 레터럴 레이즈'); // 단관절 · 중간
+  const lateral = find('사이드 레터럴 레이즈'); // 단관절 · 중간
   const stretch = find('피전 포즈'); // 모빌리티 · 매우 낮음
   /*
    * 이 시험이 이번 개편의 이유다.
@@ -6823,7 +6823,7 @@ console.log(
    * --force)를 다시 돌리면 '힌지 · 밀기'로 돌아갈 수 있어 라이브러리 값을 지킨다(2026-10-04 고침,
    * scripts/library-isolation-retag-2026-10-04.mjs).
    */
-  const isoTitles = ['노르딕 햄스트링 컬', '리버스 노르딕 컬', '덤벨 레터럴 레이즈'];
+  const isoTitles = ['노르딕 햄스트링 컬', '리버스 노르딕 컬', '사이드 레터럴 레이즈'];
   const notIso = isoTitles.filter(
     (t) => library.find((e) => e.title === t)?.movementPattern !== '고립'
   );
