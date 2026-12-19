@@ -127,6 +127,12 @@ export type ExerciseHistory = {
    */
   heaviestSet?: { kg: number; reps: number | null; date: string } | null;
   /**
+   * 기록 탭 운동 상세(2026-12-19 시안 23, 관문을 지난 무게 운동에만) — 횟수마다 가장 무거웠던 무게와 처음 그 무게를 든 날, 횟수가 적은 것부터.
+   * 더 많은 횟수로 같은 무게 이상을 든 적이 있으면 그 줄은 뺀다(5회 77.5kg 이 있으면 4회 77.5kg 은 새 정보가 아니다) — 횟수가 늘수록 무게가 내려간다.
+   * 견줌은 최고 중량과 같은 기구(열쇠)끼리만.
+   */
+  repBests?: { reps: number; kg: number; date: string }[];
+  /**
    * 새 최고를 낸 날(오래된 것부터) — 운동 화면 · 끝 화면과 같은 잣대(lib/workout/bests.ts newRecord, 이날 앞 기록이 이전 최고). 첫 기록 날 · 같은
    * 값은 넣지 않는다. 조회 기간 앞에 기록이 남아 있으면 앞의 최고를 모르므로 서버가 비운다(windowLimited).
    */
@@ -358,6 +364,21 @@ export function buildExerciseHistory(
           .reduce<(typeof flat)[number] | null>((best, r) => (best == null || (r.reps ?? -1) > (best.reps ?? -1) ? r : best), null)
       : null;
 
+  /* 횟수별 최고 — 오래된 줄부터 훑어 더 무거울 때만 바꾼다(같은 무게면 먼저 든 날) */
+  const byReps = new Map<number, { reps: number; kg: number; date: string }>();
+  if (gated && kind === 'weight') {
+    for (const r of flat) {
+      if (r.metric == null || !(r.metric > 0) || r.reps == null || !Number.isInteger(r.reps) || r.reps < 1) continue;
+      const had = byReps.get(r.reps);
+      if (!had || r.metric > had.kg) byReps.set(r.reps, { reps: r.reps, kg: r.metric, date: r.date });
+    }
+  }
+  let aboveKg = 0;
+  const repBests = [...byReps.values()]
+    .sort((a, b) => b.reps - a.reps)
+    .filter((r) => (r.kg > aboveKg ? ((aboveKg = r.kg), true) : false))
+    .reverse();
+
   /*
    * 새 최고 날 — lib/workout/prior-bests.ts 처럼 이날 앞의 모든 줄로 이전 최고를 접고, lib/workout/bests.ts newRecord 로 가른다. 첫 날 · 같은 값은 아니다.
    * 무게는 그 줄이 남겨질 때의 관문 값(metricKg)을 그 줄의 견줌 열쇠끼리만 견준다 — 지금 쓰는 기구(compareKey)로 옛 날을 다시 가르면 기구를
@@ -443,6 +464,7 @@ export function buildExerciseHistory(
           heaviestSet: heaviestSet?.metric != null ? { kg: heaviestSet.metric, reps: heaviestSet.reps, date: heaviestSet.date } : null,
           recordDates,
           recordSets,
+          ...(kind === 'weight' ? { repBests } : {}),
           comparison:
             compareKey == null
               ? null

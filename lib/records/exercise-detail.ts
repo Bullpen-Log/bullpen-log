@@ -1,11 +1,11 @@
 /**
- * 기록 탭 › 운동 상세(2026-12-17, 시안 .claude/shots/records-hevy-v3.png · 코덱스 검토 반영) — exercise-history.exerciseHistory 의 답
- * (lib/workout/history.ts ExerciseHistory)을 화면 모양으로 접는다. DB · 서버 · 화면 없이 순수.
+ * 기록 탭 › 운동 상세(2026-12-19 김민 확정 시안 23 · 24) — exercise-history.exerciseHistory 의 답(lib/workout/history.ts ExerciseHistory)을
+ * 화면 모양으로 접는다. DB · 서버 · 화면 없이 순수.
  *
- * 차례: 최고 기록(무게 · 횟수 · 그날이 한 세트에서) → 최근 운동 → 최근 12주 그래프(주 칸) → 이전 운동.
- * - 최고 · 1RM · 양은 서버가 관문을 지난 값으로 이미 셈했다(같은 견줌 열쇠 · 한 손 기준). 여기서는 고르기 · 주 칸 모으기 · 사용자 단위로
+ * 차례: 수치 세 칸(최고 · 1RM 또는 하루 최다 · 운동한 날) → 추이(운동한 날마다 한 점) → 횟수별 최고 → 기록 표(날짜 · 최고 세트 · 볼륨).
+ * - 최고 · 1RM · 양 · 횟수별 최고는 서버가 관문을 지난 값으로 이미 셈했다(같은 견줌 열쇠 · 한 손 기준). 여기서는 고르기 · 사용자 단위로
  *   바꾸기만 한다(바꾸기는 셈이 끝난 뒤 한 번).
- * - 운동하지 않은 주는 0 이 아니라 빈 칸(null) — 그래프 선이 끊긴다. 지어낸 값이 없다.
+ * - 값이 없는 날은 점을 찍지 않는다. 지어낸 값이 없다.
  * - 신기록 날은 서버가 운동 화면 · 끝 화면과 같은 잣대로 가른 recordDates 만 쓴다(여기서 다시 가르지 않는다).
  */
 import { round1, toWeight, type WeightUnit } from '@/lib/units';
@@ -13,21 +13,17 @@ import type { ExerciseHistory, HistoryDay, HistoryKind, HistorySet } from '@/lib
 
 export type DetailMetric = 'top' | 'e1rm' | 'volume' | 'maxReps' | 'reps' | 'longest' | 'hold' | 'sets';
 
-/** 그래프 지표 이름 — 주 칸이라 합은 그 주의 합, 최고는 그 주의 가장 큰 값 */
+/** 추이 고르개 이름 — 날마다 한 점: 최고는 그날 가장 큰 값, 합은 그날 합 */
 export const METRIC_LABEL: Record<DetailMetric, string> = {
-  top: '최고 중량',
-  e1rm: '추정 1RM',
-  volume: '총중량',
-  maxReps: '한 세트 최다',
-  reps: '반복 합계',
-  longest: '최장 시간',
-  hold: '운동 시간',
-  sets: '세트 수',
+  top: '무게',
+  e1rm: '1RM',
+  volume: '볼륨',
+  maxReps: '최다',
+  reps: '합계',
+  longest: '최장',
+  hold: '합계',
+  sets: '세트',
 };
-
-/** 그 주의 가장 큰 값(그날을 읽어 준다) · 그 주의 합 */
-const PEAK: ReadonlySet<DetailMetric> = new Set(['top', 'e1rm', 'maxReps', 'longest']);
-export const isPeakMetric = (m: DetailMetric) => PEAK.has(m);
 
 /** 한 줄 조각 — 숫자는 굵게, 단위는 작고 옅게, × 는 옅게 */
 export type Seg = { t: 'num' | 'unit' | 'x' | 'sep' | 'text'; v: string };
@@ -175,77 +171,31 @@ export function dayValue(d: HistoryDay, metric: DetailMetric, kind: HistoryKind)
 export function detailMetrics(h: ExerciseHistory): DetailMetric[] {
   const base: DetailMetric[] =
     h.kind === 'weight'
-      ? ['top', ...(h.e1rmEligible !== false ? (['e1rm'] as const) : []), 'volume', 'sets']
+      ? ['top', ...(h.e1rmEligible !== false ? (['e1rm'] as const) : []), 'volume']
       : h.kind === 'reps'
-        ? ['maxReps', 'reps', 'sets']
-        : ['longest', 'hold', 'sets'];
+        ? ['maxReps', 'reps']
+        : ['longest', 'hold'];
   return base.filter((m) => h.days.some((d) => dayValue(d, m, h.kind) != null));
 }
 
-export type RecordsRangeLike = { from: string; to: string };
+export type DayPoint = { date: string; value: number };
 
-const shiftKey = (key: string, days: number) => {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
-
-/** 주 칸(일~토, 기록 탭 달력 · 통계와 같다) — 끝 칸은 오늘에서 자른다 */
-export function weekSlots({ from, to }: RecordsRangeLike): RecordsRangeLike[] {
-  const out: RecordsRangeLike[] = [];
-  for (let first = from; first <= to; ) {
-    const day = new Date(`${first}T00:00:00Z`).getUTCDay();
-    const end = shiftKey(first, 6 - day);
-    const last = end < to ? end : to;
-    out.push({ from: first, to: last });
-    first = shiftKey(last, 1);
+/** 운동한 날마다 한 점(오래된 날부터, 정규 단위) — 값을 셀 수 없는 날은 뺀다 */
+export function daySeries(h: ExerciseHistory, metric: DetailMetric): DayPoint[] {
+  const out: DayPoint[] = [];
+  for (const d of h.days) {
+    const value = dayValue(d, metric, h.kind);
+    if (value != null) out.push({ date: d.date, value });
   }
-  return out;
+  return out.reverse();
 }
 
-export type WeekSeries = {
-  slots: RecordsRangeLike[];
-  values: (number | null)[];
-  /** 최고 지표 — 그 주에서 그 값을 처음 낸 날. 합 지표는 null */
-  peakDates: (string | null)[];
-  /** 그 주에 값이 있는 날 수 */
-  dayCounts: number[];
-};
-
-/** 오늘이 든 주(일~토)까지 거꾸로 n 주 */
-export function recentWeeks(today: string, weeks = 12): RecordsRangeLike {
-  const start = new Date(`${today}T00:00:00Z`);
-  start.setUTCDate(start.getUTCDate() - start.getUTCDay() - (weeks - 1) * 7);
-  return { from: start.toISOString().slice(0, 10), to: today };
+/** 처음 → 최고 — 첫 기록보다 오른 적이 있을 때만(같은 최고면 먼저 낸 날) */
+export function growthOf(points: readonly DayPoint[]): { first: number; best: number; bestDate: string } | null {
+  if (points.length < 2) return null;
+  const best = points.reduce((a, b) => (b.value > a.value ? b : a));
+  return best.value > points[0].value ? { first: points[0].value, best: best.value, bestDate: best.date } : null;
 }
-
-/** 주 칸으로 모은다 — 최고 지표는 그 주 최댓값, 합 지표는 그 주 합. 값이 없는 주는 null(0 이 아니다) */
-export function weekSeries(h: ExerciseHistory, metric: DetailMetric, today: string, weeks = 12): WeekSeries {
-  const slots = weekSlots(recentWeeks(today, weeks));
-  const values: (number | null)[] = slots.map(() => null);
-  const peakDates: (string | null)[] = slots.map(() => null);
-  const dayCounts = slots.map(() => 0);
-  const peak = isPeakMetric(metric);
-  /* 오래된 날부터 — 같은 최댓값이면 먼저 낸 날 */
-  for (const d of [...h.days].sort((a, b) => a.date.localeCompare(b.date))) {
-    const i = slots.findIndex((s) => d.date >= s.from && d.date <= s.to);
-    if (i < 0) continue;
-    const v = dayValue(d, metric, h.kind);
-    if (v == null) continue;
-    dayCounts[i] += 1;
-    const had = values[i];
-    if (peak) {
-      if (had == null || v > had) {
-        values[i] = v;
-        peakDates[i] = d.date;
-      }
-    } else values[i] = Math.round(((had ?? 0) + v) * 100) / 100;
-  }
-  return { slots, values, peakDates, dayCounts };
-}
-
-/** 선 그래프를 그릴 만한가 — 값이 있는 주가 둘 이상 */
-export const drawable = (s: WeekSeries) => s.values.filter((v) => v != null).length >= 2;
 
 /** 지표 값 조각(사용자 단위) — 그래프 읽어 주기 · 머리 숫자 */
 export function metricSegs(metric: DetailMetric, value: number, unit: WeightUnit): Seg[] {
@@ -256,25 +206,71 @@ export function metricSegs(metric: DetailMetric, value: number, unit: WeightUnit
   return [{ t: 'num', v: String(value) }, { t: 'unit', v: '세트' }];
 }
 
-export type Hero = { label: string; segs: Seg[]; date: string };
+/** '12.17' — 표 · 수치 칸의 짧은 날짜 */
+export const shortDate = (key: string) => `${Number(key.slice(5, 7))}.${Number(key.slice(8, 10))}`;
+
+/** 무게 × 횟수 줄에서는 '회'를 뺀다('77.5kg × 5') — 날짜 기록 상세의 세트 줄과 같은 글. 횟수만 있는 줄은 그대로 '12회' */
+export function compactText(segs: readonly Seg[]): string {
+  const hasX = segs.some((s) => s.t === 'x');
+  return segsText(hasX ? segs.filter((s) => !(s.t === 'unit' && s.v === '회')) : segs);
+}
+
+export type SummaryCell = { label: string; value: string; sub: string | null };
 
 /**
- * 최고 기록 한 줄 — 무게 운동은 가장 무거운 무게와 그 무게로 한 세트의 횟수 · 그날(한 세트에서), 맨몸은 한 세트 최다, 버티기는 최장 시간.
- * 셀 수 없으면 null(빈 칸을 그리지 않는다). 조회가 1년으로 잘렸으면 '최근 1년'을 붙인다 — 전체 최고로 읽히지 않게.
+ * 머리 수치 칸(최대 셋) — 무게 운동: 최고 무게(그 세트의 횟수 · 그날) · 추정 1RM(계약이 허용할 때, 아니면 하루 최다 볼륨) · 운동한 날.
+ * 맨몸: 한 세트 최다 · 하루 최다 · 운동한 날. 버티기: 최장 시간 · 하루 최다 · 운동한 날. 셀 수 없는 칸은 뺀다(빈 칸을 그리지 않는다).
  */
-export function heroOf(h: ExerciseHistory, unit: WeightUnit): Hero | null {
-  const limited = h.capped ? ' · 최근 기록' : h.windowLimited ? ' · 최근 1년' : '';
+export function summaryCells(h: ExerciseHistory, unit: WeightUnit): SummaryCell[] {
+  const cells: SummaryCell[] = [];
+  const sumMetric: DetailMetric = h.kind === 'weight' ? 'volume' : h.kind === 'reps' ? 'reps' : 'hold';
+  const bestDay = h.days.reduce<HistoryDay | null>((best, d) => (d.volume != null && (best?.volume == null || d.volume >= best.volume) ? d : best), null);
+  const dayCell = (label: string): SummaryCell | null =>
+    bestDay?.volume != null ? { label, value: segsText(metricSegs(sumMetric, bestDay.volume, unit)), sub: shortDate(bestDay.date) } : null;
   if (h.kind === 'weight') {
     const top = h.heaviestSet ?? (h.bestWeight ? { kg: h.bestWeight.kg, reps: null, date: h.bestWeight.date } : null);
-    if (!top) return null;
-    const name =
-      h.basis === 'perImplement' ? '최고 중량 · 한 손' : h.basis === 'stackSetting' ? '최고 설정값' : h.basis === 'added' ? '최고 추가 무게' : '최고 중량';
-    return {
-      label: name + limited,
-      segs: [...kgSegs(top.kg, unit), ...(top.reps != null ? [{ t: 'x', v: '×' } as Seg, ...repsSegs(top.reps)] : [])],
-      date: top.date,
-    };
+    if (top) {
+      const label = h.basis === 'perImplement' ? '한 손 최고' : h.basis === 'stackSetting' ? '최고 설정값' : h.basis === 'added' ? '최고 추가 무게' : '최고 무게';
+      cells.push({ label, value: segsText(kgSegs(top.kg, unit)), sub: `${top.reps != null ? `${top.reps}회 · ` : ''}${shortDate(top.date)}` });
+    }
+    if (h.e1rmEligible !== false && h.bestSet) cells.push({ label: '추정 1RM', value: segsText(kgSegs(h.bestSet.e1rm, unit)), sub: shortDate(h.bestSet.date) });
+    else {
+      const cell = dayCell('하루 최다 볼륨');
+      if (cell) cells.push(cell);
+    }
+  } else {
+    if (h.kind === 'reps' && h.bestReps) cells.push({ label: '한 세트 최다', value: segsText(repsSegs(h.bestReps.reps)), sub: shortDate(h.bestReps.date) });
+    if (h.kind === 'hold' && h.bestHold) cells.push({ label: '최장 시간', value: segsText(secondsSegs(h.bestHold.seconds)), sub: shortDate(h.bestHold.date) });
+    const cell = dayCell('하루 최다');
+    if (cell) cells.push(cell);
   }
-  if (h.kind === 'reps') return h.bestReps ? { label: '한 세트 최다' + limited, segs: repsSegs(h.bestReps.reps), date: h.bestReps.date } : null;
-  return h.bestHold ? { label: '최장 시간' + limited, segs: secondsSegs(h.bestHold.seconds), date: h.bestHold.date } : null;
+  cells.push({ label: '운동한 날', value: `${h.total}일`, sub: `최근 4주 ${h.last28}일` });
+  return cells;
+}
+
+/**
+ * 암케어 동작의 기록 표 한 줄 — 한 양('2 × 15회', 세트마다 다르면 '15 · 12회')과 그날 쓴 가장 무거운 무게(없으면 null).
+ * 암케어는 최고를 견주지 않는다 — 한 그대로만 적는다.
+ */
+export function careRow(day: HistoryDay, unit: WeightUnit): { amount: string; kg: string | null } {
+  const kgs = (day.sets ? day.sets.map((s) => s.weightKg) : [day.weightKg]).filter((v): v is number => v != null && v > 0);
+  const kg = kgs.length ? segsText(kgSegs(Math.max(...kgs), unit)) : null;
+  if (day.sets?.length) {
+    const each = day.sets.map((s) => segsText(amountSegs(s)));
+    if (each.every((a) => a === each[0])) return { amount: `${each.length} × ${each[0]}`, kg };
+    /* 모두 횟수면 '회'는 끝에 한 번만 */
+    const reps = each.every((a) => /^\d+회$/.test(a));
+    return { amount: reps ? `${each.map((a) => a.slice(0, -1)).join(' · ')}회` : each.join(' · '), kg };
+  }
+  const one = day.holdSecondsDone != null ? segsText(secondsSegs(day.holdSecondsDone)) : day.repsDone != null ? `${day.repsDone}회` : null;
+  return { amount: one ? (day.setsDone != null ? `${day.setsDone} × ${one}` : one) : day.setsDone != null ? `${day.setsDone}세트` : '완료', kg };
+}
+
+/** 기록 표 한 줄 — 최고 세트 · 그날 양(볼륨 · 횟수 합 · 시간 합). 요약으로 어림한 양은 '약' */
+export function dayRow(day: HistoryDay, kind: HistoryKind, unit: WeightUnit): { top: string; amount: string } {
+  const sumMetric: DetailMetric = kind === 'weight' ? 'volume' : kind === 'reps' ? 'reps' : 'hold';
+  return {
+    top: compactText(dayTopSegs(day, kind, unit)),
+    amount: day.volume != null ? `${day.approx ? '약 ' : ''}${segsText(metricSegs(sumMetric, day.volume, unit))}` : '–',
+  };
 }

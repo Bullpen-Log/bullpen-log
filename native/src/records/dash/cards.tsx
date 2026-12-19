@@ -27,14 +27,14 @@ const tierColor = (t: keyof typeof TIER_ALPHA) => withAlpha(CARE, TIER_ALPHA[t])
 const num = (n: number) => n.toLocaleString('ko-KR');
 
 /* ---------- 공용 ---------- */
-function Label({ children, c, style }: { children: ReactNode; c: Palette; style?: StyleProp<TextStyle> }) {
+export function Label({ children, c, style }: { children: ReactNode; c: Palette; style?: StyleProp<TextStyle> }) {
   return <Text maxFontSizeMultiplier={1.4} style={[styles.label, { color: c.muted }, style]}>{children}</Text>;
 }
 function Body({ children, c, strong = false, muted = false }: { children: ReactNode; c: Palette; strong?: boolean; muted?: boolean }) {
   return <Text maxFontSizeMultiplier={1.4} style={[styles.body, strong && styles.strong, { color: muted ? c.muted : c.ink }]}>{children}</Text>;
 }
 
-function Block({ title, right, children, c }: { title: string; right?: ReactNode; children: ReactNode; c: Palette }) {
+export function Block({ title, right, children, c }: { title: string; right?: ReactNode; children: ReactNode; c: Palette }) {
   return (
     <View style={[styles.card, { backgroundColor: c.card, boxShadow: c.float }]}>
       <View style={styles.titleRow}>
@@ -46,9 +46,9 @@ function Block({ title, right, children, c }: { title: string; right?: ReactNode
   );
 }
 
-type StatCell = { k: string; v: string; sub?: string };
+export type StatCell = { k: string; v: string; sub?: string };
 /** 이름표 위 · 값 아래 — 두세 칸, 칸 사이 가는 선 */
-function Stats({ cells, c }: { cells: readonly StatCell[]; c: Palette }) {
+export function Stats({ cells, c }: { cells: readonly StatCell[]; c: Palette }) {
   return (
     <View style={styles.stats}>
       {cells.map((s, i) => (
@@ -63,7 +63,7 @@ function Stats({ cells, c }: { cells: readonly StatCell[]; c: Palette }) {
   );
 }
 
-const Rule = ({ c, style }: { c: Palette; style?: StyleProp<ViewStyle> }) => <View style={[styles.rule, { backgroundColor: c.line }, style]} />;
+export const Rule = ({ c, style }: { c: Palette; style?: StyleProp<ViewStyle> }) => <View style={[styles.rule, { backgroundColor: c.line }, style]} />;
 const Dot = ({ color }: { color: string }) => <View style={[styles.dot, { backgroundColor: color }]} />;
 
 /** 줄 — 왼쪽 이름표(회색) · 오른쪽 값 */
@@ -100,7 +100,7 @@ function Legend({ items, c }: { items: readonly { color: string; label: string; 
 }
 
 /** 달 글자 — 자리(0~1)에 놓는다. 서로 붙으면 뒤 것을 뺀다 */
-function Months({ ticks, c }: { ticks: readonly { at: number; text: string }[]; c: Palette }) {
+export function Months({ ticks, c }: { ticks: readonly { at: number; text: string }[]; c: Palette }) {
   const shown: { at: number; text: string }[] = [];
   for (const t of ticks) if (!shown.length || t.at - shown[shown.length - 1].at > 0.14) shown.push(t);
   return (
@@ -109,7 +109,7 @@ function Months({ ticks, c }: { ticks: readonly { at: number; text: string }[]; 
     </View>
   );
 }
-const monthOf = (date: string) => `${+date.slice(5, 7)}월`;
+export const monthOf = (date: string) => `${+date.slice(5, 7)}월`;
 
 /* ---------- 투구 ---------- */
 
@@ -175,7 +175,7 @@ function VelocityChart({ v, span, show, c }: { v: VelocityStats; span: Span; sho
     </View>
   );
 }
-function nextMonth(k: string): string {
+export function nextMonth(k: string): string {
   const y = +k.slice(0, 4), m = +k.slice(5, 7);
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
 }

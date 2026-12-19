@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { buildExerciseHistory, type HistorySetRow } from '@/lib/workout/history';
 import { resolveRecordingContract } from '@/lib/workout/load/contract';
 import { bodyPartScale, bodyPartSets, bodyPartShade } from '@/lib/records/body-part-sets';
-import { dayTopSegs, daySegs, detailMetrics, drawable, heroOf, recentWeeks, segsText, setCells, topSetSegs, weekSeries, weekSlots } from '@/lib/records/exercise-detail';
+import { careRow, compactText, dayRow, daySeries, dayTopSegs, daySegs, detailMetrics, growthOf, segsText, setCells, summaryCells, topSetSegs } from '@/lib/records/exercise-detail';
 import type { ExerciseRange } from '@/lib/workout/exercise-range';
 
 let n = 0;
@@ -63,9 +63,13 @@ ok('맨몸 운동은 한 세트 최다 횟수로 가른다', () => {
   );
   assert.equal(pu.kind, 'reps');
   assert.deepEqual(pu.recordDates, ['2026-12-09', '2026-12-12']);
-  assert.equal(heroOf(pu, 'kg')?.label, '한 세트 최다');
-  assert.equal(segsText(heroOf(pu, 'kg')!.segs), '25회');
-  assert.deepEqual(detailMetrics(pu), ['maxReps', 'reps', 'sets']);
+  assert.deepEqual(summaryCells(pu, 'kg'), [
+    { label: '한 세트 최다', value: '25회', sub: '12.12' },
+    { label: '하루 최다', value: '25회', sub: '12.12' },
+    { label: '운동한 날', value: '4일', sub: '최근 4주 4일' },
+  ]);
+  assert.deepEqual(detailMetrics(pu), ['maxReps', 'reps']);
+  assert.equal(pu.repBests, undefined);
 });
 
 ok('다른 기구(견줌 열쇠)끼리는 최고에 섞지 않는다', () => {
@@ -73,16 +77,26 @@ ok('다른 기구(견줌 열쇠)끼리는 최고에 섞지 않는다', () => {
   assert.equal(x.heaviestSet?.kg, 20);
 });
 
-ok('최고 기록 한 줄 — 한 손 · 무게 × 횟수 · 그날, 1년으로 잘리면 표시', () => {
-  const hero = heroOf(h, 'kg')!;
-  assert.equal(hero.label, '최고 중량 · 한 손');
-  assert.equal(segsText(hero.segs), '32.5kg × 8회');
-  assert.equal(hero.date, '2026-12-15');
-  assert.equal(heroOf({ ...h, windowLimited: true }, 'kg')!.label, '최고 중량 · 한 손 · 최근 1년');
+ok('머리 수치 칸 — 한 손 최고(횟수 · 그날) · 1RM 을 안 내는 운동은 하루 최다 볼륨 · 운동한 날', () => {
+  assert.deepEqual(summaryCells(h, 'kg'), [
+    { label: '한 손 최고', value: '32.5kg', sub: '8회 · 12.15' },
+    { label: '하루 최다 볼륨', value: '810kg', sub: '12.11' },
+    { label: '운동한 날', value: '4일', sub: '최근 4주 4일' },
+  ]);
 });
 
 ok('lb 는 셈한 뒤 한 번만 바꾼다', () => {
-  assert.equal(segsText(heroOf(h, 'lb')!.segs), '71.7lb × 8회');
+  assert.equal(summaryCells(h, 'lb')[0].value, '71.7lb');
+});
+
+ok('횟수별 최고 — 횟수가 적은 것부터, 더 많은 횟수로 같은 무게 이상을 들었으면 뺀다', () => {
+  /* 7회 32.5 는 8회 32.5 에, 9회 30 은 10회 30 에 가린다 */
+  assert.deepEqual(h.repBests, [
+    { reps: 8, kg: 32.5, date: '2026-12-15' },
+    { reps: 10, kg: 30, date: '2026-12-11' },
+  ]);
+  const x = buildExerciseHistory([row('2026-11-01', 1, 100, 5, 'a'), row('2026-11-05', 1, 20, 10, 'b'), row('2026-11-06', 1, 25, 3, 'b')], [], '2026-12-17', DB);
+  assert.deepEqual(x.repBests, [{ reps: 3, kg: 25, date: '2026-11-06' }, { reps: 10, kg: 20, date: '2026-11-05' }]);
 });
 
 ok('이전 운동 한 줄 — 같은 무게는 한 번만, 바뀌면 다시', () => {
@@ -98,37 +112,36 @@ ok('세트 줄 — 맨몸에 남은 kg · 0kg 은 쓰지 않는다', () => {
   assert.equal(segsText(setCells({ weightKg: null, reps: null, holdSeconds: 65 }, 'hold', 'kg').amount), '1분 05초');
 });
 
-ok('주 칸은 일~토 · 12주, 안 한 주는 0 이 아니라 빈 칸', () => {
-  const r = recentWeeks('2026-12-17');
-  assert.equal(r.from, '2026-09-27');
-  const slots = weekSlots(r);
-  assert.equal(slots.length, 12);
-  assert.deepEqual(slots[11], { from: '2026-12-13', to: '2026-12-17' });
-  const s = weekSeries(h, 'top', '2026-12-17');
-  assert.equal(s.values[0], null);
-  assert.deepEqual(s.values.slice(9), [27.5, 30, 32.5]);
-  assert.equal(s.peakDates[10], '2026-12-08');
-  assert.ok(drawable(s));
+ok('추이는 운동한 날마다 한 점 — 오래된 날부터, 값이 없는 날은 뺀다', () => {
+  assert.deepEqual(daySeries(h, 'top'), [
+    { date: '2026-12-04', value: 27.5 }, { date: '2026-12-08', value: 30 }, { date: '2026-12-11', value: 30 }, { date: '2026-12-15', value: 32.5 },
+  ]);
+  assert.deepEqual(daySeries(h, 'volume').map((p) => p.value), [797.5, 725, 810, 787.5]);
 });
 
-ok('주 총중량은 그 주 하루 총중량의 합', () => {
-  const s = weekSeries(h, 'volume', '2026-12-17');
-  assert.equal(s.values[10], 725 + 810);
-  assert.equal(s.dayCounts[10], 2);
+ok('처음 → 최고 — 오른 적이 없거나 한 번뿐이면 없다', () => {
+  assert.deepEqual(growthOf(daySeries(h, 'top')), { first: 27.5, best: 32.5, bestDate: '2026-12-15' });
+  assert.equal(growthOf([{ date: '2026-12-01', value: 30 }, { date: '2026-12-05', value: 27.5 }]), null);
+  assert.equal(growthOf([{ date: '2026-12-01', value: 30 }]), null);
 });
 
-ok('기록이 한 번뿐이면 선 그래프를 그리지 않는다', () => {
-  const one = buildExerciseHistory([row('2026-12-15', 1, 30, 10)], [], '2026-12-17', DB);
-  assert.equal(drawable(weekSeries(one, 'top', '2026-12-17')), false);
+ok('기록 표 한 줄 — 최고 세트는 회를 빼고, 양은 그날 합(요약으로 어림하면 약)', () => {
+  assert.deepEqual(dayRow(h.days.find((d) => d.date === '2026-12-08')!, 'weight', 'kg'), { top: '30kg × 8', amount: '725kg' });
+  assert.deepEqual(
+    dayRow({ date: '2026-11-01', sets: null, setsDone: 3, repsDone: 10, holdSecondsDone: null, weightKg: 30, volume: 900, approx: true, e1rm: null }, 'weight', 'kg'),
+    { top: '30kg × 10', amount: '약 900kg' },
+  );
+  assert.equal(compactText([{ t: 'num', v: '12' }, { t: 'unit', v: '회' }]), '12회');
 });
 
 ok('추정 1RM 은 기록 계약이 허용한 운동에서만 지표로 보인다', () => {
   assert.equal(h.e1rmEligible, false);
-  assert.deepEqual(detailMetrics(h), ['top', 'volume', 'sets']);
+  assert.deepEqual(detailMetrics(h), ['top', 'volume']);
   const BAR = resolveRecordingContract({ equipment: ['바벨', '벤치'], exerciseId: 'cc1f99c3-c33b-495c-a0b0-02e1c0387121' });
   const bar = buildExerciseHistory([row('2026-12-01', 1, 60, 5, 'bar'), row('2026-12-08', 1, 62.5, 5, 'bar')], [], '2026-12-17', BAR);
   assert.equal(bar.e1rmEligible, true);
-  assert.deepEqual(detailMetrics(bar), ['top', 'e1rm', 'volume', 'sets']);
+  assert.deepEqual(detailMetrics(bar), ['top', 'e1rm', 'volume']);
+  assert.equal(summaryCells(bar, 'kg')[1].label, '추정 1RM');
 });
 
 /* ---------------- 부위별 세트 ---------------- */
@@ -213,9 +226,13 @@ ok('요약만 남은 날의 대표 한 줄 — 세트 수 없이 무게 × 횟�
   assert.equal(segsText(dayTopSegs({ date: '2026-11-01', sets: null, setsDone: null, repsDone: null, holdSecondsDone: null, weightKg: null, volume: null, approx: false, e1rm: null }, 'reps', 'kg')), '완료');
 });
 
-ok('줄 수 한도에 닿은 기록은 최고를 \'최근 기록\'으로 낮춰 말한다', () => {
-  assert.match(heroOf({ ...h, capped: true }, 'kg')!.label, /최근 기록$/);
-  assert.match(heroOf({ ...h, windowLimited: true }, 'kg')!.label, /최근 1년$/);
+ok('암케어 기록 한 줄 — 같은 양이면 세트 × 양, 다르면 늘어놓고, 무게는 그날 가장 무거운 것', () => {
+  const day = (sets: [number | null, number | null, number | null][]) => ({ date: '2026-12-01', sets: sets.map(([weightKg, reps, holdSeconds]) => ({ weightKg, reps, holdSeconds })), setsDone: sets.length, repsDone: null, holdSecondsDone: null, weightKg: null, volume: null, approx: false, e1rm: null });
+  assert.deepEqual(careRow(day([[null, 15, null], [null, 15, null]]), 'kg'), { amount: '2 × 15회', kg: null });
+  assert.deepEqual(careRow(day([[1.5, 15, null], [2, 12, null]]), 'kg'), { amount: '15 · 12회', kg: '2kg' });
+  assert.deepEqual(careRow(day([[null, null, 30], [null, null, 30]]), 'kg'), { amount: '2 × 30초', kg: null });
+  assert.deepEqual(careRow({ date: '2026-12-01', sets: null, setsDone: 2, repsDone: 15, holdSecondsDone: null, weightKg: 2, volume: null, approx: false, e1rm: null }, 'kg'), { amount: '2 × 15회', kg: '2kg' });
+  assert.deepEqual(careRow({ date: '2026-12-01', sets: null, setsDone: null, repsDone: null, holdSecondsDone: null, weightKg: null, volume: null, approx: false, e1rm: null }, 'kg'), { amount: '완료', kg: null });
 });
 
 console.log(`\n${n}개 통과`);

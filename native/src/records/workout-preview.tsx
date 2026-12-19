@@ -68,7 +68,7 @@ export function WorkoutPreview({ date, kind, revision, c }: {
             );
             return exercise.method === 'exercise' ? (
               <Press key={exercise.id} accessibilityRole="button" accessibilityLabel={`${label}, 기록 보기`}
-                onPress={() => openExerciseDetail({ id: exercise.id, title: exercise.title, date })} style={styles.row}>
+                onPress={() => openExerciseDetail({ id: exercise.id, title: exercise.title, date, care: kind === 'armcare' })} style={styles.row}>
                 {body}
               </Press>
             ) : (

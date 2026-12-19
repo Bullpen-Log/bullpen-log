@@ -127,7 +127,7 @@ function Body({ record: r, speed, revision, c }: { record: FeedRecord; speed: 'k
         <Block title={workoutKind === 'training' ? '운동' : '동작'} count={performed.length ? String(performed.length) : null} c={c}>
           {!w.record && !w.error ? <ActivityIndicator accessibilityLabel="상세 불러오는 중" color={c.muted} style={styles.loading} /> : null}
           {workoutKind === 'training' ? performed.map((e, i) => <ExerciseSets key={e.id} exercise={e} first={i === 0} date={r.date} c={c} />) : null}
-          {workoutKind !== 'training' && performed.length ? <MoveList list={performed} date={r.date} c={c} /> : null}
+          {workoutKind !== 'training' && performed.length ? <MoveList list={performed} date={r.date} care={workoutKind === 'armcare'} c={c} /> : null}
           {w.record && !performed.length ? <Text style={[TYPE.body, { color: c.muted }]}>세트 기록 없음</Text> : null}
           {w.error ? (
             <Press accessibilityRole="button" onPress={w.retry} style={styles.retry}>
@@ -261,7 +261,7 @@ function ExerciseSets({ exercise: e, first, date, c }: { exercise: WorkoutRecord
 }
 
 /** 암케어 · 레슨 동작 — 왼쪽 이름, 오른쪽 '2 × 15회' */
-function MoveList({ list, date, c }: { list: WorkoutRecord['exercises']; date: string; c: Palette }) {
+function MoveList({ list, date, care, c }: { list: WorkoutRecord['exercises']; date: string; care: boolean; c: Palette }) {
   const unit = useWeightUnit();
   return (
     <View>
@@ -280,7 +280,7 @@ function MoveList({ list, date, c }: { list: WorkoutRecord['exercises']; date: s
         );
         const row = [styles.move, { borderTopColor: c.line }];
         return e.method === 'exercise' ? (
-          <Press key={e.id} accessibilityRole="button" accessibilityLabel={`${e.title}, ${amount}, 기록 보기`} onPress={() => openExerciseDetail({ id: e.id, title: e.title, date })} style={row}>{body}</Press>
+          <Press key={e.id} accessibilityRole="button" accessibilityLabel={`${e.title}, ${amount}, 기록 보기`} onPress={() => openExerciseDetail({ id: e.id, title: e.title, date, care })} style={row}>{body}</Press>
         ) : (
           <View key={e.id} accessible accessibilityLabel={`${e.title}, ${amount}`} style={row}>{body}</View>
         );
