@@ -24,6 +24,8 @@ import { startProgram } from '@/app/actions/program';
 import { slotStateOf } from '@/lib/coach/status';
 import { applyAdjust, readAdjust } from '@/lib/coach/adjust';
 import { coachSlotOf, coachWeekBase } from '@/lib/coach/today';
+import { workoutResults } from '@/lib/coach/workout-result-store';
+import { resultSummary } from '@/lib/coach/workout-result';
 import { buildReview, linkedReviewWeek, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
 import { weekGrowthOf, type CoachRecordsUser } from '@/lib/coach/records';
 import { zonedFormat } from '@/lib/time-zone';
@@ -281,7 +283,14 @@ async function reviewOf(user: CoachRecordsUser, today: string, ws: string | null
     if (consent.valid && Array.isArray(n.discomfort))
       discomfort[d] = (n.discomfort as { id?: unknown; move?: unknown }[]).map((x) => String(x.move ?? x.id ?? '')).filter(Boolean);
   }
-  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale: await coachLocaleFor(userId) });
+  const locale = await coachLocaleFor(userId);
+  const review = buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale });
+  if (consent.valid) {
+    const results = await workoutResults(userId, today, ws, end).catch(() => []);
+    const summary = resultSummary(results, locale);
+    if (summary) review.lines.push(summary);
+  }
+  return review;
 }
 
 /** 주간 리뷰 [확인] — 그 주 카드를 접는다 */

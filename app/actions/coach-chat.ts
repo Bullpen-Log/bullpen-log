@@ -83,6 +83,8 @@ import { asksChange, readOnlyQuestion, reviseCueOf, undoMatches, withdrawsOf } f
 import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
+import { resultQuestion } from '@/lib/coach/workout-result';
+import { showWorkoutResults } from '@/lib/coach/workout-result-store';
 import { trainingQuestion } from '@/lib/coach/training-decision';
 import { readTrainingDecision, todayAgenda, toolboxOf, type TodayWork } from '@/lib/coach/tools';
 import { LOW_CONDITION_THRESHOLD } from '@/lib/checkin';
@@ -426,6 +428,7 @@ async function loadCoachChatOnce(attempt: number): Promise<
   ]);
   const locale = localeOfSaved(profile?.notify);
   const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
+  if (consented && locale === 'ko') await showWorkoutResults(user.id, toDateKey(appNow()), timeline, messages).catch(() => undefined);
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(그래도 바뀌면 빈 대화) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachChatOnce(1);
@@ -638,6 +641,7 @@ async function loadCoachThreadOnce(id: unknown, attempt: number, around: string 
   const jump = around ? { messageId: around, found: !!windowed, partial: windowed?.partial ?? false } : undefined;
   const locale = localeOfSaved(profile?.notify);
   const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
+  if (consented && locale === 'ko') await showWorkoutResults(user.id, toDateKey(appNow()), timeline, messages).catch(() => undefined);
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(지운 대화면 '없음'으로) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachThreadOnce(id, 1, around);
@@ -1114,7 +1118,7 @@ export async function sendCoachMessage(
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const { lastDone, pitchRestored } = await changesIn(prisma, user.id, o ? o.threadId : histThread, floor);
   const question = readOnlyQuestion(said);
-  const local = !selected && !attach && locale === 'ko' && trainingQuestion(said)
+  const local = !selected && !attach && locale === 'ko' && (resultQuestion(said) || trainingQuestion(said))
     ? await readTrainingDecision(user, base.today, said, context.health ? context.healthAgreedAt : null,
       context.core, context.work.rows.map(row => row.id), { threadId: histThread, floor, speech: voiceAtStart.speech })
         .catch(() => ({ text: voiceAtStart.speech === 'casual' ? '지금은 운동 근거를 확인할 수 없어. 잠시 후 다시 물어봐 줘.' : '지금은 운동 근거를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.', focus: undefined }))

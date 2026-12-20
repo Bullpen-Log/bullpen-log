@@ -6,6 +6,8 @@ import type { loadTodayCore } from '@/lib/report/today-data';
 import { recoveryRows } from '@/lib/report/recovery-load';
 import { loadSummary } from '@/lib/report/training-load-report';
 import { trainingSubject, spokenDecision, type TrainingTurn, type TrainingFocus } from '@/lib/coach/training-dialogue';
+import { resultQuestion } from '@/lib/coach/workout-result';
+import { workoutResultReply } from '@/lib/coach/workout-result-store';
 import { readWeightDecision } from '@/lib/coach/weight-decision';
 import { asksLoad, decisionLine, loadLine, weightQuery } from '@/lib/coach/training-decision';
 import { prisma } from '@/lib/prisma';
@@ -84,6 +86,7 @@ export async function readTrainingDecision(
   const answer = (text: string, focus?: TrainingFocus) => ({ text: spokenDecision(text, turn.speech), focus });
   if (!canUse({ user }, 'training')) return answer('지금은 트레이닝을 이용할 수 없어요.');
   if (!agreedAt) return answer('부하와 운동을 고른 이유를 확인하려면 건강정보 이용 동의가 필요해요.');
+  if (resultQuestion(said)) return answer(await workoutResultReply(user.id, today, said));
   if (!core || core.todayKey !== today || !shown) return answer('오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.');
   const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
   const valid = generated >= Date.parse(agreedAt);

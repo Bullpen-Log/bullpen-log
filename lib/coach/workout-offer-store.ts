@@ -288,6 +288,8 @@ export async function acceptWorkoutOffer(
   if (s.token !== args.token) return 'recordChanged';
   const next = acceptedPlan(s.plan, s.byId, s.change, locale);
   if (!next || toDateKey(appNow()) !== day) return 'cardExpired';
+  // Match feedback to this specific acceptance even if today's plan is rebuilt.
+  if (next.coachSetChange) next.coachSetChange.offerRef = offerToken(['result', s.token]);
   const updated = await tx.dailyTrainingSetup.updateMany({
     where: {
       userId: user.id,
