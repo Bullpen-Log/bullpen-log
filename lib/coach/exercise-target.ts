@@ -18,10 +18,12 @@ import {
 import { approvedPlanWrite, editableDay } from '@/lib/coach/duration-store';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import { offerToken } from '@/lib/coach/workout-offer';
+import type { DailyPlan } from '@/lib/report/daily-plan';
+import type { FrozenExercise } from '@/lib/workout/session-plan';
 import type { TargetRequest, TargetField } from '@/lib/coach/dialogue/target-request';
 
 const keys = ['sets', 'reps', 'kg', 'restSeconds'] as const;
-const requestSchema = z
+export const requestSchema = z
   .object({
     id: z.string().min(1),
     relative: z.enum(keys).optional(),
@@ -41,19 +43,15 @@ const unit = { sets: '세트', reps: '회', kg: 'kg', restSeconds: '초' };
 const fields = (v: TargetValues) => keys.map((k) => v[k]);
 type Core = Awaited<ReturnType<typeof loadTodayCore>>;
 
-async function proposal(user: UserForToday, day: string, core: Core | null, request: TargetRequest) {
-  const data = await editableDay(user, day, core);
-  if (!data.plan) return { refuse: data.refuse };
-  const { plan, setup, allowMore } = data;
-  const pick = plan.picks.find((p) => p.exerciseId === request.id);
-  if (!pick || plan.program || plan.programFallback || plan.unavailable || !plan.sourceKind)
-    return { refuse: '오늘 만든 일반 운동에서만 목표를 바꿀 수 있어요.' };
-  if (data.core.facts.condition.painToday)
-    return { refuse: '오늘 통증 기록이 있어요. 체크인과 운동 목록을 먼저 확인해 주세요.' };
-  const frozen = await dailyStartPlan(user.id, data.core, null);
-  const ex = frozen?.exercises.find((e) => e.id === request.id);
-  if (!ex || ex.programSlot || ex.setTargets?.length)
-    return { refuse: '오늘 운동 목록에서 바꿀 종목을 확인해 주세요.' };
+// One prescription rule for single edits and atomic bundles. Resolve relative
+// values against the unmodified session, including earlier approved targets.
+export function buildTargetEdit(
+  plan: DailyPlan,
+  pick: DailyPlan['picks'][number],
+  ex: FrozenExercise,
+  request: TargetRequest,
+  allowMore: boolean
+) {
   const reco = recommendedOf(ex, ex.restSeconds ?? null);
   const prev = pick.coachTarget;
   const before = effectiveOf(reco, prev ?? null);
@@ -95,7 +93,6 @@ async function proposal(user: UserForToday, day: string, core: Core | null, requ
   };
   const after = effectiveOf(reco, patch);
   const changed = keys.filter((k) => before[k] !== after[k]);
-  if (!changed.length) return { refuse: '이미 요청한 목표로 설정돼 있어요.' };
   if (
     changed.some((k) => values[k] === undefined) ||
     keys.some((k) => values[k] != null && values[k] !== after[k])
@@ -113,16 +110,42 @@ async function proposal(user: UserForToday, day: string, core: Core | null, requ
       (plan.sourceKind === 'custom' && !!plan.loadChange))
   )
     return { refuse: '오늘은 이 운동의 부하를 높이거나 휴식을 줄일 수 없어요.' };
-  const next = {
-    ...plan,
-    picks: plan.picks.map((p) => {
-      if (p.exerciseId !== ex.id) return p;
-      const row = { ...p };
-      if (Object.keys(patch).length) row.coachTarget = { ...patch, at: appNow().toISOString() };
-      else delete row.coachTarget;
-      return row;
-    }),
-  };
+  const show = (k: TargetField, n: number | null) => (n == null ? '미설정' : n + unit[k]);
+  const lines = changed.map(
+    (k) =>
+      label[k] +
+      (k === 'kg' && ex.load?.massBasis === 'perImplement' ? '(한 손)' : '') +
+      ' · ' +
+      show(k, before[k]) +
+      ' → ' +
+      show(k, after[k])
+  );
+  const row = { ...pick };
+  if (changed.length) {
+    if (Object.keys(patch).length) row.coachTarget = { ...patch, at: appNow().toISOString() };
+    else delete row.coachTarget;
+  }
+  return { row, lines, reco, before, after };
+}
+
+async function proposal(user: UserForToday, day: string, core: Core | null, request: TargetRequest) {
+  const data = await editableDay(user, day, core);
+  if (!data.plan) return { refuse: data.refuse };
+  const { plan, setup, allowMore } = data;
+  const pick = plan.picks.find((p) => p.exerciseId === request.id);
+  if (!pick || plan.program || plan.programFallback || plan.unavailable || !plan.sourceKind)
+    return { refuse: '오늘 만든 일반 운동에서만 목표를 바꿀 수 있어요.' };
+  if (data.core.facts.condition.painToday)
+    return { refuse: '오늘 통증 기록이 있어요. 체크인과 운동 목록을 먼저 확인해 주세요.' };
+  const frozen = await dailyStartPlan(user.id, data.core, null);
+  const ex = frozen?.exercises.find((e) => e.id === request.id);
+  if (!ex || ex.programSlot || ex.setTargets?.length)
+    return { refuse: '오늘 운동 목록에서 바꿀 종목을 확인해 주세요.' };
+  const edit = buildTargetEdit(plan, pick, ex, request, allowMore);
+  if (!edit.row) return { refuse: edit.refuse };
+  const { row, lines, reco, before, after } = edit;
+  if (!lines.length) return { refuse: '이미 요청한 목표로 설정돼 있어요.' };
+  const next = { ...plan, picks: plan.picks.map((p) => (p.exerciseId === ex.id ? row : p)) };
   delete next.pitchBackup;
   next.estimatedMinutes = measuredMinutes(next, new Map(data.core.library.map((e) => [e.id, e])));
   if (plan.timeBudget != null && next.estimatedMinutes > plan.timeBudget)
@@ -152,16 +175,6 @@ async function proposal(user: UserForToday, day: string, core: Core | null, requ
     fields(after),
     next.estimatedMinutes,
   ]);
-  const show = (k: TargetField, n: number | null) => (n == null ? '미설정' : n + unit[k]);
-  const lines = changed.map(
-    (k) =>
-      label[k] +
-      (k === 'kg' && ex.load?.massBasis === 'perImplement' ? '(한 손)' : '') +
-      ' · ' +
-      show(k, before[k]) +
-      ' → ' +
-      show(k, after[k])
-  );
   if (data.core.shownMinutes !== next.estimatedMinutes)
     lines.push('오늘 예상 시간 · ' + data.core.shownMinutes + '분 → ' + next.estimatedMinutes + '분');
   return { next, setup, token, title: ex.title, lines };

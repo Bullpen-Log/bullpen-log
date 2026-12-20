@@ -1,4 +1,5 @@
 import 'server-only';
+import { prepareCompound } from '@/lib/coach/compound';
 import { prepareTargets } from '@/lib/coach/exercise-target';
 import { prepareDuration } from '@/lib/coach/duration-store';
 import type { Prisma } from '@prisma/client';
@@ -57,7 +58,7 @@ export type CardWrite = {
  * 체크인을 읽을 수 있는 주간 바꾸기는 준비할 때 본 동의 · 몸 상태 칸을 쓰는 트랜잭션 안에서 그 줄들을 잠그고(FOR UPDATE — 그새 바꾸는 쪽은 커밋을 기다린다)
  * 다시 견준다. 다르면 아무것도 쓰지 않고 카드도 '함'으로 두지 않는다. 손으로 하는 길(앱 화면)은 이 울타리를 타지 않는다
  */
-const REMAKE_KINDS = new Set(['lighter', 'harder', 'focus', 'workout', 'workout_offer', 'duration', 'targets']);
+const REMAKE_KINDS = new Set(['lighter', 'harder', 'focus', 'workout', 'workout_offer', 'duration', 'targets', 'compound']);
 const readsHealth = (tool: string, args: Record<string, unknown>) => tool === 'armcare_today' || (tool === 'change_today' && REMAKE_KINDS.has(String(args.kind)));
 const watchesHealth = (tool: string, args: Record<string, unknown>) => readsHealth(tool, args) || tool === 'change_week';
 /** 몸 상태 칸만(던질 계획 · 먹은 것 · 메모 · 고른 운동은 빼고) */
@@ -147,8 +148,8 @@ function preparePitchCard(user: CardUser, tool: string, args: Record<string, unk
 
 async function prepareOp(user: CardUser, tool: string, args: Record<string, unknown>, locale: CoachLocale, health: boolean): Promise<CardWrite | { error: string; code?: 'stale' | 'consent' }> {
   if (tool === 'change_week') return prepareCoachAdjust(user, args.adjust, args.token, locale, health);
-  if (tool === 'change_today' && (args.kind === 'duration' || args.kind === 'targets')) {
-    const save = args.kind === 'duration' ? await prepareDuration(user, args) : await prepareTargets(user, args);
+  if (tool === 'change_today' && (args.kind === 'duration' || args.kind === 'targets' || args.kind === 'compound')) {
+    const save = args.kind === 'compound' ? await prepareCompound(user, args) : args.kind === 'duration' ? await prepareDuration(user, args) : await prepareTargets(user, args);
     const stale = { error: copyOf('cardInputsChanged', locale), code: 'stale' as const };
     if (!save) return stale;
     return { write: async tx => await save(tx) ? { ok: true } : stale, after: afterPlanEdit };

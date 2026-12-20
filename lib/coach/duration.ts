@@ -17,13 +17,35 @@ export type Timing = {
 type Result =
   Timing | { problem: 'invalid' | 'blocked' | 'unchanged' | 'limit' | 'minimum'; minutes?: number };
 
+export function orderedWorkout(original: DailyPlan, library: ReadonlyMap<string, TimedExercise>) {
+  const seen = new Set<string>();
+  const rows = [];
+  for (const pick of original.picks) {
+    const ex = library.get(pick.exerciseId);
+    if (!ex || seen.has(ex.id)) return null;
+    seen.add(ex.id);
+    rows.push({ slot: pick.slot, ex, pick });
+  }
+  const ordered = orderSession(rows, SLOT_ORDER);
+  const mains = ordered.filter((x) => x.slot === 'main');
+  // A landing or activation drill may precede the actual power movement.
+  const power = original.sourceKind === 'power' || original.goal === '파워 향상';
+  const main =
+    mains.find((x) => (power ? primaryPower(dailyExercise(x.ex)) : primaryLift(x.ex))) ??
+    mains[0] ??
+    (original.theme.key === 'recovery' ? ordered[0] : undefined);
+  if (!main) return null;
+  return { ordered, main };
+}
+
 // Input is the saved prescription, never an AI-generated list. Do not change
 // progression, equipment, repetitions or rest to make an estimate look shorter.
 export function fitDuration(
   original: DailyPlan,
   library: ReadonlyMap<string, TimedExercise>,
   target: number,
-  allowIncrease: boolean
+  allowIncrease: boolean,
+  locked?: ReadonlySet<string>
 ): Result {
   if (
     !Number.isSafeInteger(target) ||
@@ -38,23 +60,9 @@ export function fitDuration(
   ) {
     return { problem: 'invalid' };
   }
-  const seen = new Set<string>();
-  const rows = [];
-  for (const pick of original.picks) {
-    const ex = library.get(pick.exerciseId);
-    if (!ex || seen.has(ex.id)) return { problem: 'invalid' };
-    seen.add(ex.id);
-    rows.push({ slot: pick.slot, ex, pick });
-  }
-  const ordered = orderSession(rows, SLOT_ORDER);
-  const mains = ordered.filter((x) => x.slot === 'main');
-  // A landing or activation drill may precede the actual power movement.
-  const power = original.sourceKind === 'power' || original.goal === '파워 향상';
-  const main =
-    mains.find((x) => (power ? primaryPower(dailyExercise(x.ex)) : primaryLift(x.ex))) ??
-    mains[0] ??
-    (original.theme.key === 'recovery' ? ordered[0] : undefined);
-  if (!main) return { problem: 'invalid' };
+  const workout = orderedWorkout(original, library);
+  if (!workout) return { problem: 'invalid' };
+  const { ordered, main } = workout;
   const minutes = (plan: DailyPlan) =>
     Math.round(
       plan.picks.reduce(
@@ -70,6 +78,7 @@ export function fitDuration(
   const plan = { ...original, picks: original.picks.map((p) => ({ ...p })) };
   const pins = new Set(original.pinned?.ids);
   const mustKeep = (p: PickRow) =>
+    locked?.has(p.exerciseId) ||
     !!p.coachTarget ||
     p.manual ||
     pins.has(p.exerciseId) ||
@@ -83,6 +92,7 @@ export function fitDuration(
       if (minutes(plan) <= target) return true;
       if (
         p.slot !== 'main' ||
+        locked?.has(p.exerciseId) ||
         p.coachTarget?.sets != null ||
         p.manual ||
         pins.has(p.exerciseId) ||
