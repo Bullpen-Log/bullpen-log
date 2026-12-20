@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CardReceipt, CoachCard } from '@/lib/coach/card';
 import type { CoachLocale } from '@/lib/coach/locale';
+import { hasHealthWords } from '@/lib/coach/goal';
 import { coachDay } from '@/lib/coach/period';
 import { toDateKey } from '@/lib/pitch-stats';
 import { MEMORY_MAX, isPreference, memoryEnd, askedToForget, askedToRemember, checkMemory, type MemoryWhy } from '@/lib/coach/memory';
@@ -12,7 +13,7 @@ import { copyOf } from '@/lib/coach/server-copy';
 
 /** 기억 도구 — 읽기는 번호를 붙인 목록, 바꾸기는 카드 하나(저장할 · 지울 글을 그대로 보이고 확인받는다). 모델에는 줄 번호만 준다(저장 번호는 서버만) */
 const NOT_READY = '이 앱에는 아직 기억 기능이 없다. 기억했다 · 기억하겠다고 말하지 않는다. 이 대화 안에서만 이어서 쓸 수 있다고 말한다.';
-const OFF = '기억 기능이 꺼져 있다. 저장하지 않았다고 말하고, 코치 설정의 기억에서 직접 켤 수 있다고 알린다(open_view coach_memory).';
+const OFF = '기억 기능이 꺼져 있다. 지금은 기억에서 선호를 확인하거나 새로 저장할 수 없다. 이전 저장이나 삭제 여부는 단정하지 않는다. 코치 설정의 ‘코치가 기억하는 것’에서 직접 켤 수 있다(open_view coach_memory).';
 const WHY: Record<MemoryWhy, string> = {
   empty: '저장할 말이 없다. 무엇을 기억할지 한 번만 묻는다.',
   long: '너무 길다. 짧게 줄여 달라고 한다.',
@@ -38,6 +39,7 @@ export async function proposeMemory(userId: string, said: string, input: { kind:
     if (!m) return { refuse: list.length ? '무엇을 지울지 정해지지 않았다. read_memory 로 목록을 보고 한 번만 묻는다.' : '기억하고 있는 것이 없다.' };
     return { card: { tool: 'memory', title: M.forgetTitle, lines: [M.scopeLine], changes: [{ label: M.label, from: m.text, to: M.none }], cta: L.cta.delete, confirm: M.forgetConfirm, args: { kind: 'forget', id: m.id, revision: m.revision } } };
   }
+  if (askedToRemember(said) && hasHealthWords(said)) return { refuse: WHY.health };
   if (!(await memoryOn(prisma, userId))) return { refuse: OFF };
   if (!askedToRemember(said)) return { refuse: '사용자가 이번 말에서 기억해 달라고 하지 않았다. 먼저 나서서 저장하지 않는다.' };
   const c = checkMemory(input.text, said);

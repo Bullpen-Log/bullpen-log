@@ -1,5 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
+import { needsBriefRewrite, type ShortMode } from '@/lib/coach/turn-guide';
 import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
 import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
@@ -179,7 +180,7 @@ export async function chatTurn(
   stillAllowed?: () => Promise<boolean>,
   styleRule: string = DEFAULT_RULE,
   locale: CoachLocale = DEFAULT_COACH_LOCALE,
-  opts: { deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
+  opts: { brief?: ShortMode; deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
 ): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
@@ -276,7 +277,7 @@ export async function chatTurn(
         max_tokens: RESERVE_OUTPUT_TOKENS,
         /* 도구 목록 + 규칙 글 + 지식 카드 — 모든 사용자가 같아 여기 캐시 표시(도구가 system 앞에 붙어 같이 캐시된다) */
         tools: TOOL_DEFS,
-        tool_choice: { type: last ? 'none' : 'auto' },
+        tool_choice: { type: last || opts.brief ? 'none' : 'auto' },
         system,
         messages,
         output_config: { effort: 'low' },
@@ -351,6 +352,16 @@ export async function chatTurn(
           role: 'user',
           content: `[앱] 방금 답이 이 대화의 언어(${LOCALE_NAME[locale]}${want && want !== locale ? ` · 요청한 번역 언어 ${LOCALE_NAME[want]}` : ''})나 고른 말투와 맞지 않았다. 같은 뜻으로${register} 다시 답한다.`,
         });
+        continue;
+      }
+      // 길이 때문에 문장을 자르지 않는다. 기존 재작성 한도 안에서만 한 번 더 묻는다.
+      if (reply && opts.brief && !last && !nudged && !made.length && needsBriefRewrite(opts.brief, reply) &&
+          cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
+        nudged = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        messages.push({ role: 'user', content: opts.brief === 'one'
+          ? '[앱] 안전에 꼭 필요한 내용은 유지한다. 직전 고민에 맞춰 공 없이 할 수 있는 일 하나만 권한다. 수치·투구 권유·근거 없는 추측·추가 동작은 빼고 짧게 답한다.'
+          : '[앱] 안전에 꼭 필요한 내용은 유지한다. 규칙이나 분량을 언급하지 말고 선수의 말에 자연스럽게 공감한다. 조언은 덧붙이지 않는다.' });
         continue;
       }
       if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {

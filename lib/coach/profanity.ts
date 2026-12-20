@@ -20,7 +20,12 @@ export function profanityIn(text: string, locale: CoachLocale = 'ko'): string[] 
   void locale;
   if (!text) return [];
   const found = new Set<string>();
-  for (const re of [KO, EN, JA]) for (const m of text.matchAll(re)) found.add(m[0].toLowerCase());
+  for (const re of [KO, EN, JA]) for (const m of text.matchAll(re)) {
+    // 기능 상태를 서술한 그 한 단어만 제외한다. 같은 답의 다른 명령형은 계속 검사한다.
+    if (m[0] === '꺼져' && /(?:기능|기억|알림|설정|옵션|스위치)(?:이|가|은|는)?\s*(?:(?:현재|지금)\s*)?$/.test(text.slice(0, m.index)) &&
+        /^\s*있/.test(text.slice(m.index + 2))) continue;
+    found.add(m[0].toLowerCase());
+  }
   const squashed = text.replace(/[\s.·*_~!?,\-]+/g, '');
   for (const m of squashed.matchAll(KO_SQUASHED)) found.add(m[0]);
   return [...found];

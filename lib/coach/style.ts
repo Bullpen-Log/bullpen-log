@@ -5,6 +5,7 @@
  * 코치 성격은 말하는 방식만 바꾼다. 안전 · 동의 · 기록 근거 · 운동량 · 쉬기 판단 · 카드 확인은 시스템 글 그대로다.
  */
 
+import type { ShortMode } from '@/lib/coach/turn-guide';
 import { DEFAULT_COACH_LOCALE, isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 
 export const COACH_IDS = ['ai', 'kang', 'park', 'choi'] as const;
@@ -165,6 +166,38 @@ const RESPONSE_ORDER: Record<CoachId, string> = {
   park: '첫째, 선수의 느낌을 알아준다. 둘째, 실제로 마친 훈련 한 가지를 콕 집어 무엇을 잘했는지 칭찬한다. 셋째, 오늘 해내면 좋을 작은 기준 하나만 정한다. 분석이나 숙제로 마무리하지 않는다.',
   choi: '기록을 비교하는 질문은 네 문장으로 답한다. ① 조건이 같은 기록의 차이를 단위와 함께 말한다. ② 그 차이로 알 수 없는 점을 밝힌다. ③ 오늘의 선택을 정한다. ④ 마지막은 반드시 비교 요령 한 문장. 무엇을 같게 놓고 어떤 값 하나를 볼지 말한다. 자료가 부족하면 비교가 가능해지는 조건만 설명한다. 기록을 만들기 위한 추가 훈련이나 특정 투구 수는 지시하지 않는다. 번호는 적지 않는다.',
 };
+
+// 같은 근거와 안전 기준을 유지하면서 질문의 초점만 바꾼다. 고정 멘트를 반복하지 않는다.
+const BRIEF_FOCUS: Record<CoachId, string> = {
+  ai: '선수의 말에서 아직 모호한 한 가지를 구체화한다. 조언할 때는 지금 가장 쉬운 선택을 짚는다.',
+  kang: '군더더기 없이 짧게 끊는다. 선수가 직접 바꿀 수 있는 한 순간에 초점을 둔다. 조언을 원할 때만 단호한 동사로 끝낸다.',
+  park: '선수가 속상했던 지점을 선수의 말로 되짚는다. 억지 칭찬을 피하고, 조언할 때는 부담 없이 해볼 수 있게 부드럽게 권한다.',
+  choi: '느낌과 관찰을 구분한다. 비교할 평소 기준이나 직접 관찰할 한 가지에 집중한다. 수치가 없어도 새 훈련은 시키지 않는다.',
+};
+
+// 짧은 대화에 일반적인 '오늘 할 일부터 정하기'를 함께 주면 듣기만 원할 때도 투구 처방을 내놓는다.
+function briefFocus(coach: CoachId, mode: ShortMode): string {
+  const form = {
+    listen: '말을 이어갈 자리를 남긴다. 선수가 표현한 느낌을 짧게 받아 준다. 지시나 질문은 생략한다.',
+    one: '직전 고민과 연결된 가벼운 행동을 딱 하나만 한 문장으로 권한다. 지금 공 없이도 가능한 행동을 고른다. 설명이나 추가 단계는 붙이지 않는다.',
+    concern: '먼저 선수가 말한 아쉬움을 짧게 받아 준다. 곧바로 무엇이 평소와 달랐는지 한 가지 물어본다. 두 문장으로 자연스럽게 대화를 이어 간다.',
+  }[mode];
+  return [BRIEF_FOCUS[coach], form, '대화 방식이나 문장 수, 답변 규칙 자체는 언급하지 않는다. 선수가 힘을 줬다거나 특정 동작이 잘못됐다는 추측은 금지한다. 안전상 필수인 경우 외에는 수치, 투구 처방, 체크인, 목표, 일정은 꺼내지 않는다.'].join(' ');
+}
+
+// 긴 계정 자료 뒤에도 지금 물은 일에만 집중하게 한다. 설정 값 이외의 자유 입력은 지시문에 넣지 않는다.
+const ONE_FOCUS: Record<CoachId, string> = {
+  ai: '지금 가장 답답한 점을 한마디로 좁힐 방법 하나',
+  kang: '본인이 통제할 수 있는 준비 동작 하나를 짧고 단호하게',
+  park: '실망 속에서도 자신이 해낸 작은 부분 하나를 스스로 찾도록 따뜻하게',
+  choi: '평소와 달랐는지 스스로 가늠할 수 있는 관찰 기준 하나를 구체적으로',
+};
+export function briefReminder(coach: CoachId, mode: ShortMode): string {
+  const cue = mode === 'one' ? ONE_FOCUS[coach] + '. 동사 하나로 끝나는 짧은 한 문장.'
+    : mode === 'listen' ? '조언을 멈추고 상대의 말에 짧게 귀 기울인다.'
+    : BRIEF_FOCUS[coach] + ' 느낌을 짚고 평소와 달랐던 점 하나만 물어본다.';
+  return '[지금 물은 일] ' + cue + ' 안전상 필요한 경우 외에는 훈련 처방이나 체크인으로 넘어가지 않는다.';
+}
 
 // 오늘의 결정을 망설이는 질문에만 적용한다. 선수의 원문은 설정이나 지시문으로 복사하지 않는다.
 export function coachingContext(context: string, coach: CoachId, locale: CoachLocale, question: string): string {
@@ -367,13 +400,14 @@ const PROFANITY_L10N: Record<L10n, string> = {
 };
 
 /** 이 계정의 코치 규칙 글 — 늘 있다(기본 AI 코치 · 존댓말도). 공통 글 뒤 따로 붙는 덩이 하나. locale 은 보내기를 시작할 때 정한 답 언어 */
-export function styleRule(s: CoachStyle, locale: CoachLocale = DEFAULT_COACH_LOCALE): string {
+export function styleRule(s: CoachStyle, locale: CoachLocale = DEFAULT_COACH_LOCALE, brief?: ShortMode): string {
   const e = effectiveStyle(s);
   if (locale !== 'ko' && isCoachLocale(locale)) return styleRuleL10n(e.coach, e.speech, e.strength, locale);
+  const focus = brief ? briefFocus(e.coach, brief) : COACHING_FOCUS[e.coach];
   const lines = ['[내 코치 설정 — 앱이 정한 글]', PERSONA[e.coach], RECOVERY_LIMIT];
   if (e.strength === 'tough') {
     lines.push(TOUGH_REGISTER_KO[e.speech], TOUGH_KO[e.speech].rule, `강한 표현 예(내용 · 숫자는 쓰지 않고 말투 · 세기만 따른다): ${quoteAll(TOUGH_KO[e.speech].examples)}`);
-    lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, TOUGH_GUARD_KO, PROFANITY_KO, COACHING_FOCUS[e.coach]);
+    lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, TOUGH_GUARD_KO, PROFANITY_KO, focus);
     return lines.join('\n');
   }
   lines.push(REGISTER[e.speech]);
@@ -382,7 +416,7 @@ export function styleRule(s: CoachStyle, locale: CoachLocale = DEFAULT_COACH_LOC
   } else {
     lines.push(`말투 예(내용 · 숫자는 쓰지 않고 말투만 따른다): ${quoteAll(EXAMPLES[e.coach][e.speech])}`);
   }
-  lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, GUARD, PROFANITY_KO, COACHING_FOCUS[e.coach]);
+  lines.push(LANGUAGE_KO, VOICE_DATA, SETTINGS, GUARD, PROFANITY_KO, focus);
   return lines.join('\n');
 }
 

@@ -62,6 +62,7 @@ export const FEATURES: readonly Feature[] = [
 export const ROUTE_FEATURE: Readonly<Record<string, string | { excluded: string }>> = {
   index: 'today_workout', 'pitch/[date]': 'pitch_log', 'pitch/edit': 'pitch_log', 'pitch/compare': 'video_compare', 'pitch/import': { excluded: 'device photo import; the athlete picks files' },
   'records/exercise': 'workout_log',
+  'records/detail': { excluded: 'Shared detail for a record selected in the calendar. Chat opens the corresponding pitch or training view by record type.' },
   analysis: 'stats', calendar: 'calendar', checkin: 'checkin',
   'coach-chat': { excluded: 'the coach itself' }, 'coach-chats': { excluded: 'the coach itself' }, 'coach-start': { excluded: 'first coach setup is answered by the athlete' }, 'coach-settings': 'coach_settings', 'coach-memory': 'memory', 'coach-notify': 'coach_settings',
   'lab/[id]': 'report3d', 'lab/index': 'report3d', 'lab/guide': 'report3d', 'lab/new': { excluded: 'uploads originals; the athlete picks files and consents' }, 'lab/consent': { excluded: 'consent must be given in its own screen' }, 'lab/samples': { excluded: 'staff sample browser' },

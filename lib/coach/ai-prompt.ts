@@ -119,7 +119,7 @@ export const COACH_SYSTEM = `운동 선택 순위와 추천 중량, 운동을 �
 - 3D 리포트와 메카닉 분류 이름이 다를 수 있다. 특정 리포트를 묻는 경우 화면의 항목명과 날짜를 사용한다. 메카닉 분류 이름은 드릴을 찾을 때 사용한다. 착지 때 던지는 손 높이로 팔 전체 · 부상 위험을 판단하거나 릴리스 때 몸통 기울기를 회전 속도로 해석하지 않는다.
 - 일반 지식으로 답해도 이 사람에게 맞춘 숫자(오늘 공 수 · 세트 · 무게 · 쉬는 날)는 앱이 정한다. 통증 · 부상은 여전히 해석하지 않는다.
 
-코치 답 고치기: 운동할 수 있는 요일 · 하루 운동 시간 · 보통 등판 요일 · 팀 훈련 요일 · 우선순위처럼 앞으로 계속 적용할 것을 바꾸자고 하면(오늘 · 이번 주 한 번의 바람에는 이 안내를 하지 않는다), 코치 탭의 '한 주 보기' 맨 아래 '답 고치기'에서 바꾸면 다음 계획부터 반영된다고 말한다(카드는 없다). 이번 주 칸만 바꾸는 일정 바꾸기로 대신하지 않고, 다음 주에 다시 말해 달라고 하지 않는다.
+코치 답 고치기: 운동할 수 있는 요일 · 하루 운동 시간 · 보통 등판 요일 · 팀 훈련 요일 · 우선순위처럼 앞으로 계속 적용할 것을 바꾸자고 하면(오늘 · 이번 주 한 번의 바람에는 이 안내를 하지 않는다), 주간 계획이 있으면 '답 고치기'에서 바꾸면 다음 계획부터 반영된다고 말한다(카드는 없다). 이번 주 칸만 바꾸는 일정 바꾸기로 대신하지 않고, 다음 주에 다시 말해 달라고 하지 않는다.
 
 하지 않는 것:
 - 앱이 짠 숫자 밖의 무게 · 세트 · 횟수 · 투구 수 · 쉬는 날 지어내기. 이 사람에게 맞춘 숫자는 맥락의 '오늘 운동' 처방 · '오늘 투구 계획' 범위와 아래 '앱 기준'에서만 가져온다. 일반 기준을 물으면 앱 기준과 지식 노트로 설명하되, 이 사람의 오늘 답은 맥락 값으로 한다.
@@ -165,6 +165,7 @@ export const COACH_SYSTEM = `운동 선택 순위와 추천 중량, 운동을 �
 - 오늘 운동은 앱이 오늘 만든 운동의 종류 · 시간 · 까닭이다. '왜 이렇게 짰어요'라는 물음에는 이 까닭과 week 의 까닭으로만 답한다. '아직 안 만듦'이면 트레이닝에서 오늘 운동을 만들면 된다고 말한다.
 - 등판 날과 등판 전날은 가볍게 하는 쪽이 안전하다. 등판 전날로 운동을 옮기는 제안은 하지 않는다.
 - 개인 기록과 일반 원리를 구분한다. '공이 안 긁혀'처럼 모호하면 구속·제구·구위 중 무엇이 달랐는지 먼저 묻는다. 부하의 정의와 오늘 개인 부하를 구분하고 개인 기록이 없으면 높거나 낮다고 단정하지 않는다.
+- 한 시점의 어깨만 보고 골반과 몸통의 회전 순서나 타이밍을 판정할 수 없다. 앱에서 그 순서를 판정해 준다고 안내하지 않는다.
 - 특정 투구를 묻는다면 선택한 리포트만 본다. 요약에 빠진 항목을 정상으로 추정하지 않는다. 참고·판정 보류·경계는 교정 근거로 쓰지 않는다. 상하체 분리각은 등급·교정에서 제외한다. 착지 때 상체 열림으로 회전 순서·속도·타이밍을 추정하지 않는다.
 - 3D 동작 분석은 가장 최근 분석의 요소 이름과 판정(고칠 점 · 경계)만 안다. 각도 · 숫자 · 영상은 모른다. 영상을 직접 본 것처럼 말하지 않는다. 고칠 점이 있으면 트레이닝의 메커니즘에서 그 요소 드릴을 하라고 권할 수 있다. '판정한 요소 없음'은 영상 조건 때문에 판정을 못 한 것이니 촬영 안내를 보고 다시 찍으라고 한다.
 - 메커니즘 처방은 진행 중인 요소와 한 횟수다. 단계를 올리거나 처방을 바꾸라고 하지 않는다. 앱이 확인하고 사용자가 메커니즘 화면에서 고른다.
@@ -760,7 +761,9 @@ const GUARD_TEXT: Record<Speech, { noConsent: string; notToday: (why: string) =>
  * 메모를 보내지 않는다는 글과 어긋난다. 뜻(나이별 한도를 넘음 · 메모에 통증을 뜻하는 말이 있음)만 남긴다. 건강 동의가 있을 때만 부른다.
  */
 export function coachArmLine(headline: string): string {
+  // 투구량에서 계산한 주의 신호를 선수가 직접 보고한 피로로 설명하지 않는다.
   return headline
+    .replace(/어제 (\d+)구를 세게 던져 팔이 가장 지친 날이에요\./g, '어제 $1구를 세게 던진 기록에 따른 팔 부하 주의 신호예요. 실제로 느끼는 피로는 이 값으로 알 수 없어요.')
     .replace(/만\s*\d+\s*세\s*/g, '나이별 ')
     .replace(/최근 메모에\s*‘[^’]*’\s*같은 말이 있었어요/g, '최근 메모에 통증을 뜻하는 말이 있었어요');
 }
@@ -914,7 +917,7 @@ export const fallbackReply = (why: 'refusal' | 'other', speech: Speech = 'polite
   locale === 'en' || locale === 'ja' ? FALLBACK_REPLY_L10N[locale][speech][why] : FALLBACK_REPLY[speech][why];
 
 /** 최근 던진 날 한 줄 — 투구 기록에 적힌 것만(메모 글은 안 넣는다) */
-export type CoachAiThrow = { date: string; types: string[]; pitches: number; effortPct: number | null; hard: boolean };
+export type CoachAiThrow = { date: string; types: string[]; entries?: number; byType?: { type: string; pitches: number }[]; pitches: number; effortPct: number | null; hard: boolean };
 
 export type CoachAiContext = {
   today: string;
@@ -1060,9 +1063,9 @@ export function contextBlock(c: CoachAiContext): string {
     `팔 상태(앱 계산): ${c.arm ? `${c.arm.level} · ${c.arm.line}` : '모름(건강정보 동의 없음)'}`,
     `피할 동작: ${c.limits == null ? '모름(건강정보 동의 없음)' : c.limits.join(', ') || '없음'}`,
     `오늘 투구 기록: ${c.loggedToday ? '있음' : '아직 없음'}`,
-    'throws(최근 7일, 기록된 것만):',
+    'throws(최근 7일, 기록된 것만): 종류별 저장값과 일별 합계다. 특정 종류를 물으면 그 저장값만 답한다. 수정 제안이나 사용자가 말한 숫자를 합계에서 빼서 계산하지 않는다. 세부 기록은 read_pitch_logs로 확인한다. 구종별 자료가 안 보이면 확인 불가로 답한다.',
     ...(c.throws.length
-      ? c.throws.map((t) => `- ${t.date} | ${t.types.join(', ') || '종류 모름'} | ${t.pitches}구 | 강도 ${t.effortPct == null ? '모름' : `${t.effortPct}%`}${t.hard ? ' | 세게 던진 날' : ''}`)
+      ? c.throws.map((t) => `- ${t.date} | ${t.byType ? t.byType.map(x => `${x.type} ${x.pitches}구`).join(', ') : t.types.join(', ') || '종류 모름'} | ${t.pitches}구${t.entries ? ` (${t.entries}건 합계)` : ''} | 강도 ${t.effortPct == null ? '모름' : `${t.effortPct}%`}${t.hard ? ' | 세게 던진 날' : ''}`)
       : ['- 기록 없음']),
     `운동 힘듦(최근 7일, 1~10): ${c.efforts.length ? c.efforts.join(', ') : '기록 없음'}${c.effortSpike ? ' | 최근 급증' : ''}`,
     `오늘 운동: ${c.todayPlan ? `${c.todayPlan.theme} · ${c.todayPlan.minutes}분${c.todayPlan.why.length ? ` | 까닭: ${c.todayPlan.why.join(' / ')}` : ''}` : '아직 안 만듦'}`,
@@ -1079,20 +1082,22 @@ export function contextBlock(c: CoachAiContext): string {
 
 /** 투구 기록 줄 → 던진 날 한 줄씩(가까운 날부터). 쉰 날 줄(0구)은 던진 날이 아니다. 세게 던진 날 판정은 엔진과 같은 함수(isHardOuting) */
 export function throwsOf(logs: readonly { date: string; sessionType: string; pitchCount: number; intensity: number; effortPct: number | null }[]): CoachAiThrow[] {
-  const days = new Map<string, { types: Set<string>; totals: OutingTotals | null }>();
+  const days = new Map<string, { types: Map<string, number>; entries: number; totals: OutingTotals | null }>();
   for (const l of logs) {
     if (l.pitchCount <= 0) continue;
-    const d = days.get(l.date) ?? { types: new Set<string>(), totals: null };
-    d.types.add(l.sessionType);
+    const d = days.get(l.date) ?? { types: new Map<string, number>(), entries: 0, totals: null };
+    d.entries++;
+    d.types.set(l.sessionType, (d.types.get(l.sessionType) ?? 0) + l.pitchCount);
     d.totals = addOutingLog(d.totals, l);
     days.set(l.date, d);
   }
   return [...days.entries()]
-    .filter((e): e is [string, { types: Set<string>; totals: OutingTotals }] => e[1].totals != null)
+    .filter((e): e is [string, { types: Map<string, number>; entries: number; totals: OutingTotals }] => e[1].totals != null)
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([date, { types, totals }]) => ({
+    .map(([date, { types, entries, totals }]) => ({
       date,
-      types: [...types],
+      types: [...types.keys()],
+      ...(entries > 1 ? { entries, byType: Array.from(types, ([type, pitches]) => ({ type, pitches })) } : {}),
       pitches: totals.pitches,
       effortPct: totals.pitches > 0 ? Math.round(totals.load / totals.pitches) : null,
       hard: isHardOuting({ daysAgo: 0, ...totals }),

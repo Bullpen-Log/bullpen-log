@@ -1,4 +1,5 @@
 import 'server-only';
+import { generationOf, sameGeneration } from '@/lib/coach/confirm';
 import type { Prisma } from '@prisma/client';
 import { keptOf, PROPOSAL_MS, readCards, readChoices, readFocus, type CardEnd, type CoachCard, type ShownChoice, type TurnRef } from '@/lib/coach/card';
 import { BOUND_TOOLS, OPEN_TOOLS } from '@/lib/coach/tool-defs';
@@ -47,4 +48,19 @@ export async function endBoundCards(db: Db, userId: string, threadId: string, en
     await db.coachMessage.update({ where: { id: m.id }, data: { act: { ...keptOf(m.act), cards: next } as unknown as Prisma.InputJsonObject } });
   }
   return n;
+}
+
+/** 직전 제안의 유효 여부만 보낸다. 이전 요청의 인수나 카드 문구를 모델에 다시 넣지 않는다. */
+export async function pendingEdit(db: Db & Parameters<typeof generationOf>[0], userId: string, threadId: string | null, floor: Date | null): Promise<boolean> {
+  if (!threadId || !floor) return false;
+  const now = Date.now();
+  const message = await db.coachMessage.findFirst({
+    where: { userId, threadId, role: 'coach', createdAt: { gte: new Date(Math.max(+floor, now - PROPOSAL_MS)) } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { act: true },
+  });
+  const proposed = readCards(message?.act)?.filter(c => c.tool === 'edit_pitch_log' && c.bind && !c.done && !c.end && !c.receipt &&
+    c.changes?.length && c.expiresAt && Date.parse(c.expiresAt) > now);
+  if (!proposed?.length) return false;
+  const generation = await generationOf(db, userId);
+  return !!generation.grant && proposed.some(c => sameGeneration(c, generation));
 }

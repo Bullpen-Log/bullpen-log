@@ -39,7 +39,7 @@ import {
   threadMessagesAround,
 } from '@/lib/coach/threads';
 import { SEARCH_PAGE, SEARCH_QUERY_MAX, SEARCH_TITLE_MAX, cleanTitle, isUuid, readSource, searchCursor, searchCursorOf, searchQueryOf, snippetAround, sourceKey, type ThreadSource } from '@/lib/coach/thread-rules';
-import { COACH_IDS, TOUGH_WARNING_V, coachingContext, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
+import { COACH_IDS, TOUGH_WARNING_V, briefReminder, coachingContext, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
 import { coachName } from '@/lib/coach/names';
 import { isCoachLocale, resolveCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { requestAppLanguage } from '@/lib/coach/locale-server';
@@ -55,8 +55,8 @@ import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
 import { withReceipt } from '@/lib/coach/state-ops';
-import { withoutMemoryTurns } from '@/lib/coach/memory';
-import { dropMemory, memoryContext, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
+import { askedToRemember, withoutMemoryTurns } from '@/lib/coach/memory';
+import { dropMemory, memoryContext, memoryOn, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
 import { rulesReady } from '@/lib/coach/rules';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
@@ -82,7 +82,9 @@ import { compareSentence } from '@/lib/coach/pitch-ref';
 import { compareClaimOk, dropInventedChange, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { asksChange, readOnlyQuestion, reviseCueOf, undoMatches, withdrawsOf } from '@/lib/coach/intent';
-import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
+import { releaseStage } from '@/lib/release-gate';
+import { featureHint, missingRecordHint, shortMode } from '@/lib/coach/turn-guide';
+import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { resultQuestion } from '@/lib/coach/workout-result';
@@ -92,7 +94,7 @@ import { readTrainingDecision, todayAgenda, toolboxOf, type TodayWork } from '@/
 import { LOW_CONDITION_THRESHOLD } from '@/lib/checkin';
 import { decideVolume } from '@/lib/report/volume';
 import { loadTodayPicker } from '@/lib/report/training-today-data';
-import { COACH_LIMITS, COACH_PRIORITIES, COACH_ROLES, WEEKDAY_LABELS, reasonTextsFor, savedOf, slotLine } from '@/lib/coach/answers';
+import { COACH_MINUTES, COACH_LIMITS, COACH_PRIORITIES, COACH_ROLES, WEEKDAY_LABELS, reasonTextsFor, savedOf, slotLine } from '@/lib/coach/answers';
 import { slotProgressOf, slotStateOf } from '@/lib/coach/status';
 import { followupReasonText } from '@/lib/coach/followup';
 import { coachWeekBase } from '@/lib/coach/today';
@@ -103,6 +105,7 @@ import {
   goalCardOf,
   goalFromProposal,
   goalLine,
+  hasHealthWords,
   readGoalAnswer,
   sanitizeGoal,
   type CoachGoalState,
@@ -899,7 +902,9 @@ async function contextOf(
     week: week.map((s, i) => ({
       date: s.date,
       day: WEEKDAY_LABELS[i],
-      plan: slotLine(s),
+      plan: s.cut && s.rank !== 'recovery'
+        ? slotLine(s).replace(/(\d+분) → (\d+분)/, '주간 원안 $1 (저장값 유지), 당일 권장 $2 (자동 계산, 변경 승인과 무관)')
+        : slotLine(s),
       reasons: reasonTextsFor(s.reasons, health.valid),
       state: slotStateOf(s, done[s.date], today),
       ...slotProgressOf(s, done[s.date]),
@@ -1021,7 +1026,6 @@ export async function sendCoachMessage(
   const locale = localeOfSaved(notify);
   await keepLocale(user.id, notify);
   const voiceAtStart = effectiveStyle(styleNow);
-  const styleAtStart = styleRule(styleNow, locale);
   const said = typeof text === 'string' ? text.trim() : '';
   if (!said) return { error: copyOf('emptyText', locale) };
   if (said.length > MAX_TEXT) return { error: tooLongText(MAX_TEXT, locale) };
@@ -1103,7 +1107,9 @@ export async function sendCoachMessage(
   if (!context) return { error: copyOf('noWeek', locale) };
   const prompt0 = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
   const attachedContext = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
-  const prompt = coachingContext(attachedContext, voiceAtStart.coach, locale, said);
+  const brief = locale === 'ko' && !selected && !attach && !asksChange(said) ? shortMode(said) : undefined;
+  const styleAtStart = styleRule(styleNow, locale, brief);
+  const prompt = brief ? attachedContext + '\n' + briefReminder(voiceAtStart.coach, brief) : coachingContext(attachedContext, voiceAtStart.coach, locale, said);
   /* 맥락을 모으느라 마감에 가까우면 자리를 잡지 않는다(AI 를 부르지 않음, 감사 13) */
   if (Date.now() > sendStart + SEND_DEADLINE_MS - SEND_MIN_TURN_MS) return { ok: true, blocked: copyOf('aiOutage', locale), why: 'outage' };
   /*
@@ -1162,9 +1168,10 @@ export async function sendCoachMessage(
     : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
   const pastSaveOk = !!lastDone && !asksChange(said);
+  const caps = new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]);
   const tools = toolboxOf({
     user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, goal: context.goal, cards, todayWork, locale,
-    caps: new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]), asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
+    caps, asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
   });
   const stillAllowed = async (tx?: Prisma.TransactionClient) => {
     if (!seat.grantId || await coachGrantFor(user.id, tx) !== seat.grantId) return false;
@@ -1181,11 +1188,25 @@ export async function sendCoachMessage(
     given.push(r.text);
     return r;
   } };
-  const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : prompt;
+  const hints = locale === 'ko' && !answer && !brief ? [
+    featureHint(said, { user, caps, stage: releaseStage() }),
+    !context.anyRecord ? missingRecordHint(said) : '',
+    /제안.*(?:하지\s*마|하지\s*말|그만)|그냥.*대로\s*할|원래대로\s*둘/.test(said)
+      ? '제안을 거절했다. 원안을 유지한다는 답만 짧게 한다. 제안이나 체크인 안내를 반복하지 않는다.' : '',
+    /(?:몇|\d+)\s*분|운동\s*(?:시간|예정)|원래대로|버튼/.test(said)
+      ? `저장된 주간 원안, 당일 권장 시간, 이미 생성한 운동을 구분한다. 몇 분으로 저장됐는지 물으면 원안부터 답한다. 체크인 후 사용자가 직접 운동을 만든다. 투구량만으로 실제 피로, 통증, 주간 순위를 단정하지 않는다. 주간 시간 선택은 ${COACH_MINUTES.join('·')}분이다. 오늘 운동 만들기의 회복 운동은 별도로 30·40분을 고를 수 있고 주간 원안은 유지된다.` : '',
+    !asksChange(said) && /수정|바꾸|바꿔|바뀌|기록|원래|승인|버튼|카드|반영/.test(said) && await pendingEdit(prisma, user.id, histThread, floor)
+      ? '이 대화에 아직 승인받지 않은 투구 기록 수정 제안이 있다. 제안은 저장값이 아니다. 원래 기록은 read_pitch_logs로 확인한다. 아직 반영되지 않았다고 답하고 새 카드나 취소를 안내하지 않는다.' : '',
+    askedToRemember(said) && hasHealthWords(said)
+      ? '부상이나 진단, 몸 상태는 장기 기억에 저장하지 않는다. 저장하지 않았음을 알리고 기억 켜기를 권하지 않는다.'
+      : /기억|선호|평소.*좋아|좋아한다고/.test(said) && caps.has('memory') && !await memoryOn(prisma, user.id, seat.grantId)
+        ? '현재 코치 기억이 꺼져 있어 저장된 선호는 확인할 수 없다. 이전에 무슨 말을 했는지나 삭제 여부는 추측하지 않는다. 하루 운동 시간은 분량이므로 오전·저녁 선호와 연결하거나 설정을 권하지 않는다.' : '',
+  ].filter(Boolean) : [];
+  const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [prompt, ...hints].join('\n');
   const turn: ChatTurn = decision ? {
     ok: true, model: 'local-training', usage: {}, spend: [], unknownCalls: 0,
     ms: Date.now() - sendStart, rounds: 0, reply: decision,
-  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
+  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { brief: answer ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
   const outage = !turn.ok && (turn.why === 'error' || turn.why === 'deadline');
   /*
