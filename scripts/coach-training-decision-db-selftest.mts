@@ -165,6 +165,7 @@ try {
     })),
   });
   await ask(thread, '하체 부하 어때?', /어제 바벨 백 스쿼트/);
+  await ask(thread, '하체 부하가 높아', /어제 바벨 백 스쿼트/);
   await H.log(id, 1, '불펜', 92, { intensity: 10, effortPct: 95 });
   const reply = await ask(thread, '투구 부하 알려줘', /92구.*95%/);
   assert.deepEqual(

@@ -1,3 +1,4 @@
+import { openingCue } from '@/lib/coach/pitch-evidence';
 import { noteCheckOf } from '@/lib/coach/note-checks';
 import { matchingMechanicsTerms, termKey } from '@/lib/coach/report-context';
 
@@ -338,7 +339,7 @@ export const KNOW_NOTES: readonly KnowNote[] = [
   {
     id: 'P02',
     topic: '몸이 일찍 열림',
-    keys: ['일찍 열림', '일찍 열려', '몸이 열려', '조기 회전', '열린다'],
+    keys: ['일찍 열림', '일찍 열려', '몸이 열려', '조기 회전', '조기 열림', '앞어깨가 빨리 열려'],
     body: '몸이 일찍 열린다는 건 앞발이 닿기 전에 윗몸통이 먼저 돌기 시작하는 거예요. 골반이 먼저 열리고, 윗몸통과 앞어깨는 앞발이 닿을 때까지 닫혀 있어야 해요. 앞발이 닿는 순간 몸통은 평균 10도 닫혀 있어요. 다만 이 순간의 몸통 각도는 구속과 관련이 없어서, 더 닫는다고 구속이 오르지는 않아요. 착지 때 골반이 얼마나 열려 있는지도 구속과 거의 관련이 없어요. 몸이 일찍 열리면 팔이 지나갈 길이 없어져 팔을 밀어 던지게 되기 쉬워요. 착지 때 몸통이 덜 열리면 팔이 뒤로 젖혀지는 범위가 늘 수 있어요. 몸통이 일찍 돌면 팔꿈치가 받는 힘도 커져요. 고칠 때는 느린 동작 반복과 제약을 둔 드릴을 쓰세요. 수건 드릴과 앞으로 뻗으라는 지시는 오히려 앞쪽을 일찍 열게 해요. 홈 쪽으로 곧게 뻗어 나가라는 설명도 맞지 않아요.',
     sources: ['DL07', 'DL10', 'DL04', 'DL08', 'TA04', 'TA01', 'TA05', 'TA06'],
     review: { by: '김민', at: '2026-11-24' },
@@ -875,7 +876,7 @@ export function findNotes(
   return notes
     .map((n) => ({
       n,
-      score: [...new Set([n.topic, ...n.keys].map(termKey))]
+      score: (n.id === 'P02' && openingCue(q) ? 12 : 0) + [...new Set([n.topic, ...n.keys].map(termKey))]
         .reduce((score, key) => key && q.includes(key) ? score + key.length : score, 0),
     }))
     .filter((x) => x.score > 0)

@@ -94,6 +94,7 @@ export function trainingQuestion(text: string) {
     )
   )
     return false;
+  if (load.test(q) && /무슨뜻|뜻이|용어|정의|원리|일반적|무엇|(?:부하|피로도)(?:가|란|는)?(?:뭐(?:야|예요|에요|지|죠|니|임|$)|뭔가요|뭔지)/.test(q)) return false;
   if (followupKind(q)) return true;
   const why = /왜|이유|원인|근거|어째서|때문|어떤기준/.test(q);
   if (

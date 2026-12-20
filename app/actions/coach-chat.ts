@@ -1,6 +1,7 @@
 'use server';
 
-import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record';
+import { pitchRead, pitchAnswer } from '@/lib/coach/pitch-evidence';
+import { latestPitchEvidence, selectedRecord, selectedRecordLabel, type SelectedEvidence } from '@/lib/coach/selected-record';
 import { attachLines, readAttach, type Attach } from '@/lib/coach/attach';
 import { isOutingTitle } from '@/lib/calendar-event';
 import { startersOf, type Starters } from '@/lib/coach/starters';
@@ -96,7 +97,7 @@ import { slotProgressOf, slotStateOf } from '@/lib/coach/status';
 import { followupReasonText } from '@/lib/coach/followup';
 import { coachWeekBase } from '@/lib/coach/today';
 import { withTodayCut } from '@/lib/coach/refresh';
-import { coachProgressOf, coachRecordsOf } from '@/lib/coach/records';
+import { coachProgressOf, coachRecordsOf, withinLabWait } from '@/lib/coach/records';
 import {
   applyGoalAnswer,
   goalCardOf,
@@ -201,7 +202,7 @@ async function startersFor(userId: string, aiConsented: Promise<boolean>): Promi
  * 붙인 화면 자료를 확인 — 모양(readAttach) · 그 사람의 기록 · 일정 · 리포트인가. 아니면 null.
  * 홈은 체크인 여부 · 일정 종류를 서버가 다시 센다(앱 값을 믿지 않음 — 체크인 값 자체는 읽지 않는다). 3D 리포트는 기록 입구와 같은 확인(selectedRecord)
  */
-async function attachFor(user: User, raw: unknown, slots: DaySlot[]): Promise<Attach | 'too-old' | null> {
+async function attachFor(user: User, raw: unknown, slots: DaySlot[], evidence: SelectedEvidence): Promise<Attach | 'too-old' | null> {
   const userId = user.id;
   const a = readAttach(raw);
   if (!a) return null;
@@ -215,7 +216,7 @@ async function attachFor(user: User, raw: unknown, slots: DaySlot[]): Promise<At
     return { ...a, checkin: checked ? 'done' : 'none', schedule: events.some((e) => isOutingTitle(e.title)) ? 'game' : events.length ? 'other' : null };
   }
   if (a.kind === 'report') {
-    const text = await selectedRecord(user, { kind: 'report', id: a.id, jobId: a.jobId }, slots);
+    const text = await selectedRecord(user, { kind: 'report', id: a.id, jobId: a.jobId }, slots, evidence);
     /* 1년 밖 리포트는 기록 입구처럼 따로 알린다('too-old' 는 리포트 글이 아니다) */
     if (text === 'too-old') return 'too-old';
     return typeof text === 'string' ? { ...a, text } : null;
@@ -848,7 +849,7 @@ async function contextOf(
       select: { date: true, sessionType: true, pitchCount: true, intensity: true, effortPct: true },
     }),
     prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: user.id, date: dbDate(today) } }, select: { plan: true } }),
-    coachRecordsOf(user, today),
+    coachRecordsOf(user, today, selectedReport),
     prisma.coachGoal.findUnique({ where: { userId: user.id } }),
     /* 오늘 운동 화면과 같은 목록(개인 비서 2단계) — 못 읽으면 그 줄만 빠진다 */
     loadTrainingToday(user, now, false, screenCore).catch(() => null),
@@ -1075,7 +1076,8 @@ export async function sendCoachMessage(
   if (!pre.ok) return { ok: true, blocked: aiBlockText(pre.why, locale), why: pre.why, resetAt: resetAtOf(pre), ...(pre.why === 'consent' || pre.why === 'age' ? {} : await limited()) };
   const base = await coachWeekBase(user.id);
   if (!base.slots) return { error: copyOf('noWeek', locale) };
-  const selected = src === undefined ? null : await selectedRecord(user, src, base.slots);
+  const evidence: SelectedEvidence = {};
+  const selected = src === undefined ? null : await selectedRecord(user, src, base.slots, evidence);
   if (selected === 'too-old') return { error: copyOf('selectedTooOld', locale), why: 'source' };
   if (src !== undefined && !selected) return { error: copyOf('selectedMissing', locale), why: 'source' };
   const selectedReport = !!selected && typeof src === 'object' && src != null && 'kind' in src && src.kind === 'report';
@@ -1083,12 +1085,21 @@ export async function sendCoachMessage(
    * 붙인 화면 자료(UX-135 4) — 모양 · 범위 · 주소를 다시 보고, 기록 번호가 있으면 그 사람 것인지 본다. 틀리면 보내지 않고 '자료를 열 수 없음'(앱이 칩을 걷고
    * 자료 없이 계속을 권한다). 투구 기록은 서버의 날짜 · 종류로 바꿔 쓴다(앱 값을 믿지 않는다)
    */
-  const attached = o?.attach == null ? null : await attachFor(user, o.attach, base.slots);
+  const attached = o?.attach == null ? null : await attachFor(user, o.attach, base.slots, evidence);
   if (attached === 'too-old') return { error: copyOf('selectedTooOld', locale), why: 'source' };
   if (o?.attach != null && !attached) return { error: copyOf('selectedMissing', locale), why: 'source' };
   const attach = attached;
   /* 확인된 리포트를 칩으로 붙였으면 그 리포트가 유일한 리포트 — 기록 입구와 같이 최근 3D 리포트 맥락을 뺀다 */
-  const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport || attach?.kind === 'report');
+  const canRead = !selected && !attach && locale === 'ko';
+  const pinned = selectedReport || attach?.kind === 'report';
+  const pitch = locale === 'ko' && (canRead || pinned) && !asksChange(said) ? pitchRead(said, pinned) : null;
+  // Fetch only one report. A selected report or a local read must not inherit an unrelated cached summary.
+  const [context, report] = await Promise.all([
+    contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, pinned || !!pitch),
+    pitch && 'element' in pitch && !pinned
+      ? withinLabWait(latestPitchEvidence(user, base.today))
+      : evidence.report ?? null,
+  ]);
   if (!context) return { error: copyOf('noWeek', locale) };
   const prompt0 = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
   const attachedContext = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
@@ -1138,9 +1149,9 @@ export async function sendCoachMessage(
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const { lastDone, pitchRestored } = await changesIn(prisma, user.id, o ? o.threadId : histThread, floor);
   const question = readOnlyQuestion(said);
-  const canRead = !selected && !attach && locale === 'ko';
   const limitAnswer = canRead ? currentLimitsReply(said, context.activeLimits, voiceAtStart.speech === 'casual') : null;
-  const local = limitAnswer ? { text: limitAnswer, focus: undefined }
+  const local = pitch ? { text: pitchAnswer(pitch, report, voiceAtStart.speech === 'casual', pinned), focus: undefined }
+    : limitAnswer ? { text: limitAnswer, focus: undefined }
     : canRead && (resultQuestion(said) || trainingQuestion(said))
     ? await readTrainingDecision(user, base.today, said, context.health ? context.healthAgreedAt : null,
       context.core, context.work.rows.map(row => row.id), { threadId: histThread, floor, speech: voiceAtStart.speech })

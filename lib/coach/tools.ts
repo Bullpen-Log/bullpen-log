@@ -272,7 +272,7 @@ const READERS: Record<string, Reader> = {
     const other = '예전 판정 기준으로 한 분석이나 아직 끝나지 않은 분석은 여기에 없다. 한 적이 없다고 단정하지 않고, 기준이 다른 결과끼리 견주지 않는다.';
     if (!list.length) return { text: `${all.length ? '최근 1년 안에 지금 기준으로 판정한 3D 동작 분석이 없다.' : '지금 기준으로 판정한 3D 동작 분석이 없다.'} ${other}` };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
-      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
+      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '요약에 고칠 점 없음(각 항목의 판정 여부는 알 수 없음)';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(찍은 날 | 판정):`,

@@ -14,10 +14,10 @@ export const compareLatestReports = async (u) => globalThis.__labCompare ?? R.co
   '@/lib/coach/selected-record': `
 import * as R from ${JSON.stringify(real('lib/coach/selected-record.ts'))};
 export * from ${JSON.stringify(real('lib/coach/selected-record.ts'))};
-export async function selectedRecord(user, source, week) {
+export async function selectedRecord(user, source, week, ...args) {
   const fake = globalThis.__labReports;
   if (fake && source && typeof source === 'object' && source.kind === 'report' && Object.hasOwn(fake, source.id)) return fake[source.id];
-  return R.selectedRecord(user, source, week);
+  return R.selectedRecord(user, source, week, ...args);
 }
 `,
   '@/lib/coach/records': `
