@@ -198,6 +198,7 @@ export function Pitch({ r }: { r: Report }) {
 
 function planCopy(p: Report['plan']) {
   if (p.before) return '맞춤운동을 만들 때 최근 부위별 부하와 동작 균형을 반영해요.';
+  if (p.direct && p.changes?.length) return '직접 고른 운동에서 동의한 종목만 한 세트 줄였어요.';
   if (p.direct) return '직접 고른 운동은 훈련 부하에 따라 자동으로 바뀌지 않아요.';
   if (p.program) return '프로그램에서 정한 운동 구성을 따라요.';
   if (p.label === '운동 중') return '운동을 시작한 뒤에는 부하가 달라져도 구성을 자동으로 바꾸지 않아요.';
@@ -214,6 +215,7 @@ export function schedule(r: Report) {
   const p = r.plan;
   if (p.removed?.length) return '투구 부하로 오버헤드 프레스 제외';
   if (p.adjustment) return p.adjustment.group + (p.adjustment.to ? ' 운동 교체' : ' 보조 운동 제외');
+  if (p.direct && p.changes?.length) return '코치와 조정 · ' + p.changes[0].before + '세트 → ' + p.changes[0].after + '세트';
   if (p.changes?.length) return p.changes.length + '개 운동의 세트 수 조정';
   if (p.before) return '맞춤운동에 최근 부하를 반영해요';
   if (p.custom && p.changes) return '추가 조정 없음';
@@ -229,7 +231,7 @@ export function Plan({ r }: { r: Report }) {
         {p.custom && p.overlap ? <Fact label="운동 구성" value={p.overlap} /> : null}
       </Panel>
       {p.changes?.length ? (
-        <Panel title="세트 수 조정" copy={p.why ?? undefined}>
+        <Panel title={p.direct ? '코치와 조정한 운동' : '세트 수 조정'} copy={p.direct ? undefined : p.why ?? undefined}>
           {p.changes.map((item) => (
             <Fact key={item.title} label={item.title} value={item.before + '세트 → ' + item.after + '세트'} />
           ))}

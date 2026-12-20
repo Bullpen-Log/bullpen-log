@@ -115,6 +115,9 @@ const check = (ok: unknown, what: string) => (ok ? (passed += 1) : failures.push
 const only = new Set(process.argv.slice(2));
 const run = (name: string) => only.size === 0 || only.has(name);
 
+// The week preview needs a later training day in this week, even when CI runs on Sunday.
+const fixtureNow = Date.parse('2026-12-16T04:00:00Z');
+(globalThis as { __bpNow?: () => number }).__bpNow = () => fixtureNow;
 const today = toDateKey(appNow());
 const monday = shiftDateKey(today, -weekdayOf(today));
 const E = cardCopyOf('ko').errors;
@@ -156,7 +159,7 @@ async function seedUser(o: SeedOpt = {}) {
       ownedEquipment: o.owned ?? [],
     },
   });
-  await raw.entitlement.create({ data: { userId: id, product: 'coach', source: 'test', startsAt: new Date(Date.now() - 86_400_000) } });
+  await raw.entitlement.create({ data: { userId: id, product: 'coach', source: 'test', startsAt: new Date(fixtureNow - 86_400_000) } });
   await raw.analysisConsent.create({ data: { userId: id, purpose: 'coachAi', version: `${COACH_AI_CONSENT_V}/ko`, source: 'test' } });
   await raw.analysisConsent.create({ data: { userId: id, purpose: 'health', version: HEALTH_CONSENT.version, source: 'test' } });
   await raw.coachProfile.create({

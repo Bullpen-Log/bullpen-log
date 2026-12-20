@@ -14,6 +14,8 @@ import { copyOf } from '@/lib/coach/server-copy';
 import { consentRecordsOf } from '@/lib/analysis-consent-store';
 import { HEALTH_PURPOSE, healthConsentOf } from '@/lib/health-consent';
 import { parseProgram } from '@/lib/program/program';
+import { approvedSetId, approvedSets } from '@/lib/report/coach-set-change';
+import { planPrescription } from '@/lib/report/volume';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { findFocus } from '@/lib/report/personalize';
 import type { Capability } from '@/lib/release-access';
@@ -149,7 +151,7 @@ async function restore(tx: Tx, userId: string, t: Target, s: Json): Promise<void
 const MAX_CHANGES = 6;
 const EQUIP = (L: CardCopy, n: string) => (L.labels.equipment as Record<string, string>)[n] ?? n;
 
-async function todayChanges(tx: Tx, a: TodayState, b: TodayState, L: CardCopy): Promise<Change[]> {
+async function todayChanges(tx: Tx, a: TodayState, b: TodayState, L: CardCopy, locale: CoachLocale): Promise<Change[]> {
   const S = L.state;
   const p = (s: TodayState) => readDailyPlan(s.row?.plan);
   const [x, y] = [p(a), p(b)];
@@ -158,6 +160,21 @@ async function todayChanges(tx: Tx, a: TodayState, b: TodayState, L: CardCopy): 
   const moved = [...new Set([...from, ...to])].filter((i) => from.includes(i) !== to.includes(i));
   const names = new Map((await tx.exerciseVideo.findMany({ where: { id: { in: moved.slice(0, MAX_CHANGES) } }, select: { id: true, title: true } })).map((e) => [e.id, e.title]));
   const out: Change[] = [];
+  // Approval and undo use the same before/after comparison, in opposite directions.
+  const target = approvedSetId(y) ?? approvedSetId(x);
+  if (x && y && target && from.includes(target) && to.includes(target)) {
+    const ex = await tx.exerciseVideo.findUnique({
+      where: { id: target },
+      select: { id: true, title: true, category: true, intensity: true, movementPattern: true, sets: true, reps: true },
+    });
+    if (ex && (approvedSets(x, ex) || approvedSets(y, ex))) {
+      const prev = planPrescription(ex, x).sets;
+      const next = planPrescription(ex, y).sets;
+      const sets = (n: number) => locale === 'ko' ? n + '세트' : locale === 'ja' ? n + 'セット' : n + (n === 1 ? ' set' : ' sets');
+      if (prev != null && next != null && prev !== next)
+        out.push({ label: ex.title, from: sets(prev), to: sets(next) });
+    }
+  }
   if ((x?.coachVolume ?? null) !== (y?.coachVolume ?? null)) out.push({ label: S.volume, from: S.volumes[x?.coachVolume ?? 'normal'], to: S.volumes[y?.coachVolume ?? 'normal'] });
   const kind = (s: TodayState) => {
     const w = s.row?.preferredWorkout as keyof typeof L.labels.workout | null | undefined;
@@ -204,7 +221,7 @@ async function changesOf(tx: Tx, t: Target, a: Json, b: Json, locale: CoachLocal
       return [{ label: name && (locale === 'ko' || !/[가-힣]/.test(name)) ? name : L.program.fallbackName, from: v(a), to: v(b) }];
     }
     case 'today':
-      return todayChanges(tx, a as unknown as TodayState, b as unknown as TodayState, L);
+      return todayChanges(tx, a as unknown as TodayState, b as unknown as TodayState, L, locale);
     case 'week': {
       const [x, y] = [a.slots as DaySlot[] | null, b.slots as DaySlot[] | null];
       const days = (x ?? []).flatMap((s) => {

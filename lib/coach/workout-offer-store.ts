@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
 import { activeEntitlementWhere } from '@/lib/coach-access';
@@ -8,6 +8,9 @@ import { consentRecordsOf } from '@/lib/analysis-consent-store';
 import { healthConsentOf, HEALTH_PURPOSE } from '@/lib/health-consent';
 import { coachAiGrantId } from '@/lib/coach/ai-consent';
 import { lockCoachChat, postToMain } from '@/lib/coach/threads';
+import { readCards } from '@/lib/coach/card';
+import { cardsJson } from '@/lib/coach/card-json';
+import { bindCards, generationOf, sameGeneration } from '@/lib/coach/confirm';
 import { readNotifyPrefs, isPaused } from '@/lib/coach/notify-prefs';
 import { readCoachStyle } from '@/lib/coach/style';
 import {
@@ -160,24 +163,70 @@ async function snapshot(
 }
 
 // 일정 저장 커밋 뒤 별도 트랜잭션. 앱 메인 채팅의 실제 메시지만 생성한다. 푸시/LLM 요청은 없다.
-export async function postWorkoutOffer(user: User, generatedAt: Date) {
-  const userId = user.id,
-    day = toDateKey(generatedAt),
-    eventKey = 'workout-offer:' + day;
-  const library = await allExercises();
+// Date = eligible direct plan. The other case can only close an old suggestion.
+type Review = Date | { day: string; generatedAt: Date | null };
+
+export async function postWorkoutOffer(user: User, review: Review) {
+  const userId = user.id;
+  const day = review instanceof Date ? toDateKey(review) : review.day;
+  const generatedAt = review instanceof Date ? review : review.generatedAt;
+  const eventKey = 'workout-offer:' + day;
+  const where = { userId_eventKey: { userId, eventKey } };
+  if (!(review instanceof Date) && !(await prisma.coachNudge.count({ where: { userId, eventKey } }))) return;
+  const library = review instanceof Date ? await allExercises() : null;
   await prisma.$transaction(async (tx) => {
     await lockNotificationOwner(tx, userId);
     await lockCoachChat(tx, userId);
     const now = appNow();
     if (toDateKey(now) !== day) return;
-    if (
-      await tx.coachNudge.findUnique({
-        where: { userId_eventKey: { userId, eventKey } },
-        select: { id: true },
-      })
-    )
+    // A delayed callback for an older plan may neither publish nor retire a newer card.
+    const date = dbDate(day);
+    const [current] = await tx.$queryRaw<{ generatedAt: Date | null }[]>`
+      SELECT "generatedAt" FROM "DailyTrainingSetup" WHERE "userId" = ${userId} AND date = ${date} FOR UPDATE`;
+    if (!current || current.generatedAt?.getTime() !== generatedAt?.getTime()) return;
+    const sentToday = await tx.coachNudge.findUnique({ where, select: { sentAt: true } });
+    const s = library && generatedAt ? await snapshot(tx, user, day, library, now, generatedAt) : null;
+    if (sentToday) {
+      if (!sentToday.sentAt) return;
+      // The daily event limits notifications, not the validity of the proposal.
+      // Look up only this user's dedicated workout card, including older c0 cards.
+      const previous = await tx.coachMessage.findFirst({
+        where: {
+          userId, role: 'coach', createdAt: { gte: sentToday.sentAt },
+          AND: [
+            { act: { path: ['cards', '0', 'args', 'kind'], equals: 'workout_offer' } },
+            { act: { path: ['cards', '0', 'args', 'day'], equals: day } },
+          ],
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true, act: true, threadId: true },
+      });
+      const cards = readCards(previous?.act);
+      if (!previous || cards?.length !== 1) return; // Deleted conversations stay deleted.
+      const old = cards[0];
+      if (old.tool !== 'change_today' || old.end === 'cancelled' || old.receipt?.undone) return;
+      if (!s || inQuietHours(localPartsOf(now, s.tz).minutes, s.prefs.quiet)) {
+        if (!old.done && !old.end) await tx.coachMessage.update({
+          where: { id: previous.id },
+          data: { act: cardsJson([{ ...old, end: 'expired' }]), adjusts: Prisma.DbNull },
+        });
+        return;
+      }
+      if ((old.args as { token?: string }).token === s.token) return;
+      const generation = await generationOf(tx, userId);
+      if (!generation.grant || !generation.auth || !sameGeneration(old, generation)) return;
+      const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token);
+      const act = cardsJson(bindCards(message.act.cards, generation));
+      if (old.done) {
+        // Keep the receipt in history. A new draft does not add an unread badge.
+        await tx.coachMessage.create({
+          data: { userId, threadId: previous.threadId, role: 'coach', text: message.text, act, createdAt: now },
+        });
+      } else {
+        await tx.coachMessage.update({ where: { id: previous.id }, data: { text: message.text, act } });
+      }
       return;
-    const s = await snapshot(tx, user, day, library, now, generatedAt);
+    }
     if (!s) return;
     const local = localPartsOf(now, s.tz);
     if (inQuietHours(local.minutes, s.prefs.quiet)) return;
@@ -225,16 +274,20 @@ export async function acceptWorkoutOffer(
   args: Record<string, unknown>,
   locale: CoachLocale,
   library: Library
-) {
+): Promise<'applied' | 'pastCard' | 'recordChanged' | 'workoutStarted' | 'cardExpired'> {
   const now = appNow(),
     day = toDateKey(now);
-  if (args.day !== day || typeof args.token !== 'string') return false;
+  if (args.day !== day || typeof args.token !== 'string') return 'pastCard';
   const date = dbDate(day);
   await tx.$queryRaw`SELECT id FROM "DailyTrainingSetup" WHERE "userId" = ${user.id} AND date = ${date} FOR UPDATE`;
   const s = await snapshot(tx, user, day, library, now);
-  if (!s || s.token !== args.token) return false;
+  if (!s) {
+    const started = await tx.trainingSession.findFirst({ where: { userId: user.id, date }, select: { id: true } });
+    return started ? 'workoutStarted' : 'cardExpired';
+  }
+  if (s.token !== args.token) return 'recordChanged';
   const next = acceptedPlan(s.plan, s.byId, s.change, locale);
-  if (!next || toDateKey(appNow()) !== day) return false;
+  if (!next || toDateKey(appNow()) !== day) return 'cardExpired';
   const updated = await tx.dailyTrainingSetup.updateMany({
     where: {
       userId: user.id,
@@ -244,5 +297,5 @@ export async function acceptWorkoutOffer(
     },
     data: { plan: next as unknown as Prisma.InputJsonValue },
   });
-  return updated.count === 1;
+  return updated.count === 1 ? 'applied' : 'recordChanged';
 }

@@ -90,7 +90,7 @@ export type TodayPlanOptions = {
   /** 조정 카드가 같은 트랜잭션에서 먼저 바꾸는 이번 주 코치 칸 — 저장된 칸 대신 이것으로 본다 */
   coachSlots?: DaySlot[] | null;
 };
-export type TodayPlanWritten = { ok: true; reviewGeneratedAt?: Date } | { error: string };
+export type TodayPlanWritten = { ok: true; reviewGeneratedAt?: Date; retireOffer?: { day: string; generatedAt: Date | null } } | { error: string };
 export type TodayPlanOp =
   /** 오늘 체크인이 없다 — 만들지 않고 돌아간다(예전 redirect 그대로) */
   | { kind: 'noCheckin'; back: string }
@@ -495,6 +495,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    */
   const write = async (tx: Prisma.TransactionClient): Promise<TodayPlanWritten> => {
     let reviewGeneratedAt: Date | undefined;
+    let generatedAt: Date | null = null;
     /* 운동 중에는 다시 만들지 않는다 — 준비와 커밋 사이에 세트를 남겼으면 여기서 막는다(같은 판정을 tx 로, 세트 없이 열린 판은 지운다) */
     if (await workingOutToday(user.id, date, tx)) return { error: WORKING_OUT_ERROR };
     /* 코치 이번 주 틀을 지금 상태로 맞춘 것이 있으면 같이 저장 — 예전에는 읽는 길(currentCoachWeek)이 바로 저장했다 */
@@ -556,6 +557,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         !facts.condition.painToday && !facts.condition.rehab &&
         (intent.sourceKind === 'weight' || intent.sourceKind === 'power')
       ) reviewGeneratedAt = saved.generatedAt;
+      generatedAt = saved.generatedAt;
       await tx.dailyTrainingSetup.upsert({
         where: { userId_date: { userId: user.id, date } },
         update: saved,
@@ -597,7 +599,8 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         data: { trainingGoal, trainingFocus },
       });
     }
-    return reviewGeneratedAt ? { ok: true, reviewGeneratedAt } : { ok: true };
+    return reviewGeneratedAt ? { ok: true, reviewGeneratedAt }
+      : { ok: true, retireOffer: { day: toDateKey(today), generatedAt } };
   };
 
   return {

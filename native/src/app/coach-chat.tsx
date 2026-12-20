@@ -1505,6 +1505,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   };
   const header =
     { applied: u.cardApplied, undone: u.cardUndone, closed: u.cardUnavailable, draft: u.cardDraft, opened: u.cardOpen, suggest: t.cardSuggest, needsTap: t.cardNeedsTap }[cardHead(phase, !!receipt?.undone, !!card.open)];
+  const keepLabel = locale === 'ko' ? '그대로 할게' : locale === 'ja' ? 'そのままにする' : 'Keep plan';
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
   const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'withdrawing' && phase !== 'unavailable' && phase !== 'ended';
   const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing';
@@ -1567,7 +1568,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       ) : null}
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
+          {card.open ? null : <ActionButton label={card.id.startsWith('wo-') ? keepLabel : t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
           <ActionButton label={card.cta} a11yLabel={card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}

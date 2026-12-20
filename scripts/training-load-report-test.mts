@@ -116,6 +116,23 @@ const benchPlan = {
   ...plan, picks: [{exerciseId: bench, slot: 'main'}],
   volume: {exerciseId: bench, setDelta: -1, intensityStep: 0, why: '가슴 운동량 조정'},
 } as DailyPlan;
+for (const sourceKind of ['weight', 'power'] as const) {
+  const direct = { ...benchPlan, sourceKind };
+  for (const why of ['코치와 정한 운동 한 종목만 한 세트 줄였어요.', 'You agreed to do one fewer set on one exercise.', '同意した1種目だけ1セット減らしました。']) {
+    const legacy = { ...direct, volume: { ...direct.volume!, why } };
+    assert.deepEqual(withSchedule(s, card, legacy, legacy.picks, equipment).plan.changes, [{ title: bench, before: 4, after: 3 }]);
+  }
+  const approved = { ...direct, coachSetChange: { id: bench, before: 4, after: 3 } };
+  const result = withSchedule(s, card, approved, approved.picks, equipment).plan;
+  assert.equal(result.custom, false);
+  assert.equal(result.direct, true);
+  assert.equal(result.delta, -1);
+  assert.deepEqual(result.changes, [{ title: bench, before: 4, after: 3 }]);
+  assert.deepEqual(withSchedule(s, card, direct, direct.picks, equipment).plan.changes, []);
+  assert.deepEqual(withSchedule(s, card, approved, [], equipment).plan.changes, []);
+  assert.deepEqual(withSchedule(s, { ...card, state: 'active' }, approved, approved.picks, equipment).plan.changes, []);
+  assert.deepEqual(withSchedule(s, card, { ...approved, coachSetChange: { id: row, before: 4, after: 3 } }, approved.picks, equipment).plan.changes, []);
+}
 const reduced = withSchedule(s, card, benchPlan, benchPlan.picks, equipment);
 assert.deepEqual(reduced.plan.changes, [{title: bench, before: 4, after: 3}]);
 assert.deepEqual(withSchedule(s, card, benchPlan, [], equipment).plan.changes, []);

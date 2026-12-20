@@ -212,6 +212,8 @@ export type DailyPlan = {
    * intensityStep −1 — 무게만 안 올림)이 실린다(volume.ts volumeForDay).
    */
   volume?: PlanVolume;
+  /** 직접 고른 일정에서 선수가 확인한 한 종목의 세트 조정. 처방은 volume만 사용한다. */
+  coachSetChange?: { id: string; before: number; after: number };
   /**
    * 힘듦 급증 경고를 보고 '그래도 고른 대로'를 고른 날인가(2판 P5-e, 2026-10-12). 급증 몫이 실제로 세트를 줄였을 날에만 실린다 —
    * 회복 · 보조 날 · 컨디셔닝 목표 · 다른 신호로 어차피 줄인 날은 되돌린 것이 없어 안 싣는다(overrode 와 같은 원칙: 넘긴 경고가

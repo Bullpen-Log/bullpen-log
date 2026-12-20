@@ -1435,6 +1435,8 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
   if (typeof messageId !== 'string' || typeof cardId !== 'string') return { error: copyOf('tapAgain', locale), code: 'retry' };
   const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
   const preCard = readCards(pre?.act)?.find((c) => c.id === cardId);
+  if (pre && !preCard && readCards(pre.act)?.some(c => c.id.startsWith('wo-')))
+    return { error: copyOf('cardReplaced', locale), code: 'stale' };
   if (!pre || !preCard || unavailableTurn(pre)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
   if (preCard.done) return { ok: true, ...(preCard.receipt ? { receipt: shownReceipt(preCard.receipt) } : {}) };
   const preEnd = endOf(preCard);
@@ -1472,6 +1474,8 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
         const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
         const cards = readCards(m?.act);
         const card = cards?.find((c) => c.id === cardId);
+        if (!card && cards?.some(c => c.id.startsWith('wo-')))
+          return { error: copyOf('cardReplaced', locale), code: 'stale' };
         if (!m || !cards || !card || unavailableTurn(m)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
         if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale), code: 'consent' };
         if (card.done) return { ok: true, ran: false, ...(card.receipt ? { receipt: card.receipt } : {}) };

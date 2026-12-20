@@ -149,8 +149,10 @@ async function prepareOp(user: CardUser, tool: string, args: Record<string, unkn
     const library = await allExercises();
     // 대화에 저장한 제안만 재검증하고 그 한 세트만 변경한다. 일반 다시 만들기를 호출하지 않는다.
     return {
-      write: async (tx) => (await acceptWorkoutOffer(tx, user, args, locale, library))
-        ? { ok: true } : { error: copyOf('cardInputsChanged', locale), code: 'stale' },
+      write: async (tx) => {
+        const result = await acceptWorkoutOffer(tx, user, args, locale, library);
+        return result === 'applied' ? { ok: true } : { error: copyOf(result, locale), code: 'stale' };
+      },
       after: afterPlanEdit,
     };
   }

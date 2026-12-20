@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { DailyPlan } from '@/lib/report/daily-plan';
 import type { ThemedExercise } from '@/lib/report/theme';
@@ -10,6 +10,7 @@ import {
   type WorkoutSignals,
 } from '@/lib/report/custom-workout';
 import { intensityLevel } from '@/lib/exercise-meta';
+import { approvedSetWhy, approvedSets } from '@/lib/report/coach-set-change';
 import { planPrescription } from '@/lib/report/volume';
 
 type Lift = ThemedExercise & { title: string };
@@ -86,7 +87,6 @@ const copy = {
     title: '오늘 운동 조정 제안',
     unit: '세트',
     cta: '한 세트 줄이기',
-    why: '코치와 정한 운동 한 종목만 한 세트 줄였어요.',
   },
   en: {
     pitch: 'Your recent throwing volume was high.',
@@ -96,7 +96,6 @@ const copy = {
     title: 'Adjustment for today',
     unit: ' sets',
     cta: 'Remove one set',
-    why: 'You agreed to do one fewer set on one exercise.',
   },
   ja: {
     pitch: '最近の投球量が多めです。',
@@ -106,7 +105,6 @@ const copy = {
     title: '今日の運動の調整案',
     unit: 'セット',
     cta: '1セット減らす',
-    why: '同意した1種目だけ1セット減らしました。',
   },
 };
 export function offerMessage(
@@ -121,7 +119,8 @@ export function offerMessage(
     act: {
       cards: [
         {
-          id: 'c0',
+          // A tap on a cached message must never approve its replacement.
+          id: 'wo-' + randomUUID(),
           tool: 'change_today',
           title: c.title,
           cta: c.cta,
@@ -156,8 +155,10 @@ export function acceptedPlan(
     change.after !== change.before - 1
   )
     return null;
-  const volume = lowerOne(plan, ex, copy[locale].why);
+  const volume = lowerOne(plan, ex, approvedSetWhy[locale]);
   if (!volume) return null;
-  const next = { ...plan, volume };
+  const { id, before, after } = change;
+  const next = { ...plan, volume, coachSetChange: { id, before, after } };
+  if (!approvedSets(next, ex)) return null;
   return { ...next, estimatedMinutes: measuredMinutes(next, byId) };
 }
