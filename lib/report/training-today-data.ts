@@ -456,7 +456,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
     return kg == null ? text : text + ' · 목표 ' + (ex.equipment.includes('덤벨') ? '한 손 ' : '') + kg + 'kg';
   };
   /* 판 목록은 판의 차례 그대로(운동 화면에서 바꾼 순서), 일정은 구간 차례로 */
-  const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
+  const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER, savedPlan?.picks)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
     slot,
     row: {
       id: ex.id,

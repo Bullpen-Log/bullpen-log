@@ -71,3 +71,28 @@ export async function prepare(userId: string, mode?: string) {
     await H.raw.userExerciseLog.create({ data: { userId, date, exerciseId: list[2].id, completed: true } });
   return plan.estimatedMinutes;
 }
+
+export async function seedAlternatives() {
+  const extra: [string, string, string, string, string[]][] = [
+    ['사이드 플랭크', '코어', '복부', '코어', []],
+    ['덤벨 스텝업', '하체 스트렝스', '하체', '스텝업', ['덤벨']],
+    ['레그 프레스', '하체 스트렝스', '하체', '스쿼트', ['머신']],
+    ['바벨 런지', '하체 스트렝스', '하체', '런지', ['바벨']],
+  ];
+  for (const [i, [title, category, part, movementPattern, equipment]] of extra.entries()) {
+    const data = {
+      id: '99672396-0335-4fb8-beb1-d02d04b0ac' + (30 + i),
+      title,
+      category,
+      bodyParts: [part],
+      movementPattern,
+      equipment,
+      description: 'test',
+      intensity: i ? '중간' : '낮음',
+      sets: 3,
+      reps: 8,
+      restSeconds: 60,
+    };
+    await H.raw.exerciseVideo.upsert({ where: { id: data.id }, create: data, update: {} });
+  }
+}

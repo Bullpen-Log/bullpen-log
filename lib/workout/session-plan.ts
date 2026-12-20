@@ -238,7 +238,7 @@ export { contractOfFrozen, hasFrozenContract } from '@/lib/workout/load/frozen';
 export function freezePlan(
   themeKey: ThemeKey,
   themeLabel: string,
-  picks: readonly { exerciseId: string; slot: SlotKey }[],
+  picks: readonly { exerciseId: string; slot: SlotKey; coachOrder?: number }[],
   byId: Map<string, SourceExercise>,
   /** 오늘 목표 — 세트 · 횟수를 목표에 맞춰 찍는다(트레이닝 화면 목록과 같은 값) */
   goal: string | null = null,
@@ -253,7 +253,7 @@ export function freezePlan(
   const found = picks
     .map((p) => ({ slot: p.slot, ex: byId.get(p.exerciseId) }))
     .filter((p): p is { slot: SlotKey; ex: SourceExercise } => p.ex != null);
-  const exercises = orderSession(found, SLOT_ORDER).map(({ slot, ex }) =>
+  const exercises = orderSession(found, SLOT_ORDER, picks).map(({ slot, ex }) =>
     freezeExercise(planPrescription(ex, { goal, volume: vol, picks }), slot)
   );
 

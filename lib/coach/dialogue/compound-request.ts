@@ -1,3 +1,9 @@
+import {
+  extractStructure,
+  touchesStructure,
+  structureWords,
+  type Structure,
+} from '@/lib/coach/dialogue/structure-request';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { targetRequest, type TargetRequest } from '@/lib/coach/dialogue/target-request';
 import { todayOnlyText } from '@/lib/coach/dialogue/duration-request';
@@ -9,6 +15,7 @@ export type CompoundRequest = {
   remove: string[];
   keep: string[];
   minutes?: number;
+  structure?: Structure;
 };
 type Result = { request: CompoundRequest } | { refuse: string } | undefined;
 
@@ -42,7 +49,7 @@ export function compoundActionText(input: string) {
     .replace(/(\d+\s*세트)\s*그대로\s*둬/g, '$1 유지');
 }
 
-function mentions(text: string, rows: readonly Row[]) {
+function mentions(text: string, rows: readonly Row[], library: readonly Row[] = []) {
   const names = new Map<string, Row[]>();
   for (const row of rows) {
     const title = compact(row.title);
@@ -50,6 +57,15 @@ function mentions(text: string, rows: readonly Row[]) {
     for (const key of new Set([title, ...family.filter((x) => title.endsWith(x))])) {
       names.set(key, [...(names.get(key) ?? []), row]);
     }
+  }
+  const present = new Set(rows.map((r) => r.id));
+  for (const row of library) {
+    if (present.has(row.id)) continue;
+    const title = compact(row.title);
+    if (!title || !text.includes(title)) continue;
+    const current = names.get(title) ?? [];
+    if (current.some((r) => present.has(r.id))) continue;
+    names.set(title, [...current, row]);
   }
   const keys = [...new Set([...names.keys(), ...family])].sort((a, b) => b.length - a.length);
   const result: { start: number; end: number; row?: Row }[] = [];
@@ -86,7 +102,7 @@ const filler =
 function unknown(part: string) {
   return part
     .replace(
-      /(?:\d+(?:\.\d+)?|한|두)(?:세트|회|개|킬로그램|킬로|키로|kg|초|분반?|[×x*]\d+)|세트당|한손|한쪽|세트사이|중량|무게|횟수|휴식|쉬는시간|쉬게|쉬어|세트수|빼|제외|삭제|제거|없애|추가해|더/g,
+      /(?:\d+(?:\.\d+)?|한|두)(?:세트|회|개|킬로그램|킬로|키로|kg|초|분반?|[×x*]\d+)|세트당|한손|한쪽|세트사이|중량|무게|횟수|휴식|쉬는시간|쉬게|쉬어|세트수|빼|제외|삭제|제거|없애|더/g,
       ''
     )
     .replace(filler, '');
@@ -98,7 +114,8 @@ export function compoundRequest(
   input: string,
   rows: readonly Row[],
   base: number,
-  locale: CoachLocale
+  locale: CoachLocale,
+  library?: readonly Row[]
 ): Result {
   if (locale !== 'ko') return;
   const scoped = compoundActionText(input);
@@ -108,22 +125,47 @@ export function compoundRequest(
       /(\d+)시간(?:(\d+)분|반)?/g,
       (all, h, m) => Number(h) * 60 + (m ? Number(m) : all.endsWith('반') ? 30 : 0) + '분'
     );
-  if (!/빼|제외|제거|삭제|없애|세트|회|kg|킬로|키로|휴식|개|초|[×x*]\d/.test(raw)) return;
-  const { times, text } = splitTime(raw, base);
-  const spans = mentions(text, rows);
+  const { times, text: clean } = splitTime(raw, base);
+  const candidates = library && structureWords.test(clean) ? library : [];
+  const all = mentions(clean, rows, candidates);
+  if (
+    all.length === 1 &&
+    !times.length &&
+    rows.some((r) => r.id === all[0].row?.id) &&
+    /(?:한|두|[0-9]+)세트(?:를|만)?(?:더)?추가/.test(clean) &&
+    !drop.test(clean)
+  )
+    return;
+  // A single relative set increment still belongs to the individual editor.
+  const structural =
+    !!library &&
+    touchesStructure(clean, all) &&
+    !(all.length === 1 && !times.length && rows.some((r) => r.id === all[0].row?.id) && !drop.test(clean)) &&
+    (all.length >= 2 || (all.length > 0 && (times.length || number.test(clean) || drop.test(clean))));
+  const decoded = structural ? extractStructure(clean, all, rows) : undefined;
+  const text = decoded?.rest ?? clean;
+  const spans = decoded ? mentions(text, rows, library) : mentions(text, rows);
   const hasDrop = drop.test(text);
   const hasTarget = number.test(text) || /휴식|쉬는시간/.test(text);
   // Keep a simple one-for-one replacement on the existing swap path.
-  if (!times.length && !hasTarget && hasDrop && spans.length <= 2 && /넣어|대신|교체|바꿔넣/.test(text))
+  if (
+    !structural &&
+    !times.length &&
+    !hasTarget &&
+    hasDrop &&
+    spans.length <= 2 &&
+    /넣어|대신|교체|바꿔넣/.test(text)
+  )
     return;
   const likely =
+    structural ||
     (spans.length > 1 && (hasDrop || hasTarget)) ||
     (times.length > 0 && spans.length > 0 && (hasDrop || hasTarget || /유지|남겨/.test(text))) ||
     (hasDrop && hasTarget && spans.length > 0) ||
     (spans.length > 0 && (hasDrop || hasTarget) && /추가해|넣어|대신|교체|바꿔넣|순서|옮겨|장비/.test(text));
   if (!likely) return;
   if (
-    !/바꿔|변경|설정|맞춰|조정|줄여|줄이|늘려|늘리|해줘|해주세요|빼|제외|삭제|제거|없애|남겨|부탁|해보자|올려|내려|낮춰|하자/.test(
+    !/추가|교체|대신|넣어|옮겨|배치|이동|바꾸|바꿔|변경|설정|맞춰|조정|줄여|줄이|늘려|늘리|해줘|해주세요|빼|제외|삭제|제거|없애|남겨|부탁|해보자|올려|내려|낮춰|하자/.test(
       raw
     )
   )
@@ -138,17 +180,23 @@ export function compoundRequest(
   )
     return { refuse: '오늘 운동은 그대로예요. 변경할 내용이 정해지면 다시 알려 주세요.' };
   if (
-    /(?:오전|오후|시[0-9]|분후|분전|분뒤|분지나|분늦게|분일찍|휴식[0-9]+시간|\d+[.:]\d+분|알림|예약|분이상|추가해|넣어|대신|교체|바꿔넣|순서|옮겨|장비)/.test(
+    /(?:오전|오후|시[0-9]|분후|분전|분뒤|분지나|분늦게|분일찍|휴식[0-9]+시간|\d+[.:]\d+분|알림|예약|분이상|장비)/.test(
       raw
     )
   )
     return { refuse: ambiguous };
   if (!rows.length) return { refuse: '트레이닝에서 오늘 운동을 먼저 만들어 주세요.' };
-  if (!spans.length || times.length > 1 || times.some((t) => !Number.isSafeInteger(t) || t <= 0 || t > 1440))
+  if (
+    (structural && !decoded) ||
+    (!decoded && !spans.length) ||
+    times.length > 1 ||
+    times.some((t) => !Number.isSafeInteger(t) || t <= 0 || t > 1440)
+  )
     return { refuse: ambiguous };
-  if (unknown(text.slice(0, spans[0].start)) || number.test(text.slice(0, spans[0].start)))
-    return { refuse: ambiguous };
+  const prefix = text.slice(0, spans[0]?.start ?? text.length);
+  if (unknown(prefix) || number.test(prefix)) return { refuse: ambiguous };
   const request: CompoundRequest = {
+    ...(decoded ? { structure: decoded.structure } : {}),
     targets: [],
     remove: [],
     keep: [],
@@ -186,9 +234,15 @@ export function compoundRequest(
     }
     group = [];
   }
-  if (group.length || (!request.targets.length && !request.remove.length && !times.length))
+  if (group.length || (!decoded && !request.targets.length && !request.remove.length && !times.length))
     return { refuse: ambiguous };
+  if (decoded) for (const x of decoded.structure.insert) if (x.from) used.add(x.from);
   if (/나머지(?:는|은)?그대로(?:둬|유지해|두고)/.test(compact(input)))
     request.keep.push(...rows.filter((r) => !used.has(r.id)).map((r) => r.id));
+  if (
+    decoded &&
+    request.remove.some((id) => decoded.structure.moves.some((m) => m.id === id || m.anchor === id))
+  )
+    return { refuse: conflict };
   return { request };
 }

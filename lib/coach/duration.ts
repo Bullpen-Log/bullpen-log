@@ -26,7 +26,7 @@ export function orderedWorkout(original: DailyPlan, library: ReadonlyMap<string,
     seen.add(ex.id);
     rows.push({ slot: pick.slot, ex, pick });
   }
-  const ordered = orderSession(rows, SLOT_ORDER);
+  const ordered = orderSession(rows, SLOT_ORDER, original.picks);
   const mains = ordered.filter((x) => x.slot === 'main');
   // A landing or activation drill may precede the actual power movement.
   const power = original.sourceKind === 'power' || original.goal === '파워 향상';

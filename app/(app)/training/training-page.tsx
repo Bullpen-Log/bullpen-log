@@ -466,7 +466,7 @@ export default async function TrainingPage({
    * 하는 차례로 줄 세운다(lib/report/exercise-order.ts — 파워(가벼운 것부터) → 본 운동(센 것부터) → 보조, 가동성은 가벼운 것부터).
    * 저장해 둔 일정은 고른 차례 그대로라, 이미 만든 일정도 열 때 이 차례로 보이게 여기서 한 번 더 세운다.
    */
-  const exercises: TodayExercise[] = orderSession(full, SLOT_ORDER).map(
+  const exercises: TodayExercise[] = orderSession(full, SLOT_ORDER, savedPlan?.picks).map(
     ({ slot, manual, unsafe, score, ex }) => ({
       favorite: favExercises.has(ex.id),
       id: ex.id,

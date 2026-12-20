@@ -1,4 +1,7 @@
 import 'server-only';
+import { formatPrescription } from '@/lib/exercise-meta';
+import { planPrescription } from '@/lib/report/volume';
+import { arrange, structurePicks } from '@/lib/coach/structure';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
@@ -16,6 +19,19 @@ import type { CompoundRequest } from '@/lib/coach/dialogue/compound-request';
 
 const schema = z
   .object({
+    structure: z
+      .object({
+        insert: z.array(z.object({ id: z.string(), from: z.string().optional() }).strict()).max(8),
+        moves: z
+          .array(
+            z
+              .object({ id: z.string(), anchor: z.string(), position: z.enum(['before', 'after', 'swap']) })
+              .strict()
+          )
+          .max(8),
+      })
+      .strict()
+      .optional(),
     targets: z.array(requestSchema),
     remove: z.array(z.string()),
     keep: z.array(z.string()),
@@ -37,23 +53,55 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
   const workout = orderedWorkout(plan, lib);
   if (!workout) return { refuse: unavailable };
   const original = new Map(plan.picks.map((p) => [p.exerciseId, p]));
-  const removed = new Set(request.remove);
+  const structure = request.structure ?? { insert: [], moves: [] };
+  const incoming = structure.insert.map((x) => x.id);
+  const outgoing = [...request.remove, ...structure.insert.flatMap((x) => (x.from ? [x.from] : []))];
+  const removed = new Set(outgoing);
   const targetIds = new Set(request.targets.map((t) => t.id));
-  const locked = new Set([...targetIds, ...request.keep]);
+  const locked = new Set([
+    ...targetIds,
+    ...request.keep,
+    ...incoming,
+    ...structure.moves.flatMap((x) => [x.id, x.anchor]),
+  ]);
   if (
-    removed.size !== request.remove.length ||
+    removed.size !== outgoing.length ||
     targetIds.size !== request.targets.length ||
     [...locked].some((id) => removed.has(id)) ||
-    [...locked, ...removed].some((id) => !original.has(id))
+    [...locked, ...removed].some((id) => !original.has(id) && !incoming.includes(id))
   )
     return { refuse: unavailable };
   if (removed.has(workout.main.ex.id) || plan.pinned?.ids.some((id) => removed.has(id)))
     return { refuse: '메인 운동과 고정한 운동을 남겨야 해요. 다른 변경도 아직 적용하지 않았어요.' };
-  const session = await dailyStartPlan(user.id, core, null);
+  const additions = await structurePicks(
+    user,
+    core,
+    request.minutes ? { ...plan, minutes: request.minutes, timeBudget: request.minutes } : plan,
+    removed,
+    structure,
+    allowMore
+  );
+  if (!additions.added) return { refuse: additions.refuse };
+  const { added, lines } = additions;
+  for (const p of added) original.set(p.exerciseId, p);
+  const roster = { ...plan, picks: [...plan.picks.filter((p) => !removed.has(p.exerciseId)), ...added] };
+  const session = await dailyStartPlan(
+    user.id,
+    added.length
+      ? {
+          ...core,
+          savedPlan: roster,
+          shownPicks: [
+            ...core.shownPicks.filter((p) => !removed.has(p.exerciseId)),
+            ...added.map((p) => ({ ...p, unsafe: false })),
+          ],
+        }
+      : core,
+    null
+  );
   if (!session) return { refuse: unavailable };
   const evidence: unknown[] = [];
-  const lines: string[] = [];
-  let hasChange = removed.size > 0;
+  let hasChange = removed.size > 0 || added.length > 0;
   const edits = new Map<string, (typeof plan.picks)[number]>();
   // Resolve every change against the same baseline. No intermediate write,
   // no intermediate time limit and no inference from a previous tool call.
@@ -61,7 +109,7 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
     const pick = original.get(target.id);
     const ex = session.exercises.find((e) => e.id === target.id);
     if (!pick || !ex || ex.programSlot || ex.setTargets?.length) return { refuse: unavailable };
-    const change = buildTargetEdit(plan, pick, ex, target, allowMore);
+    const change = buildTargetEdit(roster, pick, ex, target, allowMore);
     if (!change.row) return { refuse: ex.title + ' · ' + change.refuse + ' 다른 항목도 그대로예요.' };
     if (request.keep.includes(ex.id) && change.lines.length)
       return { refuse: ex.title + '의 현재 목표와 요청한 값이 달라요. 유지할 값을 확인해 주세요.' };
@@ -78,12 +126,13 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
   }
   let next = {
     ...plan,
-    picks: plan.picks.filter((p) => !removed.has(p.exerciseId)).map((p) => edits.get(p.exerciseId) ?? p),
+    picks: roster.picks.map((p) => edits.get(p.exerciseId) ?? p),
   };
   const names = (ids: Iterable<string>) => Array.from(ids, (id) => lib.get(id)!.title).join(', ');
-  if (removed.size) lines.push('오늘만 제외 · ' + names(removed));
+  if (request.remove.length) lines.push('오늘만 제외 · ' + names(request.remove));
   if (
     !hasChange &&
+    !structure.moves.length &&
     (request.minutes == null ||
       (request.minutes === (plan.timeBudget ?? plan.minutes) && core.shownMinutes <= request.minutes))
   )
@@ -136,6 +185,28 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
     [...locked, workout.main.ex.id].some((id) => !next.picks.some((p) => p.exerciseId === id))
   )
     return { refuse: unavailable };
+  if (request.structure) {
+    const result = arrange(next, lib, workout.main.ex.id, structure.moves);
+    if (!result.ids) return { refuse: result.refuse };
+    if (!hasChange && !result.changed && request.minutes == null) return { refuse: '이미 요청한 순서예요.' };
+    lines.push(...result.lines);
+    evidence.push(result.ids);
+    for (const [index, id] of incoming.entries()) {
+      const ex = session.exercises.find((x) => x.id === id);
+      if (!ex) return { refuse: unavailable };
+      const rx = formatPrescription(planPrescription(lib.get(id)!, next));
+      if (rx && !targetIds.has(id)) lines[index] += ' · ' + rx;
+      evidence.push([
+        id,
+        ex.plannedSets,
+        ex.plannedReps,
+        ex.plannedHoldSeconds,
+        ex.restSeconds,
+        ex.load,
+        ex.prescription,
+      ]);
+    }
+  }
   if (next.coachSetChange && !next.picks.some((p) => p.exerciseId === next.coachSetChange?.id))
     delete next.coachSetChange;
   delete next.pitchBackup;
@@ -143,10 +214,10 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
   if (removed.size)
     next = withSwaps(
       next,
-      request.remove.map((id) => ({
+      outgoing.map((id) => ({
         from: id,
-        to: null,
-        kind: 'remove' as const,
+        to: structure.insert.find((x) => x.from === id)?.id ?? null,
+        kind: request.remove.includes(id) ? ('remove' as const) : ('replace' as const),
         where: 'plan' as const,
         slot: original.get(id)!.slot,
         at: appNow().toISOString(),

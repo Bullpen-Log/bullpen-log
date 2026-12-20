@@ -164,6 +164,8 @@ export type DailyPlan = {
     exerciseId: string;
     slot: SlotKey;
     manual?: boolean;
+    /** Explicitly approved order within the current training block. */
+    coachOrder?: number;
     /** 시간 조정은 목표·부하 처방 다음에 이 종목의 세트 상한만 적용한다. */
     timeSetCap?: number;
     /** 오늘만 승인한 사용자 목표. 원래 추천값은 별도로 보존한다. */

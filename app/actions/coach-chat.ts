@@ -1156,7 +1156,7 @@ export async function sendCoachMessage(
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
   const current = context.core?.savedPlan;
   const baseMinutes = current?.timeBudget ?? current?.requestedMinutes ?? context.core?.shownMinutes ?? 0;
-  const bundle = compoundRequest(said, context.work.rows, baseMinutes, locale);
+  const bundle = compoundRequest(said, context.work.rows, baseMinutes, locale, context.core?.library ?? []);
   let pendingBundle: ReturnType<typeof compoundPreview> | undefined;
   const compound = !bundle ? undefined : 'refuse' in bundle ? null : {
     preview: () => pendingBundle ??= compoundPreview(user, base.today, context.core, bundle.request),
