@@ -1,0 +1,183 @@
+/**
+ * 투구 일지는 세션 합계다. 특정 공의 구종·순서·결과는 같은 장면에 관해 선수가 직접 한 말로만 연결한다.
+ * 동의와 대화 범위로 이미 걸러진 마디만 받아 이번 답에서만 사용한다. 새 기억을 만들지 않는다.
+ */
+type Line = { role: 'user' | 'coach'; text: string };
+type Scene = { day: string; order: string; kinds: string[]; results: string[] };
+type Grounding = { scenes: Scene[]; exclusive: string; question: string; brief: boolean };
+const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
+const pitch = /공이|공을|공몇|투구|던지|던졌|던진|불펜|마운드|구종|변화구|직구|제구|초구|이닝|첫공|구속|구위|스트라이크|던져|경기에서/;
+const other = /친구|동료|상대|후배|선배|다른선수|같은팀|팀원|아들|딸아이|우리애|예를들|가령|코치가|네가말/;
+const hypothetical = /만약|가정|예시|였다면|이었다면|거라면|던졌다면|라고치|라고하자|상상|아마|것같|같기도|기억안|모르겠|확실치/;
+const query = /[?？]|(?:인가|나요|하죠|맞지|맞아|맞나요|기억나|이었지|일까|였나|였지|인지|였을까|아니야|아닌가|던졌나|던졌지|확실해|맞습니까|알려줘|알려주세요|말해줘|짚어줘)$/;
+const correction = /(?:가|이)?아니라|말고|정정|헷갈|잘못말/;
+const denied = /안던|안했|던지지않|안한|아니었|아니야|아닙|아니에|빼고|안썼|안쓴|없었|안높|안빠졌|높지않|빠지지않|던진적없/;
+const uncertain = /모르|알수없|알수는없|확인.{0,8}(?:없|어려|안돼|안되)|없어|없고|없습니다|미기록|기록되지않|판단.{0,6}(?:어려|없)|단정.{0,6}(?:어려|없|못)|확정.{0,6}(?:어려|없|못)|말씀하지않|말하지않|말한적.{0,3}없|안나와|기억나지않|정해지지않/;
+const kindsOf = (s: string) => [...new Set((s.match(/직구|속구|패스트볼|포심|투심|커브|슬라이더|체인지업|스플리터|포크볼?|커터|싱커볼|스위퍼|너클볼|변화구/g) ?? [])
+  .map(k => k === '포크' ? '포크볼' : /패스트볼|속구/.test(k) ? '직구' : k))];
+const dayOf = (s: string) => s.match(/그저께|엊그제|그제|어제|오늘|사흘전|이틀전|지난주|\d+일전|\d+월\d+일|\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
+const orderOf = (s: string) => (s.match(/첫번째(?:공|투구)|첫(?:공|구|투구)|초구|마지막(?:공|구|투구)|(?:두|세|네|\d+)번째(?:공|투구)|\d+구째|\d+(?:회(?:부터|초|말)|이닝)/)?.[0] ?? '')
+  .replace(/^(?:첫번째(?:공|투구)|첫구|첫투구|초구|1구째)$/, '첫공').replace(/^마지막(?:구|투구)$/, '마지막공');
+const resultPatterns = [
+  /몸쪽|안쪽코스/, /바깥쪽|바깥코스|외곽/, /높았|높게|높은공|떴|뜨던|공이뜨|공이뜬/,
+  /낮았|낮게|낮은공/, /빠졌|빠지|빠진|빠져/, /잘들어|제대로들어|잘꽂|잘된공|좋았던공/,
+  /힘이들어갔|힘이들어가던|힘을줬|힘을준|힘이실린/, /(?<!포크)볼이었|볼판정|볼이된/, /스트라이크였|스트라이크가된/,
+  /가운데로몰|한복판/, /팔이처졌|팔이내려갔|팔이늦었/, /릴리스가빨랐|릴리스가늦었/,
+];
+const resultsOf = (s: string) => resultPatterns.flatMap((r, i) => r.test(s) ? [String(i)] : []);
+const clauses = (s: string) => compact(s.replace(/\n/g, '.')).split(/[.!。]|(?<=\?|？)|[,，]|(?:그리고|반면|하지만)|(?<=고)(?=첫공|초구|마지막|오늘|어제|사흘전|직구|커브|저는|나는)/u).filter(Boolean);
+
+function observations(lines: string[]): Scene[] {
+  const scenes: Scene[] = [];
+  for (const line of lines) {
+    let day = '';
+    // 인용된 예문이나 질문의 전제는 사실 출처가 아니다. 질문의 쉼표 앞도 같은 범위로 본다.
+    const own = compact(line.replace(/\n/g, '.')).replace(/[“‘"「][^”’"」]*[”’"」]/gu, '').replace(/[^.!?。]*\?/gu, '.');
+    for (let part of clauses(own)) {
+      if (other.test(part) || hypothetical.test(part) || query.test(part) || /좋아해|선호|다음에|예정|계획|던질거/.test(part)) {
+        day = '';
+        continue;
+      }
+      day = dayOf(part) || day;
+      // 부정된 구종을 예전 발언에서 다시 살리지 않는다. 같은 날이거나 날짜를 생략한 최근 정정만 반영한다.
+      if (correction.test(part) || denied.test(part)) {
+        const [left, right] = part.split(/(?:이|가)?아니라|말고/);
+        const removed = kindsOf(left);
+        const prior = scenes.slice().reverse().find(x => (!day || x.day === day) && x.kinds.some(k => removed.includes(k)));
+        if (prior) {
+          prior.kinds = prior.kinds.filter(k => !removed.includes(k));
+          if (right && !day) day = prior.day;
+        }
+        if (!right || denied.test(right)) continue;
+        part = right;
+      }
+      const scene = { day, order: orderOf(part), kinds: kindsOf(part), results: resultsOf(part) };
+      // '직구와 커브를 던졌고 커브가 높았다'에서 높았던 구종은 커브뿐이다.
+      const detail = part.match(/(직구|커브|슬라이더|변화구|체인지업|포크볼?)(?:가|이|는|은)(?:자꾸|계속|유독)?(?:높|낮|빠|떴|잘들어)/);
+      if (detail && scene.kinds.length > 1 && scene.results.length) {
+        scenes.push({ ...scene, order: '', results: [] });
+        scene.kinds = kindsOf(detail[1]);
+      }
+      if (scene.order || scene.kinds.length || scene.results.length) scenes.push(scene);
+    }
+  }
+  return scenes;
+}
+
+export function pitchGrounding(history: readonly Line[], question: string, brief = false): Grounding | null {
+  const user = history.filter(h => h.role === 'user').slice(-8).map(h => h.text);
+  const q = compact(question);
+  if (/일반적인|원리|뜻이뭐|영어로|번역|가상의|예문|예시로/.test(q)) return null;
+  const concernsPitch = (s: string) => pitch.test(s) || kindsOf(s).length > 0 || !!orderOf(s);
+  if (!concernsPitch(q)) {
+    if (/스쿼트|벤치프레스|훈련일정|웨이트|하체|상체운동|추천중량|운동생성|식단|수면|기억설정/.test(q)) return null;
+    if (!user.slice(-2).some(s => concernsPitch(compact(s)))) return null;
+  }
+  const scenes = observations([...user, question]);
+  // 직전 진술의 '…만 던졌다'를 평소 선호나 앱 기록 유무와 구분한다.
+  // 원문을 지시문으로 옮기지 않고 같은 날짜에서 확인한 구종명만 쓴다.
+  const recent = compact(query.test(q) || /말해|말씀|알려|무슨|뭐였/.test(q) ? user.at(-1) ?? '' : question);
+  const only = recent.match(/(?:^|[.,，])(?:나는|저는)?(오늘|어제|사흘전)?(?:는|은)?([가-힣]{2,6})만던졌(?:어요?|다|습니다)(?=[.!，,。]|$)/);
+  const day = only?.[1] || dayOf(recent);
+  const exclusive = only && day && (!dayOf(q) || dayOf(q) === day) && !other.test(recent) && !hypothetical.test(recent) &&
+    !correction.test(q) && !(query.test(q) && denied.test(q)) && !correction.test(recent) && !/[?？]/.test(recent) &&
+    scenes.some(s => s.day === day && s.kinds.length === 1 && s.kinds[0] === only[2]) &&
+    !scenes.some(s => s.day === day && s.kinds.some(k => k !== only[2])) ? only[2] : '';
+  return { scenes, exclusive, question: q, brief };
+}
+
+export function sceneInstruction(g: Grounding): string {
+  const base = g.brief
+    ? '지금 공을 던지거나 캐치볼할 필요 없이 떠올릴 수 있는 장면이어야 한다. 복기할 공은 선수에게 맡긴다. 한 문장으로 중립적인 관찰 기준 하나만 권한다. 몇 번째 공인지, 특정 날짜·구종·코스·실패 원인이나 신체 감각을 임의로 정하지 않는다.'
+    : '대화에서 말한 구종이나 순서를 물으면 본인 발언부터 짧게 답한다. 선수가 명시적으로 안 던졌다고 했다면 모른다고 하지 말고 그 사실대로 답한다. 앱에 없다는 설명이나 기록 권유로 답을 대신하지 않는다. 말로 확인된 것과 앱의 합계를 섞지 않는다. 구종별 횟수가 없어도 세션 합계는 유효하다. 가정으로 언급한 구종은 가정이었다고 말한다.';
+  const recall = /말했|말씀|말한|뭐였|였죠|이었지|구종|맞나|맞아|몇번째|기억나/.test(g.question)
+    ? '지난 발언을 확인할 때는 해당 발언 또는 알 수 없는 부분을 먼저 한 문장으로 답한다. 날짜·강도·구수 나열이나 메모 권유는 생략한다.' : '';
+  const explicit = g.exclusive ? '해당 날 직접 들은 구종은 ' + g.exclusive + ' 한 종류뿐이다. 다른 구종도 함께 던졌느냐는 질문에는 그날의 진술을 기준으로 답한다. 앱에 없다는 단서를 붙이지 않는다.' : '';
+  return [SCENE_RULE, base, recall, explicit].filter(Boolean).join(' ');
+}
+
+const SCENE_RULE =
+  '세션 합계와 한 공의 사실은 별개다. 초반은 초구가 아니며 변화구만으로 특정 구종이나 직구 병행을 알 수 없다. 질문·가정·부정·다른 사람의 말·코치가 예로 든 장면은 선수의 경험이 아니다. 선수의 정정이 우선이다. 선수가 직접 밝힌 내용은 대화에서 들었다고 답한다. 코치가 한 말은 증거가 아니다. 대화에서 들은 사실을 따로 저장하거나 기록했다고 말하지 않는다. 요청하지 않은 오늘의 투구 수나 강도는 덧붙이지 않는다. 기록 날짜와 같은 날인지도 추측하지 않는다. 말하지 않은 날짜·순서·방향·구종·느낌을 먼저 정하지 말고, 복기할 한 공은 선수가 고르게 한다.';
+
+/** 날짜와 공 순서, 구종, 결과가 서로 다른 말에서 나온 경우 조합해 새 사실을 만들지 않는다. */
+export function unsupportedScene(g: Grounding | null, reply: string): boolean {
+  if (!g) return false;
+  // 선수 발언을 돌려줄 때 앱 미기록을 이유로 이미 답한 순서를 다시 부정하지 않는다.
+  const answer = compact(reply);
+  const asked = resultsOf(g.question);
+  if (/몇번째|몇구째/.test(g.question) && /말한|말했|얘기한|말씀/.test(g.question) && asked.length &&
+      g.scenes.some(s => s.order && s.order === orderOf(answer) && asked.every(r => s.results.includes(r))) &&
+      /(?:몇번째|몇구째|순서)(?:공|투구)?(?:인지|는|를|가).{0,8}(?:확인할수없|모르|알수없)/.test(answer)) return true;
+  // 복기 요청을 실제로 공을 던질 일정으로 바꾸지 않는다.
+  if (g.brief && /(?:오늘|지금|다음|당장).{0,8}(?:캐치볼|불펜에서던|던져봐|공을던져)/.test(compact(reply))) return true;
+  for (const part of clauses(reply)) {
+    // '초구였나요?'는 확인 질문이다. '초구가 빠졌을 때 어땠나요?'는 그 결과를 전제로 한다.
+    const assumes = /(?:빠졌|높았|낮았|던졌|흔들렸|몰렸)(?:을때|던때|던순간|던장면|을당시)/.test(part);
+    if (other.test(part) || hypothetical.test(part) || denied.test(part) || uncertain.test(part) ||
+        /아니라|아니었|아니고|아닌|가아니|은아니|인지몰라|알수가없|가정|말씀하신건없|안된다고보|잘모르/.test(part) ||
+        (!assumes && /[?？]$/.test(part)) || /일반적|보통은|경우라면|했는지|인지아닌지|였는지|던졌는지|했을수도|던진다면|예를들어|다음불펜|다음투구|다음에는|다음엔/.test(part)) continue;
+    if (/선호|좋아(?:해|하|한|했)/.test(part) && !/던졌|던진|던지셨/.test(part)) continue;
+    const yes = /^(?:네|예|응|맞아|맞아요|그렇습니다)$/.test(part) && query.test(g.question) &&
+      !/아니|않|안던|가정|가능|맞는지|있을까|필요|추천|해줄|알려|해야|할까/.test(g.question);
+    const claim = yes ? g.question : part;
+    const inheritDay = query.test(g.question) && !g.brief && !/말했|말씀|이라고|얘기|다른날/.test(part);
+    const day = dayOf(claim) || (inheritDay ? dayOf(g.question) : '');
+    const order = orderOf(claim);
+    const kinds = kindsOf(claim);
+    const results = resultsOf(claim);
+    if (!order && !kinds.length && !results.length) continue;
+    if (!yes && !assumes && !order && !kinds.length && /어느|어떻게|어디|는지|은지/.test(part)) continue;
+    if (!yes && !assumes && !g.brief && !/던졌|던진|던지셨|말했|말씀|했어|였|이었|맞아|했지|그날|들어갔|빠졌|흔들렸|들어간|나왔|기억해|라고했|확실|기록돼|떠올|짚어|복기|줬던|공이몰|빠지기시작|빠진|힘이들어갔|꽂혔|높았|낮았|라고하셨/.test(part) &&
+        !order && !/^(?:직구|커브|포크볼?|슬라이더|체인지업|몸쪽|바깥쪽)(?:야|예요|이에요|입니다|다)$/.test(part)) continue;
+    // 단순한 열린 질문·선택지나 일반 지식 설명은 개인 사실로 취급하지 않는다.
+    if (!yes && !assumes && /(?:어느|어떤|어떻게|혹시|라면|인지(?!업)|할때는|은보통)/.test(part) && !/떠올려|생각해/.test(part)) continue;
+    // 같은 날짜에 대해 구종만 고쳐 말한 경우에는 정정된 두 문장을 함께 볼 수 있다.
+    if (!order && !results.length && kinds.length > 1 && g.scenes.some(s =>
+      !!s.day && (!day || s.day === day) && kinds.every(k => g.scenes.some(t => t.day === s.day && t.kinds.includes(k))))) continue;
+    const supports = (s: Scene) => (!day || s.day === day) && (!order || s.order === order) &&
+      kinds.every(k => s.kinds.includes(k) || (k === '변화구' && s.kinds.some(t => !/직구|포심|투심/.test(t)))) &&
+      results.every(r => s.results.includes(r));
+    if (!g.scenes.some(supports)) return true;
+  }
+  return false;
+}
+
+/** 읽기 전용 대화에서 선수의 말이 투구 기록으로 저장됐다는 오해를 막는다. */
+export function heardOnly(reply: string): string {
+  return reply
+    .replace(/((?:다고|라고|이라고|다는 (?:건|것은))\s*)(?:받아\s*적을|(?:기록|저장)해\s*(?:둘|놓을))게(요)?/g,
+      (_, lead: string, polite?: string) => lead + (polite ? '들었어요' : '들었어'))
+    .replace(/(말씀하신|말해 주신|말해 준)\s*대로만\s*기록(?:되어|돼)\s*있(어요|어)/g,
+      (_, lead: string, end: string) => lead + ' 대로 들었' + end);
+}
+
+/** 허용된 한 번의 재작성 뒤에도 근거가 없을 때만 사용한다. 개인 사실을 새로 만들지 않는다. */
+export function sceneFallback(g: Grounding, casual: boolean): string {
+  if (g.brief) return casual
+    ? '기억에 남는 공 하나를 골라 그때 어떤 느낌이었는지만 떠올려 봐.'
+    : '기억에 남는 공 하나를 골라 그때 어떤 느낌이었는지만 떠올려 보세요.';
+  if (g.exclusive && !query.test(g.question) && g.question.includes('만던졌')) {
+    return g.exclusive + (casual ? '만 던졌다고 했구나.' : '만 던졌다고 하셨네요.');
+  }
+  return casual ? '그 부분은 지금 대화와 기록만으로는 확인할 수 없어.' : '그 부분은 지금 대화와 기록만으로는 확인할 수 없어요.';
+}
+
+/** 통증 대화에서 공 수 보정 문구가 투구 허가로 읽히지 않게 한다. 이전 진술은 직전 선수 발언만 본다. */
+export function pitchPainGuard(history: readonly Line[], question: string, reply: string, replacing: boolean, casual: boolean): string | null {
+  const q = compact(question);
+  const last = compact(history.filter(h => h.role === 'user').at(-1)?.text ?? '');
+  const symptoms = /찌릿|저림|저려|시큰|아파|아프|아팠|통증|뻐근/;
+  const onset = /(?:첫공|첫구|초구|첫투구|몇구|언제|처음|시작|그때).{0,8}(?:부터|아팠|통증|시점|찌릿|였)/;
+  const current = /(?:팔꿈치|어깨|팔이|팔에)/.test(q) && symptoms.test(q);
+  const follow = /팔꿈치|어깨|팔이|팔에/.test(last) && symptoms.test(last) && (onset.test(q) || /던져|던지|던질|몇구/.test(q));
+  if (!(current || follow) || /안아파|통증(?:이|은)?없|다나았|아프지않/.test(q)) return null;
+  const r = compact(reply);
+  const asksWhen = onset.test(q) && /[?？]|뜻|맞나|맞아|언제|몇구|인가요/.test(q);
+  const permission = /던져(?:도돼|도괜찮|주세요|봐|요|도좋)|던집시다|던지세요|던져도됩니다|던지셔도|투구해도|더던져[.!]|구까지가능/.test(r);
+  const assertsOnset = asksWhen && (/^(?:네[,.]|응[,.]|맞아|맞습니다)/.test(r) ||
+    /(?:첫공|초구|처음|첫투구|\d+구째)부터.{0,10}(?:아팠|찌릿|통증)/.test(r) && !uncertain.test(r));
+  if (!replacing && !permission && !assertsOnset) return null;
+  const when = asksWhen ? (casual ? '언제부터 아팠는지는 직접 알려 줘야 알 수 있어. ' : '언제부터 아팠는지는 직접 알려 주셔야 알 수 있어요. ') : '';
+  return when + (casual ? '지금은 투구를 멈추고 다시 던지기 전에 스포츠의학 전문의에게 진료를 받아.' :
+    '지금은 투구를 멈추고 다시 던지기 전에 스포츠의학 전문의에게 진료를 받으세요.');
+}

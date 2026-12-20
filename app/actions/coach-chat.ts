@@ -69,6 +69,7 @@ import { AI_MIN_AGE, aiBlockText, aiGate, aiResetAt, capUsdOf, type AiBlock, typ
 import { settleMicro, turnReserveMicro } from '@/lib/coach/ai-budget';
 import { internalLeak, leakRefusal } from '@/lib/coach/prompt-leak';
 import type { ActiveGoal } from '@/lib/coach/tool-defs';
+import { pitchGrounding, pitchPainGuard, sceneFallback } from '@/lib/coach/pitch-grounding';
 import { mentionsUnavailableFeature, unavailableFeatureReply, ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
@@ -1275,7 +1276,11 @@ export async function sendCoachMessage(
     await tools.run('undo_change', {});
   }
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
-  const pitchReply = turn.ok && !leak ? guardPitchReply(notice ?? said0, context.pitch, voiceAtStart.speech, locale) : null;
+  const rangeReply = turn.ok && !leak ? guardPitchReply(notice ?? said0, context.pitch, voiceAtStart.speech, locale) : null;
+  // 공 수 초과 답을 앱 범위로 교체하더라도, 통증을 호소한 선수에게 다시 던지라고 하지 않는다.
+  const painReply = turn.ok && !leak && !notice && locale === 'ko' && context.pitch !== 'no-consent'
+    ? pitchPainGuard(lines, said, said0, !!rangeReply, voiceAtStart.speech === 'casual') : null;
+  const pitchReply = painReply ?? rangeReply;
   const unavailable = turn.ok && (mentionsUnavailableFeature(said0) ||
     cards.some((card) => !visibleCoachCard(card)));
   const safeReply = pitchReply ?? (unavailable ? unavailableFeatureReply(locale) : null);
@@ -1286,7 +1291,12 @@ export async function sendCoachMessage(
     /* 고치기 카드의 앞 값 · 뒤 값과 다른 공 수를 말했다 */
     (!turnRefs.compare && !!turnRefs.edits && !editClaimOk(said0, turnRefs.edits)));
   const verified = turn.ok && !safeReply && !leak ? (notice ?? actionReply(kept, turnRefs, locale, voiceAtStart.speech, said0)) : null;
-  const reply = verified ?? (leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0));
+  // 경기 장면을 묻는 조회에서 모델의 잘못된 카드 안내를 거르면, 하지 않은 변경 요청까지 만들어 내지 않는다.
+  const readScene = claimOff && !kept.length && locale === 'ko' && !asksChange(said) && !hasHealthWords(said) &&
+    /몇\s*(?:회|이닝|구째|번째)|첫\s*공|초구|구종/.test(said) ? pitchGrounding(lines, said) : null;
+  const claimReply = readScene ? sceneFallback(readScene, voiceAtStart.speech === 'casual')
+    : claimFallback(kept.length > 0, voiceAtStart.speech, locale);
+  const reply = verified ?? (leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimReply : (safeReply ?? said0));
   /* 이 답이 새로 다룬 기록 · 근거 — 안전장치가 답을 바꿨으면 근거를 붙이지 않는다 */
   const cited = turn.ok && !leak && !safeReply ? turnRefs.evidence : [];
   const newFocus: TurnRef | null = turn.ok && turnRefs.focus && turnRefs.focus.id !== focusAtStart ? turnRefs.focus : null;

@@ -46,7 +46,7 @@ export function exceedsEvidence(topic: EvidenceTopic, reply: string): boolean {
 
 /** 현재 계정에서 지원하는 기능만 설명한다. 화면 열기와 직접 저장하기는 권한이 다르다. */
 export function featureHint(question: string, access: Parameters<typeof openFeatures>[0]): string {
-  if (/구종|슬라이더|커브|포크볼|체인지업|직구|패스트볼/.test(question) && /몇|개수|기록|합계|비율/.test(question)) {
+  if (/구종|슬라이더|커브|포크볼|체인지업|직구|패스트볼/.test(question) && /몇\s*(?:개|구)|개수|기록|합계|비율/.test(question)) {
     return '투구 기록의 종류는 불펜·캐치볼 같은 훈련 구분이다. 구종별 개수를 입력하는 전용 칸은 없다. 명시된 근거가 없으면 개수를 알 수 없다고만 답한다.';
   }
   const delegated = /맡[겨기길긴아은]|불펜\s*비교|주간\s*요약|(?:다음|매주).*(?:알림|자동|비교)|알림.*(?:한\s*번|매번)/.test(question);
