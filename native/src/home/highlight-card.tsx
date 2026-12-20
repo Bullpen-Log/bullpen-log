@@ -25,12 +25,12 @@ export type HomeHighlight = {
 
 const ART: Record<HomeHighlightKey, { image?: number; background: string; ink: string; accent: string }> = {
   motion: { image: require('../../assets/home-highlights/motion.webp'), background: '#101e31', ink: '#f4f8ff', accent: '#a6eaff' },
-  compare: { image: require('../../assets/home-highlights/compare.webp'), background: '#afcbdc', ink: '#132c43', accent: '#173e5f' },
+  compare: { image: require('../../assets/home-highlights/compare.webp'), background: '#eff2f6', ink: '#14233a', accent: '#2a5b8f' },
   mechanics: { image: require('../../assets/home-highlights/mechanics.webp'), background: '#030908', ink: '#f1fbf4', accent: '#9fe0b5' },
   armcare: { image: require('../../assets/home-highlights/armcare.webp'), background: '#0a0b11', ink: '#f5f2ff', accent: '#c9b6f2' },
   load: { background: '#252830', ink: '#f1f6ff', accent: '#e0e4eb' },
-  program: { image: require('../../assets/home-highlights/program.webp'), background: '#ffffff', ink: '#172f47', accent: '#205b91' },
-  coach: { image: require('../../assets/home-highlights/coach.webp'), background: '#1044ad', ink: '#f6f9ff', accent: '#f2f7ff' },
+  program: { image: require('../../assets/home-highlights/program.webp'), background: '#351105', ink: '#fff4e6', accent: '#ffc27a' },
+  coach: { image: require('../../assets/home-highlights/coach.webp'), background: '#07185b', ink: '#f6f9ff', accent: '#cfe1ff' },
 };
 const LOAD_COLORS = ['#88a8c8', '#99ddcd', '#dfbb82', '#d79195'];
 const INTERVAL = 3000;
