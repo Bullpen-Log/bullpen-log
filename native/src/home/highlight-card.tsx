@@ -27,7 +27,7 @@ const ART: Record<HomeHighlightKey, { image?: number; background: string; ink: s
   motion: { image: require('../../assets/home-highlights/motion.webp'), background: '#101e31', ink: '#f4f8ff', accent: '#a6eaff' },
   compare: { image: require('../../assets/home-highlights/compare.webp'), background: '#afcbdc', ink: '#132c43', accent: '#173e5f' },
   mechanics: { image: require('../../assets/home-highlights/mechanics.webp'), background: '#b9d1b9', ink: '#172f25', accent: '#284a38' },
-  armcare: { image: require('../../assets/home-highlights/armcare.webp'), background: '#e2d3f5', ink: '#272038', accent: '#48316c' },
+  armcare: { image: require('../../assets/home-highlights/armcare.webp'), background: '#0a0b11', ink: '#f5f2ff', accent: '#c9b6f2' },
   load: { background: '#252830', ink: '#f1f6ff', accent: '#e0e4eb' },
   program: { image: require('../../assets/home-highlights/program.webp'), background: '#ffffff', ink: '#172f47', accent: '#205b91' },
   coach: { image: require('../../assets/home-highlights/coach.webp'), background: '#1044ad', ink: '#f6f9ff', accent: '#f2f7ff' },
