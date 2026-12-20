@@ -30,7 +30,7 @@ import type { MealComboView } from '@/lib/nutrition/combos';
 import type { PlanContext, PlanItem } from '@/lib/nutrition/meal-plan';
 import type { AgeBand } from '@/lib/nutrition/age';
 import { DIET_STYLES, MEAL_PATTERNS, type AvoidKey } from '@/lib/nutrition/diet-prefs';
-import { toDateKey } from '@/lib/pitch-stats';
+import { ACWR_ZONES, toDateKey } from '@/lib/pitch-stats';
 import { loadHomeFeedAndBoard, loadHomeRings, type HomeRing } from '@/lib/report/home-today';
 import type { HomeBoard } from '@/lib/report/home-board';
 import { readPlanFingerprint } from '@/lib/report/plan-fingerprint';
@@ -608,6 +608,10 @@ export async function loadAppPitchToday(): Promise<
       unloggedVelocity: number | null;
       /** 던진 뒤 회복식 한 줄 — 오늘 불펜 · 라이브 · 경기 기록이 있을 때만(웹 그날 화면 NutritionLineNote, lib/nutrition/nudge.ts) */
       nutritionLine: NutritionLine | null;
+      /** 부하 지수(급성 ÷ 만성)와 구간 이름(낮음 · 적정 · 주의 · 위험) — 아직 안 나오면 null(2026-12-20 투구 탭 '오늘 투구' 카드) */
+      load: { ratio: number | null; label: string | null };
+      /** 마지막으로 던진 날부터 며칠(오늘 던졌으면 0) — 기록이 없으면 null */
+      restDays: number | null;
     }
   | { ok: false; error: string }
 > {
@@ -638,5 +642,7 @@ export async function loadAppPitchToday(): Promise<
         todayLogs.map((l) => l.createdAt.toISOString())
       ).reduce((n, s) => n + s.n, 0) || null,
     nutritionLine,
+    load: { ratio: gathered.facts.load.ratio, label: gathered.facts.load.zone ? ACWR_ZONES[gathered.facts.load.zone].short : null },
+    restDays: gathered.facts.patterns.restDays,
   };
 }

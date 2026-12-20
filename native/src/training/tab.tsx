@@ -28,7 +28,6 @@ import { Pulse } from '~/shell/motion';
 import { Press } from '~/shell/press';
 import { PartRows, Ring, TodayRing, rowState } from './part-rows';
 import { ArmcareInline } from './armcare-today';
-import { MechanicsInline } from './mechanics-inline';
 import { detailTarget, partHeadText, todayRingOf } from './switch-state';
 import { TrainingSwitch, type SwitchHead } from './training-switch';
 import { ProgramCards } from './program-cards';
@@ -139,9 +138,8 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
   const mechanics = cardOf('mechanics');
   const day = data?.today ?? today;
   /* 펼친 칸이 읽은 실제 상태(머리 줄 글) — 칸이 떨어지면(날짜 · 계정이 바뀜) 비운다 */
-  const [inlineStatus, setInlineStatus] = useState<{ armcare?: string | null; mechanics?: string | null }>({});
+  const [inlineStatus, setInlineStatus] = useState<{ armcare?: string | null }>({});
   const setArmcareStatus = useCallback((v: string | null) => setInlineStatus((p) => (p.armcare === v ? p : { ...p, armcare: v })), []);
-  const setMechanicsStatus = useCallback((v: string | null) => setInlineStatus((p) => (p.mechanics === v ? p : { ...p, mechanics: v })), []);
 
   return (
     <ScrollView
@@ -168,17 +166,17 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
       <RecoveryNotice />
 
       {/*
-       * 오늘 운동 · 암케어 · 투구 레슨 펼치기 판(TRAINING-SWITCH-1218) — 하나만 펼치고, 머리 줄은 늘 그 상세 화면으로. 출시 전 베타로 잠긴 칸은
+       * 오늘 운동 · 암케어 펼치기 판(TRAINING-SWITCH-1218, 투구 레슨은 2026-12-20 투구 탭으로) — 하나만 펼치고, 머리 줄은 늘 그 상세 화면으로. 출시 전 베타로 잠긴 칸은
        * 자물쇠 덮개(LockCover) — 펼치지 않는다
        */}
       {data ? (
         <TrainingSwitch
           day={day}
-          locks={{ today: false, armcare: !canOpen('/training-armcare', release), mechanics: !canOpen('/training-mechanics', release) }}
+          parts={['today', 'armcare']}
+          locks={{ today: false, armcare: !canOpen('/training-armcare', release), mechanics: true }}
           heads={{
             today: todayHead(todayCard),
             armcare: partHead('armcare', armcare, inlineStatus.armcare ?? null),
-            mechanics: partHead('mechanics', mechanics, inlineStatus.mechanics ?? null),
           }}
           onDetail={openPart}
           panels={{
@@ -201,9 +199,6 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
                 />
               ) : null,
             armcare: () => <ArmcareInline day={day} onChanged={() => void load()} onStatus={setArmcareStatus} />,
-            mechanics: () => (
-              <MechanicsInline day={day} openDetail={() => openPart('mechanics')} onChanged={() => void load()} onStatus={setMechanicsStatus} />
-            ),
           }}
         />
       ) : !error ? (
@@ -234,12 +229,11 @@ export function TrainingTab({ sharedHeader = false, today, bottom, onWeb }: { sh
 
       {data?.programs ? <ProgramCards key={data.programs.activeId} shelf={data.programs} today={day} /> : null}
 
-      {/* 영상 라이브러리 — 운동 영상 · 투구 드릴(2026-10-29 상단 메뉴 개편으로 더보기에서 옮겨 왔다 — 드릴은 트레이닝 소속) */}
+      {/* 영상 라이브러리 — 운동 영상(투구 드릴은 2026-12-20 투구 탭 홈의 '드릴 영상'으로 갔다) */}
       <View style={[styles.library, { backgroundColor: c.card, boxShadow: c.float }]}>
         {(
           [
             { href: '/library/training', title: '운동 영상', icon: 'clapperboard' },
-            { href: '/library/mechanics', title: '투구 드릴', icon: 'target' },
             { href: '/training/settings', title: '트레이닝 설정', icon: 'settings' },
           ] as const
         ).map((it, i) => (

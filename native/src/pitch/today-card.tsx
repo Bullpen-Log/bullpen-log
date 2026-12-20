@@ -6,7 +6,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { rpc } from '~/lib/rpc';
 import { cacheEpoch } from '~/lib/store';
-import { SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { RADIUS, SURFACE, TYPE, usePalette } from '~/lib/ui';
+import { HomeCardLight } from '~/shell/home-card-light';
 import { Icon } from '~/shell/icon';
 import { fadeIn } from '~/shell/motion';
 import { Press } from '~/shell/press';
@@ -28,6 +29,9 @@ type Today = {
   unloggedVelocity: number | null;
   /** 던진 뒤 회복식 한 줄(그날 화면 — 웹 NutritionLineNote). 오늘 불펜 · 라이브 · 경기를 남겼을 때만 */
   nutritionLine: { title: string; text: string; example: string | null; href: string } | null;
+  /** 부하 지수 · 구간 이름, 마지막으로 던진 날부터 며칠 — 옛 서버는 안 보낸다(그러면 '-') */
+  load?: { ratio: number | null; label: string | null };
+  restDays?: number | null;
 };
 let cached: Today | null = null;
 /* 받아 둔 값을 쓴 요청 번호 — 늦게 시작한 요청이 둔 값을 앞 요청의 늦은 답이 덮지 않게 */
@@ -192,6 +196,120 @@ export function PitchTodayCard({
     </Animated.View>
   );
 }
+
+/** 진행 중인 스로잉 프로그램 한 줄 — 없으면 null(프로그램 줄 · 이어하기 단추를 안 그린다) */
+export type HomeProgram = { title: string; done: number; total: number };
+
+/**
+ * 투구 탭 홈 맨 위 카드(2026-12-20 김민 확정 시안 16) — 세 칸(팔 상태 · 부하 지수 · 마지막 투구) + 주 단추.
+ * 스로잉 프로그램이 진행 중이면 같은 카드 안에 진행 줄을 넣고 단추를 [이어하기 | 투구 기록] 둘로 — 프로그램이 있든 없든 카드 자리 · 모양이 같다.
+ * 글자는 다섯 단계(28 · 20 · 17 · 15 · 13)만, 한 줄은 한 크기. 주의 · 위험만 까닭 한 줄(안전 문장은 숨기지 않는다).
+ * 기록 단추의 뜻은 PitchTodayCard 와 같다: 안 남긴 측정이 있으면 '측정한 N구 기록에 반영', 오늘 남겼으면 '오늘 기록 보기'.
+ */
+export function PitchHomeCard({
+  today,
+  logs = null,
+  state,
+  program,
+  onProgram,
+  onRecords,
+}: {
+  today: string;
+  logs?: PitchLog[] | null;
+  state: PitchTodayState;
+  program: HomeProgram | null;
+  onProgram: () => void;
+  onRecords?: () => void;
+}) {
+  const c = usePalette();
+  const { current, failed, go } = state;
+  const level = current?.status.level;
+  const tone = level ? { danger: c.danger, caution: c.warn, safe: c.ok }[level] : c.muted;
+  const pending = current?.unloggedVelocity ?? 0;
+  const resting = !pending && isRecordedRest(logs, today);
+  const logged = (!!current?.logged || resting) && !pending;
+  const ratio = current?.load?.ratio;
+  const rest = current?.restDays;
+  const recordLabel = pending ? `측정한 ${pending}구 기록에 반영` : logged ? '오늘 기록 보기' : '투구 기록';
+  const record = () => (logged && onRecords ? onRecords() : pushOpen(go as Href));
+  const warn = level === 'danger' || level === 'caution';
+  return (
+    <Animated.View layout={LinearTransition.duration(260)} style={[home.card, { backgroundColor: c.card, boxShadow: c.floatHero }]}>
+      <HomeCardLight c={c} radius={RADIUS.card} />
+      <View style={home.cols}>
+        <View style={home.col} accessible accessibilityLabel={`팔 상태 ${level ? LEVEL[level] : failed ? '확인 필요' : '확인 중'}`}>
+          <Text style={[home.label, { color: c.muted }]}>팔 상태</Text>
+          <View style={home.valueRow}>
+            {level ? <View style={[home.dot, { backgroundColor: tone }]} /> : null}
+            <Text style={[home.value, { color: c.ink }]}>{level ? LEVEL[level] : '-'}</Text>
+          </View>
+        </View>
+        <View style={[home.col, home.divided, { borderLeftColor: c.line }]} accessible accessibilityLabel={`부하 지수 ${ratio != null ? ratio.toFixed(2) : '없음'} ${current?.load?.label ?? ''}`}>
+          <Text style={[home.label, { color: c.muted }]}>부하 지수</Text>
+          <View style={home.valueRow}>
+            <Text style={[home.value, { color: c.ink }]}>{ratio != null ? ratio.toFixed(2) : '-'}</Text>
+            {ratio != null && current?.load?.label ? <Text style={[home.unit, { color: c.muted }]}>{current.load.label}</Text> : null}
+          </View>
+        </View>
+        <View style={[home.col, home.divided, { borderLeftColor: c.line }]} accessible accessibilityLabel={`마지막 투구 ${rest == null ? '기록 없음' : rest === 0 ? '오늘' : `${rest}일 전`}`}>
+          <Text style={[home.label, { color: c.muted }]}>마지막 투구</Text>
+          <View style={home.valueRow}>
+            <Text style={[home.value, { color: c.ink }]}>{rest == null ? '-' : rest === 0 ? '오늘' : String(rest)}</Text>
+            {rest ? <Text style={[home.unit, { color: c.muted }]}>일 전</Text> : null}
+          </View>
+        </View>
+      </View>
+      {warn && current ? (
+        <Text lineBreakStrategyIOS="hangul-word" style={[home.why, { color: tone }]}>
+          {current.status.headline}
+        </Text>
+      ) : null}
+      {program ? (
+        <View style={[home.program, { borderTopColor: c.line }]} accessible accessibilityLabel={`진행 중인 프로그램 ${program.title}, ${program.total}회 중 ${program.done}회 마침`}>
+          <View style={home.programHead}>
+            <Text style={[home.title, { color: c.ink }]}>{program.title}</Text>
+            <Text style={[home.unit, { color: c.muted }]}>{`${program.done} / ${program.total}회`}</Text>
+          </View>
+          <View style={home.segs}>
+            {Array.from({ length: program.total }, (_, i) => (
+              <View key={i} style={[home.seg, { backgroundColor: i < program.done ? c.action : c.line, opacity: i === program.done ? 0.55 : 1 }, i === program.done && { backgroundColor: c.action }]} />
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {program ? (
+        <View style={home.buttons}>
+          <ActionButton label="이어하기" icon="play" onPress={onProgram} style={home.grow} />
+          <ActionButton label={recordLabel} icon={logged ? 'chevron-right' : 'plus'} tone="secondary" onPress={record} style={pending ? home.grow : home.side} />
+        </View>
+      ) : (
+        <ActionButton label={recordLabel} icon={logged ? 'chevron-right' : 'plus'} tone={logged ? 'secondary' : 'primary'} onPress={record} />
+      )}
+      {!current && failed ? <Text style={[home.label, { color: c.muted }]}>오늘 기록을 불러오지 못했어요</Text> : null}
+    </Animated.View>
+  );
+}
+
+const home = StyleSheet.create({
+  card: { borderRadius: RADIUS.card, padding: 20, gap: 16 },
+  cols: { flexDirection: 'row' },
+  col: { flex: 1, gap: 6 },
+  divided: { paddingLeft: 16, borderLeftWidth: StyleSheet.hairlineWidth },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5, minHeight: 25 },
+  value: { fontSize: 20, lineHeight: 25, fontWeight: '600', letterSpacing: -0.4 },
+  unit: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  dot: { width: 8, height: 8, borderRadius: 4, alignSelf: 'center', marginRight: 2 },
+  why: { fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: -2 },
+  program: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 10 },
+  programHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, flexShrink: 1 },
+  segs: { flexDirection: 'row', gap: 3 },
+  seg: { flex: 1, height: 6, borderRadius: 3 },
+  buttons: { flexDirection: 'row', gap: 10 },
+  grow: { flex: 1 },
+  side: { flexBasis: 132, flexGrow: 0 },
+});
 
 const styles = StyleSheet.create({
   card: SURFACE.card,

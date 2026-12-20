@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics';
+import { type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -26,14 +27,18 @@ import { type Palette, usePalette, withAlpha } from '~/lib/ui';
 import type { PitchLog } from '~/pitch/api';
 import type { RecordsCategory } from '~/records/intent';
 import { Icon } from '~/shell/icon';
+import { LOCKED_HINT, LOCK_DIM, LockBadge } from '~/shell/locked';
+import { useMenu } from '~/shell/menu-store';
 import { Press } from '~/shell/press';
+import { canOpen, noticeLocked, pushOpen, useRelease } from '~/shell/release';
 import { loadDay, type AppHome, type DayDetail } from './api';
 import { useHomeSwipe } from './camera-swipe';
 import { pitchCard, workoutCard } from './plan-model';
 import { WeekDateRail } from '~/shell/week-date-rail';
 
-const PITCH_ART = require('../../assets/home-actions/pitch-night.webp');
-const TRAINING_ART = require('../../assets/home-actions/training-night.webp');
+/* 아래 두 카드 — 구속 측정 · ABS(2026-12-20 김민: 투구 기록하기 · 운동 일정 만들기 자리. 투구 탭이 투구 레슨이 되며 두 도구가 홈으로 왔다) */
+const SPEED_ART = require('../../assets/home-actions/speed-night.webp');
+const ABS_ART = require('../../assets/home-actions/abs-night.webp');
 /* 완료 체크 — 2026-12-05 김민: 체크가 작다 → 원 27 → 34, 체크 선 길고 굵게 */
 const CHECK_SIZE = 34;
 const CHECK_LENGTH = 20;
@@ -57,9 +62,7 @@ type Props = {
   highlight?: ReactNode;
   onCheckin: () => void;
   onPitch: () => void;
-  pitchShowsRecords: boolean;
-  onWorkout: () => void;
-  /** 위 체크 칸의 운동 — 상태 칸이라 트레이닝 탭으로 넘긴다(2026-12-16 김민). 밑의 큰 카드는 onWorkout 그대로 */
+  /** 위 체크 칸의 운동 — 상태 칸이라 트레이닝 탭으로 넘긴다(2026-12-16 김민) */
   onWorkoutCheck: () => void;
   onRecords: (date: string, category?: RecordsCategory) => void;
 };
@@ -77,8 +80,6 @@ export function DailyOverview({
   highlight,
   onCheckin,
   onPitch,
-  pitchShowsRecords,
-  onWorkout,
   onWorkoutCheck,
   onRecords,
 }: Props) {
@@ -162,46 +163,15 @@ export function DailyOverview({
           : missingHistory
     : trained && home.workout ? `${home.workout.done}개` : todayWorkout.value + todayWorkout.unit;
 
+  /* 구속 측정 · ABS — 날짜와 상관없는 도구라 지난 날 · 예정일에도 같다. 잠긴 계정은 같은 자리에 흐린 그림 + 자물쇠(누르면 안내만) */
+  const release = useRelease();
+  const menu = useMenu();
+  const canAbs = menu.isAdmin === true || menu.groups.some((g) => g.items.some((i) => i.href === '/abs'));
   const actions = [
-    {
-      key: 'pitch',
-      title: future
-        ? '투구'
-        : old || pitchShowsRecords
-          ? '투구 기록 보기'
-          : home.pitchLocked
-            ? '투구 설정하기'
-            : '투구 기록하기',
-      caption: pitched ? pitchCaption : undefined,
-      art: PITCH_ART,
-      onPress: old ? () => onRecords(selected, 'pitch') : onPitch,
-    },
-    {
-      key: 'training',
-      title: future
-        ? '운동'
-        : old
-          ? '운동 기록 보기'
-          : {
-              locked: '운동 설정하기',
-              none: '운동 일정 만들기',
-              todo: '오늘 운동 보기',
-              doing: '운동 이어서 하기',
-              done: '운동 완료',
-            }[todayWorkout.state],
-      caption: old
-        ? trained
-          ? '완료'
-          : undefined
-        : ['todo', 'doing'].includes(todayWorkout.state)
-          ? todayWorkout.meta
-          : undefined,
-      art: TRAINING_ART,
-      onPress: old ? () => onRecords(selected, 'training') : onWorkout,
-    },
+    { key: 'speed', title: '구속 측정', art: SPEED_ART, href: '/velocity?mode=speed', locked: !canOpen('/velocity?mode=speed', release) },
+    { key: 'abs', title: 'ABS', art: ABS_ART, href: '/velocity?mode=abs', locked: !canAbs || !canOpen('/velocity?mode=abs', release) },
   ] as const;
   const stackActions = fontScale >= 1.45;
-  const alignCaptions = !future && !stackActions && actions.some((action) => !!action.caption);
   const completionKey = `${cacheEpoch()}:${selected}`;
 
   return (
@@ -249,7 +219,7 @@ export function DailyOverview({
           done={pitched}
           disabled={future}
           c={c}
-          onPress={actions[0].onPress}
+          onPress={old ? () => onRecords(selected, 'pitch') : onPitch}
         />
         <Completion
           key={`training-${completionKey}`}
@@ -269,33 +239,29 @@ export function DailyOverview({
             key={action.key}
             card
             accessibilityRole="button"
-            accessibilityLabel={[action.title, future ? '예정일' : action.caption]
-              .filter(Boolean)
-              .join(', ')}
-            disabled={future}
-            onPress={action.onPress}
-            style={[
-              styles.action,
-              { boxShadow: c.floatHero },
-              stackActions && { flex: 0, aspectRatio: 2.15 },
-              future && { opacity: 0.68 },
-            ]}
+            accessibilityLabel={action.locked ? `${action.title}, 준비 중` : action.title}
+            accessibilityHint={action.locked ? LOCKED_HINT : undefined}
+            accessibilityState={{ disabled: action.locked }}
+            onPress={action.locked ? noticeLocked : () => pushOpen(action.href as Href)}
+            style={[styles.action, { boxShadow: c.floatHero }, stackActions && { flex: 0, aspectRatio: 2.15 }]}
           >
             <View style={styles.actionFace}>
-              <Image accessibilityIgnoresInvertColors resizeMode="stretch" source={action.art} style={[StyleSheet.absoluteFill, styles.actionArt]} />
+              <Image
+                accessibilityIgnoresInvertColors
+                resizeMode="stretch"
+                source={action.art}
+                style={[StyleSheet.absoluteFill, styles.actionArt, action.locked && { opacity: LOCK_DIM }]}
+              />
               <View pointerEvents="none" style={styles.actionEdge} />
+              {action.locked ? <LockBadge size={40} ring="#172337" style={styles.actionLock} /> : null}
               <View style={styles.actionLabel}>
                 <View style={styles.actionTitleRow}>
-                  <Text lineBreakStrategyIOS="hangul-word" style={styles.actionTitle}>
+                  <Text lineBreakStrategyIOS="hangul-word" style={[styles.actionTitle, action.locked && { color: '#a9b6c8' }]}>
                     {action.title}
                   </Text>
-                  {!future ? <Icon name="chevron-right" size={15} color="#cbdef3" /> : null}
+                  {action.locked ? null : <Icon name="chevron-right" size={15} color="#cbdef3" />}
                 </View>
-                {!future && (action.caption || alignCaptions) ? (
-                  <Text numberOfLines={stackActions ? 2 : 1} style={styles.actionCaption}>
-                    {action.caption ?? '\u00a0'}
-                  </Text>
-                ) : null}
+                {action.locked ? <Text style={styles.actionCaption}>준비 중</Text> : null}
               </View>
             </View>
           </Press>
@@ -533,5 +499,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
     color: '#f2f7ff',
   },
-  actionCaption: { fontSize: 11, color: '#b9d2ea' },
+  actionCaption: { fontSize: 11, color: '#8493a8' },
+  actionLock: { position: 'absolute', alignSelf: 'center', top: '28%' },
 });

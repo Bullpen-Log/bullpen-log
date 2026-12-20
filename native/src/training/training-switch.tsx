@@ -33,16 +33,19 @@ export type SwitchHead = { name: string; status: string; sub: string; icon: Reac
 
 export function TrainingSwitch({
   day,
+  parts = SWITCH_ORDER,
   heads,
   locks,
   panels,
   onDetail,
 }: {
   day: string;
-  heads: Record<SwitchPart, SwitchHead>;
+  /** 그릴 칸 — 트레이닝 탭은 오늘 운동 · 암케어만(2026-12-20 투구 레슨은 투구 탭으로 갔다). 안 그리는 칸은 locks 를 true 로 */
+  parts?: readonly SwitchPart[];
+  heads: Partial<Record<SwitchPart, SwitchHead>>;
   locks: SwitchLocks;
   /** 칸의 몸 — 처음 펼칠 때 그린다 */
-  panels: Record<SwitchPart, () => ReactNode>;
+  panels: Partial<Record<SwitchPart, () => ReactNode>>;
   onDetail: (part: SwitchPart) => void;
 }) {
   const c = usePalette();
@@ -65,8 +68,9 @@ export function TrainingSwitch({
 
   return (
     <View style={{ gap: SPACE.gap }}>
-      {SWITCH_ORDER.map((part) => {
+      {parts.map((part) => {
         const h = heads[part];
+        if (!h) return null;
         const open = isShown(shownState, part);
         const mounted = shownState.mounted.includes(part);
         const count = h.count ? `. ${h.count}` : '';
@@ -123,7 +127,7 @@ export function TrainingSwitch({
                   importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
                   pointerEvents={open ? 'auto' : 'none'}
                 >
-                  {panels[part]()}
+                  {panels[part]?.()}
                 </View>
               ) : null}
             </Animated.View>

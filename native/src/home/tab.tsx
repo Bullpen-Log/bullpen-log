@@ -374,14 +374,6 @@ export function HomeTab({
   ];
   const pitchShowsRecords = !!home?.pitchDone || !canOpen(pitchHref, release);
   const openPitch = () => pitchShowsRecords ? openRecords(today, 'pitch') : go(pitchHref);
-  const openWorkout = () => {
-    if (home?.trainingLocked) return go('/setup/training');
-    const w = home?.workout;
-    /* 다 마친 오늘 운동 읽기는 기록 탭 오늘 · 트레이닝으로(PITCH-RECORDS-MINIMAL01 R2) — 시작 · 이어서는 트레이닝 화면 그대로 */
-    if (w && w.total > 0 && w.done >= w.total) return openRecords(today, 'training');
-    pushOpen({ pathname: '/training-today' as Href as never, params: { today, fromHome: '1' } });
-  };
-
   const warnings =
     home?.painWords || home?.recovering ? (
       <View style={{ gap: SPACE.gap }}>
@@ -431,8 +423,6 @@ export function HomeTab({
                   highlight={<HighlightCard items={highlights} onVisible={onHighlightVisible} />}
                   onCheckin={() => openCheckin()}
                   onPitch={openPitch}
-                  pitchShowsRecords={pitchShowsRecords}
-                  onWorkout={openWorkout}
                   onWorkoutCheck={() => (home?.trainingLocked ? go('/setup/training') : onTab('/training'))}
                   onRecords={openRecords}
                 />
