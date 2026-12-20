@@ -149,7 +149,7 @@ const exerciseRows = unstable_cache(
      :v88 — 버티기 12개 이름(같은 스크립트) · 밴드 에센트릭 오버로드 둘을 높음 · 강화로(scripts/library-eccentric-band-2026-12-16.mjs).
      :v89 — 케틀벨 코크스크루 로우 · 플라이오볼 손목 드롭 캐치의 손 방향을 원본 영상대로 (scripts/library-corkscrew-row-2026-12-12.mjs · library-wrist-drop-catch-2026-12-12.mjs).
      :v90 — 덤벨 레터럴 레이즈 → 사이드 레터럴 레이즈(scripts/library-side-lateral-raise-2026-12-19.mjs). */
-  ['library:exercises:v91'],
+  ['library:exercises:v92'],
   { tags: [LIBRARY_TAG] }
 );
 
