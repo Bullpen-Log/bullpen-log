@@ -1,5 +1,8 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
+import { itemView, editItem } from '@/lib/coach/delegation';
+
 /**
  * 코치 알림 시간 설정(2026-12-11, docs/designs/2026-12-11-coach-proactive-notifications.md 3 · 4절) — 앱 'coach-notify.*' RPC(app/api/rpc/registry.ts).
  * - 시간 알림은 기존 '코치가 먼저 말 걸기'(우산)와 따로, 사용자가 켠 뒤에만. 켤 때 계정 시간대 하나를 확인받는다(앱이 이 기기 시간대를 보여 주고 함께 보낸다).
@@ -184,7 +187,10 @@ async function viewOf(userId: string, locale: CoachLocale, device: string | null
     kinds: [...NUDGE_KINDS_OF[style.coach]],
     todayReply: reply?.reason === 'done' || reply?.reason === 'skip' ? reply.reason : null,
     today,
-    ...(rulesReady() ? await rulesViewOf(userId, prefs) : {}),
+    ...(rulesReady() ? {
+      ...await rulesViewOf(userId, prefs),
+      items: [...NUDGE_KINDS_OF[style.coach], ...RULE_KINDS, 'workout-offer' as const].map(kind => itemView(prefs, kind, today)),
+    } : {}),
   };
 }
 
@@ -238,7 +244,7 @@ export async function setCoachNotify(
   const locale = await coachLocaleFor(user.id);
   if (!(await activeCoach(user))) return { ok: false, error: errorText('inactive', locale), code: 'inactive' };
   const p = readNotifyPatch(patch);
-  if (!p || (p.rule && !rulesReady())) return { ok: false, error: errorText('invalid', locale), code: 'invalid' };
+  if (!p || ((p.rule || p.item) && !rulesReady())) return { ok: false, error: errorText('invalid', locale), code: 'invalid' };
   const device = deviceTz();
   const now = new Date();
   /* 습관 제안의 표본은 잠금 밖에서 읽는다(기록 읽기 — 잠금을 오래 쥐지 않게). 제안 자체는 잠금 안의 설정(시간대 · 직접 정한 시각 · 받은 · 넘긴 열쇠)으로 다시 셈한다 */
@@ -268,12 +274,22 @@ export async function setCoachNotify(
     });
     if (!applied.ok) return { ok: false as const, code: applied.error };
     const next: NotifyPrefs = app ? { ...applied.prefs, locale: app } : applied.prefs;
+    if (p.item) {
+      const code = editItem(next, p.item, { today: localPartsOf(now, tz).date, now: now.toISOString(),
+        grant: await aiGrantOf(tx, user.id), revision: randomUUID() });
+      if (code) return { ok: false, code } as const;
+    }
+    if (p.rule) {
+      // Old clients can still turn a rule off. Never turn an existing one-shot into a repeating rule.
+      const kind = p.rule.id === 'weekly' ? 'weekly' : p.rule.id === 'game' ? 'rule-game' : 'rule-bullpen';
+      next.controls = { ...next.controls, [kind]: { ...(p.rule.on ? next.controls?.[kind] : {}), revision: randomUUID() } };
+    }
     await tx.coachProfile.update({ where: { userId: user.id }, data: { notify: notifyJson(next) } });
     return { ok: true as const };
   });
   if (!r.ok) {
     /* 보인 제안이 바뀌었으면 새 화면을 함께 — 앱이 새 제안을 그리고 다시 확인받는다 */
-    if (r.code === 'habit-stale') return { ok: false, error: errorText(r.code, locale), code: r.code, view: await viewOf(user.id, locale, device, now) };
+    if (r.code === 'habit-stale' || p.item) return { ok: false, error: errorText(r.code, locale), code: r.code, view: await viewOf(user.id, locale, device, now) };
     return { ok: false, error: errorText(r.code, locale), code: r.code };
   }
   /* 아직 안 집힌 후보를 새 설정에 맞춘다 — 저장은 이미 됐으니 실패해도 막지 않는다(크론 · 보내기 직전 확인이 뒤에 다시 본다) */

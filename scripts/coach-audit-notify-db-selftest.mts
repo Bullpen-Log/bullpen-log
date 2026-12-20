@@ -770,7 +770,30 @@ const actAs = async (id: string) => {
   await db.$executeRawUnsafe("SET TIME ZONE 'UTC'");
   const notes = await notesOf(k);
   check(notes.length === 1 && pushesTo(k).length === 1 && notes[0].id === nudge.id, '동시 코치 알림 하나만 저장하고 전송한다');
-  check(probe.join(',') === 'lock,clock,insert' && +notes[0]?.createdAt >= before && +notes[0]?.createdAt <= Date.now(), '센터 잠금 뒤 UTC 시각으로 코치 알림 저장 ' + probe.join(','));
+  check(probe.join(',') === 'lock,coach,clock,insert' && +notes[0]?.createdAt >= before && +notes[0]?.createdAt <= Date.now(), '센터와 코치를 차례로 잠근 뒤 UTC 시각으로 코치 알림 저장 ' + probe.join(','));
+}
+
+// The first pause can arrive after the preflight SELECT but before the inbox transaction.
+{
+  const k = await kangReady();
+  let paused = false;
+  const racing = new Proxy(db as object, {
+    get(target, key) {
+      const value = Reflect.get(target, key);
+      if (key === '$queryRaw') return async (q: TemplateStringsArray, ...args: unknown[]) => {
+        const before = await value.call(target, q, ...args);
+        if (!paused && Array.isArray(q) && q.join('?').includes('SELECT p."notify"')) {
+          paused = true;
+          await setPrefs(db, k, { controls: { 'kang-start': { revision: 'first', resumeOn: '2026-12-17' } } });
+        }
+        return before;
+      };
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as Db;
+  const result = await SD.dispatchRow({ ...rt('2026-12-17T00:21:00Z'), db: racing }, (await rowOf(k, KEY))!);
+  check(paused && result.result === 'blocked' && !(await notesOf(k)).length && !pushesTo(k).length,
+    '저장 직전 처음 쉬기를 선택해도 알림함과 푸시 모두 건너뛴다');
 }
 
 // Change the permission, token owner, or read status in the gap before provider dispatch.

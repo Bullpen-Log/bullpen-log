@@ -1,3 +1,4 @@
+import type { Topic, ItemChange } from '@/lib/coach/delegation';
 import { notifyStatusOf, notifyStatusText } from '~/coach/notify-status';
 import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { datePickerStyle } from '@expo/ui/swift-ui/modifiers';
@@ -33,6 +34,7 @@ import {
   habitPatch,
   hmOf,
   kindWhen,
+  itemPatch,
   minuteOf,
   modePatch,
   notifyViewOf,
@@ -69,6 +71,7 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
   const inset = useSafeAreaInsets();
   const locale = useAppCoachLocale();
   /* 상태 한 줄의 기준 시각 — 화면을 연 때(그리는 동안 바뀌지 않게) */
+  const [expanded, setExpanded] = useState<Topic | null>(null);
   const [openedAt] = useState(() => new Date());
   const t = coachCopy(locale);
   const [view, setView] = useState<CoachNotifyView | null>(null);
@@ -120,11 +123,16 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
       if (r.ok && next) {
         setView(next);
         setConfirm(null);
+        if (patch.item) setExpanded(null);
         const said = patchToast(t, patch);
         AccessibilityInfo.announceForAccessibility(said);
         toast(said);
       } else {
-        const said = notifyErrorText(t, r.ok ? undefined : r.code, kangName);
+        if (!r.ok && r.view && patch.item) {
+          const latest = notifyViewOf(r.view);
+          if (latest) setView(latest);
+        }
+        const said = !r.ok && patch.item && r.code === 'invalid' ? t.notifyItemStale : notifyErrorText(t, r.ok ? undefined : r.code, kangName);
         setProblem(said);
         AccessibilityInfo.announceForAccessibility(said);
       }
@@ -181,6 +189,46 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
           onCancel={() => setConfirm(null)} onConfirm={() => void save(roughPatch(view, true))}
           sample={{ label: t.notifyRoughSampleLabel, text: view.roughSample }} />
       );
+    const controls = (kind: Topic, enabled?: boolean) => {
+      const item = view.items?.find(x => x.kind === kind);
+      if (!view.on || !item) return null;
+      const label = kind === 'workout-offer' ? t.notifyOfferName : t.notifyKindName[kind];
+      const actions = t.notifyItemActions;
+      const mode = enabled === false ? 'off' : item.once ? 'once' : 'repeat';
+      const options: ItemChange['action'][] = enabled === undefined ? [] : ['once', 'repeat', 'off'];
+      if (enabled !== false) {
+        if (item.resumeOn) options.push('resume');
+        else options.push('today', 'week');
+      }
+      const summary = item.resumeOn && enabled !== false
+        ? [enabled === undefined ? '' : actions[mode], t.notifyItemFrom + ' ' + dateKeyLabel(t, item.resumeOn)].filter(Boolean).join(' · ')
+        : enabled === undefined ? t.on : actions[mode];
+      const open = expanded === kind;
+      return (
+        <View>
+          <Press accessibilityRole="button" accessibilityLabel={label + ', ' + summary} accessibilityState={{ expanded: open }}
+            disabled={busy} onPress={() => setExpanded(open ? null : kind)}
+            style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 6 }}>
+            <Text style={[TYPE.sub, { color: c.link, flexShrink: 1, fontWeight: '600' }]}>{summary}</Text>
+            <Icon name={open ? 'chevron-down' : 'chevron-right'} size={15} color={c.muted} />
+          </Press>
+          {open && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {options.map(action => {
+              const chosen = enabled !== undefined && action === mode;
+              return (
+                <Press key={action} accessibilityRole="button" accessibilityLabel={label + ', ' + actions[action]}
+                  accessibilityState={{ selected: chosen }} disabled={busy || chosen}
+                  onPress={() => void save(itemPatch(view, kind, action))}
+                  style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 12,
+                    borderWidth: 1, borderColor: chosen ? c.link : c.line, backgroundColor: c.raised }}>
+                  <Text style={[TYPE.sub, { color: chosen ? c.link : c.ink, fontWeight: '600' }]}>{actions[action]}</Text>
+                </Press>
+              );
+            })}
+          </View>}
+        </View>
+      );
+    };
     const name = coachName(view.coach, locale);
     const paused = pausedNow(view);
     /* 지금 상태 한 줄(UX-135 7) — 정해진 시각 알림인지 기록에 반응하는 알림만인지, 다음 후보와 그 조건. 화면을 연 때 기준 */
@@ -221,6 +269,7 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
               <View key={kind} style={[st.block, i > 0 && [st.divided, { borderColor: c.line }]]}>
                 <Text style={[TYPE.body, { color: c.ink, fontWeight: '700' }]}>{t.notifyKindName[kind]}</Text>
                 <Text style={[TYPE.sub, { color: c.muted }]}>{kindWhen(t, view, kind)}</Text>
+                {kind !== 'weekly' && controls(kind)}
                 <View style={[st.quote, { borderColor: c.line, backgroundColor: c.page }]} accessible accessibilityLabel={`${t.notifyLockLabel}, ${nudgeBody(kind, locale).body}`}>
                   <Text style={[TYPE.sub, { color: c.muted }]}>{t.notifyLockLabel}</Text>
                   <Text style={[TYPE.body, { color: c.ink }]}>{nudgeBody(kind, locale).body}</Text>
@@ -347,12 +396,20 @@ export function CoachNotifySettings({ embedded = false, back, onBack }: { embedd
                       <View style={st.grow}>
                         <Text style={[TYPE.body, { color: c.ink }]}>{t.notifyKindName[ruleKind(r.id)]}</Text>
                         <Text style={[TYPE.sub, { color: c.muted }]}>{kindWhen(t, view, ruleKind(r.id))}</Text>
+                        {controls(ruleKind(r.id), r.on)}
                         {r.stale ? <Text style={[TYPE.sub, { color: c.danger }]}>{t.notifyRuleStale}</Text> : null}
                       </View>
-                      <Switch disabled={busy} accessibilityLabel={t.notifyKindName[ruleKind(r.id)]} accessibilityHint={kindWhen(t, view, ruleKind(r.id))} value={r.on}
-                        onValueChange={(on) => void save(rulePatch(r.id, on))} trackColor={{ true: c.action }} />
+                      {!view.items?.some(x => x.kind === ruleKind(r.id)) && <Switch disabled={busy} accessibilityLabel={t.notifyKindName[ruleKind(r.id)]} accessibilityHint={kindWhen(t, view, ruleKind(r.id))} value={r.on}
+                        onValueChange={(on) => void save(rulePatch(r.id, on))} trackColor={{ true: c.action }} />}
                     </View>
                   ))}
+                  {view.items?.some(x => x.kind === 'workout-offer') && (
+                    <View style={[st.block, st.divided, { borderColor: c.line }]}>
+                      <Text style={[TYPE.body, { color: c.ink }]}>{t.notifyOfferName}</Text>
+                      <Text style={[TYPE.sub, { color: c.muted }]}>{t.notifyOfferWhen}</Text>
+                      {controls('workout-offer')}
+                    </View>
+                  )}
                 </Group>
                 {!!view.ruleLog?.length && (
                   <View style={[st.card, { backgroundColor: c.card, borderColor: withAlpha(c.ink, 0.15), borderWidth: StyleSheet.hairlineWidth }]}>

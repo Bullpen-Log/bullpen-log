@@ -11,6 +11,8 @@ import { lockCoachChat, postToMain } from '@/lib/coach/threads';
 import { readCards } from '@/lib/coach/card';
 import { cardsJson } from '@/lib/coach/card-json';
 import { bindCards, generationOf, sameGeneration } from '@/lib/coach/confirm';
+import { sentTimes } from '@/lib/coach/nudge-ledger';
+import { pausedFor } from '@/lib/coach/delegation';
 import { readNotifyPrefs, isPaused } from '@/lib/coach/notify-prefs';
 import { effectiveStyle, readCoachStyle } from '@/lib/coach/style';
 import {
@@ -186,6 +188,10 @@ export async function postWorkoutOffer(user: User, review: Review) {
     if (!current || current.generatedAt?.getTime() !== generatedAt?.getTime()) return;
     const sentToday = await tx.coachNudge.findUnique({ where, select: { sentAt: true } });
     const s = library && generatedAt ? await snapshot(tx, user, day, library, now, generatedAt) : null;
+    const pausedOffer = s && generatedAt && (
+      pausedFor(s.prefs, 'workout-offer', localPartsOf(now, s.tz).date) ||
+      pausedFor(s.prefs, 'workout-offer', localPartsOf(generatedAt, s.tz).date, generatedAt)
+    );
     if (sentToday) {
       if (!sentToday.sentAt) return;
       // The daily event limits notifications, not the validity of the proposal.
@@ -205,7 +211,8 @@ export async function postWorkoutOffer(user: User, review: Review) {
       if (!previous || cards?.length !== 1) return; // Deleted conversations stay deleted.
       const old = cards[0];
       if (old.tool !== 'change_today' || old.end === 'cancelled' || old.receipt?.undone) return;
-      if (!s || inQuietHours(localPartsOf(now, s.tz).minutes, s.prefs.quiet)) {
+      if (!s || (pausedOffer && (old.args as { token?: string }).token !== s.token) ||
+          inQuietHours(localPartsOf(now, s.tz).minutes, s.prefs.quiet)) {
         if (!old.done && !old.end) await tx.coachMessage.update({
           where: { id: previous.id },
           data: { act: cardsJson([{ ...old, end: 'expired' }]), adjusts: Prisma.DbNull },
@@ -229,24 +236,9 @@ export async function postWorkoutOffer(user: User, review: Review) {
     }
     if (!s) return;
     const local = localPartsOf(now, s.tz);
-    if (inQuietHours(local.minutes, s.prefs.quiet)) return;
-    const sent = await tx.coachNudge.findMany({
-      where: {
-        userId,
-        sentAt: { gte: new Date(now.getTime() - 7 * DAY) },
-        status: { in: ['sent', 'unknown', 'sending'] },
-      },
-      select: { sentAt: true },
-    });
-    if (
-      !capsAllow(
-        sent.flatMap((x) => (x.sentAt ? [x.sentAt] : [])),
-        now,
-        s.tz,
-        CAPS[s.prefs.mode]
-      )
-    )
-      return;
+    if (inQuietHours(local.minutes, s.prefs.quiet) || pausedOffer) return;
+    const sent = await sentTimes(tx, userId, new Date(now.getTime() - 7 * DAY), false, 'all');
+    if (!capsAllow(sent, now, s.tz, CAPS[s.prefs.mode])) return;
     const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token, s.voice);
     await tx.coachNudge.create({
       data: {

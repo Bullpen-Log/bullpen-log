@@ -96,11 +96,11 @@ export async function cancelPendingKinds(db: Db, userId: string, kinds: readonly
  * 상한에 셀 보낸 시각들 — 개인화 알림(주간 리뷰 포함) 중 보냈거나 보냈을 수 있는 줄. 그림자 모드(COACH_NUDGE_SHADOW=1)면 그림자로 '보냈을' 줄도 센다
  * (실제 보낼 때와 같은 빈도를 흉내 낸다). since 는 지금부터 8일 전쯤(현지 날짜 · 7일 창을 덮게).
  */
-export async function sentTimes(db: Db, userId: string, since: Date, shadow = false): Promise<Date[]> {
+export async function sentTimes(db: Db, userId: string, since: Date, shadow = false, scope: 'timed' | 'all' = 'timed'): Promise<Date[]> {
   const rows = await db.coachNudge.findMany({
     where: {
       userId,
-      kind: { in: [...PERSONAL_KINDS] },
+      ...(scope === 'timed' ? { kind: { in: [...PERSONAL_KINDS, 'workout-offer'] } } : {}),
       sentAt: { gte: since },
       OR: [{ status: { in: [...SENTISH] } }, ...(shadow ? [{ status: 'suppressed', reason: 'shadow' }] : [])],
     },
@@ -155,7 +155,7 @@ export async function withdrawClaim(db: Db, id: string, attempts: number, to: { 
  * 껐다 켜기 · 쉬기 풀기 · 시각 되돌리기처럼 설정 때문에 취소된 줄 중 한 번도 시도하지 않은 것은 지금 설정으로 다시 연다(2026-12-11 감사 20).
  * 보냈거나 · 받았는지 모르거나 · 시도한 적이 있거나 · 사실(시작함 · 건너뛰기 · 통증) · 권리 · 상한으로 끝난 줄은 그대로다.
  */
-export const REOPENABLE_REASONS: ReadonlySet<string> = new Set(['off', 'paused', 'coach-changed', 'tz-changed', 'no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'next-day']);
+export const REOPENABLE_REASONS: ReadonlySet<string> = new Set(['off', 'paused', 'coach-changed', 'tz-changed', 'no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'next-day', 'rule-off']);
 export async function reopen(db: Db, userId: string, c: NudgeCandidate, fromReason: string): Promise<boolean> {
   if (!REOPENABLE_REASONS.has(fromReason)) return false;
   const u = await db.coachNudge.updateMany({

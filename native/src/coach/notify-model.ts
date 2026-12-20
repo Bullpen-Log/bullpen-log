@@ -1,3 +1,5 @@
+import { isTopic, readItem, type ItemChange, type Topic } from '@/lib/coach/delegation';
+import { isDay as isDateKey } from '@/lib/coach/period';
 import type { NotifyPatch } from '@/lib/coach/notify-prefs';
 import type { CoachNotifyView } from '@/lib/coach/notify-view';
 import { NUDGE_KINDS, type NudgeKind } from '@/lib/coach/proactive-copy';
@@ -54,6 +56,11 @@ export function notifyViewOf(raw: unknown): CoachNotifyView | null {
     todayReply: r.todayReply === 'done' || r.todayReply === 'skip' ? r.todayReply : null,
     today: typeof r.today === 'string' ? r.today : '',
     ...rulesPart(r),
+    ...(Array.isArray(r.items) ? { items: r.items.flatMap(x => {
+      if (!x || !isTopic(x.kind) || typeof x.revision !== 'string' || typeof x.once !== 'boolean' ||
+        !(x.resumeOn === null || isDateKey(x.resumeOn))) return [];
+      return [{ kind: x.kind, revision: x.revision, once: x.once, resumeOn: x.resumeOn }];
+    }) } : {}),
   };
 }
 
@@ -70,6 +77,11 @@ function rulesPart(r: Record<string, unknown>): Pick<CoachNotifyView, 'rules' | 
 }
 /** 맡긴 일 → 그 알림 종류(이름 · 언제 글을 같이 쓴다) */
 export const ruleKind = (id: RuleId): NudgeKind => (id === 'weekly' ? 'weekly' : RULE_KIND[id]);
+export function itemPatch(view: CoachNotifyView, kind: Topic, action: ItemChange['action']): NotifyPatch | null {
+  const item = readItem({ kind, action, day: view.today, revision: view.items?.find(x => x.kind === kind)?.revision });
+  return item ? { item } : null;
+}
+
 export const rulePatch = (id: RuleId, on: boolean): NotifyPatch => ({ rule: { id, on } });
 
 /* ─── 바꾸기(서버 setCoachNotify 에 그대로) ─── */

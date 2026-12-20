@@ -158,6 +158,37 @@ try {
         restSeconds: 90,
       },
     });
+  // A pause affects unsolicited messages only, with the same daily allowance as timed notices.
+  const paused = await seed('paused-workout');
+  const pausePrefs = { v: 1, on: true, tz: 'Asia/Seoul', locale: 'ko' };
+  await raw.coachProfile.update({ where: { userId: paused.id }, data: { notify: {
+    ...pausePrefs, controls: { 'workout-offer': { revision: 'pause', resumeOn: '2026-12-14' } },
+  } } });
+  await postWorkoutOffer(paused, stamp);
+  assert.equal((await messages(paused.id)).length, 0);
+  assert.deepEqual(await current(paused.id), plan);
+  await raw.coachProfile.update({ where: { userId: paused.id }, data: { notify: pausePrefs } });
+  await postWorkoutOffer(paused, stamp);
+  assert.equal((await messages(paused.id)).length, 1);
+  const { sentTimes } = await import('@/lib/coach/nudge-ledger');
+  assert.equal((await sentTimes(raw, paused.id, date)).length, 1);
+  {
+    await raw.coachProfile.update({ where: { userId: paused.id }, data: { notify: {
+      ...pausePrefs, controls: { 'workout-offer': { revision: 'paused-again', resumeOn: '2026-12-14' } },
+    } } });
+    await postWorkoutOffer(paused, stamp);
+    assert.ok(!readCards((await messages(paused.id))[0].act)![0].end);
+    const newer = new Date(+stamp + 60000);
+    now = +newer;
+    const next = { ...plan, minutes: 75 };
+    await raw.dailyTrainingSetup.updateMany({ where: { userId: paused.id }, data: { plan: next, generatedAt: newer } });
+    await postWorkoutOffer(paused, newer);
+    const history = await messages(paused.id);
+    assert.equal(history.length, 1);
+    assert.equal(readCards(history[0].act)![0].end, 'expired');
+    assert.deepEqual(await current(paused.id), next);
+    now = +stamp;
+  }
   const u = await seed('accept');
   await raw.coachProfile.update({ where: { userId: u.id }, data: { style: { v: 1, coach: 'park', speech: { park: 'casual' } } } });
   await postWorkoutOffer(u, stamp);
@@ -329,9 +360,28 @@ try {
     now = stamp.getTime();
   }
   assert.equal(await raw.notification.count(), 0);
-  assert.equal(await raw.user.count(), 21);
+  for (const cause of ['habit','timed']) {
+    const id = 'capped-' + cause;
+    const athlete = await seed(id);
+    if (cause === 'habit') {
+      await raw.notification.create({ data: {
+        userId: id, kind: 'coach', category: 'coach', eventKey: 'habit:training', title: 'test', body: 'test', link: '/training', createdAt: stamp,
+      } });
+    } else {
+      await raw.coachNudge.create({ data: {
+        userId: id, kind: 'weekly', eventKey: 'weekly:fixture', coach: 'ai', localDate: date, timeZone: 'Asia/Seoul',
+        dueAt: stamp, sentAt: stamp, status: 'sent', expiresAt: new Date(+stamp + 60000),
+      } });
+    }
+    await postWorkoutOffer(athlete, stamp);
+    assert.equal((await messages(id)).length, 0, cause);
+    assert.deepEqual(await current(id), plan);
+  }
+  assert.equal(await raw.notification.count(), 1);
+  assert.equal(await raw.notification.count({ where: { userId: 'capped-habit' } }), 1);
+  assert.equal(await raw.user.count(), 24);
   console.log(
-    'PGlite: 21 users, opt-in, entitlement, quiet, stale, revoke, start, expiry, unread, no-push, receipt, load, undo, refresh, decline, history and retry passed'
+    'PGlite: 24 users, item pause, shared limits, opt-in, entitlement, quiet, stale, revoke, start, expiry, unread, no-push, receipt, load, undo, refresh, decline, history and retry passed'
   );
 } catch (e) {
   console.error(
@@ -341,7 +391,7 @@ try {
           e.stack?.split('\n').slice(-4).join('\n').slice(-360)
       : String(e).slice(-650)
   );
-  process.exitCode = 1;
+  throw e;
 } finally {
   await raw.$disconnect();
   await server.stop();
