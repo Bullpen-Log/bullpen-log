@@ -55,6 +55,22 @@ try {
   assert.equal(await H.countOf(p1.id), 30);
   assert.equal(await endBoundCards(raw, id, main, 'cancelled'), 1);
   assert.equal(await pendingEdit(raw, id, main, floor), false);
+  // 답변 재작성은 원본 자료를 그대로 사용하고 도구나 쓰기 카드를 다시 열지 않는다.
+  queue(say('촬영하면 정확한 도수를 확인할 수 있어요.'), say('각도 수치는 확인할 수 없어요.'));
+  const angle = await sendTo(main, '착지하는 순간 제 상체 열림이 몇 도인지 수치만 알려 주세요.');
+  assert.equal(replyOf(angle), '각도 수치는 확인할 수 없어요.');
+  assert.equal(provider.requests.length, 2);
+  assert.equal(cardsOf(angle).length, 0);
+  assert.ok(JSON.stringify(provider.requests[1].body).includes('"tool_choice":{"type":"none"}'));
+  queue(say('체크인부터 해요.'), say('어제 공이 어느 쪽으로 빠졌는지 하나만 떠올려 보세요.'));
+  const rest = await sendTo(main, '오늘은 투구 없이 그 문제를 돌아보고 싶어요.');
+  assert.equal(replyOf(rest), '어제 공이 어느 쪽으로 빠졌는지 하나만 떠올려 보세요.');
+  assert.equal(provider.requests.length, 2);
+  assert.equal(cardsOf(rest).length, 0);
+  queue(say('어제 불펜은 30구였어요.'));
+  await sendTo(main, '어제 불펜은 몇 구였어요?');
+  assert.ok(JSON.stringify(provider.requests[0].body).includes('"tool_choice":{"type":"auto"}'));
+  assert.equal(await H.countOf(p1.id), 30);
   console.log('PASS coach live review isolated DB');
 } finally { await H.closeDb(); }
 process.exit(0);

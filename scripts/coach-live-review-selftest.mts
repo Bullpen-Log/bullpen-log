@@ -1,6 +1,6 @@
 // 실행 명령은 node --import ./scripts/alias-register.mjs scripts/coach-live-review-selftest.mts
 import assert from 'node:assert/strict';
-import { featureHint, missingRecordHint, shortMode, needsBriefRewrite } from '@/lib/coach/turn-guide';
+import { singleObservation, evidenceTopic, exceedsEvidence, featureHint, missingRecordHint, shortMode, needsBriefRewrite } from '@/lib/coach/turn-guide';
 import { briefReminder, COACH_IDS, DEFAULT_STYLE, styleRule } from '@/lib/coach/style';
 import { profanityIn } from '@/lib/coach/profanity';
 import { coachArmLine, throwsOf } from '@/lib/coach/ai-prompt';
@@ -47,4 +47,46 @@ assert.equal(new Set(COACH_IDS.map(c => briefReminder(c, 'one'))).size, 4);
 assert.equal(needsBriefRewrite('one', '한 가지 떠올려 보고 체크인해 줘.'), true);
 assert.ok(contexts.every(c => !c.includes(concern) && c.includes('평소와 달랐는지')));
 assert.equal(styleRule(DEFAULT_STYLE,'en','concern'), styleRule(DEFAULT_STYLE,'en'));
+for (const s of [
+  '어깨 돌리기와 밴드 외회전으로 준비해.', '어제 공마다 목표를 떠올려 봐.',
+  '어제 던진 모든 공을 적어 보세요.', '던질 때마다 지난주와 비교해.',
+  '거울을 보고 한 다음 체크인해.', '공을 던지기 전 몸을 풀어.',
+]) assert.ok(needsBriefRewrite('one', s), s);
+for (const q of ['오늘은 공 안 던질 거야. 그 조건에서 말해줘.', '오늘은 투구 없이 돌아보고 싶어요.', '공 안 잡을 거야. 그 전제로 하나만 알려줘.']) {
+  assert.equal(shortMode(q), 'noThrow');
+}
+for (const q of ['팔이 아파서 공 안 던질 거야. 조언 하나만.', '공 안 던질 거야. 어제 기록 보여줘.', '안 던져도 괜찮은 거야?', '오늘은 투구 없이 어떻게 운동 계획을 바꿔?']) {
+  assert.equal(shortMode(q), undefined);
+}
+assert.equal(shortMode('지금 바로 할 수 있는 일 딱 하나만 골라 줘.'), 'one');
+assert.ok(needsBriefRewrite('noThrow', '오늘 운동을 만들면 돼.'));
+assert.ok(needsBriefRewrite('noThrow', '흐름이 끊기지 않아.'));
+assert.ok(!needsBriefRewrite('noThrow', '어제 목표한 곳에서 공이 어디로 빠졌는지만 떠올려 봐.'));
+assert.equal(evidenceTopic('착지 때 상체가 몇 도 열렸어?'), 'angle');
+assert.equal(evidenceTopic('다시 찍으면 나와?', '어깨 각도는 얼마야?'), 'angle');
+assert.equal(evidenceTopic('다시 찍으면 나와?', '지난 주에 불펜 했어?'), undefined);
+assert.equal(evidenceTopic('상완 운동 벤치 각도 몇 도야?'), undefined);
+assert.equal(evidenceTopic('최고 구속 차이는?'), 'speed');
+assert.equal(evidenceTopic('오전 운동을 선호한다고 했었나?'), 'preference');
+assert.equal(evidenceTopic('내가 오늘 운동을 실제로 했어?'), 'work');
+assert.equal(evidenceTopic('투구 부하가 큰 거야?'), 'load');
+assert.ok(exceedsEvidence('angle', '촬영하면 정확한 도수를 확인할 수 있어요.'));
+assert.ok(exceedsEvidence('angle', '지금은 17도야.'));
+assert.ok(!exceedsEvidence('angle', '판정만으로 정확한 각도를 알 수 없어요.'));
+assert.ok(exceedsEvidence('speed', '구속은 저장할 수 없어요.'));
+assert.ok(exceedsEvidence('work', '아직 운동을 시작하지 않았어요.'));
+assert.ok(exceedsEvidence('preference', '설정에서 하루 운동 시간을 바꾸세요.'));
+assert.ok(exceedsEvidence('load', '오늘은 팔이 가장 지친 날이에요.'));
+const extra = '가장 아쉬웠던 장면 하나만 떠올려 보세요. 다음에는 잘된 점도 적어 보세요.';
+assert.equal(singleObservation('one', extra), '가장 아쉬웠던 장면 하나만 떠올려 보세요.');
+for (const ending of [' 조금이라도 아프면 멈춰요.', ' 오늘은 공을 던지지 마세요.', ' 주의가 필요해요.']) {
+  assert.equal(singleObservation('one', extra + ending), extra + ending);
+}
+assert.equal(singleObservation('concern', extra), extra);
+assert.equal(singleObservation(undefined, extra), extra);
+assert.ok(needsBriefRewrite('one', '손 힘을 풀고, 공을 손가락 끝에 올려 봐.'));
+assert.ok(needsBriefRewrite('one', '글러브 위치와 손끝을 살펴보세요.'));
+assert.ok(!needsBriefRewrite('one', '장면 하나를 떠올리고, 그때 느낌만 적어 봐.'));
+assert.ok(exceedsEvidence('load', '몸이 무겁게 느껴지는 건 자연스러워.'));
+assert.equal(singleObservation('one', '응, 그럼 한 장면만 보자. 좋았던 순간 하나만 떠올려 봐.'), '좋았던 순간 하나만 떠올려 봐.');
 console.log('PASS coach live review rules');

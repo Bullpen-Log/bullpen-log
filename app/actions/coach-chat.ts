@@ -83,7 +83,7 @@ import { compareClaimOk, dropInventedChange, dropUnsourced, editClaimOk, openedC
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { asksChange, readOnlyQuestion, reviseCueOf, undoMatches, withdrawsOf } from '@/lib/coach/intent';
 import { releaseStage } from '@/lib/release-gate';
-import { featureHint, missingRecordHint, shortMode } from '@/lib/coach/turn-guide';
+import { evidenceRule, evidenceTopic, featureHint, missingRecordHint, shortMode } from '@/lib/coach/turn-guide';
 import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
@@ -1188,25 +1188,28 @@ export async function sendCoachMessage(
     given.push(r.text);
     return r;
   } };
+  const topic = locale === 'ko' && !answer && !brief && !asksChange(said) && !hasHealthWords(said)
+    ? evidenceTopic(said, lines.at(-2)?.role === 'user' ? lines.at(-2)?.text : undefined) : undefined;
   const hints = locale === 'ko' && !answer && !brief ? [
+    topic ? evidenceRule[topic] : '',
     featureHint(said, { user, caps, stage: releaseStage() }),
     !context.anyRecord ? missingRecordHint(said) : '',
     /제안.*(?:하지\s*마|하지\s*말|그만)|그냥.*대로\s*할|원래대로\s*둘/.test(said)
       ? '제안을 거절했다. 원안을 유지한다는 답만 짧게 한다. 제안이나 체크인 안내를 반복하지 않는다.' : '',
-    /(?:몇|\d+)\s*분|운동\s*(?:시간|예정)|원래대로|버튼/.test(said)
+    topic !== 'preference' && /(?:몇|\d+)\s*분|운동\s*(?:시간|예정)|원래대로|버튼/.test(said)
       ? `저장된 주간 원안, 당일 권장 시간, 이미 생성한 운동을 구분한다. 몇 분으로 저장됐는지 물으면 원안부터 답한다. 체크인 후 사용자가 직접 운동을 만든다. 투구량만으로 실제 피로, 통증, 주간 순위를 단정하지 않는다. 주간 시간 선택은 ${COACH_MINUTES.join('·')}분이다. 오늘 운동 만들기의 회복 운동은 별도로 30·40분을 고를 수 있고 주간 원안은 유지된다.` : '',
     !asksChange(said) && /수정|바꾸|바꿔|바뀌|기록|원래|승인|버튼|카드|반영/.test(said) && await pendingEdit(prisma, user.id, histThread, floor)
       ? '이 대화에 아직 승인받지 않은 투구 기록 수정 제안이 있다. 제안은 저장값이 아니다. 원래 기록은 read_pitch_logs로 확인한다. 아직 반영되지 않았다고 답하고 새 카드나 취소를 안내하지 않는다.' : '',
     askedToRemember(said) && hasHealthWords(said)
       ? '부상이나 진단, 몸 상태는 장기 기억에 저장하지 않는다. 저장하지 않았음을 알리고 기억 켜기를 권하지 않는다.'
-      : /기억|선호|평소.*좋아|좋아한다고/.test(said) && caps.has('memory') && !await memoryOn(prisma, user.id, seat.grantId)
+      : (topic === 'preference' || /기억|선호|평소.*좋아|좋아한다고/.test(said)) && caps.has('memory') && !await memoryOn(prisma, user.id, seat.grantId)
         ? '현재 코치 기억이 꺼져 있어 저장된 선호는 확인할 수 없다. 이전에 무슨 말을 했는지나 삭제 여부는 추측하지 않는다. 하루 운동 시간은 분량이므로 오전·저녁 선호와 연결하거나 설정을 권하지 않는다.' : '',
   ].filter(Boolean) : [];
   const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [prompt, ...hints].join('\n');
   const turn: ChatTurn = decision ? {
     ok: true, model: 'local-training', usage: {}, spend: [], unknownCalls: 0,
     ms: Date.now() - sendStart, rounds: 0, reply: decision,
-  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { brief: answer ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
+  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { topic, brief: answer ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
   const outage = !turn.ok && (turn.why === 'error' || turn.why === 'deadline');
   /*

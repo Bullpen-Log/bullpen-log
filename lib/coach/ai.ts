@@ -1,6 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { needsBriefRewrite, type ShortMode } from '@/lib/coach/turn-guide';
+import { evidenceRule, exceedsEvidence, needsBriefRewrite, singleObservation, type EvidenceTopic, type ShortMode } from '@/lib/coach/turn-guide';
 import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
 import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
@@ -180,7 +180,7 @@ export async function chatTurn(
   stillAllowed?: () => Promise<boolean>,
   styleRule: string = DEFAULT_RULE,
   locale: CoachLocale = DEFAULT_COACH_LOCALE,
-  opts: { brief?: ShortMode; deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
+  opts: { topic?: EvidenceTopic; brief?: ShortMode; deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
 ): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
@@ -205,6 +205,7 @@ export async function chatTurn(
      도구가 꺼진 마지막 되돌기에서도 고쳐 쓰게 한다(2026-12-11 감사 2) — 그래도 틀리면 보내기가 정해진 글로 바꾼다 */
   const made: ClaimCard[] = [];
   let nudged = false;
+  let rewritingEvidence = false;
   /* 욕 · 욕처럼 들리는 말 — 한 번만 다시 쓰게 한다 */
   let cleaned = false;
   /* 답 언어가 달라 한 번 다시 쓰게 했나(감사 8) */
@@ -277,7 +278,7 @@ export async function chatTurn(
         max_tokens: RESERVE_OUTPUT_TOKENS,
         /* 도구 목록 + 규칙 글 + 지식 카드 — 모든 사용자가 같아 여기 캐시 표시(도구가 system 앞에 붙어 같이 캐시된다) */
         tools: TOOL_DEFS,
-        tool_choice: { type: last || opts.brief ? 'none' : 'auto' },
+        tool_choice: { type: last || opts.brief || rewritingEvidence ? 'none' : 'auto' },
         system,
         messages,
         output_config: { effort: 'low' },
@@ -290,7 +291,7 @@ export async function chatTurn(
       /* 대체 모델로 답했다 — 값 · 품질이 달라질 수 있어 기록한다(모델 이름은 민감하지 않다) */
       if (r.model !== COACH_MODEL_CHAT) console.warn(`[coach-ai] fallback model=${modelTag(r.model)} corr=${corr}`);
       if (r.stop_reason === 'refusal') return { ok: false, why: 'refusal', model, usage, ms: Date.now() - t0, ...spent };
-      if (r.stop_reason === 'tool_use' && !last) {
+      if (r.stop_reason === 'tool_use' && !last && !opts.brief && !rewritingEvidence) {
         const uses = r.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === 'tool_use');
         earlier = textOf(r.content) || earlier;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
@@ -354,13 +355,20 @@ export async function chatTurn(
         });
         continue;
       }
+      if (reply && opts.topic && !last && !nudged && !made.length && !box.cards?.().length &&
+          exceedsEvidence(opts.topic, reply) && cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
+        nudged = rewritingEvidence = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        messages.push({ role: 'user', content: '[앱] 확인한 자료만으로 짧게 다시 답한다. ' + evidenceRule[opts.topic] });
+        continue;
+      }
       // 길이 때문에 문장을 자르지 않는다. 기존 재작성 한도 안에서만 한 번 더 묻는다.
       if (reply && opts.brief && !last && !nudged && !made.length && needsBriefRewrite(opts.brief, reply) &&
           cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: opts.brief === 'one'
-          ? '[앱] 안전에 꼭 필요한 내용은 유지한다. 직전 고민에 맞춰 공 없이 할 수 있는 일 하나만 권한다. 수치·투구 권유·근거 없는 추측·추가 동작은 빼고 짧게 답한다.'
+        messages.push({ role: 'user', content: opts.brief === 'one' || opts.brief === 'noThrow'
+          ? '[앱] 안전에 꼭 필요한 내용은 유지한다. 선수가 말한 고민과 관련된 한 장면에 한정해, 무엇을 살펴볼지 딱 하나만 짧은 한 문장으로 다시 답한다. 모든 공 복기, 운동·투구 동작, 성과 예측, 일정과 체크인 얘기는 뺀다.'
           : '[앱] 안전에 꼭 필요한 내용은 유지한다. 규칙이나 분량을 언급하지 말고 선수의 말에 자연스럽게 공감한다. 조언은 덧붙이지 않는다.' });
         continue;
       }
@@ -382,7 +390,7 @@ export async function chatTurn(
       }
       /* 길이에 걸려 끊긴 답은 온전한 문장까지만 — 하나도 없으면 답하지 못한 것으로(UI-001) */
       const safeReply = guardRecovery(reply, translationTarget(text) ?? locale, opts.register);
-      const whole = wholeReply(safeReply, REPLY_MAX, r.stop_reason === 'max_tokens');
+      const whole = wholeReply(singleObservation(opts.brief, safeReply), REPLY_MAX, r.stop_reason === 'max_tokens');
       if (!whole) {
         console.error(`[coach-ai] reply cut with no whole sentence corr=${corr}`);
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };

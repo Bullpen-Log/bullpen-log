@@ -179,7 +179,8 @@ const BRIEF_FOCUS: Record<CoachId, string> = {
 function briefFocus(coach: CoachId, mode: ShortMode): string {
   const form = {
     listen: '말을 이어갈 자리를 남긴다. 선수가 표현한 느낌을 짧게 받아 준다. 지시나 질문은 생략한다.',
-    one: '직전 고민과 연결된 가벼운 행동을 딱 하나만 한 문장으로 권한다. 지금 공 없이도 가능한 행동을 고른다. 설명이나 추가 단계는 붙이지 않는다.',
+    one: '직전 고민과 연결된 행동 하나만 짧은 한 문장으로 권한다. 선수가 바로 해 볼 수 있어야 한다. 여러 공을 복기하거나 장비나 준비 운동을 시키지 않는다.',
+    noThrow: '오늘은 공을 던지지 않겠다는 선택을 존중한다. 직전 고민에 맞춰 손에 공이 없어도 지금 할 수 있는 관찰 하나만 한 문장으로 권한다. 훈련 효과나 감각 유지를 보장하지 않는다.',
     concern: '먼저 선수가 말한 아쉬움을 짧게 받아 준다. 곧바로 무엇이 평소와 달랐는지 한 가지 물어본다. 두 문장으로 자연스럽게 대화를 이어 간다.',
   }[mode];
   return [BRIEF_FOCUS[coach], form, '대화 방식이나 문장 수, 답변 규칙 자체는 언급하지 않는다. 선수가 힘을 줬다거나 특정 동작이 잘못됐다는 추측은 금지한다. 안전상 필수인 경우 외에는 수치, 투구 처방, 체크인, 목표, 일정은 꺼내지 않는다.'].join(' ');
@@ -188,12 +189,13 @@ function briefFocus(coach: CoachId, mode: ShortMode): string {
 // 긴 계정 자료 뒤에도 지금 물은 일에만 집중하게 한다. 설정 값 이외의 자유 입력은 지시문에 넣지 않는다.
 const ONE_FOCUS: Record<CoachId, string> = {
   ai: '지금 가장 답답한 점을 한마디로 좁힐 방법 하나',
-  kang: '본인이 통제할 수 있는 준비 동작 하나를 짧고 단호하게',
-  park: '실망 속에서도 자신이 해낸 작은 부분 하나를 스스로 찾도록 따뜻하게',
+  kang: '직전 고민에서 본인이 통제할 수 있던 한 순간에 집중하도록 짧고 단호하게',
+  park: '장면 하나에서 스스로 괜찮았던 점을 찾도록 부담 없이 따뜻하게',
   choi: '평소와 달랐는지 스스로 가늠할 수 있는 관찰 기준 하나를 구체적으로',
 };
 export function briefReminder(coach: CoachId, mode: ShortMode): string {
-  const cue = mode === 'one' ? ONE_FOCUS[coach] + '. 동사 하나로 끝나는 짧은 한 문장.'
+  const cue = mode === 'one' || mode === 'noThrow'
+    ? ONE_FOCUS[coach] + '. 오늘 당장 한 번만 하면 끝나는 작은 행동 한 문장. 이미 끝난 훈련에서 한 장면의 한 가지 특징만 고른다. 서두 없이 곧바로 권한다. 두 부위나 동작을 나열하지 않는다. 다음 투구나 준비 운동 지시는 생략한다.'
     : mode === 'listen' ? '조언을 멈추고 상대의 말에 짧게 귀 기울인다.'
     : BRIEF_FOCUS[coach] + ' 느낌을 짚고 평소와 달랐던 점 하나만 물어본다.';
   return '[지금 물은 일] ' + cue + ' 안전상 필요한 경우 외에는 훈련 처방이나 체크인으로 넘어가지 않는다.';
