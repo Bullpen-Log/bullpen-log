@@ -69,7 +69,6 @@ import { AI_MIN_AGE, aiBlockText, aiGate, aiResetAt, capUsdOf, type AiBlock, typ
 import { settleMicro, turnReserveMicro } from '@/lib/coach/ai-budget';
 import { internalLeak, leakRefusal } from '@/lib/coach/prompt-leak';
 import type { ActiveGoal } from '@/lib/coach/tool-defs';
-import { pitchGrounding, pitchPainGuard, sceneFallback } from '@/lib/coach/pitch-grounding';
 import { mentionsUnavailableFeature, unavailableFeatureReply, ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
@@ -84,7 +83,7 @@ import { compareClaimOk, dropInventedChange, dropUnsourced, editClaimOk, openedC
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { asksChange, readOnlyQuestion, reviseCueOf, undoMatches, withdrawsOf } from '@/lib/coach/intent';
 import { releaseStage } from '@/lib/release-gate';
-import { evidenceRule, evidenceTopic, featureHint, missingRecordHint, shortMode } from '@/lib/coach/turn-guide';
+import { turnGuide, turnHints } from '@/lib/coach/turn-guide';
 import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
@@ -95,7 +94,7 @@ import { readTrainingDecision, todayAgenda, toolboxOf, type TodayWork } from '@/
 import { LOW_CONDITION_THRESHOLD } from '@/lib/checkin';
 import { decideVolume } from '@/lib/report/volume';
 import { loadTodayPicker } from '@/lib/report/training-today-data';
-import { COACH_MINUTES, COACH_LIMITS, COACH_PRIORITIES, COACH_ROLES, WEEKDAY_LABELS, reasonTextsFor, savedOf, slotLine } from '@/lib/coach/answers';
+import { COACH_LIMITS, COACH_PRIORITIES, COACH_ROLES, WEEKDAY_LABELS, reasonTextsFor, savedOf, slotLine } from '@/lib/coach/answers';
 import { slotProgressOf, slotStateOf } from '@/lib/coach/status';
 import { followupReasonText } from '@/lib/coach/followup';
 import { coachWeekBase } from '@/lib/coach/today';
@@ -1108,7 +1107,8 @@ export async function sendCoachMessage(
   if (!context) return { error: copyOf('noWeek', locale) };
   const prompt0 = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
   const attachedContext = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
-  const brief = locale === 'ko' && !selected && !attach && !asksChange(said) ? shortMode(said) : undefined;
+  const guide = turnGuide(locale);
+  const brief = guide && !selected && !attach && !asksChange(said) ? guide.shortMode(said) : undefined;
   const styleAtStart = styleRule(styleNow, locale, brief);
   const prompt = brief ? attachedContext + '\n' + briefReminder(voiceAtStart.coach, brief) : coachingContext(attachedContext, voiceAtStart.coach, locale, said);
   /* 맥락을 모으느라 마감에 가까우면 자리를 잡지 않는다(AI 를 부르지 않음, 감사 13) */
@@ -1189,23 +1189,14 @@ export async function sendCoachMessage(
     given.push(r.text);
     return r;
   } };
-  const topic = locale === 'ko' && !answer && !brief && !asksChange(said) && !hasHealthWords(said)
-    ? evidenceTopic(said, lines.at(-2)?.role === 'user' ? lines.at(-2)?.text : undefined) : undefined;
-  const hints = locale === 'ko' && !answer && !brief ? [
-    topic ? evidenceRule[topic] : '',
-    featureHint(said, { user, caps, stage: releaseStage() }),
-    !context.anyRecord ? missingRecordHint(said) : '',
-    /제안.*(?:하지\s*마|하지\s*말|그만)|그냥.*대로\s*할|원래대로\s*둘/.test(said)
-      ? '제안을 거절했다. 원안을 유지한다는 답만 짧게 한다. 제안이나 체크인 안내를 반복하지 않는다.' : '',
-    topic !== 'preference' && /(?:몇|\d+)\s*분|운동\s*(?:시간|예정)|원래대로|버튼/.test(said)
-      ? `저장된 주간 원안, 당일 권장 시간, 이미 생성한 운동을 구분한다. 몇 분으로 저장됐는지 물으면 원안부터 답한다. 체크인 후 사용자가 직접 운동을 만든다. 투구량만으로 실제 피로, 통증, 주간 순위를 단정하지 않는다. 주간 시간 선택은 ${COACH_MINUTES.join('·')}분이다. 오늘 운동 만들기의 회복 운동은 별도로 30·40분을 고를 수 있고 주간 원안은 유지된다.` : '',
-    !asksChange(said) && /수정|바꾸|바꿔|바뀌|기록|원래|승인|버튼|카드|반영/.test(said) && await pendingEdit(prisma, user.id, histThread, floor)
-      ? '이 대화에 아직 승인받지 않은 투구 기록 수정 제안이 있다. 제안은 저장값이 아니다. 원래 기록은 read_pitch_logs로 확인한다. 아직 반영되지 않았다고 답하고 새 카드나 취소를 안내하지 않는다.' : '',
-    askedToRemember(said) && hasHealthWords(said)
-      ? '부상이나 진단, 몸 상태는 장기 기억에 저장하지 않는다. 저장하지 않았음을 알리고 기억 켜기를 권하지 않는다.'
-      : (topic === 'preference' || /기억|선호|평소.*좋아|좋아한다고/.test(said)) && caps.has('memory') && !await memoryOn(prisma, user.id, seat.grantId)
-        ? '현재 코치 기억이 꺼져 있어 저장된 선호는 확인할 수 없다. 이전에 무슨 말을 했는지나 삭제 여부는 추측하지 않는다. 하루 운동 시간은 분량이므로 오전·저녁 선호와 연결하거나 설정을 권하지 않는다.' : '',
-  ].filter(Boolean) : [];
+  const { topic, hints } = guide && !answer && !brief
+    ? await turnHints(guide, said, lines, {
+        access: { user, caps, stage: releaseStage() }, anyRecord: context.anyRecord,
+        rememberRequested: askedToRemember(said),
+        hasPendingEdit: () => pendingEdit(prisma, user.id, histThread, floor),
+        memoryEnabled: async () => !!(await memoryOn(prisma, user.id, seat.grantId)),
+      })
+    : { topic: undefined, hints: [] };
   const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [prompt, ...hints].join('\n');
   const turn: ChatTurn = decision ? {
     ok: true, model: 'local-training', usage: {}, spend: [], unknownCalls: 0,
@@ -1278,8 +1269,8 @@ export async function sendCoachMessage(
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
   const rangeReply = turn.ok && !leak ? guardPitchReply(notice ?? said0, context.pitch, voiceAtStart.speech, locale) : null;
   // 공 수 초과 답을 앱 범위로 교체하더라도, 통증을 호소한 선수에게 다시 던지라고 하지 않는다.
-  const painReply = turn.ok && !leak && !notice && locale === 'ko' && context.pitch !== 'no-consent'
-    ? pitchPainGuard(lines, said, said0, !!rangeReply, voiceAtStart.speech === 'casual') : null;
+  const painReply = turn.ok && !leak && !notice && guide && context.pitch !== 'no-consent'
+    ? guide.pitch.pitchPainGuard(lines, said, said0, !!rangeReply, voiceAtStart.speech === 'casual') : null;
   const pitchReply = painReply ?? rangeReply;
   const unavailable = turn.ok && (mentionsUnavailableFeature(said0) ||
     cards.some((card) => !visibleCoachCard(card)));
@@ -1292,9 +1283,9 @@ export async function sendCoachMessage(
     (!turnRefs.compare && !!turnRefs.edits && !editClaimOk(said0, turnRefs.edits)));
   const verified = turn.ok && !safeReply && !leak ? (notice ?? actionReply(kept, turnRefs, locale, voiceAtStart.speech, said0)) : null;
   // 경기 장면을 묻는 조회에서 모델의 잘못된 카드 안내를 거르면, 하지 않은 변경 요청까지 만들어 내지 않는다.
-  const readScene = claimOff && !kept.length && locale === 'ko' && !asksChange(said) && !hasHealthWords(said) &&
-    /몇\s*(?:회|이닝|구째|번째)|첫\s*공|초구|구종/.test(said) ? pitchGrounding(lines, said) : null;
-  const claimReply = readScene ? sceneFallback(readScene, voiceAtStart.speech === 'casual')
+  const readScene = claimOff && !kept.length && guide && !asksChange(said) && !hasHealthWords(said) &&
+    guide.pitch.isSceneRead(said) ? guide.pitch.pitchGrounding(lines, said) : null;
+  const claimReply = readScene && guide ? guide.pitch.sceneFallback(readScene, voiceAtStart.speech === 'casual')
     : claimFallback(kept.length > 0, voiceAtStart.speech, locale);
   const reply = verified ?? (leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimReply : (safeReply ?? said0));
   /* 이 답이 새로 다룬 기록 · 근거 — 안전장치가 답을 바꿨으면 근거를 붙이지 않는다 */

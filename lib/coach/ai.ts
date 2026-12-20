@@ -1,7 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { evidenceRule, exceedsEvidence, needsBriefRewrite, singleObservation, type EvidenceTopic, type ShortMode } from '@/lib/coach/turn-guide';
-import { heardOnly, pitchGrounding, sceneInstruction, unsupportedScene, sceneFallback } from '@/lib/coach/pitch-grounding';
+import { turnGuide, type EvidenceTopic, type ShortMode } from '@/lib/coach/turn-guide';
 import { hasHealthWords } from '@/lib/coach/goal';
 import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
@@ -197,9 +196,11 @@ export async function chatTurn(
   let model = COACH_MODEL_CHAT;
   const usage: AiUsage = {};
   // 지금 볼 수 있는 대화에서 사용자가 직접 한 말만 투구 장면의 근거로 쓴다.
-  const scene = locale === 'ko' && !translationTarget(text) && !hasHealthWords(text)
-    ? pitchGrounding(history, text, opts.brief === 'one' || opts.brief === 'noThrow') : null;
-  const sourceRule = scene ? '\n[개인 투구 장면] ' + sceneInstruction(scene) : '';
+  const guide = turnGuide(locale);
+  const pitch = guide?.pitch;
+  const scene = pitch && !translationTarget(text) && !hasHealthWords(text)
+    ? pitch.pitchGrounding(history, text, opts.brief === 'one' || opts.brief === 'noThrow') : null;
+  const sourceRule = scene && pitch ? pitch.sourcePrefix + pitch.sceneInstruction(scene) : '';
   const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [...turnsOf(history), { role: 'user', content: `${context}${sourceRule}\n\n[사용자 말]\n${text}` }];
   /* 공통 시스템 글(캐시) + 이 계정의 코치 규칙(따로, 캐시 밖) — 되돌기 동안 바뀌지 않는다 */
   const system = systemBlocks(COACH_SYSTEM_BLOCK, styleRule);
@@ -362,31 +363,27 @@ export async function chatTurn(
         continue;
       }
       // 관찰을 권하는 표현도 과거의 특정 투구를 사실로 전제할 수 있다.
-      const ungrounded = !!reply && !!scene && !hasHealthWords(reply) && !made.length && !box.cards?.().length &&
-        cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok' && unsupportedScene(scene, reply);
+      const ungrounded = !!reply && !!pitch && !!scene && !hasHealthWords(reply) && !made.length && !box.cards?.().length &&
+        cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok' && pitch.unsupportedScene(scene, reply);
       if (ungrounded && !last && !nudged) {
         nudged = rewritingEvidence = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: '[앱] 근거 없는 장면이 섞였다. 직전 답을 근거로 쓰지 않는다. ' + (scene?.brief
-          ? '순서, 날짜, 구종, 특정 결과를 빼고 선수가 직접 고른 공 하나를 어떻게 돌아볼지 한 문장으로 말한다.'
-          : '선수가 직접 말한 표현 그대로 답한다. 이미 확인한 답에 모른다는 단서를 붙이지 않는다. 모르는 부분만 짧게 유보한다. 질문 속 가정이나 타인의 일을 인정하지 않는다.') });
+        messages.push({ role: 'user', content: pitch.rewrite(scene.brief) });
         continue;
       }
-      if (reply && opts.topic && !last && !nudged && !made.length && !box.cards?.().length &&
-          exceedsEvidence(opts.topic, reply) && cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
+      if (reply && guide && opts.topic && !last && !nudged && !made.length && !box.cards?.().length &&
+          guide.exceedsEvidence(opts.topic, reply) && cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
         nudged = rewritingEvidence = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: '[앱] 확인한 자료만으로 짧게 다시 답한다. ' + evidenceRule[opts.topic] });
+        messages.push({ role: 'user', content: guide.rewriteEvidence(opts.topic) });
         continue;
       }
       // 길이 때문에 문장을 자르지 않는다. 기존 재작성 한도 안에서만 한 번 더 묻는다.
-      if (reply && !ungrounded && opts.brief && !last && !nudged && !made.length && needsBriefRewrite(opts.brief, reply) &&
+      if (reply && guide && !ungrounded && opts.brief && !last && !nudged && !made.length && guide.needsBriefRewrite(opts.brief, reply) &&
           cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: opts.brief === 'one' || opts.brief === 'noThrow'
-          ? '[앱] 안전에 꼭 필요한 내용은 유지한다. 선수가 말한 고민과 관련된 한 장면에 한정해, 무엇을 살펴볼지 딱 하나만 짧은 한 문장으로 다시 답한다. 모든 공 복기, 운동·투구 동작, 성과 예측, 일정과 체크인 얘기는 뺀다.'
-          : '[앱] 안전에 꼭 필요한 내용은 유지한다. 규칙이나 분량을 언급하지 말고 선수의 말에 자연스럽게 공감한다. 조언은 덧붙이지 않는다.' });
+        messages.push({ role: 'user', content: guide.rewriteBrief(opts.brief) });
         continue;
       }
       if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {
@@ -406,10 +403,10 @@ export async function chatTurn(
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };
       }
       /* 길이에 걸려 끊긴 답은 온전한 문장까지만 — 하나도 없으면 답하지 못한 것으로(UI-001) */
-      const grounded = ungrounded && scene ? sceneFallback(scene, opts.register === 'casual') : reply;
+      const grounded = ungrounded ? pitch.sceneFallback(scene, opts.register === 'casual') : reply;
       const readOnly = scene && !made.length && !box.cards?.().length && !box.saved;
-      const safeReply = guardRecovery(readOnly ? heardOnly(grounded) : grounded, translationTarget(text) ?? locale, opts.register);
-      const whole = wholeReply(singleObservation(opts.brief, safeReply), REPLY_MAX, r.stop_reason === 'max_tokens');
+      const safeReply = guardRecovery(readOnly && pitch ? pitch.heardOnly(grounded) : grounded, translationTarget(text) ?? locale, opts.register);
+      const whole = wholeReply(guide ? guide.singleObservation(opts.brief, safeReply) : safeReply, REPLY_MAX, r.stop_reason === 'max_tokens');
       if (!whole) {
         console.error(`[coach-ai] reply cut with no whole sentence corr=${corr}`);
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };

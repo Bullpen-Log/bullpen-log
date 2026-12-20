@@ -1,6 +1,6 @@
 // 실행 명령은 node --import ./scripts/alias-register.mjs scripts/coach-live-review-selftest.mts
 import assert from 'node:assert/strict';
-import { singleObservation, evidenceTopic, exceedsEvidence, featureHint, missingRecordHint, shortMode, needsBriefRewrite } from '@/lib/coach/turn-guide';
+import { singleObservation, evidenceTopic, exceedsEvidence, featureHint, missingRecordHint, shortMode, needsBriefRewrite } from '@/lib/coach/dialogue/ko-turn';
 import { briefReminder, COACH_IDS, DEFAULT_STYLE, styleRule } from '@/lib/coach/style';
 import { profanityIn } from '@/lib/coach/profanity';
 import { coachArmLine, throwsOf } from '@/lib/coach/ai-prompt';

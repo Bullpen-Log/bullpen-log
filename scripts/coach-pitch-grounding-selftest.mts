@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { heardOnly, pitchPainGuard, pitchGrounding, sceneFallback, unsupportedScene } from '@/lib/coach/pitch-grounding';
+import { koreanPitch } from '@/lib/coach/dialogue/ko-pitch';
+const { heardOnly, pitchPainGuard, pitchGrounding, sceneFallback, unsupportedScene } = koreanPitch;
 
 const player = (text: string) => ({ role: 'user' as const, text });
 const test = (said: string, reply: string, reject: boolean, question = '한 줄만.', brief = true) => {
