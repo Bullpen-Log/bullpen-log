@@ -12,7 +12,7 @@ import { readCards } from '@/lib/coach/card';
 import { cardsJson } from '@/lib/coach/card-json';
 import { bindCards, generationOf, sameGeneration } from '@/lib/coach/confirm';
 import { readNotifyPrefs, isPaused } from '@/lib/coach/notify-prefs';
-import { readCoachStyle } from '@/lib/coach/style';
+import { effectiveStyle, readCoachStyle } from '@/lib/coach/style';
 import {
   CAPS,
   capsAllow,
@@ -153,7 +153,7 @@ async function snapshot(
   return {
     prefs,
     tz: prefs.tz,
-    profile,
+    voice: effectiveStyle(readCoachStyle(profile.style)),
     plan,
     byId,
     change,
@@ -215,7 +215,7 @@ export async function postWorkoutOffer(user: User, review: Review) {
       if ((old.args as { token?: string }).token === s.token) return;
       const generation = await generationOf(tx, userId);
       if (!generation.grant || !generation.auth || !sameGeneration(old, generation)) return;
-      const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token);
+      const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token, s.voice);
       const act = cardsJson(bindCards(message.act.cards, generation));
       if (old.done) {
         // Keep the receipt in history. A new draft does not add an unread badge.
@@ -247,13 +247,13 @@ export async function postWorkoutOffer(user: User, review: Review) {
       )
     )
       return;
-    const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token);
+    const message = offerMessage(s.change, s.prefs.locale ?? 'ko', day, s.token, s.voice);
     await tx.coachNudge.create({
       data: {
         userId,
         eventKey,
         kind: 'workout-offer',
-        coach: readCoachStyle(s.profile.style).coach,
+        coach: s.voice.coach,
         localDate: dbDate(local.date),
         timeZone: s.tz,
         dueAt: now,

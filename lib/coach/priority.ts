@@ -2,11 +2,11 @@ import type { DailyPlan } from '@/lib/report/daily-plan';
 import { choicesOf, type PriorityRule } from '@/lib/training/decision-trace';
 
 const rationale: Record<PriorityRule, string> = {
-  primaryPower: '파워 훈련의 중심이 되는 폭발적인 동작을 먼저 확보했어요.',
+  primaryPower: '파워 훈련의 중심이 되는 폭발적인 동작을 먼저 골랐어요.',
   powerStrength: '파워 운동과 함께 할 근력 본운동으로 골랐어요.',
-  pin: '일정 기간 반복하기로 정해 둔 본운동이라 우선했어요.',
+  pin: '한동안 반복하기로 정해 둔 본운동이라 먼저 골랐어요.',
   anchor: '근력 훈련의 기준이 되는 본운동을 우선했어요.',
-  lower: '하체 근력 본운동을 먼저 확보했어요.',
+  lower: '하체 근력 본운동을 먼저 골랐어요.',
   alternate: '무릎 중심 동작과 엉덩이 중심 동작을 함께 넣으려고 골랐어요.',
   squatHinge: '하체 본운동에서는 스쿼트와 힙힌지를 먼저 고려했어요.',
   flat: '상체 밀기의 첫 본운동으로 평벤치 프레스를 우선했어요.',
@@ -15,13 +15,13 @@ const rationale: Record<PriorityRule, string> = {
   pull: '상체 당기기에서 수평·수직 당기기를 먼저 골랐어요.',
   primary: '근력 본운동으로 할 수 있는 동작을 우선했어요.',
   opposite: '앞서 고른 본운동과 동작이 겹치지 않도록 골랐어요.',
-  direction: '첫 본운동 다음에 들어갈 동작의 방향을 고려했어요.',
+  direction: '첫 본운동과 다음 동작의 방향을 고려해 골랐어요.',
   arm: '본운동에 맞춰 팔 보조 운동을 넣었어요.',
   support: '이미 고른 운동과 다른 부위나 기능을 보강하려고 넣었어요.',
   power: '오늘 목표에 필요한 파워 운동 수를 채우려고 골랐어요.',
   strength: '오늘 목표에 필요한 근력 운동 수를 채우려고 골랐어요.',
   pattern: '남은 시간에 들어가면서 동작이 겹치지 않는 후보를 먼저 검토했어요.',
-  fits: '해당 구간의 구성과 시간 조건을 만족한 후보 중 앞에 있었어요.',
+  fits: '이 순서에 맞고 남은 시간에 할 수 있는 운동 중 우선순위가 높았어요.',
   fallback: '해당 구간에 맞는 후보가 부족해서 남은 시간에 가능한 운동으로 채웠어요.',
   shortest:
     '기본 조건으로 이 구간을 채우기 어려워 가능한 동작 중 시간이 짧은 운동을 골랐어요.',
@@ -64,7 +64,7 @@ export function explainPriority(
     const ex = sorted[step.at];
     const parts = plan.picks.find((p) => p.exerciseId === ex.id)?.score?.parts;
     const extra =
-      (parts?.favorite ?? 0) > 0 ? ' 당시 즐겨찾기도 후보 점수에 반영됐어요.' : '';
+      (parts?.favorite ?? 0) > 0 ? ' 즐겨찾기도 반영했어요.' : '';
     return ex.title + ' · ' + rationale[step.rule] + extra;
   };
   if (!ids.length) {

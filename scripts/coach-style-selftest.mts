@@ -225,12 +225,13 @@ for (const c of combos) {
   /* 2026-12-11: 말투와 언어를 한 번에 읽는다(loadVoice — 코치 설정 + 남긴 언어). 이 마디의 언어도 시작할 때 한 번 정한다 */
   check((send.match(/loadVoice\(/g) ?? []).length === 1 && !/loadStyle\(/.test(send) && send.indexOf('loadVoice(') < send.indexOf('findReplay('), 'send reads account style once, at request start');
   check((send.match(/const locale = /g) ?? []).length === 1 && send.indexOf('const locale = ') < send.indexOf('findReplay('), 'send fixes the turn locale once, at request start');
-  check(send.includes('chatTurn(lines, prompt, said, box, () => stillAllowed(), styleAtStart, locale, {'), 'send passes the start snapshot (style + locale) to every round of the turn');
-  check(send.includes('fallbackReply(') && /fallbackReply\([^;]*voiceAtStart\.speech, locale\)/.test(send) && /guardPitchReply\(said0, context\.pitch, voiceAtStart\.speech, locale\)/.test(send), 'fixed replies and the pitch guard use the start speech and locale');
+  check(send.includes('chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, {'), 'send passes the start snapshot (style + locale) to every round of the turn');
+  check(send.includes('fallbackReply(') && /fallbackReply\([^;]*voiceAtStart\.speech, locale\)/.test(send) && /guardPitchReply\(notice \?\? said0, context\.pitch, voiceAtStart\.speech, locale\)/.test(send), 'fixed replies and the pitch guard use the start speech and locale');
+  check(/readTrainingDecision\([^;]+speech: voiceAtStart\.speech/.test(send), 'direct training answers use the same speech snapshot');
   check(!/styleRule\([^)]*(said|text|source|opts)/.test(send), 'style rule never built from client text');
   const ai = readFileSync('lib/coach/ai.ts', 'utf8');
   const loop = ai.slice(ai.indexOf('for (let round = 0'));
-  check(ai.indexOf('systemBlocks(COACH_SYSTEM_BLOCK, styleRule)') < ai.indexOf('for (let round = 0') && /\n\s+system,\n/.test(loop), 'system blocks built once and reused across tool rounds and retries');
+  check(ai.includes('systemBlocks(COACH_SYSTEM_BLOCK, styleRule)') && ai.indexOf('systemBlocks(COACH_SYSTEM_BLOCK, styleRule)') < ai.indexOf('for (let round = 0') && /\n\s+system,\n/.test(loop), 'system blocks built once and reused across tool rounds and retries');
   const nudge = readFileSync('lib/coach/nudge-send.ts', 'utf8');
   check(nudge.includes('postToMain(') && !nudge.includes('createNudgeThread('), 'coach-initiated messages go to main, no new nudge thread');
   check(nudge.includes('title: { in: [...NUDGE_TITLES] }') && !/title: NUDGE_TITLE\b/.test(nudge), 'dedupe and recheck lookup use the compatibility title set');

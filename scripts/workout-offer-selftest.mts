@@ -159,10 +159,12 @@ try {
       },
     });
   const u = await seed('accept');
+  await raw.coachProfile.update({ where: { userId: u.id }, data: { style: { v: 1, coach: 'park', speech: { park: 'casual' } } } });
   await postWorkoutOffer(u, stamp);
   await postWorkoutOffer(u, stamp);
   const msgs = await messages(u.id);
   assert.equal(msgs.length, 1);
+  assert.match(msgs[0].text, /한 세트 줄여 볼까.*원래대로 해도 돼\./);
   assert.deepEqual(msgs[0].adjusts, UNREAD_NUDGE);
   assert.equal(await raw.notification.count(), 0);
   assert.deepEqual(await current(u.id), plan);

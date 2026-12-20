@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { loadTodayCore } from '@/lib/report/today-data';
 import { recoveryRows } from '@/lib/report/recovery-load';
 import { loadSummary } from '@/lib/report/training-load-report';
+import { trainingSubject, spokenDecision, type TrainingTurn, type TrainingFocus } from '@/lib/coach/training-dialogue';
 import { readWeightDecision } from '@/lib/coach/weight-decision';
 import { asksLoad, decisionLine, loadLine, weightQuery } from '@/lib/coach/training-decision';
 import { prisma } from '@/lib/prisma';
@@ -78,22 +79,27 @@ export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.strin
 // recovery evidence into a tool result for the external chat provider.
 export async function readTrainingDecision(
   user: ToolSession['user'], today: string, said: string, agreedAt: string | null,
-  core: Awaited<ReturnType<typeof loadTodayCore>> | null, shown: string[] | null
+  core: Awaited<ReturnType<typeof loadTodayCore>> | null, shown: string[] | null, turn: TrainingTurn
 ) {
-  if (!canUse({ user }, 'training')) return '지금은 트레이닝을 이용할 수 없어요.';
-  if (!agreedAt) return '건강정보 이용 동의가 있어야 부하와 운동 선택 근거를 확인할 수 있어요.';
-  if (!core || core.todayKey !== today || !shown) return '오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.';
+  const answer = (text: string, focus?: TrainingFocus) => ({ text: spokenDecision(text, turn.speech), focus });
+  if (!canUse({ user }, 'training')) return answer('지금은 트레이닝을 이용할 수 없어요.');
+  if (!agreedAt) return answer('부하와 운동을 고른 이유를 확인하려면 건강정보 이용 동의가 필요해요.');
+  if (!core || core.todayKey !== today || !shown) return answer('오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.');
   const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
   const valid = generated >= Date.parse(agreedAt);
+  const subject = await trainingSubject(user.id, said, core, shown, agreedAt, turn);
+  if (subject.clarify) return answer(subject.clarify);
+  const focus = valid || !core.savedPlan ? subject.focus : undefined;
+  said = subject.text;
   const why = weightQuery(said) && (valid || !core.savedPlan)
     ? await readWeightDecision(user.id, said, core, Date.parse(agreedAt))
     : decisionLine(said, valid ? core.savedPlan : null, core.library, shown, generated);
   const line = why && !valid && core.savedPlan ? '현재 동의 전에 만든 일정의 선택 근거는 확인할 수 없어요.' : why;
-  if (!asksLoad(said)) return line;
+  if (!asksLoad(said)) return answer(line, focus);
   const rows = await recoveryRows(prisma, user.id, core.midnight, core.library).catch(() => null);
   const report = rows ? loadLine(said, loadSummary(core.midnight, rows, core.library, core.facts.patterns.hardOutings ?? []))
     : '지금은 훈련 부하를 불러올 수 없어요.';
-  return [line, report].filter(Boolean).join('\n\n');
+  return answer([line, report].filter(Boolean).join('\n\n'), focus);
 }
 
 const canUse = (s: Pick<ToolSession, 'user'>, cap: Capability) => decideAccess(s.user, cap, { stage: releaseStage() }).allowed;

@@ -118,8 +118,11 @@ try {
   await profile([]);
   await ask(thread, '오늘 바벨 백 스쿼트는 왜 빠졌어?', /무거운 하체 운동을 피/);
   await ask(thread, '바벨 로우가 왜 제외됐어?', /장비/);
+  await ask(thread, '그게 제외된 이유가 장비야?', /바벨 로우.*장비/);
   const fresh = await generate(id, gear);
+  await ask(thread, '그럼 그건 왜 빠졌어?', /어떤 운동/);
   await ask(thread, '왜 바벨 백 스쿼트가 안 나왔어?', /장비/);
+  await ask(thread, '그럼 그건 왜 빠졌어?', /바벨 백 스쿼트.*장비/);
   await ask(thread, '오늘 스쿼트 왜 빠졌어?', /어떤 운동/);
   const before = await raw.dailyTrainingSetup.findFirstOrThrow({
     where: { userId: id },
@@ -132,7 +135,10 @@ try {
   await ask(thread, '오늘 본운동 선정 기준 알려줘', /본운동을 고른 기준/);
   assert.ok(fresh.pinned?.ids.includes(moves.dbBench.id));
   await ask(thread, '덤벨 벤치 프레스를 왜 골랐어?', /반복하기로 정해/);
+  await ask(thread, '그럼 그건 왜 골랐어?', /반복하기로/);
+  await ask(thread, '아까 그 운동 추천 무게가 몇 kg이야?', /계산할 수 없/);
   await ask(thread, '왜 벤치 프레스 대신 덤벨 벤치 프레스를 골랐어?', /장비.*비교/);
+  await ask(thread, '그럼 그건 왜 골랐어?', /어떤 운동을 고른 이유/);
   await ask(thread, '덤벨 벤치 프레스 추천 무게가 몇 kg이야?', /계산할 수 없/);
   assert.equal(await raw.trainingSession.count({ where: { userId: id, date } }), 0);
   const past = dbDate(H.day(1));
@@ -274,7 +280,7 @@ try {
   const read = await ask(
     askWeight,
     '덤벨 벤치 프레스 추천 중량은 왜 이렇게 나왔어?',
-    /예상 추천/
+    /지금 시작하면.*22kg/
   );
   assert.ok(
     read.includes(chosen.suggestedKg + 'kg') && read.includes(chosen.suggestNote)
@@ -303,13 +309,14 @@ try {
     where: { userId: athlete, sessionId: prevSession.id },
     data: { weightKg: 9 },
   });
+  await ask(askWeight, '그 운동 추천 무게가 몇 kg이야?', /어떤 운동/);
   const frozen = await ask(
     askWeight,
     '덤벨 벤치 프레스는 왜 17kg이야?',
-    /직접 설정한 목표는 17kg/
+    /^직접 정한 목표는 한 손에 17kg/
   );
   assert.ok(
-    frozen.includes(chosen.suggestedKg + 'kg') && frozen.includes(chosen.suggestNote)
+    frozen.includes(chosen.suggestedKg + 'kg') && !frozen.includes(chosen.suggestNote)
   );
   assert.equal(
     (
@@ -317,6 +324,90 @@ try {
     ).updatedAt.getTime(),
     active.updatedAt.getTime()
   );
+  await ask(askWeight, '그럼 왜 2kg 올린 거야?', /20kg.*2kg 올렸어요.*\n.*22kg/);
+  await ask(
+    askWeight,
+    '그럼 내가 정한 무게는 몇 kg이었지?',
+    /^직접 정한 목표는 한 손에 17kg이에요\.$/
+  );
+  await ask(
+    askWeight,
+    '그럼 22kg이 내가 고른 무게야?',
+    /^직접 정한 목표는 한 손에 17kg.*\n.*22kg/
+  );
+  await ask(askWeight, '그 운동 얼마로 하라고 했지?', /22kg.*\n.*17kg/);
+  await ask(askWeight, '그럼 왜 올렸어?', /20kg.*2kg 올렸어요/);
+  await ask(askWeight, '아까 그거 왜 17kg이야?', /^직접 정한 목표는 한 손에 17kg/);
+  await ask(askWeight, '그럼 추천 무게는?', /^추천 무게는 한 손에 22kg/);
+  await ask(
+    askWeight,
+    '그럼 내가 정한 무게는?',
+    /^직접 정한 목표는 한 손에 17kg이에요\.$/
+  );
+  const other = await raw.coachThread.create({
+    data: {
+      id: crypto.randomUUID(),
+      userId: athlete,
+      title: '다른 대화',
+      kind: 'chat',
+    },
+  });
+  await ask(other.id, '그 운동 추천 무게가 몇 kg이야?', /어떤 운동/);
+  await ask(askWeight, '그 운동 추천 무게가 몇 kg이야?', /22kg/);
+  provider.reset();
+  provider.queue(H.say('반가워요.'));
+  await H.sendTo(askWeight, '안녕');
+  assert.ok(
+    provider.requests.length > 0 &&
+      !H.sentToModel().includes('trainingFocus') &&
+      !H.sentToModel().includes(frozen)
+  );
+  await ask(askWeight, '그 운동 추천 무게가 몇 kg이야?', /어떤 운동/);
+
+  const previous = await ask(
+    askWeight,
+    '덤벨 벤치 프레스 추천 무게가 몇 kg이야?',
+    /22kg/
+  );
+  await raw.coachMessage.updateMany({
+    where: { threadId: askWeight, role: 'coach' },
+    data: { createdAt: new Date(Date.now() - 20 * 60_000) },
+  });
+  assert.ok(previous);
+  await ask(askWeight, '그 운동 추천 무게가 몇 kg이야?', /어떤 운동/);
+
+  const requests = [
+    ['덤벨 벤치 프레스 추천 무게가 몇 kg이야?', /22kg.*\n.*17kg/],
+    [
+      '덤벨 벤치 프레스 내 목표 무게가 몇 kg이야?',
+      /^직접 정한 목표는 한 손에 17kg[^.]*\.$/,
+    ],
+    ['덤벨 벤치 프레스 왜 2kg 올렸어?', /20kg.*2kg 올렸.*\n.*22kg/],
+    ['덤벨 벤치 프레스를 왜 골랐어?', /반복하기로/],
+  ] as const;
+  for (const coach of ['ai', 'kang', 'park', 'choi']) {
+    for (const speech of ['polite', 'casual']) {
+      await raw.coachProfile.updateMany({
+        where: { userId: athlete },
+        data: { style: { v: 1, coach, speech: { [coach]: speech } } },
+      });
+      for (const [q, expected] of requests) {
+        const answer = await ask(askWeight, q, expected);
+        if (speech === 'casual') assert.doesNotMatch(answer, /요[.!?]/);
+        else assert.match(answer, /요\.$/);
+      }
+    }
+  }
+  console.log('PASS 32 dialogue variants');
+  const changedPlan = {
+    ...opened,
+    exercises: opened.exercises.filter((e) => e.id !== bench.id),
+  };
+  await raw.trainingSession.update({
+    where: { id: active.id },
+    data: { plan: JSON.parse(JSON.stringify(changedPlan)) },
+  });
+  await ask(askWeight, '그 운동 추천 무게가 몇 kg이야?', /어떤 운동/);
   const pastWorkout = {
     date: H.day(1),
     plannedSets: 3,

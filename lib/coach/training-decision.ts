@@ -25,6 +25,42 @@ const throwing = /던졌|투구량|투구수|등판/;
 const change = /바뀌|바뀐|바꾼|바꼈|변경|조정|달라|달라진/;
 const afterPitch = (q: string) => throwing.test(q) && change.test(q);
 
+// Only elliptic, read-only questions may inherit the previous exercise.
+// Do not infer a reference from an arbitrary new exercise, advice or edit request.
+export function followupKind(text: string) {
+  const q = compact(text)
+    .replace(/[?!？.,~]+$/g, '')
+    .replace(
+      /^(?:그럼|그러면|근데)?(?:아까|방금)?(?:그운동|이운동|그거|그걸|그게|그건|이건|그종목)?(?:은|는|을|를|이|가)?/,
+      ''
+    );
+  if (/^왜(?:골랐|뽑았|넣었|선택했|선정했)(?:어|지|어요|나요)?$/.test(q))
+    return 'choose';
+  if (
+    /^왜(?:빠졌|제외됐|뺐|안나왔)(?:어|지|어요|나요)?$/.test(q) ||
+    /^(?:빠진|제외된)이유(?:가장비(?:야|예요)|가뭐야|알려줘)?$/.test(q)
+  )
+    return 'exclude';
+  if (
+    /^(?:왜)?\d+(?:\.\d+)?(?:kg|키로|킬로)(?:이야|였지|이었어|인가요|이에요|야)$/.test(
+      q
+    ) ||
+    /^(?:추천(?:무게|중량)|목표(?:무게|중량)|내가(?:정한|고른|설정한)무게)(?:는|은|도|알려줘|다시알려줘)$/.test(
+      q
+    ) ||
+    /^왜(?:\d+(?:\.\d+)?(?:kg|키로|킬로))?(?:올린거야|내린거야|올렸어|낮췄어|올랐어|줄였어)$/.test(
+      q
+    ) ||
+    /^\d+(?:\.\d+)?(?:kg|키로|킬로)이?내가(?:고른|정한|설정한)무게야$/.test(q) ||
+    (/^(?:내가(?:정한|고른|설정한)|내)?(?:목표|추천)?(?:중량|무게)?(?:가|는|은|이)?(?:몇(?:kg|키로|킬로)(?:이야|였지|이었지|야|예요|이에요)?|얼마(?:야|였지|로하라고했지|로하랬지))$/.test(
+      q
+    ) &&
+      /무게|중량|목표|추천|kg|키로|킬로|하라고|하랬/.test(q))
+  )
+    return 'weight';
+  return null;
+}
+
 const ranking =
   /추천이야|추천이유|우선|뽑|선정|선택|고른|골랐|골라|넣었|넣은|추천된|추천했|추천한|추천해준|추천해줬|들어간|들어갔|들어가|나왔|메인|본운동|대신|구성|정한기준|배치|고르|포함|채택/;
 export const weightQuery = (text: string) => {
@@ -32,9 +68,10 @@ export const weightQuery = (text: string) => {
   return (
     !pastRequest(q) &&
     !/고중량운동|고중량하체|무게운동|왜.*제외|왜.*빠졌/.test(q) &&
-    /추천무게|추천중량|중량추천|무게추천|중량|무게|증량|감량|[0-9](?:kg|키로|킬로)|몇(?:kg|키로|킬로)/.test(
+    (/중량|무게|증량|감량|[0-9](?:kg|키로|킬로)|몇(?:kg|키로|킬로)|얼마로(?:하라고했|하랬)/.test(
       q
-    ) &&
+    ) ||
+      followupKind(q) === 'weight') &&
     !/몸무게|체중|구속|다이어트|감량식단|투구수|장비추천|공무게|야구공|메디신볼무게/.test(
       q
     )
@@ -57,6 +94,7 @@ export function trainingQuestion(text: string) {
     )
   )
     return false;
+  if (followupKind(q)) return true;
   const why = /왜|이유|원인|근거|어째서|때문|어떤기준/.test(q);
   if (
     /투구강도|피칭강도|등판강도|구속|구종|투구분석|타격|구독|결제/.test(q) &&
@@ -74,7 +112,10 @@ export function trainingQuestion(text: string) {
     return false;
   if (
     weightQuery(q) &&
-    (why || /몇|어떻게|알려|확인|계산|얼마|추천중량|추천무게/.test(q))
+    (why ||
+      /몇|어떻게|알려|확인|계산|얼마|추천중량|추천무게|내가(?:고른|정한|설정한)무게/.test(
+        q
+      ))
   )
     return true;
   if (
@@ -112,7 +153,7 @@ const reasons: Record<FilterReason, string> = {
   overhead: '코치 설정에서 머리 위로 미는 동작을 피하도록 정해 둬서 제외했어요.',
   throwing: '코치 설정에서 던지는 동작을 피하도록 정해 둬서 제외했어요.',
   jump: '코치 설정에서 점프 동작을 피하도록 정해 둬서 제외했어요.',
-  equipment: '일정을 만들 때 필요한 장비가 선택돼 있지 않았어요.',
+  equipment: '운동을 만들 때 필요한 장비를 선택하지 않았어요.',
   level: '등록한 운동 경력으로는 이 동작의 난이도나 강도 기준을 충족하지 못했어요.',
   posture: '당시 몸 상태에 따라 피하도록 한 자세가 포함돼 제외했어요.',
   pendingPain: '체크인에서 통증 여부를 더 확인해야 해서 회복 수준으로 제한했어요.',
@@ -136,7 +177,7 @@ const reasons: Record<FilterReason, string> = {
 };
 const signal: Record<VolumeSignal, string> = {
   belowUsual: '체크인에서 컨디션이 평소보다 낮았어요.',
-  sleepShort: '당시 체크인에 수면 부족이 기록돼 있었어요.',
+  sleepShort: '오늘 체크인에 수면 부족으로 기록돼 있었어요.',
   soreHigh: '전신 근육통이 심하다고 기록했어요.',
   effortSpike: '최근 운동에서 느낀 힘듦이 평소보다 높았어요.',
 };
@@ -269,7 +310,7 @@ function planLine(
           absent.title +
           ' · ' +
           reasons[reason] +
-          ' 두 운동의 순위를 비교하기 전에 빠졌어요.'
+          ' 그래서 두 운동을 따로 비교하지 않았어요.'
         );
     }
     if (
@@ -319,10 +360,7 @@ function planLine(
       .slice(0, 3)
       .map((e) => e.title)
       .join(', ');
-    return (
-      '어떤 운동인지 목록에 나온 이름으로 알려주세요.' +
-      (examples ? ' 예를 들면 ' + examples + ' 등이 있어요.' : '')
-    );
+    return '어떤 운동인지 알려 주세요.' + (examples ? '\n' + examples : '');
   }
   const ex = exact[0];
   const specified = q.match(/바벨|덤벨|스미스|케틀벨|밴드|머신/);
@@ -376,7 +414,9 @@ function planLine(
         explainPriority(plan, library, shown, []) ??
         '본운동을 고른 세부 근거가 남아 있지 않아요.'
       );
-    return '제외 여부를 확인할 운동 이름을 오늘 운동 목록에 쓰인 이름으로 알려주세요.';
+    return ranking.test(q) && !missing.test(q)
+      ? '어떤 운동을 고른 이유가 궁금한가요?'
+      : '어떤 운동이 빠졌는지 알려 주세요.';
   }
   if (shown.has(ex.id)) {
     if (!plan.picks.some((p) => p.exerciseId === ex.id && !p.manual))
@@ -484,20 +524,28 @@ export function loadLine(text: string, summary: Summary) {
           ? /어깨|가슴|등|삼두|이두|전완|광배/.test(p.name)
           : true
   );
-  const lines =
-    pitchOnly && !part
-      ? []
-      : rows.slice(0, 4).map((p) => {
-          const top = p.sources[0];
-          const source = top
-            ? top.when + ' ' + top.exercise + ' ' + top.sets + '세트'
-            : p.when + ' ' + p.exercise;
-          return p.name + ' ' + levels[p.level] + ' · ' + source;
-        });
+  const bySource = new Map<string, string[]>();
+  if (!pitchOnly || part) {
+    for (const p of rows.slice(0, 4)) {
+      const top = p.sources[0];
+      const source = top
+        ? top.when + ' ' + top.exercise + ' ' + top.sets + '세트'
+        : p.when + ' ' + p.exercise;
+      bySource.set(source, [
+        ...(bySource.get(source) ?? []),
+        p.name + ' ' + levels[p.level],
+      ]);
+    }
+  }
+  const lines = [...bySource].map(
+    ([source, parts]) => parts.join(' · ') + '\n' + source
+  );
   if (!lines.length && !pitchOnly)
     lines.push('해당 부위의 부하를 판단할 운동 기록이 부족해요.');
   const pitch = summary.pitch;
   if (pitchOnly || (!lower && !upper && !part) || q.includes('투구')) {
+    if (!pitch && !pitchOnly && !rows.length && !part && !upper && !lower)
+      return '아직 운동과 투구 기록이 부족해서 오늘 부하를 판단하기 어려워요.';
     if (!pitch) lines.push('투구 부하를 판단할 기록이 부족해요.');
     else {
       const reason = pitch.reason;
@@ -511,10 +559,16 @@ export function loadLine(text: string, summary: Summary) {
             : day
               ? day.when + ' ' + day.count + '구 · 평균 강도 ' + day.intensity + '%'
               : '';
-      lines.push('투구 ' + levels[pitch.level] + ' · ' + evidence);
+      const status = {
+        unknown: '투구 기록이 부족해요.',
+        normal: '투구 부하는 보통이에요.',
+        elevated: '투구 부하가 다소 높아요.',
+        high: '투구 부하가 높아요.',
+      };
+      lines.push([status[pitch.level], evidence].filter(Boolean).join('\n'));
     }
   }
-  return '현재 기록 기준\n' + lines.join('\n');
+  return lines.join('\n');
 }
 
 export function decisionLine(

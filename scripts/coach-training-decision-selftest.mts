@@ -4,7 +4,7 @@ import { decisionLine, trainingQuestion } from '../lib/coach/training-decision.t
 import { buildDailyPlan, isHalted, type DailyPlan } from '../lib/report/daily-plan.ts';
 import { buildFacts } from '../lib/report/facts.ts';
 import { buildPitchPlan } from '../lib/report/plan.ts';
-import { acceptedPlan, workoutOffer } from '../lib/coach/workout-offer.ts';
+import { acceptedPlan, workoutOffer, offerMessage } from '../lib/coach/workout-offer.ts';
 import { finishCustom } from '../lib/report/custom-workout.ts';
 import { planPrescription } from '../lib/report/volume.ts';
 const bench = '99672396-0335-4fb8-beb1-d02d04b0ac00',
@@ -87,6 +87,18 @@ assert.match(explain(custom, '바벨 로우는 왜 세트가 줄었어?'), /다�
 const direct: DailyPlan = { ...plan, sourceKind: 'weight' };
 const offer = workoutOffer(direct, byId, signals)!;
 assert.ok(offer && offer.reason === 'pitch');
+for (const coach of ['ai','park','kang','choi'] as const) {
+  for (const speech of ['polite','casual'] as const) {
+    for (const reason of ['pitch','local'] as const) {
+      const msg = offerMessage({...offer,reason},'ko','today','draft',{coach,speech});
+      assert.match(msg.text, reason === 'pitch' ? /투구량/ : /부위/);
+      assert.match(msg.text, /원래대로/);
+      if (speech==='casual') assert.doesNotMatch(msg.text,/요[.?!]/);
+      else assert.match(msg.text,/요\.$/);
+      assert.ok(msg.act.cards[0].lines[0].includes(offer.before+'세트 → '+offer.after+'세트'));
+    }
+  }
+}
 assert.match(explain(direct, '왜 운동 강도가 약해?'), /조정한 기록은 없/);
 const accepted = acceptedPlan(direct, byId, offer, 'ko')!;
 assert.match(
@@ -186,6 +198,12 @@ for (const text of [
   '왜 첫 번째 운동으로 하는 거야?',
   '하체 운동 추천해줘',
   '몸무게 기록해줘',
+  '그 운동 2kg 올려줘',
+  '그럼 무게를 17kg으로 바꿔줘',
+  '그럼 2kg 더 올려도 돼?',
+  '그 운동 왜 빠졌어? 다시 넣어줘',
+  '구속이 2km 떨어졌어. 그냥 들어줘',
+  '오늘 체중 몇 kg이야?',
 ]) {
   assert.equal(trainingQuestion(text), false, text);
 }

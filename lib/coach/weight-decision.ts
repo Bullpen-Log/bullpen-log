@@ -14,7 +14,12 @@ type Core = Awaited<ReturnType<typeof loadTodayCore>>;
 const unsupported =
   '프로그램이나 팀 훈련의 중량은 오늘 운동의 추천 기준으로 설명할 수 없어요.';
 
-export function weightLine(ex: FrozenExercise, preview: boolean, painToday: boolean) {
+export function weightLine(
+  ex: FrozenExercise,
+  preview: boolean,
+  painToday: boolean,
+  question = ''
+) {
   if (ex.programSlot || ex.setTargets?.length || ex.fromOrg) return unsupported;
   const t = targetView(ex, ex.restSeconds ?? null, null, [], { painToday });
   const kg = ex.suggestedKg;
@@ -24,20 +29,52 @@ export function weightLine(ex: FrozenExercise, preview: boolean, painToday: bool
     kg > 0 &&
     kg <= TARGET_LIMITS.weightKg;
   const basis = contractOfFrozen(ex).massBasis;
-  const unit = basis ? ' (' + BASIS_LABEL[basis].ko + ')' : '';
-  const lines = [ex.title + (valid ? unit : '')];
+  const unit =
+    basis === 'perImplement'
+      ? ex.equipment.includes('덤벨')
+        ? '한 손에 '
+        : '한 개에 '
+      : basis
+        ? BASIS_LABEL[basis].ko + ' '
+        : '';
+  const q = compact(question);
+  const asked = q.match(/(\d+(?:\.\d+)?)(?:kg|키로|킬로)/);
+  const delta = /올렸|올린|올랐|낮췄|낮춘|증량|감량|줄인|줄였|내린|내렸/.test(q);
+  const targetFirst =
+    /내가(?:정한|설정한|고른|바꾼)|내목표|직접정한|목표무게|목표중량/.test(q) ||
+    (!!asked && Number(asked[1]) === t.targetKg && !delta);
+  const reason =
+    !question || delta || /왜|이유|어떻게|근거|계산|자세|설명|어째서/.test(q);
+  const paused = t.view.painPaused?.kg != null || !!t.view.painPaused?.load;
+  const target =
+    t.targetKg != null
+      ? '직접 정한 목표는 ' + unit + t.targetKg + 'kg이에요.'
+      : t.targetLoad
+        ? '직접 설정한 장비 목표가 따로 있어요.'
+        : '';
+  const lines: string[] = [];
+  if (targetFirst && target) lines.push(target);
+  if (targetFirst && !target && !paused)
+    lines.push('이 운동에는 직접 정한 목표 중량이 없어요.');
+  if (paused) lines.push('체크인 통증 기록으로 직접 올린 목표는 잠시 보류됐어요.');
+  // A target lookup should not lead with a different weight. Keep both values for a discrepancy.
+  if (targetFirst && !reason && !asked && !/추천/.test(q)) return lines.join('\n');
   if (valid) {
-    lines.push(
-      (preview ? '지금 시작하면 예상 추천은 ' : '이 운동에 저장된 추천은 ') +
-        kg +
-        'kg이에요.'
-    );
+    const value = unit + kg + 'kg';
+    const estimate = preview
+      ? '지금 시작하면 ' + value + '을 추천할 거예요.'
+      : (targetFirst || reason ? '운동을 시작할 때 추천한 무게는 ' : '추천 무게는 ') +
+        value +
+        '이에요.';
     const note = typeof ex.suggestNote === 'string' ? ex.suggestNote.trim() : '';
-    lines.push(
-      note
-        ? note + (/[.!?]$/.test(note) ? '' : '.')
-        : '무게를 정한 세부 근거는 남아 있지 않아요.'
-    );
+    if (reason && !targetFirst) {
+      lines.push(
+        note
+          ? note + (/[.!?]$/.test(note) ? '' : '.')
+          : '무게를 정한 세부 근거는 남아 있지 않아요.'
+      );
+    }
+    lines.push(estimate);
   } else if (ex.isHold || !ex.needsWeight) {
     lines.push('이 운동에는 중량을 자동으로 추천하지 않아요.');
   } else {
@@ -47,10 +84,8 @@ export function weightLine(ex: FrozenExercise, preview: boolean, painToday: bool
         : '이 운동에 저장된 추천 중량이 없어요.'
     );
   }
-  if (t.targetKg != null) lines.push('직접 설정한 목표는 ' + t.targetKg + 'kg이에요.');
-  else if (t.targetLoad) lines.push('직접 설정한 장비 목표가 따로 있어요.');
-  if (t.view.painPaused?.kg != null || t.view.painPaused?.load)
-    lines.push('체크인 통증 기록으로 직접 올린 목표는 잠시 보류됐어요.');
+  if (!targetFirst && target && (!reason || !valid || !question || (!!asked && !delta)))
+    lines.push(target);
   return lines.join('\n');
 }
 
@@ -126,5 +161,5 @@ export async function readWeightDecision(
   const pain = hit.userTarget
     ? await loadPainToday(prisma, userId, core.midnight)
     : false;
-  return weightLine(hit, !frozen, pain);
+  return weightLine(hit, !frozen, pain, text);
 }

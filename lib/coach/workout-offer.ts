@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { CoachId, Speech } from '@/lib/coach/style';
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { DailyPlan } from '@/lib/report/daily-plan';
 import type { ThemedExercise } from '@/lib/report/theme';
@@ -83,7 +84,7 @@ const copy = {
   ko: {
     pitch: '최근 투구량이 많았어요.',
     local: '오늘 쓸 부위를 최근에 많이 훈련했어요.',
-    question: '오늘은 한 종목만 한 세트 줄여 볼까요? 지금 일정대로 진행해도 돼요.',
+    question: '오늘은 한 세트 줄여 볼까요? 원래대로 해도 돼요.',
     title: '오늘 운동 조정 제안',
     unit: '세트',
     cta: '한 세트 줄이기',
@@ -107,15 +108,50 @@ const copy = {
     cta: '1セット減らす',
   },
 };
+type OfferVoice = { coach: CoachId; speech: Speech };
+function offerKorean(change: OfferChange, voice: OfferVoice) {
+  const casual = voice.speech === 'casual';
+  const why = casual
+    ? change.reason === 'pitch'
+      ? '최근 투구량이 많았어.'
+      : '오늘 쓸 부위를 최근에 많이 훈련했어.'
+    : copy.ko[change.reason];
+  const keep = casual ? '원래대로 해도 돼.' : '원래대로 해도 돼요.';
+  if (voice.coach === 'kang')
+    return [
+      casual ? '오늘은 한 세트 줄이는 걸 권해.' : '오늘은 한 세트 줄이는 걸 권해요.',
+      why,
+      keep,
+    ].join(' ');
+  if (voice.coach === 'choi') {
+    const sets = change.before + '세트에서 ' + change.after + '세트로';
+    return [why, sets + (casual ? ' 줄여 볼까?' : ' 줄여 볼까요?'), keep].join(' ');
+  }
+  if (voice.coach === 'park')
+    return [
+      why,
+      casual ? '오늘은 한 세트 줄여 볼까?' : '오늘은 한 세트 줄여 볼까요?',
+      casual ? '원래대로 해도 돼.' : '원래대로 해도 괜찮아요.',
+    ].join(' ');
+  return (
+    why +
+    ' ' +
+    (casual ? '오늘은 한 세트 줄여 볼까? 원래대로 해도 돼.' : copy.ko.question)
+  );
+}
 export function offerMessage(
   change: OfferChange,
   locale: CoachLocale,
   day: string,
-  token: string
+  token: string,
+  voice: OfferVoice = { coach: 'ai', speech: 'polite' }
 ) {
   const c = copy[locale];
   return {
-    text: c[change.reason] + ' ' + c.question,
+    text:
+      locale === 'ko'
+        ? offerKorean(change, voice)
+        : c[change.reason] + ' ' + c.question,
     act: {
       cards: [
         {
@@ -158,7 +194,11 @@ export function acceptedPlan(
   const volume = lowerOne(plan, ex, approvedSetWhy[locale]);
   if (!volume) return null;
   const { id, before, after } = change;
-  const next = { ...plan, volume, coachSetChange: { id, before, after, reason: change.reason } };
+  const next = {
+    ...plan,
+    volume,
+    coachSetChange: { id, before, after, reason: change.reason },
+  };
   if (!approvedSets(next, ex)) return null;
   return { ...next, estimatedMinutes: measuredMinutes(next, byId) };
 }
