@@ -88,6 +88,9 @@ import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/co
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { durationNoticeKo, durationRequest } from '@/lib/coach/dialogue/duration-request';
+import { painHoldOf, writeHoldOf } from '@/lib/coach/write-hold';
+import { liveView, liveIntent, confirmsLive, type LiveView } from '@/lib/coach/dialogue/live-request';
+import { livePreview } from '@/lib/coach/live-workout';
 import { compoundRequest } from '@/lib/coach/dialogue/compound-request';
 import { compoundPreview } from '@/lib/coach/compound';
 import { targetClarification, targetRequest } from '@/lib/coach/dialogue/target-request';
@@ -992,7 +995,7 @@ function workoutOf(t: TrainingToday | null, health: boolean): CoachAiWorkout | u
 /** 보내기 꼬리(2026-12-07 대화 여러 개) — 대화 번호 · 보내기 번호(앱이 만든 uuid) · 아직 저장 안 된 새 대화인가. 없으면 옛 앱 */
 /** attach — 사용자가 칩을 남긴 채 보낸 지금 화면 자료(UX-135 4, 확인 전 날것 — lib/coach/attach.ts readAttach 로만 읽는다) */
 /** caps — 이 앱 판이 그릴 수 있는 카드(COACH-V2-1216: 'view' 기록 · 화면 열기, 'receipt' 고치기 · 되돌리기). 모르는 값은 버린다 */
-type SendOpts = { threadId: string; requestId: string; newThread: boolean; attach?: unknown; caps: ReadonlySet<string> };
+type SendOpts = { liveWorkout?: LiveView; threadId: string; requestId: string; newThread: boolean; attach?: unknown; caps: ReadonlySet<string> };
 const KNOWN_CAPS: readonly string[] = ['view', 'receipt'];
 const capsOf = (v: unknown): ReadonlySet<string> => new Set(Array.isArray(v) ? v.slice(0, 20).filter((x): x is string => typeof x === 'string' && KNOWN_CAPS.includes(x)) : []);
 function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
@@ -1000,7 +1003,7 @@ function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
   if (typeof raw !== 'object') return 'bad';
   const o = raw as Record<string, unknown>;
   return isUuid(o.threadId) && isUuid(o.requestId) && typeof o.newThread === 'boolean'
-    ? { threadId: o.threadId, requestId: o.requestId, newThread: o.newThread, caps: capsOf(o.caps), ...(o.attach != null ? { attach: o.attach } : {}) }
+    ? { liveWorkout: liveView(o.liveWorkout), threadId: o.threadId, requestId: o.requestId, newThread: o.newThread, caps: capsOf(o.caps), ...(o.attach != null ? { attach: o.attach } : {}) }
     : 'bad';
 }
 
@@ -1156,20 +1159,32 @@ export async function sendCoachMessage(
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
   const current = context.core?.savedPlan;
   const baseMinutes = current?.timeBudget ?? current?.requestedMinutes ?? context.core?.shownMinutes ?? 0;
-  const bundle = compoundRequest(said, context.work.rows, baseMinutes, locale, context.core?.library ?? []);
+  const active = o?.liveWorkout && liveIntent(said, locale) ? o.liveWorkout : undefined;
+  const bundle = active ? undefined : compoundRequest(said, context.work.rows, baseMinutes, locale, context.core?.library ?? []);
   let pendingBundle: ReturnType<typeof compoundPreview> | undefined;
-  const compound = !bundle ? undefined : 'refuse' in bundle ? null : {
+  let pendingLive: ReturnType<typeof livePreview> | undefined;
+  const compound = active ? {
+    preview: () => pendingLive ??= livePreview(user, base.today, context.core, active, said),
+  } : !bundle ? undefined : 'refuse' in bundle ? null : {
     preview: () => pendingBundle ??= compoundPreview(user, base.today, context.core, bundle.request),
   };
-  const individual = bundle ? undefined : targetRequest(said, context.work.rows, locale);
+  const individual = active || bundle ? undefined : targetRequest(said, context.work.rows, locale);
   let pendingTarget: ReturnType<typeof targetPreview> | undefined;
   const targets = individual == null ? individual : {
     preview: () => pendingTarget ??= targetPreview(user, base.today, context.core, individual),
   };
-  const target = bundle || individual !== undefined ? undefined : durationRequest(said, baseMinutes, locale);
+  const target = active || bundle || individual !== undefined ? undefined : durationRequest(said, baseMinutes, locale);
   let preview: ReturnType<typeof durationPreview> | undefined;
   const duration = target == null ? target : { target, preview: () => preview ??= durationPreview(user, base.today, context.core, target, locale) };
-  const todayWork: TodayWork = { ...context.work, compound, targets, duration, locale, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
+  // Even when the model calls just add/swap, never take the exercise or
+  // the new targets from its arguments. Use the full parsed request.
+  const structure = bundle && 'request' in bundle ? bundle.request.structure : undefined;
+  const todayWork: TodayWork = {
+    ...context.work, live: !!active, compound, targets, duration, locale, started: base.locked(base.today),
+    structureKind: structure?.moves.length || structure?.insert.some(x => x.from) ? 'swap'
+      : structure?.insert.length ? 'add' : undefined,
+    picker: () => (picked ??= loadTodayPicker(user, appNow())),
+  };
   /* 카드 글(제목 · 줄 · 단추)도 이 마디의 언어로 만든다(저장된 카드는 만든 언어 그대로 보인다) */
   /* 이 대화에서 마지막으로 다룬 기록(COACH-V2-1216) — 다른 대화의 것은 읽지 않는다. 답이 새로 다룬 기록은 같은 마디에 남긴다 */
   const turnRefs: TurnRefs = { focus: await threadFocus(prisma, user.id, o ? o.threadId : histThread), evidence: [], compare: null, shown: await threadChoices(prisma, user.id, o ? o.threadId : histThread) };
@@ -1218,7 +1233,8 @@ export async function sendCoachMessage(
         memoryEnabled: async () => !!(await memoryOn(prisma, user.id, seat.grantId)),
       })
     : { topic: undefined, hints: [] };
-  if (compound && !answer) hints.push('오늘 운동을 함께 변경하는 요청이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 전체 요청을 서버가 함께 검증한다. 다른 도구로 나누거나 일부만 제안하지 않는다. 거절되면 그 이유만 알려 준다.');
+  if (active && !answer) hints.push('진행 중인 개인 운동의 남은 구성 변경이다. 시작 전 일정과 다르다. 반드시 change_today(kind=compound, 나머지 null) 한 번으로 확인한다. 완료한 세트는 바꾸지 않는다. 거절된 경우 이유만 전한다.');
+  else if (compound && !answer) hints.push('오늘 운동을 함께 변경하는 요청이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 전체 요청을 서버가 함께 검증한다. 다른 도구로 나누거나 일부만 제안하지 않는다. 거절되면 그 이유만 알려 준다.');
   if (individual && !answer) hints.push('사용자가 오늘 운동 한 종목의 목표를 바꾸려고 한다. 반드시 change_today(kind=targets, 나머지 null)를 한 번 호출한다. 종목과 수치는 서버가 이번 요청에서 확인한다. 다른 카드로 대체하지 않는다. 도구가 거절하면 이유만 말한다.');
   if (individual === null && !answer) hints.push('개별 운동 목표의 변경 요청이 불분명하거나 확인만 하는 말이다. 쓰기 카드를 만들지 않는다. 필요한 경우 한 종목과 바꿀 값을 물어본다.');
   if (duration && !answer) hints.push('오늘 운동만 ' + duration.target + '분에 맞추는 요청이다. change_today(kind=duration, minutes=' + duration.target + ', 나머지 null)을 호출해라. 도구 결과에 있는 예상 시간과 변경 내용만 설명하고, 거절되면 이유만 알려라. 주간 일정은 바꾸지 않는다.');
@@ -1269,6 +1285,20 @@ export async function sendCoachMessage(
   const direct = !decision && turn.ok && !leak && o?.caps.has('view') ? directViewOf(said) : null;
   let notice = turn.ok && !leak ? answer : null;
   // The model requests the tool. Tie the final time claim to its actual result.
+  if (!notice && turn.ok && !leak && pendingLive) {
+    const result = await pendingLive;
+    if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title))
+      notice = voiceAtStart.speech === 'casual' ? '카드를 누르면 남은 운동만 바뀌어. 기록한 세트는 그대로야.' : '카드를 누르면 남은 운동만 바뀌어요. 기록한 세트는 그대로예요.';
+    else if (result.refuse && !cards.length) notice = result.refuse;
+  }
+  if (active && !notice && turn.ok && !leak && !cards.length) {
+    const casual = voiceAtStart.speech === 'casual';
+    if (painHoldOf(said)) notice = casual
+      ? '통증이 있으면 운동을 멈추고 오늘 체크인에 남겨 줘. 운동은 바꾸지 않았어.'
+      : '통증이 있으면 운동을 멈추고 오늘 체크인에 남겨 주세요. 운동은 바꾸지 않았어요.';
+    else if (writeHoldOf(said) === 'noSave')
+      notice = casual ? '요청대로 운동은 그대로 뒀어.' : '요청대로 운동은 그대로 뒀어요.';
+  }
   if (!notice && turn.ok && !leak && pendingBundle) {
     const result = await pendingBundle;
     if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title)) {
@@ -1562,6 +1592,7 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
   if (preEnd) return { error: copyOf(END_COPY[preEnd], locale), code: 'stale' };
   if (preCard.open) return { error: copyOf('openCardInApp', locale), code: 'retry' };
   const unconfirmed = (card: CoachCard): { error: string; code: CardFailCode } | null => {
+    if (!confirmsLive(card.args, confirm)) return { error: '운동 화면과 기록을 확인하고 다시 요청해 주세요.', code: 'stale' };
     const c = checkConfirm(user.id, messageId, card, confirm);
     return c === 'ok' ? null : { error: copyOf(c === 'update' ? 'confirmUpdate' : 'confirmMismatch', locale), code: c === 'update' ? 'unavailable' : 'stale' };
   };

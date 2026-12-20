@@ -402,6 +402,16 @@ export function toolboxOf(s: ToolSession): Toolbox {
        * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
        * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
        */
+      // While training, the server plans the whole edit from the athlete's words.
+      // A single-action tool choice must never apply only part of that request.
+      if (todayWork?.compound && name === 'change_today') {
+        const action = parseToolInput(name, raw);
+        const kind = action?.kind;
+        if (typeof kind === 'string' && (kind === todayWork.structureKind ||
+            (todayWork.live && ['targets', 'duration', 'swap', 'remove', 'add'].includes(kind)))) {
+          raw = { kind: 'compound', minutes: null, exercise: null, with: null, focus: null, workout: null };
+        }
+      }
       if (todayWork?.compound !== undefined &&
           (!todayWork.compound || name !== 'change_today' || parseToolInput(name, raw)?.kind !== 'compound'))
         return { text: '복합 요청은 change_today(kind=compound) 한 번으로만 처리한다. 일부만 바꾸지 않는다.', error: true };

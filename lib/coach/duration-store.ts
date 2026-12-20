@@ -14,6 +14,10 @@ import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CoachLocale } from '@/lib/coach/locale';
 
 type Core = Awaited<ReturnType<typeof loadTodayCore>>;
+export function canIncreaseToday(user: UserForToday, core: Core) {
+  return (ageOn(user.birthDate, appNow()) ?? 0) >= 16 && !decideVolume(core.state) &&
+    (core.facts.condition.today?.condition ?? 0) > LOW_CONDITION_THRESHOLD;
+}
 export async function editableDay(user: UserForToday, day: string, core: Core | null) {
   const plan = core?.savedPlan,
     setup = core?.todaySetup;
@@ -36,10 +40,7 @@ export async function editableDay(user: UserForToday, day: string, core: Core | 
     core.shownPicks.length !== plan.picks.length
   )
     return { refuse: '오늘 체크인과 운동 목록을 먼저 확인해 주세요.' };
-  const allowMore =
-    (ageOn(user.birthDate, appNow()) ?? 0) >= 16 &&
-    !decideVolume(core.state) &&
-    (core.facts.condition.today?.condition ?? 0) > LOW_CONDITION_THRESHOLD;
+  const allowMore = canIncreaseToday(user, core);
   return {plan,setup,core,allowMore};
 }
 

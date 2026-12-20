@@ -390,6 +390,8 @@ export type TodayPick = { id: string; title: string; category: string; bodyParts
 
 /** 오늘 운동 바꾸기의 확인 재료(개인 비서 2단계) — 대화를 열 때 맥락과 같은 값으로 채운다(app/actions/coach-chat.ts) */
 export type TodayWork = {
+  live?: boolean;
+  structureKind?: 'swap' | 'add';
   compound?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   targets?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   duration?: { target: number; preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
@@ -435,7 +437,7 @@ export function byName<T extends { title: string }>(items: readonly T[], name: s
 /** 오늘 운동 바꾸기 카드 — 확인을 통과한 것만. 실행은 선수가 누를 때(app/actions/coach-chat.ts applyCoachCard → lib/coach/card-ops.ts) */
 export async function proposeToday(w: TodayWork | undefined, input: Record<string, unknown>): Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> {
   if (!w) return { refuse: '지금은 오늘 운동을 바꿀 수 없어요.' };
-  if (w.started) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };
+  if (w.started && !(w.live && w.compound && input.kind === 'compound')) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };
   if (!w.checkedIn) return { refuse: '오늘 체크인을 먼저 해야 운동을 짤 수 있어요.' };
   const L = cardCopyOf(w.locale);
   const card = (title: string, lines: string[], args: Record<string, unknown>) => ({ card: { tool: 'change_today', title, lines, cta: L.cta.apply, args } });

@@ -51,6 +51,7 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
+import { beginWorkoutEdit, workoutView } from '~/coach/live-workout';
 import { confirmOf } from '@/lib/coach/card';
 import { openWithdrawn, reconcileWithdrawn, useWithdrawn, withdrawCards } from '~/coach/withdraw-store';
 import { withdrawTargets } from '~/coach/withdraw-model';
@@ -780,7 +781,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (shown?.key === k) withdrawCards(withdrawTargets(shown.messages, said));
     try {
       const at = coachCacheEpoch();
-      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, ...(sent ? { attach: sent.a } : {}) });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, liveWorkout: workoutView(), ...(sent ? { attach: sent.a } : {}) });
       /* 보내는 동안 비웠다 — 늦게 온 답을 붙이지 않는다(서버도 지운 뒤면 저장하지 않는다, 감사 19) */
       if (at !== coachCacheEpoch()) {
         store.failSend(requestId);
@@ -1487,9 +1488,17 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
     }
     /* 지우기 · 그만두기는 한 번 더 묻는다(4단계) */
     if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel, [...(card.changes ?? []).map((x) => `${x.label} ${x.from} → ${x.to}`), ...card.lines].join('\n')))) return;
+    const live = card.liveSessionId ? beginWorkoutEdit(card.liveSessionId) : undefined;
+    if (card.liveSessionId && !live) {
+      setErr('운동 화면에서 입력과 저장 상태를 확인한 뒤 다시 눌러 주세요.');
+      return;
+    }
     setBusy(true);
     setErr(null);
-    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id, ...(confirmOf(card) ? [confirmOf(card)] : [])).catch(() => null);
+    const confirm = confirmOf(card);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id,
+      ...(confirm ? [live ? { ...confirm, liveWorkout: live.view } : confirm] : [])
+    ).catch(() => null).finally(() => live?.finish());
     /* 답이 유실됐다 — 다시 누르기 전에 저장됐는지부터 */
     if (!r) return void check();
     setBusy(false);

@@ -115,7 +115,8 @@ export function compoundRequest(
   rows: readonly Row[],
   base: number,
   locale: CoachLocale,
-  library?: readonly Row[]
+  library?: readonly Row[],
+  live = false
 ): Result {
   if (locale !== 'ko') return;
   const scoped = compoundActionText(input);
@@ -141,7 +142,7 @@ export function compoundRequest(
     !!library &&
     touchesStructure(clean, all) &&
     !(all.length === 1 && !times.length && rows.some((r) => r.id === all[0].row?.id) && !drop.test(clean)) &&
-    (all.length >= 2 || (all.length > 0 && (times.length || number.test(clean) || drop.test(clean))));
+    (all.length >= 2 || (all.length > 0 && (live || times.length || number.test(clean) || drop.test(clean))));
   const decoded = structural ? extractStructure(clean, all, rows) : undefined;
   const text = decoded?.rest ?? clean;
   const spans = decoded ? mentions(text, rows, library) : mentions(text, rows);
@@ -158,6 +159,7 @@ export function compoundRequest(
   )
     return;
   const likely =
+    (live && hasDrop && !hasTarget && spans.length === 1) ||
     structural ||
     (spans.length > 1 && (hasDrop || hasTarget)) ||
     (times.length > 0 && spans.length > 0 && (hasDrop || hasTarget || /유지|남겨/.test(text))) ||

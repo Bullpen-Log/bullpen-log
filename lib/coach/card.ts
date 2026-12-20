@@ -157,10 +157,12 @@ export function readEvidence(act: unknown): Evidence[] {
   }).slice(0, 4);
 }
 
-export type ShownCard = Omit<CoachCard, 'args' | 'claim' | 'receipt' | 'bind'> & { receipt?: ShownReceipt; /** 누를 때 돌려보내는 확인 표(선택 칸 — 옛 앱은 모른다) */ confirmToken?: string };
+export type ShownCard = Omit<CoachCard, 'args' | 'claim' | 'receipt' | 'bind'> & { liveSessionId?: string; receipt?: ShownReceipt; /** 누를 때 돌려보내는 확인 표(선택 칸 — 옛 앱은 모른다) */ confirmToken?: string };
 /** 앱에 보낼 때는 서버 실행 입력(args) · 묶음(bind) · 되돌릴 앞 값(receipt 의 서버 칸)을 뺀다. 시간이 지난 제안은 지남으로 보인다 */
 export function shownCard(card: CoachCard, token: string | null = null, now: Date = new Date()): ShownCard {
-  const c: Partial<CoachCard> = { ...card };
+  const c: Partial<CoachCard> & { liveSessionId?: string } = { ...card };
+  const args=card.args as {kind?:string;view?:{sessionId?:string}}|undefined;
+  if (card.tool === 'change_today' && args?.kind === 'live') c.liveSessionId = args.view?.sessionId;
   delete c.args;
   delete c.claim;
   delete c.receipt;
