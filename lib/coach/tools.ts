@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import type { loadTodayCore } from '@/lib/report/today-data';
 import { recoveryRows } from '@/lib/report/recovery-load';
 import { loadSummary } from '@/lib/report/training-load-report';
-import { asksLoad, decisionLine, loadLine } from '@/lib/coach/training-decision';
+import { readWeightDecision } from '@/lib/coach/weight-decision';
+import { asksLoad, decisionLine, loadLine, weightQuery } from '@/lib/coach/training-decision';
 import { prisma } from '@/lib/prisma';
 import { effortPctOf, shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { EVENT_KINDS } from '@/lib/org/rules';
@@ -84,7 +85,9 @@ export async function readTrainingDecision(
   if (!core || core.todayKey !== today || !shown) return '오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.';
   const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
   const valid = generated >= Date.parse(agreedAt);
-  const why = decisionLine(said, valid ? core.savedPlan : null, core.library, shown, generated);
+  const why = weightQuery(said) && (valid || !core.savedPlan)
+    ? await readWeightDecision(user.id, said, core, Date.parse(agreedAt))
+    : decisionLine(said, valid ? core.savedPlan : null, core.library, shown, generated);
   const line = why && !valid && core.savedPlan ? '현재 동의 전에 만든 일정의 선택 근거는 확인할 수 없어요.' : why;
   if (!asksLoad(said)) return line;
   const rows = await recoveryRows(prisma, user.id, core.midnight, core.library).catch(() => null);

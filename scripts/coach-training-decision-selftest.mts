@@ -172,6 +172,55 @@ assert.match(
   ),
   /근거가 남아 있지/
 );
+for (const text of [
+  '오늘 본운동 선정 기준 알려줘',
+  '왜 바벨 로우 대신 덤벨 벤치 프레스를 골랐어?',
+  '덤벨 벤치 프레스는 왜 22kg이야?',
+  '오늘 덤벨 벤치 프레스 추천 무게가 얼마야?',
+  '바벨 로우는 왜 추천해줬어?',
+]) {
+  assert.ok(trainingQuestion(text), text);
+}
+for (const text of [
+  '무게 10kg으로 바꿔줘',
+  '왜 첫 번째 운동으로 하는 거야?',
+  '하체 운동 추천해줘',
+  '몸무게 기록해줘',
+]) {
+  assert.equal(trainingQuestion(text), false, text);
+}
+const captured = decisionTrace();
+captured.trace.choose({
+  id: bench,
+  rule: 'flatDumbbell',
+  slot: 'main',
+  peers: [press],
+});
+captured.trace.choose({ id: press, rule: 'direction', slot: 'main', peers: [] });
+const evidencePlan = { ...direct, decisionIndex: captured.save(library, direct.picks) };
+const comparison = '왜 덤벨 숄더 프레스보다 덤벨 벤치 프레스를 우선했어?';
+assert.match(
+  decisionLine(comparison, evidencePlan, library, [bench, press], 0),
+  /평벤치.*[\s\S]*모두 포함/
+);
+assert.doesNotMatch(
+  decisionLine(comparison, evidencePlan, library, [press], 0),
+  /평벤치/
+);
+assert.doesNotMatch(
+  decisionLine(
+    comparison,
+    evidencePlan,
+    [...pool, { ...back, sets: 9 }],
+    [bench, press],
+    0
+  ),
+  /평벤치/
+);
+assert.doesNotMatch(
+  decisionLine('덤벨 벤치 프레스 왜 골랐어?', direct, library, [bench], 0),
+  /평벤치/
+);
 const summary = new Map<string, number>();
 let plans = 0,
   reduced = 0,

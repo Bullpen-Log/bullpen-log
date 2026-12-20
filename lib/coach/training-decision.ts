@@ -1,3 +1,4 @@
+import { explainPriority } from '@/lib/coach/priority';
 import type { DailyPlan } from '@/lib/report/daily-plan';
 import { approvedSets } from '@/lib/report/coach-set-change';
 import {
@@ -11,7 +12,7 @@ import { recordedFilters, type FilterReason } from '@/lib/training/decision-trac
 
 type Lift = Parameters<typeof approvedSets>[1];
 type Summary = ReturnType<typeof loadSummary>;
-const compact = (s: string) =>
+export const compact = (s: string) =>
   s
     .normalize('NFC')
     .toLowerCase()
@@ -24,6 +25,22 @@ const throwing = /던졌|투구량|투구수|등판/;
 const change = /바뀌|바뀐|바꾼|바꼈|변경|조정|달라|달라진/;
 const afterPitch = (q: string) => throwing.test(q) && change.test(q);
 
+const ranking =
+  /추천이야|추천이유|우선|뽑|선정|선택|고른|골랐|골라|넣었|넣은|추천된|추천했|추천한|추천해준|추천해줬|들어간|들어갔|들어가|나왔|메인|본운동|대신|구성|정한기준|배치|고르|포함|채택/;
+export const weightQuery = (text: string) => {
+  const q = compact(text);
+  return (
+    !pastRequest(q) &&
+    !/고중량운동|고중량하체|무게운동|왜.*제외|왜.*빠졌/.test(q) &&
+    /추천무게|추천중량|중량추천|무게추천|중량|무게|증량|감량|[0-9](?:kg|키로|킬로)|몇(?:kg|키로|킬로)/.test(
+      q
+    ) &&
+    !/몸무게|체중|구속|다이어트|감량식단|투구수|장비추천|공무게|야구공|메디신볼무게/.test(
+      q
+    )
+  );
+};
+
 // Only an explicit read. A request to change a workout still needs the usual confirmation card.
 export function trainingQuestion(text: string) {
   const q = compact(text);
@@ -35,7 +52,7 @@ export function trainingQuestion(text: string) {
   )
     return false;
   if (
-    /바꿔|변경해|조정해|수정해|줄여|낮춰|늘려|올려|빼줘|빼주|넣어|다시만들|생성해|해제해|열어|이동해|기록해|삭제해|추천해|해도될|해도돼|괜찮을/.test(
+    /바꿔|변경해|조정해|수정해|줄여|낮춰|늘려|올려|빼줘|빼주|넣어|다시만들|생성해|해제해|열어|이동해|기록해|삭제해|추천해(?!준|줬|주었)|해도될|해도돼|괜찮을/.test(
       q.replace(/안넣어/g, '')
     )
   )
@@ -53,7 +70,21 @@ export function trainingQuestion(text: string) {
     );
   if (/통증|다쳤|아파|아픈/.test(q) && !missing.test(q) && !/세트|강도/.test(q))
     return false;
+  if (/먼저해|첫번째|마지막순서|운동순서|수행순서/.test(q) && !/우선순위|선정/.test(q))
+    return false;
+  if (
+    weightQuery(q) &&
+    (why || /몇|어떻게|알려|확인|계산|얼마|추천중량|추천무게/.test(q))
+  )
+    return true;
+  if (
+    (workout || /우선순위|본운동|메인운동|선정|선택|골랐|뽑았/.test(q)) &&
+    ranking.test(q) &&
+    (why || /기준|어떻게|알려|설명|우선순위/.test(q))
+  )
+    return true;
   if (why && afterPitch(q)) return true;
+  if (workout && why && /추천이야|추천이유|우선이야|이걸|이거야/.test(q)) return true;
   if (
     load.test(q) &&
     (why ||
@@ -171,17 +202,10 @@ function volumeLine(plan: DailyPlan, lifts: Lift[], target?: Lift) {
   return [cause, held, ...sets].filter(Boolean).join('\n');
 }
 
-function planLine(
+export function exerciseNames<T extends { title: string }>(
   q: string,
-  plan: DailyPlan,
-  library: Lift[],
-  shown: Set<string>,
-  generatedAt: number
+  library: readonly T[]
 ) {
-  if (plan.program || plan.programFallback)
-    return '프로그램 일정은 오늘 운동의 선택 근거로 설명할 수 없어요.';
-  const filters = recordedFilters(plan.decisionIndex, library);
-  const lifts = library.filter((e) => shown.has(e.id));
   const names = library.filter(
     (e) => compact(e.title).length >= 2 && q.includes(compact(e.title))
   );
@@ -195,6 +219,81 @@ function planLine(
       .reduce((s, n) => s.replaceAll(compact(n.title), ' '), q)
       .includes(title);
   });
+  return exact;
+}
+
+function planLine(
+  q: string,
+  plan: DailyPlan,
+  library: Lift[],
+  shown: Set<string>,
+  generatedAt: number
+) {
+  if (plan.program || plan.programFallback)
+    return '프로그램 일정은 오늘 운동의 선택 근거로 설명할 수 없어요.';
+  const filters = recordedFilters(plan.decisionIndex, library);
+  const lifts = library.filter((e) => shown.has(e.id));
+  const exact = exerciseNames(q, library);
+  if (
+    exact.length === 2 &&
+    exact[0].id !== exact[1].id &&
+    compact(exact[0].title) === compact(exact[1].title)
+  )
+    return '같은 이름의 운동이 여러 개라 어느 운동인지 확인할 수 없어요.';
+  if (exact.length === 2 && /대신|보다|우선|비교|차이|말고/.test(q)) {
+    const edit = plan.loadChange;
+    if (
+      edit?.replacementId &&
+      exact.some((e) => e.id === edit.removedId) &&
+      exact.some((e) => e.id === edit.replacementId) &&
+      shown.has(edit.replacementId) &&
+      !shown.has(edit.removedId)
+    ) {
+      return (
+        '맞춤 운동에서 최근 운동량을 고려해 ' +
+        exact.find((e) => e.id === edit.removedId)!.title +
+        ' 대신 ' +
+        exact.find((e) => e.id === edit.replacementId)!.title +
+        ' 동작을 넣었어요.'
+      );
+    }
+    const absent = exact.find((e) => !shown.has(e.id));
+    if (
+      absent &&
+      !plan.picks.some((p) => p.exerciseId === absent.id) &&
+      filters.get(absent.id) !== 'eligible'
+    ) {
+      const reason = filters.get(absent.id);
+      if (reason && reason !== 'picked')
+        return (
+          absent.title +
+          ' · ' +
+          reasons[reason] +
+          ' 두 운동의 순위를 비교하기 전에 빠졌어요.'
+        );
+    }
+    if (
+      absent &&
+      (filters.get(absent.id) === 'picked' ||
+        plan.picks.some((p) => p.exerciseId === absent.id))
+    ) {
+      return planLine(
+        compact(absent.title) + '왜빠졌어',
+        plan,
+        library,
+        shown,
+        generatedAt
+      );
+    }
+    const comparison = explainPriority(
+      plan,
+      library,
+      shown,
+      exact.map((e) => e.id)
+    );
+    if (comparison) return comparison;
+    return '두 운동이 같은 자리에서 경쟁한 기록이 없어 어느 쪽을 우선했는지 단정할 수 없어요.';
+  }
   const family = q.match(
     /스쿼트|프레스|데드리프트|런지|풀업|플랭크|로우|푸시업|풀다운|레이즈|암컬/
   );
@@ -267,6 +366,16 @@ function planLine(
         );
     }
     if (dose.test(q) && !missing.test(q)) return volumeLine(plan, lifts);
+    if (
+      ranking.test(q) &&
+      /본운동|메인|우선순위|운동구성|선정기준|선택기준|오늘운동.*(고른|골랐|뽑|선정|선택|추천)/.test(
+        q
+      )
+    )
+      return (
+        explainPriority(plan, library, shown, []) ??
+        '본운동을 고른 세부 근거가 남아 있지 않아요.'
+      );
     return '제외 여부를 확인할 운동 이름을 오늘 운동 목록에 쓰인 이름으로 알려주세요.';
   }
   if (shown.has(ex.id)) {
@@ -275,6 +384,27 @@ function planLine(
         ex.title + ' 동작은 지금 목록에 있어요. 자동 추천으로 들어갔다는 근거는 없어요.'
       );
     if (dose.test(q) && !missing.test(q)) return volumeLine(plan, lifts, ex);
+    if (ranking.test(q) && !missing.test(q) && !load.test(q)) {
+      if (
+        plan.loadChange?.replacementId === ex.id &&
+        !shown.has(plan.loadChange.removedId)
+      ) {
+        const from = library.find((e) => e.id === plan.loadChange?.removedId);
+        if (from)
+          return (
+            '맞춤 운동에서 최근 운동량을 고려해 ' +
+            from.title +
+            ' 대신 ' +
+            ex.title +
+            ' 동작을 넣었어요.'
+          );
+      }
+      return (
+        explainPriority(plan, library, shown, [ex.id]) ??
+        ex.title +
+          ' 동작은 오늘 일정에 있지만 선택 순위를 정한 근거는 남아 있지 않아요.'
+      );
+    }
     const rule =
       load.test(q) && (plan.sourceKind === 'weight' || plan.sourceKind === 'power')
         ? ' 직접 만든 웨이트와 파워 일정에서는 부위별 운동 부하만으로 자동 제외하지 않아요.'
@@ -318,6 +448,10 @@ function planLine(
     }
   }
   const reason = filters.get(ex.id);
+  if (reason === 'eligible') {
+    const evidence = explainPriority(plan, library, shown, [ex.id]);
+    if (evidence) return evidence;
+  }
   return ex.title + ' · ' + (reason ? reasons[reason] : noReason);
 }
 

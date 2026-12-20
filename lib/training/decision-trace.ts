@@ -33,17 +33,54 @@ const reasons = [
 ] as const;
 export type FilterReason = (typeof reasons)[number];
 
+export type PriorityRule =
+  | 'primaryPower'
+  | 'powerStrength'
+  | 'pin'
+  | 'anchor'
+  | 'lower'
+  | 'alternate'
+  | 'squatHinge'
+  | 'flat'
+  | 'flatDumbbell'
+  | 'horizontal'
+  | 'pull'
+  | 'primary'
+  | 'opposite'
+  | 'direction'
+  | 'arm'
+  | 'support'
+  | 'power'
+  | 'strength'
+  | 'pattern'
+  | 'fits'
+  | 'shortest'
+  | 'rotation'
+  | 'topUp'
+  | 'core'
+  | 'holdSwap'
+  | 'holdAdd'
+  | 'holdCore'
+  | 'fallback';
+type Selection = { rule: PriorityRule; id: string; peers: string[]; slot: string };
 export type DecisionIndex = {
   v: 1;
   catalog: string;
   codes: string;
   signals?: VolumeSignal[];
+  // Catalog offsets, in selection order (independent from execution order).
+  choices?: { at: number; rule: PriorityRule; slot: string; peers: number[] }[];
+  postponed?: number[];
+  outside?: number[];
 };
 
 export type Trace = {
   mark(id: string, reason: FilterReason): void;
   rejected(id: string, rule: string): void;
   signals(values: VolumeSignal[]): void;
+  choose(choice: Selection): void;
+  discardRanking(): void;
+  order(recent: ReadonlySet<string>, outside: string[]): void;
 };
 
 function reasonFor(rule: string): FilterReason {
@@ -107,14 +144,43 @@ export function recordedFilters(
   return out;
 }
 
+// Only decode selection evidence against the original catalog.
+export function choicesOf(
+  index: DecisionIndex | undefined,
+  library: readonly CatalogRow[]
+) {
+  if (index?.v !== 1 || !Array.isArray(index.choices)) return null;
+  const { sorted, digest } = catalogOf(library);
+  if (digest !== index.catalog) return null;
+  return {
+    sorted,
+    choices: index.choices,
+    postponed: index.postponed ?? [],
+    outside: index.outside ?? [],
+  };
+}
+
 export function decisionTrace() {
   const first = new Map<string, FilterReason>();
+  const steps: Selection[] = [];
+  let recent: ReadonlySet<string> = new Set();
+  let outside: string[] = [];
   let causes: VolumeSignal[] | undefined;
   const mark = (id: string, why: FilterReason) => {
     if (!first.has(id)) first.set(id, why);
   };
   const trace: Trace = {
     mark,
+    discardRanking: () => {
+      steps.length = 0;
+    },
+    choose: (step) => {
+      steps.push(step);
+    },
+    order: (r, o) => {
+      recent = r;
+      outside = o;
+    },
     rejected: (id, rule) => mark(id, reasonFor(rule)),
     signals: (values) => {
       causes = [...values];
@@ -132,7 +198,22 @@ export function decisionTrace() {
         return why ? reasons.indexOf(why) + 1 : 0;
       })
     ).toString('base64url');
-    return { v: 1, catalog: digest, codes, ...(causes ? { signals: causes } : {}) };
+    const positions = new Map(sorted.map((ex, n) => [ex.id, n]));
+    const offsets = (ids: string[]) => ids.flatMap((id) => positions.get(id) ?? []);
+    const choices = steps.flatMap(({ id, rule, slot, peers }) => {
+      const at = positions.get(id);
+      if (at == null || !chosen.has(id)) return [];
+      return [{ at, slot, rule, peers: offsets(peers.filter((x) => x !== id)) }];
+    });
+    return {
+      v: 1,
+      catalog: digest,
+      codes,
+      ...(causes ? { signals: causes } : {}),
+      ...(choices.length
+        ? { choices, postponed: offsets([...recent]), outside: offsets(outside) }
+        : {}),
+    };
   }
   return { trace, save };
 }

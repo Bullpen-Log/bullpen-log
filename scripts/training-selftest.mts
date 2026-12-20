@@ -21510,15 +21510,18 @@ console.log(
       new URL('../app/actions/workout.ts', import.meta.url),
       'utf8'
     );
+    const startSource = readFileSync(new URL('../lib/workout/daily-start-plan.ts', import.meta.url), 'utf8');
     const lsrc = readFileSync(
       new URL('../lib/workout/free-weight-load.ts', import.meta.url),
       'utf8'
     );
     check(
       'P5 양 (마) 소스 — 운동 시작 · 운동 중 바꾸기 둘 다 그 판의 holdsWeight 로 무게 추천을 부르고, 부르는 함수가 hold 를 넘긴다',
-      wsrc.split('withFreeWeights(').length - 1 === 2 &&
-        wsrc.split('hold: holdsWeight(plan)').length - 1 === 2 &&
-        wsrc.split('holdOnly: plan.volume?.exerciseId').length - 1 === 2 &&
+      wsrc.includes('await dailyStartPlan(user.id, core,') &&
+        [wsrc, startSource].every(src =>
+          src.split('withFreeWeights(').length - 1 === 1 &&
+          src.split('hold: holdsWeight(plan)').length - 1 === 1 &&
+          src.split('holdOnly: plan.volume?.exerciseId').length - 1 === 1) &&
         lsrc.includes('hold: opts.hold === true && (!opts.holdOnly || opts.holdOnly === e.id),')
     );
   }
@@ -23279,8 +23282,10 @@ console.log(
     );
     check(
       'P5 무게 (아) 운동 시작 · 운동 중 바꾸기 둘 다 facts.profile 의 liftCautious 를 넘긴다(무게 추천을 부르는 곳은 둘 그대로)',
-      work.split('withFreeWeights(').length - 1 === 2 &&
-        work.split('cautious: liftCautious(core.facts.profile)').length - 1 === 2
+      work.includes('await dailyStartPlan(user.id, core,') &&
+        [work, strip('lib/workout/daily-start-plan.ts')].every(src =>
+          src.split('withFreeWeights(').length - 1 === 1 &&
+          src.split('cautious: liftCautious(core.facts.profile)').length - 1 === 1)
     );
   }
 }
@@ -26465,7 +26470,7 @@ console.log(
       hits > 0 &&
         memoSource > 0 &&
         bad.length === 0 &&
-        /selectCandidates\(\{ facts, plan, library: [^}]+,\s*caution \}\)/.test(planSrc) &&
+        /selectCandidates\(\{ facts, plan, library: [^}]+,\s*caution, onReject: trace\?\.rejected \}\)/.test(planSrc) &&
         /scoreCtx = scoreContextOf\(\{[\s\S]*?\n\s*caution,\n[\s\S]*?\}\);/.test(
           planSrc
         ),
@@ -30387,9 +30392,10 @@ console.log(
     const rows: [string, boolean][] = [
       [
         '운동 시작 · 운동 중 바꾸기가 같은 읽기(loadHoldProgress)로 holdProgress 를 넘긴다(무게 추천을 부르는 곳은 둘 그대로)',
-        work.split('withFreeWeights(').length - 1 === 2 &&
-          work.includes(
-            'holdProgress: await loadHoldProgress(user.id, core.todayKey),'
+        work.includes('await dailyStartPlan(user.id, core,') &&
+          [work, strip('lib/workout/daily-start-plan.ts')].every(src => src.split('withFreeWeights(').length - 1 === 1) &&
+          strip('lib/workout/daily-start-plan.ts').includes(
+            'holdProgress: await loadHoldProgress(userId, core.todayKey),'
           ) &&
           work.includes(
             'holdProgress: await loadHoldProgress(user.id, toDateKey(session.date)),'

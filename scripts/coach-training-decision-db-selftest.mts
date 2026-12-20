@@ -129,6 +129,12 @@ try {
   )!;
   await ask(thread, shown.title + ' 왜 빠졌어?', /포함돼/);
   await ask(thread, '오늘 훈련 부하 어때?', /기록이 부족/);
+  await ask(thread, '오늘 본운동 선정 기준 알려줘', /본운동을 고른 기준/);
+  assert.ok(fresh.pinned?.ids.includes(moves.dbBench.id));
+  await ask(thread, '덤벨 벤치 프레스를 왜 골랐어?', /반복하기로 정해/);
+  await ask(thread, '왜 벤치 프레스 대신 덤벨 벤치 프레스를 골랐어?', /장비.*비교/);
+  await ask(thread, '덤벨 벤치 프레스 추천 무게가 몇 kg이야?', /계산할 수 없/);
+  assert.equal(await raw.trainingSession.count({ where: { userId: id, date } }), 0);
   const past = dbDate(H.day(1));
   const session = await raw.trainingSession.create({
     data: {
@@ -190,7 +196,191 @@ try {
   await ask(thread2, '투구 부하 확인해줘', /기록이 부족/);
   const third = await H.seedAthlete({ health: false });
   await ask(await H.mainOf(), '오늘 운동 강도 왜 낮아?', /동의/);
-  console.log('PASS isolated athletes', id, second, third);
+  const { dailyStartPlan } = await import('@/lib/workout/daily-start-plan');
+  const { loadTodayCore } = await import('@/lib/report/today-data');
+  const { appNow } = await import('@/lib/clock');
+  const { weightLine } = await import('@/lib/coach/weight-decision');
+  const { suggestFreeWeight } = await import('@/lib/workout/free-weight');
+  const athlete = await H.seedAthlete();
+  await raw.coachProfile.updateMany({
+    where: { userId: athlete },
+    data: {
+      answers: {
+        priority: 'velocity',
+        role: 'starter',
+        days: [0, 1, 2, 3, 4],
+        minutes: 60,
+      },
+    },
+  });
+  const user = await raw.user.update({
+    where: { id: athlete },
+    data: { trainingLevel: '중급' },
+  });
+  await H.asUser(athlete);
+  await raw.dailyCheckin.create({
+    data: {
+      userId: athlete,
+      date,
+      shoulder: '정상',
+      elbow: '정상',
+      condition: 8,
+      sleep: '보통',
+      sleepQuality: 4,
+      preferredParts: [],
+    },
+  });
+  await generate(athlete, gear);
+  const askWeight = await H.mainOf();
+  const preview = () =>
+    H.inLang('ko', async () =>
+      dailyStartPlan(athlete, await loadTodayCore(user, appNow()), null)
+    );
+  const first = (await preview())!;
+  const bench = first.exercises.find((e) => e.id === moves.dbBench.id)!;
+  assert.ok(bench?.needsWeight && bench.plannedSets && bench.plannedReps);
+  const prevSession = await raw.trainingSession.create({
+    data: {
+      userId: athlete,
+      date: past,
+      themeKey: 'upper',
+      plan: JSON.parse(JSON.stringify(first)),
+      status: 'DONE',
+      endedAt: past,
+    },
+  });
+  await raw.userExerciseSet.createMany({
+    data: Array.from({ length: bench.plannedSets }, (_, i) => ({
+      userId: athlete,
+      date: past,
+      sessionId: prevSession.id,
+      exerciseId: bench.id,
+      weightKg: 20,
+      reps: bench.plannedReps,
+      setNo: i + 1,
+      rir: 3,
+    })),
+  });
+  const weighed = (await preview())!;
+  const chosen = weighed.exercises.find((e) => e.id === bench.id)!;
+  console.log(
+    'bench',
+    chosen.plannedSets,
+    chosen.plannedReps,
+    chosen.suggestedKg,
+    chosen.suggestNote
+  );
+  assert.ok(chosen.suggestedKg && chosen.suggestedKg > 20 && chosen.suggestNote);
+  const read = await ask(
+    askWeight,
+    '덤벨 벤치 프레스 추천 중량은 왜 이렇게 나왔어?',
+    /예상 추천/
+  );
+  assert.ok(
+    read.includes(chosen.suggestedKg + 'kg') && read.includes(chosen.suggestNote)
+  );
+  assert.equal(
+    await raw.trainingSession.count({ where: { userId: athlete, date } }),
+    0
+  );
+  const opened = {
+    ...weighed,
+    exercises: weighed.exercises.map((e) =>
+      e.id === bench.id
+        ? { ...e, userTarget: { kg: 17, at: new Date().toISOString() } }
+        : e
+    ),
+  };
+  const active = await raw.trainingSession.create({
+    data: {
+      userId: athlete,
+      date,
+      themeKey: 'upper',
+      plan: JSON.parse(JSON.stringify(opened)),
+    },
+  });
+  await raw.userExerciseSet.updateMany({
+    where: { userId: athlete, sessionId: prevSession.id },
+    data: { weightKg: 9 },
+  });
+  const frozen = await ask(
+    askWeight,
+    '덤벨 벤치 프레스는 왜 17kg이야?',
+    /직접 설정한 목표는 17kg/
+  );
+  assert.ok(
+    frozen.includes(chosen.suggestedKg + 'kg') && frozen.includes(chosen.suggestNote)
+  );
+  assert.equal(
+    (
+      await raw.trainingSession.findUniqueOrThrow({ where: { id: active.id } })
+    ).updatedAt.getTime(),
+    active.updatedAt.getTime()
+  );
+  const pastWorkout = {
+    date: H.day(1),
+    plannedSets: 3,
+    plannedReps: 6,
+    rir: 3,
+    sets: Array.from({ length: 3 }, () => ({ weightKg: 20, reps: 6 })),
+  };
+  const base = {
+    todayKey: today,
+    equipment: ['덤벨'],
+    bigLower: false,
+    plannedSets: 3,
+    plannedReps: 6,
+    last: pastWorkout,
+  };
+  let branches = 0;
+  for (const test of [
+    base,
+    { ...base, hold: true },
+    { ...base, cautious: true },
+    { ...base, holdProgress: '오늘은 지금 무게를 유지해요.' },
+    { ...base, last: { ...pastWorkout, rir: 0 } },
+    { ...base, last: { ...pastWorkout, date: H.day(10) } },
+    { ...base, last: { ...pastWorkout, sets: [{ weightKg: 20, reps: 2 }] } },
+    {
+      ...base,
+      last: {
+        ...pastWorkout,
+        sets: pastWorkout.sets.map((s) => ({ ...s, weightKg: 5 })),
+      },
+    },
+    { ...base, prev: { ...pastWorkout, date: H.day(3) } },
+  ]) {
+    const rec = suggestFreeWeight(test)!;
+    assert.ok(rec);
+    const line = weightLine(
+      { ...bench, suggestedKg: rec.kg, suggestNote: rec.note },
+      false,
+      false
+    );
+    assert.ok(line.includes(rec.kg + 'kg') && line.includes(rec.note), line);
+    branches++;
+  }
+  assert.match(
+    weightLine({ ...bench, suggestedKg: 20, suggestNote: null }, false, false),
+    /근거는 남아 있지/
+  );
+  assert.match(
+    weightLine(
+      { ...bench, suggestedKg: 20, userTarget: { kg: 25, at: '' } },
+      false,
+      true
+    ),
+    /보류/
+  );
+  console.log(
+    'PASS isolated athletes',
+    id,
+    second,
+    third,
+    athlete,
+    'weight notes',
+    branches
+  );
 } finally {
   await H.closeDb();
 }

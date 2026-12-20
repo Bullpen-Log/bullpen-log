@@ -1948,6 +1948,7 @@ export function isStrengthAnchor(
  * 반환 순서는 화면 순서와 같다(SLOT_ORDER): 유산소 → 가동성 → 본운동 → 코어 → 보강.
  */
 export function pickForTheme<T extends ThemedExercise>({
+  onChoice,
   candidates,
   holds = [],
   theme,
@@ -1968,6 +1969,7 @@ export function pickForTheme<T extends ThemedExercise>({
   customSupport,
   arms = [],
 }: {
+  onChoice?: import('@/lib/training/decision-trace').Trace['choose'];
   arms?: readonly Arm[];
   holds?: readonly T[];
   coreDose?: CoreDose;
@@ -2216,9 +2218,13 @@ export function pickForTheme<T extends ThemedExercise>({
      * 그 칸의 차례에서 가장 앞의 하나만 올린다 — 날마다 다른 무거운 운동이 오고, 나머지 차례 · 계열 규칙은 그대로다. 안전 거르기가 무거운
      * 것을 뺀 날(등판 창 · 컨디션)은 후보에 없으니 아무 일도 없다. 오늘 파워를 고른 날은 파워가 먼저라 건드리지 않는다.
      */
+    let promoted: T | undefined;
     if (spec.slot === 'main' && mainFirst !== '파워' && goalName === '근력 향상') {
       const anchor = pool.find((ex) => primaryLift(ex) && isStrengthAnchor(ex, theme));
-      if (anchor) pool = [anchor, ...pool.filter((ex) => ex !== anchor)];
+      if (anchor) {
+        if (pool[0] !== anchor) promoted = anchor;
+        pool = [anchor, ...pool.filter((ex) => ex !== anchor)];
+      }
     }
     /* 고정하는 큰 운동이 그 앞이다 — 날마다 다른 무거운 운동(위) 대신 같은 운동을 되풀이해 무게를 올린다(pin.ts) */
     if (spec.slot === 'main' && pinnedIds && pinnedIds.length > 0) {
@@ -2395,22 +2401,31 @@ export function pickForTheme<T extends ThemedExercise>({
       const compound = chosen.filter(primaryLift);
       const paired = focus !== 'upperPull' && focus !== 'upperPush';
       // 먼저 양 방향 주 운동을 확보한다. 한 방향만 가능한 날에도 고립 운동으로 본운동을 대신하지 않는다.
+      // Label the actual successful branch. Never re-rank a saved plan to infer it.
+      type Rule = import('@/lib/training/decision-trace').PriorityRule;
+      const selection: { rule: Rule } = { rule: 'fits' };
+      const via = (why: Rule, found: T | undefined) => {
+        if (found) selection.rule = why;
+        return found;
+      };
+      const firstLift = (lift: T | undefined, fallback: Rule) =>
+        via(lift && pinnedIds?.includes(lift.id) ? 'pin' : lift && promoted === lift ? 'anchor' : fallback, lift);
       const priority = () => {
-        if (!dailySplit) return remaining.find(x => newSupportRole(x, chosen) && canTake(x));
+        if (!dailySplit) return via('support', remaining.find(x => newSupportRole(x, chosen) && canTake(x)));
         if (spec.slot !== 'main') return;
         if (goalName === '파워 향상') {
           // 먼저 가능한 주동작의 시간을 확보한다. 실시 순서는 가벼운 준비 동작부터 다시 정렬한다.
           if (!chosen.some(primaryPower)) {
             const lead = remaining.find(x => primaryPower(x) && canTake(x));
-            if (lead) return lead;
+            if (lead) return via('primaryPower', lead);
           }
           if (!shortOnPower() && shortOnStrength()) {
             // 파워의 근력 칸에도 4주 고정 종목이 유효하다. 같은 날 뺀 운동은 다시 당기지 않는다.
             const lifts = remaining.filter(x => primaryLift(x) && canTake(x));
-            return lifts.find(x => pinnedIds?.includes(x.id)) ??
-              lifts.find(x => isStrengthAnchor(x, theme) && !recentIds?.has(x.id) &&
-                !preference?.repeated.has(x.id) && !preference?.less?.has(x.id) && !clashes(x)) ??
-              lifts.find(x => !clashes(x)) ?? lifts[0];
+            return via('pin', lifts.find(x => pinnedIds?.includes(x.id))) ??
+              via('anchor', lifts.find(x => isStrengthAnchor(x, theme) && !recentIds?.has(x.id) &&
+                !preference?.repeated.has(x.id) && !preference?.less?.has(x.id) && !clashes(x))) ??
+              via('powerStrength', lifts.find(x => !clashes(x)) ?? lifts[0]);
           }
           return;
         }
@@ -2420,28 +2435,28 @@ export function pickForTheme<T extends ThemedExercise>({
         if (!upperStrength) {
           // 고정 운동을 보존하고, 두 번째부터 무릎 중심과 힙힌지를 교대로 확보한다.
           const hip = (x: T) => ['힌지', '힙 신전'].includes(dailyRole(x.id)?.slot ?? '');
-          if (!compound.length) return lifts[0];
+          if (!compound.length) return firstLift(lifts[0], 'lower');
           if (compound.every(x => hip(x) === hip(compound[0]))) {
             const other = lifts.filter(x => hip(x) !== hip(compound[0]));
             const alternate = other.find(x => ['스쿼트', '힌지'].includes(dailyRole(x.id)?.slot ?? '')) ?? other[0];
-            if (alternate) return alternate;
+            if (alternate) return via('alternate', alternate);
           }
-          return firstOf('스쿼트', '힌지') ?? lifts[0];
+          return via('squatHinge', firstOf('스쿼트', '힌지')) ?? via('lower', lifts[0]);
         }
         if (!compound.length) {
           // 핀·최근 이력 순서를 유지하며 벤치 또는 플로어 프레스를 가슴 중심으로 삼는다.
           if (focus === 'upperPush') {
             const chest = lifts.filter(x => dailyRole(x.id)?.slot === '수평 밀기');
-            return chest.find(x => pinnedIds?.includes(x.id)) ??
-              chest.find(x => movement(x.id).family === '평벤치') ??
-              chest.find(x => movement(x.id).family === '플랫 덤벨 프레스') ??
-              chest[0] ?? lifts[0];
+            return via('pin', chest.find(x => pinnedIds?.includes(x.id))) ??
+              via('flat', chest.find(x => movement(x.id).family === '평벤치')) ??
+              via('flatDumbbell', chest.find(x => movement(x.id).family === '플랫 덤벨 프레스')) ??
+              via('horizontal', chest[0]) ?? firstLift(lifts[0], 'primary');
           }
-          if (focus === 'upperPull') return firstOf('수평 당기기', '수직 당기기') ?? lifts[0];
-          return lifts[0];
+          if (focus === 'upperPull') return via('pull', firstOf('수평 당기기', '수직 당기기')) ?? firstLift(lifts[0], 'primary');
+          return firstLift(lifts[0], 'primary');
         }
         const opposite = paired && lifts.find(x => !clashes(x));
-        if (opposite) return opposite;
+        if (opposite) return via('opposite', opposite);
         const distinct = focus === 'upperPush'
           ? lifts.find(x => movement(x.id).family === '수직 프레스') ??
             firstOf('대각선 밀기', '수직 밀기') ?? firstOf('경사 밀기')
@@ -2450,10 +2465,10 @@ export function pickForTheme<T extends ThemedExercise>({
               firstOf('수평 당기기', '수직 당기기') ?? firstOf('대각선 당기기')
             : lifts.find(x => movement(x.id).direction &&
                 !compound.some(y => movement(x.id).direction === movement(y.id).direction));
-        if (compound.length === 1 && distinct) return distinct;
+        if (compound.length === 1 && distinct) return via('direction', distinct);
         const arm = armPool.find(x => free(x) && fits(costOf(x)) && armFits(x, chosen));
-        if (arm) return arm;
-        return distinct ?? lifts[0];
+        if (arm) return via('arm', arm);
+        return via('direction', distinct) ?? via('primary', lifts[0]);
       };
       const selected = priority() ??
         /*
@@ -2462,23 +2477,23 @@ export function pickForTheme<T extends ThemedExercise>({
          */
         /* 파워가 먼저다 — 자리를 못 잡으면 아예 못 들어간다 */
         (shortOnPower()
-          ? (remaining.find((ex) => canTake(ex) && isPower(ex) && !clashes(ex)) ??
+          ? via('power', remaining.find((ex) => canTake(ex) && isPower(ex) && !clashes(ex)) ??
             remaining.find((ex) => canTake(ex) && isPower(ex)))
           : undefined) ??
         (shortOnStrength()
-          ? (remaining.find(
+          ? via('strength', remaining.find(
               (ex) => canTake(ex) && !isPower(ex) && !clashes(ex) && !isAccessory(ex)
             ) ??
             remaining.find((ex) => canTake(ex) && !isPower(ex) && !clashes(ex)) ??
             remaining.find((ex) => canTake(ex) && !isPower(ex)))
           : undefined) ??
         /* 고립(보조)은 겹치지 않는 본운동을 다 고른 뒤에 — 짧은 날 밀기 · 당기기 자리를 가져가지 않게 */
-        remaining.find((ex) => canTake(ex) && !clashes(ex) && !isAccessory(ex)) ??
-        remaining.find((ex) => canTake(ex) && !clashes(ex)) ??
-        remaining.find(canTake) ??
+        via('pattern', remaining.find((ex) => canTake(ex) && !clashes(ex) && !isAccessory(ex)) ??
+          remaining.find((ex) => canTake(ex) && !clashes(ex))) ??
+        via('fits', remaining.find(canTake)) ??
         /* 빈 구간은 하나라도 억지로 넣는다 — 곁가지 구간만 빼고 (SlotSpec.optional) */
         (chosen.length === 0 && !spec.optional
-          ? (cheapest((ex) => free(ex) && mixAllows(ex) && !clashes(ex)) ??
+          ? via('shortest', cheapest((ex) => free(ex) && mixAllows(ex) && !clashes(ex)) ??
             cheapest((ex) => free(ex) && mixAllows(ex)) ??
             (dailySplit ? undefined : cheapest(free)))
           : undefined);
@@ -2488,6 +2503,12 @@ export function pickForTheme<T extends ThemedExercise>({
             ? armPool.filter(x => free(x) && fits(costOf(x)) && armFits(x, chosen))
             : remaining.filter(canTake), recentIds, preference)
         : selected;
+      if (onChoice) {
+        const chosenRule = selected !== next ? 'rotation' : selection.rule;
+        onChoice({ id: next.id, slot: spec.slot, rule: chosenRule,
+          peers: chosenRule === 'arm' || chosenRule === 'shortest' || chosenRule === 'rotation'
+            ? [] : remaining.filter(canTake).map(e => e.id) });
+      }
       chosen.push(next);
       taken.add(next.id);
       const spent = costOf(next);
@@ -2530,6 +2551,7 @@ export function pickForTheme<T extends ThemedExercise>({
         }
         const cost = estimateMinutes(ex);
         if (!fits(cost)) continue;
+        onChoice?.({ id: ex.id, slot: spec.slot, rule: 'fallback', peers: [] });
         chosen.push(ex);
         taken.add(ex.id);
         used += cost;
@@ -2623,6 +2645,7 @@ export function pickForTheme<T extends ThemedExercise>({
             : free.filter(x => x.category === '파워' || dailyRole(x.id)?.slot === '측면 어깨' ||
                 !onceTaken(x, usedPatterns)), recentIds, preference)
         : selected;
+      onChoice?.({ id: next.id, slot: mainSpec.slot, rule: selected !== next ? 'rotation' : arm ? 'arm' : 'topUp', peers: [] });
       mainPicks.push(next);
       taken.add(next.id);
       totalUsed += estimateMinutes(next);
@@ -2640,6 +2663,7 @@ export function pickForTheme<T extends ThemedExercise>({
       distinctMove(x, 'core') && coreAllowed(x, core, mainPicks, focus) && totalUsed + estimateMinutes(x) <= minutes
     );
     if (extra) {
+      onChoice?.({ id: extra.id, slot: 'core', rule: 'core', peers: [] });
       core.push(extra);
       totalUsed += estimateMinutes(extra);
       taken.add(extra.id);
@@ -2653,11 +2677,25 @@ export function pickForTheme<T extends ThemedExercise>({
   if (dailySplit && holds.length && mainSpec?.slot === 'main' && !doneIds.size) {
     // 표시 순서의 첫 두 종목을 보호한다. 교체 후 아래에서 시간과 순서를 확정한다.
     const sorted = orderWithinSlot('main', mainPicks);
+    const originalMain = onChoice ? sorted.slice() : null;
+    const originalCore = onChoice ? core?.slice() : null;
     placeHolds(sorted, core ?? [], holds, {
       theme, goal: goalName, focus, minutes, maxMain: mainSpec.maxCount,
       total: totalUsed, cost: estimateMinutes, protectedIds: new Set(pinnedIds),
       recent: recentIds, support: customSupport, rank: id => mix(id, rotationSeed ?? ''),
     });
+    if (onChoice && originalMain) {
+      // placeHolds replaces an existing slot or appends one support lift.
+      sorted.forEach((ex, i) => {
+        if (originalMain[i] !== ex) onChoice({ id: ex.id, slot: 'main',
+          rule: originalMain[i] ? 'holdSwap' : 'holdAdd',
+          peers: originalMain[i] ? [originalMain[i].id] : [] });
+      });
+      if (originalCore) core?.forEach((ex, i) => {
+        if (originalCore[i] !== ex) onChoice({ id: ex.id, slot: 'core', rule: 'holdCore',
+          peers: [originalCore[i].id] });
+      });
+    }
     bySlot.set('main', sorted);
   }
   const picks: ThemedPick<T>[] = [];

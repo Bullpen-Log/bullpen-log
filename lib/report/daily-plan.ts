@@ -846,6 +846,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   const repeated = new Set([...score?.swappedOut ?? []].filter(([, n]) => n >= SWAPPED_MIN).map(([id]) => id));
   const prescribe = (ex: T) => planPrescription(ex, { goal: goal.name });
   const themed = pickForTheme({
+    onChoice: trace?.choose,
     preference: repeated.size ? { repeated, less: score?.lessIds, today: swappedToday } : undefined,
     coreDose,
     customSupport: sourceKind === 'custom' && !programToday
@@ -977,6 +978,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    */
   const pickedIds = new Set(themed.picks.map((p) => p.exercise.id));
   const competes = competesForDay(theme.key, goal.name, focus);
+  trace?.order(orderRecentIds, pool.filter(ex => !competes(ex)).map(ex => ex.id));
   const scored: ScoredCandidate[] = scoreCtx
     ? pool.flatMap((ex) => {
         const s = scores.get(ex.id);
@@ -1056,7 +1058,8 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
       const availableIds = new Set(usable.pool.map(ex => ex.id));
       for (const gear of equipment) {
         if (available.includes(gear)) continue;
-        const trial = buildDailyPlan({ ...input, availableToday: [...available, gear], checkingEquipment: true });
+        // Equipment hints are counterfactual plans, not evidence about the saved workout.
+        const trial = buildDailyPlan({ ...input, trace: undefined, availableToday: [...available, gear], checkingEquipment: true });
         if (isHalted(trial) || trial.unavailable || trial.goal !== daily.goal || trial.theme.key !== daily.theme.key ||
             trial.estimatedMinutes <= estimatedMinutes) continue;
         const extra = trial.picks.filter(p => p.slot === 'main');
@@ -1071,7 +1074,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   }
   if (sourceKind !== 'custom' || !workoutSignals) return daily;
   // 같은 후보·순환·시간·안전 조건으로만 비교한다. 신호를 빼므로 재검사가 재귀하지 않는다.
-  return finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
+  const result = finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
     const base = buildDailyPlan({
       ...input,
       trace: undefined,
@@ -1080,6 +1083,10 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
     });
     return isHalted(base) ? null : base;
   });
+  // A load recheck can restore the alternate plan (including its theme object).
+  // The original ordering is not evidence for picks from that independent run.
+  if (result.theme !== daily.theme) trace?.discardRanking();
+  return result;
 }
 
 /**

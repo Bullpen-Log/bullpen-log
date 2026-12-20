@@ -15,6 +15,9 @@ import { DAILY_EQUIPMENT } from '../lib/report/equipment.ts';
 import { fatigueGroups, intervalRounds } from '../lib/report/fatigue-groups.ts';
 import { workoutRecovery } from '../lib/report/workout-recovery.ts';
 import { legacyExerciseIds, legacyExerciseIndex, allRehabExerciseNames } from '../lib/armcare/rehab-plan.ts';
+import { decisionTrace, choicesOf } from '../lib/training/decision-trace.ts';
+import { decisionLine, trainingQuestion } from '../lib/coach/training-decision.ts';
+import { explainPriority } from '../lib/coach/priority.ts';
 import { raisesLoad } from '../lib/coach/write-hold.ts';
 
 const raw: ExerciseVideo[] = JSON.parse(readFileSync(process.argv[2] ?? '.sim/library.json', 'utf8')).exerciseVideo;
@@ -140,19 +143,22 @@ for (const name of ['보수볼 덤벨 포워드 런지', '싱글렉 RDL 3방향 
   '싱글렉 보수볼 RDL', '싱글렉 RDL 케틀벨 핸드 패스', '45도 백 익스텐션']) {
   assert(!primaryLift(get(name)), name);
 }
-let checked = 0;
+let checked = 0, traced = 0, comparisons = 0;
 for (const sourceKind of ['power', 'weight'] as const) {
   for (const sourceFocus of ['lower','upper'] as const) {
     const input = selectionFacts(facts, { sourceKind, sourceFocus });
     for (const gear of [[], ['덤벨','벤치'], ['밴드'], [...DAILY_EQUIPMENT]]) {
       for (const requestedMinutes of [30,45,60,75,90]) {
         for (let n = 0; n < 12; n++) {
-          const plan = buildDailyPlan({
+          const args = {
             user: { trainingLevel: '중급', ownedEquipment: [] }, facts: input, plan: buildPitchPlan(input),
             library, trainingGoal: sourceKind === 'power' ? '파워 향상' : '근력 향상', trainingFocus: sourceFocus,
-            availableToday: ['맨몸',...gear], requestedMinutes, recentIds: new Set(), rotationSeed: 'main-' + n,
+            availableToday: ['맨몸',...gear], requestedMinutes, recentIds: new Set<string>(), rotationSeed: 'main-' + n,
             pin: n % 2 === 0, lastLowerKey: null, lastUpperKey: null, sourceKind,
-          });
+          };
+          const watcher = decisionTrace();
+          const plan = buildDailyPlan({ ...args, trace: watcher.trace });
+          assert.deepEqual(plan, buildDailyPlan(args));
           assert(!isHalted(plan) && !plan.unavailable);
           const mains = plan.picks.filter(x => x.slot === 'main').map(p => dailyExercise(byId.get(p.exerciseId)!));
           if (sourceKind === 'power') {
@@ -165,10 +171,34 @@ for (const sourceKind of ['power', 'weight'] as const) {
             assert(mains.every(e => e.category !== '파워'));
           }
           if (plan.pinned) assert(plan.pinned.ids.every(id => mains.some(x => x.id === id)));
+          const idx = watcher.save(library, plan.picks);
+          const saved = { ...plan, decisionIndex: JSON.parse(JSON.stringify(idx)) };
+          const trace = choicesOf(saved.decisionIndex, library)!;
+          const selected = trace.choices.filter(c => c.slot === 'main');
+          const shown = new Set(plan.picks.map(p=>p.exerciseId));
+          assert.deepEqual(selected.map(c=>trace.sorted[c.at].id).sort(), mains.map(e=>e.id).sort());
+          for (const c of selected) {
+            const id = trace.sorted[c.at].id;
+            const answer = explainPriority(saved, library, shown, [id]);
+            assert.ok(answer && answer.includes(byId.get(id)!.title));
+            const question = byId.get(id)!.title + ' 왜 골랐어?';
+            assert.ok(trainingQuestion(question), question);
+            assert.ok(decisionLine(question, saved, library, [...shown], 0).includes(answer), question);
+            if (c.rule === 'primaryPower') assert(primaryPower(dailyExercise(byId.get(id)!)));
+            if (c.rule === 'pin') assert(plan.pinned?.ids.includes(id));
+            if (c.rule === 'holdSwap' || c.rule === 'holdAdd') assert(isHold(id));
+            traced++;
+          }
+          const pair = selected.find(c=>c.peers.length);
+          if (pair) {
+            const ids=[pair.at,pair.peers[0]].map(n=>trace.sorted[n].id);
+            assert.ok(explainPriority(saved,library,shown,ids));
+            comparisons++;
+          }
           checked++;
         }
       }
     }
   }
 }
-console.log(JSON.stringify({ library: raw.length, counts, rehab: all.length, historyOnly: all.filter(id => !byId.has(id!)).length, checked }));
+console.log(JSON.stringify({ library: raw.length, counts, rehab: all.length, historyOnly: all.filter(id => !byId.has(id!)).length, checked, traced, comparisons }));
