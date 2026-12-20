@@ -1505,7 +1505,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   };
   const header =
     { applied: u.cardApplied, undone: u.cardUndone, closed: u.cardUnavailable, draft: u.cardDraft, opened: u.cardOpen, suggest: t.cardSuggest, needsTap: t.cardNeedsTap }[cardHead(phase, !!receipt?.undone, !!card.open)];
-  const keepLabel = locale === 'ko' ? '그대로 할게' : locale === 'ja' ? 'そのままにする' : 'Keep plan';
+  const keepLabel = t.keepWorkout;
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
   const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'withdrawing' && phase !== 'unavailable' && phase !== 'ended';
   const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing';

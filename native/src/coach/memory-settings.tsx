@@ -26,6 +26,7 @@ export function CoachMemorySettings({ embedded = false, back, onBack }: { embedd
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const t = coachCopy(useAppCoachLocale());
+  const labels = t.memoryPeriod;
   const [view, setView] = useState<CoachMemoryView | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -137,6 +138,7 @@ export function CoachMemorySettings({ embedded = false, back, onBack }: { embedd
                 ) : (
                   <Text style={[TYPE.body, { color: c.ink }]}>{m.text}</Text>
                 )}
+                <Text style={[TYPE.sub, { color: c.link }]}>{labels[m.preference ? 0 : 1]} · {m.until ? m.until + labels[3] : labels[2]}</Text>
                 {day ? <Text style={[TYPE.sub, { color: c.muted }]}>{t.memoryConfirmed(dateKeyLabel(t, day))}</Text> : null}
                 <View style={st.actions}>
                   {editing ? (

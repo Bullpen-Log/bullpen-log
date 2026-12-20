@@ -116,6 +116,8 @@ export type TodayGroup = { slot: SlotKey; label: string; hint: string; items: To
 export type TodayMake = {
   /** 현재 적용되는 코치 제한만 전달한다. 이전 서버에는 없다. */
   coachLimits?: CoachLimit[];
+  coachLimitUntil?: Partial<Record<CoachLimit, string>>;
+  coachPeriodDay?: string;
   previous?: { kind: string; focus: string | null; minutes: number | null };
   /** 체크인을 남겼나 — 안 남겼으면 체크인 먼저 */
   checkedIn: boolean;
@@ -250,18 +252,20 @@ function haltedOf(cd: TodayFactsCondition, fallback: string): { reason: string; 
 type TodayFactsCondition = Awaited<ReturnType<typeof loadTodayCore>>['facts']['condition'];
 
 // Same gate as peekCoachWeek, without loading the whole week or any other coach answers into the app.
-async function activeTrainingLimits(user: TodayUser, today: Date): Promise<CoachLimit[]> {
-  if ((ageOn(user.birthDate, today) ?? 0) < CONSENT_MIN_AGE) return [];
+async function activeTrainingLimits(user: TodayUser, today: Date): Promise<Pick<TodayMake, 'coachLimits' | 'coachLimitUntil' | 'coachPeriodDay'>> {
+  if ((ageOn(user.birthDate, today) ?? 0) < CONSENT_MIN_AGE) return {};
   const profile = await prisma.coachProfile.findUnique({
     where: { userId: user.id },
     select: { status: true, answers: true },
   });
-  if (profile?.status !== 'active') return [];
-  const saved = savedOf(profile.answers);
+  if (profile?.status !== 'active') return {};
+  const saved = savedOf(profile.answers, toDateKey(today));
   const limits = trainingLimits(saved.limits);
-  if (!limits.length || !saved.days?.length) return [];
+  if (!limits.length || !saved.days?.length) return {};
   const [paid, consent] = await Promise.all([coachPaid(user), healthConsentFor(user.id)]);
-  return paid && consent.valid ? limits : [];
+  return paid && consent.valid ? {
+    coachLimits: limits, coachLimitUntil: saved.limitUntil, coachPeriodDay: toDateKey(today),
+  } : {};
 }
 
 export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false, sharedCore?: ReturnType<typeof loadTodayCore>): Promise<TrainingToday> {
@@ -278,7 +282,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
       where: { userId_date: { userId: user.id, date: midnight } },
       select: { id: true, status: true, plan: true, activeSeconds: true, _count: { select: { sets: true } } },
     }),
-    includeCoachLimits ? activeTrainingLimits(user, today) : [],
+    includeCoachLimits ? activeTrainingLimits(user, today) : {},
   ]);
   const { savedPlan, picked, doneIds, shownPicks, droppedForSafety, droppedForArmcare } = core;
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
@@ -473,7 +477,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
-    ...(coachLimits.length ? { coachLimits } : {}),
+    ...coachLimits,
     previous: savedPlan?.sourceKind && !savedPlan.program ? {
       kind: savedPlan.sourceKind,
       focus: savedPlan.sourceFocus ?? null,

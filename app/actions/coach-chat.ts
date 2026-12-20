@@ -54,6 +54,7 @@ import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
 import { withReceipt } from '@/lib/coach/state-ops';
+import { withoutMemoryTurns } from '@/lib/coach/memory';
 import { dropMemory, memoryContext, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
 import { rulesReady } from '@/lib/coach/rules';
 import { appNow } from '@/lib/clock';
@@ -797,6 +798,22 @@ export async function setCoachStyle(patch: unknown): Promise<{ ok: true; style: 
 /** 맥락에 넣는 던진 날 창(오늘 포함) */
 const THROW_DAYS = 7;
 
+/** Read-only questions about the current settings, not why an earlier plan was built. */
+function currentLimitsReply(said: string, limits: string[] | null, casual: boolean): string | null {
+  const q = said.replace(/[\s?.!？]/g, '');
+  const match = /^(?:지금|현재|내가|내|오늘|코치|설정한|걸려있는|적용중인){0,3}(운동제한|제한된운동|피해야할동작|피할동작|제한동작|무거운하체제한|하체제한|점프제한|머리위로밀기제한|던지기제한)(?:은|는|이|가|좀)?(.*)$/.exec(q);
+  if (!match || !/^(?:목록|기간|언제까지|뭐|어떤거|어떤게|얼마나|알려|보여|걸려|남았|있|없|야|지|니|어|아|나|요|줘|해|봐|인가요|예요|돼|적용){0,8}$/.test(match[2])) return null;
+  if (limits === null) return casual ? '운동 제한을 확인하려면 건강정보 이용 동의가 필요해.' : '운동 제한을 확인하려면 건강정보 이용 동의가 필요해요.';
+  const key = match[1].replace(/제한$/, '');
+  const single = /^(?:무거운하체|하체|점프|머리위로밀기|던지기)$/.test(key);
+  const rows = single ? limits.filter(label => label.replace(/\s/g, '').includes(key)) : limits;
+  if (!rows.length) {
+    const line = single ? '코치 설정에서 이 동작을 제외하지 않았어' : '코치 설정에서 제외한 동작은 없어';
+    return line + (casual ? '.' : '요.');
+  }
+  return (casual ? '새로 만드는 운동에서 이 동작을 제외해.' : '새로 만드는 운동에서 이 동작을 제외해요.') + '\n' + rows.join('\n');
+}
+
 /**
  * 오늘 맥락 덩이 — 코드 · 숫자 · 앱이 정한 문장만(lib/coach/ai-prompt.ts). 이름 · 메모 글 · 영상은 안 넣는다.
  * 2026-11-16 넓힘: AI 가 일정 한 줄과 컨디션만 봐서 '오늘 불펜 했는데?'에 답할 재료가 없었다. 엔진이 이미 읽는 것(최근 투구 기록 · 팔 상태 ·
@@ -808,7 +825,7 @@ async function contextOf(
   base: Awaited<ReturnType<typeof coachWeekBase>>,
   age: number,
   selectedReport: boolean
-): Promise<{ core: Awaited<ReturnType<typeof loadTodayCore>> | null; text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
+): Promise<{ activeLimits: CoachAiContext['limits']; core: Awaited<ReturnType<typeof loadTodayCore>> | null; text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
   const { today, slots, locked } = base;
   if (!slots) return null;
   const weekStart = slots[0].date;
@@ -866,7 +883,10 @@ async function contextOf(
     arm: arm ? { level: ARM_LEVEL_LABEL[arm.level], line: coachArmLine(arm.headline) } : null,
     efforts: facts.condition.trainingEffort?.last7 ?? [],
     effortSpike: facts.condition.trainingEffort?.spikeFlag ?? false,
-    limits: health.valid ? (saved.limits ?? []).map((l) => COACH_LIMITS.find((o) => o.value === l)?.label ?? l) : null,
+    limits: health.valid ? (saved.limits ?? []).map((l) => {
+      const label = COACH_LIMITS.find((o) => o.value === l)?.label ?? l;
+      return label + (saved.limitUntil?.[l] ? ' (' + saved.limitUntil[l] + '까지, 코치 설정)' : ' (해제 전까지, 코치 설정)');
+    }) : null,
     todayPlan: plan
       ? {
           theme: plan.theme.label,
@@ -919,7 +939,7 @@ async function contextOf(
   ])).some(Boolean);
   /* 기억해 달라고 한 것 — 켜져 있고 지금 동의로 확인한 것만(lib/coach/memory-db.ts) */
   const memory = await memoryContext(prisma, user.id);
-  return { core: todayScreen && health.valid ? await screenCore : null, text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
+  return { activeLimits: ctx.limits, core: todayScreen && health.valid ? await screenCore : null, text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -1106,7 +1126,7 @@ export async function sendCoachMessage(
   const floor = historyFloorOf(new Date(Date.now() - KEEP_DAYS * 86_400_000), healthCutoffOf(await consentRecordsOf(user.id, HEALTH_PURPOSE)));
   /* AI 기억은 이 대화의 마디만(다른 대화 · 늦게 온 다른 대화 답은 섞이지 않는다) */
   const history = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
-  const lines = history.filter((line) => !mentionsUnavailableFeature(line.text));
+  const lines = withoutMemoryTurns(history).filter((line) => !mentionsUnavailableFeature(line.text));
   /* 도구 — 읽기는 바로, 바꾸기는 카드만 모은다(lib/coach/tools.ts). 실행은 선수가 카드를 누를 때(applyCoachCard) */
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
@@ -1118,7 +1138,10 @@ export async function sendCoachMessage(
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const { lastDone, pitchRestored } = await changesIn(prisma, user.id, o ? o.threadId : histThread, floor);
   const question = readOnlyQuestion(said);
-  const local = !selected && !attach && locale === 'ko' && (resultQuestion(said) || trainingQuestion(said))
+  const canRead = !selected && !attach && locale === 'ko';
+  const limitAnswer = canRead ? currentLimitsReply(said, context.activeLimits, voiceAtStart.speech === 'casual') : null;
+  const local = limitAnswer ? { text: limitAnswer, focus: undefined }
+    : canRead && (resultQuestion(said) || trainingQuestion(said))
     ? await readTrainingDecision(user, base.today, said, context.health ? context.healthAgreedAt : null,
       context.core, context.work.rows.map(row => row.id), { threadId: histThread, floor, speech: voiceAtStart.speech })
         .catch(() => ({ text: voiceAtStart.speech === 'casual' ? '지금은 운동 근거를 확인할 수 없어. 잠시 후 다시 물어봐 줘.' : '지금은 운동 근거를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.', focus: undefined }))

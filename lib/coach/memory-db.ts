@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
 import { consentRecordsOf } from '@/lib/analysis-consent-store';
-import { MEMORY_MAX, checkMemory, memoryBlock, type MemoryWhy } from '@/lib/coach/memory';
+import { coachDay, isDay } from '@/lib/coach/period';
+import { MEMORY_MAX, checkMemory, memoryEnd, memoryBlock, type MemoryWhy } from '@/lib/coach/memory';
 
 /**
  * 계정별 선택 기능. 운영 외 환경은 명시적으로 켜야 하며 두 표가 모두 있을 때만 사용합니다.
@@ -12,7 +13,7 @@ import { MEMORY_MAX, checkMemory, memoryBlock, type MemoryWhy } from '@/lib/coac
  * 쓰기는 부르는 쪽의 사용자 잠금(lockCoachChat) 트랜잭션 안에서 부른다.
  */
 type Db = Prisma.TransactionClient;
-export type Memory = { id: string; text: string; said: 'chat' | 'settings'; revision: number; savedAt: Date; confirmedAt: Date; grantId: string };
+export type Memory = { until?: string; id: string; text: string; said: 'chat' | 'settings'; revision: number; savedAt: Date; confirmedAt: Date; grantId: string };
 export type MemoryOp = 'on' | 'off' | 'add' | 'edit' | 'delete' | 'clear';
 
 let found: boolean | null = null;
@@ -51,7 +52,10 @@ export async function memoriesOf(db: Db, userId: string): Promise<Memory[]> {
   return grant ? rowsForGrant(db, userId, grant) : [];
 }
 async function rowsForGrant(db: Db, userId: string, grant: string) {
-  return db.$queryRaw<Memory[]>`SELECT "id", "text", "said", "revision", "savedAt", "confirmedAt", "grantId" FROM "CoachMemory" WHERE "userId" = ${userId} AND "grantId" = ${grant} ORDER BY "savedAt", "id"`;
+  // Compatible with the original optional table during rollout.
+  return db.$queryRaw<Memory[]>`SELECT "id", "text", "said", "revision", "savedAt", "confirmedAt", "grantId", to_jsonb(m)->>'untilDate' AS "until"
+    FROM "CoachMemory" m WHERE "userId" = ${userId} AND "grantId" = ${grant}
+    AND COALESCE(to_jsonb(m)->>'untilDate', '9999-12-31') >= ${coachDay()} ORDER BY "savedAt", "id"`;
 }
 
 // 설정에서만 이전 판의 기억도 확인·삭제한다. 전송은 memoriesOf와 memoryOn만 거친다.
@@ -67,20 +71,30 @@ export async function renewMemoryGrant(db: Db, userId: string, previous: string,
   await db.$executeRaw`UPDATE "CoachMemory" SET "grantId" = ${next} WHERE "userId" = ${userId} AND "grantId" = ${previous}`;
 }
 
+export async function supportsDeadline(db: Db) {
+  const [r] = await db.$queryRaw<{ ok: boolean }[]>`SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public."CoachMemory"') AND attname = 'untilDate' AND NOT attisdropped) AS ok`;
+  return r?.ok === true;
+}
 export type MemoryError = 'off' | 'full' | 'same' | 'gone' | MemoryWhy;
 const lockAll = (db: Db, userId: string) => db.$queryRaw`SELECT "id" FROM "CoachMemory" WHERE "userId" = ${userId} FOR UPDATE`;
-export async function addMemory(db: Db, userId: string, raw: string, said: 'chat' | 'settings'): Promise<{ ok: true; id: string } | { ok: false; why: MemoryError }> {
+export async function addMemory(db: Db, userId: string, raw: string, said: 'chat' | 'settings', until?: string | null): Promise<{ ok: true; id: string } | { ok: false; why: MemoryError }> {
   const grant = await memoryOn(db, userId);
   if (!grant) return { ok: false, why: 'off' };
   const c = checkMemory(raw);
   if (!c.ok) return c;
+  const day = coachDay();
+  const parsed = memoryEnd(c.text, day);
+  const end = until === undefined ? parsed : until;
+  if (parsed === false || (parsed && parsed !== end) || (end !== null && (!isDay(end) || end < day || !(await supportsDeadline(db))))) return { ok: false, why: 'gone' };
   await lockAll(db, userId);
+  await db.$executeRaw`DELETE FROM "CoachMemory" m WHERE "userId" = ${userId} AND to_jsonb(m)->>'untilDate' < ${day}`;
   const now = await memoriesOf(db, userId);
   if (now.some((m) => m.text === c.text)) return { ok: false, why: 'same' };
   if (now.length >= MEMORY_MAX) return { ok: false, why: 'full' };
   const id = randomUUID();
   await db.$executeRaw`INSERT INTO "CoachMemory" ("id", "userId", "text", "said", "grantId", "savedAt", "confirmedAt")
     VALUES (${id}, ${userId}, ${c.text}, ${said}, ${grant}, clock_timestamp() AT TIME ZONE 'UTC', clock_timestamp() AT TIME ZONE 'UTC')`;
+  if (end) await db.$executeRaw`UPDATE "CoachMemory" SET "untilDate" = ${end}::date WHERE "id" = ${id} AND "userId" = ${userId}`;
   await note(db, userId, 'add', id, grant);
   return { ok: true, id };
 }
@@ -89,7 +103,12 @@ export async function editMemory(db: Db, userId: string, i: { id: string; revisi
   if (!grant) return { ok: false, why: 'off' };
   const c = checkMemory(i.text);
   if (!c.ok) return c;
-  if ((await memoriesOf(db, userId)).some((m) => m.text === c.text && m.id !== i.id)) return { ok: false, why: 'same' };
+  const active = await memoriesOf(db, userId);
+  const current = active.find(m => m.id === i.id && m.revision === i.revision);
+  const end = memoryEnd(c.text, coachDay());
+  // Editing the words never renews or removes an approved deadline.
+  if (!current || end === false || (end && end !== current.until)) return { ok: false, why: 'gone' };
+  if (active.some((m) => m.text === c.text && m.id !== i.id)) return { ok: false, why: 'same' };
   const n = await db.$executeRaw`UPDATE "CoachMemory" SET "text" = ${c.text}, "revision" = "revision" + 1, "confirmedAt" = clock_timestamp() AT TIME ZONE 'UTC', "said" = 'settings' WHERE "id" = ${i.id} AND "userId" = ${userId} AND "revision" = ${i.revision} AND "grantId" = ${grant}`;
   if (!n) return { ok: false, why: 'gone' };
   await note(db, userId, 'edit', i.id, grant);

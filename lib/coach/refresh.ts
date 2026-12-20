@@ -63,6 +63,7 @@ export async function weekInputOf(user: CoachUser, saved: CoachSaved, healthOk: 
     /* 건강정보 — 동의가 있을 때만 읽는다(U18) */
     painArm: healthOk && !!t && (t.shoulder === '통증' || t.elbow === '통증'),
     limits: healthOk ? (saved.limits ?? []) : [],
+    ...(healthOk && saved.limitUntil ? { limitUntil: saved.limitUntil } : {}),
     effortSpike: facts.condition.trainingEffort?.spikeFlag ?? false,
     level: user.trainingLevel,
     baselineFreq: freq == null ? null : Math.round(freq),

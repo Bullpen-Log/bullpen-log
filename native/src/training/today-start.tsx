@@ -239,9 +239,9 @@ export function TodayStart({
             key={kind + (make ? '-ready' : '-loading')}
             kind={kind}
             make={make}
-            updateLimits={(limits) => {
+            updateLimits={(limits, ends) => {
               fetchId.current++;
-              setMake((prev) => prev && { ...prev, coachLimits: limits });
+              setMake((prev) => prev && { ...prev, coachLimits: limits, coachLimitUntil: ends });
             }}
             answer={answer}
             today={today}
@@ -300,7 +300,7 @@ function StartPanel({
   /** 만들기 시작(TodayStart) — 돌려준 함수가 true 면 늦게 끝난 만들기 */
   begin: () => () => boolean;
   make: TodayMake | null;
-  updateLimits: (limits: CoachLimit[]) => void;
+  updateLimits: (limits: CoachLimit[], ends: TodayMake['coachLimitUntil']) => void;
   /** 받기가 실패했다 — 돌개 대신 까닭과 다시 불러오기 */
   failed: boolean;
   onRetry: () => void;
@@ -361,11 +361,13 @@ function StartPanel({
   const notice = related.length ? (
     <CoachLimitNotice
       all={limits}
+      day={make?.coachPeriodDay}
+      ends={make?.coachLimitUntil}
       related={related}
       busy={busy}
       reload={() => { setWarn(null); onRetry(); }}
-      onSaved={(next) => {
-        updateLimits(next);
+      onSaved={(next, ends) => {
+        updateLimits(next, ends);
         setWarn(null);
         setError(null);
       }}

@@ -4,6 +4,11 @@ import { AccessibilityInfo, ActivityIndicator, ScrollView, StyleSheet, Switch, T
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { loadCoachStyle, loadCoachThreads, setCoachStyle } from '@/app/actions/coach-chat';
+import type { loadCoachStart, saveCoachAnswer } from '@/app/actions/coach';
+import type { CoachLimit } from '@/lib/coach/answers';
+import { trainingLimitOptions, trainingLimits, sameLimits } from '@/lib/coach/training-limits';
+import { sameEnds } from '@/lib/coach/period';
+import { LimitPeriod, selectedEnds, type Ends } from './limit-period';
 import type { loadCoachMemory } from '@/app/actions/coach-memory';
 import type { loadCoachNotify } from '@/app/actions/coach-notify';
 import { coachName } from '@/lib/coach/names';
@@ -46,6 +51,101 @@ type Props = {
   /** from — 그 값을 읽은 계정(감사 14). 부르는 쪽은 지금 계정과 같을 때만 쓴다 */
   onStyle?: (style: StyleView, from: string | null) => void;
 };
+
+// Read health-related settings only when the athlete opens this row.
+function MovementSettings({ disabled }: { disabled: boolean }) {
+  const c = usePalette();
+  const locale = useAppCoachLocale();
+  const t = coachCopy(locale);
+  const label = t.limitTitle;
+  const hint = t.limitHint;
+  const [draft, setDraft] = useState<{
+    owner: string; day: string; before: CoachLimit[]; beforeEnds: Ends; limits: CoachLimit[]; ends: Ends;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const lock = useRef(false);
+  const busy = disabled || loading;
+  const open = async () => {
+    if (draft) return setDraft(null);
+    const gate = ownerGate(shellOwner);
+    if (lock.current || !gate.from) return;
+    lock.current = true;
+    setLoading(true);
+    try {
+      const r = await coachRpc<Awaited<ReturnType<typeof loadCoachStart>>>('coach.loadCoachStart');
+      if (!gate.still()) return;
+      if (r.gate !== 'ready' || r.status !== 'active' || !r.periodDay) {
+        toast(r.gate === 'consent' ? t.startConsentDesc : t.settingsLoadFailed, 'error');
+        return;
+      }
+      const limits = trainingLimits(r.answers.limits);
+      const ends = r.answers.limitUntil ?? {};
+      setDraft({ owner: gate.from, day: r.periodDay, before: limits, beforeEnds: ends, limits, ends });
+    } catch {
+      if (gate.still()) toast(t.settingsLoadFailed, 'error');
+    } finally {
+      setLoading(false);
+      lock.current = false;
+    }
+  };
+  const ends = draft && selectedEnds(draft.limits, draft.ends);
+  const unchanged = draft && sameLimits(draft.before, draft.limits) && sameEnds(draft.beforeEnds, ends);
+  const save = async () => {
+    const gate = ownerGate(shellOwner);
+    if (!draft || !ends || lock.current || gate.from !== draft.owner) return;
+    lock.current = true;
+    setLoading(true);
+    try {
+      const result = await coachRpc<Awaited<ReturnType<typeof saveCoachAnswer>>>('coach.saveCoachAnswer', 'limits', {
+        previousLimits: draft.before, previousLimitUntil: draft.beforeEnds, periodDay: draft.day,
+        limits: draft.limits, limitUntil: ends,
+      });
+      if (!gate.still()) return;
+      setDraft(null);
+      if ('error' in result) toast(result.error, 'error');
+      else toast(t.memorySaved);
+    } catch {
+      if (gate.still()) toast(t.startSaveFailed, 'error');
+    } finally {
+      setLoading(false);
+      lock.current = false;
+    }
+  };
+  return (
+    <>
+      <Press accessibilityRole="button" accessibilityState={{ expanded: !!draft }} disabled={busy}
+        onPress={() => void open()} style={[st.row, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }]}>
+        <Icon name="clipboard-list" size={19} color={c.link} />
+        <Text style={[TYPE.body, st.grow, { color: c.ink }]}>{label}</Text>
+        {loading ? <ActivityIndicator color={c.link} /> : <Icon name={draft ? 'chevron-down' : 'chevron-right'} size={16} color={c.muted} />}
+      </Press>
+      {draft && draft.owner === shellOwner() && (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
+          <Text style={[TYPE.sub, { color: c.muted }]}>{hint}</Text>
+          {trainingLimitOptions.map(({ value }) => {
+            const name = t.startLimit[value];
+            const checked = draft.limits.includes(value);
+            return (
+              <View key={value}>
+                <View style={st.row}>
+                  <Text style={[TYPE.body, st.grow, { color: c.ink }]}>{name}</Text>
+                  <Switch disabled={busy} accessibilityLabel={name} value={checked} trackColor={{ true: c.action }}
+                    onValueChange={on => setDraft({ ...draft, limits: on ? [...draft.limits, value] : draft.limits.filter(k => k !== value) })} />
+                </View>
+                {checked && <LimitPeriod label={name} day={draft.day} value={draft.ends[value]} disabled={busy}
+                  change={end => setDraft({ ...draft, ends: { ...draft.ends, [value]: end } })} />}
+              </View>
+            );
+          })}
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+            <ActionButton compact tone="secondary" label={t.cancel} disabled={busy} onPress={() => setDraft(null)} />
+            <ActionButton compact label={t.save} disabled={busy || !!unchanged} onPress={() => void save()} />
+          </View>
+        </View>
+      )}
+    </>
+  );
+}
 
 export function CoachSettingsContent({ embedded = false, onClose, onConsent, onReset, onStyle }: Props) {
   const c = usePalette();
@@ -294,6 +394,7 @@ export function CoachSettingsContent({ embedded = false, onClose, onConsent, onR
                   {notifyOn !== null && <Text style={[TYPE.sub, { color: c.muted }]}>{notifyOn ? t.on : t.off}</Text>}
                   <Icon name="chevron-right" size={16} color={c.muted} />
                 </Press>
+                <MovementSettings key={shellOwner()} disabled={busy} />
                 {memoryOn !== null && (
                   <Press
                     accessibilityRole="button"

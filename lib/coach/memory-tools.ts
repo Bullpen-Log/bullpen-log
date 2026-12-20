@@ -4,8 +4,10 @@ import { prisma } from '@/lib/prisma';
 import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CardReceipt, CoachCard } from '@/lib/coach/card';
 import type { CoachLocale } from '@/lib/coach/locale';
-import { MEMORY_MAX, askedToForget, askedToRemember, checkMemory, type MemoryWhy } from '@/lib/coach/memory';
-import { addMemory, deleteMemory, memoriesOf, memoryOn, memoryReady, type MemoryError } from '@/lib/coach/memory-db';
+import { coachDay } from '@/lib/coach/period';
+import { toDateKey } from '@/lib/pitch-stats';
+import { MEMORY_MAX, isPreference, memoryEnd, askedToForget, askedToRemember, checkMemory, type MemoryWhy } from '@/lib/coach/memory';
+import { supportsDeadline, addMemory, deleteMemory, memoriesOf, memoryOn, memoryReady, type MemoryError } from '@/lib/coach/memory-db';
 import { copyOf } from '@/lib/coach/server-copy';
 
 /** 기억 도구 — 읽기는 번호를 붙인 목록, 바꾸기는 카드 하나(저장할 · 지울 글을 그대로 보이고 확인받는다). 모델에는 줄 번호만 준다(저장 번호는 서버만) */
@@ -23,7 +25,7 @@ export async function readMemory(userId: string): Promise<{ text: string; error?
   if (!(await memoryReady(prisma))) return { text: NOT_READY, error: true };
   if (!(await memoryOn(prisma, userId))) return { text: OFF };
   const list = await memoriesOf(prisma, userId);
-  return { text: list.length ? ['기억하고 있는 것(번호 | 글 | 확인한 날):', ...list.map((m, i) => `${i + 1} | ${m.text} | ${m.confirmedAt.toISOString().slice(0, 10)}`)].join('\n') : '기억하고 있는 것이 없다.' };
+  return { text: list.length ? ['기억하고 있는 것(번호 | 글 | 확인한 날 | 구분 | 기한):', ...list.map((m, i) => `${i + 1} | ${m.text} | ${toDateKey(m.confirmedAt)} | ${isPreference(m.text) ? '선호' : '기억'} | ${m.until ?? '삭제 전까지'}`)].join('\n') : '기억하고 있는 것이 없다.' };
 }
 export async function proposeMemory(userId: string, said: string, input: { kind: 'add' | 'forget'; text: string | null; pick: number | null }, locale: CoachLocale): Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> {
   if (!(await memoryReady(prisma))) return { refuse: NOT_READY };
@@ -40,10 +42,18 @@ export async function proposeMemory(userId: string, said: string, input: { kind:
   if (!askedToRemember(said)) return { refuse: '사용자가 이번 말에서 기억해 달라고 하지 않았다. 먼저 나서서 저장하지 않는다.' };
   const c = checkMemory(input.text, said);
   if (!c.ok) return { refuse: WHY[c.why] };
+  const day = coachDay();
+  const until = memoryEnd(said, day);
+  const excerpt = memoryEnd(c.text, day);
+  if (until === false || excerpt === false || (excerpt && excerpt !== until)) return { refuse: '기간이 불분명하다. 오늘만, 이번 주까지, 며칠간 또는 계속 중 언제까지 기억할지 묻는다.' };
+  if (until && !(await supportsDeadline(prisma))) return { refuse: '기간을 정한 기억을 아직 저장할 수 없어 저장하지 않았다.' };
+  const period = locale === 'ko' ? (until ? until + '까지' : '삭제 전까지') : locale === 'ja' ? (until ? until + 'まで' : '削除するまで') : (until ? 'Through ' + until : 'Until deleted');
+  const kind = isPreference(c.text) ? { ko: '선호', en: 'Preference', ja: '好み' }[locale] : M.label;
+  const scope = { ko: '대화에서만 참고해요. 운동 설정은 그대로예요.', en: 'For chat only. Workout settings stay the same.', ja: '会話の参考にします。運動設定は変わりません。' }[locale];
   const list = await memoriesOf(prisma, userId);
   if (list.some((m) => m.text === c.text)) return { refuse: '이미 기억하고 있는 말이다.' };
   if (list.length >= MEMORY_MAX) return { refuse: `${MEMORY_MAX}개까지 기억한다. 설정에서 하나를 지워야 더 넣을 수 있다.` };
-  return { card: { tool: 'memory', title: M.addTitle, lines: [M.whereLine], changes: [{ label: M.label, from: M.none, to: c.text }], cta: L.cta.save, args: { kind: 'add', text: c.text } } };
+  return { card: { tool: 'memory', title: M.addTitle, lines: [period, scope, M.whereLine], changes: [{ label: kind, from: M.none, to: c.text }], cta: L.cta.save, args: { kind: 'add', text: c.text, until } } };
 }
 
 const STALE: ReadonlySet<MemoryError> = new Set(['gone', 'off', 'same', 'full']);
@@ -52,7 +62,7 @@ export function prepareMemoryCard(userId: string, a: Record<string, unknown>, lo
   return {
     write: async (tx) => {
       if (!(await memoryReady(tx))) return { error: copyOf('cardCannotRun', locale) };
-      const r = a.kind === 'forget' ? await deleteMemory(tx, userId, { id: String(a.id), revision: Number(a.revision) }) : await addMemory(tx, userId, String(a.text), 'chat');
+      const r = a.kind === 'forget' ? await deleteMemory(tx, userId, { id: String(a.id), revision: Number(a.revision) }) : await addMemory(tx, userId, String(a.text), 'chat', typeof a.until === 'string' ? a.until : null);
       if (!r.ok) return { error: copyOf('stateChanged', locale), ...(STALE.has(r.why) ? { code: 'stale' as const } : {}) };
       /* 되돌리기를 두지 않는다 — 지운 글의 사본을 영수증에 남기지 않으려고 */
       return { ok: true, receipt: { domain: 'memory', ref: 'me', revision: '', before: null, line: a.kind === 'forget' ? M.forgotLine : M.savedLine, views: ['coach-memory'] } };
