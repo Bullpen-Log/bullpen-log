@@ -69,13 +69,18 @@ export function dailyGear(equipment: readonly string[]) {
 export function dailyEligibility(
   facts: ReportFacts,
   level: string | null,
-  equipment: readonly string[]
+  equipment: readonly string[],
+  rejected?: (id: string, why: 'equipment' | 'level' | 'posture') => void
 ) {
   const accessible = dailyGear(equipment);
   const posture = dailyPosture(facts);
   const experienced = level === '중급' || level === '상급';
-  return (ex: DailyExercise) =>
-    accessible(ex) && (!movement(ex.id).technical || experienced) && posture(ex);
+  return (ex: DailyExercise) => {
+    const reason = !accessible(ex) ? 'equipment' : movement(ex.id).technical && !experienced
+      ? 'level' : !posture(ex) ? 'posture' : null;
+    if (reason) rejected?.(ex.id, reason);
+    return !reason;
+  };
 }
 
 export function dailyPosture(facts: ReportFacts) {

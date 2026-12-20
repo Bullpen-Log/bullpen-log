@@ -158,7 +158,7 @@ export function acceptedPlan(
   const volume = lowerOne(plan, ex, approvedSetWhy[locale]);
   if (!volume) return null;
   const { id, before, after } = change;
-  const next = { ...plan, volume, coachSetChange: { id, before, after } };
+  const next = { ...plan, volume, coachSetChange: { id, before, after, reason: change.reason } };
   if (!approvedSets(next, ex)) return null;
   return { ...next, estimatedMinutes: measuredMinutes(next, byId) };
 }

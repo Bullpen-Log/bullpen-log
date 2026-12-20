@@ -264,11 +264,11 @@ async function activeTrainingLimits(user: TodayUser, today: Date): Promise<Coach
   return paid && consent.valid ? limits : [];
 }
 
-export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false): Promise<TrainingToday> {
+export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false, sharedCore?: ReturnType<typeof loadTodayCore>): Promise<TrainingToday> {
   /* 웹 페이지와 같은 차례 — 오늘 셈 · 메모 · 별 · 오늘 판을 같이, 프로그램 줄은 오늘 셈(지난 판 닫기) 뒤에 */
   const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
   const [core, trainingNote, favExercises, openedSession, coachLimits] = await Promise.all([
-    loadTodayCore(user, today),
+    sharedCore ?? loadTodayCore(user, today),
     prisma.dailyTrainingNote.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
       select: { intensity: true, memo: true },

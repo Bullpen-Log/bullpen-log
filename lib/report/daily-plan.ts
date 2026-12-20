@@ -102,6 +102,7 @@ import type { PlanFingerprint } from '@/lib/report/plan-fingerprint';
 
 /** 저장해 두는 하루치 일정. DailyTrainingSetup.plan 에 그대로 들어간다. */
 export type DailyPlan = {
+  decisionIndex?: import('@/lib/training/decision-trace').DecisionIndex;
   /** 시간 자동 선택과 구별하는 원래의 운동 종류·부위. 옛 일정과 장기 프로그램에는 없다. */
   sourceKind?: DailySource;
   sourceFocus?: GoalFocusKey | null;
@@ -213,7 +214,7 @@ export type DailyPlan = {
    */
   volume?: PlanVolume;
   /** 직접 고른 일정에서 선수가 확인한 한 종목의 세트 조정. 처방은 volume만 사용한다. */
-  coachSetChange?: { id: string; before: number; after: number };
+  coachSetChange?: { id: string; before: number; after: number; reason?: 'pitch' | 'local' };
   /**
    * 힘듦 급증 경고를 보고 '그래도 고른 대로'를 고른 날인가(2판 P5-e, 2026-10-12). 급증 몫이 실제로 세트를 줄였을 날에만 실린다 —
    * 회복 · 보조 날 · 컨디셔닝 목표 · 다른 신호로 어차피 줄인 날은 되돌린 것이 없어 안 싣는다(overrode 와 같은 원칙: 넘긴 경고가
@@ -446,6 +447,7 @@ type UserForPlan = {
 };
 
 export function buildDailyPlan<T extends ExerciseLike>(input: {
+  trace?: import('@/lib/training/decision-trace').Trace;
   user: UserForPlan;
   facts: ReportFacts;
   plan: PitchPlan;
@@ -586,7 +588,16 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
     narrowed ? user.ownedEquipment : undefined
   );
   const leveled = filterByLevel(usable.pool, user.trainingLevel);
-  const picked = selectCandidates({ facts, plan, library: programToday ? leveled.pool : leveled.pool.map(dailyExercise), caution });
+  const trace = programToday ? undefined : input.trace;
+  if (trace) {
+    const equipped = new Set(usable.pool.map(ex => ex.id));
+    const trained = new Set(leveled.pool.map(ex => ex.id));
+    for (const ex of library) {
+      if (!equipped.has(ex.id)) trace.mark(ex.id, 'equipment');
+      else if (!trained.has(ex.id)) trace.mark(ex.id, 'level');
+    }
+  }
+  const picked = selectCandidates({ facts, plan, library: programToday ? leveled.pool : leveled.pool.map(dailyExercise), caution, onReject: trace?.rejected });
 
   if (picked.halted) {
     return { halted: true, reason: picked.haltReason };
@@ -633,14 +644,15 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   const dropNever = neverIds != null && neverIds.size > 0;
   const budgetPool =
     dropLower || dropArm || dropNever
-      ? picked.candidates.filter(
-          (ex) =>
-            !(dropLower && isHeavyLower(ex)) &&
-            !(dropArm && isArmPlyo(ex)) &&
-            !(dropNever && neverIds.has(ex.id))
-        )
+      ? picked.candidates.filter((ex) => {
+          const why = dropLower && isHeavyLower(ex) ? 'lowerBudget' : dropArm && isArmPlyo(ex)
+            ? (dk.afterOuting ? 'nextDay' : 'armBudget') : dropNever && neverIds.has(ex.id) ? 'never' : null;
+          if (why) trace?.mark(ex.id, why);
+          return !why;
+        })
       : picked.candidates;
-  const safePool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available));
+  const safePool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available, trace?.mark));
+  if (trace) for (const ex of safePool) trace.mark(ex.id, 'eligible');
   // 버티기 유무가 테마, 고정 운동, 주 운동이 가능한 날의 판정을 바꾸지 않는다.
   const pool = safePool.filter(ex => !isHold(ex.id));
   const budgetExcluded: { rule: string; count: number }[] = [];
@@ -935,15 +947,19 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    * 몫이 실제로 세트를 줄였을 날에만 남긴다 — 급증을 켠 판정으로는 줄고 끈 판정으로는 안 주는 날(다른 신호로 어차피 줄인 날은
    * 되돌린 것이 없다).
    */
-  const volumeOf = (withEffort: boolean) =>
-    volumeForDay({
-      decision: coachVolumeDecision(decideVolume(dayState, { reduceForEffort: withEffort }), coachVolume),
+  const volumeOf = (withEffort: boolean, record = false) => {
+    const decision = coachVolumeDecision(decideVolume(dayState, { reduceForEffort: withEffort }), coachVolume);
+    const applied = volumeForDay({
+      decision,
       themeKey: shownTheme.key,
       conditioning,
       exercises: themed.picks.map((p) => p.exercise),
     });
+    if (record && decision && applied) trace?.signals(decision.signals);
+    return applied;
+  };
   /* 부하 물음에 '그대로'(facts.keepLoad)면 힘듦 급증으로는 세트를 안 줄인다 — 다른 신호(컨디션 · 잠 · 근육통)는 그대로 */
-  const volume = volumeOf(reduceForEffort && !overrideEffort && facts.keepLoad !== true);
+  const volume = volumeOf(reduceForEffort && !overrideEffort && facts.keepLoad !== true, true);
   const overrodeEffort =
     reduceForEffort && overrideEffort && volume == null && volumeOf(true) != null;
   const estimatedMinutes = volume
@@ -1058,6 +1074,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   return finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
     const base = buildDailyPlan({
       ...input,
+      trace: undefined,
       workoutSignals: undefined,
       score: score ? { ...score, recovery: null } : undefined,
     });

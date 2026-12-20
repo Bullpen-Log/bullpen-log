@@ -2,6 +2,10 @@ import { coachReportLabel, matchingMechanicsTerms } from '@/lib/coach/report-con
 import 'server-only';
 import { focusPointLabel } from '@/lib/exercise-meta';
 import { createHash } from 'node:crypto';
+import type { loadTodayCore } from '@/lib/report/today-data';
+import { recoveryRows } from '@/lib/report/recovery-load';
+import { loadSummary } from '@/lib/report/training-load-report';
+import { asksLoad, decisionLine, loadLine } from '@/lib/coach/training-decision';
 import { prisma } from '@/lib/prisma';
 import { effortPctOf, shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { EVENT_KINDS } from '@/lib/org/rules';
@@ -68,6 +72,26 @@ export type ToolSession = {
 
 /** 이번 주 틀의 지문 — 카드를 만든 그 틀일 때만 일정 바꾸기를 실행한다(그새 바뀌었으면 다시 말해 달라고) */
 export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 16);
+
+// Read only from the same request's training screen. Never serialize the index or
+// recovery evidence into a tool result for the external chat provider.
+export async function readTrainingDecision(
+  user: ToolSession['user'], today: string, said: string, agreedAt: string | null,
+  core: Awaited<ReturnType<typeof loadTodayCore>> | null, shown: string[] | null
+) {
+  if (!canUse({ user }, 'training')) return '지금은 트레이닝을 이용할 수 없어요.';
+  if (!agreedAt) return '건강정보 이용 동의가 있어야 부하와 운동 선택 근거를 확인할 수 있어요.';
+  if (!core || core.todayKey !== today || !shown) return '오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.';
+  const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
+  const valid = generated >= Date.parse(agreedAt);
+  const why = decisionLine(said, valid ? core.savedPlan : null, core.library, shown, generated);
+  const line = why && !valid && core.savedPlan ? '현재 동의 전에 만든 일정의 선택 근거는 확인할 수 없어요.' : why;
+  if (!asksLoad(said)) return line;
+  const rows = await recoveryRows(prisma, user.id, core.midnight, core.library).catch(() => null);
+  const report = rows ? loadLine(said, loadSummary(core.midnight, rows, core.library, core.facts.patterns.hardOutings ?? []))
+    : '지금은 훈련 부하를 불러올 수 없어요.';
+  return [line, report].filter(Boolean).join('\n\n');
+}
 
 const canUse = (s: Pick<ToolSession, 'user'>, cap: Capability) => decideAccess(s.user, cap, { stage: releaseStage() }).allowed;
 

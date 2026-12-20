@@ -10,6 +10,7 @@ import { pickWorkoutKind } from '@/lib/checkin';
 import { coachConditioningOf, coachMinutesOf, pushBackDiscomfort, takeDayFromCoach } from '@/lib/coach/today';
 import { peekCoachWeek, saveWeek } from '@/lib/coach/refresh';
 import type { DaySlot } from '@/lib/coach/week';
+import { decisionTrace } from '@/lib/training/decision-trace';
 import { limitedBy } from '@/lib/coach/limits';
 import { pickMany } from '@/lib/exercise-meta';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
@@ -313,7 +314,12 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
   ]);
   const coachSlot = coach.active ? (coach.slots?.find((s) => s.date === toDateKey(today)) ?? null) : null;
   /* 코치 질문의 '피할 동작'(전문가가 정해 준 것) — 매일 일정에서 그 운동을 뺀다. 프로그램 날은 프로그램이 정한 운동 그대로(코치는 피할 동작이 있으면 프로그램을 권하지 않는다) */
-  const dailyLibrary = coach.active && coach.limits.length ? library.filter((ex) => !limitedBy(ex, coach.limits)) : library;
+  const audit = coach.active && coach.healthOk ? decisionTrace() : null;
+  const dailyLibrary = coach.active && coach.limits.length ? library.filter((ex) => {
+    const hit = coach.limits.find(limit => limitedBy(ex, [limit]));
+    if (hit) audit?.trace.mark(ex.id, hit);
+    return !hit;
+  }) : library;
 
   /*
    * 진행 중인 프로그램을 오늘 상태 한 장에 얹는다 — 고르기 점수가 commitments.program 하나로 '최근에 따르는 프로그램인가 · 다음이 언제인가'를
@@ -421,6 +427,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
       };
   const routine = readArmcareRoutine(armRoutine?.plan);
   const built = buildDailyPlan({
+    trace: audit?.trace,
     armUse: {
       planned: routine && !routine.off ? routine.items.map(x=>x.exerciseId) : [],
       completed: completed.map(x=>x.exerciseId),
@@ -546,6 +553,8 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
           sourceMinutes: pickedMinutes,
         }),
         ...(ownDaily && !programToday ? { ownDaily: true as const } : {}),
+        ...(audit && !programToday && !built.programFallback && !built.program
+          ? { decisionIndex: audit.save(library, built.picks) } : {}),
       };
       const saved = {
         availableEquipment,
