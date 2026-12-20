@@ -1,5 +1,5 @@
 import type { CoachLocale } from '@/lib/coach/locale';
-import { writeHoldOf } from '@/lib/coach/write-hold';
+import { painHoldOf, writeHoldOf } from '@/lib/coach/write-hold';
 
 export type TargetField = 'sets' | 'reps' | 'kg' | 'restSeconds';
 export type TargetRequest = {
@@ -133,4 +133,28 @@ export function targetOnlyText(s: string) {
   return s
     .replace(/(?:오늘\s*)?운동\s*시간은\s*그대로\s*둬/g, '')
     .replace(/(?:중량|무게)(?:은|는)?\s*건드리지\s*마/g, '');
+}
+
+// A capability question is read-only. Quoting two possible weights is not
+// authorization to choose one, even if the model has a preference.
+export function targetClarification(said: string, locale: CoachLocale, casual: boolean): string | null {
+  if (locale !== 'ko' || painHoldOf(said)) return null;
+  const s = norm(said);
+  if (/어제|지난|다음주|프로그램|기록|이미|운동중|추천|어때|바꾸지|하지마/.test(s)) return null;
+  if (
+    /휴식|쉬는시간|세트사이/.test(s) &&
+    /바꿀수있|변경할수있|조정할수있|변경가능|조절가능/.test(s) &&
+    !/바꿔|설정해|맞춰|변경해|조정해|해줘/.test(s)
+  )
+    return casual
+      ? '응, 운동 시작 전에는 한 종목의 휴식만 바꿀 수 있어. 오늘 운동의 목표 시간은 그대로 두고 예상 소요 시간만 다시 계산해.'
+      : '운동 시작 전에는 한 종목의 휴식만 바꿀 수 있어요. 오늘 운동의 목표 시간은 그대로 두고 예상 소요 시간만 다시 계산해요.';
+  if (
+    /바꿔|설정해|맞춰|변경해|조정해/.test(s) &&
+    /\d+(?:\.\d+)?(?:kg|킬로|키로)(?:이나|나|또는|아니면)\d+(?:\.\d+)?(?:kg|킬로|키로)/.test(s)
+  )
+    return casual
+      ? '두 무게 중 어느 쪽으로 할까? 아직 바뀐 건 없어.'
+      : '두 무게 중 어느 쪽으로 할까요? 아직 바뀐 건 없어요.';
+  return null;
 }

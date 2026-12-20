@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { targetRequest } from '@/lib/coach/dialogue/target-request';
+import { targetClarification, targetRequest } from '@/lib/coach/dialogue/target-request';
 import { planPrescription } from '@/lib/report/volume';
 import { readDailyPlan } from '@/lib/report/daily-plan';
 import { fitDuration, type TimedExercise } from '@/lib/coach/duration';
@@ -94,3 +94,11 @@ for (let t = 1; t <= 60; t++) {
 assert.ok(kept > 0);
 assert.deepEqual(x, orig);
 console.log('target requests, scope and duration checks OK', kept);
+assert.match(
+  targetClarification('스쿼트 휴식 시간을 2분으로 바꿀 수 있어? 오늘 운동 시간은 그대로 둬.', 'ko', false) ??
+    '',
+  /휴식만 바꿀 수 있어요/
+);
+assert.match(targetClarification('스쿼트를 45kg이나 65kg으로 바꿔줘.', 'ko', true) ?? '', /어느 쪽/);
+assert.equal(targetClarification('스쿼트 휴식 90초로 바꿔줘.', 'ko', true), null);
+assert.equal(targetClarification('스쿼트 중량 45kg에서 65kg으로 바꿔줘.', 'ko', true), null);

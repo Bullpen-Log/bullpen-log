@@ -88,7 +88,7 @@ import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/co
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { durationNoticeKo, durationRequest } from '@/lib/coach/dialogue/duration-request';
-import { targetRequest } from '@/lib/coach/dialogue/target-request';
+import { targetClarification, targetRequest } from '@/lib/coach/dialogue/target-request';
 import { targetPreview } from '@/lib/coach/exercise-target';
 import { durationPreview } from '@/lib/coach/duration-store';
 import { resultQuestion } from '@/lib/coach/workout-result';
@@ -1178,7 +1178,7 @@ export async function sendCoachMessage(
         .catch(() => ({ text: voiceAtStart.speech === 'casual' ? '지금은 운동 근거를 확인할 수 없어. 잠시 후 다시 물어봐 줘.' : '지금은 운동 근거를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.', focus: undefined }))
     : null;
   const decision = local?.text;
-  const answer = decision ?? (question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
+  const answer = decision ?? targetClarification(said, locale, voiceAtStart.speech === 'casual') ?? (question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
     : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
   const pastSaveOk = !!lastDone && !asksChange(said);
