@@ -26,6 +26,7 @@ import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, p
 export type { TodayWork } from '@/lib/coach/tool-defs';
 import type { Toolbox } from '@/lib/coach/ai';
 import { ASSIST_TOOLS, proposeAssist } from '@/lib/coach/assist';
+import { todayOnlyText } from '@/lib/coach/dialogue/duration-request';
 import { HOLD_TEXT, painHoldOf, raisesLoad, writeHoldOf } from '@/lib/coach/write-hold';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
@@ -399,7 +400,10 @@ export function toolboxOf(s: ToolSession): Toolbox {
        * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
        * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
        */
-      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(s.said);
+      if (todayWork?.duration !== undefined && !OPEN_TOOLS.has(name) &&
+          (!todayWork.duration || name !== 'change_today' || parseToolInput(name, raw)?.kind !== 'duration'))
+        return { text: '오늘 운동 시간만 확인한다. 주간 일정이나 다른 설정으로 대체하지 않는다.', error: true };
+      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(todayWork?.duration ? todayOnlyText(s.said) : s.said);
       if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
       if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
       if (name !== 'undo_change' && undoIntentOf(s.said) && (!OPEN_TOOLS.has(name) || undoMatches(s.said, 'pitch')))

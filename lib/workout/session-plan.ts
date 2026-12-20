@@ -254,7 +254,7 @@ export function freezePlan(
     .map((p) => ({ slot: p.slot, ex: byId.get(p.exerciseId) }))
     .filter((p): p is { slot: SlotKey; ex: SourceExercise } => p.ex != null);
   const exercises = orderSession(found, SLOT_ORDER).map(({ slot, ex }) =>
-    freezeExercise(planPrescription(ex, { goal, volume: vol }), slot)
+    freezeExercise(planPrescription(ex, { goal, volume: vol, picks }), slot)
   );
 
   /* 줄인 것이 없는 판은 칸을 안 붙인다 — 예전과 똑같은 모양(회귀 시험 RG) */

@@ -160,6 +160,9 @@ async function todayChanges(tx: Tx, a: TodayState, b: TodayState, L: CardCopy, l
   const moved = [...new Set([...from, ...to])].filter((i) => from.includes(i) !== to.includes(i));
   const names = new Map((await tx.exerciseVideo.findMany({ where: { id: { in: moved.slice(0, MAX_CHANGES) } }, select: { id: true, title: true } })).map((e) => [e.id, e.title]));
   const out: Change[] = [];
+  if (x && y && x.timeBudget !== y.timeBudget && x.estimatedMinutes && y.estimatedMinutes)
+    out.push({ label: locale === 'ko' ? '예상 시간' : locale === 'ja' ? '予想時間' : 'Estimated time',
+      from: L.slot.minutes(x.estimatedMinutes), to: L.slot.minutes(y.estimatedMinutes) });
   // Approval and undo use the same before/after comparison, in opposite directions.
   const target = approvedSetId(y) ?? approvedSetId(x);
   if (x && y && target && from.includes(target) && to.includes(target)) {

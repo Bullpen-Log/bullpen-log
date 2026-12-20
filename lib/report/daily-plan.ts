@@ -145,6 +145,10 @@ export type DailyPlan = {
   coachVolume?: CoachVolume;
   /** 선수가 고른 운동 시간(분) */
   requestedMinutes: number;
+  /** 승인한 당일 한도. 주간 원안과 다시 만들기용 sourceMinutes는 변경하지 않는다. */
+  timeBudget?: number;
+  /** 당일 시간만 변경하기 전의 원안. 다음 주 맞춤 운동의 시간 상한 계산에 쓴다. */
+  originalMinutes?: number;
   /** 테마까지 반영해 실제로 쓴 시간(분) — 회복 데이는 줄어든다 */
   minutes: number;
   /** 이 구성의 실제 소요(분) */
@@ -160,6 +164,8 @@ export type DailyPlan = {
     exerciseId: string;
     slot: SlotKey;
     manual?: boolean;
+    /** 시간 조정은 목표·부하 처방 다음에 이 종목의 세트 상한만 적용한다. */
+    timeSetCap?: number;
     /**
      * 고르기 점수(lib/report/score.ts, 2026-10-12 트레이닝 추천 2판 P5-j) — 이 운동의 차례를 정한 항목 값. 걸린 항목이 있을 때만 싣고(합이
      * 0 이어도 +2 · −2 처럼 걸렸으면 싣는다), 점수를 안 매긴 운동(최근 사흘 무리 — 차례가 점수로 안 바뀐다)과 직접 더한 것에는 없다.
@@ -1503,7 +1509,8 @@ export function weeklyMinutesCap({
   let longest: number | null = null;
   for (const p of planned) {
     if (p.date < fromKey || p.date > toKey) continue;
-    const minutes = readDailyPlan(p.plan)?.requestedMinutes;
+    const saved = readDailyPlan(p.plan);
+    const minutes = saved?.originalMinutes ?? saved?.requestedMinutes;
     if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0)
       continue;
     if (longest == null || minutes > longest) longest = minutes;
