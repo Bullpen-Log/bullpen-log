@@ -42,7 +42,7 @@ export function workoutOffer(
   )
     return null;
   const choices = plan.picks
-    .filter((p) => p.slot === 'main')
+    .filter((p) => p.slot === 'main' && !p.coachTarget)
     .map((p) => byId.get(p.exerciseId)!);
   const local = tiredLifts(plan, signals.evidence);
   const tired = new Set(local.map((t) => t.pick.exerciseId));

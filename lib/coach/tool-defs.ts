@@ -81,8 +81,8 @@ const OpenIn = z.object({ screen: z.string().describe('checkin · training · ar
 const RangeIn = z.object({ from: ymd, to: ymd });
 const TodayIn = z.object({
   minutes: z.number().int().nullish().describe('duration 일 때 오늘 운동 목표 시간(분)'),
-  kind: z.enum(['duration', 'lighter', 'harder', 'focus', 'workout', 'remove', 'add', 'swap']).describe(
-    'duration 오늘 운동 시간 바꾸기 · lighter 가볍게(본운동 세트 −1 · 무게 그대로) · harder 양 늘리기(본운동 세트 +1) · focus 부위 · workout 운동 종류 · remove 빼기 · add 더하기 · swap 바꾸기'
+  kind: z.enum(['targets', 'duration', 'lighter', 'harder', 'focus', 'workout', 'remove', 'add', 'swap']).describe(
+    'targets 한 운동의 세트·횟수·중량·휴식 목표 변경(종목과 수치는 서버 확인) · duration 오늘 운동 시간 바꾸기 · lighter 가볍게(본운동 세트 −1 · 무게 그대로) · harder 양 늘리기(본운동 세트 +1) · focus 부위 · workout 운동 종류 · remove 빼기 · add 더하기 · swap 바꾸기'
   ),
   focus: z.string().nullable().describe('focus 일 때 하체 · 상체 · 상체 밀기 · 상체 당기기'),
   workout: z.string().nullable().describe('workout 일 때 파워 · 웨이트 · 회복'),
@@ -390,6 +390,7 @@ export type TodayPick = { id: string; title: string; category: string; bodyParts
 
 /** 오늘 운동 바꾸기의 확인 재료(개인 비서 2단계) — 대화를 열 때 맥락과 같은 값으로 채운다(app/actions/coach-chat.ts) */
 export type TodayWork = {
+  targets?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   duration?: { target: number; preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   /** 오늘 운동을 시작했다 — 오늘은 잠겨 못 바꾼다 */
   started: boolean;
@@ -439,6 +440,11 @@ export async function proposeToday(w: TodayWork | undefined, input: Record<strin
   const card = (title: string, lines: string[], args: Record<string, unknown>) => ({ card: { tool: 'change_today', title, lines, cta: L.cta.apply, args } });
   const remake = L.today.remakeLine;
   const k = input.kind;
+  if (k === 'targets') {
+    if (!w.health) return { refuse: '건강정보 동의가 필요해요.' };
+    if (!w.targets) return { refuse: '오늘 운동 중 한 종목과 바꿀 목표를 확인해 주세요.' };
+    return w.targets.preview();
+  }
   if (k === 'duration') {
     if (!w.health) return { refuse: '건강정보 동의가 필요해요.' };
     if (!w.duration || w.duration.target !== input.minutes) return { refuse: '오늘 운동을 몇 분으로 바꿀지 확인해 주세요.' };

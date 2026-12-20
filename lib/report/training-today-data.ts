@@ -24,6 +24,7 @@ import { programDayText } from '@/lib/engine/arbiter';
 import { activeProgress } from '@/lib/report/training-home-data';
 import { isOptionalProgramExercise } from '@/lib/program/program';
 import { groupInOrder } from '@/lib/workout/today-display';
+import { targetView } from '@/lib/workout/target-override';
 import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
 import { summarizeSets, totalVolumeKg, volumeOf, type ExerciseSummary } from '@/lib/workout/summarize';
 import { recentAmounts, type PastAmount } from '@/lib/report/exercise-recent';
@@ -308,9 +309,15 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
   const emptyProgram = openedSession?.status === 'ACTIVE' && !openedSession._count.sets && readFrozenPlan(openedSession.plan)?.program != null;
   const todaySession = emptyProgram ? null : openedSession;
   const sessionList = sessionListOf(todaySession);
+  const shownTarget = (e: NonNullable<typeof sessionList>[number]) => {
+    if (!e.userTarget) return e.prescription;
+    const t = targetView(e, e.restSeconds ?? null, null, [], { painToday: core.facts.condition.painToday });
+    const basis = e.load?.massBasis === 'perImplement' ? '한 손 ' : '';
+    return t.targetKg == null ? t.prescription : (t.prescription ?? '') + ' · 목표 ' + basis + t.targetKg + 'kg';
+  };
   const source: { exerciseId: string; slot: (typeof shownPicks)[number]['slot']; manual?: boolean; unsafe: boolean; score?: Extract<(typeof shownPicks)[number], { score?: unknown }>['score']; rx?: string | null }[] =
     sessionList?.length
-      ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))
+      ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: shownTarget(e) }))
       : shownPicks.map((p) => ({ exerciseId: p.exerciseId, slot: p.slot, manual: p.manual === true, unsafe: p.unsafe, ...('score' in p ? { score: p.score } : {}) }));
   const progressP = sessionList?.length && todaySession?.status === 'ACTIVE'
     ? activeProgress(user.id, { id: todaySession.id, date: midnight }, sessionList)
@@ -443,6 +450,11 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
     optional: isOptionalProgramExercise(e),
     setNos: progress.entries.filter(s => s.exerciseId === e.id).map(s => s.setNo),
   }]));
+  const todayPrescription = (ex: (typeof full)[number]['ex']) => {
+    const text = formatPrescription(planPrescription(ex, savedPlan));
+    const kg = core.facts.condition.painToday ? null : savedPlan?.picks.find(p => p.exerciseId === ex.id)?.coachTarget?.kg;
+    return kg == null ? text : text + ' · 목표 ' + (ex.equipment.includes('덤벨') ? '한 손 ' : '') + kg + 'kg';
+  };
   /* 판 목록은 판의 차례 그대로(운동 화면에서 바꾼 순서), 일정은 구간 차례로 */
   const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
     slot,
@@ -451,7 +463,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
       title: ex.title,
       category: ex.category,
       description: ex.description,
-      prescription: rx ?? formatPrescription(planPrescription(ex, savedPlan)),
+      prescription: rx ?? todayPrescription(ex),
       thumbUrl: ex.referenceVideoId
         ? referenceThumbUrl(ex.referenceVideoId)
         : ex.thumbPath

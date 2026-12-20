@@ -160,6 +160,18 @@ async function todayChanges(tx: Tx, a: TodayState, b: TodayState, L: CardCopy, l
   const moved = [...new Set([...from, ...to])].filter((i) => from.includes(i) !== to.includes(i));
   const names = new Map((await tx.exerciseVideo.findMany({ where: { id: { in: moved.slice(0, MAX_CHANGES) } }, select: { id: true, title: true } })).map((e) => [e.id, e.title]));
   const out: Change[] = [];
+  for (const p of y?.picks ?? []) {
+    const old = x?.picks.find(i => i.exerciseId === p.exerciseId);
+    if (!old || (!old.coachTarget && !p.coachTarget)) continue;
+    const keys = ['sets', 'reps', 'kg', 'restSeconds'] as const;
+    const units = locale === 'ko' ? ['세트','회','kg','초'] : locale === 'ja' ? ['セット','回','kg','秒'] : [' sets',' reps',' kg',' s'];
+    const reset = locale === 'ko' ? '기본값' : locale === 'ja' ? '標準' : 'Default';
+    const name = await tx.exerciseVideo.findUnique({where:{id:p.exerciseId},select:{title:true}});
+    for (const [i,k] of keys.entries()) {
+      const a = old.coachTarget?.[k], b = p.coachTarget?.[k];
+      if (a !== b) out.push({label:name?.title ?? S.today,from:a==null?reset:a+units[i],to:b==null?reset:b+units[i]});
+    }
+  }
   if (x && y && x.timeBudget !== y.timeBudget && x.estimatedMinutes && y.estimatedMinutes)
     out.push({ label: locale === 'ko' ? '예상 시간' : locale === 'ja' ? '予想時間' : 'Estimated time',
       from: L.slot.minutes(x.estimatedMinutes), to: L.slot.minutes(y.estimatedMinutes) });

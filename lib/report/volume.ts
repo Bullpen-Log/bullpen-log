@@ -122,9 +122,15 @@ export function planPrescription<T extends Prescribed>(
   const prescribed = applyVolume(goalPrescription(source, plan?.goal), readPlanVolume(plan?.volume));
   const row = ex.id && Array.isArray(plan?.picks) && plan.picks.find(p => p?.exerciseId === ex.id);
   const cap: unknown = row?.timeSetCap;
-  if (typeof cap !== 'number' || !Number.isInteger(cap) || cap < VOLUME_MIN_SETS ||
-      prescribed.sets == null || cap >= prescribed.sets || !HEAVY_CATEGORIES.includes(ex.category) || isPrehab(ex)) return prescribed;
-  return { ...prescribed, sets: cap };
+  const base = typeof cap === 'number' && Number.isInteger(cap) && cap >= VOLUME_MIN_SETS &&
+      prescribed.sets != null && cap < prescribed.sets && HEAVY_CATEGORIES.includes(ex.category) && !isPrehab(ex)
+    ? { ...prescribed, sets: cap } : prescribed;
+  const target = row?.coachTarget;
+  if (!target) return base;
+  // The recommendation stays intact on session start. The daily list and timer use effective values.
+  return { ...base, ...(target.sets == null ? {} : {sets:target.sets}),
+    ...(target.reps == null ? {} : {reps:target.reps}),
+    ...(target.restSeconds == null ? {} : {restSeconds:target.restSeconds}) };
 }
 
 /* ─────────────────────────── 언제 줄이나(2판 P5-d) ─────────────────────────── */

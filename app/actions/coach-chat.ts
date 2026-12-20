@@ -88,6 +88,8 @@ import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/co
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
 import { loadTodayCore } from '@/lib/report/today-data';
 import { durationNoticeKo, durationRequest } from '@/lib/coach/dialogue/duration-request';
+import { targetRequest } from '@/lib/coach/dialogue/target-request';
+import { targetPreview } from '@/lib/coach/exercise-target';
 import { durationPreview } from '@/lib/coach/duration-store';
 import { resultQuestion } from '@/lib/coach/workout-result';
 import { showWorkoutResults } from '@/lib/coach/workout-result-store';
@@ -1151,10 +1153,15 @@ export async function sendCoachMessage(
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
   const current = context.core?.savedPlan;
-  const target = durationRequest(said, current?.timeBudget ?? current?.requestedMinutes ?? context.core?.shownMinutes ?? 0, locale);
+  const individual = targetRequest(said, context.work.rows, locale);
+  let pendingTarget: ReturnType<typeof targetPreview> | undefined;
+  const targets = individual == null ? individual : {
+    preview: () => pendingTarget ??= targetPreview(user, base.today, context.core, individual),
+  };
+  const target = individual !== undefined ? undefined : durationRequest(said, current?.timeBudget ?? current?.requestedMinutes ?? context.core?.shownMinutes ?? 0, locale);
   let preview: ReturnType<typeof durationPreview> | undefined;
   const duration = target == null ? target : { target, preview: () => preview ??= durationPreview(user, base.today, context.core, target, locale) };
-  const todayWork: TodayWork = { ...context.work, duration, locale, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
+  const todayWork: TodayWork = { ...context.work, targets, duration, locale, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
   /* 카드 글(제목 · 줄 · 단추)도 이 마디의 언어로 만든다(저장된 카드는 만든 언어 그대로 보인다) */
   /* 이 대화에서 마지막으로 다룬 기록(COACH-V2-1216) — 다른 대화의 것은 읽지 않는다. 답이 새로 다룬 기록은 같은 마디에 남긴다 */
   const turnRefs: TurnRefs = { focus: await threadFocus(prisma, user.id, o ? o.threadId : histThread), evidence: [], compare: null, shown: await threadChoices(prisma, user.id, o ? o.threadId : histThread) };
@@ -1203,6 +1210,8 @@ export async function sendCoachMessage(
         memoryEnabled: async () => !!(await memoryOn(prisma, user.id, seat.grantId)),
       })
     : { topic: undefined, hints: [] };
+  if (individual && !answer) hints.push('사용자가 오늘 운동 한 종목의 목표를 바꾸려고 한다. 반드시 change_today(kind=targets, 나머지 null)를 한 번 호출한다. 종목과 수치는 서버가 이번 요청에서 확인한다. 다른 카드로 대체하지 않는다. 도구가 거절하면 이유만 말한다.');
+  if (individual === null && !answer) hints.push('개별 운동 목표의 변경 요청이 불분명하거나 확인만 하는 말이다. 쓰기 카드를 만들지 않는다. 필요한 경우 한 종목과 바꿀 값을 물어본다.');
   if (duration && !answer) hints.push('오늘 운동만 ' + duration.target + '분에 맞추는 요청이다. change_today(kind=duration, minutes=' + duration.target + ', 나머지 null)을 호출해라. 도구 결과에 있는 예상 시간과 변경 내용만 설명하고, 거절되면 이유만 알려라. 주간 일정은 바꾸지 않는다.');
   if (duration === null && !answer) hints.push('운동 시간 변경이 명확하지 않다. 카드를 만들지 말고 묻는 내용에만 답한다.');
   const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [prompt, ...hints].join('\n');
@@ -1251,6 +1260,12 @@ export async function sendCoachMessage(
   const direct = !decision && turn.ok && !leak && o?.caps.has('view') ? directViewOf(said) : null;
   let notice = turn.ok && !leak ? answer : null;
   // The model requests the tool. Tie the final time claim to its actual result.
+  if (!notice && turn.ok && !leak && pendingTarget && locale === 'ko') {
+    const result = await pendingTarget;
+    if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title)) {
+      notice = voiceAtStart.speech === 'casual' ? '아래 카드를 누르면 오늘 이 운동의 목표만 바뀌어.' : '아래 카드를 누르면 오늘 이 운동의 목표만 바뀌어요.';
+    } else if (result.refuse && !cards.length) notice = result.refuse;
+  }
   if (!notice && turn.ok && !leak && duration && preview && locale === 'ko') {
     const built = await preview;
     notice = durationNoticeKo(built, cards, voiceAtStart.speech === 'casual');

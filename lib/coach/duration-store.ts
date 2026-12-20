@@ -14,7 +14,7 @@ import { cardCopyOf } from '@/lib/coach/card-copy';
 import type { CoachLocale } from '@/lib/coach/locale';
 
 type Core = Awaited<ReturnType<typeof loadTodayCore>>;
-async function snapshot(user: UserForToday, day: string, core: Core | null, target: number) {
+export async function editableDay(user: UserForToday, day: string, core: Core | null) {
   const plan = core?.savedPlan,
     setup = core?.todaySetup;
   if (!core || !plan || !setup?.plan) return { refuse: '트레이닝에서 오늘 운동을 먼저 만들어 주세요.' };
@@ -40,6 +40,13 @@ async function snapshot(user: UserForToday, day: string, core: Core | null, targ
     (ageOn(user.birthDate, appNow()) ?? 0) >= 16 &&
     !decideVolume(core.state) &&
     (core.facts.condition.today?.condition ?? 0) > LOW_CONDITION_THRESHOLD;
+  return {plan,setup,core,allowMore};
+}
+
+async function snapshot(user: UserForToday, day: string, input: Core | null, target: number) {
+  const data=await editableDay(user,day,input);
+  if (!data.plan) return {refuse:data.refuse};
+  const {plan,setup,core,allowMore}=data;
   const result = fitDuration(plan, new Map(core.library.map((ex) => [ex.id, ex])), target, allowMore);
   if ('problem' in result) {
     switch (result.problem) {
@@ -120,9 +127,12 @@ export async function prepareDuration(user: UserForToday, args: Record<string, u
   if (args.day !== day || typeof args.target !== 'number' || typeof args.token !== 'string') return null;
   const snap = await snapshot(user, day, await loadTodayCore(user, now), args.target);
   if (!snap.result || snap.token !== args.token) return null;
-  const { setup, result } = snap;
+  return approvedPlanWrite(user.id,day,snap.setup,snap.result.plan);
+}
+
+export function approvedPlanWrite(userId:string,day:string,setup:NonNullable<Core['todaySetup']>,plan:NonNullable<Core['savedPlan']>) {
   return async (tx: Prisma.TransactionClient) => {
-    const where = { userId: user.id, date: dbDate(day) };
+    const where = { userId, date: dbDate(day) };
     if (
       (await tx.trainingSession.findFirst({ where, select: { id: true } })) ||
       (await tx.userExerciseLog.findFirst({
@@ -138,7 +148,7 @@ export async function prepareDuration(user: UserForToday, args: Record<string, u
         availableEquipment: { equals: setup.availableEquipment },
         plan: { equals: setup.plan as Prisma.InputJsonValue },
       },
-      data: { plan: result.plan as unknown as Prisma.InputJsonValue },
+      data: { plan: plan as unknown as Prisma.InputJsonValue },
     });
     return saved.count === 1;
   };

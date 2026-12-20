@@ -170,7 +170,28 @@ export async function loadTodayCore(user: UserForToday, today: Date) {
    * 내용이 바뀌었다. 만드는 것은 generateTodayPlan 이 한다.
    */
   const doneIds = new Set(doneLogs.map((d) => d.exerciseId));
-  const stored = readDailyPlan(todaySetup?.plan);
+  const rawPlan = readDailyPlan(todaySetup?.plan);
+  // Pause increases on a later pain report. Never restore extra sets/reps
+  // just because the athlete had previously requested a reduction.
+  let stored = rawPlan;
+  if (gatheredFacts.condition.painToday && rawPlan?.picks.some(p => p.coachTarget)) {
+    const recommendation = { ...rawPlan, picks: rawPlan.picks.map(p => {
+      const copy = { ...p };
+      delete copy.coachTarget;
+      return copy;
+    }) };
+    stored = { ...rawPlan, picks: rawPlan.picks.map(p => {
+      const ex = library.find(e => e.id === p.exerciseId);
+      if (!p.coachTarget || !ex) return p;
+      const base = planPrescription(ex, recommendation);
+      const target = { ...p.coachTarget };
+      if ((target.sets ?? 0) > (base.sets ?? 0)) delete target.sets;
+      if ((target.reps ?? 0) > (base.reps ?? 0)) delete target.reps;
+      if (target.restSeconds != null && target.restSeconds < (base.restSeconds ?? 0)) delete target.restSeconds;
+      // The session target view compares kg against today's actual recommendation.
+      return { ...p, coachTarget: target };
+    }) };
+  }
   const savedPlan = stored?.customLoadVersion === 1 && !stored.program
     ? projectCustomPitch(stored, heavyPitch(gatheredFacts.patterns.hardOutings),
         new Map(library.map(ex => [ex.id, dailyExercise(ex)])), doneIds)

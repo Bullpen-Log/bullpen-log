@@ -70,6 +70,7 @@ export function fitDuration(
   const plan = { ...original, picks: original.picks.map((p) => ({ ...p })) };
   const pins = new Set(original.pinned?.ids);
   const mustKeep = (p: PickRow) =>
+    !!p.coachTarget ||
     p.manual ||
     pins.has(p.exerciseId) ||
     p.exerciseId === main.ex.id ||
@@ -82,6 +83,7 @@ export function fitDuration(
       if (minutes(plan) <= target) return true;
       if (
         p.slot !== 'main' ||
+        p.coachTarget?.sets != null ||
         p.manual ||
         pins.has(p.exerciseId) ||
         original.coachSetChange?.id === p.exerciseId
@@ -115,7 +117,7 @@ export function fitDuration(
       original.coachVolume ||
       original.coachSetChange ||
       !['weight', 'power'].includes(original.sourceKind ?? '') ||
-      original.picks.some((p) => p.manual || p.timeSetCap != null) ||
+      original.picks.some((p) => p.manual || p.coachTarget || p.timeSetCap != null) ||
       original.timeBudget != null ||
       !['근력 향상', '파워 향상'].includes(original.goal ?? '')
     )

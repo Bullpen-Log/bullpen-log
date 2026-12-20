@@ -166,6 +166,8 @@ export type DailyPlan = {
     manual?: boolean;
     /** 시간 조정은 목표·부하 처방 다음에 이 종목의 세트 상한만 적용한다. */
     timeSetCap?: number;
+    /** 오늘만 승인한 사용자 목표. 원래 추천값은 별도로 보존한다. */
+    coachTarget?: {at:string; sets?:number; reps?:number; kg?:number; restSeconds?:number};
     /**
      * 고르기 점수(lib/report/score.ts, 2026-10-12 트레이닝 추천 2판 P5-j) — 이 운동의 차례를 정한 항목 값. 걸린 항목이 있을 때만 싣고(합이
      * 0 이어도 +2 · −2 처럼 걸렸으면 싣는다), 점수를 안 매긴 운동(최근 사흘 무리 — 차례가 점수로 안 바뀐다)과 직접 더한 것에는 없다.
