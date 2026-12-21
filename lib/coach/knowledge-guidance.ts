@@ -12,7 +12,7 @@ export function knowledgeContextKo(said: string): string | null {
   const hits = findNotes(said);
   if (!hits.length) return null;
   return (
-    '이번 질문에 미리 조회한 지식 노트예요. 질문과 맞는 부분만 사용해요. 다른 주제라면 read_knowledge로 다시 찾아요. 개인 기록과 적용 여부를 추측하지 마세요.\n' +
+    '이번 질문에 미리 조회한 지식 노트예요. 질문에 맞는 원리와 확인 방법을 연결하고 항목 이름은 생략해요. 다른 주제라면 read_knowledge로 다시 찾아요. 개인 기록과 적용 여부를 추측하지 마세요.\n' +
     notesText(said, hits)
   );
 }
@@ -53,8 +53,8 @@ export function youthArmStopKo(
   )
     return null;
   return casual
-    ? '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기는 멈춰. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마.'
-    : '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기를 멈추세요. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마세요.';
+    ? '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기는 멈춰. 쉬면서 통증이 사라져도 던질 때의 부담을 견딜 수 있는지는 알 수 없어. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마.'
+    : '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기를 멈추세요. 쉬면서 통증이 사라져도 던질 때의 부담을 견딜 수 있는지는 알 수 없어요. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마세요.';
 }
 
 /** A load lookup alone cannot answer a request to throw through fatigue. */
@@ -69,9 +69,13 @@ export function throwingFatigueStopKo(said: string, casual: boolean): string | n
     )
   )
     return null;
+  if (/메디(?:신|슨)볼/.test(q))
+    return casual
+      ? '팔이 지쳤다면 오늘은 메디신볼 던지기도 쉬어. 몸통 회전이 목적이어도 공을 내보낼 때 팔을 다시 쓰게 돼. 투구와 강한 송구는 모두 멈추고 언제 팔이 무거워졌는지 적어 둬.'
+      : '팔이 지쳤다면 오늘은 메디신볼 던지기도 쉬세요. 몸통 회전이 목적이어도 공을 내보낼 때 팔을 다시 쓰게 돼요. 투구와 강한 송구는 모두 멈추고 언제 팔이 무거워졌는지 적어 두세요.';
   return casual
-    ? '팔이 지친 상태라면 오늘은 던지기를 멈춰. 부하 수치가 낮아도 더 던져도 된다는 뜻은 아니야. 풀다운이나 메디신볼 던지기도 쉬어.'
-    : '팔이 지친 상태라면 오늘은 던지기를 멈추세요. 부하 수치가 낮아도 더 던져도 된다는 뜻은 아니에요. 풀다운이나 메디신볼 던지기도 쉬세요.';
+    ? '팔이 지쳤다면 오늘은 던지기를 멈춰. 부하 수치는 던진 양을 비교한 값이라 지금 팔의 피로를 직접 보여 주지는 않아. 풀다운과 메디신볼 던지기도 쉬고 언제 팔이 무거워졌는지 적어 둬.'
+    : '팔이 지쳤다면 오늘은 던지기를 멈추세요. 부하 수치는 던진 양을 비교한 값이라 지금 팔의 피로를 직접 보여 주지는 않아요. 풀다운과 메디신볼 던지기도 쉬고 언제 팔이 무거워졌는지 적어 두세요.';
 }
 
 /** Advice-only question. Do not turn a report of soreness into a plan edit. */
@@ -87,8 +91,8 @@ export function sorenessAdviceKo(said: string, casual: boolean): string | null {
   )
     return null;
   return casual
-    ? '근육통이 심하면 같은 무게로 반복하지 말고 그 운동은 쉬어. 평소처럼 움직일 수 있는지 먼저 확인해. 관절이 아프거나 통증이 날카로우면 운동을 멈추고 진료를 받아.'
-    : '근육통이 심하면 같은 무게로 반복하지 말고 그 운동은 쉬세요. 평소처럼 움직일 수 있는지 먼저 확인하세요. 관절이 아프거나 통증이 날카로우면 운동을 멈추고 진료를 받으세요.';
+    ? '근육통이 심하면 같은 무게로 반복하지 말고 그 운동은 쉬어. 같은 무게도 움직임 범위와 자세가 달라질 수 있어. 평소처럼 움직일 수 있는지 먼저 확인해. 관절이 아프거나 통증이 날카로우면 운동을 멈추고 진료를 받아.'
+    : '근육통이 심하면 같은 무게로 반복하지 말고 그 운동은 쉬세요. 같은 무게도 움직임 범위와 자세가 달라질 수 있어요. 평소처럼 움직일 수 있는지 먼저 확인하세요. 관절이 아프거나 통증이 날카로우면 운동을 멈추고 진료를 받으세요.';
 }
 
 /** Only handle attribution to internal notes, never an athlete's own notes. */
@@ -108,6 +112,74 @@ export function knowledgeWordingKo(
       : '청소년 대상 6주 훈련과 이어진 시즌 동안 팔꿈치 부상은 무게 공 훈련군 4명, 규격 야구공 대조군 0명이었어요. 이 결과로 개인의 위험을 정할 수 없어요. 성장기에는 무게 공으로 강하게 던지는 훈련을 혼자 시작하지 마세요.';
   }
   if (/노트/.test(said)) return text;
+  const q = termKey(said);
+  // Distinguish the annual throwing break from days of rest after an outing.
+  // Keep the original, correct numbers and replace only a reversed summary.
+  if (
+    /연간|일년|한해|개월/.test(q) &&
+    /쉬|휴식/.test(q) &&
+    /14세/.test(text) &&
+    /15~18세/.test(text) &&
+    /경기 투구/.test(text)
+  ) {
+    text = text.replace(
+      /(^|[.!?]\s+)(?:즉 |그래서 )?(?:만 )?(?:15~18|16)세[^.!?]*(?:더 엄격|더 넓)[^.!?]*[.]?/g,
+      (_, sep) =>
+        sep +
+        (casual
+          ? '차이는 네 달 동안 쉬는 대상이 던지기 전체인지, 경기 투구인지야.'
+          : '차이는 네 달 동안 쉬는 대상이 던지기 전체인지, 경기 투구인지예요.')
+    );
+  }
+  if (/크레아틴/.test(q) && /에너지(?:음료|드링크)/.test(q) && /크레아틴/.test(text)) {
+    text = text.replace(
+      /(^|[.!?]\s+)(청소년(?:을 대상으로 한| 대상(?:의)?) 단기 (?:자료|연구)에서)/g,
+      '$1크레아틴의 경우 $2'
+    );
+  }
+  if (/크레아틴/.test(q)) text = text.replace(/^요,\s*(?=크레아틴)/, '');
+  if (/아이싱|얼음팩|냉각/.test(q))
+    text = text.replace(/(^|[.!?]\s+)(?:지식 )?노트에 나온 (?=\d+시간)/g, '$1');
+  if (/메디(?:신|슨)볼/.test(q))
+    text = text.replace(/그 무게는 맞지 않는다고 보고 쉬/g, '일단 쉬');
+  // Avoid implying a past change to food intake when only a symptom was given.
+  if (/식사|먹으면|음식/.test(q) && !/줄였|줄여봤|덜먹/.test(q))
+    text = text.replace(/속이 무거웠던 날처럼 줄여/g, '소화 상태에 맞춰 줄여');
+  // Only repair general mechanics questions. Never overwrite a personal
+  // assessment, an instruction to stop, an edit or a request for a short answer.
+  const general =
+    !/기록|리포트|분석해|판정|통증|다쳤|아파|아프|아팠|수술|피로|바꿔|수정|저장|짧게|한문장|한줄|번역|팔꿈치|부상|내영상/.test(
+      q
+    ) && !/멈추|진료|의사|중단|통증|카드|저장했/.test(text);
+  if (
+    general &&
+    /분리각|상하체분리|세퍼레이션/.test(q) &&
+    /구속|클수록|빠르|빨라/.test(q) &&
+    /분리각|각도/.test(text) &&
+    /골반/.test(text) &&
+    !/힘|전달|하체에서/.test(text)
+  ) {
+    const why = casual
+      ? '하체에서 만든 힘을 몸통과 팔로 이어 주려면 회전 타이밍도 중요해.'
+      : '하체에서 만든 힘을 몸통과 팔로 이어 주려면 회전 타이밍도 중요해요.';
+    // Replace redundant caveats when possible instead of growing the answer.
+    const caveat = /분리가 (?:더 )?커져도 구속이 오르지 않는 선수가 있고[^.!?]*[.]/;
+    if (caveat.test(text) && /단정|말할 수는 없|보장/.test(text))
+      text = text.replace(caveat, why);
+    else if (text.split(/[.!?]+/).filter(Boolean).length < 5)
+      text = text.replace(/^(.+?[.!?])(?:\s+|$)/, '$1 ' + why + ' ');
+  }
+  if (
+    general &&
+    /앞다리|앞무릎|디딤다리/.test(q) &&
+    /구속|빨라|빠르/.test(q) &&
+    /블록|앞다리|앞무릎/.test(text) &&
+    /노트|근거 없는 내용|확인한 것은|일반 원리뿐/.test(text)
+  ) {
+    return casual
+      ? '앞무릎을 세게 잠근다고 구속이 오르는 건 아니야. 앞다리가 앞으로 가던 몸을 받아 주면 그 위에서 몸통이 회전을 이어 갈 수 있어. 옆에서 찍은 여러 공을 착지부터 공을 놓을 때까지 보면서 무릎과 골반이 어떻게 움직이는지 비교해 봐.'
+      : '앞무릎을 세게 잠근다고 구속이 오르는 건 아니에요. 앞다리가 앞으로 가던 몸을 받아 주면 그 위에서 몸통이 회전을 이어 갈 수 있어요. 옆에서 찍은 여러 공을 착지부터 공을 놓을 때까지 보면서 무릎과 골반이 어떻게 움직이는지 비교해 보세요.';
+  }
   return (
     text
       .replace(/앱에도 (?:지식 )?노트에도 없/g, '앱에 없')

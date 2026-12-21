@@ -110,7 +110,13 @@ function* claims(question: string, brief: boolean, reply: string): Generator<Sce
     const day = dayOf(claim) || (inheritDay ? dayOf(question) : '');
     const order = orderOf(claim);
     const kinds = kindsOf(claim);
-    const results = resultsOf(claim);
+    // A group comparison about pitch speed isn't the height of a user's pitch.
+    // Leave any separate result, named pitch, date or pitch number intact.
+    const groupSpeed = /집단|그룹/.test(claim) && !day && !order && !kinds.length &&
+      !/선수님|회원님|내가|네가|본인|당신/.test(claim);
+    const results = resultsOf(groupSpeed
+      ? claim.replace(/구속(?:이|은)(?:더|조금|상대적으로|유의하게)*(?:높았|높게|낮았|낮게)/g, '구속')
+      : claim);
     if (!order && !kinds.length && !results.length) continue;
     if (!yes && !assumes && !order && !kinds.length && /어느|어떻게|어디|는지|은지/.test(part)) continue;
     if (!yes && !assumes && !brief && !/던졌|던진|던지셨|말했|말씀|했어|였|이었|맞아|했지|그날|들어갔|빠졌|흔들렸|들어간|나왔|기억해|라고했|확실|기록돼|떠올|짚어|복기|줬던|공이몰|빠지기시작|빠진|힘이들어갔|꽂혔|높았|낮았|라고하셨/.test(part) &&

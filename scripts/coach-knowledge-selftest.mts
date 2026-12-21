@@ -12,6 +12,58 @@ import {
 import { dailyPitchCap } from '@/lib/report/plan';
 import { knowBlock } from '@/lib/coach/know';
 
+import { koreanPitch } from '@/lib/coach/dialogue/ko-pitch';
+const scene = koreanPitch.pitchGrounding([], '앞다리 블록이 구속에 왜 중요해?');
+assert.ok(scene);
+assert.equal(
+  koreanPitch.unsupportedScene(
+    scene,
+    '앞무릎을 더 편 집단에서 평균 구속이 더 높았어요.'
+  ),
+  false
+);
+for (const s of [
+  '첫 공이 높았어요.',
+  '어제 직구가 높았어요.',
+  '다른 집단보다 선수님의 공이 높았어요.',
+  '무릎을 편 집단의 구속이 높았고 어제 초구도 높았어요.',
+]) {
+  assert.equal(koreanPitch.unsupportedScene(scene, s), true, s);
+}
+for (const casual of [true, false]) {
+  const q = '분리각만 크면 구속이 빨라져?';
+  const line = '각도로 골반과 몸통이 언제 도는지 알 수 없어요.';
+  assert.match(knowledgeWordingKo(q, line, casual), /힘을 몸통과 팔로/);
+  assert.equal(knowledgeWordingKo('내 분석 기록에서 ' + q, line, casual), line);
+  assert.equal(
+    knowledgeWordingKo(q, '통증이 있으면 멈추세요. ' + line, casual),
+    '통증이 있으면 멈추세요. ' + line
+  );
+  assert.match(
+    knowledgeWordingKo(
+      '앞무릎 잠그면 구속 올라?',
+      '앞다리 블록 노트에 있어요.',
+      casual
+    ),
+    /몸통이 회전/
+  );
+  assert.doesNotMatch(
+    knowledgeWordingKo(
+      '14세와 16세는 한해 얼마나 쉬어?',
+      '14세는 던지기, 15~18세는 경기 투구를 쉬어요. 즉 15~18세가 더 엄격해요.',
+      casual
+    ),
+    /더 엄격/
+  );
+  assert.match(
+    knowledgeWordingKo(
+      '크레아틴이랑 에너지 음료는?',
+      '크레아틴과 에너지 음료는 권하지 않아요. 청소년 대상 단기 자료에서',
+      casual
+    ),
+    /크레아틴의 경우/
+  );
+}
 const cases = [
   ['P01', '상하체 분리가 39도면 구속이 더 나와?'],
   ['P02', '착지 전에 앞어깨가 빨리 열려. 수건 드릴은 빼?'],
@@ -71,12 +123,49 @@ assert.equal(new Set(cases.slice(0, 34).map((c) => c[0])).size, notes.length);
 for (const n of notes) {
   assert.equal(findNotes(n.topic)[0]?.id, n.id);
   const rendered = notesText(n.topic);
+  assert.ok(n.coaching, n.topic);
+  const { principle, practice } = n.coaching;
+  for (const cue of [principle, practice]) {
+    assert.match(cue, /요[.]$/, n.topic);
+    assert.doesNotMatch(
+      cue,
+      /https?:|드라이브라인|트레드|ASMI|ACSM|NSCA|[0-9]/,
+      n.topic
+    );
+    assert.equal(rendered.split(cue).length, 2, n.topic);
+  }
+  assert.notEqual(principle, practice);
+  assert.ok(n.body.length + principle.length + practice.length <= 1200, n.topic);
   assert.equal(rendered.split(n.body).length, 2, n.topic);
   assert.doesNotMatch(
     rendered,
     /원문 대조|위 글과 다르면|열지 못했|실험 기록|https?:|ASMI|NSCA|ACSM|트레드|드라이브라인/
   );
 }
+for (const field of ['principle', 'practice'] as const) {
+  assert.equal(new Set(notes.map((n) => n.coaching?.[field])).size, notes.length);
+}
+const timing =
+  knowledgeContextKo('골반이랑 몸통이 도는 타이밍은 영상에서 어떻게 봐?') ?? '';
+assert.match(timing, /하체에서 만든 힘/);
+assert.match(timing, /최대 분리각/);
+assert.match(timing, /언제 가장 빠르게/);
+assert.match(timing, /앞발이 닿는 순간에 맞춰/);
+assert.doesNotMatch(timing, /39도|48도|0[.]05초/);
+for (const [id, query] of [
+  ['P01', '골반이랑 몸통이 도는 타이밍은 영상에서 어떻게 봐?'],
+  ['P01', '회전 순서가 중요하다던데?'],
+  ['S05', '회전 메디신볼은 무거운 공으로 해야 파워에 더 좋아?'],
+  ['S12', '투수는 코어를 왜 해야 해?'],
+  ['S11', '근육통이 있어야 근력 운동 효과가 있어?'],
+  ['R02', '폼롤러랑 마사지로 근육통이 없어져?'],
+  ['R09', '팔꿈치가 아파. 근육통일까?'],
+  ['R06', '더위에 코어 하다가 쓰러졌고 말이 이상해'],
+] as const) {
+  assert.equal(findNotes(query)[0]?.id, id, query);
+}
+assert.ok(!findNotes('무거운 메디신볼을 던져야 해?').some((n) => n.id === 'P06'));
+assert.ok(findNotes('웨이티드볼과 메디신볼의 차이').some((n) => n.id === 'P06'));
 let first = 0;
 for (const [expected, q] of cases) {
   const matches = findNotes(q);
@@ -217,6 +306,11 @@ try {
     console.log(query, H.replyOf(r));
     assert.match(H.replyOf(r) ?? '', expected);
     assert.equal(H.cardsOf(r).length, 0);
+    if (query.includes('근육통')) assert.match(H.replyOf(r) ?? '', /범위와 자세/);
+    if (query.includes('메디신볼')) assert.match(H.replyOf(r) ?? '', /팔을 다시 쓰/);
+    else if (query.includes('피곤') || query.includes('축 처'))
+      assert.match(H.replyOf(r) ?? '', /피로를 직접/);
+    if (query.includes('아팠')) assert.match(H.replyOf(r) ?? '', /부담을 견딜/);
     assert.equal(H.provider.requests.length, 0);
   }
 } finally {
