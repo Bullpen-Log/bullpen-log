@@ -854,6 +854,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       setGeneral((g) => (g ? generalAfterReply(g, r).next : g));
       if (after.refetch) void refreshGeneral(null);
       if (landed === store.open()) {
+        if (navigation.isFocused() && AppState.currentState === 'active' && !store.draft(landed) && r.cards.some(card => card.liveSessionId)) expand();
         /* 다시 읽은 대화에 이미 들어 있으면(끊긴 뒤 저장된 답을 다시 받은 것) 두 번 붙이지 않는다 */
         setShown((cur) =>
           cur && cur.key === landed
@@ -1548,11 +1549,11 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {showLines
         ? card.lines.map((l, i) => (
             <Text key={i} style={[TYPE.sub, { color: c.muted }]}>
-              {l}
+              {card.liveSessionId ? l.replaceAll(' / ', '\n').replace(' · 완료 ', '\n완료 ') : l}
             </Text>
           ))
         : null}
-      {phase === 'applied' ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
+      {phase === 'applied' && (!card.liveSessionId || receipt?.line) ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
       {phase === 'applied' && receipt?.undo && !receipt.undone ? <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.sub, { color: c.muted }]}>{u.cardUndoHint}</Text> : null}
       {phase === 'opened' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
       {phase === 'drafted' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardDrafted()}</Text> : null}
@@ -1578,7 +1579,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {card.open ? null : <ActionButton label={card.id.startsWith('wo-') ? keepLabel : t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
-          <ActionButton label={card.cta} a11yLabel={card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
+          <ActionButton label={card.liveSessionId ? '적용' : card.cta} a11yLabel={card.liveSessionId ? '남은 운동에 적용' : card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
     </View>

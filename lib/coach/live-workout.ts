@@ -9,7 +9,7 @@ import { dailyStartPlan } from '@/lib/workout/daily-start-plan';
 import { readFrozenPlan, type FrozenExercise } from '@/lib/workout/session-plan';
 import { targetView, targetMinutes } from '@/lib/workout/target-override';
 import { withSwaps } from '@/lib/report/plan-swaps';
-import { structurePicks, arrange } from '@/lib/coach/structure';
+import { structurePicks, arrange, replacementOrder } from '@/lib/coach/structure';
 import { orderedWorkout } from '@/lib/coach/duration';
 import { canIncreaseToday } from '@/lib/coach/duration-store';
 import { buildTargetEdit } from '@/lib/coach/exercise-target';
@@ -131,6 +131,7 @@ async function prepare(user: UserForToday, day: string, core: Core | null, view:
       if (ex.prescription && !request.targets.some((t) => t.id === id)) lines[i] += ' · ' + ex.prescription;
     }
   }
+  roster.picks = replacementOrder(roster.picks, rows.map(e => e.id), structure.insert);
   const order = arrange(roster, lib, main, structure.moves);
   if (!order.ids) return refuse(order.refuse);
   const fixed = rows.filter((e) => done.has(e.id)).map((e) => e.id);
@@ -138,9 +139,12 @@ async function prepare(user: UserForToday, day: string, core: Core | null, view:
   // A manual order may cross blocks. A target edit must not silently
   // restore the generator's order or make an unrelated movement jump.
   if (!structure.moves.length) {
-    const retained = rows.filter((e) => !removed.has(e.id)).map((e) => e.id);
-    const existing = nextIds.filter((id) => original.has(id));
-    if (!addedIds.length) nextIds.splice(0, nextIds.length, ...retained);
+    const retained = rows.flatMap(({ id }) => {
+      const replacement = structure.insert.find(x => x.from === id);
+      return replacement ? [replacement.id] : removed.has(id) ? [] : [id];
+    });
+    const existing = nextIds.filter((id) => retained.includes(id));
+    if (!structure.insert.some(x => !x.from)) nextIds.splice(0, nextIds.length, ...retained);
     else if (existing.some((id, i) => id !== retained[i]))
       return refuse('직접 정한 순서를 유지하기 어려워요. 운동 화면에서 새 종목을 넣을 위치를 확인해 주세요.');
   }

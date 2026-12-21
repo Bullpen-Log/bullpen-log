@@ -126,7 +126,9 @@ try {
     const liveWorkout = { sessionId, exerciseId, setCount: count + 2, ready: s.mode !== 'pending' };
     const threadId = await H.mainOf();
     H.provider.reset();
-    H.provider.queue(
+    // The model may read the workout but stop before requesting a time edit.
+    if (i === 10) H.provider.queue(H.tool('read_today_workout', {}), H.say('운동 화면에서 확인해 주세요.'));
+    else H.provider.queue(
       H.tool('change_today', {
         kind: i === 4 ? 'swap' : i === 7 ? 'remove' : 'compound',
         minutes: null,
@@ -195,6 +197,8 @@ try {
       .concat([30, 31, 32, 33].map((i) => '99672396-0335-4fb8-beb1-d02d04b0ac' + i));
     const order = frozen.exercises.map((e) => ids.indexOf(e.id));
     assert.deepEqual(order.slice(0, 3), [0, 1, 2]);
+    if (s.add.includes(8) && s.drop.includes(4) && !s.order.length)
+      assert.deepEqual(order, [0, 1, 2, 3, 8, 5, 6]);
     for (const x of s.add) assert.ok(order.includes(x));
     for (const x of s.drop) assert.ok(!order.includes(x));
     for (const [a, b] of s.order) assert.equal(order.indexOf(a) + 1, order.indexOf(b));

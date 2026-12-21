@@ -1,7 +1,7 @@
 import 'server-only';
 import { formatPrescription } from '@/lib/exercise-meta';
 import { planPrescription } from '@/lib/report/volume';
-import { arrange, structurePicks } from '@/lib/coach/structure';
+import { arrange, structurePicks, replacementOrder } from '@/lib/coach/structure';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { appNow } from '@/lib/clock';
@@ -186,6 +186,7 @@ async function bundle(user: UserForToday, day: string, input: Core | null, reque
   )
     return { refuse: unavailable };
   if (request.structure) {
+    next.picks = replacementOrder(next.picks, workout.ordered.map(x => x.ex.id), structure.insert);
     const result = arrange(next, lib, workout.main.ex.id, structure.moves);
     if (!result.ids) return { refuse: result.refuse };
     if (!hasChange && !result.changed && request.minutes == null) return { refuse: '이미 요청한 순서예요.' };

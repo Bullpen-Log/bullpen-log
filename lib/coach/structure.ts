@@ -169,6 +169,24 @@ export async function structurePicks(
   return { added, lines };
 }
 
+// Replacing a movement inherits its place in the displayed workout, even
+// when that order differs from the order of the stored picks. Pure additions
+// still follow the generator. Explicit moves are validated afterwards.
+export function replacementOrder(
+  picks: DailyPlan['picks'],
+  displayed: readonly string[],
+  insert: Structure['insert']
+): DailyPlan['picks'] {
+  const replacements = new Map(insert.flatMap(({ from, id }) => from ? [[from, id] as const] : []));
+  if (!replacements.size) return picks;
+  const slots = new Set(picks.filter(p => insert.some(x => x.from && x.id === p.exerciseId)).map(p => p.slot));
+  const ranks = new Map(displayed.map((id, i) => [replacements.get(id) ?? id, i]));
+  return picks.map(p => {
+    const rank = ranks.get(p.exerciseId);
+    return rank != null && slots.has(p.slot) ? { ...p, coachOrder: rank } : p;
+  });
+}
+
 export function arrange(
   plan: DailyPlan,
   lib: ReadonlyMap<string, TimedExercise>,

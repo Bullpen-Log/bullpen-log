@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   bindLiveWorkout,
+  goalFields,
   beginWorkoutEdit,
   positionAfterEdit,
   workoutView,
@@ -56,3 +57,16 @@ for (const q of [
   assert.ok('refuse' in liveRequest(q, view, [{ id: 'current', title: '스쿼트' }], [], new Map(), 30));
 }
 console.log('live workout bridge and request checks passed');
+
+for (const isHold of [false, true]) {
+  const quantity = isHold ? { holdSeconds: 30 } : { reps: 4 };
+  for (const weight of [false, true]) {
+    for (const count of [false, true]) {
+      const override = { sets: 3, restSeconds: 90, ...(weight ? { kg: 60 } : {}), ...(count ? quantity : {}) };
+      assert.deepEqual(goalFields({ isHold, target: { override } }), { weight, count });
+      assert.deepEqual(goalFields({ isHold, target: { override: null, painPaused: override } }), { weight, count });
+    }
+  }
+}
+assert.deepEqual(goalFields({isHold:false,targetKg:60}), {weight:true,count:false});
+assert.deepEqual(goalFields({isHold:false}), {weight:false,count:false});

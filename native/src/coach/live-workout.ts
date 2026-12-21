@@ -1,3 +1,4 @@
+import type { TargetView } from '@/lib/workout/target-override';
 import type { LiveView } from '@/lib/coach/dialogue/live-request';
 
 // The workout stays mounted under the chat sheet. Never persist a draft or
@@ -34,4 +35,20 @@ export function beginWorkoutEdit(id: string) {
 export function positionAfterEdit(ids: readonly string[], currentId: string, index: number) {
   const found = ids.indexOf(currentId);
   return found < 0 ? Math.min(index, ids.length - 1) : found;
+}
+
+// Leave overridden fields empty so the same validated hint drives display
+// and save. Never copy a previous set over a goal suspended for pain.
+export function goalFields(ex: {
+  targetKg?: number | null;
+  target?: Pick<TargetView, 'override' | 'painPaused'>;
+  isHold: boolean;
+}) {
+  const goal = ex.target?.override;
+  const paused = ex.target?.painPaused;
+  const amount = ex.isHold ? 'holdSeconds' : 'reps';
+  return {
+    weight: ex.targetKg != null || goal?.kg != null || paused?.kg != null,
+    count: goal?.[amount] != null || paused?.[amount] != null,
+  };
 }

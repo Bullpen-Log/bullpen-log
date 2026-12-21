@@ -207,7 +207,7 @@ export const READ_DEFS = [
     description: '투구 합계를 기간으로 센다(구 수 · 기록 수 · 던진 날 수 · 읽은 범위). 합계 · 기간 비교를 물으면 줄을 직접 더하지 말고 이것을 쓴다.',
     input: TotalsIn,
   },
-  { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. '남은 운동' · '지금 어디까지 했어' · '남은 것만 바꿔줘'에 쓴다.", input: NoIn },
+  { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. 진행 상황을 조회한다. 남은 운동 변경은 change_today의 compound를 쓴다.", input: NoIn },
   { name: 'compare_3d', description: '가장 최근 3D 동작 분석을 바로 앞 분석과 견준다. 계산이 달라 견줄 수 없으면 앱이 그 까닭을 돌려준다 — 직접 견주지 않는다.', input: Compare3dIn },
   { name: 'read_memory', description: "사용자가 기억해 달라고 해 저장한 말의 목록. '나에 대해 뭐 기억해?' · 지울 것을 고를 때 쓴다.", input: NoIn },
   { name: 'explain_app_rule', description: "앱이 쓰는 기준 숫자의 출처 — '왜 이 숫자야?' · '이 한도는 어디서 나왔어?'에 쓴다. 앱 규칙인지 연구 근거인지 가려 돌려준다.", input: RuleIn },
@@ -224,7 +224,7 @@ export const WRITE_DEFS = [
   {
     name: 'change_today',
     description:
-      '오늘 운동 바꾸기 카드. 앱 엔진이 다시 짜고 안전 규칙(통증 · 강도 상한 · 빠진 운동)은 그대로 지킨다. 양 늘리기는 몸 신호가 없을 때만, 성장기는 안 된다. 운동을 시작한 뒤에는 못 바꾼다.',
+      '오늘 운동 바꾸기 카드. 앱 엔진이 다시 짜고 안전 규칙(통증 · 강도 상한 · 빠진 운동)은 그대로 지킨다. 양 늘리기는 몸 신호가 없을 때만, 성장기는 안 된다. 운동 중 변경 지시가 있는 경우에만 compound로 남은 운동을 제안한다. 이미 기록한 세트와 종료된 운동은 유지한다.',
     input: TodayIn,
   },
   { name: 'goal', description: "정한 목표 카드. 'set' 정하기(확인할 날은 오늘부터 14일 안) · 'drop' 지우기. 몸 상태 · 통증은 목표로 정하지 않는다.", input: GoalIn },
@@ -395,7 +395,7 @@ export type TodayWork = {
   compound?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   targets?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
   duration?: { target: number; preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
-  /** 오늘 운동을 시작했다 — 오늘은 잠겨 못 바꾼다 */
+  /** 시작 후에는 세션과 연결된 남은 운동 변경만 허용한다 */
   started: boolean;
   checkedIn: boolean;
   /** 오늘 만든 판의 운동(없으면 빈 목록) */

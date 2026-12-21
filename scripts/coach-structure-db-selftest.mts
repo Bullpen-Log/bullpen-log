@@ -47,15 +47,15 @@ try {
   // IDs are fixture suffixes. Check actual start order, including both warmups.
   const expected = [
     '234567',
-    '23586',
+    '23856',
     '23546',
     '23567',
     '2386',
     '2436',
-    '235867',
+    '238567',
     '234576',
     '234586',
-    '23586',
+    '23856',
     '23546',
     '235867',
   ];

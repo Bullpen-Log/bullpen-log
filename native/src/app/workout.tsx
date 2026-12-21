@@ -1,4 +1,4 @@
-import { bindLiveWorkout, positionAfterEdit } from '~/coach/live-workout';
+import { bindLiveWorkout, goalFields, positionAfterEdit } from '~/coach/live-workout';
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
 import { showAppAlert } from '~/shell/app-dialog';
@@ -883,6 +883,7 @@ function Run({
   /* 내가 정한 목표 무게가 있으면 그것이 먼저(EX-RX01) — 추천은 그대로 두고 '목표 담기'로 보인다 */
   const suggestKg = ex.targetKg ?? (ex.setTargets ? (target?.kg ?? null) : ex.suggestedKg);
   const suggestIsMine = ex.targetKg != null;
+  const goals = goalFields(ex);
 
   /* 마지막으로 남긴 세트 — 이 판을 연 뒤의 것만(다시 연 판에서 '47분째 쉬는 중'이 뜨지 않게) */
   const lastSet = useMemo(() => {
@@ -1320,10 +1321,9 @@ function Run({
        * 세트마다 목표가 다른 프로그램(% 방식)은 칸을 비운다 — 다음 세트의 목표가 흐린 글로 보이게(그대로 두면 1세트 무게가 2 · 3세트에 저장됐다).
        * 숫자판은 첫 키가 칸을 갈아 쓴다(padFresh).
        */
-      if (ex.setTargets != null) {
-        setWeight('');
-        setCount('');
-      }
+      // 직접 바꿔 기록한 값은 이번 세트에만 쓴다. 다음 세트는 지정한 목표를 다시 따른다.
+      if (ex.setTargets != null || goals.weight) setWeight('');
+      if (ex.setTargets != null || goals.count) setCount('');
       setEditing(null);
       setField('count');
       typed.current.delete(ex.id);
@@ -1624,7 +1624,7 @@ function Run({
       setList(r.exercises);
       setSaved(r.initialSets);
       setAt(i);
-      setPrefilled(next.id);
+      setPrefilled(null);
       drafts.current.clear();
       setWeight('');
       setCount('');
@@ -1872,10 +1872,10 @@ function Run({
   if (prefilled !== ex.id && !editing) {
     setPrefilled(ex.id);
     const lastMine = mine[mine.length - 1];
-    if (!noInput && weight === '' && count === '' && lastMine && !(ex.setTargets != null && target != null)) {
-      if (kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
+    if (!noInput && !typed.current.has(ex.id) && weight === '' && count === '' && lastMine && !(ex.setTargets != null && target != null)) {
+      if (!goals.weight && kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
       const n = lastMine.holdSeconds ?? lastMine.reps;
-      if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
+      if (!goals.count && n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
     }
   }
   /* 빈 칸의 흐린 글 — 무게는 추천(내 목표) · 없으면 지난번, 횟수 · 시간은 처방(세트마다 목표가 다른 프로그램은 그 세트의 것) */

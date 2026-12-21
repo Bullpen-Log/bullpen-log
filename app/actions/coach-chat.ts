@@ -1233,7 +1233,7 @@ export async function sendCoachMessage(
         memoryEnabled: async () => !!(await memoryOn(prisma, user.id, seat.grantId)),
       })
     : { topic: undefined, hints: [] };
-  if (active && !answer) hints.push('진행 중인 개인 운동의 남은 구성 변경이다. 시작 전 일정과 다르다. 반드시 change_today(kind=compound, 나머지 null) 한 번으로 확인한다. 완료한 세트는 바꾸지 않는다. 거절된 경우 이유만 전한다.');
+  if (active && !answer) hints.push('운동 중 변경 지시다. 사용자가 운동 화면에서 요청했다. 남은 시간은 지금부터의 시간이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 조회나 화면 열기만으로 끝내지 않는다. 완료한 세트는 바꾸지 않는다. 거절된 경우 이유만 전한다.');
   else if (compound && !answer) hints.push('오늘 운동을 함께 변경하는 요청이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 전체 요청을 서버가 함께 검증한다. 다른 도구로 나누거나 일부만 제안하지 않는다. 거절되면 그 이유만 알려 준다.');
   if (individual && !answer) hints.push('사용자가 오늘 운동 한 종목의 목표를 바꾸려고 한다. 반드시 change_today(kind=targets, 나머지 null)를 한 번 호출한다. 종목과 수치는 서버가 이번 요청에서 확인한다. 다른 카드로 대체하지 않는다. 도구가 거절하면 이유만 말한다.');
   if (individual === null && !answer) hints.push('개별 운동 목표의 변경 요청이 불분명하거나 확인만 하는 말이다. 쓰기 카드를 만들지 않는다. 필요한 경우 한 종목과 바꿀 값을 물어본다.');
@@ -1284,7 +1284,14 @@ export async function sendCoachMessage(
   const leak = turn.ok ? internalLeak(turn.reply, [styleAtStart]) || internalLeak(said0, [styleAtStart]) : turn.why === 'leak';
   const direct = !decision && turn.ok && !leak && o?.caps.has('view') ? directViewOf(said) : null;
   let notice = turn.ok && !leak ? answer : null;
-  // The model requests the tool. Tie the final time claim to its actual result.
+  // If the model stopped after reading the session, a direct request to
+  // shorten the remaining workout still goes through the same preview gates.
+  if (active && turn.ok && !leak && !notice && !direct && !pendingLive && !cards.length &&
+      !writeHoldOf(said) && !painHoldOf(said) && /남은.{0,20}\d+\s*분/.test(said) &&
+      /(?:줄여|맞춰|바꿔|조정해)(?:\s*(?:줘|주세요))?[.!。]?\s*$/.test(said)) {
+    await box.run('change_today', { kind: 'compound', minutes: null, exercise: null, with: null, focus: null, workout: null });
+  }
+  // Tie the final time claim to the validated card, not the model's estimate.
   if (!notice && turn.ok && !leak && pendingLive) {
     const result = await pendingLive;
     if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title))
