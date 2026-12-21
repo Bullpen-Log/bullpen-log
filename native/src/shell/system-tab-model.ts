@@ -2,6 +2,7 @@ import type { TabSelectedEvent } from 'react-native-screens';
 import type { ShellTab } from './tab-bar';
 
 const supported = ['home', 'baseball', 'dumbbell', 'records'];
+const pitching = ['baseball', 'book', 'pitcher', 'video'];
 
 /** Keep setup/beta badges and nonstandard or unselected menus on the custom rail. */
 export function canUseSystemTabs({ ios, phone, glass, portrait, width, tabs, active }: {
@@ -10,7 +11,8 @@ export function canUseSystemTabs({ ios, phone, glass, portrait, width, tabs, act
   return ios && phone && glass && portrait && width >= 220 && tabs.length === 4 &&
     tabs.some(t => t.href === active) && new Set(tabs.map(t => t.href)).size === tabs.length &&
     new Set(tabs.map(t => t.icon)).size === tabs.length &&
-    tabs.every(t => t.href.trim().length > 0 && !t.locked && !t.lockReason && supported.includes(t.icon));
+    tabs.every(t => t.href.trim().length > 0 && !t.locked && !t.lockReason) &&
+    (tabs.every(t => supported.includes(t.icon)) || tabs.every((t, i) => t.icon === pitching[i]));
 }
 
 /** Programmatic updates acknowledge the pager. Only native user selections initiate navigation. */

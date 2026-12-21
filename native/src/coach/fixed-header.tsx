@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { AppState, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { useSpace } from '~/org/space-store';
  * 싱커 탭 화면 위 고정 막대(로고 · 공간 바꾸기 · 알림 · 메뉴). 코치 단추는 2026-12-06 하단바 위 S 버튼(coach/dock.tsx)으로 옮겼다 —
  * 안 읽은 코치 메시지 수 · 시작 전 길도 그쪽이 맡는다.
  */
-export function CoachHeader({ onNotice }: { onNotice: () => void }) {
+export function CoachHeader({ onNotice, leading }: { onNotice: () => void; leading?: ReactNode }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { spaces } = useSpace();
@@ -47,6 +47,7 @@ export function CoachHeader({ onNotice }: { onNotice: () => void }) {
   return (
     <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: inset.top, backgroundColor: c.page }}>
       <View style={{ height: 56, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {leading}
         <View style={{ flex: 1 }}>
           {spaces.length ? (
             <Pressable

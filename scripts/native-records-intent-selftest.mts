@@ -2,7 +2,7 @@
  * 기록 탭 한곳 보기(PITCH-RECORDS-MINIMAL01 R2) 시험 — `node --import ./scripts/native-test-register.mjs scripts/native-records-intent-selftest.mts`.
  * 회귀 위험이 큰 곳만: 다른 탭이 기록 탭을 여는 약속(날짜 · 묶음 · 기록 하나 · 최근)의 거르기와 주소 왕복, 옛 주소(투구 기록 달력 ?view=log ·
  * 그날 투구 읽기 /pitch-log/<날짜>)의 옮김과 입력 채우기 주소는 안 옮김, '최근' 입구의 날, 기록 탭 부탁 통로(판이 붙기 전 · 붙은 뒤 · 두 번 · 로그아웃),
- * 한 줄 글('불펜 · 35구', '근력 · 42분'), 하단 탭 차례(홈 · 코치 · 기록 · 투구 · 트레이닝 · 덕아웃)와 판 15 사이트 탭.
+ * 한 줄 글('불펜 · 35구', '근력 · 42분'), 싱커 하단 탭 차례와 판 15 사이트 탭.
  * 실제 아이폰의 그림 · 손가락 · 판 넘기기는 이 시험이 보지 못한다(폰에서 확인).
  */
 import assert from 'node:assert/strict';
@@ -145,7 +145,7 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   eq(rowOf({ ...base, kind: 'checkin', id: 'checkin:x', condition: 7, sleepQuality: null, note: null }), { label: '컨디션', title: '체크인', metric: '7/10' }, '체크인 · 7/10');
 }
 
-/* ── 7. 하단 탭 — 기록은 하나. 사이트(판 15) · 앱 기본 탭이 같은 차례(2026-12-07 김민: 홈 · 투구 · 트레이닝 · 기록, 코치는 뒤) ── */
+/* ── 7. 기록은 하나. 사이트 순서는 유지하고 싱커 앱에서만 투구를 홈 앞으로 보낸다. ── */
 {
   const order = ['/today', '/videos', '/training?view=home', RECORDS_HREF, '/coach', '/?dugout=1'];
   eq(APP_TABS_V15.map((t) => t.href), order, '판 15 사이트 탭 차례 — 홈 · 투구 · 트레이닝 · 기록 · 코치 · 덕아웃');
@@ -156,7 +156,8 @@ const UUID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
   const shell = readFileSync(path.join(root, 'native/src/shell/tab-bar.tsx'), 'utf8');
   const block = shell.slice(shell.indexOf('export const DEFAULT_TABS'), shell.indexOf('];', shell.indexOf('export const DEFAULT_TABS')));
   /* 싱커 앱은 덕아웃을 뺀다(2026-12-06) */
-  eq([...block.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), order.filter((h) => h !== '/?dugout=1'), '앱 기본 탭(꺼진 망 · 사이트 답 전)도 같은 차례');
+  const nativeOrder = ['/videos', '/today', '/training?view=home', RECORDS_HREF, '/coach'];
+  eq([...block.matchAll(/href: '([^']+)'/g)].map((m) => m[1]), nativeOrder, '앱 기본 탭은 투구 · 홈 순서');
   const site = readFileSync(path.join(root, 'native/src/lib/site.ts'), 'utf8');
   ok(/BullpenNative\/15\b/.test(site), '앱이 판 15 를 알린다(사이트가 새 탭을 보냄)');
   const layout = readFileSync(path.join(root, 'app/(app)/layout.tsx'), 'utf8');

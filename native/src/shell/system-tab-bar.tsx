@@ -14,12 +14,18 @@ const filled: Record<string, number> = {
   baseball: require('../../assets/sinker-tabs/baseball.png'),
   dumbbell: require('../../assets/sinker-tabs/dumbbell.png'),
   records: require('../../assets/sinker-tabs/records.png'),
+  book: require('../../assets/sinker-tabs/book.png'),
+  pitcher: require('../../assets/sinker-tabs/pitcher.png'),
+  video: require('../../assets/sinker-tabs/video.png'),
 };
 const outline: Record<string, number> = {
   home: require('../../assets/sinker-tabs/home-outline.png'),
   baseball: require('../../assets/sinker-tabs/baseball-outline.png'),
   dumbbell: require('../../assets/sinker-tabs/dumbbell-outline.png'),
   records: filled.records,
+  book: require('../../assets/sinker-tabs/book-outline.png'),
+  pitcher: require('../../assets/sinker-tabs/pitcher-outline.png'),
+  video: require('../../assets/sinker-tabs/video-outline.png'),
 };
 const template = (imageSource: number): TabsScreenIconIOS => ({ type: 'imageSource', imageSource, renderingMode: 'template' });
 const noRepeatEffect = { repeatedTabSelection: { popToRoot: false, scrollToTop: false } };

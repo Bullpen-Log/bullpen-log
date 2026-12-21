@@ -7,6 +7,7 @@ import { PRESSED, SPACE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { PageHead, ScreenName, Segmented } from '~/shell/heading';
 import { PitchSeg } from '~/pitch/seg';
+import type { PitchPane } from './navigation';
 import { recordsHref } from '~/records/intent';
 import { ComparePickBar, LogList } from './log-list';
 import { MonthGrid } from './month-grid';
@@ -29,10 +30,25 @@ import { MenuButton } from '~/shell/menu-button';
  * 구속 측정 관리자. 날짜를 누르면 그날 화면(/pitch/[date]). 남긴 기록 읽기(오늘 기록 보기 · 최근 투구 · 전체)는 기록 탭으로(PITCH-RECORDS-MINIMAL01 R2).
  * 웹 투구 탭(app/(app)/videos)과 같은 규칙.
  */
-type Pane = 'home' | 'guide' | 'fix';
+export function PitchExit({ onExit }: { onExit: () => void }) {
+  const c = usePalette();
+  // The shell collapses the dock on content taps. Exit restores its own size.
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="투구 나가기"
+      onTouchStart={event => event.stopPropagation()}
+      testID="pitch-exit" onPress={onExit} style={styles.exit}>
+      <View style={[styles.exitFace, { backgroundColor: c.chip }]}>
+        <Icon name="back" size={17} color={c.ink} />
+      </View>
+    </Pressable>
+  );
+}
 
 export function PitchTab({
   sharedHeader = false,
+  pane,
+  onPane,
+  onExit,
   today,
   bottom,
   onWeb,
@@ -41,6 +57,9 @@ export function PitchTab({
   recordsTab = false,
 }: {
   sharedHeader?: boolean;
+  pane: PitchPane;
+  onPane: (pane: PitchPane) => void;
+  onExit: () => void;
   today: string;
   bottom: number;
   onWeb: (href: string) => void;
@@ -51,8 +70,6 @@ export function PitchTab({
 }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  /* 위 고정 막대가 있으면 큰 제목을 걷는다(하단 탭 · 막대가 지금 탭을 이미 보인다) */
-  const quiet = sharedHeader;
   /* [캘린더 | 목록] — 웹 투구 탭 고르개(pitch-log-heading.tsx PITCH_VIEW_OPTIONS). 찾기는 목록에만(웹 video-gallery 와 같다) */
   const [view, setView] = useState<'calendar' | 'list'>('calendar');
   /*
@@ -65,7 +82,6 @@ export function PitchTab({
   /* 오늘 투구 · 팔 상태 — 홈 맨 위 카드가 쓴다(주의 · 위험이면 카드 안에 까닭 한 줄) */
   const todayState = usePitchTodayState(today);
   /* 투구 탭 = 투구 레슨: [홈 | 가이드 | 교정]. 교정의 단계 칩은 가이드의 '문제'에서 넘어올 때 골라진다 */
-  const [pane, setPane] = useState<Pane>('home');
   const [fixStep, setFixStep] = useState<string | null>(null);
   const [month, setMonth] = useState(monthOf(today));
   const [monthSettled, setMonthSettled] = useState(false);
@@ -107,8 +123,8 @@ export function PitchTab({
   /* 지금 탭(투구)을 다시 누르면 맨 위로 */
   const scrollRef = useRef<ScrollViewInstance>(null);
   useRetapTop(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
-  /* 홈 ↔ 기록을 바꾸면 맨 위부터(같은 판이라 굴린 자리가 남는다) */
-  useEffect(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), [log]);
+  /* 한 스크롤 뷰를 공유하므로 하단바로 판을 바꿀 때마다 처음부터 보인다. */
+  useEffect(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), [log, pane]);
   useEffect(() => {
     if (!selected) return;
     const t = setTimeout(() => {
@@ -124,6 +140,14 @@ export function PitchTab({
 
   return (
     <View style={{ flex: 1 }}>
+    {!sharedHeader && (
+      <View style={{ paddingTop: inset.top, paddingHorizontal: 14 }}>
+        <View style={styles.localHeader}>
+          <PitchExit onExit={onExit} />
+          <MenuButton />
+        </View>
+      </View>
+    )}
     <ScrollView
       ref={scrollRef}
       onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
@@ -131,23 +155,12 @@ export function PitchTab({
       scrollEventThrottle={32}
       style={{ flex: 1, backgroundColor: c.page }}
       contentContainerStyle={[
-        { paddingTop: inset.top + 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap },
+        { paddingTop: 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap },
         READABLE_WIDE,
       ]}
     >
       {log ? (
         <>
-          {/* 투구 첫 화면으로 — 하단바가 종목 바(‹)였을 때의 돌아가는 길(2026-10-27 HIG 검토 A안). 하단바 투구를 다시 눌러도 된다 */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="투구로 돌아가기"
-            onPress={() => onWeb('/videos')}
-            hitSlop={6}
-            style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}
-          >
-            <Icon name="back" size={22} color={c.link} />
-            <Text style={{ color: c.link, fontSize: 17 }}>투구</Text>
-          </Pressable>
           {/* 지난 영상 가져오기는 드물게 쓰여 머리 오른쪽 작은 알약으로(2026-10-21 김민: 달력 위 큰 칸이 첫 시야를 차지했다) */}
           <PageHead title="투구 영상">
             {/* 내 영상(즐겨찾기 · 비교 재료) — 기록 탭 아래 바로가기 카드를 걷어 투구 영상 머리로(PITCH-RECORDS-MINIMAL01 R2) */}
@@ -238,33 +251,8 @@ export function PitchTab({
         </>
       ) : (
         <>
-          {/* 머리 — 제목 · 전체 메뉴(☰). 그 밑 화면 고르개 [홈 | 가이드 | 교정] + 투구 영상(갤러리) 단추(2026-12-20 확정 시안 15 · 16) */}
-          {quiet ? <ScreenName title="투구" /> : <PageHead title="투구">{!sharedHeader && <MenuButton />}</PageHead>}
+          <ScreenName title={pane === 'guide' ? '투구 가이드' : pane === 'fix' ? '투구 교정' : '투구'} />
           {recordsTab ? null : <PitchSeg value="/videos" onTab={onTab} />}
-          <View style={styles.switchRow}>
-            <View style={styles.flex}>
-              <Segmented<Pane>
-                label="투구 화면"
-                size="md"
-                options={[
-                  { value: 'home', label: '홈' },
-                  { value: 'guide', label: '가이드' },
-                  { value: 'fix', label: '교정' },
-                ]}
-                value={pane}
-                onChange={setPane}
-              />
-            </View>
-            {/* 투구 영상 달력 · 목록(가져오기 · 2분할 비교 · 구속 측정 관리자) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="투구 영상 · 가져오기 · 비교"
-              onPress={() => onWeb('/videos?view=videos')}
-              style={({ pressed }) => [styles.videoBtn, { backgroundColor: c.chip }, pressed && PRESSED]}
-            >
-              <Icon name="film" size={18} color={c.link} />
-            </Pressable>
-          </View>
           {pane === 'home' ? (
             /* 홈 — 오늘 투구 카드(진행 중 프로그램이 있으면 같은 카드 안에) → 3D 동작 분석 · 영상 비교 → 스로잉 프로그램 → 드릴 영상 */
             <WithLessonProgram>
@@ -288,7 +276,7 @@ export function PitchTab({
             <GuidePanel
               onProblems={(key) => {
                 setFixStep(key);
-                setPane('fix');
+                onPane('fix');
               }}
             />
           ) : (
@@ -305,11 +293,10 @@ export function PitchTab({
 
 const styles = StyleSheet.create({
   pickHint: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 28 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', minHeight: 44, marginLeft: -6, marginBottom: -8 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  flex: { flex: 1 },
+  localHeader: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  exit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  exitFace: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   /* 머리 오른쪽 '가져오기' 알약 — '분석' 알약(AnalysisPill)과 같은 44 */
   iconPill: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  videoBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   importBtn: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
 });

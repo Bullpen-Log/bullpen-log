@@ -7,7 +7,7 @@ import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
 import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
 import { resetRoutineTargets } from '~/armcare/routine-target-store';
 import * as Linking from 'expo-linking';
-import { type Href, router, Stack } from 'expo-router';
+import { type Href, router, Stack, useFocusEffect } from 'expo-router';
 import { todayKey } from '~/videos/text';
 import { hideSplashUnlessIntro } from '~/shell/intro';
 import {
@@ -20,7 +20,7 @@ import {
   type Ref,
   type ReactNode,
 } from 'react';
-import { ActivityIndicator, AppState, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Keyboard, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   WebView,
   type WebViewMessageEvent,
@@ -82,7 +82,9 @@ import { TRAINING_HOME_HREF } from '@/lib/training-part';
 import { drainOutbox, setOutboxOwner } from '~/workout/outbox';
 import { drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
-import { PitchTab } from '~/pitch/tab';
+import { PitchExit, PitchTab } from '~/pitch/tab';
+import { orderSinkerTabs, pitchEntry, pitchHref, pitchPane, pitchReturn, pitchTabs, stalePitchView, PITCH_VIDEO, type PitchPane } from '~/pitch/navigation';
+import { PitchRail } from '~/shell/pitch-rail';
 import { DEFAULT_SPORT_BARS, DEFAULT_TABS, TAB_BAR_HEIGHT, TabBar, useTabBarOcclusion, withoutDugout, type ShellTab, type SportKey } from '~/shell/tab-bar';
 import { TabPager } from '~/shell/tab-pager';
 import { ClockVeil } from '~/shell/clock-veil';
@@ -356,10 +358,10 @@ const untilMidnight = () => {
 };
 const UNSEEN = { home: false, coach: false, pitch: false, records: false, training: false, dugout: false, nutrition: false };
 /*
- * 판 차례 = 하단 탭 차례(홈 · 투구 · 트레이닝 · 기록 · 코치, 2026-12-07 김민) — 옛 사이트 탭(판 14)이면 기록은 투구 탭 고르개라 투구 옆에 있지 않아도
+ * 판 차례 = 하단 탭 차례(투구 · 홈 · 트레이닝 · 기록 · 코치) — 옛 사이트 탭(판 14)이면 기록은 투구 탭 고르개라 투구 옆에 있지 않아도
  * 그 판으로 미끄러진다. 영양은 탭이 아니라 맨 끝(더보기에서 연다)
  */
-const PAGER_KEYS = ['home', 'pitch', 'training', 'records', 'coach', 'dugout', 'nutrition'] as const;
+const PAGER_KEYS = ['pitch', 'home', 'training', 'records', 'coach', 'dugout', 'nutrition'] as const;
 
 /** 폰에 남은 운동 세트 · 암케어 체크를 보낸다 — 체크를 하나라도 보냈으면 사이트의 트레이닝 목록 · 홈을 새로 그리게(따라 하기 화면과 같다) */
 function drainQueues() {
@@ -408,7 +410,7 @@ export default function SiteScreen() {
       if (href.startsWith('/training')) setKangIntent(data, releaseOwnerNow());
     });
   });
-  const recordsOwnPath = useRef(false);
+  const nativeDestination = useRef<string | null>(null);
   const beta = isBetaView(release);
   const open = useCallback((href: string) => canOpen(href, release), [release]);
   /* 베타에서 앱 화면으로는 열리지만 그 웹 주소는 잠긴 곳(투구 첫 화면) — 웹을 그리로 보내지 않는다 */
@@ -549,7 +551,7 @@ export default function SiteScreen() {
    * 몰랐고, 코치 버튼이 체크인의 '다음' 위에 떴다(2026-12-07 R3 시뮬레이터). 코치 버튼 숨김에만 쓴다. 'path' 가 오면 그 주소로 덮는다
    */
   const [webLoc, setWebLoc] = useState('');
-  const pitchTab = tabs.find((t) => t.href === '/videos');
+  const pitchTab = pitchEntry(tabs);
   /* 투구 탭의 첫 화면일 때만 앱 화면 — 잠겼으면 웹의 첫 설정 화면(주소가 /videos/setup)으로 간다 */
   /* 웹을 못 불러와도(failed) 탭 막대는 보이니 앱 판도 연다 — barOn 만 보면 막대는 떠 있는데 탭을 눌러도 판이 안 바뀌었다 */
   const webOk = barOn || failed;
@@ -580,7 +582,7 @@ export default function SiteScreen() {
    */
   const recordsTab = tabs.some((t) => t.href === RECORDS_PATH);
   /* 투구 첫 설정 전(사이트가 투구 탭 주소를 첫 설정으로 바꿔 보냄, lib/nav.ts applyLocks) — 기록 탭의 '+ 투구 기록'은 첫 설정으로 */
-  const pitchSetup = tabs.some((t) => t.locked && t.lockReason === 'setup' && t.href.split('?')[0] === '/videos/setup');
+  const pitchSetup = !!pitchTab?.locked && pitchTab.lockReason === 'setup';
   const showRecords = webOk && path === RECORDS_PATH && !!today && !webFront && open(RECORDS_PATH);
   /* 코치(2026-11-01) — 앱 화면만 있는 탭(웹 /coach 는 PC 분석 · 소개). 베타 잠김은 open 이 막는다 */
   const showCoach = webOk && path === COACH_PATH && !!today && !webFront && open(COACH_PATH);
@@ -592,8 +594,14 @@ export default function SiteScreen() {
   /* 판 넘기기 — 지금 보일 앱 판(없으면 웹이 앞)과 한 번이라도 열린 판(붙여 둠) */
   const pagerOn = showHome || showCoach || showPitch || showTraining || showRecords || showDugout || showNutrition;
   /* PAGER_KEYS 차례 */
-  const nowIndex = showHome ? 0 : showPitch ? 1 : showTraining ? 2 : showRecords ? 3 : showCoach ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
-  const [pagerIndex, setPagerIndex] = useState(0);
+  const nowIndex = showPitch ? 0 : showHome ? 1 : showTraining ? 2 : showRecords ? 3 : showCoach ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
+  const [pagerIndex, setPagerIndex] = useState(1);
+  const [pane, setPane] = useState<PitchPane>('home');
+  const previousTab = useRef('/today');
+  const returnCompact = useRef(false);
+  const [pitchLog, setPitchLog] = useState(false);
+  // Keep the outgoing pane in place during the slide. Reset on the next entry.
+  if (showPitch && pagerIndex !== 0 && pane !== 'home') setPane('home');
   if (nowIndex >= 0 && nowIndex !== pagerIndex) setPagerIndex(nowIndex);
   const [seen, setSeen] = useState(UNSEEN);
   if (
@@ -618,6 +626,7 @@ export default function SiteScreen() {
   /* 웹뷰를 새로 만들 때(다시 불러오기 · 프로세스 죽음) — 새 웹은 /today 인데 앱 상태가 옛 주소로 남아 탭 불 · 판이 어긋났다 */
   const resetWebState = () => {
     arrived();
+    nativeDestination.current = null;
     setWebLoaded(false);
     route.reset();
     setPath('/today');
@@ -636,7 +645,7 @@ export default function SiteScreen() {
   const goWeb = useCallback(
     (href: string, track = true) => {
       if (track) {
-        recordsOwnPath.current = false;
+        nativeDestination.current = href;
         pendingRecords.current = null;
       }
       const waits = track && route.send(href);
@@ -729,7 +738,7 @@ export default function SiteScreen() {
     }
     // The underlying WebView can finish its initial load or an older navigation
     // after this native tab opens. Those messages must not select another tab.
-    recordsOwnPath.current = true;
+    nativeDestination.current = RECORDS_PATH;
     if (spaceNow().key !== ME && spaceNow().hasSinker) setSpace(ME);
     setWebFront(false);
     if (href !== RECORDS_PATH) openRecordsAt(intent);
@@ -756,12 +765,14 @@ export default function SiteScreen() {
      * 돌려보내고 그 주소('/today')를 알려 와 판이 홈으로 튀었다
      */
     if (webLockedNow(t.href)) {
+      nativeDestination.current = t.href;
       setPath(locOf(t.href).path);
       setSearch(locOf(t.href).search);
       return;
     }
     /* 기록 · 코치는 앱 화면만 — 웹은 지금 자리에 둔다(웹 '/records' 는 없고 웹 '/coach' 는 PC 분석). 판만 바꾼다 */
     if (t.href === COACH_PATH) {
+      nativeDestination.current = COACH_PATH;
       setPath(t.href);
       setSearch('');
       return;
@@ -782,10 +793,12 @@ export default function SiteScreen() {
     arrived();
     if (goRecords(href)) return;
     if (!open(href) && !nativeOfWeb(href)) return noticeLocked();
+    if (pitchSetup && locOf(href).path === '/videos') return openNative('/setup/pitch');
     const native = nativeOfWeb(href);
     if (native && isNativePath(native)) return openNative(native);
     /* 베타에서 앱 판만 열린 곳(투구 첫 화면)은 웹을 옮기지 않는다(pressTab 과 같은 까닭) */
     if (isAppPage(href) && webLockedNow(href)) {
+      nativeDestination.current = href;
       const loc = locOf(href);
       setPath(loc.path);
       setSearch(loc.search);
@@ -966,7 +979,7 @@ export default function SiteScreen() {
     heldTapData.current = null;
     setCoachLocaleOwner(null);
     clearKangIntent();
-    recordsOwnPath.current = false;
+    nativeDestination.current = null;
     resetAccount();
     askNo.current++;
     setToday(null);
@@ -974,6 +987,10 @@ export default function SiteScreen() {
     setMeId(null);
     setMeOk(false);
     setSeen(UNSEEN);
+    setPane('home');
+    setPitchLog(false);
+    previousTab.current = '/today';
+    returnCompact.current = false;
     setWebHome(false);
     setWebNutrition(false);
     /* 웹 창(설정 · 내 정보)을 연 채 로그아웃하면 웹이 webfront:false 를 안 보내, 다시 로그인해도 탭 막대 · 앱 판이 숨은 채였다 */
@@ -1008,7 +1025,7 @@ export default function SiteScreen() {
       return openNative(msg.path);
     }
     if (msg.t === 'tabs' && Array.isArray(msg.items)) {
-      const items = withoutDugout(msg.items as ShellTab[]);
+      const items = orderSinkerTabs(withoutDugout(msg.items as ShellTab[]));
       setTabs(items);
       setMenuTabs(items);
       const sp = msg.sports;
@@ -1031,7 +1048,9 @@ export default function SiteScreen() {
         return;
       }
       /* 더 새 이동이 가는 중에 늦게 온 옛 이동의 답 — 화면 · 탭 불을 그쪽으로 돌리지 않는다 */
-      if (route.arrive(loc) === 'stale' || recordsOwnPath.current) return;
+      if (route.arrive(loc) === 'stale' || nativeDestination.current === RECORDS_PATH || nativeDestination.current === COACH_PATH) return;
+      if (stalePitchView(nativeDestination.current, loc)) return;
+      if (loc.path !== '/videos') nativeDestination.current = null;
       const href = loc.search ? `${loc.path}?${loc.search}` : loc.path;
       if (loc.path === '/videos' && recordsIntentOfHref(href)) return navTo.current(href);
       arrived();
@@ -1095,7 +1114,10 @@ export default function SiteScreen() {
    */
   /* 투구 영상 달력(가져오기 · 2분할 비교 · 구속 측정 관리자) — 앱이 여는 이름은 ?view=videos, 웹이 스스로 옛 ?view=log 로 와도 같은 판 */
   const pitchView = new URLSearchParams(search).get('view');
-  const pitchLog = showPitch && (pitchView === 'videos' || pitchView === 'log');
+  const videosRequested = pitchView === 'videos' || pitchView === 'log';
+  const videoAllowed = open(PITCH_VIDEO);
+  const showVideos = videoAllowed && (showPitch ? videosRequested : pitchLog);
+  if (pitchLog !== showVideos) setPitchLog(showVideos);
   /* 웹을 못 불러와도(꺼진 망에서 켬) 탭 막대 · 앱 탭은 그대로 쓴다 — 사이트가 '막대 켬'을 못 알려 주니 실패면 켠 것으로 본다 */
   const barShown = (barOn || failed) && !webFront && !isCheckinPath(path);
   /*
@@ -1122,7 +1144,11 @@ export default function SiteScreen() {
    * 줄었다 하지 않게). 너무 좁아 옆에 못 두면 0 — 그때 S 는 하단바 위라 본문 끝을 그만큼 더 비운다
    */
   const { width: winW } = useWindowDimensions();
-  const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, tabs.filter((t) => t.href !== COACH_PATH).length) : 0;
+  // The Coach return layer and the visible rail must use the same destinations.
+  const rootTabs = tabs.filter((t) => t.href !== COACH_PATH);
+  const subTabs = pitchTabs(videoAllowed);
+  const mainTabs = showPitch ? subTabs : rootTabs;
+  const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, mainTabs.length) : 0;
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
   /* Sinker rail (SINKER-TAB-GLASS r1): content ends above the painted 62 pt rail; the raise is counted once in iconBarOcclusion */
   const orgBarBottom = useTabBarOcclusion();
@@ -1133,14 +1159,33 @@ export default function SiteScreen() {
    * 출시 전 베타에도 홈 · 투구 판은 원래 모양 그대로(2026-11-01 금윤호: "인터페이스는 원래대로, 문이 잠긴 것처럼 못 들어가게만") — 그 안의 잠긴 기능은
    * 누르면 안내만(shell/release.ts pushOpen · canOpen). 잠긴 탭의 판은 아예 붙이지 않는다(그 판의 서버 부름 · 대기열도 안 돈다)
    */
-  const fixedHeader = coachEnabled && (showRecords || (!typing && (showHome || showPitch || showTraining || showNutrition)));
+  const fixedHeader = coachEnabled && (showRecords || showPitch || (!typing && (showHome || showTraining || showNutrition)));
   // Keep idle pages subscribed to the same insets when only the selected tab changes.
   const pagerInsets = useMemo(() => fixedHeader && !inOrg ? { ...insets, top: 0 } : insets, [fixedHeader, inOrg, insets]);
   const homeSlot = today && seenHome ? <HomeTab fixedHeader={coachEnabled} key="home" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} /> : null;
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
+  useEffect(() => {
+    if (inOrg || !pagerOn || showPitch) return;
+    previousTab.current = showHome ? '/today' : active ?? '/today';
+  }, [inOrg, pagerOn, showPitch, showHome, active, meId]);
+  const exitPitch = useCallback(() => {
+    Keyboard.dismiss();
+    setBarCompact(returnCompact.current);
+    returnCompact.current = false;
+    navTo.current(pitchReturn(tabs, previousTab.current));
+  }, [tabs]);
+  useFocusEffect(useCallback(() => {
+    if (!showPitch || inOrg || typing) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      exitPitch();
+      return true;
+    });
+    return () => sub.remove();
+  }, [showPitch, inOrg, typing, exitPitch]));
   const pitchSlot =
-    today && seenPitch && open('/videos') ? (
-      <PitchTab sharedHeader={coachEnabled} key="pitch" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} log={pitchLog} recordsTab={recordsTab} />
+    today && seenPitch && !pitchTab?.locked && open('/videos') ? (
+      <PitchTab sharedHeader={coachEnabled} key="pitch" pane={pane} onPane={setPane} onExit={exitPitch}
+        today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} log={pitchLog} recordsTab={recordsTab} />
     ) : null;
   const trainingSlot = today && seenTraining && open(TRAINING_HOME_HREF) ? <TrainingTab sharedHeader={coachEnabled} key="training" today={today} bottom={tabBottom} onWeb={openWeb} /> : null;
   const recordsSlot =
@@ -1151,13 +1196,26 @@ export default function SiteScreen() {
   const nutritionSlot =
     today && seenNutrition && open('/nutrition') ? <NutritionTab key="nutrition" today={today} bottom={tabBottom} onWebNutrition={openWebNutrition} /> : null;
 
-  /* 하단바 칸 — 코치는 하단바 칸이 아니라 왼쪽 위 S 버튼(coach/dock.tsx)으로 연다 */
-  const mainTabs = tabs.filter((t) => t.href !== COACH_PATH);
-  const mainActive =
+  /* 가이드와 교정은 앱 안에서만 전환한다. 영상은 기존 접근 검사와 날짜 이동 경로를 쓴다. */
+  const pressVisibleTab = (t: ShellTab) => {
+    if (!showPitch) {
+      returnCompact.current = t.href === '/videos' && !t.locked && barCompact;
+      return pressTab(t);
+    }
+    const next = pitchPane(t.href);
+    if (!next) return;
+    if (next === 'videos') return openWeb(PITCH_VIDEO);
+    setPane(next);
+    if (pitchLog) {
+      Keyboard.dismiss();
+      openWeb('/videos');
+    }
+  };
+  const mainActive = showPitch ? (pitchLog ? PITCH_VIDEO : pitchHref(pane)) :
     pressed ??
     sportRoot ??
     /* 기록은 제 탭이 있으면(판 15 · 13 탭) 그 탭, 판 14 탭이면 투구 탭 안 — 다른 탭에서 기록을 열어도 하나뿐인 기록 탭에 불 */
-    (showPitch ? '/videos' : showHome ? '/today' : showCoach ? COACH_PATH : showRecords ? (recordsTab ? RECORDS_PATH : '/videos') : showNutrition ? '/nutrition' : active);
+    (showHome ? '/today' : showCoach ? COACH_PATH : showRecords ? (recordsTab ? RECORDS_PATH : '/videos') : showNutrition ? '/nutrition' : active);
   /* AI 코치 하단 버튼에 지금 셸 상태를 알린다 — 같은 값이면 저장소가 알리지 않는다(coach/dock-store.ts) */
   const coachTabRef = useRef<() => void>(() => undefined);
   useEffect(() => {
@@ -1169,7 +1227,7 @@ export default function SiteScreen() {
   useEffect(() => {
     tabPressRef.current = (href) => {
       const t = mainTabs.find((x) => x.href === href);
-      if (t) pressTab(t);
+      if (t) pressVisibleTab(t);
     };
   });
   const pressTabFromDock = useCallback((href: string) => tabPressRef.current(href), []);
@@ -1273,16 +1331,16 @@ export default function SiteScreen() {
           style={[StyleSheet.absoluteFill, { top: fixedHeader && !inOrg ? insets.top + 56 : 0 }]}>
           <SafeAreaInsetsContext.Provider value={pagerInsets}>
             <TabPager index={pagerIndex} visible={pagerOn && !inOrg}
-              slots={[homeSlot, pitchSlot, trainingSlot, recordsSlot, coachSlot, dugoutSlot, nutritionSlot]} />
+              slots={[pitchSlot, homeSlot, trainingSlot, recordsSlot, coachSlot, dugoutSlot, nutritionSlot]} />
           </SafeAreaInsetsContext.Provider>
         </View>
       )}
       {fixedHeader && !inOrg && coachOwner && (
-        <CoachHeader key={coachOwner}
+        <CoachHeader key={coachOwner} leading={showPitch ? <PitchExit onExit={exitPitch} /> : undefined}
           onNotice={() => pushOpen({ pathname: '/notice', params: { date: today ?? undefined } })} />
       )}
       {/* 홈 밖의 탭은 위 막대가 없어 시계 자리를 막으로 덮는다(웹 data-top-veil) */}
-      {today && pagerOn && pagerIndex !== 0 && !inOrg && !fixedHeader ? <ClockVeil /> : null}
+      {today && pagerOn && !showHome && !showPitch && !inOrg && !fixedHeader ? <ClockVeil /> : null}
       {inOrg ? <OrgSpaceView bottom={tabBottom} /> : null}
       </ShellContent>
       {/*
@@ -1293,7 +1351,7 @@ export default function SiteScreen() {
         체크인(웹 (session) 흐름)으로 갈 때는 앱이 주소를 정하는 그 순간 숨긴다 — 웹 틀이 떨어져 '막대 끔'을 알려 오기 전까지 체크인 화면 위에
         막대가 같이 보였다(2026-10-20 김민: "체크인 고치기를 누르면 체크인과 하단 바가 같이 나온다").
       */}
-      {/* 투구 · 타격 안에서도 같은 하단바(위 sportRoot — 종목 바는 2026-10-27 걷음) */}
+      {/* 조직 공간은 별도 막대. 싱커에서만 투구 전용 칸으로 전환한다. */}
       {inOrg ? (
         orgNav ? (
           <TabBar
@@ -1316,9 +1374,11 @@ export default function SiteScreen() {
           importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
           style={[StyleSheet.absoluteFill, dockHeld && !systemTabs && styles.held]}
         >
-          <TabBar tabs={mainTabs} active={mainActive} onPress={pressTab}
-            compact={barCompact} onExpand={() => setBarCompact(false)}
-            popTo={atSportRoot ? null : sportRoot} trail={dockTrail} />
+          <PitchRail compact={barCompact} pitching={showPitch} root={rootTabs} pitch={subTabs} trail={dockTrail} active={mainActive}>
+            <TabBar tabs={mainTabs} active={mainActive} onPress={pressVisibleTab}
+              compact={barCompact} onExpand={() => setBarCompact(false)}
+              popTo={showPitch || atSportRoot ? null : sportRoot} trail={dockTrail} />
+          </PitchRail>
         </View>
       ) : null}
     </View>

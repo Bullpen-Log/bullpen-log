@@ -29,12 +29,12 @@ export type ShellTab = { href: string; label: string; icon: string; locked?: boo
 
 export const DEFAULT_TABS: ShellTab[] = [
   /*
-   * 차례 홈 · 투구 · 트레이닝 · 기록 · 코치(2026-12-07 김민, 웹 lib/nav.ts APP_TABS_V15 — 덕아웃은 2026-12-06 뺌) — 기록이 제 탭.
+   * 싱커 앱은 투구 · 홈 · 트레이닝 · 기록 순서. 서버에서 받은 탭도 orderSinkerTabs로 맞춘다.
    * 사이트 탭이 오기 전 · 꺼진 망에서 켤 때 이 차례로 그린다. 옛 사이트(판 14 탭)를 받으면 기록은 투구 탭 고르개로 돌아간다(pitch/seg.tsx).
    * 더보기는 각 탭 위 오른쪽 메뉴(shell/menu-button.tsx)
    */
-  { href: '/today', label: '홈', icon: 'home' },
   { href: '/videos', label: '투구', icon: 'baseball' },
+  { href: '/today', label: '홈', icon: 'home' },
   { href: '/training?view=home', label: '트레이닝', icon: 'dumbbell' },
   { href: '/records', label: '기록', icon: 'records' },
   { href: '/coach', label: '코치', icon: 'coach' },
@@ -78,6 +78,8 @@ export function sportOfPath(path: string, search: string): SportKey | null {
 export const TAB_GLYPH: Record<string, IconName> = {
   home: 'house',
   baseball: 'baseball',
+  pitcher: 'pitcher',
+  video: 'film',
   dumbbell: 'dumbbell',
   /* 타격 탭 · 종목 바(2026-10-20) */
   bat: 'baseball-bat',
