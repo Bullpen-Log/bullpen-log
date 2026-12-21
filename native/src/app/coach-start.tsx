@@ -1,3 +1,4 @@
+import { LimitPeriod, selectedEnds } from '~/coach/limit-period';
 import { CoachAccessActions } from '~/coach/access-actions';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -85,6 +86,7 @@ export default function CoachStartScreen() {
       const r = await rpc<Awaited<ReturnType<typeof saveCoachAnswer>>>('coach.saveCoachAnswer', step, value);
       if ('error' in r) return setProblem(r.error);
       setA(r.answers);
+      setStart({ ...start, answers: r.answers });
       if (order[at + 1] === 'preview') await loadPreview();
       next();
     } catch (error) {
@@ -226,8 +228,20 @@ export default function CoachStartScreen() {
         </View>
       ));
     case 'limits':
-      return frame(t.startLimitsTitle, t.startLimitsDesc, { label: t.confirm, onPress: () => void save('limits', { limits: a.limits ?? [] }) }, (
-        <MultiChips c={c} options={labelled(COACH_LIMITS, t.startLimit)} value={a.limits ?? []} onChange={(v) => setA({ ...a, limits: v as CoachSaved['limits'] })} />
+      return frame(t.startLimitsTitle, t.startLimitsDesc, { label: t.confirm, onPress: () => void save('limits', {
+        limits: a.limits ?? [],
+        ...(start.periodDay ? {
+          periodDay: start.periodDay, previousSelection: start.answers.limits ?? [],
+          previousLimitUntil: start.answers.limitUntil ?? {}, limitUntil: selectedEnds(a.limits ?? [], a.limitUntil),
+        } : {}),
+      }) }, (
+        <View style={{ gap: 14 }}>
+          <MultiChips c={c} options={labelled(COACH_LIMITS, t.startLimit)} value={a.limits ?? []} onChange={(v) => setA({ ...a, limits: v as CoachSaved['limits'] })} />
+          {start.periodDay && a.limits?.map(key => (
+            <LimitPeriod key={key} day={start.periodDay} label={t.startLimit[key]} value={a.limitUntil?.[key]} disabled={busy}
+              change={end => setA({ ...a, limitUntil: { ...a.limitUntil, [key]: end } })} />
+          ))}
+        </View>
       ));
     case 'preview': {
       const ready = preview != null;

@@ -1,6 +1,10 @@
 'use server';
 
-import { selectedRecord, selectedRecordLabel } from '@/lib/coach/selected-record';
+import { heatEmergencyKo, knowledgeContextKo, knowledgeWordingKo, sorenessAdviceKo, throwingFatigueStopKo, youthArmStopKo } from '@/lib/coach/knowledge-guidance';
+import { correctedPitchKo, revisedGoalKo } from '@/lib/coach/dialogue/ko-pitch';
+import { gameMinimumKo, followUpKo, durationExplanationKo, verifyAdviceKo, exampleRecallKo } from '@/lib/coach/dialogue/ko-continuity';
+import { pitchRead, pitchAnswer } from '@/lib/coach/pitch-evidence';
+import { latestPitchEvidence, selectedRecord, selectedRecordLabel, type SelectedEvidence } from '@/lib/coach/selected-record';
 import { attachLines, readAttach, type Attach } from '@/lib/coach/attach';
 import { isOutingTitle } from '@/lib/calendar-event';
 import { startersOf, type Starters } from '@/lib/coach/starters';
@@ -38,7 +42,7 @@ import {
   threadMessagesAround,
 } from '@/lib/coach/threads';
 import { SEARCH_PAGE, SEARCH_QUERY_MAX, SEARCH_TITLE_MAX, cleanTitle, isUuid, readSource, searchCursor, searchCursorOf, searchQueryOf, snippetAround, sourceKey, type ThreadSource } from '@/lib/coach/thread-rules';
-import { COACH_IDS, TOUGH_WARNING_V, coachingContext, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
+import { COACH_IDS, TOUGH_WARNING_V, briefReminder, coachingContext, effectiveStyle, readStylePatch, styleRule, type CoachId, type CoachStyle, type Speech, type Strength } from '@/lib/coach/style';
 import { coachName } from '@/lib/coach/names';
 import { isCoachLocale, resolveCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { requestAppLanguage } from '@/lib/coach/locale-server';
@@ -54,7 +58,8 @@ import { requireUser } from '@/lib/dal';
 import { prisma } from '@/lib/prisma';
 import { prepareCardOp, type CardResult, type CardWrite } from '@/lib/coach/card-ops';
 import { withReceipt } from '@/lib/coach/state-ops';
-import { dropMemory, memoryContext, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
+import { askedToRemember, withoutMemoryTurns } from '@/lib/coach/memory';
+import { dropMemory, memoryContext, memoryOn, memoryReady, renewMemoryGrant } from '@/lib/coach/memory-db';
 import { rulesReady } from '@/lib/coach/rules';
 import { appNow } from '@/lib/clock';
 import { shiftDateKey, toDateKey } from '@/lib/pitch-stats';
@@ -70,7 +75,7 @@ import type { ActiveGoal } from '@/lib/coach/tool-defs';
 import { mentionsUnavailableFeature, unavailableFeatureReply, ageBandOf, cardClaimVerdict, claimFallback, coachArmLine, contextBlock, fallbackReply, guardPitchReply, scrubCodes, scrubNames, throwsOf, type CoachAiContext, type CoachAiPitchPlan, type CoachAiWorkout } from '@/lib/coach/ai-prompt';
 import { loadTrainingToday, type TrainingToday } from '@/lib/report/training-today-data';
 import { dailyPitchCap } from '@/lib/report/plan';
-import { type Toolbox, COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
+import { type ChatTurn, type Toolbox, COACH_MODEL_CHAT, aiKeyReady, chatTurn } from '@/lib/coach/ai';
 import type { CoachAdjust } from '@/lib/coach/adjust';
 import { bindCards, checkConfirm, confirmTokenOf, generationOf, sameGeneration } from '@/lib/coach/confirm';
 import { cardsJson } from '@/lib/coach/card-json';
@@ -80,9 +85,29 @@ import { compareSentence } from '@/lib/coach/pitch-ref';
 import { compareClaimOk, dropInventedChange, dropUnsourced, editClaimOk, openedClaimOk, openedSentence, totalsClaimOk, totalsSentence } from '@/lib/coach/fact-guard';
 import { loadPitchRows } from '@/lib/pitch-log-op';
 import { asksChange, readOnlyQuestion, reviseCueOf, undoMatches, withdrawsOf } from '@/lib/coach/intent';
-import { endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
+import { releaseStage } from '@/lib/release-gate';
+import { turnGuide, turnHints } from '@/lib/coach/turn-guide';
+import { pendingEdit, endBoundCards, threadChoices, threadFocus } from '@/lib/coach/proposals';
 import { localAnswer, type LocalAnswer } from '@/lib/coach/offline';
-import { todayAgenda, toolboxOf, type TodayWork } from '@/lib/coach/tools';
+import { loadTodayCore } from '@/lib/report/today-data';
+import { durationNoticeKo } from '@/lib/coach/dialogue/duration-request';
+import { painHoldOf, writeHoldOf } from '@/lib/coach/write-hold';
+import { liveView, confirmsLive, type LiveView } from '@/lib/coach/dialogue/live-request';
+import { livePreview, liveStatusKo } from '@/lib/coach/live-workout';
+import { decisionMode, planTurn } from '@/lib/coach/decision/policy';
+import { permits, permitsInput } from '@/lib/coach/decision/tools';
+import { signalsKo } from '@/lib/coach/decision/ko';
+import { oneActionKo, enforceOneKo, pitchUnitsComparisonKo, type RawThrowKo } from '@/lib/coach/decision/advice-ko';
+import { gatherContextKo } from '@/lib/coach/decision/evidence';
+import { resolveWorkoutRequest, responseRoute } from '@/lib/coach/decision/route';
+import { compoundPreview } from '@/lib/coach/compound';
+import { targetClarification } from '@/lib/coach/dialogue/target-request';
+import { targetPreview } from '@/lib/coach/exercise-target';
+import { durationPreview } from '@/lib/coach/duration-store';
+import { resultQuestion } from '@/lib/coach/workout-result';
+import { showWorkoutResults } from '@/lib/coach/workout-result-store';
+import { trainingQuestion } from '@/lib/coach/training-decision';
+import { readTrainingDecision, todayAgenda, toolboxOf, type TodayWork } from '@/lib/coach/tools';
 import { LOW_CONDITION_THRESHOLD } from '@/lib/checkin';
 import { decideVolume } from '@/lib/report/volume';
 import { loadTodayPicker } from '@/lib/report/training-today-data';
@@ -91,12 +116,13 @@ import { slotProgressOf, slotStateOf } from '@/lib/coach/status';
 import { followupReasonText } from '@/lib/coach/followup';
 import { coachWeekBase } from '@/lib/coach/today';
 import { withTodayCut } from '@/lib/coach/refresh';
-import { coachProgressOf, coachRecordsOf } from '@/lib/coach/records';
+import { coachProgressOf, coachRecordsOf, withinLabWait } from '@/lib/coach/records';
 import {
   applyGoalAnswer,
   goalCardOf,
   goalFromProposal,
   goalLine,
+  hasHealthWords,
   readGoalAnswer,
   sanitizeGoal,
   type CoachGoalState,
@@ -109,6 +135,7 @@ import { loadTrainingDone } from '@/lib/training-week';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { gatherFactsAndPlan } from '@/lib/report/gather';
 import { ARM_LEVEL_LABEL, armStatusOf } from '@/lib/report/arm-status';
+import { coachVoiceKo, planReasons } from '@/lib/coach/dialogue/ko-load-voice';
 import { planReasonLines, readDailyPlan } from '@/lib/report/daily-plan';
 
 /**
@@ -196,7 +223,7 @@ async function startersFor(userId: string, aiConsented: Promise<boolean>): Promi
  * 붙인 화면 자료를 확인 — 모양(readAttach) · 그 사람의 기록 · 일정 · 리포트인가. 아니면 null.
  * 홈은 체크인 여부 · 일정 종류를 서버가 다시 센다(앱 값을 믿지 않음 — 체크인 값 자체는 읽지 않는다). 3D 리포트는 기록 입구와 같은 확인(selectedRecord)
  */
-async function attachFor(user: User, raw: unknown, slots: DaySlot[]): Promise<Attach | 'too-old' | null> {
+async function attachFor(user: User, raw: unknown, slots: DaySlot[], evidence: SelectedEvidence): Promise<Attach | 'too-old' | null> {
   const userId = user.id;
   const a = readAttach(raw);
   if (!a) return null;
@@ -210,7 +237,7 @@ async function attachFor(user: User, raw: unknown, slots: DaySlot[]): Promise<At
     return { ...a, checkin: checked ? 'done' : 'none', schedule: events.some((e) => isOutingTitle(e.title)) ? 'game' : events.length ? 'other' : null };
   }
   if (a.kind === 'report') {
-    const text = await selectedRecord(user, { kind: 'report', id: a.id, jobId: a.jobId }, slots);
+    const text = await selectedRecord(user, { kind: 'report', id: a.id, jobId: a.jobId }, slots, evidence);
     /* 1년 밖 리포트는 기록 입구처럼 따로 알린다('too-old' 는 리포트 글이 아니다) */
     if (text === 'too-old') return 'too-old';
     return typeof text === 'string' ? { ...a, text } : null;
@@ -424,6 +451,7 @@ async function loadCoachChatOnce(attempt: number): Promise<
   ]);
   const locale = localeOfSaved(profile?.notify);
   const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
+  if (consented && locale === 'ko') await showWorkoutResults(user.id, toDateKey(appNow()), timeline, messages).catch(() => undefined);
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(그래도 바뀌면 빈 대화) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachChatOnce(1);
@@ -636,6 +664,7 @@ async function loadCoachThreadOnce(id: unknown, attempt: number, around: string 
   const jump = around ? { messageId: around, found: !!windowed, partial: windowed?.partial ?? false } : undefined;
   const locale = localeOfSaved(profile?.notify);
   const messages = await markLogged(user.id, shownOf(user.id, timeline, locale));
+  if (consented && locale === 'ko') await showWorkoutResults(user.id, toDateKey(appNow()), timeline, messages).catch(() => undefined);
   /* 꾸민 뒤 마지막 울타리 — 그새 지우기 · AI 끄기가 있었으면 처음부터 한 번 더 읽는다(지운 대화면 '없음'으로) */
   if (!(await stillSameView(user.id, startMark, grantId))) {
     if (attempt === 0) return loadCoachThreadOnce(id, 1, around);
@@ -791,6 +820,22 @@ export async function setCoachStyle(patch: unknown): Promise<{ ok: true; style: 
 /** 맥락에 넣는 던진 날 창(오늘 포함) */
 const THROW_DAYS = 7;
 
+/** Read-only questions about the current settings, not why an earlier plan was built. */
+function currentLimitsReply(said: string, limits: string[] | null, casual: boolean): string | null {
+  const q = said.replace(/[\s?.!？]/g, '');
+  const match = /^(?:지금|현재|내가|내|오늘|코치|설정한|걸려있는|적용중인){0,3}(운동제한|제한된운동|피해야할동작|피할동작|제한동작|무거운하체제한|하체제한|점프제한|머리위로밀기제한|던지기제한)(?:은|는|이|가|좀)?(.*)$/.exec(q);
+  if (!match || !/^(?:목록|기간|언제까지|뭐|어떤거|어떤게|얼마나|알려|보여|걸려|남았|있|없|야|지|니|어|아|나|요|줘|해|봐|인가요|예요|돼|적용){0,8}$/.test(match[2])) return null;
+  if (limits === null) return casual ? '운동 제한을 확인하려면 건강정보 이용 동의가 필요해.' : '운동 제한을 확인하려면 건강정보 이용 동의가 필요해요.';
+  const key = match[1].replace(/제한$/, '');
+  const single = /^(?:무거운하체|하체|점프|머리위로밀기|던지기)$/.test(key);
+  const rows = single ? limits.filter(label => label.replace(/\s/g, '').includes(key)) : limits;
+  if (!rows.length) {
+    const line = single ? '코치 설정에서 이 동작을 제외하지 않았어' : '코치 설정에서 제외한 동작은 없어';
+    return line + (casual ? '.' : '요.');
+  }
+  return (casual ? '새로 만드는 운동에서 이 동작을 제외해.' : '새로 만드는 운동에서 이 동작을 제외해요.') + '\n' + rows.join('\n');
+}
+
 /**
  * 오늘 맥락 덩이 — 코드 · 숫자 · 앱이 정한 문장만(lib/coach/ai-prompt.ts). 이름 · 메모 글 · 영상은 안 넣는다.
  * 2026-11-16 넓힘: AI 가 일정 한 줄과 컨디션만 봐서 '오늘 불펜 했는데?'에 답할 재료가 없었다. 엔진이 이미 읽는 것(최근 투구 기록 · 팔 상태 ·
@@ -802,11 +847,13 @@ async function contextOf(
   base: Awaited<ReturnType<typeof coachWeekBase>>,
   age: number,
   selectedReport: boolean
-): Promise<{ text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
+): Promise<{ missingReason: boolean; missingLoad: boolean; lastThrow?: RawThrowKo; activeLimits: CoachAiContext['limits']; workout?: CoachAiWorkout; core: Awaited<ReturnType<typeof loadTodayCore>> | null; text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
   const { today, slots, locked } = base;
   if (!slots) return null;
   const weekStart = slots[0].date;
   const healthP = healthConsentFor(user.id);
+  const now = appNow();
+  const screenCore = loadTodayCore(user, now);
   const [done, profile, health, checkin, { facts, plan: pitch, state }, logs, setup, records, goalRow, todayScreen, progress] = await Promise.all([
     loadTrainingDone(user.id, weekStart, shiftDateKey(weekStart, 6)),
     prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true } }),
@@ -823,10 +870,10 @@ async function contextOf(
       select: { date: true, sessionType: true, pitchCount: true, intensity: true, effortPct: true },
     }),
     prisma.dailyTrainingSetup.findUnique({ where: { userId_date: { userId: user.id, date: dbDate(today) } }, select: { plan: true } }),
-    coachRecordsOf(user, today),
+    coachRecordsOf(user, today, selectedReport),
     prisma.coachGoal.findUnique({ where: { userId: user.id } }),
     /* 오늘 운동 화면과 같은 목록(개인 비서 2단계) — 못 읽으면 그 줄만 빠진다 */
-    loadTrainingToday(user, appNow()).catch(() => null),
+    loadTrainingToday(user, now, false, screenCore).catch(() => null),
     /* 최근 4주 진척(검토 1번, 2026-11-21) — 몸 상태가 섞인 칸은 건강 동의로 거른다 */
     coachProgressOf(user, today, healthP.then((h) => h.valid)),
   ]);
@@ -858,19 +905,24 @@ async function contextOf(
     arm: arm ? { level: ARM_LEVEL_LABEL[arm.level], line: coachArmLine(arm.headline) } : null,
     efforts: facts.condition.trainingEffort?.last7 ?? [],
     effortSpike: facts.condition.trainingEffort?.spikeFlag ?? false,
-    limits: health.valid ? (saved.limits ?? []).map((l) => COACH_LIMITS.find((o) => o.value === l)?.label ?? l) : null,
+    limits: health.valid ? (saved.limits ?? []).map((l) => {
+      const label = COACH_LIMITS.find((o) => o.value === l)?.label ?? l;
+      return label + (saved.limitUntil?.[l] ? ' (' + saved.limitUntil[l] + '까지, 코치 설정)' : ' (해제 전까지, 코치 설정)');
+    }) : null,
     todayPlan: plan
       ? {
           theme: plan.theme.label,
           minutes: plan.minutes,
           /* 까닭 글에는 통증 · 컨디션이 섞일 수 있어 건강 동의가 있을 때만 */
-          why: health.valid ? [plan.theme.reason, ...(plan.auto?.reason ? [plan.auto.reason] : []), ...planReasonLines(plan)].filter(Boolean).slice(0, 4) : [],
+          why: health.valid ? planReasons([plan.theme.reason, plan.auto?.reason, ...planReasonLines(plan)]) : [],
         }
       : null,
     week: week.map((s, i) => ({
       date: s.date,
       day: WEEKDAY_LABELS[i],
-      plan: slotLine(s),
+      plan: s.cut && s.rank !== 'recovery'
+        ? slotLine(s).replace(/(\d+분) → (\d+분)/, '주간 원안 $1 (저장값 유지), 당일 권장 $2 (자동 계산, 변경 승인과 무관)')
+        : slotLine(s),
       reasons: reasonTextsFor(s.reasons, health.valid),
       state: slotStateOf(s, done[s.date], today),
       ...slotProgressOf(s, done[s.date]),
@@ -911,7 +963,11 @@ async function contextOf(
   ])).some(Boolean);
   /* 기억해 달라고 한 것 — 켜져 있고 지금 동의로 확인한 것만(lib/coach/memory-db.ts) */
   const memory = await memoryContext(prisma, user.id);
-  return { text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
+  const latest = health.valid && ctx.throws[0]?.date < today && !ctx.throws[0]?.entries
+    ? logs.find(l => l.pitchCount > 0 && keyOfDbDate(l.date) === ctx.throws[0].date) : undefined;
+  const lastThrow = latest && { date: keyOfDbDate(latest.date), pitchCount: latest.pitchCount, effortPct: latest.effortPct };
+  const missingLoad = health.valid && !ctx.throws.length && !ctx.efforts.length;
+  return { missingReason: health.valid && ctx.todayPlan?.why.length === 0, missingLoad, lastThrow, activeLimits: ctx.limits, workout: ctx.workout, core: todayScreen && health.valid ? await screenCore : null, text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -952,7 +1008,7 @@ function workoutOf(t: TrainingToday | null, health: boolean): CoachAiWorkout | u
 /** 보내기 꼬리(2026-12-07 대화 여러 개) — 대화 번호 · 보내기 번호(앱이 만든 uuid) · 아직 저장 안 된 새 대화인가. 없으면 옛 앱 */
 /** attach — 사용자가 칩을 남긴 채 보낸 지금 화면 자료(UX-135 4, 확인 전 날것 — lib/coach/attach.ts readAttach 로만 읽는다) */
 /** caps — 이 앱 판이 그릴 수 있는 카드(COACH-V2-1216: 'view' 기록 · 화면 열기, 'receipt' 고치기 · 되돌리기). 모르는 값은 버린다 */
-type SendOpts = { threadId: string; requestId: string; newThread: boolean; attach?: unknown; caps: ReadonlySet<string> };
+type SendOpts = { liveWorkout?: LiveView; threadId: string; requestId: string; newThread: boolean; attach?: unknown; caps: ReadonlySet<string> };
 const KNOWN_CAPS: readonly string[] = ['view', 'receipt'];
 const capsOf = (v: unknown): ReadonlySet<string> => new Set(Array.isArray(v) ? v.slice(0, 20).filter((x): x is string => typeof x === 'string' && KNOWN_CAPS.includes(x)) : []);
 function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
@@ -960,7 +1016,7 @@ function readSendOpts(raw: unknown): SendOpts | null | 'bad' {
   if (typeof raw !== 'object') return 'bad';
   const o = raw as Record<string, unknown>;
   return isUuid(o.threadId) && isUuid(o.requestId) && typeof o.newThread === 'boolean'
-    ? { threadId: o.threadId, requestId: o.requestId, newThread: o.newThread, caps: capsOf(o.caps), ...(o.attach != null ? { attach: o.attach } : {}) }
+    ? { liveWorkout: liveView(o.liveWorkout), threadId: o.threadId, requestId: o.requestId, newThread: o.newThread, caps: capsOf(o.caps), ...(o.attach != null ? { attach: o.attach } : {}) }
     : 'bad';
 }
 
@@ -992,7 +1048,6 @@ export async function sendCoachMessage(
   const locale = localeOfSaved(notify);
   await keepLocale(user.id, notify);
   const voiceAtStart = effectiveStyle(styleNow);
-  const styleAtStart = styleRule(styleNow, locale);
   const said = typeof text === 'string' ? text.trim() : '';
   if (!said) return { error: copyOf('emptyText', locale) };
   if (said.length > MAX_TEXT) return { error: tooLongText(MAX_TEXT, locale) };
@@ -1047,7 +1102,8 @@ export async function sendCoachMessage(
   if (!pre.ok) return { ok: true, blocked: aiBlockText(pre.why, locale), why: pre.why, resetAt: resetAtOf(pre), ...(pre.why === 'consent' || pre.why === 'age' ? {} : await limited()) };
   const base = await coachWeekBase(user.id);
   if (!base.slots) return { error: copyOf('noWeek', locale) };
-  const selected = src === undefined ? null : await selectedRecord(user, src, base.slots);
+  const evidence: SelectedEvidence = {};
+  const selected = src === undefined ? null : await selectedRecord(user, src, base.slots, evidence);
   if (selected === 'too-old') return { error: copyOf('selectedTooOld', locale), why: 'source' };
   if (src !== undefined && !selected) return { error: copyOf('selectedMissing', locale), why: 'source' };
   const selectedReport = !!selected && typeof src === 'object' && src != null && 'kind' in src && src.kind === 'report';
@@ -1055,16 +1111,28 @@ export async function sendCoachMessage(
    * 붙인 화면 자료(UX-135 4) — 모양 · 범위 · 주소를 다시 보고, 기록 번호가 있으면 그 사람 것인지 본다. 틀리면 보내지 않고 '자료를 열 수 없음'(앱이 칩을 걷고
    * 자료 없이 계속을 권한다). 투구 기록은 서버의 날짜 · 종류로 바꿔 쓴다(앱 값을 믿지 않는다)
    */
-  const attached = o?.attach == null ? null : await attachFor(user, o.attach, base.slots);
+  const attached = o?.attach == null ? null : await attachFor(user, o.attach, base.slots, evidence);
   if (attached === 'too-old') return { error: copyOf('selectedTooOld', locale), why: 'source' };
   if (o?.attach != null && !attached) return { error: copyOf('selectedMissing', locale), why: 'source' };
   const attach = attached;
   /* 확인된 리포트를 칩으로 붙였으면 그 리포트가 유일한 리포트 — 기록 입구와 같이 최근 3D 리포트 맥락을 뺀다 */
-  const context = await contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, selectedReport || attach?.kind === 'report');
+  const canRead = !selected && !attach && locale === 'ko';
+  const pinned = selectedReport || attach?.kind === 'report';
+  const pitch = locale === 'ko' && (canRead || pinned) && !asksChange(said) ? pitchRead(said, pinned) : null;
+  // Fetch only one report. A selected report or a local read must not inherit an unrelated cached summary.
+  const [context, report] = await Promise.all([
+    contextOf(user, base, ageOn(user.birthDate, appNow()) ?? 20, pinned || !!pitch),
+    pitch && 'element' in pitch && !pinned
+      ? withinLabWait(latestPitchEvidence(user, base.today))
+      : evidence.report ?? null,
+  ]);
   if (!context) return { error: copyOf('noWeek', locale) };
   const prompt0 = selected ? context.text + '\n사용자가 화면에서 선택한 기록이다. 이 기록에 대한 질문에는 아래 자료를 기준으로 답한다.\n' + selected : context.text;
   const attachedContext = attach ? `${prompt0}\n${attachLines(attach).join('\n')}` : prompt0;
-  const prompt = coachingContext(attachedContext, voiceAtStart.coach, locale, said);
+  const guide = turnGuide(locale);
+  const brief = guide && !selected && !attach && !asksChange(said) ? guide.shortMode(said) : undefined;
+  const styleAtStart = styleRule(styleNow, locale, brief);
+  const prompt = brief ? attachedContext + '\n' + briefReminder(voiceAtStart.coach, brief) : coachingContext(attachedContext, voiceAtStart.coach, locale, said);
   /* 맥락을 모으느라 마감에 가까우면 자리를 잡지 않는다(AI 를 부르지 않음, 감사 13) */
   if (Date.now() > sendStart + SEND_DEADLINE_MS - SEND_MIN_TURN_MS) return { ok: true, blocked: copyOf('aiOutage', locale), why: 'outage' };
   /*
@@ -1098,25 +1166,94 @@ export async function sendCoachMessage(
   const floor = historyFloorOf(new Date(Date.now() - KEEP_DAYS * 86_400_000), healthCutoffOf(await consentRecordsOf(user.id, HEALTH_PURPOSE)));
   /* AI 기억은 이 대화의 마디만(다른 대화 · 늦게 온 다른 대화 답은 섞이지 않는다) */
   const history = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
-  const lines = history.filter((line) => !mentionsUnavailableFeature(line.text));
+  const lines = withoutMemoryTurns(history).filter((line) => !mentionsUnavailableFeature(line.text));
   /* 도구 — 읽기는 바로, 바꾸기는 카드만 모은다(lib/coach/tools.ts). 실행은 선수가 카드를 누를 때(applyCoachCard) */
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
-  const todayWork: TodayWork = { ...context.work, locale, started: base.locked(base.today), picker: () => (picked ??= loadTodayPicker(user, appNow())) };
+  const current = context.core?.savedPlan;
+  const baseMinutes = current?.timeBudget ?? current?.requestedMinutes ?? context.core?.shownMinutes ?? 0;
+  const route = resolveWorkoutRequest({
+    said, locale, live: o?.liveWorkout, rows: context.work.rows, minutes: baseMinutes,
+    library: context.core?.library ?? [], history: lines, resolveReference: canRead && context.health,
+  });
+  const { active, bundle, reference, individual, target } = route;
+  const mode = canRead ? decisionMode(process.env.COACH_DECISION_MODE) : 'legacy';
+  const plan = mode === 'legacy' ? undefined :
+    planTurn(signalsKo(said, route.kind, !!o?.liveWorkout, brief), mode);
+  const omitRecords = plan?.enabled && plan.privateReply;
+  let pendingBundle: ReturnType<typeof compoundPreview> | undefined;
+  let pendingLive: ReturnType<typeof livePreview> | undefined;
+  const compound = active ? {
+    preview: () => pendingLive ??= livePreview(user, base.today, context.core, active, said),
+  } : !bundle ? undefined : 'refuse' in bundle ? null : {
+    preview: () => pendingBundle ??= compoundPreview(user, base.today, context.core, bundle.request),
+  };
+  let pendingTarget: ReturnType<typeof targetPreview> | undefined;
+  const targets = individual == null ? individual : {
+    preview: () => pendingTarget ??= targetPreview(user, base.today, context.core, individual),
+  };
+  let preview: ReturnType<typeof durationPreview> | undefined;
+  const duration = target == null ? target : { target, preview: () => preview ??= durationPreview(user, base.today, context.core, target, locale) };
+  // Even when the model calls just add/swap, never take the exercise or
+  // the new targets from its arguments. Use the full parsed request.
+  const structure = bundle && 'request' in bundle ? bundle.request.structure : undefined;
+  const todayWork: TodayWork = {
+    ...context.work, live: !!active, compound, targets, duration, locale, started: base.locked(base.today),
+    structureKind: structure?.moves.length || structure?.insert.some(x => x.from) ? 'swap'
+      : structure?.insert.length ? 'add' : undefined,
+    picker: () => (picked ??= loadTodayPicker(user, appNow())),
+  };
   /* 카드 글(제목 · 줄 · 단추)도 이 마디의 언어로 만든다(저장된 카드는 만든 언어 그대로 보인다) */
   /* 이 대화에서 마지막으로 다룬 기록(COACH-V2-1216) — 다른 대화의 것은 읽지 않는다. 답이 새로 다룬 기록은 같은 마디에 남긴다 */
   const turnRefs: TurnRefs = { focus: await threadFocus(prisma, user.id, o ? o.threadId : histThread), evidence: [], compare: null, shown: await threadChoices(prisma, user.id, o ? o.threadId : histThread) };
   const focusAtStart = turnRefs.focus?.id ?? null;
   /* 이 대화에 마지막으로 적용한 바꾸기 — 되돌리기의 대상이고, 있으면 지난 저장을 말해도 된다 */
   const { lastDone, pitchRestored } = await changesIn(prisma, user.id, o ? o.threadId : histThread, floor);
-  const question = readOnlyQuestion(said);
-  const answer = question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
-    : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null;
+  const question = omitRecords ? null : readOnlyQuestion(said);
+  const limitAnswer = canRead ? currentLimitsReply(said, context.activeLimits, voiceAtStart.speech === 'casual') : null;
+  const follow = canRead && !omitRecords ? followUpKo(said, lines) : null;
+  const correction = canRead && !active && !bundle && !individual && !duration
+    ? correctedPitchKo(said, lines, voiceAtStart.speech==='casual') ??
+      revisedGoalKo(said, lines, voiceAtStart.speech==='casual') ??
+      exampleRecallKo(said, lines, voiceAtStart.speech==='casual')
+    : null;
+  const liveStatus = !omitRecords && canRead && context.health && o?.liveWorkout && !active
+    ? await liveStatusKo(user,base.today,o.liveWorkout,said,voiceAtStart.speech==='casual') : null;
+  const explainMinutes = !omitRecords && canRead && !o?.liveWorkout && context.health && !individual && !compound && !painHoldOf(said)
+    ? durationExplanationKo(said,baseMinutes) : null;
+  // The preview reads the same plan as the subsequent card. No card is issued.
+  const outline = explainMinutes ? await durationPreview(user,base.today,context.core,explainMinutes,locale) : null;
+  const previewText = outline?.card
+    ? outline.card.lines.join('\n') + (voiceAtStart.speech==='casual' ? '\n아직 운동은 바꾸지 않았어.' : '\n아직 운동은 바꾸지 않았어요.')
+    : outline?.refuse;
+  const units = !omitRecords && canRead && context.health && !o?.liveWorkout && !asksChange(said) && !active && !compound && !individual && !duration
+    ? pitchUnitsComparisonKo(said, context.lastThrow, context.pitch, voiceAtStart.speech === 'casual') : null;
+  const local = omitRecords ? null : units ? { text: units, focus: undefined } : previewText ? { text:previewText, focus:undefined } : correction ? { text: correction, focus: undefined } : liveStatus ? { text: liveStatus, focus: undefined } : pitch ? { text: pitchAnswer(pitch, report, voiceAtStart.speech === 'casual', pinned), focus: undefined }
+    : limitAnswer ? { text: limitAnswer, focus: undefined }
+    : canRead && !follow?.ball && !follow?.explainLoad && (resultQuestion(said) || trainingQuestion(said))
+    ? await readTrainingDecision(user, base.today, said, context.health ? context.healthAgreedAt : null,
+      context.core, context.work.rows.map(row => row.id), { threadId: histThread, floor, speech: voiceAtStart.speech })
+        .catch(() => ({ text: voiceAtStart.speech === 'casual' ? '지금은 운동 근거를 확인할 수 없어. 잠시 후 다시 물어봐 줘.' : '지금은 운동 근거를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.', focus: undefined }))
+    : null;
+  const casualSafety = voiceAtStart.speech === 'casual';
+  const immediate = locale === 'ko'
+    ? heatEmergencyKo(said, casualSafety) ??
+      youthArmStopKo(said, ageOn(user.birthDate, appNow()), casualSafety, context.health ? lines : []) ??
+      (canRead ? gameMinimumKo(said, lines, ageOn(user.birthDate, appNow()), casualSafety) : null) ??
+      (canRead && !asksChange(said) && !active && !compound && !individual && !duration
+        ? sorenessAdviceKo(said, casualSafety) ??
+          (!/통증|아파|아픈|아팠|아프|찌릿/.test(said) ? throwingFatigueStopKo(said, casualSafety) : null)
+        : null)
+    : null;
+  const { decision, source: decisionSource } = responseRoute(immediate, !!reference?.ambiguous, local?.text, casualSafety);
+  const answer = decision ?? (bundle && 'refuse' in bundle ? bundle.refuse : null) ?? targetClarification(said, locale, voiceAtStart.speech === 'casual') ?? (question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
+    : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
   const pastSaveOk = !!lastDone && !asksChange(said);
+  const caps = new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]);
   const tools = toolboxOf({
     user, today: base.today, said, health: context.health, week: base.slots, locked: base.locked, goalOpen: context.goalOpen, goal: context.goal, cards, todayWork, locale,
-    caps: new Set([...(o?.caps ?? []), ...((await memoryReady(prisma)) ? ['memory'] : []), ...(rulesReady() ? ['rules'] : [])]), asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
+    caps, asked: history.at(-1)?.role === 'coach' ? (history.at(-1)?.text ?? null) : null, turn: turnRefs, lastChange: async () => lastDone, saved: pastSaveOk,
   });
   const stillAllowed = async (tx?: Prisma.TransactionClient) => {
     if (!seat.grantId || await coachGrantFor(user.id, tx) !== seat.grantId) return false;
@@ -1129,12 +1266,59 @@ export async function sendCoachMessage(
   /* 확인된 일정·방법만 묻는 말은 추가 도구 실행 없이 답한다. 다른 기록이나 이전 대화로 답을 바꾸지 않는다. */
   const box: Toolbox = { ...tools, run: async (name, input) => {
     if (answer) return { text: '조회 전용 질문으로 별도 동작을 실행하지 않았다.\n' + answer, error: true };
+    if (plan?.enabled && (!permitsInput(plan, name, input) || !(await stillAllowed())))
+      return { text: '이 요청에서는 해당 도구를 쓸 수 없다. 저장하거나 바꿨다고 말하지 않는다.', error: true };
     const r = await tools.run(name, input);
     given.push(r.text);
     return r;
   } };
-  const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : prompt;
-  const turn = await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
+  const preparedAt = Date.now();
+  let pendingLookup: ReturnType<typeof pendingEdit> | undefined;
+  const hasPendingEdit = () => pendingLookup ??= pendingEdit(prisma, user.id, histThread, floor);
+  const collected = plan?.enabled && !answer && !omitRecords ? await gatherContextKo(plan, {
+    said, today: base.today, history: lines, run: box.run,
+    pending: hasPendingEdit,
+  }) : undefined;
+  const { topic, hints } = guide && !answer && !brief && !omitRecords
+    ? await turnHints(guide, said, lines, {
+        access: { user, caps, stage: releaseStage() }, anyRecord: context.anyRecord,
+        rememberRequested: askedToRemember(said),
+        hasPendingEdit,
+        memoryEnabled: async () => !!(await memoryOn(prisma, user.id, seat.grantId)),
+      })
+    : { topic: undefined, hints: [] };
+  if (follow && !answer) hints.push(...follow.hints);
+  if (collected) hints.push(...collected.hints);
+  const singleAction = plan?.enabled && plan.single && !omitRecords && !answer && !o?.liveWorkout &&
+    !active && !bundle && !individual && !duration && context.health && context.work.checkedIn &&
+    !context.work.harderBlock && !base.locked(base.today) && (plan.access === 'read' || plan.access === 'lookup')
+    ? oneActionKo(said, lines, context.workout, collected?.performance.completed, casualSafety) : undefined;
+  if (singleAction) hints.push(singleAction.hint);
+  if (active && !answer) hints.push('운동 중 변경 지시다. 사용자가 운동 화면에서 요청했다. 남은 시간은 지금부터의 시간이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 조회나 화면 열기만으로 끝내지 않는다. 완료한 세트는 바꾸지 않는다. 거절된 경우 이유만 전한다.');
+  else if (compound && !answer) hints.push('오늘 운동을 함께 변경하는 요청이다. change_today(kind=compound, 나머지 null)를 한 번 호출한다. 전체 요청을 서버가 함께 검증한다. 다른 도구로 나누거나 일부만 제안하지 않는다. 거절되면 그 이유만 알려 준다.');
+  if (individual && !answer) hints.push('사용자가 오늘 운동 한 종목의 목표를 바꾸려고 한다. 반드시 change_today(kind=targets, 나머지 null)를 한 번 호출한다. 종목과 수치는 서버가 이번 요청에서 확인한다. 다른 카드로 대체하지 않는다. 도구가 거절하면 이유만 말한다.');
+  if (individual === null && !answer) hints.push('개별 운동 목표의 변경 요청이 불분명하거나 확인만 하는 말이다. 쓰기 카드를 만들지 않는다. 필요한 경우 한 종목과 바꿀 값을 물어본다.');
+  if (duration && !answer) hints.push('오늘 운동만 ' + duration.target + '분에 맞추는 요청이다. change_today(kind=duration, minutes=' + duration.target + ', 나머지 null)을 호출해라. 도구 결과에 있는 예상 시간과 변경 내용만 설명하고, 거절되면 이유만 알려라. 주간 일정은 바꾸지 않는다.');
+  if (duration === null && !answer) hints.push('운동 시간 변경이 명확하지 않다. 카드를 만들지 말고 묻는 내용에만 답한다.');
+  if (!omitRecords && locale === 'ko' && !answer && (!brief || follow?.ball) && !active && !bundle && !individual && !duration && !asksChange(said)) {
+    const knowledge = knowledgeContextKo(follow?.ball ? '회전 메디신볼 훈련에서 무엇을 확인해야 해?' : said);
+    if (knowledge) {
+      hints.push(knowledge);
+      given.push(knowledge);
+    }
+  }
+  const contextualAdvice = follow?.ball || (brief === 'one' && (follow?.single || follow?.explainLoad));
+  const advicePrompt = contextualAdvice && brief ? coachingContext(attachedContext, voiceAtStart.coach, locale, said) : prompt;
+  const shortLookup = plan?.enabled && plan.access === 'lookup';
+  const modelPrompt = shortLookup ? coachingContext(attachedContext, voiceAtStart.coach, locale, said) : advicePrompt;
+  const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : omitRecords
+    ? plan.listen ? briefReminder(voiceAtStart.coach, 'listen') : '선수 기록과 이전 대화를 사용하지 않는다. 일반적인 질문에는 질문에 직접 답한다. 개인 기록이나 실행 결과를 추정하지 않는다.'
+    : [modelPrompt, ...hints].join('\n');
+  const modelAt = Date.now();
+  const turn: ChatTurn = decision ? {
+    ok: true, model: immediate ? 'local-safety' : 'local-training', usage: {}, spend: [], unknownCalls: 0,
+    ms: Date.now() - sendStart, rounds: 0, reply: decision,
+  } : await chatTurn(omitRecords ? [] : lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { topic, plan, brief: omitRecords && plan.listen ? 'listen' : answer || (contextualAdvice && !shortLookup) ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
   const outage = !turn.ok && (turn.why === 'error' || turn.why === 'deadline');
   /*
@@ -1165,6 +1349,13 @@ export async function sendCoachMessage(
     if (!c && sum && !totalsClaimOk(text, sum)) return totalsSentence(sum, locale, voiceAtStart.speech);
     const row = turnRefs.opened;
     if (!c && !sum && row && !openedClaimOk(text, row)) return openedSentence(row, locale, voiceAtStart.speech);
+    if (locale === 'ko' && !decision) {
+      text = knowledgeWordingKo(said, text, casualSafety);
+      text = coachVoiceKo(text, !omitRecords && context.missingLoad, casualSafety, !omitRecords && context.missingReason);
+    }
+    if (follow && !answer && !cards.length && !active && !bundle && !individual && !duration)
+      text = verifyAdviceKo(follow,said,text,casualSafety);
+    if (singleAction && !cards.length) text = enforceOneKo(singleAction, text);
     return dropUnsourced(dropInventedChange(text, { given: given.join('\n'), noRecords: !context.anyRecord, locale, speech: voiceAtStart.speech }), locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
@@ -1173,8 +1364,60 @@ export async function sendCoachMessage(
    * 값 기록 · 자리 · 같은 번호 다시 보내기는 그대로(이 거절이 저장된 답이 된다)
    */
   const leak = turn.ok ? internalLeak(turn.reply, [styleAtStart]) || internalLeak(said0, [styleAtStart]) : turn.why === 'leak';
-  const direct = turn.ok && !leak && o?.caps.has('view') ? directViewOf(said) : null;
+  const direct = permits(plan, 'open_view') && !decision && turn.ok && !leak && o?.caps.has('view') ? directViewOf(said) : null;
   let notice = turn.ok && !leak ? answer : null;
+  // If the model stopped after reading the session, a direct request to
+  // shorten the remaining workout still goes through the same preview gates.
+  if (active && turn.ok && !leak && !notice && !direct && !pendingLive && !cards.length &&
+      !writeHoldOf(said) && !painHoldOf(said) && /남은.{0,20}\d+\s*분/.test(said) &&
+      /(?:줄여|맞춰|바꿔|조정해)(?:\s*(?:줘|주세요))?[.!。]?\s*$/.test(said)) {
+    await box.run('change_today', { kind: 'compound', minutes: null, exercise: null, with: null, focus: null, workout: null });
+  }
+  // A direct remaining-target request may also need the same validated
+  // preview if the model only read the session. Never apply without a tap.
+  if (active && turn.ok && !leak && !notice && !direct && !pendingLive && !cards.length &&
+      !writeHoldOf(said) && !painHoldOf(said) &&
+      /(?:나머지|남은)\s*(?:세트|것만|거만|만).{0,20}\d+\s*(?:kg|초|회)/i.test(said) &&
+      /(?:바꿔|조정해|맞춰)\s*(?:줘|주세요)[.!。]?\s*$/.test(said)) {
+    await box.run('change_today', { kind: 'compound', minutes:null, exercise:null, with:null, focus:null, workout:null });
+  }
+  // A uniquely resolved follow-up still goes through the same permission,
+  // target and preview checks if the model stopped after looking it up.
+  if (reference?.text && individual && turn.ok && !leak && !notice && !direct &&
+      !pendingTarget && !cards.length && !writeHoldOf(said) && !painHoldOf(said)) {
+    await box.run('change_today', { kind: 'targets', minutes:null, exercise:null, with:null, focus:null, workout:null });
+  }
+  // Tie the final time claim to the validated card, not the model's estimate.
+  if (!notice && turn.ok && !leak && pendingLive) {
+    const result = await pendingLive;
+    if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title))
+      notice = voiceAtStart.speech === 'casual' ? '카드를 누르면 남은 운동만 바뀌어. 기록한 세트는 그대로야.' : '카드를 누르면 남은 운동만 바뀌어요. 기록한 세트는 그대로예요.';
+    else if (result.refuse && !cards.length) notice = result.refuse;
+  }
+  if (active && !notice && turn.ok && !leak && !cards.length) {
+    const casual = voiceAtStart.speech === 'casual';
+    if (painHoldOf(said)) notice = casual
+      ? '통증이 있으면 운동을 멈추고 오늘 체크인에 남겨 줘. 운동은 바꾸지 않았어.'
+      : '통증이 있으면 운동을 멈추고 오늘 체크인에 남겨 주세요. 운동은 바꾸지 않았어요.';
+    else if (writeHoldOf(said) === 'noSave')
+      notice = casual ? '요청대로 운동은 그대로 뒀어.' : '요청대로 운동은 그대로 뒀어요.';
+  }
+  if (!notice && turn.ok && !leak && pendingBundle) {
+    const result = await pendingBundle;
+    if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title)) {
+      notice = voiceAtStart.speech === 'casual' ? '아래 카드를 누르면 오늘 운동에 한 번에 적용돼.' : '아래 카드를 누르면 오늘 운동에 한 번에 적용돼요.';
+    } else if (result.refuse && !cards.length) notice = result.refuse;
+  }
+  if (!notice && turn.ok && !leak && pendingTarget && locale === 'ko') {
+    const result = await pendingTarget;
+    if (result.card && cards.some(c => c.tool === 'change_today' && c.title === result.card.title)) {
+      notice = voiceAtStart.speech === 'casual' ? '아래 카드를 누르면 오늘 이 운동의 목표만 바뀌어.' : '아래 카드를 누르면 오늘 이 운동의 목표만 바뀌어요.';
+    } else if (result.refuse && !cards.length) notice = result.refuse;
+  }
+  if (!notice && turn.ok && !leak && duration && preview && locale === 'ko') {
+    const built = await preview;
+    notice = durationNoticeKo(built, cards, voiceAtStart.speech === 'casual');
+  }
   if (direct === 'training_settings') {
     cards.length = 0;
     await tools.run('open_screen', { screen: 'settings' });
@@ -1195,12 +1438,16 @@ export async function sendCoachMessage(
       notice = viewNotice(direct, locale, voiceAtStart.speech);
   }
   /* 투구 기록을 되돌려 달랐는데 모델이 조회만 한 경우에도 같은 대상·버전 검사와 확인 절차를 거친다. */
-  if (turn.ok && !leak && lastDone && !cards.length && !turnRefs.undoBlocked && o?.caps.has('receipt') &&
+  if (permits(plan, 'undo_change') && turn.ok && !leak && lastDone && !cards.length && !turnRefs.undoBlocked && o?.caps.has('receipt') &&
       /기록|투구\s*수/.test(said) && /돌려\s*(?:줘요?|주세요)[.!?~\s]*$/.test(said) && undoMatches(said, 'pitch')) {
     await tools.run('undo_change', {});
   }
   /* 공 수 안전장치 — 앱 범위 · 하루 한도를 넘게 권하거나 말하면 안 되는 날 권하면 정해진 문장으로(저장된 말투 · 이 마디의 언어로) */
-  const pitchReply = turn.ok && !leak ? guardPitchReply(notice ?? said0, context.pitch, voiceAtStart.speech, locale) : null;
+  const rangeReply = turn.ok && !leak ? guardPitchReply(notice ?? said0, context.pitch, voiceAtStart.speech, locale) : null;
+  // 공 수 초과 답을 앱 범위로 교체하더라도, 통증을 호소한 선수에게 다시 던지라고 하지 않는다.
+  const painReply = turn.ok && !leak && !notice && guide && context.pitch !== 'no-consent'
+    ? guide.pitch.pitchPainGuard(lines, said, said0, !!rangeReply, voiceAtStart.speech === 'casual') : null;
+  const pitchReply = immediate ?? painReply ?? rangeReply;
   const unavailable = turn.ok && (mentionsUnavailableFeature(said0) ||
     cards.some((card) => !visibleCoachCard(card)));
   const safeReply = pitchReply ?? (unavailable ? unavailableFeatureReply(locale) : null);
@@ -1211,8 +1458,27 @@ export async function sendCoachMessage(
     /* 고치기 카드의 앞 값 · 뒤 값과 다른 공 수를 말했다 */
     (!turnRefs.compare && !!turnRefs.edits && !editClaimOk(said0, turnRefs.edits)));
   const verified = turn.ok && !safeReply && !leak ? (notice ?? actionReply(kept, turnRefs, locale, voiceAtStart.speech, said0)) : null;
-  const reply = verified ?? (leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimFallback(kept.length > 0, voiceAtStart.speech, locale) : (safeReply ?? said0));
+  // 경기 장면을 묻는 조회에서 모델의 잘못된 카드 안내를 거르면, 하지 않은 변경 요청까지 만들어 내지 않는다.
+  const readScene = claimOff && !kept.length && guide && !asksChange(said) && !hasHealthWords(said) &&
+    guide.pitch.isSceneRead(said) ? guide.pitch.pitchGrounding(lines, said) : null;
+  const claimReply = readScene && guide ? guide.pitch.sceneFallback(readScene, voiceAtStart.speech === 'casual')
+    : claimFallback(kept.length > 0, voiceAtStart.speech, locale);
+  const reply = verified ?? (leak ? leakRefusal(locale, voiceAtStart.speech) : claimOff ? claimReply : (safeReply ?? said0));
   /* 이 답이 새로 다룬 기록 · 근거 — 안전장치가 답을 바꿨으면 근거를 붙이지 않는다 */
+  // Opt-in evaluation only. No utterances, record values, identifiers or model reasoning.
+  if (plan && process.env.COACH_DECISION_TRACE === '1') {
+    const basis = decisionSource === 'verified' && local && 'basis' in local ? local.basis : undefined;
+    console.info('[coach-decision]', JSON.stringify({
+      mode: plan.mode, source: decisionSource, route: plan.route, access: plan.access,
+      effort: decision ? null : plan.effort, proposed: plan.proposed,
+      training: basis?.kind, planStatus: basis?.plan, loadStatus: basis?.load,
+      weightSource: basis?.weight?.source, hasRationale: basis?.weight?.hasRationale,
+      failure: !turn.ok ? turn.why : leak ? 'leak' : claimOff ? 'claim' : undefined,
+      evidence: collected?.performance.status ?? 'not_requested',
+      preparationMs: preparedAt - sendStart, contextMs: modelAt - preparedAt,
+      responseMs: Date.now() - modelAt, cards: kept.length, ok: turn.ok,
+    }));
+  }
   const cited = turn.ok && !leak && !safeReply ? turnRefs.evidence : [];
   const newFocus: TurnRef | null = turn.ok && turnRefs.focus && turnRefs.focus.id !== focusAtStart ? turnRefs.focus : null;
   /* 고르라고 보여 준 목록 — 다음 말의 '두 번째'가 이 목록에서만 세어진다 */
@@ -1236,7 +1502,7 @@ export async function sendCoachMessage(
       newThread: o ? o.newThread : true,
       said,
       reply,
-      act: kept.length || cited.length || newFocus || choices.length ? cardsJson(bound, { focus: newFocus, evidence: cited, choices }) : undefined,
+      act: decision ? { localDecision: true, ...(local?.focus ? { trainingFocus: local.focus } : {}) } : kept.length || cited.length || newFocus || choices.length ? cardsJson(bound, { focus: newFocus, evidence: cited, choices }) : undefined,
       source: o && typeof src === 'object' && src != null ? (src as ThreadSource) : null,
       now: new Date(),
       /* 이 답을 쓴 코치 · 언어 · 말투 — 나중에 코치를 바꿔도 이 답은 그 코치의 말로 남는다(감사 9) */
@@ -1435,12 +1701,15 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
   if (typeof messageId !== 'string' || typeof cardId !== 'string') return { error: copyOf('tapAgain', locale), code: 'retry' };
   const pre = await prisma.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
   const preCard = readCards(pre?.act)?.find((c) => c.id === cardId);
+  if (pre && !preCard && readCards(pre.act)?.some(c => c.id.startsWith('wo-')))
+    return { error: copyOf('cardReplaced', locale), code: 'stale' };
   if (!pre || !preCard || unavailableTurn(pre)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
   if (preCard.done) return { ok: true, ...(preCard.receipt ? { receipt: shownReceipt(preCard.receipt) } : {}) };
   const preEnd = endOf(preCard);
   if (preEnd) return { error: copyOf(END_COPY[preEnd], locale), code: 'stale' };
   if (preCard.open) return { error: copyOf('openCardInApp', locale), code: 'retry' };
   const unconfirmed = (card: CoachCard): { error: string; code: CardFailCode } | null => {
+    if (!confirmsLive(card.args, confirm)) return { error: '운동 화면과 기록을 확인하고 다시 요청해 주세요.', code: 'stale' };
     const c = checkConfirm(user.id, messageId, card, confirm);
     return c === 'ok' ? null : { error: copyOf(c === 'update' ? 'confirmUpdate' : 'confirmMismatch', locale), code: c === 'update' ? 'unavailable' : 'stale' };
   };
@@ -1472,6 +1741,8 @@ export async function applyCoachCard(messageId: unknown, cardId: unknown, confir
         const m = await tx.coachMessage.findFirst({ where: { id: messageId, userId: user.id, role: 'coach' }, select: { text: true, act: true, createdAt: true } });
         const cards = readCards(m?.act);
         const card = cards?.find((c) => c.id === cardId);
+        if (!card && cards?.some(c => c.id.startsWith('wo-')))
+          return { error: copyOf('cardReplaced', locale), code: 'stale' };
         if (!m || !cards || !card || unavailableTurn(m)) return { error: copyOf('cardMissing', locale), code: 'unavailable' };
         if (!(await coachGrantFor(user.id, tx))) return { error: aiBlockText('consent', locale), code: 'consent' };
         if (card.done) return { ok: true, ran: false, ...(card.receipt ? { receipt: card.receipt } : {}) };

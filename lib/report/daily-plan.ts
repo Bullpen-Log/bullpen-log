@@ -102,6 +102,7 @@ import type { PlanFingerprint } from '@/lib/report/plan-fingerprint';
 
 /** 저장해 두는 하루치 일정. DailyTrainingSetup.plan 에 그대로 들어간다. */
 export type DailyPlan = {
+  decisionIndex?: import('@/lib/training/decision-trace').DecisionIndex;
   /** 시간 자동 선택과 구별하는 원래의 운동 종류·부위. 옛 일정과 장기 프로그램에는 없다. */
   sourceKind?: DailySource;
   sourceFocus?: GoalFocusKey | null;
@@ -144,6 +145,10 @@ export type DailyPlan = {
   coachVolume?: CoachVolume;
   /** 선수가 고른 운동 시간(분) */
   requestedMinutes: number;
+  /** 승인한 당일 한도. 주간 원안과 다시 만들기용 sourceMinutes는 변경하지 않는다. */
+  timeBudget?: number;
+  /** 당일 시간만 변경하기 전의 원안. 다음 주 맞춤 운동의 시간 상한 계산에 쓴다. */
+  originalMinutes?: number;
   /** 테마까지 반영해 실제로 쓴 시간(분) — 회복 데이는 줄어든다 */
   minutes: number;
   /** 이 구성의 실제 소요(분) */
@@ -159,6 +164,12 @@ export type DailyPlan = {
     exerciseId: string;
     slot: SlotKey;
     manual?: boolean;
+    /** Explicitly approved order within the current training block. */
+    coachOrder?: number;
+    /** 시간 조정은 목표·부하 처방 다음에 이 종목의 세트 상한만 적용한다. */
+    timeSetCap?: number;
+    /** 오늘만 승인한 사용자 목표. 원래 추천값은 별도로 보존한다. */
+    coachTarget?: {at:string; sets?:number; reps?:number; kg?:number; restSeconds?:number};
     /**
      * 고르기 점수(lib/report/score.ts, 2026-10-12 트레이닝 추천 2판 P5-j) — 이 운동의 차례를 정한 항목 값. 걸린 항목이 있을 때만 싣고(합이
      * 0 이어도 +2 · −2 처럼 걸렸으면 싣는다), 점수를 안 매긴 운동(최근 사흘 무리 — 차례가 점수로 안 바뀐다)과 직접 더한 것에는 없다.
@@ -212,6 +223,8 @@ export type DailyPlan = {
    * intensityStep −1 — 무게만 안 올림)이 실린다(volume.ts volumeForDay).
    */
   volume?: PlanVolume;
+  /** 직접 고른 일정에서 선수가 확인한 한 종목의 세트 조정. 처방은 volume만 사용한다. */
+  coachSetChange?: { id: string; before: number; after: number; reason?: 'pitch' | 'local'; offerRef?: string };
   /**
    * 힘듦 급증 경고를 보고 '그래도 고른 대로'를 고른 날인가(2판 P5-e, 2026-10-12). 급증 몫이 실제로 세트를 줄였을 날에만 실린다 —
    * 회복 · 보조 날 · 컨디셔닝 목표 · 다른 신호로 어차피 줄인 날은 되돌린 것이 없어 안 싣는다(overrode 와 같은 원칙: 넘긴 경고가
@@ -444,6 +457,7 @@ type UserForPlan = {
 };
 
 export function buildDailyPlan<T extends ExerciseLike>(input: {
+  trace?: import('@/lib/training/decision-trace').Trace;
   user: UserForPlan;
   facts: ReportFacts;
   plan: PitchPlan;
@@ -584,7 +598,16 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
     narrowed ? user.ownedEquipment : undefined
   );
   const leveled = filterByLevel(usable.pool, user.trainingLevel);
-  const picked = selectCandidates({ facts, plan, library: programToday ? leveled.pool : leveled.pool.map(dailyExercise), caution });
+  const trace = programToday ? undefined : input.trace;
+  if (trace) {
+    const equipped = new Set(usable.pool.map(ex => ex.id));
+    const trained = new Set(leveled.pool.map(ex => ex.id));
+    for (const ex of library) {
+      if (!equipped.has(ex.id)) trace.mark(ex.id, 'equipment');
+      else if (!trained.has(ex.id)) trace.mark(ex.id, 'level');
+    }
+  }
+  const picked = selectCandidates({ facts, plan, library: programToday ? leveled.pool : leveled.pool.map(dailyExercise), caution, onReject: trace?.rejected });
 
   if (picked.halted) {
     return { halted: true, reason: picked.haltReason };
@@ -631,14 +654,15 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   const dropNever = neverIds != null && neverIds.size > 0;
   const budgetPool =
     dropLower || dropArm || dropNever
-      ? picked.candidates.filter(
-          (ex) =>
-            !(dropLower && isHeavyLower(ex)) &&
-            !(dropArm && isArmPlyo(ex)) &&
-            !(dropNever && neverIds.has(ex.id))
-        )
+      ? picked.candidates.filter((ex) => {
+          const why = dropLower && isHeavyLower(ex) ? 'lowerBudget' : dropArm && isArmPlyo(ex)
+            ? (dk.afterOuting ? 'nextDay' : 'armBudget') : dropNever && neverIds.has(ex.id) ? 'never' : null;
+          if (why) trace?.mark(ex.id, why);
+          return !why;
+        })
       : picked.candidates;
-  const safePool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available));
+  const safePool = budgetPool.filter(dailyEligibility(facts, user.trainingLevel, available, trace?.mark));
+  if (trace) for (const ex of safePool) trace.mark(ex.id, 'eligible');
   // 버티기 유무가 테마, 고정 운동, 주 운동이 가능한 날의 판정을 바꾸지 않는다.
   const pool = safePool.filter(ex => !isHold(ex.id));
   const budgetExcluded: { rule: string; count: number }[] = [];
@@ -832,6 +856,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   const repeated = new Set([...score?.swappedOut ?? []].filter(([, n]) => n >= SWAPPED_MIN).map(([id]) => id));
   const prescribe = (ex: T) => planPrescription(ex, { goal: goal.name });
   const themed = pickForTheme({
+    onChoice: trace?.choose,
     preference: repeated.size ? { repeated, less: score?.lessIds, today: swappedToday } : undefined,
     coreDose,
     customSupport: sourceKind === 'custom' && !programToday
@@ -933,15 +958,19 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    * 몫이 실제로 세트를 줄였을 날에만 남긴다 — 급증을 켠 판정으로는 줄고 끈 판정으로는 안 주는 날(다른 신호로 어차피 줄인 날은
    * 되돌린 것이 없다).
    */
-  const volumeOf = (withEffort: boolean) =>
-    volumeForDay({
-      decision: coachVolumeDecision(decideVolume(dayState, { reduceForEffort: withEffort }), coachVolume),
+  const volumeOf = (withEffort: boolean, record = false) => {
+    const decision = coachVolumeDecision(decideVolume(dayState, { reduceForEffort: withEffort }), coachVolume);
+    const applied = volumeForDay({
+      decision,
       themeKey: shownTheme.key,
       conditioning,
       exercises: themed.picks.map((p) => p.exercise),
     });
+    if (record && decision && applied) trace?.signals(decision.signals);
+    return applied;
+  };
   /* 부하 물음에 '그대로'(facts.keepLoad)면 힘듦 급증으로는 세트를 안 줄인다 — 다른 신호(컨디션 · 잠 · 근육통)는 그대로 */
-  const volume = volumeOf(reduceForEffort && !overrideEffort && facts.keepLoad !== true);
+  const volume = volumeOf(reduceForEffort && !overrideEffort && facts.keepLoad !== true, true);
   const overrodeEffort =
     reduceForEffort && overrideEffort && volume == null && volumeOf(true) != null;
   const estimatedMinutes = volume
@@ -959,6 +988,7 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
    */
   const pickedIds = new Set(themed.picks.map((p) => p.exercise.id));
   const competes = competesForDay(theme.key, goal.name, focus);
+  trace?.order(orderRecentIds, pool.filter(ex => !competes(ex)).map(ex => ex.id));
   const scored: ScoredCandidate[] = scoreCtx
     ? pool.flatMap((ex) => {
         const s = scores.get(ex.id);
@@ -1038,7 +1068,8 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
       const availableIds = new Set(usable.pool.map(ex => ex.id));
       for (const gear of equipment) {
         if (available.includes(gear)) continue;
-        const trial = buildDailyPlan({ ...input, availableToday: [...available, gear], checkingEquipment: true });
+        // Equipment hints are counterfactual plans, not evidence about the saved workout.
+        const trial = buildDailyPlan({ ...input, trace: undefined, availableToday: [...available, gear], checkingEquipment: true });
         if (isHalted(trial) || trial.unavailable || trial.goal !== daily.goal || trial.theme.key !== daily.theme.key ||
             trial.estimatedMinutes <= estimatedMinutes) continue;
         const extra = trial.picks.filter(p => p.slot === 'main');
@@ -1053,14 +1084,19 @@ export function buildDailyPlan<T extends ExerciseLike>(input: {
   }
   if (sourceKind !== 'custom' || !workoutSignals) return daily;
   // 같은 후보·순환·시간·안전 조건으로만 비교한다. 신호를 빼므로 재검사가 재귀하지 않는다.
-  return finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
+  const result = finishCustom(daily, safePool, workoutSignals, facts, armUse, () => {
     const base = buildDailyPlan({
       ...input,
+      trace: undefined,
       workoutSignals: undefined,
       score: score ? { ...score, recovery: null } : undefined,
     });
     return isHalted(base) ? null : base;
   });
+  // A load recheck can restore the alternate plan (including its theme object).
+  // The original ordering is not evidence for picks from that independent run.
+  if (result.theme !== daily.theme) trace?.discardRanking();
+  return result;
 }
 
 /**
@@ -1477,7 +1513,8 @@ export function weeklyMinutesCap({
   let longest: number | null = null;
   for (const p of planned) {
     if (p.date < fromKey || p.date > toKey) continue;
-    const minutes = readDailyPlan(p.plan)?.requestedMinutes;
+    const saved = readDailyPlan(p.plan);
+    const minutes = saved?.originalMinutes ?? saved?.requestedMinutes;
     if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes <= 0)
       continue;
     if (longest == null || minutes > longest) longest = minutes;

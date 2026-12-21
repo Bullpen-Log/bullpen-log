@@ -110,16 +110,27 @@ export function applyVolume<T extends Prescribed>(
  * 운동 시간 · 운동 시작 때 얼리기 · 운동 중 [교체] 목록 · 바꿔 넣기 · 기록의 '계획' 둘, 기준선 도구의 세트 어댑터도). 한 곳이라도
  * goalPrescription 을 바로 부르면 그 자리만 줄인 세트를 모른다.
  *
- * plan 은 저장된 일정(DailyPlan) · 세션 판(FrozenPlan) · 그 둘에서 고른 칸({ goal, volume }) 무엇이든 된다 — goal 과 volume 만 본다.
+ * plan 은 저장된 일정(DailyPlan) · 세션 판(FrozenPlan) · 그 둘에서 고른 칸({ goal, volume }) 무엇이든 된다 — 당일 시간 조정의 종목별 세트 상한은 picks에서 읽는다.
  * volume 은 저장된 값이라 여기서 readPlanVolume 으로 다시 읽는다(깨진 값은 안 줄임). 프로그램 날(근력 · 파워 프로그램)의 운동은
  * 이 길을 안 거친다 — 프로그램 처방(lib/program/program.ts)이 따로 있다(D6).
  */
 export function planPrescription<T extends Prescribed>(
   ex: T,
-  plan: { goal?: string | null; volume?: unknown } | null | undefined
+  plan: { goal?: string | null; volume?: unknown; picks?: readonly unknown[] } | null | undefined
 ): T {
   const source = plan?.goal === '파워 향상' ? dailyExercise(ex) : ex;
-  return applyVolume(goalPrescription(source, plan?.goal), readPlanVolume(plan?.volume));
+  const prescribed = applyVolume(goalPrescription(source, plan?.goal), readPlanVolume(plan?.volume));
+  const row = ex.id && Array.isArray(plan?.picks) && plan.picks.find(p => p?.exerciseId === ex.id);
+  const cap: unknown = row?.timeSetCap;
+  const base = typeof cap === 'number' && Number.isInteger(cap) && cap >= VOLUME_MIN_SETS &&
+      prescribed.sets != null && cap < prescribed.sets && HEAVY_CATEGORIES.includes(ex.category) && !isPrehab(ex)
+    ? { ...prescribed, sets: cap } : prescribed;
+  const target = row?.coachTarget;
+  if (!target) return base;
+  // The recommendation stays intact on session start. The daily list and timer use effective values.
+  return { ...base, ...(target.sets == null ? {} : {sets:target.sets}),
+    ...(target.reps == null ? {} : {reps:target.reps}),
+    ...(target.restSeconds == null ? {} : {restSeconds:target.restSeconds}) };
 }
 
 /* ─────────────────────────── 언제 줄이나(2판 P5-d) ─────────────────────────── */

@@ -1,3 +1,4 @@
+import { bindLiveWorkout, goalFields, positionAfterEdit } from '~/coach/live-workout';
 import { useCoachAttach } from '~/coach/attach-store';
 import { workAttachOf } from '~/coach/attach-model';
 import { showAppAlert } from '~/shell/app-dialog';
@@ -9,7 +10,7 @@ import { SymbolView } from 'expo-symbols';
 import { type Href, router, Stack, useIsFocused, useNavigation, useLocalSearchParams } from 'expo-router';
 import { retryFav } from '~/library/sync';
 import { setFavorite, useFavs } from '~/training/favorites';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Animated, { FadeIn, FadeInDown, FadeOut, FadeOutDown, LayoutAnimationConfig, cubicBezier } from 'react-native-reanimated';
 import {
   AccessibilityInfo,
@@ -525,6 +526,7 @@ function HoldTimer({
   goal,
   onDone,
   beforeStart,
+  onRunning,
   onBegin,
   c,
 }: {
@@ -532,11 +534,16 @@ function HoldTimer({
   onDone: (seconds: number) => void;
   /** 시계를 켜기 전 — 첫 운동 가이드가 시작을 맡으면 true(가이드의 '운동 시작'이 begin 을 부른다) */
   beforeStart?: (begin: () => void) => boolean;
+  onRunning: (running: boolean) => void;
   onBegin: () => void;
   c: Palette;
 }) {
   const [running, setRunning] = useState<{ start: number; seconds: number } | null>(null);
   const startedAt = running?.start ?? null;
+  useLayoutEffect(() => {
+    onRunning(startedAt != null);
+    return () => onRunning(false);
+  }, [startedAt, onRunning]);
   const [now, setNow] = useState(() => Date.now());
   const endsAt = running ? running.start + running.seconds * 1000 : null;
   /* 화면이 다시 그려질 때마다 새 함수가 와도 시계 · 알림을 다시 걸지 않게 */
@@ -876,6 +883,7 @@ function Run({
   /* 내가 정한 목표 무게가 있으면 그것이 먼저(EX-RX01) — 추천은 그대로 두고 '목표 담기'로 보인다 */
   const suggestKg = ex.targetKg ?? (ex.setTargets ? (target?.kg ?? null) : ex.suggestedKg);
   const suggestIsMine = ex.targetKg != null;
+  const goals = goalFields(ex);
 
   /* 마지막으로 남긴 세트 — 이 판을 연 뒤의 것만(다시 연 판에서 '47분째 쉬는 중'이 뜨지 않게) */
   const lastSet = useMemo(() => {
@@ -1313,10 +1321,9 @@ function Run({
        * 세트마다 목표가 다른 프로그램(% 방식)은 칸을 비운다 — 다음 세트의 목표가 흐린 글로 보이게(그대로 두면 1세트 무게가 2 · 3세트에 저장됐다).
        * 숫자판은 첫 키가 칸을 갈아 쓴다(padFresh).
        */
-      if (ex.setTargets != null) {
-        setWeight('');
-        setCount('');
-      }
+      // 직접 바꿔 기록한 값은 이번 세트에만 쓴다. 다음 세트는 지정한 목표를 다시 따른다.
+      if (ex.setTargets != null || goals.weight) setWeight('');
+      if (ex.setTargets != null || goals.count) setCount('');
       setEditing(null);
       setField('count');
       typed.current.delete(ex.id);
@@ -1568,6 +1575,68 @@ function Run({
   };
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const [holding, setHolding] = useState(false);
+  const [coachSync, setCoachSync] = useState<'idle' | 'saving' | 'loading' | 'retry'>('idle');
+  const [coachVersion, setCoachVersion] = useState(0);
+  const syncedVersion = useRef(0);
+  const aliveCoach = useRef(true);
+  useLayoutEffect(() => {
+    aliveCoach.current = true;
+    return () => { aliveCoach.current = false; };
+  }, []);
+  useLayoutEffect(() => bindLiveWorkout({
+    read: () => {
+      const state = navigation.getState();
+      if (!state) return;
+      const path = state.routes.slice(0, state.index + 1).filter(r => !r.name.startsWith('coach-'));
+      if (path.at(-1)?.name !== 'workout') return;
+      return {
+        sessionId, exerciseId: ex.id, setCount: saved.length,
+        ready: restored && !holding && coachSync === 'idle' && phase === 'idle' && !busy && !editing && !sheet.which && !menu &&
+          !typed.current.size && !added.size && addedReady && !persistFailed &&
+          !outbox.snapshot().some(x => x.sessionId === sessionId),
+      };
+    },
+    begin: () => {
+      setCoachSync('saving');
+      return () => {
+        if (!aliveCoach.current) return;
+        setCoachSync('loading');
+        setCoachVersion(v => v + 1);
+      };
+    },
+  }));
+  // Refresh on every attempted approval, even if the response was lost.
+  // This reads the existing session only. Never call startWorkout on resume.
+  useEffect(() => {
+    if (!coachVersion || syncedVersion.current === coachVersion) return;
+    let active = true;
+    void rpc<LoadResult>('app-workout.loadAppWorkout').then(r => {
+      if (!active) return;
+      if (!r.ok || r.sessionId !== sessionId || !r.exercises.length) {
+        if (r.ok || r.to) return leave(r.ok ? '/training' : r.to ?? '/training');
+        return setCoachSync('retry');
+      }
+      if (outbox.snapshot().some(x => x.sessionId === sessionId) || typed.current.size) return setCoachSync('retry');
+      const i = positionAfterEdit(r.exercises.map(e => e.id), ex.id, at);
+      const next = r.exercises[i];
+      syncedVersion.current = coachVersion;
+      setList(r.exercises);
+      setSaved(r.initialSets);
+      setAt(i);
+      setPrefilled(null);
+      drafts.current.clear();
+      setWeight('');
+      setCount('');
+      setLoadDraft(EMPTY_LOAD_DRAFT);
+      setField(kgRequired(next, null) ? 'weight' : 'count');
+      setPad(false);
+      setUndo(null);
+      setError(null);
+      setCoachSync('idle');
+    }).catch(() => { if (active) setCoachSync('retry'); });
+    return () => { active = false; };
+  }, [coachVersion, sessionId, ex.id, at]);
   const [doneId, setDoneId] = useState<string | null>(null);
   useEffect(() => {
     if (doneId && focused) router.replace(`/workout-done?id=${doneId}&fresh=1` as Href);
@@ -1803,10 +1872,10 @@ function Run({
   if (prefilled !== ex.id && !editing) {
     setPrefilled(ex.id);
     const lastMine = mine[mine.length - 1];
-    if (!noInput && weight === '' && count === '' && lastMine && !(ex.setTargets != null && target != null)) {
-      if (kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
+    if (!noInput && !typed.current.has(ex.id) && weight === '' && count === '' && lastMine && !(ex.setTargets != null && target != null)) {
+      if (!goals.weight && kgShown && lastMine.weightKg != null) setWeight(String(round1(toWeight(lastMine.weightKg, wUnit))));
       const n = lastMine.holdSeconds ?? lastMine.reps;
-      if (n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
+      if (!goals.count && n != null) setCount(String(ex.isHold && ex.inMinutes ? Math.round(n / 60) : n));
     }
   }
   /* 빈 칸의 흐린 글 — 무게는 추천(내 목표) · 없으면 지난번, 횟수 · 시간은 처방(세트마다 목표가 다른 프로그램은 그 세트의 것) */
@@ -2432,6 +2501,7 @@ function Run({
                     <HoldTimer
                       goal={noInput ? plannedAmount(ex) || 30 : Number(countHint) || Number(count) || 30}
                       onDone={noInput ? () => undefined : holdDone}
+                      onRunning={setHolding}
                       beforeStart={(begin) => afterGuide(begin)}
                       onBegin={() => { if (lastAt) setRestMod({ at: lastAt, delta: 0, skip: true }); }}
                       c={c}
@@ -2731,6 +2801,15 @@ function Run({
         </View>
       </Sheet>
       {startGuide.element}
+      {coachSync !== 'idle' ? (
+        <View style={[StyleSheet.absoluteFill, s.centerBox, { backgroundColor: c.page, zIndex: 1000 }]} accessibilityViewIsModal>
+          <Text style={[s.bodyBold, { color: c.ink }]}>{coachSync === 'retry' ? '남은 운동을 불러오지 못했어요.' : '남은 운동을 확인하고 있어요.'}</Text>
+          {coachSync === 'retry' ? <>
+            <ActionButton label="다시 불러오기" onPress={() => { setCoachSync('loading'); setCoachVersion(v => v + 1); }} />
+            <Press onPress={() => leave(TRAINING_HOME_HREF)} accessibilityRole="button"><Text style={[s.body, { color: c.ink }]}>트레이닝으로</Text></Press>
+          </> : null}
+        </View>
+      ) : null}
     </View>
   );
 }

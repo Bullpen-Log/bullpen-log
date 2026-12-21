@@ -1,3 +1,4 @@
+import { readControls, readItem, type Controls, type ItemChange } from '@/lib/coach/delegation';
 import { isCoachLocale, type CoachLocale } from '@/lib/coach/locale';
 import { DEFAULT_QUIET, type QuietHours } from '@/lib/coach/proactive-time';
 import { NO_RULES, isRuleId, readRules, type CoachRules, type RuleId } from '@/lib/coach/rules';
@@ -40,6 +41,7 @@ export type NotifyPrefs = {
   habit: { shown: string | null; taken: string[]; dismissed: string[]; confirmed?: HabitConfirmed | null };
   /** 코치에게 맡기기(lib/coach/rules.ts) — 한 번도 안 고쳤으면 없다(새 규칙은 꺼짐 · 주간 요약은 예전처럼) */
   rules?: CoachRules;
+  controls?: Controls;
 };
 export type HabitConfirmed = { start: (number | null)[]; tz: string; at: string };
 
@@ -112,6 +114,7 @@ export function readNotifyPrefs(raw: unknown): NotifyPrefs {
     };
   }
   if (r.rules) out.rules = readRules(r.rules);
+  if (r.controls) out.controls = readControls(r.controls);
   return out;
 }
 
@@ -140,6 +143,7 @@ export const effectiveStarts = (p: NotifyPrefs): (number | null)[] => Array.from
 
 /** 바꾸기 하나 — 바꾸는 칸만 */
 export type NotifyPatch = {
+  item?: ItemChange;
   on?: boolean;
   tz?: string;
   quiet?: QuietHours;
@@ -160,7 +164,7 @@ export type NotifyPatch = {
   /** 맡기기 하나 켜기 · 끄기 */
   rule?: { id: RuleId; on: boolean };
 };
-const PATCH_KEYS = new Set(['rule', 'on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit', 'habitKey']);
+const PATCH_KEYS = new Set(['item', 'rule', 'on', 'tz', 'quiet', 'mode', 'pause', 'weekly', 'start', 'evening', 'preview', 'roughPush', 'roughAck', 'habit', 'habitKey']);
 const isOfferKey = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 128;
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -169,6 +173,10 @@ export function readNotifyPatch(raw: unknown): NotifyPatch | null {
   if (!plain(raw)) return null;
   const keys = Object.keys(raw);
   if (!keys.length || keys.some((k) => !PATCH_KEYS.has(k))) return null;
+  if ('item' in raw) {
+    const item = readItem(raw.item);
+    return item && keys.length === 1 ? { item } : null;
+  }
   const p: NotifyPatch = {};
   if ('on' in raw) {
     if (typeof raw.on !== 'boolean') return null;

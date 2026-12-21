@@ -1,3 +1,4 @@
+import type { ItemView } from '@/lib/coach/delegation';
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { NudgeKind } from '@/lib/coach/proactive-copy';
 import type { RuleId } from '@/lib/coach/rules';
@@ -48,6 +49,7 @@ export type CoachNotifyView = {
   todayReply: 'done' | 'skip' | null;
   today: string;
   /** 코치에게 맡기기 — 서버가 열었을 때만(없으면 화면에 안 보인다). stale: 동의가 바뀌어 다시 켜야 한다 */
+  items?: ItemView[];
   rules?: { id: RuleId; on: boolean; stale: boolean; since: string | null }[];
   /** 맡긴 일의 최근 기록(새것부터) — 종류 · 날 · 결과 코드만 */
   ruleLog?: { id: string; rule: RuleId; on: string; result: 'sent' | 'waiting' | 'stopped' }[];

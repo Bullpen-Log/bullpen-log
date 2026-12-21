@@ -1,7 +1,9 @@
 import 'server-only';
 import { coachDelivery, lockNotificationOwner, notificationClock, ticketSummary, type DeliveryPreference } from '@/lib/notification-delivery';
 import { reviewLinkOf } from '@/lib/coach/review';
-import type { CoachNudge } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { completeOnce, ruleFor } from '@/lib/coach/delegation';
+import type { Prisma, CoachNudge } from '@prisma/client';
 import { coachName } from '@/lib/coach/names';
 import { effectiveRoughPush, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import { strengthOf, type CoachStyle } from '@/lib/coach/style';
@@ -18,7 +20,7 @@ import {
   type DispatchBlock,
 } from '@/lib/coach/proactive';
 import { claim, dueRows, finish, generalPushOn, legacyReviewSent, lockNudges, sentTimes, withdrawClaim, type Db, type PushOutcome } from '@/lib/coach/nudge-ledger';
-import { readNotifyPrefs } from '@/lib/coach/notify-prefs';
+import { notifyJson, readNotifyPrefs } from '@/lib/coach/notify-prefs';
 import { readCoachStyle } from '@/lib/coach/style';
 import { postToMain } from '@/lib/coach/threads';
 import { ruleLive } from '@/lib/coach/rules';
@@ -203,25 +205,39 @@ export async function sendSavedNotice(
   db: Extract<Db, { $transaction: unknown }>, sender: PushSender,
   target: { userId: string; tokens: readonly string[]; id: string; attempts: number },
   m: Outgoing, before: LastLook, tick: () => Date,
-  options: { privateBody?: string; deadline?: Date } = {}
+  options: {
+    privateBody?: string;
+    deadline?: Date;
+    prepareInbox?: (tx: Prisma.TransactionClient) => Promise<NotifyPrefs | null>;
+    consentStillValid?: () => Promise<boolean>;
+  } = {}
 ): Promise<PushDelivery> {
   const { userId, tokens, id, attempts } = target;
+  let expected = before.prefs;
   if (attempts === 1) {
     // The Coach claim transaction has already committed. Never nest a center lock inside that transaction.
-    await db.$transaction(async (tx) => {
+    const ready = await db.$transaction(async (tx) => {
       await lockNotificationOwner(tx, userId);
+      if (options.prepareInbox) {
+        const after = await options.prepareInbox(tx);
+        if (!after) return false;
+        expected = after;
+      }
       const createdAt = await notificationClock(tx);
       await tx.notification.create({
         data: { id, userId, kind: 'coach', category: 'coach', title: m.title, body: m.body, link: m.link, createdAt },
       });
+      return true;
     });
+    if (!ready) return { outcome: 'failed', retry: false, why: 'item-blocked' };
   }
   const inboxOnly = { outcome: 'inbox-only' as const };
   if (!tokens.length) return inboxOnly;
+  if (options.consentStillValid && !(await options.consentStillValid())) return inboxOnly;
   const after = await lastLook(db, userId, tokens, id);
   const now = tick();
   if (!after?.active || after.hidden || !sameSet(after.owned, tokens)
-    || JSON.stringify(before.prefs) !== JSON.stringify(after.prefs)
+    || JSON.stringify(expected) !== JSON.stringify(after.prefs)
     || JSON.stringify(before.style) !== JSON.stringify(after.style)
     || (m.expiresAt && now >= m.expiresAt) || (options.deadline && now >= options.deadline)) return inboxOnly;
   const center = coachDelivery(after.common, now);
@@ -490,29 +506,49 @@ export async function dispatchRow(rt: SendRuntime, row: CoachNudge): Promise<Dis
     await withdrawClaim(rt.db, row.id, step.attempts, { status: 'pending' });
     return { id: row.id, result: 'deferred' };
   }
-  /* 맡긴 일은 근거가 붙은 말 한마디를 메인 대화에 먼저 남긴다 — 동의 거두기 · 대화 지우기와 같은 잠금 안에서 동의를 다시 본다. 다시 보내기는 말을 또 남기지 않는다 */
-  if (g.chat && step.attempts === 1) {
-    const chat = g.chat;
-    const rule = claimed.kind === 'rule-game' ? ('game' as const) : ('bullpen' as const);
-    const posted = await db.$transaction(async (tx) => {
-      await lockNudges(tx, row.userId);
-      const p = readNotifyPrefs((await tx.coachProfile.findUnique({ where: { userId: row.userId }, select: { notify: true } }))?.notify);
-      if (!ruleLive(p, rule, await aiGrantOf(tx, row.userId))) return false;
-      await postToMain(tx, row.userId, { text: chat.text, act: chat.act, now: tick() });
-      return true;
-    });
-    if (!posted) {
-      await withdrawClaim(rt.db, row.id, step.attempts, { status: 'cancelled', reason: 'rule-off' });
-      return { id: row.id, result: 'blocked', block: 'no-rights' };
+  // Save the chat, inbox entry and one-shot consumption together. No consumption
+  // on a blocked claim, preview, dry run, missing comparison or transaction rollback.
+  const kind = claimed.kind as NudgeKind;
+  const rule = ruleFor(kind);
+  const once = !!g.prefs.controls?.[kind]?.once;
+  const prepareInbox = async (tx: Prisma.TransactionClient) => {
+    await lockNudges(tx, row.userId);
+    const live = await lastLook(tx, row.userId, []);
+    const now = tick();
+    if (!live?.active || coachDelivery(live.common, now).mode === 'off' ||
+        JSON.stringify(live.prefs) !== JSON.stringify(look.prefs) ||
+        JSON.stringify(live.style) !== JSON.stringify(look.style) ||
+        pastDeadline(rt, now) || now >= claimed.expiresAt) return null;
+    if (rule && rule !== 'weekly') {
+      if (!g.chat || !ruleLive(live.prefs, rule, await aiGrantOf(tx, row.userId))) return null;
+      await postToMain(tx, row.userId, { text: g.chat.text, act: g.chat.act, now });
     }
-  }
+    if (!once) return live.prefs;
+    const next = completeOnce(live.prefs, kind, randomUUID());
+    await tx.coachProfile.update({ where: { userId: row.userId }, data: { notify: notifyJson(next) } });
+    await tx.coachNudge.updateMany({
+      where: { userId: row.userId, kind, status: 'pending' },
+      data: { status: 'cancelled', reason: 'rule-off' },
+    });
+    return readNotifyPrefs(notifyJson(next));
+  };
   const extra = claimed.kind === 'kang-start' ? { nudge: claimed.id, date: keyOfDbDate(claimed.localDate) } : undefined;
   const r = await sendSavedNotice(db, rt.push, {
     userId: row.userId, id: row.id, attempts: step.attempts, tokens: center.mode === 'push' ? tokens : [],
   }, { ...g.payload, expiresAt: claimed.expiresAt, data: extra }, look, tick, {
     deadline: rt.deadline,
+    prepareInbox,
+    ...(rule && rule !== 'weekly' ? {
+      consentStillValid: async () => !!ruleLive(g.prefs, rule, await aiGrantOf(rt.db, row.userId)),
+    } : {}),
     privateBody: g.payload.variant === 'default' ? undefined : nudgeBody(claimed.kind as NudgeKind, g.prefs.locale ?? 'ko').body,
   });
+  if (r.why === 'item-blocked') {
+    await withdrawClaim(rt.db, row.id, step.attempts, { status: 'cancelled', reason: 'stale' });
+    return { id: row.id, result: 'blocked', block: 'stale' };
+  }
+  // A failed push cannot re-arm a one-shot already delivered to the inbox.
+  if (once && r.outcome === 'failed') r.outcome = 'inbox-only';
   const status = await finish(rt.db, { id: row.id, expiresAt: claimed.expiresAt, attempts: step.attempts }, r.outcome, tick(), r.why, r.retry !== false);
   return { id: row.id, result: status === 'pending' ? 'retry' : r.outcome };
 }

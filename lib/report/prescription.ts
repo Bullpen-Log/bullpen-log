@@ -291,7 +291,9 @@ export function selectCandidates<T extends ExerciseLike>({
   library,
   caution = [],
   partsOnly = false,
+  onReject,
 }: {
+  onReject?: (id: string, rule: string) => void;
   facts: ReportFacts;
   plan: PitchPlan;
   library: T[];
@@ -333,7 +335,11 @@ export function selectCandidates<T extends ExerciseLike>({
 
   const drop = (rule: string, keep: (ex: T) => boolean) => {
     const before = pool.length;
-    pool = pool.filter(keep);
+    pool = pool.filter(ex => {
+      const stays = keep(ex);
+      if (!stays) onReject?.(ex.id, rule);
+      return stays;
+    });
     const removed = before - pool.length;
     if (removed > 0) excluded.push({ rule, count: removed });
   };

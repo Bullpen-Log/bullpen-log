@@ -245,6 +245,7 @@ export type ReportFacts = {
      * (lib/pitch-stats.ts 의 INTENSITY_STRESS_FACTOR)
      */
     lastOutingAdjusted: number | null;
+    lastGamePitchesOnThrowDay?: number;
     /** 마지막 투구 후 지난 날 수. 기록이 없으면 null */
     restDays: number | null;
     /** 던진 날 기준 하루 평균 투구수 (최근 4주). 계획의 기준선이 된다 */
@@ -257,7 +258,7 @@ export type ReportFacts = {
      * 필요한 휴식이 0일로 계산되어 경기의 4일 창이 통째로 사라진다. 회복 투구를
      * 성실히 한 사람일수록 안전장치가 꺼지는 셈이었다.
      */
-    recentOutings: { daysAgo: number; pitches: number; adjusted: number }[];
+    recentOutings: { daysAgo: number; pitches: number; adjusted: number; gamePitches?: number }[];
     /**
      * 세게 던졌는지 가릴 재료 — 던진 날마다, 가까운 것부터(이레 안). 판정은 isHardOuting 한 곳(theme.ts 의 hardOuting 이 부른다).
      *
@@ -669,6 +670,13 @@ export function buildFacts({
 }): ReportFacts {
   const asOf = toDateKey(today);
   const byDay = groupByDay(logs);
+  // 경기 투구만 날짜별 합산한다. 같은 날의 불펜·캐치볼은 기존 부하 계산에만 들어간다.
+  const gamePitches = new Map<string, number>();
+  for (const log of logs) {
+    if (log.sessionType !== '경기' || !(log.pitchCount > 0)) continue;
+    const day = log.date.slice(0, 10);
+    gamePitches.set(day, (gamePitches.get(day) ?? 0) + log.pitchCount);
+  }
 
   const last7 = buildDateRange(ACUTE_WINDOW_DAYS, today);
   const prev7 = buildDateRangeOffset(ACUTE_WINDOW_DAYS, ACUTE_WINDOW_DAYS, today);
@@ -774,6 +782,9 @@ export function buildFacts({
       lastOutingPitches: lastThrowDate
         ? (byDay.get(lastThrowDate)?.pitchCount ?? null)
         : null,
+      ...(lastThrowDate && gamePitches.has(lastThrowDate)
+        ? { lastGamePitchesOnThrowDay: gamePitches.get(lastThrowDate) }
+        : {}),
       lastOutingAdjusted: lastThrowDate
         ? (byDay.get(lastThrowDate)?.adjustedPitches ?? null)
         : null,
@@ -785,6 +796,7 @@ export function buildFacts({
           daysAgo: daysBetween(key, asOf),
           pitches: d.pitchCount,
           adjusted: d.adjustedPitches,
+          ...(gamePitches.has(key) ? { gamePitches: gamePitches.get(key) } : {}),
         }))
         .filter((o) => o.daysAgo >= 0 && o.daysAgo <= OUTING_MEMORY_DAYS)
         .sort((a, b) => a.daysAgo - b.daysAgo),

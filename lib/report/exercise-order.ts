@@ -172,7 +172,8 @@ export function orderWithinSlot<T>(
  */
 export function orderSession<T extends { slot: SlotKey; ex: OrderableExercise }>(
   items: readonly T[],
-  slotOrder: readonly SlotKey[]
+  slotOrder: readonly SlotKey[],
+  picks?: readonly { exerciseId: string; coachOrder?: number }[]
 ): T[] {
   const rank = (slot: SlotKey) => {
     const i = slotOrder.indexOf(slot);
@@ -181,11 +182,23 @@ export function orderSession<T extends { slot: SlotKey; ex: OrderableExercise }>
   const slots = [...new Set(items.map((it) => it.slot))].sort(
     (a, b) => rank(a) - rank(b)
   );
-  return slots.flatMap((slot) =>
-    orderWithinSlot(
+  // A later edit can remove exercises. Only permute remaining ranked
+  // positions inside each block. Unranked items keep the generator's order.
+  const ranks = new Map<string, number>();
+  for (const p of picks ?? []) {
+    if (typeof p.coachOrder === 'number' && Number.isSafeInteger(p.coachOrder) && p.coachOrder >= 0)
+      ranks.set(p.exerciseId, p.coachOrder);
+  }
+  return slots.flatMap((slot) => {
+    const ordered = orderWithinSlot(
       slot,
       items.filter((it) => it.slot === slot),
       (it) => it.ex
-    )
-  );
+    );
+    if (!ranks.size) return ordered;
+    const ranked = ordered.filter((r) => r.ex.id && ranks.has(r.ex.id));
+    ranked.sort((a, b) => ranks.get(a.ex.id!)! - ranks.get(b.ex.id!)!);
+    let i = 0;
+    return ordered.map((r) => r.ex.id && ranks.has(r.ex.id) ? ranked[i++] : r);
+  });
 }

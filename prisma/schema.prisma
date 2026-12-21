@@ -407,6 +407,7 @@ model CoachMemory {
   revision    Int      @default(1)
   savedAt     DateTime @default(now())
   confirmedAt DateTime @default(now())
+  untilDate   DateTime? @db.Date
 
   @@index([userId, savedAt])
 }

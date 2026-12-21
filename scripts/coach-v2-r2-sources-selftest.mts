@@ -18,8 +18,7 @@ for (const [age, max, steps] of GUIDE) {
   const cap = P.dailyPitchCap(age)!;
   const looser = steps.flatMap((from, i) => (P.requiredRestDays(from, age) < i + 1 ? [from] : []));
   await S(`age ${age}: rest days at ${steps.join('/')}`, 'the app never rests a youth pitcher less than the public table', looser.length === 0, looser, 'public table');
-  if (cap > max) await S(`age ${age}: daily limit`, `the app table (${cap}) is above the public ${max}; the coach must say the lower one`, originText('나이별 하루 한도').includes(`만 8세 이하 ${max}구`), originText('나이별 하루 한도'), 'public table');
-  else await S(`age ${age}: daily limit`, 'the app limit matches or is stricter', cap <= max, { cap, max }, 'public table');
+  await S(`age ${age}: daily limit`, 'the app limit matches or is stricter', cap <= max, { cap, max }, 'public table');
 }
 const cap = originText('하루 투구 한도가 왜 95구야?');
 await S('성인 한도의 출처', 'the coach does not credit “no adult limit” to the guideline, which lists 120 for 19 to 22', /19~22세 120구/.test(cap) && /앱이 정한/.test(cap), cap);
@@ -32,14 +31,14 @@ const says = (topic: string, want: RegExp[], not: RegExp[] = []) => {
   return { ok: want.every((r) => r.test(t)) && !not.some((r) => r.test(t)), t: t.slice(-420) };
 };
 for (const [topic, why, want] of [
-  ['웨이티드볼', 'two six-week studies disagree on velocity; the one in 13 to 18 year olds also had 4 of 17 injured', [/원문 대조/, /13~18세/, /17명 중 4명/, /더 올랐/]],
-  ['시즌 중 웨이트', 'the sources say 85 to 90%, not up to 100%', [/원문 대조/, /85~90%/]],
-  ['많이 던지기', 'separate annual minimum from continuous rest and distinguish throwing from competitive pitching', [/원문 대조/, /14세 이하.{0,26}던지기.{0,15}최소 4개월/, /15~18세.{0,16}경기 투구.{0,16}최소 4개월/, /연속 2~3개월.{0,20}머리 위/]],
-  ['투구 수 제한', 'a systematic review could not confirm yearly pitch totals', [/원문 대조/, /문헌고찰/]],
-  ['크레아틴', 'organisations disagree about supervised young athletes', [/원문 대조/, /기관마다/, /의사/]],
-  ['낮잠', 'the nap length was not found in the text that could be opened', [/원문 대조/, /낮잠/, /확인하지 못/]],
+  ['웨이티드볼', 'two six-week studies disagree on velocity; the one in 13 to 18 year olds also had 4 of 17 injured', [/13~18세/, /17명 중 4명/, /대조군에서 0명/, /평균 구속이 올랐/, /다른 프로그램에서는 평균 변화가 없었/]],
+  ['시즌 중 웨이트', 'the sources say 85 to 90%, not up to 100%', [/85~90%/, /같은 반복 범위/, /예시/]],
+  ['많이 던지기', 'separate annual minimum from continuous rest and distinguish throwing from competitive pitching', [/14세 이하.{0,26}던지기.{0,15}최소 4개월/, /15~18세.{0,16}경기 투구.{0,16}최소 4개월/, /연속 2~3개월.{0,20}머리 위/]],
+  ['투구 수 제한', 'a systematic review could not confirm yearly pitch totals', [/연간 공 수나 이닝만으로 개인 위험을 정할 수 없/]],
+  ['크레아틴', 'organisations disagree about supervised young athletes', [/의견이 갈려/, /의사/, /장기 안전성/]],
+  ['낮잠', 'the nap length was not found in the text that could be opened', [/낮잠/, /몇 분을 꼭 채울 필요는 없/]],
 ] as const) {
-  const r = says(topic, [...want]);
+  const r = says(topic, [...want], [/원문 대조|위 글과 다르면|열지 못했/]);
   await S(topic, why, r.ok, r.t);
 }
 await S('연간 투구량의 근거', 'the evidence list includes the systematic review', !!NOTE_CHECKS.find((x) => x.note === 'R10')?.sources.includes('PM29630388'));

@@ -1,3 +1,4 @@
+import { pausedFor } from '@/lib/coach/delegation';
 import type { CoachId } from '@/lib/coach/style';
 import { effectiveStart, isPaused, type NotifyPrefs } from '@/lib/coach/notify-prefs';
 import type { NudgeKind } from '@/lib/coach/proactive-copy';
@@ -120,6 +121,7 @@ export function localDayEnd(localDate: string, tz: string): Date {
 function slot(kind: NudgeKind, prefs: NotifyPrefs, due: Date, localDate?: string): { ok: true; dueAt: Date; expiresAt: Date; localDate: string } | { ok: false; block: NudgeBlock } {
   const tz = prefs.tz as string;
   const p = localPartsOf(due, tz);
+  if (pausedFor(prefs, kind, p.date, due)) return { ok: false, block: 'paused' };
   if (inQuietHours(p.minutes, prefs.quiet)) return { ok: false, block: 'quiet' };
   let expiresAt = new Date(due.getTime() + GRACE[kind]);
   /* 조용한 시간이 그 사이에 시작하면 그 전까지 */
@@ -182,6 +184,7 @@ export function kangStartDecision(i: {
 function parkSlot(kind: 'park-week' | 'park-return', prefs: NotifyPrefs, coach: CoachId, done: Date): ReturnType<typeof slot> {
   if (!prefs.on) return { ok: false, block: 'off' };
   if (!prefs.tz) return { ok: false, block: 'no-tz' };
+  if (pausedFor(prefs, kind, localPartsOf(done, prefs.tz).date, done)) return { ok: false, block: 'paused' };
   const due = new Date(done.getTime() + PARK_AFTER_DONE);
   if (isPaused(prefs, localPartsOf(due, prefs.tz).date)) return { ok: false, block: 'paused' };
   if (coach !== 'park') return { ok: false, block: 'other-coach' };
@@ -285,6 +288,7 @@ export function ruleDecision(i: { kind: 'rule-game' | 'rule-bullpen'; prefs: Not
   if (!i.live) return { ok: false, block: 'rule-off' };
   if (!i.holds) return { ok: false, block: 'no-conflict' };
   const tz = prefs.tz as string;
+  if (pausedFor(prefs, i.kind, localPartsOf(i.happenedAt, tz).date, i.happenedAt)) return { ok: false, block: 'paused' };
   let due = new Date(i.happenedAt.getTime() + RULE_AFTER);
   const p = localPartsOf(due, tz);
   if (inQuietHours(p.minutes, prefs.quiet)) {
@@ -343,7 +347,7 @@ export function dispatchVerdict(i: {
   if (row.kind === 'kang-start' && localPartsOf(now, row.timeZone).date !== row.localDate) return { send: false, block: 'expired', final: true };
   if (!prefs.on) return { send: false, block: 'off', final: true };
   if (prefs.tz !== row.timeZone) return { send: false, block: 'tz-changed', final: true };
-  if (isPaused(prefs, row.localDate)) return { send: false, block: 'paused', final: true };
+  if (isPaused(prefs, row.localDate) || pausedFor(prefs, row.kind, row.localDate, row.dueAt)) return { send: false, block: 'paused', final: true };
   if (!ANY_COACH.has(row.kind) && i.coachNow !== row.coach) return { send: false, block: 'coach-changed', final: true };
   if (!i.rights) return { send: false, block: 'no-rights', final: true };
   if (!i.stillTrue) return { send: false, block: 'stale', final: true };

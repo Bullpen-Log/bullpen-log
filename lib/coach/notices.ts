@@ -74,6 +74,8 @@ async function sendOne(db: PrismaClient, user: { id: string; role: string | null
     const prof = await tx.coachProfile.findUnique({ where: { userId }, select: { status: true, nudges: true, style: true, notify: true } });
     if (!prof || prof.status !== 'active' || prof.nudges !== true) return null;
     const prefs = readNotifyPrefs(prof.notify);
+    // Never bypass an explicit schedule through the fallback Sunday job.
+    if (prefs.rules?.weeklyOff || prefs.controls?.weekly) return null;
     if (!shadow && prefs.on && prefs.tz) return null;
     if (!(await coachPaidIn(tx, user, now))) return null;
     const locale = prefs.locale ?? 'ko';

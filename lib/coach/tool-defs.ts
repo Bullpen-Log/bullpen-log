@@ -80,8 +80,9 @@ const LogIn = z.object({
 const OpenIn = z.object({ screen: z.string().describe('checkin · training · armcare · mechanics · lab · calendar · programs · settings') });
 const RangeIn = z.object({ from: ymd, to: ymd });
 const TodayIn = z.object({
-  kind: z.enum(['lighter', 'harder', 'focus', 'workout', 'remove', 'add', 'swap']).describe(
-    'lighter 가볍게(본운동 세트 −1 · 무게 그대로) · harder 양 늘리기(본운동 세트 +1) · focus 부위 · workout 운동 종류 · remove 빼기 · add 더하기 · swap 바꾸기'
+  minutes: z.number().int().nullish().describe('duration 일 때 오늘 운동 목표 시간(분)'),
+  kind: z.enum(['compound', 'targets', 'duration', 'lighter', 'harder', 'focus', 'workout', 'remove', 'add', 'swap']).describe(
+    'compound 여러 종목 또는 시간·목표·제외를 한 카드로 변경 · targets 한 운동의 세트·횟수·중량·휴식 목표 변경(종목과 수치는 서버 확인) · duration 오늘 운동 시간 바꾸기 · lighter 가볍게(본운동 세트 −1 · 무게 그대로) · harder 양 늘리기(본운동 세트 +1) · focus 부위 · workout 운동 종류 · remove 빼기 · add 더하기 · swap 바꾸기'
   ),
   focus: z.string().nullable().describe('focus 일 때 하체 · 상체 · 상체 밀기 · 상체 당기기'),
   workout: z.string().nullable().describe('workout 일 때 파워 · 웨이트 · 회복'),
@@ -206,7 +207,7 @@ export const READ_DEFS = [
     description: '투구 합계를 기간으로 센다(구 수 · 기록 수 · 던진 날 수 · 읽은 범위). 합계 · 기간 비교를 물으면 줄을 직접 더하지 말고 이것을 쓴다.',
     input: TotalsIn,
   },
-  { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. '남은 운동' · '지금 어디까지 했어' · '남은 것만 바꿔줘'에 쓴다.", input: NoIn },
+  { name: 'read_today_workout', description: "오늘 운동의 지금 — 만든 목록인지 운동 중인지, 운동마다 남긴 세트와 계획 세트 · 장비. 진행 상황을 조회한다. 남은 운동 변경은 change_today의 compound를 쓴다.", input: NoIn },
   { name: 'compare_3d', description: '가장 최근 3D 동작 분석을 바로 앞 분석과 견준다. 계산이 달라 견줄 수 없으면 앱이 그 까닭을 돌려준다 — 직접 견주지 않는다.', input: Compare3dIn },
   { name: 'read_memory', description: "사용자가 기억해 달라고 해 저장한 말의 목록. '나에 대해 뭐 기억해?' · 지울 것을 고를 때 쓴다.", input: NoIn },
   { name: 'explain_app_rule', description: "앱이 쓰는 기준 숫자의 출처 — '왜 이 숫자야?' · '이 한도는 어디서 나왔어?'에 쓴다. 앱 규칙인지 연구 근거인지 가려 돌려준다.", input: RuleIn },
@@ -223,7 +224,7 @@ export const WRITE_DEFS = [
   {
     name: 'change_today',
     description:
-      '오늘 운동 바꾸기 카드. 앱 엔진이 다시 짜고 안전 규칙(통증 · 강도 상한 · 빠진 운동)은 그대로 지킨다. 양 늘리기는 몸 신호가 없을 때만, 성장기는 안 된다. 운동을 시작한 뒤에는 못 바꾼다.',
+      '오늘 운동 바꾸기 카드. 앱 엔진이 다시 짜고 안전 규칙(통증 · 강도 상한 · 빠진 운동)은 그대로 지킨다. 양 늘리기는 몸 신호가 없을 때만, 성장기는 안 된다. 운동 중 변경 지시가 있는 경우에만 compound로 남은 운동을 제안한다. 이미 기록한 세트와 종료된 운동은 유지한다.',
     input: TodayIn,
   },
   { name: 'goal', description: "정한 목표 카드. 'set' 정하기(확인할 날은 오늘부터 14일 안) · 'drop' 지우기. 몸 상태 · 통증은 목표로 정하지 않는다.", input: GoalIn },
@@ -389,7 +390,12 @@ export type TodayPick = { id: string; title: string; category: string; bodyParts
 
 /** 오늘 운동 바꾸기의 확인 재료(개인 비서 2단계) — 대화를 열 때 맥락과 같은 값으로 채운다(app/actions/coach-chat.ts) */
 export type TodayWork = {
-  /** 오늘 운동을 시작했다 — 오늘은 잠겨 못 바꾼다 */
+  live?: boolean;
+  structureKind?: 'swap' | 'add';
+  compound?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
+  targets?: { preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
+  duration?: { target: number; preview: () => Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> } | null;
+  /** 시작 후에는 세션과 연결된 남은 운동 변경만 허용한다 */
   started: boolean;
   checkedIn: boolean;
   /** 오늘 만든 판의 운동(없으면 빈 목록) */
@@ -431,12 +437,27 @@ export function byName<T extends { title: string }>(items: readonly T[], name: s
 /** 오늘 운동 바꾸기 카드 — 확인을 통과한 것만. 실행은 선수가 누를 때(app/actions/coach-chat.ts applyCoachCard → lib/coach/card-ops.ts) */
 export async function proposeToday(w: TodayWork | undefined, input: Record<string, unknown>): Promise<{ card: Omit<CoachCard, 'id'> } | { refuse: string }> {
   if (!w) return { refuse: '지금은 오늘 운동을 바꿀 수 없어요.' };
-  if (w.started) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };
+  if (w.started && !(w.live && w.compound && input.kind === 'compound')) return { refuse: '오늘 운동을 이미 시작해서 여기서는 못 바꿔요. 운동 화면에서 바꿔 주세요.' };
   if (!w.checkedIn) return { refuse: '오늘 체크인을 먼저 해야 운동을 짤 수 있어요.' };
   const L = cardCopyOf(w.locale);
   const card = (title: string, lines: string[], args: Record<string, unknown>) => ({ card: { tool: 'change_today', title, lines, cta: L.cta.apply, args } });
   const remake = L.today.remakeLine;
   const k = input.kind;
+  if (k === 'compound') {
+    if (!w.health) return { refuse: '건강정보 동의가 필요해요.' };
+    if (!w.compound) return { refuse: '함께 바꿀 운동과 목표를 확인해 주세요.' };
+    return w.compound.preview();
+  }
+  if (k === 'targets') {
+    if (!w.health) return { refuse: '건강정보 동의가 필요해요.' };
+    if (!w.targets) return { refuse: '오늘 운동 중 한 종목과 바꿀 목표를 확인해 주세요.' };
+    return w.targets.preview();
+  }
+  if (k === 'duration') {
+    if (!w.health) return { refuse: '건강정보 동의가 필요해요.' };
+    if (!w.duration || w.duration.target !== input.minutes) return { refuse: '오늘 운동을 몇 분으로 바꿀지 확인해 주세요.' };
+    return w.duration.preview();
+  }
   if (k === 'lighter') return card(L.today.lighterTitle, [L.today.lighterLine, remake], { kind: 'lighter' });
   if (k === 'harder') {
     if (w.young) return { refuse: YOUTH_NO_HARDER };

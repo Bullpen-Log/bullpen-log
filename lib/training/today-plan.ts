@@ -10,6 +10,7 @@ import { pickWorkoutKind } from '@/lib/checkin';
 import { coachConditioningOf, coachMinutesOf, pushBackDiscomfort, takeDayFromCoach } from '@/lib/coach/today';
 import { peekCoachWeek, saveWeek } from '@/lib/coach/refresh';
 import type { DaySlot } from '@/lib/coach/week';
+import { decisionTrace } from '@/lib/training/decision-trace';
 import { limitedBy } from '@/lib/coach/limits';
 import { pickMany } from '@/lib/exercise-meta';
 import { readArmcareRoutine } from '@/lib/armcare/routine';
@@ -90,7 +91,7 @@ export type TodayPlanOptions = {
   /** 조정 카드가 같은 트랜잭션에서 먼저 바꾸는 이번 주 코치 칸 — 저장된 칸 대신 이것으로 본다 */
   coachSlots?: DaySlot[] | null;
 };
-export type TodayPlanWritten = { ok: true; reviewGeneratedAt?: Date } | { error: string };
+export type TodayPlanWritten = { ok: true; reviewGeneratedAt?: Date; retireOffer?: { day: string; generatedAt: Date | null } } | { error: string };
 export type TodayPlanOp =
   /** 오늘 체크인이 없다 — 만들지 않고 돌아간다(예전 redirect 그대로) */
   | { kind: 'noCheckin'; back: string }
@@ -313,7 +314,12 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
   ]);
   const coachSlot = coach.active ? (coach.slots?.find((s) => s.date === toDateKey(today)) ?? null) : null;
   /* 코치 질문의 '피할 동작'(전문가가 정해 준 것) — 매일 일정에서 그 운동을 뺀다. 프로그램 날은 프로그램이 정한 운동 그대로(코치는 피할 동작이 있으면 프로그램을 권하지 않는다) */
-  const dailyLibrary = coach.active && coach.limits.length ? library.filter((ex) => !limitedBy(ex, coach.limits)) : library;
+  const audit = coach.active && coach.healthOk ? decisionTrace() : null;
+  const dailyLibrary = coach.active && coach.limits.length ? library.filter((ex) => {
+    const hit = coach.limits.find(limit => limitedBy(ex, [limit]));
+    if (hit) audit?.trace.mark(ex.id, hit);
+    return !hit;
+  }) : library;
 
   /*
    * 진행 중인 프로그램을 오늘 상태 한 장에 얹는다 — 고르기 점수가 commitments.program 하나로 '최근에 따르는 프로그램인가 · 다음이 언제인가'를
@@ -421,6 +427,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
       };
   const routine = readArmcareRoutine(armRoutine?.plan);
   const built = buildDailyPlan({
+    trace: audit?.trace,
     armUse: {
       planned: routine && !routine.off ? routine.items.map(x=>x.exerciseId) : [],
       completed: completed.map(x=>x.exerciseId),
@@ -495,6 +502,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
    */
   const write = async (tx: Prisma.TransactionClient): Promise<TodayPlanWritten> => {
     let reviewGeneratedAt: Date | undefined;
+    let generatedAt: Date | null = null;
     /* 운동 중에는 다시 만들지 않는다 — 준비와 커밋 사이에 세트를 남겼으면 여기서 막는다(같은 판정을 tx 로, 세트 없이 열린 판은 지운다) */
     if (await workingOutToday(user.id, date, tx)) return { error: WORKING_OUT_ERROR };
     /* 코치 이번 주 틀을 지금 상태로 맞춘 것이 있으면 같이 저장 — 예전에는 읽는 길(currentCoachWeek)이 바로 저장했다 */
@@ -545,6 +553,8 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
           sourceMinutes: pickedMinutes,
         }),
         ...(ownDaily && !programToday ? { ownDaily: true as const } : {}),
+        ...(audit && !programToday && !built.programFallback && !built.program
+          ? { decisionIndex: audit.save(library, built.picks) } : {}),
       };
       const saved = {
         availableEquipment,
@@ -556,6 +566,7 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         !facts.condition.painToday && !facts.condition.rehab &&
         (intent.sourceKind === 'weight' || intent.sourceKind === 'power')
       ) reviewGeneratedAt = saved.generatedAt;
+      generatedAt = saved.generatedAt;
       await tx.dailyTrainingSetup.upsert({
         where: { userId_date: { userId: user.id, date } },
         update: saved,
@@ -597,7 +608,8 @@ export async function prepareTodayPlan(user: TodayPlanUser, formData: FormData, 
         data: { trainingGoal, trainingFocus },
       });
     }
-    return reviewGeneratedAt ? { ok: true, reviewGeneratedAt } : { ok: true };
+    return reviewGeneratedAt ? { ok: true, reviewGeneratedAt }
+      : { ok: true, retireOffer: { day: toDateKey(today), generatedAt } };
   };
 
   return {

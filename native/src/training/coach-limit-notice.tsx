@@ -1,3 +1,5 @@
+import { sameEnds } from '@/lib/coach/period';
+import { LimitPeriod, selectedEnds, type Ends } from '~/coach/limit-period';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { saveCoachAnswer } from '@/app/actions/coach';
@@ -12,19 +14,32 @@ import { Sheet } from '~/workout/sheets';
 
 type Props = {
   all: CoachLimit[];
+  day?: string;
+  ends?: Ends;
   related: CoachLimit[];
   busy: boolean;
-  onSaved: (limits: CoachLimit[]) => void;
+  onSaved: (limits: CoachLimit[], ends?: Ends) => void;
   reload: () => void;
 };
 
-export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props) {
+export function CoachLimitNotice({ all, related, busy, onSaved, reload, day, ends = {} }: Props) {
   const c = usePalette();
-  const [edit, setEdit] = useState<{ original: CoachLimit[]; draft: CoachLimit[] } | null>(null);
+  const [edit, setEdit] = useState<{
+    original: CoachLimit[];
+    draft: CoachLimit[];
+    previous: Ends;
+    ends: Ends;
+    day?: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const summary = limitSummary(related);
+  const until = related.length === 1 && ends[related[0]];
+  const summary = until
+    ? trainingLimitOptions.find((o) => o.value === related[0])!.label + ' · ' + until + '까지 제외해요.'
+    : limitSummary(related);
+  const selected = edit && selectedEnds(edit.draft, edit.ends);
+  const unchanged = !!edit && sameLimits(edit.original, edit.draft) && sameEnds(edit.previous, selected);
   const close = () => {
     if (!pending.current) setEdit(null);
   };
@@ -37,6 +52,7 @@ export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props)
       const result = await rpc<Awaited<ReturnType<typeof saveCoachAnswer>>>('coach.saveCoachAnswer', 'limits', {
         previousLimits: edit.original,
         limits: edit.draft,
+        ...(edit.day ? { periodDay: edit.day, previousLimitUntil: edit.previous, limitUntil: selected } : {}),
       });
       if ('error' in result || !sameLimits(edit.draft, trainingLimits(result.answers.limits))) {
         setEdit(null);
@@ -45,7 +61,7 @@ export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props)
         return;
       }
       setEdit(null);
-      onSaved(trainingLimits(result.answers.limits));
+      onSaved(trainingLimits(result.answers.limits), result.answers.limitUntil);
       toast('피해야 할 동작을 저장했어요.');
     } catch {
       setError('저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.');
@@ -66,7 +82,7 @@ export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props)
           style={st.notice}
           onPress={() => {
             setError(null);
-            setEdit({ original: all, draft: all });
+            setEdit({ original: all, draft: all, previous: ends, ends, day });
           }}
         >
           <Icon name="info" size={17} color={c.link} />
@@ -98,14 +114,11 @@ export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props)
                 </Press>
                 <Press
                   accessibilityRole="button"
-                  disabled={saving || sameLimits(edit.original, edit.draft)}
+                  disabled={saving || unchanged}
                   onPress={() => void save()}
-                  style={[
-                    st.save,
-                    { backgroundColor: sameLimits(edit.original, edit.draft) ? c.raised : '#396ea4' },
-                  ]}
+                  style={[st.save, { backgroundColor: unchanged ? c.raised : '#396ea4' }]}
                 >
-                  <Text style={[st.action, { color: sameLimits(edit.original, edit.draft) ? c.muted : '#fff' }]}>
+                  <Text style={[st.action, { color: unchanged ? c.muted : '#fff' }]}>
                     {saving ? '저장 중…' : '저장'}
                   </Text>
                 </Press>
@@ -116,30 +129,43 @@ export function CoachLimitNotice({ all, related, busy, onSaved, reload }: Props)
           {trainingLimitOptions.map(({ value, label }) => {
             const checked = edit.draft.includes(value);
             return (
-              <Press
-                key={value}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked }}
-                disabled={saving}
-                onPress={() => {
-                  setError(null);
-                  setEdit({
-                    ...edit,
-                    draft: checked ? edit.draft.filter((x) => x !== value) : [...edit.draft, value],
-                  });
-                }}
-                style={[st.row, { borderTopColor: c.line }]}
-              >
-                <Text style={[st.name, { color: c.ink }]}>{label}</Text>
-                <View
-                  style={[
-                    st.check,
-                    { borderColor: checked ? c.link : c.muted, backgroundColor: checked ? c.link : 'transparent' },
-                  ]}
+              <View key={value}>
+                <Press
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  disabled={saving}
+                  onPress={() => {
+                    setError(null);
+                    setEdit({
+                      ...edit,
+                      draft: checked ? edit.draft.filter((x) => x !== value) : [...edit.draft, value],
+                    });
+                  }}
+                  style={[st.row, { borderTopColor: c.line }]}
                 >
-                  {checked ? <Icon name="check" color={c.page} size={16} strokeWidth={3} /> : null}
-                </View>
-              </Press>
+                  <Text style={[st.name, { color: c.ink }]}>{label}</Text>
+                  <View
+                    style={[
+                      st.check,
+                      {
+                        borderColor: checked ? c.link : c.muted,
+                        backgroundColor: checked ? c.link : 'transparent',
+                      },
+                    ]}
+                  >
+                    {checked ? <Icon name="check" color={c.page} size={16} strokeWidth={3} /> : null}
+                  </View>
+                </Press>
+                {checked && edit.day && (
+                  <LimitPeriod
+                    label={label}
+                    day={edit.day}
+                    value={edit.ends[value]}
+                    disabled={saving}
+                    change={(end) => setEdit({ ...edit, ends: { ...edit.ends, [value]: end } })}
+                  />
+                )}
+              </View>
             );
           })}
         </Sheet>

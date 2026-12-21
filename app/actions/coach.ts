@@ -1,5 +1,6 @@
 'use server';
 
+import { sameEnds, coachDay } from '@/lib/coach/period';
 import { sameLimits, trainingLimits } from '@/lib/coach/training-limits';
 import { slotsKey } from '@/lib/coach/tools';
 import { copyOf } from '@/lib/coach/server-copy';
@@ -24,6 +25,8 @@ import { startProgram } from '@/app/actions/program';
 import { slotStateOf } from '@/lib/coach/status';
 import { applyAdjust, readAdjust } from '@/lib/coach/adjust';
 import { coachSlotOf, coachWeekBase } from '@/lib/coach/today';
+import { workoutResults } from '@/lib/coach/workout-result-store';
+import { resultSummary } from '@/lib/coach/workout-result';
 import { buildReview, linkedReviewWeek, reviewWeekOf, type WeekReview } from '@/lib/coach/review';
 import { weekGrowthOf, type CoachRecordsUser } from '@/lib/coach/records';
 import { zonedFormat } from '@/lib/time-zone';
@@ -66,6 +69,7 @@ export async function loadCoachStart() {
     ok: true as const,
     gate,
     status: (profile?.status ?? 'none') as 'none' | 'draft' | 'active' | 'paused',
+    periodDay: coachDay(),
     answers: savedOf(profile?.answers),
     info: {
       age: ageOn(user.birthDate, appNow()),
@@ -98,29 +102,33 @@ export async function saveCoachAnswer(step: unknown, value: unknown): Promise<{ 
   if (gate === 'free' || gate === 'age') return { error: copyOf('cannotStart', await coachLocaleFor(user.id)) };
   if (!(COACH_STEPS as readonly unknown[]).includes(step) || !value || typeof value !== 'object') return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
   const prev = await prisma.coachProfile.findUnique({ where: { userId: user.id }, select: { answers: true, status: true, updatedAt: true } });
-  const next = mergeStep(savedOf(prev?.answers), step as CoachStep, value as Record<string, unknown>, healthOk);
-  if (!next) return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
-  // Training edits just the limits of an already active profile. Reject stale sheets
-  // rather than overwriting answers from another device or a withdrawn consent.
-  if (step === 'limits' && 'previousLimits' in value) {
-    const saved = savedOf(prev?.answers);
-    if (!healthOk || prev?.status !== 'active' || !saved.days?.length ||
-        !sameLimits(trainingLimits(saved.limits), value.previousLimits) ||
-        !('limits' in value) || !sameLimits(trainingLimits(value.limits), value.limits)) {
-      return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
-    }
-    const changed = await prisma.coachProfile.updateMany({
-      where: { userId: user.id, status: 'active', updatedAt: prev.updatedAt },
-      data: { answers: next },
-    });
-    if (changed.count !== 1) return { error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) };
-    return { ok: true, answers: next };
+  const saved = savedOf(prev?.answers);
+  const badAnswer = async () => ({ error: copyOf('chooseAnswerAgain', await coachLocaleFor(user.id)) });
+  // The training sheet requires an active profile. The onboarding step may still be a draft.
+  if (step === 'limits') {
+    const v = value as Record<string, unknown>;
+    const timed = 'limitUntil' in v || 'periodDay' in v;
+    const sheet = 'previousLimits' in v;
+    if (sheet && (prev?.status !== 'active' || !saved.days?.length)) return badAnswer();
+    if ((timed || sheet) && (!healthOk || !sameLimits(trainingLimits(v.limits), v.limits) ||
+        !sameLimits(trainingLimits(saved.limits), sheet ? v.previousLimits : v.previousSelection))) return badAnswer();
+    if (timed && (v.periodDay !== coachDay() || !('limitUntil' in v) ||
+        !sameEnds(saved.limitUntil ?? {}, v.previousLimitUntil))) return badAnswer();
   }
-  await prisma.coachProfile.upsert({
-    where: { userId: user.id },
-    create: { userId: user.id, answers: next, status: 'draft' },
-    update: { answers: next },
-  });
+  const next = mergeStep(saved, step as CoachStep, value as Record<string, unknown>, healthOk);
+  if (!next) return badAnswer();
+  // Answers share one JSON column. An edit to another step must not overwrite newer dates.
+  if (prev) {
+    const changed = await prisma.coachProfile.updateMany({
+      where: { userId: user.id, status: prev.status, updatedAt: prev.updatedAt }, data: { answers: next },
+    });
+    if (!changed.count) return badAnswer();
+  } else {
+    const created = await prisma.coachProfile.createMany({
+      data: [{ userId: user.id, answers: next, status: 'draft' }], skipDuplicates: true,
+    });
+    if (!created.count) return badAnswer();
+  }
   return { ok: true, answers: next };
 }
 
@@ -281,7 +289,14 @@ async function reviewOf(user: CoachRecordsUser, today: string, ws: string | null
     if (consent.valid && Array.isArray(n.discomfort))
       discomfort[d] = (n.discomfort as { id?: unknown; move?: unknown }[]).map((x) => String(x.move ?? x.id ?? '')).filter(Boolean);
   }
-  return buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale: await coachLocaleFor(userId) });
+  const locale = await coachLocaleFor(userId);
+  const review = buildReview({ weekStart: ws, slots, states: slots.map((s) => slotStateOf(s, done[s.date], today)), efforts, discomfort, growth, locale });
+  if (consent.valid) {
+    const results = await workoutResults(userId, today, ws, end).catch(() => []);
+    const summary = resultSummary(results, locale);
+    if (summary) review.lines.push(summary);
+  }
+  return review;
 }
 
 /** 주간 리뷰 [확인] — 그 주 카드를 접는다 */

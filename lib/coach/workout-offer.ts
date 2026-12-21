@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import type { CoachId, Speech } from '@/lib/coach/style';
 import type { CoachLocale } from '@/lib/coach/locale';
 import type { DailyPlan } from '@/lib/report/daily-plan';
 import type { ThemedExercise } from '@/lib/report/theme';
@@ -10,6 +11,7 @@ import {
   type WorkoutSignals,
 } from '@/lib/report/custom-workout';
 import { intensityLevel } from '@/lib/exercise-meta';
+import { approvedSetWhy, approvedSets } from '@/lib/report/coach-set-change';
 import { planPrescription } from '@/lib/report/volume';
 
 type Lift = ThemedExercise & { title: string };
@@ -40,7 +42,7 @@ export function workoutOffer(
   )
     return null;
   const choices = plan.picks
-    .filter((p) => p.slot === 'main')
+    .filter((p) => p.slot === 'main' && !p.coachTarget)
     .map((p) => byId.get(p.exerciseId)!);
   const local = tiredLifts(plan, signals.evidence);
   const tired = new Set(local.map((t) => t.pick.exerciseId));
@@ -82,11 +84,10 @@ const copy = {
   ko: {
     pitch: '최근 투구량이 많았어요.',
     local: '오늘 쓸 부위를 최근에 많이 훈련했어요.',
-    question: '오늘은 한 종목만 한 세트 줄여 볼까요? 지금 일정대로 진행해도 돼요.',
+    question: '오늘은 한 세트 줄여 볼까요? 원래대로 해도 돼요.',
     title: '오늘 운동 조정 제안',
     unit: '세트',
     cta: '한 세트 줄이기',
-    why: '코치와 정한 운동 한 종목만 한 세트 줄였어요.',
   },
   en: {
     pitch: 'Your recent throwing volume was high.',
@@ -96,7 +97,6 @@ const copy = {
     title: 'Adjustment for today',
     unit: ' sets',
     cta: 'Remove one set',
-    why: 'You agreed to do one fewer set on one exercise.',
   },
   ja: {
     pitch: '最近の投球量が多めです。',
@@ -106,22 +106,57 @@ const copy = {
     title: '今日の運動の調整案',
     unit: 'セット',
     cta: '1セット減らす',
-    why: '同意した1種目だけ1セット減らしました。',
   },
 };
+type OfferVoice = { coach: CoachId; speech: Speech };
+function offerKorean(change: OfferChange, voice: OfferVoice) {
+  const casual = voice.speech === 'casual';
+  const why = casual
+    ? change.reason === 'pitch'
+      ? '최근 투구량이 많았어.'
+      : '오늘 쓸 부위를 최근에 많이 훈련했어.'
+    : copy.ko[change.reason];
+  const keep = casual ? '원래대로 해도 돼.' : '원래대로 해도 돼요.';
+  if (voice.coach === 'kang')
+    return [
+      casual ? '오늘은 한 세트 줄이는 걸 권해.' : '오늘은 한 세트 줄이는 걸 권해요.',
+      why,
+      keep,
+    ].join(' ');
+  if (voice.coach === 'choi') {
+    const sets = change.before + '세트에서 ' + change.after + '세트로';
+    return [why, sets + (casual ? ' 줄여 볼까?' : ' 줄여 볼까요?'), keep].join(' ');
+  }
+  if (voice.coach === 'park')
+    return [
+      why,
+      casual ? '오늘은 한 세트 줄여 볼까?' : '오늘은 한 세트 줄여 볼까요?',
+      casual ? '원래대로 해도 돼.' : '원래대로 해도 괜찮아요.',
+    ].join(' ');
+  return (
+    why +
+    ' ' +
+    (casual ? '오늘은 한 세트 줄여 볼까? 원래대로 해도 돼.' : copy.ko.question)
+  );
+}
 export function offerMessage(
   change: OfferChange,
   locale: CoachLocale,
   day: string,
-  token: string
+  token: string,
+  voice: OfferVoice = { coach: 'ai', speech: 'polite' }
 ) {
   const c = copy[locale];
   return {
-    text: c[change.reason] + ' ' + c.question,
+    text:
+      locale === 'ko'
+        ? offerKorean(change, voice)
+        : c[change.reason] + ' ' + c.question,
     act: {
       cards: [
         {
-          id: 'c0',
+          // A tap on a cached message must never approve its replacement.
+          id: 'wo-' + randomUUID(),
           tool: 'change_today',
           title: c.title,
           cta: c.cta,
@@ -156,8 +191,14 @@ export function acceptedPlan(
     change.after !== change.before - 1
   )
     return null;
-  const volume = lowerOne(plan, ex, copy[locale].why);
+  const volume = lowerOne(plan, ex, approvedSetWhy[locale]);
   if (!volume) return null;
-  const next = { ...plan, volume };
+  const { id, before, after } = change;
+  const next = {
+    ...plan,
+    volume,
+    coachSetChange: { id, before, after, reason: change.reason },
+  };
+  if (!approvedSets(next, ex)) return null;
   return { ...next, estimatedMinutes: measuredMinutes(next, byId) };
 }

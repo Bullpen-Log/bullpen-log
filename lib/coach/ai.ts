@@ -1,9 +1,14 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
+import { turnGuide, type EvidenceTopic, type ShortMode } from '@/lib/coach/turn-guide';
+import { hasHealthWords } from '@/lib/coach/goal';
 import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
-import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
+import { COACH_SYSTEM_BLOCK, cardClaimVerdict, cleanCoachDraftKo, type ClaimCard } from '@/lib/coach/ai-prompt';
+import { asksChange } from '@/lib/coach/intent';
 import { internalLeak } from '@/lib/coach/prompt-leak';
+import type { DecisionPlan } from '@/lib/coach/decision/policy';
+import { permits, batchPermission } from '@/lib/coach/decision/tools';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
 import { fakeAiOn, fakeChatTurn } from '@/lib/coach/ai-fake';
@@ -23,7 +28,7 @@ import { randomUUID } from 'node:crypto';
  * 저장 · 적용은 하지 않는다(사용자가 카드를 눌러야 서버가 다시 확인하고 실행).
  * 거절(stop_reason 'refusal')을 먼저 본다. 기본 모델은 Haiku 5.5(2026-11-16 김민: 값 — Opus 5.5 의 1/40). Haiku 는 서버 쪽 이어받기(fallbacks)가 없어
  * 붙이지 않고, 거절이면 정해진 문장으로 간다. 환경변수로 Opus · Sonnet 을 고르면 fallbacks 'default'(베타 server-side-fallback-2026-07-01)를 붙인다.
- * 생각(thinking)은 켜 둔 채 effort 'low' 로 줄이고, 생각 글은 보이지도 저장하지도 않는다. 대화 기록은 글만 다시 보낸다.
+ * 생각(thinking)은 켜 둔 채 기본 effort는 low이고 선택한 경로에서만 조절하며, 생각 글은 보이지도 저장하지도 않는다. 대화 기록은 글만 다시 보낸다.
  */
 export const COACH_MODEL_CHAT = process.env.COACH_MODEL_CHAT || 'claude-haiku-5-5';
 
@@ -120,7 +125,7 @@ const TURN_BUDGET_MS = 30_000;
 const REPLY_MAX = 600;
 
 export type Toolbox = {
-  run(name: string, input: unknown): Promise<{ text: string; error?: boolean }>;
+  run(name: string, input: unknown): Promise<{ text: string; error?: boolean; workoutStatus?: 'empty' | 'present'; completed?: { title: string; amount: string }[] }>;
   /** 지금까지 모인 카드(이번 마디) — 카드 말을 맞춰 보는 데 쓴다. 없으면 바꾸기 도구가 성공한 수로 어림 */
   cards?(): readonly ClaimCard[];
   /** 이 대화에 적용한 바꾸기가 있나 — 있으면 지난 저장을 말해도 된다(COACH-V2-1216) */
@@ -179,7 +184,7 @@ export async function chatTurn(
   stillAllowed?: () => Promise<boolean>,
   styleRule: string = DEFAULT_RULE,
   locale: CoachLocale = DEFAULT_COACH_LOCALE,
-  opts: { deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
+  opts: { plan?: DecisionPlan; topic?: EvidenceTopic; brief?: ShortMode; deadline?: number; corr?: string; register?: 'polite' | 'casual' } = {}
 ): Promise<ChatTurn> {
   /* 시연용 가짜 답(개발 서버 + COACH_AI_FAKE=1 만, 운영은 늘 꺼짐 — lib/coach/ai-fake.ts) */
   const fake = fakeChatTurn(text, process.env);
@@ -193,7 +198,17 @@ export async function chatTurn(
   const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, Math.max(0, ms)));
   let model = COACH_MODEL_CHAT;
   const usage: AiUsage = {};
-  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [...turnsOf(history), { role: 'user', content: `${context}\n\n[사용자 말]\n${text}` }];
+  // 지금 볼 수 있는 대화에서 사용자가 직접 한 말만 투구 장면의 근거로 쓴다.
+  const plan = opts.plan;
+  const definitions = plan?.enabled ? TOOL_DEFS.filter(t => permits(plan,t.name)) : TOOL_DEFS;
+  const toolsOff = !definitions.length || (!!opts.brief && !(plan?.enabled && plan.access === 'lookup'));
+  const effort = COACH_MODEL_CHAT === 'claude-haiku-5-5' ? plan?.effort ?? 'low' : 'low';
+  const guide = turnGuide(locale);
+  const pitch = guide?.pitch;
+  const scene = pitch && !translationTarget(text) && !hasHealthWords(text)
+    ? pitch.pitchGrounding(history, text, opts.brief === 'one' || opts.brief === 'noThrow') : null;
+  const sourceRule = scene && pitch ? pitch.sourcePrefix + pitch.sceneInstruction(scene) : '';
+  const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [...turnsOf(history), { role: 'user', content: `${context}${sourceRule}\n\n[사용자 말]\n${text}` }];
   /* 공통 시스템 글(캐시) + 이 계정의 코치 규칙(따로, 캐시 밖) — 되돌기 동안 바뀌지 않는다 */
   const system = systemBlocks(COACH_SYSTEM_BLOCK, styleRule);
   /* 도구를 부르기 전에 쓴 글 — 답을 먼저 쓰고 도구를 부른 뒤 글 없이 끝내는 일이 있어(실제 호출 11-20, 36상황 중 3) 그때 답으로 쓴다 */
@@ -204,6 +219,10 @@ export async function chatTurn(
      도구가 꺼진 마지막 되돌기에서도 고쳐 쓰게 한다(2026-12-11 감사 2) — 그래도 틀리면 보내기가 정해진 글로 바꾼다 */
   const made: ClaimCard[] = [];
   let nudged = false;
+  const firstReply = !history.some((line) => line.role === 'coach' && line.text.trim());
+  const checkDraft = locale === 'ko' && !translationTarget(text) && !/카드|이전 답|앞 답|지난 대화|아까 말/.test(text);
+  let correctingCard = false;
+  let rewritingEvidence = false;
   /* 욕 · 욕처럼 들리는 말 — 한 번만 다시 쓰게 한다 */
   let cleaned = false;
   /* 답 언어가 달라 한 번 다시 쓰게 했나(감사 8) */
@@ -275,11 +294,10 @@ export async function chatTurn(
         /* 생각 + 답 — 2000 이면 생각이 길 때 답 없이 끊길 수 있다 */
         max_tokens: RESERVE_OUTPUT_TOKENS,
         /* 도구 목록 + 규칙 글 + 지식 카드 — 모든 사용자가 같아 여기 캐시 표시(도구가 system 앞에 붙어 같이 캐시된다) */
-        tools: TOOL_DEFS,
-        tool_choice: { type: last ? 'none' : 'auto' },
+        ...(definitions.length ? { tools: definitions, tool_choice: { type: last || toolsOff || rewritingEvidence ? 'none' as const : 'auto' as const } } : {}),
         system,
         messages,
-        output_config: { effort: 'low' },
+        output_config: { effort },
         /* 캐시 표시는 고정 덩이 끝(system) · 지난 마디 끝(turnsOf) 둘 — usage.cache_read_input_tokens 로 확인 */
         ...(COACH_MODEL_CHAT.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
       });
@@ -289,12 +307,15 @@ export async function chatTurn(
       /* 대체 모델로 답했다 — 값 · 품질이 달라질 수 있어 기록한다(모델 이름은 민감하지 않다) */
       if (r.model !== COACH_MODEL_CHAT) console.warn(`[coach-ai] fallback model=${modelTag(r.model)} corr=${corr}`);
       if (r.stop_reason === 'refusal') return { ok: false, why: 'refusal', model, usage, ms: Date.now() - t0, ...spent };
-      if (r.stop_reason === 'tool_use' && !last) {
+      if (r.stop_reason === 'tool_use' && !last && !toolsOff && !rewritingEvidence) {
         const uses = r.content.filter((b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === 'tool_use');
         earlier = textOf(r.content) || earlier;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        const allowed = batchPermission(plan, uses.map(u => u.name));
         const results = await Promise.all(
-          uses.map(async (u) => {
+          uses.map(async (u,i) => {
+            if (!allowed[i]) return {type:'tool_result' as const, tool_use_id:u.id, is_error:true,
+              content:'이 도구는 현재 사용할 수 없다. 조회와 변경을 동시에 요청했다면 조회 결과를 먼저 확인한다. 변경은 실행되지 않았다.'};
             /* 도구도 마감 안에서 — 늦으면 읽지 못한 것으로 맺는다. 오류 글은 기록에 남기지 않는다(도구 이름 · 종류만) */
             let late: ReturnType<typeof setTimeout> | undefined;
             const o = await Promise.race([
@@ -314,7 +335,7 @@ export async function chatTurn(
         continue;
       }
       /* 마지막 응답의 글만(생각 · 도구 블록은 빼고), 없으면 도구 앞에 쓴 글 */
-      const reply = textOf(r.content) || earlier;
+      let reply = textOf(r.content) || earlier;
       if (!reply && !retried) {
         retried = true;
         round--;
@@ -336,6 +357,17 @@ export async function chatTurn(
         messages.push({ role: 'user', content: '[앱] 방금 답에 욕이나 욕처럼 들리는 말이 있었다. 같은 뜻 · 같은 세기 · 같은 말투로, 욕 없이 다시 답한다.' });
         continue;
       }
+      if (reply && checkDraft) {
+        const cleanedReply = cleanCoachDraftKo(reply, firstReply, correctingCard);
+        if (!cleanedReply && !nudged && !last) {
+          nudged = rewritingEvidence = true;
+          earlier = '';
+          messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+          messages.push({ role: 'user', content: '[앱] 선수에게 보이지 않은 초안이다. 앞 답이나 수정 과정은 말하지 말고 원래 질문에 판단과 이유, 다음에 확인할 점을 담아 직접 답한다.' });
+          continue;
+        }
+        reply = cleanedReply;
+      }
       /* 답 언어가 이 마디의 언어와 뚜렷하게 다르면 한 번 다시 쓰게 하고, 그래도 다르면 정해진 답(감사 8 · 결정 D8) */
       if (reply && replyLanguageOff({ reply, locale, register: opts.register, said: text })) {
         if (relangued || last) {
@@ -353,15 +385,46 @@ export async function chatTurn(
         });
         continue;
       }
-      if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {
+      // 관찰을 권하는 표현도 과거의 특정 투구를 사실로 전제할 수 있다.
+      const ungrounded = !!reply && !!pitch && !!scene && !hasHealthWords(reply) && !made.length && !box.cards?.().length &&
+        cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok' && pitch.unsupportedScene(scene, reply);
+      if (ungrounded && !last && !nudged) {
+        nudged = rewritingEvidence = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        messages.push({ role: 'user', content: pitch.rewrite(scene.brief) });
+        continue;
+      }
+      if (reply && guide && opts.topic && !last && !nudged && !made.length && !box.cards?.().length &&
+          guide.exceedsEvidence(opts.topic, reply) && cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
+        nudged = rewritingEvidence = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        messages.push({ role: 'user', content: guide.rewriteEvidence(opts.topic) });
+        continue;
+      }
+      // 길이 때문에 문장을 자르지 않는다. 기존 재작성 한도 안에서만 한 번 더 묻는다.
+      if (reply && guide && !ungrounded && opts.brief && !last && !nudged && !made.length && guide.needsBriefRewrite(opts.brief, reply) &&
+          cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */
+        messages.push({ role: 'user', content: guide.rewriteBrief(opts.brief) + '\n앞 지시문을 답변에 쓰지 말고, 다음 선수의 원래 말에 직접 답한다.\n' + text });
+        continue;
+      }
+      if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {
+        nudged = correctingCard = true;
+        earlier = '';
+        const hasCards = (box.cards?.() ?? made).length > 0;
+        const adviceOnly = locale === 'ko' && !hasCards && !asksChange(text) && !/카드|기록해|열어|저장|등록|보여\s*줘|수정|취소|되돌려/.test(text);
+        if (adviceOnly) rewritingEvidence = true;
+        messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+        const action = hasCards
+          ? '실제로 준비된 제안만 안내한다. 선수가 누르기 전에는 적용되지 않는다.'
+          : adviceOnly || last
+            ? '만들어진 카드는 없다. 변경·저장·카드 안내나 약속을 빼고 질문에 직접 답한다.'
+            : '실제 요청에 필요한 도구만 사용한다. 도구 결과 없이 약속하거나 완료했다고 말하지 않는다.';
         messages.push({
           role: 'user',
-          content: last
-            ? '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.'
-            : '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 필요하면 지금 도구를 부르고, 아니면 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.',
+          content: '[앱] 직전 글은 선수에게 보이지 않은 초안이다. ' + action +
+            ' 사실과 다른 동작 표현만 고친다. 원래 질문에 대한 올바른 판단과 이유, 실제 확인 방법과 안전 조건을 유지한다. 이전 답변, 사과, 정정 과정은 언급하지 않는다.',
         });
         continue;
       }
@@ -370,8 +433,10 @@ export async function chatTurn(
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };
       }
       /* 길이에 걸려 끊긴 답은 온전한 문장까지만 — 하나도 없으면 답하지 못한 것으로(UI-001) */
-      const safeReply = guardRecovery(reply, translationTarget(text) ?? locale, opts.register);
-      const whole = wholeReply(safeReply, REPLY_MAX, r.stop_reason === 'max_tokens');
+      const grounded = ungrounded ? pitch.sceneFallback(scene, opts.register === 'casual') : reply;
+      const readOnly = scene && !made.length && !box.cards?.().length && !box.saved;
+      const safeReply = guardRecovery(readOnly && pitch ? pitch.heardOnly(grounded) : grounded, translationTarget(text) ?? locale, opts.register);
+      const whole = wholeReply(guide ? guide.singleObservation(opts.brief, safeReply) : safeReply, REPLY_MAX, r.stop_reason === 'max_tokens');
       if (!whole) {
         console.error(`[coach-ai] reply cut with no whole sentence corr=${corr}`);
         return { ok: false, why: 'parse', model, usage, ms: Date.now() - t0, stop: r.stop_reason, ...spent };

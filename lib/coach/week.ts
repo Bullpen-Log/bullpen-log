@@ -144,6 +144,7 @@ export type WeekInput = {
   /** 피해야 할 동작(건강정보 동의가 있을 때만 넘긴다) — 무거운 하체면 운동 칸에 큰 하체를 안 넣고, 던지기면 메커니즘을 안 넣는다.
    *  나머지(점프 · 머리 위로 밀기)는 그날 운동 목록에서 뺀다(lib/coach/limits.ts) */
   limits?: readonly CoachLimit[];
+  limitUntil?: Partial<Record<CoachLimit, string>>;
   /** 진행 중 메커니즘 프로그램의 주당 세션 */
   mechanics: { perWeek: number } | null;
   /** 코치 질문의 우선순위(U30) — 'stamina' 면 운동 날 하나를 컨디셔닝 날로. 그 밖은 계획이 같다(구속은 프로그램 제안 차례만, suggestProgram) */
@@ -337,8 +338,10 @@ export function planWeek(input: WeekInput): DaySlot[] {
     picks = spread(afterFirst(trainable), target);
   }
   /* 프로그램 칸은 프로그램이 정한 대로라 그대로 둔다(진행 중 프로그램은 피할 동작을 모른다 — 프로그램 제안도 안 한다) */
-  const noHeavy = !input.program && !!input.limits?.includes('heavyLower');
+  const excluded = (key: CoachLimit, i: number) => input.limits?.includes(key) &&
+    (!input.limitUntil?.[key] || slots[i].date <= input.limitUntil[key]);
   for (const i of picks) {
+    const noHeavy = !input.program && excluded('heavyLower', i);
     const heavyLower = heavyOk(i) && !noHeavy;
     slots[i].items.push(
       input.program
@@ -396,9 +399,9 @@ export function planWeek(input: WeekInput): DaySlot[] {
   /* 메커니즘 드릴(U23) — 가능한 날, 팔을 다 쓴 날(등판 · 다음 날) · 등판 전날 · 팀 훈련 날은 빼고, 통증이면 안 넣는다(mechanicsFoldOf 와 같은 쪽) */
   if (input.mechanics) {
     if (input.painArm) slots.find((s, i) => !kept.has(i))?.reasons.push('pain');
-    else if (input.limits?.includes('throwing')) slots.find((s, i) => !kept.has(i))?.reasons.push('limit');
+    else if (input.limits?.includes('throwing') && !free.some(i => !excluded('throwing', i))) slots.find((s, i) => !kept.has(i))?.reasons.push('limit');
     else {
-      const ok = free.filter((i) => answers.days.includes(i as Weekday) && slots[i].rank !== 'recovery' && !after(i) && slots[i].rule !== 'outingTomorrow' && !slots[i].items.some((x) => x.kind === 'fixed' && x.what === 'team'));
+      const ok = free.filter((i) => !excluded('throwing', i) && answers.days.includes(i as Weekday) && slots[i].rank !== 'recovery' && !after(i) && slots[i].rule !== 'outingTomorrow' && !slots[i].items.some((x) => x.kind === 'fixed' && x.what === 'team'));
       const order = [...ok.filter((i) => !slots[i].items.some((x) => x.kind === 'program')), ...ok.filter((i) => slots[i].items.some((x) => x.kind === 'program'))];
       const n = Math.max(0, input.mechanics.perWeek - keptCount('mechanics'));
       for (const i of spread(order, n)) slots[i].items.push({ kind: 'mechanics' });

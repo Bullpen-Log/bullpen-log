@@ -331,7 +331,7 @@ const PARK_CATCHUP_MS = 12 * 3_600_000;
 /** 같은 차례로 본다 — 다시 시작을 먼저(같은 운동이 이번 주 목표도 채우면 하나로 합친다) */
 const ORDER: readonly NudgeKind[] = ['kang-start', 'choi-evening', 'park-return', 'park-week', 'weekly', 'rule-game', 'rule-bullpen'];
 /** 다시 정할 때 바로 취소하는 막힘 — 설정 때문에 그 사건을 그때 보낼 수 없게 된 것 */
-const REPLAN_CANCEL: ReadonlySet<NudgeBlock> = new Set<NudgeBlock>(['no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'late', 'next-day']);
+const REPLAN_CANCEL: ReadonlySet<NudgeBlock> = new Set<NudgeBlock>(['paused', 'no-start-time', 'quiet', 'time-gap', 'time-ambiguous', 'late', 'next-day']);
 const weekdayOfDate = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 /** today(포함)부터 7일 안의 그 요일 날짜 */
 export const nextWeekday = (today: string, day: number) => shiftDateKey(today, (day - weekdayOfDate(today) + 7) % 7);

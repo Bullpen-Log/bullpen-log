@@ -51,6 +51,7 @@ import { RecordBand, ThreadHeader } from '~/coach/thread-header';
 import { actTypeText, coachCopy, goalOfferLabel, type CoachCopy } from '~/coach/i18n';
 import type { StyleView } from '~/coach/style-draft';
 import { composerGate, failureText, featuresOf, gateText, generalAfterReply, recheckDelay, sendFailureOf, type ComposerGate, type ServerFeatures } from '~/coach/send-state';
+import { beginWorkoutEdit, workoutView } from '~/coach/live-workout';
 import { confirmOf } from '@/lib/coach/card';
 import { openWithdrawn, reconcileWithdrawn, useWithdrawn, withdrawCards } from '~/coach/withdraw-store';
 import { withdrawTargets } from '~/coach/withdraw-model';
@@ -780,7 +781,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (shown?.key === k) withdrawCards(withdrawTargets(shown.messages, said));
     try {
       const at = coachCacheEpoch();
-      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, ...(sent ? { attach: sent.a } : {}) });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, liveWorkout: workoutView(), ...(sent ? { attach: sent.a } : {}) });
       /* 보내는 동안 비웠다 — 늦게 온 답을 붙이지 않는다(서버도 지운 뒤면 저장하지 않는다, 감사 19) */
       if (at !== coachCacheEpoch()) {
         store.failSend(requestId);
@@ -853,6 +854,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
       setGeneral((g) => (g ? generalAfterReply(g, r).next : g));
       if (after.refetch) void refreshGeneral(null);
       if (landed === store.open()) {
+        if (navigation.isFocused() && AppState.currentState === 'active' && !store.draft(landed) && r.cards.some(card => card.liveSessionId)) expand();
         /* 다시 읽은 대화에 이미 들어 있으면(끊긴 뒤 저장된 답을 다시 받은 것) 두 번 붙이지 않는다 */
         setShown((cur) =>
           cur && cur.key === landed
@@ -1487,9 +1489,17 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
     }
     /* 지우기 · 그만두기는 한 번 더 묻는다(4단계) */
     if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel, [...(card.changes ?? []).map((x) => `${x.label} ${x.from} → ${x.to}`), ...card.lines].join('\n')))) return;
+    const live = card.liveSessionId ? beginWorkoutEdit(card.liveSessionId) : undefined;
+    if (card.liveSessionId && !live) {
+      setErr('운동 화면에서 입력과 저장 상태를 확인한 뒤 다시 눌러 주세요.');
+      return;
+    }
     setBusy(true);
     setErr(null);
-    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id, ...(confirmOf(card) ? [confirmOf(card)] : [])).catch(() => null);
+    const confirm = confirmOf(card);
+    const r = await coachRpc<Awaited<ReturnType<typeof applyCoachCard>>>('coach-chat.applyCoachCard', messageId, card.id,
+      ...(confirm ? [live ? { ...confirm, liveWorkout: live.view } : confirm] : [])
+    ).catch(() => null).finally(() => live?.finish());
     /* 답이 유실됐다 — 다시 누르기 전에 저장됐는지부터 */
     if (!r) return void check();
     setBusy(false);
@@ -1505,6 +1515,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
   };
   const header =
     { applied: u.cardApplied, undone: u.cardUndone, closed: u.cardUnavailable, draft: u.cardDraft, opened: u.cardOpen, suggest: t.cardSuggest, needsTap: t.cardNeedsTap }[cardHead(phase, !!receipt?.undone, !!card.open)];
+  const keepLabel = t.keepWorkout;
   const doneText = receipt?.line ?? (card.open?.kind === 'log' ? t.cardDoneLog : t.tagApplied);
   const showLines = phase !== 'applied' && phase !== 'cancelled' && phase !== 'withdrawing' && phase !== 'unavailable' && phase !== 'ended';
   const quiet = phase === 'unavailable' || phase === 'ended' || phase === 'cancelled' || phase === 'withdrawing';
@@ -1538,11 +1549,11 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {showLines
         ? card.lines.map((l, i) => (
             <Text key={i} style={[TYPE.sub, { color: c.muted }]}>
-              {l}
+              {card.liveSessionId ? l.replaceAll(' / ', '\n').replace(' · 완료 ', '\n완료 ') : l}
             </Text>
           ))
         : null}
-      {phase === 'applied' ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
+      {phase === 'applied' && (!card.liveSessionId || receipt?.line) ? <Text style={[TYPE.sub, { color: receipt?.line ? c.ink : c.link }]}>{doneText}</Text> : null}
       {phase === 'applied' && receipt?.undo && !receipt.undone ? <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.sub, { color: c.muted }]}>{u.cardUndoHint}</Text> : null}
       {phase === 'opened' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardOpened()}</Text> : null}
       {phase === 'drafted' ? <Text style={[TYPE.sub, { color: c.muted }]}>{u.cardDrafted()}</Text> : null}
@@ -1567,8 +1578,8 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       ) : null}
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {card.open ? null : <ActionButton label={t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
-          <ActionButton label={card.cta} a11yLabel={card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
+          {card.open ? null : <ActionButton label={card.id.startsWith('wo-') ? keepLabel : t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
+          <ActionButton label={card.liveSessionId ? '적용' : card.cta} a11yLabel={card.liveSessionId ? '남은 운동에 적용' : card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
     </View>

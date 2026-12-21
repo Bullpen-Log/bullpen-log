@@ -55,6 +55,8 @@ export function forgetCoachLab(userId: string) {
   }
 }
 
+export const withinLabWait = <T>(read: Promise<T>) => soft(read, LAB_WAIT_MS);
+
 const cachedLab = (userId: string) =>
   unstable_cache(() => labOf(userId), ['coach-lab', userId], { tags: [labTag(userId)], revalidate: LAB_KEEP_S })();
 
@@ -86,10 +88,10 @@ async function armcareOf(userId: string, today: string): Promise<CoachAiRecords[
   return { days: days.length, last: days.at(-1) ?? null };
 }
 
-export async function coachRecordsOf(user: CoachRecordsUser, today: string): Promise<CoachAiRecords> {
+export async function coachRecordsOf(user: CoachRecordsUser, today: string, skipLatest = false): Promise<CoachAiRecords> {
   const [lab, mechFocus, armcare] = await Promise.all([
     /* 받아 둔 값의 날짜도 오늘 기준으로 다시 본다 — 1년이 지난 분석 · 날짜 모르는 분석은 보내지 않는다 */
-    soft(cachedLab(user.id).then((lab) => (lab && lab !== 'none' && !withinLookback(lab.date, today) ? ('none' as const) : lab)), LAB_WAIT_MS),
+    skipLatest ? null : withinLabWait(cachedLab(user.id).then((lab) => (lab && lab !== 'none' && !withinLookback(lab.date, today) ? ('none' as const) : lab))),
     soft(mechFocusOf(user.id, today)),
     soft(armcareOf(user.id, today)),
   ]);

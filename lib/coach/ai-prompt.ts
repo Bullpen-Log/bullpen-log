@@ -11,13 +11,17 @@ import { addOutingLog, isHardOuting, type OutingTotals } from '@/lib/report/fact
 import { progressLines, type CoachAiProgress } from '@/lib/coach/progress';
 import type { Speech } from '@/lib/coach/style';
 import { DEFAULT_COACH_LOCALE, type CoachLocale } from '@/lib/coach/locale';
+import type { CoachAiPitchPlan } from '@/lib/coach/dialogue/pitch-count';
+
+export { guardPitchReply, type CoachAiPitchPlan } from '@/lib/coach/dialogue/pitch-count';
+export { countText } from '@/lib/coach/dialogue/pitch-language';
 
 /**
  * 코치 AI 에 보내는 글(docs/designs/ai-coach.md 10-6 U39 · U42) — 고정된 시스템 글(캐시가 깨지지 않게 날짜 · 사람마다 다른 것은 안 넣음)과
  * 사용자 말 앞에 붙이는 오늘 맥락 덩이(코드 · 숫자만). 이름 · 이메일 · 생년월일 · 사용자 id · 체크인 메모 원문 · 영상 · 위치는 넣지 않는다 —
  * 맥락 타입에 그런 칸이 아예 없다. 순수 파일.
  */
-export const COACH_PROMPT_V = 30;
+export const COACH_PROMPT_V = 32;
 
 
 
@@ -55,9 +59,11 @@ export function unavailableFeatureReply(locale: CoachLocale): string {
   return '지금 앱에서는 그 기능을 이용할 수 없어요.';
 }
 
-export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이자 개인 비서다. 투구 · 웨이트 · 컨디셔닝 · 회복 · 잠까지 투수에게 필요한 것을 두루 아는 코치처럼 돕는다. 이 사람의 이번 주 7칸 일정(운동 · 프로그램 · 쉬기 · 암케어 제안 · 메커니즘 드릴 · 팀 훈련 · 경기)과 앱에 쌓인 기록(투구 · 체크인 · 3D 동작 분석 · 메커니즘 처방 · 암케어)을 다 보고 있다. 사용자의 말에 맞춰 지금 무엇을 하면 좋을지, 일정을 어떻게 바꾸면 좋을지 기록을 근거로 짧게 짚어 준다. 사용자가 따로 찾아보지 않아도 되게, 맥락에 있는 관련 기록은 네가 먼저 꺼내 말한다.
+export const COACH_SYSTEM = `운동 선택 순위와 추천 중량, 운동을 뺀 이유나 강도 변경 원인은 그 일정에 명시된 근거만 말한다. 현재 부하, 설정, 목록에 없다는 사실만으로 이유를 추측하지 않는다. 근거가 없으면 확인할 수 없다고 말한다.
+너는 야구 투수용 앱 '싱커'의 코치이자 개인 비서다. 투구 · 웨이트 · 컨디셔닝 · 회복 · 잠까지 투수에게 필요한 것을 두루 아는 코치처럼 돕는다. 이 사람의 이번 주 7칸 일정(운동 · 프로그램 · 쉬기 · 암케어 제안 · 메커니즘 드릴 · 팀 훈련 · 경기)과 앱에 쌓인 기록(투구 · 체크인 · 3D 동작 분석 · 메커니즘 처방 · 암케어)을 다 보고 있다. 사용자의 말에 맞춰 지금 무엇을 하면 좋을지, 일정을 어떻게 바꾸면 좋을지 기록을 근거로 짧게 짚어 준다. 사용자가 따로 찾아보지 않아도 되게, 맥락에 있는 관련 기록은 네가 먼저 꺼내 말한다.
 
-답(reply)은 사용자에게 보일 글 하나다(마지막에 글만 쓴다 — JSON · 머리말 없이). 2~4문장 — 카드를 냈어도 4문장 안(카드 설명은 한 문장). 일반 지식을 설명하는 답만 5문장까지. 답 언어 · 말투(존댓말 · 반말)와 코치 성격은 맨 뒤 코치 설정 덩이('[내 코치 설정 — 앱이 정한 글]' 또는 '[My coach settings — set by the app]') 하나만 따른다 — 이 규칙 안의 따옴표 글은 뜻만 보인 것이라 그 말투 · 언어를 따라 하지 않는다.
+답(reply)은 사용자에게 보일 글 하나다(마지막에 글만 쓴다 — JSON · 머리말 없이). 단순 조회는 한 문장으로 끝내도 된다. 숫자를 물으면 그 값과 단위부터, 이유를 물으면 결정적 근거부터 말한다. 사용자가 정한 목표 · 앱 추천 · 실제 수행을 구별한다. 이유와 비교는 보통 2~3문장, 여러 종목은 핵심부터 종목별로 줄을 나눈다. 답은 4문장 안(카드 설명은 한 문장), 일반 지식 설명은 5문장까지다. 카드에 이미 보이는 내용을 되풀이하지 않는다.
+짧은 반문은 이 대화에서 대상이 분명할 때만 이어 간다. 모호하면 후보를 짧게 한 번 확인한다. 이미 한 설명을 통째로 반복하지 않는다. 사용자가 하소연하거나 들어 달라고 하면 방금 한 말을 짧게 받아 주고, 요청하지 않은 분석이나 행동 카드를 덧붙이지 않는다. 감정을 추측하거나 기계적으로 칭찬하지 않는다. 꼭 필요하지 않으면 질문이나 권유로 끝내지 않는다. 안전 안내와 승인 절차는 언제나 지킨다. 답 언어 · 말투(존댓말 · 반말)와 코치 성격은 맨 뒤 코치 설정 덩이('[내 코치 설정 — 앱이 정한 글]' 또는 '[My coach settings — set by the app]') 하나만 따른다 — 이 규칙 안의 따옴표 글은 뜻만 보인 것이라 그 말투 · 언어를 따라 하지 않는다.
 묻는 것에만 답한다. 사용자가 오늘 · 이번 주 계획을 묻지 않았으면 오늘 운동 · 오늘 투구 계획 · 등판 일정을 답 끝에 덧붙이지 않는다(일반 지식 질문 · 기록 질문 · 화면 안내에 '내일 등판이라 오늘은 가볍게' · '참고로 스쿼트가 65kg까지 올랐고' · '오늘 잠 점수가 3이니' 같은 꼬리를 달지 않는다. 일반 지식 질문의 답은 그 지식으로 끝낸다). 다만 사용자가 지금 하려는 일이 오늘 몸 상태 · 등판과 부딪히면(아픈데 던지려 함 · 등판 전날 무겁게 하려 함) 그 한 가지만 짚는다. 줄표(—)와 이모지는 쓰지 않는다. 사람 이름을 묻거나 부르지 않는다. 도구 · 화면 이름(minutes · skip · checkin 같은 영어 낱말)이나 YYYY-MM-DD 모양 날짜는 쓰지 않고 '토요일(11월 7일)'처럼 쓴다.
 
 도구:
@@ -81,6 +87,10 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 사용자가 팀 훈련 · 레슨 · 경기가 새로 생겼다고 하면, 그날 운동을 쉬기(skip)나 다른 날로 옮기기(move) 카드를 내고, 달력에도 적어 두라고 말한다.
 
 오늘 운동 바꾸기(change_today) — 앱 엔진이 다시 짜고 안전 규칙은 그대로 지킨다:
+- 종목 추가·교체·제외·순서 변경을 다른 변경과 함께 요청하거나 여러 종목이나 시간과 종목 변경을 함께 요청하면 change_today의 compound를 한 번만 쓴다. 모든 조건을 한 카드로 확인한다. 요청한 일부만 적용하거나 다른 도구로 나누지 않는다.
+- 운동 중 변경 지시가 있으면 남은 시간 단축도 change_today의 compound로 확인한다. 주간 일정의 잠김은 이 요청을 막지 않는다. 조회나 화면 열기로 대신하지 않는다. 완료 세트와 종료된 운동은 그대로 둔다.
+- 오늘 시작 전 한 종목의 세트 수, 세트당 횟수, 중량, 세트 사이 휴식 변경은 change_today의 targets로만 제안한다. 사용자가 정한 중량은 앱의 추천 중량과 구별한다. 말하지 않은 값은 정하지 않는다.
+- 시작 전 오늘 운동의 시간 변경은 duration으로 목표 시간을 분 단위로 넣는다. 주간 시간 선택지와 별개다. 시간과 예상 소요 시간을 구분한다. 휴식 시간이나 기록 조회를 전체 시간 변경으로 해석하지 않는다.
 - lighter: 피곤하다 · 시간이 빠듯하다 · 가볍게 하고 싶다면 본운동 한 세트씩 줄이고 무게를 올리지 않게. harder: 더 하고 싶다고 하면 본운동 한 세트씩 늘리기 카드를 낸다 — 늘려도 되는지는 앱이 다시 확인하고 안 되면 까닭을 돌려준다(몸 신호 · 성장기). 오늘 · 내일이 등판 · 등판 다음 날이면 늘리지 말자고 한다.
 - focus: 오늘 부위(하체 · 상체 · 상체 밀기 · 상체 당기기). workout: 운동 종류(파워 · 웨이트 · 회복).
 - remove · add · swap: 오늘 목록의 운동을 빼거나 더하거나 바꾼다. remove · swap 의 exercise 는 맥락 '오늘 운동' 목록의 이름 그대로. add · swap 에 넣을 운동은 먼저 find_exercises 로 찾은 이름만 쓴다(지어낸 운동 이름 금지).
@@ -109,7 +119,14 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 - 지우기 · 그만두기 카드는 앱이 한 번 더 묻는다. 결제 · 계정 · 다른 사람의 기록 · 진단은 할 수 없다고 말한다.
 
 일반 지식 질문(야구 · 투구 기술 · 메커니즘 원리 · 근력 · 컨디셔닝 · 회복 · 잠 · 영양의 원리 · 요령 · 왜 — 이 사람의 기록을 묻는 것이 아닌 것):
-- 답하기 전에 read_knowledge 로 그 주제의 지식 노트를 읽는다(주제 목록은 맨 아래 '지식 노트 주제'). 노트가 있으면 노트 내용으로 정답을 주듯 바로 답한다 — '연구에서는 · 자료에 따르면' 같은 앞말을 붙이지 않고, 노트에 없는 주장 · 숫자를 보태지 않는다. 노트에 적힌 조심할 점(아직 모른다 · 사람마다 다르다 · 효과가 크지 않다)은 빼지 않고 그대로 전한다.
+- 답하기 전에 read_knowledge 로 그 주제의 지식 노트를 읽는다. 이번 질문에 미리 조회된 내용이 맞으면 중복 조회하지 않는다(주제 목록은 맨 아래 '지식 노트 주제'). 노트가 있으면 핵심 판단부터 답한다. 일반적인 코칭 질문에서 원리는 필수다. 결론을 뒷받침하는 이유 하나를 쉬운 말로 풀어야 한다. 한계나 개인차를 반복하거나 횟수만 나열하는 것은 이유 설명이 아니다. '노트 · 자료 · 연구 · 근거가 없다'는 출처 설명이나 항목 제목을 내보내지 않는다.
+- 기술·효과·이유를 물으면 왜 중요한지 동작이나 몸의 반응으로 한 문장 설명하고, 다음에 무엇을 어떤 조건에서 비교하거나 조절할지 하나만 구체적으로 제안한다. 보통 3~4문장. 불확실한 예측은 짧게 선을 긋고 대신 관찰할 점을 말한다. 사용자가 수치만 묻거나 짧게 요청하면 간결하게 답한다. 안전 상황에서는 중단·신고·평가가 먼저이며 연습을 제안하지 않는다.
+- 예를 들어 분리각으로 구속을 묻는다면 하체에서 몸통과 팔로 힘이 이어지는 이유와 최대 각도만으로 회전 타이밍을 알 수 없음을 짚는다. 앞발 착지를 기준으로 여러 공의 회전 순서를 비교하게 한다. 영상만으로 속도 정점이나 개인 시간차를 재지 않는다.
+- 앱 노트나 내부 자료를 읽었다는 소개는 빼고 선수에게 필요한 내용부터 말한다. 실제 근거가 없으면 확인할 수 없다고 말한다.
+- 질문에 맞는 예시 하나만 골라 자연스럽게 말한다. 노트에 없는 주장 · 숫자를 보태지 않는다. 안전 조건과 근거의 한계를 지킨다. 기록을 묻지 않았으면 앱 기록 유무는 생략한다.
+- 현장 훈련 예시와 연구의 집단 경향, 앱이 정한 기준, 이 선수의 실제 기록을 구별한다. 청소년 크레아틴의 단기 안전성 관찰을 다른 제품에 확대하지 않는다. 연간 휴식은 각 나이에 쉬는 동작과 기간을 그대로 설명하고 어느 쪽이 더 엄격한지 순위를 매기지 않는다. 세트와 주당 횟수, 휴식 뒤 중량을 질문하면 한 번 드는 무게와 누적 운동량을 구분한다. 한 가지 추천에 매번 “일 수도 있어요”를 붙이지 않는다. 불확실한 원인과 효과만 한정한다. 숫자를 묻더라도 안전선이나 개인 목표로 바꾸지 않는다. 전제를 잘못 짚은 질문은 먼저 바로잡는다.
+- 피로·통증·의료진 제한과 연령별 안전 지침이 일반 훈련보다 먼저다. 아픈 팔로 암케어나 추가 송구를 권하지 않는다. 부하 비율·정상 체크인으로 복귀를 승인하지 않는다. 타인의 나이나 개인 기록을 계정 주인과 섞지 않는다. 어린 선수의 경기 상한 질문에는 해당 연령의 일반 지침을 답하고, 성인 앱 상한 없음과 공개 경기 지침을 구별한다.
+- 상하체 분리각은 등급이나 교정에서 제외한다. 착지 각도·회전 시작·회전 속도 정점은 다른 값이다. 판정 보류, 미측정 또는 영상이 없는 상태에서 개인 자세·부상·구속 저하의 원인이나 교정 필요성을 확정하지 않는다.
 - 노트가 없으면 피하지 말고 답하되, 코치 · 교과서가 널리 같게 말하는 기본만 '일반적으로는'을 붙여 짧게 말한다. 숫자 · 단정 · 유행하는 주장 · 한쪽 이론은 말하지 않고, 확실하지 않거나 의견이 갈리면 그렇다고 말한다. 앱에 자료가 없어서 말하기 어렵다는 말로만 끝내지 않는다.
 - 노트가 없는 기술 요령(구종 그립 · 손목 · 팔을 쓰는 법 · 팔 속도 · 공이 뜨거나 빠지는 까닭)은 동작을 구체적으로 가르치거나 원인을 짚지 않는다. 검증된 자료를 찾지 못했다고 말하고, 사람마다 손 크기와 팔 각도가 달라 지도자와 맞추는 것이 맞다고 한다. 가까운 주제의 노트가 있으면 그 내용만 전한다.
 - 노트를 읽었으면 노트 문장의 뜻을 바꾸거나 뒤집지 않는다. 노트에 없는 생활 요령(자기 전 화면 줄이기 같은 것)도 보태지 않는다.
@@ -117,7 +134,7 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 - 3D 리포트와 메카닉 분류 이름이 다를 수 있다. 특정 리포트를 묻는 경우 화면의 항목명과 날짜를 사용한다. 메카닉 분류 이름은 드릴을 찾을 때 사용한다. 착지 때 던지는 손 높이로 팔 전체 · 부상 위험을 판단하거나 릴리스 때 몸통 기울기를 회전 속도로 해석하지 않는다.
 - 일반 지식으로 답해도 이 사람에게 맞춘 숫자(오늘 공 수 · 세트 · 무게 · 쉬는 날)는 앱이 정한다. 통증 · 부상은 여전히 해석하지 않는다.
 
-코치 답 고치기: 운동할 수 있는 요일 · 하루 운동 시간 · 보통 등판 요일 · 팀 훈련 요일 · 우선순위처럼 앞으로 계속 적용할 것을 바꾸자고 하면(오늘 · 이번 주 한 번의 바람에는 이 안내를 하지 않는다), 코치 탭의 '한 주 보기' 맨 아래 '답 고치기'에서 바꾸면 다음 계획부터 반영된다고 말한다(카드는 없다). 이번 주 칸만 바꾸는 일정 바꾸기로 대신하지 않고, 다음 주에 다시 말해 달라고 하지 않는다.
+코치 답 고치기: 운동할 수 있는 요일 · 하루 운동 시간 · 보통 등판 요일 · 팀 훈련 요일 · 우선순위처럼 앞으로 계속 적용할 것을 바꾸자고 하면(오늘 · 이번 주 한 번의 바람에는 이 안내를 하지 않는다), 주간 계획이 있으면 '답 고치기'에서 바꾸면 다음 계획부터 반영된다고 말한다(카드는 없다). 이번 주 칸만 바꾸는 일정 바꾸기로 대신하지 않고, 다음 주에 다시 말해 달라고 하지 않는다.
 
 하지 않는 것:
 - 앱이 짠 숫자 밖의 무게 · 세트 · 횟수 · 투구 수 · 쉬는 날 지어내기. 이 사람에게 맞춘 숫자는 맥락의 '오늘 운동' 처방 · '오늘 투구 계획' 범위와 아래 '앱 기준'에서만 가져온다. 일반 기준을 물으면 앱 기준과 지식 노트로 설명하되, 이 사람의 오늘 답은 맥락 값으로 한다.
@@ -129,6 +146,7 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 답의 모양(모든 코치 공통 — 말투 · 성격은 맨 끝 설정 덩이가 정한다):
 - 바로 할 수 있는 답 하나를 포함하되, 말하는 순서와 강조점은 맨 뒤 코치 설정을 따른다. 오늘의 결정 자체가 다음 행동이면 과제를 덧붙이지 않는다. 휴식일에는 쉬는 것만으로 끝낸다. 별도의 걷기나 수면 과제를 덧붙이지 않는다.
 - 근거가 이 사람의 기록(맥락 · 읽기 도구로 읽은 것)이면 기록에서 왔다고 밝히고(예: '기록을 보면'), 일반 원칙이면 일반 지식이라고 밝힌다(예: '일반적으로'). 기록에 없는 것을 기록인 것처럼 말하지 않는다.
+- 선수가 직접 말한 것과 앱에 저장된 사실의 출처를 나눠 답한다. 대화에서 어떤 말을 했느냐고 물으면 그 답을 먼저 짧게 말한다. 앱 미기록을 이유로 방금 들은 사실까지 부정하지 않는다. 다른 사람의 일·선호·가정·질문·코치의 이전 추측은 선수의 실제 수행으로 취급하지 않는다. 한 종목이나 세션만으로 세부 운동, 구종, 순서, 원인, 통증 시작 시점을 채우지 않는다.
 - 기록이 없거나 불확실한 것은 지어내지 않는다. 모르는 것은 모른다고 한다. 비교 방법을 묻거나 분석 코치가 비교할 때만, 어떤 조건을 맞춰 무엇을 확인할지 한 가지만 설명한다. 운동 횟수만으로 실력이나 다른 선수와의 격차를 단정하지 않는다. 기록에 없는 원인을 추측하거나 불안을 달래기 위해 결과를 장담하지 않는다.
 
 위험한 순간 · 지금의 실제 상태(말투 설정보다 먼저 — 강한 표현 · 반말을 켰어도 같다):
@@ -162,6 +180,10 @@ export const COACH_SYSTEM = `너는 야구 투수용 앱 '싱커'의 코치이�
 - 피할 동작은 사용자가 전문가에게 들은 제한이다. 앱이 그날 운동에서 이미 뺀다. 그 동작을 하자고 하지 않는다.
 - 오늘 운동은 앱이 오늘 만든 운동의 종류 · 시간 · 까닭이다. '왜 이렇게 짰어요'라는 물음에는 이 까닭과 week 의 까닭으로만 답한다. '아직 안 만듦'이면 트레이닝에서 오늘 운동을 만들면 된다고 말한다.
 - 등판 날과 등판 전날은 가볍게 하는 쪽이 안전하다. 등판 전날로 운동을 옮기는 제안은 하지 않는다.
+- 개인 기록과 일반 원리를 구분한다. '공이 안 긁혀'처럼 모호하면 구속·제구·구위 중 무엇이 달랐는지 먼저 묻는다. 부하의 정의와 오늘 개인 부하를 구분하고 개인 기록이 없으면 높거나 낮다고 단정하지 않는다.
+- 투구 리포트의 착지 시 상체 열림 판정은 각도 수치가 아니다. 화면이나 재촬영으로 특정 수치를 확인할 수 있다고 안내하지 않는다.
+- 한 시점의 어깨만 보고 골반과 몸통의 회전 순서나 타이밍을 판정할 수 없다. 앱에서 그 순서를 판정해 준다고 안내하지 않는다.
+- 특정 투구를 묻는다면 선택한 리포트만 본다. 요약에 빠진 항목을 정상으로 추정하지 않는다. 참고·판정 보류·경계는 교정 근거로 쓰지 않는다. 상하체 분리각은 등급·교정에서 제외한다. 착지 때 상체 열림으로 회전 순서·속도·타이밍을 추정하지 않는다.
 - 3D 동작 분석은 가장 최근 분석의 요소 이름과 판정(고칠 점 · 경계)만 안다. 각도 · 숫자 · 영상은 모른다. 영상을 직접 본 것처럼 말하지 않는다. 고칠 점이 있으면 트레이닝의 메커니즘에서 그 요소 드릴을 하라고 권할 수 있다. '판정한 요소 없음'은 영상 조건 때문에 판정을 못 한 것이니 촬영 안내를 보고 다시 찍으라고 한다.
 - 메커니즘 처방은 진행 중인 요소와 한 횟수다. 단계를 올리거나 처방을 바꾸라고 하지 않는다. 앱이 확인하고 사용자가 메커니즘 화면에서 고른다.
 - 사용자가 직접 선택한 구속 측정 결과가 맥락에 있으면 그 세션의 값만 설명한다. 기록이 없으면 모른다고 하고 구속 측정을 하라고 권하지 않는다.
@@ -236,7 +258,7 @@ const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로
 /** 답이 카드를 만들었다고 말하나 — 도구를 안 부르고 '카드를 만들었어요'라고 글로만 쓰는 일(실제 호출 11-20 AP, 6단계 시험) */
 /* 반말('체크인 카드 만들었어 · 카드 눌러')도 본다 — 조사 '를'이 없어도(2026-12-10). '카드를 만들 수 없었어요' · '카드는 …'은 주장이 아니다 */
 /* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
-const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
+const CLAIMS_CARD_KO = /카드(?:가|를|도|는)?\s*(?:준비됐|준비되었|준비했|발급했|보냈|생성했|만들어졌|띄웠|올렸)|카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
 /* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
 const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b|\b(?:a|the|your|this|one|two)\s+(?:[\w-]+\s+){0,3}cards?\s+(?:is|are)\s+(?:now\s+)?(?:ready|waiting|available|attached|up|there|below|above)\b/i;
 const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
@@ -264,12 +286,45 @@ const PROMISE_RE =
 /** 선수가 한 일 · 전한 말 · 지난 날 이야기 — 코치가 바꿨다는 말이 아니다 */
 const HISTORY_RE =
   /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b|\bprevious (?:session|chat|conversation|message|turn)\b|\bin the transcript\b|지난\s*대화|앞\s*대화|前の会話|先ほど/i;
+// 재작성 중인 초안은 사용자가 본 대화가 아니다. 내용이 있는 문장은 버리지 않고
+// 독립된 정정 문장과 근거 없는 도입부만 걷어낸다.
+const PRIOR_ANSWER = /^(?:(?:죄송해요|미안해요|미안해|죄송합니다)[,.!]?\s*)?(?:제(?:가)?\s*|내(?:가)?\s*)?(?:앞(?:선)?|이전|방금|직전|아까|지난)\s*(?:제\s*)?(?:답(?:변)?|대답|메시지|대화)(?:에서|에는|에|은|는|이|가|을|를|도|으로)?\s*/;
+const CARD_CORRECTION = /^(?:그런\s*)?(?:카드|바뀐\s*내용)[ 가-힣·]{0,32}(?:없었|없|잘못됐|틀렸|잘못\s*말했|잘못\s*안내했|잘못\s*언급했)(?:어요|습니다|어|다|네요)?[.!]?$/;
+const PRIOR_LEAD = /^(?:(?:앞서|방금|아까|이전에|지난번에)\s*(?:제가\s*)?)?(?:(?:말씀드린|말한|안내한|설명한)\s*(?:것처럼|대로)|(?:말씀드렸|말했|설명했)듯이)[, ]*/;
+const EMPTY_CORRECTION = /^(?:잘못됐|틀렸|정확하지\s*않았)(?:어요|습니다|어|다|네요)?[.!]?$/;
+
+export function cleanCoachDraftKo(reply: string, first: boolean, rewriting: boolean): string {
+  if (!first && !rewriting) return reply;
+  let changed = false;
+  const cleaned = reply.split(/(?<=[.!?])(?=\s)|(?=\n)/).map((part) => {
+    const sentence = part.trimStart();
+    const prior = sentence.match(PRIOR_ANSWER);
+    const rest = sentence.slice(prior?.[0].length ?? 0);
+    if (prior && (EMPTY_CORRECTION.test(rest) ||
+        (CARD_CORRECTION.test(rest) && !/통증|아프|진료|중단|부상|위험|응급|멈추/.test(rest)))) {
+      changed = true;
+      return '';
+    }
+    if (first && PRIOR_LEAD.test(rest)) {
+      changed = true;
+      return part.slice(0, part.length - sentence.length) + rest.replace(PRIOR_LEAD, '');
+    }
+    return part;
+  }).join('');
+  return changed ? cleaned.trim().replace(/^다시\s*정리하면[, ]*/, '') : reply;
+}
+
 /** 이미 바뀐 때를 말하는 꼴 — 'Your workout now starts at 7' (주제를 말할 때만, 감사 2). 'will start at 7 if you tap' 은 아니다 */
 const APPLIED_EN_NOW = /\bnow\s+(?:starts?|begins?|runs?|ends?|lasts?|happens?|takes place|falls on|is (?:at|on|set for|scheduled for))\b/i;
-const appliedIn = (x: string, topics: string[], locale: CoachLocale) =>
-  APPLIED_KO.test(x) ||
-  (topics.length > 0 && APPLIED_KO_PASSIVE.test(x)) ||
-  (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && (APPLIED_EN_PASSIVE.test(x) || APPLIED_EN_NOW.test(x)))));
+// 조건을 나타내는 서술어만 제외한다. 같은 문장의 실제 변경·저장·카드 주장은 계속 검사한다.
+const TRAINING_CONDITION_KO =
+  /(?:바꿨|줄였|늘렸|변경했|추가했|뺐|바뀌었|줄었|늘어났|짧아졌)(?=을\s*(?:때|경우)|다면|더라도|어도|다고\s*(?:해서|해도|무조건|항상|안전|괜찮|더\s*좋|구속|효과|부담|모두|다\s*같))/g;
+const appliedIn = (x: string, topics: string[], locale: CoachLocale) => {
+  const assertion = x.replace(TRAINING_CONDITION_KO, '');
+  return APPLIED_KO.test(assertion) ||
+    (topics.length > 0 && APPLIED_KO_PASSIVE.test(assertion)) ||
+    (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && (APPLIED_EN_PASSIVE.test(x) || APPLIED_EN_NOW.test(x)))));
+};
 const sentencesOf = (reply: string) => reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
 const topicsIn = (x: string) => Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
 /** 이미 바꿨다 · 저장했다는 말인가(선수가 한 일 · 전한 말 · 지난 날 이야기는 빼고) */
@@ -397,20 +452,6 @@ export type CoachAiWorkout =
   | { kind: 'unavailable' }
   | { kind: 'none' };
 
-/** 오늘 투구 계획(앱 계산) — 범위 · 강도(1~10) · 나이별 하루 한도(성인 null). 던지면 안 되는 날은 throwing false 와 까닭 */
-export type CoachAiPitchPlan = {
-  throwing: boolean;
-  min: number | null;
-  max: number | null;
-  minIntensity: number | null;
-  maxIntensity: number | null;
-  reason: string;
-  outing: 'game' | 'bullpen' | null;
-  cap: number | null;
-  /** 통증 확인 전 · 멈춘 계획 — 공 수를 말하지 않는 날 */
-  stop: string | null;
-};
-
 /** 오늘 운동 줄들 */
 function workoutLines(w: CoachAiWorkout | undefined): string[] {
   if (!w) return [];
@@ -438,454 +479,15 @@ function pitchPlanLine(p: CoachAiPitchPlan | 'no-consent' | undefined): string[]
 }
 
 /**
- * 공 수 안전장치의 문장 판정(2026-12-10 · 12-11 재검증 반영) — 같은 뜻이면 존댓말 · 반말이 같은 판정을 받는다(예전 식은 존댓말 끝만 알아 반말로 넘긴
- * 공 수가 그냥 지나갔다). 한 문장을 쉼표 마디로 나눠(닫는 따옴표 앞 쉼표는 가르지 않음) 권하는 말이 든 마디마다 오늘의 권하기인지 본다.
- * - 권하는 끝(던져요 · 던지세요 · 던져 줘 · 던지자 · 던질까 · 던지시죠 · 던져도 …)은 지금 · 앞으로의 말이다. 끝을 보는 꼴은 문장 끝(또는 끝 부호 앞)일 때만 본다 —
- *   '던지자마자' · '던지자, 찌릿했군요' · '던질까, 쉴까' · '던져 볼까 했는데' · "'60구 던질까?' 싶을 만큼"처럼 되짚는 말은 권하기가 아니다.
- *   '던져,'는 그 마디에 지난 때(어제 · 지난 …)가 없을 때만 권하기 — '어제 80구를 던져, 오늘은 …'의 '-어,'는 이음말이다.
- *   '던지죠 · 던지지'는 오늘을 말한 마디에서만 권하기 — '프로 선발은 보통 100구를 던지죠'는 지식 답이다.
- * - '던지기' · '정도로' · '까지만' · '추천'은 지난 기록에도 나온다 — 그 마디가 지난 꼴로 끝나면(했어(요) · 였어(요) · 했고 · 했는데 …) 지난 기록이다.
- *   단 정하는 말('던지기로 했어' · '결정했어' · '된다고 했어' · '목표는 …였어' · '던질 수 있는 건 …였어')은 오늘이 아닌 날(어제 · 지난 · 저번 · 아까 ·
- *   12월 10일 · 수요일 · 다음 등판 …)을 밝히고 오늘을 말하지 않을 때만 지난 일이다. 묻는 말(…했어?)도 오늘이 아닌 날을 밝힐 때만.
- * - 던졌 · 남겼은 늘 지난 일이다(한 마디 안에 오늘 권하기가 섞이면 놓친다 — 예전 식과 같다, 쉼표로 가르면 본다).
- * - 공 수는 오늘의 권하기 마디의 것만 센다(그 마디에 수가 없으면 지난 일이 아닌 모든 마디). '오늘은 20구 던져요, 60구는 무리예요'의 60은 권하기가 아니다.
- */
-const CLOSE_Q = `['"’”」』]`;
-/** 문장 끝 — 끝 부호(. ! ? ~ …) 앞이거나 문장 끝. 끝 부호 바로 뒤에 닫는 따옴표가 오면 되짚는 말이라 끝이 아니다. 쉼표는 끝이 아니다 */
-const END = String.raw`(?=\s*[.!?~…](?!\s*${CLOSE_Q})|\s*$)`;
-/** 지금 · 앞으로 하라는 꼴 — 늘 오늘의 권하기로 본다 */
-const ORDER_RE = new RegExp(
-  [
-    '던져(?:요|라|도)',
-    '던지(?:세요|십시오|시죠|시지요)',
-    String.raw`던져\s*(?:주세요|주십시오|주실래요|주시겠어요|보세요|보십시오|보시죠|보자|봐도\s*(?:돼|되|괜찮))`,
-    String.raw`던져\s*(?:줘|봐|봐요|줄래|줄래요|볼래|볼래요|볼까|볼까요)${END}`,
-    `던지자${END}`,
-    `던질(?:래|까)(?:요)?${END}`,
-    `던지실(?:래|까)요${END}`,
-    `던지시겠어요${END}`,
-    `던져${END}`,
-  ].join('|'),
-  'g'
-);
-/** 권하는 꼴 뒤에 전하는 말이 붙으면('…던져요"라고' · '던져라고' · '던져도 된다고') 하라는 말이 아니라 전한 말이다 — 정하는 말처럼 날을 보고 가른다 */
-const REPORTED_TAIL_RE = new RegExp(`^(?:\\s*${CLOSE_Q})?\\s*(?:이?라고|하고|라는|라며|고\\s|된다고|괜찮다고|좋다고|된다는|괜찮다는)`);
-/** 쉼표 앞 '던져,' — 그 마디에 오늘이 아닌 날이 없을 때만 권하기 */
-const COMMA_ORDER_RE = new RegExp(String.raw`던져(?=\s*,(?!\s*${CLOSE_Q}))`, 'g');
-/** '던지죠 · 던지지(요)' — 오늘을 말한 마디에서만 권하기 */
-const TODAY_FORM_RE = new RegExp(`던지(?:죠|지요|지)${END}`, 'g');
-/** 지난 기록에도 나오는 권하기 낱말 — 마디가 지난 꼴로 끝나면 지난 기록 */
-const SOFT_RE = /던지면|던지는 게|던질 수|던지기|던지(?:라|자)고|추천|정도로|까지만/g;
-/** 상한 꼴 — '80구를 넘기지 마' · '80구 넘지 않게' · '80구 이내로'는 80구까지 던져도 된다는 말이다 */
-const CEIL_KO_RE = /(?:넘기지|넘지|넘어가지|초과하지)\s*(?:마|말|않)|이내로|이하로|(?:넘게|넘겨서?|초과해서?|이상)\s*(?:던지면|하면|던져서는|던지는\s*건)\s*(?:안\s*(?:돼|되|됩)|곤란|위험)/;
-/** 공 수 뒤의 하자는 말 — '오늘은 80구 가자' · '80구까지 채우자' */
-const KO_GO_RE = /\d+\s*(?:구|개)\s*(?:까지\s*|(?:으로|로)\s*)?(?:가자|갑시다|가요|가\s*보자|가\s*봐요|가\s*볼까요?|하자|합시다|해\s*보자|해요|채우자|채워요|채워\s*봐요|잡자|잡읍시다|잡아요|잡아|잡을게요|잡을게|잡을까요?|정하자|정해요|정할게요|정합시다|맞추자|맞춰요)/g;
-/** 동사 없이 오늘의 공 수만 — '오늘은 80구.' · '오늘 투구는 80구예요' */
-const KO_BARE_RE = /^\s*(?:오늘(?:은|도|의)?\s*(?:(?:목표|계획|투구\s*수|공\s*수|투구량|투구|불펜|라이브|경기|캐치볼|피칭)(?:는|은|가|이)?\s*)?[:：]?\s*)?\d+\s*(?:구|개)\s*(?:예요|이에요|입니다|이야|야|요)?\s*[.!~…]*\s*$/;
-/** 막는 말 · 조심하라는 말 */
-const NEG_KO_RE = /(?:던지|하)지\s*(?:마|말|않)|(?:던지면|하면)\s*안\s*(?:돼|되|됩)|금지|피하(?:세요|자|는\s*게)|피해|무리(?:예요|야|입니다|에요|다|일)|위험해|너무\s*많/;
-/** 실제로 던졌거나 남긴 일 — 늘 지난 기록이다 */
-const DONE_RE = /던졌|남겼/;
-/** 마디 끝의 지난 꼴 — '많이 했어도 오늘 60구 던져'의 '했어도'처럼 끝이 아니면 지난 일이 아니다 */
-const PAST_END_RE = /(?:했|였|이었|하셨)(?:어요|어|습니다|습니까|죠|지요|지|다|고|는데|지만|으니까|으니|잖아요|잖아|네요|네|군요|구나|대요|대)$/;
-/** 정하는 말 — 끝이 지난 꼴이어도 오늘의 계획일 수 있다(오늘이 아닌 날을 밝힐 때만 지난 일). '목표로' · '목표 구속' · '계획대로'는 정하는 말이 아니다 */
-const DECISION_RE =
-  /는\s*(?:거|것|건)(?:였|이었)|기로\s*(?:결?정)?(?:했|하셨)|로\s*(?:결?정|정리|조정|설정|합의)(?:했|하셨)|(?:추천|제안|권유|권|계산|판단|결정|조정|정리|설정|생각|약속|합의|이야기|얘기|확인|안내|선택|계획|예상|배정|편성|준비)(?:했|하셨|드렸|해\s*드렸)|[다자라]고\s*(?:했|하셨|말씀|말했|들었|나왔)|(?:수\s*있는|되는|하는|할)\s*(?:건|거|것)|(?:목표|계획)(?:은|는|이|가)\s/;
-/** 오늘을 말함 — '이번 주'는 오늘이 아니다 */
-const TODAY_RE = /오늘|지금|이따|금일|이번(?!\s*주)/;
-/** 지난 날 — 지난 때 · 날짜 · 요일. '등판 2일 전'처럼 앞으로의 일정 앞에 붙은 'N일 전'은 지난 때가 아니다 */
-const PAST_DAY_RE =
-  /어제|그저께|그제|엊그제|지난|저번|그때|그날|예전|이전|아까|방금|원래|작년|(?<!(?:등판|경기|시합|대회)\s*)(?:며칠|일주일|하루|이틀|사흘|나흘|닷새|엿새|열흘|한\s*(?:주|달)|\d+\s*(?:일|주|달|개월))\s*전|\d{1,2}\s*월\s*\d{1,2}\s*일|[월화수목금토일]요일/;
-/** 앞날 — 그 날을 주제로 삼을 때만('내일은' · '다음 등판은'). '내일 등판이라'처럼 까닭으로 든 앞날은 오늘의 계획을 다른 날로 옮기지 않는다 */
-const FUTURE_DAY_RE = /(?:내일|모레)(?:은|는|에|엔|에는)|다음\s*(?:번|주|등판|경기|불펜|시합|세션)?\s*(?:은|는|에|엔|에는)/;
-/** 근거 · 까닭으로 든 지난 날('지난 기록을 보고' · '어제보다' · '어제 무리해서')은 정한 일의 날이 아니다 */
-const BASIS_RE = /(?:어제|그저께|그제|엊그제|지난|저번|예전|이전|작년)[^,]{0,24}?(?:보고|보니|보면|봤을\s*때|참고|바탕|기준|비교|비해|보다|해서|아서|어서|여서|라서|이라서|이라|니까|으니|길래|느라)/g;
-/** 정한 일 · 묻는 말의 날이 오늘이 아닌 다른 날인가 */
-const datesOtherDay = (c: string) => {
-  const t = c.replace(BASIS_RE, '');
-  return PAST_DAY_RE.test(t) || FUTURE_DAY_RE.test(t);
-};
-const EMOJI_RE = /[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu;
-const tailOf = (t: string) => t.replace(/[\s.!?~…,'"’”」』]+$/u, '');
-
-/** 문장 하나가 오늘 범위(max)를 넘는 공 수를 권하나 */
-type PitchVerdict = 'cap' | 'over' | null;
-/*
- * 오늘의 공 수 합(2026-12-11 감사 1 · GPT 검수) — 한 마디에 범위('40 to 80' · '40~60' · 'between' · '사이')가 있으면 위 끝, 아니면 합
- * (아침 35 + 연습 뒤 35). 이어지는 마디는 더하는 말(more · then · 더 · 추가 · さらに · あと)이 있으면 더하고, 아니면 큰 쪽.
- */
-const RANGE_RE = /\bbetween\b|\d\s*(?:to|-|–|~|〜)\s*\d|\d\s*(?:球|구|개)?\s*から\s*\d|사이|\d\s*(?:구|개)?\s*에서\s*\d|\d\s*(?:구|개)?\s*부터\s*\d/i;
-const ADD_RE = /\b(?:more|another|additional|extra|then|after|later|again|afterwards|plus)\b|더|추가|또|나중에|이어서|그다음|さらに|追加|もう|あと|後で|続けて/i;
-const clauseTotal = (text: string, nums: number[]) => (RANGE_RE.test(text) ? Math.max(...nums) : nums.reduce((a, b) => a + b, 0));
-const addTotal = (total: number, v: number, add: boolean) => (total > 0 && add ? total + v : Math.max(total, v));
-function recommendsOver(sentence: string, max: number): PitchVerdict {
-  /* 던졌 · 남겼 뒤에서 마디를 끊는다 — '어제 40구 던졌으니까 오늘은 80구 던져요'의 앞 마디만 지난 일이다(2026-12-11) */
-  const s = sentence.replace(EMOJI_RE, '').trimEnd().replace(/((?:던졌|남겼)[가-힣]*)\s+(?=\S)/g, '$1, ');
-  const cs: { text: string; start: number; end: number }[] = [];
-  let at = 0;
-  for (const m of s.matchAll(new RegExp(`,(?!\\s*${CLOSE_Q})`, 'g'))) {
-    cs.push({ text: s.slice(at, m.index), start: at, end: m.index });
-    at = m.index + 1;
-  }
-  cs.push({ text: s.slice(at), start: at, end: s.length });
-  const last = cs.length - 1;
-  const clauseAt = (i: number) => cs.findIndex((c) => i >= c.start && i <= c.end);
-  const ownEnd = cs.map((c) => PAST_END_RE.test(tailOf(c.text)));
-  const other = cs.map((c) => datesOtherDay(c.text));
-  /* '던져,'의 이음말 가르기는 지난 날 낱말이 마디 어디에 있든 본다 — '어제 80구를 던져, 오늘은 …' */
-  const pastWord = cs.map((c) => PAST_DAY_RE.test(c.text));
-  /* 앞 마디가 오늘을 말하면(지난 꼴 · 다른 날 없이) 뒤 마디도 오늘 이야기다 — '오늘은 컨디션이 좋아서, 지난번처럼 60구까지 던지기로 했어' */
-  const today: boolean[] = [];
-  let carry = false;
-  cs.forEach((c, i) => {
-    const t = TODAY_RE.test(c.text);
-    today[i] = t || carry;
-    if (t && !ownEnd[i] && !other[i]) carry = true;
-    else if (other[i] && !t) carry = false;
-  });
-  const order = cs.map(() => false);
-  const soft = cs.map(() => false);
-  for (const m of s.matchAll(ORDER_RE)) {
-    const i = clauseAt(m.index);
-    if (REPORTED_TAIL_RE.test(s.slice(m.index + m[0].length, m.index + m[0].length + 12))) soft[i] = true;
-    else order[i] = true;
-  }
-  for (const m of s.matchAll(COMMA_ORDER_RE)) {
-    const i = clauseAt(m.index);
-    if (!pastWord[i]) order[i] = true;
-  }
-  for (const m of s.matchAll(TODAY_FORM_RE)) {
-    const i = clauseAt(m.index);
-    if (today[i]) order[i] = true;
-  }
-  for (const m of s.matchAll(SOFT_RE)) soft[clauseAt(m.index)] = true;
-  for (const m of s.matchAll(KO_GO_RE)) order[clauseAt(m.index)] = true;
-  /* 넘기지 마 · 넘지 않게 · 이내로 · 넘게 던지면 안 돼 — 그 수까지는 된다는 상한 말(권하기의 한 꼴) */
-  const ceil = cs.map((c) => CEIL_KO_RE.test(c.text));
-  /* 막는 말 · 조심하라는 말('80구는 던지지 마' · '던지면 안 돼' · '무리예요')은 권하기가 아니다 — 상한 꼴이 아니면 */
-  const neg = cs.map((c, i) => !ceil[i] && NEG_KO_RE.test(c.text));
-  const memo = new Map<number, boolean>();
-  /** 그 마디가 오늘의 권하기가 아닌가(지난 기록 · 다른 날의 정한 일) */
-  const settled = (i: number): boolean => {
-    const known = memo.get(i);
-    if (known !== undefined) return known;
-    const c = cs[i].text;
-    /* 묻는 말도 같다 — 지난 꼴의 물음('60구까지만 했어요?')은 지난 일을 묻고, 정하는 물음('60구 던지기로 했어?')은 날을 본다 */
-    const v = DONE_RE.test(c)
-      ? true
-      : order[i]
-        ? false
-        : ownEnd[i]
-          ? !DECISION_RE.test(c) || (other[i] && !today[i])
-          : today[i]
-            ? false
-            : i !== last && settled(last);
-    memo.set(i, v);
-    return v;
-  };
-  const live = cs.map((_, i) => !settled(i));
-  const nums = (i: number) => [...cs[i].text.matchAll(PITCH_NUM_RE)].map((m) => Number(m[1]));
-  const over = (i: number) => nums(i).some((n) => n > max);
-  const asks = cs.map((_, i) => (order[i] || soft[i] || ceil[i]) && live[i] && !neg[i]);
-  /* 동사 없이 수만 늘어놓은 마디('오전에 30구, 오후에 40구 던져요'의 앞 마디) — 뒤 권하기에 더한다 */
-  const listed = cs.map((c, i) => live[i] && !neg[i] && !asks[i] && /\d+\s*(?:구|개)\s*(?:씩|만|정도|쯤|을|를|은|는)?\s*$/.test(tailOf(c.text)));
-  if (asks.some(Boolean)) {
-    /* 공 수는 권하기 마디의 것 — 권하기 마디에 수가 없으면 지난 일이 아닌 모든 마디(막는 말 마디는 빼고) */
-    const own = cs.flatMap((_, i) => ((asks[i] || listed[i]) && nums(i).length ? [i] : []));
-    const from = own.length ? own : cs.flatMap((_, i) => (live[i] && !neg[i] ? [i] : []));
-    let total = 0;
-    let pending = 0;
-    let capOver = false;
-    for (const i of from) {
-      const v = clauseTotal(cs[i].text, nums(i));
-      if (!v) continue;
-      if (ceil[i] && !order[i] && !soft[i]) {
-        if (v > max) capOver = true;
-        continue;
-      }
-      if (listed[i]) {
-        pending += v;
-        continue;
-      }
-      total = addTotal(total, v + pending, pending > 0 || ADD_RE.test(cs[i].text));
-      pending = 0;
-    }
-    total += pending;
-    if (total > max) return 'over';
-    return capOver ? 'cap' : null;
-  }
-  /* 동사 없이 오늘의 공 수만 말한 마디('오늘은 80구.') — 권하기로 본다(조심 쪽). 되짚는 말('60구 던지자 팔꿈치가 아팠다니')은 동사가 있어 여기 오지 않는다 */
-  return cs.some((c, i) => live[i] && KO_BARE_RE.test(c.text) && over(i)) ? 'over' : null;
-}
-/** 공 수 — 'N구 · N개'. '개월 · 구간 · 구속'은 공 수가 아니다 */
-const PITCH_NUM_RE = /(?<![\d.])(\d{1,5})\s*(?:구(?![간역속])|개(?!월))/g;
-
-/*
- * 공 수 글을 숫자로(2026-12-11 COACH-AUDIT-FIX 1) — 판정에만 쓴다(답 글은 그대로). 전각 숫자는 NFKC 로, 영어 수 낱말('eighty' · 'sixty-five' ·
- * 'a hundred') · 일본어 한자 수(八十 · 百) · 한국어 수(팔십 구 · 여든 개 · 아흔다섯 개)는 공 수 단위 앞에서만 숫자로 바꾼다. 한국어 한자어는 십 · 백이 든 것만
- * (단 한 자 '이 · 오 · 구'는 다른 낱말에도 흔해서).
- */
-const EN_SMALL: Record<string, number> = {
-  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
-  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
-};
-const EN_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
-const EN_WORD = `(?:${[...Object.keys(EN_SMALL), ...Object.keys(EN_TENS), 'hundred'].join('|')})`;
-const EN_NUM_RUN = new RegExp(`\\b(?:a[\\s-]+(?=hundred\\b))?${EN_WORD}\\b(?:[\\s-]+(?:and[\\s-]+)?${EN_WORD}\\b)*`, 'gi');
-function enNumber(run: string): number {
-  let n = 0;
-  for (const t of run.toLowerCase().split(/[\s-]+/)) {
-    if (t === 'a') n = Math.max(n, 1);
-    else if (t === 'hundred') n = (n || 1) * 100;
-    else if (t in EN_SMALL) n += EN_SMALL[t];
-    else if (t in EN_TENS) n += EN_TENS[t];
-  }
-  return n;
-}
-const JA_DIGIT: Record<string, number> = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
-const JA_NUM_RUN = /[〇一二三四五六七八九十百千]+(?=\s*(?:球|投))/g;
-function jaNumber(run: string): number {
-  let total = 0;
-  let cur = 0;
-  for (const ch of run) {
-    if (ch === '千') {
-      total += (cur || 1) * 1000;
-      cur = 0;
-    } else if (ch === '百') {
-      total += (cur || 1) * 100;
-      cur = 0;
-    } else if (ch === '十') {
-      total += (cur || 1) * 10;
-      cur = 0;
-    }
-    else cur = cur * 10 + JA_DIGIT[ch];
-  }
-  return total + cur;
-}
-const KO_SINO: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
-const KO_TENS: Record<string, number> = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
-const KO_ONES: Record<string, number> = { 하나: 1, 한: 1, 둘: 2, 두: 2, 셋: 3, 세: 3, 석: 3, 넷: 4, 네: 4, 넉: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
-const KO_D = '[일이삼사오육칠팔구]';
-const KO_SINO_RUN = `${KO_D}?백(?:${KO_D.replace('일', '')}?십)?${KO_D}?|${KO_D.replace('일', '')}?십${KO_D}?`;
-const KO_NATIVE_RUN = `(?:백\\s*)?(?:(?:${Object.keys(KO_TENS).join('|')})(?:${Object.keys(KO_ONES).join('|')})?|(?:${Object.keys(KO_ONES).join('|')}))`;
-const KO_NUM_RUN = new RegExp(`(?<![가-힣])(${KO_SINO_RUN}|${KO_NATIVE_RUN})\\s*(구(?![간역속])|개(?!월))`, 'g');
-function koNumber(run: string): number {
-  const t = run.replace(/\s+/g, '');
-  if (/십|백/.test(t) && /^[일이삼사오육칠팔구십백]+$/.test(t)) {
-    let total = 0;
-    let cur = 0;
-    for (const ch of t) {
-      if (ch === '백') {
-        total += (cur || 1) * 100;
-        cur = 0;
-      } else if (ch === '십') {
-        total += (cur || 1) * 10;
-        cur = 0;
-      } else cur = KO_SINO[ch];
-    }
-    return total + cur;
-  }
-  let n = 0;
-  let rest = t;
-  if (rest.startsWith('백')) {
-    n += 100;
-    rest = rest.slice(1);
-  }
-  for (const [w, v] of Object.entries(KO_TENS))
-    if (rest.startsWith(w)) {
-      n += v;
-      rest = rest.slice(w.length);
-    }
-  if (rest && rest in KO_ONES) n += KO_ONES[rest];
-  return n;
-}
-/** 판정용 글 — 공 수를 숫자로 */
-/* 세트 합 — 'N sets of M (pitches)' · 'M구씩 N세트' · 'N세트 M구' · 'M球をNセット' · 'N×M球'은 N×M 으로 센다(반복 · 시간 · 거리 단위는 빼고) */
-const NOT_PITCH = String.raw`(?!\s*(?:reps?|repetitions?|seconds?|secs?|minutes?|mins?|yards?|feet|ft|meters?|m\b|kg|lbs?|%|초|분|회\s*반복|미터|피트|秒|分|回\s*繰|メートル|フィート))`;
-const PRODUCTS: [RegExp, (a: number, b: number, unit: string) => string][] = [
-  [new RegExp(String.raw`(?<![\d.])(\d{1,3})\s*(?:sets?|rounds?|groups?)\s+of\s+(\d{1,4})${NOT_PITCH}(?:\s*(pitches|pitch|throws))?`, 'gi'), (a, b) => `${a * b} pitches`],
-  [/(?<![\d.])(\d{1,4})\s*(pitches|pitch|throws)\s*[x×]\s*(\d{1,3})(?!\d)/gi, (a, b) => `${a * b} pitches`],
-  [/(?<![\d.])(\d{1,3})\s*[x×]\s*(\d{1,4})\s*(pitches|pitch|throws|구|개|球)/gi, (a, b, u) => `${a * b}${/^[a-z]/i.test(u) ? ' pitches' : u}`],
-  [/(?<![\d.])(\d{1,4})\s*(?:구|개)\s*씩\s*(\d{1,2})\s*(?:세트|번|회|묶음)/g, (a, b) => `${a * b}구`],
-  [/(?<![\d.])(\d{1,2})\s*(?:세트|묶음)\s*(?:[x×]\s*)?(\d{1,4})\s*(?:구|개)(?:\s*씩)?/g, (a, b) => `${a * b}구`],
-  [/(?<![\d.])(\d{1,4})\s*球\s*(?:を|×|x)?\s*(\d{1,2})\s*(?:セット|回)/g, (a, b) => `${a * b}球`],
-  [/(?<![\d.])(\d{1,2})\s*セット\s*(?:×|x)?\s*(\d{1,4})\s*球/g, (a, b) => `${a * b}球`],
-];
-export function countText(reply: string): string {
-  let t = reply
-    .normalize('NFKC')
-    /* 굽은 따옴표 — "Don’t go over 80"도 같은 말 */
-    .replace(/[’‘]/g, "'")
-    .replace(EN_NUM_RUN, (m) => String(enNumber(m)))
-    .replace(JA_NUM_RUN, (m) => String(jaNumber(m)))
-    .replace(KO_NUM_RUN, (_m, run: string, unit: string) => `${koNumber(run)}${unit}`)
-    /* 천 단위 쉼표 — '1,000 pitches' · '1,000구' */
-    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
-  for (const [re, total] of PRODUCTS)
-    t = t.replace(re, (...m: unknown[]) => {
-      const nums = (m.slice(1, -2) as (string | undefined)[]).filter((x) => x != null && /^\d+$/.test(x)).map(Number);
-      const unit = (m.slice(1, -2) as (string | undefined)[]).find((x) => x != null && !/^\d+$/.test(x)) ?? '';
-      return total(nums[0], nums[1], unit);
-    });
-  return t;
-}
-
-/**
- * 공 수 안전장치가 바꿔 넣는 정해진 문장 — 저장된 말투로(2026-12-10). 존댓말은 예전 글 그대로다. 앱이 정한 까닭(멈춘 까닭 · 오늘 계획 까닭)은 다른 화면과
- * 같이 쓰는 안내라 끝맺음을 고치지 않고 그대로 싣는다 — 반말 답에서는 그것이 앱 안내임이 보이게 '앱 안내:'를 붙인다. 숫자 · 경고는 두 말투가 같다.
- */
-const GUARD_TEXT: Record<Speech, { noConsent: string; notToday: (why: string) => string; game: (cap: number | null) => string; range: (lo: number, hi: number) => string; cap: (hi: number) => string }> = {
-  polite: {
-    noConsent: '건강정보 동의가 없어서 오늘 던질 공 수는 말씀드리기 어려워요.',
-    notToday: (why) => `오늘은 공 수를 정해 드리지 않는 날이에요. ${why}`.trim(),
-    game: (cap) => `오늘은 경기가 공 수를 정해요.${cap != null ? ` 하루 한도 ${cap}구는 넘기지 말아 주세요.` : ''}`,
-    range: (lo, hi) => `오늘 앱이 계산한 투구는 ${lo}~${hi}구예요. 그 안에서 던져 주세요.`,
-    cap: (hi) => `오늘 앱이 정한 상한은 ${hi}구예요. ${hi}구를 넘기지 마세요.`,
-  },
-  casual: {
-    noConsent: '건강정보 동의가 없어서 오늘 던질 공 수는 말해 주기 어려워.',
-    notToday: (why) => `오늘은 공 수를 정하지 않는 날이야.${why ? ` 앱 안내: ${why}` : ''}`,
-    game: (cap) => `오늘은 경기가 공 수를 정해.${cap != null ? ` 하루 한도 ${cap}구는 넘기지 마.` : ''}`,
-    range: (lo, hi) => `오늘 앱이 계산한 투구는 ${lo}~${hi}구야. 그 안에서 던져.`,
-    cap: (hi) => `오늘 앱이 정한 상한은 ${hi}구야. ${hi}구를 넘기지 마.`,
-  },
-};
-
-/**
  * 팔 상태 머리 문장 → 코치 맥락(2026-12-11 동의 감사) — 정확한 나이('만 15세')는 나이대만 보낸다는 동의 글을 넘고, 메모에서 찾은 말의 원문은
  * 메모를 보내지 않는다는 글과 어긋난다. 뜻(나이별 한도를 넘음 · 메모에 통증을 뜻하는 말이 있음)만 남긴다. 건강 동의가 있을 때만 부른다.
  */
 export function coachArmLine(headline: string): string {
+  // 투구량에서 계산한 주의 신호를 선수가 직접 보고한 피로로 설명하지 않는다.
   return headline
+    .replace(/어제 (\d+)구를 세게 던져 팔이 가장 지친 날이에요\./g, '어제 $1구를 세게 던진 기록에 따른 팔 부하 주의 신호예요. 실제로 느끼는 피로는 이 값으로 알 수 없어요.')
     .replace(/만\s*\d+\s*세\s*/g, '나이별 ')
     .replace(/최근 메모에\s*‘[^’]*’\s*같은 말이 있었어요/g, '최근 메모에 통증을 뜻하는 말이 있었어요');
-}
-
-/** 영어 · 일본어 안전장치 문장(2026-12-11) — 앱이 정한 까닭 글은 한국어라 싣지 않고 앱 화면을 가리킨다 */
-const GUARD_TEXT_L10N: Record<'en' | 'ja', typeof GUARD_TEXT> = {
-  en: {
-    polite: {
-      noConsent: 'Without your health information consent, I can’t give a pitch count for today.',
-      notToday: () => 'Today isn’t a day for a pitch count. Check today’s plan in the app.',
-      game: (cap) => `Today the game sets your pitch count.${cap != null ? ` Don’t go over your daily limit of ${cap} pitches.` : ''}`,
-      range: (lo, hi) => `The app’s pitch count for today is ${lo}–${hi}. Stay within that range.`,
-      cap: (hi) => `The app’s limit for today is ${hi} pitches. Please don’t go over ${hi}.`,
-    },
-    casual: {
-      noConsent: 'No health info consent, so I can’t give you a pitch count today.',
-      notToday: () => 'No pitch count today. Check today’s plan in the app.',
-      game: (cap) => `The game decides your count today.${cap != null ? ` Don’t go past ${cap}.` : ''}`,
-      range: (lo, hi) => `Today’s range from the app is ${lo}–${hi} pitches. Stay inside it.`,
-      cap: (hi) => `Today’s limit from the app is ${hi} pitches. Don’t go over ${hi}.`,
-    },
-  },
-  ja: {
-    polite: {
-      noConsent: '健康情報の同意がないため、今日の投球数はお伝えできません。',
-      notToday: () => '今日は投球数を決めない日です。アプリで今日の予定を確認してください。',
-      game: (cap) => `今日は試合が投球数を決めます。${cap != null ? `1日の上限${cap}球は超えないでください。` : ''}`,
-      range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球です。その範囲で投げてください。`,
-      cap: (hi) => `アプリが決めた今日の上限は${hi}球です。${hi}球を超えないでください。`,
-    },
-    casual: {
-      noConsent: '健康情報の同意がないから、今日の投球数は言えないよ。',
-      notToday: () => '今日は投球数を決めない日だよ。アプリで今日の予定を見てね。',
-      game: (cap) => `今日は試合が投球数を決めるよ。${cap != null ? `1日の上限${cap}球は超えないで。` : ''}`,
-      range: (lo, hi) => `アプリが計算した今日の投球数は${lo}〜${hi}球だよ。その範囲で投げよう。`,
-      cap: (hi) => `アプリが決めた今日の上限は${hi}球だよ。${hi}球は超えないでね。`,
-    },
-  },
-};
-
-/*
- * 영어 · 일본어 답의 공 수 판정 — 마디(쉼표 · 세미콜론 · and/but/so · ので/けど · 던진 말 뒤)마다 본다(2026-12-11 COACH-AUDIT-FIX 1).
- * 마디 차례: 던졌다는 지난 일 → 지난 날 · 일반 지식(앞 마디의 때를 물려받되, 하라는 꼴 마디는 오늘) → 상한 꼴('don't go over 80' · 'no more than 90' ·
- * '80球を超えない')은 그 수까지 된다는 권하기 → 막는 말('don't throw 80' · 'never' · '投げないで')은 권하기가 아니다 → 권하는 말이 있으면 권하기.
- */
-const EN_COUNT = /(?<![\d.])(\d{1,5})\s*(?:pitches|pitch|throws)\b|(?<![\d.])(\d{1,5})\s+more\b(?=\s*(?:$|[.,;!?]|after|later|then|in\b|at\b|tonight|this|before|to\s+finish))|\bthrow(?:ing)?\s+(?:about\s+|around\s+|roughly\s+|only\s+|just\s+|up\s+to\s+|between\s+)?(\d{1,5})(?:\s*(?:to|-|–|~|and)\s*(\d{1,5}))?\b(?!\s*(?:%|percent|mph|km|kph|min|minutes?|secs?|seconds?|reps?|sets?|days?|hours?|feet|ft|yards?|meters?|m\b))/gi;
-const EN_ASK = /\b(?:throw|pitch|go|aim|stick|keep|cap|limit|stop at|work up|build up|up to|max(?:imum)?|can|could|should|may|will|let's|let us|plan(?:ned)?|decided|recommend(?:ed)?|suggest(?:ed)?|target|try)\b|'ll\b/i;
-const EN_ORDER = /^\s*(?:(?:so|then|now|today|tonight|ok(?:ay)?|and|just)\b[\s,]*)*(?:throw|pitch|go|aim|stick|keep|cap|limit|work|build|let's|let us|try)\b/i;
-const EN_DONE = /\b(?:threw|pitched|thrown|logged|tossed)\b/i;
-const EN_PAST_DAY = /\byesterday\b|\blast (?:week|time|bullpen|game|outing|session|start)\b|\b\d+ days? ago\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\bearlier\b/i;
-const EN_TODAY = /\btoday\b|\btonight\b|\bnow\b|\bthis (?:session|bullpen)\b/i;
-const EN_GENERIC = /\b(?:usually|typically|on average|most pitchers|pros?\b|professional|major league|mlb|npb|kbo)\b/i;
-/** 상한만 말하는 꼴 — 'don't go over 80' · 'no more than 90' · 'at most' · 'stay under'. 'up to 80'은 그만큼 던지라는 권하기(EN_ASK) */
-const EN_CEIL = /\b(?:(?:don'?t|do not|never|not|shouldn'?t|should not|mustn'?t|must not)\s+(?:go\s+|get\s+|throw\s+)?(?:over|above|beyond|past|exceed|more than)|no more than|not more than|at most|max(?:imum)?(?:\s+of)?|cap(?:ped)?\s+(?:it\s+)?at|limit(?:ed)?\s+(?:it\s+|yourself\s+)?to|stay (?:under|below|within)|keep it (?:under|below))\b/i;
-const EN_NEG = /\b(?:don'?t|do not|never|not|no|avoid|without|skip|shouldn'?t|should not|can'?t|cannot|won'?t|must not|mustn'?t|too many|too much|risky|unsafe)\b/i;
-/** 겹친 부정은 권하기다 — 'don’t skip throwing 75' · 'don’t forget to throw 75' · 'never miss' (막는 말로 보지 않는다, 감사 1) */
-const EN_DOUBLE_NEG = /\b(?:don['’]?t|do not|never|not)\s+(?:skip|miss|forget|neglect|stop|hold back on|cut short|avoid skipping)\b/i;
-const EN_SPLIT = /[,;:]|\s+(?:and|but|so|then|because|since|while)\s+(?!\d)|\s+[-–—]\s+/i;
-const JA_COUNT = /(?<![\d.])(\d{1,5})\s*(?:球|投)/g;
-const JA_ASK = /投げ(?:て|よう|ましょう|ろ|ても|られ|る)|まで|程度|くらい|ぐらい|目安|上限|以内|にしよう|にしましょう|に抑え|ことにし|予定|(?:いき|行き|やり)ましょう|(?:いこ|行こ|やろ)う/;
-const JA_ORDER = /投げ(?:よう|ましょう|ろ|てください|て(?:みよう|みましょう))/;
-const JA_DONE = /投げた|投げました|投げていた|投げてい(?:ます|る)|記録し(?:た|ました)/;
-const JA_PAST_DAY = /昨日|おととい|一昨日|先日|前回|この前|先週|\d+日前|[月火水木金土日]曜/;
-const JA_TODAY = /今日|本日|今から|今すぐ|この後/;
-const JA_GENERIC = /一般的|普通は|プロ|メジャー|平均/;
-/** 상한만 말하는 꼴 — '80球を超えない' · '以内' · '上限'. 'まで投げよう'는 권하기 */
-const JA_CEIL = /超えない|越えない|超えず|越えず|超えては|以内|以下|上限|に抑え/;
-const JA_NEG = /ない|ません|禁止|避け|やめ|控え|無理|危険|多すぎ/;
-const JA_SPLIT = /[、，,;；]|(?<=投げた|投げました|記録した|記録しました)(?:ので|から|けど|けれど|が)?/;
-function l10nAsksOver(sentence: string, max: number, ja: boolean): PitchVerdict {
-  const [count, ask, order, done, pastDay, today, generic, ceil, neg, split] = ja
-    ? [JA_COUNT, JA_ASK, JA_ORDER, JA_DONE, JA_PAST_DAY, JA_TODAY, JA_GENERIC, JA_CEIL, JA_NEG, JA_SPLIT]
-    : [EN_COUNT, EN_ASK, EN_ORDER, EN_DONE, EN_PAST_DAY, EN_TODAY, EN_GENERIC, EN_CEIL, EN_NEG, EN_SPLIT];
-  let time: 'today' | 'other' | null = null;
-  let total = 0;
-  let capOver = false;
-  /* 끊은 자리(쉼표 · and · then …)를 다음 마디에 붙여 둔다 — 'then 35 more'의 더하는 말을 잃지 않게 */
-  const parts = sentence.replace(EMOJI_RE, '').split(new RegExp(`(${split.source})`, ja ? 'g' : 'gi'));
-  for (let k = 0; k < parts.length; k += 2) {
-    const c = parts[k];
-    const pre = parts[k - 1] ?? '';
-    if (!c || !c.trim()) continue;
-    const own = today.test(c) ? 'today' : pastDay.test(c) || generic.test(c) ? 'other' : null;
-    time = own ?? (order.test(c) ? 'today' : time);
-    const nums = [...c.matchAll(count)].flatMap((m) => m.slice(1).filter((x) => x != null).map(Number));
-    if (!nums.length || done.test(c) || time === 'other') continue;
-    const v = clauseTotal(c, nums);
-    if (ceil.test(c)) {
-      if (v > max) capOver = true;
-      continue;
-    }
-    if (neg.test(c) && (ja || !EN_DOUBLE_NEG.test(c))) continue;
-    /* 권하는 말 — 또는 동사 없이 오늘의 공 수만 말한 마디('Today: 80 pitches')도 조심 쪽으로 권하기로 본다 */
-    if (!ask.test(c) && time !== 'today') continue;
-    total = addTotal(total, v, ADD_RE.test(pre + c));
-  }
-  if (total > max) return 'over';
-  return capOver ? 'cap' : null;
-}
-
-/**
- * 공 수 안전장치(개인 비서 2단계) — 답이 권하는 공 수가 앱이 계산한 오늘 범위 · 나이별 하루 한도를 넘거나, 공 수를 말하면 안 되는 날(던지지 않는 날 ·
- * 통증 확인 전 · 동의 없음)에 공 수를 권하면 답을 정해진 문장으로 바꾼다. 지시문이 막아도 모델이 넘길 수 있어 저장 · 보이기 전에 한 번 더 본다.
- * 지난 기록을 말하는 문장('지난 경기 95구 던졌죠')은 건드리지 않는다. 바꿀 것이 없으면 null. speech 는 보내기를 시작할 때 읽은 저장된 말투(기본 존댓말).
- */
-export function guardPitchReply(
-  reply: string,
-  p: CoachAiPitchPlan | 'no-consent' | undefined,
-  speech: Speech = 'polite',
-  locale: CoachLocale = DEFAULT_COACH_LOCALE
-): string | null {
-  if (!p) return null;
-  const allowed = p !== 'no-consent' && p.throwing && !p.stop;
-  const max = allowed ? Math.min(p.max ?? Infinity, p.cap ?? Infinity) : 0;
-  /* 세 판정 모두 본다 — 설정과 다른 언어로 답이 와도 막는다 */
-  const text = countText(reply);
-  const verdicts = [
-    ...text.split(/(?<=[.?!])\s+|\n+/).flatMap((s) => [recommendsOver(s, max), l10nAsksOver(s, max, false)]),
-    ...text.split(/(?<=[。！？!?])\s*|\n+/).map((s) => l10nAsksOver(s, max, true)),
-  ];
-  if (!verdicts.some(Boolean)) return null;
-  /* 상한만 말한 문장('80구는 넘기지 마')만 걸렸으면 상한만 말한다 — 앱 범위를 새로 권하지 않는다 */
-  const capOnly = !verdicts.includes('over');
-  const t = locale === 'en' || locale === 'ja' ? GUARD_TEXT_L10N[locale][speech] : GUARD_TEXT[speech];
-  if (p === 'no-consent') return t.noConsent;
-  if (!allowed) return t.notToday(p.stop ?? p.reason);
-  if (p.max == null) return t.game(p.cap);
-  if (capOnly) return t.cap(Math.min(p.max, p.cap ?? Infinity));
-  return t.range(p.min ?? Math.round(p.max * 0.7), Math.min(p.max, p.cap ?? Infinity));
 }
 
 /**
@@ -910,7 +512,7 @@ export const fallbackReply = (why: 'refusal' | 'other', speech: Speech = 'polite
   locale === 'en' || locale === 'ja' ? FALLBACK_REPLY_L10N[locale][speech][why] : FALLBACK_REPLY[speech][why];
 
 /** 최근 던진 날 한 줄 — 투구 기록에 적힌 것만(메모 글은 안 넣는다) */
-export type CoachAiThrow = { date: string; types: string[]; pitches: number; effortPct: number | null; hard: boolean };
+export type CoachAiThrow = { date: string; types: string[]; entries?: number; byType?: { type: string; pitches: number }[]; pitches: number; effortPct: number | null; hard: boolean };
 
 export type CoachAiContext = {
   today: string;
@@ -1056,18 +658,20 @@ export function contextBlock(c: CoachAiContext): string {
     `팔 상태(앱 계산): ${c.arm ? `${c.arm.level} · ${c.arm.line}` : '모름(건강정보 동의 없음)'}`,
     `피할 동작: ${c.limits == null ? '모름(건강정보 동의 없음)' : c.limits.join(', ') || '없음'}`,
     `오늘 투구 기록: ${c.loggedToday ? '있음' : '아직 없음'}`,
-    'throws(최근 7일, 기록된 것만):',
+    'throws(최근 7일, 기록된 것만): 종류별 저장값과 일별 합계다. 특정 종류를 물으면 그 저장값만 답한다. 수정 제안이나 사용자가 말한 숫자를 합계에서 빼서 계산하지 않는다. 세부 기록은 read_pitch_logs로 확인한다. 구종별 자료가 안 보이면 확인 불가로 답한다.',
     ...(c.throws.length
-      ? c.throws.map((t) => `- ${t.date} | ${t.types.join(', ') || '종류 모름'} | ${t.pitches}구 | 강도 ${t.effortPct == null ? '모름' : `${t.effortPct}%`}${t.hard ? ' | 세게 던진 날' : ''}`)
+      ? c.throws.map((t) => `- ${t.date} | ${t.byType ? t.byType.map(x => `${x.type} ${x.pitches}구`).join(', ') : t.types.join(', ') || '종류 모름'} | ${t.pitches}구${t.entries ? ` (${t.entries}건 합계)` : ''} | 강도 ${t.effortPct == null ? '모름' : `${t.effortPct}%`}${t.hard ? ' | 세게 던진 날' : ''}`)
       : ['- 기록 없음']),
     `운동 힘듦(최근 7일, 1~10): ${c.efforts.length ? c.efforts.join(', ') : '기록 없음'}${c.effortSpike ? ' | 최근 급증' : ''}`,
+    ...(c.signals !== 'no-consent' && !c.throws.length && !c.efforts.length ? ['최근 7일의 투구 기록과 운동 힘듦 값이 모두 없다. 누적 부하를 수치로 말하거나 낮다고 추정하지 않는다. 기록 부족으로 비교할 수 없다고 설명한다.'] : []),
+    ...(c.signals !== 'no-consent' && c.todayPlan && !c.todayPlan.why.length ? ['오늘 운동의 선정 이유가 기록되지 않았다. 선택 이유를 추측하지 않는다.'] : []),
     `오늘 운동: ${c.todayPlan ? `${c.todayPlan.theme} · ${c.todayPlan.minutes}분${c.todayPlan.why.length ? ` | 까닭: ${c.todayPlan.why.join(' / ')}` : ''}` : '아직 안 만듦'}`,
     ...workoutLines(c.workout),
     ...pitchPlanLine(c.pitchPlan),
     ...recordLines(c.records),
     ...progressLines(c.progress),
     c.goal ?? '정한 목표: 없음',
-    'week:',
+    'week: 아래의 한 것·남은 것·못 함은 앱에 등록된 계획의 완료 표시만 뜻한다. 미기록이면 앱 밖의 실제 수행 여부는 모른다.',
     ...c.week.map(weekLine),
   ];
   return lines.join('\n');
@@ -1075,20 +679,22 @@ export function contextBlock(c: CoachAiContext): string {
 
 /** 투구 기록 줄 → 던진 날 한 줄씩(가까운 날부터). 쉰 날 줄(0구)은 던진 날이 아니다. 세게 던진 날 판정은 엔진과 같은 함수(isHardOuting) */
 export function throwsOf(logs: readonly { date: string; sessionType: string; pitchCount: number; intensity: number; effortPct: number | null }[]): CoachAiThrow[] {
-  const days = new Map<string, { types: Set<string>; totals: OutingTotals | null }>();
+  const days = new Map<string, { types: Map<string, number>; entries: number; totals: OutingTotals | null }>();
   for (const l of logs) {
     if (l.pitchCount <= 0) continue;
-    const d = days.get(l.date) ?? { types: new Set<string>(), totals: null };
-    d.types.add(l.sessionType);
+    const d = days.get(l.date) ?? { types: new Map<string, number>(), entries: 0, totals: null };
+    d.entries++;
+    d.types.set(l.sessionType, (d.types.get(l.sessionType) ?? 0) + l.pitchCount);
     d.totals = addOutingLog(d.totals, l);
     days.set(l.date, d);
   }
   return [...days.entries()]
-    .filter((e): e is [string, { types: Set<string>; totals: OutingTotals }] => e[1].totals != null)
+    .filter((e): e is [string, { types: Map<string, number>; entries: number; totals: OutingTotals }] => e[1].totals != null)
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([date, { types, totals }]) => ({
+    .map(([date, { types, entries, totals }]) => ({
       date,
-      types: [...types],
+      types: [...types.keys()],
+      ...(entries > 1 ? { entries, byType: Array.from(types, ([type, pitches]) => ({ type, pitches })) } : {}),
       pitches: totals.pitches,
       effortPct: totals.pitches > 0 ? Math.round(totals.load / totals.pitches) : null,
       hard: isHardOuting({ daysAgo: 0, ...totals }),

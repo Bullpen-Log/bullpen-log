@@ -1,40 +1,61 @@
+import type { PitchEvidence } from '@/lib/coach/pitch-evidence';
+import { decideAccess } from '@/lib/release-access';
+import { releaseStage } from '@/lib/release-gate';
 import { selectedReportText } from '@/lib/coach/report-context';
 import { prisma } from '@/lib/prisma';
-import { loadLabJob, loadLabMetaRaw, loadV2Result } from '@/lib/pitch-lab';
+import { loadReportSummaries, loadLabJob, loadLabMetaRaw, loadV2Result } from '@/lib/pitch-lab';
 import { isLabId, readLabMeta } from '@/lib/pitch-lab-meta';
 import { isV2JobId, readPitch3dV2Result } from '@/lib/pitch-3d/v2/contract';
-import { buildReport, isYouth } from '@/lib/pitch-3d/v2/report';
+import { jobReportSummary, buildReport, isYouth } from '@/lib/pitch-3d/v2/report';
 import { distanceMismatch } from '@/lib/velocity-analysis';
 import { summarize } from '@/lib/velocity-meta';
 import type { DaySlot } from '@/lib/coach/week';
 import { readSource } from '@/lib/coach/thread-rules';
 import { reportRecordLabel, velocityRecordLabel, weekRecordLabel } from '@/lib/coach/record-label';
 import type { Db } from '@/lib/coach/threads';
-import { captureDayOf, shotKnown, withinLookback } from '@/lib/coach/lookback';
+import { recentReports, captureDayOf, shotKnown, withinLookback } from '@/lib/coach/lookback';
 import { toDateKey } from '@/lib/pitch-stats';
 import { appNow } from '@/lib/clock';
 
+type Athlete = { id: string; role: string | null | undefined; pilot?: boolean; heightCm: number | null; birthDate: Date | null };
+export type SelectedEvidence = { report?: PitchEvidence };
+
+/** Reopen only the latest current-criteria report in the same window as read_3d_history.
+ * An unjudged item is never filled from another pitch. */
+export async function latestPitchEvidence(user: Athlete, today: string): Promise<PitchEvidence | null> {
+  if (!decideAccess(user, 'pitch3d', { stage: releaseStage() }).allowed) return null;
+  const [top] = recentReports(await loadReportSummaries(user.id), today);
+  if (!top) return null;
+  const target: SelectedEvidence = {};
+  await selectedRecord(user, { kind: 'report', id: top.reportId }, [], target, top.finishedAt);
+  return target.report ?? null;
+}
+
 /** Resolve each question against the displayed record, including the displayed analysis revision. */
-export async function selectedRecord(user: { id: string; heightCm: number | null; birthDate: Date | null }, source: unknown, week: DaySlot[]) {
+export async function selectedRecord(user: Athlete, source: unknown, week: DaySlot[], target?: SelectedEvidence, latestAt?: string | null) {
   const userId = user.id;
   if (!source || typeof source !== 'object' || !('kind' in source) || !('id' in source)) return null;
   const { kind, id } = source;
   if (kind === 'week' && week.length > 0 && id === week[0].date) {
     return id + '부터 시작하는 이번 주 훈련 계획. 위 7일 일정의 날짜별 계획과 진행 상태를 사용한다.';
   }
-  if (kind === 'report' && isLabId(id) && 'jobId' in source && isV2JobId(source.jobId)) {
+  if (kind === 'report' && isLabId(id)) {
+    if (!decideAccess(user, 'pitch3d', { stage: releaseStage() }).allowed) return null;
     const [job, meta] = await Promise.all([loadLabJob(userId, id), loadLabMetaRaw(userId, id)]);
-    if (!job || job.shownJobId !== source.jobId || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
-    const result = readPitch3dV2Result(await loadV2Result(userId, id, source.jobId));
-    if (!result?.ok || result.jobId !== source.jobId) return null;
-    const setup = readLabMeta(meta, '');
-    /* 고른 리포트도 최근 1년 안 · 날짜를 아는 것만 보낸다(동의 글 ④ · 결정 D3) — 못 보내면 까닭을 따로 알린다 */
+    if (!job || (meta && typeof meta === 'object' && 'kind' in meta && meta.kind === 'marker')) return null;
+    if (latestAt !== undefined && (!jobReportSummary(job) || latestAt !== (job.finishedAt ?? job.requestedAt))) return null;
+    const jobId = latestAt !== undefined ? job.shownJobId : 'jobId' in source ? source.jobId : null;
+    if (!isV2JobId(jobId) || job.shownJobId !== jobId) return null;
     if (!withinLookback(captureDayOf(meta), toDateKey(appNow()))) return 'too-old' as const;
+    const result = readPitch3dV2Result(await loadV2Result(userId, id, jobId));
+    if (!result?.ok || result.jobId !== jobId) return null;
+    const setup = readLabMeta(meta, '');
     const report = buildReport(result, {
       heightCm: setup.heightCm ?? user.heightCm,
       ground: setup.ground ?? 'mound',
       youth: isYouth(user.birthDate, new Date()),
     });
+    if (target) target.report = { day: captureDayOf(meta), shot: shotKnown(meta), items: report.items };
     return selectedReportText(captureDayOf(meta), report.items, shotKnown(meta));
   }
   if (kind !== 'velocity' || typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return null;

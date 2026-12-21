@@ -12,7 +12,7 @@ import { isTimeZone } from '@/lib/time-zone';
  * 후보는 보낸다는 약속이 아니다 — 그때의 조건(아직 시작 안 함 · 같은 단위 기록 있음 등)을 서버가 다시 보고 맞을 때만 보낸다.
  * 조용한 시간 안의 후보는 보내지 않으니 건너뛴다(서버도 quiet 로 막는다). 오늘 '이미 했음' · '건너뛰기'면 오늘 김강단 알림은 없다.
  */
-type V = Pick<CoachNotifyView, 'nudges' | 'on' | 'tz' | 'hasPush' | 'pausedUntil' | 'today' | 'quiet' | 'weekly' | 'evening' | 'start' | 'kinds' | 'todayReply'>;
+type V = Pick<CoachNotifyView, 'nudges' | 'on' | 'tz' | 'hasPush' | 'pausedUntil' | 'today' | 'quiet' | 'weekly' | 'evening' | 'start' | 'kinds' | 'todayReply' | 'rules' | 'items'>;
 export type NotifyStatus =
   | { kind: 'off' | 'recordsOnly' | 'noTz' | 'noPush' | 'none' }
   | { kind: 'paused'; until: string }
@@ -58,6 +58,9 @@ export function notifyStatusOf(v: V, now: Date): NotifyStatus {
     const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
     for (const nudge of v.kinds) {
       if (!TIMED.has(nudge)) continue;
+      if (nudge === 'weekly' && v.rules?.some(x => x.id === 'weekly' && !x.on)) continue;
+      const resume = v.items?.find(x => x.kind === nudge)?.resumeOn;
+      if (resume && date < resume) continue;
       if (d === 0 && nudge === 'kang-start' && v.todayReply) continue;
       const due = dueOf(v, nudge, date, weekday, tz);
       if (!due || due.getTime() <= now.getTime()) continue;

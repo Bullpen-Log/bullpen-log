@@ -13,7 +13,8 @@ export function memoryViewOf(raw: unknown): CoachMemoryView | null {
     max: typeof r.max === 'number' && r.max > 0 ? r.max : 20,
     items: rows(r.items).flatMap((x) =>
       typeof x.id === 'string' && typeof x.text === 'string' && x.text && Number.isInteger(x.revision)
-        ? [{ id: x.id, text: x.text, revision: x.revision as number, said: x.said === 'settings' ? ('settings' as const) : ('chat' as const), confirmedAt: typeof x.confirmedAt === 'string' ? x.confirmedAt : '' }]
+        ? [{ id: x.id, text: x.text, ...(typeof x.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.until) ? { until: x.until } : {}),
+            ...(x.preference === true ? { preference: true } : {}), revision: x.revision as number, said: x.said === 'settings' ? ('settings' as const) : ('chat' as const), confirmedAt: typeof x.confirmedAt === 'string' ? x.confirmedAt : '' }]
         : []
     ),
     log: rows(r.log).flatMap((x) => {

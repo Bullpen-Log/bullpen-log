@@ -52,6 +52,7 @@ export type TurnRefs = {
 };
 export type LastChange = { pending?: boolean; messageId: string; card: CoachCard & { receipt: CardReceipt } };
 export type RecordSession = {
+  liveEdit?: boolean;
   user: { id: string; role: string | null | undefined; pilot?: boolean; /** 3D 비교만 — 성장기 · 키(리포트 화면과 같은 값) */ birthDate?: Date | null; heightCm?: number | null };
   today: string;
   said: string;
@@ -157,7 +158,7 @@ export const RECORD_READERS: Record<string, (s: RecordSession, input: Record<str
   },
   async read_today_workout(s) {
     if (!decideAccess(s.user, 'training', { stage: releaseStage() }).allowed) return { text: '이 사람은 지금 트레이닝을 쓸 수 없어요.', error: true };
-    return { text: workoutNowText(await workoutNow(prisma, s.user.id, s.today)) };
+    return { text: workoutNowText(await workoutNow(prisma, s.user.id, s.today), s.liveEdit) };
   },
   async compare_3d(s, input) {
     if (!decideAccess(s.user, 'pitch3d', { stage: releaseStage() }).allowed) return { text: '이 사람은 지금 3D 동작 분석을 쓸 수 없어요.', error: true };

@@ -152,8 +152,9 @@ export async function generateTodayPlan(formData: FormData) {
   const saved = await runTxOp(op);
   if ('error' in saved) return { ok: false as const, error: saved.error };
   // 채팅이 실패해도 이미 저장한 직접 선택 일정은 성공이다. 코치의 재생성에서는 새 제안을 보내지 않는다.
-  if (saved.reviewGeneratedAt) {
-    await postWorkoutOffer(user, saved.reviewGeneratedAt).catch(() => {
+  const review = saved.reviewGeneratedAt ?? saved.retireOffer;
+  if (review) {
+    await postWorkoutOffer(user, review).catch(() => {
       console.warn('[coach] workout offer skipped');
     });
   }

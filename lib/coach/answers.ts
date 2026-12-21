@@ -1,3 +1,4 @@
+import { coachDay, isDay, periodEnds } from '@/lib/coach/period';
 import type { DaySlot, ReasonCode, SlotItem, Weekday } from '@/lib/coach/week';
 import { shortenedMinutes } from '@/lib/engine/shorten';
 
@@ -21,6 +22,7 @@ export type CoachSaved = {
   place?: CoachPlace;
   /** 피해야 할 동작 — 건강정보라 동의가 있을 때만 저장(U18). 계획기(큰 하체 · 메커니즘)와 오늘 운동 만들기(lib/coach/limits.ts)가 읽는다 */
   limits?: CoachLimit[];
+  limitUntil?: Partial<Record<CoachLimit, string>>;
 };
 
 export const COACH_PRIORITIES = [
@@ -74,7 +76,23 @@ const weekdays = (v: unknown): Weekday[] | null =>
   Array.isArray(v) && v.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ? ([...new Set(v)].sort() as Weekday[]) : null;
 const pick = <T extends string>(list: readonly { value: T }[], v: unknown): T | null => (list.some((o) => o.value === v) ? (v as T) : null);
 
-export const savedOf = (json: unknown): CoachSaved => (json && typeof json === 'object' && !Array.isArray(json) ? (json as CoachSaved) : {});
+function withEnds(saved: CoachSaved, limits: CoachLimit[], ends: NonNullable<CoachSaved['limitUntil']>): CoachSaved {
+  const next = { ...saved, limits };
+  delete next.limitUntil;
+  const entries = limits.flatMap((key) => isDay(ends[key]) ? [[key, ends[key]]] : []);
+  if (entries.length) next.limitUntil = Object.fromEntries(entries);
+  return next;
+}
+
+export function savedOf(json: unknown, day = coachDay()): CoachSaved {
+  const saved = json && typeof json === 'object' && !Array.isArray(json) ? json as CoachSaved : {};
+  const ends = saved.limitUntil;
+  if (!ends) return saved;
+  // A missing or corrupt date can never release an existing restriction.
+  const keys = Array.isArray(saved.limits) ? saved.limits : [];
+  const limits = keys.filter(key => COACH_LIMITS.some(o => o.value === key) && (!isDay(ends[key]) || ends[key] >= day));
+  return withEnds(saved, limits, ends);
+}
 
 /** 화면 하나의 답을 검사해 합친다 — 모양이 틀리면 null(저장 안 함). 건강 동의가 없으면 제한은 비운다 */
 export function mergeStep(prev: CoachSaved, step: CoachStep, v: Record<string, unknown>, healthOk: boolean): CoachSaved | null {
@@ -106,10 +124,20 @@ export function mergeStep(prev: CoachSaved, step: CoachStep, v: Record<string, u
       return place ? { ...prev, place } : null;
     }
     case 'limits': {
-      if (!healthOk) return { ...prev, limits: [] };
+      if (!healthOk) return withEnds(prev, [], {});
       if (!Array.isArray(v.limits)) return null;
       const limits = v.limits.filter((x): x is CoachLimit => COACH_LIMITS.some((o) => o.value === x));
-      return { ...prev, limits: [...new Set(limits)] };
+      const selected = [...new Set(limits)];
+      // Older clients submit only the selection. Keep deadlines for unchanged keys.
+      if (!('limitUntil' in v)) return withEnds(prev, selected, prev.limitUntil ?? {});
+      if (!v.limitUntil || typeof v.limitUntil !== 'object' || Array.isArray(v.limitUntil)) return null;
+      const day = coachDay();
+      const allowed = periodEnds(day);
+      for (const [key, end] of Object.entries(v.limitUntil)) {
+        if (!selected.includes(key as CoachLimit) || !isDay(end) || end < day ||
+            (!allowed.includes(end) && prev.limitUntil?.[key as CoachLimit] !== end)) return null;
+      }
+      return withEnds(prev, selected, v.limitUntil as NonNullable<CoachSaved['limitUntil']>);
     }
   }
 }

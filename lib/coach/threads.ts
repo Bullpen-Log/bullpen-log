@@ -136,9 +136,10 @@ export async function threadHistory(db: Db, userId: string, threadId: string, fl
     where: { userId, threadId, createdAt: { gte: floor } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: HISTORY_TURNS,
-    select: { role: true, text: true },
+    select: { role: true, text: true, act: true },
   });
-  return rows.reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'coach', text: m.text }));
+  // Local evidence belongs in the conversation UI only, never in the provider history.
+  return rows.filter(m => !(m.act as { localDecision?: boolean } | null)?.localDecision).reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'coach', text: m.text }));
 }
 
 /** 보내기 하나가 AI 답을 쓰는 동안 잡아 두는 시간 — 이보다 오래면 멈춘 요청으로 보고 다시 보낼 수 있다 */

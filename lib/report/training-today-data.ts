@@ -24,6 +24,7 @@ import { programDayText } from '@/lib/engine/arbiter';
 import { activeProgress } from '@/lib/report/training-home-data';
 import { isOptionalProgramExercise } from '@/lib/program/program';
 import { groupInOrder } from '@/lib/workout/today-display';
+import { targetView } from '@/lib/workout/target-override';
 import { readFrozenPlan, sessionListOf } from '@/lib/workout/session-plan';
 import { summarizeSets, totalVolumeKg, volumeOf, type ExerciseSummary } from '@/lib/workout/summarize';
 import { recentAmounts, type PastAmount } from '@/lib/report/exercise-recent';
@@ -116,6 +117,8 @@ export type TodayGroup = { slot: SlotKey; label: string; hint: string; items: To
 export type TodayMake = {
   /** 현재 적용되는 코치 제한만 전달한다. 이전 서버에는 없다. */
   coachLimits?: CoachLimit[];
+  coachLimitUntil?: Partial<Record<CoachLimit, string>>;
+  coachPeriodDay?: string;
   previous?: { kind: string; focus: string | null; minutes: number | null };
   /** 체크인을 남겼나 — 안 남겼으면 체크인 먼저 */
   checkedIn: boolean;
@@ -250,25 +253,27 @@ function haltedOf(cd: TodayFactsCondition, fallback: string): { reason: string; 
 type TodayFactsCondition = Awaited<ReturnType<typeof loadTodayCore>>['facts']['condition'];
 
 // Same gate as peekCoachWeek, without loading the whole week or any other coach answers into the app.
-async function activeTrainingLimits(user: TodayUser, today: Date): Promise<CoachLimit[]> {
-  if ((ageOn(user.birthDate, today) ?? 0) < CONSENT_MIN_AGE) return [];
+async function activeTrainingLimits(user: TodayUser, today: Date): Promise<Pick<TodayMake, 'coachLimits' | 'coachLimitUntil' | 'coachPeriodDay'>> {
+  if ((ageOn(user.birthDate, today) ?? 0) < CONSENT_MIN_AGE) return {};
   const profile = await prisma.coachProfile.findUnique({
     where: { userId: user.id },
     select: { status: true, answers: true },
   });
-  if (profile?.status !== 'active') return [];
-  const saved = savedOf(profile.answers);
+  if (profile?.status !== 'active') return {};
+  const saved = savedOf(profile.answers, toDateKey(today));
   const limits = trainingLimits(saved.limits);
-  if (!limits.length || !saved.days?.length) return [];
+  if (!limits.length || !saved.days?.length) return {};
   const [paid, consent] = await Promise.all([coachPaid(user), healthConsentFor(user.id)]);
-  return paid && consent.valid ? limits : [];
+  return paid && consent.valid ? {
+    coachLimits: limits, coachLimitUntil: saved.limitUntil, coachPeriodDay: toDateKey(today),
+  } : {};
 }
 
-export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false): Promise<TrainingToday> {
+export async function loadTrainingToday(user: TodayUser, today: Date, includeCoachLimits = false, sharedCore?: ReturnType<typeof loadTodayCore>): Promise<TrainingToday> {
   /* 웹 페이지와 같은 차례 — 오늘 셈 · 메모 · 별 · 오늘 판을 같이, 프로그램 줄은 오늘 셈(지난 판 닫기) 뒤에 */
   const midnight = new Date(`${toDateKey(today)}T00:00:00.000Z`);
   const [core, trainingNote, favExercises, openedSession, coachLimits] = await Promise.all([
-    loadTodayCore(user, today),
+    sharedCore ?? loadTodayCore(user, today),
     prisma.dailyTrainingNote.findUnique({
       where: { userId_date: { userId: user.id, date: midnight } },
       select: { intensity: true, memo: true },
@@ -278,7 +283,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
       where: { userId_date: { userId: user.id, date: midnight } },
       select: { id: true, status: true, plan: true, activeSeconds: true, _count: { select: { sets: true } } },
     }),
-    includeCoachLimits ? activeTrainingLimits(user, today) : [],
+    includeCoachLimits ? activeTrainingLimits(user, today) : {},
   ]);
   const { savedPlan, picked, doneIds, shownPicks, droppedForSafety, droppedForArmcare } = core;
   /* 부딪힘(몸 상태)이 있으면 그 경고가 먼저 — 부하 창은 안 띄운다 */
@@ -304,9 +309,15 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
   const emptyProgram = openedSession?.status === 'ACTIVE' && !openedSession._count.sets && readFrozenPlan(openedSession.plan)?.program != null;
   const todaySession = emptyProgram ? null : openedSession;
   const sessionList = sessionListOf(todaySession);
+  const shownTarget = (e: NonNullable<typeof sessionList>[number]) => {
+    if (!e.userTarget) return e.prescription;
+    const t = targetView(e, e.restSeconds ?? null, null, [], { painToday: core.facts.condition.painToday });
+    const basis = e.load?.massBasis === 'perImplement' ? '한 손 ' : '';
+    return t.targetKg == null ? t.prescription : (t.prescription ?? '') + ' · 목표 ' + basis + t.targetKg + 'kg';
+  };
   const source: { exerciseId: string; slot: (typeof shownPicks)[number]['slot']; manual?: boolean; unsafe: boolean; score?: Extract<(typeof shownPicks)[number], { score?: unknown }>['score']; rx?: string | null }[] =
     sessionList?.length
-      ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: e.prescription }))
+      ? sessionList.map((e) => ({ exerciseId: e.id, slot: e.slot, unsafe: false, rx: shownTarget(e) }))
       : shownPicks.map((p) => ({ exerciseId: p.exerciseId, slot: p.slot, manual: p.manual === true, unsafe: p.unsafe, ...('score' in p ? { score: p.score } : {}) }));
   const progressP = sessionList?.length && todaySession?.status === 'ACTIVE'
     ? activeProgress(user.id, { id: todaySession.id, date: midnight }, sessionList)
@@ -439,15 +450,20 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
     optional: isOptionalProgramExercise(e),
     setNos: progress.entries.filter(s => s.exerciseId === e.id).map(s => s.setNo),
   }]));
+  const todayPrescription = (ex: (typeof full)[number]['ex']) => {
+    const text = formatPrescription(planPrescription(ex, savedPlan));
+    const kg = core.facts.condition.painToday ? null : savedPlan?.picks.find(p => p.exerciseId === ex.id)?.coachTarget?.kg;
+    return kg == null ? text : text + ' · 목표 ' + (ex.equipment.includes('덤벨') ? '한 손 ' : '') + kg + 'kg';
+  };
   /* 판 목록은 판의 차례 그대로(운동 화면에서 바꾼 순서), 일정은 구간 차례로 */
-  const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
+  const rows = (sessionList?.length ? full : orderSession(full, SLOT_ORDER, savedPlan?.picks)).map(({ slot, manual, unsafe, score, rx, ex }) => ({
     slot,
     row: {
       id: ex.id,
       title: ex.title,
       category: ex.category,
       description: ex.description,
-      prescription: rx ?? formatPrescription(planPrescription(ex, savedPlan)),
+      prescription: rx ?? todayPrescription(ex),
       thumbUrl: ex.referenceVideoId
         ? referenceThumbUrl(ex.referenceVideoId)
         : ex.thumbPath
@@ -473,7 +489,7 @@ export async function loadTrainingToday(user: TodayUser, today: Date, includeCoa
   const savedMinutes = user.dailyWorkoutMinutes ?? DEFAULT_WORKOUT_MINUTES;
   const lastEquip = await lastEquipP;
   const make = (minutes: number): TodayMake => ({
-    ...(coachLimits.length ? { coachLimits } : {}),
+    ...coachLimits,
     previous: savedPlan?.sourceKind && !savedPlan.program ? {
       kind: savedPlan.sourceKind,
       focus: savedPlan.sourceFocus ?? null,

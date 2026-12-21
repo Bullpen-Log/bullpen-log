@@ -1,3 +1,4 @@
+import { approvedSetId, approvedSets } from '@/lib/report/coach-set-change';
 import { LOCAL_CUT } from '@/lib/report/custom-workout';
 import { overheadPress } from '@/lib/report/daily-roles';
 import { pitchWorkload } from '@/lib/report/pitch-workload';
@@ -210,6 +211,10 @@ export function withSchedule(
       if (before && after && before !== after) changes.push({ title: ex.title, before, after });
     }
   }
+  const target = approvedSetId(scheduled);
+  const lift = target && ids.includes(target) ? byId.get(target) : null;
+  const approved = scheduled && lift ? approvedSets(scheduled, lift) : null;
+  if (approved) changes.push(approved);
   const delta = changes.length && volume ? volume.setDelta : 0;
   const removed =
     custom && scheduled.omitOverhead

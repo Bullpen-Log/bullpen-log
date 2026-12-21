@@ -1,7 +1,16 @@
+import { orderedWorkout } from '@/lib/coach/duration';
 import { coachReportLabel, matchingMechanicsTerms } from '@/lib/coach/report-context';
 import 'server-only';
 import { focusPointLabel } from '@/lib/exercise-meta';
 import { createHash } from 'node:crypto';
+import type { loadTodayCore } from '@/lib/report/today-data';
+import { recoveryRows } from '@/lib/report/recovery-load';
+import { loadSummary } from '@/lib/report/training-load-report';
+import { trainingSubject, spokenDecision, type TrainingTurn, type TrainingFocus } from '@/lib/coach/training-dialogue';
+import { resultQuestion } from '@/lib/coach/workout-result';
+import { workoutResultReply } from '@/lib/coach/workout-result-store';
+import { readWeightEvidence } from '@/lib/coach/weight-decision';
+import { asksLoad, decisionLine, loadLine, weightQuery } from '@/lib/coach/training-decision';
 import { prisma } from '@/lib/prisma';
 import { effortPctOf, shiftDateKey, toDateKey } from '@/lib/pitch-stats';
 import { EVENT_KINDS } from '@/lib/org/rules';
@@ -18,6 +27,9 @@ import { READ_NAMES, WRITE_NAMES, addCard, calendarKindOf, cardMadeText, norm, p
 export type { TodayWork } from '@/lib/coach/tool-defs';
 import type { Toolbox } from '@/lib/coach/ai';
 import { ASSIST_TOOLS, proposeAssist } from '@/lib/coach/assist';
+import { compoundActionText } from '@/lib/coach/dialogue/compound-request';
+import { targetOnlyText } from '@/lib/coach/dialogue/target-request';
+import { todayOnlyText } from '@/lib/coach/dialogue/duration-request';
 import { HOLD_TEXT, painHoldOf, raisesLoad, writeHoldOf } from '@/lib/coach/write-hold';
 import type { CoachLocale } from '@/lib/coach/locale';
 import { visibleExercises, visibleGuides } from '@/lib/library-cache';
@@ -69,6 +81,70 @@ export type ToolSession = {
 /** 이번 주 틀의 지문 — 카드를 만든 그 틀일 때만 일정 바꾸기를 실행한다(그새 바뀌었으면 다시 말해 달라고) */
 export const slotsKey = (slots: unknown) => createHash('sha1').update(JSON.stringify(slots)).digest('hex').slice(0, 16);
 
+// Read only from the same request's training screen. Never serialize the index or
+// recovery evidence into a tool result for the external chat provider.
+// Server-only provenance. Do not forward the exercise identifier or target
+// values to model prompts, telemetry, cards or the persisted thread focus.
+type TrainingEvidence = {
+  kind: 'selection' | 'weight' | 'load' | 'result' | 'clarify' | 'unavailable';
+  weight?: Awaited<ReturnType<typeof readWeightEvidence>>['facts'];
+  load?: 'read' | 'unavailable';
+  plan?: 'current' | 'missing' | 'before_consent';
+};
+
+export async function readTrainingDecision(
+  user: ToolSession['user'], today: string, said: string, agreedAt: string | null,
+  core: Awaited<ReturnType<typeof loadTodayCore>> | null, shown: string[] | null, turn: TrainingTurn
+) {
+  const answer = (text: string, focus?: TrainingFocus, basis: TrainingEvidence = { kind: 'unavailable' }) =>
+    ({ text: spokenDecision(text, turn.speech), focus, basis });
+  if (!canUse({ user }, 'training')) return answer('지금은 트레이닝을 이용할 수 없어요.');
+  if (!agreedAt) return answer('부하와 운동을 고른 이유를 확인하려면 건강정보 이용 동의가 필요해요.');
+  if (resultQuestion(said)) return answer(await workoutResultReply(user.id, today, said), undefined, { kind: 'result' });
+  if (!core || core.todayKey !== today || !shown) return answer('오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.');
+  const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
+  const valid = generated >= Date.parse(agreedAt);
+  const q = said.replace(/\s/g,'');
+  if (valid && core.savedPlan && !core.savedPlan.program && !core.savedPlan.programFallback) {
+    const plan = core.savedPlan;
+    if (/(?:메인|본)운동(?:의)?(?:이름|명칭)|메인종목이름/.test(q) && !/이유|왜|어제|지난|내일|바꿔|대체/.test(q)) {
+      const main=orderedWorkout(plan,new Map(core.library.map(e=>[e.id,e])))?.main.ex;
+      if(main && shown.includes(main.id)) return answer(main.title, undefined, { kind: 'selection', plan: 'current' });
+    }
+    // Resolve the training mode from the saved plan. The player need not
+    // repeat the app label when asking about automatic load exclusions.
+    const loadExclusion = /부하|피로|투구량|투구수|등판/.test(q) && /자동|때문|높|쌓/.test(q);
+    if ((loadExclusion || /일반|내가만든/.test(q)) && /하체/.test(q) && /스쿼트/.test(q) &&
+        /자동|때문|투구|등판|피로|부하/.test(q) && /빠|제외/.test(q) &&
+        !/맞춤|지난|어제운동|어제일정|내일|주간|통증|아프|부상|재활|장비|벤치|런지|데드리프트/.test(q) &&
+        plan.theme.key==='lower' && (plan.sourceKind==='weight'||plan.sourceKind==='power')) {
+      const hits=core.library.filter(e=>shown.includes(e.id)&&e.title.includes('스쿼트') &&
+        ['바벨','덤벨','스미스','케틀벨','프론트','고블릿','스플릿'].every(w=>!q.includes(w)||e.title.includes(w)));
+      if(hits.length===1)
+        return answer('오늘 운동 목록에 '+hits[0].title+' 동작이 있어요. 직접 만든 하체 운동에서는 하체에 쌓인 운동 부하나 투구량만으로 스쿼트를 자동 제외하지 않아요. 부위별 피로는 맞춤 운동을 구성할 때 반영해요. 통증이나 별도로 설정한 운동 제한은 따로 확인해요.', undefined, { kind: 'selection', plan: 'current' });
+    }
+  }
+  const subject = await trainingSubject(user.id, said, core, shown, agreedAt, turn);
+  if (subject.clarify) return answer(subject.clarify, undefined, { kind: 'clarify' });
+  const focus = valid || !core.savedPlan ? subject.focus : undefined;
+  said = subject.text;
+  const weight = weightQuery(said) && (valid || !core.savedPlan)
+    ? await readWeightEvidence(user.id, said, core, Date.parse(agreedAt))
+    : null;
+  const why = weight ? weight.text : decisionLine(said, valid ? core.savedPlan : null, core.library, shown, generated);
+  const line = why && !valid && core.savedPlan ? '현재 동의 전에 만든 일정의 선택 근거는 확인할 수 없어요.' : why;
+  const basis: TrainingEvidence = {
+    kind: weight ? 'weight' : line ? 'selection' : 'load',
+    plan: !core.savedPlan ? 'missing' : valid ? 'current' : 'before_consent',
+    weight: weight?.facts,
+  };
+  if (!asksLoad(said)) return answer(line, focus, basis);
+  const rows = await recoveryRows(prisma, user.id, core.midnight, core.library).catch(() => null);
+  const report = rows ? loadLine(said, loadSummary(core.midnight, rows, core.library, core.facts.patterns.hardOutings ?? []))
+    : '지금은 훈련 부하를 불러올 수 없어요.';
+  return answer([line, report].filter(Boolean).join('\n\n'), focus, { ...basis, load: rows ? 'read' : 'unavailable' });
+}
+
 const canUse = (s: Pick<ToolSession, 'user'>, cap: Capability) => decideAccess(s.user, cap, { stage: releaseStage() }).allowed;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,7 +161,7 @@ function rangeOf(input: Record<string, unknown>, today: string, maxDays: number)
   return { from, to };
 }
 
-type Reader = (s: ToolSession, input: Record<string, unknown>) => Promise<{ text: string; error?: boolean }>;
+type Reader = (s: ToolSession, input: Record<string, unknown>) => ReturnType<Toolbox['run']>;
 
 /** 읽기 도구와 채팅의 오늘 일정은 같은 범위·종류를 쓴다. 제목·메모는 내보내지 않는다. */
 async function calendarRows(userId: string, from: string, to: string) {
@@ -154,12 +230,14 @@ const READERS: Record<string, Reader> = {
       prisma.dailyTrainingNote.findMany({ where, select: { date: true, intensity: true } }),
     ]);
     const days = [...new Set([...logs, ...sessions].map((x) => keyOfDbDate(x.date)))].sort();
-    if (!days.length) return { text: `${r.from} ~ ${r.to}: 운동 기록 없음(안 했다는 뜻은 아님)` };
+    if (!days.length) return { workoutStatus: 'empty', text: `${r.from} ~ ${r.to}: 운동 기록 없음(안 했다는 뜻은 아님)` };
     const amount = (l: (typeof logs)[number]) =>
       [l.setsDone ? `${l.setsDone}세트` : '', l.repsDone ? `${l.repsDone}회` : l.holdSecondsDone ? `${l.holdSecondsDone}초` : '', l.weightKg ? `${l.weightKg}kg` : '']
         .filter(Boolean)
         .join(' × ');
     return {
+      workoutStatus: 'present',
+      completed: r.from === r.to ? logs.map(l => ({ title: l.exercise.title, amount: amount(l) })) : undefined,
       text: [
         `운동 기록 ${r.from} ~ ${r.to} (날짜 | 분 | 운동 힘듦 1~10 | 한 운동):`,
         ...days.map((d) => {
@@ -236,7 +314,7 @@ const READERS: Record<string, Reader> = {
     const other = '예전 판정 기준으로 한 분석이나 아직 끝나지 않은 분석은 여기에 없다. 한 적이 없다고 단정하지 않고, 기준이 다른 결과끼리 견주지 않는다.';
     if (!list.length) return { text: `${all.length ? '최근 1년 안에 지금 기준으로 판정한 3D 동작 분석이 없다.' : '지금 기준으로 판정한 3D 동작 분석이 없다.'} ${other}` };
     const verdict = ({ summary: m }: (typeof list)[number]) =>
-      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '고칠 점 없음';
+      !m.judged ? '판정 못 함(영상 조건)' : m.bad.length ? m.bad.map((b) => `${coachReportLabel(b.element)} ${b.level === 'improve' ? '고칠 점' : '경계'}`).join(' · ') : '요약에 고칠 점 없음(각 항목의 판정 여부는 알 수 없음)';
     return {
       text: [
         `3D 동작 분석 ${list.length}개(찍은 날 | 판정):`,
@@ -346,6 +424,7 @@ export function toolboxOf(s: ToolSession): Toolbox {
   const ctx: ProposeCtx = { today: s.today, said: s.said, week: s.week, locked: s.locked, goalOpen: s.goalOpen, goal: s.goal ?? null, locale };
   /* 거절 글의 건강 까닭은 마디와 오늘 운동 재료가 모두 동의했을 때만(둘 중 하나라도 없으면 까닭 없이) */
   const record: RecordSession = {
+    liveEdit: s.todayWork?.live,
     user: s.user, today: s.today, said: s.said, asked: s.asked ?? null, locale: locale ?? 'ko', caps: s.caps ?? new Set(),
     turn: s.turn ?? { focus: null, evidence: [], compare: null }, lastChange: s.lastChange ?? (async () => null),
   };
@@ -363,7 +442,26 @@ export function toolboxOf(s: ToolSession): Toolbox {
        * 쓰기 막기(COACH-UX-135 3) — 사용자의 이번 말로 판정(모델 글 아님). '저장하지 마' · 가정만 묻는 말엔 쓰기 카드를 만들지 않고(화면 열기는 바꾸는 것이 없어 그대로),
        * 통증을 말한 마디엔 운동량 · 투구를 늘리는 카드를 만들지 않는다
        */
-      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(s.said);
+      // While training, the server plans the whole edit from the athlete's words.
+      // A single-action tool choice must never apply only part of that request.
+      if (todayWork?.compound && name === 'change_today') {
+        const action = parseToolInput(name, raw);
+        const kind = action?.kind;
+        if (typeof kind === 'string' && (kind === todayWork.structureKind ||
+            (todayWork.live && ['targets', 'duration', 'swap', 'remove', 'add'].includes(kind)))) {
+          raw = { kind: 'compound', minutes: null, exercise: null, with: null, focus: null, workout: null };
+        }
+      }
+      if (todayWork?.compound !== undefined &&
+          (!todayWork.compound || name !== 'change_today' || parseToolInput(name, raw)?.kind !== 'compound'))
+        return { text: '복합 요청은 change_today(kind=compound) 한 번으로만 처리한다. 일부만 바꾸지 않는다.', error: true };
+      if (todayWork?.targets !== undefined && !OPEN_TOOLS.has(name) &&
+          (!todayWork.targets || name !== 'change_today' || parseToolInput(name, raw)?.kind !== 'targets'))
+        return { text: '한 종목 목표만 다룬다. 오늘 전체나 주간 일정으로 대체하지 않는다.', error: true };
+      if (todayWork?.duration !== undefined && !OPEN_TOOLS.has(name) &&
+          (!todayWork.duration || name !== 'change_today' || parseToolInput(name, raw)?.kind !== 'duration'))
+        return { text: '오늘 운동 시간만 확인한다. 주간 일정이나 다른 설정으로 대체하지 않는다.', error: true };
+      const hold = OPEN_TOOLS.has(name) ? null : writeHoldOf(todayWork?.compound ? compoundActionText(s.said) : todayWork?.targets ? targetOnlyText(s.said) : todayWork?.duration ? todayOnlyText(s.said) : s.said);
       if (hold) return { text: `카드를 못 만들었어요: ${HOLD_TEXT[hold]}`, error: true };
       if (painHoldOf(s.said) && raisesLoad(name, parseToolInput(name, raw), s.week)) return { text: `카드를 못 만들었어요: ${HOLD_TEXT.pain}`, error: true };
       if (name !== 'undo_change' && undoIntentOf(s.said) && (!OPEN_TOOLS.has(name) || undoMatches(s.said, 'pitch')))

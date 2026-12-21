@@ -63,6 +63,7 @@ export async function weekInputOf(user: CoachUser, saved: CoachSaved, healthOk: 
     /* 건강정보 — 동의가 있을 때만 읽는다(U18) */
     painArm: healthOk && !!t && (t.shoulder === '통증' || t.elbow === '통증'),
     limits: healthOk ? (saved.limits ?? []) : [],
+    ...(healthOk && saved.limitUntil ? { limitUntil: saved.limitUntil } : {}),
     effortSpike: facts.condition.trainingEffort?.spikeFlag ?? false,
     level: user.trainingLevel,
     baselineFreq: freq == null ? null : Math.round(freq),
@@ -146,7 +147,7 @@ export async function peekCoachWeek(
   user: CoachUser,
   facts?: ReportFacts,
   stored?: DaySlot[] | null
-): Promise<{ active: boolean; slots: DaySlot[] | null; limits: CoachLimit[]; stale: { input: WeekInput; today: string; facts: ReportFacts } | null }> {
+): Promise<{ active: boolean; slots: DaySlot[] | null; limits: CoachLimit[]; healthOk: boolean; stale: { input: WeekInput; today: string; facts: ReportFacts } | null }> {
   const today = toDateKey(appNow());
   const weekStart = dbDate(shiftDateKey(today, -weekdayOf(today)));
   const [profile, row] = await Promise.all([
@@ -157,7 +158,7 @@ export async function peekCoachWeek(
   const saved = savedOf(profile?.answers);
   const age = ageOn(user.birthDate, appNow());
   if (profile?.status !== 'active' || age == null || age < CONSENT_MIN_AGE || !saved.days?.length || !(await coachPaid(user)))
-    return { active: false, slots: current, limits: [], stale: null };
+    return { active: false, slots: current, limits: [], healthOk: false, stale: null };
   const [consent, started] = await Promise.all([
     healthConsentFor(user.id),
     prisma.trainingSession.findFirst({ where: { userId: user.id, date: dbDate(today) }, select: { id: true } }),
@@ -168,5 +169,5 @@ export async function peekCoachWeek(
   const fresh = !!row && row.fingerprint === weekKey(input) && sameToday(current!, input);
   /* 다시 맞출 틀 — saveWeek 가 저장할 것과 같은 계산(저장된 칸을 prev 로) */
   const slots = fresh ? current! : planWeek({ ...input, prev: current });
-  return { active: true, slots: withTodayCut(slots, today, f), limits, stale: fresh ? null : { input, today, facts: f } };
+  return { active: true, slots: withTodayCut(slots, today, f), limits, healthOk: consent.valid, stale: fresh ? null : { input, today, facts: f } };
 }
