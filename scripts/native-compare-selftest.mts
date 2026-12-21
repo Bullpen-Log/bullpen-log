@@ -9,6 +9,7 @@ import {
   captureMapping,
   clock,
   durationText,
+  jogStep,
   normalizeFacts,
   normalizedOfA,
   normalizedTimes,
@@ -127,6 +128,20 @@ const facts = (p: Partial<MediaFacts>): MediaFacts => ({ ...EMPTY_FACTS, ...p })
   eq(stepInfo({ nominalFps: null, constantRate: true }), { step: 1 / 30, exact: false, fps: null }, '장면 수 모르면 1/30 짐작');
   eq(stepFrom(0.01, -1, stepInfo({ nominalFps: 60, constantRate: true }), { start: 0, end: 1 }), 0, '처음보다 앞으로 안 감');
   eq(stepFrom(0.99, 1, stepInfo({ nominalFps: 30, constantRate: false }), { start: 0, end: 1 }), 1, '끝을 안 넘음');
+  /* 조그 휠 — 천천히 10pt 에 한 장면, 남은 조각은 다음으로, 빨리 밀면 여러 배, 왼쪽은 뒤로 */
+  {
+    let carry = 0;
+    let frames = 0;
+    for (let i = 0; i < 10; i++) {
+      const r = jogStep(carry, 3, 0.1);
+      carry = r.carry;
+      frames += r.frames;
+    }
+    eq(frames, 3, '천천히 30pt → 세 장면(조각은 넘겨 셈)');
+    eq(jogStep(0, -10, 0.1).frames, -1, '왼쪽은 한 장면 뒤로');
+    eq(jogStep(0, 40, 3).frames, 32, '빨리 밀면 여덟 배');
+    eq(jogStep(0.6, 5, 0.1).frames, 1, '앞 조각 0.6 + 0.5 → 한 장면');
+  }
 
   /* 슬로모션 · 실제 시간 */
   eq(captureMapping(facts({ slowMotion: 'none' })), { kind: 'realtime', factor: 1 }, '일반 영상');

@@ -70,7 +70,7 @@ export function ComparePicker({
   selection?: VideoSlots<{ label: string }>;
   onRemove?: (index: number) => void;
   busy?: boolean;
-  foot: string;
+  foot?: string;
   confirm: { label: string; enabled: boolean; onPress: () => void };
   cancelLabel?: string;
   onCancel: () => void;
@@ -312,12 +312,16 @@ export function ComparePicker({
           ) : null}
         </View>
 
-        <View style={[st.footer, controls]}>
-          {cur && cur.pages > 1 && <Pager label="영상 목록" page={cur.page} pages={cur.pages} onPage={setPage} />}
-          <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, flex: 1, textAlign: cur && cur.pages > 1 ? 'right' : 'center' }]} accessibilityLiveRegion="polite">
-            {foot}
-          </Text>
-        </View>
+        {(cur && cur.pages > 1) || foot ? (
+          <View style={[st.footer, controls]}>
+            {cur && cur.pages > 1 && <Pager label="영상 목록" page={cur.page} pages={cur.pages} onPage={setPage} />}
+            {foot ? (
+              <Text numberOfLines={2} maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted, flex: 1, textAlign: cur && cur.pages > 1 ? 'right' : 'center' }]} accessibilityLiveRegion="polite">
+                {foot}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
         <View style={[st.row, controls, { paddingBottom: inset.bottom + (compact ? 4 : 8) }]}>
           <TextBtn label={confirm.label} primary grow disabled={!confirm.enabled} onPress={confirm.onPress} />
           {dockReserve ? <View pointerEvents="none" style={{ width: DOCK.button, height: DOCK.button }} /> : null}

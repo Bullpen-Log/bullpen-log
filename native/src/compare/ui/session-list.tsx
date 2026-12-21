@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useDeferredValue, useEffect, useState } from 'react';
+import { useDeferredValue, useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RecentEntry } from '~/compare/doc';
@@ -41,7 +41,7 @@ function SessionCard({ entry, onOpen }: { entry: RecentEntry; onOpen: () => void
   );
 }
 
-export function CompareSessions({ onNew, onOpen, onBack }: { onNew: () => void; onOpen: (id: string) => void; onBack: () => void }) {
+export function CompareSessions({ onNew, onOpen, onBack, onEmpty }: { onNew: () => void; onOpen: (id: string) => void; onBack: () => void; onEmpty?: () => void }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const { owner, version } = useCompareStore();
@@ -50,12 +50,15 @@ export function CompareSessions({ onNew, onOpen, onBack }: { onNew: () => void; 
   const [retry, setRetry] = useState(0);
   const [text, setText] = useState('');
   const query = useDeferredValue(text).trim().toLocaleLowerCase();
+  /* 저장한 비교가 하나도 없으면 목록 대신 고르기로(부르는 쪽이 원할 때) */
+  const empty = useEffectEvent(() => (onEmpty ? (onEmpty(), true) : false));
   useEffect(() => {
     const storage = compareStorage();
     if (!owner || !storage) return;
     let alive = true;
     void storage.recent(Infinity).then((result) => {
       if (!alive) return;
+      if (!result.length && empty()) return;
       setEntries(result);
       setFailed(false);
     }, () => { if (alive) setFailed(true); });

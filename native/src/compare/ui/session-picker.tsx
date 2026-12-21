@@ -1,12 +1,10 @@
 import { Stack } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { activePair, createDocument, makeId, startPairAtBeginning, updatePair, updateSource, type ComparisonDocument, type NewSource, type SourceRef } from '~/compare/doc';
+import { createDocument, makeId, startPairAtBeginning, type ComparisonDocument, type NewSource, type SourceRef } from '~/compare/doc';
 import type { RecentPhoto } from '~/compare/recent-photos';
 import { toggleVideoSlot, type VideoSlots } from '~/compare/session-draft';
 import { todayVsPast } from '~/compare/sources';
 import { compareStorage, discardImported, filesPickSupported, holdPaths, IMPORT_FAIL_TEXT, importForCompare, importRecentForCompare, releaseHold, refreshRecent, useCompareStore, type ImportKind } from '~/compare/store';
-import type { Range } from '~/compare/timing';
-import { SessionTrim } from '~/compare/ui/session-trim';
 import { ComparePicker } from '~/compare/ui/compare-picker';
 import { sourceFromItem } from '~/compare/ui/workbench';
 import { toast } from '~/shell/toast';
@@ -14,7 +12,7 @@ import { startPickUi } from '~/videos/filters';
 import { useMyVideos } from '~/videos/store';
 import { todayKey, videoCaption } from '~/videos/text';
 
-type Selection = { key: string; label: string; trim?: Range | null } & (
+type Selection = { key: string; label: string } & (
   { source: NewSource; reference?: SourceRef; photo?: RecentPhoto } | { photo: RecentPhoto; source?: undefined; reference?: undefined }
 );
 
@@ -22,7 +20,7 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
   const { items } = useMyVideos();
   const { references } = useCompareStore();
   const [slots, setSlots] = useState<VideoSlots<Selection>>([null, null]);
-  const [busy, setBusy] = useState<ImportKind | 'prepare' | 'create' | null>(null);
+  const [busy, setBusy] = useState<ImportKind | 'prepare' | null>(null);
   const [pickOneOriginal, setPickOneOriginal] = useState(false);
   const [retryPhotos, setRetryPhotos] = useState<readonly string[]>([]);
   const [holdKey] = useState(() => makeId('compare-pick'));
@@ -31,7 +29,6 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
   const task = useRef<Promise<void> | null>(null);
   const owned = useRef(new Set<string>());
   const heldReference = useRef<string | null>(null);
-  const [review, setReview] = useState<ComparisonDocument | null>(null);
   const [documentId] = useState(() => makeId('c'));
   const pair = useMemo(() => items ? todayVsPast(items, todayKey()) : null, [items]);
 
@@ -137,28 +134,8 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
         } else toast(IMPORT_FAIL_TEXT[error ?? 'save'], 'error');
         return;
       }
-      const trims = { a: first.trim ?? null, b: second.trim ?? null };
-      let doc = startPairAtBeginning(createDocument(owner, [first.source, second.source], new Date().toISOString(), { doc: documentId }));
-      doc = updatePair(doc, { trims, anchors: { a: trims.a?.start ?? 0, b: trims.b?.start ?? 0 } });
-      if (first.reference) {
-        doc = updateSource(doc, doc.active.a, { events: first.reference.events, calibration: first.reference.calibration });
-      }
-      setReview(doc);
-    });
-  };
-
-  const backToPicker = (doc: ComparisonDocument) => {
-    if (task.current || !a?.source || !b?.source) return;
-    const trims = activePair(doc)?.trims;
-    setSlots([
-      { ...a, source: { ...a.source, facts: doc.sources[0].facts }, trim: trims?.a },
-      { ...b, source: { ...b.source, facts: doc.sources[1].facts }, trim: trims?.b },
-    ]);
-    setReview(null);
-  };
-
-  const create = (doc: ComparisonDocument) => {
-    run('create', async () => {
+      /* 두 영상을 처음부터 연다 — 싱크는 비교 화면에서 고리로(따로 맞추는 단계 없음) */
+      const doc = startPairAtBeginning(createDocument(owner, [first.source, second.source], new Date().toISOString(), { doc: documentId }));
       if (!alive.current || !storage || compareStorage() !== storage) return;
       const result = await storage.save(doc);
       const saved = result.ok ? result.doc : result.reason === 'conflict' ? result.current : null;
@@ -176,7 +153,7 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: false }} />
-      {review ? <SessionTrim initial={review} busy={busy === 'create'} onBack={backToPicker} onCreate={create} /> : <ComparePicker
+      <ComparePicker
         title="새 비교 세션"
         max={2}
         picked={slots.map(item => item?.key ?? null)}
@@ -208,11 +185,10 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
             listSelection(sourceFromItem(pair.today, pair.today.path)), listSelection(sourceFromItem(pair.past, pair.past.path)),
           ]) }] : []),
         ]}
-        foot={full ? 'A 또는 B를 비우면 다른 영상을 고를 수 있어요.' : a && !b ? 'B에 오늘 비교할 영상을 골라 주세요.' : 'A에 기준으로 볼 영상을 골라 주세요.'}
-        confirm={{ label: busy === 'prepare' ? '원본 여는 중…' : '다음 · 구간 선택', enabled: full && !busy, onPress: prepare }}
+        confirm={{ label: busy === 'prepare' ? '여는 중…' : '비교 시작', enabled: full && !busy, onPress: prepare }}
         cancelLabel="취소, 세션 목록으로 돌아가기"
         onCancel={() => { if (!task.current) onBack(); }}
-      />}
+      />
     </>
   );
 }

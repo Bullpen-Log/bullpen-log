@@ -156,6 +156,20 @@ export function stepFrom(t: number, dir: 1 | -1, s: StepInfo, r: Range | null): 
   return Math.min(r.end, Math.max(r.start, next));
 }
 
+/**
+ * 조그 휠 — 끈 거리(px)를 장면 수로. 천천히 끌면 10pt 에 한 장면, 빨리 밀수록 몇 배로(긴 영상도 금방 훑게).
+ * 장면이 못 된 나머지는 carry 로 다음 알림에 넘긴다. dx 는 지난 알림 뒤 움직인 거리, speed 는 손가락 빠르기(px/ms).
+ */
+export const JOG_PX = 10;
+export function jogStep(carry: number, dx: number, speed: number): { frames: number; carry: number } {
+  speed = Math.abs(speed);
+  const gain = speed < 0.4 ? 1 : speed < 1.2 ? 2 : speed < 2.5 ? 4 : 8;
+  const total = carry + (dx * gain) / JOG_PX;
+  /* 소수 오차(0.1 열 번 = 0.9999…)로 장면을 늦게 넘기지 않게 아주 조금 받아 준다 */
+  const frames = Math.trunc(total + Math.sign(total) * 1e-9);
+  return { frames, carry: total - frames };
+}
+
 /* ---- 함께 재생의 어긋남 ---- */
 
 export const SYNC_TARGET_MS = 40;

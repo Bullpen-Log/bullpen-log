@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { activePair, createDocument, startPairAtBeginning, type ComparisonDocument, type NewSource } from '~/compare/doc';
+import { createDocument, startPairAtBeginning, type ComparisonDocument, type NewSource } from '~/compare/doc';
 import { toggleVideoSlot, type VideoSlots } from '~/compare/session-draft';
 import { compareStorage, useCompareStore } from '~/compare/store';
 import { ChoiceMenuHost } from '~/compare/ui/choice-menu';
@@ -44,6 +44,8 @@ function CompareRoute({ owner }: { owner: string | null }) {
   const { items } = useMyVideos();
   const [made, setMade] = useState<ComparisonDocument | null>(null);
   const [creating, setCreating] = useState(false);
+  /* 저장한 비교가 없으면 목록을 건너 고르기로 — 그때 고르기의 뒤로는 빈 목록이 아니라 들어온 곳으로 */
+  const [skipped, setSkipped] = useState(false);
   /* 주소로 영상이 정해져 온 길(내 영상 · 2분할) — 처음 그릴 때 한 번 문서를 만든다 */
   const [fromParams] = useState<ComparisonDocument | null>(() => {
     if (!params.a) return null;
@@ -58,10 +60,10 @@ function CompareRoute({ owner }: { owner: string | null }) {
   if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
   if (params.new) {
     if (owner && creating) {
-      return <CompareSessionPicker owner={owner} onBack={() => setCreating(false)}
-        onCreated={doc => { setCreating(false); setMade(doc); }} />;
+      return <CompareSessionPicker owner={owner} onBack={() => (skipped ? router.back() : setCreating(false))}
+        onCreated={doc => { setCreating(false); setSkipped(false); setMade(doc); }} />;
     }
-    return <CompareSessions onNew={() => setCreating(true)} onBack={() => router.back()}
+    return <CompareSessions onNew={() => setCreating(true)} onEmpty={() => { setSkipped(true); setCreating(true); }} onBack={() => router.back()}
       onOpen={id => router.push({ pathname: '/pitch/compare' as Href as never, params: { doc: id, src: params.src ?? 'pitch' } })} />;
   }
   return (
@@ -103,11 +105,7 @@ function DocLoader({ id, owner }: { id: string; owner: string | null }) {
       alive = false;
     };
   }, [id, owner]);
-  if (r && 'doc' in r) {
-    const pair = activePair(r.doc);
-    const ready = pair && (pair.semantic === 'start' || (pair.anchors.a != null && pair.anchors.b != null));
-    return <Workbench initial={r.doc} start={ready ? 'compare' : 'align'} onExit={() => router.back()} exitIsBack />;
-  }
+  if (r && 'doc' in r) return <Workbench initial={r.doc} start="compare" onExit={() => router.back()} exitIsBack />;
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 4 }}>
       <View style={st.bar}>

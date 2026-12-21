@@ -96,7 +96,7 @@ export function AnnotationLayer({
 
   /* 고른 그림의 손잡이(꼭짓점) — 누르는 자리 44pt(반지름 22) */
   const handleHit = (x: number, y: number): { a: Annotation; i: number } | null => {
-    const a = tool === 'select' && selectedId ? items.find((it) => it.id === selectedId) : null;
+    const a = selectedId ? items.find((it) => it.id === selectedId) : null;
     if (!a) return null;
     let best: { i: number; d: number } | null = null;
     handlesOf(a.geom).forEach((h, i) => {
@@ -110,7 +110,9 @@ export function AnnotationLayer({
     const { locationX: x, locationY: y } = e.nativeEvent;
     const p = src(x, y);
     const h = handleHit(x, y);
-    const hit = h ? h.a : tool === 'select' ? hitTest(x, y) : null;
+    /* 고른 그림만 끌어 옮긴다 — 안 고른 그림 위에서 시작하면 새로 그린다(이어 그리는 선이 앞 선을 잡지 않게) */
+    const sel = selectedId ? (items.find((it) => it.id === selectedId) ?? null) : null;
+    const hit = h ? h.a : sel && distanceTo(sel.geom, { x, y }, scr, pane) <= HIT ? sel : null;
     touch.current = { x0: x, y0: y, t0: Date.now(), moved: false, start: p, free: [p], grab: hit ? { id: hit.id, from: p, geom: hit.geom, handle: h ? h.i : null } : null, draft: null, live: null };
     onStroke?.(true);
     onTouch?.({ x, y });
@@ -124,11 +126,9 @@ export function AnnotationLayer({
     if (!t.moved && Math.hypot(x - t.x0, y - t.y0) < 4) return;
     t.moved = true;
     const p = src(x, y);
-    if (tool === 'select') {
-      if (t.grab) {
-        t.live = t.grab.handle != null ? withHandle(t.grab.geom, t.grab.handle, clampPt(p)) : translate(t.grab.geom, p.u - t.grab.from.u, p.v - t.grab.from.v);
-        setLive({ id: t.grab.id, geom: t.live });
-      }
+    if (t.grab) {
+      t.live = t.grab.handle != null ? withHandle(t.grab.geom, t.grab.handle, clampPt(p)) : translate(t.grab.geom, p.u - t.grab.from.u, p.v - t.grab.from.v);
+      setLive({ id: t.grab.id, geom: t.live });
       return;
     }
     if (!isDrag(tool) || !inside(t.start)) return;
@@ -140,7 +140,12 @@ export function AnnotationLayer({
     setDraft(t.draft);
   };
   const tapAt = (p: Pt, x: number, y: number) => {
-    if (tool === 'select') return onSelect(hitTest(x, y)?.id ?? null);
+    /* 누르면 그 그림을 고르고, 고른 것이 있으면 빈 곳 누르기는 고르기를 풀기만 한다(각도를 찍는 중에는 점을 찍는다) */
+    if (!anglePts.length) {
+      const hit = hitTest(x, y);
+      if (hit) return onSelect(hit.id);
+      if (selectedId) return onSelect(null);
+    }
     if (!inside(p)) return;
     if (tool === 'point') return onCreate({ kind: 'point', p });
     if (tool === 'href') return onCreate({ kind: 'href', v: p.v });
@@ -215,7 +220,7 @@ export function AnnotationLayer({
               const g = live && live.id === a.id ? live.geom : a.geom;
               return <Shape key={a.id} g={g} color={a.color} width={a.width} scr={scr} pane={pane} label={measureText(g, pane.aspect, calibration)} selected={a.id === selectedId} />;
             })}
-            {drawing && tool === 'select'
+            {drawing && selectedId
               ? items
                   .filter((a) => a.id === selectedId)
                   .flatMap((a) => handlesOf(live && live.id === a.id ? live.geom : a.geom).map((h, i) => ({ s: scr(h), i, key: `${a.id}:${i}` })))
