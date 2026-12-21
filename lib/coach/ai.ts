@@ -398,7 +398,7 @@ export async function chatTurn(
           cardClaimVerdict(reply, [], locale, { saved: box.saved }) === 'ok') {
         nudged = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        messages.push({ role: 'user', content: guide.rewriteBrief(opts.brief) });
+        messages.push({ role: 'user', content: guide.rewriteBrief(opts.brief) + '\n앞 지시문을 답변에 쓰지 말고, 다음 선수의 원래 말에 직접 답한다.\n' + text });
         continue;
       }
       if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {

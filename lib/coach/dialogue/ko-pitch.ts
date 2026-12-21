@@ -14,7 +14,7 @@ const dayOf = (s: string) => s.match(/그저께|엊그제|그제|어제|오늘|�
 const orderOf = (s: string) => (s.match(/첫번째(?:공|투구)|첫(?:공|구|투구)|초구|마지막(?:공|구|투구)|(?:두|세|네|\d+)번째(?:공|투구)|\d+구째|\d+(?:회(?:부터|초|말)|이닝)/)?.[0] ?? '')
   .replace(/^(?:첫번째(?:공|투구)|첫구|첫투구|초구|1구째)$/, '첫공').replace(/^마지막(?:구|투구)$/, '마지막공');
 const resultPatterns = [
-  /몸쪽|안쪽코스/, /바깥쪽|바깥코스|외곽/, /높았|높게|높은공|떴|뜨던|공이뜨|공이뜬/,
+  /몸쪽|안쪽코스/, /바깥쪽|바깥코스|바깥으로|외곽/, /높았|높게|높은공|떴|뜨던|공이뜨|공이뜬/,
   /낮았|낮게|낮은공/, /빠졌|빠지|빠진|빠져/, /잘들어|제대로들어|잘꽂|잘된공|좋았던공/,
   /힘이들어갔|힘이들어가던|힘을줬|힘을준|힘이실린/, /(?<!포크)볼이었|볼판정|볼이된/, /스트라이크였|스트라이크가된/,
   /가운데로몰|한복판/, /팔이처졌|팔이내려갔|팔이늦었/, /릴리스가빨랐|릴리스가늦었/,
@@ -39,7 +39,10 @@ function* observations(line: string): Generator<Observation | null> {
         yield entry;
         continue;
       }
-      part = right;
+      // Carry the explicitly stated result across the corrected subject.
+      // Never inherit an unrelated result from an earlier pitch.
+      part = /(?:높았|낮았|빠진|떴던)(?:던)?(?:공|건|것|구종)/.test(left)
+        ? left.replace(/(?:공|건|것|구종).*$/, '') + right : right;
     }
     const scene = { order: orderOf(part), kinds: kindsOf(part), results: resultsOf(part) };
     // '직구와 커브를 던졌고 커브가 높았다'에서 높았던 구종은 커브뿐이다.
@@ -140,8 +143,69 @@ function heardOnly(reply: string): string {
       (_, lead: string, end: string) => lead + ' 대로 들었' + end);
 }
 
-/** 허용된 한 번의 재작성 뒤에도 근거가 없을 때만 사용한다. 개인 사실을 새로 만들지 않는다. */
+/** A correction can name a pitch without identifying its order or velocity.
+ * Only bind an explicitly repeated outcome, or a single unchanged direction. */
+export function correctedPitchKo(said:string, history:readonly {role:string;text:string}[], casual:boolean) {
+  const prev=history.filter(l=>l.role==='user').slice(-2).map(l=>compact(l.text));
+  const q=compact(said);
+  const recall=/구종|무슨공/.test(q) && /몇번째|순번|방향|구속/.test(q);
+  const correctionText=recall ? prev.at(-1) : q;
+  if (!correctionText || !correction.test(correctionText) || other.test(correctionText) ||
+      hypothetical.test(correctionText) || /[?？“‘"「]|기록해|저장|아프|통증|부상|다쳤|바꿔|왜|던져도|진단|조언/.test(correctionText+q.replace(/[?？]/g,''))) return null;
+  if (recall && /기록|조회|다른|원인|추천|분석|방법|비교/.test(q)) return null;
+  const original=prev.at(recall?-2:-1)??'';
+  if(!original || other.test(original) || hypothetical.test(original) || /[?？“‘"「]/.test(original) || kindsOf(original).length!==1) return null;
+  const parts=correctionText.split(/(?:이|가)?아니라|말고|구종(?:은|이)/);
+  if(parts.length!==2 || denied.test(parts[1])) return null;
+  const kinds=kindsOf(parts[1]);
+  if(kinds.length!==1 || !new RegExp('^'+kinds[0]+'(?:야|였어|이었어|예요|이에요|였어요|이었어요|입니다)?[.!。]*$').test(parts[1])) return null;
+  const old=kindsOf(parts[0]);
+  if(old.length && (old.length!==1 || old[0]!==kindsOf(original)[0])) return null;
+  const same=/방향(?:은|이)?그대로/.test(parts[0]);
+  const desc=same ? original : parts[0];
+  const found=[['높았','높았던'],['낮았','낮았던'],['바깥','바깥쪽으로 빠진'],['몸쪽','몸쪽으로 빠진']].filter(([key])=>desc.includes(key));
+  if(found.length!==1 || !original.includes(found[0][0]) || denied.test(original) ||
+    (found[0][1].includes('빠진') && !/빠졌|빠진/.test(original))) return null;
+  if(recall && (orderOf(original)||/구속|km|킬로|키로|\d{2,3}/i.test(original))) return null;
+  const suffix=(kinds[0].charCodeAt(kinds[0].length-1)-0xac00)%28 ? '이라고' : '라고';
+  const result=found[0][1]+' 공의 구종은 '+kinds[0]+suffix+(casual?' 정정했어.':' 정정하셨어요.');
+  if(!recall) return result;
+  const missing=/구속/.test(q)?'당시 구속은':'몇 번째 공이었는지는';
+  return result+' '+missing+(casual?' 이 대화에서 말하지 않았어.':' 이 대화에서 말씀하지 않으셨어요.');
+}
+
+/** A future practice goal is not a pitch observed in a game. Carry over a
+ * single explicit pitch type only if the athlete changed just the target. */
+export function revisedGoalKo(said:string, history:readonly {role:string;text:string}[], casual:boolean){
+  const q=compact(said);
+  const turns=history.filter(l=>l.role==='user').slice(-2).map(l=>compact(l.text));
+  const recap=/구종/.test(q)&&/코스|목표/.test(q)&&/강도/.test(q)&&/요약|정리|뭐였|알려/.test(q);
+  const change=recap ? turns.at(-1) : q;
+  const plan=turns.at(recap?-2:-1);
+  // A request for a recommendation is not a value chosen by the athlete.
+  const stated=plan?.replace(/(?:추천강도는|강도는얼마가좋아|몇퍼센트로던지는게정답이야)[?？]$/, '');
+  if(!plan || !stated || !change || !/다음|이번|연습할/.test(plan) ||
+      !/(?:볼|할|연습할|던질)거|계획이|목표야/.test(plan) ||
+      !/구종(?:은|이)?그대로/.test(change) || !/(?:코스|목표)(?:만|를|는)/.test(change) ||
+      !/(?:바꿀|바꿨어|수정할|변경할|정정)/.test(change) ||
+      /체감|\d|%|저장|기록해|던졌|아파|통증|부상|위험|피로|친구|예를|가정|지난|그대로둘게|강하게|약하게|전력|가볍게|강도는/.test(stated+change) ||
+      /통증|부상|강도로|바꿔|저장|기록해|승인|추천|알려줄까/.test(q))return null;
+  const kinds=kindsOf(plan);
+  const aim=change.match(/몸쪽|바깥쪽|가운데|외곽/g);
+  if(kinds.length!==1 || kindsOf(change).length || aim?.length!==1 ||
+      !/(?:몸쪽|바깥쪽|가운데|외곽)(?:으로|로)/.test(change))return null;
+  const intro='구종은 그대로 ';
+  return intro+kinds[0]+', 목표 코스는 '+aim[0]+(aim[0]==='가운데' ? (casual?'야.':'예요.') : (casual?'이야.':'이에요.'))+
+    (recap ? (casual?' 강도는 아직 정하지 않았어.':' 강도는 아직 정하지 않으셨어요.') : '');
+}
+
+/** Only after a rewrite fails. Do not turn a request for a next step into a fact lookup. */
 function sceneFallback(g: Grounding, casual: boolean): string {
+  if (/다음(?:불펜|연습|훈련)/.test(g.question) && /행동|할일|해볼/.test(g.question) &&
+      /하나만|한가지/.test(g.question) && !/통증|아프|아파|피로|부상|던져도|수술|재활|약물|몸상태/.test(g.question))
+    return casual
+      ? '다음 훈련 전에 오늘 집중할 목표 한 가지를 정해서 짧게 말해 봐.'
+      : '다음 훈련 전에 오늘 집중할 목표 한 가지를 정해서 짧게 말해 보세요.';
   if (g.brief) return casual
     ? '기억에 남는 공 하나를 골라 그때 어떤 느낌이었는지만 떠올려 봐.'
     : '기억에 남는 공 하나를 골라 그때 어떤 느낌이었는지만 떠올려 보세요.';
@@ -158,7 +222,7 @@ function painSignals(previousText: string, question: string, reply: string) {
   const onset = /(?:첫공|첫구|초구|첫투구|몇구|언제|처음|시작|그때).{0,8}(?:부터|아팠|통증|시점|찌릿|였)/;
   const current = /(?:팔꿈치|어깨|팔이|팔에)/.test(q) && symptoms.test(q);
   const previous = /팔꿈치|어깨|팔이|팔에/.test(last) && symptoms.test(last);
-  const followUp = onset.test(q) || /던져|던지|던질|몇구/.test(q);
+  const followUp = onset.test(q) || /던져|던지|던질|몇구/.test(q) || (/캐치볼|송구|롱토스|불펜/.test(q) && !/합계|통계|기록|조회|몇개였/.test(q));
   const resolved = /안아파|통증(?:이|은)?없|다나았|아프지않/.test(q);
   const r = compact(reply);
   const asksWhen = onset.test(q) && /[?？]|뜻|맞나|맞아|언제|몇구|인가요/.test(q);

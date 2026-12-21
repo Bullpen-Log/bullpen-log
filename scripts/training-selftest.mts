@@ -8477,8 +8477,12 @@ console.log(
       const py = pendingOuting(young.patterns, 0, 14);
       const pt = pendingOuting(teen.patterns, 0, 16);
       check(
-        '성장기 휴식표 — 어제 경기 60구: 14세는 남은 휴식 2일(3일 표) · 16세는 1일(2일 표)',
-        py != null && pt != null && py.left === 2 && pt.left === 1,
+        '성장기 휴식표 — 어제 경기 60구: 오늘부터 14세는 온전히 3일 · 16세는 2일',
+        py != null && pt != null && py.left === 3 && pt.left === 2 &&
+          pendingOuting(young.patterns, 2, 14)?.left === 1 &&
+          pendingOuting(young.patterns, 3, 14) === null &&
+          pendingOuting(teen.patterns, 1, 16)?.left === 1 &&
+          pendingOuting(teen.patterns, 2, 16) === null,
         `14세 ${py?.left ?? '없음'} · 16세 ${pt?.left ?? '없음'}`
       );
     }

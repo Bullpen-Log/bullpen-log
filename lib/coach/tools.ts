@@ -1,3 +1,4 @@
+import { orderedWorkout } from '@/lib/coach/duration';
 import { coachReportLabel, matchingMechanicsTerms } from '@/lib/coach/report-context';
 import 'server-only';
 import { focusPointLabel } from '@/lib/exercise-meta';
@@ -93,6 +94,21 @@ export async function readTrainingDecision(
   if (!core || core.todayKey !== today || !shown) return answer('오늘 운동을 불러오지 못했어요. 잠시 후 다시 물어봐 주세요.');
   const generated = core.todaySetup?.generatedAt?.getTime() ?? 0;
   const valid = generated >= Date.parse(agreedAt);
+  const q = said.replace(/\s/g,'');
+  if (valid && core.savedPlan && !core.savedPlan.program && !core.savedPlan.programFallback) {
+    const plan = core.savedPlan;
+    if (/(?:메인|본)운동(?:의)?(?:이름|명칭)|메인종목이름/.test(q) && !/이유|왜|어제|지난|내일|바꿔|대체/.test(q)) {
+      const main=orderedWorkout(plan,new Map(core.library.map(e=>[e.id,e])))?.main.ex;
+      if(main && shown.includes(main.id)) return answer(main.title);
+    }
+    if (/(?:일반|내가만든)/.test(q) && /하체/.test(q) && /스쿼트/.test(q) &&
+        /자동|때문|투구|등판/.test(q) && /빠|제외/.test(q) && !/맞춤/.test(q) &&
+        plan.theme.key==='lower' && (plan.sourceKind==='weight'||plan.sourceKind==='power')) {
+      const hits=core.library.filter(e=>shown.includes(e.id)&&e.title.includes('스쿼트'));
+      if(hits.length===1)
+        return answer('오늘 운동 목록에 '+hits[0].title+' 동작이 있어요. 일반 하체 운동에서는 투구량만으로 스쿼트를 자동 제외하지 않아요. 중량은 별도로 확인해야 해요.');
+    }
+  }
   const subject = await trainingSubject(user.id, said, core, shown, agreedAt, turn);
   if (subject.clarify) return answer(subject.clarify);
   const focus = valid || !core.savedPlan ? subject.focus : undefined;

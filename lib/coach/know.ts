@@ -46,7 +46,7 @@ export function knowBlock(): string {
     "앱 기준(엔진이 실제로 쓰는 숫자 — 투구 · 웨이트 · 회복 · 잠을 설명할 때 숫자는 여기와 맥락에서만 쓴다. 이 사람의 오늘 값은 맥락의 '오늘 투구 계획' · '오늘 운동'이 먼저다):",
     `- 투구 하루 한도(만 나이): ${caps.join(' · ')} · 만 ${ADULT_AGE}세부터는 나이 한도 없이 평소 투구량 · 최근 부하로 정한다 · 나이를 모르면 ${UNKNOWN_AGE_DAILY_MAX}구.`,
     ...(ageGuidance ? [`- 투구 조언은 위의 앱 수치와 오늘 계획보다 더 낮은 제한이 우선이다. ${ageGuidance}. 한도는 채울 목표가 아니다.`] : []),
-    `- 던진 뒤 쉬는 날(체감 강도로 환산한 공 수): 만 ${YOUTH_REST_TABLE_THROUGH_AGE + 1}세 이상 ${restRow(REST_REQUIREMENTS)}, 만 ${YOUTH_REST_TABLE_THROUGH_AGE}세 이하 ${restRow(REST_REQUIREMENTS_YOUTH)}. 강도와 상관없이 ${HIGH_VOLUME_PITCHES}구 이상이면 적어도 ${HIGH_VOLUME_MIN_REST}일.`,
+    `- 던진 뒤 쉬는 날(만 18세 이하 경기에서는 실제 경기 구수로 다음 날부터 최소 휴식일을 센다. 체감 강도로 줄이지 않는다. 다른 부하는 환산해 더 긴 제한을 따른다): 만 ${YOUTH_REST_TABLE_THROUGH_AGE + 1}세 이상 ${restRow(REST_REQUIREMENTS)}, 만 ${YOUTH_REST_TABLE_THROUGH_AGE}세 이하 ${restRow(REST_REQUIREMENTS_YOUTH)}. 강도와 상관없이 ${HIGH_VOLUME_PITCHES}구 이상이면 적어도 ${HIGH_VOLUME_MIN_REST}일.`,
     `- 세게 던진 날: 투구 수 × 체감 강도(%)가 ${HARD_OUTING_MIN_LOAD.toLocaleString('en-US')} 이상이거나 전력에 가까운 공이 ${HARD_OUTING_MIN_PITCHES}구 이상. 다음 날 운동은 팔로 던지는 것 없이 가볍게 짠다.`,
     `- 성장기(만 ${YOUTH_AGE_THRESHOLD}세 미만)는 운동량을 늘리지 않는다. 성장기와 웨이트 입문은 무게를 한 단위씩만 올리고, 세트마다 ${CAUTIOUS_RESERVE}개 남기고 끝까지 짜내지 않는다.`,
     `- 오늘 양 줄이기: 컨디션이 평소보다 ${BELOW_USUAL_GAP}점 이상 낮음 · 잠의 질 ${SHORT_SLEEP_QUALITY} 이하 · 근육통 '${SORENESS_LEVELS[HIGH_SORENESS - 1]}' 이상 · 최근 운동 힘듦 급증 중 하나면 본운동을 한 세트씩 줄인다(${VOLUME_MIN_SETS}세트 밑으로는 안 줄임). 몸 신호면 가장 센 운동을 빼고 그날 무게도 안 올린다. 컨디션 ${LOW_CONDITION_THRESHOLD} 이하 · 근육통 '${SORENESS_LEVELS[SORENESS_LEVELS.length - 1]}'인 날은 보통 회복 위주로 짠다. 늘릴 때는 한 세트(${VOLUME_MAX_SETS}세트까지).`,

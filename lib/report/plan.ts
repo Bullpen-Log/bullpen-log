@@ -57,7 +57,7 @@ export const REST_REQUIREMENTS = [
 /**
  * 만 14세 이하의 휴식일 표(2026-10-12, 트레이닝 추천 2판 Y — 사용자 결정 D4 와 함께).
  * 11~14세 표는 15~18세보다 열 구 앞에서 같은 휴식일이 걸린다(66 · 51 · 36 · 21). 성장기엔 같은 공 수가 더 큰 부담이라서다.
- * 투구수는 전력 환산값(adjusted)으로 센다 — 15~18세 표와 같은 방식.
+ * 부하는 전력 환산값으로 보되 청소년 경기에는 실제 구수 기준 최소 휴식도 적용한다.
  */
 export const REST_REQUIREMENTS_YOUTH = [
   { minPitches: 66, restDays: 4 },
@@ -119,8 +119,15 @@ function restFor(pitches: number, adjusted: number, age: number | null = null): 
   );
 }
 
+/** 경기 다음 날부터 온전히 쉬는 날짜 수. 비경기 부하와 성인의 환산 방식은 유지한다. */
+export function gameRestDays(pitches: number | undefined, age: number | null) {
+  return pitches && age != null && age < ADULT_AGE ? requiredRestDays(pitches, age) : 0;
+}
+
 /** 아직 여파가 남은 등판 */
 export type PendingOuting = {
+  /** 다른 날의 환산 부하가 더 커도 미성년 경기 휴식은 지킨다. */
+  gameRestLeft?: number;
   /** 전력 등판까지 남은 날 수 */
   left: number;
   /** 그 등판으로부터 며칠 지났는가 */
@@ -150,18 +157,22 @@ export function pendingOuting(
       daysAgo: patterns.restDays ?? 99,
       pitches: patterns.lastOutingPitches ?? 0,
       adjusted: patterns.lastOutingAdjusted ?? patterns.lastOutingPitches ?? 0,
+      gamePitches: patterns.lastGamePitchesOnThrowDay,
     },
   ];
 
   let worst: PendingOuting | null = null;
+  let gameRestLeft = 0;
   for (const o of outings) {
     const elapsed = o.daysAgo + offset;
-    const left = restFor(o.pitches, o.adjusted, age) - elapsed;
+    const gameLeft = gameRestDays(o.gamePitches, age) - Math.max(0, elapsed - 1);
+    gameRestLeft = Math.max(gameRestLeft, gameLeft);
+    const left = Math.max(gameLeft, restFor(o.pitches, o.adjusted, age) - elapsed);
     if (left > 0 && (worst == null || left > worst.left)) {
       worst = { left, elapsed, pitches: o.pitches };
     }
   }
-  return worst;
+  return worst && gameRestLeft ? { ...worst, gameRestLeft } : worst;
 }
 
 /** 부하 구간별 조절 계수 — 평소 투구수에 곱한다. */
@@ -517,7 +528,11 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
   const lastOuting = patterns.lastOutingPitches ?? 0;
   const lastAdjusted = Math.round(patterns.lastOutingAdjusted ?? lastOuting);
 
-  const needRest = restFor(lastOuting, lastAdjusted, profile.age);
+  const gameMinimum = gameRestDays(patterns.lastGamePitchesOnThrowDay, profile.age);
+  const needRest = Math.max(
+    gameMinimum,
+    restFor(lastOuting, lastAdjusted, profile.age)
+  );
   const restedSoFar = patterns.restDays ?? 99;
 
   if (needRest > 0 && patterns.lastThrowDate) {
@@ -527,7 +542,9 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
         ? `${lastOuting}구`
         : `${lastOuting}구(전력 환산 ${lastAdjusted}구)`;
     basis.push(
-      `마지막 등판 ${amount} → 전력 등판까지 ${needRest}일 (경과 ${restedSoFar}일). 그사이에도 가볍게는 던져요`
+      gameMinimum
+        ? `마지막 투구일 경기 ${patterns.lastGamePitchesOnThrowDay}구 → 경기 다음 날부터 최소 ${gameMinimum}일 등판 휴식. 다른 부하로 더 길어질 수 있어요.`
+        : `마지막 등판 ${amount} → 전력 등판까지 ${needRest}일 (경과 ${restedSoFar}일). 그사이에도 가볍게는 던져요`
     );
   }
 
@@ -624,11 +641,13 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
     const owedToday = pendingOuting(patterns, 0, profile.age);
     const what = needsPainCheck
       ? '통증 확인 전이라 투구는 휴식'
-      : owedToday && owedToday.elapsed <= RECOVERY_FULL_REST_DAYS
-        ? '큰 등판 다음 날이라 등판은 권하지 않음'
-        : owedToday || recovering
-          ? '회복 중이라 가벼운 범위 안에서'
-          : '양은 경기가 정함';
+      : owedToday?.gameRestLeft && owedToday.elapsed > RECOVERY_FULL_REST_DAYS
+        ? '경기 투구 수에 따른 휴식 기간이라 오늘은 등판하지 않음'
+        : owedToday && owedToday.elapsed <= RECOVERY_FULL_REST_DAYS
+          ? '큰 등판 다음 날이라 등판은 권하지 않음'
+          : owedToday || recovering
+            ? '회복 중이라 가벼운 범위 안에서'
+            : '양은 경기가 정함';
     basis.push(
       nextOutingWindow(condition.throwPlanToday, condition.throwPlanYesterday).from ===
         'yesterday'
@@ -677,6 +696,20 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
      * 끊긴다.
      */
     const pending = pendingOuting(patterns, offset, profile.age);
+    if (
+      pending?.gameRestLeft &&
+      pending.elapsed > RECOVERY_FULL_REST_DAYS &&
+      (game || bullpen.outing)
+    ) {
+      return {
+        ...restDay(
+          dateKey,
+          label,
+          '경기 투구 수에 따른 휴식 기간이에요. 오늘은 등판과 불펜 투구를 쉬세요.'
+        ),
+        ...gameTag,
+      };
+    }
     if (pending) {
       if (pending.elapsed <= RECOVERY_FULL_REST_DAYS) {
         /* 등판 답이 있어도 쉬는 날 그대로 — 큰 등판 다음 날 다시 전력으로 던지는 것이 휴식표가 막으려는 바로 그 일이다 */
@@ -711,9 +744,11 @@ export function buildPitchPlan(facts: ReportFacts): PitchPlan {
         maxPitches: light.max,
         minIntensity: Math.max(RECOVERY_MIN_INTENSITY, ceiling - INTENSITY_SPAN),
         maxIntensity: ceiling,
-        reason: game
-          ? `${pending.pitches}구 등판 회복 중(${pending.elapsed}일째)이라 등판해도 이 양 안에서 가볍게 던져요.`
-          : `${pending.pitches}구 등판 회복 중(${pending.elapsed}일째)이라 가볍게 던지며 풀어요`,
+        reason: pending.gameRestLeft
+          ? '경기 투구 수에 따른 휴식 기간이에요. 등판과 불펜 투구는 쉬고 통증이 없을 때만 가볍게 몸을 풀어요.'
+          : game
+            ? `${pending.pitches}구 등판 회복 중(${pending.elapsed}일째)이라 등판해도 이 양 안에서 가볍게 던져요.`
+            : `${pending.pitches}구 등판 회복 중(${pending.elapsed}일째)이라 가볍게 던지며 풀어요`,
         ...bullpen,
         ...gameTag,
       };

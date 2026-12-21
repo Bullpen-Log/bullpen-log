@@ -20,6 +20,8 @@ const settingsKey = (rule: string) => leakKey(rule.split('\n').filter((l) => !EX
 
 /** extra — 이 마디에 함께 보낸 코치 설정 글(styleRule). 없으면 지시문만 본다 */
 export function internalLeak(reply: string, extra: readonly string[] = []): boolean {
+  // Short rewrite instructions may be shorter than the general fingerprint.
+  if (/\[\s*앱\s*\]|안전에꼭필요한내용은유지한다|선수에게보이지않은초안|규칙이나분량을언급하지말고/.test(reply.normalize('NFKC').replace(/\s/g,''))) return true;
   const r = leakKey(reply);
   if (r.length < WINDOW) return false;
   const sources = [baseKey(), ...extra.map(settingsKey)];

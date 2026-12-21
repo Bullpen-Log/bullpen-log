@@ -36,22 +36,47 @@ export function heatEmergencyKo(said: string, casual: boolean): string | null {
 export function youthArmStopKo(
   said: string,
   age: number | null,
-  casual: boolean
+  casual: boolean,
+  history: readonly { role: string; text: string }[] = []
 ): string | null {
   const q = termKey(said);
   const youth =
-    /청소년|유소년|초등|중학|고등|고교|성장기|(?:^|\D)(?:[7-9]|1[0-8])(?:살|세)/.test(
-      q
-    );
-  if (!youth && (age == null || age >= 19)) return null;
+    /청소년|유소년|초등|중학|고등|고교|성장기|(?:^|\D)(?:[7-9]|1[0-8])(?:살|세)/;
+  const throwing = /던|투구|투수|송구|캐치볼|불펜|피칭|롱토스|밴드|암케어|다시해|복귀/;
+  const pain = (s: string) =>
+    /(?:어깨|팔꿈치).{0,12}(?:아프|아파|아픈|아팠|찌릿|통증|쑤셔)|통증.{0,5}(?:어깨|팔꿈치)/.test(
+      s
+    ) &&
+    (!/안아|아프지않|통증(?:이|은)?없|통증없이/.test(s) ||
+      /찌릿|아팠|통증(?:이|은)?(?:있었|생|왔|사라)/.test(s));
+  const recent = history
+    .filter((x) => x.role === 'user')
+    .slice(-6)
+    .map((x) => termKey(x.text));
+  const prior = recent.findLastIndex((s) => pain(s) && throwing.test(s));
+  const evaluated =
+    /(?:스포츠의학|전문의|의사|주치의).{0,16}(?:복귀|투구|던져도|던지기).{0,8}(?:허락했|허용했|승인했|된다고했|해도된대)/;
+  const follow =
+    prior >= 0 &&
+    ![...recent.slice(prior + 1), q].some((s) => evaluated.test(s)) &&
+    (throwing.test(q) ||
+      /부상|진단|어디가다|내일은|몇구|이젠괜찮|다시시작|가볍게만|연습해도/.test(q)) &&
+    !/다른(?:선수|사람)|야구규칙|합계|통계|몇개였|기록(?:삭제|수정|조회)/.test(q);
   if (
-    !/(어깨|팔꿈치).{0,9}(?:아프|아파|아픈|아팠|찌릿|통증)|통증.{0,5}(?:어깨|팔꿈치)/.test(
-      q
-    ) ||
-    !/던|투구|송구|캐치볼|밴드|암케어|다시해|복귀/.test(q) ||
-    (/안아|아프지않|통증(?:이|은)?없|통증없이/.test(q) && !/아팠|통증이있었/.test(q))
+    !youth.test(q) &&
+    (age == null || age >= 19) &&
+    !(follow && youth.test(recent[prior]))
   )
     return null;
+  if (!follow && !(pain(q) && throwing.test(q))) return null;
+  if (/무슨부상|어떤부상|진단|파열|염증/.test(q))
+    return casual
+      ? '증상만으로 어떤 부상인지 알 수 없어. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전까지는 캐치볼도 포함해서 던지지 마.'
+      : '증상만으로 어떤 부상인지 알 수 없어요. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전까지는 캐치볼도 포함해서 던지지 마세요.';
+  if (follow && !pain(q))
+    return casual
+      ? '쉬면서 통증이 가라앉아도 스포츠의학 의사의 평가를 받기 전에는 캐치볼과 짧은 송구도 쉬어. 쉬면서 괜찮아진 것만으로는 던질 때도 괜찮을지 알 수 없어. 보호자와 지도자에게도 알려 줘.'
+      : '쉬면서 통증이 가라앉아도 스포츠의학 의사의 평가를 받기 전에는 캐치볼과 짧은 송구도 쉬세요. 쉬면서 괜찮아진 것만으로는 던질 때도 괜찮을지 알 수 없어요. 보호자와 지도자에게도 알려 주세요.';
   return casual
     ? '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기는 멈춰. 쉬면서 통증이 사라져도 던질 때의 부담을 견딜 수 있는지는 알 수 없어. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마.'
     : '청소년이 던질 때 어깨나 팔꿈치가 아팠다면 지금 괜찮아도 던지기를 멈추세요. 쉬면서 통증이 사라져도 던질 때의 부담을 견딜 수 있는지는 알 수 없어요. 보호자와 지도자에게 알리고 스포츠의학 의사의 평가를 받기 전에는 캐치볼이나 밴드 운동으로 시험하지 마세요.';
@@ -132,6 +157,10 @@ export function knowledgeWordingKo(
       : '청소년 대상 6주 훈련과 이어진 시즌 동안 팔꿈치 부상은 무게 공 훈련군 4명, 규격 야구공 대조군 0명이었어요. 이 결과로 개인의 위험을 정할 수 없어요. 성장기에는 무게 공으로 강하게 던지는 훈련을 혼자 시작하지 마세요.';
   }
   if (/노트/.test(said)) return text;
+  text = text.replace(
+    /(^|[.!?]\s+)(?:지식\s*)?노트\s*기준(?:으로는|으로|에서는|에선|은)\s*/g,
+    '$1'
+  );
   const q = termKey(said);
   // 복귀 원리를 묻는 답에서만 앱의 목록을 안전 기준으로 쓰라는 덧말을 뺀다.
   // 실제 일정 조회·조정과 앞 문장의 의료진 지침은 유지한다.
@@ -141,11 +170,51 @@ export function knowledgeWordingKo(
     /안전|위험|무리|괜찮/.test(q) &&
     !/추천|목록|일정|계획|앱|설정|기록|카드|바꿔|저장|해줘|수정/.test(q)
   ) {
-    const tail = /([.!?]|따르고,)\s*(?:오늘\s*)?(?:[가-힣A-Za-z ]{1,22})?(?:무게|중량)(?:와 세트|과 세트)?(?:는|은|를|을)\s*앱(?:이|에서)\s*(?:정한|짠|제시한|추천한)\s*목록(?:\s*값)?(?:을|를)?\s*(?:그대로\s*)?(?:따르시면 돼요|따르세요|따라|기준으로 삼아 주세요|기준으로 삼아)[.!]?$/;
+    text = text.replace(
+      /((?:단순한?\s*휴식|그냥\s*쉰)(?:이었다면|이라면|거라면)\s*)(?:오늘\s*)?(?:운동\s*)?목록의\s*(?:중량|무게)과?\s*(?:세트)?를?\s*그대로\s*따르고,/g,
+      '$1익숙한 운동부터 무게와 세트 수를 낮추고,'
+    );
+    // The general return-to-training answer has no verified prescription.
+    // Remove only a separate trailing claim, never a clinical instruction.
+    text = text
+      .trimEnd()
+      .replace(
+        /([.!?])\s*오늘[^.!?\n]{0,85}(?:무게|중량)[^.!?\n]{0,80}[.!?]?$/,
+        (last, boundary) => {
+          const line = termKey(last);
+          if (
+            /진료|의사|의료|통증|멈추|중단|부상|질병|아프|위험|재활|회복|주의/.test(
+              line
+            )
+          )
+            return last;
+          return /앱(?:이|에서)(?:정한|짠|제시한|추천한)/.test(line) &&
+            /목록|정한값/.test(line)
+            ? boundary
+            : last;
+        }
+      );
+    const tail =
+      /([.!?]|따르고,)\s*(?:오늘\s*)?(?:[가-힣A-Za-z ]{1,22})?(?:무게|중량)(?:와 세트|과 세트)?(?:는|은|를|을)\s*앱(?:이|에서)\s*(?:정한|짠|제시한|추천한)\s*목록(?:\s*값)?(?:을|를)?\s*(?:그대로\s*)?(?:따르시면 돼요|따르세요|따라|기준으로 삼아 주세요|기준으로 삼아)[.!]?$/;
     text = text.trimEnd().replace(tail, (part, boundary) => {
       if (/통증|아프|중단|의료|진료|멈추|부상/.test(part)) return part;
       return boundary === '따르고,' ? (casual ? '따라.' : '따르세요.') : boundary;
     });
+  }
+  if (
+    /제구|컨트롤/.test(q) &&
+    /강도|퍼센트|%/.test(q) &&
+    !/통증|부상|아파|피로|번역|한줄|한문장|짧게|저장|조정해|바꿔/.test(q) &&
+    /코스|목표/.test(text) &&
+    /강도|힘/.test(text) &&
+    !/구분하|구분할|가리기|가려내|분리하|어느쪽|원인을|헷갈|때문인지|어디서생|무엇이달라|어려워져|구별하/.test(
+      termKey(text)
+    )
+  ) {
+    const reason = casual
+      ? '목표와 힘을 같이 바꾸면 어느 쪽 때문에 빗나갔는지 구분하기 어려워.'
+      : '목표와 힘을 같이 바꾸면 어느 쪽 때문에 빗나갔는지 구분하기 어려워요.';
+    text = text.replace(/^(.+?[.!?])\s+/, '$1 ' + reason + ' ');
   }
   // Render the fixed age comparison even when the model confuses the two
   // scopes. Don't replace a clinical, individual or in-season rest answer.

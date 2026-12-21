@@ -26,6 +26,51 @@ const titleOf = (e: FrozenExercise) => e.title;
 const protectedText =
   '이미 기록한 운동과 메인 운동은 빼거나 교체할 수 없어요. 다른 변경도 적용하지 않았어요.';
 
+/** Read only the authenticated athlete’s active, synced session, never the client count. */
+export async function liveStatusKo(
+  user: UserForToday,
+  day: string,
+  view: LiveView,
+  said: string,
+  casual: boolean
+) {
+  if (
+    !view.ready ||
+    day !== toDateKey(appNow()) ||
+    !/누르기 전|누르지|안 눌|몇\s*세트.*(?:했|끝|완료)|(?:원래|기존).{0,20}몇\s*초|기록.*바뀐/.test(
+      said
+    ) ||
+    /통증|아프|찌릿|바꿔|바꾸|수정해|조정해|늘려|줄여|다른 운동|교체/.test(said)
+  )
+    return null;
+  const session = await liveSnapshot(prisma, user.id, view.sessionId, dbDate(day));
+  const frozen = readFrozenPlan(session?.plan);
+  const e = frozen?.exercises.find((x) => x.id === view.exerciseId);
+  if (
+    !session ||
+    session.status !== 'ACTIVE' ||
+    !session.mainStartedAt ||
+    !e ||
+    session.sets.length !== view.setCount ||
+    session.sets.some((s) => s.userId !== user.id || s.orgEventId)
+  )
+    return null;
+  const count = session.sets.filter((s) => s.exerciseId === e.id).length;
+  const rest = effective(e).restSeconds;
+  const timing =
+    rest != null && /쉬|휴식|초/.test(said)
+      ? ` 세트 사이 휴식은 ${rest}초${casual ? '야.' : '예요.'}`
+      : '';
+  return (
+    `${e.title}에서 총 ${total(e)}세트 중 ${count}세트가 기록` +
+    (casual ? '돼 있어.' : '돼 있어요.') +
+    timing +
+    (casual
+      ? ' 제안만으로는 목표나 완료 기록이 바뀌지 않아.'
+      : ' 제안만으로는 목표나 완료 기록이 바뀌지 않아요.')
+  );
+}
+
 async function prepare(user: UserForToday, day: string, core: Core | null, view: LiveView, said: string) {
   if (!view.ready)
     return refuse('저장하지 않은 입력이나 전송 중인 세트가 있어요. 저장이 끝나면 다시 요청해 주세요.');

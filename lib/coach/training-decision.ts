@@ -90,6 +90,8 @@ export const weightQuery = (text: string) => {
 // Only an explicit read. A request to change a workout still needs the usual confirmation card.
 export function trainingQuestion(text: string) {
   const q = compact(text);
+  if (/직구|슬라이더|체인지업|커브|구종|포심|투심|포크볼|커터|싱커볼|불펜/.test(q) &&
+      /높았|낮았|빠졌|몰렸|빠진|바깥쪽|몸쪽/.test(q) && !/운동|일정|하체|상체|웨이트/.test(q)) return false;
   if (
     /화면|열어|수정해|조절해|만들어|기록해|저장해|해줘|해주[라세]|해줄|해달라/.test(
       q

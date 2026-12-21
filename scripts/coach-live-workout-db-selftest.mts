@@ -89,6 +89,24 @@ cases.push(
   { q: '스쿼트 3세트로 줄여줘.', mode: 'gear', add: [], drop: [], order: [] },
   { q: '전체 25분으로 줄여줘.', add: [], drop: [], order: [] }
 );
+cases.push(
+  {
+    q: '지금 스쿼트 두 세트 했어. 남은 세트만 60kg으로 바꿔줘.',
+    mode: 'two',
+    edits: { '2': { kg: 60 } },
+    add: [],
+    drop: [],
+    order: [],
+  },
+  {
+    q: '스쿼트 2세트 끝냈어. 앞으로 남은 세트만 휴식을 120초로 조정해줘.',
+    mode: 'two',
+    edits: { '2': { restSeconds: 120 } },
+    add: [],
+    drop: [],
+    order: [],
+  }
+);
 const date = H.dbDate(H.today);
 try {
   for (const [i, s] of cases.entries()) {

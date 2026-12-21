@@ -69,6 +69,33 @@ export function liveRequest(
   // Without elapsed active time, a total including finished sets is ambiguous.
   if (/(?:총|전체|포함해?서?)\s*\d+\s*분/.test(input))
     return { refuse: '지금부터 운동할 수 있는 시간을 분 단위로 알려 주세요.' };
+  // A completed count describes the session, not a new target. Consume the
+  // clause only when both the subject and the persisted count agree.
+  const completed = input
+    .normalize('NFKC')
+    .match(
+      /^\s*(?:(?:지금|방금|현재)\s*)?([^.!?,\d]{0,36}?)\s*(\d+|한|두|세|네|다섯|여섯)\s*세트(?:를|까지|는)?\s*(?:했|끝냈|마쳤|완료했)(?:어|어요|습니다|고|는데)?[.,!\s]*(?:앞으로\s*)?((?:남은|나머지)\s*세트.*)$/i
+    );
+  if (completed) {
+    const who = completed[1].replace(/\s/g, '').replace(/(?:은|는|을|를)$/, '');
+    const matches = who
+      ? rows.filter((r) => r.title.replace(/\s/g, '').endsWith(who))
+      : [current];
+    const count =
+      Number(completed[2]) ||
+      ['', '한', '두', '세', '네', '다섯', '여섯'].indexOf(completed[2]);
+    if (
+      matches.length !== 1 ||
+      matches[0].id !== current.id ||
+      count < 1 ||
+      done.get(current.id) !== count
+    )
+      return {
+        refuse:
+          '말씀하신 종목과 완료한 세트 수가 운동 기록과 일치하는지 확인해 주세요. 목표는 그대로예요.',
+      };
+    input = completed[3];
+  } else if (/세트.{0,6}(?:했|끝냈|마쳤|완료했)/.test(input)) return clarify;
   let text = input
     .normalize('NFKC')
     .replace(
