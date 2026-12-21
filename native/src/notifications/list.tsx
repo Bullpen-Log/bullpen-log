@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Image,
   RefreshControl,
@@ -45,7 +45,6 @@ type Props = {
   selected: string[] | null;
   onSelect: (id: string) => void;
   onBulk: (target: 'all' | 'read') => void;
-  tasks?: ReactNode;
   topInset: number;
   now: number;
   onScrollBehindHeader: (behind: boolean) => void;
@@ -61,7 +60,6 @@ export function InboxList({
   selected,
   onSelect,
   onBulk,
-  tasks,
   topInset,
   now,
   onScrollBehindHeader,
@@ -133,12 +131,6 @@ export function InboxList({
       windowSize={7}
       ListHeaderComponent={
         <>
-          {s.filter === 'all' &&
-          !categorized &&
-          !selected &&
-          (s.page || s.error || s.pending)
-            ? tasks
-            : null}
           {bin ? (
             <Text style={{ ...TYPE.sub, color: c.muted, marginVertical: 12 }}>
               {t.trashHelp}

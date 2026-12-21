@@ -169,14 +169,5 @@ export function inboxCopy(locale: CoachLocale) {
         '最近削除した通知はありません'
       ),
     },
-    tasks: t('오늘 할 일', 'Today’s tasks', '今日の予定'),
-    checkin: t('체크인', 'Check-in', 'チェックイン'),
-    checkinInfo: t('오늘 컨디션 남기기', 'Log how you feel today', '今日の調子を記録'),
-    checkinView: t('체크인 보기', 'View check-in', 'チェックインを見る'),
-    pitch: t('투구 기록', 'Pitch log', '投球記録'),
-    pitchSetup: t('투구 기록 설정', 'Set up pitch log', '投球記録の設定'),
-    basicInfo: t('기본 정보 확인', 'Check your details', '基本情報の確認'),
-    pitchRest: t('기록 · 휴식', 'Log pitches or rest', '投球・休養を記録'),
-    pitchView: t('투구 기록 보기', 'View pitch log', '投球記録を見る'),
   };
 }

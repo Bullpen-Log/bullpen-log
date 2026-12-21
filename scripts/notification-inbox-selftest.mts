@@ -1,7 +1,7 @@
 import { inboxSwipeEnd } from '../native/src/notifications/swipe-policy.ts';
 import assert from 'node:assert/strict';
 import { createInboxCache } from '../native/src/notifications/cache.ts';
-import { inboxTaskState, inboxDestination, inboxWorkout, inboxCategoryView, inboxSender, inboxCoach, inboxDay, inboxSections, inboxTime, inboxIcon, inboxKind, safeInboxPath } from '../native/src/notifications/model.ts';
+import { inboxDestination, inboxCategoryView, inboxTabOrder, inboxTabDirection, inboxSender, inboxCoach, inboxDay, inboxSections, inboxTime, inboxIcon, inboxKind, safeInboxPath } from '../native/src/notifications/model.ts';
 import { inboxPageRequest, inboxRead, type InboxItem, type InboxPage, type InboxRead, type InboxResult, type InboxVerification } from '@/lib/notification-inbox';
 let passed = 0;
 const check = (v: unknown, label: string) => { assert.ok(v, label);passed++; };
@@ -51,30 +51,17 @@ function setup() {
   check(inboxTime('bad', now) === '', 'invalid timestamp');
   check(inboxSections([], now).length === 0, 'no empty headings');
   const today = '2026-12-21';
-  const currentHome = { today, checkinDone: true, pitchDone: false, pitchLocked: true };
-  const flags = {date:today, checkin:'0', pitch:'1', locked:'0'};
-  check(inboxTaskState(currentHome,flags,today)?.pitchLocked, 'current home wins over route flags');
-  check(inboxTaskState(null,flags,today)?.pitchDone, 'matching dated flags');
-  check(!inboxTaskState(currentHome,flags,'2026-12-22'), 'midnight suppresses old tasks');
-  check(!inboxTaskState(null,{date:today},today), 'no invented outstanding tasks without state');
-  check(!inboxTaskState(null,{...flags,locked:undefined},today), 'no pitch task without setup state');
-  check(!inboxTaskState(currentHome,{only:'1'},today), 'notification-only entry omits tasks');
-  const scheduled = { today, workout: { done: 2, total: 5 } };
-  check(inboxWorkout(scheduled, today, true)?.done === 2, 'partial exercise progress from Home');
-  check(inboxWorkout({ today, workout: { done: 0, total: 3 } }, today, true)?.total === 3, 'not started');
-  check(!inboxWorkout(scheduled, today, false), 'release guard');
-  check(!inboxWorkout({ ...scheduled, trainingLocked: true }, today, true), 'no task when locked');
-  check(!inboxWorkout(scheduled, '2026-12-22', true), 'ignore stale plan');
-  check(!inboxWorkout({today}, today, true), 'no workout without schedule');
-  check(!inboxWorkout({today, workout: {done:1,total:3,finished:true}}, today, true), 'finished early');
-  check(!inboxWorkout({today, workout: {done:3,total:3}}, today, true), 'all done');
-  check(!inboxWorkout({today, workout: {done:-1,total:3}}, today, true), 'ignore bad counts');
   const route = (path:string) => inboxDestination(path,today);
   check(route('/coach?review=2026-12-14')?.week === '12/14–12/20','actual review week');
   check(route('/coach?review=2026-12-14')?.key === 'weekly', 'weekly button');
   check(inboxDestination('/coach?review=2026-12-28','2027-01-06')?.week === '12/28–1/3', 'review week crosses years');
   for (const path of ['/coach?review=2026-12-13','/coach?review=2026-10-05','/coach?review=2026-12-28','/coach?review=oops','/training-unknown','/pitch/2026-02-30','/lab/','https://outside.test/training']) check(!route(path), 'no false CTA ' + path);
   for (const [path,key] of [['/pitch/2026-12-14','pitch'],['/checkin','checkin'],['/training-armcare','armcare'],['/training-today','workout'],['/training','training'],['/records?cat=training&view=stats','stats'],['/records?date=2026-12-14&cat=training','records'],['/lab/123','analysis'],['/records?date=2026-12-14&cat=pitch&view=stats','records'],['/coach','coach']]) check(route(path)?.key === key, 'route ' + path);
+  for (const [fromIndex, from] of inboxTabOrder.entries()) {
+    for (const [toIndex, to] of inboxTabOrder.entries()) {
+      check(inboxTabDirection(from, to) === Math.sign(toIndex - fromIndex), 'tab moves in visual order: ' + from + ' -> ' + to);
+    }
+  }
   const rows = [{id:'a',category:'coach',read:false},{id:'b',category:'record',read:false},{id:'c',category:'coach',read:true}] as const;
   const coachView = inboxCategoryView([...rows], 'coach', false);
   assert.deepEqual(coachView.items.map(n=>n.id), ['a','c']);

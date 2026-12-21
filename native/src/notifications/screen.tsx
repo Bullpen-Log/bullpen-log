@@ -1,5 +1,4 @@
 import {
-  type Href,
   router,
   useNavigation,
   useFocusEffect,
@@ -22,6 +21,9 @@ import {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  FadeIn,
+  FadeInLeft,
+  FadeInRight,
   runOnJS,
   useAnimatedStyle,
   useReducedMotion,
@@ -34,27 +36,22 @@ import { useAppCoachLocale } from '~/lib/app-language';
 import { center, onInboxChange } from './client';
 import { NotificationSettings } from './settings';
 import { inboxCopy } from './inbox-copy';
-import { toDateKey } from '@/lib/pitch-stats';
-import { calendarDateLabel } from '~/calendar/parts';
-import { homeSnapshot } from '~/home/tab';
 import { cacheEpoch } from '~/lib/store';
 import { SITE_URL } from '~/lib/site';
 import { SPACE, TYPE, usePalette, useTheme } from '~/lib/ui';
 import { showAppAlert, type AppDialogButton } from '~/shell/app-dialog';
 import { Icon, type IconName } from '~/shell/icon';
-import { canOpen, useRelease, releaseOwnerNow } from '~/shell/release';
+import { canOpen, releaseOwnerNow } from '~/shell/release';
 import { Press } from '~/shell/press';
-import { viewSwap } from '~/shell/motion';
-import { leaveTo, openCheckin } from '~/shell/web-nav';
+import { leaveTo } from '~/shell/web-nav';
 import { useQuietSurface } from '~/coach/chat-empty';
-import { recordsHref } from '~/records/intent';
 import { StatsPicker, type PickerAction } from '~/records/stats-picker';
 import { InboxList } from './list';
 import {
   inboxCategoryView,
   type InboxGroup,
-  inboxWorkout,
-  inboxTaskState,
+  inboxTabDirection,
+  inboxTabOrder,
   inboxIcon,
   inboxKind,
   inboxTimestamp,
@@ -69,6 +66,14 @@ const groupIcons = {
   activity: 'baseball',
   community: 'messages-square',
 } as const satisfies Record<InboxGroup, IconName>;
+
+const tabFromLeft = FadeInLeft.duration(250)
+  .easing(Easing.out(Easing.cubic))
+  .withInitialValues({ opacity: 1, transform: [{ translateX: -88 }] });
+const tabFromRight = FadeInRight.duration(250)
+  .easing(Easing.out(Easing.cubic))
+  .withInitialValues({ opacity: 1, transform: [{ translateX: 88 }] });
+const filterIn = FadeIn.duration(180).easing(Easing.out(Easing.cubic));
 
 type FilterAction = CenterFilter | 'refresh' | 'mark-read' | 'edit';
 const statusIcons = {
@@ -93,33 +98,21 @@ function InboxContent() {
     inset = useSafeAreaInsets();
   const theme = useTheme();
   const solidHeader = useQuietSurface(c);
-  const [group, setGroup] = useState<InboxGroup>('all');
+  const [{ group, direction }, setTab] = useState<{
+    group: InboxGroup;
+    direction: number;
+  }>({
+    group: 'all',
+    direction: 0,
+  });
   const categorized = group !== 'all';
   const [headerHeight, setHeaderHeight] = useState(0);
   const feedTop = headerHeight || inset.top + 93;
   const params = useLocalSearchParams<{
-    date?: string;
     settings?: string;
     notificationId?: string;
-    checkin?: string;
-    pitch?: string;
-    locked?: string;
-    only?: string;
   }>();
   const [now, setNow] = useState(Date.now);
-  const date = toDateKey(new Date(now));
-  const home = homeSnapshot();
-  const facts = inboxTaskState(home, params, date);
-  const { checkinDone, pitchDone, pitchLocked: locked } = facts ?? {};
-  const release = useRelease();
-  const pitchHref = locked ? '/setup/pitch' : `/pitch/${date}`;
-  const pitchPending = !!facts && !pitchDone && canOpen(pitchHref, release);
-  const checkinPending = !!facts && !checkinDone && canOpen('/checkin', release);
-  const workout = inboxWorkout(
-    home,
-    date,
-    !!facts && canOpen('/training-today', release)
-  );
   const s = useInbox();
   const view = useMemo(
     () => inboxCategoryView(s.page?.items ?? [], group, !!s.page?.next),
@@ -133,16 +126,7 @@ function InboxContent() {
   const listBehindHeader = scrollBackdropFilter === s.filter;
   const lang = useAppCoachLocale(),
     t = inboxCopy(lang);
-  const [activeSheet, setSheet] = useState<
-    { taskDay: string } | 'blocked' | CenterItem | null
-  >(null);
-  // A sheet belongs to the day it was opened, even across foreground resumes.
-  const sheet =
-    activeSheet && typeof activeSheet === 'object' && 'taskDay' in activeSheet
-      ? activeSheet.taskDay === date && facts
-        ? 'tasks'
-        : null
-      : activeSheet;
+  const [sheet, setSheet] = useState<'blocked' | CenterItem | null>(null);
   const [settings, setSettings] = useState<{
     topic?: string;
     category?: Category;
@@ -370,132 +354,6 @@ function InboxContent() {
     if (!n.read) void inboxStore.change('read', [n.id]);
     leaveTo(path);
   };
-  const go = (path: string) => {
-    setSheet(null);
-    router.replace(path as Href);
-  };
-  const currentTask = (action: () => void) => () => {
-    const time = Date.now();
-    if (
-      cacheEpoch() !== epoch ||
-      date !== toDateKey(new Date(time)) ||
-      !navigation.isFocused()
-    ) {
-      setNow(time);
-      setSheet(null);
-      return;
-    }
-    action();
-  };
-  const task = (title: string, sub: string, icon: IconName, onPress: () => void) => (
-    <Press
-      accessibilityRole="button"
-      onPress={currentTask(onPress)}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        minHeight: 88,
-        paddingVertical: 16,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: c.line,
-      }}
-    >
-      <InboxTile name={icon} c={c} />
-      <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-        <Text style={{ ...TYPE.card, color: c.ink }}>{title}</Text>
-        <Text style={{ color: c.muted, fontSize: 13 }}>{sub}</Text>
-      </View>
-      <Icon name="chevron-right" color={c.muted} size={14} />
-    </Press>
-  );
-  const pendingTasks: { icon: IconName; label: string }[] = [];
-  if (checkinPending) pendingTasks.push({ icon: 'heart-pulse', label: t.checkin });
-  if (pitchPending)
-    pendingTasks.push({ icon: 'baseball', label: locked ? t.pitchSetup : t.pitch });
-  if (workout) pendingTasks.push({ icon: 'dumbbell', label: t.destinations.workout });
-  const remaining = pendingTasks.length;
-  const todo =
-    remaining > 0 ? (
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={[
-          t.tasks,
-          remaining,
-          ...pendingTasks.map((task) => task.label),
-        ].join(', ')}
-        onPress={currentTask(() => setSheet({ taskDay: date }))}
-        style={{
-          minHeight: 48,
-          paddingVertical: 2,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
-        <View style={{ width: 34, height: 34 }}>
-          {pendingTasks.map(({ icon }, i) => {
-            const size = remaining === 1 ? 34 : remaining === 2 ? 24 : 20;
-            const step = remaining === 3 ? 7 : 10;
-            return (
-              <View
-                key={icon}
-                style={{
-                  position: 'absolute',
-                  top: i * step,
-                  left: i * step,
-                  width: size,
-                  height: size,
-                  borderRadius: size / 2,
-                  borderWidth: 1.5,
-                  borderColor: c.page,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor:
-                    icon === 'baseball'
-                      ? c.action
-                      : icon === 'heart-pulse'
-                        ? c.skyTint
-                        : c.chip,
-                }}
-              >
-                <Icon
-                  name={icon}
-                  size={Math.round(size * 0.59)}
-                  color={icon === 'baseball' ? c.onAction : c.link}
-                />
-              </View>
-            );
-          })}
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          <Text style={{ fontSize: 13, fontWeight: '600', color: c.ink }}>
-            {t.tasks}
-          </Text>
-          <Text style={{ color: c.muted, fontSize: 12 }}>
-            {pendingTasks.map((task) => task.label).join(' · ')}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-          <View
-            style={{
-              backgroundColor: c.skyTint,
-              minWidth: 24,
-              minHeight: 24,
-              paddingHorizontal: 6,
-              borderRadius: 12,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Text style={{ color: c.link, fontSize: 13, fontWeight: '700' }}>
-              {remaining}
-            </Text>
-          </View>
-          <Icon name="chevron-right" color={c.ink} size={19} strokeWidth={1.8} />
-        </View>
-      </Press>
-    ) : null;
   const unreadHere = categorized
     ? view.unreadIds.length
     : s.page
@@ -721,7 +579,7 @@ function InboxContent() {
               )}
             </View>
             <View style={[INBOX_WIDTH, { flexDirection: 'row', paddingHorizontal: 8 }]}>
-              {(Object.keys(groupIcons) as InboxGroup[]).map((k) => {
+              {inboxTabOrder.map((k) => {
                 const active = group === k && (k !== 'all' || s.filter === 'all');
                 return (
                   <Press
@@ -736,7 +594,11 @@ function InboxContent() {
                     onPress={() => {
                       if (active) return;
                       setScrollBackdropFilter(null);
-                      setGroup(k);
+                      setTab((current) =>
+                        k === current.group
+                          ? current
+                          : { group: k, direction: inboxTabDirection(current.group, k) }
+                      );
                       if (k === 'all') filter('all');
                     }}
                     style={[styles.icon, { flex: 1 }]}
@@ -775,31 +637,42 @@ function InboxContent() {
               })}
             </View>
           </View>
-          {/* Show a pending list immediately. Animate the result once, without
-              restarting the fade on fast responses, refreshes or pagination. */}
-          <Animated.View
-            key={`${s.filter}:${group}:${showingResult ? 'result' : 'loading'}`}
-            entering={reduce || !showingResult ? undefined : viewSwap}
-            style={{ flex: 1 }}
-          >
-            <InboxList
-              items={view.items}
-              categorized={categorized}
-              allowBulk={allowBulk}
-              c={c}
-              onOpen={open}
-              onMenu={menu}
-              onSelect={select}
-              selected={selected}
-              onBulk={bulk}
-              tasks={todo}
-              topInset={feedTop}
-              now={now}
-              onScrollBehindHeader={(behind) =>
-                setScrollBackdropFilter(behind ? s.filter : null)
+          <View style={styles.feed}>
+            <Animated.View
+              key={group}
+              entering={
+                reduce || direction === 0
+                  ? undefined
+                  : direction > 0
+                    ? tabFromRight
+                    : tabFromLeft
               }
-            />
-          </Animated.View>
+              style={{ flex: 1 }}
+            >
+              <Animated.View
+                key={`${s.filter}:${showingResult ? 'result' : 'loading'}`}
+                entering={reduce || !showingResult ? undefined : filterIn}
+                style={{ flex: 1 }}
+              >
+                <InboxList
+                  items={view.items}
+                  categorized={categorized}
+                  allowBulk={allowBulk}
+                  c={c}
+                  onOpen={open}
+                  onMenu={menu}
+                  onSelect={select}
+                  selected={selected}
+                  onBulk={bulk}
+                  topInset={feedTop}
+                  now={now}
+                  onScrollBehindHeader={(behind) =>
+                    setScrollBackdropFilter(behind ? s.filter : null)
+                  }
+                />
+              </Animated.View>
+            </Animated.View>
+          </View>
           {(s.pending && !s.writing) || s.retry || (!s.ready && s.page) ? (
             <View style={[INBOX_WIDTH, { paddingHorizontal: SPACE.side }]}>
               <InboxNotice
@@ -878,74 +751,11 @@ function InboxContent() {
         ) : null}
         {sheet ? (
           <InboxSheet
-            title={
-              sheet === 'tasks' ? t.tasks : sheet === 'blocked' ? t.title : t.details
-            }
+            title={sheet === 'blocked' ? t.title : t.details}
             onClose={() => setSheet(null)}
             c={c}
           >
-            {sheet === 'tasks' ? (
-              <>
-                <Text style={{ color: c.muted, fontSize: 13, marginBottom: 12 }}>
-                  {lang === 'ko' ? calendarDateLabel(date) : date}
-                </Text>
-                {checkinPending
-                  ? task(t.checkin, t.checkinInfo, 'heart-pulse', () => {
-                      setSheet(null);
-                      openCheckin();
-                    })
-                  : null}
-                {pitchPending
-                  ? task(
-                      locked ? t.pitchSetup : t.pitch,
-                      locked ? t.basicInfo : t.pitchRest,
-                      'baseball',
-                      () => go(pitchHref)
-                    )
-                  : null}
-                {workout
-                  ? task(
-                      t.destinations.workout,
-                      t.workoutProgress(workout.done, workout.total),
-                      'dumbbell',
-                      () => {
-                        setSheet(null);
-                        if (canOpen('/training-today')) leaveTo('/training-today');
-                      }
-                    )
-                  : null}
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    gap: 16,
-                    flexWrap: 'wrap',
-                    marginTop: 10,
-                  }}
-                >
-                  {checkinDone ? (
-                    <InboxLink
-                      label={t.checkinView}
-                      onPress={currentTask(() => {
-                        setSheet(null);
-                        leaveTo(recordsHref({ date, category: 'condition' }));
-                      })}
-                      c={c}
-                    />
-                  ) : null}
-                  {pitchDone ? (
-                    <InboxLink
-                      label={t.pitchView}
-                      onPress={currentTask(() => {
-                        /* 남긴 투구 읽기 — 기록 탭 그날 · 투구로(PITCH-RECORDS-MINIMAL01 R2) */
-                        setSheet(null);
-                        leaveTo(recordsHref({ date, category: 'pitch' }));
-                      })}
-                      c={c}
-                    />
-                  ) : null}
-                </View>
-              </>
-            ) : sheet === 'blocked' ? (
+            {sheet === 'blocked' ? (
               <View style={{ paddingVertical: 35, alignItems: 'center', gap: 16 }}>
                 <InboxTile name="info" large c={c} />
                 <Text
@@ -1002,6 +812,7 @@ function InboxContent() {
   );
 }
 const styles = StyleSheet.create({
+  feed: { flex: 1, overflow: 'hidden' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   filterDot: {
     position: 'absolute',

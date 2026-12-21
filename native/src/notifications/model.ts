@@ -10,62 +10,6 @@ import { isCalendarDate } from '@/lib/calendar-month';
 import { linkedReviewWeek, reviewWeekOfHref } from '@/lib/coach/review';
 import { recordsIntentOfHref } from '../records/intent.ts';
 
-export function inboxTaskState(
-  home: {
-    today: string;
-    checkinDone: boolean;
-    pitchDone: boolean;
-    pitchLocked: boolean;
-  } | null,
-  route: {
-    date?: string;
-    checkin?: string;
-    pitch?: string;
-    locked?: string;
-    only?: string;
-  },
-  today: string
-) {
-  if (route.only === '1') return null;
-  if (home?.today === today) return home;
-  if (
-    route.date !== today ||
-    ![route.checkin, route.pitch, route.locked].every(
-      (flag) => flag === '1' || flag === '0'
-    )
-  )
-    return null;
-  return {
-    checkinDone: route.checkin === '1',
-    pitchDone: route.pitch === '1',
-    pitchLocked: route.locked === '1',
-  };
-}
-
-// Follow Home's completion rule, including intentionally shortened sessions.
-export function inboxWorkout(
-  home: {
-    today: string;
-    trainingLocked?: boolean;
-    workout?: { done: number; total: number; finished?: boolean } | null;
-  } | null,
-  today: string,
-  allowed: boolean
-) {
-  if (!allowed || !home || home.trainingLocked || home.today !== today) return null;
-  const w = home.workout;
-  if (
-    !w ||
-    w.finished ||
-    !Number.isInteger(w.done) ||
-    !Number.isInteger(w.total) ||
-    w.done < 0 ||
-    w.done >= w.total
-  )
-    return null;
-  return w;
-}
-
 // The caption describes the validated link. Navigation still uses the complete
 // original path (including dates, record IDs and comparison parameters).
 type Target = {
@@ -123,6 +67,17 @@ export const inboxGroups = {
 } as const satisfies Record<string, readonly Category[]>;
 
 export type InboxGroup = 'all' | keyof typeof inboxGroups;
+
+export const inboxTabOrder = [
+  'all',
+  'coach',
+  'activity',
+  'community',
+] as const satisfies readonly InboxGroup[];
+
+export function inboxTabDirection(from: InboxGroup, to: InboxGroup) {
+  return Math.sign(inboxTabOrder.indexOf(to) - inboxTabOrder.indexOf(from));
+}
 
 // The API's 'all' target covers the entire status filter. Category actions
 // must use explicit IDs, and only when the entire result fits one request.
