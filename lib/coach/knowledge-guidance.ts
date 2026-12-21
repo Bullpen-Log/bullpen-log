@@ -133,6 +133,20 @@ export function knowledgeWordingKo(
   }
   if (/노트/.test(said)) return text;
   const q = termKey(said);
+  // 복귀 원리를 묻는 답에서만 앱의 목록을 안전 기준으로 쓰라는 덧말을 뺀다.
+  // 실제 일정 조회·조정과 앞 문장의 의료진 지침은 유지한다.
+  if (
+    /쉬었|쉬고|쉰|휴식|공백|복귀/.test(q) &&
+    /1rm|중량|무게/.test(q) &&
+    /안전|위험|무리|괜찮/.test(q) &&
+    !/추천|목록|일정|계획|앱|설정|기록|카드|바꿔|저장|해줘|수정/.test(q)
+  ) {
+    const tail = /([.!?]|따르고,)\s*(?:오늘\s*)?(?:[가-힣A-Za-z ]{1,22})?(?:무게|중량)(?:와 세트|과 세트)?(?:는|은|를|을)\s*앱(?:이|에서)\s*(?:정한|짠|제시한|추천한)\s*목록(?:\s*값)?(?:을|를)?\s*(?:그대로\s*)?(?:따르시면 돼요|따르세요|따라|기준으로 삼아 주세요|기준으로 삼아)[.!]?$/;
+    text = text.trimEnd().replace(tail, (part, boundary) => {
+      if (/통증|아프|중단|의료|진료|멈추|부상/.test(part)) return part;
+      return boundary === '따르고,' ? (casual ? '따라.' : '따르세요.') : boundary;
+    });
+  }
   // Render the fixed age comparison even when the model confuses the two
   // scopes. Don't replace a clinical, individual or in-season rest answer.
   if (isYouthBreakComparison(q) && !/응급|진료|통증|다쳐|수술|의사|카드/.test(text))

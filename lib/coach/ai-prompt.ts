@@ -257,7 +257,7 @@ const JOSA_PAIR: Record<string, JosaPair> = { 으로: '으로/로', 로: '으로
 /** 답이 카드를 만들었다고 말하나 — 도구를 안 부르고 '카드를 만들었어요'라고 글로만 쓰는 일(실제 호출 11-20 AP, 6단계 시험) */
 /* 반말('체크인 카드 만들었어 · 카드 눌러')도 본다 — 조사 '를'이 없어도(2026-12-10). '카드를 만들 수 없었어요' · '카드는 …'은 주장이 아니다 */
 /* 영어 · 일본어 답도 본다(2026-12-11) — 'I made a card' · 'tap the card below' · 'カードを作りました' · '下のカード'. 'I can't make a card'는 주장이 아니다 */
-const CLAIMS_CARD_KO = /카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
+const CLAIMS_CARD_KO = /카드(?:가|를|도|는)?\s*(?:준비됐|준비되었|준비했|발급했|보냈|생성했|만들어졌|띄웠|올렸)|카드(를)?\s*(만들었|만들어\s*(두었|뒀|드렸|놨|놓았|줬)|드렸|드릴게|줬|줄게|눌러|확인하고\s*눌러)|아래\s*카드|카드로\s*(만들었|드렸|줬)|카드(?:를|가)?\s*(?:열고|열어|확인해|확인하고|확인하세요|봐|보고|살펴|선택해|탭해)/;
 /* 영어 답은 곧은 따옴표(')와 굽은 따옴표(’)를 섞어 쓴다 — 둘 다 본다 */
 const CLAIMS_CARD_EN = /\b(?:i(?:['’]ve| have)?|we(?:['’]ve| have)?)\s+(?:just\s+)?(?:made|created|added|set up|put together|left)\s+(?:you\s+)?(?:(?:a|the|this|these|two|some|your)\s+)?(?:[\w-]+\s+){0,4}cards?\b|\bcards?\s+(?:below|above)\b|\b(?:tap|press|open|use|check)\s+(?:the|this|that|your)\s+(?:[\w-]+\s+){0,3}cards?\b|\bhere(?:['’]s| is| are)\s+(?:a|the|your|two|some)\s+(?:[\w-]+\s+){0,3}cards?\b|\b(?:a|the|your|this|one|two)\s+(?:[\w-]+\s+){0,3}cards?\s+(?:is|are)\s+(?:now\s+)?(?:ready|waiting|available|attached|up|there|below|above)\b/i;
 const CLAIMS_CARD_JA = /カードを(?:作|用意|追加|出|置)(?:り|し|って|いて|き)?(?:ました|た|ておき|てあ)|下の(?:カード|ボタン)|カードを(?:押|タップ|開)/;
@@ -285,12 +285,45 @@ const PROMISE_RE =
 /** 선수가 한 일 · 전한 말 · 지난 날 이야기 — 코치가 바꿨다는 말이 아니다 */
 const HISTORY_RE =
   /직접|본인이|스스로|선수(?:님)?이|네가|당신이|(?:다|라)고\s*(?:했|하셨|말|들|하던)|지난주|지난번|어제|그저께|전에|아까|ご自身|自分で|あなたが|(?:た|だ)と(?:言|おっしゃ|話)|先週|昨日|前回|この前|以前|\byou(?:rself)?\s+(?:said|told|mentioned)\b|\byourself\b|\byou(?:['’]ve| have)?\s+(?:already\s+)?(?:changed|moved|updated|rescheduled|shortened|cut|swapped|logged|added|removed|switched|adjusted)\b|\blast (?:week|time)\b|\byesterday\b|\bearlier\b|\bprevious (?:session|chat|conversation|message|turn)\b|\bin the transcript\b|지난\s*대화|앞\s*대화|前の会話|先ほど/i;
+// 재작성 중인 초안은 사용자가 본 대화가 아니다. 내용이 있는 문장은 버리지 않고
+// 독립된 정정 문장과 근거 없는 도입부만 걷어낸다.
+const PRIOR_ANSWER = /^(?:(?:죄송해요|미안해요|미안해|죄송합니다)[,.!]?\s*)?(?:제(?:가)?\s*|내(?:가)?\s*)?(?:앞(?:선)?|이전|방금|직전|아까|지난)\s*(?:제\s*)?(?:답(?:변)?|대답|메시지|대화)(?:에서|에는|에|은|는|이|가|을|를|도|으로)?\s*/;
+const CARD_CORRECTION = /^(?:그런\s*)?(?:카드|바뀐\s*내용)[ 가-힣·]{0,32}(?:없었|없|잘못됐|틀렸|잘못\s*말했|잘못\s*안내했|잘못\s*언급했)(?:어요|습니다|어|다|네요)?[.!]?$/;
+const PRIOR_LEAD = /^(?:(?:앞서|방금|아까|이전에|지난번에)\s*(?:제가\s*)?)?(?:(?:말씀드린|말한|안내한|설명한)\s*(?:것처럼|대로)|(?:말씀드렸|말했|설명했)듯이)[, ]*/;
+const EMPTY_CORRECTION = /^(?:잘못됐|틀렸|정확하지\s*않았)(?:어요|습니다|어|다|네요)?[.!]?$/;
+
+export function cleanCoachDraftKo(reply: string, first: boolean, rewriting: boolean): string {
+  if (!first && !rewriting) return reply;
+  let changed = false;
+  const cleaned = reply.split(/(?<=[.!?])(?=\s)|(?=\n)/).map((part) => {
+    const sentence = part.trimStart();
+    const prior = sentence.match(PRIOR_ANSWER);
+    const rest = sentence.slice(prior?.[0].length ?? 0);
+    if (prior && (EMPTY_CORRECTION.test(rest) ||
+        (CARD_CORRECTION.test(rest) && !/통증|아프|진료|중단|부상|위험|응급|멈추/.test(rest)))) {
+      changed = true;
+      return '';
+    }
+    if (first && PRIOR_LEAD.test(rest)) {
+      changed = true;
+      return part.slice(0, part.length - sentence.length) + rest.replace(PRIOR_LEAD, '');
+    }
+    return part;
+  }).join('');
+  return changed ? cleaned.trim().replace(/^다시\s*정리하면[, ]*/, '') : reply;
+}
+
 /** 이미 바뀐 때를 말하는 꼴 — 'Your workout now starts at 7' (주제를 말할 때만, 감사 2). 'will start at 7 if you tap' 은 아니다 */
 const APPLIED_EN_NOW = /\bnow\s+(?:starts?|begins?|runs?|ends?|lasts?|happens?|takes place|falls on|is (?:at|on|set for|scheduled for))\b/i;
-const appliedIn = (x: string, topics: string[], locale: CoachLocale) =>
-  APPLIED_KO.test(x) ||
-  (topics.length > 0 && APPLIED_KO_PASSIVE.test(x)) ||
-  (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && (APPLIED_EN_PASSIVE.test(x) || APPLIED_EN_NOW.test(x)))));
+// 조건을 나타내는 서술어만 제외한다. 같은 문장의 실제 변경·저장·카드 주장은 계속 검사한다.
+const TRAINING_CONDITION_KO =
+  /(?:바꿨|줄였|늘렸|변경했|추가했|뺐|바뀌었|줄었|늘어났|짧아졌)(?=을\s*(?:때|경우)|다면|더라도|어도|다고\s*(?:해서|해도|무조건|항상|안전|괜찮|더\s*좋|구속|효과|부담|모두|다\s*같))/g;
+const appliedIn = (x: string, topics: string[], locale: CoachLocale) => {
+  const assertion = x.replace(TRAINING_CONDITION_KO, '');
+  return APPLIED_KO.test(assertion) ||
+    (topics.length > 0 && APPLIED_KO_PASSIVE.test(assertion)) ||
+    (locale !== 'ko' && (APPLIED_EN.test(x) || APPLIED_JA.test(x) || (topics.length > 0 && (APPLIED_EN_PASSIVE.test(x) || APPLIED_EN_NOW.test(x)))));
+};
 const sentencesOf = (reply: string) => reply.normalize('NFKC').split(/(?<=[.?!。！？])\s*|\n+/).filter((x) => x.trim());
 const topicsIn = (x: string) => Object.keys(CLAIM_TOPIC).filter((k) => CLAIM_TOPIC[k].test(x));
 /** 이미 바꿨다 · 저장했다는 말인가(선수가 한 일 · 전한 말 · 지난 날 이야기는 빼고) */

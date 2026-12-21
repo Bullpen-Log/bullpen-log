@@ -112,7 +112,11 @@ function* claims(question: string, brief: boolean, reply: string): Generator<Sce
     const kinds = kindsOf(claim);
     // A group comparison about pitch speed isn't the height of a user's pitch.
     // Leave any separate result, named pitch, date or pitch number intact.
-    const groupSpeed = /집단|그룹/.test(claim) && !day && !order && !kinds.length &&
+    // 비교 연구의 '더 펴는 쪽이 구속이 높았다'도 집단 비교다. '연구'만으로
+    // 선수가 던진 공의 결과까지 허용하지 않는다.
+    const studyComparison = /연구|논문/.test(claim) &&
+      /(?:쪽|선수들|투수들)(?:에서|이|의|은|는|이던)?(?:평균)?구속/.test(claim);
+    const groupSpeed = (/집단|그룹/.test(claim) || studyComparison) && !day && !order && !kinds.length &&
       !/선수님|회원님|내가|네가|본인|당신/.test(claim);
     const results = resultsOf(groupSpeed
       ? claim.replace(/구속(?:이|은)(?:더|조금|상대적으로|유의하게)*(?:높았|높게|낮았|낮게)/g, '구속')

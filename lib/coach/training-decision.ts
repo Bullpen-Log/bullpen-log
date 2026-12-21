@@ -63,10 +63,19 @@ export function followupKind(text: string) {
 
 const ranking =
   /추천이야|추천이유|우선|뽑|선정|선택|고른|골랐|골라|넣었|넣은|추천된|추천했|추천한|추천해준|추천해줬|들어간|들어갔|들어가|나왔|메인|본운동|대신|구성|정한기준|배치|고르|포함|채택/;
+// "절반으로 줄였다고 왜 안전하지 않아?"는 운동 원리를 묻는 말이다.
+// 앱이 정한 값, 실제 변경, 기록 또는 선정 근거가 질문에 있으면 기존 조회를 우선한다.
+const asksWeightPrinciple = (q: string) =>
+  /중량|무게|1rm/.test(q) &&
+  /안전|위험|무리|괜찮|원리/.test(q) &&
+  /(?:줄였|낮췄|늘렸|바꿨|올렸)(?:다고|다면|을때|더라도|어도)|1rm|절반|반으로|퍼센트|%/.test(q) &&
+  !/추천|기록|일정|계획|앱|부하|피로도|설정|저장|제안|반영|정했|정한|골랐|선정|나왔|계산|몇kg|몇키로|얼마|바꿔줬|줄여줬|왜줄였|왜바꿨/.test(q);
+
 export const weightQuery = (text: string) => {
   const q = compact(text);
   return (
     !pastRequest(q) &&
+    !asksWeightPrinciple(q) &&
     !/고중량운동|고중량하체|무게운동|왜.*제외|왜.*빠졌/.test(q) &&
     (/중량|무게|증량|감량|[0-9](?:kg|키로|킬로)|몇(?:kg|키로|킬로)|얼마로(?:하라고했|하랬)/.test(
       q
@@ -96,6 +105,7 @@ export function trainingQuestion(text: string) {
     return false;
   if (load.test(q) && /무슨뜻|뜻이|용어|정의|원리|일반적|무엇|(?:부하|피로도)(?:가|란|는)?(?:뭐(?:야|예요|에요|지|죠|니|임|$)|뭔가요|뭔지)/.test(q)) return false;
   if (followupKind(q)) return true;
+  if (asksWeightPrinciple(q)) return false;
   const why = /왜|이유|원인|근거|어째서|때문|어떤기준/.test(q);
   if (
     /투구강도|피칭강도|등판강도|구속|구종|투구분석|타격|구독|결제/.test(q) &&
@@ -596,7 +606,7 @@ export function decisionLine(
     : line;
 }
 const pastRequest = (q: string) =>
-  /어제|지난|내일|그제|그저께|지난주|저번|전날/.test(q) &&
+  /어제|지난|내일(?!정(?:에서|에|의|이|을|은|상|대로|$))|그제|그저께|지난주|저번|전날/.test(q) &&
   !q.includes('오늘') &&
   !/어제.*던졌.*(오늘|는데)/.test(q);
 export const asksLoad = (s: string) =>

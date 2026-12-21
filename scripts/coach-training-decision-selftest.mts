@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { decisionTrace, recordedFilters } from '../lib/training/decision-trace.ts';
-import { decisionLine, trainingQuestion } from '../lib/coach/training-decision.ts';
+import { decisionLine, trainingQuestion, weightQuery } from '../lib/coach/training-decision.ts';
 import { buildDailyPlan, isHalted, type DailyPlan } from '../lib/report/daily-plan.ts';
 import { buildFacts } from '../lib/report/facts.ts';
 import { buildPitchPlan } from '../lib/report/plan.ts';
@@ -364,3 +364,22 @@ console.log('PASS 180 paired runs', {
   reduced,
   distribution: Object.fromEntries(summary),
 });
+
+for (const text of [
+  '4주 쉰 뒤 첫 스쿼트야. 중량을 1RM의 절반으로 줄였다고 무조건 안전한 건 아니지? 왜 그런 거야?',
+  '무게를 반으로 줄였을 때 왜 항상 안전한 건 아니야?',
+  '스쿼트 중량을 1RM의 50%로 바꿨다면 왜 무리가 될 수도 있어?',
+]) {
+  assert.equal(trainingQuestion(text), false, text);
+  assert.equal(weightQuery(text), false, text);
+}
+for (const text of [
+  '오늘 스쿼트 추천 중량이 왜 절반으로 나왔어? 안전 때문이야?',
+  '내 일정에서 스쿼트 무게를 왜 줄였어? 안전 때문이야?',
+  '스쿼트 중량이 왜 40kg으로 설정됐어?',
+]) {
+  assert.equal(trainingQuestion(text), true, text);
+  assert.equal(weightQuery(text), true, text);
+}
+assert.equal(trainingQuestion('오늘 스쿼트 중량을 절반으로 줄여줘'), false);
+assert.equal(weightQuery('내일 스쿼트 중량은 왜 달라?'), false);

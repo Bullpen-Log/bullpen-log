@@ -4,7 +4,8 @@ import { turnGuide, type EvidenceTopic, type ShortMode } from '@/lib/coach/turn-
 import { hasHealthWords } from '@/lib/coach/goal';
 import { guardRecovery } from '@/lib/coach/recovery-claim';
 import { wholeReply } from '@/lib/coach/reply-end';
-import { COACH_SYSTEM_BLOCK, cardClaimVerdict, type ClaimCard } from '@/lib/coach/ai-prompt';
+import { COACH_SYSTEM_BLOCK, cardClaimVerdict, cleanCoachDraftKo, type ClaimCard } from '@/lib/coach/ai-prompt';
+import { asksChange } from '@/lib/coach/intent';
 import { internalLeak } from '@/lib/coach/prompt-leak';
 import { TOOL_DEFS, WRITE_NAMES } from '@/lib/coach/tool-defs';
 import type { AiUsage } from '@/lib/coach/ai-price';
@@ -212,6 +213,9 @@ export async function chatTurn(
      도구가 꺼진 마지막 되돌기에서도 고쳐 쓰게 한다(2026-12-11 감사 2) — 그래도 틀리면 보내기가 정해진 글로 바꾼다 */
   const made: ClaimCard[] = [];
   let nudged = false;
+  const firstReply = !history.some((line) => line.role === 'coach' && line.text.trim());
+  const checkDraft = locale === 'ko' && !translationTarget(text) && !/카드|이전 답|앞 답|지난 대화|아까 말/.test(text);
+  let correctingCard = false;
   let rewritingEvidence = false;
   /* 욕 · 욕처럼 들리는 말 — 한 번만 다시 쓰게 한다 */
   let cleaned = false;
@@ -323,7 +327,7 @@ export async function chatTurn(
         continue;
       }
       /* 마지막 응답의 글만(생각 · 도구 블록은 빼고), 없으면 도구 앞에 쓴 글 */
-      const reply = textOf(r.content) || earlier;
+      let reply = textOf(r.content) || earlier;
       if (!reply && !retried) {
         retried = true;
         round--;
@@ -344,6 +348,17 @@ export async function chatTurn(
         /* 말투 없는 글 — 같은 세기 · 같은 뜻으로, 욕만 빼고 다시 쓴다(설계 3절: 문제가 있는 문장은 욕 없이 같은 강도로) */
         messages.push({ role: 'user', content: '[앱] 방금 답에 욕이나 욕처럼 들리는 말이 있었다. 같은 뜻 · 같은 세기 · 같은 말투로, 욕 없이 다시 답한다.' });
         continue;
+      }
+      if (reply && checkDraft) {
+        const cleanedReply = cleanCoachDraftKo(reply, firstReply, correctingCard);
+        if (!cleanedReply && !nudged && !last) {
+          nudged = rewritingEvidence = true;
+          earlier = '';
+          messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
+          messages.push({ role: 'user', content: '[앱] 선수에게 보이지 않은 초안이다. 앞 답이나 수정 과정은 말하지 말고 원래 질문에 판단과 이유, 다음에 확인할 점을 담아 직접 답한다.' });
+          continue;
+        }
+        reply = cleanedReply;
       }
       /* 답 언어가 이 마디의 언어와 뚜렷하게 다르면 한 번 다시 쓰게 하고, 그래도 다르면 정해진 답(감사 8 · 결정 D8) */
       if (reply && replyLanguageOff({ reply, locale, register: opts.register, said: text })) {
@@ -387,14 +402,21 @@ export async function chatTurn(
         continue;
       }
       if (reply && !nudged && cardClaimVerdict(reply, box.cards?.() ?? made, locale, { saved: box.saved }) !== 'ok') {
-        nudged = true;
+        nudged = correctingCard = true;
+        earlier = '';
+        const hasCards = (box.cards?.() ?? made).length > 0;
+        const adviceOnly = locale === 'ko' && !hasCards && !asksChange(text) && !/카드|기록해|열어|저장|등록|보여\s*줘|수정|취소|되돌려/.test(text);
+        if (adviceOnly) rewritingEvidence = true;
         messages.push({ role: 'assistant', content: r.content as Anthropic.Beta.Messages.BetaContentBlockParam[] });
-        /* 말투 없는 글(2026-12-10) — 모델이 이 존댓말을 따라 하지 않게. 말투는 계정 덩이가 정한다 */
+        const action = hasCards
+          ? '실제로 준비된 제안만 안내한다. 선수가 누르기 전에는 적용되지 않는다.'
+          : adviceOnly || last
+            ? '만들어진 카드는 없다. 변경·저장·카드 안내나 약속을 빼고 질문에 직접 답한다.'
+            : '실제 요청에 필요한 도구만 사용한다. 도구 결과 없이 약속하거나 완료했다고 말하지 않는다.';
         messages.push({
           role: 'user',
-          content: last
-            ? '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.'
-            : '[앱] 방금 답의 카드 말이 실제 카드와 다르다. 카드는 바꾸기 도구로만 생기고, 선수가 카드를 누르기 전에는 아무것도 바뀌지 않는다. 필요하면 지금 도구를 부르고, 아니면 이미 바꿨다는 말 · 없는 카드 말을 빼고 다시 답한다.',
+          content: '[앱] 직전 글은 선수에게 보이지 않은 초안이다. ' + action +
+            ' 사실과 다른 동작 표현만 고친다. 원래 질문에 대한 올바른 판단과 이유, 실제 확인 방법과 안전 조건을 유지한다. 이전 답변, 사과, 정정 과정은 언급하지 않는다.',
         });
         continue;
       }

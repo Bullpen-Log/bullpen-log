@@ -13,6 +13,18 @@ import { dailyPitchCap } from '@/lib/report/plan';
 import { knowBlock } from '@/lib/coach/know';
 
 import { koreanPitch } from '@/lib/coach/dialogue/ko-pitch';
+{
+  const q = '4주 쉰 뒤 첫 스쿼트야. 1RM의 절반이면 안전해?';
+  const why = '여러 세트에서 쌓이는 피로가 달라요.';
+  const extra = ' 오늘 하체 운동의 무게와 세트는 앱이 짠 목록을 그대로 따르시면 돼요.';
+  assert.equal(knowledgeWordingKo(q, why + extra, false), why);
+  assert.equal(knowledgeWordingKo('앱의 추천 중량을 확인해 줘.', why + extra, false), why + extra);
+  const medical = '부상이었다면 전문가와 정한 복귀 기준을 ';
+  const direction = '따르고, 오늘 스쿼트 무게는 앱이 정한 목록 값을 기준으로 삼아 주세요.';
+  assert.equal(knowledgeWordingKo(q, medical + direction, false), medical + '따르세요.');
+  assert.equal(knowledgeWordingKo(q, medical + direction, true), medical + '따라.');
+  assert.equal(knowledgeWordingKo(q, why + ' 통증이 있으면 멈추세요.', false), why + ' 통증이 있으면 멈추세요.');
+}
 const scene = koreanPitch.pitchGrounding([], '앞다리 블록이 구속에 왜 중요해?');
 assert.ok(scene);
 assert.equal(
@@ -23,6 +35,16 @@ assert.equal(
   false
 );
 for (const s of [
+  '연구에서는 무릎을 더 펴는 쪽이 구속이 높았지만 팔꿈치에 걸린 회전력은 수준에 따라 다르게 나타났어요.',
+  '한 논문에서 앞다리를 더 편 투수들의 평균 구속이 더 높았어요.',
+]) {
+  assert.equal(koreanPitch.unsupportedScene(scene, s), false, s);
+}
+for (const s of [
+  '연구처럼 선수님의 구속이 높았어요.',
+  '연구에서는 더 펴는 쪽이 구속이 높았고 공이 높았어요.',
+  '연구를 보니 어제 첫 공이 높았어요.',
+  '연구에서 말씀하신 커브가 높았어요.',
   '첫 공이 높았어요.',
   '어제 직구가 높았어요.',
   '다른 집단보다 선수님의 공이 높았어요.',
