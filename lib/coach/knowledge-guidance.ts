@@ -1,4 +1,4 @@
-import { findNotes, notesText } from '@/lib/coach/notes';
+import { findNotes, notesText, youthThrowingBreakKo } from '@/lib/coach/notes';
 import { termKey } from '@/lib/coach/report-context';
 
 /** Only trusted static notes enter the prompt. Don't pass free text as system instructions. */
@@ -95,6 +95,26 @@ export function sorenessAdviceKo(said: string, casual: boolean): string | null {
     : '근육통이 심하면 같은 무게로 반복하지 말고 그 운동은 쉬세요. 같은 무게도 움직임 범위와 자세가 달라질 수 있어요. 평소처럼 움직일 수 있는지 먼저 확인하세요. 관절이 아프거나 통증이 날카로우면 운동을 멈추고 진료를 받으세요.';
 }
 
+function isYouthBreakComparison(q: string): boolean {
+  if (
+    !/연간|일년|1년|한해|개월|오프시즌/.test(q) ||
+    !/쉬|휴식|중단/.test(q) ||
+    !/던지|던져|투구|투수|송구|피칭/.test(q) ||
+    /아프|아파|아팠|피곤|피로|통증|부상|재활|수술|기록|내일|오늘|구째|\d구|웨이트|번역|바꿔|저장|일정/.test(
+      q
+    )
+  )
+    return false;
+  const ages = [...q.matchAll(/(\d{1,2})(?:세|살|(?=[~〜-]\d{1,2}(?:세|살)))/g)].map(
+    (m) => Number(m[1])
+  );
+  return (
+    ages.every((age) => age >= 7 && age <= 18) &&
+    ages.some((age) => age <= 14) &&
+    ages.some((age) => age >= 15)
+  );
+}
+
 /** Only handle attribution to internal notes, never an athlete's own notes. */
 export function knowledgeWordingKo(
   said: string,
@@ -113,24 +133,10 @@ export function knowledgeWordingKo(
   }
   if (/노트/.test(said)) return text;
   const q = termKey(said);
-  // Distinguish the annual throwing break from days of rest after an outing.
-  // Keep the original, correct numbers and replace only a reversed summary.
-  if (
-    /연간|일년|한해|개월/.test(q) &&
-    /쉬|휴식/.test(q) &&
-    /14세/.test(text) &&
-    /15~18세/.test(text) &&
-    /경기 투구/.test(text)
-  ) {
-    text = text.replace(
-      /(^|[.!?]\s+)(?:즉 |그래서 )?(?:만 )?(?:15~18|16)세[^.!?]*(?:더 엄격|더 넓)[^.!?]*[.]?/g,
-      (_, sep) =>
-        sep +
-        (casual
-          ? '차이는 네 달 동안 쉬는 대상이 던지기 전체인지, 경기 투구인지야.'
-          : '차이는 네 달 동안 쉬는 대상이 던지기 전체인지, 경기 투구인지예요.')
-    );
-  }
+  // Render the fixed age comparison even when the model confuses the two
+  // scopes. Don't replace a clinical, individual or in-season rest answer.
+  if (isYouthBreakComparison(q) && !/응급|진료|통증|다쳐|수술|의사|카드/.test(text))
+    return youthThrowingBreakKo(casual);
   if (/크레아틴/.test(q) && /에너지(?:음료|드링크)/.test(q) && /크레아틴/.test(text)) {
     text = text.replace(
       /(^|[.!?]\s+)(청소년(?:을 대상으로 한| 대상(?:의)?) 단기 (?:자료|연구)에서)/g,
@@ -151,6 +157,42 @@ export function knowledgeWordingKo(
     !/기록|리포트|분석해|판정|통증|다쳤|아파|아프|아팠|수술|피로|바꿔|수정|저장|짧게|한문장|한줄|번역|팔꿈치|부상|내영상/.test(
       q
     ) && !/멈추|진료|의사|중단|통증|카드|저장했/.test(text);
+  // For a drill decision, the timing explanation and the comparison are
+  // complementary. Fill only a missing piece, keeping the model's conclusion.
+  if (
+    general &&
+    /(?:수건|타월|타올)드릴/.test(q) &&
+    /어깨|상체|몸통/.test(q) &&
+    /열|회전|돌|도는/.test(q) &&
+    /뺄|빼|제외|유지|계속|그만|중단|해야/.test(q) &&
+    /어깨|몸통/.test(text) &&
+    /드릴/.test(text) &&
+    !/관리자|변경|적용|등록|일정|거절|진단|통증|짧게|요약|한마디/.test(q)
+  ) {
+    if (!/팔과|팔이|팔의|팔을|팔동작/.test(termKey(text))) {
+      const timing = casual
+        ? '몸통이 도는 시점에 따라 착지 때 팔이 따라오는 순서도 달라져.'
+        : '몸통이 도는 시점에 따라 착지 때 팔이 따라오는 순서도 달라져요.';
+      text = text.replace(/^(.+?[.!?])(?:\s+|$)/, '$1 ' + timing + ' ');
+    }
+    if (
+      !/드릴.{0,12}(전후|전과|하기전|시작전|하기앞서)|전후.{0,12}투구|하기전과후/.test(
+        termKey(text)
+      )
+    ) {
+      const footage = /같은 (위치|방향|각도)에서 찍은 여러 공을/;
+      if (footage.test(text) && /앞발|착지/.test(text)) {
+        text = text.replace(footage, '같은 $1에서 찍은 드릴 전후의 실제 투구를');
+      } else {
+        text =
+          text.trimEnd() +
+          ' ' +
+          (casual
+            ? '드릴 전후의 실제 투구를 앞발이 닿는 순간에 맞춰 비교해 봐.'
+            : '드릴 전후의 실제 투구를 앞발이 닿는 순간에 맞춰 비교해 보세요.');
+      }
+    }
+  }
   if (
     general &&
     /분리각|상하체분리|세퍼레이션/.test(q) &&

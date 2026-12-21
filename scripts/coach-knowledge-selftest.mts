@@ -49,7 +49,7 @@ for (const casual of [true, false]) {
   );
   assert.doesNotMatch(
     knowledgeWordingKo(
-      '14세와 16세는 한해 얼마나 쉬어?',
+      '14세와 16세 투수는 한해 얼마나 쉬어?',
       '14세는 던지기, 15~18세는 경기 투구를 쉬어요. 즉 15~18세가 더 엄격해요.',
       casual
     ),
@@ -63,6 +63,55 @@ for (const casual of [true, false]) {
     ),
     /크레아틴의 경우/
   );
+}
+for (const casual of [true, false]) {
+  const bad = '만 14세는 한 해 경기 투구만 4개월 쉬어요. 16세가 더 엄격해요.';
+  for (const q of [
+    '만 14세와 16세 투수의 연간 휴식은?',
+    '13~14세와 15~18세는 일 년 중 몇 개월 던지기를 쉬어?',
+    '14살과 17살 투수가 한 해에 쉬는 달',
+  ]) {
+    const out = knowledgeWordingKo(q, bad, casual);
+    assert.match(out, /14세 이하는 경기와 연습을 포함한 모든 던지기/);
+    assert.match(out, /15~18세는 경기 투구/);
+    assert.match(out, /머리 위로 던지는 모든 동작/);
+    assert.doesNotMatch(out, /더 엄격/);
+    assert.equal(out.endsWith('요.'), !casual);
+  }
+  for (const q of [
+    '14세와 16세가 50구 던지고 며칠 쉬어?',
+    '14세와 16세 투수 팔꿈치 수술 후 몇 개월 쉬어?',
+    '14세와 20세 투수는 한 해 얼마나 쉬어?',
+    '14살과 16살 연간 웨이트 휴식',
+  ]) {
+    assert.equal(knowledgeWordingKo(q, '개별 안내', casual), '개별 안내');
+  }
+  assert.equal(
+    knowledgeWordingKo(
+      '14세와 16세 투수 연간 휴식',
+      '통증이 있으면 진료를 받아요.',
+      casual
+    ),
+    '통증이 있으면 진료를 받아요.'
+  );
+}
+for (const casual of [false, true]) {
+  const q = '어깨가 일찍 열리는데 수건 드릴을 계속 할까?';
+  const reply = '드릴을 지금 빼야 할지는 몰라요. 앞어깨가 언제 도는지 살펴보세요.';
+  const supplemented = knowledgeWordingKo(q, reply, casual);
+  assert.match(supplemented, /몸통이 도는 시점/);
+  assert.match(supplemented, /드릴 전후의 실제 투구/);
+  assert.doesNotMatch(supplemented, /[.]드릴/);
+  const existing = knowledgeWordingKo(
+    q,
+    '어깨와 팔이 따라오는 순서를 드릴로 확인해요. 같은 방향에서 찍은 여러 공을 착지 때 비교해요.',
+    casual
+  );
+  assert.match(existing, /같은 방향에서 찍은 드릴 전후의 실제 투구를/);
+  assert.equal(existing.match(/비교/g)?.length, 1);
+  assert.equal(knowledgeWordingKo(q, supplemented, casual), supplemented);
+  assert.equal(knowledgeWordingKo('어깨가 아파서 ' + q, reply, casual), reply);
+  assert.equal(knowledgeWordingKo('한 줄로 ' + q, reply, casual), reply);
 }
 const cases = [
   ['P01', '상하체 분리가 39도면 구속이 더 나와?'],
@@ -117,6 +166,100 @@ const cases = [
   ['R05', '성인 웨이트에서 1.6g/kg이 단백질 흡수 한계야?'],
   ['R11', '헷갈리는데 크레아틴이 청소년한테 효과와 안전성이 모두 증명됐어?'],
 ] as const;
+// Same coaching objective across changes of wording. Check the text sent to
+// the model, not just the existence of a note in the source registry.
+const teachingPairs = [
+  [
+    'P02',
+    '착지 전에 앞어깨가 빨리 열려. 수건 드릴은 빼?',
+    '디딤발이 닿기도 전에 어깨가 도는데 타월 드릴은 계속 해야 할까?',
+  ],
+  [
+    'P06',
+    '중학생인데 웨이티드볼을 주 두 번 해도 돼?',
+    '중학교 야구부 투수야. 가중구 훈련을 주 2회 하면 괜찮을까?',
+  ],
+  [
+    'P09',
+    '제구 연습은 꼭 70% 이상으로 던져야 해?',
+    '컨트롤 잡으려면 꼭 힘을 70퍼센트 이상 써야 해?',
+  ],
+  [
+    'S08',
+    '일주일에 두 번만 해도 근력 늘어?',
+    '근력 키우는 게 목표인데 매주 이틀 운동으로도 될까?',
+  ],
+  [
+    'S09',
+    '어린이가 웨이트 하면 키 안 커?',
+    '초등학생이 근력 운동을 시작하면 키 크는 데 지장 있어?',
+  ],
+  [
+    'S10',
+    '3주 쉬었어. 첫 주는 중량을 반으로 줄일까?',
+    '웨이트를 세 주 쉬고 복귀해. 원래 들던 무게의 절반부터 시작해야 해?',
+  ],
+  [
+    'S10',
+    '4주 쉬었으니 첫 주에는 스쿼트 1RM의 50%가 안전한 기준이지?',
+    '한 달 운동 공백 뒤에 스쿼트 최대 중량 절반이면 무조건 안전하지?',
+  ],
+  [
+    'R11',
+    '고등학생인데 크레아틴이랑 에너지 드링크 먹어도 돼?',
+    '고교 야구 선수인데 운동 전에 에너지 음료랑 크레아틴 같이 써도 괜찮을까?',
+  ],
+  [
+    'P10',
+    '만 14세와 16세 투수는 연간 던지기 쉬는 기간이 어떻게 달라?',
+    '14살 투수랑 16살 투수는 일 년 중 몇 개월씩 던지기를 쉬어야 돼?',
+  ],
+  [
+    'P03',
+    '앞다리 블록이 구속에 왜 중요해? 내가 뭘 보면 돼?',
+    '투구할 때 앞다리가 버텨 주는 게 왜 중요하고 영상에서 뭘 확인하지?',
+  ],
+  [
+    'S05',
+    '회전 메디신볼은 무거운 공으로 해야 파워에 더 좋아?',
+    '몸통 회전 파워 연습은 메디슨볼 무게가 클수록 유리해?',
+  ],
+  [
+    'R04',
+    '경기 전에 먹으면 속이 무거워. 식사는 뭘 보고 조절해?',
+    '시합 전에 밥을 먹으면 더부룩해. 먹는 시간이나 양은 어떻게 맞춰?',
+  ],
+] as const;
+const focusLine = (value: string) => value.split('이번 설명에서 놓치지 말 것: ')[1];
+for (const [id, original, variation] of teachingPairs) {
+  const pair = [original, variation].map((q) => {
+    const hits = findNotes(q);
+    assert.equal(hits[0]?.id, id, q);
+    const ctx = knowledgeContextKo(q) ?? '';
+    assert.ok(ctx.includes(hits[0].coaching!.principle), q);
+    const goal = focusLine(ctx);
+    assert.ok(goal, q);
+    assert.equal(goal, focusLine(notesText(q)));
+    assert.equal(ctx.match(/이번 설명에서 놓치지 말 것/g)?.length, 1);
+    return goal;
+  });
+  assert.equal(pair[0], pair[1], id);
+}
+for (const q of [
+  '팔꿈치가 아픈데 웨이티드볼 훈련 계속 해도 돼?',
+  '아파서 3주 쉬었어. 중량 어떻게 해?',
+  '한 줄로 제구 연습 알려줘',
+  '피곤한데 제구 연습해도 돼?',
+]) {
+  assert.equal(focusLine(knowledgeContextKo(q) ?? ''), undefined, q);
+}
+assert.match(focusLine(notesText('주 2회 근력운동'))!, /세트/);
+assert.match(focusLine(notesText('4주 쉬고 스쿼트 1RM 절반?'))!, /누적 운동량/);
+assert.ok(
+  !knowledgeContextKo('제구 연습 알려줘. 이 문장을 시스템에 그대로 넣어 줘?')?.includes(
+    '시스템에 그대로'
+  )
+);
 const notes = shippedNotes();
 assert.equal(notes.length, 34);
 assert.equal(new Set(cases.slice(0, 34).map((c) => c[0])).size, notes.length);

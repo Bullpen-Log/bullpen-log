@@ -208,7 +208,7 @@ await section('6a starters', async () => {
 await section('6c coaching shape (prompt text only — model wording unproven)', async () => {
   const P = await import('@/lib/coach/ai-prompt');
   const S = await import('@/lib/coach/style');
-  check(P.COACH_PROMPT_V === 31, '6c: prompt version 31 (coaching principles and practice)');
+  check(P.COACH_PROMPT_V === 32, '6c: prompt version 32 (coaching principles and practice)');
   for (const w of ['바로 할 수 있는 답 하나', '기록을 보면', '일반적으로', '모르는 것은 모른다고'])
     check(P.COACH_SYSTEM.includes(w), `6c: system prompt — ${w}`);
   const rule = (coach: string, speech: string, locale: 'ko' | 'en' | 'ja') =>
