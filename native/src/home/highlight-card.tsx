@@ -2,10 +2,11 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, StyleSheet, Text, View, useWindowDimensions, type DimensionValue } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, runOnJS, useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, runOnJS, useAnimatedProps, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Line } from 'react-native-svg';
 import { ACWR_ZONE_ORDER, ACWR_ZONES, zoneOf } from '@/lib/pitch-stats';
 import type { HomeBoard } from '@/lib/report/home-board';
-import { usePalette } from '~/lib/ui';
+import { TYPE, usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useTabActive } from '~/shell/tab-pager';
@@ -28,11 +29,15 @@ const ART: Record<HomeHighlightKey, { image?: number; background: string; ink: s
   compare: { image: require('../../assets/home-highlights/compare.webp'), background: '#eff2f6', ink: '#14233a', accent: '#2a5b8f' },
   mechanics: { image: require('../../assets/home-highlights/mechanics.webp'), background: '#030908', ink: '#f1fbf4', accent: '#9fe0b5' },
   armcare: { image: require('../../assets/home-highlights/armcare.webp'), background: '#0a0b11', ink: '#f5f2ff', accent: '#c9b6f2' },
-  load: { background: '#252830', ink: '#f1f6ff', accent: '#e0e4eb' },
+  load: { image: require('../../assets/home-highlights/load.webp'), background: '#252830', ink: '#f1f6ff', accent: '#e0e4eb' },
   program: { image: require('../../assets/home-highlights/program.webp'), background: '#351105', ink: '#fff4e6', accent: '#ffc27a' },
   coach: { image: require('../../assets/home-highlights/coach.webp'), background: '#07185b', ink: '#f6f9ff', accent: '#cfe1ff' },
 };
 const LOAD_COLORS = ['#88a8c8', '#99ddcd', '#dfbb82', '#d79195'];
+const LOAD_STOPS = [0, 0.8, 1.3, 1.5, 2];
+// load.webp(1504×704) 속 계기판: 중심 · 바늘 길이와 네 구간(낮음 · 적정 · 주의 · 위험)의 경계 각도(도, 3시 방향 0 · 반시계). 그림을 바꾸면 다시 잰다.
+const GAUGE = { cx: 1155.5, cy: 348.1, from: 34, to: 140, edges: [182, 137.3, 90.5, 43.3, -2] };
+const ANeedle = Animated.createAnimatedComponent(Line);
 const INTERVAL = 3000;
 const enter = FadeIn.duration(230);
 
@@ -143,26 +148,31 @@ export function HighlightCard({ items, onVisible }: { items: HomeHighlight[]; on
             {showArt ? (
               <Image accessibilityIgnoresInvertColors resizeMode="stretch" source={art.image} style={[StyleSheet.absoluteFill, styles.image]} />
             ) : null}
+            {showArt && load ? <LoadNeedle ratio={load.ratio} still={!!reduce || screenReader} /> : null}
             <View style={styles.content}>
               <View style={styles.labelRow}>
                 <Text style={[styles.label, { color: art.accent }]}>{item.label}</Text>
-                {zone ? <Text style={[styles.label, { color: LOAD_COLORS[ACWR_ZONE_ORDER.indexOf(zone)] }]}>• {ACWR_ZONES[zone].short}</Text> : null}
+                {zone && !showArt ? <Text style={[styles.label, { color: LOAD_COLORS[ACWR_ZONE_ORDER.indexOf(zone)] }]}>• {ACWR_ZONES[zone].short}</Text> : null}
               </View>
               {load ? (
                 <View style={styles.valueRow}>
-                  <Text style={[styles.value, { color: art.ink }]}>{load.ratio.toFixed(2)}</Text>
-                  <Text style={[styles.detail, { color: art.accent }]}>평소 기준 1.00</Text>
+                  <Text style={[showArt ? styles.gaugeValue : styles.value, { color: art.ink }]}>{load.ratio.toFixed(2)}</Text>
+                  {showArt && zone ? (
+                    <Text style={[styles.zone, { color: LOAD_COLORS[ACWR_ZONE_ORDER.indexOf(zone)] }]}>{ACWR_ZONES[zone].short}</Text>
+                  ) : (
+                    <Text style={[styles.detail, { color: art.accent }]}>평소 기준 1.00</Text>
+                  )}
                 </View>
               ) : (
-                <View style={showArt && item.key !== 'load' ? styles.copy : undefined}>
+                <View style={showArt ? styles.copy : undefined}>
                   <Text numberOfLines={2} style={[styles.title, { color: art.ink }]}>{item.title}</Text>
                   {item.detail ? <Text numberOfLines={2} style={[styles.detail, { color: art.accent }]}>{item.detail}</Text> : null}
                 </View>
               )}
-              {item.key === 'load' ? <LoadScale ratio={load?.ratio} /> : null}
+              {item.key === 'load' && !showArt ? <LoadScale ratio={load?.ratio} /> : null}
               <View style={styles.action}>
                 <Text style={[styles.actionLabel, { color: art.accent }]}>{item.action}</Text>
-                <Icon name="arrow-right" size={13} color={art.accent} />
+                <Icon name="arrow-right" size={15} color={art.accent} />
               </View>
             </View>
           </Animated.View>
@@ -172,11 +182,41 @@ export function HighlightCard({ items, onVisible }: { items: HomeHighlight[]; on
   );
 }
 
+/** 구간 번호와 그 구간 안의 자리(0.06~0.94 — 경계선에 딱 붙지 않게). */
+function zonePlace(ratio: number) {
+  const index = ACWR_ZONE_ORDER.indexOf(zoneOf(ratio));
+  const within = Math.max(0.06, Math.min(0.94, (ratio - LOAD_STOPS[index]) / (LOAD_STOPS[index + 1] - LOAD_STOPS[index])));
+  return { index, within };
+}
+
+/** 계기판 그림 위 바늘. 그림과 같은 좌표(viewBox)를 같은 방식으로 늘려 그려서, 카드 비율이 바뀌어도 그림 속 호를 가리킨다. 나타날 때 왼쪽 끝에서 제자리로. */
+function LoadNeedle({ ratio, still }: { ratio: number; still: boolean }) {
+  const { index, within } = zonePlace(ratio);
+  const target = GAUGE.edges[index] + (GAUGE.edges[index + 1] - GAUGE.edges[index]) * within;
+  const angle = useSharedValue(still ? target : GAUGE.edges[0]);
+  useEffect(() => {
+    angle.set(still ? target : withTiming(target, { duration: 700, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
+  }, [angle, still, target]);
+  const props = useAnimatedProps(() => {
+    const t = (angle.value * Math.PI) / 180;
+    return {
+      x1: GAUGE.cx + GAUGE.from * Math.cos(t),
+      y1: GAUGE.cy - GAUGE.from * Math.sin(t),
+      x2: GAUGE.cx + GAUGE.to * Math.cos(t),
+      y2: GAUGE.cy - GAUGE.to * Math.sin(t),
+    };
+  });
+  return (
+    <Svg viewBox="0 0 1504 704" preserveAspectRatio="none" style={StyleSheet.absoluteFill} pointerEvents="none">
+      <ANeedle animatedProps={props} stroke="#f2f7ff" strokeWidth={9} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 function LoadScale({ ratio }: { ratio?: number }) {
-  const index = ratio == null ? -1 : ACWR_ZONE_ORDER.indexOf(zoneOf(ratio));
-  const stops = [0, 0.8, 1.3, 1.5, 2];
-  const fraction = ratio == null ? null
-    : (index + Math.max(0.06, Math.min(0.94, (ratio - stops[index]) / (stops[index + 1] - stops[index])))) * 25;
+  const place = ratio == null ? null : zonePlace(ratio);
+  const index = place?.index ?? -1;
+  const fraction = place == null ? null : (place.index + place.within) * 25;
   return (
     <View accessible={false} accessibilityElementsHidden style={styles.scale}>
       <View style={styles.track}>
@@ -204,12 +244,15 @@ const styles = StyleSheet.create({
   content: { minHeight: 178, gap: 6, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 16 },
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
   copy: { maxWidth: '55%' },
-  label: { fontSize: 12, fontWeight: '700' },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
   title: { fontSize: 23, fontWeight: '800', letterSpacing: -0.78 },
   detail: { marginTop: 3, fontSize: 12 },
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, marginTop: 'auto' },
-  actionLabel: { flexShrink: 1, fontSize: 12, fontWeight: '700' },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
+  actionLabel: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 2 },
+  zone: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  // 글자 단계(2026-12-20 확정)의 큰 숫자 28/34 · 700, 혼자 서는 숫자라 둥근 숫자(TYPE.num).
+  gaugeValue: { ...TYPE.num, fontSize: 28, lineHeight: 34, letterSpacing: -0.56, fontVariant: [] },
   value: { fontSize: 35, fontWeight: '800', fontVariant: ['tabular-nums'], letterSpacing: -1.1 },
   scale: { gap: 5, marginTop: 2 },
   track: { height: 7, borderRadius: 5, overflow: 'hidden', flexDirection: 'row' },
