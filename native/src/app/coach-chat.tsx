@@ -36,6 +36,8 @@ import { PhotoBackdrop, useChatWallpaper } from '~/coach/chat-wallpaper';
 import { ChatComposer, ComposerGlow, READ_MAX } from '~/coach/chat-composer';
 import { DM, anchorOf, anchorOffset, boxReadable, chatChrome, chatEdges, scrollForAnchor, type ReadAnchor, coachAvatar, composerFit, dmBubbleWidth, dayLabel, dayOfKey, PLACE_SETTLE_MS, keepsEnd, lastAnswerOffset, placeToKeep, longReply, readableBand, timeline, type TimelineItem, type TimelineRow } from '~/coach/chat-edges';
 import { CoachAvatarView, DayDivider, HeaderVeil } from '~/coach/chat-veil';
+import { FirstConversation, otherFocusChoice } from '~/coach/first-conversation';
+import { awaitingFirstFollowUp, firstMemory, firstOptions, firstReviewChoice, otherFocusOptions } from '@/lib/coach/first-conversation';
 import { ChatEmpty } from '~/coach/chat-empty';
 import { DRAFT_TITLE, GLOW, chatTopics, followStart, followStep, overflowMenu, restPlace, threadTitle, type FollowEvent, type FollowState, type ScrollMetrics, type Topic } from '~/coach/chat-follow';
 import { closeDrawer, drawerClosed, drawerDone, drawerFocusTarget, drawerOpened, interceptsClose, openDrawer, type DrawerExit, type DrawerState } from '~/coach/drawer-model';
@@ -294,7 +296,9 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const positioned = useRef(false);
   /* 찾기 결과로 연 마디(UX-135 5) — 처음 자리를 그 마디로. 잠깐 표시하고, 근처 창(partial) · 못 찾음(missing)은 한 줄로 알린다 */
   const jumpTo = useRef<string | null>(null);
-  const [starters, setStarters] = useState<Starters | null>(null);
+  const [starters, setStarters] = useState<(Starters & {firstSpeech?:'polite'|'casual'}) | null>(null);
+  const [pauseKey,setPauseKey]=useState<string|null>(null);
+  const [otherKey,setOtherKey]=useState<string|null>(null);
   /*
    * 붙일 화면 자료(UX-135 4 · CONTEXT-ACCEPTANCE) — 코치 단추가 누른 그때 찍은 것만, 처음엔 미리보기(off). '붙이기'를 누른 것만 보낸다.
    * 기록 입구 · 시험 대화는 붙이지 않는다(기록 입구는 그 기록 대화가 따로 있다)
@@ -635,6 +639,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (!list?.ok || !gate.still()) return;
     serverFeatures.current = featuresOf(list);
+    setStarters(list.starters ?? null);
     setGeneral((g) => generalOf(list, g));
     setNotice(null);
   };
@@ -757,16 +762,17 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (!r) return toast(t.weakTap);
     if ('error' in r) return toast(r.error || t.tryAgain);
     const k = store.open();
-    if (k && !store.isDraft(k)) return void loadThread(k);
     const list = await coachRpc<Awaited<ReturnType<typeof loadCoachThreads>>>('coach-chat.loadCoachThreads').catch(() => null);
     if (list?.ok && gate.still()) {
       serverFeatures.current = featuresOf(list);
+      setStarters(list.starters ?? null);
       const g = generalOf(list, general);
       if (g.coach) rememberCoachId(owner, g.coach);
       if (g.locale) rememberServerCoachLocale(g.locale, gate.from);
       setGeneral(g);
       setNotice(list.block);
     }
+    if (gate.still() && k && !store.isDraft(k)) void loadThread(k);
   };
 
   /* 보내기 — 글은 그 대화 밑 '보내는 중'으로 옮겨지고, 답은 보낸 대화로만 돌아간다(그새 다른 대화를 열었어도) */
@@ -781,7 +787,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
     if (shown?.key === k) withdrawCards(withdrawTargets(shown.messages, said));
     try {
       const at = coachCacheEpoch();
-      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: COACH_CAPS, liveWorkout: workoutView(), ...(sent ? { attach: sent.a } : {}) });
+      const r = await coachRpc<Awaited<ReturnType<typeof sendCoachMessage>>>('coach-chat.sendCoachMessage', said, src, { threadId: k, requestId, newThread, caps: (intake || followGreeting) && !paused && k===shown?.key && !sent ? [...COACH_CAPS,'first-session'] : COACH_CAPS, liveWorkout: workoutView(), ...(sent ? { attach: sent.a } : {}) });
       /* 보내는 동안 비웠다 — 늦게 온 답을 붙이지 않는다(서버도 지운 뒤면 저장하지 않는다, 감사 19) */
       if (at !== coachCacheEpoch()) {
         store.failSend(requestId);
@@ -1035,6 +1041,29 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
   const draftTitle = coachId ? coachName(coachId, locale).full : t.newChat;
   const headTitle = fixture ? t.fixtureTitle : shown?.saved && shown.main ? t.mainTitle : threadTitle(!!shown?.saved, shown?.title ?? '', draftTitle);
 
+  const lastLine=shown?.messages.at(-1);
+  const followOptions=lastLine?.role==='coach' ? firstOptions(lastLine.text) : null;
+  const intakeKey=owner+'|'+shown?.key;
+  const paused=pauseKey===intakeKey;
+  const firstTurn=!!starters?.intro && !shown?.messages.length;
+  const followGreeting = !!(starters?.firstSpeech && shown?.main && !chip && !shown.source &&
+    !starters.keys.includes('pain') && lastLine?.role === 'coach' && awaitingFirstFollowUp(lastLine.text));
+  const intake=!!(general?.consented && starters?.firstSpeech && locale==='ko' && shown?.main &&
+    !fixture && !shown.source && !chip && !workoutView() && !starters.keys.includes('pain') &&
+    (firstTurn || followOptions));
+  const consultation=intake && !pending.length && sendGate?.kind==='ready' && shown ?
+    <FirstConversation c={c} casual={starters?.firstSpeech==='casual'} recent={!!starters?.lastThrow}
+      paused={paused} options={firstTurn&&otherKey===intakeKey ? otherFocusOptions : followOptions}
+      onPause={()=>setPauseKey(paused?null:intakeKey)}
+      onChoose={label=>{
+        if(label === otherFocusChoice){setOtherKey(intakeKey);return;}
+        const remember=label === firstReviewChoice;
+        const draft=remember ? firstMemory(shown.messages) : label;
+        if(!draft) return;
+        if(remember || text.trim()) return suggest({draft,icon:'log',title:label,sub:''});
+        send(draft);
+      }}/> : null;
+
   const toLatest = () => applyFollow({ type: 'latest' });
 
   /* 길이가 바뀌었다 — 처음이면 안 읽은 첫 마디(없으면 끝)로, 그다음은 끝을 따라가는 중일 때만 따라간다 */
@@ -1183,7 +1212,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                     ) : null}
                   </View>
                 ) : null}
-                {empty ? (
+                {empty && (!consultation || paused) ? (
                   <Pressable accessible={false} onLongPress={wallpaper.hold} delayLongPress={480} style={photo ? [st.photoEmpty, { backgroundColor: c.page }] : null}>
                     <ChatEmpty c={c} compact={!expanded} topics={topics} intro={starters?.intro ? ux.starterIntro : null} onPick={suggest} />
                   </Pressable>
@@ -1230,6 +1259,7 @@ function CoachChatBody({ listP, source, opened, expanded }: { listP: SharedValue
                     </Fragment>
                   );
                 })}
+                {consultation}
                 {thinking ? <Text accessibilityLiveRegion="polite" style={[TYPE.sub, st.thinking, { color: c.muted }, photo && [st.photoThinking, { backgroundColor: c.page }]]}>{t.chatThinking}</Text> : null}
                 </View>
               </ScrollView>
@@ -1491,7 +1521,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
     if (card.confirm && !(await ask(card.confirm, card.cta, t.cancel, [...(card.changes ?? []).map((x) => `${x.label} ${x.from} → ${x.to}`), ...card.lines].join('\n')))) return;
     const live = card.liveSessionId ? beginWorkoutEdit(card.liveSessionId) : undefined;
     if (card.liveSessionId && !live) {
-      setErr('운동 화면에서 입력과 저장 상태를 확인한 뒤 다시 눌러 주세요.');
+      setErr(t.liveEditPending);
       return;
     }
     setBusy(true);
@@ -1549,7 +1579,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {showLines
         ? card.lines.map((l, i) => (
             <Text key={i} style={[TYPE.sub, { color: c.muted }]}>
-              {card.liveSessionId ? l.replaceAll(' / ', '\n').replace(' · 완료 ', '\n완료 ') : l}
+              {card.liveSessionId ? l.replaceAll(' / ', '\n').replace(' · ' + t.liveCompleted + ' ', '\n' + t.liveCompleted + ' ') : l}
             </Text>
           ))
         : null}
@@ -1579,7 +1609,7 @@ function CardView({ messageId, card, reply, coach, c }: { messageId: string; car
       {cardActionable(phase) ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {card.open ? null : <ActionButton label={card.id.startsWith('wo-') ? keepLabel : t.cancel} compact tone="secondary" disabled={busy} onPress={cancel} style={{ flex: 1 }} />}
-          <ActionButton label={card.liveSessionId ? '적용' : card.cta} a11yLabel={card.liveSessionId ? '남은 운동에 적용' : card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
+          <ActionButton label={card.liveSessionId ? t.applyLive : card.cta} a11yLabel={card.liveSessionId ? t.applyRemaining : card.changes?.length ? u.applyA11y(card.cta, card.changes.map((x) => u.changeA11y(x)).join(' ')) : undefined} compact busy={busy} disabled={busy} onPress={() => void run()} style={{ flex: 1 }} />
         </View>
       ) : null}
     </View>

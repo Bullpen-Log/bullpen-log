@@ -12,6 +12,52 @@ const userTurns = (history: readonly Line[]) =>
 const healthWords =
   /아프|아픈|아파|찌릿|통증|피곤|피로|다쳤|부상|재활|수술|진료|복귀허가/;
 
+// The chat can be newer than the saved plan. Never write to the log or clear
+// a player to pitch. Resolve a relative date only within the same calendar day.
+export function recentGameStopKo(
+  said: string, history: readonly (Line & { spokenOn: string })[],
+  today: string, profile: number | null, casual: boolean
+): string | null {
+  const q = termKey(said);
+  const ask = /던져|던질|던지|투구|등판|피칭|불펜|캐치볼|연투|몇구|공몇개|또해도|오늘은|오늘도|쉬어|쉬면|쉬는|휴식/;
+  const symptoms = q.replace(/통증(?:은|이)?없(?:어|고|는데|지만|습니다|어요|었어)?/g, '');
+  if ((!ask.test(q) && !/\d+(구|개)(였|야|했|던|$)/.test(q)) || /통증|아프|아파|찌릿|부상|수술|재활|연간|1년|한해/.test(symptoms)) return null;
+  const date = /그저께|엊그제|그제|어제|어젠|전날|이틀전|사흘전|나흘전|(?<!\d)[1-4]일전/;
+  const game = /경기|등판|시합|실전|게임|선발|구원|마무리로/;
+  const prior = history.filter(l => l.role === 'user').at(-1);
+  const carry = !date.test(q) && !game.test(q) && prior?.spokenOn === today &&
+    /^(?:그럼|그러면|근데|그래도|오늘|지금|내일|또|다시|몇구|공몇개|던져도)/.test(q);
+  const raw = carry ? prior.text + ' ' + said : said;
+  const text = termKey(raw);
+  const when = text.match(date)?.[0];
+  if (!when || !game.test(text) || /친구|동생|아들|딸|선배|후배|상대투수|안던졌|던지지않|경기가아니|등판안|가정|예를들/.test(text)) return null;
+  const ages = [...text.matchAll(/(?:^|\D)(\d{1,2})(?:세(?!트)|살)/g)];
+  const age = Number(ages[0]?.[1] ?? profile);
+  const youth = (age >= 7 && age <= 18) || (profile != null && profile < 19);
+  if (!youth) return null;
+  const clarify = casual
+    ? '지금은 다시 던지지 말고, 만 나이와 경기에서 던진 날짜별 공 수를 먼저 확인해 줘. 불펜과 몸풀기는 따로 알려 줘.'
+    : '지금은 다시 던지지 말고, 만 나이와 경기에서 던진 날짜별 공 수를 먼저 확인해 주세요. 불펜과 몸풀기는 따로 알려 주세요.';
+  // A proposed count for today is not part of yesterday's outing.
+  const past = text.replace(/(오늘|내일|지금)(?:은|도|만)?.*$/, '');
+  const outing = date.test(past) && game.test(past) ? past : text;
+  const counts = [...outing.matchAll(/(\d+)(?:구(?!째|속|종)|개)/g)];
+  const elapsed = /어제|어젠|전날/.test(when) ? 1 : /그제|그저께|이틀/.test(when) ? 2 :
+    when === '사흘전' ? 3 : when === '나흘전' ? 4 : Number(when[0]);
+  const count = Number(counts[0]?.[1]);
+  if (age > 18 || age < 7 || (profile != null && profile < 19 && age !== profile) || ages.length > 1 || counts.length !== 1 || !count || count > 500 ||
+      /\d\s*[.,~〜–-]\s*\d/.test(raw) || /\d+(구|개)(정도|쯤|이상|미만|넘|안팎|가량|이하)|합쳐|총합|아니라|정정/.test(text) ||
+      /불펜|캐치볼|몸풀|워밍업/.test(text.slice(0, counts[0].index))) return clarify;
+  const days = gameRestDays(count, age);
+  if (elapsed > days) return null;
+  const label = age >= 17 && count >= 76 && count <= 80 ? '싱커 기준으로 ' : '';
+  const cap = dailyPitchCap(age);
+  return (casual ? '오늘은 던지지 마. ' : '오늘은 던지지 마세요. ') +
+    `만 ${age}세가 경기에서 ${count}구를 던졌다면 ${label}경기 다음 날부터 최소 ${days}일은 등판을 쉬` +
+    (casual ? '어. 대회 규정이나 의료진의 지시가 더 길면 그걸 따라.' : '세요. 대회 규정이나 의료진의 지시가 더 길면 그 기준을 따르세요.') +
+    (cap && count > cap ? (casual ? ' 하루 권장 상한도 넘었으니 보호자와 지도자에게 알려 줘.' : ' 하루 권장 상한도 넘었으니 보호자와 지도자에게 알려 주세요.') : '');
+}
+
 // A minimum for the stated example, never a clearance or a change to a log.
 export function gameMinimumKo(
   said: string,

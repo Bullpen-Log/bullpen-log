@@ -42,7 +42,7 @@ const slice = (file: string, from: string, to: string, expose: string) => {
 const withdrawn: unknown[] = [];
 const CHAT = slice('native/src/app/coach-chat.tsx', '  const deliver = async', '  /* 첫 화면 추천', '{ deliver, send, retry }');
 
-type Detail = { threadId: string; requestId: string; attach?: unknown; said?: string };
+type Detail = { caps?: string[]; threadId: string; requestId: string; attach?: unknown; said?: string };
 type Reply = unknown | Promise<unknown>;
 const ok = { reply: 'ok', messageId: 'm', left: 4, adjusts: [], goal: null, act: null, cards: [] };
 
@@ -66,6 +66,10 @@ function chat(open: string, chip: M.ChipState, answers: Reply[]) {
     setLocalHit() {},
     navNow: () => 0,
     COACH_CAPS: ['view', 'receipt'],
+    workoutView: () => undefined,
+    intake: false,
+    followGreeting: false,
+    paused: false,
     retireCards: (m: unknown[]) => m,
     /* 거둔 단추(COACH-V2-5000-R2 P0) — 어느 카드를 닫을지는 진짜 규칙으로, 화면 저장소만 빈 것으로 */
     withdrawTargets: WM.withdrawTargets,
@@ -134,6 +138,18 @@ const calendar = { kind: 'calendar' as const, date: '2026-12-11', timeZone: 'Asi
 const staged = (a: M.ChipState extends infer X ? (X extends { a: infer A } ? A : never) : never): M.ChipState => ({ a, on: false } as M.ChipState);
 const include = (s: M.ChipState, thread: string) => (M.chipAfter as unknown as (s: M.ChipState, e: unknown, t?: string) => M.ChipState)(s, 'include', thread);
 const event = (s: M.ChipState, e: unknown, t?: string) => (M.chipAfter as unknown as (s: M.ChipState, e: unknown, t?: string) => M.ChipState)(s, e, t);
+
+await section('First consultation stays out of an attachment or a paused conversation', async () => {
+  const h = chat('thread-a', include(staged(calendar), 'thread-a'), [ok, ok, ok]);
+  h.ctx.intake = true;
+  await h.send('record');
+  check(h.calls[0]?.attach != null && !h.calls[0].caps?.includes('first-session'), 'record keeps its source');
+  await h.send('제구가 흔들려요');
+  check(h.calls[1]?.caps?.includes('first-session') === true, 'first chat opts in');
+  h.ctx.paused = true;
+  await h.send('일반 질문');
+  check(h.calls[2]?.caps?.includes('first-session') === false, 'paused chat is ordinary');
+});
 
 await section('A success consumes the chosen chip once (success-probe)', async () => {
   for (const [name, start] of [

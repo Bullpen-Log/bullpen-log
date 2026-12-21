@@ -71,11 +71,24 @@ const asksWeightPrinciple = (q: string) =>
   /(?:줄였|낮췄|늘렸|바꿨|올렸)(?:다고|다면|을때|더라도|어도)|1rm|절반|반으로|퍼센트|%/.test(q) &&
   !/추천|기록|일정|계획|앱|부하|피로도|설정|저장|제안|반영|정했|정한|골랐|선정|나왔|계산|몇kg|몇키로|얼마|바꿔줬|줄여줬|왜줄였|왜바꿨/.test(q);
 
+// A symptom, ball flight or body-weight change is not a request to explain
+// an exercise selection. Keep explicit plan, load and prescription lookups.
+function asksTrainingPrinciple(q: string) {
+  if (/추천중량|추천무게|내부하|부하상태|피로도|부하점수|운동부하|훈련부하|일정에서|왜제외|제외된|왜뺐|왜줄였|왜낮췄|왜골랐|왜넣었|선정이유|(?:운동|스쿼트|벤치|런지|프레스|데드리프트|로우|세트)(?:가|이|는|은)?(?:왜)?빠졌/.test(q)) return false;
+  if (/(?:힘|기운|체력|몸무게|체중|살|수분|구위|공)(?:이|가|은|는|도|까지)?(?:자꾸|확|쭉|많이|갑자기|너무|[0-9.]+(?:kg|키로|킬로))?빠[졌지진져짐]/.test(q)) return true;
+  if (/커브|체인지업|슬라이더|변화구|구종/.test(q) && /피로|부담/.test(q) && !/부하|기록|계획|일정/.test(q)) return true;
+  if (/피로|지치|퍼져/.test(q) && /후반|이닝|경기|구속|공이|구위|마운드/.test(q) && !/부하|피로수치/.test(q)) return true;
+  if (/몸무게|체중|성장기|키가크|살을빼|다이어트/.test(q) && !/바벨|덤벨|스쿼트|웨이트|추천|세트|설정/.test(q)) return true;
+  if (/(?:무거운|가벼운|묵직한|무게가다른)공|공의?무게|야구공/.test(q) && !/운동|세트|일정|제외/.test(q)) return true;
+  if (/무게|중량|바벨/.test(q) && /동작속도|바속도|빠르게|빨리움직|움직이는속도/.test(q)) return true;
+  return /언제|어느시점|무슨기준|어떨때|올릴때|올리는시점|올려도|증량시기/.test(q) && /증량|무게를?올|중량을?올/.test(q) && !/계산|추천|기록에서|계획|일정/.test(q);
+}
+
 export const weightQuery = (text: string) => {
   const q = compact(text);
   return (
     !pastRequest(q) &&
-    !asksWeightPrinciple(q) &&
+    !asksWeightPrinciple(q) && !asksTrainingPrinciple(q) &&
     !/고중량운동|고중량하체|무게운동|왜.*제외|왜.*빠졌/.test(q) &&
     (/중량|무게|증량|감량|[0-9](?:kg|키로|킬로)|몇(?:kg|키로|킬로)|얼마로(?:하라고했|하랬)/.test(
       q
@@ -107,7 +120,7 @@ export function trainingQuestion(text: string) {
     return false;
   if (load.test(q) && /무슨뜻|뜻이|용어|정의|원리|일반적|무엇|(?:부하|피로도)(?:가|란|는)?(?:뭐(?:야|예요|에요|지|죠|니|임|$)|뭔가요|뭔지)/.test(q)) return false;
   if (followupKind(q)) return true;
-  if (asksWeightPrinciple(q)) return false;
+  if (asksWeightPrinciple(q) || asksTrainingPrinciple(q)) return false;
   const why = /왜|이유|원인|근거|어째서|때문|어떤기준/.test(q);
   if (
     /투구강도|피칭강도|등판강도|구속|구종|투구분석|타격|구독|결제/.test(q) &&

@@ -1,3 +1,4 @@
+import { commandLessonKo } from '@/lib/coach/dialogue/ko-lesson';
 import { practiceReplyKo, selectedPractice } from '@/lib/coach/dialogue/ko-context';
 import { createPitchPolicy, type Grounding, type Observation, type Scene } from '@/lib/coach/pitch-grounding';
 
@@ -196,6 +197,8 @@ function sceneFallback(g: Grounding, casual: boolean): string {
   if (g.exclusive && !query.test(g.question) && g.question.includes('만던졌')) {
     return g.exclusive + (casual ? '만 던졌다고 했구나.' : '만 던졌다고 하셨네요.');
   }
+  const lesson = commandLessonKo(g.question, casual);
+  if (lesson) return lesson;
   return casual ? '그 부분은 지금 대화와 기록만으로는 확인할 수 없어.' : '그 부분은 지금 대화와 기록만으로는 확인할 수 없어요.';
 }
 

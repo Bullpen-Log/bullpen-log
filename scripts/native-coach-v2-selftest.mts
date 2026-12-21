@@ -105,7 +105,10 @@ for (const l of ['ko', 'en', 'ja'] as const) {
 /* 이어진 곳 — 원본에서 확인(화면은 시뮬레이터로 따로) */
 const src = (p: string) => readFileSync(p, 'utf8');
 const chat = src('native/src/app/coach-chat.tsx');
-check(/caps:\s*COACH_CAPS/.test(chat), 'chat tells the server which cards it can draw');
+check(
+  /caps:\s*\(intake \|\| followGreeting\)\s*&&\s*!paused\s*&&\s*k\s*===\s*shown\?\.key\s*&&\s*!sent\s*\?\s*\[\.\.\.COACH_CAPS,\s*['"]first-session['"]\]\s*:\s*COACH_CAPS\b/.test(chat),
+  'both chat paths retain card capabilities and only active, unattached intake adds first-session'
+);
 check(/coach-chat\.coachCardStatus/.test(chat), 'chat asks the status after a lost confirmation');
 check(/coach-chat\.cancelCoachCard/.test(readFileSync('native/src/coach/withdraw-store.ts', 'utf8')) && /withdrawCards\(\[\{ m: messageId, c: card\.id \}\]\)/.test(chat), 'cancel is saved on the server');
 check(/screenLayout=/.test(src('native/src/app/_layout.tsx')), 'the small coach is attached to every stack screen in one place');

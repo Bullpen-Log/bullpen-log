@@ -125,6 +125,16 @@ for (const [label, said, part, why] of [
   await S(label, said, 'not offered for saving', async () => {
     const u = await seed();
     const t = await turn(said, [mem({ text: part }), say('저장하지 않았어요.')]);
+    // The router may deny an unsolicited write before proposeMemory runs.
+    // Independently assert the original refusal inside the memory tool too.
+    const unsolicited = label === 'nothing was asked' || label === 'a question about memory';
+    if (unsolicited) {
+      const { proposeMemory } = await import('@/lib/coach/memory-tools');
+      const direct = await proposeMemory(u, said, { kind: 'add', text: part, pick: null }, 'ko');
+      const blocked = t.results.length === 1 && /^이 도구는 현재 사용할 수 없다\..*변경은 실행되지 않았다\.$/.test(t.results[0]);
+      return { ok: !t.cards.length && (blocked || why.test(t.results[0])) && 'refuse' in direct &&
+        why.test(direct.refuse) && !(await all(u)).length, actual: t.results };
+    }
     return { ok: !t.cards.length && why.test(t.results[0]) && !(await all(u)).length, actual: t.results };
   });
 await S('two memories', '두 번째 거 잊어줘 → 지우기', 'only that one is removed, after a second confirmation, and the scope is stated', async () => {

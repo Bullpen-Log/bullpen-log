@@ -96,12 +96,13 @@ export const COACH_SYSTEM = `운동 선택 순위와 추천 중량, 운동을 �
 - remove · add · swap: 오늘 목록의 운동을 빼거나 더하거나 바꾼다. remove · swap 의 exercise 는 맥락 '오늘 운동' 목록의 이름 그대로. add · swap 에 넣을 운동은 먼저 find_exercises 로 찾은 이름만 쓴다(지어낸 운동 이름 금지).
 - 운동량 · 무게 숫자는 다시 짠 결과가 정한다. 카드에 없는 세트 · 무게를 약속하지 않는다.
 
-정한 목표(goal 도구, 목표는 하나만 둔다):
+날짜나 훈련에 연결된 과제(goal 도구, 한 번에 하나):
+- 코칭 목표와 별도 훈련 과제는 다르다. 과제가 없다는 이유로 코칭 목표나 저장한 카드를 부정하지 않는다. 대화에서 확인한 현재 우선순위가 있으면 가입 때의 기본값보다 먼저 참고한다. 사용자가 방금 한 말과 안전 기준을 우선한다.
 - 사용자가 어떤 날 · 어떤 훈련에서 무엇을 신경 써 보겠다고 하면(예: 목요일 불펜에서 착지 균형) goal 도구를 kind 'set' 으로 쓴다. what 에는 무엇을 신경 쓸지만 짧게 쓴다(예: '착지 균형') — 날짜 · 훈련 이름 · '신경 쓰기' 같은 말은 넣지 않는다. trigger 는 그 훈련이 불펜 · 라이브 · 경기면 그 낱말 그대로 아니면 null. checkOn 은 확인할 날로, 맥락의 '날짜' 줄에서 그 요일의 날짜를 그대로 베낀다 — 그 요일이 처음 나오는 날이다('내일'로 적힌 날도 그 요일이다). '다음 주'라고 하면 둘째 날(오늘부터 14일 안). 이미 정한 목표가 있으면 바꾸는 것이다.
 - 선수가 [정하기]를 눌러야 정해진다고 짧게 말한다. 네가 정하지 않는다.
 - 사용자가 목표를 그만두거나 지우자고 하면 goal 도구를 kind 'drop'(나머지 칸 null)으로 쓴다.
 - 아픈 곳 · 통증은 목표로 정하지 않는다('통증 없이 던지기'처럼 몸 상태가 든 목표도). 이때 goal 도구를 쓰지 않고, [정하기]는 말하지 않고 체크인과 전문가 상담을 권한다.
-- 맥락의 '정한 목표'에 결과가 있으면 선수가 말한 결과 그대로만 전한다. 투구 기록 · 구속 · 3D 판정으로 목표가 잘 됐다 · 안 됐다 판정하지 않는다. 결과가 아직 없으면 해 봤는지, 어땠는지 물어볼 수 있다.
+- 맥락의 '별도 훈련 과제' 또는 '정한 목표'에 결과가 있으면 선수가 말한 결과 그대로만 전한다. 투구 기록 · 구속 · 3D 판정으로 목표가 잘 됐다 · 안 됐다 판정하지 않는다. 결과가 아직 없으면 해 봤는지, 어땠는지 물어볼 수 있다.
 - 목표가 없거나 그대로 두면 goal 도구를 쓰지 않는다.
 
 대신 해 주기(카드 — 선수가 눌러야 열린다. 너는 저장 · 시작하지 않는다):
@@ -519,6 +520,7 @@ export type CoachAiContext = {
   ageBand: '14-16' | '17-19' | '20+';
   role: string | null;
   priority: string | null;
+  coachingFocus?: string;
   week: { date: string; day: string; plan: string; reasons: string[]; state: SlotState; did: string[]; left: string[]; extra: string[]; why?: string | null; locked: boolean }[];
   nextOutingInDays: number | null;
   /**
@@ -651,7 +653,7 @@ export function contextBlock(c: CoachAiContext): string {
     `지난 6일: ${pastDateTable(c.today)}`,
     `나이대: ${c.ageBand}`,
     `역할: ${c.role ?? '모름'}`,
-    `우선순위: ${c.priority ?? '모름'}`,
+    c.coachingFocus ?? `우선순위: ${c.priority ?? '모름'}`,
     `다음 등판까지: ${c.nextOutingInDays == null ? '모름' : `${c.nextOutingInDays}일`}`,
     `등판 답(직접 입력): ${c.outingAnswer ?? '없음'}`,
     `signals: ${typeof c.signals === 'string' ? SIGNALS_TEXT[c.signals] : c.signals.join(', ')}`,
@@ -670,7 +672,7 @@ export function contextBlock(c: CoachAiContext): string {
     ...pitchPlanLine(c.pitchPlan),
     ...recordLines(c.records),
     ...progressLines(c.progress),
-    c.goal ?? '정한 목표: 없음',
+    c.coachingFocus ? (c.goal ?? '정한 목표: 없음').replace(/^정한 목표/,'별도 훈련 과제') : c.goal ?? '정한 목표: 없음',
     'week: 아래의 한 것·남은 것·못 함은 앱에 등록된 계획의 완료 표시만 뜻한다. 미기록이면 앱 밖의 실제 수행 여부는 모른다.',
     ...c.week.map(weekLine),
   ];

@@ -1,19 +1,44 @@
+import { lessonFocusKo } from '@/lib/coach/dialogue/ko-lesson';
+import { koNoteIntent } from '@/lib/coach/dialogue/ko-note-intent';
 import { findNotes, notesText, youthThrowingBreakKo } from '@/lib/coach/notes';
 import { termKey } from '@/lib/coach/report-context';
 
+// A concern may contain an explicit request. Keep all short-answer and tool limits.
+export function asksWhatToCheckKo(said: string): boolean {
+  const q = termKey(said);
+  return /(?:뭘|뭐부터|뭐를|무엇을|어디를|어디부터|어떤걸).{0,5}(?:볼까|봐야|보면|확인|체크|고칠|고쳐|살펴)/.test(q)
+    && !/들어줘|공감만|조언말고|안궁금|알려주지마/.test(q);
+}
+
 /** Only trusted static notes enter the prompt. Don't pass free text as system instructions. */
-export function knowledgeContextKo(said: string): string | null {
-  if (
-    !/[?？]|궁금|알려|어때|어떻|어떡|왜|얼마|돼요?$|맞아|괜찮|방법|추천|비교|기준|해야|이상해|쓰러|열사병/.test(
-      said
-    )
-  )
-    return null;
-  const hits = findNotes(said);
+export function knowledgeContextKo(
+  said: string,
+  history: readonly { role: string; text: string }[] = []
+): string | null {
+  const q = termKey(said);
+  const question = asksWhatToCheckKo(said) || /[?？]|궁금|알려|어때|어떻|어떡|왜|얼마|돼요?$|맞아|괜찮|방법|추천|비교|기준|해야|이상해|쓰러|열사병|뭘|뭐부터|할까|할지/.test(said);
+  if (!question && !koNoteIntent(q).size) return null;
+  let hits = findNotes(said);
+  // Only a short, explicit follow-up can carry a topic. Don't concatenate athlete text,
+  // assume an earlier condition still holds, or carry over a safety decision.
+  let carried = false;
+  if (!hits.length && question && q.length < 45 &&
+      /^(?:그럼|그러면|그거|거기서|그때|그상태|그다음)/.test(q) &&
+      /(?:강도|힘만|오차|위치|방향|표적|그걸|같은조건|뭘비교|뭐부터|뭘확인)/.test(q) &&
+      !/말고|아니|다른얘기|그만|기억|기록|아프|통증|찌릿|다쳤|피곤/.test(q)) {
+    const last = history.slice(-2).reverse().find(line => line.role === 'user');
+    const prior = last && findNotes(last.text)[0];
+    if (prior?.id === 'P09') {
+      hits = [prior];
+      carried = true;
+    }
+  }
   if (!hits.length) return null;
+  const lookup = carried ? '제구 후속 비교' : said;
   return (
     '이번 질문에 미리 조회한 지식 노트예요. 질문에 맞는 원리와 확인 방법을 연결하고 항목 이름은 생략해요. 다른 주제라면 read_knowledge로 다시 찾아요. 개인 기록과 적용 여부를 추측하지 마세요.\n' +
-    notesText(said, hits)
+    (carried ? '직전 질문의 주제만 참고해요. 현재도 같은 조건인지 추정하지 마세요.\n' : '') +
+    lessonFocusKo(q, hits.map(note => note.id)) + notesText(lookup, hits)
   );
 }
 

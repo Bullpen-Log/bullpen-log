@@ -1,3 +1,4 @@
+import { koNoteIntent } from '@/lib/coach/dialogue/ko-note-intent';
 import { openingCue } from '@/lib/coach/pitch-evidence';
 import { matchingMechanicsTerms, termKey } from '@/lib/coach/report-context';
 
@@ -960,8 +961,7 @@ function priority(id: string, q: string): number {
 }
 
 /**
- * 주제 찾기 — 주제 이름 · 찾는 낱말이 물음에 들어 있는 만큼 점수(긴 낱말이 더 세다). 같은 입력이면 같은 결과.
- * ponytail: 낱말 맞춤뿐이다 — 노트가 100개를 넘거나 못 찾는 물음이 많으면 뜻으로 찾기(임베딩)로
+ * 직접 언급과 상황 단서 중 강한 쪽을 사용한다. 같은 근거로 점수를 중복 가산하지 않는다.
  */
 export function findNotes(
   query: string,
@@ -969,15 +969,22 @@ export function findNotes(
 ): KnowNote[] {
   const q = termKey(query);
   if (!q) return [];
+  const hints = koNoteIntent(q);
   return notes
-    .map((n) => ({
-      n,
-      // A heavy medicine ball does not imply weighted baseball training.
-      score: n.id === 'P06' && /메디(?:신|슨)볼/.test(q) && !/웨이티드|가중구|가죽|무게공|중량공/.test(q)
-        ? 0
-        : priority(n.id, q) + (n.id === 'P02' && openingCue(q) ? 12 : 0) + [...new Set([n.topic, ...n.keys].map(termKey))]
-        .reduce((score, key) => key && q.includes(key) && !(key === '잠' && /잠그|잠깐|잠금/.test(q)) ? score + key.length : score, 0),
-    }))
+    .filter((n) => {
+      if (n.id === 'P06' && /메디(?:신|슨)볼/.test(q) && !/웨이티드|가중구|가죽|무게공|중량공/.test(q)) return false;
+      if (n.id === 'P09' && /(?:제구|컨트롤|커맨드)(?:가|는)?(?:말고|아니라|괜찮고|그대로.{0,6}구속만)/.test(q) && !hints.has('P09')) return false;
+      // A pitch name alone doesn't make a speed lookup or a missed target an arm-load question.
+      if (n.id === 'P08' && (hints.has('P09') || /몇km|구속기록|평균구속|최고구속/.test(q))
+          && !/부담|팔꿈치|통증|무리|그립|부상|다치|위험|아프|청소년|학생|[0-9](?:살|세)/.test(q)) return false;
+      return true;
+    })
+    .map((n) => {
+      const literal = [...new Set([n.topic, ...n.keys].map(termKey))]
+        .reduce((score, key) => key && q.includes(key) && !(key === '잠' && /잠그|잠깐|잠금/.test(q)) ? score + key.length : score, 0);
+      const direct = priority(n.id, q) + (n.id === 'P02' && openingCue(q) ? 12 : 0) + literal;
+      return { n, score: Math.max(direct, hints.get(n.id) ?? 0) };
+    })
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || (a.n.id < b.n.id ? -1 : 1))
     .slice(0, NOTES_PER_READ)
@@ -1001,6 +1008,8 @@ function coachingFocus(note: KnowNote | undefined, q: string): string | undefine
     case 'P06':
       return '같은 횟수라도 공의 무게, 던지는 강도와 총 송구량에 따라 팔 부담이 달라지는 이유를 반드시 설명한다. 청소년에게 횟수를 허가하거나 훈련을 처방하지 않는다.';
     case 'P09':
+      if (koNoteIntent(q).has('P09') && !/강도|퍼센트|세기/.test(q))
+        return '스트라이크 여부와 의도한 위치를 구분한다. 한쪽 쏠림과 흩어짐 중 이미 말한 정보는 되묻지 않는다. 원인이나 구종을 짐작하지 말고 현재 계획 안에서 확인할 기준 한 가지만 짚는다.';
       if (/강도|퍼센트|세기|힘|제구/.test(q))
         return '고정 퍼센트를 제시하지 않는다. 강도와 목표를 동시에 바꾸면 빗나간 원인을 구분하기 어려운 이유를 말한 뒤 같은 구종과 목표에서 오차를 비교하게 한다.';
       break;

@@ -1,4 +1,5 @@
 import 'server-only';
+import { effectiveMemories, confirmedFocus } from '@/lib/coach/coaching-focus';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { COACH_AI_PURPOSE, coachAiGrantId } from '@/lib/coach/ai-consent';
@@ -98,7 +99,7 @@ export async function addMemory(db: Db, userId: string, raw: string, said: 'chat
   await note(db, userId, 'add', id, grant);
   return { ok: true, id };
 }
-export async function editMemory(db: Db, userId: string, i: { id: string; revision: number; text: string }): Promise<{ ok: true } | { ok: false; why: MemoryError }> {
+export async function editMemory(db: Db, userId: string, i: { id: string; revision: number; text: string; source?: 'chat' }): Promise<{ ok: true } | { ok: false; why: MemoryError }> {
   const grant = await memoryOn(db, userId);
   if (!grant) return { ok: false, why: 'off' };
   const c = checkMemory(i.text);
@@ -109,7 +110,7 @@ export async function editMemory(db: Db, userId: string, i: { id: string; revisi
   // Editing the words never renews or removes an approved deadline.
   if (!current || end === false || (end && end !== current.until)) return { ok: false, why: 'gone' };
   if (active.some((m) => m.text === c.text && m.id !== i.id)) return { ok: false, why: 'same' };
-  const n = await db.$executeRaw`UPDATE "CoachMemory" SET "text" = ${c.text}, "revision" = "revision" + 1, "confirmedAt" = clock_timestamp() AT TIME ZONE 'UTC', "said" = 'settings' WHERE "id" = ${i.id} AND "userId" = ${userId} AND "revision" = ${i.revision} AND "grantId" = ${grant}`;
+  const n = await db.$executeRaw`UPDATE "CoachMemory" SET "text" = ${c.text}, "revision" = "revision" + 1, "confirmedAt" = clock_timestamp() AT TIME ZONE 'UTC', "said" = ${i.source ?? 'settings'} WHERE "id" = ${i.id} AND "userId" = ${userId} AND "revision" = ${i.revision} AND "grantId" = ${grant}`;
   if (!n) return { ok: false, why: 'gone' };
   await note(db, userId, 'edit', i.id, grant);
   return { ok: true };
@@ -139,6 +140,11 @@ export const memoryEvents = (db: Db, userId: string) => db.$queryRaw<{ id: strin
 
 /** 대화에 싣는 글 — 켜져 있을 때만 */
 export async function memoryContext(db: Db, userId: string): Promise<string | null> {
-  if (!(await memoryReady(db)) || !(await memoryOn(db, userId))) return null;
-  return memoryBlock(await memoriesOf(db, userId));
+  return (await coachingMemory(db,userId)).block;
+}
+
+export async function coachingMemory(db: Db,userId:string) {
+  if (!(await memoryReady(db)) || !(await memoryOn(db,userId))) return {block:null, focus:null, enabled:false};
+  const rows=await memoriesOf(db,userId);
+  return {block:memoryBlock(effectiveMemories(rows)), focus:confirmedFocus(rows,coachDay()), enabled:true};
 }

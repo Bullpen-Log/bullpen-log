@@ -55,6 +55,14 @@ export function guardPitchReply(
   const decision = pitchCountDecision(p, max => pitchVerdicts(reply, max));
   if (!decision) return null;
   const words = pitchWords[locale][speech];
+  // A detected ceiling may be a rest-table interval, not a request to throw.
+  // Do not pass a mixed unsafe draft through or replace a stop with permission.
+  if (locale === 'ko' && decision.kind !== 'noConsent' && decision.kind !== 'notToday' &&
+      /던지지마|던지면안|던지지않|던지지말|쉬어야|쉬세요|쉬자|휴식이필요|휴식해야|투구를?중단|등판을?쉬/.test(reply.replace(/\s/g, ''))) {
+    return speech === 'casual'
+      ? '지금은 던지지 마. 마지막 경기의 투구 수와 필요한 휴식 기간을 먼저 확인하자.'
+      : '지금은 던지지 마세요. 마지막 경기의 투구 수와 필요한 휴식 기간을 먼저 확인해 주세요.';
+  }
   switch (decision.kind) {
     case 'noConsent': return words.noConsent;
     case 'notToday': return words.notToday(decision.reason);

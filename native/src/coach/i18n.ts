@@ -37,6 +37,10 @@ const JA_MON = ['月', '火', '水', '木', '金', '土', '日'];
 const ko = {
   /* ─── 공통 ─── */
   cancel: '취소',
+  applyLive: '적용',
+  liveCompleted: '완료',
+  applyRemaining: '남은 운동에 적용',
+  liveEditPending: '운동 화면에서 입력과 저장 상태를 확인한 뒤 다시 시도하십시오.',
   close: '닫기',
   save: '저장',
   retry: '다시 시도',
@@ -616,6 +620,10 @@ export type CoachCopy = typeof ko;
 
 const en: CoachCopy = {
   cancel: 'Cancel',
+  applyLive: 'Apply',
+  liveCompleted: 'Completed',
+  applyRemaining: 'Apply to the rest of this workout',
+  liveEditPending: 'Check your entries and save status on the workout screen, then try again.',
   close: 'Close',
   save: 'Save',
   retry: 'Try again',
@@ -1164,6 +1172,10 @@ const en: CoachCopy = {
 
 const ja: CoachCopy = {
   cancel: 'キャンセル',
+  applyLive: '適用',
+  liveCompleted: '完了',
+  applyRemaining: '残りのトレーニングに適用',
+  liveEditPending: 'トレーニング画面で入力内容と保存状況を確認し、もう一度お試しください。',
   close: '閉じる',
   save: '保存',
   retry: '再試行',
