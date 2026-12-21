@@ -159,6 +159,7 @@ export type AnalyzeOptions = {
   netHits?: { t: number; x: number; y: number; d: number; score: number; dPx51?: number }[] | null;
   fieldTrial?: boolean;
   research23?: boolean;
+  boxFlight?: boolean;
   luma30?: unknown[];
   /** 끝 장면 정밀 공 크기로 받는 면 깊이를 잰다(distance.limbDistM, 시험대 실험 — 1~2초 더 든다. 앱은 아직 안 켠다) */
   limbDistance?: boolean;
@@ -785,7 +786,7 @@ export async function analyzeVideo(options: AnalyzeOptions): Promise<VideoAnalyz
           try {
             const { researchSpeed } = await import('./research.ts');
             const focal = focalPerLongSide ? focalPerLongSide * sourceH : focalPxFromFov(sourceH, fovDeg);
-            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed, options.luma30, () => { nonBall = true; });
+            fieldSpeed = await researchSpeed(dec.source, options.netHits ?? [], focal, seed, options.luma30, () => { nonBall = true; }, options.boxFlight);
           } catch {
             // Preserve the established result when research is unavailable.
           }

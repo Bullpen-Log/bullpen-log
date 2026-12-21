@@ -1,4 +1,4 @@
-import { hasFlightEvidence } from './pitch-alert';
+import { boxOptions, isFlight, SAME_PITCH, type BoxFlight } from './box-flight';
 import { clipSpanOf, coveredBy, nextSweepWindow, SWEEP_EVERY_SEC } from '@/lib/velocity-engine/sweep';
 import { DualCamera, type Clip, type ThrowEvent } from '../../modules/dual-camera';
 import { FRAME_LOSS_WARN, frameLossNotice, frameLossOf } from './clip-health';
@@ -174,9 +174,10 @@ export type NoticeKind = 'missed' | 'failed' | 'backlog' | 'info';
 export type Verdict = { kept: true } | { kept: false; code?: string; why?: string };
 
 export type CaptureHandlers = {
+  onResearch?(value: NonNullable<EngineResult['fieldSpeed']>, event: BoxFlight): void;
   /** 잰 공(쟀든 못 쟀든 공 길이 있는 것). 받으면(kept) 클립은 화면 것 — 다 쓴 뒤 화면이 discard 를 부른다 */
   /** queuedAt — 투구를 알아챈 때(Date.now) — ABS 가 그때의 타자로 판정한다 */
-  onResult(result: EngineResult, meta: { id: number; hitT: number; clip: Clip; late: boolean; queuedAt: number; flightEvidence?: boolean }): Verdict;
+  onResult(result: EngineResult, meta: { id: number; hitT: number; clip: Clip; late: boolean; queuedAt: number }): Verdict;
   /** 화면에 띄울 작업 수가 바뀜 — '투구를 인식했어요' · '구속 계산 중' */
   onStatus(status: CaptureStatus, visible: number): void;
   /** miss — 못 잰 공 알림이면 그 짧은 까닭(화면 집계 · 소리 안내). kind — 화면이 실패를 가르는 종류 */
@@ -247,11 +248,18 @@ export class AppCapture {
   set armed(on: boolean) {
     this.armedNow = on;
     if (on) this.startSweep();
-    else this.stopSweep();
+    else {
+      this.stopSweep();
+      for (const box of this.boxes) this.forgetBox(box);
+    }
   }
 
   stop() {
     this.gen++;
+    this.armedNow = false;
+    for (const box of this.boxes) this.forgetBox(box);
+    this.settled = [];
+    this.vetoed = [];
     /* 아직 안 잰 작업의 클립은 이미 잘라 두었다 — 지운다(돌고 있는 작업은 gen 이 바뀌어 스스로 지운다) */
     for (const j of this.jobs)
       if (!j.started) {
@@ -303,8 +311,80 @@ export class AppCapture {
     if (netMs != null && netMs > 0) this.netAt = Date.now();
   }
 
+  // A box candidate owns only a temporary clip. Never let it replace or merge
+  // into a normal job, or enter the saved-pitch path.
+  private boxes: { event: BoxFlight; timer: ReturnType<typeof setTimeout>; clip?: Clip; speed?: EngineResult['fieldSpeed'] }[] = [];
+  private settled: number[] = [];
+  private vetoed: number[] = [];
+  private near(list: number[], at: number) {
+    return list.some(t => Math.abs(t - at) <= SAME_PITCH);
+  }
+
+  private forgetBox(box: (typeof this.boxes)[number]) {
+    clearTimeout(box.timer);
+    this.boxes = this.boxes.filter(b => b !== box);
+    if (box.clip) void DualCamera.discard({ paths: [box.clip.path] }).catch(() => undefined);
+  }
+
+  private offerBox(event: BoxFlight) {
+    if (!this.settings().fieldTrial || !this.handlers.onResearch || !isFlight(event) ||
+        !this.engine()?.info()?.caps.boxFlight || this.boxes.length >= 3 ||
+        this.near(this.settled, event.atSec) || this.near(this.vetoed, event.atSec) ||
+        this.boxes.some(b => Math.abs(b.event.atSec - event.atSec) <= SAME_PITCH)) return;
+    // Allow late primary anchors to arrive. Reserve the clip before the
+    // camera's 8 s history rolls over, even if the engine is still busy.
+    const box: (typeof this.boxes)[number] = { event, timer: setTimeout(() => {
+      if (!this.boxes.includes(box)) return;
+      if (this.near(this.settled, event.atSec) || this.near(this.vetoed, event.atSec)) return this.forgetBox(box);
+      void DualCamera.clip({ atSec: event.atSec, beforeSec: 0.23, afterSec: 0.55 }).then(({main, wide}) => {
+        if (wide) void DualCamera.discard({ paths: [wide.path] }).catch(() => undefined);
+        box.clip = main;
+        if (!this.boxes.includes(box)) return this.forgetBox(box);
+        this.pump();
+      }).catch(() => this.forgetBox(box));
+    }, 1800) };
+    this.boxes.push(box);
+  }
+
+  private pumpBox() {
+    if (!this.armedNow || this.jobs.length || this.running) return;
+    const box = this.boxes.find(b => b.clip);
+    if (!box?.clip) return;
+    const { event, clip } = box;
+    const engine = this.engine();
+    const s = this.settings();
+    const opts = boxOptions(event, clip, s);
+    if (this.near(this.settled, event.atSec) || this.near(this.vetoed, event.atSec) ||
+        !s.fieldTrial || !engine?.info()?.caps.boxFlight || !opts) {
+      this.forgetBox(box);
+      return this.pump();
+    }
+    // The primary may have arrived while the secondary calculation was in flight.
+    // Only publish once the primary queue has drained and the checks above pass again.
+    if (box.speed) {
+      this.settled = [...this.settled.slice(-31), event.atSec];
+      this.forgetBox(box);
+      this.handlers.onResearch?.(box.speed, event);
+      return this.pump();
+    }
+    this.running = true;
+    void engine.measure(clip, opts, () => {}).then(({ result }) => {
+      const value = result.fieldSpeed;
+      if (!result.nonBall && (result.measure.ok || result.measure.code !== 'CAMERA_SHAKE') &&
+          value?.version === '3.0.0-research.23' && value.kmh >= 45 && value.kmh <= 180 &&
+          value.frames >= 16 && value.frames <= 120 && value.spanMs >= 240 && value.spanMs <= 760) {
+        box.speed = value;
+      }
+    }).catch(() => undefined).finally(() => {
+      if (!box.speed && this.boxes.includes(box)) this.forgetBox(box);
+      this.running = false;
+      this.pump();
+    });
+  }
+
   onThrow(e: ThrowEvent) {
     if (!this.armedNow) return;
+    if (e.kind === 'box') return this.offerBox(e);
     if (e.kind === 'net') this.netAt = Date.now();
     /* 모델이 도는 동안 옛 알림은 버린다 — 헛 알림이 계산기 줄 · 훑기 쉼을 차지했다(SPEC-detect D4) */
     else if (Date.now() - this.netAt < NET_ALIVE_MS &&
@@ -410,10 +490,10 @@ export class AppCapture {
   }
 
   /** 다음 작업을 계산기로 — 한 번에 하나, 보이는 작업(공)이 먼저. 예전엔 들어온 차례대로라 공이 안 보이는 움직임 작업 뒤에서 기다렸다 */
-  private pump() {
+  private pump(): void {
     if (this.running) return;
     const next = this.jobs.find((j) => !j.started && j.visible) ?? this.jobs.find((j) => !j.started);
-    if (!next) return;
+    if (!next) return this.pumpBox();
     next.started = true;
     this.running = true;
     void this.run(next, this.gen).finally(() => {
@@ -598,20 +678,25 @@ export class AppCapture {
      * 안 띄웠어도 공 길이 있으면 못 잰 까닭을 알린다(2026-10-22 — 알림 없이 던진 공이 말없이 사라지던 것).
      */
     const nonBall = s.fieldTrial === true && result.nonBall === true;
-    const silent = nonBall || (!result.fieldSpeed && !ok && ((!job.visible && !job.sweep) || track < 4));
+    const anchor = job.ballAt ?? job.at;
+    const duplicate = s.fieldTrial && this.near(this.settled, anchor);
+    const shake = s.fieldTrial && !result.measure.ok && result.measure.code === 'CAMERA_SHAKE';
+    if (nonBall || shake) this.vetoed = [...this.vetoed.slice(-31), anchor];
+    const silent = duplicate || shake || nonBall || (!result.fieldSpeed && !ok && ((!job.visible && !job.sweep) || track < 4));
     if (silent && job.visible && !s.fieldTrial) this.handlers.onNotice(LOST_BALL_NOTE, MISS_REASONS.short, 'missed');
     let decided: Verdict;
     try {
       decided = silent
         ? { kept: false }
-        : this.handlers.onResult(result, { id: job.id, hitT: job.pre && ballEv != null ? ballEv : main.eventSec, clip: main, late: job.sweep === true, queuedAt: job.queuedAt,
-            flightEvidence: s.fieldTrial && !result.fieldSpeed && hasFlightEvidence(hits, ballEv, track),
-          });
+        : this.handlers.onResult(result, { id: job.id, hitT: job.pre && ballEv != null ? ballEv : main.eventSec, clip: main, late: job.sweep === true, queuedAt: job.queuedAt });
     } catch (e) {
       void drop([main.path]);
       throw e;
     }
     const verdict = decided;
+    if (s.fieldTrial && !silent && (verdict.kept || result.fieldSpeed)) {
+      this.settled = [...this.settled.slice(-31), anchor];
+    }
     const dropped = ok && !verdict.kept;
     const m = result.measure;
     const timing: JobTiming = {
@@ -637,7 +722,7 @@ export class AppCapture {
       strength: job.strength,
       ok: ok && verdict.kept,
       code: result.measure.ok ? (dropped ? (verdict.code ?? 'LOW_CONFIDENCE') : null) : result.measure.code,
-      why: nonBall ? 'rectangular-object' : noBall ? 'no-ball' : dropped ? (verdict.why ?? null) : (result.distance?.why ?? null),
+      why: duplicate ? 'same-pitch' : nonBall ? 'rectangular-object' : noBall ? 'no-ball' : dropped ? (verdict.why ?? null) : (result.distance?.why ?? null),
       thermal: job.thermal,
       trackFrames: track,
       rawKmh: !nonBall && result.measure.ok ? result.measure.kmh : null,
@@ -646,7 +731,7 @@ export class AppCapture {
       timing,
       opts,
       hitsAvail: hits?.length ?? 0,
-      fieldSpeed: nonBall ? null : result.fieldSpeed,
+      fieldSpeed: nonBall || duplicate || shake ? null : result.fieldSpeed,
     });
     this.report(timing);
     if (!verdict.kept) drop([main.path]);
@@ -672,7 +757,7 @@ export class AppCapture {
    * 잘린 실제 구간(앱 모듈이 한 번에 주는 길이에 맞춰 줄 수 있다)을 sweptUntil 로 두어 다음 창이 거기서 이어진다.
    */
   private async sweep() {
-    if (!this.armedNow || this.sweeping || this.jobs.length > 0) return;
+    if (!this.armedNow || this.sweeping || this.jobs.length > 0 || (this.running && this.boxes.length > 0)) return;
     if (this.sweepSkip > 0) {
       this.sweepSkip--;
       return;

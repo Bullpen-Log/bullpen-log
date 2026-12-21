@@ -9,6 +9,7 @@ export type StartOptions = {
   preferFps?: number;
   short?: number;
   wide28?: boolean;
+  boxSearch?: boolean;
   net?: boolean;
   roi?: Rect01;
   armed?: boolean;
@@ -59,7 +60,8 @@ export type Clip = {
 };
 
 /** kind 'net' — 학습 모델 공 알림(SPEC-detect D3, strength = 첫 표본 점수 0~1). D4 부터 앱이 이 알림으로 잰다(capture.ts) */
-export type ThrowEvent = { atSec: number; strength: number; kind: 'ball' | 'seed' | 'motion' | 'skip' | 'net'; thermal: number };
+export type ThrowEvent = { atSec: number; strength: number; kind: 'ball' | 'seed' | 'motion' | 'skip' | 'net'; thermal: number }
+  | { atSec: number; strength: number; kind: 'box'; thermal: number; peaks: number[][] };
 /**
  * 1초마다 — thermal 0~3(ProcessInfo.ThermalState) · feedMs 장면당 공 찾기 시간(ms) · feedSkipped 공 찾기가 밀려 건너뛴 장면 수(셋은 2026-10-20 판부터).
  * droppedLate · droppedBuffers 버린 장면의 까닭(늦음 · 버퍼 모자람), writerSkipped 인코더가 안 받아 클립에 빠진 장면, writerResets 깨진 녹화기를 새로 연 횟수(같은 날 밤 판부터)

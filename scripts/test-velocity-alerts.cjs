@@ -52,6 +52,7 @@ assert.equal(alertPolicy.hasFlightEvidence([], 0, 10), false);
 
 const { AppCapture } = load('native/src/velocity/capture.ts', {
   '@/lib/velocity-engine/sweep': {}, '@/lib/velocity-session': { MISS_REASONS: { short: {} } },
+  './box-flight': load('native/src/velocity/box-flight.ts'),
   './engine': { EngineError: Error }, './pitch-alert': alertPolicy,
   './clip-health': { frameLossOf: () => 0, FRAME_LOSS_WARN: 0.2 },
   '../../modules/dual-camera': { DualCamera: {

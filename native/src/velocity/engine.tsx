@@ -16,6 +16,7 @@ import { DualCamera, type Clip } from '../../modules/dual-camera';
 export type MeasureOpts = {
   luma30?: unknown[];
   research23?: boolean;
+  boxFlight?: boolean;
   fieldTrial?: boolean;
   fps: number;
   fovDeg: number;
@@ -76,7 +77,7 @@ export type EngineTiming = { ms: number; readMs: number; totalMs: number };
  * 계산기가 'ready' 에 실어 보내는 제 판 · 기능(engine-client.tsx, 2026-10-25 설계안 작업 A · B) — 앱은 시도 기록의 versions 에 적고, 기능이 없으면(옛 사이트)
  * 그 길을 쓰지 않는다(조용히 옛 경로로 가지 않고 기록에 남긴다). engine 은 lib/velocity-engine/version.ts, caps.netHits 는 모델 후보(netHits)를 받나.
  */
-export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean; research23?: boolean; precision51?: boolean } };
+export type EngineInfo = { engine: string | null; caps: { schema?: number; netHits?: boolean; fieldTrial?: boolean; research23?: boolean; precision51?: boolean; boxFlight?: boolean } };
 
 function supportsFieldEngine(info: EngineInfo | null) {
   return info?.caps.research23 === true &&
@@ -323,9 +324,9 @@ export const VelocityEngine = forwardRef<EngineHandle, {
   useImperativeHandle(ref, () => ({
     async measure(clip, opts, onBall) {
       const trial = fieldTrial && canResearch.current && supportsFieldEngine(info.current);
-      const luma30 = trial && clip.hasLuma30 && DualCamera.takeLuma30
+      const luma30 = trial && !opts.boxFlight && clip.hasLuma30 && DualCamera.takeLuma30
         ? await DualCamera.takeLuma30(clip.path).catch(() => undefined) : undefined;
-      const r = await ask({ t: 'opts', opts: trial ? { ...opts, netHits: precisionHits51(clip, opts.netHits), fieldTrial: true, research23: true, luma30 } : opts }, clip, onBall);
+      const r = await ask({ t: 'opts', opts: trial ? { ...opts, netHits: opts.boxFlight ? opts.netHits : precisionHits51(clip, opts.netHits), fieldTrial: true, research23: true, luma30 } : opts }, clip, onBall);
       if (!r.result) throw new EngineError('ENGINE_FAIL', '영상을 읽지 못했어요');
       return { result: r.result, ms: r.ms, readMs: r.readMs, totalMs: r.totalMs };
     },

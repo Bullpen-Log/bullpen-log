@@ -12,7 +12,7 @@ import { VELOCITY_ENGINE_VERSION } from '@/lib/velocity-engine/version';
  * 계산기가 아는 기능 — 'ready' 에 실어 앱이 시도 기록(analysis.versions)에 남기고, 없는 기능은 쓰지 않는다(2026-10-25 설계안 작업 A · B).
  * schema 는 이 약속의 판(칸을 더하면 올린다). netHits 는 재기 옵션의 모델 후보(MeasureOpts.netHits)를 analyzeVideo 에 넘기나.
  */
-export const ENGINE_CAPS = { schema: 3, netHits: true, fieldTrial: true, research23: true, precision51: true } as const;
+export const ENGINE_CAPS = { schema: 3, netHits: true, fieldTrial: true, research23: true, precision51: true, boxFlight: true } as const;
 
 /**
  * 앱 ↔ 계산기 약속(native/src/velocity/engine.tsx 와 같이 고친다).
@@ -38,6 +38,7 @@ export const ENGINE_CAPS = { schema: 3, netHits: true, fieldTrial: true, researc
 export type MeasureOpts = {
   fieldTrial?: boolean;
   research23?: boolean;
+  boxFlight?: boolean;
   luma30?: unknown[];
   fps: number;
   fovDeg: number;
@@ -122,6 +123,7 @@ export function EngineClient() {
             netHits: opts.netHits ?? null,
             fieldTrial: opts.fieldTrial === true,
             research23: opts.research23 === true,
+            boxFlight: opts.boxFlight === true,
             luma30: opts.luma30,
             onBall: () => send({ t: 'ball', id }),
           });

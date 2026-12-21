@@ -91,13 +91,13 @@ export function warmResearch(notify: (available: boolean) => void) {
 }
 
 export async function researchSpeed(
-  source: Source, hits: Peak[], focal: number, event: number, luma30?: unknown[], onNonBall?: () => void,
+  source: Source, hits: Peak[], focal: number, event: number, luma30?: unknown[], onNonBall?: () => void, boxFlight = false,
 ): Promise<FieldSpeed | null> {
   const w = worker;
   if (!w || !Number.isFinite(event) || !Number.isFinite(focal) || !(focal > 0)) return null;
   const shape = onNonBall ? new ShapeCheck(hits, event) : null;
-  const start = Math.max(0, event - 0.4);
-  const end = event + 1.55;
+  const start = Math.max(0, event - (boxFlight ? 0.2 : 0.4));
+  const end = event + (boxFlight ? 0.54 : 1.55);
   const deadline = performance.now() + 18500;
   try {
     await exchange(w, { op: 'start' });
@@ -126,6 +126,8 @@ export async function researchSpeed(
         }
         const reply = await exchange(w, { op: 'frame', buf, t, fullRange: sample.colorSpace.fullRange, offset, stride: plane.stride, rot }, buf);
         buf = reply.buf!;
+        // Include the first actual frame at or after the end of the flight window.
+        if (boxFlight && t >= event + 0.43 - 0.00001) break;
       } finally {
         sample.close();
       }

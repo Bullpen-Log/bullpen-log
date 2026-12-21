@@ -269,6 +269,7 @@ public class DualCameraModule: Module {
             preferFps: Int32(max(0, min(240, Self.int(options["preferFps"]) ?? 0))),
             short: Self.int(options["short"]).map { Int32($0) },
             wide28: options["wide28"] as? Bool ?? false,
+            boxSearch: options["boxSearch"] as? Bool ?? false,
             net: (options["net"] as? Bool) ?? false,
             roi: Self.rect(options["roi"]) ?? MotionTrigger.defaultRoi,
             armed: (options["armed"] as? Bool) ?? true,
@@ -279,6 +280,11 @@ public class DualCameraModule: Module {
             focusFar: (options["focusFar"] as? Bool) ?? false
         )
         let controller = DualCameraController()
+        controller.onBox = { [weak self] rows in
+            guard let first = rows.first else { return }
+            self?.sendEvent("throw", ["kind": "box", "atSec": first[0], "strength": first[4],
+                                      "thermal": ProcessInfo.processInfo.thermalState.rawValue, "peaks": rows])
+        }
         controller.onThrow = { [weak self] at, strength, kind, thermal in
             /* thermal — ProcessInfo.ThermalState(0 보통 · 1 따뜻 · 2 뜨거움 · 3 아주 뜨거움) */
             self?.sendEvent("throw", ["atSec": at, "strength": strength, "kind": kind, "thermal": thermal])

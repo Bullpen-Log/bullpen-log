@@ -72,6 +72,7 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
         /// 일반 카메라의 짧은 변(720 · 1080 · 2160 …) — 사용자가 고른 화질. nil 이면 1080p 쪽에서 알아서
         var short: Int32?
         var wide28 = false
+        var boxSearch = false
         var net: Bool
         var roi: CGRect
         var armed: Bool
@@ -102,6 +103,8 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
     private var net: BallNetTrigger?
     private var usesWide28 = false
     private var centerInput: CenterRecorderInput?
+    private var boxSearch: BoxSearch?
+    var onBox: (([[Double]]) -> Void)?
     private var missingCenterFrames = 0
     private var netLoaded = false
     private var netWasArmed = false
@@ -278,6 +281,8 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
     ) {
         usesWide28 = config.wide28
         centerInput = config.wide28 ? CenterRecorderInput() : nil
+        boxSearch = config.boxSearch && config.wide28 && !config.wide && config.short == 2160 &&
+            config.zoom == 1 && config.fps == 60 ? BoxSearch() : nil
         trigger.update(armed: config.armed, roi: config.roi)
         triggerQueue.async { [self] in
             if !netLoaded {
@@ -853,7 +858,13 @@ final class DualCameraController: NSObject, AVCaptureVideoDataOutputSampleBuffer
             logState()
             #endif
             if let centerInput {
-                if let crop = centerInput.copy(sampleBuffer) { mainRecorder.append(crop) }
+                if let crop = centerInput.copy(sampleBuffer) {
+                    mainRecorder.append(crop)
+                    boxSearch?.submit(crop, armed: trigger.isArmed, fov: Self.narrow(clipFov().deg, by: 2)) { [weak self] rows in
+                        guard let self, self.trigger.isArmed else { return }
+                        self.onBox?(rows)
+                    }
+                }
                 else { missingCenterFrames += 1 }
             } else {
                 mainRecorder.append(sampleBuffer)

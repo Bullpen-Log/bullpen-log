@@ -407,15 +407,28 @@ export default function VelocityScreen() {
       () => engine.current,
       () => ({ ...SETTINGS, fieldTrial: fieldModeRef.current, distanceM: distRef.current.m, distanceAuto: distRef.current.auto, tiltRad: tiltRef.current }),
       {
+        onResearch: (value, event) => {
+          if (!alive || !fieldModeRef.current) return;
+          setInfoNote(null);
+          setOutcome({ kind: 'missed', text: '연구 구속', trialKmh: value.kmh });
+          setUnrecorded(n => n + 1);
+          setUnrecordedResearch(before => [...before, value.kmh]);
+          say(`연구 ${Math.round(toSpeed(value.kmh, unit))}. 미기록`);
+          void rememberAttempt(run, {
+            id: Date.now(), kind: 'net', atSec: event.atSec, strength: event.strength, ok: false,
+            code: null, why: 'box-research', thermal: event.thermal, trackFrames: event.peaks.length,
+            rawKmh: null, confidence: null, fieldSpeed: value,
+          }, ctxRef.current.info, fpsNow.current, distRef.current.m).catch(() => undefined);
+        },
         onResult: (result, meta) => {
           const a = absRef.current;
           /* ABS 는 공을 알아챈 때의 타자로 판정(계산 중에 '다음 타자'를 눌러도 앞 공은 앞 타자) */
           const out = decide(result, pitchesRef.current, ctxRef.current, meta, a?.on ? (r) => a.judge(r, meta.queuedAt) : undefined);
           /* 받은 공의 값은 목록이 바뀐 뒤 읽는다(판 · 소리 — 세션 거리 보정까지 다시 낸 값) */
-          // A confirmed flight can explain a miss even when neither speed is usable.
+          // Admin speed mode only reports a saved pitch or a measured research speed.
           // Unconfirmed attempts still go to diagnostics and release their clips.
           if (fieldModeRef.current) {
-            if (!out.list && !result.fieldSpeed && !meta.flightEvidence) return out.verdict;
+            if (!out.list && !result.fieldSpeed) return out.verdict;
             setInfoNote(null);
           }
           if (out.list) {
@@ -454,6 +467,7 @@ export default function VelocityScreen() {
         },
         onNotice: (m, miss, kind) => {
           if (kind === 'info') return setInfoNote(m);
+          if (fieldModeRef.current) return;
           setUnrecorded((n) => n + 1);
           if (kind === 'backlog') {
             setBacklogN((n) => n + 1);
@@ -530,7 +544,7 @@ export default function VelocityScreen() {
       }),
     ];
     // Use the native detector’s calibrated portrait crop.
-    openSpeedCamera((options) => DualCamera.start(options), wide28, () => alive)
+    openSpeedCamera((options) => DualCamera.start({ ...options, boxSearch: options.wide28 === true }), wide28, () => alive)
       .then((i) => {
         if (!alive) return;
         setError(null);
@@ -897,7 +911,8 @@ export default function VelocityScreen() {
   const phase: Phase = proc ?? outcome?.kind ?? (backlogN > 0 ? 'backlog' : 'waiting');
   const GREEN = '#72deb6';
   /* 상태 칩은 짧게(몇 구째인지) — 단계 · 실패 까닭은 아래 판이 말한다 */
-  const counting: [string, string] = [n ? `${verb} 중 · ${n}구` : `${verb} 중`, GREEN];
+  const measured = n + (fieldTrial ? unrecordedResearch.length : 0);
+  const counting: [string, string] = [measured ? `${verb} 중 · ${measured}구` : `${verb} 중`, GREEN];
   const STATUS: Record<Phase, [string, string]> = {
     waiting: counting,
     detected: counting,
@@ -1531,7 +1546,7 @@ export default function VelocityScreen() {
                     <View style={[styles.recChip, styles.recChipOn]}>
                       <View style={[styles.recDot, { backgroundColor: '#fff' }]} />
                       <Text style={styles.recText} numberOfLines={1}>
-                        {recChipText(rec)}
+                        {fieldTrial && rec.phase !== 'error' ? (rec.phase === 'stopping' ? '녹화 마무리 중' : rec.phase === 'starting' ? '녹화 준비 중' : '녹화 중') : recChipText(rec)}
                       </Text>
                     </View>
                   ) : null
@@ -1657,6 +1672,7 @@ export default function VelocityScreen() {
         {fieldTrial ? (
           <DiagRow k="연구 계산기" v={trialReady === 'ready' ? '준비 완료' : trialReady === 'loading' ? '준비 중' : '다시 연결'} color={trialReady === 'ready' ? p.ok : trialReady === 'failed' ? p.warn : p.ink} onPress={trialReady === 'failed' ? () => engine.current?.retryResearch?.() : undefined} first />
         ) : null}
+        {fieldTrial && rec && rec.phase !== 'idle' && rec.phase !== 'done' ? <DiagRow k="녹화 파일" v={recChipText(rec)} /> : null}
         <DiagRow k="촬영" v={error ? '카메라 오류' : info ? pillText(info, fps) : '카메라 켜는 중'} first={!fieldTrial} />
         <DiagRow k="셔터 · ISO" v={fps?.shutterDen && fps.iso ? `1/${fps.shutterDen}초 · ${fps.iso}` : '—'} />
         <DiagRow k="프레임 누락" v={fps ? `${fps.dropped}/초` : '—'} color={(fps?.dropped ?? 0) > 5 ? p.warn : p.ink} />
