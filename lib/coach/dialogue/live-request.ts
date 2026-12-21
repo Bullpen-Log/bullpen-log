@@ -74,7 +74,7 @@ export function liveRequest(
   const completed = input
     .normalize('NFKC')
     .match(
-      /^\s*(?:(?:지금|방금|현재)\s*)?([^.!?,\d]{0,36}?)\s*(\d+|한|두|세|네|다섯|여섯)\s*세트(?:를|까지|는)?\s*(?:했|끝냈|마쳤|완료했)(?:어|어요|습니다|고|는데)?[.,!\s]*(?:앞으로\s*)?((?:남은|나머지)\s*세트.*)$/i
+      /^\s*(?:(?:지금|방금|현재|벌써|이미)\s*)?([^.!?,\d]{0,36}?)\s*(?:(?:벌써|이미)\s*)?(\d+|한|두|세|네|다섯|여섯)\s*세트(?:를|까지|는)?\s*(?:했|끝냈|마쳤|완료했)(?:어|어요|습니다|고|는데)?[.,!\s]*(?:앞으로\s*)?((?:남은|나머지)\s*(?:세트|것만|거만|만).*?)$/i
     );
   if (completed) {
     const who = completed[1].replace(/\s/g, '').replace(/(?:은|는|을|를)$/, '');
@@ -94,7 +94,7 @@ export function liveRequest(
         refuse:
           '말씀하신 종목과 완료한 세트 수가 운동 기록과 일치하는지 확인해 주세요. 목표는 그대로예요.',
       };
-    input = completed[3];
+    input = completed[3].replace(/^(남은|나머지)\s*(?:것|거)?만(?=\s*(?:\d|휴식|무게|중량|횟수))/, '남은 세트만');
   } else if (/세트.{0,6}(?:했|끝냈|마쳤|완료했)/.test(input)) return clarify;
   let text = input
     .normalize('NFKC')

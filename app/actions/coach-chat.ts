@@ -2,7 +2,7 @@
 
 import { heatEmergencyKo, knowledgeContextKo, knowledgeWordingKo, sorenessAdviceKo, throwingFatigueStopKo, youthArmStopKo } from '@/lib/coach/knowledge-guidance';
 import { correctedPitchKo, revisedGoalKo } from '@/lib/coach/dialogue/ko-pitch';
-import { gameMinimumKo, followUpKo, priorTargetKo, durationExplanationKo, verifyAdviceKo, exampleRecallKo } from '@/lib/coach/dialogue/ko-continuity';
+import { gameMinimumKo, followUpKo, targetReferenceKo, durationExplanationKo, verifyAdviceKo, exampleRecallKo } from '@/lib/coach/dialogue/ko-continuity';
 import { pitchRead, pitchAnswer } from '@/lib/coach/pitch-evidence';
 import { latestPitchEvidence, selectedRecord, selectedRecordLabel, type SelectedEvidence } from '@/lib/coach/selected-record';
 import { attachLines, readAttach, type Attach } from '@/lib/coach/attach';
@@ -1171,8 +1171,9 @@ export async function sendCoachMessage(
   } : !bundle ? undefined : 'refuse' in bundle ? null : {
     preview: () => pendingBundle ??= compoundPreview(user, base.today, context.core, bundle.request),
   };
-  const targetText = canRead && !active && !bundle && context.health
-    ? priorTargetKo(said, lines, context.work.rows) : said;
+  const reference = canRead && !o?.liveWorkout && !bundle && context.health
+    ? targetReferenceKo(said, lines, context.work.rows) : undefined;
+  const targetText = reference?.text ?? said;
   const individual = active || bundle ? undefined : targetRequest(targetText, context.work.rows, locale);
   let pendingTarget: ReturnType<typeof targetPreview> | undefined;
   const targets = individual == null ? individual : {
@@ -1230,7 +1231,10 @@ export async function sendCoachMessage(
           (!/통증|아파|아픈|아팠|아프|찌릿/.test(said) ? throwingFatigueStopKo(said, casualSafety) : null)
         : null)
     : null;
-  const decision = immediate ?? local?.text;
+  const clarification = reference?.ambiguous
+    ? (casualSafety ? '어느 운동을 바꿀까? 종목을 하나만 짚어 줘. 아직 바꾼 건 없어.' : '어느 운동을 바꿀까요? 종목을 하나만 알려 주세요. 아직 바뀐 건 없어요.')
+    : null;
+  const decision = immediate ?? clarification ?? local?.text;
   const answer = decision ?? (bundle && 'refuse' in bundle ? bundle.refuse : null) ?? targetClarification(said, locale, voiceAtStart.speech === 'casual') ?? (question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
     : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
@@ -1277,12 +1281,13 @@ export async function sendCoachMessage(
       given.push(knowledge);
     }
   }
-  const advicePrompt = follow?.ball && brief ? coachingContext(attachedContext, voiceAtStart.coach, locale, said) : prompt;
+  const contextualAdvice = follow?.ball || (brief === 'one' && (follow?.single || follow?.explainLoad));
+  const advicePrompt = contextualAdvice && brief ? coachingContext(attachedContext, voiceAtStart.coach, locale, said) : prompt;
   const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [advicePrompt, ...hints].join('\n');
   const turn: ChatTurn = decision ? {
     ok: true, model: immediate ? 'local-safety' : 'local-training', usage: {}, spend: [], unknownCalls: 0,
     ms: Date.now() - sendStart, rounds: 0, reply: decision,
-  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { topic, brief: answer || follow?.ball ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
+  } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { topic, brief: answer || contextualAdvice ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
   const outage = !turn.ok && (turn.why === 'error' || turn.why === 'deadline');
   /*
@@ -1337,9 +1342,15 @@ export async function sendCoachMessage(
   // preview if the model only read the session. Never apply without a tap.
   if (active && turn.ok && !leak && !notice && !direct && !pendingLive && !cards.length &&
       !writeHoldOf(said) && !painHoldOf(said) &&
-      /(?:나머지|남은)\s*세트.{0,20}\d+\s*(?:kg|초|회)/i.test(said) &&
+      /(?:나머지|남은)\s*(?:세트|것만|거만|만).{0,20}\d+\s*(?:kg|초|회)/i.test(said) &&
       /(?:바꿔|조정해|맞춰)\s*(?:줘|주세요)[.!。]?\s*$/.test(said)) {
     await box.run('change_today', { kind: 'compound', minutes:null, exercise:null, with:null, focus:null, workout:null });
+  }
+  // A uniquely resolved follow-up still goes through the same permission,
+  // target and preview checks if the model stopped after looking it up.
+  if (reference?.text && individual && turn.ok && !leak && !notice && !direct &&
+      !pendingTarget && !cards.length && !writeHoldOf(said) && !painHoldOf(said)) {
+    await box.run('change_today', { kind: 'targets', minutes:null, exercise:null, with:null, focus:null, workout:null });
   }
   // Tie the final time claim to the validated card, not the model's estimate.
   if (!notice && turn.ok && !leak && pendingLive) {

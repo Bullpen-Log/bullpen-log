@@ -1,3 +1,4 @@
+import { practiceReplyKo } from '@/lib/coach/dialogue/ko-context';
 import { createPitchPolicy, type Grounding, type Observation, type Scene } from '@/lib/coach/pitch-grounding';
 
 const compact = (s: string) => s.normalize('NFKC').replace(/\s/g, '');
@@ -174,29 +175,8 @@ export function correctedPitchKo(said:string, history:readonly {role:string;text
   return result+' '+missing+(casual?' 이 대화에서 말하지 않았어.':' 이 대화에서 말씀하지 않으셨어요.');
 }
 
-/** A future practice goal is not a pitch observed in a game. Carry over a
- * single explicit pitch type only if the athlete changed just the target. */
 export function revisedGoalKo(said:string, history:readonly {role:string;text:string}[], casual:boolean){
-  const q=compact(said);
-  const turns=history.filter(l=>l.role==='user').slice(-2).map(l=>compact(l.text));
-  const recap=/구종/.test(q)&&/코스|목표/.test(q)&&/강도/.test(q)&&/요약|정리|뭐였|알려/.test(q);
-  const change=recap ? turns.at(-1) : q;
-  const plan=turns.at(recap?-2:-1);
-  // A request for a recommendation is not a value chosen by the athlete.
-  const stated=plan?.replace(/(?:추천강도는|강도는얼마가좋아|몇퍼센트로던지는게정답이야)[?？]$/, '');
-  if(!plan || !stated || !change || !/다음|이번|연습할/.test(plan) ||
-      !/(?:볼|할|연습할|던질)거|계획이|목표야/.test(plan) ||
-      !/구종(?:은|이)?그대로/.test(change) || !/(?:코스|목표)(?:만|를|는)/.test(change) ||
-      !/(?:바꿀|바꿨어|수정할|변경할|정정)/.test(change) ||
-      /체감|\d|%|저장|기록해|던졌|아파|통증|부상|위험|피로|친구|예를|가정|지난|그대로둘게|강하게|약하게|전력|가볍게|강도는/.test(stated+change) ||
-      /통증|부상|강도로|바꿔|저장|기록해|승인|추천|알려줄까/.test(q))return null;
-  const kinds=kindsOf(plan);
-  const aim=change.match(/몸쪽|바깥쪽|가운데|외곽/g);
-  if(kinds.length!==1 || kindsOf(change).length || aim?.length!==1 ||
-      !/(?:몸쪽|바깥쪽|가운데|외곽)(?:으로|로)/.test(change))return null;
-  const intro='구종은 그대로 ';
-  return intro+kinds[0]+', 목표 코스는 '+aim[0]+(aim[0]==='가운데' ? (casual?'야.':'예요.') : (casual?'이야.':'이에요.'))+
-    (recap ? (casual?' 강도는 아직 정하지 않았어.':' 강도는 아직 정하지 않으셨어요.') : '');
+  return practiceReplyKo(said, history, casual, kindsOf);
 }
 
 /** Only after a rewrite fails. Do not turn a request for a next step into a fact lookup. */
