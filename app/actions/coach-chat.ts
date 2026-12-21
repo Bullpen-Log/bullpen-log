@@ -1,5 +1,6 @@
 'use server';
 
+import { heatEmergencyKo, knowledgeContextKo, knowledgeWordingKo, sorenessAdviceKo, throwingFatigueStopKo, youthArmStopKo } from '@/lib/coach/knowledge-guidance';
 import { pitchRead, pitchAnswer } from '@/lib/coach/pitch-evidence';
 import { latestPitchEvidence, selectedRecord, selectedRecordLabel, type SelectedEvidence } from '@/lib/coach/selected-record';
 import { attachLines, readAttach, type Attach } from '@/lib/coach/attach';
@@ -1200,7 +1201,16 @@ export async function sendCoachMessage(
       context.core, context.work.rows.map(row => row.id), { threadId: histThread, floor, speech: voiceAtStart.speech })
         .catch(() => ({ text: voiceAtStart.speech === 'casual' ? '지금은 운동 근거를 확인할 수 없어. 잠시 후 다시 물어봐 줘.' : '지금은 운동 근거를 확인할 수 없어요. 잠시 후 다시 물어봐 주세요.', focus: undefined }))
     : null;
-  const decision = local?.text;
+  const casualSafety = voiceAtStart.speech === 'casual';
+  const immediate = locale === 'ko'
+    ? heatEmergencyKo(said, casualSafety) ??
+      (context.health ? youthArmStopKo(said, ageOn(user.birthDate, appNow()), casualSafety) : null) ??
+      (canRead && !asksChange(said) && !active && !compound && !individual && !duration
+        ? sorenessAdviceKo(said, casualSafety) ??
+          (!/통증|아파|아픈|아팠|아프|찌릿/.test(said) ? throwingFatigueStopKo(said, casualSafety) : null)
+        : null)
+    : null;
+  const decision = immediate ?? local?.text;
   const answer = decision ?? (bundle && 'refuse' in bundle ? bundle.refuse : null) ?? targetClarification(said, locale, voiceAtStart.speech === 'casual') ?? (question === 'agenda' ? await todayAgenda(user, base.today, context.todaySlot, context.outing, locale, voiceAtStart.speech)
     : question === 'pitchHelp' && o?.caps.has('receipt') ? pitchUndoHelp(user, pitchRestored, locale, voiceAtStart.speech) : null);
   /* 지난 저장을 말해도 되나 — 이번 말이 새로 바꿔 달라는 부탁이면 '고쳤어요'는 이번 일로 들린다(카드도 없이 성공이라고 하던 것) */
@@ -1239,9 +1249,16 @@ export async function sendCoachMessage(
   if (individual === null && !answer) hints.push('개별 운동 목표의 변경 요청이 불분명하거나 확인만 하는 말이다. 쓰기 카드를 만들지 않는다. 필요한 경우 한 종목과 바꿀 값을 물어본다.');
   if (duration && !answer) hints.push('오늘 운동만 ' + duration.target + '분에 맞추는 요청이다. change_today(kind=duration, minutes=' + duration.target + ', 나머지 null)을 호출해라. 도구 결과에 있는 예상 시간과 변경 내용만 설명하고, 거절되면 이유만 알려라. 주간 일정은 바꾸지 않는다.');
   if (duration === null && !answer) hints.push('운동 시간 변경이 명확하지 않다. 카드를 만들지 말고 묻는 내용에만 답한다.');
+  if (locale === 'ko' && !answer && !brief && !active && !bundle && !individual && !duration && !asksChange(said)) {
+    const knowledge = knowledgeContextKo(said);
+    if (knowledge) {
+      hints.push(knowledge);
+      given.push(knowledge);
+    }
+  }
   const questionPrompt = answer ? prompt + '\n이번 질문은 조회만 한다. 도구를 부르거나 조언을 덧붙이지 말고 아래 확인된 답만 전한다.\n' + answer : [prompt, ...hints].join('\n');
   const turn: ChatTurn = decision ? {
-    ok: true, model: 'local-training', usage: {}, spend: [], unknownCalls: 0,
+    ok: true, model: immediate ? 'local-safety' : 'local-training', usage: {}, spend: [], unknownCalls: 0,
     ms: Date.now() - sendStart, rounds: 0, reply: decision,
   } : await chatTurn(lines, questionPrompt, said, box, () => stillAllowed(), styleAtStart, locale, { topic, brief: answer ? undefined : brief, deadline: sendStart + SEND_DEADLINE_MS, register: voiceAtStart.speech });
   /* 답하지 못한 실패(제공자 · 연결 · 마감) — 코치 말로 저장하지 않고 따로 알린다. 자리는 값을 적고, 같은 동의에서만 같은 번호로 다시 보낼 수 있다(감사 4 · 13) */
@@ -1274,6 +1291,7 @@ export async function sendCoachMessage(
     if (!c && sum && !totalsClaimOk(text, sum)) return totalsSentence(sum, locale, voiceAtStart.speech);
     const row = turnRefs.opened;
     if (!c && !sum && row && !openedClaimOk(text, row)) return openedSentence(row, locale, voiceAtStart.speech);
+    if (locale === 'ko' && !decision) text = knowledgeWordingKo(said, text, casualSafety);
     return dropUnsourced(dropInventedChange(text, { given: given.join('\n'), noRecords: !context.anyRecord, locale, speech: voiceAtStart.speech }), locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);
@@ -1351,7 +1369,7 @@ export async function sendCoachMessage(
   // 공 수 초과 답을 앱 범위로 교체하더라도, 통증을 호소한 선수에게 다시 던지라고 하지 않는다.
   const painReply = turn.ok && !leak && !notice && guide && context.pitch !== 'no-consent'
     ? guide.pitch.pitchPainGuard(lines, said, said0, !!rangeReply, voiceAtStart.speech === 'casual') : null;
-  const pitchReply = painReply ?? rangeReply;
+  const pitchReply = immediate ?? painReply ?? rangeReply;
   const unavailable = turn.ok && (mentionsUnavailableFeature(said0) ||
     cards.some((card) => !visibleCoachCard(card)));
   const safeReply = pitchReply ?? (unavailable ? unavailableFeatureReply(locale) : null);

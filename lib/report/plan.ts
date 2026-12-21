@@ -22,6 +22,7 @@ import { nextOutingWindow, todayOutingRole } from '@/lib/checkin';
  * 성장기일수록 상한을 낮게 잡는다.
  */
 export const AGE_PITCH_LIMITS = [
+  { throughAge: 8, dailyMax: 50 },
   { throughAge: 10, dailyMax: 75 },
   { throughAge: 12, dailyMax: 85 },
   { throughAge: 14, dailyMax: 95 },
