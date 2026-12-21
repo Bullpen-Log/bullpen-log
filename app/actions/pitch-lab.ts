@@ -745,6 +745,8 @@ export type AppLabListItem = {
   marker: boolean;
   /** '10월 16일 14:05'(올린 시각이 없으면 null) */
   when: string | null;
+  /** 올린 시각(ISO) — 앱 첫 화면이 해 · 달로 묶는다. 옛 서버엔 없다 */
+  createdAt?: string | null;
   /** 올리다 멈춰 정보가 없음 — 지울 수만 있다 */
   broken: boolean;
   /** 기본값과 다른 촬영 정보(웹 카드와 같은 labCardChips) */
@@ -807,6 +809,7 @@ export async function loadAppLabList(scope?: string): Promise<
       id: s.id,
       marker: s.meta?.kind === 'marker',
       when: s.meta?.createdAt ? LIST_WHEN.format(new Date(s.meta.createdAt)) : null,
+      createdAt: s.meta?.createdAt ?? null,
       broken: !s.meta,
       chips: s.meta && s.meta.kind !== 'marker' ? labCardChips(s.meta) : [],
       memo: s.meta?.memo ?? null,

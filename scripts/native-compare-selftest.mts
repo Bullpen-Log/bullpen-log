@@ -4,7 +4,7 @@
  * 실제 재생기(디코더) · 화면 · 터치 · 파일 시스템은 보지 않는다 — 저장은 메모리 파일 손잡이로, 재생은 상태 기계로만.
  */
 import assert from 'node:assert/strict';
-import { historyDay, historyMonths, historyPick } from '~/compare/history';
+import { historyClock, historyDay, historyMonths, historyPick } from '~/lib/history-months';
 import {
   buildNormalized,
   captureMapping,
@@ -479,6 +479,10 @@ const srcB: NewSource = { path: 'u1/local-bbb', origin: 'photos', owned: true, l
     ], '만든 달로 묶고 새것부터 · 못 읽는 만든 때는 고친 때로');
     eq(['c1', 'c2', 'c3', 'c4', 'c7'].map((id) => historyDay(months.flatMap((m) => m.data).find((e) => e.id === id)!, NOW_KST)),
       ['오늘', '어제', '18일 (금)', '30일 (월)', ''], '줄 날짜');
+    eq([historyClock(months[0].data[0]), historyClock({ createdAt: null })], ['10:00', ''], '줄 시각(기기 시간대)');
+    /* 3D 동작 분석 목록 모양(만든 때만, 없으면 null)도 같은 규칙 */
+    eq(historyMonths([{ id: 'x', createdAt: null }, { id: 'y', createdAt: '2026-12-01T00:00:00Z' }], NOW_KST).map((m) => [m.label, m.data.map((e) => e.id)]),
+      [['12월', ['y']], ['날짜 모름', ['x']]], '3D 분석 목록도 같은 묶기');
     const pick = (y: string | null, m: string | null) => {
       const r = historyPick(months, y, m);
       return [r.years, r.year, r.months.map((x) => x.month), r.month];
