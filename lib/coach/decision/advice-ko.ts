@@ -103,9 +103,15 @@ export function oneActionKo(
     /기록|했던운동|운동/.test(q) &&
     /오늘/.test(q) &&
     /비교|대조/.test(q);
+  const directStart =
+    !last &&
+    /^(?:오늘)?(?:운동|훈련|웨이트|트레이닝)(?:을)?(?:시작하기|시작|들어가기)?(?:직전|전)(?:에)?(?:할일|할거|준비동작|준비운동)(?:딱)?(?:하나만|한가지만)(?:골라|추천해|알려)(?:줘|주세요)?[.!?]*$/.test(
+      q
+    );
   const start =
-    /연습전|운동전|훈련전|시작전|직전|시작할/.test(q) &&
-    /운동|웨이트|하체|상체|트레이닝/.test(last);
+    directStart ||
+    (/연습전|운동전|훈련전|시작전|직전|시작할/.test(q) &&
+      /운동|웨이트|하체|상체|트레이닝/.test(last));
   if (!compare && !start) return;
   const items = workout.groups.flatMap((g) => g.items);
   const firstGroup = workout.groups[0];
@@ -143,6 +149,7 @@ export function oneActionKo(
   return {
     fallback,
     first: first.name,
+    directStart,
     compare,
     hint:
       '오늘 목록 맨 앞의 준비 동작 한 개만 권한다. 나머지 동작이나 후속 지시는 넣지 않는다. 확인된 비교와 첫 동작은 다음과 같다. ' +
@@ -155,6 +162,28 @@ export function enforceOneKo(
   text: string
 ) {
   const a = termKey(text);
+  // A single start cue can be read from the plan. Keep any stop instruction
+  // intact even when the model invents an explanation of the target area.
+  if (
+    one.directStart &&
+    a.includes(termKey(one.first)) &&
+    !/[.!?]\s|\n|본운동|그리고|다음|이후|각각|체크인/.test(text.trim())
+  )
+    return text;
+  if (one.directStart && !a.includes(termKey(one.first))) {
+    const lines = text.trim().split(/(?<=[.!?])\s+/);
+    const stop = lines.at(-1);
+    if (
+      stop &&
+      lines.length > 1 &&
+      /멈추|중단/.test(stop) &&
+      /본운동|준비동작|시작전/.test(a) &&
+      !/통증|부상|찌릿|아프|멈추|중단|의사|위험|재활|어지|불편|피로|무리|쉬어|하지마|금지|병원|진료|대신|제외/.test(
+        termKey(lines.slice(0, -1).join(' '))
+      )
+    )
+      return one.fallback + ' ' + stop;
+  }
   if (
     /찌릿|진료|의료|병원|부상|중단|멈추|위험|통증이있|아프면|수술|재활|하지마|쉬세요/.test(
       a

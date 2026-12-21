@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { toDateKey } from '@/lib/pitch-stats';
 import type { ChatLine } from '@/lib/coach/ai';
 import { UNREAD_NUDGE } from '@/lib/coach/unread';
 import { THREAD_LIST_MAX, THREAD_LOAD, cleanTitle, readSource, sourceKey, titleFromText, withMainSlot, type ThreadSource } from '@/lib/coach/thread-rules';
@@ -131,15 +132,15 @@ export async function adoptLooseMessages(db: Db, userId: string): Promise<number
 }
 
 /** 그 대화의 지난 마디(AI 기억) — floor 뒤 마지막 20마디, 오래된 것부터 */
-export async function threadHistory(db: Db, userId: string, threadId: string, floor: Date): Promise<ChatLine[]> {
+export async function threadHistory(db: Db, userId: string, threadId: string, floor: Date): Promise<(ChatLine & { spokenOn: string })[]> {
   const rows = await db.coachMessage.findMany({
     where: { userId, threadId, createdAt: { gte: floor } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: HISTORY_TURNS,
-    select: { role: true, text: true, act: true },
+    select: { role: true, text: true, act: true, createdAt: true },
   });
   // Local evidence belongs in the conversation UI only, never in the provider history.
-  return rows.filter(m => !(m.act as { localDecision?: boolean } | null)?.localDecision).reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'coach', text: m.text }));
+  return rows.filter(m => !(m.act as { localDecision?: boolean } | null)?.localDecision).reverse().map((m) => ({ role: m.role === 'user' ? 'user' : 'coach', text: m.text, spokenOn: toDateKey(m.createdAt) }));
 }
 
 /** 보내기 하나가 AI 답을 쓰는 동안 잡아 두는 시간 — 이보다 오래면 멈춘 요청으로 보고 다시 보낼 수 있다 */

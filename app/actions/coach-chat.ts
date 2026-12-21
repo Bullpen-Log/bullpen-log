@@ -135,6 +135,7 @@ import { loadTrainingDone } from '@/lib/training-week';
 import { dbDate, keyOfDbDate } from '@/lib/nutrition/days';
 import { gatherFactsAndPlan } from '@/lib/report/gather';
 import { ARM_LEVEL_LABEL, armStatusOf } from '@/lib/report/arm-status';
+import { turnFactsKo, evidenceHintKo, verifyFactsKo } from '@/lib/coach/dialogue/ko-facts';
 import { coachVoiceKo, planReasons } from '@/lib/coach/dialogue/ko-load-voice';
 import { planReasonLines, readDailyPlan } from '@/lib/report/daily-plan';
 
@@ -847,7 +848,7 @@ async function contextOf(
   base: Awaited<ReturnType<typeof coachWeekBase>>,
   age: number,
   selectedReport: boolean
-): Promise<{ missingReason: boolean; missingLoad: boolean; lastThrow?: RawThrowKo; activeLimits: CoachAiContext['limits']; workout?: CoachAiWorkout; core: Awaited<ReturnType<typeof loadTodayCore>> | null; text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
+): Promise<{ loggedToday:boolean; pitchCount?: number; missingReason: boolean; missingLoad: boolean; lastThrow?: RawThrowKo; activeLimits: CoachAiContext['limits']; workout?: CoachAiWorkout; core: Awaited<ReturnType<typeof loadTodayCore>> | null; text: string; health: boolean; anyRecord: boolean; healthAgreedAt: string | null; goalOpen: boolean; goal: ActiveGoal | null; pitch: CoachAiContext['pitchPlan']; todaySlot?: DaySlot; outing: string | null; work: Omit<TodayWork, 'picker' | 'started'> } | null> {
   const { today, slots, locked } = base;
   if (!slots) return null;
   const weekStart = slots[0].date;
@@ -967,7 +968,7 @@ async function contextOf(
     ? logs.find(l => l.pitchCount > 0 && keyOfDbDate(l.date) === ctx.throws[0].date) : undefined;
   const lastThrow = latest && { date: keyOfDbDate(latest.date), pitchCount: latest.pitchCount, effortPct: latest.effortPct };
   const missingLoad = health.valid && !ctx.throws.length && !ctx.efforts.length;
-  return { missingReason: health.valid && ctx.todayPlan?.why.length === 0, missingLoad, lastThrow, activeLimits: ctx.limits, workout: ctx.workout, core: todayScreen && health.valid ? await screenCore : null, text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
+  return { loggedToday: ctx.loggedToday, pitchCount: ctx.throws.find(t=>t.date===today)?.pitches, missingReason: health.valid && ctx.todayPlan?.why.length === 0, missingLoad, lastThrow, activeLimits: ctx.limits, workout: ctx.workout, core: todayScreen && health.valid ? await screenCore : null, text: memory ? `${contextBlock(ctx)}\n\n${memory}` : contextBlock(ctx), health: health.valid, anyRecord, healthAgreedAt: health.current?.agreedAt ?? null, goalOpen: goalRow?.status === 'open', goal, pitch: ctx.pitchPlan, todaySlot: week.find((s) => s.date === today), outing: ctx.outingAnswer, work };
 }
 
 /** 앱 투구 계획 → 코치 맥락. 오늘 칸이 없거나(멈춘 계획) 통증 확인 전이면 공 수를 말하지 않는 날 */
@@ -1166,7 +1167,8 @@ export async function sendCoachMessage(
   const floor = historyFloorOf(new Date(Date.now() - KEEP_DAYS * 86_400_000), healthCutoffOf(await consentRecordsOf(user.id, HEALTH_PURPOSE)));
   /* AI 기억은 이 대화의 마디만(다른 대화 · 늦게 온 다른 대화 답은 섞이지 않는다) */
   const history = floor && histThread ? await threadHistory(prisma, user.id, histThread, floor) : [];
-  const lines = withoutMemoryTurns(history).filter((line) => !mentionsUnavailableFeature(line.text));
+  const dated = withoutMemoryTurns(history).filter((line) => !mentionsUnavailableFeature(line.text));
+  const lines = dated.map(({role,text})=>({role,text}));
   /* 도구 — 읽기는 바로, 바꾸기는 카드만 모은다(lib/coach/tools.ts). 실행은 선수가 카드를 누를 때(applyCoachCard) */
   const cards: CoachCard[] = [];
   let picked: Promise<Awaited<ReturnType<typeof loadTodayPicker>>> | null = null;
@@ -1289,6 +1291,15 @@ export async function sendCoachMessage(
     : { topic: undefined, hints: [] };
   if (follow && !answer) hints.push(...follow.hints);
   if (collected) hints.push(...collected.hints);
+  const yesterday = collected?.performance.status;
+  const facts = canRead && plan?.enabled && !answer && !omitRecords && !active && !bundle && !individual && !duration && !asksChange(said)
+    ? turnFactsKo({
+        today: base.today, said, history: dated, plan: context.pitch,
+        pitch: context.pitchCount ? 'present' : context.loggedToday ? 'unavailable' : 'empty',
+        count: context.pitchCount, workout: context.workout?.kind==='plan' && context.workout.groups.some(g=>g.items.some(r=>r.done)) ? 'present' : 'unavailable',
+        yesterday: yesterday === 'not_requested' ? 'unavailable' : yesterday,
+      }) : null;
+  if (facts) hints.push(evidenceHintKo(facts));
   const singleAction = plan?.enabled && plan.single && !omitRecords && !answer && !o?.liveWorkout &&
     !active && !bundle && !individual && !duration && context.health && context.work.checkedIn &&
     !context.work.harderBlock && !base.locked(base.today) && (plan.access === 'read' || plan.access === 'lookup')
@@ -1356,6 +1367,7 @@ export async function sendCoachMessage(
     if (follow && !answer && !cards.length && !active && !bundle && !individual && !duration)
       text = verifyAdviceKo(follow,said,text,casualSafety);
     if (singleAction && !cards.length) text = enforceOneKo(singleAction, text);
+    if (facts && !cards.length && !turnRefs.compare && !turnRefs.totals && !turnRefs.opened) text = verifyFactsKo(facts,text,casualSafety);
     return dropUnsourced(dropInventedChange(text, { given: given.join('\n'), noRecords: !context.anyRecord, locale, speech: voiceAtStart.speech }), locale, voiceAtStart.speech);
   };
   const said0 = turn.ok ? checkedReply(scrubCodes(scrubNames(turn.reply), locale)) : fallbackReply(turn.why === 'refusal' ? 'refusal' : 'other', voiceAtStart.speech, locale);

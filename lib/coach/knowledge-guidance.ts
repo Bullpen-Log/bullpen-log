@@ -158,7 +158,7 @@ export function knowledgeWordingKo(
   }
   if (/노트/.test(said)) return text;
   text = text.replace(
-    /(^|[.!?]\s+)(?:지식\s*)?노트\s*기준(?:으로는|으로|에서는|에선|은)\s*/g,
+    /(^|[.!?]\s+)(?:지식\s*)?노트\s*기준(?:으로는|으로|에서는|에선|은)(?:\s*보면)?\s*/g,
     '$1'
   );
   const q = termKey(said);
