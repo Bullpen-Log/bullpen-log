@@ -24,7 +24,8 @@ export type HomeHighlight = {
   onPress: () => void;
 };
 
-const ART: Record<HomeHighlightKey, { image?: number; background: string; ink: string; accent: string }> = {
+/** 하이라이트마다의 그림 · 색 — 영상 비교 메인의 소개 카드도 같은 그림을 쓴다 */
+export const HIGHLIGHT_ART: Record<HomeHighlightKey, { image?: number; background: string; ink: string; accent: string }> = {
   motion: { image: require('../../assets/home-highlights/motion.webp'), background: '#101e31', ink: '#f4f8ff', accent: '#a6eaff' },
   compare: { image: require('../../assets/home-highlights/compare.webp'), background: '#eff2f6', ink: '#14233a', accent: '#2a5b8f' },
   mechanics: { image: require('../../assets/home-highlights/mechanics.webp'), background: '#030908', ink: '#f1fbf4', accent: '#9fe0b5' },
@@ -99,7 +100,7 @@ export function HighlightCard({ items, onVisible }: { items: HomeHighlight[]; on
     if (active && focused && foreground && visibleKey) onVisible(visibleKey);
   }, [active, focused, foreground, onVisible, visibleKey]);
   if (!item) return null;
-  const art = ART[item.key];
+  const art = HIGHLIGHT_ART[item.key];
   const showArt = art.image != null && fontScale < 1.35;
   const load = item.load;
   const zone = load ? zoneOf(load.ratio) : null;

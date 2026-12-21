@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { activePair, createDocument, duplicate, parseDocument, updatePair, type ComparisonDocument, type NewSource } from '~/compare/doc';
+import { activePair, addNote, createDocument, duplicate, parseDocument, updatePair, type ComparisonDocument, type NewSource } from '~/compare/doc';
 import { createAutosaver, createStorage, type FsAdapter, type Timer } from '~/compare/storage';
 import { toggleVideoSlot, type VideoSlots } from '~/compare/session-draft';
 
@@ -157,7 +157,7 @@ await check('새 비교 세션 · 인덱스 재생성 후 전체 목록이 최�
 
 await check('F01 병렬 저장 둘 — 둘 다 최근 목록에', async () => {
   const m = memFs();
-  m.files.set('index.json', JSON.stringify({ v: 1, owner: OWNER, entries: [] }));
+  m.files.set('index.json', JSON.stringify({ v: 2, owner: OWNER, entries: [] }));
   const st = fresh(m.fs);
   await Promise.all([st.save(mk('ca', false)), st.save(mk('cb', true))]);
   eq((await st.recent()).map((e) => e.id).sort(), ['ca', 'cb']);
@@ -165,7 +165,7 @@ await check('F01 병렬 저장 둘 — 둘 다 최근 목록에', async () => {
 
 await check('F01 검토 재현 — 목록에서 빠진 문서가 쓰는 복사본은 안 지움', async () => {
   const m = memFs();
-  m.files.set('index.json', JSON.stringify({ v: 1, owner: OWNER, entries: [] }));
+  m.files.set('index.json', JSON.stringify({ v: 2, owner: OWNER, entries: [] }));
   const st = fresh(m.fs);
   await Promise.all([st.save(mk('ca', false)), st.save(mk('cb', true))]);
   const deleted: string[] = [];
@@ -186,12 +186,22 @@ await check('F01 일부만 적힌 목록 · 깨진 목록 — 폴더에서 다�
   const m = memFs();
   const st = fresh(m.fs);
   for (const id of ['x1', 'x2', 'x3']) await st.save(mk(id));
-  m.files.set('index.json', JSON.stringify({ v: 1, owner: OWNER, entries: [{ id: 'x1', updatedAt: NOW }] }));
+  m.files.set('index.json', JSON.stringify({ v: 2, owner: OWNER, entries: [{ id: 'x1', updatedAt: NOW }] }));
   eq((await st.recent()).map((e) => e.id).sort(), ['x1', 'x2', 'x3'], '빠진 줄');
   m.files.set('index.json', '{garbage');
   eq((await st.recent()).length, 3, '깨진 목록');
   m.files.delete('x2.json');
   eq((await st.recent()).map((e) => e.id).sort(), ['x1', 'x3'], '없어진 문서는 목록에서');
+});
+
+await check('목차 판 2 — 옛 판(B 경로 · 메모 없음) 목차는 문서들에서 다시', async () => {
+  const m = memFs();
+  const st = fresh(m.fs);
+  await st.save(addNote(mk('y1'), { sourceId: null, t: null, text: '골반이 먼저 열림' }, NOW, 'n1'));
+  m.files.set('index.json', JSON.stringify({ v: 1, owner: OWNER, entries: [{ id: 'y1', title: '옛 줄', updatedAt: NOW, sourceCount: 2, labels: [], aligned: false, thumbPath: P1 }] }));
+  const [e] = await st.recent();
+  eq([e.thumbPathB, e.memo], [P2, '골반이 먼저 열림'], '옛 줄 대신 문서에서 B 경로 · 메모');
+  eq(JSON.parse(m.files.get('index.json') ?? '{}').v, 2, '다시 쓴 목차는 판 2');
 });
 
 await check('F01 문서 520개 — 목록 500개 밖의 오래된 문서가 쓰는 영상도 남김', async () => {

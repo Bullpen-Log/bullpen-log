@@ -4,6 +4,7 @@
  * 실제 재생기(디코더) · 화면 · 터치 · 파일 시스템은 보지 않는다 — 저장은 메모리 파일 손잡이로, 재생은 상태 기계로만.
  */
 import assert from 'node:assert/strict';
+import { historyDay, historyMonths, historyPick } from '~/compare/history';
 import {
   buildNormalized,
   captureMapping,
@@ -55,6 +56,7 @@ import {
   duplicate,
   moveReview,
   parseDocument,
+  recentLine,
   recentOf,
   removeSource,
   setActive,
@@ -454,6 +456,38 @@ const srcB: NewSource = { path: 'u1/local-bbb', origin: 'photos', owned: true, l
   ok(badPair.ok && badPair.doc.pairs[0].anchors.a === null && badPair.doc.transport.rate === 0.5 && badPair.doc.transport.audio === 'none', '깨진 기준 · 속도는 기본');
   eq(recentOf(updatePair(d0, { anchors: { a: 0, b: 0 } })).aligned, true, '0 · 0 도 맞춤 끝');
   eq(recentOf(updatePair(d0, { semantic: 'start', anchors: { a: 0, b: 0 } })).aligned, false, '시작점 기준은 맞춤 아님');
+  /* 메인 비교 기록 칸 — B 경로 · 메모 첫 줄(장면에 매인 메모는 아님) */
+  eq([recentOf(d0).thumbPath, recentOf(d0).thumbPathB], [d0.sources[0].path, d0.sources[1].path], '기록 칸에 A · B 경로');
+  eq(recentOf(d0).memo, null, '메모 없으면 null');
+  const scened = addNote(d0, { sourceId: 'sB', t: 1, text: '팔 높음' }, NOW, 'n1');
+  eq(recentOf(scened).memo, null, '장면 메모는 비교 메모 아님');
+  eq(recentOf(addNote(scened, { sourceId: null, t: null, text: '  착지 때 앞무릎\n둘째 줄' }, NOW, 'n2')).memo, '착지 때 앞무릎', '비교 메모 첫 줄');
+  eq(recentLine({ title: '릴리스', labels: ['12/22', '12/20'], memo: '앞무릎' }), '앞무릎', '둘째 줄은 메모 먼저');
+  eq(recentLine({ title: '12/22 vs 12/20', labels: ['12/22', '12/20'], memo: null }), null, '기본 제목이면 영상 이름 안 겹침');
+  eq(recentLine({ title: '커브 그립', labels: ['11/30', '10/30'], memo: null }), '11/30 · 10/30', '바꾼 제목이면 두 영상 이름');
+  eq(recentLine({ title: '투구 영상 분석', labels: ['영상', '영상'], memo: null }), null, '이름 없는 영상은 안 씀');
+  /* 메인 비교 기록 — 만든 달로 묶기(달 새것부터, 다른 해는 해를 붙임, 날짜 모름은 끝) · 줄 날짜(오늘 · 어제 · 18일 (금)). 기기 시간대 한국 정오 기준 */
+  {
+    const NOW_KST = Date.parse('2026-12-22T03:00:00Z');
+    const at = (id: string, createdAt: string, updatedAt = createdAt) => ({ ...recentOf(d0), id, createdAt, updatedAt });
+    const months = historyMonths([
+      at('c4', '2026-11-30T02:00:00Z'), at('c1', '2026-12-22T01:00:00Z'), at('c7', '', ''), at('c5', '2025-11-02T02:00:00Z'),
+      at('c6', 'nope', '2026-11-28T02:00:00Z'), at('c3', '2026-12-18T02:00:00Z'), at('c2', '2026-12-21T02:00:00Z'),
+    ], NOW_KST);
+    eq(months.map((m) => [m.label, m.data.map((e) => e.id)]), [
+      ['12월', ['c1', 'c2', 'c3']], ['11월', ['c4', 'c6']], ['2025년 11월', ['c5']], ['날짜 모름', ['c7']],
+    ], '만든 달로 묶고 새것부터 · 못 읽는 만든 때는 고친 때로');
+    eq(['c1', 'c2', 'c3', 'c4', 'c7'].map((id) => historyDay(months.flatMap((m) => m.data).find((e) => e.id === id)!, NOW_KST)),
+      ['오늘', '어제', '18일 (금)', '30일 (월)', ''], '줄 날짜');
+    const pick = (y: string | null, m: string | null) => {
+      const r = historyPick(months, y, m);
+      return [r.years, r.year, r.months.map((x) => x.month), r.month];
+    };
+    eq(pick(null, null), [['2026', '2025'], '2026', ['12월', '11월', '날짜 모름'], '2026-12'], '처음엔 최근 해 · 최근 달(날짜 모름은 최근 해 끝)');
+    eq(pick('2025', null), [['2026', '2025'], '2025', ['11월'], '2025-11'], '해를 바꾸면 그 해 최근 달');
+    eq(pick('2026', '2025-11'), [['2026', '2025'], '2026', ['12월', '11월', '날짜 모름'], '2026-12'], '다른 해 달은 안 고름');
+    eq(pick('2019', '2026-11'), [['2026', '2025'], '2026', ['12월', '11월', '날짜 모름'], '2026-11'], '없는 해는 최근 해로');
+  }
 }
 
 /* ===== 저장 ===== */

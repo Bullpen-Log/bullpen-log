@@ -1073,13 +1073,13 @@ async function runPickerControls(check: Check) {
     const routeChild = PitchCompareScreen().props.children as El;
     const renderRoute = () => route.render(() => (routeChild.type as (props: unknown) => El)(routeChild.props));
     const hub = renderRoute();
-    assert(hub.type === 'CompareSessions', '홈 바로가기가 전체 세션을 엶');
-    /* 저장한 비교가 없으면 목록을 건너 고르기로 — 그 고르기의 뒤로는 들어온 곳으로(빈 목록으로 돌아가 다시 건너뛰지 않게) */
-    (hub.props.onEmpty as () => void)();
-    const skipped = renderRoute();
-    assert(skipped.type === 'CompareSessionPicker', '빈 목록이면 바로 고르기');
-    (skipped.props.onBack as () => void)();
-    assert(backs === 1, '건너뛴 고르기의 뒤로는 들어온 곳으로');
+    /* 메인(위 소개 카드 + 비교 시작, 밑 비교 기록) — 기록이 없어도 건너뛰지 않고 소개 카드를 보인다(김민 12-22) */
+    assert(hub.type === 'CompareSessions' && !('onEmpty' in hub.props), '홈 바로가기가 메인을 엶 · 비어도 건너뛰지 않음');
+    (hub.props.onNew as () => void)();
+    const picking = renderRoute();
+    assert(picking.type === 'CompareSessionPicker', '비교 시작이 고르기를 엶');
+    (picking.props.onBack as () => void)();
+    assert(renderRoute().type === 'CompareSessions' && backs === 0, '고르기의 뒤로는 메인으로');
     (hub.props.onOpen as (id: string) => void)(entry.id);
     const docLoader = renderRoute();
     hooks = loader.api;

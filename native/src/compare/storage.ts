@@ -40,6 +40,8 @@ export type RemoveResult = { ok: boolean; deleted: string[]; kept: string[]; rea
 const INDEX = 'index.json';
 export const RECENT_LIMIT = 30;
 const INDEX_CAP = 500;
+/** 목차 판 — 2: 기록 칸에 B 경로 · 메모(2026-12-22). 옛 판 목차는 안 읽고 문서들에서 다시 만든다 */
+const INDEX_VERSION = 2;
 const REF_PREFIX = 'ref_';
 
 const jsonName = (id: string) => `${id}.json`;
@@ -104,7 +106,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
 
   async function writeIndex(entries: RecentEntry[]) {
     const sorted = [...entries].sort(newestFirst).slice(0, INDEX_CAP);
-    await fs.write(INDEX, JSON.stringify({ v: 1, owner: ownerId, entries: sorted }));
+    await fs.write(INDEX, JSON.stringify({ v: INDEX_VERSION, owner: ownerId, entries: sorted }));
   }
 
   async function readIndex(): Promise<RecentEntry[] | null> {
@@ -112,7 +114,7 @@ export function createStorage(fs: FsAdapter, ownerId: string, opts: { lockKey?: 
     if (!text) return null;
     try {
       const j = JSON.parse(text) as { v?: number; owner?: string; entries?: RecentEntry[] };
-      if (j.v !== 1 || j.owner !== ownerId || !Array.isArray(j.entries)) return null;
+      if (j.v !== INDEX_VERSION || j.owner !== ownerId || !Array.isArray(j.entries)) return null;
       return j.entries.filter((e) => e && typeof e.id === 'string' && ID_OK.test(e.id) && !e.id.startsWith(REF_PREFIX) && typeof e.updatedAt === 'string');
     } catch {
       return null;

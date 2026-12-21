@@ -15,6 +15,7 @@ import {
   editPairTrim,
   fitLoop,
   makeId,
+  memoOf,
   ownedPathsOf,
   pairOf,
   presentOf,
@@ -640,7 +641,7 @@ export function Workbench({
   const selectedAnn = history.items.find((x) => x.id === selId) ?? null;
 
   /* ---- 메모 — 비교마다 하나(영상 · 장면에 묶지 않음). 예전 장면별 메모는 지우지 않고 보이지만 않는다 ---- */
-  const memo = doc.notes.find((n) => n.sourceId == null && n.t == null) ?? null;
+  const memo = memoOf(doc);
 
   /* ---- 더보기 — 자주 쓰는 것부터 한 줄 목록(하위 메뉴 없음) ---- */
   const openTrim = () => {

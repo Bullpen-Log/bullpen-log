@@ -23,7 +23,7 @@ import { useMyVideos } from '~/videos/store';
  * 투구 영상 비교 · 분석(2026-11-02 — 설계 docs/designs/sinker-pitch-video-workbench-plan.md, 계약 R01~R42).
  *
  * 들어오는 길:
- * - 홈 · 투구 탭 '영상 비교'(?new=1) — 저장한 세션을 열거나 영상 두 개를 골라 새 비교를 만든다.
+ * - 홈 · 투구 탭 '영상 비교'(?new=1) — 메인(위 소개 카드 + 비교 시작, 밑 비교 기록). 기록을 열거나 영상 두 개를 골라 새 비교를 만든다.
  * - 최근 비교(?doc=) — 저장한 그대로(멈춘 채, 기준 · 속도 · 그림 · 자리).
  * - 내 영상 상세(?a=&src=my-videos) — B 고르기부터. 뒤로는 상세로.
  * - 투구 기록 2분할(?a=&b=) — 시작점부터 비교. 뒤로는 그 목록으로.
@@ -44,8 +44,6 @@ function CompareRoute({ owner }: { owner: string | null }) {
   const { items } = useMyVideos();
   const [made, setMade] = useState<ComparisonDocument | null>(null);
   const [creating, setCreating] = useState(false);
-  /* 저장한 비교가 없으면 목록을 건너 고르기로 — 그때 고르기의 뒤로는 빈 목록이 아니라 들어온 곳으로 */
-  const [skipped, setSkipped] = useState(false);
   /* 주소로 영상이 정해져 온 길(내 영상 · 2분할) — 처음 그릴 때 한 번 문서를 만든다 */
   const [fromParams] = useState<ComparisonDocument | null>(() => {
     if (!params.a) return null;
@@ -60,10 +58,10 @@ function CompareRoute({ owner }: { owner: string | null }) {
   if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
   if (params.new) {
     if (owner && creating) {
-      return <CompareSessionPicker owner={owner} onBack={() => (skipped ? router.back() : setCreating(false))}
-        onCreated={doc => { setCreating(false); setSkipped(false); setMade(doc); }} />;
+      return <CompareSessionPicker owner={owner} onBack={() => setCreating(false)}
+        onCreated={doc => { setCreating(false); setMade(doc); }} />;
     }
-    return <CompareSessions onNew={() => setCreating(true)} onEmpty={() => { setSkipped(true); setCreating(true); }} onBack={() => router.back()}
+    return <CompareSessions onNew={() => setCreating(true)} onBack={() => router.back()}
       onOpen={id => router.push({ pathname: '/pitch/compare' as Href as never, params: { doc: id, src: params.src ?? 'pitch' } })} />;
   }
   return (

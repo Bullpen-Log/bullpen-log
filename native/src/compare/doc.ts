@@ -629,6 +629,8 @@ export function parseDocument(raw: unknown, ownerId: string): ParseResult {
 export type RecentEntry = {
   id: string;
   title: string;
+  /** 만든 때 — 메인 비교 기록을 달로 묶는 기준 */
+  createdAt: string;
   updatedAt: string;
   sourceCount: number;
   /** 지금 짝의 날짜 · 이름 */
@@ -637,7 +639,21 @@ export type RecentEntry = {
   aligned: boolean;
   /** 썸네일을 그릴 경로(첫 영상) */
   thumbPath: string | null;
+  /** 둘째 영상(B) 경로 — 메인의 비교 기록 칸이 두 장면을 나란히 그린다 */
+  thumbPathB: string | null;
+  /** 비교 메모 첫 줄 — 없으면 null */
+  memo: string | null;
 };
+
+/** 기록 칸 둘째 줄 — 메모, 없으면 제목에 안 든 두 영상 이름(기본 제목 '12/22 vs 12/20' 이면 겹치니 없음) */
+export function recentLine(e: Pick<RecentEntry, 'title' | 'labels' | 'memo'>): string | null {
+  if (e.memo) return e.memo;
+  const names = (Array.isArray(e.labels) ? e.labels : []).filter((l) => l && l !== '영상').slice(0, 2);
+  return names.length === 2 && !names.every((n) => e.title.includes(n)) ? names.join(' · ') : null;
+}
+
+/** 비교마다 하나인 메모 — 장면에 매이지 않은 첫 메모(비교 화면 · 메인이 같이 쓴다) */
+export const memoOf = (d: ComparisonDocument): NoteRef | null => d.notes.find((n) => n.sourceId == null && n.t == null) ?? null;
 
 export function recentOf(d: ComparisonDocument): RecentEntry {
   const a = sourceOf(d, d.active.a);
@@ -646,11 +662,14 @@ export function recentOf(d: ComparisonDocument): RecentEntry {
   return {
     id: d.id,
     title: d.title,
+    createdAt: d.createdAt,
     updatedAt: d.updatedAt,
     sourceCount: d.sources.length,
     labels: [a, b].filter((s): s is SourceRef => !!s).map((s) => s.label ?? (s.date ? shortDate(s.date) : '영상')),
     aligned: !!p && p.semantic !== 'start' && p.anchors.a != null && p.anchors.b != null,
     thumbPath: a?.path ?? null,
+    thumbPathB: b?.path ?? null,
+    memo: memoOf(d)?.text.trim().split('\n')[0].trim() || null,
   };
 }
 
