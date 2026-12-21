@@ -41,10 +41,6 @@ export function pitchPane(href: string) {
   return (Object.keys(panes) as (keyof typeof panes)[]).find(key => panes[key].href === href) ?? null;
 }
 
-export function pitchReturn(tabs: ShellTab[], previous: string | null) {
-  return tabs.find(t => !t.locked && t.href === previous && !t.href.startsWith('/videos'))?.href ?? '/today';
-}
-
 function ease(ms: number, start: number, duration: number) {
   'worklet';
   const x = Math.max(0, Math.min(1, (ms - start) / duration));

@@ -83,7 +83,7 @@ import { drainOutbox, setOutboxOwner } from '~/workout/outbox';
 import { drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { PitchExit, PitchTab } from '~/pitch/tab';
-import { orderSinkerTabs, pitchEntry, pitchHref, pitchPane, pitchReturn, pitchTabs, stalePitchView, PITCH_VIDEO, type PitchPane } from '~/pitch/navigation';
+import { orderSinkerTabs, pitchEntry, pitchHref, pitchPane, pitchTabs, stalePitchView, PITCH_VIDEO, type PitchPane } from '~/pitch/navigation';
 import { PitchRail } from '~/shell/pitch-rail';
 import { DEFAULT_SPORT_BARS, DEFAULT_TABS, TAB_BAR_HEIGHT, TabBar, useTabBarOcclusion, withoutDugout, type ShellTab, type SportKey } from '~/shell/tab-bar';
 import { TabPager } from '~/shell/tab-pager';
@@ -597,7 +597,6 @@ export default function SiteScreen() {
   const nowIndex = showPitch ? 0 : showHome ? 1 : showTraining ? 2 : showRecords ? 3 : showCoach ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
   const [pagerIndex, setPagerIndex] = useState(1);
   const [pane, setPane] = useState<PitchPane>('home');
-  const previousTab = useRef('/today');
   const returnCompact = useRef(false);
   const [pitchLog, setPitchLog] = useState(false);
   // Keep the outgoing pane in place during the slide. Reset on the next entry.
@@ -989,7 +988,6 @@ export default function SiteScreen() {
     setSeen(UNSEEN);
     setPane('home');
     setPitchLog(false);
-    previousTab.current = '/today';
     returnCompact.current = false;
     setWebHome(false);
     setWebNutrition(false);
@@ -1164,16 +1162,12 @@ export default function SiteScreen() {
   const pagerInsets = useMemo(() => fixedHeader && !inOrg ? { ...insets, top: 0 } : insets, [fixedHeader, inOrg, insets]);
   const homeSlot = today && seenHome ? <HomeTab fixedHeader={coachEnabled} key="home" today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} /> : null;
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
-  useEffect(() => {
-    if (inOrg || !pagerOn || showPitch) return;
-    previousTab.current = showHome ? '/today' : active ?? '/today';
-  }, [inOrg, pagerOn, showPitch, showHome, active, meId]);
   const exitPitch = useCallback(() => {
     Keyboard.dismiss();
     setBarCompact(returnCompact.current);
     returnCompact.current = false;
-    navTo.current(pitchReturn(tabs, previousTab.current));
-  }, [tabs]);
+    navTo.current('/today');
+  }, []);
   useFocusEffect(useCallback(() => {
     if (!showPitch || inOrg || typing) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
