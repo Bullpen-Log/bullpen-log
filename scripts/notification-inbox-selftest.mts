@@ -1,6 +1,7 @@
+import { inboxSwipeEnd } from '../native/src/notifications/swipe-policy.ts';
 import assert from 'node:assert/strict';
 import { createInboxCache } from '../native/src/notifications/cache.ts';
-import { inboxDay, inboxSections, inboxTime, inboxIcon, inboxKind, safeInboxPath } from '../native/src/notifications/model.ts';
+import { inboxTaskState, inboxDestination, inboxWorkout, inboxCategoryView, inboxSender, inboxCoach, inboxDay, inboxSections, inboxTime, inboxIcon, inboxKind, safeInboxPath } from '../native/src/notifications/model.ts';
 import { inboxPageRequest, inboxRead, type InboxItem, type InboxPage, type InboxRead, type InboxResult, type InboxVerification } from '@/lib/notification-inbox';
 let passed = 0;
 const check = (v: unknown, label: string) => { assert.ok(v, label);passed++; };
@@ -33,6 +34,98 @@ function setup() {
   for (const link of ['//evil.test', '/\\evil.test', 'https://evil.test/x', 'javascript:alert(1)', '/x\n']) check(!safeInboxPath(link, 'https://bullpen-log.vercel.app'), `unsafe link ${JSON.stringify(link)}`);
   const now = new Date('2026-11-02T12:00:00Z').getTime();
   check(inboxSections([item(1), item(2)], now)[0].data.length === 2, 'date grouping');
+  const days = [0, 1, 6, 7, 29, 30, 365].map((age, i) => ({
+    ...item(i), at: new Date(now - age * 86_400_000).toISOString(),
+  }));
+  const grouped = inboxSections(days, now);
+  check(grouped.map(s => s.title).join('/') === '오늘/최근 7일/최근 30일/이전 알림', 'rolling calendar sections');
+  check(grouped.map(s => s.data.length).join() === '1,2,2,2', 'non-overlapping inclusive windows');
+  check(grouped.flatMap(s => s.data).every((n,i) => n === days[i]), 'preserve item identity and order');
+  check(inboxSections(days, now, 'en')[1].title === 'Last 7 days', 'English week');
+  check(inboxSections(days, now, 'ja')[2].title === '過去30日間', 'Japanese month');
+  check(inboxTime(days[1].at, now) === '1일', 'short Korean recency');
+  check(inboxTime(days[2].at, now) === '6일', 'last relative day');
+  check(inboxTime(days[3].at, now).includes('10월'), 'absolute beyond week');
+  check(inboxTime(days[1].at, now, 'en') === 'Yesterday', 'English dates unchanged');
+  check(inboxTime(days[6].at, now).includes('2025'), 'year visible on older events');
+  check(inboxTime('bad', now) === '', 'invalid timestamp');
+  check(inboxSections([], now).length === 0, 'no empty headings');
+  const today = '2026-12-21';
+  const currentHome = { today, checkinDone: true, pitchDone: false, pitchLocked: true };
+  const flags = {date:today, checkin:'0', pitch:'1', locked:'0'};
+  check(inboxTaskState(currentHome,flags,today)?.pitchLocked, 'current home wins over route flags');
+  check(inboxTaskState(null,flags,today)?.pitchDone, 'matching dated flags');
+  check(!inboxTaskState(currentHome,flags,'2026-12-22'), 'midnight suppresses old tasks');
+  check(!inboxTaskState(null,{date:today},today), 'no invented outstanding tasks without state');
+  check(!inboxTaskState(null,{...flags,locked:undefined},today), 'no pitch task without setup state');
+  check(!inboxTaskState(currentHome,{only:'1'},today), 'notification-only entry omits tasks');
+  const scheduled = { today, workout: { done: 2, total: 5 } };
+  check(inboxWorkout(scheduled, today, true)?.done === 2, 'partial exercise progress from Home');
+  check(inboxWorkout({ today, workout: { done: 0, total: 3 } }, today, true)?.total === 3, 'not started');
+  check(!inboxWorkout(scheduled, today, false), 'release guard');
+  check(!inboxWorkout({ ...scheduled, trainingLocked: true }, today, true), 'no task when locked');
+  check(!inboxWorkout(scheduled, '2026-12-22', true), 'ignore stale plan');
+  check(!inboxWorkout({today}, today, true), 'no workout without schedule');
+  check(!inboxWorkout({today, workout: {done:1,total:3,finished:true}}, today, true), 'finished early');
+  check(!inboxWorkout({today, workout: {done:3,total:3}}, today, true), 'all done');
+  check(!inboxWorkout({today, workout: {done:-1,total:3}}, today, true), 'ignore bad counts');
+  const route = (path:string) => inboxDestination(path,today);
+  check(route('/coach?review=2026-12-14')?.week === '12/14–12/20','actual review week');
+  check(route('/coach?review=2026-12-14')?.key === 'weekly', 'weekly button');
+  check(inboxDestination('/coach?review=2026-12-28','2027-01-06')?.week === '12/28–1/3', 'review week crosses years');
+  for (const path of ['/coach?review=2026-12-13','/coach?review=2026-10-05','/coach?review=2026-12-28','/coach?review=oops','/training-unknown','/pitch/2026-02-30','/lab/','https://outside.test/training']) check(!route(path), 'no false CTA ' + path);
+  for (const [path,key] of [['/pitch/2026-12-14','pitch'],['/checkin','checkin'],['/training-armcare','armcare'],['/training-today','workout'],['/training','training'],['/records?cat=training&view=stats','stats'],['/records?date=2026-12-14&cat=training','records'],['/lab/123','analysis'],['/records?date=2026-12-14&cat=pitch&view=stats','records'],['/coach','coach']]) check(route(path)?.key === key, 'route ' + path);
+  const rows = [{id:'a',category:'coach',read:false},{id:'b',category:'record',read:false},{id:'c',category:'coach',read:true}] as const;
+  const coachView = inboxCategoryView([...rows], 'coach', false);
+  assert.deepEqual(coachView.items.map(n=>n.id), ['a','c']);
+  assert.deepEqual(coachView.unreadIds, ['a']);
+  check(coachView.complete, 'category can act on complete snapshot');
+  check(!inboxCategoryView([...rows], 'coach', true).complete, 'no category-wide actions with unloaded pages');
+  check(!inboxCategoryView(Array(201).fill(rows[0]), 'coach', false).complete, 'respect ID request limit');
+  check(inboxCategoryView([...rows], 'all', false).items.length === 3, 'reset category');
+  const groups = [
+    { id: '1', category: 'training', read: false },
+    { id: '2', category: 'record', read: true },
+    { id: '3', category: 'mechanics', read: true },
+    { id: '4', category: 'care', read: false },
+    { id: '5', category: 'team', read: false },
+    { id: '6', category: 'social', read: true },
+    { id: '7', category: 'service', read: false },
+  ] as const;
+  const activity = inboxCategoryView([...groups], 'activity', false);
+  check(activity.items.map(n => n.id).join() === '1,2,3,4', 'activity group includes four related categories only');
+  check(activity.unreadIds.join() === '1,4', 'activity bulk read excludes other groups');
+  check(inboxCategoryView([...groups], 'community', false).items.map(n => n.id).join() === '5,6', 'community group includes team and social');
+  check(inboxCategoryView([...groups], 'all', false).items.length === 7, 'all includes service and every grouped category');
+  for (const width of [280, 360, 508]) {
+    const end = (x:number, ok=true) => inboxSwipeEnd(x, width, ok);
+    check(end(0) === 'closed' && end(-100) === 'closed','right swipe never deletes');
+    check(end(90) === 'reveal','short swipe');
+    check(end(width*.69) === 'reveal','retract below threshold');
+    check(end(width*.70) === 'delete' && end(width) === 'delete','full swipe');
+    check(end(width, false) === 'closed','cancelled gesture');
+  }
+  check(inboxSwipeEnd(340,0,true)==='closed','no layout');
+  check(inboxSender('chat', '김민: 질문: 내용') === '김민', 'only the first chat prefix');
+  check(inboxSender('booking', '투수 A 님이 레슨을 요청했어요') === '투수 A', 'booking sender only');
+  check(inboxSender('team', '팀: 모임') === '', 'never infer a sender for other types');
+  check(inboxSender('coach', '주간 리뷰') === '', 'no inferred coach from a generic title');
+  check(inboxSender('coach', '김강단 코치') === '김강단 코치', 'coach sender');
+  check(inboxCoach('coach', '김강단 코치')?.id === 'kang', 'known coach');
+  check(inboxCoach('coach', 'Frank Davis')?.locale === 'en', 'historical locale');
+  check(inboxCoach('coach', '山本 考太')?.id === 'choi', 'Japanese coach');
+  check(!inboxCoach('team', '김강단 코치'), 'no portrait on team text');
+  check(!inboxCoach('coach', '김강단 코치 소개'), 'no fuzzy attribution');
+  const clock = globalThis as typeof globalThis & { __bpZone?: () => string | null };
+  const previous = clock.__bpZone;
+  try {
+    clock.__bpZone = () => 'America/New_York';
+    const late = Date.parse('2026-11-02T04:45:00Z');
+    check(inboxTime('2026-11-01T04:05:00Z', late, 'en') === '24h ago', 'fall-back same day');
+    check(inboxTime('2026-11-01T03:59:00Z', late, 'en') === 'Yesterday', 'fall-back yesterday');
+  } finally {
+    clock.__bpZone = previous;
+  }
   check(inboxDay('bad', now) === '날짜 확인 필요', 'malformed date safe');
   check(inboxTime('2026-11-02T11:59:50Z', now) === '방금', 'relative time');
 }

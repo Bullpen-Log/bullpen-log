@@ -5,6 +5,45 @@ export function inboxCopy(locale: CoachLocale) {
     locale === 'ko' ? ko : locale === 'en' ? en : ja;
   return {
     title: t('알림', 'Inbox', '通知'),
+    groups: {
+      all: t('전체 알림', 'All notifications', 'すべての通知'),
+      coach: t('AI 코치', 'AI Coach', 'AIコーチ'),
+      activity: t('훈련·기록', 'Training & records', 'トレーニング・記録'),
+      community: t('팀·커뮤니티', 'Team & community', 'チーム・コミュニティ'),
+    },
+    noMatch: t(
+      '해당하는 알림이 없어요',
+      'No matching notifications',
+      '該当する通知はありません'
+    ),
+    filters: t('알림 필터', 'Filter notifications', '通知フィルター'),
+    back: t('뒤로', 'Back', '戻る'),
+    destinations: {
+      coach: t('코치 열기', 'Coach', 'コーチへ'),
+      training: t('트레이닝', 'Training', 'トレーニング'),
+      weekly: t('주간 리뷰', 'Review', '週の振り返り'),
+      stats: t('통계 보기', 'Stats', '統計を見る'),
+      records: t('기록 보기', 'Records', '記録を見る'),
+      analysis: t('3D 분석', '3D analysis', '3D分析'),
+      checkin: t('체크인', 'Check in', 'チェックイン'),
+      pitch: t('투구 기록', 'Pitch log', '投球記録'),
+      armcare: t('암케어', 'Arm care', 'アームケア'),
+      workout: t('오늘 운동', 'Workout', '今日の運動'),
+    },
+    workoutProgress: (done: number, total: number) =>
+      t(
+        `운동 ${total}개 중 ${done}개 완료`,
+        `${done} of ${total} exercises done`,
+        `運動 ${total}種目中${done}種目完了`
+      ),
+    coachView: t('내용 보기', 'View', '内容を見る'),
+    confirmRead: (n: number) =>
+      t(
+        '알림 ' + n + '건을 읽음으로 표시할까요?',
+        'Mark ' + n + ' notifications as read?',
+        n + '件の通知を既読にしますか？'
+      ),
+    review: t('확인하기', 'Review', '確認する'),
     details: t('알림 내용', 'Details', '通知の内容'),
     close: t('닫기', 'Close', '閉じる'),
     edit: t('편집', 'Edit', '編集'),

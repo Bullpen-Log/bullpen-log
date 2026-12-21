@@ -192,11 +192,8 @@ export default function RootLayout() {
         <Stack.Screen name="profile" options={{ presentation: 'modal' }} />
         {/* 더보기 — 뒤를 덮는 막 + 가운데 유리 폴더(웹 휴대폰 폴더와 같다) */}
         <Stack.Screen name="more" options={{ presentation: 'transparentModal', animation: 'none' }} />
-        {/* 알림 종의 오늘 할 일 — 내용만큼만 올라오는 아래 시트(웹 휴대폰 종 시트와 같다) */}
-        <Stack.Screen
-          name="notice"
-          options={{ presentation: 'formSheet', sheetAllowedDetents: [0.9, 1], sheetGrabberVisible: true, sheetCornerRadius: 28 }}
-        />
+        {/* 알림은 밑 화면과 코치 위치를 유지한 채 오른쪽에서 화면 전체를 덮는다. */}
+        <Stack.Screen name="notice" options={{ presentation: 'transparentModal', animation: 'none', gestureEnabled: false }} />
         {/* 공간 고르개(팀 · 레슨장, 계약 8-4) — 내용만큼 올라오는 아래 시트 */}
         <Stack.Screen
           name="org/pick"

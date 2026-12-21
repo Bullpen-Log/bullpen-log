@@ -1,82 +1,131 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator,
+  Image,
   RefreshControl,
   SectionList,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import type { CenterFilter, CenterItem } from '@/lib/notification-center';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
+import type { CenterItem } from '@/lib/notification-center';
+import { toDateKey } from '@/lib/pitch-stats';
+import { SITE_URL } from '~/lib/site';
+import { canOpen, useRelease } from '~/shell/release';
 import { useAppCoachLocale } from '~/lib/app-language';
-import { RADIUS, SPACE, TYPE, type Palette } from '~/lib/ui';
+import { SPACE, TYPE, type Palette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
-import { SwipeRow } from '~/shell/swipe-row';
-import { inboxIcon, inboxKind, inboxSections, inboxTime } from './model';
+import { InboxSwipe } from './swipe';
+import { cacheEpoch } from '~/lib/store';
+import { coachAvatar } from '~/coach/chat-edges';
+import { CoachAvatarView } from '~/coach/chat-veil';
+import {
+  inboxCoach,
+  inboxDestination,
+  safeInboxPath,
+  inboxIcon,
+  inboxKind,
+  inboxSections,
+  inboxSender,
+  inboxTime,
+  inboxTimestamp,
+} from './model';
 import { inboxCopy } from './inbox-copy';
 import { INBOX_WIDTH, InboxLink, InboxNotice, InboxTile } from './parts';
 import { inboxStore, useInbox } from './store';
 
 type Props = {
+  items: CenterItem[];
+  categorized: boolean;
+  allowBulk: boolean;
   c: Palette;
   onOpen: (n: CenterItem) => void;
   onMenu: (n: CenterItem) => void;
-  onFilter: (f: CenterFilter) => void;
   selected: string[] | null;
   onSelect: (id: string) => void;
   onBulk: (target: 'all' | 'read') => void;
-  footer?: ReactNode;
+  tasks?: ReactNode;
+  topInset: number;
+  now: number;
+  onScrollBehindHeader: (behind: boolean) => void;
 };
 
 export function InboxList({
+  items,
+  categorized,
+  allowBulk,
   c,
   onOpen,
   onMenu,
-  onFilter,
   selected,
   onSelect,
   onBulk,
-  footer,
+  tasks,
+  topInset,
+  now,
+  onScrollBehindHeader,
 }: Props) {
   const s = useInbox(),
     lang = useAppCoachLocale(),
     t = inboxCopy(lang);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-  const sections = useMemo(
-    () => inboxSections(s.page?.items ?? [], now, lang),
-    [s.page?.items, now, lang]
-  );
+  const release = useRelease();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const epoch = cacheEpoch();
+  const lastScroll = useRef(false);
+
+  const today = toDateKey(new Date(now));
+  const sections = useMemo(() => inboxSections(items, now, lang), [items, now, lang]);
   const busy = s.writing || !!s.pending || !s.ready;
   const bin = s.filter === 'trash';
-  const unread = s.page ? s.page.total - s.page.readCount : 0;
+  // Don't resurrect a revealed delete button after edit, refresh or undo.
+  if (openId && (selected || busy || bin || !items.some((n) => n.id === openId)))
+    setOpenId(null);
   const reload = () => void inboxStore.load();
+  // Background sync must not pull down an already populated list on entry.
+  const [pulling, setPulling] = useState(false);
+  const pull = async () => {
+    if (pulling || s.writing || s.loading) return;
+    setPulling(true);
+    try {
+      await inboxStore.load();
+    } finally {
+      setPulling(false);
+    }
+  };
   const newer =
     !s.loading &&
     s.page?.total === 0 &&
     (s.unread ?? 0) > 0 &&
     (s.filter === 'all' || s.filter === 'unread');
-  const filters: CenterFilter[] = bin ? ['all', 'trash'] : ['all', 'unread', 'action'];
+
   return (
     <SectionList<CenterItem, { title: string; data: CenterItem[] }>
-      key={s.filter}
       sections={sections}
       keyExtractor={(n) => n.id}
       stickySectionHeadersEnabled={false}
       style={{ flex: 1 }}
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustsScrollIndicatorInsets={false}
+      scrollIndicatorInsets={{ top: topInset }}
+      onScrollBeginDrag={() => setOpenId(null)}
+      scrollEventThrottle={32}
+      onScroll={({ nativeEvent }) => {
+        const behind = nativeEvent.contentOffset.y > 6;
+        if (lastScroll.current === behind) return;
+        lastScroll.current = behind;
+        onScrollBehindHeader(behind);
+      }}
       contentContainerStyle={[
         INBOX_WIDTH,
-        { paddingHorizontal: SPACE.side, paddingBottom: 28 },
+        { paddingTop: topInset, paddingHorizontal: SPACE.side, paddingBottom: 24 },
       ]}
       refreshControl={
         <RefreshControl
-          refreshing={!!s.page && s.loading}
-          onRefresh={reload}
+          refreshing={pulling && s.loading}
+          onRefresh={pull}
           tintColor={c.link}
+          progressViewOffset={topInset}
         />
       }
       initialNumToRender={12}
@@ -84,100 +133,71 @@ export function InboxList({
       windowSize={7}
       ListHeaderComponent={
         <>
-          <View
-            style={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              gap: 6,
-              paddingVertical: 6,
-            }}
-          >
-            {filters.map((f) => (
-              <Press
-                key={f}
-                select
-                selected={f === s.filter}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: f === s.filter }}
-                disabled={s.writing}
-                onPress={() => onFilter(f)}
-                style={{
-                  minHeight: 44,
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  borderRadius: 22,
-                  paddingHorizontal: 12,
-                  backgroundColor: s.filter === f ? c.skyTint : c.chip,
-                }}
-              >
-                <Text
-                  style={{
-                    ...TYPE.buttonCompact,
-                    color: s.filter === f ? c.link : c.muted,
-                  }}
-                >
-                  {t[f]}
-                </Text>
-              </Press>
-            ))}
-          </View>
+          {s.filter === 'all' &&
+          !categorized &&
+          !selected &&
+          (s.page || s.error || s.pending)
+            ? tasks
+            : null}
           {bin ? (
-            <Text style={{ ...TYPE.sub, color: c.muted, marginTop: 8 }}>
+            <Text style={{ ...TYPE.sub, color: c.muted, marginVertical: 12 }}>
               {t.trashHelp}
             </Text>
-          ) : (
+          ) : selected || s.writing ? (
             <View style={styles.tools}>
               <Text
                 accessibilityLiveRegion="polite"
-                style={{ ...TYPE.sub, color: c.muted }}
+                style={{ ...TYPE.sub, color: c.muted, flexGrow: 1 }}
               >
-                {s.writing ? (
-                  t.saving
-                ) : selected ? (
-                  t.selected(selected.length)
-                ) : s.unread == null ? (
-                  ''
-                ) : (
-                  <>
-                    {t.unread}{' '}
-                    <Text
-                      style={{
-                        fontWeight: '700',
-                        fontSize: 16,
-                        color: c.link,
-                        fontVariant: ['tabular-nums'],
-                      }}
-                    >
-                      {s.unread}
-                    </Text>
-                  </>
-                )}
+                {selected ? t.selected(selected.length) : t.saving}
               </Text>
-              {selected ? (
+              {selected && allowBulk ? (
                 <>
-                  <InboxLink
-                    c={c}
-                    label={t.removeRead}
-                    onPress={() => onBulk('read')}
-                    disabled={busy || !s.page?.readCount}
-                  />
-                  <InboxLink
-                    c={c}
-                    label={t.removeAll}
-                    onPress={() => onBulk('all')}
-                    disabled={busy || !s.page?.total}
-                  />
+                  {(['read', 'all'] as const).map((scope) => {
+                    const readOnly = scope === 'read';
+                    const available = readOnly
+                      ? categorized
+                        ? items.some((n) => n.read)
+                        : s.page?.readCount
+                      : categorized
+                        ? items.length
+                        : s.page?.total;
+                    return (
+                      <Press
+                        key={scope}
+                        accessibilityRole="button"
+                        accessibilityLabel={readOnly ? t.removeRead : t.removeAll}
+                        onPress={() => onBulk(scope)}
+                        disabled={busy || !available}
+                        style={{
+                          minWidth: 50,
+                          minHeight: 44,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexDirection: 'row',
+                          gap: 3,
+                          opacity: busy || !available ? 0.35 : 1,
+                        }}
+                      >
+                        <Icon
+                          name={readOnly ? 'circle-check' : 'layers'}
+                          size={16}
+                          color={c.muted}
+                          strokeWidth={2}
+                        />
+                        <Icon
+                          name="trash2"
+                          size={18}
+                          color={c.danger}
+                          strokeWidth={2}
+                        />
+                      </Press>
+                    );
+                  })}
                 </>
-              ) : unread > 0 ? (
-                <InboxLink
-                  c={c}
-                  label={s.filter === 'action' ? t.markFilter : t.markAll}
-                  disabled={busy}
-                  onPress={() => void inboxStore.change('read', 'all')}
-                />
               ) : null}
             </View>
-          )}
+          ) : null}
           {s.page && s.error ? (
             <InboxNotice
               c={c}
@@ -199,11 +219,30 @@ export function InboxList({
         </>
       }
       ListEmptyComponent={
-        newer ? undefined : (
+        newer || (categorized && s.page?.next) ? undefined : s.loading ||
+          s.writing ||
+          (!s.page && !s.error && !s.pending) ? (
+          <View accessible accessibilityLabel={t.fetching} style={{ paddingTop: 20 }}>
+            {Array.from({ length: 10 }, (_, i) => (
+              <View
+                key={i}
+                style={[styles.row, { minHeight: 52, gap: 10, opacity: 0.5 }]}
+              >
+                <View style={[styles.photo, { backgroundColor: c.chip }]} />
+                <View style={{ flex: 1, gap: 9 }}>
+                  <View
+                    style={[styles.line, { width: '75%', backgroundColor: c.chip }]}
+                  />
+                  <View
+                    style={[styles.line, { width: '56%', backgroundColor: c.chip }]}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : (
           <View style={{ paddingVertical: 44, alignItems: 'center', gap: 16 }}>
-            {s.loading || s.writing ? (
-              <ActivityIndicator accessibilityLabel={t.fetching} color={c.link} />
-            ) : s.pending ? null : (
+            {s.pending ? null : (
               <>
                 <InboxTile
                   name={s.error ? 'info' : bin ? 'trash2' : 'bell'}
@@ -214,7 +253,7 @@ export function InboxList({
                   accessibilityRole={s.error ? 'alert' : 'header'}
                   style={{ color: c.ink, ...TYPE.card, textAlign: 'center' }}
                 >
-                  {s.error ? t.loadError : t.empty[s.filter]}
+                  {s.error ? t.loadError : categorized ? t.noMatch : t.empty[s.filter]}
                 </Text>
                 {s.error ? <InboxLink label={t.retry} onPress={reload} c={c} /> : null}
               </>
@@ -223,37 +262,64 @@ export function InboxList({
         )
       }
       renderSectionHeader={({ section }) => (
-        <Text
-          accessibilityRole="header"
-          style={{
-            color: c.muted,
-            ...TYPE.sub,
-            fontWeight: '600',
-            paddingTop: 16,
-            paddingBottom: 10,
-            paddingLeft: 4,
-          }}
-        >
-          {section.title}
-        </Text>
+        <View style={[styles.tools, styles.period]}>
+          <Text
+            accessibilityRole="header"
+            style={{ color: c.ink, fontSize: 14, fontWeight: '700' }}
+          >
+            {section.title}
+          </Text>
+        </View>
       )}
-      renderItem={({ item: n, index, section }) => {
+      renderItem={({ item: n }) => {
         const checked = !!selected?.includes(n.id);
-        const time = inboxTime(n.at, now, lang),
-          kind = inboxKind(n.kind, lang);
-        const toggle = () => onSelect(n.id);
-        const change = () => void inboxStore.change(bin ? 'restore' : 'delete', [n.id]);
+        const time = inboxTime(n.at, now, lang);
+        const kind = inboxKind(n.kind, lang);
+        const coach = inboxCoach(n.kind, n.title);
+        const sender = inboxSender(n.kind, n.title);
+        const art =
+          n.kind === 'coach'
+            ? require('../../assets/coach/sinker-prism-glass.png')
+            : n.kind === 'care'
+              ? require('../../assets/home-highlights/armcare.webp')
+              : n.kind === 'training'
+                ? require('../../assets/home-actions/training-night.webp')
+                : n.kind === 'mechanics'
+                  ? require('../../assets/home-highlights/mechanics.webp')
+                  : null;
+        const change = () => {
+          const live = inboxStore.snapshot();
+          if (
+            cacheEpoch() !== epoch ||
+            live.filter !== s.filter ||
+            !live.ready ||
+            live.writing ||
+            live.pending ||
+            !live.page ||
+            live.page.before !== s.page?.before ||
+            !live.page.items.some((row) => row.id === n.id)
+          )
+            return;
+          void inboxStore.change(bin ? 'restore' : 'delete', [n.id]);
+        };
+        const path = n.link && safeInboxPath(n.link, SITE_URL);
+        const available = path && canOpen(path, release);
+        const destination = available ? inboxDestination(path, today) : null;
+        const label = destination
+          ? t.destinations[destination.key]
+          : n.action
+            ? t.review
+            : coach && available
+              ? t.coachView
+              : null;
+        const showAction = !selected && !bin && !!label;
+        const canMenu = !selected && !bin;
         const face = (
           <View
-            style={{
-              backgroundColor: checked ? c.skyTint : c.card,
-              paddingLeft: 14,
-              paddingRight: 6,
-              flexDirection: 'row',
-              alignItems: 'center',
-              borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
-              borderTopColor: c.line,
-            }}
+            style={[
+              styles.row,
+              { backgroundColor: checked ? c.skyTint : c.page, borderRadius: 14 },
+            ]}
           >
             <Press
               accessibilityRole={selected ? 'checkbox' : 'button'}
@@ -264,126 +330,182 @@ export function InboxList({
                 kind,
                 n.title,
                 n.body,
-                time,
+                destination?.week,
+                showAction ? label : null,
+                inboxTimestamp(n.at, lang),
               ]
                 .filter(Boolean)
                 .join(', ')}
-              onPress={selected ? toggle : () => onOpen(n)}
+              onPress={selected ? () => onSelect(n.id) : () => onOpen(n)}
+              onLongPress={canMenu ? () => onMenu(n) : undefined}
+              accessibilityActions={
+                canMenu ? [{ name: 'more', label: t.more }] : undefined
+              }
+              onAccessibilityAction={
+                canMenu
+                  ? (e) => {
+                      if (e.nativeEvent.actionName === 'more') onMenu(n);
+                    }
+                  : undefined
+              }
               style={{
                 flex: 1,
-                paddingVertical: 16,
+                paddingVertical: 7,
                 flexDirection: 'row',
-                alignItems: 'flex-start',
+                alignItems: 'center',
                 gap: 10,
+                minHeight: 52,
               }}
             >
               {selected ? (
                 <Icon
                   name={checked ? 'circle-check' : 'circle'}
-                  size={23}
+                  size={24}
                   color={checked ? c.link : c.muted}
                 />
               ) : (
-                <InboxTile c={c} name={inboxIcon(n.kind)} />
-              )}
-              <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  {!n.read && !bin ? (
+                <View style={[styles.photo, { backgroundColor: c.skyTint }]}>
+                  {coach ? (
+                    <>
+                      {!n.read && !bin ? (
+                        <Svg
+                          pointerEvents="none"
+                          width={40}
+                          height={40}
+                          style={{ position: 'absolute', left: -4, top: -4 }}
+                        >
+                          <Defs>
+                            <LinearGradient
+                              id="unread-ring"
+                              x1="0"
+                              y1="100%"
+                              x2="65%"
+                              y2="0"
+                            >
+                              <Stop offset="0" stopColor={c.sky} />
+                              <Stop offset="1" stopColor={c.link} />
+                            </LinearGradient>
+                          </Defs>
+                          <Circle
+                            cx={20}
+                            cy={20}
+                            r={19}
+                            strokeWidth={2}
+                            stroke="url(#unread-ring)"
+                            fill="none"
+                          />
+                        </Svg>
+                      ) : null}
+                      <CoachAvatarView
+                        c={c}
+                        avatar={coachAvatar(coach.id, coach.locale)}
+                        size={32}
+                      />
+                    </>
+                  ) : art ? (
+                    <Image source={art} style={styles.photo} resizeMode="cover" />
+                  ) : (
+                    <Icon
+                      name={inboxIcon(n.kind)}
+                      color={c.link}
+                      size={18}
+                      strokeWidth={2}
+                    />
+                  )}
+                  {!coach && !n.read && !bin ? (
                     <View
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: 4,
-                        backgroundColor: c.link,
-                      }}
+                      style={[
+                        styles.dot,
+                        { borderColor: c.page, backgroundColor: c.warn },
+                      ]}
                     />
                   ) : null}
-                  <Text style={{ ...TYPE.sub, color: c.muted }}>{kind}</Text>
-                  {n.action && !bin ? (
-                    <Text style={{ ...TYPE.sub, fontWeight: '600', color: c.link }}>
-                      {t.action}
-                    </Text>
-                  ) : null}
-                  <Text
-                    style={{
-                      ...TYPE.sub,
-                      color: c.muted,
-                      fontVariant: ['tabular-nums'],
-                      marginLeft: 'auto',
-                    }}
-                  >
-                    {time}
-                  </Text>
                 </View>
+              )}
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text
                   lineBreakStrategyIOS="hangul-word"
-                  style={{
-                    color: c.ink,
-                    fontSize: 16,
-                    lineHeight: 24,
-                    fontWeight: n.read ? '400' : '600',
-                  }}
+                  style={{ color: c.ink, fontSize: 13, lineHeight: 17 }}
                 >
-                  {n.title}
+                  {sender ? <Text style={{ fontWeight: '600' }}>{sender}</Text> : null}
+                  {n.title.slice(sender.length)}
+                  {n.body ? ' ' + n.body : null}
+                  {time ? (
+                    <Text style={{ fontSize: 11, color: c.muted }}>
+                      {' ' +
+                        time
+                          .replace(/ /g, '\u00a0')
+                          .replace(/(\d)([년월일分時間])/g, '$1\u2060$2')}
+                    </Text>
+                  ) : null}
                 </Text>
-                {n.body ? (
-                  <Text
-                    lineBreakStrategyIOS="hangul-word"
-                    numberOfLines={2}
-                    style={{ ...TYPE.sub, color: c.muted }}
-                  >
-                    {n.body}
+                {destination?.week ? (
+                  <Text style={{ fontSize: 12, fontWeight: '500', color: c.muted }}>
+                    {destination.week}
                   </Text>
                 ) : null}
               </View>
+              {showAction ? (
+                <View
+                  style={{
+                    width: 28,
+                    height: 28,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 15,
+                    backgroundColor: n.action ? c.action : n.read ? c.chip : c.skyTint,
+                  }}
+                >
+                  <Icon
+                    name={
+                      n.action
+                        ? 'clipboard-list'
+                        : destination?.key === 'weekly'
+                          ? 'calendar-days'
+                          : destination?.key === 'stats'
+                            ? 'chart-no-axes-column'
+                            : destination?.key === 'coach' || coach
+                              ? 'messages-square'
+                              : 'arrow-up-right'
+                    }
+                    color={n.action ? c.onAction : n.read ? c.ink : c.link}
+                    size={16}
+                    strokeWidth={2}
+                  />
+                </View>
+              ) : null}
             </Press>
-            {selected ? null : bin ? (
-              <InboxLink label={t.restore} disabled={busy} c={c} onPress={change} />
-            ) : (
+            {bin ? (
               <Press
                 accessibilityRole="button"
-                accessibilityLabel={n.title + ', ' + t.more}
-                onPress={() => onMenu(n)}
+                accessibilityLabel={t.restore}
+                disabled={busy}
+                onPress={change}
                 style={{
                   width: 44,
-                  minHeight: 44,
+                  height: 44,
                   alignItems: 'center',
                   justifyContent: 'center',
+                  opacity: busy ? 0.4 : 1,
                 }}
               >
-                <Icon name="ellipsis" size={21} color={c.muted} />
+                <Icon name="rotate-ccw" color={c.link} size={20} />
               </Press>
-            )}
+            ) : null}
           </View>
         );
-        const first = index === 0 ? RADIUS.card : 0,
-          last = index === section.data.length - 1 ? RADIUS.card : 0;
-        return (
-          <View
-            style={{
-              borderTopLeftRadius: first,
-              borderTopRightRadius: first,
-              borderBottomLeftRadius: last,
-              borderBottomRightRadius: last,
-              overflow: 'hidden',
-            }}
-          >
-            {selected || busy || bin ? (
-              face
-            ) : (
-              <SwipeRow
-                actions={[{ label: t.remove, color: '#c8001a', onPress: change }]}
-              >
-                {face}
-              </SwipeRow>
-            )}
+        return selected || busy || bin ? (
+          face
+        ) : (
+          <View style={{ marginLeft: -4 }}>
+            <InboxSwipe
+              label={t.remove}
+              open={openId === n.id}
+              onReveal={(show) => setOpenId(show ? n.id : null)}
+              onRemove={change}
+            >
+              <View style={{ paddingLeft: 4, backgroundColor: c.page }}>{face}</View>
+            </InboxSwipe>
           </View>
         );
       }}
@@ -407,29 +529,31 @@ export function InboxList({
               />
             </View>
           ) : null}
-          {!bin && !selected ? (
-            <View style={styles.tools}>
-              <InboxLink
-                label={t.trash}
-                disabled={s.writing}
-                c={c}
-                onPress={() => onFilter('trash')}
-              />
-              <InboxLink
-                label={t.refresh}
-                disabled={s.loading || s.writing}
-                c={c}
-                onPress={reload}
-              />
-            </View>
-          ) : null}
-          {s.filter === 'all' && !selected ? footer : null}
         </>
       }
     />
   );
 }
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
+  photo: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dot: {
+    position: 'absolute',
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
+    right: 0,
+    bottom: 0,
+  },
+  line: { height: 12, borderRadius: 6 },
+  period: { marginTop: 3, minHeight: 34 },
   tools: {
     flexDirection: 'row',
     minHeight: 44,

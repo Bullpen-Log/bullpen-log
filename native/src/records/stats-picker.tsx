@@ -4,12 +4,13 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useShare
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { drawerReveal } from '~/coach/drawer-model';
 import { TYPE, type Palette } from '~/lib/ui';
-import { Icon } from '~/shell/icon';
+import { Icon, type IconName } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { ClearGlassFace } from '~/shell/clear-glass';
 import { GlassPress } from '~/shell/glass-press';
 
-export type PickerOption<T extends string> = { value: T; label: string };
+export type PickerOption<T extends string> = { value: T; label: string; icon?: IconName };
+export type PickerAction<T extends string> = PickerOption<T> & { icon: IconName; disabled?: boolean };
 export type PickerGroup<T extends string> = { key: string; label: string; options: readonly PickerOption<T>[] };
 
 /**
@@ -17,7 +18,7 @@ export type PickerGroup<T extends string> = { key: string; label: string; option
  * the active group and shows its two compact group choices on top — the only nested choice, never a second menu at the same time.
  * `trigger` replaces the default glass button (e.g. the joined 비교 control) while the popup still anchors to it.
  */
-export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, groups, initialGroup, onSelect, trigger, minWidth = 144, c }: {
+export function StatsPicker<T extends string>({ title, label, spokenLabel = label, selected, options, groups, initialGroup, onSelect, trigger, actions, closeLabel, minWidth = 144, c }: {
   title: string;
   label?: string;
   spokenLabel?: string;
@@ -27,6 +28,8 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   initialGroup?: string;
   onSelect: (value: T) => void;
   trigger?: (open: () => void, expanded: boolean) => ReactNode;
+  actions?: readonly PickerAction<T>[];
+  closeLabel?: string;
   minWidth?: number;
   c: Palette;
 }) {
@@ -43,7 +46,7 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
   const below = anchor.y + anchor.h + 4;
   const spaceBelow = height - inset.bottom - below - 8;
   const spaceAbove = anchor.y - 4 - inset.top - 8;
-  const rowsHeight = (rows.length + (groups ? 1 : 0)) * Math.max(44, 24 * fontScale + 12) + 8;
+  const rowsHeight = (rows.length + (groups ? 1 : 0)) * Math.max(44, 24 * fontScale + 12) + (actions?.length ? 50 : 0) + 8;
   const flip = spaceBelow < rowsHeight && spaceAbove > spaceBelow;
   const position = flip ? { bottom: height - anchor.y + 4 } : { top: below };
   const [visible, setVisible] = useState(false);
@@ -99,6 +102,19 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
     if (!closing.current) progress.set(withTiming(1, { duration: reduced ? 90 : 175, easing: Easing.out(Easing.cubic) }));
   };
 
+  const hasActions = Boolean(actions?.length);
+  const optionRows = rows.map(option => {
+    const active = selected === option.value;
+    return (
+      <Press key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
+        onPress={() => close(option.value)} style={[s.row, active && { backgroundColor: c.skyTint }]}>
+        {option.icon && <Icon name={option.icon} color={active ? c.link : c.muted} size={19} strokeWidth={2} />}
+        <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, s.label, option.icon && s.optionText, { color: active ? c.link : c.ink }]}>{option.label}</Text>
+        {active && <Icon name="check" color={c.link} size={18} />}
+      </Press>
+    );
+  });
+
   return (
     <>
       <View ref={anchorRef} collapsable={false} style={s.trigger}>
@@ -112,7 +128,7 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
       <Modal visible={visible} transparent presentationStyle="overFullScreen" animationType="none"
         onShow={reveal} onDismiss={finish} onRequestClose={() => close()}>
         <View style={s.stage} accessibilityViewIsModal onAccessibilityEscape={() => close()}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${title} 닫기`} style={StyleSheet.absoluteFill} onPress={() => close()} />
+          <Pressable accessibilityRole="button" accessibilityLabel={closeLabel ?? `${title} 닫기`} style={StyleSheet.absoluteFill} onPress={() => close()} />
           <Animated.View style={[s.panel, panel, position, { left, width: menuWidth, maxHeight: Math.max(44, flip ? spaceAbove : spaceBelow) }]}>
             <ClearGlassFace c={c} radius={15} menu />
             {groups ? (
@@ -128,17 +144,23 @@ export function StatsPicker<T extends string>({ title, label, spokenLabel = labe
                 })}
               </View>
             ) : null}
-            <ScrollView bounces={false} accessibilityRole="radiogroup" accessibilityLabel={title} style={s.list}>
-              {rows.map(option => {
-                const active = selected === option.value;
-                return (
-                  <Press key={option.value} select selected={active} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ checked: active }}
-                    onPress={() => close(option.value)} style={[s.row, active && { backgroundColor: c.skyTint }]}>
-                    <Text lineBreakStrategyIOS="hangul-word" style={[TYPE.body, s.label, { color: active ? c.link : c.ink }]}>{option.label}</Text>
-                    {active && <Icon name="check" color={c.link} size={18} />}
-                  </Press>
-                );
-              })}
+            <ScrollView bounces={false} style={s.list}
+              accessibilityRole={hasActions ? undefined : 'radiogroup'}
+              accessibilityLabel={hasActions ? undefined : title}>
+              {hasActions ? (
+                <View accessibilityRole="radiogroup" accessibilityLabel={title}>{optionRows}</View>
+              ) : optionRows}
+              {actions?.length ? (
+                <View style={[s.actions, { borderTopColor: c.line }]}>
+                  {actions.map(({ value, label, icon, disabled }) => (
+                    <Press key={value} accessibilityRole="button" accessibilityLabel={label}
+                      accessibilityState={{ disabled }} disabled={disabled}
+                      onPress={() => close(value)} style={[s.action, { opacity: disabled ? 0.4 : 1 }]}>
+                      <Icon name={icon} size={20} color={c.ink} strokeWidth={2} />
+                    </Press>
+                  ))}
+                </View>
+              ) : null}
             </ScrollView>
           </Animated.View>
         </View>
@@ -160,5 +182,8 @@ const s = StyleSheet.create({
   groups: { flexDirection: 'row', gap: 4, paddingBottom: 3 },
   group: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   list: { flexGrow: 0 },
+  optionText: { flexGrow: 1 },
+  actions: { flexDirection: 'row', justifyContent: 'space-around', borderTopWidth: StyleSheet.hairlineWidth, marginTop: 4, paddingTop: 2 },
+  action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });
