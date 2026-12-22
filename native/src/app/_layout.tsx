@@ -182,8 +182,8 @@ export default function RootLayout() {
           options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: true, sheetCornerRadius: 28 }}
         />
         <Stack.Screen name="nutrition/add" options={{ presentation: 'modal' }} />
-        {/* 설정 · 내 정보 — 웹처럼 창으로(더보기 폴더 위에 뜨고 닫으면 폴더가 그대로) */}
-        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        {/* 설정은 더보기 위에 전체 화면으로 열고 닫으면 더보기로 돌아간다. */}
+        <Stack.Screen name="settings" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="coach-chat" options={COACH_CHAT} />
         <Stack.Screen name="coach-chats" options={{ presentation: 'modal' }} />
         <Stack.Screen name="coach-settings" options={{ presentation: 'modal' }} />

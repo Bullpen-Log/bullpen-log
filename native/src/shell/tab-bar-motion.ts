@@ -214,3 +214,37 @@ export function iconBarLensCenter(g: IconBarLayout, position: number, w: number,
   if (!beside) return cx;
   return Math.min(cx, g.discLeft - ICON_BAR.coachGap / 2 - w / 2);
 }
+
+// UIKit's pressed glass already covers about a quarter of the compact-to-full
+// distance (4 pt per edge on a 283 pt rail). Let the same spring finish it.
+export function pitchHandoffCompact(compact: number, system: boolean, entering: boolean) {
+  'worklet';
+  return system && entering ? compact * 0.76 : compact;
+}
+
+/** Geometry of the temporary Pitch rail at the same size as its live counterpart. */
+export function pitchSwapGeometry(width: number, count: number, system: boolean, compact: number, physicalDevice: boolean) {
+  'worklet';
+  const live = system ? systemTabLayout(width, count, false, compact) : iconBarLayout(width, count, false, compact);
+  return {
+    scaleX: live.scaleX,
+    scaleY: live.scaleY,
+    glyphSize: 26 * live.glyph,
+    lensInset: system ? -10 : 0,
+    // The captured iPhone and iOS Simulator use different artwork insets.
+    // Keep these separate from the Coach return hit area in systemTabLayout.
+    pad: system ? (physicalDevice ? 8.5 : 15) : live.pad / live.scaleX,
+  };
+}
+
+export function pitchSwapBlend(from: ReturnType<typeof pitchSwapGeometry>, to: ReturnType<typeof pitchSwapGeometry>, progress: number) {
+  'worklet';
+  const weight = progress * progress * (3 - 2 * progress);
+  return {
+    pad: from.pad * (1 - weight) + to.pad * weight,
+    scaleX: from.scaleX * (1 - weight) + to.scaleX * weight,
+    scaleY: from.scaleY * (1 - weight) + to.scaleY * weight,
+    glyphSize: from.glyphSize * (1 - weight) + to.glyphSize * weight,
+    lensInset: from.lensInset * (1 - weight) + to.lensInset * weight,
+  };
+}

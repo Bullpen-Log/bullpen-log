@@ -1,17 +1,18 @@
 import * as Haptics from 'expo-haptics';
-import { Icon } from '~/shell/icon';
+import { BlurView } from 'expo-blur';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { showAppMenu } from '~/shell/app-dialog';
 import * as WebBrowser from 'expo-web-browser';
 import { type Href, router } from 'expo-router';
 import Constants from 'expo-constants';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LENGTH_UNITS, SPEED_UNITS, WEIGHT_UNITS } from '@/lib/units';
 import { CC_BY_SA_URL, CONTACT, ICON_CREDITS, MEDICAL_NOTICE, MODEL_CREDIT_CHANGES, MODEL_CREDIT_INTRO, MODEL_CREDITS } from '@/lib/site-info';
-import { Bar } from '~/community/parts';
 import { setPref, usePrefs, type Prefs } from '~/lib/prefs';
 import { SITE_URL } from '~/lib/site';
-import { SPACE, CONTROL, RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
+import { RADIUS, TYPE, usePalette, type Palette } from '~/lib/ui';
 import { READABLE } from '~/lib/layout';
 import { loadBundleInfo } from '~/shell/app-update';
 import { canOpen, useRelease, useReleaseDecided } from '~/shell/release';
@@ -26,6 +27,8 @@ export default function SettingsScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const prefs = usePrefs();
+  const headerHeight = inset.top + 44;
+  const [query, setQuery] = useState('');
   const [sheet, setSheet] = useState<InfoSheet>(null);
   const [bundle, setBundle] = useState<BundleInfo | null>(null);
   const release = useRelease();
@@ -56,45 +59,105 @@ export default function SettingsScreen() {
     setPref(key, value);
   };
 
+  const unitRow = <V extends string,>(icon: SymbolName, label: string, options: readonly { label: string; value: V; hint: string }[], value: V, onChange: (v: V) => void, keywords: string): Item => ({
+    icon, label, detail: options.find(o => o.value === value)?.label,
+    keywords: [keywords, ...options.map(o => o.label + ' ' + o.hint)].join(' '),
+    onPress: () => showAppMenu({
+      title: label + ' 단위',
+      message: '숫자를 보여주는 단위만 바뀌어요. 지난 기록은 그대로예요.',
+      options: [...options.map(o => (o.value === value ? '✓  ' : '') + o.label), '취소'],
+      cancelButtonIndex: options.length,
+    }, index => {
+      const selected = options[index];
+      if (selected) onChange(selected.value);
+    }),
+  });
+  const groups: { title: string; items: Item[] }[] = [
+    { title: '표시 단위', items: [
+      unitRow('length', '길이', LENGTH_UNITS, prefs.length, v => pick('length', v), '키 윙스팬'),
+      unitRow('weight', '무게', WEIGHT_UNITS, prefs.weight, v => pick('weight', v), '몸무게 운동 체중'),
+      unitRow('speed', '구속', SPEED_UNITS, prefs.speed, v => pick('speed', v), '속도 투구 목표 기록'),
+    ] },
+    { title: locale === 'ja' ? '通知' : locale === 'en' ? 'Notifications' : '알림',
+      items: canOpen('/notice', release) ? [{
+        icon: 'bell', label: locale === 'ja' ? '通知設定' : locale === 'en' ? 'Notification settings' : '알림 설정',
+        keywords: '알림 푸시', onPress: () => setNotifications(true),
+      }] : [] },
+    { title: '서비스 정보', items: [
+      { icon: 'terms', label: '이용약관', onPress: () => open('/terms') },
+      { icon: 'lock', label: '개인정보 처리방침', onPress: () => open('/privacy') },
+      { icon: 'shield', label: '3D 분석 국외 이전 동의', onPress: () => router.push('/lab/consent' as Href) },
+      { icon: 'cube', label: '그림 · 3D 모델 출처', onPress: () => setSheet('credits') },
+      { icon: 'mail', label: '문의하기', keywords: '고객센터 이메일', onPress: () => void Linking.openURL(`mailto:${CONTACT}`).catch(() => undefined) },
+    ] },
+    { title: '앱 정보', items: [
+      { icon: 'info', label: '버전 · 이용 상태', detail: version, keywords: '업데이트', onPress: () => setSheet('app') },
+    ] },
+  ];
+  const visible = groups.map(group => ({
+    ...group,
+    items: group.items.filter(item => matchesSetting(query, group.title, item.label, item.keywords, item.detail)),
+  })).filter(group => group.items.length);
+
   return (
     <View style={{ flex: 1, backgroundColor: c.page }}>
-      <Bar modal back="뒤로" title="설정" c={c} />
-      <ScrollView contentContainerStyle={[st.body, { paddingBottom: inset.bottom + 32 }, READABLE]}>
-        <Section title="표시 단위" c={c}>
-          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <UnitRow label="길이" hint="키 · 윙스팬" options={LENGTH_UNITS} value={prefs.length} onChange={(v) => pick('length', v)} c={c} />
-            <UnitRow label="무게" hint="몸무게 · 운동 무게" options={WEIGHT_UNITS} value={prefs.weight} onChange={(v) => pick('weight', v)} c={c} />
-            <UnitRow label="구속" hint="기록 · 목표 구속" options={SPEED_UNITS} value={prefs.speed} onChange={(v) => pick('speed', v)} c={c} last />
+      <ScrollView contentInsetAdjustmentBehavior="never" scrollIndicatorInsets={{ top: headerHeight }}
+        keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+        contentContainerStyle={[{ paddingTop: headerHeight + 20, paddingBottom: inset.bottom + 32 }, READABLE]}>
+        <View style={[st.search, { backgroundColor: c.chip }]}>
+          <Glyph name="search" color={c.muted} size={17} />
+          <TextInput accessibilityLabel="설정 검색" placeholder="검색" placeholderTextColor={c.muted}
+            value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none"
+            returnKeyType="search" style={[st.input, { color: c.ink }]} />
+          {!!query && <Pressable accessibilityRole="button" accessibilityLabel="검색 지우기" onPress={() => setQuery('')} style={st.clear}>
+            <Glyph name="clear" color={c.muted} size={18} />
+          </Pressable>}
+        </View>
+        {visible.map(({ title, items }, i) => (
+          <View key={title} style={i ? { borderTopWidth: 6, borderColor: c.chip } : undefined}>
+            <Text accessibilityRole="header" style={[st.sectionTitle, { color: c.muted }]}>{title}</Text>
+            {items.map(item => (
+              <Pressable key={item.icon} accessibilityRole="button"
+                onPress={() => { Keyboard.dismiss(); item.onPress(); }}
+                style={({ pressed }) => [st.row, pressed && { backgroundColor: c.chip }]}>
+                <Glyph name={item.icon} color={c.ink} />
+                <Text style={[st.label, { color: c.ink }]}>{item.label}</Text>
+                {item.detail && <Text style={[st.detail, { color: c.muted }]}>{item.detail}</Text>}
+                <Glyph name="next" color={c.muted} size={16} />
+              </Pressable>
+            ))}
           </View>
-          <Text style={[st.note, { color: c.muted }]}>숫자를 보여주는 단위만 바뀌어요. 지난 기록은 그대로예요.</Text>
-        </Section>
-
-        {canOpen('/notice', release) ? (
-          <Section title={locale === 'ja' ? '通知' : locale === 'en' ? 'Notifications' : '알림'} c={c}>
-            <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
-              <Row label={locale === 'ja' ? '通知設定' : locale === 'en' ? 'Notification settings' : '알림 설정'} onPress={() => setNotifications(true)} c={c} last />
-            </View>
-          </Section>
-        ) : null}
-
-        <Section title="서비스 정보" c={c}>
-          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Row label="이용약관" onPress={() => open('/terms')} c={c} />
-            <Row label="개인정보 처리방침" onPress={() => open('/privacy')} c={c} />
-            <Row label="3D 분석 국외 이전 동의" onPress={() => router.push('/lab/consent' as Href)} c={c} />
-            <Row label="그림 · 3D 모델 출처" onPress={() => setSheet('credits')} c={c} />
-            <Row label="문의하기" onPress={() => void Linking.openURL(`mailto:${CONTACT}`).catch(() => undefined)} c={c} last />
-          </View>
-        </Section>
-
-        <Section title="앱 정보" c={c}>
-          <View style={[st.group, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Row label="버전 · 이용 상태" detail={version} onPress={() => setSheet('app')} c={c} last />
-          </View>
-        </Section>
-        <Text style={[st.medical, { color: c.muted }]}>{MEDICAL_NOTICE}</Text>
+        ))}
+        {!visible.length && <Text accessibilityLiveRegion="polite" style={[st.empty, { color: c.muted }]}>검색 결과 없음</Text>}
+        {!query.trim() && <Text style={[st.medical, { color: c.muted }]}>{MEDICAL_NOTICE}</Text>}
       </ScrollView>
-
+      <View style={[st.header, { height: headerHeight }]} pointerEvents="box-none">
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {Platform.OS === 'ios' ? (
+            <>
+              <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+              <BlurView intensity={22} tint="dark" style={{ height: inset.top }} />
+              <Svg width="100%" height={headerHeight} style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <LinearGradient id="settingsShade" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor={c.page} stopOpacity={0.74} />
+                    <Stop offset="0.74" stopColor={c.page} stopOpacity={0.43} />
+                    <Stop offset="1" stopColor={c.page} stopOpacity={0.12} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#settingsShade)" />
+              </Svg>
+            </>
+          ) : <View style={[StyleSheet.absoluteFill, { backgroundColor: c.page }]} />}
+        </View>
+        <View style={st.toolbar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" onPress={() => router.back()}
+            style={({ pressed }) => [st.back, { backgroundColor: pressed ? c.chip : c.card, borderColor: c.line }]}>
+            <Glyph name="back" color={c.ink} />
+          </Pressable>
+          <Text accessibilityRole="header" style={[st.title, { color: c.ink }]} maxFontSizeMultiplier={1.6}>설정</Text>
+        </View>
+      </View>
       {notifications && canOpen('/notice', release) ? <NotificationSettings onClose={() => setNotifications(false)} /> : null}
       <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={() => setSheet(null)}>
         <View style={st.overlay}>
@@ -146,54 +209,36 @@ export default function SettingsScreen() {
   );
 }
 
-function Section({ title, children, c }: { title: string; children: ReactNode; c: Palette }) {
-  return (
-    <View style={st.section}>
-      <Text accessibilityRole="header" style={[st.sectionTitle, { color: c.ink }]}>{title}</Text>
-      {children}
-    </View>
-  );
+function matchesSetting(query: string, ...fields: (string | undefined)[]) {
+  const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, '');
+  const key = normalize(query);
+  return fields.some(field => field && normalize(field).includes(key));
 }
 
-function UnitRow<V extends string>({ label, hint, options, value, onChange, c, last }: {
-  label: string;
-  hint: string;
-  options: readonly { value: V; label: string }[];
-  value: V;
-  onChange: (v: V) => void;
-  c: Palette;
-  last?: boolean;
-}) {
-  const { width, fontScale } = useWindowDimensions();
-  const [rowWidth, setRowWidth] = useState(0);
-  const stacked = (rowWidth || Math.min(width, 760) - 32) - 30 < 260 * Math.max(1, fontScale);
-  return (
-    <View onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)} style={[st.unitRow, stacked && st.unitRowStack, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line }]}>
-      <View style={stacked ? { minWidth: 0 } : { flex: 1, minWidth: 0 }}>
-        <Text style={[st.unitLabel, { color: c.ink }]}>{label}</Text>
-        <Text style={[st.unitHint, { color: c.muted }]}>{hint}</Text>
-      </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel={`${label} 단위`} style={[st.segment, stacked && st.segmentStack, { backgroundColor: c.chip }]}>
-        {options.map((option) => {
-          const selected = value === option.value;
-          return (
-            <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => onChange(option.value)} style={[st.segmentItem, selected && { backgroundColor: c.raised }]}>
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: selected ? '700' : '500' }}>{option.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
-}
+const paths = {
+  length: 'M2 15L15 2l7 7L9 22z M12 5l3 3M9 8l2 2M6 11l3 3',
+  weight: 'M5 3h14q3 0 3 3v12q0 3-3 3H5q-3 0-3-3V6q0-3 3-3Z M6 9q6-5 12 0M12 12l3-4',
+  speed: 'M3 18a10 10 0 1 1 18 0z M12 14l5-6M5 12h1M12 5v1',
+  bell: 'M5 10a7 7 0 0 1 14 0c0 5 3 5 2 8H3c-1-3 2-3 2-8M10 21q2 2 4 0',
+  terms: 'M5 2h10l5 5v13q0 2-2 2H6q-2 0-2-2V4q0-2 1-2Z M14 2v6h6M8 12h8M8 16h6',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 15v2',
+  shield: 'M12 2Q8 5 3 5v6q0 7 9 11 9-4 9-11V5q-5 0-9-3Z M8 12l3 3 5-6',
+  cube: 'M12 2L3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
+  mail: 'M5 4h14q3 0 3 3v10q0 3-3 3H5q-3 0-3-3V7q0-3 3-3ZM3 6l9 7 9-7',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7v.5M11 11h1v6M10.5 17h3',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  clear: 'M6 6l12 12M6 18L18 6',
+  next: 'M8 3l9 9-9 9',
+  back: 'M16 3l-9 9 9 9',
+};
+type SymbolName = keyof typeof paths;
+type Item = { icon: SymbolName; label: string; detail?: string; keywords?: string; onPress: () => void };
 
-function Row({ label, detail, onPress, last, c }: { label: string; detail?: string; onPress: () => void; last?: boolean; c: Palette }) {
+function Glyph({ name, color, size = 24 }: { name: SymbolName; color: string; size?: number }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [st.row, pressed && { backgroundColor: c.chip }, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line }]}>
-      <Text style={{ color: c.ink, fontSize: 17, flex: 1 }} numberOfLines={2}>{label}</Text>
-      {detail ? <Text style={[st.note, { color: c.muted }]} numberOfLines={1}>{detail}</Text> : null}
-      <Icon name="chevron-right" size={16} color={c.muted} />
-    </Pressable>
+    <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+      <Path d={paths[name]} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </Svg>
   );
 }
 
@@ -207,20 +252,20 @@ function Fact({ label, value, c }: { label: string; value: string; c: Palette })
 }
 
 const st = StyleSheet.create({
-  body: { padding: SPACE.side, gap: SPACE.section },
-  section: { gap: 10 },
-  sectionTitle: { ...TYPE.section, paddingHorizontal: 3 },
+  header: { position: 'absolute', zIndex: 1, left: 0, right: 0, top: 0, justifyContent: 'flex-end' },
+  toolbar: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  back: { position: 'absolute', left: 16, top: 0, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  title: { fontWeight: '700', fontSize: 16 },
+  search: { marginHorizontal: 14, flexDirection: 'row', borderRadius: 24, alignItems: 'center', paddingLeft: 14, gap: 7 },
+  input: { flex: 1, minHeight: 44, paddingVertical: 8, fontSize: 16 },
+  clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { fontSize: 14, fontWeight: '600', marginHorizontal: 16, paddingTop: 17, paddingBottom: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 16, paddingVertical: 10 },
+  label: { fontSize: 16, marginLeft: 12, flex: 1, marginRight: 8 },
+  detail: { fontSize: 14, marginRight: 6, maxWidth: '40%' },
   note: { ...TYPE.sub, lineHeight: 18, paddingHorizontal: 3 },
-  medical: { ...TYPE.sub, lineHeight: 18, paddingHorizontal: 3 },
-  group: { borderRadius: RADIUS.card, overflow: 'hidden' },
-  unitRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 62, paddingHorizontal: 15 },
-  unitRowStack: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 14, gap: 10 },
-  segmentStack: { width: '100%', maxWidth: '100%' },
-  unitLabel: { fontSize: 15, fontWeight: '500' },
-  unitHint: { ...TYPE.sub },
-  segment: { width: '50%', maxWidth: 150, minWidth: 128, flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
-  segmentItem: { flex: 1, minHeight: CONTROL.compact, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 52, paddingVertical: 9 },
+  medical: { ...TYPE.sub, lineHeight: 18, margin: 16 },
+  empty: { textAlign: 'center', marginTop: 44, fontSize: 16 },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(6,15,29,0.36)' },
   sheet: { maxHeight: '84%', borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, paddingHorizontal: 18, paddingTop: 18, gap: 12 },
   sheetTitle: { fontSize: 18, fontWeight: '700' },

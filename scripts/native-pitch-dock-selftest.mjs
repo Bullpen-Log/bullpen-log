@@ -52,27 +52,24 @@ assert.equal(canUseSystemTabs({...env,tabs:pitchTabs(false)}),false);
 assert.equal(pitchTabs(false)[3].lockReason,'beta');
 assert.equal(userTabIndex(tabs,{actionOrigin:'user',provenance:4,selectedScreenKey:'/records'},1),-1);
 assert.equal(userTabIndex(tabs,{actionOrigin:'user',provenance:4,selectedScreenKey:tabs[2].href},1),2);
-const { pitchExchange, pitchDuration, PITCH_SWAP_MS } = await import('../native/src/pitch/navigation.ts');
+const { PITCH_SWAP_MS } = await import('../native/src/pitch/navigation.ts');
 assert.doesNotMatch(read('pitch/tab.tsx'), /GlassPress/);
 const exit = read('pitch/tab.tsx').split('export function PitchExit')[1].split('</Pressable>')[0];
 assert.match(exit, /onTouchStart=.*stopPropagation/, 'the exit tap must not trigger the parent content shrink');
 const { pitchClockStep } = await import('../native/src/pitch/navigation.ts');
 assert.equal(pitchClockStep(0, null, 500), 0);
 assert.equal(pitchClockStep(0, 16, 500), 16);
-assert.ok(pitchClockStep(0, 90, 500) <= 34);
+assert.ok(pitchClockStep(0, 90, 500) <= 23);
 assert.equal(pitchClockStep(490, 16, 500), 500);
 assert.equal(pitchClockStep(70, 800, 500), 500);
-assert.equal(pitchDuration(false, false), PITCH_SWAP_MS);
-for (const from of [false, true]) for (const to of [false, true]) {
-  const duration = pitchDuration(from, to);
-  assert.deepEqual(pitchExchange(0, from, to), {phase: 0, compact: Number(from)});
-  assert.deepEqual(pitchExchange(duration, from, to), {phase: PITCH_SWAP_MS, compact: Number(to)});
-  for (let t = 0; t <= duration; t++) {
-    const f = pitchExchange(t, from, to);
-    const r = pitchExchange(duration - t, to, from);
-    assert.equal(f.phase, PITCH_SWAP_MS - r.phase);
-    assert.ok(Math.abs(f.compact - r.compact) < 1e-6);
-    if (f.phase > 45 && f.phase < PITCH_SWAP_MS - 45) assert.equal(f.compact, 0);
+assert.ok(!shell.includes('returnCompact'), 'Exiting Pitch must never restore an earlier compact state');
+assert.ok(shell.split('const goTab =')[1].split('const navTo')[0].includes("if (locOf(href).path === '/videos') setBarCompact(false)"), 'Home video links must expand the dock too');
+assert.ok(read('shell/pitch-rail.tsx').includes('stage.compact || (stage.pitching && stage.expanding)'), 'Leaving a compact-origin Pitch visit must not fold the expanded rail again');
+assert.match(exitPitchHandler, /setBarCompact\(false\)/);
+assert.ok(read('shell/pitch-rail.tsx').includes('sinkerBarCompact.value'), 'Use the same live expansion as the underlying bar');
+for (const entering of [true, false]) {
+  for (let t = 0; t <= PITCH_SWAP_MS; t++) {
+    assert.equal(pitchSwapFrame(t, 0, entering, true).right, 0, 'Compact entry must not refold the glass');
   }
 }
 let frames = 0, peakTravel = 0, peakOpacity = 0;
@@ -104,8 +101,45 @@ for (const entering of [true, false]) {
   }
 }
 // Bound the largest change across a full 30 Hz video frame in both directions.
-assert.ok(peakTravel <= 0.06, 'glass edge jumped in one frame');
-assert.ok(peakOpacity <= 0.36, 'icon flashed in one frame');
-assert.ok(pitchSwapFrame(185,0,true).right >= 0.16);
+assert.ok(peakTravel <= 0.034, 'glass edge jumped in one frame');
+assert.ok(peakOpacity <= 0.28, 'icon flashed in one frame');
+assert.ok(pitchSwapFrame(245,0,true).right >= 0.16);
 assert.doesNotMatch(read('pitch/tab.tsx'), /<Segmented<Pane>|styles\.switchRow|투구로 돌아가기/);
+
+// The recorded iPhone 16 native row paints a 283pt rail starting at x=20.
+const { pitchSwapGeometry, pitchSwapBlend, iconBarLayout, systemTabLayout } = await import('../native/src/shell/tab-bar-motion.ts');
+const { pitchHandoffCompact } = await import('../native/src/shell/tab-bar-motion.ts');
+const heldWidth = pitchSwapGeometry(283, 4, true, pitchHandoffCompact(1, true, true), false).scaleX * 283;
+assert.ok(Math.abs(heldWidth - 257) < 1, 'Match the pressed UIKit rail at handoff');
+for (const k of [0, 0.2, 0.5, 1]) {
+  assert.equal(pitchHandoffCompact(k, false, true), k);
+  assert.equal(pitchHandoffCompact(k, true, false), k);
+}
+assert.equal(pitchHandoffCompact(0, true, true), 0);
+assert.ok(read('shell/pitch-rail.tsx').includes('target.length, system, sinkerBarCompact.value, isDevice'), 'Use live target geometry even if the clock finishes before the spring');
+const nativeRest = pitchSwapGeometry(283, 4, true, 0, true);
+const pitchCenter = 20 + nativeRest.pad + (283 - 2 * nativeRest.pad) / 8;
+assert.ok(Math.abs(pitchCenter - 61.74) < 0.5, 'native icon and transition icon must share the first cell center');
+const simRest = pitchSwapGeometry(283, 4, true, 0, false);
+assert.ok(Math.abs(20 + simRest.pad + (283 - 2 * simRest.pad) / 8 - 66.59) < 0.5,
+  'simulator overlay must meet the simulator UIKit center');
+for (const [width, count, system] of [[283,4,true], [220,4,true], [195,4,false], [275,5,false]]) {
+  const resting = system ? systemTabLayout : iconBarLayout;
+  for (const k of [0, 0.25, 0.5, 1]) {
+    const swap = pitchSwapGeometry(width, count, system, k, true);
+    const live = resting(width, count, false, k);
+    assert.equal(swap.scaleX, live.scaleX);
+    assert.equal(swap.scaleY, live.scaleY);
+    assert.equal(swap.glyphSize, live.glyph * 26);
+    if (!system) assert.equal(swap.pad * swap.scaleX, live.pad);
+  }
+}
+
+const custom = pitchSwapGeometry(283, 4, false, 0, true);
+assert.equal(pitchSwapBlend(custom, nativeRest, 0).lensInset, 0);
+assert.equal(pitchSwapBlend(custom, nativeRest, 0.5).lensInset, -5);
+assert.equal(pitchSwapBlend(custom, nativeRest, 1).lensInset, -10);
+assert.deepEqual(pitchSwapBlend(nativeRest, custom, 0), nativeRest);
+assert.deepEqual(pitchSwapBlend(nativeRest, custom, 1), custom);
+assert.equal(pitchSwapBlend(nativeRest, custom, 0.5).pad, (nativeRest.pad + custom.pad) / 2);
 console.log('Pitch dock order, routing, guards and motion passed.', {frames,peakTravel,peakOpacity});

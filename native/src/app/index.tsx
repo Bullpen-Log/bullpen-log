@@ -597,7 +597,6 @@ export default function SiteScreen() {
   const nowIndex = showPitch ? 0 : showHome ? 1 : showTraining ? 2 : showRecords ? 3 : showCoach ? 4 : showDugout ? 5 : showNutrition ? 6 : -1;
   const [pagerIndex, setPagerIndex] = useState(1);
   const [pane, setPane] = useState<PitchPane>('home');
-  const returnCompact = useRef(false);
   const [pitchLog, setPitchLog] = useState(false);
   // Keep the outgoing pane in place during the slide. Reset on the next entry.
   if (showPitch && pagerIndex !== 0 && pane !== 'home') setPane('home');
@@ -815,6 +814,7 @@ export default function SiteScreen() {
     if (href === '/coach?view=week') href = COACH_PATH;
     if (goRecords(href)) return;
     if (!open(href)) return noticeLocked();
+    if (locOf(href).path === '/videos') setBarCompact(false);
     /*
      * 운동을 마치거나 트레이닝 첫 설정을 끝낸 뒤의 '/training' — 2026-10-21 트레이닝이 종목 바 안으로 들어가 하단 탭에서 못 찾고 웹 '오늘 운동'이 열렸다.
      * 앱 트레이닝 첫 화면(TrainingTab, ?view=home — 트레이닝 홈 카드가 여는 곳)으로. 잠겼으면 웹이 첫 설정으로 보낸다
@@ -988,7 +988,6 @@ export default function SiteScreen() {
     setSeen(UNSEEN);
     setPane('home');
     setPitchLog(false);
-    returnCompact.current = false;
     setWebHome(false);
     setWebNutrition(false);
     /* 웹 창(설정 · 내 정보)을 연 채 로그아웃하면 웹이 webfront:false 를 안 보내, 다시 로그인해도 탭 막대 · 앱 판이 숨은 채였다 */
@@ -1164,8 +1163,7 @@ export default function SiteScreen() {
   const coachSlot = today && seenCoach && open(COACH_PATH) ? <CoachMainTab key="coach" bottom={tabBottom} /> : null;
   const exitPitch = useCallback(() => {
     Keyboard.dismiss();
-    setBarCompact(returnCompact.current);
-    returnCompact.current = false;
+    setBarCompact(false);
     navTo.current('/today');
   }, []);
   useFocusEffect(useCallback(() => {
@@ -1192,10 +1190,7 @@ export default function SiteScreen() {
 
   /* 가이드와 교정은 앱 안에서만 전환한다. 영상은 기존 접근 검사와 날짜 이동 경로를 쓴다. */
   const pressVisibleTab = (t: ShellTab) => {
-    if (!showPitch) {
-      returnCompact.current = t.href === '/videos' && !t.locked && barCompact;
-      return pressTab(t);
-    }
+    if (!showPitch) return pressTab(t);
     const next = pitchPane(t.href);
     if (!next) return;
     if (next === 'videos') return openWeb(PITCH_VIDEO);

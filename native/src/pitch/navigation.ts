@@ -49,9 +49,7 @@ function ease(ms: number, start: number, duration: number) {
 
 // The reference keeps about four fifths of the glass visible at its narrowest.
 // Let the edge reverse smoothly, with a longer glide on the way out.
-export const PITCH_SWAP_MS = 500;
-const RESIZE_MS = 150;
-const RESIZE_LEAD = 110;
+export const PITCH_SWAP_MS = 540;
 
 // Start on a displayed frame. A busy mount must not skip the fold. After a
 // long interruption (e.g. the app was suspended), show the destination.
@@ -59,40 +57,27 @@ export function pitchClockStep(current: number, delta: number | null, duration: 
   'worklet';
   if (delta === null || delta <= 0) return current;
   if (delta >= 250) return duration;
-  return Math.min(duration, current + Math.min(delta, 1000 / 30));
-}
-
-export function pitchDuration(fromCompact: boolean, toCompact: boolean) {
-  'worklet';
-  return PITCH_SWAP_MS + (fromCompact ? RESIZE_LEAD : 0) + (toCompact ? RESIZE_LEAD : 0);
-}
-
-export function pitchExchange(ms: number, fromCompact: boolean, toCompact: boolean) {
-  'worklet';
-  // Overlap the last 40ms of the resize so the two moves read as one gesture.
-  const elapsed = ms - (fromCompact ? RESIZE_LEAD : 0);
-  const phase = Math.max(0, Math.min(PITCH_SWAP_MS, elapsed));
-  const compact = (fromCompact ? 1 - ease(ms, 0, RESIZE_MS) : 0) +
-    (toCompact ? ease(ms, pitchDuration(fromCompact, true) - RESIZE_MS, RESIZE_MS) : 0);
-  return { phase, compact };
+  return Math.min(duration, current + Math.min(delta, 1000 / 45));
 }
 
 // Mirror the glass and the anchored ball on exit. Both sets of icons get a
 // soft landing, rather than playing the rapid fade-out backwards on return.
-export function pitchSwapFrame(time: number, index: number, entering: boolean) {
+export function pitchSwapFrame(time: number, index: number, entering: boolean, expanding = false) {
   'worklet';
   const ms = entering ? time : PITCH_SWAP_MS - time;
-  const swell = ease(ms, 0, 185) * (1 - ease(ms, 185, 310));
+  const swell = ease(ms, 0, 245) * (1 - ease(ms, 245, PITCH_SWAP_MS - 245));
   const slot = Math.max(0, Math.min(2, index - 1));
-  const fade = (2 - slot) * (entering ? 12 : 27);
-  const appear = (entering ? 168 : 211) + slot * 36;
-  const pop = ease(time, appear, 158);
+  const fade = (2 - slot) * (entering ? 10 : 15);
+  const appear = (entering ? 208 : 220) + slot * 24;
+  const pop = ease(time, appear, 200);
   return {
-    right: 0.19 * swell,
-    ball: 1 + 0.105 * swell,
-    old: 1 - ease(time, fade, 140),
+    // Expansion already supplies the rail motion. Only swap the icons in that case.
+    right: expanding ? 0 : 0.16 * swell,
+    ball: 1 + 0.075 * swell,
+    old: 1 - ease(time, fade, 185),
     next: pop,
-    settle: pop * (1 - ease(time, appear + 146, 70)),
-    lens: ease(time, entering ? 148 : 256, 192),
+    settle: pop * (1 - ease(time, appear + 180, 90)),
+    lens: ease(time, entering ? 94 : 166, 252),
+    previousLens: 1 - ease(time, 0, 180),
   };
 }

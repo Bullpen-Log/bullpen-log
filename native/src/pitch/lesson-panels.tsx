@@ -94,13 +94,13 @@ export function ProgramRail({ active, compact = false }: { active: string | null
   return (
     <View style={{ gap: 10 }}>
       <View style={styles.head}>
-        <Text style={[styles.h20, { color: c.ink }]}>스로잉 프로그램</Text>
-        <Press accessibilityRole="button" accessibilityLabel="스로잉 프로그램 전체 보기" onPress={() => pushOpen(LESSON as Href)} style={styles.more}>
+        <Text style={[styles.h20, { color: c.ink }]}>투구 프로그램</Text>
+        <Press accessibilityRole="button" accessibilityLabel="투구 프로그램 전체 보기" onPress={() => pushOpen(LESSON as Href)} style={styles.more}>
           <Text style={[styles.t15, { color: c.link }]}>{`전체 ${MECHANICS_LEVELS.length}`}</Text>
           <Icon name="chevron-right" size={14} color={c.link} />
         </Press>
       </View>
-      <LockCover locked={locked} label="스로잉 프로그램" radius={RADIUS.card}>
+      <LockCover locked={locked} label="투구 프로그램" radius={RADIUS.card}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.rail}>
           {MECHANICS_LEVELS.map((l) => (
             <Press
