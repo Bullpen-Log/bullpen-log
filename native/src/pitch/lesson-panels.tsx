@@ -1,3 +1,4 @@
+import { ProgramTile } from './program-tile';
 import { type Href } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +15,8 @@ import { useOnTabActive } from '~/shell/tab-pager';
 import { useScreenData } from '~/training/screen';
 import { CompareMark, PitcherMark } from './dock-art';
 import type { HomeProgram } from './today-card';
+import { THROWING_PROGRAM_GROUPS, THROWING_PROGRAMS, throwingHref } from '@/lib/mechanics/throwing-catalog';
+import { levelPreviewHref, programPreviewHref } from './program-preview';
 
 /**
  * 투구 탭(= 투구 레슨)의 화면 조각(2026-12-20 김민 확정 시안 15 · 16) — 홈의 도구 둘 · 스로잉 프로그램 · 드릴 영상, 가이드, 교정.
@@ -86,46 +89,39 @@ function ToolLabel({ title, c }: { title: string; c: Palette }) {
   );
 }
 
-/** 스로잉 프로그램 — 수준 넷을 옆으로 넘기는 카드. 누르면 투구 레슨 화면(수준 고르기 · 오늘 훈련). 진행 중인 수준에는 '진행 중' */
+/**
+ * 투구 프로그램 — 수준 넷을 옆으로 넘기는 카드(진행 중인 수준에는 '진행 중') · 그 뒤 목적별 프로그램 일곱(@/lib/mechanics/throwing-catalog).
+ * 열한 카드 모두 저마다의 미리보기(R4 — ./program-preview.ts 주소)를 연다. 수준 미리보기의 시작은 투구 레슨 화면(수준 고르기), 공개
+ * 프로그램 미리보기의 시작은 실행 화면(시작 · 세션 기록 · 일정 · 지난 기록). '전체'는 둘을 함께 보고 진행 중인 프로그램을 이어 하는 화면
+ * (진행 상태는 그 화면이 서버에서 읽는다 — 이 줄은 묻지 않는다).
+ */
 export function ProgramRail({ active, compact = false }: { active: string | null; compact?: boolean }) {
   const c = usePalette();
   const release = useRelease();
   const locked = !canOpen(LESSON, release);
+  const [railWidth, setRailWidth] = useState(0);
+  const tileWidth = Math.max(120, (railWidth - 12) / 2);
   return (
     <View style={{ gap: 10 }}>
       <View style={styles.head}>
         <Text style={[styles.h20, { color: c.ink }]}>투구 프로그램</Text>
-        <Press accessibilityRole="button" accessibilityLabel="투구 프로그램 전체 보기" onPress={() => pushOpen(LESSON as Href)} style={styles.more}>
-          <Text style={[styles.t15, { color: c.link }]}>{`전체 ${MECHANICS_LEVELS.length}`}</Text>
+        <Press accessibilityRole="button" accessibilityLabel="투구 프로그램 전체 보기" onPress={() => pushOpen(throwingHref() as Href)} style={styles.more}>
+          <Text style={[styles.t15, { color: c.link }]}>{`전체 ${MECHANICS_LEVELS.length + THROWING_PROGRAMS.length}`}</Text>
           <Icon name="chevron-right" size={14} color={c.link} />
         </Press>
       </View>
       <LockCover locked={locked} label="투구 프로그램" radius={RADIUS.card}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.rail}>
-          {MECHANICS_LEVELS.map((l) => (
-            <Press
-              key={l.key}
-              card
-              accessibilityRole="button"
-              accessibilityLabel={`${l.name} 프로그램, ${l.line}${active === l.name ? ', 진행 중' : ''}`}
-              onPress={() => pushOpen(LESSON as Href)}
-              style={[styles.program, { minHeight: compact ? 124 : 148, backgroundColor: c.card, boxShadow: c.float }]}
-            >
-              <HomeCardLight c={c} radius={RADIUS.card} />
-              {active === l.name ? (
-                <View style={[styles.badge, { backgroundColor: withAlpha(c.link, 0.14) }]}>
-                  <Text style={[styles.t13, { color: c.link }]}>진행 중</Text>
-                </View>
-              ) : null}
-              <View style={{ gap: 4 }}>
-                <Text style={[styles.h20, { color: c.ink }]}>{l.name}</Text>
-                <Text lineBreakStrategyIOS="hangul-word" numberOfLines={2} style={[styles.t15, { color: c.muted }]}>
-                  {l.line}
-                </Text>
-              </View>
-            </Press>
-          ))}
-        </ScrollView>
+        <View onLayout={e => setRailWidth(e.nativeEvent.layout.width)}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={tileWidth + 12} decelerationRate="fast"
+            style={styles.bleed} contentContainerStyle={[styles.rail, { paddingVertical: compact ? 2 : 6 }]}>
+            {MECHANICS_LEVELS.map(l => (
+              <ProgramTile key={l.key} id={l.key} width={tileWidth} active={active === l.name} onPress={() => pushOpen(levelPreviewHref(l.key) as Href)} />
+            ))}
+            {THROWING_PROGRAM_GROUPS.flatMap(({ programs }) => programs.map(p => (
+              <ProgramTile key={p.id} id={p.id} width={tileWidth} onPress={() => pushOpen(programPreviewHref(p.id) as Href)} />
+            )))}
+          </ScrollView>
+        </View>
       </LockCover>
     </View>
   );
@@ -265,8 +261,6 @@ const styles = StyleSheet.create({
   more: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 44, paddingLeft: 12 },
   bleed: { marginHorizontal: -16 },
   rail: { paddingHorizontal: 16, gap: 12 },
-  program: { width: 200, borderRadius: RADIUS.card, padding: 16, justifyContent: 'flex-end' },
-  badge: { position: 'absolute', top: 14, left: 14, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 4 },
   rowCard: { borderRadius: RADIUS.card },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
   rowIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

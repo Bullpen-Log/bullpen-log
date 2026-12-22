@@ -21,6 +21,7 @@ import {
   type SkillView,
 } from '@/lib/mechanics/progression';
 import type { SessionDrillView } from '@/lib/mechanics/load';
+import { readThrowingState, type ThrowingState } from '@/lib/mechanics/throwing';
 import {
   ARM_PAIN_ROUTINE_MIN_AGE,
   CHECKIN_PARTS,
@@ -102,6 +103,11 @@ export type ProgramState = {
    * 다시 볼 때 그 둘로 거꾸로 셈하지 않고 마친 때 묶어 둔 이것만 읽는다. 최근 FINISHED_KEEP 개.
    */
   finishedRuns?: MechanicsFinishSummary[];
+  /**
+   * 미국 공개 스로잉 프로그램의 진행(THROWING-CATALOG-R2, lib/mechanics/throwing.ts) — 수준 · 처방과 따로 간다. 시작한 적이 없으면 없다.
+   * 수준을 고르거나 처음부터 해도 이 칸은 그대로(keepAcrossLevel).
+   */
+  throwing?: ThrowingState;
 };
 
 export type MechanicsAttempt = {
@@ -559,6 +565,26 @@ export function readProgramState(json: unknown): ProgramState {
           },
         }
       : {}),
+    ...(isThrowingRaw(raw.throwing) ? { throwing: readThrowingState(raw.throwing) } : {}),
+  };
+}
+
+const isThrowingRaw = (x: unknown) => !!x && typeof x === 'object' && (x as Record<string, unknown>).v === 1;
+
+/**
+ * 수준을 새로 고르거나(startMechanicsProgram) 수준 없이 처방을 시작할 때(startMechanicsFocus) 이어 붙이는 칸 — 수준과 상관없는 기록 ·
+ * 처방 · 스로잉 프로그램. 처방 시작은 focus · focusHistory 를 뒤에서 덮어쓴다.
+ */
+export function keepAcrossLevel(prev: ProgramState | null): Partial<ProgramState> {
+  return {
+    focusHistory: prev?.focusHistory ?? [],
+    ...(prev?.gear ? { gear: prev.gear } : {}),
+    films: prev?.films ?? [],
+    practice: prev?.practice ?? [],
+    finishedRuns: prev?.finishedRuns ?? [],
+    throwLog: prev?.throwLog ?? null,
+    focus: prev?.focus ?? null,
+    ...(prev?.throwing ? { throwing: prev.throwing } : {}),
   };
 }
 
@@ -577,6 +603,7 @@ export function programStateJson(state: ProgramState) {
     attempt: state.attempt ?? null,
     finishedRuns: (state.finishedRuns ?? []).slice(-FINISHED_KEEP),
     ...(state.gear ? { gear: state.gear } : {}),
+    ...(state.throwing ? { throwing: state.throwing } : {}),
   };
 }
 

@@ -29,6 +29,19 @@ import { dbDate } from '@/lib/nutrition/days';
 import { isLevelKey } from '@/lib/mechanics/levels';
 import { loadCurrentMechanicsFold, loadMechanicsEquipment, loadMechanicsProgram } from '@/lib/mechanics/load';
 import { loadFocusOffer } from '@/lib/mechanics/focus-load';
+import { ageFromBirthDate } from '@/lib/profile';
+import {
+  advancePhase,
+  completeSession,
+  emptyThrowingState,
+  openSession,
+  setAnchor,
+  startPlan,
+  throwingView,
+  type ThrowingFold,
+  type ThrowingPlanView,
+  type ThrowingState,
+} from '@/lib/mechanics/throwing';
 import {
   countFeel,
   canUseVariant,
@@ -43,6 +56,7 @@ import {
   isFilmVerdict,
   isThrowingDrill,
   isArmLoaded,
+  keepAcrossLevel,
   levelAdvice,
   programStateJson,
   readProgramState,
@@ -83,21 +97,11 @@ export async function startMechanicsProgram(level: string): Promise<Result> {
       select: { progress: true },
     });
     const prevState = prev ? readProgramState(prev.progress) : null;
-    const progress = asJson(
-      programStateJson({
-        ...freshState(level),
-        focusHistory: prevState?.focusHistory ?? [],
-        ...(prevState?.gear ? { gear: prevState.gear } : {}),
-        films: prevState?.films ?? [],
-        practice: prevState?.practice ?? [],
-        /* 마친 세션의 완료 요약도 지킨다 — 수준을 바꿔도 지난 완료 기록은 그대로 보인다 */
-        finishedRuns: prevState?.finishedRuns ?? [],
-        /* 오늘 드릴로 던진 공 알림도 지킨다 — 같은 날 수준을 바꿔도 남길 공은 그대로 */
-        throwLog: prevState?.throwLog ?? null,
-        /* 3D 리포트 처방도 지킨다 — 처방은 수준 세션의 드릴 칸만 바꾸는 것이라 수준을 바꿔도 이어 간다 */
-        focus: prevState?.focus ?? null,
-      })
-    );
+    /*
+     * 수준과 상관없는 칸은 지킨다(keepAcrossLevel) — 견준 결과 · 수행 · 마친 세션 요약 · 오늘 던진 공 알림 · 3D 처방(처방은 수준 세션의
+     * 드릴 칸만 바꾸는 것이라 수준을 바꿔도 이어 간다) · 스로잉 프로그램 진행(THROWING-CATALOG-R2).
+     */
+    const progress = asJson(programStateJson({ ...freshState(level), ...keepAcrossLevel(prevState) }));
     const focus = prevState?.focus?.reportId ?? null;
     await prisma.mechanicsProgram.upsert({
       where: { userId: user.id },
@@ -137,16 +141,8 @@ export async function startMechanicsFocus(input: {
       return { error: '분석 결과가 바뀌었어요. 리포트를 다시 확인해 주세요.' };
     const level = prevState?.level ?? (isLevelKey(input.level) ? input.level : null);
     if (!level) return { error: '수준을 먼저 골라 주세요.' };
-    const base = prevState?.level
-      ? prevState
-      : {
-          ...freshState(level),
-          practice: prevState?.practice ?? [],
-          ...(prevState?.gear ? { gear: prevState.gear } : {}),
-          films: prevState?.films ?? [],
-          finishedRuns: prevState?.finishedRuns ?? [],
-          throwLog: prevState?.throwLog ?? null,
-        };
+    /* focus · focusHistory 는 아래에서 덮어쓴다 */
+    const base = prevState?.level ? prevState : { ...freshState(level), ...keepAcrossLevel(prevState) };
     const runId = randomUUID();
     const progress = asJson(
       programStateJson({
@@ -780,4 +776,133 @@ export async function loadMechanicsFinish(input?: {
     ? (attempt?.id === id && attempt.summary) || runs.find((r) => r.attemptId === id)
     : (runs.at(-1) ?? (attempt?.completed ? attempt.summary : null));
   return summary ? { status: 'completed', summary } : { status: 'missing' };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------
+ * 미국 공개 스로잉 프로그램 실행(THROWING-CATALOG-R2, 2026-12-22) — 투구 탭 '스로잉 프로그램'(native/src/app/training-mechanics/programs.tsx).
+ * 상태는 MechanicsProgram.progress.throwing 한 칸(lib/mechanics/throwing.ts — 순수 전이). 원래 수준 · 3D 처방과 따로 간다.
+ * 모든 쓰기는 같은 사람 잠금(withMechanicsTransaction) 안에서 읽고 → 전이하고 → 쓴다. 날짜는 서버(appNow), 나이는 프로필 생년월일,
+ * 팔 쓰는 칸은 접기 판정(loadCurrentMechanicsFold)으로 막는다(되돌리기 없음). 투구 기록(PitchLog)은 쓰지 않는다 — 투구 수는 사용자가 따로 남긴다.
+ * ------------------------------------------------------------------------------------------------------------------------------ */
+
+type ThrowingResult = { ok: true } | { error: string; code?: string };
+type ThrowingErr = { error: string; code?: string };
+
+const asFold = (f: { because: string; reason: string } | null): ThrowingFold => (f ? { because: f.because, reason: f.reason } : null);
+const throwingAge = async (tx: Prisma.TransactionClient, userId: string) => {
+  const u = await tx.user.findUnique({ where: { id: userId }, select: { birthDate: true } });
+  return u?.birthDate ? ageFromBirthDate(u.birthDate, appNow()) : null;
+};
+const isInput = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const UPDATE_APP = '앱을 업데이트한 뒤 다시 시작해 주십시오.';
+const nowParts = () => {
+  const now = appNow();
+  return { today: toDateKey(now), now: now.toISOString() };
+};
+
+/** 진행 중인 run 을 바꾸는 쓰기 하나 — 잠금 안에서 읽고 전이하고 쓴다. 프로그램 줄이 없으면(시작 전) 바뀐 화면으로 본다 */
+async function changeThrowing<T extends { state: ThrowingState }>(
+  userId: string,
+  step: (s: ThrowingState, tx: Prisma.TransactionClient) => Promise<T | ThrowingErr> | T | ThrowingErr
+): Promise<({ ok: true } & Omit<T, 'state'>) | ThrowingErr> {
+  return withMechanicsTransaction(userId, async (tx) => {
+    const row = await tx.mechanicsProgram.findUnique({ where: { userId }, select: { progress: true } });
+    if (!row) return { error: '진행 중인 프로그램이 변경되었습니다.\n화면을 다시 열어 주십시오.', code: 'stale' };
+    const prog = readProgramState(row.progress);
+    const before = prog.throwing ?? emptyThrowingState();
+    const r = await step(before, tx);
+    if ('error' in r) return r;
+    const { state, ...rest } = r;
+    /* 같은 요청을 다시 보낸 것(상태 그대로)은 쓰지 않는다 */
+    if (state !== before)
+      await tx.mechanicsProgram.update({ where: { userId }, data: { progress: asJson(programStateJson({ ...prog, throwing: state })) } });
+    return { ok: true as const, ...rest };
+  });
+}
+
+/** 화면이 그리는 것 — 진행 중 · 오늘 칸 · 일정 · 지난 기록 · 프로그램마다 나이 관문. 읽기만 한다(인자는 화면 틀 계약 때문에 받고 쓰지 않는다) */
+export async function loadThrowingPlan(_arg?: unknown): Promise<{ ok: true } & ThrowingPlanView> {
+  void _arg;
+  const user = await requireUser();
+  const [row, age, fold] = await Promise.all([
+    db.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } }),
+    throwingAge(db, user.id),
+    loadCurrentMechanicsFold(user.id, db),
+  ]);
+  const state = (row ? readProgramState(row.progress).throwing : null) ?? emptyThrowingState();
+  return { ok: true, ...throwingView(state, { today: toDateKey(appNow()), age, fold: asFold(fold) }) };
+}
+
+/** 시작(바꾸기 포함) — 프로그램 줄이 없으면 수준을 안 고른 줄을 만든다. 다른 프로그램이 진행 중이면 expectedRunId 로 확인받는다 */
+export async function startThrowingPlan(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.programId !== 'string') return { error: UPDATE_APP };
+  const variant = typeof input.variant === 'string' ? input.variant : null;
+  const anchor = typeof input.anchor === 'string' ? input.anchor : null;
+  const expectedRunId = typeof input.expectedRunId === 'string' ? input.expectedRunId : null;
+  const confirmations = Array.isArray(input.confirmations)
+    ? input.confirmations.filter((c): c is string => typeof c === 'string').slice(0, 5)
+    : [];
+  const { runId, programId } = input;
+  return withMechanicsTransaction(user.id, async (tx) => {
+    const row = await tx.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } });
+    const prog = row ? readProgramState(row.progress) : freshState(null);
+    const age = await throwingAge(tx, user.id);
+    const r = startPlan(prog.throwing ?? emptyThrowingState(), {
+      runId,
+      programId,
+      variant,
+      anchor,
+      confirmations,
+      expectedRunId,
+      today: toDateKey(appNow()),
+      age,
+    });
+    if ('error' in r) return r;
+    if (r.already) return { ok: true as const };
+    const progress = asJson(programStateJson({ ...prog, throwing: r.state }));
+    await tx.mechanicsProgram.upsert({ where: { userId: user.id }, create: { userId: user.id, focus: null, progress }, update: { progress } });
+    return { ok: true as const };
+  });
+}
+
+/** 선발 — 지난 등판일을 다시 정한다 */
+export async function setThrowingAnchor(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.anchor !== 'string') return { error: UPDATE_APP };
+  const { runId, anchor } = input;
+  return changeThrowing(user.id, (s) => setAnchor(s, { runId, anchor, today: nowParts().today }));
+}
+
+/** 세션 시작 — 오늘 할 칸(불펜은 고른 상황). 팔 쓰는 칸은 접는 날 막는다. 돌려주는 token 으로 완료한다(다른 기기에서 연 세션이면 그 token) */
+export async function startThrowingSession(input: unknown): Promise<{ ok: true; token: string } | ThrowingErr> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.stepKey !== 'string' || typeof input.token !== 'string')
+    return { error: UPDATE_APP };
+  const { runId, stepKey, token } = input;
+  return changeThrowing<{ state: ThrowingState; token: string }>(user.id, async (s, tx) => {
+    const [age, fold] = await Promise.all([throwingAge(tx, user.id), loadCurrentMechanicsFold(user.id, tx)]);
+    const r = openSession(s, { runId, stepKey, token, ...nowParts(), age, fold: asFold(fold) });
+    return 'error' in r ? r : { state: r.state, token: r.open.token };
+  });
+}
+
+/** 완료 기록 — 같은 token 을 다시 보내도 한 번만 남는다 */
+export async function completeThrowingSession(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.token !== 'string') return { error: UPDATE_APP };
+  const { runId, token } = input;
+  return changeThrowing(user.id, (s) => {
+    const r = completeSession(s, { runId, token, ...nowParts() });
+    return 'error' in r ? r : { state: r.state };
+  });
+}
+
+/** 단계를 끝냈다고 직접 정한다 — 이 단계의 세션이 있어야 한다 */
+export async function advanceThrowingPhase(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || !Number.isInteger(input.phase)) return { error: UPDATE_APP };
+  const runId = input.runId,
+    phase = input.phase as number;
+  return changeThrowing(user.id, (s) => advancePhase(s, { runId, phase, today: nowParts().today }));
 }
