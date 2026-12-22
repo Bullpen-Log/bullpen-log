@@ -72,6 +72,10 @@ export type SelectorQuery = {
   noRelease: boolean;
 };
 
+/** 그 칸에서 고를 수 있는 드릴인가 — 숨긴 드릴(hold.ts)은 드릴로 안 나온다. 파워는 자기 운동 ID 라 따로 */
+const pickable = (d: SelectorDrill, lane: Lane) =>
+  lane === 'power' ? Boolean(d.power) && !d.provisional : d.drill && !d.powerOnly && !d.deferred && !d.provisional && !isHeldDrill(d.id);
+
 /* ----------------------------- 장비 ----------------------------- */
 
 export type KitGroup = '도구' | '공간' | '지지' | '사람';
@@ -83,9 +87,9 @@ const GROUP: Record<string, KitGroup> = {
 export const kitGroupOf = (key: string): KitGroup => GROUP[key] ?? '도구';
 export const KIT_GROUPS: readonly KitGroup[] = ['도구', '공간', '지지', '사람'];
 export const kitLabel = (key: string) => SELECTOR_EQUIPMENT[key] ?? key;
-/** 고를 수 있는 장비 열쇠 — 데이터에 실제 쓰인 것만, 묶음 · 표의 차례대로 */
+/** 고를 수 있는 장비 열쇠 — 지금 고를 수 있는 드릴 · 파워에 쓰인 것만, 묶음 · 표의 차례대로 */
 export const KIT_KEYS: readonly string[] = (() => {
-  const used = new Set(SELECTOR_DRILLS.flatMap((d) => [...d.need, ...d.alt.flat()]));
+  const used = new Set(SELECTOR_DRILLS.filter((d) => pickable(d, 'main') || pickable(d, 'power')).flatMap((d) => [...d.need, ...d.alt.flat()]));
   return Object.keys(SELECTOR_EQUIPMENT).filter((k) => used.has(k));
 })();
 
@@ -142,9 +146,6 @@ export const removeKit = (kit: readonly string[], key: string) => kit.filter((k)
 
 export type Preset = { key: string; label: string; add: string[]; set?: Partial<Pick<SelectorQuery, 'goal' | 'lane' | 'level' | 'facet'>> };
 export const PRESETS: readonly Preset[] = [
-  { key: 'waterbag-box', label: '워터백과 박스', add: ['a', 'step'] },
-  { key: 'band2', label: '밴드 2개', add: ['d', 'd2'] },
-  { key: 'band-waterball', label: '밴드와 워터볼', add: ['d', 'o'] },
   { key: 'small-ball', label: '작은 공', add: ['s'] },
   { key: 'big-ball', label: '큰 공', add: ['l'] },
   { key: 'adv-warmup', label: '상급자 워밍업', add: ['p', 'rear'], set: { goal: '역방향 팔 동작', lane: 'prep', level: 3, facet: null } },
@@ -162,8 +163,6 @@ export function presetOn(q: SelectorQuery, p: Preset) {
 }
 
 /* ----------------------------- 목적 · 움직임 ----------------------------- */
-
-const pickable = (d: SelectorDrill, lane: Lane) => (lane === 'power' ? Boolean(d.power) && !d.provisional : d.drill && !d.powerOnly && !d.deferred && !d.provisional);
 
 /** 고를 수 있는 목적 — 고를 드릴이 하나라도 있는 것, 많은 차례(탑 포지션은 목적이 아니다) */
 export const GOALS: readonly string[] = (() => {

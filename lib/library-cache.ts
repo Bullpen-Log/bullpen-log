@@ -225,20 +225,22 @@ export const allGuides = unstable_cache(
    * :v21 — 2026-11-22 '리드암 외전 + 워터볼' 숨김(김민 "의미없는 훈련 — 아예 삭제").
    * :v22 — 2026-12-09 '레그 리프트 모멘텀 슬라이드' 지움(scripts/shoot-later-cleanup-2026-12-09.mjs).
    * :v23 — 같은 날 미룬 촬영 드릴 열둘 지움(바이퍼 넷 · 겹치는 것 · 쓸모 적은 것, 같은 스크립트).
+   * :v25 — 2026-12-22 '레그 리프트 드리프트 → 힌지'를 기초 단계로(scripts/drill-curation-2026-12-22.mjs).
    */
-  ['library:guides:v24'],
+  ['library:guides:v25'],
   { tags: [LIBRARY_TAG] }
 );
 
-/** 숨기지 않은 드릴만 — 투구 드릴 영상 화면이 보는 목록('나중에 촬영' 칸도 보인다) */
+/**
+ * 사용자에게 보이는 드릴 — 숨긴 것 · 보류(lib/mechanics/hold.ts) · '나중에 촬영'(영상 전)을 뺀다. 운동의 visibleExercises 와 같은 규칙.
+ * 2026-12-22 김민: 영상 전 드릴은 목록에도 보이지 않는다(그전에는 '영상 준비 중'으로 보였다).
+ */
 export async function visibleGuides(): Promise<CachedGuide[]> {
-  return (await allGuides()).filter((g) => g.hiddenAt == null && !isHeldDrill(g.id));
+  return (await allGuides()).filter((g) => g.hiddenAt == null && !isHeldDrill(g.id) && g.category !== LATER_CATEGORY);
 }
 
-/** 트레이닝이 고를 수 있는 드릴 — 숨긴 것과 '나중에 촬영'(영상 전)을 뺀다. 운동의 visibleExercises 와 같은 규칙 */
-export async function trainingGuides(): Promise<CachedGuide[]> {
-  return (await visibleGuides()).filter((g) => g.category !== LATER_CATEGORY);
-}
+/** 트레이닝이 고를 수 있는 드릴 — 지금은 보이는 드릴과 같다 */
+export const trainingGuides = visibleGuides;
 
 /** 숨기지 않은 운동만. 새 일정에 나갈 수 있는 것들이다. '나중에 촬영'(영상 전)도 뺀다 — lib/categories.ts LATER_CATEGORY */
 export async function visibleExercises(): Promise<CachedExercise[]> {

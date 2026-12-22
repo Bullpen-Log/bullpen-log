@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { SELECTOR_DRILLS, SELECTOR_EQUIPMENT } from '@/lib/mechanics/drill-selector-data';
 import {
   GOALS,
+  KIT_KEYS,
   LANES,
   PRESETS,
   applyMethod,
@@ -38,6 +39,8 @@ const t = (name: string, fn: () => void | Promise<void>) => void tests.push([nam
 const N63_DRILL = 'c0bcd6e6-23fa-4396-995c-91e400918782';
 const N63_POWER = 'd62dbd19-45b0-48de-b011-6726b02514d2';
 const N70_POWER = '35a1430a-8f25-4415-9aea-2ee587c1a463';
+/** 큰 메디신볼이 꼭 있어야 하는 기초 드릴 — 앞다리 찹 스로우 (큰 공) */
+const BIG_BALL = 46;
 const byN = (n: number) => SELECTOR_DRILLS.find((d) => d.n === n)!;
 const allOk = availabilityOf({ drills: SELECTOR_DRILLS.map((d) => ({ id: d.id, playable: true })), exercises: SELECTOR_DRILLS.flatMap((d) => (d.power ? [{ id: d.power.id, playable: true }] : [])) });
 const ALL_KIT = Object.keys(SELECTOR_EQUIPMENT);
@@ -77,9 +80,22 @@ t('수행 방법 교정은 8 + 21 · 63 만', () => {
   const withSteps = SELECTOR_DRILLS.filter((d) => d.steps).map((d) => d.n).sort((a, b) => a - b);
   assert.deepEqual(withSteps, [2, 5, 20, 21, 31, 32, 63, 126, 148, 187]);
 });
-t('보류 4개 · 촬영 대기는 데이터에서 드릴로 못 감', () => {
-  for (const d of SELECTOR_DRILLS) assert.ok(!isHeldDrill(d.id));
+t('숨긴 드릴 · 촬영 대기는 드릴로 못 감', () => {
+  const held = SELECTOR_DRILLS.filter((d) => isHeldDrill(d.id));
+  assert.ok(held.length >= 50);
+  for (const d of held)
+    for (const goal of d.goals)
+      for (const lane of ['main', 'learn', 'prep', 'throw'] as const)
+        for (const level of [0, 1, 2, 3] as const) assert.ok(!selectDrills(q({ goal, lane, level }), allOk).picks.some((p) => p.drill.id === d.id), d.title);
   assert.equal(SELECTOR_DRILLS.filter((d) => d.deferred).length, 53);
+});
+t('목적 · 장비 칸은 지금 고를 수 있는 것만', () => {
+  for (const goal of GOALS) {
+    const any = LANES.some((l) => [0, 1, 2, 3].some((level) => selectDrills(q({ goal, lane: l.value, level: level as 0 }), allOk).picks.length > 0));
+    assert.ok(any, goal);
+  }
+  for (const k of ['a', 'step', 'd2', 'z', 'v']) assert.ok(!KIT_KEYS.includes(k), `${k} 는 숨긴 드릴만 쓴다`);
+  for (const p of PRESETS) assert.ok(p.add.every((k) => KIT_KEYS.includes(k)), p.label);
 });
 t('목적 목록에 탑 포지션 없음', () => {
   assert.ok(GOALS.length > 0);
@@ -135,18 +151,20 @@ t('채우지 않는다 — 맞는 것만', () => {
   assert.deepEqual(r.picks.map((p) => p.drill.n), [20]);
 });
 t('장비 빼면 빠지고 모자란 조건을 알린다', () => {
-  const full = selectDrills(q({ goal: '블록', level: 0, kit: ['l', 't', 'walk', 'oh'] }), allOk);
-  assert.ok(full.picks.some((p) => p.drill.id === N63_DRILL));
-  const less = selectDrills(q({ goal: '블록', level: 0, kit: removeKit(['l', 't', 'walk', 'oh'], 'l') }), allOk);
-  assert.ok(!less.picks.some((p) => p.drill.id === N63_DRILL));
-  const near = less.near.find((x) => x.drill.id === N63_DRILL);
-  assert.ok(near, '가까운 드릴에 63');
+  const kit = ['l', 'f', 'oh'];
+  const id = byN(BIG_BALL).id;
+  const full = selectDrills(q({ goal: '블록', level: 0, kit }), allOk);
+  assert.ok(full.picks.some((p) => p.drill.id === id));
+  const less = selectDrills(q({ goal: '블록', level: 0, kit: removeKit(kit, 'l') }), allOk);
+  assert.ok(!less.picks.some((p) => p.drill.id === id));
+  const near = less.near.find((x) => x.drill.id === id);
+  assert.ok(near, '가까운 드릴에 큰 공 드릴');
   assert.deepEqual(near!.missing.need, ['l']);
   assert.equal(missingLabel(near!.missing), '큰 메디신볼');
 });
 t('작은 공 · 큰 공은 서로 대신하지 않는다', () => {
-  const r = selectDrills(q({ goal: '블록', level: 0, kit: ['s', 't', 'walk', 'oh'] }), allOk);
-  assert.ok(!r.picks.some((p) => p.drill.id === N63_DRILL));
+  const r = selectDrills(q({ goal: '블록', level: 0, kit: ['s', 'f', 't', 'walk', 'oh'] }), allOk);
+  assert.ok(!r.picks.some((p) => p.drill.id === byN(BIG_BALL).id));
 });
 t('대체 장비 — 둘 중 하나면 된다', () => {
   const d = byN(59); // 피벗 픽오프 [[b,n],[p,n],[p,w]]
@@ -213,7 +231,7 @@ t('팔 각도는 그 각도를 골랐을 때만', () => {
   }
 });
 t('준비 · 본훈련 구분', () => {
-  const r = selectDrills(q({ goal: '팔 경로', lane: 'prep', level: 0, kit: ['b'] }), allOk);
+  const r = selectDrills(q({ goal: '역방향 팔 동작', lane: 'prep', level: 0, kit: ['p', 'rear'] }), allOk);
   assert.ok(r.picks.length > 0);
   for (const p of r.picks) assert.equal(p.role, '준비');
   for (const p of selectDrills(q({}), allOk).picks) assert.ok(p.role === '본훈련' || p.role === '준비');
@@ -223,11 +241,10 @@ t('지정 장비', () => {
   for (const p of r.picks) assert.ok(p.drill.need.includes('a') || p.drill.alt.some((o) => o.includes('a')));
 });
 t('빠른 고르기 · 하나씩 빼기', () => {
-  assert.ok(PRESETS.length >= 7);
-  for (const label of ['워터백과 박스', '밴드 2개', '밴드와 워터볼', '상급자 워밍업', '피벗 워밍업', '작은 공', '큰 공']) assert.ok(PRESETS.some((p) => p.label === label), label);
-  const band2 = applyPreset(q({ kit: [] }), PRESETS.find((p) => p.label === '밴드 2개')!);
-  assert.deepEqual([...band2.kit].sort(), ['d', 'd2']);
-  assert.deepEqual(removeKit(band2.kit, 'd2'), ['d']);
+  for (const label of ['상급자 워밍업', '피벗 워밍업', '작은 공', '큰 공']) assert.ok(PRESETS.some((p) => p.label === label), label);
+  const big = applyPreset(q({ kit: [] }), PRESETS.find((p) => p.label === '큰 공')!);
+  assert.deepEqual([...big.kit], ['l']);
+  assert.deepEqual(removeKit(big.kit, 'l'), []);
   const adv = applyPreset(q({ kit: [] }), PRESETS.find((p) => p.label === '상급자 워밍업')!);
   assert.equal(adv.lane, 'prep');
   assert.equal(adv.level, 3);
@@ -258,13 +275,12 @@ t('둘러보기 — 승인된 종류와 목적은 각각 검색하고 원본 3D 
   }
   assert.ok(input.every(x => x.focusPoints[0] === '스로잉'));
 });
-t('장비 조합을 고르면 다른 도구나 맨몸으로 채우지 않는다', () => {
-  for (const [label, goal, n, kit] of [['밴드와 워터볼', '체중 이동', 149, ['y','fix']], ['밴드 2개', '블록', 127, ['fix']], ['워터백과 박스', '고관절 신전', 126, ['oh']]] as const) {
-    const preset = PRESETS.find(p => p.label === label)!;
-    const selected = applyPreset(q({ goal, kit }), preset);
-    assert.deepEqual(selectDrills(selected, allOk).picks.map(p => p.drill.n), [n]);
-    assert.equal(selectDrills({ ...selected, kit: [] }, allOk).picks.length, 0);
-  }
+t('도구를 지정하면 다른 도구나 맨몸으로 채우지 않는다', () => {
+  const selected = applyPreset(q({ goal: '블록', level: 0, kit: ['f', 'oh', 't', 'walk'] }), PRESETS.find((p) => p.label === '큰 공')!);
+  const picks = selectDrills(selected, allOk).picks;
+  assert.ok(picks.length > 0);
+  for (const p of picks) assert.ok(p.drill.need.includes('l'), p.title);
+  assert.equal(selectDrills({ ...selected, kit: [] }, allOk).picks.length, 0);
 });
 t('운동 영상에서도 같은 파워 이름과 예전 이름을 찾는다', async () => {
   const { matchesQuery, searchTerms } = await import('~/library/browse');

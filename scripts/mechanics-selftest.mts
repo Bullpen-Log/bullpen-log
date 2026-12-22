@@ -57,6 +57,7 @@ import {
   type ProgramState,
 } from '@/lib/mechanics/program';
 import type { CachedGuide } from '@/lib/library-cache';
+import { isHeldDrill } from '@/lib/mechanics/hold';
 import { FAULT_DRILLS, prescribedTitles } from '@/lib/mechanics/prescriptions';
 import type { ElementRx, FaultKey } from '@/lib/pitch-3d/v2/report';
 
@@ -74,13 +75,13 @@ function ok(cond: boolean, name: string, detail = '') {
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
-/* 앱의 trainingGuides(lib/library-cache.ts)와 같게 — 숨긴 것 · '나중에 촬영'(영상 전, 2026-10-14) 드릴은 빼고 */
+/* 앱의 trainingGuides(lib/library-cache.ts)와 같게 — 숨긴 것 · 보류(hold.ts) · '나중에 촬영'(영상 전, 2026-10-14) 드릴은 빼고 */
 const rows = await prisma.mechanicsGuide.findMany({
   where: { hiddenAt: null, category: { not: '나중에 촬영' } },
   orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
 });
 await prisma.$disconnect();
-const guides = rows.map((r) => ({
+const guides = rows.filter((r) => !isHeldDrill(r.id)).map((r) => ({
   ...r,
   createdAt: r.createdAt.toISOString(),
   hiddenAt: null,
@@ -726,7 +727,8 @@ console.log('\n[3D 리포트 처방] 처방 드릴 표 · 9세션 짜기 · 마�
   const elementOfFault = (f: string) => FAULT_ELEMENT[f.split('.')[0]];
   for (const [fault, stages] of Object.entries(FAULT_DRILLS)) {
     for (const [stage, titles] of Object.entries(stages)) {
-      ok(titles.length === 2 && new Set(titles).size === 2, `${fault} ${stage}: 드릴 둘 · 겹치지 않음`);
+      /* 첫 주(기초)는 두 칸이 다 있어야 리포트가 처방을 연다(report.ts rxOf) */
+      ok(titles.length >= (stage === '기초' ? 2 : 1) && titles.length <= 2 && new Set(titles).size === titles.length, `${fault} ${stage}: 드릴 수 · 겹치지 않음`);
       for (const t of titles) {
         const d = byTitle.get(t);
         ok(d != null, `${fault} ${stage}: '${t}' 가 라이브러리에 있음`);
